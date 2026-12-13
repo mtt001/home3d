@@ -129,6 +129,9 @@ KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east 
     # 玄關 (photos 44-46): main door on the east wall y 562-641; shoe cabinet runs north-south west of the entry tiles, doors face the entry
     {"id": "玄關-4", "category": "shoecab", "name": "鞋櫃", "x": 846, "y": 590, "w": 95, "d": 45, "h": 105, "angle": R1},
     {"id": "玄關-5", "category": "storebox", "name": "白色收納箱（鞋櫃上）", "x": 850, "y": 612, "w": 48, "d": 34, "h": 40, "elev": 105, "angle": R1},
+    # the two dogs in the living room (owner 12/13)
+    {"id": "狗-1", "category": "dog", "name": "瑪吉", "coat": "brown", "x": 770, "y": 255, "w": 24, "d": 58, "h": 42, "angle": 2.4},
+    {"id": "狗-2", "category": "dog", "name": "沙拉", "coat": "tan", "x": 835, "y": 300, "w": 23, "d": 55, "h": 40, "angle": -2.6},
     # main-door decorations, each its own object on the closed leaf (room face x≈950.5); photo 46
     {"id": "大門-1", "category": "doordeco", "style": "plate", "text": "蔡孟達|Mengta Tsai", "name": "名牌", "x": 950.4, "y": 606, "w": 30, "d": 1, "h": 10, "elev": 176, "angle": -R1},
     {"id": "大門-2", "category": "doordeco", "style": "diamond", "text": "Give me 馬尼!", "name": "菱形貼紙（Give me 馬尼）", "x": 950.4, "y": 606, "w": 26, "d": 1, "h": 26, "elev": 132, "angle": -R1},

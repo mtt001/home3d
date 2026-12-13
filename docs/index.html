@@ -232,7 +232,7 @@ for (const r of M.rooms) {
 const FCOL = { bed:'#8fa9c9', sofa:'#7f9cbf', chair:'#d9a066', table:'#b5835a', desk:'#a47148', storage:'#a1887f',
                tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f',
                toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3', counter:'#d9a86c', washer:'#eceff1',
-               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', windowac:'#e9e4d6', studydesk:'#c99a5f', woodchair:'#c49a6c', wardrobe:'#d19a55', suitcase:'#2b2b2e', wirerack:'#2c2c2c', garmentrack:'#c7c9cc', dehumid:'#f3f1ec', fan:'#f2efe8', cliphanger:'#bdbdbd', coathooks:'#212121', pullup:'#d0d0d0', shoecab:'#232845', shoes:'#2b2b2b', storebox:'#f2efe6', doordeco:'#c62828', hutch:'#c98a48', painting:'#27b0c8', wallclock:'#a9adb3', mobilecab:'#c68a4a', dogstroller:'#e3cfc3', workdesk:'#c98b4b', pegboard:'#f4f6f8', curtain:'#c9cfb6', platform:'#5d2a1c', futon:'#f4f4f4', laptray:'#d9a86c', pantry:'#cf9a5c', gasmeter:'#ece9e0', wallshelf:'#b07a45', wallfan:'#f2efe8', toolshelf:'#a0522d', petbed:'#5c6b8a', vacuums:'#7b3fbf', duct:'#c3c8ce', cookrack:'#b07a45', dryrack:'#b0bec5' };
+               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', windowac:'#e9e4d6', studydesk:'#c99a5f', woodchair:'#c49a6c', wardrobe:'#d19a55', suitcase:'#2b2b2e', wirerack:'#2c2c2c', garmentrack:'#c7c9cc', dehumid:'#f3f1ec', fan:'#f2efe8', cliphanger:'#bdbdbd', coathooks:'#212121', pullup:'#d0d0d0', shoecab:'#232845', shoes:'#2b2b2b', storebox:'#f2efe6', doordeco:'#c62828', hutch:'#c98a48', painting:'#27b0c8', wallclock:'#a9adb3', mobilecab:'#c68a4a', dogstroller:'#e3cfc3', workdesk:'#c98b4b', pegboard:'#f4f6f8', dog:'#f7f4ee', curtain:'#c9cfb6', platform:'#5d2a1c', futon:'#f4f4f4', laptray:'#d9a86c', pantry:'#cf9a5c', gasmeter:'#ece9e0', wallshelf:'#b07a45', wallfan:'#f2efe8', toolshelf:'#a0522d', petbed:'#5c6b8a', vacuums:'#7b3fbf', duct:'#c3c8ce', cookrack:'#b07a45', dryrack:'#b0bec5' };
 const CATALOG = [
   {category:'chair',   name:'椅子',   w:45,  d:50,  h:90},
   {category:'table',   name:'餐桌',   w:140, d:80,  h:75},
@@ -269,6 +269,7 @@ const CATALOG = [
   {category:'fan',     name:'立扇',   w:40,  d:35,  h:115},
   {category:'dehumid', name:'除濕機', w:32,  d:24,  h:58},
   {category:'shoecab', name:'鞋櫃',   w:95,  d:45,  h:105},
+  {category:'dog',     name:'狗',     w:24,  d:58,  h:42},
   {category:'workdesk', name:'書桌（含螢幕）', w:120, d:66, h:76},
   {category:'mobilecab', name:'活動層櫃', w:58, d:45, h:92},
   {category:'dogstroller', name:'狗推車', w:52, d:88, h:100},
@@ -555,6 +556,18 @@ function makeFurniture(f) {
     g.add(box(w, h, d, '#f4f6f8', 0, h/2, 0));
     const cl = ['#d32f2f', '#212121', '#bdbdbd', '#ff7043', '#795548', '#9e9e9e'];
     for (let k = 0; k < 16; k++) g.add(box(2+k%3*2, 5+k%4*3, 1, cl[k%6], -w*0.4+(k%4)*w*0.26, h*0.15+Math.floor(k/4)*h*0.2, -d/2-0.6));
+  } else if (f.category === 'dog') {            // small white terrier with brown patches (瑪吉 / 沙拉); head at -z
+    const wt = '#f7f4ee', br = f.coat === 'tan' ? '#c8955a' : '#8a5a33';
+    const sh = (r, col, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), new THREE.MeshLambertMaterial({color:col})); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); return m; };
+    sh(w/2, wt, 0, h*0.55, 0.05*d, 1, 0.9, d/w*0.9);                                 // body
+    if (f.coat === 'tan') sh(w*0.32, br, 0, h*0.72, d*0.12, 1.1, 0.5, 1.8);          // saddle patch on the back
+    for (const sx of [-1, 1]) for (const z of [-d*0.28, d*0.3]) g.add(box(5, h*0.42, 5, wt, sx*w*0.25, h*0.21, z));
+    sh(w*0.38, wt, 0, h*0.85, -d*0.45);                                               // head
+    sh(w*0.18, wt, 0, h*0.78, -d*0.62, 1, 0.8, 1.3);                                  // muzzle
+    sh(2, '#222', 0, h*0.8, -d*0.73);                                                 // nose
+    for (const sx of [-1, 1]) { sh(w*0.16, br, sx*w*0.27, h*0.98, -d*0.43, 0.6, 1, 0.9); sh(1.5, '#222', sx*w*0.12, h*0.9, -d*0.6); }   // ears, eyes
+    if (f.coat !== 'tan') sh(w*0.2, br, w*0.12, h*0.92, -d*0.5, 1, 1, 0.8);         // brown face patch
+    const tl = box(3, 14, 3, wt, 0, h*0.85, d*0.5); tl.rotation.x = -0.5; g.add(tl); sh(2.5, br, 0, h*0.85+6, d*0.5+4);   // tail with brown tip
   } else if (f.category === 'shoes') {           // a pair of shoes
     for (const sx of [-1, 1]) { g.add(box(w*0.4, h*0.6, d, '#2b2b2b', sx*w*0.25, h*0.3, 0)); g.add(box(w*0.38, h*0.5, d*0.45, '#333', sx*w*0.25, h*0.75, d*0.25)); }
   } else if (f.category === 'garmentrack') {     // silver A-frame garment rack with shirts
@@ -1097,12 +1110,13 @@ if (document.getElementById('openPlan').checked) for (const o of OPEN) {
     s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#fff" stroke-width="${o.t+1}"/>`;
     const hx = o.hinge === 'end' ? o.x1 : o.x0, hy = o.hinge === 'end' ? o.y1 : o.y0;
     const cxu = o.hinge === 'end' ? -ux : ux, cyu = o.hinge === 'end' ? -uy : uy;
-    const ox = hx + o.side*nx*L, oy = hy + o.side*ny*L;
-    let arc = ''; for (let i = 0; i <= 18; i++) { const t = i/18*Math.PI/2;
+    const shut = o.style === 'entry';                 // main door is drawn closed
+    const ox = shut ? hx + cxu*L : hx + o.side*nx*L, oy = shut ? hy + cyu*L : hy + o.side*ny*L;
+    if (!shut) { let arc = ''; for (let i = 0; i <= 18; i++) { const t = i/18*Math.PI/2;
       arc += `${hx + L*(cxu*Math.cos(t) + o.side*nx*Math.sin(t))},${hy + L*(cyu*Math.cos(t) + o.side*ny*Math.sin(t))} `; }
-    s += `<polyline points="${arc}" fill="none" stroke="#b07a4a" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    s += `<polyline points="${arc}" fill="none" stroke="#b07a4a" stroke-width="1.5" stroke-dasharray="5 4"/>`; }
     s += `<line x1="${hx}" y1="${hy}" x2="${ox}" y2="${oy}" stroke="#b07a4a" stroke-width="4"/>`;
-    s += `<text x="${(o.x0+o.x1)/2 + o.side*nx*(L*0.55)}" y="${(o.y0+o.y1)/2 + o.side*ny*(L*0.55)+4}" font-size="11" fill="#8d5a2b" text-anchor="middle">${Math.round(L)}</text>`;
+    s += `<text x="${(o.x0+o.x1)/2 + o.side*nx*(L*0.55)}" y="${(o.y0+o.y1)/2 + o.side*ny*(L*0.55)+4}" font-size="11" fill="#8d5a2b" text-anchor="middle">${shut ? '大門 ' : ''}${Math.round(L)}</text>`;
   } else {
     s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#fff" stroke-width="${o.t+1}"/>`;
     for (const k of [-1, 0, 1]) s += `<line x1="${o.x0+nx*k*o.t/2.5}" y1="${o.y0+ny*k*o.t/2.5}" x2="${o.x1+nx*k*o.t/2.5}" y2="${o.y1+ny*k*o.t/2.5}" stroke="#3b8fd9" stroke-width="${k?1.5:2.5}"/>`;

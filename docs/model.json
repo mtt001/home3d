@@ -1214,6 +1214,32 @@
    "source": "照片"
   },
   {
+   "id": "狗-1",
+   "category": "dog",
+   "name": "瑪吉",
+   "coat": "brown",
+   "x": 770,
+   "y": 255,
+   "w": 24,
+   "d": 58,
+   "h": 42,
+   "angle": 2.4,
+   "source": "照片"
+  },
+  {
+   "id": "狗-2",
+   "category": "dog",
+   "name": "沙拉",
+   "coat": "tan",
+   "x": 835,
+   "y": 300,
+   "w": 23,
+   "d": 55,
+   "h": 40,
+   "angle": -2.6,
+   "source": "照片"
+  },
+  {
    "id": "大門-1",
    "category": "doordeco",
    "style": "plate",
