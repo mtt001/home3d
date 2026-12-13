@@ -128,7 +128,7 @@
       <span class="exterior-control" role="group" aria-label="外牆顯示">
         <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
       </span>
-      <button id="top">俯視</button><button id="iso">鳥瞰</button>
+      <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button>
     </div>
     <div class="furn" id="furnBox">
       <div class="frow"><button id="fUndo">↶ 復原上一步</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button>
@@ -173,6 +173,9 @@ import { makeDogRig } from './dog_rig.js';
 import { makeDogBrain } from './dog_brain.js';
 import {makeLivingAC} from './living_ac.js?v=ac2';
 import {makeLivingBeam} from './living_beam.js';
+import {buildGarden} from './garden.js';
+import {buildOffice} from './office.js';
+import {buildTrees} from './trees.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
@@ -1637,84 +1640,12 @@ function addLivingStreetView() {
   for (const y of [30,72,railTop]) add(new THREE.BoxGeometry(gWindowWidth(),4,5),metal,centerX,y,outsideZ);
   for (let x=o.x0-cx; x<=o.x1-cx+1; x+=33) add(new THREE.BoxGeometry(4,railTop,5),metal,x,railTop/2,outsideZ);
   function gWindowWidth(){return o.x1-o.x0;}
-  const planter=new THREE.MeshLambertMaterial({color:'#50633a'}), greens=['#4b7d36','#568c3d','#6a9a45'];
-  for (const [i,x] of [-65,15,87].entries()) {
-    const px=centerX+x;
-    add(new THREE.BoxGeometry(42,16,24),planter,px,25,outsideZ-7);
-    const color=new THREE.MeshLambertMaterial({color:greens[i]});
-    for(let j=0;j<5;j++) add(new THREE.DodecahedronGeometry(9,0),color,px-15+j*7,39+(j%2)*4,outsideZ-8);
-  }
   // The photographed blind is modeled open; the right-hand curtain stays editable furniture.
-  // A shallow but genuinely three-dimensional courtyard below the 4F sill.
+  // Model the full yard in its own cm-scale coordinate system.
   const floorY=-990, courtyardZ=outsideZ-1150;
-  // Aim midway through the 4F-to-courtyard sightline: it keeps the canopy
-  // above the sill while the lower frame still catches the tiled courtyard.
   globalThis.__windowViewTarget={x:centerX,y:floorY+700,z:courtyardZ};
-  const courtyardTex=new THREE.TextureLoader().load('assets/view/courtyard.jpg'); courtyardTex.colorSpace=THREE.SRGBColorSpace;
-  courtyardTex.wrapS=courtyardTex.wrapT=THREE.ClampToEdgeWrapping;
-  courtyardTex.repeat.set(0.71,0.48);
-  courtyardTex.offset.set(0.02,0.19);
-  // Extend the photographed courtyard surface beyond the planter and into the yard.
-  const court=add(new THREE.PlaneGeometry(1650,2250),new THREE.MeshLambertMaterial({map:courtyardTex}),centerX,floorY,courtyardZ);
-  court.rotation.x=-Math.PI/2; court.castShadow=false;
-  // Mosaic plaza tiles and inset diamond blocks continue the photographed ground into 3D.
-  const tileLine=new THREE.MeshLambertMaterial({color:'#a9a79f'});
-  for(const [x,z,s] of [[centerX-350,courtyardZ-250,115],[centerX+360,courtyardZ-300,120],[centerX+10,courtyardZ+130,85]]){
-    const d=add(new THREE.BoxGeometry(s,3,s),tileLine,x,floorY+3,z);d.rotation.y=Math.PI/4;
-  }
-  const pathMat=new THREE.MeshLambertMaterial({color:'#8d918b'});
-  for(let i=0;i<7;i++){const step=add(new THREE.BoxGeometry(66,5,48),pathMat,centerX+90+i*24,floorY+5,courtyardZ+310-i*83);step.rotation.y=-0.28;}
-  // Security kiosk and low planter beds anchor the landscape at different depths.
-  const kioskX=centerX-420,kioskZ=courtyardZ+250;
-  add(new THREE.BoxGeometry(205,100,155),new THREE.MeshLambertMaterial({color:'#d4c8aa'}),kioskX,floorY+52,kioskZ);
-  add(new THREE.BoxGeometry(225,12,175),new THREE.MeshLambertMaterial({color:'#424849'}),kioskX,floorY+112,kioskZ);
-  for(const [x,z] of [[centerX-690,courtyardZ+120],[centerX+620,courtyardZ+80],[centerX+470,courtyardZ+410]]){
-    add(new THREE.BoxGeometry(300,28,180),new THREE.MeshLambertMaterial({color:'#716c5e'}),x,floorY+14,z);
-    for(let n=0;n<14;n++) add(new THREE.DodecahedronGeometry(28+(n%3)*6,0),new THREE.MeshLambertMaterial({color:['#526e43','#657c47','#788650'][n%3]}),x-120+(n%5)*56,floorY+48+(n%3)*13,z-55+Math.floor(n/5)*48);
-  }
-  // 4F is about 1,140 cm above this courtyard. Layered, leafy crowns reach
-  // 1,260-1,360 cm; shared instances keep the three trees to three draw calls.
-  const leafPalette=['#477b3e','#568746','#68934c','#3f713b'].map(c=>new THREE.Color(c));
-  const trunkGeo=new THREE.CylinderGeometry(1,1,1,7), branchGeo=new THREE.CylinderGeometry(1,1,1,5), leafGeo=new THREE.DodecahedronGeometry(1,0);
-  const trunkInstances=new THREE.InstancedMesh(trunkGeo,new THREE.MeshLambertMaterial({color:'#70523b'}),3);
-  const branchInstances=new THREE.InstancedMesh(branchGeo,new THREE.MeshLambertMaterial({color:'#70523b'}),240);
-  const leafInstances=new THREE.InstancedMesh(leafGeo,new THREE.MeshLambertMaterial({color:'#fff'}),450);
-  const up=new THREE.Vector3(0,1,0), dir=new THREE.Vector3(), quat=new THREE.Quaternion(), matrix=new THREE.Matrix4();
-  let trunkIndex=0,branchIndex=0,leafIndex=0;
-  function tree(x,z,kind,index){
-    const terminalia=kind==='terminalia', tall=terminalia?(index===0?1300:1360):1320;
-    matrix.compose(new THREE.Vector3(x,floorY+tall/2,z),new THREE.Quaternion(),new THREE.Vector3(terminalia?18:25,tall,terminalia?18:25));
-    trunkInstances.setMatrixAt(trunkIndex++,matrix);
-    const tiers=terminalia?5:3, radial=terminalia?7:9;
-    for(let tier=0;tier<tiers;tier++){
-      const level=terminalia ? .54+tier*.105 : .65+tier*.13;
-      const crownY=floorY+tall*level, radius=terminalia?285-tier*17:310-tier*20;
-      for(let a=0;a<radial;a++){
-        const ang=2*Math.PI*a/radial+(tier%2)*.22;
-        const reach=radius*(.82+((a+tier)%3)*.07), endX=x+Math.cos(ang)*reach, endZ=z+Math.sin(ang)*reach;
-        dir.set(endX-x,0,endZ-z); quat.setFromUnitVectors(up,dir.clone().normalize());
-        matrix.compose(new THREE.Vector3((x+endX)/2,crownY,(z+endZ)/2),quat,new THREE.Vector3(4.5,reach*.88,4.5));
-        branchInstances.setMatrixAt(branchIndex++,matrix);
-        const clumps=terminalia?4:5;
-        for(let k=0;k<clumps;k++){
-          const t=.28+k*.19, lx=x+(endX-x)*t, lz=z+(endZ-z)*t;
-          const ly=crownY+Math.sin(t*Math.PI)*12+((a+k)%3-1)*7;
-          const size=(terminalia?42:55)*(1-Math.abs(t-.58)*.32);
-          matrix.compose(new THREE.Vector3(lx,ly,lz),new THREE.Quaternion().setFromEuler(new THREE.Euler(((a+k)%3)*.16,ang,((a*2+k)%3)*.12)),new THREE.Vector3(size*1.18,size*.66,size));
-          leafInstances.setMatrixAt(leafIndex,matrix);
-          leafInstances.setColorAt(leafIndex,leafPalette[(a+k+tier+(terminalia?0:1))%leafPalette.length]);
-          leafIndex++;
-        }
-      }
-    }
-  }
-  tree(centerX+240,courtyardZ-230,'terminalia',0); tree(centerX+560,courtyardZ+50,'terminalia',1); tree(centerX-590,courtyardZ+100,'camphor',2);
-  trunkInstances.count=trunkIndex; branchInstances.count=branchIndex; leafInstances.count=leafIndex;
-  for(const instances of [trunkInstances,branchInstances,leafInstances]){
-    instances.castShadow=true;instances.receiveShadow=true;instances.instanceMatrix.needsUpdate=true;
-    instances.computeBoundingSphere(); openRoot.add(instances);
-  }
-  leafInstances.instanceColor.needsUpdate=true;
+  const yard=new THREE.Group(); yard.position.set(centerX,floorY,courtyardZ); openRoot.add(yard);
+  buildGarden(THREE,yard); buildOffice(THREE,yard); buildTrees(THREE,yard);
 }
 addLivingStreetView();
 globalThis.__scaleOpenings = f => {
@@ -1756,6 +1687,10 @@ function view(kind) {
     const o=OPEN.find(x=>x.name==='客廳臨街窗');
     const x=(o.x0+o.x1)/2-cx, z=o.y0-cy, courtyardZ=globalThis.__windowViewTarget?.z??(z-1150);
     camera.position.set(x+55,150,z+18); controls.target.set(x+65,-85,courtyardZ); controls.update(); return;
+  }
+  if (kind === 'garden') {
+    const x=globalThis.__windowViewTarget?.x??0, z=globalThis.__windowViewTarget?.z??-1150;
+    camera.position.set(x-650,360,z-1650); controls.target.set(x-40,-850,z-100); controls.update(); return;
   }
   if (kind === 'top') { camera.position.set(0, 1500*k, 1); }
   else { camera.position.set(-120*k, 1350*k, 820*k); }
@@ -1807,7 +1742,7 @@ function setShadowsEnabled(enabled) {
 }
 shadowToggleButton.onclick = () => setShadowsEnabled(!renderer.shadowMap.enabled);
 const exteriorToggleButton = document.getElementById('exteriorToggle');
-let exteriorWallsTransparent = false;
+let exteriorWallsTransparent = true;
 const exteriorWallMaterials = new Map();
 for (const mesh of [...wallMeshes.filter(mesh => mesh.userData.exterior), ...exteriorOpeningHeaders]) {
   const original = mesh.material;
@@ -1826,10 +1761,12 @@ function setExteriorWallsTransparent(enabled) {
   }
   exteriorToggleButton.setAttribute('aria-pressed', String(enabled));
 }
+setExteriorWallsTransparent(true);
 exteriorToggleButton.onclick = () => setExteriorWallsTransparent(!exteriorWallsTransparent);
 document.getElementById('top').onclick = () => view('top');
 document.getElementById('iso').onclick = () => view('iso');
 document.getElementById('bwindow').onclick = () => view('window');
+document.getElementById('bgarden').onclick = () => view('garden');
 const tvButton=document.getElementById('btv');
 let tvPlaying=true;
 tvButton.onclick=()=>{tvPlaying=!tvPlaying;tvProgram.setPlaying(tvPlaying);tvButton.textContent=tvPlaying?'⏸':'▶';tvButton.title=tvPlaying?'暫停電視節目':'播放電視節目';tvButton.setAttribute('aria-label',tvButton.title);tvButton.setAttribute('aria-pressed',String(tvPlaying));};
