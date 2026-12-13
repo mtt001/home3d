@@ -100,8 +100,35 @@ KITCHEN = [  # owner 12/13: every kitchen piece a separate object; counter along
 RETIRED = ["廚房-1", "廚房-2", "廚房-3", "廚房-4", "陽台-1", "陽台-2", "陽台-3", "陽台-4"]
 FIXTURES["v7"] = FIXTURES["v6"]
 
+# v8 (photos 36-43): bay window sill at desk height, both bay sides glazed (left side is a casement)
+VERSIONS["v8"] = [dict(o, sill=78) if o["name"] == "臥室1凸窗" else o for o in VERSIONS["v7"]] + [
+    {"type": "window", "name": "凸窗西側窗", "x0": 74.5, "y0": -66, "x1": 74.5, "y1": 0, "sill": 78, "top": 220, "src": "照片"},
+    {"type": "window", "name": "凸窗東側窗", "x0": 251.5, "y0": 0, "x1": 251.5, "y1": -66, "sill": 78, "top": 220, "src": "照片"},
+]
+FIXTURES["v8"] = FIXTURES["v7"]
+R1 = math.pi / 2
+KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east end of the south wall
+    {"id": "臥室1-1", "category": "windowac", "name": "LG 窗型冷氣", "x": 9, "y": 42, "w": 70, "d": 18, "h": 42, "elev": 178, "trim": "#f1eee6", "angle": R1},
+    {"id": "臥室1-2", "category": "studydesk", "name": "書桌（凸窗）", "x": 163, "y": -36, "w": 125, "d": 50, "h": 76, "angle": math.pi},
+    {"id": "臥室1-3", "category": "woodchair", "name": "木椅", "x": 170, "y": 28, "w": 42, "d": 45, "h": 88, "angle": 0},
+    {"id": "臥室1-4", "category": "curtain", "name": "凸窗窗簾（西）", "x": 96, "y": -60, "w": 32, "d": 6, "h": 205, "elev": 15, "angle": math.pi},
+    {"id": "臥室1-5", "category": "curtain", "name": "凸窗窗簾（東）", "x": 214, "y": -60, "w": 62, "d": 6, "h": 205, "elev": 15, "angle": math.pi},
+    {"id": "臥室1-6", "category": "rack", "name": "推車層架", "x": 30, "y": 22, "w": 45, "d": 35, "h": 110, "angle": R1},
+    {"id": "臥室1-7", "category": "wardrobe", "name": "滑門衣櫃", "x": 185, "y": 250, "w": 185, "d": 60, "h": 200, "angle": 0},
+    {"id": "臥室1-8", "category": "suitcase", "name": "行李箱 ×2", "x": 68, "y": 255, "w": 45, "d": 28, "h": 70, "angle": 0},
+    {"id": "臥室1-9", "category": "wirerack", "name": "鐵力士架（西）", "x": 24, "y": 170, "w": 90, "d": 45, "h": 180, "load": "hats", "angle": R1},
+    {"id": "臥室1-10", "category": "wirerack", "name": "鐵力士架（東）", "x": 307, "y": 72, "w": 90, "d": 45, "h": 185, "load": "drone", "angle": -R1},
+    {"id": "臥室1-11", "category": "garmentrack", "name": "曬衣架（銀）", "x": 262, "y": 82, "w": 100, "d": 45, "h": 160, "angle": -R1},
+    {"id": "臥室1-12", "category": "wallshelf", "name": "牆層架（上）", "x": 316, "y": 175, "w": 92, "d": 28, "h": 3, "elev": 205, "load": "rc", "angle": -R1},
+    {"id": "臥室1-13", "category": "wallshelf", "name": "牆層架（下）", "x": 316, "y": 165, "w": 110, "d": 28, "h": 3, "elev": 150, "load": "clothes", "angle": -R1},
+    {"id": "臥室1-14", "category": "dehumid", "name": "除濕機", "x": 313, "y": 200, "w": 32, "d": 24, "h": 58, "angle": -R1},
+    {"id": "臥室1-15", "category": "fan", "name": "立扇", "x": 235, "y": 165, "w": 40, "d": 35, "h": 115, "angle": -R1},
+    {"id": "臥室1-16", "category": "cliphanger", "name": "圓形曬衣夾", "x": 310, "y": 200, "w": 40, "d": 40, "h": 40, "elev": 100, "angle": 0},
+    {"id": "臥室1-17", "category": "coathooks", "name": "掛鉤（西裝）", "x": 326, "y": 250, "w": 45, "d": 8, "h": 95, "elev": 85, "angle": -R1},
+    {"id": "臥室1-18", "category": "pullup", "name": "引體向上單槓", "x": 310, "y": 276, "w": 78, "d": 30, "h": 6, "elev": 196, "angle": 0},
+]
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
-BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}}
+BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-3", "客廳掃描-8"}}
 
 path, version = sys.argv[1], sys.argv[2]
 model = json.load(open(path, encoding="utf-8"))

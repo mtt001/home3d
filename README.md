@@ -23,8 +23,8 @@
 ## 更新流程（v7）
 
 ```
-python3 ../明湖經典4F-C戶/工具/gen_sh3d_v7.py ../明湖經典4F-C戶/明湖經典4F-C戶_v7.sh3d   # 不會覆蓋舊檔
-python3 tools/export_model.py ../明湖經典4F-C戶/明湖經典4F-C戶_v7.sh3d docs/model.json v7
+python3 ../明湖經典4F-C戶/工具/gen_sh3d_v8.py ../明湖經典4F-C戶/明湖經典4F-C戶_v7.sh3d   # 不會覆蓋舊檔
+python3 tools/export_model.py ../明湖經典4F-C戶/明湖經典4F-C戶_v8.sh3d docs/model.json v8
 python3 tools/export_furniture.py ../明湖經典4F-C戶/LiDAR掃描/openplan3d_20261213/plan.json docs/model.json 客廳掃描
-python3 tools/export_openings.py docs/model.json v7
+python3 tools/export_openings.py docs/model.json v8
 ```

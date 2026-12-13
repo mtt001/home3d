@@ -156,7 +156,7 @@ const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
 const PING = 3.305785;  // 1 坪 = 400/121 m²
 const ping = a => (a / PING).toFixed(2);
-const SCANNED = new Set(['客廳（含原臨街陽台）','餐廳','走道','廚房','和室']);
+const SCANNED = new Set(['客廳（含原臨街陽台）','餐廳','走道','廚房','和室','臥室1']);
 
 // ---------- tabs ----------
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
@@ -232,7 +232,7 @@ for (const r of M.rooms) {
 const FCOL = { bed:'#8fa9c9', sofa:'#7f9cbf', chair:'#d9a066', table:'#b5835a', desk:'#a47148', storage:'#a1887f',
                tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f',
                toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3', counter:'#d9a86c', washer:'#eceff1',
-               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', windowac:'#e9e4d6', curtain:'#c9cfb6', platform:'#5d2a1c', futon:'#f4f4f4', laptray:'#d9a86c', pantry:'#cf9a5c', gasmeter:'#ece9e0', wallshelf:'#b07a45', wallfan:'#f2efe8', toolshelf:'#a0522d', petbed:'#5c6b8a', vacuums:'#7b3fbf', duct:'#c3c8ce', cookrack:'#b07a45', dryrack:'#b0bec5' };
+               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', windowac:'#e9e4d6', studydesk:'#c99a5f', woodchair:'#c49a6c', wardrobe:'#d19a55', suitcase:'#2b2b2e', wirerack:'#2c2c2c', garmentrack:'#c7c9cc', dehumid:'#f3f1ec', fan:'#f2efe8', cliphanger:'#bdbdbd', coathooks:'#212121', pullup:'#d0d0d0', curtain:'#c9cfb6', platform:'#5d2a1c', futon:'#f4f4f4', laptray:'#d9a86c', pantry:'#cf9a5c', gasmeter:'#ece9e0', wallshelf:'#b07a45', wallfan:'#f2efe8', toolshelf:'#a0522d', petbed:'#5c6b8a', vacuums:'#7b3fbf', duct:'#c3c8ce', cookrack:'#b07a45', dryrack:'#b0bec5' };
 const CATALOG = [
   {category:'chair',   name:'椅子',   w:45,  d:50,  h:90},
   {category:'table',   name:'餐桌',   w:140, d:80,  h:75},
@@ -260,6 +260,14 @@ const CATALOG = [
   {category:'dryrack', name:'曬衣架', w:120, d:40,  h:190},
   {category:'windowac', name:'窗型冷氣', w:62, d:18, h:44, elev:172},
   {category:'futon',   name:'床墊',   w:100, d:195, h:12},
+  {category:'studydesk', name:'木書桌', w:125, d:50,  h:76},
+  {category:'woodchair', name:'木椅',   w:42,  d:45,  h:88},
+  {category:'wardrobe',name:'滑門衣櫃', w:185, d:60, h:200},
+  {category:'wirerack',name:'鐵力士架', w:90, d:45,  h:180},
+  {category:'garmentrack', name:'曬衣架', w:100, d:45, h:160},
+  {category:'suitcase',name:'行李箱', w:45,  d:28,  h:70},
+  {category:'fan',     name:'立扇',   w:40,  d:35,  h:115},
+  {category:'dehumid', name:'除濕機', w:32,  d:24,  h:58},
   {category:'curtain', name:'窗簾',   w:150, d:6,   h:135, elev:82},
 ];
 const STORE = 'home3d-furniture';            // one layout per device, kept across model versions
@@ -354,8 +362,104 @@ function makeFurniture(f) {
     for (const sx of [-1, 1]) g.add(box(2, 280-h, 2, c, sx*(w/2-5), h+(280-h)/2, 0));
     const cl = ['#fff176', '#eceff1', '#212121', '#90caf9', '#bbdefb'];
     for (let k = 0; k < 5; k++) g.add(box(w/6, 80+(k%2)*20, 4, cl[k], -w/2+w*(k+0.7)/5.4, h-45-(k%2)*10, 0));
+  } else if (f.category === 'studydesk') {      // wood desk: left door cabinet, 3 drawers, right pedestal; monitor + mirror; front = -z
+    const wd = '#c99a5f', ln = '#8d6e63';
+    g.add(box(w, 3, d, '#b9874f', 0, h-1.5, 0));
+    g.add(box(w*0.3, h-3, d, wd, -w*0.35, (h-3)/2, 0)); g.add(box(w*0.25, h-3, d, wd, w*0.375, (h-3)/2, 0));
+    g.add(box(w*0.45, 14, d, wd, -w*0.025, h-10, 0)); g.add(box(w, 5, 2, '#9c7a52', 0, 2.5, d/2-1));
+    for (const [x0, ww, y0, hh] of [[-w*0.35, w*0.3, 0, h-20], [-w*0.35, w*0.3, h-18, 14], [-w*0.025, w*0.45, h-18, 14], [w*0.375, w*0.25, h-18, 14], [w*0.375, w*0.25, 0, h-20]]) {
+      g.add(box(ww-1, 0.6, 0.6, ln, x0, y0+hh, -d/2-0.4)); g.add(box(2, 2, 2, '#d4af37', x0, y0+hh/2, -d/2-1));
+    }
+    g.add(box(56, 34, 2, '#111', 0, h+22, d*0.15)); g.add(box(14, 1, 10, '#222', 0, h+0.5, d*0.2)); g.add(box(3, 5, 2, '#222', 0, h+3, d*0.22));
+    g.add(box(48, 4, 20, '#d6b07a', 0, h+2, d*0.1));                               // monitor riser
+    const mir = new THREE.Mesh(new THREE.TorusGeometry(9, 1, 8, 20), new THREE.MeshLambertMaterial({color:'#bdbdbd'}));
+    mir.position.set(-w*0.38, h+26, -d*0.1); g.add(mir); g.add(box(2, 16, 2, '#bdbdbd', -w*0.38, h+8, -d*0.1));
+    for (let k = 0; k < 5; k++) g.add(box(3, 8+k%3*3, 3, ['#ffca28', '#e53935', '#fff', '#ff8f00', '#90a4ae'][k], -w*0.28+k*4, h+5, -d*0.25));
+  } else if (f.category === 'woodchair') {       // wooden ladder-back chair; back rest at +z
+    const wd = '#c49a6c';
+    g.add(box(w, 3, d*0.9, wd, 0, 45, -d*0.05));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(3, sz > 0 ? h : 45, 3, wd, sx*(w/2-2), (sz > 0 ? h : 45)/2, sz*(d/2-2)));
+    for (let k = 0; k < 3; k++) g.add(box(w-4, 4, 2, wd, 0, 58+k*10, d/2-2));
+    g.add(box(w-6, 4, d*0.7, '#f1e9da', 0, 48.5, -d*0.05));                         // cushion
+  } else if (f.category === 'wardrobe') {        // open section (rail + shirts, narrow shelves) at +x, sliding door (wood / frosted / wood, alu frame) at -x; front = -z
+    const wd = '#d19a55', al = '#b0b3b5', ow = w*0.55, sw = w - ow;
+    g.add(box(w, h, 2, '#c08a4c', 0, h/2, d/2-1));
+    for (const x of [w/2-1, w/2-ow, -w/2+1]) g.add(box(2, h, d, wd, x, h/2, 0));
+    g.add(box(w, 2, d, wd, 0, h-1, 0)); g.add(box(w, 6, d, al, 0, 3, 0)); g.add(box(w+4, 2, d+2, '#e0e0e0', 0, h+1, 0));
+    const ox = w/2 - ow/2, rx = w/2 - ow*0.36;
+    g.add(box(2, h-8, d-2, wd, w/2-ow*0.72, (h-8)/2+4, 0));                         // divider: wide hanging part + narrow shelves
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, ow*0.7, 8), new THREE.MeshLambertMaterial({color:'#9e9e9e'}));
+    rod.rotation.z = Math.PI/2; rod.position.set(rx, h-25, 0); g.add(rod);
+    const cl = ['#1a237e', '#263238', '#90caf9', '#e3f2fd', '#bbdefb', '#fafafa', '#d7ccc8', '#283593', '#cfd8dc'];
+    for (let k = 0; k < 9; k++) g.add(box(ow*0.7/9-0.5, 70+(k%3)*12, d*0.6, cl[k], rx-ow*0.35+ow*0.7*(k+0.5)/9, h-25-35-(k%3)*6, 0));
+    g.add(box(ow*0.5, 24, d*0.6, '#ffe082', rx, 16, -2)); g.add(box(ow*0.3, 50, d*0.4, '#1565c0', rx-ow*0.12, 55, -4));
+    const nx = w/2-ow*0.86;
+    for (const y of [55, 90, 120]) g.add(box(ow*0.27, 2, d-4, wd, nx, y, 0));
+    g.add(box(ow*0.12, 12, d*0.5, '#fff', nx-ow*0.06, 97, -3)); g.add(box(ow*0.12, 12, d*0.5, '#fff', nx+ow*0.07, 97, -3));
+    g.add(box(ow*0.2, 14, d*0.5, '#f5f5f5', nx, 20, -4));                          // shoes
+    const sx = -w/2 + sw/2, dz = -d/2 - 2.5, ph = (h-8)/3;                           // sliding door panel
+    g.add(box(sw, ph, 2, wd, sx, 4+ph/2, dz)); g.add(box(sw, ph, 2, wd, sx, 4+ph*2.5, dz));
+    { const _m = new THREE.Mesh(new THREE.BoxGeometry(sw, ph, 1.5), new THREE.MeshLambertMaterial({color:'#bcd4d0', transparent:true, opacity:0.85})); _m.position.set(sx, 4+ph*1.5, dz); g.add(_m); }
+    for (const x of [sx-sw/2+1.5, sx+sw/2-1.5]) g.add(box(3, h-6, 3.5, al, x, (h-6)/2+3, dz));
+    for (const y of [4+ph, 4+ph*2]) g.add(box(sw, 1.5, 2.5, al, sx, y, dz));
+    g.add(box(sw*0.9, 3, 3, al, sx+sw*0.95, h/2, dz-3));                           // 2nd alu edge seen on the open side
+    g.add(box(34, 26, 40, '#cfd3d6', w*0.05, h+14, 0)); g.add(box(30, 14, 35, '#222', w*0.32, h+8, 0)); g.add(box(40, 10, 30, '#222', -w*0.3, h+6, 0));
+  } else if (f.category === 'suitcase') {        // two hard-shell suitcases side by side
+    for (const [x, hh, cc] of [[-w*0.25, h, '#2b2b2e'], [w*0.27, h*0.85, '#4a3b36']]) {
+      g.add(box(w*0.48, hh, d, cc, x, hh/2+3, 0));
+      for (let k = 1; k < 4; k++) g.add(box(w*0.48, 0.8, d+0.4, '#111', x, 3+hh*k/4, 0));
+      g.add(box(w*0.2, 2, 2, '#888', x, hh+8, 0)); g.add(box(1.5, 5, 1.5, '#888', x-w*0.08, hh+5, 0)); g.add(box(1.5, 5, 1.5, '#888', x+w*0.08, hh+5, 0));
+      for (const sx2 of [-1, 1]) for (const sz of [-1, 1]) g.add(box(3, 3, 3, '#111', x+sx2*w*0.2, 1.5, sz*(d/2-2)));
+    }
+  } else if (f.category === 'wirerack') {        // black wire shelving with stored things
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(2.5, h, 2.5, '#1e1e1e', sx*(w/2-1.5), h/2, sz*(d/2-1.5)));
+    for (let k = 0; k < 5; k++) { const y = 10 + k*(h-14)/4; g.add(box(w, 1, d, '#2c2c2c', 0, y, 0)); for (let j = 1; j < 8; j++) g.add(box(0.6, 1.4, d, '#3a3a3a', -w/2+w*j/8, y+0.5, 0)); }
+    const sh = (h-14)/4;
+    if (f.load === 'hats') {
+      { const _m = new THREE.Mesh(new THREE.BoxGeometry(w*0.9, 6, d+10), new THREE.MeshLambertMaterial({color:'#d9b778'})); _m.position.set(0, h+3, -4); g.add(_m); }
+      g.add(box(w*0.6, 25, d*0.8, '#d9b778', 0, h-sh+12, 0));
+      for (const x of [-w*0.2, w*0.05]) { const cap = new THREE.Mesh(new THREE.SphereGeometry(9, 12, 8, 0, Math.PI*2, 0, Math.PI/2), new THREE.MeshLambertMaterial({color:'#f5f5f0'})); cap.position.set(x, 10+sh*3-18, -d/2-6); cap.rotation.x = Math.PI; g.add(cap); }
+      g.add(box(w*0.85, 30, d*0.8, '#e8b74a', 0, 10+sh*2+15, 0));
+      g.add(box(w*0.9, 35, d+6, '#1565c0', 0, 10+sh+18, -2)); g.add(box(w*0.8, 12, d, '#ef6c00', 0, 16, 0)); g.add(box(w*0.8, 8, d, '#2e7d32', 0, 26, 0));
+    } else if (f.load === 'drone') {
+      g.add(box(w*0.7, 10, d*0.6, '#bdbdbd', 0, h+5, 0));
+      for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(18, 1.5, 2, '#222', px*w*0.18, 10+sh*3+8, pz*d*0.2));
+      g.add(box(w*0.2, 6, d*0.3, '#b71c1c', 0, 10+sh*3+8, 0));
+      g.add(box(w*0.35, 12, d*0.6, '#c0c4c8', w*0.15, 10+sh*2+7, 0)); g.add(box(w*0.4, 8, d*0.5, '#eceff1', -w*0.25, 10+sh*2+5, 0));
+      g.add(box(w*0.3, 22, d*0.7, '#d7c49e', w*0.1, 10+sh+12, 0)); g.add(box(w*0.25, 18, d*0.7, '#1e88e5', -w*0.3, 22, 0));
+    }
+  } else if (f.category === 'garmentrack') {     // silver A-frame garment rack with shirts
+    const al = '#c7c9cc';
+    for (const sx of [-1, 1]) { g.add(box(3, h, 3, al, sx*w/2, h/2, -d*0.2)); g.add(box(3, 3, d, al, sx*w/2, 4, 0)); g.add(box(3, h*0.6, 3, al, sx*w/2, h*0.3, d*0.3)); }
+    g.add(box(w+6, 3, 3, al, 0, h, -d*0.2));
+    const cl = ['#fafafa', '#f5f5f5', '#e0e0e0', '#1565c0', '#fafafa'];
+    for (let k = 0; k < 5; k++) g.add(box(w*0.15, 70, 3, cl[k], -w*0.35+k*w*0.17, h-40, -d*0.2+k%2*3));
+    for (let k = 0; k < 6; k++) g.add(box(0.8, 22, 10, '#e0f7fa', w*0.05+k*5, h-12, -d*0.2));
+  } else if (f.category === 'dehumid') {         // dehumidifier: white body, brown front panel
+    g.add(box(w, h, d, '#f3f1ec', 0, h/2, 0)); g.add(box(w*0.9, h*0.55, 1, '#6d4c41', 0, h*0.35, -d/2-0.5));
+    g.add(box(w*0.6, 3, 1, '#9e9e9e', 0, h*0.9, -d/2-0.5));
+  } else if (f.category === 'fan') {             // standing electric fan
+    { const _m = new THREE.Mesh(new THREE.CylinderGeometry(w*0.45, w*0.5, 4, 24), new THREE.MeshLambertMaterial({color:'#f2efe8'})); _m.position.set(0, 2, 0); g.add(_m); }
+    g.add(box(4, h-38, 4, '#f2efe8', 0, (h-38)/2, 0));
+    const fr = new THREE.Mesh(new THREE.TorusGeometry(w/2-2, 1, 8, 28), new THREE.MeshLambertMaterial({color:'#fafafa'}));
+    fr.position.set(0, h-18, -4); g.add(fr);
+    const bl = new THREE.Mesh(new THREE.CircleGeometry(w/2-3, 28), new THREE.MeshLambertMaterial({color:'#e8eef3', transparent:true, opacity:0.6, side:THREE.DoubleSide}));
+    bl.position.set(0, h-18, -4); g.add(bl); g.add(box(10, 10, 14, '#f2efe8', 0, h-18, 4));
+  } else if (f.category === 'cliphanger') {      // round clip hanger with small laundry
+    const r = new THREE.Mesh(new THREE.TorusGeometry(w/2, 0.8, 6, 24), new THREE.MeshLambertMaterial({color:'#bdbdbd'}));
+    r.rotation.x = Math.PI/2; r.position.set(0, h*0.6, 0); g.add(r);
+    for (let k = 0; k < 4; k++) g.add(box(1, h*0.4, 1, '#c8c8c8', Math.cos(k*Math.PI/2)*w*0.35, h*0.8, Math.sin(k*Math.PI/2)*w*0.35));
+    const cl = ['#90a4ae', '#fafafa', '#b0bec5', '#1565c0'];
+    for (let k = 0; k < 4; k++) g.add(box(10, 40, 1, cl[k], Math.cos(k*1.6)*w*0.4, h*0.6-20, Math.sin(k*1.6)*w*0.4));
+  } else if (f.category === 'coathooks') {       // hook rail with suits and a belt; hung at f.elev
+    g.add(box(w, 4, 3, '#c0c0c0', 0, h, d/2-1.5));
+    g.add(box(w*0.5, h-10, 6, '#212121', -w*0.15, (h-10)/2, -1)); g.add(box(w*0.3, h*0.8, 4, '#2b2b2b', w*0.25, h*0.6, -1));
+    g.add(box(2, h*0.7, 1, '#5d4037', w*0.45, h*0.65, 0));
+  } else if (f.category === 'pullup') {          // doorway pull-up bar with foam grips
+    g.add(box(w, 3, 3, '#d0d0d0', 0, 0, 0));
+    for (const sx of [-1, 1]) { g.add(box(14, 4, 4, '#c62828', sx*w*0.25, 0, 0)); g.add(box(4, 4, d, '#222', sx*w*0.4, -6, -d/2)); g.add(box(4, 12, 4, '#222', sx*w*0.4, -12, -d)); }
   } else if (f.category === 'windowac') {        // window AC set in the wall, wood trim frame; front = -z
-    g.add(box(w+8, h+8, 3, '#c8a878', 0, h/2, -d/2+1.5));                          // trim frame
+    g.add(box(w+8, h+8, 3, f.trim || '#c8a878', 0, h/2, -d/2+1.5));                // trim frame
     g.add(box(w, h, d, '#e9e4d6', 0, h/2, 0));
     for (let k = 0; k < 7; k++) g.add(box(w*0.62, 1.2, 1, '#bdb6a4', -w*0.12, h*0.2+k*h*0.09, -d/2-0.6));   // louvres
     g.add(box(w*0.22, h*0.5, 1, '#d7d0be', w*0.33, h*0.55, -d/2-0.6));            // control panel
@@ -403,6 +507,13 @@ function makeFurniture(f) {
   } else if (f.category === 'wallshelf') {       // board on two brackets
     g.add(box(w, 3, d, '#b07a45', 0, 1.5, 0));
     for (const sx of [-1, 1]) g.add(box(3, 14, d*0.8, '#8d5a2b', sx*w*0.35, -7, d*0.1));
+    if (f.load === 'rc') {                                                         // Traxxas box + clear acrylic case
+      g.add(box(w*0.55, 30, d*0.85, '#1c1c1c', -w*0.2, 18, 0)); g.add(box(w*0.4, 3, 1, '#e65100', -w*0.2, 26, -d*0.43));
+      g.add(box(w*0.3, 30, d*0.85, '#eef6fb', w*0.3, 18, 0));
+    } else if (f.load === 'clothes') {
+      const cl = ['#90caf9', '#f8bbd0', '#eceff1', '#ffcc80'];
+      for (let k = 0; k < 4; k++) g.add(box(w*0.2, 8+k%2*6, d*0.8, cl[k], -w*0.35+k*w*0.23, 6+k%2*3, 0));
+    }
   } else if (f.category === 'wallfan') {         // round circulator fan on a wall bracket
     const ring = new THREE.Mesh(new THREE.TorusGeometry(w*0.38, 3, 8, 24), new THREE.MeshLambertMaterial({color:'#f2efe8'}));
     ring.position.set(0, h/2, -d/2+4); g.add(ring);
