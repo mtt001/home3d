@@ -141,15 +141,17 @@ for _opening in VERSIONS["v12"]:
         VERSIONS["v13"].append(dict(_opening, style="living_street", upperBandRatio=1/3, middleRail=10,
                                     src="LiDAR＋照片03、02（revision 2）"))
     elif _opening["type"] == "tvwall" and _opening["name"] == "和室電視櫃＋木拉門":
-        VERSIONS["v13"].append(dict(_opening, panels=5, src="屋主＋照片1；螢幕/凹槽依箭頭",
-            tableTop=55, cabinetHeight=92, leftPlatformW=75, leftCabinetW=65, nicheW=104, nicheH=72,
+        VERSIONS["v13"].append(dict(_opening, y1=124, panels=5, src="屋主＋照片1；螢幕/凹槽依箭頭；轉角校正",
+            tableTop=55, cabinetHeight=92, leftPlatformW=13, leftCabinetW=65, nicheW=104, nicheH=72,
             rightCabinetW=73.8, headerBoardH=20, tvW=95, tvH=60))
     elif _opening["type"] == "cabinet" and _opening["name"] == "玻璃展示櫃":
-        VERSIONS["v13"].append(dict(_opening, src="照片1、02、04", shelves=5))
+        VERSIONS["v13"].append(dict(_opening, y0=124, y1=62, src="照片1、02、04；轉角校正", shelves=5))
     elif _opening["type"] == "slide" and _opening["name"] == "和室障子拉門":
         VERSIONS["v13"].append(dict(_opening, src="照片05", kickHeight=22, threshold=True))
     else:
         VERSIONS["v13"].append(dict(_opening))
+VERSIONS["v13"].append({"type":"panel", "name":"轉角木作封板", "x0":593.4, "y0":46, "x1":593.4, "y1":0,
+                        "top":262, "t":30, "src":"照片01、02；封閉原和室缺口，止於y46轉角實牆"})
 FIXTURES["v9"] = [dict(f, mirrorW=62, mirrorH=63, mirrorY=46.5) if f["category"] == "basin" else f
                    for f in FIXTURES["v8"]]
 FIXTURES["v10"] = [dict(f, wallMount=True, faucet=True, basinStyle="oval") if f["category"] == "basin" else f
@@ -334,6 +336,9 @@ if version_number >= 13:
         if item:
             seen.add(item)
     merged.extend(n for n in input_calibration_notes if n.get("item") not in seen)
+    for note in merged:
+        if note.get("item") == "客廳電視、凹槽與木作玻璃櫃":
+            note["note"] = "電視外框95×60 cm（含架）、對角110 cm；桌面離地約55 cm估值。104×72 cm凹槽自桌面起算，上緣為桌面+72；其上20 cm木橫板接到側櫃頂。兩側木框2列×3排霧玻璃櫃均由桌面起，高92 cm（頂高約147 cm），電視腳架落在桌面，螢幕為獨立 tvScreen mesh；弧形檯面深26 cm，避開客廳桌並保留約3 cm平面淨距。轉角校正後低平台寬13 cm、左玻璃櫃65 cm、凹槽104 cm、右玻璃櫃73.8 cm，總長255.8 cm；上方紙拉門只從側櫃頂以上開始。最右落地透明高櫃沿可見面接右櫃，位於y=62..124，寬62 cm、雙列約6層，避開x593..659、y46..61實牆；原y=0..46缺口由30 cm厚木作封板封閉，y46..62保留實牆。高櫃玻璃按木框淨空尺寸並嵌入約0.5 cm，不留橫框漏縫。"
     model["calibrationNotes"] = merged
 json.dump(model, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 for o in model["openings"]:
