@@ -1396,9 +1396,9 @@ for (const o of OPEN) {
       const glassDoors = (x0, x1, y0, y1) => {                       // 2 x 3 frosted glass in wood frames
         const [w, cxm] = seg2(x0, x1);
         add(w-2, y1-y0, 1, frostMat, cxm, (y0+y1)/2, F+0.6);
-        for (const k of [0, 0.5, 1]) add(3, y1-y0, 2.5, shojiMat, x0+1.5+(w-3)*k, (y0+y1)/2, F+1);
-        for (let k = 0; k <= 3; k++) add(w, 3, 2.5, shojiMat, cxm, y0+1.5+(y1-y0-3)*k/3, F+1);
-        add(1.5, 14, 2, darkMat, cxm+3, (y0+y1)/2, F+2.5);           // handle
+        for (const k of [0, 0.5, 1]) add(4, y1-y0, 3, shojiMat, x0+2+(w-4)*k, (y0+y1)/2, F+1);
+        for (let k = 0; k <= 3; k++) add(w, 4, 3, shojiMat, cxm, y0+2+(y1-y0-4)*k/3, F+1);
+        for (const side of [-1, 1]) add(1.4, 12, 2.5, darkMat, cxm+side*1.25, (y0+y1)/2, F+3.5); // paired pulls fixed to the shared center stile
       };
       const nicheW=o.nicheW||120, leftPlatformW=o.leftPlatformW??25, leftCabinetW=o.leftCabinetW??110;
       const x1=X0+leftPlatformW, x2=x1+leftCabinetW, x3=x2+nicheW, x4=X0+g.L;
@@ -1409,20 +1409,27 @@ for (const o of OPEN) {
         for(const x of [a+2,b-2]) add(4,height,o.t,shojiMat,x,cy,0);
         for(const y of [tableTop+2,top-2]) add(width,4,o.t,shojiMat,cx,y,0);
         add(width-8,height-8,2,cabMat,cx,cy,-F+1.5); // cabinet back; leave the case hollow
+        for(let row=1;row<3;row++) add(width-8,2,o.t-6,cabMat,cx,tableTop+height*row/3,0); // shelves behind each door rail
         glassDoors(a+3,b-3,tableTop+4,top-4);
       };
       // Low platform fills the leftmost 75 cm; two equal-height glass cases flank the TV niche.
-      add(leftPlatformW,tableTop,38,cabMat,X0+leftPlatformW/2,tableTop/2,F+19);
+      add(leftPlatformW+2,tableTop,42,cabMat,X0+(leftPlatformW+2)/2,tableTop/2,F+19); // overlap the adjoining case instead of meeting at its edge
       cabCase(x1,x2); cabCase(x3,x4);
       const nicheTop=tableTop+nicheH, boardH=o.headerBoardH||20;
       add(nw,nicheH,3,darkMat,nx,(tableTop+nicheTop)/2,-F+1.5); // dark recessed niche starts at the tabletop
       add(nw,boardH,o.t,cabMat,nx,nicheTop+boardH/2,0);          // 20 cm crossboard above niche, below shoji
       add(nw,tableTop,o.t,cabMat,nx,tableTop/2,0);               // TV base cabinet supports tabletop
-      // Curved serving ledge surface is exactly the tabletop datum; its front bows into the living room.
-      add(nw+30,4,40,cabMat,nx+15,tableTop-2,F+20);
-      const isPhotoCalibrated = ['v10','v11','v12','v13'].includes(M.version), lipRadius = isPhotoCalibrated ? 44 : 40;
-      const qr = new THREE.Mesh(new THREE.CylinderGeometry(lipRadius, lipRadius, 4, isPhotoCalibrated ? 40 : 24, 1, false, 0, Math.PI/2), cabMat);
-      qr.position.set(nx+15+(nw+30)/2-0.5, tableTop-2, F); grp.add(qr);
+      // One thick, continuous serving ledge with a bowed front edge, flush to the cabinet tops.
+      const ledgeW=nw+30, ledgeD=40, ledgeX=nx+15, ledgeBack=F, ledgeFront=F+ledgeD;
+      const ledgeShape=new THREE.Shape();
+      ledgeShape.moveTo(ledgeX-ledgeW/2,ledgeBack);
+      ledgeShape.lineTo(ledgeX+ledgeW/2,ledgeBack);
+      ledgeShape.lineTo(ledgeX+ledgeW/2,ledgeFront-4);
+      ledgeShape.quadraticCurveTo(ledgeX,ledgeFront+5,ledgeX-ledgeW/2,ledgeFront-4);
+      ledgeShape.closePath();
+      const ledgeMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(ledgeShape,{depth:4,bevelEnabled:false,curveSegments:16}),cabMat);
+      ledgeMesh.rotation.x=Math.PI/2; ledgeMesh.position.y=tableTop; ledgeMesh.castShadow=true; grp.add(ledgeMesh);
+      for(const side of [-1,1]) add(4,4,28,cabMat,nx+side*40,tableTop-6,F+12); // timber brackets overlap the base cabinet and underside of the curved ledge
       const tvW=o.tvW||100, tvH=o.tvH||57, tvY=tableTop+tvH/2+2;
       add(tvW, tvH-4, 5, darkMat, nx, tvY, F+10);
       const tvFace=new THREE.MeshBasicMaterial({map:tvProgram.texture});
