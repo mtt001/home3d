@@ -116,8 +116,11 @@ VERSIONS["v9"] = [
     dict(o, x0=59.5, y0=620, x1=59.5, y1=545, hinge="end", side=-1, openAngle=90, style="aluminum", src="照片＋平面；尺寸估算") if o["name"] == "廚房後門（往後陽台）" else o
     for o in VERSIONS["v8"]
 ]
+VERSIONS["v10"] = VERSIONS["v9"]
 FIXTURES["v9"] = [dict(f, mirrorW=62, mirrorH=63, mirrorY=46.5) if f["category"] == "basin" else f
                    for f in FIXTURES["v8"]]
+FIXTURES["v10"] = [dict(f, wallMount=True, faucet=True, basinStyle="oval") if f["category"] == "basin" else f
+                    for f in FIXTURES["v9"]]
 PHOTO_NOTES_V9 = [
     {"item": "浴廁門", "basis": "照片08、14、22", "note": "南端鉸鏈，向浴廁內開87度；SVG開啟弧與3D門扇採相同角度。"},
     {"item": "鏡子", "basis": "照片07", "note": "鏡面約62×63 cm，底高100、頂高163 cm；估算高度低於窗台168 cm，不遮窗。含薄框與底托。"},
@@ -176,17 +179,24 @@ KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east 
     {"id": "玄關-2", "category": "wirerack", "name": "鐵力士架（玄關）", "x": 846, "y": 662, "w": 70, "d": 40, "h": 200, "load": "entry", "angle": 0},
     {"id": "玄關-3", "category": "shoes", "name": "鞋子", "x": 905, "y": 668, "w": 30, "d": 28, "h": 12, "angle": 0},
     {"id": "臥室1-18", "category": "pullup", "name": "引體向上單槓", "x": 310, "y": 276, "w": 78, "d": 30, "h": 6, "elev": 196, "angle": 0},
+    # v10: seven photo-matched refinements (photos 1, 18/19/47, 36-43, 11-15/23-25, 44-46, 07, 33).
 ]
 # Apply v9 overrides after the full photo-based furniture catalog has been assembled.
 KITCHEN_V9 = [dict(f, x=40, y=390, w=110, elev=76, h=84, angle=-H) if f["id"] == "陽台-11" else f for f in KITCHEN]
+KITCHEN_V10 = KITCHEN_V9 + [
+    {"id": "客廳-6", "category": "curtain", "name": "臨街窗右側落地窗簾", "x": 849, "y": 6, "w": 112, "d": 7, "h": 205, "elev": 14, "angle": 0},
+    {"id": "陽台-16", "category": "washerboard", "name": "洗衣機木工作台", "x": -5, "y": 331, "w": 68, "d": 75, "h": 3, "elev": 101, "angle": math.pi},
+]
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
 BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-1", "客廳掃描-2", "客廳掃描-3", "客廳掃描-4", "客廳掃描-6", "客廳掃描-7", "客廳掃描-8", "客廳掃描-11"}}
 BUILTIN_DUPES["v9"] = BUILTIN_DUPES["v8"]
+BUILTIN_DUPES["v10"] = BUILTIN_DUPES["v8"]
 
 path, version = sys.argv[1], sys.argv[2]
 model = json.load(open(path, encoding="utf-8"))
 model["version"] = version
-if version == "v9":
+version_number = int(version.removeprefix("v"))
+if version_number >= 9:
     # Keep the real wall runs in sync with the bathroom window sill and rear-door opening.
     template = next(w for w in model["walls"] if abs(w["x0"] - 59.5) < 0.1 and abs(w["x1"] - 59.5) < 0.1)
     model["walls"] = [w for w in model["walls"] if not (
@@ -197,15 +207,33 @@ if version == "v9":
         model["walls"].append(dict(template, x0=59.5, y0=y0, x1=59.5, y1=y1, h=h))
 model["openings"] = [dict({"t": 15}, **o) for o in VERSIONS[version]]
 fx = [dict(f, id=f"浴廁-{i + 1}", angle=round(math.pi / 2, 4), source="浴廁照片") for i, f in enumerate(FIXTURES.get(version, []))]
-if version >= "v7":
-    kitchen = KITCHEN_V9 if version == "v9" else KITCHEN
+if version_number >= 7:
+    kitchen = KITCHEN_V10 if version_number >= 10 else KITCHEN_V9 if version_number >= 9 else KITCHEN
     fx += [dict(f, angle=round(f["angle"], 4), source="照片") for f in kitchen]
 model["furniture"] = [f for f in model.get("furniture", []) if f.get("source") not in ("浴廁照片", "照片")
                       and f["id"] not in BUILTIN_DUPES.get(version, set())] + fx
-if version >= "v7":
+if version_number >= 7:
     model["retired"] = RETIRED
-if version == "v9":
+if version_number >= 9:
     model["calibrationNotes"] = PHOTO_NOTES_V9
+if version_number >= 10:
+    # Photo 44: terrazzo entry strip at the door, ending beside the shoe cabinet.
+    model["floorFinishes"] = [{
+        "name": "玄關磨石子", "color": "#c8c4b8", "aggregate": "#77766e",
+        "points": [[870, 552], [945.2, 552], [945.2, 648], [870, 648]],
+        "basis": "照片44–46；界線依鞋櫃與木地板交界估算"
+    }]
+    model["calibrationNotes"] = PHOTO_NOTES_V9 + [
+        {"item":"客廳臨街窗簾與窗框", "basis":"照片1", "note":"窗框採三分格；右側新增落地褶簾與軌道，梁下仍保留冷氣位置。"},
+        {"item":"廚房櫃面與五金", "basis":"照片18、19、47", "note":"木紋面板分層並增加金屬把手，保留分段櫃體與現有走道。"},
+        {"item":"臥室1凸窗書桌", "basis":"照片36–43", "note":"桌面前緣加柔和弧角，窗台與桌面高度維持接近。"},
+        {"item":"和室電視櫃弧形檯面", "basis":"照片11–15、23–25", "note":"既有外凸端改為更順滑的圓弧收邊，障子與低牆高度不變。"},
+        {"item":"玄關磨石子地坪", "basis":"照片44–46", "note":"入口至鞋櫃旁增加獨立地面飾片，邊界止於既有通道側，不改房間面積。"},
+        {"item":"浴室懸空弧盆與龍頭", "basis":"照片07", "note":"改為薄型弧形盆體、壁掛金屬支架與龍頭，鏡子仍低於窗台。"},
+        {"item":"後陽台洗衣機木台", "basis":"照片33", "note":"洗衣機上方木板獨立呈現，與機身頂面微留縫。"},
+    ]
+else:
+    model.pop("floorFinishes", None)
 json.dump(model, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 for o in model["openings"]:
     print(o["type"], o["name"], f"{abs(o['x1'] - o['x0']) + abs(o['y1'] - o['y0']):.0f} cm", o["src"])
