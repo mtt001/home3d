@@ -182,6 +182,10 @@ import {applyBedroom1Door, migrateBedroom1Legacy, makeBedroom1Accessory, buildBe
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 applyBedroom1Door(M);
+import {applyR1Shelf} from './r1_shelf.js';
+
+const M = await (await fetch('model.json', {cache:'no-store'})).json();
+applyR1Shelf(M);
 document.getElementById('ver').textContent = M.version;
 if (M.calibrationNotes?.length) {
   const list = document.querySelector('#tdata .notes ul');
@@ -388,14 +392,15 @@ try {
   // Recalibrate only untouched v11 defaults; retain edited placement and visibility/removal.
   const photoDefaults = {
     '廚房-5':[97,653,0], '廚房-6':[162,653,0], '廚房-7':[229.5,653,0], '廚房-8':[307,653,0], '廚房-9':[376,653,0],
-    '廚房-10':[298.5,665.5,0], '廚房-11':[132,665.5,0], '廚房-13':[449,570,-Math.PI/2], '廚房-14':[435.5,647,-Math.PI/2]
+    '廚房-10':[298.5,665.5,0], '廚房-11':[132,665.5,0], '廚房-13':[449,570,-Math.PI/2], '廚房-14':[435.5,647,-Math.PI/2],
+    '臥室1-9':[24,170,Math.PI/2], '臥室1-12':[316,175,-Math.PI/2], '臥室1-13':[316,165,-Math.PI/2], '臥室1-14':[313,200,-Math.PI/2], '臥室1-16':[310,200,0], '臥室1-10':[307,72,-Math.PI/2]
   };
   for (const item of items) {
     if (item.id === '臥室1-7' && Math.abs(item.x-185)<0.01 && Math.abs(item.y-250)<0.01 && Math.abs(item.w-185)<0.01 && Math.abs(item.d-60)<0.01 && Math.abs(item.angle||0)<0.01) { item.x=144.5; item.y=250; item.angle=0; }
     if (item.id === '臥室1-8' && Math.abs(item.x-68)<0.01 && Math.abs(item.y-255)<0.01 && Math.abs(item.w-45)<0.01 && Math.abs(item.d-28)<0.01 && Math.abs(item.angle||0)<0.01) { item.x=25; item.y=250; item.angle=0; }
     const old = photoDefaults[item.id], next = calibrated.get(item.id);
     if (!old || !next || Math.abs(item.x-old[0])>0.01 || Math.abs(item.y-old[1])>0.01 || Math.abs((item.angle||0)-old[2])>0.01) continue;
-    for (const key of ['x','y','w','d','h','elev','angle']) if (key in next) item[key] = next[key];
+    for (const key of ['x','y','w','d','h','elev','angle','name','load','style']) if (key in next) item[key] = next[key];
   }
   const gateDefault = calibrated.get('狗食-1');
   for (const item of items) {
@@ -1019,6 +1024,24 @@ function makeFurniture(f) {
     g.add(box(w*0.6, h*0.12, 1, '#555', 0, h*0.8, -d/2-0.5));
     for (const px of [-w*0.3, w*0.3]) g.add(box(4, 18, 4, '#777', px, h+9, 0));
     g.add(box(w+30, 3, 3, '#cfcfcf', -w*0.2, -6, 0));
+  } else if (f.category === 'shelfcustom') {
+    const wood = '#a86f3e';
+    if (f.style === 'case') {
+      g.add(box(w,2,d,wood,0,1,0));
+      g.add(box(w,2,d,'#d9eef1',0,h,0,{opacity:.28})); g.add(box(2,h,d,'#d9eef1',-w/2,h/2,0,{opacity:.28})); g.add(box(2,h,d,'#d9eef1',w/2,h/2,0,{opacity:.28}));
+      g.add(box(w,2,2,'#d9eef1',0,h/2,-d/2,{opacity:.28})); g.add(box(w*.28,2,3,'#777',0,h+2,-d/2-1));
+      for (const x of [-w*.3,w*.3]) g.add(box(2,h-5,2,'#d7e4e5',x,h/2,0));
+    } else if (f.style === 'folds') {
+      g.add(box(w,2,d,wood,0,1,0)); const cols=['#8292a0','#e8e4dc','#a5b0b7','#c6a9a0','#ece7dd'];
+      for(let k=0;k<5;k++){const hh=7+(k%2)*3;g.add(box(w*.17,hh,d*.78,cols[k],-w*.4+k*w*.2,3+hh/2,0));g.add(box(w*.17,2,d*.78,'#d7cfc2',-w*.4+k*w*.2,4+hh,0));}
+      g.add(box(w*.18,12,d*.8,w*.29,9,0,'#d9c7a8'));
+    } else {
+      g.add(box(w,2,3,'#777b7c',0,h-3,0));
+      for(let k=0;k<6;k++){const x=-w*.4+k*w*.16;g.add(box(1.5,12,1.5,'#777',x,h-10,0));g.add(box(13,1.5,2,'#aaa',x,h-16,0));
+        const colors=['#e8e2d7','#f1eee8','#a9b6bc','#eee7dc','#d6c9bd','#f5f1ea']; const len=38+(k%3)*12;
+        g.add(box(13,len,2,colors[k],x,h-22-len/2,0));}
+      g.add(box(w*.92,2,3,'#7b7e7e',0,h-2,0));
+    }
   } else if (f.category === 'wallshelf') {       // board on two brackets
     g.add(box(w, 3, d, '#b07a45', 0, 1.5, 0));
     for (const sx of [-1, 1]) g.add(box(3, 14, d*0.8, '#8d5a2b', sx*w*0.35, -7, d*0.1));
