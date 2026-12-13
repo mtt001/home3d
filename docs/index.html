@@ -38,6 +38,7 @@
     font-size:20px; line-height:1; color:#1f2328; box-shadow:0 1px 4px #0002; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .pad button:active, .tools button:active { background:#dbe6fb; }
   .tools { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
+  .tools #bdogs { width:68px; font-size:14px; white-space:nowrap; }
   .tools button.on { background:var(--accent); color:#fff; }
   .ctrl { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
   .ctrl input[type=range] { width:140px; }
@@ -96,6 +97,7 @@
         <button id="bauto" title="自動旋轉">⟳</button>
         <button id="bwindow" title="窗外景觀視角">▣</button>
         <button id="btv" title="暫停電視節目" aria-label="暫停電視節目" aria-pressed="true">⏸</button>
+        <button id="bdogs" class="on" title="關閉狗狗活動" aria-label="狗狗活動" aria-pressed="true">🐕 活動</button>
         <button id="bfs" title="全螢幕">⛶</button>
       </div>
       <div class="seltools" id="selTools" hidden>
@@ -156,6 +158,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeTVScenery } from './tv_scenery.js';
+import { makeDogRig } from './dog_rig.js';
+import { makeDogBrain } from './dog_brain.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
@@ -1069,18 +1073,41 @@ function makeFurniture(f) {
 }
 const furnRoot = new THREE.Group(); scene.add(furnRoot);
 const groups = new Map();      // id -> THREE.Group
+const dogRigs = new Map();
+let dogActivityEnabled = true, dogBrain = null, dogRuntimeItems = [];
+function rebuildDogBrain() {
+  if (!dogActivityEnabled) return;
+  dogRuntimeItems = items.filter(f => f.category === 'dog').map(f => ({...f}));
+  dogBrain = makeDogBrain(M, items.filter(f => f.category !== 'dog').concat(dogRuntimeItems));
+}
+function setDogActivity(enabled) {
+  dogActivityEnabled = !!enabled;
+  if (dogActivityEnabled) rebuildDogBrain(); else dogBrain = null;
+  for (const f of items.filter(f => f.category === 'dog')) place(f);
+  const button = document.getElementById('bdogs');
+  button.classList.toggle('on', dogActivityEnabled);
+  button.setAttribute('aria-pressed', String(dogActivityEnabled));
+  button.title = dogActivityEnabled ? '關閉狗狗活動' : '開啟狗狗活動';
+  button.textContent = dogActivityEnabled ? '🐕 活動' : '🐕 靜止';
+}
 let selected = null;
 const selBox = new THREE.BoxHelper(undefined, 0x2f6fde); selBox.visible = false; scene.add(selBox);
 
 function place(f) {                                   // items taller than the current wall height are squeezed under it
   const g = groups.get(f.id), top = (f.elev || 0) + f.h, H = M.wallHeight*(globalThis.__wallF ?? 1), k = top > H ? H/top : 1;
-  g.position.set(f.x-cx, (f.elev || 0)*k, f.y-cy); g.scale.y = k; g.rotation.y = -f.angle; g.visible = f.visible;
+  if (!g) return;
+  if (f.category === 'dog') {
+    g.position.set(f.x-cx, 0, f.y-cy); g.scale.setScalar(1); g.rotation.y = -(f.angle || 0);
+  } else { g.position.set(f.x-cx, (f.elev || 0)*k, f.y-cy); g.scale.y = k; g.rotation.y = -f.angle; }
+  g.visible = f.visible;
 }
 globalThis.__refitFurn = () => { for (const f of items) if (groups.has(f.id)) place(f); };
 function buildAll() {
   for (const g of groups.values()) furnRoot.remove(g);
   groups.clear();
-  for (const f of items) { const g = makeFurniture(f); g.userData.id = f.id; furnRoot.add(g); groups.set(f.id, g); place(f); }
+  dogRigs.clear();
+  for (const f of items) { const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); }
+  rebuildDogBrain();
   refresh();
 }
 const furnList = document.getElementById('furnList'), furnAll = document.getElementById('furnAll');
@@ -1113,9 +1140,9 @@ function addItem(tpl) {
   const k = items.filter(f => !f.source).length % 5;
   const f = {...tpl, id:'new-'+(nextId++), x:Math.round((Math.min(...xs)+Math.max(...xs))/2 + k*25 - 50),
              y:Math.round((Math.min(...ys)+Math.max(...ys))/2 + k*25 - 50), angle:0, visible:true};
-  items.push(f); const g = makeFurniture(f); g.userData.id = f.id; furnRoot.add(g); groups.set(f.id, g); place(f); select(f.id);
+  items.push(f); const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); rebuildDogBrain(); select(f.id);
 }
-function removeItem(id) { const g = groups.get(id); if (g) furnRoot.remove(g); groups.delete(id); items = items.filter(f => f.id !== id); if (selected === id) selected = null; refresh(); }
+function removeItem(id) { const g = groups.get(id); if (g) furnRoot.remove(g); groups.delete(id); dogRigs.delete(id); items = items.filter(f => f.id !== id); if (selected === id) selected = null; rebuildDogBrain(); refresh(); }
 
 document.getElementById('catalog').innerHTML = '<span class="dim">加入：</span>' +
   CATALOG.map((c, i) => `<button data-i="${i}"><span class="sw" style="background:${FCOL[c.category]}"></span>${c.name}</button>`).join('');
@@ -1124,14 +1151,14 @@ furnList.addEventListener('click', e => {
   const g = e.target.closest('li[data-gone]');
   if (g && e.target.closest('button[data-a=restore]')) {
     const f = scanItems().find(f => f.id === g.dataset.gone); items.push(f);
-    const grp = makeFurniture(f); grp.userData.id = f.id; furnRoot.add(grp); groups.set(f.id, grp); place(f); return select(f.id);
+    const grp = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); grp.userData.id = f.id; furnRoot.add(grp); groups.set(f.id, grp); if (f.category === 'dog') dogRigs.set(f.id, grp.userData.update); place(f); rebuildDogBrain(); return select(f.id);
   }
   const li = e.target.closest('li[data-id]'); if (!li) return; const id = li.dataset.id, f = items.find(f => f.id === id);
-  if (e.target.matches('input')) { f.visible = e.target.checked; place(f); refresh(); }
+  if (e.target.matches('input')) { f.visible = e.target.checked; place(f); rebuildDogBrain(); refresh(); }
   else if (e.target.closest('button[data-a=del]')) removeItem(id);
   else select(selected === id ? null : id);
 });
-furnAll.onchange = () => { items.forEach(f => { f.visible = furnAll.checked; place(f); }); refresh(); };
+furnAll.onchange = () => { items.forEach(f => { f.visible = furnAll.checked; place(f); }); rebuildDogBrain(); refresh(); };
 selTools.addEventListener('click', e => {
   const a = e.target.closest('button')?.dataset.a; const f = items.find(f => f.id === selected); if (!a || !f) return;
   const step = Math.PI/12;
@@ -1139,8 +1166,8 @@ selTools.addEventListener('click', e => {
   if (a === 'del') return removeItem(f.id);
   if (a === 'done') return select(null);
   if (a === 'dup') { const n = {...f, id:'new-'+(nextId++), x:f.x+30, y:f.y+30, source:undefined};
-    items.push(n); const g = makeFurniture(n); g.userData.id = n.id; furnRoot.add(g); groups.set(n.id, g); place(n); return select(n.id); }
-  place(f); refresh();
+    items.push(n); const g = n.category === 'dog' ? makeDogRig(THREE, n).root : makeFurniture(n); g.userData.id = n.id; furnRoot.add(g); groups.set(n.id, g); if (n.category === 'dog') dogRigs.set(n.id, g.userData.update); place(n); rebuildDogBrain(); return select(n.id); }
+  place(f); rebuildDogBrain(); refresh();
 });
 function undo() { if (!hist.length) return; items = JSON.parse(hist.pop()); lastSnap = JSON.stringify(items); selected = null; buildAll(); }
 document.getElementById('fUndo').onclick = undo;
@@ -1210,7 +1237,7 @@ function snapToWall(f) {
   if (vert) { const left = f.x < wl.x0; f.x = Math.round((wl.x0 + (left ? -off : off))*10)/10; f.angle = left ? -Math.PI/2 : Math.PI/2; }
   else { const above = f.y < wl.y0; f.y = Math.round((wl.y0 + (above ? -off : off))*10)/10; f.angle = above ? 0 : Math.PI; }
 }
-const endDrag = e => { if (!drag || e.pointerId !== drag.pid) return; drag = null; controls.enabled = true; refresh(); };
+const endDrag = e => { if (!drag || e.pointerId !== drag.pid) return; drag = null; controls.enabled = true; rebuildDogBrain(); refresh(); };
 canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 // a tap on empty space clears the selection
 let downAt = null;
@@ -1570,7 +1597,22 @@ function resize() {
   renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize(); view('iso');
-(function loop(now=0){ tvProgram.update(now / 1000); controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+let lastFrame = 0;
+function loop(now=0) {
+  const dt = lastFrame ? Math.min(0.1, (now-lastFrame)/1000) : 0;
+  lastFrame = now;
+  tvProgram.update(now / 1000);
+  if (dogBrain) {
+    dogBrain.update(dt);
+    for (const pose of dogBrain.poses) {
+      const update = dogRigs.get(pose.id), rig = groups.get(pose.id);
+      if (!update || !rig) continue;
+      update(dt, {...pose, x:pose.x-cx, y:pose.y-cy});
+    }
+  }
+  controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
 
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
 wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100); };
@@ -1581,6 +1623,7 @@ document.getElementById('bwindow').onclick = () => view('window');
 const tvButton=document.getElementById('btv');
 let tvPlaying=true;
 tvButton.onclick=()=>{tvPlaying=!tvPlaying;tvProgram.setPlaying(tvPlaying);tvButton.textContent=tvPlaying?'⏸':'▶';tvButton.title=tvPlaying?'暫停電視節目':'播放電視節目';tvButton.setAttribute('aria-label',tvButton.title);tvButton.setAttribute('aria-pressed',String(tvPlaying));};
+document.getElementById('bdogs').onclick = () => setDogActivity(!dogActivityEnabled);
 
 // ---- on-screen buttons: hold to repeat ----
 function zoom(f) {

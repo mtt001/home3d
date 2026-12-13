@@ -73,7 +73,8 @@ export function makeDogBrain(model, items) {
     const minX = Math.floor(Math.min(...xs) / CELL) * CELL, minY = Math.floor(Math.min(...ys) / CELL) * CELL;
     const maxX = Math.ceil(Math.max(...xs) / CELL) * CELL, maxY = Math.ceil(Math.max(...ys) / CELL) * CELL;
     const cols = Math.round((maxX - minX) / CELL) + 1, rows = Math.round((maxY - minY) / CELL) + 1;
-    const openDoors = openings.filter(o => ['door', 'slide'].includes(o.type));
+    const openDoors = openings.filter(o => ['door', 'slide'].includes(o.type) && !(o.type === 'door' && o.style === 'entry'));
+    const closedDoors = openings.filter(o => o.type === 'door' && o.style === 'entry');
     const cells = new Set();
     const isOpenAperture = (x, y, wall) => openDoors.some(o => {
       const dx = wall.x1 - wall.x0, dy = wall.y1 - wall.y0, len = Math.hypot(dx, dy);
@@ -89,6 +90,7 @@ export function makeDogBrain(model, items) {
       const x = minX + gx * CELL, y = minY + gy * CELL;
       if (!rooms.some(r => pointInPolygon(x, y, r.points || []))) continue;
       let blocked = active.some(f => pointInItem(x, y, f));
+      if (!blocked) blocked = closedDoors.some(o => pointSegmentDistance(x, y, o.x0, o.y0, o.x1, o.y1) < (o.t || 15) / 2 + DOG_RADIUS);
       if (!blocked) blocked = walls.some(w => pointSegmentDistance(x, y, w.x0, w.y0, w.x1, w.y1) < (w.t || 15) / 2 + DOG_RADIUS && !isOpenAperture(x, y, w));
       if (!blocked) cells.add(gy * cols + gx);
     }
@@ -148,11 +150,18 @@ export function makeDogBrain(model, items) {
 
   function chooseRestSpot(agent) {
     const beds = nav.active.filter(f => f.category === 'petbed' || f.category === 'daybed');
+    const reserved = agents.filter(other => other !== agent &&
+      (other.state === 'rest' || (other.nextAction === 'rest' && other.pathIndex < other.path.length)))
+      .map(other => other.goal || other.item);
     const candidates = [];
     for (const bed of beds) {
       const sides = bed.category === 'petbed' ? [itemPoint(bed, 0, bed.d / 2 + DOG_RADIUS + 8), itemPoint(bed, 0, -bed.d / 2 - DOG_RADIUS - 8)] :
         [itemPoint(bed, bed.w / 2 + DOG_RADIUS + 8, 0), itemPoint(bed, -bed.w / 2 - DOG_RADIUS - 8, 0)];
-      for (const p of sides) if (nearestFree(p)) candidates.push(p);
+      for (const p of sides) {
+        const free = nearestFree(p);
+        if (free && reserved.every(q => Math.hypot(free.x - q.x, free.y - q.y) >= 48) &&
+            !candidates.some(q => Math.hypot(free.x - q.x, free.y - q.y) < 1)) candidates.push({x:free.x,y:free.y});
+      }
     }
     if (!candidates.length) return null;
     return candidates[Math.floor(agent.random() * candidates.length)];
@@ -170,13 +179,14 @@ export function makeDogBrain(model, items) {
   function chooseBowlApproach(agent) {
     const gate = nav.active.find(f => f.category === 'doggate');
     if (!gate) return null;
-    // The two bowls are attached to the east-facing side in the plan; approach
-    // from a clear cell 24 cm beyond their midpoint and face back toward them.
+    // Approach the bowls from the clear side of the U-shaped gate and face them.
     const bowls = [itemPoint(gate, 5, gate.d / 2 - 15), itemPoint(gate, -16, gate.d / 2 - 15)];
-    const mid = { x: (bowls[0].x + bowls[1].x) / 2, y: (bowls[0].y + bowls[1].y) / 2 };
-    const angle = gate.angle || 0;
-    const approach = { x: mid.x + Math.cos(angle) * (gate.w / 2 + DOG_RADIUS + 12), y: mid.y + Math.sin(angle) * (gate.w / 2 + DOG_RADIUS + 12) };
-    return { point: nearestFree(approach), face: wrap(Math.atan2(mid.y - approach.y, mid.x - approach.x)) };
+    const bowl = bowls[agent.index % bowls.length];
+    // The open side is local +y (the bowls sit along local +y), independent
+    // of the gate's rotation. Approach from outside that open edge.
+    const bowlLocalX = agent.index % 2 ? 26 : -26;
+    const approach = itemPoint(gate, bowlLocalX, gate.d / 2 + DOG_RADIUS + 12);
+    return { point: nearestFree(approach), face: wrap(Math.atan2(bowl.y - approach.y, bowl.x - approach.x)) };
   }
   function setRoute(agent, point, state = 'walk', face = null) {
     if (!point) return false;
