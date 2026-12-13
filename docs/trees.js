@@ -45,16 +45,17 @@ export function buildTrees(THREE, group) {
       const y0 = i * h / bends, y1 = (i + 1) * h / bends;
       const nx = x + Math.sin(i * 0.53 + seed) * (i / bends) * 12;
       const nz = z + Math.cos(i * 0.47 + seed) * (i / bends) * 10;
-      const radius = 17 - 10 * i / bends;
+      const radius = 20 - 11 * i / bends;
       branch([px, y0, pz], [nx, y1, nz], radius, i % 4 === 0 ? 1 : 0);
       px = nx; pz = nz;
     }
-    // Three nonuniform tiers of ascending, tapered limbs with secondary twigs.
+    // Five nonuniform tiers of ascending, tapered limbs with secondary twigs.
     const tiers = [
-      { y: h * 0.60, r: 255, count: 7, rise: 105 },
-      { y: h * 0.73, r: 220, count: 8, rise: 92 },
-      { y: h * 0.85, r: 165, count: 7, rise: 76 },
-      { y: h * 0.94, r: 95, count: 5, rise: 50 },
+      { y: h * 0.57, r: 220, count: 7, rise: 48 },
+      { y: h * 0.67, r: 188, count: 8, rise: 42 },
+      { y: h * 0.77, r: 152, count: 8, rise: 36 },
+      { y: h * 0.87, r: 112, count: 7, rise: 30 },
+      { y: h * 0.96, r: 68, count: 6, rise: 23 },
     ];
     for (let t = 0; t < tiers.length; t++) {
       const tier = tiers[t];
@@ -71,26 +72,32 @@ export function buildTrees(THREE, group) {
         const twigReach = 52 + rnd(seed + 19 * j + t) * 50;
         const twig = [end[0] + Math.cos(ang + 0.55) * twigReach, end[1] + 27, end[2] + Math.sin(ang + 0.55) * twigReach];
         branch(end, twig, 2.2, 1);
+        tuft(twig[0], twig[1], twig[2], 39, 21, 35, seed + t * 1700 + j * 37);
         // Small offset leaf sprays trace the limb, softening the silhouette.
         for (let m = 0; m < 4; m++) {
           const u = 0.35 + m * 0.16, side = (m % 2 ? 1 : -1) * (24 + rnd(seed + m * 23 + j) * 27);
           const cx = sx + Math.cos(ang) * reach * u + Math.cos(ang + Math.PI / 2) * side;
           const cz = sz + Math.sin(ang) * reach * u + Math.sin(ang + Math.PI / 2) * side;
           const cy = yBase + tier.rise * u + (rnd(seed + m + j * 5) - 0.5) * 38;
-          tuft(cx, cy, cz, 55 + rnd(seed + m * 7) * 24, 28 + rnd(seed + m * 11) * 18, 48 + rnd(seed + m * 13) * 24, seed + t * 1000 + j * 31 + m);
+          tuft(cx, cy, cz, 38 + rnd(seed + m * 7) * 17, 20 + rnd(seed + m * 11) * 12, 34 + rnd(seed + m * 13) * 16, seed + t * 1000 + j * 31 + m);
         }
       }
     }
-    // Loose, elliptical leaf clusters through the crown: overlapping but visibly airy.
-    const crownBase = h * 0.62;
-    for (let i = 0; i < 108; i++) {
-      const u = rnd(seed + i * 3.1), v = rnd(seed + i * 5.7 + 8), a = rnd(seed + i * 7.9 + 21) * Math.PI * 2;
-      const y = crownBase + (h - crownBase) * u;
-      const radius = (1 - Math.abs(2 * u - 1) * 0.35) * (110 + v * 130);
-      const x0 = x + Math.cos(a) * radius + Math.sin(u * 5 + seed) * 18;
-      const z0 = z + Math.sin(a) * radius + Math.cos(u * 4 + seed) * 15;
-      tuft(x0, y, z0, 38 + rnd(seed + i * 2) * 38, 24 + rnd(seed + i * 9) * 20, 34 + rnd(seed + i * 11) * 36, seed + 2000 + i);
+    // Five broken horizontal sprays leave open sightlines between tiers.
+    for (let t = 0; t < tiers.length; t++) {
+      const tier = tiers[t];
+      const count = 23 + t * 2;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + seed * 0.23 + t * 0.31;
+        const radial = tier.r * (0.73 + rnd(seed + i * 7 + t * 19) * 0.40);
+        const y = tier.y + tier.rise * 0.5 + (rnd(seed + i * 13 + t * 23) - 0.5) * 34;
+        const cx = x + Math.cos(a) * radial;
+        const cz = z + Math.sin(a) * radial;
+        tuft(cx, y, cz, 34 + rnd(seed + i * 3 + t) * 20, 18 + rnd(seed + i * 9) * 12, 30 + rnd(seed + i * 11) * 18, seed + 3000 + t * 100 + i);
+      }
     }
+    // Keep the slender leader crowned, with no bare pointed tip.
+    tuft(px, h - 18, pz, 47, 30, 43, seed + 9999);
   }
 
   // Mature camphor: a broad, slightly leaning trunk, forked upper scaffold and a round crown.
