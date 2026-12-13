@@ -264,7 +264,7 @@ for (const r of M.rooms) {
 // ---------- furniture: independent, editable objects ----------
 const FCOL = { bed:'#8fa9c9', sofa:'#7f9cbf', chair:'#d9a066', table:'#b5835a', desk:'#a47148', storage:'#a1887f',
                tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f',
-               toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3', counter:'#d9a86c', washer:'#eceff1',
+               toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3', doggate:'#f4f5f4', counter:'#d9a86c', washer:'#eceff1',
                basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', windowac:'#e9e4d6', studydesk:'#c99a5f', woodchair:'#c49a6c', wardrobe:'#d19a55', suitcase:'#2b2b2e', wirerack:'#2c2c2c', garmentrack:'#c7c9cc', dehumid:'#f3f1ec', fan:'#f2efe8', cliphanger:'#bdbdbd', coathooks:'#212121', pullup:'#d0d0d0', shoecab:'#232845', shoes:'#2b2b2b', storebox:'#f2efe6', doordeco:'#c62828', hutch:'#c98a48', painting:'#27b0c8', wallclock:'#a9adb3', mobilecab:'#c68a4a', dogstroller:'#e3cfc3', workdesk:'#c98b4b', pegboard:'#f4f6f8', dog:'#f7f4ee', curtain:'#c9cfb6', platform:'#5d2a1c', futon:'#f4f4f4', laptray:'#d9a86c', pantry:'#cf9a5c', gasmeter:'#ece9e0', wallshelf:'#b07a45', wallfan:'#f2efe8', toolshelf:'#a0522d', petbed:'#5c6b8a', vacuums:'#7b3fbf', duct:'#c3c8ce', cookrack:'#b07a45', dryrack:'#b0bec5', armchair:'#2b3a6b', daybed:'#e8c4cc', foldchair:'#b98a5a', lvtable:'#b98a55', sidetable:'#2b2d33', washerboard:'#8b4e27' };
 const CATALOG = [
   {category:'chair',   name:'椅子',   w:45,  d:50,  h:90},
@@ -401,6 +401,54 @@ function makeFurniture(f) {
       g.add(box(w, h-seat, 5, c, 0, seat+(h-seat)/2, -d/2+2.5));
       for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(4, seat, 4, '#5d4037', sx*(w/2-3), seat/2, sz*(d/2-3)));
     }
+  } else if (f.category === 'doggate') {             // one movable L-shaped white wire gate with low food + glass water bowls
+    // Build all square-wire rods into a single mesh so the detailed grid stays light on draw calls.
+    const verts=[];
+    const cuboid=(x,y,z,sx,sy,sz)=>{
+      const x0=x-sx/2,x1=x+sx/2,y0=y-sy/2,y1=y+sy/2,z0=z-sz/2,z1=z+sz/2;
+      const faces=[[x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1],[x1,y0,z0,x0,y0,z0,x0,y1,z0,x1,y1,z0],
+        [x0,y0,z0,x0,y0,z1,x0,y1,z1,x0,y1,z0],[x1,y0,z1,x1,y0,z0,x1,y1,z0,x1,y1,z1],
+        [x0,y1,z1,x1,y1,z1,x1,y1,z0,x0,y1,z0],[x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1]];
+      for(const q of faces) for(const i of [0,1,2,0,2,3]) verts.push(q[i*3],q[i*3+1],q[i*3+2]);
+    };
+    const frameY=h-1, zBack=-d/2+4, xSide=w/2-4, bar=0.45, frame=1.0;
+    const panel=(x0,x1,z0)=>{
+      cuboid((x0+x1)/2,frameY,z0,x1-x0,frame,frame); cuboid((x0+x1)/2,2,z0,x1-x0,frame,frame);
+      cuboid(x0,frameY/2,z0,frame,frameY-2,frame); cuboid(x1,frameY/2,z0,frame,frameY-2,frame);
+      for(let x=x0+5;x<x1-2;x+=5) cuboid(x,frameY/2,z0,bar,frameY-2,bar);
+      for(let y=7;y<frameY-2;y+=5) cuboid((x0+x1)/2,y,z0,x1-x0,bar,bar);
+    };
+    const zTip=d/2-4;
+    panel(-w/2+4,w/2-4,zTip);
+    // North side wing turns toward decreasing plan y.
+    cuboid(xSide,frameY,(zBack+zTip)/2,frame,frame,zTip-zBack); cuboid(xSide,2,(zBack+zTip)/2,frame,frame,zTip-zBack);
+    cuboid(xSide,frameY/2,zBack,frame,frameY-2,frame); // post at the wing's free end
+    for(let z=zBack+5;z<zTip-2;z+=5) cuboid(xSide,frameY/2,z,bar,frameY-2,bar);
+    for(let y=7;y<frameY-2;y+=5) cuboid(xSide,y,(zBack+zTip)/2,bar,bar,zTip-zBack);
+    const wireGeo=new THREE.BufferGeometry(); wireGeo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3)); wireGeo.computeVertexNormals();
+    g.add(new THREE.Mesh(wireGeo,new THREE.MeshLambertMaterial({color:'#f7f8f7'})));
+    // Three feet follow the actual L: two under the main panel and one at the wing's free end.
+    for(const [x,z] of [[-w/2+5,zTip],[xSide,zTip],[xSide,zBack]]) g.add(box(6,3,6,'#b6b9b9',x,1.5,z));
+    // Bowl holders sit under each vessel; two short arms reach from the grid to its base.
+    const silver=[]; const scub=(x,y,z,sx,sy,sz)=>{const n=verts.length; cuboid(x,y,z,sx,sy,sz); silver.push(...verts.slice(n));};
+    const bowls=[{x:5,r:9.5,color:'#f7f7f4',glass:false},{x:-16,r:7.5,color:'#c8e3e9',glass:true}];
+    for(const b of bowls) for(const dx of [-2,2]) scub(b.x+dx,0.5,zTip-5.5,1.2,1,11);
+    const bracketGeo=new THREE.BufferGeometry(); bracketGeo.setAttribute('position',new THREE.Float32BufferAttribute(silver,3)); bracketGeo.computeVertexNormals();
+    g.add(new THREE.Mesh(bracketGeo,new THREE.MeshLambertMaterial({color:'#c5c9ca'})));
+    const bowl=(b)=>{
+      const {x,r,color,glass}=b,z=zTip-11;
+      const profile=[new THREE.Vector2(r*0.5,1),new THREE.Vector2(r*0.68,2),new THREE.Vector2(r,12),new THREE.Vector2(r,14),new THREE.Vector2(r*0.82,14),new THREE.Vector2(r*0.70,7),new THREE.Vector2(r*0.42,4),new THREE.Vector2(0,4)];
+      const hanger=new THREE.Mesh(new THREE.TorusGeometry(r+0.45,0.65,6,24),new THREE.MeshLambertMaterial({color:'#c5c9ca'}));
+      hanger.rotation.x=Math.PI/2; hanger.position.set(x,12,z); g.add(hanger);
+      const mesh=new THREE.Mesh(new THREE.LatheGeometry(profile,24),new THREE.MeshLambertMaterial({color,transparent:glass,opacity:glass?0.48:1,side:THREE.DoubleSide,depthWrite:!glass}));
+      mesh.position.set(x,0,z); g.add(mesh);
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(r*0.93,0.55,6,24),new THREE.MeshLambertMaterial({color:glass?'#cce8ed':'#f8f8f6',transparent:glass,opacity:glass?0.65:1}));
+      rim.rotation.x=Math.PI/2; rim.position.set(x,14,z); g.add(rim);
+      if(glass){const water=new THREE.Mesh(new THREE.CircleGeometry(r*0.70,24),new THREE.MeshLambertMaterial({color:'#8fd7e6',transparent:true,opacity:0.48,side:THREE.DoubleSide})); water.rotation.x=-Math.PI/2;water.position.set(x,7.5,z);g.add(water);}
+    };
+    for(const b of bowls) bowl(b);
+    // Folded towel at local +x, which is the left-hand end when viewed eastward.
+    g.add(box(20,1.5,7,'#e4e6e3',w/3,frameY+1,zTip-1));
   } else if (f.category === 'bed') {
     g.add(box(w, h*0.7, d, c, 0, h*0.35, 0));
     g.add(box(w*0.85, h*0.3, Math.min(40, d*0.2), '#eef2f7', 0, h*0.85, -d/2+Math.min(40, d*0.2)/2+5));
@@ -1445,7 +1493,12 @@ if (document.getElementById('openPlan').checked) for (const o of OPEN) {
 if (document.getElementById('furnPlan').checked) for (const f of items) {
   if (!f.visible) continue;
   const deg = f.angle*180/Math.PI;
-  s += `<g transform="translate(${f.x} ${f.y}) rotate(${deg})"><rect x="${-f.w/2}" y="${-f.d/2}" width="${f.w}" height="${f.d}" rx="4"
+  if (f.category === 'doggate') {
+    const x0=-f.w/2+4,x1=f.w/2-4,y0=-f.d/2+4,y1=f.d/2-4;
+    s += `<g transform="translate(${f.x} ${f.y}) rotate(${deg})"><path d="M ${x0} ${y1} H ${x1} V ${y0}" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M ${x0} ${y1} H ${x1} V ${y0}" fill="none" stroke="#7f898b" stroke-width="1.4" stroke-linejoin="round"/>`;
+    s += `<circle cx="5" cy="${y1-11}" r="9.5" fill="#f7f7f4" stroke="#657174" stroke-width="1.3"/><circle cx="-16" cy="${y1-11}" r="7.5" fill="#d4ebef" fill-opacity=".8" stroke="#657174" stroke-width="1.3"/>`;
+    s += `</g>`;
+  } else s += `<g transform="translate(${f.x} ${f.y}) rotate(${deg})"><rect x="${-f.w/2}" y="${-f.d/2}" width="${f.w}" height="${f.d}" rx="4"
     fill="${FCOL[f.category]||'#9e9e9e'}" fill-opacity="${f.category === 'platform' ? 0.15 : f.elev ? 0.2 : 0.55}" ${f.elev ? 'stroke-dasharray="6 4"' : ''} stroke="${f.id===selected?'#2f6fde':'#5d4037'}" stroke-width="${f.id===selected?4:1.5}"/></g>`;
   s += `<text x="${f.x}" y="${f.y+4}" font-size="11" fill="#3e2723" text-anchor="middle">${f.name}</text>`;
 }
