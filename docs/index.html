@@ -156,6 +156,17 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
+if (M.calibrationNotes?.length) {
+  const list = document.querySelector('#tdata .notes ul');
+  const heading = document.createElement('li');
+  heading.innerHTML = '<b>v9 本輪照片校正與估算</b>';
+  list.append(heading);
+  for (const note of M.calibrationNotes) {
+    const item = document.createElement('li');
+    item.textContent = `${note.item}（${note.basis}）：${note.note}`;
+    list.append(item);
+  }
+}
 const PING = 3.305785;  // 1 坪 = 400/121 m²
 const ping = a => (a / PING).toFixed(2);
 const SCANNED = new Set(['客廳（含原臨街陽台）','餐廳','走道','廚房','和室','臥室1']);
@@ -294,6 +305,19 @@ try {
   }
   if (!items) items = scanItems();
   items = items.filter(i => !['廚房-1', '廚房-4', ...(M.retired || [])].includes(i.id));   // defaults moved or split: drop old ids
+  // Apply calibrated shape data to these two legacy defaults without overwriting user placement.
+  const calibrated = new Map((M.furniture || []).map(f => [f.id, f]));
+  const newShelf = calibrated.get('陽台-11');
+  for (const item of items) {
+    if (item.id === '浴廁-1') {
+      const basin = calibrated.get(item.id);
+      if (basin) for (const key of ['mirrorW','mirrorH','mirrorY']) item[key] = basin[key];
+    } else if (item.id === '陽台-11' && newShelf) {
+      const wasAtOldDefault = Math.abs(item.x-40)<0.01 && Math.abs(item.y-420)<0.01;
+      if (wasAtOldDefault) { item.x = newShelf.x; item.y = newShelf.y; }
+      for (const key of ['w','h','elev']) item[key] = newShelf[key];
+    }
+  }
   const seen = new Set(JSON.parse(localStorage.getItem('home3d-seen') || 'null') || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
   for (const f of scanItems()) if (!seen.has(f.id) && !items.some(i => i.id === f.id)) items.push(f);
   localStorage.setItem('home3d-seen', JSON.stringify(scanItems().map(f => f.id).concat([...seen])));
@@ -767,7 +791,13 @@ function makeFurniture(f) {
     g.add(box(w*0.22, h-15, d*0.3, '#fafafa', 0, (h-15)/2, d*0.25));
     g.add(box(w, 15, d, '#fafafa', 0, h-7.5, 0));
     g.add(box(w*0.7, 2, d*0.6, '#cfd8dc', 0, h+0.5, -d*0.05));
-    g.add(box(w*0.9, 60, 1.5, '#dfeaf2', 0, h+45, d/2-1));          // mirror
+    // Optional measured mirror dimensions; older model versions keep the original compact default.
+    const mw = f.mirrorW || w*0.9, mh = f.mirrorH || 60, my = f.mirrorY ?? 45, myc = h+my, mz = d/2-1;
+    g.add(box(mw, mh, 1.5, '#dfeaf2', 0, myc, mz));                  // mirror, kept below the high bathroom window
+    const trim = '#aeb8bd';
+    for (const sx of [-1,1]) g.add(box(1.5, mh+2, 2, trim, sx*mw/2, myc, mz-0.2));
+    for (const sy of [-1,1]) g.add(box(mw+2, 1.5, 2, trim, 0, myc+sy*mh/2, mz-0.2));
+    g.add(box(mw+6, 3, 7, '#b9c0c3', 0, myc-mh/2-2, mz+2));         // slim bottom tray
   } else if (f.category === 'shower') {
     g.add(box(w, 3, d, c, 0, 1.5, 0));
     g.add(box(3, h, 3, '#b0bec5', 0, h/2, d/2-3));
@@ -961,7 +991,7 @@ for (const o of OPEN) {
   if (o.type === 'door') {
     const hx = o.hinge === 'end' ? o.x1 : o.x0, hy = o.hinge === 'end' ? o.y1 : o.y0;
     const dx = o.hinge === 'end' ? -g.ux : g.ux, dy = o.hinge === 'end' ? -g.uy : g.uy;
-    const th = o.style === 'entry' ? 0 : 70*Math.PI/180, w = g.L - 4;                // entry door drawn closed
+    const th = o.style === 'entry' ? 0 : (o.openAngle ?? 70)*Math.PI/180, w = g.L - 4; // entry door drawn closed
     const ex = dx*Math.cos(th) + o.side*g.nx*Math.sin(th), ey = dy*Math.cos(th) + o.side*g.ny*Math.sin(th);
     const leaf = piece(w, o.top-5, 4, leafMat, hx+ex*w/2, hy+ey*w/2, (o.top-5)/2, -Math.atan2(ey, ex));
     leaf.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), frameMat), {}));
@@ -991,8 +1021,20 @@ for (const o of OPEN) {
       for (const z of [-1, 1]) { const lv = new THREE.Mesh(new THREE.BoxGeometry(11, 2, 2), new THREE.MeshLambertMaterial({color:'#c9a227'})); lv.position.set(w/2-12, -H2*0.03, z*3.5); leaf.add(lv);
         const ro = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 1, 12), new THREE.MeshLambertMaterial({color:'#c9a227'})); ro.rotation.x = Math.PI/2; ro.position.set(w/2-7, -H2*0.03, z*2.6); leaf.add(ro); }
     }
+    if (o.style === 'aluminum') {                    // rear balcony door: glazed aluminum frame and threshold
+      const metal = new THREE.MeshLambertMaterial({color:'#9ba5aa'});
+      leaf.children[0].visible = false;
+      leaf.material = new THREE.MeshLambertMaterial({color:'#d8e0e3', transparent:true, opacity:0.2, depthWrite:false});
+      leaf.add(new THREE.Mesh(new THREE.BoxGeometry(w-12, o.top-22, 1.2), new THREE.MeshLambertMaterial({color:'#d8e0e3', transparent:true, opacity:0.76, depthWrite:false})));
+      for (const x of [-w/2+3, w/2-3]) { const m = new THREE.Mesh(new THREE.BoxGeometry(4, o.top-5, 4), metal); m.position.x=x; leaf.add(m); }
+      for (const y of [-((o.top-5)/2-4), (o.top-5)/2-4]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 4, 4), metal); m.position.y=y; leaf.add(m); }
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(w, 3, 4), metal); leaf.add(cross); // middle crossbar
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(3, 22, 4), metal); handle.position.set(w/2-13, 0, 3); leaf.add(handle);
+      piece(g.L, 3, o.t+8, metal, mx, my, 1.5, g.ang);             // low aluminum threshold
+    }
     // frame posts
-    for (const [px, py] of [[o.x0, o.y0], [o.x1, o.y1]]) piece(4, o.top, o.t+2, frameMat, px, py, o.top/2, g.ang);
+    const jambMat = o.style === 'aluminum' ? new THREE.MeshLambertMaterial({color:'#9ba5aa'}) : frameMat;
+    for (const [px, py] of [[o.x0, o.y0], [o.x1, o.y1]]) piece(4, o.top, o.t+2, jambMat, px, py, o.top/2, g.ang);
   } else if (o.type === 'canopy') {                  // pushed-out balcony: ledge, outer windows, arched glass roof
     head.visible = false; headers.pop();
     const grp = new THREE.Group(); grp.position.set(mx-cx, 0, my-cy); grp.rotation.y = g.ang; openRoot.add(grp);
@@ -1077,13 +1119,14 @@ for (const o of OPEN) {
       headers.pop(); headers.push({mesh:head, y0:o.top});
     }
   } else {
+    const windowFrame = o.style === 'aluminum_double' ? new THREE.MeshLambertMaterial({color:'#9ba5aa'}) : frameMat;
     const gl = piece(g.L, 1, 2, glassMat, mx, my, 0, g.ang); gl.castShadow = false; glasses.push({mesh:gl, sill:o.sill, top:o.top});
-    piece(g.L, 4, o.t+2, frameMat, mx, my, o.sill+2, g.ang);                   // sill rail
-    const top = piece(g.L, 4, o.t+2, frameMat, mx, my, o.top-2, g.ang); headers.push({mesh:top, y0:o.top-4, rail:true});
-    const n = Math.max(1, Math.round(g.L/90));                               // mullions about every 90 cm
+    piece(g.L, 4, o.t+2, windowFrame, mx, my, o.sill+2, g.ang);               // sill rail
+    const top = piece(g.L, 4, o.t+2, windowFrame, mx, my, o.top-2, g.ang); headers.push({mesh:top, y0:o.top-4, rail:true});
+    const n = o.style === 'aluminum_double' ? 2 : Math.max(1, Math.round(g.L/90)); // two sashes on the bathroom window
     for (let i = 0; i <= n; i++) {
       const k = i/n, px = o.x0+(o.x1-o.x0)*k, py = o.y0+(o.y1-o.y0)*k;
-      const mul = piece(4, 1, o.t+2, frameMat, px, py, 0, g.ang); glasses.push({mesh:mul, sill:o.sill, top:o.top});
+      const mul = piece(4, 1, o.t+2, windowFrame, px, py, 0, g.ang); glasses.push({mesh:mul, sill:o.sill, top:o.top});
     }
   }
 }
@@ -1201,8 +1244,10 @@ if (document.getElementById('openPlan').checked) for (const o of OPEN) {
     const hx = o.hinge === 'end' ? o.x1 : o.x0, hy = o.hinge === 'end' ? o.y1 : o.y0;
     const cxu = o.hinge === 'end' ? -ux : ux, cyu = o.hinge === 'end' ? -uy : uy;
     const shut = o.style === 'entry';                 // main door is drawn closed
-    const ox = shut ? hx + cxu*L : hx + o.side*nx*L, oy = shut ? hy + cyu*L : hy + o.side*ny*L;
-    if (!shut) { let arc = ''; for (let i = 0; i <= 18; i++) { const t = i/18*Math.PI/2;
+    const openAngle = (o.openAngle ?? 90)*Math.PI/180;
+    const ox = shut ? hx + cxu*L : hx + L*(cxu*Math.cos(openAngle) + o.side*nx*Math.sin(openAngle));
+    const oy = shut ? hy + cyu*L : hy + L*(cyu*Math.cos(openAngle) + o.side*ny*Math.sin(openAngle));
+    if (!shut) { let arc = ''; for (let i = 0; i <= 18; i++) { const t = i/18*openAngle;
       arc += `${hx + L*(cxu*Math.cos(t) + o.side*nx*Math.sin(t))},${hy + L*(cyu*Math.cos(t) + o.side*ny*Math.sin(t))} `; }
     s += `<polyline points="${arc}" fill="none" stroke="#b07a4a" stroke-width="1.5" stroke-dasharray="5 4"/>`; }
     s += `<line x1="${hx}" y1="${hy}" x2="${ox}" y2="${oy}" stroke="#b07a4a" stroke-width="4"/>`;
@@ -1210,6 +1255,10 @@ if (document.getElementById('openPlan').checked) for (const o of OPEN) {
   } else {
     s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#fff" stroke-width="${o.t+1}"/>`;
     for (const k of [-1, 0, 1]) s += `<line x1="${o.x0+nx*k*o.t/2.5}" y1="${o.y0+ny*k*o.t/2.5}" x2="${o.x1+nx*k*o.t/2.5}" y2="${o.y1+ny*k*o.t/2.5}" stroke="#3b8fd9" stroke-width="${k?1.5:2.5}"/>`;
+    if (o.style === 'aluminum_double') {
+      const mx=(o.x0+o.x1)/2, my=(o.y0+o.y1)/2;
+      s += `<line x1="${mx-nx*7}" y1="${my-ny*7}" x2="${mx+nx*7}" y2="${my+ny*7}" stroke="#788990" stroke-width="3"/>`;
+    }
     s += `<text x="${(o.x0+o.x1)/2}" y="${(o.y0+o.y1)/2 - 14}" font-size="12" fill="#2b6cb0" text-anchor="middle">${o.name} ${Math.round(L)}</text>`;
   }
 }

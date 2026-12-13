@@ -108,6 +108,24 @@ VERSIONS["v8"] = [dict(o, sill=78) if o["name"] == "臥室1凸窗" else o for o 
 VERSIONS["v8"] = [dict(o, hinge="end", style="entry", src="LiDAR＋照片") if o["name"] == "大門" else o for o in VERSIONS["v8"]]  # photo 46: lock on the north side
 VERSIONS["v8"] = [dict(o, style="panel", src="LiDAR＋照片") if o["name"] == "浴廁門" else o for o in VERSIONS["v8"]]  # photos 08/14: white arched-panel door
 FIXTURES["v8"] = FIXTURES["v7"]
+# v9 (photos 07/08/14/16/18/28/32): bathroom mirror/window and balcony tool shelf.
+# Window width/height and shelf elevation are photo-scaled estimates; wall location follows plan.
+VERSIONS["v9"] = [
+    dict(o, y0=369, y1=453, sill=168, top=242, style="aluminum_double", src="照片估算（07、32；牆位依平面）") if o["name"] == "浴廁窗" else
+    dict(o, hinge="end", side=1, openAngle=87, src="照片08、14") if o["name"] == "浴廁門" else
+    dict(o, x0=59.5, y0=620, x1=59.5, y1=545, hinge="end", side=-1, openAngle=90, style="aluminum", src="照片＋平面；尺寸估算") if o["name"] == "廚房後門（往後陽台）" else o
+    for o in VERSIONS["v8"]
+]
+FIXTURES["v9"] = [dict(f, mirrorW=62, mirrorH=63, mirrorY=46.5) if f["category"] == "basin" else f
+                   for f in FIXTURES["v8"]]
+PHOTO_NOTES_V9 = [
+    {"item": "浴廁門", "basis": "照片08、14、22", "note": "南端鉸鏈，向浴廁內開87度；SVG開啟弧與3D門扇採相同角度。"},
+    {"item": "鏡子", "basis": "照片07", "note": "鏡面約62×63 cm，底高100、頂高163 cm；估算高度低於窗台168 cm，不遮窗。含薄框與底托。"},
+    {"item": "浴廁窗", "basis": "照片07、32", "note": "牆位與後陽台東牆對應；開口寬84 cm（y369–453），窗台168、窗頂242 cm，比例估算；雙扇鋁框，牆段保留窗下牆。"},
+    {"item": "後陽台封窗", "basis": "照片16、28", "note": "位於外推邊界；實際分格和弧形採光罩依既有照片近似。"},
+    {"item": "工具層架", "basis": "照片32", "note": "靠東牆，層板朝西供人面東觀看；中心y390、寬110 cm，三板離地約76、118、160 cm，背柱貼牆。"},
+    {"item": "廚房後門", "basis": "照片18、28", "note": "位於廚房西端 y545–620 cm；北鉸外開90度至後陽台，避開電鍋架；鋁框、橫檔、霧玻璃、把手與門檻。尺寸依平面估算，照片未提供正視量尺；牆段同步切口。"},
+]
 R1 = math.pi / 2
 KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east end of the south wall
     {"id": "臥室1-1", "category": "windowac", "name": "LG 窗型冷氣", "x": 9, "y": 42, "w": 70, "d": 18, "h": 42, "elev": 178, "trim": "#f1eee6", "angle": R1},
@@ -159,19 +177,35 @@ KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east 
     {"id": "玄關-3", "category": "shoes", "name": "鞋子", "x": 905, "y": 668, "w": 30, "d": 28, "h": 12, "angle": 0},
     {"id": "臥室1-18", "category": "pullup", "name": "引體向上單槓", "x": 310, "y": 276, "w": 78, "d": 30, "h": 6, "elev": 196, "angle": 0},
 ]
+# Apply v9 overrides after the full photo-based furniture catalog has been assembled.
+KITCHEN_V9 = [dict(f, x=40, y=390, w=110, elev=76, h=84, angle=-H) if f["id"] == "陽台-11" else f for f in KITCHEN]
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
 BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-1", "客廳掃描-2", "客廳掃描-3", "客廳掃描-4", "客廳掃描-6", "客廳掃描-7", "客廳掃描-8", "客廳掃描-11"}}
+BUILTIN_DUPES["v9"] = BUILTIN_DUPES["v8"]
 
 path, version = sys.argv[1], sys.argv[2]
 model = json.load(open(path, encoding="utf-8"))
+model["version"] = version
+if version == "v9":
+    # Keep the real wall runs in sync with the bathroom window sill and rear-door opening.
+    template = next(w for w in model["walls"] if abs(w["x0"] - 59.5) < 0.1 and abs(w["x1"] - 59.5) < 0.1)
+    model["walls"] = [w for w in model["walls"] if not (
+        abs(w["x0"] - 59.5) < 0.1 and abs(w["x1"] - 59.5) < 0.1
+        and min(w["y0"], w["y1"]) < 698 and max(w["y0"], w["y1"]) > 287.5
+    )]
+    for y0, y1, h in ((287.5, 369, 280), (369, 453, 168), (453, 545, 280), (620, 698, 280)):
+        model["walls"].append(dict(template, x0=59.5, y0=y0, x1=59.5, y1=y1, h=h))
 model["openings"] = [dict({"t": 15}, **o) for o in VERSIONS[version]]
 fx = [dict(f, id=f"浴廁-{i + 1}", angle=round(math.pi / 2, 4), source="浴廁照片") for i, f in enumerate(FIXTURES.get(version, []))]
 if version >= "v7":
-    fx += [dict(f, angle=round(f["angle"], 4), source="照片") for f in KITCHEN]
+    kitchen = KITCHEN_V9 if version == "v9" else KITCHEN
+    fx += [dict(f, angle=round(f["angle"], 4), source="照片") for f in kitchen]
 model["furniture"] = [f for f in model.get("furniture", []) if f.get("source") not in ("浴廁照片", "照片")
                       and f["id"] not in BUILTIN_DUPES.get(version, set())] + fx
 if version >= "v7":
     model["retired"] = RETIRED
+if version == "v9":
+    model["calibrationNotes"] = PHOTO_NOTES_V9
 json.dump(model, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 for o in model["openings"]:
     print(o["type"], o["name"], f"{abs(o['x1'] - o['x0']) + abs(o['y1'] - o['y0']):.0f} cm", o["src"])
