@@ -6,7 +6,7 @@
 - `docs/model.json`：幾何資料（房間、牆、尺寸線，單位 cm）
 - `tools/export_model.py`：從 Sweet Home 3D 檔（含 Home.xml）匯出 `model.json`
 
-更新：`python3 tools/export_model.py <model.sh3d> docs/model.json <版本>`，commit 後 push。
+正式版本為網頁：`tools/export_openings.py` 產生 `docs/model.json`，由 `docs/index.html` 呈現；`.sh3d` v8 僅存檔，不再回寫或製作 `gen_sh3d_v9`。
 
 ## 家具
 
@@ -20,7 +20,7 @@
 - 3D：門片（開 70°）、門框、門楣；窗框、玻璃、窗楣，會跟著牆高滑桿調整。平面圖：門的開啟弧線、窗的三線符號。
 - 家具清單有「↶ 復原」（也可按 ⌘Z）和「放回」：可以單獨恢復誤刪的掃描家具。
 
-## 更新流程（v7）
+## 更新流程（v7，歷史流程僅供查閱）
 
 ```
 python3 ../明湖經典4F-C戶/工具/gen_sh3d_v8.py ../明湖經典4F-C戶/明湖經典4F-C戶_v7.sh3d   # 不會覆蓋舊檔
