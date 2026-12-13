@@ -239,6 +239,24 @@ KITCHEN_V11 += [
      "w": 92, "d": 52, "h": 80, "angle": -math.pi / 2, "source": "照片06估算"},
 ]
 KITCHEN_V12 = [dict(f, h=280, elev=0, style="floral") if f["id"] == "客廳-6" else dict(f) for f in KITCHEN_V11]
+KITCHEN_V13 = []
+for f in KITCHEN_V12:
+    n = dict(f)
+    if n["id"] == "臥室1-7": n.update(x=144.5, y=250)
+    elif n["id"] == "臥室1-8": n.update(x=25, y=250)
+    elif n["id"] == "臥室1-10": n.update(x=317, y=47.5, w=65, d=26, h=170, angle=-R1)
+    elif n["id"] == "臥室1-12": n.update(name="東牆木層架（上）", x=317, y=136, w=98, d=26, h=3, elev=207, angle=-R1); n.pop("load",None)
+    elif n["id"] == "臥室1-13": n.update(name="東牆木層架（下）", x=317, y=136, w=112, d=26, h=3, elev=151, angle=-R1); n.pop("load",None)
+    elif n["id"] == "臥室1-14": n.update(x=291, y=174, angle=-R1)
+    elif n["id"] == "臥室1-16": n.update(name="吊桿衣夾與毛巾", x=296, y=150, w=78, d=26, h=72, elev=72, angle=-R1)
+    elif n["id"] == "臥室1-17": n.update(x=250, y=250, w=42, d=8, h=90, elev=105, angle=R1, name="衣鉤（西裝）")
+    elif n["id"] == "臥室1-18": n.update(x=288, y=232, w=84, d=8, h=6, elev=220, angle=0)
+    KITCHEN_V13.append(n)
+KITCHEN_V13 += [
+    {"id":"臥室1-19","category":"shelfcustom","name":"透明把手展示收納箱","x":317,"y":136,"w":46,"d":26,"h":35,"elev":211,"style":"case","angle":-R1,"source":"照片2、4、5"},
+    {"id":"臥室1-20","category":"shelfcustom","name":"摺衣與布品收納","x":317,"y":136,"w":88,"d":25,"h":28,"elev":155,"style":"folds","angle":-R1,"source":"照片4、5"},
+    {"id":"臥室1-21","category":"shelfcustom","name":"下方吊桿衣架與毛巾","x":317,"y":136,"w":90,"d":26,"h":77,"elev":73,"style":"hang","angle":-R1,"source":"照片4、5"},
+]
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
 BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-1", "客廳掃描-2", "客廳掃描-3", "客廳掃描-4", "客廳掃描-6", "客廳掃描-7", "客廳掃描-8", "客廳掃描-11"}}
 BUILTIN_DUPES["v9"] = BUILTIN_DUPES["v8"]
@@ -271,7 +289,17 @@ if version_number >= 7:
         kitchen = KITCHEN_V12
     elif version_number >= 11:
         kitchen = KITCHEN_V11
+    if version_number >= 13: kitchen = KITCHEN_V13
     fx += [dict(f, angle=round(f["angle"], 4), source="照片") for f in kitchen]
+    if version_number >= 13:
+        south = next((w for w in model["walls"] if abs(w["y0"]-287.5)<.1 and abs(w["y1"]-287.5)<.1 and abs(w["x0"]+15)<.1 and abs(w["x1"]-290)<.1), None)
+        if south:
+            model["walls"].remove(south)
+            model["walls"] += [dict(south,x1=246),dict(south,x0=330,x1=337.5)]
+        if not any(w.get("r1DoorReturn") for w in model["walls"]):
+            model["walls"].append({"x0":241.5,"y0":220,"x1":241.5,"y1":280,"t":9,"h":280,"r1DoorReturn":True})
+        door=next(o for o in model["openings"] if o["name"]=="臥室1門")
+        door.update(x0=246,x1=330,side=-1,hinge="end",top=210,style="bedroom1",openAngle=90,src="照片1、2＋共同座標")
 model["furniture"] = [f for f in model.get("furniture", []) if f.get("source") not in ("浴廁照片", "照片")
                       and f["id"] not in BUILTIN_DUPES.get(version, set())] + fx
 if version_number >= 12:
