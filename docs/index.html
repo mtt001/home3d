@@ -167,7 +167,7 @@
     </div>
   </div>
 </section>
-<footer>室內模型以 Sweet Home 3D 製作並依 model.json 幾何資料呈現；大樓立面為獨立程序化示意模型，照片只作建模參考而未發佈。</footer>
+<footer>室內模型依 model.json 幾何資料呈現；建築外觀依建築立面圖與街景照片比例推估，並以程序化方式示意。</footer>
 
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
@@ -1288,7 +1288,7 @@ function hitFurniture(e) {
   if (!hit) return null; let o = hit.object; while (o && !o.userData.id) o = o.parent; return o?.userData.id || null;
 }
 canvas.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || drag) return;
+  if (towerMode || e.button !== 0 || drag) return;
   const id = hitFurniture(e);
   if (!id) return;                       // empty space: let OrbitControls rotate/zoom
   e.stopImmediatePropagation(); e.preventDefault();
@@ -1872,12 +1872,17 @@ async function showTower() {
   setExteriorWallsTransparent(false);
   towerRoot.visible = true;
   controls.maxDistance = 16000;
-  const target = new THREE.Vector3(1268-cx, -90, 700-cy);
+  const target = new THREE.Vector3(1021-cx, 740, 755-cy);
   controls.target.copy(target);
-  camera.position.set(-1900-cx, 2350, -2700-cy);
-  // Fit the full 4F–roof and ground context, including portrait screens.
-  const distance = Math.max(5100, 4100 / Math.max(camera.aspect, 0.42));
-  camera.position.copy(target).add(new THREE.Vector3(-0.58, 0.38, -0.72).normalize().multiplyScalar(distance));
+  // Fit the full tower (x=0..2042, y=-1065..2680, z=0..1510) with roof visible.
+  // The view looks mostly at the front from slightly west/northwest and just above eye level.
+  const direction = new THREE.Vector3(-0.22, 0.06, -0.97).normalize();
+  const projectedHeight = 3745 * Math.sqrt(1 - direction.y * direction.y) + 1510 * Math.abs(direction.y);
+  const projectedWidth = 2042 * Math.abs(direction.z) + 1510 * Math.abs(direction.x);
+  const fitSpan = Math.max(projectedHeight, projectedWidth / Math.max(camera.aspect, 0.3));
+  const distance = fitSpan / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.8);
+  controls.maxDistance = Math.max(16000, distance * 2);
+  camera.position.copy(target).add(direction.multiplyScalar(distance));
   controls.update();
 }
 document.getElementById('btower').onclick = showTower;
