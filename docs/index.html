@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>C戶 室內模型｜3D + 平面圖</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1f2328; --mute:#6b7280; --line:#e5e7eb; --accent:#2f6fde; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system, "PingFang TC", "Noto Sans TC", system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:16px 18px 8px; }
+  h1 { margin:0; font-size:20px; }
+  .sub { color:var(--mute); font-size:13px; margin-top:4px; }
+  .tabs { display:flex; gap:8px; padding:8px 18px; position:sticky; top:0; background:var(--bg); z-index:5; }
+  .tabs button { border:1px solid var(--line); background:var(--card); padding:8px 14px; border-radius:999px; font-size:14px; cursor:pointer; }
+  .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  section { display:none; padding:8px 18px 24px; }
+  section.on { display:block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  #view3d { width:100%; height:min(68vh, 640px); display:block; touch-action:none; }
+  .ctrl { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
+  .ctrl input[type=range] { width:140px; }
+  .ctrl button { border:1px solid var(--line); background:#fafafa; border-radius:8px; padding:6px 10px; font-size:13px; }
+  .hint { color:var(--mute); font-size:12px; padding:0 14px 10px; }
+  #plan svg { width:100%; height:auto; display:block; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { padding:9px 12px; border-bottom:1px solid var(--line); text-align:left; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:8px; vertical-align:-1px; border:1px solid #0002; }
+  .notes { font-size:14px; line-height:1.65; padding:4px 14px 12px; }
+  .notes li { margin:4px 0; }
+  .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; margin-left:6px; }
+  .scan { background:#fde8e6; color:#b42318; } .bp { background:#e8eef8; color:#3b5b92; }
+  footer { color:var(--mute); font-size:12px; padding:0 18px 28px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>C戶 室內模型 <span id="ver" class="tag bp"></span></h1>
+  <div class="sub">整戶 945 × 683 cm・依 1/100 建築圖，並以 iPhone LiDAR（OpenPlan3D）掃描修正客廳、餐廳、走道、廚房</div>
+</header>
+<nav class="tabs">
+  <button data-t="t3d" class="on">3D 模型</button>
+  <button data-t="tplan">平面圖</button>
+  <button data-t="tdata">面積・來源</button>
+</nav>
+
+<section id="t3d" class="on">
+  <div class="card">
+    <canvas id="view3d"></canvas>
+    <div class="ctrl">
+      <label>牆高 <input id="wh" type="range" min="20" max="100" value="70"> <span id="whv">70%</span></label>
+      <label><input id="lbl" type="checkbox" checked> 房間名稱</label>
+      <button id="top">俯視</button><button id="iso">鳥瞰</button>
+    </div>
+    <div class="hint">單指拖曳旋轉、雙指縮放／平移（滑鼠：左鍵旋轉、滾輪縮放、右鍵平移）。上方＝臨街面，下方＝分戶牆。</div>
+  </div>
+</section>
+
+<section id="tplan">
+  <div class="card" id="plan"></div>
+  <div class="hint" style="padding-top:8px">單位 cm。粗線＝牆，灰色細牆＝矮牆（陽台女兒牆、窗台）。紅色尺寸線為主要尺寸。</div>
+</section>
+
+<section id="tdata">
+  <div class="card">
+    <table id="areas"><thead><tr><th>空間</th><th>來源</th><th class="n">面積 m²</th></tr></thead><tbody></tbody></table>
+    <div class="notes">
+      <ul>
+        <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
+        <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
+        <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
+        <li>門窗、家具尚未放入。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+<footer>模型以 Sweet Home 3D 製作，網頁由同一份幾何資料（model.json）產生。</footer>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const M = await (await fetch('model.json', {cache:'no-store'})).json();
+document.getElementById('ver').textContent = M.version;
+const SCANNED = new Set(['客廳（含原臨街陽台）','餐廳','走道','廚房']);
+
+// ---------- tabs ----------
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === b.dataset.t));
+  if (b.dataset.t === 't3d') resize();
+});
+
+// ---------- bounds ----------
+let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+for (const r of M.rooms) for (const [x,y] of r.points) { minX=Math.min(minX,x); maxX=Math.max(maxX,x); minY=Math.min(minY,y); maxY=Math.max(maxY,y); }
+for (const w of M.walls) for (const [x,y] of [[w.x0,w.y0],[w.x1,w.y1]]) { minX=Math.min(minX,x); maxX=Math.max(maxX,x); minY=Math.min(minY,y); maxY=Math.max(maxY,y); }
+const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
+
+// ---------- 3D ----------
+const canvas = document.getElementById('view3d');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#eef0f3');
+const camera = new THREE.PerspectiveCamera(45, 1, 10, 20000);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 0, 0); controls.enableDamping = true; controls.maxPolarAngle = Math.PI/2.05;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 2.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(-600, 1400, -900); sun.castShadow = true;
+Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:4000}); sun.shadow.mapSize.set(2048,2048);
+scene.add(sun);
+
+// plan (x, y) -> world (x - cx, 0, y - cy): street side (y=0) is far from the default camera
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000,4000), new THREE.MeshLambertMaterial({color:'#e3e5e8'}));
+ground.rotation.x = -Math.PI/2; ground.position.y = -1; ground.receiveShadow = true; scene.add(ground);
+
+for (const r of M.rooms) {
+  const s = new THREE.Shape(r.points.map(([x,y]) => new THREE.Vector2(x-cx, -(y-cy))));
+  const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI/2);  // normal up, (x,y) -> (x, 0, y)
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({color:r.color, side:THREE.DoubleSide}));
+  m.receiveShadow = true; scene.add(m);
+}
+const wallMat = new THREE.MeshLambertMaterial({color:'#fbfaf7'});
+const lowMat = new THREE.MeshLambertMaterial({color:'#c9ced6'});
+const wallMeshes = [];
+for (const w of M.walls) {
+  const dx=w.x1-w.x0, dy=w.y1-w.y0, L=Math.hypot(dx,dy); if (L < 1) continue;
+  const geo = new THREE.BoxGeometry(L + w.t*0.0, 1, w.t);
+  const mesh = new THREE.Mesh(geo, w.h < 200 ? lowMat : wallMat);
+  mesh.position.set((w.x0+w.x1)/2-cx, 0, (w.y0+w.y1)/2-cy);
+  mesh.rotation.y = -Math.atan2(dy, dx);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.userData.h = w.h; scene.add(mesh); wallMeshes.push(mesh);
+}
+function setWallScale(f) { for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } }
+setWallScale(0.7);
+
+const labels = [];
+for (const r of M.rooms) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 160;
+  const g = c.getContext('2d'); g.font = 'bold 54px -apple-system, "PingFang TC", sans-serif'; g.textAlign='center';
+  g.fillStyle = '#1f2328'; g.fillText(r.name.replace('（含原臨街陽台）',''), 256, 70);
+  g.font = '42px -apple-system, sans-serif'; g.fillStyle = '#555'; g.fillText(r.area.toFixed(2)+' m²', 256, 130);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), depthTest:false, transparent:true}));
+  const px = r.points.reduce((a,p)=>a+p[0],0)/r.points.length, py = r.points.reduce((a,p)=>a+p[1],0)/r.points.length;
+  sp.position.set(px-cx, 40, py-cy); const k = r.area < 2 ? 0.6 : 1; sp.scale.set(230*k, 72*k, 1);
+  sp.renderOrder = 10; scene.add(sp); labels.push(sp);
+}
+
+function view(kind) {
+  if (kind === 'top') { camera.position.set(0, 1500, 1); }
+  else { camera.position.set(-120, 1350, 820); }
+  controls.target.set(0,0,0); controls.update();
+}
+view('iso');
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+(function loop(){ controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+
+const wh = document.getElementById('wh'), whv = document.getElementById('whv');
+wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100); };
+document.getElementById('lbl').onchange = e => labels.forEach(s => s.visible = e.target.checked);
+document.getElementById('top').onclick = () => view('top');
+document.getElementById('iso').onclick = () => view('iso');
+
+// ---------- 2D plan (SVG) ----------
+const pad = 150, W = maxX-minX+pad*2, H = maxY-minY+pad*2;
+let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX-pad} ${minY-pad} ${W} ${H}" font-family="-apple-system, PingFang TC, sans-serif">`;
+s += `<rect x="${minX-pad}" y="${minY-pad}" width="${W}" height="${H}" fill="#fff"/>`;
+for (let g = Math.floor((minX-pad)/100)*100; g < maxX+pad; g += 100) s += `<line x1="${g}" y1="${minY-pad}" x2="${g}" y2="${maxY+pad}" stroke="#f1f1f1"/>`;
+for (let g = Math.floor((minY-pad)/100)*100; g < maxY+pad; g += 100) s += `<line x1="${minX-pad}" y1="${g}" x2="${maxX+pad}" y2="${g}" stroke="#f1f1f1"/>`;
+for (const r of M.rooms) s += `<polygon points="${r.points.map(p=>p.join(',')).join(' ')}" fill="${r.color}"/>`;
+for (const w of M.walls) s += `<line x1="${w.x0}" y1="${w.y0}" x2="${w.x1}" y2="${w.y1}" stroke="${w.h<200?'#9aa3ad':'#2b2b2b'}" stroke-width="${w.t}"/>`;
+for (const r of M.rooms) {
+  const px = r.points.reduce((a,p)=>a+p[0],0)/r.points.length, py = r.points.reduce((a,p)=>a+p[1],0)/r.points.length;
+  const fs = r.area < 2 ? 13 : 19;
+  s += `<text x="${px}" y="${py-4}" font-size="${fs}" font-weight="700" text-anchor="middle">${r.name.replace('（含原臨街陽台）','')}</text>`;
+  s += `<text x="${px}" y="${py+fs}" font-size="${fs*0.78}" fill="#555" text-anchor="middle">${r.area.toFixed(2)} m²</text>`;
+}
+for (const d of M.dims) {
+  const L = Math.hypot(d.x1-d.x0, d.y1-d.y0), v = Math.abs(d.x1-d.x0) < 1;
+  s += `<line x1="${d.x0}" y1="${d.y0}" x2="${d.x1}" y2="${d.y1}" stroke="#c0392b" stroke-width="2"/>`;
+  for (const [x,y] of [[d.x0,d.y0],[d.x1,d.y1]]) s += v ? `<line x1="${x-10}" y1="${y}" x2="${x+10}" y2="${y}" stroke="#c0392b" stroke-width="2"/>` : `<line x1="${x}" y1="${y-10}" x2="${x}" y2="${y+10}" stroke="#c0392b" stroke-width="2"/>`;
+  const mx=(d.x0+d.x1)/2, my=(d.y0+d.y1)/2;
+  s += v ? `<text x="${mx-8}" y="${my}" font-size="16" fill="#c0392b" text-anchor="middle" transform="rotate(-90 ${mx-8} ${my})">${Math.round(L)}</text>`
+         : `<text x="${mx}" y="${my-8}" font-size="16" fill="#c0392b" text-anchor="middle">${Math.round(L)}</text>`;
+}
+s += `<text x="${minX-pad+14}" y="${minY-pad+30}" font-size="18" fill="#666">↑ 臨街面</text><text x="${minX-pad+14}" y="${maxY+pad-16}" font-size="18" fill="#666">↓ 分戶牆</text></svg>`;
+document.getElementById('plan').innerHTML = s;
+
+// ---------- area table ----------
+const tb = document.querySelector('#areas tbody'); let tot = 0;
+for (const r of M.rooms) {
+  tot += r.area;
+  tb.insertAdjacentHTML('beforeend', `<tr><td><span class="sw" style="background:${r.color}"></span>${r.name}</td>
+    <td>${SCANNED.has(r.name) ? '<span class="tag scan">LiDAR</span>' : '<span class="tag bp">建築圖</span>'}</td><td class="n">${r.area.toFixed(2)}</td></tr>`);
+}
+tb.insertAdjacentHTML('beforeend', `<tr><td><b>合計（不含牆）</b></td><td></td><td class="n"><b>${tot.toFixed(2)}</b></td></tr>`);
+</script>
+</body>
+</html>
