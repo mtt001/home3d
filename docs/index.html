@@ -1386,7 +1386,7 @@ for (const o of OPEN) {
     }
   } else if (o.type === 'slide' || o.type === 'tvwall' || o.type === 'cabinet') {
     const grp = new THREE.Group(); grp.position.set(mx-cx, 0, my-cy); grp.rotation.y = g.ang; openRoot.add(grp);
-    scalable.push({grp, top:o.top});
+    const scaleSpec={grp, top:o.top}; scalable.push(scaleSpec);
     const add = (len, h, t, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), mat); m.position.set(x, y, z); m.castShadow = true; grp.add(m); };
     const panelSet = (x0, len, n, y0, y1, style, depthOff, slid = [], kick = 0) => {   // n sliding panels on two tracks between heights y0..y1
       const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? frostMat : style === 'wood' ? woodPanelMat : paperMat, wood = style === 'glass' ? leafMat : shojiMat;
@@ -1420,27 +1420,29 @@ for (const o of OPEN) {
       const X0 = -g.L/2, F = o.t/2, tableTop=o.tableTop ?? 0;
       const top=tableTop+(o.cabinetHeight ?? o.low ?? 92), nicheH=o.nicheH||72;
       const seg2 = (a, b) => [b-a, (a+b)/2];
-      const glassDoors = (x0, x1, y0, y1) => {                       // 2 x 3 frosted glass in wood frames
+      const caseFace=28.6, caseShift=caseFace-F;
+      const glassDoors = (x0, x1, y0, y1, zShift=0) => {             // 2 x 3 frosted glass in wood frames
         const [w, cxm] = seg2(x0, x1);
-        add(w-2, y1-y0, 1, frostMat, cxm, (y0+y1)/2, F+0.6);
-        for (const k of [0, 0.5, 1]) add(4, y1-y0, 3, shojiMat, x0+2+(w-4)*k, (y0+y1)/2, F+1);
-        for (let k = 0; k <= 3; k++) add(w, 4, 3, shojiMat, cxm, y0+2+(y1-y0-4)*k/3, F+1);
-        for (const side of [-1, 1]) add(1.4, 12, 2.5, darkMat, cxm+side*1.25, (y0+y1)/2, F+3.5); // paired pulls fixed to the shared center stile
+        add(w-2, y1-y0, 1, frostMat, cxm, (y0+y1)/2, F+0.6+zShift);
+        for (const k of [0, 0.5, 1]) add(4, y1-y0, 3, shojiMat, x0+2+(w-4)*k, (y0+y1)/2, F+1+zShift);
+        for (let k = 0; k <= 3; k++) add(w, 4, 3, shojiMat, cxm, y0+2+(y1-y0-4)*k/3, F+1+zShift);
+        for (const side of [-1, 1]) add(1.4, 12, 2.5, darkMat, cxm+side*1.25, (y0+y1)/2, F+3.5+zShift); // paired pulls fixed to the shared center stile
       };
       const nicheW=o.nicheW||120, leftPlatformW=o.leftPlatformW??25, leftCabinetW=o.leftCabinetW??110;
       const x1=X0+leftPlatformW, x2=x1+leftCabinetW, x3=x2+nicheW, x4=X0+g.L;
       const [nw,nx]=seg2(x2,x3), [lw,lx]=seg2(x1,x2), [rw,rx]=seg2(x3,x4);
       const cabCase=(a,b)=>{
         const width=b-a, cx=(a+b)/2, height=top-tableTop, cy=(top+tableTop)/2;
-        add(width,tableTop,o.t,cabMat,cx,tableTop/2,0); // solid lower cabinet supports the raised glass case
-        for(const x of [a+2,b-2]) add(4,height,o.t,shojiMat,x,cy,0);
-        for(const y of [tableTop+2,top-2]) add(width,4,o.t,shojiMat,cx,y,0);
-        add(width-8,height-8,2,cabMat,cx,cy,-F+1.5); // cabinet back; leave the case hollow
-        for(let row=1;row<3;row++) add(width-8,2,o.t-6,cabMat,cx,tableTop+height*row/3,0); // shelves behind each door rail
-        glassDoors(a+3,b-3,tableTop+4,top-4);
+        add(width,tableTop,o.t,cabMat,cx,tableTop/2,caseShift); // solid lower cabinet supports the raised glass case
+        for(const x of [a+2,b-2]) add(4,height,o.t,shojiMat,x,cy,caseShift);
+        for(const y of [tableTop+2,top-2]) add(width,4,o.t,shojiMat,cx,y,caseShift);
+        add(width-8,height-8,2,cabMat,cx,cy,-F+1.5+caseShift); // cabinet back; leave the case hollow
+        for(let row=1;row<3;row++) add(width-8,2,o.t-6,cabMat,cx,tableTop+height*row/3,caseShift); // shelves behind each door rail
+        glassDoors(a+3,b-3,tableTop+4,top-4,caseShift);
       };
-      // Low platform fills the leftmost 75 cm; two equal-height glass cases flank the TV niche.
-      add(leftPlatformW+2,tableTop,42,cabMat,X0+(leftPlatformW+2)/2,tableTop/2,F+19); // overlap the adjoining case instead of meeting at its edge
+      // The low wall end sits 24 cm above the floor; both glass cases face the tall cabinet's x=622 plane.
+      const platformH=24;
+      add(leftPlatformW+2,platformH,42,cabMat,X0+(leftPlatformW+2)/2,platformH/2,caseFace-21); // overlap the adjoining case instead of meeting at its edge
       cabCase(x1,x2); cabCase(x3,x4);
       const nicheTop=tableTop+nicheH, boardH=o.headerBoardH||20;
       add(nw,nicheH,3,darkMat,nx,(tableTop+nicheTop)/2,-F+1.5); // dark recessed niche starts at the tabletop
@@ -1467,7 +1469,10 @@ for (const o of OPEN) {
       add(g.L,4,o.t+4,shojiMat,0,top+2,2);
       panelSet(-g.L/2,g.L,o.panels||5,top+4,o.top,o.style||'shoji',0,[]);
       add(g.L,8,o.t,shojiMat,0,o.top+4,0);
-      head.visible = false; headers.pop(); headers.push({mesh:head, y0:o.top+8});
+      // White ceiling infill is part of this assembly, so it scales with H/280 and closes flush to the wall top.
+      add(g.L,280-(o.top+8),o.t,frameMat,0,(280+o.top+8)/2,0);
+      scaleSpec.top=280; scaleSpec.heightRatio=true;
+      head.visible = false; headers.pop();
     } else if (o.type === 'cabinet') {
       // Scale the complete cabinet, including its white ceiling filler, with wall height.
       // Keeping the filler in this group avoids a second header mesh over the case.
@@ -1673,7 +1678,7 @@ globalThis.__scaleOpenings = f => {
     const h=Math.max(0,Math.min(p.top,H)); p.body.visible=h>0; p.body.scale.y=h/p.top; p.body.position.y=h/2;
     for (const r of p.rails) r.mesh.visible=r.y+1.5<=h;
   }
-  for (const b of scalable) b.grp.scale.y = Math.min(1, H/(b.top+6));
+  for (const b of scalable) b.grp.scale.y = b.heightRatio ? H/280 : Math.min(1, H/(b.top+6));
   for (const h of headers) {
     if (h.rail) { h.mesh.visible = H >= h.y0+4; continue; }
     const len = H - h.y0; h.mesh.visible = len > 1; if (len > 1) { h.mesh.scale.y = len; h.mesh.position.y = h.y0 + len/2; }
