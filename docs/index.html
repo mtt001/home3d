@@ -225,9 +225,6 @@ Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:40
 scene.add(sun);
 
 // plan (x, y) -> world (x - cx, 0, y - cy): street side (y=0) is far from the default camera
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000,4000), new THREE.MeshLambertMaterial({color:'#e3e5e8'}));
-ground.rotation.x = -Math.PI/2; ground.position.y = -1; ground.receiveShadow = true; scene.add(ground);
-
 for (const r of M.rooms) {
   const s = new THREE.Shape(r.points.map(([x,y]) => new THREE.Vector2(x-cx, -(y-cy))));
   const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI/2);  // normal up, (x,y) -> (x, 0, y)
@@ -1649,11 +1646,15 @@ function addLivingStreetView() {
   }
   // The photographed blind is modeled open; the right-hand curtain stays editable furniture.
   // A shallow but genuinely three-dimensional courtyard below the 4F sill.
-  const floorY=-1125, courtyardZ=outsideZ-1150;
-  globalThis.__windowViewTarget={x:centerX,y:floorY+8,z:courtyardZ};
+  const floorY=-990, courtyardZ=outsideZ-1150;
+  // Aim midway through the 4F-to-courtyard sightline: it keeps the canopy
+  // above the sill while the lower frame still catches the tiled courtyard.
+  globalThis.__windowViewTarget={x:centerX,y:floorY+700,z:courtyardZ};
   const courtyardTex=new THREE.TextureLoader().load('assets/view/courtyard.jpg'); courtyardTex.colorSpace=THREE.SRGBColorSpace;
   courtyardTex.wrapS=courtyardTex.wrapT=THREE.ClampToEdgeWrapping;
-  const court=add(new THREE.PlaneGeometry(1650,1550),new THREE.MeshLambertMaterial({map:courtyardTex}),centerX,floorY,courtyardZ);
+  // Run the photographed courtyard surface from just beyond the window planter
+  // to the facing building foundations so neither edge hangs over a void.
+  const court=add(new THREE.PlaneGeometry(1650,2250),new THREE.MeshLambertMaterial({map:courtyardTex}),centerX,floorY,courtyardZ);
   court.rotation.x=-Math.PI/2; court.castShadow=false;
   // Mosaic plaza tiles and inset diamond blocks continue the photographed ground into 3D.
   const tileLine=new THREE.MeshLambertMaterial({color:'#a9a79f'});
@@ -1670,43 +1671,127 @@ function addLivingStreetView() {
     add(new THREE.BoxGeometry(300,28,180),new THREE.MeshLambertMaterial({color:'#716c5e'}),x,floorY+14,z);
     for(let n=0;n<14;n++) add(new THREE.DodecahedronGeometry(28+(n%3)*6,0),new THREE.MeshLambertMaterial({color:['#526e43','#657c47','#788650'][n%3]}),x-120+(n%5)*56,floorY+48+(n%3)*13,z-55+Math.floor(n/5)*48);
   }
-  // Two layered umbrella-form small-leaf terminalia and one fuller camphor at the left.
-  function tree(x,z,kind){
-    const tall=kind==='terminalia'?880:730, trunkMat=new THREE.MeshLambertMaterial({color:'#70523b'});
-    add(new THREE.CylinderGeometry(13,24,tall,7),trunkMat,x,floorY+tall/2,z);
-    const crownMat=new THREE.MeshLambertMaterial({color:kind==='terminalia'?'#56834a':'#426f42'});
-    const tiers=kind==='terminalia'?4:2;
+  // 4F is about 1,140 cm above this courtyard. Layered, leafy crowns reach
+  // 1,260-1,360 cm; shared instances keep the three trees to three draw calls.
+  const leafPalette=['#477b3e','#568746','#68934c','#3f713b'].map(c=>new THREE.Color(c));
+  const trunkGeo=new THREE.CylinderGeometry(1,1,1,7), branchGeo=new THREE.CylinderGeometry(1,1,1,5), leafGeo=new THREE.DodecahedronGeometry(1,0);
+  const trunkInstances=new THREE.InstancedMesh(trunkGeo,new THREE.MeshLambertMaterial({color:'#70523b'}),3);
+  const branchInstances=new THREE.InstancedMesh(branchGeo,new THREE.MeshLambertMaterial({color:'#70523b'}),240);
+  const leafInstances=new THREE.InstancedMesh(leafGeo,new THREE.MeshLambertMaterial({color:'#fff'}),450);
+  const up=new THREE.Vector3(0,1,0), dir=new THREE.Vector3(), quat=new THREE.Quaternion(), matrix=new THREE.Matrix4();
+  let trunkIndex=0,branchIndex=0,leafIndex=0;
+  function tree(x,z,kind,index){
+    const terminalia=kind==='terminalia', tall=terminalia?(index===0?1300:1360):1320;
+    matrix.compose(new THREE.Vector3(x,floorY+tall/2,z),new THREE.Quaternion(),new THREE.Vector3(terminalia?18:25,tall,terminalia?18:25));
+    trunkInstances.setMatrixAt(trunkIndex++,matrix);
+    const tiers=terminalia?5:3, radial=terminalia?7:9;
     for(let tier=0;tier<tiers;tier++){
-      const y=floorY+tall*(kind==='terminalia'?.58+tier*.13:.84), radius=kind==='terminalia'?205-tier*22:240;
-      for(let a=0;a<6;a++){
-        const ang=a*Math.PI/4, bx=x+Math.cos(ang)*radius*.53,bz=z+Math.sin(ang)*radius*.53;
-        const branch=add(new THREE.CylinderGeometry(3,7,radius*.68,5),trunkMat,(x+bx)/2,y,(z+bz)/2); branch.rotation.z=Math.PI/2;branch.rotation.y=-ang;
-        for(let k=0;k<3;k++) add(new THREE.DodecahedronGeometry(kind==='terminalia'?38:51,0),crownMat,bx+Math.cos(ang)*k*27,y+8+(k%2)*13,bz+Math.sin(ang)*k*27);
+      const level=terminalia ? .54+tier*.105 : .65+tier*.13;
+      const crownY=floorY+tall*level, radius=terminalia?285-tier*17:310-tier*20;
+      for(let a=0;a<radial;a++){
+        const ang=2*Math.PI*a/radial+(tier%2)*.22;
+        const reach=radius*(.82+((a+tier)%3)*.07), endX=x+Math.cos(ang)*reach, endZ=z+Math.sin(ang)*reach;
+        dir.set(endX-x,0,endZ-z); quat.setFromUnitVectors(up,dir.clone().normalize());
+        matrix.compose(new THREE.Vector3((x+endX)/2,crownY,(z+endZ)/2),quat,new THREE.Vector3(4.5,reach*.88,4.5));
+        branchInstances.setMatrixAt(branchIndex++,matrix);
+        const clumps=terminalia?4:5;
+        for(let k=0;k<clumps;k++){
+          const t=.28+k*.19, lx=x+(endX-x)*t, lz=z+(endZ-z)*t;
+          const ly=crownY+Math.sin(t*Math.PI)*12+((a+k)%3-1)*7;
+          const size=(terminalia?42:55)*(1-Math.abs(t-.58)*.32);
+          matrix.compose(new THREE.Vector3(lx,ly,lz),new THREE.Quaternion().setFromEuler(new THREE.Euler(((a+k)%3)*.16,ang,((a*2+k)%3)*.12)),new THREE.Vector3(size*1.18,size*.66,size));
+          leafInstances.setMatrixAt(leafIndex,matrix);
+          leafInstances.setColorAt(leafIndex,leafPalette[(a+k+tier+(terminalia?0:1))%leafPalette.length]);
+          leafIndex++;
+        }
       }
     }
   }
-  tree(centerX+240,courtyardZ-230,'terminalia'); tree(centerX+560,courtyardZ+50,'terminalia'); tree(centerX-590,courtyardZ+100,'camphor');
-  // Three facing blocks with different low-poly heights and the street panorama as facade texture.
-  const facadeTex=new THREE.TextureLoader().load('assets/view/facades.jpg'); facadeTex.colorSpace=THREE.SRGBColorSpace;
+  tree(centerX+240,courtyardZ-230,'terminalia',0); tree(centerX+560,courtyardZ+50,'terminalia',1); tree(centerX-590,courtyardZ+100,'camphor',2);
+  trunkInstances.count=trunkIndex; branchInstances.count=branchIndex; leafInstances.count=leafIndex;
+  for(const instances of [trunkInstances,branchInstances,leafInstances]){
+    instances.castShadow=true;instances.receiveShadow=true;instances.instanceMatrix.needsUpdate=true;
+    instances.computeBoundingSphere(); openRoot.add(instances);
+  }
+  leafInstances.instanceColor.needsUpdate=true;
+  // Four neighboring buildings use generated facade art rather than mapping
+  // the downward-looking street photo onto a vertical wall.
   const blockSpecs=[
-    {x:centerX-520,w:480,h:1850,c:'#a44f3c'}, {x:centerX+10,w:460,h:2200,c:'#d5d2c9'},
-    {x:centerX+465,w:370,h:1950,c:'#b46a52'}, {x:centerX+825,w:360,h:2050,c:'#d99ca0'}
+    {x:centerX-520,w:492,h:1860,kind:'brick'},
+    {x:centerX+10,w:490,h:2190,kind:'grille'},
+    {x:centerX+465,w:390,h:1980,kind:'diamond'},
+    {x:centerX+825,w:380,h:2070,kind:'pink'}
   ];
-  for(const [i,b] of blockSpecs.entries()){
-    const z=outsideZ-2300, base=floorY, bodyMat=new THREE.MeshLambertMaterial({color:b.c});
-    add(new THREE.BoxGeometry(b.w,b.h,190),bodyMat,b.x,base+b.h/2,z);
-    const facade=add(new THREE.PlaneGeometry(b.w-16,b.h-16),new THREE.MeshLambertMaterial({map:facadeTex,side:THREE.DoubleSide}),b.x,base+b.h/2,z+96);
-    facade.castShadow=false;
-    const floorCount=Math.max(5,Math.round(b.h/280));
-    for(let f=1;f<floorCount;f++){
-      const yy=base+b.h*f/floorCount;
-      for(let col=0;col<Math.max(3,Math.floor(b.w/105));col++){
-        const wx=b.x-b.w/2+48+col*(b.w-96)/Math.max(1,Math.floor(b.w/105)-1);
-        const winColor=i===1?'#89989a':'#55656a';
-        add(new THREE.BoxGeometry(i===1?24:38,92,3),new THREE.MeshLambertMaterial({color:winColor}),wx,yy+55,z+98);
+  const facadeCanvas=(b)=>{
+    const canvas=document.createElement('canvas'), cw=720, ch=Math.round(cw*b.h/b.w);
+    canvas.width=cw; canvas.height=ch;
+    const ctx=canvas.getContext('2d'), floors=Math.max(5,Math.round(b.h/300));
+    const row=ch/floors, cols=b.kind==='grille'?5:5, colW=cw/cols;
+    const palette={brick:['#a84d3d','#c4654e','#eee4d5'],grille:['#d8d8d1','#aeb1ae','#666e70'],diamond:['#a94737','#eee2ca','#5a5551'],pink:['#dfa1a4','#f3c3c1','#87989a']}[b.kind];
+    ctx.fillStyle=palette[0];ctx.fillRect(0,0,cw,ch);
+    if(b.kind==='brick'||b.kind==='diamond'){
+      // Fine running-bond brick courses and alternating short joints.
+      ctx.strokeStyle=b.kind==='brick'?'rgba(76,35,29,.28)':'rgba(85,43,37,.25)';ctx.lineWidth=2;
+      const course=Math.max(12,row/15);
+      for(let y=0;y<ch;y+=course){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(cw,y);ctx.stroke();
+        const offset=(Math.floor(y/course)%2)*colW/2;
+        for(let x=offset;x<cw;x+=colW/2){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+course);ctx.stroke();}}
+    }
+    if(b.kind==='pink'){
+      ctx.strokeStyle='rgba(125,73,78,.24)';ctx.lineWidth=3;
+      for(let y=0;y<ch;y+=18){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(cw,y);ctx.stroke();}
+    }
+    for(let f=0;f<floors;f++){
+      const y=ch-(f+1)*row;
+      // Continuous floor edges and projecting sill bands make the storeys legible.
+      if(b.kind==='brick'||b.kind==='diamond'||b.kind==='pink'){
+        ctx.fillStyle=b.kind==='brick'?'#eee2d0':b.kind==='diamond'?'#eee5d6':'#edb7b8';
+        ctx.fillRect(0,y+row-12,cw,12);
+      } else {ctx.fillStyle='#9fa5a4';ctx.fillRect(0,y+row-8,cw,8);}
+      for(let c=0;c<cols;c++){
+        const x=c*colW+colW*.19, ww=colW*.60, wh=row*.48, wy=y+row*.19;
+        if(b.kind==='grille'){
+          ctx.fillStyle='#68777a';ctx.fillRect(x,wy,ww,wh);
+          ctx.fillStyle='#a9c0c3';ctx.fillRect(x+5,wy+5,ww*.43,wh-10);ctx.fillRect(x+ww*.53,wy+5,ww*.40,wh-10);
+          ctx.fillStyle='#e8e8e0';ctx.fillRect(x-6,wy-6,ww+12,7);ctx.fillRect(x-6,wy+wh,ww+12,9);
+        } else {
+          const trim=b.kind==='pink'?'#efc2c1':'#f1e6d3';
+          ctx.fillStyle=b.kind==='pink'?'#71878a':'#53656b';ctx.fillRect(x,wy,ww,wh);
+          ctx.fillStyle=b.kind==='pink'?'#a8cbca':'#a9c0c2';ctx.fillRect(x+6,wy+7,ww-12,wh-14);
+          // Recess, side jambs and a broad sill read as layered window trim.
+          ctx.strokeStyle=trim;ctx.lineWidth=8;ctx.strokeRect(x-4,wy-4,ww+8,wh+8);
+          ctx.fillStyle=trim;ctx.fillRect(x-9,wy+wh+3,ww+18,9);
+          ctx.strokeStyle='rgba(238,244,238,.75)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x+ww/2,wy+4);ctx.lineTo(x+ww/2,wy+wh-4);ctx.stroke();
+        }
+      }
+      if(b.kind==='grille'){
+        // Narrow, continuous vertical fins across every floor.
+        ctx.fillStyle='#858b89';for(let x=colW*.04;x<cw;x+=colW*.19)ctx.fillRect(x,y,7,row);
+      }
+      if(b.kind==='diamond'&&f%2===0){
+        // White-edged diamond tile panels between window bays.
+        const cx=cw*.83, cy=y+row*.49, r=row*.38;ctx.beginPath();ctx.moveTo(cx,cy-r);ctx.lineTo(cx+r*.48,cy);ctx.lineTo(cx,cy+r);ctx.lineTo(cx-r*.48,cy);ctx.closePath();
+        ctx.fillStyle='#f4ead9';ctx.fill();ctx.strokeStyle='#aaa095';ctx.lineWidth=3;ctx.stroke();
+        ctx.beginPath();ctx.moveTo(cx,cy-r*.72);ctx.lineTo(cx+r*.34,cy);ctx.lineTo(cx,cy+r*.72);ctx.lineTo(cx-r*.34,cy);ctx.closePath();ctx.fillStyle='#4d5658';ctx.fill();
       }
     }
-    if(i===1) for(let x=b.x-b.w/2+20;x<b.x+b.w/2;x+=24) add(new THREE.BoxGeometry(3,b.h,4),new THREE.MeshLambertMaterial({color:'#aaa99f'}),x,base+b.h/2,z+101);
+    // Flat roof parapet and cap silhouette.
+    ctx.fillStyle=b.kind==='grille'?'#9fa3a0':b.kind==='pink'?'#c9898e':'#eee4d5';ctx.fillRect(0,0,cw,Math.max(12,ch*.012));
+    ctx.fillStyle='rgba(40,40,38,.28)';ctx.fillRect(0,Math.max(12,ch*.012),cw,5);
+    const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return tex;
+  };
+  const facadeMats=[
+    new THREE.MeshLambertMaterial({color:'#a64d3b'}),new THREE.MeshLambertMaterial({color:'#d2d2cc'}),
+    new THREE.MeshLambertMaterial({color:'#a94a3a'}),new THREE.MeshLambertMaterial({color:'#d89b9f'})
+  ];
+  const roofColors=['#e7dfd2','#a4a6a2','#ede3d6','#c9858b'];
+  for(const [i,b] of blockSpecs.entries()){
+    const z=outsideZ-2300, base=floorY, y=base+b.h/2;
+    add(new THREE.BoxGeometry(b.w,b.h,190),facadeMats[i],b.x,y,z);
+    const facade=add(new THREE.PlaneGeometry(b.w,b.h),new THREE.MeshLambertMaterial({map:facadeCanvas(b)}),b.x,y,z+96);
+    facade.castShadow=false;
+    // Small overlaps close sightline leaks while keeping the four blocks distinct.
+    add(new THREE.BoxGeometry(b.w+12,18,218),new THREE.MeshLambertMaterial({color:roofColors[i]}),b.x,base+b.h+9,z);
   }
 }
 addLivingStreetView();
@@ -1747,8 +1832,8 @@ function view(kind) {
   const k = Math.max(1, 1.05 / Math.max(camera.aspect, 0.3));
   if (kind === 'window') {
     const o=OPEN.find(x=>x.name==='客廳臨街窗');
-    const x=(o.x0+o.x1)/2-cx, z=o.y0-cy, target=globalThis.__windowViewTarget;
-    camera.position.set(x,150,z+280); controls.target.set(target?.x??x,target?.y??-1120,target?.z??(z-1150)); controls.update(); return;
+    const x=(o.x0+o.x1)/2-cx, z=o.y0-cy, courtyardZ=globalThis.__windowViewTarget?.z??(z-1150);
+    camera.position.set(x+55,150,z+18); controls.target.set(x+65,-85,courtyardZ); controls.update(); return;
   }
   if (kind === 'top') { camera.position.set(0, 1500*k, 1); }
   else { camera.position.set(-120*k, 1350*k, 820*k); }
