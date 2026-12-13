@@ -48,7 +48,8 @@ V7_CHANGES = [  # photos 16-22 + owner: 和室 shoji = 3 movable panels; kitchen
     {"type": "slide", "style": "shoji", "name": "和室障子拉門", "x0": 345, "y0": 372.3, "x1": 593.5, "y1": 372.3, "panels": 3, "top": 262, "src": "LiDAR＋照片"},
     {"type": "slide", "style": "glass", "name": "廚房拉門（一固定一活動）", "x0": 253.5, "y0": 520.8, "x1": 451, "y1": 520.8, "panels": 2, "slid": [1], "top": 210, "src": "照片＋屋主"},
     {"type": "door", "name": "廚房後門（往後陽台）", "x0": 59.5, "y0": 640, "x1": 59.5, "y1": 565, "side": -1, "hinge": "start", "top": 205, "src": "照片推估"},
-    {"type": "window", "name": "後陽台加窗", "x0": -82.5, "y0": 295, "x1": -82.5, "y1": 683, "sill": 110, "top": 240, "src": "照片"},
+    # balcony railing pushed out: wide tiled ledge on the parapet, windows 35 cm further out, arched glass awning up to the wall top
+    {"type": "canopy", "name": "後陽台外推窗＋採光罩", "x0": -82.5, "y0": 295, "x1": -82.5, "y1": 683, "sill": 110, "top": 220, "depth": 35, "out": 1, "src": "照片"},
 ]
 VERSIONS["v7"] = [o for o in VERSIONS["v6"] if not o["name"].startswith(("和室障子", "廚房霧玻璃"))] + V7_CHANGES
 
@@ -63,13 +64,21 @@ FIXTURES = {
 }
 # kitchen + back balcony (photos 16-20). angle: 0 = back to the party wall (+Y), pi = back to -Y, +-pi/2 = back to -X/+X
 H = math.pi / 2
-KITCHEN = [
-    {"id": "廚房-1", "category": "counter", "name": "流理台（水槽＋瓦斯爐）", "x": 235, "y": 653, "w": 320, "d": 60, "h": 85, "angle": 0},
+KITCHEN = [  # owner 12/13: every kitchen piece a separate object; counter along the party wall, stove at the west end
+    {"id": "廚房-5", "category": "basecab", "name": "地櫃（西）", "x": 97, "y": 653, "w": 60, "d": 60, "h": 85, "angle": 0},
+    {"id": "廚房-6", "category": "stove", "name": "瓦斯爐＋排油煙機", "x": 162, "y": 653, "w": 70, "d": 60, "h": 85, "angle": 0},
+    {"id": "廚房-7", "category": "basecab", "name": "地櫃（中）", "x": 229.5, "y": 653, "w": 65, "d": 60, "h": 85, "angle": 0},
+    {"id": "廚房-8", "category": "sink", "name": "水槽", "x": 307, "y": 653, "w": 90, "d": 60, "h": 85, "angle": 0},
+    {"id": "廚房-9", "category": "basecab", "name": "地櫃（東）", "x": 376, "y": 653, "w": 48, "d": 60, "h": 85, "angle": 0},
+    {"id": "廚房-11", "category": "wallcab", "name": "吊櫃（西）", "x": 132, "y": 665.5, "w": 130, "d": 35, "h": 70, "elev": 150, "angle": 0},
+    {"id": "廚房-10", "category": "wallcab", "name": "吊櫃（東）", "x": 298.5, "y": 665.5, "w": 203, "d": 35, "h": 70, "elev": 150, "angle": 0},
     {"id": "廚房-2", "category": "fridge", "name": "冰箱", "x": 436, "y": 646, "w": 68, "d": 72, "h": 180, "angle": 0},
     {"id": "廚房-3", "category": "storage", "name": "高櫃／層架", "x": 450, "y": 575, "w": 80, "d": 40, "h": 210, "angle": -H},
-    {"id": "廚房-4", "category": "storage", "name": "鐵架", "x": 200, "y": 552, "w": 90, "d": 45, "h": 180, "angle": math.pi},
+    {"id": "廚房-12", "category": "rack", "name": "活動鐵架", "x": 200, "y": 552, "w": 90, "d": 45, "h": 180, "angle": math.pi},
     {"id": "陽台-1", "category": "washer", "name": "滾筒洗衣機", "x": -20, "y": 332, "w": 60, "d": 62, "h": 85, "angle": math.pi},
+    {"id": "陽台-3", "category": "heater", "name": "瓦斯熱水器", "x": 30, "y": 307, "w": 40, "d": 22, "h": 60, "elev": 150, "angle": math.pi},
     {"id": "陽台-2", "category": "storage", "name": "層架（電鍋、烤箱）", "x": -55, "y": 602, "w": 80, "d": 40, "h": 120, "angle": H},
+    {"id": "陽台-4", "category": "dryrack", "name": "曬衣架", "x": 30, "y": 460, "w": 120, "d": 40, "h": 190, "angle": -H},
 ]
 FIXTURES["v7"] = FIXTURES["v6"]
 

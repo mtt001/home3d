@@ -137,7 +137,7 @@
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
-        <li>門窗（v7）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門通往後陽台（照片推估）；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室為電視櫃＋障子隔間（照片）；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁（洗臉盆、馬桶、淋浴區）、廚房（流理台、冰箱、高櫃、鐵架）、後陽台（洗衣機、層架）依照片大致擺放，可在家具清單調整。</li>
+        <li>門窗（v7）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門通往後陽台（照片推估）；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室為電視櫃＋障子隔間（照片）；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁（洗臉盆、馬桶、淋浴區）、廚房（地櫃 3 段、水槽、瓦斯爐＋排油煙機、吊櫃 2 段、冰箱、高櫃、活動鐵架）、後陽台（外推窗＋採光罩、洗衣機、瓦斯熱水器、曬衣架、層架）依照片大致擺放，每件都是獨立物件，可在家具清單調整。虛線框＝吊掛在牆上的物件。</li>
       </ul>
     </div>
   </div>
@@ -179,6 +179,7 @@ renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#eef0f3');
 const camera = new THREE.PerspectiveCamera(45, 1, 10, 20000);
 const controls = new OrbitControls(camera, canvas);
+globalThis.__view = {camera, controls};   // debug / screenshot hook
 controls.target.set(0, 0, 0); controls.enableDamping = true; controls.maxPolarAngle = Math.PI/2.05;
 controls.minDistance = 150; controls.maxDistance = 4000; controls.zoomSpeed = 1.2; controls.rotateSpeed = 0.8;
 controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
@@ -230,7 +231,8 @@ for (const r of M.rooms) {
 // ---------- furniture: independent, editable objects ----------
 const FCOL = { bed:'#8fa9c9', sofa:'#7f9cbf', chair:'#d9a066', table:'#b5835a', desk:'#a47148', storage:'#a1887f',
                tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f',
-               toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3', counter:'#d9a86c', washer:'#eceff1' };
+               toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3', counter:'#d9a86c', washer:'#eceff1',
+               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', dryrack:'#b0bec5' };
 const CATALOG = [
   {category:'chair',   name:'椅子',   w:45,  d:50,  h:90},
   {category:'table',   name:'餐桌',   w:140, d:80,  h:75},
@@ -249,6 +251,13 @@ const CATALOG = [
   {category:'shower',  name:'淋浴區', w:90,  d:90,  h:200},
   {category:'counter', name:'流理台', w:240, d:60,  h:85},
   {category:'washer',  name:'洗衣機', w:60,  d:62,  h:85},
+  {category:'basecab', name:'地櫃',   w:60,  d:60,  h:85},
+  {category:'sink',    name:'水槽',   w:90,  d:60,  h:85},
+  {category:'stove',   name:'瓦斯爐', w:70,  d:60,  h:85},
+  {category:'wallcab', name:'吊櫃',   w:90,  d:35,  h:70, elev:150},
+  {category:'rack',    name:'活動架', w:90,  d:45,  h:180},
+  {category:'heater',  name:'熱水器', w:40,  d:22,  h:60, elev:150},
+  {category:'dryrack', name:'曬衣架', w:120, d:40,  h:190},
 ];
 const STORE = 'home3d-furniture';            // one layout per device, kept across model versions
 const scanItems = () => (M.furniture || []).map(f => ({...f, visible:true}));
@@ -260,6 +269,7 @@ try {
     if (old) { items = old.filter(f => !['客廳掃描-3','客廳掃描-8'].includes(f.id)); for (const f of scanItems()) if (f.source === '浴廁照片' && !items.some(i => i.id === f.id)) items.push(f); }
   }
   if (!items) items = scanItems();
+  items = items.filter(i => !['廚房-1', '廚房-4'].includes(i.id));   // counter / rack replaced by separate pieces (v7.1)
   const seen = new Set(JSON.parse(localStorage.getItem('home3d-seen') || 'null') || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
   for (const f of scanItems()) if (!seen.has(f.id) && !items.some(i => i.id === f.id)) items.push(f);
   localStorage.setItem('home3d-seen', JSON.stringify(scanItems().map(f => f.id).concat([...seen])));
@@ -301,6 +311,38 @@ function makeFurniture(f) {
     g.add(box(60, 3, 45, '#424242', -w*0.36, h+1.5, -2));
     g.add(box(w, 70, 35, c, 0, h+65+35, d/2-17.5));
     g.add(box(70, 15, 45, '#cfd8dc', -w*0.36, h+60, d/2-22));
+  } else if (['basecab', 'sink', 'stove'].includes(f.category)) {     // front = -z, back (+z) against the wall
+    g.add(box(w-1, h-14, d-4, c, 0, 10+(h-14)/2, 2));
+    g.add(box(w-1, 10, d-10, '#3e2723', 0, 5, 5));                                 // plinth
+    g.add(box(w, 4, d, '#2b2b2b', 0, h-2, 0));                                     // dark worktop
+    g.add(box(1, h-20, 1, '#8d6e63', 0, 10+(h-20)/2, -d/2+0.5));                  // door split
+    if (f.category === 'sink') {
+      g.add(box(w*0.65, 2, d*0.6, '#b0bec5', 0, h+0.5, -2));
+      g.add(box(4, 22, 4, '#cfd8dc', 0, h+11, d/2-8)); g.add(box(4, 3, 16, '#cfd8dc', 0, h+21, d/2-15));
+    }
+    if (f.category === 'stove') {
+      g.add(box(w*0.85, 3, d*0.7, '#212121', 0, h+1.5, -2));
+      for (const bx of [-1, 1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 2, 16), new THREE.MeshLambertMaterial({color:'#616161'})); b.position.set(bx*w*0.22, h+3.5, -2); g.add(b); }
+      g.add(box(w, 12, 48, '#cfd8dc', 0, 142, d/2-24));                            // range hood
+      g.add(box(16, 8, 16, '#b0bec5', 0, 152, d/2-12));
+    }
+  } else if (f.category === 'wallcab') {         // hung at f.elev
+    g.add(box(w, h, d, c, 0, h/2, 0));
+    for (let k = 1; k < Math.round(w/45); k++) g.add(box(1, h-4, 1, '#8d6e63', -w/2 + w*k/Math.round(w/45), h/2, -d/2-0.3));
+  } else if (f.category === 'rack') {             // wire shelf on casters
+    for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(2.5, h-8, 2.5, c, sx*(w/2-2), 8+(h-8)/2, sz*(d/2-2)));
+    for (let k = 0; k < 4; k++) g.add(box(w, 1.5, d, '#78909c', 0, 15 + k*(h-20)/3, 0));
+    for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(5, 6, 5, '#212121', sx*(w/2-2), 3, sz*(d/2-2)));
+  } else if (f.category === 'heater') {           // wall-mounted gas water heater, hung at f.elev
+    g.add(box(w, h, d, c, 0, h/2, 0));
+    g.add(box(w*0.5, h*0.18, 1, '#90a4ae', 0, h*0.62, -d/2-0.5));
+    g.add(box(8, 50, 8, '#b0bec5', 0, h+25, 0));                                   // flue
+    g.add(box(3, 25, 3, '#ffb300', -w*0.3, -12, 0));                               // gas pipe
+  } else if (f.category === 'dryrack') {          // laundry bar with hanging clothes
+    g.add(box(w, 3, 3, c, 0, h, 0));
+    for (const sx of [-1, 1]) g.add(box(2, 280-h, 2, c, sx*(w/2-5), h+(280-h)/2, 0));
+    const cl = ['#fff176', '#eceff1', '#212121', '#90caf9', '#bbdefb'];
+    for (let k = 0; k < 5; k++) g.add(box(w/6, 80+(k%2)*20, 4, cl[k], -w/2+w*(k+0.7)/5.4, h-45-(k%2)*10, 0));
   } else if (f.category === 'washer') {
     g.add(box(w, h, d, c, 0, h/2, 0));
     const door = new THREE.Mesh(new THREE.CylinderGeometry(w*0.32, w*0.32, 3, 24), new THREE.MeshLambertMaterial({color:'#90a4ae'}));
@@ -333,7 +375,7 @@ const groups = new Map();      // id -> THREE.Group
 let selected = null;
 const selBox = new THREE.BoxHelper(undefined, 0x2f6fde); selBox.visible = false; scene.add(selBox);
 
-function place(f) { const g = groups.get(f.id); g.position.set(f.x-cx, 0, f.y-cy); g.rotation.y = -f.angle; g.visible = f.visible; }
+function place(f) { const g = groups.get(f.id); g.position.set(f.x-cx, f.elev || 0, f.y-cy); g.rotation.y = -f.angle; g.visible = f.visible; }
 function buildAll() {
   for (const g of groups.values()) furnRoot.remove(g);
   groups.clear();
@@ -486,6 +528,23 @@ for (const o of OPEN) {
     leaf.children[0].position.set(w/2-8, 0, 3);
     // frame posts
     for (const [px, py] of [[o.x0, o.y0], [o.x1, o.y1]]) piece(4, o.top, o.t+2, frameMat, px, py, o.top/2, g.ang);
+  } else if (o.type === 'canopy') {                  // pushed-out balcony: ledge, outer windows, arched glass roof
+    head.visible = false; headers.pop();
+    const grp = new THREE.Group(); grp.position.set(mx-cx, 0, my-cy); grp.rotation.y = g.ang; openRoot.add(grp);
+    scalable.push({grp, top:H0-6});
+    const D = o.depth*o.out, add = (len, h, t, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), mat); m.position.set(x, y, z); m.rotation.x = rx; grp.add(m); };
+    const ledge = new THREE.MeshLambertMaterial({color:'#a1887f'}), frame = new THREE.MeshLambertMaterial({color:'#5d4037'});
+    add(g.L, 6, Math.abs(D)+o.t, ledge, 0, o.sill+3, D/2);
+    add(g.L, o.top-o.sill, 1, glassMat, 0, (o.sill+o.top)/2, D);
+    const n = Math.max(2, Math.round(g.L/95));
+    for (let k = 0; k <= n; k++) add(4, o.top-o.sill, 4, frame, -g.L/2 + g.L*k/n, (o.sill+o.top)/2, D);
+    for (const y of [o.sill+6, o.top]) add(g.L, 4, 4, frame, 0, y, D);
+    for (const e of [-1, 1]) add(1, o.top-o.sill, Math.abs(D), glassMat, e*g.L/2, (o.sill+o.top)/2, D/2);
+    const N = 8, arc = t => [D*Math.cos(t), o.top + (H0-o.top)*Math.sin(t)];
+    for (let k = 0; k < N; k++) {
+      const [z0, y0] = arc(Math.PI/2*k/N), [z1, y1] = arc(Math.PI/2*(k+1)/N), len = Math.hypot(z1-z0, y1-y0);
+      add(g.L, 1, len, new THREE.MeshLambertMaterial({color:'#9ccfc0', transparent:true, opacity:0.45, depthWrite:false}), 0, (y0+y1)/2, (z0+z1)/2, -Math.atan2(y1-y0, z1-z0));
+    }
   } else if (o.type === 'slide' || o.type === 'tvwall' || o.type === 'cabinet') {
     const grp = new THREE.Group(); grp.position.set(mx-cx, 0, my-cy); grp.rotation.y = g.ang; openRoot.add(grp);
     scalable.push({grp, top:o.top});
@@ -621,7 +680,12 @@ for (const d of M.dims) {
 }
 if (document.getElementById('openPlan').checked) for (const o of OPEN) {
   const dx = o.x1-o.x0, dy = o.y1-o.y0, L = Math.hypot(dx, dy), ux = dx/L, uy = dy/L, nx = -uy, ny = ux;
-  if (o.type === 'slide' || o.type === 'tvwall' || o.type === 'cabinet') {
+  if (o.type === 'canopy') {
+    const ux = dx/L, uy = dy/L, ox = -uy*o.depth*o.out, oy = ux*o.depth*o.out;
+    s += `<polygon points="${o.x0},${o.y0} ${o.x1},${o.y1} ${o.x1+ox},${o.y1+oy} ${o.x0+ox},${o.y0+oy}" fill="#a1887f" fill-opacity="0.35" stroke="none"/>`;
+    for (const k of [-3, 0, 3]) s += `<line x1="${o.x0+ox*(1+k/o.depth)}" y1="${o.y0+oy*(1+k/o.depth)}" x2="${o.x1+ox*(1+k/o.depth)}" y2="${o.y1+oy*(1+k/o.depth)}" stroke="#4a90d9" stroke-width="1.5"/>`;
+    s += `<text x="${(o.x0+o.x1)/2+ox*1.6}" y="${(o.y0+o.y1)/2}" font-size="11" fill="#2b6cb0" text-anchor="middle" transform="rotate(-90 ${(o.x0+o.x1)/2+ox*1.6} ${(o.y0+o.y1)/2})">${o.name}</text>`;
+  } else if (o.type === 'slide' || o.type === 'tvwall' || o.type === 'cabinet') {
     const t = o.t;
     s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#fff" stroke-width="${Math.max(16, t+1)}"/>`;
     if (o.type !== 'slide') s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#d39b5c" stroke-width="${t}"/>`;
@@ -654,7 +718,7 @@ if (document.getElementById('furnPlan').checked) for (const f of items) {
   if (!f.visible) continue;
   const deg = f.angle*180/Math.PI;
   s += `<g transform="translate(${f.x} ${f.y}) rotate(${deg})"><rect x="${-f.w/2}" y="${-f.d/2}" width="${f.w}" height="${f.d}" rx="4"
-    fill="${FCOL[f.category]||'#9e9e9e'}" fill-opacity="0.55" stroke="${f.id===selected?'#2f6fde':'#5d4037'}" stroke-width="${f.id===selected?4:1.5}"/></g>`;
+    fill="${FCOL[f.category]||'#9e9e9e'}" fill-opacity="${f.elev ? 0.2 : 0.55}" ${f.elev ? 'stroke-dasharray="6 4"' : ''} stroke="${f.id===selected?'#2f6fde':'#5d4037'}" stroke-width="${f.id===selected?4:1.5}"/></g>`;
   s += `<text x="${f.x}" y="${f.y+4}" font-size="11" fill="#3e2723" text-anchor="middle">${f.name}</text>`;
 }
 s += `<text x="${minX-pad+14}" y="${minY-pad+30}" font-size="18" fill="#666">↑ 臨街面</text><text x="${minX-pad+14}" y="${maxY+pad-16}" font-size="18" fill="#666">↓ 分戶牆</text></svg>`;
