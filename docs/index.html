@@ -1739,8 +1739,8 @@ function view(kind) {
     camera.position.set(-1420-cx,-565,-900-cy); controls.target.set(220-cx,-1065,-1200-cy); controls.update(); return;
   }
   if (kind === 'site') {
-    const x=1226-cx, z=-325-cy;
-    const halfHeight=3100, halfWidth=1820/Math.max(camera.aspect,0.01);
+    const x=826-cx, z=275-cy;
+    const halfHeight=4000, halfWidth=1900/Math.max(camera.aspect,0.01);
     const fitDistance=Math.max(halfHeight,halfWidth)/Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
     controls.maxDistance=Math.max(10000,fitDistance*1.15);
     camera.position.set(x,-1065+fitDistance,z+1); controls.target.set(x,-1065,z); controls.update(); return;

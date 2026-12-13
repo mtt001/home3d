@@ -27,8 +27,8 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
   // Upper plans step back around the north lobby; their exact offsets are approximate.
   const footprints = [
     [[0, 2536, 0, 1714], [945, 1339, -340, 0]],
-    [[0, 2536, 95, 1714], [945, 1339, -210, 95]],
-    [[35, 2500, 155, 1714], [945, 1339, -100, 155]],
+    [[0, 2536, 0, 1714], [945, 1339, -210, 0]],
+    [[0, 2500, 0, 1714], [945, 1339, -100, 0]],
   ];
   for (let level = 0; level < 3; level++) {
     const y = floorY[level], h = floorHeights[level], top = y + h;
