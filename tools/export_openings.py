@@ -88,6 +88,13 @@ KITCHEN = [  # owner 12/13: every kitchen piece a separate object; counter along
     {"id": "陽台-13", "category": "vacuums", "name": "Dyson 吸塵器壁掛×2", "x": 10, "y": 673, "w": 60, "d": 20, "h": 120, "elev": 50, "angle": 0},
     {"id": "陽台-14", "category": "duct", "name": "排油煙機風管", "x": -5, "y": 671, "w": 115, "d": 22, "h": 22, "elev": 228, "angle": 0},
     {"id": "陽台-7", "category": "cookrack", "name": "木層架（電鍋、快煮壺、烤箱）", "x": -53, "y": 638, "w": 75, "d": 40, "h": 95, "angle": H},
+    # 和室 interior (photos 34/35): room x 345-593.5, y 7.5-365; west wall face x=345, street wall face y=7.5
+    {"id": "和室-3", "category": "platform", "name": "木地台", "x": 469, "y": 186, "w": 248, "d": 357, "h": 18, "angle": 0},
+    {"id": "和室-1", "category": "wallcab", "name": "吊櫃（6 門）", "x": 367.5, "y": 217, "w": 296, "d": 45, "h": 75, "elev": 200, "angle": H},
+    {"id": "和室-2", "category": "windowac", "name": "窗型冷氣", "x": 405, "y": 16, "w": 62, "d": 18, "h": 44, "elev": 172, "angle": math.pi},
+    {"id": "和室-4", "category": "futon", "name": "單人床墊", "x": 470, "y": 205, "w": 100, "d": 195, "h": 12, "elev": 18, "angle": 0},
+    {"id": "和室-6", "category": "curtain", "name": "窗簾", "x": 500, "y": 14, "w": 150, "d": 6, "h": 135, "elev": 82, "angle": math.pi},
+    {"id": "和室-5", "category": "laptray", "name": "小摺疊桌（筆電）", "x": 520, "y": 55, "w": 55, "d": 35, "h": 25, "elev": 18, "angle": math.pi},
 ]
 # defaults that moved or were split: saved layouts drop these ids and pick up the replacements
 RETIRED = ["廚房-1", "廚房-2", "廚房-3", "廚房-4", "陽台-1", "陽台-2", "陽台-3", "陽台-4"]

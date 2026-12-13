@@ -232,7 +232,7 @@ for (const r of M.rooms) {
 const FCOL = { bed:'#8fa9c9', sofa:'#7f9cbf', chair:'#d9a066', table:'#b5835a', desk:'#a47148', storage:'#a1887f',
                tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f',
                toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3', counter:'#d9a86c', washer:'#eceff1',
-               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', pantry:'#cf9a5c', gasmeter:'#ece9e0', wallshelf:'#b07a45', wallfan:'#f2efe8', toolshelf:'#a0522d', petbed:'#5c6b8a', vacuums:'#7b3fbf', duct:'#c3c8ce', cookrack:'#b07a45', dryrack:'#b0bec5' };
+               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', windowac:'#e9e4d6', curtain:'#c9cfb6', platform:'#5d2a1c', futon:'#f4f4f4', laptray:'#d9a86c', pantry:'#cf9a5c', gasmeter:'#ece9e0', wallshelf:'#b07a45', wallfan:'#f2efe8', toolshelf:'#a0522d', petbed:'#5c6b8a', vacuums:'#7b3fbf', duct:'#c3c8ce', cookrack:'#b07a45', dryrack:'#b0bec5' };
 const CATALOG = [
   {category:'chair',   name:'椅子',   w:45,  d:50,  h:90},
   {category:'table',   name:'餐桌',   w:140, d:80,  h:75},
@@ -258,6 +258,9 @@ const CATALOG = [
   {category:'rack',    name:'活動架', w:90,  d:45,  h:180},
   {category:'heater',  name:'熱水器', w:40,  d:22,  h:60, elev:150},
   {category:'dryrack', name:'曬衣架', w:120, d:40,  h:190},
+  {category:'windowac', name:'窗型冷氣', w:62, d:18, h:44, elev:172},
+  {category:'futon',   name:'床墊',   w:100, d:195, h:12},
+  {category:'curtain', name:'窗簾',   w:150, d:6,   h:135, elev:82},
 ];
 const STORE = 'home3d-furniture';            // one layout per device, kept across model versions
 const scanItems = () => (M.furniture || []).map(f => ({...f, visible:true}));
@@ -328,7 +331,10 @@ function makeFurniture(f) {
     }
   } else if (f.category === 'wallcab') {         // hung at f.elev
     g.add(box(w, h, d, c, 0, h/2, 0));
-    for (let k = 1; k < Math.round(w/45); k++) g.add(box(1, h-4, 1, '#8d6e63', -w/2 + w*k/Math.round(w/45), h/2, -d/2-0.3));
+    const nd = Math.max(1, Math.round(w/50));                                      // doors, paired brass knobs
+    for (let k = 1; k < nd; k++) g.add(box(1, h-4, 1, '#8d6e63', -w/2 + w*k/nd, h/2, -d/2-0.3));
+    for (let k = 0; k < nd; k++) g.add(box(2, 2, 2, '#d4af37', -w/2 + w*(k+0.5)/nd + (k%2 ? -w/nd*0.4 : w/nd*0.4), 8, -d/2-1));
+    g.add(box(w, 1.5, d, '#a0703f', 0, 0.75, 0));
   } else if (f.category === 'rack') {             // wire shelf on casters
     for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(2.5, h-8, 2.5, c, sx*(w/2-2), 8+(h-8)/2, sz*(d/2-2)));
     for (let k = 0; k < 4; k++) g.add(box(w, 1.5, d, '#78909c', 0, 15 + k*(h-20)/3, 0));
@@ -348,6 +354,27 @@ function makeFurniture(f) {
     for (const sx of [-1, 1]) g.add(box(2, 280-h, 2, c, sx*(w/2-5), h+(280-h)/2, 0));
     const cl = ['#fff176', '#eceff1', '#212121', '#90caf9', '#bbdefb'];
     for (let k = 0; k < 5; k++) g.add(box(w/6, 80+(k%2)*20, 4, cl[k], -w/2+w*(k+0.7)/5.4, h-45-(k%2)*10, 0));
+  } else if (f.category === 'windowac') {        // window AC set in the wall, wood trim frame; front = -z
+    g.add(box(w+8, h+8, 3, '#c8a878', 0, h/2, -d/2+1.5));                          // trim frame
+    g.add(box(w, h, d, '#e9e4d6', 0, h/2, 0));
+    for (let k = 0; k < 7; k++) g.add(box(w*0.62, 1.2, 1, '#bdb6a4', -w*0.12, h*0.2+k*h*0.09, -d/2-0.6));   // louvres
+    g.add(box(w*0.22, h*0.5, 1, '#d7d0be', w*0.33, h*0.55, -d/2-0.6));            // control panel
+    for (let k = 0; k < 2; k++) { const kn = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 1.5, 12), new THREE.MeshLambertMaterial({color:'#9e9e9e'})); kn.rotation.x = Math.PI/2; kn.position.set(w*0.33, h*0.68-k*h*0.25, -d/2-1.3); g.add(kn); }
+    g.add(box(2, 30, 1, '#f5f5f5', w*0.45, -18, -d/2-0.5));                       // remote cord
+  } else if (f.category === 'curtain') {         // pleated curtain on a rod, hung at f.elev
+    const n = Math.max(6, Math.round(w/12));
+    for (let k = 0; k < n; k++) g.add(box(w/n+1, h, 2, k % 2 ? '#b9bfa6' : '#c9cfb6', -w/2 + w*(k+0.5)/n, h/2, (k % 2 ? 1.5 : -1.5)));
+    g.add(box(w+10, 2, 2, '#8d8d8d', 0, h+2, 0));
+  } else if (f.category === 'platform') {        // raised wooden floor platform (和室)
+    g.add(box(w, h, d, '#5d2a1c', 0, h/2, 0));
+    for (let k = 1; k < 3; k++) g.add(box(w, 1, 1, '#3e1c12', 0, h*k/3, -d/2-0.5));
+  } else if (f.category === 'futon') {           // single mattress with pillow
+    g.add(box(w, h, d, '#f4f4f4', 0, h/2, 0));
+    g.add(box(w*0.6, 10, 35, '#b7b3c9', 0, h+5, -d/2+25));
+  } else if (f.category === 'laptray') {         // small folding table with a laptop
+    g.add(box(w, 2, d, '#d9a86c', 0, h-1, 0));
+    for (const sx of [-1, 1]) g.add(box(2, h-2, d*0.8, '#c08a4f', sx*(w/2-4), (h-2)/2, 0));
+    g.add(box(30, 1.5, 21, '#555', 0, h+0.75, 3)); g.add(box(30, 20, 1, '#333', 0, h+10, -7.5));
   } else if (f.category === 'fridge') {          // French-door fridge, silver; front = -z
     const m = '#a9a9ad';
     g.add(box(w, h, d-3, '#8f8f94', 0, h/2, 1.5));
@@ -828,7 +855,7 @@ if (document.getElementById('furnPlan').checked) for (const f of items) {
   if (!f.visible) continue;
   const deg = f.angle*180/Math.PI;
   s += `<g transform="translate(${f.x} ${f.y}) rotate(${deg})"><rect x="${-f.w/2}" y="${-f.d/2}" width="${f.w}" height="${f.d}" rx="4"
-    fill="${FCOL[f.category]||'#9e9e9e'}" fill-opacity="${f.elev ? 0.2 : 0.55}" ${f.elev ? 'stroke-dasharray="6 4"' : ''} stroke="${f.id===selected?'#2f6fde':'#5d4037'}" stroke-width="${f.id===selected?4:1.5}"/></g>`;
+    fill="${FCOL[f.category]||'#9e9e9e'}" fill-opacity="${f.category === 'platform' ? 0.15 : f.elev ? 0.2 : 0.55}" ${f.elev ? 'stroke-dasharray="6 4"' : ''} stroke="${f.id===selected?'#2f6fde':'#5d4037'}" stroke-width="${f.id===selected?4:1.5}"/></g>`;
   s += `<text x="${f.x}" y="${f.y+4}" font-size="11" fill="#3e2723" text-anchor="middle">${f.name}</text>`;
 }
 s += `<text x="${minX-pad+14}" y="${minY-pad+30}" font-size="18" fill="#666">↑ 臨街面</text><text x="${minX-pad+14}" y="${maxY+pad-16}" font-size="18" fill="#666">↓ 分戶牆</text></svg>`;
