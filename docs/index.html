@@ -51,6 +51,23 @@
   .notes li { margin:4px 0; }
   .tag { display:inline-block; white-space:nowrap; font-size:12px; padding:2px 8px; border-radius:999px; margin-left:6px; }
   .scan { background:#fde8e6; color:#b42318; } .bp { background:#e8eef8; color:#3b5b92; }
+  .furn { border-top:1px solid var(--line); padding:8px 14px 12px; font-size:14px; }
+  .furn summary { cursor:pointer; color:var(--accent); padding:4px 0; }
+  .furn ul { list-style:none; margin:6px 0 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:4px 12px; }
+  .furn li label { display:flex; gap:6px; align-items:center; }
+  .furn .dim { color:var(--mute); font-size:12px; }
+  .frow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+  .frow button, .frow .btn { border:1px solid var(--line); background:#fafafa; border-radius:8px; padding:6px 10px; font-size:13px; cursor:pointer; }
+  .cat button { background:#fff; }
+  .furn li { display:flex; align-items:center; gap:6px; padding:3px 6px; border-radius:8px; }
+  .furn li.sel { background:#dbe6fb; }
+  .furn li .nm { flex:1; cursor:pointer; }
+  .furn li button { border:none; background:none; font-size:15px; cursor:pointer; }
+  .seltools { position:absolute; left:50%; transform:translateX(-50%); top:10px; display:flex; gap:6px; align-items:center;
+    background:#ffffffee; border-radius:14px; padding:6px 8px; box-shadow:0 2px 8px #0003; font-size:14px; }
+  .seltools[hidden] { display:none; }
+  .seltools button { width:40px; height:40px; border-radius:10px; border:1px solid #0001; background:#fff; font-size:17px; cursor:pointer; }
+  .seltools #selName { padding:0 6px; font-weight:600; white-space:nowrap; }
   footer { color:var(--mute); font-size:12px; padding:0 18px 28px; }
 </style>
 </head>
@@ -75,6 +92,12 @@
         <button id="bauto" title="自動旋轉">⟳</button>
         <button id="bfs" title="全螢幕">⛶</button>
       </div>
+      <div class="seltools" id="selTools" hidden>
+        <span id="selName"></span>
+        <button data-a="rotL" title="左轉 15°">↺</button><button data-a="rotR" title="右轉 15°">↻</button>
+        <button data-a="rot90" title="轉 90°">90°</button><button data-a="dup" title="複製">⧉</button>
+        <button data-a="del" title="移除">🗑</button><button data-a="done" title="完成">✓</button>
+      </div>
       <div class="pad">
         <span></span><button data-m="up" title="往上看">▲</button><span></span>
         <button data-m="left" title="向左轉">◀</button><button id="breset" title="重設">⌂</button><button data-m="right" title="向右轉">▶</button>
@@ -84,15 +107,23 @@
     <div class="ctrl">
       <label>牆高 <input id="wh" type="range" min="20" max="100" value="70"> <span id="whv">70%</span></label>
       <label><input id="lbl" type="checkbox" checked> 房間名稱</label>
+      <label><input id="furnAll" type="checkbox" checked> 家具</label>
       <button id="top">俯視</button><button id="iso">鳥瞰</button>
     </div>
-    <div class="hint">手機／iPad：單指拖曳旋轉、兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
+    <div class="furn" id="furnBox">
+      <div class="frow"><b>家具</b><span class="dim">點一下選取，拖曳移動；選取後可旋轉、複製、移除。版面自動存在這台裝置。</span></div>
+      <div class="frow cat" id="catalog"></div>
+      <ul id="furnList"></ul>
+      <div class="frow"><button id="fReset">重設為掃描家具</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button>
+        <label class="btn">匯入<input id="fImport" type="file" accept="application/json" hidden></label></div>
+    </div>
+    <div class="hint">手機／iPad：拖曳家具＝移動，拖曳空白處＝旋轉，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
   </div>
 </section>
 
 <section id="tplan">
   <div class="card" id="plan"></div>
-  <div class="hint" style="padding-top:8px">單位 cm。粗線＝牆，灰色細牆＝矮牆（陽台女兒牆、窗台）。紅色尺寸線為主要尺寸。</div>
+  <div class="hint" style="padding-top:8px"><label><input id="furnPlan" type="checkbox" checked> 顯示家具</label>　單位 cm。粗線＝牆，灰色細牆＝矮牆（陽台女兒牆、窗台）。紅色尺寸線為主要尺寸。</div>
 </section>
 
 <section id="tdata">
@@ -193,6 +224,176 @@ for (const r of M.rooms) {
   sp.renderOrder = 10; scene.add(sp); labels.push(sp);
 }
 
+// ---------- furniture: independent, editable objects ----------
+const FCOL = { bed:'#8fa9c9', sofa:'#7f9cbf', chair:'#d9a066', table:'#b5835a', desk:'#a47148', storage:'#a1887f',
+               tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f' };
+const CATALOG = [
+  {category:'chair',   name:'椅子',   w:45,  d:50,  h:90},
+  {category:'table',   name:'餐桌',   w:140, d:80,  h:75},
+  {category:'desk',    name:'書桌',   w:120, d:60,  h:75},
+  {category:'sofa',    name:'沙發',   w:200, d:90,  h:80},
+  {category:'bed',     name:'雙人床', w:150, d:200, h:50},
+  {category:'bed',     name:'單人床', w:100, d:190, h:50},
+  {category:'storage', name:'高櫃',   w:80,  d:40,  h:180},
+  {category:'storage', name:'矮櫃',   w:120, d:40,  h:80},
+  {category:'tvstand', name:'電視櫃', w:180, d:40,  h:50},
+  {category:'fridge',  name:'冰箱',   w:70,  d:70,  h:180},
+  {category:'aquarium',name:'魚缸',   w:120, d:45,  h:110},
+  {category:'plant',   name:'盆栽',   w:40,  d:40,  h:120},
+];
+const STORE = 'home3d-furniture-v1:' + M.version;
+const scanItems = () => (M.furniture || []).map(f => ({...f, visible:true}));
+let items;
+try { items = JSON.parse(localStorage.getItem(STORE)) || scanItems(); } catch (e) { items = scanItems(); }
+let nextId = 1 + items.reduce((m, f) => Math.max(m, +(String(f.id).match(/(\d+)$/)||[0,0])[1]), 0);
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch (e) {} };
+
+function box(w, h, d, color, x, y, z, opts={}) {
+  const mat = new THREE.MeshLambertMaterial({color, transparent:!!opts.opacity, opacity:opts.opacity ?? 1});
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = !opts.opacity; m.receiveShadow = true; return m;
+}
+function makeFurniture(f) {
+  const g = new THREE.Group(), c = FCOL[f.category] || '#9e9e9e', w = f.w, d = f.d, h = f.h;
+  if (f.category === 'table' || f.category === 'desk') {
+    g.add(box(w, 4, d, c, 0, h-2, 0));
+    for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(5, h-4, 5, '#6d4c41', sx*(w/2-5), (h-4)/2, sz*(d/2-5)));
+  } else if (f.category === 'chair') {
+    const seat = Math.min(46, h*0.5);
+    g.add(box(w, 6, d, c, 0, seat, 0));
+    g.add(box(w, h-seat, 5, c, 0, seat+(h-seat)/2, -d/2+2.5));
+    for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(4, seat, 4, '#5d4037', sx*(w/2-3), seat/2, sz*(d/2-3)));
+  } else if (f.category === 'bed') {
+    g.add(box(w, h*0.7, d, c, 0, h*0.35, 0));
+    g.add(box(w*0.85, h*0.3, Math.min(40, d*0.2), '#eef2f7', 0, h*0.85, -d/2+Math.min(40, d*0.2)/2+5));
+  } else if (f.category === 'sofa') {
+    g.add(box(w, h*0.5, d, c, 0, h*0.25, 0));
+    g.add(box(w, h*0.5, d*0.25, c, 0, h*0.75, -d/2+d*0.125));
+    for (const sx of [-1,1]) g.add(box(w*0.08, h*0.3, d, c, sx*(w/2-w*0.04), h*0.65, 0));
+  } else if (f.category === 'aquarium') {
+    const stand = h*0.55;
+    g.add(box(w, stand, d, '#4e342e', 0, stand/2, 0));
+    g.add(box(w, h-stand, d, c, 0, stand+(h-stand)/2, 0, {opacity:0.45}));
+  } else if (f.category === 'plant') {
+    g.add(box(w*0.6, h*0.3, d*0.6, '#8d6e63', 0, h*0.15, 0));
+    const leaves = new THREE.Mesh(new THREE.SphereGeometry(w*0.55, 16, 12), new THREE.MeshLambertMaterial({color:c}));
+    leaves.position.y = h*0.65; leaves.scale.y = 1.4; leaves.castShadow = true; g.add(leaves);
+  } else {
+    g.add(box(w, h, d, c, 0, h/2, 0));
+    g.add(box(w*0.96, 1, 1, '#00000033', 0, h*0.5, d/2+0.5));
+  }
+  return g;
+}
+const furnRoot = new THREE.Group(); scene.add(furnRoot);
+const groups = new Map();      // id -> THREE.Group
+let selected = null;
+const selBox = new THREE.BoxHelper(undefined, 0x2f6fde); selBox.visible = false; scene.add(selBox);
+
+function place(f) { const g = groups.get(f.id); g.position.set(f.x-cx, 0, f.y-cy); g.rotation.y = -f.angle; g.visible = f.visible; }
+function buildAll() {
+  for (const g of groups.values()) furnRoot.remove(g);
+  groups.clear();
+  for (const f of items) { const g = makeFurniture(f); g.userData.id = f.id; furnRoot.add(g); groups.set(f.id, g); place(f); }
+  refresh();
+}
+const furnList = document.getElementById('furnList'), furnAll = document.getElementById('furnAll');
+const selTools = document.getElementById('selTools'), selName = document.getElementById('selName');
+function refresh() {
+  furnList.innerHTML = items.map(f => `<li data-id="${f.id}" class="${selected===f.id?'sel':''}">
+      <input type="checkbox" ${f.visible?'checked':''} title="放入／隱藏">
+      <span class="sw" style="background:${FCOL[f.category]||'#9e9e9e'}"></span>
+      <span class="nm">${f.name} <span class="dim">${Math.round(f.w)}×${Math.round(f.d)}×${Math.round(f.h)}${f.source?'':'・新增'}</span></span>
+      <button data-a="del" title="移除">🗑</button></li>`).join('') || '<li class="dim">（沒有家具，從上面的目錄加入）</li>';
+  const vis = items.filter(f => f.visible).length;
+  furnAll.checked = vis > 0; furnAll.indeterminate = vis > 0 && vis < items.length;
+  const f = items.find(f => f.id === selected);
+  selTools.hidden = !f; if (f) selName.textContent = f.name;
+  if (f && groups.get(f.id)?.visible) { selBox.setFromObject(groups.get(f.id)); selBox.visible = true; } else selBox.visible = false;
+  save(); drawPlan();
+}
+function select(id) { selected = id; refresh(); }
+function addItem(tpl) {
+  // drop new pieces in the middle of the largest room, nudged so they do not stack
+  const big = M.rooms.reduce((a, r) => r.area > a.area ? r : a);
+  const xs = big.points.map(p => p[0]), ys = big.points.map(p => p[1]);
+  const k = items.filter(f => !f.source).length % 5;
+  const f = {...tpl, id:'new-'+(nextId++), x:Math.round((Math.min(...xs)+Math.max(...xs))/2 + k*25 - 50),
+             y:Math.round((Math.min(...ys)+Math.max(...ys))/2 + k*25 - 50), angle:0, visible:true};
+  items.push(f); const g = makeFurniture(f); g.userData.id = f.id; furnRoot.add(g); groups.set(f.id, g); place(f); select(f.id);
+}
+function removeItem(id) { const g = groups.get(id); if (g) furnRoot.remove(g); groups.delete(id); items = items.filter(f => f.id !== id); if (selected === id) selected = null; refresh(); }
+
+document.getElementById('catalog').innerHTML = '<span class="dim">加入：</span>' +
+  CATALOG.map((c, i) => `<button data-i="${i}"><span class="sw" style="background:${FCOL[c.category]}"></span>${c.name}</button>`).join('');
+document.getElementById('catalog').onclick = e => { const b = e.target.closest('button'); if (b) addItem(CATALOG[+b.dataset.i]); };
+furnList.addEventListener('click', e => {
+  const li = e.target.closest('li[data-id]'); if (!li) return; const id = li.dataset.id, f = items.find(f => f.id === id);
+  if (e.target.matches('input')) { f.visible = e.target.checked; place(f); refresh(); }
+  else if (e.target.closest('button[data-a=del]')) removeItem(id);
+  else select(selected === id ? null : id);
+});
+furnAll.onchange = () => { items.forEach(f => { f.visible = furnAll.checked; place(f); }); refresh(); };
+selTools.addEventListener('click', e => {
+  const a = e.target.closest('button')?.dataset.a; const f = items.find(f => f.id === selected); if (!a || !f) return;
+  const step = Math.PI/12;
+  if (a === 'rotL') f.angle -= step; if (a === 'rotR') f.angle += step; if (a === 'rot90') f.angle += Math.PI/2;
+  if (a === 'del') return removeItem(f.id);
+  if (a === 'done') return select(null);
+  if (a === 'dup') { const n = {...f, id:'new-'+(nextId++), x:f.x+30, y:f.y+30, source:undefined};
+    items.push(n); const g = makeFurniture(n); g.userData.id = n.id; furnRoot.add(g); groups.set(n.id, g); place(n); return select(n.id); }
+  place(f); refresh();
+});
+document.getElementById('fReset').onclick = () => { if (confirm('把家具重設為掃描到的位置？目前的調整會被取代。')) { items = scanItems(); selected = null; buildAll(); } };
+document.getElementById('fClear').onclick = () => { if (confirm('移除全部家具？（可再按「重設為掃描家具」找回）')) { items = []; selected = null; buildAll(); } };
+document.getElementById('fExport').onclick = () => {
+  const blob = new Blob([JSON.stringify({version:M.version, furniture:items}, null, 1)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `home3d-furniture-${M.version}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+document.getElementById('fImport').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try { const d = JSON.parse(await file.text()); if (!Array.isArray(d.furniture)) throw 0; items = d.furniture; selected = null; buildAll(); }
+  catch (err) { alert('這個檔案不是家具版面 JSON'); }
+  e.target.value = '';
+};
+
+// pick + drag on the floor (capture phase so OrbitControls does not start rotating)
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floor = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
+let drag = null;
+function setNdc(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX-r.left)/r.width*2-1, -(e.clientY-r.top)/r.height*2+1); ray.setFromCamera(ndc, camera); }
+function hitFurniture(e) {
+  setNdc(e);
+  const hit = ray.intersectObjects([...groups.values()].filter(g => g.visible), true)[0];
+  if (!hit) return null; let o = hit.object; while (o && !o.userData.id) o = o.parent; return o?.userData.id || null;
+}
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || drag) return;
+  const id = hitFurniture(e);
+  if (!id) return;                       // empty space: let OrbitControls rotate/zoom
+  e.stopImmediatePropagation(); e.preventDefault();
+  if (selected !== id) select(id);
+  const f = items.find(f => f.id === id), p = new THREE.Vector3();
+  ray.ray.intersectPlane(floor, p);
+  drag = {id, pid:e.pointerId, dx:f.x-(p.x+cx), dy:f.y-(p.z+cy), moved:false};
+  canvas.setPointerCapture(e.pointerId); controls.enabled = false;
+}, {capture:true});
+canvas.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  setNdc(e); const p = new THREE.Vector3(); if (!ray.ray.intersectPlane(floor, p)) return;
+  const f = items.find(f => f.id === drag.id);
+  f.x = Math.round(p.x+cx+drag.dx); f.y = Math.round(p.z+cy+drag.dy); drag.moved = true;
+  place(f); selBox.setFromObject(groups.get(f.id));
+});
+const endDrag = e => { if (!drag || e.pointerId !== drag.pid) return; drag = null; controls.enabled = true; refresh(); };
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+// a tap on empty space clears the selection
+let downAt = null;
+canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if (downAt && Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]) < 5 && selected && !hitFurniture(e)) select(null);
+  downAt = null;
+});
+
 function view(kind) {
   // fit the whole unit: narrow (portrait phone) screens need the camera further back
   const k = Math.max(1, 1.05 / Math.max(camera.aspect, 0.3));
@@ -249,6 +450,7 @@ document.addEventListener('fullscreenchange', () => setTimeout(resize, 50));
 
 // ---------- 2D plan (SVG) ----------
 const pad = 150, W = maxX-minX+pad*2, H = maxY-minY+pad*2;
+function drawPlan() {
 let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX-pad} ${minY-pad} ${W} ${H}" font-family="-apple-system, PingFang TC, sans-serif">`;
 s += `<rect x="${minX-pad}" y="${minY-pad}" width="${W}" height="${H}" fill="#fff"/>`;
 for (let g = Math.floor((minX-pad)/100)*100; g < maxX+pad; g += 100) s += `<line x1="${g}" y1="${minY-pad}" x2="${g}" y2="${maxY+pad}" stroke="#f1f1f1"/>`;
@@ -269,8 +471,18 @@ for (const d of M.dims) {
   s += v ? `<text x="${mx-8}" y="${my}" font-size="16" fill="#c0392b" text-anchor="middle" transform="rotate(-90 ${mx-8} ${my})">${Math.round(L)}</text>`
          : `<text x="${mx}" y="${my-8}" font-size="16" fill="#c0392b" text-anchor="middle">${Math.round(L)}</text>`;
 }
+if (document.getElementById('furnPlan').checked) for (const f of items) {
+  if (!f.visible) continue;
+  const deg = f.angle*180/Math.PI;
+  s += `<g transform="translate(${f.x} ${f.y}) rotate(${deg})"><rect x="${-f.w/2}" y="${-f.d/2}" width="${f.w}" height="${f.d}" rx="4"
+    fill="${FCOL[f.category]||'#9e9e9e'}" fill-opacity="0.55" stroke="${f.id===selected?'#2f6fde':'#5d4037'}" stroke-width="${f.id===selected?4:1.5}"/></g>`;
+  s += `<text x="${f.x}" y="${f.y+4}" font-size="11" fill="#3e2723" text-anchor="middle">${f.name}</text>`;
+}
 s += `<text x="${minX-pad+14}" y="${minY-pad+30}" font-size="18" fill="#666">↑ 臨街面</text><text x="${minX-pad+14}" y="${maxY+pad-16}" font-size="18" fill="#666">↓ 分戶牆</text></svg>`;
 document.getElementById('plan').innerHTML = s;
+}
+document.getElementById('furnPlan').onchange = drawPlan;
+buildAll();
 
 // ---------- area table ----------
 const tb = document.querySelector('#areas tbody'); let tot = 0;
