@@ -131,11 +131,16 @@ VERSIONS["v11"] = [
     dict(o)
     for o in VERSIONS["v10"]
 ]
+VERSIONS["v12"] = [
+    dict(o, style="living_street") if o["name"] == "客廳臨街窗" else o
+    for o in VERSIONS["v11"]
+]
 FIXTURES["v9"] = [dict(f, mirrorW=62, mirrorH=63, mirrorY=46.5) if f["category"] == "basin" else f
                    for f in FIXTURES["v8"]]
 FIXTURES["v10"] = [dict(f, wallMount=True, faucet=True, basinStyle="oval") if f["category"] == "basin" else f
                     for f in FIXTURES["v9"]]
 FIXTURES["v11"] = FIXTURES["v10"]
+FIXTURES["v12"] = FIXTURES["v11"]
 PHOTO_NOTES_V9 = [
     {"item": "浴廁門", "basis": "照片08、14、22", "note": "南端鉸鏈，向浴廁內開87度；SVG開啟弧與3D門扇採相同角度。"},
     {"item": "鏡子", "basis": "照片07", "note": "鏡面約62×63 cm，底高100、頂高163 cm；估算高度低於窗台168 cm，不遮窗。含薄框與底托。"},
@@ -246,6 +251,10 @@ if version_number >= 7:
     fx += [dict(f, angle=round(f["angle"], 4), source="照片") for f in kitchen]
 model["furniture"] = [f for f in model.get("furniture", []) if f.get("source") not in ("浴廁照片", "照片")
                       and f["id"] not in BUILTIN_DUPES.get(version, set())] + fx
+if version_number >= 12:
+    for item in model["furniture"]:
+        if item["id"] == "客廳-6":
+            item["style"] = "floral"
 if version_number >= 11:
     # Photo 8/9: shift only the still-default scan chair east of the paired cart and stroller.
     scan_chair = next((f for f in model["furniture"] if f["id"] == "客廳掃描-9"), None)
@@ -284,6 +293,12 @@ if version_number >= 11:
         {"item":"餐廳活動櫃、狗推車與折疊椅", "basis":"照片8、9", "note":"從內建櫃往東看依序為餐廳-4活動櫃 (x559,y552)、餐廳-5狗推車 (x580,y615)、客廳掃描-9黑色折疊椅 (x637,y548)；三者朝向/原角度保留，折疊椅位於較東側前方。三件間淨距經有向矩形核驗，與內建櫃及書桌不相交。活動櫃亮綠箱、開放層、藍雙抽、小輪；推車粉米布籃、黑色內襯開口、黑骨架、棕色弧把、下網籃與輪組均已建模。"},
         {"item":"椅子坐墊", "basis":"照片7、8與掃描-5、-9", "note":"沿用客廳掃描-9黑色X折疊椅與客廳掃描-5書桌木椅；前者灰色圓窩墊，後者深藍花紋坐墊。掃描-9僅在未移動、未旋轉且可見時由舊預設遷移至 x637、y548；自訂位置、角度、隱藏與刪除狀態保留。掃描-5維持原位，未新增或改動全屋通用椅子。"},
     ]
+if version_number >= 12:
+    model["calibrationNotes"] += [{
+        "item":"客廳臨街窗與窗外景觀",
+        "basis":"窗外景觀2026-12照片01–05",
+        "note":"左右推拉扇分別為左霧玻璃、右透明玻璃；上方木百葉、右側花布簾、近窗方格花台欄杆及綠盆。窗外以低模庭院、三株樹和四棟立體街景呈現，視線依4F約11–12 m落差估算。"
+    }]
 if version_number < 10:
     model.pop("floorFinishes", None)
 json.dump(model, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
