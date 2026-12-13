@@ -43,6 +43,9 @@
   .ctrl { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
   .ctrl input[type=range] { width:140px; }
   .ctrl button { border:1px solid var(--line); background:#fafafa; border-radius:8px; padding:6px 10px; font-size:13px; }
+  .shadow-control { display:inline-flex; gap:4px; align-items:center; }
+  .shadow-control button { min-height:44px; touch-action:manipulation; }
+  .shadow-control button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
   .hint { color:var(--mute); font-size:12px; padding:0 14px 10px; }
   #plan svg { width:100%; height:auto; display:block; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
@@ -117,6 +120,9 @@
       <label><input id="lbl" type="checkbox" checked> 房間名稱</label>
       <label><input id="furnAll" type="checkbox" checked> 家具</label>
       <label><input id="openAll" type="checkbox" checked> 門窗</label>
+      <span class="shadow-control" role="group" aria-label="3D 陰影">
+        <button id="shadowToggle" type="button" aria-pressed="true" title="陰影：開">陰影：開</button>
+      </span>
       <button id="top">俯視</button><button id="iso">鳥瞰</button>
     </div>
     <div class="furn" id="furnBox">
@@ -1693,6 +1699,23 @@ requestAnimationFrame(loop);
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
 wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100); };
 document.getElementById('lbl').onchange = e => labels.forEach(s => s.visible = e.target.checked);
+const shadowToggleButton = document.getElementById('shadowToggle');
+function setShadowsEnabled(enabled) {
+  renderer.shadowMap.enabled = enabled;
+  shadowToggleButton.textContent = enabled ? '陰影：開' : '陰影：關';
+  shadowToggleButton.title = enabled ? '陰影：開' : '陰影：關';
+  shadowToggleButton.setAttribute('aria-pressed', String(enabled));
+  // Three r160 includes shadowMapEnabled in the material program parameters.
+  // Mark existing programs dirty so every compiled material switches variant on the next render.
+  const materials = new Set();
+  scene.traverse(object => {
+    const material = object.material;
+    if (Array.isArray(material)) material.forEach(item => materials.add(item));
+    else if (material) materials.add(material);
+  });
+  materials.forEach(material => { material.needsUpdate = true; });
+}
+shadowToggleButton.onclick = () => setShadowsEnabled(!renderer.shadowMap.enabled);
 document.getElementById('top').onclick = () => view('top');
 document.getElementById('iso').onclick = () => view('iso');
 document.getElementById('bwindow').onclick = () => view('window');
