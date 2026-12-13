@@ -1603,7 +1603,7 @@ function resize() {
 addEventListener('resize', resize); resize(); view('iso');
 let lastFrame = 0;
 function loop(now=0) {
-  const dt = lastFrame ? Math.min(0.1, (now-lastFrame)/1000) : 0;
+  const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
   lastFrame = now;
   tvProgram.update(now / 1000);
   if (dogBrain) {

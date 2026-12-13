@@ -99,7 +99,24 @@ export function makeDogBrain(model, items) {
       if (!blocked) blocked = walls.some(w => pointSegmentDistance(x, y, w.x0, w.y0, w.x1, w.y1) < (w.t || 15) / 2 + DOG_RADIUS && !isOpenAperture(x, y, w));
       if (!blocked) cells.add(gy * cols + gx);
     }
-    nav = { cells, minX, minY, cols, rows, active, rooms, walls, openings };
+    nav = { cells, minX, minY, cols, rows, active, rooms, walls, openings, components: [] };
+    const unseen = new Set(cells);
+    while (unseen.size) {
+      const seed = unseen.values().next().value, component = [], queue = [seed]; unseen.delete(seed);
+      for (let q = 0; q < queue.length; q++) {
+        const id = queue[q], gx = id % cols, gy = Math.floor(id / cols); component.push(id);
+        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+          const nx = gx + dx, ny = gy + dy, next = ny * cols + nx;
+          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || !unseen.has(next)) continue;
+          if (dx && dy && (!cells.has(gy * cols + nx) || !cells.has(ny * cols + gx))) continue;
+          unseen.delete(next); queue.push(next);
+        }
+      }
+      nav.components.push(component);
+    }
+    nav.components.sort((a, b) => b.length - a.length);
+    nav.componentOf = new Map();
+    nav.components.forEach((component, index) => component.forEach(id => nav.componentOf.set(id, index)));
   }
 
   function cellOf(p) {
@@ -111,9 +128,9 @@ export function makeDogBrain(model, items) {
   const free = c => !!c && nav.cells.has(c.id);
   function nearestFree(p) {
     const c = cellOf(p);
-    if (!c) return null;
+    if (!c) return nearestNavigable(p);
     if (free(c)) return c;
-    for (let r = 1; r < 12; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    for (let r = 1; r < Math.max(nav.cols, nav.rows); r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
       const gx = c.gx + dx, gy = c.gy + dy;
       if (gx < 0 || gy < 0 || gx >= nav.cols || gy >= nav.rows) continue;
@@ -121,6 +138,28 @@ export function makeDogBrain(model, items) {
       if (free(n)) return n;
     }
     return null;
+  }
+  function nearestNavigable(p) {
+    if (!nav?.cells.size) return null;
+    let best = null, bestDistance = Infinity;
+    for (const id of (nav.components[0] || [])) {
+      const gx = id % nav.cols, gy = Math.floor(id / nav.cols);
+      const x = nav.minX + gx * CELL, y = nav.minY + gy * CELL;
+      const d = (x - p.x) ** 2 + (y - p.y) ** 2;
+      if (d < bestDistance) { bestDistance = d; best = { gx, gy, id, x, y }; }
+    }
+    return best;
+  }
+  function recoverInvalidAgents() {
+    for (const a of agents) {
+      const cell = cellOf(a.item);
+      if (free(cell) && nav.componentOf.get(cell.id) === 0) continue;
+      const safe = nearestNavigable(a.item);
+      if (!safe) continue;
+      a.item.x = safe.x; a.item.y = safe.y;
+      a.path = []; a.pathIndex = 0; a.goal = null; a.speed = 0; a.speedTarget = 0;
+      a.state = 'idle'; a.until = a.clock;
+    }
   }
   function findPath(from, to) {
     const start = nearestFree(from), goal = nearestFree(to);
@@ -205,7 +244,16 @@ export function makeDogBrain(model, items) {
     agent.speedTarget = state === 'walk' ? 50 + agent.random() * 14 : state === 'chase' ? 68 + agent.random() * 10 : 0;
     return true;
   }
-  function startCycle(agent) {
+  function startCycle(agent, guaranteeWalk = false) {
+    if (guaranteeWalk) {
+      const origin = nearestFree(agent.item);
+      const destination = [...nav.cells].map(id => ({ x: nav.minX + (id % nav.cols) * CELL, y: nav.minY + Math.floor(id / nav.cols) * CELL }))
+        .filter(p => Math.hypot(p.x - agent.item.x, p.y - agent.item.y) > CELL)
+        .sort((a, b) => Math.hypot(a.x - agent.item.x, a.y - agent.item.y) - Math.hypot(b.x - agent.item.x, b.y - agent.item.y));
+      if (origin) for (const p of destination) {
+        if (setRoute(agent, p, 'walk')) { agent.nextAction = 'wander'; return; }
+      }
+    }
     const pick = agent.random();
     if (pick < 0.52) {
       const spot = chooseRestSpot(agent);
@@ -231,7 +279,8 @@ export function makeDogBrain(model, items) {
 
   gridKey = JSON.stringify(items.filter(f => f.category !== 'dog').map(f => [f.id, f.category, f.x, f.y, f.w, f.d, f.angle, f.elev, f.visible]));
   buildGrid(items);
-  for (const a of agents) startCycle(a);
+  recoverInvalidAgents();
+  for (const a of agents) startCycle(a, a.index === 0);
   const poses = agents.map(a => ({ id: a.item.id, x: a.item.x, y: a.item.y, heading: a.item.angle || 0, speed: 0, state: 'idle', phase: 0 }));
 
   function rebuild(nextItems) {
@@ -246,7 +295,8 @@ export function makeDogBrain(model, items) {
     nextBoutAt = Math.max(nextBoutAt, ...agents.map(a => a.clock + 15));
     const obstacleKey = JSON.stringify(items.filter(f => f.category !== 'dog').map(f => [f.id, f.category, f.x, f.y, f.w, f.d, f.angle, f.elev, f.visible]));
     if (!nav || obstacleKey !== gridKey) { gridKey = obstacleKey; buildGrid(items); }
-    for (const a of agents) { a.path = []; a.goal = null; a.speed = 0; a.speedTarget = 0; startCycle(a); }
+    recoverInvalidAgents();
+    for (const a of agents) { a.path = []; a.goal = null; a.speed = 0; a.speedTarget = 0; startCycle(a, a.index === 0); }
     poses.length = 0;
     for (const a of agents) poses.push({ id: a.item.id, x: a.item.x, y: a.item.y, heading: a.item.angle || 0, speed: 0, state: a.state, phase: a.phase });
   }
@@ -277,8 +327,7 @@ export function makeDogBrain(model, items) {
     bout = null; nextBoutAt = Math.max(...agents.map(a => a.clock)) + 35;
   }
 
-  function update(dtSeconds) {
-    const dt = clamp(Number(dtSeconds) || 0, 0, 0.25);
+  function advance(dt) {
     if (!bout && agents.length >= 2 && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
       agents.every(a => !a.path.length && ['idle', 'rest', 'eat'].includes(a.state))) startBout();
     if (bout) {
@@ -291,7 +340,10 @@ export function makeDogBrain(model, items) {
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
       if (a.chase && a.state !== 'chase') {
-        if (setRoute(a, a.chase, 'chase')) a.state = 'chase';
+        if (a.clock >= (a.chaseRetryAt || 0)) {
+          if (setRoute(a, a.chase, 'chase')) a.state = 'chase';
+          else a.chaseRetryAt = a.clock + 2;
+        }
       } else if (a.state === 'chase' && a.chase) {
         if (!a.goal || dist2(a.goal, a.chase) > CELL * CELL * 4) setRoute(a, a.chase, 'chase');
       }
@@ -325,6 +377,16 @@ export function makeDogBrain(model, items) {
       pose.speed = a.pathIndex < a.path.length ? a.speed : 0; pose.state = a.state; pose.phase = a.phase; pose.role = a.role || null;
     }
       return poses;
+  }
+
+  function update(dtSeconds) {
+    let remaining = clamp(Number(dtSeconds) || 0, 0, 0.5);
+    while (remaining > 0) {
+      const step = Math.min(0.1, remaining);
+      advance(step);
+      remaining -= step;
+    }
+    return poses;
   }
 
   return { update, rebuild, poses, setChaseTarget, clearChaseTarget, get gridBuilds() { return gridBuilds; } };
