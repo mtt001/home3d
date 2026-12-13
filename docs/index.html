@@ -1652,6 +1652,8 @@ function addLivingStreetView() {
   globalThis.__windowViewTarget={x:centerX,y:floorY+700,z:courtyardZ};
   const courtyardTex=new THREE.TextureLoader().load('assets/view/courtyard.jpg'); courtyardTex.colorSpace=THREE.SRGBColorSpace;
   courtyardTex.wrapS=courtyardTex.wrapT=THREE.ClampToEdgeWrapping;
+  courtyardTex.repeat.set(0.71,0.48);
+  courtyardTex.offset.set(0.02,0.19);
   // Run the photographed courtyard surface from just beyond the window planter
   // to the facing building foundations so neither edge hangs over a void.
   const court=add(new THREE.PlaneGeometry(1650,2250),new THREE.MeshLambertMaterial({map:courtyardTex}),centerX,floorY,courtyardZ);
