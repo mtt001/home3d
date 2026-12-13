@@ -1442,17 +1442,46 @@ for (const o of OPEN) {
       add(g.L,8,o.t,shojiMat,0,o.top+4,0);
       head.visible = false; headers.pop(); headers.push({mesh:head, y0:o.top+8});
     } else if (o.type === 'cabinet') {
-      const depth=o.t, face=depth/2+1.5, glass=new THREE.MeshLambertMaterial({color:'#b9c5c6',transparent:true,opacity:0.28,depthWrite:false});
-      // Open transparent display case: back, sides and shelves remain visible through the glazed front.
-      add(g.L-6,o.top-8,2,cabMat,0,o.top/2,-depth/2+1);
-      for(const x of [-g.L/2+2,g.L/2-2]) add(4,o.top,depth,shojiMat,x,o.top/2,0);
-      for(const y of [2,o.top-2]) add(g.L,4,depth,shojiMat,0,y,0);
-      add(g.L-5,o.top-8,1,glass,0,o.top/2,face);
-      add(3,o.top-6,depth,shojiMat,0,o.top/2,0);
-      for(let k=1;k<=(o.shelves||5);k++) {
-        const y=k*o.top/((o.shelves||5)+1);
-        add(g.L-8,2,depth-4,glass,0,y,0);
-        add(g.L-6,2,2,shojiMat,0,y,face);
+      const depth=o.t, face=depth/2+1.5, shelves=o.shelves||5, tiers=shelves+1, insideH=o.top-14, bayH=insideH/tiers;
+      const clearGlass=new THREE.MeshLambertMaterial({color:'#c6d5d8',transparent:true,opacity:0.16,depthWrite:false});
+      // Floor-standing display cabinet, aligned to the TV wall's street-end run.
+      // Back, full-depth side stiles and plinth/crown make a supported carcass.
+      add(g.L-8,o.top-10,2,cabMat,0,o.top/2,-depth/2+1);
+      for(const x of [-g.L/2+2,0,g.L/2-2]) add(4,o.top,depth,shojiMat,x,o.top/2,0);
+      add(g.L,6,depth,shojiMat,0,3,0);                                  // floor plinth
+      add(g.L,8,depth,shojiMat,0,o.top-4,0);                            // solid top / crown
+      // Five shelf planes divide the tall case into six bays; wooden cleats and
+      // front aprons visibly carry each shelf into the side and center stiles.
+      for(let k=1;k<=shelves;k++) {
+        const y=6+k*bayH;
+        add(g.L-8,2,depth-4,clearGlass,0,y,0);
+        for(const x of [-g.L/2+4,0,g.L/2-4]) add(2,3,depth-4,shojiMat,x,y-2.5,0);
+        add(g.L-8,3,3,shojiMat,0,y-2.5,depth/2-2.5);
+      }
+      // Two-column by six-row clear doors, each pane held within solid wood rails.
+      const innerW=g.L-8, colW=innerW/2, doorGlass=new THREE.MeshLambertMaterial({color:'#c6d5d8',transparent:true,opacity:0.13,depthWrite:false});
+      for(let col=0;col<2;col++) {
+        const xmid=col===0 ? -(colW/2+1) : colW/2+1;
+        for(let row=0;row<tiers;row++) {
+          const y0=6+row*bayH, paneW=colW-4, paneH=bayH-6;
+          add(paneW,paneH,0.8,doorGlass,xmid,y0+bayH/2,face-0.35);
+        }
+      }
+      for(const x of [-g.L/2+2,0,g.L/2-2]) add(3,o.top-8,3,shojiMat,x,o.top/2,face);
+      for(let k=0;k<=tiers;k++) {
+        const y=6+k*bayH;
+        add(g.L-4,3,3,shojiMat,0,y,face);
+      }
+      // One paired set of pulls at chest height on the meeting edge.
+      for(const x of [-1.9,1.9]) add(1.4,7,2,leafMat,x,o.top*0.56,face+1.7);
+      // A few books sit directly on selected glass shelves, clear of the doors.
+      const bookMats=['#526b7b','#8a5944','#8d7850','#536b53'].map(color=>new THREE.MeshLambertMaterial({color}));
+      for(const [row,col,count] of [[1,0,4],[3,1,3],[4,0,2]]) {
+        const y=6+row*bayH+1, start=col===0 ? -g.L/2+7 : 2;
+        for(let i=0;i<count;i++) {
+          const bw=2.6, bh=15+(i%3)*3;
+          add(bw,bh,7,bookMats[(row+i)%bookMats.length],start+i*3.2+bw/2,y+bh/2,-1);
+        }
       }
       headers.pop(); headers.push({mesh:head, y0:o.top});
     } else {
