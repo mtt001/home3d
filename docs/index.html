@@ -1469,13 +1469,11 @@ for (const o of OPEN) {
       add(g.L,8,o.t,shojiMat,0,o.top+4,0);
       head.visible = false; headers.pop(); headers.push({mesh:head, y0:o.top+8});
     } else if (o.type === 'cabinet') {
-      // Reuse this opening's single header mesh as the white ceiling filler: it clips
-      // with the wall slider and spans the cabinet depth without a duplicate overlay.
-      scalable[scalable.length-1].top=M.wallHeight-6;
+      // Scale the complete cabinet, including its white ceiling filler, with wall height.
+      // Keeping the filler in this group avoids a second header mesh over the case.
+      scalable[scalable.length-1].top=M.wallHeight-6; // scaler denominator is b.top + 6 = 280 cm
+      head.visible = false; headers.pop();
       const width=g.L, backZ=-15, faceZ=28.6, depth=faceZ-backZ, centerZ=(faceZ+backZ)/2;
-      head.geometry.dispose(); head.geometry=new THREE.BoxGeometry(width,1,depth);
-      head.position.x+=g.nx*centerZ; head.position.z+=g.ny*centerZ;
-      headers[headers.length-1].y0=o.top;
       const shelves=o.shelves||5, tiers=shelves+1, plinthH=6, insideTop=o.top-8, bayH=(insideTop-plinthH)/tiers;
       const wood=new THREE.MeshLambertMaterial({color:'#bd7940'}), edgeWood=new THREE.MeshLambertMaterial({color:'#d18b4a'});
       const glass=new THREE.MeshLambertMaterial({color:'#c6d5d8',transparent:true,opacity:0.12,depthWrite:false});
@@ -1486,6 +1484,8 @@ for (const o of OPEN) {
       add(width,plinthH,depth,wood,0,plinthH/2,centerZ);
       // Slim crown cap sits immediately below the ceiling infill; both follow wall height.
       add(width,4,depth,edgeWood,0,o.top-2,centerZ+0.6);
+      const fillerBottom=o.top; // meet the crown molding without intersecting it
+      add(width,Math.max(0,M.wallHeight-fillerBottom),depth,wallMat,0,(M.wallHeight+fillerBottom)/2,centerZ);
       // Recessed warm back, deep shelves and cleats make each display tier read as a real case.
       add(width-10,o.top-plinthH-6,1,wood,0,(o.top+plinthH)/2,backZ+2.6);
       for(let k=1;k<=shelves;k++) {
