@@ -28,9 +28,9 @@ export function buildTrees(THREE, group) {
   // Small-leaf fig trees: a high, straight leader with gently rising scaffold limbs;
   // irregular overlapping sprays make layered crowns without hard circular tiers.
   const terminalia = [
-    { x: 690, z: -500, h: 1480, seed: 11 },
-    { x: 335, z: 35, h: 1550, seed: 29 },
-    { x: 720, z: 285, h: 1510, seed: 47 },
+    { x: 155, z: -2390, h: 1550, seed: 11 },
+    { x: 405, z: -2110, h: 1580, seed: 29 },
+    { x: 700, z: -1815, h: 1540, seed: 47 },
   ];
   for (const tree of terminalia) {
     const { x, z, h, seed } = tree;
@@ -102,7 +102,7 @@ export function buildTrees(THREE, group) {
 
   // Mature camphor: a broad, slightly leaning trunk, forked upper scaffold and a round crown.
   {
-    const x = -665, z = -180, seed = 83, h = 1350;
+    const x = 610, z = -2290, seed = 83, h = 1500;
     const trunk = [[x, -18, z], [x - 5, 180, z + 1], [x + 12, 430, z + 8], [x + 26, 690, z + 14], [x + 18, 900, z + 20]];
     for (let i = 0; i < trunk.length - 1; i++) branch(trunk[i], trunk[i + 1], [43, 39, 32, 24][i], 1);
     const forks = [
