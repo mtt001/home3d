@@ -1707,7 +1707,7 @@ globalThis.__scaleOpenings = f => {
     const t = Math.min(gl.top, H) - gl.sill; gl.mesh.visible = t > 1; if (t > 1) { gl.mesh.scale.y = t; gl.mesh.position.y = gl.sill + t/2; }
   }
 };
-globalThis.__scaleOpenings(document.getElementById('wh').value/100);
+setWallScale(document.getElementById('wh').value/100);
 document.getElementById('openAll').onchange = e => { openRoot.visible = e.target.checked; };
 
 function view(kind) {
