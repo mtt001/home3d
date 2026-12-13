@@ -137,7 +137,7 @@
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
-        <li>門窗（v6）：大門 78、浴廁門 67、廚房霧玻璃拉門 82／76、客廳臨街窗 246、和室障子拉門 248 依 LiDAR＋照片；和室為電視櫃＋障子隔間（照片）；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁：洗臉盆（窗下）、馬桶、淋浴區依照片大致擺放，可在家具清單調整。</li>
+        <li>門窗（v7）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門通往後陽台（照片推估）；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室為電視櫃＋障子隔間（照片）；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁（洗臉盆、馬桶、淋浴區）、廚房（流理台、冰箱、高櫃、鐵架）、後陽台（洗衣機、層架）依照片大致擺放，可在家具清單調整。</li>
       </ul>
     </div>
   </div>
@@ -230,7 +230,7 @@ for (const r of M.rooms) {
 // ---------- furniture: independent, editable objects ----------
 const FCOL = { bed:'#8fa9c9', sofa:'#7f9cbf', chair:'#d9a066', table:'#b5835a', desk:'#a47148', storage:'#a1887f',
                tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f',
-               toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3' };
+               toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3', counter:'#d9a86c', washer:'#eceff1' };
 const CATALOG = [
   {category:'chair',   name:'椅子',   w:45,  d:50,  h:90},
   {category:'table',   name:'餐桌',   w:140, d:80,  h:75},
@@ -247,6 +247,8 @@ const CATALOG = [
   {category:'toilet',  name:'馬桶',   w:40,  d:70,  h:75},
   {category:'basin',   name:'洗臉盆', w:52,  d:42,  h:85},
   {category:'shower',  name:'淋浴區', w:90,  d:90,  h:200},
+  {category:'counter', name:'流理台', w:240, d:60,  h:85},
+  {category:'washer',  name:'洗衣機', w:60,  d:62,  h:85},
 ];
 const STORE = 'home3d-furniture';            // one layout per device, kept across model versions
 const scanItems = () => (M.furniture || []).map(f => ({...f, visible:true}));
@@ -258,6 +260,9 @@ try {
     if (old) { items = old.filter(f => !['客廳掃描-3','客廳掃描-8'].includes(f.id)); for (const f of scanItems()) if (f.source === '浴廁照片' && !items.some(i => i.id === f.id)) items.push(f); }
   }
   if (!items) items = scanItems();
+  const seen = new Set(JSON.parse(localStorage.getItem('home3d-seen') || 'null') || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
+  for (const f of scanItems()) if (!seen.has(f.id) && !items.some(i => i.id === f.id)) items.push(f);
+  localStorage.setItem('home3d-seen', JSON.stringify(scanItems().map(f => f.id).concat([...seen])));
 } catch (e) { items = scanItems(); }
 let nextId = 1 + items.reduce((m, f) => Math.max(m, +(String(f.id).match(/(\d+)$/)||[0,0])[1]), 0);
 const hist = []; let lastSnap = null;
@@ -289,6 +294,17 @@ function makeFurniture(f) {
     const stand = h*0.55;
     g.add(box(w, stand, d, '#4e342e', 0, stand/2, 0));
     g.add(box(w, h-stand, d, c, 0, stand+(h-stand)/2, 0, {opacity:0.45}));
+  } else if (f.category === 'counter') {         // back (+z) against the wall; sink + stove, wall cabinets above
+    g.add(box(w, h-4, d, c, 0, (h-4)/2, 0));
+    g.add(box(w+1, 4, d+1, '#2b2b2b', 0, h-2, 0));
+    g.add(box(55, 2, 40, '#b0bec5', -w*0.05, h+0.5, -2));
+    g.add(box(60, 3, 45, '#424242', -w*0.36, h+1.5, -2));
+    g.add(box(w, 70, 35, c, 0, h+65+35, d/2-17.5));
+    g.add(box(70, 15, 45, '#cfd8dc', -w*0.36, h+60, d/2-22));
+  } else if (f.category === 'washer') {
+    g.add(box(w, h, d, c, 0, h/2, 0));
+    const door = new THREE.Mesh(new THREE.CylinderGeometry(w*0.32, w*0.32, 3, 24), new THREE.MeshLambertMaterial({color:'#90a4ae'}));
+    door.rotation.x = Math.PI/2; door.position.set(0, h*0.5, -d/2-1); g.add(door);
   } else if (f.category === 'toilet') {          // back (+z) against the wall
     g.add(box(w*0.75, 40, d*0.62, '#fafafa', 0, 20, -d*0.12));
     g.add(box(w*0.8, 4, d*0.6, '#e0e0e0', 0, 42, -d*0.12));
@@ -474,10 +490,10 @@ for (const o of OPEN) {
     const grp = new THREE.Group(); grp.position.set(mx-cx, 0, my-cy); grp.rotation.y = g.ang; openRoot.add(grp);
     scalable.push({grp, top:o.top});
     const add = (len, h, t, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), mat); m.position.set(x, y, z); m.castShadow = true; grp.add(m); };
-    const panelSet = (x0, len, n, y0, y1, style, depthOff) => {      // n sliding panels on two tracks between heights y0..y1
+    const panelSet = (x0, len, n, y0, y1, style, depthOff, slid = []) => {   // n sliding panels on two tracks between heights y0..y1
       const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? frostMat : paperMat, wood = style === 'glass' ? leafMat : shojiMat;
       for (let i = 0; i < n; i++) {
-        const px = x0 + len/n*(i+0.5), pz = depthOff + (i % 2 ? 2.5 : -2.5);
+        const px = x0 + len/n*(i+0.5-(slid.includes(i) ? 0.96 : 0)), pz = depthOff + (i % 2 ? 2.5 : -2.5);
         add(pw-2, ph-4, 1, face, px, y0+ph/2, pz);
         for (const sx of [-1, 1]) add(3, ph, 3, wood, px+sx*(pw/2-1.5), y0+ph/2, pz);
         for (const sy of [0, 1]) add(pw, 3, 3, wood, px, y0+1.5+sy*(ph-3), pz);
@@ -487,7 +503,7 @@ for (const o of OPEN) {
       }
     };
     if (o.type === 'slide') {
-      panelSet(-g.L/2, g.L, o.panels, 0, o.top, o.style, 0);
+      panelSet(-g.L/2, g.L, o.panels, 0, o.top, o.style, 0, o.slid || []);
       add(g.L, 6, o.t+4, shojiMat, 0, o.top+3, 0);                              // top track
       head.visible = false; headers.pop(); headers.push({mesh:head, y0:o.top+6});
     } else if (o.type === 'tvwall') {
@@ -612,7 +628,7 @@ if (document.getElementById('openPlan').checked) for (const o of OPEN) {
     if (o.type !== 'cabinet') {
       const n = o.panels || 6, col = o.style === 'glass' ? '#8fb3c4' : '#b5652b';
       for (let i = 0; i < n; i++) {
-        const k0 = i/n, k1 = (i+1)/n + 0.02, off = (i % 2 ? 1 : -1) * (o.type === 'slide' ? 3 : 0);
+        const sh = (o.slid || []).includes(i) ? -0.96/n : 0, k0 = Math.max(0, i/n + sh), k1 = (i+1)/n + 0.02 + sh, off = (i % 2 ? 1 : -1) * (o.type === 'slide' ? 3 : 0);
         s += `<line x1="${o.x0+dx*k0+nx*off}" y1="${o.y0+dy*k0+ny*off}" x2="${o.x0+dx*Math.min(1,k1)+nx*off}" y2="${o.y0+dy*Math.min(1,k1)+ny*off}" stroke="${col}" stroke-width="3"/>`;
       }
     }
