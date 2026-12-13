@@ -1086,6 +1086,7 @@ function setDogActivity(enabled) {
   dogActivityEnabled = !!enabled;
   if (dogActivityEnabled) rebuildDogBrain(); else dogBrain = null;
   for (const f of items.filter(f => f.category === 'dog')) place(f);
+  drawPlan();
   const button = document.getElementById('bdogs');
   button.classList.toggle('on', dogActivityEnabled);
   button.setAttribute('aria-pressed', String(dogActivityEnabled));
@@ -1611,6 +1612,9 @@ function loop(now=0) {
       const update = dogRigs.get(pose.id), rig = groups.get(pose.id);
       if (!update || !rig) continue;
       update(dt, {...pose, x:pose.x-cx, y:pose.y-cy});
+      const dot = dogPlanDots.get(pose.id), label = dogPlanLabels.get(pose.id);
+      if (dot) { dot.setAttribute('cx', pose.x); dot.setAttribute('cy', pose.y); }
+      if (label) { label.setAttribute('x', pose.x); label.setAttribute('y', pose.y + 22); }
     }
   }
   controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
@@ -1664,6 +1668,7 @@ document.addEventListener('fullscreenchange', () => setTimeout(resize, 50));
 
 // ---------- 2D plan (SVG) ----------
 const pad = 150, W = maxX-minX+pad*2, H = maxY-minY+pad*2;
+let dogPlanDots = new Map(), dogPlanLabels = new Map();
 function drawPlan() {
 let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX-pad} ${minY-pad} ${W} ${H}" font-family="-apple-system, PingFang TC, sans-serif">`;
 s += `<rect x="${minX-pad}" y="${minY-pad}" width="${W}" height="${H}" fill="#fff"/>`;
@@ -1745,7 +1750,11 @@ if (document.getElementById('openPlan').checked) for (const o of OPEN) {
 if (document.getElementById('furnPlan').checked) for (const f of items) {
   if (!f.visible) continue;
   const deg = f.angle*180/Math.PI;
-  if (f.category === 'doggate') {
+  if (f.category === 'dog') {
+    s += `<circle data-dog-dot="${f.id}" cx="${f.x}" cy="${f.y}" r="10" fill="#f7f4ee" stroke="#5d4037" stroke-width="2.5"/><circle cx="${f.x+3}" cy="${f.y-2}" r="2.5" fill="#9b5b34" pointer-events="none"/>`;
+    s += `<text data-dog-label="${f.id}" x="${f.x}" y="${f.y+22}" font-size="11" fill="#3e2723" text-anchor="middle">${f.name}</text>`;
+    continue;
+  } else if (f.category === 'doggate') {
     const x0=-f.w/2+4,x1=f.w/2-4,y0=-f.d/2+4,y1=f.d/2-4;
     s += `<g transform="translate(${f.x} ${f.y}) rotate(${deg})"><path d="M ${x0} ${y1} H ${x1} V ${y0} M ${x0} ${y1} V ${y0}" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M ${x0} ${y1} H ${x1} V ${y0} M ${x0} ${y1} V ${y0}" fill="none" stroke="#7f898b" stroke-width="1.4" stroke-linejoin="round"/>`;
     s += `<rect x="-24.5" y="${y1-19}" width="23" height="15" rx="2" fill="#f8f8f5" stroke="#657174" stroke-width="1.3"/><rect x="2.5" y="${y1-19}" width="23" height="15" rx="2" fill="#e9e2d2" stroke="#657174" stroke-width="1.3"/>`;
@@ -1756,6 +1765,8 @@ if (document.getElementById('furnPlan').checked) for (const f of items) {
 }
 s += `<text x="${minX-pad+14}" y="${minY-pad+30}" font-size="18" fill="#666">↑ 臨街面</text><text x="${minX-pad+14}" y="${maxY+pad-16}" font-size="18" fill="#666">↓ 分戶牆</text></svg>`;
 document.getElementById('plan').innerHTML = s;
+dogPlanDots = new Map([...document.querySelectorAll('[data-dog-dot]')].map(node => [node.dataset.dogDot, node]));
+dogPlanLabels = new Map([...document.querySelectorAll('[data-dog-label]')].map(node => [node.dataset.dogLabel, node]));
 }
 document.getElementById('furnPlan').onchange = drawPlan;
 document.getElementById('openPlan').onchange = drawPlan;

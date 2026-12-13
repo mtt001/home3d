@@ -78,8 +78,8 @@ export function makeDogRig(THREE, item = {}) {
 
     const moving = state === 'walk' || state === 'chase';
     const gait = phase; // pose.phase is already in radians; do not scale its angle.
-    const stride = Math.min(1.35, Math.max(0.35, speed / (state === 'chase' ? 2.2 : 1.5)));
-    const amplitude = (state === 'chase' ? 0.62 : 0.38) * stride;
+    const stride = Math.min(1.35, Math.max(0.42, speed / (state === 'chase' ? 72 : 56)));
+    const amplitude = (state === 'chase' ? 0.50 : 0.36) * stride;
     legs.forEach((leg, index) => {
       const offset = index < 2 ? (index % 2) * Math.PI : Math.PI + (index % 2) * Math.PI;
       const swing = Math.sin(gait + offset);
@@ -87,13 +87,13 @@ export function makeDogRig(THREE, item = {}) {
       if (state === 'rest') leg.rotation.z = index < 2 ? -0.85 : 0.72;
     });
     const restingDrop = state === 'rest' ? h * 0.11 : 0;
-    body.position.y = restingDrop ? -restingDrop : moving ? Math.abs(Math.sin(gait * 2)) * h * (state === 'chase' ? 0.035 : 0.018) : 0;
+    body.position.y = restingDrop ? -restingDrop : moving ? Math.abs(Math.sin(gait * 2)) * h * (state === 'chase' ? 0.028 : 0.015) : 0;
     root.position.y = restingDrop;
     body.rotation.z = state === 'chase' ? -0.07 : 0;
     head.rotation.z = state === 'eat' ? 0.42 : state === 'rest' ? 0.10 : moving ? Math.sin(gait) * 0.035 : 0;
     if (state === 'eat') head.position.y = h * 0.58;
     else head.position.y = h * 0.70;
-    tail.rotation.z = moving ? Math.sin(gait) * 0.20 : state === 'rest' ? 0.04 : Math.sin(phase * 2.1) * 0.33;
+    tail.rotation.z = moving ? Math.sin(gait) * (state === 'chase' ? 0.28 : 0.22) : state === 'rest' ? 0.04 : Math.sin(phase * 2.1) * 0.28;
     tail.rotation.x = Math.sin(phase * 2.7) * (state === 'rest' ? 0.06 : 0.20);
   };
   root.userData.update = update;
