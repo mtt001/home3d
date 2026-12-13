@@ -72,14 +72,25 @@ KITCHEN = [  # owner 12/13: every kitchen piece a separate object; counter along
     {"id": "廚房-9", "category": "basecab", "name": "地櫃（東）", "x": 376, "y": 653, "w": 48, "d": 60, "h": 85, "angle": 0},
     {"id": "廚房-11", "category": "wallcab", "name": "吊櫃（西）", "x": 132, "y": 665.5, "w": 130, "d": 35, "h": 70, "elev": 150, "angle": 0},
     {"id": "廚房-10", "category": "wallcab", "name": "吊櫃（東）", "x": 298.5, "y": 665.5, "w": 203, "d": 35, "h": 70, "elev": 150, "angle": 0},
-    {"id": "廚房-2", "category": "fridge", "name": "冰箱", "x": 436, "y": 646, "w": 68, "d": 72, "h": 180, "angle": 0},
-    {"id": "廚房-3", "category": "storage", "name": "高櫃／層架", "x": 450, "y": 575, "w": 80, "d": 40, "h": 210, "angle": -H},
+    # photos 26/27: fridge AND pantry stand against the east wall, fronts facing west
+    {"id": "廚房-14", "category": "fridge", "name": "冰箱（法式對開）", "x": 435.5, "y": 647, "w": 68, "d": 72, "h": 180, "angle": -H},
+    {"id": "廚房-13", "category": "pantry", "name": "高櫃（吊櫃＋檯面＋開放層架）", "x": 449, "y": 570, "w": 84, "d": 45, "h": 235, "angle": -H},
     {"id": "廚房-12", "category": "rack", "name": "活動鐵架", "x": 200, "y": 552, "w": 90, "d": 45, "h": 180, "angle": math.pi},
-    {"id": "陽台-1", "category": "washer", "name": "滾筒洗衣機", "x": -20, "y": 332, "w": 60, "d": 62, "h": 85, "angle": math.pi},
-    {"id": "陽台-3", "category": "heater", "name": "瓦斯熱水器", "x": 30, "y": 307, "w": 40, "d": 22, "h": 60, "elev": 150, "angle": math.pi},
-    {"id": "陽台-2", "category": "storage", "name": "層架（電鍋、烤箱）", "x": -55, "y": 602, "w": 80, "d": 40, "h": 120, "angle": H},
-    {"id": "陽台-4", "category": "dryrack", "name": "曬衣架", "x": 30, "y": 460, "w": 120, "d": 40, "h": 190, "angle": -H},
+    # back balcony (photos 28-33). north wall face y=295, east wall face x=52, party wall face y=683, parapet face x=-75
+    {"id": "陽台-5", "category": "washer", "name": "Toshiba 滾筒洗衣機", "x": -5, "y": 331, "w": 64, "d": 72, "h": 100, "angle": math.pi},
+    {"id": "陽台-6", "category": "heater", "name": "櫻花 16L 瓦斯熱水器", "x": 31, "y": 304, "w": 35, "d": 18, "h": 55, "elev": 135, "angle": math.pi},
+    {"id": "陽台-8", "category": "gasmeter", "name": "瓦斯錶", "x": -35, "y": 302, "w": 26, "d": 14, "h": 32, "elev": 140, "angle": math.pi},
+    {"id": "陽台-9", "category": "wallshelf", "name": "木層板（電動工具）", "x": -30, "y": 306, "w": 80, "d": 22, "h": 3, "elev": 128, "angle": math.pi},
+    {"id": "陽台-10", "category": "wallfan", "name": "壁掛循環扇", "x": -58, "y": 306, "w": 32, "d": 22, "h": 32, "elev": 200, "angle": math.pi},
+    {"id": "陽台-11", "category": "toolshelf", "name": "工具層板（三層）", "x": 40, "y": 420, "w": 100, "d": 24, "h": 85, "elev": 90, "angle": -H},
+    {"id": "陽台-15", "category": "petbed", "name": "狗墊", "x": 36, "y": 395, "w": 70, "d": 32, "h": 25, "angle": -H},
+    {"id": "陽台-12", "category": "dryrack", "name": "曬衣桿", "x": -5, "y": 480, "w": 140, "d": 40, "h": 190, "angle": -H},
+    {"id": "陽台-13", "category": "vacuums", "name": "Dyson 吸塵器壁掛×2", "x": 10, "y": 673, "w": 60, "d": 20, "h": 120, "elev": 50, "angle": 0},
+    {"id": "陽台-14", "category": "duct", "name": "排油煙機風管", "x": -5, "y": 671, "w": 115, "d": 22, "h": 22, "elev": 228, "angle": 0},
+    {"id": "陽台-7", "category": "cookrack", "name": "木層架（電鍋、快煮壺、烤箱）", "x": -53, "y": 638, "w": 75, "d": 40, "h": 95, "angle": H},
 ]
+# defaults that moved or were split: saved layouts drop these ids and pick up the replacements
+RETIRED = ["廚房-1", "廚房-2", "廚房-3", "廚房-4", "陽台-1", "陽台-2", "陽台-3", "陽台-4"]
 FIXTURES["v7"] = FIXTURES["v6"]
 
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
@@ -93,6 +104,8 @@ if version >= "v7":
     fx += [dict(f, angle=round(f["angle"], 4), source="照片") for f in KITCHEN]
 model["furniture"] = [f for f in model.get("furniture", []) if f.get("source") not in ("浴廁照片", "照片")
                       and f["id"] not in BUILTIN_DUPES.get(version, set())] + fx
+if version >= "v7":
+    model["retired"] = RETIRED
 json.dump(model, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 for o in model["openings"]:
     print(o["type"], o["name"], f"{abs(o['x1'] - o['x0']) + abs(o['y1'] - o['y0']):.0f} cm", o["src"])

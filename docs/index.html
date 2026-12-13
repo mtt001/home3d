@@ -137,7 +137,7 @@
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
-        <li>門窗（v7）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門通往後陽台（照片推估）；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室對客廳為電視櫃牆（Sony Bravia 寬 100、頂 96 為比例尺，其餘依照片比例）＋上方 3 片木框紙拉門；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁（洗臉盆、馬桶、淋浴區）、廚房（地櫃 3 段、水槽、瓦斯爐＋排油煙機、吊櫃 2 段、冰箱、高櫃、活動鐵架）、後陽台（外推窗＋採光罩、洗衣機、瓦斯熱水器、曬衣架、層架）依照片大致擺放，每件都是獨立物件，可在家具清單調整。虛線框＝吊掛在牆上的物件。</li>
+        <li>門窗（v7）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門通往後陽台（照片推估）；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室對客廳為電視櫃牆（Sony Bravia 寬 100、頂 96 為比例尺，其餘依照片比例）＋上方 3 片木框紙拉門；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁（洗臉盆、馬桶、淋浴區）、廚房（地櫃 3 段、水槽、瓦斯爐＋排油煙機、吊櫃 2 段、法式對開冰箱與高櫃靠東牆、活動鐵架）、後陽台（外推窗＋採光罩、Toshiba 滾筒洗衣機、櫻花 16L 熱水器、瓦斯錶、循環扇、工具層板、Dyson 壁掛、排油煙機風管、木層架、曬衣桿、狗墊）依照片大致擺放，每件都是獨立物件，可在家具清單調整。虛線框＝吊掛在牆上的物件。</li>
       </ul>
     </div>
   </div>
@@ -232,7 +232,7 @@ for (const r of M.rooms) {
 const FCOL = { bed:'#8fa9c9', sofa:'#7f9cbf', chair:'#d9a066', table:'#b5835a', desk:'#a47148', storage:'#a1887f',
                tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f',
                toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3', counter:'#d9a86c', washer:'#eceff1',
-               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', dryrack:'#b0bec5' };
+               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', pantry:'#cf9a5c', gasmeter:'#ece9e0', wallshelf:'#b07a45', wallfan:'#f2efe8', toolshelf:'#a0522d', petbed:'#5c6b8a', vacuums:'#7b3fbf', duct:'#c3c8ce', cookrack:'#b07a45', dryrack:'#b0bec5' };
 const CATALOG = [
   {category:'chair',   name:'椅子',   w:45,  d:50,  h:90},
   {category:'table',   name:'餐桌',   w:140, d:80,  h:75},
@@ -269,7 +269,7 @@ try {
     if (old) { items = old.filter(f => !['客廳掃描-3','客廳掃描-8'].includes(f.id)); for (const f of scanItems()) if (f.source === '浴廁照片' && !items.some(i => i.id === f.id)) items.push(f); }
   }
   if (!items) items = scanItems();
-  items = items.filter(i => !['廚房-1', '廚房-4'].includes(i.id));   // counter / rack replaced by separate pieces (v7.1)
+  items = items.filter(i => !['廚房-1', '廚房-4', ...(M.retired || [])].includes(i.id));   // defaults moved or split: drop old ids
   const seen = new Set(JSON.parse(localStorage.getItem('home3d-seen') || 'null') || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
   for (const f of scanItems()) if (!seen.has(f.id) && !items.some(i => i.id === f.id)) items.push(f);
   localStorage.setItem('home3d-seen', JSON.stringify(scanItems().map(f => f.id).concat([...seen])));
@@ -333,20 +333,97 @@ function makeFurniture(f) {
     for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(2.5, h-8, 2.5, c, sx*(w/2-2), 8+(h-8)/2, sz*(d/2-2)));
     for (let k = 0; k < 4; k++) g.add(box(w, 1.5, d, '#78909c', 0, 15 + k*(h-20)/3, 0));
     for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(5, 6, 5, '#212121', sx*(w/2-2), 3, sz*(d/2-2)));
-  } else if (f.category === 'heater') {           // wall-mounted gas water heater, hung at f.elev
-    g.add(box(w, h, d, c, 0, h/2, 0));
-    g.add(box(w*0.5, h*0.18, 1, '#90a4ae', 0, h*0.62, -d/2-0.5));
-    g.add(box(8, 50, 8, '#b0bec5', 0, h+25, 0));                                   // flue
-    g.add(box(3, 25, 3, '#ffb300', -w*0.3, -12, 0));                               // gas pipe
+  } else if (f.category === 'heater') {           // SAKURA 16L gas water heater, hung at f.elev; front = -z
+    g.add(box(w, h, d, '#f4f4f0', 0, h/2, 0));
+    g.add(box(w*0.8, h*0.1, 1, '#1b1b1b', 0, h*0.17, -d/2-0.5));                  // black control strip
+    g.add(box(w*0.3, 2, 1, '#9be15d', 0, h*0.17, -d/2-1.1));                     // digital display
+    g.add(box(w*0.12, h*0.22, 0.8, '#7cb342', w*0.2, h*0.45, -d/2-0.5));         // energy label
+    g.add(box(w*0.32, 2.5, 0.8, '#8a8a8a', 0, h*0.88, -d/2-0.5));                // SAKURA badge
+    const flue = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 280-(f.elev||0)-h, 16), new THREE.MeshLambertMaterial({color:'#c0c6cc'}));
+    flue.position.set(0, h+(280-(f.elev||0)-h)/2, 2); g.add(flue);                 // exhaust up to the ceiling
+    for (const px of [-w*0.25, w*0.25]) g.add(box(2, 30, 2, px < 0 ? '#e0a0a0' : '#b0bec5', px, -15, -2));  // water pipes
+    g.add(box(2.5, 24, 2.5, '#ffb300', 0, -12, 0));                               // gas pipe
   } else if (f.category === 'dryrack') {          // laundry bar with hanging clothes
     g.add(box(w, 3, 3, c, 0, h, 0));
     for (const sx of [-1, 1]) g.add(box(2, 280-h, 2, c, sx*(w/2-5), h+(280-h)/2, 0));
     const cl = ['#fff176', '#eceff1', '#212121', '#90caf9', '#bbdefb'];
     for (let k = 0; k < 5; k++) g.add(box(w/6, 80+(k%2)*20, 4, cl[k], -w/2+w*(k+0.7)/5.4, h-45-(k%2)*10, 0));
-  } else if (f.category === 'washer') {
-    g.add(box(w, h, d, c, 0, h/2, 0));
-    const door = new THREE.Mesh(new THREE.CylinderGeometry(w*0.32, w*0.32, 3, 24), new THREE.MeshLambertMaterial({color:'#90a4ae'}));
-    door.rotation.x = Math.PI/2; door.position.set(0, h*0.5, -d/2-1); g.add(door);
+  } else if (f.category === 'fridge') {          // French-door fridge, silver; front = -z
+    const m = '#a9a9ad';
+    g.add(box(w, h, d-3, '#8f8f94', 0, h/2, 1.5));
+    g.add(box(w/2-1, h*0.52, 3, m, -w/4, h*0.72, -d/2+1.5)); g.add(box(w/2-1, h*0.52, 3, m, w/4, h*0.72, -d/2+1.5));
+    g.add(box(w-2, h*0.2, 3, m, 0, h*0.35, -d/2+1.5)); g.add(box(w-2, h*0.22, 3, m, 0, h*0.12, -d/2+1.5));
+    for (const y of [h*0.43, h*0.21]) g.add(box(w*0.5, 2, 2, '#6d6d70', 0, y, -d/2-0.8));
+    g.add(box(24, 50, 0.6, '#c62828', w*0.22, h*0.72, -d/2-0.3));                 // red 春聯 poster
+  } else if (f.category === 'pantry') {          // tall unit: wall cabinets, frosted back, worktop ~90, open shelves + small door
+    const wd = '#cf9a5c';
+    g.add(box(w, 2, d, wd, 0, 1, 0));
+    g.add(box(w*0.72, 3, d-4, wd, -w*0.14, 28, 2)); g.add(box(w*0.72, 3, d-4, wd, -w*0.14, 58, 2));   // open shelves
+    g.add(box(w*0.26, 88, d, wd, w*0.37, 44, 0));                                  // small door cabinet
+    g.add(box(2, 88, d, wd, -w/2+1, 44, 0)); g.add(box(w, 88, 2, '#b98a52', 0, 44, d/2-1));
+    g.add(box(w+2, 4, d+2, '#a9855a', 0, 90, 0));                                  // worktop
+    g.add(box(w-4, 55, 1, '#f3e4c4', 0, 120, d/2-2));                              // frosted back panels
+    for (let k = 1; k < 4; k++) g.add(box(3, 55, 2, wd, -w/2+w*k/4, 120, d/2-3));
+    g.add(box(w, h-150, d*0.8, wd, 0, 150+(h-150)/2, d*0.1));                      // upper cabinets
+    g.add(box(1, h-156, 1, '#8d6e63', 0, 150+(h-150)/2, -d*0.3-0.5));
+    for (const sx of [-1, 1]) g.add(box(2, 2, 2, '#ddd', sx*4, 156, -d*0.3-1));    // knobs
+  } else if (f.category === 'gasmeter') {        // gas meter with two pipes on top
+    g.add(box(w, h*0.65, d, '#ece9e0', 0, h*0.32, 0));
+    g.add(box(w*0.9, h*0.3, d*0.9, '#dedad0', 0, h*0.8, 0));
+    g.add(box(w*0.6, h*0.12, 1, '#555', 0, h*0.8, -d/2-0.5));
+    for (const px of [-w*0.3, w*0.3]) g.add(box(4, 18, 4, '#777', px, h+9, 0));
+    g.add(box(w+30, 3, 3, '#cfcfcf', -w*0.2, -6, 0));
+  } else if (f.category === 'wallshelf') {       // board on two brackets
+    g.add(box(w, 3, d, '#b07a45', 0, 1.5, 0));
+    for (const sx of [-1, 1]) g.add(box(3, 14, d*0.8, '#8d5a2b', sx*w*0.35, -7, d*0.1));
+  } else if (f.category === 'wallfan') {         // round circulator fan on a wall bracket
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(w*0.38, 3, 8, 24), new THREE.MeshLambertMaterial({color:'#f2efe8'}));
+    ring.position.set(0, h/2, -d/2+4); g.add(ring);
+    const grill = new THREE.Mesh(new THREE.CircleGeometry(w*0.36, 24), new THREE.MeshLambertMaterial({color:'#2b2b2b'}));
+    grill.position.set(0, h/2, -d/2+3.5); grill.rotation.y = Math.PI; g.add(grill);
+    g.add(box(w*0.6, h*0.6, d-6, '#f2efe8', 0, h/2, 3));
+  } else if (f.category === 'toolshelf') {       // three wall boards with tools
+    for (let k = 0; k < 3; k++) {
+      g.add(box(w, 2.5, d, '#a0522d', 0, k*h/2, 0));
+      g.add(box(w*0.18, 14, d*0.6, k === 2 ? '#d84315' : '#455a64', -w*0.25+k*w*0.2, k*h/2+8, -2));
+      g.add(box(w*0.12, 10, d*0.5, '#fbc02d', w*0.32, k*h/2+6, -2));
+    }
+    g.add(box(2, h, 2, '#333', -w*0.45, h/2, d/2-1)); g.add(box(2, h, 2, '#333', w*0.45, h/2, d/2-1));
+  } else if (f.category === 'petbed') {
+    g.add(box(w, h*0.6, d, '#8d6e63', 0, h*0.3, 0));
+    g.add(box(w-4, h*0.4, d-4, '#5c6b8a', 0, h*0.8, 0));
+  } else if (f.category === 'vacuums') {         // wall dock with two Dyson stick vacuums (purple cyclones)
+    g.add(box(w, 20, 3, '#333', 0, h-10, d/2-1.5));
+    for (const sx of [-1, 1]) {
+      const cyc = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 30, 16), new THREE.MeshLambertMaterial({color:'#b8bcc4'}));
+      cyc.position.set(sx*w*0.22, h-25, 0); g.add(cyc);
+      g.add(box(13, 8, 13, '#7b3fbf', sx*w*0.22, h-6, 0));
+      g.add(box(3, h-40, 3, '#9a9aa0', sx*w*0.22, (h-40)/2, 0));
+      g.add(box(12, 6, 8, '#c62828', sx*w*0.22, 3, -2));
+    }
+  } else if (f.category === 'duct') {            // silver flexible range-hood exhaust duct
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(d/2, d/2, w, 20), new THREE.MeshLambertMaterial({color:'#c3c8ce'}));
+    t.rotation.z = Math.PI/2; t.position.set(0, h/2, 0); g.add(t);
+    for (let k = -2; k <= 2; k++) { const r = new THREE.Mesh(new THREE.TorusGeometry(d/2+0.5, 0.8, 6, 16), new THREE.MeshLambertMaterial({color:'#9ea4ab'})); r.rotation.y = Math.PI/2; r.position.set(k*w/5, h/2, 0); g.add(r); }
+  } else if (f.category === 'cookrack') {        // slatted wood rack: rice cooker + kettle on top, toaster oven below
+    for (const y of [5, 45, h-3]) g.add(box(w, 3, d, '#b07a45', 0, y, 0));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(3, h, 3, '#3e2723', sx*(w/2-2), h/2, sz*(d/2-2)));
+    g.add(box(30, 22, 26, '#4a2030', -w*0.2, h+11, 0));                            // rice cooker
+    g.add(box(18, 2, 8, '#d4c06a', -w*0.2, h+21, -9));
+    const k = new THREE.Mesh(new THREE.CylinderGeometry(8, 9, 24, 16), new THREE.MeshLambertMaterial({color:'#1f2f4f'}));
+    k.position.set(w*0.25, h+12, 0); g.add(k);                                     // kettle
+    g.add(box(40, 24, 30, '#c9c9c9', 0, 59, 0)); g.add(box(26, 16, 1, '#333', -4, 59, -15.5));   // toaster oven
+  } else if (f.category === 'washer') {          // Toshiba front-loading drum washer; front = -z
+    g.add(box(w, h, d, '#f5f5f2', 0, h/2, 0));
+    g.add(box(w-2, h*0.62, 1.5, '#d8cfbd', 0, h*0.34, -d/2-0.6));                // champagne front panel
+    g.add(box(w-2, h*0.22, 1.5, '#cfc6b3', 0, h*0.83, -d/2-0.6));                // control panel
+    g.add(box(w*0.4, h*0.09, 1, '#9fb5a8', -w*0.08, h*0.84, -d/2-1.4));          // LCD
+    for (let k = 0; k < 4; k++) g.add(box(3, 2, 1, '#6b7c8f', w*0.22+k%2*5, h*0.8+Math.floor(k/2)*5, -d/2-1.4));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(w*0.3, 3, 10, 32), new THREE.MeshLambertMaterial({color:'#c9ced3'}));
+    ring.position.set(0, h*0.4, -d/2-2.5); g.add(ring);
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(w*0.28, 32), new THREE.MeshLambertMaterial({color:'#3a4650', transparent:true, opacity:0.85}));
+    glass.position.set(0, h*0.4, -d/2-2.2); glass.rotation.y = Math.PI; g.add(glass);
+    g.add(box(w*0.8, 2.5, d*0.7, '#8d4a24', 0, h+1.25, 4));                       // wooden board on top
   } else if (f.category === 'toilet') {          // back (+z) against the wall
     g.add(box(w*0.75, 40, d*0.62, '#fafafa', 0, 20, -d*0.12));
     g.add(box(w*0.8, 4, d*0.6, '#e0e0e0', 0, 42, -d*0.12));
