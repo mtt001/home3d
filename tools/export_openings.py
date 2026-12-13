@@ -135,12 +135,28 @@ VERSIONS["v12"] = [
     dict(o, style="living_street") if o["name"] == "客廳臨街窗" else o
     for o in VERSIONS["v11"]
 ]
+VERSIONS["v13"] = []
+for _opening in VERSIONS["v12"]:
+    if _opening["name"] == "客廳臨街窗":
+        VERSIONS["v13"].append(dict(_opening, style="living_street", upperBandRatio=1/3, middleRail=10,
+                                    src="LiDAR＋照片03、02（revision 2）"))
+    elif _opening["type"] == "tvwall" and _opening["name"] == "和室電視櫃＋木拉門":
+        VERSIONS["v13"].append(dict(_opening, panels=5, src="屋主＋照片1；螢幕/凹槽依箭頭",
+            tableTop=55, cabinetHeight=92, leftPlatformW=75, leftCabinetW=65, nicheW=104, nicheH=72,
+            rightCabinetW=73.8, headerBoardH=20, tvW=95, tvH=60))
+    elif _opening["type"] == "cabinet" and _opening["name"] == "玻璃展示櫃":
+        VERSIONS["v13"].append(dict(_opening, src="照片1、02、04", shelves=5))
+    elif _opening["type"] == "slide" and _opening["name"] == "和室障子拉門":
+        VERSIONS["v13"].append(dict(_opening, src="照片05", kickHeight=22, threshold=True))
+    else:
+        VERSIONS["v13"].append(dict(_opening))
 FIXTURES["v9"] = [dict(f, mirrorW=62, mirrorH=63, mirrorY=46.5) if f["category"] == "basin" else f
                    for f in FIXTURES["v8"]]
 FIXTURES["v10"] = [dict(f, wallMount=True, faucet=True, basinStyle="oval") if f["category"] == "basin" else f
                     for f in FIXTURES["v9"]]
 FIXTURES["v11"] = FIXTURES["v10"]
 FIXTURES["v12"] = FIXTURES["v11"]
+FIXTURES["v13"] = FIXTURES["v12"]
 PHOTO_NOTES_V9 = [
     {"item": "浴廁門", "basis": "照片08、14、22", "note": "南端鉸鏈，向浴廁內開87度；SVG開啟弧與3D門扇採相同角度。"},
     {"item": "鏡子", "basis": "照片07", "note": "鏡面約62×63 cm，底高100、頂高163 cm；估算高度低於窗台168 cm，不遮窗。含薄框與底托。"},
@@ -219,6 +235,7 @@ KITCHEN_V11 += [
     {"id": "狗食-1", "category": "doggate", "name": "白色U形圍網＋雙琺瑯碗", "x": 510, "y": 470,
      "w": 92, "d": 52, "h": 80, "angle": -math.pi / 2, "source": "照片06估算"},
 ]
+KITCHEN_V12 = [dict(f, h=280, elev=0, style="floral") if f["id"] == "客廳-6" else dict(f) for f in KITCHEN_V11]
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
 BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-1", "客廳掃描-2", "客廳掃描-3", "客廳掃描-4", "客廳掃描-6", "客廳掃描-7", "客廳掃描-8", "客廳掃描-11"}}
 BUILTIN_DUPES["v9"] = BUILTIN_DUPES["v8"]
@@ -227,6 +244,7 @@ BUILTIN_DUPES["v11"] = BUILTIN_DUPES["v10"]
 
 path, version = sys.argv[1], sys.argv[2]
 model = json.load(open(path, encoding="utf-8"))
+input_calibration_notes = list(model.get("calibrationNotes", []))
 model["version"] = version
 version_number = int(version.removeprefix("v"))
 if version_number >= 9:
@@ -239,14 +257,16 @@ if version_number >= 9:
     for y0, y1, h in ((287.5, 369, 280), (369, 453, 168), (453, 545, 280), (620, 698, 280)):
         model["walls"].append(dict(template, x0=59.5, y0=y0, x1=59.5, y1=y1, h=h))
 model["openings"] = [dict({"t": 15}, **o) for o in VERSIONS[version]]
-if version == "v11":
+if version_number >= 11:
     for opening in model["openings"]:
         if opening["type"] == "tvwall":
             opening.pop("low", None)  # old field was incorrectly interpreted as height from the floor
 fx = [dict(f, id=f"浴廁-{i + 1}", angle=round(math.pi / 2, 4), source="浴廁照片") for i, f in enumerate(FIXTURES.get(version, []))]
 if version_number >= 7:
     kitchen = KITCHEN_V10 if version_number >= 10 else KITCHEN_V9 if version_number >= 9 else KITCHEN
-    if version_number >= 11:
+    if version_number >= 12:
+        kitchen = KITCHEN_V12
+    elif version_number >= 11:
         kitchen = KITCHEN_V11
     fx += [dict(f, angle=round(f["angle"], 4), source="照片") for f in kitchen]
 model["furniture"] = [f for f in model.get("furniture", []) if f.get("source") not in ("浴廁照片", "照片")
@@ -271,6 +291,7 @@ if version_number >= 10:
         "points": [[870, 552], [945.2, 552], [945.2, 648], [870, 648]],
         "basis": "照片44–46；界線依鞋櫃與木地板交界估算"
     }]
+if version_number >= 13:
     model["calibrationNotes"] = PHOTO_NOTES_V9 + [
         {"item":"客廳臨街窗簾與窗框", "basis":"照片1", "note":"窗框採三分格；右側新增落地褶簾與軌道，梁下仍保留冷氣位置。"},
         {"item":"廚房櫃面與五金", "basis":"照片18、19、47", "note":"木紋面板分層並增加金屬把手，保留分段櫃體與現有走道。"},
@@ -296,11 +317,24 @@ if version_number >= 11:
 if version_number >= 12:
     model["calibrationNotes"] += [{
         "item":"客廳臨街窗與窗外景觀",
-        "basis":"窗外景觀2026-12照片01–05",
-        "note":"左右推拉扇分別為左霧玻璃、右透明玻璃；上方木百葉、右側花布簾、近窗方格花台欄杆及綠盆。窗外以低模庭院、三株樹和四棟立體街景呈現，視線依4F約11–12 m落差估算。"
+        "basis":"窗外景觀2026-12照片01–05；revision 2 照片02、03",
+        "note":"沿用LiDAR 248 cm窗寬（x659.2–907.4），距客廳右角約38 cm；窗台90、窗頂220 cm，下方保留90 cm白牆。下段兩扇推拉窗，上段約占窗高1/3並分兩格，中間10 cm厚鋁橫框；左下霧玻璃、右下透明。頂部木百葉、右側天花到地花布簾、右上分離式冷氣，外側方格花台欄杆與綠盆。窗外以低模庭院、三株樹和四棟立體街景呈現，樓層落差約11–12 m。"
     }]
 if version_number < 10:
     model.pop("floorFinishes", None)
+if version_number >= 13:
+    # Keep DIMS calibration notes authored on the source model while refreshing generated notes.
+    prior = {n.get("item"): n for n in input_calibration_notes if n.get("item")}
+    generated = model.get("calibrationNotes", [])
+    merged = []
+    seen = set()
+    for note in generated:
+        item = note.get("item")
+        merged.append(note if item == "客廳臨街窗與窗外景觀" else prior.get(item, note))
+        if item:
+            seen.add(item)
+    merged.extend(n for n in input_calibration_notes if n.get("item") not in seen)
+    model["calibrationNotes"] = merged
 json.dump(model, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 for o in model["openings"]:
     print(o["type"], o["name"], f"{abs(o['x1'] - o['x0']) + abs(o['y1'] - o['y0']):.0f} cm", o["src"])

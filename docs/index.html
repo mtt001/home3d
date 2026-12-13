@@ -95,6 +95,7 @@
         <button id="bz_out" title="縮小">－</button>
         <button id="bauto" title="自動旋轉">⟳</button>
         <button id="bwindow" title="窗外景觀視角">▣</button>
+        <button id="btv" title="暫停電視節目" aria-label="暫停電視節目" aria-pressed="true">⏸</button>
         <button id="bfs" title="全螢幕">⛶</button>
       </div>
       <div class="seltools" id="selTools" hidden>
@@ -343,6 +344,12 @@ try {
     if (item.id !== '狗食-1' || !gateDefault || Math.abs(item.x-510)>0.01 || Math.abs(item.y-470)>0.01 ||
         Math.abs((item.angle||0)+Math.PI/2)>0.01 || Math.abs(item.w-92)>0.01 || Math.abs(item.d-52)>0.01 || Math.abs(item.h-60)>0.01) continue;
     item.h = gateDefault.h; item.name = gateDefault.name;
+  }
+  const streetCurtain = calibrated.get('客廳-6');
+  for (const item of items) {
+    if (item.id !== '客廳-6' || !streetCurtain || Math.abs(item.x-849)>0.01 || Math.abs(item.y-6)>0.01 ||
+        Math.abs((item.angle||0))>0.01 || Math.abs(item.h-205)>0.01 || Math.abs((item.elev||0)-14)>0.01) continue;
+    item.h = streetCurtain.h; item.elev = streetCurtain.elev; item.style = streetCurtain.style;
   }
   const newShelf = calibrated.get('陽台-11');
   for (const item of items) {
@@ -1217,6 +1224,35 @@ const OPEN = M.openings || [];
 const openRoot = new THREE.Group(); scene.add(openRoot);
 const headers = [];   // {mesh, y0}: wall pieces above doors/windows, follow the wall-height slider
 const glasses = [];   // {mesh, sill, top}
+function makeTVProgram() {
+  const canvas=document.createElement('canvas'); canvas.width=640; canvas.height=360;
+  const ctx=canvas.getContext('2d'), texture=new THREE.CanvasTexture(canvas); texture.colorSpace=THREE.SRGBColorSpace;
+  let playing=true,lastFrame=0;
+  const draw=ms=>{
+    const t=ms/1000, sky=ctx.createLinearGradient(0,0,0,360); sky.addColorStop(0,'#75b8d4'); sky.addColorStop(.68,'#c8ddc9'); sky.addColorStop(1,'#426c58');
+    ctx.fillStyle=sky;ctx.fillRect(0,0,640,360);
+    ctx.fillStyle='#ffe39a';ctx.beginPath();ctx.arc(500,76,34,0,Math.PI*2);ctx.fill();
+    for(let i=0;i<5;i++){
+      const x=((i*178+640-(t*13)%850)%850)-100, y=58+(i%3)*30;
+      ctx.fillStyle='#ffffffb5';ctx.beginPath();ctx.ellipse(x,y,40,12,0,0,Math.PI*2);ctx.ellipse(x+25,y-7,24,15,0,0,Math.PI*2);ctx.fill();
+    }
+    for(let i=0;i<8;i++){
+      const x=i*86-15,w=58+(i%3)*8,h=90+(i%4)*31;
+      ctx.fillStyle=['#c66c53','#d8c9b6','#9a7770','#c5b7a5'][i%4];ctx.fillRect(x,204-h,w,h);
+      ctx.fillStyle='#516872';for(let r=0;r<4;r++)for(let c=0;c<2;c++)ctx.fillRect(x+9+c*22,218-h+r*25,10,13);
+    }
+    ctx.fillStyle='#435d4b';ctx.fillRect(0,238,640,122);
+    ctx.fillStyle='#82936e';ctx.beginPath();ctx.moveTo(0,300);ctx.quadraticCurveTo(230,220,410,300);ctx.quadraticCurveTo(540,344,640,270);ctx.lineTo(640,360);ctx.lineTo(0,360);ctx.fill();
+    for(let i=0;i<6;i++){const x=i*125+36, y=251+(i%2)*26, sway=Math.sin(t*1.7+i)*6;ctx.fillStyle='#654b37';ctx.fillRect(x-3,y,6,55);ctx.fillStyle=i%2?'#64904f':'#4d7a46';ctx.beginPath();ctx.ellipse(x+sway,y-12,24,18,0,0,Math.PI*2);ctx.fill();}
+    ctx.fillStyle='#173648e8';ctx.fillRect(0,0,640,40);ctx.fillStyle='#e85a4f';ctx.fillRect(18,9,62,23);
+    ctx.fillStyle='#fff';ctx.font='bold 15px system-ui,sans-serif';ctx.fillText('LIVE',31,26);ctx.font='bold 18px system-ui,sans-serif';ctx.fillText('HOME LIVE · 城市日常',94,27);
+    ctx.fillStyle='#103044e8';ctx.fillRect(0,314,640,46);ctx.fillStyle='#fff';ctx.font='bold 18px system-ui,sans-serif';ctx.fillText('午後街景　｜　社區綠意與生活速報',18,343);
+    ctx.fillStyle='#f5c85b';ctx.fillRect(0,356,640,4);ctx.fillStyle='#fff0a8';ctx.fillRect(0,356,(ms/45)%640,4);
+    texture.needsUpdate=true;
+  };
+  return {texture,update(ms){if(playing&&(lastFrame===0||ms-lastFrame>=100)){lastFrame=ms;draw(ms);}},toggle(){playing=!playing;return playing;}};
+}
+const tvProgram=makeTVProgram();
 const leafMat = new THREE.MeshLambertMaterial({color:'#b07a4a'}), frameMat = new THREE.MeshLambertMaterial({color:'#f2f2f2'});
 const glassMat = new THREE.MeshLambertMaterial({color:'#9fd3f5', transparent:true, opacity:0.35, depthWrite:false});
 const paperMat = new THREE.MeshLambertMaterial({color:'#f6f0df', transparent:true, opacity:0.88});
@@ -1379,13 +1415,15 @@ for (const o of OPEN) {
       add(nw,tableTop,o.t,cabMat,nx,tableTop/2,0);               // TV base cabinet supports tabletop
       // Curved serving ledge surface is exactly the tabletop datum; its front bows into the living room.
       add(nw+30,4,40,cabMat,nx+15,tableTop-2,F+20);
-      const isPhotoCalibrated = ['v10','v11'].includes(M.version), lipRadius = isPhotoCalibrated ? 44 : 40;
+      const isPhotoCalibrated = ['v10','v11','v12','v13'].includes(M.version), lipRadius = isPhotoCalibrated ? 44 : 40;
       const qr = new THREE.Mesh(new THREE.CylinderGeometry(lipRadius, lipRadius, 4, isPhotoCalibrated ? 40 : 24, 1, false, 0, Math.PI/2), cabMat);
       qr.position.set(nx+15+(nw+30)/2-0.5, tableTop-2, F); grp.add(qr);
       const tvW=o.tvW||100, tvH=o.tvH||57, tvY=tableTop+tvH/2+2;
       add(tvW, tvH-4, 5, darkMat, nx, tvY, F+10);
-      const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(tvW-2, tvH-6, 0.8),new THREE.MeshLambertMaterial({color:'#2e4a62'}));
+      const tvFace=new THREE.MeshBasicMaterial({map:tvProgram.texture});
+      const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(tvW-2, tvH-6, 0.8),[darkMat,darkMat,darkMat,darkMat,tvFace,darkMat]);
       tvScreen.name='tvScreen'; tvScreen.position.set(nx,tvY,F+12.8); grp.add(tvScreen);
+      globalThis.__tvScreenMesh = tvScreen;
       add(tvW*0.7,4,24,darkMat,nx,tableTop+2,F+12); // feet touch the tabletop
       add(g.L,4,o.t+4,shojiMat,0,top+2,2);
       panelSet(-g.L/2,g.L,o.panels||5,top+4,o.top,o.style||'shoji',0,[]);
@@ -1414,17 +1452,35 @@ for (const o of OPEN) {
     const streetWindow = o.style === 'living_street';
     const windowFrame = (o.style === 'aluminum_double' || streetWindow) ? new THREE.MeshLambertMaterial({color:'#737c80'}) : frameMat;
     const clearGlass = streetWindow ? new THREE.MeshLambertMaterial({color:'#d7e7ec', transparent:true, opacity:0.12, depthWrite:false}) : glassMat;
-    const gl = piece(g.L, 1, 2, clearGlass, mx, my, 0, g.ang); gl.castShadow = false; glasses.push({mesh:gl, sill:o.sill, top:o.top});
     if (streetWindow) {
-      const half = g.L/2-3, frost = new THREE.MeshLambertMaterial({color:'#dbe3e5', transparent:true, opacity:0.86, depthWrite:false});
-      const left = piece(half, o.top-o.sill-10, 1.5, frost, o.x0+half/2, my, 1.8, g.ang); left.castShadow = false;
-    }
-    piece(g.L, 4, o.t+2, windowFrame, mx, my, o.sill+2, g.ang);               // sill rail
-    const top = piece(g.L, 4, o.t+2, windowFrame, mx, my, o.top-2, g.ang); headers.push({mesh:top, y0:o.top-4, rail:true});
-    const n = (o.style === 'aluminum_double' || streetWindow) ? 2 : Math.max(1, Math.round(g.L/90)); // paired sashes
-    for (let i = 0; i <= n; i++) {
-      const k = i/n, px = o.x0+(o.x1-o.x0)*k, py = o.y0+(o.y1-o.y0)*k;
-      const mul = piece(4, 1, o.t+2, windowFrame, px, py, 0, g.ang); glasses.push({mesh:mul, sill:o.sill, top:o.top});
+      const bandH=(o.top-o.sill)*(o.upperBandRatio||1/3), railH=o.middleRail||10;
+      const upperBottom=o.top-bandH, lowerTop=upperBottom-railH, midY=(upperBottom+lowerTop)/2;
+      const half=g.L/2-3, frost=new THREE.MeshLambertMaterial({color:'#dbe3e5',transparent:true,opacity:0.86,depthWrite:false});
+      const pane=(width,low,high,x,mat,z=0)=>{const m=piece(width,1,1.5,mat,x,(low+high)/2,z,g.ang);m.castShadow=false;glasses.push({mesh:m,sill:low,top:high});};
+      pane(half,o.sill,lowerTop,o.x0+half/2,frost,1.8);
+      pane(half,o.sill,lowerTop,o.x0+g.L-half/2,clearGlass,1.2);
+      for(let i=0;i<2;i++) pane(half,o.top-bandH,o.top,o.x0+half/2+i*g.L/2,clearGlass,1.2);
+      piece(g.L,4,o.t+2,windowFrame,mx,my,o.sill+2,g.ang);
+      const mid=piece(g.L,railH,o.t+3,windowFrame,mx,my,midY,g.ang); mid.castShadow=true;
+      const top=piece(g.L,4,o.t+2,windowFrame,mx,my,o.top-2,g.ang);headers.push({mesh:top,y0:o.top-4,rail:true});
+      for(const x of [o.x0,mx,o.x1]){
+        const low=piece(4,1,o.t+2,windowFrame,x,my,0,g.ang);glasses.push({mesh:low,sill:o.sill,top:lowerTop});
+        const high=piece(4,1,o.t+2,windowFrame,x,(upperBottom+o.top)/2,0,g.ang);glasses.push({mesh:high,sill:upperBottom,top:o.top});
+      }
+      const acX=o.x1+18, acY=o.y0+17;
+      const acMat=new THREE.MeshLambertMaterial({color:'#eeeae0'}), acFace=new THREE.MeshLambertMaterial({color:'#c6c5bf'});
+      piece(36,34,22,acMat,acX,acY,258,g.ang);
+      piece(29,3,1,acFace,acX,acY+11,246,g.ang);
+      for(let i=0;i<7;i++)piece(1,2,1,windowFrame,acX-11+i*3.7,acY+12,246,g.ang);
+    } else {
+      const gl=piece(g.L,1,2,clearGlass,mx,my,0,g.ang);gl.castShadow=false;glasses.push({mesh:gl,sill:o.sill,top:o.top});
+      piece(g.L,4,o.t+2,windowFrame,mx,my,o.sill+2,g.ang);
+      const top=piece(g.L,4,o.t+2,windowFrame,mx,my,o.top-2,g.ang);headers.push({mesh:top,y0:o.top-4,rail:true});
+      const n=o.style==='aluminum_double'?2:Math.max(1,Math.round(g.L/90));
+      for(let i=0;i<=n;i++){
+        const k=i/n,px=o.x0+(o.x1-o.x0)*k,py=o.y0+(o.y1-o.y0)*k;
+        const mul=piece(4,1,o.t+2,windowFrame,px,py,0,g.ang);glasses.push({mesh:mul,sill:o.sill,top:o.top});
+      }
     }
   }
 }
@@ -1451,6 +1507,7 @@ function addLivingStreetView() {
   add(new THREE.BoxGeometry(o.x1-o.x0-8,3,12),wood,centerX,279,insideZ);
   // A shallow but genuinely three-dimensional courtyard below the 4F sill.
   const floorY=-1125, courtyardZ=outsideZ-1150;
+  globalThis.__windowViewTarget={x:centerX,y:floorY+8,z:courtyardZ};
   const courtyardTex=new THREE.TextureLoader().load('assets/view/courtyard.jpg'); courtyardTex.colorSpace=THREE.SRGBColorSpace;
   courtyardTex.wrapS=courtyardTex.wrapT=THREE.ClampToEdgeWrapping;
   const court=add(new THREE.PlaneGeometry(1650,1550),new THREE.MeshLambertMaterial({map:courtyardTex}),centerX,floorY,courtyardZ);
@@ -1527,8 +1584,8 @@ function view(kind) {
   const k = Math.max(1, 1.05 / Math.max(camera.aspect, 0.3));
   if (kind === 'window') {
     const o=OPEN.find(x=>x.name==='客廳臨街窗');
-    const x=(o.x0+o.x1)/2-cx, z=o.y0-cy;
-    camera.position.set(x,150,z+420); controls.target.set(x,-430,z-1450); controls.update(); return;
+    const x=(o.x0+o.x1)/2-cx, z=o.y0-cy, target=globalThis.__windowViewTarget;
+    camera.position.set(x,150,z+280); controls.target.set(target?.x??x,target?.y??-1120,target?.z??(z-1150)); controls.update(); return;
   }
   if (kind === 'top') { camera.position.set(0, 1500*k, 1); }
   else { camera.position.set(-120*k, 1350*k, 820*k); }
@@ -1539,7 +1596,7 @@ function resize() {
   renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize(); view('iso');
-(function loop(){ controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+(function loop(now=0){ tvProgram.update(now); controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
 wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100); };
@@ -1547,6 +1604,8 @@ document.getElementById('lbl').onchange = e => labels.forEach(s => s.visible = e
 document.getElementById('top').onclick = () => view('top');
 document.getElementById('iso').onclick = () => view('iso');
 document.getElementById('bwindow').onclick = () => view('window');
+const tvButton=document.getElementById('btv');
+tvButton.onclick=()=>{const playing=tvProgram.toggle();tvButton.textContent=playing?'⏸':'▶';tvButton.title=playing?'暫停電視節目':'播放電視節目';tvButton.setAttribute('aria-label',tvButton.title);tvButton.setAttribute('aria-pressed',String(playing));};
 
 // ---- on-screen buttons: hold to repeat ----
 function zoom(f) {
