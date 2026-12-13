@@ -39,11 +39,23 @@ export function buildOffice(THREE, group) {
   instanced(boxGeo, tileDark, frontJoints);
   for (let y = 16; y < eave; y += 16) addBox(1, 0.8, depth, -31, y, cz, tileDark);
   for (let z = -718; z <= -360; z += 22) addBox(1, eave, 0.7, -31, eave / 2, z, tileDark);
-  // Raised dark gray coping follows the shallow gable shape.
-  addBox(width + 24, 12, 16, cx, eave + 3, -730, granite);
-  const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), granite);
-  ridgeCap.position.set(cx, eave + 42, -730); ridgeCap.scale.set(16, 118, 16); ridgeCap.rotation.z = Math.atan2(83, 165); group.add(ridgeCap);
-  const capRight = ridgeCap.clone(); capRight.position.x = cx + 165; capRight.rotation.z = -Math.atan2(83, 165); group.add(capRight);
+  // Gray coping follows the gable exactly. Each sloped run is set from its
+  // endpoints, so the cap sits on the tile edge instead of sticking up.
+  const capRun = (x1, y1, x2, y2, z, depthCap = 18, thick = 12) => {
+    const dx = x2 - x1, dy = y2 - y1;
+    const bar = addBox(Math.hypot(dx, dy), thick, depthCap, (x1 + x2) / 2, (y1 + y2) / 2, z, granite);
+    bar.rotation.z = Math.atan2(dy, dx);
+    return bar;
+  };
+  for (const z of [-730, -345]) {
+    capRun(-30, eave, cx, ridge, z);
+    capRun(cx, ridge, 300, eave, z);
+  }
+  // Close the roof edge around its perimeter: eaves and the ridge run the
+  // full depth between the two gable end caps.
+  addBox(16, 12, depth, -30, eave, cz, granite);
+  addBox(16, 12, depth, 300, eave, cz, granite);
+  addBox(16, 12, depth, cx, ridge, cz, granite);
   // Square opening high in the gable, with a dark recessed reveal.
   addBox(92, 70, 5, cx, 235, -732, inside);
   addBox(68, 48, 3, cx, 237, -735, glass);
@@ -79,21 +91,40 @@ export function buildOffice(THREE, group) {
   addBox(64, 7, 7, 78, 230, -345, tileLight);
   for (const x of [52, 104]) addBox(5, 120, 7, x, 174, -345, tileLight);
 
-  // Curved translucent canopy above the gate approach, attached to the office.
-  const canopyGroup = new THREE.Group(); group.add(canopyGroup);
-  const canopyLength = 430, canopyWidth = 205;
-  const canopyShape = new THREE.Shape();
-  canopyShape.moveTo(0, 0); canopyShape.quadraticCurveTo(80, 54, canopyWidth, 6); canopyShape.lineTo(canopyWidth, -5); canopyShape.quadraticCurveTo(85, 38, 0, -10); canopyShape.closePath();
-  const canopyGeo = new THREE.ShapeGeometry(canopyShape, 12);
-  const canopy = new THREE.Mesh(canopyGeo, mat(0x65615a, { side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
-  canopy.rotation.x = Math.PI / 2; canopy.position.set(-175, 278, -728); canopy.scale.set(canopyLength / canopyWidth, 1, 1); canopyGroup.add(canopy);
-  // Canopy longitudinal ribs and outer supporting posts.
-  for (let i = 0; i <= 6; i++) {
-    const x = -175 + i * (canopyLength / 6);
-    const rib = addBox(3, 4, 190, x, 273 + 18 * Math.sin((i / 6) * Math.PI), -632, canopyMat);
-    rib.rotation.x = 0.06;
+  // Broad, arched canopy over the entrance approach, with a solid 7 cm shell.
+  // It spans x=-290..-30 and z=-760..-480 as requested.
+  const canopyVerts = [], canopyIndices = [];
+  const nx = 10, nz = 12, canopyBottom = 7;
+  const canopyY = (u, v) => 250 + 25 * Math.sin(Math.PI * v) + 4 * Math.sin(Math.PI * u);
+  for (let layer = 0; layer < 2; layer++) {
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+      const u = i / nx, v = j / nz;
+      canopyVerts.push(-290 + 260 * u, canopyY(u, v) - layer * canopyBottom, -760 + 280 * v);
+    }
   }
-  for (const x of [-155, 250]) addCylinder(3.5, 4.5, 190, x, 95, -635, iron, 8);
+  const row = (nx + 1) * (nz + 1), gridIndex = (layer, i, j) => layer * row + j * (nx + 1) + i;
+  for (let layer = 0; layer < 2; layer++) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const a = gridIndex(layer, i, j), b = gridIndex(layer, i + 1, j), c = gridIndex(layer, i, j + 1), d = gridIndex(layer, i + 1, j + 1);
+    if (layer === 0) canopyIndices.push(a, c, b, b, c, d); else canopyIndices.push(a, b, c, b, d, c);
+  }
+  const rimQuad = (a, b) => { canopyIndices.push(a, a + row, b, b, a + row, b + row); };
+  for (let i = 0; i < nx; i++) { rimQuad(gridIndex(0, i, 0), gridIndex(0, i + 1, 0)); rimQuad(gridIndex(0, i, nz), gridIndex(0, i + 1, nz)); }
+  for (let j = 0; j < nz; j++) { rimQuad(gridIndex(0, 0, j), gridIndex(0, 0, j + 1)); rimQuad(gridIndex(0, nx, j), gridIndex(0, nx, j + 1)); }
+  const canopyGeo = new THREE.BufferGeometry();
+  canopyGeo.setAttribute('position', new THREE.Float32BufferAttribute(canopyVerts, 3));
+  canopyGeo.setIndex(canopyIndices); canopyGeo.computeVertexNormals();
+  const canopy = new THREE.Mesh(canopyGeo, mat(0x77736a, { side: THREE.DoubleSide }));
+  canopy.castShadow = true; canopy.receiveShadow = true; group.add(canopy);
+  // Curved steel ribs follow the arched section; two columns carry the outer edge.
+  for (let i = 0; i <= 6; i++) {
+    const u = i / 6, x = -290 + 260 * u;
+    const pts = [];
+    for (let j = 0; j <= 12; j++) { const v = j / 12; pts.push(new THREE.Vector3(x, canopyY(u, v) - 3, -760 + 280 * v)); }
+    const ribCurve = new THREE.CatmullRomCurve3(pts);
+    const rib = new THREE.Mesh(new THREE.TubeGeometry(ribCurve, 18, 2.4, 6, false), canopyMat);
+    rib.castShadow = true; group.add(rib);
+  }
+  for (const x of [-270, -50]) addCylinder(4.5, 5.5, 262, x, 131, -620, iron, 8);
 
   // Stone boundary wall and coping on the z=-730 property line, split around gates/office.
   const wallY = 54, wallH = 108;
@@ -132,6 +163,26 @@ export function buildOffice(THREE, group) {
   const gateBars = [];
   for (let x = -500; x <= -170; x += 15) gateBars.push({ x, y: 83, z: -737, sx: 3, sy: 132, sz: 3 });
   instanced(boxGeo, iron, gateBars);
+  // Diamond lattice in each gate leaf, with a raised carved arch and center crest.
+  const lattice = [];
+  for (const center of [-418, -252]) for (const rz of [-Math.PI / 4, Math.PI / 4]) {
+    for (const offset of [-42, 0, 42]) lattice.push({ x: center + offset, y: 86, z: -742, sx: 2.1, sy: 82, sz: 2, rz });
+  }
+  instanced(boxGeo, iron, lattice);
+  const gateArchPts = [];
+  for (let i = 0; i <= 32; i++) {
+    const u = i / 32;
+    gateArchPts.push(new THREE.Vector3(-500 + 330 * u, 164 + 48 * Math.sin(Math.PI * u), -744));
+  }
+  const gateArchCurve = new THREE.CatmullRomCurve3(gateArchPts);
+  const gateArch = new THREE.Mesh(new THREE.TubeGeometry(gateArchCurve, 48, 3.2, 7, false), iron);
+  gateArch.castShadow = true; group.add(gateArch);
+  for (const side of [-1, 1]) {
+    const curl = new THREE.Mesh(new THREE.TorusGeometry(18, 2.2, 6, 20, Math.PI * 1.5), iron);
+    curl.position.set(-335 + side * 31, 194, -744); curl.rotation.z = side > 0 ? Math.PI : 0; group.add(curl);
+  }
+  const crown = new THREE.Mesh(new THREE.TorusGeometry(13, 2.4, 6, 20, Math.PI), iron);
+  crown.position.set(-335, 208, -744); group.add(crown);
   // Center leaves, handles and low ornamental loops.
   addBox(3, 145, 12, -335, 85, -738, ironShade);
   for (const x of [-344, -326]) addBox(2.5, 26, 5, x, 78, -742, granite);
