@@ -117,10 +117,16 @@ VERSIONS["v9"] = [
     for o in VERSIONS["v8"]
 ]
 VERSIONS["v10"] = VERSIONS["v9"]
+VERSIONS["v11"] = [
+    dict(o, side=1, hinge="end", openAngle=90, style="aluminum",
+         src="照片1、3＋平面；尺寸估算") if o["name"] == "廚房後門（往後陽台）" else dict(o)
+    for o in VERSIONS["v10"]
+]
 FIXTURES["v9"] = [dict(f, mirrorW=62, mirrorH=63, mirrorY=46.5) if f["category"] == "basin" else f
                    for f in FIXTURES["v8"]]
 FIXTURES["v10"] = [dict(f, wallMount=True, faucet=True, basinStyle="oval") if f["category"] == "basin" else f
                     for f in FIXTURES["v9"]]
+FIXTURES["v11"] = FIXTURES["v10"]
 PHOTO_NOTES_V9 = [
     {"item": "浴廁門", "basis": "照片08、14、22", "note": "南端鉸鏈，向浴廁內開87度；SVG開啟弧與3D門扇採相同角度。"},
     {"item": "鏡子", "basis": "照片07", "note": "鏡面約62×63 cm，底高100、頂高163 cm；估算高度低於窗台168 cm，不遮窗。含薄框與底托。"},
@@ -187,10 +193,16 @@ KITCHEN_V10 = KITCHEN_V9 + [
     {"id": "客廳-6", "category": "curtain", "name": "臨街窗右側落地窗簾", "x": 849, "y": 6, "w": 112, "d": 7, "h": 205, "elev": 14, "angle": 0},
     {"id": "陽台-16", "category": "washerboard", "name": "洗衣機木工作台", "x": -5, "y": 331, "w": 68, "d": 75, "h": 3, "elev": 101, "angle": math.pi},
 ]
+KITCHEN_V11 = [
+    dict(f, x=559, y=552, angle=H) if f["id"] == "餐廳-4" else
+    dict(f, x=580, y=615, angle=H) if f["id"] == "餐廳-5" else dict(f)
+    for f in KITCHEN_V10
+]
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
 BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-1", "客廳掃描-2", "客廳掃描-3", "客廳掃描-4", "客廳掃描-6", "客廳掃描-7", "客廳掃描-8", "客廳掃描-11"}}
 BUILTIN_DUPES["v9"] = BUILTIN_DUPES["v8"]
 BUILTIN_DUPES["v10"] = BUILTIN_DUPES["v8"]
+BUILTIN_DUPES["v11"] = BUILTIN_DUPES["v10"]
 
 path, version = sys.argv[1], sys.argv[2]
 model = json.load(open(path, encoding="utf-8"))
@@ -209,9 +221,16 @@ model["openings"] = [dict({"t": 15}, **o) for o in VERSIONS[version]]
 fx = [dict(f, id=f"浴廁-{i + 1}", angle=round(math.pi / 2, 4), source="浴廁照片") for i, f in enumerate(FIXTURES.get(version, []))]
 if version_number >= 7:
     kitchen = KITCHEN_V10 if version_number >= 10 else KITCHEN_V9 if version_number >= 9 else KITCHEN
+    if version_number >= 11:
+        kitchen = KITCHEN_V11
     fx += [dict(f, angle=round(f["angle"], 4), source="照片") for f in kitchen]
 model["furniture"] = [f for f in model.get("furniture", []) if f.get("source") not in ("浴廁照片", "照片")
                       and f["id"] not in BUILTIN_DUPES.get(version, set())] + fx
+if version_number >= 11:
+    # Photo 8/9: shift only the still-default scan chair east of the paired cart and stroller.
+    scan_chair = next((f for f in model["furniture"] if f["id"] == "客廳掃描-9"), None)
+    if scan_chair:
+        scan_chair["x"], scan_chair["y"] = 637, 548
 if version_number >= 7:
     model["retired"] = RETIRED
 if version_number >= 9:
@@ -232,7 +251,15 @@ if version_number >= 10:
         {"item":"浴室懸空弧盆與龍頭", "basis":"照片07", "note":"改為薄型弧形盆體、壁掛金屬支架與龍頭，鏡子仍低於窗台。"},
         {"item":"後陽台洗衣機木台", "basis":"照片33", "note":"洗衣機上方木板獨立呈現，與機身頂面微留縫。"},
     ]
-else:
+if version_number >= 11:
+    model["calibrationNotes"] = [n for n in model["calibrationNotes"] if n.get("item") != "廚房後門"]
+    model["calibrationNotes"] += [
+        {"item":"廚房後門開啟方向與鋁門", "basis":"照片1、3", "note":"北端 y545 鉸鏈，門片向廚房東側內開90度；洞口估75 cm（y545–620），扣除兩側框後3D門片與平面開啟弧同為71 cm有效長度。窄鋁框、約六成灰霧玻璃、下部直溝鋁板與中橫檔接縫相連；雙面球鎖與鎖座中心離地約87.5 cm、靠近橫檔，開啟時走道面仍可見，另有明鉸鏈與門檻。修正先前錯誤的向西外開註記。"},
+        {"item":"廚房櫃、爐具、排油煙機與冰箱", "basis":"照片2、3、6", "note":"木櫃黑色圓鈕、抽屜分縫、深色檯面、雙口爐與旋鈕、弧斜罩雙濾網、水槽龍頭、白磁磚和壁掛瀝水架；冰箱正面向西，以無字紅色菱形/長飾片及少量抽象磁鐵呈現，頂部紙箱不含可讀字樣或人像。細節為照片比例估算。"},
+        {"item":"餐廳活動櫃、狗推車與折疊椅", "basis":"照片8、9", "note":"從內建櫃往東看依序為餐廳-4活動櫃 (x559,y552)、餐廳-5狗推車 (x580,y615)、客廳掃描-9黑色折疊椅 (x637,y548)；三者朝向/原角度保留，折疊椅位於較東側前方。三件間淨距經有向矩形核驗，與內建櫃及書桌不相交。活動櫃亮綠箱、開放層、藍雙抽、小輪；推車粉米布籃、黑色內襯開口、黑骨架、棕色弧把、下網籃與輪組均已建模。"},
+        {"item":"椅子坐墊", "basis":"照片7、8與掃描-5、-9", "note":"沿用客廳掃描-9黑色X折疊椅與客廳掃描-5書桌木椅；前者灰色圓窩墊，後者深藍花紋坐墊。掃描-9僅在未移動、未旋轉且可見時由舊預設遷移至 x637、y548；自訂位置、角度、隱藏與刪除狀態保留。掃描-5維持原位，未新增或改動全屋通用椅子。"},
+    ]
+if version_number < 10:
     model.pop("floorFinishes", None)
 json.dump(model, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 for o in model["openings"]:

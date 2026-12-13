@@ -139,7 +139,7 @@
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
-        <li>門窗（v10）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門通往後陽台（照片推估）；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室對客廳為電視櫃牆（Sony Bravia 寬 100、頂 96 為比例尺，其餘依照片比例）＋上方 3 片木框紙拉門；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁（洗臉盆、馬桶、淋浴區）、廚房（地櫃 3 段、水槽、瓦斯爐＋排油煙機、吊櫃 2 段、法式對開冰箱與高櫃靠東牆、活動鐵架）、後陽台（外推窗＋採光罩、Toshiba 滾筒洗衣機、櫻花 16L 熱水器、瓦斯錶、循環扇、工具層板、Dyson 壁掛、排油煙機風管、木層架、曬衣桿、狗墊）依照片大致擺放，每件都是獨立物件，可在家具清單調整。虛線框＝吊掛在牆上的物件。</li>
+        <li>門窗（v11）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門洞口估 75 cm、有效門片 71 cm，北端鉸鏈向東側廚房內開90度；雙面球鎖中心離地約 87.5 cm；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室對客廳為電視櫃牆＋上方 3 片木框紙拉門；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>餐廳西牆內建櫃前，活動櫃（餐廳-4，x559、y552）與狗推車（餐廳-5，x580、y615）緊鄰；黑色折疊椅（客廳掃描-9，x637、y548）在東側前方。木書桌椅（客廳掃描-5）位置保留。尺寸與位置依照片估算。</li><li>浴廁、廚房、後陽台與餐廳活動家具依照片估算；家具可在清單內調整。虛線框＝吊掛在牆上的物件。</li>
       </ul>
     </div>
   </div>
@@ -337,6 +337,17 @@ try {
       if (wasAtOldDefault) { item.x = newShelf.x; item.y = newShelf.y; }
       for (const key of ['w','h','elev']) item[key] = newShelf[key];
     }
+    const movedDefaults = {
+      '餐廳-4': {old:[[520,548,Math.PI/2],[635,530,Math.PI/2]], next:calibrated.get('餐廳-4')},
+      '餐廳-5': {old:[[590,605,Math.PI/2],[590,620,Math.PI/2]], next:calibrated.get('餐廳-5')}
+    }[item.id];
+    const atOldDefault = movedDefaults?.old.some(([x,y,a]) => Math.abs(item.x-x)<1 && Math.abs(item.y-y)<1 && Math.abs(item.angle-a)<0.01);
+    if (item.visible !== false && movedDefaults?.next && atOldDefault) {
+      for (const key of ['x','y','angle']) item[key] = movedDefaults.next[key];
+    }
+    const scanChair = item.id === '客廳掃描-9' ? calibrated.get(item.id) : null;
+    const scanChairUnmoved = Math.abs(item.x-571.9)<1 && Math.abs(item.y-548.9)<1 && Math.abs(item.angle+1.2086)<0.01;
+    if (item.visible !== false && scanChair && scanChairUnmoved) { item.x=scanChair.x; item.y=scanChair.y; }
   }
   const seen = new Set(JSON.parse(localStorage.getItem('home3d-seen') || 'null') || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
   for (const f of scanItems()) {
@@ -365,9 +376,31 @@ function makeFurniture(f) {
     for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(5, h-4, 5, '#6d4c41', sx*(w/2-5), (h-4)/2, sz*(d/2-5)));
   } else if (f.category === 'chair') {
     const seat = Math.min(46, h*0.5);
-    g.add(box(w, 6, d, c, 0, seat, 0));
-    g.add(box(w, h-seat, 5, c, 0, seat+(h-seat)/2, -d/2+2.5));
-    for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(4, seat, 4, '#5d4037', sx*(w/2-3), seat/2, sz*(d/2-3)));
+    if (M.version === 'v11' && f.id === '客廳掃描-9') {
+      const black='#17191b';
+      for (const sx of [-1,1]) {
+        const a=box(3,h-10,3,black,sx*(w/2-3),(h-10)/2,0); a.rotation.x=sx*0.22; g.add(a);
+        const b=box(3,h-10,3,black,sx*(w/2-3),(h-10)/2,-d*0.17); b.rotation.x=-sx*0.22; g.add(b);
+      }
+      g.add(box(w-7,3,d-12,black,0,seat,2));
+      const pad=new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w,d)*0.34,Math.min(w,d)*0.36,7,30),new THREE.MeshLambertMaterial({color:'#777b7c'})); pad.position.set(0,seat+5,1); g.add(pad);
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(Math.min(w,d)*0.2,3.8,12,30),new THREE.MeshLambertMaterial({color:'#a4a8a8'})); ring.rotation.x=Math.PI/2; ring.position.set(0,seat+9,1); g.add(ring);
+      const center=new THREE.Mesh(new THREE.CircleGeometry(Math.min(w,d)*0.18,24),new THREE.MeshLambertMaterial({color:'#626768',side:THREE.DoubleSide})); center.rotation.x=-Math.PI/2; center.position.set(0,seat+8.6,1); g.add(center);
+    } else if (M.version === 'v11' && f.id === '客廳掃描-5') {
+      const wood='#514033';
+      g.add(box(w,3,d*0.9,wood,0,seat,0));
+      for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(3,sz>0?h:seat,3,wood,sx*(w/2-3),(sz>0?h:seat)/2,sz*(d/2-3)));
+      for (let k=0;k<3;k++) g.add(box(w-5,3,2,wood,0,seat+12+k*11,d/2-2));
+      g.add(box(w-6,5,d*0.72,'#263b70',0,seat+4,0));
+      for (const [x,z] of [[-w*0.25,-d*0.2],[w*0.12,-d*0.22],[-w*0.05,d*0.12],[w*0.28,d*0.2]]) {
+        const flower=new THREE.Mesh(new THREE.SphereGeometry(2.1,10,8),new THREE.MeshLambertMaterial({color:'#d6c9e8'})); flower.position.set(x,seat+7,z); g.add(flower);
+        for (let k=0;k<5;k++) { const petal=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshLambertMaterial({color:'#e8dff0'})); petal.position.set(x+Math.cos(k*Math.PI*2/5)*2.2,seat+7,z+Math.sin(k*Math.PI*2/5)*2.2); g.add(petal); }
+      }
+    } else {
+      g.add(box(w, 6, d, c, 0, seat, 0));
+      g.add(box(w, h-seat, 5, c, 0, seat+(h-seat)/2, -d/2+2.5));
+      for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(4, seat, 4, '#5d4037', sx*(w/2-3), seat/2, sz*(d/2-3)));
+    }
   } else if (f.category === 'bed') {
     g.add(box(w, h*0.7, d, c, 0, h*0.35, 0));
     g.add(box(w*0.85, h*0.3, Math.min(40, d*0.2), '#eef2f7', 0, h*0.85, -d/2+Math.min(40, d*0.2)/2+5));
@@ -391,30 +424,65 @@ function makeFurniture(f) {
     g.add(box(w-1, 10, d-10, '#3e2723', 0, 5, 5));                                 // plinth
     g.add(box(w, 4, d, '#2b2b2b', 0, h-2, 0));                                     // dark worktop
     g.add(box(1, h-20, 1, '#8d6e63', 0, 10+(h-20)/2, -d/2+0.5));                  // door split
-    if (M.version === 'v10' && f.category !== 'stove') {
+    if (['v10','v11'].includes(M.version) && f.category !== 'stove') {
       const count = f.category === 'sink' ? 2 : Math.max(1, Math.round(w/45));
       for (let k=0; k<count; k++) {
         const fw=w/count-2, fx=-w/2+w*(k+0.5)/count;
         g.add(box(fw,h-18,1,k%2?'#d7ad7d':'#cfa171',fx,h/2+1,-d/2-0.5));
-        g.add(box(Math.min(16,fw*0.4),2,1.5,'#aeb6ba',fx,h*0.56,-d/2-1.5));
+        if (M.version === 'v11') {
+          const knob = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 8), new THREE.MeshLambertMaterial({color:'#171717'}));
+          knob.position.set(fx+fw*0.32,h*0.55,-d/2-2); g.add(knob);
+          if (f.category === 'sink') g.add(box(fw-2,1,1,'#8d6e63',fx,h*0.32,-d/2-1.4));
+          else if (f.category === 'basecab') for (const y of [h*0.34,h*0.67]) g.add(box(fw-2,1,1,'#8d6e63',fx,y,-d/2-1.4));
+        } else g.add(box(Math.min(16,fw*0.4),2,1.5,'#aeb6ba',fx,h*0.56,-d/2-1.5));
       }
     }
     if (f.category === 'sink') {
       g.add(box(w*0.65, 2, d*0.6, '#b0bec5', 0, h+0.5, -2));
-      g.add(box(4, 22, 4, '#cfd8dc', 0, h+11, d/2-8)); g.add(box(4, 3, 16, '#cfd8dc', 0, h+21, d/2-15));
+      if (M.version === 'v11') {
+        const basin = new THREE.Mesh(new THREE.BoxGeometry(w*0.4, 2, d*0.38), new THREE.MeshLambertMaterial({color:'#727d82'}));
+        basin.position.set(0,h+1.8,-d*0.07); g.add(basin);
+        const sp = new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.8,18,10),new THREE.MeshLambertMaterial({color:'#cfd8dc'})); sp.position.set(0,h+10,d*0.3); g.add(sp);
+        const faucet = new THREE.Mesh(new THREE.TorusGeometry(7,1.4,8,18,Math.PI),new THREE.MeshLambertMaterial({color:'#cfd8dc'})); faucet.rotation.z=Math.PI; faucet.position.set(0,h+18,d*0.3); g.add(faucet);
+        for (const sx of [-1,1]) { const handle=new THREE.Mesh(new THREE.SphereGeometry(2,10,8),new THREE.MeshLambertMaterial({color:'#9ba6ab'})); handle.position.set(sx*7,h+7,d*0.3); g.add(handle); }
+      } else {
+        g.add(box(4, 22, 4, '#cfd8dc', 0, h+11, d/2-8)); g.add(box(4, 3, 16, '#cfd8dc', 0, h+21, d/2-15));
+      }
     }
     if (f.category === 'stove') {
       g.add(box(w*0.85, 3, d*0.7, '#212121', 0, h+1.5, -2));
       for (const bx of [-1, 1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 2, 16), new THREE.MeshLambertMaterial({color:'#616161'})); b.position.set(bx*w*0.22, h+3.5, -2); g.add(b); }
-      g.add(box(w, 12, 48, '#cfd8dc', 0, 142, d/2-24));                            // range hood
-      g.add(box(16, 8, 16, '#b0bec5', 0, 152, d/2-12));
+      if (M.version === 'v11') {
+        for (const bx of [-1,1]) for (const zz of [-1,1]) { const grate=box(11,1,1,'#222',bx*w*0.22, h+5, -2+zz*5); grate.rotation.y=zz*0.15; g.add(grate); }
+        for (let k=0;k<4;k++) { const dial=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.2,2,14),new THREE.MeshLambertMaterial({color:'#222'})); dial.rotation.x=Math.PI/2; dial.position.set(-w*0.3+k*w*0.2,h*0.58,-d/2-2); g.add(dial); }
+        const hood=box(w*0.52,13,17,'#b9c0c4',0,150,d/2-21); hood.rotation.x=-0.2; g.add(hood);
+        const flare=box(w+4,7,d*0.8,'#d3d8da',0,137,d/2-23); flare.rotation.x=0.28; g.add(flare);
+        for (const bx of [-1,1]) { const filter=new THREE.Mesh(new THREE.CylinderGeometry(10,12,2,20),new THREE.MeshLambertMaterial({color:'#656b6e'})); filter.position.set(bx*w*0.22,132,d/2-24); g.add(filter); }
+      } else {
+        g.add(box(w, 12, 48, '#cfd8dc', 0, 142, d/2-24));                            // range hood
+        g.add(box(16, 8, 16, '#b0bec5', 0, 152, d/2-12));
+      }
     }
   } else if (f.category === 'wallcab') {         // hung at f.elev
     g.add(box(w, h, d, c, 0, h/2, 0));
     const nd = Math.max(1, Math.round(w/50));                                      // doors, paired brass knobs
     for (let k = 1; k < nd; k++) g.add(box(1, h-4, 1, '#8d6e63', -w/2 + w*k/nd, h/2, -d/2-0.3));
-    for (let k = 0; k < nd; k++) g.add(box(2, 2, 2, '#d4af37', -w/2 + w*(k+0.5)/nd + (k%2 ? -w/nd*0.4 : w/nd*0.4), 8, -d/2-1));
+    for (let k = 0; k < nd; k++) {
+      const x=-w/2+w*(k+0.5)/nd+(k%2 ? -w/nd*0.4 : w/nd*0.4);
+      if (M.version === 'v11' && f.id.startsWith('廚房-')) { const knob=new THREE.Mesh(new THREE.SphereGeometry(2.4,12,8),new THREE.MeshLambertMaterial({color:'#171717'})); knob.position.set(x,h*0.16,-d/2-2); g.add(knob); }
+      else g.add(box(2, 2, 2, '#d4af37', x, 8, -d/2-1));
+    }
     g.add(box(w, 1.5, d, '#a0703f', 0, 0.75, 0));
+    if (M.version === 'v11' && f.id === '廚房-10') {
+      const tileMat=new THREE.MeshLambertMaterial({color:'#f6f5f0'});
+      g.add(box(w,62,1,tileMat,0,-31,d/2+1));
+      for (let y=-60;y<0;y+=15) g.add(box(w,0.7,1,'#d8d8d3',0,y,d/2+1.7));
+      for (let x=-w/2+18;x<w/2;x+=30) g.add(box(0.7,62,1,'#d8d8d3',x,-31,d/2+1.7));
+      // Wall mounted draining rack with open parallel rails and a few upright plates.
+      g.add(box(w*0.36,2,17,'#667176',w*0.1,-11,-d/2-7));
+      for (let k=0;k<7;k++) g.add(box(1,2,15,'#aeb8bc',w*0.1-w*0.17+k*w*0.057,-9,-d/2-7));
+      for (let k=0;k<3;k++) { const plate=box(7,18,1,'#ece9df',w*0.04+k*8,-18,-d/2-11); plate.rotation.z=-0.12; g.add(plate); }
+    }
   } else if (f.category === 'rack') {             // wire shelf on casters
     for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(2.5, h-8, 2.5, c, sx*(w/2-2), 8+(h-8)/2, sz*(d/2-2)));
     for (let k = 0; k < 4; k++) g.add(box(w, 1.5, d, '#78909c', 0, 15 + k*(h-20)/3, 0));
@@ -437,7 +505,7 @@ function makeFurniture(f) {
   } else if (f.category === 'studydesk') {      // wood desk: left door cabinet, 3 drawers, right pedestal; monitor + mirror; front = -z
     const wd = '#c99a5f', ln = '#8d6e63';
     g.add(box(w, 3, d, '#b9874f', 0, h-1.5, 0));
-    if (M.version === 'v10' && f.id === '臥室1-2') {
+    if (['v10','v11'].includes(M.version) && f.id === '臥室1-2') {
       const top=new THREE.Shape(); top.moveTo(-w/2,-d/2); top.lineTo(w/2,-d/2); top.lineTo(w/2,d/2-14);
       top.quadraticCurveTo(w/2,d/2+6,0,d/2+9); top.quadraticCurveTo(-w/2,d/2+6,-w/2,d/2-14); top.closePath();
       const geo=new THREE.ExtrudeGeometry(top,{depth:3,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:1,bevelThickness:0.8}); geo.rotateX(-Math.PI/2);
@@ -593,20 +661,50 @@ function makeFurniture(f) {
     for (const sx of [-1, 1]) g.add(box(2, h-base, d, wd, sx*(w/2-1), base+(h-base)/2, 0));        // side panels
     g.add(box(w, h-base, 1.5, ed, 0, base+(h-base)/2, d/2-0.75));                                  // back panel
     for (const y of [base+1, 46, h-1]) g.add(box(w-2, 2, d-2, wd, 0, y, 0));                      // bottom / middle / top shelf
+    if (M.version === 'v11' && f.id === '餐廳-4') {
+      // Bright storage tub on the upper open shelf, with a dark rim and simple recessed panels.
+      g.add(box(w*0.82,22,d*0.74,'#6fbd13',0,67,-1));
+      g.add(box(w*0.88,3,d*0.78,'#87d51b',0,79,-1));
+      for (const sx of [-1,1]) g.add(box(2,17,1,'#57980d',sx*w*0.3,67,-d*0.38));
+      // Two blue lower drawers with bowed pulls.
+      for (const y of [24,39]) {
+        g.add(box(w*0.77,12,1.5,'#293e78',0,y,-d/2-0.9));
+        const pull=new THREE.Mesh(new THREE.TorusGeometry(4,1,8,18,Math.PI),new THREE.MeshLambertMaterial({color:'#d5b17b'}));
+        pull.position.set(0,y,-d/2-2); pull.rotation.z=Math.PI; g.add(pull);
+      }
+      // Small wooden box and a quiet pinwheel silhouette on the top.
+      g.add(box(w*0.48,9,d*0.55,'#b4773d',-w*0.2,h+6,0));
+      g.add(box(2,15,2,'#825328',w*0.28,h+8,-d*0.1));
+      for (let k=0;k<4;k++) { const vane=box(6,2,0.8,'#d9c37b',w*0.28,h+15,-d*0.1); vane.rotation.z=k*Math.PI/2; g.add(vane); }
+    }
     g.add(box(w, 4, 1.5, ed, 0, h+1, -d/2+0.75));                                                  // raised front lip on the top
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {                                          // casters
       g.add(box(4, 3, 4, '#555', sx*(w/2-4), base-1.5, sz*(d/2-4)));
       const wh = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 2.5, 12), new THREE.MeshLambertMaterial({color:'#222'}));
       wh.rotation.z = Math.PI/2; wh.position.set(sx*(w/2-4), 3, sz*(d/2-4)); g.add(wh);
     }
-  } else if (f.category === 'dogstroller') {    // pet stroller: black frame, four wheels, beige basket with black mesh, handle at +z
+  } else if (f.category === 'dogstroller') {    // pet stroller: open soft basket, frame, mesh basket and curved handle
     const fr = '#222', bk = '#e3cfc3';
-    for (const sx of [-1, 1]) for (const z of [-d/2+8, d/2-8]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(z > 0 ? 9 : 7, z > 0 ? 9 : 7, 3, 16), new THREE.MeshLambertMaterial({color:'#1a1a1a'})); wh.rotation.z = Math.PI/2; wh.position.set(sx*(w/2-3), z > 0 ? 9 : 7, z); g.add(wh); }
-    for (const sx of [-1, 1]) { g.add(box(2, 2, d-16, fr, sx*(w/2-5), 22, 0)); const p = box(2, 80, 2, fr, sx*(w/2-5), 50, d/2-16); p.rotation.x = -0.25; g.add(p); }
-    const hb = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, w-6, 10), new THREE.MeshLambertMaterial({color:'#5d4037'})); hb.rotation.z = Math.PI/2; hb.position.set(0, h, d/2-6); g.add(hb);
-    g.add(box(w-8, 34, d*0.62, bk, 0, 45, -d*0.08)); g.add(box(w-12, 4, d*0.58, '#111', 0, 62, -d*0.08));
-    g.add(box(w-14, 18, d*0.5, '#2b2b2b', 0, 66, -d*0.08, {opacity:0.75}));         // black mesh canopy
-    g.add(box(w*0.3, 8, 0.5, '#37474f', 0, 48, -d*0.39-0.4)); g.add(box(6, 6, 0.6, '#5d4037', w*0.25, 52, -d*0.39-0.5));   // front badge
+    const wheelMat=new THREE.MeshLambertMaterial({color:'#151515'}), metal=new THREE.MeshLambertMaterial({color:fr});
+    for (const sx of [-1, 1]) for (const z of [-d/2+8, d/2-8]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(z > 0 ? 9 : 7, z > 0 ? 9 : 7, 4, 20), wheelMat); wh.rotation.z = Math.PI/2; wh.position.set(sx*(w/2-3), z > 0 ? 9 : 7, z); g.add(wh); }
+    for (const sx of [-1, 1]) {
+      const rear=box(2.5,68,2.5,metal,sx*(w/2-6),39,d/2-10); rear.rotation.x=-0.22; g.add(rear);
+      const front=box(2.5,58,2.5,metal,sx*(w/2-6),36,-d/2+9); front.rotation.x=0.18; g.add(front);
+      const cross=box(2,63,2,metal,sx*(w/2-6),39,0); cross.rotation.z=sx*0.54; cross.rotation.x=0.18; g.add(cross);
+      g.add(box(2,2,d-20,metal,sx*(w/2-6),17,0));
+    }
+    // Cloth basket has separate fabric sides and an open black lined cavity, not a solid block.
+    g.add(box(w-12,3,d*0.57,bk,0,37,-d*0.05));
+    for (const sx of [-1,1]) g.add(box(3,21,d*0.58,bk,sx*(w/2-7),48,-d*0.05));
+    g.add(box(w-14,21,3,bk,0,48,-d*0.34)); g.add(box(w-14,21,3,bk,0,48,d*0.25));
+    g.add(box(w-18,2,d*0.48,'#151719',0,39,-d*0.04));
+    for (const sx of [-1,1]) g.add(box(2,16,d*0.43,'#1a1b1c',sx*(w/2-9),49,-d*0.04));
+    // Rearward U-shaped brown grip and a low woven storage basket.
+    const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(-w*0.34,69,d/2-12),new THREE.Vector3(-w*0.36,84,d/2+8),new THREE.Vector3(-w*0.24,91,d/2+17),new THREE.Vector3(w*0.24,91,d/2+17),new THREE.Vector3(w*0.36,84,d/2+8),new THREE.Vector3(w*0.34,69,d/2-12)]);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(curve,24,2.2,8,false),new THREE.MeshLambertMaterial({color:'#6c4937'})));
+    g.add(box(w*0.62,2,d*0.32,'#191b1d',0,22,d*0.08));
+    for (const sx of [-1,1]) g.add(box(1.5,16,d*0.32,'#303336',sx*w*0.31,30,d*0.08));
+    for (let k=0;k<5;k++) g.add(box(w*0.62,0.8,0.8,'#55585a',0,25+k*2,d*0.25));
   } else if (f.category === 'workdesk') {       // pine desk with 32" monitor, arm monitor, laptop, iPad, pads and bottles; front = -z
     const wd = '#c98b4b';
     g.add(box(w, 3, d, '#b9783a', 0, h-1.5, 0)); g.add(box(w-6, 8, 2, wd, 0, h-7, -d/2+3));
@@ -740,8 +838,15 @@ function makeFurniture(f) {
     g.add(box(w, h, d-3, '#8f8f94', 0, h/2, 1.5));
     g.add(box(w/2-1, h*0.52, 3, m, -w/4, h*0.72, -d/2+1.5)); g.add(box(w/2-1, h*0.52, 3, m, w/4, h*0.72, -d/2+1.5));
     g.add(box(w-2, h*0.2, 3, m, 0, h*0.35, -d/2+1.5)); g.add(box(w-2, h*0.22, 3, m, 0, h*0.12, -d/2+1.5));
-    for (const y of [h*0.43, h*0.21]) g.add(box(w*0.5, 2, 2, '#6d6d70', 0, y, -d/2-0.8));
-    g.add(box(24, 50, 0.6, '#c62828', w*0.22, h*0.72, -d/2-0.3));                 // red 春聯 poster
+    for (const y of [h*0.43, h*0.21]) g.add(box(w*0.5, 1.5, 2, '#6d6d70', 0, y, -d/2-0.8));
+    if (M.version === 'v11') {
+      for (const y of [h*0.35,h*0.12]) { g.add(box(w*0.34,2,1.4,'#77797c',0,y,-d/2-1.6)); g.add(box(w*0.25,1,1,'#d0d1d2',0,y-1.5,-d/2-1.8)); }
+      const diamond=new THREE.Shape(); diamond.moveTo(0,18); diamond.lineTo(16,0); diamond.lineTo(0,-18); diamond.lineTo(-16,0); diamond.closePath();
+      const mark=new THREE.Mesh(new THREE.ShapeGeometry(diamond),new THREE.MeshLambertMaterial({color:'#d5232a',side:THREE.DoubleSide})); mark.position.set(-w*0.23,h*0.76,-d/2-2); g.add(mark);
+      g.add(box(14,48,1,'#c9242b',w*0.22,h*0.72,-d/2-2));
+      for (const [x,y,col] of [[-w*0.36,h*0.57,'#eee5d6'],[-w*0.32,h*0.53,'#546f89'],[-w*0.12,h*0.55,'#d8d1c5'],[w*0.38,h*0.52,'#ebe5d8']]) { const mag=new THREE.Mesh(new THREE.SphereGeometry(3.3,12,8),new THREE.MeshLambertMaterial({color:col})); mag.position.set(x,y,-d/2-3); g.add(mag); }
+      g.add(box(w*0.55,13,d*0.48,'#b98a5b',-w*0.18,h+6,0)); g.add(box(w*0.3,18,d*0.42,'#d0c5af',w*0.27,h+8,0));
+    } else g.add(box(24,50,0.6,'#c62828',w*0.22,h*0.72,-d/2-0.3));
   } else if (f.category === 'pantry') {          // tall unit: wall cabinets, frosted back, worktop ~90, open shelves + small door
     const wd = '#cf9a5c';
     g.add(box(w, 2, d, wd, 0, 1, 0));
@@ -823,7 +928,7 @@ function makeFurniture(f) {
     ring.position.set(0, h*0.4, -d/2-2.5); g.add(ring);
     const glass = new THREE.Mesh(new THREE.CircleGeometry(w*0.28, 32), new THREE.MeshLambertMaterial({color:'#3a4650', transparent:true, opacity:0.85}));
     glass.position.set(0, h*0.4, -d/2-2.2); glass.rotation.y = Math.PI; g.add(glass);
-    if (M.version !== 'v10') g.add(box(w*0.8, 2.5, d*0.7, '#8d4a24', 0, h+1.25, 4)); // older versions used an attached board
+    if (!['v10','v11'].includes(M.version)) g.add(box(w*0.8, 2.5, d*0.7, '#8d4a24', 0, h+1.25, 4)); // older versions used an attached board
   } else if (f.category === 'washerboard') {
     g.add(box(w,h,d,'#8b4e27',0,h/2,0));
     g.add(box(w,0.8,d,'#bd8150',0,h-0.4,0));
@@ -1047,7 +1152,7 @@ for (const o of OPEN) {
   if (o.type === 'door') {
     const hx = o.hinge === 'end' ? o.x1 : o.x0, hy = o.hinge === 'end' ? o.y1 : o.y0;
     const dx = o.hinge === 'end' ? -g.ux : g.ux, dy = o.hinge === 'end' ? -g.uy : g.uy;
-    const th = o.style === 'entry' ? 0 : (o.openAngle ?? 70)*Math.PI/180, w = g.L - 4; // entry door drawn closed
+    const th = o.style === 'entry' ? 0 : (o.openAngle ?? 70)*Math.PI/180, w = g.L - 4; // effective leaf length also drives the SVG arc
     const ex = dx*Math.cos(th) + o.side*g.nx*Math.sin(th), ey = dy*Math.cos(th) + o.side*g.ny*Math.sin(th);
     const leaf = piece(w, o.top-5, 4, leafMat, hx+ex*w/2, hy+ey*w/2, (o.top-5)/2, -Math.atan2(ey, ex));
     leaf.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), frameMat), {}));
@@ -1080,12 +1185,29 @@ for (const o of OPEN) {
     if (o.style === 'aluminum') {                    // rear balcony door: glazed aluminum frame and threshold
       const metal = new THREE.MeshLambertMaterial({color:'#9ba5aa'});
       leaf.children[0].visible = false;
-      leaf.material = new THREE.MeshLambertMaterial({color:'#d8e0e3', transparent:true, opacity:0.2, depthWrite:false});
-      leaf.add(new THREE.Mesh(new THREE.BoxGeometry(w-12, o.top-22, 1.2), new THREE.MeshLambertMaterial({color:'#d8e0e3', transparent:true, opacity:0.76, depthWrite:false})));
+      leaf.material = new THREE.MeshLambertMaterial({color:'#d8e0e3', transparent:true, opacity:0.12, depthWrite:false});
+      const leafH=o.top-5, panelTop=-(leafH*0.09)-2, glassBottom=panelTop+4, panelBottom=-leafH/2+5, glassTop=leafH/2-5;
+      const glassH=glassTop-glassBottom, lowerH=panelTop-panelBottom, crossY=panelTop+2;
+      const frost=new THREE.Mesh(new THREE.BoxGeometry(w-11,glassH,1.2),new THREE.MeshLambertMaterial({color:'#aebbc0',transparent:true,opacity:0.78,depthWrite:false}));
+      frost.position.set(0,(glassTop+glassBottom)/2,0); leaf.add(frost);
+      leaf.add(new THREE.Mesh(new THREE.BoxGeometry(w-11,lowerH,1.6),new THREE.MeshLambertMaterial({color:'#c4cbce'})));
+      const lowerY=(panelTop+panelBottom)/2; leaf.children[leaf.children.length-1].position.y=lowerY;
+      // Fine vertical ribs on the opaque lower aluminum sheet.
+      for (let x=-w/2+11;x<w/2-8;x+=5) { const rib=new THREE.Mesh(new THREE.BoxGeometry(0.65,lowerH-2,0.6),new THREE.MeshLambertMaterial({color:'#aab2b6'})); rib.position.set(x,lowerY,-1.1); leaf.add(rib); }
       for (const x of [-w/2+3, w/2-3]) { const m = new THREE.Mesh(new THREE.BoxGeometry(4, o.top-5, 4), metal); m.position.x=x; leaf.add(m); }
-      for (const y of [-((o.top-5)/2-4), (o.top-5)/2-4]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 4, 4), metal); m.position.y=y; leaf.add(m); }
-      const cross = new THREE.Mesh(new THREE.BoxGeometry(w, 3, 4), metal); leaf.add(cross); // middle crossbar
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(3, 22, 4), metal); handle.position.set(w/2-13, 0, 3); leaf.add(handle);
+      for (const y of [-((o.top-5)/2-3), (o.top-5)/2-3]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 4, 4), metal); m.position.y=y; leaf.add(m); }
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(w, 4, 4), metal); cross.position.y=crossY; leaf.add(cross);
+      // Opposed spherical lock knobs sit at handle height (~87.5 cm above floor), close to the crossbar.
+      const lockY=87.5-(o.top-5)/2, lockX=w/2-9;
+      for (const side of [-1,1]) {
+        const seat=new THREE.Mesh(new THREE.CylinderGeometry(5,5,1.5,18),new THREE.MeshLambertMaterial({color:'#778187'}));
+        seat.rotation.x=Math.PI/2; seat.position.set(lockX,lockY,side*2.7); leaf.add(seat);
+        const trim=new THREE.Mesh(new THREE.TorusGeometry(4.2,0.7,8,18),new THREE.MeshLambertMaterial({color:'#adb6ba'}));
+        trim.rotation.x=Math.PI/2; trim.position.set(lockX,lockY,side*3.55); leaf.add(trim);
+        const knob=new THREE.Mesh(new THREE.SphereGeometry(3.2,14,10),new THREE.MeshLambertMaterial({color:'#27292a'})); knob.position.set(lockX,lockY,side*5.1); leaf.add(knob);
+      }
+      // Three bright hinge knuckles on the north jamb/leaf edge.
+      for (const y of [-leafH*0.34,0,leafH*0.34]) { const hinge=new THREE.Mesh(new THREE.BoxGeometry(5,8,5),new THREE.MeshLambertMaterial({color:'#818b90'})); hinge.position.set(-w/2+1,y,2.6); leaf.add(hinge); }
       piece(g.L, 3, o.t+8, metal, mx, my, 1.5, g.ang);             // low aluminum threshold
     }
     // frame posts
@@ -1154,8 +1276,8 @@ for (const o of OPEN) {
       add(nw, 36, o.t, cabMat, nx, 18, 0);                           // low base under the desk
       // curved TV desk at 36 cm: straight run plus a quarter-round end bulging into the room
       add(nw+30, 4, 40, cabMat, nx+15, 36, F+20);
-      const lipRadius = M.version === 'v10' ? 44 : 40;
-      const qr = new THREE.Mesh(new THREE.CylinderGeometry(lipRadius, lipRadius, 4, M.version === 'v10' ? 40 : 24, 1, false, 0, Math.PI/2), cabMat);
+      const isPhotoCalibrated = ['v10','v11'].includes(M.version), lipRadius = isPhotoCalibrated ? 44 : 40;
+      const qr = new THREE.Mesh(new THREE.CylinderGeometry(lipRadius, lipRadius, 4, isPhotoCalibrated ? 40 : 24, 1, false, 0, Math.PI/2), cabMat);
       qr.position.set(nx+15+(nw+30)/2-0.5, 36, F); grp.add(qr);
       add(4, 34, 4, cabMat, nx+nw/2+40, 17, F+30);                   // desk leg
       // Sony Bravia: 100 w, screen 57 h, top at 96
@@ -1302,11 +1424,11 @@ if (document.getElementById('openPlan').checked) for (const o of OPEN) {
     const hx = o.hinge === 'end' ? o.x1 : o.x0, hy = o.hinge === 'end' ? o.y1 : o.y0;
     const cxu = o.hinge === 'end' ? -ux : ux, cyu = o.hinge === 'end' ? -uy : uy;
     const shut = o.style === 'entry';                 // main door is drawn closed
-    const openAngle = (o.openAngle ?? 90)*Math.PI/180;
-    const ox = shut ? hx + cxu*L : hx + L*(cxu*Math.cos(openAngle) + o.side*nx*Math.sin(openAngle));
-    const oy = shut ? hy + cyu*L : hy + L*(cyu*Math.cos(openAngle) + o.side*ny*Math.sin(openAngle));
+    const swingL = L-4, openAngle = (o.openAngle ?? 90)*Math.PI/180;
+    const ox = shut ? hx + cxu*swingL : hx + swingL*(cxu*Math.cos(openAngle) + o.side*nx*Math.sin(openAngle));
+    const oy = shut ? hy + cyu*swingL : hy + swingL*(cyu*Math.cos(openAngle) + o.side*ny*Math.sin(openAngle));
     if (!shut) { let arc = ''; for (let i = 0; i <= 18; i++) { const t = i/18*openAngle;
-      arc += `${hx + L*(cxu*Math.cos(t) + o.side*nx*Math.sin(t))},${hy + L*(cyu*Math.cos(t) + o.side*ny*Math.sin(t))} `; }
+      arc += `${hx + swingL*(cxu*Math.cos(t) + o.side*nx*Math.sin(t))},${hy + swingL*(cyu*Math.cos(t) + o.side*ny*Math.sin(t))} `; }
     s += `<polyline points="${arc}" fill="none" stroke="#b07a4a" stroke-width="1.5" stroke-dasharray="5 4"/>`; }
     s += `<line x1="${hx}" y1="${hy}" x2="${ox}" y2="${oy}" stroke="#b07a4a" stroke-width="4"/>`;
     s += `<text x="${(o.x0+o.x1)/2 + o.side*nx*(L*0.55)}" y="${(o.y0+o.y1)/2 + o.side*ny*(L*0.55)+4}" font-size="11" fill="#8d5a2b" text-anchor="middle">${shut ? '大門 ' : ''}${Math.round(L)}</text>`;
