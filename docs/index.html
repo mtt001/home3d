@@ -137,7 +137,7 @@
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
-        <li>門窗：大門 78、浴廁門 67、廚房兩門 82／76、客廳臨街窗 246 依 LiDAR；臥室門與凸窗依建築圖。臥室其他窗戶待掃描。</li>
+        <li>門窗（v6）：大門 78、浴廁門 67、廚房霧玻璃拉門 82／76、客廳臨街窗 246、和室障子拉門 248 依 LiDAR＋照片；和室為電視櫃＋障子隔間（照片）；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁：洗臉盆（窗下）、馬桶、淋浴區依照片大致擺放，可在家具清單調整。</li>
       </ul>
     </div>
   </div>
@@ -156,7 +156,7 @@ const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
 const PING = 3.305785;  // 1 坪 = 400/121 m²
 const ping = a => (a / PING).toFixed(2);
-const SCANNED = new Set(['客廳（含原臨街陽台）','餐廳','走道','廚房']);
+const SCANNED = new Set(['客廳（含原臨街陽台）','餐廳','走道','廚房','和室']);
 
 // ---------- tabs ----------
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
@@ -229,7 +229,8 @@ for (const r of M.rooms) {
 
 // ---------- furniture: independent, editable objects ----------
 const FCOL = { bed:'#8fa9c9', sofa:'#7f9cbf', chair:'#d9a066', table:'#b5835a', desk:'#a47148', storage:'#a1887f',
-               tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f' };
+               tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f',
+               toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3' };
 const CATALOG = [
   {category:'chair',   name:'椅子',   w:45,  d:50,  h:90},
   {category:'table',   name:'餐桌',   w:140, d:80,  h:75},
@@ -243,11 +244,21 @@ const CATALOG = [
   {category:'fridge',  name:'冰箱',   w:70,  d:70,  h:180},
   {category:'aquarium',name:'魚缸',   w:120, d:45,  h:110},
   {category:'plant',   name:'盆栽',   w:40,  d:40,  h:120},
+  {category:'toilet',  name:'馬桶',   w:40,  d:70,  h:75},
+  {category:'basin',   name:'洗臉盆', w:52,  d:42,  h:85},
+  {category:'shower',  name:'淋浴區', w:90,  d:90,  h:200},
 ];
-const STORE = 'home3d-furniture-v1:' + M.version;
+const STORE = 'home3d-furniture';            // one layout per device, kept across model versions
 const scanItems = () => (M.furniture || []).map(f => ({...f, visible:true}));
 let items;
-try { items = JSON.parse(localStorage.getItem(STORE)) || scanItems(); } catch (e) { items = scanItems(); }
+try {
+  items = JSON.parse(localStorage.getItem(STORE));
+  if (!items) {                                   // first visit on this version: take over a v5 layout if there is one
+    const old = JSON.parse(localStorage.getItem('home3d-furniture-v1:v5'));
+    if (old) { items = old.filter(f => !['客廳掃描-3','客廳掃描-8'].includes(f.id)); for (const f of scanItems()) if (f.source === '浴廁照片' && !items.some(i => i.id === f.id)) items.push(f); }
+  }
+  if (!items) items = scanItems();
+} catch (e) { items = scanItems(); }
 let nextId = 1 + items.reduce((m, f) => Math.max(m, +(String(f.id).match(/(\d+)$/)||[0,0])[1]), 0);
 const hist = []; let lastSnap = null;
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch (e) {} };
@@ -278,6 +289,19 @@ function makeFurniture(f) {
     const stand = h*0.55;
     g.add(box(w, stand, d, '#4e342e', 0, stand/2, 0));
     g.add(box(w, h-stand, d, c, 0, stand+(h-stand)/2, 0, {opacity:0.45}));
+  } else if (f.category === 'toilet') {          // back (+z) against the wall
+    g.add(box(w*0.75, 40, d*0.62, '#fafafa', 0, 20, -d*0.12));
+    g.add(box(w*0.8, 4, d*0.6, '#e0e0e0', 0, 42, -d*0.12));
+    g.add(box(w, h-40, d*0.28, '#fafafa', 0, 40+(h-40)/2, d/2-d*0.14));
+  } else if (f.category === 'basin') {
+    g.add(box(w*0.22, h-15, d*0.3, '#fafafa', 0, (h-15)/2, d*0.25));
+    g.add(box(w, 15, d, '#fafafa', 0, h-7.5, 0));
+    g.add(box(w*0.7, 2, d*0.6, '#cfd8dc', 0, h+0.5, -d*0.05));
+    g.add(box(w*0.9, 60, 1.5, '#dfeaf2', 0, h+45, d/2-1));          // mirror
+  } else if (f.category === 'shower') {
+    g.add(box(w, 3, d, c, 0, 1.5, 0));
+    g.add(box(3, h, 3, '#b0bec5', 0, h/2, d/2-3));
+    g.add(box(18, 3, 18, '#b0bec5', 0, h, d/2-12));
   } else if (f.category === 'plant') {
     g.add(box(w*0.6, h*0.3, d*0.6, '#8d6e63', 0, h*0.15, 0));
     const leaves = new THREE.Mesh(new THREE.SphereGeometry(w*0.55, 16, 12), new THREE.MeshLambertMaterial({color:c}));
@@ -420,6 +444,11 @@ const headers = [];   // {mesh, y0}: wall pieces above doors/windows, follow the
 const glasses = [];   // {mesh, sill, top}
 const leafMat = new THREE.MeshLambertMaterial({color:'#b07a4a'}), frameMat = new THREE.MeshLambertMaterial({color:'#f2f2f2'});
 const glassMat = new THREE.MeshLambertMaterial({color:'#9fd3f5', transparent:true, opacity:0.35, depthWrite:false});
+const paperMat = new THREE.MeshLambertMaterial({color:'#f6f0df', transparent:true, opacity:0.88});
+const frostMat = new THREE.MeshLambertMaterial({color:'#e3edf2', transparent:true, opacity:0.75});
+const shojiMat = new THREE.MeshLambertMaterial({color:'#b5652b'}), cabMat = new THREE.MeshLambertMaterial({color:'#d39b5c'});
+const darkMat = new THREE.MeshLambertMaterial({color:'#222'});
+const scalable = [];   // built-ins that shrink with the wall-height slider
 function seg(o) {
   const dx = o.x1-o.x0, dy = o.y1-o.y0, L = Math.hypot(dx, dy), ux = dx/L, uy = dy/L;
   return {L, ux, uy, nx:-uy, ny:ux, ang:-Math.atan2(dy, dx)};
@@ -441,6 +470,39 @@ for (const o of OPEN) {
     leaf.children[0].position.set(w/2-8, 0, 3);
     // frame posts
     for (const [px, py] of [[o.x0, o.y0], [o.x1, o.y1]]) piece(4, o.top, o.t+2, frameMat, px, py, o.top/2, g.ang);
+  } else if (o.type === 'slide' || o.type === 'tvwall' || o.type === 'cabinet') {
+    const grp = new THREE.Group(); grp.position.set(mx-cx, 0, my-cy); grp.rotation.y = g.ang; openRoot.add(grp);
+    scalable.push({grp, top:o.top});
+    const add = (len, h, t, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), mat); m.position.set(x, y, z); m.castShadow = true; grp.add(m); };
+    const panelSet = (x0, len, n, y0, y1, style, depthOff) => {      // n sliding panels on two tracks between heights y0..y1
+      const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? frostMat : paperMat, wood = style === 'glass' ? leafMat : shojiMat;
+      for (let i = 0; i < n; i++) {
+        const px = x0 + len/n*(i+0.5), pz = depthOff + (i % 2 ? 2.5 : -2.5);
+        add(pw-2, ph-4, 1, face, px, y0+ph/2, pz);
+        for (const sx of [-1, 1]) add(3, ph, 3, wood, px+sx*(pw/2-1.5), y0+ph/2, pz);
+        for (const sy of [0, 1]) add(pw, 3, 3, wood, px, y0+1.5+sy*(ph-3), pz);
+        const nv = style === 'glass' ? 1 : 2, nh = style === 'glass' ? 3 : Math.max(2, Math.round(ph/45));
+        for (let k = 1; k <= nv; k++) add(1.5, ph, 2, wood, px-pw/2+pw*k/(nv+1), y0+ph/2, pz);
+        for (let k = 1; k <= nh; k++) add(pw, 1.5, 2, wood, px, y0+ph*k/(nh+1), pz);
+      }
+    };
+    if (o.type === 'slide') {
+      panelSet(-g.L/2, g.L, o.panels, 0, o.top, o.style, 0);
+      add(g.L, 6, o.t+4, shojiMat, 0, o.top+3, 0);                              // top track
+      head.visible = false; headers.pop(); headers.push({mesh:head, y0:o.top+6});
+    } else if (o.type === 'tvwall') {
+      add(g.L, o.low, o.t, cabMat, 0, o.low/2, 0);                              // low cabinet
+      add(g.L*0.42, o.low*0.62, 2, frostMat, -g.L*0.22, o.low*0.55, o.t/2+0.5);  // glass doors (living side)
+      add(g.L*0.3, o.low*0.62, 2, frostMat, g.L*0.33, o.low*0.55, o.t/2+0.5);
+      add(g.L*0.24, o.low*0.45, 1, darkMat, g.L*0.05, o.low+o.low*0.25, o.t/2-6); // TV
+      panelSet(-g.L/2, g.L, 6, o.low, o.top, 'shoji', 0);
+      add(g.L, 6, o.t, shojiMat, 0, o.top+3, 0);
+      head.visible = false; headers.pop(); headers.push({mesh:head, y0:o.top+6});
+    } else {
+      add(g.L, o.top, o.t, cabMat, 0, o.top/2, 0);
+      add(g.L*0.85, o.top*0.85, 2, frostMat, 0, o.top*0.5, o.t/2+0.5);
+      headers.pop(); headers.push({mesh:head, y0:o.top});
+    }
   } else {
     const gl = piece(g.L, 1, 2, glassMat, mx, my, 0, g.ang); gl.castShadow = false; glasses.push({mesh:gl, sill:o.sill, top:o.top});
     piece(g.L, 4, o.t+2, frameMat, mx, my, o.sill+2, g.ang);                   // sill rail
@@ -454,6 +516,7 @@ for (const o of OPEN) {
 }
 globalThis.__scaleOpenings = f => {
   const H = M.wallHeight*f;
+  for (const b of scalable) b.grp.scale.y = Math.min(1, H/(b.top+6));
   for (const h of headers) {
     if (h.rail) { h.mesh.visible = H >= h.y0+4; continue; }
     const len = H - h.y0; h.mesh.visible = len > 1; if (len > 1) { h.mesh.scale.y = len; h.mesh.position.y = h.y0 + len/2; }
@@ -542,7 +605,20 @@ for (const d of M.dims) {
 }
 if (document.getElementById('openPlan').checked) for (const o of OPEN) {
   const dx = o.x1-o.x0, dy = o.y1-o.y0, L = Math.hypot(dx, dy), ux = dx/L, uy = dy/L, nx = -uy, ny = ux;
-  if (o.type === 'door') {
+  if (o.type === 'slide' || o.type === 'tvwall' || o.type === 'cabinet') {
+    const t = o.t;
+    s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#fff" stroke-width="${Math.max(16, t+1)}"/>`;
+    if (o.type !== 'slide') s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#d39b5c" stroke-width="${t}"/>`;
+    if (o.type !== 'cabinet') {
+      const n = o.panels || 6, col = o.style === 'glass' ? '#8fb3c4' : '#b5652b';
+      for (let i = 0; i < n; i++) {
+        const k0 = i/n, k1 = (i+1)/n + 0.02, off = (i % 2 ? 1 : -1) * (o.type === 'slide' ? 3 : 0);
+        s += `<line x1="${o.x0+dx*k0+nx*off}" y1="${o.y0+dy*k0+ny*off}" x2="${o.x0+dx*Math.min(1,k1)+nx*off}" y2="${o.y0+dy*Math.min(1,k1)+ny*off}" stroke="${col}" stroke-width="3"/>`;
+      }
+    }
+    const lx = (o.x0+o.x1)/2 + (Math.abs(dy) > Math.abs(dx) ? 0 : 0), ly = (o.y0+o.y1)/2;
+    s += `<text x="${lx}" y="${ly + (Math.abs(dx) > Math.abs(dy) ? 22 : 4)}" font-size="11" fill="#8d4a1f" text-anchor="middle" ${Math.abs(dy) > Math.abs(dx) ? `transform="rotate(-90 ${lx} ${ly})"` : ''}>${o.name} ${Math.round(L)}</text>`;
+  } else if (o.type === 'door') {
     s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#fff" stroke-width="${o.t+1}"/>`;
     const hx = o.hinge === 'end' ? o.x1 : o.x0, hy = o.hinge === 'end' ? o.y1 : o.y0;
     const cxu = o.hinge === 'end' ? -ux : ux, cyu = o.hinge === 'end' ? -uy : uy;

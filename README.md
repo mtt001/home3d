@@ -16,6 +16,15 @@
 
 ## 門窗
 
-- `tools/export_openings.py docs/model.json`：把 v5 的門窗（位置在牆中心線上）寫進 `model.json`。
+- `tools/export_openings.py docs/model.json v6`：把該版本的門窗、拉門、和室隔間（電視櫃＋障子、玻璃展示櫃）和浴廁設備寫進 `model.json`。
 - 3D：門片（開 70°）、門框、門楣；窗框、玻璃、窗楣，會跟著牆高滑桿調整。平面圖：門的開啟弧線、窗的三線符號。
 - 家具清單有「↶ 復原」（也可按 ⌘Z）和「放回」：可以單獨恢復誤刪的掃描家具。
+
+## 更新流程（v6）
+
+```
+python3 ../明湖經典4F-C戶/工具/gen_sh3d_v6.py ../明湖經典4F-C戶/明湖經典4F-C戶_v6.sh3d   # 不會覆蓋舊檔
+python3 tools/export_model.py ../明湖經典4F-C戶/明湖經典4F-C戶_v6.sh3d docs/model.json v6
+python3 tools/export_furniture.py ../明湖經典4F-C戶/LiDAR掃描/openplan3d_20261213/plan.json docs/model.json 客廳掃描
+python3 tools/export_openings.py docs/model.json v6
+```

@@ -1,31 +1,70 @@
-"""Add doors and windows of model v5 to docs/model.json.
+"""Add doors, windows, built-ins and photo-based fixtures of a model version to docs/model.json.
 
-Usage: python3 tools/export_openings.py docs/model.json
-Positions are on the wall centre lines of 明湖經典4F-C戶_v5 (工具/gen_sh3d_v5.py): the door gaps and
-window sill walls there. Widths checked against the OpenPlan3D scan of 2026-12-13
-(front door 78, bathroom 67, kitchen 82 + 76, living-room window 246).
-side: +1 / -1 = which side of the wall (normal to the left / right of start->end, plan axes) a door swings into.
+Usage: python3 tools/export_openings.py docs/model.json v6
+Positions are on the wall centre lines of 明湖經典4F-C戶_<version> (工具/gen_sh3d_<version>.py).
+Widths checked against the OpenPlan3D scan of 2026-12-13 (front door 78, bathroom 67,
+kitchen 82 + 76, living-room window 246, 和室 shoji 351) and the owner's photos (照片03-15).
+
+Types:
+  door    hinged door; side +1/-1 = swing side (normal to the left/right of start->end, plan axes)
+  slide   sliding doors; style 'shoji' (wood + paper) or 'glass' (wood grid + frosted glass); panels = count
+  window  glass between sill and top; the wall below the sill exists in the model
+  tvwall  built-in low cabinet (height low) with shoji above it, up to top
+  cabinet tall built-in glass cabinet (height top)
+Fixtures (toilet, basin, shower) go into model["furniture"] with source '浴廁照片', so the page can restore them.
 """
 import json
+import math
 import sys
 
-OPENINGS = [
-    # doors: x0, y0, x1, y1 along the wall centre line; top = door height
+COMMON_DOORS = [
     {"type": "door", "name": "大門", "x0": 952.7, "y0": 562.6, "x1": 952.7, "y1": 641.0, "side": 1, "hinge": "start", "top": 210, "src": "LiDAR"},
-    {"type": "door", "name": "臥室2門", "x0": 520, "y0": 372.3, "x1": 593.5, "y1": 372.3, "side": -1, "hinge": "end", "top": 210, "src": "建築圖"},
     {"type": "door", "name": "浴廁門", "x0": 228.7, "y0": 433, "x1": 228.7, "y1": 500, "side": 1, "hinge": "start", "top": 210, "src": "LiDAR"},
-    {"type": "door", "name": "廚房門（東）", "x0": 375, "y0": 520.8, "x1": 451, "y1": 520.8, "side": 1, "hinge": "end", "top": 210, "src": "LiDAR"},
-    {"type": "door", "name": "廚房門（西）", "x0": 253.5, "y0": 520.8, "x1": 335.5, "y1": 520.8, "side": 1, "hinge": "start", "top": 210, "src": "LiDAR"},
     {"type": "door", "name": "臥室1門", "x0": 290, "y0": 287.5, "x1": 330, "y1": 287.5, "side": -1, "hinge": "end", "top": 210, "src": "建築圖"},
-    # windows: sill / top heights; the wall below the sill already exists in the model
+]
+WINDOWS = [
     {"type": "window", "name": "客廳臨街窗", "x0": 659.2, "y0": -7.3, "x1": 907.4, "y1": -7.3, "sill": 90, "top": 220, "src": "LiDAR"},
     {"type": "window", "name": "臥室1凸窗", "x0": 82, "y0": -73.5, "x1": 244, "y1": -73.5, "sill": 50, "top": 220, "src": "建築圖"},
 ]
 
-path = sys.argv[1]
+VERSIONS = {
+    "v5": COMMON_DOORS + WINDOWS + [
+        {"type": "door", "name": "臥室2門", "x0": 520, "y0": 372.3, "x1": 593.5, "y1": 372.3, "side": -1, "hinge": "end", "top": 210, "src": "建築圖"},
+        {"type": "door", "name": "廚房門（東）", "x0": 375, "y0": 520.8, "x1": 451, "y1": 520.8, "side": 1, "hinge": "end", "top": 210, "src": "LiDAR"},
+        {"type": "door", "name": "廚房門（西）", "x0": 253.5, "y0": 520.8, "x1": 335.5, "y1": 520.8, "side": 1, "hinge": "start", "top": 210, "src": "LiDAR"},
+    ],
+    "v6": COMMON_DOORS + WINDOWS + [
+        {"type": "slide", "style": "shoji", "name": "和室障子拉門", "x0": 345, "y0": 372.3, "x1": 593.5, "y1": 372.3, "panels": 6, "top": 262, "src": "LiDAR＋照片"},
+        {"type": "tvwall", "name": "和室電視櫃＋障子", "x0": 593.4, "y0": 379.8, "x1": 593.4, "y1": 62, "low": 105, "top": 262, "t": 30, "src": "照片"},
+        {"type": "cabinet", "name": "玻璃展示櫃", "x0": 593.4, "y0": 62, "x1": 593.4, "y1": 0, "top": 262, "t": 30, "src": "照片"},
+        {"type": "slide", "style": "glass", "name": "廚房霧玻璃拉門（東）", "x0": 375, "y0": 520.8, "x1": 451, "y1": 520.8, "panels": 2, "top": 210, "src": "LiDAR＋照片"},
+        {"type": "slide", "style": "glass", "name": "廚房霧玻璃拉門（西）", "x0": 253.5, "y0": 520.8, "x1": 335.5, "y1": 520.8, "panels": 2, "top": 210, "src": "LiDAR＋照片"},
+        {"type": "window", "name": "和室窗（推估）", "x0": 440, "y0": -7.5, "x1": 560, "y1": -7.5, "sill": 90, "top": 210, "src": "照片推估"},
+        {"type": "window", "name": "浴廁窗", "x0": 59.5, "y0": 365, "x1": 59.5, "y1": 445, "sill": 130, "top": 200, "src": "照片"},
+    ],
+}
+
+# bathroom fixtures (photo 07): basin under the window, toilet to its left (south), shower in the north corner.
+# angle pi/2: width runs along +Y; the item's back (+depth side) faces the west wall.
+FIXTURES = {
+    "v6": [
+        {"category": "basin", "name": "洗臉盆", "x": 88, "y": 405, "w": 52, "d": 42, "h": 85},
+        {"category": "toilet", "name": "馬桶", "x": 102, "y": 468, "w": 40, "d": 70, "h": 75},
+        {"category": "shower", "name": "淋浴區", "x": 117, "y": 342, "w": 90, "d": 100, "h": 200},
+    ],
+}
+
+# scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
+BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}}
+
+path, version = sys.argv[1], sys.argv[2]
 model = json.load(open(path, encoding="utf-8"))
-model["openings"] = [dict(o, t=15) for o in OPENINGS]
+model["openings"] = [dict({"t": 15}, **o) for o in VERSIONS[version]]
+fx = [dict(f, id=f"浴廁-{i + 1}", angle=round(math.pi / 2, 4), source="浴廁照片") for i, f in enumerate(FIXTURES.get(version, []))]
+model["furniture"] = [f for f in model.get("furniture", []) if f.get("source") != "浴廁照片"
+                      and f["id"] not in BUILTIN_DUPES.get(version, set())] + fx
 json.dump(model, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-for o in OPENINGS:
-    w = abs(o["x1"] - o["x0"]) + abs(o["y1"] - o["y0"])
-    print(o["type"], o["name"], f"{w:.0f} cm", o["src"])
+for o in model["openings"]:
+    print(o["type"], o["name"], f"{abs(o['x1'] - o['x0']) + abs(o['y1'] - o['y0']):.0f} cm", o["src"])
+for f in fx:
+    print("fixture", f["name"])
