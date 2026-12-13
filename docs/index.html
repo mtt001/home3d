@@ -128,7 +128,7 @@
       <span class="exterior-control" role="group" aria-label="外牆顯示">
         <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
       </span>
-      <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button>
+      <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bsite">基地</button>
     </div>
     <div class="furn" id="furnBox">
       <div class="frow"><button id="fUndo">↶ 復原上一步</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button>
@@ -151,6 +151,7 @@
     <table id="areas"><thead><tr><th>空間</th><th>來源</th><th class="n">m²</th><th class="n">坪</th></tr></thead><tbody></tbody></table>
     <div class="notes">
       <ul>
+        <li><b>基地與道路依據</b>：基地界址取地籍圖第2圖、基地輪廓參照基地圖第3頁；建築與出入口依建築圖第7頁壹層、第8頁夾層、第10頁四樓及第6頁地下一層。路寬依提供尺寸採北/西側約800 cm、南側約2000 cm；西側圓角R481.4、東北缺角及車道口按所給座標重建。基地鋪面轉角、路面標線、人行穿越、坡道斜率/地下可見段、護牆與截水均為模型推估；坡道淨寬約430 cm，未標示高程細節為示意。</li>
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
@@ -179,6 +180,7 @@ import {buildGarden} from './garden.js';
 import {buildLowerFloors} from './lower_floors.js';
 import {buildOffice} from './office.js';
 import {buildTrees} from './trees.js';
+import {buildSite} from './site.js';
 import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from './r1_door.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
@@ -1682,10 +1684,18 @@ function addLivingStreetView() {
   }
   // The photographed blind is modeled open; the right-hand curtain stays editable furniture.
   // Model the full yard in its own cm-scale coordinate system.
-  const floorY=-990, courtyardZ=outsideZ-1150;
-  globalThis.__windowViewTarget={x:centerX,y:floorY+700,z:courtyardZ};
-  const yard=new THREE.Group(); yard.position.set(centerX,floorY,courtyardZ); openRoot.add(yard);
-  buildGarden(THREE,yard); buildOffice(THREE,yard); buildTrees(THREE,yard);
+  const floorY=-990;
+  globalThis.__windowViewTarget={x:1050-cx,y:floorY+700,z:-1000-cy};
+  const yard=new THREE.Group(); yard.name='Site · shared plan coordinates'; yard.position.set(-cx,floorY,-cy); openRoot.add(yard);
+  buildSite(THREE,yard); buildGarden(THREE,yard);
+  const officeStart=yard.children.length;
+  buildOffice(THREE,yard);
+  const officeAssembly=new THREE.Group(); officeAssembly.name='管理室（依基地位置旋轉配置）';
+  for (const part of yard.children.slice(officeStart)) { yard.remove(part); officeAssembly.add(part); }
+  // Turn the west-facing elevation toward the west lane and center it in the
+  // approximate E-room zone: x=0..425, z=-1620..-1332.
+  officeAssembly.position.set(-325.5,0,-1611); officeAssembly.rotation.y=Math.PI/2; yard.add(officeAssembly);
+  buildTrees(THREE,yard);
 }
 addLivingStreetView();
 globalThis.__scaleOpenings = f => {
@@ -1725,14 +1735,22 @@ function view(kind) {
   // fit the whole unit: narrow (portrait phone) screens need the camera further back
   const k = Math.max(1, 1.05 / Math.max(camera.aspect, 0.3));
   if (kind === 'window') {
+    controls.maxDistance=4000;
     const o=OPEN.find(x=>x.name==='客廳臨街窗');
     const x=(o.x0+o.x1)/2-cx, z=o.y0-cy, courtyardZ=globalThis.__windowViewTarget?.z??(z-1150);
     camera.position.set(x+55,150,z+18); controls.target.set(x+65,-85,courtyardZ); controls.update(); return;
   }
   if (kind === 'garden') {
-    const x=globalThis.__windowViewTarget?.x??0, z=globalThis.__windowViewTarget?.z??-1150;
-    camera.position.set(x+350,-385,z-2180); controls.target.set(x-60,-795,z-515); controls.update(); return;
+    const x=212-cx, z=-1477-cy;
+    controls.maxDistance=10000;
+    camera.position.set(x-1250,-720,z+650); controls.target.set(950-cx,-900,-120-cy); controls.update(); return;
   }
+  if (kind === 'site') {
+    controls.maxDistance=14000;
+    const x=1226-cx, z=(-325)-cy;
+    camera.position.set(x,6600,z+1); controls.target.set(x,-990,z); controls.update(); return;
+  }
+  controls.maxDistance=4000;
   if (kind === 'top') { camera.position.set(0, 1500*k, 1); }
   else { camera.position.set(-120*k, 1350*k, 820*k); }
   controls.target.set(0,0,0); controls.update();
@@ -1809,6 +1827,7 @@ document.getElementById('top').onclick = () => view('top');
 document.getElementById('iso').onclick = () => view('iso');
 document.getElementById('bwindow').onclick = () => view('window');
 document.getElementById('bgarden').onclick = () => view('garden');
+document.getElementById('bsite').onclick = () => view('site');
 const tvButton=document.getElementById('btv');
 let tvPlaying=true;
 tvButton.onclick=()=>{tvPlaying=!tvPlaying;tvProgram.setPlaying(tvPlaying);tvButton.textContent=tvPlaying?'⏸':'▶';tvButton.title=tvPlaying?'暫停電視節目':'播放電視節目';tvButton.setAttribute('aria-label',tvButton.title);tvButton.setAttribute('aria-pressed',String(tvPlaying));};
