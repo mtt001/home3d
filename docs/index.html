@@ -137,7 +137,7 @@
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
-        <li>門窗（v7）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門通往後陽台（照片推估）；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室為電視櫃＋障子隔間（照片）；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁（洗臉盆、馬桶、淋浴區）、廚房（地櫃 3 段、水槽、瓦斯爐＋排油煙機、吊櫃 2 段、冰箱、高櫃、活動鐵架）、後陽台（外推窗＋採光罩、洗衣機、瓦斯熱水器、曬衣架、層架）依照片大致擺放，每件都是獨立物件，可在家具清單調整。虛線框＝吊掛在牆上的物件。</li>
+        <li>門窗（v7）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門通往後陽台（照片推估）；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室對客廳為電視櫃＋上方 3 片木拉門（照片＋屋主）；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁（洗臉盆、馬桶、淋浴區）、廚房（地櫃 3 段、水槽、瓦斯爐＋排油煙機、吊櫃 2 段、冰箱、高櫃、活動鐵架）、後陽台（外推窗＋採光罩、洗衣機、瓦斯熱水器、曬衣架、層架）依照片大致擺放，每件都是獨立物件，可在家具清單調整。虛線框＝吊掛在牆上的物件。</li>
       </ul>
     </div>
   </div>
@@ -505,7 +505,7 @@ const glassMat = new THREE.MeshLambertMaterial({color:'#9fd3f5', transparent:tru
 const paperMat = new THREE.MeshLambertMaterial({color:'#f6f0df', transparent:true, opacity:0.88});
 const frostMat = new THREE.MeshLambertMaterial({color:'#e3edf2', transparent:true, opacity:0.75});
 const shojiMat = new THREE.MeshLambertMaterial({color:'#b5652b'}), cabMat = new THREE.MeshLambertMaterial({color:'#d39b5c'});
-const darkMat = new THREE.MeshLambertMaterial({color:'#222'});
+const darkMat = new THREE.MeshLambertMaterial({color:'#222'}), woodPanelMat = new THREE.MeshLambertMaterial({color:'#c98a4b'});
 const scalable = [];   // built-ins that shrink with the wall-height slider
 function seg(o) {
   const dx = o.x1-o.x0, dy = o.y1-o.y0, L = Math.hypot(dx, dy), ux = dx/L, uy = dy/L;
@@ -550,13 +550,13 @@ for (const o of OPEN) {
     scalable.push({grp, top:o.top});
     const add = (len, h, t, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), mat); m.position.set(x, y, z); m.castShadow = true; grp.add(m); };
     const panelSet = (x0, len, n, y0, y1, style, depthOff, slid = []) => {   // n sliding panels on two tracks between heights y0..y1
-      const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? frostMat : paperMat, wood = style === 'glass' ? leafMat : shojiMat;
+      const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? frostMat : style === 'wood' ? woodPanelMat : paperMat, wood = style === 'glass' ? leafMat : shojiMat;
       for (let i = 0; i < n; i++) {
         const px = x0 + len/n*(i+0.5-(slid.includes(i) ? 0.96 : 0)), pz = depthOff + (i % 2 ? 2.5 : -2.5);
         add(pw-2, ph-4, 1, face, px, y0+ph/2, pz);
         for (const sx of [-1, 1]) add(3, ph, 3, wood, px+sx*(pw/2-1.5), y0+ph/2, pz);
         for (const sy of [0, 1]) add(pw, 3, 3, wood, px, y0+1.5+sy*(ph-3), pz);
-        const nv = style === 'glass' ? 1 : 2, nh = style === 'glass' ? 3 : Math.max(2, Math.round(ph/45));
+        const nv = style === 'glass' ? 1 : style === 'wood' ? 0 : 2, nh = style === 'glass' ? 3 : style === 'wood' ? 1 : Math.max(2, Math.round(ph/45));
         for (let k = 1; k <= nv; k++) add(1.5, ph, 2, wood, px-pw/2+pw*k/(nv+1), y0+ph/2, pz);
         for (let k = 1; k <= nh; k++) add(pw, 1.5, 2, wood, px, y0+ph*k/(nh+1), pz);
       }
@@ -570,7 +570,7 @@ for (const o of OPEN) {
       add(g.L*0.42, o.low*0.62, 2, frostMat, -g.L*0.22, o.low*0.55, o.t/2+0.5);  // glass doors (living side)
       add(g.L*0.3, o.low*0.62, 2, frostMat, g.L*0.33, o.low*0.55, o.t/2+0.5);
       add(g.L*0.24, o.low*0.45, 1, darkMat, g.L*0.05, o.low+o.low*0.25, o.t/2-6); // TV
-      panelSet(-g.L/2, g.L, 6, o.low, o.top, 'shoji', 0);
+      panelSet(-g.L/2, g.L, o.panels || 3, o.low, o.top, o.style || 'wood', 0);
       add(g.L, 6, o.t, shojiMat, 0, o.top+3, 0);
       head.visible = false; headers.pop(); headers.push({mesh:head, y0:o.top+6});
     } else {
@@ -690,9 +690,9 @@ if (document.getElementById('openPlan').checked) for (const o of OPEN) {
     s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#fff" stroke-width="${Math.max(16, t+1)}"/>`;
     if (o.type !== 'slide') s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#d39b5c" stroke-width="${t}"/>`;
     if (o.type !== 'cabinet') {
-      const n = o.panels || 6, col = o.style === 'glass' ? '#8fb3c4' : '#b5652b';
+      const n = o.panels || 6, col = o.style === 'glass' ? '#8fb3c4' : '#b5652b', off0 = o.type === 'tvwall' ? 3 : 0;
       for (let i = 0; i < n; i++) {
-        const sh = (o.slid || []).includes(i) ? -0.96/n : 0, k0 = Math.max(0, i/n + sh), k1 = (i+1)/n + 0.02 + sh, off = (i % 2 ? 1 : -1) * (o.type === 'slide' ? 3 : 0);
+        const sh = (o.slid || []).includes(i) ? -0.96/n : 0, k0 = Math.max(0, i/n + sh), k1 = (i+1)/n + 0.02 + sh, off = (i % 2 ? 1 : -1) * (o.type === 'slide' ? 3 : off0);
         s += `<line x1="${o.x0+dx*k0+nx*off}" y1="${o.y0+dy*k0+ny*off}" x2="${o.x0+dx*Math.min(1,k1)+nx*off}" y2="${o.y0+dy*Math.min(1,k1)+ny*off}" stroke="${col}" stroke-width="3"/>`;
       }
     }

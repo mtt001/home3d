@@ -35,7 +35,7 @@ VERSIONS = {
     ],
     "v6": COMMON_DOORS + WINDOWS + [
         {"type": "slide", "style": "shoji", "name": "和室障子拉門", "x0": 345, "y0": 372.3, "x1": 593.5, "y1": 372.3, "panels": 6, "top": 262, "src": "LiDAR＋照片"},
-        {"type": "tvwall", "name": "和室電視櫃＋障子", "x0": 593.4, "y0": 379.8, "x1": 593.4, "y1": 62, "low": 105, "top": 262, "t": 30, "src": "照片"},
+        {"type": "tvwall", "name": "和室電視櫃＋木拉門", "x0": 593.4, "y0": 379.8, "x1": 593.4, "y1": 62, "low": 105, "top": 262, "t": 30, "panels": 3, "style": "wood", "src": "照片＋屋主"},
         {"type": "cabinet", "name": "玻璃展示櫃", "x0": 593.4, "y0": 62, "x1": 593.4, "y1": 0, "top": 262, "t": 30, "src": "照片"},
         {"type": "slide", "style": "glass", "name": "廚房霧玻璃拉門（東）", "x0": 375, "y0": 520.8, "x1": 451, "y1": 520.8, "panels": 2, "top": 210, "src": "LiDAR＋照片"},
         {"type": "slide", "style": "glass", "name": "廚房霧玻璃拉門（西）", "x0": 253.5, "y0": 520.8, "x1": 335.5, "y1": 520.8, "panels": 2, "top": 210, "src": "LiDAR＋照片"},
