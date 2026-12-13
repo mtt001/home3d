@@ -63,6 +63,8 @@
   .furn li.sel { background:#dbe6fb; }
   .furn li .nm { flex:1; cursor:pointer; }
   .furn li button { border:none; background:none; font-size:15px; cursor:pointer; }
+  .furn li.gone button { font-size:13px; color:var(--accent); border:1px solid var(--line); border-radius:8px; padding:3px 8px; background:#fff; }
+  .frow button:disabled { opacity:.4; }
   .seltools { position:absolute; left:50%; transform:translateX(-50%); top:10px; display:flex; gap:6px; align-items:center;
     background:#ffffffee; border-radius:14px; padding:6px 8px; box-shadow:0 2px 8px #0003; font-size:14px; }
   .seltools[hidden] { display:none; }
@@ -108,13 +110,14 @@
       <label>牆高 <input id="wh" type="range" min="20" max="100" value="70"> <span id="whv">70%</span></label>
       <label><input id="lbl" type="checkbox" checked> 房間名稱</label>
       <label><input id="furnAll" type="checkbox" checked> 家具</label>
+      <label><input id="openAll" type="checkbox" checked> 門窗</label>
       <button id="top">俯視</button><button id="iso">鳥瞰</button>
     </div>
     <div class="furn" id="furnBox">
       <div class="frow"><b>家具</b><span class="dim">點一下選取，拖曳移動；選取後可旋轉、複製、移除。版面自動存在這台裝置。</span></div>
       <div class="frow cat" id="catalog"></div>
       <ul id="furnList"></ul>
-      <div class="frow"><button id="fReset">重設為掃描家具</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button>
+      <div class="frow"><button id="fUndo">↶ 復原</button><button id="fReset">重設為掃描家具</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button>
         <label class="btn">匯入<input id="fImport" type="file" accept="application/json" hidden></label></div>
     </div>
     <div class="hint">手機／iPad：拖曳家具＝移動，拖曳空白處＝旋轉，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
@@ -123,7 +126,7 @@
 
 <section id="tplan">
   <div class="card" id="plan"></div>
-  <div class="hint" style="padding-top:8px"><label><input id="furnPlan" type="checkbox" checked> 顯示家具</label>　單位 cm。粗線＝牆，灰色細牆＝矮牆（陽台女兒牆、窗台）。紅色尺寸線為主要尺寸。</div>
+  <div class="hint" style="padding-top:8px"><label><input id="openPlan" type="checkbox" checked> 顯示門窗</label>　<label><input id="furnPlan" type="checkbox" checked> 顯示家具</label>　單位 cm。粗線＝牆，灰色細牆＝矮牆（陽台女兒牆、窗台）。紅色尺寸線為主要尺寸。</div>
 </section>
 
 <section id="tdata">
@@ -134,7 +137,7 @@
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
-        <li>門窗、家具尚未放入。</li>
+        <li>門窗：大門 78、浴廁門 67、廚房兩門 82／76、客廳臨街窗 246 依 LiDAR；臥室門與凸窗依建築圖。臥室其他窗戶待掃描。</li>
       </ul>
     </div>
   </div>
@@ -209,7 +212,7 @@ for (const w of M.walls) {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.userData.h = w.h; scene.add(mesh); wallMeshes.push(mesh);
 }
-function setWallScale(f) { for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } }
+function setWallScale(f) { for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } globalThis.__scaleOpenings?.(f); }
 setWallScale(0.7);
 
 const labels = [];
@@ -246,6 +249,7 @@ const scanItems = () => (M.furniture || []).map(f => ({...f, visible:true}));
 let items;
 try { items = JSON.parse(localStorage.getItem(STORE)) || scanItems(); } catch (e) { items = scanItems(); }
 let nextId = 1 + items.reduce((m, f) => Math.max(m, +(String(f.id).match(/(\d+)$/)||[0,0])[1]), 0);
+const hist = []; let lastSnap = null;
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch (e) {} };
 
 function box(w, h, d, color, x, y, z, opts={}) {
@@ -304,6 +308,13 @@ function refresh() {
       <span class="sw" style="background:${FCOL[f.category]||'#9e9e9e'}"></span>
       <span class="nm">${f.name} <span class="dim">${Math.round(f.w)}×${Math.round(f.d)}×${Math.round(f.h)}${f.source?'':'・新增'}</span></span>
       <button data-a="del" title="移除">🗑</button></li>`).join('') || '<li class="dim">（沒有家具，從上面的目錄加入）</li>';
+  const gone = scanItems().filter(sf => !items.some(f => f.id === sf.id));
+  if (gone.length) furnList.innerHTML += `<li class="dim" style="grid-column:1/-1">已移除的掃描家具（按「放回」恢復原位）：</li>` +
+    gone.map(f => `<li class="gone" data-gone="${f.id}"><span class="sw" style="background:${FCOL[f.category]||'#9e9e9e'};opacity:.5"></span>
+      <span class="nm dim">${f.name} ${Math.round(f.w)}×${Math.round(f.d)}×${Math.round(f.h)}</span><button data-a="restore" title="放回">↩︎ 放回</button></li>`).join('');
+  const snap = JSON.stringify(items);
+  if (snap !== lastSnap) { if (lastSnap !== null) hist.push(lastSnap); if (hist.length > 50) hist.shift(); lastSnap = snap; }
+  document.getElementById('fUndo').disabled = !hist.length;
   const vis = items.filter(f => f.visible).length;
   furnAll.checked = vis > 0; furnAll.indeterminate = vis > 0 && vis < items.length;
   const f = items.find(f => f.id === selected);
@@ -327,6 +338,11 @@ document.getElementById('catalog').innerHTML = '<span class="dim">加入：</spa
   CATALOG.map((c, i) => `<button data-i="${i}"><span class="sw" style="background:${FCOL[c.category]}"></span>${c.name}</button>`).join('');
 document.getElementById('catalog').onclick = e => { const b = e.target.closest('button'); if (b) addItem(CATALOG[+b.dataset.i]); };
 furnList.addEventListener('click', e => {
+  const g = e.target.closest('li[data-gone]');
+  if (g && e.target.closest('button[data-a=restore]')) {
+    const f = scanItems().find(f => f.id === g.dataset.gone); items.push(f);
+    const grp = makeFurniture(f); grp.userData.id = f.id; furnRoot.add(grp); groups.set(f.id, grp); place(f); return select(f.id);
+  }
   const li = e.target.closest('li[data-id]'); if (!li) return; const id = li.dataset.id, f = items.find(f => f.id === id);
   if (e.target.matches('input')) { f.visible = e.target.checked; place(f); refresh(); }
   else if (e.target.closest('button[data-a=del]')) removeItem(id);
@@ -343,6 +359,9 @@ selTools.addEventListener('click', e => {
     items.push(n); const g = makeFurniture(n); g.userData.id = n.id; furnRoot.add(g); groups.set(n.id, g); place(n); return select(n.id); }
   place(f); refresh();
 });
+function undo() { if (!hist.length) return; items = JSON.parse(hist.pop()); lastSnap = JSON.stringify(items); selected = null; buildAll(); }
+document.getElementById('fUndo').onclick = undo;
+addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); } });
 document.getElementById('fReset').onclick = () => { if (confirm('把家具重設為掃描到的位置？目前的調整會被取代。')) { items = scanItems(); selected = null; buildAll(); } };
 document.getElementById('fClear').onclick = () => { if (confirm('移除全部家具？（可再按「重設為掃描家具」找回）')) { items = []; selected = null; buildAll(); } };
 document.getElementById('fExport').onclick = () => {
@@ -393,6 +412,56 @@ canvas.addEventListener('pointerup', e => {
   if (downAt && Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]) < 5 && selected && !hitFurniture(e)) select(null);
   downAt = null;
 });
+
+// ---------- doors & windows ----------
+const OPEN = M.openings || [];
+const openRoot = new THREE.Group(); scene.add(openRoot);
+const headers = [];   // {mesh, y0}: wall pieces above doors/windows, follow the wall-height slider
+const glasses = [];   // {mesh, sill, top}
+const leafMat = new THREE.MeshLambertMaterial({color:'#b07a4a'}), frameMat = new THREE.MeshLambertMaterial({color:'#f2f2f2'});
+const glassMat = new THREE.MeshLambertMaterial({color:'#9fd3f5', transparent:true, opacity:0.35, depthWrite:false});
+function seg(o) {
+  const dx = o.x1-o.x0, dy = o.y1-o.y0, L = Math.hypot(dx, dy), ux = dx/L, uy = dy/L;
+  return {L, ux, uy, nx:-uy, ny:ux, ang:-Math.atan2(dy, dx)};
+}
+function piece(len, h, t, mat, px, py, y, ang) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), mat);
+  m.position.set(px-cx, y, py-cy); m.rotation.y = ang; m.castShadow = true; m.receiveShadow = true; openRoot.add(m); return m;
+}
+for (const o of OPEN) {
+  const g = seg(o), mx = (o.x0+o.x1)/2, my = (o.y0+o.y1)/2, H0 = M.wallHeight;
+  const head = piece(g.L, 1, o.t, wallMat, mx, my, 0, g.ang); headers.push({mesh:head, y0:o.top});
+  if (o.type === 'door') {
+    const hx = o.hinge === 'end' ? o.x1 : o.x0, hy = o.hinge === 'end' ? o.y1 : o.y0;
+    const dx = o.hinge === 'end' ? -g.ux : g.ux, dy = o.hinge === 'end' ? -g.uy : g.uy;
+    const th = 70*Math.PI/180, w = g.L - 4;
+    const ex = dx*Math.cos(th) + o.side*g.nx*Math.sin(th), ey = dy*Math.cos(th) + o.side*g.ny*Math.sin(th);
+    const leaf = piece(w, o.top-5, 4, leafMat, hx+ex*w/2, hy+ey*w/2, (o.top-5)/2, -Math.atan2(ey, ex));
+    leaf.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), frameMat), {}));
+    leaf.children[0].position.set(w/2-8, 0, 3);
+    // frame posts
+    for (const [px, py] of [[o.x0, o.y0], [o.x1, o.y1]]) piece(4, o.top, o.t+2, frameMat, px, py, o.top/2, g.ang);
+  } else {
+    const gl = piece(g.L, 1, 2, glassMat, mx, my, 0, g.ang); gl.castShadow = false; glasses.push({mesh:gl, sill:o.sill, top:o.top});
+    piece(g.L, 4, o.t+2, frameMat, mx, my, o.sill+2, g.ang);                   // sill rail
+    const top = piece(g.L, 4, o.t+2, frameMat, mx, my, o.top-2, g.ang); headers.push({mesh:top, y0:o.top-4, rail:true});
+    const n = Math.max(1, Math.round(g.L/90));                               // mullions about every 90 cm
+    for (let i = 0; i <= n; i++) {
+      const k = i/n, px = o.x0+(o.x1-o.x0)*k, py = o.y0+(o.y1-o.y0)*k;
+      const mul = piece(4, 1, o.t+2, frameMat, px, py, 0, g.ang); glasses.push({mesh:mul, sill:o.sill, top:o.top});
+    }
+  }
+}
+globalThis.__scaleOpenings = f => {
+  const H = M.wallHeight*f;
+  for (const h of headers) {
+    if (h.rail) { h.mesh.visible = H >= h.y0+4; continue; }
+    const len = H - h.y0; h.mesh.visible = len > 1; if (len > 1) { h.mesh.scale.y = len; h.mesh.position.y = h.y0 + len/2; }
+  }
+  for (const gl of glasses) { const t = Math.min(gl.top, H) - gl.sill; gl.mesh.visible = t > 1; if (t > 1) { gl.mesh.scale.y = t; gl.mesh.position.y = gl.sill + t/2; } }
+};
+globalThis.__scaleOpenings(document.getElementById('wh').value/100);
+document.getElementById('openAll').onchange = e => { openRoot.visible = e.target.checked; };
 
 function view(kind) {
   // fit the whole unit: narrow (portrait phone) screens need the camera further back
@@ -471,6 +540,24 @@ for (const d of M.dims) {
   s += v ? `<text x="${mx-8}" y="${my}" font-size="16" fill="#c0392b" text-anchor="middle" transform="rotate(-90 ${mx-8} ${my})">${Math.round(L)}</text>`
          : `<text x="${mx}" y="${my-8}" font-size="16" fill="#c0392b" text-anchor="middle">${Math.round(L)}</text>`;
 }
+if (document.getElementById('openPlan').checked) for (const o of OPEN) {
+  const dx = o.x1-o.x0, dy = o.y1-o.y0, L = Math.hypot(dx, dy), ux = dx/L, uy = dy/L, nx = -uy, ny = ux;
+  if (o.type === 'door') {
+    s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#fff" stroke-width="${o.t+1}"/>`;
+    const hx = o.hinge === 'end' ? o.x1 : o.x0, hy = o.hinge === 'end' ? o.y1 : o.y0;
+    const cxu = o.hinge === 'end' ? -ux : ux, cyu = o.hinge === 'end' ? -uy : uy;
+    const ox = hx + o.side*nx*L, oy = hy + o.side*ny*L;
+    let arc = ''; for (let i = 0; i <= 18; i++) { const t = i/18*Math.PI/2;
+      arc += `${hx + L*(cxu*Math.cos(t) + o.side*nx*Math.sin(t))},${hy + L*(cyu*Math.cos(t) + o.side*ny*Math.sin(t))} `; }
+    s += `<polyline points="${arc}" fill="none" stroke="#b07a4a" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    s += `<line x1="${hx}" y1="${hy}" x2="${ox}" y2="${oy}" stroke="#b07a4a" stroke-width="4"/>`;
+    s += `<text x="${(o.x0+o.x1)/2 + o.side*nx*(L*0.55)}" y="${(o.y0+o.y1)/2 + o.side*ny*(L*0.55)+4}" font-size="11" fill="#8d5a2b" text-anchor="middle">${Math.round(L)}</text>`;
+  } else {
+    s += `<line x1="${o.x0}" y1="${o.y0}" x2="${o.x1}" y2="${o.y1}" stroke="#fff" stroke-width="${o.t+1}"/>`;
+    for (const k of [-1, 0, 1]) s += `<line x1="${o.x0+nx*k*o.t/2.5}" y1="${o.y0+ny*k*o.t/2.5}" x2="${o.x1+nx*k*o.t/2.5}" y2="${o.y1+ny*k*o.t/2.5}" stroke="#3b8fd9" stroke-width="${k?1.5:2.5}"/>`;
+    s += `<text x="${(o.x0+o.x1)/2}" y="${(o.y0+o.y1)/2 - 14}" font-size="12" fill="#2b6cb0" text-anchor="middle">${o.name} ${Math.round(L)}</text>`;
+  }
+}
 if (document.getElementById('furnPlan').checked) for (const f of items) {
   if (!f.visible) continue;
   const deg = f.angle*180/Math.PI;
@@ -482,6 +569,7 @@ s += `<text x="${minX-pad+14}" y="${minY-pad+30}" font-size="18" fill="#666">↑
 document.getElementById('plan').innerHTML = s;
 }
 document.getElementById('furnPlan').onchange = drawPlan;
+document.getElementById('openPlan').onchange = drawPlan;
 buildAll();
 
 // ---------- area table ----------
