@@ -46,6 +46,8 @@
   .shadow-control { display:inline-flex; gap:4px; align-items:center; }
   .shadow-control button { min-height:44px; touch-action:manipulation; }
   .shadow-control button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .exterior-control button { min-height:44px; touch-action:manipulation; }
+  .exterior-control button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
   .hint { color:var(--mute); font-size:12px; padding:0 14px 10px; }
   #plan svg { width:100%; height:auto; display:block; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
@@ -122,6 +124,9 @@
       <label><input id="openAll" type="checkbox" checked> 門窗</label>
       <span class="shadow-control" role="group" aria-label="3D 陰影">
         <button id="shadowToggle" type="button" aria-pressed="false" title="陰影：關">陰影：關</button>
+      </span>
+      <span class="exterior-control" role="group" aria-label="外牆顯示">
+        <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
       </span>
       <button id="top">俯視</button><button id="iso">鳥瞰</button>
     </div>
@@ -252,6 +257,32 @@ for (const finish of (M.floorFinishes || [])) {
 const wallMat = new THREE.MeshLambertMaterial({color:'#fbfaf7'});
 const lowMat = new THREE.MeshLambertMaterial({color:'#c9ced6'});
 const wallMeshes = [];
+const exteriorOpeningHeaders = [];
+function pointInRoom(x, y) {
+  return M.rooms.some(room => {
+    let inside = false;
+    for (let i=0,j=room.points.length-1;i<room.points.length;j=i++) {
+      const [xi,yi]=room.points[i], [xj,yj]=room.points[j];
+      if ((yi>y)!==(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) inside=!inside;
+    }
+    return inside;
+  });
+}
+function isExteriorWall(w) {
+  const dx=w.x1-w.x0, dy=w.y1-w.y0, length=Math.hypot(dx,dy);
+  if (length < Math.max(20,w.t*2)) return false;
+  const nx=-dy/length, ny=dx/length, mx=(w.x0+w.x1)/2, my=(w.y0+w.y1)/2;
+  const offset=Math.max(20,w.t+5);
+  const samples=Math.max(3,Math.ceil(length/40));
+  let positive=0, negative=0;
+  for (let i=0;i<samples;i++) {
+    const along=(i+0.5)/samples-0.5, x=mx+dx*along, y=my+dy*along;
+    if (pointInRoom(x+nx*offset,y+ny*offset)) positive++;
+    if (pointInRoom(x-nx*offset,y-ny*offset)) negative++;
+  }
+  const p=positive/samples, n=negative/samples;
+  return (p>=0.5&&n<0.25)||(n>=0.5&&p<0.25);
+}
 for (const w of M.walls) {
   const dx=w.x1-w.x0, dy=w.y1-w.y0, L=Math.hypot(dx,dy); if (L < 1) continue;
   const geo = new THREE.BoxGeometry(L + w.t*0.0, 1, w.t);
@@ -259,17 +290,17 @@ for (const w of M.walls) {
   mesh.position.set((w.x0+w.x1)/2-cx, 0, (w.y0+w.y1)/2-cy);
   mesh.rotation.y = -Math.atan2(dy, dx);
   mesh.castShadow = mesh.receiveShadow = true;
-  mesh.userData.h = w.h; scene.add(mesh); wallMeshes.push(mesh);
+  mesh.userData.h = w.h; mesh.userData.exterior = isExteriorWall(w); scene.add(mesh); wallMeshes.push(mesh);
 }
 function setWallScale(f) { globalThis.__wallF = f; globalThis.__refitFurn?.(); for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } globalThis.__scaleOpenings?.(f); }
 // Extend the existing L-wall pier from x=659.2 to x=668, forming the narrow
 // room-facing return without covering the window glass. Treat it as wall.
 const pierExtension = new THREE.Mesh(new THREE.BoxGeometry(8.8,1,27),wallMat);
 pierExtension.position.set((659.2+668)/2-cx,0,(35+62)/2-cy);
-pierExtension.castShadow=pierExtension.receiveShadow=true; pierExtension.userData.h=M.wallHeight; scene.add(pierExtension); wallMeshes.push(pierExtension);
+pierExtension.castShadow=pierExtension.receiveShadow=true; pierExtension.userData.h=M.wallHeight; pierExtension.userData.exterior=true; scene.add(pierExtension); wallMeshes.push(pierExtension);
 const pierEndFill = new THREE.Mesh(new THREE.BoxGeometry(15,1,0.8),wallMat);
 pierEndFill.position.set(651.7-cx,0,(61.2+62)/2-cy);
-pierEndFill.castShadow=pierEndFill.receiveShadow=true; pierEndFill.userData.h=M.wallHeight; scene.add(pierEndFill); wallMeshes.push(pierEndFill);
+pierEndFill.castShadow=pierEndFill.receiveShadow=true; pierEndFill.userData.h=M.wallHeight; pierEndFill.userData.exterior=true; scene.add(pierEndFill); wallMeshes.push(pierEndFill);
 setWallScale(1);
 
 const labels = [];
@@ -1294,10 +1325,11 @@ for (const o of OPEN) {
   if (o.type === 'pier') {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(o.x1-o.x0, 1, o.y1-o.y0), wallMat);
     mesh.position.set(mx-cx, 0, my-cy);
-    mesh.castShadow = mesh.receiveShadow = true; mesh.userData.h = M.wallHeight;
+    mesh.castShadow = mesh.receiveShadow = true; mesh.userData.h = M.wallHeight; mesh.userData.exterior = true;
     scene.add(mesh); wallMeshes.push(mesh); continue;
   }
   const head = piece(g.L, 1, o.t, wallMat, mx, my, 0, g.ang); headers.push({mesh:head, y0:o.top});
+  if (isExteriorWall(o)) exteriorOpeningHeaders.push(head);
   if (o.type === 'panel') {
     const panelBody=piece(g.L,o.top,o.t,woodPanelMat,mx,my,o.top/2,g.ang);
     const panelRails=[o.top*0.28,o.top*0.56,o.top*0.84].map(y=>({mesh:piece(g.L-4,3,2,shojiMat,mx,my,y,g.ang),y}));
@@ -1767,6 +1799,27 @@ function setShadowsEnabled(enabled) {
   materials.forEach(material => { material.needsUpdate = true; });
 }
 shadowToggleButton.onclick = () => setShadowsEnabled(!renderer.shadowMap.enabled);
+const exteriorToggleButton = document.getElementById('exteriorToggle');
+let exteriorWallsTransparent = false;
+const exteriorWallMaterials = new Map();
+for (const mesh of [...wallMeshes.filter(mesh => mesh.userData.exterior), ...exteriorOpeningHeaders]) {
+  const original = mesh.material;
+  const isolated = original.clone();
+  mesh.material = isolated;
+  exteriorWallMaterials.set(mesh, {original, isolated, castShadow:mesh.castShadow});
+}
+function setExteriorWallsTransparent(enabled) {
+  exteriorWallsTransparent = enabled;
+  for (const [mesh, state] of exteriorWallMaterials) {
+    state.isolated.opacity = enabled ? 0.18 : 1;
+    state.isolated.transparent = enabled;
+    state.isolated.depthWrite = !enabled;
+    state.isolated.needsUpdate = true;
+    mesh.castShadow = enabled ? false : state.castShadow;
+  }
+  exteriorToggleButton.setAttribute('aria-pressed', String(enabled));
+}
+exteriorToggleButton.onclick = () => setExteriorWallsTransparent(!exteriorWallsTransparent);
 document.getElementById('top').onclick = () => view('top');
 document.getElementById('iso').onclick = () => view('iso');
 document.getElementById('bwindow').onclick = () => view('window');
