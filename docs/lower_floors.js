@@ -7,16 +7,34 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
 
   const makeMat = color => new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.4, depthWrite: false });
   const brick = makeMat('#b38c72');
+  // 10 x 5 cm running-bond tile joints, evaluated in world space so every
+  // instanced wall keeps the same physical tile size without extra geometry.
+  brick.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTileWorldPos; varying vec3 vTileWorldNormal;');
+    shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTileWorldPos = worldPosition.xyz; vTileWorldNormal = normalize(mat3(modelMatrix) * objectNormal);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTileWorldPos; varying vec3 vTileWorldNormal;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 tilePos = abs(vTileWorldNormal.z) > abs(vTileWorldNormal.x) ? vTileWorldPos.xy : vTileWorldPos.zy;
+      vec2 tileCell = vec2(10.0, 5.0);
+      float tileRow = floor(tilePos.y / tileCell.y);
+      vec2 tileUv = vec2(mod(tilePos.x + mod(tileRow, 2.0) * 5.0, tileCell.x), mod(tilePos.y, tileCell.y));
+      float joint = step(tileUv.x, 0.65) + step(tileUv.y, 0.55);
+      diffuseColor.rgb *= mix(0.68, 1.0, 1.0 - clamp(joint, 0.0, 1.0) * 0.62);
+    `);
+  };
   const slabMat = makeMat('#c9aa8c');
   const glass = makeMat('#879eaa');
   const trim = makeMat('#392d2a');
   const stairMat = makeMat('#997c80');
   const latticeMat = makeMat('#70584d');
+  const silverMat = makeMat('#aeb5b5');
+  const shutterMat = makeMat('#174b32');
   const boxes = new Map();
-  const add = (w, h, d, mat, x, y, z, rz = 0) => {
+  const add = (w, h, d, mat, x, y, z, rotation = 0) => {
     if (w <= 0 || h <= 0 || d <= 0) return;
     const list = boxes.get(mat) || [];
-    list.push([w, h, d, x - cx, y, z - cy, rz]); boxes.set(mat, list);
+    const angles = Array.isArray(rotation) ? rotation : [0, 0, rotation];
+    list.push([w, h, d, x - cx, y, z - cy, angles]); boxes.set(mat, list);
   };
   const wallX = (x1, x2, z, y, h, t = 16, mat = brick) => add(x2 - x1, h, t, mat, (x1 + x2) / 2, y + h / 2, z);
   const wallZ = (x, z1, z2, y, h, t = 16, mat = brick) => add(t, h, z2 - z1, mat, x, y + h / 2, (z1 + z2) / 2);
@@ -62,13 +80,18 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
   const footprints = [
     [[0, 2536, 0, 1714], [945, 1339, -340, 0]],
     [[0, 2536, 0, 1714], [945, 1339, -210, 0]],
-    [[0, 2500, 0, 1714], [945, 1339, -100, 0]],
+    [[0, 2042, 0, 1510], [945, 1339, -50, 0]],
   ];
   for (let level = 0; level < 3; level++) {
     const y = floorY[level], h = floorHeights[level], top = y + h;
     const [body] = footprints[level];
     const [x1, x2, z1, z2] = body;
-    if (level === 0) {
+    if (level === 2) {
+      // 3F steps back on the north-east wing; keep all perimeter pieces on this outline.
+      wallX(0, 1339, 0, y, h); wallX(1339, 2042, 420, y, h);
+      wallZ(0, 0, 1510, y, h); wallZ(2042, 420, 1510, y, h);
+      wallX(0, 2042, 1510, y, h);
+    } else if (level === 0) {
       wallX(x1, 945, z1, y, h); wallX(1339, x2, z1, y, h);
     } else wallX(x1, x2, z1, y, h);
     wallZ(x1, z1, z2, y, h); wallZ(x2, z1, z2, y, h);
@@ -96,6 +119,8 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       wallX(945, 1030, -340, y, h); wallX(1170, 1339, -340, y, h);
       wallZ(945, -340, 0, y, h); wallZ(1339, -340, 0, y, h);
       add(132, 220, 5, glass, 1100, y + 110, -350);
+      for (const x of [1031, 1065, 1100, 1135, 1169]) add(4, 220, 12, trim, x, y + 110, -360);
+      add(10, 230, 14, trim, 1031, y + 110, -360); add(10, 230, 14, trim, 1169, y + 110, -360);
       add(140, 8, 20, slabMat, 1100, y + 224, -350);
       add(155, 245, 150, stairMat, 1220, y + 122, 400);
       for (let n = 0; n < 10; n++) {
@@ -120,12 +145,17 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
     } else {
       // North and south elevations: framed openings, deep sills and restrained balconies.
       wallX(x1, x2, z2, y, h);
-      const southXs = level === 1 ? [210, 560, 900, 1280, 1660, 2050, 2350] : [210, 560, 900, 1280, 1660, 2050, 2320];
+      const southXs = level === 1 ? [210, 560, 900, 1280, 1660, 2050, 2350] : [210, 560, 900, 1280, 1660, 1900];
       for (const x of southXs) windowSouth(x, y + h * 0.53, z2, level === 1 ? 190 : 205, 164, [560,1280,2050].includes(x));
-      wallX(x1, x2, z1, y, h);
-      for (const x of [180, 500, 820, 1510, 1810, 2110, 2390]) windowNorth(x, y + h * 0.53, z1, 148, 154);
+      if (level !== 2) wallX(x1, x2, z1, y, h);
+      const northXs = level === 2 ? [180, 500, 820] : [180, 500, 820, 1510, 1810, 2110, 2390];
+      for (const x of northXs) windowNorth(x, y + h * 0.53, z1, level === 2 ? 148 : 148, 154);
+      if (level === 1) for (const x of northXs) {
+        for (let dx = -66; dx <= 66; dx += 22) add(3, 154, 7, silverMat, x + dx, y + h * 0.53, -17);
+        for (const dy of [-68, -34, 0, 34, 68]) add(148, 3, 7, silverMat, x, y + h * 0.53 + dy, -17);
+      }
       // West/east elevations have smaller paired casements, with occasional metal grilles.
-      for (const x of [x1, x2]) for (const zz of [300, 700, 1110, 1510]) {
+      for (const x of [x1, x2]) for (const zz of (level === 2 ? (x === x1 ? [300, 700, 1110, 1400] : [700, 1110, 1400]) : [300, 700, 1110, 1510])) {
         windowSide(x, y + h * 0.53, zz, 142, 154);
       }
       // A few compact AC units and external conduits keep the older street character.
@@ -138,19 +168,19 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
     }
 
     // The north lobby/stair stack, aligned to x=1142 centre and 394 cm width.
-    const towerLeft = 945, towerRight = 1339;
+    const towerLeft = 945, towerRight = 1339, towerNorth = level === 0 ? -340 : -50;
     if (level > 0) {
-      wallX(towerLeft, towerRight, -340, y, h, 20, stairMat);
-      wallZ(towerLeft, -340, 0, y, h, 20, stairMat);
-      wallZ(towerRight, -340, 0, y, h, 20, stairMat);
+      wallX(towerLeft, towerRight, towerNorth, y, h, 20, stairMat);
+      wallZ(towerLeft, towerNorth, 0, y, h, 20, stairMat);
+      wallZ(towerRight, towerNorth, 0, y, h, 20, stairMat);
       // Vertical stair windows and heavy side piers.
       for (const yy of [y + 62, y + 168, y + 274]) {
-        add(94, 68, 8, glass, 1142, yy, -354);
-        add(10, 82, 18, trim, 1090, yy, -360); add(10, 82, 18, trim, 1194, yy, -360);
-        add(104, 9, 20, slabMat, 1142, yy + 39, -358);
+        add(94, 68, 8, glass, 1142, yy, towerNorth - 14);
+        add(10, 82, 18, trim, 1090, yy, towerNorth - 20); add(10, 82, 18, trim, 1194, yy, towerNorth - 20);
+        add(104, 9, 20, slabMat, 1142, yy + 39, towerNorth - 18);
       }
-      add(42, h + 26, 26, slabMat, 965, y + h/2, -354);
-      add(42, h + 26, 26, slabMat, 1319, y + h/2, -354);
+      add(42, h + 26, 26, slabMat, 965, y + h/2, towerNorth - 14);
+      add(42, h + 26, 26, slabMat, 1319, y + h/2, towerNorth - 14);
     }
     if (level === 0) {
       // Pitched entrance pediment centered on the ground-floor lobby door.
@@ -159,22 +189,32 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       add(18, 72, 24, stairMat, 1142, y + h - 40, -372);
     }
     // Continuous cream horizontal string courses across the lower facade.
-    bandX(x1, x2, z2 + 5, top - 16, 34, 24);
-    bandX(x1, x2, z1 - 5, top - 16, 34, 24);
-    bandZ(x1 - 5, z1, z2, top - 16, 34, 24);
-    bandZ(x2 + 5, z1, z2, top - 16, 34, 24);
+    if (level === 2) {
+      bandX(0, 2042, 1515, top - 16, 34, 24);
+      bandX(0, 1339, -5, top - 16, 34, 24); bandX(1339, 2042, 415, top - 16, 34, 24);
+      bandZ(-5, 0, 1510, top - 16, 34, 24); bandZ(2047, 420, 1510, top - 16, 34, 24);
+      bandZ(1339, 0, 420, top - 16, 34, 24);
+    } else {
+      bandX(x1, x2, z2 + 5, top - 16, 34, 24);
+      bandX(x1, x2, z1 - 5, top - 16, 34, 24);
+      bandZ(x1 - 5, z1, z2, top - 16, 34, 24);
+      bandZ(x2 + 5, z1, z2, top - 16, 34, 24);
+    }
     // Floor plates and restrained south balcony projections.
-    if (level > 0) slab(x1, x2, z2, z2 + 138, top, 10, slabMat);
-    slab(x1, x2, z1, z2, top, 14, slabMat);
+    if (level > 0 && level < 2) slab(x1, x2, z2, z2 + 138, top, 10, slabMat);
+    if (level === 2) { slab(0, 1339, 0, 1510, top, 14, slabMat); slab(1339, 2042, 420, 1510, top, 14, slabMat); }
+    else slab(x1, x2, z1, z2, top, 14, slabMat);
   }
 
   // North-west courtyard street: planted green awning with folded valance and brackets.
   const awningGreen = makeMat('#536f58');
-  add(330, 16, 190, awningGreen, 770, -994, -92);
-  add(330, 38, 18, awningGreen, 770, -1020, -188);
-  for (const x of [625, 915]) {
-    add(12, 86, 12, latticeMat, x, -1048, -88);
-    add(12, 8, 120, slabMat, x, -1088, -126);
+  add(550, 16, 220, awningGreen, 450, -744, -100, [0.11, 0, 0]);
+  // Repeated scallops create a folded, wavy valance without high polygon count.
+  for (let i = 0; i < 11; i++) add(50, 34, 12, awningGreen, 200 + i * 50, -782 + (i % 2) * 5, -205);
+  add(500, 220, 12, shutterMat, 450, -900, -12); // north shop rolling shutter
+  for (const x of [205, 695]) {
+    add(10, 72, 10, latticeMat, x, -670, -54);
+    add(12, 8, 120, slabMat, x, -710, -92);
   }
   // Courtyard lattice panels and narrow metal service pipes.
   for (const x of [40, 250, 2280, 2470]) {
@@ -187,14 +227,14 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
   for (const [material, parts] of boxes) {
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, parts.length);
     const dummy = new THREE.Object3D();
-    parts.forEach(([w, h, d, x, y, z, rz], i) => {
-      dummy.position.set(x, y, z); dummy.rotation.set(0, 0, rz || 0); dummy.scale.set(w, h, d); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
+    parts.forEach(([w, h, d, x, y, z, angles], i) => {
+      dummy.position.set(x, y, z); dummy.rotation.set(...angles); dummy.scale.set(w, h, d); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.renderOrder = material === glass ? 2 : 1;
     root.add(mesh);
   }
-  const materials = [brick, slabMat, glass, trim, stairMat, latticeMat, awningGreen];
+  const materials = [brick, slabMat, glass, trim, stairMat, latticeMat, silverMat, awningGreen, shutterMat];
   let transparentState = true;
   let exteriorOverride = false;
   const applyMaterialState = () => {
