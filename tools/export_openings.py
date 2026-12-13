@@ -65,16 +65,17 @@ FIXTURES = {
 # kitchen + back balcony (photos 16-20). angle: 0 = back to the party wall (+Y), pi = back to -Y, +-pi/2 = back to -X/+X
 H = math.pi / 2
 KITCHEN = [  # owner 12/13: every kitchen piece a separate object; counter along the party wall, stove at the west end
-    {"id": "廚房-5", "category": "basecab", "name": "地櫃（西）", "x": 97, "y": 653, "w": 60, "d": 60, "h": 85, "angle": 0},
-    {"id": "廚房-6", "category": "stove", "name": "瓦斯爐＋排油煙機", "x": 162, "y": 653, "w": 70, "d": 60, "h": 85, "angle": 0},
-    {"id": "廚房-7", "category": "basecab", "name": "地櫃（中）", "x": 229.5, "y": 653, "w": 65, "d": 60, "h": 85, "angle": 0},
-    {"id": "廚房-8", "category": "sink", "name": "水槽", "x": 307, "y": 653, "w": 90, "d": 60, "h": 85, "angle": 0},
-    {"id": "廚房-9", "category": "basecab", "name": "地櫃（東）", "x": 376, "y": 653, "w": 48, "d": 60, "h": 85, "angle": 0},
-    {"id": "廚房-11", "category": "wallcab", "name": "吊櫃（西）", "x": 132, "y": 665.5, "w": 130, "d": 35, "h": 70, "elev": 150, "angle": 0},
-    {"id": "廚房-10", "category": "wallcab", "name": "吊櫃（東）", "x": 298.5, "y": 665.5, "w": 203, "d": 35, "h": 70, "elev": 150, "angle": 0},
+    # Photo 2: cabinet run is 285 cm total. Widths sum exactly to 285; preserved object IDs.
+    {"id": "廚房-5", "category": "basecab", "name": "地櫃（西）", "x": 130.5, "y": 653, "w": 55, "d": 60, "h": 82, "angle": 0},
+    {"id": "廚房-6", "category": "stove", "name": "瓦斯爐＋排油煙機", "x": 188, "y": 653, "w": 60, "d": 60, "h": 82, "angle": 0},
+    {"id": "廚房-7", "category": "basecab", "name": "地櫃（中）", "x": 248, "y": 653, "w": 60, "d": 60, "h": 82, "angle": 0},
+    {"id": "廚房-8", "category": "sink", "name": "水槽", "x": 314, "y": 653, "w": 72, "d": 60, "h": 82, "angle": 0},
+    {"id": "廚房-9", "category": "basecab", "name": "地櫃（東）", "x": 369, "y": 653, "w": 38, "d": 60, "h": 82, "angle": 0},
+    {"id": "廚房-11", "category": "wallcab", "name": "吊櫃（西）", "x": 170, "y": 665.5, "w": 100, "d": 35, "h": 62, "elev": 160, "angle": 0},
+    {"id": "廚房-10", "category": "wallcab", "name": "吊櫃（東）", "x": 324, "y": 665.5, "w": 128, "d": 35, "h": 62, "elev": 160, "angle": 0},
     # photos 26/27: fridge AND pantry stand against the east wall, fronts facing west
-    {"id": "廚房-14", "category": "fridge", "name": "冰箱（法式對開）", "x": 435.5, "y": 647, "w": 68, "d": 72, "h": 180, "angle": -H},
-    {"id": "廚房-13", "category": "pantry", "name": "高櫃（吊櫃＋檯面＋開放層架）", "x": 449, "y": 570, "w": 84, "d": 45, "h": 235, "angle": -H},
+    {"id": "廚房-14", "category": "fridge", "name": "冰箱（法式對開）", "x": 435.5, "y": 647, "w": 60, "d": 80, "h": 180, "angle": H},
+    {"id": "廚房-13", "category": "pantry", "name": "咖啡櫃（木作＋開放層）", "x": 449, "y": 570, "w": 84, "d": 50, "h": 85, "angle": H},
     {"id": "廚房-12", "category": "rack", "name": "活動鐵架", "x": 200, "y": 552, "w": 90, "d": 45, "h": 180, "angle": math.pi},
     # back balcony (photos 28-33). north wall face y=295, east wall face x=52, party wall face y=683, parapet face x=-75
     {"id": "陽台-5", "category": "washer", "name": "Toshiba 滾筒洗衣機", "x": -5, "y": 331, "w": 64, "d": 72, "h": 100, "angle": math.pi},
@@ -117,9 +118,17 @@ VERSIONS["v9"] = [
     for o in VERSIONS["v8"]
 ]
 VERSIONS["v10"] = VERSIONS["v9"]
+# Photo 1 calibration: 55 cm table datum; side cabinets rise 92 cm above it.
 VERSIONS["v11"] = [
     dict(o, side=1, hinge="end", openAngle=90, style="aluminum",
-         src="照片1、3＋平面；尺寸估算") if o["name"] == "廚房後門（往後陽台）" else dict(o)
+         src="照片1、3＋平面；尺寸估算") if o["name"] == "廚房後門（往後陽台）" else
+    dict(o, tableTop=55, cabinetHeight=92, leftPlatformW=75, leftCabinetW=65,
+         nicheW=104, nicheH=72, rightCabinetW=73.8, headerBoardH=20,
+         tvW=95, tvH=60, panels=5,
+         src="屋主＋照片1；螢幕/凹槽依箭頭") if o["type"] == "tvwall" else
+    dict(o, kickHeight=22, threshold=True, src="照片05") if o["type"] == "slide" and o["name"] == "和室障子拉門" else
+    dict(o, shelves=5, src="照片1、02、04") if o["type"] == "cabinet" and o["name"] == "玻璃展示櫃" else
+    dict(o)
     for o in VERSIONS["v10"]
 ]
 FIXTURES["v9"] = [dict(f, mirrorW=62, mirrorH=63, mirrorY=46.5) if f["category"] == "basin" else f
@@ -198,11 +207,12 @@ KITCHEN_V11 = [
     dict(f, x=580, y=615, angle=H) if f["id"] == "餐廳-5" else dict(f)
     for f in KITCHEN_V10
 ]
-# v11 supplement (photos 7-8): freestanding L-shaped dog gate with two low bowls.
-# v11-only 92 x 52 cm footprint, angle -90 degrees; main panel x=532, side wing at y=428.
+# photo-based final kitchen dimensions (kept as separate movable objects with their existing IDs)
+KITCHEN_V11 = [dict(f) for f in KITCHEN_V11]
+# v11 supplement (photo 06): freestanding U-shaped dog gate with hanging basket, bowls, towel and clip lamp.
 KITCHEN_V11 += [
-    {"id": "狗食-1", "category": "doggate", "name": "白色L形圍網＋雙碗", "x": 510, "y": 470,
-     "w": 92, "d": 52, "h": 60, "angle": -math.pi / 2, "source": "照片7、8估算"},
+    {"id": "狗食-1", "category": "doggate", "name": "白色U形圍網＋雙琺瑯碗", "x": 510, "y": 470,
+     "w": 92, "d": 52, "h": 80, "angle": -math.pi / 2, "source": "照片06估算"},
 ]
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
 BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-1", "客廳掃描-2", "客廳掃描-3", "客廳掃描-4", "客廳掃描-6", "客廳掃描-7", "客廳掃描-8", "客廳掃描-11"}}
@@ -224,6 +234,10 @@ if version_number >= 9:
     for y0, y1, h in ((287.5, 369, 280), (369, 453, 168), (453, 545, 280), (620, 698, 280)):
         model["walls"].append(dict(template, x0=59.5, y0=y0, x1=59.5, y1=y1, h=h))
 model["openings"] = [dict({"t": 15}, **o) for o in VERSIONS[version]]
+if version == "v11":
+    for opening in model["openings"]:
+        if opening["type"] == "tvwall":
+            opening.pop("low", None)  # old field was incorrectly interpreted as height from the floor
 fx = [dict(f, id=f"浴廁-{i + 1}", angle=round(math.pi / 2, 4), source="浴廁照片") for i, f in enumerate(FIXTURES.get(version, []))]
 if version_number >= 7:
     kitchen = KITCHEN_V10 if version_number >= 10 else KITCHEN_V9 if version_number >= 9 else KITCHEN
@@ -260,8 +274,12 @@ if version_number >= 10:
 if version_number >= 11:
     model["calibrationNotes"] = [n for n in model["calibrationNotes"] if n.get("item") != "廚房後門"]
     model["calibrationNotes"] += [
+        {"item":"客廳電視、凹槽與木作玻璃櫃", "basis":"照片1＋屋主尺寸；照片01、02、04", "note":"電視外框95×60 cm（含架）、對角110 cm；桌面離地約55 cm估值。104×72 cm凹槽自桌面起算，上緣為桌面+72；其上20 cm木橫板接到側櫃頂。兩側木框2列×3排霧玻璃櫃均由桌面起，高92 cm（頂高約147 cm），電視腳架落在桌面，螢幕為獨立 tvScreen mesh。左側玻璃櫃寬65 cm，牆端剩約75 cm為低平台；凹槽左緣至右側霧玻璃櫃末端約178 cm。上方紙拉門只從側櫃頂以上開始。最右落地透明高櫃為雙列、約6層，含背板、空腔和可見層板。"},
+        {"item":"和室紙門腰板與門檻", "basis":"照片05", "note":"走道旁落地和室障子拉門底部增加22 cm木腰板與橫向分格；地面加木門檻雙凸軌及中間軌槽。此門檻只隨落地拉門，電視牆上方紙門不加地面軌道。深紅木地板保持既有地面。"},
+        {"item":"廚具與咖啡櫃", "basis":"照片2、3＋屋主尺寸", "note":"廚具連續長285 cm；地櫃79 cm加檯面3 cm，吊櫃底高160 cm、檯面至吊櫃淨空約77–78 cm。20 cm地磚作比例參考。咖啡櫃高85、深50 cm，與冰箱並列；各櫃沿原牆分段排布並保留原ID。"},
+        {"item":"冰箱尺寸估值", "basis":"照片2、3＋屋主箭頭", "note":"正面寬採60 cm，側深採80 cm，機身高沿既有估值180 cm。照片3的80 cm箭頭沿可見機身前後方向跨過側面，60 cm箭頭落在門框/側板相接的局部投影，並非完整側深的正投影；故以80 cm作整機深度估值、60 cm作正面寬，另保留側向60標記的歧義。依原東側牆位佈置後，60×80 cm footprint 與285 cm廚具及85×50 cm咖啡櫃不重疊。"},
         {"item":"廚房後門開啟方向與鋁門", "basis":"照片1、3", "note":"北端 y545 鉸鏈，門片向廚房東側內開90度；洞口估75 cm（y545–620），扣除兩側框後3D門片與平面開啟弧同為71 cm有效長度。窄鋁框、約六成灰霧玻璃、下部直溝鋁板與中橫檔接縫相連；雙面球鎖與鎖座中心離地約87.5 cm、靠近橫檔，開啟時走道面仍可見，另有明鉸鏈與門檻。修正先前錯誤的向西外開註記。"},
-        {"item":"狗食圍網與雙碗（狗食-1）", "basis":"照片7、8＋平面估算", "note":"僅v11補項，整組92×52×60 cm，中心(510,470)，角度-90°；主網片沿南北向位於x=532、y428–512 cm，側翼在y428、x488–532 cm，往北後向西折回走道。細方格約5 cm，線粗0.45 cm、外框1 cm；白食碗中心local x=+5、透明水碗local x=-16，均離網約11 cm，外徑約19與15 cm、碗緣高約14 cm。兩碗均在網片西側，白碗在觀看向東的左側；掛巾位於local x正側。位置、尺寸按照片估算；家具清單可獨立拖曳、旋轉、隱藏、移除或放回。"},
+        {"item":"狗食圍網與配件（狗食-1）", "basis":"照片06＋平面估算", "note":"既有狗食-1擴為92×52×80 cm U形圍網，約5 cm白色方格；沿用中心、角度與ID。加掛網籃、白/米白長方琺瑯碗（端把手）、米色毛巾及左側夾燈。舊預設只更新高度與造型；自訂位置/角度、隱藏與刪除狀態保留。"},
         {"item":"廚房櫃、爐具、排油煙機與冰箱", "basis":"照片2、3、6", "note":"木櫃黑色圓鈕、抽屜分縫、深色檯面、雙口爐與旋鈕、弧斜罩雙濾網、水槽龍頭、白磁磚和壁掛瀝水架；冰箱正面向西，以無字紅色菱形/長飾片及少量抽象磁鐵呈現，頂部紙箱不含可讀字樣或人像。細節為照片比例估算。"},
         {"item":"餐廳活動櫃、狗推車與折疊椅", "basis":"照片8、9", "note":"從內建櫃往東看依序為餐廳-4活動櫃 (x559,y552)、餐廳-5狗推車 (x580,y615)、客廳掃描-9黑色折疊椅 (x637,y548)；三者朝向/原角度保留，折疊椅位於較東側前方。三件間淨距經有向矩形核驗，與內建櫃及書桌不相交。活動櫃亮綠箱、開放層、藍雙抽、小輪；推車粉米布籃、黑色內襯開口、黑骨架、棕色弧把、下網籃與輪組均已建模。"},
         {"item":"椅子坐墊", "basis":"照片7、8與掃描-5、-9", "note":"沿用客廳掃描-9黑色X折疊椅與客廳掃描-5書桌木椅；前者灰色圓窩墊，後者深藍花紋坐墊。掃描-9僅在未移動、未旋轉且可見時由舊預設遷移至 x637、y548；自訂位置、角度、隱藏與刪除狀態保留。掃描-5維持原位，未新增或改動全屋通用椅子。"},
