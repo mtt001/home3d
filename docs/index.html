@@ -118,11 +118,11 @@
     <div class="furn" id="furnBox">
       <div class="frow"><b>家具</b><span class="dim">點一下選取，拖曳移動；選取後可旋轉、複製、移除。版面自動存在這台裝置。</span></div>
       <div class="frow cat" id="catalog"></div>
-      <ul id="furnList"></ul>
-      <div class="frow"><button id="fUndo">↶ 復原</button><button id="fReset">重設為掃描家具</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button>
+      <div class="frow"><button id="fUndo">↶ 復原上一步</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button>
         <label class="btn">匯入<input id="fImport" type="file" accept="application/json" hidden></label></div>
+      <div class="hint" style="margin:2px 0 8px">手機／iPad：拖曳家具＝移動，拖曳空白處＝旋轉，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
+      <ul id="furnList"></ul>
     </div>
-    <div class="hint">手機／iPad：拖曳家具＝移動，拖曳空白處＝旋轉，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
   </div>
 </section>
 
@@ -215,7 +215,7 @@ for (const w of M.walls) {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.userData.h = w.h; scene.add(mesh); wallMeshes.push(mesh);
 }
-function setWallScale(f) { for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } globalThis.__scaleOpenings?.(f); }
+function setWallScale(f) { globalThis.__wallF = f; globalThis.__refitFurn?.(); for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } globalThis.__scaleOpenings?.(f); }
 setWallScale(0.7);
 
 const labels = [];
@@ -490,7 +490,7 @@ function makeFurniture(f) {
     const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({map:tex, transparent: f.style === 'diamond'}));
     pl.position.set(0, h/2, -d/2-0.2); pl.rotation.y = Math.PI; g.add(pl);
   } else if (f.category === 'hutch') {          // built-in: base cabinet (wood doors), frosted sliding glass, upper wood doors to the beam; front = -z
-    const wd = '#c98a48', ln = '#8d6e63', B = 75, G = 160;
+    const wd = '#c98a48', ln = '#8d6e63', B = 80, G = 165;          // photo 48: base 80, frosted sliders 80-165, upper doors to the beam
     g.add(box(w, B, d, wd, 0, B/2, 0)); g.add(box(w, 3, d+1, '#b9803f', 0, B, 0.5));
     for (let k = 1; k < 4; k++) g.add(box(0.8, B-8, 0.8, ln, -w/2+w*k/4, B/2, -d/2-0.4));
     for (let k = 0; k < 4; k++) g.add(box(2, 2, 2, '#ccc', -w/2+w*(k+0.5)/4+(k%2 ? -w/8+5 : w/8-5), B-12, -d/2-1));
@@ -740,7 +740,11 @@ const groups = new Map();      // id -> THREE.Group
 let selected = null;
 const selBox = new THREE.BoxHelper(undefined, 0x2f6fde); selBox.visible = false; scene.add(selBox);
 
-function place(f) { const g = groups.get(f.id); g.position.set(f.x-cx, f.elev || 0, f.y-cy); g.rotation.y = -f.angle; g.visible = f.visible; }
+function place(f) {                                   // items taller than the current wall height are squeezed under it
+  const g = groups.get(f.id), top = (f.elev || 0) + f.h, H = M.wallHeight*(globalThis.__wallF ?? 1), k = top > H ? H/top : 1;
+  g.position.set(f.x-cx, (f.elev || 0)*k, f.y-cy); g.scale.y = k; g.rotation.y = -f.angle; g.visible = f.visible;
+}
+globalThis.__refitFurn = () => { for (const f of items) if (groups.has(f.id)) place(f); };
 function buildAll() {
   for (const g of groups.values()) furnRoot.remove(g);
   groups.clear();
@@ -809,8 +813,8 @@ selTools.addEventListener('click', e => {
 function undo() { if (!hist.length) return; items = JSON.parse(hist.pop()); lastSnap = JSON.stringify(items); selected = null; buildAll(); }
 document.getElementById('fUndo').onclick = undo;
 addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); } });
-document.getElementById('fReset').onclick = () => { if (confirm('把家具重設為掃描到的位置？目前的調整會被取代。')) { items = scanItems(); selected = null; buildAll(); } };
-document.getElementById('fClear').onclick = () => { if (confirm('移除全部家具？（可再按「重設為掃描家具」找回）')) { items = []; selected = null; buildAll(); } };
+document.getElementById('fReset').onclick = () => { if (confirm('回復成原始預設擺設？目前試擺的位置、新增或移除都會被取代（可按「復原上一步」反悔）。')) { items = scanItems(); selected = null; buildAll(); } };
+document.getElementById('fClear').onclick = () => { if (confirm('移除全部家具？（可再按「回復預設」找回）')) { items = []; selected = null; buildAll(); } };
 document.getElementById('fExport').onclick = () => {
   const blob = new Blob([JSON.stringify({version:M.version, furniture:items}, null, 1)], {type:'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `home3d-furniture-${M.version}.json`; a.click();

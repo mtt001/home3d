@@ -97,7 +97,7 @@ KITCHEN = [  # owner 12/13: every kitchen piece a separate object; counter along
     {"id": "和室-5", "category": "laptray", "name": "小摺疊桌（筆電）", "x": 520, "y": 55, "w": 55, "d": 35, "h": 25, "elev": 18, "angle": math.pi},
 ]
 # defaults that moved or were split: saved layouts drop these ids and pick up the replacements
-RETIRED = ["玄關-1", "客廳掃描-1", "客廳掃描-4", "廚房-1", "廚房-2", "廚房-3", "廚房-4", "陽台-1", "陽台-2", "陽台-3", "陽台-4"]
+RETIRED = ["餐廳-1", "玄關-1", "客廳掃描-1", "客廳掃描-4", "廚房-1", "廚房-2", "廚房-3", "廚房-4", "陽台-1", "陽台-2", "陽台-3", "陽台-4"]
 FIXTURES["v7"] = FIXTURES["v6"]
 
 # v8 (photos 36-43): bay window sill at desk height, both bay sides glazed (left side is a casement)
@@ -139,9 +139,9 @@ KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east 
     {"id": "大門-4", "category": "doordeco", "style": "couplet", "text": "七喜春來", "name": "春聯（七喜春來）", "x": 950.4, "y": 626, "w": 15, "d": 1, "h": 54, "elev": 88, "angle": -R1},
     {"id": "大門-5", "category": "doordeco", "style": "couplet", "text": "馬祥享運", "name": "春聯（馬祥享運）", "x": 950.4, "y": 626, "w": 14, "d": 1, "h": 42, "elev": 42, "angle": -R1},
     # dining west wall + desk (photos 47-50)
-    {"id": "餐廳-1", "category": "hutch", "name": "內建櫃（地櫃＋霧玻璃拉門＋上櫃）", "x": 509, "y": 598, "w": 164, "d": 45, "h": 262, "angle": R1},
-    {"id": "餐廳-2", "category": "painting", "name": "向日葵油畫", "x": 488, "y": 575, "w": 30, "d": 2, "h": 42, "elev": 182, "angle": R1},
-    {"id": "餐廳-3", "category": "wallclock", "name": "電子鐘", "x": 488, "y": 575, "w": 30, "d": 4, "h": 19, "elev": 158, "angle": R1},
+    {"id": "餐廳-6", "category": "hutch", "name": "內建櫃（地櫃＋霧玻璃拉門＋上櫃）", "x": 509, "y": 598, "w": 164, "d": 45, "h": 245, "angle": R1},
+    {"id": "餐廳-2", "category": "painting", "name": "向日葵油畫", "x": 488, "y": 575, "w": 30, "d": 2, "h": 40, "elev": 188, "angle": R1},
+    {"id": "餐廳-3", "category": "wallclock", "name": "電子鐘", "x": 488, "y": 575, "w": 30, "d": 4, "h": 19, "elev": 166, "angle": R1},
     {"id": "餐廳-4", "category": "mobilecab", "name": "可移動層櫃（綠色收納箱）", "x": 520, "y": 548, "w": 58, "d": 45, "h": 92, "angle": R1},
     {"id": "餐廳-5", "category": "dogstroller", "name": "狗推車", "x": 590, "y": 605, "w": 52, "d": 88, "h": 100, "angle": R1},
     {"id": "書桌-1", "category": "workdesk", "name": "書桌（螢幕×2、筆電、iPad）", "x": 700, "y": 648, "w": 120, "d": 66, "h": 76, "angle": 0},
