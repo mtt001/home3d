@@ -1613,7 +1613,7 @@ function loop(now=0) {
       if (!update || !rig) continue;
       update(dt, {...pose, x:pose.x-cx, y:pose.y-cy});
       const dot = dogPlanDots.get(pose.id), label = dogPlanLabels.get(pose.id);
-      if (dot) { dot.setAttribute('cx', pose.x); dot.setAttribute('cy', pose.y); }
+      if (dot) dot.setAttribute('transform', `translate(${pose.x} ${pose.y})`);
       if (label) { label.setAttribute('x', pose.x); label.setAttribute('y', pose.y + 22); }
     }
   }
@@ -1751,7 +1751,7 @@ if (document.getElementById('furnPlan').checked) for (const f of items) {
   if (!f.visible) continue;
   const deg = f.angle*180/Math.PI;
   if (f.category === 'dog') {
-    s += `<circle data-dog-dot="${f.id}" cx="${f.x}" cy="${f.y}" r="10" fill="#f7f4ee" stroke="#5d4037" stroke-width="2.5"/><circle cx="${f.x+3}" cy="${f.y-2}" r="2.5" fill="#9b5b34" pointer-events="none"/>`;
+    s += `<g data-dog-dot="${f.id}" transform="translate(${f.x} ${f.y})"><circle r="10" fill="#f7f4ee" stroke="#5d4037" stroke-width="2.5"/><circle cx="3" cy="-2" r="2.5" fill="#9b5b34" pointer-events="none"/></g>`;
     s += `<text data-dog-label="${f.id}" x="${f.x}" y="${f.y+22}" font-size="11" fill="#3e2723" text-anchor="middle">${f.name}</text>`;
     continue;
   } else if (f.category === 'doggate') {
