@@ -137,7 +137,7 @@
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
-        <li>門窗（v7）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門通往後陽台（照片推估）；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室對客廳為電視櫃＋上方 3 片木拉門（照片＋屋主）；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁（洗臉盆、馬桶、淋浴區）、廚房（地櫃 3 段、水槽、瓦斯爐＋排油煙機、吊櫃 2 段、冰箱、高櫃、活動鐵架）、後陽台（外推窗＋採光罩、洗衣機、瓦斯熱水器、曬衣架、層架）依照片大致擺放，每件都是獨立物件，可在家具清單調整。虛線框＝吊掛在牆上的物件。</li>
+        <li>門窗（v7）：大門 78、浴廁門 67、客廳臨街窗 246、和室障子拉門（3 片活動）248 依 LiDAR＋照片；廚房木框霧玻璃拉門為一固定一活動（屋主）；廚房後門通往後陽台（照片推估）；後陽台沿浴廁＋廚房到分戶牆、已加窗；和室對客廳為電視櫃牆（Sony Bravia 寬 100、頂 96 為比例尺，其餘依照片比例）＋上方 3 片木框紙拉門；和室窗、浴廁窗依照片推估；臥室1 門與凸窗依建築圖。</li><li>浴廁（洗臉盆、馬桶、淋浴區）、廚房（地櫃 3 段、水槽、瓦斯爐＋排油煙機、吊櫃 2 段、冰箱、高櫃、活動鐵架）、後陽台（外推窗＋採光罩、洗衣機、瓦斯熱水器、曬衣架、層架）依照片大致擺放，每件都是獨立物件，可在家具清單調整。虛線框＝吊掛在牆上的物件。</li>
       </ul>
     </div>
   </div>
@@ -554,6 +554,7 @@ for (const o of OPEN) {
       for (let i = 0; i < n; i++) {
         const px = x0 + len/n*(i+0.5-(slid.includes(i) ? 0.96 : 0)), pz = depthOff + (i % 2 ? 2.5 : -2.5);
         add(pw-2, ph-4, 1, face, px, y0+ph/2, pz);
+        if (y0 === 0 && style === 'shoji') add(pw-2, 22, 2, shojiMat, px, 11, pz);   // kick rail
         for (const sx of [-1, 1]) add(3, ph, 3, wood, px+sx*(pw/2-1.5), y0+ph/2, pz);
         for (const sy of [0, 1]) add(pw, 3, 3, wood, px, y0+1.5+sy*(ph-3), pz);
         const nv = style === 'glass' ? 1 : style === 'wood' ? 0 : 2, nh = style === 'glass' ? 3 : style === 'wood' ? 1 : Math.max(2, Math.round(ph/45));
@@ -566,13 +567,45 @@ for (const o of OPEN) {
       add(g.L, 6, o.t+4, shojiMat, 0, o.top+3, 0);                              // top track
       head.visible = false; headers.pop(); headers.push({mesh:head, y0:o.top+6});
     } else if (o.type === 'tvwall') {
-      add(g.L, o.low, o.t, cabMat, 0, o.low/2, 0);                              // low cabinet
-      add(g.L*0.42, o.low*0.62, 2, frostMat, -g.L*0.22, o.low*0.55, o.t/2+0.5);  // glass doors (living side)
-      add(g.L*0.3, o.low*0.62, 2, frostMat, g.L*0.33, o.low*0.55, o.t/2+0.5);
-      add(g.L*0.24, o.low*0.45, 1, darkMat, g.L*0.05, o.low+o.low*0.25, o.t/2-6); // TV
-      panelSet(-g.L/2, g.L, o.panels || 3, o.low, o.top, o.style || 'wood', 0);
-      add(g.L, 6, o.t, shojiMat, 0, o.top+3, 0);
-      head.visible = false; headers.pop(); headers.push({mesh:head, y0:o.top+6});
+      // built-in TV wall (photos 23-25), scaled from the Sony Bravia (100 w, top 96 cm off the floor).
+      // local x: -L/2 = corridor end ... +L/2 = street end (tall display cabinet); +z = living-room side
+      const X0 = -g.L/2, F = o.t/2, top = o.low, lip = 4;
+      const seg2 = (a, b) => [b-a, (a+b)/2];
+      const glassDoors = (x0, x1, y0, y1) => {                       // 2 x 3 frosted glass in wood frames
+        const [w, cxm] = seg2(x0, x1);
+        add(w-2, y1-y0, 1, frostMat, cxm, (y0+y1)/2, F+0.6);
+        for (const k of [0, 0.5, 1]) add(3, y1-y0, 2.5, shojiMat, x0+1.5+(w-3)*k, (y0+y1)/2, F+1);
+        for (let k = 0; k <= 3; k++) add(w, 3, 2.5, shojiMat, cxm, y0+1.5+(y1-y0-3)*k/3, F+1);
+        add(1.5, 14, 2, darkMat, cxm+3, (y0+y1)/2, F+2.5);           // handle
+      };
+      const xs = [X0, X0+25, X0+135, X0+255, g.L/2];                // end column | left cabinet | TV niche | right cabinet
+      add(25, top, o.t, cabMat, ...[seg2(xs[0], xs[1])[1]], top/2, 0); // solid end column (corridor side)
+      add(xs[2]-xs[1], 45, o.t, cabMat, seg2(xs[1], xs[2])[1], 22.5, 0); // base drawer
+      add(xs[2]-xs[0]+4, lip, 30, cabMat, seg2(xs[0]-4, xs[2])[1], 45, F+12); // front ledge (kettlebell shelf)
+      add(xs[2]-xs[0], 42, 26, cabMat, seg2(xs[0], xs[2])[1], 22, F+12);     // ledge base
+      add(xs[2]-xs[1], top-48, o.t, cabMat, seg2(xs[1], xs[2])[1], 48+(top-48)/2, 0);
+      glassDoors(xs[1]+3, xs[2]-3, 52, top-8);
+      const [nw, nx] = seg2(xs[2], xs[3]);                           // open niche
+      add(nw, top, 3, cabMat, nx, top/2, -F+1.5);                    // back panel
+      add(nw, top-140, o.t, cabMat, nx, 140+(top-140)/2, 0);         // bridge above the niche
+      add(nw, 36, o.t, cabMat, nx, 18, 0);                           // low base under the desk
+      // curved TV desk at 36 cm: straight run plus a quarter-round end bulging into the room
+      add(nw+30, 4, 40, cabMat, nx+15, 36, F+20);
+      const qr = new THREE.Mesh(new THREE.CylinderGeometry(40, 40, 4, 24, 1, false, 0, Math.PI/2), cabMat);
+      qr.position.set(nx+15+(nw+30)/2-0.5, 36, F); grp.add(qr);
+      add(4, 34, 4, cabMat, nx+nw/2+40, 17, F+30);                   // desk leg
+      // Sony Bravia: 100 w, screen 57 h, top at 96
+      add(100, 57, 5, darkMat, nx-5, 96-28.5, F+10);
+      add(99, 55, 0.5, new THREE.MeshLambertMaterial({color:'#2e4a62'}), nx-5, 96-28.5, F+12.8);
+      add(60, 2, 24, darkMat, nx-5, 39, F+12);
+      const [rw, rx] = seg2(xs[3], xs[4]);                           // right cabinet above the desk
+      add(rw, top-70, o.t, cabMat, rx, 70+(top-70)/2, 0);
+      add(rw, 36, o.t, cabMat, rx, 18, 0);
+      glassDoors(xs[3]+3, xs[4]-3, 76, top-8);
+      add(g.L, 4, o.t+4, shojiMat, 0, top+2, 2);                     // top board
+      panelSet(-g.L/2, g.L, o.panels || 3, top+4, o.top, o.style || 'shoji', 0);
+      add(g.L, 8, o.t, shojiMat, 0, o.top+4, 0);
+      head.visible = false; headers.pop(); headers.push({mesh:head, y0:o.top+8});
     } else {
       add(g.L, o.top, o.t, cabMat, 0, o.top/2, 0);
       add(g.L*0.85, o.top*0.85, 2, frostMat, 0, o.top*0.5, o.t/2+0.5);
