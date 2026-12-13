@@ -1,125 +1,165 @@
 // Upper apartment floors and roof massing. Coordinates follow lower_floors.js:
-// northwest corner (0, 0), +X east, +Z south; the north stair core projects to z=-340.
+// northwest origin, +X east, +Z south. The upper plan follows the surveyed 2042 x 1510 outline.
 export function buildTower(THREE, scene, cx, cy) {
   const root = new THREE.Group();
   root.name = 'Tower · 4F–9F and roof';
   root.visible = false;
   scene.add(root);
 
-  const wall = new THREE.MeshLambertMaterial({ color: '#b38c72' });
-  const band = new THREE.MeshLambertMaterial({ color: '#c9aa8c' });
-  const stair = new THREE.MeshLambertMaterial({ color: '#997c80' });
-  const frame = new THREE.MeshLambertMaterial({ color: '#49362f' });
-  const glass = new THREE.MeshLambertMaterial({ color: '#849ca2', side: THREE.DoubleSide });
-  const grille = new THREE.MeshLambertMaterial({ color: '#554b48' });
+  const wall = new THREE.MeshLambertMaterial({ color: '#b68d72' });
+  // World-space, low-cost 10 cm tile joints. The grid is evaluated per fragment, without a texture.
+  wall.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeWorld;');
+    shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvFacadeWorld = worldPosition.xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeWorld;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 tileUv = vFacadeWorld.xz * 0.01;
+      vec2 tileCell = abs(fract(tileUv) - 0.5);
+      float tileJoint = 1.0 - smoothstep(0.465, 0.49, max(tileCell.x, tileCell.y));
+      float tileVariation = 0.975 + 0.025 * fract(sin(dot(floor(tileUv), vec2(17.13, 41.71))) * 43758.5);
+      diffuseColor.rgb *= mix(0.78, tileVariation, tileJoint);`);
+  };
+  wall.customProgramCacheKey = () => 'facade-10cm-tile-v1';
+  const band = new THREE.MeshLambertMaterial({ color: '#d0b395' });
+  const stair = new THREE.MeshLambertMaterial({ color: '#a18480' });
+  const frame = new THREE.MeshLambertMaterial({ color: '#493a35' });
+  const glass = new THREE.MeshLambertMaterial({ color: '#81999e', side: THREE.DoubleSide });
+  const grille = new THREE.MeshLambertMaterial({ color: '#514946' });
   const roof = new THREE.MeshLambertMaterial({ color: '#79665e' });
+  const metal = new THREE.MeshLambertMaterial({ color: '#777773' });
   const boxes = new Map();
   const box = (w,h,d,mat,x,y,z) => {
     if (w <= 0 || h <= 0 || d <= 0) return;
     const a=boxes.get(mat)||[]; a.push([w,h,d,x-cx,y,z-cy]); boxes.set(mat,a);
   };
-  const wallX=(a,b,z,y,h,t=18,m=wall)=>box(b-a,h,t,m,(a+b)/2,y+h/2,z);
-  const wallZ=(x,a,b,y,h,t=18,m=wall)=>box(t,h,b-a,m,x,y+h/2,(a+b)/2);
+  const wallX=(a,b,z,y,h,t=20,m=wall)=>box(b-a,h,t,m,(a+b)/2,y+h/2,z);
+  const wallZ=(x,a,b,y,h,t=20,m=wall)=>box(t,h,b-a,m,x,y+h/2,(a+b)/2);
+  const poly = [[0,0],[1339,0],[1339,420],[2042,420],[2042,1510],[945,1510],[945,0]];
+  const edges = poly.map((p,i)=>[p[0],p[1],poly[(i+1)%poly.length][0],poly[(i+1)%poly.length][1]]);
+  const floors=6, storey=300, top=floors*storey;
 
-  // 4F datum is zero. Six 300 cm residential storeys; the roof/parapet starts at 1800.
-  const x0=0,x1=2536,z0=0,z1=1714;
-  const floors=6, storey=300;
+  // Segmented perimeter preserves the north-west 4C wing and the set-back north-east wing.
   for(let f=0;f<floors;f++){
     const y=f*storey;
-    // Main rectangular plan with shallow bay projections and recessed returns from the plan.
-    wallX(x0,x1,z0,y,storey); wallX(x0,x1,z1,y,storey);
-    wallZ(x0,z0,z1,y,storey); wallZ(x1,z0,z1,y,storey);
-    // Tiled wall piers and varied window bays across the south elevation.
-    const bays=[0,330,675,945,1339,1650,1990,2240,2536];
-    for(let i=0;i<bays.length-1;i++){
-      const a=bays[i],b=bays[i+1],w=b-a;
-      if(w<100) continue;
-      const winW=Math.min(w-56, i===3||i===4?250:205);
-      const cxw=(a+b)/2, sill=y+83, winH=142;
-      // Recessed dark glazing, split into sash lights, with deep jambs and sill.
-      box(winW,winH,5,glass,cxw,y+154,z1+11);
-      box(8,winH+18,24,frame,cxw-winW/2-4,y+154,z1+18);
-      box(8,winH+18,24,frame,cxw+winW/2+4,y+154,z1+18);
-      box(winW+20,12,38,band,cxw,sill-6,z1+26);
-      box(winW+24,10,36,band,cxw,y+233,z1+26);
-      const mullions=winW>220?3:2;
-      for(let k=1;k<mullions;k++) box(5,winH,10,frame,cxw-winW/2+winW*k/mullions,y+154,z1+22);
-      // Existing security grilles: paired uprights and two restrained cross rails.
-      for(let gx=-1;gx<=1;gx++) box(3,winH-8,5,grille,cxw+gx*winW/3,y+154,z1+31);
-      for(const gy of [y+105,y+205]) box(winW-8,3,5,grille,cxw,gy,z1+31);
-      // Projecting bay/balcony ledges repeat with restrained variation across apartments.
-      if(i===1||i===3||i===4||i===6){
-        box(winW+70,12,82,band,cxw,y+44,z1+45);
-        box(winW+62,8,7,frame,cxw,y+96,z1+88);
-        for(let q=0;q<=5;q++) box(3,47,3,frame,cxw-(winW+56)/2+q*(winW+56)/5,y+72,z1+88);
+    for(const [ax,az,bx,bz] of edges){
+      if(Math.abs(az-bz)<1) wallX(Math.min(ax,bx),Math.max(ax,bx),az,y,storey);
+      else wallZ(ax,Math.min(az,bz),Math.max(az,bz),y,storey);
+    }
+    // South elevation: broad grouped sash windows, substantial iron grilles, and projecting bays.
+    for(const [a,b,kind] of [[35,315,'pair'],[360,610,'wide'],[650,900,'wide'],[970,1210,'pair'],[1395,1635,'wide'],[1690,1980,'pair']]){
+      const ww=b-a, z=1510+16, winW=kind==='wide'?ww-48:ww-70, h=kind==='wide'?158:142, wx=(a+b)/2;
+      box(winW,h,7,glass,wx,y+163,z);
+      for(const s of [-1,1]) box(10,h+22,30,frame,wx+s*(winW/2+5),y+163,z+10);
+      box(winW+35,14,50,band,wx,y+82,z+24); box(winW+28,12,42,band,wx,y+246,z+20);
+      const n=kind==='wide'?4:3;
+      for(let k=1;k<n;k++) box(5,h,12,frame,wx-winW/2+winW*k/n,y+163,z+19);
+      for(let q=0;q<=5;q++) box(4,h-10,7,grille,wx-winW/2+q*winW/5,y+163,z+32);
+      for(const yy of [y+112,y+213]) box(winW-4,4,7,grille,wx,yy,z+32);
+      if(kind==='wide' || iBay(f,a)) {
+        box(winW+72,16,112,band,wx,y+49,z+50);
+        box(winW+64,8,8,frame,wx,y+104,z+105);
+        for(let q=0;q<=6;q++) box(3,51,4,frame,wx-(winW+58)/2+q*(winW+58)/6,y+77,z+105);
       }
     }
-    // North elevation has the central stair tower; flank windows follow the plan's bays.
-    for(const [a,b] of [[170,520],[560,890],[1390,1720],[1780,2110],[2180,2450]]){
-      const wx=(a+b)/2, ww=Math.min(150,b-a-45);
-      box(ww,148,5,glass,wx,y+157,z0-11);
-      for(const s of [-1,1]) box(6,164,20,frame,wx+s*(ww/2+3),y+157,z0-16);
-      box(ww+20,10,30,band,wx,y+70,z0-22);
-      box(ww+20,9,30,band,wx,y+242,z0-22);
-      for(let q=1;q<3;q++) box(4,145,9,frame,wx-ww/2+ww*q/3,y+157,z0-22);
+    // North elevation: large windows and the stair head occupy separate plan intervals.
+    for(const [a,b] of [[40,310],[350,610],[1370,1630],[1670,1980]]){
+      const wx=(a+b)/2, ww=b-a-36;
+      box(ww,158,7,glass,wx,y+163,-11);
+      for(const s of [-1,1]) box(12,178,34,frame,wx+s*(ww/2+5),y+163,-18);
+      box(ww+32,13,44,band,wx,y+79,-25); box(ww+32,12,42,band,wx,y+246,-22);
+      for(let q=0;q<=6;q++) box(4,150,7,grille,wx-ww/2+q*ww/6,y+163,-30);
+      for(const yy of [y+118,y+210]) box(ww-8,4,7,grille,wx,yy,-30);
+      // A few realistic condenser units, with brackets and visible refrigerant pipe runs.
+      if(f===1 || f===3 || (f===4 && a===40)) {
+        const ux=wx+ww/2-34, uy=y+38;
+        box(92,52,54,metal,ux,uy,-49); box(62,4,4,frame,ux,uy-8,-78);
+        box(4,55,4,metal,ux-33,uy,-76); box(4,55,4,metal,ux+33,uy,-76);
+        box(5,storey-65,5,metal,wx+ww/2+20,y+storey/2,-28);
+        box(4,4,42,metal,wx+ww/2+10,y+storey-35,-28);
+      }
     }
-    // West and east end walls: narrow paired windows and a pronounced outer pilaster.
-    for(const x of [x0,x1]) for(const z of [300,690,1080,1450]){
-      box(5,138,170,glass,x+(x===x0?-11:11),y+155,z);
-      for(const s of [-1,1]) box(20,157,6,frame,x+(x===x0?-20:20),y+155,z+s*88);
-      box(35,9,198,band,x+(x===x0?-21:21),y+76,z);
+    // East end: deep central bay with flanking brick piers and narrow, pale sash strips.
+    for(const zc of [610,930,1250]){
+      box(7,178,188,glass,2042+16,y+164,zc);
+      for(const s of [-1,1]) box(34,207,26,wall,2042+26,y+164,zc+s*104);
+      box(46,14,226,band,2042+34,y+76,zc); box(50,12,230,band,2042+34,y+253,zc);
     }
-    // Horizontal belt courses unify each 300 cm level; corner blocks create relief.
-    for(const z of [z0,z1]) box(x1-x0+34,22,48,band,(x0+x1)/2,y+12,z+(z===z0?-5:5));
-    for(const x of [x0,x1]) box(48,22,z1-z0+36,band,x+(x===x0?-5:5),y+12,(z0+z1)/2);
-    // Continuous intermediate floor edge and inset fascia.
-    box(x1-x0,12,56,band,(x0+x1)/2,y+storey-8,z1+18);
-    box(16,storey,16,band,24,y+storey/2,z1+22);
-    box(16,storey,16,band,x1-24,y+storey/2,z1+22);
+    // West facade keeps the narrow vertical window rhythm and heavy brick pilasters.
+    for(const zc of [180,500,820,1140,1390]){
+      box(7,172,112,glass,-12,y+160,zc);
+      for(const s of [-1,1]) box(26,202,18,wall,-25,y+160,zc+s*70);
+      box(36,12,154,band,-31,y+74,zc);
+      for(const z of [zc-70,zc+70]) box(34,22,18,wall,-26,y+160,z);
+    }
+    // Fine floor courses trace the stepped footprint instead of bridging the recess.
+    for(const [ax,az,bx,bz] of edges){
+      if(Math.abs(az-bz)<1) box(Math.abs(bx-ax)+32,18,42,band,(ax+bx)/2,y+12,az+(az===0?-4:4));
+      else box(42,18,Math.abs(bz-az)+32,band,ax+(ax===0?-4:4),y+12,(az+bz)/2);
+    }
   }
+  function iBay(f,a){ return f%2===0 && (a===360 || a===1395); }
 
-  // North projecting stair core (394 cm wide, outer face z=-340), continuous to roof.
-  const tx0=945,tx1=1339,tz0=-340,tz1=0;
-  const towerTop=1980;
-  box(tx1-tx0,towerTop,22,stair,(tx0+tx1)/2,towerTop/2,tz0);
-  wallZ(tx0,tz0,tz1,0,towerTop,24,stair);
-  wallZ(tx1,tz0,tz1,0,towerTop,24,stair);
-  // Recessed central strip with small vertically stacked stair windows and strong uprights.
-  box(126,1740,8,frame,(tx0+tx1)/2,900,tz0-14);
-  for(const x of [990,tx0+44,tx1-44,1294]) box(20,1890,30,band,x,945,tz0-12);
+  // Stair tower, 394 cm wide, centered at x=1142, north edge z=-50 and 750 cm deep.
+  // Closed shaft rises above the apartment roof; tall openings continue into the roof head.
+  const tx0=945,tx1=1339,tz0=-50,tz1=700,towerTop=2680;
+  wallX(tx0,tx1,tz0,0,towerTop,30,stair);
+  wallZ(tx0,tz0,tz1,0,towerTop,30,stair); wallZ(tx1,tz0,tz1,0,towerTop,30,stair);
+  wallX(tx0,tx1,tz1,0,towerTop,30,stair);
+  // Broad recessed vertical window strip across all floors, with substantial frame and grille.
+  box(188,top+240,10,frame,1142,top/2+28,tz0-20);
+  box(148,top+190,8,glass,1142,top/2+28,tz0-27);
+  for(const x of [1000,1040,1244,1284]) box(20,towerTop-80,38,band,x,towerTop/2,tz0-23);
   for(let f=0;f<6;f++){
-    const y=f*300+142;
-    box(72,112,7,glass,(tx0+tx1)/2,y,tz0-20);
-    box(80,8,28,band,(tx0+tx1)/2,y-60,tz0-26);
-    box(80,8,28,band,(tx0+tx1)/2,y+60,tz0-26);
-    box(5,112,9,frame,(tx0+tx1)/2-24,y,tz0-24);
-    box(5,112,9,frame,(tx0+tx1)/2+24,y,tz0-24);
-    // Stair tower side slit windows visible on both flanks.
-    for(const x of [tx0+14,tx1-14]) box(5,94,74,glass,x,y,tz0+105);
-    box(tx1-tx0+44,20,46,band,(tx0+tx1)/2,f*300+12,tz0-7);
+    const wy=f*300+156;
+    box(140,170,9,glass,1142,wy,tz0-33);
+    for(const x of [1070,1142,1214]) box(6,170,12,frame,x,wy,tz0-40);
+    for(const yy of [wy-88,wy+88]) box(154,12,38,band,1142,yy,tz0-46);
+    for(let q=0;q<=5;q++) box(4,162,6,grille,1074+q*27.2,wy,tz0-51);
+    for(const yy of [wy-48,wy+48]) box(134,4,6,grille,1142,yy,tz0-51);
+    box(tx1-tx0+58,22,54,band,1142,f*300+12,tz0-6);
+    // Tower side windows add depth and daylight to the stair flights.
+    for(const x of [tx0-17,tx1+17]) {
+      box(9,140,106,glass,x,wy,300);
+      box(28,166,15,frame,x,wy,242); box(28,166,15,frame,x,wy,358);
+    }
   }
-  // Roof deck, stepped parapet and central gabled stair head.
-  box(2580,26,1760,roof,1268,1813,857);
-  for(const z of [-8,1722]){
-    box(2580,92,34,band,1268,1868,z);
-    box(2580,12,48,band,1268,1920,z);
+  // Stepped cap, raised attic stage and paired sloping roof planes, all following the narrow tower footprint.
+  for(const [w,h,d,y,z] of [[470,35,824,1817,325],[432,52,770,1859,325],[396,28,730,1899,325],[360,34,686,1930,325]])
+    box(w,h,d,band,1142,y,z);
+  box(360,620,330,stair,1142,2245,190);
+  // Tall paired attic windows and a diamond lattice in the upper gable opening.
+  box(176,490,12,frame,1142,2240,20);
+  box(146,452,8,glass,1142,2240,11);
+  for(const x of [1092,1142,1192]) box(6,450,14,band,x,2240,3);
+  for(const y of [2035,2140,2245,2350,2455]) box(164,7,12,frame,1142,y,2);
+  // Stepped shoulders and triangular pediment at y=2680.
+  for(const [x,w,h,y] of [[936,32,270,2520],[1348,32,270,2520],[960,26,190,2585],[1330,26,190,2585]])
+    box(w,h,40,band,x,y,6);
+  const gableShape=new THREE.Shape();
+  gableShape.moveTo(-190,0); gableShape.lineTo(190,0); gableShape.lineTo(0,145); gableShape.closePath();
+  const gableGeo=new THREE.ExtrudeGeometry(gableShape,{depth:28,bevelEnabled:false});
+  const gable=new THREE.Mesh(gableGeo,stair); gable.position.set(1142-cx,2540,tz0-54-cy); root.add(gable);
+  // Diamond cutout motif, drawn as crossed diagonal bars within the pediment.
+  for(let i=-4;i<=4;i++){
+    const len=150-Math.abs(i)*30, x=1142+i*28;
+    box(5,len,8,band,x,2590+len/2,tz0-75);
   }
-  for(const x of [-8,2544]){
-    box(34,92,1730,band,x,1868,857);
-    box(48,12,1730,band,x,1920,857);
-  }
-  box(460,34,390,stair,1142,1843,-158);
-  // Gable face built as a triangular prism, ridge centered over the stair core.
-  const shape=new THREE.Shape(); shape.moveTo(-220,0); shape.lineTo(220,0); shape.lineTo(0,128); shape.closePath();
-  const geo=new THREE.ExtrudeGeometry(shape,{depth:22,bevelEnabled:false});
-  const gable=new THREE.Mesh(geo,stair); gable.position.set(1142-cx,1858,tz0-40-cy); root.add(gable);
-  box(18,148,34,band,930,1932,tz0-20);
-  box(18,148,34,band,1354,1932,tz0-20);
-  box(116,68,7,glass,1142,1848,tz0-54);
-  box(126,10,24,band,1142,1886,tz0-60);
-  box(14,68,9,frame,1112,1848,tz0-59); box(14,68,9,frame,1172,1848,tz0-59);
+  box(7,140,8,band,1142,2600,tz0-77);
+  for(const s of [-1,1]) box(170,6,10,band,1142,2550+s*4,tz0-77);
 
-  // Batch box details by material to keep the facade to a small number of draw calls.
+  // Shaped roof slab follows the L-shaped upper floor perimeter.
+  const roofShape=new THREE.Shape();
+  roofShape.moveTo(0,0); roofShape.lineTo(1339,0); roofShape.lineTo(1339,420); roofShape.lineTo(2042,420);
+  roofShape.lineTo(2042,1510); roofShape.lineTo(945,1510); roofShape.lineTo(945,0); roofShape.closePath();
+  const roofGeo=new THREE.ShapeGeometry(roofShape);
+  const roofMesh=new THREE.Mesh(roofGeo,roof); roofMesh.rotation.x=Math.PI/2; roofMesh.position.set(-cx,top-12,-cy); roofMesh.receiveShadow=true; root.add(roofMesh);
+  // Stair roof covers the full 750 cm depth with two sloping planes and raised ridge.
+  box(430,20,790,roof,1142,top+16,325);
+  const roofWingGeo=new THREE.BoxGeometry(230,18,790);
+  const leftRoof=new THREE.Mesh(roofWingGeo,roof); leftRoof.position.set(1060-cx,top+66,325-cy); leftRoof.rotation.z=-0.17; root.add(leftRoof);
+  const rightRoof=new THREE.Mesh(roofWingGeo,roof); rightRoof.position.set(1224-cx,top+66,325-cy); rightRoof.rotation.z=0.17; root.add(rightRoof);
+
+  // Batch box details by material to keep draw calls low despite the architectural relief.
   for(const [material,parts] of boxes){
     const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),material,parts.length);
     const dummy=new THREE.Object3D();
