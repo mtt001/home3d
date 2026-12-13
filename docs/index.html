@@ -1690,7 +1690,7 @@ function view(kind) {
   }
   if (kind === 'garden') {
     const x=globalThis.__windowViewTarget?.x??0, z=globalThis.__windowViewTarget?.z??-1150;
-    camera.position.set(x-650,360,z-1650); controls.target.set(x-40,-850,z-100); controls.update(); return;
+    camera.position.set(x-420,-650,z-1600); controls.target.set(x-270,-970,z-730); controls.update(); return;
   }
   if (kind === 'top') { camera.position.set(0, 1500*k, 1); }
   else { camera.position.set(-120*k, 1350*k, 820*k); }

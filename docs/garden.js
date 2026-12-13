@@ -50,41 +50,56 @@ export function buildGarden(THREE, root) {
     bars.instanceMatrix.needsUpdate = true; root.add(bars);
   }
 
-  // Main courtyard turf and a generous diamond-set ivory porcelain forecourt behind the entry.
+  // Solid, shallow curved apron joins flush at the entry. Diamond porcelain pavers sit
+  // just above this continuous grout-colored base so gaps cannot expose the lawn.
   const plazaShape = new THREE.Shape();
-  plazaShape.moveTo(-500, 685); plazaShape.quadraticCurveTo(-485, 490, -410, 365);
-  plazaShape.bezierCurveTo(-340, 300, -165, 300, -42, 355);
-  plazaShape.quadraticCurveTo(-18, 500, -42, 650);
-  plazaShape.quadraticCurveTo(-260, 720, -500, 685);
-  const plazaGeo = new THREE.ShapeGeometry(plazaShape, 18); plazaGeo.rotateX(-Math.PI / 2);
-  add(plazaGeo, grout, 0, 0, 0);
-  // A thin inset porcelain band follows the broad curved apron edge.
-  const outline = plazaShape.getPoints(60).map(p => new THREE.Vector3(p.x, 3, -p.y));
-  const outlinePath = new THREE.CatmullRomCurve3(outline, true);
-  add(new THREE.TubeGeometry(outlinePath, 100, 3, 5, true), capStone, 0, 0, 0);
-  const tileGeo = new THREE.BoxGeometry(64, 4, 64);
-  const tileCount = 7 * 6;
-  const tiles = new THREE.InstancedMesh(tileGeo, ivory, tileCount);
-  const tileAccent = new THREE.InstancedMesh(tileGeo, ivoryLight, tileCount);
-  let ti = 0, ai = 0;
-  for (let row = 0; row < 6; row++) for (let col = 0; col < 7; col++) {
-    const x = -470 + col * 65, z = -660 + row * 65;
-    if (x < -500 || x > -35 || z < -690 || z > -300) continue;
-    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, 6, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4), new THREE.Vector3(1, 1, 1));
-    ((row + col) % 4 === 0 ? tileAccent : tiles).setMatrixAt((row + col) % 4 === 0 ? ai++ : ti++, matrix);
+  plazaShape.moveTo(-500, 690); plazaShape.quadraticCurveTo(-495, 485, -420, 365);
+  plazaShape.bezierCurveTo(-335, 300, -160, 300, -42, 360);
+  plazaShape.quadraticCurveTo(-24, 500, -42, 650);
+  plazaShape.quadraticCurveTo(-260, 725, -500, 690);
+  const plazaGeo = new THREE.ShapeGeometry(plazaShape, 24); plazaGeo.rotateX(-Math.PI / 2);
+  add(plazaGeo, grout, 0, 1, 0);
+  const tileGeo = new THREE.BoxGeometry(52, 3, 52);
+  const tileCenters = [];
+  for (let row = 0; row < 5; row++) for (let col = 0; col < 6; col++) {
+    tileCenters.push([-440 + col * 72, -650 + row * 72, (row + col) % 5 === 0]);
   }
-  tiles.count = ti; tileAccent.count = ai;
-  tiles.instanceMatrix.needsUpdate = tileAccent.instanceMatrix.needsUpdate = true;
-  root.add(tiles, tileAccent);
+  const tiles = new THREE.InstancedMesh(tileGeo, ivory, tileCenters.length);
+  const accents = new THREE.InstancedMesh(tileGeo, ivoryLight, tileCenters.length);
+  let tileCount = 0, accentCount = 0;
+  tileCenters.forEach(([x, z, accent]) => {
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, 3.2, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4), new THREE.Vector3(1, 1, 1));
+    if (accent) accents.setMatrixAt(accentCount++, matrix); else tiles.setMatrixAt(tileCount++, matrix);
+  });
+  tiles.count = tileCount; accents.count = accentCount;
+  tiles.instanceMatrix.needsUpdate = accents.instanceMatrix.needsUpdate = true;
+  root.add(tiles, accents);
+  const edge = plazaShape.getPoints(72).map(p => new THREE.Vector3(p.x, 2.5, -p.y));
+  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 120, 2, 5, true), capStone, 0, 0, 0);
 
-  // A gently bending, broad stone walk joins the plaza to the rear garden path.
-  const walk = new THREE.Group(); root.add(walk);
-  const paverGeo = new THREE.BoxGeometry(105, 7, 58);
-  for (let i = 0; i < 11; i++) {
-    const z = -330 + i * 88, x = 85 + Math.sin(i * .34) * 65;
-    const p = add(paverGeo, i % 3 ? capStone : ivory, x, 5.5, z, walk);
-    p.rotation.y = -.13 + Math.sin(i * .34) * .08;
-  }
+  // A continuous garden walk reaches the back edge. Large slabs meet over a solid bed,
+  // with close joints and a gentle bend so the route reads as one connected path.
+  const walkShape = new THREE.Shape();
+  const centers = [];
+  for (let i = 0; i <= 10; i++) centers.push([-8 + Math.sin(i * .24) * 55, -270 + i * 110]);
+  const left = [], right = [];
+  centers.forEach(([x, z], i) => {
+    const before = centers[Math.max(0, i - 1)], after = centers[Math.min(centers.length - 1, i + 1)];
+    const dx = after[0] - before[0], dz = after[1] - before[1], length = Math.hypot(dx, dz), nx = -dz / length, nz = dx / length;
+    left.push([x + nx * 66, z + nz * 66]); right.push([x - nx * 66, z - nz * 66]);
+  });
+  walkShape.moveTo(left[0][0], -left[0][1]);
+  left.slice(1).forEach(([x, z]) => walkShape.lineTo(x, -z));
+  right.reverse().forEach(([x, z]) => walkShape.lineTo(x, -z)); walkShape.closePath();
+  const walkBaseGeo = new THREE.ShapeGeometry(walkShape, 16); walkBaseGeo.rotateX(-Math.PI / 2);
+  add(walkBaseGeo, stone, 0, 1.5, 0);
+  const paverGeo = new THREE.BoxGeometry(110, 4, 110);
+  const pavers = new THREE.InstancedMesh(paverGeo, capStone, centers.length);
+  centers.forEach(([x, z], i) => {
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, 4.5, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.cos(i * .24) * -.07), new THREE.Vector3(1, 1, 1));
+    pavers.setMatrixAt(i, matrix);
+  });
+  pavers.instanceMatrix.needsUpdate = true; root.add(pavers);
 
   // Entry apron remains completely free of planting from x=-510 to -30.
   // Low, clipped hedge ribbons frame the court without intruding into that clear corridor.
@@ -93,7 +108,7 @@ export function buildGarden(THREE, root) {
   const addHedgeRun = (x0, z0, x1, z1, count, scale = 1) => {
     for (let i = 0; i < count; i++) {
       const t = count === 1 ? 0 : i / (count - 1), x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
-      hedgeMatrices.push([x, 24 + (i % 3) * 2, z, scale * (0.9 + (i % 4) * .06)]);
+      hedgeMatrices.push([x, 76 + (i % 3) * 3, z, scale * (0.9 + (i % 4) * .06)]);
     }
   };
   addHedgeRun(-850, -585, -555, -585, 12, 35);
@@ -102,53 +117,64 @@ export function buildGarden(THREE, root) {
   addHedgeRun(880, -550, 880, 540, 18, 36);
   const hedge = new THREE.InstancedMesh(hedgeGeo, green[1], hedgeMatrices.length);
   const dummy = new THREE.Object3D();
-  hedgeMatrices.forEach(([x, y, z, s], i) => { dummy.position.set(x, y, z); dummy.scale.set(s * 1.35, s * .72, s); dummy.rotation.y = i * 2.399; dummy.updateMatrix(); hedge.setMatrixAt(i, dummy.matrix); });
+  hedgeMatrices.forEach(([x, y, z, s], i) => { dummy.position.set(x, y, z); dummy.scale.set(s * 1.25, s * 1.05, s * .92); dummy.rotation.y = i * 2.399; dummy.updateMatrix(); hedge.setMatrixAt(i, dummy.matrix); });
   hedge.instanceMatrix.needsUpdate = true; root.add(hedge);
 
-  // Four sinuous double-course stone tree beds; each curved run is instanced in one draw call.
-  const beds = [[690, -500, 245, 190], [335, 35, 225, 205], [720, 285, 230, 195], [-665, -180, 250, 210]];
-  const blockGeo = new THREE.BoxGeometry(92, 42, 76);
-  const blocks = new THREE.InstancedMesh(blockGeo, stone, 4 * 24 * 2);
-  const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(98, 11, 82), capStone, 4 * 24);
-  let bi = 0, ci = 0;
-  beds.forEach(([cx, cz, rx, rz], bed) => {
-    // Soil island is inset far enough to keep the block ring seated without z-fighting.
-    const island = add(new THREE.CylinderGeometry(1, 1, 9, 24), soil, cx, 4.5, cz);
-    island.scale.set(rx * 1.02, 1, rz * 1.02);
-    for (let layer = 0; layer < 2; layer++) for (let n = 0; n < 24; n++) {
-      const a = Math.PI * 2 * n / 24, x = cx + Math.cos(a) * rx, z = cz + Math.sin(a) * rz;
-      const yaw = -a, y = 25 + layer * 41;
-      const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1));
-      blocks.setMatrixAt(bi++, matrix);
-      if (layer === 1) caps.setMatrixAt(ci++, new THREE.Matrix4().compose(new THREE.Vector3(x, 49, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
-    }
-  });
-  blocks.instanceMatrix.needsUpdate = caps.instanceMatrix.needsUpdate = true; root.add(blocks, caps);
-
-  // Compact clipped-leaf masses and red-leaf accents around the beds; trunk centers stay open.
-  const shrubPositions = [];
-  beds.forEach(([cx, cz, rx, rz], b) => {
-    for (let n = 0; n < 28; n++) {
-      const a = n * 2.399 + b * .61, r = .56 + (n % 4) * .075;
-      shrubPositions.push([cx + Math.cos(a) * rx * r, 24 + (n % 3) * 5, cz + Math.sin(a) * rz * r, n % 7 === 0]);
-    }
-  });
+  // Four separate planting islands use a single thin, low curved stone edging each.
+  // The cap is a flat annulus seated directly over its wall, with no raised concrete ring.
+  const beds = [[690, -500, 160, 116], [335, 35, 142, 120], [720, 285, 148, 116], [-665, -180, 170, 122]];
   const shrubGeo = new THREE.DodecahedronGeometry(1, 0);
-  const shrubs = new THREE.InstancedMesh(shrubGeo, green[2], shrubPositions.length);
-  const reds = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5), redLeaf[1], Math.ceil(shrubPositions.length / 4));
-  let ri = 0;
-  shrubPositions.forEach(([x, y, z, accent], i) => {
-    dummy.position.set(x, y, z); dummy.scale.set(31 + (i % 3) * 4, 25 + (i % 4) * 3, 29 + (i % 2) * 6); dummy.rotation.set(.16, i * 1.7, -.12); dummy.updateMatrix(); shrubs.setMatrixAt(i, dummy.matrix);
-    if (accent) { dummy.position.set(x, y + 22, z); dummy.scale.set(14, 42, 14); dummy.rotation.set(.1, i, .18); dummy.updateMatrix(); reds.setMatrixAt(ri++, dummy.matrix); }
+  const shrubCount = beds.length * 34;
+  const shrubs = new THREE.InstancedMesh(shrubGeo, green[2], shrubCount);
+  const reds = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 6), redLeaf[1], beds.length * 14);
+  let si = 0, redCount = 0;
+  beds.forEach(([cx, cz, rx, rz], b) => {
+    const rim = new THREE.Shape();
+    rim.absellipse(0, 0, rx, rz, 0, Math.PI * 2, false, 0);
+    const inner = new THREE.Path(); inner.absellipse(0, 0, rx - 12, rz - 12, 0, Math.PI * 2, true, 0); rim.holes.push(inner);
+    const wallGeo = new THREE.ExtrudeGeometry(rim, {depth:15, bevelEnabled:false, curveSegments:24}); wallGeo.rotateX(-Math.PI / 2);
+    add(wallGeo, stone, cx, 0, cz);
+    const capGeo = new THREE.ShapeGeometry(rim, 24); capGeo.rotateX(-Math.PI / 2);
+    add(capGeo, capStone, cx, 15, cz);
+    const soilDisk = add(new THREE.CylinderGeometry(1, 1, 2, 32), soil, cx, 2, cz);
+    soilDisk.scale.set(rx - 14, 1, rz - 14);
+    for (let n = 0; n < 34; n++) {
+      const a = n * 2.399 + b * .45, r = .48 + (n % 5) * .075;
+      const x = cx + Math.cos(a) * rx * r, z = cz + Math.sin(a) * rz * r;
+      dummy.position.set(x, 71 + (n % 4) * 4, z);
+      dummy.scale.set(29 + (n % 4) * 4, 62 + (n % 5) * 4, 27 + (n % 3) * 5);
+      dummy.rotation.set(.12, a, -.1); dummy.updateMatrix(); shrubs.setMatrixAt(si++, dummy.matrix);
+      if (n % 5 === 1 || n % 5 === 3) {
+        dummy.position.set(x + Math.cos(a) * 14, 94 + (n % 3) * 4, z + Math.sin(a) * 14);
+        dummy.scale.set(15, 64, 15); dummy.rotation.set(.12, a, .16); dummy.updateMatrix(); reds.setMatrixAt(redCount++, dummy.matrix);
+      }
+    }
   });
-  reds.count = ri; shrubs.instanceMatrix.needsUpdate = reds.instanceMatrix.needsUpdate = true; root.add(shrubs, reds);
+  shrubs.instanceMatrix.needsUpdate = reds.instanceMatrix.needsUpdate = true;
+  reds.count = redCount; root.add(shrubs, reds);
+
+  // Back-court clipped hedges and low foliage close the view while leaving the walk open.
+  const backHedge = new THREE.InstancedMesh(shrubGeo, green[1], 28);
+  for (let i = 0; i < 28; i++) {
+    const x = -830 + i * 61;
+    dummy.position.set(x, 59 + (i % 3) * 4, 870 + Math.sin(i * .25) * 25);
+    dummy.scale.set(43, 61, 38); dummy.rotation.y = i * 1.7; dummy.updateMatrix(); backHedge.setMatrixAt(i, dummy.matrix);
+  }
+  backHedge.instanceMatrix.needsUpdate = true; root.add(backHedge);
+  const rearFoliage = new THREE.InstancedMesh(shrubGeo, green[0], 24);
+  for (let i = 0; i < 24; i++) {
+    const side = i % 2 ? -1 : 1, z = 300 + Math.floor(i / 2) * 48;
+    dummy.position.set(side * (820 - (i % 4) * 18), 37 + (i % 3) * 4, z);
+    dummy.scale.set(40, 38, 34); dummy.rotation.y = i * 2.1; dummy.updateMatrix(); rearFoliage.setMatrixAt(i, dummy.matrix);
+  }
+  rearFoliage.instanceMatrix.needsUpdate = true; root.add(rearFoliage);
 
   // Fern drifts soften the sidewalk-facing stone edge and courtyard corners.
   const fernGeo = new THREE.ConeGeometry(1, 1, 5);
   const ferns = new THREE.InstancedMesh(fernGeo, fern[1], 54);
   for (let i = 0; i < 54; i++) {
     const side = i % 2 ? -1 : 1, x = side * (900 - (i % 4) * 14), z = -630 + i * 20;
-    dummy.position.set(x, 23 + (i % 3) * 3, z); dummy.scale.set(19 + (i % 4) * 2, 52 + (i % 5) * 4, 22); dummy.rotation.set(.05, i * 2.4, (i % 2 ? 1 : -1) * .12); dummy.updateMatrix(); ferns.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(x, 48 + (i % 3) * 4, z); dummy.scale.set(24 + (i % 4) * 3, 88 + (i % 5) * 6, 28); dummy.rotation.set(.05, i * 2.4, (i % 2 ? 1 : -1) * .12); dummy.updateMatrix(); ferns.setMatrixAt(i, dummy.matrix);
   }
   ferns.instanceMatrix.needsUpdate = true; root.add(ferns);
 
