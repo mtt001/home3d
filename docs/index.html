@@ -44,12 +44,12 @@
   .hint { color:var(--mute); font-size:12px; padding:0 14px 10px; }
   #plan svg { width:100%; height:auto; display:block; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
-  th, td { padding:9px 12px; border-bottom:1px solid var(--line); text-align:left; }
-  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  th, td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .sw { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:8px; vertical-align:-1px; border:1px solid #0002; }
   .notes { font-size:14px; line-height:1.65; padding:4px 14px 12px; }
   .notes li { margin:4px 0; }
-  .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; margin-left:6px; }
+  .tag { display:inline-block; white-space:nowrap; font-size:12px; padding:2px 8px; border-radius:999px; margin-left:6px; }
   .scan { background:#fde8e6; color:#b42318; } .bp { background:#e8eef8; color:#3b5b92; }
   footer { color:var(--mute); font-size:12px; padding:0 18px 28px; }
 </style>
@@ -97,7 +97,7 @@
 
 <section id="tdata">
   <div class="card">
-    <table id="areas"><thead><tr><th>空間</th><th>來源</th><th class="n">面積 m²</th></tr></thead><tbody></tbody></table>
+    <table id="areas"><thead><tr><th>空間</th><th>來源</th><th class="n">m²</th><th class="n">坪</th></tr></thead><tbody></tbody></table>
     <div class="notes">
       <ul>
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
@@ -120,6 +120,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
+const PING = 3.305785;  // 1 坪 = 400/121 m²
+const ping = a => (a / PING).toFixed(2);
 const SCANNED = new Set(['客廳（含原臨街陽台）','餐廳','走道','廚房']);
 
 // ---------- tabs ----------
@@ -184,7 +186,7 @@ for (const r of M.rooms) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 160;
   const g = c.getContext('2d'); g.font = 'bold 54px -apple-system, "PingFang TC", sans-serif'; g.textAlign='center';
   g.fillStyle = '#1f2328'; g.fillText(r.name.replace('（含原臨街陽台）',''), 256, 70);
-  g.font = '42px -apple-system, sans-serif'; g.fillStyle = '#555'; g.fillText(r.area.toFixed(2)+' m²', 256, 130);
+  g.font = '36px -apple-system, "PingFang TC", sans-serif'; g.fillStyle = '#555'; g.fillText(r.area.toFixed(2)+' m²・'+ping(r.area)+' 坪', 256, 130);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), depthTest:false, transparent:true}));
   const px = r.points.reduce((a,p)=>a+p[0],0)/r.points.length, py = r.points.reduce((a,p)=>a+p[1],0)/r.points.length;
   sp.position.set(px-cx, 40, py-cy); const k = r.area < 2 ? 0.6 : 1; sp.scale.set(230*k, 72*k, 1);
@@ -257,7 +259,7 @@ for (const r of M.rooms) {
   const px = r.points.reduce((a,p)=>a+p[0],0)/r.points.length, py = r.points.reduce((a,p)=>a+p[1],0)/r.points.length;
   const fs = r.area < 2 ? 13 : 19;
   s += `<text x="${px}" y="${py-4}" font-size="${fs}" font-weight="700" text-anchor="middle">${r.name.replace('（含原臨街陽台）','')}</text>`;
-  s += `<text x="${px}" y="${py+fs}" font-size="${fs*0.78}" fill="#555" text-anchor="middle">${r.area.toFixed(2)} m²</text>`;
+  s += `<text x="${px}" y="${py+fs}" font-size="${fs*0.78}" fill="#555" text-anchor="middle">${r.area.toFixed(2)} m²・${ping(r.area)} 坪</text>`;
 }
 for (const d of M.dims) {
   const L = Math.hypot(d.x1-d.x0, d.y1-d.y0), v = Math.abs(d.x1-d.x0) < 1;
@@ -275,9 +277,9 @@ const tb = document.querySelector('#areas tbody'); let tot = 0;
 for (const r of M.rooms) {
   tot += r.area;
   tb.insertAdjacentHTML('beforeend', `<tr><td><span class="sw" style="background:${r.color}"></span>${r.name}</td>
-    <td>${SCANNED.has(r.name) ? '<span class="tag scan">LiDAR</span>' : '<span class="tag bp">建築圖</span>'}</td><td class="n">${r.area.toFixed(2)}</td></tr>`);
+    <td>${SCANNED.has(r.name) ? '<span class="tag scan">LiDAR</span>' : '<span class="tag bp">建築圖</span>'}</td><td class="n">${r.area.toFixed(2)}</td><td class="n">${ping(r.area)}</td></tr>`);
 }
-tb.insertAdjacentHTML('beforeend', `<tr><td><b>合計（不含牆）</b></td><td></td><td class="n"><b>${tot.toFixed(2)}</b></td></tr>`);
+tb.insertAdjacentHTML('beforeend', `<tr><td><b>合計（不含牆）</b></td><td></td><td class="n"><b>${tot.toFixed(2)}</b></td><td class="n"><b>${ping(tot)}</b></td></tr>`);
 </script>
 </body>
 </html>
