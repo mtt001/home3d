@@ -97,7 +97,7 @@ KITCHEN = [  # owner 12/13: every kitchen piece a separate object; counter along
     {"id": "和室-5", "category": "laptray", "name": "小摺疊桌（筆電）", "x": 520, "y": 55, "w": 55, "d": 35, "h": 25, "elev": 18, "angle": math.pi},
 ]
 # defaults that moved or were split: saved layouts drop these ids and pick up the replacements
-RETIRED = ["廚房-1", "廚房-2", "廚房-3", "廚房-4", "陽台-1", "陽台-2", "陽台-3", "陽台-4"]
+RETIRED = ["玄關-1", "客廳掃描-1", "客廳掃描-4", "廚房-1", "廚房-2", "廚房-3", "廚房-4", "陽台-1", "陽台-2", "陽台-3", "陽台-4"]
 FIXTURES["v7"] = FIXTURES["v6"]
 
 # v8 (photos 36-43): bay window sill at desk height, both bay sides glazed (left side is a casement)
@@ -127,13 +127,30 @@ KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east 
     {"id": "臥室1-16", "category": "cliphanger", "name": "圓形曬衣夾", "x": 310, "y": 200, "w": 40, "d": 40, "h": 40, "elev": 100, "angle": 0},
     {"id": "臥室1-17", "category": "coathooks", "name": "掛鉤（西裝）", "x": 326, "y": 250, "w": 45, "d": 8, "h": 95, "elev": 85, "angle": -R1},
     # 玄關 (photos 44-46): main door on the east wall y 562-641; shoe cabinet runs north-south west of the entry tiles, doors face the entry
-    {"id": "玄關-1", "category": "shoecab", "name": "鞋櫃", "x": 846, "y": 590, "w": 95, "d": 45, "h": 105, "angle": R1},
+    {"id": "玄關-4", "category": "shoecab", "name": "鞋櫃", "x": 846, "y": 590, "w": 95, "d": 45, "h": 105, "angle": R1},
+    {"id": "玄關-5", "category": "storebox", "name": "白色收納箱（鞋櫃上）", "x": 850, "y": 612, "w": 48, "d": 34, "h": 40, "elev": 105, "angle": R1},
+    # main-door decorations, each its own object on the closed leaf (room face x≈950.5); photo 46
+    {"id": "大門-1", "category": "doordeco", "style": "plate", "text": "蔡孟達|Mengta Tsai", "name": "名牌", "x": 950.4, "y": 606, "w": 30, "d": 1, "h": 10, "elev": 176, "angle": -R1},
+    {"id": "大門-2", "category": "doordeco", "style": "diamond", "text": "Give me 馬尼!", "name": "菱形貼紙（Give me 馬尼）", "x": 950.4, "y": 606, "w": 26, "d": 1, "h": 26, "elev": 132, "angle": -R1},
+    {"id": "大門-3", "category": "doordeco", "style": "couplet", "text": "祥樂豐足", "name": "春聯（祥樂豐足）", "x": 950.4, "y": 603, "w": 25, "d": 1, "h": 52, "elev": 50, "angle": -R1},
+    {"id": "大門-4", "category": "doordeco", "style": "couplet", "text": "七喜春來", "name": "春聯（七喜春來）", "x": 950.4, "y": 626, "w": 15, "d": 1, "h": 54, "elev": 88, "angle": -R1},
+    {"id": "大門-5", "category": "doordeco", "style": "couplet", "text": "馬祥享運", "name": "春聯（馬祥享運）", "x": 950.4, "y": 626, "w": 14, "d": 1, "h": 42, "elev": 42, "angle": -R1},
+    # dining west wall + desk (photos 47-50)
+    {"id": "餐廳-1", "category": "hutch", "name": "內建櫃（地櫃＋霧玻璃拉門＋上櫃）", "x": 509, "y": 598, "w": 164, "d": 45, "h": 262, "angle": R1},
+    {"id": "餐廳-2", "category": "painting", "name": "向日葵油畫", "x": 488, "y": 575, "w": 30, "d": 2, "h": 42, "elev": 182, "angle": R1},
+    {"id": "餐廳-3", "category": "wallclock", "name": "電子鐘", "x": 488, "y": 575, "w": 30, "d": 4, "h": 19, "elev": 158, "angle": R1},
+    {"id": "餐廳-4", "category": "mobilecab", "name": "可移動層櫃（綠色收納箱）", "x": 520, "y": 548, "w": 58, "d": 45, "h": 92, "angle": R1},
+    {"id": "餐廳-5", "category": "dogstroller", "name": "狗推車", "x": 590, "y": 605, "w": 52, "d": 88, "h": 100, "angle": R1},
+    {"id": "書桌-1", "category": "workdesk", "name": "書桌（螢幕×2、筆電、iPad）", "x": 700, "y": 648, "w": 120, "d": 66, "h": 76, "angle": 0},
+    {"id": "書桌-2", "category": "wallshelf", "name": "書桌上方層架（WAVESHARE）", "x": 668, "y": 670, "w": 125, "d": 25, "h": 3, "elev": 172, "load": "waveshare", "angle": 0},
+    {"id": "書桌-3", "category": "pegboard", "name": "壓克力洞洞板（鑰匙、工具）", "x": 742, "y": 682, "w": 45, "d": 2, "h": 62, "elev": 122, "angle": 0},
+    {"id": "書桌-4", "category": "painting", "style": "map", "name": "地圖", "x": 622, "y": 682, "w": 40, "d": 1, "h": 62, "elev": 95, "angle": 0},
     {"id": "玄關-2", "category": "wirerack", "name": "鐵力士架（玄關）", "x": 846, "y": 662, "w": 70, "d": 40, "h": 200, "load": "entry", "angle": 0},
     {"id": "玄關-3", "category": "shoes", "name": "鞋子", "x": 905, "y": 668, "w": 30, "d": 28, "h": 12, "angle": 0},
     {"id": "臥室1-18", "category": "pullup", "name": "引體向上單槓", "x": 310, "y": 276, "w": 78, "d": 30, "h": 6, "elev": 196, "angle": 0},
 ]
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
-BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-3", "客廳掃描-8"}}
+BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-1", "客廳掃描-3", "客廳掃描-4", "客廳掃描-8"}}
 
 path, version = sys.argv[1], sys.argv[2]
 model = json.load(open(path, encoding="utf-8"))
