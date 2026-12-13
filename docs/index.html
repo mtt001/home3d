@@ -155,6 +155,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { makeTVScenery } from './tv_scenery.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
@@ -1224,35 +1225,8 @@ const OPEN = M.openings || [];
 const openRoot = new THREE.Group(); scene.add(openRoot);
 const headers = [];   // {mesh, y0}: wall pieces above doors/windows, follow the wall-height slider
 const glasses = [];   // {mesh, sill, top}
-function makeTVProgram() {
-  const canvas=document.createElement('canvas'); canvas.width=640; canvas.height=360;
-  const ctx=canvas.getContext('2d'), texture=new THREE.CanvasTexture(canvas); texture.colorSpace=THREE.SRGBColorSpace;
-  let playing=true,lastFrame=0;
-  const draw=ms=>{
-    const t=ms/1000, sky=ctx.createLinearGradient(0,0,0,360); sky.addColorStop(0,'#75b8d4'); sky.addColorStop(.68,'#c8ddc9'); sky.addColorStop(1,'#426c58');
-    ctx.fillStyle=sky;ctx.fillRect(0,0,640,360);
-    ctx.fillStyle='#ffe39a';ctx.beginPath();ctx.arc(500,76,34,0,Math.PI*2);ctx.fill();
-    for(let i=0;i<5;i++){
-      const x=((i*178+640-(t*13)%850)%850)-100, y=58+(i%3)*30;
-      ctx.fillStyle='#ffffffb5';ctx.beginPath();ctx.ellipse(x,y,40,12,0,0,Math.PI*2);ctx.ellipse(x+25,y-7,24,15,0,0,Math.PI*2);ctx.fill();
-    }
-    for(let i=0;i<8;i++){
-      const x=i*86-15,w=58+(i%3)*8,h=90+(i%4)*31;
-      ctx.fillStyle=['#c66c53','#d8c9b6','#9a7770','#c5b7a5'][i%4];ctx.fillRect(x,204-h,w,h);
-      ctx.fillStyle='#516872';for(let r=0;r<4;r++)for(let c=0;c<2;c++)ctx.fillRect(x+9+c*22,218-h+r*25,10,13);
-    }
-    ctx.fillStyle='#435d4b';ctx.fillRect(0,238,640,122);
-    ctx.fillStyle='#82936e';ctx.beginPath();ctx.moveTo(0,300);ctx.quadraticCurveTo(230,220,410,300);ctx.quadraticCurveTo(540,344,640,270);ctx.lineTo(640,360);ctx.lineTo(0,360);ctx.fill();
-    for(let i=0;i<6;i++){const x=i*125+36, y=251+(i%2)*26, sway=Math.sin(t*1.7+i)*6;ctx.fillStyle='#654b37';ctx.fillRect(x-3,y,6,55);ctx.fillStyle=i%2?'#64904f':'#4d7a46';ctx.beginPath();ctx.ellipse(x+sway,y-12,24,18,0,0,Math.PI*2);ctx.fill();}
-    ctx.fillStyle='#173648e8';ctx.fillRect(0,0,640,40);ctx.fillStyle='#e85a4f';ctx.fillRect(18,9,62,23);
-    ctx.fillStyle='#fff';ctx.font='bold 15px system-ui,sans-serif';ctx.fillText('LIVE',31,26);ctx.font='bold 18px system-ui,sans-serif';ctx.fillText('HOME LIVE · 城市日常',94,27);
-    ctx.fillStyle='#103044e8';ctx.fillRect(0,314,640,46);ctx.fillStyle='#fff';ctx.font='bold 18px system-ui,sans-serif';ctx.fillText('午後街景　｜　社區綠意與生活速報',18,343);
-    ctx.fillStyle='#f5c85b';ctx.fillRect(0,356,640,4);ctx.fillStyle='#fff0a8';ctx.fillRect(0,356,(ms/45)%640,4);
-    texture.needsUpdate=true;
-  };
-  return {texture,update(ms){if(playing&&(lastFrame===0||ms-lastFrame>=100)){lastFrame=ms;draw(ms);}},toggle(){playing=!playing;return playing;}};
-}
-const tvProgram=makeTVProgram();
+const tvProgram = makeTVScenery(THREE);
+tvProgram.setPlaying(true);
 const leafMat = new THREE.MeshLambertMaterial({color:'#b07a4a'}), frameMat = new THREE.MeshLambertMaterial({color:'#f2f2f2'});
 const glassMat = new THREE.MeshLambertMaterial({color:'#9fd3f5', transparent:true, opacity:0.35, depthWrite:false});
 const paperMat = new THREE.MeshLambertMaterial({color:'#f6f0df', transparent:true, opacity:0.88});
@@ -1596,7 +1570,7 @@ function resize() {
   renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize(); view('iso');
-(function loop(now=0){ tvProgram.update(now); controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+(function loop(now=0){ tvProgram.update(now / 1000); controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
 wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100); };
@@ -1605,7 +1579,8 @@ document.getElementById('top').onclick = () => view('top');
 document.getElementById('iso').onclick = () => view('iso');
 document.getElementById('bwindow').onclick = () => view('window');
 const tvButton=document.getElementById('btv');
-tvButton.onclick=()=>{const playing=tvProgram.toggle();tvButton.textContent=playing?'⏸':'▶';tvButton.title=playing?'暫停電視節目':'播放電視節目';tvButton.setAttribute('aria-label',tvButton.title);tvButton.setAttribute('aria-pressed',String(playing));};
+let tvPlaying=true;
+tvButton.onclick=()=>{tvPlaying=!tvPlaying;tvProgram.setPlaying(tvPlaying);tvButton.textContent=tvPlaying?'⏸':'▶';tvButton.title=tvPlaying?'暫停電視節目':'播放電視節目';tvButton.setAttribute('aria-label',tvButton.title);tvButton.setAttribute('aria-pressed',String(tvPlaying));};
 
 // ---- on-screen buttons: hold to repeat ----
 function zoom(f) {
