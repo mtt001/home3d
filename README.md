@@ -28,3 +28,7 @@ python3 tools/export_model.py ../明湖經典4F-C戶/明湖經典4F-C戶_v8.sh3d
 python3 tools/export_furniture.py ../明湖經典4F-C戶/LiDAR掃描/openplan3d_20261213/plan.json docs/model.json 客廳掃描
 python3 tools/export_openings.py docs/model.json v8
 ```
+
+## 實景掃描（Gaussian Splat）
+- `docs/scan.html`：用 Spark 2.4（three.js 0.180）讀 `docs/scan/jinhu.spz`（Scaniverse 匯出的 SPZ，39 萬個 splat，原檔備份於 `~/3D建模/參考資料/Scaniverse掃描/`）。
+- 新掃描：匯出 SPZ → 放進 `docs/scan/`，在 scan.html 改檔名。
