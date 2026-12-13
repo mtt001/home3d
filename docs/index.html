@@ -151,7 +151,7 @@
     <table id="areas"><thead><tr><th>空間</th><th>來源</th><th class="n">m²</th><th class="n">坪</th></tr></thead><tbody></tbody></table>
     <div class="notes">
       <ul>
-        <li><b>基地與道路依據</b>：基地界址取地籍圖第2圖、基地輪廓參照基地圖第3頁；建築與出入口依建築圖第7頁壹層、第8頁夾層、第10頁四樓及第6頁地下一層。路寬依提供尺寸採北/西側約800 cm、南側約2000 cm；西側圓角R481.4、東北缺角及車道口按所給座標重建。基地鋪面轉角、路面標線、人行穿越、坡道斜率/地下可見段、護牆與截水均為模型推估；坡道淨寬約430 cm，未標示高程細節為示意。</li>
+        <li><b>基地與道路依據</b>：基地界址取地籍圖第2圖、基地輪廓參照基地圖第3頁；建築與出入口依建築圖第7頁壹層、第8頁夾層、第10頁四樓及第6頁地下一層。路寬依提供尺寸採北/西側約800 cm、南側約2000 cm；西側圓角R481.4、東北缺角及車道口按所給座標重建。基地鋪面轉角、路面標線、人行穿越、護牆與截水均為模型推估；坡道依第22頁剖面標註（+45、+420、+300、+300）及第6頁地下層圖重建，淨寬約430 cm，未標示高程細節為示意；庭園植栽參照第17頁綠化圖。</li>
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
@@ -219,7 +219,7 @@ const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#eef0f3');
-const camera = new THREE.PerspectiveCamera(45, 1, 10, 20000);
+const camera = new THREE.PerspectiveCamera(45, 1, 10, 30000);
 const controls = new OrbitControls(camera, canvas);
 globalThis.__view = {camera, controls, cx, cy};   // debug / screenshot hook
 controls.target.set(0, 0, 0); controls.enableDamping = true; controls.maxPolarAngle = Math.PI/2.05;
@@ -1684,17 +1684,11 @@ function addLivingStreetView() {
   }
   // The photographed blind is modeled open; the right-hand curtain stays editable furniture.
   // Model the full yard in its own cm-scale coordinate system.
-  const floorY=-990;
+  const floorY=-1065;
   globalThis.__windowViewTarget={x:1050-cx,y:floorY+700,z:-1000-cy};
   const yard=new THREE.Group(); yard.name='Site · shared plan coordinates'; yard.position.set(-cx,floorY,-cy); openRoot.add(yard);
   buildSite(THREE,yard); buildGarden(THREE,yard);
-  const officeStart=yard.children.length;
   buildOffice(THREE,yard);
-  const officeAssembly=new THREE.Group(); officeAssembly.name='管理室（依基地位置旋轉配置）';
-  for (const part of yard.children.slice(officeStart)) { yard.remove(part); officeAssembly.add(part); }
-  // Turn the west-facing elevation toward the west lane and center it in the
-  // approximate E-room zone: x=0..425, z=-1620..-1332.
-  officeAssembly.position.set(-325.5,0,-1611); officeAssembly.rotation.y=Math.PI/2; yard.add(officeAssembly);
   buildTrees(THREE,yard);
 }
 addLivingStreetView();
@@ -1741,14 +1735,15 @@ function view(kind) {
     camera.position.set(x+55,150,z+18); controls.target.set(x+65,-85,courtyardZ); controls.update(); return;
   }
   if (kind === 'garden') {
-    const x=212-cx, z=-1477-cy;
     controls.maxDistance=10000;
-    camera.position.set(x-1250,-720,z+650); controls.target.set(950-cx,-900,-120-cy); controls.update(); return;
+    camera.position.set(-1420-cx,-565,-900-cy); controls.target.set(220-cx,-1065,-1200-cy); controls.update(); return;
   }
   if (kind === 'site') {
-    controls.maxDistance=14000;
-    const x=1226-cx, z=(-325)-cy;
-    camera.position.set(x,6600,z+1); controls.target.set(x,-990,z); controls.update(); return;
+    const x=1226-cx, z=-325-cy;
+    const halfHeight=3100, halfWidth=1820/Math.max(camera.aspect,0.01);
+    const fitDistance=Math.max(halfHeight,halfWidth)/Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+    controls.maxDistance=Math.max(10000,fitDistance*1.15);
+    camera.position.set(x,-1065+fitDistance,z+1); controls.target.set(x,-1065,z); controls.update(); return;
   }
   controls.maxDistance=4000;
   if (kind === 'top') { camera.position.set(0, 1500*k, 1); }
