@@ -256,6 +256,14 @@ for (const w of M.walls) {
   mesh.userData.h = w.h; scene.add(mesh); wallMeshes.push(mesh);
 }
 function setWallScale(f) { globalThis.__wallF = f; globalThis.__refitFurn?.(); for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } globalThis.__scaleOpenings?.(f); }
+// Extend the existing L-wall pier from x=659.2 to x=668, forming the narrow
+// room-facing return without covering the window glass. Treat it as wall.
+const pierExtension = new THREE.Mesh(new THREE.BoxGeometry(8.8,1,27),wallMat);
+pierExtension.position.set((659.2+668)/2-cx,0,(35+62)/2-cy);
+pierExtension.castShadow=pierExtension.receiveShadow=true; pierExtension.userData.h=M.wallHeight; scene.add(pierExtension); wallMeshes.push(pierExtension);
+const pierEndFill = new THREE.Mesh(new THREE.BoxGeometry(15,1,0.8),wallMat);
+pierEndFill.position.set(651.7-cx,0,(61.2+62)/2-cy);
+pierEndFill.castShadow=pierEndFill.receiveShadow=true; pierEndFill.userData.h=M.wallHeight; scene.add(pierEndFill); wallMeshes.push(pierEndFill);
 setWallScale(0.7);
 
 const labels = [];
@@ -1265,6 +1273,7 @@ const frostMat = new THREE.MeshLambertMaterial({color:'#e3edf2', transparent:tru
 const shojiMat = new THREE.MeshLambertMaterial({color:'#b5652b'}), cabMat = new THREE.MeshLambertMaterial({color:'#d39b5c'});
 const darkMat = new THREE.MeshLambertMaterial({color:'#222'}), woodPanelMat = new THREE.MeshLambertMaterial({color:'#c98a4b'});
 const scalable = [];   // built-ins that shrink with the wall-height slider
+const heightClippedPanels = [];
 function seg(o) {
   const dx = o.x1-o.x0, dy = o.y1-o.y0, L = Math.hypot(dx, dy), ux = dx/L, uy = dy/L;
   return {L, ux, uy, nx:-uy, ny:ux, ang:-Math.atan2(dy, dx)};
@@ -1277,8 +1286,9 @@ for (const o of OPEN) {
   const g = seg(o), mx = (o.x0+o.x1)/2, my = (o.y0+o.y1)/2, H0 = M.wallHeight;
   const head = piece(g.L, 1, o.t, wallMat, mx, my, 0, g.ang); headers.push({mesh:head, y0:o.top});
   if (o.type === 'panel') {
-    piece(g.L,o.top,o.t,woodPanelMat,mx,my,o.top/2,g.ang);
-    for (const y of [o.top*0.28,o.top*0.56,o.top*0.84]) piece(g.L-4,3,2,shojiMat,mx,my,y,g.ang);
+    const panelBody=piece(g.L,o.top,o.t,woodPanelMat,mx,my,o.top/2,g.ang);
+    const panelRails=[o.top*0.28,o.top*0.56,o.top*0.84].map(y=>({mesh:piece(g.L-4,3,2,shojiMat,mx,my,y,g.ang),y}));
+    heightClippedPanels.push({body:panelBody,rails:panelRails,top:o.top});
     headers.pop(); headers.push({mesh:head,y0:o.top});
   } else if (o.type === 'door') {
     const hx = o.hinge === 'end' ? o.x1 : o.x0, hy = o.hinge === 'end' ? o.y1 : o.y0;
@@ -1542,7 +1552,13 @@ function addLivingStreetView() {
     const bounds=new THREE.Box3().setFromObject(group);
     highFixtures.push({group,top:bounds.max.y});
   };
-  addHighFixture(makeLivingBeam(THREE,o.x1-o.x0),centerX,o.top,windowZ);
+  const livingBeam=makeLivingBeam(THREE,o.x1-o.x0);
+  // Bridge the beam face at Y=28.7 to the pier at Y=35. A slight overlap at
+  // both ends removes a floating seam while remaining in front of the glass.
+  const beamReturn=new THREE.Mesh(new THREE.BoxGeometry(8.8,36,7),wallMat);
+  beamReturn.position.set((659.2+668)/2-centerX,18,39);
+  beamReturn.castShadow=beamReturn.receiveShadow=true; livingBeam.add(beamReturn);
+  addHighFixture(livingBeam,centerX,o.top,windowZ);
   addHighFixture(makeLivingAC(THREE),centerX+73,o.top+3,windowZ+36);
   const add=(geo,mat,x,y,z,group=openRoot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;group.add(m);return m;};
   const metal=new THREE.MeshLambertMaterial({color:'#666963'}), railTop=112;
@@ -1622,6 +1638,10 @@ function addLivingStreetView() {
 addLivingStreetView();
 globalThis.__scaleOpenings = f => {
   const H = M.wallHeight*f;
+  for (const p of heightClippedPanels) {
+    const h=Math.max(0,Math.min(p.top,H)); p.body.visible=h>0; p.body.scale.y=h/p.top; p.body.position.y=h/2;
+    for (const r of p.rails) r.mesh.visible=r.y+1.5<=h;
+  }
   for (const fixture of highFixtures) fixture.group.visible = H >= fixture.top;
   for (const b of scalable) b.grp.scale.y = Math.min(1, H/(b.top+6));
   for (const h of headers) {
@@ -1726,6 +1746,8 @@ for (let g = Math.floor((minY-pad)/100)*100; g < maxY+pad; g += 100) s += `<line
 for (const r of M.rooms) s += `<polygon points="${r.points.map(p=>p.join(',')).join(' ')}" fill="${r.color}"/>`;
 for (const finish of (M.floorFinishes || [])) s += `<polygon points="${finish.points.map(p=>p.join(',')).join(' ')}" fill="${finish.color}" stroke="#89877f" stroke-width="1.5"/>`;
 for (const w of M.walls) s += `<line x1="${w.x0}" y1="${w.y0}" x2="${w.x1}" y2="${w.y1}" stroke="${w.h<200?'#9aa3ad':'#2b2b2b'}" stroke-width="${w.t}"/>`;
+// Plan footprint of the pier, including its 8.8 cm window-side return.
+s += `<polygon points="644.2,35 668,35 668,62 644.2,62" fill="#fbfaf7" stroke="#555" stroke-width="1.5"/>`;
 for (const r of M.rooms) {
   const px = r.points.reduce((a,p)=>a+p[0],0)/r.points.length, py = r.points.reduce((a,p)=>a+p[1],0)/r.points.length;
   const fs = r.area < 2 ? 13 : 19;
