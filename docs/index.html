@@ -1461,16 +1461,16 @@ for (const o of OPEN) {
       const bandH=(o.top-o.sill)*(o.upperBandRatio||1/3), railH=o.middleRail||10;
       const upperBottom=o.top-bandH, lowerTop=upperBottom-railH, midY=(upperBottom+lowerTop)/2;
       const half=g.L/2-3, frost=new THREE.MeshLambertMaterial({color:'#dbe3e5',transparent:true,opacity:0.86,depthWrite:false});
-      const pane=(width,low,high,x,mat,z=0)=>{const m=piece(width,1,1.5,mat,x,(low+high)/2,z,g.ang);m.castShadow=false;glasses.push({mesh:m,sill:low,top:high});};
+      const pane=(width,low,high,x,mat,z=0)=>{const m=piece(width,1,1.5,mat,x,my+z,(low+high)/2,g.ang);m.scale.y=high-low;m.castShadow=false;glasses.push({mesh:m,sill:low,top:high});};
       pane(half,o.sill,lowerTop,o.x0+half/2,frost,1.8);
       pane(half,o.sill,lowerTop,o.x0+g.L-half/2,clearGlass,1.2);
       for(let i=0;i<2;i++) pane(half,o.top-bandH,o.top,o.x0+half/2+i*g.L/2,clearGlass,1.2);
-      piece(g.L,4,o.t+2,windowFrame,mx,my,o.sill+2,g.ang);
-      const mid=piece(g.L,railH,o.t+3,windowFrame,mx,my,midY,g.ang); mid.castShadow=true;
+      const sillFrame=piece(g.L,1,o.t+2,windowFrame,mx,my,o.sill+2,g.ang);sillFrame.scale.y=4;glasses.push({mesh:sillFrame,sill:o.sill,top:o.sill+4});
+      const mid=piece(g.L,1,o.t+3,windowFrame,mx,my,midY,g.ang);mid.scale.y=railH;mid.castShadow=true;glasses.push({mesh:mid,sill:lowerTop,top:upperBottom});
       const top=piece(g.L,4,o.t+2,windowFrame,mx,my,o.top-2,g.ang);headers.push({mesh:top,y0:o.top-4,rail:true});
       for(const x of [o.x0,mx,o.x1]){
-        const low=piece(4,1,o.t+2,windowFrame,x,my,0,g.ang);glasses.push({mesh:low,sill:o.sill,top:lowerTop});
-        const high=piece(4,1,o.t+2,windowFrame,x,(upperBottom+o.top)/2,0,g.ang);glasses.push({mesh:high,sill:upperBottom,top:o.top});
+        const low=piece(4,1,o.t+2,windowFrame,x,my,(o.sill+lowerTop)/2,g.ang);low.scale.y=lowerTop-o.sill;glasses.push({mesh:low,sill:o.sill,top:lowerTop});
+        const high=piece(4,1,o.t+2,windowFrame,x,my,(upperBottom+o.top)/2,g.ang);high.scale.y=o.top-upperBottom;glasses.push({mesh:high,sill:upperBottom,top:o.top});
       }
     } else {
       const gl=piece(g.L,1,2,clearGlass,mx,my,0,g.ang);gl.castShadow=false;glasses.push({mesh:gl,sill:o.sill,top:o.top});
