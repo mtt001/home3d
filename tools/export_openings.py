@@ -97,7 +97,7 @@ KITCHEN = [  # owner 12/13: every kitchen piece a separate object; counter along
     {"id": "和室-5", "category": "laptray", "name": "小摺疊桌（筆電）", "x": 520, "y": 55, "w": 55, "d": 35, "h": 25, "elev": 18, "angle": math.pi},
 ]
 # defaults that moved or were split: saved layouts drop these ids and pick up the replacements
-RETIRED = ["餐廳-1", "玄關-1", "客廳掃描-1", "客廳掃描-4", "廚房-1", "廚房-2", "廚房-3", "廚房-4", "陽台-1", "陽台-2", "陽台-3", "陽台-4"]
+RETIRED = ["客廳掃描-2", "客廳掃描-6", "客廳掃描-7", "客廳掃描-11", "餐廳-1", "玄關-1", "客廳掃描-1", "客廳掃描-4", "廚房-1", "廚房-2", "廚房-3", "廚房-4", "陽台-1", "陽台-2", "陽台-3", "陽台-4"]
 FIXTURES["v7"] = FIXTURES["v6"]
 
 # v8 (photos 36-43): bay window sill at desk height, both bay sides glazed (left side is a casement)
@@ -106,6 +106,7 @@ VERSIONS["v8"] = [dict(o, sill=78) if o["name"] == "臥室1凸窗" else o for o 
     {"type": "window", "name": "凸窗東側窗", "x0": 251.5, "y0": 0, "x1": 251.5, "y1": -66, "sill": 78, "top": 220, "src": "照片"},
 ]
 VERSIONS["v8"] = [dict(o, hinge="end", style="entry", src="LiDAR＋照片") if o["name"] == "大門" else o for o in VERSIONS["v8"]]  # photo 46: lock on the north side
+VERSIONS["v8"] = [dict(o, style="panel", src="LiDAR＋照片") if o["name"] == "浴廁門" else o for o in VERSIONS["v8"]]  # photos 08/14: white arched-panel door
 FIXTURES["v8"] = FIXTURES["v7"]
 R1 = math.pi / 2
 KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east end of the south wall
@@ -132,6 +133,12 @@ KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east 
     # the two dogs in the living room (owner 12/13)
     {"id": "狗-1", "category": "dog", "name": "瑪吉", "coat": "brown", "x": 770, "y": 255, "w": 24, "d": 58, "h": 42, "angle": 2.4},
     {"id": "狗-2", "category": "dog", "name": "沙拉", "coat": "tan", "x": 835, "y": 300, "w": 23, "d": 55, "h": 40, "angle": -2.6},
+    # living room (photos 1, 03, 11, 23) — replace the scanned boxes 客廳掃描-2/-6/-7/-11, same spots and angles
+    {"id": "客廳-1", "category": "armchair", "name": "扶手椅（格子被）", "x": 785, "y": 100, "w": 71, "d": 77, "h": 80, "angle": 0.73},
+    {"id": "客廳-2", "category": "daybed", "name": "沙發床", "x": 896, "y": 163, "w": 98, "d": 191, "h": 60, "angle": 0.0},
+    {"id": "客廳-3", "category": "foldchair", "name": "折疊椅＋按摩枕", "x": 820, "y": 218, "w": 44, "d": 53, "h": 90, "angle": 1.79},
+    {"id": "客廳-4", "category": "lvtable", "name": "客廳桌", "x": 679, "y": 162, "w": 122, "d": 84, "h": 52, "angle": -1.5708},
+    {"id": "客廳-5", "category": "sidetable", "name": "黑色小邊桌", "x": 740, "y": 22, "w": 55, "d": 35, "h": 65, "angle": 0.0},
     # main-door decorations, each its own object on the closed leaf (room face x≈950.5); photo 46
     {"id": "大門-1", "category": "doordeco", "style": "plate", "text": "蔡孟達|Mengta Tsai", "name": "名牌", "x": 950.4, "y": 606, "w": 30, "d": 1, "h": 10, "elev": 176, "angle": -R1},
     {"id": "大門-2", "category": "doordeco", "style": "diamond", "text": "Give me 馬尼!", "name": "菱形貼紙（Give me 馬尼）", "x": 950.4, "y": 606, "w": 26, "d": 1, "h": 26, "elev": 132, "angle": -R1},
@@ -142,7 +149,7 @@ KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east 
     {"id": "餐廳-6", "category": "hutch", "name": "內建櫃（地櫃＋霧玻璃拉門＋上櫃）", "x": 509, "y": 598, "w": 164, "d": 45, "h": 245, "angle": R1},
     {"id": "餐廳-2", "category": "painting", "name": "向日葵油畫", "x": 488, "y": 575, "w": 30, "d": 2, "h": 40, "elev": 188, "angle": R1},
     {"id": "餐廳-3", "category": "wallclock", "name": "電子鐘", "x": 488, "y": 575, "w": 30, "d": 4, "h": 19, "elev": 166, "angle": R1},
-    {"id": "餐廳-4", "category": "mobilecab", "name": "可移動層櫃（綠色收納箱）", "x": 520, "y": 548, "w": 58, "d": 45, "h": 92, "angle": R1},
+    {"id": "餐廳-4", "category": "mobilecab", "name": "推車層架（木，有小輪子）", "x": 520, "y": 548, "w": 58, "d": 45, "h": 92, "angle": R1},
     {"id": "餐廳-5", "category": "dogstroller", "name": "狗推車", "x": 590, "y": 605, "w": 52, "d": 88, "h": 100, "angle": R1},
     {"id": "書桌-1", "category": "workdesk", "name": "書桌（螢幕×2、筆電、iPad）", "x": 700, "y": 648, "w": 120, "d": 66, "h": 76, "angle": 0},
     {"id": "書桌-2", "category": "wallshelf", "name": "書桌上方層架（WAVESHARE）", "x": 668, "y": 670, "w": 125, "d": 25, "h": 3, "elev": 172, "load": "waveshare", "angle": 0},
@@ -153,7 +160,7 @@ KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east 
     {"id": "臥室1-18", "category": "pullup", "name": "引體向上單槓", "x": 310, "y": 276, "w": 78, "d": 30, "h": 6, "elev": 196, "angle": 0},
 ]
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)
-BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-1", "客廳掃描-3", "客廳掃描-4", "客廳掃描-8"}}
+BUILTIN_DUPES = {"v6": {"客廳掃描-3", "客廳掃描-8"}, "v7": {"客廳掃描-3", "客廳掃描-8"}, "v8": {"客廳掃描-1", "客廳掃描-2", "客廳掃描-3", "客廳掃描-4", "客廳掃描-6", "客廳掃描-7", "客廳掃描-8", "客廳掃描-11"}}
 
 path, version = sys.argv[1], sys.argv[2]
 model = json.load(open(path, encoding="utf-8"))
