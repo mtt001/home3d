@@ -10,7 +10,7 @@ export function buildTower(THREE, scene, cx, cy) {
   // World-space, low-cost 10 cm tile joints. The grid is evaluated per fragment, without a texture.
   wall.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeWorld;');
-    shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvFacadeWorld = worldPosition.xyz;');
+    shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvec4 localPos = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nlocalPos = instanceMatrix * localPos;\n#endif\nvec4 worldPos = modelMatrix * localPos;\nvFacadeWorld = worldPos.xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeWorld;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec2 tileUv = vFacadeWorld.xz * 0.01;
@@ -34,7 +34,7 @@ export function buildTower(THREE, scene, cx, cy) {
   };
   const wallX=(a,b,z,y,h,t=20,m=wall)=>box(b-a,h,t,m,(a+b)/2,y+h/2,z);
   const wallZ=(x,a,b,y,h,t=20,m=wall)=>box(t,h,b-a,m,x,y+h/2,(a+b)/2);
-  const poly = [[0,0],[1339,0],[1339,420],[2042,420],[2042,1510],[945,1510],[945,0]];
+  const poly = [[0,0],[1339,0],[1339,420],[2042,420],[2042,1510],[0,1510]];
   const edges = poly.map((p,i)=>[p[0],p[1],poly[(i+1)%poly.length][0],poly[(i+1)%poly.length][1]]);
   const floors=6, storey=300, top=floors*storey;
 
@@ -63,19 +63,20 @@ export function buildTower(THREE, scene, cx, cy) {
     }
     // North elevation: large windows and the stair head occupy separate plan intervals.
     for(const [a,b] of [[40,310],[350,610],[1370,1630],[1670,1980]]){
+      const northBox=(w,h,d,mat,x,y,z)=>box(w,h,d,mat,x,y,z+(a>1339?420:0));
       const wx=(a+b)/2, ww=b-a-36;
-      box(ww,158,7,glass,wx,y+163,-11);
-      for(const s of [-1,1]) box(12,178,34,frame,wx+s*(ww/2+5),y+163,-18);
-      box(ww+32,13,44,band,wx,y+79,-25); box(ww+32,12,42,band,wx,y+246,-22);
-      for(let q=0;q<=6;q++) box(4,150,7,grille,wx-ww/2+q*ww/6,y+163,-30);
-      for(const yy of [y+118,y+210]) box(ww-8,4,7,grille,wx,yy,-30);
+      northBox(ww,158,7,glass,wx,y+163,-11);
+      for(const s of [-1,1]) northBox(12,178,34,frame,wx+s*(ww/2+5),y+163,-18);
+      northBox(ww+32,13,44,band,wx,y+79,-25); northBox(ww+32,12,42,band,wx,y+246,-22);
+      for(let q=0;q<=6;q++) northBox(4,150,7,grille,wx-ww/2+q*ww/6,y+163,-30);
+      for(const yy of [y+118,y+210]) northBox(ww-8,4,7,grille,wx,yy,-30);
       // A few realistic condenser units, with brackets and visible refrigerant pipe runs.
       if(f===1 || f===3 || (f===4 && a===40)) {
         const ux=wx+ww/2-34, uy=y+38;
-        box(92,52,54,metal,ux,uy,-49); box(62,4,4,frame,ux,uy-8,-78);
-        box(4,55,4,metal,ux-33,uy,-76); box(4,55,4,metal,ux+33,uy,-76);
-        box(5,storey-65,5,metal,wx+ww/2+20,y+storey/2,-28);
-        box(4,4,42,metal,wx+ww/2+10,y+storey-35,-28);
+        northBox(92,52,54,metal,ux,uy,-49); northBox(62,4,4,frame,ux,uy-8,-78);
+        northBox(4,55,4,metal,ux-33,uy,-76); northBox(4,55,4,metal,ux+33,uy,-76);
+        northBox(5,storey-65,5,metal,wx+ww/2+20,y+storey/2,-28);
+        northBox(4,4,42,metal,wx+ww/2+10,y+storey-35,-28);
       }
     }
     // East end: deep central bay with flanking brick piers and narrow, pale sash strips.
@@ -101,10 +102,10 @@ export function buildTower(THREE, scene, cx, cy) {
 
   // Stair tower, 394 cm wide, centered at x=1142, north edge z=-50 and 750 cm deep.
   // Closed shaft rises above the apartment roof; tall openings continue into the roof head.
-  const tx0=945,tx1=1339,tz0=-50,tz1=700,towerTop=2680;
-  wallX(tx0,tx1,tz0,0,towerTop,30,stair);
-  wallZ(tx0,tz0,tz1,0,towerTop,30,stair); wallZ(tx1,tz0,tz1,0,towerTop,30,stair);
-  wallX(tx0,tx1,tz1,0,towerTop,30,stair);
+  const tx0=945,tx1=1339,tz0=-50,tz1=700,towerTop=2680, wallTop=2540;
+  wallX(tx0,tx1,tz0,0,wallTop,30,stair);
+  wallZ(tx0,tz0,tz1,0,wallTop,30,stair); wallZ(tx1,tz0,tz1,0,wallTop,30,stair);
+  wallX(tx0,tx1,tz1,0,wallTop,30,stair);
   // Broad recessed vertical window strip across all floors, with substantial frame and grille.
   box(188,top+240,10,frame,1142,top/2+28,tz0-20);
   box(148,top+190,8,glass,1142,top/2+28,tz0-27);
@@ -126,38 +127,38 @@ export function buildTower(THREE, scene, cx, cy) {
   // Stepped cap, raised attic stage and paired sloping roof planes, all following the narrow tower footprint.
   for(const [w,h,d,y,z] of [[470,35,824,1817,325],[432,52,770,1859,325],[396,28,730,1899,325],[360,34,686,1930,325]])
     box(w,h,d,band,1142,y,z);
-  box(360,620,330,stair,1142,2245,190);
   // Tall paired attic windows and a diamond lattice in the upper gable opening.
-  box(176,490,12,frame,1142,2240,20);
-  box(146,452,8,glass,1142,2240,11);
-  for(const x of [1092,1142,1192]) box(6,450,14,band,x,2240,3);
-  for(const y of [2035,2140,2245,2350,2455]) box(164,7,12,frame,1142,y,2);
-  // Stepped shoulders and triangular pediment at y=2680.
-  for(const [x,w,h,y] of [[936,32,270,2520],[1348,32,270,2520],[960,26,190,2585],[1330,26,190,2585]])
-    box(w,h,40,band,x,y,6);
+  box(176,490,12,frame,1142,2240,tz0-20);
+  box(146,452,8,glass,1142,2240,tz0-28);
+  for(const x of [1092,1142,1192]) box(6,450,14,band,x,2240,tz0-24);
+  for(const y of [2035,2140,2245,2350,2455]) box(164,7,12,frame,1142,y,tz0-28);
+  // Gable closes the tower above the full-height shaft at y=2540.
   const gableShape=new THREE.Shape();
   gableShape.moveTo(-190,0); gableShape.lineTo(190,0); gableShape.lineTo(0,145); gableShape.closePath();
-  const gableGeo=new THREE.ExtrudeGeometry(gableShape,{depth:28,bevelEnabled:false});
-  const gable=new THREE.Mesh(gableGeo,stair); gable.position.set(1142-cx,2540,tz0-54-cy); root.add(gable);
-  // Diamond cutout motif, drawn as crossed diagonal bars within the pediment.
-  for(let i=-4;i<=4;i++){
-    const len=150-Math.abs(i)*30, x=1142+i*28;
-    box(5,len,8,band,x,2590+len/2,tz0-75);
+  const gableGeo=new THREE.ExtrudeGeometry(gableShape,{depth:830,bevelEnabled:false});
+  const gable=new THREE.Mesh(gableGeo,stair); gable.position.set(1142-cx,2540,-115-cy); root.add(gable);
+  // Short crossed diagonal bars form diamonds wholly inside the gable triangle.
+  const diamondGeo=new THREE.BoxGeometry(4,72,8);
+  for(const xoff of [-58,0,58]) for(const angle of [-Math.PI/4,Math.PI/4]) {
+    const bar=new THREE.Mesh(diamondGeo,band);
+    bar.position.set(1142+xoff-cx,2582,tz0-112-cy); bar.rotation.z=angle; root.add(bar);
   }
-  box(7,140,8,band,1142,2600,tz0-77);
-  for(const s of [-1,1]) box(170,6,10,band,1142,2550+s*4,tz0-77);
 
   // Shaped roof slab follows the L-shaped upper floor perimeter.
   const roofShape=new THREE.Shape();
-  roofShape.moveTo(0,0); roofShape.lineTo(1339,0); roofShape.lineTo(1339,420); roofShape.lineTo(2042,420);
-  roofShape.lineTo(2042,1510); roofShape.lineTo(945,1510); roofShape.lineTo(945,0); roofShape.closePath();
+  roofShape.moveTo(0,0); roofShape.lineTo(1339,0); roofShape.lineTo(1339,-420); roofShape.lineTo(2042,-420);
+  roofShape.lineTo(2042,-1510); roofShape.lineTo(0,-1510); roofShape.closePath();
   const roofGeo=new THREE.ShapeGeometry(roofShape);
-  const roofMesh=new THREE.Mesh(roofGeo,roof); roofMesh.rotation.x=Math.PI/2; roofMesh.position.set(-cx,top-12,-cy); roofMesh.receiveShadow=true; root.add(roofMesh);
-  // Stair roof covers the full 750 cm depth with two sloping planes and raised ridge.
-  box(430,20,790,roof,1142,top+16,325);
-  const roofWingGeo=new THREE.BoxGeometry(230,18,790);
-  const leftRoof=new THREE.Mesh(roofWingGeo,roof); leftRoof.position.set(1060-cx,top+66,325-cy); leftRoof.rotation.z=-0.17; root.add(leftRoof);
-  const rightRoof=new THREE.Mesh(roofWingGeo,roof); rightRoof.position.set(1224-cx,top+66,325-cy); rightRoof.rotation.z=0.17; root.add(rightRoof);
+  const roofMesh=new THREE.Mesh(roofGeo,roof); roofMesh.rotation.x=-Math.PI/2; roofMesh.position.set(-cx,top-12,-cy); roofMesh.receiveShadow=true; root.add(roofMesh);
+  // Twin roof slopes rise from y=2540 to ridge y=2685.
+  const roofWingGeo=new THREE.BoxGeometry(250,18,830);
+  const roofSlope=Math.atan2(145,190);
+  const leftRoof=new THREE.Mesh(roofWingGeo,roof); leftRoof.position.set(1047-cx,2612,300-cy); leftRoof.rotation.z=roofSlope; root.add(leftRoof);
+  const rightRoof=new THREE.Mesh(roofWingGeo,roof); rightRoof.position.set(1237-cx,2612,300-cy); rightRoof.rotation.z=-roofSlope; root.add(rightRoof);
+  // L-shaped parapet follows the roof boundary, with the open setback preserved.
+  for(const [a,b,z] of [[0,1339,0],[1339,2042,420],[0,2042,1510]]) box(b-a,34,24,band,(a+b)/2,top+7,z);
+  box(24,34,420,band,1339,top+7,210);
+  box(24,34,1510,band,0,top+7,755); box(24,34,1090,band,2042,top+7,965);
 
   // Batch box details by material to keep draw calls low despite the architectural relief.
   for(const [material,parts] of boxes){

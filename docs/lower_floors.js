@@ -11,7 +11,7 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
   // instanced wall keeps the same physical tile size without extra geometry.
   brick.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTileWorldPos; varying vec3 vTileWorldNormal;');
-    shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTileWorldPos = worldPosition.xyz; vTileWorldNormal = normalize(mat3(modelMatrix) * objectNormal);');
+    shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvec4 localPos = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nlocalPos = instanceMatrix * localPos;\n#endif\nvec4 worldPos = modelMatrix * localPos;\nvTileWorldPos = worldPos.xyz; vTileWorldNormal = normalize(mat3(modelMatrix) * objectNormal);');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTileWorldPos; varying vec3 vTileWorldNormal;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec2 tilePos = abs(vTileWorldNormal.z) > abs(vTileWorldNormal.x) ? vTileWorldPos.xy : vTileWorldPos.zy;
@@ -89,12 +89,16 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
     if (level === 2) {
       // 3F steps back on the north-east wing; keep all perimeter pieces on this outline.
       wallX(0, 1339, 0, y, h); wallX(1339, 2042, 420, y, h);
-      wallZ(0, 0, 1510, y, h); wallZ(2042, 420, 1510, y, h);
       wallX(0, 2042, 1510, y, h);
     } else if (level === 0) {
       wallX(x1, 945, z1, y, h); wallX(1339, x2, z1, y, h);
     } else wallX(x1, x2, z1, y, h);
-    wallZ(x1, z1, z2, y, h); wallZ(x2, z1, z2, y, h);
+    if (level !== 2) {
+      wallZ(x1, z1, z2, y, h); wallZ(x2, z1, z2, y, h);
+    } else {
+      wallZ(0, 0, 1510, y, h); wallZ(2042, 420, 1510, y, h);
+      wallZ(1339, 0, 420, y, h);
+    }
 
     if (level === 0) {
       // Four ground-floor shopfronts retain their surveyed x coordinates and bay widths.
@@ -148,8 +152,8 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       const southXs = level === 1 ? [210, 560, 900, 1280, 1660, 2050, 2350] : [210, 560, 900, 1280, 1660, 1900];
       for (const x of southXs) windowSouth(x, y + h * 0.53, z2, level === 1 ? 190 : 205, 164, [560,1280,2050].includes(x));
       if (level !== 2) wallX(x1, x2, z1, y, h);
-      const northXs = level === 2 ? [180, 500, 820] : [180, 500, 820, 1510, 1810, 2110, 2390];
-      for (const x of northXs) windowNorth(x, y + h * 0.53, z1, level === 2 ? 148 : 148, 154);
+      const northXs = level === 2 ? [180, 500, 820, 1510, 1810] : [180, 500, 820, 1510, 1810, 2110, 2390];
+      for (const x of northXs) windowNorth(x, y + h * 0.53, z1 + (level === 2 && x > 1339 ? 420 : 0), 148, 154);
       if (level === 1) for (const x of northXs) {
         for (let dx = -66; dx <= 66; dx += 22) add(3, 154, 7, silverMat, x + dx, y + h * 0.53, -17);
         for (const dy of [-68, -34, 0, 34, 68]) add(148, 3, 7, silverMat, x, y + h * 0.53 + dy, -17);
@@ -161,9 +165,11 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       // A few compact AC units and external conduits keep the older street character.
       for (const x of [x1, x2]) {
         const face = x < 100 ? -20 : 20;
-        add(68, 38, 54, slabMat, x + face, y + h * 0.78, 700 + level * 90);
-        add(12, h - 70, 12, latticeMat, x + face * 1.5, y + h / 2, 240);
-        for (const zz of [430, 1120]) add(8, 6, 28, latticeMat, x + face * 1.5, y + h * 0.3, zz);
+        const acZ = 700 + level * 90 + (level === 2 && x > 1339 ? 420 : 0);
+        add(68, 38, 54, slabMat, x + face, y + h * 0.78, acZ);
+        const pipeZ = zz => zz + (level === 2 && x > 1339 ? 420 : 0);
+        add(12, h - 70, 12, latticeMat, x + face * 1.5, y + h / 2, pipeZ(240));
+        for (const zz of [430, 1120]) add(8, 6, 28, latticeMat, x + face * 1.5, y + h * 0.3, pipeZ(zz));
       }
     }
 
