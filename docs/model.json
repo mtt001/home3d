@@ -1213,6 +1213,43 @@
    "source": "照片"
   },
   {
+   "id": "玄關-1",
+   "category": "shoecab",
+   "name": "鞋櫃",
+   "x": 846,
+   "y": 590,
+   "w": 95,
+   "d": 45,
+   "h": 105,
+   "angle": 1.5708,
+   "source": "照片"
+  },
+  {
+   "id": "玄關-2",
+   "category": "wirerack",
+   "name": "鐵力士架（玄關）",
+   "x": 846,
+   "y": 662,
+   "w": 70,
+   "d": 40,
+   "h": 200,
+   "load": "entry",
+   "angle": 0,
+   "source": "照片"
+  },
+  {
+   "id": "玄關-3",
+   "category": "shoes",
+   "name": "鞋子",
+   "x": 905,
+   "y": 668,
+   "w": 30,
+   "d": 28,
+   "h": 12,
+   "angle": 0,
+   "source": "照片"
+  },
+  {
    "id": "臥室1-18",
    "category": "pullup",
    "name": "引體向上單槓",
@@ -1236,9 +1273,10 @@
    "x1": 952.7,
    "y1": 641.0,
    "side": 1,
-   "hinge": "start",
+   "hinge": "end",
    "top": 210,
-   "src": "LiDAR"
+   "src": "LiDAR＋照片",
+   "style": "entry"
   },
   {
    "t": 15,

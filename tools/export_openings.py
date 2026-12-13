@@ -105,6 +105,7 @@ VERSIONS["v8"] = [dict(o, sill=78) if o["name"] == "臥室1凸窗" else o for o 
     {"type": "window", "name": "凸窗西側窗", "x0": 74.5, "y0": -66, "x1": 74.5, "y1": 0, "sill": 78, "top": 220, "src": "照片"},
     {"type": "window", "name": "凸窗東側窗", "x0": 251.5, "y0": 0, "x1": 251.5, "y1": -66, "sill": 78, "top": 220, "src": "照片"},
 ]
+VERSIONS["v8"] = [dict(o, hinge="end", style="entry", src="LiDAR＋照片") if o["name"] == "大門" else o for o in VERSIONS["v8"]]  # photo 46: lock on the north side
 FIXTURES["v8"] = FIXTURES["v7"]
 R1 = math.pi / 2
 KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east end of the south wall
@@ -125,6 +126,10 @@ KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east 
     {"id": "臥室1-15", "category": "fan", "name": "立扇", "x": 235, "y": 165, "w": 40, "d": 35, "h": 115, "angle": -R1},
     {"id": "臥室1-16", "category": "cliphanger", "name": "圓形曬衣夾", "x": 310, "y": 200, "w": 40, "d": 40, "h": 40, "elev": 100, "angle": 0},
     {"id": "臥室1-17", "category": "coathooks", "name": "掛鉤（西裝）", "x": 326, "y": 250, "w": 45, "d": 8, "h": 95, "elev": 85, "angle": -R1},
+    # 玄關 (photos 44-46): main door on the east wall y 562-641; shoe cabinet runs north-south west of the entry tiles, doors face the entry
+    {"id": "玄關-1", "category": "shoecab", "name": "鞋櫃", "x": 846, "y": 590, "w": 95, "d": 45, "h": 105, "angle": R1},
+    {"id": "玄關-2", "category": "wirerack", "name": "鐵力士架（玄關）", "x": 846, "y": 662, "w": 70, "d": 40, "h": 200, "load": "entry", "angle": 0},
+    {"id": "玄關-3", "category": "shoes", "name": "鞋子", "x": 905, "y": 668, "w": 30, "d": 28, "h": 12, "angle": 0},
     {"id": "臥室1-18", "category": "pullup", "name": "引體向上單槓", "x": 310, "y": 276, "w": 78, "d": 30, "h": 6, "elev": 196, "angle": 0},
 ]
 # scanned "storage" boxes that are really the 和室 built-ins (drawn as openings from v6 on)

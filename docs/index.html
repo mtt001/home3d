@@ -232,7 +232,7 @@ for (const r of M.rooms) {
 const FCOL = { bed:'#8fa9c9', sofa:'#7f9cbf', chair:'#d9a066', table:'#b5835a', desk:'#a47148', storage:'#a1887f',
                tvstand:'#6d6d6d', fridge:'#e8eaed', aquarium:'#7ec8e3', plant:'#6aa84f',
                toilet:'#f5f5f5', basin:'#f5f5f5', shower:'#cfe8f3', counter:'#d9a86c', washer:'#eceff1',
-               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', windowac:'#e9e4d6', studydesk:'#c99a5f', woodchair:'#c49a6c', wardrobe:'#d19a55', suitcase:'#2b2b2e', wirerack:'#2c2c2c', garmentrack:'#c7c9cc', dehumid:'#f3f1ec', fan:'#f2efe8', cliphanger:'#bdbdbd', coathooks:'#212121', pullup:'#d0d0d0', curtain:'#c9cfb6', platform:'#5d2a1c', futon:'#f4f4f4', laptray:'#d9a86c', pantry:'#cf9a5c', gasmeter:'#ece9e0', wallshelf:'#b07a45', wallfan:'#f2efe8', toolshelf:'#a0522d', petbed:'#5c6b8a', vacuums:'#7b3fbf', duct:'#c3c8ce', cookrack:'#b07a45', dryrack:'#b0bec5' };
+               basecab:'#d9a86c', sink:'#d9a86c', stove:'#d9a86c', wallcab:'#e0b07a', rack:'#455a64', heater:'#fafafa', windowac:'#e9e4d6', studydesk:'#c99a5f', woodchair:'#c49a6c', wardrobe:'#d19a55', suitcase:'#2b2b2e', wirerack:'#2c2c2c', garmentrack:'#c7c9cc', dehumid:'#f3f1ec', fan:'#f2efe8', cliphanger:'#bdbdbd', coathooks:'#212121', pullup:'#d0d0d0', shoecab:'#1f2440', shoes:'#2b2b2b', curtain:'#c9cfb6', platform:'#5d2a1c', futon:'#f4f4f4', laptray:'#d9a86c', pantry:'#cf9a5c', gasmeter:'#ece9e0', wallshelf:'#b07a45', wallfan:'#f2efe8', toolshelf:'#a0522d', petbed:'#5c6b8a', vacuums:'#7b3fbf', duct:'#c3c8ce', cookrack:'#b07a45', dryrack:'#b0bec5' };
 const CATALOG = [
   {category:'chair',   name:'椅子',   w:45,  d:50,  h:90},
   {category:'table',   name:'餐桌',   w:140, d:80,  h:75},
@@ -268,6 +268,7 @@ const CATALOG = [
   {category:'suitcase',name:'行李箱', w:45,  d:28,  h:70},
   {category:'fan',     name:'立扇',   w:40,  d:35,  h:115},
   {category:'dehumid', name:'除濕機', w:32,  d:24,  h:58},
+  {category:'shoecab', name:'鞋櫃',   w:95,  d:45,  h:105},
   {category:'curtain', name:'窗簾',   w:150, d:6,   h:135, elev:82},
 ];
 const STORE = 'home3d-furniture';            // one layout per device, kept across model versions
@@ -421,6 +422,17 @@ function makeFurniture(f) {
       for (const x of [-w*0.2, w*0.05]) { const cap = new THREE.Mesh(new THREE.SphereGeometry(9, 12, 8, 0, Math.PI*2, 0, Math.PI/2), new THREE.MeshLambertMaterial({color:'#f5f5f0'})); cap.position.set(x, 10+sh*3-18, -d/2-6); cap.rotation.x = Math.PI; g.add(cap); }
       g.add(box(w*0.85, 30, d*0.8, '#e8b74a', 0, 10+sh*2+15, 0));
       g.add(box(w*0.9, 35, d+6, '#1565c0', 0, 10+sh+18, -2)); g.add(box(w*0.8, 12, d, '#ef6c00', 0, 16, 0)); g.add(box(w*0.8, 8, d, '#2e7d32', 0, 26, 0));
+    } else if (f.load === 'entry') {             // helmet + bag + monitor-arm box, books, Apple boxes, cap, drawer cart, hanging bag
+      const hel = new THREE.Mesh(new THREE.SphereGeometry(14, 16, 12, 0, Math.PI*2, 0, Math.PI*0.6), new THREE.MeshLambertMaterial({color:'#111'}));
+      hel.position.set(w*0.25, h+2, 0); g.add(hel); g.add(box(20, 8, 4, '#333', w*0.25, h+4, -12));
+      g.add(box(w*0.3, 18, d*0.7, '#e7e1d3', -w*0.05, h+9, 0)); g.add(box(w*0.2, 22, d*0.6, '#263238', -w*0.35, h+11, 0));
+      for (let k = 0; k < 10; k++) g.add(box(2.6, 20+k%3*2, d*0.55, ['#eceff1', '#90caf9', '#ffcc80', '#e53935', '#fff59d', '#b0bec5'][k%6], -w/2+6+k*3, 10+sh*3+11, -d*0.1));
+      g.add(box(w*0.75, 5, d, '#fafafa', w*0.2, 10+sh*3+3, -4)); g.add(box(w*0.8, 5, d, '#f0f0f0', w*0.2, 10+sh*3-2+9, -4));
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(12, 12, 8, 0, Math.PI*2, 0, Math.PI/2), new THREE.MeshLambertMaterial({color:'#1b1b1b'}));
+      cap.position.set(w*0.1, 10+sh*2+2, 0); g.add(cap);
+      g.add(box(w*0.35, 26, d*0.6, '#f5f5f5', w*0.2, 10+sh+14, 0));
+      for (let k = 0; k < 3; k++) g.add(box(w*0.32, 9, d*0.6, '#d9b98a', -w*0.25, 14+k*10, 0));   // small drawer cart
+      g.add(box(22, 26, 8, '#1a1a1a', w/2-6, 10+sh*1.5, -d/2-4));                                    // hanging black bag
     } else if (f.load === 'drone') {
       g.add(box(w*0.7, 10, d*0.6, '#bdbdbd', 0, h+5, 0));
       for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(18, 1.5, 2, '#222', px*w*0.18, 10+sh*3+8, pz*d*0.2));
@@ -428,6 +440,24 @@ function makeFurniture(f) {
       g.add(box(w*0.35, 12, d*0.6, '#c0c4c8', w*0.15, 10+sh*2+7, 0)); g.add(box(w*0.4, 8, d*0.5, '#eceff1', -w*0.25, 10+sh*2+5, 0));
       g.add(box(w*0.3, 22, d*0.7, '#d7c49e', w*0.1, 10+sh+12, 0)); g.add(box(w*0.25, 18, d*0.7, '#1e88e5', -w*0.3, 22, 0));
     }
+  } else if (f.category === 'shoecab') {        // navy shoe cabinet, wood top + wood end panel; front = -z
+    const nv = '#1f2440', wd = '#c98f4f';
+    g.add(box(w-3, h-3, d, nv, 1.5, (h-3)/2, 0));
+    g.add(box(3, h, d, wd, -w/2+1.5, h/2, 0));                                   // wood end panel (north end)
+    g.add(box(w, 3, d+1, wd, 0, h-1.5, 0.5));
+    g.add(box(w-4, 6, 1, '#141829', 1.5, 3, -d/2-0.3));                              // kick
+    const nd = 3;
+    for (let k = 0; k < nd; k++) {
+      const x = -w/2+3 + (w-3)*(k+0.5)/nd;
+      g.add(box((w-3)/nd-1.5, h-14, 0.8, '#262c4d', x, 6+(h-14)/2+1, -d/2-0.5));
+      g.add(box(2, 2, 2, '#c0c0c0', x + (k%2 ? -1 : 1)*((w-3)/nd/2-5), h-22, -d/2-1.5));
+    }
+    g.add(box(28, 34, 26, '#f5f5f5', w*0.25, h+17, 2)); g.add(box(18, 10, 0.5, '#9e9e9e', w*0.25, h+20, -11.3));   // white appliance box
+    for (let k = 0; k < 3; k++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 18+k*2, 10), new THREE.MeshLambertMaterial({color: k === 2 ? '#fafafa' : '#bdbdbd'})); b.position.set(-w*0.35+k*7, h+9+k, -d*0.2); g.add(b); }
+    g.add(box(22, 10, 18, '#7cb342', w*0.02, h+5, -d*0.1));                         // green bag
+    g.add(box(6, 9, 6, '#d84315', -w*0.12, h+4.5, d*0.2)); for (const t of [-0.2, 0.2]) { const st = box(0.6, 26, 0.6, '#8d6e63', -w*0.12, h+20, d*0.2); st.rotation.z = t; g.add(st); }   // diffuser
+  } else if (f.category === 'shoes') {           // a pair of shoes
+    for (const sx of [-1, 1]) { g.add(box(w*0.4, h*0.6, d, '#2b2b2b', sx*w*0.25, h*0.3, 0)); g.add(box(w*0.38, h*0.5, d*0.45, '#333', sx*w*0.25, h*0.75, d*0.25)); }
   } else if (f.category === 'garmentrack') {     // silver A-frame garment rack with shirts
     const al = '#c7c9cc';
     for (const sx of [-1, 1]) { g.add(box(3, h, 3, al, sx*w/2, h/2, -d*0.2)); g.add(box(3, 3, d, al, sx*w/2, 4, 0)); g.add(box(3, h*0.6, 3, al, sx*w/2, h*0.3, d*0.3)); }
@@ -736,11 +766,27 @@ for (const o of OPEN) {
   if (o.type === 'door') {
     const hx = o.hinge === 'end' ? o.x1 : o.x0, hy = o.hinge === 'end' ? o.y1 : o.y0;
     const dx = o.hinge === 'end' ? -g.ux : g.ux, dy = o.hinge === 'end' ? -g.uy : g.uy;
-    const th = 70*Math.PI/180, w = g.L - 4;
+    const th = o.style === 'entry' ? 0 : 70*Math.PI/180, w = g.L - 4;                // entry door drawn closed
     const ex = dx*Math.cos(th) + o.side*g.nx*Math.sin(th), ey = dy*Math.cos(th) + o.side*g.ny*Math.sin(th);
     const leaf = piece(w, o.top-5, 4, leafMat, hx+ex*w/2, hy+ey*w/2, (o.top-5)/2, -Math.atan2(ey, ex));
     leaf.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), frameMat), {}));
     leaf.children[0].position.set(w/2-8, 0, 3);
+    if (o.style === 'entry') {                       // main door: dark brown steel, gold strips, name plate, 春聯, lock (photos 44-46)
+      leaf.material = new THREE.MeshLambertMaterial({color:'#3e2620'}); leaf.children[0].visible = false;
+      const rx = g.nx*o.side, ry = g.ny*o.side, s = Math.sign(Math.sin(leaf.rotation.y)*rx + Math.cos(leaf.rotation.y)*ry) || 1, z = s*2.3;
+      const lb = (bw, bh, col, x, y, rz = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.6), new THREE.MeshLambertMaterial({color:col})); m.position.set(x, y, z); m.rotation.z = rz; leaf.add(m); return m; };
+      const H2 = (o.top-5)/2;
+      lb(w*0.22, o.top-12, '#1e1715', w/2-w*0.11-2, 0);                               // black lock-side stile
+      for (const x of [w/2-w*0.24, -w/2+w*0.12]) lb(1.2, o.top-20, '#c9a227', x, 0); // gold strips
+      lb(28, 9, '#f2f2f2', 0, H2-22); lb(22, 1.2, '#333', 0, H2-21);                // name plate
+      lb(20, 20, '#c62828', 0, H2-48, Math.PI/4); lb(13, 13, '#fafafa', 0, H2-48, Math.PI/4);   // Give me 馬尼 poster
+      lb(24, 50, '#c62828', w*0.02, -18); lb(4, 30, '#d4a017', w*0.02, -18);        // 祥樂豐足
+      lb(14, 52, '#d32f2f', -w*0.3, 8); lb(3, 34, '#d4a017', -w*0.3, 8);            // 七喜春來
+      lb(13, 40, '#d32f2f', -w*0.3, -40); lb(3, 26, '#d4a017', -w*0.3, -40);        // 馬祥享運
+      lb(16, 11, '#b0b0b0', w/2-10, 15); lb(9, 2, '#cfcfcf', w/2-10, 4);            // digital lock, mail slot
+      lb(4, 16, '#b8955a', w/2-10, -18); lb(5, 7, '#555', w/2-10, -6);              // lever handle + keyhole
+      for (const y of [44, 38]) lb(8, 4, '#4caf50', w/2-14, y);                     // stickers
+    }
     // frame posts
     for (const [px, py] of [[o.x0, o.y0], [o.x1, o.y1]]) piece(4, o.top, o.t+2, frameMat, px, py, o.top/2, g.ang);
   } else if (o.type === 'canopy') {                  // pushed-out balcony: ledge, outer windows, arched glass roof
