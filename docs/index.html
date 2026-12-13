@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>C戶 室內模型｜3D + 平面圖</title>
+<title>3D 室內模型 - 內湖 金湖路 4C</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
@@ -80,7 +80,7 @@
 </head>
 <body>
 <header>
-  <h1>C戶 室內模型 <span id="ver" class="tag bp"></span></h1>
+  <h1>3D 室內模型 - 內湖 金湖路 4C <span id="ver" class="tag bp"></span></h1>
   <div class="sub">整戶 945 × 683 cm・依 1/100 建築圖，並以 iPhone LiDAR（OpenPlan3D）掃描修正客廳、餐廳、走道、廚房</div>
 </header>
 <nav class="tabs">
@@ -116,12 +116,12 @@
       </div>
     </div>
     <div class="ctrl">
-      <label>牆高 <input id="wh" type="range" min="20" max="100" value="70"> <span id="whv">70%</span></label>
+      <label>牆高 <input id="wh" type="range" min="20" max="100" value="100"> <span id="whv">100%</span></label>
       <label><input id="lbl" type="checkbox" checked> 房間名稱</label>
       <label><input id="furnAll" type="checkbox" checked> 家具</label>
       <label><input id="openAll" type="checkbox" checked> 門窗</label>
       <span class="shadow-control" role="group" aria-label="3D 陰影">
-        <button id="shadowToggle" type="button" aria-pressed="true" title="陰影：開">陰影：開</button>
+        <button id="shadowToggle" type="button" aria-pressed="false" title="陰影：關">陰影：關</button>
       </span>
       <button id="top">俯視</button><button id="iso">鳥瞰</button>
     </div>
@@ -203,7 +203,7 @@ const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
 const canvas = document.getElementById('view3d');
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#eef0f3');
 const camera = new THREE.PerspectiveCamera(45, 1, 10, 20000);
 const controls = new OrbitControls(camera, canvas);
@@ -270,7 +270,7 @@ pierExtension.castShadow=pierExtension.receiveShadow=true; pierExtension.userDat
 const pierEndFill = new THREE.Mesh(new THREE.BoxGeometry(15,1,0.8),wallMat);
 pierEndFill.position.set(651.7-cx,0,(61.2+62)/2-cy);
 pierEndFill.castShadow=pierEndFill.receiveShadow=true; pierEndFill.userData.h=M.wallHeight; scene.add(pierEndFill); wallMeshes.push(pierEndFill);
-setWallScale(0.7);
+setWallScale(1);
 
 const labels = [];
 for (const r of M.rooms) {
