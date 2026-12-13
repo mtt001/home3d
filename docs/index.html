@@ -177,8 +177,10 @@ import {buildGarden} from './garden.js';
 import {buildLowerFloors} from './lower_floors.js';
 import {buildOffice} from './office.js';
 import {buildTrees} from './trees.js';
+import {applyBedroom1Door, migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from './r1_door.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
+applyBedroom1Door(M);
 document.getElementById('ver').textContent = M.version;
 if (M.calibrationNotes?.length) {
   const list = document.querySelector('#tdata .notes ul');
@@ -437,6 +439,7 @@ try {
   }
   localStorage.setItem('home3d-seen', JSON.stringify(scanItems().map(f => f.id).concat([...seen])));
 } catch (e) { items = scanItems(); }
+migrateBedroom1Legacy(items, M.furniture || []);
 let nextId = 1 + items.reduce((m, f) => Math.max(m, +(String(f.id).match(/(\d+)$/)||[0,0])[1]), 0);
 const hist = []; let lastSnap = null;
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch (e) {} };
@@ -447,6 +450,7 @@ function box(w, h, d, color, x, y, z, opts={}) {
   m.position.set(x, y, z); m.castShadow = !opts.opacity; m.receiveShadow = true; return m;
 }
 function makeFurniture(f) {
+  if (f.id === '臥室1-17' || f.id === '臥室1-18') return makeBedroom1Accessory(THREE, f);
   const g = new THREE.Group(), c = FCOL[f.category] || '#9e9e9e', w = f.w, d = f.d, h = f.h;
   if (f.category === 'table' || f.category === 'desk') {
     g.add(box(w, 4, d, c, 0, h-2, 0));
@@ -1331,6 +1335,7 @@ for (const o of OPEN) {
     scene.add(mesh); wallMeshes.push(mesh); continue;
   }
   const head = piece(g.L, 1, o.t, wallMat, mx, my, 0, g.ang); headers.push({mesh:head, y0:o.top});
+  if (o.style === 'bedroom1') { headers.pop(); continue; }
   if (isExteriorWall(o)) exteriorOpeningHeaders.push(head);
   if (o.type === 'panel') {
     const panelBody=piece(g.L,o.top,o.t,woodPanelMat,mx,my,o.top/2,g.ang);
@@ -1619,6 +1624,7 @@ for (const o of OPEN) {
     }
   }
 }
+buildBedroom1Door(THREE, scene, cx, cy, OPEN.find(o => o.style === 'bedroom1'), M.wallHeight);
 // Exterior view from the living-room window. Coordinates share the apartment's cm-scale plan.
 function addLivingStreetView() {
   const o = OPEN.find(x => x.name === '客廳臨街窗'); if (!o) return;
