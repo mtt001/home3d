@@ -28,7 +28,16 @@
   section { display:none; padding:8px 18px 24px; }
   section.on { display:block; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
-  #view3d { width:100%; height:min(68vh, 640px); display:block; touch-action:none; }
+  .stage { position:relative; }
+  #view3d { width:100%; height:min(68vh, 640px); display:block; touch-action:none; -webkit-user-select:none; user-select:none; }
+  .stage:fullscreen #view3d, .stage.fs #view3d { height:100vh; }
+  .stage.fs { position:fixed; inset:0; z-index:50; background:#eef0f3; }
+  .pad { position:absolute; right:10px; bottom:10px; display:grid; grid-template-columns:repeat(3, 44px); gap:6px; }
+  .pad button, .tools button { width:44px; height:44px; border-radius:12px; border:1px solid #0001; background:#ffffffe6;
+    font-size:20px; line-height:1; color:#1f2328; box-shadow:0 1px 4px #0002; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .pad button:active, .tools button:active { background:#dbe6fb; }
+  .tools { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
+  .tools button.on { background:var(--accent); color:#fff; }
   .ctrl { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
   .ctrl input[type=range] { width:140px; }
   .ctrl button { border:1px solid var(--line); background:#fafafa; border-radius:8px; padding:6px 10px; font-size:13px; }
@@ -58,13 +67,26 @@
 
 <section id="t3d" class="on">
   <div class="card">
-    <canvas id="view3d"></canvas>
+    <div class="stage" id="stage">
+      <canvas id="view3d"></canvas>
+      <div class="tools">
+        <button id="bz_in" title="放大">＋</button>
+        <button id="bz_out" title="縮小">－</button>
+        <button id="bauto" title="自動旋轉">⟳</button>
+        <button id="bfs" title="全螢幕">⛶</button>
+      </div>
+      <div class="pad">
+        <span></span><button data-m="up" title="往上看">▲</button><span></span>
+        <button data-m="left" title="向左轉">◀</button><button id="breset" title="重設">⌂</button><button data-m="right" title="向右轉">▶</button>
+        <span></span><button data-m="down" title="往下看">▼</button><span></span>
+      </div>
+    </div>
     <div class="ctrl">
       <label>牆高 <input id="wh" type="range" min="20" max="100" value="70"> <span id="whv">70%</span></label>
       <label><input id="lbl" type="checkbox" checked> 房間名稱</label>
       <button id="top">俯視</button><button id="iso">鳥瞰</button>
     </div>
-    <div class="hint">單指拖曳旋轉、雙指縮放／平移（滑鼠：左鍵旋轉、滾輪縮放、右鍵平移）。上方＝臨街面，下方＝分戶牆。</div>
+    <div class="hint">手機／iPad：單指拖曳旋轉、兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
   </div>
 </section>
 
@@ -122,6 +144,11 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color('#eef0f3');
 const camera = new THREE.PerspectiveCamera(45, 1, 10, 20000);
 const controls = new OrbitControls(camera, canvas);
 controls.target.set(0, 0, 0); controls.enableDamping = true; controls.maxPolarAngle = Math.PI/2.05;
+controls.minDistance = 150; controls.maxDistance = 4000; controls.zoomSpeed = 1.2; controls.rotateSpeed = 0.8;
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+controls.autoRotateSpeed = 1.5;
+// keep iOS Safari from zooming the whole page while pinching the model
+for (const ev of ['gesturestart','gesturechange','gestureend']) canvas.addEventListener(ev, e => e.preventDefault(), {passive:false});
 scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 2.0));
 const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(-600, 1400, -900); sun.castShadow = true;
 Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:4000}); sun.shadow.mapSize.set(2048,2048);
@@ -165,16 +192,17 @@ for (const r of M.rooms) {
 }
 
 function view(kind) {
-  if (kind === 'top') { camera.position.set(0, 1500, 1); }
-  else { camera.position.set(-120, 1350, 820); }
+  // fit the whole unit: narrow (portrait phone) screens need the camera further back
+  const k = Math.max(1, 1.05 / Math.max(camera.aspect, 0.3));
+  if (kind === 'top') { camera.position.set(0, 1500*k, 1); }
+  else { camera.position.set(-120*k, 1350*k, 820*k); }
   controls.target.set(0,0,0); controls.update();
 }
-view('iso');
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
   renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resize); resize(); view('iso');
 (function loop(){ controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
@@ -182,6 +210,40 @@ wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100
 document.getElementById('lbl').onchange = e => labels.forEach(s => s.visible = e.target.checked);
 document.getElementById('top').onclick = () => view('top');
 document.getElementById('iso').onclick = () => view('iso');
+
+// ---- on-screen buttons: hold to repeat ----
+function zoom(f) {
+  const off = camera.position.clone().sub(controls.target);
+  const d = THREE.MathUtils.clamp(off.length() * f, controls.minDistance, controls.maxDistance);
+  camera.position.copy(controls.target).add(off.setLength(d)); controls.update();
+}
+function orbit(dTheta, dPhi) {
+  const off = camera.position.clone().sub(controls.target);
+  const sp = new THREE.Spherical().setFromVector3(off);
+  sp.theta += dTheta;
+  sp.phi = THREE.MathUtils.clamp(sp.phi + dPhi, 0.05, controls.maxPolarAngle);
+  camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sp)); controls.update();
+}
+const acts = { up:() => orbit(0,-0.06), down:() => orbit(0,0.06), left:() => orbit(0.08,0), right:() => orbit(-0.08,0),
+               bz_in:() => zoom(0.9), bz_out:() => zoom(1/0.9) };
+function hold(el, fn) {
+  let t = null;
+  const start = e => { e.preventDefault(); fn(); clearInterval(t); t = setInterval(fn, 60); };
+  const stop = () => { clearInterval(t); t = null; };
+  el.addEventListener('pointerdown', start); ['pointerup','pointerleave','pointercancel'].forEach(k => el.addEventListener(k, stop));
+}
+document.querySelectorAll('.pad button[data-m]').forEach(b => hold(b, acts[b.dataset.m]));
+hold(document.getElementById('bz_in'), acts.bz_in); hold(document.getElementById('bz_out'), acts.bz_out);
+document.getElementById('breset').onclick = () => view('iso');
+const bauto = document.getElementById('bauto');
+bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); };
+const stage = document.getElementById('stage');
+document.getElementById('bfs').onclick = async () => {
+  if (stage.requestFullscreen && !document.fullscreenElement) { try { await stage.requestFullscreen(); return; } catch (e) {} }
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  stage.classList.toggle('fs'); setTimeout(resize, 50);   // iPhone Safari: no element fullscreen, use fixed overlay
+};
+document.addEventListener('fullscreenchange', () => setTimeout(resize, 50));
 
 // ---------- 2D plan (SVG) ----------
 const pad = 150, W = maxX-minX+pad*2, H = maxY-minY+pad*2;
