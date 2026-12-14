@@ -16,14 +16,33 @@ export function seatPose(item, originX = 0, originY = 0, from = null) {
     case 'woodchair': seatHeight = 50.5; break;
     case 'foldchair': seatHeight = 53.5; break;
     case 'armchair': seatHeight = 47; break;
-    case 'sofa': seatHeight = Number(item.h) * .5; localYaw = Math.PI; lz = d * .08; break; // back at -Z
-    case 'daybed': seatHeight = 36; localYaw = -Math.PI / 2; lx = -w * .18; break; // back at +X
+    case 'sofa': {
+      seatHeight = Number(item.h) * .5; localYaw = Math.PI; lz = d * .08; // back at -Z
+      const localFromX = from ? Math.cos(a)*(from.x-Number(item.x)) + Math.sin(a)*(from.y-Number(item.y)) : 0;
+      lx = Math.max(-w/2 + 30, Math.min(w/2 - 30, localFromX));
+      break;
+    }
+    case 'daybed': {
+      seatHeight = 36;
+      const localFromX = from ? Math.cos(a)*(from.x-Number(item.x)) + Math.sin(a)*(from.y-Number(item.y)) : 0;
+      const localFromZ = from ? -Math.sin(a)*(from.x-Number(item.x)) + Math.cos(a)*(from.y-Number(item.y)) : 0;
+      if (localFromZ > d/2) {
+        lx = -w * .18; lz = d/2 - 20; localYaw = Math.PI; // enter from foot, face +Z
+      } else {
+        lx = (localFromX < 0 ? -1 : 1) * (w/2 - 20);
+        lz = Math.max(-d/2 + 30, Math.min(d/2 - 30, localFromZ));
+        localYaw = -Math.PI/2; // open long side, face -X
+      }
+      break;
+    }
     case 'bed': case 'futon':
       seatHeight = item.category === 'bed' ? Number(item.h) * .7 : Number(item.h);
       // Sit 20 cm inside the nearer long edge, facing out from the mattress.
       const localFromX = from ? Math.cos(a)*(from.x-Number(item.x)) + Math.sin(a)*(from.y-Number(item.y)) : 0;
       lx = (localFromX < 0 ? -1 : 1) * (w/2-20);
-      lz = 0; localYaw = lx < 0 ? -Math.PI/2 : Math.PI/2;
+      const localFromZ = from ? -Math.sin(a)*(from.x-Number(item.x)) + Math.cos(a)*(from.y-Number(item.y)) : 0;
+      lz = Math.max(-d/2 + 30, Math.min(d/2 - 30, localFromZ));
+      localYaw = lx < 0 ? -Math.PI/2 : Math.PI/2;
       break;
   }
   const x = Number(item.x) + Math.cos(a) * lx - Math.sin(a) * lz;
