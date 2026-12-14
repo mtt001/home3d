@@ -17,10 +17,10 @@ export function createMiniMap({ host, M }) {
   root.innerHTML = `<style>
     .fpv-mini-map{position:absolute;z-index:40;left:max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));width:min(286px,38vw);min-width:0;color:#f7f5ee;font:500 12px/1.35 system-ui,-apple-system,"Noto Sans TC",sans-serif;pointer-events:auto;user-select:none;-webkit-user-select:none}
     .fpv-mini-map *{box-sizing:border-box}.fpv-mini-map .map-card{width:100%;overflow:hidden;border:1px solid #ffffff38;border-radius:17px;background:linear-gradient(145deg,#142126ed,#182b2ce8);box-shadow:0 12px 38px #06100d66,inset 0 1px #ffffff12;backdrop-filter:blur(16px);transition:width .2s,opacity .2s}
-    .fpv-mini-map .head{height:43px;display:flex;align-items:center;gap:9px;padding:0 7px 0 12px;background:#ffffff08}.fpv-mini-map .live{width:7px;height:7px;flex:none;border-radius:50%;background:#a8dfbc;box-shadow:0 0 12px #a8dfbc99}.fpv-mini-map .title{flex:1;font-size:12px;font-weight:700;letter-spacing:.04em;white-space:nowrap}.fpv-mini-map .sub{color:#b5c8bd;font-size:10px;letter-spacing:.02em}.fpv-mini-map button{flex:none;width:40px;height:40px;padding:0;border:1px solid #ffffff27;border-radius:9px;color:#ecf4ed;background:#ffffff0c;font:inherit;font-size:15px;cursor:pointer}.fpv-mini-map button:hover{background:#ffffff20}.fpv-mini-map svg{display:block;width:100%;height:auto;padding:3px 12px 12px}.fpv-mini-map .floor{fill:#e7dfca;fill-opacity:.11;stroke:#d5ddcc;stroke-opacity:.82;stroke-width:1.3;stroke-linejoin:round;vector-effect:non-scaling-stroke}.fpv-mini-map .room-label{fill:#f2efe5;fill-opacity:.74;font:600 38px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}.fpv-mini-map .door{stroke:#f2bd80;stroke-width:2.4;stroke-linecap:round;vector-effect:non-scaling-stroke}.fpv-mini-map .door-dot{fill:#f2bd80; r:3}.fpv-mini-map .fov{fill:#89d8c2;fill-opacity:.27;stroke:#89d8c2;stroke-opacity:.78;stroke-width:1;stroke-linejoin:round;vector-effect:non-scaling-stroke}.fpv-mini-map .player{fill:#eafff4;stroke:#35c99d;stroke-width:2;vector-effect:non-scaling-stroke;filter:drop-shadow(0 2px 5px #07140f)}.fpv-mini-map .legend{padding:0 14px 11px;color:#bdc9bf;font-size:10px}.fpv-mini-map.collapsed{width:125px}.fpv-mini-map.collapsed .map-body,.fpv-mini-map.collapsed .sub{display:none}.fpv-mini-map.collapsed .head{height:40px;gap:4px;padding:0 5px}.fpv-mini-map.collapsed .title{font-size:10px;letter-spacing:0}
-    @media(max-width:520px){.fpv-mini-map{width:min(286px,calc(100% - 155px))}.fpv-mini-map.collapsed{width:125px}.fpv-mini-map .sub,.fpv-mini-map .legend{display:none}.fpv-mini-map .head{gap:4px;padding:0 4px}.fpv-mini-map .title{font-size:11px;white-space:nowrap}.fpv-mini-map svg{padding:1px 4px 5px}.fpv-mini-map .room-label{font-size:48px}body:has(.fpv-mini-map.expanded) .fpv-input .instructions{display:none}}
+    .fpv-mini-map .head{height:43px;display:flex;align-items:center;gap:9px;padding:0 7px 0 12px;background:#ffffff08}.fpv-mini-map .live{width:7px;height:7px;flex:none;border-radius:50%;background:#a8dfbc;box-shadow:0 0 12px #a8dfbc99}.fpv-mini-map .title{flex:1;font-size:12px;font-weight:700;letter-spacing:.04em;white-space:nowrap}.fpv-mini-map .sub{color:#b5c8bd;font-size:10px;letter-spacing:.02em}.fpv-mini-map button{flex:none;width:40px;height:40px;padding:0;border:1px solid #ffffff27;border-radius:9px;color:#ecf4ed;background:#ffffff0c;font:inherit;font-size:15px;cursor:pointer}.fpv-mini-map button:hover{background:#ffffff20}.fpv-mini-map svg{display:block;width:100%;height:auto;padding:3px 12px 12px}.fpv-mini-map .floor{fill:#e7dfca;fill-opacity:.11;stroke:#d5ddcc;stroke-opacity:.82;stroke-width:1.3;stroke-linejoin:round;vector-effect:non-scaling-stroke}.fpv-mini-map .room-label{fill:#f2efe5;fill-opacity:.74;font:600 38px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}.fpv-mini-map .door{stroke:#f2bd80;stroke-width:2.4;stroke-linecap:round;vector-effect:non-scaling-stroke}.fpv-mini-map .door-dot{fill:#f2bd80; r:3}.fpv-mini-map .fov{fill:#89d8c2;fill-opacity:.27;stroke:#89d8c2;stroke-opacity:.78;stroke-width:1;stroke-linejoin:round;vector-effect:non-scaling-stroke}.fpv-mini-map .player{fill:#eafff4;stroke:#35c99d;stroke-width:2;vector-effect:non-scaling-stroke;filter:drop-shadow(0 2px 5px #07140f)}.fpv-mini-map .dog-mark{filter:drop-shadow(0 1px 3px #07140f)}.fpv-mini-map .legend{padding:0 14px 11px;color:#bdc9bf;font-size:10px;white-space:nowrap}.fpv-mini-map.collapsed{width:125px}.fpv-mini-map.collapsed .map-body,.fpv-mini-map.collapsed .sub{display:none}.fpv-mini-map.collapsed .head{height:40px;gap:4px;padding:0 5px}.fpv-mini-map.collapsed .title{font-size:10px;letter-spacing:0}
+    @media(max-width:520px){.fpv-mini-map{width:min(286px,calc(100% - 155px))}.fpv-mini-map.collapsed{width:125px}.fpv-mini-map .sub{display:none}.fpv-mini-map .head{gap:4px;padding:0 4px}.fpv-mini-map .title{font-size:11px;white-space:nowrap}.fpv-mini-map svg{padding:1px 4px 5px}.fpv-mini-map .room-label{font-size:48px}body:has(.fpv-mini-map.expanded) .fpv-input .instructions{display:none}}
     @media(max-height:470px){.fpv-mini-map{width:min(286px,calc(100% - 155px));min-width:0}.fpv-mini-map.collapsed{width:125px}.fpv-mini-map .head{height:40px}.fpv-mini-map svg{max-height:155px}}
-  </style><div class="map-card"><div class="head"><span class="live"></span><span class="title">空間導覽</span><span class="sub">平面圖</span><button type="button" aria-label="收合平面圖" aria-expanded="true">⌃</button></div><div class="map-body"><svg viewBox="${view}" role="img" aria-label="房間配置與目前朝向"></svg><div class="legend">綠點為目前位置　·　扇形為面向</div></div></div>`;
+  </style><div class="map-card"><div class="head"><span class="live"></span><span class="title">空間導覽</span><span class="sub">平面圖</span><button type="button" aria-label="收合平面圖" aria-expanded="true">⌃</button></div><div class="map-body"><svg viewBox="${view}" role="img" aria-label="房間配置與目前朝向"></svg><div class="legend">綠點／扇形：人物　·　<span style="color:#ff9b71">●</span> 狗 1　<span style="color:#79c9ff">●</span> 狗 2</div></div></div>`;
   const card = root.querySelector('.map-card'), toggle = root.querySelector('button');
   const svg = root.querySelector('svg');
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
@@ -42,26 +42,51 @@ export function createMiniMap({ host, M }) {
     svg.append(element('circle', { cx: (door.x0 + door.x1) / 2, cy: (door.y0 + door.y1) / 2, r: 8, class: 'door-dot' }));
   }
   const fov = element('path', { class: 'fov' }), player = element('circle', { r: 17, class: 'player' });
-  svg.append(fov, player);
+  const dogNodes = new Map(), dogColors = ['#ff9b71', '#79c9ff'];
+  svg.append(fov);
+  function dogNode(id) {
+    if (dogNodes.has(id)) return dogNodes.get(id);
+    const group = element('g', { class: 'dog-mark', 'aria-hidden': 'true' });
+    const color = dogColors[dogNodes.size % dogColors.length];
+    group.append(
+      element('ellipse', { cx: 0, cy: 3, rx: 7, ry: 6, fill: color, stroke: '#10211e', 'stroke-width': 1.5 }),
+      element('circle', { cx: -5, cy: -5, r: 2.5, fill: color, stroke: '#10211e', 'stroke-width': 1 }),
+      element('circle', { cx: 0, cy: -7, r: 2.5, fill: color, stroke: '#10211e', 'stroke-width': 1 }),
+      element('circle', { cx: 5, cy: -5, r: 2.5, fill: color, stroke: '#10211e', 'stroke-width': 1 }),
+    );
+    svg.append(group); dogNodes.set(id, group); return group;
+  }
+  svg.append(player);
   let active = false, expanded = !matchMedia('(max-width: 520px), (max-height: 470px)').matches;
   let lastPaint = 0, pending = null, timer = 0;
-  function render(point, yaw) {
-    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(yaw)) return;
+  function render(point, yaw, dogs = []) {
+    const validPoint = point && Number.isFinite(point.x) && Number.isFinite(point.y);
+    if (validPoint && Number.isFinite(yaw)) {
     const half = 0.42, length = Math.max(maxX - minX, maxY - minY) * 0.105;
     const left = yaw - half, right = yaw + half;
     const x1 = point.x + Math.sin(left) * length, y1 = point.y - Math.cos(left) * length;
     const x2 = point.x + Math.sin(right) * length, y2 = point.y - Math.cos(right) * length;
     fov.setAttribute('d', `M ${point.x} ${point.y} L ${x1} ${y1} A ${length} ${length} 0 0 1 ${x2} ${y2} Z`);
     player.setAttribute('cx', point.x); player.setAttribute('cy', point.y);
+    } else { fov.setAttribute('d', ''); player.setAttribute('visibility', 'hidden'); }
+    if (validPoint) player.removeAttribute('visibility');
+    const visibleDogs = new Set();
+    for (const dog of Array.isArray(dogs) ? dogs : []) {
+      if (!dog || dog.id == null || !Number.isFinite(dog.x) || !Number.isFinite(dog.y)) continue;
+      const marker = dogNode(dog.id);
+      marker.setAttribute('transform', `translate(${dog.x} ${dog.y})`);
+      marker.removeAttribute('visibility'); visibleDogs.add(dog.id);
+    }
+    for (const [id, marker] of dogNodes) if (!visibleDogs.has(id)) marker.setAttribute('visibility', 'hidden');
   }
-  function update(point, yaw) {
+  function update(point, yaw, dogs = []) {
     if (!active) return;
-    pending = [point, yaw];
+    pending = [point, yaw, dogs];
     const wait = 50 - (performance.now() - lastPaint);
     if (wait <= 0) { render(...pending); pending = null; lastPaint = performance.now(); }
     else if (!timer) timer = setTimeout(() => { timer = 0; if (active && pending) { render(...pending); pending = null; lastPaint = performance.now(); } }, wait);
   }
-  function setActive(value) { active = !!value; root.hidden = !active; if (!active && timer) { clearTimeout(timer); timer = 0; pending = null; } }
+  function setActive(value) { active = !!value; root.hidden = !active; if (!active) { if (timer) clearTimeout(timer); timer = 0; pending = null; player.setAttribute('visibility', 'hidden'); fov.setAttribute('d', ''); for (const marker of dogNodes.values()) marker.setAttribute('visibility', 'hidden'); } }
   function setExpanded(value) {
     expanded = !!value; root.classList.toggle('collapsed', !expanded); root.classList.toggle('expanded', expanded);
     toggle.textContent = expanded ? '⌃' : '⌄'; toggle.setAttribute('aria-expanded', String(expanded));
