@@ -83,9 +83,10 @@ if (THREE) {
       update(0.2, { ...pose, state: 'eat', speed: 0 });
       assert.ok(root.getObjectByName('head').rotation.z < 0, `${dog.name}: eating should tilt the head down`);
       update(0.5, { ...pose, state: 'down', speed: 0 });
+      update(0.5, { ...pose, state: 'down', speed: 0 });
       const restY = torso.position.y;
-      assert.ok(restY < -dog.h * 0.06, `${dog.name}: down should lower the chest close to the ground`);
-      assert.ok(Math.abs(root.getObjectByName('front-near-hip').rotation.z) < 0.1, `${dog.name}: down should extend the front legs forward`);
+      assert.ok(restY < -dog.h * 0.15, `${dog.name}: down should lower the chest close to the ground`);
+      assert.ok(root.getObjectByName('front-near-hip').rotation.z > 1.1, `${dog.name}: down should rotate the front legs forward`);
       assert.ok(root.getObjectByName('head').rotation.z > 0, `${dog.name}: down should keep the head raised`);
       update(0.5, { ...pose, state: 'down', speed: 0 });
       assert.ok(Number.isFinite(restY) && Number.isFinite(torso.position.y), `${dog.name}: down breath transform must remain finite`);
@@ -93,6 +94,29 @@ if (THREE) {
       const downY=torso.position.y;
       update(0.08,{...pose,state:'walk',speed:45});
       assert.ok(torso.position.y>downY,`${dog.name}: moving out of down should smoothly raise the body`);
+    }
+  });
+
+  test('down, sit, and stretch keep every BufferGeometry paw on the floor', () => {
+    const measure=(root,group)=>{
+      root.updateMatrixWorld(true);let minY=Infinity,maxX=-Infinity;
+      group.traverse(mesh=>{if(!mesh.isMesh)return;const p=mesh.geometry.attributes.position,point=new THREE.Vector3();for(let i=0;i<p.count;i++){point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);minY=Math.min(minY,point.y);maxX=Math.max(maxX,point.x);}});
+      return {minY,maxX};
+    };
+    for(const dog of dogs)for(const state of ['down','sit','stretch']){
+      const {root,update}=makeDogRig(THREE,dog),hips=['front-near-hip','front-far-hip','rear-near-hip','rear-far-hip'].map(name=>root.getObjectByName(name));
+      for(let i=0;i<12;i++)update(.1,{state,speed:0});
+      const paws=hips.map(hip=>measure(root,hip));
+      for(let i=0;i<4;i++)assert.ok(paws[i].minY>=-.01&&paws[i].minY<=1,`${dog.name} ${state} ${hips[i].name}: paw geometry minY=${paws[i].minY.toFixed(3)} must be on floor within 1 cm`);
+      for(let i=0;i<2;i++){
+        const shoulder=hips[i].getWorldPosition(new THREE.Vector3()).x;
+        assert.ok(paws[i].maxX-shoulder>(state==='sit'?3:8),`${dog.name} ${state}: front paw must extend ahead of shoulder`);
+      }
+      if(state==='down'){
+        update(.1,{state:'stand',standImmediate:true});
+        assert.ok(Math.abs(root.getObjectByName('body').rotation.z)<1e-9,`${dog.name}: guided stand must reset the torso immediately`);
+        assert.ok(Math.abs(hips[0].rotation.z)<1e-9,`${dog.name}: guided stand must reset the forelegs immediately`);
+      }
     }
   });
 

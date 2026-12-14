@@ -33,5 +33,7 @@ assert.equal(brain.setGuideRoute('maggie',[{x:live.x,y:live.y},{x:live.x+100,y:l
 brain.setGuideProgress('maggie',80);
 assert.equal(brain.update(.2)[0].state,'walk','guided movement uses the same walking animation state');
 assert.equal(brain.pauseDog('maggie'),true);
-assert.equal(brain.update(.1)[0].state,'stand','waiting during guidance returns the dog to standing');
+const waitingPose=brain.update(.1)[0];
+assert.equal(waitingPose.state,'stand','waiting during guidance returns the dog to standing');
+assert.equal(waitingPose.standImmediate,true,'guided waiting requests an immediate stand reset');
 console.log('dog brain poses: alternating sit/down, occasional stretch, guided walk and standing wait PASS');

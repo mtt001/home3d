@@ -299,41 +299,66 @@ export function makeDogRig(THREE, item = {}) {
   const mergeTree=(group)=>{ for(const child of [...group.children]) if(child.isGroup) mergeTree(child); mergeLocalMeshes(group); };
   mergeTree(root);
 
-  let elapsed=0, gaitPhase=0, lookYaw=0, animationState='stand', stateElapsed=0;
+  let elapsed=0, gaitPhase=0, lookYaw=0;
   // Blend a compact set of joint targets so every brain state can transition
   // without adding meshes, materials, or per-frame allocations.
+  const pivotY=h*.52, baseHip=legs.map(({hip})=>hip.position.clone());
+  const poseTargets={
+    stand:{bodyY:0,bodyZ:0,front:0,rear:0},
+    down:{bodyY:-h*.20,bodyZ:-.025,front:1.25,rear:.92},
+    sit:{bodyY:-h*.035,bodyZ:.42,front:0,rear:1.12},
+    stretch:{bodyY:-h*.07,bodyZ:-.24,front:1.18,rear:-.25},
+  };
+  const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
+  const minLegY=hip=>{
+    root.updateMatrixWorld(true);let min=Infinity;
+    hip.traverse(mesh=>{if(!mesh.isMesh)return;const p=mesh.geometry.attributes.position,point=new THREE.Vector3();for(let i=0;i<p.count;i++){point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);min=Math.min(min,point.y);}});
+    return min;
+  };
+  const floorOffsets={};
+  for(const [state,target] of Object.entries(poseTargets)){
+    setBodyPose(target.bodyY,target.bodyZ);
+    floorOffsets[state]=legs.map((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=leg.front?target.front:target.rear;return -minLegY(leg.hip)+.25;});
+  }
+  legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;});setBodyPose(0,0);root.updateMatrixWorld(true);
   let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*.69,front:0,rear:0};
+  const footOffsets=legs.map(()=>0);
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
     const state=['walk','rest','sit','down','stretch','eat','chase','idle','stand'].includes(pose.state)?pose.state:'stand';
     const speed=Number.isFinite(pose.speed)?Math.max(0,pose.speed):0;
     elapsed+=dt;
-    if(state!==animationState){animationState=state;stateElapsed=0;}else stateElapsed+=dt;
     gaitPhase=Number.isFinite(pose.phase)?pose.phase:gaitPhase+dt*(speed>0?speed*(state==='chase'?4.2:3.2):1.45);
     if(Number.isFinite(pose.x)) root.position.x=pose.x;
     if(Number.isFinite(pose.y)) root.position.z=pose.y;
     if(Number.isFinite(pose.heading)) root.rotation.y=-pose.heading;
     const moving=state==='walk'||state==='chase', gait=gaitPhase;
     const stride=clamp(speed/(state==='chase'?72:56),.38,1.2), swing=(state==='chase'?.48:.34)*stride;
-    const stretchAmount=state==='stretch'?Math.sin(Math.PI*clamp(stateElapsed/2.4,0,1)):0;
+    const stretchAmount=state==='stretch'?1:0;
+    const posed=poseTargets[state==='rest'?'down':state]||poseTargets.stand;
     const targets={
-      bodyY:state==='down'?-h*.115:state==='sit'?-h*.035:state==='stretch'?-h*.065*stretchAmount:0,
-      bodyZ:state==='down'?-.025:state==='sit'?.16:state==='stretch'?-.16*stretchAmount:0,
+      bodyY:state==='stretch'?posed.bodyY*stretchAmount:posed.bodyY,
+      bodyZ:state==='stretch'?posed.bodyZ*stretchAmount:posed.bodyZ,
       headZ:state==='eat'?-.30:state==='down'?.08:state==='sit'?.04:state==='stretch'?.10*stretchAmount:0,
       headY:state==='eat'?h*.58:state==='down'?h*.67:state==='sit'?h*.66:state==='stretch'?h*(.66+.08*stretchAmount):h*.69,
-      front:state==='down'?.04:state==='sit'?-.05:state==='stretch'?.38*stretchAmount:0,
-      rear:state==='down'?.92:state==='sit'?.95:state==='stretch'?-.25*stretchAmount:0,
+      front:state==='stretch'?posed.front*stretchAmount:posed.front,
+      rear:state==='stretch'?posed.rear*stretchAmount:posed.rear,
     };
     const blend=1-Math.exp(-dt*4.2);
     for(const key of Object.keys(poseBlend)) poseBlend[key]+=(targets[key]-poseBlend[key])*blend;
+    if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*.69;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);}
+    const floorState=state==='rest'?'down':state;
+    const offsets=floorOffsets[floorState]||floorOffsets.stand;
     legs.forEach((leg,i)=>{
       const offset=(i%2)*Math.PI+(leg.front?0:Math.PI), s=Math.sin(gait+offset);
       leg.hip.rotation.z=moving?s*swing:0;
       if(!moving) leg.hip.rotation.z=leg.front?poseBlend.front:poseBlend.rear;
+      footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
+      leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
     });
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
-    body.position.y=poseBlend.bodyY+Math.sin(elapsed*1.65)*h*.004 + (moving?Math.abs(Math.sin(gait*2))*h*.009:0);
-    body.rotation.z=moving?Math.sin(gait*2)*.018:poseBlend.bodyZ;
+    const bodyZ=moving?Math.sin(gait*2)*.018:poseBlend.bodyZ;
+    setBodyPose(poseBlend.bodyY+Math.sin(elapsed*1.65)*h*.004+(moving?Math.abs(Math.sin(gait*2))*h*.009:0),bodyZ);
     head.rotation.z=poseBlend.headZ+Math.sin(elapsed*.72)*.008;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025;
     const target=pose.viewTarget;

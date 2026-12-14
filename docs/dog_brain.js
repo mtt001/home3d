@@ -411,11 +411,11 @@ export function makeDogBrain(model, items) {
         const delta=Math.max(0,a.guideProgress-a.guideDistance),step=Math.min(delta,75*dt),target=pointOnGuide(a,a.guideDistance+step);
         if(target&&step>0){const dx=target.x-a.item.x,dy=target.y-a.item.y,d=Math.hypot(dx,dy);if(d>0){a.item.angle=wrap(Math.atan2(dy,dx));a.item.x+=dx*Math.min(1,step/d);a.item.y+=dy*Math.min(1,step/d);}a.guideDistance+=step;a.phase=(a.phase+dt*75*.18)%TAU;}
         a.speed=delta>0?75:0;a.state=delta>0?'walk':'stand';
-        pose.id=a.item.id;pose.x=a.item.x;pose.y=a.item.y;pose.heading=a.item.angle||0;pose.speed=a.speed;pose.state=a.state;pose.phase=a.phase;pose.role=null;continue;
+        pose.id=a.item.id;pose.x=a.item.x;pose.y=a.item.y;pose.heading=a.item.angle||0;pose.speed=a.speed;pose.state=a.state;pose.phase=a.phase;pose.role=null;pose.standImmediate=delta<=0;continue;
       }
       if (a.guidePaused) {
         pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
-        pose.speed = 0; pose.state = 'stand'; pose.phase = a.phase; pose.role = null;
+        pose.speed = 0; pose.state = 'stand'; pose.phase = a.phase; pose.role = null; pose.standImmediate = true;
         continue;
       }
       if (a.chase && a.state !== 'chase') {
@@ -453,7 +453,7 @@ export function makeDogBrain(model, items) {
         if (['rest','sit','down','stretch','eat','idle','stand'].includes(a.state)) startCycle(a);
       }
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
-      pose.speed = a.pathIndex < a.path.length ? a.speed : 0; pose.state = a.state; pose.phase = a.phase; pose.role = a.role || null;
+      pose.speed = a.pathIndex < a.path.length ? a.speed : 0; pose.state = a.state; pose.phase = a.phase; pose.role = a.role || null; pose.standImmediate = false;
     }
       return poses;
   }
