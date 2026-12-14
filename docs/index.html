@@ -1369,6 +1369,7 @@ const headers = [];   // {mesh, y0}: wall pieces above doors/windows, follow the
 const glasses = [];   // {mesh, sill, top}
 const highFixtures = []; // above-window fixtures move with the resized living-room window
 let livingStreetWindow = null;
+let xrYard = null;
 const tvProgram = makeTVScenery(THREE);
 tvProgram.setPlaying(true);
 const leafMat = new THREE.MeshLambertMaterial({color:'#b07a4a'}), frameMat = new THREE.MeshLambertMaterial({color:'#f2f2f2'});
@@ -1741,10 +1742,10 @@ function addLivingStreetView() {
   // Model the full yard in its own cm-scale coordinate system.
   const floorY=-1065;
   globalThis.__windowViewTarget={x:1050-cx,y:floorY+700,z:-1000-cy};
-  const yard=new THREE.Group(); yard.name='Site · shared plan coordinates'; yard.position.set(-cx,floorY,-cy); openRoot.add(yard);
-  buildSite(THREE,yard); buildGarden(THREE,yard);
-  buildOffice(THREE,yard);
-  buildTrees(THREE,yard);
+  xrYard=new THREE.Group(); xrYard.name='Site · shared plan coordinates'; xrYard.position.set(-cx,floorY,-cy); openRoot.add(xrYard);
+  buildSite(THREE,xrYard); buildGarden(THREE,xrYard);
+  buildOffice(THREE,xrYard);
+  buildTrees(THREE,xrYard);
 }
 addLivingStreetView();
 globalThis.__scaleOpenings = f => {
@@ -1805,10 +1806,11 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
     }
   }});
 const xrSession = createXRSession({THREE, renderer, scene, camera, controls, createXRMovement, M, cx, cy,
-  getFurniture:() => items, getDogBrain:() => dogBrain, walkDoors, getTVScreen:() => globalThis.__tvScreenMesh});
+  getFurniture:() => items, getDogBrain:() => dogBrain, walkDoors, getTVScreen:() => globalThis.__tvScreenMesh,
+  toast, getFarObjects:() => [...labels, xrYard, lowerFloors, towerRoot]});
 document.getElementById('bvr').addEventListener('click', () => {
   if (fpv.active || towerMode || drag) { toast('請先結束目前的視角或拖曳操作'); return; }
-  xrSession.enter().catch(error => { console.error('VR 啟動失敗', error); toast('無法啟動 VR，請確認裝置與瀏覽器支援'); });
+  xrSession.enter();
 });
 toonMode.setBeforeEnable(fpv.restoreOcclusion);
 document.getElementById('showAvatar').addEventListener('change', e => fpv.setDisplayAvatar(e.target.checked));

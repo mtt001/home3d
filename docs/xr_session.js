@@ -1,10 +1,6 @@
 export function createXRSession({THREE, renderer, scene, camera, controls, createXRMovement,
-  M, cx, cy, getFurniture, getDogBrain, walkDoors, getTVScreen}) {
+  M, cx, cy, getFurniture, getDogBrain, walkDoors, getTVScreen, toast = () => {}, getFarObjects = () => []}) {
   const button = document.getElementById('bvr');
-  const toast = message => {
-    const el = document.getElementById('toast');
-    if (el) { el.textContent = message; el.style.opacity = 1; clearTimeout(el._h); el._h = setTimeout(() => { el.style.opacity = 0; }, 2500); }
-  };
   const rig = new THREE.Group();
   rig.name = 'xrMetreRig';
   rig.scale.setScalar(100);
@@ -16,52 +12,86 @@ export function createXRSession({THREE, renderer, scene, camera, controls, creat
     getFurniture, getDogBrain, walkDoors, getTVScreen});
   let session = null;
   let saved = null;
+  let entering = false;
+  let generation = 0;
+  let presentation = false;
+  let priorXrEnabled = renderer.xr.enabled;
+  const xr = globalThis.navigator?.xr;
+  // Start capability detection before the user clicks; never await it on the gesture path.
+  let support = xr ? Promise.resolve().then(() => xr.isSessionSupported('immersive-vr')).catch(() => false) : Promise.resolve(false);
+  let supported = null;
+  support.then(value => { supported = value; });
 
-  function restore() {
-    if (!saved) return;
-    movement.end();
-    renderer.shadowMap.enabled = saved.shadows;
-    renderer.xr.enabled = saved.xrEnabled;
-    controls.enabled = saved.controlsEnabled;
-    saved = null;
+  function setPresentation(active) {
+    if (presentation === active) return;
+    presentation = active;
+    const objects = [...new Set(getFarObjects() || [])].filter(Boolean);
+    if (active) {
+      saved = {shadows:renderer.shadowMap.enabled, controlsEnabled:controls.enabled,
+        xrEnabled:priorXrEnabled, objects:objects.map(object => [object, object.visible])};
+      renderer.shadowMap.enabled = false;
+      controls.enabled = false;
+      for (const [object] of saved.objects) object.visible = false;
+      movement.start(session);
+    } else if (saved) {
+      movement.end();
+      renderer.shadowMap.enabled = saved.shadows;
+      renderer.xr.enabled = saved.xrEnabled;
+      controls.enabled = saved.controlsEnabled;
+      for (const [object, visible] of saved.objects) object.visible = visible;
+      saved = null;
+    }
+    button?.setAttribute('aria-pressed', String(active));
+  }
+
+  function endSession(endedSession) {
+    if (session !== endedSession) return;
     session = null;
-    button?.setAttribute('aria-pressed', 'false');
+    generation++;
+    setPresentation(false);
+    if (!saved) renderer.xr.enabled = priorXrEnabled;
   }
 
   async function enter() {
-    if (session) return;
-    const xr = globalThis.navigator?.xr;
-    if (!xr || !(await xr.isSessionSupported('immersive-vr').catch(() => false))) {
-      toast('此裝置不支援 VR');
-      return;
-    }
-    saved = {shadows:renderer.shadowMap.enabled, controlsEnabled:controls.enabled,
-      xrEnabled:renderer.xr.enabled};
-    renderer.xr.enabled = true;
-    renderer.xr.setReferenceSpaceType('local-floor');
-    renderer.xr.setFramebufferScaleFactor(0.7);
-    renderer.shadowMap.enabled = false;
-    controls.enabled = false;
+    if (entering || session) return;
+    if (!xr || supported === false) { toast('此裝置不支援 VR'); return; }
+    entering = true;
+    const entry = ++generation;
+    const previousXR = renderer.xr.enabled;
+    priorXrEnabled = previousXR;
+    let next;
     try {
-      const next = await xr.requestSession('immersive-vr', {
+      renderer.xr.enabled = true;
+      renderer.xr.setReferenceSpaceType('local-floor');
+      renderer.xr.setFramebufferScaleFactor(0.7);
+      // This is the first await after the click handler, preserving transient user activation.
+      next = await xr.requestSession('immersive-vr', {
         requiredFeatures:['local-floor'], optionalFeatures:['hand-tracking']
       });
+      if (entry !== generation) { await next.end().catch(() => {}); return; }
       session = next;
+      next.addEventListener('end', () => endSession(next), {once:true});
       await renderer.xr.setSession(next);
-      movement.start(next);
-      button?.setAttribute('aria-pressed', 'true');
-      next.addEventListener('end', restore, {once:true});
+      if (entry !== generation || session !== next || next.ended) {
+        endSession(next);
+        return;
+      }
+      setPresentation(true);
     } catch (error) {
-      if (session) await session.end().catch(() => {});
-      restore();
-      throw error;
+      if (next && session === next) endSession(next);
+      else if (entry === generation) renderer.xr.enabled = previousXR;
+      // Permission denial is a normal user choice, not a console error.
+      if (error?.name === 'NotSupportedError') toast('此裝置不支援 VR');
+      else toast(error?.name === 'NotAllowedError' ? '已取消 VR 權限' : '無法啟動 VR，請確認裝置與瀏覽器支援');
+    } finally {
+      entering = false;
     }
   }
 
   return {
     enter,
-    update(dt, frame) { if (session && frame) movement.update(dt, frame); },
+    update(dt, frame) { if (presentation && session && frame) movement.update(dt, frame); },
     getCamera() { return xrCamera; },
-    isPresenting() { return Boolean(session); }
+    isPresenting() { return presentation && Boolean(session); }
   };
 }
