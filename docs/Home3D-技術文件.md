@@ -615,6 +615,7 @@ Cardboard 左右分屏已列於 Roadmap 的正式站上線項目。頭戴裝置�
 |`docs/dog_guide.js`|FPV 狗狗帶路：選取狗與目標房間、等候會合及受阻恢復。|
 |`docs/daylight.js`|場景光線時段切換及原始光線還原。|
 |`docs/layout_share.js`|家具分享連結的建立、解析與資料驗證。|
+|`docs/layout_compare.js`|目前家具版面與已存試擺方案的差異比較及預覽套用。|
 |`docs/layout_slots.js`|三格家具試擺方案的本機儲存與資料驗證；不代表雲端同步。|
 |`docs/site_reload.js`|檢查正式站版本，在頁首提示更新並提供重新載入功能。|
 |`docs/responsive_layout.js`、`docs/responsive_layout.css`|寬螢幕版面重排與還原；包含控制列、更多選項和家具清單的配置。|
