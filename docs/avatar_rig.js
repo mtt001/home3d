@@ -32,6 +32,9 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   const resetFootTracking = () => {
     footState.left = footState.right = null;
   };
+  const footBone = (side) => bones[`foot.${side === 'left' ? 'l' : 'r'}`]
+    ?? bones[`foot${side === 'left' ? 'l' : 'r'}`]
+    ?? null;
 
   // The GLB's shoes are part of its skinned mesh. Cache only vertices whose
   // dominant influence is the matching Foot.L / Foot.R joint, then evaluate
@@ -46,8 +49,8 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
       const boneIndex = {};
       node.skeleton.bones.forEach((bone, index) => {
         const name = bone.name.toLowerCase();
-        if (name === 'foot.l') boneIndex.left = index;
-        if (name === 'foot.r') boneIndex.right = index;
+        if (/^foot\.?l$/.test(name)) boneIndex.left = index;
+        if (/^foot\.?r$/.test(name)) boneIndex.right = index;
       });
       for (const side of ['left', 'right']) {
         if (boneIndex[side] === undefined) continue;
@@ -260,22 +263,24 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     // Ground the animated feet after each moving or lowered pose.
     if (normalized) {
       root.updateMatrixWorld(true);
-      const feet = Object.entries(bones).filter(([name]) => /foot/i.test(name)).map(([, bone]) => bone);
-      if (feet.length >= 2) {
-        const lowestFoot = Math.min(...feet.slice(0, 2).map((bone) => bone.getWorldPosition(new THREE.Vector3()).y));
-        normalized.position.y += seatY + 2 - lowestFoot;
+      const feet = [footBone('left'), footBone('right')].filter(Boolean);
+      if (feet.length === 2) {
+        const lowestFoot = Math.min(...feet.map((bone) => bone.getWorldPosition(new THREE.Vector3()).y));
+        // Keep the ankle joint 4.72 cm above the floor so the added sneaker
+        // shells, whose soles sit below the ankle, make ground contact.
+        normalized.position.y += seatY + 4.72 - lowestFoot;
       }
     }
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.
-    const canTrackWalk = poseName === 'walk' && activeAction === actions.walk && bones['foot.l'] && bones['foot.r'];
+    const canTrackWalk = poseName === 'walk' && activeAction === actions.walk && footBone('left') && footBone('right');
     if (!canTrackWalk) { resetFootTracking(); return { tracked: false, contact: null }; }
     root.updateMatrixWorld(true);
     const positions = {
-      left: bones['foot.l'].getWorldPosition(new THREE.Vector3()),
-      right: bones['foot.r'].getWorldPosition(new THREE.Vector3())
+      left: footBone('left').getWorldPosition(new THREE.Vector3()),
+      right: footBone('right').getWorldPosition(new THREE.Vector3())
     };
     const lowest = Math.min(positions.left.y, positions.right.y);
     const contacts = [];

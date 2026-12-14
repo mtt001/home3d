@@ -28,76 +28,90 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     parent.add(mesh);
     return mesh;
   };
-  const alignBetween = (mesh, start, end) => {
+  const addCapsule = (parent, start, end, radius, surface, name) => {
     const delta = end.clone().sub(start);
+    const length = delta.length();
+    if (length < 1e-4) return null;
+    const mesh = add(parent, new THREE.CapsuleGeometry(radius, Math.max(0.01, length - 2 * radius), 8, 24), surface, name);
+    if (!mesh) return null;
     mesh.position.copy(start).add(end).multiplyScalar(0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.clone().normalize());
-    mesh.scale.y = delta.length();
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
+    return mesh;
   };
-  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xe0e4e2, roughness: 0.92 });
-  const cuffMaterial = new THREE.MeshStandardMaterial({ color: 0xf0f0e9, roughness: 0.9 });
-  const capMaterial = new THREE.MeshStandardMaterial({ color: 0xe5e5e1, roughness: 0.88 });
+  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xe0e4e2, roughness: 0.88 });
+  const cuffMaterial = new THREE.MeshStandardMaterial({ color: 0xf0f0e9, roughness: 0.88 });
+  const trouserMaterial = new THREE.MeshStandardMaterial({ color: 0x74797c, roughness: 0.92 });
+  const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x333638, roughness: 0.76 });
+  const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
+  const capMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f3ed, roughness: 0.86 });
+  const visorMaterial = new THREE.MeshStandardMaterial({ color: 0xe8e7e0, roughness: 0.86 });
   const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x171513, roughness: 0.9 });
   const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xf0c6a8, roughness: 0.88 });
   const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x211b1a, roughness: 0.42 });
   const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const cheekMaterial = new THREE.MeshStandardMaterial({ color: 0xe98c87, roughness: 0.95 });
+  const cheekMaterial = new THREE.MeshStandardMaterial({ color: 0xf2777b, roughness: 0.95 });
   const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x9e5552, roughness: 0.8 });
-  const pocketMaterial = new THREE.MeshStandardMaterial({ color: 0xf0f1ed, roughness: 0.94 });
-  const stitchMaterial = new THREE.MeshStandardMaterial({ color: 0xb9c3c3, roughness: 0.9 });
 
-  // Fit each smooth, slightly tapered sleeve to the real joint-to-joint bind-pose vector. The mesh is
-  // parented to that limb, so animation carries the sleeve and cuff with it.
+  // Rounded sleeves follow each animated upper and lower arm and overlap the joints.
   for (const side of ['l', 'r']) {
     const upper = bone(new RegExp(`^upperarm${side}$`, 'i'));
     const lower = bone(new RegExp(`^lowerarm${side}$`, 'i'));
     const palm = bone(new RegExp(`^palm${side}$`, 'i'));
+    const shoulder = bone(new RegExp(`^shoulder${side}$`, 'i'));
+    if (shoulder) add(shoulder, new THREE.SphereGeometry(0.235, 32, 24), sleeveMaterial, `round-shoulder-${side}`);
     if (upper && lower) {
       upper.updateMatrixWorld(true);
       lower.updateMatrixWorld(true);
       const end = upper.worldToLocal(lower.getWorldPosition(new THREE.Vector3()));
-      const sleeve = add(upper, new THREE.CylinderGeometry(0.205, 0.215, 1, 32, 1, false), sleeveMaterial, `upper-sleeve-${side}`);
-      if (sleeve) alignBetween(sleeve, new THREE.Vector3(0, 0, 0), end);
+      addCapsule(upper, new THREE.Vector3(0, 0, 0), end, 0.205, sleeveMaterial, `upper-sleeve-${side}`);
     }
     if (lower && palm) {
       lower.updateMatrixWorld(true);
       const end = lower.worldToLocal(palm.getWorldPosition(new THREE.Vector3()));
       const direction = end.clone().normalize();
-      const cuffCenter = end.clone().addScaledVector(direction, -0.42);
-      const sleeveEnd = end.clone().addScaledVector(direction, -0.43);
-      const sleeve = add(lower, new THREE.CylinderGeometry(0.19, 0.205, 1, 32, 1, false), sleeveMaterial, `forearm-sleeve-${side}`);
-      if (sleeve) alignBetween(sleeve, new THREE.Vector3(0, 0, 0), sleeveEnd);
-      const cuff = add(lower, new THREE.CylinderGeometry(0.195, 0.195, 0.075, 16), cuffMaterial, `rolled-cuff-${side}`);
-      if (cuff) {
-        cuff.position.copy(cuffCenter);
-        cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
-      }
+      const wristEnd = end.clone().addScaledVector(direction, 0.08);
+      addCapsule(lower, new THREE.Vector3(0, 0, 0), wristEnd, 0.19, sleeveMaterial, `forearm-sleeve-${side}`);
+      const elbow = add(lower, new THREE.SphereGeometry(0.195, 28, 20), sleeveMaterial, `round-elbow-${side}`);
+      if (elbow) elbow.position.set(0, 0, 0);
+      const cuff = add(lower, new THREE.SphereGeometry(0.193, 24, 18), cuffMaterial, `rounded-cuff-${side}`);
+      if (cuff) cuff.position.copy(end).addScaledVector(direction, -0.055);
     }
   }
 
-  // Torso bind origin is (0, 3.115, .018), rotated -0.16 rad about X.
-  // The measured shirt face at (z=.30, y=3.55) maps to local (y=.384,z=.348).
+  // A smooth ellipsoid shell hides the polygonal base shirt across every pose.
   const torso = bone(/^torso$/i);
   if (torso) {
-    const pocket = add(torso, new THREE.BoxGeometry(0.22, 0.24, 0.018), sleeveMaterial, 'shirt-pocket');
-    if (pocket) pocket.position.set(-0.20, 0.384, 0.348);
-    const flap = add(torso, new THREE.BoxGeometry(0.22, 0.055, 0.022), pocketMaterial, 'shirt-pocket-flap');
-    if (flap) flap.position.set(-0.20, 0.49, 0.353);
-    const placket = add(torso, new THREE.BoxGeometry(0.045, 0.94, 0.022), stitchMaterial, 'shirt-placket');
-    if (placket) placket.position.set(0, 0.20, 0.348);
+    const shirt = add(torso, new THREE.SphereGeometry(1, 48, 36), sleeveMaterial, 'smooth-shirt-torso');
+    if (shirt) { shirt.scale.set(0.56, 0.76, 0.40); shirt.position.set(0, 0.04, 0.045); }
     const buttonMaterial = new THREE.MeshStandardMaterial({ color: 0x667276, roughness: 0.74 });
-    [-0.18, 0, 0.18, 0.36, 0.54].forEach((y, index) => {
-      const button = add(torso, new THREE.SphereGeometry(0.022, 10, 8), buttonMaterial, `shirt-button-${index}`);
-      if (button) button.position.set(0, y, 0.369);
+    [-0.24, -0.04, 0.16, 0.36].forEach((y, index) => {
+      const button = add(torso, new THREE.SphereGeometry(0.022, 16, 12), buttonMaterial, `shirt-button-${index}`);
+      if (button) button.position.set(0, y, 0.435 - Math.max(0, Math.abs(y - 0.04) - 0.2) * 0.24);
     });
-    const collarShape = (side) => {
-      const shape = new THREE.Shape();
-      shape.moveTo(0, 0); shape.lineTo(side * 0.17, -0.08); shape.lineTo(side * 0.06, -0.23); shape.closePath();
-      return new THREE.ShapeGeometry(shape);
-    };
-    for (const side of [-1, 1]) {
-      const collar = add(torso, collarShape(side), pocketMaterial, `folded-collar-${side}`);
-      if (collar) { collar.position.set(side * 0.10, 0.68, 0.39); collar.material.side = THREE.DoubleSide; }
+  }
+
+  // Capsule trouser legs and soft knees conceal the angular base mesh.
+  for (const side of ['l', 'r']) {
+    const upper = bone(new RegExp(`^upperleg${side}$`, 'i'));
+    const lower = bone(new RegExp(`^lowerleg${side}$`, 'i'));
+    const foot = bone(new RegExp(`^foot${side}$`, 'i'));
+    if (upper && lower) {
+      upper.updateMatrixWorld(true); lower.updateMatrixWorld(true);
+      const knee = upper.worldToLocal(lower.getWorldPosition(new THREE.Vector3()));
+      addCapsule(upper, new THREE.Vector3(0, 0, 0), knee, 0.205, trouserMaterial, `upper-trouser-${side}`);
+      const kneecap = add(lower, new THREE.SphereGeometry(0.202, 28, 20), trouserMaterial, `round-knee-${side}`);
+      if (kneecap) kneecap.position.set(0, 0, 0);
+      if (foot) {
+        lower.updateMatrixWorld(true); foot.updateMatrixWorld(true);
+        const ankle = lower.worldToLocal(foot.getWorldPosition(new THREE.Vector3()));
+        addCapsule(lower, new THREE.Vector3(0, 0, 0), ankle, 0.17, trouserMaterial, `lower-trouser-${side}`);
+      }
+    }
+    if (foot) {
+      const sneaker = add(foot, new THREE.SphereGeometry(1, 36, 28), shoeMaterial, `round-sneaker-${side}`);
+      if (sneaker) { sneaker.scale.set(0.17, 0.34, 0.13); sneaker.position.set(-0.015, 0.25, 0.015); }
+      const sole = add(foot, new THREE.SphereGeometry(1, 32, 20), soleMaterial, `sneaker-sole-${side}`);
+      if (sole) { sole.scale.set(0.176, 0.34, 0.045); sole.position.set(-0.015, 0.25, -0.07); }
     }
   }
 
@@ -218,27 +232,31 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     const originalEyes = material('Eyes');
     if (originalEyes) originalEyes.visible = false;
     const face = add(head, new THREE.SphereGeometry(0.43, 40, 32), faceMaterial, 'cute-face');
-    if (face) { face.scale.set(1.03, 1.12, 0.96); face.position.set(0, 0.01, 0.045); }
+    if (face) { face.scale.set(1.03, 1.32, 0.96); face.position.set(0, 0.10, 0.045); }
     const addEye = (x) => {
       const eye = add(head, new THREE.SphereGeometry(0.045, 20, 16), eyeMaterial, 'cute-eye');
-      if (eye) { eye.scale.set(0.84, 1.28, 0.55); eye.position.set(x, 0.075, 0.425); }
+      if (eye) { eye.scale.set(0.84, 1.28, 0.55); eye.position.set(x, 0.165, 0.425); }
       const glint = add(head, new THREE.SphereGeometry(0.013, 12, 10), glintMaterial, 'eye-glint');
-      if (glint) glint.position.set(x - 0.012, 0.095, 0.447);
+      if (glint) glint.position.set(x - 0.012, 0.185, 0.447);
     };
     addEye(-0.145); addEye(0.145);
     for (const x of [-0.235, 0.235]) {
       const cheek = add(head, new THREE.SphereGeometry(0.075, 20, 14), cheekMaterial, 'rosy-cheek');
-      if (cheek) { cheek.scale.set(1.25, 0.68, 0.28); cheek.position.set(x, -0.085, 0.392); }
+      if (cheek) { cheek.scale.set(1.25, 0.68, 0.28); cheek.position.set(x, 0.005, 0.392); }
     }
     const smileCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.105, -0.105, 0.424), new THREE.Vector3(-0.055, -0.15, 0.438),
-      new THREE.Vector3(0, -0.16, 0.44), new THREE.Vector3(0.055, -0.15, 0.438),
-      new THREE.Vector3(0.105, -0.105, 0.424)
+      new THREE.Vector3(-0.105, -0.015, 0.424), new THREE.Vector3(-0.055, -0.06, 0.438),
+      new THREE.Vector3(0, -0.07, 0.44), new THREE.Vector3(0.055, -0.06, 0.438),
+      new THREE.Vector3(0.105, -0.015, 0.424)
     ]);
     add(head, new THREE.TubeGeometry(smileCurve, 20, 0.012, 8, false), smileMaterial, 'curved-smile');
     const crown = add(head, new THREE.SphereGeometry(0.38, 32, 24, 0, Math.PI * 2, 0, Math.PI / 2), hairMaterial, 'dark-hair-cap');
-    if (crown) { crown.scale.set(1.19, 1.1, 1.18); crown.position.set(0, 0.22, -0.005); }
+    if (crown) { crown.scale.set(1.19, 1.1, 1.18); crown.position.set(0, 0.31, -0.005); }
     const fringe = add(head, new THREE.SphereGeometry(0.22, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), hairMaterial, 'hair-fringe');
-    if (fringe) { fringe.scale.set(1.5, 0.48, 0.42); fringe.position.set(0, 0.18, 0.31); }
+    if (fringe) { fringe.scale.set(1.5, 0.48, 0.42); fringe.position.set(0, 0.27, 0.31); }
+    const capCrown = add(head, new THREE.SphereGeometry(0.39, 40, 28, 0, Math.PI * 2, 0, Math.PI / 2), capMaterial, 'white-baseball-cap');
+    if (capCrown) { capCrown.scale.set(1.12, 0.82, 1.16); capCrown.position.set(0, 0.43, -0.015); }
+    const visor = add(head, new THREE.SphereGeometry(1, 32, 20), visorMaterial, 'white-cap-visor');
+    if (visor) { visor.scale.set(0.36, 0.045, 0.29); visor.position.set(0, 0.40, 0.255); }
   }
 }
