@@ -150,7 +150,7 @@
       <span class="exterior-control" role="group" aria-label="外牆顯示">
         <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
       </span>
-      <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bsite">基地</button>
+      <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bplanter">花台</button><button id="bsite">基地</button>
     </div>
     <div class="furn" id="furnBox">
       <div class="frow"><button id="fUndo">↶ 復原上一步</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button>
@@ -1815,6 +1815,15 @@ function view(kind) {
     controls.maxDistance=10000;
     camera.position.set(-1420-cx,-565,-900-cy); controls.target.set(220-cx,-1065,-1200-cy); controls.update(); return;
   }
+  if (kind === 'planter') {
+    controls.maxDistance=5000;
+    // Frame the full planting bed; widen the view for portrait phones to keep both ends visible.
+    const fit = Math.max(1, 1.4 / Math.max(camera.aspect, 0.3));
+    const tx=440-cx, ty=-950, tz=-2500-cy;
+    controls.target.set(tx,ty,tz);
+    camera.position.set(tx+(380-440)*fit, -950+150*fit, tz+(-3300+2500)*fit);
+    controls.update(); return;
+  }
   if (kind === 'site') {
     const x=826-cx, z=275-cy;
     const halfHeight=4000, halfWidth=1900/Math.max(camera.aspect,0.01);
@@ -1831,7 +1840,9 @@ function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
   renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize); resize(); view('iso');
+addEventListener('resize', resize); resize();
+const initialView = new URLSearchParams(location.search).get('view') === 'planter' ? 'planter' : 'iso';
+view(initialView);
 let lastFrame = 0;
 function loop(now=0) {
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
@@ -1900,6 +1911,7 @@ document.getElementById('top').onclick = () => view('top');
 document.getElementById('iso').onclick = () => view('iso');
 document.getElementById('bwindow').onclick = () => view('window');
 document.getElementById('bgarden').onclick = () => view('garden');
+document.getElementById('bplanter').onclick = () => view('planter');
 document.getElementById('bsite').onclick = () => view('site');
 const interiorObjects = scene.children.filter(object => object !== lowerFloors && object !== openRoot && !object.isLight);
 const openRootInteriorObjects = openRoot.children.filter(object => object.name !== 'Site · shared plan coordinates');
