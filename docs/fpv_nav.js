@@ -8,6 +8,11 @@ export function createNav(M, getFurniture = () => []) {
 
   const rooms = (M.rooms || []).filter(r => Array.isArray(r.points) && r.points.length >= 3);
   const walls = (M.walls || []).filter(w => Number.isFinite(w.x0) && Number.isFinite(w.y0));
+  const openings = Array.isArray(M.openings) ? M.openings : [];
+  const passableDoors = openings.filter(o => o.type === 'door' && !/大門|玄關/.test(o.name || ''));
+  const openingWalls = openings.filter(o => o.type === 'window' ||
+    (o.type === 'door' && /大門|玄關/.test(o.name || '')));
+  const blockingWalls = [...walls, ...openingWalls];
 
   function insidePoly(x, y, points) {
     let inside = false;
@@ -31,7 +36,10 @@ export function createNav(M, getFurniture = () => []) {
     return false;
   }
   function furnitureBlocks(f) {
-    if (!f || f.visible === false || !Number.isFinite(f.x) || !Number.isFinite(f.y)) return false;
+    if (!f || f.hidden === true || f.visible === false || f.category === 'dog' ||
+        !Number.isFinite(f.x) || !Number.isFinite(f.y)) return false;
+    // Raised items such as wall cabinets and wall mounted equipment are above the walking plane.
+    if ((Number(f.elev) || 0) > 0) return false;
     if (!(f.w > 0) || !(f.d > 0)) return false;
     // Wall mounted and near-flat decor does not occupy walking space.
     if ((f.h || 0) < 24 || ['windowac', 'curtain', 'wallshelf', 'wallfan', 'painting', 'wallclock', 'doordeco', 'pullup'].includes(f.category)) return false;
@@ -46,9 +54,13 @@ export function createNav(M, getFurniture = () => []) {
   }
   function free(x, y) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !nearRoom(x, y, R)) return false;
-    for (const w of walls) {
+    for (const w of blockingWalls) {
       const t = Math.max(0, Number(w.t) || 0) / 2 + WALL_PAD + R;
-      if (segDistance(x, y, w.x0, w.y0, w.x1, w.y1) < t) return false;
+      if (segDistance(x, y, w.x0, w.y0, w.x1, w.y1) >= t) continue;
+      // Model door openings are gaps in the wall lines; tolerate any overlapping wall segment.
+      const passable = passableDoors.some(o =>
+        segDistance(x, y, o.x0, o.y0, o.x1, o.y1) < Math.max(0, Number(o.t) || 0) / 2 + WALL_PAD + R);
+      if (!passable) return false;
     }
     for (const f of furniture) {
       const dx = x - f.x, dy = y - f.y;
@@ -58,7 +70,7 @@ export function createNav(M, getFurniture = () => []) {
     return true;
   }
   function spawn() {
-    const entry = (M.openings || []).find(o => o.type === 'door' && /大門|玄關/.test(o.name || ''));
+    const entry = openings.find(o => o.type === 'door' && /大門|玄關/.test(o.name || ''));
     const mx = entry ? (entry.x0 + entry.x1) / 2 : (M.rooms[0].points[0][0]);
     const my = entry ? (entry.y0 + entry.y1) / 2 : (M.rooms[0].points[0][1]);
     let best = null, bestD = Infinity;
@@ -85,8 +97,9 @@ export function createNav(M, getFurniture = () => []) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return point;
     const distance = Math.hypot(dx, dy), n = Math.max(1, Math.ceil(distance / STEP));
     let x = point.x, y = point.y;
-    for (let i = 1; i <= n; i++) {
-      const tx = point.x + dx * i / n, ty = point.y + dy * i / n;
+    const stepX = dx / n, stepY = dy / n;
+    for (let i = 0; i < n; i++) {
+      const tx = x + stepX, ty = y + stepY;
       if (free(tx, ty)) { x = tx; y = ty; continue; }
       // Axis-separated retries let the player slide along a wall or cabinet.
       if (free(tx, y)) x = tx;
