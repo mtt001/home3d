@@ -7,13 +7,14 @@ import test from 'node:test';
 
 const prefix = '/tmp/HOME3D-XR-IWER/node_modules';
 const THREE = await import(pathToFileURL(`${prefix}/three/build/three.module.js`));
-const { XRDevice, XRSystem, XRFrame, XRHostInputMode, P_DEVICE, metaQuest3 } = await import(pathToFileURL(`${prefix}/iwer/lib/index.js`));
+const { XRDevice, XRSystem, XRFrame, XRHostInputMode, XRWebGLLayer, metaQuest3 } = await import(pathToFileURL(`${prefix}/iwer/lib/index.js`));
 const movementPath = process.env.HOME3D_XR_MOVE_PATH
   ? pathToFileURL(process.env.HOME3D_XR_MOVE_PATH)
   : new URL('../docs/xr_move.js', import.meta.url);
 
 test('IWER XR movement: teleport, snap turn, held input, transient pointer, collision', async () => {
   const { createXRMovement } = await import(movementPath.href);
+  const { XRInputSourceEvent } = await import(pathToFileURL(`${prefix}/iwer/lib/events/XRInputSourceEvent.js`));
   assert.equal(typeof createXRMovement, 'function', 'movement module must export createXRMovement');
 
   const element = () => ({ dataset: {}, style: {}, children: [], appendChild(child) { this.children.push(child); }, removeChild() {} });
@@ -26,6 +27,9 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
   const device = new XRDevice(metaQuest3);
   const xr = new XRSystem(device);
   const session = await xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] });
+  device.frameClearEnabled = false;
+  const gl = { canvas: { width: 1024, height: 1024 }, drawingBufferWidth: 1024, drawingBufferHeight: 1024 };
+  session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
   const refSpace = await session.requestReferenceSpace('local-floor');
   const host = device.enableHostInput();
   const right = host.right;
@@ -45,19 +49,24 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
     state.buttonTouched[index] = down ? 1 : 0;
     state.buttonValues[index] = down ? 1 : 0;
   };
-  const frame = () => new Promise((resolve, reject) => {
+  const frame = onFrame => new Promise((resolve, reject) => {
     let delivered = false;
+    let callbackError = null;
     session.requestAnimationFrame((_time, xrFrame) => {
       delivered = true;
-      assert.equal(xrFrame.session, session);
-      assert.ok(xrFrame.getViewerPose(refSpace), 'IWER frame must provide viewer pose');
-      const source = session.inputSources.find(input => input.handedness === 'right');
-      assert.ok(source && xrFrame.getPose(source.targetRaySpace, refSpace), 'IWER frame must provide controller pose');
-      resolve(xrFrame);
+      try {
+        assert.equal(xrFrame.session, session);
+        assert.ok(xrFrame.getViewerPose(refSpace), 'IWER frame must provide viewer pose');
+        const source = session.inputSources.find(input => input.handedness === 'right');
+        assert.ok(source && xrFrame.getPose(source.targetRaySpace, refSpace), 'IWER frame must provide controller pose');
+        // Keep frame-dependent reads and input handling inside IWER's active RAF.
+        resolve(onFrame ? onFrame(xrFrame) : xrFrame);
+      } catch (error) { callbackError = error; }
     });
     let guard = 0;
     while (!delivered && rafQueue.length && guard++ < 8) rafQueue.shift()(performance.now());
     if (!delivered) reject(new Error('IWER did not deliver an XR animation frame'));
+    else if (callbackError) reject(callbackError);
   });
 
   const scene = new THREE.Scene();
@@ -72,7 +81,7 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
   const movement = createXRMovement({ THREE, renderer, scene, rig, camera, M, cx: 0, cy: 0,
     getFurniture: () => furniture, getDogBrain: () => null, walkDoors: null });
   movement.start(session);
-  const update = async (dt = 1 / 60) => movement.update(dt, await frame());
+  const update = (dt = 1 / 60) => frame(xrFrame => movement.update(dt, xrFrame));
 
   await update(); // initial tracked viewer pose calibrates the rig
   const spawn = rig.position.clone();
@@ -97,9 +106,11 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
   const transient = Object.create(left);
   Object.defineProperty(transient, 'targetRayMode', { value: 'transient-pointer' });
   Object.defineProperty(transient, 'targetRaySpace', { value: session.inputSources.find(source => source.handedness === 'left').targetRaySpace });
-  session.dispatchEvent(new (await import(pathToFileURL(`${prefix}/iwer/lib/events/XRInputSourceEvent.js`))).XRInputSourceEvent('select', {
-    frame: await frame(), inputSource: transient,
-  }));
+  await frame(xrFrame => {
+    session.dispatchEvent(new XRInputSourceEvent('select', {
+      frame: xrFrame, inputSource: transient,
+    }));
+  });
   const transientLanding = rig.position.clone();
   assert.ok(transientLanding.distanceTo(spawn) > 10, 'transient-pointer select must teleport');
 
@@ -107,6 +118,8 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
   // prove the same known landing is rejected by the furniture-aware nav mesh.
   const landing = { x: rig.position.x, y: -rig.position.z };
   furniture = [{ x: landing.x, y: landing.y, w: 180, d: 180, h: 80, category: 'table', angle: 0 }];
+  setButton(right, 0, false);
+  await update(); // release the previous button edge before restarting
   movement.end();
   movement.start(session);
   setRay(right, [0, 1.3, 0]);
