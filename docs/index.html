@@ -231,6 +231,7 @@
       </div>
       <div class="infoBody">
         <nav class="infoRow" aria-label="技術文件章節捷徑">
+          <button type="button" class="infoAction" id="replayQuickStart">新手引導</button>
           <a class="infoAction" href="Home3D-技術文件.html#_1">一頁看懂</a>
           <a class="infoAction" href="Home3D-技術文件.html#11-roadmap">Roadmap</a>
           <a class="infoAction" href="Home3D-技術文件.html#12-wish-list">Wish list</a>
@@ -2547,5 +2548,6 @@ tb.insertAdjacentHTML('beforeend', `<tr><td><b>合計（不含牆）</b></td><td
 setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, labels, getItems:() => items, floorY:0, center:{x:cx,z:cy}, button:document.getElementById('bar')});
 </script>
 <script type="module" src="site_reload.js"></script>
+<script type="module" src="quick_start.js"></script>
 </body>
 </html>
