@@ -81,13 +81,48 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
     { type: 'door', name: '玄關', x0: -100, y0: 0, x1: -100, y1: 1200, t: 0 },
   ] };
   let furniture = [];
+  let tvScreen = null;
   const movement = createXRMovement({ THREE, renderer, scene, rig, camera, M, cx: 0, cy: 0,
-    getFurniture: () => furniture, getDogBrain: () => null, walkDoors: null });
+    getFurniture: () => furniture, getDogBrain: () => null, walkDoors: null, getTVScreen: () => tvScreen });
   movement.start(session);
   const update = (dt = 1 / 60) => frame(xrFrame => movement.update(dt, xrFrame));
 
   await update(); // initial tracked viewer pose calibrates the rig
   const spawn = rig.position.clone();
+
+  // X1 TV seating path: put the TV hitbox under the left controller ray,
+  // then exercise sit, stand, and end cleanup through real XR select events.
+  const tv = new THREE.Mesh(new THREE.BoxGeometry(100, 100, 4), new THREE.MeshBasicMaterial());
+  await frame(xrFrame => {
+    const source = session.inputSources.find(input => input.handedness === 'left');
+    const pose = xrFrame.getPose(source.targetRaySpace, refSpace).transform;
+    const c = Math.cos(-rig.rotation.y), s = Math.sin(-rig.rotation.y);
+    const ox = rig.position.x + (pose.position.x * c - pose.position.z * s) * 100;
+    const oz = rig.position.z + (pose.position.x * s + pose.position.z * c) * 100;
+    const q = pose.orientation;
+    const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));
+    direction.set(direction.x * c - direction.z * s, direction.y, direction.x * s + direction.z * c);
+    const center = new THREE.Vector3(ox, rig.position.y + pose.position.y * 100, oz).addScaledVector(direction, 100);
+    tv.position.copy(center);
+    scene.add(tv);
+    scene.updateMatrixWorld(true);
+    tvScreen = tv;
+    session.dispatchEvent(new XRInputSourceEvent('select', { frame: xrFrame, inputSource: source }));
+  });
+  await update();
+  assert.notEqual(rig.position.y, 0, 'selecting the TV screen must enter the seated XR viewing height');
+  await frame(xrFrame => {
+    const source = session.inputSources.find(input => input.handedness === 'left');
+    session.dispatchEvent(new XRInputSourceEvent('select', { frame: xrFrame, inputSource: source }));
+  });
+  await update();
+  assert.equal(rig.position.y, 0, 'a second select while seated must stand the XR rig back up');
+  scene.remove(tv);
+  tvScreen = null;
+  movement.end();
+  movement.start(session);
+  await update(); // restore the canonical spawn pose before the teleport checks
+
   setButton(right, 0, true);
   await update(); // actual IWER button edge emits session select
   setButton(right, 0, false);
@@ -137,6 +172,12 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
   assert.ok(rig.position.distanceTo(beforeBlockedSelect) < 1,
     'teleport landing occupied by furniture must be blocked after restart and release');
   movement.end();
+  assert.equal(rig.position.length(), 0, 'ending XR movement must reset the seated/teleported rig position');
+  assert.deepEqual([rig.rotation.x, rig.rotation.y, rig.rotation.z], [0, 0, 0],
+    'ending XR movement must reset the rig orientation');
+  assert.deepEqual(scene.children, [rig],
+    'ending XR movement must remove its teleport marker and arc from the scene');
+  assert.equal(scene.children.includes(tv), false, 'test TV geometry must be removed before session end');
   await session.end();
   device.uninstallRuntime();
 });
