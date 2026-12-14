@@ -86,7 +86,17 @@
 <tr>
 <td>Recast／Detour</td>
 <td>從可走區域規劃繞過障礙的路徑</td>
-<td>候選方案，目前使用格網</td>
+<td>離線評估已完成；正式漫遊仍使用格網</td>
+</tr>
+<tr>
+<td>季節與天氣</td>
+<td>改變庭園植栽色調並切換晴雨</td>
+<td>已上線 <code>3ef1ab7</code>；限庭園外觀，行動裝置未實測</td>
+</tr>
+<tr>
+<td>語音導覽</td>
+<td>分段朗讀通用空間介紹並顯示字幕</td>
+<td>已上線 <code>3ef1ab7</code>；語音支援依裝置與瀏覽器而異</td>
 </tr>
 </tbody>
 </table></div>
@@ -162,7 +172,7 @@ checkVR().then(console.log);
 <p>程式目前將人物模型縮放至 170 cm；本文 176 cm 身高、165 cm 眼高與 22 cm 半徑是教學假設，不能當成線上參數或實測人體尺寸。</p>
 </blockquote>
 <h3 id="_3">推薦開發順序</h3>
-<p>先把身高、眼高和穿門測試校正好，再讓走路和停步自然，接著用一件家具驗證資產流程。Rapier 離線評估已完成，暫保留現有導航；有可重現的動線問題再評估局部 3D 控制層或 Recast。WebXR 程式已上線；相容裝置實機驗證仍待執行，普通手機入口繼續保留。</p>
+<p>先把身高、眼高和穿門測試校正好，再讓走路和停步自然，接著用一件家具驗證資產流程。Rapier 與 Recast／Detour 離線評估均已完成，目前保留現有導航；Recast 評估未接入正式漫遊，也未測真實戶型或手機/iPad 成本。WebXR 程式已上線；相容裝置實機驗證仍待執行，普通手機入口繼續保留。</p>
 <h3 id="_4">延伸閱讀｜官方技術資料</h3>
 <p><a href="https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html">Khronos｜glTF 2.0 與 GLB 容器規格</a></p>
 <p><a href="https://threejs.org/docs/pages/GLTFLoader.html">Three.js｜GLTFLoader 載入器</a></p>
@@ -258,6 +268,16 @@ checkVR().then(console.log);
 <td>makeShareUrl、decodeLayout、SHARE_VERSION</td>
 </tr>
 <tr>
+<td>docs/weather.js</td>
+<td>庭園季節色調、晴雨切換與雨景更新</td>
+<td>createWeather、setSeason、setRain</td>
+</tr>
+<tr>
+<td>docs/voice_tour.js</td>
+<td>分段語音導覽、字幕及播放控制</td>
+<td>createVoiceTour、TOUR_SEGMENTS、chooseVoice</td>
+</tr>
+<tr>
 <td>docs/manifest.webmanifest</td>
 <td>保存網站安裝名稱、圖示等資訊</td>
 <td>name、short_name</td>
@@ -282,6 +302,8 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 <ul>
 <li><strong>狗狗帶路：</strong> 進入「第一人稱」，按「🐕 帶路」，選瑪吉或莎拉及目標房間。沿安全路徑跟隨；狗到達或遇阻時會停下等候會合，若重新規劃仍失敗便安全停止，可取消後重選。</li>
 <li><strong>日夜光線：</strong> 按「光線：原始」依序切換晨、日、昏、夜，再回到原始場景光線。</li>
+<li><strong>季節與天氣：</strong> 在季節選單選春、夏、秋、冬或原貌，再用天氣選單切換晴雨。變化只作用於庭園植栽與雨景，不切換日夜照明。</li>
+<li><strong>語音導覽：</strong> 展開「🔊 語音導覽」，選一段後播放；可暫停、繼續或重播。畫面會顯示同步字幕，裝置沒有可用語音時仍可閱讀字幕。</li>
 <li><strong>家具存檔分享：</strong> 拖曳家具後版面會自動存在目前裝置。按「分享版面」複製分享連結；接收者開啟後先預覽，再按「套用版面」才會取代目前擺設，取消則保留原狀。連結資料過長時會改下載 JSON，可用「匯入」載入。</li>
 </ul>
 <h2 id="03-176">03　先讓 176 公分的人站對位置</h2>
@@ -602,7 +624,7 @@ if (mode === 'walk') {
 <tr>
 <td>斜走廊、曲線、坡道</td>
 <td>Recast 產生可走多邊形，Detour 查詢路徑</td>
-<td>細格成本太高或路徑階梯感明顯，先比較窄門通行率與耗時</td>
+<td>離線評估已涵蓋開放走道、家具阻塞與移除後恢復；真實戶型與手機成本仍待測</td>
 </tr>
 <tr>
 <td>台階、不同高度、會動的門</td>
@@ -799,6 +821,18 @@ if (mode === 'walk') {
 <td>已上線 <code>3917ba2</code></td>
 </tr>
 <tr>
+<td>已完成</td>
+<td>季節與天氣</td>
+<td>庭園植栽可切換春、夏、秋、冬色調，並切換晴雨</td>
+<td>正式站已驗 <code>3ef1ab7</code>；限庭園外觀，手機/iPad 實機及效能未驗</td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>語音導覽</td>
+<td>可選分段播放、暫停、繼續、重播，並顯示同步字幕</td>
+<td>正式站已驗 <code>3ef1ab7</code>；朗讀能力與語音依裝置/瀏覽器，未完成跨裝置實機驗證</td>
+</tr>
+<tr>
 <td>待實機</td>
 <td>AR：USDZ Quick Look</td>
 <td>Apple 裝置可由 USDZ Quick Look 開啟並檢視模型</td>
@@ -829,42 +863,17 @@ if (mode === 'walk') {
 <td>評估完成 <code>5d2e570</code>；保留現行導航，未導入正式站</td>
 </tr>
 <tr>
-<td>下一步</td>
-<td>Recast／Detour 評估</td>
-<td>以相同平面比較導航網格、路徑品質、阻塞更新與耗時</td>
-<td>尚未導入；先建立可重複比較案例</td>
+<td>已完成</td>
+<td>Recast／Detour 離線評估</td>
+<td>以獨立窄廊案例比較可達路徑、家具封路後的部分路徑與移除家具後恢復</td>
+<td>離線評估完成 <code>27f913a</code>；未接入正式漫遊，真實戶型與手機/iPad 成本未驗</td>
 </tr>
 </tbody>
 </table></div>
-<p>「已上線 <commit>」表示該功能列於對應正式站版本快照；教學範例不因此視為正式功能。「程式已完成／待實機」不代表裝置驗收已通過。NOSPZ 一期清理不代表 mesh 已完成；Rapier 評估也不代表已接入正式導航。</p>
+<p>「已上線 <commit>」表示該功能列於對應正式站版本快照；教學範例不因此視為正式功能。「程式已完成／待實機」不代表裝置驗收已通過。季節天氣限庭園外觀，手機/iPad 實測尚缺；語音能力依裝置與瀏覽器，尚未完成跨裝置實測。NOSPZ 一期清理不代表 mesh 已完成；Rapier 與 Recast 離線評估均不代表已接入正式導航。</p>
 <h2 id="12-wish-list">12　願望清單 Wish list</h2>
 <p>以下仍未上線的項目保留原優先度；狀態標示為開發中或待實機驗證。列入清單不表示已完成驗收。</p>
-<h3 id="_23">使用體驗提案</h3>
-<div class="table-scroll"><table>
-<thead>
-<tr>
-<th>優先度</th>
-<th>願望</th>
-<th>驗收方向</th>
-<th>狀態</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>低</td>
-<td>季節與天氣</td>
-<td>季節、晴雨等外觀切換，不載入外部住家照片或掃描</td>
-<td>開發中，尚未上線</td>
-</tr>
-<tr>
-<td>低</td>
-<td>語音導覽</td>
-<td>可播放分段導覽、可暫停和重播，文字與語音內容一致</td>
-<td>開發中，尚未上線</td>
-</tr>
-</tbody>
-</table></div>
-<h3 id="_24">業主提過的選配功能</h3>
+<h3 id="_23">業主提過的選配功能</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -883,7 +892,7 @@ if (mode === 'walk') {
 </tr>
 </tbody>
 </table></div>
-<h3 id="_25">技術項目</h3>
+<h3 id="_24">技術項目</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -895,12 +904,6 @@ if (mode === 'walk') {
 </thead>
 <tbody>
 <tr>
-<td>中</td>
-<td>Recast／Detour 導航網格</td>
-<td>比較狹窄通道、家具變動後重算及手機成本</td>
-<td>開發中，尚未上線</td>
-</tr>
-<tr>
 <td>低</td>
 <td>WebXR 實機相容性驗證</td>
 <td>以相容頭戴裝置驗證進入、追蹤、移動、選取及退出流程</td>
@@ -910,7 +913,7 @@ if (mode === 'walk') {
 </table></div>
 <h2 id="13-tech-info">13　技術資訊 Tech info</h2>
 <p>需要追查功能時，可先依檔案地圖找到入口；版本、座標和送審部署順序列在後面。</p>
-<h3 id="_26">檔案地圖</h3>
+<h3 id="_25">檔案地圖</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -1000,6 +1003,22 @@ if (mode === 'walk') {
 <td>家具分享連結的建立、解析與資料驗證。</td>
 </tr>
 <tr>
+<td><code>docs/weather.js</code></td>
+<td>庭園季節色調、晴雨切換與雨景更新；不改變日夜光線。</td>
+</tr>
+<tr>
+<td><code>docs/voice_tour.js</code></td>
+<td>通用空間分段語音導覽、同步字幕及播放控制。</td>
+</tr>
+<tr>
+<td><code>tools/recast-nav/adapter.mjs</code></td>
+<td>Recast／Detour 的獨立離線比較介面，不接入正式漫遊。</td>
+</tr>
+<tr>
+<td><code>tools/recast-nav/評估報告.md</code></td>
+<td>離線導覽網格案例、結果及手機/iPad成本限制。</td>
+</tr>
+<tr>
 <td><code>docs/avatar_rig.js</code></td>
 <td>人物 GLB 載入、比例正規化、骨架動作及姿勢。</td>
 </tr>
@@ -1066,13 +1085,13 @@ if (mode === 'walk') {
 </tbody>
 </table></div>
 <p>人物模型與第三方素材授權請見<a href="assets/LICENSES.md">素材授權說明</a>。</p>
-<h3 id="_27">版本與座標</h3>
+<h3 id="_26">版本與座標</h3>
 <ul>
 <li>Three.js 與 <code>three/addons/</code> 由 <code>docs/index.html</code> 的 import map 固定至 r160（<code>0.160.0</code>）；GLTFLoader 與 OrbitControls 使用同版 addons。程式在需要載入人物時動態匯入 GLTFLoader。</li>
 <li>平面座標長度以公分（cm）記錄。平面 x 向右對應世界 X；平面 y 向下對應世界 +Z；立體世界 Y 軸向上。座標轉換、原點偏移依各模組實作，不可把教學中的中心值直接套用為線上常數。</li>
 <li>GLTF 2.0 的模型尺寸慣例以公尺描述；載入後需按程式正規化比例。人物目前程式的成人目標高度為 170 cm；這不等於教學題目的 176 cm 假設。</li>
 </ul>
-<h3 id="_28">送審、部署與正式站驗證</h3>
+<h3 id="_27">送審、部署與正式站驗證</h3>
 <ol>
 <li>開發者在 review 分支提出變更與可重現驗收方式。</li>
 <li>Lead 審查 review 分支並明確給出 PASS；PASS 的範圍以審查所見 SHA 和檔案為準。</li>
