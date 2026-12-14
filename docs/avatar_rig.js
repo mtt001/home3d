@@ -190,8 +190,8 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, walking, crouched, seated, visible, dt, dogs = [], cx = 0, cy = 0, seatOffset = 0, leashes = false } = {}) {
-    lastPose = { ...lastPose, x, z, yaw, walking, crouched, seated, visible, dt, dogs, cx, cy, seatOffset, leashes };
+  function update({ x, z, yaw, walking, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes = false } = {}) {
+    lastPose = { ...lastPose, x, z, yaw, walking, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes };
     if (Number.isFinite(x)) root.position.x = x;
     if (Number.isFinite(z)) root.position.z = z;
     const seatY = Number.isFinite(seatOffset) ? seatOffset : 0;
@@ -266,7 +266,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
         normalized.position.y += seatY + 2 - lowestFoot;
       }
     }
-    leashRig?.update({ enabled:leashes, dogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
+    leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.

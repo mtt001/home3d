@@ -30,7 +30,7 @@ function routeProgress(point, path) {
 }
 function routeLength(path) { let length=0;for(let i=1;i<path.length;i++)length+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return length; }
 
-export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, walkDoors, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
+export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, walkDoors, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
   const nav = createNav(M, getFurniture);
   const stops = createStopQueue({plan:(from, to) => findMapPath(nav, from, to, M)});
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
@@ -482,8 +482,12 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       const seated = events.isSeated();
       const furnitureSeated = events.isFurnitureSeated();
       const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
-      const leashDogs = leashesEnabled ? dogs.map(pose => ({...((getFurniture() || []).find(item => item.id === pose.id) || {}), ...pose})) : dogs;
-      avatarState = avatar.update({x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs:leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
+      const furniture = getFurniture?.() || [];
+      const leashDogs = leashesEnabled ? dogs.map(pose => {
+        const item = furniture.find(candidate => candidate.id === pose.id) || {};
+        return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
+      }) : dogs;
+      avatarState = avatar.update({x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const safeDX = safePoint ? safePoint.x - point.x : 0, safeDY = safePoint ? safePoint.y - point.y : 0;
       const safeLength = Math.hypot(safeDX, safeDY) || 1;
