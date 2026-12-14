@@ -10,7 +10,7 @@ class Group {
 class PerspectiveCamera { constructor() { this.name = ''; } }
 const THREE = {Group, PerspectiveCamera};
 
-function harness({requestSession = async () => makeSession(), setSession = async () => {}, supported = true} = {}) {
+function harness({requestSession = async () => makeSession(), setSession = async () => {}, movementStart = () => {}, supported = true} = {}) {
   const listeners = new Map();
   const button = {attrs:{}, setAttribute(key, value) { this.attrs[key] = value; }};
   globalThis.document = {getElementById: id => id === 'bvr' ? button : null};
@@ -27,7 +27,7 @@ function harness({requestSession = async () => makeSession(), setSession = async
   const movementCalls = [];
   const messages = [];
   const api = createXRSession({THREE, renderer, scene, camera:{}, controls,
-    createXRMovement:() => ({start:session => movementCalls.push(['start',session]), end:() => movementCalls.push(['end'])}),
+    createXRMovement:() => ({start:session => { movementCalls.push(['start',session]); return movementStart(session); }, end:() => movementCalls.push(['end'])}),
     M:{}, cx:0, cy:0, getFurniture:() => [], getDogBrain:() => null,
     getFarObjects:() => [object], toast:message => messages.push(message)});
   return {api, renderer, controls, object, movementCalls, messages, button, listeners};
@@ -89,4 +89,31 @@ test('session ending while renderer setup is pending never hides scene or leaves
   assert.equal(h.renderer.shadowMap.enabled, true);
   assert.equal(h.renderer.xr.enabled, false);
   assert.deepEqual(h.movementCalls, []);
+});
+
+test('renderer setup failure ends acquired session and restores scene', async () => {
+  const session = makeSession();
+  const h = harness({requestSession:() => Promise.resolve(session),
+    setSession:() => Promise.reject(new Error('renderer setup failed'))});
+  await h.api.enter();
+  assert.equal(session.ended, true);
+  assert.equal(h.api.isPresenting(), false);
+  assert.equal(h.object.visible, true);
+  assert.equal(h.controls.enabled, true);
+  assert.equal(h.renderer.shadowMap.enabled, true);
+  assert.equal(h.renderer.xr.enabled, false);
+});
+
+test('movement startup failure ends acquired session and restores presentation state', async () => {
+  const session = makeSession();
+  const h = harness({requestSession:() => Promise.resolve(session),
+    movementStart:() => Promise.reject(new Error('movement startup failed'))});
+  await h.api.enter();
+  assert.equal(session.ended, true);
+  assert.equal(h.api.isPresenting(), false);
+  assert.equal(h.object.visible, true);
+  assert.equal(h.controls.enabled, true);
+  assert.equal(h.renderer.shadowMap.enabled, true);
+  assert.equal(h.renderer.xr.enabled, false);
+  assert.deepEqual(h.movementCalls.map(([name]) => name), ['start', 'end']);
 });

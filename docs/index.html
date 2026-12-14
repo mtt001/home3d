@@ -1745,7 +1745,8 @@ function addLivingStreetView() {
   xrYard=new THREE.Group(); xrYard.name='Site · shared plan coordinates'; xrYard.position.set(-cx,floorY,-cy); openRoot.add(xrYard);
   buildSite(THREE,xrYard); buildGarden(THREE,xrYard);
   buildOffice(THREE,xrYard);
-  buildTrees(THREE,xrYard);
+  const windowTrees=new THREE.Group(); windowTrees.name='Window view trees'; windowTrees.position.set(-cx,floorY,-cy); openRoot.add(windowTrees);
+  buildTrees(THREE,windowTrees);
 }
 addLivingStreetView();
 globalThis.__scaleOpenings = f => {

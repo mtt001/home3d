@@ -22,7 +22,7 @@ export function createXRSession({THREE, renderer, scene, camera, controls, creat
   let supported = null;
   support.then(value => { supported = value; });
 
-  function setPresentation(active) {
+  async function setPresentation(active) {
     if (presentation === active) return;
     presentation = active;
     const objects = [...new Set(getFarObjects() || [])].filter(Boolean);
@@ -32,7 +32,7 @@ export function createXRSession({THREE, renderer, scene, camera, controls, creat
       renderer.shadowMap.enabled = false;
       controls.enabled = false;
       for (const [object] of saved.objects) object.visible = false;
-      movement.start(session);
+      await movement.start(session);
     } else if (saved) {
       movement.end();
       renderer.shadowMap.enabled = saved.shadows;
@@ -76,9 +76,12 @@ export function createXRSession({THREE, renderer, scene, camera, controls, creat
         endSession(next);
         return;
       }
-      setPresentation(true);
+      await setPresentation(true);
     } catch (error) {
-      if (next && session === next) endSession(next);
+      if (next) {
+        if (session === next) endSession(next);
+        await next.end().catch(() => {});
+      }
       else if (entry === generation) renderer.xr.enabled = previousXR;
       // Permission denial is a normal user choice, not a console error.
       if (error?.name === 'NotSupportedError') toast('此裝置不支援 VR');
