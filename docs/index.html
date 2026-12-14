@@ -1498,7 +1498,7 @@ document.getElementById('fUndo').onclick = undo;
 addEventListener('keydown', e => { if (globalThis.__fpvActive) return; if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); } });
 function toast(msg) {
   let t = document.getElementById('toast');
-  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;transition:opacity .3s'; document.body.appendChild(t); }
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;pointer-events:none;transition:opacity .3s'; document.body.appendChild(t); }
   t.textContent = msg; t.style.opacity = 1; clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = 0, 2500);
 }
 // no confirm(): some browsers / in-app panes block dialogs, which silently cancelled the reset. 「復原上一步」 undoes it.
