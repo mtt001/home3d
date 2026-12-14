@@ -12,6 +12,8 @@ import { createXRGyro } from './xr_gyro.js';
 import { createHUD } from './fpv_hud.js';
 import { resolveReticleTarget } from './fpv_target.js';
 import { isCoarseQuery, touchCSS } from './touch_parity.js';
+import { createFootprints } from './fpv_footprints.js';
+import { createStride } from './fpv_stride.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -111,6 +113,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     mapTarget = `前往 ${roomAt(destination.x, destination.y)}`; hud.setTarget?.(mapTarget);
   }});
   const avatar = createAvatar({THREE, scene, onError:error => console.warn('FPV avatar unavailable', error)});
+  const footprints = createFootprints({THREE, scene, M, cx, cy, nav, getFurniture});
+  const stride = createStride();
   let avatarLoaded = false;
   let displayAvatar = false, lastAvatarPoint = null;
   const occlusionRay = new THREE.Raycaster();
@@ -247,14 +251,18 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   }
   function unlockAudio() {
     if (footAudio) { if (footAudio.ctx.state === 'suspended') footAudio.ctx.resume(); return; }
-    try { const ctx = new AudioContext(); footAudio = {ctx, next:0}; if (ctx.state === 'suspended') ctx.resume(); } catch { footOn = false; input.setFootstepEnabled(false); }
+    try { const ctx = new AudioContext(); footAudio = {ctx}; if (ctx.state === 'suspended') ctx.resume(); } catch { footOn = false; input.setFootstepEnabled(false); }
   }
-  function footstep(now) {
-    if (!footOn || !footAudio || footAudio.ctx.state !== 'running' || now < footAudio.next) return;
+  function footstep() {
+    if (!footOn || !footAudio || footAudio.ctx.state !== 'running') return;
     const ctx = footAudio.ctx, osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.type = 'sine'; osc.frequency.setValueAtTime(105, ctx.currentTime); osc.frequency.exponentialRampToValueAtTime(48, ctx.currentTime + .07);
     gain.gain.setValueAtTime(.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(.035, ctx.currentTime + .008); gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + .09);
-    osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + .1); footAudio.next = now + 430;
+    osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + .1);
+  }
+  function land(step) {
+    try { footprints.stamp({x:step.x, y:step.y, yaw:step.yaw, side:step.side}); } catch {}
+    footstep();
   }
 
   function aim() {
@@ -277,7 +285,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         fov:camera.fov, near:camera.near, zoom:camera.zoom, rotationOrder:camera.rotation.order
       };
       yaw = point.yaw || 0; pitch = 0;
-      route = []; autoSeat = null; walkPhase = 0; avatar.hide(); restoreOcclusion();
+      route = []; autoSeat = null; walkPhase = 0; stride.reset(); footprints.clear(); avatar.hide(); restoreOcclusion();
       cancelMapNavigation(); miniMap.setRoute?.([]);
       if (!marker) {
         marker = new THREE.Mesh(new THREE.RingGeometry(9, 13, 32), new THREE.MeshBasicMaterial({color:0x7ce8ff, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false}));
@@ -316,6 +324,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     safe('guide', () => guide.setActive(false)); safe('input', () => input.setActive(false)); safe('gyro', () => gyro.setActive(false));
     safe('events', () => events.setActive(false)); safe('miniMap', () => miniMap.setActive(false)); safe('hud', () => hud.setActive(false));
     safe('doors', () => walkDoors?.reset());
+    safe('footprints', () => footprints.clear());
     safe('marker', () => { if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; } });
     host.classList.remove('fpv-stage-touch-fullscreen'); mobileStageStyle.remove();
     if (wasFullscreen) exitFullscreen();
@@ -419,11 +428,12 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       });
     }
     hud.update({height:cameraY, crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate, arrived:arrivalName});
+    let avatarState = null;
     if (events.avatarEnabled()) {
       const seated = events.isSeated();
       const furnitureSeated = events.isFurnitureSeated();
       const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
-      avatar.update({x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,cx,cy,visible:true,dt});
+      avatarState = avatar.update({x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,cx,cy,visible:true,dt});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const safeDX = safePoint ? safePoint.x - point.x : 0, safeDY = safePoint ? safePoint.y - point.y : 0;
       const safeLength = Math.hypot(safeDX, safeDY) || 1;
@@ -438,12 +448,20 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       else aim();
       updateOcclusion(avatarPosition, yaw, desired);
     } else { camera.position.set(point.x - cx, cameraY, point.y - cy); restoreOcclusion(); }
-    if (walking) footstep(performance.now());
+    if (events.avatarEnabled() && avatarState?.tracked === true) {
+      stride.reset();
+      const contact = walking && !events.isSeated() ? avatarState.contact : null;
+      if (contact && (contact.side === 'left' || contact.side === 'right') && Number.isFinite(contact.x) && Number.isFinite(contact.z)) land({x:contact.x + cx, y:contact.z + cy, yaw, side:contact.side});
+    } else if (walking) {
+      for (const step of stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw})) land(step);
+    }
+    footprints.update(Math.max(0, dt));
     if (marker?.visible && !reducedMotion.matches) { const pulse = 1 + Math.sin(performance.now() / 180) * .08; marker.scale.setScalar(pulse); }
   }
 
   function setDisplayAvatar(enabled) { displayAvatar = !!enabled; if (!displayAvatar) { avatar.hide(); return; } loadAvatar(); }
   function updateDisplayAvatar(dt) {
+    footprints.update(Math.max(0, dt));
     if (!displayAvatar || active) return;
     const position = lastAvatarPoint || nav.spawn(); if (!position) return;
     lastAvatarPoint = position;
