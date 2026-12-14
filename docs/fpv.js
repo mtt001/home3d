@@ -9,6 +9,7 @@ import { createAvatar } from './avatar_rig.js';
 import { isSeatFurniture, seatPose } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
 import { createHUD } from './fpv_hud.js';
+import { resolveReticleTarget } from './fpv_target.js';
 import { isCoarseQuery, touchCSS } from './touch_parity.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -98,6 +99,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   occlusionRay.camera = camera;
   const occlusionMeshes = [];
   const faded = new Map();
+  let targetRefresh = 0, targetName = '';
   const isAvatarObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent === avatar.root || parent.userData?.isAvatar) return true; return false; };
   const isVisibleObject = object => { for (let parent = object; parent; parent = parent.parent) if (!parent.visible || parent.isSprite) return false; return true; };
   const isExteriorObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent.userData?.isExterior || /outdoor|outside|garden|courtyard|exterior|庭園|庭院|戶外/i.test(parent.name || '')) return true; return false; };
@@ -270,7 +272,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     fullscreenRequested = fullscreenEntered = false;
-    active = false; guide.setActive(false); input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); hud.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
+    active = false; targetName = ''; targetRefresh = 0; guide.setActive(false); input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); hud.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
     host.classList.remove('fpv-stage-touch-fullscreen'); mobileStageStyle.remove();
     if (wasFullscreen) exitFullscreen();
     avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
@@ -345,7 +347,18 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const bob = walking && !reducedMotion.matches ? Math.sin((walkPhase += dt * 10)) * 1.5 : 0;
     const cameraY = events.height() + mode2EyeOffset + bob;
     const roomName = rooms.find(room => inRoom(point.x, point.y, room))?.name?.replace(/[（(].*$/, '') || '室內';
-    hud.update({height:cameraY, crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV()});
+    targetRefresh += Math.max(0, dt);
+    if (targetRefresh >= .12) {
+      targetRefresh %= .12;
+      camera.updateMatrixWorld();
+      raycaster.setFromCamera(ndc.set(0, 0), camera);
+      const furnitureById = new Map((getFurniture?.() || []).map(item => [item.id, item]));
+      targetName = resolveReticleTarget({
+        hits:raycaster.intersectObjects(scene.children, true), furnitureById, openings:M.openings || [], isSeatFurniture, originX:cx, originY:cy,
+        isIgnored:object => object === marker || isAvatarObject(object) || !!object.userData?.label || !!object.userData?.isLabel
+      });
+    }
+    hud.update({height:cameraY, crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV(), targetName});
     if (events.avatarEnabled()) {
       const seated = events.isSeated();
       const furnitureSeated = events.isFurnitureSeated();
