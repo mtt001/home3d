@@ -1,4 +1,8 @@
 // First-person navigation input and compact touch controls.
+export function mapMode2Sticks(left = {x:0,y:0}, right = {x:0,y:0}) {
+  return { forward:right.y, right:right.x, turn:left.x, elevation:left.y };
+}
+
 export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onFootstepToggle }) {
   if (!canvas || !host) throw new TypeError('需要 canvas 與 host');
   const keys = new Set(), pointers = new Map();
@@ -27,7 +31,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     .fpv-input .instructions .desktop{display:inline}.fpv-input .instructions .touch{display:none}
     @media (max-width:699px),(any-pointer:coarse){.fpv-input .joy-area,.fpv-input .look-joy{display:block}.fpv-input .instructions .desktop{display:none}.fpv-input .instructions .touch{display:inline}}
     @media (max-width:699px){.fpv-input .instructions{top:112px;width:calc(100% - 30px);white-space:normal}}
-  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions"><span class="desktop">桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</span><span class="touch">左搖桿升降／轉向・右搖桿移動・點地前往</span></div><div class="joy-area" aria-label="左虛擬搖桿"><div class="base"></div><div class="knob"></div><span class="hint">升降・轉向</span></div><div class="look-joy" aria-label="右虛擬移動搖桿"><div class="base"></div><div class="knob"></div><span class="hint">前後・左右</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`;
+  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions"><span class="desktop">桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</span><span class="touch">左搖桿升降／轉向・右搖桿移動・點地前往</span></div><div class="joy-area" aria-label="左虛擬搖桿"><div class="base"><span class="arrows" aria-hidden="true"><i>↑</i><i>←</i><i>→</i><i>↓</i></span></div><div class="knob"></div><span class="hint">升降・轉向</span></div><div class="look-joy" aria-label="右虛擬移動搖桿"><div class="base"><span class="arrows" aria-hidden="true"><i>↑</i><i>←</i><i>→</i><i>↓</i></span></div><div class="knob"></div><span class="hint">前後・左右</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`;
   const joyArea = root.querySelector('.joy-area'), knob = joyArea.querySelector('.knob'), lookArea = root.querySelector('.look-joy'), lookKnob = lookArea.querySelector('.knob');
   const instructions = root.querySelector('.instructions');
   const prevent = e => { e.preventDefault(); e.stopPropagation(); };
@@ -35,9 +39,16 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     const keyForward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
     const keyRight = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
     const mode2 = matchMedia('(orientation: landscape) and (any-pointer: coarse)').matches;
-    forward = Math.max(-1, Math.min(1, keyForward + (mode2 ? lookJoy.y : joy.y)));
-    right = Math.max(-1, Math.min(1, keyRight + (mode2 ? lookJoy.x : joy.x)));
-    turn = mode2 ? joy.x : 0; elevation = mode2 ? joy.y : 0;
+    if (mode2) {
+      const axes = mapMode2Sticks(joy, lookJoy);
+      forward = Math.max(-1, Math.min(1, keyForward + axes.forward));
+      right = Math.max(-1, Math.min(1, keyRight + axes.right));
+      turn = axes.turn; elevation = axes.elevation;
+    } else {
+      forward = Math.max(-1, Math.min(1, keyForward + joy.y));
+      right = Math.max(-1, Math.min(1, keyRight + joy.x));
+      turn = 0; elevation = 0;
+    }
   }
   function keydown(e) {
     if (!active) return;
@@ -50,6 +61,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
   function keyup(e) { keys.delete(e.key.toLowerCase()); update(); }
   function pointerdown(e) {
     if (!active) return;
+    if (host.classList.contains('fpv-hud-sleep')) return;
     if (joyArea.contains(e.target) && joyId !== null) return;
     const isJoy = joyArea.contains(e.target) && joyId === null, isLookJoy = lookArea.contains(e.target) && lookJoyId === null;
     if (!isJoy && e.target.closest?.('button,a,input,select,textarea,[role="button"]')) return;
@@ -66,7 +78,8 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
   }
   function setJoy(x, y, left = true) {
     const center = left ? joyCenter : lookJoyCenter; if (!center) return;
-    const dx = x - center.x, dy = y - center.y, max = 43, len = Math.hypot(dx, dy), scale = len > max ? max / len : 1, value={x:dx*scale/max,y:-dy*scale/max};
+    const area=left ? joyArea : lookArea, activeKnob=left ? knob : lookKnob;
+    const dx = x - center.x, dy = y - center.y, max = Math.min(43, Math.max(1, (area.clientWidth - activeKnob.clientWidth) / 2)), len = Math.hypot(dx, dy), scale = len > max ? max / len : 1, value={x:dx*scale/max,y:-dy*scale/max};
     if (left) { joy=value; knob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`; }
     else { lookJoy=value; lookKnob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`; }
     update(); if (Math.abs(value.x) + Math.abs(value.y) > .12) onManual?.();
