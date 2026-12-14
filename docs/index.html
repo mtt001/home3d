@@ -331,6 +331,12 @@
       buildVersionText = `v${sha.slice(0,7)} · ${stamp} 台北時間`;
       document.getElementById('siteRelease').textContent = buildVersionText;
       document.getElementById('siteRelease').title = `完整 SHA：${sha}`;
+      // Version the tech-doc links so a cached old document (without ✕ 關閉) is never shown after a release.
+      for (const el of document.querySelectorAll('a[href^="Home3D-技術文件"], iframe[src^="Home3D-技術文件"]')) {
+        const attr = el.tagName === 'IFRAME' ? 'src' : 'href';
+        const u = new URL(el.getAttribute(attr), location.href); u.searchParams.set('v', sha.slice(0, 7));
+        el.setAttribute(attr, u.pathname.split('/').pop() + u.search + u.hash);
+      }
       sendBuildVersion();
     }).catch(() => { document.getElementById('siteRelease').textContent = '建置資訊暫不可用'; });
     }
