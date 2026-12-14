@@ -1782,6 +1782,7 @@ const fpvLocked = [];
 let fpvLabelVisibility = null;
 const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => dogBrain, walkDoors,
   onAvatarError() { document.getElementById('showAvatar').checked = false; },
+  onAvatarLoaded(root) { toonMode.applyTree(root); },
   onActiveChange(active) {
     globalThis.__fpvActive = active;
     document.getElementById('showAvatar').disabled = active;
@@ -1800,6 +1801,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
       fpvLabelVisibility = null;
     }
   }});
+toonMode.setBeforeEnable(fpv.restoreOcclusion);
 document.getElementById('showAvatar').addEventListener('change', e => fpv.setDisplayAvatar(e.target.checked));
 document.getElementById('bfpv').onclick = () => {
   if (drag) { toast('請先完成家具拖曳'); return; }
