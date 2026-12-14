@@ -2,6 +2,21 @@
 
 每次只記實際使用的版本、裝置、瀏覽器與結果；勿填個人資料或推測數值。結果填「通過／不通過／未測」，異常寫可重現步驟。所有項目目前均**待實機驗證**；模擬測試不代表實機通過。
 
+## iPad 非頭顯預檢（與頭顯矩陣分開）
+
+這是一般瀏覽器的觸控／畫面預檢，不驗證頭部追蹤或控制器，也不代表 iPad 硬體通過。使用 1376×1032 橫向 viewport 開啟網站，並在網址加上 `?device=ipad13`；保留該查詢參數，讓觸控樣式與 HUD 休眠路徑啟用。每項記「通過／不通過／未測」及版本、瀏覽器、結果。
+
+1. 點「🥽 VR」；確認出現「此裝置不支援 VR」，頁面仍可操作，沒有進入沉浸工作階段。
+2. 點「👁 第一人稱」進入 FPV，點「◉ Cardboard 分屏」；確認左右雙眼畫面出現，再點「退出分屏」，確認原 FPV 畫面與觸控 HUD 還原。
+3. 在 FPV 讓 HUD 閒置約 3 秒至隱藏，點一下 HUD 控制；確認 HUD 喚醒但該次喚醒點擊沒有誤觸控制。再操作一次，確認控制可用。
+4. 點「退出第一人稱」；確認回到原視角、一般頁面控制可用。重進 FPV 並退出一次，確認流程可重複。
+
+可重跑的自動回歸命令（主管已於 `d98baf6` 執行，16/16 通過；此結果不是硬體驗收）：
+
+~~~sh
+node --test --test-concurrency=1 tools/xr-session.test.mjs tools/xr-movement.test.mjs tools/test_xr_gyro.mjs tools/fpv-cardboard.test.mjs tools/hud-sleep-tap.test.mjs docs/touch_parity.test.mjs
+~~~
+
 ## 操作檢查
 
 - 一般頁面載入後，原有手機／iPad 觸控漫遊與 FPV 入口仍可用。
