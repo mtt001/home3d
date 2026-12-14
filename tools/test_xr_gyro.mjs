@@ -43,5 +43,10 @@ button.click(); button.click(); gyro.setActive(false); resolvePermission('grante
 assert.equal(listeners.has('deviceorientation'), false, 'late permission must not start after exit');
 permission = new Error('sync failure'); button.click();
 assert.equal(listeners.has('deviceorientation'), false, 'synchronous permission failure must be handled');
+permission = Promise.reject(new Error('async denial'));
+button.click(); await Promise.resolve(); await Promise.resolve();
+assert.equal(button.attrs['aria-pressed'], 'false', 'async permission rejection must leave gyro disabled');
+assert.equal(listeners.has('deviceorientation'), false, 'async permission rejection must not install orientation listener');
+assert.equal(button.textContent, '方向感測權限遭拒', 'async permission rejection should explain the denial');
 gyro.destroy();
 console.log('xr gyro unit checks passed');

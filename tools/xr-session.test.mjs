@@ -59,6 +59,21 @@ test('XR session enables presentation only after renderer setup and restores on 
   assert.deepEqual(h.movementCalls.map(([name]) => name), ['start', 'end']);
 });
 
+test('XR exit restores the pre-existing disabled controls and hidden far objects', async () => {
+  const session = makeSession();
+  const h = harness({requestSession:() => Promise.resolve(session)});
+  h.renderer.shadowMap.enabled = false;
+  h.controls.enabled = false;
+  h.object.visible = false;
+  await h.api.enter();
+  assert.equal(h.api.isPresenting(), true);
+  await session.end();
+  assert.equal(h.renderer.shadowMap.enabled, false);
+  assert.equal(h.controls.enabled, false);
+  assert.equal(h.object.visible, false);
+  assert.equal(h.renderer.xr.enabled, false);
+});
+
 test('unsupported device and permission denial show toast without changing scene state', async () => {
   const noXR = harness({supported:false});
   await new Promise(resolve => setImmediate(resolve));
