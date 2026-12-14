@@ -302,7 +302,7 @@
       <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bplanter">花台</button><button id="bsite">基地</button><button id="bvr" type="button">🥽 VR</button>
     </div>
     <div class="furn" id="furnBox">
-      <div class="frow"><button id="fUndo">↶ 復原上一步</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button>
+      <div class="frow"><button id="fUndo">↶ 復原上一步</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button><button id="fShare">分享版面</button>
         <label class="btn">匯入<input id="fImport" type="file" accept="application/json" hidden></label></div>
       <div class="hint" style="margin:2px 0 8px">手機／iPad：拖曳家具＝移動，拖曳空白處＝旋轉，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
       <div class="frow"><b>家具</b><span class="dim">點一下選取，拖曳移動；選取後可旋轉、複製、移除。版面自動存在這台裝置。</span></div>
@@ -319,6 +319,14 @@
     <p id="arState" class="ar-state" aria-live="polite"></p><div class="ar-actions"><a id="arLink" rel="ar" hidden><img alt="" width="1" height="1" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">在 AR 中檢視</a><a id="arDownload" hidden>下載 USDZ</a><button id="arRetry" hidden>重試</button><button id="arClose" class="ar-close">關閉</button></div>
   </div>
 </div>
+<dialog id="layoutSharePreview" aria-labelledby="layoutShareTitle">
+  <form method="dialog" style="min-width:min(90vw,420px);padding:18px">
+    <h2 id="layoutShareTitle" style="margin:0 0 8px">分享版面預覽</h2>
+    <p id="layoutShareSummary" style="line-height:1.6"></p>
+    <p style="font-size:13px;color:#6b7280">連結包含家具配置。按「套用版面」才會取代目前配置；取消會保留原狀。</p>
+    <div style="display:flex;justify-content:flex-end;gap:8px"><button value="cancel">取消</button><button id="layoutShareApply" value="apply">套用版面</button></div>
+  </form>
+</dialog>
 
 <section id="tplan">
   <div class="card" id="plan"></div>
@@ -347,6 +355,7 @@
 </script>
 <script type="module">
 import * as THREE from 'three';
+import {decodeLayout, makeShareUrl, MAX_FRAGMENT_LENGTH} from './layout_share.js';
 import { createFPV } from './fpv.js';
 import { makeR1WoodWardrobe } from './r1_wood.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -1456,6 +1465,40 @@ document.getElementById('fImport').onchange = async e => {
   catch (err) { alert('這個檔案不是家具版面 JSON'); }
   e.target.value = '';
 };
+
+function downloadLayoutJson(furniture) {
+  const blob = new Blob([JSON.stringify({version:M.version, furniture}, null, 1)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `home3d-furniture-${M.version}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+document.getElementById('fShare').onclick = async () => {
+  try {
+    const url = makeShareUrl(location.href, items);
+    if (url.length > MAX_FRAGMENT_LENGTH) { downloadLayoutJson(items); toast('版面資料較長，已下載 JSON；可用「匯入」載入'); return; }
+    try { await navigator.clipboard.writeText(url); toast('分享連結已複製（連結包含家具配置）'); }
+    catch { window.prompt('請複製此分享連結（連結包含家具配置）', url); }
+  } catch (error) { toast(error.message || '無法建立分享連結'); }
+};
+const sharePreview = document.getElementById('layoutSharePreview');
+let pendingSharedLayout = null;
+function previewSharedLayout() {
+  if (!location.hash.startsWith('#layout=')) return;
+  try {
+    pendingSharedLayout = decodeLayout(location.hash);
+    const names = pendingSharedLayout.furniture.slice(0, 8).map(f => f.name).join('、');
+    document.getElementById('layoutShareSummary').textContent = `版本 ${pendingSharedLayout.version}；共 ${pendingSharedLayout.furniture.length} 件家具。${names}${pendingSharedLayout.furniture.length > 8 ? '…' : ''}`;
+    sharePreview.showModal();
+  } catch (error) { pendingSharedLayout = null; toast(`分享版面無效：${error.message}`); }
+}
+document.getElementById('layoutShareApply').onclick = event => {
+  event.preventDefault();
+  if (!pendingSharedLayout) return;
+  hist.push(JSON.stringify(items)); if (hist.length > 50) hist.shift();
+  items = pendingSharedLayout.furniture.map(f => ({...f})); selected = null; lastSnap = JSON.stringify(items); buildAll();
+  pendingSharedLayout = null; sharePreview.close(); history.replaceState(null, '', location.pathname + location.search); toast('已套用分享版面（可復原上一步）');
+};
+sharePreview.addEventListener('close', () => { pendingSharedLayout = null; });
+previewSharedLayout();
 
 // pick + drag on the floor (capture phase so OrbitControls does not start rotating)
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floor = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
