@@ -174,7 +174,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
       const proximity = Math.max(0, Math.min(1, (200 - closestDistance) / 80));
       targetYaw = Math.max(-0.75, Math.min(0.75, -Math.atan2(localX, localForward))) * proximity;
       const downAngle = Math.atan2(125, Math.max(1, closestDistance));
-      targetPitch = -Math.min(0.62, downAngle) * proximity;
+      targetPitch = Math.min(0.62, downAngle) * proximity;
     }
     const gazeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
     const gazeAlpha = 1 - Math.exp(-gazeDt * 7);
