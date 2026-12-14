@@ -343,7 +343,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     aim();
     const bob = walking && !reducedMotion.matches ? Math.sin((walkPhase += dt * 10)) * 1.5 : 0;
     const cameraY = events.height() + mode2EyeOffset + bob;
-    const roomName = rooms.find(room => inRoom(point.x + cx, point.y + cy, room))?.name || '室內';
+    const roomName = rooms.find(room => inRoom(point.x, point.y, room))?.name?.replace(/[（(].*$/, '') || '室內';
     hud.update({height:cameraY, crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV()});
     if (events.avatarEnabled()) {
       const seated = events.isSeated();

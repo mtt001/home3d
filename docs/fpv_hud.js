@@ -46,7 +46,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     else { host.removeEventListener('pointerdown', pointerStart, true); host.removeEventListener('pointerup', pointerEnd, true); host.removeEventListener('pointercancel', pointerEnd, true); host.removeEventListener('keydown', wake, true); host.classList.remove('fpv-hud-sleep'); heldPointers.clear(); root.remove(); }
   }
   function update({height = 160, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false} = {}) {
-    status.textContent = `第一人稱　·　${roomName || '室內'}　·　${crouched ? '蹲下' : '眼高 ' + Math.round(height) + ' cm'}　·　${walking ? '移動中' : '待命'}`;
+    status.textContent = `${roomName || '室內'} · ${crouched ? '蹲下' : Math.round(height) + 'cm'} · ${walking ? '移動' : '待命'}`;
     root.querySelector('[data-action="dog"]').disabled = !dogAvailable;
     root.querySelector('[data-action="tv"]').disabled = !tvAvailable;
   }
