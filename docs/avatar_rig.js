@@ -36,7 +36,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
   const applyFallbackPose = ({ crouched, seated }) => {
     clearFallbackPose();
     const hips = findBone([/hips|pelvis|root/i]);
-    const spine = findBone([/spine/i]);
+    const spine = findBone([/abdomen|spine/i]);
     const upperLegs = Object.entries(bones).filter(([name]) => /upleg|thigh|upper.?leg/i.test(name)).map(([, bone]) => bone);
     const lowerLegs = Object.entries(bones).filter(([name]) => /leg|calf|shin/i.test(name) && !/upleg|thigh|upper.?leg/i.test(name)).map(([, bone]) => bone);
     if (!hips && !spine && !upperLegs.length) return;
@@ -45,7 +45,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
 
     // Overlay the fallback on the current animation pose. Mixer updates reset
     // animated channels on the next frame, so these offsets never accumulate.
-    const bend = seated ? 1.15 : 0.68;
+    const bend = seated ? 1.15 : -0.68;
     const changes = [];
     const add = (bone, property, axis, delta) => {
       if (!bone) return;
@@ -55,10 +55,10 @@ export function createAvatar({ THREE, scene, onError } = {}) {
     };
     // Joint rotations create the lowered pose; scale converts centimetres to
     // the source GLTF's local units for the pelvis offset.
-    add(hips, 'position', 'y', -(seated ? 48 : 40) / avatarScale);
+    add(hips, 'position', 'y', -(seated ? 48 : 30) / avatarScale);
     add(spine, 'rotation', 'x', seated ? -0.12 : -0.16);
     upperLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', bend));
-    lowerLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', -(seated ? 1.45 : 1.35)));
+    lowerLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', seated ? -1.45 : 1.35));
     clearFallbackPose = () => {
       changes.forEach(([target, axis, value]) => { target[axis] = value; });
       clearFallbackPose = () => {};
@@ -139,14 +139,18 @@ export function createAvatar({ THREE, scene, onError } = {}) {
     setAction(poseName);
     clearFallbackPose();
     if (mixer && Number.isFinite(dt) && dt > 0) mixer.update(Math.min(dt, 0.1));
-    if (crouched || (seated && !actions.sit)) {
-      applyFallbackPose({ seated: Boolean(seated && !actions.sit), crouched: Boolean(crouched) });
+    const seatedAnimation = Boolean(seated && actions.sit);
+    if ((crouched || seated) && !seatedAnimation) {
+      applyFallbackPose({ seated: Boolean(seated), crouched: Boolean(crouched && !seated) });
     }
     // Ground the animated feet after each moving or lowered pose.
-    if ((walking || crouched || seated) && normalized) {
+    if (normalized) {
       root.updateMatrixWorld(true);
-      const posedBounds = new THREE.Box3().setFromObject(root, true);
-      normalized.position.y -= posedBounds.min.y;
+      const feet = Object.entries(bones).filter(([name]) => /foot/i.test(name)).map(([, bone]) => bone);
+      if (feet.length >= 2) {
+        const lowestFoot = Math.min(...feet.slice(0, 2).map((bone) => bone.getWorldPosition(new THREE.Vector3()).y));
+        normalized.position.y += (2 - lowestFoot) / avatarScale;
+      }
     }
   }
 
