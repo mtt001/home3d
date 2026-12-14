@@ -42,7 +42,8 @@ test('stamps valid left and right prints with mirrored world transforms and fini
   assert.equal(roots[1].scale.x, 1);
   assert.equal(roots[0].position.y, 0.56);
   assert.equal(roots[1].position.y, 0.035);
-  assert.equal(roots[0].children.length, 5);
+  assert.equal(roots[0].children.length, 4);
+  assert.equal(roots[0].children[0].rotation.x, Math.PI / 2);
   assert.equal(roots[0].children[0].castShadow, false);
   assert.equal(roots[0].children[0].receiveShadow, false);
 });

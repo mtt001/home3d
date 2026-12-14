@@ -286,7 +286,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
       footState[side] = { planted };
     }
     const touchdown = contacts.sort((a, b) => a.height - b.height)[0];
-    const contact = touchdown ? { side: touchdown.side, x: touchdown.center.x + cx, z: touchdown.center.z + cy } : null;
+    const contact = touchdown ? { side: touchdown.side, x: touchdown.center.x, z: touchdown.center.z } : null;
     return { tracked: true, contact };
   }
 

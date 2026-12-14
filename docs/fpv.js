@@ -261,7 +261,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + .1);
   }
   function land(step) {
-    try { footprints.stamp({x:step.x, y:step.y, yaw:step.yaw, side:step.side}); } catch {}
+    footprints.stamp({x:step.x, y:step.y, yaw:step.yaw, side:step.side});
     footstep();
   }
 
@@ -452,9 +452,9 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       stride.reset();
       const contact = walking && !events.isSeated() ? avatarState.contact : null;
       if (contact && (contact.side === 'left' || contact.side === 'right') && Number.isFinite(contact.x) && Number.isFinite(contact.z)) land({x:contact.x + cx, y:contact.z + cy, yaw, side:contact.side});
-    } else if (walking) {
+    } else if (walking && !events.isSeated()) {
       for (const step of stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw})) land(step);
-    }
+    } else stride.reset();
     footprints.update(Math.max(0, dt));
     if (marker?.visible && !reducedMotion.matches) { const pulse = 1 + Math.sin(performance.now() / 180) * .08; marker.scale.setScalar(pulse); }
   }
