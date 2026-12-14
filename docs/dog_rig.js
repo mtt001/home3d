@@ -1,24 +1,15 @@
 /**
- * Lively, editable dog props for the home3d plan.
- *
- * Coordinates: model dimensions and pose.x/pose.y use the plan's existing
- * units (centimetres). pose.heading is radians, with 0 facing +plan-x and
- * positive heading turning toward +plan-y. pose.speed is plan units/second.
- * pose.state is walk, rest, eat, chase, or idle. pose.phase is a continuous
- * animation phase in radians; callers should advance it without wrapping.
- * update() maps plan y to Three.js +z and heading to the matching -y rotation.
- * For layout editing, omit pose or use state:'idle'; the root remains at its
- * current transform. Supplying x/y/heading places and turns the root.
+ * Sculpted, lightweight Jack Russell rigs for the home3d plan.
+ * Coordinates and makeDogRig(THREE, item) are kept compatible with the plan.
+ * The head faces local +X; pose.x/y are plan coordinates and heading is radians.
+ * update(dt, pose) accepts an optional world-space viewTarget {x,z}.
  */
 export function makeDogRig(THREE, item = {}) {
-  const isSala = item.id === '狗-2' || /沙拉|莎拉|sala|sarah/i.test(item.name || '');
-  const w = Number(item.w) || (isSala ? 23 : 24);
-  const length = Number(item.d) || (isSala ? 55 : 58);
+  const isSara = item.id === '狗-2' || /沙拉|莎拉|sala|sarah/i.test(item.name || '');
+  const w = Number(item.w) || (isSara ? 23 : 24), length = Number(item.d) || (isSara ? 55 : 58);
   const h = Number(item.h) || 42;
-  const coat = isSala ? 0xc8955a : 0xb88a62;
-  const cream = 0xfaf8f2;
-  const harnessColor = isSala ? 0xc6f000 : 0x003b63;
-
+  const white = 0xf7f4eb, tan = isSara ? 0xb4773c : 0xc69b70, darkTan = 0x96603b;
+  const harnessColor = isSara ? 0xb7c84b : 0x123b61;
   const root = new THREE.Group();
   root.name = `dog-rig-${item.id || item.name || 'dog'}`;
   root.userData.isDog = true;
@@ -26,104 +17,204 @@ export function makeDogRig(THREE, item = {}) {
   const head = new THREE.Group(); head.name = 'head'; body.add(head);
   const tail = new THREE.Group(); tail.name = 'tail'; body.add(tail);
 
-  const material = (color, roughness = 0.92) => new THREE.MeshStandardMaterial({ color, roughness });
-  const fur = material(cream), patch = material(coat), harnessMat = material(harnessColor, 0.8);
-  const clipMat = material(isSala ? 0xf08aa5 : 0x24364a, 0.55);
-  const eyeMat = material(0x211d1b, 0.35), shineMat = material(0xffffff, 0.28), noseMat = material(0x211d1b, 0.38);
-  const sphere = (parent, name, colorMat, x, y, z, sx, sy, sz) => {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), colorMat);
-    mesh.name = name; mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
-    mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
-    return mesh;
-  };
-  const capsuleLeg = (name, x, z) => {
-    const pivot = new THREE.Group(); pivot.name = name; pivot.position.set(x, h * 0.34, z); body.add(pivot);
-    sphere(pivot, `${name}-leg`, fur, 0, -h * 0.105, 0, w * 0.105, h * 0.16, w * 0.105);
-    sphere(pivot, `${name}-paw`, fur, w * 0.035, -h * 0.22, w * 0.015, w * 0.12, h * 0.06, w * 0.115);
-    return pivot;
-  };
-
-  // Compact, rounded rough-coat silhouette. The head points along local +X.
-  sphere(body, 'torso', fur, -length * 0.035, h * 0.53, 0, length * 0.34, h * 0.235, w * 0.39);
-  sphere(body, 'shoulders', fur, length * 0.17, h * 0.58, 0, length * 0.19, h * 0.21, w * 0.34);
-  if (isSala) {
-    sphere(body, 'warm-tail-root', patch, -length * 0.31, h * 0.64, 0, length * 0.07, h * 0.11, w * 0.19);
+  const furMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.94 });
+  const strapMat = new THREE.MeshStandardMaterial({ color: harnessColor, roughness: 0.83 });
+  const detailMat = new THREE.MeshStandardMaterial({ color: 0x201b18, roughness: 0.44 });
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(t, 0, 1));
+  function ellipsoid(parent, name, material, pos, scale, colorA = white, colorB = colorA) {
+    const geo = new THREE.SphereGeometry(1, 10, 7), colors = [];
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), x = p.getX(i), z = p.getZ(i);
+      const shade = 0.94 + 0.08 * Math.max(0, y) + 0.035 * Math.sin(x * 11 + z * 7);
+      const c = mix(colorA, colorB, clamp((x + 1) * 0.5, 0, 1)).multiplyScalar(shade);
+      colors.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const mesh = new THREE.Mesh(geo, material); mesh.name = name;
+    mesh.position.set(...pos); mesh.scale.set(...scale); mesh.castShadow = mesh.receiveShadow = true;
+    parent.add(mesh); return mesh;
+  }
+  function furMesh(parent, name, geometry) {
+    const mesh = new THREE.Mesh(geometry, furMat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh;
   }
 
-  head.position.set(length * 0.25, h * 0.70, 0);
-  sphere(head, 'head-shape', fur, length * 0.055, h * 0.105, 0, length * 0.18, h * 0.18, w * 0.30);
-  // Sala's symmetric cheek patches leave a clean white stripe over the nose.
-  if (isSala) for (const side of [-1, 1]) {
-    sphere(head, `symmetric-tan-cheek-${side}`, patch, length * 0.13, h * 0.10, side * w * 0.27, length * 0.075, h * 0.085, w * 0.075);
-  }
-  sphere(head, 'muzzle', fur, length * 0.205, h * 0.045, 0, length * 0.12, h * 0.075, w * 0.17);
-  sphere(head, 'nose', noseMat, length * 0.315, h * 0.055, 0, w * 0.055, h * 0.055, w * 0.09);
-  // Short coarse muzzle tufts read as a soft beard without multiplying geometry.
-  for (const side of [-1, 1]) {
-    sphere(head, `beard-tuft-${side}`, fur, length * 0.18, h * 0.005, side * w * 0.105, length * 0.065, h * 0.038, w * 0.07);
-    const ear = sphere(head, `folded-ear-${side}`, patch,
-      length * 0.005, h * 0.205, side * w * 0.27, length * 0.072, h * 0.12, w * 0.095);
-    ear.rotation.x = side * 0.20; ear.rotation.z = -0.28;
-    sphere(head, `eye-${side}`, eyeMat, length * 0.15, h * 0.14, side * w * 0.24, w * 0.045, w * 0.045, w * 0.045);
-    sphere(head, `eye-glint-${side}`, shineMat, length * 0.145, h * 0.145, side * w * 0.25, w * 0.018, w * 0.018, w * 0.018);
-    sphere(head, `coarse-whisker-tuft-${side}`, fur, length * 0.18, h * 0.025, side * w * 0.13, length * 0.045, h * 0.026, w * 0.035);
-  }
-
-  const legs = [
-    capsuleLeg('front-near-leg', length * 0.20, -w * 0.22),
-    capsuleLeg('front-far-leg', length * 0.20, w * 0.22),
-    capsuleLeg('rear-near-leg', -length * 0.27, -w * 0.22),
-    capsuleLeg('rear-far-leg', -length * 0.27, w * 0.22),
+  // Hand-shaped ring loft: broad rib cage, tucked waist, rounded haunches and a rising neck.
+  const loftGeo = new THREE.BufferGeometry(), verts = [], cols = [], inds = [];
+  const rings = [
+    [-.48,.18,.14,.19],[-.40,.28,.20,.30],[-.27,.29,.22,.33],[-.08,.235,.19,.30],
+    [.08,.235,.205,.30],[.23,.30,.235,.31],[.35,.265,.25,.27],[.44,.19,.24,.22],[.52,.105,.22,.17]
   ];
-  // Raised white tail, with gentle side-to-side wag around its root.
-  tail.position.set(-length * 0.34, h * 0.63, 0);
-  sphere(tail, 'tail-stem', fur, -length * 0.025, h * 0.13, 0, w * 0.075, h * 0.18, w * 0.075);
-  sphere(tail, 'tail-tip', fur, -length * 0.025, h * 0.28, 0, w * 0.085, h * 0.10, w * 0.085);
+  const radial = 24;
+  for (let j=0;j<rings.length;j++) {
+    const [rx,ry,rz,rzScale] = rings[j];
+    for (let i=0;i<=radial;i++) {
+      const a=i/radial*Math.PI*2, sn=Math.sin(a), cs=Math.cos(a);
+      const x=rx*length, y=h*(.52+ry*cs), z=w*rzScale*sn;
+      verts.push(x,y,z);
+      // Sarah's organically broken saddle and cheek-side patches; Maggie stays nearly white.
+      let coatMix=0;
+      if (isSara) {
+        const back = cs>.48 && rx<.20 && rx>-.38;
+        const flank = sn>.55 && rx<-.12 && rx>-.40 && cs>-.45;
+        const edge = Math.sin(rx*51 + sn*8 + cs*5) + .43*Math.sin(rx*89 - sn*13);
+        coatMix = (back && edge>.1 || flank && edge>.7) ? .9 : 0;
+      }
+      const c=mix(white,tan,coatMix).multiplyScalar(.91+.11*Math.max(0,cs)+.025*Math.sin(i*2.4+j*4));
+      cols.push(c.r,c.g,c.b);
+      if(j<rings.length-1 && i<radial) { const k=j*(radial+1)+i; inds.push(k,k+radial+1,k+1,k+1,k+radial+1,k+radial+2); }
+    }
+  }
+  loftGeo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+  loftGeo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3)); loftGeo.setIndex(inds); loftGeo.computeVertexNormals();
+  furMesh(body,'sculpted-ribcage-waist-haunch-neck',loftGeo);
+  // White brisket and a gently blended throat overlap the loft silhouette.
+  ellipsoid(body,'white-chest',furMat,[length*.20,h*.49,0],[length*.115,h*.205,w*.285],white,white);
+  for(let i=0;i<6;i++) {
+    const side=i%2?1:-1, x=length*(.12+Math.floor(i/2)*.075);
+    ellipsoid(body,`rough-ruff-lock-${i}`,furMat,[x,h*(.755-Math.floor(i/2)*.018),side*w*(.12+Math.floor(i/2)*.012)],[length*.032,h*.055,w*.035],white,white);
+  }
 
-  // A flattened elliptical torus wraps the shoulder cross-section and stays visible on top and sides.
-  const harnessRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.18, 8, 32), harnessMat);
-  harnessRing.name = 'harness-wraparound';
-  harnessRing.position.set(length * 0.15, h * 0.58, 0);
-  harnessRing.rotation.y = Math.PI / 2;
-  // Oversize the loop beyond the shoulder coat and keep its strap at least ~3 cm wide.
-  harnessRing.scale.set(w * 0.52, h * 0.30, w * 0.48);
-  harnessRing.castShadow = true; harnessRing.receiveShadow = true; body.add(harnessRing);
-  // Small dorsal strap connects the ring visually and sits above the coat surface.
-  sphere(body, 'harness-back', harnessMat, length * 0.15, h * 0.89, 0, length * 0.045, h * 0.035, w * 0.12);
-  if (isSala) sphere(body, 'harness-clip', clipMat, length * 0.15, h * 0.55, -w * 0.39, w * 0.055, w * 0.055, w * 0.055);
+  // Legs have hip/knee/ankle pivots; compact geometry keeps the feet planted at rest.
+  const legs=[];
+  const footDetails=[];
+  for (const front of [true,false]) for (const side of [-1,1]) {
+    const x=front ? length*.205 : -length*.285, z=side*w*.225;
+    const hip=new THREE.Group(); hip.name=`${front?'front':'rear'}-${side<0?'near':'far'}-hip`;
+    hip.position.set(x,h*.40,z); body.add(hip);
+    ellipsoid(hip,`${hip.name}-upper`,furMat,[0,-h*.085,0],[w*.105,h*.145,w*.105],white,white);
+    // A softly defined knee overlaps the tapered lower leg; the whole limb swings at its hip.
+    ellipsoid(hip,`${hip.name}-lower`,furMat,[0,-h*.235,0],[w*.078,h*.12,w*.082],white,white);
+    ellipsoid(hip,`${hip.name}-paw`,furMat,[w*.045,-h*.315,0],[w*.125,h*.052,w*.12],white,white);
+    // Subtle toe lobes and cocoa paw pads are grouped under the foot pivot.
+    for(let t=-1;t<=1;t++) ellipsoid(hip,`${hip.name}-toe-${t}`,furMat,[w*.12,-h*.32,t*w*.055],[w*.055,h*.032,w*.037],white,white);
+    ellipsoid(hip,`${hip.name}-pads`,furMat,[w*.045,-h*.368,0],[w*.074,h*.012,w*.075],0x55463b,0x55463b);
+    legs.push({hip,front,side});
+  }
 
-  let elapsedPhase = 0;
-  const update = (dtSeconds = 0, pose = {}) => {
-    const dt = Number.isFinite(dtSeconds) ? Math.max(0, dtSeconds) : 0;
-    const state = ['walk', 'rest', 'eat', 'chase', 'idle'].includes(pose.state) ? pose.state : 'idle';
-    const speed = Number.isFinite(pose.speed) ? Math.max(0, pose.speed) : 0;
-    elapsedPhase = Number.isFinite(pose.phase)
-      ? pose.phase
-      : elapsedPhase + dt * (speed > 0 ? speed * (state === 'chase' ? 4.2 : 3.2) : 1.5);
-    const phase = elapsedPhase;
-    if (Number.isFinite(pose.x)) root.position.x = pose.x;
-    if (Number.isFinite(pose.y)) root.position.z = pose.y;
-    if (Number.isFinite(pose.heading)) root.rotation.y = -pose.heading;
+  // Tapered skull, sloped muzzle and a centered white blaze for Sarah.
+  head.position.set(length*.255,h*.69,0);
+  ellipsoid(head,'cranium',furMat,[length*.035,h*.095,0],[length*.17,h*.18,w*.30],isSara?white:white,isSara?tan:white);
+  ellipsoid(head,'long-tapered-muzzle',furMat,[length*.19,h*.025,0],[length*.12,h*.072,w*.16],white,white);
+  for(const side of [-1,1]) for(let i=0;i<2;i++) {
+    ellipsoid(head,`coarse-whisker-tuft-${side}-${i}`,furMat,[length*(.18+i*.045),h*(.005-i*.012),side*w*(.115+i*.025)],[length*.038,h*.024,w*.028],white,white);
+  }
+  if(isSara) {
+    ellipsoid(head,'brown-left-face',furMat,[length*.035,h*.125,-w*.215],[length*.093,h*.118,w*.07],tan,darkTan);
+    ellipsoid(head,'brown-right-face',furMat,[length*.035,h*.125,w*.215],[length*.093,h*.118,w*.07],tan,darkTan);
+    ellipsoid(head,'white-blaze',furMat,[length*.12,h*.145,0],[length*.10,h*.115,w*.075],white,white);
+  }
+  // Folded triangular ears taper toward their dropped tips.
+  for(const side of [-1,1]) {
+    const ear=ellipsoid(head,`soft-fold-ear-${side}`,furMat,[-length*.035,h*.13,side*w*.28],[length*.075,h*.15,w*.10],isSara?tan:0xd9bc99,isSara?darkTan:tan);
+    ear.rotation.z=side*.18; ear.rotation.x=side*.22;
+    // Eyes sit high on the muzzle-facing plane with visible wet catchlights.
+    ellipsoid(head,`glossy-eye-${side}`,detailMat,[length*.095,h*.14,side*w*.255],[w*.052,w*.054,w*.038],0x181614,0x181614);
+    ellipsoid(head,`eye-white-catchlight-${side}`,furMat,[length*.105,h*.163,side*w*.283],[w*.017,w*.018,w*.012],0xffffff,0xffffff);
+  }
+  ellipsoid(head,'soft-black-nose',detailMat,[length*.307,h*.035,0],[w*.066,h*.052,w*.095],0x171512,0x171512);
+  // Nose bridge seam and mouth corners use very small dark details.
+  ellipsoid(head,'mouth-line',detailMat,[length*.265,-h*.012,0],[length*.045,h*.008,w*.012],0x312522,0x312522);
+  for(const side of [-1,1]) ellipsoid(head,`mouth-corner-${side}`,detailMat,[length*.24,-h*.016,side*w*.07],[w*.016,h*.012,w*.012],0x312522,0x312522);
 
-    const moving = state === 'walk' || state === 'chase';
-    const gait = phase;
-    const stride = Math.min(1.35, Math.max(0.42, speed / (state === 'chase' ? 72 : 56)));
-    const amplitude = (state === 'chase' ? 0.50 : 0.36) * stride;
-    legs.forEach((leg, index) => {
-      const offset = index < 2 ? (index % 2) * Math.PI : Math.PI + (index % 2) * Math.PI;
-      const swing = Math.sin(gait + offset);
-      leg.rotation.z = moving ? swing * amplitude : 0;
-      if (state === 'rest') leg.rotation.z = index < 2 ? -0.85 : 0.72;
-    });
-    const restingDrop = state === 'rest' ? h * 0.11 : 0;
-    body.position.y = restingDrop ? -restingDrop : moving ? Math.abs(Math.sin(gait * 2)) * h * (state === 'chase' ? 0.028 : 0.015) : 0;
-    root.position.y = restingDrop;
-    body.rotation.z = state === 'chase' ? -0.07 : 0;
-    head.rotation.z = state === 'eat' ? 0.42 : state === 'rest' ? 0.10 : moving ? Math.sin(gait) * 0.035 : 0;
-    head.position.y = state === 'eat' ? h * 0.58 : h * 0.70;
-    tail.rotation.z = (moving ? Math.sin(gait) * 0.18 : Math.sin(phase * 2.1) * 0.22);
-    tail.rotation.x = Math.sin(phase * 2.7) * (state === 'rest' ? 0.06 : 0.20);
+  // Curved, tapering upright tail assembled as two articulated fur segments.
+  const tailBase=new THREE.Group(); tailBase.name='tail-root'; tailBase.position.set(-length*.39,h*.60,0); body.add(tailBase);
+  ellipsoid(tailBase,'tail-plume',furMat,[-length*.018,h*.095,0],[w*.085,h*.15,w*.082],white,white);
+  ellipsoid(tailBase,'tapered-curled-tip',furMat,[-length*.037,h*.255,0],[w*.063,h*.115,w*.06],white,white);
+
+  // Flat harness ribbons follow the shoulder and chest. No oversized torus.
+  const straps=new THREE.Group(); straps.name='close-fitting-harness'; body.add(straps);
+  const ribbon=(name,a,b,width,depth) => {
+    const d=new THREE.Vector3().subVectors(new THREE.Vector3(...b),new THREE.Vector3(...a));
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,d.length(),depth),strapMat); mesh.name=name;
+    mesh.position.copy(new THREE.Vector3(...a).add(new THREE.Vector3(...b)).multiplyScalar(.5));
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); mesh.castShadow=true; straps.add(mesh); return mesh;
   };
-  root.userData.update = update;
-  return { root, update };
+  const cx=length*.145, cy=h*.59, shoulderZ=w*.245;
+  ribbon('dorsal-webbing',[cx,h*.79,0],[cx-length*.035,h*.805,0],w*.105,1.5);
+  // Slim side straps and chest yoke, one pair each side.
+  for(const side of [-1,1]) {
+    ribbon(`side-webbing-${side}`,[cx,h*.78,side*w*.08],[cx+length*.015,h*.43,side*shoulderZ],w*.075,1.35);
+    ribbon(`chest-webbing-${side}`,[cx+length*.015,h*.43,side*shoulderZ],[cx+length*.055,h*.47,0],w*.07,1.35);
+  }
+  ellipsoid(straps,'small-back-buckle',strapMat,[cx-length*.005,h*.816,0],[w*.07,1.15,w*.052],harnessColor,harnessColor);
+
+  // Merge static meshes sharing a material inside each articulated segment.
+  // This preserves independent hips, knees, head and tail while keeping calls low.
+  function mergeLocalMeshes(group) {
+    const buckets=new Map();
+    for(const child of [...group.children]) if(child.isMesh && child.geometry) {
+      const list=buckets.get(child.material)||[]; list.push(child); buckets.set(child.material,list);
+    }
+    for(const [material,meshes] of buckets) {
+      if(meshes.length<2) continue;
+      const positions=[], normals=[], colors=[], indices=[]; let offset=0;
+      for(const mesh of meshes) {
+        const g=mesh.geometry.clone();
+        g.applyMatrix4(new THREE.Matrix4().compose(mesh.position,mesh.quaternion,mesh.scale));
+        const p=g.attributes.position, n=g.attributes.normal, c=g.attributes.color;
+        for(let i=0;i<p.count;i++) {
+          positions.push(p.getX(i),p.getY(i),p.getZ(i));
+          normals.push(n.getX(i),n.getY(i),n.getZ(i));
+          if(c) colors.push(c.getX(i),c.getY(i),c.getZ(i));
+          else if(meshes.some(m=>m.geometry.attributes.color)) colors.push(1,1,1);
+        }
+        const ix=g.index;
+        if(ix) for(let i=0;i<ix.count;i++) indices.push(ix.getX(i)+offset);
+        else for(let i=0;i<p.count;i++) indices.push(i+offset);
+        offset+=p.count; g.dispose();
+      }
+      const merged=new THREE.BufferGeometry();
+      merged.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+      merged.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+      if(colors.length) merged.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      merged.setIndex(indices);
+      const mesh=new THREE.Mesh(merged,material); mesh.name=`${group.name}-merged-${meshes[0].name}`;
+      mesh.castShadow=mesh.receiveShadow=true;
+      for(const old of meshes) { group.remove(old); old.geometry.dispose(); }
+      group.add(mesh);
+    }
+  }
+  const mergeTree=(group)=>{ for(const child of [...group.children]) if(child.isGroup) mergeTree(child); mergeLocalMeshes(group); };
+  mergeTree(root);
+
+  let elapsed=0, gaitPhase=0, lookYaw=0;
+  const update=(dtSeconds=0,pose={})=>{
+    const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
+    const state=['walk','rest','eat','chase','idle'].includes(pose.state)?pose.state:'idle';
+    const speed=Number.isFinite(pose.speed)?Math.max(0,pose.speed):0;
+    elapsed+=dt;
+    gaitPhase=Number.isFinite(pose.phase)?pose.phase:gaitPhase+dt*(speed>0?speed*(state==='chase'?4.2:3.2):1.45);
+    if(Number.isFinite(pose.x)) root.position.x=pose.x;
+    if(Number.isFinite(pose.y)) root.position.z=pose.y;
+    if(Number.isFinite(pose.heading)) root.rotation.y=-pose.heading;
+    const moving=state==='walk'||state==='chase', gait=gaitPhase;
+    const stride=clamp(speed/(state==='chase'?72:56),.38,1.2), swing=(state==='chase'?.48:.34)*stride;
+    legs.forEach((leg,i)=>{
+      const offset=(i%2)*Math.PI+(leg.front?0:Math.PI), s=Math.sin(gait+offset);
+      leg.hip.rotation.z=moving?s*swing:0;
+      if(state==='rest') leg.hip.rotation.z=leg.front?-.42:.38;
+    });
+    // Idle breathing and a quiet wag continue when brain phase or movement stops.
+    body.position.y=(state==='rest'?-h*.055:0)+Math.sin(elapsed*1.65)*h*.004 + (moving?Math.abs(Math.sin(gait*2))*h*.009:0);
+    body.rotation.z=moving?Math.sin(gait*2)*.018:0;
+    head.rotation.z=(state==='eat'?.36:state==='rest'?.06:Math.sin(elapsed*.72)*.018);
+    head.position.y=(state==='eat'?h*.58:h*.69)+Math.sin(elapsed*1.65)*h*.0025;
+    const target=pose.viewTarget;
+    let desired=0;
+    if(target && Number.isFinite(target.x) && Number.isFinite(target.z)) {
+      const dx=target.x-root.position.x, dz=target.z-root.position.z;
+      const distance=Math.hypot(dx,dz);
+      if(distance>1 && distance<420) {
+        const worldAngle=Math.atan2(-dz,dx), local=worldAngle-root.rotation.y;
+        desired=clamp(Math.atan2(Math.sin(local),Math.cos(local)),-.72,.72);
+      }
+    }
+    lookYaw+=(desired-lookYaw)*(1-Math.exp(-dt*4.5)); head.rotation.y=lookYaw+Math.sin(elapsed*.43)*.025;
+    tailBase.rotation.z=(moving?Math.sin(gait)*.13:Math.sin(elapsed*2.0)*.24);
+    tailBase.rotation.x=Math.sin(elapsed*2.55)*.17;
+  };
+  root.userData.update=update;
+  return {root,update};
 }

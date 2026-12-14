@@ -1552,6 +1552,7 @@ function makeFurniture(f) {
 const furnRoot = new THREE.Group(); scene.add(furnRoot);
 const groups = new Map();      // id -> THREE.Group
 const dogRigs = new Map();
+const dogViewTarget = new THREE.Vector3();
 let dogActivityEnabled = true, dogBrain = null, dogRuntimeItems = [];
 function rebuildDogBrain() {
   if (!dogActivityEnabled) return;
@@ -2437,11 +2438,13 @@ function loop(now=0, frame=null) {
   tvProgram.update(now / 1000);
   if (dogBrain) {
     dogBrain.update(dt);
+    camera.getWorldPosition(dogViewTarget);
+    const viewTarget = {x:dogViewTarget.x, z:dogViewTarget.z};
     const updateDogPlan = document.getElementById('tplan').classList.contains('on');
     for (const pose of dogBrain.poses) {
       const update = dogRigs.get(pose.id), rig = groups.get(pose.id);
       if (!update || !rig) continue;
-      update(dt, {...pose, x:pose.x-cx, y:pose.y-cy});
+      update(dt, {...pose, x:pose.x-cx, y:pose.y-cy, viewTarget});
       if (updateDogPlan) {
         const dot = dogPlanDots.get(pose.id), label = dogPlanLabels.get(pose.id);
         if (dot) dot.setAttribute('transform', `translate(${pose.x} ${pose.y})`);
