@@ -14,9 +14,9 @@ export function createToonMode(THREE, scene, button) {
   skyCanvas.height = 256;
   const ctx = skyCanvas.getContext('2d');
   const skyGradient = ctx.createLinearGradient(0, 0, 0, 256);
-  skyGradient.addColorStop(0, '#c9d3d1');
-  skyGradient.addColorStop(.55, '#e4dfd2');
-  skyGradient.addColorStop(1, '#f1e8d8');
+  skyGradient.addColorStop(0, '#a9d9f5');
+  skyGradient.addColorStop(.58, '#d9e8f3');
+  skyGradient.addColorStop(1, '#f2c6b8');
   ctx.fillStyle = skyGradient;
   ctx.fillRect(0, 0, 2, 256);
   const sky = new THREE.CanvasTexture(skyCanvas);
@@ -54,12 +54,12 @@ export function createToonMode(THREE, scene, button) {
         prior?.(shader);
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <opaque_fragment>',
-          `float toonEdge = smoothstep(0.16, 0.38, dot(normalize(normal), normalize(vViewPosition)));
+          `float toonEdge = smoothstep(0.28, 0.58, dot(normalize(normal), normalize(vViewPosition)));
            outgoingLight *= mix(vec3(0.24, 0.17, 0.12), vec3(1.0), toonEdge);
            #include <opaque_fragment>`
         );
       };
-      toon.customProgramCacheKey = () => 'home3d-toon-soft-brown-edge-v1';
+      toon.customProgramCacheKey = () => 'home3d-toon-soft-brown-edge-v2';
     }
     toon.needsUpdate = true;
     toonMaterials.add(toon);
