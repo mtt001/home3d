@@ -59,6 +59,25 @@ test('XR session enables presentation only after renderer setup and restores on 
   assert.deepEqual(h.movementCalls.map(([name]) => name), ['start', 'end']);
 });
 
+test('repeated entry while requestSession is pending creates only one session request', async () => {
+  let resolveSession;
+  let requests = 0;
+  const session = makeSession();
+  const h = harness({requestSession:() => {
+    requests++;
+    return new Promise(resolve => { resolveSession = resolve; });
+  }});
+  const first = h.api.enter();
+  await Promise.resolve(); // allow the mocked request to start
+  await h.api.enter();
+  assert.equal(requests, 1);
+  resolveSession(session);
+  await first;
+  assert.equal(h.api.isPresenting(), true);
+  await session.end();
+  assert.equal(h.api.isPresenting(), false);
+});
+
 test('XR exit restores the pre-existing disabled controls and hidden far objects', async () => {
   const session = makeSession();
   const h = harness({requestSession:() => Promise.resolve(session)});
