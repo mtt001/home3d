@@ -46,10 +46,9 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       if (result?.then) result.then(() => {
         if (requestId !== fullscreenRequestId) { if (fullscreenElement() === host) exitFullscreen(); return; }
         if (fullscreenElement() === host) fullscreenEntered = true;
-        else if (active) setActive(false);
-      }, () => { if (requestId === fullscreenRequestId && active) setActive(false); });
+      }, () => {});
       return true;
-    } catch { setActive(false); return false; }
+    } catch { return true; }
   }
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   raycaster.camera = camera;
