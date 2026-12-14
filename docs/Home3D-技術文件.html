@@ -305,6 +305,9 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 <li><strong>季節與天氣：</strong> 在季節選單選春、夏、秋、冬或原貌，再用天氣選單切換晴雨。變化只作用於庭園植栽與雨景，不切換日夜照明。</li>
 <li><strong>語音導覽：</strong> 展開「🔊 語音導覽」，選一段後播放；可暫停、繼續或重播。畫面會顯示同步字幕，裝置沒有可用語音時仍可閱讀字幕。</li>
 <li><strong>家具存檔分享：</strong> 拖曳家具後版面會自動存在目前裝置。按「分享版面」複製分享連結；接收者開啟後先預覽，再按「套用版面」才會取代目前擺設，取消則保留原狀。連結資料過長時會改下載 JSON，可用「匯入」載入。</li>
+<li><strong>家具搜尋：</strong> 在「加入家具」搜尋框輸入名稱或關鍵字，清單會即時篩選；按「清除」恢復完整目錄，沒有相符項目時會顯示提示。正式站已上線 <code>7e2078e</code>。</li>
+<li><strong>家具復原／重做：</strong> 家具清單上方按「↶ 復原」或「↷ 重做」，也可用 macOS <code>⌘Z</code>／<code>⌘⇧Z</code>、Windows/Linux <code>Ctrl+Z</code>／<code>Ctrl+Shift+Z</code>（或 <code>Ctrl+Y</code>）操作。最多保留 50 步；復原後若建立新編輯，原重做分支會清除。輸入欄位及第一人稱漫遊時不攔截快捷鍵。正式站已上線 <code>fd1075e</code>。</li>
+<li><strong>WebXR 離線驗收表：</strong> 開啟 <a href="https://github.com/mtt001/home3d/blob/fd1075e/tools/xr-field-notes.html"><code>tools/xr-field-notes.html</code> 原始碼（GitHub，<code>fd1075e</code>）</a>，下載或在本機開啟單一 HTML；不載入外部資源。先填版本、裝置與瀏覽器，再逐項記錄 iPad 非頭顯預檢或頭顯實測結果與備註。按「儲存草稿」存到此瀏覽器本機、「載入草稿」讀回，或「下載 Markdown 報告」留存結果。尚未實際驗證的項目保持「未測」；頭顯實測目前仍未測。</li>
 <li><strong>FPV 準星：</strong> 進入第一人稱後，中央準星協助對準場景；瞄到門或座位時會顯示目標名稱，點地仍可設定行走位置。</li>
 <li><strong>Cardboard 分屏：</strong> 觸控裝置進入第一人稱並轉為橫向後，按「◉ Cardboard 分屏」顯示左右雙眼畫面；按「退出分屏」回到一般畫面。</li>
 <li><strong>寬螢幕／iPad 排版：</strong> 螢幕寬度達 900 px 時，模型控制列、更多選項與家具清單會重排；縮窄視窗會還原原本版面。裝置實機操作仍應另行驗收。</li>
@@ -869,6 +872,24 @@ if (mode === 'walk') {
 <td>正式站已上線 <code>c87b643</code>；iPad 實機未驗</td>
 </tr>
 <tr>
+<td>已完成</td>
+<td>家具目錄搜尋</td>
+<td>輸入名稱或關鍵字即時篩選可加入家具，並可清除搜尋或查看無結果提示</td>
+<td>正式站已上線 <code>7e2078e</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>家具復原／重做</td>
+<td>家具版面最多 50 步復原與重做；支援鍵盤快捷鍵，新編輯會清除重做分支</td>
+<td>正式站已上線 <code>fd1075e</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>WebXR 離線現場驗收表</td>
+<td>分開記錄 iPad 非頭顯預檢與頭顯實測，可儲存／載入本機草稿並下載 Markdown 報告</td>
+<td>工具已合併 <code>fd1075e</code>；頭顯實測未測</td>
+</tr>
+<tr>
 <td>待實機</td>
 <td>AR：USDZ Quick Look</td>
 <td>Apple 裝置可由 USDZ Quick Look 開啟並檢視模型</td>
@@ -916,7 +937,7 @@ if (mode === 'walk') {
 <h2 id="12-wish-list">12　願望清單 Wish list</h2>
 <p>以下仍未上線的項目保留原優先度；狀態標示為開發中或待實機驗證。列入清單不表示已完成驗收。</p>
 <h3 id="_23">業主提過的選配功能</h3>
-<p>Cardboard 左右分屏已列於 Roadmap 的正式站上線項目。頭戴裝置相容性與完整操作仍需實機驗收。</p>
+<p>Cardboard 左右分屏已列於 Roadmap 的正式站上線項目。頭戴裝置相容性與完整操作仍需實機驗收；可用<a href="https://github.com/mtt001/home3d/blob/fd1075e/tools/xr-field-notes.html">離線現場驗收表</a>記錄，頭顯項目目前保持未測。</p>
 <h3 id="_24">技術項目</h3>
 <div class="table-scroll"><table>
 <thead>
@@ -1044,6 +1065,14 @@ if (mode === 'walk') {
 <td>家具微調的拖曳門檻與依鏡頭方向移動計算。</td>
 </tr>
 <tr>
+<td><code>docs/furniture_catalog_search.js</code></td>
+<td>家具目錄即時搜尋、清除與無結果提示。</td>
+</tr>
+<tr>
+<td><code>docs/furniture_history.js</code></td>
+<td>家具版面最多 50 步復原／重做與鍵盤快捷鍵。</td>
+</tr>
+<tr>
 <td><code>docs/quick_start.js</code>、<code>docs/quick_start.css</code></td>
 <td>iPad 新手引導、重看條件與引導版面；只在略過或完成時記錄已看。</td>
 </tr>
@@ -1106,6 +1135,10 @@ if (mode === 'walk') {
 <tr>
 <td><code>docs/xr_gyro.js</code></td>
 <td>手機方向感測權限、陀螺儀視角控制與校正。</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mtt001/home3d/blob/fd1075e/tools/xr-field-notes.html"><code>tools/xr-field-notes.html</code></a></td>
+<td>離線 WebXR 驗收表；本機草稿儲存／載入及 Markdown 報告下載。頭顯實測結果仍為未測。</td>
 </tr>
 <tr>
 <td><code>docs/fpv.js</code></td>
