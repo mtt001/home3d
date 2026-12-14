@@ -22,6 +22,8 @@ const host = {append(element) { element.isConnected = true; this.root = element;
 const events = createEvents({host, M:{}, getDogBrain:() => null});
 events.setActive(true);
 events.update({x:0,y:0}, 0, 0);
+assert.equal(events.canDogView(), true, 'dog view should be exposed to the HUD while available');
+assert.equal(events.canWatchTV(), false, 'TV quick action stays unavailable until near the screen');
 const dogButton = host.root.querySelector('.dog-view');
 const postureButton = host.root.querySelector('.posture');
 assert.equal(events.height(), 160, 'standing first-person height remains 160 cm');

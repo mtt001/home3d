@@ -17,10 +17,39 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let route = [], autoSeat = null, marker = null, walkPhase = 0, footAudio = null, footOn = false;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const mobileStageStyle = document.createElement('style');
-  mobileStageStyle.textContent = `@media (orientation:landscape) and (max-height:600px) and (max-width:900px) and (any-pointer:coarse) {
-    .fpv-stage-phone-landscape { position:fixed !important; inset:0 !important; width:100% !important; height:100vh !important; height:100dvh !important; z-index:60 !important; box-sizing:border-box !important; }
-    .fpv-stage-phone-landscape > canvas { display:block; width:100% !important; height:100% !important; }
+  mobileStageStyle.textContent = `@media (any-pointer:coarse) {
+    .fpv-stage-touch-fullscreen { position:fixed !important; inset:0 !important; width:100% !important; height:100vh !important; height:100dvh !important; z-index:60 !important; box-sizing:border-box !important; }
+    .fpv-stage-touch-fullscreen > canvas { display:block; width:100% !important; height:100% !important; }
   }`;
+  let fullscreenRequested = false, fullscreenEntered = false, fullscreenRequestId = 0;
+  const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+  function exitFullscreen() {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    try { const result = exit?.call(document); result?.catch?.(() => {}); } catch {}
+  }
+  function onFullscreenChange() {
+    if (!active || !fullscreenRequested) return;
+    if (fullscreenElement() === host) fullscreenEntered = true;
+    else if (fullscreenEntered) setActive(false);
+  }
+  function requestTouchFullscreen() {
+    if (!matchMedia('(any-pointer: coarse)').matches) return true;
+    const request = host.requestFullscreen || host.webkitRequestFullscreen;
+    if (!request) return true;
+    fullscreenRequested = true; fullscreenEntered = false;
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    const requestId = ++fullscreenRequestId;
+    try {
+      const result = request.call(host);
+      if (result?.then) result.then(() => {
+        if (requestId !== fullscreenRequestId) { if (fullscreenElement() === host) exitFullscreen(); return; }
+        if (fullscreenElement() === host) fullscreenEntered = true;
+        else if (active) setActive(false);
+      }, () => { if (requestId === fullscreenRequestId && active) setActive(false); });
+      return true;
+    } catch { setActive(false); return false; }
+  }
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   raycaster.camera = camera;
   const rooms = M.rooms || [], tatami = rooms.find(room => /和室/.test(room.name || ''));
@@ -101,7 +130,10 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     posture:() => host.querySelector('.fpv-events .posture')?.click(),
     avatar:() => host.querySelector('.fpv-events .avatar')?.click(),
     footstep:() => host.querySelector('.fpv-input .footstep')?.click(),
-    exit:() => setActive(false)
+    exit:() => setActive(false),
+    dog:() => events.toggleDogView(),
+    tv:() => events.toggleTV(),
+    toon:() => document.getElementById('btoon')?.click()
   })});
   let mode2EyeOffset = 0;
 
@@ -189,11 +221,11 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     next = !!next;
     if (next === active) return active;
     if (next) {
-      host.classList.add('fpv-stage-phone-landscape');
+      host.classList.add('fpv-stage-touch-fullscreen');
       document.head.append(mobileStageStyle);
       nav.refresh();
       point = nav.spawn();
-      if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) { host.classList.remove('fpv-stage-phone-landscape'); mobileStageStyle.remove(); return false; }
+      if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) { host.classList.remove('fpv-stage-touch-fullscreen'); mobileStageStyle.remove(); return false; }
       saved = {
         position:camera.position.clone(), quaternion:camera.quaternion.clone(), up:camera.up.clone(),
         target:controls.target.clone(), enabled:controls.enabled, autoRotate:controls.autoRotate,
@@ -221,10 +253,16 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       aim();
       camera.position.set(point.x - cx, 160, point.y - cy);
       onActiveChange(true);
-      return true;
+      return requestTouchFullscreen() && active;
     }
+    const wasFullscreen = fullscreenElement() === host;
+    ++fullscreenRequestId;
+    document.removeEventListener('fullscreenchange', onFullscreenChange);
+    document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+    fullscreenRequested = fullscreenEntered = false;
     active = false; input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); hud.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
-    host.classList.remove('fpv-stage-phone-landscape'); mobileStageStyle.remove();
+    host.classList.remove('fpv-stage-touch-fullscreen'); mobileStageStyle.remove();
+    if (wasFullscreen) exitFullscreen();
     avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
     if (footAudio) { footAudio.ctx.close(); footAudio = null; }
     if (saved) {
@@ -294,7 +332,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     aim();
     const bob = walking && !reducedMotion.matches ? Math.sin((walkPhase += dt * 10)) * 1.5 : 0;
     const cameraY = events.height() + mode2EyeOffset + bob;
-    hud.update({height:cameraY, crouched:events.isCrouched(), walking});
+    const roomName = rooms.find(room => inRoom(point.x + cx, point.y + cy, room))?.name || '室內';
+    hud.update({height:cameraY, crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV()});
     if (events.avatarEnabled()) {
       const seated = events.isSeated();
       const furnitureSeated = events.isFurnitureSeated();

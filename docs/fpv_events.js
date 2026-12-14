@@ -138,6 +138,9 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     dogViewButton.setAttribute('aria-pressed', String(dogView));
     dogViewButton.textContent = dogView ? '🐕 還原視角' : '🐕 狗狗視角';
   }
+  function canDogView() { return active && avatarButton.getAttribute('aria-pressed') !== 'true' && !mode && !seated; }
+  function canWatchTV() { const found = lastPoint && nearest(lastPoint, tvs(), f => f); return !!lastPoint && (mode === 'tv' || !!found && found.distance <= 240); }
+  function toggleTV() { if (lastPoint) setMode('tv', lastPoint); }
   dogViewButton.addEventListener('click', () => setDogView(!dogView));
   function reset() { restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; hint.hidden = true; clearTimeout(hintTimer); posture.hidden=false; crouched = false; setDogView(false); orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; syncDogViewButton(); onAvatarToggle?.(false); }
   function setActive(value) {
@@ -192,5 +195,5 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     for (const id of chased) if (!nearby.has(id)) brain.clearChaseTarget?.(id) ?? brain.setChaseTarget?.(id,null);
     chased = nearby;
   }
-  return { update, reset, setActive, setAvatarEnabled, offerSeat, sit, showHint, clearSeatCandidate:() => { seatCandidate=null; seatButton.hidden=true; }, height:() => dogView ? 30 : seated ? seated.height + 90 : crouched ? 100 : 160, seatOffset:() => seated?.seatOffset || 0, seatSafePoint:() => seated ? {x:seated.safeX,y:seated.safeY} : null, seatItemId:() => seated?.item?.id, manual, isCrouched:() => crouched, isSeated:() => !!seated || mode === 'tv', isFurnitureSeated:() => !!seated, avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true', dogViewEnabled:() => dogView };
+  return { update, reset, setActive, setAvatarEnabled, toggleDogView:() => { if (canDogView()) setDogView(!dogView); }, canDogView, toggleTV, canWatchTV, offerSeat, sit, showHint, clearSeatCandidate:() => { seatCandidate=null; seatButton.hidden=true; }, height:() => dogView ? 30 : seated ? seated.height + 90 : crouched ? 100 : 160, seatOffset:() => seated?.seatOffset || 0, seatSafePoint:() => seated ? {x:seated.safeX,y:seated.safeY} : null, seatItemId:() => seated?.item?.id, manual, isCrouched:() => crouched, isSeated:() => !!seated || mode === 'tv', isFurnitureSeated:() => !!seated, avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true', dogViewEnabled:() => dogView };
 }
