@@ -205,6 +205,7 @@ import {buildOffice} from './office.js';
 import {buildTrees} from './trees.js';
 import {buildSite} from './site.js';
 import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from './r1_door.js';
+import {createWalkDoors} from './fpv_doors.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
@@ -1371,6 +1372,7 @@ const shojiMat = new THREE.MeshLambertMaterial({color:'#b5652b'}), cabMat = new 
 const darkMat = new THREE.MeshLambertMaterial({color:'#222'}), woodPanelMat = new THREE.MeshLambertMaterial({color:'#c98a4b'});
 const scalable = [];   // built-ins that shrink with the wall-height slider
 const heightClippedPanels = [];
+const walkDoorRegistrations = [];
 function seg(o) {
   const dx = o.x1-o.x0, dy = o.y1-o.y0, L = Math.hypot(dx, dy), ux = dx/L, uy = dy/L;
   return {L, ux, uy, nx:-uy, ny:ux, ang:-Math.atan2(dy, dx)};
@@ -1456,6 +1458,14 @@ for (const o of OPEN) {
       for (const y of [-leafH*0.34,0,leafH*0.34]) { const hinge=new THREE.Mesh(new THREE.BoxGeometry(5,8,5),new THREE.MeshLambertMaterial({color:'#818b90'})); hinge.position.set(-w/2+1,y,2.6); leaf.add(hinge); }
       piece(g.L, 3, o.t+8, metal, mx, my, 1.5, g.ang);             // low aluminum threshold
     }
+    // Pivot the active leaf and its hardware at the hinge; the jamb remains fixed.
+    if (o.style !== 'entry') {
+      const hingeX=(o.hinge === 'end' ? o.x1 : o.x0)-cx, hingeZ=-((o.hinge === 'end' ? o.y1 : o.y0)-cy);
+      const openYaw=leaf.rotation.y, closedYaw=-Math.atan2(dy,dx), pivot=new THREE.Group();
+      pivot.position.set(hingeX,0,hingeZ); pivot.rotation.y=openYaw; openRoot.add(pivot); openRoot.remove(leaf);
+      leaf.position.set(w/2,0,0); leaf.rotation.y=0; pivot.add(leaf);
+      walkDoorRegistrations.push({x:mx,y:my,initial:1,apply:a=>{pivot.rotation.y=closedYaw+(openYaw-closedYaw)*a;}});
+    }
     // frame posts
     const jambMat = o.style === 'aluminum' ? new THREE.MeshLambertMaterial({color:'#9ba5aa'}) : frameMat;
     for (const [px, py] of [[o.x0, o.y0], [o.x1, o.y1]]) piece(4, o.top, o.t+2, jambMat, px, py, o.top/2, g.ang);
@@ -1483,18 +1493,23 @@ for (const o of OPEN) {
     const panelSet = (x0, len, n, y0, y1, style, depthOff, slid = [], kick = 0) => {   // n sliding panels on two tracks between heights y0..y1
       const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? frostMat : style === 'wood' ? woodPanelMat : paperMat, wood = style === 'glass' ? leafMat : shojiMat;
       for (let i = 0; i < n; i++) {
+        const movable=(o.name==='和室障子拉門' && i===1)||(o.name==='廚房拉門（一固定一活動）' && i===1);
+        const panelGroup=movable?new THREE.Group():grp;
+        if(movable) { panelGroup.position.x=x0+len/n*(i+0.5-(slid.includes(i)?0.96:0)); grp.add(panelGroup); }
+        const addPanel=(a,b,c,d,e,f,g)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),d);m.position.set(e,f,g);m.castShadow=true;panelGroup.add(m);return m;};
         const px = x0 + len/n*(i+0.5-(slid.includes(i) ? 0.96 : 0)), pz = depthOff + (i % 2 ? 2.5 : -2.5);
-        add(pw-2, ph-4, 1, face, px, y0+ph/2, pz);
-        if (y0 === 0 && style === 'shoji' && kick === 0) add(pw-2, 22, 2, shojiMat, px, 11, pz);   // default kick rail
+        addPanel(pw-2, ph-4, 1, face, movable?0:px, y0+ph/2, pz);
+        if (y0 === 0 && style === 'shoji' && kick === 0) addPanel(pw-2, 22, 2, shojiMat, movable?0:px, 11, pz);
         if (kick > 0 && style === 'shoji') {
-          add(pw-6, kick-2, 1.5, woodPanelMat, px, y0+kick/2, pz+1);
-          for (const yy of [6, 13, kick-2]) add(pw-3, 1.5, 2, shojiMat, px, y0+yy, pz+1.5);
+          addPanel(pw-6, kick-2, 1.5, woodPanelMat, movable?0:px, y0+kick/2, pz+1);
+          for (const yy of [6, 13, kick-2]) addPanel(pw-3, 1.5, 2, shojiMat, movable?0:px, y0+yy, pz+1.5);
         }
-        for (const sx of [-1, 1]) add(3, ph, 3, wood, px+sx*(pw/2-1.5), y0+ph/2, pz);
-        for (const sy of [0, 1]) add(pw, 3, 3, wood, px, y0+1.5+sy*(ph-3), pz);
+        for (const sx of [-1, 1]) addPanel(3, ph, 3, wood, (movable?0:px)+sx*(pw/2-1.5), y0+ph/2, pz);
+        for (const sy of [0, 1]) addPanel(pw, 3, 3, wood, movable?0:px, y0+1.5+sy*(ph-3), pz);
         const nv = style === 'glass' ? 1 : style === 'wood' ? 0 : 2, nh = style === 'glass' ? 3 : style === 'wood' ? 1 : Math.max(2, Math.round(ph/45));
-        for (let k = 1; k <= nv; k++) add(1.5, ph, 2, wood, px-pw/2+pw*k/(nv+1), y0+ph/2, pz);
-        for (let k = 1; k <= nh; k++) add(pw, 1.5, 2, wood, px, y0+ph*k/(nh+1), pz);
+        for (let k = 1; k <= nv; k++) addPanel(1.5, ph, 2, wood, (movable?0:px)-pw/2+pw*k/(nv+1), y0+ph/2, pz);
+        for (let k = 1; k <= nh; k++) addPanel(pw, 1.5, 2, wood, movable?0:px, y0+ph*k/(nh+1), pz);
+        if(movable) { const base=panelGroup.position.x; walkDoorRegistrations.push({x:mx,y:my,initial:0,apply:a=>{panelGroup.position.x=base-(o.name==='和室障子拉門'?pw*.9:pw*.8)*a;}}); }
       }
     };
     if (o.type === 'slide') {
@@ -1679,6 +1694,9 @@ for (const o of OPEN) {
 }
 const bedroom1DoorGroup = new THREE.Group(); openRoot.add(bedroom1DoorGroup);
 buildBedroom1Door(THREE, bedroom1DoorGroup, cx, cy, OPEN.find(o => o.style === 'bedroom1'), M.wallHeight);
+const bedroom1Opening=OPEN.find(o=>o.style==='bedroom1');
+if(bedroom1Opening) walkDoorRegistrations.push({x:(bedroom1Opening.x0+bedroom1Opening.x1)/2,y:(bedroom1Opening.y0+bedroom1Opening.y1)/2,initial:1,apply:a=>{bedroom1DoorGroup.userData.walkDoor?.(a);}});
+const walkDoors=createWalkDoors(walkDoorRegistrations);
 // Exterior view from the living-room window. Coordinates share the apartment's cm-scale plan.
 function addLivingStreetView() {
   const o = OPEN.find(x => x.name === '客廳臨街窗'); if (!o) return;

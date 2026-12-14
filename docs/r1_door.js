@@ -44,6 +44,7 @@ export function buildBedroom1Door(THREE, scene, cx, cy, opening, wallHeight) {
   for(const side of [-1,1]) { const knob=new THREE.Mesh(new THREE.SphereGeometry(2.3,10,8),hardware);knob.position.set(-length+8,0,side*3);leafGroup.add(knob); }
   // Turn the leaf from its closed span to open parallel with the east wall.
   leafGroup.position.set(hx-cx,top/2,hy-cy); leafGroup.rotation.y=-Math.PI/2;
+  scene.userData.walkDoor = amount => { leafGroup.rotation.y = -Math.PI/2*amount; };
   scene.add(leafGroup);
   // Small switch on the west return face.
   add(2,12,7,mat('#e7e4dc'),247.5,112,254); add(1,7,2,hardware,246.8,112,254);
