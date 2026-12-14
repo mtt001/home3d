@@ -13,7 +13,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   };
 
   // Keep the GLB's modeled clothing; only adjust its existing materials.
-  material('Shirt')?.color.set(0xb8d2df);
+  material('Shirt')?.color.set(0xd9e0df);
   material('Pants')?.color.set(0x74797c);
   material('Socks')?.color.set(0x303438);
 
@@ -32,10 +32,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.clone().normalize());
     mesh.scale.y = delta.length();
   };
-  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xb8d2df, roughness: 0.92 });
+  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xd9e0df, roughness: 0.92 });
   const cuffMaterial = new THREE.MeshStandardMaterial({ color: 0xd8dde0, roughness: 0.9 });
   const capMaterial = new THREE.MeshStandardMaterial({ color: 0xe5e5e1, roughness: 0.88 });
   const billMaterial = new THREE.MeshStandardMaterial({ color: 0x858a8d, roughness: 0.9 });
+  const pocketMaterial = new THREE.MeshStandardMaterial({ color: 0xe6e9e7, roughness: 0.94 });
 
   // Fit each sleeve to the real joint-to-joint bind-pose vector. The mesh is
   // parented to that limb, so animation carries the sleeve and cuff with it.
@@ -64,6 +65,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
         cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
       }
     }
+  }
+
+  // A small, flat work-shirt pocket sits on the upper torso. Its muted flap
+  // keeps the person recognizable without adding realistic facial detail.
+  const chest = bone(/^(?:spine|spine1|abdomen)$/i);
+  if (chest) {
+    const pocket = add(chest, new THREE.BoxGeometry(0.105, 0.12, 0.012), sleeveMaterial, 'shirt-pocket');
+    if (pocket) pocket.position.set(-0.08, 0.045, 0.065);
+    const flap = add(chest, new THREE.BoxGeometry(0.105, 0.027, 0.014), pocketMaterial, 'shirt-pocket-flap');
+    if (flap) flap.position.set(-0.08, 0.098, 0.067);
   }
 
   // Recolor the real GLB skin surface from its skinning weights, so trousers
@@ -138,6 +149,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   // broad hemisphere above it; the brim projects toward the +Z face.
   const head = bone(/^head$/i);
   if (head) {
+    const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x302823, roughness: 0.84 });
+    for (const side of [-1, 1]) {
+      const eye = add(head, new THREE.SphereGeometry(0.018, 10, 8), eyeMaterial, `simple-eye-${side}`);
+      if (eye) eye.position.set(side * 0.045, 0.015, 0.12);
+    }
     const crown = add(head, new THREE.SphereGeometry(0.27, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), capMaterial, 'cap-crown');
     if (crown) {
       crown.scale.set(1.15, 0.782, 1.15);
