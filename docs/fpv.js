@@ -291,12 +291,18 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     fullscreenRequested = fullscreenEntered = false;
-    active = false; targetName = ''; targetRefresh = 0; guide.setActive(false); input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); hud.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
-    cardboard?.setActive(false);
+    active = false; targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
+    // Each teardown step is isolated: one failing module must never trap the user in FPV.
+    const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
+    safe('cardboard', () => cardboard?.setActive(false));
+    safe('guide', () => guide.setActive(false)); safe('input', () => input.setActive(false)); safe('gyro', () => gyro.setActive(false));
+    safe('events', () => events.setActive(false)); safe('miniMap', () => miniMap.setActive(false)); safe('hud', () => hud.setActive(false));
+    safe('doors', () => walkDoors?.reset());
+    safe('marker', () => { if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; } });
     host.classList.remove('fpv-stage-touch-fullscreen'); mobileStageStyle.remove();
     if (wasFullscreen) exitFullscreen();
     avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
-    if (footAudio) { footAudio.ctx.close(); footAudio = null; }
+    if (footAudio) { try { footAudio.ctx.close()?.catch?.(() => {}); } catch {} footAudio = null; }
     if (saved) {
       camera.position.copy(saved.position);
       camera.up.copy(saved.up);

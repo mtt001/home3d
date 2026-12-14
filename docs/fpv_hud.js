@@ -43,7 +43,18 @@ export function createHUD({ host, getActions = () => ({}) }) {
   function pointerStart(event) { heldPointers.add(event.pointerId); wake(); }
   function pointerEnd(event) { heldPointers.delete(event.pointerId); if (!heldPointers.size) wake(); }
   root.addEventListener('pointerdown', e => { e.stopPropagation(); wake(); });
-  root.addEventListener('click', e => { const button = e.target.closest('[data-action]'); if (!button) return; e.stopPropagation(); getActions()?.[button.dataset.action]?.(); wake(); });
+  let lastTouchFire = 0;
+  function fire(e) {
+    const button = e.target.closest?.('[data-action]'); if (!button || button.disabled) return;
+    e.stopPropagation();
+    if (e.type === 'click' && performance.now() - lastTouchFire < 700) return;
+    if (e.type === 'pointerup') { lastTouchFire = performance.now(); e.preventDefault(); }
+    try { getActions()?.[button.dataset.action]?.(); } catch (error) { console.error('FPV HUD action failed', button.dataset.action, error); }
+    wake();
+  }
+  // iPad: fire on touch release so a swallowed synthetic click can never block 退出.
+  root.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') fire(e); });
+  root.addEventListener('click', fire);
   function setActive(value) {
     active = !!value; root.hidden = !active; clearTimeout(timer);
     if (active) { if (!root.isConnected) host.append(root); root.classList.remove('sleep'); host.classList.remove('fpv-hud-sleep'); heldPointers.clear(); wake(); host.addEventListener('pointerdown', pointerStart, true); host.addEventListener('pointerup', pointerEnd, true); host.addEventListener('pointercancel', pointerEnd, true); host.addEventListener('keydown', wake, true); }
