@@ -3,6 +3,7 @@ import { createInput } from './fpv_input.js';
 import { findPath } from './fpv_path.js';
 import { createEvents } from './fpv_events.js';
 import { createMiniMap } from './fpv_map.js';
+import { createAvatar } from './avatar_rig.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -35,7 +36,21 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
   const miniMap = createMiniMap({host, M});
-  const events = createEvents({host, M, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => {
+  const avatar = createAvatar({THREE, scene, onError:error => console.warn('FPV avatar unavailable', error)});
+  let avatarLoaded = false;
+  const occlusionRay = new THREE.Raycaster();
+  const faded = new Map();
+  const isAvatarObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent === avatar.root || parent.userData?.isAvatar) return true; return false; };
+  function restoreOcclusion() { for (const [material, state] of faded) { material.opacity = state.opacity; material.transparent = state.transparent; material.depthWrite = state.depthWrite; material.needsUpdate = true; } faded.clear(); }
+  function fadeCameraOccluder(from, to) {
+    restoreOcclusion(); occlusionRay.set(from, to.clone().sub(from).normalize()); occlusionRay.far = from.distanceTo(to);
+    for (const hit of occlusionRay.intersectObjects(scene.children, true)) {
+      if (isAvatarObject(hit.object)) continue;
+      const materials = Array.isArray(hit.object.material) ? hit.object.material : [hit.object.material];
+      for (const material of materials) if (material && !faded.has(material)) { faded.set(material, {opacity:material.opacity, transparent:material.transparent, depthWrite:material.depthWrite}); material.transparent = true; material.opacity = Math.min(material.opacity, .18); material.depthWrite = false; material.needsUpdate = true; }
+    }
+  }
+  const events = createEvents({host, M, onAvatarToggle:enabled => { if (enabled && !avatarLoaded) { avatarLoaded = true; avatar.load().catch(error => console.warn('FPV avatar load failed', error)); } if (!enabled) { avatar.hide(); restoreOcclusion(); } }, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => {
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? clamp(1.22 * camera.aspect, 1, 2.6) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
@@ -106,7 +121,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         fov:camera.fov, near:camera.near, zoom:camera.zoom, rotationOrder:camera.rotation.order
       };
       yaw = point.yaw || 0; pitch = 0;
-      route = []; walkPhase = 0;
+      route = []; walkPhase = 0; avatar.hide(); restoreOcclusion();
       if (!marker) {
         marker = new THREE.Mesh(new THREE.RingGeometry(9, 13, 32), new THREE.MeshBasicMaterial({color:0x7ce8ff, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false}));
         marker.rotation.x = -Math.PI / 2; marker.position.y = 1.5; marker.visible = false; marker.renderOrder = 10;
@@ -127,7 +142,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       return true;
     }
     input.setActive(false); events.setActive(false); miniMap.setActive(false); walkDoors?.reset(); route = []; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
-    footOn = false; input.setFootstepEnabled(false);
+    avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
     if (footAudio) { footAudio.ctx.close(); footAudio = null; }
     active = false;
     if (saved) {
@@ -177,7 +192,17 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
     aim();
     const bob = walking && !reducedMotion.matches ? Math.sin((walkPhase += dt * 10)) * 1.5 : 0;
-    camera.position.set(point.x - cx, events.height() + bob, point.y - cy);
+    const cameraY = events.height() + bob;
+    if (events.avatarEnabled()) {
+      const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
+      avatar.update({x:point.x,y:events.height(),z:point.y,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),visible:true,dt});
+      const desired = new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, cameraY + 65, point.y - cy + Math.cos(yaw) * 250);
+      const direction = desired.clone().sub(avatarPosition).normalize();
+      occlusionRay.set(avatarPosition, direction); occlusionRay.far = 260;
+      const obstruction = occlusionRay.intersectObjects(scene.children, true).find(hit => !isAvatarObject(hit.object));
+      if (obstruction) desired.copy(avatarPosition).addScaledVector(direction, Math.max(35, obstruction.distance - 15));
+      camera.position.copy(desired); fadeCameraOccluder(avatarPosition, desired);
+    } else { camera.position.set(point.x - cx, cameraY, point.y - cy); restoreOcclusion(); }
     if (walking) footstep(performance.now());
     if (marker?.visible && !reducedMotion.matches) { const pulse = 1 + Math.sin(performance.now() / 180) * .08; marker.scale.setScalar(pulse); }
   }
