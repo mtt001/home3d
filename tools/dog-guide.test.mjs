@@ -6,7 +6,7 @@ const brainSource=await readFile(new URL('../docs/dog_brain.js',import.meta.url)
 const {makeDogBrain}=await import(`data:text/javascript;base64,${Buffer.from(brainSource).toString('base64')}`);
 class Element{constructor(){this.children=[];this.listeners={};this.attributes={};this.hidden=false;this.textContent='';}set innerHTML(_){this.nodes=new Map(['.dogs','.rooms','[data-status]','.cancel','.toggle','.guide-body'].map(k=>[k,new Element()]));}querySelector(k){return this.nodes.get(k);}setAttribute(k,v){this.attributes[k]=v;}addEventListener(k,f){this.listeners[k]=f;}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;}click(){this.listeners.click?.({});}}
 globalThis.document={createElement:()=>new Element()};
-const host=new Element(),dog={id:'dog-1',name:'瑪吉',category:'dog',x:400,y:100},room={name:'客廳',points:[[900,900],[1100,900],[1100,1100],[900,1100]]};
+const host=new Element(),dog={id:'dog-1',name:'麻吉',category:'dog',x:400,y:100},room={name:'客廳',points:[[900,900],[1100,900],[1100,1100],[900,1100]]};
 let player={x:120,y:100};const brain={poses:[{id:dog.id,x:400,y:100,heading:0}],paused:[],routes:[],progress:[],pauseDog(id){this.paused.push(id);},resumeDog(id){this.paused.push(`resume:${id}`);},setGuideRoute(id,route){this.routes.push({id,route});},setGuideProgress(id,p){this.progress.push({id,p});}};
 let callbacks=[],cancelled=0;
 const guide=createDogGuide({host,model:{rooms:[room]},nav:{free:()=>true},getPlayer:()=>player,getFurniture:()=>[dog],getDogBrain:()=>brain,

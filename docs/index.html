@@ -784,6 +784,8 @@ try {
     if (!old || !next || Math.abs(item.x-old[0])>0.01 || Math.abs(item.y-old[1])>0.01 || Math.abs((item.angle||0)-old[2])>0.01) continue;
     for (const key of ['x','y','w','d','h','elev','angle','name','load','style']) if (key in next) item[key] = next[key];
   }
+  // Owner 12/14: the dog is 麻吉 (was misspelled 瑪吉); rename it in saved layouts too.
+  for (const item of items) if (typeof item.name === 'string' && item.name.includes('瑪吉')) item.name = item.name.replaceAll('瑪吉', '麻吉');
   const gateDefault = calibrated.get('狗食-1');
   for (const item of items) {
     if (item.id !== '狗食-1' || !gateDefault || Math.abs(item.x-510)>0.01 || Math.abs(item.y-470)>0.01 ||
@@ -1309,7 +1311,7 @@ function makeFurniture(f) {
     for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(2, h-2, 2, '#1c1d21', sx*(w/2-3), (h-2)/2, sz*(d/2-3)));
     const bt = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 14, 12), new THREE.MeshLambertMaterial({color:'#f5f5f5'})); bt.position.set(-w*0.25, h+7, 0); g.add(bt);
     g.add(box(5, 2, 5, '#e65100', -w*0.25, h+15, 0)); g.add(box(w*0.4, 5, d*0.6, '#cfd8dc', w*0.15, h+2.5, 0));
-  } else if (f.category === 'dog') {            // small white terrier with brown patches (瑪吉 / 沙拉); head at -z
+  } else if (f.category === 'dog') {            // small white terrier with brown patches (麻吉 / 沙拉); head at -z
     const wt = '#f7f4ee', br = f.coat === 'tan' ? '#c8955a' : '#8a5a33';
     const sh = (r, col, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), new THREE.MeshLambertMaterial({color:col})); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); return m; };
     sh(w/2, wt, 0, h*0.55, 0.05*d, 1, 0.9, d/w*0.9);                                 // body

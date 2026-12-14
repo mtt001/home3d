@@ -191,7 +191,7 @@ KITCHEN += [  # 臥室1 (photos 36-43): room x 0-330, y 0-280; door at the east 
     {"id": "玄關-4", "category": "shoecab", "name": "鞋櫃", "x": 846, "y": 590, "w": 95, "d": 45, "h": 105, "angle": R1},
     {"id": "玄關-5", "category": "storebox", "name": "白色收納箱（鞋櫃上）", "x": 850, "y": 612, "w": 48, "d": 34, "h": 40, "elev": 105, "angle": R1},
     # the two dogs in the living room (owner 12/13)
-    {"id": "狗-1", "category": "dog", "name": "瑪吉", "coat": "brown", "x": 770, "y": 255, "w": 24, "d": 58, "h": 42, "angle": 2.4},
+    {"id": "狗-1", "category": "dog", "name": "麻吉", "coat": "brown", "x": 770, "y": 255, "w": 24, "d": 58, "h": 42, "angle": 2.4},
     {"id": "狗-2", "category": "dog", "name": "沙拉", "coat": "tan", "x": 835, "y": 300, "w": 23, "d": 55, "h": 40, "angle": -2.6},
     # living room (photos 1, 03, 11, 23) — replace the scanned boxes 客廳掃描-2/-6/-7/-11, same spots and angles
     {"id": "客廳-1", "category": "armchair", "name": "扶手椅（格子被）", "x": 785, "y": 100, "w": 71, "d": 77, "h": 80, "angle": 0.73},
