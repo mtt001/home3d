@@ -60,13 +60,15 @@ export function createHUD({ host, getActions = () => ({}) }) {
     if (active) { if (!root.isConnected) host.append(root); root.classList.remove('sleep'); host.classList.remove('fpv-hud-sleep'); heldPointers.clear(); wake(); host.addEventListener('pointerdown', pointerStart, true); host.addEventListener('pointerup', pointerEnd, true); host.addEventListener('pointercancel', pointerEnd, true); host.addEventListener('keydown', wake, true); }
     else { host.removeEventListener('pointerdown', pointerStart, true); host.removeEventListener('pointerup', pointerEnd, true); host.removeEventListener('pointercancel', pointerEnd, true); host.removeEventListener('keydown', wake, true); host.classList.remove('fpv-hud-sleep'); heldPointers.clear(); root.remove(); }
   }
-  function update({height = 160, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = ''} = {}) {
-    status.textContent = `${roomName || '室內'} · ${crouched ? '蹲下' : Math.round(height) + 'cm'} · ${walking ? '移動' : '待命'}`;
+  function update({height = 160, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = ''} = {}) {
+    status.textContent = arrived ? `抵達 ${arrived}` : `${roomName || '室內'} · ${crouched ? '蹲下' : Math.round(height) + 'cm'} · ${walking || navigating ? '移動' : '待命'}`;
+    if (navigating || arrived) wake();
     target.textContent = targetName;
     target.hidden = !targetName;
     root.querySelector('[data-action="dog"]').disabled = !dogAvailable;
     root.querySelector('[data-action="tv"]').disabled = !tvAvailable;
   }
+  function setTarget(name = '') { target.textContent = name; target.hidden = !name; if (name) wake(); }
   host.append(root); root.hidden = true;
-  return { setActive, update, wake };
+  return { setActive, update, wake, setTarget };
 }

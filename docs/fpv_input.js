@@ -59,7 +59,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     const k = e.key.toLowerCase();
     if (k === 'escape') { prevent(e); onExit?.(); return; }
     if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
-      prevent(e); keys.add(k); update(); if (forward || right) onManual?.();
+      prevent(e); keys.add(k); update(); onManual?.();
     }
   }
   function keyup(e) { keys.delete(e.key.toLowerCase()); update(); }
@@ -76,6 +76,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
       if (isJoy) joyId = e.pointerId; else lookJoyId = e.pointerId;
       const r = area.getBoundingClientRect(), center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       if (isJoy) joyCenter = center; else lookJoyCenter = center;
+      onManual?.();
       pointers.set(e.pointerId, { type: isJoy ? 'joy' : 'movejoy', x:e.clientX, y:e.clientY }); setJoy(e.clientX, e.clientY, isJoy); return;
     }
     if (!isJoy) { pointers.set(e.pointerId, { type: 'look', x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY }); }

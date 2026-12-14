@@ -5,6 +5,7 @@ import { findSeatPath } from './fpv_approach.js';
 import { createEvents } from './fpv_events.js';
 import { createDogGuide } from './dog_guide.js';
 import { createMiniMap } from './fpv_map.js';
+import { findMapPath } from './fpv_map_path.js';
 import { createAvatar } from './avatar_rig.js';
 import { isSeatFurniture, seatPose } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
@@ -17,7 +18,7 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, walkDoors, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
   const nav = createNav(M, getFurniture);
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
-  let route = [], autoSeat = null, marker = null, walkPhase = 0, footAudio = null, footOn = false;
+  let route = [], autoSeat = null, autoNavigate = null, arrivalTimer = 0, arrivalName = '', marker = null, walkPhase = 0, footAudio = null, footOn = false;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const mobileStageStyle = document.createElement('style');
   mobileStageStyle.textContent = touchCSS(`@media (any-pointer:coarse) {
@@ -60,6 +61,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let guide;
   const guideTarget = target => {
     if (!active || !point || !target) return;
+    cancelMapNavigation(); miniMap?.setRoute?.([]);
     const next = findPath(nav, point, target);
     route = next; autoSeat = null; if (marker) marker.visible = false;
     return next.length > 0 || Math.hypot(target.x - point.x, target.y - point.y) < 15;
@@ -74,26 +76,41 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     }
     return inside;
   };
+  const roomAt = (x, y) => rooms.find(room => inRoom(x, y, room))?.name?.replace(/[（(].*$/, '') || '室內';
+  function cancelMapNavigation() { autoNavigate = null; clearTimeout(arrivalTimer); arrivalTimer = 0; arrivalName = ''; mapTarget = ''; hud?.setTarget?.(''); }
   const input = createInput({
     canvas, host,
     onExit:() => setActive(false),
     onLook:(deltaYaw, deltaPitch) => {
+      cancelMapNavigation(); route = []; autoSeat = null; miniMap.setRoute?.([]); if (marker) marker.visible = false;
       yaw += deltaYaw;
       pitch = clamp(pitch + deltaPitch, -Math.PI * 0.42, Math.PI * 0.42);
       events.manual({yaw, pitch});
     },
-    onTap:(x, y) => { if (cardboard?.isActive()) return; guide.cancel(); route = []; autoSeat = null; if (marker) marker.visible = false; events.manual(); moveToScreen(x, y); },
-    onManual:() => { guide.cancel(); route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; },
+    onTap:(x, y) => { if (cardboard?.isActive()) return; cancelMapNavigation(); guide.cancel(); route = []; autoSeat = null; if (marker) marker.visible = false; miniMap.setRoute?.([]); events.manual(); moveToScreen(x, y); },
+    onManual:() => { cancelMapNavigation(); guide.cancel(); route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; miniMap.setRoute?.([]); },
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
   const gyro = createXRGyro({host, onLook:(deltaYaw, deltaPitch) => {
     if (!active) return;
+    cancelMapNavigation(); miniMap?.setRoute?.([]);
     yaw += deltaYaw;
     pitch = clamp(pitch + deltaPitch, -Math.PI * 0.42, Math.PI * 0.42);
     events.manual({yaw, pitch});
   }});
   gyro.setActive(false);
-  const miniMap = createMiniMap({host, M});
+  const miniMap = createMiniMap({host, M, onNavigate: target => {
+    if (!active || !point || !target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
+    guide.cancel(); autoSeat = null; events.manual(); clearTimeout(arrivalTimer); arrivalName = '';
+    const path = findMapPath(nav, point, target, M);
+    if (!path?.length) { route = []; autoNavigate = null; if (marker) marker.visible = false; miniMap.setRoute?.([]); return; }
+    route = path.map(p => ({x:p.x, y:p.y}));
+    autoNavigate = {goal: route[route.length - 1], delay: 2};
+    const destination = route[route.length - 1];
+    showMarker(destination.x - cx, destination.y - cy, inRoom(destination.x, destination.y, tatami) ? 19.5 : 1.5);
+    miniMap.setRoute?.([point, ...route]);
+    mapTarget = `前往 ${roomAt(destination.x, destination.y)}`; hud.setTarget?.(mapTarget);
+  }});
   const avatar = createAvatar({THREE, scene, onError:error => console.warn('FPV avatar unavailable', error)});
   let avatarLoaded = false;
   let displayAvatar = false, lastAvatarPoint = null;
@@ -101,7 +118,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   occlusionRay.camera = camera;
   const occlusionMeshes = [];
   const faded = new Map();
-  let targetRefresh = 0, targetName = '';
+  let targetRefresh = 0, targetName = '', mapTarget = '';
   const isAvatarObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent === avatar.root || parent.userData?.isAvatar) return true; return false; };
   const isVisibleObject = object => { for (let parent = object; parent; parent = parent.parent) if (!parent.visible || parent.isSprite) return false; return true; };
   const isExteriorObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent.userData?.isExterior || /outdoor|outside|garden|courtyard|exterior|庭園|庭院|戶外/i.test(parent.name || '')) return true; return false; };
@@ -149,7 +166,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let events;
   function handleAvatarLoadFailure(error) { avatarLoaded = false; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); displayAvatar = false; events?.setAvatarEnabled(false); onAvatarError(error); console.warn('FPV avatar load failed', error); }
   function loadAvatar() { if (avatarLoaded) return; avatarLoaded = true; avatar.load().then(() => onAvatarLoaded(avatar.root)).catch(handleAvatarLoadFailure); }
-  events = createEvents({host, M, onAvatarToggle:enabled => { gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); refreshOcclusionMeshes(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
+  events = createEvents({host, M, onAvatarToggle:enabled => { gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); refreshOcclusionMeshes(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
@@ -262,6 +279,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       };
       yaw = point.yaw || 0; pitch = 0;
       route = []; autoSeat = null; walkPhase = 0; avatar.hide(); restoreOcclusion();
+      cancelMapNavigation(); miniMap.setRoute?.([]);
       if (!marker) {
         marker = new THREE.Mesh(new THREE.RingGeometry(9, 13, 32), new THREE.MeshBasicMaterial({color:0x7ce8ff, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false}));
         marker.rotation.x = -Math.PI / 2; marker.position.y = 1.5; marker.visible = false; marker.renderOrder = 10;
@@ -294,6 +312,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     active = false; targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
     // Each teardown step is isolated: one failing module must never trap the user in FPV.
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
+    safe('navigation', () => { cancelMapNavigation(); miniMap.setRoute([]); });
     safe('cardboard', () => cardboard?.setActive(false));
     safe('guide', () => guide.setActive(false)); safe('input', () => input.setActive(false)); safe('gyro', () => gyro.setActive(false));
     safe('events', () => events.setActive(false)); safe('miniMap', () => miniMap.setActive(false)); safe('hud', () => hud.setActive(false));
@@ -333,7 +352,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const length = Math.hypot(forward, right);
     let walking = false;
     if (length > 0) {
-      guide.cancel();
+      cancelMapNavigation(); guide.cancel();
       autoSeat = null; route = []; if (marker) marker.visible = false;
       const f = forward / Math.max(1, length), r = right / Math.max(1, length);
       const distance = 150 * Math.min(0.1, Math.max(0, dt));
@@ -342,14 +361,26 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       const moved = nav.move(point, dx, dy);
       if (moved && nav.free(moved.x, moved.y) && Math.hypot(moved.x - point.x, moved.y - point.y) > 0.001) { point = moved; route = []; }
     }
-    if (!length && route.length) {
+    if (!length && autoNavigate?.delay > 0) autoNavigate.delay--;
+    if (!length && autoNavigate && autoNavigate.delay <= 0 && route.length) {
+      const next = route[0], targetYaw = Math.atan2(next.x - point.x, point.y - next.y);
+      const yawDelta = Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw));
+      yaw += yawDelta * (1 - Math.exp(-Math.max(0, dt) * 8));
+    }
+    if (!length && route.length && (!autoNavigate || autoNavigate.delay <= 0)) {
       let remaining = 150 * Math.min(.1, Math.max(0, dt));
       while (remaining > 0 && route.length) {
         const next = route[0], dx = next.x - point.x, dy = next.y - point.y, d = Math.hypot(dx, dy);
         if (d <= remaining + .01) { point = route.shift(); remaining -= d; }
         else { point = {x:point.x + dx / d * remaining, y:point.y + dy / d * remaining}; remaining = 0; }
       }
+      miniMap.setRoute?.(route.length ? [point, ...route] : []);
       if (!route.length && marker) marker.visible = false;
+      if (!route.length && autoNavigate) {
+        const arrived = autoNavigate.goal; autoNavigate = null;
+        arrivalName = roomAt(arrived.x, arrived.y); mapTarget = ''; hud.setTarget?.('');
+        clearTimeout(arrivalTimer); arrivalTimer = setTimeout(() => { arrivalName = ''; hud.wake(); }, 3200);
+      }
     }
     if (!length && autoSeat && route.length) {
       let lookX = point.x, lookY = point.y, lookAhead = 24;
@@ -373,7 +404,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     aim();
     const bob = walking && !reducedMotion.matches ? Math.sin((walkPhase += dt * 10)) * 1.5 : 0;
     const cameraY = events.height() + mode2EyeOffset + bob;
-    const roomName = rooms.find(room => inRoom(point.x, point.y, room))?.name?.replace(/[（(].*$/, '') || '室內';
+    const roomName = roomAt(point.x, point.y);
     targetRefresh += Math.max(0, dt);
     if (targetRefresh >= .12) {
       targetRefresh %= .12;
@@ -388,7 +419,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         isIgnored:object => object === marker || isAvatarObject(object) || isGardenRayObject(object) || !!object.userData?.label || !!object.userData?.isLabel
       });
     }
-    hud.update({height:cameraY, crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV(), targetName});
+    hud.update({height:cameraY, crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate, arrived:arrivalName});
     if (events.avatarEnabled()) {
       const seated = events.isSeated();
       const furnitureSeated = events.isFurnitureSeated();
