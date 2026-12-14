@@ -241,7 +241,7 @@ export function makeDogBrain(model, items) {
     if (!path.length) { const goalCell = nearestFree(point); if (goalCell) path = [goalCell]; }
     agent.goal = { ...point, face, state };
     agent.path = path; agent.pathIndex = 0; agent.state = state; agent.routeFailed = false;
-    agent.speedTarget = state === 'walk' ? 50 + agent.random() * 14 : state === 'chase' ? 68 + agent.random() * 10 : 0;
+    agent.speedTarget = state === 'walk' ? 50 + agent.random() * 14 : state === 'chase' ? (agent.guideTarget ? 170 : 68 + agent.random() * 10) : 0;
     return true;
   }
   function startCycle(agent, guaranteeWalk = false) {
@@ -312,6 +312,26 @@ export function makeDogBrain(model, items) {
     return true;
   }
   function clearGuideTarget(dogId) { return setGuideTarget(dogId, null); }
+  function findDogPath(dogId, target) {
+    const a=agents.find(x=>x.item.id===dogId); if(!a||!target)return [];
+    const start=nearestFree(a.item), path=findPath(a.item,target);
+    return start?[{x:a.item.x,y:a.item.y},...path.map(p=>({x:p.x,y:p.y}))]:[];
+  }
+  function pointOnGuide(a, distance) {
+    const r=a.guideRoute; if(!r?.length)return null;
+    for(let i=1;i<r.length;i++){const p=r[i-1],q=r[i],d=Math.hypot(q.x-p.x,q.y-p.y);if(distance<=d)return{x:p.x+(q.x-p.x)*distance/(d||1),y:p.y+(q.y-p.y)*distance/(d||1)};distance-=d;}
+    return {...r.at(-1)};
+  }
+  function setGuideRoute(dogId, route, progress=0) {
+    const a=agents.find(x=>x.item.id===dogId); if(!a)return false;
+    if(!Array.isArray(route)||!route.length){a.guideRoute=null;a.guideProgress=0;a.guideDistance=0;a.speed=0;a.speedTarget=0;return true;}
+    a.guideRoute=route.map(p=>({x:p.x,y:p.y}));
+    // Start from the closest projection so a dog joining the shared route never jumps.
+    let offset=0,best=Infinity,along=0;
+    for(let i=1;i<a.guideRoute.length;i++){const p=a.guideRoute[i-1],q=a.guideRoute[i],dx=q.x-p.x,dy=q.y-p.y,l=dx*dx+dy*dy,t=clamp(((a.item.x-p.x)*dx+(a.item.y-p.y)*dy)/(l||1),0,1),d=(a.item.x-p.x-dx*t)**2+(a.item.y-p.y-dy*t)**2;if(d<best){best=d;along=offset+Math.sqrt(l)*t;}offset+=Math.sqrt(l);}
+    a.guideDistance=along;a.guideProgress=Math.max(along,Number(progress)||0);a.guidePaused=true;a.guideTarget=null;a.chase=null;a.path=[];a.pathIndex=0;a.goal=null;a.speed=0;a.speedTarget=75;a.state='walk';a.until=Infinity;return true;
+  }
+  function setGuideProgress(dogId, progress) { const a=agents.find(x=>x.item.id===dogId);if(!a||!a.guideRoute)return false;a.guideProgress=Math.max(a.guideDistance,Number(progress)||0);return true; }
   function findRoomGoal(dogId, points) {
     const agent = agents.find(a => a.item.id === dogId);
     if (!agent || !Array.isArray(points) || points.length < 3 || !nav?.componentOf) return null;
@@ -379,6 +399,12 @@ export function makeDogBrain(model, items) {
     }
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
+      if(a.guideRoute){
+        const delta=Math.max(0,a.guideProgress-a.guideDistance),step=Math.min(delta,75*dt),target=pointOnGuide(a,a.guideDistance+step);
+        if(target&&step>0){const dx=target.x-a.item.x,dy=target.y-a.item.y,d=Math.hypot(dx,dy);if(d>0){a.item.angle=wrap(Math.atan2(dy,dx));a.item.x+=dx*Math.min(1,step/d);a.item.y+=dy*Math.min(1,step/d);}a.guideDistance+=step;a.phase=(a.phase+dt*75*.18)%TAU;}
+        a.speed=delta>0?75:0;a.state=delta>0?'walk':'idle';
+        pose.id=a.item.id;pose.x=a.item.x;pose.y=a.item.y;pose.heading=a.item.angle||0;pose.speed=a.speed;pose.state=a.state;pose.phase=a.phase;pose.role=null;continue;
+      }
       if (a.guidePaused) {
         pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
         pose.speed = 0; pose.state = 'idle'; pose.phase = a.phase; pose.role = null;
@@ -434,5 +460,5 @@ export function makeDogBrain(model, items) {
     return poses;
   }
 
-  return { update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+  return { update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

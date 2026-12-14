@@ -49,7 +49,11 @@ export function createNav(M, getFurniture = () => []) {
     const list = typeof getFurniture === 'function' ? getFurniture() : [];
     furniture = (Array.isArray(list) ? list : []).filter(furnitureBlocks).map(f => {
       const a = Number(f.angle) || 0, c = Math.cos(a), s = Math.sin(a);
-      return { x: f.x, y: f.y, c, s, hw: f.w / 2 + R, hd: f.d / 2 + R };
+      const inBayWindow = f.category === 'studydesk' && rooms.some(r => r.name === '凸窗' && insidePoly(f.x, f.y, r.points));
+      // Only the desk face toward bedroom 1 gets 9.5 cm of dog/person clearance.
+      // For this model's pi-radian desk angle, bedroom-side is local -y.
+      return { x: f.x, y: f.y, c, s, hw: f.w / 2 + R, hd: f.d / 2 + R,
+        frontSide: inBayWindow ? -1 : 0, frontInset: inBayWindow ? 3.5 : 0 };
     });
   }
   function free(x, y) {
@@ -62,7 +66,9 @@ export function createNav(M, getFurniture = () => []) {
     for (const f of furniture) {
       const dx = x - f.x, dy = y - f.y;
       const lx = dx * f.c + dy * f.s, ly = -dx * f.s + dy * f.c;
-      if (Math.abs(lx) < f.hw && Math.abs(ly) < f.hd) return false;
+      const minY = -f.hd + (f.frontSide === -1 ? f.frontInset : 0);
+      const maxY = f.hd - (f.frontSide === 1 ? f.frontInset : 0);
+      if (Math.abs(lx) < f.hw && ly > minY && ly < maxY) return false;
     }
     return true;
   }
