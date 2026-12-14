@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
@@ -143,7 +144,7 @@ if (THREE) {
     }
   });
 
-  test('rough coats read as white and 瑪吉 has no body spots', () => {
+  test('瑪吉 has two feathered body spots and 莎拉 geometry and materials stay unchanged', () => {
     const maggie=dogs.find(dog=>dog.id!=='狗-2'), sara=dogs.find(dog=>dog.id==='狗-2');
     assert.ok(maggie && sara, 'model should include 瑪吉 and 莎拉');
     for(const dog of [maggie,sara]) {
@@ -151,14 +152,28 @@ if (THREE) {
       const coat=root.getObjectByName('body-merged-sculpted-ribcage-waist-haunch-neck');
       assert.ok(coat?.isMesh, `${dog.name}: merged torso and fur should be present`);
       const {color}=coat.geometry.attributes;
-      let pale=0, dark=0;
+      let pale=0, dark=0, whiteAwayFromSpots=0;
+      const brownByRegion={rear:0,shoulder:0};
       for(let i=0;i<color.count;i++) {
         const r=color.getX(i),g=color.getY(i),b=color.getZ(i);
+        const x=coat.geometry.attributes.position.getX(i)/dog.d;
+        const z=coat.geometry.attributes.position.getZ(i)/(dog.w*.32);
         if(r>.62 && g>.58 && b>.52 && r<1.08) pale++;
         if(r>g*1.22 && g>b*1.12) dark++;
+        if(r>.78 && g>.72 && b>.62 && Math.hypot((x+.235)/.115,(z-.60)/.53)>1.25
+          && Math.hypot((x-.035)/.105,(z+.60)/.38)>1.25) whiteAwayFromSpots++;
+        if(r>g*1.12 && g>b*1.08) {
+          if(Math.hypot((x+.235)/.115,(z-.60)/.53)<.84) brownByRegion.rear++;
+          if(Math.hypot((x-.035)/.105,(z+.60)/.38)<.84) brownByRegion.shoulder++;
+        }
       }
       assert.ok(pale>200, `${dog.name}: coat vertex shading should remain ivory/cream`);
-      assert.ok(dark<20, `${dog.name}: torso must not have brown spots (${dark} brown vertices)`);
+      if(dog===maggie) {
+        assert.ok(brownByRegion.rear>20, `瑪吉 rear flank patch should contain brown loft or tuft vertices (${brownByRegion.rear})`);
+        assert.ok(brownByRegion.shoulder>20, `瑪吉 opposite shoulder patch should contain brown loft or tuft vertices (${brownByRegion.shoulder})`);
+        assert.ok(dark>40, `瑪吉 should contain both brown body patches (${dark} brown vertices)`);
+        assert.ok(whiteAwayFromSpots>200, `瑪吉 coat outside both patches should remain white (${whiteAwayFromSpots} vertices)`);
+      } else assert.equal(dark,0, '莎拉 torso and rough tufts remain white');
       assert.ok(coat.userData.mergedSources.includes('layered-rough-coat-locks'), `${dog.name}: distributed coat locks should be merged into the white torso`);
       assert.ok(coat.geometry.attributes.position.count >= 1000, `${dog.name}: coat locks should contribute visible geometry`);
       assert.ok(root.getObjectByName('close-fitting-harness'), `${dog.name}: harness should remain visible`);
@@ -166,6 +181,21 @@ if (THREE) {
       assert.ok(root.getObjectByName('front-near-hip-merged-front-near-hip-upper'), `${dog.name}: feet and fur remain grouped by moving limb`);
       assert.ok(root.getObjectByName('front-near-hip-dark-paw-pad'), `${dog.name}: dark paw pad should be present under each foot`);
     }
+    const {root:saraBaseline}=makeDogRig(THREE,sara);
+    const saraHash=createHash('sha256');
+    saraBaseline.traverse(object=>{
+      if(!object.isMesh)return;
+      saraHash.update(object.name);
+      for(const [name,attribute] of Object.entries(object.geometry.attributes)) {
+        saraHash.update(name);
+        saraHash.update(Buffer.from(attribute.array.buffer,attribute.array.byteOffset,attribute.array.byteLength));
+      }
+      if(object.geometry.index) saraHash.update(Buffer.from(object.geometry.index.array.buffer,object.geometry.index.array.byteOffset,object.geometry.index.array.byteLength));
+      for(const material of Array.isArray(object.material)?object.material:[object.material]) if(material) {
+        saraHash.update(JSON.stringify({name:material.name,color:material.color?.getHex(),roughness:material.roughness,metalness:material.metalness,vertexColors:material.vertexColors}));
+      }
+    });
+    assert.equal(saraHash.digest('hex'),'aed9058661fe7b4f0bb05935ed53d6831aa84fc05b622f1c20548db6d77819be','莎拉 geometry and material data should remain byte-identical');
     const {root:maggieRoot}=makeDogRig(THREE,maggie), {root:saraRoot}=makeDogRig(THREE,sara);
     const headMesh=root=>root.children[0].getObjectByName('head-merged-cranium');
     const warmVertices=mesh=>{

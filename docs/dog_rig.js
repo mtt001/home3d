@@ -22,6 +22,13 @@ export function makeDogRig(THREE, item = {}) {
   const detailMat = new THREE.MeshStandardMaterial({ color: 0x201b18, roughness: 0.44 });
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(t, 0, 1));
+  const smooth=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
+  const spot=(x,z,cx,cz,rx,rz,seed)=>{
+    const angle=Math.atan2(z-cz,x-cx);
+    const wobble=1+.10*Math.sin(angle*3+seed)+.055*Math.sin(angle*5-seed*1.7)+.035*Math.cos(angle*8+seed);
+    const d=Math.sqrt(((x-cx)/rx)**2+((z-cz)/rz)**2)/wobble;
+    return 1-smooth(.84,1.10,d);
+  };
   function ellipsoid(parent, name, material, pos, scale, colorA = white, colorB = colorA, segments = 6, rings = 4) {
     const geo = new THREE.SphereGeometry(1, segments, rings), colors = [];
     const p = geo.attributes.position;
@@ -41,7 +48,7 @@ export function makeDogRig(THREE, item = {}) {
   }
   // Build many short swept locks into one indexed geometry per articulated region.
   // A buried root and rounded, narrowing tip keep the coat shaggy rather than spiky.
-  function makeFurBuilder(seed) {
+  function makeFurBuilder(seed, bodySpots = false) {
     const positions=[], colors=[], indices=[]; let locks=0;
     const add=(points,radius)=>{
       const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
@@ -52,7 +59,12 @@ export function makeDogRig(THREE, item = {}) {
         for(let i=0;i<sides;i++) {
           const a=i/sides*Math.PI*2, r=radius*taper;
           positions.push(center.x+r*(frames.normals[j].x*Math.cos(a)+frames.binormals[j].x*Math.sin(a)),center.y+r*(frames.normals[j].y*Math.cos(a)+frames.binormals[j].y*Math.sin(a)),center.z+r*(frames.normals[j].z*Math.cos(a)+frames.binormals[j].z*Math.sin(a)));
-          const c=mix(0xf7f4eb,0xe9dfc9,.08+((Math.sin(phase*7.1+j*1.8)+1)*.5)*.16).multiplyScalar(shade);
+          const spotAmount=bodySpots&&!isSara?Math.max(
+            spot(center.x/length,center.z/(w*.32),-.235,.60,.115,.53,1.1),
+            spot(center.x/length,center.z/(w*.32),.035,-.60,.105,.38,2.4)
+          ):0;
+          const c=mix(0xf7f4eb,0xe9dfc9,.08+((Math.sin(phase*7.1+j*1.8)+1)*.5)*.16)
+            .lerp(new THREE.Color(0x95603c),spotAmount*.96).multiplyScalar(shade);
           colors.push(c.r,c.g,c.b);
           if(j<steps) { const a0=base+j*sides+i, a1=base+j*sides+(i+1)%sides, b0=a0+sides,b1=a1+sides; indices.push(a0,a1,b0,a1,b1,b0); }
         }
@@ -72,7 +84,16 @@ export function makeDogRig(THREE, item = {}) {
     [-.15,.28,.19,.30],[0,.29,.195,.30],[.105,.33,.22,.32],[.19,.31,.245,.30],
     [.255,.20,.22,.23],[.28,.12,.13,.17],[.30,.025,.025,.035]
   ];
-  const rings = baseRings;
+  const rings = isSara ? baseRings : (() => {
+    const result=[];
+    const cuts=[0,0,2,2,2,2,1,0,0,0];
+    for(let i=0;i<baseRings.length-1;i++) {
+      const a=baseRings[i], b=baseRings[i+1]; result.push(a);
+      for(let n=1;n<=cuts[i];n++) result.push(a.map((v,k)=>v+(b[k]-v)*n/(cuts[i]+1)));
+    }
+    result.push(baseRings.at(-1));
+    return result;
+  })();
   const radial = 24;
   for (let j=0;j<rings.length;j++) {
     const [rx,ry,rz,rzScale] = rings[j];
@@ -81,7 +102,10 @@ export function makeDogRig(THREE, item = {}) {
       const x=rx*length, y=h*(.52+ry*cs), z=w*rzScale*sn;
       verts.push(x,y,z);
       const shade=.91+.11*Math.max(0,cs)+.025*Math.sin(i*2.4+j*4);
-      const c=new THREE.Color(white).multiplyScalar(shade);
+      const rearSpot=spot(x/length,z/(w*.32),-.235,.60,.115,.53,1.1);
+      const shoulderSpot=spot(x/length,z/(w*.32),.035,-.60,.105,.38,2.4);
+      const brownAmount=isSara?0:Math.max(rearSpot,shoulderSpot);
+      const c=new THREE.Color(white).lerp(new THREE.Color(0x95603c),brownAmount*.96).multiplyScalar(shade);
       cols.push(c.r,c.g,c.b);
       if(j<rings.length-1 && i<radial) { const k=j*(radial+1)+i; inds.push(k,k+1,k+radial+1,k+1,k+radial+2,k+radial+1); }
     }
@@ -97,7 +121,7 @@ export function makeDogRig(THREE, item = {}) {
   loftGeo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3)); loftGeo.setIndex(inds); loftGeo.computeVertexNormals();
   furMesh(body,'sculpted-ribcage-waist-haunch-neck',loftGeo);
   // Golden-angle distribution breaks the old rows; exclude the harness footprint.
-  const bodyFur=makeFurBuilder(isSara?21:11);
+  const bodyFur=makeFurBuilder(isSara?21:11,!isSara);
   for(let i=0;i<94;i++) {
     const u=(i+.5)/94, angle=i*2.399963229728653;
     const allowed=u<.325/.415 ? -.33+.325*(u/(.325/.415)) : .17+.09*((u-.325/.415)/(1-.325/.415));
