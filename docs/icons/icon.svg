@@ -1,46 +1,15 @@
-<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024' width='1024' height='1024'>
-<defs><linearGradient id='bg' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#3a7bd5'/><stop offset='1' stop-color='#1e3c72'/></linearGradient><radialGradient id='glow' cx='0.5' cy='0.42' r='0.6'><stop offset='0' stop-color='#ffffff' stop-opacity='0.22'/><stop offset='1' stop-color='#ffffff' stop-opacity='0'/></radialGradient></defs>
-<rect width='1024' height='1024' fill='url(#bg)'/>
-<rect width='1024' height='1024' fill='url(#glow)'/>
-<polygon points='449.1,412.7 854.9,647.0 563.4,815.3 157.6,581.0' fill='#0b1f44' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='0.35'/>
-<polygon points='854.9,614.0 569.2,779.0 569.2,795.5 854.9,630.5' fill='#c9d6ea' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='169.1,548.0 569.2,779.0 569.2,795.5 169.1,564.5' fill='#aebfdc' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='454.8,383.0 854.9,614.0 569.2,779.0 169.1,548.0' fill='#f4f1ea' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='454.8,383.0 597.7,465.5 469.1,539.8 326.2,457.2' fill='#e7dcf5' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='597.7,465.5 712.1,531.5 554.9,622.2 440.6,556.2' fill='#dccff0' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='712.1,531.5 854.9,614.0 697.8,704.8 554.9,622.2' fill='#fbe1d6' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='326.2,457.2 469.1,539.8 311.9,630.5 169.1,548.0' fill='#d6e9f7' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='440.6,556.2 554.9,622.2 426.3,696.5 311.9,630.5' fill='#fff0cc' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='554.9,622.2 697.8,704.8 569.2,779.0 426.3,696.5' fill='#f8d6c8' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='861.4,610.3 848.5,617.7 848.5,505.5 861.4,498.1' fill='#e3e8f0' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='448.4,386.7 848.5,617.7 848.5,505.5 448.4,274.5' fill='#cfd8e6' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='461.3,267.1 861.4,498.1 848.5,505.5 448.4,274.5' fill='#ffffff' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='461.3,386.7 175.5,551.7 175.5,439.5 461.3,274.5' fill='#e3e8f0' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='162.6,544.3 175.5,551.7 175.5,439.5 162.6,432.1' fill='#cfd8e6' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='448.4,267.1 461.3,274.5 175.5,439.5 162.6,432.1' fill='#ffffff' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='604.2,469.2 447.0,560.0 447.0,474.2 604.2,383.4' fill='#e3e8f0' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='434.1,552.5 447.0,560.0 447.0,474.2 434.1,466.7' fill='#cfd8e6' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='591.3,376.0 604.2,383.4 447.0,474.2 434.1,466.7' fill='#ffffff' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='718.5,535.2 598.5,604.5 598.5,518.7 718.5,449.4' fill='#e3e8f0' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='585.6,597.1 598.5,604.5 598.5,518.7 585.6,511.3' fill='#cfd8e6' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='705.6,442.0 718.5,449.4 598.5,518.7 585.6,511.3' fill='#ffffff' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='424.1,506.3 411.3,513.8 411.3,428.0 424.1,420.5' fill='#e3e8f0' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='319.8,461.0 411.3,513.8 411.3,428.0 319.8,375.2' fill='#cfd8e6' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='332.7,367.7 424.1,420.5 411.3,428.0 319.8,375.2' fill='#ffffff' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='527.0,598.7 514.1,606.2 514.1,520.4 527.0,512.9' fill='#e3e8f0' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='434.1,560.0 514.1,606.2 514.1,520.4 434.1,474.2' fill='#cfd8e6' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='447.0,466.7 527.0,512.9 514.1,520.4 434.1,474.2' fill='#ffffff' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='561.3,626.0 432.7,700.2 432.7,614.4 561.3,540.2' fill='#e3e8f0' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='419.8,692.8 432.7,700.2 432.7,614.4 419.8,607.0' fill='#cfd8e6' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='548.4,532.7 561.3,540.2 432.7,614.4 419.8,607.0' fill='#ffffff' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='746.8,511.5 832.5,561.0 819.9,568.2 734.2,518.7' fill='#9cc8f5' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='734.2,518.7 819.9,568.2 819.9,512.1 734.2,462.6' fill='#8fc3f7' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='774.9,633.8 734.9,656.9 734.9,630.5 774.9,607.4' fill='#ff9f68' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='0.75'/>
-<polygon points='643.5,604.1 734.9,656.9 734.9,630.5 643.5,577.7' fill='#ff9f68' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='0.9'/>
-<polygon points='683.5,554.6 774.9,607.4 734.9,630.5 643.5,577.7' fill='#ff9f68' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<polygon points='660.6,541.4 592.0,581.0 592.0,561.2 660.6,521.6' fill='#b9a3e3' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='0.75'/>
-<polygon points='529.1,544.7 592.0,581.0 592.0,561.2 529.1,524.9' fill='#b9a3e3' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='0.9'/>
-<polygon points='597.7,485.3 660.6,521.6 592.0,561.2 529.1,524.9' fill='#b9a3e3' stroke='none' stroke-width='0' stroke-linejoin='round' opacity='1'/>
-<circle cx='834.0' cy='190.0' r='92.0' fill='#ffffff' opacity='0.95'/>
-<text x='834.0' y='224.0' font-family='-apple-system, Helvetica, Arial, sans-serif' font-size='98.0' font-weight='800' fill='#1e3c72' text-anchor='middle'>3D</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1E88E5"/><stop offset="1" stop-color="#0B1F5C"/></linearGradient>
+<radialGradient id="glow" cx="0.5" cy="0.3" r="0.7"><stop offset="0" stop-color="#ffffff" stop-opacity="0.25"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD54F"/><stop offset="1" stop-color="#FF6D00"/></linearGradient>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<rect width="1024" height="1024" fill="url(#glow)"/>
+<polyline points="232,352 512,138 792,352" fill="none" stroke="#062048" stroke-opacity="0.45" stroke-width="64" stroke-linecap="round" stroke-linejoin="round" transform="translate(10,14)"/>
+<polyline points="232,352 512,138 792,352" fill="none" stroke="#ffffff" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="650" y="170" width="62" height="120" rx="10" fill="#ffffff"/>
+<text x="522" y="716" text-anchor="middle" font-family="Arial Black, Helvetica Neue" font-weight="900" font-size="400" fill="#062048" fill-opacity="0.5" letter-spacing="-10">3D</text>
+<text x="512" y="702" text-anchor="middle" font-family="Arial Black, Helvetica Neue" font-weight="900" font-size="400" fill="url(#gold)" stroke="#ffffff" stroke-width="10" paint-order="stroke" letter-spacing="-10">3D</text>
+<text x="526" y="880" text-anchor="middle" font-family="Arial Black, Helvetica Neue" font-weight="900" font-size="116" fill="#ffffff" letter-spacing="34">HOME</text>
 </svg>

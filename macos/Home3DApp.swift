@@ -4,7 +4,10 @@ import WebKit
 private let siteURL = URL(string: "https://mtt001.github.io/home3d/")!
 
 @main
-final class Home3DApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+final class Home3DApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
+    // Owner 2026-12-14: the Mac app must show exactly the iPad Pro 13" landscape page.
+    // The web view always lays out at 1376x1032 CSS px; pageZoom scales it to the window.
+    private static let ipadViewport = NSSize(width: 1376, height: 1032)
     private var window: NSWindow!
     private var webView: WKWebView!
     private var errorPanel: NSVisualEffectView!
@@ -27,7 +30,7 @@ final class Home3DApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        webView.allowsMagnification = true
+        webView.allowsMagnification = false
         webView.translatesAutoresizingMaskIntoConstraints = false
 
         let root = NSView()
@@ -45,16 +48,31 @@ final class Home3DApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
             errorPanel.centerYAnchor.constraint(equalTo: root.centerYAnchor),
             errorPanel.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -40)
         ])
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 850),
+        let vp = Home3DApp.ipadViewport
+        let visible = NSScreen.main?.visibleFrame.size ?? vp
+        let fit = min(1.0, (visible.width - 40) / vp.width, (visible.height - 60) / vp.height)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: (vp.width * fit).rounded(), height: (vp.height * fit).rounded()),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         window.title = "3D Home - 內湖-金湖路4C"
-        window.minSize = NSSize(width: 640, height: 480)
+        window.contentAspectRatio = vp
+        window.contentMinSize = NSSize(width: vp.width * 0.4, height: vp.height * 0.4)
+        window.delegate = self
         window.center()
         window.contentView = root
         window.makeKeyAndOrderFront(nil)
+        applyIPadZoom()
         loadSite()
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func windowDidResize(_ notification: Notification) { applyIPadZoom() }
+
+    private func applyIPadZoom() {
+        guard let content = window?.contentView else { return }
+        content.layoutSubtreeIfNeeded()
+        let width = max(content.bounds.width, 1)
+        webView.pageZoom = width / Home3DApp.ipadViewport.width
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
