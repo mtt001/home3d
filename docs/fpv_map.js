@@ -1,0 +1,73 @@
+// Floating, plan-view orientation aid for first-person mode.
+// Plan +y points down the page; yaw 0 faces -y and positive yaw turns right.
+export function createMiniMap({ host, M }) {
+  if (!host || !M) throw new TypeError('需要 host 與平面資料 M');
+  const rooms = (M.rooms || []).filter(r => Array.isArray(r.points) && r.points.length >= 3);
+  const openings = (M.openings || []).filter(o => o.type === 'door' &&
+    [o.x0, o.y0, o.x1, o.y1].every(Number.isFinite));
+  const all = rooms.flatMap(r => r.points);
+  const minX = Math.min(...all.map(p => p[0])), maxX = Math.max(...all.map(p => p[0]));
+  const minY = Math.min(...all.map(p => p[1])), maxY = Math.max(...all.map(p => p[1]));
+  const pad = Math.max(maxX - minX, maxY - minY) * 0.035;
+  const view = `${minX - pad} ${minY - pad} ${maxX - minX + pad * 2} ${maxY - minY + pad * 2}`;
+  const ns = 'http://www.w3.org/2000/svg';
+  const root = document.createElement('section');
+  root.className = 'fpv-mini-map';
+  root.setAttribute('aria-label', '第一人稱平面位置圖');
+  root.innerHTML = `<style>
+    .fpv-mini-map{position:absolute;z-index:40;left:max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));width:min(286px,38vw);min-width:210px;color:#f7f5ee;font:500 12px/1.35 system-ui,-apple-system,"Noto Sans TC",sans-serif;pointer-events:auto;user-select:none;-webkit-user-select:none}
+    .fpv-mini-map *{box-sizing:border-box}.fpv-mini-map .card{overflow:hidden;border:1px solid #ffffff38;border-radius:17px;background:linear-gradient(145deg,#142126ed,#182b2ce8);box-shadow:0 12px 38px #06100d66,inset 0 1px #ffffff12;backdrop-filter:blur(16px);transition:width .2s,opacity .2s}
+    .fpv-mini-map .head{height:43px;display:flex;align-items:center;gap:9px;padding:0 11px 0 14px;background:#ffffff08}.fpv-mini-map .live{width:7px;height:7px;border-radius:50%;background:#a8dfbc;box-shadow:0 0 12px #a8dfbc99}.fpv-mini-map .title{flex:1;font-size:12px;font-weight:700;letter-spacing:.08em}.fpv-mini-map .sub{color:#b5c8bd;font-size:10px;letter-spacing:.02em}.fpv-mini-map button{width:27px;height:27px;border:1px solid #ffffff27;border-radius:9px;color:#ecf4ed;background:#ffffff0c;font:inherit;font-size:15px;cursor:pointer}.fpv-mini-map button:hover{background:#ffffff20}.fpv-mini-map svg{display:block;width:100%;height:auto;padding:3px 12px 12px}.fpv-mini-map .floor{fill:#e7dfca;fill-opacity:.11;stroke:#d5ddcc;stroke-opacity:.82;stroke-width:8;stroke-linejoin:round;vector-effect:non-scaling-stroke}.fpv-mini-map .room-label{fill:#f2efe5;fill-opacity:.74;font:600 38px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}.fpv-mini-map .door{stroke:#f2bd80;stroke-width:5;stroke-linecap:round;vector-effect:non-scaling-stroke}.fpv-mini-map .door-dot{fill:#f2bd80; r:3}.fpv-mini-map .fov{fill:#89d8c2;fill-opacity:.27;stroke:#89d8c2;stroke-opacity:.78;stroke-width:3;stroke-linejoin:round;vector-effect:non-scaling-stroke}.fpv-mini-map .player{fill:#eafff4;stroke:#35c99d;stroke-width:5;vector-effect:non-scaling-stroke;filter:drop-shadow(0 2px 5px #07140f)}.fpv-mini-map .legend{padding:0 14px 11px;color:#bdc9bf;font-size:10px}.fpv-mini-map .collapsed .map-body{display:none}.fpv-mini-map .collapsed .head{height:40px}.fpv-mini-map .collapsed{width:190px}
+    @media(max-width:520px){.fpv-mini-map{width:210px;min-width:0}.fpv-mini-map:not(.expanded){width:188px}}
+    @media(max-height:470px){.fpv-mini-map{width:205px;min-width:0}.fpv-mini-map .head{height:38px}.fpv-mini-map svg{max-height:155px}}
+  </style><div class="card"><div class="head"><span class="live"></span><span class="title">空間導覽</span><span class="sub">平面圖</span><button type="button" aria-label="收合平面圖" aria-expanded="true">⌃</button></div><div class="map-body"><svg viewBox="${view}" role="img" aria-label="房間配置與目前朝向"></svg><div class="legend">綠點為目前位置　·　扇形為面向</div></div></div>`;
+  const card = root.querySelector('.card'), toggle = root.querySelector('button');
+  const svg = root.querySelector('svg');
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  function element(name, attrs = {}) {
+    const node = document.createElementNS(ns, name);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    return node;
+  }
+  for (const room of rooms) {
+    const points = room.points.map(([x, y]) => `${x},${y}`).join(' ');
+    svg.append(element('polygon', { points, class: 'floor' }));
+    const center = room.points.reduce((v, p) => [v[0] + p[0] / room.points.length, v[1] + p[1] / room.points.length], [0, 0]);
+    const label = element('text', { x: center[0], y: center[1], class: 'room-label' });
+    label.textContent = room.name || '房間'; svg.append(label);
+  }
+  for (const door of openings) {
+    svg.append(element('line', { x1: door.x0, y1: door.y0, x2: door.x1, y2: door.y1, class: 'door' }));
+    svg.append(element('circle', { cx: (door.x0 + door.x1) / 2, cy: (door.y0 + door.y1) / 2, r: 8, class: 'door-dot' }));
+  }
+  const fov = element('path', { class: 'fov' }), player = element('circle', { r: 17, class: 'player' });
+  svg.append(fov, player);
+  let active = false, expanded = !matchMedia('(max-width: 520px), (max-height: 470px)').matches;
+  let lastPaint = 0, pending = null, timer = 0;
+  function render(point, yaw) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(yaw)) return;
+    const half = 0.42, length = Math.max(maxX - minX, maxY - minY) * 0.105;
+    const left = yaw - half, right = yaw + half;
+    const x1 = point.x + Math.sin(left) * length, y1 = point.y - Math.cos(left) * length;
+    const x2 = point.x + Math.sin(right) * length, y2 = point.y - Math.cos(right) * length;
+    fov.setAttribute('d', `M ${point.x} ${point.y} L ${x1} ${y1} A ${length} ${length} 0 0 1 ${x2} ${y2} Z`);
+    player.setAttribute('cx', point.x); player.setAttribute('cy', point.y);
+  }
+  function update(point, yaw) {
+    if (!active) return;
+    pending = [point, yaw];
+    const wait = 50 - (performance.now() - lastPaint);
+    if (wait <= 0) { render(...pending); pending = null; lastPaint = performance.now(); }
+    else if (!timer) timer = setTimeout(() => { timer = 0; if (active && pending) { render(...pending); pending = null; lastPaint = performance.now(); } }, wait);
+  }
+  function setActive(value) { active = !!value; root.hidden = !active; if (!active && timer) { clearTimeout(timer); timer = 0; pending = null; } }
+  function setExpanded(value) {
+    expanded = !!value; card.classList.toggle('collapsed', !expanded); card.classList.toggle('expanded', expanded);
+    toggle.textContent = expanded ? '⌃' : '⌄'; toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-label', expanded ? '收合平面圖' : '展開平面圖');
+  }
+  toggle.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); setExpanded(!expanded); });
+  root.addEventListener('pointerdown', event => event.stopPropagation());
+  root.hidden = true; host.append(root); setExpanded(expanded);
+  return { update, setActive };
+}
