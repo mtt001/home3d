@@ -153,7 +153,7 @@
         <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
         <button id="btoon" type="button" aria-pressed="false" title="開啟動畫風">🎨 動畫風</button>
       </span>
-      <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bplanter">花台</button><button id="bsite">基地</button>
+      <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bplanter">花台</button><button id="bsite">基地</button><button id="bvr" type="button">🥽 VR</button>
     </div>
     <div class="furn" id="furnBox">
       <div class="frow"><button id="fUndo">↶ 復原上一步</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button>
@@ -210,6 +210,8 @@ import {buildTrees} from './trees.js';
 import {buildSite} from './site.js';
 import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from './r1_door.js';
 import {createWalkDoors} from './fpv_doors.js';
+import { createXRSession } from './xr_session.js';
+import { createXRMovement } from './xr_move.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
@@ -1802,6 +1804,12 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
       fpvLabelVisibility = null;
     }
   }});
+const xrSession = createXRSession({THREE, renderer, scene, camera, controls, createXRMovement, M, cx, cy,
+  getFurniture:() => items, getDogBrain:() => dogBrain, walkDoors, getTVScreen:() => globalThis.__tvScreenMesh});
+document.getElementById('bvr').addEventListener('click', () => {
+  if (fpv.active || towerMode || drag) { toast('請先結束目前的視角或拖曳操作'); return; }
+  xrSession.enter().catch(error => { console.error('VR 啟動失敗', error); toast('無法啟動 VR，請確認裝置與瀏覽器支援'); });
+});
 toonMode.setBeforeEnable(fpv.restoreOcclusion);
 document.getElementById('showAvatar').addEventListener('change', e => fpv.setDisplayAvatar(e.target.checked));
 document.getElementById('bfpv').onclick = () => {
@@ -1854,7 +1862,7 @@ addEventListener('resize', resize); resize();
 const initialView = new URLSearchParams(location.search).get('view') === 'planter' ? 'planter' : 'iso';
 view(initialView);
 let lastFrame = 0;
-function loop(now=0) {
+function loop(now=0, frame=null) {
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
   lastFrame = now;
   tvProgram.update(now / 1000);
@@ -1870,9 +1878,11 @@ function loop(now=0) {
     }
   }
   fpv?.update(dt);
-  if (!fpv?.active) controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
+  xrSession.update(dt, frame);
+  if (!fpv?.active && !xrSession.isPresenting()) controls.update();
+  renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
 }
-requestAnimationFrame(loop);
+renderer.setAnimationLoop(loop);
 
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
 wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100); };
