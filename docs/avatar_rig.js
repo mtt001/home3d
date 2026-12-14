@@ -24,6 +24,59 @@ export function createAvatar({ THREE, scene, onError } = {}) {
   let clearGazePose = () => {};
   let gazeYaw = 0;
   let gazePitch = 0;
+  const footState = { left: null, right: null };
+  let footVertices = { left: [], right: [] };
+
+  const resetFootTracking = () => {
+    footState.left = footState.right = null;
+  };
+
+  // The GLB's shoes are part of its skinned mesh. Cache only vertices whose
+  // dominant influence is the matching Foot.L / Foot.R joint, then evaluate
+  // their animated world positions when a planted-foot transition occurs.
+  const cacheFootVertices = (model) => {
+    footVertices = { left: [], right: [] };
+    model.traverse((node) => {
+      if (!node.isSkinnedMesh || !node.skeleton) return;
+      const indices = node.geometry?.getAttribute?.('skinIndex');
+      const weights = node.geometry?.getAttribute?.('skinWeight');
+      if (!indices || !weights) return;
+      const boneIndex = {};
+      node.skeleton.bones.forEach((bone, index) => {
+        const name = bone.name.toLowerCase();
+        if (name === 'foot.l') boneIndex.left = index;
+        if (name === 'foot.r') boneIndex.right = index;
+      });
+      for (const side of ['left', 'right']) {
+        if (boneIndex[side] === undefined) continue;
+        const getIndex = [indices.getX, indices.getY, indices.getZ, indices.getW];
+        const getWeight = [weights.getX, weights.getY, weights.getZ, weights.getW];
+        for (let vertex = 0; vertex < indices.count; vertex += 1) {
+          let weight = 0;
+          for (let slot = 0; slot < indices.itemSize; slot += 1) {
+            if (getIndex[slot].call(indices, vertex) === boneIndex[side]) weight += getWeight[slot].call(weights, vertex);
+          }
+          if (weight >= 0.35) footVertices[side].push({ mesh: node, vertex, weight });
+        }
+      }
+    });
+  };
+
+  const footCenter = (side) => {
+    const vertices = footVertices[side];
+    if (!vertices.length) return null;
+    const point = new THREE.Vector3();
+    let total = 0;
+    for (const { mesh } of vertices) mesh.skeleton.update();
+    for (const { mesh, vertex, weight } of vertices) {
+      const local = new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute('position'), vertex);
+      mesh.applyBoneTransform(vertex, local);
+      mesh.localToWorld(local);
+      point.addScaledVector(local, weight);
+      total += weight;
+    }
+    return total > 0 ? point.multiplyScalar(1 / total) : null;
+  };
 
   const reportError = (error) => {
     if (typeof onError === 'function') onError(error);
@@ -113,6 +166,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
           attachAvatarOutfit({ THREE, normalized, bones });
+          cacheFootVertices(model);
           if (gltf.animations?.length) {
             mixer = new THREE.AnimationMixer(model);
             const named = gltf.animations.map((clip) => [clip.name.toLowerCase(), mixer.clipAction(clip)]);
@@ -141,7 +195,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
     root.position.y = seated ? seatY : 0;
     if (Number.isFinite(yaw)) root.rotation.y = -yaw;
     if (typeof visible === 'boolean') root.visible = visible && loaded;
-    if (!loaded || !root.visible) return;
+    if (!loaded || !root.visible) { resetFootTracking(); return { tracked: false, contact: null }; }
 
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
     setAction(poseName);
@@ -209,11 +263,37 @@ export function createAvatar({ THREE, scene, onError } = {}) {
         normalized.position.y += seatY + 2 - lowestFoot;
       }
     }
+    // Contact comes from the real Man_Walk foot joints after mixer and
+    // grounding updates. The lower of the two feet is the planted foot; a
+    // transition into that grounded state emits one contact per side.
+    const canTrackWalk = poseName === 'walk' && activeAction === actions.walk && bones['foot.l'] && bones['foot.r'];
+    if (!canTrackWalk) { resetFootTracking(); return { tracked: false, contact: null }; }
+    root.updateMatrixWorld(true);
+    const positions = {
+      left: bones['foot.l'].getWorldPosition(new THREE.Vector3()),
+      right: bones['foot.r'].getWorldPosition(new THREE.Vector3())
+    };
+    const lowest = Math.min(positions.left.y, positions.right.y);
+    const contacts = [];
+    for (const side of ['left', 'right']) {
+      const state = footState[side];
+      const height = positions[side].y - lowest;
+      const planted = height <= 0.35;
+      if (planted && state && !state.planted) {
+        const center = footCenter(side);
+        if (center) contacts.push({ side, height, center });
+      }
+      footState[side] = { planted };
+    }
+    const touchdown = contacts.sort((a, b) => a.height - b.height)[0];
+    const contact = touchdown ? { side: touchdown.side, x: touchdown.center.x + cx, z: touchdown.center.z + cy } : null;
+    return { tracked: true, contact };
   }
 
   function hide() {
     lastPose = { ...lastPose, visible: false };
     root.visible = false;
+    resetFootTracking();
   }
 
   const api = { root, load, update, hide };
