@@ -1473,8 +1473,8 @@ function downloadLayoutJson(furniture) {
 }
 document.getElementById('fShare').onclick = async () => {
   try {
-    const url = makeShareUrl(location.href, items);
-    if (url.length > MAX_FRAGMENT_LENGTH) { downloadLayoutJson(items); toast('版面資料較長，已下載 JSON；可用「匯入」載入'); return; }
+    const url = makeShareUrl(location.href, items, M.furniture.map(f => ({...f,visible:true})), M.version, Object.keys(FCOL));
+    if (url.slice(url.indexOf('#')).length > MAX_FRAGMENT_LENGTH) { downloadLayoutJson(items); toast('版面資料較長，已下載 JSON；可用「匯入」載入'); return; }
     try { await navigator.clipboard.writeText(url); toast('分享連結已複製（連結包含家具配置）'); }
     catch { window.prompt('請複製此分享連結（連結包含家具配置）', url); }
   } catch (error) { toast(error.message || '無法建立分享連結'); }
@@ -1484,9 +1484,9 @@ let pendingSharedLayout = null;
 function previewSharedLayout() {
   if (!location.hash.startsWith('#layout=')) return;
   try {
-    pendingSharedLayout = decodeLayout(location.hash);
+    pendingSharedLayout = decodeLayout(location.hash, M.furniture.map(f => ({...f,visible:true})), M.version, Object.keys(FCOL));
     const names = pendingSharedLayout.furniture.slice(0, 8).map(f => f.name).join('、');
-    document.getElementById('layoutShareSummary').textContent = `版本 ${pendingSharedLayout.version}；共 ${pendingSharedLayout.furniture.length} 件家具。${names}${pendingSharedLayout.furniture.length > 8 ? '…' : ''}`;
+    document.getElementById('layoutShareSummary').textContent = `模型 ${pendingSharedLayout.modelVersion}；共 ${pendingSharedLayout.furniture.length} 件家具。${names}${pendingSharedLayout.furniture.length > 8 ? '…' : ''}`;
     sharePreview.showModal();
   } catch (error) { pendingSharedLayout = null; toast(`分享版面無效：${error.message}`); }
 }
@@ -1495,9 +1495,12 @@ document.getElementById('layoutShareApply').onclick = event => {
   if (!pendingSharedLayout) return;
   hist.push(JSON.stringify(items)); if (hist.length > 50) hist.shift();
   items = pendingSharedLayout.furniture.map(f => ({...f})); selected = null; lastSnap = JSON.stringify(items); buildAll();
-  pendingSharedLayout = null; sharePreview.close(); history.replaceState(null, '', location.pathname + location.search); toast('已套用分享版面（可復原上一步）');
+  pendingSharedLayout = null; sharePreview.close(); toast('已套用分享版面（可復原上一步）');
 };
-sharePreview.addEventListener('close', () => { pendingSharedLayout = null; });
+sharePreview.addEventListener('close', () => {
+  pendingSharedLayout = null;
+  if (location.hash.startsWith('#layout=')) history.replaceState(null, '', location.pathname + location.search);
+});
 previewSharedLayout();
 
 // pick + drag on the floor (capture phase so OrbitControls does not start rotating)
