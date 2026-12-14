@@ -95,12 +95,123 @@
   .seltools button { width:40px; height:40px; border-radius:10px; border:1px solid #0001; background:#fff; font-size:17px; cursor:pointer; }
   .seltools #selName { padding:0 6px; font-weight:600; white-space:nowrap; }
   footer { color:var(--mute); font-size:12px; padding:0 18px 28px; }
+  header { position:relative; }
+  header h1 { display:flex; flex-wrap:wrap; align-items:center; min-height:46px; padding-left:52px; line-height:1.35; }
+  #homeInfo { font-size:14px; line-height:1.65; }
+  #homeInfo > summary { position:absolute; left:12px; top:12px; z-index:2; display:grid; place-items:center;
+    width:48px; height:48px; list-style:none; border:1px solid #c9d8f2; border-radius:16px;
+    color:#2459a6; background:linear-gradient(145deg,#fff,#eaf1ff); box-shadow:0 3px 10px #244f9218; cursor:pointer;
+    -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  #homeInfo > summary::-webkit-details-marker { display:none; }
+  #homeInfo > summary span { display:grid; place-items:center; width:25px; height:25px; border:2px solid currentColor;
+    border-radius:50%; font:bold 17px/1 Georgia,serif; }
+  #homeInfo[open] > summary, #homeInfo > summary:hover { color:#fff; background:var(--accent); border-color:var(--accent); }
+  .siteRelease { margin:8px 0 0; color:#6b7280; font-size:12px; line-height:1.5; }
+  #homeInfo .infoPanel { margin:12px 0 4px; padding:0; border:1px solid #d7e2f4; border-radius:18px;
+    background:linear-gradient(145deg,#fff 0%,#f7faff 100%); box-shadow:0 12px 30px #214f8b12; overflow:visible; }
+  #homeInfo .infoHead { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:16px 18px 13px;
+    border-bottom:1px solid #e2eaf7; }
+  #homeInfo .infoHead h2 { flex:1 1 100%; margin:0; color:#173b70; font-size:17px; line-height:1.4; }
+  #homeInfo .modelVersion { padding:4px 9px; border-radius:999px; color:#405a80; background:#eaf0f8; font-size:12px; }
+  #homeInfo .infoClose { margin-left:auto; }
+  #homeInfo .infoBody { padding:14px 18px 18px; }
+  #homeInfo .infoRow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  #homeInfo a { color:#2459a6; text-underline-offset:3px; }
+  #homeInfo .infoAction { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 13px;
+    border:1px solid #cad8ee; border-radius:12px; color:#2459a6; background:#fff; cursor:pointer; text-decoration:none;
+    font:inherit; font-weight:600; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  #homeInfo .infoAction:hover, #homeInfo .infoAction:focus-visible { background:#edf3ff; border-color:#9eb9e5; }
+  #homeInfo .infoAction:focus-visible, #homeInfo summary:focus-visible, #homeInfo a:focus-visible { outline:3px solid #7ba7ef; outline-offset:2px; }
+  #homeInfo .homeLink { display:inline-flex; align-items:center; min-height:44px; overflow-wrap:anywhere; }
+  #homeInfo .docSection { margin-top:14px; padding-top:13px; border-top:1px solid #e2eaf7; }
+  #homeInfo .sectionLabel { margin:0 0 7px; color:#173b70; font-weight:700; }
+  #homeInfo .docPreview { margin-top:9px; border:1px solid #dbe5f5; border-radius:13px; background:#fff; overflow:hidden; }
+  #homeInfo .docPreview summary { padding:12px 14px; color:#2459a6; cursor:pointer; font-weight:600; touch-action:manipulation; }
+  #homeInfo iframe { display:block; width:100%; height:70vh; height:min(70svh, 820px); border:0; border-top:1px solid #e2eaf7;
+    background:#f6f5ef; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  #homeInfo .docDownloads { margin-top:10px; }
+  @media (max-width:520px) {
+    header { padding-left:14px; padding-right:14px; }
+    header h1 { min-width:0; padding-left:52px; font-size:18px; }
+    #homeInfo > summary { left:8px; top:8px; }
+    #homeInfo .infoHead { flex-wrap:nowrap; gap:8px; padding:13px 12px 11px; }
+    #homeInfo .infoHead h2 { flex:1 1 auto; min-width:0; }
+    #homeInfo .modelVersion { display:none; }
+    #homeInfo .infoBody { padding:12px; }
+    #homeInfo .infoClose { flex:none; margin-left:0; white-space:nowrap; }
+    #homeInfo .docDownloads { flex-wrap:nowrap; gap:6px; }
+    #homeInfo .docDownloads .infoAction { flex:1 1 0; min-width:0; min-height:44px; padding:0 6px; font-size:12px; white-space:nowrap; }
+    #homeInfo iframe { height:68vh; height:min(68svh, 760px); }
+  }
+  @media (prefers-reduced-motion:reduce) { #homeInfo *, #homeInfo *::before, #homeInfo *::after { scroll-behavior:auto !important; } }
 </style>
 </head>
 <body>
 <header>
   <h1>3D 室內模型 - 內湖 金湖路 4C <span id="ver" class="tag bp"></span></h1>
   <div class="sub">整戶 945 × 683 cm・依 1/100 建築圖，並以 iPhone LiDAR（OpenPlan3D）掃描修正客廳、餐廳、走道、廚房</div>
+  <div class="siteRelease" title="正式站版本完整 SHA：473ecc149f8235f7719da0440bed1e158004f431">正式站版本 473ecc1 · 2026/12/14 15:13 台北時間</div>
+  <details id="homeInfo">
+    <summary aria-label="網站資訊與技術文件" title="網站資訊與技術文件"><span aria-hidden="true">i</span></summary>
+    <div class="card infoPanel">
+      <div class="infoHead">
+        <h2>Home3D-技術文件</h2>
+        <span class="modelVersion">目前模型 <b id="infoVersion">載入中</b></span>
+        <button type="button" class="infoAction infoClose" aria-label="關閉網站資訊面板">收合</button>
+      </div>
+      <div class="infoBody">
+        <div class="infoRow">
+          <strong>Home3D 首頁</strong>
+          <a class="homeLink" href="https://mtt001.github.io/home3d/" target="_blank" rel="noopener">開啟正式網站 ↗</a>
+        </div>
+        <div class="docSection" aria-labelledby="docSectionTitle">
+          <h3 class="sectionLabel" id="docSectionTitle">技術文件・第 3 版</h3>
+          <p class="sub">含操作教學、開發計畫、願望清單與技術資訊。</p>
+          <details class="docPreview">
+            <summary>展開／收合文件內容</summary>
+            <iframe title="Home3D-技術文件（可捲動閱讀）" src="Home3D-技術文件.html" loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+          </details>
+          <div class="infoRow docDownloads">
+            <a class="infoAction" href="Home3D-技術文件.html" target="_blank" rel="noopener">另開 HTML ↗</a>
+            <a class="infoAction" href="Home3D-技術文件.html" download="Home3D-技術文件.html">下載 HTML</a>
+            <a class="infoAction" href="Home3D-技術文件.md" download="Home3D-技術文件.md">下載 Markdown</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </details>
+  <script>
+    {
+      const info = document.getElementById('homeInfo');
+      const summary = info.querySelector(':scope > summary');
+      const closeButton = info.querySelector('.infoClose');
+      const preview = info.querySelector('.docPreview');
+      const docFrame = info.querySelector('iframe');
+      addEventListener('message', event => {
+        if (event.source === docFrame.contentWindow && event.data?.type === 'home3d-document-escape' && preview.open) {
+          preview.open = false;
+          preview.querySelector('summary').focus();
+        }
+      });
+      closeButton.addEventListener('click', () => { info.open = false; summary.focus(); });
+      addEventListener('keydown', event => {
+        if (event.key === 'Escape' && info.open) {
+          event.preventDefault();
+          if (preview.open) { preview.open = false; preview.querySelector('summary').focus(); }
+          else { info.open = false; summary.focus(); }
+          return;
+        }
+        const target = event.target;
+        const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+        if (!typing && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'i') {
+          event.preventDefault();
+          info.open = !info.open;
+          if (info.open) closeButton.focus();
+          else summary.focus();
+        }
+      });
+    }
+  </script>
 </header>
 <nav class="tabs">
   <button data-t="t3d" class="on">3D 模型</button>
@@ -210,6 +321,7 @@ import {createWalkDoors} from './fpv_doors.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
+document.getElementById('infoVersion').textContent = M.version;
 if (M.calibrationNotes?.length) {
   const list = document.querySelector('#tdata .notes ul');
   const heading = document.createElement('li');
