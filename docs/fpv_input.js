@@ -64,6 +64,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
   }
   function keyup(e) { keys.delete(e.key.toLowerCase()); update(); }
   function pointerdown(e) {
+    if (e.target.closest?.('.fpv-mini-map')) return;
     if (!active) return;
     if (host.classList.contains('fpv-hud-sleep')) return;
     if (joyArea.contains(e.target) && joyId !== null) return;

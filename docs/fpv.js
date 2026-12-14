@@ -66,7 +66,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     route = next; autoSeat = null; if (marker) marker.visible = false;
     return next.length > 0 || Math.hypot(target.x - point.x, target.y - point.y) < 15;
   };
-  guide = createDogGuide({host, model:M, getFurniture, getDogBrain, onTarget:guideTarget, onCancel:() => { route = []; if (marker) marker.visible = false; }});
+  guide = createDogGuide({host, model:M, getFurniture, getDogBrain, onTarget:guideTarget, onCancel:() => { cancelMapNavigation(); miniMap?.setRoute?.([]); route = []; if (marker) marker.visible = false; }});
   const inRoom = (x, y, room) => {
     if (!room) return false;
     let inside = false;
@@ -82,7 +82,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     canvas, host,
     onExit:() => setActive(false),
     onLook:(deltaYaw, deltaPitch) => {
-      cancelMapNavigation(); route = []; autoSeat = null; miniMap.setRoute?.([]); if (marker) marker.visible = false;
+      if (autoNavigate) { cancelMapNavigation(); route = []; miniMap.setRoute?.([]); if (marker) marker.visible = false; }
       yaw += deltaYaw;
       pitch = clamp(pitch + deltaPitch, -Math.PI * 0.42, Math.PI * 0.42);
       events.manual({yaw, pitch});
@@ -93,7 +93,6 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   });
   const gyro = createXRGyro({host, onLook:(deltaYaw, deltaPitch) => {
     if (!active) return;
-    cancelMapNavigation(); miniMap?.setRoute?.([]);
     yaw += deltaYaw;
     pitch = clamp(pitch + deltaPitch, -Math.PI * 0.42, Math.PI * 0.42);
     events.manual({yaw, pitch});
@@ -103,7 +102,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     if (!active || !point || !target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
     guide.cancel(); autoSeat = null; events.manual(); clearTimeout(arrivalTimer); arrivalName = '';
     const path = findMapPath(nav, point, target, M);
-    if (!path?.length) { route = []; autoNavigate = null; if (marker) marker.visible = false; miniMap.setRoute?.([]); return; }
+    if (!path?.length) { route = []; autoNavigate = null; mapTarget = ''; hud.setTarget?.(''); if (marker) marker.visible = false; miniMap.setRoute?.([]); return; }
     route = path.map(p => ({x:p.x, y:p.y}));
     autoNavigate = {goal: route[route.length - 1], delay: 2};
     const destination = route[route.length - 1];
@@ -374,7 +373,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         if (d <= remaining + .01) { point = route.shift(); remaining -= d; }
         else { point = {x:point.x + dx / d * remaining, y:point.y + dy / d * remaining}; remaining = 0; }
       }
-      miniMap.setRoute?.(route.length ? [point, ...route] : []);
+      if (autoNavigate) miniMap.setRoute?.(route.length ? [point, ...route] : []);
       if (!route.length && marker) marker.visible = false;
       if (!route.length && autoNavigate) {
         const arrived = autoNavigate.goal; autoNavigate = null;
