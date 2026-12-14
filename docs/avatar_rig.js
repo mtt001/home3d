@@ -66,10 +66,10 @@ export function createAvatar({ THREE, scene, onError } = {}) {
     const vertices = footVertices[side];
     if (!vertices.length) return null;
     const point = new THREE.Vector3();
+    const local = new THREE.Vector3();
     let total = 0;
-    for (const { mesh } of vertices) mesh.skeleton.update();
     for (const { mesh, vertex, weight } of vertices) {
-      const local = new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute('position'), vertex);
+      local.fromBufferAttribute(mesh.geometry.getAttribute('position'), vertex);
       mesh.applyBoneTransform(vertex, local);
       mesh.localToWorld(local);
       point.addScaledVector(local, weight);

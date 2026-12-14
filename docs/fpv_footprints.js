@@ -35,11 +35,10 @@ function polygonTouchesRect(points, rect) {
   }
   return false;
 }
-function shape(THREE, points, mirrorY = false) {
+function shape(THREE, points) {
   const path = new THREE.Shape();
-  const map = ([x, y]) => [x, mirrorY ? -y : y];
-  path.moveTo(...map(points[0]));
-  for (const point of points.slice(1)) path.lineTo(...map(point));
+  path.moveTo(...points[0]);
+  for (const point of points.slice(1)) path.lineTo(...point);
   path.closePath();
   return new THREE.ShapeGeometry(path);
 }
@@ -49,13 +48,13 @@ function ellipse(THREE, rx, rz, x, z, segments = 20) {
     const a = Math.PI * 2 * i / segments;
     points.push([x + Math.cos(a) * rx, z + Math.sin(a) * rz]);
   }
-  return shape(THREE, points, true);
+  return shape(THREE, points);
 }
 export function createFootprints({THREE, scene, M, cx, cy, nav, getFurniture = () => []}) {
   const rooms = (M?.rooms || []).filter(r => Array.isArray(r.points) && r.points.length >= 3);
   const walls = [...(M?.walls || []), ...(M?.openings || []).filter(o => ['window', 'tvwall', 'cabinet', 'pier'].includes(o.type) || (o.type === 'door' && /大門|玄關/.test(o.name || '')))];
   const finishes = M?.floorFinishes || [];
-  const soleGeometry = shape(THREE, SOLE, true);
+  const soleGeometry = shape(THREE, SOLE);
   const heelGeometry = ellipse(THREE, 3.6, 4.1, 0, 4.2);
   const foreGeometry = ellipse(THREE, 4.7, 5.5, 0, -8.4);
   const slotMaterial = (color, extra = {}) => new THREE.MeshBasicMaterial({color, transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide, ...extra});
@@ -81,10 +80,11 @@ export function createFootprints({THREE, scene, M, cx, cy, nav, getFurniture = (
   });
   let cursor = 0;
 
-  function footprintAt(x, y, yaw) {
+  function footprintAt(x, y, yaw, side) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    // Local sole points toward plan -Y; yaw follows FPV's positive-right convention.
-    return SOLE.map(([lx, lz]) => [x + lx * c - lz * s, y + lx * s + lz * c]);
+    // The sole points toward local -Y; mirror local X for the left foot.
+    const mirror = side === 'left' ? -1 : 1;
+    return SOLE.map(([lx, lz]) => [x + mirror * lx * c - lz * s, y + mirror * lx * s + lz * c]);
   }
   function canStamp(points) {
     const room = rooms.find(r => {
@@ -116,7 +116,7 @@ export function createFootprints({THREE, scene, M, cx, cy, nav, getFurniture = (
 
   function stamp({x, y, yaw = 0, side} = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(yaw) || !['left', 'right'].includes(side)) return false;
-    const points = footprintAt(x, y, yaw);
+    const points = footprintAt(x, y, yaw, side);
     if (!canStamp(points)) return false;
     const slot = pool[cursor]; cursor = (cursor + 1) % pool.length;
     const onFinish = finishes.find(f => Array.isArray(f.points) && points.every(([px, py]) => inside(px, py, f.points)));
