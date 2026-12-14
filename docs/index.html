@@ -1869,17 +1869,14 @@ function aimBuilding(kind='tower') {
   if (kind === 'corner' || kind === 'shops') {
     document.body.classList.add('street-mode');
     const target = kind === 'corner'
-      ? new THREE.Vector3(650-cx, -1015, 1714-cy)
+      ? new THREE.Vector3(0-cx, -829, 1110-cy)
       : new THREE.Vector3(1130-cx, -750, 1714-cy);
     const aspect = Math.max(camera.aspect, 0.01);
     if (kind === 'corner') {
-      // Keep the camera at street level and z≈1010; move west on narrow screens so both framing minima fit.
-      camera.fov = 82;
-      const requiredSpan = Math.max(840, 1600 / aspect);
-      const distance = requiredSpan / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-      const dy = -750 - target.y, dz = 1010 - cy - target.z;
-      const dx = Math.sqrt(Math.max(0, distance * distance - dy * dy - dz * dz));
-      camera.position.set(target.x - dx, -750, 1010-cy);
+      // Face the west/south corner at surveyed street coordinates; move west on wide screens.
+      camera.fov = 71;
+      const x = -Math.max(640, 800 / aspect);
+      camera.position.set(x-cx, -770, 1110 + x*0.42-cy);
     } else {
       // Four complete shop bays fit within a minimum 2900-unit horizontal field.
       camera.fov = 45;
@@ -1887,7 +1884,7 @@ function aimBuilding(kind='tower') {
       const distance = desiredWidth / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect);
       const start = new THREE.Vector3(100-cx, -750, 3670-cy);
       const direction = start.sub(target).normalize();
-      const requiredDistance = Math.max(distance, 840 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+      const requiredDistance = Math.max(distance, 2100);
       camera.position.copy(target).add(direction.multiplyScalar(requiredDistance));
     }
     controls.target.copy(target);

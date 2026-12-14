@@ -12,7 +12,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   };
   const stone = mat('#b9aaa4'), stoneLight = mat('#c7b8b1'), brown = mat('#55433d');
   const deepBrown = mat('#382f2d'), metal = mat('#adb4b5'), darkMetal = mat('#55585a');
-  const glass = mat('#263b3d', { opacity: 0.24 }), glassDark = mat('#172a2c'), shutter = mat('#626166');
+  const glass = mat('#263b3d', { opacity: 0.24 }), glassDark = mat('#27302f', { opacity: 1 }), shutter = mat('#626166');
   const whiteTile = mat('#eeeae2'), planterRed = mat('#a83f32');
   const green = mat('#405d3f'), leafDark = mat('#1e5035'), leafMid = mat('#4d793c'), leafLight = mat('#94a849');
   const blue = mat('#17649a'), clinicBlue = mat('#1e78ad'), funDark = mat('#49382f');
@@ -155,18 +155,31 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   for(const s of shopSpecs){
     const mid=(s.a+s.b)/2,dw=s.door;
     box(s.b-s.a-20,238,6,mat(s.glass,{opacity:.22}),mid,-894,1740);
-    // A dark interior plane and warm ceiling strips give the glazing depth and subtle reflected bands.
-    box(s.b-s.a-34,220,5,glassDark,mid,-894,1732);
+    // Recess the interior floor and rear wall well behind the glazing and street-side planters.
+    box(s.b-s.a-52,4,188,mat('#77766d'),mid,-1067,1638);
+    box(s.b-s.a-58,220,8,glassDark,mid,-955,1540);
+    // Warm ceiling strips and suspended fixtures read through the glazing without crossing it.
     box(s.b-s.a-42,3,4,mat('#d8dfcf'),mid,-806,1727);
     box(s.b-s.a-48,2,5,mat('#728381'),mid-18,-850,1726);
+    for(const lampX of [mid-48,mid+48]){
+      box(2,34,2,darkMetal,lampX,-830,1638);
+      box(42,6,12,mat('#f1e5bb'),lampX,-850,1638);
+    }
     const doorX=s.a+(s.b-s.a)*0.68;
     box(dw,218,8,glass,doorX,-903,1748);
     box(10,228,18,metal,doorX-dw/2,-903,1750); box(10,228,18,metal,doorX+dw/2,-903,1750);
     box(5,218,8,metal,doorX,-903,1754);
     box(s.b-s.a-18,16,22,metal,mid,-770,1742);
-    // interior counter and small tables are visible through the storefront glazing.
-    box(Math.min(180,s.b-s.a-100),10,64,warmInterior,mid,-944,1694);
-    for(const x of [mid-95,mid+95]) if(x>s.a+28&&x<s.b-28){box(4,72,4,deepBrown,x,-980,1687);box(46,6,42,chairMat,x,-943,1687);}
+    // Tables and chairs stand on the interior floor, clear of the shop glass and door.
+    const tableZ=1648, tableW=Math.min(150,s.b-s.a-120);
+    box(tableW,12,58,warmInterior,mid,-952,tableZ);
+    for(const x of [mid-tableW/2+12,mid+tableW/2-12]) for(const z of [tableZ-20,tableZ+20])
+      box(5,107,5,deepBrown,x,-1011.5,z);
+    for(const z of [1603,1693]) for(const x of [mid-54,mid+54]){
+      box(5,101,5,deepBrown,x,-1014.5,z);
+      box(42,10,40,chairMat,x,-959,z);
+      box(42,52,5,chairMat,x,-932,z+(z>tableZ?21:-21));
+    }
   }
   // Shop sign band follows each measured frontage bay.
   panel(22,648,-700,-632,1774,'south','#c93632','#fff','中信房屋','CHINATRUST REAL ESTATE');
@@ -220,7 +233,14 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   let transparentState=true;
   const setTransparent=enabled=>{
     transparentState=!!enabled;
-    for(const m of mats){m.transparent=transparentState;m.opacity=transparentState?m.userData.baseOpacity:1;m.depthWrite=!transparentState;m.needsUpdate=true;}
+    for(const m of mats){
+      const glazing=m.userData.baseOpacity<=0.24;
+      const translucent=transparentState||glazing;
+      m.transparent=translucent;
+      m.opacity=transparentState||glazing?m.userData.baseOpacity:1;
+      m.depthWrite=!translucent;
+      m.needsUpdate=true;
+    }
   };
   root.userData.setTransparent=setTransparent;
   root.userData.setExterior=enabled=>setTransparent(!enabled);
