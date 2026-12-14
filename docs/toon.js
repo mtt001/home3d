@@ -2,6 +2,7 @@
 export function createToonMode(THREE, scene, button) {
   const originals = new Map();
   const toonMaterials = new Set();
+  const materialToons = new Map();
   const gradient = new THREE.DataTexture(new Uint8Array([74, 132, 205, 255]), 4, 1, THREE.RedFormat);
   gradient.minFilter = THREE.NearestFilter;
   gradient.magFilter = THREE.NearestFilter;
@@ -62,6 +63,7 @@ export function createToonMode(THREE, scene, button) {
     }
     toon.needsUpdate = true;
     toonMaterials.add(toon);
+    materialToons.set(material, toon);
     return toon;
   }
 
@@ -83,6 +85,7 @@ export function createToonMode(THREE, scene, button) {
 
   function setEnabled(next) {
     const turningOn = !!next;
+    if (!turningOn) beforeEnable();
     if (turningOn === enabled) return;
     if (turningOn) {
       beforeEnable();
@@ -96,6 +99,7 @@ export function createToonMode(THREE, scene, button) {
       originals.clear();
       for (const material of toonMaterials) material.dispose();
       toonMaterials.clear();
+      materialToons.clear();
       scene.background = backgroundBeforeEnable;
     }
     button.setAttribute('aria-pressed', String(enabled));
@@ -104,5 +108,19 @@ export function createToonMode(THREE, scene, button) {
   }
 
   button.addEventListener('click', () => setEnabled(!enabled));
-  return { applyTree, setEnabled, setBeforeEnable(callback) { beforeEnable = callback || (() => {}); }, get enabled() { return enabled; } };
+  function syncTransparency() {
+    for (const original of originals.values()) {
+      const sync = material => {
+        const toon = materialToons.get(material);
+        if (!toon) return;
+        toon.opacity = material.opacity;
+        toon.transparent = material.transparent;
+        toon.depthWrite = material.depthWrite;
+        toon.needsUpdate = true;
+      };
+      if (Array.isArray(original)) original.forEach(sync);
+      else sync(original);
+    }
+  }
+  return { applyTree, setEnabled, syncTransparency, setBeforeEnable(callback) { beforeEnable = callback || (() => {}); }, get enabled() { return enabled; } };
 }
