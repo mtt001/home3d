@@ -944,6 +944,60 @@ if (mode === 'walk') {
 <td>以 FPV 可走格點建立 C 戶導航網格，驗證至臥室 1、和室的完整路徑及家具封路／移除後的結果</td>
 <td>C 戶單檔評估完成 <code>4b5d3da</code>；未接入正式漫遊，格點化限制及手機/iPad 成本未驗</td>
 </tr>
+<tr>
+<td>已完成</td>
+<td>家具鎖定</td>
+<td>鎖定後拖曳或微調家具，位置保持不變。解鎖後可再移動。</td>
+<td>已上線 <code>a8fd32b</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>腳印</td>
+<td>行走時留下左右交替的腳印，腳印逐漸淡出。</td>
+<td>已上線 <code>d16b0ff</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>小地圖連點多站</td>
+<td>在小地圖連續選取多個站點，角色依序前往。</td>
+<td>已上線 <code>b1a637b</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>量距工具</td>
+<td>在平面圖分頁按 📏，選取兩點查看距離。</td>
+<td>已上線 <code>8ef10b6</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>ⓘ 網站連結</td>
+<td>ⓘ 可複製或分享網站連結。</td>
+<td>已上線 <code>2b93c95</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>文件關閉鈕</td>
+<td>按右上角「✕ 關閉」回到 3D 模型。</td>
+<td>已上線 <code>3ec37b4</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>方向感測拒絕說明</td>
+<td>拒絕方向感測權限時，畫面顯示說明與操作指引。</td>
+<td>已上線 <code>56797ac</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>手機直立 ⓘ 右上</td>
+<td>手機直立畫面中，ⓘ 顯示於右上角且可開啟。</td>
+<td>已上線 <code>3e0b904</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>狗狗帶路共用小地圖路線</td>
+<td>狗狗在前方帶路，人物自動跟隨，雷達顯示路線與目的地。</td>
+<td>已上線 <code>54430b7</code></td>
+</tr>
 </tbody>
 </table></div>
 <p>「已上線 <commit>」表示該功能列於對應正式站版本快照；教學範例不因此視為正式功能。「程式已完成／待實機」不代表裝置驗收已通過。iPad 家具微調、試擺方案、方案差異預覽、新手引導與效能資訊已列入正式站版本；iPad 實機操作仍待驗收。效能 FPS 是近期繪圖提交估算，不代表實機基準。季節天氣限庭園外觀，手機/iPad 實測尚缺；語音能力依裝置與瀏覽器，尚未完成跨裝置實測。NOSPZ 一期清理不代表 mesh 已完成；Rapier 與 Recast 離線評估均不代表已接入正式導航。</p>
@@ -970,31 +1024,11 @@ if (mode === 'walk') {
 </tr>
 </tbody>
 </table></div>
-<h3 id="ipad">iPad 試擺後續建議（待評估）</h3>
-<div class="table-scroll"><table>
-<thead>
-<tr>
-<th>建議優先度</th>
-<th>提案</th>
-<th>驗收方向</th>
-<th>狀態</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>中</td>
-<td>家具鎖定／解鎖</td>
-<td>鎖定家具在點選、拖曳及微調時不移位；清楚顯示鎖定狀態並可解鎖，重新載入後狀態符合預期</td>
-<td>建議，待評估；未上線</td>
-</tr>
-<tr>
-<td>低</td>
-<td>量距工具</td>
-<td>可在平面或場景選兩點查看公分距離；端點可調整、數值清楚，門口與家具間距以已知尺寸核對</td>
-<td>建議，待評估；未上線</td>
-</tr>
-</tbody>
-</table></div>
+<h3 id="ipad">iPad 試擺已上線項目</h3>
+<ul>
+<li>家具鎖定已上線 <code>a8fd32b</code>，詳見<a href="#11-roadmap">第11節 Roadmap</a></li>
+<li>平面圖量距已上線 <code>8ef10b6</code>，詳見<a href="#11-roadmap">第11節 Roadmap</a></li>
+</ul>
 <h2 id="13-tech-info">13　技術資訊 Tech info</h2>
 <p>需要追查功能時，可先依檔案地圖找到入口；版本、座標和送審部署順序列在後面。</p>
 <h3 id="_25">檔案地圖</h3>
