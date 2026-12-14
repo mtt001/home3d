@@ -29,6 +29,7 @@ python3 tools/export_furniture.py ../明湖經典4F-C戶/LiDAR掃描/openplan3d_
 python3 tools/export_openings.py docs/model.json v8
 ```
 
-## 實景掃描（Gaussian Splat）
-- `docs/scan.html`：用 Spark 2.4（three.js 0.180）讀 `docs/scan/jinhu.spz`（Scaniverse 匯出的 SPZ，39 萬個 splat，原檔備份於 `~/3D建模/參考資料/Scaniverse掃描/`）。
-- 新掃描：匯出 SPZ → 放進 `docs/scan/`，在 scan.html 改檔名。
+## 網格模型方向
+- 後續實景整合以可編輯、可量測的網格模型為方向，優先評估 GLB／USDZ 與烘焙貼圖。
+- 網格需校正尺度、位置和表面；目前模型的測量來源及家具資料仍依各自紀錄保留。
+- World Model 可作為未來方向，尚未排入實作。
