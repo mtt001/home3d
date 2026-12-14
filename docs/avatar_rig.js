@@ -111,7 +111,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
           resolve(api);
         } catch (error) { reject(error); }
       }, undefined, reject);
-    })).catch((error) => { reportError(error); throw error; });
+    })).catch((error) => { loadPromise = null; reportError(error); throw error; });
     return loadPromise;
   };
 
