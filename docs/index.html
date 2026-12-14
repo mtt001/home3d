@@ -209,7 +209,11 @@
           else summary.focus();
         }
       });
-    }
+      let buildVersionText = '';
+      const sendBuildVersion = () => {
+        if (buildVersionText) docFrame.contentWindow.postMessage({type:'home3d-build-version', version:buildVersionText}, '*');
+      };
+      docFrame.addEventListener('load', sendBuildVersion);
     fetch('build.json', {cache:'no-store'}).then(response => {
       if (!response.ok) throw new Error('build metadata unavailable');
       return response.json();
@@ -218,9 +222,12 @@
       const date = new Date(build.built_at);
       if (!/^[0-9a-f]{7,40}$/i.test(sha) || !Number.isFinite(date.getTime())) throw new Error('invalid build metadata');
       const stamp = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).format(date);
-      document.getElementById('siteRelease').textContent = `v${sha.slice(0,7)} · ${stamp} 台北時間`;
+      buildVersionText = `v${sha.slice(0,7)} · ${stamp} 台北時間`;
+      document.getElementById('siteRelease').textContent = buildVersionText;
       document.getElementById('siteRelease').title = `完整 SHA：${sha}`;
+      sendBuildVersion();
     }).catch(() => { document.getElementById('siteRelease').textContent = '建置資訊暫不可用'; });
+    }
   </script>
 </header>
 <nav class="tabs">
