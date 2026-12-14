@@ -4,7 +4,7 @@ const LIFETIME = 2.6;
 const SOLE = [
   [-4.6, 8.8], [-5.4, 5.2], [-5.2, 0], [-6.7, -4.2], [-6.4, -9.3],
   [-4.6, -14.5], [-1.8, -18.1], [0, -19], [1.8, -18.1], [4.6, -14.5],
-  [6.4, -9.3], [6.7, -4.2], [5.2, 0], [5.4, 5.2], [4.6, 8.8],
+  [6.4, -9.3], [7.1, -4.2], [5.2, 0], [5.4, 5.2], [4.6, 8.8],
   [2.4, 10], [-2.4, 10]
 ];
 
@@ -51,18 +51,6 @@ function ellipse(THREE, rx, rz, x, z, segments = 20) {
   }
   return shape(THREE, points, true);
 }
-function treadGeometry(THREE) {
-  const shape = new THREE.Shape();
-  for (const z of [-12, -9.2, -6.4, -3.6, 0.3, 3.1, 5.9]) {
-    const width = z > 1 ? 3.5 : 4.3;
-    shape.moveTo(-width, z - 0.28); shape.lineTo(width, z - 0.28);
-    shape.lineTo(width, z + 0.28); shape.lineTo(-width, z + 0.28); shape.closePath();
-  }
-  const geometry = new THREE.ShapeGeometry(shape);
-  geometry.scale(1, -1, 1);
-  return geometry;
-}
-
 export function createFootprints({THREE, scene, M, cx, cy, nav, getFurniture = () => []}) {
   const rooms = (M?.rooms || []).filter(r => Array.isArray(r.points) && r.points.length >= 3);
   const walls = [...(M?.walls || []), ...(M?.openings || []).filter(o => ['window', 'tvwall', 'cabinet', 'pier'].includes(o.type) || (o.type === 'door' && /大門|玄關/.test(o.name || '')))];
@@ -70,7 +58,6 @@ export function createFootprints({THREE, scene, M, cx, cy, nav, getFurniture = (
   const soleGeometry = shape(THREE, SOLE, true);
   const heelGeometry = ellipse(THREE, 3.6, 4.1, 0, 4.2);
   const foreGeometry = ellipse(THREE, 4.7, 5.5, 0, -8.4);
-  const tread = treadGeometry(THREE);
   const slotMaterial = (color, extra = {}) => new THREE.MeshBasicMaterial({color, transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide, ...extra});
   const pool = Array.from({length:POOL_SIZE}, () => {
     const root = new THREE.Group(); root.visible = false; root.renderOrder = 20;
@@ -78,10 +65,9 @@ export function createFootprints({THREE, scene, M, cx, cy, nav, getFurniture = (
     const edgeMat = slotMaterial('#b58b6b');
     const heelMat = slotMaterial('#603522');
     const foreMat = slotMaterial('#653a24');
-    const treadMat = slotMaterial('#c39b78');
     const make = (geometry, material, order) => {
       const mesh = new THREE.Mesh(geometry, material);
-      mesh.rotation.x = -Math.PI / 2; mesh.renderOrder = order; mesh.castShadow = false; mesh.receiveShadow = false;
+      mesh.rotation.x = Math.PI / 2; mesh.renderOrder = order; mesh.castShadow = false; mesh.receiveShadow = false;
       root.add(mesh); return mesh;
     };
     const outline = make(soleGeometry, edgeMat, 19);
@@ -90,9 +76,8 @@ export function createFootprints({THREE, scene, M, cx, cy, nav, getFurniture = (
     make(soleGeometry, soleMat, 20);
     make(heelGeometry, heelMat, 22);
     make(foreGeometry, foreMat, 22);
-    make(tread, treadMat, 23);
     scene.add(root);
-    return {root, materials:[soleMat, edgeMat, heelMat, foreMat, treadMat], age:LIFETIME};
+    return {root, materials:[soleMat, edgeMat, heelMat, foreMat], age:LIFETIME};
   });
   let cursor = 0;
 
