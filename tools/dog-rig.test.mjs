@@ -105,6 +105,20 @@ if (THREE) {
       const xs = Array.from({ length: position.count }, (_, i) => position.getX(i));
       const rearX = Math.min(...xs), frontX = Math.max(...xs);
       assert.ok(rearX < -dog.d * 0.36, `${dog.name}: rear loft cap should reach its tapered endpoint`);
+      const index=loft.geometry.index;
+      let rearFanTriangles=0;
+      for(let offset=0;offset<index.count;offset+=3) {
+        const vertices=[index.getX(offset),index.getX(offset+1),index.getX(offset+2)];
+        const points=vertices.map(i=>[position.getX(i),position.getY(i),position.getZ(i)]);
+        if(!points.every(point=>Math.abs(point[0]-rearX)<1e-5)) continue;
+        const rim=points.filter(point=>Math.hypot((point[1]-dog.h*.52)/(dog.h*.025),point[2]/(dog.w*.035))>.5);
+        if(rim.length!==2) continue;
+        const angles=rim.map(point=>Math.atan2(point[2]/(dog.w*.035),(point[1]-dog.h*.52)/(dog.h*.025)));
+        let gap=Math.abs(angles[0]-angles[1]); gap=Math.min(gap,Math.PI*2-gap);
+        assert.ok(Math.abs(gap-Math.PI*2/24)<.01, `${dog.name}: rear cap triangle must join adjacent rim vertices on the rear plane`);
+        rearFanTriangles++;
+      }
+      assert.equal(rearFanTriangles,24, `${dog.name}: rear center fan should contain 24 same-plane adjacent-rim triangles`);
       assert.ok(frontX < dog.d * 0.55, `${dog.name}: front loft should end without a protruding snout`);
       const rearCap = Array.from({ length: position.count }, (_, i) => i).find(i => Math.abs(position.getX(i) - rearX) < 1e-4);
       const frontCap = Array.from({ length: position.count }, (_, i) => i).find(i => Math.abs(position.getX(i) - frontX) < 1e-4);

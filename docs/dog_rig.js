@@ -88,7 +88,7 @@ export function makeDogRig(THREE, item = {}) {
   }
   const capStart=verts.length/3;
   verts.push(-.39*length,h*.52,0); cols.push(1,1,1);
-  for(let i=0;i<radial;i++) { const k=i; inds.push(capStart,k+radial+1,k); }
+  for(let i=0;i<radial;i++) { const k=i; inds.push(capStart,k+1,k); }
   const capEnd=verts.length/3;
   verts.push(.30*length,h*.52,0); cols.push(1,1,1);
   const endRing=(rings.length-1)*(radial+1);
@@ -102,13 +102,13 @@ export function makeDogRig(THREE, item = {}) {
     const u=(i+.5)/94, angle=i*2.399963229728653;
     const allowed=u<.325/.415 ? -.33+.325*(u/(.325/.415)) : .17+.09*((u-.325/.415)/(1-.325/.415));
     const x=length*(allowed+((Math.sin(i*91.7)+1)*.5-.5)*.009);
-    const a=angle%(Math.PI*2);
+    const a=angle+.34*Math.sin(i*81.612);
     let hi=1; while(hi<baseRings.length-1 && baseRings[hi][0]*length<x) hi++;
     const lo=Math.max(0,hi-1), t=clamp((x-baseRings[lo][0]*length)/((baseRings[hi][0]-baseRings[lo][0])*length),0,1);
     const profile=baseRings[lo].map((v,k)=>v+(baseRings[hi][k]-v)*t);
     const cs=Math.cos(a), sn=Math.sin(a), ry=profile[1], rz=profile[3];
     const y=h*(.52+ry*cs), z=w*rz*sn;
-    const start=[x,y-h*.006,z], sweep=-length*(.025+((Math.sin(i*17.3)+1)*.5)*.022);
+    const start=[x,y-h*.006-.4*cs,z-.4*sn], sweep=-length*(.025+((Math.sin(i*17.3)+1)*.5)*.022)*(isSara?1:1.35);
     const down=h*(.008+((Math.sin(i*7.1)+1)*.5)*.012);
     const outward=Math.sign(sn||cs)*(isSara?.65:1)*(.35+((Math.sin(i*31.9)+1)*.5)*.50);
     bodyFur.add([start,[x+sweep*.48,y-down*.4,z+outward*.45],[x+sweep,y-down,z+outward]],.58+((Math.sin(i*13.1)+1)*.5)*.22);
@@ -190,20 +190,25 @@ export function makeDogRig(THREE, item = {}) {
   const tail=new THREE.Group(); tail.name='tail'; tail.position.set(-length*.34,h*.58,0); body.add(tail);
   function tailTube(points,radius,name) {
     const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
-    const geometry=new THREE.TubeGeometry(curve,10,radius,6,false), frames=curve.computeFrenetFrames(10,false);
+    const geometry=new THREE.TubeGeometry(curve,10,radius,6,false);
     const position=geometry.attributes.position;
     const colors=[];
     for(let i=0;i<position.count;i++) {
-      const ring=Math.floor(i/7), t=ring/10, center=curve.getPointAt(t), angle=(i%7)/6*Math.PI*2;
-      const delta=new THREE.Vector3().addScaledVector(frames.normals[ring],Math.cos(angle)).addScaledVector(frames.binormals[ring],Math.sin(angle)).multiplyScalar(radius*(1-.72*t));
+      const ring=Math.floor(i/7), t=ring/10, center=curve.getPointAt(t);
+      const delta=new THREE.Vector3(position.getX(i)-center.x,position.getY(i)-center.y,position.getZ(i)-center.z).multiplyScalar(1-.60*t);
       position.setXYZ(i,center.x+delta.x,center.y+delta.y,center.z+delta.z); colors.push(1,1,1);
     }
-    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3)); geometry.computeVertexNormals(); furMesh(tail,name,geometry);
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3)); geometry.computeVertexNormals(); furMesh(tail,name,geometry); return curve;
   }
-  tailTube([[0,0,0],[-length*.025,h*.12,0],[-length*.04,h*.29,isSara?w*.025:0],[length*.015,h*.44,isSara?w*.035:0]],w*.065,'curved-white-tail');
+  const tailCurve=tailTube([[0,0,0],[-length*.025,h*.12,0],[-length*.04,h*.29,isSara?w*.025:0],[length*.015,h*.44,isSara?w*.035:0]],w*.065,'curved-white-tail');
   if(!isSara) {
     const tailFur=makeFurBuilder(57);
-    for(let i=0;i<20;i++) { const a=i/20*Math.PI*2, y=Math.cos(a)*w*.04,z=Math.sin(a)*w*.04; tailFur.add([[-length*.024,y+h*.14,z],[-length*.018,y+h*.22,z*1.12],[length*.014,y+h*.34,z*1.2]],.75); }
+    for(let i=0;i<20;i++) {
+      const t=.26+.60*i/20, end=Math.min(1,t+.12), center=tailCurve.getPointAt(t), tip=tailCurve.getPointAt(end), a=i/20*Math.PI*2;
+      const spread=(u)=>[Math.cos(a)*Math.sin(Math.PI*u)*w*.075,Math.sin(a)*Math.sin(Math.PI*u)*w*.075];
+      const p0=spread(0), p1=spread(.5), p2=spread(1);
+      tailFur.add([[center.x+p0[0],center.y,center.z+p0[1]],[tailCurve.getPointAt((t+end)/2).x+p1[0],tailCurve.getPointAt((t+end)/2).y,tailCurve.getPointAt((t+end)/2).z+p1[1]],[tip.x+p2[0],tip.y,tip.z+p2[1]]],.75);
+    }
     furMesh(tail,'feathered-white-tail-fringe',tailFur.geometry('tail-feather-tufts'));
   }
   else ellipsoid(tail,'tiny-tan-tail-base',furMat,[-length*.035,h*.165,0],[w*.06,h*.04,w*.055],tan,tan);
