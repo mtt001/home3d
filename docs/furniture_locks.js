@@ -11,6 +11,13 @@ export function createFurnitureLocks(storage, key = FURNITURE_LOCKS_KEY) {
   return {
     isLocked(id) { return locked.has(id); },
     reconcile(ids) { const valid = new Set(ids); const next = new Set([...locked].filter(id => valid.has(id))); if (next.size !== locked.size) { locked = next; persist(); } },
+    reconcileItems(previous, replacement) {
+      const identity = item => `${item.id}\u0000${item.category}\u0000${item.name}`;
+      const oldItems = new Map(previous.map(item => [item.id, identity(item)]));
+      const nextItems = new Map(replacement.map(item => [item.id, identity(item)]));
+      const next = new Set([...locked].filter(id => oldItems.has(id) && oldItems.get(id) === nextItems.get(id)));
+      if (next.size !== locked.size) { locked = next; persist(); }
+    },
     toggle(id) { if (locked.has(id)) locked.delete(id); else locked.add(id); persist(); return locked.has(id); },
     remove(id) { if (locked.delete(id)) persist(); },
     get ids() { return [...locked]; }

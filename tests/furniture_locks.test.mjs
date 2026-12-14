@@ -23,3 +23,26 @@ test('ID allocator never reuses a removed highest ID after reload', () => {
   assert.equal(createFurnitureIdAllocator(storage, 9)(), 'new-9');
   assert.equal(createFurnitureIdAllocator(storage, 1)(), 'new-10');
 });
+
+test('whole-layout reconciliation keeps locks only for the same furniture', () => {
+  const storage = memoryStorage();
+  const locks = createFurnitureLocks(storage);
+  locks.toggle('new-1');
+  locks.toggle('new-2');
+  locks.reconcileItems(
+    [{id:'new-1', category:'chair', name:'椅子'}, {id:'new-2', category:'table', name:'桌子'}],
+    [{id:'new-1', category:'chair', name:'椅子'}, {id:'new-2', category:'sofa', name:'沙發'}]
+  );
+  assert.deepEqual(locks.ids, ['new-1']);
+  assert.equal(createFurnitureLocks(storage).isLocked('new-1'), true);
+  assert.equal(createFurnitureLocks(storage).isLocked('new-2'), false);
+});
+
+test('storage access can throw on both read and write', () => {
+  const unavailable = {getItem() { throw new Error('blocked getter'); }, setItem() { throw new Error('blocked setter'); }};
+  const locks = createFurnitureLocks(unavailable);
+  assert.equal(locks.toggle('chair-1'), true);
+  locks.reconcileItems([{id:'chair-1', category:'chair', name:'椅子'}], []);
+  assert.deepEqual(locks.ids, []);
+  assert.doesNotThrow(() => createFurnitureIdAllocator(unavailable, 3)());
+});
