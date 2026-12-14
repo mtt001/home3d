@@ -19,7 +19,7 @@ export function createFPV({THREE, M, cx, cy, camera, controls, canvas, host, get
 
   function aim() {
     camera.rotation.order = 'YXZ';
-    camera.rotation.set(pitch, yaw + Math.PI, 0, 'YXZ');
+    camera.rotation.set(pitch, -yaw, 0, 'YXZ');
   }
 
   function setActive(next) {
@@ -32,15 +32,18 @@ export function createFPV({THREE, M, cx, cy, camera, controls, canvas, host, get
       saved = {
         position:camera.position.clone(), quaternion:camera.quaternion.clone(), up:camera.up.clone(),
         target:controls.target.clone(), enabled:controls.enabled, autoRotate:controls.autoRotate,
-        fov:camera.fov, zoom:camera.zoom, rotationOrder:camera.rotation.order
+        fov:camera.fov, near:camera.near, zoom:camera.zoom, rotationOrder:camera.rotation.order
       };
       yaw = point.yaw || 0; pitch = 0;
       controls.autoRotate = false;
       controls.enabled = false;
+      camera.fov = 73;
+      camera.near = 2;
+      camera.updateProjectionMatrix();
       input.setActive(true);
       active = true;
       aim();
-      camera.position.set(point.x - cx, 160, -(point.y - cy));
+      camera.position.set(point.x - cx, 160, point.y - cy);
       onActiveChange(true);
       return true;
     }
@@ -49,7 +52,7 @@ export function createFPV({THREE, M, cx, cy, camera, controls, canvas, host, get
     if (saved) {
       camera.position.copy(saved.position);
       camera.up.copy(saved.up);
-      camera.fov = saved.fov; camera.zoom = saved.zoom;
+      camera.fov = saved.fov; camera.near = saved.near; camera.zoom = saved.zoom;
       camera.rotation.order = saved.rotationOrder;
       controls.target.copy(saved.target);
       controls.autoRotate = saved.autoRotate;
@@ -77,7 +80,7 @@ export function createFPV({THREE, M, cx, cy, camera, controls, canvas, host, get
       if (moved && nav.free(moved.x, moved.y)) point = moved;
     }
     aim();
-    camera.position.set(point.x - cx, 160, -(point.y - cy));
+    camera.position.set(point.x - cx, 160, point.y - cy);
   }
 
   return {get active() { return active; }, setActive, update, refresh:() => nav.refresh()};

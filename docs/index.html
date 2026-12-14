@@ -39,7 +39,7 @@
   .pad button:active, .tools button:active { background:#dbe6fb; }
   .tools { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
   .tools #bdogs { width:68px; font-size:14px; white-space:nowrap; }
-  .tools #bfpv { width:92px; font-size:14px; white-space:nowrap; }
+  #bfpv { position:absolute; z-index:4; right:10px; top:10px; width:92px; min-height:44px; border:1px solid #0001; border-radius:12px; background:#ffffffe6; font-size:14px; white-space:nowrap; box-shadow:0 1px 4px #0002; }
   .tools #btower, .tools #binterior { width:72px; font-size:13px; white-space:nowrap; }
   .tools #bstreetCorner, .tools #bstreetShops { width:76px; font-size:13px; white-space:nowrap; }
   .tools #binterior { display:none; }
@@ -54,11 +54,7 @@
   body.street-mode .tools #bwindow, body.street-mode .tools #btv, body.street-mode .tools #bdogs,
   body.street-mode .pad button[data-m] { display:none; }
   .tools button.on { background:var(--accent); color:#fff; }
-  .fpv-hud { position:absolute; z-index:3; left:50%; bottom:12px; transform:translateX(-50%); display:flex; align-items:center; gap:8px; max-width:calc(100% - 24px); padding:7px 9px; border-radius:12px; background:#fffffff0; box-shadow:0 1px 5px #0003; font-size:13px; }
-  .fpv-hud[hidden] { display:none; }
-  .fpv-hud button { min-height:42px; padding:6px 12px; border:1px solid var(--line); border-radius:9px; background:#fff; font-size:14px; white-space:nowrap; }
-  .fpv-note { color:#30343a; }
-  body.fpv-active .tools, body.fpv-active .pad, body.fpv-active .seltools { display:none !important; }
+  body.fpv-active .tools, body.fpv-active .pad, body.fpv-active .seltools, body.fpv-active #bfpv { display:none !important; }
   body.fpv-active .tabs a { pointer-events:none; }
   body.fpv-active #view3d { cursor:grab; }
   .ctrl { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
@@ -118,7 +114,6 @@
     <div class="stage" id="stage">
       <canvas id="view3d"></canvas>
       <div class="tools">
-        <button id="bfpv" title="從入口進入第一人稱走動">👁 第一人稱</button>
         <button id="bz_in" title="放大">＋</button>
         <button id="bz_out" title="縮小">－</button>
         <button id="bauto" title="自動旋轉">⟳</button>
@@ -131,10 +126,7 @@
         <button id="bdogs" class="on" title="關閉狗狗活動" aria-label="狗狗活動" aria-pressed="true">🐕 活動</button>
         <button id="bfs" title="全螢幕">⛶</button>
       </div>
-      <div class="fpv-hud" id="fpvHud" hidden>
-        <span class="fpv-note">拖曳看方向・WASD／方向鍵移動</span>
-        <button id="fpvExit" type="button">退出 Esc</button>
-      </div>
+      <button id="bfpv" title="從入口進入第一人稱走動">👁 第一人稱</button>
       <div class="seltools" id="selTools" hidden>
         <span id="selName"></span>
         <button data-a="rotL" title="左轉 15°">↺</button><button data-a="rotR" title="右轉 15°">↻</button>
@@ -1761,29 +1753,32 @@ setWallScale(document.getElementById('wh').value/100);
 document.getElementById('openAll').onchange = e => { openRoot.visible = e.target.checked; };
 
 let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null;
-const fpvHud = document.getElementById('fpvHud');
 const fpvLocked = [];
+let fpvLabelVisibility = null;
 const fpv = createFPV({THREE, M, cx, cy, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items,
   onActiveChange(active) {
     globalThis.__fpvActive = active;
     document.body.classList.toggle('fpv-active', active);
-    fpvHud.hidden = !active;
     if (active) {
+      fpvLabelVisibility = labels.map(label => label.visible);
+      labels.forEach(label => { label.visible = false; });
       fpvLocked.length = 0;
       document.querySelectorAll('.tabs button, .ctrl button, .ctrl input, .furn button, .furn input, .furn label.btn, .tools button, .pad button').forEach(el => {
-        if (el.id === 'bfpv' || el.id === 'fpvExit') return;
+        if (el.id === 'bfpv' || el.id === 'wh') return;
         fpvLocked.push([el, el.disabled]); el.disabled = true;
       });
     } else {
       for (const [el, disabled] of fpvLocked.splice(0)) el.disabled = disabled;
+      if (fpvLabelVisibility) labels.forEach((label, i) => { label.visible = fpvLabelVisibility[i]; });
+      fpvLabelVisibility = null;
     }
   }});
 document.getElementById('bfpv').onclick = () => {
   if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
   fpv.setActive(!fpv.active);
 };
-document.getElementById('fpvExit').onclick = () => fpv.setActive(false);
 function view(kind) {
+  if (fpv.active) return;
   if (towerMode) leaveTowerMode();
   camera.fov = 45; camera.updateProjectionMatrix();
   // fit the whole unit: narrow (portrait phone) screens need the camera further back
@@ -1832,7 +1827,7 @@ function loop(now=0) {
     }
   }
   fpv?.update(dt);
-  controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
+  if (!fpv?.active) controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 
