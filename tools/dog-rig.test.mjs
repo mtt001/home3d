@@ -34,6 +34,10 @@ if (THREE) {
 
   test('real model dogs stay within geometry and material budgets', () => {
     assert.equal(dogs.length, 2, 'real model.json should contain two dogs');
+    assert.deepEqual(Object.fromEntries(dogs.map(({ id, name }) => [id, name])), {
+      '狗-1': '瑪吉',
+      '狗-2': '莎拉',
+    }, 'model dog ids should map to the canonical names');
     const measurements = dogs.map(dog => {
       const { root } = makeDogRig(THREE, dog);
       const stats = geometryStats(root);
@@ -139,9 +143,9 @@ if (THREE) {
     }
   });
 
-  test('rough coats read as white and Maggie has no body spots', () => {
+  test('rough coats read as white and 瑪吉 has no body spots', () => {
     const maggie=dogs.find(dog=>dog.id!=='狗-2'), sara=dogs.find(dog=>dog.id==='狗-2');
-    assert.ok(maggie && sara, 'model should include Maggie and Sarah');
+    assert.ok(maggie && sara, 'model should include 瑪吉 and 莎拉');
     for(const dog of [maggie,sara]) {
       const {root}=makeDogRig(THREE,dog);
       const coat=root.getObjectByName('body-merged-sculpted-ribcage-waist-haunch-neck');
@@ -170,25 +174,25 @@ if (THREE) {
       return count;
     };
     const maggieHead=headMesh(maggieRoot), saraHead=headMesh(saraRoot);
-    assert.ok(warmVertices(maggieHead)>15, 'Maggie should retain the pale tan ear and single eye patch');
-    assert.ok(warmVertices(maggieHead)<600, 'Maggie should have only light tan accents on an otherwise white coat');
-    assert.ok(maggieHead.userData.mergedSources.includes('maggie-single-eye-tan-patch'), 'Maggie has one eye patch merged into her head');
-    assert.ok(saraHead.userData.mergedSources.includes('broad-white-forehead-blaze'), 'Sarah broad blaze remains distinct in the merged facial model');
-    assert.ok(saraHead.userData.mergedSources.includes('brown-left-face-mask') && saraHead.userData.mergedSources.includes('brown-right-face-mask'), 'Sarah mask markings remain on both sides');
-    assert.ok(warmVertices(saraHead)>100, 'Sarah should have a symmetrical brown facial mask and brown ears');
-    assert.ok(!maggieRoot.getObjectByName('brown-left-face-mask'), 'Maggie should not have Sarah mask markings');
-    assert.ok(!maggieRoot.getObjectByName('broad-white-forehead-blaze'), 'Maggie should not have a Sarah-only blaze overlay');
+    assert.ok(warmVertices(maggieHead)>15, '瑪吉 should retain the pale tan ear and single eye patch');
+    assert.ok(warmVertices(maggieHead)<600, '瑪吉 should have only light tan accents on an otherwise white coat');
+    assert.ok(maggieHead.userData.mergedSources.includes('maggie-single-eye-tan-patch'), '瑪吉 has one eye patch merged into her head');
+    assert.ok(saraHead.userData.mergedSources.includes('broad-white-forehead-blaze'), '莎拉 broad blaze remains distinct in the merged facial model');
+    assert.ok(saraHead.userData.mergedSources.includes('brown-left-face-mask') && saraHead.userData.mergedSources.includes('brown-right-face-mask'), '莎拉 mask markings remain on both sides');
+    assert.ok(warmVertices(saraHead)>100, '莎拉 should have a symmetrical brown facial mask and brown ears');
+    assert.ok(!maggieRoot.getObjectByName('brown-left-face-mask'), '瑪吉 should not have 莎拉 mask markings');
+    assert.ok(!maggieRoot.getObjectByName('broad-white-forehead-blaze'), '瑪吉 should not have a 莎拉-only blaze overlay');
     const saraTail=saraRoot.getObjectByName('tail-merged-curved-white-tail');
-    assert.ok(saraTail?.geometry.attributes.color.count>0, 'Sarah raised curled tail should retain its pale tail-base color geometry');
-    assert.ok(saraTail.userData.mergedSources.includes('tiny-tan-tail-base'), 'Sarah tail-base tan patch remains localized to her tail');
+    assert.ok(saraTail?.geometry.attributes.color.count>0, '莎拉 raised curled tail should retain its pale tail-base color geometry');
+    assert.ok(saraTail.userData.mergedSources.includes('tiny-tan-tail-base'), '莎拉 tail-base tan patch remains localized to her tail');
     const harness=maggieRoot.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing');
     const trim=maggieRoot.getObjectByName('close-fitting-harness-merged-harness-contrasting-trim');
     const saraHarness=saraRoot.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing');
     const saraTrim=saraRoot.getObjectByName('close-fitting-harness-merged-harness-contrasting-trim');
-    assert.equal(harness.material.color.getHex(),0x123b61,'Maggie should have deep navy webbing');
-    assert.equal(trim.material.color.getHex(),0x22b9a5,'Maggie should have contrasting teal trim');
-    assert.equal(saraHarness.material.color.getHex(),0xb7c84b,'Sarah should have yellow-green webbing');
-    assert.equal(saraTrim.material.color.getHex(),0xef7693,'Sarah should have pink trim');
+    assert.equal(harness.material.color.getHex(),0x123b61,'瑪吉 should have deep navy webbing');
+    assert.equal(trim.material.color.getHex(),0x22b9a5,'瑪吉 should have contrasting teal trim');
+    assert.equal(saraHarness.material.color.getHex(),0xb7c84b,'莎拉 should have yellow-green webbing');
+    assert.equal(saraTrim.material.color.getHex(),0xef7693,'莎拉 should have pink trim');
     assert.ok(harness.geometry.index.count/3>100 && saraHarness.geometry.index.count/3>100, 'broad harness bands and fitted shoulder straps should be modeled');
   });
 }

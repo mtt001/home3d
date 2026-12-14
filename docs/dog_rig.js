@@ -5,7 +5,7 @@
  * update(dt, pose) accepts an optional world-space viewTarget {x,z}.
  */
 export function makeDogRig(THREE, item = {}) {
-  const isSara = item.id === '狗-2' || /沙拉|莎拉|sala|sarah/i.test(item.name || '');
+  const isSara = item.id === '狗-2' || /莎拉|沙拉|sala|sarah/i.test(item.name || '');
   const w = Number(item.w) || (isSara ? 23 : 24), length = Number(item.d) || (isSara ? 55 : 58);
   const h = Number(item.h) || 42;
   const white = 0xf7f4eb, tan = isSara ? 0x9a6037 : 0xd8bd98, darkTan = 0x70452c;
@@ -134,7 +134,7 @@ export function makeDogRig(THREE, item = {}) {
     legs.push({hip,front,side});
   }
 
-  // Tapered skull, sloped muzzle and a centered white blaze for Sarah.
+  // Tapered skull, sloped muzzle and a centered white blaze for 莎拉.
   head.position.set(length*.235,h*.69,0);
   ellipsoid(head,'cranium',furMat,[length*.025,h*.095,0],[length*.145,h*.18,w*.30],white,white,10,7);
   const faceFur=makeFurBuilder(isSara?39:31);
