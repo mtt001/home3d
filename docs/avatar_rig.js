@@ -297,6 +297,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   function hide() {
     lastPose = { ...lastPose, visible: false };
     root.visible = false;
+    leashRig?.hide();
     resetFootTracking();
   }
 
