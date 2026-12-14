@@ -1,4 +1,5 @@
 import { createNav } from './fpv_nav.js';
+import { findPath } from './fpv_path.js';
 
 // XR locomotion uses the apartment's centimetre plan and a metre-scaled rig.
 export function createXRMovement({ THREE, renderer, scene, rig, M, cx, cy,
@@ -25,9 +26,13 @@ export function createXRMovement({ THREE, renderer, scene, rig, M, cx, cy,
     const c = Math.cos(angle), s = Math.sin(angle);
     return { x: (dx * c - dz * s) * 100, z: (dx * s + dz * c) * 100 };
   }
+  function worldHeadOffset(angle = yaw) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return { x: (head.x * c - head.z * s) * 100, z: (head.x * s + head.z * c) * 100 };
+  }
   function applyRig() {
-    const offset = headOffset();
-    rig.position.set(point.x - cx - offset.x, 160 - (selectedSeat ? 110 : 160), point.y - cy - offset.z);
+    const offset = worldHeadOffset();
+    rig.position.set(point.x - cx - offset.x, selectedSeat ? 110 - head.y * 100 : 0, point.y - cy - offset.z);
     rig.rotation.set(0, -yaw, 0);
   }
   function poseFromFrame(frame) {
@@ -87,6 +92,9 @@ export function createXRMovement({ THREE, renderer, scene, rig, M, cx, cy,
   }
   function moveTo(target) {
     if (!target || !nav.free(target.x, target.y)) return false;
+    const path = findPath(nav, point, target);
+    const sameCell = Math.round(point.x / 8) === Math.round(target.x / 8) && Math.round(point.y / 8) === Math.round(target.y / 8);
+    if (!path.length && !sameCell) return false;
     point.x = target.x; point.y = target.y;
     selectedSeat = target.seat || null;
     marker.visible = false; arc.visible = false; teleport = null;
@@ -119,24 +127,32 @@ export function createXRMovement({ THREE, renderer, scene, rig, M, cx, cy,
     for (let parent = obj; parent; parent = parent.parent) if (parent === screen) { onScreen = true; break; }
     if (screen && onScreen) {
       screen.updateWorldMatrix(true, false);
-      const center = screen.getWorldPosition(temp), normal = screen.getWorldDirection(new THREE.Vector3());
-      const target = { x:center.x + cx + normal.x * 230, y:center.z + cy + normal.z * 230 };
-      if (Math.hypot(target.x-point.x,target.y-point.y) <= 240 && moveTo(target)) yaw = Math.atan2(center.x + cx - point.x, point.y - (center.z + cy));
+      const center = screen.getWorldPosition(temp);
+      const targetX = center.x + cx, targetY = center.z + cy;
+      if (Math.hypot(targetX-point.x,targetY-point.y) <= 300) {
+        selectedSeat = { tv: true };
+        yaw = Math.atan2(targetX-point.x, point.y-targetY);
+      }
       applyRig();
       return;
     }
-    const windowHit = obj && /window|glass|窗/i.test(`${obj.name || ''} ${obj.parent?.name || ''}`);
-    if (windowHit) {
-      const window = (M.openings || []).filter(o => o.type === 'window' && o.name === '客廳臨街窗').map(o => ({
+    const windows = (M.openings || []).filter(o => o.type === 'window').map(o => ({
         x:o.x0 + (o.x1-o.x0)*.27, y:(o.y0+o.y1)/2 + 80
-      })).find(p => nav.free(p.x,p.y) && Math.hypot(p.x-point.x,p.y-point.y) <= 240);
-      if (window && moveTo(window)) yaw = Math.atan2(window.x-point.x, point.y-window.y);
+      })).filter(p => nav.free(p.x,p.y) && Math.hypot(p.x-point.x,p.y-point.y) <= 240);
+    const planar = Math.hypot(ray.direction.x, ray.direction.z) || 1;
+    const window = windows.map(p => {
+      const dx = p.x-point.x, dy = p.y-point.y, distance = Math.hypot(dx,dy);
+      return { ...p, score:(dx*ray.direction.x + dy*ray.direction.z)/(distance*planar) };
+    }).filter(p => p.score > .75).sort((a,b) => b.score-a.score)[0];
+    if (window) {
+      const from = { x:point.x, y:point.y };
+      if (moveTo(window)) yaw = Math.atan2(window.x-from.x, from.y-window.y);
       applyRig();
     }
   }
   function onSelect(event) {
     const input = event.inputSource;
-    if (!input || input.targetRayMode !== 'tracked-pointer') return;
+    if (!input) return;
     if (input.handedness === 'right') {
       const target = ballistic(rayFrom(input.targetRaySpace, event.frame));
       if (target && nav.free(target.x, target.y)) moveTo(target);
@@ -177,7 +193,7 @@ export function createXRMovement({ THREE, renderer, scene, rig, M, cx, cy,
     turn = Math.max(-1, Math.min(1, turn));
     if (Math.abs(turn) > .72 && !lastTurn) {
       const old = yaw;
-      yaw += (turn > 0 ? -1 : 1) * Math.PI / 6;
+      yaw += Math.sign(turn) * Math.PI / 6;
       if (!nav.free(point.x, point.y)) yaw = old;
       moved = true;
     }
@@ -192,7 +208,6 @@ export function createXRMovement({ THREE, renderer, scene, rig, M, cx, cy,
     }
     // Apply headset translation through collision sampling, without adding the same delta twice.
     const offset = headOffset();
-    const tracked = { x:point.x + offset.x, y:point.y + offset.z };
     if (Math.hypot(offset.x, offset.z) > .5) {
       const next = nav.move(point, offset.x, offset.z);
       if (next) { point.x = next.x; point.y = next.y; headStart.copy(head); moved = true; }
@@ -215,6 +230,8 @@ export function createXRMovement({ THREE, renderer, scene, rig, M, cx, cy,
   }
   function end() {
     if (session) session.removeEventListener('select', onSelect);
+    const brain = getDogBrain?.();
+    for (const id of dogLast) brain?.clearChaseTarget?.(id);
     session = null; referenceSpace = null; selectedSeat = null; calibrated = false; dogLast.clear();
     resetInputs(); walkDoors?.reset?.();
     marker.parent?.remove(marker); arc.parent?.remove(arc);
