@@ -6,27 +6,29 @@ export function buildTower(THREE, scene, cx, cy) {
   root.visible = false;
   scene.add(root);
 
-  const wall = new THREE.MeshLambertMaterial({ color: '#b68d72' });
-  // World-space, low-cost 10 cm tile joints. The grid is evaluated per fragment, without a texture.
+  const wall = new THREE.MeshLambertMaterial({ color: '#c5b7b1' });
+  // World-space, low-cost 60 cm tile joints. The grid is evaluated per fragment, without a texture.
   wall.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeWorld;');
     shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvec4 localPos = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nlocalPos = instanceMatrix * localPos;\n#endif\nvec4 worldPos = modelMatrix * localPos;\nvFacadeWorld = worldPos.xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeWorld;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      vec2 tileUv = vFacadeWorld.xz * 0.01;
+      vec2 tileUv = vFacadeWorld.xz / 60.0;
       vec2 tileCell = abs(fract(tileUv) - 0.5);
       float tileJoint = 1.0 - smoothstep(0.465, 0.49, max(tileCell.x, tileCell.y));
       float tileVariation = 0.975 + 0.025 * fract(sin(dot(floor(tileUv), vec2(17.13, 41.71))) * 43758.5);
       diffuseColor.rgb *= mix(0.78, tileVariation, tileJoint);`);
   };
-  wall.customProgramCacheKey = () => 'facade-10cm-tile-v1';
-  const band = new THREE.MeshLambertMaterial({ color: '#d0b395' });
-  const stair = new THREE.MeshLambertMaterial({ color: '#a18480' });
+  wall.customProgramCacheKey = () => 'facade-60cm-pink-grey-tile-v2';
+  const band = new THREE.MeshLambertMaterial({ color: '#8e8791' });
+  const stair = new THREE.MeshLambertMaterial({ color: '#a99b9b' });
   const frame = new THREE.MeshLambertMaterial({ color: '#493a35' });
   const glass = new THREE.MeshLambertMaterial({ color: '#81999e', side: THREE.DoubleSide });
-  const grille = new THREE.MeshLambertMaterial({ color: '#514946' });
+  const grille = new THREE.MeshLambertMaterial({ color: '#55545a' });
   const roof = new THREE.MeshLambertMaterial({ color: '#79665e' });
-  const metal = new THREE.MeshLambertMaterial({ color: '#777773' });
+  const metal = new THREE.MeshLambertMaterial({ color: '#77777b' });
+  const planter = new THREE.MeshLambertMaterial({ color: '#92746a' });
+  const foliage = new THREE.MeshLambertMaterial({ color: '#567459' });
   const boxes = new Map();
   const box = (w,h,d,mat,x,y,z) => {
     if (w <= 0 || h <= 0 || d <= 0) return;
@@ -57,8 +59,22 @@ export function buildTower(THREE, scene, cx, cy) {
       for(const yy of [y+112,y+213]) box(winW-4,4,7,grille,wx,yy,z+32);
       if(kind==='wide' || iBay(f,a)) {
         box(winW+72,16,112,band,wx,y+49,z+50);
-        box(winW+64,8,8,frame,wx,y+104,z+105);
-        for(let q=0;q<=6;q++) box(3,51,4,frame,wx-(winW+58)/2+q*(winW+58)/6,y+77,z+105);
+        // Slim metal balcony rail and long planted trough, repeated as instances.
+        box(winW+58,4,5,grille,wx,y+104,z+105);
+        box(5,54,5,grille,wx-(winW+58)/2,y+77,z+105);
+        box(5,54,5,grille,wx+(winW+58)/2,y+77,z+105);
+        for(let q=1;q<8;q++) box(3,48,4,grille,wx-(winW+58)/2+(winW+58)*q/8,y+77,z+105);
+        box(winW-8,8,12,frame,wx,y+56,z+80);
+        if(f===0 || f===2 || f===4) {
+          box(winW-18,25,42,planter,wx,y+74,z+84);
+          for(let q=0;q<Math.max(3,Math.floor(winW/42));q++) box(10,22+(q%3)*5,10,foliage,wx-(winW-30)/2+q*(winW-30)/Math.max(1,Math.floor(winW/42)-1),y+94,z+82);
+        }
+      }
+      // A few discreet south-facing condenser units and pipe runs.
+      if((f===1 || f===3 || f===5) && (a===360 || a===1395)) {
+        box(78,48,58,metal,wx+winW/2+42,y+47,z+30);
+        box(82,4,64,frame,wx+winW/2+42,y+20,z+30);
+        box(4,50,4,metal,wx+winW/2+18,y+21,z+60);
       }
     }
     // North elevation: large windows and the stair head occupy separate plan intervals.

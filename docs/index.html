@@ -40,10 +40,16 @@
   .tools { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
   .tools #bdogs { width:68px; font-size:14px; white-space:nowrap; }
   .tools #btower, .tools #binterior { width:72px; font-size:13px; white-space:nowrap; }
+  .tools #bstreetCorner, .tools #bstreetShops { width:76px; font-size:13px; white-space:nowrap; }
   .tools #binterior { display:none; }
   body.tower-mode .tools #btower { display:none; }
   body.tower-mode .tools #binterior { display:block; }
+  body.tower-mode.street-mode .tools #btower { display:block; }
+  body.tower-mode.street-mode .tools #binterior { display:none; }
   body.tower-mode .exterior-control { display:none; }
+  body.street-mode .tools #bz_in, body.street-mode .tools #bz_out, body.street-mode .tools #bauto,
+  body.street-mode .tools #bwindow, body.street-mode .tools #btv, body.street-mode .tools #bdogs,
+  body.street-mode .pad button[data-m] { display:none; }
   .tools button.on { background:var(--accent); color:#fff; }
   .ctrl { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
   .ctrl input[type=range] { width:140px; }
@@ -108,6 +114,8 @@
         <button id="bwindow" title="窗外景觀視角">▣</button>
         <button id="btower" title="顯示完整大樓外觀（點室內返回）">大樓</button>
         <button id="binterior" title="返回室內模型">室內</button>
+        <button id="bstreetCorner" title="街角 1F 視角">街角</button>
+        <button id="bstreetShops" title="店面 1F 視角">店面</button>
         <button id="btv" title="暫停電視節目" aria-label="暫停電視節目" aria-pressed="true">⏸</button>
         <button id="bdogs" class="on" title="關閉狗狗活動" aria-label="狗狗活動" aria-pressed="true">🐕 活動</button>
         <button id="bfs" title="全螢幕">⛶</button>
@@ -162,7 +170,7 @@
         <li><b>LiDAR 掃描修正</b>：臨街陽台已外推併入客廳（臨街窗 246 cm）；餐廳寬約 459 cm；廚房為封閉式（北牆兩扇門 82、76 cm）；走道寬 133 cm；大門 78 cm。</li>
         <li><b>沿用建築圖</b>：臥室1、臥室2、凸窗、浴廁、後陽台、廚房西段（待掃描）。</li>
         <li>牆高 280 cm；陽台女兒牆 110 cm；凸窗窗台 50 cm。內部隔間誤差約 ±10 cm。</li>
-        <li>門窗（v13）：大門78、浴廁門67、客廳臨街窗246依LiDAR＋照片；客廳窗上方大梁與室內機為照片比例估值。牆高滑桿保留客廳窗台90 cm，依牆高縮短窗格並連動窗框；大梁、百葉與冷氣連管維持原尺寸，整組隨窗頂下移並留出牆頂空間。牆高很低時才隱藏這組構件；100%位置維持照片校正基準。</li><li>客廳電視寬95、高含架60 cm，桌面離地約55 cm；凹槽104×72 cm，上方接20 cm木橫板。兩側霧玻璃櫃高92 cm；平台13＋左櫃65＋凹槽104＋右櫃73.8＝255.8 cm。右端落地透明高櫃沿可見面接合，y=62..124、寬62 cm；高櫃旁以實心白色轉角牆柱填平，平面x=578.4..644.2、y=-14.8..46.2並延伸至可調牆頂，接窗側及y62高櫃端；柱體取代多餘木塊且不遮窗。弧形電視檯面深26 cm，客廳桌保留原位，平面淨距約2 cm；高櫃玻璃依木框淨空微嵌入，不留橫框縫。廚具285 cm，地櫃79 cm＋檯面3 cm，吊櫃底高160 cm；咖啡櫃85×50 cm。冰箱正面60、側深80、高180 cm。</li><li>上方電視牆紙拉門改5扇，僅在櫃頂以上。走道旁落地和室拉門下緣加22 cm分格木腰板及雙槽門檻；電視牆右端透明展示櫃為空心雙列、約6層。狗食-1沿用舊ID並加高至80 cm，白網U形回折，配網籃、白/米白長方琺瑯碗與端把手、毛巾及穿孔金屬夾燈。客廳窗維持原模型尺寸與位置。</li><li>餐廳西牆內建櫃前，活動櫃（餐廳-4，x559、y552）與狗推車（餐廳-5，x580、y615）緊鄰；黑色折疊椅（客廳掃描-9，x637、y548）在東側前方。木書桌椅（客廳掃描-5）位置保留。尺寸與位置依照片估算。</li><li>浴廁、廚房、後陽台與餐廳活動家具依照片估算；狗食-1 為約5 cm網格、80 cm高的U形白網，含掛籃、白/米白長方琺瑯碗、毛巾與夾燈；可在清單內拖曳、旋轉、隱藏或移除。虛線框＝吊掛在牆上的物件。</li><li><b>大樓立面模式</b>：4–9 樓、屋頂與梯塔外殼依提供的 e-006 至 e-009 四面立面、fac.png 北立面及 four.png 標準層平面建模；三張 street 截圖僅作外觀比例參考。暖棕磚牆、飾帶、梯塔與窗格細節為程序化示意，未提供的尺寸依圖面比例推估。參考照片僅供建模，未放入網站。</li>
+        <li>門窗（v13）：大門78、浴廁門67、客廳臨街窗246依LiDAR＋照片；客廳窗上方大梁與室內機為照片比例估值。牆高滑桿保留客廳窗台90 cm，依牆高縮短窗格並連動窗框；大梁、百葉與冷氣連管維持原尺寸，整組隨窗頂下移並留出牆頂空間。牆高很低時才隱藏這組構件；100%位置維持照片校正基準。</li><li>客廳電視寬95、高含架60 cm，桌面離地約55 cm；凹槽104×72 cm，上方接20 cm木橫板。兩側霧玻璃櫃高92 cm；平台13＋左櫃65＋凹槽104＋右櫃73.8＝255.8 cm。右端落地透明高櫃沿可見面接合，y=62..124、寬62 cm；高櫃旁以實心白色轉角牆柱填平，平面x=578.4..644.2、y=-14.8..46.2並延伸至可調牆頂，接窗側及y62高櫃端；柱體取代多餘木塊且不遮窗。弧形電視檯面深26 cm，客廳桌保留原位，平面淨距約2 cm；高櫃玻璃依木框淨空微嵌入，不留橫框縫。廚具285 cm，地櫃79 cm＋檯面3 cm，吊櫃底高160 cm；咖啡櫃85×50 cm。冰箱正面60、側深80、高180 cm。</li><li>上方電視牆紙拉門改5扇，僅在櫃頂以上。走道旁落地和室拉門下緣加22 cm分格木腰板及雙槽門檻；電視牆右端透明展示櫃為空心雙列、約6層。狗食-1沿用舊ID並加高至80 cm，白網U形回折，配網籃、白/米白長方琺瑯碗與端把手、毛巾及穿孔金屬夾燈。客廳窗維持原模型尺寸與位置。</li><li>餐廳西牆內建櫃前，活動櫃（餐廳-4，x559、y552）與狗推車（餐廳-5，x580、y615）緊鄰；黑色折疊椅（客廳掃描-9，x637、y548）在東側前方。木書桌椅（客廳掃描-5）位置保留。尺寸與位置依照片估算。</li><li>浴廁、廚房、後陽台與餐廳活動家具依照片估算；狗食-1 為約5 cm網格、80 cm高的U形白網，含掛籃、白/米白長方琺瑯碗、毛巾與夾燈；可在清單內拖曳、旋轉、隱藏或移除。虛線框＝吊掛在牆上的物件。</li><li><b>大樓立面模式</b>：4–9 樓、屋頂與梯塔外殼依提供的 e-006 至 e-009 四面立面、fac.png 北立面及 four.png 標準層平面建模；街角與店面比例參考 2025 年 4 月及 6 月街景影像，並依 2025 年 6 月 Google Earth 西側 358 巷影像校準西巷、金湖路轉角及店面視線。淺灰粉褐磁磚、灰紫飾帶、窗格、窗機、陽台欄杆與花槽均為程序化幾何估算；參考影像只供建模，未放入網站。</li>
       </ul>
     </div>
   </div>
@@ -225,7 +233,7 @@ const canvas = document.getElementById('view3d');
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = false;
-const scene = new THREE.Scene(); scene.background = new THREE.Color('#eef0f3');
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#c8d7e4');
 const camera = new THREE.PerspectiveCamera(45, 1, 10, 30000);
 const controls = new OrbitControls(camera, canvas);
 globalThis.__view = {camera, controls, cx, cy};   // debug / screenshot hook
@@ -235,8 +243,8 @@ controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 controls.autoRotateSpeed = 1.5;
 // keep iOS Safari from zooming the whole page while pinching the model
 for (const ev of ['gesturestart','gesturechange','gestureend']) canvas.addEventListener(ev, e => e.preventDefault(), {passive:false});
-scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 2.0));
-const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(-600, 1400, -900); sun.castShadow = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 2.25));
+const sun = new THREE.DirectionalLight(0xffffff, 1.25); sun.position.set(-600, 1400, -900); sun.castShadow = true;
 Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:4000}); sun.shadow.mapSize.set(2048,2048);
 scene.add(sun);
 
@@ -1737,6 +1745,7 @@ document.getElementById('openAll').onchange = e => { openRoot.visible = e.target
 let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null;
 function view(kind) {
   if (towerMode) leaveTowerMode();
+  camera.fov = 45; camera.updateProjectionMatrix();
   // fit the whole unit: narrow (portrait phone) screens need the camera further back
   const k = Math.max(1, 1.05 / Math.max(camera.aspect, 0.3));
   if (kind === 'window') {
@@ -1839,7 +1848,8 @@ const openRootInteriorObjects = openRoot.children.filter(object => object.name !
 function leaveTowerMode() {
   if (!towerMode) return;
   towerMode = false;
-  document.body.classList.remove('tower-mode');
+  document.body.classList.remove('tower-mode', 'street-mode');
+  controls.maxDistance = 4000;
   if (towerRoot) towerRoot.visible = false;
   for (const [object, visible] of towerReturnState.scene) object.visible = visible;
   for (const [object, visible] of towerReturnState.open) object.visible = visible;
@@ -1847,8 +1857,41 @@ function leaveTowerMode() {
   setExteriorWallsTransparent(towerReturnState.exteriorTransparent);
   towerReturnState = null;
 }
-async function showTower() {
-  if (towerMode) return;
+function aimBuilding(kind='tower') {
+  controls.maxDistance = 18000;
+  camera.fov = 45;
+  if (kind === 'corner' || kind === 'shops') {
+    document.body.classList.add('street-mode');
+    const start = kind === 'corner'
+      ? new THREE.Vector3(-780-cx, -885, 670-cy)
+      : new THREE.Vector3(100-cx, -750, 3670-cy);
+    const target = kind === 'corner'
+      ? new THREE.Vector3(-cx, -805, 1080-cy)
+      : new THREE.Vector3(1130-cx, -750, 1714-cy);
+    const direction = start.clone().sub(target).normalize();
+    const baseDistance = start.distanceTo(target);
+    const aspect = Math.max(camera.aspect, 0.35);
+    const desiredWidth = kind === 'corner' ? 1050 : 1900;
+    const fitDistance = desiredWidth / (2 * Math.tan(THREE.MathUtils.degToRad(40)) * aspect);
+    const distance = Math.max(baseDistance, fitDistance);
+    // Widen the portrait view only as much as needed, with a firm cap for perspective.
+    camera.fov = THREE.MathUtils.clamp(2 * THREE.MathUtils.radToDeg(Math.atan((desiredWidth / aspect) / (2 * distance))), 45, 82);
+    controls.target.copy(target);
+    camera.position.copy(target).add(direction.multiplyScalar(distance));
+    camera.updateProjectionMatrix(); controls.update(); return;
+  }
+  document.body.classList.remove('street-mode');
+  const target = new THREE.Vector3(1021-cx, 740, 755-cy);
+  const direction = new THREE.Vector3(-0.22, 0.06, -0.97).normalize();
+  const projectedHeight = 3745 * Math.sqrt(1 - direction.y * direction.y) + 1510 * Math.abs(direction.y);
+  const projectedWidth = 2042 * Math.abs(direction.z) + 1510 * Math.abs(direction.x);
+  const fitSpan = Math.max(projectedHeight, projectedWidth / Math.max(camera.aspect, 0.3));
+  const distance = fitSpan / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.8);
+  controls.target.copy(target); camera.position.copy(target).add(direction.multiplyScalar(distance));
+  camera.updateProjectionMatrix(); controls.update();
+}
+async function showTower(kind='tower') {
+  if (towerMode) { aimBuilding(kind); return; }
   if (!towerRoot) {
     if (!towerLoading) towerLoading = import('./tower.js').then(({buildTower}) => {
       towerRoot = buildTower(THREE, scene, cx, cy);
@@ -1871,22 +1914,12 @@ async function showTower() {
   lowerFloors.userData.setExterior(true);
   setExteriorWallsTransparent(false);
   towerRoot.visible = true;
-  controls.maxDistance = 16000;
-  const target = new THREE.Vector3(1021-cx, 740, 755-cy);
-  controls.target.copy(target);
-  // Fit the full tower (x=0..2042, y=-1065..2680, z=0..1510) with roof visible.
-  // The view looks mostly at the front from slightly west/northwest and just above eye level.
-  const direction = new THREE.Vector3(-0.22, 0.06, -0.97).normalize();
-  const projectedHeight = 3745 * Math.sqrt(1 - direction.y * direction.y) + 1510 * Math.abs(direction.y);
-  const projectedWidth = 2042 * Math.abs(direction.z) + 1510 * Math.abs(direction.x);
-  const fitSpan = Math.max(projectedHeight, projectedWidth / Math.max(camera.aspect, 0.3));
-  const distance = fitSpan / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.8);
-  controls.maxDistance = Math.max(16000, distance * 2);
-  camera.position.copy(target).add(direction.multiplyScalar(distance));
-  controls.update();
+  aimBuilding(kind);
 }
-document.getElementById('btower').onclick = showTower;
-document.getElementById('binterior').onclick = () => { if (towerMode) { leaveTowerMode(); view('iso'); } };
+document.getElementById('btower').onclick = () => showTower('tower');
+document.getElementById('bstreetCorner').onclick = () => showTower('corner');
+document.getElementById('bstreetShops').onclick = () => showTower('shops');
+document.getElementById('binterior').onclick = () => { if (towerMode) { document.body.classList.remove('street-mode'); leaveTowerMode(); camera.fov=45; camera.updateProjectionMatrix(); view('iso'); } };
 const tvButton=document.getElementById('btv');
 let tvPlaying=true;
 tvButton.onclick=()=>{tvPlaying=!tvPlaying;tvProgram.setPlaying(tvPlaying);tvButton.textContent=tvPlaying?'⏸':'▶';tvButton.title=tvPlaying?'暫停電視節目':'播放電視節目';tvButton.setAttribute('aria-label',tvButton.title);tvButton.setAttribute('aria-pressed',String(tvPlaying));};
@@ -1915,7 +1948,7 @@ function hold(el, fn) {
 }
 document.querySelectorAll('.pad button[data-m]').forEach(b => hold(b, acts[b.dataset.m]));
 hold(document.getElementById('bz_in'), acts.bz_in); hold(document.getElementById('bz_out'), acts.bz_out);
-document.getElementById('breset').onclick = () => view('iso');
+document.getElementById('breset').onclick = () => { if (towerMode) aimBuilding('tower'); else view('iso'); };
 const bauto = document.getElementById('bauto');
 bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); };
 const stage = document.getElementById('stage');
