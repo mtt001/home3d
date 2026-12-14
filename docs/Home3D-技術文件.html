@@ -305,6 +305,9 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 <li><strong>季節與天氣：</strong> 在季節選單選春、夏、秋、冬或原貌，再用天氣選單切換晴雨。變化只作用於庭園植栽與雨景，不切換日夜照明。</li>
 <li><strong>語音導覽：</strong> 展開「🔊 語音導覽」，選一段後播放；可暫停、繼續或重播。畫面會顯示同步字幕，裝置沒有可用語音時仍可閱讀字幕。</li>
 <li><strong>家具存檔分享：</strong> 拖曳家具後版面會自動存在目前裝置。按「分享版面」複製分享連結；接收者開啟後先預覽，再按「套用版面」才會取代目前擺設，取消則保留原狀。連結資料過長時會改下載 JSON，可用「匯入」載入。</li>
+<li><strong>FPV 準星：</strong> 進入第一人稱後，中央準星協助對準場景；瞄到門或座位時會顯示目標名稱，點地仍可設定行走位置。</li>
+<li><strong>Cardboard 分屏：</strong> 觸控裝置進入第一人稱並轉為橫向後，按「◉ Cardboard 分屏」顯示左右雙眼畫面；按「退出分屏」回到一般畫面。</li>
+<li><strong>寬螢幕／iPad 排版：</strong> 螢幕寬度達 900 px 時，模型控制列、更多選項與家具清單會重排；縮窄視窗會還原原本版面。裝置實機操作仍應另行驗收。</li>
 </ul>
 <h2 id="03-176">03　先讓 176 公分的人站對位置</h2>
 <p>開始建模前，先把平面圖、世界座標、人物尺寸和走道寬度對齊。</p>
@@ -833,15 +836,27 @@ if (mode === 'walk') {
 <td>正式站已驗 <code>3ef1ab7</code>；朗讀能力與語音依裝置/瀏覽器，未完成跨裝置實機驗證</td>
 </tr>
 <tr>
-<td>待實機</td>
-<td>AR：USDZ Quick Look</td>
-<td>Apple 裝置可由 USDZ Quick Look 開啟並檢視模型</td>
-<td>程式已完成 <code>04abb3c</code>；實機未驗</td>
+<td>已完成</td>
+<td>FPV 準星與目標提示</td>
+<td>中央準星輔助瞄準；對準門或座位時顯示目標名稱</td>
+<td>正式站已上線 <code>453f67e</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>Cardboard 左右分屏</td>
+<td>觸控裝置橫向進入 FPV 後可切換左右雙眼畫面，並可退出還原</td>
+<td>正式站已上線 <code>0fc6db2</code>；頭戴裝置實機驗收仍待執行</td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>寬螢幕／iPad 自適應排版</td>
+<td>寬螢幕重排模型、控制列、更多選項與家具清單，縮窄時還原</td>
+<td>正式站已上線 <code>180f61a</code>；實機操作驗收仍待執行</td>
 </tr>
 <tr>
 <td>待實機</td>
-<td>iPad 橫向並排</td>
-<td>iPad 橫向可同時呈現主要場景與輔助面板</td>
+<td>AR：USDZ Quick Look</td>
+<td>Apple 裝置可由 USDZ Quick Look 開啟並檢視模型</td>
 <td>程式已完成 <code>04abb3c</code>；實機未驗</td>
 </tr>
 <tr>
@@ -874,24 +889,7 @@ if (mode === 'walk') {
 <h2 id="12-wish-list">12　願望清單 Wish list</h2>
 <p>以下仍未上線的項目保留原優先度；狀態標示為開發中或待實機驗證。列入清單不表示已完成驗收。</p>
 <h3 id="_23">業主提過的選配功能</h3>
-<div class="table-scroll"><table>
-<thead>
-<tr>
-<th>優先度</th>
-<th>提案</th>
-<th>驗收方向</th>
-<th>狀態</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>低</td>
-<td>Cardboard 左右分屏</td>
-<td>手機畫面可分屏供 Cardboard 觀看，並保留退出回一般模式</td>
-<td>開發中，尚未上線</td>
-</tr>
-</tbody>
-</table></div>
+<p>Cardboard 左右分屏已列於 Roadmap 的正式站上線項目。頭戴裝置相容性與完整操作仍需實機驗收。</p>
 <h3 id="_24">技術項目</h3>
 <div class="table-scroll"><table>
 <thead>
@@ -907,7 +905,7 @@ if (mode === 'walk') {
 <td>低</td>
 <td>WebXR 實機相容性驗證</td>
 <td>以相容頭戴裝置驗證進入、追蹤、移動、選取及退出流程</td>
-<td>待實機驗證</td>
+<td>待實機驗證；<a href="https://github.com/mtt001/home3d/blob/main/tools/xr-manual-acceptance.md">檢查清單（GitHub main）</a></td>
 </tr>
 </tbody>
 </table></div>
@@ -1001,6 +999,30 @@ if (mode === 'walk') {
 <tr>
 <td><code>docs/layout_share.js</code></td>
 <td>家具分享連結的建立、解析與資料驗證。</td>
+</tr>
+<tr>
+<td><code>docs/site_reload.js</code></td>
+<td>檢查正式站版本，在頁首提示更新並提供重新載入功能。</td>
+</tr>
+<tr>
+<td><code>docs/responsive_layout.js</code>、<code>docs/responsive_layout.css</code></td>
+<td>寬螢幕版面重排與還原；包含控制列、更多選項和家具清單的配置。</td>
+</tr>
+<tr>
+<td><code>docs/touch_parity.js</code></td>
+<td>以觸控指標調整操作與樣式，包含 iPad 觸控模式。</td>
+</tr>
+<tr>
+<td><code>docs/fpv_hud.js</code></td>
+<td>第一人稱準星、目標提示、狀態列及快速操作按鈕。</td>
+</tr>
+<tr>
+<td><code>docs/fpv_target.js</code></td>
+<td>依準星命中結果辨識門與座位目標。</td>
+</tr>
+<tr>
+<td><code>docs/fpv_cardboard.js</code></td>
+<td>第一人稱 Cardboard 左右分屏的切換、渲染及退出還原。</td>
 </tr>
 <tr>
 <td><code>docs/weather.js</code></td>
