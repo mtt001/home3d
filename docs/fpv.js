@@ -45,7 +45,6 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     pitch = clamp(pitch + deltaPitch, -Math.PI * 0.42, Math.PI * 0.42);
     events.manual({yaw, pitch});
   }});
-  const clearGyro = event => { if (active && event.key?.toLowerCase() === 'v') gyro.stop(); };
   gyro.setActive(false);
   const miniMap = createMiniMap({host, M});
   const avatar = createAvatar({THREE, scene, onError:error => console.warn('FPV avatar unavailable', error)});
@@ -87,7 +86,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let events;
   function handleAvatarLoadFailure(error) { avatarLoaded = false; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); displayAvatar = false; events?.setAvatarEnabled(false); onAvatarError(error); console.warn('FPV avatar load failed', error); }
   function loadAvatar() { if (avatarLoaded) return; avatarLoaded = true; avatar.load().then(() => onAvatarLoaded(avatar.root)).catch(handleAvatarLoadFailure); }
-  events = createEvents({host, M, onAvatarToggle:enabled => { if (enabled) { refreshOcclusionMeshes(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
+  events = createEvents({host, M, onAvatarToggle:enabled => { gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); refreshOcclusionMeshes(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
@@ -200,7 +199,6 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       input.setActive(true);
       gyro.setActive(true);
       active = true;
-      window.addEventListener('keydown', clearGyro);
       miniMap.setActive(true);
       events.setActive(true);
       aim();
@@ -208,10 +206,9 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       onActiveChange(true);
       return true;
     }
-    input.setActive(false); window.removeEventListener('keydown', clearGyro); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
+    active = false; input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
     avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
     if (footAudio) { footAudio.ctx.close(); footAudio = null; }
-    active = false;
     if (saved) {
       camera.position.copy(saved.position);
       camera.up.copy(saved.up);

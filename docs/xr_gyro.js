@@ -2,21 +2,20 @@ const wrap = value => Math.atan2(Math.sin(value), Math.cos(value));
 
 // Optional phone look control for FPV. Permission is requested only from the
 // user's button click, as required by iOS Safari.
-export function createXRGyro({host, onLook}) {
+export function createXRGyro({host, onLook, THREE = globalThis.THREE}) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'fpv-gyro-toggle';
   button.textContent = '📱 轉動看四周';
   button.setAttribute('aria-pressed', 'false');
   const style = document.createElement('style');
-  style.textContent = `.fpv-gyro-toggle{position:absolute;z-index:35;right:14px;top:108px;pointer-events:auto;border:1px solid #ffffff55;border-radius:999px;background:#101820dd;color:white;padding:10px 14px;min-height:42px;font:600 13px system-ui,sans-serif;backdrop-filter:blur(12px);touch-action:manipulation}.fpv-gyro-toggle[aria-pressed="true"]{background:#176b58ed}@media(max-width:699px){.fpv-gyro-toggle{right:12px;top:108px;padding:9px 11px;font-size:12px}}`;
+  style.textContent = `.fpv-gyro-toggle{position:absolute;z-index:35;right:14px;top:108px;pointer-events:auto;border:1px solid #ffffff55;border-radius:999px;background:#101820dd;color:white;padding:10px 14px;min-height:42px;font:600 13px system-ui,sans-serif;backdrop-filter:blur(12px);touch-action:manipulation}.fpv-gyro-toggle[aria-pressed="true"]{background:#176b58ed}@media(max-width:699px){.fpv-gyro-toggle{right:12px;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);padding:9px 11px;font-size:12px}}`;
   host.append(style, button);
-  let enabled = false, last = null, base = null, lastSignal = 0, output = null;
+  let enabled = false, pending = false, generation = 0, last = null, base = null, lastSignal = 0, output = null, lastYaw = null;
   let smoothYaw = null, smoothPitch = null, timer = 0;
   const screenRotation = () => (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
   const stop = (message = '') => {
-    if (!enabled && !message) return;
-    enabled = false; last = base = smoothYaw = smoothPitch = output = null;
+    generation++; pending = false; enabled = false; last = base = smoothYaw = smoothPitch = output = lastYaw = null;
     clearInterval(timer); timer = 0;
     window.removeEventListener('deviceorientation', sample);
     screen.orientation?.removeEventListener?.('change', orientationChanged);
@@ -24,39 +23,60 @@ export function createXRGyro({host, onLook}) {
     button.textContent = message || '📱 轉動看四周';
   };
   function orientationChanged() {
-    // Keep the view continuous when the browser rotates the screen.
-    last = null; base = null; smoothYaw = smoothPitch = output = null;
+    // Rebase after rotation so the current view remains continuous.
+    last = base = null; smoothYaw = smoothPitch = lastYaw = null; output = null;
   }
   function sample(event) {
     if (event.alpha == null || event.beta == null || event.gamma == null) return;
-    const yaw = event.alpha * Math.PI / 180 + screenRotation();
-    // Roll/pitch axes swap in landscape; rotate the gravity tilt into view axes.
-    const angle = screenRotation(), beta = event.beta * Math.PI / 180, gamma = event.gamma * Math.PI / 180;
-    const pitch = beta * Math.cos(angle) + gamma * Math.sin(angle);
-    if (!base) { base = {yaw, pitch}; last = {yaw, pitch}; lastSignal = Date.now(); return; }
+    const angle = screenRotation(), rotation = THREE?.Euler && THREE?.Vector3
+      ? new THREE.Quaternion().setFromEuler(new THREE.Euler(event.beta * Math.PI / 180, event.gamma * Math.PI / 180, event.alpha * Math.PI / 180, 'ZXY'))
+      : null;
+    let fx, fy, fz;
+    if (rotation) {
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(rotation);
+      const c = Math.cos(angle), s = Math.sin(angle);
+      fx = forward.x * c - forward.y * s; fy = forward.x * s + forward.y * c; fz = forward.z;
+    } else {
+      const a = event.alpha * Math.PI / 180, b = event.beta * Math.PI / 180, g = event.gamma * Math.PI / 180;
+      fx = -Math.sin(a) * Math.cos(b) * Math.cos(g) - Math.cos(a) * Math.sin(g);
+      fy = Math.sin(b) * Math.cos(g);
+      fz = -Math.cos(a) * Math.cos(b) * Math.cos(g) + Math.sin(a) * Math.sin(g);
+      const c = Math.cos(angle), s = Math.sin(angle), x = fx * c - fy * s; fy = fx * s + fy * c; fx = x;
+    }
+    const pitch = Math.asin(Math.max(-1, Math.min(1, fy)));
+    let yaw = Math.atan2(fx, -fz);
+    if (Math.hypot(fx, fz) < 1e-5 && lastYaw != null) yaw = lastYaw;
+    lastYaw = yaw;
+    if (!base) { base = {yaw, pitch}; last = {yaw, pitch}; smoothYaw = smoothPitch = 0; output = {yaw:0, pitch:0}; lastSignal = Date.now(); return; }
     const dy = wrap(yaw - last.yaw), dp = pitch - last.pitch;
     last = {yaw, pitch}; lastSignal = Date.now();
     // Recalibrate on discontinuities instead of allowing the offset to drift.
-    if (Math.abs(dy) > .65 || Math.abs(dp) > .55) { base = {yaw, pitch}; smoothYaw = smoothPitch = output = null; return; }
+    if (Math.abs(dy) > .65 || Math.abs(dp) > .55) { base = {yaw, pitch}; smoothYaw = smoothPitch = 0; output = {yaw:0, pitch:0}; return; }
     const targetYaw = wrap(yaw - base.yaw), targetPitch = pitch - base.pitch;
-    smoothYaw = smoothYaw == null ? targetYaw : smoothYaw + wrap(targetYaw - smoothYaw) * .28;
-    smoothPitch = smoothPitch == null ? targetPitch : smoothPitch + (targetPitch - smoothPitch) * .28;
+    smoothYaw = smoothYaw + wrap(targetYaw - smoothYaw) * .28;
+    smoothPitch = smoothPitch + (targetPitch - smoothPitch) * .28;
     const deliveredYaw = wrap(smoothYaw), deliveredPitch = Math.max(-1.25, Math.min(1.25, smoothPitch));
-    if (output) onLook(wrap(deliveredYaw - output.yaw), deliveredPitch - output.pitch);
+    onLook(wrap(deliveredYaw - output.yaw), deliveredPitch - output.pitch);
     output = {yaw:deliveredYaw, pitch:deliveredPitch};
   }
   function enable() {
+    if (pending || enabled) return;
     if (!('DeviceOrientationEvent' in window)) { stop('不支援手機方向感測'); return; }
     const permission = DeviceOrientationEvent.requestPermission;
-    const grant = typeof permission === 'function' ? permission.call(DeviceOrientationEvent) : Promise.resolve('granted');
-    grant.then(result => {
+    pending = true; const request = ++generation;
+    let grant;
+    try { grant = typeof permission === 'function' ? permission.call(DeviceOrientationEvent) : Promise.resolve('granted'); }
+    catch { pending = false; stop('方向感測權限遭拒'); return; }
+    Promise.resolve(grant).then(result => {
+      if (request !== generation || !pending) return;
+      pending = false;
       if (result !== 'granted') { stop('方向感測權限遭拒'); return; }
       enabled = true; base = last = output = null; lastSignal = Date.now();
       button.setAttribute('aria-pressed', 'true'); button.textContent = '📱 感測中・點按關閉';
       window.addEventListener('deviceorientation', sample);
       screen.orientation?.addEventListener?.('change', orientationChanged);
       timer = window.setInterval(() => { if (enabled && Date.now() - lastSignal > 3500) stop('無方向訊號・點按重試'); }, 500);
-    }).catch(() => stop('方向感測權限遭拒'));
+    }).catch(() => { if (request === generation) { pending = false; stop('方向感測權限遭拒'); } });
   }
   button.addEventListener('click', () => enabled ? stop() : enable());
   return {setActive(active) { button.hidden = !active; if (!active) stop(); }, stop, destroy() { stop(); button.remove(); style.remove(); }};
