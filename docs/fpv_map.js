@@ -2,7 +2,7 @@
 import { isCoarseQuery } from './touch_parity.js';
 
 // Plan +y points down the page; yaw 0 faces -y and positive yaw turns right.
-export function createMiniMap({ host, M }) {
+export function createMiniMap({ host, M, onNavigate = () => {} }) {
   if (!host || !M) throw new TypeError('需要 host 與平面資料 M');
   const rooms = (M.rooms || []).filter(r => Array.isArray(r.points) && r.points.length >= 3);
   const openings = (M.openings || []).filter(o => o.type === 'door' &&
@@ -43,6 +43,9 @@ export function createMiniMap({ host, M }) {
     svg.append(element('line', { x1: door.x0, y1: door.y0, x2: door.x1, y2: door.y1, class: 'door' }));
     svg.append(element('circle', { cx: (door.x0 + door.x1) / 2, cy: (door.y0 + door.y1) / 2, r: 8, class: 'door-dot' }));
   }
+  const routeHalo = element('polyline', { class: 'route-halo' }), routeLine = element('polyline', { class: 'route-line' });
+  const destinationHalo = element('circle', { r: 10, class: 'route-dest-halo', visibility: 'hidden' });
+  const destination = element('circle', { r: 6, class: 'route-dest', visibility: 'hidden' });
   const fov = element('path', { class: 'fov' }), player = element('circle', { r: 17, class: 'player' });
   const dogNodes = new Map(), dogColors = { '狗-1': '#42a5ff', '狗-2': '#b7db45' };
   svg.append(fov);
@@ -58,7 +61,44 @@ export function createMiniMap({ host, M }) {
     );
     svg.append(group); dogNodes.set(id, group); return group;
   }
-  svg.append(player);
+  svg.append(routeHalo, routeLine, destinationHalo, destination, player);
+  function setRoute(points) {
+    const valid = Array.isArray(points) ? points.filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y)) : [];
+    const value = valid.map(p => `${p.x},${p.y}`).join(' ');
+    routeHalo.setAttribute('points', value); routeLine.setAttribute('points', value);
+    const end = valid.at(-1);
+    for (const marker of [destinationHalo, destination]) {
+      if (end) { marker.setAttribute('cx', end.x); marker.setAttribute('cy', end.y); marker.removeAttribute('visibility'); }
+      else marker.setAttribute('visibility', 'hidden');
+    }
+  }
+  function contains(point, polygon) {
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const [xi, yi] = polygon[i], [xj, yj] = polygon[j];
+      if ((yi > point.y) !== (yj > point.y) && point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  let press = null;
+  svg.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    const ctm = svg.getScreenCTM(); if (!ctm) return;
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, inverse: ctm.inverse() };
+    try { svg.setPointerCapture(event.pointerId); } catch {}
+    event.stopPropagation();
+  });
+  svg.addEventListener('pointermove', event => { if (press?.id === event.pointerId) event.stopPropagation(); });
+  svg.addEventListener('pointerup', event => {
+    const start = press; press = null;
+    if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) return;
+    event.stopPropagation();
+    const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(start.inverse);
+    if (!rooms.some(room => contains(p, room.points))) return;
+    event.preventDefault(); onNavigate({ x: p.x, y: p.y });
+  });
+  for (const name of ['pointercancel', 'lostpointercapture']) svg.addEventListener(name, () => { press = null; });
+  svg.addEventListener('click', event => event.stopPropagation());
   let active = false, expanded = isCoarseQuery() || !matchMedia('(max-width: 520px), (max-height: 470px)').matches;
   let lastPaint = 0, pending = null, timer = 0;
   function render(point, yaw, dogs = []) {
@@ -97,5 +137,5 @@ export function createMiniMap({ host, M }) {
   toggle.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); setExpanded(!expanded); });
   root.addEventListener('pointerdown', event => event.stopPropagation());
   root.hidden = true; host.append(root); setExpanded(expanded);
-  return { update, setActive };
+  return { update, setActive, setRoute };
 }
