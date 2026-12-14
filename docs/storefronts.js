@@ -49,8 +49,8 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   const panel = (x1,x2,y0,y1,z,face,bg,fg,text,sub='') => {
     const w=x2-x1,h=y1-y0,mid=(x1+x2)/2;
     if(face==='west'){
-      box(34,h+14,w+16,metal, -28,y0+h/2,mid);
-      plane(w,h,label(text,bg,fg,sub),-46,y0+h/2,mid,-Math.PI/2);
+      box(34,h+14,w+16,metal, -40,y0+h/2,mid);
+      plane(w,h,label(text,bg,fg,sub),-58,y0+h/2,mid,-Math.PI/2);
     } else {
       box(w+16,h+14,34,metal,mid,y0+h/2,z-10);
       plane(w,h,label(text,bg,fg,sub),mid,y0+h/2,z+8,0);
@@ -80,21 +80,19 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   {
     const c=document.createElement('canvas'); c.width=2048; c.height=128;
     const g=c.getContext('2d'); g.scale(1,.5); g.fillStyle='#cf352f'; g.fillRect(0,0,2048,256);
-    g.fillStyle='#167f83'; g.fillRect(0,0,620,256);
+    g.fillStyle='#167f83'; g.fillRect(0,0,590,256);
     g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle';
-    g.font='bold 74px "Noto Sans CJK TC", "PingFang TC", sans-serif';
-    g.fillText('內湖麗湖加盟店',310,92); g.font='bold 49px sans-serif'; g.fillText('NEIHU LIHU FRANCHISE',310,174);
-    g.fillStyle='#f7f5ed'; g.fillRect(620,0,330,256);
-    g.fillStyle='#fff'; g.fillRect(650,30,270,196);
-    g.fillStyle='#168b8c'; g.beginPath(); g.arc(785,117,55,0,Math.PI*2); g.fill();
-    g.strokeStyle='#fff'; g.lineWidth=10; g.beginPath(); g.arc(785,117,36,0,Math.PI*2); g.stroke();
-    g.beginPath(); g.moveTo(748,117);g.lineTo(822,117);g.moveTo(785,80);g.lineTo(785,154);g.stroke();
-    g.fillStyle='#168b8c';g.font='bold 54px "Noto Sans CJK TC", "PingFang TC", sans-serif';g.textAlign='left';g.fillText('中信房屋',837,117);
-    g.font='bold 19px sans-serif';g.fillText('CHINATRUST REAL ESTATE CO.',837,160);
+    g.font='bold 54px "Noto Sans CJK TC", "PingFang TC", sans-serif';
+    g.fillText('內湖麗湖加盟店',295,76); g.font='bold 48px sans-serif'; g.fillText('2633-5858',295,174);
+    g.fillStyle='#fff'; g.fillRect(640,24,120,208);
+    g.fillStyle='#168b8c'; g.beginPath(); g.arc(700,128,38,0,Math.PI*2); g.fill();
+    g.strokeStyle='#fff'; g.lineWidth=8; g.beginPath(); g.arc(700,128,25,0,Math.PI*2); g.stroke();
+    g.beginPath(); g.moveTo(675,128);g.lineTo(725,128);g.moveTo(700,103);g.lineTo(700,153);g.stroke();
+    g.fillStyle='#fff';g.font='bold 56px "Noto Sans CJK TC", "PingFang TC", sans-serif';g.textAlign='left';g.fillText('中信房屋',787,128);
     const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
     const fascia=mat('#fff',{map:tex,side:THREE.DoubleSide});
-    box(34,86,1330,metal,-28,-686,1057);
-    plane(1320,72,fascia,-47,-686,1057,-Math.PI/2);
+    box(34,86,1330,metal,-40,-686,1057);
+    plane(1320,72,fascia,-58,-686,1057,-Math.PI/2);
   }
   // The dance studio projects above the fascia, matching the high sign in the reference.
   panel(1450,1714,-458,-405,-42,'west','#f4f1e9','#354b49','京舞門','舞蹈工作室');
@@ -104,13 +102,16 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     box(4,4,134,metal,-37,-891,z);
   }
   for(const z of [560,825,1090,1355,1580]){
-    box(110,8,60,warmInterior,40,-922,z);
-    box(7,58,7,warmInterior,15,-954,z-20); box(7,58,7,warmInterior,65,-954,z-20);
+    box(110,5,60,warmInterior,40,-947.5,z);
+    box(7,75,7,warmInterior,15,-982.5,z-20); box(7,75,7,warmInterior,65,-982.5,z-20);
     for(const dz of [-28,28]){
-      box(36,6,34,chairMat,-4,-956,z+dz);
-      box(5,38,5,deepBrown,-18,-976,z+dz); box(5,38,5,deepBrown,18,-976,z+dz);
+      box(36,5,34,chairMat,-4,-977.5,z+dz);
+      for(const sx of [-15,7]) for(const sz of [-12,12]) box(4,45,4,deepBrown,-4+sx,-997.5,z+dz+sz);
+      box(36,48,5,chairMat,-4,-953.5,z+dz+(dz>0?18:-18));
     }
   }
+  box(12,214,1310,glassDark,116,-913,1057);
+  box(180,4,1310,mat('#77766d'),60,-1018,1057);
 
   // White tiled raised planter, a continuous red trough row, and dense variegated sansevieria.
   box(78,35,1328,whiteTile,-48,-1047.5,1057);
@@ -156,14 +157,15 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     const mid=(s.a+s.b)/2,dw=s.door;
     box(s.b-s.a-20,238,6,mat(s.glass,{opacity:.22}),mid,-894,1740);
     // Recess the interior floor and rear wall well behind the glazing and street-side planters.
-    box(s.b-s.a-52,4,188,mat('#77766d'),mid,-1067,1638);
-    box(s.b-s.a-58,220,8,glassDark,mid,-955,1540);
+    box(s.b-s.a-52,4,188,mat('#77766d'),mid,-1018,1638);
+    box(s.b-s.a-58,214,8,glassDark,mid,-913,1540);
     // Warm ceiling strips and suspended fixtures read through the glazing without crossing it.
-    box(s.b-s.a-42,3,4,mat('#d8dfcf'),mid,-806,1727);
+    box(s.b-s.a-42,5,188,mat('#77766d'),mid,-803.5,1638);
+    box(s.b-s.a-42,3,4,mat('#d8dfcf'),mid,-799,1727);
     box(s.b-s.a-48,2,5,mat('#728381'),mid-18,-850,1726);
     for(const lampX of [mid-48,mid+48]){
-      box(2,34,2,darkMetal,lampX,-830,1638);
-      box(42,6,12,mat('#f1e5bb'),lampX,-850,1638);
+      box(2,34,2,darkMetal,lampX,-817,1638);
+      box(42,6,12,mat('#f1e5bb'),lampX,-838,1638);
     }
     const doorX=s.a+(s.b-s.a)*0.68;
     box(dw,218,8,glass,doorX,-903,1748);
@@ -172,18 +174,19 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     box(s.b-s.a-18,16,22,metal,mid,-770,1742);
     // Tables and chairs stand on the interior floor, clear of the shop glass and door.
     const tableZ=1648, tableW=Math.min(150,s.b-s.a-120);
-    box(tableW,12,58,warmInterior,mid,-952,tableZ);
+    box(tableW,5,58,warmInterior,mid,-947.5,tableZ);
     for(const x of [mid-tableW/2+12,mid+tableW/2-12]) for(const z of [tableZ-20,tableZ+20])
-      box(5,107,5,deepBrown,x,-1011.5,z);
+      box(5,75,5,deepBrown,x,-982.5,z);
     for(const z of [1603,1693]) for(const x of [mid-54,mid+54]){
-      box(5,101,5,deepBrown,x,-1014.5,z);
-      box(42,10,40,chairMat,x,-959,z);
-      box(42,52,5,chairMat,x,-932,z+(z>tableZ?21:-21));
+      for(const dx of [-16,16]) for(const dz of [-14,14]) box(4,45,4,deepBrown,x+dx,-997.5,z+dz);
+      box(42,5,40,chairMat,x,-977.5,z);
+      box(42,52,5,chairMat,x,-951.5,z+(z>tableZ?21:-21));
     }
   }
   // Shop sign band follows each measured frontage bay.
   panel(22,648,-700,-632,1774,'south','#c93632','#fff','中信房屋','CHINATRUST REAL ESTATE');
   panel(685,1274,-700,-632,1774,'south','#17669b','#fff','麗康診所','LE KANG CLINIC');
+  panel(1990,2518,-700,-632,1774,'south','#405d3f','#fff','');
   // The Fun identity is a round dark-brown plaque; the adjacent fascia is intentionally blank.
   box(646,68,34,mat('#eee8dc'),1631,-666,1754);
   // Blue clinic projecting vertical sign at its west bay edge, clear of the 2F window band.
