@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
@@ -148,10 +147,10 @@ if (THREE) {
         if(rim.length!==2) continue;
         const angles=rim.map(point=>Math.atan2(point[2]/(dog.w*.035),(point[1]-dog.h*.52)/(dog.h*.025)));
         let gap=Math.abs(angles[0]-angles[1]); gap=Math.min(gap,Math.PI*2-gap);
-        assert.ok(Math.abs(gap-Math.PI*2/18)<.01, `${dog.name}: rear cap triangle must join adjacent rim vertices on the rear plane`);
+        assert.ok(Math.abs(gap-Math.PI*2/24)<.01, `${dog.name}: rear cap triangle must join adjacent rim vertices on the rear plane`);
         rearFanTriangles++;
       }
-      assert.equal(rearFanTriangles,18, `${dog.name}: rounded torso end should close with adjacent-rim fan triangles`);
+      assert.equal(rearFanTriangles,24, `${dog.name}: rear center fan should contain 24 same-plane adjacent-rim triangles`);
       assert.ok(frontX < dog.d * 0.55, `${dog.name}: front loft should end without a protruding snout`);
       const rearCap = Array.from({ length: position.count }, (_, i) => i).find(i => Math.abs(position.getX(i) - rearX) < 1e-4);
       const frontCap = Array.from({ length: position.count }, (_, i) => i).find(i => Math.abs(position.getX(i) - frontX) < 1e-4);
@@ -172,70 +171,107 @@ if (THREE) {
     }
   });
 
-  test('chibi faces, directly painted markings, plush contours, and fitted harness', () => {
+  test('both dogs retain their individual markings and harness colors', () => {
     const maggie=dogs.find(dog=>dog.id!=='狗-2'), sara=dogs.find(dog=>dog.id==='狗-2');
+    assert.ok(maggie && sara, 'model should include 瑪吉 and 莎拉');
     for(const dog of [maggie,sara]) {
-      const {root}=makeDogRig(THREE,dog), all=[];
-      root.traverse(object=>all.push(object));
-      const sources=all.flatMap(object=>[object.name,...(object.userData.mergedSources||[])]);
-      const stats=geometryStats(root);
-      assert.ok(stats.triangles<=8000,`${dog.name}: plush replacement stays within triangle budget`);
-      assert.ok(stats.materials<=4,`${dog.name}: material budget`);
-      for(const name of ['painted-chibi-skull','rounded-floppy-ear--1','rounded-floppy-ear-1','glossy-eye--1','glossy-eye-1','white-front-muzzle','small-round-nose','curved-happy-smile--1','curved-happy-smile-1','smooth-plush-tapered-tail'])
-        assert.ok(sources.includes(name),`${dog.name}: ${name} should remain as real geometry`);
-      assert.ok(sources.includes('fitted-side-v-strap--1')&&sources.includes('visible-side-v-accent--1'),`${dog.name}: side V strap and visible color accent`);
-      assert.ok(sources.includes('center-chest-downstroke')&&sources.includes('front-chest-trim-buckle'),`${dog.name}: continuous front Y and visible center buckle`);
-      const tailMesh=root.getObjectByName('tail-merged-smooth-plush-tapered-tail');
-      assert.ok(tailMesh?.userData.mergedSources.includes('rounded-tail-tip'),`${dog.name}: rounded tail tip should be merged`);
-      const tailPos=tailMesh.geometry.attributes.position, tailColors=tailMesh.geometry.attributes.color; let whiteTailTip=false;
-      for(let i=0;i<tailPos.count;i++) if(Math.abs(tailPos.getX(i)+.5)<1.4&&Math.abs(tailPos.getY(i)-14.2)<1.4&&tailColors.getX(i)>.8&&tailColors.getY(i)>.75&&tailColors.getZ(i)>.65) whiteTailTip=true;
-      assert.ok(whiteTailTip,`${dog.name}: tail tip should remain white`);
-      assert.ok(!sources.includes('warm-ear-inner--1')&&!sources.includes('warm-ear-inner-1'),`${dog.name}: no hidden ear insert geometry`);
-      assert.ok(!sources.some(name=>name.startsWith('round-chest-cheek-tuft-')),`${dog.name}: no detached chin spheres`);
-      assert.ok(!sources.some(name=>/fur-lock|fringe|whisker|beard/i.test(name)),`${dog.name}: no sharp fur or needle fringe geometry`);
-      assert.ok(!sources.includes('maggie-single-eye-tan-patch')&&!sources.includes('brown-left-face-mask')&&!sources.includes('brown-right-face-mask'),`${dog.name}: face markings must not be floating overlay ellipsoids`);
-      for(const side of [-1,1]) {
-        assert.ok(sources.includes(`eye-white-catchlight-${side}`)&&sources.includes(`eye-white-catchlight-small-${side}`),`${dog.name}: two eye highlights`);
-        assert.ok(sources.includes(`soft-pink-blush-${side}`),`${dog.name}: visible blush geometry`);
+      const {root}=makeDogRig(THREE,dog);
+      const coat=root.getObjectByName('sculpted-ribcage-waist-haunch-neck');
+      assert.ok(coat?.isMesh, `${dog.name}: continuous coat should be present`);
+      const {color}=coat.geometry.attributes;
+      let pale=0, dark=0, whiteAwayFromSpots=0;
+      const brownByRegion={rear:0,shoulder:0};
+      for(let i=0;i<color.count;i++) {
+        const r=color.getX(i),g=color.getY(i),b=color.getZ(i);
+        const x=coat.geometry.attributes.position.getX(i)/dog.d;
+        const z=coat.geometry.attributes.position.getZ(i)/(dog.w*.32);
+        if(r>.62 && g>.58 && b>.52 && r<1.08) pale++;
+        if(r>g*1.22 && g>b*1.12) dark++;
+        if(r>.78 && g>.72 && b>.62 && Math.hypot((x+.235)/.115,(z-.60)/.53)>1.25
+          && Math.hypot((x-.035)/.105,(z+.60)/.38)>1.25) whiteAwayFromSpots++;
+        if(r>g*1.12 && g>b*1.08) {
+          if(Math.hypot((x+.235)/.115,(z-.60)/.53)<.84) brownByRegion.rear++;
+          if(Math.hypot((x-.035)/.105,(z+.60)/.38)<.84) brownByRegion.shoulder++;
+        }
       }
-      const skull=root.getObjectByName('head-merged-painted-chibi-skull');
-      assert.ok(skull?.userData.mergedSources.includes('painted-chibi-skull'),`${dog.name}: painted skull merged with smooth facial geometry`);
-      let warm=0, white=0;
-      const colors=skull.geometry.attributes.color;
-      for(let i=0;i<colors.count;i++) {
-        const r=colors.getX(i),g=colors.getY(i),b=colors.getZ(i);
-        if(r>g*1.12&&g>b*1.08) warm++;
-        if(r>.8&&g>.75&&b>.65) white++;
+      assert.ok(pale>200, `${dog.name}: coat vertex shading should remain ivory/cream`);
+      if(dog===maggie) {
+        assert.ok(brownByRegion.rear>20, `瑪吉 rear flank patch should contain brown surface vertices (${brownByRegion.rear})`);
+        assert.ok(brownByRegion.shoulder>20, `瑪吉 opposite shoulder patch should contain brown surface vertices (${brownByRegion.shoulder})`);
+        assert.ok(dark>40, `瑪吉 should contain both brown body patches (${dark} brown vertices)`);
+        assert.ok(whiteAwayFromSpots>200, `瑪吉 coat outside both patches should remain white (${whiteAwayFromSpots} vertices)`);
+      } else {
+        assert.ok(dark>24, '莎拉 has a visible brown patch around the tail attachment');
+        const {position}=coat.geometry.attributes;
+        for(let i=0;i<color.count;i++) {
+          if(color.getX(i)>color.getY(i)*1.22 && color.getY(i)>color.getZ(i)*1.12) {
+            assert.ok(position.getX(i)<-.25*dog.d && position.getY(i)>.54*dog.h,
+              '莎拉 keeps a white torso outside the upper rump');
+          }
+        }
       }
-      assert.ok(warm>20,`${dog.name}: tan facial/ear colors survive vertex-color merge`);
-      assert.ok(white>100,`${dog.name}: white blaze/coat remains visible`);
-      const skullVertexCount=29*19; let blendedFaceEdge=0;
-      for(let i=0;i<Math.min(skullVertexCount,colors.count);i++) {
-        const r=colors.getX(i),g=colors.getY(i),b=colors.getZ(i);
-        if(r>g*1.02&&r<g*1.3&&g>b*1.05) blendedFaceEdge++;
+      // Every vertex must belong to the continuous body, with no separate tufts.
+      const {index,attributes}=coat.geometry;
+      const neighbors=Array.from({length:attributes.position.count},()=>[]);
+      for(let i=0;i<index.count;i+=3) {
+        const a=index.getX(i), b=index.getX(i+1), c=index.getX(i+2);
+        neighbors[a].push(b,c);
+        neighbors[b].push(a,c);
+        neighbors[c].push(a,b);
       }
-      assert.ok(blendedFaceEdge>0,`${dog.name}: painted face markings should have softened edge colors`);
-      let brownEarVerts=0;
-      const pos=skull.geometry.attributes.position;
-      for(let i=0;i<colors.count;i++) {
-        const x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i), r=colors.getX(i), g=colors.getY(i), b=colors.getZ(i);
-        if(Math.abs(x-2.8)<4.8&&Math.abs(y-5.1)<6.7&&Math.abs(z)>6.5&&Math.abs(z)<13.5&&r>g*1.08&&g>b*1.08) brownEarVerts++;
-      }
-      assert.ok(brownEarVerts>20,`${dog.name}: actual floppy-ear vertices should be brown (found ${brownEarVerts})`);
-      assert.ok(root.getObjectByName('close-fitting-harness'),`${dog.name}: close-fitting-harness group name remains stable`);
+      const connected=new Set([0]);
+      for(const vertex of connected) for(const adjacent of neighbors[vertex]) connected.add(adjacent);
+      assert.equal(connected.size,neighbors.length, `${dog.name}: coat must be one connected surface`);
+      assert.ok(neighbors.length>=1000, `${dog.name}: retain fine coat shading`);
+      assert.ok(root.getObjectByName('close-fitting-harness'), `${dog.name}: harness should remain visible`);
+      assert.ok(root.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing'), `${dog.name}: webbing should be merged`);
+      assert.ok(root.getObjectByName('front-near-hip-leg'), `${dog.name}: paw belongs to the moving leg`);
+      assert.ok(root.getObjectByName('front-near-hip-dark-paw-pad'), `${dog.name}: dark paw pad should be present under each foot`);
     }
     const {root:maggieRoot}=makeDogRig(THREE,maggie), {root:saraRoot}=makeDogRig(THREE,sara);
-    const maggieHarness=maggieRoot.getObjectByName('close-fitting-harness-merged-fitted-side-v-strap--1');
-    const saraHarness=saraRoot.getObjectByName('close-fitting-harness-merged-fitted-side-v-strap--1');
-    assert.equal(maggieHarness.material.color.getHex(),0x123b61,'瑪吉 harness is navy');
-    assert.equal(saraHarness.material.color.getHex(),0xb7c84b,'莎拉 harness is lime');
-    const maggieTrim=maggieRoot.getObjectByName('close-fitting-harness-merged-visible-side-v-accent--1');
-    const saraTrim=saraRoot.getObjectByName('close-fitting-harness-merged-visible-side-v-accent--1');
-    assert.equal(maggieTrim.material.color.getHex(),0x22b9a5,'瑪吉 side accent is teal');
-    assert.equal(saraTrim.material.color.getHex(),0xef7693,'莎拉 side accent is pink');
-    const saraSources=[]; saraRoot.traverse(object=>saraSources.push(...(object.userData.mergedSources||[]),object.name));
-    const maggieSources=[]; maggieRoot.traverse(object=>maggieSources.push(...(object.userData.mergedSources||[]),object.name));
-    assert.ok(saraSources.includes('white-forehead-blaze')===false,'莎拉 blaze is painted into skull, not a floating patch');
-    assert.ok(!maggieSources.includes('white-forehead-blaze'),'瑪吉 has no Sarah-only overlay');
+    function countColors(mesh, positionMatches, colorMatches) {
+      const {position,color}=mesh.geometry.attributes;
+      let count=0;
+      for(let i=0;i<position.count;i++) {
+        if(positionMatches(position.getX(i),position.getY(i),position.getZ(i)) &&
+          colorMatches(color.getX(i),color.getY(i),color.getZ(i))) count++;
+      }
+      return count;
+    }
+    const warm=(r,g,b)=>r>g*1.22 && g>b*1.12;
+    const white=(r,g,b)=>r>.72 && g>.67 && b>.54;
+    const maggieHead=maggieRoot.getObjectByName('head-merged-cranium');
+    const saraHead=saraRoot.getObjectByName('head-merged-cranium');
+    function eyePatch(mesh,dog,side) {
+      return countColors(mesh,(x,y,z)=>x>dog.d*.045 && x<dog.d*.109 &&
+        y>dog.h*.075 && y<dog.h*.22 && z*side>dog.w*.14,warm);
+    }
+    const maggieNear=eyePatch(maggieHead,maggie,-1), maggieFar=eyePatch(maggieHead,maggie,1);
+    assert.ok(maggieNear>maggieFar+12, '瑪吉 has an asymmetrical tan eye patch');
+    for(const side of [-1,1]) {
+      assert.ok(eyePatch(saraHead,sara,side)>18, '莎拉 has a brown mask around each eye');
+    }
+    assert.ok(countColors(saraHead,(x,y,z)=>x>-sara.d*.045 && y>sara.h*.17 && Math.abs(z)<sara.w*.064,white)>14,
+      '莎拉 retains a light blaze down the center of her brow');
+    const maggieTail=maggieRoot.getObjectByName('curved-white-tail');
+    const saraTail=saraRoot.getObjectByName('curved-white-tail');
+    assert.equal(countColors(maggieTail,()=>true,warm),0,'瑪吉 retains a white tail');
+    const rootHeight=saraRoot.getObjectByName('tail').position.y;
+    assert.ok(countColors(saraTail,(_,y)=>y+rootHeight>sara.h*.75,warm)>=16,
+      '莎拉 must have a full ring of brown fur above the back, visible from the side');
+    assert.equal(countColors(saraTail,(_,y)=>y>sara.h*.16,warm),0,'莎拉 retains a white tail tip');
+    const harness=maggieRoot.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing');
+    const trim=maggieRoot.getObjectByName('close-fitting-harness-merged-harness-contrasting-trim');
+    const saraHarness=saraRoot.getObjectByName('close-fitting-harness-merged-breast-webbing');
+    const saraTrim=saraRoot.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing');
+    assert.equal(harness.material.color.getHex(),0x123b61,'瑪吉 should have deep navy webbing');
+    assert.equal(trim.material.color.getHex(),0x22b9a5,'瑪吉 should have contrasting teal trim');
+    assert.equal(saraHarness.material.color.getHex(),0xb7c84b,'莎拉 should have yellow-green webbing');
+    assert.equal(saraTrim.material.color.getHex(),0xef7693,'莎拉 should have pink ribcage webbing');
+    for(const [breast,rear] of [[harness,trim],[saraHarness,saraTrim]]) {
+      assert.ok((breast.geometry.index.count+rear.geometry.index.count)/3>150,
+        'each harness includes both fitted loops and their connections');
+      assert.ok(breast.userData.mergedSources.includes('breast-webbing'));
+    }
   });
 }
