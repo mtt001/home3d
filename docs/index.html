@@ -188,6 +188,10 @@
   #homeInfo .infoClose { margin-left:auto; }
   #homeInfo .infoBody { padding:14px 18px 18px; }
   #homeInfo .infoRow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  #homeInfo .siteLinkRow { margin-bottom:10px; }
+  #homeInfo .siteLinkLabel { font-weight:600; color:#1f3b57; }
+  #homeInfo .siteLinkText { flex:1 1 260px; min-width:0; height:40px; padding:0 12px; border:1px solid #c9d6e3; border-radius:10px; background:#f6f9fc; color:#1f3b57; font:15px/1 ui-monospace,SFMono-Regular,Menlo,monospace; -webkit-user-select:text; user-select:text; }
+  #homeInfo .siteLinkStatus { color:#2e7d4f; font-size:14px; min-width:4em; }
   #homeInfo a { color:#2459a6; text-underline-offset:3px; }
   #homeInfo .infoAction { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 13px;
     border:1px solid #cad8ee; border-radius:12px; color:#2459a6; background:#fff; cursor:pointer; text-decoration:none;
@@ -262,6 +266,13 @@
         <button type="button" class="infoAction infoClose" aria-label="關閉網站資訊面板">收合</button>
       </div>
       <div class="infoBody">
+        <div class="infoRow siteLinkRow" aria-label="網站連結">
+          <span class="siteLinkLabel">網站連結</span>
+          <input id="siteLinkText" class="siteLinkText" type="text" readonly value="https://mtt001.github.io/home3d/" aria-label="網站連結，可選取複製">
+          <button type="button" class="infoAction" id="siteLinkCopy">複製</button>
+          <button type="button" class="infoAction" id="siteLinkShare" hidden>分享…</button>
+          <span id="siteLinkStatus" class="siteLinkStatus" role="status"></span>
+        </div>
         <nav class="infoRow" aria-label="技術文件章節捷徑">
           <button type="button" class="infoAction" id="replayQuickStart">新手引導</button>
           <a class="infoAction" href="Home3D-技術文件.html#_1">一頁看懂</a>
@@ -290,6 +301,24 @@
       const info = document.getElementById('homeInfo');
       const summary = info.querySelector(':scope > summary');
       const closeButton = info.querySelector('.infoClose');
+      {
+        const field = document.getElementById('siteLinkText');
+        const status = document.getElementById('siteLinkStatus');
+        const shareButton = document.getElementById('siteLinkShare');
+        const siteUrl = new URL('./', location.href).href;
+        field.value = siteUrl;
+        const say = text => { status.textContent = text; clearTimeout(say.t); say.t = setTimeout(() => { status.textContent = ''; }, 2500); };
+        field.addEventListener('focus', () => field.select());
+        field.addEventListener('click', () => field.select());
+        document.getElementById('siteLinkCopy').addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(siteUrl); say('已複製'); }
+          catch { field.focus(); field.select(); try { say(document.execCommand('copy') ? '已複製' : '請長按選取複製'); } catch { say('請長按選取複製'); } }
+        });
+        if (navigator.share) {
+          shareButton.hidden = false;
+          shareButton.addEventListener('click', () => navigator.share({ title: document.title, url: siteUrl }).catch(() => {}));
+        }
+      }
       const preview = info.querySelector('.docPreview');
       const docFrame = info.querySelector('iframe');
       addEventListener('message', event => {
