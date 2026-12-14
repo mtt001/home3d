@@ -12,20 +12,23 @@ class Element {
   click() { this.listeners.click?.(); }
   querySelector(selector) { return this.children.find(child => child.className === selector.slice(1)); }
   set innerHTML(value) {
-    this.children = ['posture','avatar','dog-view','tv','window','seat-confirm','hint'].map(name => new Element(name));
+    this.children = ['posture','avatar','leashes','dog-view','tv','window','seat-confirm','hint'].map(name => new Element(name));
   }
 }
 
 globalThis.document = {createElement:() => new Element()};
 globalThis.window = {addEventListener() {}, removeEventListener() {}};
 const host = {append(element) { element.isConnected = true; this.root = element; }};
-const events = createEvents({host, M:{}, getDogBrain:() => null});
+const leashChanges = [];
+const events = createEvents({host, M:{}, getDogBrain:() => null, onLeashesToggle:enabled => leashChanges.push(enabled)});
 events.setActive(true);
 events.update({x:0,y:0}, 0, 0);
 assert.equal(events.canDogView(), true, 'dog view should be exposed to the HUD while available');
 assert.equal(events.canWatchTV(), false, 'TV quick action stays unavailable until near the screen');
 const dogButton = host.root.querySelector('.dog-view');
 const postureButton = host.root.querySelector('.posture');
+const leashButton = host.root.querySelector('.leashes');
+assert.equal(leashButton.hidden, true, 'leash control starts hidden outside third-person mode');
 assert.equal(events.height(), 160, 'standing first-person height remains 160 cm');
 assert.equal(dogButton.hidden, false, 'dog-view button appears during first-person mode');
 dogButton.click();
@@ -43,8 +46,20 @@ assert.equal(events.height(), 100, 'restoring dog-view preserves the crouched he
 
 events.setAvatarEnabled(true);
 assert.equal(dogButton.hidden, true, 'dog-view button hides in third-person mode');
+assert.equal(leashButton.hidden, false, 'leash button appears in third-person mode');
+leashButton.click();
+assert.equal(leashButton.getAttribute('aria-pressed'), 'true', 'leash button toggles on');
+assert.equal(leashChanges.at(-1), true, 'enabling leashes reaches the avatar');
+leashButton.click();
+assert.equal(leashButton.getAttribute('aria-pressed'), 'false', 'leash button toggles off');
+assert.equal(leashChanges.at(-1), false, 'disabling leashes reaches the avatar');
+leashButton.click();
+assert.equal(leashButton.getAttribute('aria-pressed'), 'true', 'leashes can be enabled before leaving third person');
 events.setAvatarEnabled(false);
 assert.equal(dogButton.hidden, false, 'dog-view button returns in first-person mode');
+assert.equal(leashButton.hidden, true, 'leash button hides when leaving third-person mode');
+assert.equal(leashButton.getAttribute('aria-pressed'), 'false', 'leashes reset when leaving third-person mode');
+assert.equal(leashChanges.at(-1), false, 'leaving third person disables leash rendering');
 dogButton.click();
 events.setActive(false);
 assert.equal(events.height(), 160, 'exiting FPV resets dog-view and crouch');
