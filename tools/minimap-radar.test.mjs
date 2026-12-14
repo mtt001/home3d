@@ -53,7 +53,18 @@ assert.equal(toggle.attrs['aria-expanded'], 'false', 'the synthesized pointer cl
 toggle.dispatch('click', { detail:0, preventDefault(){}, stopPropagation(){} });
 assert.equal(toggle.attrs['aria-expanded'], 'true', 'keyboard click remains operable');
 mini.setRoute([{x:1,y:2},{x:3,y:4}]);
-assert.equal(svg.children.find(n => n.attrs.class === 'route-line').attrs.points, '1,2 3,4');
+const routeHalo = svg.children.find(n => n.attrs.class === 'route-halo');
+const routeLine = svg.children.find(n => n.attrs.class === 'route-line');
+const destHalo = svg.children.find(n => n.attrs.class === 'route-dest-halo');
+const dest = svg.children.find(n => n.attrs.class === 'route-dest');
+assert.equal(routeLine.attrs.points, '1,2 3,4');
+assert.equal(routeHalo.attrs.fill, 'none'); assert.equal(routeHalo.attrs.stroke, '#14231f'); assert.equal(routeHalo.attrs['stroke-width'], '5');
+assert.equal(routeLine.attrs.fill, 'none'); assert.equal(routeLine.attrs.stroke, '#ffe044'); assert.equal(routeLine.attrs['stroke-width'], '2.6');
+for (const line of [routeHalo, routeLine]) { assert.equal(line.attrs['vector-effect'], 'non-scaling-stroke'); assert.equal(line.attrs['stroke-linecap'], 'round'); assert.equal(line.attrs['stroke-linejoin'], 'round'); }
+assert.equal(destHalo.attrs.r, '36'); assert.equal(destHalo.attrs.stroke, '#fff');
+assert.equal(dest.attrs.r, '29'); assert.equal(dest.attrs.fill, '#ff604f'); assert.equal(dest.attrs.stroke, '#14231f');
+assert.match(embeddedStyle, /width:clamp\(210px,24vw,240px\)!important/);
+assert.match(embeddedStyle, /width:clamp\(104px,min\(34vw,26vh\),150px\)!important/);
 mini.setRoute([]);
-assert.equal(svg.children.find(n => n.attrs.class === 'route-line').attrs.points, '');
+assert.equal(routeLine.attrs.points, '');
 console.log('Mini-map radar interaction checks passed');
