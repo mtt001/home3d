@@ -148,14 +148,14 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     let walking = false;
     if (length > 0) {
       const f = forward / Math.max(1, length), r = right / Math.max(1, length);
-      const distance = 150 * Math.min(0.05, Math.max(0, dt));
+      const distance = 150 * Math.min(0.1, Math.max(0, dt));
       const dx = (Math.sin(yaw) * f + Math.cos(yaw) * r) * distance;
       const dy = (-Math.cos(yaw) * f + Math.sin(yaw) * r) * distance;
       const moved = nav.move(point, dx, dy);
       if (moved && nav.free(moved.x, moved.y) && Math.hypot(moved.x - point.x, moved.y - point.y) > 0.001) { point = moved; route = []; }
     }
     if (!length && route.length) {
-      let remaining = 150 * Math.min(.05, Math.max(0, dt));
+      let remaining = 150 * Math.min(.1, Math.max(0, dt));
       while (remaining > 0 && route.length) {
         const next = route[0], dx = next.x - point.x, dy = next.y - point.y, d = Math.hypot(dx, dy);
         if (d <= remaining + .01) { point = route.shift(); remaining -= d; }
