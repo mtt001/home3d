@@ -453,6 +453,7 @@ import { createXRMovement } from './xr_move.js';
 import { setupARExport } from './ar_export.js';
 import { createVoiceTour } from './voice_tour.js';
 import {installResponsiveLayout} from './responsive_layout.js';
+import {createPerformancePanel} from './perf.js';
 
 installTouchParity();
 createVoiceTour({host: document.getElementById('voiceTour')});
@@ -2158,6 +2159,12 @@ const xrSession = createXRSession({THREE, renderer, scene, camera, controls, cre
   getFurniture:() => items, getDogBrain:() => dogBrain, walkDoors, getTVScreen:() => globalThis.__tvScreenMesh,
   toast, getFarObjects:() => [...labels, xrYard, lowerFloors, towerRoot]});
 const fpvCardboard = createFPVCardboard({THREE, renderer, scene, camera, host:document.getElementById('stage'), isFPVActive:() => fpv.active, isXRPresenting:() => xrSession.isPresenting()});
+const performancePanel = createPerformancePanel({
+  renderer,
+  host:document.querySelector('#homeInfo .infoBody'),
+  isXR:() => xrSession.isPresenting(),
+  isVisible3D:() => document.getElementById('t3d').classList.contains('on') && !fpv.active && !xrSession.isPresenting()
+});
 fpv.setCardboard(fpvCardboard);
 document.getElementById('bvr').addEventListener('click', () => {
   if (fpv.active || towerMode || drag) { toast('請先結束目前的視角或拖曳操作'); return; }
@@ -2221,13 +2228,16 @@ function loop(now=0, frame=null) {
   tvProgram.update(now / 1000);
   if (dogBrain) {
     dogBrain.update(dt);
+    const updateDogPlan = document.getElementById('tplan').classList.contains('on');
     for (const pose of dogBrain.poses) {
       const update = dogRigs.get(pose.id), rig = groups.get(pose.id);
       if (!update || !rig) continue;
       update(dt, {...pose, x:pose.x-cx, y:pose.y-cy});
-      const dot = dogPlanDots.get(pose.id), label = dogPlanLabels.get(pose.id);
-      if (dot) dot.setAttribute('transform', `translate(${pose.x} ${pose.y})`);
-      if (label) { label.setAttribute('x', pose.x); label.setAttribute('y', pose.y + 22); }
+      if (updateDogPlan) {
+        const dot = dogPlanDots.get(pose.id), label = dogPlanLabels.get(pose.id);
+        if (dot) dot.setAttribute('transform', `translate(${pose.x} ${pose.y})`);
+        if (label) { label.setAttribute('x', pose.x); label.setAttribute('y', pose.y + 22); }
+      }
     }
   }
   fpv?.update(dt);
@@ -2235,9 +2245,16 @@ function loop(now=0, frame=null) {
   xrSession.update(dt, frame);
   fpvCardboard.refresh();
   if (!fpv?.active && !xrSession.isPresenting()) controls.update();
+  let didRender = false;
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
-  } else renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
+    didRender = true;
+  } else {
+    renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
+    didRender = true;
+  }
+  performancePanel.refresh(now);
+  if (didRender) performancePanel.recordRender(now);
 }
 renderer.setAnimationLoop(loop);
 
