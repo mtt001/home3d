@@ -45,7 +45,9 @@
   body.tower-mode .tools #btower { display:none; }
   body.tower-mode .tools #binterior { display:block; }
   body.tower-mode.street-mode .tools #btower { display:block; }
-  body.tower-mode.street-mode .tools #binterior { display:none; }
+  body.street-mode .tools { right:10px; flex-direction:row; flex-wrap:wrap; gap:5px; }
+  body.street-mode .tools #btower, body.street-mode .tools #binterior,
+  body.street-mode .tools #bstreetCorner, body.street-mode .tools #bstreetShops { width:auto; min-width:58px; padding:0 10px; }
   body.tower-mode .exterior-control { display:none; }
   body.street-mode .tools #bz_in, body.street-mode .tools #bz_out, body.street-mode .tools #bauto,
   body.street-mode .tools #bwindow, body.street-mode .tools #btv, body.street-mode .tools #bdogs,
@@ -1855,6 +1857,10 @@ function leaveTowerMode() {
   for (const [object, visible] of towerReturnState.open) object.visible = visible;
   lowerFloors.userData.setExterior(false);
   setExteriorWallsTransparent(towerReturnState.exteriorTransparent);
+  camera.fov = towerReturnState.cameraFov;
+  scene.background = towerReturnState.background;
+  Object.assign(controls, towerReturnState.controls);
+  camera.updateProjectionMatrix();
   towerReturnState = null;
 }
 function aimBuilding(kind='tower') {
@@ -1862,22 +1868,29 @@ function aimBuilding(kind='tower') {
   camera.fov = 45;
   if (kind === 'corner' || kind === 'shops') {
     document.body.classList.add('street-mode');
-    const start = kind === 'corner'
-      ? new THREE.Vector3(-780-cx, -885, 670-cy)
-      : new THREE.Vector3(100-cx, -750, 3670-cy);
     const target = kind === 'corner'
-      ? new THREE.Vector3(-cx, -805, 1080-cy)
+      ? new THREE.Vector3(650-cx, -1015, 1714-cy)
       : new THREE.Vector3(1130-cx, -750, 1714-cy);
-    const direction = start.clone().sub(target).normalize();
-    const baseDistance = start.distanceTo(target);
-    const aspect = Math.max(camera.aspect, 0.35);
-    const desiredWidth = kind === 'corner' ? 1050 : 1900;
-    const fitDistance = desiredWidth / (2 * Math.tan(THREE.MathUtils.degToRad(40)) * aspect);
-    const distance = Math.max(baseDistance, fitDistance);
-    // Widen the portrait view only as much as needed, with a firm cap for perspective.
-    camera.fov = THREE.MathUtils.clamp(2 * THREE.MathUtils.radToDeg(Math.atan((desiredWidth / aspect) / (2 * distance))), 45, 82);
+    const aspect = Math.max(camera.aspect, 0.01);
+    if (kind === 'corner') {
+      // Keep the camera at street level and z≈1010; move west on narrow screens so both framing minima fit.
+      camera.fov = 82;
+      const requiredSpan = Math.max(840, 1600 / aspect);
+      const distance = requiredSpan / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      const dy = -750 - target.y, dz = 1010 - cy - target.z;
+      const dx = Math.sqrt(Math.max(0, distance * distance - dy * dy - dz * dz));
+      camera.position.set(target.x - dx, -750, 1010-cy);
+    } else {
+      // Four complete shop bays fit within a minimum 2900-unit horizontal field.
+      camera.fov = 45;
+      const desiredWidth = 2900;
+      const distance = desiredWidth / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect);
+      const start = new THREE.Vector3(100-cx, -750, 3670-cy);
+      const direction = start.sub(target).normalize();
+      const requiredDistance = Math.max(distance, 840 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+      camera.position.copy(target).add(direction.multiplyScalar(requiredDistance));
+    }
     controls.target.copy(target);
-    camera.position.copy(target).add(direction.multiplyScalar(distance));
     camera.updateProjectionMatrix(); controls.update(); return;
   }
   document.body.classList.remove('street-mode');
@@ -1904,7 +1917,11 @@ async function showTower(kind='tower') {
   towerReturnState = {
     scene: interiorObjects.map(object => [object, object.visible]),
     open: openRootInteriorObjects.map(object => [object, object.visible]),
-    exteriorTransparent: exteriorWallsTransparent
+    exteriorTransparent: exteriorWallsTransparent,
+    cameraFov: camera.fov,
+    background: scene.background?.clone?.() ?? scene.background,
+    controls: Object.fromEntries(['enabled','autoRotate','enableDamping','maxDistance','minDistance','rotateSpeed','zoomSpeed','panSpeed','screenSpacePanning']
+      .map(key => [key, controls[key]]))
   };
   for (const [object] of towerReturnState.scene) object.visible = false;
   for (const [object] of towerReturnState.open) object.visible = false;
@@ -1919,7 +1936,7 @@ async function showTower(kind='tower') {
 document.getElementById('btower').onclick = () => showTower('tower');
 document.getElementById('bstreetCorner').onclick = () => showTower('corner');
 document.getElementById('bstreetShops').onclick = () => showTower('shops');
-document.getElementById('binterior').onclick = () => { if (towerMode) { document.body.classList.remove('street-mode'); leaveTowerMode(); camera.fov=45; camera.updateProjectionMatrix(); view('iso'); } };
+document.getElementById('binterior').onclick = () => { if (towerMode) { document.body.classList.remove('street-mode'); leaveTowerMode(); view('iso'); } };
 const tvButton=document.getElementById('btv');
 let tvPlaying=true;
 tvButton.onclick=()=>{tvPlaying=!tvPlaying;tvProgram.setPlaying(tvPlaying);tvButton.textContent=tvPlaying?'⏸':'▶';tvButton.title=tvPlaying?'暫停電視節目':'播放電視節目';tvButton.setAttribute('aria-label',tvButton.title);tvButton.setAttribute('aria-pressed',String(tvPlaying));};
