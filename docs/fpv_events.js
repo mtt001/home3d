@@ -61,6 +61,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
   }
   function manual(pose) {
     if (seated) { standUp(); }
+    seatCandidate = null; seatButton.hidden = true;
     restoreMode();
     if (pose) { yaw = pose.yaw; pitch = targetPitch = pose.pitch; }
   }
@@ -69,19 +70,21 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
   function standUp() {
     if (!seated) return;
     const old = seated; seated = null; seatButton.hidden = true; seatCandidate = null;
-    if (lastPoint) { lastPoint.x = old.x; lastPoint.y = old.y; }
-    yaw = old.yaw; crouched = false; posture.textContent = '↧ 蹲下　C'; onPose?.({yaw,pitch,tvMode:false});
+    if (lastPoint) { lastPoint.x = old.safeX; lastPoint.y = old.safeY; }
+    yaw = old.safeYaw; pitch = targetPitch = old.safePitch; crouched = old.safeCrouched;
+    posture.hidden = false; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; onPose?.({yaw,pitch,tvMode:false});
   }
   function sit(item = seatCandidate) {
     if (!item || seated) return;
-    const p = seatPose(item, originX, originY);
-    if (!p || nav?.free && !nav.free(p.x,p.y)) return;
-    seated = {...p, item}; seatCandidate = null; seatButton.hidden = true;
+    const p = seatPose(item, originX, originY, lastPoint);
+    if (!p || !lastPoint) return;
+    seated = {...p, item, safeX:lastPoint.x, safeY:lastPoint.y, safeYaw:yaw, safePitch:pitch, safeCrouched:crouched}; seatCandidate = null; seatButton.hidden = true;
     if (lastPoint) { lastPoint.x=p.x; lastPoint.y=p.y; }
-    yaw=p.yaw; targetYaw=yaw; crouched=false; posture.textContent='↥　起身';
+    yaw=targetYaw=p.yaw; pitch=targetPitch=0; crouched=false; posture.hidden=true;
+    onPose?.({yaw,pitch,tvMode:false});
   }
   seatButton.addEventListener('click', () => seated ? standUp() : sit());
-  posture.addEventListener('click', () => { if (seated) { standUp(); return; } crouched = !crouched; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; });
+  posture.addEventListener('click', () => { if (seated) return; seatCandidate=null; seatButton.hidden=true; restoreMode(); crouched = !crouched; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; });
   function setMode(name, point) {
     if (mode === name) {
       restoreMode();
@@ -89,6 +92,8 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     }
     const candidate = name === 'tv' ? nearest(point, tvs(), f => f) : nearest(point, windows(), windowPoint);
     if (!candidate || candidate.distance > 240) return;
+    if (seated) standUp();
+    seatCandidate=null; seatButton.hidden=true;
     onManual?.();
     if (!mode) { previousPose = { yaw, pitch, x:point.x, y:point.y }; previousCrouched = crouched; }
     mode = name;
@@ -113,7 +118,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     for (const id of chased) brain?.clearChaseTarget?.(id) ?? brain?.setChaseTarget?.(id, null);
     chased.clear();
   }
-  function reset() { restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; crouched = false; orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; onAvatarToggle?.(false); }
+  function reset() { restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; posture.hidden=false; crouched = false; orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; onAvatarToggle?.(false); }
   function setActive(value) {
     active = !!value;
     if (active) { if (!root.isConnected) host.append(root); }
@@ -139,7 +144,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     if (!active || !point) return;
     lastPoint = point;
     if (seated && distance(point, seated) > 1) { const moved={x:point.x,y:point.y}; standUp(); point.x=moved.x; point.y=moved.y; }
-    if (seated) { point.x=seated.x; point.y=seated.y; yaw=seated.yaw; seatButton.hidden=false; seatButton.textContent='↥　起身'; syncButtons(point); return; }
+    if (seated) { point.x=seated.x; point.y=seated.y; yaw=seated.yaw; pitch=0; seatButton.hidden=false; seatButton.textContent='↥　起身'; syncButtons(point); onPose?.({yaw,pitch,tvMode:false}); return; }
     if (mode) {
       const list = mode === 'tv' ? tvs() : windows(), getPoint = mode === 'tv' ? f => f : windowPoint;
       const found = nearest(point, list, getPoint);
@@ -164,5 +169,5 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     for (const id of chased) if (!nearby.has(id)) brain.clearChaseTarget?.(id) ?? brain.setChaseTarget?.(id,null);
     chased = nearby;
   }
-  return { update, reset, setActive, setAvatarEnabled, offerSeat, height:() => crouched ? 100 : 160, seatOffset:() => seated?.seatOffset || 0, manual, isCrouched:() => crouched, isSeated:() => !!seated || mode === 'tv', avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true' };
+  return { update, reset, setActive, setAvatarEnabled, offerSeat, clearSeatCandidate:() => { seatCandidate=null; seatButton.hidden=true; }, height:() => seated ? seated.height + 120 : crouched ? 100 : 160, seatOffset:() => seated?.seatOffset || 0, manual, isCrouched:() => crouched, isSeated:() => !!seated || mode === 'tv', avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true' };
 }

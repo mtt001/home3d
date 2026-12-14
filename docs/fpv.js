@@ -83,11 +83,21 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     ndc.set((x - rect.left) / rect.width * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     const hits = raycaster.intersectObjects(scene.children, true);
+    const furnitureById = new Map((getFurniture?.() || []).map(item => [item.id, item]));
     for (const candidate of hits) {
-      let object = candidate.object, id = null;
-      while (object && !id) { id = object.userData?.id; object = object.parent; }
-      const furniture = id && getFurniture?.().find(item => item.id === id);
-      if (isSeatFurniture(furniture)) { events.offerSeat(furniture); return; }
+      let object = candidate.object, id = null, hidden = false, exterior = false;
+      for (let parent = object; parent; parent = parent.parent) {
+        id ||= parent.userData?.id;
+        if (!parent.visible || parent.isSprite) hidden = true;
+        if (parent.userData?.isExterior || /outdoor|outside|garden|courtyard|exterior|庭園|庭院|戶外/i.test(parent.name || '')) exterior = true;
+      }
+      if (hidden || exterior || candidate.object.userData?.label || candidate.object.userData?.isLabel || isAvatarObject(candidate.object) || faded.has(candidate.object)) continue;
+      const furniture = id && furnitureById.get(id);
+      const p = candidate.point;
+      if (!rooms.some(room => inRoom(p.x + cx, p.z + cy, room))) break;
+      // Only the first visible indoor surface may offer a seat; never look through a wall.
+      if (isSeatFurniture(furniture) && point && Math.hypot(furniture.x-point.x, furniture.y-point.y) <= 240) events.offerSeat(furniture);
+      break;
     }
     let hit = null;
     for (const candidate of hits) {
@@ -223,9 +233,9 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const bob = walking && !reducedMotion.matches ? Math.sin((walkPhase += dt * 10)) * 1.5 : 0;
     const cameraY = events.height() + bob;
     if (events.avatarEnabled()) {
-      const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
-      avatar.update({x:point.x-cx,y:events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,cx,cy,visible:true,dt});
       const seated = events.isSeated();
+      const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
+      avatar.update({x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,cx,cy,visible:true,dt});
       const desired = seated
         ? new THREE.Vector3(point.x - cx - Math.sin(yaw) * 190 - Math.cos(yaw) * 135, 195, point.y - cy + Math.cos(yaw) * 190 - Math.sin(yaw) * 135)
         : new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, 210, point.y - cy + Math.cos(yaw) * 250);
