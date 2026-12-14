@@ -1,8 +1,8 @@
 // First-person navigation input and compact touch controls.
-export function createInput({ canvas, host, onExit, onLook, onTap, onManual }) {
+export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onFootstepToggle }) {
   if (!canvas || !host) throw new TypeError('需要 canvas 與 host');
   const keys = new Set(), pointers = new Map();
-  let active = false, joyId = null, joy = { x: 0, y: 0 }, joyCenter = null, oldPosition = '', oldTouchAction = '';
+  let active = false, joyId = null, joy = { x: 0, y: 0 }, joyCenter = null, oldPosition = '', oldTouchAction = '', footstepEnabled = false;
   let forward = 0, right = 0;
   const root = document.createElement('div');
   root.className = 'fpv-input';
@@ -10,6 +10,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual }) {
   root.innerHTML = `<style>
     .fpv-input{position:absolute;inset:0;z-index:30;touch-action:none;pointer-events:none;user-select:none;-webkit-user-select:none;font:500 14px system-ui,sans-serif;color:#fff}
     .fpv-input *{box-sizing:border-box}.fpv-input .exit{position:absolute;z-index:2;right:14px;top:14px;pointer-events:auto;border:1px solid #ffffff55;border-radius:999px;background:#10182099;color:white;padding:10px 16px;backdrop-filter:blur(12px);box-shadow:0 5px 18px #0003}
+    .fpv-input .footstep{position:absolute;z-index:2;right:14px;top:64px;pointer-events:auto;border:1px solid #ffffff55;border-radius:999px;background:#10182099;color:white;padding:8px 13px;backdrop-filter:blur(12px)}
     .fpv-input .look{position:absolute;inset:0;pointer-events:none;touch-action:none}
     .fpv-input .joy-area{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));width:144px;height:144px;pointer-events:auto;touch-action:none}
     .fpv-input .base{position:absolute;inset:0;border:1px solid #ffffff70;border-radius:50%;background:radial-gradient(circle at 40% 30%,#ffffff32,#0e182566 74%);box-shadow:inset 0 0 20px #ffffff18,0 8px 26px #0003;backdrop-filter:blur(8px)}
@@ -18,8 +19,9 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual }) {
     .fpv-input .joy-area{z-index:1}
     .fpv-input .hint{pointer-events:none}
     .fpv-input .instructions{position:absolute;z-index:2;left:50%;top:18px;transform:translateX(-50%);pointer-events:none;text-align:center;font-size:12px;color:#ffffffc9;text-shadow:0 1px 5px #000;white-space:nowrap}
+    @media (max-width:699px){.fpv-input .instructions{left:12px;right:108px;top:18px;transform:none;white-space:normal;text-align:left;font-size:11px;line-height:1.45}}
     @media (pointer:fine) and (min-width:700px){.fpv-input .joy-area{display:none}}
-  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions">手機：左搖桿移動・右側拖曳轉頭　｜　桌面：WASD 移動・拖曳轉頭・Esc 退出</div><div class="joy-area" aria-label="虛擬搖桿"><div class="base"></div><div class="knob"></div><span class="hint">拖曳移動</span></div><button class="exit" type="button">退出第一人稱</button>`;
+  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions">手機：左搖桿移動・點擊地面前往・右側拖曳轉頭<br>桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</div><div class="joy-area" aria-label="虛擬搖桿"><div class="base"></div><div class="knob"></div><span class="hint">拖曳移動</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`;
   const prevent = e => { e.preventDefault(); e.stopPropagation(); };
   function update() {
     const keyForward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
@@ -90,5 +92,9 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual }) {
     root.querySelector('.exit').removeEventListener('click', exit); root.remove(); host.style.position = oldPosition; host.style.touchAction = oldTouchAction;
   }
   function exit(e) { e?.stopPropagation?.(); onExit?.(); }
-  return { setActive, read: () => { update(); return { forward, right }; } };
+  const footstepButton = root.querySelector('.footstep');
+  const toggleFootstep = () => { footstepEnabled = !footstepEnabled; footstepButton.textContent = `腳步聲：${footstepEnabled ? '開' : '關'}`; footstepButton.setAttribute('aria-pressed', String(footstepEnabled)); onFootstepToggle?.(footstepEnabled); };
+  footstepButton.addEventListener('click', toggleFootstep);
+  function setFootstepEnabled(value) { footstepEnabled = Boolean(value); footstepButton.textContent = `腳步聲：${footstepEnabled ? '開' : '關'}`; footstepButton.setAttribute('aria-pressed', String(footstepEnabled)); }
+  return { setActive, setFootstepEnabled, read: () => { update(); return { forward, right }; } };
 }
