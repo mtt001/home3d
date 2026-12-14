@@ -305,9 +305,22 @@ export function makeDogBrain(model, items) {
     a.chase = target ? { x: target.x, y: target.y } : null; return true;
   }
   function clearChaseTarget(dogId) { return setChaseTarget(dogId, null); }
+  function pauseDog(dogId) {
+    const a = agents.find(x => x.item.id === dogId); if (!a) return false;
+    a.guidePaused = true;
+    a.chase = null; a.path = []; a.pathIndex = 0; a.goal = null;
+    a.speed = 0; a.speedTarget = 0; a.state = 'idle'; a.until = Infinity;
+    return true;
+  }
+  function resumeDog(dogId) {
+    const a = agents.find(x => x.item.id === dogId); if (!a) return false;
+    a.guidePaused = false; a.chase = null;
+    if (a.until === Infinity) { a.until = a.clock; a.state = 'idle'; }
+    return true;
+  }
 
   function startBout() {
-    if (agents.length < 2 || bout) return;
+    if (agents.length < 2 || bout || agents.some(a => a.guidePaused)) return;
     const leader = agents[nextLeader % 2], follower = agents[(nextLeader + 1) % 2];
     const destination = chooseWander(leader);
     if (!destination || !setRoute(leader, destination, 'chase')) { nextBoutAt += 8; return; }
@@ -328,7 +341,7 @@ export function makeDogBrain(model, items) {
   }
 
   function advance(dt) {
-    if (!bout && agents.length >= 2 && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
+    if (!bout && agents.length >= 2 && agents.every(a => !a.guidePaused) && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
       agents.every(a => !a.path.length && ['idle', 'rest', 'eat'].includes(a.state))) startBout();
     if (bout) {
       bout.elapsed += dt;
@@ -339,6 +352,11 @@ export function makeDogBrain(model, items) {
     }
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
+      if (a.guidePaused) {
+        pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
+        pose.speed = 0; pose.state = 'idle'; pose.phase = a.phase; pose.role = null;
+        continue;
+      }
       if (a.chase && a.state !== 'chase') {
         if (a.clock >= (a.chaseRetryAt || 0)) {
           if (setRoute(a, a.chase, 'chase')) a.state = 'chase';
@@ -389,5 +407,5 @@ export function makeDogBrain(model, items) {
     return poses;
   }
 
-  return { update, rebuild, poses, setChaseTarget, clearChaseTarget, get gridBuilds() { return gridBuilds; } };
+  return { update, rebuild, poses, setChaseTarget, clearChaseTarget, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

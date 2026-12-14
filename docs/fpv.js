@@ -3,6 +3,7 @@ import { createInput } from './fpv_input.js';
 import { findPath } from './fpv_path.js';
 import { findSeatPath } from './fpv_approach.js';
 import { createEvents } from './fpv_events.js';
+import { createDogGuide } from './dog_guide.js';
 import { createMiniMap } from './fpv_map.js';
 import { createAvatar } from './avatar_rig.js';
 import { isSeatFurniture, seatPose } from './fpv_seats.js';
@@ -18,6 +19,13 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   raycaster.camera = camera;
   const rooms = M.rooms || [], tatami = rooms.find(room => /和室/.test(room.name || ''));
+  let guide;
+  const guideTarget = target => {
+    if (!active || !point || !target) return;
+    const next = findPath(nav, point, target);
+    route = next; autoSeat = null; if (marker) marker.visible = false;
+  };
+  guide = createDogGuide({host, model:M, getFurniture, getDogBrain, onTarget:guideTarget, onCancel:() => { route = []; if (marker) marker.visible = false; }});
   const inRoom = (x, y, room) => {
     if (!room) return false;
     let inside = false;
@@ -35,8 +43,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       pitch = clamp(pitch + deltaPitch, -Math.PI * 0.42, Math.PI * 0.42);
       events.manual({yaw, pitch});
     },
-    onTap:(x, y) => { route = []; autoSeat = null; if (marker) marker.visible = false; events.manual(); moveToScreen(x, y); },
-    onManual:() => { route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; },
+    onTap:(x, y) => { guide.cancel(); route = []; autoSeat = null; if (marker) marker.visible = false; events.manual(); moveToScreen(x, y); },
+    onManual:() => { guide.cancel(); route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; },
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
   const gyro = createXRGyro({host, onLook:(deltaYaw, deltaPitch) => {
@@ -201,12 +209,13 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       active = true;
       miniMap.setActive(true);
       events.setActive(true);
+      guide.setActive(true);
       aim();
       camera.position.set(point.x - cx, 160, point.y - cy);
       onActiveChange(true);
       return true;
     }
-    active = false; input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
+    active = false; guide.setActive(false); input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
     avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
     if (footAudio) { footAudio.ctx.close(); footAudio = null; }
     if (saved) {
@@ -234,6 +243,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const length = Math.hypot(forward, right);
     let walking = false;
     if (length > 0) {
+      guide.cancel();
       autoSeat = null; route = []; if (marker) marker.visible = false;
       const f = forward / Math.max(1, length), r = right / Math.max(1, length);
       const distance = 150 * Math.min(0.1, Math.max(0, dt));
@@ -264,6 +274,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     }
     const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
     events.update(point, yaw, dt);
+    guide.update(point, dt);
     if (!length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
     lastAvatarPoint = {...point, yaw};
     miniMap.update(point, yaw, dogs);
