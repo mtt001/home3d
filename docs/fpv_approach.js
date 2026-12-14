@@ -1,7 +1,7 @@
 import { findPath } from './fpv_path.js';
 import { isSeatFurniture, seatPose } from './fpv_seats.js';
 
-const MAX_PATH_ATTEMPTS = 6;
+const MAX_PATH_ATTEMPTS = 3;
 const CLEARANCE = 22;
 
 function inside(x, y, points) {
@@ -36,9 +36,12 @@ function candidates(item, start, pose) {
       add(0, -item.d / 2 - gap, 1);
       break;
     default:
-      // Chairs face local -Y; side approaches are useful in tight rooms.
+      // Chairs face local -Y; also approach from either rear corner when the
+      // front and sides are blocked. Derive the stations from furniture size.
       add(0, -item.d / 2 - gap);
       add(-item.w / 2 - gap, 0, 1); add(item.w / 2 + gap, 0, 1);
+      add(-item.w / 2 - gap * 0.7, item.d / 2 + gap * 0.7, 1);
+      add(item.w / 2 + gap * 0.7, item.d / 2 + gap * 0.7, 1);
   }
   return local.map(p => ({
     x: item.x + c * p.x - s * p.y,
