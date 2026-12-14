@@ -16,14 +16,17 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     .fpv-events button:active{transform:scale(.97)} .fpv-events button:disabled{opacity:.38;cursor:default;transform:none}
     .fpv-events .posture{font-size:12px;padding:8px 13px;color:#e5f4ff}
     .fpv-events .seat-confirm{background:#245c48ee}.fpv-events .seat-confirm[hidden]{display:none}
+    .fpv-events .hint{color:#fff;background:#172b40e8;border-radius:12px;padding:8px 12px;font-size:13px}.fpv-events .hint[hidden]{display:none}
     @media(max-width:600px){.fpv-events{right:14px;bottom:max(210px,calc(env(safe-area-inset-bottom) + 175px));gap:5px}.fpv-events button{padding:8px 11px;font-size:12px}}
   </style>
   <button class="avatar" type="button" aria-pressed="false">👤　第三人稱　V</button>
   <button class="posture" type="button" aria-label="切換蹲下姿勢">↧ 蹲下　C</button>
   <button class="seat-confirm" type="button" hidden>🪑　坐下</button>
+  <span class="hint" role="status" hidden></span>
   <button class="tv" type="button">📺　坐下看電視</button>
   <button class="window" type="button">🌿　看看窗景</button>`;
-  const posture = root.querySelector('.posture'), avatarButton = root.querySelector('.avatar'), tvButton = root.querySelector('.tv'), windowButton = root.querySelector('.window'), seatButton = root.querySelector('.seat-confirm');
+  const posture = root.querySelector('.posture'), avatarButton = root.querySelector('.avatar'), tvButton = root.querySelector('.tv'), windowButton = root.querySelector('.window'), seatButton = root.querySelector('.seat-confirm'), hint = root.querySelector('.hint');
+  let hintTimer = null;
   tvButton.hidden = true; windowButton.hidden = true;
   const windows = () => Array.isArray(M?.openings) ? M.openings.filter(o => o.type === 'window' && o.name === '客廳臨街窗') : [];
   // Aim from the actual screen center and its local +Z face normal.
@@ -83,6 +86,10 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     yaw=targetYaw=p.yaw; pitch=targetPitch=0; crouched=false; posture.hidden=true;
     onPose?.({yaw,pitch,tvMode:false});
   }
+  function showHint(message) {
+    hint.textContent = message; hint.hidden = false;
+    clearTimeout(hintTimer); hintTimer = setTimeout(() => { hint.hidden = true; }, 1800);
+  }
   seatButton.addEventListener('click', () => seated ? standUp() : sit());
   posture.addEventListener('click', () => { if (seated) { standUp(); return; } seatCandidate=null; seatButton.hidden=true; restoreMode(); crouched = !crouched; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; });
   function setMode(name, point) {
@@ -118,7 +125,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     for (const id of chased) brain?.clearChaseTarget?.(id) ?? brain?.setChaseTarget?.(id, null);
     chased.clear();
   }
-  function reset() { restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; posture.hidden=false; crouched = false; orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; onAvatarToggle?.(false); }
+  function reset() { restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; hint.hidden = true; clearTimeout(hintTimer); posture.hidden=false; crouched = false; orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; onAvatarToggle?.(false); }
   function setActive(value) {
     active = !!value;
     if (active) { if (!root.isConnected) host.append(root); }
@@ -169,5 +176,5 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     for (const id of chased) if (!nearby.has(id)) brain.clearChaseTarget?.(id) ?? brain.setChaseTarget?.(id,null);
     chased = nearby;
   }
-  return { update, reset, setActive, setAvatarEnabled, offerSeat, clearSeatCandidate:() => { seatCandidate=null; seatButton.hidden=true; }, height:() => seated ? seated.height + 90 : crouched ? 100 : 160, seatOffset:() => seated?.seatOffset || 0, seatSafePoint:() => seated ? {x:seated.safeX,y:seated.safeY} : null, seatItemId:() => seated?.item?.id, manual, isCrouched:() => crouched, isSeated:() => !!seated || mode === 'tv', isFurnitureSeated:() => !!seated, avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true' };
+  return { update, reset, setActive, setAvatarEnabled, offerSeat, sit, showHint, clearSeatCandidate:() => { seatCandidate=null; seatButton.hidden=true; }, height:() => seated ? seated.height + 90 : crouched ? 100 : 160, seatOffset:() => seated?.seatOffset || 0, seatSafePoint:() => seated ? {x:seated.safeX,y:seated.safeY} : null, seatItemId:() => seated?.item?.id, manual, isCrouched:() => crouched, isSeated:() => !!seated || mode === 'tv', isFurnitureSeated:() => !!seated, avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true' };
 }
