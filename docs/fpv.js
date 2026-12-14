@@ -292,7 +292,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     fullscreenRequested = fullscreenEntered = false;
     active = false; targetName = ''; targetRefresh = 0; guide.setActive(false); input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); hud.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
-    cardboard?.setActive(false); cardboard?.refresh();
+    cardboard?.setActive(false);
     host.classList.remove('fpv-stage-touch-fullscreen'); mobileStageStyle.remove();
     if (wasFullscreen) exitFullscreen();
     avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
@@ -312,6 +312,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     saved = null;
     point = null;
     onActiveChange(false);
+    cardboard?.refresh();
     return false;
   }
 

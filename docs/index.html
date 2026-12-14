@@ -2141,9 +2141,11 @@ function loop(now=0, frame=null) {
   fpv?.update(dt);
   weather.update(dt);
   xrSession.update(dt, frame);
+  fpvCardboard.refresh();
   if (!fpv?.active && !xrSession.isPresenting()) controls.update();
-  if (!xrSession.isPresenting() && fpvCardboard.render()) return;
-  renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
+  if (!xrSession.isPresenting() && fpvCardboard.render()) {
+    // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
+  } else renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
 }
 renderer.setAnimationLoop(loop);
 
