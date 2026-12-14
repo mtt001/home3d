@@ -23,16 +23,11 @@ export function seatPose(item, originX = 0, originY = 0, from = null) {
       break;
     }
     case 'daybed': {
-      seatHeight = 36;
-      const localFromX = from ? Math.cos(a)*(from.x-Number(item.x)) + Math.sin(a)*(from.y-Number(item.y)) : 0;
+      seatHeight = 41;
       const localFromZ = from ? -Math.sin(a)*(from.x-Number(item.x)) + Math.cos(a)*(from.y-Number(item.y)) : 0;
-      if (localFromZ > d/2) {
-        lx = -w * .18; lz = d/2 - 20; localYaw = Math.PI; // enter from foot, face +Z
-      } else {
-        lx = (localFromX < 0 ? -1 : 1) * (w/2 - 20);
-        lz = Math.max(-d/2 + 30, Math.min(d/2 - 30, localFromZ));
-        localYaw = -Math.PI/2; // open long side, face -X
-      }
+      lx = -w/2 + 20;
+      lz = Math.max(-d/2 + 35, Math.min(d/2 - 58, localFromZ));
+      localYaw = -Math.PI/2; // open long side, face -X
       break;
     }
     case 'bed': case 'futon':
