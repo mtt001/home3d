@@ -29,6 +29,7 @@ test('updates the same tube buffers in place across frames', () => {
   };
   const centers = y => Array.from({length:9},(_,i)=>({x:i,y,z:0}));
   updateTubeGeometry(geometry,centers(0));
+  assert.ok(Math.abs(Math.hypot(positions[0],positions[1],positions[2])-0.74)<1e-5);
   const before = positions[1]; position.needsUpdate = normal.needsUpdate = false;
   updateTubeGeometry(geometry,centers(4));
   assert.equal(geometry.userData.positionBuffer,positions);
@@ -48,11 +49,20 @@ test('real THREE leash rig reuses mesh buffers and hides immediately', { skip:!p
     {id:'狗-1',x:68,y:50,d:20,h:42,heading:0},
     {id:'狗-2',x:30,y:50,d:20,h:42,heading:0}
   ];
-  rig.update({enabled:true,dogs,rooms});
+  const leashDogs = [
+    {...dogs[0],harnessTip:new THREE.Vector3(73,88,54)},
+    {...dogs[1],harnessTip:new THREE.Vector3(27,88,46)}
+  ];
+  rig.update({enabled:true,dogs,leashDogs,rooms});
   assert.ok(rig.meshes.every(mesh => mesh.visible));
   const mesh = rig.meshes[0], geometry = mesh.geometry, position = geometry.getAttribute('position');
+  const firstPositions = geometry.userData.positionBuffer;
+  const tipCenter = Array.from({length:6},(_,side) => [firstPositions[(48+side)*3],firstPositions[(48+side)*3+1],firstPositions[(48+side)*3+2]])
+    .reduce((sum,point) => sum.map((value,i)=>value+point[i]/6),[0,0,0]);
+  assert.ok(Math.abs(tipCenter[0]-73)<0.01 && Math.abs(tipCenter[1]-88)<0.01 && Math.abs(tipCenter[2]-54)<0.01);
   dogs[0].y = 52;
-  rig.update({enabled:true,dogs,rooms});
+  leashDogs[0].harnessTip.y = 90;
+  rig.update({enabled:true,dogs,leashDogs,rooms});
   assert.equal(mesh.geometry,geometry);
   assert.equal(mesh.geometry.getAttribute('position'),position);
   rig.hide();
@@ -71,6 +81,24 @@ test('double leash control starts off and is reachable as a touch button', async
 test('avatar hide immediately hides both leash meshes', async () => {
   const rig = await readFile(new URL('./avatar_rig.js', import.meta.url), 'utf8');
   assert.match(rig,/function hide\(\)[\s\S]*?leashRig\?\.hide\(\)/);
+});
+
+test('avatar outfit can be imported as an ES module', async () => {
+  const outfit = await import(new URL('./avatar_outfit.js', import.meta.url));
+  assert.equal(typeof outfit.attachAvatarOutfit,'function');
+});
+
+test('FPV passes animated harness tips through leashDogs', async () => {
+  const [index, fpv, rig] = await Promise.all([
+    readFile(new URL('./index.html', import.meta.url),'utf8'),
+    readFile(new URL('./fpv.js', import.meta.url),'utf8'),
+    readFile(new URL('./avatar_rig.js', import.meta.url),'utf8')
+  ]);
+  assert.match(index,/groups\.get\(id\).*getObjectByName\('close-fitting-harness'\)/s);
+  assert.match(index,/harness\.localToWorld\(new THREE\.Vector3\(\(Number\(item\?\.d\) \|\| 58\)\*0\.082, \(Number\(item\?\.h\) \|\| 42\)\*0\.85\+0\.55, 0\)\)/);
+  assert.match(fpv,/harnessTip:getDogHarnessTip\(pose\.id,item\)/);
+  assert.match(fpv,/dogs,leashDogs,cx,cy/);
+  assert.match(rig,/leashRig\?\.update\(\{ enabled:leashes, dogs, leashDogs/);
 });
 
 test('outfit detail anchors to the GLB Torso and dark Hair material', async () => {

@@ -51,18 +51,18 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       upper.updateMatrixWorld(true);
       lower.updateMatrixWorld(true);
       const end = upper.worldToLocal(lower.getWorldPosition(new THREE.Vector3()));
-      const sleeve = add(upper, new THREE.CylinderGeometry(0.132, 0.15, 1, 16), sleeveMaterial, `upper-sleeve-${side}`);
+      const sleeve = add(upper, new THREE.CylinderGeometry(0.19, 0.20, 1, 16), sleeveMaterial, `upper-sleeve-${side}`);
       if (sleeve) alignBetween(sleeve, new THREE.Vector3(0, 0, 0), end);
     }
     if (lower && palm) {
       lower.updateMatrixWorld(true);
       const end = lower.worldToLocal(palm.getWorldPosition(new THREE.Vector3()));
       const direction = end.clone().normalize();
-      const cuffCenter = end.clone().addScaledVector(direction, -0.12);
-      const sleeveEnd = end.clone().addScaledVector(direction, -0.14);
-      const sleeve = add(lower, new THREE.CylinderGeometry(0.109, 0.127, 1, 16), sleeveMaterial, `forearm-sleeve-${side}`);
+      const cuffCenter = end.clone().addScaledVector(direction, -0.42);
+      const sleeveEnd = end.clone().addScaledVector(direction, -0.43);
+      const sleeve = add(lower, new THREE.CylinderGeometry(0.18, 0.19, 1, 16), sleeveMaterial, `forearm-sleeve-${side}`);
       if (sleeve) alignBetween(sleeve, new THREE.Vector3(0, 0, 0), sleeveEnd);
-      const cuff = add(lower, new THREE.CylinderGeometry(0.145, 0.145, 0.075, 16), cuffMaterial, `rolled-cuff-${side}`);
+      const cuff = add(lower, new THREE.CylinderGeometry(0.195, 0.195, 0.075, 16), cuffMaterial, `rolled-cuff-${side}`);
       if (cuff) {
         cuff.position.copy(cuffCenter);
         cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
@@ -78,10 +78,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     if (pocket) pocket.position.set(-0.20, 0.384, 0.348);
     const flap = add(torso, new THREE.BoxGeometry(0.22, 0.055, 0.022), pocketMaterial, 'shirt-pocket-flap');
     if (flap) flap.position.set(-0.20, 0.49, 0.353);
-    const placket = add(torso, new THREE.BoxGeometry(0.045, 0.86, 0.022), stitchMaterial, 'shirt-placket');
-    if (placket) placket.position.set(0, 0.64, 0.348);
+    const placket = add(torso, new THREE.BoxGeometry(0.045, 0.94, 0.022), stitchMaterial, 'shirt-placket');
+    if (placket) placket.position.set(0, 0.20, 0.348);
     const buttonMaterial = new THREE.MeshStandardMaterial({ color: 0x667276, roughness: 0.74 });
-    [0.30, 0.48, 0.66, 0.84, 1.02].forEach((y, index) => {
+    [-0.18, 0, 0.18, 0.36, 0.54].forEach((y, index) => {
       const button = add(torso, new THREE.SphereGeometry(0.022, 10, 8), buttonMaterial, `shirt-button-${index}`);
       if (button) button.position.set(0, y, 0.369);
     });
@@ -99,7 +99,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   // Recolor the real GLB skin surface from its skinning weights, so trousers
   // and shoes follow the animated legs without covering the feet with tubes.
   const trouserColor = new THREE.Color(0x74797c);
-  const shoeColor = new THREE.Color(0x303438);
+  const shoeColor = new THREE.Color(0x262727);
   const white = new THREE.Color(0xffffff);
   const skinColor = material('Skin')?.color.clone() ?? white;
   const recoloredGeometry = new Set();
@@ -165,7 +165,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   });
 
   // Turn the GLB's sock material into simple sneakers with a light sole band.
-  const shoeColor = new THREE.Color(0x262727), soleColor = new THREE.Color(0xb8b6ad);
+  const soleColor = new THREE.Color(0xb8b6ad);
   const recoloredShoes = new Set();
   normalized.traverse((node) => {
     if (!node.isSkinnedMesh || !node.skeleton) return;
@@ -208,12 +208,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     material('Eyes')?.color.set(0x181514);
     const crown = add(head, new THREE.SphereGeometry(0.27, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), capMaterial, 'cap-crown');
     if (crown) {
-      crown.scale.set(1.15, 0.782, 1.15);
-      crown.position.set(0, 0.39, 0);
+      crown.scale.set(1.22, 1.04, 1.48);
+      crown.position.set(0, 0.39, 0.04);
     }
     const brim = add(head, new THREE.SphereGeometry(1, 24, 12), billMaterial, 'cap-bill');
     if (brim) {
-      brim.position.set(0, 0.445, 0.17);
+      brim.position.set(0, 0.40, 0.29);
       brim.scale.set(0.31, 0.018, 0.23);
     }
   }

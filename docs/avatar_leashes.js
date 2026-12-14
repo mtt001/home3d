@@ -55,7 +55,7 @@ function makeTubeGeometry(THREE, ringCount = 9, sides = 6) {
   return geometry;
 }
 
-export function updateTubeGeometry(geometry, centers, radius = 0.055) {
+export function updateTubeGeometry(geometry, centers, radius = 0.74) {
   const { ringCount, sides, positionBuffer, normalBuffer } = geometry.userData;
   for (let ring = 0; ring < ringCount; ring++) {
     const p = centers[ring];
@@ -94,18 +94,25 @@ export function createAvatarLeashes({ THREE, scene, bones, avatarRoot }) {
   const hands = [bones.palml, bones.palmr];
   const hide = () => meshes.forEach(mesh => { mesh.visible = false; });
 
-  function update({ enabled = false, dogs = [], cx = 0, cy = 0, rooms = [], walls = [] } = {}) {
+  function update({ enabled = false, dogs = [], leashDogs = dogs, cx = 0, cy = 0, rooms = [], walls = [] } = {}) {
     avatarRoot.updateMatrixWorld(true);
     if (!enabled || hands.some(hand => !hand)) { hide(); return; }
     const namedDogs = [
-      dogs.find(d => /狗-1|瑪吉|magi/i.test(`${d.id} ${d.name}`)),
-      dogs.find(d => /狗-2|莎拉|sala|sarah/i.test(`${d.id} ${d.name}`))
+      leashDogs.find(d => /狗-1|瑪吉|magi/i.test(`${d.id} ${d.name}`)),
+      leashDogs.find(d => /狗-2|莎拉|sala|sarah/i.test(`${d.id} ${d.name}`))
     ];
     const targets = namedDogs.map(dog => {
       if (!dog || !Number.isFinite(dog.x) || !Number.isFinite(dog.y)) return null;
       const forward = (Number(dog.d) || 58) * 0.12, heading = Number(dog.heading) || 0;
       const x = dog.x + Math.cos(heading) * forward, y = dog.y + Math.sin(heading) * forward;
-      return { x:x-cx, y:Math.max(18, (Number(dog.h) || 42) * 0.78), z:y-cy, plan:{x,y} };
+      const harnessTip = dog.harnessTip;
+      const hasHarnessTip = harnessTip && Number.isFinite(harnessTip.x) && Number.isFinite(harnessTip.y) && Number.isFinite(harnessTip.z);
+      return {
+        x:hasHarnessTip ? harnessTip.x : x-cx,
+        y:hasHarnessTip ? harnessTip.y : Math.max(18, (Number(dog.h) || 42) * 0.85 + 0.55),
+        z:hasHarnessTip ? harnessTip.z : y-cy,
+        plan:{x,y}
+      };
     });
     if (targets.some(target => !target)) { hide(); return; }
     const dogPoints = targets.map(target => new THREE.Vector3(target.x, target.y, target.z));

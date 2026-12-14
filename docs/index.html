@@ -2337,7 +2337,11 @@ document.getElementById('openAll').onchange = e => { openRoot.visible = e.target
 let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null;
 const fpvLocked = [];
 let fpvLabelVisibility = null;
-const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => dogBrain, walkDoors,
+const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => dogBrain, getDogHarnessTip:(id, item) => {
+  const dog = groups.get(id), harness = dog?.getObjectByName('close-fitting-harness');
+  if (!harness) return null;
+  return harness.localToWorld(new THREE.Vector3((Number(item?.d) || 58)*0.082, (Number(item?.h) || 42)*0.85+0.55, 0));
+}, walkDoors,
   onAvatarError() { document.getElementById('showAvatar').checked = false; },
   onAvatarLoaded(root) { toonMode.applyTree(root); },
   onActiveChange(active) {
