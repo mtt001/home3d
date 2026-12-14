@@ -25,11 +25,18 @@ export function snapPoint(p, candidates, radius = SNAP_CM) {
 
 const dot = (a, b) => a.x * b.x + a.y * b.y;
 const cross = (a, b) => a.x * b.y - a.y * b.x;
+const isOpening = o => ['door', 'window', 'slide'].includes(o.type) || (o.type === 'canopy' && o.name?.includes('窗'));
 const pointOn = (w, t, side, u) => {
   const dx = w.x1 - w.x0, dy = w.y1 - w.y0, len = Math.hypot(dx, dy) || 1;
   return { x: w.x0 + dx * u - dy / len * t / 2 * side, y: w.y0 + dy * u + dx / len * t / 2 * side };
 };
 function inside(p, poly) {
+  // Treat points on room edges as inside; endpoint probes often land on them.
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length];
+    const dx = x1 - x0, dy = y1 - y0, crossValue = (p.x - x0) * dy - (p.y - y0) * dx;
+    if (Math.abs(crossValue) < 1e-5 && p.x >= Math.min(x0, x1) - 1e-5 && p.x <= Math.max(x0, x1) + 1e-5 && p.y >= Math.min(y0, y1) - 1e-5 && p.y <= Math.max(y0, y1) + 1e-5) return true;
+  }
   let hit = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, yi] = poly[i], [xj, yj] = poly[j];
@@ -56,9 +63,10 @@ export function buildSnapCandidates(model) {
     }
   }
   for (const o of openings) {
+    if (!isOpening(o)) continue;
     if (!Number.isFinite(o.x0) || !Number.isFinite(o.x1)) continue;
     const dx = o.x1 - o.x0, dy = o.y1 - o.y0, len = Math.hypot(dx, dy) || 1;
-    const kind = o.type === 'window' ? '窗邊' : '門邊';
+    const kind = o.type === 'window' || (o.type === 'canopy' && o.name?.includes('窗')) ? '窗邊' : '門邊';
     const wall = walls.find(w => {
       const wx = w.x1 - w.x0, wy = w.y1 - w.y0;
       return Math.abs(cross({ x: wx, y: wy }, { x: o.x0 - w.x0, y: o.y0 - w.y0 })) < 1 && Math.abs(cross({ x: wx, y: wy }, { x: dx, y: dy })) < 1;
@@ -68,8 +76,17 @@ export function buildSnapCandidates(model) {
     for (const [x, y] of [[o.x0, o.y0], [o.x1, o.y1]]) {
       for (const side of [-1, 1]) {
         const p = { x: x + nx * thickness / 2 * side, y: y + ny * thickness / 2 * side };
-        const probe = { x: p.x + nx * side * .5, y: p.y + ny * side * .5 };
-        if (!rooms.length || inRoom(probe, rooms)) add(p, kind, 0);
+        const along = x === o.x0 && y === o.y0 ? 1 : -1;
+        const probe = { x: p.x + nx * side * .5 + dx / len * along, y: p.y + ny * side * .5 + dy / len * along };
+        if (o.type === 'canopy' || !rooms.length || inRoom(probe, rooms)) add(p, kind, 0);
+      }
+    }
+    if (o.type === 'slide') {
+      for (const side of [-1, 1]) {
+        const a = { x: o.x0 + nx * thickness / 2 * side, y: o.y0 + ny * thickness / 2 * side };
+        const b = { x: o.x1 + nx * thickness / 2 * side, y: o.y1 + ny * thickness / 2 * side };
+        const probe = { x: (a.x + b.x) / 2 + nx * side, y: (a.y + b.y) / 2 + ny * side };
+        if (!rooms.length || inRoom(probe, rooms)) candidates.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, kind, priority: 0, segment: [a, b] });
       }
     }
   }
@@ -89,7 +106,7 @@ export function buildSnapCandidates(model) {
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i], dx = w.x1 - w.x0, dy = w.y1 - w.y0, len2 = dx * dx + dy * dy;
     if (!len2) continue;
-    const len = Math.sqrt(len2), intervals = openings.flatMap(o => {
+    const len = Math.sqrt(len2), intervals = openings.filter(isOpening).flatMap(o => {
       const odx = o.x1 - o.x0, ody = o.y1 - o.y0;
       if (Math.abs(cross({ x: dx, y: dy }, { x: o.x0 - w.x0, y: o.y0 - w.y0 })) > 1 || Math.abs(cross({ x: dx, y: dy }, { x: odx, y: ody })) > 1) return [];
       const u0 = ((o.x0 - w.x0) * dx + (o.y0 - w.y0) * dy) / len2, u1 = ((o.x1 - w.x0) * dx + (o.y1 - w.y0) * dy) / len2;
@@ -109,9 +126,9 @@ export function buildSnapCandidates(model) {
   return candidates;
 }
 
-export function snapToModel(p, model, radius = SNAP_CM) {
+export function snapToModel(p, model, radius = SNAP_CM, candidates = buildSnapCandidates(model)) {
   let best = null, bestD = radius, bestPriority = Infinity;
-  for (const c of buildSnapCandidates(model)) {
+  for (const c of candidates) {
     let q = c;
     if (c.segment) {
       const [a, b] = c.segment, ab = { x: b.x - a.x, y: b.y - a.y };
@@ -126,6 +143,7 @@ export function snapToModel(p, model, radius = SNAP_CM) {
 
 export function installPlanMeasure({ planEl, barEl, model }) {
   if (!planEl || !barEl || !model) return null;
+  const candidates = buildSnapCandidates(model);
   const NS = 'http://www.w3.org/2000/svg';
   const button = document.createElement('button');
   button.type = 'button'; button.className = 'planMeasureToggle';
@@ -159,7 +177,7 @@ export function installPlanMeasure({ planEl, barEl, model }) {
     } else readout.textContent = pts.length ? `再點第二點（${pts[0].kind}）` : '點第一點';
     for (const p of pts) g.append(el('circle', { cx: p.x, cy: p.y, r: 9 * k, fill: p.snapped ? '#1e3c72' : '#fff', stroke: '#e0302a', 'stroke-width': 3 * k }));
   }
-  function place(event) { const p = toPlan(event); return p && snapToModel(p, model, SNAP_CM * Math.max(1, cmPerPx() / 2)); }
+  function place(event) { const p = toPlan(event); return p && snapToModel(p, model, SNAP_CM * Math.max(1, cmPerPx() / 2), candidates); }
   planEl.addEventListener('pointerdown', event => {
     if (!on || !svg()?.contains(event.target)) return; const raw = toPlan(event); if (!raw) return; event.preventDefault();
     drag = pts.findIndex(p => Math.hypot(p.x - raw.x, p.y - raw.y) <= 22 * cmPerPx());

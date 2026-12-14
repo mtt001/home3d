@@ -41,17 +41,44 @@ test('model opening ends take priority and windows are distinguished', () => {
   assert.equal(windowHit.kind, '窗邊');
 });
 
-test('actual model corridor pass-through is about 133 cm and free points stay unsnapped', () => {
-  const a = snapToModel({ x: 400, y: 379.8 }, model);
-  const b = snapToModel({ x: 400, y: 513.3 }, model);
-  assert.equal(a.snapped, false); assert.equal(b.snapped, false);
-  assert.ok(Math.abs(measure(a, b).d - 133) <= 1, `${measure(a, b).d} cm`);
+test('corridor points snap to the two sliding-door faces and measure 133.5 cm', () => {
+  const a = snapToModel({ x: 400, y: 381 }, model);
+  const b = snapToModel({ x: 400, y: 512 }, model);
+  assert.deepEqual(a, { x: 400, y: 379.8, snapped: true, kind: '門邊' });
+  assert.deepEqual(b, { x: 400, y: 513.3, snapped: true, kind: '門邊' });
+  assert.ok(Math.abs(measure(a, b).d - 133.5) <= 0.01, `${measure(a, b).d} cm`);
 });
 
-test('actual kitchen back-door and bedroom-door openings use their model endpoints', () => {
-  const rearDoor = model.openings.find(o => o.name === '廚房後門（往後陽台）');
-  const bedroomDoor = model.openings.find(o => o.name === '臥室1門');
-  const width = o => Math.hypot(o.x1 - o.x0, o.y1 - o.y0);
-  assert.ok(Math.abs(width(rearDoor) - 76) <= 1);
-  assert.equal(Math.round(width(bedroomDoor)), 84);
+test('opening endpoint snaps measure each modeled opening within 1 cm', () => {
+  const cases = [
+    ['大門', 78.4, '門邊'], ['浴廁門', 67, '門邊'],
+    ['廚房後門（往後陽台）', 75, '門邊'], ['臥室1門', 84, '門邊'],
+    ['浴廁窗', 84, '窗邊'], ['客廳臨街窗', 248.2, '窗邊'],
+    ['後陽台外推窗＋採光罩', 388, '窗邊']
+  ];
+  for (const [name, expected, kind] of cases) {
+    const o = model.openings.find(item => item.name === name);
+    const dx = o.x1 - o.x0, dy = o.y1 - o.y0, len = Math.hypot(dx, dy);
+    const nx = -dy / len, ny = dx / len, thickness = o.t || 15;
+    const inward = { x: dx / len, y: dy / len };
+    const hit = (x, y, direction) => snapToModel({
+      x: x + inward.x * direction + nx * thickness / 2 + 0.2,
+      y: y + inward.y * direction + ny * thickness / 2 + 0.2
+    }, model);
+    const a = hit(o.x0, o.y0, 1), b = hit(o.x1, o.y1, -1);
+    assert.equal(a.kind, kind, `${name} start: ${JSON.stringify(a)}`);
+    assert.equal(b.kind, kind, `${name} end: ${JSON.stringify(b)}`);
+    const reading = measure(a, b).d;
+    assert.ok(Math.abs(reading - expected) <= 1, `${name}: ${a.x},${a.y} → ${b.x},${b.y} = ${reading} cm (expected ${expected})`);
+  }
+});
+
+test('non-opening furniture and ordinary door swing clearance do not become opening snaps', () => {
+  assert.equal(buildSnapCandidates({ walls: [], rooms: [], openings: [
+    { type: 'cabinet', x0: 0, y0: 0, x1: 80, y1: 0 },
+    { type: 'pier', x0: 0, y0: 20, x1: 20, y1: 20 }
+  ] }).length, 0);
+  const entry = model.openings.find(o => o.name === '大門');
+  const free = snapToModel({ x: entry.x0 + 7, y: entry.y0 + 39 }, model);
+  assert.notEqual(free.kind, '門邊');
 });
