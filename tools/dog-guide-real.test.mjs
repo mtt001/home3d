@@ -18,8 +18,8 @@ class Element {
   replaceChildren(...xs){this.children=xs;} click(){this.listeners.click?.({});}
 }
 globalThis.document={createElement:()=>new Element()};
-const items=M.furniture.map(f=>({...f})), dog=items.find(f=>f.name==='麻吉');
-assert.ok(dog,'real model includes 麻吉');
+const items=M.furniture.map(f=>({...f})), dog=items.find(f=>f.name==='瑪吉');
+assert.ok(dog,'real model includes 瑪吉');
 const nav=createNav(M,()=>items), spawn=nav.spawn();
 assert.ok(spawn&&M.rooms.find(r=>r.name==='餐廳').points,'real餐廳 and spawn exist');
 const dining=M.rooms.find(r=>r.name==='餐廳');
@@ -35,7 +35,7 @@ for(const room of M.rooms){
   const guide=createDogGuide({host,model:M,nav:walkNav,planGuide,findMapPath,getPlayer:()=>player,getFurniture:()=>runtime,getDogBrain:()=>brain,
     onRoute:(path,_name,isHold=false)=>{route=path.map(p=>({x:p.x,y:p.y}));if(isHold)fullRoute=route.map(p=>({...p}));hold=isHold;},
     onArrive:()=>{arrived=true;},onCancel:()=>{canceled++;}});
-  guide.setActive(true);const ui=host.children[0];ui.querySelector('.dogs').children.find(b=>b.textContent==='麻吉').click();
+  guide.setActive(true);const ui=host.children[0];ui.querySelector('.dogs').children.find(b=>b.textContent==='瑪吉').click();
   ui.querySelector('.rooms').children.find(b=>b.textContent===room.name).click();
   assert.ok(hold&&route.length>1,`${room.name}: complete radar route is visible during dog positioning`);
   assert.ok(fullRoute.length>1,`${room.name}: guide route is retained for real-speed person consumption`);

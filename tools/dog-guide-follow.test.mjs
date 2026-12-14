@@ -7,7 +7,7 @@ const {makeDogBrain}=await import(`data:text/javascript;base64,${Buffer.from(bra
 class Element{constructor(){this.children=[];this.listeners={};this.attributes={};this.hidden=false;this.textContent='';}set innerHTML(_){this.nodes=new Map(['.dogs','.rooms','[data-status]','.cancel','.toggle','.guide-body'].map(k=>[k,new Element()]));}querySelector(k){return this.nodes.get(k);}setAttribute(k,v){this.attributes[k]=v;}addEventListener(k,f){this.listeners[k]=f;}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;}click(){this.listeners.click?.({});}}
 globalThis.document={createElement:()=>new Element()};
 const room={name:'陽台',points:[[0,0],[600,0],[600,600],[0,600]]},model={rooms:[room],walls:[],openings:[]};
-const dog={id:'d1',name:'麻吉',category:'dog',x:100,y:300,angle:0},brain=makeDogBrain(model,[dog]),host=new Element();
+const dog={id:'d1',name:'瑪吉',category:'dog',x:100,y:300,angle:0},brain=makeDogBrain(model,[dog]),host=new Element();
 let player={x:110,y:300},personRoute=[],arrival='',cancelled=0;
 const guide=createDogGuide({host,model,nav:{free:()=>true},getPlayer:()=>player,planGuide:()=>[{x:200,y:300},{x:350,y:300},{x:500,y:300}],findMapPath:(_n,a,b)=>[a,b],getFurniture:()=>[dog],getDogBrain:()=>brain,
   onRoute:(r,_n,hold=false)=>{personRoute=r;},onArrive:n=>arrival=n,onCancel:()=>cancelled++});
