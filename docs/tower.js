@@ -6,7 +6,7 @@ export function buildTower(THREE, scene, cx, cy) {
   root.visible = false;
   scene.add(root);
 
-  const wall = new THREE.MeshLambertMaterial({ color: '#c5b7b1' });
+  const wall = new THREE.MeshLambertMaterial({ color: '#c1a7af' });
   // World-space, low-cost 60 cm tile joints. The grid is evaluated per fragment, without a texture.
   wall.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeWorld;');
@@ -20,12 +20,12 @@ export function buildTower(THREE, scene, cx, cy) {
       diffuseColor.rgb *= mix(0.78, tileVariation, tileJoint);`);
   };
   wall.customProgramCacheKey = () => 'facade-60cm-pink-grey-tile-v2';
-  const band = new THREE.MeshLambertMaterial({ color: '#8e8791' });
-  const stair = new THREE.MeshLambertMaterial({ color: '#a99b9b' });
-  const frame = new THREE.MeshLambertMaterial({ color: '#493a35' });
+  const band = new THREE.MeshLambertMaterial({ color: '#857d89' });
+  const stair = new THREE.MeshLambertMaterial({ color: '#b89ea6' });
+  const frame = new THREE.MeshLambertMaterial({ color: '#746d78' });
   const glass = new THREE.MeshLambertMaterial({ color: '#81999e', side: THREE.DoubleSide });
   const grille = new THREE.MeshLambertMaterial({ color: '#55545a' });
-  const roof = new THREE.MeshLambertMaterial({ color: '#79665e' });
+  const roof = new THREE.MeshLambertMaterial({ color: '#8a7b88' });
   const metal = new THREE.MeshLambertMaterial({ color: '#77777b' });
   const planter = new THREE.MeshLambertMaterial({ color: '#92746a' });
   const foliage = new THREE.MeshLambertMaterial({ color: '#567459' });
