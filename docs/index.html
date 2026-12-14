@@ -276,6 +276,7 @@
       <span class="shadow-control" role="group" aria-label="3D 陰影">
         <button id="shadowToggle" type="button" aria-pressed="false" title="陰影：關">陰影：關</button>
       </span>
+      <button id="daylightToggle" type="button" aria-pressed="false" title="切換晨／日／昏／夜；回到原始可恢復預設光線">光線：原始</button>
       <span class="exterior-control" role="group" aria-label="外牆顯示">
         <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
         <button id="btoon" type="button" aria-pressed="false" title="開啟動畫風">🎨 動畫風</button>
@@ -333,6 +334,7 @@ import {buildGarden} from './garden.js';
 import {buildLowerFloors} from './lower_floors.js';
 import {buildOffice} from './office.js';
 import { createToonMode } from './toon.js';
+import { createDaylight } from './daylight.js';
 import {buildTrees} from './trees.js';
 import {buildSite} from './site.js';
 import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from './r1_door.js';
@@ -386,10 +388,12 @@ controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 controls.autoRotateSpeed = 1.5;
 // keep iOS Safari from zooming the whole page while pinching the model
 for (const ev of ['gesturestart','gesturechange','gestureend']) canvas.addEventListener(ev, e => e.preventDefault(), {passive:false});
-scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 2.25));
+const hemisphere = new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 2.25); scene.add(hemisphere);
 const sun = new THREE.DirectionalLight(0xffffff, 1.25); sun.position.set(-600, 1400, -900); sun.castShadow = true;
 Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:4000}); sun.shadow.mapSize.set(2048,2048);
 scene.add(sun);
+const interiorFill = new THREE.HemisphereLight(0xffe3c2, 0x504b63, 0); scene.add(interiorFill);
+const daylight = createDaylight({THREE, hemisphere, sun, fill:interiorFill, button:document.getElementById('daylightToggle')});
 
 // plan (x, y) -> world (x - cx, 0, y - cy): street side (y=0) is far from the default camera
 for (const r of M.rooms) {
