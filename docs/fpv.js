@@ -7,7 +7,7 @@ import { createAvatar } from './avatar_rig.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
-export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, walkDoors, onActiveChange = () => {}}) {
+export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, walkDoors, onActiveChange = () => {}, onAvatarError = () => {}}) {
   const nav = createNav(M, getFurniture);
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], marker = null, walkPhase = 0, footAudio = null, footOn = false;
@@ -43,10 +43,12 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   const occlusionRay = new THREE.Raycaster();
   occlusionRay.camera = camera;
   const occlusionMeshes = [];
-  scene.traverse(object => { if (object.isMesh) occlusionMeshes.push(object); });
   const faded = new Map();
   const isAvatarObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent === avatar.root || parent.userData?.isAvatar) return true; return false; };
   const isVisibleObject = object => { for (let parent = object; parent; parent = parent.parent) if (!parent.visible || parent.isSprite) return false; return true; };
+  const isExteriorObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent.userData?.isExterior || /outdoor|outside|garden|courtyard|exterior|庭園|庭院|戶外/i.test(parent.name || '')) return true; return false; };
+  function refreshOcclusionMeshes() { occlusionMeshes.length = 0; scene.traverse(object => { if (object.isMesh && isVisibleObject(object) && !isAvatarObject(object) && !isExteriorObject(object)) occlusionMeshes.push(object); }); }
+  function clearOcclusionMeshes() { occlusionMeshes.length = 0; }
   function restoreOcclusion() { for (const [object, state] of faded) { object.material = state.original; for (const material of state.copies) material?.dispose?.(); } faded.clear(); }
   function updateOcclusion(avatarPosition, yaw, cameraPosition) {
     const blocked = new Set();
@@ -65,9 +67,12 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     }
   }
   let preAvatarPitch = 0;
-  const events = createEvents({host, M, onAvatarToggle:enabled => { if (enabled) { preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; if (!avatarLoaded) { avatarLoaded = true; avatar.load().catch(error => { avatarLoaded = false; console.warn('FPV avatar load failed', error); }); } } else { pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); } }, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => {
+  let events;
+  function handleAvatarLoadFailure(error) { avatarLoaded = false; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); displayAvatar = false; events?.setAvatarEnabled(false); onAvatarError(error); console.warn('FPV avatar load failed', error); }
+  function loadAvatar() { if (avatarLoaded) return; avatarLoaded = true; avatar.load().catch(handleAvatarLoadFailure); }
+  events = createEvents({host, M, onAvatarToggle:enabled => { if (enabled) { refreshOcclusionMeshes(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => {
     yaw = pose.yaw; pitch = pose.pitch;
-    const zoom = pose.tvMode ? clamp(1.22 * camera.aspect, 1, 1.5) : (saved?.zoom ?? camera.zoom);
+    const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   }});
 
@@ -212,14 +217,14 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     if (events.avatarEnabled()) {
       const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
       avatar.update({x:point.x-cx,y:events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),visible:true,dt});
-      const desired = new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, events.isSeated() ? 145 : 210, point.y - cy + Math.cos(yaw) * 250);
+      const desired = new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, events.isSeated() ? 167 : 210, point.y - cy + Math.cos(yaw) * 250);
       camera.position.copy(desired); aim(); updateOcclusion(avatarPosition, yaw, desired);
     } else { camera.position.set(point.x - cx, cameraY, point.y - cy); restoreOcclusion(); }
     if (walking) footstep(performance.now());
     if (marker?.visible && !reducedMotion.matches) { const pulse = 1 + Math.sin(performance.now() / 180) * .08; marker.scale.setScalar(pulse); }
   }
 
-  function setDisplayAvatar(enabled) { displayAvatar = !!enabled; if (!displayAvatar) { avatar.hide(); return; } if (!avatarLoaded) { avatarLoaded = true; avatar.load().catch(error => { avatarLoaded = false; console.warn('FPV avatar load failed', error); }); } }
+  function setDisplayAvatar(enabled) { displayAvatar = !!enabled; if (!displayAvatar) { avatar.hide(); return; } loadAvatar(); }
   function updateDisplayAvatar(dt) {
     if (!displayAvatar || active) return;
     const position = lastAvatarPoint || nav.spawn(); if (!position) return;
