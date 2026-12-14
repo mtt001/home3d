@@ -66,12 +66,17 @@
 <tr>
 <td>人物造型與動畫風</td>
 <td>淺色襯衫、灰褲、帽子，以及可切換的動畫風場景</td>
-<td>已上線 <code>180cd0d</code>；遠距點擊座位仍為候選 <code>6ccfda6</code></td>
+<td>已上線 <code>180cd0d</code></td>
+</tr>
+<tr>
+<td>遠距家具點擊坐下</td>
+<td>點選較遠座位後，人物尋找可行接近路徑並坐下</td>
+<td>已上線 <code>6ccfda6</code></td>
 </tr>
 <tr>
 <td>WebXR</td>
 <td>戴上頭戴裝置，轉頭就能看向窗外</td>
-<td>候選功能 <code>47eb4af</code>，尚未上線；X1／X2 尚未實機驗收，72 fps 未驗證</td>
+<td>審查中；目標裝置、方案與驗收範圍待確認</td>
 </tr>
 <tr>
 <td>Rapier 3D</td>
@@ -497,6 +502,9 @@ if (mode === 'walk') {
 </tr>
 </tbody>
 </table></div>
+<p><strong>正式站功能：遠距家具點擊坐下</strong></p>
+<p>點擊座位時，程式先以射線確認最先命中的室內表面；被牆遮住的座位不會被選中。距目前位置超過 240 cm 時，<code>fpv_approach.js</code> 依家具類型產生接近點，最多嘗試三個通行位置，並交由既有格網尋路計算。找到路徑後人物沿路前進，到達後自動坐下；若沒有安全路徑，會提示目前走不到。近距座位則提供「坐下」按鈕，讓使用者自行確認。</p>
+<p>這是正式站已上線行為。教學中的 <code>walk_*.js</code> 是拆解概念用的練習檔名，並非正式程式檔名；實際接線可從 <code>docs/fpv.js</code>、<code>docs/fpv_approach.js</code>、<code>docs/fpv_seats.js</code> 與 <code>docs/fpv_events.js</code> 追讀。</p>
 <h3 id="_17">課後實作　先用下列程式找出大門中心</h3>
 <p>在自己的本機測試頁 Console 執行。這是唯讀教學示例，不會改寫版面，也不會連接正式站。</p>
 <details class="code-fold"><summary>展開程式碼（11 行）</summary><pre><code class="language-js">(async () =&gt; {
@@ -709,10 +717,10 @@ if (mode === 'walk') {
 <td>已上線 473ecc1</td>
 </tr>
 <tr>
-<td>候選</td>
-<td>遠距家具點擊坐下 <code>6ccfda6</code></td>
-<td>遠距點擊座椅後人物走到座位並坐下</td>
-<td>未上線，候選開發項目</td>
+<td>已完成</td>
+<td>FPV：遠距家具點擊坐下</td>
+<td>點擊可見座位後，人物沿安全路徑接近並坐下；無可行路徑時顯示提示</td>
+<td>已上線 <code>6ccfda6</code></td>
 </tr>
 <tr>
 <td>已完成</td>
@@ -721,22 +729,10 @@ if (mode === 'walk') {
 <td>已上線 180cd0d</td>
 </tr>
 <tr>
-<td>候選</td>
-<td>XR X1：VR 瞬移與轉向 <code>47eb4af</code></td>
-<td>捏指觸發瞬移並以 30 度步進轉向</td>
-<td>候選，尚未上線或實機驗收</td>
-</tr>
-<tr>
-<td>候選</td>
-<td>XR X2：手機陀螺儀 <code>47eb4af</code></td>
-<td>取得陀螺儀權限，拒絕或失敗時可退回觸控</td>
-<td>候選，尚未上線或實機驗收</td>
-</tr>
-<tr>
-<td>下一步</td>
-<td>XR 實機效能</td>
-<td>在相容頭戴裝置檢查定位、退出、舒適度與持續幀率</td>
-<td>未測量，72 fps 未驗證</td>
+<td>審查中</td>
+<td>WebXR 方案與裝置流程</td>
+<td>確認目標裝置、瀏覽器能力、操作方式及退出驗收範圍</td>
+<td>審查中；方案與驗收條件依審查結果更新</td>
 </tr>
 <tr>
 <td>下一步</td>
@@ -843,8 +839,8 @@ if (mode === 'walk') {
 <tr>
 <td>低</td>
 <td>WebXR 擴充</td>
-<td>實機完成定位、瞬移、陀螺儀方向及持續效能驗證</td>
-<td>待實機與排程</td>
+<td>依審查結果確認裝置流程與實機驗收範圍</td>
+<td>審查中</td>
 </tr>
 </tbody>
 </table></div>
@@ -954,6 +950,10 @@ if (mode === 'walk') {
 <tr>
 <td><code>docs/fpv_path.js</code></td>
 <td>格網 A* 路徑搜尋。</td>
+</tr>
+<tr>
+<td><code>docs/fpv_approach.js</code></td>
+<td>依家具類型選擇安全接近點，並以既有路徑搜尋規劃遠距入座路線。</td>
 </tr>
 <tr>
 <td><code>docs/fpv_doors.js</code></td>
