@@ -1,0 +1,138 @@
+import AppKit
+import WebKit
+
+private let siteURL = URL(string: "https://mtt001.github.io/home3d/")!
+
+@main
+final class Home3DApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+    private var window: NSWindow!
+    private var webView: WKWebView!
+    private var errorPanel: NSVisualEffectView!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        buildMenu()
+        let configuration = WKWebViewConfiguration()
+        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsMagnification = true
+        webView.translatesAutoresizingMaskIntoConstraints = false
+
+        let root = NSView()
+        root.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: root.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        ])
+        errorPanel = makeErrorPanel()
+        root.addSubview(errorPanel)
+        NSLayoutConstraint.activate([
+            errorPanel.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            errorPanel.centerYAnchor.constraint(equalTo: root.centerYAnchor),
+            errorPanel.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -40)
+        ])
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 850),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          backing: .buffered, defer: false)
+        window.title = "3D Home - 內湖-金湖路4C"
+        window.minSize = NSSize(width: 640, height: 480)
+        window.center()
+        window.contentView = root
+        window.makeKeyAndOrderFront(nil)
+        loadSite()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    private func buildMenu() {
+        let bar = NSMenu()
+        let appMenuItem = NSMenuItem(); bar.addItem(appMenuItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "關於 3D Home", action: #selector(showAbout), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "結束 3D Home", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenuItem.submenu = appMenu
+        let viewItem = NSMenuItem(); bar.addItem(viewItem)
+        let viewMenu = NSMenu(title: "檢視")
+        viewMenu.addItem(withTitle: "重新整理", action: #selector(reloadPage), keyEquivalent: "r")
+        viewMenu.addItem(withTitle: "重新載入（略過快取）", action: #selector(reloadIgnoringCache), keyEquivalent: "")
+        viewMenu.addItem(.separator())
+        viewMenu.addItem(withTitle: "放大", action: #selector(zoomIn), keyEquivalent: "+")
+        viewMenu.addItem(withTitle: "縮小", action: #selector(zoomOut), keyEquivalent: "-")
+        viewMenu.addItem(withTitle: "實際大小", action: #selector(resetZoom), keyEquivalent: "0")
+        viewItem.submenu = viewMenu
+        let siteItem = NSMenuItem(); bar.addItem(siteItem)
+        let siteMenu = NSMenu(title: "網站")
+        siteMenu.addItem(withTitle: "在瀏覽器開啟正式站", action: #selector(openSiteExternally), keyEquivalent: "")
+        siteItem.submenu = siteMenu
+        NSApp.mainMenu = bar
+    }
+
+    private func makeErrorPanel() -> NSVisualEffectView {
+        let panel = NSVisualEffectView()
+        panel.material = .hudWindow
+        panel.blendingMode = .withinWindow
+        panel.state = .active
+        panel.wantsLayer = true
+        panel.layer?.cornerRadius = 12
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        let title = NSTextField(labelWithString: "無法載入 3D Home")
+        title.font = .boldSystemFont(ofSize: 18)
+        let detail = NSTextField(wrappingLabelWithString: "請檢查網路連線後重試。")
+        detail.alignment = .center
+        let retry = NSButton(title: "重新嘗試", target: self, action: #selector(reloadPage))
+        retry.bezelStyle = .rounded
+        let stack = NSStackView(views: [title, detail, retry])
+        stack.orientation = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        panel.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -24),
+            stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 20),
+            stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -20)
+        ])
+        panel.isHidden = true
+        return panel
+    }
+
+    private func loadSite() { errorPanel.isHidden = true; webView.load(URLRequest(url: siteURL)) }
+    @objc private func reloadPage() { loadSite() }
+    @objc private func reloadIgnoringCache() { errorPanel.isHidden = true; webView.reloadFromOrigin() }
+    @objc private func zoomIn() { webView.magnification = min(webView.magnification + 0.1, 3.0) }
+    @objc private func zoomOut() { webView.magnification = max(webView.magnification - 0.1, 0.5) }
+    @objc private func resetZoom() { webView.magnification = 1.0 }
+    @objc private func openSiteExternally() { NSWorkspace.shared.open(siteURL) }
+    @objc private func showAbout() {
+        NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "3D Home - 內湖-金湖路4C"])
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { errorPanel.isHidden = true }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { errorPanel.isHidden = false }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { errorPanel.isHidden = false }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+        let isSameSite = url.host == siteURL.host
+        if navigationAction.navigationType == .linkActivated && !isSameSite {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+        } else if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            decisionHandler(.allow)
+        } else {
+            decisionHandler(.cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url { NSWorkspace.shared.open(url) }
+        return nil
+    }
+}
