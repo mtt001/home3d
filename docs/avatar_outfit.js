@@ -71,6 +71,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   const trouserColor = new THREE.Color(0x74797c);
   const shoeColor = new THREE.Color(0x303438);
   const white = new THREE.Color(0xffffff);
+  const skinColor = material('Skin')?.color.clone() ?? white;
   const recoloredGeometry = new Set();
   normalized.traverse((node) => {
     if (!node.isSkinnedMesh) return;
@@ -110,7 +111,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
         if (legBones.has(joint)) legWeight += weight;
         else if (footBones.has(joint)) footWeight += weight;
       }
-      if (legWeight <= 0 && footWeight <= 0) continue;
+      if (legWeight <= 0 && footWeight <= 0) {
+        colorArray[vertex * 3] *= skinColor.r;
+        colorArray[vertex * 3 + 1] *= skinColor.g;
+        colorArray[vertex * 3 + 2] *= skinColor.b;
+        continue;
+      }
       const color = footWeight > 0 ? shoeColor : trouserColor;
       colorArray[vertex * 3] = color.r;
       colorArray[vertex * 3 + 1] = color.g;
