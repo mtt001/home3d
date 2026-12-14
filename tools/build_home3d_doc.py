@@ -91,7 +91,8 @@ def main() -> None:
         end = summary.end() + next_section.start() if next_section else len(body)
         body = body[:summary.start()] + '<section class="one-page">' + body[summary.start():end] + '</section>' + body[end:]
         # The TOC is inserted after the card and before the first numbered section.
-        body = re.sub(r'(</section>)(?=\s*<h2[^>]*>\s*00\b)', r'\1' + toc, body, count=1)
+        shortcuts = '<nav class="doc-shortcuts" aria-label="快速前往"><a href="#_1">一頁看懂</a><a href="#11-roadmap">Roadmap</a><a href="#12-wish-list">Wish list</a><a href="#13-tech-info">Tech info</a></nav>'
+        body = re.sub(r'(</section>)(?=\s*<h2[^>]*>\s*00\b)', r'\1' + shortcuts + toc, body, count=1)
     else:
         # Older sources used as renderer smoke inputs may not have the finalized summary.
         body = '<section class="one-page"><h2>一頁看懂</h2><p>文件章節導覽</p>' + toc + '</section>' + body
@@ -111,7 +112,10 @@ def main() -> None:
         return f'<details class="code-fold"><summary>展開程式碼（{lines} 行）</summary>{block}</details>' if lines >= 7 else block
     body = re.sub(r"<pre><code(?: class=\"[^\"]*\")?>.*?</code></pre>", fold_code, body, flags=re.S)
     body = re.sub(r"<table>.*?</table>", lambda m: '<div class="table-scroll">' + m.group(0) + '</div>', body, flags=re.S)
-    doc = f'''<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>{html.escape(title)}</title><style>{STYLE}</style></head><body><div class="shell"><header class="hero" id="top"><p class="meta">Home3D・技術文件</p><h1>{html.escape(title)}</h1><p class="meta">離線可讀・繁體中文</p></header><main><article class="panel">{body}</article></main><footer><a href="#top">↑ 回到文件開頭</a></footer></div><script>{LAB_SCRIPT}
+    doc = f'''<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>{html.escape(title)}</title><style>{STYLE}
+.doc-shortcuts{{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 24px}}.doc-shortcuts a{{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;text-decoration:none}}
+</style></head><body><div class="shell"><header class="hero" id="top"><p class="meta">Home3D・技術文件</p><h1>{html.escape(title)}</h1><p class="meta">離線可讀・繁體中文</p></header><main><article class="panel">{body}</article></main><footer><a href="#top">↑ 回到文件開頭</a></footer></div><script>{LAB_SCRIPT}
+fetch('build.json',{{cache:'no-store'}}).then(r=>{{if(!r.ok)throw Error();return r.json()}}).then(b=>{{const d=new Date(b.built_at),s=String(b.sha||'');if(!/^[0-9a-f]{{7,40}}$/i.test(s)||!Number.isFinite(d.getTime()))throw Error();const t=new Intl.DateTimeFormat('sv-SE',{{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}}).format(d);document.getElementById('buildVersion').textContent=`v${{s.slice(0,7)}} · ${{t}} 台北時間`}}).catch(()=>{{document.getElementById('buildVersion').textContent='建置資訊暫不可用'}});
 document.addEventListener('keydown',event=>{{if(event.key==='Escape'&&window.parent!==window)window.parent.postMessage({{type:'home3d-document-escape'}},'*')}});
 </script></body></html>'''
     output.write_text(doc, encoding="utf-8")

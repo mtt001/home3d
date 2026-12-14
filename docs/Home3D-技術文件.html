@@ -5,6 +5,8 @@
 @media(max-width:520px){.shell{width:min(100% - 20px,1040px);margin:10px auto 32px}.hero,.panel{border-radius:15px}nav ul{columns:1;padding-left:1.2rem}body{font-size:15px}pre{font-size:12px;white-space:pre;overflow-x:auto}table{min-width:560px}}
 .one-page table{min-width:0;width:100%;table-layout:fixed}.one-page th:first-child,.one-page td:first-child{width:28%}.one-page td,.one-page th{overflow-wrap:anywhere}td a,th a{overflow-wrap:anywhere;word-break:break-word}
 @media print{body{background:white;font-size:11pt}.shell{width:100%;margin:0}.hero,.panel{box-shadow:none;border:0;padding:1rem}.code-fold>summary{display:none}.code-fold>pre{display:block!important}details:not([open])>*:not(summary){display:block!important}nav{break-after:page}h2{break-before:page}a{color:inherit;text-decoration:none}#lab{break-inside:avoid}pre,.table-scroll{overflow:visible;white-space:pre-wrap;word-break:break-word}table{min-width:0}}
+
+.doc-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 24px}.doc-shortcuts a{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;text-decoration:none}
 </style></head><body><div class="shell"><header class="hero" id="top"><p class="meta">Home3D・技術文件</p><h1>Home3D-技術文件</h1><p class="meta">離線可讀・繁體中文</p></header><main><article class="panel">
 <section class="one-page"><h2 id="_1">一頁看懂</h2>
 <div class="table-scroll"><table>
@@ -21,7 +23,7 @@
 </tr>
 <tr>
 <td>正式站版本</td>
-<td><code>180cd0d85fc3007846dbd20424b1fe195b1836d6</code> · 台北時間 2026-12-14 16:11:14（核對快照）</td>
+<td><a id="buildVersion" href="build.json">讀取版本資訊</a></td>
 </tr>
 <tr>
 <td>文件版本</td>
@@ -30,7 +32,7 @@
 </tbody>
 </table></div>
 <p>先看 00 技術導讀，再依興趣閱讀 01–10 教學練習；11 是開發計畫，12 是願望清單，13 是技術資訊。程式片段、數值與操作流程是說明用途，正式站狀態以表列版本和明確記載為準。</p>
-</section><nav aria-label="目錄"><h2>目錄</h2><ul><li><a href="#_1">一頁看懂</a></li><li><a href="#00-3d">00　技術導讀｜人怎麼走進 3D 的家？</a></li><li><a href="#01">01　先看終點</a></li><li><a href="#02">02　認識現有工具箱</a></li><li><a href="#03-176">03　先讓 176 公分的人站對位置</a></li><li><a href="#04">04　把鏡頭交給使用者</a></li><li><a href="#05">05　從手指落點找到地板</a></li><li><a href="#06">06　先判斷能不能走，再找怎麼走</a></li><li><a href="#07">07　讓走路自然，退出後一切如常</a></li><li><a href="#08">08　動手做一個最小版本</a></li><li><a href="#09">09　進階開發怎麼選</a></li><li><a href="#10">10　驗收與交付</a></li><li><a href="#11-roadmap">11　開發計畫 Roadmap</a></li><li><a href="#12-wish-list">12　願望清單 Wish list</a></li><li><a href="#13-tech-info">13　技術資訊 Tech info</a></li></ul></nav><h2 id="00-3d">00　技術導讀｜人怎麼走進 3D 的家？</h2>
+</section><nav class="doc-shortcuts" aria-label="快速前往"><a href="#_1">一頁看懂</a><a href="#11-roadmap">Roadmap</a><a href="#12-wish-list">Wish list</a><a href="#13-tech-info">Tech info</a></nav><nav aria-label="目錄"><h2>目錄</h2><ul><li><a href="#_1">一頁看懂</a></li><li><a href="#00-3d">00　技術導讀｜人怎麼走進 3D 的家？</a></li><li><a href="#01">01　先看終點</a></li><li><a href="#02">02　認識現有工具箱</a></li><li><a href="#03-176">03　先讓 176 公分的人站對位置</a></li><li><a href="#04">04　把鏡頭交給使用者</a></li><li><a href="#05">05　從手指落點找到地板</a></li><li><a href="#06">06　先判斷能不能走，再找怎麼走</a></li><li><a href="#07">07　讓走路自然，退出後一切如常</a></li><li><a href="#08">08　動手做一個最小版本</a></li><li><a href="#09">09　進階開發怎麼選</a></li><li><a href="#10">10　驗收與交付</a></li><li><a href="#11-roadmap">11　開發計畫 Roadmap</a></li><li><a href="#12-wish-list">12　願望清單 Wish list</a></li><li><a href="#13-tech-info">13　技術資訊 Tech info</a></li></ul></nav><h2 id="00-3d">00　技術導讀｜人怎麼走進 3D 的家？</h2>
 <p>你點一下窗邊，畫面裡的人就走過去。這段短短的動作牽涉三個問題。人長什麼樣子？雙腳怎麼動？房間裡哪裡能走？先把工作分開，就能知道有問題時該改哪一段。</p>
 <div class="table-scroll"><table>
 <thead>
@@ -1011,5 +1013,6 @@ $('narrow').onclick=()=>{$('radius').value=22;$('width').value=42;draw(true)};
 $('reset').onclick=()=>{$('radius').value=22;$('width').value=78.4;draw()};draw();
 function count(){const c=[...document.querySelectorAll('input[type=checkbox]')];const score=$('score');if(score)score.textContent='已勾選 '+c.filter(x=>x.checked).length+' / '+c.length+'　·　僅供本頁記錄，重載即清除'}
 document.querySelectorAll('input[type=checkbox]').forEach(i=>i.onchange=count);count();})();
+fetch('build.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(b=>{const d=new Date(b.built_at),s=String(b.sha||'');if(!/^[0-9a-f]{7,40}$/i.test(s)||!Number.isFinite(d.getTime()))throw Error();const t=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);document.getElementById('buildVersion').textContent=`v${s.slice(0,7)} · ${t} 台北時間`}).catch(()=>{document.getElementById('buildVersion').textContent='建置資訊暫不可用'});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&window.parent!==window)window.parent.postMessage({type:'home3d-document-escape'},'*')});
 </script></body></html>

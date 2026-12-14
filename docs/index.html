@@ -97,7 +97,7 @@
   .seltools #selName { padding:0 6px; font-weight:600; white-space:nowrap; }
   footer { color:var(--mute); font-size:12px; padding:0 18px 28px; }
   header { position:relative; }
-  header h1 { display:flex; flex-wrap:wrap; align-items:center; min-height:46px; padding-left:52px; line-height:1.35; }
+  header h1 { display:flex; flex-wrap:wrap; align-items:center; min-height:46px; padding-left:52px; line-height:1.35; gap:4px 10px; }
   #homeInfo { font-size:14px; line-height:1.65; }
   #homeInfo > summary { position:absolute; left:12px; top:12px; z-index:2; display:grid; place-items:center;
     width:48px; height:48px; list-style:none; border:1px solid #c9d8f2; border-radius:16px;
@@ -107,13 +107,12 @@
   #homeInfo > summary span { display:grid; place-items:center; width:25px; height:25px; border:2px solid currentColor;
     border-radius:50%; font:bold 17px/1 Georgia,serif; }
   #homeInfo[open] > summary, #homeInfo > summary:hover { color:#fff; background:var(--accent); border-color:var(--accent); }
-  .siteRelease { margin:8px 0 0; color:#6b7280; font-size:12px; line-height:1.5; }
+  .siteRelease { flex:1 0 100%; color:#6b7280; font-size:12px; line-height:1.5; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
   #homeInfo .infoPanel { margin:12px 0 4px; padding:0; border:1px solid #d7e2f4; border-radius:18px;
     background:linear-gradient(145deg,#fff 0%,#f7faff 100%); box-shadow:0 12px 30px #214f8b12; overflow:visible; }
   #homeInfo .infoHead { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:16px 18px 13px;
     border-bottom:1px solid #e2eaf7; }
   #homeInfo .infoHead h2 { flex:1 1 100%; margin:0; color:#173b70; font-size:17px; line-height:1.4; }
-  #homeInfo .modelVersion { padding:4px 9px; border-radius:999px; color:#405a80; background:#eaf0f8; font-size:12px; }
   #homeInfo .infoClose { margin-left:auto; }
   #homeInfo .infoBody { padding:14px 18px 18px; }
   #homeInfo .infoRow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
@@ -123,7 +122,6 @@
     font:inherit; font-weight:600; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
   #homeInfo .infoAction:hover, #homeInfo .infoAction:focus-visible { background:#edf3ff; border-color:#9eb9e5; }
   #homeInfo .infoAction:focus-visible, #homeInfo summary:focus-visible, #homeInfo a:focus-visible { outline:3px solid #7ba7ef; outline-offset:2px; }
-  #homeInfo .homeLink { display:inline-flex; align-items:center; min-height:44px; overflow-wrap:anywhere; }
   #homeInfo .docSection { margin-top:14px; padding-top:13px; border-top:1px solid #e2eaf7; }
   #homeInfo .sectionLabel { margin:0 0 7px; color:#173b70; font-weight:700; }
   #homeInfo .docPreview { margin-top:9px; border:1px solid #dbe5f5; border-radius:13px; background:#fff; overflow:hidden; }
@@ -137,7 +135,7 @@
     #homeInfo > summary { left:8px; top:8px; }
     #homeInfo .infoHead { flex-wrap:nowrap; gap:8px; padding:13px 12px 11px; }
     #homeInfo .infoHead h2 { flex:1 1 auto; min-width:0; }
-    #homeInfo .modelVersion { display:none; }
+    .siteRelease { flex-basis:100%; }
     #homeInfo .infoBody { padding:12px; }
     #homeInfo .infoClose { flex:none; margin-left:0; white-space:nowrap; }
     #homeInfo .docDownloads { flex-wrap:nowrap; gap:6px; }
@@ -149,25 +147,25 @@
 </head>
 <body>
 <header>
-  <h1>3D 室內模型 - 內湖 金湖路 4C <span id="ver" class="tag bp"></span></h1>
-  <div class="sub">整戶 945 × 683 cm・依 1/100 建築圖，並以 iPhone LiDAR（OpenPlan3D）掃描修正客廳、餐廳、走道、廚房</div>
-  <div class="siteRelease" title="正式站版本完整 SHA：180cd0d85fc3007846dbd20424b1fe195b1836d6">正式站版本 180cd0d · 2026/12/14 16:11:14 台北時間</div>
+  <h1>Home3D・3D 室內模型 <span id="ver" class="tag bp"></span>
+    <span id="siteRelease" class="siteRelease" aria-live="polite">建置資訊載入中</span>
+  </h1>
   <details id="homeInfo">
     <summary aria-label="網站資訊與技術文件" title="網站資訊與技術文件"><span aria-hidden="true">i</span></summary>
     <div class="card infoPanel">
       <div class="infoHead">
         <h2>Home3D-技術文件</h2>
-        <span class="modelVersion">目前模型 <b id="infoVersion">載入中</b></span>
         <button type="button" class="infoAction infoClose" aria-label="關閉網站資訊面板">收合</button>
       </div>
       <div class="infoBody">
-        <div class="infoRow">
-          <strong>Home3D 首頁</strong>
-          <a class="homeLink" href="https://mtt001.github.io/home3d/" target="_blank" rel="noopener">開啟正式網站 ↗</a>
-        </div>
+        <nav class="infoRow" aria-label="技術文件章節捷徑">
+          <a class="infoAction" href="Home3D-技術文件.html#_1">一頁看懂</a>
+          <a class="infoAction" href="Home3D-技術文件.html#11-roadmap">Roadmap</a>
+          <a class="infoAction" href="Home3D-技術文件.html#12-wish-list">Wish list</a>
+          <a class="infoAction" href="Home3D-技術文件.html#13-tech-info">Tech info</a>
+        </nav>
         <div class="docSection" aria-labelledby="docSectionTitle">
-          <h3 class="sectionLabel" id="docSectionTitle">技術文件・第 3 版｜正式站 180cd0d</h3>
-          <p class="sub">正式站核對時間：2026/12/14 16:11:14 台北時間。含操作教學、開發計畫、願望清單與技術資訊。</p>
+          <h3 class="sectionLabel" id="docSectionTitle">技術文件・繁體中文教學與開發資訊</h3>
           <details class="docPreview">
             <summary>展開／收合文件內容</summary>
             <iframe title="Home3D-技術文件（可捲動閱讀）" src="Home3D-技術文件.html" loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
@@ -212,6 +210,17 @@
         }
       });
     }
+    fetch('build.json', {cache:'no-store'}).then(response => {
+      if (!response.ok) throw new Error('build metadata unavailable');
+      return response.json();
+    }).then(build => {
+      const sha = String(build.sha || '').trim();
+      const date = new Date(build.built_at);
+      if (!/^[0-9a-f]{7,40}$/i.test(sha) || !Number.isFinite(date.getTime())) throw new Error('invalid build metadata');
+      const stamp = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).format(date);
+      document.getElementById('siteRelease').textContent = `v${sha.slice(0,7)} · ${stamp} 台北時間`;
+      document.getElementById('siteRelease').title = `完整 SHA：${sha}`;
+    }).catch(() => { document.getElementById('siteRelease').textContent = '建置資訊暫不可用'; });
   </script>
 </header>
 <nav class="tabs">
@@ -324,7 +333,6 @@ import {createWalkDoors} from './fpv_doors.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 document.getElementById('ver').textContent = M.version;
-document.getElementById('infoVersion').textContent = M.version;
 if (M.calibrationNotes?.length) {
   const list = document.querySelector('#tdata .notes ul');
   const heading = document.createElement('li');
