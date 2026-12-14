@@ -39,6 +39,7 @@
   .pad button:active, .tools button:active { background:#dbe6fb; }
   .tools { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
   .tools #bdogs { width:68px; font-size:14px; white-space:nowrap; }
+  .tools #bfpv { width:92px; font-size:14px; white-space:nowrap; }
   .tools #btower, .tools #binterior { width:72px; font-size:13px; white-space:nowrap; }
   .tools #bstreetCorner, .tools #bstreetShops { width:76px; font-size:13px; white-space:nowrap; }
   .tools #binterior { display:none; }
@@ -53,6 +54,13 @@
   body.street-mode .tools #bwindow, body.street-mode .tools #btv, body.street-mode .tools #bdogs,
   body.street-mode .pad button[data-m] { display:none; }
   .tools button.on { background:var(--accent); color:#fff; }
+  .fpv-hud { position:absolute; z-index:3; left:50%; bottom:12px; transform:translateX(-50%); display:flex; align-items:center; gap:8px; max-width:calc(100% - 24px); padding:7px 9px; border-radius:12px; background:#fffffff0; box-shadow:0 1px 5px #0003; font-size:13px; }
+  .fpv-hud[hidden] { display:none; }
+  .fpv-hud button { min-height:42px; padding:6px 12px; border:1px solid var(--line); border-radius:9px; background:#fff; font-size:14px; white-space:nowrap; }
+  .fpv-note { color:#30343a; }
+  body.fpv-active .tools, body.fpv-active .pad, body.fpv-active .seltools { display:none !important; }
+  body.fpv-active .tabs a { pointer-events:none; }
+  body.fpv-active #view3d { cursor:grab; }
   .ctrl { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
   .ctrl input[type=range] { width:140px; }
   .ctrl button { border:1px solid var(--line); background:#fafafa; border-radius:8px; padding:6px 10px; font-size:13px; }
@@ -110,6 +118,7 @@
     <div class="stage" id="stage">
       <canvas id="view3d"></canvas>
       <div class="tools">
+        <button id="bfpv" title="從入口進入第一人稱走動">👁 第一人稱</button>
         <button id="bz_in" title="放大">＋</button>
         <button id="bz_out" title="縮小">－</button>
         <button id="bauto" title="自動旋轉">⟳</button>
@@ -121,6 +130,10 @@
         <button id="btv" title="暫停電視節目" aria-label="暫停電視節目" aria-pressed="true">⏸</button>
         <button id="bdogs" class="on" title="關閉狗狗活動" aria-label="狗狗活動" aria-pressed="true">🐕 活動</button>
         <button id="bfs" title="全螢幕">⛶</button>
+      </div>
+      <div class="fpv-hud" id="fpvHud" hidden>
+        <span class="fpv-note">拖曳看方向・WASD／方向鍵移動</span>
+        <button id="fpvExit" type="button">退出 Esc</button>
       </div>
       <div class="seltools" id="selTools" hidden>
         <span id="selName"></span>
@@ -185,6 +198,7 @@
 </script>
 <script type="module">
 import * as THREE from 'three';
+import { createFPV } from './fpv.js';
 import { makeR1WoodWardrobe } from './r1_wood.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeTVScenery } from './tv_scenery.js';
@@ -219,6 +233,7 @@ const SCANNED = new Set(['客廳（含原臨街陽台）','餐廳','走道','廚
 
 // ---------- tabs ----------
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  if (globalThis.__fpvActive) return;
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === b.dataset.t));
   if (b.dataset.t === 't3d') resize();
@@ -1267,7 +1282,7 @@ selTools.addEventListener('click', e => {
 });
 function undo() { if (!hist.length) return; items = JSON.parse(hist.pop()); lastSnap = JSON.stringify(items); selected = null; buildAll(); }
 document.getElementById('fUndo').onclick = undo;
-addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); } });
+addEventListener('keydown', e => { if (globalThis.__fpvActive) return; if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); } });
 function toast(msg) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;transition:opacity .3s'; document.body.appendChild(t); }
@@ -1298,7 +1313,7 @@ function hitFurniture(e) {
   if (!hit) return null; let o = hit.object; while (o && !o.userData.id) o = o.parent; return o?.userData.id || null;
 }
 canvas.addEventListener('pointerdown', e => {
-  if (towerMode || e.button !== 0 || drag) return;
+  if (globalThis.__fpvActive || towerMode || e.button !== 0 || drag) return;
   const id = hitFurniture(e);
   if (!id) return;                       // empty space: let OrbitControls rotate/zoom
   e.stopImmediatePropagation(); e.preventDefault();
@@ -1333,12 +1348,13 @@ function snapToWall(f) {
   if (vert) { const left = f.x < wl.x0; f.x = Math.round((wl.x0 + (left ? -off : off))*10)/10; f.angle = left ? -Math.PI/2 : Math.PI/2; }
   else { const above = f.y < wl.y0; f.y = Math.round((wl.y0 + (above ? -off : off))*10)/10; f.angle = above ? 0 : Math.PI; }
 }
-const endDrag = e => { if (!drag || e.pointerId !== drag.pid) return; drag = null; controls.enabled = true; rebuildDogBrain(); refresh(); };
+const endDrag = e => { if (!drag || e.pointerId !== drag.pid) return; drag = null; controls.enabled = !globalThis.__fpvActive; rebuildDogBrain(); refresh(); };
 canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 // a tap on empty space clears the selection
 let downAt = null;
 canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', e => {
+  if (globalThis.__fpvActive) { downAt = null; return; }
   if (downAt && Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]) < 5 && selected && !hitFurniture(e)) select(null);
   downAt = null;
 });
@@ -1745,6 +1761,28 @@ setWallScale(document.getElementById('wh').value/100);
 document.getElementById('openAll').onchange = e => { openRoot.visible = e.target.checked; };
 
 let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null;
+const fpvHud = document.getElementById('fpvHud');
+const fpvLocked = [];
+const fpv = createFPV({THREE, M, cx, cy, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items,
+  onActiveChange(active) {
+    globalThis.__fpvActive = active;
+    document.body.classList.toggle('fpv-active', active);
+    fpvHud.hidden = !active;
+    if (active) {
+      fpvLocked.length = 0;
+      document.querySelectorAll('.tabs button, .ctrl button, .ctrl input, .furn button, .furn input, .furn label.btn, .tools button, .pad button').forEach(el => {
+        if (el.id === 'bfpv' || el.id === 'fpvExit') return;
+        fpvLocked.push([el, el.disabled]); el.disabled = true;
+      });
+    } else {
+      for (const [el, disabled] of fpvLocked.splice(0)) el.disabled = disabled;
+    }
+  }});
+document.getElementById('bfpv').onclick = () => {
+  if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
+  fpv.setActive(!fpv.active);
+};
+document.getElementById('fpvExit').onclick = () => fpv.setActive(false);
 function view(kind) {
   if (towerMode) leaveTowerMode();
   camera.fov = 45; camera.updateProjectionMatrix();
@@ -1793,6 +1831,7 @@ function loop(now=0) {
       if (label) { label.setAttribute('x', pose.x); label.setAttribute('y', pose.y + 22); }
     }
   }
+  fpv?.update(dt);
   controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
