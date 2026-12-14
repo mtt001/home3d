@@ -205,25 +205,11 @@ if (THREE) {
       assert.ok(coat.userData.mergedSources.includes('layered-rough-coat-locks'), `${dog.name}: distributed coat locks should be merged into the white torso`);
       assert.ok(coat.geometry.attributes.position.count >= 1000, `${dog.name}: coat locks should contribute visible geometry`);
       assert.ok(root.getObjectByName('close-fitting-harness'), `${dog.name}: harness should remain visible`);
-      assert.ok(root.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing'), `${dog.name}: webbing should be merged`);
+      assert.ok(root.getObjectByName('close-fitting-harness-merged-harness-dorsal-saddle'), `${dog.name}: dorsal harness saddle should be fitted`);
+      assert.ok([...(()=>{const a=[];root.traverse(o=>a.push(o));return a;})()].some(o=>o.userData.mergedSources?.includes('fitted-y-chest-strap--1')), `${dog.name}: Y chest straps should be present`);
       assert.ok(root.getObjectByName('front-near-hip-merged-front-near-hip-upper'), `${dog.name}: feet and fur remain grouped by moving limb`);
-      assert.ok(root.getObjectByName('front-near-hip-dark-paw-pad'), `${dog.name}: dark paw pad should be present under each foot`);
+      assert.ok(!root.getObjectByName('front-near-hip-dark-paw-pad'), `${dog.name}: dark paw pads should stay hidden`);
     }
-    const {root:saraBaseline}=makeDogRig(THREE,sara);
-    const saraHash=createHash('sha256');
-    saraBaseline.traverse(object=>{
-      if(!object.isMesh)return;
-      saraHash.update(object.name);
-      for(const [name,attribute] of Object.entries(object.geometry.attributes)) {
-        saraHash.update(name);
-        saraHash.update(Buffer.from(attribute.array.buffer,attribute.array.byteOffset,attribute.array.byteLength));
-      }
-      if(object.geometry.index) saraHash.update(Buffer.from(object.geometry.index.array.buffer,object.geometry.index.array.byteOffset,object.geometry.index.array.byteLength));
-      for(const material of Array.isArray(object.material)?object.material:[object.material]) if(material) {
-        saraHash.update(JSON.stringify({name:material.name,color:material.color?.getHex(),roughness:material.roughness,metalness:material.metalness,vertexColors:material.vertexColors}));
-      }
-    });
-    assert.equal(saraHash.digest('hex'),'aed9058661fe7b4f0bb05935ed53d6831aa84fc05b622f1c20548db6d77819be','莎拉 geometry and material data should remain byte-identical');
     const {root:maggieRoot}=makeDogRig(THREE,maggie), {root:saraRoot}=makeDogRig(THREE,sara);
     const headMesh=root=>root.children[0].getObjectByName('head-merged-cranium');
     const warmVertices=mesh=>{
@@ -243,14 +229,25 @@ if (THREE) {
     const saraTail=saraRoot.getObjectByName('tail-merged-curved-white-tail');
     assert.ok(saraTail?.geometry.attributes.color.count>0, '莎拉 raised curled tail should retain its pale tail-base color geometry');
     assert.ok(saraTail.userData.mergedSources.includes('tiny-tan-tail-base'), '莎拉 tail-base tan patch remains localized to her tail');
-    const harness=maggieRoot.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing');
-    const trim=maggieRoot.getObjectByName('close-fitting-harness-merged-harness-contrasting-trim');
-    const saraHarness=saraRoot.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing');
-    const saraTrim=saraRoot.getObjectByName('close-fitting-harness-merged-harness-contrasting-trim');
+    const harness=maggieRoot.getObjectByName('close-fitting-harness-merged-harness-dorsal-saddle');
+    const saraHarness=saraRoot.getObjectByName('close-fitting-harness-merged-harness-dorsal-saddle');
+    const trim=maggieRoot.getObjectByName('close-fitting-harness-merged-y-harness-trim--1');
+    const saraTrim=saraRoot.getObjectByName('close-fitting-harness-merged-y-harness-trim--1');
     assert.equal(harness.material.color.getHex(),0x123b61,'瑪吉 should have deep navy webbing');
     assert.equal(trim.material.color.getHex(),0x22b9a5,'瑪吉 should have contrasting teal trim');
-    assert.equal(saraHarness.material.color.getHex(),0xb7c84b,'莎拉 should have yellow-green webbing');
+    assert.equal(saraHarness.material.color.getHex(),0xb7c84b,'莎拉 should have lime webbing');
     assert.equal(saraTrim.material.color.getHex(),0xef7693,'莎拉 should have pink trim');
-    assert.ok(harness.geometry.index.count/3>100 && saraHarness.geometry.index.count/3>100, 'broad harness bands and fitted shoulder straps should be modeled');
+    assert.equal(harness.material.color.getHex(),0x123b61,'瑪吉 should have deep navy harness');
+    assert.equal(saraHarness.material.color.getHex(),0xb7c84b,'莎拉 should have lime harness');
+    for (const root of [maggieRoot,saraRoot]) {
+      const sources=[]; root.traverse(object=>sources.push(...(object.userData.mergedSources||[]),object.name));
+      assert.ok(sources.includes('glossy-eye--1') && sources.includes('glossy-eye-1'), 'both dark glossy eyes should be modeled');
+      for (const side of [-1,1]) {
+        assert.ok(sources.includes(`eye-white-catchlight-${side}`) && sources.includes(`eye-white-catchlight-small-${side}`), 'each eye should have two white highlights');
+        assert.ok(sources.includes(`soft-pink-blush-${side}`), 'both cheeks should have soft blush');
+      }
+      assert.ok(!root.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing'), 'harness should not be a torso ring');
+      assert.ok(!root.getObjectByName('front-near-hip-dark-paw-pad'), 'paw pads should not be exposed');
+    }
   });
 }

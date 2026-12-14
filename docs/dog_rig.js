@@ -122,8 +122,8 @@ export function makeDogRig(THREE, item = {}) {
   furMesh(body,'sculpted-ribcage-waist-haunch-neck',loftGeo);
   // Golden-angle distribution breaks the old rows; exclude the harness footprint.
   const bodyFur=makeFurBuilder(isSara?21:11,!isSara);
-  for(let i=0;i<94;i++) {
-    const u=(i+.5)/94, angle=i*2.399963229728653;
+  for(let i=0;i<78;i++) {
+    const u=(i+.5)/78, angle=i*2.399963229728653;
     const allowed=u<.325/.415 ? -.33+.325*(u/(.325/.415)) : .17+.09*((u-.325/.415)/(1-.325/.415));
     const x=length*(allowed+((Math.sin(i*91.7)+1)*.5-.5)*.009);
     const a=angle+.34*Math.sin(i*81.612);
@@ -138,6 +138,8 @@ export function makeDogRig(THREE, item = {}) {
     bodyFur.add([start,[x+sweep*.48,y-down*.4,z+outward*.45],[x+sweep,y-down,z+outward]],.58+((Math.sin(i*13.1)+1)*.5)*.22);
   }
   furMesh(body,'layered-rough-coat-locks',bodyFur.geometry('body-rough-tufts'));
+  // A compact bean silhouette keeps the torso short and rounded in front and side views.
+  body.scale.x = 0.72;
 
   // Legs have hip/knee/ankle pivots; compact geometry keeps the feet planted at rest.
   const legs=[];
@@ -145,11 +147,11 @@ export function makeDogRig(THREE, item = {}) {
     const x=front ? length*.15 : -length*.265, z=side*w*.235;
     const hip=new THREE.Group(); hip.name=`${front?'front':'rear'}-${side<0?'near':'far'}-hip`;
     hip.position.set(x,h*.38,z); body.add(hip);
-    ellipsoid(hip,`${hip.name}-upper`,furMat,[0,-h*.085,0],[w*.105,h*.145,w*.105],white,white);
+    ellipsoid(hip,`${hip.name}-upper`,furMat,[0,-h*.085,0],[w*.13,h*.155,w*.13],white,white);
     // A softly defined knee overlaps the tapered lower leg; the whole limb swings at its hip.
-    ellipsoid(hip,`${hip.name}-lower`,furMat,[0,-h*.235,0],[w*.078,h*.12,w*.082],white,white);
-    ellipsoid(hip,`${hip.name}-paw`,furMat,[w*.045,-h*.315,0],[w*.125,h*.052,w*.12],white,white);
-    ellipsoid(hip,`${hip.name}-dark-paw-pad`,detailMat,[w*.045,-h*.365,0],[w*.084,h*.014,w*.078],0x342b26,0x342b26);
+    ellipsoid(hip,`${hip.name}-lower`,furMat,[0,-h*.235,0],[w*.10,h*.13,w*.105],white,white);
+    ellipsoid(hip,`${hip.name}-paw`,furMat,[w*.045,-h*.315,0],[w*.145,h*.065,w*.14],white,white);
+    // Paw undersides stay fur colored; no exposed dark pads.
     // Compact toe lobes stay grouped under the moving foot pivot.
     for(let t=-1;t<=1;t++) ellipsoid(hip,`${hip.name}-toe-${t}`,furMat,[w*.12,-h*.32,t*w*.055],[w*.043,h*.027,w*.029],white,white);
     const pawFur=makeFurBuilder(70+(front?3:0)+(side+1));
@@ -160,12 +162,14 @@ export function makeDogRig(THREE, item = {}) {
 
   // Tapered skull, sloped muzzle and a centered white blaze for 莎拉.
   head.position.set(length*.235,h*.69,0);
-  ellipsoid(head,'cranium',furMat,[length*.025,h*.095,0],[length*.145,h*.18,w*.30],white,white,10,7);
+  ellipsoid(head,'cranium',furMat,[length*.025,h*.095,0],[length*.17,h*.20,w*.39],white,white,10,7);
   const faceFur=makeFurBuilder(isSara?39:31);
+  head.scale.set(1.08,1.08,1.3);
   ellipsoid(head,'short-rounded-muzzle',furMat,[length*.125,h*.005,0],[length*.065,h*.062,w*.17],white,white,10,7);
   for(const side of [-1,1]) {
     for(let i=0;i<2;i++) ellipsoid(head,`shaggy-beard-tuft-${side}-${i}`,furMat,[length*(.095+i*.035),h*(-.018-i*.012),side*w*(.11+i*.025)],[length*.026,h*.024,w*.026],white,white);
-    for(let j=0;j<10;j++) faceFur.add([[length*(.038+j*.009),h*.045,side*w*.19],[length*(.058+j*.009),h*.012,side*w*.235],[length*(.066+j*.009),-h*.035,side*w*.28]],.82+(j%4)*.07);
+    // Rounded cheek puffs replace sharp whisker-like coat strands.
+    ellipsoid(head,`soft-cheek-${side}`,furMat,[length*.085,h*.005,side*w*.19],[length*.062,h*.060,w*.105],white,white,9,6);
   }
   if(isSara) {
     ellipsoid(head,'brown-left-face-mask',furMat,[length*.083,h*.142,-w*.148],[length*.078,h*.142,w*.122],tan,darkTan,10,7);
@@ -198,8 +202,10 @@ export function makeDogRig(THREE, item = {}) {
     furMesh(head,`plump-drooping-ear-${side}`,earGeometry);
   }
   for(const side of [-1,1]) {
-    ellipsoid(head,`glossy-eye-${side}`,detailMat,[length*.147,h*.13,side*w*.171],[w*.061,w*.046,w*.018],0x181614,0x181614,10,7);
-    ellipsoid(head,`eye-white-catchlight-${side}`,furMat,[length*.164,h*.147,side*w*.184],[w*.016,w*.016,w*.008],0xffffff,0xffffff);
+    ellipsoid(head,`glossy-eye-${side}`,detailMat,[length*.147,h*.115,side*w*.205],[w*.075,w*.068,w*.025],0x321b13,0x321b13,12,9);
+    ellipsoid(head,`eye-white-catchlight-${side}`,furMat,[length*.166,h*.141,side*w*.224],[w*.022,w*.022,w*.010],0xffffff,0xffffff,8,6);
+    ellipsoid(head,`eye-white-catchlight-small-${side}`,furMat,[length*.151,h*.096,side*w*.228],[w*.010,w*.010,w*.006],0xffffff,0xffffff,7,5);
+    ellipsoid(head,`soft-pink-blush-${side}`,furMat,[length*.105,h*.005,side*w*.29],[w*.036,h*.024,w*.012],0xf2a0a0,0xe97f8b,8,5);
   }
   ellipsoid(head,'soft-black-nose',detailMat,[length*.195,h*.035,0],[w*.066,h*.052,w*.095],0x171512,0x171512,10,7);
   // Dark curved smile sits on the exposed underside of the muzzle, beside the tongue.
@@ -250,15 +256,20 @@ export function makeDogRig(THREE, item = {}) {
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); g.setIndex(ix); g.computeVertexNormals();
     const mesh=new THREE.Mesh(g,material); mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh);
   };
-  makeBand('ribcage-ellipse-webbing',cx,bandWidth,strapMat);
-  makeBand('harness-contrasting-trim',cx-bandWidth/2+.7,.75,trimMat,offset+.18);
-  makeBand('harness-second-trim',cx+bandWidth/2-.7,.75,trimMat,offset+.18);
+  // Fitted Y harness: two chest rails join a short dorsal saddle; no torso ring.
+  const dorsal=ellipsoid(straps,'harness-dorsal-saddle',strapMat,[length*.045,h*.82,0],[length*.17,1.35,w*.13],harnessColor,harnessColor,10,6);
+  for(const side of [-1,1]) {
+    const yStrap=new THREE.CatmullRomCurve3([[length*.17,h*.68,side*w*.22],[length*.12,h*.78,side*w*.25],[length*.045,h*.83,side*w*.12],[length*.045,h*.83,-side*w*.12],[length*.12,h*.78,-side*w*.25],[length*.17,h*.68,-side*w*.22]].map(p=>new THREE.Vector3(...p)));
+    const yMesh=new THREE.Mesh(new THREE.TubeGeometry(yStrap,14,2.6,6,false),strapMat); yMesh.name=`fitted-y-chest-strap-${side}`; straps.add(yMesh);
+    const trimCurve=new THREE.CatmullRomCurve3([[length*.17,h*.68,side*w*.22],[length*.12,h*.78,side*w*.25],[length*.045,h*.83,side*w*.12]].map(p=>new THREE.Vector3(...p)));
+    const trimMesh=new THREE.Mesh(new THREE.TubeGeometry(trimCurve,10,.8,5,false),trimMat); trimMesh.name=`y-harness-trim-${side}`; straps.add(trimMesh);
+  }
   for(const side of [-1,1]) {
     const curve=new THREE.CatmullRomCurve3([[length*.13,h*.77,side*w*.17],[length*.095,h*.82,side*w*.12],[length*.035,h*.82,side*w*.08],[-length*.005,h*.78,0]].map(p=>new THREE.Vector3(...p)));
     const shoulder=new THREE.Mesh(new THREE.TubeGeometry(curve,8,.72,5,false),strapMat); shoulder.name=`fitted-shoulder-strap-${side}`; straps.add(shoulder);
     const edge=new THREE.Mesh(new THREE.TubeGeometry(curve,8,.28,5,false),trimMat); edge.name=`shoulder-strap-trim-${side}`; straps.add(edge);
   }
-  ellipsoid(straps,'small-back-buckle',strapMat,[cx,h*.52+ry+offset,0],[w*.07,1.15,w*.052],harnessColor,harnessColor);
+  ellipsoid(straps,'small-back-buckle',trimMat,[length*.045,h*.86,0],[w*.055,1.1,w*.045],trimColor,trimColor);
 
   // Merge static meshes sharing a material inside each articulated segment.
   // This preserves independent hips, knees, head and tail while keeping calls low.
