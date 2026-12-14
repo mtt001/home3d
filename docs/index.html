@@ -91,16 +91,35 @@
   .furn li button { border:none; background:none; font-size:15px; cursor:pointer; }
   .furn li.gone button { font-size:13px; color:var(--accent); border:1px solid var(--line); border-radius:8px; padding:3px 8px; background:#fff; }
   .frow button:disabled { opacity:.4; }
-  .seltools { position:absolute; left:50%; transform:translateX(-50%); top:10px; display:flex; gap:6px; align-items:center;
-    flex-wrap:wrap; max-width:calc(100% - 20px); background:#ffffffee; border-radius:14px; padding:6px 8px; box-shadow:0 2px 8px #0003; font-size:14px; }
+  .seltools { position:absolute; left:50%; transform:translateX(-50%); top:10px; display:flex; width:max-content; max-width:calc(100% - 190px); box-sizing:border-box; justify-content:center; gap:5px; align-items:center;
+    flex-wrap:wrap; background:#ffffffee; border-radius:14px; padding:6px 8px; box-shadow:0 2px 8px #0003; font-size:14px; }
   .seltools[hidden] { display:none; }
-  .seltools button { width:40px; height:40px; border-radius:10px; border:1px solid #0001; background:#fff; font-size:17px; cursor:pointer; }
-  .seltools #selName { padding:0 6px; font-weight:600; white-space:nowrap; }
-  .seltools #nudgePanel { flex:0 0 100%; display:grid; grid-template-columns:repeat(3,minmax(44px,1fr)); gap:5px; padding-top:5px; border-top:1px solid #dce2eb; }
+  .seltools > button { flex:none; width:40px; height:40px; padding:0; border-radius:10px; border:1px solid #0001; background:#fff; font-size:17px; line-height:1; white-space:nowrap; cursor:pointer; }
+  @media(any-pointer:coarse) { .seltools > button { min-width:44px; height:44px; } }
+  html.as-touch .seltools > button { min-width:44px; height:44px; }
+  .seltools #selName { flex:0 1 auto; max-width:110px; overflow:hidden; text-overflow:ellipsis; padding:0 4px; font-weight:600; white-space:nowrap; }
+  .seltools > [data-a="nudgeToggle"] { width:auto; min-width:48px; padding:0 5px; }
+  .seltools > [data-a="nudgeToggle"][aria-expanded="true"], .seltools #nudgePanel [data-step][aria-pressed="true"] { background:#2768bd; border-color:#2768bd; color:#fff; }
+  .seltools #nudgePanel { flex:0 0 100%; display:grid; grid-template-columns:minmax(116px,1fr) 144px; gap:9px; align-items:center; padding-top:8px; border-top:1px solid #dce2eb; }
   .seltools #nudgePanel[hidden] { display:none; }
-  .seltools #nudgePanel button { width:auto; min-width:44px; height:44px; font-size:15px; }
-  .seltools #nudgeStatus { grid-column:1/-1; text-align:center; font-size:12px; color:#53657a; white-space:nowrap; }
-  @media(max-width:699px) { .seltools { gap:3px; padding:5px; } .seltools #selName { max-width:64px; overflow:hidden; text-overflow:ellipsis; } .seltools button { width:40px; height:44px; } }
+  .nudge-readout { display:grid; gap:7px; min-width:0; color:#40536c; font-size:12px; }
+  .nudge-steps { display:grid; grid-template-columns:1fr 1fr; gap:3px; }
+  .seltools #nudgePanel .nudge-steps button { width:auto; min-width:0; min-height:44px; padding:0 5px; border-radius:8px; font-size:13px; white-space:nowrap; }
+  .nudge-coords { display:grid; grid-template-columns:auto 1fr; gap:2px 7px; align-items:center; font-variant-numeric:tabular-nums; }
+  .nudge-cross { display:grid; grid-template-columns:repeat(3,44px); grid-template-rows:repeat(3,44px); gap:4px; justify-content:center; }
+  .seltools #nudgePanel .nudge-cross button { width:44px; min-width:44px; height:44px; padding:0; border:1px solid #91a9c7; border-radius:11px; background:#edf4fd; color:#173c69; font-size:21px; line-height:1; }
+  .seltools #nudgePanel .nudge-cross button:active { background:#2768bd; border-color:#2768bd; color:#fff; transform:scale(.94); }
+  .nudge-cross .north { grid-column:2; grid-row:1; } .nudge-cross .west { grid-column:1; grid-row:2; }
+  .nudge-cross .south { grid-column:2; grid-row:2; } .nudge-cross .east { grid-column:3; grid-row:2; }
+  @media(max-width:699px) {
+    .seltools { max-width:calc(100% - 180px); gap:3px; padding:5px; }
+    .seltools > button { width:38px; height:44px; }
+    .seltools > [data-a="nudgeToggle"] { width:auto; min-width:44px; padding:0 3px; }
+    .seltools #selName { max-width:62px; padding:0 2px; }
+    .seltools #nudgePanel { grid-template-columns:1fr; gap:7px; }
+    .nudge-readout { grid-template-columns:auto 1fr; align-items:center; }
+    .nudge-steps { grid-template-columns:1fr 1fr; }
+  }
   footer { color:var(--mute); font-size:12px; padding:0 18px 28px; }
   header { position:relative; }
   header h1 { display:flex; flex-wrap:wrap; align-items:center; min-height:46px; padding-left:52px; line-height:1.35; }
@@ -309,9 +328,16 @@
         <button data-a="rot90" title="轉 90°">90°</button><button data-a="dup" title="複製">⧉</button>
         <button data-a="del" title="移除">🗑</button><button data-a="done" title="完成">✓</button>
         <div id="nudgePanel" hidden>
-          <span></span><button data-nudge="forward" aria-label="往鏡頭前方移動">↑</button><span></span>
-          <button data-nudge="left" aria-label="往鏡頭左方移動">←</button><button data-nudge="back" aria-label="往鏡頭後方移動">↓</button><button data-nudge="right" aria-label="往鏡頭右方移動">→</button>
-          <button data-step="1" aria-pressed="true">1 cm</button><button data-step="5" aria-pressed="false">5 cm</button><span id="nudgeStatus" aria-live="polite"></span>
+          <div class="nudge-readout">
+            <strong>每次移動</strong><div class="nudge-steps"><button data-step="1" aria-pressed="true">1 cm</button><button data-step="5" aria-pressed="false">5 cm</button></div>
+            <div class="nudge-coords"><span>X</span><output id="nudgeX">0.0 cm</output><span>Y</span><output id="nudgeY">0.0 cm</output></div>
+          </div>
+          <div class="nudge-cross" aria-label="家具移動方向">
+            <button class="north" data-nudge="forward" aria-label="往鏡頭前方移動">↑</button>
+            <button class="west" data-nudge="left" aria-label="往鏡頭左方移動">←</button>
+            <button class="south" data-nudge="back" aria-label="往鏡頭後方移動">↓</button>
+            <button class="east" data-nudge="right" aria-label="往鏡頭右方移動">→</button>
+          </div>
         </div>
       </div>
       <div class="pad">
@@ -1448,8 +1474,12 @@ function buildAll() {
 }
 const furnList = document.getElementById('furnList'), furnAll = document.getElementById('furnAll');
 const selTools = document.getElementById('selTools'), selName = document.getElementById('selName');
-const nudgePanel = document.getElementById('nudgePanel'), nudgeStatus = document.getElementById('nudgeStatus');
+const nudgePanel = document.getElementById('nudgePanel'), nudgeX = document.getElementById('nudgeX'), nudgeY = document.getElementById('nudgeY');
 let nudgeStep = 1;
+function syncNudgeReadout(f = items.find(item => item.id === selected)) {
+  if (f) { nudgeX.textContent = `${Number(f.x).toFixed(1)} cm`; nudgeY.textContent = `${Number(f.y).toFixed(1)} cm`; }
+  nudgePanel.querySelectorAll('[data-step]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.step) === nudgeStep)));
+}
 function refresh() {
   furnList.innerHTML = items.map(f => `<li data-id="${f.id}" class="${selected===f.id?'sel':''}">
       <input type="checkbox" ${f.visible?'checked':''} title="放入／隱藏">
@@ -1467,6 +1497,7 @@ function refresh() {
   furnAll.checked = vis > 0; furnAll.indeterminate = vis > 0 && vis < items.length;
   const f = items.find(f => f.id === selected);
   selTools.hidden = !f; if (f) selName.textContent = f.name;
+  syncNudgeReadout(f);
   if (!f) { nudgePanel.hidden = true; selTools.querySelector('[data-a="nudgeToggle"]').setAttribute('aria-expanded','false'); }
   if (f && groups.get(f.id)?.visible) { selBox.setFromObject(groups.get(f.id)); selBox.visible = true; } else selBox.visible = false;
   save(); drawPlan();
@@ -1502,7 +1533,7 @@ selTools.addEventListener('click', e => {
   const button = e.target.closest('button'); if (!button) return;
   if (button.dataset.step) {
     nudgeStep = Number(button.dataset.step);
-    nudgePanel.querySelectorAll('[data-step]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+    syncNudgeReadout();
     return;
   }
   if (button.dataset.nudge) {
@@ -1510,14 +1541,13 @@ selTools.addEventListener('click', e => {
     const forward = camera.getWorldDirection(new THREE.Vector3());
     const next = nudgePosition({x:f.x,y:f.y}, {x:forward.x,z:forward.z,key:button.dataset.nudge}, nudgeStep);
     f.x = next.x; f.y = next.y; snapToWall(f); place(f); rebuildDogBrain(); refresh();
-    nudgeStatus.textContent = `位置 ${Math.round(f.x)}、${Math.round(f.y)} cm（${nudgeStep} cm）`;
     return;
   }
   const a = button.dataset.a; const f = items.find(f => f.id === selected); if (!a) return;
   if (a === 'nudgeToggle') {
     const open = nudgePanel.hidden; nudgePanel.hidden = !open;
     button.setAttribute('aria-expanded', String(open)); button.title = open ? '收合微調' : '展開微調';
-    if (open && f) nudgeStatus.textContent = `位置 ${Math.round(f.x)}、${Math.round(f.y)} cm`;
+    if (open && f) syncNudgeReadout(f);
     return;
   }
   if (!f) return;
@@ -1606,16 +1636,18 @@ canvas.addEventListener('pointerdown', e => {
   if (selected !== id) select(id);
   const f = items.find(f => f.id === id), p = new THREE.Vector3();
   ray.ray.intersectPlane(floor, p);
-  drag = {id, pid:e.pointerId, dx:f.x-(p.x+cx), dy:f.y-(p.z+cy), moved:false, startX:e.clientX, startY:e.clientY, x:f.x, y:f.y, angle:f.angle};
+  const touchLike = e.pointerType === 'touch' || e.pointerType === 'pen' || document.documentElement.classList.contains('as-touch') || matchMedia('(any-pointer: coarse)').matches;
+  drag = {id, pid:e.pointerId, dx:f.x-(p.x+cx), dy:f.y-(p.z+cy), moved:false, thresholded:touchLike, startX:e.clientX, startY:e.clientY, x:f.x, y:f.y, angle:f.angle};
   canvas.setPointerCapture(e.pointerId); controls.enabled = false;
 }, {capture:true});
 canvas.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.pid) return;
-  if (!drag.moved && !crossedDragThreshold({x:drag.startX,y:drag.startY},{x:e.clientX,y:e.clientY})) return;
+  if (drag.thresholded && !drag.moved && !crossedDragThreshold({x:drag.startX,y:drag.startY},{x:e.clientX,y:e.clientY})) return;
   setNdc(e); const p = new THREE.Vector3(); if (!ray.ray.intersectPlane(floor, p)) return;
   const f = items.find(f => f.id === drag.id);
   f.x = Math.round(p.x+cx+drag.dx); f.y = Math.round(p.z+cy+drag.dy); drag.moved = true; snapToWall(f);
   place(f); selBox.setFromObject(groups.get(f.id));
+  if (f.id === selected) syncNudgeReadout(f);
 });
 // wall-hung things keep their back against the nearest full-height wall (and turn to face the room)
 const WALLMOUNT = new Set(['wallcab','windowac','wallshelf','painting','wallclock','pegboard','heater','coathooks','wallfan','vacuums']);
