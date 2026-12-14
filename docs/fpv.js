@@ -217,8 +217,14 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     if (events.avatarEnabled()) {
       const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
       avatar.update({x:point.x-cx,y:events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),visible:true,dt});
-      const desired = new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, events.isSeated() ? 167 : 210, point.y - cy + Math.cos(yaw) * 250);
-      camera.position.copy(desired); aim(); updateOcclusion(avatarPosition, yaw, desired);
+      const seated = events.isSeated();
+      const desired = seated
+        ? new THREE.Vector3(point.x - cx - Math.sin(yaw) * 190 - Math.cos(yaw) * 135, 195, point.y - cy + Math.cos(yaw) * 190 - Math.sin(yaw) * 135)
+        : new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, 210, point.y - cy + Math.cos(yaw) * 250);
+      camera.position.copy(desired);
+      if (seated) camera.lookAt(point.x - cx + Math.sin(yaw) * 85, 90, point.y - cy - Math.cos(yaw) * 85);
+      else aim();
+      updateOcclusion(avatarPosition, yaw, desired);
     } else { camera.position.set(point.x - cx, cameraY, point.y - cy); restoreOcclusion(); }
     if (walking) footstep(performance.now());
     if (marker?.visible && !reducedMotion.matches) { const pulse = 1 + Math.sin(performance.now() / 180) * .08; marker.scale.setScalar(pulse); }
