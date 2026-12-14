@@ -28,14 +28,15 @@ export function buildBedroom1Door(THREE, scene, cx, cy, opening, wallHeight) {
   const mat=c=>new THREE.MeshLambertMaterial({color:c});
   const frame=mat('#f2f0e9'), leaf=mat('#fbfaf7'), inset=mat('#f4f2ec'), hardware=mat('#aaa69d');
   const add=(w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x-cx,y,z-cy);o.castShadow=o.receiveShadow=true;scene.add(o);return o;};
-  const y=287.5,t=15,top=210;
+  const y=opening.y0,t=opening.t||15,top=opening.top||210;
   // Recessed threshold, casing and header make the cut wall legible in 3D.
-  add(84,2,17,frame,288,1,y); add(4,top,5,frame,247.5,top/2,y); add(4,top,5,frame,328.5,top/2,y); add(84,4,5,frame,288,top-2,y);
-  add(84,Math.max(1,wallHeight-top),15,mat('#fbfaf7'),288,(wallHeight+top)/2,y);
+  const cxDoor=(opening.x0+opening.x1)/2, left=opening.x0+1.5, right=opening.x1-1.5, width=opening.x1-opening.x0;
+  add(width,2,17,frame,cxDoor,1,y); add(4,top,5,frame,left,top/2,y); add(4,top,5,frame,right,top/2,y); add(width,4,5,frame,cxDoor,top-2,y);
+  add(width,Math.max(1,wallHeight-top),15,mat('#fbfaf7'),cxDoor,(wallHeight+top)/2,y);
   // Recessed entrance bulkhead: its lowered soffit is visible above the frame.
-  add(84,44,60,mat('#fbfaf7'),288,258,250);
+  add(width,44,60,mat('#fbfaf7'),cxDoor,258,y-37.3);
   // East hinge; 90 degree swing toward bedroom (negative plan y). Free end reaches y≈203.5.
-  const length=80, hx=324, hy=280, leafGroup=new THREE.Group();
+  const length=width-4, hx=opening.x1-6, hy=y, leafGroup=new THREE.Group();
   const panel=new THREE.Mesh(new THREE.BoxGeometry(length,top-6,4),leaf); panel.position.set(-length/2,0,0); leafGroup.add(panel);
   for(const z of [-2.3,2.3]) {
     const insetMesh=new THREE.Mesh(new THREE.BoxGeometry(length-18,top-36,0.7),inset); insetMesh.position.set(-length/2,0,z); leafGroup.add(insetMesh);
@@ -47,5 +48,5 @@ export function buildBedroom1Door(THREE, scene, cx, cy, opening, wallHeight) {
   scene.userData.walkDoor = amount => { leafGroup.rotation.y = -Math.PI/2*amount; };
   scene.add(leafGroup);
   // Small switch on the west return face.
-  add(2,12,7,mat('#e7e4dc'),247.5,112,254); add(1,7,2,hardware,246.8,112,254);
+  add(2,12,7,mat('#e7e4dc'),left,112,y-34); add(1,7,2,hardware,left-.7,112,y-34);
 }
