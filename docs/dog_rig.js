@@ -299,28 +299,43 @@ export function makeDogRig(THREE, item = {}) {
   const mergeTree=(group)=>{ for(const child of [...group.children]) if(child.isGroup) mergeTree(child); mergeLocalMeshes(group); };
   mergeTree(root);
 
-  let elapsed=0, gaitPhase=0, lookYaw=0;
+  let elapsed=0, gaitPhase=0, lookYaw=0, animationState='stand', stateElapsed=0;
+  // Blend a compact set of joint targets so every brain state can transition
+  // without adding meshes, materials, or per-frame allocations.
+  let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*.69,front:0,rear:0};
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
-    const state=['walk','rest','eat','chase','idle'].includes(pose.state)?pose.state:'idle';
+    const state=['walk','rest','sit','down','stretch','eat','chase','idle','stand'].includes(pose.state)?pose.state:'stand';
     const speed=Number.isFinite(pose.speed)?Math.max(0,pose.speed):0;
     elapsed+=dt;
+    if(state!==animationState){animationState=state;stateElapsed=0;}else stateElapsed+=dt;
     gaitPhase=Number.isFinite(pose.phase)?pose.phase:gaitPhase+dt*(speed>0?speed*(state==='chase'?4.2:3.2):1.45);
     if(Number.isFinite(pose.x)) root.position.x=pose.x;
     if(Number.isFinite(pose.y)) root.position.z=pose.y;
     if(Number.isFinite(pose.heading)) root.rotation.y=-pose.heading;
     const moving=state==='walk'||state==='chase', gait=gaitPhase;
     const stride=clamp(speed/(state==='chase'?72:56),.38,1.2), swing=(state==='chase'?.48:.34)*stride;
+    const stretchAmount=state==='stretch'?Math.sin(Math.PI*clamp(stateElapsed/2.4,0,1)):0;
+    const targets={
+      bodyY:state==='down'?-h*.115:state==='sit'?-h*.035:state==='stretch'?-h*.065*stretchAmount:0,
+      bodyZ:state==='down'?-.025:state==='sit'?.16:state==='stretch'?-.16*stretchAmount:0,
+      headZ:state==='eat'?-.30:state==='down'?.08:state==='sit'?.04:state==='stretch'?.10*stretchAmount:0,
+      headY:state==='eat'?h*.58:state==='down'?h*.67:state==='sit'?h*.66:state==='stretch'?h*(.66+.08*stretchAmount):h*.69,
+      front:state==='down'?.04:state==='sit'?-.05:state==='stretch'?.38*stretchAmount:0,
+      rear:state==='down'?.92:state==='sit'?.95:state==='stretch'?-.25*stretchAmount:0,
+    };
+    const blend=1-Math.exp(-dt*4.2);
+    for(const key of Object.keys(poseBlend)) poseBlend[key]+=(targets[key]-poseBlend[key])*blend;
     legs.forEach((leg,i)=>{
       const offset=(i%2)*Math.PI+(leg.front?0:Math.PI), s=Math.sin(gait+offset);
       leg.hip.rotation.z=moving?s*swing:0;
-      if(state==='rest') leg.hip.rotation.z=leg.front?-.82:.92;
+      if(!moving) leg.hip.rotation.z=leg.front?poseBlend.front:poseBlend.rear;
     });
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
-    body.position.y=(state==='rest'?-h*.11:0)+Math.sin(elapsed*1.65)*h*.004 + (moving?Math.abs(Math.sin(gait*2))*h*.009:0);
-    body.rotation.z=state==='rest'?-.08:moving?Math.sin(gait*2)*.018:0;
-    head.rotation.z=(state==='eat'?-.30:state==='rest'?.18:Math.sin(elapsed*.72)*.018);
-    head.position.y=(state==='eat'?h*.58:state==='rest'?h*.65:h*.69)+Math.sin(elapsed*1.65)*h*.0025;
+    body.position.y=poseBlend.bodyY+Math.sin(elapsed*1.65)*h*.004 + (moving?Math.abs(Math.sin(gait*2))*h*.009:0);
+    body.rotation.z=moving?Math.sin(gait*2)*.018:poseBlend.bodyZ;
+    head.rotation.z=poseBlend.headZ+Math.sin(elapsed*.72)*.008;
+    head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025;
     const target=pose.viewTarget;
     let desired=0;
     if(target && Number.isFinite(target.x) && Number.isFinite(target.z)) {

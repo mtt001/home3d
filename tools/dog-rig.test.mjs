@@ -58,7 +58,7 @@ if (THREE) {
       const torso = root.getObjectByName('body');
       assert.equal(torso.position.y, 0, `${dog.name}: idle body baseline`);
       const meshesBefore = geometryStats(root).meshes;
-      for (const state of ['idle', 'walk', 'rest', 'eat', 'chase']) {
+      for (const state of ['idle', 'stand', 'walk', 'rest', 'sit', 'down', 'stretch', 'eat', 'chase']) {
         update(0.21, { ...pose, state, speed: state === 'walk' || state === 'chase' ? 45 : 0 });
         assert.equal(root.position.x, pose.x, `${dog.name} ${state}: x`);
         assert.equal(root.position.z, pose.y, `${dog.name} ${state}: plan y maps to z`);
@@ -82,13 +82,17 @@ if (THREE) {
       assert.notEqual(torso.position.y, idleBreath, `${dog.name}: idle breathing should change the body height`);
       update(0.2, { ...pose, state: 'eat', speed: 0 });
       assert.ok(root.getObjectByName('head').rotation.z < 0, `${dog.name}: eating should tilt the head down`);
-      update(0.5, { ...pose, state: 'rest', speed: 0 });
+      update(0.5, { ...pose, state: 'down', speed: 0 });
       const restY = torso.position.y;
-      assert.ok(restY < -dog.h * 0.08, `${dog.name}: rest should lower the body into a lying pose`);
-      assert.ok(root.getObjectByName('front-near-hip').rotation.z < -0.7, `${dog.name}: rest should tuck the front legs`);
-      update(0.5, { ...pose, state: 'rest', speed: 0 });
-      assert.ok(Number.isFinite(restY) && Number.isFinite(torso.position.y), `${dog.name}: resting breath transform must remain finite`);
-      assert.notEqual(torso.position.y, restY, `${dog.name}: resting body should breathe between updates`);
+      assert.ok(restY < -dog.h * 0.06, `${dog.name}: down should lower the chest close to the ground`);
+      assert.ok(Math.abs(root.getObjectByName('front-near-hip').rotation.z) < 0.1, `${dog.name}: down should extend the front legs forward`);
+      assert.ok(root.getObjectByName('head').rotation.z > 0, `${dog.name}: down should keep the head raised`);
+      update(0.5, { ...pose, state: 'down', speed: 0 });
+      assert.ok(Number.isFinite(restY) && Number.isFinite(torso.position.y), `${dog.name}: down breath transform must remain finite`);
+      assert.notEqual(torso.position.y, restY, `${dog.name}: down body should breathe between updates`);
+      const downY=torso.position.y;
+      update(0.08,{...pose,state:'walk',speed:45});
+      assert.ok(torso.position.y>downY,`${dog.name}: moving out of down should smoothly raise the body`);
     }
   });
 
