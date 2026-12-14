@@ -17,6 +17,8 @@ export function createAvatar({ THREE, scene, onError } = {}) {
   let loaded = false;
   let lastPose = {};
   let clearFallbackPose = () => {};
+  let normalized = null;
+  let avatarScale = 1;
 
   const reportError = (error) => {
     if (typeof onError === 'function') onError(error);
@@ -51,10 +53,12 @@ export function createAvatar({ THREE, scene, onError } = {}) {
       changes.push([target, axis, target[axis]]);
       target[axis] += delta;
     };
-    add(hips, 'position', 'y', -(seated ? 0.28 : 0.16));
-    add(spine, 'rotation', 'x', seated ? -0.08 : -0.10);
+    // Joint rotations create the lowered pose; scale converts centimetres to
+    // the source GLTF's local units for the pelvis offset.
+    add(hips, 'position', 'y', -(seated ? 48 : 40) / avatarScale);
+    add(spine, 'rotation', 'x', seated ? -0.12 : -0.16);
     upperLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', bend));
-    lowerLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', -(seated ? 1.30 : 0.95)));
+    lowerLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', -(seated ? 1.45 : 1.35)));
     clearFallbackPose = () => {
       changes.forEach(([target, axis, value]) => { target[axis] = value; });
       clearFallbackPose = () => {};
@@ -75,7 +79,15 @@ export function createAvatar({ THREE, scene, onError } = {}) {
       new GLTFLoader().load(new URL('./assets/avatar.glb', import.meta.url).href, (gltf) => {
         try {
           const model = gltf.scene;
-          const bounds = new THREE.Box3().setFromObject(model);
+          // Evaluate the idle animation before measuring skinned vertices.
+          const poseMixer = new THREE.AnimationMixer(model);
+          const idleClip = gltf.animations?.find((clip) => /idle|stand|breath|rest/i.test(clip.name));
+          if (idleClip) {
+            poseMixer.clipAction(idleClip).play();
+            poseMixer.update(3.3);
+            model.updateMatrixWorld(true);
+          }
+          const bounds = new THREE.Box3().setFromObject(model, true);
           const size = new THREE.Vector3();
           const center = new THREE.Vector3();
           bounds.getSize(size);
@@ -83,10 +95,10 @@ export function createAvatar({ THREE, scene, onError } = {}) {
           if (!(size.y > 0)) throw new Error('Avatar model has no measurable height');
 
           // Put the feet on the origin and scale adult height to 170 cm.
-          const normalized = new THREE.Group();
-          const scale = 170 / size.y;
-          normalized.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
-          normalized.scale.setScalar(scale);
+          normalized = new THREE.Group();
+          avatarScale = 170 / size.y;
+          normalized.position.set(-center.x * avatarScale, -bounds.min.y * avatarScale, -center.z * avatarScale);
+          normalized.scale.setScalar(avatarScale);
           // glTF character assets face +Z; align the rig's zero yaw to -Z.
           normalized.rotation.y = Math.PI;
           normalized.add(model);
@@ -127,7 +139,15 @@ export function createAvatar({ THREE, scene, onError } = {}) {
     setAction(poseName);
     clearFallbackPose();
     if (mixer && Number.isFinite(dt) && dt > 0) mixer.update(Math.min(dt, 0.1));
-    if (!actions.crouch || !crouched) applyFallbackPose({ seated: Boolean(seated && !actions.sit), crouched: Boolean(crouched && !actions.crouch) });
+    if (crouched || (seated && !actions.sit)) {
+      applyFallbackPose({ seated: Boolean(seated && !actions.sit), crouched: Boolean(crouched) });
+    }
+    // Ground the animated feet after each moving or lowered pose.
+    if ((walking || crouched || seated) && normalized) {
+      root.updateMatrixWorld(true);
+      const posedBounds = new THREE.Box3().setFromObject(root, true);
+      normalized.position.y -= posedBounds.min.y;
+    }
   }
 
   function hide() {
