@@ -20,7 +20,7 @@ export function createMiniMap({ host, M }) {
     .fpv-mini-map .head{height:43px;display:flex;align-items:center;gap:9px;padding:0 7px 0 12px;background:#ffffff08}.fpv-mini-map .live{width:7px;height:7px;flex:none;border-radius:50%;background:#a8dfbc;box-shadow:0 0 12px #a8dfbc99}.fpv-mini-map .title{flex:1;font-size:12px;font-weight:700;letter-spacing:.04em;white-space:nowrap}.fpv-mini-map .sub{color:#b5c8bd;font-size:10px;letter-spacing:.02em}.fpv-mini-map button{flex:none;width:40px;height:40px;padding:0;border:1px solid #ffffff27;border-radius:9px;color:#ecf4ed;background:#ffffff0c;font:inherit;font-size:15px;cursor:pointer}.fpv-mini-map button:hover{background:#ffffff20}.fpv-mini-map svg{display:block;width:100%;height:auto;padding:3px 12px 12px}.fpv-mini-map .floor{fill:#e7dfca;fill-opacity:.11;stroke:#d5ddcc;stroke-opacity:.82;stroke-width:1.3;stroke-linejoin:round;vector-effect:non-scaling-stroke}.fpv-mini-map .room-label{fill:#f2efe5;fill-opacity:.74;font:600 38px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}.fpv-mini-map .door{stroke:#f2bd80;stroke-width:2.4;stroke-linecap:round;vector-effect:non-scaling-stroke}.fpv-mini-map .door-dot{fill:#f2bd80; r:3}.fpv-mini-map .fov{fill:#89d8c2;fill-opacity:.27;stroke:#89d8c2;stroke-opacity:.78;stroke-width:1;stroke-linejoin:round;vector-effect:non-scaling-stroke}.fpv-mini-map .player{fill:#eafff4;stroke:#35c99d;stroke-width:2;vector-effect:non-scaling-stroke;filter:drop-shadow(0 2px 5px #07140f)}.fpv-mini-map .dog-mark{filter:drop-shadow(0 1px 3px #07140f)}.fpv-mini-map .legend{padding:0 14px 11px;color:#bdc9bf;font-size:10px;white-space:nowrap}.fpv-mini-map.collapsed{width:125px}.fpv-mini-map.collapsed .map-body,.fpv-mini-map.collapsed .sub{display:none}.fpv-mini-map.collapsed .head{height:40px;gap:4px;padding:0 5px}.fpv-mini-map.collapsed .title{font-size:10px;letter-spacing:0}
     @media(max-width:520px){.fpv-mini-map{width:min(286px,calc(100% - 155px))}.fpv-mini-map.collapsed{width:125px}.fpv-mini-map .sub{display:none}.fpv-mini-map .head{gap:4px;padding:0 4px}.fpv-mini-map .title{font-size:11px;white-space:nowrap}.fpv-mini-map svg{padding:1px 4px 5px}.fpv-mini-map .room-label{font-size:48px}body:has(.fpv-mini-map.expanded) .fpv-input .instructions{display:none}}
     @media(max-height:470px){.fpv-mini-map{width:min(286px,calc(100% - 155px));min-width:0}.fpv-mini-map.collapsed{width:125px}.fpv-mini-map .head{height:40px}.fpv-mini-map svg{max-height:155px}}
-  </style><div class="map-card"><div class="head"><span class="live"></span><span class="title">空間導覽</span><span class="sub">平面圖</span><button type="button" aria-label="收合平面圖" aria-expanded="true">⌃</button></div><div class="map-body"><svg viewBox="${view}" role="img" aria-label="房間配置與目前朝向"></svg><div class="legend">綠點／扇形：人物　·　<span style="color:#ff9b71">●</span> 狗 1　<span style="color:#79c9ff">●</span> 狗 2</div></div></div>`;
+  </style><div class="map-card"><div class="head"><span class="live"></span><span class="title">空間導覽</span><span class="sub">平面圖</span><button type="button" aria-label="收合平面圖" aria-expanded="true">⌃</button></div><div class="map-body"><svg viewBox="${view}" role="img" aria-label="房間配置與目前朝向"></svg><div class="legend"><span style="color:#35c99d">●</span>人物　<span style="color:#42a5ff">●</span>瑪吉　<span style="color:#b7db45">●</span>莎拉</div></div></div>`;
   const card = root.querySelector('.map-card'), toggle = root.querySelector('button');
   const svg = root.querySelector('svg');
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
@@ -42,12 +42,12 @@ export function createMiniMap({ host, M }) {
     svg.append(element('circle', { cx: (door.x0 + door.x1) / 2, cy: (door.y0 + door.y1) / 2, r: 8, class: 'door-dot' }));
   }
   const fov = element('path', { class: 'fov' }), player = element('circle', { r: 17, class: 'player' });
-  const dogNodes = new Map(), dogColors = ['#ff9b71', '#79c9ff'];
+  const dogNodes = new Map(), dogColors = { '狗-1': '#42a5ff', '狗-2': '#b7db45' };
   svg.append(fov);
   function dogNode(id) {
     if (dogNodes.has(id)) return dogNodes.get(id);
     const group = element('g', { class: 'dog-mark', 'aria-hidden': 'true' });
-    const color = dogColors[dogNodes.size % dogColors.length];
+    const color = dogColors[id] || '#42a5ff';
     group.append(
       element('ellipse', { cx: 0, cy: 3, rx: 7, ry: 6, fill: color, stroke: '#10211e', 'stroke-width': 1.5 }),
       element('circle', { cx: -5, cy: -5, r: 2.5, fill: color, stroke: '#10211e', 'stroke-width': 1 }),
