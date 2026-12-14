@@ -153,10 +153,10 @@ export function createXRMovement({ THREE, renderer, scene, rig, M, cx, cy,
   function onSelect(event) {
     const input = event.inputSource;
     if (!input) return;
-    if (input.handedness === 'right') {
+    if (input.targetRayMode === 'transient-pointer' || input.handedness === 'right') {
       const target = ballistic(rayFrom(input.targetRaySpace, event.frame));
       if (target && nav.free(target.x, target.y)) moveTo(target);
-    } else if (input.handedness === 'left') handleSelect(input, event.frame);
+    } else if (input.targetRayMode === 'tracked-pointer' && input.handedness === 'left') handleSelect(input, event.frame);
   }
   function resetInputs() { lastTurn = false; marker.visible = false; arc.visible = false; teleport = null; }
   function start(value) {
