@@ -122,3 +122,22 @@ test('outfit detail anchors to the GLB Torso and dark Hair material', async () =
   assert.ok(Math.abs(worldY-3.55)<0.005);
   assert.ok(Math.abs(worldZ-0.30)<0.005);
 });
+
+test('cute head fully replaces the original face and keeps animated features on Head', async () => {
+  const outfit = await readFile(new URL('./avatar_outfit.js', import.meta.url),'utf8');
+  assert.match(outfit,/originalEyes\.visible = false/);
+  assert.match(outfit,/cute-face/);
+  assert.match(outfit,/dark-hair-cap/);
+  assert.match(outfit,/cute-eye/);
+  assert.match(outfit,/eye-glint/);
+  assert.match(outfit,/rosy-cheek/);
+  assert.match(outfit,/curved-smile/);
+  assert.match(outfit,/SphereGeometry\(0\.43, 40, 32\)/);
+  assert.match(outfit,/const head = bone\(\/\^head\$\/i\)/);
+  assert.match(outfit,/upper-sleeve-\$\{side\}/);
+  assert.match(outfit,/forearm-sleeve-\$\{side\}/);
+  assert.match(outfit,/armBones\.add\(index\)/);
+  assert.match(outfit,/legWeight > 0 \? trouserColor : shirtColor/);
+  assert.match(outfit,/CylinderGeometry\(0\.205, 0\.215, 1, 32/);
+  assert.match(outfit,/CylinderGeometry\(0\.19, 0\.205, 1, 32/);
+});
