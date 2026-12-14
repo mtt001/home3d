@@ -21,25 +21,39 @@ const sun = { intensity: 1.25, position: makePosition(), color: {
 } };
 Object.assign(sun.position, position);
 const fill = { intensity: 0 };
+class Color {
+  constructor(hex = 0xc8d7e4) { this.hex = hex; }
+  clone() { return new Color(this.hex); }
+  setHex(hex) { this.hex = hex; }
+  copy(color) { this.hex = color.hex; }
+}
+const scene = { background: new Color() };
+const interiorLights = [{ intensity: 0 }, { intensity: 0 }, { intensity: 0 }];
 const attrs = {};
 const button = {
   textContent: '', title: '',
   setAttribute(key, value) { attrs[key] = value; },
   addEventListener(type, listener) { this.listener = listener; }
 };
-const daylight = createDaylight({ hemisphere, sun, fill, button });
+const daylight = createDaylight({ THREE: { Color }, scene, hemisphere, sun, fill, interiorLights, button });
 
 assert.deepEqual([hemisphere.intensity, sun.intensity, fill.intensity], [2.25, 1.25, 0]);
 for (const period of ['morning', 'day', 'dusk', 'night']) {
   assert.equal(daylight.setPeriod(period), true);
   assert.equal(daylight.period, period);
-  assert.ok(hemisphere.intensity > 0 && sun.intensity >= 0 && fill.intensity > 0);
+  assert.ok(hemisphere.intensity > 0 && sun.intensity >= 0 && fill.intensity >= 0);
+  assert.equal(scene.background.hex, ({ morning:0xc8d4e4, day:0xc8d7e4, dusk:0xf0a06a, night:0x07142f })[period]);
 }
 assert.equal(daylight.setPeriod('invalid'), false);
 events.dispatchEvent(new CustomEvent('home3d:daylight', { detail: { period: 'dusk' } }));
 assert.equal(daylight.period, 'dusk');
+events.dispatchEvent(new CustomEvent('home3d:daylight', { detail: { period: 'night' } }));
+assert.equal(hemisphere.intensity, 2.25 * 0.25);
+assert.ok(interiorLights.every(light => light.intensity === 42000));
 assert.equal(daylight.setPeriod('default'), true);
 assert.deepEqual([hemisphere.intensity, sun.intensity, fill.intensity], [2.25, 1.25, 0]);
+assert.ok(interiorLights.every(light => light.intensity === 0));
+assert.equal(scene.background.hex, 0xc8d7e4);
 assert.deepEqual([sun.position.x, sun.position.y, sun.position.z], [-600, 1400, -900]);
 assert.equal(button.textContent, '光線：原始');
 daylight.dispose();
