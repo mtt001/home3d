@@ -13,14 +13,27 @@ export function createToonMode(THREE, scene, button) {
   skyCanvas.width = 2;
   skyCanvas.height = 256;
   const ctx = skyCanvas.getContext('2d');
-  const skyGradient = ctx.createLinearGradient(0, 0, 0, 256);
-  skyGradient.addColorStop(0, '#a9d9f5');
-  skyGradient.addColorStop(.58, '#d9e8f3');
-  skyGradient.addColorStop(1, '#f2c6b8');
-  ctx.fillStyle = skyGradient;
-  ctx.fillRect(0, 0, 2, 256);
+  const skyPalettes = {
+    default: ['#a9d9f5', '#d9e8f3', '#f2c6b8'],
+    morning: ['#91b9d5', '#f0c6a5', '#fff0d7'],
+    day: ['#a9d9f5', '#d9e8f3', '#f2c6b8'],
+    dusk: ['#e46b37', '#f29a58', '#f6c49a'],
+    night: ['#06122d', '#0a1a39', '#17294a']
+  };
+  function paintSky(period) {
+    const colors = skyPalettes[period] || skyPalettes.default;
+    const gradient = ctx.createLinearGradient(0, 0, 0, 256);
+    gradient.addColorStop(0, colors[0]);
+    gradient.addColorStop(.58, colors[1]);
+    gradient.addColorStop(1, colors[2]);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 2, 256);
+    sky.needsUpdate = true;
+  }
+  let daylightPeriod = 'default';
   const sky = new THREE.CanvasTexture(skyCanvas);
   sky.colorSpace = THREE.SRGBColorSpace;
+  paintSky(daylightPeriod);
 
   let backgroundBeforeEnable = scene.background;
   let enabled = false;
@@ -107,6 +120,14 @@ export function createToonMode(THREE, scene, button) {
     button.title = enabled ? '關閉動畫風' : '開啟動畫風';
   }
 
+  function setDaylightPeriod(period, background) {
+    daylightPeriod = skyPalettes[period] ? period : 'default';
+    if (background) backgroundBeforeEnable = background.clone?.() ?? background;
+    paintSky(daylightPeriod);
+    if (enabled) scene.background = sky;
+    else if (background) scene.background = backgroundBeforeEnable;
+  }
+
   button.addEventListener('click', () => setEnabled(!enabled));
   function syncTransparency() {
     for (const original of originals.values()) {
@@ -122,5 +143,5 @@ export function createToonMode(THREE, scene, button) {
       else sync(original);
     }
   }
-  return { applyTree, setEnabled, syncTransparency, setBeforeEnable(callback) { beforeEnable = callback || (() => {}); }, get enabled() { return enabled; } };
+  return { applyTree, setEnabled, setDaylightPeriod, syncTransparency, setBeforeEnable(callback) { beforeEnable = callback || (() => {}); }, get enabled() { return enabled; } };
 }

@@ -305,9 +305,45 @@ export function makeDogBrain(model, items) {
     a.chase = target ? { x: target.x, y: target.y } : null; return true;
   }
   function clearChaseTarget(dogId) { return setChaseTarget(dogId, null); }
+  function setGuideTarget(dogId, target) {
+    const a = agents.find(x => x.item.id === dogId); if (!a) return false;
+    a.guideTarget = target ? {x:target.x,y:target.y} : null;
+    a.chase = a.guideTarget ? {...a.guideTarget} : null;
+    return true;
+  }
+  function clearGuideTarget(dogId) { return setGuideTarget(dogId, null); }
+  function findRoomGoal(dogId, points) {
+    const agent = agents.find(a => a.item.id === dogId);
+    if (!agent || !Array.isArray(points) || points.length < 3 || !nav?.componentOf) return null;
+    const start = nearestFree(agent.item), component = start && nav.componentOf.get(start.id);
+    if (component == null) return null;
+    const center = points.reduce((sum, p) => ({x:sum.x + p[0] / points.length,y:sum.y + p[1] / points.length}), {x:0,y:0});
+    let best = null, bestScore = Infinity;
+    for (const id of nav.components[component] || []) {
+      const gx = id % nav.cols, gy = Math.floor(id / nav.cols);
+      const x = nav.minX + gx * CELL, y = nav.minY + gy * CELL;
+      if (!pointInPolygon(x, y, points)) continue;
+      const score = (x - center.x) ** 2 + (y - center.y) ** 2;
+      if (score < bestScore) { best = {x,y}; bestScore = score; }
+    }
+    return best;
+  }
+  function pauseDog(dogId) {
+    const a = agents.find(x => x.item.id === dogId); if (!a) return false;
+    a.guidePaused = true;
+    a.guideTarget = null; a.chase = null; a.path = []; a.pathIndex = 0; a.goal = null;
+    a.speed = 0; a.speedTarget = 0; a.state = 'idle'; a.until = Infinity;
+    return true;
+  }
+  function resumeDog(dogId) {
+    const a = agents.find(x => x.item.id === dogId); if (!a) return false;
+    a.guidePaused = false; a.guideTarget = null; a.chase = null;
+    if (a.until === Infinity) { a.until = a.clock; a.state = 'idle'; }
+    return true;
+  }
 
   function startBout() {
-    if (agents.length < 2 || bout) return;
+    if (agents.length < 2 || bout || agents.some(a => a.guidePaused || a.guideTarget)) return;
     const leader = agents[nextLeader % 2], follower = agents[(nextLeader + 1) % 2];
     const destination = chooseWander(leader);
     if (!destination || !setRoute(leader, destination, 'chase')) { nextBoutAt += 8; return; }
@@ -321,6 +357,10 @@ export function makeDogBrain(model, items) {
   function endBout() {
     if (!bout) return;
     for (const a of [bout.leader, bout.follower]) {
+      if (a.guideTarget) {
+        a.path = []; a.pathIndex = 0; a.goal = null; a.speed = 0; a.speedTarget = 0;
+        a.state = 'idle'; a.role = null; continue;
+      }
       a.chase = null; a.path = []; a.pathIndex = 0; a.goal = null; a.speed = 0; a.speedTarget = 0;
       a.state = 'rest'; a.until = a.clock + 8 + a.random() * 8; a.nextAction = null; a.role = null;
     }
@@ -328,17 +368,22 @@ export function makeDogBrain(model, items) {
   }
 
   function advance(dt) {
-    if (!bout && agents.length >= 2 && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
+    if (!bout && agents.length >= 2 && agents.every(a => !a.guidePaused && !a.guideTarget) && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
       agents.every(a => !a.path.length && ['idle', 'rest', 'eat'].includes(a.state))) startBout();
     if (bout) {
       bout.elapsed += dt;
       // The follower tracks the leader's current position and re-plans through
       // the same obstacle-aware A* grid whenever the target moves a cell.
-      bout.follower.chase = { x: bout.leader.item.x, y: bout.leader.item.y };
+      if (!bout.follower.guidePaused && !bout.follower.guideTarget) bout.follower.chase = { x: bout.leader.item.x, y: bout.leader.item.y };
       if (bout.elapsed > 45 || (!bout.leader.path.length && Math.hypot(bout.follower.item.x - bout.leader.item.x, bout.follower.item.y - bout.leader.item.y) < 34)) endBout();
     }
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
+      if (a.guidePaused) {
+        pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
+        pose.speed = 0; pose.state = 'idle'; pose.phase = a.phase; pose.role = null;
+        continue;
+      }
       if (a.chase && a.state !== 'chase') {
         if (a.clock >= (a.chaseRetryAt || 0)) {
           if (setRoute(a, a.chase, 'chase')) a.state = 'chase';
@@ -389,5 +434,5 @@ export function makeDogBrain(model, items) {
     return poses;
   }
 
-  return { update, rebuild, poses, setChaseTarget, clearChaseTarget, get gridBuilds() { return gridBuilds; } };
+  return { update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }
