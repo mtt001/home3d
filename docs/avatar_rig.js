@@ -1,10 +1,11 @@
 import { attachAvatarOutfit } from './avatar_outfit.js';
+import { createAvatarLeashes } from './avatar_leashes.js';
 
 /**
  * Load and pose the human avatar used by the home plan.
  * Coordinates are centimetres, +Y is up, and yaw zero faces local -Z.
  */
-export function createAvatar({ THREE, scene, onError } = {}) {
+export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   const root = new THREE.Group();
   root.name = 'avatar-rig';
   root.userData.isAvatar = true;
@@ -26,6 +27,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
   let gazePitch = 0;
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
+  let leashRig = null;
 
   const resetFootTracking = () => {
     footState.left = footState.right = null;
@@ -166,6 +168,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
           attachAvatarOutfit({ THREE, normalized, bones });
+          leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
           if (gltf.animations?.length) {
             mixer = new THREE.AnimationMixer(model);
@@ -187,15 +190,15 @@ export function createAvatar({ THREE, scene, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, walking, crouched, seated, visible, dt, dogs = [], cx = 0, cy = 0, seatOffset = 0 } = {}) {
-    lastPose = { ...lastPose, x, z, yaw, walking, crouched, seated, visible, dt, dogs, cx, cy, seatOffset };
+  function update({ x, z, yaw, walking, crouched, seated, visible, dt, dogs = [], cx = 0, cy = 0, seatOffset = 0, leashes = false } = {}) {
+    lastPose = { ...lastPose, x, z, yaw, walking, crouched, seated, visible, dt, dogs, cx, cy, seatOffset, leashes };
     if (Number.isFinite(x)) root.position.x = x;
     if (Number.isFinite(z)) root.position.z = z;
     const seatY = Number.isFinite(seatOffset) ? seatOffset : 0;
     root.position.y = seated ? seatY : 0;
     if (Number.isFinite(yaw)) root.rotation.y = -yaw;
     if (typeof visible === 'boolean') root.visible = visible && loaded;
-    if (!loaded || !root.visible) { resetFootTracking(); return { tracked: false, contact: null }; }
+    if (!loaded || !root.visible) { resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
     setAction(poseName);
@@ -263,6 +266,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
         normalized.position.y += seatY + 2 - lowestFoot;
       }
     }
+    leashRig?.update({ enabled:leashes, dogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.

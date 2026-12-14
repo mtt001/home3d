@@ -4,7 +4,7 @@ const angleTo = (from, to) => Math.atan2(to.x - from.x, from.y - to.y);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 import { seatPose } from './fpv_seats.js';
 
-export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null, getTVScreen, originX = 0, originY = 0, onPose, onManual, onAvatarToggle, nav }) {
+export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null, getTVScreen, originX = 0, originY = 0, onPose, onManual, onAvatarToggle, onLeashesToggle, nav }) {
   let active = false, crouched = false, dogView = false, mode = null, seated = null, targetYaw = 0, targetPitch = 0, previousPose = null, previousCrouched = false;
   let yaw = 0, pitch = 0, orbit = 0, chased = new Set();
   const root = document.createElement('div');
@@ -23,13 +23,24 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     @media(max-width:600px){.fpv-events{right:14px;bottom:max(250px,calc(env(safe-area-inset-bottom) + 230px));gap:5px}.fpv-events button{padding:8px 11px;font-size:12px}}
   </style>
   <button class="avatar" type="button" aria-pressed="false">👤　第三人稱　V</button>
+  <button class="leashes" type="button" aria-pressed="false" title="顯示或收起連到瑪吉、莎拉胸背帶的牽繩">🐕　開啟雙牽繩</button>
   <button class="dog-view" type="button" aria-pressed="false" hidden>🐕 狗狗視角</button>
   <button class="posture" type="button" aria-label="切換蹲下姿勢">↧ 蹲下　C</button>
   <button class="seat-confirm" type="button" hidden>🪑　坐下</button>
   <span class="hint" role="status" hidden></span>
   <button class="tv" type="button">📺　坐下看電視</button>
   <button class="window" type="button">🌿　看看窗景</button>`;
-  const posture = root.querySelector('.posture'), avatarButton = root.querySelector('.avatar'), dogViewButton = root.querySelector('.dog-view'), tvButton = root.querySelector('.tv'), windowButton = root.querySelector('.window'), seatButton = root.querySelector('.seat-confirm'), hint = root.querySelector('.hint');
+  const posture = root.querySelector('.posture'), avatarButton = root.querySelector('.avatar'), leashButton = root.querySelector('.leashes'), dogViewButton = root.querySelector('.dog-view'), tvButton = root.querySelector('.tv'), windowButton = root.querySelector('.window'), seatButton = root.querySelector('.seat-confirm'), hint = root.querySelector('.hint');
+  let leashesEnabled = false;
+  const setLeashesEnabled = value => {
+    leashesEnabled = Boolean(value) && avatarButton.getAttribute('aria-pressed') === 'true';
+    leashButton.setAttribute('aria-pressed', String(leashesEnabled));
+    leashButton.textContent = leashesEnabled ? '🐕　收起雙牽繩' : '🐕　開啟雙牽繩';
+    leashButton.hidden = !active || avatarButton.getAttribute('aria-pressed') !== 'true';
+    onLeashesToggle?.(leashesEnabled);
+  };
+  leashButton.hidden = true;
+  leashButton.addEventListener('click', () => setLeashesEnabled(!leashesEnabled));
   let hintTimer = null;
   tvButton.hidden = true; windowButton.hidden = true;
   const windows = () => Array.isArray(M?.openings) ? M.openings.filter(o => o.type === 'window' && o.name === '客廳臨街窗') : [];
@@ -142,7 +153,7 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
   function canWatchTV() { const found = lastPoint && nearest(lastPoint, tvs(), f => f); return !!lastPoint && (mode === 'tv' || !!found && found.distance <= 240); }
   function toggleTV() { if (lastPoint) setMode('tv', lastPoint); }
   dogViewButton.addEventListener('click', () => setDogView(!dogView));
-  function reset() { restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; hint.hidden = true; clearTimeout(hintTimer); posture.hidden=false; crouched = false; setDogView(false); orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; syncDogViewButton(); onAvatarToggle?.(false); }
+  function reset() { setLeashesEnabled(false); restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; hint.hidden = true; clearTimeout(hintTimer); posture.hidden=false; crouched = false; setDogView(false); orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; leashButton.hidden = true; syncDogViewButton(); onAvatarToggle?.(false); }
   function setActive(value) {
     active = !!value;
     if (active) { if (!root.isConnected) host.append(root); syncDogViewButton(); }
@@ -152,6 +163,8 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     enabled = !!enabled;
     avatarButton.setAttribute('aria-pressed', String(enabled));
     avatarButton.textContent = enabled ? '👤　第一人稱　V' : '👤　第三人稱　V';
+    if (!enabled) setLeashesEnabled(false);
+    leashButton.hidden = !active || !enabled;
     if (enabled) setDogView(false);
     syncDogViewButton();
     if (mode === 'tv' && lastPoint) {

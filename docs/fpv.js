@@ -157,7 +157,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     showMarker(leg.goal.x - cx, leg.goal.y - cy, inRoom(leg.goal.x, leg.goal.y, tatami) ? 19.5 : 1.5);
     setMapLabel(); drawMapRoute();
   }
-  const avatar = createAvatar({THREE, scene, onError:error => console.warn('FPV avatar unavailable', error)});
+  const avatar = createAvatar({THREE, scene, M, onError:error => console.warn('FPV avatar unavailable', error)});
+  let leashesEnabled = false;
   const footprints = createFootprints({THREE, scene, M, cx, cy, nav, getFurniture});
   const stride = createStride();
   let avatarLoaded = false;
@@ -214,7 +215,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let events;
   function handleAvatarLoadFailure(error) { avatarLoaded = false; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); displayAvatar = false; events?.setAvatarEnabled(false); onAvatarError(error); console.warn('FPV avatar load failed', error); }
   function loadAvatar() { if (avatarLoaded) return; avatarLoaded = true; avatar.load().then(() => onAvatarLoaded(avatar.root)).catch(handleAvatarLoadFailure); }
-  events = createEvents({host, M, onAvatarToggle:enabled => { gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); refreshOcclusionMeshes(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
+  events = createEvents({host, M, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); refreshOcclusionMeshes(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
@@ -481,7 +482,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       const seated = events.isSeated();
       const furnitureSeated = events.isFurnitureSeated();
       const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
-      avatarState = avatar.update({x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,cx,cy,visible:true,dt});
+      const leashDogs = leashesEnabled ? dogs.map(pose => ({...((getFurniture() || []).find(item => item.id === pose.id) || {}), ...pose})) : dogs;
+      avatarState = avatar.update({x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs:leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const safeDX = safePoint ? safePoint.x - point.x : 0, safeDY = safePoint ? safePoint.y - point.y : 0;
       const safeLength = Math.hypot(safeDX, safeDY) || 1;
