@@ -1,0 +1,7 @@
+{
+  "name": "home3d-recast-nav-eval",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test ./recast-nav.test.mjs" },
+  "dependencies": { "recast-navigation": "0.44.0" }
+}
