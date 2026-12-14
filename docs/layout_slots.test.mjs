@@ -57,3 +57,16 @@ test('round-trips all 82 model defaults through the real FCOL category allowlist
   store.save(0, '預設 82 件', model.furniture, '2026-12-14T03:00:00.000Z');
   assert.deepEqual(store.read()[0].furniture, model.furniture);
 });
+
+test('removes valid legacy UI colors from a copy and rejects invalid color values', () => {
+  const legacy = {...sample(), color:'#e8c4cc'};
+  const normalized = validateFurniture([legacy], categories);
+  assert.equal(Object.hasOwn(normalized[0], 'color'), false);
+  assert.equal(legacy.color, '#e8c4cc');
+
+  for (const color of ['red', '#abc', '#12345678', 'url(javascript:alert(1))']) {
+    const invalidColor = {...sample(), color};
+    assert.throws(() => validateFurniture([invalidColor], categories), /色彩欄位無效/);
+    assert.equal(invalidColor.color, color);
+  }
+});

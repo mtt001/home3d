@@ -40,6 +40,10 @@ export function validateFurniture(items, allowedCategories = null) {
   return items.map(item => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) invalid('家具資料格式無效');
     const copy = safeTree(item);
+    if (Object.hasOwn(copy, 'color')) {
+      if (typeof copy.color !== 'string' || !/^#[\da-f]{6}$/i.test(copy.color)) invalid('家具色彩欄位無效');
+      delete copy.color;
+    }
     for (const key of Object.keys(copy)) if (!FURNITURE_KEYS.has(key)) invalid(`家具屬性不受支援：${key}`);
     for (const key of STRING_KEYS) if (key in copy && typeof copy[key] !== 'string') invalid(`家具 ${key} 欄位無效`);
     for (const key of BOOLEAN_KEYS) if (key in copy && typeof copy[key] !== 'boolean') invalid(`家具 ${key} 欄位無效`);
