@@ -19,6 +19,9 @@ export function createAvatar({ THREE, scene, onError } = {}) {
   let clearFallbackPose = () => {};
   let normalized = null;
   let avatarScale = 1;
+  let clearGazePose = () => {};
+  let gazeYaw = 0;
+  let gazePitch = 0;
 
   const reportError = (error) => {
     if (typeof onError === 'function') onError(error);
@@ -127,21 +130,72 @@ export function createAvatar({ THREE, scene, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, walking, crouched, seated, visible, dt } = {}) {
-    lastPose = { ...lastPose, x, z, yaw, walking, crouched, seated, visible, dt };
+  function update({ x, z, yaw, walking, crouched, seated, visible, dt, dogs = [], cx = 0, cy = 0, seatOffset = 0 } = {}) {
+    lastPose = { ...lastPose, x, z, yaw, walking, crouched, seated, visible, dt, dogs, cx, cy, seatOffset };
     if (Number.isFinite(x)) root.position.x = x;
     if (Number.isFinite(z)) root.position.z = z;
+    const seatY = Number.isFinite(seatOffset) ? seatOffset : 0;
+    root.position.y = seated ? seatY : 0;
     if (Number.isFinite(yaw)) root.rotation.y = -yaw;
     if (typeof visible === 'boolean') root.visible = visible && loaded;
     if (!loaded || !root.visible) return;
 
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
     setAction(poseName);
+    clearGazePose();
     clearFallbackPose();
     if (mixer && Number.isFinite(dt) && dt > 0) mixer.update(Math.min(dt, 0.1));
     const seatedAnimation = Boolean(seated && actions.sit);
     if ((crouched || seated) && !seatedAnimation) {
       applyFallbackPose({ seated: Boolean(seated), crouched: Boolean(crouched && !seated) });
+    }
+    const neck = findBone([/^neck$/i, /neck/i]);
+    const head = findBone([/^head$/i, /head/i]);
+    const focusBone = head ?? neck;
+    let targetYaw = 0;
+    let targetPitch = 0;
+    const dogList = Array.isArray(dogs) ? dogs : [];
+    const avatarPlanX = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
+    const avatarPlanY = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
+    let closestDog = null;
+    let closestDistance = Infinity;
+    for (const dog of dogList) {
+      if (!Number.isFinite(dog?.x) || !Number.isFinite(dog?.y)) continue;
+      const dx = dog.x - avatarPlanX;
+      const dy = dog.y - avatarPlanY;
+      const distance = Math.hypot(dx, dy);
+      if (distance < closestDistance) { closestDistance = distance; closestDog = { dx, dy }; }
+    }
+    if (closestDog && closestDistance < 200 && focusBone) {
+      // root yaw is -yaw; transform plan/world XZ into the avatar's local frame.
+      const heading = Number.isFinite(yaw) ? yaw : -root.rotation.y;
+      const localX = Math.cos(heading) * closestDog.dx + Math.sin(heading) * closestDog.dy;
+      const localForward = Math.sin(heading) * closestDog.dx - Math.cos(heading) * closestDog.dy;
+      const proximity = Math.max(0, Math.min(1, (200 - closestDistance) / 80));
+      targetYaw = Math.max(-0.75, Math.min(0.75, -Math.atan2(localX, localForward))) * proximity;
+      const downAngle = Math.atan2(125, Math.max(1, closestDistance));
+      targetPitch = -Math.min(0.62, downAngle) * proximity;
+    }
+    const gazeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
+    const gazeAlpha = 1 - Math.exp(-gazeDt * 7);
+    gazeYaw += (targetYaw - gazeYaw) * gazeAlpha;
+    gazePitch += (targetPitch - gazePitch) * gazeAlpha;
+    if (focusBone) {
+      const changes = [];
+      const addGaze = (bone, yawPart, pitchPart) => {
+        if (!bone) return;
+        changes.push([bone.rotation, 'y', bone.rotation.y], [bone.rotation, 'x', bone.rotation.x]);
+        bone.rotation.y += gazeYaw * yawPart;
+        bone.rotation.x += gazePitch * pitchPart;
+      };
+      if (neck && head && neck !== head) {
+        addGaze(neck, 0.4, 0.4);
+        addGaze(head, 0.6, 0.6);
+      } else addGaze(focusBone, 1, 1);
+      clearGazePose = () => {
+        changes.forEach(([rotation, axis, value]) => { rotation[axis] = value; });
+        clearGazePose = () => {};
+      };
     }
     // Ground the animated feet after each moving or lowered pose.
     if (normalized) {
@@ -149,7 +203,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
       const feet = Object.entries(bones).filter(([name]) => /foot/i.test(name)).map(([, bone]) => bone);
       if (feet.length >= 2) {
         const lowestFoot = Math.min(...feet.slice(0, 2).map((bone) => bone.getWorldPosition(new THREE.Vector3()).y));
-        normalized.position.y += 2 - lowestFoot;
+        normalized.position.y += seatY + 2 - lowestFoot;
       }
     }
   }
