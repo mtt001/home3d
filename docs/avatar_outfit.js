@@ -66,33 +66,67 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     }
   }
 
-  // Add full-length trouser legs over the short modeled pants. A small overlap
-  // at the knee keeps the two limb-following tubes from exposing a gap.
-  const trouserMaterial = new THREE.MeshStandardMaterial({ color: 0x74797c, roughness: 0.94 });
-  for (const side of ['l', 'r']) {
-    const upper = bone(new RegExp(`^upperleg${side}$`, 'i'));
-    const lower = bone(new RegExp(`^lowerleg${side}$`, 'i'));
-    const foot = bone(new RegExp(`^foot${side}$`, 'i'));
-    if (upper && lower) {
-      upper.updateMatrixWorld(true);
-      lower.updateMatrixWorld(true);
-      const knee = upper.worldToLocal(lower.getWorldPosition(new THREE.Vector3()));
-      const direction = knee.clone().normalize();
-      const start = direction.clone().multiplyScalar(-0.015);
-      const end = knee.clone().addScaledVector(direction, 0.025);
-      const trouser = add(upper, new THREE.CylinderGeometry(0.19, 0.205, 1, 16), trouserMaterial, `upper-pants-${side}`);
-      if (trouser) alignBetween(trouser, start, end);
+  // Recolor the real GLB skin surface from its skinning weights, so trousers
+  // and shoes follow the animated legs without covering the feet with tubes.
+  const trouserColor = new THREE.Color(0x74797c);
+  const shoeColor = new THREE.Color(0x303438);
+  const white = new THREE.Color(0xffffff);
+  const recoloredGeometry = new Set();
+  normalized.traverse((node) => {
+    if (!node.isSkinnedMesh) return;
+    const surfaces = Array.isArray(node.material) ? node.material : [node.material];
+    if (!surfaces.some((surface) => surface?.name === 'Skin')) return;
+
+    const geometry = node.geometry;
+    const skinIndex = geometry.getAttribute('skinIndex');
+    const skinWeight = geometry.getAttribute('skinWeight');
+    if (!skinIndex || !skinWeight || recoloredGeometry.has(geometry)) return;
+    recoloredGeometry.add(geometry);
+
+    const legBones = new Set();
+    const footBones = new Set();
+    node.skeleton.bones.forEach((joint, index) => {
+      if (/^(?:upperleg|lowerleg)[._]?[lr]$/i.test(joint.name)) legBones.add(index);
+      else if (/^foot[._]?[lr]$/i.test(joint.name)) footBones.add(index);
+    });
+
+    const colors = geometry.getAttribute('color');
+    const colorArray = new Float32Array(geometry.getAttribute('position').count * 3).fill(1);
+    if (colors) {
+      for (let vertex = 0; vertex < colors.count; vertex += 1) {
+        colorArray[vertex * 3] = colors.getX(vertex);
+        colorArray[vertex * 3 + 1] = colors.getY(vertex);
+        colorArray[vertex * 3 + 2] = colors.getZ(vertex);
+      }
     }
-    if (lower && foot) {
-      lower.updateMatrixWorld(true);
-      const ankle = lower.worldToLocal(foot.getWorldPosition(new THREE.Vector3()));
-      const direction = ankle.clone().normalize();
-      const start = direction.clone().multiplyScalar(-0.025);
-      const end = ankle.clone().addScaledVector(direction, -0.015);
-      const trouser = add(lower, new THREE.CylinderGeometry(0.17, 0.15, 1, 16), trouserMaterial, `lower-pants-${side}`);
-      if (trouser) alignBetween(trouser, start, end);
+    let recoloredVertices = 0;
+    for (let vertex = 0; vertex < skinIndex.count; vertex += 1) {
+      let legWeight = 0;
+      let footWeight = 0;
+      for (let slot = 0; slot < skinIndex.itemSize; slot += 1) {
+        const component = [skinIndex.getX, skinIndex.getY, skinIndex.getZ, skinIndex.getW][slot];
+        const joint = component.call(skinIndex, vertex);
+        const weight = component.call(skinWeight, vertex);
+        if (legBones.has(joint)) legWeight += weight;
+        else if (footBones.has(joint)) footWeight += weight;
+      }
+      if (legWeight <= 0 && footWeight <= 0) continue;
+      const color = footWeight > 0 ? shoeColor : trouserColor;
+      colorArray[vertex * 3] = color.r;
+      colorArray[vertex * 3 + 1] = color.g;
+      colorArray[vertex * 3 + 2] = color.b;
+      recoloredVertices += 1;
     }
-  }
+    if (!recoloredVertices) return;
+
+    geometry.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
+    for (const surface of surfaces) {
+      if (surface?.name !== 'Skin') continue;
+      surface.color.copy(white);
+      surface.vertexColors = true;
+      surface.needsUpdate = true;
+    }
+  });
 
   // The GLB head top is about +0.6 from the head bone. Place a shallow,
   // broad hemisphere above it; the brim projects toward the +Z face.
