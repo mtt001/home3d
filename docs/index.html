@@ -163,6 +163,16 @@
   .ar-state { min-height:22px; margin:14px 0 8px!important; color:#39465b!important; }.ar-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .ar-actions button,.ar-actions a { min-height:42px; padding:9px 13px; border:1px solid #dce3ee; border-radius:12px; background:#fff; color:#27364d; text-decoration:none; font:inherit; cursor:pointer; }
   .ar-actions a[hidden],.ar-actions button[hidden] { display:none; }.ar-close { margin-left:auto; }
+  .voice-tour { margin:0 18px 10px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .voice-tour > summary { min-height:44px; padding:11px 14px; cursor:pointer; font-weight:600; touch-action:manipulation; }
+  .voice-tour-content { padding:0 14px 12px; font-size:14px; }
+  .voice-tour-content > p { margin:8px 0; line-height:1.5; }
+  .voice-tour-content label { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+  .voice-tour-content select, .voice-tour-controls button { min-height:44px; max-width:100%; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); font:inherit; touch-action:manipulation; }
+  .voice-tour-controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .voice-tour-subtitle { padding:8px 10px; border-left:3px solid var(--accent); background:#f4f7fd; }
+  .voice-tour-status { color:var(--mute); }
+  @media (max-width:600px) { .voice-tour { margin:0 10px 10px; } .voice-tour-content { padding-inline:10px; } }
 </style>
 </head>
 <body>
@@ -257,6 +267,7 @@
 </nav>
 
 <section id="t3d" class="on">
+  <div id="voiceTour" aria-label="語音導覽"></div>
   <div class="card">
     <div class="stage" id="stage">
       <canvas id="view3d"></canvas>
@@ -382,6 +393,9 @@ import {createWalkDoors} from './fpv_doors.js';
 import { createXRSession } from './xr_session.js';
 import { createXRMovement } from './xr_move.js';
 import { setupARExport } from './ar_export.js';
+import { createVoiceTour } from './voice_tour.js';
+
+createVoiceTour({host: document.getElementById('voiceTour')});
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 if (M.calibrationNotes?.length) {
