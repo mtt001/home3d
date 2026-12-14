@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-private let siteURL = URL(string: "https://mtt001.github.io/home3d/")!
+private let siteURL = URL(string: "https://mtt001.github.io/home3d/?device=ipad13")!
 
 @main
 final class Home3DApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
@@ -31,6 +31,10 @@ final class Home3DApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavi
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsMagnification = false
+        webView.customUserAgent = nil
+        webView.evaluateJavaScript("navigator.userAgent") { [weak self] result, _ in
+            if let ua = result as? String, !ua.contains("Home3DMac") { self?.webView.customUserAgent = ua + " Home3DMac" }
+        }
         webView.translatesAutoresizingMaskIntoConstraints = false
 
         let root = NSView()
