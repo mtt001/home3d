@@ -81,7 +81,7 @@
 <tr>
 <td>Rapier 3D</td>
 <td>在複雜場景中處理角色與物體接觸</td>
-<td>候選方案，目前有自寫碰撞</td>
+<td>已完成離線評估；目前保留自寫平面導航</td>
 </tr>
 <tr>
 <td>Recast／Detour</td>
@@ -136,7 +136,7 @@ checkVR().then(console.log);
 </code></pre></details>
 <h3 id="6-rapier-3d">6　Rapier 3D｜這一步會不會撞牆？</h3>
 <p>Rapier 可讓一個簡化的膠囊代表人體。想像人斜著走到牆邊，膠囊把撞進牆的位移擋掉，沿牆的部分仍可繼續。這是局部碰撞處理。它還需要另一段程式告訴人物，要去哪一個房間。</p>
-<p>開發方向　現有 fpv_nav.js 已有平面碰撞。先記錄它在窄門、桌角、低梁和台階的表現。若高度差或會動的障礙物成為主要問題，再用一個房間做 Rapier 對照試驗。比較穿牆、卡門、沿牆滑動與執行時間，通過才考慮擴大使用。</p>
+<p>評估結論　現有 fpv_nav.js 已有平面碰撞。獨立離線案例確認它能處理平面牆與 80 cm 門洞；Rapier 可處理 20 cm 台階的高度碰撞，但尚未涵蓋真實戶型、手機/iPad 效能或實機體驗。因此目前保留平面導航，不接入正式站；若實際需求證明高度障礙常見，再以真實模型評估局部 3D 控制層。</p>
 <h3 id="7-recast-detour">7　Recast 與 Detour｜該走茶几的哪一側？</h3>
 <p>Recast 把可通行地面整理成彼此相連的多邊形，稱為導航網格。Detour 在網格上查詢路線。可把這想成先畫出能走的區域，再選出從玄關到窗邊會經過哪些區域。走路時仍需檢查桌椅是否移動。</p>
 <p>開發方向　目前 fpv_path.js 使用 8 cm 格網、八方向鄰格和直線檢查。保留這個版本做比較。將同一張椅子移到門口，看新舊方案能否及時判斷堵塞、重算和恢復。人物和狗的體寬不同，測試時要各自設定。</p>
@@ -162,7 +162,7 @@ checkVR().then(console.log);
 <p>程式目前將人物模型縮放至 170 cm；本文 176 cm 身高、165 cm 眼高與 22 cm 半徑是教學假設，不能當成線上參數或實測人體尺寸。</p>
 </blockquote>
 <h3 id="_3">推薦開發順序</h3>
-<p>先把身高、眼高和穿門測試校正好，再讓走路和停步自然，接著用一件家具驗證資產流程。有可重現的動線問題才比較 Rapier 或 Recast。WebXR 程式已上線；相容裝置實機驗證仍待執行，普通手機入口繼續保留。</p>
+<p>先把身高、眼高和穿門測試校正好，再讓走路和停步自然，接著用一件家具驗證資產流程。Rapier 離線評估已完成，暫保留現有導航；有可重現的動線問題再評估局部 3D 控制層或 Recast。WebXR 程式已上線；相容裝置實機驗證仍待執行，普通手機入口繼續保留。</p>
 <h3 id="_4">延伸閱讀｜官方技術資料</h3>
 <p><a href="https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html">Khronos｜glTF 2.0 與 GLB 容器規格</a></p>
 <p><a href="https://threejs.org/docs/pages/GLTFLoader.html">Three.js｜GLTFLoader 載入器</a></p>
@@ -640,7 +640,7 @@ if (mode === 'walk') {
 <p>最後一個練習　用自己的話回答「我點了一下窗邊，程式接下來做了什麼？」如果你能說出手勢辨識、射線命中、通行判斷、找路、移動檢查、攝影機更新與退出還原，就已經掌握第一版漫遊的完整流程。</p>
 </blockquote>
 <h2 id="11-roadmap">11　開發計畫 Roadmap</h2>
-<p>這張表整理目前已上線項目、開發中項目和待評估工作，各列附上可觀察的完成條件。</p>
+<p>這張表整理已完成、已上線、開發中與待實機驗證項目，各列附上可觀察的完成條件。</p>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -736,16 +736,40 @@ if (mode === 'walk') {
 <td>程式已上線 <code>c2c68f3</code>；實機未驗</td>
 </tr>
 <tr>
-<td>待排程</td>
-<td>AR：USDZ Quick Look</td>
-<td>Apple 裝置可由 USDZ Quick Look 開啟並檢視模型</td>
-<td>提案，尚未排程</td>
+<td>已完成</td>
+<td>NOSPZ 一期清理</td>
+<td>移除掃描入口與 Spark，改寫相關歷史說明；本期不製作 mesh</td>
+<td>已完成 <code>04abb3c</code>；mesh 尚未製作</td>
 </tr>
 <tr>
-<td>待排程</td>
+<td>已完成</td>
+<td>狗狗視角 30 cm</td>
+<td>可切換約 30 cm 高的狗狗視角並正常漫遊</td>
+<td>已完成 <code>04abb3c</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>macOS App 改名</td>
+<td>App 顯示新的名稱</td>
+<td>已完成 <code>04abb3c</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>臥室 1 門</td>
+<td>修正臥室 1 門洞</td>
+<td>已完成 <code>04abb3c</code></td>
+</tr>
+<tr>
+<td>待實機</td>
+<td>AR：USDZ Quick Look</td>
+<td>Apple 裝置可由 USDZ Quick Look 開啟並檢視模型</td>
+<td>程式已完成 <code>04abb3c</code>；實機未驗</td>
+</tr>
+<tr>
+<td>待實機</td>
 <td>iPad 橫向並排</td>
 <td>iPad 橫向可同時呈現主要場景與輔助面板</td>
-<td>提案，尚未排程</td>
+<td>程式已完成 <code>04abb3c</code>；實機未驗</td>
 </tr>
 <tr>
 <td>待排程</td>
@@ -754,22 +778,16 @@ if (mode === 'walk') {
 <td>提案，尚未排程</td>
 </tr>
 <tr>
-<td>待排程</td>
-<td>狗狗視角 30 cm</td>
-<td>可切換狗狗視角，鏡頭高度約 30 cm 並可正常漫遊</td>
-<td>提案，尚未排程</td>
-</tr>
-<tr>
-<td>進行中</td>
+<td>待開發</td>
 <td>NOSPZ → mesh</td>
 <td>整理 NOSPZ 資料並轉成可用 mesh，檢查尺度、位置與表面</td>
-<td>進行中；完成條件與整合仍待確認</td>
+<td>尚未製作或整合 mesh；掃描入口與 Spark 已於 <code>04abb3c</code> 移除</td>
 </tr>
 <tr>
-<td>下一步</td>
-<td>Rapier 評估</td>
-<td>以相同窄門、牆角、台階案例比較膠囊碰撞與現有方案</td>
-<td>尚未導入；先定量測場景與效能門檻</td>
+<td>已完成</td>
+<td>Rapier 離線評估</td>
+<td>以相同案例比較平面導航與膠囊碰撞</td>
+<td>評估完成 <code>5d2e570</code>；保留現行導航，未導入正式站</td>
 </tr>
 <tr>
 <td>下一步</td>
@@ -779,9 +797,9 @@ if (mode === 'walk') {
 </tr>
 </tbody>
 </table></div>
-<p>「已上線 <commit>」表示該功能列於對應正式站版本快照；教學範例不因此視為正式功能。XR 列只確認程式已上線，並不代表相容頭戴裝置的實機驗收已通過。進行中項目完成表列條件並發布後，再更新狀態。</p>
+<p>「已上線 <commit>」表示該功能列於對應正式站版本快照；教學範例不因此視為正式功能。「程式已完成／待實機」不代表裝置驗收已通過。NOSPZ 一期清理不代表 mesh 已完成；Rapier 評估也不代表已接入正式導航。</p>
 <h2 id="12-wish-list">12　願望清單 Wish list</h2>
-<p>以下五項列為願望清單提案，尚未排程；列入文件不表示業主逐項指示或已承諾開發。另列技術提案供評估。</p>
+<p>以下仍未上線的項目保留原優先度；狀態標示為開發中或待實機驗證。列入清單不表示已完成驗收。</p>
 <h3 id="_22">使用體驗提案</h3>
 <div class="table-scroll"><table>
 <thead>
@@ -797,31 +815,31 @@ if (mode === 'walk') {
 <td>高</td>
 <td>狗帶路</td>
 <td>可選狗、沿路跟隨、狗人分開避障；狗走不通時能安全停下並重新會合</td>
-<td>未排程</td>
+<td>開發中，尚未上線</td>
 </tr>
 <tr>
 <td>中</td>
 <td>日夜光線</td>
 <td>可切換時段，室內外明暗與方向光變化可辨識，維持手機效能</td>
-<td>未排程</td>
+<td>開發中，尚未上線</td>
 </tr>
 <tr>
 <td>中</td>
 <td>家具存檔分享</td>
 <td>現有 JSON 存檔可分享連結並載入版面，欄位版本可追蹤，無效資料不覆蓋現有版面</td>
-<td>未排程</td>
+<td>開發中，尚未上線</td>
 </tr>
 <tr>
 <td>低</td>
 <td>季節與天氣</td>
 <td>季節、晴雨等外觀切換，不載入外部住家照片或掃描</td>
-<td>未排程</td>
+<td>開發中，尚未上線</td>
 </tr>
 <tr>
 <td>低</td>
 <td>語音導覽</td>
 <td>可播放分段導覽、可暫停和重播，文字與語音內容一致</td>
-<td>未排程</td>
+<td>開發中，尚未上線</td>
 </tr>
 </tbody>
 </table></div>
@@ -840,11 +858,11 @@ if (mode === 'walk') {
 <td>低</td>
 <td>Cardboard 左右分屏</td>
 <td>手機畫面可分屏供 Cardboard 觀看，並保留退出回一般模式</td>
-<td>未排程</td>
+<td>開發中，尚未上線</td>
 </tr>
 </tbody>
 </table></div>
-<h3 id="_24">技術提案（尚未排程）</h3>
+<h3 id="_24">技術項目</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -857,15 +875,9 @@ if (mode === 'walk') {
 <tbody>
 <tr>
 <td>中</td>
-<td>Rapier 角色控制器</td>
-<td>與現有碰撞在相同路線比較穿牆、窄門、台階與耗時</td>
-<td>待評估</td>
-</tr>
-<tr>
-<td>中</td>
 <td>Recast／Detour 導航網格</td>
 <td>比較狹窄通道、家具變動後重算及手機成本</td>
-<td>待評估</td>
+<td>開發中，尚未上線</td>
 </tr>
 <tr>
 <td>低</td>
