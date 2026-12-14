@@ -1,0 +1,99 @@
+// First-person navigation on the apartment's centimetre plan coordinates.
+// Plan +y points down the page; yaw 0 faces -y and positive yaw turns right.
+export function createNav(M, getFurniture = () => []) {
+  const R = 13;                    // approximate shoulder radius, in cm
+  const WALL_PAD = 1.5;
+  const STEP = 4;                   // collision sampling keeps fast steps from tunnelling
+  let furniture = [];
+
+  const rooms = (M.rooms || []).filter(r => Array.isArray(r.points) && r.points.length >= 3);
+  const walls = (M.walls || []).filter(w => Number.isFinite(w.x0) && Number.isFinite(w.y0));
+
+  function insidePoly(x, y, points) {
+    let inside = false;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const [xi, yi] = points[i], [xj, yj] = points[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function segDistance(px, py, x0, y0, x1, y1) {
+    const dx = x1 - x0, dy = y1 - y0, den = dx * dx + dy * dy;
+    const t = den ? Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / den)) : 0;
+    return Math.hypot(px - x0 - t * dx, py - y0 - t * dy);
+  }
+  function roomAt(x, y) { return rooms.some(r => insidePoly(x, y, r.points)); }
+  function nearRoom(x, y, pad) {
+    if (roomAt(x, y)) return true;
+    for (const r of rooms) for (let i = 0, j = r.points.length - 1; i < r.points.length; j = i++) {
+      if (segDistance(x, y, ...r.points[j], ...r.points[i]) <= pad) return true;
+    }
+    return false;
+  }
+  function furnitureBlocks(f) {
+    if (!f || f.visible === false || !Number.isFinite(f.x) || !Number.isFinite(f.y)) return false;
+    if (!(f.w > 0) || !(f.d > 0)) return false;
+    // Wall mounted and near-flat decor does not occupy walking space.
+    if ((f.h || 0) < 24 || ['windowac', 'curtain', 'wallshelf', 'wallfan', 'painting', 'wallclock', 'doordeco', 'pullup'].includes(f.category)) return false;
+    return true;
+  }
+  function refresh() {
+    const list = typeof getFurniture === 'function' ? getFurniture() : [];
+    furniture = (Array.isArray(list) ? list : []).filter(furnitureBlocks).map(f => {
+      const a = Number(f.angle) || 0, c = Math.cos(a), s = Math.sin(a);
+      return { x: f.x, y: f.y, c, s, hw: f.w / 2 + R, hd: f.d / 2 + R };
+    });
+  }
+  function free(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !nearRoom(x, y, R)) return false;
+    for (const w of walls) {
+      const t = Math.max(0, Number(w.t) || 0) / 2 + WALL_PAD + R;
+      if (segDistance(x, y, w.x0, w.y0, w.x1, w.y1) < t) return false;
+    }
+    for (const f of furniture) {
+      const dx = x - f.x, dy = y - f.y;
+      const lx = dx * f.c + dy * f.s, ly = -dx * f.s + dy * f.c;
+      if (Math.abs(lx) < f.hw && Math.abs(ly) < f.hd) return false;
+    }
+    return true;
+  }
+  function spawn() {
+    const entry = (M.openings || []).find(o => o.type === 'door' && /大門|玄關/.test(o.name || ''));
+    const mx = entry ? (entry.x0 + entry.x1) / 2 : (M.rooms[0].points[0][0]);
+    const my = entry ? (entry.y0 + entry.y1) / 2 : (M.rooms[0].points[0][1]);
+    let best = null, bestD = Infinity;
+    // Search inward from the entry centre; the nearest free point becomes spawn.
+    for (let radius = 18; radius <= 180; radius += 6) {
+      for (let i = 0; i < 32; i++) {
+        const a = 2 * Math.PI * i / 32, x = mx + radius * Math.cos(a), y = my + radius * Math.sin(a);
+        if (free(x, y) && radius < bestD) { best = { x, y }; bestD = radius; }
+      }
+      if (best) break;
+    }
+    if (!best) {
+      for (const room of rooms) {
+        const c = room.points.reduce((v, p) => [v[0] + p[0] / room.points.length, v[1] + p[1] / room.points.length], [0, 0]);
+        if (free(c[0], c[1])) { best = { x: c[0], y: c[1] }; break; }
+      }
+    }
+    if (!best) best = { x: mx, y: my };
+    const target = (M.rooms || []).find(r => /餐廳/.test(r.name || '')) || (M.rooms || []).find(r => /客廳/.test(r.name || ''));
+    const c = target ? target.points.reduce((v, p) => [v[0] + p[0] / target.points.length, v[1] + p[1] / target.points.length], [0, 0]) : [best.x, best.y - 1];
+    return { ...best, yaw: Math.atan2(c[0] - best.x, best.y - c[1]) };
+  }
+  function move(point, dx, dy) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return point;
+    const distance = Math.hypot(dx, dy), n = Math.max(1, Math.ceil(distance / STEP));
+    let x = point.x, y = point.y;
+    for (let i = 1; i <= n; i++) {
+      const tx = point.x + dx * i / n, ty = point.y + dy * i / n;
+      if (free(tx, ty)) { x = tx; y = ty; continue; }
+      // Axis-separated retries let the player slide along a wall or cabinet.
+      if (free(tx, y)) x = tx;
+      if (free(x, ty)) y = ty;
+    }
+    return { x, y };
+  }
+  refresh();
+  return { spawn, move, free, refresh };
+}
