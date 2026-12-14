@@ -84,6 +84,7 @@
   .furn .dim { color:var(--mute); font-size:12px; }
   .frow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
   .frow button, .frow .btn { border:1px solid var(--line); background:#fafafa; border-radius:8px; padding:6px 10px; font-size:13px; cursor:pointer; }
+  #fLayoutSlots { min-height:44px; touch-action:manipulation; }
   .cat button { background:#fff; }
   .catalog-search { display:flex; align-items:center; gap:8px; margin:4px 0 6px; }
   .catalog-search input { box-sizing:border-box; flex:1; min-width:0; min-height:40px; padding:8px 12px; border:1px solid #d8dee8; border-radius:12px; background:#fff; color:var(--ink); font:inherit; outline:none; }
@@ -100,6 +101,22 @@
   .furn li.gone button { font-size:13px; color:var(--accent); border:1px solid var(--line); border-radius:8px; padding:3px 8px; background:#fff; }
   .frow button:disabled { opacity:.4; }
   .frow .history-button { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-width:44px; min-height:44px; width:auto; height:44px; padding:0 10px; font-size:14px; line-height:1.2; text-align:center; white-space:nowrap; touch-action:manipulation; }
+  #layoutSlotsDialog { width:min(92vw,480px); max-width:480px; max-height:min(86dvh,720px); padding:0; border:1px solid #dce3ed; border-radius:18px; color:#26364d; box-shadow:0 18px 60px #17253b38; }
+  #layoutSlotsDialog::backdrop { background:#17253b66; backdrop-filter:blur(3px); }
+  .layout-slots-card { padding:20px; }
+  .layout-slots-card h2 { margin:0 0 5px; font-size:20px; }
+  .layout-slots-card p { margin:0 0 14px; color:#66758a; font-size:13px; line-height:1.5; }
+  .layout-slots-name { box-sizing:border-box; width:100%; min-height:44px; margin-bottom:10px; padding:9px 12px; border:1px solid #cfd8e5; border-radius:11px; font:inherit; }
+  .layout-slots-list { display:grid; gap:8px; }
+  .layout-slot { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; padding:11px; border:1px solid #e0e6ef; border-radius:13px; background:#fbfcfe; }
+  .layout-slot-title { font-weight:700; overflow-wrap:anywhere; }
+  .layout-slot-meta { margin-top:3px; color:#748196; font-size:12px; }
+  .layout-slot-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+  .layout-slot-actions button, .layout-slots-close { min-height:44px; padding:8px 11px; border:1px solid #d3dce8; border-radius:10px; background:#fff; color:#29415f; font:inherit; font-weight:600; font-size:13px; touch-action:manipulation; }
+  .layout-slot-actions .primary { border-color:#2f6fde; background:#2f6fde; color:#fff; }
+  .layout-slots-status { min-height:20px; margin:10px 0 0!important; color:#9b3b2b!important; }
+  .layout-slots-footer { display:flex; justify-content:flex-end; margin-top:8px; }
+  @media(max-width:400px) { .layout-slot { grid-template-columns:minmax(0,1fr); } .layout-slot-actions { justify-content:flex-start; } }
   .seltools { position:absolute; left:50%; transform:translateX(-50%); top:10px; display:flex; width:max-content; max-width:min(478px,calc(100% - 300px)); box-sizing:border-box; justify-content:center; gap:5px; align-items:center;
     flex-wrap:wrap; background:#ffffffee; border-radius:14px; padding:6px 8px; box-shadow:0 2px 8px #0003; font-size:14px; }
   .seltools[hidden] { display:none; }
@@ -384,7 +401,7 @@
     </div>
     <div class="furn" id="furnBox">
       <div class="frow"><button id="fUndo" class="history-button" aria-label="復原上一步" title="復原上一步">↶ 復原</button><button id="fRedo" class="history-button" aria-label="重做上一步" title="重做上一步">↷ 重做</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button><button id="fShare">分享版面</button>
-        <label class="btn">匯入<input id="fImport" type="file" accept="application/json" hidden></label></div>
+        <label class="btn">匯入<input id="fImport" type="file" accept="application/json" hidden></label><button id="fLayoutSlots" type="button">試擺方案</button></div>
       <div class="hint" style="margin:2px 0 8px">手機／iPad：拖曳家具＝移動，拖曳空白處＝旋轉，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
       <div class="frow"><b>家具</b><span class="dim">點一下選取，拖曳移動；選取後可旋轉、複製、移除。版面自動存在這台裝置。</span></div>
       <div class="catalog-search">
@@ -413,6 +430,17 @@
     <p style="font-size:13px;color:#6b7280">連結包含家具配置。按「套用版面」才會取代目前配置；取消會保留原狀。</p>
     <div style="display:flex;justify-content:flex-end;gap:8px"><button value="cancel">取消</button><button id="layoutShareApply" value="apply">套用版面</button></div>
   </form>
+</dialog>
+<dialog id="layoutSlotsDialog" aria-labelledby="layoutSlotsTitle">
+  <div class="layout-slots-card">
+    <h2 id="layoutSlotsTitle">試擺方案</h2>
+    <p>將目前家具配置存到這台裝置的三個方案格。套用後可用「復原」與「重做」回到前後配置。</p>
+    <label for="layoutSlotName">方案名稱</label>
+    <input id="layoutSlotName" class="layout-slots-name" maxlength="32" autocomplete="off" enterkeyhint="done" placeholder="例如：客廳方案 A">
+    <div id="layoutSlotsList" class="layout-slots-list"></div>
+    <p id="layoutSlotsStatus" class="layout-slots-status" role="status" aria-live="polite"></p>
+    <div class="layout-slots-footer"><button id="layoutSlotsClose" class="layout-slots-close" type="button">關閉</button></div>
+  </div>
 </dialog>
 
 <section id="tplan">
@@ -454,6 +482,7 @@ import { makeDogBrain } from './dog_brain.js';
 import {makeR1Shelf} from './r1_shelf.js';
 import {crossedDragThreshold, nudgePosition} from './furniture_nudge.js';
 import {createFurnitureHistory, furnitureHistoryShortcut} from './furniture_history.js';
+import {createLayoutSlotStore, validateFurniture} from './layout_slots.js';
 import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
 import {makeLivingAC} from './living_ac.js?v=ac2';
 import {makeLivingBeam} from './living_beam.js';
@@ -1603,6 +1632,60 @@ function toast(msg) {
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;pointer-events:none;transition:opacity .3s'; document.body.appendChild(t); }
   t.textContent = msg; t.style.opacity = 1; clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = 0, 2500);
 }
+const layoutSlotsDialog = document.getElementById('layoutSlotsDialog');
+const layoutSlotsList = document.getElementById('layoutSlotsList');
+const layoutSlotsName = document.getElementById('layoutSlotName');
+const layoutSlotsStatus = document.getElementById('layoutSlotsStatus');
+const layoutSlotStore = createLayoutSlotStore({getItem:key => window.localStorage.getItem(key), setItem:(key, value) => window.localStorage.setItem(key, value)}, undefined, new Set(Object.keys(FCOL)));
+let layoutSlots = [null, null, null], overwriteSlot = null;
+function renderLayoutSlots() {
+  layoutSlotsList.replaceChildren();
+  layoutSlots.forEach((slot, index) => {
+    const row = document.createElement('div'); row.className = 'layout-slot';
+    const info = document.createElement('div');
+    const title = document.createElement('div'); title.className = 'layout-slot-title'; title.textContent = slot ? slot.name : `空方案格 ${index + 1}`;
+    const meta = document.createElement('div'); meta.className = 'layout-slot-meta';
+    meta.textContent = slot ? `${slot.furniture.length} 件家具・${new Date(slot.savedAt).toLocaleDateString()}` : '尚未儲存';
+    info.append(title, meta);
+    const actions = document.createElement('div'); actions.className = 'layout-slot-actions';
+    const button = (text, action, primary = false) => { const b = document.createElement('button'); b.type='button'; b.textContent=text; b.dataset.slotAction=action; b.dataset.slotIndex=String(index); if (primary) b.className='primary'; actions.append(b); };
+    if (slot) {
+      button('套用', 'apply', true);
+      if (overwriteSlot === index) { button('再確認覆寫', 'overwrite-confirm', true); button('取消', 'overwrite-cancel'); }
+      else button('覆寫', 'overwrite');
+    } else button('存入目前配置', 'save', true);
+    row.append(info, actions); layoutSlotsList.append(row);
+  });
+}
+document.getElementById('fLayoutSlots').addEventListener('click', () => {
+  overwriteSlot = null; layoutSlotsStatus.textContent = ''; layoutSlotsName.value = '';
+  try { layoutSlots = layoutSlotStore.read(); renderLayoutSlots(); layoutSlotsDialog.showModal(); }
+  catch (error) { toast(`讀取試擺方案失敗：${error.message || '本機儲存無法使用'}`); }
+});
+document.getElementById('layoutSlotsClose').addEventListener('click', () => layoutSlotsDialog.close());
+layoutSlotsDialog.addEventListener('cancel', () => { overwriteSlot = null; });
+layoutSlotsDialog.addEventListener('close', () => { overwriteSlot = null; });
+layoutSlotsList.addEventListener('click', event => {
+  const button = event.target.closest('button[data-slot-action]'); if (!button) return;
+  const index = Number(button.dataset.slotIndex), action = button.dataset.slotAction, slot = layoutSlots[index];
+  try {
+    if (action === 'overwrite') {
+      overwriteSlot = index; layoutSlotsStatus.textContent = `再次確認後，才會以目前配置取代「${slot.name}」。`;
+      renderLayoutSlots(); return;
+    }
+    if (action === 'overwrite-cancel') { overwriteSlot = null; layoutSlotsStatus.textContent = ''; renderLayoutSlots(); return; }
+    if (action === 'save' || action === 'overwrite-confirm') {
+      const name = layoutSlotsName.value.trim() || (action === 'overwrite-confirm' ? slot.name : '');
+      layoutSlots = layoutSlotStore.save(index, name, items);
+      overwriteSlot = null; layoutSlotsStatus.textContent = '已儲存到這台裝置。'; renderLayoutSlots(); return;
+    }
+    if (action === 'apply' && slot) {
+      const restored = validateFurniture(slot.furniture, new Set(Object.keys(FCOL)));
+      for (const f of restored) { const match = /^new-(\d+)$/.exec(f.id); if (match) nextId = Math.max(nextId, Number(match[1]) + 1); }
+      items = restored; selected = null; buildAll(); layoutSlotsDialog.close(); toast(`已套用「${slot.name}」（可復原／重做）`);
+    }
+  } catch (error) { layoutSlotsStatus.textContent = `操作失敗：${error.message || '本機儲存無法使用'}`; }
+});
 // no confirm(): some browsers / in-app panes block dialogs, which silently cancelled the reset. 「復原上一步」 undoes it.
 document.getElementById('fReset').onclick = () => { items = scanItems(); selected = null; buildAll(); toast('已回復預設擺設（按「↶ 復原上一步」可反悔）'); };
 document.getElementById('fClear').onclick = () => { items = []; selected = null; buildAll(); toast('已移除全部家具（按「↶ 復原上一步」或「回復預設」找回）'); };
