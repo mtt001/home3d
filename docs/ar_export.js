@@ -81,7 +81,7 @@ function mergeMeshes(root, THREE, mergeGeometries) {
   const inverseRoot = root.matrixWorld.clone().invert();
   const buckets = new Map();
   root.traverse(object => {
-    if (!object.isMesh || object.isSkinnedMesh || object.isInstancedMesh || !object.geometry || Array.isArray(object.material)) return;
+    if (!object.isMesh || object.isSkinnedMesh || object.isInstancedMesh || object.children.length || !object.geometry || Array.isArray(object.material)) return;
     const geometry = object.geometry.clone().applyMatrix4(inverseRoot.clone().multiply(object.matrixWorld));
     const signature = Object.entries(geometry.attributes).sort(([a], [b]) => a.localeCompare(b))
       .map(([name, attribute]) => `${name}:${attribute.itemSize}:${attribute.array.constructor.name}:${attribute.normalized}`).join('|');
@@ -176,6 +176,7 @@ export function setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, la
       const {mergeGeometries} = await import('three/addons/utils/BufferGeometryUtils.js');
       exportScene = makeExportScene(scale);
       mergeMeshes(exportScene, THREE, mergeGeometries);
+      exportScene.updateMatrixWorld(true);
       state.textContent = '正在封裝 USDZ…';
       const data = await new USDZExporter().parse(exportScene, {quickLookCompatible:true});
       const blob = data instanceof Blob ? data : new Blob([data], {type:USDZ_MIME});

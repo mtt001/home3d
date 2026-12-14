@@ -1338,7 +1338,6 @@ function makeFurniture(f) {
   return g;
 }
 const furnRoot = new THREE.Group(); scene.add(furnRoot);
-setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, labels, getItems:() => items, floorY:0, center:{x:cx,z:cy}, button:document.getElementById('bar')});
 const groups = new Map();      // id -> THREE.Group
 const dogRigs = new Map();
 let dogActivityEnabled = true, dogBrain = null, dogRuntimeItems = [];
@@ -2349,6 +2348,7 @@ for (const r of M.rooms) {
     <td>${SCANNED.has(r.name) ? '<span class="tag scan">LiDAR</span>' : '<span class="tag bp">建築圖</span>'}</td><td class="n">${r.area.toFixed(2)}</td><td class="n">${ping(r.area)}</td></tr>`);
 }
 tb.insertAdjacentHTML('beforeend', `<tr><td><b>合計（不含牆）</b></td><td></td><td class="n"><b>${tot.toFixed(2)}</b></td><td class="n"><b>${ping(tot)}</b></td></tr>`);
+setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, labels, getItems:() => items, floorY:0, center:{x:cx,z:cy}, button:document.getElementById('bar')});
 </script>
 </body>
 </html>
