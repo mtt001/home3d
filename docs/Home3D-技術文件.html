@@ -308,6 +308,9 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 <li><strong>FPV 準星：</strong> 進入第一人稱後，中央準星協助對準場景；瞄到門或座位時會顯示目標名稱，點地仍可設定行走位置。</li>
 <li><strong>Cardboard 分屏：</strong> 觸控裝置進入第一人稱並轉為橫向後，按「◉ Cardboard 分屏」顯示左右雙眼畫面；按「退出分屏」回到一般畫面。</li>
 <li><strong>寬螢幕／iPad 排版：</strong> 螢幕寬度達 900 px 時，模型控制列、更多選項與家具清單會重排；縮窄視窗會還原原本版面。裝置實機操作仍應另行驗收。</li>
+<li><strong>家具微調：</strong> 選取家具後按「微調」，選 1 或 5 cm，再用方向鍵依鏡頭前後左右移動；需要時按「↶ 復原上一步」，完成後按「✓」。</li>
+<li><strong>iPad 新手引導：</strong> 引導介紹旋轉縮放、家具微調和第一人稱雷達移動；按「關閉」或走完按「完成」才會記為已看。切換 App 或進入第一人稱等情況自動關閉時，下次仍可再看；點「ⓘ」→「新手引導」也可重看。</li>
+<li><strong>效能資訊：</strong> 點「ⓘ」即可查看首次繪圖時間、最近 FPS 和流暢模式。FPS 是可見 3D 畫面最近 2 秒的實際繪圖提交估算；頁面隱藏、非 3D 畫面或超過 1 秒沒有新提交時顯示「—」，不能當成裝置效能保證。流暢模式把繪圖像素比限制在 1；XR 時使用原像素比並停用切換。</li>
 </ul>
 <h2 id="03-176">03　先讓 176 公分的人站對位置</h2>
 <p>開始建模前，先把平面圖、世界座標、人物尺寸和走道寬度對齊。</p>
@@ -854,6 +857,18 @@ if (mode === 'walk') {
 <td>正式站已上線 <code>180f61a</code>；實機操作驗收仍待執行</td>
 </tr>
 <tr>
+<td>已完成</td>
+<td>iPad 家具微調</td>
+<td>觸控方向鍵依鏡頭方向按 1 或 5 cm 移動家具，顯示座標並可復原</td>
+<td>正式站已上線 <code>b3db3ea</code>；iPad 實機未驗</td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>iPad 新手引導與效能資訊</td>
+<td>引導介紹基本操作；僅按「關閉」或「完成」會記為已看，從「ⓘ」可重看引導並查看效能資訊</td>
+<td>正式站已上線 <code>c87b643</code>；iPad 實機未驗</td>
+</tr>
+<tr>
 <td>待實機</td>
 <td>AR：USDZ Quick Look</td>
 <td>Apple 裝置可由 USDZ Quick Look 開啟並檢視模型</td>
@@ -892,12 +907,12 @@ if (mode === 'walk') {
 <tr>
 <td>已完成</td>
 <td>Recast／Detour 離線評估</td>
-<td>以獨立窄廊案例比較可達路徑、家具封路後的部分路徑與移除家具後恢復</td>
-<td>離線評估完成 <code>27f913a</code>；未接入正式漫遊，真實戶型與手機/iPad 成本未驗</td>
+<td>以 FPV 可走格點建立 C 戶導航網格，驗證至臥室 1、和室的完整路徑及家具封路／移除後的結果</td>
+<td>C 戶單檔評估完成 <code>4b5d3da</code>；未接入正式漫遊，格點化限制及手機/iPad 成本未驗</td>
 </tr>
 </tbody>
 </table></div>
-<p>「已上線 <commit>」表示該功能列於對應正式站版本快照；教學範例不因此視為正式功能。「程式已完成／待實機」不代表裝置驗收已通過。季節天氣限庭園外觀，手機/iPad 實測尚缺；語音能力依裝置與瀏覽器，尚未完成跨裝置實測。NOSPZ 一期清理不代表 mesh 已完成；Rapier 與 Recast 離線評估均不代表已接入正式導航。</p>
+<p>「已上線 <commit>」表示該功能列於對應正式站版本快照；教學範例不因此視為正式功能。「程式已完成／待實機」不代表裝置驗收已通過。iPad 家具微調、新手引導與效能資訊已列入正式站版本；iPad 實機操作仍待驗收。效能 FPS 是近期繪圖提交估算，不代表實機基準。季節天氣限庭園外觀，手機/iPad 實測尚缺；語音能力依裝置與瀏覽器，尚未完成跨裝置實測。NOSPZ 一期清理不代表 mesh 已完成；Rapier 與 Recast 離線評估均不代表已接入正式導航。</p>
 <h2 id="12-wish-list">12　願望清單 Wish list</h2>
 <p>以下仍未上線的項目保留原優先度；狀態標示為開發中或待實機驗證。列入清單不表示已完成驗收。</p>
 <h3 id="_23">業主提過的選配功能</h3>
@@ -1025,6 +1040,18 @@ if (mode === 'walk') {
 <td>以觸控指標調整操作與樣式，包含 iPad 觸控模式。</td>
 </tr>
 <tr>
+<td><code>docs/furniture_nudge.js</code></td>
+<td>家具微調的拖曳門檻與依鏡頭方向移動計算。</td>
+</tr>
+<tr>
+<td><code>docs/quick_start.js</code>、<code>docs/quick_start.css</code></td>
+<td>iPad 新手引導、重看條件與引導版面；只在略過或完成時記錄已看。</td>
+</tr>
+<tr>
+<td><code>docs/perf.js</code></td>
+<td>首次繪圖時間、近期 FPS 及流暢模式像素比控制。</td>
+</tr>
+<tr>
 <td><code>docs/fpv_hud.js</code></td>
 <td>第一人稱準星、目標提示、狀態列及快速操作按鈕。</td>
 </tr>
@@ -1051,6 +1078,10 @@ if (mode === 'walk') {
 <tr>
 <td><code>tools/recast-nav/評估報告.md</code></td>
 <td>離線導覽網格案例、結果及手機/iPad成本限制。</td>
+</tr>
+<tr>
+<td><code>tools/recast-nav/floorplan.test.mjs</code></td>
+<td>C 戶 FPV 可走格點的 Recast 離線路徑與家具阻塞評估。</td>
 </tr>
 <tr>
 <td><code>docs/avatar_rig.js</code></td>
