@@ -16,6 +16,11 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], autoSeat = null, marker = null, walkPhase = 0, footAudio = null, footOn = false;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const mobileStageStyle = document.createElement('style');
+  mobileStageStyle.textContent = `@media (orientation:landscape) and (max-height:600px) and (max-width:900px) and (any-pointer:coarse) {
+    .fpv-stage-phone-landscape { position:fixed !important; inset:0 !important; width:100% !important; height:100vh !important; height:100dvh !important; z-index:60 !important; box-sizing:border-box !important; }
+    .fpv-stage-phone-landscape > canvas { display:block; width:100% !important; height:100% !important; }
+  }`;
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   raycaster.camera = camera;
   const rooms = M.rooms || [], tatami = rooms.find(room => /和室/.test(room.name || ''));
@@ -184,9 +189,11 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     next = !!next;
     if (next === active) return active;
     if (next) {
+      host.classList.add('fpv-stage-phone-landscape');
+      document.head.append(mobileStageStyle);
       nav.refresh();
       point = nav.spawn();
-      if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+      if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) { host.classList.remove('fpv-stage-phone-landscape'); mobileStageStyle.remove(); return false; }
       saved = {
         position:camera.position.clone(), quaternion:camera.quaternion.clone(), up:camera.up.clone(),
         target:controls.target.clone(), enabled:controls.enabled, autoRotate:controls.autoRotate,
@@ -217,6 +224,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       return true;
     }
     active = false; input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); hud.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
+    host.classList.remove('fpv-stage-phone-landscape'); mobileStageStyle.remove();
     avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
     if (footAudio) { footAudio.ctx.close(); footAudio = null; }
     if (saved) {
