@@ -3,8 +3,8 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const angleTo = (from, to) => Math.atan2(to.x - from.x, from.y - to.y);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export function createEvents({ host, M, getDogBrain, nav, onPose, onManual }) {
-  let active = false, crouched = false, mode = null, targetYaw = 0, targetPitch = 0, previousPose = null;
+export function createEvents({ host, M, getDogBrain, nav, getTVScreen, originX = 0, originY = 0, onPose, onManual }) {
+  let active = false, crouched = false, mode = null, targetYaw = 0, targetPitch = 0, previousPose = null, previousCrouched = false;
   let yaw = 0, pitch = 0, orbit = 0, chased = new Set();
   const root = document.createElement('div');
   root.className = 'fpv-events';
@@ -22,23 +22,26 @@ export function createEvents({ host, M, getDogBrain, nav, onPose, onManual }) {
   const posture = root.querySelector('.posture'), tvButton = root.querySelector('.tv'), windowButton = root.querySelector('.window');
   tvButton.hidden = true; windowButton.hidden = true;
   const windows = () => Array.isArray(M?.openings) ? M.openings.filter(o => o.type === 'window' && o.name === '客廳臨街窗') : [];
-  // The screen is built into the tvwall opening; it is not a furniture item.
-  const tvs = () => (M?.openings || []).filter(o => o.type === 'tvwall').map(o => {
-    const dx=o.x1-o.x0, dy=o.y1-o.y0, length=Math.hypot(dx,dy), mx=(o.x0+o.x1)/2, my=(o.y0+o.y1)/2;
-    const screenX=-length/2+(o.leftPlatformW??25)+(o.leftCabinetW??110)+(o.nicheW??120)/2;
-    const screenZ=(o.t??0)/2+12.8, angle=-Math.atan2(dy,dx);
-    return {x:mx+Math.cos(angle)*screenX+Math.sin(angle)*screenZ,y:my-Math.sin(angle)*screenX+Math.cos(angle)*screenZ};
-  });
+  // Aim from the actual screen center and its local +Z face normal.
+  const tvs = () => {
+    const screen = getTVScreen?.();
+    if (!screen) return [];
+    screen.updateWorldMatrix(true, false);
+    const center = new screen.position.constructor(), normal = new screen.position.constructor();
+    screen.getWorldPosition(center);
+    screen.getWorldDirection(normal);
+    return [{ x:center.x + originX, y:center.z + originY, height:center.y, nx:normal.x, ny:normal.z }];
+  };
   function nearest(point, list, getPoint) {
     let best = null, bestD = Infinity;
     for (const item of list) { const p = getPoint(item), d = distance(point, p); if (d < bestD) { best = { item, point:p, distance:d }; bestD = d; } }
     return best;
   }
-  function windowPoint(o) { return { x:(o.x0+o.x1)/2, y:(o.y0+o.y1)/2 }; }
+  function windowPoint(o) { return { x:(o.x0+o.x1)/2, y:(o.y0+o.y1)/2, height:((o.sill??90)+(o.top??220))/2 }; }
   function syncButtons(point) {
     const tv = point && nearest(point, tvs(), f => f), win = point && nearest(point, windows(), windowPoint);
-    tvButton.hidden = !active || !tv || tv.distance > 240;
-    windowButton.hidden = !active || !win || win.distance > 240;
+    tvButton.hidden = !active || !tv || (mode !== 'tv' && tv.distance > 240);
+    windowButton.hidden = !active || !win || (mode !== 'window' && win.distance > 240);
     tvButton.textContent = mode === 'tv' ? '↩　離開電視視角' : '📺　坐下看電視';
     windowButton.textContent = mode === 'window' ? '↩　離開窗景視角' : '🌿　看看窗景';
   }
@@ -49,19 +52,39 @@ export function createEvents({ host, M, getDogBrain, nav, onPose, onManual }) {
   function setMode(name, point) {
     if (mode === name) {
       mode = null;
-      if (previousPose) { yaw = previousPose.yaw; pitch = targetPitch = previousPose.pitch; onPose?.(previousPose); }
+      if (previousPose) { yaw = previousPose.yaw; pitch = targetPitch = previousPose.pitch; point.x=previousPose.x; point.y=previousPose.y; crouched=previousCrouched; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; onPose?.(previousPose); }
       previousPose = null;
       return;
     }
     const candidate = name === 'tv' ? nearest(point, tvs(), f => f) : nearest(point, windows(), windowPoint);
     if (!candidate || candidate.distance > 240) return;
     onManual?.();
-    if (!mode) previousPose = { yaw, pitch };
+    if (!mode) { previousPose = { yaw, pitch, x:point.x, y:point.y }; previousCrouched = crouched; }
     mode = name;
     if (name === 'tv') { crouched = true; posture.textContent = '↥ 站起　C'; }
-    const destination = name === 'tv' ? candidate.point : candidate.point;
-    targetYaw = angleTo(point, destination);
-    targetPitch = name === 'window' ? -0.04 : 0.02;
+    let destination;
+    if (name === 'tv') {
+      const screen = candidate.item;
+      const distanceFromScreen = 230;
+      destination = { x:screen.x - screen.nx * distanceFromScreen, y:screen.y - screen.ny * distanceFromScreen };
+    } else {
+      const win = candidate.item;
+      const dx=win.x1-win.x0, dy=win.y1-win.y0, length=Math.hypot(dx,dy)||1;
+      // Window lies on its segment; stand 80 cm into the room (positive Y side here).
+      destination = { x:candidate.point.x, y:candidate.point.y + 80 };
+    }
+    if (!nav?.free?.(destination.x, destination.y)) {
+      const dx=destination.x-candidate.point.x, dy=destination.y-candidate.point.y, length=Math.hypot(dx,dy)||1;
+      let found=null;
+      for (let d=name==='tv'?220:80; d>=120; d-=10) {
+        const test={x:candidate.point.x+dx/length*d,y:candidate.point.y+dy/length*d};
+        if (nav.free(test.x,test.y)) { found=test; break; }
+      }
+      if (found) destination=found;
+    }
+    point.x=destination.x; point.y=destination.y;
+    targetYaw = angleTo(point, candidate.point);
+    targetPitch = Math.atan2((candidate.item.height ?? 100) - 100, Math.hypot(candidate.point.x-point.x, candidate.point.y-point.y));
   }
   function clearChase() {
     const brain = getDogBrain?.();
@@ -87,7 +110,7 @@ export function createEvents({ host, M, getDogBrain, nav, onPose, onManual }) {
       const list = mode === 'tv' ? tvs() : windows(), getPoint = mode === 'tv' ? f => f : windowPoint;
       const found = nearest(point, list, getPoint);
       if (!found || found.distance > 300) manual();
-      else { targetYaw = angleTo(point, found.point); targetPitch = mode === 'window' ? -0.04 : 0.02; }
+      else { targetYaw = angleTo(point, found.point); targetPitch = Math.atan2((found.point.height ?? 100) - 100, found.distance); }
     }
     let desiredYaw = mode ? targetYaw : playerYaw;
     let delta = Math.atan2(Math.sin(desiredYaw-yaw), Math.cos(desiredYaw-yaw));
