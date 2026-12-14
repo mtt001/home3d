@@ -27,12 +27,13 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     onLook:(deltaYaw, deltaPitch) => {
       yaw += deltaYaw;
       pitch = clamp(pitch + deltaPitch, -Math.PI * 0.42, Math.PI * 0.42);
+      events.manual({yaw, pitch});
     },
     onTap:(x, y) => { events.manual(); moveToScreen(x, y); },
     onManual:() => { route = []; events.manual(); if (marker) marker.visible = false; },
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
-  const events = createEvents({host, M, getDogBrain, nav, onManual:() => { route = []; }, onPose:pose => { yaw = pose.yaw; pitch = pose.pitch; }});
+  const events = createEvents({host, M, getDogBrain, nav, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => { yaw = pose.yaw; pitch = pose.pitch; }});
 
   function moveToScreen(x, y) {
     const rect = canvas.getBoundingClientRect();

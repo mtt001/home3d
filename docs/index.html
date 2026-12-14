@@ -1460,11 +1460,12 @@ for (const o of OPEN) {
     }
     // Pivot the active leaf and its hardware at the hinge; the jamb remains fixed.
     if (o.style !== 'entry') {
-      const hingeX=(o.hinge === 'end' ? o.x1 : o.x0)-cx, hingeZ=-((o.hinge === 'end' ? o.y1 : o.y0)-cy);
+      const hingeX=hx-cx, hingeZ=hy-cy;
       const openYaw=leaf.rotation.y, closedYaw=-Math.atan2(dy,dx), pivot=new THREE.Group();
       pivot.position.set(hingeX,0,hingeZ); pivot.rotation.y=openYaw; openRoot.add(pivot); openRoot.remove(leaf);
-      leaf.position.set(w/2,0,0); leaf.rotation.y=0; pivot.add(leaf);
-      walkDoorRegistrations.push({x:mx,y:my,initial:1,apply:a=>{pivot.rotation.y=closedYaw+(openYaw-closedYaw)*a;}});
+      leaf.position.set(w/2,(o.top-5)/2,0); leaf.rotation.y=0; pivot.add(leaf);
+      const yawDelta=Math.atan2(Math.sin(openYaw-closedYaw),Math.cos(openYaw-closedYaw));
+      walkDoorRegistrations.push({x:mx,y:my,initial:1,apply:a=>{pivot.rotation.y=closedYaw+yawDelta*a;}});
     }
     // frame posts
     const jambMat = o.style === 'aluminum' ? new THREE.MeshLambertMaterial({color:'#9ba5aa'}) : frameMat;
@@ -1495,7 +1496,9 @@ for (const o of OPEN) {
       for (let i = 0; i < n; i++) {
         const movable=(o.name==='和室障子拉門' && i===1)||(o.name==='廚房拉門（一固定一活動）' && i===1);
         const panelGroup=movable?new THREE.Group():grp;
-        if(movable) { panelGroup.position.x=x0+len/n*(i+0.5-(slid.includes(i)?0.96:0)); grp.add(panelGroup); }
+        const closedX=x0+len/n*(i+0.5), openX=closedX-len/n*0.96;
+        const initial=o.name==='廚房拉門（一固定一活動）' && slid.includes(i)?1:0;
+        if(movable) { panelGroup.position.x=initial?openX:closedX; grp.add(panelGroup); }
         const addPanel=(a,b,c,d,e,f,g)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),d);m.position.set(e,f,g);m.castShadow=true;panelGroup.add(m);return m;};
         const px = x0 + len/n*(i+0.5-(slid.includes(i) ? 0.96 : 0)), pz = depthOff + (i % 2 ? 2.5 : -2.5);
         addPanel(pw-2, ph-4, 1, face, movable?0:px, y0+ph/2, pz);
@@ -1509,7 +1512,7 @@ for (const o of OPEN) {
         const nv = style === 'glass' ? 1 : style === 'wood' ? 0 : 2, nh = style === 'glass' ? 3 : style === 'wood' ? 1 : Math.max(2, Math.round(ph/45));
         for (let k = 1; k <= nv; k++) addPanel(1.5, ph, 2, wood, (movable?0:px)-pw/2+pw*k/(nv+1), y0+ph/2, pz);
         for (let k = 1; k <= nh; k++) addPanel(pw, 1.5, 2, wood, movable?0:px, y0+ph*k/(nh+1), pz);
-        if(movable) { const base=panelGroup.position.x; walkDoorRegistrations.push({x:mx,y:my,initial:0,apply:a=>{panelGroup.position.x=base-(o.name==='和室障子拉門'?pw*.9:pw*.8)*a;}}); }
+        if(movable) walkDoorRegistrations.push({x:mx,y:my,initial,apply:a=>{panelGroup.position.x=closedX+(openX-closedX)*a;}});
       }
     };
     if (o.type === 'slide') {
