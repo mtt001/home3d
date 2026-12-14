@@ -294,25 +294,30 @@ if version_number >= 7:
     if version_number >= 13:
         bedroom = next((r for r in model.get("rooms", []) if r.get("name") == "臥室1"), None)
         if bedroom:
-            bedroom["points"] = [[0,0],[330,0],[330,372.3],[246,372.3],[246,280],[0,280]]
-            bedroom["area"] = 10.02
+            bedroom["points"] = [[0,0],[330,0],[330,365],[236.2,365],[236.2,280],[0,280]]
+            bedroom["area"] = 10.04
         hallway = next((r for r in model.get("rooms", []) if r.get("name") == "走道"), None)
         if hallway:
-            hallway["points"] = [[236.2,295],[246,295],[246,372.3],[330,372.3],[330,379.8],[486.5,379.8],[486.5,513.3],[236.2,513.3]]
-            hallway["area"] = 3.49
-        south = next((w for w in model["walls"] if abs(w["y0"]-287.5)<.1 and abs(w["y1"]-287.5)<.1 and abs(w["x0"]+15)<.1 and abs(w["x1"]-290)<.1), None)
-        if south:
-            model["walls"].remove(south)
-            model["walls"] += [dict(south,x1=246,y0=372.3,y1=372.3),dict(south,x0=330,x1=337.5,y0=372.3,y1=372.3)]
-        else:
-            for wall in model["walls"]:
-                if abs(wall["y0"]-287.5)<.1 and abs(wall["y1"]-287.5)<.1 and (
-                    (abs(wall["x0"]+15)<.1 and abs(wall["x1"]-246)<.1) or
-                    (abs(wall["x0"]-330)<.1 and abs(wall["x1"]-337.5)<.1)
-                ):
-                    wall["y0"] = wall["y1"] = 372.3
-        if not any(w.get("r1DoorReturn") for w in model["walls"]):
-            model["walls"].append({"x0":241.5,"y0":220,"x1":241.5,"y1":280,"t":9,"h":280,"r1DoorReturn":True})
+            hallway["points"] = [[236.2,379.8],[486.5,379.8],[486.5,513.3],[236.2,513.3]]
+            hallway["area"] = 3.34
+        # Keep the bedroom/bath partition on its original line, then use only the short return at the relocated door.
+        horizontal = [w for w in model["walls"] if abs(w["y0"]-w["y1"])<.1 and
+                      (abs(w["y0"]-287.5)<.1 or abs(w["y0"]-372.3)<.1)]
+        template = next((w for w in horizontal if w.get("x0", 0) < 0 and w.get("x1", 0) >= 228.7),
+                        horizontal[0] if horizontal else {"t":15,"h":280})
+        def old_bedroom_door_wall(w):
+            return (abs(w["y0"]-w["y1"])<.1 and
+                    ((abs(w["y0"]-287.5)<.1 and w["x0"]<0 and w["x1"]>228.7) or
+                     (abs(w["y0"]-372.3)<.1 and w["x0"]<0 and w["x1"]>228.7) or
+                     (abs(w["y0"]-372.3)<.1 and abs(w["x0"]-228.7)<.1 and abs(w["x1"]-246)<.1) or
+                     (abs(w["y0"]-287.5)<.1 and abs(w["x0"]-330)<.1 and abs(w["x1"]-337.5)<.1) or
+                     (abs(w["y0"]-372.3)<.1 and abs(w["x0"]-330)<.1 and abs(w["x1"]-337.5)<.1)))
+        model["walls"] = [w for w in model["walls"] if not old_bedroom_door_wall(w) and not w.get("r1DoorReturn")]
+        model["walls"].append(dict(template,x0=-15,y0=287.5,x1=228.7,y1=287.5))
+        model["walls"].append(dict(template,x0=228.7,y0=372.3,x1=246,y1=372.3))
+        # The existing x330..345 wall closes the east side; do not recreate an overlapping segment.
+        if not any(abs(w["x0"]-330)<.1 and abs(w["x1"]-345)<.1 and abs(w["y0"]-372.3)<.1 and abs(w["y1"]-372.3)<.1 for w in model["walls"]):
+            model["walls"].append(dict(template,x0=330,y0=372.3,x1=345,y1=372.3))
         door=next(o for o in model["openings"] if o["name"]=="臥室1門")
         door.update(x0=246,x1=330,y0=372.3,y1=372.3,side=-1,hinge="end",top=210,style="bedroom1",openAngle=90,src="照片1、2＋共同座標")
 model["furniture"] = [f for f in model.get("furniture", []) if f.get("source") not in ("浴廁照片", "照片")
