@@ -12,6 +12,8 @@ test('wide layout has a 900px gate and restores every reparented node on breakpo
   assert.match(js, /media\.matches \? applyWide\(\) : restore\(\)/);
   assert.match(js, /insertBefore\(marker, node\)/);
   assert.match(js, /marker\.parentNode\.insertBefore\(node, marker\)/);
+  assert.match(js, /move\(nav, header\)/);
+  assert.match(js, /furnBox > \.frow \.dim/);
 });
 
 test('stage tools stay in place; the single toolbar follows stage and furniture content stays scrollable', () => {
@@ -20,15 +22,26 @@ test('stage tools stay in place; the single toolbar follows stage and furniture 
   assert.match(js, /home\.after\(furnitureHeading\)/);
   assert.match(js, /furn\.scrollIntoView/);
   assert.match(css, /#furnBox\s*\{[^}]*display:block!important/s);
-  assert.match(css, /#stage\s*\{[^}]*100dvh/s);
+  assert.match(css, /height:calc\(100dvh - 144px\)/);
+  assert.match(css, /home3d-wide-controls \{[^}]*width:100%/s);
+  assert.match(css, /home3d-more \{ margin-left:auto/);
   assert.match(html, /\.home3d-wide-controls button, \.home3d-wide-controls input/);
 });
 
 test('more menu includes voice, weather and view actions, and is clamped into the viewport', () => {
   for (const id of ['weatherSeason','weatherRain','top','iso','bgarden','bplanter','bsite','bvr']) assert.ok(js.includes(id));
   assert.match(js, /move\(voice, popup\)/);
-  assert.match(js, /win\.innerHeight - height - margin/);
+  assert.match(js, /placeAbove \? 'auto'/);
+  assert.match(js, /placeAbove \? `\$\{Math\.max\(margin, viewportHeight - rect\.top \+ 4\)\}px`/);
   assert.match(css, /position:fixed/);
+});
+
+test('more closes on outside click, escape, page scroll, and view selection', () => {
+  assert.match(js, /!more\.contains\(event\.target\)/);
+  assert.match(js, /event\.key === 'Escape'/);
+  assert.match(js, /doc\.addEventListener\('scroll'/);
+  assert.match(js, /#top,#iso,#bgarden,#bplanter,#bsite,#bvr/);
+  assert.match(js, /voiceDetails\?\.addEventListener\('toggle', positionPopup\)/);
 });
 
 test('mobile keeps the original controls and the responsive stylesheet loads after base styles', () => {

@@ -7,6 +7,7 @@ export function installResponsiveLayout(doc = document, win = window) {
   const header = $('header', doc), nav = $('.tabs', doc), section = $('#t3d', doc);
   const stage = $('#stage', doc), ctrl = $('.ctrl', doc), furn = $('#furnBox', doc);
   const infoBody = $('.infoBody', doc), description = $('.sub', doc), voice = $('#voiceTour', doc);
+  const voiceDetails = $('.voice-tour', voice);
   if (!header || !nav || !section || !stage || !ctrl || !furn || !infoBody || !voice) return;
 
   const home = doc.createElement('div'); home.className = 'home3d-wide-controls';
@@ -24,14 +25,28 @@ export function installResponsiveLayout(doc = document, win = window) {
   let controlsObserver = null, listObserver = null;
   const positionPopup = () => {
     if (!more.open) return;
-    const rect = more.getBoundingClientRect(), margin = 8;
+    const rect = more.getBoundingClientRect(), margin = 8, viewportHeight = win.visualViewport?.height || win.innerHeight;
     const width = Math.min(440, win.innerWidth - margin * 2);
-    const height = Math.min(popup.scrollHeight || 360, win.innerHeight - margin * 2);
-    popup.style.top = `${Math.max(margin, Math.min(rect.bottom + 4, win.innerHeight - height - margin))}px`;
+    const above = Math.max(0, rect.top - margin - 4), below = Math.max(0, viewportHeight - rect.bottom - margin - 4);
+    const placeAbove = above >= Math.min(popup.scrollHeight || 300, 300) || above > below;
+    popup.style.maxHeight = `${Math.max(80, Math.min(placeAbove ? above : below, viewportHeight - margin * 2))}px`;
+    popup.style.top = placeAbove ? 'auto' : `${rect.bottom + 4}px`;
+    popup.style.bottom = placeAbove ? `${Math.max(margin, viewportHeight - rect.top + 4)}px` : 'auto';
     popup.style.left = `${Math.max(margin, Math.min(rect.right - width, win.innerWidth - width - margin))}px`;
   };
   more.addEventListener('toggle', positionPopup);
   win.addEventListener('resize', positionPopup, {passive:true});
+  voiceDetails?.addEventListener('toggle', positionPopup);
+  doc.addEventListener('click', event => {
+    if (!more.open) return;
+    if (!more.contains(event.target) || event.target.closest?.('#top,#iso,#bgarden,#bplanter,#bsite,#bvr')) more.open = false;
+  });
+  doc.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && more.open) { more.open = false; summary.focus(); }
+  });
+  doc.addEventListener('scroll', event => {
+    if (more.open && (event.target === doc || event.target === doc.documentElement || event.target === doc.body)) more.open = false;
+  }, true);
   const move = (node, destination) => {
     if (!node || anchors.has(node)) return;
     const marker = doc.createComment(`home3d-return:${node.id || node.className || node.tagName}`);
@@ -54,10 +69,13 @@ export function installResponsiveLayout(doc = document, win = window) {
   function applyWide() {
     if (doc.documentElement.classList.contains('home3d-wide')) return;
     doc.documentElement.classList.add('home3d-wide');
+    move(nav, header);
     header.insertBefore(nav, $('#siteRelease', header));
     if (description) move(description, infoBody);
     const infoInstructions = $('.furn > .hint', furn);
     if (infoInstructions) move(infoInstructions, infoBody);
+    const furnitureDescription = $('#furnBox > .frow .dim', furn)?.closest('.frow');
+    if (furnitureDescription) move(furnitureDescription, infoBody);
     move(voice, popup);
     for (const id of primaryIds) {
       const node = $(`#${id}`, doc); if (node) move(node.matches('button') ? node : node.closest('label'), home);
