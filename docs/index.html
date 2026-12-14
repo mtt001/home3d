@@ -162,9 +162,9 @@
   }
   footer { color:var(--mute); font-size:12px; padding:0 18px 28px; }
   header { position:relative; }
-  header h1 { display:flex; flex-wrap:wrap; align-items:center; min-height:46px; padding-left:52px; line-height:1.35; }
+  header h1 { display:flex; flex-wrap:wrap; align-items:center; min-height:46px; padding-right:52px; line-height:1.35; }
   #homeInfo { font-size:14px; line-height:1.65; }
-  #homeInfo > summary { position:absolute; left:12px; top:12px; z-index:2; display:grid; place-items:center;
+  #homeInfo > summary { position:absolute; right:12px; top:12px; z-index:2; display:grid; place-items:center;
     width:48px; height:48px; list-style:none; border:1px solid #c9d8f2; border-radius:16px;
     color:#2459a6; background:linear-gradient(145deg,#fff,#eaf1ff); box-shadow:0 3px 10px #244f9218; cursor:pointer;
     -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
@@ -207,9 +207,9 @@
   #homeInfo .docDownloads { margin-top:10px; }
   @media (max-width:520px) {
     header { padding-left:14px; padding-right:14px; }
-    header h1 { min-width:0; padding-left:52px; font-size:18px; }
+    header h1 { min-width:0; padding-right:52px; font-size:18px; }
     .siteRelease { font-size:11px; }
-    #homeInfo > summary { left:8px; top:8px; }
+    #homeInfo > summary { right:8px; top:8px; }
     #homeInfo .infoHead { flex-wrap:nowrap; gap:8px; padding:13px 12px 11px; }
     #homeInfo .infoHead h2 { flex:1 1 auto; min-width:0; }
     #homeInfo .infoBody { padding:12px; }
