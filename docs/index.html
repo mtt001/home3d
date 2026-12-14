@@ -1773,7 +1773,7 @@ document.getElementById('openAll').onchange = e => { openRoot.visible = e.target
 let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null;
 const fpvLocked = [];
 let fpvLabelVisibility = null;
-const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items,
+const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => dogBrain, walkDoors,
   onActiveChange(active) {
     globalThis.__fpvActive = active;
     document.body.classList.toggle('fpv-active', active);

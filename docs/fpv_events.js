@@ -3,7 +3,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const angleTo = (from, to) => Math.atan2(to.x - from.x, from.y - to.y);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export function createEvents({ host, M, getDogBrain, nav, onPose }) {
+export function createEvents({ host, M, getDogBrain, nav, onPose, onManual }) {
   let active = false, crouched = false, mode = null, targetYaw = 0, targetPitch = 0;
   let yaw = 0, pitch = 0, orbit = 0, chased = new Set();
   const root = document.createElement('div');
@@ -20,9 +20,15 @@ export function createEvents({ host, M, getDogBrain, nav, onPose }) {
   <button class="tv" type="button">📺　坐下看電視</button>
   <button class="window" type="button">🌿　看看窗景</button>`;
   const posture = root.querySelector('.posture'), tvButton = root.querySelector('.tv'), windowButton = root.querySelector('.window');
-  const furnishings = () => Array.isArray(M?.furniture) ? M.furniture : (Array.isArray(M?.items) ? M.items : []);
-  const windows = () => Array.isArray(M?.openings) ? M.openings.filter(o => o.type === 'window') : [];
-  const tvs = () => furnishings().filter(f => f.category === 'tvstand' || /電視/.test(f.name || ''));
+  tvButton.hidden = true; windowButton.hidden = true;
+  const windows = () => Array.isArray(M?.openings) ? M.openings.filter(o => o.type === 'window' && o.name === '客廳臨街窗') : [];
+  // The screen is built into the tvwall opening; it is not a furniture item.
+  const tvs = () => (M?.openings || []).filter(o => o.type === 'tvwall').map(o => {
+    const dx=o.x1-o.x0, dy=o.y1-o.y0, length=Math.hypot(dx,dy), mx=(o.x0+o.x1)/2, my=(o.y0+o.y1)/2;
+    const screenX=-length/2+(o.leftPlatformW??25)+(o.leftCabinetW??110)+(o.nicheW??120)/2;
+    const screenZ=(o.t??0)/2+12.8, angle=-Math.atan2(dy,dx);
+    return {x:mx+Math.cos(angle)*screenX+Math.sin(angle)*screenZ,y:my-Math.sin(angle)*screenX+Math.cos(angle)*screenZ};
+  });
   function nearest(point, list, getPoint) {
     let best = null, bestD = Infinity;
     for (const item of list) { const p = getPoint(item), d = distance(point, p); if (d < bestD) { best = { item, point:p, distance:d }; bestD = d; } }
@@ -31,14 +37,15 @@ export function createEvents({ host, M, getDogBrain, nav, onPose }) {
   function windowPoint(o) { return { x:(o.x0+o.x1)/2, y:(o.y0+o.y1)/2 }; }
   function syncButtons(point) {
     const tv = point && nearest(point, tvs(), f => f), win = point && nearest(point, windows(), windowPoint);
-    tvButton.disabled = !active || !tv || tv.distance > 240;
-    windowButton.disabled = !active || !win || win.distance > 240;
+    tvButton.hidden = !active || !tv || tv.distance > 240;
+    windowButton.hidden = !active || !win || win.distance > 240;
   }
   function manual() { mode = null; }
   function setMode(name, point) {
     if (mode === name) { manual(); return; }
     const candidate = name === 'tv' ? nearest(point, tvs(), f => f) : nearest(point, windows(), windowPoint);
     if (!candidate || candidate.distance > 240) return;
+    onManual?.();
     mode = name;
     if (name === 'tv') { crouched = true; posture.textContent = '↥ 站起　C'; }
     const destination = name === 'tv' ? candidate.point : candidate.point;
@@ -50,7 +57,7 @@ export function createEvents({ host, M, getDogBrain, nav, onPose }) {
     for (const id of chased) brain?.clearChaseTarget?.(id) ?? brain?.setChaseTarget?.(id, null);
     chased.clear();
   }
-  function reset() { mode = null; crouched = false; orbit = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; }
+  function reset() { mode = null; crouched = false; orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; }
   function setActive(value) {
     active = !!value;
     if (active) { if (!root.isConnected) host.append(root); }
@@ -75,7 +82,8 @@ export function createEvents({ host, M, getDogBrain, nav, onPose }) {
     let delta = Math.atan2(Math.sin(desiredYaw-yaw), Math.cos(desiredYaw-yaw));
     yaw += delta * (1 - Math.exp(-Math.max(0, dt) * (mode ? 5 : 16)));
     pitch += (targetPitch-pitch) * (1 - Math.exp(-Math.max(0, dt) * 5));
-    onPose?.({ yaw, pitch });
+    if (mode) onPose?.({ yaw, pitch });
+    else yaw = playerYaw;
     syncButtons(point);
     const brain = getDogBrain?.(), dogs = brain?.poses || [];
     if (!brain) { chased.clear(); return; }
