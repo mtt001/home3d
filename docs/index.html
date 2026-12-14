@@ -237,6 +237,7 @@
           <a class="infoAction" href="Home3D-技術文件.html#12-wish-list">Wish list</a>
           <a class="infoAction" href="Home3D-技術文件.html#13-tech-info">Tech info</a>
         </nav>
+        <p id="quickStartStatus" class="quick-start-status" role="status" hidden></p>
         <div class="docSection" aria-labelledby="docSectionTitle">
           <h3 class="sectionLabel" id="docSectionTitle">技術文件・繁體中文教學與開發資訊</h3>
           <details class="docPreview">
@@ -2546,6 +2547,7 @@ for (const r of M.rooms) {
 }
 tb.insertAdjacentHTML('beforeend', `<tr><td><b>合計（不含牆）</b></td><td></td><td class="n"><b>${tot.toFixed(2)}</b></td><td class="n"><b>${ping(tot)}</b></td></tr>`);
 setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, labels, getItems:() => items, floorY:0, center:{x:cx,z:cy}, button:document.getElementById('bar')});
+document.documentElement.dataset.home3dReady = 'true';
 </script>
 <script type="module" src="site_reload.js"></script>
 <script type="module" src="quick_start.js"></script>

@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canShowQuickStart, isQuickStartTarget, STEPS} from './quick_start.js';
+import {canShowQuickStart, getReplayBlockReason, isQuickStartReady, isQuickStartTarget, STEPS} from './quick_start.js';
 
-test('first-run targeting accepts iPad preview links and exact landscape touch dimensions', () => {
+test('first-run targeting accepts iPad preview links and variable landscape touch sizes', () => {
   assert.equal(isQuickStartTarget({search:'?device=ipad13'}), true);
   assert.equal(isQuickStartTarget({width:1376,height:1032,touchPoints:5,orientation:'landscape'}), true);
+  assert.equal(isQuickStartTarget({width:1024,height:700,touchPoints:5,orientation:'landscape'}), true);
+  assert.equal(isQuickStartTarget({width:1024,height:680,touchPoints:5,orientation:'landscape'}), true);
   assert.equal(isQuickStartTarget({width:1376,height:1032,touchPoints:0,orientation:'landscape'}), false);
   assert.equal(isQuickStartTarget({width:1376,height:1032,touchPoints:5,orientation:'portrait'}), false);
   assert.equal(isQuickStartTarget({search:'?share=1',width:1376,height:1032,touchPoints:5,orientation:'landscape'}), true);
@@ -23,4 +25,12 @@ test('unsafe presentation states suppress the card without blocking normal use',
   for (const state of [
     {hidden:true}, {fullscreen:true}, {fpv:true}, {selected:true}, {stageReady:false}, {specialView:true}
   ]) assert.equal(canShowQuickStart({stageReady:true,...state}), false);
+});
+
+test('readiness is announced with the document data attribute and replay blocks explain why', () => {
+  assert.equal(isQuickStartReady({dataset:{home3dReady:'true'}}), true);
+  assert.equal(isQuickStartReady({dataset:{home3dReady:'false'}}), false);
+  assert.equal(getReplayBlockReason({ready:false}), '3D 場景載入中，完成後即可重看新手引導。');
+  assert.match(getReplayBlockReason({ready:true,selected:true}), /完成或取消家具選取/);
+  assert.equal(getReplayBlockReason({ready:true}), '');
 });

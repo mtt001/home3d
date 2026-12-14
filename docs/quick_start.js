@@ -19,7 +19,20 @@ export const STEPS = [
 
 export function isQuickStartTarget({search = '', width = 0, height = 0, touchPoints = 0, orientation = ''} = {}) {
   if (new URLSearchParams(search).get('device') === 'ipad13') return true;
-  return width === 1376 && height === 1032 && touchPoints > 0 && orientation === 'landscape';
+  return touchPoints > 0 && orientation === 'landscape' && width > height;
+}
+
+export function isQuickStartReady(root) {
+  return root?.dataset?.home3dReady === 'true';
+}
+
+export function getReplayBlockReason({ready = false, hidden = false, fullscreen = false, fpv = false, selected = false} = {}) {
+  if (!ready) return '3D 場景載入中，完成後即可重看新手引導。';
+  if (hidden) return '請切回此分頁，再開啟新手引導。';
+  if (fullscreen) return '請先離開全螢幕，再開啟新手引導。';
+  if (fpv) return '請先離開第一人稱，再開啟新手引導。';
+  if (selected) return '請先完成或取消家具選取，再開啟新手引導。';
+  return '';
 }
 
 export function canShowQuickStart({hidden = false, fullscreen = false, fpv = false, selected = false, stageReady = false, specialView = false} = {}) {
@@ -28,13 +41,19 @@ export function canShowQuickStart({hidden = false, fullscreen = false, fpv = fal
 
 function boot() {
   const stage = document.getElementById('stage');
-  const canvas = document.getElementById('view3d');
-  if (!stage || !canvas) return;
+  const reopen = document.getElementById('replayQuickStart');
+  const info = document.getElementById('homeInfo');
+  const status = document.getElementById('quickStartStatus');
+  if (!stage || !reopen) {
+    if (reopen) { reopen.disabled = true; reopen.title = '找不到 3D 場景。'; }
+    if (status) { status.hidden = false; status.textContent = '目前無法載入新手引導。'; }
+    return;
+  }
 
   const query = new URLSearchParams(location.search);
-  const screen = window.screen;
-  const orientation = screen.orientation?.type?.startsWith('landscape') ? 'landscape' : (innerWidth > innerHeight ? 'landscape' : 'portrait');
-  if (!isQuickStartTarget({search: location.search, width: innerWidth, height: innerHeight, touchPoints: navigator.maxTouchPoints || 0, orientation})) return;
+  const orientation = innerWidth > innerHeight ? 'landscape' : 'portrait';
+  const autoTarget = isQuickStartTarget({search: location.search, width: innerWidth, height: innerHeight, touchPoints: navigator.maxTouchPoints || 0, orientation});
+  const autoSuppressed = location.hash.startsWith('#layout=') || [...query.keys()].some(key => ['view', 'camera', 'fpv', 'tower', 'street'].includes(key));
 
   const css = document.createElement('link');
   css.rel = 'stylesheet'; css.href = new URL('./quick_start.css', import.meta.url).href;
@@ -43,15 +62,12 @@ function boot() {
   const root = document.createElement('aside');
   root.className = 'quick-start'; root.hidden = true;
   root.setAttribute('aria-label', '新手引導');
-  root.innerHTML = '<div class="quick-start__top"><span class="quick-start__eyebrow">HOME3D 入門</span><button class="quick-start__skip" type="button">跳過</button></div><div class="quick-start__progress" aria-label="引導進度"><span></span></div><div class="quick-start__art"></div><h2></h2><p></p><div class="quick-start__actions"><button class="quick-start__back" type="button">上一步</button><button class="quick-start__next" type="button"></button></div>';
+  root.innerHTML = '<div class="quick-start__top"><span class="quick-start__eyebrow">HOME3D 入門</span><button class="quick-start__skip" type="button">關閉</button></div><div class="quick-start__progress" aria-label="引導進度"><span></span></div><div class="quick-start__art"></div><h2></h2><p></p><div class="quick-start__actions"><button class="quick-start__back" type="button">上一步</button><button class="quick-start__next" type="button"></button></div>';
   stage.append(root);
-
-  const reopen = document.getElementById('replayQuickStart');
-  if (!reopen) return;
   reopen.setAttribute('aria-label', '重看新手引導');
+  if (status) reopen.setAttribute('aria-describedby', status.id);
 
   let step = 0, dismissed = false, shownOnce = false;
-  const initialCanvasSize = `${canvas.width}x${canvas.height}`;
   const title = root.querySelector('h2'), text = root.querySelector('p'), art = root.querySelector('.quick-start__art');
   const progress = root.querySelector('.quick-start__progress span');
   const back = root.querySelector('.quick-start__back'), next = root.querySelector('.quick-start__next');
@@ -64,51 +80,78 @@ function boot() {
     next.textContent = step === STEPS.length - 1 ? '完成' : '下一步';
     root.setAttribute('aria-label', `新手引導，第 ${step + 1} 步，共 ${STEPS.length} 步：${data.title}`);
   }
-  function show(manual = false) {
-    step = 0; dismissed = false; render();
-    root.hidden = false; root.classList.add('is-visible');
-    if (!manual) { shownOnce = true; storeSeen(); }
+  function show() {
+    step = 0; dismissed = false; shownOnce = true; render();
+    root.hidden = false; root.classList.add('is-visible'); storeSeen();
   }
   function close() { root.hidden = true; root.classList.remove('is-visible'); dismissed = true; }
   root.querySelector('.quick-start__skip').addEventListener('click', close);
   back.addEventListener('click', () => { if (step > 0) { step--; render(); } });
   next.addEventListener('click', () => { if (step < STEPS.length - 1) { step++; render(); } else close(); });
-  reopen.addEventListener('click', () => { if (safe()) show(true); });
+
+  const selectedTools = document.getElementById('selTools');
+  function blockReason() {
+    return getReplayBlockReason({
+      ready: isQuickStartReady(document.documentElement),
+      hidden: document.hidden,
+      fullscreen: !!document.fullscreenElement || stage.classList.contains('fs'),
+      fpv: !!globalThis.__fpvActive || document.body.classList.contains('fpv-active'),
+      selected: !!selectedTools && !selectedTools.hidden
+    });
+  }
+  function updateReplayButton() {
+    const reason = blockReason();
+    reopen.disabled = !!reason;
+    reopen.title = reason || '重看新手引導';
+    if (status) { status.hidden = !reason; status.textContent = reason; }
+    return reason;
+  }
+  function stageVisible() { return !!document.querySelector('#t3d')?.classList.contains('on'); }
+  function autoSafe() {
+    return canShowQuickStart({
+      hidden: document.hidden || !stageVisible(),
+      fullscreen: !!document.fullscreenElement || stage.classList.contains('fs'),
+      fpv: !!globalThis.__fpvActive || document.body.classList.contains('fpv-active'),
+      selected: !!selectedTools && !selectedTools.hidden,
+      stageReady: isQuickStartReady(document.documentElement),
+      specialView: autoSuppressed
+    });
+  }
+  reopen.addEventListener('click', () => {
+    const reason = updateReplayButton();
+    if (reason) return;
+    info.open = false;
+    if (!stageVisible()) document.querySelector('.tabs button[data-t="t3d"]')?.click();
+    requestAnimationFrame(() => {
+      if (blockReason()) { updateReplayButton(); return; }
+      show();
+    });
+  });
+  root.addEventListener('click', updateReplayButton);
   render();
 
-  const specialView = () => location.hash.startsWith('#layout=') || [...query.keys()].some(key => ['view', 'camera', 'fpv', 'tower', 'street'].includes(key));
-  const stageReady = () => !!globalThis.__view && `${canvas.width}x${canvas.height}` !== initialCanvasSize && canvas.width > 0 && canvas.height > 0 && canvas.clientWidth > 0;
-  const safe = () => canShowQuickStart({
-    hidden: document.hidden || !document.querySelector('#t3d')?.classList.contains('on'),
-    fullscreen: !!document.fullscreenElement || stage.classList.contains('fs'),
-    fpv: !!globalThis.__fpvActive || document.body.classList.contains('fpv-active'),
-    selected: !!document.getElementById('selTools') && !document.getElementById('selTools').hidden,
-    stageReady: stageReady(),
-    specialView: specialView()
-  });
   function reconcile() {
-    if (!safe()) { if (!root.hidden) close(); return; }
-    if (root.hidden && !dismissed && !shownOnce) {
+    updateReplayButton();
+    if (!root.hidden && blockReason()) close();
+    if (!shownOnce && !dismissed && autoTarget && autoSafe()) {
       let seen = false;
       try { seen = localStorage.getItem(SEEN_KEY) === '1'; } catch {}
-      if (!seen) show(false);
+      if (!seen) show();
     }
   }
   const observer = new MutationObserver(reconcile);
+  observer.observe(document.documentElement, {attributes:true, attributeFilter:['data-home3d-ready']});
   observer.observe(stage, {attributes:true, attributeFilter:['class']});
   observer.observe(document.body, {attributes:true, attributeFilter:['class']});
-  observer.observe(canvas, {attributes:true, attributeFilter:['width','height']});
-  const selected = document.getElementById('selTools');
-  if (selected) observer.observe(selected, {attributes:true, attributeFilter:['hidden']});
+  if (selectedTools) observer.observe(selectedTools, {attributes:true, attributeFilter:['hidden']});
+  const t3d = document.getElementById('t3d');
+  if (t3d) observer.observe(t3d, {attributes:true, attributeFilter:['class']});
   document.addEventListener('visibilitychange', reconcile);
   document.addEventListener('fullscreenchange', reconcile);
-  document.querySelector('.tabs')?.addEventListener('click', () => setTimeout(reconcile, 0));
+  document.querySelector('.tabs')?.addEventListener('click', () => requestAnimationFrame(reconcile));
   window.addEventListener('hashchange', reconcile);
-  const timer = setInterval(() => {
-    reconcile();
-    if (stageReady() || shownOnce || dismissed) { clearInterval(timer); }
-  }, 500);
-  setTimeout(() => clearInterval(timer), 15000);
+  updateReplayButton();
+  reconcile();
 }
 
 if (typeof document !== 'undefined') {
