@@ -69,6 +69,8 @@
   #btoon[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
   .hint { color:var(--mute); font-size:12px; padding:0 14px 10px; }
   #plan svg { width:100%; height:auto; display:block; }
+  /* Owner 12/14: fit the whole plan (incl. bottom dimension lines) in one landscape screen. */
+  @media (orientation:landscape) and (min-width:900px) { #plan svg { max-height:calc(100dvh - 150px); margin:0 auto; } }
   table { width:100%; border-collapse:collapse; font-size:14px; }
   th, td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; }
   td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -2644,11 +2646,11 @@ document.getElementById('bfs').onclick = async () => {
 document.addEventListener('fullscreenchange', () => setTimeout(resize, 50));
 
 // ---------- 2D plan (SVG) ----------
-const pad = 150, W = maxX-minX+pad*2, H = maxY-minY+pad*2;
+const pad = 150, padTop = 110, padBottom = 75, W = maxX-minX+pad*2, H = maxY-minY+padTop+padBottom;  // owner 12/14: trim empty top/bottom
 let dogPlanDots = new Map(), dogPlanLabels = new Map();
 function drawPlan() {
-let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX-pad} ${minY-pad} ${W} ${H}" font-family="-apple-system, PingFang TC, sans-serif">`;
-s += `<rect x="${minX-pad}" y="${minY-pad}" width="${W}" height="${H}" fill="#fff"/>`;
+let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX-pad} ${minY-padTop} ${W} ${H}" font-family="-apple-system, PingFang TC, sans-serif">`;
+s += `<rect x="${minX-pad}" y="${minY-padTop}" width="${W}" height="${H}" fill="#fff"/>`;
 for (let g = Math.floor((minX-pad)/100)*100; g < maxX+pad; g += 100) s += `<line x1="${g}" y1="${minY-pad}" x2="${g}" y2="${maxY+pad}" stroke="#f1f1f1"/>`;
 for (let g = Math.floor((minY-pad)/100)*100; g < maxY+pad; g += 100) s += `<line x1="${minX-pad}" y1="${g}" x2="${maxX+pad}" y2="${g}" stroke="#f1f1f1"/>`;
 for (const r of M.rooms) s += `<polygon points="${r.points.map(p=>p.join(',')).join(' ')}" fill="${r.color}"/>`;
@@ -2750,7 +2752,7 @@ if (document.getElementById('furnPlan').checked) for (const f of items) {
     fill="${FCOL[f.category]||'#9e9e9e'}" fill-opacity="${f.category === 'platform' ? 0.15 : f.elev ? 0.2 : 0.55}" ${f.elev ? 'stroke-dasharray="6 4"' : ''} stroke="${f.id===selected?'#2f6fde':'#5d4037'}" stroke-width="${f.id===selected?4:1.5}"/></g>`;
   s += `<text x="${f.x}" y="${f.y+4}" font-size="11" fill="#3e2723" text-anchor="middle">${f.name}</text>`;
 }
-s += `<text x="${minX-pad+14}" y="${minY-pad+30}" font-size="18" fill="#666">↑ 臨街面</text><text x="${minX-pad+14}" y="${maxY+pad-16}" font-size="18" fill="#666">↓ 分戶牆</text></svg>`;
+s += `<text x="${minX-pad+14}" y="${minY-padTop+30}" font-size="18" fill="#666">↑ 臨街面</text><text x="${minX-pad+14}" y="${maxY+padBottom-14}" font-size="18" fill="#666">↓ 分戶牆</text></svg>`;
 document.getElementById('plan').innerHTML = s;
 dogPlanDots = new Map([...document.querySelectorAll('[data-dog-dot]')].map(node => [node.dataset.dogDot, node]));
 dogPlanLabels = new Map([...document.querySelectorAll('[data-dog-label]')].map(node => [node.dataset.dogLabel, node]));

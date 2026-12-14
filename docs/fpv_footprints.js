@@ -55,7 +55,8 @@ export function createFootprints({THREE, scene, M, cx, cy, nav, getFurniture = (
   const walls = [...(M?.walls || []), ...(M?.openings || []).filter(o => ['window', 'tvwall', 'cabinet', 'pier'].includes(o.type) || (o.type === 'door' && /大門|玄關/.test(o.name || '')))];
   const finishes = M?.floorFinishes || [];
   const soleGeometry = shape(THREE, SOLE);
-  const heelGeometry = ellipse(THREE, 3.6, 4.1, 0, 4.2);
+  // Owner 12/14: the full shoe print was too big; show only a small contact dot.
+  const heelGeometry = ellipse(THREE, 2.6, 2.6, 0, 0);
   const foreGeometry = ellipse(THREE, 4.7, 5.5, 0, -8.4);
   const slotMaterial = (color, extra = {}) => new THREE.MeshBasicMaterial({color, transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide, ...extra});
   const pool = Array.from({length:POOL_SIZE}, () => {
@@ -72,9 +73,11 @@ export function createFootprints({THREE, scene, M, cx, cy, nav, getFurniture = (
     const outline = make(soleGeometry, edgeMat, 19);
     outline.scale.set(1.055, 1.025, 1);
     outline.position.y = 0.012;
-    make(soleGeometry, soleMat, 20);
+    // Sole/outline/fore stay for collision geometry and tests but are not drawn.
+    outline.visible = false;
+    make(soleGeometry, soleMat, 20).visible = false;
     make(heelGeometry, heelMat, 22);
-    make(foreGeometry, foreMat, 22);
+    make(foreGeometry, foreMat, 22).visible = false;
     scene.add(root);
     return {root, materials:[soleMat, edgeMat, heelMat, foreMat], age:LIFETIME};
   });
