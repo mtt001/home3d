@@ -169,5 +169,5 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     for (const id of chased) if (!nearby.has(id)) brain.clearChaseTarget?.(id) ?? brain.setChaseTarget?.(id,null);
     chased = nearby;
   }
-  return { update, reset, setActive, setAvatarEnabled, offerSeat, clearSeatCandidate:() => { seatCandidate=null; seatButton.hidden=true; }, height:() => seated ? seated.height + 120 : crouched ? 100 : 160, seatOffset:() => seated?.seatOffset || 0, manual, isCrouched:() => crouched, isSeated:() => !!seated || mode === 'tv', avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true' };
+  return { update, reset, setActive, setAvatarEnabled, offerSeat, clearSeatCandidate:() => { seatCandidate=null; seatButton.hidden=true; }, height:() => seated ? seated.height + 90 : crouched ? 100 : 160, seatOffset:() => seated?.seatOffset || 0, seatSafePoint:() => seated ? {x:seated.safeX,y:seated.safeY} : null, manual, isCrouched:() => crouched, isSeated:() => !!seated || mode === 'tv', isFurnitureSeated:() => !!seated, avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true' };
 }

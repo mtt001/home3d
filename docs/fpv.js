@@ -234,13 +234,20 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const cameraY = events.height() + bob;
     if (events.avatarEnabled()) {
       const seated = events.isSeated();
+      const furnitureSeated = events.isFurnitureSeated();
       const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
       avatar.update({x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,cx,cy,visible:true,dt});
-      const desired = seated
+      const safePoint = furnitureSeated && events.seatSafePoint();
+      const safeDX = safePoint ? safePoint.x - point.x : 0, safeDY = safePoint ? safePoint.y - point.y : 0;
+      const safeLength = Math.hypot(safeDX, safeDY) || 1;
+      const desired = furnitureSeated
+        ? new THREE.Vector3(point.x - cx + safeDX / safeLength * 145, 190, point.y - cy + safeDY / safeLength * 145)
+        : seated
         ? new THREE.Vector3(point.x - cx - Math.sin(yaw) * 190 - Math.cos(yaw) * 135, 195, point.y - cy + Math.cos(yaw) * 190 - Math.sin(yaw) * 135)
         : new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, 210, point.y - cy + Math.cos(yaw) * 250);
       camera.position.copy(desired);
-      if (seated) camera.lookAt(point.x - cx + Math.sin(yaw) * 85, 90, point.y - cy - Math.cos(yaw) * 85);
+      if (furnitureSeated) camera.lookAt(point.x - cx, 80, point.y - cy);
+      else if (seated) camera.lookAt(point.x - cx + Math.sin(yaw) * 85, 90, point.y - cy - Math.cos(yaw) * 85);
       else aim();
       updateOcclusion(avatarPosition, yaw, desired);
     } else { camera.position.set(point.x - cx, cameraY, point.y - cy); restoreOcclusion(); }
