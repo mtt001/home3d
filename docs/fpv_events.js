@@ -66,7 +66,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     if (pose) { yaw = pose.yaw; pitch = targetPitch = pose.pitch; }
   }
   let seatCandidate = null;
-  function offerSeat(item) { seatCandidate = item; seatButton.hidden = !active || !!seated; seatButton.textContent = `🪑　坐下：${item.name || '座位'}`; }
+  function offerSeat(item) { onManual?.(); seatCandidate = item; seatButton.hidden = !active || !!seated; seatButton.textContent = `🪑　坐下：${item.name || '座位'}`; }
   function standUp() {
     if (!seated) return;
     const old = seated; seated = null; seatButton.hidden = true; seatCandidate = null;
@@ -84,7 +84,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     onPose?.({yaw,pitch,tvMode:false});
   }
   seatButton.addEventListener('click', () => seated ? standUp() : sit());
-  posture.addEventListener('click', () => { if (seated) return; seatCandidate=null; seatButton.hidden=true; restoreMode(); crouched = !crouched; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; });
+  posture.addEventListener('click', () => { if (seated) { standUp(); return; } seatCandidate=null; seatButton.hidden=true; restoreMode(); crouched = !crouched; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; });
   function setMode(name, point) {
     if (mode === name) {
       restoreMode();

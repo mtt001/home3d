@@ -9,14 +9,14 @@ export function isSeatFurniture(item) {
 export function seatPose(item, originX = 0, originY = 0, from = null) {
   if (!isSeatFurniture(item)) return null;
   const a = Number(item.angle) || 0, w = Number(item.w), d = Number(item.d);
-  let lx = 0, lz = 0, localYaw = Math.PI; // chairs face local -Z; their backs are +Z.
+  let lx = 0, lz = 0, localYaw = 0; // Chairs face local -Z; their backs are +Z.
   let seatHeight = 46;
   switch (item.category) {
     case 'chair': seatHeight = Math.min(46, Number(item.h) * .5); break;
     case 'woodchair': seatHeight = 50.5; break;
     case 'foldchair': seatHeight = 53.5; break;
     case 'armchair': seatHeight = 47; break;
-    case 'sofa': seatHeight = Number(item.h) * .5; localYaw = 0; lz = d * .08; break; // back at -Z
+    case 'sofa': seatHeight = Number(item.h) * .5; localYaw = Math.PI; lz = d * .08; break; // back at -Z
     case 'daybed': seatHeight = 36; localYaw = -Math.PI / 2; lx = -w * .18; break; // back at +X
     case 'bed': case 'futon':
       seatHeight = item.category === 'bed' ? Number(item.h) * .7 : Number(item.h);
@@ -28,7 +28,9 @@ export function seatPose(item, originX = 0, originY = 0, from = null) {
   }
   const x = Number(item.x) + Math.cos(a) * lx - Math.sin(a) * lz;
   const y = Number(item.y) + Math.sin(a) * lx + Math.cos(a) * lz;
-  const yaw = localYaw - a;
+  const yaw = localYaw + a;
+  // The computed position is the seated hip point; the GLB hip sits 20 cm behind its root.
+  const rootX = x + 20 * Math.sin(yaw), rootY = y - 20 * Math.cos(yaw);
   const height = (Number(item.elev) || 0) + seatHeight;
-  return { x, y, yaw, height, seatOffset:height - 40, worldX:x-originX, worldZ:y-originY };
+  return { x:rootX, y:rootY, yaw, height, seatOffset:height - 40, worldX:rootX-originX, worldZ:rootY-originY };
 }
