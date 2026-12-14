@@ -48,6 +48,16 @@ test('stamps valid left and right prints with mirrored world transforms and fini
   assert.equal(roots[0].children[0].receiveShadow, false);
 });
 
+test('keeps raw sole coordinates so the rotated toe points toward local -Z', () => {
+  const {roots} = setup();
+  const sole = roots[0].children[1];
+  const toe = sole.geometry.shape.points.reduce((lowest, point) => point[1] < lowest[1] ? point : lowest);
+  const rotatedZ = toe[1] * Math.sin(sole.rotation.x);
+  assert.equal(sole.rotation.x, Math.PI / 2);
+  assert.equal(toe[1], -19);
+  assert.ok(rotatedZ < 0);
+});
+
 test('rejects invalid sides and any print crossing a room boundary or wall', () => {
   const {api, roots} = setup({walls:[{x0:120,y0:40,x1:120,y1:100,t:4}]});
   assert.equal(api.stamp({x:70,y:70,yaw:0,side:'dog'}), false);
