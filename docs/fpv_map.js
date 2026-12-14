@@ -73,25 +73,32 @@ export function createMiniMap({ host, M, onNavigate = () => {} }) {
     }
   }
   function contains(point, polygon) {
+    const tolerance = 15;
+    const segmentDistance = (a, b) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((point.x - a[0]) * dx + (point.y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(point.x - (a[0] + t * dx), point.y - (a[1] + t * dy));
+    }
     let inside = false;
     for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
       const [xi, yi] = polygon[i], [xj, yj] = polygon[j];
       if ((yi > point.y) !== (yj > point.y) && point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi) inside = !inside;
     }
-    return inside;
+    if (inside) return true;
+    return polygon.some((a, i) => segmentDistance(a, polygon[(i + 1) % polygon.length]) <= tolerance);
   }
   let press = null;
   svg.addEventListener('pointerdown', event => {
     if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
     const ctm = svg.getScreenCTM(); if (!ctm) return;
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY, inverse: ctm.inverse() };
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, inverse: ctm.inverse(), dragged: false };
     try { svg.setPointerCapture(event.pointerId); } catch {}
     event.stopPropagation();
   });
-  svg.addEventListener('pointermove', event => { if (press?.id === event.pointerId) event.stopPropagation(); });
+  svg.addEventListener('pointermove', event => { if (press?.id === event.pointerId) { if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 9) press.dragged = true; event.stopPropagation(); } });
   svg.addEventListener('pointerup', event => {
     const start = press; press = null;
-    if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) return;
+    if (!start || start.id !== event.pointerId || start.dragged || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) return;
     event.stopPropagation();
     const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(start.inverse);
     if (!rooms.some(room => contains(p, room.points))) return;

@@ -1,16 +1,51 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { createMiniMap } from '../docs/fpv_map.js';
 
-const source = await readFile(new URL('../docs/fpv_map.js', import.meta.url), 'utf8');
-assert.match(source, /createMiniMap\(\{ host, M, onNavigate = \(\) => \{\} \}\)/);
-assert.match(source, /getScreenCTM\(\).*inverse\(\)/s, 'screen coordinates are transformed through the SVG CTM');
-assert.match(source, /new DOMPoint\(event\.clientX, event\.clientY\)\.matrixTransform\(start\.inverse\)/);
-assert.match(source, /rooms\.some\(room => contains\(p, room\.points\)\)/, 'navigation is limited to room polygons');
-assert.match(source, /Math\.hypot\(event\.clientX - start\.x, event\.clientY - start\.y\) > 9/, 'drag threshold prevents accidental navigation');
-assert.match(source, /pointercancel.*lostpointercapture/s, 'cancelled pointers clear the gesture');
-assert.match(source, /onNavigate\(\{ x: p\.x, y: p\.y \}\)/, 'callback receives plan coordinates');
-assert.match(source, /function setRoute\(points\)/);
-assert.match(source, /return \{ update, setActive, setRoute \}/);
-assert.match(source, /route-halo/);
-assert.match(source, /route-dest/);
-console.log('Mini-map radar contract checks passed');
+class FakeNode {
+  constructor(tag = 'div') { this.tag = tag; this.attrs = {}; this.listeners = {}; this.children = []; this.classList = { values: new Set(), toggle: (name, on) => on ? this.classList.values.add(name) : this.classList.values.delete(name) }; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  removeAttribute(k) { delete this.attrs[k]; }
+  append(...nodes) { this.children.push(...nodes); }
+  addEventListener(k, fn) { (this.listeners[k] ||= []).push(fn); }
+  dispatch(k, e) { for (const fn of this.listeners[k] || []) fn(e); }
+  querySelector(selector) { return this.parts[selector]; }
+  setPointerCapture() {}
+  getScreenCTM() { return { inverse: () => ({ scale: 2, tx: -10, ty: 5 }) }; }
+}
+const root = new FakeNode();
+Object.defineProperty(root, 'innerHTML', { set() {
+  const svg = new FakeNode('svg'), button = new FakeNode('button');
+  button.setAttribute = FakeNode.prototype.setAttribute; button.attrs = {};
+  this.parts = { '.map-card': new FakeNode(), button, svg };
+} });
+globalThis.document = { documentElement: { classList: { contains: () => false } }, createElement: () => root, createElementNS: (_ns, tag) => new FakeNode(tag) };
+globalThis.matchMedia = () => ({ matches: false });
+globalThis.DOMPoint = class { constructor(x, y) { this.x=x; this.y=y; } matrixTransform(m) { return { x: this.x * m.scale + m.tx, y: this.y * m.scale + m.ty }; } };
+const host = new FakeNode();
+const navigations = [];
+const mini = createMiniMap({ host, M: { rooms: [{ points: [[0,0],[100,0],[100,100],[0,100]] }, { points: [[130,0],[230,0],[230,100],[130,100]] }], openings: [] }, onNavigate: p => navigations.push(p) });
+const svg = root.parts.svg;
+const toggle = root.parts.button;
+function event(x, y, extra = {}) { return { isPrimary:true, pointerType:'touch', pointerId:1, clientX:x, clientY:y, stopPropagation(){}, preventDefault(){ this.prevented=true; }, ...extra }; }
+function tap(x, y) { svg.dispatch('pointerdown', event(x,y)); svg.dispatch('pointerup', event(x,y)); }
+tap(20, 20); // maps to plan (30,45)
+assert.deepEqual(navigations, [{ x:30, y:45 }]);
+svg.dispatch('click', { stopPropagation(){} });
+assert.equal(navigations.length, 1, 'the synthesized click after pointerup cannot navigate twice');
+tap(115, 20); // wall/door band between room polygons, within 15 cm
+assert.equal(navigations.length, 2);
+tap(260, 20); // blank area
+assert.equal(navigations.length, 2);
+svg.dispatch('pointerdown', event(20,20)); svg.dispatch('pointermove', event(35,20)); svg.dispatch('pointermove', event(20,20)); svg.dispatch('pointerup', event(20,20));
+assert.equal(navigations.length, 2, 'once dragged past threshold, returning to origin cannot navigate');
+svg.dispatch('pointerdown', event(20,20)); svg.dispatch('pointercancel', event(20,20)); svg.dispatch('pointerup', event(20,20));
+assert.equal(navigations.length, 2, 'cancelled gesture cannot navigate');
+toggle.dispatch('click', { preventDefault(){}, stopPropagation(){} });
+assert.equal(toggle.attrs['aria-expanded'], 'false', 'button click remains keyboard operable');
+toggle.dispatch('click', { preventDefault(){}, stopPropagation(){} });
+assert.equal(toggle.attrs['aria-expanded'], 'true');
+mini.setRoute([{x:1,y:2},{x:3,y:4}]);
+assert.equal(svg.children.find(n => n.attrs.class === 'route-line').attrs.points, '1,2 3,4');
+mini.setRoute([]);
+assert.equal(svg.children.find(n => n.attrs.class === 'route-line').attrs.points, '');
+console.log('Mini-map radar interaction checks passed');
