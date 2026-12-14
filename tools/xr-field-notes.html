@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Home3D｜WebXR 現場驗收記錄</title>
+<style>
+:root{font:16px/1.5 system-ui,-apple-system,"PingFang TC",sans-serif;color:#172b35;background:#eef3f4}*{box-sizing:border-box}body{margin:0}header,main{max-width:1080px;margin:auto;padding:18px}header{padding-top:24px}h1{font-size:1.55rem;margin:0 0 4px}h2{font-size:1.15rem;margin:0 0 10px}p{margin:4px 0}.notice{color:#674b16;background:#fff4d6;border-radius:9px;padding:10px 12px;margin-top:12px}section,.meta{background:white;border:1px solid #d6e0e3;border-radius:12px;padding:14px;margin:12px 0}.meta{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:10px}label{display:block;font-weight:600;font-size:.88rem}input,textarea,select,button{font:inherit}input[type=text],textarea{width:100%;border:1px solid #bac9ce;border-radius:7px;padding:8px;color:inherit;background:white}textarea{min-height:55px;resize:vertical}.case{display:grid;grid-template-columns:minmax(230px,1fr) 165px minmax(200px,1fr);gap:10px;align-items:start;padding:10px 0;border-top:1px solid #e6ecee}.case:first-of-type{border-top:0}.case strong{display:block}.case small{display:block;color:#52666d}.case select{width:100%;border:1px solid #bac9ce;border-radius:7px;padding:8px;background:white;color:inherit}button{border:0;border-radius:8px;padding:10px 15px;background:#176b72;color:white;font-weight:700;cursor:pointer}button.secondary{background:#38515d}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #78b9eb;outline-offset:2px}.actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.status{min-height:1.5em;color:#315b40}.hint{font-size:.88rem;color:#52666d}footer{max-width:1080px;margin:auto;padding:0 18px 24px;color:#52666d}
+@media(max-width:700px){header,main{padding:12px}.meta{grid-template-columns:1fr 1fr}.case{grid-template-columns:1fr 135px}.case label.notes{grid-column:1/-1}}
+@media(orientation:landscape) and (min-width:700px){header{padding-top:14px}main{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}main>.meta,main>.actions,main>.status{grid-column:1/-1}section{margin:0 0 12px;padding:12px}.case{grid-template-columns:minmax(180px,1fr) 145px minmax(140px,.8fr);gap:8px;padding:7px 0}.case textarea{min-height:42px}}
+</style>
+</head>
+<body>
+<header><h1>WebXR 現場驗收記錄</h1><p>離線單頁工具｜結果預設為「未測」；只記實際觀察，不以模擬或自動測試代表實機通過。</p><p class="notice">iPad 預檢是一般觸控與畫面檢查；頭顯實測須另用相容頭戴裝置。尚未測試的項目會明確列為「未測」。</p></header>
+<main>
+<div class="meta">
+<label>版本<input type="text" data-meta="版本" autocomplete="off"></label>
+<label>裝置<input type="text" data-meta="裝置" autocomplete="off"></label>
+<label>瀏覽器<input type="text" data-meta="瀏覽器" autocomplete="off"></label>
+<label>日期（選填）<input type="text" data-meta="日期" placeholder="YYYY-MM-DD" autocomplete="off"></label>
+</div>
+<section><h2>iPad 非頭顯預檢</h2><p class="hint">橫向 viewport 1376×1032，網址加上 ?device=ipad13。此區不驗證頭部追蹤或控制器。</p>
+<div class="case" data-item="pad-vr"><div><strong>1. VR 入口</strong><small>出現「此裝置不支援 VR」，頁面仍可操作，未進入沉浸工作階段。</small></div><label>結果<select><option>未測</option><option>通過</option><option>未通過</option></select></label><label class="notes">備註<textarea aria-label="VR 入口備註"></textarea></label></div>
+<div class="case" data-item="pad-cardboard"><div><strong>2. 第一人稱與 Cardboard 分屏</strong><small>左右眼畫面出現；退出後 FPV 畫面與觸控 HUD 還原。</small></div><label>結果<select><option>未測</option><option>通過</option><option>未通過</option></select></label><label class="notes">備註<textarea aria-label="Cardboard 分屏備註"></textarea></label></div>
+<div class="case" data-item="pad-hud"><div><strong>3. HUD 喚醒點擊</strong><small>閒置約 3 秒隱藏後，喚醒點擊不誤觸；再次操作可用。</small></div><label>結果<select><option>未測</option><option>通過</option><option>未通過</option></select></label><label class="notes">備註<textarea aria-label="HUD 喚醒備註"></textarea></label></div>
+<div class="case" data-item="pad-exit"><div><strong>4. 退出 FPV 並重進</strong><small>回到原視角、頁面控制可用；重進與退出流程可重複。</small></div><label>結果<select><option>未測</option><option>通過</option><option>未通過</option></select></label><label class="notes">備註<textarea aria-label="FPV 退出備註"></textarea></label></div>
+</section>
+<section><h2>頭顯實測</h2><p class="hint">請使用實際頭戴裝置；每項記錄觀察結果與可重現的異常步驟。</p>
+<div class="case" data-item="xr-entry"><div><strong>1. 進入與權限</strong><small>完成裝置權限後進入；拒絕權限時一般頁面仍可操作。</small></div><label>結果<select><option>未測</option><option>通過</option><option>未通過</option></select></label><label class="notes">備註<textarea aria-label="進入與權限備註"></textarea></label></div>
+<div class="case" data-item="xr-tracking"><div><strong>2. 頭部追蹤與恢復</strong><small>轉向／位移反映追蹤；中斷後恢復且畫面可操作。</small></div><label>結果<select><option>未測</option><option>通過</option><option>未通過</option></select></label><label class="notes">備註<textarea aria-label="追蹤備註"></textarea></label></div>
+<div class="case" data-item="xr-teleport"><div><strong>3. 傳送落點</strong><small>可行地面可傳送；家具等阻擋位置不傳送。</small></div><label>結果<select><option>未測</option><option>通過</option><option>未通過</option></select></label><label class="notes">備註<textarea aria-label="傳送備註"></textarea></label></div>
+<div class="case" data-item="xr-snap"><div><strong>4. 右搖桿轉向</strong><small>snap 方向正確；持續按住不會連續重複轉向。</small></div><label>結果<select><option>未測</option><option>通過</option><option>未通過</option></select></label><label class="notes">備註<textarea aria-label="轉向備註"></textarea></label></div>
+<div class="case" data-item="xr-seat"><div><strong>5. 左手控制器與座位</strong><small>選取座位家具可入座；再次選取可站起。</small></div><label>結果<select><option>未測</option><option>通過</option><option>未通過</option></select></label><label class="notes">備註<textarea aria-label="座位備註"></textarea></label></div>
+<div class="case" data-item="xr-exit"><div><strong>6. 系統退出與復原</strong><small>退出後原頁、畫面與控制可用；手機／iPad 觸控及 FPV 入口仍可用。</small></div><label>結果<select><option>未測</option><option>通過</option><option>未通過</option></select></label><label class="notes">備註<textarea aria-label="退出復原備註"></textarea></label></div>
+</section>
+<div class="actions"><button type="button" id="save">儲存草稿</button><button type="button" class="secondary" id="load">載入草稿</button><button type="button" class="secondary" id="download">下載 Markdown 報告</button><span class="hint">本頁不會自動保存或傳送資料。</span></div><p id="status" class="status" role="status" aria-live="polite"></p>
+</main><footer>按「儲存草稿」才會嘗試存入本機；按「載入草稿」可讀回。載入會取代目前表單，若有未存輸入會先詢問。此頁不載入外部資源。</footer>
+<script>
+(()=>{'use strict';
+const key='home3d-xr-field-notes-v1';
+const $=(s,r=document)=>r.querySelector(s);
+const fields=()=>({meta:[...document.querySelectorAll('[data-meta]')].map(x=>[x.dataset.meta,x.value]),items:[...document.querySelectorAll('.case')].map(row=>({id:row.dataset.item,result:$('select',row).value,note:$('textarea',row).value}))});
+const status=(message)=>{$('#status').textContent=message};
+const hasInput=()=>[...document.querySelectorAll('[data-meta],.case select,.case textarea')].some(x=>x.value!==''&&(!x.matches('select')||x.value!=='未測'));
+const metaKeys=['版本','裝置','瀏覽器','日期'];
+const itemIds=['pad-vr','pad-cardboard','pad-hud','pad-exit','xr-entry','xr-tracking','xr-teleport','xr-snap','xr-seat','xr-exit'];
+const isText=x=>typeof x==='string'&&x.length<=5000;
+const validDraft=d=>d&&typeof d==='object'&&!Array.isArray(d)&&Array.isArray(d.meta)&&d.meta.length===metaKeys.length&&d.meta.every((p,i)=>Array.isArray(p)&&p.length===2&&p[0]===metaKeys[i]&&isText(p[1]))&&Array.isArray(d.items)&&d.items.length===itemIds.length&&d.items.every((x,i)=>x&&typeof x==='object'&&!Array.isArray(x)&&x.id===itemIds[i]&&['未測','通過','未通過'].includes(x.result)&&isText(x.note));
+$('#save').addEventListener('click',()=>{try{if(!window.localStorage)throw Error('unavailable');window.localStorage.setItem(key,JSON.stringify(fields()));status('草稿已儲存於此瀏覽器本機。')}catch(_){status('無法使用本機儲存空間；草稿未保存，請下載 Markdown 報告留存。')}});
+$('#load').addEventListener('click',()=>{let raw;try{raw=window.localStorage.getItem(key)}catch(_){status('無法讀取本機儲存空間，草稿未載入。');return}if(raw===null){status('找不到已儲存的草稿；表單未變更。');return}let draft;try{draft=JSON.parse(raw)}catch(_){status('草稿資料損壞或格式不支援；表單未變更。');return}if(!validDraft(draft)){status('草稿資料損壞或格式不支援；表單未變更。');return}if(hasInput()&&!window.confirm('載入草稿會取代目前表單內容。確定繼續？')){status('已取消載入；表單未變更。');return}for(const [label,value] of draft.meta){const input=document.querySelector(`[data-meta="${label}"]`);if(input)input.value=value}for(const item of draft.items){const row=document.querySelector(`.case[data-item="${item.id}"]`);if(row){$('select',row).value=item.result;$('textarea',row).value=item.note}}status('草稿已載入。');});
+$('#download').addEventListener('click',()=>{const d=fields();const lines=['# WebXR 現場驗收記錄','',...d.meta.map(([k,v])=>`- ${k}：${v.trim()||'（未填）'}`),'','> 未測表示尚未實際檢查，不代表通過。iPad 預檢與頭顯實測分開記錄。',''];const sections=[['iPad 非頭顯預檢',['pad-vr','pad-cardboard','pad-hud','pad-exit']],['頭顯實測',['xr-entry','xr-tracking','xr-teleport','xr-snap','xr-seat','xr-exit']]];const names=new Map([...document.querySelectorAll('.case')].map(row=>[row.dataset.item,$('strong',row).textContent]));for(const [title,ids] of sections){lines.push(`## ${title}`,'');for(const id of ids){const item=d.items.find(x=>x.id===id);lines.push(`- ${names.get(id)}｜**${item.result}**${item.note.trim()?`｜備註：${item.note.trim()}`:''}`)}lines.push('')}const blob=new Blob([lines.join('\n')],{type:'text/markdown;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='home3d-xr-field-notes.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);status('Markdown 報告已產生並下載。');});
+})();
+</script>
+</body></html>
