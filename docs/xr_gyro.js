@@ -10,7 +10,14 @@ export function createXRGyro({host, onLook, THREE = globalThis.THREE}) {
   button.setAttribute('aria-pressed', 'false');
   const style = document.createElement('style');
   style.textContent = `.fpv-gyro-toggle{position:absolute;z-index:35;right:14px;top:108px;pointer-events:auto;border:1px solid #ffffff55;border-radius:999px;background:#101820dd;color:white;padding:10px 14px;min-height:42px;font:600 13px system-ui,sans-serif;backdrop-filter:blur(12px);touch-action:manipulation}.fpv-gyro-toggle[aria-pressed="true"]{background:#176b58ed}@media(max-width:699px){.fpv-gyro-toggle{right:12px;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);padding:9px 11px;font-size:12px}}`;
-  host.append(style, button);
+  const help = document.createElement('div');
+  help.className = 'fpv-gyro-help'; help.hidden = true; help.setAttribute('role', 'status');
+  help.textContent = 'iPhone／iPad 記住了「不允許」。解法：完全關閉 Safari（或主畫面 App）再重開，回到這裡點「📱 轉動看四周」並選「允許」。仍不行：設定 › App › Safari › 進階 › 網站資料，刪除 github.io 後再試。';
+  help.style.cssText = 'position:absolute;z-index:36;right:max(12px,env(safe-area-inset-right));top:calc(max(52px,env(safe-area-inset-top) + 40px) + 56px);max-width:min(340px,80vw);padding:10px 12px;border-radius:12px;background:#101820ee;color:#fff;font:14px/1.45 system-ui,sans-serif;pointer-events:auto';
+  help.addEventListener('click', () => { help.hidden = true; });
+  let helpTimer = 0;
+  const showHelp = () => { help.hidden = false; clearTimeout(helpTimer); helpTimer = setTimeout(() => { help.hidden = true; }, 15000); };
+  host.append(style, button, help);
   let enabled = false, pending = false, generation = 0, last = null, base = null, lastSignal = 0, output = null, lastYaw = null;
   let smoothYaw = null, smoothPitch = null, timer = 0;
   const screenRotation = () => (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
@@ -21,6 +28,7 @@ export function createXRGyro({host, onLook, THREE = globalThis.THREE}) {
     screen.orientation?.removeEventListener?.('change', orientationChanged);
     button.setAttribute('aria-pressed', 'false');
     button.textContent = message || '📱 轉動看四周';
+    if (message === '方向感測權限遭拒') { button.textContent = '方向感測被拒・點看解法'; showHelp(); } else if (!message) help.hidden = true;
   };
   function orientationChanged() {
     // Rebase after rotation so the current view remains continuous.
@@ -79,5 +87,5 @@ export function createXRGyro({host, onLook, THREE = globalThis.THREE}) {
     }).catch(() => { if (request === generation) { pending = false; stop('方向感測權限遭拒'); } });
   }
   button.addEventListener('click', () => enabled ? stop() : enable());
-  return {setActive(active) { button.hidden = !active; if (!active) stop(); }, stop, destroy() { stop(); button.remove(); style.remove(); }};
+  return {setActive(active) { button.hidden = !active; if (!active) { stop(); help.hidden = true; } }, stop, destroy() { stop(); clearTimeout(helpTimer); button.remove(); help.remove(); style.remove(); }};
 }
