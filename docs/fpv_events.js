@@ -4,7 +4,7 @@ const angleTo = (from, to) => Math.atan2(to.x - from.x, from.y - to.y);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export function createEvents({ host, M, getDogBrain, nav, onPose, onManual }) {
-  let active = false, crouched = false, mode = null, targetYaw = 0, targetPitch = 0;
+  let active = false, crouched = false, mode = null, targetYaw = 0, targetPitch = 0, previousPose = null;
   let yaw = 0, pitch = 0, orbit = 0, chased = new Set();
   const root = document.createElement('div');
   root.className = 'fpv-events';
@@ -39,13 +39,24 @@ export function createEvents({ host, M, getDogBrain, nav, onPose, onManual }) {
     const tv = point && nearest(point, tvs(), f => f), win = point && nearest(point, windows(), windowPoint);
     tvButton.hidden = !active || !tv || tv.distance > 240;
     windowButton.hidden = !active || !win || win.distance > 240;
+    tvButton.textContent = mode === 'tv' ? '↩　離開電視視角' : '📺　坐下看電視';
+    windowButton.textContent = mode === 'window' ? '↩　離開窗景視角' : '🌿　看看窗景';
   }
-  function manual() { mode = null; }
+  function manual(pose) {
+    mode = null; previousPose = null;
+    if (pose) { yaw = pose.yaw; pitch = targetPitch = pose.pitch; }
+  }
   function setMode(name, point) {
-    if (mode === name) { manual(); return; }
+    if (mode === name) {
+      mode = null;
+      if (previousPose) { yaw = previousPose.yaw; pitch = targetPitch = previousPose.pitch; onPose?.(previousPose); }
+      previousPose = null;
+      return;
+    }
     const candidate = name === 'tv' ? nearest(point, tvs(), f => f) : nearest(point, windows(), windowPoint);
     if (!candidate || candidate.distance > 240) return;
     onManual?.();
+    if (!mode) previousPose = { yaw, pitch };
     mode = name;
     if (name === 'tv') { crouched = true; posture.textContent = '↥ 站起　C'; }
     const destination = name === 'tv' ? candidate.point : candidate.point;
