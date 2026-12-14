@@ -102,3 +102,5 @@ html.home3d-wide body.fpv-active .home3d-furniture-heading { display:none!import
 @media (min-width:1100px) {
   html.home3d-wide .home3d-wide-controls { justify-content:flex-start; }
 }
+html.home3d-wide .home3d-more-popup > label { display:flex; align-items:center; gap:6px; white-space:nowrap; padding:0; min-width:0; }
+html.home3d-wide .home3d-more-popup > label > select { flex:1 1 0; width:0; min-width:0; box-sizing:border-box; }
