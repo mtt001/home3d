@@ -100,68 +100,80 @@ export function makeDogRig(THREE, item = {}) {
     ellipsoid(head,`shaggy-beard-tuft-${side}-${i}`,furMat,[length*(.095+i*.035),h*(-.018-i*.012),side*w*(.11+i*.025)],[length*.035,h*.03,w*.035],white,white);
   }
   if(isSara) {
-    ellipsoid(head,'brown-left-face',furMat,[length*.035,h*.125,-w*.23],[length*.10,h*.118,w*.075],tan,darkTan);
-    ellipsoid(head,'brown-right-face',furMat,[length*.035,h*.125,w*.23],[length*.10,h*.118,w*.075],tan,darkTan);
-    ellipsoid(head,'white-blaze',furMat,[length*.115,h*.13,0],[length*.11,h*.12,w*.085],white,white);
+    ellipsoid(head,'brown-left-face',furMat,[length*.092,h*.134,-w*.17],[length*.071,h*.126,w*.11],tan,darkTan);
+    ellipsoid(head,'brown-right-face',furMat,[length*.092,h*.134,w*.17],[length*.071,h*.126,w*.11],tan,darkTan);
   } else {
-    ellipsoid(head,'maggie-single-eye-tan-patch',furMat,[length*.04,h*.125,-w*.23],[length*.095,h*.12,w*.065],tan,0xdcc5a4);
+    ellipsoid(head,'maggie-single-eye-tan-patch',furMat,[length*.092,h*.134,-w*.17],[length*.071,h*.126,w*.11],tan,0xdcc5a4);
   }
-  // Thick triangular pinnae fold forward and droop from the skull.
+  // Closed, plump pinnae hang from the cranium and taper into darker tips.
   for(const side of [-1,1]) {
-    const earGeometry=new THREE.BufferGeometry();
-    const ex=-length*.015, ey=h*.15, ez=side*w*.265;
-    const points=[ex,ey,ez, ex-length*.16,ey-h*.015,ez+side*w*.025, ex-length*.13,ey-h*.22,ez+side*w*.08];
-    earGeometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
-    const earColor=new THREE.Color(isSara?tan:0xd9bc99), earColors=[];
-    for(let i=0;i<3;i++) earColors.push(earColor.r,earColor.g,earColor.b);
-    earGeometry.setAttribute('color',new THREE.Float32BufferAttribute(earColors,3));
-    earGeometry.setIndex(side>0?[0,1,2]:[0,2,1]); earGeometry.computeVertexNormals();
-    furMesh(head,`folded-triangle-ear-${side}`,earGeometry).material=furMat;
-    // Eyes sit high on the muzzle-facing plane with visible wet catchlights.
-    ellipsoid(head,`glossy-eye-${side}`,detailMat,[length*.08,h*.14,side*w*.276],[w*.052,w*.054,w*.04],0x181614,0x181614);
-    ellipsoid(head,`eye-white-catchlight-${side}`,furMat,[length*.092,h*.163,side*w*.31],[w*.019,w*.02,w*.014],0xffffff,0xffffff);
+    const earGeometry=new THREE.BufferGeometry(), earVerts=[], earColors=[], earIndices=[];
+    const earRings=[[-.028,.243,.17,.01,.012],[-.028,.23,.20,.065,.062],[-.025,.195,.269,.081,.072],[-.014,.133,.31,.068,.055],[.012,.064,.335,.042,.044],[.03,.032,.34,.008,.008]], radial=10;
+    const baseColor=new THREE.Color(isSara?tan:0xd9bc99), tipColor=new THREE.Color(darkTan);
+    for(let j=0;j<earRings.length;j++) {
+      const [xc,yc,zc,xr,zr]=earRings[j], color=baseColor.clone().lerp(tipColor,j/(earRings.length-1));
+      for(let i=0;i<radial;i++) {
+        const a=i/radial*Math.PI*2;
+        earVerts.push(length*(xc+xr*Math.cos(a)),h*yc,side*w*(zc+zr*Math.sin(a)));
+        earColors.push(color.r,color.g,color.b);
+        if(j<earRings.length-1) { const k=j*radial+i, n=j*radial+(i+1)%radial, m=(j+1)*radial+i, q=(j+1)*radial+(i+1)%radial; earIndices.push(k,n,m,n,q,m); }
+      }
+    }
+    for(let i=1;i<radial-1;i++) earIndices.push(0,side>0?i+1:i,side>0?i:i+1);
+    const end=(earRings.length-1)*radial;
+    for(let i=1;i<radial-1;i++) earIndices.push(end,end+(side>0?i:i+1),end+(side>0?i+1:i));
+    if(side<0) for(let i=0;i<earIndices.length;i+=3) [earIndices[i+1],earIndices[i+2]]=[earIndices[i+2],earIndices[i+1]];
+    earGeometry.setAttribute('position',new THREE.Float32BufferAttribute(earVerts,3)); earGeometry.setAttribute('color',new THREE.Float32BufferAttribute(earColors,3));
+    earGeometry.setIndex(earIndices); earGeometry.computeVertexNormals();
+    furMesh(head,`plump-drooping-ear-${side}`,earGeometry);
+  }
+  for(const side of [-1,1]) {
+    ellipsoid(head,`glossy-eye-${side}`,detailMat,[length*.147,h*.13,side*w*.171],[w*.055,w*.055,w*.055],0x181614,0x181614);
+    ellipsoid(head,`eye-white-catchlight-${side}`,furMat,[length*.164,h*.147,side*w*.184],[w*.016,w*.016,w*.016],0xffffff,0xffffff);
   }
   ellipsoid(head,'soft-black-nose',detailMat,[length*.195,h*.035,0],[w*.066,h*.052,w*.095],0x171512,0x171512);
-  // Nose bridge seam and mouth corners use very small dark details.
-  ellipsoid(head,'mouth-line',detailMat,[length*.155,-h*.012,0],[length*.045,h*.008,w*.012],0x312522,0x312522);
-  ellipsoid(head,'visible-pink-tongue',furMat,[length*.14,-h*.048,0],[length*.035,h*.032,w*.045],0xe8879a,0xc85a73);
-  for(const side of [-1,1]) ellipsoid(head,`mouth-corner-${side}`,detailMat,[length*.13,-h*.016,side*w*.07],[w*.016,h*.012,w*.012],0x312522,0x312522);
+  // Dark curved smile sits on the exposed underside of the muzzle, beside the tongue.
+  const smileMat=detailMat;
+  for(const side of [-1,1]) {
+    const smile=new THREE.CatmullRomCurve3([[length*.16,-h*.034,side*w*.035],[length*.155,-h*.052,side*w*.075],[length*.13,-h*.047,side*w*.11]].map(p=>new THREE.Vector3(...p)));
+    const mesh=new THREE.Mesh(new THREE.TubeGeometry(smile,5,w*.008,5,false),smileMat); mesh.name=`curved-smile-${side}`; head.add(mesh);
+  }
+  ellipsoid(head,'visible-pink-tongue',furMat,[length*.14,-h*.065,0],[length*.035,h*.032,w*.045],0xe8879a,0xc85a73);
 
   // Tapered, curved tube tail is articulated by the named tail group.
   const tail=new THREE.Group(); tail.name='tail'; tail.position.set(-length*.34,h*.58,0); body.add(tail);
   function tailTube(points,radius,name) {
     const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
-    const geometry=new THREE.TubeGeometry(curve,10,radius,6,false);
+    const geometry=new THREE.TubeGeometry(curve,10,radius,6,false), frames=curve.computeFrenetFrames(10,false);
     const position=geometry.attributes.position;
-    for(let i=0;i<position.count;i++) { const t=Math.floor(i/7)/10; const scale=1-t*.82; position.setXYZ(i,position.getX(i)*scale,position.getY(i)*scale,position.getZ(i)*scale); }
-    geometry.computeVertexNormals(); furMesh(tail,name,geometry);
+    const colors=[];
+    for(let i=0;i<position.count;i++) {
+      const ring=Math.floor(i/7), t=ring/10, center=curve.getPointAt(t), angle=(i%7)/6*Math.PI*2;
+      const delta=new THREE.Vector3().addScaledVector(frames.normals[ring],Math.cos(angle)).addScaledVector(frames.binormals[ring],Math.sin(angle)).multiplyScalar(radius*(1-.72*t));
+      position.setXYZ(i,center.x+delta.x,center.y+delta.y,center.z+delta.z); colors.push(1,1,1);
+    }
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3)); geometry.computeVertexNormals(); furMesh(tail,name,geometry);
   }
-  tailTube([[0,0,0],[-length*.025,h*.08,0],[-length*.04,h*.18,isSara?w*.025:0],[-length*.015,h*.27,isSara?w*.035:0]],w*.065,'curved-white-tail');
+  tailTube([[0,0,0],[-length*.025,h*.12,0],[-length*.04,h*.29,isSara?w*.025:0],[length*.015,h*.44,isSara?w*.035:0]],w*.065,'curved-white-tail');
   if(!isSara) ellipsoid(tail,'full-tail-puff',furMat,[-length*.025,h*.17,0],[w*.075,h*.12,w*.075],white,white);
   else ellipsoid(tail,'tiny-tan-tail-base',furMat,[-length*.012,h*.025,0],[w*.06,h*.04,w*.055],tan,tan);
 
-  // Flat harness ribbons follow the shoulder and chest. No oversized torus.
+  // A close webbing loop follows the lofted ribcage, with narrow colored edge bands.
   const straps=new THREE.Group(); straps.name='close-fitting-harness'; body.add(straps);
-  const ribbon=(name,a,b,width,depth) => {
-    const d=new THREE.Vector3().subVectors(new THREE.Vector3(...b),new THREE.Vector3(...a));
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,d.length(),depth),strapMat); mesh.name=name;
-    mesh.position.copy(new THREE.Vector3(...a).add(new THREE.Vector3(...b)).multiplyScalar(.5));
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); mesh.castShadow=true; straps.add(mesh); return mesh;
+  const cx=length*.082, bandWidth=3, loftY=h*.52, ry=h*.29, rz=w*.30, offset=.45, segments=24;
+  const makeBand=(name,xCenter,width,material,extraOffset=offset)=>{
+    const p=[], ix=[];
+    for(let edge=0;edge<2;edge++) for(let i=0;i<segments;i++) {
+      const a=i/segments*Math.PI*2, y=loftY+(ry+extraOffset)*Math.cos(a), z=(rz+extraOffset)*Math.sin(a);
+      p.push(xCenter+(edge?width/2:-width/2),y,z);
+    }
+    for(let i=0;i<segments;i++) { const n=(i+1)%segments; ix.push(i,n,segments+i,n,segments+n,segments+i); }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); g.setIndex(ix); g.computeVertexNormals();
+    const mesh=new THREE.Mesh(g,material); mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh);
   };
-  const cx=length*.145, shoulderZ=w*.245;
-  ribbon('dorsal-webbing',[cx,h*.79,0],[cx-length*.035,h*.805,0],w*.105,1.5);
-  // Slim side straps and chest yoke, one pair each side.
-  for(const side of [-1,1]) {
-    ribbon(`side-webbing-${side}`,[cx,h*.78,side*w*.08],[cx+length*.015,h*.43,side*shoulderZ],w*.075,1.35);
-    ribbon(`chest-webbing-${side}`,[cx+length*.015,h*.43,side*shoulderZ],[cx+length*.055,h*.47,0],w*.07,1.35);
-  }
-  ellipsoid(straps,'small-back-buckle',strapMat,[cx-length*.005,h*.816,0],[w*.07,1.15,w*.052],harnessColor,harnessColor);
-  // Ribbons sit just beyond the body profile so each side is visible.
-  for(const side of [-1,1]) {
-    ribbon(`outer-side-strap-${side}`,[cx,h*.79,side*w*.29],[cx-length*.015,h*.43,side*w*.285],w*.08,1.8);
-    const trim=new THREE.Mesh(new THREE.BoxGeometry(w*.035,h*.31,1.9),trimMat); trim.name=`harness-trim-${side}`;
-    trim.position.set(cx-length*.005,h*.61,side*w*.301); straps.add(trim);
-  }
+  makeBand('ribcage-ellipse-webbing',cx,bandWidth,strapMat);
+  makeBand('harness-colored-edge',cx-bandWidth/2+.55,1.1,trimMat,offset+.15);
+  ellipsoid(straps,'small-back-buckle',strapMat,[cx,h*.52+ry+offset,0],[w*.07,1.15,w*.052],harnessColor,harnessColor);
 
   // Merge static meshes sharing a material inside each articulated segment.
   // This preserves independent hips, knees, head and tail while keeping calls low.
