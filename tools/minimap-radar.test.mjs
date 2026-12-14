@@ -13,19 +13,24 @@ class FakeNode {
   getScreenCTM() { return { inverse: () => ({ scale: 2, tx: -10, ty: 5 }) }; }
 }
 const root = new FakeNode();
-Object.defineProperty(root, 'innerHTML', { set() {
+let embeddedStyle = '';
+Object.defineProperty(root, 'innerHTML', { set(value) { embeddedStyle = value;
   const svg = new FakeNode('svg'), button = new FakeNode('button');
   button.setAttribute = FakeNode.prototype.setAttribute; button.attrs = {};
   this.parts = { '.map-card': new FakeNode(), button, svg };
 } });
 globalThis.document = { documentElement: { classList: { contains: () => false } }, createElement: () => root, createElementNS: (_ns, tag) => new FakeNode(tag) };
-globalThis.matchMedia = () => ({ matches: false });
+globalThis.matchMedia = () => ({ matches: true });
 globalThis.DOMPoint = class { constructor(x, y) { this.x=x; this.y=y; } matrixTransform(m) { return { x: this.x * m.scale + m.tx, y: this.y * m.scale + m.ty }; } };
 const host = new FakeNode();
 const navigations = [];
 const mini = createMiniMap({ host, M: { rooms: [{ points: [[0,0],[100,0],[100,100],[0,100]] }, { points: [[130,0],[230,0],[230,100],[130,100]] }], openings: [] }, onNavigate: p => navigations.push(p) });
 const svg = root.parts.svg;
 const toggle = root.parts.button;
+assert.ok(root.classList.values.has('radar'), 'coarse pointer receives the circular radar class');
+assert.match(embeddedStyle, /\.fpv-mini-map\.radar \.head\{[^}]*justify-content:center/);
+assert.match(embeddedStyle, /\.fpv-mini-map\.radar \.head \.title[^}]*display:none/);
+assert.match(embeddedStyle, /\.fpv-mini-map\.radar\.collapsed \.head button\{top:11px/);
 function event(x, y, extra = {}) { return { isPrimary:true, pointerType:'touch', pointerId:1, clientX:x, clientY:y, stopPropagation(){}, preventDefault(){ this.prevented=true; }, ...extra }; }
 function tap(x, y) { svg.dispatch('pointerdown', event(x,y)); svg.dispatch('pointerup', event(x,y)); }
 tap(20, 20); // maps to plan (30,45)
@@ -40,10 +45,13 @@ svg.dispatch('pointerdown', event(20,20)); svg.dispatch('pointermove', event(35,
 assert.equal(navigations.length, 2, 'once dragged past threshold, returning to origin cannot navigate');
 svg.dispatch('pointerdown', event(20,20)); svg.dispatch('pointercancel', event(20,20)); svg.dispatch('pointerup', event(20,20));
 assert.equal(navigations.length, 2, 'cancelled gesture cannot navigate');
-toggle.dispatch('click', { preventDefault(){}, stopPropagation(){} });
-assert.equal(toggle.attrs['aria-expanded'], 'false', 'button click remains keyboard operable');
-toggle.dispatch('click', { preventDefault(){}, stopPropagation(){} });
-assert.equal(toggle.attrs['aria-expanded'], 'true');
+toggle.dispatch('pointerdown', { isPrimary:true, pointerId:2, stopPropagation(){} });
+toggle.dispatch('pointerup', { pointerId:2, preventDefault(){}, stopPropagation(){} });
+assert.equal(toggle.attrs['aria-expanded'], 'false', 'pointerup toggles the radar closed');
+toggle.dispatch('click', { detail:1, preventDefault(){}, stopPropagation(){} });
+assert.equal(toggle.attrs['aria-expanded'], 'false', 'the synthesized pointer click is deduplicated');
+toggle.dispatch('click', { detail:0, preventDefault(){}, stopPropagation(){} });
+assert.equal(toggle.attrs['aria-expanded'], 'true', 'keyboard click remains operable');
 mini.setRoute([{x:1,y:2},{x:3,y:4}]);
 assert.equal(svg.children.find(n => n.attrs.class === 'route-line').attrs.points, '1,2 3,4');
 mini.setRoute([]);
