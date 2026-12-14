@@ -226,6 +226,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const length = Math.hypot(forward, right);
     let walking = false;
     if (length > 0) {
+      autoSeat = null; route = []; if (marker) marker.visible = false;
       const f = forward / Math.max(1, length), r = right / Math.max(1, length);
       const distance = 150 * Math.min(0.1, Math.max(0, dt));
       const dx = (Math.sin(yaw) * f + Math.cos(yaw) * r) * distance;
@@ -241,6 +242,17 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         else { point = {x:point.x + dx / d * remaining, y:point.y + dy / d * remaining}; remaining = 0; }
       }
       if (!route.length && marker) marker.visible = false;
+    }
+    if (!length && autoSeat && route.length) {
+      let lookX = point.x, lookY = point.y, lookAhead = 24;
+      for (const next of route) {
+        const dx = next.x - lookX, dy = next.y - lookY, distance = Math.hypot(dx, dy);
+        if (distance >= lookAhead) { lookX += dx / distance * lookAhead; lookY += dy / distance * lookAhead; break; }
+        lookX = next.x; lookY = next.y; lookAhead -= distance;
+      }
+      const targetYaw = Math.atan2(lookX - point.x, point.y - lookY);
+      const yawDelta = Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw));
+      yaw += yawDelta * (1 - Math.exp(-Math.max(0, dt) * 8));
     }
     const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
     events.update(point, yaw, dt);
