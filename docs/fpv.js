@@ -82,7 +82,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       pitch = clamp(pitch + deltaPitch, -Math.PI * 0.42, Math.PI * 0.42);
       events.manual({yaw, pitch});
     },
-    onTap:(x, y) => { guide.cancel(); route = []; autoSeat = null; if (marker) marker.visible = false; events.manual(); moveToScreen(x, y); },
+    onTap:(x, y) => { if (cardboard?.isActive()) return; guide.cancel(); route = []; autoSeat = null; if (marker) marker.visible = false; events.manual(); moveToScreen(x, y); },
     onManual:() => { guide.cancel(); route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; },
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
@@ -164,6 +164,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     toon:() => document.getElementById('btoon')?.click()
   })});
   let mode2EyeOffset = 0;
+  let cardboard = null;
 
   function moveToScreen(x, y) {
     const rect = canvas.getBoundingClientRect();
@@ -282,6 +283,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       aim();
       camera.position.set(point.x - cx, 160, point.y - cy);
       onActiveChange(true);
+      cardboard?.refresh();
       return requestTouchFullscreen() && active;
     }
     const wasFullscreen = fullscreenElement() === host;
@@ -290,6 +292,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     fullscreenRequested = fullscreenEntered = false;
     active = false; targetName = ''; targetRefresh = 0; guide.setActive(false); input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); hud.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
+    cardboard?.setActive(false); cardboard?.refresh();
     host.classList.remove('fpv-stage-touch-fullscreen'); mobileStageStyle.remove();
     if (wasFullscreen) exitFullscreen();
     avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
@@ -410,5 +413,5 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
     avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:false,crouched:false,seated:false,seatOffset:0,dogs,cx,cy,visible:true,dt});
   }
-  return {get active() { return active; }, setActive, update, refresh:() => nav.refresh(), restoreOcclusion, setDisplayAvatar, get displayAvatar() { return displayAvatar; }};
+  return {get active() { return active; }, setActive, update, refresh:() => nav.refresh(), restoreOcclusion, setDisplayAvatar, setCardboard(module) { cardboard = module; cardboard?.refresh(); }, get displayAvatar() { return displayAvatar; }};
 }
