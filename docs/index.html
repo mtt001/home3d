@@ -114,9 +114,13 @@
   .layout-slot-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
   .layout-slot-actions button, .layout-slots-close { min-height:44px; padding:8px 11px; border:1px solid #d3dce8; border-radius:10px; background:#fff; color:#29415f; font:inherit; font-weight:600; font-size:13px; touch-action:manipulation; }
   .layout-slot-actions .primary { border-color:#2f6fde; background:#2f6fde; color:#fff; }
+  .layout-slot-compare { grid-column:1/-1; min-width:0; }
+  .layout-slot-compare-toggle { min-height:40px; max-width:100%; padding:7px 10px; border:1px solid #d3dce8; border-radius:10px; background:#fff; color:#29415f; font:inherit; font-size:13px; text-align:left; overflow-wrap:anywhere; touch-action:manipulation; }
+  .layout-slot-diff { margin:8px 0 0; padding:9px 12px 9px 30px; border-radius:10px; background:#f1f5fa; color:#35465e; font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+  .layout-slot-diff li+li { margin-top:3px; }
   .layout-slots-status { min-height:20px; margin:10px 0 0!important; color:#9b3b2b!important; }
   .layout-slots-footer { display:flex; justify-content:flex-end; margin-top:8px; }
-  @media(max-width:400px) { .layout-slot { grid-template-columns:minmax(0,1fr); } .layout-slot-actions { justify-content:flex-start; } }
+  @media(max-width:600px) { #layoutSlotsDialog { width:92vw; max-width:480px; } .layout-slots-card { padding:16px; } .layout-slot { grid-template-columns:minmax(0,1fr); } .layout-slot-actions { justify-content:flex-start; } .layout-slot-compare { grid-column:1; } }
   .seltools { position:absolute; left:50%; transform:translateX(-50%); top:10px; display:flex; width:max-content; max-width:min(478px,calc(100% - 300px)); box-sizing:border-box; justify-content:center; gap:5px; align-items:center;
     flex-wrap:wrap; background:#ffffffee; border-radius:14px; padding:6px 8px; box-shadow:0 2px 8px #0003; font-size:14px; }
   .seltools[hidden] { display:none; }
@@ -484,6 +488,7 @@ import {FCOL} from './furniture_categories.js';
 import {crossedDragThreshold, nudgePosition} from './furniture_nudge.js';
 import {createFurnitureHistory, furnitureHistoryShortcut} from './furniture_history.js';
 import {createLayoutSlotStore, validateFurniture} from './layout_slots.js';
+import {compareFurniture} from './layout_compare.js';
 import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
 import {makeLivingAC} from './living_ac.js?v=ac2';
 import {makeLivingBeam} from './living_beam.js';
@@ -1651,12 +1656,31 @@ function renderLayoutSlots() {
       if (overwriteSlot === index) { button('再確認覆寫', 'overwrite-confirm', true); button('取消', 'overwrite-cancel'); }
       else button('覆寫', 'overwrite');
     } else button('存入目前配置', 'save', true);
-    row.append(info, actions); layoutSlotsList.append(row);
+    row.append(info, actions);
+    if (slot) {
+      const comparison = document.createElement('div'); comparison.className='layout-slot-compare';
+      const differences = compareFurniture(items, slot.furniture);
+      const toggle = document.createElement('button'); toggle.type='button'; toggle.className='layout-slot-compare-toggle';
+      toggle.dataset.slotAction='compare'; toggle.dataset.slotIndex=String(index); toggle.setAttribute('aria-expanded','false');
+      toggle.textContent = differences.length ? `查看 ${differences.length} 件差異` : '與目前相同';
+      comparison.append(toggle);
+      if (differences.length) {
+        const list = document.createElement('ul'); list.className='layout-slot-diff'; list.hidden=true;
+        for (const difference of differences) {
+          const entry = document.createElement('li');
+          entry.textContent = `${difference.name}：${difference.details.join('、')}`;
+          list.append(entry);
+        }
+        comparison.append(list);
+      }
+      row.append(comparison);
+    }
+    layoutSlotsList.append(row);
   });
 }
 document.getElementById('fLayoutSlots').addEventListener('click', () => {
   overwriteSlot = null; layoutSlotsStatus.textContent = ''; layoutSlotsName.value = '';
-  try { layoutSlots = layoutSlotStore.read(); renderLayoutSlots(); layoutSlotsDialog.showModal(); }
+  try { layoutSlots = layoutSlotStore.read(); renderLayoutSlots(); layoutSlotsDialog.showModal(); document.getElementById('layoutSlotsClose').focus({preventScroll:true}); }
   catch (error) { toast(`讀取試擺方案失敗：${error.message || '本機儲存無法使用'}`); }
 });
 document.getElementById('layoutSlotsClose').addEventListener('click', () => layoutSlotsDialog.close());
@@ -1666,6 +1690,11 @@ layoutSlotsList.addEventListener('click', event => {
   const button = event.target.closest('button[data-slot-action]'); if (!button) return;
   const index = Number(button.dataset.slotIndex), action = button.dataset.slotAction, slot = layoutSlots[index];
   try {
+    if (action === 'compare' && slot) {
+      const list = button.parentElement.querySelector('.layout-slot-diff');
+      if (list) { list.hidden = !list.hidden; button.setAttribute('aria-expanded', String(!list.hidden)); }
+      return;
+    }
     if (action === 'overwrite') {
       overwriteSlot = index; layoutSlotsStatus.textContent = `再次確認後，才會以目前配置取代「${slot.name}」。`;
       renderLayoutSlots(); return;
