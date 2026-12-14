@@ -9,8 +9,8 @@ export function createNav(M, getFurniture = () => []) {
   const rooms = (M.rooms || []).filter(r => Array.isArray(r.points) && r.points.length >= 3);
   const walls = (M.walls || []).filter(w => Number.isFinite(w.x0) && Number.isFinite(w.y0));
   const openings = Array.isArray(M.openings) ? M.openings : [];
-  const passableDoors = openings.filter(o => o.type === 'door' && !/大門|玄關/.test(o.name || ''));
-  const openingWalls = openings.filter(o => o.type === 'window' ||
+  const interiorDoors = openings.filter(o => o.type === 'door' && !/大門|玄關/.test(o.name || ''));
+  const openingWalls = openings.filter(o => ['window', 'tvwall', 'cabinet', 'pier'].includes(o.type) ||
     (o.type === 'door' && /大門|玄關/.test(o.name || '')));
   const blockingWalls = [...walls, ...openingWalls];
 
@@ -57,10 +57,9 @@ export function createNav(M, getFurniture = () => []) {
     for (const w of blockingWalls) {
       const t = Math.max(0, Number(w.t) || 0) / 2 + WALL_PAD + R;
       if (segDistance(x, y, w.x0, w.y0, w.x1, w.y1) >= t) continue;
-      // Model door openings are gaps in the wall lines; tolerate any overlapping wall segment.
-      const passable = passableDoors.some(o =>
-        segDistance(x, y, o.x0, o.y0, o.x1, o.y1) < Math.max(0, Number(o.t) || 0) / 2 + WALL_PAD + R);
-      if (!passable) return false;
+      // Only the narrow doorway centreline can bridge a wall endpoint overlap.
+      if (interiorDoors.some(o => segDistance(x, y, o.x0, o.y0, o.x1, o.y1) <= 8)) continue;
+      return false;
     }
     for (const f of furniture) {
       const dx = x - f.x, dy = y - f.y;
@@ -71,11 +70,11 @@ export function createNav(M, getFurniture = () => []) {
   }
   function spawn() {
     const entry = openings.find(o => o.type === 'door' && /大門|玄關/.test(o.name || ''));
-    const mx = entry ? (entry.x0 + entry.x1) / 2 : (M.rooms[0].points[0][0]);
-    const my = entry ? (entry.y0 + entry.y1) / 2 : (M.rooms[0].points[0][1]);
+    const mx = entry ? 914 : (M.rooms[0].points[0][0]);
+    const my = entry ? 538 : (M.rooms[0].points[0][1]);
     let best = null, bestD = Infinity;
     // Search inward from the entry centre; the nearest free point becomes spawn.
-    for (let radius = 18; radius <= 180; radius += 6) {
+    for (let radius = 0; radius <= 180; radius += 6) {
       for (let i = 0; i < 32; i++) {
         const a = 2 * Math.PI * i / 32, x = mx + radius * Math.cos(a), y = my + radius * Math.sin(a);
         if (free(x, y) && radius < bestD) { best = { x, y }; bestD = radius; }

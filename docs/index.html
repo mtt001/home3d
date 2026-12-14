@@ -1774,6 +1774,7 @@ const fpv = createFPV({THREE, M, cx, cy, camera, controls, canvas, host:document
     }
   }});
 document.getElementById('bfpv').onclick = () => {
+  if (drag) { toast('請先完成家具拖曳'); return; }
   if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
   fpv.setActive(!fpv.active);
 };
