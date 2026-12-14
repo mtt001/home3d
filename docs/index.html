@@ -124,6 +124,7 @@
         <button id="bstreetShops" title="店面 1F 視角">店面</button>
         <button id="btv" title="暫停電視節目" aria-label="暫停電視節目" aria-pressed="true">⏸</button>
         <button id="bdogs" class="on" title="關閉狗狗活動" aria-label="狗狗活動" aria-pressed="true">🐕 活動</button>
+        <button id="btoon" type="button" aria-pressed="false" title="開啟動畫風">🎨 動畫風</button>
         <button id="bfs" title="全螢幕">⛶</button>
       </div>
       <button id="bfpv" title="從入口進入第一人稱走動">👁 第一人稱</button>
@@ -203,6 +204,7 @@ import {makeLivingBeam} from './living_beam.js';
 import {buildGarden} from './garden.js';
 import {buildLowerFloors} from './lower_floors.js';
 import {buildOffice} from './office.js';
+import { createToonMode } from './toon.js';
 import {buildTrees} from './trees.js';
 import {buildSite} from './site.js';
 import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from './r1_door.js';
@@ -245,6 +247,7 @@ const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#c8d7e4');
+const toonMode = createToonMode(THREE, scene, document.getElementById('btoon'));
 const camera = new THREE.PerspectiveCamera(45, 1, 10, 30000);
 const controls = new OrbitControls(camera, canvas);
 globalThis.__view = {camera, controls, cx, cy};   // debug / screenshot hook
@@ -1211,8 +1214,8 @@ function buildAll() {
   for (const g of groups.values()) furnRoot.remove(g);
   groups.clear();
   dogRigs.clear();
-  for (const f of items) { const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); }
-  rebuildDogBrain();
+  for (const f of items) { const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; if (f.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); }
+  rebuildDogBrain(); toonMode.applyTree(furnRoot);
   refresh();
 }
 const furnList = document.getElementById('furnList'), furnAll = document.getElementById('furnAll');
@@ -1245,7 +1248,7 @@ function addItem(tpl) {
   const k = items.filter(f => !f.source).length % 5;
   const f = {...tpl, id:'new-'+(nextId++), x:Math.round((Math.min(...xs)+Math.max(...xs))/2 + k*25 - 50),
              y:Math.round((Math.min(...ys)+Math.max(...ys))/2 + k*25 - 50), angle:0, visible:true};
-  items.push(f); const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); rebuildDogBrain(); select(f.id);
+  items.push(f); const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; if (f.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); toonMode.applyTree(g); rebuildDogBrain(); select(f.id);
 }
 function removeItem(id) { const g = groups.get(id); if (g) furnRoot.remove(g); groups.delete(id); dogRigs.delete(id); items = items.filter(f => f.id !== id); if (selected === id) selected = null; rebuildDogBrain(); refresh(); }
 
@@ -1256,7 +1259,7 @@ furnList.addEventListener('click', e => {
   const g = e.target.closest('li[data-gone]');
   if (g && e.target.closest('button[data-a=restore]')) {
     const f = scanItems().find(f => f.id === g.dataset.gone); items.push(f);
-    const grp = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); grp.userData.id = f.id; furnRoot.add(grp); groups.set(f.id, grp); if (f.category === 'dog') dogRigs.set(f.id, grp.userData.update); place(f); rebuildDogBrain(); return select(f.id);
+    const grp = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); grp.userData.id = f.id; if (f.category === 'dog') grp.userData.isDog = true; furnRoot.add(grp); groups.set(f.id, grp); if (f.category === 'dog') dogRigs.set(f.id, grp.userData.update); place(f); toonMode.applyTree(grp); rebuildDogBrain(); return select(f.id);
   }
   const li = e.target.closest('li[data-id]'); if (!li) return; const id = li.dataset.id, f = items.find(f => f.id === id);
   if (e.target.matches('input')) { f.visible = e.target.checked; place(f); rebuildDogBrain(); refresh(); }
@@ -1271,7 +1274,7 @@ selTools.addEventListener('click', e => {
   if (a === 'del') return removeItem(f.id);
   if (a === 'done') return select(null);
   if (a === 'dup') { const n = {...f, id:'new-'+(nextId++), x:f.x+30, y:f.y+30, source:undefined};
-    items.push(n); const g = n.category === 'dog' ? makeDogRig(THREE, n).root : makeFurniture(n); g.userData.id = n.id; furnRoot.add(g); groups.set(n.id, g); if (n.category === 'dog') dogRigs.set(n.id, g.userData.update); place(n); rebuildDogBrain(); return select(n.id); }
+    items.push(n); const g = n.category === 'dog' ? makeDogRig(THREE, n).root : makeFurniture(n); g.userData.id = n.id; if (n.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(n.id, g); if (n.category === 'dog') dogRigs.set(n.id, g.userData.update); place(n); toonMode.applyTree(g); rebuildDogBrain(); return select(n.id); }
   place(f); rebuildDogBrain(); refresh();
 });
 function undo() { if (!hist.length) return; items = JSON.parse(hist.pop()); lastSnap = JSON.stringify(items); selected = null; buildAll(); }
@@ -1977,6 +1980,7 @@ async function showTower(kind='tower') {
   if (!towerRoot) {
     if (!towerLoading) towerLoading = import('./tower.js').then(({buildTower}) => {
       towerRoot = buildTower(THREE, scene, cx, cy);
+      toonMode.applyTree(towerRoot);
       towerRoot.visible = false;
       return towerRoot;
     }).finally(() => { towerLoading = null; });
