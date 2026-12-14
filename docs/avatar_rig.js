@@ -45,7 +45,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
 
     // Overlay the fallback on the current animation pose. Mixer updates reset
     // animated channels on the next frame, so these offsets never accumulate.
-    const bend = seated ? 1.15 : -0.68;
+    const bend = seated ? 1.15 : -1.1;
     const changes = [];
     const add = (bone, property, axis, delta) => {
       if (!bone) return;
@@ -53,12 +53,12 @@ export function createAvatar({ THREE, scene, onError } = {}) {
       changes.push([target, axis, target[axis]]);
       target[axis] += delta;
     };
-    // Joint rotations create the lowered pose; scale converts centimetres to
-    // the source GLTF's local units for the pelvis offset.
-    add(hips, 'position', 'y', -(seated ? 48 : 30) / avatarScale);
-    add(spine, 'rotation', 'x', seated ? -0.12 : -0.16);
+    // Lower the shared body frame so both hip and upper-leg joints descend.
+    // The normalized group uses centimetres for its position.
+    add(bones.body ?? hips, 'position', 'y', -(seated ? 48 : 30) / avatarScale);
+    add(spine, 'rotation', 'x', seated ? -0.12 : 0.24);
     upperLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', bend));
-    lowerLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', seated ? -1.45 : 1.35));
+    lowerLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', seated ? -1.45 : 1.78));
     clearFallbackPose = () => {
       changes.forEach(([target, axis, value]) => { target[axis] = value; });
       clearFallbackPose = () => {};
@@ -149,7 +149,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
       const feet = Object.entries(bones).filter(([name]) => /foot/i.test(name)).map(([, bone]) => bone);
       if (feet.length >= 2) {
         const lowestFoot = Math.min(...feet.slice(0, 2).map((bone) => bone.getWorldPosition(new THREE.Vector3()).y));
-        normalized.position.y += (2 - lowestFoot) / avatarScale;
+        normalized.position.y += 2 - lowestFoot;
       }
     }
   }
