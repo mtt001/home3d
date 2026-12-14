@@ -190,13 +190,17 @@ export function makeDogRig(THREE, item = {}) {
     mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh); return mesh;
   };
   for(const side of [-1,1]) {
-    const path=[[-5,33,0],[-5,32,side*4],[0,23,side*7.6],[10,19,side*7],[14,18,side*4],[15,18,0]];
+    const path=[[-5,33,0],[-5,32,4],[0,23,7.6],[10,19,7],[15.35,18.5,4.5],[17.05,18,-.18]]
+      .map(([x,y,z])=>[x*length/58,y*h/42,z*side*w/24]);
     tube(`fitted-side-v-strap-${side}`,path,1.65,strapMat);
-    const accentPath=path.slice(1,-1).map(([x,y,z],i)=>[x,y,z+side*(i===0||i===3?.85:1.5)]);
+    const accentPath=path.slice(1,-1).map(([x,y,z],i)=>[x,y,z+side*(i===0||i===3?.85:1.5)*w/24]);
     tube(`visible-side-v-accent-${side}`,accentPath,.72,trimMat,true);
   }
-  tube('dorsal-connecting-strap',[[-5,32,0],[-2,34,0],[2,34,0],[6,27,0]],1.8,strapMat);
-  ellipsoid(straps,'small-back-buckle',trimMat,[1.8,34.4,0],[1.0,.65,.85],trimColor,trimColor,14,9);
+  tube('dorsal-connecting-strap',[[-5,33,0],[-2,34,0],[2,34,0],[6,27,0]].map(([x,y,z])=>[x*length/58,y*h/42,z]),1.8,strapMat);
+  const chestDownstroke=[[17.05,18,0],[16,15.2,0],[12,11,0]].map(([x,y,z])=>[x*length/58,y*h/42,z]);
+  tube('center-chest-downstroke',chestDownstroke,1.28,strapMat);
+  ellipsoid(straps,'small-back-buckle',trimMat,[1.8*length/58,34.4*h/42,0],[1.0,.65,.85],trimColor,trimColor,14,9);
+  ellipsoid(straps,'front-chest-trim-buckle',trimMat,[17.95*length/58,18*h/42,0],[1.15,1.32,1.35],trimColor,trimColor,8,5);
 
   // Merge static meshes sharing a material inside each articulated segment.
   // This preserves independent hips, knees, head and tail while keeping calls low.

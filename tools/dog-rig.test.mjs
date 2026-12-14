@@ -184,6 +184,7 @@ if (THREE) {
       for(const name of ['painted-chibi-skull','rounded-floppy-ear--1','rounded-floppy-ear-1','glossy-eye--1','glossy-eye-1','white-front-muzzle','small-round-nose','curved-happy-smile--1','curved-happy-smile-1','smooth-plush-tapered-tail'])
         assert.ok(sources.includes(name),`${dog.name}: ${name} should remain as real geometry`);
       assert.ok(sources.includes('fitted-side-v-strap--1')&&sources.includes('visible-side-v-accent--1'),`${dog.name}: side V strap and visible color accent`);
+      assert.ok(sources.includes('center-chest-downstroke')&&sources.includes('front-chest-trim-buckle'),`${dog.name}: continuous front Y and visible center buckle`);
       const tailMesh=root.getObjectByName('tail-merged-smooth-plush-tapered-tail');
       assert.ok(tailMesh?.userData.mergedSources.includes('rounded-tail-tip'),`${dog.name}: rounded tail tip should be merged`);
       const tailPos=tailMesh.geometry.attributes.position, tailColors=tailMesh.geometry.attributes.color; let whiteTailTip=false;
@@ -208,6 +209,12 @@ if (THREE) {
       }
       assert.ok(warm>20,`${dog.name}: tan facial/ear colors survive vertex-color merge`);
       assert.ok(white>100,`${dog.name}: white blaze/coat remains visible`);
+      const skullVertexCount=29*19; let blendedFaceEdge=0;
+      for(let i=0;i<Math.min(skullVertexCount,colors.count);i++) {
+        const r=colors.getX(i),g=colors.getY(i),b=colors.getZ(i);
+        if(r>g*1.02&&r<g*1.3&&g>b*1.05) blendedFaceEdge++;
+      }
+      assert.ok(blendedFaceEdge>0,`${dog.name}: painted face markings should have softened edge colors`);
       let brownEarVerts=0;
       const pos=skull.geometry.attributes.position;
       for(let i=0;i<colors.count;i++) {
