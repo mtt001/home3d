@@ -198,9 +198,9 @@ checkVR().then(console.log);
 <td>私人預覽通過手機操作及防穿牆驗收</td>
 </tr>
 <tr>
-<td>02 狗狗帶路</td>
-<td>選瑪吉或莎拉，跟隨或切換低視角</td>
-<td>轉彎穩定，跟丟可恢復，沒有穿牆</td>
+<td>02 狗狗帶路（已上線）</td>
+<td>在 FPV 選瑪吉或莎拉及目標房間，沿安全路徑帶路並等待會合</td>
+<td>確認目標房可達，受阻時能恢復或安全停止</td>
 </tr>
 <tr>
 <td>03 網格整合</td>
@@ -209,7 +209,7 @@ checkVR().then(console.log);
 </tr>
 </tbody>
 </table></div>
-<p>三階段是開發目標。先把人的路走通，再處理狗狗跟隨和網格模型整合。人物外觀可以先用簡化模型，第一人稱移動不依賴精細的臉部或骨架。</p>
+<p>第一人稱漫遊與狗狗帶路已上線；後續網格整合仍需校正尺度、位置與表面。人物外觀可以先用簡化模型，第一人稱移動不依賴精細的臉部或骨架。</p>
 <h2 id="02">02　認識現有工具箱</h2>
 <p>開啟專案後，先找出頁面入口、模型資料和漫遊程式各在哪裡。</p>
 <p>瀏覽器接收手勢，JavaScript 計算位置，Three.js 管理場景、物件和鏡頭，WebGL 讓顯示晶片把結果畫在網頁的 canvas 畫布上。每一幀都會重做位置更新和繪製，連起來就有走動的感覺。</p>
@@ -243,6 +243,21 @@ checkVR().then(console.log);
 <td>在 index.html 找 dogRigs 的呼叫位置</td>
 </tr>
 <tr>
+<td>docs/dog_guide.js</td>
+<td>FPV 狗狗帶路介面，選狗、房間並處理等候會合</td>
+<td>createDogGuide、guidedDogId、setGuideTarget</td>
+</tr>
+<tr>
+<td>docs/daylight.js</td>
+<td>晨、日、昏、夜光線預設及原始光線還原</td>
+<td>createDaylight、setPeriod、daylightToggle</td>
+</tr>
+<tr>
+<td>docs/layout_share.js</td>
+<td>驗證及編解碼家具版面分享連結</td>
+<td>makeShareUrl、decodeLayout、SHARE_VERSION</td>
+</tr>
+<tr>
 <td>docs/manifest.webmanifest</td>
 <td>保存網站安裝名稱、圖示等資訊</td>
 <td>name、short_name</td>
@@ -263,9 +278,15 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 <li>用 Git 的 git status 和 git diff 核對自己改了什麼。新功能留在獨立分支，保留可回復的基準版本。</li>
 <li>手機模擬可先測版面。實機上的 127.0.0.1 指向手機本身，需另用有存取限制的私人預覽。不要把整個住家資料夾對外公開。</li>
 </ul>
+<h3 id="_7">狗狗帶路、光線與家具版面</h3>
+<ul>
+<li><strong>狗狗帶路：</strong> 進入「第一人稱」，按「🐕 帶路」，選瑪吉或莎拉及目標房間。沿安全路徑跟隨；狗到達或遇阻時會停下等候會合，若重新規劃仍失敗便安全停止，可取消後重選。</li>
+<li><strong>日夜光線：</strong> 按「光線：原始」依序切換晨、日、昏、夜，再回到原始場景光線。</li>
+<li><strong>家具存檔分享：</strong> 拖曳家具後版面會自動存在目前裝置。按「分享版面」複製分享連結；接收者開啟後先預覽，再按「套用版面」才會取代目前擺設，取消則保留原狀。連結資料過長時會改下載 JSON，可用「匯入」載入。</li>
+</ul>
 <h2 id="03-176">03　先讓 176 公分的人站對位置</h2>
 <p>開始建模前，先把平面圖、世界座標、人物尺寸和走道寬度對齊。</p>
-<h3 id="_7">平面紙張怎麼變成立體房間？</h3>
+<h3 id="_8">平面紙張怎麼變成立體房間？</h3>
 <p>平面圖的 x 往右、y 往下。Three.js 場景的 Y 軸朝上，地面改用 X 與 Z。Home3D 再把平面中心移到世界原點，讓攝影機方便旋轉。cx 和 cy 是程式依平面範圍算出的中心，勿直接假設為名義屋寬、屋深的一半。</p>
 <details class="code-fold"><summary>展開程式碼（7 行）</summary><pre><code class="language-js">// 教學函式。這裡全用 cm；height 是離地高度。
 function toWorld(x, y, height, cx, cy) {
@@ -276,7 +297,7 @@ function toPlan(point, cx, cy) {
 }
 </code></pre></details>
 <p>練習　假設中心為 (470, 340)，人在平面 (600, 400)。腳底是 (130, 0, 60)，眼睛是 (130, 165, 60)。向平面上方走 80 cm，新的世界 Z 為 −20。若人物反而飛起來，通常是把平面 y 當成世界 Y。</p>
-<h3 id="_8">身高、眼高、體寬分開量</h3>
+<h3 id="_9">身高、眼高、體寬分開量</h3>
 <ul>
 <li>身高 176 cm 是你給的數字，模型站直時從腳底量到頭頂。若另加厚鞋或髮型，要先約定量到哪裡。</li>
 <li>眼高暫用 165 cm。可以自然站直，請人量地面到瞳孔中心，再替換參數。不要為了修正鏡頭高度縮放整個房間。</li>
@@ -287,7 +308,7 @@ function toPlan(point, cx, cy) {
 <h2 id="04">04　把鏡頭交給使用者</h2>
 <p>編輯家具和第一人稱漫遊共用畫面時，鏡頭與手勢如何避免互相搶用？</p>
 <p>在鳥瞰模式，手指繞著目標旋轉，像拿著相機拍桌上的模型。走進屋內後，位置先固定，手指只改變頭的方向。兩模式共用同一個畫布，一次只讓一組控制器接收手勢。</p>
-<h3 id="_9">一張狀態表</h3>
+<h3 id="_10">一張狀態表</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -339,7 +360,7 @@ function resizeWalk() {
 }
 </code></pre></details>
 <p>65 是垂直視角的起始值。3 是近裁切距離，代表鏡頭前 3 cm 內不畫。走近牆時若突然看穿牆面，要同時檢查近裁切與人物離牆距離。進入模式時及畫布尺寸改變時呼叫 resizeWalk。</p>
-<h3 id="_10">手機手勢怎麼分？</h3>
+<h3 id="_11">手機手勢怎麼分？</h3>
 <ol>
 <li>pointerdown 記下 pointerId、按下座標和時間，用 setPointerCapture 追蹤同一根手指。</li>
 <li>pointermove 記錄離起點的最大距離。超過 8 個 CSS 像素即進入轉頭，使用每次位移量更新角度。不要每次重複加上從起點累計的位移。</li>
@@ -352,7 +373,7 @@ function resizeWalk() {
 <h2 id="05">05　從手指落點找到地板</h2>
 <p>點下螢幕某處時，程式如何判定那個位置落在地板上？</p>
 <p>用手電筒照房間，光束先撞到沙發，就不能把後面的地板當作這次點擊的位置。Raycaster 做的是同一件事。它從攝影機出發，穿過你點的螢幕位置，回傳沿途碰到的表面。</p>
-<h3 id="_11">先換算畫布內的座標</h3>
+<h3 id="_12">先換算畫布內的座標</h3>
 <p>畫布可能只佔手機的一部分。先扣除畫布左上角，再把左右換成 −1 到 +1，上下換成 +1 到 −1。這組數值稱為 NDC。你點畫布正中央時，結果應為 (0, 0)。</p>
 <details class="code-fold"><summary>展開程式碼（14 行）</summary><pre><code class="language-js">// pickMeshes 是可以走的地板與會擋住視線的牆、門、家具。
 // 建立時在每個可走地板 mesh 設 userData.walkFloor = true。
@@ -384,11 +405,11 @@ function pickFloor(event, canvas, camera, pickMeshes, ray) {
 <label>人物半徑 <output id="ro"></output><input type="range" min="15" max="35" value="22" id="radius"></label>
 <p id="answer" aria-live="polite"></p><button id="go">試走一次</button> <button id="narrow">試試窄門</button> <button id="reset">重設</button>
 <p>試將門調到 48 cm，半徑維持 22 cm。此時恰好相切，本例採保守規則，判定無法通過。這個實驗只驗證正對門的直線通行。</p></aside>
-<h3 id="_12">人物有寬度</h3>
+<h3 id="_13">人物有寬度</h3>
 <p>從上往下看，把人簡化成圓。圓心如果太靠牆，肩膀就會穿過去。最容易理解的做法是把牆向外加厚一個人物半徑及餘量，然後只檢查圓心。</p>
 <p>可供圓心移動的橫向寬度 ＝ 門洞淨寬 − 2 ×（半徑 ＋ 每側餘量）。以 78.4 cm、22 cm、2 cm 為例，還有 30.4 cm。走在門洞中央時，左右各有 15.2 cm 的額外偏移空間。這是模型練習，實際通道還要扣掉門框、門扇和旁邊的物品。</p>
 <p><strong>動手實驗</strong>　配套 HTML 第 6 節可以操作。紙上試算：門寬 78.4、48、42 cm，半徑 22 cm、餘量 2 cm。分別得到 30.4、0、−6 cm。只有第一個能通過。</p>
-<h3 id="_13">做出一張可走地圖</h3>
+<h3 id="_14">做出一張可走地圖</h3>
 <ol>
 <li>用房間多邊形與門檻連接區定義允許範圍。房間中間可能有一段牆厚的空隙，門檻也要連起來。室外和沒有地板的洞都排除。</li>
 <li>把牆線段加上半牆厚、人物半徑及餘量。模型已斷開的門洞不要重複挖空。窗下有牆，不能拿所有 openings 一律當門。</li>
@@ -409,7 +430,7 @@ console.assert(!clearWall({x: 50, y: 29}, wall));
 console.assert(clearWall({x: 50, y: 31}, wall));
 </code></pre></details>
 <p>這兩個測試都通過時，Console 不會印出斷言失敗。試把第二個 31 改成 30。範例把剛好相切視為阻擋，所以這次應該看到失敗。</p>
-<h3 id="_14">繞過茶几的演算法</h3>
+<h3 id="_15">繞過茶几的演算法</h3>
 <p>把 A* 想成每走一步都問「已經走多遠？離目標估計還有多遠？」。先探索兩者相加最小的候選格。入門先走上下左右四個方向，每一步成本為 1，估計距離取橫向格數差與縱向格數差的絕對值之和。</p>
 <details class="code-fold"><summary>展開程式碼（7 行）</summary><pre><code class="language-text">從起點開始，已走成本記為 0，把起點放入候選集合
 只要集合還有格子：
@@ -439,7 +460,7 @@ function advance(pos, goal, dt, safeSegment) {
 }
 </code></pre></details>
 <p>110 cm/s 和 0.05 秒都是可調起點。最多一次走 5.5 cm；大幅掉幀時會變慢，以避免突然跳遠。回傳 arrived 才取下一個路點。blocked 就停在上一個安全位置，最多重算一次，仍失敗便請使用者重新選點。</p>
-<h3 id="_15">接到同一條更新迴圈</h3>
+<h3 id="_16">接到同一條更新迴圈</h3>
 <details class="code-fold"><summary>展開程式碼（10 行）</summary><pre><code class="language-js">// 示意：替換原本 controls.update() 和 renderer.render() 那一段。
 // 沿用原先的狗狗、電視更新與唯一一個 requestAnimationFrame。
 if (mode === 'walk') {
@@ -452,7 +473,7 @@ if (mode === 'walk') {
 }
 </code></pre></details>
 <p>不要另開第二個動畫迴圈。移動方向與視線分開，經過轉角也不強迫扭頭。可在畫面上緣放一條短方向指示，標示朝客廳、窗或玄關；若沒有真北校正，就用平面方向。保留「停止」及「返回鳥瞰」兩個操作。</p>
-<h3 id="_16">退出檢查</h3>
+<h3 id="_17">退出檢查</h3>
 <ul>
 <li>進場先記錄 controls.target、原攝影機姿態、視角、牆高、外牆透明、家具顯示與自動旋轉狀態。使用另一台相機時仍需保留原控制器狀態。</li>
 <li>暫停自動旋轉，漫遊時以完整牆高與正常室內遮擋觀看。碰撞依據實際平面，與透明度滑桿分離。</li>
@@ -500,7 +521,7 @@ if (mode === 'walk') {
 <p><strong>正式站功能：遠距家具點擊坐下</strong></p>
 <p>點擊座位時，程式先以射線確認最先命中的室內表面；被牆遮住的座位不會被選中。距目前位置超過 240 cm 時，<code>fpv_approach.js</code> 依家具類型產生接近點，最多嘗試三個通行位置，並交由既有格網尋路計算。找到路徑後人物沿路前進，到達後自動坐下；若沒有安全路徑，會提示目前走不到。近距座位則提供「坐下」按鈕，讓使用者自行確認。</p>
 <p>這是正式站已上線行為。教學中的 <code>walk_*.js</code> 是拆解概念用的練習檔名，並非正式程式檔名；實際接線可從 <code>docs/fpv.js</code>、<code>docs/fpv_approach.js</code>、<code>docs/fpv_seats.js</code> 與 <code>docs/fpv_events.js</code> 追讀。</p>
-<h3 id="_17">課後實作　先用下列程式找出大門中心</h3>
+<h3 id="_18">課後實作　先用下列程式找出大門中心</h3>
 <p>在自己的本機測試頁 Console 執行。這是唯讀教學示例，不會改寫版面，也不會連接正式站。</p>
 <details class="code-fold"><summary>展開程式碼（11 行）</summary><pre><code class="language-js">(async () =&gt; {
   const response = await fetch('./model.json');
@@ -515,7 +536,7 @@ if (mode === 'walk') {
 })();
 </code></pre></details>
 <p>預期門洞寬約 78.4、頂高 210。再問自己，若把這個中心直接當出生點，會遇到第 6 節提過的哪個問題？</p>
-<h3 id="_18">常見問題排查</h3>
+<h3 id="_19">常見問題排查</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -608,7 +629,7 @@ if (mode === 'walk') {
 <p>WebXR 頭戴裝置入口、頭部追蹤與控制器移動已上線 <code>c2c68f3</code>。仍需在相容頭戴裝置上驗證進入、移動、選取、退出與回到手機模式；一般手機入口繼續保留。以真實頭部追蹤取代手勢轉頭，不能再把固定眼高額外疊加在已追蹤的頭部位置上。</p>
 <h2 id="10">10　驗收與交付</h2>
 <p>交付前要記下哪些操作、結果和版本，別人才重現得出來？</p>
-<h3 id="_19">先寫測試，再開始走</h3>
+<h3 id="_20">先寫測試，再開始走</h3>
 <p>以下是待執行的驗收表。以手機直向從真實網站入口開始，記錄裝置、版本與結果。桌面縮窄視窗只能說明排版，不代表 iPhone Safari 的觸控、記憶體或效能。</p>
 <ul>
 <li>[ ] 直向進入玄關，按鍵沒被遮住，人物沒有出生在門板裡。</li>
@@ -620,7 +641,7 @@ if (mode === 'walk') {
 <li>[ ] 返回後比對家具位置、朝向、顯示狀態和原視角。</li>
 <li>[ ] 再開平面圖、街角、店面與狗狗活動，確認原功能正常。</li>
 </ul>
-<h3 id="_20">一份可以交給別人重測的紀錄</h3>
+<h3 id="_21">一份可以交給別人重測的紀錄</h3>
 <pre><code class="language-text">版本 SHA ／ 私人預覽位置 ／ 測試日期
 裝置型號 ／ 系統與瀏覽器 ／ 模擬或實機 ／ 直向長寬
 人物身高 ／ 實測或估計眼高 ／ 半徑 ／ 步速
@@ -629,7 +650,7 @@ if (mode === 'walk') {
 已知限制 ／ 下一步 ／ 驗收人
 </code></pre>
 <p>建議保留一段連續錄影，從點入口開始，經過門洞、繞桌、刻意撞牆、到窗邊，最後退出並確認家具。再補一張前後版面比對圖。私人預覽只給指定驗收者，分享教材時移除住址、室內原始掃描及人物照片。</p>
-<h3 id="_21">自我檢核</h3>
+<h3 id="_22">自我檢核</h3>
 <ol>
 <li>相機抬到 176 cm，為何門框看起來比預期低？因為鏡頭到了頭頂，應改用實際眼高。</li>
 <li>70 cm 的門容得下直徑 44 cm 的人物，為何仍可能走不通？門扇、家具、安全餘量、格子對齊或門檻缺口都可能改變結果。</li>
@@ -760,6 +781,24 @@ if (mode === 'walk') {
 <td>已完成 <code>04abb3c</code></td>
 </tr>
 <tr>
+<td>已完成</td>
+<td>狗帶路</td>
+<td>選狗與目標房間後沿安全路徑帶路；抵達或受阻時等候會合，重新規劃失敗可安全停止</td>
+<td>已上線 <code>3917ba2</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>日夜光線</td>
+<td>可切換晨、日、昏、夜並還原原始光線</td>
+<td>已上線 <code>3917ba2</code></td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>家具存檔分享</td>
+<td>版面自動存於本機；可分享連結並預覽套用，過長時匯出 JSON</td>
+<td>已上線 <code>3917ba2</code></td>
+</tr>
+<tr>
 <td>待實機</td>
 <td>AR：USDZ Quick Look</td>
 <td>Apple 裝置可由 USDZ Quick Look 開啟並檢視模型</td>
@@ -800,7 +839,7 @@ if (mode === 'walk') {
 <p>「已上線 <commit>」表示該功能列於對應正式站版本快照；教學範例不因此視為正式功能。「程式已完成／待實機」不代表裝置驗收已通過。NOSPZ 一期清理不代表 mesh 已完成；Rapier 評估也不代表已接入正式導航。</p>
 <h2 id="12-wish-list">12　願望清單 Wish list</h2>
 <p>以下仍未上線的項目保留原優先度；狀態標示為開發中或待實機驗證。列入清單不表示已完成驗收。</p>
-<h3 id="_22">使用體驗提案</h3>
+<h3 id="_23">使用體驗提案</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -811,24 +850,6 @@ if (mode === 'walk') {
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>高</td>
-<td>狗帶路</td>
-<td>可選狗、沿路跟隨、狗人分開避障；狗走不通時能安全停下並重新會合</td>
-<td>開發中，尚未上線</td>
-</tr>
-<tr>
-<td>中</td>
-<td>日夜光線</td>
-<td>可切換時段，室內外明暗與方向光變化可辨識，維持手機效能</td>
-<td>開發中，尚未上線</td>
-</tr>
-<tr>
-<td>中</td>
-<td>家具存檔分享</td>
-<td>現有 JSON 存檔可分享連結並載入版面，欄位版本可追蹤，無效資料不覆蓋現有版面</td>
-<td>開發中，尚未上線</td>
-</tr>
 <tr>
 <td>低</td>
 <td>季節與天氣</td>
@@ -843,7 +864,7 @@ if (mode === 'walk') {
 </tr>
 </tbody>
 </table></div>
-<h3 id="_23">業主提過的選配功能</h3>
+<h3 id="_24">業主提過的選配功能</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -862,7 +883,7 @@ if (mode === 'walk') {
 </tr>
 </tbody>
 </table></div>
-<h3 id="_24">技術項目</h3>
+<h3 id="_25">技術項目</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -889,7 +910,7 @@ if (mode === 'walk') {
 </table></div>
 <h2 id="13-tech-info">13　技術資訊 Tech info</h2>
 <p>需要追查功能時，可先依檔案地圖找到入口；版本、座標和送審部署順序列在後面。</p>
-<h3 id="_25">檔案地圖</h3>
+<h3 id="_26">檔案地圖</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -967,6 +988,18 @@ if (mode === 'walk') {
 <td>狗狗模型外觀、姿態與動作。</td>
 </tr>
 <tr>
+<td><code>docs/dog_guide.js</code></td>
+<td>FPV 狗狗帶路：選取狗與目標房間、等候會合及受阻恢復。</td>
+</tr>
+<tr>
+<td><code>docs/daylight.js</code></td>
+<td>場景光線時段切換及原始光線還原。</td>
+</tr>
+<tr>
+<td><code>docs/layout_share.js</code></td>
+<td>家具分享連結的建立、解析與資料驗證。</td>
+</tr>
+<tr>
 <td><code>docs/avatar_rig.js</code></td>
 <td>人物 GLB 載入、比例正規化、骨架動作及姿勢。</td>
 </tr>
@@ -1033,13 +1066,13 @@ if (mode === 'walk') {
 </tbody>
 </table></div>
 <p>人物模型與第三方素材授權請見<a href="assets/LICENSES.md">素材授權說明</a>。</p>
-<h3 id="_26">版本與座標</h3>
+<h3 id="_27">版本與座標</h3>
 <ul>
 <li>Three.js 與 <code>three/addons/</code> 由 <code>docs/index.html</code> 的 import map 固定至 r160（<code>0.160.0</code>）；GLTFLoader 與 OrbitControls 使用同版 addons。程式在需要載入人物時動態匯入 GLTFLoader。</li>
 <li>平面座標長度以公分（cm）記錄。平面 x 向右對應世界 X；平面 y 向下對應世界 +Z；立體世界 Y 軸向上。座標轉換、原點偏移依各模組實作，不可把教學中的中心值直接套用為線上常數。</li>
 <li>GLTF 2.0 的模型尺寸慣例以公尺描述；載入後需按程式正規化比例。人物目前程式的成人目標高度為 170 cm；這不等於教學題目的 176 cm 假設。</li>
 </ul>
-<h3 id="_27">送審、部署與正式站驗證</h3>
+<h3 id="_28">送審、部署與正式站驗證</h3>
 <ol>
 <li>開發者在 review 分支提出變更與可重現驗收方式。</li>
 <li>Lead 審查 review 分支並明確給出 PASS；PASS 的範圍以審查所見 SHA 和檔案為準。</li>
