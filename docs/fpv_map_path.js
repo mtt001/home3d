@@ -2,6 +2,7 @@
 import { findPath } from './fpv_path.js';
 
 const CELL = 8;
+const MAX_SEARCH_NODES = 18000;
 const DIRECTIONS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const key = (x, y) => `${x},${y}`;
 const point = (x, y) => ({ x: x * CELL, y: y * CELL });
@@ -24,18 +25,47 @@ function clear(nav, a, b) {
   }
   return true;
 }
+function noCornerCut(nav, a, b) {
+  const ax = Math.round(a.x / CELL), ay = Math.round(a.y / CELL);
+  const bx = Math.round(b.x / CELL), by = Math.round(b.y / CELL);
+  const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay), 1);
+  let px = ax, py = ay;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, x = Math.round(ax + (bx - ax) * t), y = Math.round(ay + (by - ay) * t);
+    if (x !== px && y !== py &&
+        (!nav.free(x * CELL, py * CELL) || !nav.free(px * CELL, y * CELL))) return false;
+    px = x; py = y;
+  }
+  return true;
+}
+function appendUnique(out, p) {
+  const last = out.at(-1);
+  if (!last || last.x !== p.x || last.y !== p.y) out.push({ x: p.x, y: p.y });
+}
+function withoutStart(path, start) {
+  const out = [];
+  for (const p of path) if (p.x !== start.x || p.y !== start.y) appendUnique(out, p);
+  return out;
+}
 
-// Single-source flood is only used when the normal A* route cannot reach a
+// Multi-source flood is only used when the normal A* route cannot reach a
 // clicked point. It finds the nearest reachable standable cell without trying
 // A* separately for dozens of nearby snap candidates.
 function nearestReachable(nav, start, goal, M) {
   const sx = Math.round(start.x / CELL), sy = Math.round(start.y / CELL);
-  const origin = point(sx, sy);
-  if (!nav.free(origin.x, origin.y) || !clear(nav, start, origin)) return [];
-  const startKey = key(sx, sy), queue = [{ x: sx, y: sy }], came = new Map([[startKey, null]]);
+  const seeds = [];
+  // Repeated clicks leave the avatar between grid cells. Seed from the
+  // nearest visible free cells, checking the diagonal corner at the origin.
+  for (let y = sy - 2; y <= sy + 2; y++) for (let x = sx - 2; x <= sx + 2; x++) {
+    const p = point(x, y);
+    if (distance(start, p) <= 15 && nav.free(p.x, p.y) && clear(nav, start, p) && noCornerCut(nav, start, p)) seeds.push({ x, y });
+  }
+  seeds.sort((a, b) => distance(point(a.x, a.y), start) - distance(point(b.x, b.y), start));
+  if (!seeds.length) return [];
+  const queue = [...seeds], came = new Map(seeds.map(p => [key(p.x, p.y), null]));
   const targetRoom = roomIndex(M, goal);
   let best = null, bestRoom = false, bestDistance = Infinity;
-  for (let head = 0; head < queue.length; head++) {
+  for (let head = 0; head < queue.length && came.size < MAX_SEARCH_NODES; head++) {
     const cur = queue[head], curKey = key(cur.x, cur.y), p = point(cur.x, cur.y);
     const sameRoom = targetRoom >= 0 && roomIndex(M, p) === targetRoom;
     const d = distance(p, goal);
@@ -45,6 +75,7 @@ function nearestReachable(nav, start, goal, M) {
     for (const [dx, dy] of DIRECTIONS) {
       const x = cur.x + dx, y = cur.y + dy, k = key(x, y);
       if (came.has(k)) continue;
+      if (came.size >= MAX_SEARCH_NODES) break;
       const next = point(x, y);
       if (!nav.free(next.x, next.y)) continue;
       if (dx && dy && (!nav.free(cur.x * CELL + dx * CELL, cur.y * CELL) || !nav.free(cur.x * CELL, cur.y * CELL + dy * CELL))) continue;
@@ -54,7 +85,7 @@ function nearestReachable(nav, start, goal, M) {
   }
   if (!best) return [];
   const route = [];
-  for (let at = best; at !== startKey; at = came.get(at)) {
+  for (let at = best; at !== null; at = came.get(at)) {
     const [x, y] = at.split(',').map(Number); route.push(point(x, y));
   }
   route.reverse();
@@ -84,16 +115,26 @@ export function findMapPath(nav, start, goal, M) {
 
   if (nav.free(goal.x, goal.y)) {
     const route = findPath(nav, start, goal);
-    if (route.length && clear(nav, route.at(-1), goal)) return [...route, { x: goal.x, y: goal.y }];
+    if (route.length && clear(nav, route.at(-1), goal)) {
+      const out = [];
+      for (const p of route) appendUnique(out, p);
+      appendUnique(out, goal);
+      return out;
+    }
     // The requested point may be free but outside A*'s small grid snap range.
     const fallback = nearestReachable(nav, start, goal, M);
-    if (fallback.length && clear(nav, fallback.at(-1), goal)) return [...fallback, { x: goal.x, y: goal.y }];
-    return [];
+    if (fallback.length && clear(nav, fallback.at(-1), goal)) {
+      const out = [];
+      for (const p of fallback) appendUnique(out, p);
+      appendUnique(out, goal);
+      return out;
+    }
+    return withoutStart(fallback, start);
   }
   const candidate = nearestFreeCell(nav, goal, M);
   if (candidate) {
     const route = findPath(nav, start, candidate);
     if (route.length) return route;
   }
-  return nearestReachable(nav, start, goal, M);
+  return withoutStart(nearestReachable(nav, start, goal, M), start);
 }
