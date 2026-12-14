@@ -9,7 +9,6 @@ export function createNav(M, getFurniture = () => []) {
   const rooms = (M.rooms || []).filter(r => Array.isArray(r.points) && r.points.length >= 3);
   const walls = (M.walls || []).filter(w => Number.isFinite(w.x0) && Number.isFinite(w.y0));
   const openings = Array.isArray(M.openings) ? M.openings : [];
-  const interiorDoors = openings.filter(o => o.type === 'door' && !/大門|玄關/.test(o.name || ''));
   const openingWalls = openings.filter(o => ['window', 'tvwall', 'cabinet', 'pier'].includes(o.type) ||
     (o.type === 'door' && /大門|玄關/.test(o.name || '')));
   const blockingWalls = [...walls, ...openingWalls];
@@ -41,6 +40,7 @@ export function createNav(M, getFurniture = () => []) {
     // Raised items such as wall cabinets and wall mounted equipment are above the walking plane.
     if ((Number(f.elev) || 0) > 0) return false;
     if (!(f.w > 0) || !(f.d > 0)) return false;
+    if (Math.max(f.w, f.d) < 45) return false;
     // Wall mounted and near-flat decor does not occupy walking space.
     if ((f.h || 0) < 24 || ['windowac', 'curtain', 'wallshelf', 'wallfan', 'painting', 'wallclock', 'doordeco', 'pullup'].includes(f.category)) return false;
     return true;
@@ -57,8 +57,6 @@ export function createNav(M, getFurniture = () => []) {
     for (const w of blockingWalls) {
       const t = Math.max(0, Number(w.t) || 0) / 2 + WALL_PAD + R;
       if (segDistance(x, y, w.x0, w.y0, w.x1, w.y1) >= t) continue;
-      // Only the narrow doorway centreline can bridge a wall endpoint overlap.
-      if (interiorDoors.some(o => segDistance(x, y, o.x0, o.y0, o.x1, o.y1) <= 8)) continue;
       return false;
     }
     for (const f of furniture) {
