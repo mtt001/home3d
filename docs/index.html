@@ -99,6 +99,7 @@
   .furn li button { border:none; background:none; font-size:15px; cursor:pointer; }
   .furn li.gone button { font-size:13px; color:var(--accent); border:1px solid var(--line); border-radius:8px; padding:3px 8px; background:#fff; }
   .frow button:disabled { opacity:.4; }
+  .frow .history-button { flex:0 0 44px; width:44px; height:44px; padding:0; font-size:22px; touch-action:manipulation; }
   .seltools { position:absolute; left:50%; transform:translateX(-50%); top:10px; display:flex; width:max-content; max-width:min(478px,calc(100% - 300px)); box-sizing:border-box; justify-content:center; gap:5px; align-items:center;
     flex-wrap:wrap; background:#ffffffee; border-radius:14px; padding:6px 8px; box-shadow:0 2px 8px #0003; font-size:14px; }
   .seltools[hidden] { display:none; }
@@ -382,7 +383,7 @@
       <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bplanter">花台</button><button id="bsite">基地</button><button id="bvr" type="button">🥽 VR</button>
     </div>
     <div class="furn" id="furnBox">
-      <div class="frow"><button id="fUndo">↶ 復原上一步</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button><button id="fShare">分享版面</button>
+      <div class="frow"><button id="fUndo" class="history-button" aria-label="復原上一步" title="復原上一步">↶</button><button id="fRedo" class="history-button" aria-label="重做上一步" title="重做上一步">↷</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button><button id="fShare">分享版面</button>
         <label class="btn">匯入<input id="fImport" type="file" accept="application/json" hidden></label></div>
       <div class="hint" style="margin:2px 0 8px">手機／iPad：拖曳家具＝移動，拖曳空白處＝旋轉，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
       <div class="frow"><b>家具</b><span class="dim">點一下選取，拖曳移動；選取後可旋轉、複製、移除。版面自動存在這台裝置。</span></div>
@@ -452,6 +453,7 @@ import { makeDogRig } from './dog_rig.js';
 import { makeDogBrain } from './dog_brain.js';
 import {makeR1Shelf} from './r1_shelf.js';
 import {crossedDragThreshold, nudgePosition} from './furniture_nudge.js';
+import {createFurnitureHistory, furnitureHistoryShortcut} from './furniture_history.js';
 import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
 import {makeLivingAC} from './living_ac.js?v=ac2';
 import {makeLivingBeam} from './living_beam.js';
@@ -756,7 +758,7 @@ try {
 } catch (e) { items = scanItems(); }
 migrateBedroom1Legacy(items, M.furniture || []);
 let nextId = 1 + items.reduce((m, f) => Math.max(m, +(String(f.id).match(/(\d+)$/)||[0,0])[1]), 0);
-const hist = []; let lastSnap = null;
+const furnitureHistory = createFurnitureHistory();
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch (e) {} };
 
 function box(w, h, d, color, x, y, z, opts={}) {
@@ -1517,8 +1519,9 @@ function refresh() {
     gone.map(f => `<li class="gone" data-gone="${f.id}"><span class="sw" style="background:${FCOL[f.category]||'#9e9e9e'};opacity:.5"></span>
       <span class="nm dim">${f.name} ${Math.round(f.w)}×${Math.round(f.d)}×${Math.round(f.h)}</span><button data-a="restore" title="放回">↩︎ 放回</button></li>`).join('');
   const snap = JSON.stringify(items);
-  if (snap !== lastSnap) { if (lastSnap !== null) hist.push(lastSnap); if (hist.length > 50) hist.shift(); lastSnap = snap; }
-  document.getElementById('fUndo').disabled = !hist.length;
+  furnitureHistory.observe(snap);
+  document.getElementById('fUndo').disabled = !furnitureHistory.canUndo;
+  document.getElementById('fRedo').disabled = !furnitureHistory.canRedo;
   const vis = items.filter(f => f.visible).length;
   furnAll.checked = vis > 0; furnAll.indeterminate = vis > 0 && vis < items.length;
   const f = items.find(f => f.id === selected);
@@ -1586,9 +1589,15 @@ selTools.addEventListener('click', e => {
     items.push(n); const g = n.category === 'dog' ? makeDogRig(THREE, n).root : makeFurniture(n); g.userData.id = n.id; if (n.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(n.id, g); if (n.category === 'dog') dogRigs.set(n.id, g.userData.update); place(n); toonMode.applyTree(g); rebuildDogBrain(); return select(n.id); }
   place(f); rebuildDogBrain(); refresh();
 });
-function undo() { if (!hist.length) return; items = JSON.parse(hist.pop()); lastSnap = JSON.stringify(items); selected = null; buildAll(); }
-document.getElementById('fUndo').onclick = undo;
-addEventListener('keydown', e => { if (globalThis.__fpvActive) return; if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); } });
+function restoreFurnitureSnapshot(snapshot) { if (snapshot === null) return; items = JSON.parse(snapshot); selected = null; buildAll(); }
+document.getElementById('fUndo').onclick = () => restoreFurnitureSnapshot(furnitureHistory.undo());
+document.getElementById('fRedo').onclick = () => restoreFurnitureSnapshot(furnitureHistory.redo());
+addEventListener('keydown', e => {
+  const action = furnitureHistoryShortcut(e, globalThis.__fpvActive);
+  if (!action) return;
+  e.preventDefault();
+  restoreFurnitureSnapshot(furnitureHistory[action]());
+});
 function toast(msg) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;pointer-events:none;transition:opacity .3s'; document.body.appendChild(t); }
@@ -1636,8 +1645,7 @@ function previewSharedLayout() {
 document.getElementById('layoutShareApply').onclick = event => {
   event.preventDefault();
   if (!pendingSharedLayout) return;
-  hist.push(JSON.stringify(items)); if (hist.length > 50) hist.shift();
-  items = pendingSharedLayout.furniture.map(f => ({...f})); selected = null; lastSnap = JSON.stringify(items); buildAll();
+  items = pendingSharedLayout.furniture.map(f => ({...f})); selected = null; buildAll();
   pendingSharedLayout = null; sharePreview.close(); toast('已套用分享版面（可復原上一步）');
 };
 sharePreview.addEventListener('close', () => {

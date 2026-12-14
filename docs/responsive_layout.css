@@ -94,6 +94,9 @@ html.home3d-wide #furnBox {
 html.home3d-wide #furnBox .frow:first-child { gap:6px; }
 html.home3d-wide #furnBox .frow:first-child button,
 html.home3d-wide #furnBox .frow:first-child .btn { min-height:40px; }
+html.home3d-wide #fUndo, html.home3d-wide #fRedo {
+  flex:0 0 44px; width:44px; height:44px; min-height:44px; padding:0; font-size:22px;
+}
 html.home3d-wide .ctrl { display:none!important; }
 html.home3d-wide body.fpv-active .home3d-wide-controls,
 html.home3d-wide body.fpv-active .home3d-furniture-heading { display:none!important; }
