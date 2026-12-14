@@ -1,0 +1,85 @@
+/* Full-width responsive presentation; controls are reparented in place by responsive_layout.js. */
+.layout-shell { min-height:100svh; display:flex; flex-direction:column; }
+.layout-head-row { min-height:52px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 12px; }
+.layout-head-row header { min-width:0; flex:1; display:flex; align-items:center; gap:12px; padding:0; }
+.layout-head-row header h1 { min-width:0; max-width:clamp(110px,22vw,260px); flex:0 1 auto; padding-left:0; font-size:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.layout-head-row .layout-description, .layout-head-row .layout-instructions { margin:7px 0; color:#59687b; font-size:13px; line-height:1.55; white-space:normal; }
+.layout-head-row #homeInfo > summary { position:static; width:36px; height:36px; border-radius:50%; flex:none; }
+.layout-head-row #homeInfo > summary span { width:21px; height:21px; font-size:14px; }
+.layout-head-row #homeInfo .infoPanel { position:absolute; z-index:20; top:46px; right:10px; width:min(760px,calc(100vw - 20px)); max-height:80svh; overflow:auto; }
+.layout-head-row .siteRelease { margin:0 0 0 auto; font-size:11px; white-space:nowrap; }
+.layout-head-row .tabs { position:static; flex:none; gap:5px; padding:0; order:2; }
+.layout-head-row .tabs button { min-height:38px; padding:6px 11px; font-size:13px; }
+.layout-content { display:flex; flex:1; min-height:0; }
+.layout-main { width:100%; min-width:0; }
+.layout-main > section { padding:0 8px 8px; }
+.layout-main > section:not(.on) { display:none; }
+.layout-main > section.on { display:block; }
+.layout-toolbar { display:flex; min-width:0; align-items:center; gap:5px; overflow-x:auto; scrollbar-width:none; padding:3px 0 5px; }
+.layout-toolbar::-webkit-scrollbar { display:none; }
+.layout-action { display:inline-flex; flex:none; align-items:center; justify-content:center; min-height:36px; }
+.layout-action button, .layout-action select, .layout-action label { min-height:36px!important; max-width:100%; padding:5px 8px!important; border:1px solid #d9e0e9!important; border-radius:10px!important; background:#fff!important; color:#283548!important; box-shadow:0 1px 3px #14203312; font:600 12px/1.15 -apple-system,"PingFang TC",system-ui,sans-serif!important; white-space:nowrap; touch-action:manipulation; }
+.layout-action #bfpv { position:static; width:auto; min-height:36px; }
+.layout-action button:active, .layout-action button.on, .layout-action button[aria-pressed="true"] { background:#eaf1ff!important; border-color:#9bb8e8!important; color:#214f96!important; }
+.layout-action input[type=range] { width:82px!important; vertical-align:middle; }
+.layout-action input[type=checkbox] { margin:0 3px 0 0; accent-color:#2f6fde; }
+.layout-action[data-group="edit"] button { font-size:11px!important; }
+.layout-more { position:relative; flex:none; align-self:center; z-index:10; }
+.layout-more > summary { display:grid; place-items:center; min-height:36px; padding:0 11px; border:1px solid #ccd7e6; border-radius:10px; background:#fff; color:#29466e; font-size:12px; font-weight:700; cursor:pointer; list-style:none; white-space:nowrap; touch-action:manipulation; }
+.layout-more > summary::-webkit-details-marker { display:none; }
+.layout-popover { position:absolute; right:0; bottom:calc(100% + 7px); display:grid; grid-template-columns:repeat(2,minmax(145px,1fr)); gap:4px; width:max-content; max-width:min(560px,calc(100vw - 24px)); max-height:65svh; overflow:auto; padding:9px; border:1px solid #d6deea; border-radius:14px; background:#fffffff5; box-shadow:0 10px 30px #18283d30; }
+.layout-popover .layout-action { justify-content:flex-start; }
+.layout-popover .layout-action button, .layout-popover .layout-action label, .layout-popover .layout-action select { width:100%; text-align:left; }
+.layout-controls-source { display:none!important; }
+body.fpv-active .layout-toolbar, body.fpv-active .layout-more, body.fpv-active .furn-toggle { display:none!important; }
+.layout-voice { margin:0 0 2px!important; border:0!important; background:transparent!important; }
+.layout-voice > summary { min-height:30px!important; padding:4px 7px!important; color:#49627f; font-size:12px; }
+.layout-voice .voice-tour-content { position:absolute; z-index:8; right:8px; top:100%; width:min(420px,calc(100vw - 24px)); padding:10px!important; border:1px solid #d6deea; border-radius:12px; background:#fff; box-shadow:0 8px 24px #18283d22; }
+.layout-content #voiceTour { position:relative; }
+.layout-main > section.on { display:flex; flex-direction:column; min-height:0; }
+.layout-main #t3d > .card { display:flex; flex-direction:column; min-height:0; border:0; border-radius:0; overflow:visible; background:transparent; }
+.layout-main #stage { order:1; flex:none; width:100%; height:calc(100svh - 210px); min-height:260px; max-height:calc(100svh - 150px); overflow:hidden; border:1px solid #e0e5ed; border-radius:14px; background:#eef0f3; }
+.layout-main #view3d { width:100%; height:100%!important; }
+.layout-main #stage:fullscreen, .layout-main #stage.fs { position:fixed; inset:0; z-index:50; height:100svh; max-height:none; border:0; border-radius:0; }
+.layout-main .ctrl { display:none; }
+.layout-main .furn-toggle { order:3; flex:none; display:flex; width:100%; min-height:38px; align-items:center; justify-content:space-between; gap:8px; margin-top:5px; padding:0 12px; border:1px solid #dce2eb; border-radius:11px; background:#fff; color:#26364d; font:600 13px -apple-system,"PingFang TC",system-ui,sans-serif; text-align:left; touch-action:manipulation; }
+.layout-main .furn-count { margin-left:auto; color:#69778b; font-size:12px; font-weight:500; }
+.layout-main #furnBox { order:4; display:none; max-height:calc(100svh - 170px); overflow:auto; margin:0; padding:10px; border:1px solid #dce2eb; border-top:0; border-radius:0 0 12px 12px; background:#fff; overscroll-behavior:contain; }
+.layout-main #furnBox.is-open { display:block; }
+.layout-main .furn-toggle[aria-expanded="true"] { border-radius:11px 11px 0 0; }
+.layout-main .furn-toggle[aria-expanded="true"] + #furnBox { display:block; }
+.layout-main .furn .frow:first-child { gap:6px; }
+.layout-main .furn .frow:first-child button, .layout-main .furn .frow:first-child .btn { min-height:40px; }
+.layout-main #bfpv { top:8px; right:8px; }
+.layout-main .tools { left:8px; top:8px; }
+.layout-main .tools button, .layout-main .pad button { width:40px; height:40px; }
+.layout-main .pad { right:8px; bottom:8px; }
+.layout-main .seltools { top:8px; }
+.layout-shell:has(#tplan.on), .layout-shell:has(#tdata.on) { min-height:100svh; }
+.layout-main > #tplan, .layout-main > #tdata { padding:8px; }
+.layout-main > #tplan .card, .layout-main > #tdata .card { overflow:auto; }
+@media (max-width:699px) {
+  .layout-head-row { min-height:0; display:block; padding:0 10px; }
+  .layout-head-row header { min-height:43px; gap:8px; }
+  .layout-head-row header h1 { max-width:105px; font-size:15px; }
+  .layout-head-row .siteRelease { max-width:20vw; overflow:hidden; text-overflow:ellipsis; font-size:9px; }
+  .layout-head-row .tabs { overflow-x:auto; padding:2px 0 5px; }
+  .layout-head-row .tabs button { min-height:34px; padding:5px 10px; }
+  .layout-main > section { padding:0 6px 6px; }
+  .layout-main #stage { height:calc(100svh - 210px); min-height:250px; max-height:calc(100svh - 160px); border-radius:10px; }
+  .layout-toolbar { gap:4px; }
+  .layout-action { min-height:34px; }
+  .layout-action button, .layout-action select, .layout-action label, .layout-more > summary { min-height:34px!important; padding:4px 7px!important; font-size:11px!important; }
+  .layout-action #bfpv { min-height:34px; }
+  .layout-popover { grid-template-columns:repeat(2,minmax(125px,1fr)); }
+  .layout-main .tools { flex-direction:row; flex-wrap:wrap; right:8px; max-width:calc(100% - 110px); }
+  .layout-main .tools #bar { position:static; }
+  .layout-main .tools button { width:36px; height:36px; border-radius:10px; }
+  .layout-main .pad { grid-template-columns:repeat(3,38px); }
+  .layout-main .pad button { width:38px; height:38px; }
+}
+@media (min-width:700px) {
+  .layout-head-row { padding-inline:16px; }
+  .layout-main > section { padding-inline:8px; }
+  .layout-main #stage { height:calc(100svh - 210px); }
+}
