@@ -22,8 +22,8 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     .fpv-input .instructions.faded{opacity:0}
     .fpv-input .instructions .desktop{display:inline}.fpv-input .instructions .touch{display:none}
     @media (max-width:699px),(any-pointer:coarse){.fpv-input .joy-area{display:block}.fpv-input .instructions .desktop{display:none}.fpv-input .instructions .touch{display:inline}}
-    @media (max-width:699px){.fpv-input .instructions{top:62px;width:min(88vw,360px)}}
-  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions"><span class="desktop">桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</span><span class="touch">手機：左搖桿移動・點擊地面前往・右側拖曳轉頭</span></div><div class="joy-area" aria-label="虛擬搖桿"><div class="base"></div><div class="knob"></div><span class="hint">拖曳移動</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`;
+    @media (max-width:699px){.fpv-input .instructions{top:112px;width:calc(100% - 30px);white-space:normal}}
+  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions"><span class="desktop">桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</span><span class="touch">左搖桿移動・右拖轉頭・點地前往</span></div><div class="joy-area" aria-label="虛擬搖桿"><div class="base"></div><div class="knob"></div><span class="hint">拖曳移動</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`;
   const joyArea = root.querySelector('.joy-area'), knob = root.querySelector('.knob');
   const instructions = root.querySelector('.instructions');
   const prevent = e => { e.preventDefault(); e.stopPropagation(); };

@@ -11,7 +11,16 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let route = [], marker = null, walkPhase = 0, footAudio = null, footOn = false;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const rooms = M.rooms || [], tatami = rooms.find(room => /和室/.test(room.name || ''));
+  const inRoom = (x, y, room) => {
+    if (!room) return false;
+    let inside = false;
+    for (let i = 0, j = room.points.length - 1; i < room.points.length; j = i++) {
+      const [xi, yi] = room.points[i], [xj, yj] = room.points[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
   const input = createInput({
     canvas, host,
     onExit:() => setActive(false),
@@ -20,7 +29,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       pitch = clamp(pitch + deltaPitch, -Math.PI * 0.42, Math.PI * 0.42);
     },
     onTap:(x, y) => { events.manual(); moveToScreen(x, y); },
-    onManual:() => { route = []; events.manual(); },
+    onManual:() => { route = []; events.manual(); if (marker) marker.visible = false; },
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
   const events = createEvents({host, M, getDogBrain, nav, onManual:() => { route = []; }, onPose:pose => { yaw = pose.yaw; pitch = pose.pitch; }});
@@ -30,21 +39,35 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     if (!active || !rect.width || !rect.height) return;
     ndc.set((x - rect.left) / rect.width * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
-    const hit = raycaster.ray.intersectPlane(ground, new THREE.Vector3());
+    const hits = raycaster.intersectObjects(scene.children, true);
+    let hit = null;
+    for (const candidate of hits) {
+      const {object, point: p} = candidate;
+      let ignored = object === marker || object.isSprite || object.userData?.label || object.userData?.isLabel;
+      for (let parent = object; parent; parent = parent.parent) {
+        if (!parent.visible || /label|text|badge|outdoor|outside|garden|courtyard/i.test(parent.name || '')) ignored = true;
+      }
+      if (ignored) continue;
+      const x = p.x + cx, y = p.z + cy;
+      if (!rooms.some(room => inRoom(x, y, room))) continue;
+      if (Math.abs(p.y) <= 0.6) hit = candidate;
+      break;
+    }
     if (!hit) return;
-    const goal = { x: hit.x + cx, y: hit.z + cy };
+    const goal = { x: hit.point.x + cx, y: hit.point.z + cy };
     const path = findPath(nav, point, goal);
     if (!path.length) return;
     route = path;
-    showMarker(hit.x, hit.z);
+    const destination = path[path.length - 1];
+    showMarker(destination.x - cx, destination.y - cy, inRoom(destination.x, destination.y, tatami) ? 19.5 : 1.5);
   }
-  function showMarker(x, z) {
+  function showMarker(x, z, height) {
     if (!marker) {
       marker = new THREE.Mesh(new THREE.RingGeometry(9, 13, 32), new THREE.MeshBasicMaterial({color:0x7ce8ff, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false}));
-      marker.rotation.x = -Math.PI / 2; marker.position.y = 1.5; marker.userData.baseScale = 1;
+      marker.rotation.x = -Math.PI / 2; marker.userData.baseScale = 1;
       marker.renderOrder = 10; scene.add(marker);
     }
-    marker.position.x = x; marker.position.z = z; marker.visible = true;
+    marker.position.set(x, height, z); marker.visible = true;
   }
   function unlockAudio() {
     if (footAudio) { if (footAudio.ctx.state === 'suspended') footAudio.ctx.resume(); return; }
@@ -120,6 +143,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   function update(dt) {
     if (!active) return;
     const {forward, right} = input.read();
+    const startX = point.x, startY = point.y;
     const length = Math.hypot(forward, right);
     let walking = false;
     if (length > 0) {
@@ -128,7 +152,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       const dx = (Math.sin(yaw) * f + Math.cos(yaw) * r) * distance;
       const dy = (-Math.cos(yaw) * f + Math.sin(yaw) * r) * distance;
       const moved = nav.move(point, dx, dy);
-      if (moved && nav.free(moved.x, moved.y)) { point = moved; walking = true; route = []; }
+      if (moved && nav.free(moved.x, moved.y) && Math.hypot(moved.x - point.x, moved.y - point.y) > 0.001) { point = moved; route = []; }
     }
     if (!length && route.length) {
       let remaining = 150 * Math.min(.05, Math.max(0, dt));
@@ -136,12 +160,12 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         const next = route[0], dx = next.x - point.x, dy = next.y - point.y, d = Math.hypot(dx, dy);
         if (d <= remaining + .01) { point = route.shift(); remaining -= d; }
         else { point = {x:point.x + dx / d * remaining, y:point.y + dy / d * remaining}; remaining = 0; }
-        walking = true;
       }
       if (!route.length && marker) marker.visible = false;
     }
     events.update(point, yaw, dt);
     walkDoors?.update(point, dt);
+    walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
     aim();
     const bob = walking && !reducedMotion.matches ? Math.sin((walkPhase += dt * 10)) * 1.5 : 0;
     camera.position.set(point.x - cx, events.height() + bob, point.y - cy);
