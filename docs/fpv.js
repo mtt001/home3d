@@ -14,11 +14,13 @@ import { resolveReticleTarget } from './fpv_target.js';
 import { isCoarseQuery, touchCSS } from './touch_parity.js';
 import { createFootprints } from './fpv_footprints.js';
 import { createStride } from './fpv_stride.js';
+import { createStopQueue } from './fpv_stops.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, walkDoors, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
   const nav = createNav(M, getFurniture);
+  const stops = createStopQueue({plan:(from, to) => findMapPath(nav, from, to, M)});
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], autoSeat = null, autoNavigate = null, arrivalTimer = 0, arrivalName = '', marker = null, walkPhase = 0, footAudio = null, footOn = false;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -79,7 +81,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     return inside;
   };
   const roomAt = (x, y) => rooms.find(room => inRoom(x, y, room))?.name?.replace(/[（(].*$/, '') || '室內';
-  function cancelMapNavigation() { autoNavigate = null; clearTimeout(arrivalTimer); arrivalTimer = 0; arrivalName = ''; mapTarget = ''; hud?.setTarget?.(''); }
+  function cancelMapNavigation() { stops.clear(); miniMap?.setStops?.([]); autoNavigate = null; clearTimeout(arrivalTimer); arrivalTimer = 0; arrivalName = ''; mapTarget = ''; hud?.setTarget?.(''); }
   const input = createInput({
     canvas, host,
     onExit:() => setActive(false),
@@ -102,16 +104,36 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   gyro.setActive(false);
   const miniMap = createMiniMap({host, M, onNavigate: target => {
     if (!active || !point || !target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
+    // Already walking a minimap route: append the tap as the next stop (multi-stop, owner 12/14).
+    if (autoNavigate && route.length) {
+      if (!stops.add(autoNavigate.goal, target)) { hud.setTarget?.('那裡走不到，已略過'); setTimeout(() => { if (autoNavigate) hud.setTarget?.(mapTarget); }, 1600); return; }
+      setMapLabel(); drawMapRoute(); return;
+    }
     guide.cancel(); autoSeat = null; events.manual(); clearTimeout(arrivalTimer); arrivalName = '';
-    const path = findMapPath(nav, point, target, M);
-    if (!path?.length) { route = []; autoNavigate = null; mapTarget = ''; hud.setTarget?.(''); if (marker) marker.visible = false; miniMap.setRoute?.([]); return; }
-    route = path.map(p => ({x:p.x, y:p.y}));
-    autoNavigate = {goal: route[route.length - 1], delay: 2};
-    const destination = route[route.length - 1];
-    showMarker(destination.x - cx, destination.y - cy, inRoom(destination.x, destination.y, tatami) ? 19.5 : 1.5);
-    miniMap.setRoute?.([point, ...route]);
-    mapTarget = `前往 ${roomAt(destination.x, destination.y)}`; hud.setTarget?.(mapTarget);
+    const leg = stops.start(point, target);
+    if (!leg) { route = []; autoNavigate = null; mapTarget = ''; hud.setTarget?.(''); if (marker) marker.visible = false; miniMap.setRoute?.([]); miniMap.setStops?.([]); return; }
+    beginMapLeg(leg, 2);
+  }, onClear:() => {
+    if (!autoNavigate && !route.length) return;
+    cancelMapNavigation(); route = []; autoSeat = null; if (marker) marker.visible = false; miniMap.setRoute?.([]);
+    hud.setTarget?.('已清除路線'); setTimeout(() => { if (!autoNavigate) hud.setTarget?.(''); }, 1400);
   }});
+  function setMapLabel() {
+    if (!autoNavigate) return;
+    const goal = autoNavigate.goal, many = stops.total > 1;
+    mapTarget = `前往 ${roomAt(goal.x, goal.y)}${many ? `（第 ${stops.index}/${stops.total} 站）` : ''}`; hud.setTarget?.(mapTarget);
+  }
+  function drawMapRoute() {
+    if (!autoNavigate || !route.length) { miniMap.setRoute?.([]); miniMap.setStops?.([]); return; }
+    miniMap.setRoute?.([point, ...route, ...stops.pendingPath()]);
+    miniMap.setStops?.(stops.total > 1 ? [autoNavigate.goal, ...stops.stopGoals()].map((p, i) => ({x:p.x, y:p.y, n:stops.index + i})) : []);
+  }
+  function beginMapLeg(leg, delay = 0) {
+    route = leg.path.map(p => ({x:p.x, y:p.y}));
+    autoNavigate = {goal: leg.goal, delay};
+    showMarker(leg.goal.x - cx, leg.goal.y - cy, inRoom(leg.goal.x, leg.goal.y, tatami) ? 19.5 : 1.5);
+    setMapLabel(); drawMapRoute();
+  }
   const avatar = createAvatar({THREE, scene, onError:error => console.warn('FPV avatar unavailable', error)});
   const footprints = createFootprints({THREE, scene, M, cx, cy, nav, getFurniture});
   const stride = createStride();
@@ -382,11 +404,13 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         if (d <= remaining + .01) { point = route.shift(); remaining -= d; }
         else { point = {x:point.x + dx / d * remaining, y:point.y + dy / d * remaining}; remaining = 0; }
       }
-      if (autoNavigate) miniMap.setRoute?.(route.length ? [point, ...route] : []);
+      if (autoNavigate && route.length) drawMapRoute();
       if (!route.length && marker) marker.visible = false;
-      if (!route.length && autoNavigate) {
-        const arrived = autoNavigate.goal; autoNavigate = null;
-        arrivalName = roomAt(arrived.x, arrived.y); mapTarget = ''; hud.setTarget?.('');
+      const nextLeg = !route.length && autoNavigate ? stops.next(point) : null;
+      if (nextLeg) beginMapLeg(nextLeg);
+      else if (!route.length && autoNavigate) {
+        const arrived = autoNavigate.goal, many = stops.total > 1; autoNavigate = null; stops.clear(); miniMap.setRoute?.([]); miniMap.setStops?.([]);
+        arrivalName = roomAt(arrived.x, arrived.y) + (many ? ' · 全程完成' : ''); mapTarget = ''; hud.setTarget?.('');
         clearTimeout(arrivalTimer); arrivalTimer = setTimeout(() => { arrivalName = ''; hud.wake(); }, 3200);
       }
     }

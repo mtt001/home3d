@@ -2,7 +2,7 @@
 import { isCoarseQuery } from './touch_parity.js';
 
 // Plan +y points down the page; yaw 0 faces -y and positive yaw turns right.
-export function createMiniMap({ host, M, onNavigate = () => {} }) {
+export function createMiniMap({ host, M, onNavigate = () => {}, onClear = () => {} }) {
   if (!host || !M) throw new TypeError('需要 host 與平面資料 M');
   const rooms = (M.rooms || []).filter(r => Array.isArray(r.points) && r.points.length >= 3);
   const openings = (M.openings || []).filter(o => o.type === 'door' &&
@@ -64,7 +64,19 @@ export function createMiniMap({ host, M, onNavigate = () => {} }) {
     );
     svg.append(group); dogNodes.set(id, group); return group;
   }
-  svg.append(routeHalo, routeLine, destinationHalo, destination, player);
+  const stopLayer = element('g', { class: 'route-stops', 'pointer-events': 'none' });
+  svg.append(routeHalo, routeLine, destinationHalo, destination, stopLayer, player);
+  // Numbered stops for a multi-stop route; an empty list hides them.
+  function setStops(list) {
+    stopLayer.replaceChildren();
+    for (const stop of Array.isArray(list) ? list : []) {
+      if (!stop || !Number.isFinite(stop.x) || !Number.isFinite(stop.y)) continue;
+      const g = element('g', { transform: `translate(${stop.x} ${stop.y})` });
+      g.append(element('circle', { r: 26, fill: '#ffe044', stroke: '#14231f', 'stroke-width': 3, 'vector-effect': 'non-scaling-stroke' }));
+      const label = element('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: '#14231f', 'font-size': 34, 'font-weight': 800, 'font-family': 'system-ui,sans-serif' });
+      label.textContent = String(stop.n ?? ''); g.append(label); stopLayer.append(g);
+    }
+  }
   function setRoute(points) {
     const valid = Array.isArray(points) ? points.filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y)) : [];
     const value = valid.map(p => `${p.x},${p.y}`).join(' ');
@@ -94,20 +106,24 @@ export function createMiniMap({ host, M, onNavigate = () => {} }) {
   svg.addEventListener('pointerdown', event => {
     if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
     const ctm = svg.getScreenCTM(); if (!ctm) return;
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY, inverse: ctm.inverse(), dragged: false };
+    clearTimeout(press?.hold);
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, inverse: ctm.inverse(), dragged: false, long: false };
+    // Long-press (0.65 s, no drag) clears the whole multi-stop route.
+    const held = press; held.hold = setTimeout(() => { if (press === held && !held.dragged) { held.long = true; onClear(); } }, 650);
     try { svg.setPointerCapture(event.pointerId); } catch {}
     event.stopPropagation();
   });
   svg.addEventListener('pointermove', event => { if (press?.id === event.pointerId) { if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 9) press.dragged = true; event.stopPropagation(); } });
   svg.addEventListener('pointerup', event => {
-    const start = press; press = null;
+    const start = press; press = null; clearTimeout(start?.hold);
+    if (start?.long) { event.stopPropagation(); event.preventDefault(); return; }
     if (!start || start.id !== event.pointerId || start.dragged || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) return;
     event.stopPropagation();
     const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(start.inverse);
     if (!rooms.some(room => contains(p, room.points))) return;
     event.preventDefault(); onNavigate({ x: p.x, y: p.y });
   });
-  for (const name of ['pointercancel', 'lostpointercapture']) svg.addEventListener(name, () => { press = null; });
+  for (const name of ['pointercancel', 'lostpointercapture']) svg.addEventListener(name, () => { clearTimeout(press?.hold); press = null; });
   svg.addEventListener('click', event => event.stopPropagation());
   const coarse = isCoarseQuery();
   root.classList.toggle('radar', coarse);
@@ -162,5 +178,5 @@ export function createMiniMap({ host, M, onNavigate = () => {} }) {
   });
   root.addEventListener('pointerdown', event => event.stopPropagation());
   root.hidden = true; host.append(root); setExpanded(expanded);
-  return { update, setActive, setRoute };
+  return { update, setActive, setRoute, setStops };
 }
