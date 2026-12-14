@@ -7,6 +7,7 @@ import { createMiniMap } from './fpv_map.js';
 import { createAvatar } from './avatar_rig.js';
 import { isSeatFurniture, seatPose } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
+import { createHUD } from './fpv_hud.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -91,6 +92,13 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   }});
+  const hud = createHUD({host, getActions:() => ({
+    posture:() => host.querySelector('.fpv-events .posture')?.click(),
+    avatar:() => host.querySelector('.fpv-events .avatar')?.click(),
+    footstep:() => host.querySelector('.fpv-input .footstep')?.click(),
+    exit:() => setActive(false)
+  })});
+  let mode2EyeOffset = 0;
 
   function moveToScreen(x, y) {
     const rect = canvas.getBoundingClientRect();
@@ -201,12 +209,14 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       active = true;
       miniMap.setActive(true);
       events.setActive(true);
+      hud.setActive(true);
+      mode2EyeOffset = 0;
       aim();
       camera.position.set(point.x - cx, 160, point.y - cy);
       onActiveChange(true);
       return true;
     }
-    active = false; input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
+    active = false; input.setActive(false); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); hud.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
     avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
     if (footAudio) { footAudio.ctx.close(); footAudio = null; }
     if (saved) {
@@ -229,7 +239,11 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
 
   function update(dt) {
     if (!active) { updateDisplayAvatar(dt); return; }
-    const {forward, right} = input.read();
+    const {forward, right, turn, elevation} = input.read();
+    if (turn || elevation) {
+      yaw += turn * Math.max(0, dt) * 1.7;
+      mode2EyeOffset = clamp(mode2EyeOffset + elevation * Math.max(0, dt) * 105, -85, 100);
+    }
     const startX = point.x, startY = point.y;
     const length = Math.hypot(forward, right);
     let walking = false;
@@ -271,7 +285,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
     aim();
     const bob = walking && !reducedMotion.matches ? Math.sin((walkPhase += dt * 10)) * 1.5 : 0;
-    const cameraY = events.height() + bob;
+    const cameraY = events.height() + mode2EyeOffset + bob;
+    hud.update({height:cameraY, crouched:events.isCrouched(), walking});
     if (events.avatarEnabled()) {
       const seated = events.isSeated();
       const furnitureSeated = events.isFurnitureSeated();

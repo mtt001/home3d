@@ -2,8 +2,8 @@
 export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onFootstepToggle }) {
   if (!canvas || !host) throw new TypeError('需要 canvas 與 host');
   const keys = new Set(), pointers = new Map();
-  let active = false, joyId = null, joy = { x: 0, y: 0 }, joyCenter = null, oldPosition = '', oldTouchAction = '', footstepEnabled = false;
-  let forward = 0, right = 0, hintTimer = 0;
+  let active = false, joyId = null, lookJoyId = null, joy = { x: 0, y: 0 }, lookJoy = {x:0,y:0}, joyCenter = null, lookJoyCenter = null, oldPosition = '', oldTouchAction = '', footstepEnabled = false;
+  let forward = 0, right = 0, turn = 0, elevation = 0, hintTimer = 0;
   const root = document.createElement('div');
   root.className = 'fpv-input';
   root.setAttribute('aria-label', '第一人稱操作');
@@ -17,21 +17,27 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     .fpv-input .knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border:1px solid #ffffffa0;border-radius:50%;background:linear-gradient(145deg,#ffffffad,#d9e8f26b);box-shadow:0 4px 14px #0005;transform:translate(0,0);transition:transform .04s}
     .fpv-input .hint{position:absolute;left:50%;bottom:-22px;transform:translateX(-50%);font-size:11px;white-space:nowrap;color:#ffffffbd;text-shadow:0 1px 4px #000}
     .fpv-input .joy-area{z-index:1}
+    .fpv-input .look-joy{display:none;position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));width:144px;height:144px;pointer-events:auto;touch-action:none;z-index:1}
+    .fpv-input .look-joy .base{background:radial-gradient(circle at 40% 30%,#f9b47b38,#7a3e285c 74%)}
+    @media(min-width:700px){.fpv-input .joy-area,.fpv-input .look-joy{width:178px;height:178px}.fpv-input .joy-area{left:max(30px,env(safe-area-inset-left))}.fpv-input .look-joy{right:max(30px,env(safe-area-inset-right))}}
+    @media(orientation:landscape) and (max-height:600px){.fpv-input .joy-area,.fpv-input .look-joy{width:112px;height:112px;bottom:max(12px,env(safe-area-inset-bottom))}.fpv-input .joy-area{left:max(12px,env(safe-area-inset-left))}.fpv-input .look-joy{right:max(68px,calc(env(safe-area-inset-right) + 55px))}.fpv-input .knob{width:48px;height:48px;margin:-24px}}
     .fpv-input .hint{pointer-events:none}
     .fpv-input .instructions{position:absolute;z-index:2;left:50%;top:64px;transform:translateX(-50%);pointer-events:none;text-align:center;font-size:12px;line-height:1.45;color:#ffffffdf;text-shadow:0 1px 5px #000;white-space:normal;background:#10182088;padding:5px 10px;border-radius:8px;transition:opacity .7s}
     .fpv-input .instructions.faded{opacity:0}
     .fpv-input .instructions .desktop{display:inline}.fpv-input .instructions .touch{display:none}
-    @media (max-width:699px),(any-pointer:coarse){.fpv-input .joy-area{display:block}.fpv-input .instructions .desktop{display:none}.fpv-input .instructions .touch{display:inline}}
+    @media (max-width:699px),(any-pointer:coarse){.fpv-input .joy-area,.fpv-input .look-joy{display:block}.fpv-input .instructions .desktop{display:none}.fpv-input .instructions .touch{display:inline}}
     @media (max-width:699px){.fpv-input .instructions{top:112px;width:calc(100% - 30px);white-space:normal}}
-  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions"><span class="desktop">桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</span><span class="touch">左搖桿移動・右拖轉頭・點地前往</span></div><div class="joy-area" aria-label="虛擬搖桿"><div class="base"></div><div class="knob"></div><span class="hint">拖曳移動</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`;
-  const joyArea = root.querySelector('.joy-area'), knob = root.querySelector('.knob');
+  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions"><span class="desktop">桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</span><span class="touch">左搖桿升降／轉向・右搖桿移動・點地前往</span></div><div class="joy-area" aria-label="左虛擬搖桿"><div class="base"></div><div class="knob"></div><span class="hint">升降・轉向</span></div><div class="look-joy" aria-label="右虛擬移動搖桿"><div class="base"></div><div class="knob"></div><span class="hint">前後・左右</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`;
+  const joyArea = root.querySelector('.joy-area'), knob = joyArea.querySelector('.knob'), lookArea = root.querySelector('.look-joy'), lookKnob = lookArea.querySelector('.knob');
   const instructions = root.querySelector('.instructions');
   const prevent = e => { e.preventDefault(); e.stopPropagation(); };
   function update() {
     const keyForward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
     const keyRight = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-    forward = Math.max(-1, Math.min(1, keyForward + joy.y));
-    right = Math.max(-1, Math.min(1, keyRight + joy.x));
+    const mode2 = matchMedia('(orientation: landscape) and (any-pointer: coarse)').matches;
+    forward = Math.max(-1, Math.min(1, keyForward + (mode2 ? lookJoy.y : joy.y)));
+    right = Math.max(-1, Math.min(1, keyRight + (mode2 ? lookJoy.x : joy.x)));
+    turn = mode2 ? joy.x : 0; elevation = mode2 ? joy.y : 0;
   }
   function keydown(e) {
     if (!active) return;
@@ -45,33 +51,41 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
   function pointerdown(e) {
     if (!active) return;
     if (joyArea.contains(e.target) && joyId !== null) return;
-    const isJoy = joyArea.contains(e.target) && joyId === null;
+    const isJoy = joyArea.contains(e.target) && joyId === null, isLookJoy = lookArea.contains(e.target) && lookJoyId === null;
     if (!isJoy && e.target.closest?.('button,a,input,select,textarea,[role="button"]')) return;
     prevent(e);
     try { e.target.setPointerCapture(e.pointerId); } catch {}
-    if (isJoy) {
-      joyId = e.pointerId; const r = joyArea.getBoundingClientRect(); joyCenter = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      pointers.set(e.pointerId, { type: 'joy' }); setJoy(e.clientX, e.clientY); return;
+    if (isJoy || isLookJoy) {
+      const area = isJoy ? joyArea : lookArea;
+      if (isJoy) joyId = e.pointerId; else lookJoyId = e.pointerId;
+      const r = area.getBoundingClientRect(), center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      if (isJoy) joyCenter = center; else lookJoyCenter = center;
+      pointers.set(e.pointerId, { type: isJoy ? 'joy' : 'movejoy', x:e.clientX, y:e.clientY }); setJoy(e.clientX, e.clientY, isJoy); return;
     }
     if (!isJoy) { pointers.set(e.pointerId, { type: 'look', x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY }); }
   }
-  function setJoy(x, y) {
-    if (!joyCenter) return;
-    const dx = x - joyCenter.x, dy = y - joyCenter.y, max = 43, len = Math.hypot(dx, dy), scale = len > max ? max / len : 1;
-    joy.x = dx * scale / max; joy.y = -dy * scale / max;
-    knob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`; update(); if (Math.abs(joy.x) + Math.abs(joy.y) > .12) onManual?.();
+  function setJoy(x, y, left = true) {
+    const center = left ? joyCenter : lookJoyCenter; if (!center) return;
+    const dx = x - center.x, dy = y - center.y, max = 43, len = Math.hypot(dx, dy), scale = len > max ? max / len : 1, value={x:dx*scale/max,y:-dy*scale/max};
+    if (left) { joy=value; knob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`; }
+    else { lookJoy=value; lookKnob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`; }
+    update(); if (Math.abs(value.x) + Math.abs(value.y) > .12) onManual?.();
   }
   function pointermove(e) {
     const p = pointers.get(e.pointerId); if (!active || !p) return;
     prevent(e);
-    if (p.type === 'joy') setJoy(e.clientX, e.clientY);
+    if (p.type === 'joy') setJoy(e.clientX, e.clientY, true);
+    else if (p.type === 'movejoy') {
+      const dx=e.clientX-p.x, dy=e.clientY-p.y; p.x=e.clientX; p.y=e.clientY; setJoy(e.clientX, e.clientY, false);
+      if (!matchMedia('(orientation: landscape) and (any-pointer: coarse)').matches) onLook?.(dx*.004,-dy*.004);
+    }
     else { const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; onLook?.(dx * .004, -dy * .004); }
   }
   function pointerup(e) {
     const p = pointers.get(e.pointerId); if (!p) return;
     prevent(e); pointers.delete(e.pointerId);
     if (e.type !== 'pointercancel' && p.type === 'look' && Math.hypot(e.clientX-p.startX,e.clientY-p.startY) < 8) onTap?.(e.clientX,e.clientY);
-    if (p.type === 'joy') { joyId = null; joyCenter = null; joy = { x: 0, y: 0 }; knob.style.transform = 'translate(0,0)'; update(); }
+    if (p.type === 'joy' || p.type === 'movejoy') { if (p.type === 'joy') { joyId=null; joyCenter=null; joy={x:0,y:0}; knob.style.transform='translate(0,0)'; } else { lookJoyId=null; lookJoyCenter=null; lookJoy={x:0,y:0}; lookKnob.style.transform='translate(0,0)'; } update(); }
   }
   function block(e) { if (active) prevent(e); }
   function setActive(value) {
@@ -87,7 +101,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     } else clear();
   }
   function resetInput() {
-    keys.clear(); pointers.clear(); joyId = null; joyCenter = null; joy = { x: 0, y: 0 }; forward = right = 0; knob.style.transform = 'translate(0,0)';
+    keys.clear(); pointers.clear(); joyId = lookJoyId = null; joyCenter = lookJoyCenter = null; joy = lookJoy = { x: 0, y: 0 }; forward = right = turn = elevation = 0; knob.style.transform = lookKnob.style.transform = 'translate(0,0)';
   }
   function clear() {
     active = false; clearTimeout(hintTimer); resetInput();
@@ -101,5 +115,5 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
   const toggleFootstep = () => { footstepEnabled = !footstepEnabled; footstepButton.textContent = `腳步聲：${footstepEnabled ? '開' : '關'}`; footstepButton.setAttribute('aria-pressed', String(footstepEnabled)); onFootstepToggle?.(footstepEnabled); };
   footstepButton.addEventListener('click', toggleFootstep);
   function setFootstepEnabled(value) { footstepEnabled = Boolean(value); footstepButton.textContent = `腳步聲：${footstepEnabled ? '開' : '關'}`; footstepButton.setAttribute('aria-pressed', String(footstepEnabled)); }
-  return { setActive, setFootstepEnabled, read: () => { update(); return { forward, right }; } };
+  return { setActive, setFootstepEnabled, read: () => { update(); return { forward, right, turn, elevation }; } };
 }
