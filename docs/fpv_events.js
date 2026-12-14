@@ -3,7 +3,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const angleTo = (from, to) => Math.atan2(to.x - from.x, from.y - to.y);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export function createEvents({ host, M, getDogBrain, nav, getTVScreen, originX = 0, originY = 0, onPose, onManual }) {
+export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, originY = 0, onPose, onManual }) {
   let active = false, crouched = false, mode = null, targetYaw = 0, targetPitch = 0, previousPose = null, previousCrouched = false;
   let yaw = 0, pitch = 0, orbit = 0, chased = new Set();
   const root = document.createElement('div');
@@ -45,15 +45,23 @@ export function createEvents({ host, M, getDogBrain, nav, getTVScreen, originX =
     tvButton.textContent = mode === 'tv' ? '↩　離開電視視角' : '📺　坐下看電視';
     windowButton.textContent = mode === 'window' ? '↩　離開窗景視角' : '🌿　看看窗景';
   }
-  function manual(pose) {
+  function restoreMode() {
+    if (previousPose) {
+      if (lastPoint) { lastPoint.x = previousPose.x; lastPoint.y = previousPose.y; }
+      yaw = previousPose.yaw; pitch = targetPitch = previousPose.pitch;
+      crouched = previousCrouched;
+      posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C';
+      onPose?.(previousPose);
+    }
     mode = null; previousPose = null;
+  }
+  function manual(pose) {
+    restoreMode();
     if (pose) { yaw = pose.yaw; pitch = targetPitch = pose.pitch; }
   }
   function setMode(name, point) {
     if (mode === name) {
-      mode = null;
-      if (previousPose) { yaw = previousPose.yaw; pitch = targetPitch = previousPose.pitch; point.x=previousPose.x; point.y=previousPose.y; crouched=previousCrouched; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; onPose?.(previousPose); }
-      previousPose = null;
+      restoreMode();
       return;
     }
     const candidate = name === 'tv' ? nearest(point, tvs(), f => f) : nearest(point, windows(), windowPoint);
@@ -62,36 +70,26 @@ export function createEvents({ host, M, getDogBrain, nav, getTVScreen, originX =
     if (!mode) { previousPose = { yaw, pitch, x:point.x, y:point.y }; previousCrouched = crouched; }
     mode = name;
     if (name === 'tv') { crouched = true; posture.textContent = '↥ 站起　C'; }
+    else { crouched = false; posture.textContent = '↧ 蹲下　C'; }
     let destination;
     if (name === 'tv') {
       const screen = candidate.item;
       const distanceFromScreen = 230;
-      destination = { x:screen.x - screen.nx * distanceFromScreen, y:screen.y - screen.ny * distanceFromScreen };
+      destination = { x:screen.x + screen.nx * distanceFromScreen, y:screen.y + screen.ny * distanceFromScreen };
     } else {
-      const win = candidate.item;
-      const dx=win.x1-win.x0, dy=win.y1-win.y0, length=Math.hypot(dx,dy)||1;
       // Window lies on its segment; stand 80 cm into the room (positive Y side here).
       destination = { x:candidate.point.x, y:candidate.point.y + 80 };
     }
-    if (!nav?.free?.(destination.x, destination.y)) {
-      const dx=destination.x-candidate.point.x, dy=destination.y-candidate.point.y, length=Math.hypot(dx,dy)||1;
-      let found=null;
-      for (let d=name==='tv'?220:80; d>=120; d-=10) {
-        const test={x:candidate.point.x+dx/length*d,y:candidate.point.y+dy/length*d};
-        if (nav.free(test.x,test.y)) { found=test; break; }
-      }
-      if (found) destination=found;
-    }
     point.x=destination.x; point.y=destination.y;
     targetYaw = angleTo(point, candidate.point);
-    targetPitch = Math.atan2((candidate.item.height ?? 100) - 100, Math.hypot(candidate.point.x-point.x, candidate.point.y-point.y));
+    targetPitch = Math.atan2(candidate.point.height - (crouched ? 100 : 160), Math.hypot(candidate.point.x-point.x, candidate.point.y-point.y));
   }
   function clearChase() {
     const brain = getDogBrain?.();
     for (const id of chased) brain?.clearChaseTarget?.(id) ?? brain?.setChaseTarget?.(id, null);
     chased.clear();
   }
-  function reset() { mode = null; crouched = false; orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; }
+  function reset() { restoreMode(); crouched = false; orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; }
   function setActive(value) {
     active = !!value;
     if (active) { if (!root.isConnected) host.append(root); }
@@ -110,7 +108,7 @@ export function createEvents({ host, M, getDogBrain, nav, getTVScreen, originX =
       const list = mode === 'tv' ? tvs() : windows(), getPoint = mode === 'tv' ? f => f : windowPoint;
       const found = nearest(point, list, getPoint);
       if (!found || found.distance > 300) manual();
-      else { targetYaw = angleTo(point, found.point); targetPitch = Math.atan2((found.point.height ?? 100) - 100, found.distance); }
+      else { targetYaw = angleTo(point, found.point); targetPitch = Math.atan2(found.point.height - (crouched ? 100 : 160), found.distance); }
     }
     let desiredYaw = mode ? targetYaw : playerYaw;
     let delta = Math.atan2(Math.sin(desiredYaw-yaw), Math.cos(desiredYaw-yaw));
