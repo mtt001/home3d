@@ -82,12 +82,13 @@ function boot() {
   }
   function show() {
     step = 0; dismissed = false; shownOnce = true; render();
-    root.hidden = false; root.classList.add('is-visible'); storeSeen();
+    root.hidden = false; root.classList.add('is-visible');
   }
-  function close() { root.hidden = true; root.classList.remove('is-visible'); dismissed = true; }
-  root.querySelector('.quick-start__skip').addEventListener('click', close);
+  // Only an explicit 略過／完成 marks it seen; an automatic close (app switch, FPV) lets it come back next visit.
+  function close(byUser = false) { root.hidden = true; root.classList.remove('is-visible'); dismissed = true; if (byUser) storeSeen(); }
+  root.querySelector('.quick-start__skip').addEventListener('click', () => close(true));
   back.addEventListener('click', () => { if (step > 0) { step--; render(); } });
-  next.addEventListener('click', () => { if (step < STEPS.length - 1) { step++; render(); } else close(); });
+  next.addEventListener('click', () => { if (step < STEPS.length - 1) { step++; render(); } else close(true); });
 
   const selectedTools = document.getElementById('selTools');
   function blockReason() {
