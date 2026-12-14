@@ -59,6 +59,7 @@
   .ctrl { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
   .ctrl input[type=range] { width:140px; }
   .ctrl button { border:1px solid var(--line); background:#fafafa; border-radius:8px; padding:6px 10px; font-size:13px; }
+  .ctrl select { min-height:40px; border:1px solid var(--line); border-radius:8px; background:#fafafa; padding:6px 9px; font-size:14px; }
   .shadow-control { display:inline-flex; gap:4px; align-items:center; }
   .shadow-control button { min-height:44px; touch-action:manipulation; }
   .shadow-control button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
@@ -162,6 +163,16 @@
   .ar-state { min-height:22px; margin:14px 0 8px!important; color:#39465b!important; }.ar-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .ar-actions button,.ar-actions a { min-height:42px; padding:9px 13px; border:1px solid #dce3ee; border-radius:12px; background:#fff; color:#27364d; text-decoration:none; font:inherit; cursor:pointer; }
   .ar-actions a[hidden],.ar-actions button[hidden] { display:none; }.ar-close { margin-left:auto; }
+  .voice-tour { margin:0 18px 10px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .voice-tour > summary { min-height:44px; padding:11px 14px; cursor:pointer; font-weight:600; touch-action:manipulation; }
+  .voice-tour-content { padding:0 14px 12px; font-size:14px; }
+  .voice-tour-content > p { margin:8px 0; line-height:1.5; }
+  .voice-tour-content label { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+  .voice-tour-content select, .voice-tour-controls button { min-height:44px; max-width:100%; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); font:inherit; touch-action:manipulation; }
+  .voice-tour-controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .voice-tour-subtitle { padding:8px 10px; border-left:3px solid var(--accent); background:#f4f7fd; }
+  .voice-tour-status { color:var(--mute); }
+  @media (max-width:600px) { .voice-tour { margin:0 10px 10px; } .voice-tour-content { padding-inline:10px; } }
 </style>
 </head>
 <body>
@@ -256,6 +267,7 @@
 </nav>
 
 <section id="t3d" class="on">
+  <div id="voiceTour" aria-label="語音導覽"></div>
   <div class="card">
     <div class="stage" id="stage">
       <canvas id="view3d"></canvas>
@@ -300,6 +312,8 @@
         <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
         <button id="btoon" type="button" aria-pressed="false" title="開啟動畫風">🎨 動畫風</button>
       </span>
+      <label>季節 <select id="weatherSeason" aria-label="庭園季節"><option value="original">原貌</option><option value="spring">春</option><option value="summer">夏</option><option value="autumn">秋</option><option value="winter">冬</option></select></label>
+      <label>天氣 <select id="weatherRain" aria-label="庭園天氣"><option value="sunny">晴</option><option value="rain">雨</option></select></label>
       <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bplanter">花台</button><button id="bsite">基地</button><button id="bvr" type="button">🥽 VR</button>
     </div>
     <div class="furn" id="furnBox">
@@ -372,12 +386,16 @@ import {buildOffice} from './office.js';
 import { createToonMode } from './toon.js';
 import { createDaylight } from './daylight.js';
 import {buildTrees} from './trees.js';
+import {createWeather} from './weather.js';
 import {buildSite} from './site.js';
 import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from './r1_door.js';
 import {createWalkDoors} from './fpv_doors.js';
 import { createXRSession } from './xr_session.js';
 import { createXRMovement } from './xr_move.js';
 import { setupARExport } from './ar_export.js';
+import { createVoiceTour } from './voice_tour.js';
+
+createVoiceTour({host: document.getElementById('voiceTour')});
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 if (M.calibrationNotes?.length) {
@@ -1587,6 +1605,7 @@ const glasses = [];   // {mesh, sill, top}
 const highFixtures = []; // above-window fixtures move with the resized living-room window
 let livingStreetWindow = null;
 let xrYard = null;
+let windowTrees = null;
 const tvProgram = makeTVScenery(THREE);
 tvProgram.setPlaying(true);
 const leafMat = new THREE.MeshLambertMaterial({color:'#b07a4a'}), frameMat = new THREE.MeshLambertMaterial({color:'#f2f2f2'});
@@ -1963,11 +1982,18 @@ function addLivingStreetView() {
   xrYard=new THREE.Group(); xrYard.name='Site · shared plan coordinates'; xrYard.position.set(-cx,floorY,-cy); openRoot.add(xrYard);
   buildSite(THREE,xrYard); buildGarden(THREE,xrYard);
   buildOffice(THREE,xrYard);
-  const windowTrees=new THREE.Group(); windowTrees.name='Window view trees'; windowTrees.position.set(-cx,floorY,-cy); openRoot.add(windowTrees);
+  windowTrees=new THREE.Group(); windowTrees.name='Window view trees'; windowTrees.position.set(-cx,floorY,-cy); openRoot.add(windowTrees);
   buildTrees(THREE,windowTrees);
   for (const object of openRoot.children.slice(arExcludedStart)) object.userData.excludeFromAR = true;
 }
 addLivingStreetView();
+const weather = createWeather(THREE, {
+  garden: xrYard,
+  trees: windowTrees,
+  motionQuery: matchMedia('(prefers-reduced-motion: reduce)'),
+});
+document.getElementById('weatherSeason').addEventListener('change', e => weather.setSeason(e.target.value));
+document.getElementById('weatherRain').addEventListener('change', e => weather.setRain(e.target.value === 'rain'));
 globalThis.__scaleOpenings = f => {
   const H = M.wallHeight*f;
   bedroom1DoorGroup.scale.y = f;
@@ -2015,7 +2041,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
       fpvLabelVisibility = labels.map(label => label.visible);
       labels.forEach(label => { label.visible = false; });
       fpvLocked.length = 0;
-      document.querySelectorAll('.tabs button, .ctrl button, .ctrl input, .furn button, .furn input, .furn label.btn, .tools button, .pad button').forEach(el => {
+      document.querySelectorAll('.tabs button, .ctrl button, .ctrl input, .ctrl select, .furn button, .furn input, .furn label.btn, .tools button, .pad button').forEach(el => {
         if (el.id === 'bfpv' || el.id === 'wh' || el.id === 'btoon') return;
         fpvLocked.push([el, el.disabled]); el.disabled = true;
       });
@@ -2100,6 +2126,7 @@ function loop(now=0, frame=null) {
     }
   }
   fpv?.update(dt);
+  weather.update(dt);
   xrSession.update(dt, frame);
   if (!fpv?.active && !xrSession.isPresenting()) controls.update();
   renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
