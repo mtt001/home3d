@@ -5,48 +5,83 @@ const source = await readFile(new URL('./perf.js', import.meta.url), 'utf8');
 const { createPerformancePanel } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 class Element extends EventTarget {
-  constructor() { super(); this.attributes = {}; this.textContent = ''; this.checked = false; this.disabled = false; }
+  constructor(tagName = 'div') { super(); this.tagName = tagName.toUpperCase(); this.attributes = {}; this.style = {}; this.checked = false; this.disabled = false; this.open = false; this.writes = 0; this._textContent = ''; }
   setAttribute(name, value) { this.attributes[name] = value; }
+  set textContent(value) { this._textContent = value; this.writes++; }
+  get textContent() { return this._textContent; }
+  querySelector(selector) { return ({ '[data-first]': first, '[data-fps]': fps, '[data-smooth]': smooth })[selector]; }
 }
-const first = new Element(), fps = new Element(), smooth = new Element();
-const section = { style: {}, children: [], setAttribute() {}, append(node) { this.children.push(node); }, querySelector(selector) { return ({ '[data-first]': first, '[data-fps]': fps, '[data-smooth]': smooth })[selector]; } };
-globalThis.document = { visibilityState: 'visible', createElement: () => section };
+const first = new Element('output'), fps = new Element('output'), smooth = new Element('input');
+const panelNode = new Element('div');
+const document = new EventTarget();
+document.visibilityState = 'visible';
+document.createElement = tagName => tagName === 'div' ? panelNode : new Element(tagName);
+globalThis.document = document;
 globalThis.devicePixelRatio = 2;
-globalThis.performance = { getEntriesByType: () => [{ startTime: 0 }] };
+
 const values = new Map();
 const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
-const ratios = [];
-const renderer = { ratio: 2, getPixelRatio() { return this.ratio; }, setPixelRatio(value) { this.ratio = value; ratios.push(value); } };
-const host = { append(node) { this.node = node; } };
-let now = 10000, visible3D = true, xr = false;
-const panel = createPerformancePanel({ renderer, host, storage, now: () => now, navigationStart: 0, isXR: () => xr, isVisible3D: () => visible3D });
-assert.equal(host.node, section, 'panel is added dynamically');
+const ratioChanges = [];
+const renderer = { ratio: 2, getPixelRatio() { return this.ratio; }, setPixelRatio(value) { this.ratio = value; ratioChanges.push(value); } };
+const inserted = [];
+const host = { before(node) { inserted.push(node); } };
+const details = new Element('details');
+let now = 10550, visible3D = true, intervalMs = 0, intervalCallback = null;
+const panel = createPerformancePanel({
+  renderer, host, details, storage, now: () => now, navigationStart: 0,
+  isVisible3D: () => visible3D,
+  setIntervalFn(callback, delay) { intervalCallback = callback; intervalMs = delay; return 1; }
+});
+assert.equal(panelNode.tagName, 'DIV', 'widget avoids the global hidden section rule');
+assert.deepEqual(inserted, [panelNode], 'widget is inserted directly before the documentation section');
+assert.equal(intervalMs, 500, 'UI refresh is throttled to 500ms');
 assert.equal(panel.enabled, false, 'default preserves image quality');
-panel.recordRender(10500);
-assert.equal(first.textContent, '10.50 秒', 'first submitted frame uses navigation start time');
-panel.recordRender(11500);
-assert.match(fps.textContent, /^1（近 2 秒實測）$/);
+
+panel.recordRender();
+assert.equal(first.textContent, '10.55 秒', 'first render time is sampled at render completion');
+panel.recordRender(10716);
+panel.recordRender(10882);
+assert.equal(fps.writes, 0, 'render callbacks do not write FPS to the DOM');
+details.open = true;
+intervalCallback();
+assert.equal(fps.textContent, '6', 'open panel shows the measured trailing-window FPS');
+assert.equal(fps.writes, 1, 'FPS is written only by the throttled UI refresh');
 document.visibilityState = 'hidden';
-panel.refresh(11600);
-assert.equal(fps.textContent, '暫無資料', 'hidden page is not reported');
+intervalCallback();
+assert.equal(fps.textContent, '—', 'hidden page clears the displayed value');
 document.visibilityState = 'visible';
+now = 11883;
+intervalCallback();
+assert.equal(fps.textContent, '—', 'stalled rendering does not leave a stale FPS value');
 visible3D = false;
-panel.recordRender(11700);
-assert.equal(fps.textContent, '暫無資料', 'non-3D tab is not reported');
+intervalCallback();
+assert.equal(fps.textContent, '—', 'non-3D views do not report FPS');
 visible3D = true;
+
 smooth.checked = true;
 smooth.dispatchEvent(new Event('change'));
 assert.equal(renderer.ratio, 1, 'smooth mode caps drawing DPR at one');
 assert.equal(values.get('home3d-smooth-render-v1'), '1', 'preference persists');
-xr = true;
-panel.refresh(11800);
-assert.equal(renderer.ratio, 2, 'XR restores the normal drawing DPR');
-assert.equal(smooth.disabled, true, 'toggle is unavailable in XR');
-xr = false;
-panel.refresh(11900);
-assert.equal(renderer.ratio, 1, 'saved preference resumes after XR');
+panel.prepareForXR();
+assert.equal(renderer.ratio, 2, 'normal DPR is restored before XR begins');
+const ratioChangesBeforeXR = ratioChanges.length;
+panel.onXRChange(true);
+assert.equal(smooth.disabled, true, 'toggle is disabled on XR state transition');
+assert.equal(ratioChanges.length, ratioChangesBeforeXR, 'XR entry never changes renderer DPR');
+panel.onXRChange(true);
+assert.equal(ratioChanges.length, ratioChangesBeforeXR, 'repeated XR state does no renderer work');
+panel.onXRChange(false);
+assert.equal(renderer.ratio, 1, 'saved DPR preference resumes after XR ends');
+assert.equal(smooth.disabled, false);
 smooth.checked = false;
 smooth.dispatchEvent(new Event('change'));
-assert.equal(renderer.ratio, 2, 'turning off restores normal DPR');
+assert.equal(renderer.ratio, 2, 'turning smooth mode off restores normal DPR');
 assert.equal(values.get('home3d-smooth-render-v1'), '0');
-console.log('perf: first render, measured FPS, visibility, XR DPR, and persistent smooth mode passed');
+
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('storage disabled'); } });
+const safePanel = createPerformancePanel({ renderer, host, details, now: () => now, navigationStart: 0, setIntervalFn() {} });
+assert.equal(safePanel.enabled, false, 'blocked localStorage falls back to default without crashing');
+safePanel.refresh();
+delete globalThis.localStorage;
+
+console.log('perf: div placement, throttled FPS, stale/hidden handling, first-render timing, XR DPR, and storage fallback passed');

@@ -1,34 +1,64 @@
 const PREF_KEY = 'home3d-smooth-render-v1';
+const WINDOW_MS = 2000;
+const STALE_MS = 1000;
+const FRAME_CAPACITY = 512;
 
-export function createPerformancePanel({ renderer, host, isXR = () => false, isVisible3D = () => true, now = () => performance.now(), storage = globalThis.localStorage, navigationStart = globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.startTime }) {
-  const section = document.createElement('section');
-  section.className = 'perfSection';
-  section.setAttribute('aria-labelledby', 'perfTitle');
-  section.innerHTML = '<h3 id="perfTitle">效能</h3><p>本次載入至首次 3D 提交：<output data-first>量測中</output></p><p>最近 FPS：<output data-fps>量測中</output><br><small>最近 2 秒實際 3D 繪圖提交次數；頁面隱藏、非 3D 或超過 1.5 秒無提交時顯示「暫無資料」。</small></p><label><input type="checkbox" data-smooth> 流暢模式（降低繪圖解析度）</label>';
-  section.style.cssText = 'margin-top:14px;padding:12px;border:1px solid #d7e2f4;border-radius:12px;font-size:14px;line-height:1.5;';
-  host.append(section);
-  const first = section.querySelector('[data-first]');
-  const fps = section.querySelector('[data-fps]');
-  const smooth = section.querySelector('[data-smooth]');
+export function createPerformancePanel({ renderer, host, details, isVisible3D = () => true, now = () => globalThis.performance.now(), storage, navigationStart = globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.startTime, setIntervalFn = globalThis.setInterval }) {
+  const panel = document.createElement('div');
+  panel.className = 'perfSection';
+  panel.setAttribute('aria-labelledby', 'perfTitle');
+  panel.innerHTML = '<h3 id="perfTitle" style="margin:0 0 4px;font-size:14px">效能</h3><div style="min-height:32px;display:flex;align-items:center;gap:6px">載入至首次繪圖：<output data-first>量測中</output></div><div style="min-height:32px;display:flex;align-items:center;gap:6px">最近 2 秒 FPS：<output data-fps>—</output></div><label style="min-height:44px;display:flex;align-items:center;gap:9px;cursor:pointer;touch-action:manipulation"><input type="checkbox" data-smooth style="width:20px;height:20px">流暢模式</label>';
+  panel.style.cssText = 'margin-top:12px;padding:10px 12px;border:1px solid #d7e2f4;border-radius:12px;font-size:13px;line-height:1.4;';
+  host.before(panel);
+  const first = panel.querySelector('[data-first]');
+  const fps = panel.querySelector('[data-fps]');
+  const smooth = panel.querySelector('[data-smooth]');
   const baseDpr = Math.min(globalThis.devicePixelRatio || 1, 2);
   const startedAt = navigationStart ?? now();
-  let frames = [];
-  let firstSubmitted = false;
-  let enabled = false;
-  try { enabled = storage?.getItem(PREF_KEY) === '1'; } catch {}
+  const frameTimes = new Float64Array(FRAME_CAPACITY);
+  let frameHead = 0, frameCount = 0, lastFrameAt = 0;
+  let firstSubmitted = false, enabled = false, xrActive = false, xrPrepared = false;
+  let displayedFps = '—';
+  let preferenceStorage;
+  try {
+    preferenceStorage = storage ?? globalThis.localStorage;
+    enabled = preferenceStorage?.getItem(PREF_KEY) === '1';
+  } catch {}
 
   function applyDpr() {
-    const desiredDpr = isXR() ? baseDpr : enabled ? Math.min(baseDpr, 1) : baseDpr;
+    if (xrActive || xrPrepared) return;
+    const desiredDpr = enabled ? Math.min(baseDpr, 1) : baseDpr;
     if (renderer.getPixelRatio() !== desiredDpr) renderer.setPixelRatio(desiredDpr);
   }
-  function syncXR() {
-    smooth.disabled = isXR();
+  function setXRState(active) {
+    if (active) {
+      if (xrActive) return;
+      xrActive = true;
+      xrPrepared = false;
+      smooth.disabled = true;
+      return;
+    }
+    if (!xrActive && !xrPrepared) return;
+    xrActive = false;
+    xrPrepared = false;
+    smooth.disabled = false;
     applyDpr();
   }
+  function prepareForXR() {
+    if (xrActive || xrPrepared) return;
+    xrPrepared = true;
+    smooth.disabled = true;
+    if (renderer.getPixelRatio() !== baseDpr) renderer.setPixelRatio(baseDpr);
+  }
+
   smooth.checked = enabled;
   smooth.addEventListener('change', () => {
+    if (xrActive || xrPrepared) return;
     enabled = smooth.checked;
-    try { storage?.setItem(PREF_KEY, enabled ? '1' : '0'); } catch {}
+    try {
+      preferenceStorage ??= storage ?? globalThis.localStorage;
+      preferenceStorage?.setItem(PREF_KEY, enabled ? '1' : '0');
+    } catch {}
     applyDpr();
   });
   applyDpr();
@@ -38,23 +68,43 @@ export function createPerformancePanel({ renderer, host, isXR = () => false, isV
       firstSubmitted = true;
       first.textContent = `${(Math.max(0, timestamp - startedAt) / 1000).toFixed(2)} 秒`;
     }
-    if (globalThis.document.visibilityState !== 'visible' || !isVisible3D()) {
-      frames = [];
-      fps.textContent = '暫無資料';
-      return;
+    if (lastFrameAt && timestamp - lastFrameAt > STALE_MS) frameHead = frameCount = 0;
+    if (frameCount === FRAME_CAPACITY) {
+      frameHead = (frameHead + 1) % FRAME_CAPACITY;
+      frameCount--;
     }
-    frames.push(timestamp);
-    frames = frames.filter(value => timestamp - value <= 2000);
-    if (timestamp - frames.at(-1) > 1500) {
-      fps.textContent = '暫無資料';
-    } else if (frames.length >= 2) {
-      fps.textContent = `${Math.round((frames.length - 1) * 1000 / (frames.at(-1) - frames[0]))}（近 2 秒實測）`;
-    } else fps.textContent = '量測中';
+    frameTimes[(frameHead + frameCount) % FRAME_CAPACITY] = timestamp;
+    frameCount++;
+    lastFrameAt = timestamp;
   }
-  function refresh(timestamp = now()) {
-    syncXR();
-    frames = frames.filter(value => timestamp - value <= 2000);
-    if (globalThis.document.visibilityState !== 'visible' || !isVisible3D() || !frames.length || timestamp - frames.at(-1) > 1500) fps.textContent = '暫無資料';
+
+  function refresh() {
+    const timestamp = now();
+    let value = '—';
+    if (globalThis.document.visibilityState === 'visible' && isVisible3D()) {
+      if (lastFrameAt && timestamp - lastFrameAt <= STALE_MS) {
+        let count = 0, firstAt = 0, lastAt = 0;
+        for (let i = frameCount - 1; i >= 0; i--) {
+          const frameAt = frameTimes[(frameHead + i) % FRAME_CAPACITY];
+          if (timestamp - frameAt > WINDOW_MS) break;
+          if (!count) lastAt = frameAt;
+          firstAt = frameAt;
+          count++;
+        }
+        if (count > 1 && lastAt > firstAt) value = String(Math.round((count - 1) * 1000 / (lastAt - firstAt)));
+        else if (count) value = '量測中';
+      }
+    } else {
+      frameHead = frameCount = 0;
+      lastFrameAt = 0;
+    }
+    if (details.open && value !== displayedFps) {
+      displayedFps = value;
+      fps.textContent = value;
+    }
   }
-  return { recordRender, refresh, syncXR, get enabled() { return enabled; } };
+  setIntervalFn(refresh, 500);
+  details.addEventListener('toggle', refresh);
+  globalThis.document.addEventListener('visibilitychange', refresh);
+  return { recordRender, refresh, prepareForXR, onXRChange: setXRState, get enabled() { return enabled; } };
 }
