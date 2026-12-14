@@ -1,9 +1,7 @@
 import { createNav } from './fpv_nav.js';
-import { findPath } from './fpv_path.js';
 
-// XR locomotion lives in the existing centimetre plan; the rig converts metres
-// from the tracked head into the centred, centimetre-sized Three.js world.
-export function createXRMovement({ THREE, renderer, scene, rig, camera, M, cx, cy,
+// XR locomotion uses the apartment's centimetre plan and a metre-scaled rig.
+export function createXRMovement({ THREE, renderer, scene, rig, M, cx, cy,
   getFurniture = () => [], getDogBrain = () => null, walkDoors, getTVScreen = () => null }) {
   const nav = createNav(M, getFurniture);
   const raycaster = new THREE.Raycaster();
@@ -11,22 +9,26 @@ export function createXRMovement({ THREE, renderer, scene, rig, camera, M, cx, c
   marker.rotation.x = -Math.PI / 2;
   marker.visible = false;
   scene.add(marker);
+  const arcGeometry = new THREE.BufferGeometry();
+  const arcPositions = new Float32Array(61 * 3);
+  arcGeometry.setAttribute('position', new THREE.BufferAttribute(arcPositions, 3));
+  const arc = new THREE.Line(arcGeometry, new THREE.LineBasicMaterial({ color: 0x6ce6ff }));
+  arc.visible = false;
+  scene.add(arc);
+  const head = new THREE.Vector3(), headStart = new THREE.Vector3(), temp = new THREE.Vector3();
   const point = { x: 0, y: 0 };
-  const head = new THREE.Vector3();
-  const headStart = new THREE.Vector3();
-  const temp = new THREE.Vector3();
-  const down = new THREE.Vector3(0, -1, 0);
   let session = null, referenceSpace = null, yaw = 0, calibrated = false;
-  let lastTurn = 0, triggerWasDown = false, selectWasDown = false, teleport = null;
-  let selectedSeat = null, headHeight = 160, dogLast = null;
-  const disposable = [];
+  let lastTurn = false, selectedSeat = null, dogLast = new Set(), teleport = null;
 
+  function headOffset(angle = yaw) {
+    const dx = head.x - headStart.x, dz = head.z - headStart.z;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return { x: (dx * c - dz * s) * 100, z: (dx * s + dz * c) * 100 };
+  }
   function applyRig() {
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    const ox = head.x - headStart.x, oz = head.z - headStart.z;
-    const hx = (ox * c + oz * s) * 100, hz = (-ox * s + oz * c) * 100;
-    rig.position.set(point.x - cx - hx, 160 - headHeight, point.y - cy - hz);
-    rig.rotation.set(0, yaw, 0);
+    const offset = headOffset();
+    rig.position.set(point.x - cx - offset.x, 160 - (selectedSeat ? 110 : 160), point.y - cy - offset.z);
+    rig.rotation.set(0, -yaw, 0);
   }
   function poseFromFrame(frame) {
     const pose = frame?.getViewerPose(referenceSpace);
@@ -42,99 +44,105 @@ export function createXRMovement({ THREE, renderer, scene, rig, camera, M, cx, c
     }
     return true;
   }
-  function freeTeleport(x, y) {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !nav.free(x, y)) return false;
-    // findPath rejects disconnected endpoints as well as obstructed segments.
-    return findPath(nav, point, { x, y }).length > 0 || Math.hypot(x - point.x, y - point.y) < 10;
-  }
-  function rayFrom(targetRaySpace, frame) {
-    const pose = frame?.getPose(targetRaySpace, referenceSpace);
+  function rayFrom(space, frame) {
+    const pose = frame?.getPose(space, referenceSpace);
     if (!pose) return null;
     const t = pose.transform;
     const o = new THREE.Vector3(t.position.x, t.position.y, t.position.z);
     const d = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w)).normalize();
-    // Convert reference-space metre ray into plan-centimetre coordinates.
-    const origin = new THREE.Vector3(rig.position.x + (o.x * Math.cos(yaw) + o.z * Math.sin(yaw)) * 100, rig.position.y + o.y * 100, rig.position.z + (-o.x * Math.sin(yaw) + o.z * Math.cos(yaw)) * 100);
-    const direction = new THREE.Vector3(d.x * Math.cos(yaw) + d.z * Math.sin(yaw), d.y, -d.x * Math.sin(yaw) + d.z * Math.cos(yaw));
-    return { origin, direction };
+    return {
+      origin: new THREE.Vector3(rig.position.x + (o.x * Math.cos(yaw) - o.z * Math.sin(yaw)) * 100, rig.position.y + o.y * 100, rig.position.z + (o.x * Math.sin(yaw) + o.z * Math.cos(yaw)) * 100),
+      direction: new THREE.Vector3(d.x * Math.cos(yaw) - d.z * Math.sin(yaw), d.y, d.x * Math.sin(yaw) + d.z * Math.cos(yaw))
+    };
   }
-  function ballistic(ray) {
+  function ballistic(ray, draw = false) {
     if (!ray) return null;
     const speed = 520, gravity = 980, step = 0.035;
-    const v = ray.direction.clone().multiplyScalar(speed);
+    const velocity = ray.direction.clone().multiplyScalar(speed);
     const start = ray.origin.clone().add(new THREE.Vector3(cx, 0, cy));
-    let prev = start;
-    for (let t = step; t <= 2.1; t += step) {
-      const cur = start.clone().addScaledVector(v, t); cur.y -= gravity * t * t / 2;
+    let prev = start, count = 0, landing = null;
+    for (let t = step; t <= 2.1 && count < 61; t += step) {
+      const cur = start.clone().addScaledVector(velocity, t); cur.y -= gravity * t * t / 2;
+      if (draw) { arcPositions[count * 3] = cur.x - cx; arcPositions[count * 3 + 1] = cur.y; arcPositions[count * 3 + 2] = cur.z - cy; count++; }
       if (cur.y <= 0 && prev.y > 0) {
-        const k = prev.y / (prev.y - cur.y), x = prev.x + (cur.x - prev.x) * k, y = prev.z + (cur.z - prev.z) * k;
-        return { x, y };
+        const k = prev.y / (prev.y - cur.y);
+        landing = { x: prev.x + (cur.x - prev.x) * k, y: prev.z + (cur.z - prev.z) * k };
+        break;
       }
       prev = cur;
     }
-    return null;
+    if (draw) {
+      arcGeometry.setDrawRange(0, count);
+      arcGeometry.attributes.position.needsUpdate = true;
+      arcGeometry.computeBoundingSphere();
+      arc.visible = count > 1;
+    }
+    return landing;
   }
   function showTarget(target) {
-    if (!target || !freeTeleport(target.x, target.y)) { marker.visible = false; teleport = null; return; }
+    if (!target || !nav.free(target.x, target.y)) { marker.visible = false; teleport = null; return; }
     teleport = target;
     marker.position.set(target.x - cx, 2, target.y - cy);
     marker.visible = true;
   }
   function moveTo(target) {
-    if (!target || !freeTeleport(target.x, target.y)) return false;
+    if (!target || !nav.free(target.x, target.y)) return false;
     point.x = target.x; point.y = target.y;
     selectedSeat = target.seat || null;
-    if (selectedSeat) headHeight = Math.max(90, Number(selectedSeat.h) || 42) + 105;
-    marker.visible = false; teleport = null; applyRig();
+    marker.visible = false; arc.visible = false; teleport = null;
+    applyRig();
     return true;
   }
-  function controllerRay(input, frame) {
-    const space = input.targetRaySpace;
-    return rayFrom(space, frame);
-  }
-  function aimInput(input, frame, pressed) {
-    const ray = controllerRay(input, frame);
-    if (!ray) return;
-    const target = ballistic(ray);
-    if (target) showTarget(target);
-    if (pressed && teleport) moveTo(teleport);
-    if (!pressed && teleport) marker.visible = true;
-  }
-  function aimTransient(event) {
-    const ray = rayFrom(event?.inputSource?.targetRaySpace, event?.frame);
-    const target = ballistic(ray);
-    if (target) showTarget(target);
-    if (target) moveTo(target);
-  }
   function handleSelect(input, frame) {
-    const ray = controllerRay(input, frame);
+    if (selectedSeat) { selectedSeat = null; applyRig(); return; }
+    const ray = rayFrom(input.targetRaySpace, frame);
     if (!ray) return;
     raycaster.set(ray.origin, ray.direction);
     raycaster.far = 500;
-    const hit = raycaster.intersectObjects(scene.children, true).find(h => h.object !== marker && h.object.visible);
+    const hit = raycaster.intersectObjects(scene.children, true).find(h => h.object !== marker && h.object !== arc && h.object.visible);
     const obj = hit?.object;
-    const item = obj?.userData?.furniture || obj?.userData?.item;
+    let id = null;
+    for (let parent = obj; parent && !id; parent = parent.parent) id = parent.userData?.id;
+    const item = id && (getFurniture() || []).find(f => f.id === id);
     if (item && /sofa|chair|bed|daybed|futon/.test(item.category || '')) {
-      const destination = { x: item.x, y: item.y, seat: item };
-      const candidates = [[-1,0],[1,0],[0,-1],[0,1]].map(([dx,dy]) => ({ x:item.x + dx * (item.w / 2 + 38), y:item.y + dy * (item.d / 2 + 38), seat:item }));
-      const goal = candidates.find(p => nav.free(p.x,p.y) && findPath(nav, point, p).length);
-      if (goal) moveTo(goal);
+      const a = Number(item.angle) || 0, c = Math.cos(a), s = Math.sin(a);
+      const candidates = [[-1,0],[1,0],[0,-1],[0,1]].map(([dx,dy]) => ({
+        x:item.x + (dx * (item.w / 2 + 38) * c - dy * (item.d / 2 + 38) * s),
+        y:item.y + (dx * (item.w / 2 + 38) * s + dy * (item.d / 2 + 38) * c), seat:item
+      })).filter(p => nav.free(p.x,p.y));
+      candidates.sort((a,b) => Math.hypot(a.x-point.x,a.y-point.y)-Math.hypot(b.x-point.x,b.y-point.y));
+      if (candidates[0]) moveTo(candidates[0]);
       return;
     }
     const screen = getTVScreen?.();
-    if (screen && (obj === screen || screen.children?.includes(obj))) {
+    let onScreen = false;
+    for (let parent = obj; parent; parent = parent.parent) if (parent === screen) { onScreen = true; break; }
+    if (screen && onScreen) {
       screen.updateWorldMatrix(true, false);
-      const center = screen.getWorldPosition(temp);
-      const normal = screen.getWorldDirection(down);
-      moveTo({ x: center.x + cx + normal.x * 230, y: center.z + cy + normal.z * 230 });
+      const center = screen.getWorldPosition(temp), normal = screen.getWorldDirection(new THREE.Vector3());
+      const target = { x:center.x + cx + normal.x * 230, y:center.z + cy + normal.z * 230 };
+      if (Math.hypot(target.x-point.x,target.y-point.y) <= 240 && moveTo(target)) yaw = Math.atan2(center.x + cx - point.x, point.y - (center.z + cy));
+      applyRig();
       return;
     }
-    // Aim at window surfaces to move to the safe interior viewing station.
-    const window = (M.openings || []).find(o => o.type === 'window' && nav.free(o.x0 + (o.x1 - o.x0) * .27, (o.y0 + o.y1) / 2 + 80));
-    if (window && hit) moveTo({ x: window.x0 + (window.x1 - window.x0) * .27, y: (window.y0 + window.y1) / 2 + 80 });
+    const windowHit = obj && /window|glass|窗/i.test(`${obj.name || ''} ${obj.parent?.name || ''}`);
+    if (windowHit) {
+      const window = (M.openings || []).filter(o => o.type === 'window' && o.name === '客廳臨街窗').map(o => ({
+        x:o.x0 + (o.x1-o.x0)*.27, y:(o.y0+o.y1)/2 + 80
+      })).find(p => nav.free(p.x,p.y) && Math.hypot(p.x-point.x,p.y-point.y) <= 240);
+      if (window && moveTo(window)) yaw = Math.atan2(window.x-point.x, point.y-window.y);
+      applyRig();
+    }
   }
-  function resetInputs() { lastTurn = 0; triggerWasDown = false; selectWasDown = false; marker.visible = false; teleport = null; }
-  function onTransient(event) { aimTransient(event); }
+  function onSelect(event) {
+    const input = event.inputSource;
+    if (!input || input.targetRayMode !== 'tracked-pointer') return;
+    if (input.handedness === 'right') {
+      const target = ballistic(rayFrom(input.targetRaySpace, event.frame));
+      if (target && nav.free(target.x, target.y)) moveTo(target);
+    } else if (input.handedness === 'left') handleSelect(input, event.frame);
+  }
+  function resetInputs() { lastTurn = false; marker.visible = false; arc.visible = false; teleport = null; }
   function start(value) {
     if (!value) throw new TypeError('XR session is required');
     end(); session = value; calibrated = false;
@@ -143,69 +151,73 @@ export function createXRMovement({ THREE, renderer, scene, rig, camera, M, cx, c
     if (!referenceSpace) throw new Error('XR reference space is unavailable');
     const features = value.enabledFeatures;
     if (features && !(features.has?.('local-floor') || features.includes?.('local-floor'))) throw new Error('XR local-floor is required');
-    value.addEventListener('select', onTransient);
+    value.addEventListener('select', onSelect);
+    scene.add(marker, arc);
     walkDoors?.reset?.(); resetInputs();
   }
   function update(dt = 0, frame = null) {
     if (!session || !poseFromFrame(frame)) return;
     const delta = Math.max(0, Math.min(.1, Number(dt) || 0));
     const sources = [...session.inputSources];
-    let moved = false;
+    let turn = 0, moveX = 0, moveY = 0, moved = false;
     for (const input of sources) {
       const gp = input.gamepad;
       if (!gp) continue;
       const axes = gp.axes || [];
-      const turnAxis = axes.length >= 4 ? axes[2] : axes[0];
-      if (Math.abs(turnAxis || 0) > .72 && !lastTurn) {
-        const old = yaw; yaw += Math.sign(turnAxis) * Math.PI / 6;
-        const hx = (head.x - headStart.x) * 100, hz = (head.z - headStart.z) * 100;
-        const turned = {
-          x: point.x + hx * (Math.cos(old) - Math.cos(yaw)) + hz * (Math.sin(old) - Math.sin(yaw)),
-          y: point.y - hx * (Math.sin(old) - Math.sin(yaw)) + hz * (Math.cos(old) - Math.cos(yaw))
-        };
-        if (freeTeleport(turned.x, turned.y)) { point.x = turned.x; point.y = turned.y; moved = true; }
-        else yaw = old;
-      }
-      lastTurn = Math.abs(turnAxis || 0) > .72;
-      const button = gp.buttons?.[0];
-      const downNow = !!button?.pressed;
+      const tx = axes.length >= 4 ? axes[2] : 0;
+      if (Math.abs(tx) > Math.abs(turn)) turn = tx;
       if (input.targetRayMode === 'tracked-pointer' && input.handedness === 'right') {
-        aimInput(input, frame, downNow);
-        if (downNow && !triggerWasDown && teleport) moved = moveTo(teleport) || moved;
-        triggerWasDown = downNow;
-      } else if (input.targetRayMode === 'tracked-pointer') {
-        if (downNow && !selectWasDown) handleSelect(input, frame);
-        selectWasDown = downNow;
+        const pressed = !!gp.buttons?.[0]?.pressed;
+        const ray = rayFrom(input.targetRaySpace, frame);
+        const target = ballistic(ray, pressed);
+        if (pressed) showTarget(target); else { arc.visible = false; marker.visible = false; teleport = null; }
       }
-      const forward = -(axes[1] ?? 0), strafe = axes[0] ?? 0;
-      if (Math.hypot(forward, strafe) > .2) {
-        const speed = 150 * delta, dx = (Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * speed;
-        const dy = (-Math.cos(yaw) * forward + Math.sin(yaw) * strafe) * speed;
-        const next = nav.move(point, dx, dy);
-        if (next && nav.free(next.x, next.y)) { point.x = next.x; point.y = next.y; moved = true; }
-      }
+      moveX += axes[0] || 0; moveY += axes[1] || 0;
     }
-    // Keep all movement connectivity checked, including headset translation.
-    const driftX = (head.x - headStart.x) * 100, driftY = (head.z - headStart.z) * 100;
-    const tracked = { x: point.x + driftX * Math.cos(yaw) + driftY * Math.sin(yaw), y: point.y - driftX * Math.sin(yaw) + driftY * Math.cos(yaw) };
-    if (freeTeleport(tracked.x, tracked.y)) { point.x = tracked.x; point.y = tracked.y; headStart.copy(head); moved = true; }
+    turn = Math.max(-1, Math.min(1, turn));
+    if (Math.abs(turn) > .72 && !lastTurn) {
+      const old = yaw;
+      yaw += (turn > 0 ? -1 : 1) * Math.PI / 6;
+      if (!nav.free(point.x, point.y)) yaw = old;
+      moved = true;
+    }
+    lastTurn = Math.abs(turn) > .72;
+    moveX = Math.max(-1, Math.min(1, moveX)); moveY = Math.max(-1, Math.min(1, moveY));
+    if (Math.hypot(moveX, moveY) > .2 && delta > 0) {
+      const speed = 150 * delta;
+      const dx = (Math.sin(yaw) * -moveY + Math.cos(yaw) * moveX) * speed;
+      const dy = (-Math.cos(yaw) * -moveY + Math.sin(yaw) * moveX) * speed;
+      const next = nav.move(point, dx, dy);
+      if (next) { point.x = next.x; point.y = next.y; moved = true; }
+    }
+    // Apply headset translation through collision sampling, without adding the same delta twice.
+    const offset = headOffset();
+    const tracked = { x:point.x + offset.x, y:point.y + offset.z };
+    if (Math.hypot(offset.x, offset.z) > .5) {
+      const next = nav.move(point, offset.x, offset.z);
+      if (next) { point.x = next.x; point.y = next.y; headStart.copy(head); moved = true; }
+    }
     if (moved) applyRig();
     const player = { x: point.x, y: point.y };
     walkDoors?.update(player, delta);
     const brain = getDogBrain?.();
     if (brain?.poses) {
-      for (const dog of brain.poses) if (Math.hypot(player.x - dog.x, player.y - dog.y) < 210) {
-        brain.setChaseTarget?.(dog.id, { x: player.x + Math.cos(delta * 2) * 58, y: player.y + Math.sin(delta * 2) * 58 });
-      } else if (dogLast?.has(dog.id)) brain.clearChaseTarget?.(dog.id);
-      dogLast = new Set(brain.poses.filter(d => Math.hypot(player.x-d.x, player.y-d.y) < 210).map(d => d.id));
+      const near = new Set();
+      for (const dog of brain.poses) {
+        if (Math.hypot(player.x-dog.x, player.y-dog.y) < 210) {
+          near.add(dog.id);
+          brain.setChaseTarget?.(dog.id, { x:player.x, y:player.y });
+        }
+      }
+      for (const id of dogLast) if (!near.has(id)) brain.clearChaseTarget?.(id);
+      dogLast = near;
     }
-    if (selectedSeat) headHeight = Math.max(90, Number(selectedSeat.h) || 42) + 105;
   }
   function end() {
-    if (session) session.removeEventListener('select', onTransient);
-    session = null; referenceSpace = null; selectedSeat = null; headHeight = 160; calibrated = false;
+    if (session) session.removeEventListener('select', onSelect);
+    session = null; referenceSpace = null; selectedSeat = null; calibrated = false; dogLast.clear();
     resetInputs(); walkDoors?.reset?.();
-    for (const resource of disposable) resource.dispose?.(); disposable.length = 0;
+    marker.parent?.remove(marker); arc.parent?.remove(arc);
     rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
   }
   return { start, update, end };
