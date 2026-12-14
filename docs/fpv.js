@@ -35,7 +35,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
   const miniMap = createMiniMap({host, M});
-  const events = createEvents({host, M, getDogBrain, nav, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => { yaw = pose.yaw; pitch = pose.pitch; }});
+  const events = createEvents({host, M, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => { yaw = pose.yaw; pitch = pose.pitch; }});
 
   function moveToScreen(x, y) {
     const rect = canvas.getBoundingClientRect();
