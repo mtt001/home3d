@@ -1,0 +1,88 @@
+// First-person navigation input and compact touch controls.
+export function createInput({ canvas, host, onExit, onLook, onTap, onManual }) {
+  if (!canvas || !host) throw new TypeError('需要 canvas 與 host');
+  const keys = new Set(), pointers = new Map();
+  let active = false, joyId = null, joy = { x: 0, y: 0 }, joyCenter = null, oldPosition = '', oldTouchAction = ''; 
+  let forward = 0, right = 0;
+  const root = document.createElement('div');
+  root.className = 'fpv-input';
+  root.setAttribute('aria-label', '第一人稱操作');
+  root.innerHTML = `<style>
+    .fpv-input{position:absolute;inset:0;z-index:30;touch-action:none;pointer-events:none;user-select:none;-webkit-user-select:none;font:500 14px system-ui,sans-serif;color:#fff}
+    .fpv-input *{box-sizing:border-box}.fpv-input .exit{position:absolute;right:14px;top:14px;pointer-events:auto;border:1px solid #ffffff55;border-radius:999px;background:#10182099;color:white;padding:10px 16px;backdrop-filter:blur(12px);box-shadow:0 5px 18px #0003}
+    .fpv-input .look{position:absolute;inset:0 0 0 42%;pointer-events:auto;touch-action:none}
+    .fpv-input .joy-area{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));width:144px;height:144px;pointer-events:auto;touch-action:none}
+    .fpv-input .base{position:absolute;inset:0;border:1px solid #ffffff70;border-radius:50%;background:radial-gradient(circle at 40% 30%,#ffffff32,#0e182566 74%);box-shadow:inset 0 0 20px #ffffff18,0 8px 26px #0003;backdrop-filter:blur(8px)}
+    .fpv-input .knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border:1px solid #ffffffa0;border-radius:50%;background:linear-gradient(145deg,#ffffffad,#d9e8f26b);box-shadow:0 4px 14px #0005;transform:translate(0,0);transition:transform .04s}
+    .fpv-input .hint{position:absolute;left:50%;bottom:-22px;transform:translateX(-50%);font-size:11px;white-space:nowrap;color:#ffffffbd;text-shadow:0 1px 4px #000}
+    @media (pointer:fine){.fpv-input .joy-area{display:none}.fpv-input .look{left:0}}
+  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="joy-area" aria-label="虛擬搖桿"><div class="base"></div><div class="knob"></div><span class="hint">拖曳移動</span></div><button class="exit" type="button">離開</button>`;
+  const look = root.querySelector('.look'), joyArea = root.querySelector('.joy-area'), knob = root.querySelector('.knob');
+  const prevent = e => { e.preventDefault(); e.stopPropagation(); };
+  function update() {
+    const keyForward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+    const keyRight = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+    forward = Math.max(-1, Math.min(1, keyForward + joy.y));
+    right = Math.max(-1, Math.min(1, keyRight + joy.x));
+  }
+  function keydown(e) {
+    if (!active) return;
+    const k = e.key.toLowerCase();
+    if (k === 'escape') { prevent(e); onExit?.(); return; }
+    if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
+      prevent(e); keys.add(k); update(); if (forward || right) onManual?.();
+    }
+  }
+  function keyup(e) { keys.delete(e.key.toLowerCase()); update(); }
+  function pointerdown(e) {
+    if (!active) return;
+    const isJoy = joyArea.contains(e.target) && joyId === null;
+    if (!isJoy && e.target !== root.querySelector('.exit') && !look.contains(e.target)) return;
+    prevent(e);
+    try { e.target.setPointerCapture(e.pointerId); } catch {}
+    if (isJoy) {
+      joyId = e.pointerId; const r = joyArea.getBoundingClientRect(); joyCenter = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      pointers.set(e.pointerId, { type: 'joy' }); setJoy(e.clientX, e.clientY); return;
+    }
+    if (look.contains(e.target)) { pointers.set(e.pointerId, { type: 'look', x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY }); }
+  }
+  function setJoy(x, y) {
+    if (!joyCenter) return;
+    const dx = x - joyCenter.x, dy = y - joyCenter.y, max = 43, len = Math.hypot(dx, dy), scale = len > max ? max / len : 1;
+    joy.x = dx * scale / max; joy.y = -dy * scale / max;
+    knob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`; update(); if (Math.abs(joy.x) + Math.abs(joy.y) > .12) onManual?.();
+  }
+  function pointermove(e) {
+    const p = pointers.get(e.pointerId); if (!active || !p) return;
+    prevent(e);
+    if (p.type === 'joy') setJoy(e.clientX, e.clientY);
+    else { const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; onLook?.(dx * .004, -dy * .004); }
+  }
+  function pointerup(e) {
+    const p = pointers.get(e.pointerId); if (!p) return;
+    prevent(e); pointers.delete(e.pointerId);
+    if (p.type === 'look' && Math.hypot(e.clientX-p.startX,e.clientY-p.startY) < 8) onTap?.(e.clientX,e.clientY);
+    if (p.type === 'joy') { joyId = null; joyCenter = null; joy = { x: 0, y: 0 }; knob.style.transform = 'translate(0,0)'; update(); }
+  }
+  function block(e) { if (active) prevent(e); }
+  function setActive(value) {
+    value = Boolean(value); if (active === value) return; active = value;
+    if (active) {
+      if (!root.isConnected) host.append(root);
+      oldPosition = host.style.position; oldTouchAction = host.style.touchAction; host.style.position ||= 'relative'; host.style.touchAction = 'none';
+      window.addEventListener('keydown', keydown, true); window.addEventListener('keyup', keyup, true); window.addEventListener('blur', clear, true);
+      host.addEventListener('pointerdown', pointerdown, true); window.addEventListener('pointermove', pointermove, true); window.addEventListener('pointerup', pointerup, true); window.addEventListener('pointercancel', pointerup, true);
+      for (const type of ['wheel','contextmenu','dblclick']) host.addEventListener(type, block, true);
+      root.querySelector('.exit').addEventListener('click', exit);
+    } else clear();
+  }
+  function clear() {
+    active = false; keys.clear(); pointers.clear(); joyId = null; joyCenter = null; joy = { x: 0, y: 0 }; forward = right = 0; knob.style.transform = 'translate(0,0)';
+    window.removeEventListener('keydown', keydown, true); window.removeEventListener('keyup', keyup, true); window.removeEventListener('blur', clear, true);
+    host.removeEventListener('pointerdown', pointerdown, true); window.removeEventListener('pointermove', pointermove, true); window.removeEventListener('pointerup', pointerup, true); window.removeEventListener('pointercancel', pointerup, true);
+    for (const type of ['wheel','contextmenu','dblclick']) host.removeEventListener(type, block, true);
+    root.querySelector('.exit').removeEventListener('click', exit); root.remove(); host.style.position = oldPosition; host.style.touchAction = oldTouchAction;
+  }
+  function exit(e) { e?.stopPropagation?.(); onExit?.(); }
+  return { setActive, read: () => { update(); return { forward, right }; } };
+}
