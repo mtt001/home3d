@@ -18,11 +18,11 @@ function cloneMaterial(material, THREE) {
     cloneMaterial.cache ||= new WeakMap();
     if (cloneMaterial.cache.has(old)) return cloneMaterial.cache.get(old);
     const props = {color: old.color?.clone?.() ?? new THREE.Color(0xffffff),
-      map: old.map ?? null, side: old.side, transparent: old.transparent,
-      opacity: old.opacity, alphaMap: old.alphaMap ?? null,
+      map: usableImage(old.map) ? old.map : null, side: old.side, transparent: old.transparent,
+      opacity: old.opacity, alphaMap: usableImage(old.alphaMap) ? old.alphaMap : null,
       roughness: 0.82, metalness: 0};
     if (old.emissive) props.emissive = old.emissive.clone();
-    if (old.emissiveMap) props.emissiveMap = old.emissiveMap;
+    if (usableImage(old.alphaMap)) props.alphaMap = old.alphaMap;
     const result = new THREE.MeshStandardMaterial(props);
     cloneMaterial.cache.set(old, result);
     return result;
@@ -30,7 +30,26 @@ function cloneMaterial(material, THREE) {
   return Array.isArray(material) ? converted : converted[0];
 }
 
+function usableImage(texture) {
+  if (!texture?.isTexture) return false;
+  const image = texture.source?.data ?? texture.image;
+  if (!image) return false;
+  const kind = Object.prototype.toString.call(image);
+  const isImage = kind === '[object HTMLImageElement]' || kind === '[object ImageBitmap]' ||
+    kind === '[object HTMLCanvasElement]' || kind === '[object OffscreenCanvas]';
+  const width = image.naturalWidth || image.videoWidth || image.width || 0;
+  const height = image.naturalHeight || image.videoHeight || image.height || 0;
+  return isImage && width > 0 && height > 0 && !image.videoWidth;
+}
+
+function isExportable(source) {
+  return source.visible !== false && !source.isSprite && !source.isLine && !source.isLineSegments &&
+    !source.isPoints && !source.isLight && !source.isCamera && !source.isBoxHelper &&
+    !source.userData?.excludeFromAR && !source.userData?.isDog;
+}
+
 function copyRenderable(source, THREE) {
+  if (!isExportable(source)) return null;
   if (source.isInstancedMesh) {
     const group = new THREE.Group();
     const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), scale = new THREE.Vector3();
@@ -50,8 +69,37 @@ function copyRenderable(source, THREE) {
     copy.material = cloneMaterial(source.material, THREE);
   }
   copy.children = [];
-  for (const child of source.children) copy.add(copyRenderable(child, THREE));
+  for (const child of source.children) {
+    const childCopy = copyRenderable(child, THREE);
+    if (childCopy) copy.add(childCopy);
+  }
   return copy;
+}
+
+function mergeMeshes(root, THREE, mergeGeometries) {
+  root.updateMatrixWorld(true);
+  const inverseRoot = root.matrixWorld.clone().invert();
+  const buckets = new Map();
+  root.traverse(object => {
+    if (!object.isMesh || object.isSkinnedMesh || object.isInstancedMesh || !object.geometry || Array.isArray(object.material)) return;
+    const geometry = object.geometry.clone().applyMatrix4(inverseRoot.clone().multiply(object.matrixWorld));
+    const signature = Object.entries(geometry.attributes).sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, attribute]) => `${name}:${attribute.itemSize}:${attribute.array.constructor.name}:${attribute.normalized}`).join('|');
+    const key = `${object.material.id}:${signature}:${geometry.index ? 'i' : 'n'}`;
+    if (!buckets.has(key)) buckets.set(key, {material:object.material, geometries:[], objects:[]});
+    buckets.get(key).geometries.push(geometry);
+    buckets.get(key).objects.push(object);
+  });
+  for (const {material, geometries, objects} of buckets.values()) {
+    if (geometries.length < 2) { for (const geometry of geometries) geometry.dispose(); continue; }
+    const merged = mergeGeometries(geometries, false);
+    for (const geometry of geometries) geometry.dispose();
+    if (!merged) continue;
+    for (const object of objects) object.visible = false;
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.name = 'AR merged interior';
+    root.add(mesh);
+  }
 }
 
 function releaseTree(root) {
@@ -89,7 +137,7 @@ export function setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, la
     const labelsSet = new Set(labels);
     // Restrict the separately built window surroundings to the apartment footprint.
     for (const child of openRoot.children) {
-      if (child.userData?.excludeFromAR || child.name.includes('Site')) continue;
+      if (!isExportable(child) || child.name.includes('Site')) continue;
       child.updateWorldMatrix(true, true);
       const box = new THREE.Box3().setFromObject(child);
       if (box.isEmpty() || box.min.y < -20 || box.max.y > 420) continue;
@@ -98,15 +146,15 @@ export function setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, la
       result.add(copyRenderable(child, THREE));
     }
     for (const child of scene.children) {
-      if (child === lowerFloors || child === openRoot || child === furnRoot || labelsSet.has(child) || child.isLight || child.isCamera || child.isBoxHelper) continue;
-      if (child.userData?.isDog || child.isSprite) continue;
+      if (child === lowerFloors || child === openRoot || child === furnRoot || labelsSet.has(child) || !isExportable(child)) continue;
       // The apartment shell, slab and room finish meshes are scene-level objects.
       if (child.isMesh || child.isGroup) result.add(copyRenderable(child, THREE));
     }
     for (const child of furnRoot.children) {
       const item = getItems().find(candidate => candidate.id === child.userData.id);
-      if (!item?.visible || item.category === 'dog' || child.userData.isDog) continue;
-      result.add(copyRenderable(child, THREE));
+      if (item?.visible === false || item?.category === 'dog' || !isExportable(child)) continue;
+      const copy = copyRenderable(child, THREE);
+      if (copy) result.add(copy);
     }
     // Existing world X/Z are centred around cx/cy; only Y needs floor datum correction.
     result.scale.setScalar(0.01 * scale);
@@ -125,7 +173,9 @@ export function setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, la
       cloneMaterial.cache = new WeakMap();
       copyGeometry.cache = new WeakMap();
       const {USDZExporter} = await import('three/addons/exporters/USDZExporter.js');
+      const {mergeGeometries} = await import('three/addons/utils/BufferGeometryUtils.js');
       exportScene = makeExportScene(scale);
+      mergeMeshes(exportScene, THREE, mergeGeometries);
       state.textContent = '正在封裝 USDZ…';
       const data = await new USDZExporter().parse(exportScene, {quickLookCompatible:true});
       const blob = data instanceof Blob ? data : new Blob([data], {type:USDZ_MIME});
