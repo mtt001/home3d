@@ -5,6 +5,7 @@
 export function createAvatar({ THREE, scene, onError } = {}) {
   const root = new THREE.Group();
   root.name = 'avatar-rig';
+  root.userData.isAvatar = true;
   root.visible = false;
   scene.add(root);
 
@@ -15,6 +16,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
   let bones = {};
   let loaded = false;
   let lastPose = {};
+  let clearFallbackPose = () => {};
 
   const reportError = (error) => {
     if (typeof onError === 'function') onError(error);
@@ -30,22 +32,33 @@ export function createAvatar({ THREE, scene, onError } = {}) {
   };
 
   const applyFallbackPose = ({ crouched, seated }) => {
+    clearFallbackPose();
     const hips = findBone([/hips|pelvis|root/i]);
     const spine = findBone([/spine/i]);
     const upperLegs = Object.entries(bones).filter(([name]) => /upleg|thigh|upper.?leg/i.test(name)).map(([, bone]) => bone);
     const lowerLegs = Object.entries(bones).filter(([name]) => /leg|calf|shin/i.test(name) && !/upleg|thigh|upper.?leg/i.test(name)).map(([, bone]) => bone);
     if (!hips && !spine && !upperLegs.length) return;
 
-    if (hips) hips.position.y = 0;
-    if (spine) spine.rotation.x = 0;
-    for (const bone of [...upperLegs, ...lowerLegs]) bone.rotation.x = 0;
     if (!crouched && !seated) return;
 
+    // Overlay the fallback on the current animation pose. Mixer updates reset
+    // animated channels on the next frame, so these offsets never accumulate.
     const bend = seated ? 1.15 : 0.68;
-    if (hips) hips.position.y -= seated ? 0.28 : 0.16;
-    if (spine) spine.rotation.x = seated ? -0.08 : -0.10;
-    upperLegs.forEach((bone) => { bone.rotation.x = bend; });
-    lowerLegs.forEach((bone) => { bone.rotation.x = seated ? -1.30 : -0.95; });
+    const changes = [];
+    const add = (bone, property, axis, delta) => {
+      if (!bone) return;
+      const target = property === 'position' ? bone.position : bone.rotation;
+      changes.push([target, axis, target[axis]]);
+      target[axis] += delta;
+    };
+    add(hips, 'position', 'y', -(seated ? 0.28 : 0.16));
+    add(spine, 'rotation', 'x', seated ? -0.08 : -0.10);
+    upperLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', bend));
+    lowerLegs.slice(0, 2).forEach((bone) => add(bone, 'rotation', 'x', -(seated ? 1.30 : 0.95)));
+    clearFallbackPose = () => {
+      changes.forEach(([target, axis, value]) => { target[axis] = value; });
+      clearFallbackPose = () => {};
+    };
   };
 
   const setAction = (name) => {
@@ -71,12 +84,11 @@ export function createAvatar({ THREE, scene, onError } = {}) {
 
           // Put the feet on the origin and scale adult height to 170 cm.
           const normalized = new THREE.Group();
-          normalized.position.set(-center.x, -bounds.min.y, -center.z);
-          model.position.add(normalized.position);
-          model.position.multiplyScalar(170 / size.y);
-          // Apply normalization through a parent so model transforms stay intact.
-          model.position.set(-center.x * 170 / size.y, -bounds.min.y * 170 / size.y, -center.z * 170 / size.y);
-          normalized.scale.setScalar(170 / size.y);
+          const scale = 170 / size.y;
+          normalized.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+          normalized.scale.setScalar(scale);
+          // glTF character assets face +Z; align the rig's zero yaw to -Z.
+          normalized.rotation.y = Math.PI;
           normalized.add(model);
           root.add(normalized);
 
@@ -87,9 +99,11 @@ export function createAvatar({ THREE, scene, onError } = {}) {
             mixer = new THREE.AnimationMixer(model);
             const named = gltf.animations.map((clip) => [clip.name.toLowerCase(), mixer.clipAction(clip)]);
             actions.idle = named.find(([name]) => /idle|stand|breath|rest/.test(name))?.[1];
-            actions.walk = named.find(([name]) => /walk|run|locomotion/.test(name))?.[1];
-            actions.sit = named.find(([name]) => /sit|seat/.test(name))?.[1];
+            actions.walk = named.find(([name]) => /walk|locomotion/.test(name))?.[1];
+            actions.run = named.find(([name]) => /run/.test(name))?.[1];
+            actions.sit = named.find(([name]) => /mansitting|sit|seat/.test(name))?.[1];
             actions.crouch = named.find(([name]) => /crouch|squat/.test(name))?.[1];
+            if (actions.sit) { actions.sit.setLoop(THREE.LoopOnce, 1); actions.sit.clampWhenFinished = true; }
             setAction(actions.idle ? 'idle' : Object.keys(actions).find((key) => actions[key]));
           }
           loaded = true;
@@ -109,16 +123,18 @@ export function createAvatar({ THREE, scene, onError } = {}) {
     if (typeof visible === 'boolean') root.visible = visible && loaded;
     if (!loaded || !root.visible) return;
 
-    const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && actions.walk ? 'walk' : 'idle';
+    const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
     setAction(poseName);
+    clearFallbackPose();
     if (mixer && Number.isFinite(dt) && dt > 0) mixer.update(Math.min(dt, 0.1));
-    if (!actions.sit || !seated) applyFallbackPose({ seated: Boolean(seated && !actions.sit), crouched: Boolean(crouched && !actions.crouch) });
+    if (!actions.crouch || !crouched) applyFallbackPose({ seated: Boolean(seated && !actions.sit), crouched: Boolean(crouched && !actions.crouch) });
   }
 
   function hide() {
+    lastPose = { ...lastPose, visible: false };
     root.visible = false;
   }
 
-  const api = { load, update, hide };
+  const api = { root, load, update, hide };
   return api;
 }
