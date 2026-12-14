@@ -108,7 +108,14 @@
   #homeInfo > summary span { display:grid; place-items:center; width:25px; height:25px; border:2px solid currentColor;
     border-radius:50%; font:bold 17px/1 Georgia,serif; }
   #homeInfo[open] > summary, #homeInfo > summary:hover { color:#fff; background:var(--accent); border-color:var(--accent); }
-  .siteRelease { margin:8px 0 0; color:#6b7280; font-size:12px; line-height:1.5; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .siteReload { position:relative; display:inline-grid; place-items:center; width:26px; height:26px; margin:8px 0 0 6px; font-size:15px; padding:0;
+    border:1px solid #d7e2f4; border-radius:50%; background:#fff; color:#2563eb; line-height:1; cursor:pointer;
+    box-shadow:0 2px 6px #214f8b14; touch-action:manipulation; vertical-align:middle; }
+  .siteReload:hover { background:#eef4ff; }
+  .siteReload.spinning { animation:siteReloadSpin .8s linear infinite; }
+  .siteReload.has-update::after { content:""; position:absolute; top:1px; right:1px; width:9px; height:9px; border-radius:50%; background:#f97316; border:2px solid #fff; }
+  @keyframes siteReloadSpin { to { transform:rotate(360deg); } }
+  .siteRelease { display:inline-block; vertical-align:middle; margin:8px 0 0; color:#6b7280; font-size:12px; line-height:1.5; white-space:nowrap; font-variant-numeric:tabular-nums; }
   #homeInfo .infoPanel { margin:12px 0 4px; padding:0; border:1px solid #d7e2f4; border-radius:18px;
     background:linear-gradient(145deg,#fff 0%,#f7faff 100%); box-shadow:0 12px 30px #214f8b12; overflow:visible; }
   #homeInfo .infoHead { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:16px 18px 13px;
@@ -182,6 +189,7 @@
   <h1>3D Home - 內湖-金湖路4C</h1>
   <div class="sub">整戶 945 × 683 cm・依 1/100 建築圖，並以 iPhone LiDAR（OpenPlan3D）掃描修正客廳、餐廳、走道、廚房</div>
   <div id="siteRelease" class="siteRelease" aria-live="polite">建置資訊載入中</div>
+  <button id="siteReload" class="siteReload" type="button" aria-label="重新載入最新版" title="重新載入最新版">⟳</button>
   <details id="homeInfo">
     <summary aria-label="網站資訊與技術文件" title="網站資訊與技術文件"><span aria-hidden="true">i</span></summary>
     <div class="card infoPanel">
@@ -2454,5 +2462,6 @@ for (const r of M.rooms) {
 tb.insertAdjacentHTML('beforeend', `<tr><td><b>合計（不含牆）</b></td><td></td><td class="n"><b>${tot.toFixed(2)}</b></td><td class="n"><b>${ping(tot)}</b></td></tr>`);
 setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, labels, getItems:() => items, floorY:0, center:{x:cx,z:cy}, button:document.getElementById('bar')});
 </script>
+<script type="module" src="site_reload.js"></script>
 </body>
 </html>

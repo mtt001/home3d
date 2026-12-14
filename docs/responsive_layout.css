@@ -12,6 +12,7 @@ html.home3d-wide body > header .tabs {
 }
 html.home3d-wide body > header .tabs button { min-height:38px; padding:6px 11px; font-size:13px; }
 html.home3d-wide body > header #siteRelease { margin:0 0 0 auto; font-size:11px; white-space:nowrap; }
+html.home3d-wide body > header #siteReload { margin:0 0 0 6px; width:28px; height:28px; flex:0 0 auto; }
 html.home3d-wide body > header #homeInfo { flex:none; }
 html.home3d-wide body > header #homeInfo > summary { position:static; width:38px; height:38px; border-radius:50%; }
 html.home3d-wide body > header #homeInfo .infoPanel {
