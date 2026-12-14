@@ -65,6 +65,7 @@
   .shadow-control button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
   .exterior-control button { min-height:44px; touch-action:manipulation; }
   .exterior-control button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #btoon[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
   .hint { color:var(--mute); font-size:12px; padding:0 14px 10px; }
   #plan svg { width:100%; height:auto; display:block; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
@@ -261,6 +262,7 @@
       </span>
       <span class="exterior-control" role="group" aria-label="外牆顯示">
         <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
+        <button id="btoon" type="button" aria-pressed="false" title="開啟動畫風">🎨 動畫風</button>
       </span>
       <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bplanter">花台</button><button id="bsite">基地</button>
     </div>
@@ -314,6 +316,7 @@ import {makeLivingBeam} from './living_beam.js';
 import {buildGarden} from './garden.js';
 import {buildLowerFloors} from './lower_floors.js';
 import {buildOffice} from './office.js';
+import { createToonMode } from './toon.js';
 import {buildTrees} from './trees.js';
 import {buildSite} from './site.js';
 import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from './r1_door.js';
@@ -357,6 +360,7 @@ const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#c8d7e4');
+const toonMode = createToonMode(THREE, scene, document.getElementById('btoon'));
 const camera = new THREE.PerspectiveCamera(45, 1, 10, 30000);
 const controls = new OrbitControls(camera, canvas);
 globalThis.__view = {camera, controls, cx, cy};   // debug / screenshot hook
@@ -1323,8 +1327,8 @@ function buildAll() {
   for (const g of groups.values()) furnRoot.remove(g);
   groups.clear();
   dogRigs.clear();
-  for (const f of items) { const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); }
-  rebuildDogBrain();
+  for (const f of items) { const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; if (f.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); }
+  rebuildDogBrain(); toonMode.applyTree(furnRoot);
   refresh();
 }
 const furnList = document.getElementById('furnList'), furnAll = document.getElementById('furnAll');
@@ -1357,7 +1361,7 @@ function addItem(tpl) {
   const k = items.filter(f => !f.source).length % 5;
   const f = {...tpl, id:'new-'+(nextId++), x:Math.round((Math.min(...xs)+Math.max(...xs))/2 + k*25 - 50),
              y:Math.round((Math.min(...ys)+Math.max(...ys))/2 + k*25 - 50), angle:0, visible:true};
-  items.push(f); const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); rebuildDogBrain(); select(f.id);
+  items.push(f); const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; if (f.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); toonMode.applyTree(g); rebuildDogBrain(); select(f.id);
 }
 function removeItem(id) { const g = groups.get(id); if (g) furnRoot.remove(g); groups.delete(id); dogRigs.delete(id); items = items.filter(f => f.id !== id); if (selected === id) selected = null; rebuildDogBrain(); refresh(); }
 
@@ -1368,7 +1372,7 @@ furnList.addEventListener('click', e => {
   const g = e.target.closest('li[data-gone]');
   if (g && e.target.closest('button[data-a=restore]')) {
     const f = scanItems().find(f => f.id === g.dataset.gone); items.push(f);
-    const grp = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); grp.userData.id = f.id; furnRoot.add(grp); groups.set(f.id, grp); if (f.category === 'dog') dogRigs.set(f.id, grp.userData.update); place(f); rebuildDogBrain(); return select(f.id);
+    const grp = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); grp.userData.id = f.id; if (f.category === 'dog') grp.userData.isDog = true; furnRoot.add(grp); groups.set(f.id, grp); if (f.category === 'dog') dogRigs.set(f.id, grp.userData.update); place(f); toonMode.applyTree(grp); rebuildDogBrain(); return select(f.id);
   }
   const li = e.target.closest('li[data-id]'); if (!li) return; const id = li.dataset.id, f = items.find(f => f.id === id);
   if (e.target.matches('input')) { f.visible = e.target.checked; place(f); rebuildDogBrain(); refresh(); }
@@ -1383,7 +1387,7 @@ selTools.addEventListener('click', e => {
   if (a === 'del') return removeItem(f.id);
   if (a === 'done') return select(null);
   if (a === 'dup') { const n = {...f, id:'new-'+(nextId++), x:f.x+30, y:f.y+30, source:undefined};
-    items.push(n); const g = n.category === 'dog' ? makeDogRig(THREE, n).root : makeFurniture(n); g.userData.id = n.id; furnRoot.add(g); groups.set(n.id, g); if (n.category === 'dog') dogRigs.set(n.id, g.userData.update); place(n); rebuildDogBrain(); return select(n.id); }
+    items.push(n); const g = n.category === 'dog' ? makeDogRig(THREE, n).root : makeFurniture(n); g.userData.id = n.id; if (n.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(n.id, g); if (n.category === 'dog') dogRigs.set(n.id, g.userData.update); place(n); toonMode.applyTree(g); rebuildDogBrain(); return select(n.id); }
   place(f); rebuildDogBrain(); refresh();
 });
 function undo() { if (!hist.length) return; items = JSON.parse(hist.pop()); lastSnap = JSON.stringify(items); selected = null; buildAll(); }
@@ -1891,6 +1895,7 @@ const fpvLocked = [];
 let fpvLabelVisibility = null;
 const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => dogBrain, walkDoors,
   onAvatarError() { document.getElementById('showAvatar').checked = false; },
+  onAvatarLoaded(root) { toonMode.applyTree(root); },
   onActiveChange(active) {
     globalThis.__fpvActive = active;
     document.getElementById('showAvatar').disabled = active;
@@ -1900,7 +1905,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
       labels.forEach(label => { label.visible = false; });
       fpvLocked.length = 0;
       document.querySelectorAll('.tabs button, .ctrl button, .ctrl input, .furn button, .furn input, .furn label.btn, .tools button, .pad button').forEach(el => {
-        if (el.id === 'bfpv' || el.id === 'wh') return;
+        if (el.id === 'bfpv' || el.id === 'wh' || el.id === 'btoon') return;
         fpvLocked.push([el, el.disabled]); el.disabled = true;
       });
     } else {
@@ -1909,6 +1914,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
       fpvLabelVisibility = null;
     }
   }});
+toonMode.setBeforeEnable(fpv.restoreOcclusion);
 document.getElementById('showAvatar').addEventListener('change', e => fpv.setDisplayAvatar(e.target.checked));
 document.getElementById('bfpv').onclick = () => {
   if (drag) { toast('請先完成家具拖曳'); return; }
@@ -2018,6 +2024,7 @@ function setExteriorWallsTransparent(enabled) {
     state.isolated.needsUpdate = true;
     mesh.castShadow = enabled ? false : state.castShadow;
   }
+  toonMode.syncTransparency();
   lowerFloors.userData.setTransparent(enabled);
   exteriorToggleButton.setAttribute('aria-pressed', String(enabled));
 }
@@ -2089,6 +2096,7 @@ async function showTower(kind='tower') {
   if (!towerRoot) {
     if (!towerLoading) towerLoading = import('./tower.js').then(({buildTower}) => {
       towerRoot = buildTower(THREE, scene, cx, cy);
+      toonMode.applyTree(towerRoot);
       towerRoot.visible = false;
       return towerRoot;
     }).finally(() => { towerLoading = null; });

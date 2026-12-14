@@ -1,3 +1,5 @@
+import { attachAvatarOutfit } from './avatar_outfit.js';
+
 /**
  * Load and pose the human avatar used by the home plan.
  * Coordinates are centimetres, +Y is up, and yaw zero faces local -Z.
@@ -110,6 +112,7 @@ export function createAvatar({ THREE, scene, onError } = {}) {
           model.traverse((node) => {
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
+          attachAvatarOutfit({ THREE, normalized, bones });
           if (gltf.animations?.length) {
             mixer = new THREE.AnimationMixer(model);
             const named = gltf.animations.map((clip) => [clip.name.toLowerCase(), mixer.clipAction(clip)]);
