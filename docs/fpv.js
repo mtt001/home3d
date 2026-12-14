@@ -2,6 +2,7 @@ import { createNav } from './fpv_nav.js';
 import { createInput } from './fpv_input.js';
 import { findPath } from './fpv_path.js';
 import { createEvents } from './fpv_events.js';
+import { createMiniMap } from './fpv_map.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -33,6 +34,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
   const events = createEvents({host, M, getDogBrain, nav, onManual:() => { route = []; }, onPose:pose => { yaw = pose.yaw; pitch = pose.pitch; }});
+  const miniMap = createMiniMap({host, M});
 
   function moveToScreen(x, y) {
     const rect = canvas.getBoundingClientRect();
@@ -112,13 +114,14 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       camera.updateProjectionMatrix();
       input.setActive(true);
       active = true;
+      miniMap.setActive(true);
       events.setActive(true);
       aim();
       camera.position.set(point.x - cx, 160, point.y - cy);
       onActiveChange(true);
       return true;
     }
-    input.setActive(false); events.setActive(false); walkDoors?.reset(); route = []; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
+    input.setActive(false); events.setActive(false); miniMap.setActive(false); walkDoors?.reset(); route = []; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
     footOn = false; input.setFootstepEnabled(false);
     if (footAudio) { footAudio.ctx.close(); footAudio = null; }
     active = false;
@@ -164,6 +167,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       if (!route.length && marker) marker.visible = false;
     }
     events.update(point, yaw, dt);
+    miniMap.update(point, yaw);
     walkDoors?.update(point, dt);
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
     aim();
