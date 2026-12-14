@@ -39,6 +39,34 @@ export function createHUD({ host, getActions = () => ({}) }) {
   const target = root.querySelector('.target');
   let active = false, timer = 0;
   const heldPointers = new Set();
+  const sleepingPointers = new Set();
+  let swallowWakeClick = false, wakeClickTimer = 0;
+  function blockWakeEvent(event) {
+    event.preventDefault?.();
+    event.stopImmediatePropagation?.();
+    event.stopPropagation?.();
+  }
+  function sleepPointerDown(event) {
+    if (!active || !isCoarseQuery() || !host.classList.contains('fpv-hud-sleep')) return;
+    sleepingPointers.add(event.pointerId);
+    swallowWakeClick = true;
+    clearTimeout(wakeClickTimer);
+    wakeClickTimer = setTimeout(() => { swallowWakeClick = false; }, 1000);
+    wake();
+    blockWakeEvent(event);
+  }
+  function sleepPointerContinuation(event) {
+    if (!sleepingPointers.has(event.pointerId)) return;
+    blockWakeEvent(event);
+    if (event.type === 'pointerup' || event.type === 'pointercancel') sleepingPointers.delete(event.pointerId);
+  }
+  function sleepSyntheticClick(event) {
+    if (!swallowWakeClick || event.detail === 0) return;
+    swallowWakeClick = false;
+    clearTimeout(wakeClickTimer);
+    wakeClickTimer = 0;
+    blockWakeEvent(event);
+  }
   function wake() { if (!active) return; root.classList.remove('sleep'); root.classList.add('awake'); if (!isCoarseQuery()) return; host.classList.remove('fpv-hud-sleep'); clearTimeout(timer); if (!heldPointers.size) timer = setTimeout(() => { if (active && !heldPointers.size) { root.classList.add('sleep'); host.classList.add('fpv-hud-sleep'); } }, 3000); }
   function holdAwake() { if (!active) return; root.classList.remove('sleep'); root.classList.add('awake'); host.classList.remove('fpv-hud-sleep'); if (timer) clearTimeout(timer); timer = 0; }
   function pointerStart(event) { heldPointers.add(event.pointerId); wake(); }
@@ -58,8 +86,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
   root.addEventListener('click', fire);
   function setActive(value) {
     active = !!value; root.hidden = !active; clearTimeout(timer);
-    if (active) { if (!root.isConnected) host.append(root); root.classList.remove('sleep'); host.classList.remove('fpv-hud-sleep'); heldPointers.clear(); wake(); host.addEventListener('pointerdown', pointerStart, true); host.addEventListener('pointerup', pointerEnd, true); host.addEventListener('pointercancel', pointerEnd, true); host.addEventListener('keydown', wake, true); }
-    else { host.removeEventListener('pointerdown', pointerStart, true); host.removeEventListener('pointerup', pointerEnd, true); host.removeEventListener('pointercancel', pointerEnd, true); host.removeEventListener('keydown', wake, true); host.classList.remove('fpv-hud-sleep'); heldPointers.clear(); root.remove(); }
+    if (active) { if (!root.isConnected) host.append(root); root.classList.remove('sleep'); host.classList.remove('fpv-hud-sleep'); heldPointers.clear(); sleepingPointers.clear(); wake(); window.addEventListener('pointerdown', sleepPointerDown, true); window.addEventListener('pointermove', sleepPointerContinuation, true); window.addEventListener('pointerup', sleepPointerContinuation, true); window.addEventListener('pointercancel', sleepPointerContinuation, true); window.addEventListener('click', sleepSyntheticClick, true); host.addEventListener('pointerdown', pointerStart, true); host.addEventListener('pointerup', pointerEnd, true); host.addEventListener('pointercancel', pointerEnd, true); host.addEventListener('keydown', wake, true); }
+    else { window.removeEventListener('pointerdown', sleepPointerDown, true); window.removeEventListener('pointermove', sleepPointerContinuation, true); window.removeEventListener('pointerup', sleepPointerContinuation, true); window.removeEventListener('pointercancel', sleepPointerContinuation, true); window.removeEventListener('click', sleepSyntheticClick, true); clearTimeout(wakeClickTimer); wakeClickTimer = 0; swallowWakeClick = false; sleepingPointers.clear(); host.removeEventListener('pointerdown', pointerStart, true); host.removeEventListener('pointerup', pointerEnd, true); host.removeEventListener('pointercancel', pointerEnd, true); host.removeEventListener('keydown', wake, true); host.classList.remove('fpv-hud-sleep'); heldPointers.clear(); root.remove(); }
   }
   function update({height = 160, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = ''} = {}) {
     status.textContent = arrived ? `抵達 ${arrived}` : `${roomName || '室內'} · ${crouched ? '蹲下' : Math.round(height) + 'cm'} · ${walking || navigating ? '移動' : '待命'}`;
