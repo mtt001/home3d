@@ -54,7 +54,7 @@
   body.street-mode .tools #bwindow, body.street-mode .tools #btv, body.street-mode .tools #bdogs,
   body.street-mode .pad button[data-m] { display:none; }
   .tools button.on { background:var(--accent); color:#fff; }
-  body.fpv-active .tools, body.fpv-active .pad, body.fpv-active .seltools, body.fpv-active #bfpv { display:none !important; }
+  body.fpv-active .tools, body.fpv-active .pad, body.fpv-active .seltools, body.fpv-active #bfpv, body.fpv-active #showAvatarControl { display:none !important; }
   body.fpv-active .tabs a { pointer-events:none; }
   body.fpv-active #view3d { cursor:grab; }
   .ctrl { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
@@ -1778,6 +1778,7 @@ let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState =
 const fpvLocked = [];
 let fpvLabelVisibility = null;
 const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => dogBrain, walkDoors,
+  onAvatarError() { document.getElementById('showAvatar').checked = false; },
   onActiveChange(active) {
     globalThis.__fpvActive = active;
     document.getElementById('showAvatar').disabled = active;

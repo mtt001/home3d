@@ -84,6 +84,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     point.x=destination.x; point.y=destination.y;
     targetYaw = angleTo(point, candidate.point);
     targetPitch = Math.atan2(candidate.point.height - (crouched ? 100 : 160), Math.hypot(candidate.point.x-point.x, candidate.point.y-point.y));
+    if (name === 'tv' && avatarButton.getAttribute('aria-pressed') === 'true') targetPitch = -14 * Math.PI / 180;
   }
   function clearChase() {
     const brain = getDogBrain?.();
@@ -96,7 +97,17 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     if (active) { if (!root.isConnected) host.append(root); }
     else { reset(); root.remove(); }
   }
-  avatarButton.addEventListener('click', () => { const enabled = avatarButton.getAttribute('aria-pressed') !== 'true'; avatarButton.setAttribute('aria-pressed', String(enabled)); avatarButton.textContent = enabled ? '👤　第一人稱　V' : '👤　第三人稱　V'; onAvatarToggle?.(enabled); });
+  function setAvatarEnabled(enabled) {
+    enabled = !!enabled;
+    avatarButton.setAttribute('aria-pressed', String(enabled));
+    avatarButton.textContent = enabled ? '👤　第一人稱　V' : '👤　第三人稱　V';
+    if (mode === 'tv' && lastPoint) {
+      if (enabled) targetPitch = -14 * Math.PI / 180;
+      else { const found = nearest(lastPoint, tvs(), f => f); if (found) targetPitch = Math.atan2(found.point.height - 100, found.distance); }
+    }
+    onAvatarToggle?.(enabled);
+  }
+  avatarButton.addEventListener('click', () => setAvatarEnabled(avatarButton.getAttribute('aria-pressed') !== 'true'));
   posture.addEventListener('click', () => { crouched = !crouched; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; });
   tvButton.addEventListener('click', () => { if (lastPoint) setMode('tv', lastPoint); });
   windowButton.addEventListener('click', () => { if (lastPoint) setMode('window', lastPoint); });
@@ -116,7 +127,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     let delta = Math.atan2(Math.sin(desiredYaw-yaw), Math.cos(desiredYaw-yaw));
     yaw += delta * (1 - Math.exp(-Math.max(0, dt) * (mode ? 5 : 16)));
     pitch += (targetPitch-pitch) * (1 - Math.exp(-Math.max(0, dt) * 5));
-    if (mode) onPose?.({ yaw, pitch, tvMode:mode === 'tv' });
+    if (mode) onPose?.({ yaw, pitch, tvMode:mode === 'tv', avatarEnabled:avatarButton.getAttribute('aria-pressed') === 'true' });
     else yaw = playerYaw;
     syncButtons(point);
     const brain = getDogBrain?.(), dogs = brain?.poses || [];
@@ -130,5 +141,5 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     for (const id of chased) if (!nearby.has(id)) brain.clearChaseTarget?.(id) ?? brain.setChaseTarget?.(id,null);
     chased = nearby;
   }
-  return { update, reset, setActive, height:() => crouched ? 100 : 160, manual, isCrouched:() => crouched, isSeated:() => mode === 'tv', avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true' };
+  return { update, reset, setActive, setAvatarEnabled, height:() => crouched ? 100 : 160, manual, isCrouched:() => crouched, isSeated:() => mode === 'tv', avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true' };
 }
