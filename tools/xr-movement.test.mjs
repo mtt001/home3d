@@ -19,6 +19,7 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
 
   const element = () => ({ dataset: {}, style: {}, children: [], appendChild(child) { this.children.push(child); }, removeChild() {} });
   globalThis.document = { createElement: element, body: element() };
+  globalThis.window = { innerWidth: 1024, innerHeight: 1024, dispatchEvent() {} };
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   const rafQueue = [];
   globalThis.requestAnimationFrame = callback => (rafQueue.push(callback), rafQueue.length);
@@ -28,7 +29,7 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
   const xr = new XRSystem(device);
   const session = await xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] });
   device.frameClearEnabled = false;
-  const gl = { canvas: { width: 1024, height: 1024 }, drawingBufferWidth: 1024, drawingBufferHeight: 1024 };
+  const gl = { canvas: { width: 1024, height: 1024, style: {} }, drawingBufferWidth: 1024, drawingBufferHeight: 1024 };
   session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
   const refSpace = await session.requestReferenceSpace('local-floor');
   const host = device.enableHostInput();
@@ -42,7 +43,7 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
     state.targetRay.set([xyz[0], xyz[1], xyz[2], Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2)]);
     state.grip.set(state.targetRay);
   };
-  setRay(right, [0, 1.3, 0]);
+  setRay(right, [0.9, 1.3, 0]);
   setRay(left, [0.25, 1.3, 0]);
   const setButton = (state, index, down) => {
     state.buttonPressed[index] = down ? 1 : 0;
@@ -76,7 +77,9 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
   const camera = new THREE.PerspectiveCamera();
   rig.add(camera);
   const renderer = { xr: { getReferenceSpace: () => refSpace } };
-  const M = { rooms: [{ points: [[0, 0], [1800, 0], [1800, 1200], [0, 1200]] }], walls: [], openings: [] };
+  const M = { rooms: [{ points: [[0, 0], [1800, 0], [1800, 1200], [0, 1200]] }], walls: [], openings: [
+    { type: 'door', name: '玄關', x0: -100, y0: 0, x1: -100, y1: 1200, t: 0 },
+  ] };
   let furniture = [];
   const movement = createXRMovement({ THREE, renderer, scene, rig, camera, M, cx: 0, cy: 0,
     getFurniture: () => furniture, getDogBrain: () => null, walkDoors: null });
@@ -87,15 +90,15 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
   const spawn = rig.position.clone();
   setButton(right, 0, true);
   await update(); // actual IWER button edge emits session select
-  assert.ok(rig.position.distanceTo(spawn) > 10, 'right tracked-pointer select must teleport along -local Z');
   setButton(right, 0, false);
   await update();
+  assert.ok(rig.position.distanceTo(spawn) > 10, 'right tracked-pointer select must teleport along -local Z after release');
 
   const yawBefore = rig.rotation.y;
-  right.axes[2] = -1;
+  right.axes[2] = 1;
   await update();
   assert.ok(Math.abs(rig.rotation.y - (yawBefore - Math.PI / 6)) < 1e-5,
-    'right thumbstick must snap right by -30 degrees');
+    'right thumbstick +1 must snap right by 30 degrees');
   const yawAfterSnap = rig.rotation.y;
   await update();
   assert.equal(rig.rotation.y, yawAfterSnap, 'held stick must not repeat snap turn');
@@ -103,6 +106,7 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
   await update();
 
   // A select on a transient input source must run the transient-pointer path.
+  const beforeTransient = rig.position.clone();
   const transient = Object.create(left);
   Object.defineProperty(transient, 'targetRayMode', { value: 'transient-pointer' });
   Object.defineProperty(transient, 'targetRaySpace', { value: session.inputSources.find(source => source.handedness === 'left').targetRaySpace });
@@ -111,24 +115,27 @@ test('IWER XR movement: teleport, snap turn, held input, transient pointer, coll
       frame: xrFrame, inputSource: transient,
     }));
   });
-  const transientLanding = rig.position.clone();
-  assert.ok(transientLanding.distanceTo(spawn) > 10, 'transient-pointer select must teleport');
+  setButton(left, 0, false);
+  await update();
+  assert.ok(rig.position.distanceTo(beforeTransient) > 10, 'transient-pointer pinch select must teleport after release');
 
   // Put an obstacle at the measured teleport landing, restart movement, then
   // prove the same known landing is rejected by the furniture-aware nav mesh.
-  const landing = { x: rig.position.x, y: -rig.position.z };
+  const landing = { x: rig.position.x, y: rig.position.z };
   furniture = [{ x: landing.x, y: landing.y, w: 180, d: 180, h: 80, category: 'table', angle: 0 }];
   setButton(right, 0, false);
   await update(); // release the previous button edge before restarting
   movement.end();
   movement.start(session);
-  setRay(right, [0, 1.3, 0]);
+  setRay(right, [0.9, 1.3, 0]);
   await update();
   const beforeBlockedSelect = rig.position.clone();
   setButton(right, 0, true);
   await update();
+  setButton(right, 0, false);
+  await update();
   assert.ok(rig.position.distanceTo(beforeBlockedSelect) < 1,
-    'teleport landing occupied by furniture must be blocked after restart');
+    'teleport landing occupied by furniture must be blocked after restart and release');
   movement.end();
   await session.end();
   device.uninstallRuntime();
