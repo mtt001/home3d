@@ -17,7 +17,7 @@ export function makeDogRig(THREE, item = {}) {
   const h = Number(item.h) || 42;
   const coat = isSala ? 0xc8955a : 0xb88a62;
   const cream = 0xfaf8f2;
-  const harnessColor = isSala ? 0xa6b83f : 0x18375d;
+  const harnessColor = isSala ? 0xc6f000 : 0x003b63;
 
   const root = new THREE.Group();
   root.name = `dog-rig-${item.id || item.name || 'dog'}`;
@@ -81,14 +81,15 @@ export function makeDogRig(THREE, item = {}) {
   sphere(tail, 'tail-tip', fur, -length * 0.025, h * 0.28, 0, w * 0.085, h * 0.10, w * 0.085);
 
   // A flattened elliptical torus wraps the shoulder cross-section and stays visible on top and sides.
-  const harnessRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 6, 24), harnessMat);
+  const harnessRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.18, 8, 32), harnessMat);
   harnessRing.name = 'harness-wraparound';
-  harnessRing.position.set(length * 0.15, h * 0.54, 0);
+  harnessRing.position.set(length * 0.15, h * 0.58, 0);
   harnessRing.rotation.y = Math.PI / 2;
-  harnessRing.scale.set(w * 0.37, h * 0.23, 9);
+  // Oversize the loop beyond the shoulder coat and keep its strap at least ~3 cm wide.
+  harnessRing.scale.set(w * 0.52, h * 0.30, w * 0.48);
   harnessRing.castShadow = true; harnessRing.receiveShadow = true; body.add(harnessRing);
   // Small dorsal strap connects the ring visually and sits above the coat surface.
-  sphere(body, 'harness-back', harnessMat, length * 0.15, h * 0.80, 0, length * 0.045, h * 0.025, w * 0.10);
+  sphere(body, 'harness-back', harnessMat, length * 0.15, h * 0.89, 0, length * 0.045, h * 0.035, w * 0.12);
   if (isSala) sphere(body, 'harness-clip', clipMat, length * 0.15, h * 0.55, -w * 0.39, w * 0.055, w * 0.055, w * 0.055);
 
   let elapsedPhase = 0;
