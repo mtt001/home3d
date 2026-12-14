@@ -38,21 +38,30 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   const miniMap = createMiniMap({host, M});
   const avatar = createAvatar({THREE, scene, onError:error => console.warn('FPV avatar unavailable', error)});
   let avatarLoaded = false;
+  let displayAvatar = false, lastAvatarPoint = null;
   const occlusionRay = new THREE.Raycaster();
   const faded = new Map();
   const isAvatarObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent === avatar.root || parent.userData?.isAvatar) return true; return false; };
-  function restoreOcclusion() { for (const [material, state] of faded) { material.opacity = state.opacity; material.transparent = state.transparent; material.depthWrite = state.depthWrite; material.needsUpdate = true; } faded.clear(); }
-  function fadeCameraOccluder(from, to) {
-    restoreOcclusion(); occlusionRay.set(from, to.clone().sub(from).normalize()); occlusionRay.far = from.distanceTo(to);
-    for (const hit of occlusionRay.intersectObjects(scene.children, true)) {
-      if (isAvatarObject(hit.object)) continue;
-      const materials = Array.isArray(hit.object.material) ? hit.object.material : [hit.object.material];
-      for (const material of materials) if (material && !faded.has(material)) { faded.set(material, {opacity:material.opacity, transparent:material.transparent, depthWrite:material.depthWrite}); material.transparent = true; material.opacity = Math.min(material.opacity, .18); material.depthWrite = false; material.needsUpdate = true; }
+  function restoreOcclusion() { for (const [object, state] of faded) { object.material = state.original; for (const material of state.copies) material?.dispose?.(); } faded.clear(); }
+  function updateOcclusion(avatarPosition, yaw, cameraPosition) {
+    const blocked = new Set();
+    for (const height of [195, 115, 12]) {
+      const from = avatarPosition.clone(); from.y += height;
+      const delta = cameraPosition.clone().sub(from), length = delta.length(); if (!length) continue;
+      occlusionRay.set(from, delta.normalize()); occlusionRay.far = length;
+      for (const hit of occlusionRay.intersectObjects(scene.children, true)) if (!isAvatarObject(hit.object)) { blocked.add(hit.object); break; }
+    }
+    for (const [object, state] of [...faded]) if (!blocked.has(object)) { object.material = state.original; faded.delete(object); for (const material of state.copies) material?.dispose?.(); }
+    for (const object of blocked) if (!faded.has(object)) {
+      const original = object.material;
+      const copies = [];
+      const fade = material => { if (!material) return material; const copy = material.clone(); copies.push(copy); copy.transparent = true; copy.opacity = Math.min(copy.opacity, .18); copy.depthWrite = false; copy.needsUpdate = true; return copy; };
+      object.material = Array.isArray(original) ? original.map(fade) : fade(original); faded.set(object, {original, copies});
     }
   }
-  const events = createEvents({host, M, onAvatarToggle:enabled => { if (enabled && !avatarLoaded) { avatarLoaded = true; avatar.load().catch(error => console.warn('FPV avatar load failed', error)); } if (!enabled) { avatar.hide(); restoreOcclusion(); } }, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => {
+  const events = createEvents({host, M, onAvatarToggle:enabled => { if (enabled) { pitch = -22 * Math.PI / 180; if (!avatarLoaded) { avatarLoaded = true; avatar.load().catch(error => console.warn('FPV avatar load failed', error)); } } else { avatar.hide(); restoreOcclusion(); } }, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => {
     yaw = pose.yaw; pitch = pose.pitch;
-    const zoom = pose.tvMode ? clamp(1.22 * camera.aspect, 1, 2.6) : (saved?.zoom ?? camera.zoom);
+    const zoom = pose.tvMode ? clamp(1.22 * camera.aspect, 1, 1.5) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   }});
 
@@ -164,7 +173,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   }
 
   function update(dt) {
-    if (!active) return;
+    if (!active) { updateDisplayAvatar(dt); return; }
     const {forward, right} = input.read();
     const startX = point.x, startY = point.y;
     const length = Math.hypot(forward, right);
@@ -187,6 +196,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       if (!route.length && marker) marker.visible = false;
     }
     events.update(point, yaw, dt);
+    lastAvatarPoint = {...point, yaw};
     miniMap.update(point, yaw);
     walkDoors?.update(point, dt);
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
@@ -195,17 +205,20 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const cameraY = events.height() + bob;
     if (events.avatarEnabled()) {
       const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
-      avatar.update({x:point.x,y:events.height(),z:point.y,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),visible:true,dt});
-      const desired = new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, cameraY + 65, point.y - cy + Math.cos(yaw) * 250);
-      const direction = desired.clone().sub(avatarPosition).normalize();
-      occlusionRay.set(avatarPosition, direction); occlusionRay.far = 260;
-      const obstruction = occlusionRay.intersectObjects(scene.children, true).find(hit => !isAvatarObject(hit.object));
-      if (obstruction) desired.copy(avatarPosition).addScaledVector(direction, Math.max(35, obstruction.distance - 15));
-      camera.position.copy(desired); fadeCameraOccluder(avatarPosition, desired);
+      avatar.update({x:point.x-cx,y:events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),visible:true,dt});
+      const desired = new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, 210, point.y - cy + Math.cos(yaw) * 250);
+      camera.position.copy(desired); aim(); updateOcclusion(avatarPosition, yaw, desired);
     } else { camera.position.set(point.x - cx, cameraY, point.y - cy); restoreOcclusion(); }
     if (walking) footstep(performance.now());
     if (marker?.visible && !reducedMotion.matches) { const pulse = 1 + Math.sin(performance.now() / 180) * .08; marker.scale.setScalar(pulse); }
   }
 
-  return {get active() { return active; }, setActive, update, refresh:() => nav.refresh()};
+  function setDisplayAvatar(enabled) { displayAvatar = !!enabled; if (!displayAvatar) { avatar.hide(); return; } if (!avatarLoaded) { avatarLoaded = true; avatar.load().catch(error => console.warn('FPV avatar load failed', error)); } }
+  function updateDisplayAvatar(dt) {
+    if (!displayAvatar || active) return;
+    const position = lastAvatarPoint || nav.spawn(); if (!position) return;
+    lastAvatarPoint = position;
+    avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:false,crouched:false,seated:false,visible:true,dt});
+  }
+  return {get active() { return active; }, setActive, update, refresh:() => nav.refresh(), setDisplayAvatar, get displayAvatar() { return displayAvatar; }};
 }

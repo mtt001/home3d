@@ -127,6 +127,7 @@
         <button id="bfs" title="全螢幕">⛶</button>
       </div>
       <button id="bfpv" title="從入口進入第一人稱走動">👁 第一人稱</button>
+      <label id="showAvatarControl" style="position:absolute;right:10px;top:62px;z-index:4;padding:8px 10px;border-radius:10px;background:#ffffffe6;font-size:13px;box-shadow:0 1px 4px #0002"><input id="showAvatar" type="checkbox"> 顯示人物</label>
       <div class="seltools" id="selTools" hidden>
         <span id="selName"></span>
         <button data-a="rotL" title="左轉 15°">↺</button><button data-a="rotR" title="右轉 15°">↻</button>
@@ -1779,6 +1780,7 @@ let fpvLabelVisibility = null;
 const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => dogBrain, walkDoors,
   onActiveChange(active) {
     globalThis.__fpvActive = active;
+    document.getElementById('showAvatar').disabled = active;
     document.body.classList.toggle('fpv-active', active);
     if (active) {
       fpvLabelVisibility = labels.map(label => label.visible);
@@ -1794,6 +1796,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
       fpvLabelVisibility = null;
     }
   }});
+document.getElementById('showAvatar').addEventListener('change', e => fpv.setDisplayAvatar(e.target.checked));
 document.getElementById('bfpv').onclick = () => {
   if (drag) { toast('請先完成家具拖曳'); return; }
   if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
