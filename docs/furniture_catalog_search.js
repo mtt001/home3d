@@ -5,6 +5,11 @@ export function filterFurnitureCatalog(catalog, query) {
     .filter(({item}) => !needle || `${item.name} ${item.category || ''}`.toLocaleLowerCase().includes(needle));
 }
 
+export function furnitureTemplateForPlacement(item) {
+  const {color, ...template} = item;
+  return template;
+}
+
 export function connectFurnitureCatalogSearch({catalog, input, clearButton, count, empty, list, onSelect}) {
   const render = () => {
     const matches = filterFurnitureCatalog(catalog, input.value);
@@ -31,7 +36,7 @@ export function connectFurnitureCatalogSearch({catalog, input, clearButton, coun
   });
   list.addEventListener('click', event => {
     const button = event.target.closest('button[data-i]');
-    if (button) onSelect(catalog[Number(button.dataset.i)]);
+    if (button) onSelect(furnitureTemplateForPlacement(catalog[Number(button.dataset.i)]));
   });
   render();
 }

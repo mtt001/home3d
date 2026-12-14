@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {FCOL} from './furniture_categories.js';
 import {createLayoutSlotStore, LAYOUT_SLOTS_KEY, LAYOUT_SLOT_COUNT, validateFurniture} from './layout_slots.js';
 
 const sample = (id = 'new-4') => ({id, category:'doordeco', name:'春聯', x:1, y:2, w:20, d:1, h:50, elev:60, angle:0, visible:true, style:'couplet', text:'春', mirrorW:12});
@@ -44,4 +46,14 @@ test('reports corrupt storage and storage write failures to the caller', () => {
 test('validates persisted slots instead of trusting local data', () => {
   const storage = memoryStorage(JSON.stringify([{name:'<bad>', savedAt:'2026-12-14', furniture:[]}, null, null]));
   assert.throws(() => createLayoutSlotStore(storage).read(), /儲存方案欄位無效/);
+});
+
+test('round-trips all 82 model defaults through the real FCOL category allowlist', () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url), 'utf8'));
+  assert.equal(model.furniture.length, 82);
+  assert.equal(model.furniture.filter(item => item.category === 'shelfcustom').length, 3);
+  assert.equal(FCOL.shelfcustom, '#9e9e9e');
+  const store = createLayoutSlotStore(memoryStorage(), LAYOUT_SLOTS_KEY, new Set(Object.keys(FCOL)));
+  store.save(0, '預設 82 件', model.furniture, '2026-12-14T03:00:00.000Z');
+  assert.deepEqual(store.read()[0].furniture, model.furniture);
 });
