@@ -48,29 +48,25 @@ export function makeDogRig(THREE, item = {}) {
   sphere(body, 'shoulders', fur, length * 0.17, h * 0.58, 0, length * 0.19, h * 0.21, w * 0.34);
   if (isSala) {
     sphere(body, 'warm-tail-root', patch, -length * 0.31, h * 0.64, 0, length * 0.07, h * 0.11, w * 0.19);
-  } else {
-    sphere(head, 'light-ear-spot-near', patch, length * 0.01, h * 0.22, -w * 0.20, length * 0.075, h * 0.13, w * 0.10);
-    sphere(head, 'light-ear-spot-far', patch, length * 0.01, h * 0.22, w * 0.20, length * 0.075, h * 0.13, w * 0.10);
-    sphere(head, 'light-eye-spot-near', patch, length * 0.13, h * 0.18, -w * 0.17, length * 0.07, h * 0.09, w * 0.105);
-    sphere(head, 'light-eye-spot-far', patch, length * 0.13, h * 0.18, w * 0.17, length * 0.07, h * 0.09, w * 0.105);
   }
 
   head.position.set(length * 0.25, h * 0.70, 0);
   sphere(head, 'head-shape', fur, length * 0.055, h * 0.105, 0, length * 0.18, h * 0.18, w * 0.30);
   // Sala's symmetric cheek patches leave a clean white stripe over the nose.
   if (isSala) for (const side of [-1, 1]) {
-    sphere(head, `symmetric-tan-cheek-${side}`, patch, length * 0.105, h * 0.16, side * w * 0.145, length * 0.105, h * 0.115, w * 0.105);
+    sphere(head, `symmetric-tan-cheek-${side}`, patch, length * 0.13, h * 0.10, side * w * 0.27, length * 0.075, h * 0.085, w * 0.075);
   }
   sphere(head, 'muzzle', fur, length * 0.205, h * 0.045, 0, length * 0.12, h * 0.075, w * 0.17);
   sphere(head, 'nose', noseMat, length * 0.315, h * 0.055, 0, w * 0.055, h * 0.055, w * 0.09);
   // Short coarse muzzle tufts read as a soft beard without multiplying geometry.
   for (const side of [-1, 1]) {
     sphere(head, `beard-tuft-${side}`, fur, length * 0.18, h * 0.005, side * w * 0.105, length * 0.065, h * 0.038, w * 0.07);
-    const ear = sphere(head, `folded-ear-${side}`, isSala ? patch : fur,
-      length * 0.005, h * 0.205, side * w * 0.235, length * 0.072, h * 0.12, w * 0.095);
+    const ear = sphere(head, `folded-ear-${side}`, patch,
+      length * 0.005, h * 0.205, side * w * 0.27, length * 0.072, h * 0.12, w * 0.095);
     ear.rotation.x = side * 0.20; ear.rotation.z = -0.28;
-    sphere(head, `eye-${side}`, eyeMat, length * 0.12, h * 0.14, side * w * 0.205, w * 0.041, w * 0.041, w * 0.041);
-    sphere(head, `eye-glint-${side}`, shineMat, length * 0.135, h * 0.158, side * w * 0.225, w * 0.014, w * 0.014, w * 0.014);
+    sphere(head, `eye-${side}`, eyeMat, length * 0.15, h * 0.14, side * w * 0.24, w * 0.045, w * 0.045, w * 0.045);
+    sphere(head, `eye-glint-${side}`, shineMat, length * 0.145, h * 0.145, side * w * 0.25, w * 0.018, w * 0.018, w * 0.018);
+    sphere(head, `coarse-whisker-tuft-${side}`, fur, length * 0.18, h * 0.025, side * w * 0.13, length * 0.045, h * 0.026, w * 0.035);
   }
 
   const legs = [
@@ -84,11 +80,16 @@ export function makeDogRig(THREE, item = {}) {
   sphere(tail, 'tail-stem', fur, -length * 0.025, h * 0.13, 0, w * 0.075, h * 0.18, w * 0.075);
   sphere(tail, 'tail-tip', fur, -length * 0.025, h * 0.28, 0, w * 0.085, h * 0.10, w * 0.085);
 
-  // Three soft bands form a compact Y-back harness; Sala has the visible pink clip.
-  sphere(body, 'harness-back', harnessMat, length * 0.035, h * 0.755, 0, length * 0.22, h * 0.035, w * 0.16);
-  sphere(body, 'harness-girth', harnessMat, length * 0.19, h * 0.54, 0, length * 0.035, h * 0.13, w * 0.33);
-  sphere(body, 'harness-chest', harnessMat, length * 0.225, h * 0.64, 0, length * 0.055, h * 0.035, w * 0.29);
-  if (isSala) sphere(body, 'harness-clip', clipMat, length * 0.23, h * 0.69, -w * 0.19, w * 0.045, w * 0.045, w * 0.045);
+  // A flattened elliptical torus wraps the shoulder cross-section and stays visible on top and sides.
+  const harnessRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 6, 24), harnessMat);
+  harnessRing.name = 'harness-wraparound';
+  harnessRing.position.set(length * 0.15, h * 0.54, 0);
+  harnessRing.rotation.y = Math.PI / 2;
+  harnessRing.scale.set(w * 0.37, h * 0.23, 9);
+  harnessRing.castShadow = true; harnessRing.receiveShadow = true; body.add(harnessRing);
+  // Small dorsal strap connects the ring visually and sits above the coat surface.
+  sphere(body, 'harness-back', harnessMat, length * 0.15, h * 0.80, 0, length * 0.045, h * 0.025, w * 0.10);
+  if (isSala) sphere(body, 'harness-clip', clipMat, length * 0.15, h * 0.55, -w * 0.39, w * 0.055, w * 0.055, w * 0.055);
 
   let elapsedPhase = 0;
   const update = (dtSeconds = 0, pose = {}) => {
