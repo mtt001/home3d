@@ -8,7 +8,7 @@ export function makeDogRig(THREE, item = {}) {
   const isSara = item.id === '狗-2' || /沙拉|莎拉|sala|sarah/i.test(item.name || '');
   const w = Number(item.w) || (isSara ? 23 : 24), length = Number(item.d) || (isSara ? 55 : 58);
   const h = Number(item.h) || 42;
-  const white = 0xf7f4eb, tan = isSara ? 0xb4773c : 0xc69b70, darkTan = 0x96603b;
+  const white = 0xf7f4eb, tan = isSara ? 0x9a6037 : 0xd8bd98, darkTan = 0x70452c;
   const harnessColor = isSara ? 0xb7c84b : 0x123b61;
   const trimColor = isSara ? 0xef7693 : 0x22b9a5;
   const root = new THREE.Group();
@@ -23,7 +23,7 @@ export function makeDogRig(THREE, item = {}) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(t, 0, 1));
   function ellipsoid(parent, name, material, pos, scale, colorA = white, colorB = colorA) {
-    const geo = new THREE.SphereGeometry(1, 10, 7), colors = [];
+    const geo = new THREE.SphereGeometry(1, 6, 4), colors = [];
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const y = p.getY(i), x = p.getX(i), z = p.getZ(i);
@@ -38,6 +38,31 @@ export function makeDogRig(THREE, item = {}) {
   }
   function furMesh(parent, name, geometry) {
     const mesh = new THREE.Mesh(geometry, furMat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh;
+  }
+  // Build many short swept locks into one indexed geometry per articulated region.
+  // A buried root and rounded, narrowing tip keep the coat shaggy rather than spiky.
+  function makeFurBuilder(seed) {
+    const positions=[], colors=[], indices=[]; let locks=0;
+    const add=(points,radius)=>{
+      const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+      const sides=4, steps=3, frames=curve.computeFrenetFrames(steps,false), base=positions.length/3;
+      const phase=(seed+locks*2.399)%97, shade=.91+((Math.sin(phase*12.7)+1)*.5)*.105;
+      for(let j=0;j<=steps;j++) {
+        const t=j/steps, center=curve.getPointAt(t), taper=(.72+.28*Math.sin(Math.PI*t))*(1-t*.83);
+        for(let i=0;i<sides;i++) {
+          const a=i/sides*Math.PI*2, r=radius*taper;
+          positions.push(center.x+r*(frames.normals[j].x*Math.cos(a)+frames.binormals[j].x*Math.sin(a)),center.y+r*(frames.normals[j].y*Math.cos(a)+frames.binormals[j].y*Math.sin(a)),center.z+r*(frames.normals[j].z*Math.cos(a)+frames.binormals[j].z*Math.sin(a)));
+          const c=mix(0xf7f4eb,0xe9dfc9,.08+((Math.sin(phase*7.1+j*1.8)+1)*.5)*.16).multiplyScalar(shade);
+          colors.push(c.r,c.g,c.b);
+          if(j<steps) { const a0=base+j*sides+i, a1=base+j*sides+(i+1)%sides, b0=a0+sides,b1=a1+sides; indices.push(a0,a1,b0,a1,b1,b0); }
+        }
+      }
+      // Close the tip with a small inset cap; roots remain embedded in the body.
+      const tip=positions.length/3; positions.push(...points.at(-1)); colors.push(1,1,1);
+      for(let i=0;i<sides;i++) indices.push(base+steps*sides+i,base+steps*sides+(i+1)%sides,tip);
+      locks++;
+    };
+    return {add,geometry(name){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.name=name;return g;},get count(){return locks;}};
   }
 
   // Hand-shaped ring loft: broad rib cage, tucked waist, rounded haunches and a rising neck.
@@ -58,13 +83,6 @@ export function makeDogRig(THREE, item = {}) {
     return result;
   })();
   const radial = 24;
-  const smooth=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
-  const spot=(x,z,cx,cz,rx,rz,seed)=>{
-    const angle=Math.atan2(z-cz,x-cx);
-    const wobble=1+.10*Math.sin(angle*3+seed)+.055*Math.sin(angle*5-seed*1.7)+.035*Math.cos(angle*8+seed);
-    const d=Math.sqrt(((x-cx)/rx)**2+((z-cz)/rz)**2)/wobble;
-    return 1-smooth(.84,1.10,d);
-  };
   for (let j=0;j<rings.length;j++) {
     const [rx,ry,rz,rzScale] = rings[j];
     for (let i=0;i<=radial;i++) {
@@ -72,11 +90,7 @@ export function makeDogRig(THREE, item = {}) {
       const x=rx*length, y=h*(.52+ry*cs), z=w*rzScale*sn;
       verts.push(x,y,z);
       const shade=.91+.11*Math.max(0,cs)+.025*Math.sin(i*2.4+j*4);
-      const surfaceZ=z/(w*.32), bodyX=x/length;
-      const rearSpot=spot(bodyX,surfaceZ,-.235,.60,.115,.53,1.1);
-      const shoulderSpot=spot(bodyX,surfaceZ,.035,-.60,.105,.38,2.4);
-      const brownAmount=isSara?0:Math.max(rearSpot,shoulderSpot);
-      const c=new THREE.Color(white).lerp(new THREE.Color(0x95603c),brownAmount*.96).multiplyScalar(shade);
+      const c=new THREE.Color(white).multiplyScalar(shade);
       cols.push(c.r,c.g,c.b);
       if(j<rings.length-1 && i<radial) { const k=j*(radial+1)+i; inds.push(k,k+1,k+radial+1,k+1,k+radial+2,k+radial+1); }
     }
@@ -91,12 +105,21 @@ export function makeDogRig(THREE, item = {}) {
   loftGeo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
   loftGeo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3)); loftGeo.setIndex(inds); loftGeo.computeVertexNormals();
   furMesh(body,'sculpted-ribcage-waist-haunch-neck',loftGeo);
-  // White brisket and a gently blended throat overlap the loft silhouette.
-  ellipsoid(body,'white-chest',furMat,[length*.15,h*.49,0],[length*.10,h*.20,w*.27],white,white);
-  for(let i=0;i<6;i++) {
-    const side=i%2?1:-1, x=length*(.12+Math.floor(i/2)*.075);
-    ellipsoid(body,`rough-ruff-lock-${i}`,furMat,[x,h*(.755-Math.floor(i/2)*.018),side*w*(.12+Math.floor(i/2)*.012)],[length*.032,h*.055,w*.035],white,white);
+  // Dense, overlapping swept coat follows the chest and flanks, with roots tucked into the loft.
+  const bodyFur=makeFurBuilder(isSara?21:11);
+  for(let row=0;row<5;row++) for(let col=0;col<18;col++) {
+    const x=-length*.31+col*length*.034, angle=(row/5)*Math.PI*2;
+    const ring=rings.reduce((best,r)=>Math.abs(r[0]*length-x)<Math.abs(best[0]*length-x)?r:best,rings[0]);
+    const y=h*(.52+ring[1]*Math.cos(angle)), z=w*ring[3]*Math.sin(angle);
+    const sweep=-length*(.027+((Math.sin(col*8.7+row*2.9)+1)*.5)*.022), lift=h*(.018+.014*Math.sin(col*2.4+row));
+    const out=Math.sign(z||Math.cos(angle))*.45;
+    bodyFur.add([ [x,y,z], [x+sweep*.48,y+lift*.55,z+out*.35], [x+sweep,y+lift,z+out] ], .78+((col*7+row*3)%5)*.11);
   }
+  for(let i=0;i<24;i++) {
+    const x=length*(.08+(i%10)*.012), side=i%2?1:-1, y=h*(.40+Math.floor(i/10)*.018), z=side*w*(.18+(Math.floor(i/10)%3)*.018);
+    bodyFur.add([[x,y,z],[x+length*.018,y-h*.025,z+side*w*.018],[x+length*.025,y-h*.055,z+side*w*.03]],.9);
+  }
+  furMesh(body,'layered-rough-coat-locks',bodyFur.geometry('body-rough-tufts'));
 
   // Legs have hip/knee/ankle pivots; compact geometry keeps the feet planted at rest.
   const legs=[];
@@ -108,30 +131,33 @@ export function makeDogRig(THREE, item = {}) {
     // A softly defined knee overlaps the tapered lower leg; the whole limb swings at its hip.
     ellipsoid(hip,`${hip.name}-lower`,furMat,[0,-h*.235,0],[w*.078,h*.12,w*.082],white,white);
     ellipsoid(hip,`${hip.name}-paw`,furMat,[w*.045,-h*.315,0],[w*.125,h*.052,w*.12],white,white);
-    // Subtle toe lobes and cocoa paw pads are grouped under the foot pivot.
-    for(let t=-1;t<=1;t++) ellipsoid(hip,`${hip.name}-toe-${t}`,furMat,[w*.12,-h*.32,t*w*.055],[w*.055,h*.032,w*.037],white,white);
-    ellipsoid(hip,`${hip.name}-pads`,furMat,[w*.045,-h*.368,0],[w*.074,h*.012,w*.075],0x55463b,0x55463b);
+    // Compact toe lobes stay grouped under the moving foot pivot.
+    for(let t=-1;t<=1;t++) ellipsoid(hip,`${hip.name}-toe-${t}`,furMat,[w*.12,-h*.32,t*w*.055],[w*.043,h*.027,w*.029],white,white);
     legs.push({hip,front,side});
   }
 
   // Tapered skull, sloped muzzle and a centered white blaze for Sarah.
   head.position.set(length*.235,h*.69,0);
   ellipsoid(head,'cranium',furMat,[length*.025,h*.095,0],[length*.145,h*.18,w*.30],white,white);
+  const faceFur=makeFurBuilder(isSara?39:31);
   ellipsoid(head,'short-rounded-muzzle',furMat,[length*.125,h*.005,0],[length*.065,h*.062,w*.17],white,white);
-  for(const side of [-1,1]) for(let i=0;i<2;i++) {
-    ellipsoid(head,`shaggy-beard-tuft-${side}-${i}`,furMat,[length*(.095+i*.035),h*(-.018-i*.012),side*w*(.11+i*.025)],[length*.035,h*.03,w*.035],white,white);
+  for(const side of [-1,1]) {
+    for(let i=0;i<2;i++) ellipsoid(head,`shaggy-beard-tuft-${side}-${i}`,furMat,[length*(.095+i*.035),h*(-.018-i*.012),side*w*(.11+i*.025)],[length*.026,h*.024,w*.026],white,white);
+    for(let j=0;j<10;j++) faceFur.add([[length*(.038+j*.009),h*.045,side*w*.19],[length*(.058+j*.009),h*.012,side*w*.235],[length*(.066+j*.009),-h*.035,side*w*.28]],.82+(j%4)*.07);
   }
   if(isSara) {
-    ellipsoid(head,'brown-left-face',furMat,[length*.092,h*.134,-w*.17],[length*.071,h*.126,w*.11],tan,darkTan);
-    ellipsoid(head,'brown-right-face',furMat,[length*.092,h*.134,w*.17],[length*.071,h*.126,w*.11],tan,darkTan);
+    ellipsoid(head,'brown-left-face-mask',furMat,[length*.083,h*.142,-w*.148],[length*.090,h*.142,w*.137],tan,darkTan);
+    ellipsoid(head,'brown-right-face-mask',furMat,[length*.083,h*.142,w*.148],[length*.090,h*.142,w*.137],tan,darkTan);
+    ellipsoid(head,'broad-white-forehead-blaze',furMat,[length*.086,h*.183,0],[length*.092,h*.145,w*.078],white,white);
   } else {
-    ellipsoid(head,'maggie-single-eye-tan-patch',furMat,[length*.092,h*.134,-w*.17],[length*.071,h*.126,w*.11],0x95603c,0xc9a178);
+    ellipsoid(head,'maggie-single-eye-tan-patch',furMat,[length*.092,h*.134,-w*.17],[length*.070,h*.12,w*.105],0xcdb28f,0xe0cfb5);
   }
-  // Closed, plump pinnae hang from the cranium and taper into darker tips.
+  furMesh(head,'cheek-and-moustache-fringe',faceFur.geometry('face-rough-tufts'));
+  // Forward-folded floppy pinnae hang from the cranium and taper into darker tips.
   for(const side of [-1,1]) {
     const earGeometry=new THREE.BufferGeometry(), earVerts=[], earColors=[], earIndices=[];
     const earRings=[[-.028,.243,.17,.01,.012],[-.028,.23,.20,.065,.062],[-.025,.195,.269,.081,.072],[-.014,.133,.31,.068,.055],[.012,.064,.335,.042,.044],[.03,.032,.34,.008,.008]], radial=10;
-    const baseColor=new THREE.Color(isSara?tan:0x95603c), tipColor=new THREE.Color(isSara?darkTan:0x68432f);
+    const baseColor=new THREE.Color(isSara?tan:0xd8bd98), tipColor=new THREE.Color(isSara?darkTan:0xb99c78);
     for(let j=0;j<earRings.length;j++) {
       const [xc,yc,zc,xr,zr]=earRings[j], color=baseColor.clone().lerp(tipColor,j/(earRings.length-1));
       for(let i=0;i<radial;i++) {
@@ -177,12 +203,16 @@ export function makeDogRig(THREE, item = {}) {
     geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3)); geometry.computeVertexNormals(); furMesh(tail,name,geometry);
   }
   tailTube([[0,0,0],[-length*.025,h*.12,0],[-length*.04,h*.29,isSara?w*.025:0],[length*.015,h*.44,isSara?w*.035:0]],w*.065,'curved-white-tail');
-  if(!isSara) ellipsoid(tail,'full-tail-puff',furMat,[-length*.025,h*.17,0],[w*.075,h*.12,w*.075],white,white);
+  if(!isSara) {
+    const tailFur=makeFurBuilder(57);
+    for(let i=0;i<20;i++) { const a=i/20*Math.PI*2, y=Math.cos(a)*w*.045,z=Math.sin(a)*w*.045; tailFur.add([[-length*.025,y+h*.17,z],[-length*.008,y+h*.23,z*1.15],[length*.018,y+h*.30,z*1.25]],.85); }
+    furMesh(tail,'feathered-white-tail-fringe',tailFur.geometry('tail-feather-tufts'));
+  }
   else ellipsoid(tail,'tiny-tan-tail-base',furMat,[-length*.012,h*.025,0],[w*.06,h*.04,w*.055],tan,tan);
 
   // A close webbing loop follows the lofted ribcage, with narrow colored edge bands.
   const straps=new THREE.Group(); straps.name='close-fitting-harness'; body.add(straps);
-  const cx=length*.082, bandWidth=3, loftY=h*.52, ry=h*.29, rz=w*.30, offset=.45, segments=24;
+  const cx=length*.082, bandWidth=5.5, loftY=h*.52, ry=h*.29, rz=w*.30, offset=.45, segments=24;
   const makeBand=(name,xCenter,width,material,extraOffset=offset)=>{
     const p=[], ix=[];
     for(let edge=0;edge<2;edge++) for(let i=0;i<segments;i++) {
@@ -194,7 +224,13 @@ export function makeDogRig(THREE, item = {}) {
     const mesh=new THREE.Mesh(g,material); mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh);
   };
   makeBand('ribcage-ellipse-webbing',cx,bandWidth,strapMat);
-  makeBand('harness-colored-edge',cx-bandWidth/2+.55,1.1,trimMat,offset+.15);
+  makeBand('harness-contrasting-trim',cx-bandWidth/2+.7,1.35,trimMat,offset+.18);
+  makeBand('harness-second-trim',cx+bandWidth/2-.7,1.15,trimMat,offset+.18);
+  for(const side of [-1,1]) {
+    const curve=new THREE.CatmullRomCurve3([[length*.13,h*.77,side*w*.17],[length*.095,h*.82,side*w*.12],[length*.035,h*.82,side*w*.08],[-length*.005,h*.78,0]].map(p=>new THREE.Vector3(...p)));
+    const shoulder=new THREE.Mesh(new THREE.TubeGeometry(curve,8,.72,5,false),strapMat); shoulder.name=`fitted-shoulder-strap-${side}`; straps.add(shoulder);
+    const edge=new THREE.Mesh(new THREE.TubeGeometry(curve,8,.20,5,false),trimMat); edge.name=`shoulder-strap-trim-${side}`; straps.add(edge);
+  }
   ellipsoid(straps,'small-back-buckle',strapMat,[cx,h*.52+ry+offset,0],[w*.07,1.15,w*.052],harnessColor,harnessColor);
 
   // Merge static meshes sharing a material inside each articulated segment.
@@ -227,7 +263,7 @@ export function makeDogRig(THREE, item = {}) {
       merged.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
       if(colors.length) merged.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       merged.setIndex(indices);
-      const mesh=new THREE.Mesh(merged,material); mesh.name=`${group.name}-merged-${meshes[0].name}`;
+      const mesh=new THREE.Mesh(merged,material); mesh.name=`${group.name}-merged-${meshes[0].name}`; mesh.userData.mergedSources=meshes.map(old=>old.name);
       mesh.castShadow=mesh.receiveShadow=true;
       for(const old of meshes) { group.remove(old); old.geometry.dispose(); }
       group.add(mesh);
