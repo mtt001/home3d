@@ -21,7 +21,7 @@
 </tr>
 <tr>
 <td>正式站版本</td>
-<td><code>473ecc149f8235f7719da0440bed1e158004f431</code> · 台北時間 2026-12-14 15:13:37（核對快照）</td>
+<td><code>180cd0d85fc3007846dbd20424b1fe195b1836d6</code> · 台北時間 2026-12-14 16:11:14（核對快照）</td>
 </tr>
 <tr>
 <td>文件版本</td>
@@ -62,9 +62,14 @@
 <td>G2 已上線，小地圖顯示兩狗並可招呼</td>
 </tr>
 <tr>
+<td>人物造型與動畫風</td>
+<td>淺色襯衫、灰褲、帽子，以及可切換的動畫風場景</td>
+<td>已上線 <code>180cd0d</code>；遠距點擊座位仍為候選 <code>6ccfda6</code></td>
+</tr>
+<tr>
 <td>WebXR</td>
 <td>戴上頭戴裝置，轉頭就能看向窗外</td>
-<td>候選功能，尚未上線；X1／X2 模擬已檢查，未實機驗收，72 fps 未驗證</td>
+<td>候選功能 <code>47eb4af</code>，尚未上線；X1／X2 尚未實機驗收，72 fps 未驗證</td>
 </tr>
 <tr>
 <td>Rapier 3D</td>
@@ -702,34 +707,28 @@ if (mode === 'walk') {
 <td>已上線 473ecc1</td>
 </tr>
 <tr>
-<td>進行中</td>
+<td>候選</td>
 <td>遠距家具點擊坐下 <code>6ccfda6</code></td>
 <td>遠距點擊座椅後人物走到座位並坐下</td>
-<td>未上線，開發中</td>
+<td>未上線，候選開發項目</td>
 </tr>
 <tr>
-<td>進行中</td>
-<td>人物與狗狗外觀 <code>6ccfda6</code></td>
-<td>人物戴棒球帽、穿淺色襯衫與灰褲；兩狗毛色及背帶可清楚區分</td>
-<td>未上線，開發中</td>
+<td>已完成</td>
+<td>人物造型與動畫風</td>
+<td>人物造型、服裝配件與動畫風場景可用</td>
+<td>已上線 180cd0d</td>
 </tr>
 <tr>
-<td>進行中</td>
-<td>動畫風與天空 <code>6ccfda6</code></td>
-<td>toon 描邊與天空開關可用，預設關閉且能還原</td>
-<td>未上線，開發中</td>
-</tr>
-<tr>
-<td>進行中</td>
+<td>候選</td>
 <td>XR X1：VR 瞬移與轉向 <code>47eb4af</code></td>
 <td>捏指觸發瞬移並以 30 度步進轉向</td>
-<td>未上線，尚未實機驗收</td>
+<td>候選，尚未上線或實機驗收</td>
 </tr>
 <tr>
-<td>進行中</td>
+<td>候選</td>
 <td>XR X2：手機陀螺儀 <code>47eb4af</code></td>
 <td>取得陀螺儀權限，拒絕或失敗時可退回觸控</td>
-<td>未上線，尚未實機驗收</td>
+<td>候選，尚未上線或實機驗收</td>
 </tr>
 <tr>
 <td>下一步</td>
@@ -929,6 +928,14 @@ if (mode === 'walk') {
 <tr>
 <td><code>docs/avatar_rig.js</code></td>
 <td>人物 GLB 載入、比例正規化、骨架動作及姿勢。</td>
+</tr>
+<tr>
+<td><code>docs/avatar_outfit.js</code></td>
+<td>人物服裝材質、袖口與帽子配件。</td>
+</tr>
+<tr>
+<td><code>docs/toon.js</code></td>
+<td>動畫風材質與場景效果切換。</td>
 </tr>
 <tr>
 <td><code>docs/fpv.js</code></td>
