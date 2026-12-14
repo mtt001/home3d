@@ -8,7 +8,7 @@ import { isSeatFurniture, seatPose } from './fpv_seats.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
-export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, walkDoors, onActiveChange = () => {}, onAvatarError = () => {}}) {
+export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, walkDoors, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
   const nav = createNav(M, getFurniture);
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], marker = null, walkPhase = 0, footAudio = null, footOn = false;
@@ -76,7 +76,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let preAvatarPitch = 0;
   let events;
   function handleAvatarLoadFailure(error) { avatarLoaded = false; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); displayAvatar = false; events?.setAvatarEnabled(false); onAvatarError(error); console.warn('FPV avatar load failed', error); }
-  function loadAvatar() { if (avatarLoaded) return; avatarLoaded = true; avatar.load().catch(handleAvatarLoadFailure); }
+  function loadAvatar() { if (avatarLoaded) return; avatarLoaded = true; avatar.load().then(() => onAvatarLoaded(avatar.root)).catch(handleAvatarLoadFailure); }
   events = createEvents({host, M, onAvatarToggle:enabled => { if (enabled) { refreshOcclusionMeshes(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => {
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
@@ -269,5 +269,5 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
     avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:false,crouched:false,seated:false,seatOffset:0,dogs,cx,cy,visible:true,dt});
   }
-  return {get active() { return active; }, setActive, update, refresh:() => nav.refresh(), setDisplayAvatar, get displayAvatar() { return displayAvatar; }};
+  return {get active() { return active; }, setActive, update, refresh:() => nav.refresh(), restoreOcclusion, setDisplayAvatar, get displayAvatar() { return displayAvatar; }};
 }
