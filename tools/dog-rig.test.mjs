@@ -184,6 +184,13 @@ if (THREE) {
       for(const name of ['painted-chibi-skull','rounded-floppy-ear--1','rounded-floppy-ear-1','glossy-eye--1','glossy-eye-1','white-front-muzzle','small-round-nose','curved-happy-smile--1','curved-happy-smile-1','smooth-plush-tapered-tail'])
         assert.ok(sources.includes(name),`${dog.name}: ${name} should remain as real geometry`);
       assert.ok(sources.includes('fitted-side-v-strap--1')&&sources.includes('visible-side-v-accent--1'),`${dog.name}: side V strap and visible color accent`);
+      const tailMesh=root.getObjectByName('tail-merged-smooth-plush-tapered-tail');
+      assert.ok(tailMesh?.userData.mergedSources.includes('rounded-tail-tip'),`${dog.name}: rounded tail tip should be merged`);
+      const tailPos=tailMesh.geometry.attributes.position, tailColors=tailMesh.geometry.attributes.color; let whiteTailTip=false;
+      for(let i=0;i<tailPos.count;i++) if(Math.abs(tailPos.getX(i)+.5)<1.4&&Math.abs(tailPos.getY(i)-14.2)<1.4&&tailColors.getX(i)>.8&&tailColors.getY(i)>.75&&tailColors.getZ(i)>.65) whiteTailTip=true;
+      assert.ok(whiteTailTip,`${dog.name}: tail tip should remain white`);
+      assert.ok(!sources.includes('warm-ear-inner--1')&&!sources.includes('warm-ear-inner-1'),`${dog.name}: no hidden ear insert geometry`);
+      assert.ok(!sources.some(name=>name.startsWith('round-chest-cheek-tuft-')),`${dog.name}: no detached chin spheres`);
       assert.ok(!sources.some(name=>/fur-lock|fringe|whisker|beard/i.test(name)),`${dog.name}: no sharp fur or needle fringe geometry`);
       assert.ok(!sources.includes('maggie-single-eye-tan-patch')&&!sources.includes('brown-left-face-mask')&&!sources.includes('brown-right-face-mask'),`${dog.name}: face markings must not be floating overlay ellipsoids`);
       for(const side of [-1,1]) {
@@ -201,6 +208,13 @@ if (THREE) {
       }
       assert.ok(warm>20,`${dog.name}: tan facial/ear colors survive vertex-color merge`);
       assert.ok(white>100,`${dog.name}: white blaze/coat remains visible`);
+      let brownEarVerts=0;
+      const pos=skull.geometry.attributes.position;
+      for(let i=0;i<colors.count;i++) {
+        const x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i), r=colors.getX(i), g=colors.getY(i), b=colors.getZ(i);
+        if(Math.abs(x-2.8)<4.8&&Math.abs(y-5.1)<6.7&&Math.abs(z)>6.5&&Math.abs(z)<13.5&&r>g*1.08&&g>b*1.08) brownEarVerts++;
+      }
+      assert.ok(brownEarVerts>20,`${dog.name}: actual floppy-ear vertices should be brown (found ${brownEarVerts})`);
       assert.ok(root.getObjectByName('close-fitting-harness'),`${dog.name}: close-fitting-harness group name remains stable`);
     }
     const {root:maggieRoot}=makeDogRig(THREE,maggie), {root:saraRoot}=makeDogRig(THREE,sara);

@@ -118,29 +118,33 @@ export function makeDogRig(THREE, item = {}) {
     const x=skullPos.getX(i)*9.85, y=skullPos.getY(i)*8.4+4, z=skullPos.getZ(i)*9.36;
     let color=new THREE.Color(white);
     if(isSara && y>1 && x>0.8 && Math.abs(z)>1.65) color.set(tan);
-    if(!isSara && x>0.8 && Math.hypot((z+4)/3.7,(y-4)/4.4)<1) color.set(0xcdb28f);
+    if(!isSara && x>0.8 && Math.hypot((z+4)/4.4,(y-4)/5.5)<1) color.set(0xb87d50);
     const light=.97+.035*Math.max(0,skullPos.getY(i)); color.multiplyScalar(light);
     skullColors.push(color.r,color.g,color.b);
   }
   skullGeo.setAttribute('color',new THREE.Float32BufferAttribute(skullColors,3));
   const skull=new THREE.Mesh(skullGeo,furMat); skull.name='painted-chibi-skull'; skull.position.set(1.45,4,0); skull.scale.set(9.85,8.4,9.36); skull.castShadow=skull.receiveShadow=true; head.add(skull);
-  // Rounded triangular floppy ears sit outside the skull in both frontal and side views.
+  // Brown rounded drooping triangles are vertex-painted so no part of an ear
+  // can disappear into the white coat material.
   for(const side of [-1,1]) {
     const earGeo=new THREE.SphereGeometry(1,14,10), p=earGeo.attributes.position;
+    const earColors=[];
+    const earBase=new THREE.Color(isSara?0x774025:0xb57b4d), earTip=new THREE.Color(isSara?0x99522d:0xd2a375);
     for(let i=0;i<p.count;i++) {
-      const yy=p.getY(i), xx=p.getX(i);
-      p.setX(i,xx*(.72+.28*(yy+1)/2)+.22*yy);
+      const yy=p.getY(i), xx=p.getX(i), zz=p.getZ(i);
+      p.setZ(i,zz*(.9+.32*yy)-side*.52*yy);
+      p.setX(i,xx*(.90+.28*yy)-.28*yy);
+      const c=earBase.clone().lerp(earTip,(yy+1)*.5);
+      earColors.push(c.r,c.g,c.b);
     }
+    earGeo.setAttribute('color',new THREE.Float32BufferAttribute(earColors,3));
     earGeo.computeVertexNormals();
     const ear=new THREE.Mesh(earGeo,furMat); ear.name=`rounded-floppy-ear-${side}`;
-    ear.position.set(2.0,5.0,side*10.2); ear.scale.set(4.5,6.0,2.65); ear.castShadow=ear.receiveShadow=true; head.add(ear);
-    // Warm inner ear follows its outer surface, inset toward the center.
-    ellipsoid(head,`warm-ear-inner-${side}`,furMat,[2.25,4.3,side*12.20],[2.15,3.35,.20],isSara?tan:0xd8bd98,isSara?darkTan:0xb99c78,10,7);
+    ear.position.set(2.8,5.1,side*9.1); ear.scale.set(4.7,6.6,3.35); ear.castShadow=ear.receiveShadow=true; head.add(ear);
   }
   // White rounded cheek/muzzle puffs fill the lower face without whisker spikes.
   for(const side of [-1,1]) {
     ellipsoid(head,`white-cheek-muzzle-${side}`,furMat,[11,.6,side*1.45],[2.6,2.2,2.4],white,white,12,8);
-    ellipsoid(head,`round-chest-cheek-tuft-${side}`,furMat,[4,-3.8,side*3.2],[2.0,1.45,1.8],white,white,10,7);
     ellipsoid(head,`glossy-eye-${side}`,detailMat,[10.3,3.9,side*4.1],[1.22,2.10,1.95],0x321b13,0x321b13,14,9);
     ellipsoid(head,`eye-white-catchlight-${side}`,furMat,[11.42,4.60,side*4.1],[.52,.55,.52],0xffffff,0xffffff,8,6);
     ellipsoid(head,`eye-white-catchlight-small-${side}`,furMat,[11.42,3.32,side*4.1],[.27,.29,.27],0xffffff,0xffffff,8,6);
@@ -149,12 +153,12 @@ export function makeDogRig(THREE, item = {}) {
   // Sarah's central blaze remains white as part of the directly painted skull.
   // Forward muzzle, petite button nose, and a readable curved smile.
   ellipsoid(head,'white-front-muzzle',furMat,[12.0,1.0,0],[2.65,2.15,2.6],white,white,14,9);
-  ellipsoid(head,'small-round-nose',detailMat,[13.65,1.4,0],[1,1,1.25],0x321b13,0x321b13,12,8);
+  ellipsoid(head,'small-round-nose',detailMat,[14.58,1.55,0],[1,1,1.38],0x321b13,0x321b13,12,8);
   for(const side of [-1,1]) {
-    const smileCurve=new THREE.CatmullRomCurve3([[13.45,.55,0],[13.55,-.22,side*.82],[12.95,-.62,side*1.48]].map(p=>new THREE.Vector3(...p)));
-    const smile=new THREE.Mesh(new THREE.TubeGeometry(smileCurve,12,.13,8,false),detailMat); smile.name=`curved-happy-smile-${side}`; head.add(smile);
+    const smileCurve=new THREE.CatmullRomCurve3([[14.67,.55,0],[14.24,-.16,side*.9],[13.71,.16,side*1.85],[13.42,.66,side*2.25]].map(p=>new THREE.Vector3(...p)));
+    const smile=new THREE.Mesh(new THREE.TubeGeometry(smileCurve,16,.17,8,false),detailMat); smile.name=`curved-happy-smile-${side}`; head.add(smile);
   }
-  ellipsoid(head,'small-pink-tongue',furMat,[13.5,-.72,0],[.48,.62,.52],0xe8879a,0xc85a73,10,7);
+  ellipsoid(head,'small-pink-tongue',furMat,[14.0,-.68,0],[.48,.62,.52],0xe8879a,0xc85a73,10,7);
 
   // Smooth plush tail: a rounded, tapering sweep ending in a soft ball.
   const tail=new THREE.Group(); tail.name='tail'; tail.position.set(-length*.34,h*.58,0); body.add(tail);
@@ -166,20 +170,30 @@ export function makeDogRig(THREE, item = {}) {
     tailPos.setXYZ(i,center.x+delta.x,center.y+delta.y,center.z+delta.z);
   }
   tailGeo.computeVertexNormals(); furMesh(tail,'smooth-plush-tapered-tail',tailGeo);
-  ellipsoid(tail,'rounded-tail-tip',furMat,[-.5,14.2,0],[1.28,1.28,1.28],isSara?tan:white,isSara?tan:white,14,10);
+  ellipsoid(tail,'rounded-tail-tip',furMat,[-.5,14.2,0],[1.28,1.28,1.28],white,white,14,10);
 
   // Bright fitted side-V webbing. The accent runs 1.5 cm outside the strap
   // so its teal/pink edge remains visible against the coat from side view.
   const straps=new THREE.Group(); straps.name='close-fitting-harness'; body.add(straps);
-  const tube=(name,points,radius,material)=>{
+  const tube=(name,points,radius,material,taperEnds=false)=>{
     const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
-    const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,10,radius,5,false),material);
+    const geometry=new THREE.TubeGeometry(curve,10,radius,5,false);
+    if(taperEnds) {
+      const position=geometry.attributes.position, radial=6, rings=11;
+      for(let ring=0;ring<rings;ring++) {
+        const t=ring/(rings-1), factor=Math.min(1,t/.22,(1-t)/.22), center=curve.getPointAt(t);
+        for(let j=0;j<radial;j++) { const i=ring*radial+j, v=new THREE.Vector3().fromBufferAttribute(position,i); v.sub(center).multiplyScalar(factor).add(center); position.setXYZ(i,v.x,v.y,v.z); }
+      }
+      geometry.computeVertexNormals();
+    }
+    const mesh=new THREE.Mesh(geometry,material);
     mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh); return mesh;
   };
   for(const side of [-1,1]) {
-    const path=[[-5,32,side*4],[0,23,side*7.8],[10,19,side*7]];
+    const path=[[-5,33,0],[-5,32,side*4],[0,23,side*7.6],[10,19,side*7],[14,18,side*4],[15,18,0]];
     tube(`fitted-side-v-strap-${side}`,path,1.65,strapMat);
-    tube(`visible-side-v-accent-${side}`,path.map(([x,y,z])=>[x,y,z+side*1.5]),.72,trimMat);
+    const accentPath=path.slice(1,-1).map(([x,y,z],i)=>[x,y,z+side*(i===0||i===3?.85:1.5)]);
+    tube(`visible-side-v-accent-${side}`,accentPath,.72,trimMat,true);
   }
   tube('dorsal-connecting-strap',[[-5,32,0],[-2,34,0],[2,34,0],[6,27,0]],1.8,strapMat);
   ellipsoid(straps,'small-back-buckle',trimMat,[1.8,34.4,0],[1.0,.65,.85],trimColor,trimColor,14,9);
