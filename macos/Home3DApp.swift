@@ -8,6 +8,17 @@ final class Home3DApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     private var window: NSWindow!
     private var webView: WKWebView!
     private var errorPanel: NSVisualEffectView!
+    private static var sharedDelegate: Home3DApp?
+
+    // No main nib: create and retain the delegate ourselves, otherwise NSApplicationMain
+    // starts an app with no delegate and therefore no window (Dock icon only).
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = Home3DApp()
+        sharedDelegate = delegate
+        app.delegate = delegate
+        app.run()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -47,6 +58,11 @@ final class Home3DApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { window?.makeKeyAndOrderFront(nil) }
+        return true
+    }
 
     private func buildMenu() {
         let bar = NSMenu()
