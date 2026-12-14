@@ -65,6 +65,7 @@
   .shadow-control button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
   .exterior-control button { min-height:44px; touch-action:manipulation; }
   .exterior-control button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #btoon[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
   .hint { color:var(--mute); font-size:12px; padding:0 14px 10px; }
   #plan svg { width:100%; height:auto; display:block; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
@@ -124,7 +125,6 @@
         <button id="bstreetShops" title="店面 1F 視角">店面</button>
         <button id="btv" title="暫停電視節目" aria-label="暫停電視節目" aria-pressed="true">⏸</button>
         <button id="bdogs" class="on" title="關閉狗狗活動" aria-label="狗狗活動" aria-pressed="true">🐕 活動</button>
-        <button id="btoon" type="button" aria-pressed="false" title="開啟動畫風">🎨 動畫風</button>
         <button id="bfs" title="全螢幕">⛶</button>
       </div>
       <button id="bfpv" title="從入口進入第一人稱走動">👁 第一人稱</button>
@@ -151,6 +151,7 @@
       </span>
       <span class="exterior-control" role="group" aria-label="外牆顯示">
         <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
+        <button id="btoon" type="button" aria-pressed="false" title="開啟動畫風">🎨 動畫風</button>
       </span>
       <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bplanter">花台</button><button id="bsite">基地</button>
     </div>
@@ -1792,7 +1793,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
       labels.forEach(label => { label.visible = false; });
       fpvLocked.length = 0;
       document.querySelectorAll('.tabs button, .ctrl button, .ctrl input, .furn button, .furn input, .furn label.btn, .tools button, .pad button').forEach(el => {
-        if (el.id === 'bfpv' || el.id === 'wh') return;
+        if (el.id === 'bfpv' || el.id === 'wh' || el.id === 'btoon') return;
         fpvLocked.push([el, el.disabled]); el.disabled = true;
       });
     } else {
@@ -1911,6 +1912,7 @@ function setExteriorWallsTransparent(enabled) {
     state.isolated.needsUpdate = true;
     mesh.castShadow = enabled ? false : state.castShadow;
   }
+  toonMode.syncTransparency();
   lowerFloors.userData.setTransparent(enabled);
   exteriorToggleButton.setAttribute('aria-pressed', String(enabled));
 }
