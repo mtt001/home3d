@@ -6,6 +6,7 @@ import { createEvents } from './fpv_events.js';
 import { createMiniMap } from './fpv_map.js';
 import { createAvatar } from './avatar_rig.js';
 import { isSeatFurniture, seatPose } from './fpv_seats.js';
+import { createXRGyro } from './xr_gyro.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -38,6 +39,14 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     onManual:() => { route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; },
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
+  const gyro = createXRGyro({host, onLook:(deltaYaw, deltaPitch) => {
+    if (!active) return;
+    yaw += deltaYaw;
+    pitch = clamp(pitch + deltaPitch, -Math.PI * 0.42, Math.PI * 0.42);
+    events.manual({yaw, pitch});
+  }});
+  const clearGyro = event => { if (active && event.key?.toLowerCase() === 'v') gyro.stop(); };
+  gyro.setActive(false);
   const miniMap = createMiniMap({host, M});
   const avatar = createAvatar({THREE, scene, onError:error => console.warn('FPV avatar unavailable', error)});
   let avatarLoaded = false;
@@ -189,7 +198,9 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       camera.near = 2;
       camera.updateProjectionMatrix();
       input.setActive(true);
+      gyro.setActive(true);
       active = true;
+      window.addEventListener('keydown', clearGyro);
       miniMap.setActive(true);
       events.setActive(true);
       aim();
@@ -197,7 +208,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       onActiveChange(true);
       return true;
     }
-    input.setActive(false); events.setActive(false); miniMap.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
+    input.setActive(false); window.removeEventListener('keydown', clearGyro); gyro.setActive(false); events.setActive(false); miniMap.setActive(false); walkDoors?.reset(); route = []; autoSeat = null; if (marker) { marker.parent?.remove(marker); marker.geometry.dispose(); marker.material.dispose(); marker = null; }
     avatar.hide(); restoreOcclusion(); footOn = false; input.setFootstepEnabled(false);
     if (footAudio) { footAudio.ctx.close(); footAudio = null; }
     active = false;
