@@ -3,7 +3,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
   if (!canvas || !host) throw new TypeError('需要 canvas 與 host');
   const keys = new Set(), pointers = new Map();
   let active = false, joyId = null, joy = { x: 0, y: 0 }, joyCenter = null, oldPosition = '', oldTouchAction = '', footstepEnabled = false;
-  let forward = 0, right = 0;
+  let forward = 0, right = 0, hintTimer = 0;
   const root = document.createElement('div');
   root.className = 'fpv-input';
   root.setAttribute('aria-label', '第一人稱操作');
@@ -18,10 +18,14 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     .fpv-input .hint{position:absolute;left:50%;bottom:-22px;transform:translateX(-50%);font-size:11px;white-space:nowrap;color:#ffffffbd;text-shadow:0 1px 4px #000}
     .fpv-input .joy-area{z-index:1}
     .fpv-input .hint{pointer-events:none}
-    .fpv-input .instructions{position:absolute;z-index:2;left:50%;top:18px;transform:translateX(-50%);pointer-events:none;text-align:center;font-size:12px;color:#ffffffc9;text-shadow:0 1px 5px #000;white-space:nowrap}
-    @media (max-width:699px){.fpv-input .instructions{left:12px;right:108px;top:18px;transform:none;white-space:normal;text-align:left;font-size:11px;line-height:1.45}}
-    @media (pointer:fine) and (min-width:700px){.fpv-input .joy-area{display:none}}
-  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions">手機：左搖桿移動・點擊地面前往・右側拖曳轉頭<br>桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</div><div class="joy-area" aria-label="虛擬搖桿"><div class="base"></div><div class="knob"></div><span class="hint">拖曳移動</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`;
+    .fpv-input .instructions{position:absolute;z-index:2;left:50%;top:64px;transform:translateX(-50%);pointer-events:none;text-align:center;font-size:12px;line-height:1.45;color:#ffffffdf;text-shadow:0 1px 5px #000;white-space:normal;background:#10182088;padding:5px 10px;border-radius:8px;transition:opacity .7s}
+    .fpv-input .instructions.faded{opacity:0}
+    .fpv-input .instructions .desktop{display:inline}.fpv-input .instructions .touch{display:none}
+    @media (max-width:699px),(any-pointer:coarse){.fpv-input .joy-area{display:block}.fpv-input .instructions .desktop{display:none}.fpv-input .instructions .touch{display:inline}}
+    @media (max-width:699px){.fpv-input .instructions{top:62px;width:min(88vw,360px)}}
+  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions"><span class="desktop">桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</span><span class="touch">手機：左搖桿移動・點擊地面前往・右側拖曳轉頭</span></div><div class="joy-area" aria-label="虛擬搖桿"><div class="base"></div><div class="knob"></div><span class="hint">拖曳移動</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`;
+  const joyArea = root.querySelector('.joy-area'), knob = root.querySelector('.knob');
+  const instructions = root.querySelector('.instructions');
   const prevent = e => { e.preventDefault(); e.stopPropagation(); };
   function update() {
     const keyForward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
@@ -75,6 +79,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     if (active) {
       if (!root.isConnected) host.append(root);
       oldPosition = host.style.position; oldTouchAction = host.style.touchAction; host.style.position ||= 'relative'; host.style.touchAction = 'none';
+      instructions.classList.remove('faded'); clearTimeout(hintTimer); hintTimer = setTimeout(() => instructions.classList.add('faded'), 5000);
       window.addEventListener('keydown', keydown, true); window.addEventListener('keyup', keyup, true); window.addEventListener('blur', resetInput, true);
       host.addEventListener('pointerdown', pointerdown, true); window.addEventListener('pointermove', pointermove, true); window.addEventListener('pointerup', pointerup, true); window.addEventListener('pointercancel', pointerup, true);
       for (const type of ['wheel','contextmenu','dblclick']) host.addEventListener(type, block, true);
@@ -85,7 +90,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     keys.clear(); pointers.clear(); joyId = null; joyCenter = null; joy = { x: 0, y: 0 }; forward = right = 0; knob.style.transform = 'translate(0,0)';
   }
   function clear() {
-    active = false; resetInput();
+    active = false; clearTimeout(hintTimer); resetInput();
     window.removeEventListener('keydown', keydown, true); window.removeEventListener('keyup', keyup, true); window.removeEventListener('blur', resetInput, true);
     host.removeEventListener('pointerdown', pointerdown, true); window.removeEventListener('pointermove', pointermove, true); window.removeEventListener('pointerup', pointerup, true); window.removeEventListener('pointercancel', pointerup, true);
     for (const type of ['wheel','contextmenu','dblclick']) host.removeEventListener(type, block, true);

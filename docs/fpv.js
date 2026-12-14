@@ -4,7 +4,7 @@ import { findPath } from './fpv_path.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
-export function createFPV({THREE, M, cx, cy, camera, controls, canvas, host, getFurniture, onActiveChange = () => {}}) {
+export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, onActiveChange = () => {}}) {
   const nav = createNav(M, getFurniture);
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], marker = null, walkPhase = 0, footAudio = null, footOn = false;
@@ -40,11 +40,10 @@ export function createFPV({THREE, M, cx, cy, camera, controls, canvas, host, get
     if (!marker) {
       marker = new THREE.Mesh(new THREE.RingGeometry(9, 13, 32), new THREE.MeshBasicMaterial({color:0x7ce8ff, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false}));
       marker.rotation.x = -Math.PI / 2; marker.position.y = 1.5; marker.userData.baseScale = 1;
-      marker.renderOrder = 10; sceneAdd(marker);
+      marker.renderOrder = 10; scene.add(marker);
     }
     marker.position.x = x; marker.position.z = z; marker.visible = true;
   }
-  function sceneAdd(object) { camera.parent?.add?.(object); }
   function unlockAudio() {
     if (footAudio) { if (footAudio.ctx.state === 'suspended') footAudio.ctx.resume(); return; }
     try { const ctx = new AudioContext(); footAudio = {ctx, next:0}; if (ctx.state === 'suspended') ctx.resume(); } catch { footOn = false; input.setFootstepEnabled(false); }
@@ -79,7 +78,7 @@ export function createFPV({THREE, M, cx, cy, camera, controls, canvas, host, get
       if (!marker) {
         marker = new THREE.Mesh(new THREE.RingGeometry(9, 13, 32), new THREE.MeshBasicMaterial({color:0x7ce8ff, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false}));
         marker.rotation.x = -Math.PI / 2; marker.position.y = 1.5; marker.visible = false; marker.renderOrder = 10;
-        camera.parent?.add?.(marker);
+        scene.add(marker);
       }
       controls.autoRotate = false;
       controls.enabled = false;

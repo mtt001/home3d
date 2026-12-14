@@ -1755,7 +1755,7 @@ document.getElementById('openAll').onchange = e => { openRoot.visible = e.target
 let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null;
 const fpvLocked = [];
 let fpvLabelVisibility = null;
-const fpv = createFPV({THREE, M, cx, cy, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items,
+const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items,
   onActiveChange(active) {
     globalThis.__fpvActive = active;
     document.body.classList.toggle('fpv-active', active);
@@ -1774,6 +1774,7 @@ const fpv = createFPV({THREE, M, cx, cy, camera, controls, canvas, host:document
     }
   }});
 document.getElementById('bfpv').onclick = () => {
+  if (drag) { toast('請先完成家具拖曳'); return; }
   if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
   fpv.setActive(!fpv.active);
 };
