@@ -125,4 +125,40 @@ if (THREE) {
       assert.ok(pinkTongue, `${dog.name}: pink tongue color should survive mesh merging`);
     }
   });
+
+  test('Maggie has broad asymmetric cocoa body patches while Sarah coat stays white', () => {
+    const maggie=dogs.find(dog=>dog.id!=='狗-2'), sara=dogs.find(dog=>dog.id==='狗-2');
+    assert.ok(maggie && sara, 'real model dogs should include Maggie and Sarah');
+    const {root:maggieRoot}=makeDogRig(THREE,maggie);
+    const maggieLoft=maggieRoot.getObjectByName('body-merged-sculpted-ribcage-waist-haunch-neck');
+    const {position:mp,color:mc}=maggieLoft.geometry.attributes;
+    let rearSideBrown=0, oppositeShoulderBrown=0, whiteVertices=0, bodyVertices=0;
+    for(let i=0;i<mp.count;i++) {
+      const x=mp.getX(i),y=mp.getY(i),z=mp.getZ(i),r=mc.getX(i),g=mc.getY(i),b=mc.getZ(i);
+      if(x < -maggie.d*.38 || x > maggie.d*.30 || y < maggie.h*.25) continue;
+      bodyVertices++;
+      if(r > g*1.20 && g > b*1.12) {
+        if(x < -maggie.d*.13 && z > maggie.w*.08) rearSideBrown++;
+        if(x > -maggie.d*.04 && x < maggie.d*.12 && z < -maggie.w*.06) oppositeShoulderBrown++;
+      } else whiteVertices++;
+    }
+    assert.ok(rearSideBrown > 20, `Maggie main rear patch must read on the +Z side (${rearSideBrown})`);
+    assert.ok(oppositeShoulderBrown > 5, `Maggie should have an asymmetric shoulder patch (${oppositeShoulderBrown})`);
+    assert.ok(whiteVertices > bodyVertices*.55, 'Maggie body should remain predominantly white');
+    assert.ok(maggieLoft.geometry.attributes.position.count > 500, 'Maggie body needs added longitudinal detail');
+
+    const {root:saraRoot}=makeDogRig(THREE,sara);
+    const saraLoft=saraRoot.getObjectByName('body-merged-sculpted-ribcage-haunch-neck-merged-sculpted-ribcage-waist-haunch-neck')
+      || saraRoot.getObjectByName('body-merged-sculpted-ribcage-waist-haunch-neck');
+    assert.ok(saraLoft, 'Sarah body loft should be present');
+    const {color:sc}=saraLoft.geometry.attributes;
+    const originalWhite=new THREE.Color(0xf7f4eb);
+    const ringCount=11, radial=24;
+    for(let j=0;j<ringCount;j++) for(let i=0;i<=radial;i++) {
+      const index=j*(radial+1)+i, shade=.91+.11*Math.max(0,Math.cos(i/radial*Math.PI*2))+.025*Math.sin(i*2.4+j*4);
+      const expected=originalWhite.clone().multiplyScalar(shade);
+      assert.ok(Math.abs(sc.getX(index)-expected.r)<1e-6 && Math.abs(sc.getY(index)-expected.g)<1e-6 && Math.abs(sc.getZ(index)-expected.b)<1e-6,
+        `Sarah body vertex ${index} should retain its original color`);
+    }
+  });
 }

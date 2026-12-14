@@ -42,19 +42,41 @@ export function makeDogRig(THREE, item = {}) {
 
   // Hand-shaped ring loft: broad rib cage, tucked waist, rounded haunches and a rising neck.
   const loftGeo = new THREE.BufferGeometry(), verts = [], cols = [], inds = [];
-  const rings = [
+  const baseRings = [
     [-.39,.025,.025,.035],[-.38,.12,.10,.17],[-.365,.22,.17,.27],[-.29,.27,.20,.31],
     [-.15,.28,.19,.30],[0,.29,.195,.30],[.105,.33,.22,.32],[.19,.31,.245,.30],
     [.255,.20,.22,.23],[.28,.12,.13,.17],[.30,.025,.025,.035]
   ];
+  // Maggie's coat gets extra longitudinal samples so the organic color edges stay soft.
+  const rings = isSara ? baseRings : (() => {
+    const result = [];
+    for (let i=0;i<baseRings.length-1;i++) {
+      const a=baseRings[i], b=baseRings[i+1], cuts=i<2?2:1; result.push(a);
+      for(let n=1;n<=cuts;n++) result.push(a.map((v,k)=>v+(b[k]-v)*n/(cuts+1)));
+    }
+    result.push(baseRings.at(-1));
+    return result;
+  })();
   const radial = 24;
+  const smooth=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
+  const spot=(x,z,cx,cz,rx,rz,seed)=>{
+    const angle=Math.atan2(z-cz,x-cx);
+    const wobble=1+.10*Math.sin(angle*3+seed)+.055*Math.sin(angle*5-seed*1.7)+.035*Math.cos(angle*8+seed);
+    const d=Math.sqrt(((x-cx)/rx)**2+((z-cz)/rz)**2)/wobble;
+    return 1-smooth(.84,1.10,d);
+  };
   for (let j=0;j<rings.length;j++) {
     const [rx,ry,rz,rzScale] = rings[j];
     for (let i=0;i<=radial;i++) {
       const a=i/radial*Math.PI*2, sn=Math.sin(a), cs=Math.cos(a);
       const x=rx*length, y=h*(.52+ry*cs), z=w*rzScale*sn;
       verts.push(x,y,z);
-      const c=new THREE.Color(white).multiplyScalar(.91+.11*Math.max(0,cs)+.025*Math.sin(i*2.4+j*4));
+      const shade=.91+.11*Math.max(0,cs)+.025*Math.sin(i*2.4+j*4);
+      const surfaceZ=z/(w*.32), bodyX=x/length;
+      const rearSpot=spot(bodyX,surfaceZ,-.235,.60,.115,.53,1.1);
+      const shoulderSpot=spot(bodyX,surfaceZ,.035,-.60,.105,.38,2.4);
+      const brownAmount=isSara?0:Math.max(rearSpot,shoulderSpot);
+      const c=new THREE.Color(white).lerp(new THREE.Color(0x95603c),brownAmount*.96).multiplyScalar(shade);
       cols.push(c.r,c.g,c.b);
       if(j<rings.length-1 && i<radial) { const k=j*(radial+1)+i; inds.push(k,k+1,k+radial+1,k+1,k+radial+2,k+radial+1); }
     }
@@ -103,13 +125,13 @@ export function makeDogRig(THREE, item = {}) {
     ellipsoid(head,'brown-left-face',furMat,[length*.092,h*.134,-w*.17],[length*.071,h*.126,w*.11],tan,darkTan);
     ellipsoid(head,'brown-right-face',furMat,[length*.092,h*.134,w*.17],[length*.071,h*.126,w*.11],tan,darkTan);
   } else {
-    ellipsoid(head,'maggie-single-eye-tan-patch',furMat,[length*.092,h*.134,-w*.17],[length*.071,h*.126,w*.11],tan,0xdcc5a4);
+    ellipsoid(head,'maggie-single-eye-tan-patch',furMat,[length*.092,h*.134,-w*.17],[length*.071,h*.126,w*.11],0x95603c,0xc9a178);
   }
   // Closed, plump pinnae hang from the cranium and taper into darker tips.
   for(const side of [-1,1]) {
     const earGeometry=new THREE.BufferGeometry(), earVerts=[], earColors=[], earIndices=[];
     const earRings=[[-.028,.243,.17,.01,.012],[-.028,.23,.20,.065,.062],[-.025,.195,.269,.081,.072],[-.014,.133,.31,.068,.055],[.012,.064,.335,.042,.044],[.03,.032,.34,.008,.008]], radial=10;
-    const baseColor=new THREE.Color(isSara?tan:0xd9bc99), tipColor=new THREE.Color(darkTan);
+    const baseColor=new THREE.Color(isSara?tan:0x95603c), tipColor=new THREE.Color(isSara?darkTan:0x68432f);
     for(let j=0;j<earRings.length;j++) {
       const [xc,yc,zc,xr,zr]=earRings[j], color=baseColor.clone().lerp(tipColor,j/(earRings.length-1));
       for(let i=0;i<radial;i++) {
