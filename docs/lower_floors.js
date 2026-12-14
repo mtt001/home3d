@@ -9,7 +9,7 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
   const storefronts = buildStorefronts(THREE, root, cx, cy);
 
   const makeMat = color => new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.4, depthWrite: false });
-  const brick = makeMat('#b38c72');
+  const brick = makeMat('#b9a9a8');
   // 10 x 5 cm running-bond tile joints, evaluated in world space so every
   // instanced wall keeps the same physical tile size without extra geometry.
   brick.onBeforeCompile = shader => {
@@ -26,8 +26,9 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
     `);
   };
   const slabMat = makeMat('#c9aa8c');
-  const glass = makeMat('#879eaa');
+  const glass = new THREE.MeshLambertMaterial({ color: '#24383d', transparent: true, opacity: 0.22, depthWrite: false });
   const trim = makeMat('#392d2a');
+  const stoneJoint = makeMat('#cbbfc0');
   const stairMat = makeMat('#997c80');
   const latticeMat = makeMat('#70584d');
   const silverMat = makeMat('#aeb5b5');
@@ -69,12 +70,17 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
     add(8, h, 12, trim, x, y, z - 20);
   };
   const windowSide = (x, y, z, w, h) => {
-    add(7, h, w, glass, x + (x < 100 ? -9 : 9), y, z);
-    add(24, h + 24, 10, trim, x + (x < 100 ? -14 : 14), y, z - w / 2 - 5);
-    add(24, h + 24, 10, trim, x + (x < 100 ? -14 : 14), y, z + w / 2 + 5);
-    add(34, 12, w + 30, trim, x + (x < 100 ? -16 : 16), y - h / 2 - 3, z);
-    add(34, 15, w + 30, slabMat, x + (x < 100 ? -13 : 13), y + h / 2 + 7, z);
-    add(12, h, 8, trim, x + (x < 100 ? -20 : 20), y, z);
+    const west=x<100, faceX=x+(west?-9:9), frameX=x+(west?-14:14);
+    add(7, h, w, glass, faceX, y, z);
+    add(10, h, 18, silverMat, frameX, y, z-w/2);
+    add(10, h, 18, silverMat, frameX, y, z+w/2);
+    add(18, 10, w+12, silverMat, frameX, y-h/2, z);
+    add(18, 10, w+12, silverMat, frameX, y+h/2, z);
+    add(24, h + 24, 10, trim, x + (west?-14:14), y, z - w / 2 - 5);
+    add(24, h + 24, 10, trim, x + (west?-14:14), y, z + w / 2 + 5);
+    add(34, 12, w + 30, trim, x + (west?-16:16), y - h / 2 - 3, z);
+    add(34, 15, w + 30, slabMat, x + (west?-13:13), y + h / 2 + 7, z);
+    add(12, h, 8, trim, x + (west?-20:20), y, z);
   };
 
   // Survey elevations: 1F -1020, 2F -600, 3F -300; 4C datum is 0.
@@ -98,10 +104,16 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
     } else wallX(x1, x2, z1, y, h);
     if (level !== 2) {
       if (level === 0) { wallZ(x1, 0, 360, y, h); wallZ(x1, 1745, z2, y, h); }
-      else wallZ(x1, z1, z2, y, h);
+      else if (x1 === 0) {
+        // Open the west wall around broad grouped aluminum casements.
+        const centers=[300,700,1110,1510], half=155; let cursor=z1;
+        for(const c of centers){const a=Math.max(cursor,c-half),b=Math.min(z2,c+half);if(a>cursor)wallZ(x1,cursor,a,y,h);cursor=Math.max(cursor,b);}
+        if(cursor<z2)wallZ(x1,cursor,z2,y,h);
+      } else wallZ(x1, z1, z2, y, h);
       wallZ(x2, z1, z2, y, h);
     } else {
-      wallZ(0, 0, 1510, y, h); wallZ(2042, 420, 1510, y, h);
+      { const centers=[300,700,1110,1400],half=155;let cursor=0;for(const c of centers){const a=Math.max(cursor,c-half),b=Math.min(1510,c+half);if(a>cursor)wallZ(0,cursor,a,y,h);cursor=Math.max(cursor,b);}if(cursor<1510)wallZ(0,cursor,1510,y,h); }
+      wallZ(2042, 420, 1510, y, h);
       wallZ(1339, 0, 420, y, h);
     }
 
@@ -143,7 +155,7 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       }
       // West/east elevations have smaller paired casements, with occasional metal grilles.
       for (const x of [x1, x2]) for (const zz of (level === 2 ? (x === x1 ? [300, 700, 1110, 1400] : [700, 1110, 1400]) : [300, 700, 1110, 1510])) {
-        windowSide(x, y + h * 0.53, zz, 142, 154);
+        windowSide(x, y + h * 0.53, zz, x === 0 ? 310 : 142, 154);
       }
       // A few compact AC units and external conduits keep the older street character.
       for (const x of [x1, x2]) {
@@ -154,6 +166,11 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
         add(12, h - 70, 12, latticeMat, x + face * 1.5, y + h / 2, pipeZ(240));
         for (const zz of [430, 1120]) add(8, 6, 28, latticeMat, x + face * 1.5, y + h * 0.3, pipeZ(zz));
       }
+    }
+    if(level>0){
+      // Restrained dark brown stone joints tie the broad west elevation together.
+      for(const yy of [y+28,y+h-26]) add(8,7,level===2?1510:1714,trim,-8,yy,level===2?755:857);
+      for(const zz of [500,900,1600]) add(8,h-16,5,stoneJoint,-8,y+h/2,zz);
     }
 
     // The north lobby/stair stack, aligned to x=1142 centre and 394 cm width.
@@ -223,14 +240,14 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
     mesh.renderOrder = material === glass ? 2 : 1;
     root.add(mesh);
   }
-  const materials = [brick, slabMat, glass, trim, stairMat, latticeMat, silverMat, awningGreen, shutterMat];
+  const materials = [brick, slabMat, glass, trim, stoneJoint, stairMat, latticeMat, silverMat, awningGreen, shutterMat];
   let transparentState = true;
   let exteriorOverride = false;
   const applyMaterialState = () => {
     const transparent = transparentState && !exteriorOverride;
     for (const material of materials) {
       material.transparent = transparent;
-      material.opacity = transparent ? 0.4 : 1;
+      material.opacity = transparent ? (material === glass ? 0.22 : 0.4) : 1;
       material.depthWrite = !transparent;
       material.needsUpdate = true;
     }
