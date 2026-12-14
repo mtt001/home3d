@@ -784,6 +784,8 @@ try {
     if (!old || !next || Math.abs(item.x-old[0])>0.01 || Math.abs(item.y-old[1])>0.01 || Math.abs((item.angle||0)-old[2])>0.01) continue;
     for (const key of ['x','y','w','d','h','elev','angle','name','load','style']) if (key in next) item[key] = next[key];
   }
+  // Owner 12/14: the dog is 瑪吉. Undo the brief 麻吉 rename (f29b325) in saved layouts.
+  for (const item of items) if (typeof item.name === 'string' && item.name.includes('麻吉')) item.name = item.name.replaceAll('麻吉', '瑪吉');
   const gateDefault = calibrated.get('狗食-1');
   for (const item of items) {
     if (item.id !== '狗食-1' || !gateDefault || Math.abs(item.x-510)>0.01 || Math.abs(item.y-470)>0.01 ||
