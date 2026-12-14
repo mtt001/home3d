@@ -1,9 +1,12 @@
 // Low-detail context model for the building below apartment 4C.
 // Plan coordinates are centimetres from the building's northwest corner.
+import { buildStorefronts } from './storefronts.js';
+
 export function buildLowerFloors(THREE, scene, cx, cy) {
   const root = new THREE.Group();
   root.name = '4C lower floors';
   scene.add(root);
+  const storefronts = buildStorefronts(THREE, root, cx, cy);
 
   const makeMat = color => new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.4, depthWrite: false });
   const brick = makeMat('#b38c72');
@@ -94,31 +97,16 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       wallX(x1, 945, z1, y, h); wallX(1339, x2, z1, y, h);
     } else wallX(x1, x2, z1, y, h);
     if (level !== 2) {
-      wallZ(x1, z1, z2, y, h); wallZ(x2, z1, z2, y, h);
+      if (level === 0) { wallZ(x1, 0, 360, y, h); wallZ(x1, 1745, z2, y, h); }
+      else wallZ(x1, z1, z2, y, h);
+      wallZ(x2, z1, z2, y, h);
     } else {
       wallZ(0, 0, 1510, y, h); wallZ(2042, 420, 1510, y, h);
       wallZ(1339, 0, 420, y, h);
     }
 
     if (level === 0) {
-      // Four ground-floor shopfronts retain their surveyed x coordinates and bay widths.
-      const divisions = [0, 668, 1291, 1971, 2536];
-      for (let i = 0; i < 4; i++) {
-        const a = divisions[i], b = divisions[i + 1], mid = (a + b) / 2;
-        const doorW = i === 1 || i === 2 ? 150 : 130;
-        const doorA = mid - doorW / 2, doorB = mid + doorW / 2;
-        wallX(a, doorA, z2, y, h); wallX(doorB, b, z2, y, h);
-        add(doorW - 8, 220, 5, glass, mid, y + 110, z2 + 12);
-        add(doorW + 20, 8, 22, slabMat, mid, y + 224, z2 + 12);
-        const displayW = Math.min(190, (b - a - doorW - 38) / 2);
-        for (const side of [-1, 1]) {
-          const c = mid + side * (doorW / 2 + displayW / 2 + 12);
-          add(displayW, 175, 5, glass, c, y + 125, z2 + 12);
-          add(5, 182, 18, trim, c, y + 125, z2 + 18);
-        }
-        add(b - a - 20, 16, 138, slabMat, mid, y + 290, z2 + 62);
-        for (const px of [a + 12, b - 12]) add(22, 290, 24, slabMat, px, y + 145, z2 + 8);
-      }
+      // Detailed street-facing shopfronts replace the generic glazing and sign boxes.
       // Recessed north lobby and central stair tower keep the original footprint/entry.
       wallX(945, 1030, -340, y, h); wallX(1170, 1339, -340, y, h);
       wallZ(945, -340, 0, y, h); wallZ(1339, -340, 0, y, h);
@@ -135,12 +123,7 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       for (const [a, b, z] of [[0,945,0],[1339,2536,0],[0,2536,1714]]) wallX(a,b,z,-1065,45,18,slabMat);
       wallZ(0,0,1714,-1065,45,18,slabMat); wallZ(2536,0,1714,-1065,45,18,slabMat);
       for (let n=0;n<3;n++) add(190,15,48,slabMat,1100,-1057.5+n*15,-330+n*48);
-      for (const zz of [430, 770, 1120, 1460]) {
-        windowSide(-8, y + 135, zz, 150, 145);
-        // Sparse exterior service runs, clips and two security grilles.
-        add(18, h - 40, 18, latticeMat, 35, y + h / 2, zz + 120);
-        add(9, 145, 190, latticeMat, 5, y + 135, zz);
-      }
+      // West-side retail glazing, stonework and planters are built in storefronts.js.
       // Small, selective window air conditioners on street-facing shop piers.
       for (const x of [335, 1000, 1770, 2260]) {
         add(96, 48, 42, slabMat, x, y + 350, 1726);
@@ -251,6 +234,7 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       material.depthWrite = !transparent;
       material.needsUpdate = true;
     }
+    storefronts.userData.setTransparent(transparent);
   };
   root.userData.setTransparent = enabled => { transparentState = !!enabled; applyMaterialState(); };
   root.userData.setExterior = on => { exteriorOverride = !!on; applyMaterialState(); };
