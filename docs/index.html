@@ -85,6 +85,14 @@
   .frow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
   .frow button, .frow .btn { border:1px solid var(--line); background:#fafafa; border-radius:8px; padding:6px 10px; font-size:13px; cursor:pointer; }
   .cat button { background:#fff; }
+  .catalog-search { display:flex; align-items:center; gap:8px; margin:4px 0 6px; }
+  .catalog-search input { box-sizing:border-box; flex:1; min-width:0; min-height:40px; padding:8px 12px; border:1px solid #d8dee8; border-radius:12px; background:#fff; color:var(--ink); font:inherit; outline:none; }
+  .catalog-search input:focus { border-color:#8ba9d6; box-shadow:0 0 0 3px #4b79bd1c; }
+  .catalog-search button { min-height:36px; padding:5px 10px; border:1px solid var(--line); border-radius:9px; background:#fff; color:var(--mute); font:inherit; }
+  .catalog-count { color:var(--mute); font-size:12px; white-space:nowrap; }
+  .catalog-results { display:flex; flex-wrap:wrap; gap:6px; }
+  .catalog-results button { min-height:36px; border:1px solid var(--line); border-radius:9px; padding:5px 9px; background:#fff; color:var(--ink); font:inherit; cursor:pointer; }
+  .catalog-empty { margin:5px 0; color:var(--mute); font-size:13px; }
   .furn li { display:flex; align-items:center; gap:6px; padding:3px 6px; border-radius:8px; }
   .furn li.sel { background:#dbe6fb; }
   .furn li .nm { flex:1; cursor:pointer; }
@@ -378,7 +386,13 @@
         <label class="btn">匯入<input id="fImport" type="file" accept="application/json" hidden></label></div>
       <div class="hint" style="margin:2px 0 8px">手機／iPad：拖曳家具＝移動，拖曳空白處＝旋轉，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
       <div class="frow"><b>家具</b><span class="dim">點一下選取，拖曳移動；選取後可旋轉、複製、移除。版面自動存在這台裝置。</span></div>
-      <div class="frow cat" id="catalog"></div>
+      <div class="catalog-search">
+        <input id="catalogSearch" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="搜尋可加入的家具" placeholder="搜尋要加入的家具">
+        <button id="catalogSearchClear" type="button" hidden>清除</button>
+        <span id="catalogSearchCount" class="catalog-count" aria-live="polite"></span>
+      </div>
+      <div class="catalog-results" id="catalog"></div>
+      <p id="catalogSearchEmpty" class="catalog-empty" hidden>找不到符合的家具</p>
       <ul id="furnList"></ul>
     </div>
   </div>
@@ -438,6 +452,7 @@ import { makeDogRig } from './dog_rig.js';
 import { makeDogBrain } from './dog_brain.js';
 import {makeR1Shelf} from './r1_shelf.js';
 import {crossedDragThreshold, nudgePosition} from './furniture_nudge.js';
+import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
 import {makeLivingAC} from './living_ac.js?v=ac2';
 import {makeLivingBeam} from './living_beam.js';
 import {buildGarden} from './garden.js';
@@ -1525,9 +1540,10 @@ function addItem(tpl) {
 }
 function removeItem(id) { const g = groups.get(id); if (g) furnRoot.remove(g); groups.delete(id); dogRigs.delete(id); items = items.filter(f => f.id !== id); if (selected === id) selected = null; rebuildDogBrain(); refresh(); }
 
-document.getElementById('catalog').innerHTML = '<span class="dim">加入：</span>' +
-  CATALOG.map((c, i) => `<button data-i="${i}"><span class="sw" style="background:${FCOL[c.category]}"></span>${c.name}</button>`).join('');
-document.getElementById('catalog').onclick = e => { const b = e.target.closest('button'); if (b) addItem(CATALOG[+b.dataset.i]); };
+connectFurnitureCatalogSearch({catalog:CATALOG.map(c => ({...c, color:FCOL[c.category]||'#9e9e9e'})),
+  input:document.getElementById('catalogSearch'), clearButton:document.getElementById('catalogSearchClear'),
+  count:document.getElementById('catalogSearchCount'), empty:document.getElementById('catalogSearchEmpty'),
+  list:document.getElementById('catalog'), onSelect:addItem});
 furnList.addEventListener('click', e => {
   const g = e.target.closest('li[data-gone]');
   if (g && e.target.closest('button[data-a=restore]')) {
