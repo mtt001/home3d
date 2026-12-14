@@ -37,7 +37,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     for (const item of list) { const p = getPoint(item), d = distance(point, p); if (d < bestD) { best = { item, point:p, distance:d }; bestD = d; } }
     return best;
   }
-  function windowPoint(o) { return { x:(o.x0+o.x1)/2, y:(o.y0+o.y1)/2, height:((o.sill??90)+(o.top??220))/2 }; }
+  function windowPoint(o) { return { x:o.x0+(o.x1-o.x0)*0.27, y:(o.y0+o.y1)/2, height:((o.sill??90)+(o.top??220))/2 }; }
   function syncButtons(point) {
     const tv = point && nearest(point, tvs(), f => f), win = point && nearest(point, windows(), windowPoint);
     tvButton.hidden = !active || !tv || (mode !== 'tv' && tv.distance > 240);
@@ -51,7 +51,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
       yaw = previousPose.yaw; pitch = targetPitch = previousPose.pitch;
       crouched = previousCrouched;
       posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C';
-      onPose?.(previousPose);
+      onPose?.({ ...previousPose, tvMode:false });
     }
     mode = null; previousPose = null;
   }
@@ -114,7 +114,7 @@ export function createEvents({ host, M, getDogBrain, getTVScreen, originX = 0, o
     let delta = Math.atan2(Math.sin(desiredYaw-yaw), Math.cos(desiredYaw-yaw));
     yaw += delta * (1 - Math.exp(-Math.max(0, dt) * (mode ? 5 : 16)));
     pitch += (targetPitch-pitch) * (1 - Math.exp(-Math.max(0, dt) * 5));
-    if (mode) onPose?.({ yaw, pitch });
+    if (mode) onPose?.({ yaw, pitch, tvMode:mode === 'tv' });
     else yaw = playerYaw;
     syncButtons(point);
     const brain = getDogBrain?.(), dogs = brain?.poses || [];
