@@ -1,0 +1,11 @@
+{
+  "name": "home3d-rapier-evaluation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "smoke": "node fixture.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0"
+  }
+}
