@@ -53,11 +53,17 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   function restoreOcclusion() { for (const [object, state] of faded) { object.material = state.original; for (const material of state.copies) material?.dispose?.(); } faded.clear(); }
   function updateOcclusion(avatarPosition, yaw, cameraPosition) {
     const blocked = new Set();
+    const seatItemId = events.seatItemId?.();
     for (const height of [195, 115, 12]) {
       const from = avatarPosition.clone(); from.y += height;
       const delta = cameraPosition.clone().sub(from), length = delta.length(); if (!length) continue;
       occlusionRay.set(from, delta.normalize()); occlusionRay.far = length;
-      for (const hit of occlusionRay.intersectObjects(occlusionMeshes, false)) if (isVisibleObject(hit.object) && !isAvatarObject(hit.object)) blocked.add(hit.object);
+      for (const hit of occlusionRay.intersectObjects(occlusionMeshes, false)) {
+        if (!isVisibleObject(hit.object) || isAvatarObject(hit.object)) continue;
+        let isSeat = false;
+        if (seatItemId) for (let parent = hit.object; parent; parent = parent.parent) if (parent.userData?.id === seatItemId) { isSeat = true; break; }
+        if (!isSeat) blocked.add(hit.object);
+      }
     }
     for (const [object, state] of [...faded]) if (!blocked.has(object)) { object.material = state.original; faded.delete(object); for (const material of state.copies) material?.dispose?.(); }
     for (const object of blocked) if (!faded.has(object)) {
