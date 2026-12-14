@@ -1,4 +1,6 @@
 // Floating, plan-view orientation aid for first-person mode.
+import { isCoarseQuery } from './touch_parity.js';
+
 // Plan +y points down the page; yaw 0 faces -y and positive yaw turns right.
 export function createMiniMap({ host, M }) {
   if (!host || !M) throw new TypeError('需要 host 與平面資料 M');
@@ -57,7 +59,7 @@ export function createMiniMap({ host, M }) {
     svg.append(group); dogNodes.set(id, group); return group;
   }
   svg.append(player);
-  let active = false, expanded = matchMedia('(any-pointer: coarse)').matches || !matchMedia('(max-width: 520px), (max-height: 470px)').matches;
+  let active = false, expanded = isCoarseQuery() || !matchMedia('(max-width: 520px), (max-height: 470px)').matches;
   let lastPaint = 0, pending = null, timer = 0;
   function render(point, yaw, dogs = []) {
     const validPoint = point && Number.isFinite(point.x) && Number.isFinite(point.y);

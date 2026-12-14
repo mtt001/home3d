@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>if(new URLSearchParams(location.search).get('device')==='ipad13'||/Home3DMac/.test(navigator.userAgent))document.documentElement.classList.add('as-touch');</script>
 <title>3D Home - 內湖-金湖路4C</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
@@ -370,6 +371,7 @@
 </script>
 <script type="module">
 import * as THREE from 'three';
+import {installTouchParity} from './touch_parity.js';
 import {decodeLayout, makeShareUrl, MAX_FRAGMENT_LENGTH} from './layout_share.js';
 import { createFPV } from './fpv.js';
 import { makeR1WoodWardrobe } from './r1_wood.js';
@@ -395,6 +397,7 @@ import { createXRMovement } from './xr_move.js';
 import { setupARExport } from './ar_export.js';
 import { createVoiceTour } from './voice_tour.js';
 
+installTouchParity();
 createVoiceTour({host: document.getElementById('voiceTour')});
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();

@@ -9,6 +9,7 @@ import { createAvatar } from './avatar_rig.js';
 import { isSeatFurniture, seatPose } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
 import { createHUD } from './fpv_hud.js';
+import { isCoarseQuery } from './touch_parity.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -34,7 +35,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     else if (fullscreenEntered) setActive(false);
   }
   function requestTouchFullscreen() {
-    if (!matchMedia('(any-pointer: coarse)').matches) return true;
+    if (!isCoarseQuery()) return true;
     const request = host.requestFullscreen || host.webkitRequestFullscreen;
     if (!request) return true;
     fullscreenRequested = true; fullscreenEntered = false;

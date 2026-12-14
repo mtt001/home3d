@@ -1,4 +1,6 @@
 // Warm, low-profile first-person HUD. Kept separate from scene and XR code.
+import { isCoarseQuery } from './touch_parity.js';
+
 export function createHUD({ host, getActions = () => ({}) }) {
   const root = document.createElement('div');
   root.className = 'fpv-hud';
@@ -35,7 +37,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
   const status = root.querySelector('.status');
   let active = false, timer = 0;
   const heldPointers = new Set();
-  function wake() { if (!active) return; root.classList.remove('sleep'); root.classList.add('awake'); if (!matchMedia('(any-pointer: coarse)').matches) return; host.classList.remove('fpv-hud-sleep'); clearTimeout(timer); if (!heldPointers.size) timer = setTimeout(() => { if (active && !heldPointers.size) { root.classList.add('sleep'); host.classList.add('fpv-hud-sleep'); } }, 3000); }
+  function wake() { if (!active) return; root.classList.remove('sleep'); root.classList.add('awake'); if (!isCoarseQuery()) return; host.classList.remove('fpv-hud-sleep'); clearTimeout(timer); if (!heldPointers.size) timer = setTimeout(() => { if (active && !heldPointers.size) { root.classList.add('sleep'); host.classList.add('fpv-hud-sleep'); } }, 3000); }
   function pointerStart(event) { heldPointers.add(event.pointerId); wake(); }
   function pointerEnd(event) { heldPointers.delete(event.pointerId); if (!heldPointers.size) wake(); }
   root.addEventListener('pointerdown', e => { e.stopPropagation(); wake(); });

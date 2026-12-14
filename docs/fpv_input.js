@@ -1,4 +1,6 @@
 // First-person navigation input and compact touch controls.
+import { isCoarseQuery } from './touch_parity.js';
+
 export function mapMode2Sticks(left = {x:0,y:0}, right = {x:0,y:0}) {
   return { forward:right.y, right:right.x, turn:left.x, elevation:left.y };
 }
@@ -40,7 +42,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
   function update() {
     const keyForward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
     const keyRight = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-    const mode2 = matchMedia('(orientation: landscape) and (any-pointer: coarse)').matches;
+    const mode2 = isCoarseQuery('(orientation: landscape) and (any-pointer: coarse)');
     if (mode2) {
       const axes = mapMode2Sticks(joy, lookJoy);
       forward = Math.max(-1, Math.min(1, keyForward + axes.forward));
@@ -92,7 +94,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     if (p.type === 'joy') setJoy(e.clientX, e.clientY, true);
     else if (p.type === 'movejoy') {
       const dx=e.clientX-p.x, dy=e.clientY-p.y; p.x=e.clientX; p.y=e.clientY; setJoy(e.clientX, e.clientY, false);
-      if (!matchMedia('(orientation: landscape) and (any-pointer: coarse)').matches) onLook?.(dx*.004,-dy*.004);
+      if (!isCoarseQuery('(orientation: landscape) and (any-pointer: coarse)')) onLook?.(dx*.004,-dy*.004);
     }
     else { const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; onLook?.(dx * .004, -dy * .004); }
   }
