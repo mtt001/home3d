@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-
-const inputSource = await readFile(new URL('../docs/fpv_input.js', import.meta.url), 'utf8');
-const { mapMode2Sticks } = await import(`data:text/javascript;base64,${Buffer.from(inputSource).toString('base64')}`);
+import { mapMode2Sticks } from '../docs/fpv_input.js';
 
 // Two simultaneous touch IDs drive independent left/right sticks in Mode 2.
 const pointers = new Map([[17, 'left'], [29, 'right']]);

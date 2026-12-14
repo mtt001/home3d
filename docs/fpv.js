@@ -54,6 +54,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   }
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   raycaster.camera = camera;
+  const targetRaycaster = new THREE.Raycaster(), targetNdc = new THREE.Vector2();
+  targetRaycaster.camera = camera;
   const rooms = M.rooms || [], tatami = rooms.find(room => /和室/.test(room.name || ''));
   let guide;
   const guideTarget = target => {
@@ -103,6 +105,21 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   const isAvatarObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent === avatar.root || parent.userData?.isAvatar) return true; return false; };
   const isVisibleObject = object => { for (let parent = object; parent; parent = parent.parent) if (!parent.visible || parent.isSprite) return false; return true; };
   const isExteriorObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent.userData?.isExterior || /outdoor|outside|garden|courtyard|exterior|庭園|庭院|戶外/i.test(parent.name || '')) return true; return false; };
+  const isGardenRayObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent.name === 'Site · shared plan coordinates') return true; return false; };
+  let targetMeshes = [], targetDoorRoots = [], targetFurnitureSignature = null;
+  function refreshTargetMeshes(furniture) {
+    const signature = furniture.map(item => item.id).join('\0');
+    if (signature === targetFurnitureSignature) return;
+    targetFurnitureSignature = signature;
+    targetMeshes = []; targetDoorRoots = [];
+    const doorRoots = new Set();
+    scene.traverse(object => {
+      if (!object.isMesh || object === marker || !isVisibleObject(object) || isAvatarObject(object) || isGardenRayObject(object) || object.userData?.label || object.userData?.isLabel) return;
+      targetMeshes.push(object);
+      for (let parent = object; parent; parent = parent.parent) if (parent.userData?.doorName) doorRoots.add(parent);
+    });
+    targetDoorRoots = [...doorRoots];
+  }
   function refreshOcclusionMeshes() { occlusionMeshes.length = 0; scene.traverse(object => { if (object.isMesh && isVisibleObject(object) && !isAvatarObject(object) && !isExteriorObject(object)) occlusionMeshes.push(object); }); }
   function clearOcclusionMeshes() { occlusionMeshes.length = 0; }
   function restoreOcclusion() { for (const [object, state] of faded) { object.material = state.original; for (const material of state.copies) material?.dispose?.(); } faded.clear(); }
@@ -350,12 +367,15 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     targetRefresh += Math.max(0, dt);
     if (targetRefresh >= .12) {
       targetRefresh %= .12;
+      const furniture = getFurniture?.() || [];
+      const furnitureById = new Map(furniture.map(item => [item.id, item]));
+      refreshTargetMeshes(furniture);
       camera.updateMatrixWorld();
-      raycaster.setFromCamera(ndc.set(0, 0), camera);
-      const furnitureById = new Map((getFurniture?.() || []).map(item => [item.id, item]));
+      for (const doorRoot of targetDoorRoots) doorRoot.updateWorldMatrix(true, true);
+      targetRaycaster.setFromCamera(targetNdc.set(0, 0), camera);
       targetName = resolveReticleTarget({
-        hits:raycaster.intersectObjects(scene.children, true), furnitureById, openings:M.openings || [], isSeatFurniture, originX:cx, originY:cy,
-        isIgnored:object => object === marker || isAvatarObject(object) || !!object.userData?.label || !!object.userData?.isLabel
+        hits:targetRaycaster.intersectObjects(targetMeshes, false), furnitureById, isSeatFurniture,
+        isIgnored:object => object === marker || isAvatarObject(object) || isGardenRayObject(object) || !!object.userData?.label || !!object.userData?.isLabel
       });
     }
     hud.update({height:cameraY, crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV(), targetName});

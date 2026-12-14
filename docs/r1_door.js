@@ -37,6 +37,7 @@ export function buildBedroom1Door(THREE, scene, cx, cy, opening, wallHeight) {
   add(width,44,60,mat('#fbfaf7'),cxDoor,258,y-37.3);
   // East hinge; 90 degree swing toward bedroom (negative plan y). Free end reaches y≈203.5.
   const length=width-4, hx=opening.x1-6, hy=y, leafGroup=new THREE.Group();
+  leafGroup.userData.doorName=opening.name;
   const panel=new THREE.Mesh(new THREE.BoxGeometry(length,top-6,4),leaf); panel.position.set(-length/2,0,0); leafGroup.add(panel);
   for(const z of [-2.3,2.3]) {
     const insetMesh=new THREE.Mesh(new THREE.BoxGeometry(length-18,top-36,0.7),inset); insetMesh.position.set(-length/2,0,z); leafGroup.add(insetMesh);

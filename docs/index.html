@@ -1650,6 +1650,7 @@ for (const o of OPEN) {
     const th = o.style === 'entry' ? 0 : (o.openAngle ?? 70)*Math.PI/180, w = g.L - 4; // effective leaf length also drives the SVG arc
     const ex = dx*Math.cos(th) + o.side*g.nx*Math.sin(th), ey = dy*Math.cos(th) + o.side*g.ny*Math.sin(th);
     const leaf = piece(w, o.top-5, 4, leafMat, hx+ex*w/2, hy+ey*w/2, (o.top-5)/2, -Math.atan2(ey, ex));
+    leaf.userData.doorName = o.name;
     leaf.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), frameMat), {}));
     leaf.children[0].position.set(w/2-8, 0, 3);
     if (o.style === 'entry') {                       // main door: dark brown steel, gold strips, lock (photos 44-46)
@@ -1709,6 +1710,7 @@ for (const o of OPEN) {
     if (o.style !== 'entry') {
       const hingeX=hx-cx, hingeZ=hy-cy;
       const openYaw=leaf.rotation.y, closedYaw=-Math.atan2(dy,dx), pivot=new THREE.Group();
+      pivot.userData.doorName = o.name;
       pivot.position.set(hingeX,0,hingeZ); pivot.rotation.y=openYaw; openRoot.add(pivot); openRoot.remove(leaf);
       leaf.position.set(w/2,(o.top-5)/2,0); leaf.rotation.y=0; pivot.add(leaf);
       const yawDelta=Math.atan2(Math.sin(openYaw-closedYaw),Math.cos(openYaw-closedYaw));
@@ -1742,23 +1744,25 @@ for (const o of OPEN) {
       const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? frostMat : style === 'wood' ? woodPanelMat : paperMat, wood = style === 'glass' ? leafMat : shojiMat;
       for (let i = 0; i < n; i++) {
         const movable=(o.name==='和室障子拉門' && i===1)||(o.name==='廚房拉門（一固定一活動）' && i===1);
-        const panelGroup=movable?new THREE.Group():grp;
         const closedX=x0+len/n*(i+0.5), openX=closedX-len/n*0.96;
         const initial=o.name==='廚房拉門（一固定一活動）' && slid.includes(i)?1:0;
-        if(movable) { panelGroup.position.x=initial?openX:closedX; grp.add(panelGroup); }
+        const panelGroup=new THREE.Group();
+        panelGroup.position.x=movable?(initial?openX:closedX):x0+len/n*(i+0.5-(slid.includes(i)?0.96:0));
+        if(o.type==='slide') panelGroup.userData.doorName=o.name;
+        grp.add(panelGroup);
         const addPanel=(a,b,c,d,e,f,g)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),d);m.position.set(e,f,g);m.castShadow=true;panelGroup.add(m);return m;};
-        const px = x0 + len/n*(i+0.5-(slid.includes(i) ? 0.96 : 0)), pz = depthOff + (i % 2 ? 2.5 : -2.5);
-        addPanel(pw-2, ph-4, 1, face, movable?0:px, y0+ph/2, pz);
-        if (y0 === 0 && style === 'shoji' && kick === 0) addPanel(pw-2, 22, 2, shojiMat, movable?0:px, 11, pz);
+        const pz = depthOff + (i % 2 ? 2.5 : -2.5);
+        addPanel(pw-2, ph-4, 1, face, 0, y0+ph/2, pz);
+        if (y0 === 0 && style === 'shoji' && kick === 0) addPanel(pw-2, 22, 2, shojiMat, 0, 11, pz);
         if (kick > 0 && style === 'shoji') {
-          addPanel(pw-6, kick-2, 1.5, woodPanelMat, movable?0:px, y0+kick/2, pz+1);
-          for (const yy of [6, 13, kick-2]) addPanel(pw-3, 1.5, 2, shojiMat, movable?0:px, y0+yy, pz+1.5);
+          addPanel(pw-6, kick-2, 1.5, woodPanelMat, 0, y0+kick/2, pz+1);
+          for (const yy of [6, 13, kick-2]) addPanel(pw-3, 1.5, 2, shojiMat, 0, y0+yy, pz+1.5);
         }
-        for (const sx of [-1, 1]) addPanel(3, ph, 3, wood, (movable?0:px)+sx*(pw/2-1.5), y0+ph/2, pz);
-        for (const sy of [0, 1]) addPanel(pw, 3, 3, wood, movable?0:px, y0+1.5+sy*(ph-3), pz);
+        for (const sx of [-1, 1]) addPanel(3, ph, 3, wood, sx*(pw/2-1.5), y0+ph/2, pz);
+        for (const sy of [0, 1]) addPanel(pw, 3, 3, wood, 0, y0+1.5+sy*(ph-3), pz);
         const nv = style === 'glass' ? 1 : style === 'wood' ? 0 : 2, nh = style === 'glass' ? 3 : style === 'wood' ? 1 : Math.max(2, Math.round(ph/45));
-        for (let k = 1; k <= nv; k++) addPanel(1.5, ph, 2, wood, (movable?0:px)-pw/2+pw*k/(nv+1), y0+ph/2, pz);
-        for (let k = 1; k <= nh; k++) addPanel(pw, 1.5, 2, wood, movable?0:px, y0+ph*k/(nh+1), pz);
+        for (let k = 1; k <= nv; k++) addPanel(1.5, ph, 2, wood, -pw/2+pw*k/(nv+1), y0+ph/2, pz);
+        for (let k = 1; k <= nh; k++) addPanel(pw, 1.5, 2, wood, 0, y0+ph*k/(nh+1), pz);
         if(movable) walkDoorRegistrations.push({x:mx,y:my,initial,apply:a=>{panelGroup.position.x=closedX+(openX-closedX)*a;}});
       }
     };
