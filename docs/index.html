@@ -98,6 +98,8 @@
   .furn li.sel { background:#dbe6fb; }
   .furn li .nm { flex:1; cursor:pointer; }
   .furn li button { border:none; background:none; font-size:15px; cursor:pointer; }
+  .furn li button[data-a="lock"] { min-height:36px; padding:3px 7px; border:1px solid #d5deea; border-radius:8px; background:#fff; font-size:12px; white-space:nowrap; touch-action:manipulation; }
+  .furn li.is-locked { background:#fff8e8; }
   .furn li.gone button { font-size:13px; color:var(--accent); border:1px solid var(--line); border-radius:8px; padding:3px 8px; background:#fff; }
   .frow button:disabled { opacity:.4; }
   .frow .history-button { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-width:44px; min-height:44px; width:auto; height:44px; padding:0 10px; font-size:14px; line-height:1.2; text-align:center; white-space:nowrap; touch-action:manipulation; }
@@ -363,6 +365,7 @@
       <label id="showAvatarControl" style="position:absolute;right:10px;top:62px;z-index:4;padding:8px 10px;border-radius:10px;background:#ffffffe6;font-size:13px;box-shadow:0 1px 4px #0002"><input id="showAvatar" type="checkbox"> 顯示人物</label>
       <div class="seltools" id="selTools" hidden>
         <span id="selName"></span>
+        <button data-a="lock" aria-pressed="false" title="鎖定家具">🔒 鎖定</button>
         <button data-a="nudgeToggle" aria-expanded="false" aria-controls="nudgePanel" title="展開微調">微調</button>
         <button data-a="rotL" title="左轉 15°">↺</button><button data-a="rotR" title="右轉 15°">↻</button>
         <button data-a="rot90" title="轉 90°">90°</button><button data-a="dup" title="複製">⧉</button>
@@ -487,6 +490,7 @@ import {makeR1Shelf} from './r1_shelf.js';
 import {FCOL} from './furniture_categories.js';
 import {crossedDragThreshold, nudgePosition} from './furniture_nudge.js';
 import {createFurnitureHistory, furnitureHistoryShortcut} from './furniture_history.js';
+import {createFurnitureLocks, createFurnitureIdAllocator} from './furniture_locks.js';
 import {createLayoutSlotStore, validateFurniture} from './layout_slots.js';
 import {compareFurniture} from './layout_compare.js';
 import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
@@ -788,7 +792,14 @@ try {
   localStorage.setItem('home3d-seen', JSON.stringify(scanItems().map(f => f.id).concat([...seen])));
 } catch (e) { items = scanItems(); }
 migrateBedroom1Legacy(items, M.furniture || []);
-let nextId = 1 + items.reduce((m, f) => Math.max(m, +(String(f.id).match(/(\d+)$/)||[0,0])[1]), 0);
+const furnitureLocks = createFurnitureLocks(localStorage);
+furnitureLocks.reconcile(items.map(f => f.id));
+const allocateFurnitureId = createFurnitureIdAllocator(localStorage, 1 + items.reduce((m, f) => Math.max(m, +(String(f.id).match(/(\d+)$/)||[0,0])[1]), 0));
+const keepLockedFurniture = replacement => {
+  const locked = items.filter(f => furnitureLocks.isLocked(f.id));
+  const lockedIds = new Set(locked.map(f => f.id));
+  return replacement.filter(f => !lockedIds.has(f.id)).concat(locked);
+};
 const furnitureHistory = createFurnitureHistory();
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch (e) {} };
 
@@ -1540,11 +1551,12 @@ function syncNudgeReadout(f = items.find(item => item.id === selected)) {
   nudgePanel.querySelectorAll('[data-step]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.step) === nudgeStep)));
 }
 function refresh() {
-  furnList.innerHTML = items.map(f => `<li data-id="${f.id}" class="${selected===f.id?'sel':''}">
+  furnList.innerHTML = items.map(f => `<li data-id="${f.id}" class="${[selected===f.id?'sel':'',furnitureLocks.isLocked(f.id)?'is-locked':''].filter(Boolean).join(' ')}">
       <input type="checkbox" ${f.visible?'checked':''} title="放入／隱藏">
       <span class="sw" style="background:${FCOL[f.category]||'#9e9e9e'}"></span>
       <span class="nm">${f.name} <span class="dim">${Math.round(f.w)}×${Math.round(f.d)}×${Math.round(f.h)}${f.source?'':'・新增'}</span></span>
-      <button data-a="del" title="移除">🗑</button></li>`).join('') || '<li class="dim">（沒有家具，從上面的目錄加入）</li>';
+      ${furnitureLocks.isLocked(f.id)?'<span class="dim" aria-label="已鎖定">🔒 已鎖</span>':''}<button data-a="lock" aria-pressed="${furnitureLocks.isLocked(f.id)}" title="${furnitureLocks.isLocked(f.id)?'解鎖家具':'鎖定家具'}">${furnitureLocks.isLocked(f.id)?'🔒':'🔓'}</button>
+      <button data-a="del" title="移除" ${furnitureLocks.isLocked(f.id)?'disabled':''}>🗑</button></li>`).join('') || '<li class="dim">（沒有家具，從上面的目錄加入）</li>';
   const gone = scanItems().filter(sf => !items.some(f => f.id === sf.id));
   if (gone.length) furnList.innerHTML += `<li class="dim" style="grid-column:1/-1">已移除的掃描家具（按「放回」恢復原位）：</li>` +
     gone.map(f => `<li class="gone" data-gone="${f.id}"><span class="sw" style="background:${FCOL[f.category]||'#9e9e9e'};opacity:.5"></span>
@@ -1557,6 +1569,10 @@ function refresh() {
   furnAll.checked = vis > 0; furnAll.indeterminate = vis > 0 && vis < items.length;
   const f = items.find(f => f.id === selected);
   selTools.hidden = !f; if (f) selName.textContent = f.name;
+  const locked = !!f && furnitureLocks.isLocked(f.id);
+  const lockButton = selTools.querySelector('[data-a="lock"]');
+  lockButton.textContent = locked ? '🔒 解鎖' : '🔓 鎖定'; lockButton.title = locked ? '解鎖家具' : '鎖定家具'; lockButton.setAttribute('aria-pressed', String(locked));
+  selTools.querySelectorAll('button[data-nudge],button[data-a="nudgeToggle"],button[data-a="rotL"],button[data-a="rotR"],button[data-a="rot90"],button[data-a="dup"],button[data-a="del"],#nudgePanel [data-step]').forEach(button => { button.disabled = locked; });
   syncNudgeReadout(f);
   if (!f) { nudgePanel.hidden = true; selTools.querySelector('[data-a="nudgeToggle"]').setAttribute('aria-expanded','false'); }
   if (f && groups.get(f.id)?.visible) { selBox.setFromObject(groups.get(f.id)); selBox.visible = true; } else selBox.visible = false;
@@ -1568,11 +1584,11 @@ function addItem(tpl) {
   const big = M.rooms.reduce((a, r) => r.area > a.area ? r : a);
   const xs = big.points.map(p => p[0]), ys = big.points.map(p => p[1]);
   const k = items.filter(f => !f.source).length % 5;
-  const f = {...tpl, id:'new-'+(nextId++), x:Math.round((Math.min(...xs)+Math.max(...xs))/2 + k*25 - 50),
+  const f = {...tpl, id:allocateFurnitureId(), x:Math.round((Math.min(...xs)+Math.max(...xs))/2 + k*25 - 50),
              y:Math.round((Math.min(...ys)+Math.max(...ys))/2 + k*25 - 50), angle:0, visible:true};
   items.push(f); const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; if (f.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); toonMode.applyTree(g); rebuildDogBrain(); select(f.id);
 }
-function removeItem(id) { const g = groups.get(id); if (g) furnRoot.remove(g); groups.delete(id); dogRigs.delete(id); items = items.filter(f => f.id !== id); if (selected === id) selected = null; rebuildDogBrain(); refresh(); }
+function removeItem(id) { if (furnitureLocks.isLocked(id)) return; const g = groups.get(id); if (g) furnRoot.remove(g); groups.delete(id); dogRigs.delete(id); items = items.filter(f => f.id !== id); furnitureLocks.remove(id); if (selected === id) selected = null; rebuildDogBrain(); refresh(); }
 
 connectFurnitureCatalogSearch({catalog:CATALOG.map(c => ({...c, color:FCOL[c.category]||'#9e9e9e'})),
   input:document.getElementById('catalogSearch'), clearButton:document.getElementById('catalogSearchClear'),
@@ -1585,7 +1601,8 @@ furnList.addEventListener('click', e => {
     const grp = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); grp.userData.id = f.id; if (f.category === 'dog') grp.userData.isDog = true; furnRoot.add(grp); groups.set(f.id, grp); if (f.category === 'dog') dogRigs.set(f.id, grp.userData.update); place(f); toonMode.applyTree(grp); rebuildDogBrain(); return select(f.id);
   }
   const li = e.target.closest('li[data-id]'); if (!li) return; const id = li.dataset.id, f = items.find(f => f.id === id);
-  if (e.target.matches('input')) { f.visible = e.target.checked; place(f); rebuildDogBrain(); refresh(); }
+  if (e.target.closest('button[data-a=lock]')) { furnitureLocks.toggle(id); refresh(); }
+  else if (e.target.matches('input')) { f.visible = e.target.checked; place(f); rebuildDogBrain(); refresh(); }
   else if (e.target.closest('button[data-a=del]')) removeItem(id);
   else select(selected === id ? null : id);
 });
@@ -1599,12 +1616,14 @@ selTools.addEventListener('click', e => {
   }
   if (button.dataset.nudge) {
     const f = items.find(f => f.id === selected); if (!f) return;
+    if (furnitureLocks.isLocked(f.id)) return;
     const forward = camera.getWorldDirection(new THREE.Vector3());
     const next = nudgePosition({x:f.x,y:f.y}, {x:forward.x,z:forward.z,key:button.dataset.nudge}, nudgeStep);
     f.x = next.x; f.y = next.y; snapToWall(f); place(f); rebuildDogBrain(); refresh();
     return;
   }
   const a = button.dataset.a; const f = items.find(f => f.id === selected); if (!a) return;
+  if (a === 'lock' && f) { furnitureLocks.toggle(f.id); refresh(); return; }
   if (a === 'nudgeToggle') {
     const open = nudgePanel.hidden; nudgePanel.hidden = !open;
     button.setAttribute('aria-expanded', String(open)); button.title = open ? '收合微調' : '展開微調';
@@ -1612,11 +1631,12 @@ selTools.addEventListener('click', e => {
     return;
   }
   if (!f) return;
+  if (furnitureLocks.isLocked(f.id)) return;
   const step = Math.PI/12;
   if (a === 'rotL') f.angle -= step; if (a === 'rotR') f.angle += step; if (a === 'rot90') f.angle += Math.PI/2;
   if (a === 'del') return removeItem(f.id);
   if (a === 'done') return select(null);
-  if (a === 'dup') { const n = {...f, id:'new-'+(nextId++), x:f.x+30, y:f.y+30, source:undefined};
+  if (a === 'dup') { const n = {...f, id:allocateFurnitureId(), x:f.x+30, y:f.y+30, source:undefined};
     items.push(n); const g = n.category === 'dog' ? makeDogRig(THREE, n).root : makeFurniture(n); g.userData.id = n.id; if (n.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(n.id, g); if (n.category === 'dog') dogRigs.set(n.id, g.userData.update); place(n); toonMode.applyTree(g); rebuildDogBrain(); return select(n.id); }
   place(f); rebuildDogBrain(); refresh();
 });
@@ -1707,14 +1727,13 @@ layoutSlotsList.addEventListener('click', event => {
     }
     if (action === 'apply' && slot) {
       const restored = validateFurniture(slot.furniture, new Set(Object.keys(FCOL)));
-      for (const f of restored) { const match = /^new-(\d+)$/.exec(f.id); if (match) nextId = Math.max(nextId, Number(match[1]) + 1); }
-      items = restored; selected = null; buildAll(); layoutSlotsDialog.close(); toast(`已套用「${slot.name}」（可復原／重做）`);
+      allocateFurnitureId.reserve(restored.map(f => f.id)); items = keepLockedFurniture(restored); selected = null; buildAll(); layoutSlotsDialog.close(); toast(`已套用「${slot.name}」（可復原／重做）`);
     }
   } catch (error) { layoutSlotsStatus.textContent = `操作失敗：${error.message || '本機儲存無法使用'}`; }
 });
 // no confirm(): some browsers / in-app panes block dialogs, which silently cancelled the reset. 「復原上一步」 undoes it.
-document.getElementById('fReset').onclick = () => { items = scanItems(); selected = null; buildAll(); toast('已回復預設擺設（按「↶ 復原上一步」可反悔）'); };
-document.getElementById('fClear').onclick = () => { items = []; selected = null; buildAll(); toast('已移除全部家具（按「↶ 復原上一步」或「回復預設」找回）'); };
+document.getElementById('fReset').onclick = () => { items = keepLockedFurniture(scanItems()); selected = null; buildAll(); toast('已回復預設擺設（按「↶ 復原上一步」可反悔）'); };
+document.getElementById('fClear').onclick = () => { items = keepLockedFurniture([]); selected = null; buildAll(); toast(items.length ? `已移除未鎖定家具；保留 ${items.length} 件鎖定家具` : '已移除全部家具（按「↶ 復原上一步」或「回復預設」找回）'); };
 document.getElementById('fExport').onclick = () => {
   const blob = new Blob([JSON.stringify({version:M.version, furniture:items}, null, 1)], {type:'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `home3d-furniture-${M.version}.json`; a.click();
@@ -1722,7 +1741,7 @@ document.getElementById('fExport').onclick = () => {
 };
 document.getElementById('fImport').onchange = async e => {
   const file = e.target.files[0]; if (!file) return;
-  try { const d = JSON.parse(await file.text()); if (!Array.isArray(d.furniture)) throw 0; items = d.furniture; selected = null; buildAll(); }
+  try { const d = JSON.parse(await file.text()); if (!Array.isArray(d.furniture)) throw 0; allocateFurnitureId.reserve(d.furniture.map(f => f.id)); items = keepLockedFurniture(d.furniture); selected = null; buildAll(); }
   catch (err) { alert('這個檔案不是家具版面 JSON'); }
   e.target.value = '';
 };
@@ -1754,7 +1773,7 @@ function previewSharedLayout() {
 document.getElementById('layoutShareApply').onclick = event => {
   event.preventDefault();
   if (!pendingSharedLayout) return;
-  items = pendingSharedLayout.furniture.map(f => ({...f})); selected = null; buildAll();
+  items = keepLockedFurniture(pendingSharedLayout.furniture.map(f => ({...f}))); selected = null; buildAll();
   pendingSharedLayout = null; sharePreview.close(); toast('已套用分享版面（可復原上一步）');
 };
 sharePreview.addEventListener('close', () => {
@@ -1776,6 +1795,7 @@ canvas.addEventListener('pointerdown', e => {
   if (globalThis.__fpvActive || towerMode || e.button !== 0 || drag) return;
   const id = hitFurniture(e);
   if (!id) return;                       // empty space: let OrbitControls rotate/zoom
+  if (furnitureLocks.isLocked(id)) { if (selected !== id) select(id); return; }
   e.stopImmediatePropagation(); e.preventDefault();
   if (selected !== id) select(id);
   const f = items.find(f => f.id === id), p = new THREE.Vector3();
