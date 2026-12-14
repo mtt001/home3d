@@ -97,7 +97,7 @@
   .seltools #selName { padding:0 6px; font-weight:600; white-space:nowrap; }
   footer { color:var(--mute); font-size:12px; padding:0 18px 28px; }
   header { position:relative; }
-  header h1 { display:flex; flex-wrap:wrap; align-items:center; min-height:46px; padding-left:52px; line-height:1.35; gap:4px 10px; }
+  header h1 { display:flex; flex-wrap:wrap; align-items:center; min-height:46px; padding-left:52px; line-height:1.35; }
   #homeInfo { font-size:14px; line-height:1.65; }
   #homeInfo > summary { position:absolute; left:12px; top:12px; z-index:2; display:grid; place-items:center;
     width:48px; height:48px; list-style:none; border:1px solid #c9d8f2; border-radius:16px;
@@ -107,7 +107,7 @@
   #homeInfo > summary span { display:grid; place-items:center; width:25px; height:25px; border:2px solid currentColor;
     border-radius:50%; font:bold 17px/1 Georgia,serif; }
   #homeInfo[open] > summary, #homeInfo > summary:hover { color:#fff; background:var(--accent); border-color:var(--accent); }
-  .siteRelease { flex:1 0 100%; color:#6b7280; font-size:12px; line-height:1.5; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+  .siteRelease { margin:8px 0 0; color:#6b7280; font-size:12px; line-height:1.5; white-space:nowrap; font-variant-numeric:tabular-nums; }
   #homeInfo .infoPanel { margin:12px 0 4px; padding:0; border:1px solid #d7e2f4; border-radius:18px;
     background:linear-gradient(145deg,#fff 0%,#f7faff 100%); box-shadow:0 12px 30px #214f8b12; overflow:visible; }
   #homeInfo .infoHead { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:16px 18px 13px;
@@ -132,10 +132,10 @@
   @media (max-width:520px) {
     header { padding-left:14px; padding-right:14px; }
     header h1 { min-width:0; padding-left:52px; font-size:18px; }
+    .siteRelease { font-size:11px; }
     #homeInfo > summary { left:8px; top:8px; }
     #homeInfo .infoHead { flex-wrap:nowrap; gap:8px; padding:13px 12px 11px; }
     #homeInfo .infoHead h2 { flex:1 1 auto; min-width:0; }
-    .siteRelease { flex-basis:100%; }
     #homeInfo .infoBody { padding:12px; }
     #homeInfo .infoClose { flex:none; margin-left:0; white-space:nowrap; }
     #homeInfo .docDownloads { flex-wrap:nowrap; gap:6px; }
@@ -147,9 +147,9 @@
 </head>
 <body>
 <header>
-  <h1>Home3D・3D 室內模型 <span id="ver" class="tag bp"></span>
-    <span id="siteRelease" class="siteRelease" aria-live="polite">建置資訊載入中</span>
-  </h1>
+  <h1>3D 室內模型 - 內湖 金湖路 4C</h1>
+  <div class="sub">整戶 945 × 683 cm・依 1/100 建築圖，並以 iPhone LiDAR（OpenPlan3D）掃描修正客廳、餐廳、走道、廚房</div>
+  <div id="siteRelease" class="siteRelease" aria-live="polite">建置資訊載入中</div>
   <details id="homeInfo">
     <summary aria-label="網站資訊與技術文件" title="網站資訊與技術文件"><span aria-hidden="true">i</span></summary>
     <div class="card infoPanel">
@@ -332,7 +332,6 @@ import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from '.
 import {createWalkDoors} from './fpv_doors.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
-document.getElementById('ver').textContent = M.version;
 if (M.calibrationNotes?.length) {
   const list = document.querySelector('#tdata .notes ul');
   const heading = document.createElement('li');
