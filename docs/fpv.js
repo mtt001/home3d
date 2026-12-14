@@ -4,6 +4,7 @@ import { findPath } from './fpv_path.js';
 import { createEvents } from './fpv_events.js';
 import { createMiniMap } from './fpv_map.js';
 import { createAvatar } from './avatar_rig.js';
+import { isSeatFurniture, seatPose } from './fpv_seats.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -82,6 +83,12 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     ndc.set((x - rect.left) / rect.width * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     const hits = raycaster.intersectObjects(scene.children, true);
+    for (const candidate of hits) {
+      let object = candidate.object, id = null;
+      while (object && !id) { id = object.userData?.id; object = object.parent; }
+      const furniture = id && getFurniture?.().find(item => item.id === id);
+      if (isSeatFurniture(furniture)) { events.offerSeat(furniture); return; }
+    }
     let hit = null;
     for (const candidate of hits) {
       const {object, point: p} = candidate;
@@ -206,9 +213,10 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       }
       if (!route.length && marker) marker.visible = false;
     }
+    const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
     events.update(point, yaw, dt);
     lastAvatarPoint = {...point, yaw};
-    miniMap.update(point, yaw);
+    miniMap.update(point, yaw, dogs);
     walkDoors?.update(point, dt);
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
     aim();
@@ -216,7 +224,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const cameraY = events.height() + bob;
     if (events.avatarEnabled()) {
       const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
-      avatar.update({x:point.x-cx,y:events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),visible:true,dt});
+      avatar.update({x:point.x-cx,y:events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,cx,cy,visible:true,dt});
       const seated = events.isSeated();
       const desired = seated
         ? new THREE.Vector3(point.x - cx - Math.sin(yaw) * 190 - Math.cos(yaw) * 135, 195, point.y - cy + Math.cos(yaw) * 190 - Math.sin(yaw) * 135)
@@ -235,7 +243,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     if (!displayAvatar || active) return;
     const position = lastAvatarPoint || nav.spawn(); if (!position) return;
     lastAvatarPoint = position;
-    avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:false,crouched:false,seated:false,visible:true,dt});
+    const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
+    avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:false,crouched:false,seated:false,seatOffset:0,dogs,cx,cy,visible:true,dt});
   }
   return {get active() { return active; }, setActive, update, refresh:() => nav.refresh(), setDisplayAvatar, get displayAvatar() { return displayAvatar; }};
 }
