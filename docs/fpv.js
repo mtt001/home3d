@@ -13,6 +13,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let route = [], marker = null, walkPhase = 0, footAudio = null, footOn = false;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  raycaster.camera = camera;
   const rooms = M.rooms || [], tatami = rooms.find(room => /和室/.test(room.name || ''));
   const inRoom = (x, y, room) => {
     if (!room) return false;
@@ -40,8 +41,12 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let avatarLoaded = false;
   let displayAvatar = false, lastAvatarPoint = null;
   const occlusionRay = new THREE.Raycaster();
+  occlusionRay.camera = camera;
+  const occlusionMeshes = [];
+  scene.traverse(object => { if (object.isMesh) occlusionMeshes.push(object); });
   const faded = new Map();
   const isAvatarObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent === avatar.root || parent.userData?.isAvatar) return true; return false; };
+  const isVisibleObject = object => { for (let parent = object; parent; parent = parent.parent) if (!parent.visible || parent.isSprite) return false; return true; };
   function restoreOcclusion() { for (const [object, state] of faded) { object.material = state.original; for (const material of state.copies) material?.dispose?.(); } faded.clear(); }
   function updateOcclusion(avatarPosition, yaw, cameraPosition) {
     const blocked = new Set();
@@ -49,7 +54,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       const from = avatarPosition.clone(); from.y += height;
       const delta = cameraPosition.clone().sub(from), length = delta.length(); if (!length) continue;
       occlusionRay.set(from, delta.normalize()); occlusionRay.far = length;
-      for (const hit of occlusionRay.intersectObjects(scene.children, true)) if (!isAvatarObject(hit.object)) { blocked.add(hit.object); break; }
+      for (const hit of occlusionRay.intersectObjects(occlusionMeshes, false)) if (isVisibleObject(hit.object) && !isAvatarObject(hit.object)) blocked.add(hit.object);
     }
     for (const [object, state] of [...faded]) if (!blocked.has(object)) { object.material = state.original; faded.delete(object); for (const material of state.copies) material?.dispose?.(); }
     for (const object of blocked) if (!faded.has(object)) {
@@ -59,7 +64,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       object.material = Array.isArray(original) ? original.map(fade) : fade(original); faded.set(object, {original, copies});
     }
   }
-  const events = createEvents({host, M, onAvatarToggle:enabled => { if (enabled) { pitch = -22 * Math.PI / 180; if (!avatarLoaded) { avatarLoaded = true; avatar.load().catch(error => console.warn('FPV avatar load failed', error)); } } else { avatar.hide(); restoreOcclusion(); } }, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => {
+  let preAvatarPitch = 0;
+  const events = createEvents({host, M, onAvatarToggle:enabled => { if (enabled) { preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; if (!avatarLoaded) { avatarLoaded = true; avatar.load().catch(error => { avatarLoaded = false; console.warn('FPV avatar load failed', error); }); } } else { pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); } }, getDogBrain, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { route = []; if (marker) marker.visible = false; }, onPose:pose => {
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? clamp(1.22 * camera.aspect, 1, 1.5) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
@@ -74,7 +80,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     let hit = null;
     for (const candidate of hits) {
       const {object, point: p} = candidate;
-      let ignored = object === marker || object.isSprite || object.userData?.label || object.userData?.isLabel;
+      let ignored = object === marker || object.isSprite || object.userData?.label || object.userData?.isLabel || isAvatarObject(object) || faded.has(object);
       for (let parent = object; parent; parent = parent.parent) {
         if (!parent.visible || /label|text|badge|outdoor|outside|garden|courtyard/i.test(parent.name || '')) ignored = true;
       }
@@ -206,14 +212,14 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     if (events.avatarEnabled()) {
       const avatarPosition = new THREE.Vector3(point.x - cx, 0, point.y - cy);
       avatar.update({x:point.x-cx,y:events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),visible:true,dt});
-      const desired = new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, 210, point.y - cy + Math.cos(yaw) * 250);
+      const desired = new THREE.Vector3(point.x - cx - Math.sin(yaw) * 250, events.isSeated() ? 145 : 210, point.y - cy + Math.cos(yaw) * 250);
       camera.position.copy(desired); aim(); updateOcclusion(avatarPosition, yaw, desired);
     } else { camera.position.set(point.x - cx, cameraY, point.y - cy); restoreOcclusion(); }
     if (walking) footstep(performance.now());
     if (marker?.visible && !reducedMotion.matches) { const pulse = 1 + Math.sin(performance.now() / 180) * .08; marker.scale.setScalar(pulse); }
   }
 
-  function setDisplayAvatar(enabled) { displayAvatar = !!enabled; if (!displayAvatar) { avatar.hide(); return; } if (!avatarLoaded) { avatarLoaded = true; avatar.load().catch(error => console.warn('FPV avatar load failed', error)); } }
+  function setDisplayAvatar(enabled) { displayAvatar = !!enabled; if (!displayAvatar) { avatar.hide(); return; } if (!avatarLoaded) { avatarLoaded = true; avatar.load().catch(error => { avatarLoaded = false; console.warn('FPV avatar load failed', error); }); } }
   function updateDisplayAvatar(dt) {
     if (!displayAvatar || active) return;
     const position = lastAvatarPoint || nav.spawn(); if (!position) return;
