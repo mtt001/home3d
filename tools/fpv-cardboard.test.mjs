@@ -14,8 +14,8 @@ function setup({coarse=true, landscape=true, xr=false, asTouch=false}={}) {
   globalThis.document = {createElement:() => ({style:{},setAttribute(){},addEventListener(name,fn){this[name]=fn;},remove(){}})};
   const makeClassList=()=>{const classes=new Set();return {contains:x=>classes.has(x),add:x=>classes.add(x),remove:x=>classes.delete(x)}};
   document.documentElement={classList:{contains:name=>name==='as-touch'&&asTouch}};
-  const hiddenA={hidden:false,classList:makeClassList()}, hiddenB={hidden:true,classList:makeClassList()};
-  const host={append(){},querySelectorAll(){return [hiddenA,hiddenB];}};
+  const hiddenA={hidden:false,className:'fpv-hud',classList:makeClassList()}, hiddenB={hidden:true,className:'fpv-mini-map',classList:makeClassList()};
+  const host={children:[],append(...children){this.children.push(...children);},querySelectorAll(){return [hiddenA,hiddenB];}};
   let immersive=xr;
   const calls=[]; let viewport=new Vector4(2,3,800,600), scissor=new Vector4(1,2,700,500), scissorTest=false, width=800,height=600, sourceCamera;
   const renderer={autoClear:false,xr:{enabled:false},getSize:v=>Object.assign(v,{x:width,y:height}),getViewport:v=>Object.assign(v,viewport),getScissor:v=>Object.assign(v,scissor),getScissorTest:()=>scissorTest,
@@ -23,13 +23,17 @@ function setup({coarse=true, landscape=true, xr=false, asTouch=false}={}) {
   const camera={aspect:1.5,focus:10,matrixUpdates:0,updateProjectionMatrix(){this.updated=true;},updateMatrixWorld(){this.matrixUpdates++;}};
   sourceCamera=camera;
   const api=createFPVCardboard({THREE:{StereoCamera,Vector2,Vector4},renderer,scene:{},camera,host,isFPVActive:()=>true,isXRPresenting:()=>immersive});
-  return {api,renderer,camera,calls,hiddenA,hiddenB,get scissorTest(){return scissorTest;},get viewport(){return viewport;},setLandscape(v){queries.landscape.matches=v;},setXR(v){immersive=v;},resize(w,h){width=w;height=h;}};
+  return {api,renderer,camera,calls,host,hiddenA,hiddenB,get scissorTest(){return scissorTest;},get viewport(){return viewport;},setLandscape(v){queries.landscape.matches=v;},setXR(v){immersive=v;},resize(w,h){width=w;height=h;}};
 }
 
 test('Cardboard is gated to touch landscape FPV and renders stereo halves',()=>{
   const h=setup(); assert.equal(h.api.isActive(),false);
   assert.equal(h.api.setActive(true),true); assert.equal(h.hiddenA.hidden,true); assert.equal(h.hiddenB.hidden,true);
   assert.equal(h.hiddenA.classList.contains('cardboard-hidden'),true,'CSS display rules cannot override split-view hiding');
+  const css=h.host.children[0].textContent;
+  assert.match(css,/fpv-cardboard-toggle\{bottom:max\(96px/,'tablet toggle sits above the quick HUD row');
+  assert.match(css,/bottom:max\(64px/,'phone landscape toggle sits above the quick HUD row');
+  assert.match(css,/fpv-cardboard-exit\{bottom:max\(12px/,'exit stays at the bottom edge');
   assert.equal(h.api.render(),true);
   assert.deepEqual(h.calls.filter(c=>c[0]==='render').map(c=>c[1]),['left','right']);
   assert.equal(h.api.isActive(),true);
