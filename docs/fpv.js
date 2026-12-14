@@ -9,7 +9,7 @@ import { createAvatar } from './avatar_rig.js';
 import { isSeatFurniture, seatPose } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
 import { createHUD } from './fpv_hud.js';
-import { isCoarseQuery } from './touch_parity.js';
+import { isCoarseQuery, touchCSS } from './touch_parity.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -19,10 +19,10 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let route = [], autoSeat = null, marker = null, walkPhase = 0, footAudio = null, footOn = false;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const mobileStageStyle = document.createElement('style');
-  mobileStageStyle.textContent = `@media (any-pointer:coarse) {
+  mobileStageStyle.textContent = touchCSS(`@media (any-pointer:coarse) {
     .fpv-stage-touch-fullscreen { position:fixed !important; inset:0 !important; width:100% !important; height:100vh !important; height:100dvh !important; z-index:60 !important; box-sizing:border-box !important; }
     .fpv-stage-touch-fullscreen > canvas { display:block; width:100% !important; height:100% !important; }
-  }`;
+  }`);
   let fullscreenRequested = false, fullscreenEntered = false, fullscreenRequestId = 0;
   const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
   function exitFullscreen() {

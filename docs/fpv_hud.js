@@ -1,11 +1,11 @@
 // Warm, low-profile first-person HUD. Kept separate from scene and XR code.
-import { isCoarseQuery } from './touch_parity.js';
+import { isCoarseQuery, touchCSS } from './touch_parity.js';
 
 export function createHUD({ host, getActions = () => ({}) }) {
   const root = document.createElement('div');
   root.className = 'fpv-hud';
   root.setAttribute('aria-label', '第一人稱狀態介面');
-  root.innerHTML = `<style>
+  root.innerHTML = touchCSS(`<style>
     .fpv-hud{position:absolute;inset:0;z-index:45;pointer-events:none;color:#fff4e8;font:600 12px/1.3 system-ui,-apple-system,sans-serif;--hud:rgba(202,111,57,.48);--edge:rgba(255,218,180,.5)}
     .fpv-hud *{box-sizing:border-box}.fpv-hud .status{position:absolute;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:8px 15px;border:1px solid var(--edge);border-radius:999px;background:var(--hud);backdrop-filter:blur(12px);white-space:nowrap;text-shadow:0 1px 4px #392014}
     .fpv-hud .reticle{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);border:1px solid #ffe8d2;border-radius:50%;filter:drop-shadow(0 1px 3px #321a0d);opacity:.75}
@@ -33,7 +33,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     @media(any-pointer:coarse){.fpv-hud .reticle{width:12px;height:12px;border-color:#ff9a59}.fpv-hud .reticle:before{left:5px;top:-7px;height:24px;background:#ff9a59}.fpv-hud .reticle:after{left:-7px;top:5px;width:24px;background:#ff9a59}.fpv-mini-map:not(.collapsed){width:clamp(112px,22vw,190px);aspect-ratio:1;overflow:hidden;border:1px solid #f0b17e99;border-radius:50%;background:rgba(113,62,38,.48);backdrop-filter:blur(7px)}.fpv-mini-map .map-card{height:100%;border:0;border-radius:50%;background:transparent;box-shadow:none}.fpv-mini-map .head{height:22px;padding:0 7px;gap:3px}.fpv-mini-map .title{font-size:9px}.fpv-mini-map .live,.fpv-mini-map .sub,.fpv-mini-map .legend{display:none}.fpv-mini-map button{width:24px;height:22px;border:0;background:transparent;font-size:11px}.fpv-mini-map .map-body{height:calc(100% - 22px);overflow:hidden}.fpv-mini-map svg{height:100%;padding:1px 9px 9px}.fpv-mini-map.collapsed{width:42px;height:42px;border-radius:50%;background:var(--hud)}}
     @media(max-height:430px) and (orientation:landscape) and (any-pointer:coarse){.fpv-mini-map:not(.collapsed){width:clamp(92px,18vh,142px)}}
     @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){.fpv-mini-map:not(.collapsed){width:clamp(76px,21vw,96px)}}
-  </style><div class="status" role="status">第一人稱　·　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="quick" aria-label="快速操作"><button data-action="posture" title="切換蹲下" aria-label="切換蹲下">蹲</button><button data-action="avatar" title="切換第三人稱" aria-label="切換第三人稱">👤</button><button data-action="footstep" title="切換腳步聲" aria-label="切換腳步聲">👣</button><button data-action="exit" title="退出第一人稱" aria-label="退出第一人稱">退出</button><button data-action="dog" title="狗狗視角" aria-label="切換狗狗視角">🐕</button><button data-action="tv" title="看電視" aria-label="坐下看電視">📺</button><button data-action="toon" title="動畫風" aria-label="切換動畫風">🎨</button></div>`;
+  </style><div class="status" role="status">第一人稱　·　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="quick" aria-label="快速操作"><button data-action="posture" title="切換蹲下" aria-label="切換蹲下">蹲</button><button data-action="avatar" title="切換第三人稱" aria-label="切換第三人稱">👤</button><button data-action="footstep" title="切換腳步聲" aria-label="切換腳步聲">👣</button><button data-action="exit" title="退出第一人稱" aria-label="退出第一人稱">退出</button><button data-action="dog" title="狗狗視角" aria-label="切換狗狗視角">🐕</button><button data-action="tv" title="看電視" aria-label="坐下看電視">📺</button><button data-action="toon" title="動畫風" aria-label="切換動畫風">🎨</button></div>`);
   const status = root.querySelector('.status');
   let active = false, timer = 0;
   const heldPointers = new Set();

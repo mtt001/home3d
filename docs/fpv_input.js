@@ -1,5 +1,5 @@
 // First-person navigation input and compact touch controls.
-import { isCoarseQuery } from './touch_parity.js';
+import { isCoarseQuery, touchCSS } from './touch_parity.js';
 
 export function mapMode2Sticks(left = {x:0,y:0}, right = {x:0,y:0}) {
   return { forward:right.y, right:right.x, turn:left.x, elevation:left.y };
@@ -13,7 +13,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
   const root = document.createElement('div');
   root.className = 'fpv-input';
   root.setAttribute('aria-label', '第一人稱操作');
-  root.innerHTML = `<style>
+  root.innerHTML = touchCSS(`<style>
     .fpv-input{position:absolute;inset:0;z-index:30;touch-action:none;pointer-events:none;user-select:none;-webkit-user-select:none;font:500 14px system-ui,sans-serif;color:#fff}
     .fpv-input *{box-sizing:border-box}.fpv-input .exit{position:absolute;z-index:2;right:14px;top:14px;pointer-events:auto;border:1px solid #ffffff55;border-radius:999px;background:#10182099;color:white;padding:10px 16px;backdrop-filter:blur(12px);box-shadow:0 5px 18px #0003}
     .fpv-input .footstep{position:absolute;z-index:2;right:14px;top:64px;pointer-events:auto;border:1px solid #ffffff55;border-radius:999px;background:#10182099;color:white;padding:8px 13px;backdrop-filter:blur(12px)}
@@ -35,7 +35,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     @media (max-width:699px){.fpv-input .instructions{top:112px;width:calc(100% - 30px);white-space:normal}}
     @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){.fpv-input .joy-area,.fpv-input .look-joy{width:112px;height:112px;bottom:max(66px,calc(env(safe-area-inset-bottom) + 56px))}.fpv-input .joy-area{left:max(12px,env(safe-area-inset-left))}.fpv-input .look-joy{right:max(12px,env(safe-area-inset-right))}.fpv-input .knob{width:42px;height:42px;margin:-21px}}
     @media(orientation:landscape) and (max-height:600px) and (any-pointer:coarse){.fpv-input .joy-area,.fpv-input .look-joy{bottom:max(58px,calc(env(safe-area-inset-bottom) + 48px))}}
-  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions"><span class="desktop">桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</span><span class="touch">左搖桿升降／轉向・右搖桿移動・點地前往</span></div><div class="joy-area" aria-label="左虛擬搖桿"><div class="base"><span class="arrows" aria-hidden="true"><i>↑</i><i>←</i><i>→</i><i>↓</i></span></div><div class="knob"></div><span class="hint">升降・轉向</span></div><div class="look-joy" aria-label="右虛擬移動搖桿"><div class="base"><span class="arrows" aria-hidden="true"><i>↑</i><i>←</i><i>→</i><i>↓</i></span></div><div class="knob"></div><span class="hint">前後・左右</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`;
+  </style><div class="look" aria-label="拖曳轉動視角"></div><div class="instructions"><span class="desktop">桌面：WASD／方向鍵移動・點擊地面前往・拖曳轉頭・Esc 退出</span><span class="touch">左搖桿升降／轉向・右搖桿移動・點地前往</span></div><div class="joy-area" aria-label="左虛擬搖桿"><div class="base"><span class="arrows" aria-hidden="true"><i>↑</i><i>←</i><i>→</i><i>↓</i></span></div><div class="knob"></div><span class="hint">升降・轉向</span></div><div class="look-joy" aria-label="右虛擬移動搖桿"><div class="base"><span class="arrows" aria-hidden="true"><i>↑</i><i>←</i><i>→</i><i>↓</i></span></div><div class="knob"></div><span class="hint">前後・左右</span></div><button class="footstep" type="button" aria-pressed="false">腳步聲：關</button><button class="exit" type="button">退出第一人稱</button>`);
   const joyArea = root.querySelector('.joy-area'), knob = joyArea.querySelector('.knob'), lookArea = root.querySelector('.look-joy'), lookKnob = lookArea.querySelector('.knob');
   const instructions = root.querySelector('.instructions');
   const prevent = e => { e.preventDefault(); e.stopPropagation(); };
