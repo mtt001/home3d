@@ -143,6 +143,26 @@
     #homeInfo iframe { height:68vh; height:min(68svh, 760px); }
   }
   @media (prefers-reduced-motion:reduce) { #homeInfo *, #homeInfo *::before, #homeInfo *::after { scroll-behavior:auto !important; } }
+  #bar { width:auto; min-width:76px; padding:0 10px; font-size:13px; white-space:nowrap; }
+  .tools #bar { position:absolute; left:78px; top:0; }
+  body.street-mode .tools #bar { position:static; }
+  @media (min-width:1100px) and (orientation:landscape) {
+    #t3d > .card { display:grid; grid-template-columns:minmax(0,1fr) minmax(330px,390px); align-items:start; }
+    #stage { grid-column:1; grid-row:1; }
+    #view3d { height:min(68vh,760px); }
+    .ctrl { grid-column:1; grid-row:2; }
+    #furnBox { grid-column:2; grid-row:1 / span 2; max-height:calc(68vh + 76px); overflow:auto; }
+  }
+  @media (max-width:600px) { .tabs { gap:5px; padding-inline:10px; flex-wrap:wrap; } .tabs button,.tabs a.scanlink { padding:8px 10px; font-size:13px; } section { padding-inline:10px; } }
+  .ar-shade { position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:18px; background:#14203388; backdrop-filter:blur(8px); }
+  .ar-shade[hidden] { display:none; }
+  .ar-card { width:min(440px,100%); border:1px solid #fff9; border-radius:24px; padding:24px; color:#1f2937; background:linear-gradient(145deg,#fff,#f3f7ff); box-shadow:0 24px 80px #07142655; }
+  .ar-card h2 { margin:0 0 6px; font-size:21px; }.ar-card p { margin:0 0 18px; color:#667085; font-size:14px; line-height:1.5; }
+  .ar-options { display:grid; gap:10px; }.ar-option { padding:15px; text-align:left; border:1px solid #dce3ee; border-radius:16px; background:#fff; cursor:pointer; }
+  .ar-option b { display:block; font-size:15px; }.ar-option span { color:#748096; font-size:12px; }.ar-option:hover { border-color:#8daff0; background:#f8faff; }
+  .ar-state { min-height:22px; margin:14px 0 8px!important; color:#39465b!important; }.ar-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .ar-actions button,.ar-actions a { min-height:42px; padding:9px 13px; border:1px solid #dce3ee; border-radius:12px; background:#fff; color:#27364d; text-decoration:none; font:inherit; cursor:pointer; }
+  .ar-actions a[hidden],.ar-actions button[hidden] { display:none; }.ar-close { margin-left:auto; }
 </style>
 </head>
 <body>
@@ -253,6 +273,7 @@
         <button id="btv" title="暫停電視節目" aria-label="暫停電視節目" aria-pressed="true">⏸</button>
         <button id="bdogs" class="on" title="關閉狗狗活動" aria-label="狗狗活動" aria-pressed="true">🐕 活動</button>
         <button id="bfs" title="全螢幕">⛶</button>
+        <button id="bar" type="button" title="匯出室內模型並以 AR 檢視">📱 AR 檢視</button>
       </div>
       <button id="bfpv" title="從入口進入第一人稱走動">👁 第一人稱</button>
       <label id="showAvatarControl" style="position:absolute;right:10px;top:62px;z-index:4;padding:8px 10px;border-radius:10px;background:#ffffffe6;font-size:13px;box-shadow:0 1px 4px #0002"><input id="showAvatar" type="checkbox"> 顯示人物</label>
@@ -292,6 +313,14 @@
     </div>
   </div>
 </section>
+
+<div id="arDialog" class="ar-shade" hidden>
+  <div class="ar-card" role="dialog" aria-modal="true" aria-labelledby="arTitle">
+    <h2 id="arTitle">把 4C 帶進現場</h2><p>匯出目前室內配置，家具試擺、移動與旋轉都會一併保留。</p>
+    <div class="ar-options"><button class="ar-option" data-ar-scale="0.02"><b>桌上縮小版</b><span>1/50 比例・約 18.9 × 13.7 公分模型</span></button><button class="ar-option" data-ar-scale="1"><b>1:1 實際大小</b><span>以公尺原尺寸放進空間</span></button></div>
+    <p id="arState" class="ar-state" aria-live="polite"></p><div class="ar-actions"><a id="arLink" rel="ar" hidden><img alt="" width="1" height="1" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">在 AR 中檢視</a><a id="arDownload" hidden>下載 USDZ</a><button id="arRetry" hidden>重試</button><button id="arClose" class="ar-close">關閉</button></div>
+  </div>
+</div>
 
 <section id="tplan">
   <div class="card" id="plan"></div>
@@ -339,6 +368,7 @@ import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from '.
 import {createWalkDoors} from './fpv_doors.js';
 import { createXRSession } from './xr_session.js';
 import { createXRMovement } from './xr_move.js';
+import { setupARExport } from './ar_export.js';
 
 const M = await (await fetch('model.json', {cache:'no-store'})).json();
 if (M.calibrationNotes?.length) {
@@ -1308,6 +1338,7 @@ function makeFurniture(f) {
   return g;
 }
 const furnRoot = new THREE.Group(); scene.add(furnRoot);
+setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, labels, getItems:() => items, floorY:0, center:{x:cx,z:cy}, button:document.getElementById('bar')});
 const groups = new Map();      // id -> THREE.Group
 const dogRigs = new Map();
 let dogActivityEnabled = true, dogBrain = null, dogRuntimeItems = [];
@@ -1836,6 +1867,7 @@ if(bedroom1Opening) walkDoorRegistrations.push({x:(bedroom1Opening.x0+bedroom1Op
 const walkDoors=createWalkDoors(walkDoorRegistrations);
 // Exterior view from the living-room window. Coordinates share the apartment's cm-scale plan.
 function addLivingStreetView() {
+  const arExcludedStart = openRoot.children.length;
   const o = OPEN.find(x => x.name === '客廳臨街窗'); if (!o) return;
   const centerX=(o.x0+o.x1)/2-cx, windowZ=o.y0-cy, outsideZ=windowZ-38;
   const addHighFixture=(group,x,y,z)=>{
@@ -1873,6 +1905,7 @@ function addLivingStreetView() {
   buildOffice(THREE,xrYard);
   const windowTrees=new THREE.Group(); windowTrees.name='Window view trees'; windowTrees.position.set(-cx,floorY,-cy); openRoot.add(windowTrees);
   buildTrees(THREE,windowTrees);
+  for (const object of openRoot.children.slice(arExcludedStart)) object.userData.excludeFromAR = true;
 }
 addLivingStreetView();
 globalThis.__scaleOpenings = f => {
