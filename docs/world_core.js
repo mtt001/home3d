@@ -1,8 +1,9 @@
 import * as T from 'three';
 import {createCoreNav,createLift} from './world_core_nav.js';
-import {createCoreFollowers,carryPassenger,coreCamera} from './world_core_follow.js';
+import {createCoreFollowers,carryPassenger,coreCamera,dogEye,dogMotion} from './world_core_follow.js';
 import {createAvatar} from './avatar_rig.js';
 import {makeDogRig} from './dog_rig.js';
+import {createWorldLeashes,worldDogTip} from './avatar_leashes.js';
 import {installTouchParity} from './touch_parity.js';
 installTouchParity();
 
@@ -199,12 +200,15 @@ async function start(){
   const avatar=createAvatar({THREE:T,scene,onError:console.error});
   avatar.load().catch(console.error);
   const dogs=(model.furniture||[]).filter(f=>f.category==='dog').slice(0,2).map(f=>{
-    const rig=makeDogRig(T,f);scene.add(rig.root);return {rig,point:null,heading:Math.PI/2};
+    const rig=makeDogRig(T,f);scene.add(rig.root);return {rig,item:f,point:null,heading:Math.PI/2};
   });
+  const leashes=createWorldLeashes({THREE:T,scene});
+  let viewMode=0,dogLook=0;
+  const viewNames=['第一人稱','第三人稱','瑪吉視角','莎拉視角'];
   const street=new URLSearchParams(location.search).get('entry')==='street';
   let p=street?{x:c.outdoor.streetX,z:b.streetZ,y:b.grade}:{x:985,z:602,y:0};
   let yaw=street?Math.PI/2:Math.atan2(1032-985,602-200),pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
-  let walking=false,elapsed=0,worldOutside=null,loadingOutside=false;
+  let walking=false,elapsed=0,worldOutside=null,loadingOutside=false,palmBones=null;
   const followers=createCoreFollowers(nav,dogs.map((_,i)=>street?{x:c.outdoor.streetX-65-i*50,z:b.streetZ+(i?35:-35),y:b.grade}:{x:1000+i*35,z:625+i*25,y:0}));
   followers.reset(p);
   async function loadOutside(){
@@ -238,10 +242,10 @@ async function start(){
   joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
   const canvas=renderer.domElement;
   canvas.addEventListener('pointerdown',e=>{if(lookId!==null)return;lookId=e.pointerId;lookX=e.clientX;lookY=e.clientY;canvas.setPointerCapture(e.pointerId);});
-  canvas.addEventListener('pointermove',e=>{if(e.pointerId!==lookId)return;yaw+=(e.clientX-lookX)*.004;pitch=clamp(pitch-(e.clientY-lookY)*.004,-1.25,1.25);lookX=e.clientX;lookY=e.clientY;});
+  canvas.addEventListener('pointermove',e=>{if(e.pointerId!==lookId)return;if(viewMode>=2)dogLook+=(e.clientX-lookX)*.004;else yaw+=(e.clientX-lookX)*.004;pitch=clamp(pitch-(e.clientY-lookY)*.004,-1.25,1.25);lookX=e.clientX;lookY=e.clientY;});
   const lookEnd=e=>{if(e.pointerId===lookId)lookId=null;};
   canvas.addEventListener('pointerup',lookEnd);canvas.addEventListener('pointercancel',lookEnd);
-  function toggleView(){third=!third;$('view').textContent=third?'切換第一人稱':'切換第三人稱';}
+  function toggleView(){viewMode=(viewMode+1)%4;dogLook=0;third=viewMode===1;$('view').textContent='視角：'+viewNames[viewMode];}
   $('view').onclick=toggleView;
   const actions=$('actions');
   let actionKey='';
@@ -292,7 +296,7 @@ async function start(){
     dogs.forEach((dog,i)=>{
       const d=followers.dogs[i];
       const speed=Math.hypot(d.point.x-dogPrevious[i].x,d.point.z-dogPrevious[i].z)/(dt||1);
-      dog.rig.update(dt,{x:d.point.x,y:d.point.z,heading:d.heading,state:speed>1?'walk':'stand',speed});
+      dog.rig.update(dt,{x:d.point.x,y:d.point.z,heading:d.heading,state:dogMotion(speed,elapsed,i),speed});
       dog.rig.root.position.y=d.point.y;
     });
     const floorIndex=c.floorHeights.findIndex(h=>Math.abs(h-p.y)<35);
@@ -318,11 +322,37 @@ async function start(){
     if(p.z<0||p.y<-850)loadOutside();
     avatar.update({x:p.x,z:p.z,yaw,walking,crouched:false,visible:third,dt});
     avatar.root.position.y=p.y;
+    avatar.root.updateMatrixWorld(true);
+    // Resolve the loaded skeleton's palms once, after the avatar has loaded.
+    if(!palmBones && third){
+      const found={};avatar.root.traverse(n=>{if(n.isBone)found[n.name.toLowerCase()]=n;});
+      if(found.palml&&found.palmr)palmBones=[found.palml,found.palmr];
+    }
+    const forward=new T.Vector3(Math.sin(yaw),0,-Math.cos(yaw));
+    const right=new T.Vector3(Math.cos(yaw),0,Math.sin(yaw));
+    const hands=third&&palmBones&&avatar.root.visible
+      ?palmBones.map(bone=>bone.localToWorld(new T.Vector3(0,.18,0)))
+      :[-1,1].map(side=>new T.Vector3(p.x,p.y+92,p.z).addScaledVector(forward,24).addScaledVector(right,side*22));
+    leashes.update({hands,tips:dogs.map(d=>worldDogTip(T,d.rig.root,d.item))});
+    dogs.forEach((d,i)=>{d.rig.root.visible=viewMode!==i+2;});
+    const cabinView=third&&inCab(p);
+    const fov=cabinView?95:70;
+    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     camera.rotation.order='YXZ';camera.rotation.y=-yaw;camera.rotation.x=pitch;
-    if(third){
+    if(viewMode>=2 && dogs[viewMode-2]){
+      const d=followers.dogs[viewMode-2],eye=dogEye(d.point,d.heading);
+      camera.position.set(eye.x,eye.y,eye.z);camera.rotation.y=eye.rotationY-dogLook;
+    }else if(third){
       const view=coreCamera(nav,p,yaw,state),back=view.point;
-      if(view.eye){avatar.root.visible=false;camera.position.set(p.x,p.y+160,p.z);}
-      else {
+      if(inCab(p)){
+        // Elevated cabin corner view keeps the family together in the frame.
+        const x=clamp(p.x-42,l.x0+10,l.x1-10),z=clamp(p.z+65,l.z0+10,l.z1-10);
+        camera.position.set(x,p.y+215,z);
+        const center=new T.Vector3(p.x,p.y+75,p.z);
+        for(const d of followers.dogs)center.add(new T.Vector3(d.point.x,d.point.y+30,d.point.z));
+        center.multiplyScalar(1/3);camera.lookAt(center);
+      }else if(view.eye){avatar.root.visible=false;camera.position.set(p.x,p.y+160,p.z);}
+      else{
         camera.position.set(back.x,back.y+205,back.z);
         camera.lookAt(p.x+Math.sin(yaw)*45,p.y+135,p.z-Math.cos(yaw)*45);
       }

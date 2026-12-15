@@ -84,3 +84,12 @@ export function coreCamera(nav,p,yaw,state){
   if(Math.hypot(back.x-p.x,back.z-p.z)<140 || distance(back,desired)>40)return {eye:true,point:p};
   return {eye:false,point:back};
 }
+
+// Eye position follows the rig's actual heading and floor, including the lift.
+export function dogEye(point,heading){
+  return {x:point.x+Math.cos(heading)*12,y:point.y+30,z:point.z+Math.sin(heading)*12,
+    rotationY:-heading-Math.PI/2};
+}
+export function dogMotion(speed,elapsed,index){
+  return speed>1?'walk':(elapsed+index*2.8)%9>6.5?'eat':'stand';
+}
