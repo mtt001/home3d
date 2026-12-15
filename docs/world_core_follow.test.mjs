@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createCoreNav,createLift} from './world_core_nav.js';
+import {createCoreFollowers,carryPassenger,coreCamera} from './world_core_follow.js';
+const c=JSON.parse(readFileSync(new URL('./model.json',import.meta.url))).buildingCore;
+function simulation(){
+  const nav=createCoreNav(c),lift=createLift(c),dt=.05;
+  let p={x:985,z:602,y:0},door=0;
+  const followers=createCoreFollowers(nav,[{x:1000,z:625,y:0},{x:1035,z:650,y:0}]);followers.reset(p);
+  function tick(dx=0,dz=0){
+    const before=lift.state;
+    const threshold=q=>q.x>964&&q.x<1100&&Math.abs(q.z-200)<25&&Math.abs(q.y-c.floorHeights[before.floor])<35;
+    lift.update(dt,threshold(p)||followers.dogs.some(d=>threshold(d.point)));
+    const after=lift.state;
+    if(after.height!==before.height){
+      p=carryPassenger(p,c,before,after);
+      followers.dogs.forEach(d=>d.point=carryPassenger(d.point,c,before,after));followers.reset(p);
+    }
+    const nearDoor=q=>Math.abs(q.y-c.floorHeights[0])<70&&Math.hypot(q.x-1100,q.z-c.lobby.north)<180;
+    door+=((nearDoor(p)||followers.dogs.some(d=>nearDoor(d.point))?1:0)-door)*(1-Math.exp(-dt*8));
+    const state={...after,entryOpen:true,lobbyOpen:door>.92};
+    if(!state.moving){p=nav.move(p,dx,dz,state);followers.update(p,dt,state);}
+  }
+  function ticks(n){for(let i=0;i<n;i++)tick();}
+  function walk(x,z){
+    const dx=x-p.x,dz=z-p.z,len=Math.hypot(dx,dz),n=Math.round(len/7.75);
+    for(let i=0;i<n;i++)tick(dx/(len||1)*7.75,dz/(len||1)*7.75);
+    assert.ok(Math.hypot(p.x-x,p.z-z)<12,JSON.stringify({p,x,z}));
+  }
+  const close=()=>followers.dogs.forEach(d=>assert.ok(Math.hypot(d.point.x-p.x,d.point.z-p.z)<90,JSON.stringify({p,d})));
+  const ready=()=>followers.dogs.every(d=>d.point.z<165&&d.point.z>-17&&d.point.x>995&&d.point.x<1069);
+  return {walk,ticks,lift,followers,close,ready,nav,get p(){return p;}};
+}
+test('50ms direct lift approach, ride down and up, exit and return',()=>{
+  const a=simulation();
+  a.walk(1032,262);a.ticks(18);a.lift.request(3);a.ticks(18);
+  a.walk(1032,80);a.ticks(50);a.close();assert.ok(a.ready());
+  assert.equal(a.lift.request(0),true);a.ticks(145);
+  assert.equal(a.p.y,-1020);
+  assert.ok(a.followers.dogs.every(d=>d.point.y===-1020));
+  a.walk(1032,602);a.ticks(50);a.close();
+  a.walk(1032,80);a.ticks(50);assert.ok(a.ready());
+  a.lift.request(3);a.ticks(145);assert.equal(a.p.y,0);
+  assert.ok(a.followers.dogs.every(d=>d.point.y===0));
+  a.walk(985,602);a.ticks(50);a.close();
+  const [d,e]=a.followers.dogs;
+  assert.ok(Math.hypot(d.point.x-e.point.x,d.point.z-e.point.z)>20);
+});
+test('50ms stairs to street and back with both dogs through ground door',()=>{
+  const a=simulation();
+  for(let i=0;i<3;i++){
+    for(const pt of [[1270,510],[1270,50],[1170,50],[1170,500]])a.walk(...pt);
+    a.ticks(25);
+  }
+  for(const pt of [[875,602],[875,-270],[1100,-270]])a.walk(...pt);
+  a.ticks(16);a.walk(1100,-1100);a.ticks(24);a.walk(-250,-1115);a.ticks(100);a.close();
+  const [first,second]=a.followers.dogs;
+  assert.equal(first.point.y,c.lobby.grade);assert.equal(second.point.y,c.lobby.grade);
+  assert.ok(Math.hypot(first.point.x-second.point.x,first.point.z-second.point.z)>20);
+  for(const [x,z] of [[1100,-1100],[1100,-270],[875,-270],[875,602],[1170,500]])a.walk(x,z);
+  for(let i=0;i<3;i++){
+    for(const pt of [[1170,50],[1270,50],[1270,500]])a.walk(...pt);
+    if(i<2)a.walk(1170,500);
+  }
+  a.ticks(60);a.close();
+});
+test('camera falls back to eye level when the wall shortens the arm',()=>{
+  const nav=createCoreNav(c),state={floor:3,height:0,open:1,entryOpen:true,lobbyOpen:true};
+  assert.equal(coreCamera(nav,{x:975,z:480,y:0},Math.PI/2,state).eye,true);
+});

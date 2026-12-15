@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {createCoreNav,createLift} from './world_core_nav.js';
+import {createCoreFollowers,carryPassenger,coreCamera} from './world_core_follow.js';
 import {createAvatar} from './avatar_rig.js';
 import {makeDogRig} from './dog_rig.js';
 import {installTouchParity} from './touch_parity.js';
@@ -130,8 +131,9 @@ async function start(){
   const street=new URLSearchParams(location.search).get('entry')==='street';
   let p=street?{x:c.outdoor.streetX,z:b.streetZ,y:b.grade}:{x:985,z:602,y:0};
   let yaw=street?Math.PI/2:Math.atan2(1032-985,602-200),pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
-  let walking=false,elapsed=0,trail=[],lastTrail=0,worldOutside=null,loadingOutside=false;
-  for(let i=0;i<dogs.length;i++) dogs[i].point=street?{x:c.outdoor.streetX-65-i*50,z:b.streetZ+(i?35:-35),y:b.grade}:{x:1000+i*35,z:625+i*25,y:0};
+  let walking=false,elapsed=0,worldOutside=null,loadingOutside=false;
+  const followers=createCoreFollowers(nav,dogs.map((_,i)=>street?{x:c.outdoor.streetX-65-i*50,z:b.streetZ+(i?35:-35),y:b.grade}:{x:1000+i*35,z:625+i*25,y:0}));
+  followers.reset(p);
   async function loadOutside(){
     if(loadingOutside||worldOutside)return;
     loadingOutside=true;
@@ -188,12 +190,16 @@ async function start(){
     const dt=Math.min(.05,Math.max(0,(now-(frame.last||now))/1000));frame.last=now;elapsed+=dt;
     const old={...p},ls=lift.state;
     const threshold=q=>q.x>l.doorX0-18&&q.x<l.doorX1+18&&Math.abs(q.z-l.z1)<25&&Math.abs(q.y-c.floorHeights[ls.floor])<35;
-    const occupied=threshold(p)||dogs.some(d=>threshold(d.point));
+    const occupied=threshold(p)||followers.dogs.some(d=>threshold(d.point));
     lift.update(dt,occupied);
-    if(ls.moving&&inCab(p))p.y=lift.state.height;
-    for(const d of dogs)if(ls.moving&&inCab(d.point))d.point.y=lift.state.height;
+    const nextLift=lift.state;
+    if(nextLift.height!==ls.height){
+      p=carryPassenger(p,c,ls,nextLift);
+      for(const d of followers.dogs)d.point=carryPassenger(d.point,c,ls,nextLift);
+      followers.reset(p);
+    }
     entryOpen+=((Math.abs(p.y)<40&&near(c.entry4C.x,602,150)?1:0)-entryOpen)*(1-Math.exp(-dt*8));
-    lobbyOpen+=((Math.abs(p.y-c.floorHeights[0])<70&&near(1100,b.north,125)?1:0)-lobbyOpen)*(1-Math.exp(-dt*8));
+    lobbyOpen+=((Math.abs(p.y-c.floorHeights[0])<70&&(near(1100,b.north,125)||followers.dogs.some(d=>Math.abs(d.point.y-c.floorHeights[0])<70&&Math.hypot(d.point.x-1100,d.point.z-b.north)<180))?1:0)-lobbyOpen)*(1-Math.exp(-dt*8));
     const state={...lift.state,entryOpen:entryOpen>.92,lobbyOpen:lobbyOpen>.92};
     const f=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0)-joystick.y;
     const r=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+joystick.x;
@@ -208,31 +214,13 @@ async function start(){
       left.position.set(l.doorX0+25-50*o,c.floorHeights[i]+110,200);
       right.position.set(l.doorX1-25+50*o,c.floorHeights[i]+110,200);
     });
-    // Follow the player's recorded path so dogs negotiate turns and stairs.
-    if(state.moving){trail=[{...p}];dogs.forEach(d=>{d.cursor=0;});}
-
-    if(elapsed-lastTrail>.08){
-      if(!trail.length||Math.hypot(p.x-trail.at(-1).x,p.z-trail.at(-1).z)>6||Math.abs(p.y-trail.at(-1).y)>6){
-        trail.push({...p});if(trail.length>1000){trail.shift();dogs.forEach(d=>d.cursor=Math.max(0,(d.cursor||0)-1));}
-      }
-      lastTrail=elapsed;
-    }
-    dogs.forEach((d,i)=>{
-      d.cursor??=0;
-      while(d.cursor<trail.length-1 && Math.hypot(trail[d.cursor].x-d.point.x,trail[d.cursor].z-d.point.z)<30 &&
-        Math.abs(trail[d.cursor].y-d.point.y)<15)d.cursor++;
-      const base=trail[d.cursor]||p;
-      const prevMark=trail[Math.max(0,d.cursor-1)]||base;
-      const vx=base.x-prevMark.x,vz=base.z-prevMark.z,len=Math.hypot(vx,vz)||1;
-      let target={x:base.x+(i?1:-1)*(-vz/len||1)*20,z:base.z+(i?1:-1)*vx/len*20};
-      if(inCab(p)&&(inCab(d.point)||(d.point.x>995&&d.point.x<1069&&d.point.z<245)))target={x:1032+(i?22:-22),z:100};
-      const dx=target.x-d.point.x,dz=target.z-d.point.z,dist=Math.hypot(dx,dz);
-      const step=Math.min(dist,180*dt),prev=d.point;
-      if(!state.moving&&dist>1)d.point=nav.move(d.point,dx*step/dist,dz*step/dist,state);
-      const moved=Math.hypot(d.point.x-prev.x,d.point.z-prev.z);
-      if(moved>.01)d.heading=Math.atan2(d.point.z-prev.z,d.point.x-prev.x);
-      d.rig.update(dt,{x:d.point.x,y:d.point.z,heading:d.heading,state:moved>.01?'walk':'stand',speed:moved/dt||0});
-      d.rig.root.position.y=d.point.y;
+    const dogPrevious=followers.dogs.map(d=>({...d.point}));
+    if(!state.moving)followers.update(p,dt,state);
+    dogs.forEach((dog,i)=>{
+      const d=followers.dogs[i];
+      const speed=Math.hypot(d.point.x-dogPrevious[i].x,d.point.z-dogPrevious[i].z)/(dt||1);
+      dog.rig.update(dt,{x:d.point.x,y:d.point.z,heading:d.heading,state:speed>1?'walk':'stand',speed});
+      dog.rig.root.position.y=d.point.y;
     });
     const floorIndex=c.floorHeights.findIndex(h=>Math.abs(h-p.y)<35);
     const atStreet=p.x< -180&&Math.abs(p.z-c.outdoor.gateZ)<160&&p.y<b.grade+30;
@@ -242,7 +230,7 @@ async function start(){
     const items=[];
     if(Math.abs(p.y)<35&&near(c.entry4C.x,602,95))items.push(['返回 4C 室內',returnHome]);
     if(!state.moving&&inCab(p)&&state.open>.9){
-      const ready=dogs.every(d=>inCab(d.point));
+      const ready=followers.dogs.every(d=>inCab(d.point));
       for(let i=0;i<4;i++)items.push([(i+1)+'F',()=>lift.request(i),!ready]);
       if(!ready)$('status').textContent='等狗狗進入電梯';
     }else if(floorIndex>=0&&near(1032,220,155)){
@@ -259,9 +247,12 @@ async function start(){
     avatar.root.position.y=p.y;
     camera.rotation.order='YXZ';camera.rotation.y=-yaw;camera.rotation.x=pitch;
     if(third){
-      const back=nav.move(p,-Math.sin(yaw)*240,Math.cos(yaw)*240,state);
-      camera.position.set(back.x,back.y+205,back.z);
-      camera.lookAt(p.x+Math.sin(yaw)*45,p.y+135,p.z-Math.cos(yaw)*45);
+      const view=coreCamera(nav,p,yaw,state),back=view.point;
+      if(view.eye){avatar.root.visible=false;camera.position.set(p.x,p.y+160,p.z);}
+      else {
+        camera.position.set(back.x,back.y+205,back.z);
+        camera.lookAt(p.x+Math.sin(yaw)*45,p.y+135,p.z-Math.cos(yaw)*45);
+      }
     }else camera.position.set(p.x,p.y+160,p.z);
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }

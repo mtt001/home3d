@@ -12,7 +12,7 @@ export function buildCorePlan(c) {
     flat(rect(t.west,t.east-15,s.south,s.landingSouth-15),y);
     flat(rect(t.west+15,s.x0-10,l.z1,s.south),y);
     // Outer walls have openings at the apartment and ground-floor passage.
-    const gap=i===3?[e.z0,e.z1]:i===0?[e.z0,e.z1]:null;
+    const gap=i===3?[e.z0,e.z1]:i===0?[480,680]:null;
     if(gap){
       wall(t.west,t.west+15,t.north,gap[0],y,top);
       wall(t.west,t.west+15,gap[1],t.south,y,top);
