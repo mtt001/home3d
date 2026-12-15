@@ -1,0 +1,76 @@
+// Journey positions use plan centimetres indoors and world metres outdoors.
+// The adapter converts both to the home scene before actors are positioned.
+import {CORE,coreFlights} from '../building_core.js';
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+export function createJourney({route,access='lift',toScene,ground,handlers={}}){
+  const segments=[];
+  function path(type,points,duration){
+    const lengths=[0];
+    for(let i=1;i<points.length;i++)lengths.push(lengths.at(-1)+dist(points[i-1],points[i]));
+    const length=lengths.at(-1);
+    segments.push({type,points,lengths,length,duration:duration??Math.max(.3,length/135)});
+  }
+  const P=(x,y,z)=>[x,y,z], door=P(953,0,602), lobby=P(1080,0,297),
+    bottom=P(1080,-1020,297), gate=P(-94,-1065,-1115), exit=P(-250,-1065,-1115);
+  function stairs(reverse=false){
+    const pts=[P(1000,-1020,212)];
+    for(let f=0;f<3;f++){
+      const [a,b]=coreFlights(f);
+      pts.push(P(a.xStart,a.y,(a.z0+a.z1)/2),P(a.xEnd,b.y,(a.z0+a.z1)/2),
+        P(b.xStart,b.y,(b.z0+b.z1)/2),P(b.xEnd,CORE.floorHeights[f+1],(b.z0+b.z1)/2),
+        P(1000,CORE.floorHeights[f+1],212));
+    }
+    path('stairs',reverse?pts.reverse():pts);
+  }
+  path('indoor-walk',[P(600,0,650),door]);
+  path('door',[door,door],1.5);
+  path('indoor-walk',[door,P(1000,0,602)]);
+  if(access==='lift'){
+    path('indoor-walk',[P(1000,0,602),lobby]);
+    path('lift-open',[lobby,lobby],2);
+    path('indoor-walk',[lobby,P(1240,0,297)]);
+    path('lift',[P(1240,0,297),P(1240,-1020,297)],7);
+    path('lift-open',[P(1240,-1020,297),P(1240,-1020,297)],1.5);
+    path('indoor-walk',[P(1240,-1020,297),bottom]);
+  }else{
+    path('indoor-walk',[P(1000,0,602),P(1000,0,212)]);
+    stairs(true);
+    path('indoor-walk',[P(1000,-1020,212),bottom]);
+  }
+  const court=[bottom,P(1080,-1020,-200),P(1080,-1065,-490),P(450,-1065,-850),P(235,-1065,-1000),gate];
+  path('courtyard',court);path('gate',[gate,gate],2);path('indoor-walk',[gate,exit]);
+  const outdoor=route.p.map(([x,z])=>toScene(x,ground(x,z),z));
+  path('outdoor-route',[exit,...outdoor,exit],route.total*100/160);
+  path('gate',[exit,gate],2);
+  path('courtyard',[...court].reverse());
+  path('indoor-walk',[bottom,P(1000,-1020,212)]);
+  stairs();
+  path('indoor-walk',[P(1000,0,212),P(1000,0,602),door]);
+  path('door',[door,door],1.5);
+  path('indoor-walk',[door,P(600,0,650)]);
+  let total=0;
+  for(const s of segments){s.start=total;total+=s.duration;}
+  let time=0,playing=false,speed=1;
+  function sample(){
+    const s=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
+    const t=Math.max(0,Math.min(1,(time-s.start)/s.duration)), d=t*s.length;
+    let i=1;while(i<s.lengths.length-1&&s.lengths[i]<d)i++;
+    const a=s.points[i-1],b=s.points[i],span=s.lengths[i]-s.lengths[i-1];
+    const position=mix(a,b,span?(d-s.lengths[i-1])/span:0);
+    const result={type:s.type,t,position,direction:b.map((v,k)=>v-a[k]),time,total,playing};
+    handlers[s.type]?.update?.(result);
+    return result;
+  }
+  let current=null;
+  function seek(value){
+    time=Math.max(0,Math.min(total,value));
+    const next=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
+    if(next!==current){if(current)handlers[current.type]?.exit?.();current=next;handlers[next.type]?.enter?.(next);}
+    if(time===total)playing=false;
+    return sample();
+  }
+  return {segments,total,seek,sample,play(){if(time===total)seek(0);playing=true;},pause(){playing=false;},
+    update(dt){return seek(time+(playing?Math.max(0,Math.min(dt,.1))*speed:0));},
+    setSpeed(v){speed=Math.max(.25,Math.min(20,Number(v)||1));},get playing(){return playing;}};
+}

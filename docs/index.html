@@ -2519,7 +2519,9 @@ function resize() {
 addEventListener('resize', resize); resize();
 // ---------- E1 outdoor world hook ----------
 const {installWorld} = await import('./world/world.js');
-await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy});
+const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy});
+const {installJourney} = await import('./world/journey_player.js');
+const journeyPlayer = installJourney({THREE,scene,camera,controls,world:homeWorld,model:M,cx,cy,core:lowerFloors.userData.core});
 document.getElementById('benv').addEventListener('click', e => {
   if (towerMode) lowerFloors.userData.setTransparent(e.currentTarget.getAttribute('aria-pressed') === 'true');
 });
@@ -2558,7 +2560,8 @@ function loop(now=0, frame=null) {
     performancePanel.onXRChange(xrPresenting);
   }
   fpvCardboard.refresh();
-  if (!fpv?.active && !xrSession.isPresenting()) controls.update();
+  journeyPlayer.update(dt);
+  if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
   } else {
