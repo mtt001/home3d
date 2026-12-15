@@ -175,7 +175,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     world=new World({root,context});
     world.addLayer(skyLayer({scene,camera,cx,cy})).addLayer(terrainLayer()).addLayer(roadsLayer())
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
-      .addLayer(homeShellLayer({isTowerMode})).addLayer(lobbyLayer({scene,cx,cy,isTowerMode}))
+      .addLayer(homeShellLayer({isTowerMode})).addLayer((await import('./layers/shopfront.js')).shopfrontLayer()).addLayer(lobbyLayer({scene,cx,cy,isTowerMode}))
       .addLayer(landingLayer({model,isTowerMode})).addLayer(courtyardLayer()).addLayer(gateLayer()).addLayer(streetscapeLayer(context,streetscape))
       .addLayer(parkLayer()).addLayer(landmarksLayer(context)).addLayer(trafficLayer()).addLayer(pedestriansLayer());
   }
