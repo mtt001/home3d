@@ -27,6 +27,7 @@ import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dog
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
 import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
+import {createGaitFeed} from './journey_gait.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
@@ -343,6 +344,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   mode.onchange=()=>remember({camera:mode.value});
   timeOfDay.onchange=()=>{remember({time:timeOfDay.value});shadows.stop();lighting?.setTime(timeOfDay.value);};
   // The owner turns through a landing corner over a few frames instead of snapping 90 degrees.
+  const gaitFeeds=[createGaitFeed(),createGaitFeed()];
+  // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
+  const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5});let turnTime=null;
   return {update(dt){
     if(!active)return;
@@ -461,6 +465,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(avoidDebug&&s.type==='outdoor-route')avoidDebug.place([s.position,...dogPositions]);
     rigs.forEach((rig,i)=>{
       const [dx,dy,dz]=dogPositions[i],prev=journey.trail(105),free=entryDogs[i];
+      const gait=gaitFeeds[i].step([dx,dy,dz],s.time);
       const sniffing=s.sniff?.dog===i,approach=s.sniffApproach?.dog===i?s.sniffApproach:null;
       const a=indoorOut?indoorOut[i].heading:Math.atan2(dz-prev[2],dx-prev[0])||heading;
       let focus=dogAttention(i,dogPositions,lookTime);
@@ -481,8 +486,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       rig.root.position.set(dx-cx,stance?stance.y+deckLift:dy,dz-cy);
       const viewTarget=focus?new T.Vector3(focus[0]-cx,focus[1]+30,focus[2]-cy):undefined;
       rig.update(dt,{heading:faceYaw,viewTarget,
-        state:free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',
-        speed:56,phase:s.walkDistance*Math.PI*2/35});
+        state:gaitState(free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',gait),
+        speed:gait.speed,phase:gait.phase});
       rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
       tips.push(worldDogTip(T,rig.root));
     });

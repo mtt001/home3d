@@ -1,0 +1,30 @@
+// Gait feed for the dog rigs (journey side only). The rig advances its leg cycle by the change of the `phase` it is given (one
+// cycle per STRIDE_CM of travel, at half rate while it climbs) and scales its stride by `speed`. The journey used to give every
+// dog the OWNER's walk distance and a constant speed, so a dog that caught up, waited, danced at the owner's feet or was pushed
+// sideways by the avoidance moved its body without moving its feet (or the feet stepped while it stood). This feeds each dog
+// its own travelled ground distance and its own ground speed.
+export const STRIDE_CM=35;
+export const MAX_STEP=2.8;               // rad per frame the rig can follow (it wraps a change of pi or more)
+const smoothstep=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+export function createGaitFeed(){
+  let prev=null,prevTime=0,prevY=0,acc=0,speed=0,climb=0,blend=0,out={phase:0,speed:0,moving:false,step:0,rate:1};
+  return {
+    reset(){prev=null;speed=0;climb=0;blend=0;},
+    // [x,y,z] scene cm; `time` is journey (story) time in seconds.
+    step(p,time){
+      const dt=time-prevTime;
+      if(prev===null||dt<-1e-6||dt>2.5){prev=[p[0],p[2]];prevTime=time;prevY=p[1];speed=0;climb=0;blend=0;out={phase:acc,speed:0,moving:false,step:0,rate:1};return out;}
+      if(dt<1e-5)return out;
+      const d=Math.hypot(p[0]-prev[0],p[2]-prev[1]);
+      // A jump (stage cut, seek-sized hop) is not walking: no phase, no speed.
+      if(d>dt*400+30){prev=[p[0],p[2]];prevTime=time;prevY=p[1];out={phase:acc,speed:0,moving:false,step:0,rate:out.rate};return out;}
+      const v=d/dt;speed+=(v-speed)*(1-Math.exp(-dt*12));
+      const dy=(p[1]-prevY)/dt;climb+=((Math.abs(dy)<160?dy:0)-climb)*Math.min(1,dt*6);
+      const moving=speed>8;
+      blend+=((moving?smoothstep(18,32,Math.abs(climb)):0)-blend)*(1-Math.exp(-dt*5));
+      const rate=1-.5*blend,step=Math.min(MAX_STEP,d/STRIDE_CM*Math.PI*2/rate);
+      acc+=step;prev=[p[0],p[2]];prevTime=time;prevY=p[1];
+      out={phase:acc,speed,moving,step,rate};return out;
+    }
+  };
+}

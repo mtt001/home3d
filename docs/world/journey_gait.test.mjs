@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGaitFeed,STRIDE_CM} from './journey_gait.js';
+import {aspectRun,ASPECTS} from './journey_aspects.test.mjs';
+
+const DT=1/30;
+const cycles=f=>f.phase/(Math.PI*2);
+
+test('gait feed: feet advance one cycle per stride of the dog\'s own ground travel', () => {
+  const g=createGaitFeed();let x=0,t=0;g.step([0,0,0],t);let f;
+  for(let i=0;i<60;i++){x+=50*DT;t+=DT;f=g.step([x,0,0],t);}
+  assert.ok(Math.abs(cycles(f)-x/STRIDE_CM)<.01,`${cycles(f)} vs ${x/STRIDE_CM}`);
+  assert.ok(f.moving&&Math.abs(f.speed-50)<6);
+});
+test('gait feed: a dog that stands still does not step, even while the owner walks on', () => {
+  const g=createGaitFeed();let t=0,f;g.step([10,0,10],0);
+  for(let i=0;i<30;i++){t+=DT;f=g.step([10,0,10],t);}
+  assert.equal(f.moving,false);assert.equal(f.phase,0);
+});
+test('gait feed: a stage cut or seek is not walking', () => {
+  const g=createGaitFeed();g.step([0,0,0],0);g.step([5,0,0],DT);const before=g.step([10,0,0],2*DT).phase;
+  const cut=g.step([900,0,0],3*DT);
+  assert.equal(cut.phase,before);assert.equal(cut.moving,false);
+  const back=g.step([0,0,0],-5);assert.equal(back.moving,false);
+});
+test('gait feed: a catch-up burst never asks for more than the rig can follow per frame', () => {
+  const g=createGaitFeed();g.step([0,0,0],0);let x=0,t=0;
+  for(let i=0;i<30;i++){x+=300*DT;t+=DT;assert.ok(g.step([x,0,0],t).step<=2.8+1e-9);}
+});
+
+for(const access of ['lift','stairs']){
+  test(`${access}: in every indoor stage the feet match the ground speed in at least 90% of moving frames, out and back`, () => {
+    const tr=[];aspectRun(access,ASPECTS[0],{trace:tr});
+    const feeds=[createGaitFeed(),createGaitFeed()],rows=new Map();let back=false;
+    tr.forEach((b,i)=>{
+      const a=tr[i-1];if(b.label==='回程')back=true;
+      const key=(back?'back ':'out ')+b.label+' '+b.type;const r=rows.get(key)??{moving:0,slip:0};rows.set(key,r);
+      for(let d=0;d<2;d++){
+        const f=feeds[d].step(b.dogs[d],b.t);
+        if(!a||b.t-a.t>.5)continue;
+        const v=Math.hypot(b.dogs[d][0]-a.dogs[d][0],b.dogs[d][2]-a.dogs[d][2])/DT;
+        if(v<6)continue;r.moving++;
+        const q=v/Math.max(f.step/(Math.PI*2)*STRIDE_CM*f.rate/DT,1e-6);
+        if(!f.moving||q<.75||q>1.3)r.slip++;
+      }
+    });
+    for(const [key,r] of rows)if(r.moving>=30)assert.ok(r.slip/r.moving<=.1,`${key}: ${r.slip}/${r.moving}`);
+  });
+}
