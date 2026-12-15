@@ -1,3 +1,4 @@
+import {dogAttention,nearbyDogWalker} from './journey_behavior.js';
 import {createJourney} from './journey.js';
 import {CORE} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
@@ -257,8 +258,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const w=world.world;if(!w)return;
     const tr=w.context.transform;transform=tr;
     route=withSidewalkPath(data[Number(routes.value)],Number(routes.value),w.context);
+    const coords=journeyCoordinates(tr,cx,cy),ground=createJourneyGround(w.context.data,w.context.ground);
+    const attractions=[...(sourceWorld.details?.points??[]).filter(p=>p.class==='natural=tree'),
+      ...(sourceWorld.details?.derived??[]).filter(p=>p.class==='street_lamp')]
+      .map(p=>coords.toScene(p.p[0],ground(...p.p),p.p[1]));
     journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
-      ...journeyCoordinates(tr,cx,cy),ground:createJourneyGround(w.context.data,w.context.ground)});
+      ...coords,ground,attractions});
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
     lighting.setTime(timeOfDay.value);
@@ -319,9 +324,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(shaftVisible===cabinView){
       shaftVisible=!cabinView;core?.userData.setShaftVisible(shaftVisible);
     }
-    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,
-      walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt});
-    avatar.root.position.y=y;
+
     const homes=['狗-1','狗-2'].map((id,i)=>{
       const item=model.furniture?.find(x=>x.id===id);
       return [item?.x??770+i*65,0,item?.y??255+i*45];
@@ -344,19 +347,51 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(insideCabin||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-297)<130)){
         dx=1255;dz=265+i*64;dy=y;
       }
-      const free=entryDogs[i];
-      if(free.free){[dx,dy,dz]=free.position;}
-      rig.root.position.set(dx-cx,dy,dz-cy);
-      rig.update(dt,{heading:sniffing?a+(i?1:-1)*.7:insideCabin?Math.PI:Math.hypot(dx-prev[0],dz-prev[2])>.01?a:heading,
-        state:free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':!s.moving||insideCabin?'stand':'walk',speed:56,phase:s.walkDistance*Math.PI*2/35});
-      tips.push(worldDogTip(T,rig.root));dogPositions.push([dx,dy,dz]);
+      const approach=s.sniffApproach;
+      if(approach?.dog===i){
+        const [tx,,tz]=approach.point, vx=tx-x,vz=tz-z,len=Math.hypot(vx,vz)||1;
+        const reach=Math.min(150,Math.max(50,len-25));
+        dx+=(x+vx/len*reach-dx)*approach.weight;
+        dz+=(z+vz/len*reach-dz)*approach.weight;
+      }
+      if(entryDogs[i].free){[dx,dy,dz]=entryDogs[i].position;}
+      dogPositions.push([dx,dy,dz]);
     });
+    const mobility=world.world.context.mobility??={time:0};
+    const greet=s.type==='outdoor-route'?nearbyDogWalker([wx,wz],mobility.walkers):null;
+    const lookTime=s.time;
+    if(s.type==='outdoor-route'&&!s.sniff&&!greet&&dogPositions.length===2){
+      const [a,b]=dogPositions,dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
+      const approach=Math.max(0,Math.sin(lookTime*.42)-.75)*80;
+      if(d>100){a[0]+=dx/d*approach;a[2]+=dz/d*approach;b[0]-=dx/d*approach;b[2]-=dz/d*approach;}
+    }
+    rigs.forEach((rig,i)=>{
+      const [dx,dy,dz]=dogPositions[i],prev=journey.trail(105),free=entryDogs[i];
+      const sniffing=s.sniff?.dog===i,approach=s.sniffApproach?.dog===i?s.sniffApproach:null;
+      const a=Math.atan2(dz-prev[2],dx-prev[0])||heading;
+      let focus=dogAttention(i,dogPositions,lookTime);
+      if(greet){
+        const [gx,,gz]=transform.worldToScene(greet.x,0,greet.z,cx,cy);
+        focus=[gx+cx,y,gz+cy];
+      }
+      if(approach?.weight>.5)focus=approach.point;
+      rig.root.position.set(dx-cx,dy,dz-cy);
+      const viewTarget=focus?new T.Vector3(focus[0]-cx,focus[1]+30,focus[2]-cy):undefined;
+      rig.update(dt,{heading:sniffing&&approach?Math.atan2(approach.point[2]-dz,approach.point[0]-dx):
+        insideCabin?Math.PI:Number.isFinite(a)?a:heading,viewTarget,
+        state:free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':!s.moving||insideCabin?'stand':'walk',
+        speed:56,phase:s.walkDistance*Math.PI*2/35});
+      tips.push(worldDogTip(T,rig.root));
+    });
+    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,
+      walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt,
+      dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
+    avatar.root.position.y=y;
     avatar.root.updateMatrixWorld(true);
     const palms=[];
     avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
     const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,y+100,pz-Math.cos(heading)*k*22));
     leashes.update({hands,tips,amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
-    const mobility=world.world.context.mobility??={time:0};
     mobility.crossing=s.crossing;
     mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
       const [a,,b]=transform.sceneToWorld(p[0]-cx,p[1],p[2]-cy,cx,cy);return [a,b];

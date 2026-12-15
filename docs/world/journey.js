@@ -1,10 +1,11 @@
 // Journey positions use plan centimetres indoors and world metres outdoors.
 // The adapter converts both to the home scene before actors are positioned.
 import {CORE,coreFlights} from '../building_core.js';
+import {sniffStops,sniffApproach} from './journey_behavior.js';
 import {crossingStops} from './journey_crossings.js';
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],handlers={}}){
+export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],attractions=[],handlers={}}){
   const segments=[];
   function path(type,points,duration){
     const lengths=[0];
@@ -61,11 +62,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   path('outdoor-route',[exit,...outdoor,exit],route.total*100/160);
   const outdoorSegment=segments.at(-1);
   // Alternate dogs at deterministic intervals so seeking reproduces the walk.
-  const intervals=[18000,22000,16500,23500],sniffs=[];
-  for(let d=intervals[0],i=0;d<outdoorSegment.length-10000;i++){
-    sniffs.push({distance:d,dog:i%2,duration:1.6});
-    d+=intervals[(i+1)%intervals.length];
-  }
+  const sniffs=sniffStops(outdoorSegment,attractions);
   outdoorSegment.sniffs=sniffs;
   outdoorSegment.moveDuration=outdoorSegment.duration;
   outdoorSegment.stops=[
@@ -150,7 +147,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     const moving=s.length>0&&s.type!=='lift'&&!sniff&&!crossing?.waiting&&time<total;
     const walkDistance=s.walkStart+(s.type==='lift'?0:d);
     const result={type:s.type,label:crossing?.waiting?'路口等燈':s.label,t,pathT:s.length?d/s.length:0,
-      sniff,crossing,moving,walkDistance,position,direction,time,total,playing,segment:segments.indexOf(s)};
+      sniff,sniffApproach:sniffApproach(s.sniffs,d),crossing,moving,walkDistance,position,direction,time,total,playing,segment:segments.indexOf(s)};
     handlers[s.type]?.update?.(result);
     return result;
   }

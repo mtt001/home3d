@@ -193,7 +193,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes = false } = {}) {
+  function update({ x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes = false, greet = false, time = 0 } = {}) {
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes };
     if (Number.isFinite(x)) root.position.x = x;
     if (Number.isFinite(z)) root.position.z = z;
@@ -245,6 +245,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
       const downAngle = Math.atan2(125, Math.max(1, closestDistance));
       targetPitch = Math.min(0.62, downAngle) * proximity;
     }
+    if(greet)targetPitch+=Math.max(0,Math.sin(time*7))*.22;
     const gazeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
     const gazeAlpha = 1 - Math.exp(-gazeDt * 7);
     gazeYaw += (targetYaw - gazeYaw) * gazeAlpha;
