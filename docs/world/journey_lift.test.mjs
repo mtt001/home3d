@@ -32,3 +32,22 @@ test('lift and stair cameras use the cabin corner and stair trail',()=>{
   const stair=journeyCamera([1200,-450,143],0,'follow','stairs',[1100,-500,143]);
   assert.deepEqual(stair.camera,[1100,-320,143]);
 });
+test('call starts at the previous landing and stays within the building floors',()=>{
+ const j=make('lift'),call=j.segments.find(s=>s.type==='lift-call');
+ for(let parked=0;parked<=3;parked++){
+   const states=[0,.25,.5,.75,.999,1].map(t=>{
+     const time=call.start+call.duration*Math.min(t,.999999);
+     return journeyLiftState(j.segments,j.seek(time),parked);
+   });
+   assert.equal(states[0].floor,parked);
+   assert.ok(states.every(s=>s.floor>=parked&&s.floor<=3&&s.open===0));
+   assert.ok(states.every((s,i)=>i===0||s.floor>=states[i-1].floor));
+   assert.equal(journeyLiftState(j.segments,j.seek(call.start+call.duration+.01),parked).floor,3);
+ }
+});
+test('core floor display elevations match the surveyed model data',async()=>{
+ const {CORE}=await import('../building_core.js');
+ const {readFile}=await import('node:fs/promises');
+ const model=JSON.parse(await readFile(new URL('../model.json',import.meta.url),'utf8'));
+ assert.deepEqual([...CORE.floorHeights],model.buildingCore.floorHeights);
+});

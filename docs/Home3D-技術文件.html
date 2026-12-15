@@ -1286,7 +1286,9 @@ if (mode === 'walk') {
 </ol>
 <p>本文件首頁列出的 SHA、時間是本次提供的 GitHub Pages 實測紀錄。本文的程式片段和驗收表屬教材，不是該次 live 行為測試的逐項證據。</p>
 <h3 id="github-pages">GitHub Pages 快取</h3>
-<p>GitHub Pages 內容與瀏覽器快取更新時間可能不同；內容更新可能需要約 10 分鐘才在各端一致。檢查前可先等待快取更新，再對網頁執行強制重整（macOS 常用 <code>Command + Shift + R</code>；Windows 常用 <code>Ctrl + Shift + R</code>）。若仍看到舊內容，需以實際回應檔案與部署 SHA 核對，不要只憑畫面或時間推定版本。</p></article></main><footer><a href="#top">↑ 回到文件開頭</a></footer></div><script>(()=>{
+<p>GitHub Pages 內容與瀏覽器快取更新時間可能不同；內容更新可能需要約 10 分鐘才在各端一致。檢查前可先等待快取更新，再對網頁執行強制重整（macOS 常用 <code>Command + Shift + R</code>；Windows 常用 <code>Ctrl + Shift + R</code>）。若仍看到舊內容，需以實際回應檔案與部署 SHA 核對，不要只憑畫面或時間推定版本。</p><h3 id="journey-interior">散步旅程的室內畫面與電梯樓層</h3>
+<p>旅程跟隨鏡頭會檢查攝影機到主人與兩隻狗之間的家具。遮擋的家具暫時使用 25% 不透明度，移開後還原。玄關扣繩與解繩時，鏡頭以三者的位置計算取景中心。旅程期間隱藏鄰戶背景，四樓室內暫時隱藏大樓外觀與低樓層外殼，並將住宅外牆設為不透明。結束時還原原來的顯示設定。</p>
+<p>電梯樓層來自 <code>docs/building_core.js</code> 的 <code>CORE.floorHeights</code>，依序為 1F、2F、3F、4F。這些公分高度與 <code>docs/model.json</code> 的 <code>buildingCore.floorHeights</code> 一致。旅程記住電梯最後停靠的樓層，按鈕後依各樓層高度移動車廂，樓層顯示由該序列的索引加一產生，最高為 4F。首次使用預設停在 1F。時間軸倒退時會依出發時的停靠樓層重新計算。</p></article></main><footer><a href="#top">↑ 回到文件開頭</a></footer></div><script>(()=>{
 const $=id=>document.getElementById(id);let frame;
 function draw(run=false){cancelAnimationFrame(frame);const w=Number($('width').value),r=Number($('radius').value),R=r+2;
 const free=Math.round((w-2*R)*10)/10,ok=free>0;$('wo').textContent=w.toFixed(1)+' cm';$('ro').textContent=r+' cm';
