@@ -28,13 +28,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     parent.add(mesh);
     return mesh;
   };
-  const addCapsule = (parent, start, end, radius, surface, name) => {
-    const delta = end.clone().sub(start);
+  const addCapsule = (parent, start, end, radius, surface, name, startOverlap = radius * 0.55, endOverlap = radius * 0.55) => {
+    const direction = end.clone().sub(start).normalize();
+    const extendedStart = start.clone().addScaledVector(direction, -startOverlap);
+    const extendedEnd = end.clone().addScaledVector(direction, endOverlap);
+    const delta = extendedEnd.clone().sub(extendedStart);
     const length = delta.length();
     if (length < 1e-4) return null;
-    const mesh = add(parent, new THREE.CapsuleGeometry(radius, Math.max(0.01, length - 2 * radius), 8, 24), surface, name);
+    const mesh = add(parent, new THREE.CapsuleGeometry(radius, Math.max(0.01, length - 2 * radius), 6, 16), surface, name);
     if (!mesh) return null;
-    mesh.position.copy(start).add(end).multiplyScalar(0.5);
+    mesh.position.copy(extendedStart).add(extendedEnd).multiplyScalar(0.5);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
     return mesh;
   };
@@ -57,8 +60,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     const upper = bone(new RegExp(`^upperarm${side}$`, 'i'));
     const lower = bone(new RegExp(`^lowerarm${side}$`, 'i'));
     const palm = bone(new RegExp(`^palm${side}$`, 'i'));
-    const shoulder = bone(new RegExp(`^shoulder${side}$`, 'i'));
-    if (shoulder) add(shoulder, new THREE.SphereGeometry(0.235, 32, 24), sleeveMaterial, `round-shoulder-${side}`);
+    if (upper) add(upper, new THREE.SphereGeometry(0.235, 20, 16), sleeveMaterial, `round-shoulder-${side}`);
     if (upper && lower) {
       upper.updateMatrixWorld(true);
       lower.updateMatrixWorld(true);
@@ -78,15 +80,23 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     }
   }
 
-  // A smooth ellipsoid shell hides the polygonal base shirt across every pose.
+  // Hide the angular base shirt and bridge chest to waist with two overlapping ellipsoids.
   const torso = bone(/^torso$/i);
   if (torso) {
-    const shirt = add(torso, new THREE.SphereGeometry(1, 48, 36), sleeveMaterial, 'smooth-shirt-torso');
-    if (shirt) { shirt.scale.set(0.56, 0.76, 0.40); shirt.position.set(0, 0.04, 0.045); }
+    const originalShirt = material('Shirt');
+    if (originalShirt) originalShirt.visible = false;
+    const sphere = new THREE.SphereGeometry(1, 24, 16);
+    const chest = add(torso, sphere, sleeveMaterial, 'smooth-shirt-chest');
+    if (chest) { chest.scale.set(0.52, 0.62, 0.37); chest.position.set(0, 0.54, 0.035); }
+    const waist = add(torso, sphere, sleeveMaterial, 'smooth-shirt-waist');
+    if (waist) { waist.scale.set(0.49, 0.58, 0.34); waist.position.set(0, -0.48, 0.035); }
+    const originalPants = material('Pants');
+    if (originalPants) originalPants.visible = false;
     const buttonMaterial = new THREE.MeshStandardMaterial({ color: 0x667276, roughness: 0.74 });
-    [-0.24, -0.04, 0.16, 0.36].forEach((y, index) => {
-      const button = add(torso, new THREE.SphereGeometry(0.022, 16, 12), buttonMaterial, `shirt-button-${index}`);
-      if (button) button.position.set(0, y, 0.435 - Math.max(0, Math.abs(y - 0.04) - 0.2) * 0.24);
+    [-0.76, -0.52, -0.28, -0.04, 0.20, 0.44, 0.68].forEach((y, index) => {
+      const button = add(torso, new THREE.SphereGeometry(0.019, 10, 8), buttonMaterial, `shirt-button-${index}`);
+      const front = (cy, ry, rz) => Math.abs(y - cy) >= ry ? -Infinity : 0.035 + rz * Math.sqrt(1 - ((y - cy) / ry) ** 2);
+      if (button) button.position.set(0, y, Math.max(front(0.54, 0.62, 0.37), front(-0.48, 0.58, 0.34)) + 0.012);
     });
   }
 
@@ -99,12 +109,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       upper.updateMatrixWorld(true); lower.updateMatrixWorld(true);
       const knee = upper.worldToLocal(lower.getWorldPosition(new THREE.Vector3()));
       addCapsule(upper, new THREE.Vector3(0, 0, 0), knee, 0.205, trouserMaterial, `upper-trouser-${side}`);
-      const kneecap = add(lower, new THREE.SphereGeometry(0.202, 28, 20), trouserMaterial, `round-knee-${side}`);
+      const kneecap = add(lower, new THREE.SphereGeometry(0.202, 20, 16), trouserMaterial, `round-knee-${side}`);
       if (kneecap) kneecap.position.set(0, 0, 0);
       if (foot) {
         lower.updateMatrixWorld(true); foot.updateMatrixWorld(true);
         const ankle = lower.worldToLocal(foot.getWorldPosition(new THREE.Vector3()));
-        addCapsule(lower, new THREE.Vector3(0, 0, 0), ankle, 0.17, trouserMaterial, `lower-trouser-${side}`);
+        addCapsule(lower, new THREE.Vector3(0, 0, 0), ankle, 0.17, trouserMaterial, `lower-trouser-${side}`, 0.17 * 0.55, 0);
       }
     }
     if (foot) {

@@ -112,8 +112,11 @@ test('smooth outfit overlays bind to GLB body joints and preserve animated shoes
   const sockPrimitive = gltf.meshes.flatMap(mesh => mesh.primitives).find(primitive => primitive.material === gltf.materials.findIndex(material => material.name === 'Socks'));
   assert.ok(sockPrimitive?.attributes?.JOINTS_0 !== undefined && sockPrimitive?.attributes?.WEIGHTS_0 !== undefined);
   assert.match(outfit,/bone\(\/\^torso\$\/i\)/);
-  assert.match(outfit,/smooth-shirt-torso/);
-  assert.match(outfit,/SphereGeometry\(1, 48, 36\)/);
+  assert.match(outfit,/smooth-shirt-chest/);
+  assert.match(outfit,/smooth-shirt-waist/);
+  assert.match(outfit,/SphereGeometry\(1, 24, 16\)/);
+  assert.match(outfit,/originalShirt\.visible = false/);
+  assert.match(outfit,/originalPants\.visible = false/);
   assert.match(outfit,/CapsuleGeometry\(radius/);
   assert.match(outfit,/round-shoulder-\$\{side\}/);
   assert.match(outfit,/round-elbow-\$\{side\}/);
@@ -147,6 +150,8 @@ test('cute head fully replaces the original face and keeps animated features on 
   assert.match(outfit,/armBones\.add\(index\)/);
   assert.match(outfit,/legWeight > 0 \? trouserColor : shirtColor/);
   assert.match(outfit,/new THREE\.CapsuleGeometry\(radius/);
+  assert.match(outfit,/startOverlap = radius \* 0\.55, endOverlap = radius \* 0\.55/);
+  assert.match(outfit,/add\(upper, new THREE\.SphereGeometry\(0\.235, 20, 16\), sleeveMaterial, `round-shoulder-/);
   assert.match(outfit,/white-baseball-cap/);
   assert.match(outfit,/white-cap-visor/);
   assert.match(outfit,/face\.position\.set\(0, 0\.10, 0\.045\)/);
@@ -177,11 +182,12 @@ test('real THREE attaches smooth shirt, animated capsules, hat and sneakers to t
   }
   attachAvatarOutfit({ THREE, normalized, bones });
   normalized.updateMatrixWorld(true);
-  for (const name of ['smooth-shirt-torso','upper-sleeve-l','white-baseball-cap','white-cap-visor','round-sneaker-l','sneaker-sole-l']) {
+  for (const name of ['smooth-shirt-chest','smooth-shirt-waist','upper-sleeve-l','white-baseball-cap','white-cap-visor','round-sneaker-l','sneaker-sole-l']) {
     const mesh = normalized.getObjectByName(`outfit-${name}`);
     assert.ok(mesh, `missing ${name}`);
   }
-  assert.equal(normalized.getObjectByName('outfit-smooth-shirt-torso').geometry.type,'SphereGeometry');
+  assert.equal(normalized.getObjectByName('outfit-smooth-shirt-chest').geometry.type,'SphereGeometry');
+  assert.equal(normalized.getObjectByName('outfit-smooth-shirt-waist').position.y,-0.48);
   assert.equal(normalized.getObjectByName('outfit-upper-sleeve-l').geometry.type,'CapsuleGeometry');
   assert.equal(normalized.getObjectByName('outfit-round-sneaker-l').parent,bones.footl);
   assert.equal(normalized.getObjectByName('outfit-cute-face').parent,bones.head);
