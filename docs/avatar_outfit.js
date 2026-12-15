@@ -42,7 +42,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     return mesh;
   };
   const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xe0e4e2, roughness: 0.88 });
-  const cuffMaterial = new THREE.MeshStandardMaterial({ color: 0xf0f0e9, roughness: 0.88 });
   const trouserMaterial = new THREE.MeshStandardMaterial({ color: 0x74797c, roughness: 0.92 });
   const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x333638, roughness: 0.76 });
   const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
@@ -71,7 +70,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     inward.normalize();
     const root = shoulder.clone().addScaledVector(inward, 0.27);
     const curve = new THREE.CatmullRomCurve3([root, shoulder, elbow, wrist]);
-    const rings = 37, sides = 28;
+    const bodyRings = 37, cuffRings = 6, rings = bodyRings + cuffRings, sides = 28;
     const positions = [], indices = [], skinIndices = [], weights = [];
     const smooth = (a, b, x) => {
       const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -79,9 +78,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     };
     let previousTangent, normal;
     for (let ring = 0; ring < rings; ring++) {
-      const t = ring / (rings - 1);
+      const t = Math.min(1, ring / (bodyRings - 1));
+      const cuffT = Math.max(0, (ring - bodyRings + 1) / cuffRings);
       const center = curve.getPoint(t);
       const tangent = curve.getTangent(t).normalize();
+      // Continue into the palm with a rounded, closed end.
+      center.addScaledVector(tangent, 0.13 * cuffT);
       if (!normal) {
         const axis = Math.abs(tangent.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
         normal = new THREE.Vector3().crossVectors(tangent, axis).normalize();
@@ -90,7 +92,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       }
       const binormal = new THREE.Vector3().crossVectors(tangent, normal).normalize();
       previousTangent = tangent.clone();
-      const radius = (0.205 - 0.04 * smooth(0.48, 1, t)) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.31));
+      const radius = (0.205 - 0.04 * smooth(0.48, 1, t)) *
+        Math.sin(Math.PI / 2 * Math.min(1, t / 0.31)) *
+        Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
       const shoulderBlend = smooth(0.02, 0.39, t);
       const elbowBlend = smooth(0.53, 0.80, t);
       const wristBlend = smooth(0.88, 1, t);

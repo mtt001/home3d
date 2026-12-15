@@ -121,9 +121,9 @@ test('smooth outfit overlays bind to GLB body joints and preserve animated shoes
   assert.match(outfit,/originalShirt\.visible = false/);
   assert.match(outfit,/originalPants\.visible = false/);
   assert.match(outfit,/CapsuleGeometry\(radius/);
-  assert.match(outfit,/round-shoulder-\$\{side\}/);
-  assert.match(outfit,/round-elbow-\$\{side\}/);
-  assert.match(outfit,/rounded-cuff-\$\{side\}/);
+  assert.match(outfit,/outfit-continuous-sleeve-\$\{side\}/);
+  assert.match(outfit,/new THREE\.SkinnedMesh\(geometry, sleeveMaterial\)/);
+  assert.match(outfit,/new THREE\.Skeleton\(\[torso, upper, lower, palm\]\)/);
   assert.match(outfit,/upper-trouser-\$\{side\}/);
   assert.match(outfit,/round-knee-\$\{side\}/);
   assert.match(outfit,/lower-trouser-\$\{side\}/);
@@ -148,13 +148,13 @@ test('cute head fully replaces the original face and keeps animated features on 
   assert.match(outfit,/curved-smile/);
   assert.match(outfit,/SphereGeometry\(0\.43, 40, 32\)/);
   assert.match(outfit,/const head = bone\(\/\^head\$\/i\)/);
-  assert.match(outfit,/upper-sleeve-\$\{side\}/);
-  assert.match(outfit,/forearm-sleeve-\$\{side\}/);
+  assert.match(outfit,/outfit-continuous-sleeve-\$\{side\}/);
+  assert.match(outfit,/elbowBlend = smooth\(0\.53, 0\.80, t\)/);
   assert.match(outfit,/armBones\.add\(index\)/);
   assert.match(outfit,/legWeight > 0 \? trouserColor : shirtColor/);
   assert.match(outfit,/new THREE\.CapsuleGeometry\(radius/);
-  assert.match(outfit,/startOverlap = radius \* 0\.55, endOverlap = radius \* 0\.55/);
-  assert.match(outfit,/add\(upper, new THREE\.SphereGeometry\(0\.235, 20, 16\), sleeveMaterial, `round-shoulder-/);
+  assert.match(outfit,/shoulderBlend = smooth\(0\.02, 0\.39, t\)/);
+  assert.match(outfit,/center\.addScaledVector\(tangent, 0\.13 \* cuffT\)/);
   assert.match(outfit,/white-baseball-cap/);
   assert.match(outfit,/white-cap-visor/);
   assert.match(outfit,/face\.position\.set\(0, 0\.10, 0\.045\)/);
@@ -164,35 +164,68 @@ test('cute head fully replaces the original face and keeps animated features on 
   assert.match(rig,/canTrackWalk = poseName === 'walk'[\s\S]*?footBone\('left'\)[\s\S]*?footBone\('right'\)/);
 });
 
-test('real THREE attaches smooth shirt, animated capsules, hat and sneakers to their bones', { skip:!process.env.THREE_MODULE }, async () => {
+test('real THREE attaches skinned sleeves, smooth shirt, hat and sneakers', { skip:!process.env.THREE_MODULE }, async () => {
   const THREE = await import(pathToFileURL(process.env.THREE_MODULE).href);
   const { attachAvatarOutfit } = await import('./avatar_outfit.js');
   const normalized = new THREE.Group(), bones = {};
-  const addBone = (name, x, y, z = 0) => {
-    const joint = new THREE.Bone(); joint.name = name; joint.position.set(x, y, z);
-    normalized.add(joint); bones[name.toLowerCase()] = joint; return joint;
+  const addBone = (name, x, y, z = 0, parent = normalized) => {
+    const joint = new THREE.Bone(); joint.name = name;
+    normalized.updateMatrixWorld(true);
+    joint.position.copy(parent.worldToLocal(new THREE.Vector3(x, y, z)));
+    parent.add(joint); bones[name.toLowerCase()] = joint; return joint;
   };
   addBone('Torso',0,3.1); addBone('Head',0,4.2); addBone('Neck',0,4.0);
   for (const side of ['L','R']) {
     const sign = side === 'L' ? 1 : -1;
     addBone(`Shoulder${side}`,sign*0.25,3.75);
-    addBone(`UpperArm${side}`,sign*0.3,3.5);
-    addBone(`LowerArm${side}`,sign*0.4,2.95);
-    addBone(`Palm${side}`,sign*0.5,2.35);
+    const upper = addBone(`UpperArm${side}`,sign*0.3,3.5,0,bones.torso);
+    const lower = addBone(`LowerArm${side}`,sign*0.4,2.95,0,upper);
+    addBone(`Palm${side}`,sign*0.5,2.35,0,lower);
     addBone(`UpperLeg${side}`,sign*0.16,2.1);
     addBone(`LowerLeg${side}`,sign*0.17,1.25);
     addBone(`Foot${side}`,sign*0.18,0.05);
   }
   attachAvatarOutfit({ THREE, normalized, bones });
   normalized.updateMatrixWorld(true);
-  for (const name of ['smooth-shirt-torso','round-trouser-pelvis','upper-sleeve-l','white-baseball-cap','white-cap-visor','round-sneaker-l','sneaker-sole-l']) {
+  for (const name of ['smooth-shirt-torso','round-trouser-pelvis','continuous-sleeve-l','white-baseball-cap','white-cap-visor','round-sneaker-l','sneaker-sole-l']) {
     const mesh = normalized.getObjectByName(`outfit-${name}`);
     assert.ok(mesh, `missing ${name}`);
   }
   assert.equal(normalized.getObjectByName('outfit-smooth-shirt-torso').geometry.type,'LatheGeometry');
   assert.equal(normalized.getObjectByName('outfit-round-trouser-pelvis').position.y,-0.74);
-  assert.equal(normalized.getObjectByName('outfit-upper-sleeve-l').geometry.type,'CapsuleGeometry');
   assert.equal(normalized.getObjectByName('outfit-round-sneaker-l').parent,bones.footl);
   assert.equal(normalized.getObjectByName('outfit-cute-face').parent,bones.head);
-  assert.equal(normalized.getObjectByName('outfit-forearm-sleeve-l').parent,bones.lowerarml);
+  for (const side of ['l','r']) {
+    const sleeve = normalized.getObjectByName('outfit-continuous-sleeve-' + side);
+    assert.ok(sleeve.isSkinnedMesh);
+    assert.equal(sleeve.parent, bones.torso);
+    assert.deepEqual(sleeve.skeleton.bones, [bones.torso,bones['upperarm'+side],bones['lowerarm'+side],bones['palm'+side]]);
+    const weights = sleeve.geometry.getAttribute('skinWeight');
+    const position = sleeve.geometry.getAttribute('position');
+    assert.ok(Array.from({length:weights.count}, (_,i) => i).some(i => weights.getY(i)>0 && weights.getZ(i)>0));
+    assert.equal(weights.getW(weights.count-1), 1);
+    const palm = bones['palm'+side], lower = bones['lowerarm'+side];
+    const wrist = bones.torso.worldToLocal(palm.getWorldPosition(new THREE.Vector3()));
+    const elbow = bones.torso.worldToLocal(lower.getWorldPosition(new THREE.Vector3()));
+    const axis = wrist.clone().sub(elbow).normalize();
+    const tip = new THREE.Vector3().fromBufferAttribute(position, position.count-1);
+    assert.ok(Math.abs(tip.clone().sub(wrist).dot(axis) - 0.13) < 1e-5);
+    assert.ok(tip.distanceTo(new THREE.Vector3().fromBufferAttribute(position, position.count-2)) < 1e-5);
+    const sample = () => {
+      normalized.updateMatrixWorld(true);
+      sleeve.skeleton.update();
+      return sleeve.getVertexPosition(Math.floor(position.count * 0.72), new THREE.Vector3());
+    };
+    const before = sample();
+    bones['lowerarm'+side].rotation.z += 0.5;
+    assert.ok(sample().distanceTo(before) > 0.01);
+    const cuffTip = () => {
+      normalized.updateMatrixWorld(true);
+      sleeve.skeleton.update();
+      return sleeve.getVertexPosition(position.count-1, new THREE.Vector3());
+    };
+    const beforePalm = cuffTip();
+    palm.rotation.z += 0.5;
+    assert.ok(cuffTip().distanceTo(beforePalm) > 0.01);
+  }
 });
