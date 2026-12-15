@@ -1,7 +1,7 @@
-// Build a single batch for sidewalk tops, kerbs, dropped kerbs and zebra markings.
+// Build sidewalk tops, kerbs, dropped kerbs and zebra markings.
 // A local triangle index lets paws and route markings follow the rendered surface.
-export function buildPavement(world,Batch,ground,nearest){
-  const batch=new Batch(),tiles=new Map(),roads=new Map(world.roads.map(r=>[r.id,r]));
+export function buildPavement(world,batch,ground,nearest,finished=()=>{}){
+  const tiles=new Map(),roads=new Map(world.roads.map(r=>[r.id,r]));
   const key=(i,j)=>i*10000+j;
   const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
   function register(a,b,c){
@@ -82,6 +82,6 @@ export function buildPavement(world,Batch,ground,nearest){
       top(point(u,l),point(v,l),point(v,h),point(u,h),0xfffdf1);
     }
   }
-  batch.finish({polygonOffset:true,polygonOffsetFactor:-1.2,polygonOffsetUnits:-5});
+  finished(batch.finish({polygonOffset:true,polygonOffsetFactor:-1.2,polygonOffsetUnits:-5}));
   return height;
 }
