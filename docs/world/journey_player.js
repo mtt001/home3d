@@ -24,6 +24,23 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }
   document.querySelector('.hikeBar').after(bar);
   const [routes,access]=bar.querySelectorAll('select'),start=bar.querySelector('button');
+  const loadNotice=document.createElement('p');loadNotice.setAttribute('role','alert');
+  loadNotice.hidden=true;bar.after(loadNotice);
+  const loading=document.createElement('div');
+  loading.hidden=true;loading.setAttribute('role','dialog');loading.setAttribute('aria-label','載入戶外環境');
+  loading.style.cssText='position:fixed;z-index:100;left:50%;top:40%;transform:translate(-50%,-50%);background:#e6f0e8;color:#173c32;padding:20px;border-radius:12px;text-align:center';
+  loading.innerHTML='<p aria-live="polite">載入中 0%</p><progress max="100" value="0"></progress> <button style="min-height:44px">取消</button>';
+  document.body.append(loading);
+  let loadController=null,tileLease=null;
+  loading.querySelector('button').onclick=()=>loadController?.abort();
+  function waitForLoad(promise,signal){
+    return new Promise((resolve,reject)=>{
+      const abort=()=>reject(new DOMException('Aborted','AbortError'));
+      if(signal.aborted){abort();return;}
+      signal.addEventListener('abort',abort,{once:true});
+      promise.then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort));
+    });
+  }
   const hud=document.createElement('div');
   hud.className='journey-hud';
   hud.style.cssText='position:fixed;bottom:20px;left:12px;right:12px;z-index:45;background:#e6f0e8;color:#173c32;padding:10px;border-radius:12px';
@@ -111,6 +128,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
     homePerformance.setJourney(null);
+    tileLease?.release();tileLease=null;
     audio.dispose();soundState(false);
     landmarks?.reset();hint.hidden=true;hint.textContent='';
     if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;}
@@ -138,8 +156,28 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     starting=true;
     const snapshot={p:camera.position.clone(),t:controls.target.clone(),fov:camera.fov,
       zoom:camera.zoom,controlsEnabled:controls.enabled,worldEnabled:worldEnabled()};
-    await world.setEnabled(true);
-    starting=false;
+    loadController=new AbortController();const {signal}=loadController;
+    loading.hidden=false;loadNotice.hidden=true;start.disabled=true;
+    const progress=(done,total)=>{
+      const pct=total?Math.round(done/total*100):100;
+      loading.querySelector('p').textContent='載入中 '+pct+'%';
+      loading.querySelector('progress').value=pct;
+    };
+    progress(0,1);
+    try{
+      await waitForLoad(world.setEnabled(true),signal);
+      if(!world.world)throw Error('World unavailable');
+      tileLease=await world.preloadJourney({signal,onProgress:progress});
+      if(signal.aborted){tileLease.release();tileLease=null;throw new DOMException('Aborted','AbortError');}
+    }catch(error){
+      if(!snapshot.worldEnabled)await world.setEnabled(false);
+      if(!signal.aborted){
+        loadNotice.textContent='戶外資料載入失敗，請再試一次。';loadNotice.hidden=false;
+      }
+      return;
+    }finally{
+      starting=false;loading.hidden=true;start.disabled=false;loadController=null;
+    }
     const w=world.world;if(!w)return;
     const tr=w.context.transform;transform=tr;
     route=withSidewalkPath(data[Number(routes.value)],Number(routes.value),w.context);
@@ -257,6 +295,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const view=journeyCamera(s.position,heading,mode.value,s.type,trail,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null);
     camera.position.set(view.camera[0]-cx,view.camera[1],view.camera[2]-cy);
+    const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);
+    world.refreshArea(cameraX,cameraZ);
     controls.target.set(view.target[0]-cx,view.target[1],view.target[2]-cy);
     camera.lookAt(controls.target);
     slider.value=String(1000*s.time/s.total);label.textContent=s.label;

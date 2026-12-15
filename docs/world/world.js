@@ -111,6 +111,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     overlay.hidden=true; document.getElementById('stage').append(overlay);
   }
   let world=null, pending=null, enabled=false, saved=null, raf=0, last=0, frames=0, fps=0, mobilitySignals=null;
+  let streamX=Infinity,streamZ=Infinity;
   const root=new THREE.Group(); root.name='Outdoor world'; root.visible=false; scene.add(root);
   async function prepare(){
     const [{loadStreamWorld},{terrainLayer,createTerrainContext},{roadsLayer}]=await Promise.all([
@@ -155,7 +156,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     camera.getWorldPosition(pos);
     const [x,,z]=world.context.transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
     if(now-last>=200||!last){
-      world.update(x,z);
+      refreshArea(x,z,true);
       const [px,pz]=world.context.transform.worldToPlan(x,z);
       const near=distanceToRegion(px/100,pz/100,[-1,-13.5,25.5,17.5])<40;
       setHomeDetail(near);
@@ -176,6 +177,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     enabled=value; button.setAttribute('aria-pressed',String(value));
     if(!value){
       cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false; setHomeDetail(true);
+      streamX=Infinity;streamZ=Infinity;
       onEnabledChange(false);
       tick.previous=0;
       if(saved){controls.maxDistance=saved.max;camera.far=saved.far;camera.updateProjectionMatrix();saved=null;}
@@ -201,5 +203,17 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     mobilitySignals=points;
     if(world)world.context.mobilitySignals=points;
   }
-  return {setEnabled,setMobilitySignals,get world(){return world;}};
+  // A seek can move the camera beyond the currently streamed area in one frame.
+  function refreshArea(x,z,force=false){
+    if(!enabled||!world)return;
+    if(force||Math.hypot(x-streamX,z-streamZ)>90){
+      world.update(x,z);streamX=x;streamZ=z;
+    }
+  }
+  async function preloadJourney(options){
+    if(!world||!enabled)throw Error('World unavailable');
+    const {preloadStreamTiles}=await import('./layers/stream.js');
+    return preloadStreamTiles(world.context,world.context.data.stream.tiles.map(t=>t.key),options);
+  }
+  return {setEnabled,setMobilitySignals,preloadJourney,refreshArea,get world(){return world;}};
 }
