@@ -8,6 +8,20 @@ import {createWalkSpace,repairWalkPath,placeWalkDog} from '../docs/walk3d/dog_wa
 
 const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url)));
 const world=read('../docs/walk3d/world.json'),source=read('./fixtures/walk-routes.source.json');
+const text=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+
+test('route controls retain source distances and a separate accessible range overlay',()=>{
+  const html=text('../docs/walk3d/walk3d.html'),js=text('../docs/walk3d/walk3d.js');
+  assert.match(html,/data-r="0"[^>]*>[^<]*<small>4\.1 km<\/small>/);
+  assert.match(html,/data-r="1"[^>]*>[^<]*<small>3\.7 km<\/small>/);
+  assert.equal(hikeDistances[1],3684);
+  assert.match(html,/id="seek-track"[\s\S]*id="seek-fill"[\s\S]*id="seek-thumb"/);
+  assert.match(html,/type="range" id="seek" aria-label=/);
+  assert.match(html,/#seek\{[^}]*opacity:0/);
+  assert.match(html,/#seek-control:focus-within/);
+  assert.match(js,/setProperty\('--seek-color'/);
+  assert.match(js,/setProperty\('--seek-progress'/);
+});
 
 test('portable source sync checks every projected vertex and sidewalk stop',()=>{
   assert.equal(validateWalkRoutes(source,world),3);

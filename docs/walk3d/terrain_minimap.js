@@ -146,7 +146,7 @@ export function mountTrailMap(world,{sharedRoutes=[]}={}){
     legend.textContent='';
     for(const k of visible){
       const item=document.createElement('div'),r=world.routes[k];
-      item.textContent=(k===i?'● ':'○ ')+r.name+(k===i?' · 行進中':'');
+      item.textContent=(k===i?'● ':'○ ')+r.name+(k===i?' · 已選':'');
       item.style.color=r.color;legend.append(item);
     }
     legend.style.color='#153d36';
@@ -170,7 +170,8 @@ export function mountTrailMap(world,{sharedRoutes=[]}={}){
     }
     bg.fillStyle='#24443c';bg.font='bold 20px sans-serif';bg.fillText('北 ↑',12,24);
     const [sx,sy]=project(route.p[0]);bg.beginPath();bg.arc(sx,sy,6,0,Math.PI*2);bg.fill();
-    bg.fillText('家',sx+9,sy-7);
+    bg.lineJoin='round';bg.lineWidth=5;bg.strokeStyle='#fff';
+    bg.strokeText('家',sx+9,sy-7);bg.fillText('家',sx+9,sy-7);
   }
   function update(detail){
     if(!detail)return;

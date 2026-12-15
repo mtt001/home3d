@@ -13,11 +13,14 @@ button,input{font:inherit}body{color:#153d36;background:#c8e4ed}
 #route-buttons{flex-wrap:wrap}
 #ui button{flex:1;white-space:nowrap;padding:0 7px;margin:2px 0;min-height:42px;background:#eaf1ee;color:#19443b;border:0;font-size:13px;touch-action:manipulation}
 #ui button.on,#ui #play{background:#156555;color:white}
-#seek{appearance:none;-webkit-appearance:none;display:block;box-sizing:border-box;width:100%;margin:4px 0;height:32px;background:transparent;touch-action:pan-y}
-#seek::-webkit-slider-runnable-track{height:6px;background:#c8dcd3;border-radius:4px}
-#seek::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--seek-color,#156555);border:2px solid white;box-shadow:0 1px 4px #0005}
-#seek::-moz-range-track{height:6px;background:#c8dcd3;border-radius:4px}
-#seek::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--seek-color,#156555);border:2px solid white}
+#seek-control{position:relative;height:44px;--seek-color:#156555;--seek-progress:0%;touch-action:pan-y}
+#seek-control:focus-within{outline:2px solid #156555;outline-offset:2px;border-radius:8px}
+#seek-track{position:absolute;left:12px;right:12px;top:19px;height:6px;background:#c8dcd3;border-radius:4px;pointer-events:none}
+#seek-fill{position:absolute;left:0;top:0;bottom:0;width:var(--seek-progress);background:var(--seek-color);border-radius:4px}
+#seek-thumb{position:absolute;left:var(--seek-progress);top:50%;width:22px;height:22px;box-sizing:border-box;transform:translate(-50%,-50%);border-radius:50%;background:var(--seek-color);border:2px solid white;box-shadow:0 1px 4px #0005}
+#seek{appearance:none;-webkit-appearance:none;position:absolute;inset:0;display:block;box-sizing:border-box;width:100%;height:100%;margin:0;opacity:0;color:transparent;-webkit-text-fill-color:transparent;background:transparent;border:0;cursor:pointer;touch-action:pan-y}
+#seek::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:24px;height:24px;background:transparent}
+#seek::-moz-range-thumb{width:24px;height:24px;border:0;background:transparent}
 #info{display:block!important;line-height:1.6;white-space:pre-line;font-variant-numeric:tabular-nums}
 #mini{top:auto;bottom:calc(30px + env(safe-area-inset-bottom));right:calc(10px + env(safe-area-inset-right));width:clamp(85px,17vw,155px);height:auto;pointer-events:none}
 #cred{color:#193936;background:#ffffffbd;bottom:env(safe-area-inset-bottom);padding:3px 5px;border-radius:4px}
@@ -36,10 +39,11 @@ button,input{font:inherit}body{color:#153d36;background:#c8e4ed}
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.180.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.180.0/examples/jsm/"}}</script>
 </head><body>
 <div id="ui"><h1>🐕🐕 帶瑪吉、莎拉散步</h1>
-<div id="route-buttons" aria-label="選擇散步路線"><button data-r="0">① 白鷺鷥山 <small>4.1 km</small></button><button data-r="1">② AIT・大湖街 <small>3684 m</small></button><button data-r="2">③ 金湖路・成功路</button></div>
+<div id="route-buttons" aria-label="選擇散步路線"><button data-r="0">① 白鷺鷥山 <small>4.1 km</small></button><button data-r="1" title="來源路線長度 3684 m">② AIT・大湖街 <small>3.7 km</small></button><button data-r="2">③ 金湖路・成功路</button></div>
 <div><button id="play">▶ 出發</button><button id="spd">速度 ×2</button><button id="cam">視角：跟隨</button><button id="reset">回到起點</button></div>
 <div id="outdoor-controls"><button id="backward">◀ 後退</button><button id="forward">前進 ▶</button></div>
-<input type="range" id="seek" aria-label="散步進度" min="0" max="10000" value="0"><div id="info">載入中…</div>
+<div id="seek-control"><div id="seek-track" aria-hidden="true"><div id="seek-fill"></div><div id="seek-thumb"></div></div>
+<input type="range" id="seek" aria-label="散步進度" min="0" max="10000" value="0"></div><div id="info">載入中…</div>
 <a id="outdoor-return" href="../world_core.html?entry=street">返回大樓</a></div>
 <canvas id="mini"></canvas><div id="cred">地圖 © OpenStreetMap contributors (ODbL)・DEM © AWS Terrain Tiles / Mapzen</div>
 <output id="stats" hidden></output>

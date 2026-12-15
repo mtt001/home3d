@@ -521,7 +521,7 @@ function select(i){
   });
   routes.forEach((rt,k)=>rt.line.visible=k===i);
   routes.forEach((rt,k)=>{if(k!==i)rt.clearChunks();});
-  $('seek').style.setProperty('--seek-color',routes[i].rt.color);
+  $('seek-control').style.setProperty('--seek-color',routes[i].rt.color);
 }
 buttons.forEach(b=>b.onclick=()=>{
   const i=Number(b.dataset.r);
@@ -767,7 +767,17 @@ function loop(){
       link.textContent=complete?'完成散步 · 返回大樓':'返回大樓';
     }
   }
-  $('seek').value=Math.round(10000*done/rt.len);
+  const seekValue=Math.round(10000*done/rt.len);
+  if($('seek').value!==String(seekValue)){
+    $('seek').value=seekValue;
+  }
+  const progress=(100*seekValue/10000)+'%';
+  const seekControl=$('seek-control');
+  if(seekControl.dataset.progress!==progress){
+    seekControl.dataset.progress=progress;
+    seekControl.style.setProperty('--seek-progress',progress);
+    $('seek').setAttribute('aria-valuetext',Math.round(100*seekValue/10000)+'%');
+  }
   updateTrailMap({routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y});
   r.render(scene,cam);
   frames++;maxCalls=Math.max(maxCalls,r.info.render.calls);
