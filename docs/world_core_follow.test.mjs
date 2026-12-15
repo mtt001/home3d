@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {coreFlights,resolveCore} from './building_core.js';
+import {coreFlights,stairRoute,resolveCore} from './building_core.js';
 import {createCoreNav,createLift} from './world_core_nav.js';
 import {createCoreFollowers,carryPassenger,coreCamera,liftDogPassenger} from './world_core_follow.js';
 const c=resolveCore(JSON.parse(readFileSync(new URL('./model.json',import.meta.url))).buildingCore);
@@ -53,18 +53,20 @@ test('50ms stairs to street and back with both dogs through ground door',()=>{
   a.walk(1000,212);
   for(let i=3;i>0;i--){
     const start=coreFlights(i-1)[0].xStart;
-    for(const pt of [[1000,30],[1270,30],[1270,145],[start,145],[1000,212]])a.walk(...pt);
+    const route=i===1?stairRoute(0).slice(0,-1).reverse().map(([x,,z])=>[x,z]):[[1000,30],[1270,30],[1270,145],[start,145],[1000,212]];
+    for(const pt of route)a.walk(...pt);
     a.ticks(25);
   }
-  for(const pt of [[1000,602],[875,602],[875,-270],[1100,-270]])a.walk(...pt);
+  for(const pt of [[1248,-312],[1100,-312],[1100,-270]])a.walk(...pt);
   a.ticks(16);a.walk(1100,-1100);a.ticks(24);a.walk(-250,-1115);a.ticks(100);a.close();
   const [first,second]=a.followers.dogs;
   assert.equal(first.point.y,c.lobby.grade);assert.equal(second.point.y,c.lobby.grade);
   assert.ok(Math.abs(first.point.z-second.point.z)>40);
-  for(const [x,z] of [[1100,-1100],[1100,-270],[875,-270],[875,602],[1000,602],[1000,212]])a.walk(x,z);
+  for(const [x,z] of [[1100,-1100],[1100,-270],[1100,-312],[1248,-312]])a.walk(x,z);
   for(let i=0;i<3;i++){
     const start=coreFlights(i)[0].xStart;
-    for(const pt of [[start,145],[1270,145],[1270,30],[start,30],[1000,212]])a.walk(...pt);
+    const route=i===0?stairRoute(0).map(([x,,z])=>[x,z]):[[start,145],[1270,145],[1270,30],[start,30],[1000,212]];
+    for(const pt of route)a.walk(...pt);
   }
   a.ticks(60);a.close();
 });

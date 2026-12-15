@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CORE,coreFlights,CORE_WAYPOINTS,resolveCore} from './building_core.js';
+import {CORE,coreFlights,coreLanding,stairRoute,CORE_WAYPOINTS,resolveCore} from './building_core.js';
 test('core aligns with the surveyed plan',()=>{
   assert.equal(CORE.centerX,1142);
   assert.equal(CORE.width,394);
@@ -17,7 +17,8 @@ test('flights reach every floor with the specified riser counts',()=>{
     const flights=coreFlights(f), count=flights.reduce((n,a)=>n+a.risers,0);
     assert.equal(count,[24,16,16][f]);
     assert.ok(Math.abs(flights[1].y+flights[1].risers*flights[1].rise-CORE.floorHeights[f+1])<1e-8);
-    for(const a of flights)assert.ok(Math.abs(a.xEnd-a.xStart)===(a.risers-1)*a.tread);
+    for(const a of flights)assert.ok(Math.abs(a.dir*(a.risers-1)*a.tread)===(a.risers-1)*a.tread&&
+      (f===0||Math.abs(a.xEnd-a.xStart)===(a.risers-1)*a.tread));
   }
   assert.deepEqual(coreFlights(3),[]);
 });
@@ -27,4 +28,36 @@ test('named waypoints use the shared elevations',()=>{
   assert.equal(CORE_WAYPOINTS.lift4F[1],CORE.floorHeights[3]);
   assert.equal(CORE_WAYPOINTS.stair1F[1],CORE.floorHeights[0]);
   assert.equal(resolveCore({lift:{speed:180}}).lift.speed,180);
+});
+test('waypoints and main dimensions are unchanged by the detail layer (except the 1F stair, P1-30 p07)',()=>{
+  assert.deepEqual(CORE_WAYPOINTS,{
+    lift4F:[1080,0,297],stair4F:[1000,0,212],lift1F:[1080,-1020,297],stair1F:[1248,-1020,-305],
+    courtyard:[450,-1065,-850],guardroom:[235,-1065,-855],frontGate:[-94,-1065,-1115]});
+  assert.deepEqual(JSON.parse(JSON.stringify(CORE)),{
+    centerX:1142,width:394,west:945,east:1339,north:-50,floorHeights:[-1020,-600,-300,0],
+    stair1F:{x0:1157,x1:1339,zStart:-305,landingZ0:-35,landingZ1:85,counts:[16,8],tread:18,westEnd:1031},
+    stair:{x0:960,turnX:1219,x1:1324,z0:-35,divider0:80,divider1:90,z1:197,endZ:212,tread:24,landing:120,counts:[24,16,16],firstTread:18},
+    lift:{x0:1157,x1:1337,z0:212,z1:382,doorZ0:257,doorZ1:337,doorX:1157,doorHeight:210,pit:180,car:[140,108,220]},
+    lobby:{x0:945,x1:1157,clear:200,z0:212,z1:739,depthParts:[205,32,290]},
+    entrance:{west:820,north:-340,doorX0:1030,doorX1:1170,grade:-1065,streetZ:-1115}});
+});
+test('1F stair is a 182 cm N-S strip east of the lobby with the lift to its south, and meets the 2F landing',()=>{
+  const t=CORE.stair1F,[a,b]=coreFlights(0),land=coreLanding(0);
+  assert.equal(t.x1-t.x0,182);
+  assert.equal(t.x0,CORE.lobby.x1);                       // strip starts where the 梯廳 ends
+  assert.equal(CORE.lobby.x1-CORE.lobby.x0,212);
+  assert.equal(a.axis,'z');assert.equal(a.dir,1);          // flight A runs south
+  assert.ok(land.z1<CORE.lift.z0);                         // lift is south of the whole stair
+  assert.ok(a.c0>=CORE.lift.x0&&a.c1<=CORE.lift.x1+2);     // same east strip as the lift shaft
+  assert.equal(a.risers+b.risers,24);
+  assert.ok(Math.abs(b.y+b.risers*b.rise-CORE.floorHeights[1])<1e-8);
+  assert.ok(Math.abs(land.y-(CORE.floorHeights[0]+a.risers*a.rise))<1e-8);
+  assert.ok(b.xEnd<CORE.stair.divider1+CORE.stair.x0+200);
+  const arrive=b.xEnd-b.tread,incoming=b.xEnd+b.tread;     // 2F west landing slab reaches x=1051
+  assert.ok(arrive<1051&&incoming>=1051-2*b.tread);
+  assert.ok(b.z1<=CORE.stair.divider1);                    // clear of the 2F flight starting at z=90
+  const route=stairRoute(0);
+  assert.deepEqual(route[0],CORE_WAYPOINTS.stair1F);
+  assert.equal(route.at(-1)[1],CORE.floorHeights[1]);
+  assert.ok(CORE_WAYPOINTS.stair1F[2]<CORE.lift.z0);       // foot of the stair north of the lift
 });

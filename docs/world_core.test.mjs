@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CORE,coreFlights,resolveCore} from './building_core.js';
+import {CORE,coreFlights,stairRoute,resolveCore} from './building_core.js';
 import {createCoreNav,createLift} from './world_core_nav.js';
 const c=resolveCore(JSON.parse(readFileSync(new URL('./model.json',import.meta.url))).buildingCore);
 const nav=createCoreNav(c);
@@ -17,12 +17,14 @@ test('stairs connect every floor in both directions',()=>{
   let p={x:1000,z:212,y:0};
   for(let i=3;i>0;i--){
     const start=coreFlights(i-1)[0].xStart;
-    p=walk(p,[[1000,30],[1270,30],[1270,145],[start,145],[1000,212]]);
+    p=walk(p,i===1?stairRoute(0).slice(0,-1).reverse().map(([x,,z])=>[x,z])
+      :[[1000,30],[1270,30],[1270,145],[start,145],[1000,212]]);
     assert.equal(p.y,c.floorHeights[i-1]);
   }
   for(let i=0;i<3;i++){
     const start=coreFlights(i)[0].xStart;
-    p=walk(p,[[start,145],[1270,145],[1270,30],[start,30],[1000,212]]);
+    p=walk(p,i===0?stairRoute(0).slice(1).map(([x,,z])=>[x,z])
+      :[[start,145],[1270,145],[1270,30],[start,30],[1000,212]]);
     assert.equal(p.y,c.floorHeights[i+1]);
   }
 });

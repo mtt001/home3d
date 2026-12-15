@@ -1,4 +1,4 @@
-import {CORE,coreFlights,resolveCore} from './building_core.js';
+import {CORE,coreFlights,coreLanding,resolveCore} from './building_core.js';
 // Plan coordinates are centimetres, shared with the visible core.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rect=(x0,x1,z0,z1)=>({x0,x1,z0,z1});
@@ -22,8 +22,14 @@ export function buildCorePlan(config){
     }else if(i===0){
       wall(945,960,-50,480,y,top);wall(945,960,680,739,y,top);
     }else wall(945,960,-50,739,y,top);
-    wall(1324,1339,-50,739,y,top);
-    wall(945,1339,-50,-35,y,top);wall(945,1339,724,739,y,top);
+    if(i===0){
+      // 1F (P1-30 p07): the stair strip opens onto the 門廳; walls only at its east edge and the lobby end.
+      wall(1339,1354,-340,l.z0,y,top);wall(1324,1339,l.z0,739,y,top);wall(945,1339,724,739,y,top);
+    }else{
+      wall(1324,1339,-50,739,y,top);
+      // At 2F the north wall stops where the 1F stair strip rises beneath it (see stair1F).
+      wall(945,i===1?CORE.stair1F.x0:1339,-50,-35,y,top);wall(945,1339,724,739,y,top);
+    }
     wall(1329,1337,l.z0,l.z1,y,top,'shaft');
     wall(l.x0,l.x1,l.z0,l.z0+8,y,top,'shaft');
     wall(l.x0,l.x1,l.z1-8,l.z1,y,top,'shaft');
@@ -35,8 +41,15 @@ export function buildCorePlan(config){
     wall(1177,1310,345,351,y,top,'shaft');
     if(i===3)continue;
     const flights=coreFlights(i),mid=flights[1].y;
-    flat(rect(s.turnX,s.x1,s.z0,s.z1),mid,'turn');
-    for(const a of flights){
+    const land=coreLanding(i);
+    flat(rect(land.x0,land.x1,land.z0,land.z1),mid,'turn');
+    if(i===0){
+      flat(rect(CORE.stair1F.x0,CORE.stair1F.x1,-340,CORE.stair1F.zStart),y,'landing');
+      const a=flights[0],end=a.z1;
+      surfaces.push({...rect(a.c0,a.c1,a.z0,end),kind:'stairs',
+        height:(x,z)=>a.y+(z-a.z0)/(end-a.z0)*a.risers*a.rise});
+    }
+    for(const a of i===0?[flights[1]]:flights){
       const end=a.xEnd<a.xStart?a.xEnd+a.tread:a.xEnd;
       surfaces.push({...rect(Math.min(a.xStart,end),Math.max(a.xStart,end),a.z0,a.z1),kind:'stairs',
         height:x=>a.y+(x-a.xStart)/(end-a.xStart)*a.risers*a.rise});
@@ -46,7 +59,7 @@ export function buildCorePlan(config){
   flat(rect(945,b.doorX1,b.north,-50),c.floorHeights[0],'lobby');
   wall(b.west,b.west+15,b.north,685,c.floorHeights[0],-720);
   wall(b.west,b.doorX0,b.north,b.north+15,c.floorHeights[0],-720);
-  wall(b.doorX1,b.doorX1+15,b.north,-50,c.floorHeights[0],-720);
+  wall(b.doorX1,1339,b.north,b.north+5,c.floorHeights[0],-720);
   wall(b.doorX0,b.doorX1,b.north,b.north+15,c.floorHeights[0]+230,-720);
   surfaces.push({...rect(b.doorX0,b.doorX1,b.north-150,b.north),kind:'steps',
     height:(x,z)=>b.grade+(c.floorHeights[0]-b.grade)*clamp((z-(b.north-150))/150,0,1)});

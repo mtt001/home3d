@@ -1,7 +1,12 @@
+import {buildCoreDetail,createDetailMaterials} from './building_core_detail.js';
 // Architectural coordinates in plan centimetres. X east, Z south, Y up.
 export const CORE = Object.freeze({
   centerX:1142, width:394, west:945, east:1339, north:-50,
   floorHeights:Object.freeze([-1020,-600,-300,0]),
+  // 1F stair (P1-30 p07): a 182 cm N-S strip east of the 門廳/梯廳; flight A runs south, a 120 cm half landing
+  // ends at z=85, clear of the 2F flight that starts at z=90, flight B turns west and meets the unchanged 2F west landing at x=1031.
+  // Riser/tread split and landing depth are estimates (推估); the 16+8 riser count keeps 24 risers / 420 cm.
+  stair1F:Object.freeze({x0:1157,x1:1339,zStart:-305,landingZ0:-35,landingZ1:85,counts:[16,8],tread:18,westEnd:1031}),
   stair:Object.freeze({x0:960, turnX:1219, x1:1324, z0:-35, divider0:80, divider1:90, z1:197, endZ:212, tread:24, landing:120, counts:[24,16,16], firstTread:18}),
   lift:Object.freeze({x0:1157,x1:1337,z0:212,z1:382,doorZ0:257,doorZ1:337,doorX:1157,doorHeight:210,pit:180,car:[140,108,220]}),
   lobby:Object.freeze({x0:945,x1:1157,clear:200,z0:212,z1:739,depthParts:[205,32,290]}),
@@ -9,29 +14,70 @@ export const CORE = Object.freeze({
 });
 export const CORE_WAYPOINTS=Object.freeze({
   lift4F:[1080,0,297],stair4F:[1000,0,212],
-  lift1F:[1080,-1020,297],stair1F:[1000,-1020,212],
+  lift1F:[1080,-1020,297],stair1F:[1248,-1020,-305],
   courtyard:[450,-1065,-850],guardroom:[235,-1065,-855],frontGate:[-94,-1065,-1115]
 });
 export function resolveCore(config){
   return {...config,floorHeights:CORE.floorHeights,lift:{...CORE.lift,speed:config.lift.speed},stairs:CORE.stair};
 }
+// Every flight carries its axis: s0 = first nosing along the run, dir = +/-1, c0..c1 = width across the run.
 export function coreFlights(floor){
   const y=CORE.floorHeights[floor],top=CORE.floorHeights[floor+1];
   if(top===undefined)return [];
+  if(floor===0){
+    const t=CORE.stair1F,rise=(top-y)/24,[na,nb]=t.counts;
+    return [
+      {axis:'z',s0:t.zStart,dir:1,c0:t.x0,c1:t.x1,risers:na,rise,tread:t.tread,y,
+        xStart:t.x0,xEnd:t.x1,z0:t.zStart,z1:t.landingZ0},
+      {axis:'x',s0:t.x0,dir:-1,c0:t.landingZ0,c1:t.landingZ1,risers:nb,rise,tread:t.tread,y:y+na*rise,
+        xStart:t.x0,xEnd:t.westEnd,z0:t.landingZ0,z1:t.landingZ1}];
+  }
   const s=CORE.stair, count=s.counts[floor], n=count/2, rise=(top-y)/count;
-  const tread=floor===0?s.firstTread:s.tread;
+  const tread=s.tread;
   const start=s.turnX-(n-1)*tread;
-  return [0,1].map(i=>({risers:n,rise,tread,y:y+i*n*rise,
+  return [0,1].map(i=>({axis:'x',risers:n,rise,tread,y:y+i*n*rise,
     xStart:i?s.turnX:start,xEnd:i?start:s.turnX,
-    z0:i?s.z0:s.divider1,z1:i?s.divider0:s.z1}));
+    z0:i?s.z0:s.divider1,z1:i?s.divider0:s.z1,
+    s0:i?s.turnX:start,dir:i?-1:1,c0:i?s.z0:s.divider1,c1:i?s.divider0:s.z1}));
 }
+// Half landing between the two flights, with the sides that need a guard rail.
+export function coreLanding(floor){
+  const flights=coreFlights(floor);if(!flights.length)return null;
+  const y=flights[1].y;
+  if(floor===0){
+    const t=CORE.stair1F;
+    return {x0:t.x0,x1:t.x1,z0:t.landingZ0,z1:t.landingZ1,y,sides:[
+      {run:'x',at:t.landingZ1-3,from:t.x0,to:t.x1-3},{run:'z',at:t.x1-3,from:t.landingZ0,to:t.landingZ1-3}]};
+  }
+  const s=CORE.stair;
+  return {x0:s.turnX,x1:s.x1,z0:s.z0,z1:s.z1,y,sides:[
+    {run:'x',at:s.z0+3,from:s.turnX,to:s.x1-3},{run:'x',at:s.z1-3,from:s.turnX,to:s.x1-3},
+    {run:'z',at:s.x1-3,from:s.z0+3,to:s.z1-3}]};
+}
+// Walking route up one flight pair, bottom -> top, as [x,y,z]. Reverse it to go down.
+// Floors 2F-4F start and end at the stair door (1000,*,212); 1F starts at the foot of the east-strip stair.
+export function stairRoute(floor){
+  const [a,b]=coreFlights(floor),top=CORE.floorHeights[floor+1],P=(x,y,z)=>[x,y,z];
+  if(floor===0){
+    const t=CORE.stair1F,xm=(t.x0+t.x1)/2,zm=(t.landingZ0+t.landingZ1)/2,land=coreLanding(0).y;
+    return [CORE_WAYPOINTS.stair1F,P(xm,a.y,t.zStart),P(xm,land,zm),P(t.x0,land,zm),P(t.westEnd,top,zm),
+      P(1000,top,zm),P(1000,top,212)];
+  }
+  const za=(a.z0+a.z1)/2,zb=(b.z0+b.z1)/2;
+  return [P(1000,a.y,212),P(a.xStart,a.y,za),P(a.xEnd,b.y,za),P(1270,b.y,za),P(1270,b.y,zb),
+    P(b.xStart,b.y,zb),P(b.xEnd,top,zb),P(990,top,zb),P(990,top,143.5),P(1000,top,212)];
+}
+// Point on a flight: s along the run, c across it.
+export const flightPoint=(a,s,c,y)=>a.axis==='z'?[c,y,s]:[s,y,c];
 
 // Each component owns its geometry and can be replaced independently.
-export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=true,entrance=true,transparentShaft=true}={}){
+export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=true,entrance=true,transparentShaft=true,detail=true}={}){
   const root=new T.Group();root.name='Building core';parent.add(root);
   const colors={tread:0xc8b9a5,nosing:0x968673,slab:0xb5a694,rail:0x52656b,door:0x88999d,car:0xa9a18e,wall:0xa6b8bd};
   const materials=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshLambertMaterial(
     k==='wall'&&transparentShaft?{color,transparent:true,opacity:.23,depthWrite:false,side:T.DoubleSide}:{color})]));
+  const detailMaterials=detail?createDetailMaterials(T):null;
+  if(detail){materials.lobbyDoor=materials.door;materials.door=detailMaterials.stainless;}
   const dummy=new T.Object3D(),doorGroups=[],shaftGroups=[];
   let carGroup=null;
   function component(name,fn){
@@ -68,26 +114,34 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       box('slab',s.x0,incoming?incoming.xEnd+incoming.tread:start+18,y-14,y,s.z0,s.divider0);
       box('slab',s.x0,start,y-14,y,s.divider0,s.divider1);
       if(f===3)return;
-      const flights=coreFlights(f),mid=flights[1].y;
-      box('slab',s.turnX,s.x1,mid-16,mid,s.z0,s.z1);
+      const flights=coreFlights(f),land=coreLanding(f),mid=land.y;
+      if(f===0)box('slab',CORE.stair1F.x0,CORE.stair1F.x1,y-14,y,-50,s.endZ);
+      box('slab',land.x0,land.x1,mid-16,mid,land.z0,land.z1);
       for(const a of flights){
-        const dir=Math.sign(a.xEnd-a.xStart);
+        const span=(s0,s1,y0,y1,c0,c1)=>{
+          const lo=Math.min(s0,s1),hi=Math.max(s0,s1);
+          if(a.axis==='z')box('tread',c0,c1,y0,y1,lo,hi);else box('tread',lo,hi,y0,y1,c0,c1);
+        };
         for(let k=0;k<a.risers-1;k++){
-          const x=a.xStart+dir*k*a.tread,x2=x+dir*a.tread,yy=a.y+(k+1)*a.rise;
-          box('tread',Math.min(x,x2),Math.max(x,x2),yy-18,yy,a.z0,a.z1);
-          const edge=dir>0?x:x-2;
-          box('nosing',edge,edge+2,yy,yy+0.4,a.z0+2,a.z1-2);
+          const x=a.s0+a.dir*k*a.tread,x2=x+a.dir*a.tread,yy=a.y+(k+1)*a.rise;
+          span(x,x2,yy-18,yy,a.c0,a.c1);
+          const edge=a.dir>0?x:x-2,n0=a.c0+2,n1=a.c1-2;
+          if(a.axis==='z')box('nosing',n0,n1,yy,yy+0.4,edge,edge+2);else box('nosing',edge,edge+2,yy,yy+0.4,n0,n1);
         }
-        for(const z of [a.z0+3,a.z1-3]){
-          rail([a.xStart,a.y+95,z],[a.xEnd,a.y+a.risers*a.rise+95,z]);
+        const end=a.s0+a.dir*(a.risers-1)*a.tread;
+        if(!detail)for(const c of [a.c0+3,a.c1-3]){
+          rail(flightPoint(a,a.s0,c,a.y+95),flightPoint(a,end,c,a.y+a.risers*a.rise+95));
           for(let k=0;k<=3;k++){
-            const t=k/3,x=a.xStart+(a.xEnd-a.xStart)*t,yy=a.y+a.risers*a.rise*t;
-            rail([x,yy,z],[x,yy+95,z],3);
+            const t=k/3,xx=a.s0+(end-a.s0)*t,yy=a.y+a.risers*a.rise*t;
+            rail(flightPoint(a,xx,c,yy),flightPoint(a,xx,c,yy+95),3);
           }
         }
       }
-      for(const z of [s.z0+3,s.z1-3])rail([s.turnX,mid+95,z],[s.x1-3,mid+95,z]);
-      rail([s.x1-3,mid+95,s.z0+3],[s.x1-3,mid+95,s.z1-3]);
+      if(detail)return;
+      for(const sd of land.sides){
+        const p=(v)=>sd.run==='x'?[v,mid+95,sd.at]:[sd.at,mid+95,v];
+        rail(p(sd.from),p(sd.to));
+      }
     });
     component((f+1)+'F 梯廳',box=>{
       box('slab',945,1157,y-14,y,212,739);
@@ -157,6 +211,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       bar.position.set(1185-cx,225+y*.6,297-x*.6-cz);carGroup.add(bar);digits.push(bar);
     }
   }
+  const coreDetail=detail?buildCoreDetail(T,root,cx,cz,{carGroup,materials:detailMaterials}):null;
   const digitSegments=[[],[1,2],[0,1,6,4,3],[0,1,6,2,3],[5,6,1,2]];
   function showFloor(floor){
     digits.forEach((bar,i)=>{bar.visible=digitSegments[floor+1]?.includes(i)??false;});
@@ -167,7 +222,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   if(entrance)component('1F 走道',box=>{
     const y=CORE.floorHeights[0];
     box('slab',820,945,y-15,y,-340,685);
-    box('slab',945,1170,y-15,y,-340,-50);
+    box('slab',945,CORE.stair1F.x1,y-15,y,-340,-50);
     for(let k=0;k<3;k++)box('tread',1030,1170,-1065+k*15,-1050+k*15,-490+k*50,-440+k*50);
     box('slab',1000,1200,-1080,-1065,-1115,-490);
     box('slab',-94,1100,-1080,-1065,-1210,-1020);
@@ -176,7 +231,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
     box('slab',-8,228,-805,-791,-958,-752);
   });
   const lobbyPivot=new T.Group();lobbyPivot.position.set(1030-cx,-1020,-340-cz);root.add(lobbyPivot);
-  const lobbyLeaf=new T.Mesh(new T.BoxGeometry(140,230,4),materials.door);
+  const lobbyLeaf=new T.Mesh(new T.BoxGeometry(140,230,4),materials.lobbyDoor||materials.door);
   lobbyLeaf.position.set(70,115,0);lobbyPivot.add(lobbyLeaf);
   root.userData.setLobbyOpen=amount=>{lobbyPivot.rotation.y=Math.PI/2*amount;};
   root.userData.setLobbyOpen(1);
@@ -207,6 +262,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   root.userData.setGateVisible=visible=>{gate.visible=visible;};
   root.userData.setGateOpen(1);
   root.userData.car=carGroup;
+  root.userData.detail=coreDetail;
   root.userData.setShaftVisible=visible=>shaftGroups.forEach(group=>{group.visible=visible;});
   root.userData.setLiftState=state=>{
     if(carGroup)carGroup.position.y=state.height-CORE.floorHeights[3];
