@@ -7,6 +7,7 @@ import {createJourneyShadows} from './journey_shadows.js';
 import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createJourneyLighting} from './journey_lighting.js';
+import {createJourneyAudio} from './journey_audio.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
@@ -26,7 +27,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.className='journey-hud';
   hud.style.cssText='position:fixed;bottom:20px;left:12px;right:12px;z-index:45;background:#e6f0e8;color:#173c32;padding:10px;border-radius:12px';
   hud.hidden=true;
-  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button>結束</button>';
+  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button> <button data-stop>結束</button>';
   document.body.append(hud);
   const style=document.createElement('style');
   style.textContent=`
@@ -44,7 +45,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     .journey-active #showAvatarControl{display:none!important}
     @media(max-width:600px){
       .journey-hud:not([hidden]){
-        display:grid;grid-template-columns:auto auto minmax(0,1fr) minmax(0,1fr) auto;
+        display:grid;grid-template-columns:auto auto minmax(0,1fr) minmax(0,1fr) auto auto;
         gap:4px;left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));
         bottom:max(6px,env(safe-area-inset-bottom));padding:8px;border-radius:12px;
         box-shadow:0 2px 12px #0004;font-size:14px
@@ -66,7 +67,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
   `;
   document.head.append(style);
-  const [pause,stop]=hud.querySelectorAll('button'),[speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('span');
+  const pause=hud.querySelector('button'),stop=hud.querySelector('[data-stop]'),sound=hud.querySelector('[data-sound]');
+  const [speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('span');
+  const audio=createJourneyAudio();
+  function soundState(on){
+    sound.setAttribute('aria-pressed',String(on));sound.setAttribute('aria-label',on?'關閉聲音':'開啟聲音');
+    sound.textContent=on?'🔊':'🔈';
+  }
+  sound.onclick=async()=>soundState(await audio.toggle());
   const complete=document.createElement('div');
   complete.setAttribute('role','dialog');complete.setAttribute('aria-label','散步完成');
   complete.style.cssText='position:fixed;left:50%;top:25%;transform:translateX(-50%);z-index:50;background:#e6f0e8;color:#173c32;padding:20px;border-radius:12px;box-shadow:0 4px 24px #0004;text-align:center';
@@ -94,6 +102,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
+    audio.dispose();soundState(false);
     if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;}
     signals?.dispose();signals=null;
     lighting?.dispose();lighting=null;
@@ -160,6 +169,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   return {update(dt){
     if(!active)return;
     const s=journey.update(dt),[x,y,z]=s.position;
+    audio.update(s);
     map.update(s,route,transform);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const px=x-cx,pz=z-cy;
