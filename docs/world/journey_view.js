@@ -36,6 +36,21 @@ export function home4CSolids(model=MODEL){
   }
   return out;
 }
+// Furniture in the entry zone (the 玄關 and its neighbourhood) as plan boxes. They are not solids (the camera may not be pushed by
+// them, the owner may walk round them) but they hide the owner from a camera that stands behind them, so the framing code keeps
+// the sight line to the owner's head and chest clear of them instead of relying on the runtime fade alone.
+export function home4CFurniture(model=MODEL,{x0=700,z0=430}={}){
+  const out=[];
+  for(const f of model?.furniture??[]){
+    if(!(f.x>=x0&&f.y>=z0)||!(f.w>0&&f.d>0&&f.h>0))continue;
+    if(!/^(玄關|客廳掃描|書桌)/.test(f.id))continue;
+    // 「…（鞋櫃上）」 sits on top of the 鞋櫃 (105 cm).
+    const base=/鞋櫃上/.test(f.name)?105:0;
+    out.push({name:'furniture '+f.name,lo:[f.x-f.w/2,base,f.y-f.d/2],hi:[f.x+f.w/2,base+f.h,f.y+f.d/2]});
+  }
+  return out;
+}
+export const FOYER_FURNITURE=home4CFurniture();
 // Stairwell (梯間) enclosure walls, 1F-4F. The glass strips and the roof cap are not solids.
 export function stairwellSolids(){
   return stairwellEnclosure(CORE,null).filter(b=>b.kind==='wall'&&b.side!=='R').map(b=>

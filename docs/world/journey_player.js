@@ -25,7 +25,7 @@ import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
 import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,extraObstacles} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
-import {fitPartyToAspect,settleView} from './journey_aspect.js';
+import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
 import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
@@ -159,6 +159,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   access.value=preferences.access;speed.value=preferences.speed;mode.value=preferences.camera;timeOfDay.value=preferences.time;
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
+  const foyerGlide=createFoyerGlide();let foyerSegment=-1,foyerTime=0;
   let outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
@@ -540,7 +541,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const lens={aspect:camera.aspect||1,fov:camera.fov};
     if(mode.value==='follow'&&viewMode==='indoor')view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView});
     const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView});
-    if(mode.value==='follow'&&viewMode==='indoor'){const v=settleView(eased,partyPositions,{...lens,cabin:cabinView});eased.camera=v.camera;eased.target=v.target;}
+    if(mode.value==='follow'&&viewMode==='indoor'){
+      const v=settleView(eased,partyPositions,{...lens,cabin:cabinView});eased.camera=v.camera;eased.target=v.target;
+      // In the 玄關 the clear-sight camera may move a long way between two frames: glide in story time (any speed), snap on seek.
+      const jdt=s.time-foyerTime,snap=seekView||foyerSegment!==s.segment||jdt<0;
+      eased.camera=glideFoyerCamera(foyerGlide,eased.camera,jdt,{snap,engaged:inFoyer(s.position),owner:s.position,target:eased.target,fov:lens.fov,aspect:lens.aspect});
+      foyerSegment=s.segment;foyerTime=s.time;
+    }else{foyerGlide.reset();foyerSegment=-1;}
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
     const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);

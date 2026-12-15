@@ -10,7 +10,7 @@ import {createJourneyTransition} from './journey_transition.js';
 import {FADE_SOLID} from './journey_occlusion.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
-import {fitPartyToAspect,settleView,hudBottom} from './journey_aspect.js';
+import {fitPartyToAspect,settleView,hudBottom,furnitureHides,createFoyerGlide,inFoyer,glideFoyerCamera} from './journey_aspect.js';
 
 const model=JSON.parse(readFileSync(new URL('../model.json',import.meta.url)));
 const homes=['狗-1','狗-2'].map((id,i)=>{const f=model.furniture.find(x=>x.id===id);return [f?.x??770+i*65,0,f?.y??255+i*45];});
@@ -36,7 +36,7 @@ export function aspectRun(access,aspect,{fit=true}={}){
   const indoor=createIndoorDogs({plan:createCoreNav(resolveCore(model.buildingCore)).plan});
   const tr=createJourneyTransition(),stages=new Map();
   const outIdx=j.segments.findIndex(s=>s.type==='outdoor-route');
-  let prevSeg=-1;
+  let prevSeg=-1,glideSeg=-1,curSeg=-1,segT=0;const glide=createFoyerGlide();
   for(let t=0;t<=j.total;t+=DT){
     j.seek(t);const s=j.sample();
     if(s.type==='outdoor-route'){indoor.reset?.();prevSeg=-1;continue;}
@@ -53,7 +53,8 @@ export function aspectRun(access,aspect,{fit=true}={}){
     if(s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     if(fit)view=fitPartyToAspect(view,party,{aspect,fov,type:s.type,owner:s.position,cabin});
     const e=tr.update(view,{segment:s.segment,region:'indoor',dt:DT,seek:t===0});
-    if(fit){const v=settleView(e,party,{aspect,fov,cabin});e.camera=v.camera;e.target=v.target;}
+    if(fit){const v=settleView(e,party,{aspect,fov,cabin});e.camera=v.camera;e.target=v.target;
+      e.camera=glideFoyerCamera(glide,e.camera,DT,{snap:glideSeg!==s.segment,engaged:inFoyer(s.position),owner:s.position,target:e.target,fov,aspect});glideSeg=s.segment;}
     const key=`${s.segment>outIdx?'back':'out'} ${s.label} (${s.type})`;
     const st=stages.get(key)??{key,frames:0,head:0,dog:0,near:0,covered:0,notes:[]};stages.set(key,st);
     st.frames++;
@@ -64,6 +65,10 @@ export function aspectRun(access,aspect,{fit=true}={}){
     const list=solidsAround([x,y+75,z]);
     const near=list.find(w=>!/^car /.test(w.name)&&dist(e.camera,w)<60);
     if(near){st.near++;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s ${near.name} ${near.lo.map(Math.round)}|${near.hi.map(Math.round)} cam ${e.camera.map(Math.round)}`);}
+    if(s.segment!==curSeg){curSeg=s.segment;segT=t;}
+    if(st.last&&t-st.lastT<DT*1.5&&t-segT>.8&&s.position[0]<940&&inFoyer(s.position)){{const m=Math.hypot(...e.camera.map((v,i)=>v-st.last[i]));if(m>(st.step??0)){st.step=m;st.stepAt=`${t.toFixed(2)}s cam ${e.camera.map(Math.round)} owner ${s.position.map(Math.round)}`;}}}
+    st.last=e.camera.slice();st.lastT=t;
+    if(furnitureHides(e.camera,s.position)){st.furn=(st.furn??0)+1;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s furniture hides the owner cam ${e.camera.map(Math.round)} owner ${s.position.map(Math.round)}`);}
     const head=[x,y+170,z];
     const blocker=list.find(w=>!FADES(w.name)&&!solidAt(e.camera,0,[w])&&!solidAt(head,2,[w])&&firstHit(e.camera,head,6,[w])<1);
     if(blocker){st.covered++;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s covered by ${blocker.name}`);}
@@ -86,6 +91,9 @@ for(const access of ['lift','stairs'])for(const aspect of ASPECTS)
       const home=/^back (回程 \(indoor-walk\)|走樓梯 \(stairs\))/.test(st.key)?(/走樓梯/.test(st.key)?.85:.80):0;
       if(home&&dogUp<home)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< ${home*100}%)`);
       if(dog<floor)bad.push(`${st.key}: dog on screen only ${Math.round(dog*100)}% (< ${floor*100}%)`);
+      // The 鞋櫃/收納箱/鐵力士架 of the 玄關 never hide the owner (beyond a few frames of the glide between two cameras).
+      if((st.furn??0)>5)bad.push(`${st.key}: furniture hides the owner in ${st.furn} frames ${st.notes.join(' ; ')}`);
+      if((st.step??0)>170)bad.push(`${st.key}: the 玄關 camera moved ${Math.round(st.step)} cm in one frame (${st.stepAt})`);
       if(st.near>TRANSIENT)bad.push(`${st.key}: camera within 60 cm of a solid in ${st.near} frames ${st.notes.join(' ; ')}`);
       if(st.covered>TRANSIENT)bad.push(`${st.key}: head covered by a solid in ${st.covered} frames ${st.notes.join(' ; ')}`);
     }
@@ -140,4 +148,32 @@ test('onScreen uses the aspect: a point beside the view axis leaves a narrow win
   const cam=[0,100,0],tgt=[0,100,500],p=[200,100,400];
   assert.equal(onScreen(cam,tgt,p,{fov:68,aspect:1.33}),true);
   assert.equal(onScreen(cam,tgt,p,{fov:68,aspect:.46}),false);
+});
+
+import {relocateForFurniture,FOYER_GLIDE} from './journey_aspect.js';
+import {FOYER_FURNITURE,solidsAround as around4} from './journey_view.js';
+test('玄關: the old stage camera stood behind the 鞋櫃 (owner hidden); the fit moves it to a clear sight line',()=>{
+  assert.ok(FOYER_FURNITURE.some(b=>/鞋櫃$/.test(b.name))&&FOYER_FURNITURE.some(b=>/鐵力士架/.test(b.name)),'furniture read from model.json');
+  const owner=[905,0,605],old=[564,205,612];
+  assert.equal(furnitureHides(old,owner),true,'the old camera is behind the cabinet');
+  const list=around4([owner[0],75,owner[2]]);
+  for(const aspect of ASPECTS){
+    const c=relocateForFurniture(old,{owner,list,target:[owner[0],75,owner[2]],fov:68,aspect});
+    assert.equal(furnitureHides(c,owner),false,`aspect ${aspect.toFixed(2)}: ${c}`);
+    assert.ok(c[0]<=942&&c[2]>=440&&c[2]<=670,'inside the flat');
+    assert.ok(list.every(w=>boxDistance(c,w)>=60),'60 cm from walls');
+  }
+  // a camera that already sees the owner is left alone
+  // away from the furniture nothing moves
+  const far=[600,0,300],cam=[400,200,300];assert.deepEqual(relocateForFurniture(cam,{owner:far,list,target:far,fov:68,aspect:1}),cam);
+});
+test('玄關: the glide limits the camera step in story time and snaps on request',()=>{
+  const g=createFoyerGlide();
+  assert.deepEqual(g.step([0,0,0],.1,{engaged:true}),[0,0,0]);
+  const a=g.step([1000,0,0],.1,{engaged:true});
+  assert.ok(Math.abs(a[0]-FOYER_GLIDE*.1)<1e-6,'moves rate*dt');
+  // 20x: one frame is 20 times as long in story time, so it moves 20 times as far
+  const b=g.step([1000,0,0],2,{engaged:true});assert.equal(b[0],1000);
+  assert.deepEqual(g.step([5000,0,0],.1,{snap:true,engaged:true}),[5000,0,0]);
+  assert.deepEqual(g.step([-9000,0,0],.1,{engaged:false}),[-9000,0,0],'released at once outside the 玄關');
 });
