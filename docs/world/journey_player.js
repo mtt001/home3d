@@ -8,6 +8,7 @@ import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
+import {readJourneyPreferences,writeJourneyPreferences} from './journey_preferences.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
@@ -88,14 +89,17 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const pause=hud.querySelector('button'),stop=hud.querySelector('[data-stop]'),sound=hud.querySelector('[data-sound]');
   const [speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('span');
   const audio=createJourneyAudio();
+  let preferences=readJourneyPreferences();
+  const remember=patch=>{preferences=writeJourneyPreferences({...preferences,...patch});};
   const hint=document.createElement('div');
   hint.setAttribute('role','status');hint.setAttribute('aria-live','polite');hint.hidden=true;
   hint.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:46;background:#173c32e8;color:white;padding:9px 16px;border-radius:12px;pointer-events:none;text-align:center';
   document.body.append(hint);
   let landmarks=null;
-  function soundState(on){
+  function soundState(on,persist=true){
     sound.setAttribute('aria-pressed',String(on));sound.setAttribute('aria-label',on?'關閉聲音':'開啟聲音');
     sound.textContent=on?'🔊':'🔈';
+    if(persist)remember({sound:on});
   }
   sound.onclick=async()=>soundState(await audio.toggle());
   const complete=document.createElement('div');
@@ -116,6 +120,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const stage=document.getElementById('stage');
   let stageHome=null;
   const timeOfDay=hud.querySelector('[aria-label="時間"]');
+  access.value=preferences.access;speed.value=preferences.speed;mode.value=preferences.camera;timeOfDay.value=preferences.time;
+  routes.onchange=()=>remember({route:routes.value});
+  access.onchange=()=>remember({access:access.value});
   let data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
@@ -124,12 +131,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     landmarks=createLandmarkHints(landmarkSites(w));
     data=prepareJourneyRoutes(w);
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
+    routes.value=preferences.route;
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
     homePerformance.setJourney(null);
     tileLease?.release();tileLease=null;
-    audio.dispose();soundState(false);
+    audio.dispose();soundState(false,false);
     landmarks?.reset();hint.hidden=true;hint.textContent='';
     if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;}
     signals?.dispose();signals=null;
@@ -154,6 +162,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   start.onclick=async()=>{
     if(!data||starting||active)return;
     starting=true;
+    remember({route:routes.value,access:access.value});
+    // Request audio during the 出發 gesture, before asynchronous loading.
+    const soundStart=preferences.sound?audio.toggle():Promise.resolve(false);
     const snapshot={p:camera.position.clone(),t:controls.target.clone(),fov:camera.fov,
       zoom:camera.zoom,controlsEnabled:controls.enabled,worldEnabled:worldEnabled()};
     loadController=new AbortController();const {signal}=loadController;
@@ -170,6 +181,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       tileLease=await world.preloadJourney({signal,onProgress:progress});
       if(signal.aborted){tileLease.release();tileLease=null;throw new DOMException('Aborted','AbortError');}
     }catch(error){
+      await soundStart;audio.dispose();soundState(false,false);
       if(!snapshot.worldEnabled)await world.setEnabled(false);
       if(!signal.aborted){
         loadNotice.textContent='戶外資料載入失敗，請再試一次。';loadNotice.hidden=false;
@@ -178,6 +190,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }finally{
       starting=false;loading.hidden=true;start.disabled=false;loadController=null;
     }
+    soundState(await soundStart,false);
     const w=world.world;if(!w)return;
     const tr=w.context.transform;transform=tr;
     route=withSidewalkPath(data[Number(routes.value)],Number(routes.value),w.context);
@@ -185,7 +198,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       ...journeyCoordinates(tr,cx,cy),ground:createJourneyGround(w.context.data,w.context.ground)});
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
-    timeOfDay.value='morning';
+    lighting.setTime(timeOfDay.value);
     if(!party){
       party=new T.Group();scene.add(party);
       avatar=createAvatar({THREE:T,scene:party,M:model});avatar.load().catch(console.error);
@@ -213,8 +226,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   home.onclick=stopJourney;
   again.onclick=()=>{complete.hidden=true;landmarks?.reset();journey.seek(0);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';};
   slider.oninput=()=>journey?.seek(Number(slider.value)/1000*journey.total);
-  speed.onchange=()=>journey?.setSpeed(speed.value);
-  timeOfDay.onchange=()=>{shadows.stop();lighting?.setTime(timeOfDay.value);};
+  speed.onchange=()=>{remember({speed:speed.value});journey?.setSpeed(speed.value);};
+  mode.onchange=()=>remember({camera:mode.value});
+  timeOfDay.onchange=()=>{remember({time:timeOfDay.value});shadows.stop();lighting?.setTime(timeOfDay.value);};
   return {update(dt){
     if(!active)return;
     const s=journey.update(dt),[x,y,z]=s.position;
