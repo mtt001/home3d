@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {gridHeight,routeProfile,mapProjection} from '../docs/walk3d/terrain_minimap.js';
+import {gridHeight,routeProfile,mapProjection,terrariumHeight,gridLatLon,routeHeading,validateTerrariumGrid} from '../docs/walk3d/terrain_minimap.js';
 const w=JSON.parse(readFileSync(new URL('../docs/walk3d/world.json',import.meta.url)));
 test('triangle interpolation follows terrain mesh and clamps edges',()=>{
   const g={nx:2,nz:2,x0:0,z0:0,step:1,h:[0,10,20,80]};
@@ -34,4 +34,42 @@ test('summit coordinate samples close to the stored DEM height',()=>{
   const peak=w.poi.find(p=>p.n==='白鷺鷥山');
   assert.ok(peak&&peak.k==='peak');
   assert.ok(Math.abs(gridHeight(w.grid,...peak.p)-peak.e)<5);
+});
+
+test('Terrarium decoding interpolates global z15 pixels',()=>{
+  const size=256*2**15,lon=360*(size/2+.5)/size-180;
+  const h=terrariumHeight(0,lon,(x,y)=>[128,40+(x>size/2?4:0),128]);
+  assert.ok(Math.abs(h-42.5)<1e-6);
+});
+test('world coordinates map back to the summit location',()=>{
+  const peak=w.poi.find(p=>p.n==='白鷺鷥山');
+  const [lat,lon]=gridLatLon(w.origin,...peak.p);
+  assert.ok(Math.abs(lat-25.0784255)<1e-7);
+  assert.ok(Math.abs(lon-121.6040929)<1e-7);
+  assert.ok(Math.abs(gridHeight(w.grid,...peak.p)-127.72375)<1e-6);
+});
+test('heading follows distance on the return leg and skips duplicate points',()=>{
+  const r={p:[[0,0],[0,0],[10,0],[10,0],[0,0]]};
+  const profile=routeProfile(r,{nx:2,nz:2,x0:0,z0:0,step:10,h:[0,0,0,0]});
+  assert.equal(routeHeading(r.p,profile,0),0);
+  assert.equal(Math.abs(routeHeading(r.p,profile,15)),Math.PI);
+  assert.equal(Math.abs(routeHeading(r.p,profile,20)),Math.PI);
+});
+test('all route projections fit the map without axis distortion',()=>{
+  for(const r of w.routes){
+    const project=mapProjection(r.p,480,336,24);
+    for(const p of r.p){
+      const [x,y]=project(p);
+      assert.ok(x>=24-1e-8&&x<=456+1e-8&&y>=24-1e-8&&y<=312+1e-8);
+    }
+  }
+});
+
+test('offline validation counts errors and rejects missing pixels',()=>{
+  const world={origin:{lat:0,lon:0},grid:{nx:2,nz:2,x0:0,z0:0,step:8,h:[42.5,42.5,42.5,43]}};
+  const result=validateTerrariumGrid(world,()=>[128,42,128]);
+  assert.equal(result.samples,4);
+  assert.equal(result.failures,1);
+  assert.equal(result.maxError,.5);
+  assert.throws(()=>validateTerrariumGrid(world,()=>{throw Error('missing tile');}),/missing tile/);
 });
