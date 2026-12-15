@@ -202,7 +202,7 @@ export function fitPartyToAspect(view,party,{aspect=1,fov=68,type='',owner=party
   const hips=type==='leash-attach'||type==='leash-release';
   base=relocateForFurniture(base,{owner,list,target:view.target,fov,aspect,hips,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
   if(isLiftStage(type)||type==='leash-attach')base=relocateForLiftDogs(base,{owner,list,target:view.target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
-  if(!homeward&&inLobbyWalk(owner,type))base=capPitch(base,{owner,list,target:view.target,fov,aspect});
+  if(inLobbyWalk(owner,type))base=capPitch(base,{owner,list,target:view.target,fov,aspect});
   const dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]);
   // The journey panel hides the bottom of the window: the head must be above it, a dog only inside the window.
   const inFrame=(camera,p,hud=0)=>onScreen(camera,view.target,p,{fov,aspect,margin:.92,hud});
@@ -256,7 +256,7 @@ export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null,
   let camera=pushClear(crossesSlide(view.camera,desired?.camera)?desired.camera:view.camera,list),target=view.target;
   camera=relocateForFurniture(camera,{owner,list,target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
   if(isLiftStage(type)||type==='leash-attach')camera=relocateForLiftDogs(camera,{owner,list,target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
-  if(!homeward&&inLobbyWalk(owner,type))camera=capPitch(camera,{owner,list,target,fov,aspect});
+  if(inLobbyWalk(owner,type))camera=capPitch(camera,{owner,list,target,fov,aspect});
   const hidden=c=>list.some(s=>!fades(s.name)&&firstHit(c,head,6,[s])<1)||furnitureHides(c,owner);
   if(hidden(camera)){
     // A wall slipped between lens and head while the camera was gliding: slide the lens towards the head until it is clear.

@@ -267,7 +267,7 @@ test('1F lobby walk out: the lens is not (near) top-down for most of the walk',(
     const f=trace.filter(r=>r.label==='走到大門'&&r.type==='indoor-walk'&&Math.abs(r.own[1]+1020)<5);
     const pitch=r=>Math.atan2(r.cam[1]-r.tgt[1],Math.hypot(r.cam[0]-r.tgt[0],r.cam[2]-r.tgt[2]))*180/Math.PI;
     const ps=f.map(pitch).sort((a,b)=>a-b);
-    assert.ok(f.length>300);
+    assert.ok(f.length>150);
     assert.ok(ps[Math.floor(ps.length*.9)]<=50,`aspect ${aspect.toFixed(2)}: 90th percentile pitch ${ps[Math.floor(ps.length*.9)].toFixed(0)} deg`);
   }
 });
@@ -329,3 +329,39 @@ for(const access of ['lift','stairs'])for(const aspect of [1376/1032,1024/768,80
     for(const r of trace.filter(r=>r.label==='玄關扣牽繩'))
       for(const d of r.dogs)assert.ok(Math.hypot(d[0]-r.own[0],d[2]-r.own[2])<=80,`dog ${Math.round(Math.hypot(d[0]-r.own[0],d[2]-r.own[2]))} cm from the owner at ${r.t.toFixed(2)}s`);
   });
+
+// The 1F way between the street door and the lift used to run through the 管理室 and the 茶水間 (x 883 and 995: no door on that line),
+// so the camera crossed the 管理室 north wall (z 55..70) and flipped sides, 7 jumps in the return walk. The route now follows
+// the 門廳/梯廳 strip itself (x 945..1157), which has no walls across it.
+import {groundCoreRoute} from './journey_core_route.js';
+import {plan1FSolids,CORE as CORE_DATA} from '../building_core.js';
+test('1F lobby route: the walk to the lift crosses no wall of the 1F plan',()=>{
+  const F1=CORE_DATA.floorHeights[0],rooms=plan1FSolids().filter(r=>r.h1-r.h0>150&&r.kind==='wall');
+  for(const access of ['lift','stairs']){
+    const route=groundCoreRoute(access).filter(p=>Math.abs(p[1]-F1)<5);
+    assert.ok(route.length>=3,access);
+    for(let i=1;i<route.length;i++)for(let k=0;k<=40;k++){
+      const x=route[i-1][0]+(route[i][0]-route[i-1][0])*k/40,z=route[i-1][2]+(route[i][2]-route[i-1][2])*k/40;
+      const hit=rooms.find(r=>x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1);
+      assert.ok(!hit,`${access}: ${Math.round(x)},${Math.round(z)} is inside a 1F wall ${JSON.stringify(hit)}`);
+    }
+  }
+});
+test('return walk across the 1F lobby: at most 3 camera jumps at 1376, dogs above the panel in 80% of the frames',()=>{
+  const trace=[];const run=aspectRun('lift',1376/1032,{trace});
+  const walk=trace.filter(r=>r.label==='回程'&&r.type==='indoor-walk'&&Math.abs(r.own[1]+1020)<5&&r.t>45);
+  assert.ok(walk.length>100);
+  let jumps=0;for(let i=1;i<walk.length;i++)if(Math.hypot(...walk[i].cam.map((v,k)=>v-walk[i-1].cam[k]))>60)jumps++;
+  assert.ok(jumps<=3,`${jumps} jumps`);
+  const st=run.find(s=>/^back 回程 \(indoor-walk\)/.test(s.key));
+  assert.ok(st&&st.dogHud/st.frames>=.8,`dogs above the panel ${st&&Math.round(100*st.dogHud/st.frames)}%`);
+});
+test('return walk across the 1F lobby: the lens is no longer near top-down either (median pitch <= 35; the first 3 s stand against the north wall)',()=>{
+  for(const aspect of [1376/1032,1024/768,800/1050]){
+    const trace=[];aspectRun('lift',aspect,{trace});
+    const f=trace.filter(r=>r.label==='回程'&&r.type==='indoor-walk'&&Math.abs(r.own[1]+1020)<5&&r.t>45);
+    const ps=f.map(r=>Math.atan2(r.cam[1]-r.tgt[1],Math.hypot(r.cam[0]-r.tgt[0],r.cam[2]-r.tgt[2]))*180/Math.PI).sort((a,b)=>a-b);
+    assert.ok(f.length>100);
+    assert.ok(ps[Math.floor(ps.length*.5)]<=35,`aspect ${aspect.toFixed(2)}: median pitch ${ps[Math.floor(ps.length*.5)].toFixed(0)} deg`);
+  }
+});
