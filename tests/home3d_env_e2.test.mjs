@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import {loadStreamWorld} from '../docs/walk3d/world-stream-loader.js';
 import {isHomeBuilding,buildingsLayer} from '../docs/world/layers/buildings.js';
 import {treesLayer} from '../docs/world/layers/trees.js';
@@ -55,4 +56,10 @@ test('water levels flatten the DEM without mutating the source',()=>{
   assert.equal(waterLevel(data.water.find(w=>w.n==='大湖')),15.6);
   for(const w of data.water)assert.ok(Number.isFinite(waterLevel(w)));
   assert.equal(waterLayer().region({data}).length,data.water.length);
+});
+
+test('walking entry parses as an ES module',()=>{
+  const source=readFileSync(new URL('../docs/walk3d/walk3d.js',import.meta.url),'utf8');
+  const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:source,encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
 });

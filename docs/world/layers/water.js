@@ -48,7 +48,7 @@ export function waterLayer() {
       const material=new T.MeshPhongMaterial({
         color:w.n.includes('游泳池')?0x41d7e9:0x368ea5,
         polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
-        shininess:72,specular:0x97d4d9,side:T.DoubleSide
+        shininess:72,specular:0x183338,side:T.DoubleSide
       });
       const mesh=new T.Mesh(geometry,material);
       mesh.position.y=waterLevel(w);
