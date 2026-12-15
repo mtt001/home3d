@@ -44,7 +44,16 @@ function boxOf(p,pad=0){
 }
 function nearBox([x,z],[a,b,c,d]){return x>=a&&x<=c&&z>=b&&z<=d;}
 
+// The tower, extended 4F units, courtyard and access lanes share this plan envelope.
+export function homeEnvelope(data){
+  const footprint=data.buildings.find(b=>b.p?.[0]?.[0]===-4.8&&b.p?.[0]?.[1]===5.8)?.p;
+  if(!footprint)return null;
+  const [l,t,r,b]=boxOf(footprint),ax=(l+r)/2,az=(t+b)/2;
+  return [ax-1-10.21-3,az-13.5-7.55-3,ax+25.5-10.21+3,az+17.5-7.55+3];
+}
+
 export function groundCover(data){
+  const home=homeEnvelope(data);
   const polygons=[...data.buildings,...data.water].map(o=>({p:o.p,box:boxOf(o.p,1)}));
   const lines=[...data.roads.map(r=>({p:r.p,r:r.w/2+.45})),
     ...data.routes.map(r=>({p:r.p,r:1.8})),...(data.sidewalks??[]).map(r=>({p:r.p,r:r.w/2+.2}))]
@@ -63,6 +72,7 @@ export function groundCover(data){
   for(const o of polygons){o.polygon=true;index(o,o.box);}
   for(const o of lines)index(o,o.box);
   function clear(p){
+    if(home&&nearBox(p,home))return false;
     const local=cells.get(Math.floor(p[0]/size)+','+Math.floor(p[1]/size))??[];
     return !local.some(o=>nearBox(p,o.box)&&(o.polygon?
       (inPolygon(p,o.p)||polygonDistance(p,o.p)<1):segmentDistance(p,o.a,o.b)<o.r));
@@ -70,6 +80,9 @@ export function groundCover(data){
   const result=[],seen=new Set();
   function add(p,kind){
     const key=p.map(v=>Math.round(v/1.5)).join(',');
+    // Keep ground cover local to the home and lake.
+    if(!home||Math.hypot(p[0]-(home[0]+home[2])/2,p[1]-(home[1]+home[3])/2)>180 &&
+      Math.hypot(p[0]+65,p[1]+815)>160)return;
     if(seen.has(key)||!clear(p))return;
     seen.add(key);
     result.push({p,kind,seed:randomAt(...p,47)});

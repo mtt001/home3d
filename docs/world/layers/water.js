@@ -22,14 +22,22 @@ export function shoreField(T,poly,size=96){
   return {texture,box};
 }
 export function duckSpots(poly,bridge){
-  const [l,t,r,b]=bounds(poly),spots=[];
-  for(let z=t+8;z<b;z+=9)for(let x=l+8;x<r;x+=9){
+  const [l,t,r,b]=bounds(poly),spots=[],candidates=[];
+  for(let z=t+6;z<b;z+=4)for(let x=l+6;x<r;x+=4){
     const p=[x,z];
     if(!inPolygon(p,poly)||polygonDistance(p,poly)<9||
       (bridge&&segmentDistance(p,...bridge)<12))continue;
-    if(spots.some(q=>Math.hypot(q[0]-x,q[1]-z)<14))continue;
+    candidates.push(p);
+  }
+  if(bridge){
+    const mid=[(bridge[0][0]+bridge[1][0])/2,(bridge[0][1]+bridge[1][1])/2];
+    const score=p=>Math.abs(Math.hypot(p[0]-mid[0],p[1]-mid[1])-20);
+    candidates.sort((a,b)=>score(a)-score(b));
+  }
+  for(const p of candidates){
+    if(spots.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<9))continue;
     spots.push(p);
-    if(spots.length===3)return spots;
+    if(spots.length===3)break;
   }
   return spots;
 }
@@ -57,7 +65,10 @@ function lakeMaterial(T,poly){
       .replace('#include <color_fragment>',`#include <color_fragment>
         vec2 shoreUV = (vLakeXZ-lakeBox.xy)/lakeBox.zw;
         float depth = texture2D(lakeShore,shoreUV).r;
-        diffuseColor.rgb = mix(shallowColor,diffuseColor.rgb,smoothstep(0.0,0.8,depth));`)
+        diffuseColor.rgb = mix(shallowColor,diffuseColor.rgb,smoothstep(0.0,0.8,depth));
+        float shimmer = sin(vLakeXZ.x*2.1+vLakeXZ.y*3.4+lakeTime*0.7)
+          * sin(vLakeXZ.y*1.6-vLakeXZ.x*0.5-lakeTime*0.45);
+        diffuseColor.rgb += vec3(0.045,0.065,0.065)*smoothstep(0.72,1.0,shimmer);`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         float waveA = sin(vLakeXZ.x*1.9+vLakeXZ.y*0.8+lakeTime*0.8);
         float waveB = sin(vLakeXZ.y*2.7-vLakeXZ.x*0.6-lakeTime*0.6);
@@ -107,7 +118,8 @@ export function waterLayer(){
           spots.forEach(([x,z],i)=>{
             const a=time*.08+i*2.1;
             dummy.position.set(x+Math.cos(a)*2,waterLevel(w)+.015,z+Math.sin(a)*2);
-            dummy.rotation.y=-a;dummy.updateMatrix();ducks.setMatrixAt(i,dummy.matrix);
+            // Local +Z is the bill direction, tangent to the swimming circle.
+            dummy.rotation.y=Math.atan2(-Math.sin(a),Math.cos(a));dummy.updateMatrix();ducks.setMatrixAt(i,dummy.matrix);
           });
           ducks.instanceMatrix.needsUpdate=true;
         }

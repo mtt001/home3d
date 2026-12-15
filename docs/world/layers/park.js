@@ -575,7 +575,13 @@ export function parkLayer(){
       return tile;
     });
     const cover=groundCover(context.data);
-    if(cover.length)tiles.push({key:'ground-cover',cover,bounds:bounds(cover.map(o=>o.p))});
+    const coverTiles=new Map();
+    for(const o of cover){
+      const key='cover:'+Math.floor(o.p[0]/250)+','+Math.floor(o.p[1]/250);
+      if(!coverTiles.has(key))coverTiles.set(key,[]);
+      coverTiles.get(key).push(o);
+    }
+    for(const [key,cover] of coverTiles)tiles.push({key,cover,bounds:bounds(cover.map(o=>o.p))});
     return tiles;
   }
   return {

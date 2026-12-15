@@ -65,9 +65,26 @@ test('r160 instancing, lake shader uniforms, animation and disposal',async t=>{
   }
   layer.dispose(group);assert.equal(disposed,4);
   const tree=treesLayer(),context={THREE:T,data,ground:()=>0,
-    loadTile:async()=>({trees:[[0,0,0,1],[10,0,1,1]]})};
+    loadTile:async()=>({trees:[[100,100,0,1],[110,100,1,1]]})};
   const part=tree.build(context,{key:'test',bounds:[-20,-20,20,20]});
   await new Promise(resolve=>setTimeout(resolve,0));
   assert.ok(part.children.length);
   tree.dispose(part);assert.equal(part.children.length,0);
+});
+
+test('mountain DEM selects unflowered crowns or bamboo and street trees clear the home',async()=>{
+  const {roadsideTrees}=await import('./layers/trees.js');
+  const {homeEnvelope}=await import('./layers/vegetation.js');
+  assert.ok([3,4].includes(treeForm(data,-10,-515,0)));
+  assert.equal(treeForm(data,0,0,4),0);
+  const home=homeEnvelope(data),trees=roadsideTrees(data);
+  assert.ok(trees.length>0);
+  assert.ok(trees.some(p=>p[2]===4)&&trees.some(p=>p[2]===5));
+  for(const [x,z,type,s] of trees){
+    assert.ok(x<home[0]||x>home[2]||z<home[1]||z>home[3]);
+    assert.ok(s>=.95&&s<=1.25);
+    for(const b of data.buildings)assert.ok(!inPolygon([x,z],b.p)&&polygonDistance([x,z],b.p)>=3);
+  }
+  for(const {p:[x,z]} of cover)
+    assert.ok(x<home[0]||x>home[2]||z<home[1]||z>home[3]);
 });
