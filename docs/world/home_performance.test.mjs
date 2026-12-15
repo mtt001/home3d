@@ -69,3 +69,38 @@ test('outdoor journey batches the yard but keeps the gate leaf apart',{skip},()=
   assert.equal(leafDrawn,6);
   perf.setJourney(null);
 });
+
+function nestedSetup(){
+  const scene=new T.Scene();
+  const furniture=new T.Group(),open=new T.Group(),lower=new T.Group();
+  scene.add(furniture,open,lower);
+  const frames=new T.Group();open.add(frames);                       // static nested group
+  for(let i=0;i<20;i++)box(i*3,0,0,colors[i%5],frames);
+  const door=new T.Group();door.userData.doorName='door';open.add(door);
+  for(let i=0;i<8;i++)box(i*3,0,40,colors[i%5],door);              // door leaf
+  const glass=new T.Group();open.add(glass);
+  for(let i=0;i<12;i++){
+    const m=new T.Mesh(new T.BoxGeometry(5,5,5),new T.MeshLambertMaterial({color:colors[i%5],transparent:true,opacity:i%2?.3:.5,depthWrite:false}));
+    m.position.set(i*6,0,80);m.updateMatrix();glass.add(m);
+  }
+  const perf=createHomePerformance({THREE:T,scene,homeObjects:[furniture],openRoot:open,lowerFloors:lower,furnitureRoot:furniture});
+  const drawn=()=>{let n=0;scene.traverse(o=>{if(!o.isMesh)return;for(let p=o;p;p=p.parent)if(!p.visible)return;n++;});return n;};
+  return {perf,drawn,door};
+}
+
+test('overview merges nested groups, door leaves and translucent panes per opacity',{skip},()=>{
+  const {perf,drawn}=nestedSetup();
+  assert.equal(drawn(),40);
+  perf.setWorld(true);
+  assert.ok(drawn()<=3,'budget: <=3 draws (opaque + 2 opacities), got '+drawn());
+});
+
+test('a walk restores door leaves and nested groups as separate meshes',{skip},()=>{
+  const {perf,drawn,door}=nestedSetup();
+  perf.setWorld(true);perf.setJourney('indoor');
+  let leaves=0;door.traverse(o=>{if(o.isMesh&&o.visible)leaves++;});
+  assert.equal(leaves,8,'door leaf pieces stay movable during a walk');
+  assert.ok(drawn()>=8);
+  perf.setJourney(null);
+  assert.ok(drawn()<=3);
+});

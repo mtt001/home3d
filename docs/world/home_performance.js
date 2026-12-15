@@ -10,11 +10,11 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     sharedMaterials.clear();
   }
   function materialKey(m){
-    if(!m||m.type!=='MeshLambertMaterial'||m.transparent||m.vertexColors||m.wireframe||
+    if(!m||m.type!=='MeshLambertMaterial'||m.vertexColors||m.wireframe||
       m.map||m.alphaMap||m.aoMap||m.lightMap||m.envMap||m.bumpMap||m.normalMap||
       m.displacementMap||m.emissiveMap||m.clippingPlanes||m.alphaTest||
       m.onBeforeCompile!==T.Material.prototype.onBeforeCompile)return null;
-    return [m.emissive.getHex(),m.emissiveIntensity,m.side,m.flatShading,
+    return [m.transparent,m.transparent?m.opacity:1,m.emissive.getHex(),m.emissiveIntensity,m.side,m.flatShading,
       m.depthTest,m.depthWrite,m.fog,m.toneMapped,m.polygonOffset,m.polygonOffsetFactor,
       m.polygonOffsetUnits,m.shadowSide,m.blending].join('/');
   }
@@ -34,6 +34,11 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     if(!worldEnabled||(!siteOnly&&(journey==='outdoor'||(!journey&&editing===2))))return;
     scene.updateMatrixWorld(true);
     const groups=new Map(),owners=new WeakMap(),inverse=new T.Matrix4().copy(scene.matrixWorld).invert();
+    // The default overview (no journey, not editing) also merges the static
+    // sub-groups of the fixed shell and the yard, door leaves and gate leaves
+    // included: nothing moves them until a walk starts, and every walk or UI
+    // event restores the editable meshes first (setJourney, beginEdit).
+    const deep=!siteOnly&&!journey;
     function visit(o,owner=null,furniture=false){
       if(!o.visible||o.userData?.isDog)return;
       if(o.isMesh&&!o.children.length&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!Array.isArray(o.material)&&
@@ -41,7 +46,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
         const key=materialKey(o.material),g=o.geometry;
         if(key&&g?.attributes.position&&g.drawRange.start===0&&g.drawRange.count===Infinity){
           const e=o.matrixWorld.elements,tile=[12,14].map(i=>Math.floor(e[i]/1000)).join(',');
-          const id=[tile,key,!!o.castShadow,!!o.receiveShadow,owner?.uuid??'',furniture?'f':'s'].join('|');
+          const id=[tile,key,o.renderOrder,!!o.castShadow,!!o.receiveShadow,owner?.uuid??'',furniture?'f':'s'].join('|');
           if(!groups.has(id))groups.set(id,[]);
           groups.get(id).push(o);
           if(owner)owners.set(o,owner);
@@ -58,11 +63,13 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     // garden, trees and other moving groups remain separate.
     for(const object of openRoot.children){
       if(object.isMesh&&!object.children.length){if(!siteOnly)visit(object);}
+      else if(deep&&object.visible&&object.name!=='Site · shared plan coordinates')visit(object);
       else if(object.name==='Site · shared plan coordinates'&&object.visible){
         // The yard's fixed pieces are direct children; the office gate keeps
         // its swinging leaves (inside pivots) apart from its fixed frame.
         for(const part of object.children){
-          if(part.isMesh&&!part.children.length)visit(part);
+          if(deep)visit(part);
+          else if(part.isMesh&&!part.children.length)visit(part);
           else if(part.userData?.setGateOpen)
             for(const fixed of part.children)if(fixed.isMesh&&!fixed.children.length)visit(fixed);
         }
@@ -95,7 +102,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
       geometry.setAttribute('color',new T.BufferAttribute(col,3));
       geometry.computeBoundingSphere();
       const first=meshes[0],mesh=new T.Mesh(geometry,sharedMaterial(materialKey(first.material),first.material));
-      mesh.userData.furniture=gid.endsWith('|f');mesh.userData.members=meshes;
+      mesh.renderOrder=first.renderOrder;mesh.userData.furniture=gid.endsWith('|f');mesh.userData.members=meshes;
       mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;
       mesh.userData.journeyOwner=owners.get(first)??null;
       batches.add(mesh);
