@@ -2,9 +2,18 @@
 // stairwell, 1F lobby, 管理室, courtyard, gate). Every stage camera is placed for a landscape window; here the real
 // lens (vertical fov + window aspect) decides how far back the camera must stand so the owner's head and the dogs
 // are in frame, and the camera is kept CLEARANCE cm away from every solid and with a free sight line to the head.
-import {solidsAround,solidAt,firstHit,FOYER_FURNITURE} from './journey_view.js';
+import {solidsAround,solidAt,firstHit,FOYER_FURNITURE,CAMERA_FURNITURE,SLIDING_DOORS} from './journey_view.js';
 import {FADE_SOLID,segmentHitsBox} from './journey_occlusion.js';
 
+// Registered solids around a point plus the sliding doors (lens-only walls).
+// Tall furniture (the 內建櫃 with its lattice and frosted doors, 冰箱, 鐵力士架) is a wall for the lens too: a camera inside or hard
+// against it films the cabinet's frames, not the owner.
+const TALL=CAMERA_FURNITURE.filter(b=>b.hi[1]>=150);
+const camSolidsRaw=p=>[...solidsAround(p),...SLIDING_DOORS.filter(d=>p[0]>d.lo[0]-450&&p[0]<d.hi[0]+450&&Math.abs(p[2]-d.lo[2])<450),
+  ...TALL.filter(b=>p[0]>b.lo[0]-450&&p[0]<b.hi[0]+450&&p[2]>b.lo[2]-450&&p[2]<b.hi[2]+450)];
+// One-entry cache (the framing asks three times per frame for the same owner).
+let camKey='',camList=null;
+const camSolids=p=>{const k=Math.round(p[0]/10)+','+Math.round(p[1]/10)+','+Math.round(p[2]/10);if(k!==camKey){camKey=k;camList=camSolidsRaw(p);}return camList;};
 export const CLEARANCE=63,HEAD=170,MAX_PULL=220,STEP=10;
 const fades=n=>FADE_SOLID.test(n)||/^stairwell wall/.test(n);
 export function boxDistance(c,s){return Math.hypot(...[0,1,2].map(i=>Math.max(s.lo[i]-c[i],0,c[i]-s.hi[i])));}
@@ -24,42 +33,56 @@ export function onScreen(camera,target,p,{fov=68,aspect=1,margin=1,hud=0}={}){
 // Furniture between the lens and the owner's head or chest (the 鞋櫃, 白色收納箱 and 鐵力士架 of the 玄關). The runtime fade
 // takes a moment (it samples every 80 ms of real time, and at 20x a whole stage lasts a tenth of a second) and a faded cabinet
 // is still a grey ghost in front of the owner, so the framing keeps a clear line instead of relying on it.
-export const LEAD_MARGIN=30;
+export const LEAD_MARGIN=30,FURNITURE_CLEARANCE=55;
+// Only the 玄關 end of the flat has furniture that can stand between the camera and the owner; elsewhere nothing changes.
+export const inEntryZone=([x,,z])=>x>=820&&x<=960&&z>=470&&z<=700;
 export function furnitureHides(camera,owner,boxes=FOYER_FURNITURE,margin=3){
-  if(!owner)return false;
-  const near=boxes.filter(b=>Math.abs((b.lo[0]+b.hi[0])/2-owner[0])<260&&Math.abs((b.lo[2]+b.hi[2])/2-owner[2])<260);
-  if(!near.length)return false;
-  return [HEAD,110,60].some(h=>near.some(b=>segmentHitsBox(camera,[owner[0],owner[1]+h,owner[2]],b,2,24,margin)));
+  if(!owner||!inEntryZone(owner))return false;
+  // head and chest (the torso) must stay visible
+  for(const b of boxes){
+    if(Math.abs((b.lo[0]+b.hi[0])/2-owner[0])>260||Math.abs((b.lo[2]+b.hi[2])/2-owner[2])>260)continue;
+    if(segmentHitsBox(camera,[owner[0],owner[1]+HEAD,owner[2]],b,2,24,margin)||
+       segmentHitsBox(camera,[owner[0],owner[1]+110,owner[2]],b,2,24,margin))return true;
+  }
+  return false;
 }
-// Nearest camera (to `camera`) with a free sight line to the owner, clear of every solid and with the head in frame.
-// Candidate offsets from the stage camera, nearest first (built once: the search runs every frame while the sight line is blocked).
+// Candidate offsets from the stage camera, nearest first (built once). The search is capped: it runs only while the sight line
+// is blocked and reuses the previous pick while that is still good, so the average per-frame cost stays tiny.
 const OFFSETS=(()=>{
   const list=[];
   for(let dx=-330;dx<=330;dx+=20)for(let dz=-240;dz<=240;dz+=20)for(const dy of [0,40,-30])list.push([dx,dy,dz]);
-  return list.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));
+  return list.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b)).slice(0,2600);
 })();
+// Standing furniture of the whole flat a lens must keep clear of (a camera 15 cm from the 內建櫃 films a wall of lattice).
+const clearOfFurniture=c=>CAMERA_FURNITURE.every(b=>boxDistance(c,b)>=FURNITURE_CLEARANCE);
+let lastPick=null,searchStats={calls:0,scans:0,reused:0};
+export const relocationStats=()=>searchStats;
+export function resetRelocation(){lastPick=null;}
 export function relocateForFurniture(camera,{owner,list,target,fov,aspect,boxes=FOYER_FURNITURE,dogs=[]}){
+  searchStats.calls++;
   // Act a little before the cabinet edge really crosses the line (margin), so the move is a glide and not a cut.
-  if(!furnitureHides(camera,owner,boxes,LEAD_MARGIN))return camera;
-  const head=[owner[0],owner[1]+HEAD,owner[2]],hud=hudBottom(aspect);
+  if(!furnitureHides(camera,owner,boxes,LEAD_MARGIN)){lastPick=null;return camera;}
+  const head=[owner[0],owner[1]+HEAD,owner[2]],hud=hudBottom(aspect),t=[owner[0],owner[1]+75,owner[2]];
+  const good=(c,margin,needDog)=>{
+    const d=Math.hypot(c[0]-owner[0],c[2]-owner[2]);
+    // Inside the flat (west of the front wall) and at a sensible distance and height.
+    if(d<100||d>520||c[1]>262||c[1]<150||c[0]>942||c[2]<440||c[2]>670)return false;
+    if(furnitureHides(c,owner,boxes,margin))return false;
+    if(!clearOfFurniture(c))return false;
+    if(solidAt(c,0,list)||list.some(s=>boxDistance(c,s)<CLEARANCE-1))return false;
+    // A fading wall may stand between: the owner is then only seen through the fade, so prefer a plainly clear line.
+    if(list.some(s=>firstHit(c,head,6,[s])<1))return false;
+    if(!onScreen(c,t,head,{fov,aspect,margin:.92,hud}))return false;
+    if(needDog&&!dogs.some(d=>onScreen(c,t,d,{fov,aspect,margin:.92,hud})))return false;
+    return true;
+  };
+  // The previous pick, while it still sees the owner and is not far from the stage camera: no new search, and a steady lens.
+  if(lastPick&&Math.hypot(lastPick[0]-camera[0],lastPick[2]-camera[2])<420&&good(lastPick,3,false)){searchStats.reused++;return lastPick;}
+  searchStats.scans++;
   const cands=OFFSETS.map(o=>[camera[0]+o[0],Math.max(150,Math.min(262,camera[1]+o[1])),camera[2]+o[2]]);
   // Prefer a spot that also shows a dog above the journey panel, then any clear spot.
   const passes=dogs.length?[[LEAD_MARGIN,true],[3,true],[LEAD_MARGIN,false],[3,false]]:[[LEAD_MARGIN,false],[3,false]];
-  for(const [margin,needDog] of passes)for(const c of cands){
-    const d=Math.hypot(c[0]-owner[0],c[2]-owner[2]);
-    // Inside the flat (west of the front wall) and at a sensible distance and height.
-    if(d<100||d>520||c[1]>262||c[1]<150||c[0]>942||c[2]<440||c[2]>670)continue;
-    if(solidAt(c,0,list)||list.some(s=>boxDistance(c,s)<CLEARANCE-1))continue;
-    if(furnitureHides(c,owner,boxes,margin))continue;
-    if(list.some(s=>!fades(s.name)&&firstHit(c,head,6,[s])<1))continue;
-    // A fading wall may stand between: the owner is then only seen through the fade, so prefer a plainly clear line.
-    if(list.some(s=>firstHit(c,head,6,[s])<1))continue;
-    // Look at the owner from here: head in frame.
-    const t=[owner[0],owner[1]+75,owner[2]];
-    if(!onScreen(c,t,head,{fov,aspect,margin:.92,hud}))continue;
-    if(needDog&&!dogs.some(d=>onScreen(c,t,d,{fov,aspect,margin:.92,hud})))continue;
-    return c;
-  }
+  for(const [margin,needDog] of passes)for(const c of cands)if(good(c,margin,needDog)){lastPick=c;return c;}
   return camera;
 }
 
@@ -92,7 +115,7 @@ export function pushClear(camera,list,margin=CLEARANCE){
 
 export function fitPartyToAspect(view,party,{aspect=1,fov=68,type='',owner=party?.[0],cabin=false}={}){
   if(!owner||!party)return view;
-  const owned=solidsAround([owner[0],owner[1]+75,owner[2]]);
+  const owned=camSolids([owner[0],owner[1]+75,owner[2]]);
   const head=[owner[0],owner[1]+HEAD,owner[2]];
   const list=owned.filter(s=>!(cabin&&/^car /.test(s.name))&&!solidAt(head,2,[s]));
   // 1. Clearance from solids at the stage camera itself.
@@ -133,10 +156,19 @@ export function fitPartyToAspect(view,party,{aspect=1,fov=68,type='',owner=party
 
 // The eased camera lags the stage camera while a stage glides in; it must still keep its distance from the walls,
 // see the owner's head and have the head in frame. Returns the final {camera,target}.
-export function settleView(view,party,{aspect=1,fov=68,cabin=false}={}){
+// An eased lens that has not yet come through a sliding door (the shoji lattice of the 和室, the kitchen glass door) while its
+// stage camera stands on the other side: it would glide through the door frame and fill the picture with lattice. Cut instead.
+export function crossesSlide(eased,desired,doors=SLIDING_DOORS){
+  if(!desired)return false;
+  return doors.some(d=>{
+    const plane=(d.lo[2]+d.hi[2])/2,within=c=>c[0]>d.lo[0]-70&&c[0]<d.hi[0]+70;
+    return (within(eased)||within(desired))&&(eased[2]-plane)*(desired[2]-plane)<0&&Math.abs(eased[2]-desired[2])<450;
+  });
+}
+export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null}={}){
   const owner=party[0],head=[owner[0],owner[1]+HEAD,owner[2]];
-  const list=solidsAround([owner[0],owner[1]+75,owner[2]]).filter(s=>!(cabin&&/^car /.test(s.name))&&!solidAt(head,2,[s]));
-  let camera=pushClear(view.camera,list),target=view.target;
+  const list=camSolids([owner[0],owner[1]+75,owner[2]]).filter(s=>!(cabin&&/^car /.test(s.name))&&!solidAt(head,2,[s]));
+  let camera=pushClear(crossesSlide(view.camera,desired?.camera)?desired.camera:view.camera,list),target=view.target;
   camera=relocateForFurniture(camera,{owner,list,target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
   const hidden=c=>list.some(s=>!fades(s.name)&&firstHit(c,head,6,[s])<1)||furnitureHides(c,owner);
   if(hidden(camera)){
@@ -173,14 +205,14 @@ export function createFoyerGlide(rate=FOYER_GLIDE){
     },
   };
 }
-export const inFoyer=([x,y,z])=>y===0&&x>=780&&x<=950&&z>=440&&z<=700;
+export const inFoyer=([x,y,z])=>y===0&&x>=820&&x<=950&&z>=440&&z<=700;
 // The glide camera, or the target camera at once when the lagging lens would stand in/too close to a wall or behind a wall
 // or a piece of furniture (a glide must never be worse than the cut it replaces).
 export function glideFoyerCamera(glide,camera,dt,{snap=false,engaged=true,owner,target,fov=68,aspect=1}){
   const g=glide.step(camera,dt,{snap,engaged});
   if(g===camera||!owner)return g;
-  const head=[owner[0],owner[1]+HEAD,owner[2]],list=solidsAround([owner[0],owner[1]+75,owner[2]]).filter(s=>!solidAt(head,2,[s]));
-  const bad=solidAt(g,0,list)||list.some(s=>boxDistance(g,s)<CLEARANCE-1)||list.some(s=>!fades(s.name)&&firstHit(g,head,6,[s])<1)||furnitureHides(g,owner)||(target&&!onScreen(g,target,head,{fov,aspect,margin:.97,hud:hudBottom(aspect)}));
+  const head=[owner[0],owner[1]+HEAD,owner[2]],list=camSolids([owner[0],owner[1]+75,owner[2]]).filter(s=>!solidAt(head,2,[s]));
+  const bad=crossesSlide(g,camera)||solidAt(g,0,list)||list.some(s=>boxDistance(g,s)<CLEARANCE-1)||list.some(s=>!fades(s.name)&&firstHit(g,head,6,[s])<1)||furnitureHides(g,owner)||(target&&!onScreen(g,target,head,{fov,aspect,margin:.97,hud:hudBottom(aspect)}));
   if(bad){glide.hold(camera);return camera;}
   return g;
 }

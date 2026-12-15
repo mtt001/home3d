@@ -10,7 +10,7 @@ import {createJourneyTransition} from './journey_transition.js';
 import {FADE_SOLID} from './journey_occlusion.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
-import {fitPartyToAspect,settleView,hudBottom,furnitureHides,createFoyerGlide,inFoyer,glideFoyerCamera} from './journey_aspect.js';
+import {fitPartyToAspect,settleView,hudBottom,furnitureHides,createFoyerGlide,inFoyer,glideFoyerCamera,crossesSlide,relocationStats,resetRelocation} from './journey_aspect.js';
 
 const model=JSON.parse(readFileSync(new URL('../model.json',import.meta.url)));
 const homes=['狗-1','狗-2'].map((id,i)=>{const f=model.furniture.find(x=>x.id===id);return [f?.x??770+i*65,0,f?.y??255+i*45];});
@@ -53,7 +53,7 @@ export function aspectRun(access,aspect,{fit=true}={}){
     if(s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     if(fit)view=fitPartyToAspect(view,party,{aspect,fov,type:s.type,owner:s.position,cabin});
     const e=tr.update(view,{segment:s.segment,region:'indoor',dt:DT,seek:t===0});
-    if(fit){const v=settleView(e,party,{aspect,fov,cabin});e.camera=v.camera;e.target=v.target;
+    if(fit){const v=settleView(e,party,{aspect,fov,cabin,desired:view});e.camera=v.camera;e.target=v.target;
       e.camera=glideFoyerCamera(glide,e.camera,DT,{snap:glideSeg!==s.segment,engaged:inFoyer(s.position),owner:s.position,target:e.target,fov,aspect});glideSeg=s.segment;}
     const key=`${s.segment>outIdx?'back':'out'} ${s.label} (${s.type})`;
     const st=stages.get(key)??{key,frames:0,head:0,dog:0,near:0,covered:0,notes:[]};stages.set(key,st);
@@ -68,6 +68,10 @@ export function aspectRun(access,aspect,{fit=true}={}){
     if(s.segment!==curSeg){curSeg=s.segment;segT=t;}
     if(st.last&&t-st.lastT<DT*1.5&&t-segT>.8&&s.position[0]<940&&inFoyer(s.position)){{const m=Math.hypot(...e.camera.map((v,i)=>v-st.last[i]));if(m>(st.step??0)){st.step=m;st.stepAt=`${t.toFixed(2)}s cam ${e.camera.map(Math.round)} owner ${s.position.map(Math.round)}`;}}}
     st.last=e.camera.slice();st.lastT=t;
+    // The lens never glides through a sliding door and never stands inside / hard against tall furniture (the 內建櫃 lattice).
+    if(st.prevCam&&st.prevT!==undefined&&t-st.prevT<DT*1.5&&crossesSlide(st.prevCam,e.camera)&&Math.hypot(...e.camera.map((v,i)=>v-st.prevCam[i]))<170){st.cross=(st.cross??0)+1;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s camera crosses a sliding door ${st.prevCam.map(Math.round)} -> ${e.camera.map(Math.round)}`);}
+    st.prevCam=e.camera.slice();st.prevT=t;
+    if(!cabin&&s.position[1]===0&&CAMERA_FURNITURE.some(b=>b.hi[1]>=150&&boxDistance(e.camera,b)<40)){st.tall=(st.tall??0)+1;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s lens within 40 cm of tall furniture cam ${e.camera.map(Math.round)}`);}
     if(furnitureHides(e.camera,s.position)){st.furn=(st.furn??0)+1;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s furniture hides the owner cam ${e.camera.map(Math.round)} owner ${s.position.map(Math.round)}`);}
     const head=[x,y+170,z];
     const blocker=list.find(w=>!FADES(w.name)&&!solidAt(e.camera,0,[w])&&!solidAt(head,2,[w])&&firstHit(e.camera,head,6,[w])<1);
@@ -92,6 +96,8 @@ for(const access of ['lift','stairs'])for(const aspect of ASPECTS)
       if(home&&dogUp<home)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< ${home*100}%)`);
       if(dog<floor)bad.push(`${st.key}: dog on screen only ${Math.round(dog*100)}% (< ${floor*100}%)`);
       // The 鞋櫃/收納箱/鐵力士架 of the 玄關 never hide the owner (beyond a few frames of the glide between two cameras).
+      if((st.cross??0)>0)bad.push(`${st.key}: the lens crosses a sliding door in ${st.cross} frames ${st.notes.join(' ; ')}`);
+      if((st.tall??0)>2)bad.push(`${st.key}: the lens is within 40 cm of tall furniture in ${st.tall} frames ${st.notes.join(' ; ')}`);
       if((st.furn??0)>5)bad.push(`${st.key}: furniture hides the owner in ${st.furn} frames ${st.notes.join(' ; ')}`);
       if((st.step??0)>170)bad.push(`${st.key}: the 玄關 camera moved ${Math.round(st.step)} cm in one frame (${st.stepAt})`);
       if(st.near>TRANSIENT)bad.push(`${st.key}: camera within 60 cm of a solid in ${st.near} frames ${st.notes.join(' ; ')}`);
@@ -151,7 +157,7 @@ test('onScreen uses the aspect: a point beside the view axis leaves a narrow win
 });
 
 import {relocateForFurniture,FOYER_GLIDE} from './journey_aspect.js';
-import {FOYER_FURNITURE,solidsAround as around4} from './journey_view.js';
+import {FOYER_FURNITURE,CAMERA_FURNITURE,solidsAround as around4} from './journey_view.js';
 test('玄關: the old stage camera stood behind the 鞋櫃 (owner hidden); the fit moves it to a clear sight line',()=>{
   assert.ok(FOYER_FURNITURE.some(b=>/鞋櫃$/.test(b.name))&&FOYER_FURNITURE.some(b=>/鐵力士架/.test(b.name)),'furniture read from model.json');
   const owner=[905,0,605],old=[564,205,612];
@@ -176,4 +182,32 @@ test('玄關: the glide limits the camera step in story time and snaps on reques
   const b=g.step([1000,0,0],2,{engaged:true});assert.equal(b[0],1000);
   assert.deepEqual(g.step([5000,0,0],.1,{snap:true,engaged:true}),[5000,0,0]);
   assert.deepEqual(g.step([-9000,0,0],.1,{engaged:false}),[-9000,0,0],'released at once outside the 玄關');
+});
+
+test('the 玄關 search is cheap: it scans rarely, reuses its pick, and the whole framing stays well under a millisecond',()=>{
+  // Same pipeline as the player, first 12 s of the walk at 60 fps, 800x1050 and 1376x1032.
+  for(const aspect of [800/1050,1376/1032]){
+    resetRelocation();
+    const before={...relocationStats()};
+    const j=createJourney({access:'stairs',route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
+    const tr=createJourneyTransition(),glide=createFoyerGlide();let gs=-1,frames=0,ms=0;
+    for(let t=0;t<=12;t+=1/60){
+      j.seek(t);const s=j.sample(),heading=Math.atan2(s.direction[2],s.direction[0])||0;
+      const party=[s.position,[s.position[0]-32,0,s.position[2]+27],[s.position[0]+32,0,s.position[2]-27]];
+      let view=journeyCamera(s.position,heading,'follow',s.type,null,null,s.homeward);
+      if(['leash-attach','leash-release'].includes(s.type))view=frameEntryParty(view,party,{aspect});
+      view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
+      const t0=performance.now();
+      view=fitPartyToAspect(view,party,{aspect,fov:68,type:s.type,owner:s.position});
+      const e=tr.update(view,{segment:s.segment,region:'indoor',dt:1/60,seek:t===0});
+      const v=settleView(e,party,{aspect,fov:68,desired:view});e.camera=v.camera;e.target=v.target;
+      e.camera=glideFoyerCamera(glide,e.camera,1/60,{snap:gs!==s.segment,engaged:inFoyer(s.position),owner:s.position,target:e.target,fov:68,aspect});gs=s.segment;
+      ms+=performance.now()-t0;frames++;
+    }
+    const st=relocationStats(),calls=st.calls-before.calls,scans=st.scans-before.scans;
+    assert.ok(scans/calls<.01,`${scans} full scans in ${calls} calls`);
+    assert.ok(st.reused>before.reused,'the previous pick is reused');
+    // generous bound (the measured average is about 0.2 ms; the old search averaged about 4 ms)
+    assert.ok(ms/frames<1.5,`${(ms/frames).toFixed(2)} ms per frame`);
+  }
 });

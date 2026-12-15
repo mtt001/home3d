@@ -39,18 +39,31 @@ export function home4CSolids(model=MODEL){
 // Furniture in the entry zone (the 玄關 and its neighbourhood) as plan boxes. They are not solids (the camera may not be pushed by
 // them, the owner may walk round them) but they hide the owner from a camera that stands behind them, so the framing code keeps
 // the sight line to the owner's head and chest clear of them instead of relying on the runtime fade alone.
-export function home4CFurniture(model=MODEL,{x0=700,z0=430}={}){
+export function home4CFurniture(model=MODEL,{x0=700,z0=430,all=false}={}){
   const out=[];
   for(const f of model?.furniture??[]){
-    if(!(f.x>=x0&&f.y>=z0)||!(f.w>0&&f.d>0&&f.h>0))continue;
-    if(!/^(玄關|客廳掃描|書桌)/.test(f.id))continue;
+    if(!(f.w>0&&f.d>0&&f.h>0))continue;
+    if(all){if(f.h<40||f.x+f.w/2<420||f.y+f.d/2<430)continue;}
+    else{if(!(f.x>=x0&&f.y>=z0))continue;if(!/^(玄關|客廳掃描|書桌)/.test(f.id))continue;}
     // 「…（鞋櫃上）」 sits on top of the 鞋櫃 (105 cm).
     const base=/鞋櫃上/.test(f.name)?105:0;
     out.push({name:'furniture '+f.name,lo:[f.x-f.w/2,base,f.y-f.d/2],hi:[f.x+f.w/2,base+f.h,f.y+f.d/2]});
   }
   return out;
 }
+// The sliding doors of the flat (和室障子拉門 with its lattice, 廚房拉門 with glass). They are not registered solids (the owner may
+// walk through the opening) but a lens must never stand on the wrong side of one or touch it: the framing code treats them as
+// walls for the camera only.
+export function home4CSlides(model=MODEL){
+  return (model?.openings??[]).filter(o=>o.type==='slide'&&o.y0===o.y1).map(o=>{
+    const r=(o.t??15)/2;
+    return {name:'4C sliding door',lo:[Math.min(o.x0,o.x1),0,o.y0-r],hi:[Math.max(o.x0,o.x1),o.top??210,o.y0+r]};
+  });
+}
+export const SLIDING_DOORS=home4CSlides();
 export const FOYER_FURNITURE=home4CFurniture();
+// Every standing piece (40 cm and higher) in the dining/entry half of the flat, for lens clearance.
+export const CAMERA_FURNITURE=home4CFurniture(MODEL,{all:true});
 // Stairwell (梯間) enclosure walls, 1F-4F. The glass strips and the roof cap are not solids.
 export function stairwellSolids(){
   return stairwellEnclosure(CORE,null).filter(b=>b.kind==='wall'&&b.side!=='R').map(b=>
