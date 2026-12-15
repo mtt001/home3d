@@ -1,4 +1,5 @@
 import {createJourney} from './journey.js';
+import {createJourneyMap} from './journey_map.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
@@ -14,13 +15,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0" style="width:35%"> <span></span> <button>結束</button>';
   document.body.append(hud);
   const [pause,stop]=hud.querySelectorAll('button'),[speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('span');
-  let data,journey,party,avatar,rigs,leashes,active=false,previous=null;
+  const map=createJourneyMap({model,cx,cy});
+  let data,journey,party,avatar,rigs,leashes,active=false,previous=null,transform,route;
   fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
     data=w.routes.slice(0,2);
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
-    active=false;hud.hidden=true;controls.enabled=true;
+    active=false;hud.hidden=true;map.show(false);controls.enabled=true;
     if(party)party.visible=false;
     leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(0);core?.userData.setLiftState({height:0,floor:3,open:0,moving:false});
     core?.userData.setGateOpen(1);
@@ -30,7 +32,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(!data)return;
     await world.setEnabled(true);
     const w=world.world;if(!w)return;
-    const tr=w.context.transform;
+    const tr=w.context.transform;transform=tr;route=data[Number(routes.value)];
     const toScene=(x,y,z)=>tr.worldToScene(x,y,z,cx,cy);
     journey=createJourney({route:data[Number(routes.value)],access:access.value,toScene:(x,y,z)=>toScene(x,y,z),ground:w.context.ground});
     if(!party){
@@ -44,7 +46,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
     previous={p:camera.position.clone(),t:controls.target.clone()};
     controls.enabled=false;active=true;party.visible=true;hud.hidden=false;
-    document.getElementById('hikeClose').click();journey.play();pause.textContent='暫停';
+    document.getElementById('hikeClose').click();map.show(true);journey.play();pause.textContent='暫停';
   };
   pause.onclick=()=>{if(journey.playing)journey.pause();else journey.play();pause.textContent=journey.playing?'暫停':'繼續';};
   stop.onclick=stopJourney;
@@ -53,6 +55,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   return {update(dt){
     if(!active)return;
     const s=journey.update(dt),[x,y,z]=s.position;
+    map.update(s,route,transform);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const px=x-cx,pz=z-cy;
     const firstPerson=mode.value==='first';
