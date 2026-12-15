@@ -16,10 +16,10 @@ const units4={westBay:[-75,861,1071],southBay:[82,244,1432],
   southB:1366,southA:1322,northA:[1339,1715,400,480]};
 export function facadeLayout(model) {
   const boxes=[], windows=[];
-  let windowMode=false,outerSkin=false;
+  let windowMode=false,outerSkin=false,onlyTower=false;
   function box(finish,x0,x1,y0,y1,z0,z1,estimated=true) {
     if(x1>x0&&y1>y0&&z1>z0)
-      boxes.push({finish,lo:[x0,y0,z0],hi:[x1,y1,z1],estimated,mode:windowMode&&(finish==='glass'||finish==='frame')?'tower':'all'});
+      boxes.push({finish,lo:[x0,y0,z0],hi:[x1,y1,z1],estimated,mode:onlyTower||(windowMode&&(finish==='glass'||finish==='frame'))?'tower':'all'});
   }
   // Local u follows the wall, v points outward. Wall pieces stop at openings.
   function elevation(axis,plane,sign,a,b,y,h,openings,finish='tile') {
@@ -53,13 +53,15 @@ export function facadeLayout(model) {
         for(const u of [l+5,r-9])part('frame',u,u+4,8,40,top-3,top+7);
       }
       if(o.balcony) {
-        part('band',l-12,r+12,6,105,bot-18,bot-9);
-        part('rail',l-9,r+9,96,100,bot+77,bot+81);
-        part('rail',l-9,r+9,96,100,bot+12,bot+16);
-        for(let u=l-9;u<=r+9;u+=17)part('rail',u,u+3,96,100,bot-9,bot+77);
+        // Deck at finished floor height, with 105 cm guards on three sides.
+        part('band',l-12,r+12,6,105,y-12,y);
+        part('rail',l-9,r+9,96,100,y+101,y+105);
+        part('rail',l-9,r+9,96,100,y+12,y+16);
+        for(let u=l-9;u<=r+6;u+=17)part('rail',u,u+3,96,100,y,y+101);
         for(const u of [l-9,r+6]) {
-          part('rail',u,u+3,8,96,bot+77,bot+81);
-          for(let v=14;v<96;v+=20)part('rail',u,u+3,v,v+3,bot-9,bot+77);
+          part('rail',u,u+3,8,96,y+101,y+105);
+          part('rail',u,u+3,8,96,y+12,y+16);
+          for(let v=14;v<96;v+=20)part('rail',u,u+3,v,v+3,y,y+101);
         }
       }
       windows.push({axis,plane,a:l,b:r,sill:o.sill,top:o.top,estimated:o.estimated});
@@ -93,10 +95,34 @@ export function facadeLayout(model) {
     elevation('z',bay.y0,-1,bay.x0,bay.x1,y,300,[estimated(win(bay.x0,bay.x1,bay.sill,bay.top))]);
     for(const [o,s] of [[west,-1],[east,1]])
       elevation('x',o.x0,s,Math.min(o.y0,o.y1),Math.max(o.y0,o.y1),y,300,[estimated(win(Math.min(o.y0,o.y1),Math.max(o.y0,o.y1),o.sill,o.top))]);
-    // The bathroom window opens into the rear balcony.
-    elevation('x',59.5,-1,287.5,545,y,300,[estimated(win(bath.y0,bath.y1,bath.sill,bath.top))]);
+    // The bathroom and kitchen open onto the recessed rear balcony.
+    // The kitchen doorway has a clear 75 x 205 cm opening.
+    elevation('x',59.5,-1,287.5,683,y,300,[
+      estimated(win(bath.y0,bath.y1,bath.sill,bath.top)),
+      {a:545,b:620,void:true}
+    ]);
+    box('tile',49.5,65.5,y+205,y+300,545,620);
     windowMode=false;outerSkin=false;
-    elevation('x',0,-1,0,287.5,y,300,[guess(120,235)]);
+    // The existing 4C model supplies the low outer wall and end return
+    // indoors. Its exposed skin sits outside that wall.
+    box('band',-91,67,y-14,y,295,683);
+    box('tile',-91,-90,y,y+110,295,683);
+    onlyTower=f===0;
+    box('tile',-90,-75,y,y+110,295,683);
+    onlyTower=false;
+    box('tile',-90,-7.5,y,y+110,287.5,295);
+    box('glass',-81,-10,y+113,y+243,291,292);
+    for(const x of [-85,-45,-10])box('frame',x,x+4,y+110,y+247,289,295);
+    for(const h of [110,243])box('frame',-85,-6,y+h,y+h+4,289,295);
+    box('glass',-84,-83,y+113,y+243,298,680);
+    for(const z of [295,388,485,581,679])
+      box('frame',-87,-81,y+110,y+247,z,z+4);
+    for(const h of [110,243])box('frame',-87,-81,y+h,y+h+4,299,679);
+    onlyTower=f===0;
+    box('tile',-90,67,y,y+300,683,698);
+    onlyTower=false;
+    if(f===0)elevation('x',-7.5,-1,0,295,y,300,[]);
+    else elevation('x',0,-1,0,295,y,300,[guess(120,235)]);
     if(f===0){
       const [x,z0,z1]=units4.westBay;
       elevation('x',0,-1,545,z0,y,300,[guess(730,850,true)]);
@@ -125,6 +151,8 @@ export function facadeLayout(model) {
       box('tile',2032,2042,y,y+95,units4.southA,1510);
       box('tile',0,10,y,y+95,units4.southB,1510);
       box('tile',1715,2042,y,y+95,420,430);
+      box('tile',2032,2042,y,y+95,430,480);
+      box('band',1715,2042,y-14,y,420,480);
     }else{
       elevation('x',0,-1,545,1510,y,300,[guess(730,875,true),guess(1050,1200),guess(1320,1460)]);
       elevation('z',420,-1,CORE.east,2042,y,300,[guess(1400,1590,true),guess(1700,1950)]);
@@ -133,9 +161,19 @@ export function facadeLayout(model) {
         guess(970,1210),guess(1395,1635,true),guess(1690,1980)]);
     }
     box('band',-10,2049,y+4,y+18,1510,1528);
-    box('band',-28,-8,y+4,y+18,0,1510);
+    box('band',-28,-8,y+4,y+18,0,287.5);
+    box('band',-101,-90,y+4,y+18,295,683);
+    if(f===0){
+      box('band',-28,-8,y+4,y+18,683,861);
+      box('band',-103,-90,y+4,y+18,861,1071);
+      box('band',-28,-8,y+4,y+18,1071,1366);
+    }else box('band',-28,-8,y+4,y+18,683,1510);
     box('band',2040,2058,y+4,y+18,420,1510);
-    box('band',1339,2042,y+4,y+18,410,422);
+    if(f===0){
+      box('band',1339,1715,y+4,y+18,390,402);
+      box('band',1715,2042,y+4,y+18,410,422);
+      box('band',1715,2042,y+4,y+18,470,482);
+    }else box('band',1339,2042,y+4,y+18,410,422);
   }
   // The original shaft's south wall crosses the 4F landing. Leave its
   // entrance open at 4F and retain the wall above the landing.
@@ -149,11 +187,14 @@ export function facadeLayout(model) {
     box('tile',x-9,x+9,1824,1880,a+9,b-9);
     box('band',x-12,x+12,1880,1887,a+12,b-12);
   }
-  box('tile',1530,1800,1800,2015,720,930);
+  box('tile',1530,1800,1788,2015,720,930);
   box('band',1524,1806,2015,2027,714,936);
-  box('frame',1570,1650,1802,1990,712,720);
-  box('band',1400,1510,1800,1820,980,1200);
-  box('band',1560,1670,1800,1820,980,1200);
+  box('frame',1570,1650,1790,1990,712,720);
+  // Louvered machine-room vent on the south wall.
+  box('rail',1665,1765,1850,1955,930,936);
+  for(let h=1855;h<1950;h+=10)box('frame',1669,1761,h,h+4,936,941);
+  box('band',1400,1510,1788,1820,980,1200);
+  box('band',1560,1670,1788,1820,980,1200);
   // Main entrance canopy faces the courtyard, above the 1F door.
   box('stone',1010,1190,-766,-754,-450,-338);
   box('band',1006,1194,-754,-750,-454,-336);
@@ -208,6 +249,15 @@ export function buildFacade(T,model) {
     dummy.updateMatrix();tanks.setMatrixAt(i,dummy.matrix);
   }
   tanks.instanceMatrix.needsUpdate=true;group.add(tanks);
+  // Bands and caps meet the tank shells and sit on the roof plinths.
+  const bands=new T.InstancedMesh(tankGeo,tankMat,8);
+  let index=0;
+  for(let i=0;i<2;i++)for(const [h,r,thickness] of
+    [[1840,49,4],[1895,49,4],[1950,49,4],[1973,45,6]]){
+    dummy.position.set(1455+i*160,h,1090);dummy.scale.set(r,thickness,r);
+    dummy.updateMatrix();bands.setMatrixAt(index++,dummy.matrix);
+  }
+  bands.instanceMatrix.needsUpdate=true;group.add(bands);
   return group;
 }
 
