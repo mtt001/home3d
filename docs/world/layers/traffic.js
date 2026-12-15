@@ -53,11 +53,17 @@ export function trafficLayer(){
         const kind=['blue','sand','scooter','blue','bus','sand','scooter','blue','sand','scooter','blue','sand'][i];
         const batch=batches[kind],slot=batch.count++;
         cars.push({path,width:road.w,reverse,kind,slot,at:path.length*(.18+(i*0.61803398875)%1*.68),
-          speed:kind==='bus'?6:kind==='scooter'?8:7,stops:trafficStops(path,c.data,reverse)});
+          speed:kind==='bus'?6:kind==='scooter'?8:7,stops:[]});
       }
       for(const b of Object.values(batches))b.mesh.count=b.count;
       const dummy=new T.Object3D();
+      let signals=null;
       function animate(dt,state={}){
+        if(signals!==c.mobilitySignals){
+          signals=c.mobilitySignals;
+          if(signals)for(const car of cars)
+            car.stops=trafficStops(car.path,{details:{points:signals}},car.reverse);
+        }
         const people=state.people??[];
         for(const car of cars){
           let speed=car.speed;

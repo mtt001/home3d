@@ -103,6 +103,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
     sourceWorld=w;
+    world.setMobilitySignals(w.details?.points??[]);
     landmarks=createLandmarkHints(landmarkSites(w));
     data=prepareJourneyRoutes(w);
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));

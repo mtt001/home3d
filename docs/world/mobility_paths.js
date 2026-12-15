@@ -87,5 +87,16 @@ export function sidewalkWalks(data,home){
   }
   return walks.map(w=>({...w,path:measurePath(w.points)}))
     .filter(w=>w.path.length>=20&&w.points.some(p=>Math.hypot(p[0]-home[0],p[1]-home[1])<390))
-    .sort((a,b)=>projectPath(a.path,home).distance-projectPath(b.path,home).distance);
+    .map(w=>{
+      let best={distance:Infinity,at:0};
+      for(const route of data.routes)for(const p of route.p){
+        if(Math.hypot(p[0]-home[0],p[1]-home[1])>395)continue;
+        const q=projectPath(w.path,p);
+        if(q.distance<best.distance)best=q;
+      }
+      const q=pathPoint(w.path,best.at);
+      return {...w,nearAt:best.at,nearDistance:best.distance,homeDistance:Math.hypot(q.x-home[0],q.z-home[1])};
+    })
+    .filter(w=>w.nearDistance<20)
+    .sort((a,b)=>(a.homeDistance+a.nearDistance*2)-(b.homeDistance+b.nearDistance*2));
 }

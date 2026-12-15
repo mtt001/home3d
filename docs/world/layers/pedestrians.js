@@ -34,7 +34,7 @@ export function pedestriansLayer(){
     build(c){
       const T=c.THREE,root=new T.Group(),home=c.transform.anchor,selected=[];
       for(const walk of sidewalkWalks(c.data,home)){
-        const mid=pathPoint(walk.path,walk.path.length/2);
+        const mid=pathPoint(walk.path,Math.max(1,Math.min(walk.path.length-1,walk.nearAt+4)));
         if(selected.some(w=>Math.hypot(w.mid.x-mid.x,w.mid.z-mid.z)<14))continue;
         selected.push({...walk,mid});if(selected.length===6)break;
       }
@@ -42,7 +42,7 @@ export function pedestriansLayer(){
       const meshes=geometries.map((g,i)=>{
         const m=new T.InstancedMesh(g,material,i===1?12:6);m.frustumCulled=false;root.add(m);return m;
       });
-      const walkers=selected.map((w,i)=>({...w,at:w.path.length*(.15+(i*.381966)%1*.7),
+      const walkers=selected.map((w,i)=>({...w,at:Math.max(1,Math.min(w.path.length-1,w.nearAt+4)),
         direction:i%2?-1:1,phase:i*2.1,dog:i===1||i===4}));
       meshes[0].count=walkers.length;meshes[1].count=walkers.length*2;meshes[2].count=walkers.filter(w=>w.dog).length;
       const dummy=new T.Object3D();

@@ -110,7 +110,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     overlay.style.cssText='position:absolute;left:8px;top:8px;z-index:5;pointer-events:none;background:#17232ddd;color:white;padding:8px;border-radius:6px;font:12px monospace';
     overlay.hidden=true; document.getElementById('stage').append(overlay);
   }
-  let world=null, pending=null, enabled=false, saved=null, raf=0, last=0, frames=0, fps=0;
+  let world=null, pending=null, enabled=false, saved=null, raf=0, last=0, frames=0, fps=0, mobilitySignals=null;
   const root=new THREE.Group(); root.name='Outdoor world'; root.visible=false; scene.add(root);
   async function prepare(){
     const [{loadStreamWorld},{terrainLayer,createTerrainContext},{roadsLayer}]=await Promise.all([
@@ -131,6 +131,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const {parkLayer}=await import('./layers/park.js');
     const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
     context.loadTile=loadTile;
+    context.mobilitySignals=mobilitySignals;
     const [{streetscapeLayer},{streetscape}]=await Promise.all([
       import('./layers/streetscape.js'),import('../walk3d/streetscape.js')]);
     const {trafficLayer}=await import('./layers/traffic.js');
@@ -193,5 +194,9 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     }
   }
   button.onclick=()=>setEnabled(!enabled);
-  return {setEnabled, get world(){return world;}};
+  function setMobilitySignals(points){
+    mobilitySignals=points;
+    if(world)world.context.mobilitySignals=points;
+  }
+  return {setEnabled,setMobilitySignals,get world(){return world;}};
 }
