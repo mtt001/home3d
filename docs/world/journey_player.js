@@ -94,6 +94,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
+    if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;}
     signals?.dispose();signals=null;
     lighting?.dispose();lighting=null;
     document.body.classList.remove('journey-active');
@@ -201,6 +202,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
     const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,y+100,pz-Math.cos(heading)*k*22));
     leashes.update({hands,tips,taut:rigs.map((_,i)=>s.sniff?.dog===i)});
+    const mobility=world.world.context.mobility??={time:0};
+    mobility.crossing=s.crossing;
+    mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
+      const [a,,b]=transform.sceneToWorld(p[0]-cx,p[1],p[2]-cy,cx,cy);return [a,b];
+    }):[];
     markers.visible=mode.value==='wide';
     if(markers.visible){
       const positions=[s.position,...dogPositions];

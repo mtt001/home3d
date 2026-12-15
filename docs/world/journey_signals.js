@@ -1,5 +1,6 @@
 import {streetPrototype} from '../walk3d/streetscape.js';
 import {createStreetContact} from './layers/streetscape.js';
+import {vehicleGreen} from './signal_cycle.js';
 
 // Street furniture is streamed near home. Along the rest of the route reuse
 // its prototypes in a small pool around the walker.
@@ -51,10 +52,11 @@ export function createJourneySignals({THREE:T,scene,context,source,cx,cy}){
       group.position.set(sx,sy,sz);
       group.rotation.y=Math.atan2(...p.face);
       model.visible=Math.hypot(px-home[0],pz-home[1])>400;
-      const selected=state?.signal===p.id,active=state?.green?2:0;
-      lights.forEach((m,j)=>{m.visible=selected;m.material=j===active?colors[j]:activeOff;});
-      pedestrian.visible=selected;
-      pedestrian.material=colors[active];
+      const selected=state?.signal===p.id,active=vehicleGreen(p.id,context.mobility?.time??0,state)?2:0;
+      const show=selected||nearby[i].d<55;
+      lights.forEach((m,j)=>{m.visible=show;m.material=j===active?colors[j]:activeOff;});
+      pedestrian.visible=show;
+      pedestrian.material=colors[active===2?0:2];
     });
   }
   function focus(id){

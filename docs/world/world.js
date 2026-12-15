@@ -71,6 +71,13 @@ export class World {
       }
     }
   }
+  animate(dt) {
+    if(!this.active)return;
+    const state=this.context.mobility??=( {time:0} );
+    state.time+=Math.max(0,Math.min(.1,dt));
+    for(const layer of this.layers.values())
+      for(const obj of layer.loaded.values())obj.userData?.animate?.(dt,state);
+  }
   stats() {
     const result={};
     for(const [id,layer] of this.layers){
@@ -126,16 +133,19 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     context.loadTile=loadTile;
     const [{streetscapeLayer},{streetscape}]=await Promise.all([
       import('./layers/streetscape.js'),import('../walk3d/streetscape.js')]);
+    const {trafficLayer}=await import('./layers/traffic.js');
     world=new World({root,context});
     world.addLayer(terrainLayer()).addLayer(roadsLayer())
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
       .addLayer(homeShellLayer({isTowerMode})).addLayer(lobbyLayer({scene,cx,cy,isTowerMode}))
       .addLayer(landingLayer({model,isTowerMode})).addLayer(streetscapeLayer(context,streetscape))
-      .addLayer(parkLayer());
+      .addLayer(parkLayer()).addLayer(trafficLayer());
   }
   const pos=new THREE.Vector3();
   function tick(now){
     if(!enabled||!world)return;
+    const dt=tick.previous?Math.min(.1,(now-tick.previous)/1000):0;
+    tick.previous=now;
     // Other camera presets may change these limits.
     controls.maxDistance=Math.max(controls.maxDistance,35000);
     if(camera.far<150000){camera.far=150000;camera.updateProjectionMatrix();}
@@ -153,6 +163,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       }
       last=now;
     }
+    world.animate(dt);
     frames++;
     if(!tick.sample)tick.sample=now;
     if(now-tick.sample>=1000){fps=frames*1000/(now-tick.sample);frames=0;tick.sample=now;}
@@ -162,6 +173,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     enabled=value; button.setAttribute('aria-pressed',String(value));
     if(!value){
       cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false; setHomeDetail(true);
+      tick.previous=0;
       if(saved){controls.maxDistance=saved.max;camera.far=saved.far;camera.updateProjectionMatrix();saved=null;}
       if(overlay)overlay.hidden=true;
       return;
