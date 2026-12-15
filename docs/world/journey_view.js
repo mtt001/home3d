@@ -6,7 +6,7 @@ export function inJourneyCabin([x,y,z],type){
 import {CORE,plan1FSolids} from '../building_core.js';
 import {COURT} from './layers/courtyard.js';
 import {stairwellEnclosure} from '../building_core_stairwell.js';
-import {groundColliders,liftDoorLeaves,shutLiftFloors,LIFT_DOOR_FLOORS} from './journey_colliders.js';
+import {groundColliders,liftDoorLeaves,shutLiftFloors,LIFT_DOOR_FLOORS,lobbyDoorLeaf} from './journey_colliders.js';
 
 // 4C interior walls, read-only from docs/model.json (the same data index.html builds its walls from).
 // Plan cm: model x -> plan x, model y -> plan z, floor of the 4F unit at y 0. Door and sliding-door
@@ -128,14 +128,16 @@ export const CAR_SOLIDS=[0,CORE.floorHeights[0]].flatMap(f=>[
     i===3?{...c,lo:[c.lo[0],f+240,c.lo[2]]}:c));
 // Pergola posts, the gate wall and the white gate's open leaves are solid for the camera too; the lift door leaves are solid while
 // their door is shut (the player and the audit call setLiftDoors() with the lift state every frame).
+const CAMERA_DOOR_PAD=20;
 const FIXED=groundColliders().filter(c=>/pergola/.test(c.name));
-let doorKey='0,3',ALL_SOLIDS=[...SOLIDS,...CAR_SOLIDS,...FIXED,...LIFT_DOOR_FLOORS.flatMap(liftDoorLeaves)];
+let doorKey='0,3,L1',ALL_SOLIDS=[...SOLIDS,...CAR_SOLIDS,...FIXED,...LIFT_DOOR_FLOORS.flatMap(liftDoorLeaves),lobbyDoorLeaf(true,CAMERA_DOOR_PAD)];
 const DOOR_SETS=new Map();
-export function setLiftDoors(lift){
-  const key=shutLiftFloors(lift).join(',');
+// lobbyOpen: the 1F lobby's north door (open leaf lies along z -340..-480; shut leaf closes the doorway). Default open.
+export function setLiftDoors(lift,lobbyOpen=true){
+  const key=shutLiftFloors(lift).join(',')+',L'+(lobbyOpen?1:0);
   if(key===doorKey)return;
   doorKey=key;
-  if(!DOOR_SETS.has(key))DOOR_SETS.set(key,[...SOLIDS,...CAR_SOLIDS,...FIXED,...shutLiftFloors(lift).flatMap(liftDoorLeaves)]);
+  if(!DOOR_SETS.has(key))DOOR_SETS.set(key,[...SOLIDS,...CAR_SOLIDS,...FIXED,...shutLiftFloors(lift).flatMap(liftDoorLeaves),lobbyDoorLeaf(lobbyOpen,CAMERA_DOOR_PAD)]);
   ALL_SOLIDS=DOOR_SETS.get(key);
 }
 // Solids that apply for a look-at point: everything, except the car while the owner is in it.

@@ -45,3 +45,17 @@ test('a mouse drag orbits and the touch handler ignores other buttons',async()=>
  // the right button is not ours
  handlers.pointerdown(ev('pointerdown',0,0,{button:2}));handlers.pointermove(ev('pointermove',50,50));assert.equal(t.orbited,false);
 });
+
+test('an orbited camera is pulled in front of walls (same anti-clip as the automatic camera) and the player applies it',async()=>{
+  const {pullFromSolids,solidAt,solidsAround}=await import('./journey_view.js');
+  const {readFileSync}=await import('node:fs');
+  const target=[980,-940,-300];                        // the owner in the 1F lobby, just inside the north wall (z -355..-340)
+  const orbited={target,camera:[980,-880,-460]};       // the user dragged the camera round behind the wall
+  const out=pullFromSolids(orbited,14,90,false);
+  assert.equal(solidAt(out.camera,0,solidsAround(target)),null,'the pulled lens is outside every solid');
+  assert.ok(out.camera[2]<-355,'the lens stops in front of the wall instead of sitting in or behind it: z '+out.camera[2]);
+  const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
+  assert.match(src,/const orbited=mode\.value!=='first'&&touch\.orbited/);
+  assert.match(src,/if\(orbited\)view=pullFromSolids\(/);
+  assert.match(src,/if\(orbited\)\{const o=pullFromSolids\(\{target:eased\.target,camera:eased\.camera\}/);
+});

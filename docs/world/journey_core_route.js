@@ -22,6 +22,8 @@ export function groundCoreRoute(access,points=CORE_WAYPOINTS,core=CORE,walkway=C
   if(walkway===COURT.route){
     const bend=court.findIndex(p=>p[0]===450&&p[2]===-850);
     if(bend>0)court.splice(0,bend,...GATE_APPROACH.map(([x,z])=>[x,grade,z]));
+    // The lobby door swings outward and lies along z -340..-480 at x 1030: leave the steps' foot straight out before turning west.
+    court.splice(court.length-1,0,[1062,grade,-530]);
   }
   return [points.frontGate,...court,entrance,...inside,dest].map(p=>[...p]);
 }

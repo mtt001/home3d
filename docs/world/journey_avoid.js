@@ -16,6 +16,11 @@ export const isLeashBlocker=o=>{
   return v;
 };
 
+// World position of the home's front gate (building_core CORE_WAYPOINTS.frontGate through the world transform; a test checks it).
+export const HOME_GATE_WORLD=[-5.5,-4.65];
+// The gate-to-route link as segments: from the gate to the first point of route 0 (the player's walk leaves the gate this way).
+export const GATE_LINK=d=>{const p=d.routes?.[0]?.p?.[0];return p?[[HOME_GATE_WORLD,[p[0],p[1]]]]:[];};
+
 // Read-only extra footprints from the landmark, park, lane and vegetation layers (world metres), merged
 // with the street/tree/park lists by the journey player. `context` is the world context (data, sidewalkPath).
 export async function extraObstacles(data,context={data}){
@@ -25,7 +30,9 @@ export async function extraObstacles(data,context={data}){
   return {
     park:park.parkExtraObstacles(d,features),
     landmarks:land.landmarkObstacles(d),
-    lanes:lane.laneObstacles(lane.laneNetwork(d),lane.routeSegments({...context,data:d})),
+    // The lane props are indexed only near journey routes. The walk from the home's front gate to the route start is not a route,
+    // so its street edge (railings, hedges) was missing from the avoidance (the owner and a dog crossed the kerb railing there).
+    lanes:lane.laneObstacles(lane.laneNetwork(d),[...lane.routeSegments({...context,data:d}),...GATE_LINK(d)]),
     vegetation:veg.vegetationObstacles(d)
   };
 }

@@ -48,9 +48,35 @@ export const OFFICE_GATE_SHUT=[box('gate leaf shut N',-19,6,GRADE,GRADE+170,-121
 // 0 shut .. 1 open from the distance (cm) of the nearest party member to the gate. Open before anyone is near, so no leaf ever
 // swings across a body (it used to open only from 200 cm and swept the path).
 export const officeGateAmount=distance=>{const t=1-Math.max(0,Math.min(1,(distance-700)/500));return t*t*(3-2*t);};
-export function activeColliders(lift,gate=1){
+// The 1F lobby's north door (building_core: a 140 x 230 leaf hinged at x 1030, z -340, swinging outward to lie along z -340..-480).
+const E=CORE.entrance;
+// `pad` thickens the open leaf sideways and past its free end (cm): the camera solid uses 45 so the lens never sits a hand's width from
+// the grey slab (the dark column that filled the screen in the courtyard).
+export function lobbyDoorLeaf(open,pad=0){
+  const y0=GRADE,y1=F1+230;   // the leaf hangs over the entrance steps, which a dog must not squeeze under
+  return open?box('lobby door leaf (open)',E.doorX0-4-pad,E.doorX0+4+pad,y0,y1,E.north-142-pad,E.north+2,{door:true,padded:pad>0})
+    :box('lobby door leaf (shut)',E.doorX0,E.doorX1,y0,y1,E.north-3,E.north+3,{door:true});
+}
+export const LOBBY_DOOR_AT=[(E.doorX0+E.doorX1)/2,F1,E.north];
+// The door opens when the owner or a dog comes within OPEN_R and stays open while anyone (or the lens) is still near, so the
+// leaf is never half-swung across the lens or the path. `prev` is the previous state (true = open).
+export const LOBBY_OPEN_R=650,LOBBY_HOLD_R=1000,LOBBY_HOLD_CAMERA=600;
+export function lobbyDoorTarget(party,camera,prev){
+  const d=p=>Math.hypot(p[0]-LOBBY_DOOR_AT[0],(p[1]-LOBBY_DOOR_AT[1])*.5,p[2]-LOBBY_DOOR_AT[2]);
+  const near=Math.min(...party.map(d));
+  if(near<LOBBY_OPEN_R)return true;
+  return !!prev&&(near<LOBBY_HOLD_R||!!(camera&&d(camera)<LOBBY_HOLD_CAMERA));
+}
+// Is the lens within `reach` cm of the lobby door's leaf (open or shut)? The player then stops drawing the slab.
+export const LEAF_FADE_REACH=90;
+export function leafTooClose(cam,open,reach=LEAF_FADE_REACH){
+  const b=lobbyDoorLeaf(open);
+  const d=Math.hypot(Math.max(b.lo[0]-cam[0],0,cam[0]-b.hi[0]),Math.max(b.lo[1]-cam[1],0,cam[1]-b.hi[1]),Math.max(b.lo[2]-cam[2],0,cam[2]-b.hi[2]));
+  return d<reach;
+}
+export function activeColliders(lift,gate=1,lobbyOpen=true){
   cached??=groundColliders();
-  const list=[...cached];
+  const list=[...cached,lobbyDoorLeaf(lobbyOpen)];
   for(const f of shutLiftFloors(lift))list.push(...liftDoorLeaves(f));
   if(gate<.99)list.push(...OFFICE_GATE_SHUT);
   return list;

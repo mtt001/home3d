@@ -6,6 +6,8 @@ import {readFileSync} from 'node:fs';
 import {createJourney} from './journey.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {entryParty} from './journey_entry.js';
+import {lobbyDoorTarget} from './journey_colliders.js';
+let lobby=false,lastCam=null;
 import {setLiftDoors,journeyCamera,frameEntryParty,inJourneyCabin,solidAt,firstHit,solidsAround,SOLIDS} from './journey_view.js';
 import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty} from './journey_stairs.js';
 import {createJourneyTransition} from './journey_transition.js';
@@ -49,7 +51,7 @@ export function aspectRun(access,aspect,{fit=true,trace=null}={}){
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const cabin=inJourneyCabin(s.position,s.type),fov=cabin?100:68;
     const trail=s.type==='stairs'?stairCameraPoint(j,s):(s.type==='courtyard'||s.type==='management')?j.trail(170):lobbyReturnPoint(j,s);
-    const liftNow=journeyLiftState(j.segments,s);setLiftDoors(liftNow);
+    const liftNow=journeyLiftState(j.segments,s);lobby=lobbyDoorTarget([s.position],lastCam,lobby);setLiftDoors(liftNow,lobby);
     let view=journeyCamera(s.position,heading,'follow',s.type,trail,null,s.homeward);
     if(['leash-attach','leash-release'].includes(s.type))view=frameEntryParty(view,party,{aspect,fov});
     if(s.type==='stairs')view=frameStairParty(view,party,{aspect,fov});
@@ -61,12 +63,13 @@ export function aspectRun(access,aspect,{fit=true,trace=null}={}){
     const key=`${s.segment>outIdx?'back':'out'} ${s.label} (${s.type})`;
     const st=stages.get(key)??{key,frames:0,head:0,dog:0,near:0,covered:0,notes:[]};stages.set(key,st);
     st.frames++;
-    if(trace)trace.push({t,seg:s.segment,type:s.type,label:s.label,lift:liftNow,cam:e.camera.slice(),tgt:e.target.slice(),own:s.position.slice(),dogs:dogs.map(d=>d.slice())});
+    lastCam=e.camera.slice();
+    if(trace)trace.push({t,seg:s.segment,type:s.type,label:s.label,lift:liftNow,lobby,cam:e.camera.slice(),tgt:e.target.slice(),own:s.position.slice(),dogs:dogs.map(d=>d.slice())});
     const [x,y,z]=s.position,proj=projector(e.camera,e.target,fov,aspect,hudBottom(aspect)),projAll=projector(e.camera,e.target,fov,aspect,0);
     if(!proj([x,y+170,z])){st.head++;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s head off cam ${e.camera.map(Math.round)} tgt ${e.target.map(Math.round)} owner ${s.position.map(Math.round)}`);}
     if(dogs.some(p=>projAll([p[0],p[1]+25,p[2]])))st.dog++;
     if(dogs.some(p=>proj([p[0],p[1]+25,p[2]])))st.dogHud=(st.dogHud??0)+1;
-    const list=solidsAround([x,y+75,z]);
+    const list=solidsAround([x,y+75,z]).filter(w=>!w.padded);   // the padded lobby-door leaf is a camera keep-out, not a wall
     const near=list.find(w=>!/^car /.test(w.name)&&dist(e.camera,w)<60);
     if(near){st.near++;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s ${near.name} ${near.lo.map(Math.round)}|${near.hi.map(Math.round)} cam ${e.camera.map(Math.round)}`);}
     if(s.segment!==curSeg){curSeg=s.segment;segT=t;}
@@ -206,7 +209,7 @@ test('the 玄關 search is cheap: it scans rarely, reuses its pick, and the whol
     for(let t=0;t<=12;t+=1/60){
       j.seek(t);const s=j.sample(),heading=Math.atan2(s.direction[2],s.direction[0])||0;
       const party=[s.position,[s.position[0]-32,0,s.position[2]+27],[s.position[0]+32,0,s.position[2]-27]];
-      setLiftDoors(journeyLiftState(j.segments,s));
+      lobby=lobbyDoorTarget([s.position],null,lobby);setLiftDoors(journeyLiftState(j.segments,s),lobby);
       let view=journeyCamera(s.position,heading,'follow',s.type,null,null,s.homeward);
       if(['leash-attach','leash-release'].includes(s.type))view=frameEntryParty(view,party,{aspect});
       view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);

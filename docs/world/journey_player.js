@@ -5,7 +5,7 @@ import {createJourneyZoom} from './journey_zoom.js';
 import {createJourney} from './journey.js';
 import {CORE,CORE_WAYPOINTS} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
-import {journeyCamera,inJourneyCabin,frameEntryParty,setLiftDoors} from './journey_view.js';
+import {journeyCamera,inJourneyCabin,frameEntryParty,setLiftDoors,pullFromSolids} from './journey_view.js';
 import {createJourneyOcclusion} from './journey_occlusion.js';
 import {captureJourneyFog} from './journey_environment.js';
 import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
@@ -29,8 +29,8 @@ import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} f
 import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createGaitFeed} from './journey_gait.js';
 import {createDisplayAvatarGuard} from './journey_owner_guard.js';
-import {activeColliders,officeGateAmount} from './journey_colliders.js';
-import {createDogRing,DOG_RING_HEIGHT} from './journey_rings.js';
+import {activeColliders,officeGateAmount,lobbyDoorTarget,leafTooClose} from './journey_colliders.js';
+import {createDogRing,DOG_RING_HEIGHT,ringNormal} from './journey_rings.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
@@ -150,6 +150,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const ownerRing=new T.Mesh(new T.RingGeometry(27,35,32),
     new T.MeshBasicMaterial({color:0xffdf68,side:T.DoubleSide,depthTest:false,transparent:true,opacity:.9}));
   ownerRing.rotation.x=-Math.PI/2;ownerRing.renderOrder=100;markers.add(ownerRing);
+  const ringUp=new T.Vector3(),ringAxis=new T.Vector3();
   const dogRings=[0,1].map(i=>{const r=createDogRing(T,i);markers.add(r.group);return r.group;});
   markers.visible=false;
   const map=createJourneyMap({model,cx,cy,onSeek:point=>{
@@ -351,7 +352,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   // The owner turns through a landing corner over a few frames instead of snapping 90 degrees.
   // Planters, posts, the gate wall and leaves, shut lift doors and the 1F rooms: the dogs slide along them.
   const dogBlockers=s=>{const g=CORE_WAYPOINTS.frontGate;
-    return activeColliders(journeyLiftState(journey.segments,s,departureFloor),officeGateAmount(Math.hypot(s.position[0]-g[0],s.position[2]-g[2])));};
+    return activeColliders(journeyLiftState(journey.segments,s,departureFloor),officeGateAmount(Math.hypot(s.position[0]-g[0],s.position[2]-g[2])),lobbyOpen);};
+  // The 1F lobby door: opens early and stays open while the party or the lens is near (never half-swung across the lens).
+  let lobbyOpen=false,lobbyAmount=0,lastDogs=[],lastCamera=null,lobbyLeaf=null;
   const gaitFeeds=[createGaitFeed(),createGaitFeed()],dogTurns=[createHeadingSmoother({rate:9}),createHeadingSmoother({rate:9})];
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
@@ -370,7 +373,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     setFloor4(viewMode==='indoor'&&y>=-100);
     audio.update(s);
     map.update(s,route,transform);
-    setLiftDoors(journeyLiftState(journey.segments,s,departureFloor));
+    lobbyOpen=lobbyDoorTarget([s.position,...lastDogs],lastCamera,lobbyOpen);
+    setLiftDoors(journeyLiftState(journey.segments,s,departureFloor),lobbyOpen);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const turnJump=turnTime===null||Math.abs(s.time-turnTime)>.4;turnTime=s.time;
     const bodyHeading=bodyTurn.step(heading,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump);
@@ -524,14 +528,20 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const positions=[s.position,...dogPositions];
       ownerRing.visible=mode.value==='wide';
       ownerRing.position.set(positions[0][0]-cx,positions[0][1]+205,positions[0][2]-cy);
-      dogRings.forEach((g,i)=>{const [a,b,c]=positions[i+1];g.position.set(a-cx,b+DOG_RING_HEIGHT,c-cy);});
+      dogRings.forEach((g,i)=>{
+        const [a,b,c]=positions[i+1];g.position.set(a-cx,b+DOG_RING_HEIGHT,c-cy);
+        const n=ringNormal([g.position.x,g.position.y,g.position.z],[camera.position.x,camera.position.y,camera.position.z]);
+        g.quaternion.setFromUnitVectors(ringUp.set(0,0,1),ringAxis.set(n[0],n[1],n[2]));
+      });
     }
     const smooth=(d,r)=>{const t=Math.max(0,Math.min(1,1-d/r));return t*t*(3-2*t);};
     const partyPositions=[s.position,...dogPositions];
     const proximity=(tx,ty,tz,r)=>Math.max(...partyPositions.map(([a,b,c])=>smooth(Math.hypot(a-tx,b-ty,c-tz),r)));
     entry?.(entryDoorAmount({...s,entryDoors:entryDoorIntervals(journey.segments)}));
     const e=CORE.entrance;
-    core?.userData.setLobbyOpen(proximity((e.doorX0+e.doorX1)/2,CORE.floorHeights[0],e.north,180));
+    lobbyAmount=seekView?(lobbyOpen?1:0):lobbyAmount+((lobbyOpen?1:0)-lobbyAmount)*Math.min(1,Math.max(0,dt)*4);
+    core?.userData.setLobbyOpen(lobbyAmount);
+    lastDogs=dogPositions.map(p=>p.slice());
     const gateDistance=Math.min(...partyPositions.map(([a,b,c])=>Math.hypot(a-CORE_WAYPOINTS.frontGate[0],
       b-CORE_WAYPOINTS.frontGate[1],c-CORE_WAYPOINTS.frontGate[2])));
     officeGate(officeGateAmount(gateDistance));
@@ -558,15 +568,25 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(mode.value==='follow'&&viewMode==='indoor'&&s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     // Real lens and window aspect: stand back far enough for the head and a dog, stay clear of the walls.
     const lens={aspect:camera.aspect||1,fov:camera.fov};
-    if(mode.value==='follow'&&viewMode==='indoor')view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView,homeward:!!s.homeward});
+    // A user-orbited camera keeps the user's angle: it is only pulled in front of walls, posts and doors (never through them).
+    const orbited=mode.value!=='first'&&touch.orbited;
+    if(orbited)view=pullFromSolids(view,14,90,false);
+    if(mode.value==='follow'&&viewMode==='indoor'&&!orbited)view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView,homeward:!!s.homeward});
     const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView,lobby:lens.aspect>=.7});
-    if(mode.value==='follow'&&viewMode==='indoor'){
+    if(mode.value==='follow'&&viewMode==='indoor'&&!orbited){
       const v=settleView(eased,partyPositions,{...lens,cabin:cabinView,desired:view,type:s.type,homeward:!!s.homeward});eased.camera=v.camera;eased.target=v.target;
       // In the 玄關 the clear-sight camera may move a long way between two frames: glide in story time (any speed), snap on seek.
       const jdt=s.time-foyerTime,snap=seekView||foyerSegment!==s.segment||jdt<0;
       eased.camera=glideFoyerCamera(foyerGlide,eased.camera,jdt,{snap,engaged:inFoyer(s.position),owner:s.position,target:eased.target,fov:lens.fov,aspect:lens.aspect});
       foyerSegment=s.segment;foyerTime=s.time;
     }else{foyerGlide.reset();foyerSegment=-1;}
+    if(orbited){const o=pullFromSolids({target:eased.target,camera:eased.camera},14,90,false);eased.camera=o.camera;}
+    lastCamera=eased.camera.slice();
+    // The grey lobby-door slab is drawn only while the lens is not right beside it (a leaf a hand's width from the lens fills the screen).
+    if(core){
+      lobbyLeaf??=(()=>{let f=null;core.traverse(o=>{if(!f&&o.isMesh&&o.geometry?.type==='BoxGeometry'&&Math.abs(o.geometry.parameters.width-140)<1&&Math.abs(o.geometry.parameters.height-230)<1)f=o;});return f;})();
+      if(lobbyLeaf)lobbyLeaf.visible=!leafTooClose(eased.camera,lobbyOpen);
+    }
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
     const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);

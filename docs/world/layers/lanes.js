@@ -6,6 +6,11 @@
 import {prepareJourneyRoutes} from '../journey_route.js';
 
 export const LANE={tile:250,spacing:2,maxDist:110,routeClear:.6,roadLift:.11};
+// Openings in the kerb-side railings (world metres). The journey leaves the home's front gate and crosses the street edge at
+// (-7.4,-6.8); the rail used to run unbroken in front of the gate, so the walk went through the bars. Lane intervals whose centre-line midpoint
+// (the lane axis, x -10.5 here, not the rail at x -7.4) is within r of an opening have no wall, hedge or rail (obstacles and the drawn geometry both read sideTypes, so they agree).
+export const LANE_OPENINGS=Object.freeze([Object.freeze({name:'home front gate',x:-10.5,z:-8.5,r:4.7})]);
+export const inLaneOpening=(x,z)=>LANE_OPENINGS.some(o=>Math.hypot(x-o.x,z-o.z)<o.r);
 const KINDS=new Set(['residential','service','unclassified']);
 const NOT_VEHICLE=new Set(['footway','path','steps','track','pedestrian','cycleway']);
 const BRIDGES=new Set(['錦帶橋','九曲橋']);
@@ -160,6 +165,7 @@ function sideTypes(net,lane){
         else if(r<.84)type='rail';
         else if(r<.94){type='wall';height=1.1+rnd(lane.h,block,side,2)*.5;}
       }
+      if(type!=='none'&&inLaneOpening(mx,mz)){type='none';height=0;}
       types[side].push({type,height,gap,block:Math.floor(s/12)});
     }
   }
@@ -272,7 +278,10 @@ export function laneObstacles(net,segs,reach=12){
       if(t.type==='wall'||t.type==='hedge'||t.type==='rail'){
         const [off,r,step]=t.type==='wall'?[o0+.175,.2,.5]:t.type==='hedge'?[o0+.35,.35,.7]:[o0+.12,.08,.7];
         const n=Math.max(1,Math.ceil(len/step));
-        for(let k=0;k<n;k++){
+        // Include the interval's end when the next interval has no such edge: the drawn bar runs to B, so without it the last 0.7 m
+        // before an opening (or a change of type) had no prop and the walk could pass through the bar's end.
+        const open=!types[side][i+1]||types[side][i+1].type!==t.type;
+        for(let k=0;k<=(open?n:n-1);k++){
           const u=k/n;
           const mA=A.m??1,mB=B.m??1,m=mA+(mB-mA)*u,q=side*off*m;
           add(A.x+(B.x-A.x)*u+(A.nx+(B.nx-A.nx)*u)*q,A.z+(B.z-A.z)*u+(A.nz+(B.nz-A.nz)*u)*q,r,'lane_'+t.type);
