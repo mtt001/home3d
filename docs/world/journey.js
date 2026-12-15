@@ -9,11 +9,11 @@ const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],attractions=[],handlers={}}){
   const segments=[];
-  function path(type,points,duration){
+  function path(type,points,duration,label){
     const lengths=[0];
     for(let i=1;i<points.length;i++)lengths.push(lengths.at(-1)+dist(points[i-1],points[i]));
     const length=lengths.at(-1);
-    segments.push({type,points,lengths,length,duration:duration??Math.max(.3,length/135)});
+    segments.push({type,points,lengths,length,duration:duration??Math.max(.3,length/135),fixedLabel:label});
   }
   const P=(x,y,z)=>[x,y,z], door=P(953,0,602), bottom=W.lift1F, gate=W.frontGate;
   const exit=[gate[0]-160,gate[1],gate[2]];
@@ -30,12 +30,12 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   path('leash-attach',[foyer,foyer],2);
   path('indoor-walk',[foyer,inside]);
   path('entry-open',[inside,inside],.8);
-  path('indoor-walk',[inside,door,outside,clearEntry]);
+  path('indoor-walk',[inside,door,outside,clearEntry],undefined,'走出家門');
   path('entry-close',[clearEntry,clearEntry],.8);
   if(access==='lift'){
     const call=[...W.lift4F],l=CORE.lift,car=P((l.x0+l.x1)/2,0,(l.doorZ0+l.doorZ1)/2),
       arrival=P(car[0],CORE.floorHeights[0],car[2]);
-    path('indoor-walk',[clearEntry,call]);
+    path('indoor-walk',[clearEntry,call],undefined,'走到電梯');
     path('lift-call',[call,call],3);
     path('lift-open',[call,call],.8);
     path('indoor-walk',[call,car]);
@@ -46,7 +46,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     // Leave room for both dogs to clear the threshold before closing.
     path('lift-close',[bottom,bottom],.8);
   }else{
-    path('indoor-walk',[clearEntry,outside,W.stair4F]);
+    path('indoor-walk',[clearEntry,outside,W.stair4F],undefined,'走到樓梯');
     stairs(true);
   }
   const court=groundCoreRoute(access).reverse();
@@ -54,7 +54,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   const guardIndex=court.findIndex(p=>p[0]===W.courtyard[0]&&p[2]===W.courtyard[2]);
   path('indoor-walk',court.slice(0,entryIndex+1));
   path('courtyard',court.slice(entryIndex,guardIndex+1));path('management',court.slice(guardIndex));
-  path('gate',[gate,gate],2);path('indoor-walk',[gate,exit]);
+  path('gate',[gate,gate],2);path('indoor-walk',[gate,exit],undefined,'出大門');
   const outdoor=route.path3d
     ?route.path3d.map(([x,y,z])=>toScene(x,y,z))
     :route.p.map(([x,z])=>toScene(x,ground(x,z),z));
@@ -88,7 +88,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   const names={'leash-attach':'玄關扣牽繩','leash-release':'玄關解牽繩','entry-open':'開家門','entry-close':'關家門','door':'走到大門','lift-call':'按電梯按鈕','lift-open':'搭電梯','lift-close':'搭電梯','lift':'搭電梯','stairs':'走樓梯',
     courtyard:'庭院',management:'管理室前',gate:'出大門','outdoor-route':'戶外路線'};
   segments.forEach((s,i)=>{
-    s.label=names[s.type]??(i===0?'客廳出發':i>outdoorIndex?'回程':'走到大門');
+    s.label=s.fixedLabel??names[s.type]??(i===0?'客廳出發':i>outdoorIndex?'回程':'走到大門');
     if(i>=segments.length-5&&s.type==='indoor-walk')s.label='進屋';
     if(i===outdoorIndex+1)s.label='回程';
     if(i<outdoorIndex&&s.type==='indoor-walk'&&segments[i-1]?.type==='lift-open')s.label='搭電梯';
