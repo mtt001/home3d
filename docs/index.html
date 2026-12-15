@@ -462,6 +462,7 @@
         <button id="shadowToggle" type="button" aria-pressed="false" title="陰影：關">陰影：關</button>
       </span>
       <button id="daylightToggle" type="button" aria-pressed="false" title="切換晨／日／昏／夜；回到原始可恢復預設光線">光線：原始</button>
+      <button id="coreToggle" type="button" aria-pressed="false">核心筒</button>
       <span class="exterior-control" role="group" aria-label="外牆顯示">
         <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
         <button id="btoon" type="button" aria-pressed="false" title="開啟動畫風">🎨 動畫風</button>
@@ -575,7 +576,7 @@ import { createXRSession } from './xr_session.js';
 import { createXRMovement } from './xr_move.js';
 import { setupARExport } from './ar_export.js';
 import { createVoiceTour } from './voice_tour.js';
-import {installResponsiveLayout} from './responsive_layout.js';
+import {installResponsiveLayout} from './responsive_layout.js?core=1';
 import {createPerformancePanel} from './perf.js';
 import {installPlanMeasure} from './plan_measure.js';
 
@@ -2387,7 +2388,7 @@ globalThis.__scaleOpenings = f => {
 setWallScale(document.getElementById('wh').value/100);
 document.getElementById('openAll').onchange = e => { openRoot.visible = e.target.checked; };
 
-let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null;
+let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null, coreFocused = false;
 const fpvLocked = [];
 let fpvLabelVisibility = null;
 const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => travelBrain || dogBrain, beginDogTravel:(returning) => {
@@ -2475,6 +2476,7 @@ document.getElementById('bfpv').onclick = () => {
 };
 function view(kind) {
   if (fpv.active) return;
+  if (coreFocused && (kind==='top'||kind==='iso')) { aimCore(kind); return; }
   if (towerMode) leaveTowerMode();
   camera.fov = 45; camera.updateProjectionMatrix();
   // fit the whole unit: narrow (portrait phone) screens need the camera further back
@@ -2620,6 +2622,7 @@ const interiorObjects = scene.children.filter(object => object !== lowerFloors &
 const openRootInteriorObjects = openRoot.children.filter(object => object.name !== 'Site · shared plan coordinates');
 function leaveTowerMode() {
   if (!towerMode) return;
+  if(coreFocused)clearCoreFocus();
   towerMode = false;
   document.body.classList.remove('tower-mode', 'street-mode');
   controls.maxDistance = 4000;
@@ -2672,7 +2675,7 @@ function aimBuilding(kind='tower') {
   camera.updateProjectionMatrix(); controls.update();
 }
 async function showTower(kind='tower') {
-  if (towerMode) { aimBuilding(kind); return; }
+  if (towerMode) { if(coreFocused)clearCoreFocus(); aimBuilding(kind); return; }
   if (!towerRoot) {
     if (!towerLoading) towerLoading = import('./tower.js').then(({buildTower}) => {
       towerRoot = buildTower(THREE, scene, cx, cy);
@@ -2703,6 +2706,61 @@ async function showTower(kind='tower') {
   towerRoot.visible = true;
   aimBuilding(kind);
 }
+const coreToggle=document.getElementById('coreToggle');
+function clearCoreFocus(){
+  coreFocused=false;lowerFloors.userData.setCoreFocus(false);
+  coreToggle.setAttribute('aria-pressed','false');
+  if(towerRoot && towerMode)towerRoot.visible=true;
+  const site=openRoot.children.find(o=>o.name==='Site · shared plan coordinates');
+  if(site&&towerReturnState?.coreSiteVisible!==undefined){site.visible=towerReturnState.coreSiteVisible;delete towerReturnState.coreSiteVisible;}
+}
+function aimCore(kind='iso'){
+  lowerFloors.userData.core.userData.setPlanView(kind==='top');
+  const target=new THREE.Vector3(1142-cx,-360,344.5-cy);
+  const direction=new THREE.Vector3(...(kind==='top'?[0,1,0.0001]:[-1,0.28,0.65])).normalize();
+  const right=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),direction).normalize();
+  const up=new THREE.Vector3().crossVectors(direction,right).normalize();
+  const tan=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+  let distance=0;
+  for(const x of [945,1339])for(const y of [-1035,300])for(const z of [-50,739]){
+    const v=new THREE.Vector3(x-cx,y,z-cy).sub(target);
+    distance=Math.max(distance,v.dot(direction)+Math.max(Math.abs(v.dot(right))/(tan*camera.aspect*.8),Math.abs(v.dot(up))/(tan*.8)));
+  }
+  controls.target.copy(target);camera.position.copy(target).addScaledVector(direction,distance);
+  camera.updateProjectionMatrix();controls.update();
+}
+coreToggle.onclick=async()=>{
+  if(coreFocused){clearCoreFocus();aimBuilding('tower');return;}
+  await showTower('tower');
+  if(!towerMode)return;
+  coreFocused=true;lowerFloors.userData.setCoreFocus(true);
+  if(towerRoot)towerRoot.visible=false;
+  const site=openRoot.children.find(o=>o.name==='Site · shared plan coordinates');
+  if(site){towerReturnState.coreSiteVisible=site.visible;site.visible=false;}
+  coreToggle.setAttribute('aria-pressed','true');
+  aimCore();
+};
+// A short, single-pointer tap selects the visible core. Orbit gestures cancel it.
+const corePointers=new Set();
+let coreTap=null;
+canvas.addEventListener('pointerdown',e=>{
+  corePointers.add(e.pointerId);
+  coreTap=coreFocused&&corePointers.size===1?{id:e.pointerId,x:e.clientX,y:e.clientY,moved:false}:null;
+});
+canvas.addEventListener('pointermove',e=>{
+  if(coreTap&&e.pointerId===coreTap.id&&Math.hypot(e.clientX-coreTap.x,e.clientY-coreTap.y)>8)coreTap.moved=true;
+});
+canvas.addEventListener('pointercancel',e=>{corePointers.delete(e.pointerId);coreTap=null;});
+canvas.addEventListener('pointerup',e=>{
+  corePointers.delete(e.pointerId);
+  const tap=coreTap;coreTap=null;
+  if(!coreFocused||!tap||tap.id!==e.pointerId||tap.moved||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>8)return;
+  const rect=canvas.getBoundingClientRect();
+  ndc.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);
+  ray.setFromCamera(ndc,camera);
+  const hit=ray.intersectObject(lowerFloors.userData.core,true).find(h=>/樓梯|電梯/.test(h.object.name));
+  if(hit)location.href='./world_core.html?entry='+(hit.object.name.includes('樓梯')?'stair':'lift');
+});
 document.getElementById('btower').onclick = () => showTower('tower');
 document.getElementById('bstreetCorner').onclick = () => showTower('corner');
 document.getElementById('bstreetShops').onclick = () => showTower('shops');

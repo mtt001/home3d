@@ -1,50 +1,55 @@
-// Building core coordinates and heights are in plan centimetres.
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const rect = (x0,x1,z0,z1) => ({x0,x1,z0,z1});
-const contains = (r,x,z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
-export function buildCorePlan(c) {
-  const surfaces=[], walls=[];
+import {CORE,coreFlights,resolveCore} from './building_core.js';
+// Plan coordinates are centimetres, shared with the visible core.
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rect=(x0,x1,z0,z1)=>({x0,x1,z0,z1});
+const contains=(r,x,z)=>x>=r.x0&&x<=r.x1&&z>=r.z0&&z<=r.z1;
+export function buildCorePlan(config){
+  const c=resolveCore(config),surfaces=[],walls=[];
   const flat=(r,y,kind='floor')=>surfaces.push({...r,height:()=>y,kind});
   const wall=(x0,x1,z0,z1,y0,y1,kind='wall')=>walls.push({x0,x1,z0,z1,y0,y1,kind});
-  const {tower:t,lift:l,stairs:s,lobby:b,entry4C:e,floorHeights:f}=c;
-  for(let i=0;i<f.length;i++){
-    const y=f[i], top=f[i+1]??y+300;
-    flat(rect(t.west,t.east-15,s.south,s.landingSouth-15),y);
-    flat(rect(t.west+15,s.x0-10,l.z1,s.south),y);
-    // Outer walls have openings at the apartment and ground-floor passage.
-    const gap=i===3?[e.z0,e.z1]:i===0?[480,680]:null;
-    if(gap){
-      wall(t.west,t.west+15,t.north,gap[0],y,top);
-      wall(t.west,t.west+15,gap[1],t.south,y,top);
-    } else wall(t.west,t.west+15,t.north,t.south,y,top);
-    wall(t.east-15,t.east,t.north,t.south,y,top);
-    wall(t.west,t.east,t.north,t.north+15,y,top);
-    wall(t.west,t.east,t.south-15,t.south,y,top);
-    wall(l.x1,l.x1+15,l.z0,l.z1,y,top);
-    wall(t.west+15,l.x0,l.z0,l.z1,y,top);
-    wall(l.x0,l.doorX0,l.z1-10,l.z1,y,top);
-    wall(l.doorX1,l.x1,l.z1-10,l.z1,y,top);
-    wall(l.doorX0,l.doorX1,l.z1-10,l.z1,y+220,top);
-    // Divider between the two flights, with open turn and floor landings.
-    if(i<f.length-1) {
-      const mid=(y+top)/2;
-      surfaces.push({...rect(s.x0,s.x1,s.turn,s.south),kind:'stairs',height:(x,z)=>y+(s.south-z)/(s.south-s.turn)*(mid-y)});
-      surfaces.push({...rect(s.x2,s.x3,s.turn,s.south),kind:'stairs',height:(x,z)=>mid+(z-s.turn)/(s.south-s.turn)*(top-mid)});
-      flat(rect(s.x0,s.x3,t.north+15,s.turn),mid,'turn');
-      wall(s.x1,s.x2,s.turn,s.south,y,top,'rail');
+  const s=CORE.stair,l=CORE.lift,b=c.lobby,e=c.entry4C;
+  for(let i=0;i<4;i++){
+    const y=c.floorHeights[i],top=c.floorHeights[i+1]??y+300;
+    const start=i<3?coreFlights(i)[0].xStart:1051;
+    flat(rect(s.x0,start,s.divider1,s.endZ),y,'landing');
+    const incoming=i>0?coreFlights(i-1)[1]:null;
+    flat(rect(s.x0,incoming?incoming.xEnd+incoming.tread:start+18,s.z0,s.divider0),y,'landing');
+    flat(rect(s.x0,start,s.divider0,s.divider1),y,'landing');
+    flat(rect(945,1157,212,739),y,'lobby');
+    flat(rect(1157,1339,390,739),y,'lobby');
+    if(i===3){
+      wall(945,960,-50,e.z0,y,top);wall(945,960,e.z1,739,y,top);
+    }else if(i===0){
+      wall(945,960,-50,480,y,top);wall(945,960,680,739,y,top);
+    }else wall(945,960,-50,739,y,top);
+    wall(1324,1339,-50,739,y,top);
+    wall(945,1339,-50,-35,y,top);wall(945,1339,724,739,y,top);
+    wall(1329,1337,l.z0,l.z1,y,top,'shaft');
+    wall(l.x0,l.x1,l.z0,l.z0+8,y,top,'shaft');
+    wall(l.x0,l.x1,l.z1-8,l.z1,y,top,'shaft');
+    wall(l.x0,l.x0+10,l.z0,l.doorZ0,y,top,'shaft');
+    wall(l.x0,l.x0+10,l.doorZ1,l.z1,y,top,'shaft');
+    wall(l.x0,l.x0+10,l.doorZ0,l.doorZ1,y+210,top,'shaft');
+    wall(1310,1317,243,351,y,top,'shaft');
+    wall(1177,1310,243,249,y,top,'shaft');
+    wall(1177,1310,345,351,y,top,'shaft');
+    if(i===3)continue;
+    const flights=coreFlights(i),mid=flights[1].y;
+    flat(rect(s.turnX,s.x1,s.z0,s.z1),mid,'turn');
+    for(const a of flights){
+      const end=a.xEnd<a.xStart?a.xEnd+a.tread:a.xEnd;
+      surfaces.push({...rect(Math.min(a.xStart,end),Math.max(a.xStart,end),a.z0,a.z1),kind:'stairs',
+        height:x=>a.y+(x-a.xStart)/(end-a.xStart)*a.risers*a.rise});
     }
   }
-  flat(rect(b.west,t.west+15,b.north,s.landingSouth-15),f[0],'lobby');
-  flat(rect(b.west,b.doorX1,b.north,-200),f[0],'lobby');
-  wall(b.west,b.west+15,b.north,s.landingSouth-15,f[0],f[0]+300);
-  wall(b.west,b.doorX0,b.north,b.north+15,f[0],f[0]+300);
-  wall(b.doorX1,b.doorX1+15,b.north,t.north,f[0],f[0]+300);
-  wall(b.doorX0,b.doorX1,b.north,b.north+15,f[0]+230,f[0]+300);
-  wall(t.west,b.west+15,s.landingSouth-15,s.landingSouth,f[0],f[0]+300);
-  // Three shallow entrance steps lead to the pavement.
+  flat(rect(b.west,945,b.north,685),c.floorHeights[0],'lobby');
+  flat(rect(945,b.doorX1,b.north,-50),c.floorHeights[0],'lobby');
+  wall(b.west,b.west+15,b.north,685,c.floorHeights[0],-720);
+  wall(b.west,b.doorX0,b.north,b.north+15,c.floorHeights[0],-720);
+  wall(b.doorX1,b.doorX1+15,b.north,-50,c.floorHeights[0],-720);
+  wall(b.doorX0,b.doorX1,b.north,b.north+15,c.floorHeights[0]+230,-720);
   surfaces.push({...rect(b.doorX0,b.doorX1,b.north-150,b.north),kind:'steps',
-    height:(x,z)=>b.grade+(f[0]-b.grade)*clamp((z-(b.north-150))/150,0,1)});
-  // Courtyard ends before the driveway ramp at z=-1340.
+    height:(x,z)=>b.grade+(c.floorHeights[0]-b.grade)*clamp((z-(b.north-150))/150,0,1)});
   flat(rect(-94,1500,-1305,b.north-150),b.grade,'courtyard');
   flat(rect(-850,-94,-1600,1400),b.grade,'street');
   wall(-104,-84,-2244,-1320,b.grade,b.grade+12,'curb');
@@ -53,17 +58,18 @@ export function buildCorePlan(c) {
   wall(15,205,-742,-703,b.grade,b.grade+76,'planting');
   return {surfaces,walls};
 }
-export function createCoreNav(c) {
-  const plan=buildCorePlan(c), l=c.lift;
+export function createCoreNav(config) {
+  const c=resolveCore(config),plan=buildCorePlan(c), l=c.lift;
   function free(x,z,y,lift) {
     if (![x,z,y].every(Number.isFinite)) return false;
     const r=13;
+    if(lift?.gateOpen===false && Math.abs(x+94)<r+8 && z>-1320-r && z<-910+r && Math.abs(y-c.lobby.grade)<40)return false;
     for(const w of plan.walls) {
       if(y+155<=w.y0 || y+(w.kind==='curb'?2:15)>=w.y1) continue;
       if(x>w.x0-r && x<w.x1+r && z>w.z0-r && z<w.z1+r) return false;
     }
     // Closed landing doors block the threshold at every storey.
-    if(x>l.doorX0-r && x<l.doorX1+r && Math.abs(z-l.z1)<r+5) {
+    if(Math.abs(x-l.doorX)<r+5 && z>l.doorZ0-r && z<l.doorZ1+r) {
       const floor=c.floorHeights.findIndex(h=>Math.abs(h-y)<30);
       if(floor<0 || !lift || lift.floor!==floor || lift.open<0.92 || lift.moving) return false;
     }

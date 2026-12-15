@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {coreFlights,resolveCore} from './building_core.js';
 import {createCoreNav,createLift} from './world_core_nav.js';
 import {createCoreFollowers,carryPassenger,coreCamera,liftDogPassenger} from './world_core_follow.js';
-const c=JSON.parse(readFileSync(new URL('./model.json',import.meta.url))).buildingCore;
+const c=resolveCore(JSON.parse(readFileSync(new URL('./model.json',import.meta.url))).buildingCore);
 function simulation(){
   const nav=createCoreNav(c),lift=createLift(c),dt=.05;
   let p={x:985,z:602,y:0},door=0;
   const followers=createCoreFollowers(nav,[{x:1000,z:625,y:0},{x:1035,z:650,y:0}]);followers.reset(p);
   function tick(dx=0,dz=0){
     const before=lift.state;
-    const threshold=q=>q.x>964&&q.x<1100&&Math.abs(q.z-200)<25&&Math.abs(q.y-c.floorHeights[before.floor])<35;
+    const threshold=q=>q.z>239&&q.z<355&&Math.abs(q.x-1157)<25&&Math.abs(q.y-c.floorHeights[before.floor])<35;
     lift.update(dt,threshold(p)||followers.dogs.some(d=>threshold(d.point)));
     const after=lift.state;
     if(after.height!==before.height){
@@ -29,39 +30,41 @@ function simulation(){
     assert.ok(Math.hypot(p.x-x,p.z-z)<12,JSON.stringify({p,x,z}));
   }
   const close=()=>followers.dogs.forEach(d=>assert.ok(Math.hypot(d.point.x-p.x,d.point.z-p.z)<90,JSON.stringify({p,d})));
-  const ready=()=>followers.dogs.every(d=>d.point.z<165&&d.point.z>-17&&d.point.x>995&&d.point.x<1069);
+  const ready=()=>followers.dogs.every(d=>d.point.x>1187&&d.point.x<1304&&d.point.z>256&&d.point.z<338);
   return {walk,ticks,lift,followers,close,ready,nav,get p(){return p;}};
 }
 test('50ms direct lift approach, ride down and up, exit and return',()=>{
   const a=simulation();
-  a.walk(1032,262);a.ticks(18);a.lift.request(3);a.ticks(18);
-  a.walk(1032,80);a.ticks(50);a.close();assert.ok(a.ready());
+  a.walk(1080,297);a.ticks(18);a.lift.request(3);a.ticks(18);
+  a.walk(1080,297);a.walk(1247,297);a.ticks(50);a.close();assert.ok(a.ready(),JSON.stringify(a.followers.dogs));
   assert.equal(a.lift.request(0),true);a.ticks(145);
   assert.equal(a.p.y,-1020);
   assert.ok(a.followers.dogs.every(d=>d.point.y===-1020));
-  a.walk(1032,602);a.ticks(50);a.close();
-  a.walk(1032,80);a.ticks(50);assert.ok(a.ready());
+  a.walk(1080,297);a.walk(1032,602);a.ticks(50);a.close();
+  a.walk(1080,297);a.walk(1247,297);a.ticks(50);assert.ok(a.ready(),JSON.stringify(a.followers.dogs));
   a.lift.request(3);a.ticks(145);assert.equal(a.p.y,0);
   assert.ok(a.followers.dogs.every(d=>d.point.y===0));
-  a.walk(985,602);a.ticks(50);a.close();
+  a.walk(1080,297);a.walk(985,602);a.ticks(50);a.close();
   const [d,e]=a.followers.dogs;
   assert.ok(Math.hypot(d.point.x-e.point.x,d.point.z-e.point.z)>20);
 });
 test('50ms stairs to street and back with both dogs through ground door',()=>{
   const a=simulation();
-  for(let i=0;i<3;i++){
-    for(const pt of [[1270,510],[1270,50],[1170,50],[1170,500]])a.walk(...pt);
+  a.walk(1000,212);
+  for(let i=3;i>0;i--){
+    const start=coreFlights(i-1)[0].xStart;
+    for(const pt of [[1000,30],[1270,30],[1270,145],[start,145],[1000,212]])a.walk(...pt);
     a.ticks(25);
   }
-  for(const pt of [[875,602],[875,-270],[1100,-270]])a.walk(...pt);
+  for(const pt of [[1000,602],[875,602],[875,-270],[1100,-270]])a.walk(...pt);
   a.ticks(16);a.walk(1100,-1100);a.ticks(24);a.walk(-250,-1115);a.ticks(100);a.close();
   const [first,second]=a.followers.dogs;
   assert.equal(first.point.y,c.lobby.grade);assert.equal(second.point.y,c.lobby.grade);
   assert.ok(Math.abs(first.point.z-second.point.z)>40);
-  for(const [x,z] of [[1100,-1100],[1100,-270],[875,-270],[875,602],[1170,500]])a.walk(x,z);
+  for(const [x,z] of [[1100,-1100],[1100,-270],[875,-270],[875,602],[1000,602],[1000,212]])a.walk(x,z);
   for(let i=0;i<3;i++){
-    for(const pt of [[1170,50],[1270,50],[1270,500]])a.walk(...pt);
-    if(i<2)a.walk(1170,500);
+    const start=coreFlights(i)[0].xStart;
+    for(const pt of [[start,145],[1270,145],[1270,30],[start,30],[1000,212]])a.walk(...pt);
   }
   a.ticks(60);a.close();
 });
@@ -96,15 +99,15 @@ test('a narrow passage falls back to the recorded centerline',()=>{
 
 test('lift dogs use cabin bounds and settle clear of the threshold',()=>{
   const state={floor:3,height:0,open:1,entryOpen:true,lobbyOpen:true};
-  assert.equal(liftDogPassenger({x:984,z:87,y:0},c,0),true);
-  assert.equal(liftDogPassenger({x:984,z:87,y:-1020},c,0),false);
-  assert.equal(liftDogPassenger({x:1018,z:175,y:0},c,0),false);
+  assert.equal(liftDogPassenger({x:1247,z:297,y:0},c,0),true);
+  assert.equal(liftDogPassenger({x:1247,z:297,y:-1020},c,0),false);
+  assert.equal(liftDogPassenger({x:1170,z:297,y:0},c,0),false);
   const nav=createCoreNav(c);
-  const f=createCoreFollowers(nav,[{x:984,z:87,y:0},{x:1053,z:87,y:0}],c);
-  const p={x:1018,z:140,y:0};f.reset(p);
+  const f=createCoreFollowers(nav,[{x:1247,z:263,y:0},{x:1247,z:331,y:0}],c);
+  const p={x:1247,z:297,y:0};f.reset(p);
   for(let i=0;i<100;i++)f.update(p,.05,state,0);
   for(const d of f.dogs){
-    assert.ok(d.point.z<c.lift.z1-30,JSON.stringify(d));
+    assert.ok(d.point.x>c.lift.x0+30,JSON.stringify(d));
     assert.ok(d.point.x>c.lift.x0+13&&d.point.x<c.lift.x1-13);
     assert.equal(d.point.y,state.height);
   }

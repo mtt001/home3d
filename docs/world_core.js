@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {CORE,resolveCore,buildBuildingCore} from './building_core.js';
 import {createCoreNav,createLift} from './world_core_nav.js';
 import {createStreetLink,walkLinkHref} from './world_street_link.js';
 import {createCoreFollowers,carryPassenger,liftDogPassenger,coreCamera,dogEye,dogMotion} from './world_core_follow.js';
@@ -16,7 +17,7 @@ try { await start(); } catch(error) {
 async function start(){
   const response=await fetch('./model.json');
   if(!response.ok) throw Error('模型資料載入失敗');
-  const model=await response.json(), c=model.buildingCore;
+  const model=await response.json(), c=resolveCore(model.buildingCore);
   const nav=createCoreNav(c), lift=createLift(c), streetLink=createStreetLink(c), l=c.lift, b=c.lobby, s=c.stairs;
   const renderer=new T.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5)); renderer.setSize(innerWidth,innerHeight);
@@ -37,26 +38,9 @@ async function start(){
     const m=new T.Mesh(unit,mat(color));m.scale.set(w,h,d);parent.add(m);return m;
   }
   const wall=0xd1bfc0, trim=0x746b72, floor=0xa9a49a, tread=0x918e87, metal=0x68747a;
-  for(const w of nav.plan.walls) if(w.kind!=='planting') box(w.x0,w.x1,w.y0,w.y1,w.z0,w.z1,w.kind==='rail'?trim:wall);
-  // Floor plates follow the same plan used for walking.
-  for(let i=0;i<4;i++){
-    const y=c.floorHeights[i];
-    box(945,1324,y-14,y,400,700,floor);
-    box(960,1110,y-14,y,200,400,floor);
-    if(i===0) box(960,1105,y-18,y-14,-30,200,trim);
-    if(i===3)continue;
-    const top=c.floorHeights[i+1], mid=(y+top)/2;
-    box(s.x0,s.x3,mid-14,mid,-35,100,floor);
-    const n=Math.round((top-y)/2/17);
-    for(let k=0;k<n;k++){
-      const a=100+300*k/n, d=100+300*(k+1)/n;
-      const low=y+(mid-y)*(n-k)/n, high=mid+(top-mid)*(k+1)/n;
-      box(s.x0,s.x1,low-18,low,a,d,tread);
-      box(s.x2,s.x3,high-18,high,a,d,tread);
-    }
-    // Rail cap follows the central divider.
-    box(s.x1-2,s.x2+2,y+96,top+96,100,400,metal);
-  }
+  for(const w of nav.plan.walls) if(w.kind!=='planting'&&w.kind!=='shaft') box(w.x0,w.x1,w.y0,w.y1,w.z0,w.z1,w.kind==='rail'?trim:wall);
+  // The same instanced stairs and lobby slabs serve both views.
+  const coreMesh=buildBuildingCore(T,scene,0,0,{entrance:false,transparentShaft:false});
   box(b.west,960,c.floorHeights[0]-15,c.floorHeights[0],b.north,685,floor);
   box(960,b.doorX1,c.floorHeights[0]-15,c.floorHeights[0],b.north,-200,floor);
   for(let k=0;k<3;k++){
@@ -78,7 +62,7 @@ async function start(){
     box(0,east,y-18,y, south,south+12,trim);
   }
   // Lobby enclosure and interior ceiling.
-  box(945,1170,-1020,-720,-200,-185,wall);
+
   box(945,960,-1020,-720,-185,-50,wall);
   box(945,1339,300,315,-50,700,trim);
   function sign(text,x,y,z,angle=0,w=100,h=32){
@@ -91,7 +75,7 @@ async function start(){
   }
   for(let i=0;i<4;i++){
     const y=c.floorHeights[i];
-    sign((i+1)+'F  電梯',1032,y+240,201,0,95,30);
+    sign((i+1)+'F  電梯',1154,y+235,297,-Math.PI/2,95,30);
     sign((i+1)+'F  樓梯 →',1322,y+180,480,Math.PI/2,90,30);
   }
   sign('4C',961,150,650,Math.PI/2,38,24);
@@ -135,7 +119,7 @@ async function start(){
   sign('大廳出口 ←',962,c.floorHeights[0]+175,440,Math.PI/2,105,32);
   sign('大樓出口 →',835,c.floorHeights[0]+170,-260,Math.PI/2,100,32);
   sign('1F 大廳 ↑',1100,c.floorHeights[0]+245,-336,0,120,35);
-  const gatePost=meshBox(10,220,10,metal);gatePost.position.set(-95,b.grade+110,-1325);
+
   const bollard=new T.Mesh(new T.CylinderGeometry(7,9,72,10),mat(grille));
   bollard.position.set(-95,b.grade+36,-910);scene.add(bollard);
   const cap=new T.Mesh(new T.CylinderGeometry(8,8,8,10),mat(sill));
@@ -151,27 +135,28 @@ async function start(){
     list.forEach(([x,y,z,w,h,d],i)=>{dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix);});
     scene.add(inst);
   }
-  const cabin=new T.Group();scene.add(cabin);
-  const cabFloor=meshBox(145,12,230,floor,cabin);cabFloor.position.set(1032.5,-6,85);
+  const cabin=coreMesh.userData.car;
   const brass=0xb29465, bronze=0x806648, inset=0x99866b;
-  const back=meshBox(145,250,8,bronze,cabin);back.position.set(1032.5,125,-26);
-  for(const x of [987,1032,1077]){
-    const panel=meshBox(41,230,3,inset,cabin);panel.position.set(x,125,-20);
-    const seam=meshBox(2,240,3,brass,cabin);seam.position.set(x-21,125,-17);
+  for(const z of [263,297,331]){
+    const panel=meshBox(3,200,31,inset,cabin);panel.position.set(1308,110,z);
   }
-  for(const x of [970,1095]){
-    for(const z of [10,80,150]){
-      const panel=meshBox(3,215,64,inset,cabin);panel.position.set(x,125,z);
+  for(const z of [249,345]){
+    const rail=meshBox(120,5,5,brass,cabin);rail.position.set(1247,95,z);
+  }
+  for(const z of [250,344]){
+    const panel=meshBox(124,185,3,inset,cabin);panel.position.set(1248,112,z);
+    for(const x of [1190,1302]){
+      const seam=meshBox(3,190,4,brass,cabin);seam.position.set(x,110,z);
     }
-    const rail=meshBox(6,6,200,brass,cabin);rail.position.set(x+(x<1000?4:-4),95,83);
   }
-  const rail=meshBox(130,6,6,brass,cabin);rail.position.set(1032,95,-12);
-  // The display belongs to the cabin and changes with the lift height.
+  const ceiling=meshBox(140,6,108,bronze,cabin);ceiling.position.set(1247,223,297);
+  const lamp=new T.Mesh(new T.BoxGeometry(85,2,62),new T.MeshBasicMaterial({color:0xffe9b9}));
+  lamp.position.set(1247,219,297);cabin.add(lamp);
   const displayCanvas=document.createElement('canvas');displayCanvas.width=512;displayCanvas.height=384;
   const displayCtx=displayCanvas.getContext('2d'),displayTex=new T.CanvasTexture(displayCanvas);
   displayTex.colorSpace=T.SRGBColorSpace;
-  const display=new T.Mesh(new T.PlaneGeometry(100,75),new T.MeshBasicMaterial({map:displayTex}));
-  display.position.set(1032,181,-15);cabin.add(display);
+  const display=new T.Mesh(new T.PlaneGeometry(75,56),new T.MeshBasicMaterial({map:displayTex}));
+  display.position.set(1305,170,297);display.rotation.y=-Math.PI/2;cabin.add(display);
   let displayKey='';
   function updateDisplay(state){
     const nearest=c.floorHeights.reduce((best,h,i)=>Math.abs(h-state.height)<Math.abs(c.floorHeights[best]-state.height)?i:best,0);
@@ -184,13 +169,6 @@ async function start(){
     ctx.font='bold 43px sans-serif';ctx.fillStyle='#fff4db';
     ctx.fillText('到站請轉身',256,215);ctx.fillText('由身後開門處離開',256,284);
     displayTex.needsUpdate=true;
-  }
-  for(const x of [964,1101]){const m=meshBox(8,250,230,metal,cabin);m.position.set(x,125,85);}
-  const doors=[];
-  for(let i=0;i<4;i++){
-    const group=new T.Group();group.position.y=c.floorHeights[i];scene.add(group);
-    const left=meshBox(50,220,6,metal,group),right=meshBox(50,220,6,metal,group);
-    doors.push({left,right});
   }
   const entryPivot=new T.Group();entryPivot.position.set(c.entry4C.x,0,c.entry4C.z1);scene.add(entryPivot);
   const entryLeaf=meshBox(4,205,c.entry4C.z1-c.entry4C.z0,0x493128,entryPivot);
@@ -207,9 +185,10 @@ async function start(){
   let viewMode=0,dogLook=0;
   const viewNames=['第一人稱','第三人稱','瑪吉視角','莎拉視角'];
   const street=new URLSearchParams(location.search).get('entry')==='street';
-  let p=street?{x:c.outdoor.streetX,z:b.streetZ,y:b.grade}:{x:985,z:602,y:0};
-  let yaw=street?Math.PI/2:Math.atan2(1032-985,602-200),pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
-  let walking=false,elapsed=0,worldOutside=null,loadingOutside=false,palmBones=null;
+  const entry=new URLSearchParams(location.search).get('entry');
+  let p=street?{x:c.outdoor.streetX,z:b.streetZ,y:b.grade}:entry==='lift'?{x:1080,z:297,y:0}:entry==='stair'?{x:995,z:212,y:0}:{x:985,z:602,y:0};
+  let yaw=street?Math.PI/2:entry==='lift'?Math.PI/2:entry==='stair'?0:Math.atan2(1080-985,602-297),pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
+  let walking=false,elapsed=0,worldOutside=null,loadingOutside=false,palmBones=null,gateOpen=0,gateTarget=false;
   const followers=createCoreFollowers(nav,dogs.map((_,i)=>street?{x:c.outdoor.streetX-65-i*50,z:b.streetZ+(i?35:-35),y:b.grade}:{x:1000+i*35,z:625+i*25,y:0}),c);
   followers.reset(p);
   async function loadOutside(){
@@ -258,7 +237,7 @@ async function start(){
     actionKey=key;actions.replaceChildren();actions.hidden=!items.length;
     for(const [label,fn,disabled] of items){const btn=document.createElement('button');btn.textContent=label;if(label==='帶狗散步')btn.id='worldHike';btn.disabled=!!disabled;btn.onclick=fn;actions.append(btn);}
   }
-  const inCab=q=>q.x>l.doorX0+13&&q.x<l.doorX1-13&&q.z>l.z0+13&&q.z<l.z1-35;
+  const inCab=q=>q.x>l.x0+13&&q.x<l.x1-13&&q.z>l.doorZ0+13&&q.z<l.doorZ1-13;
   const near=(x,z,r)=>Math.hypot(p.x-x,p.z-z)<r;
   function routeTo(path){
     const url=new URL(path,location.href),device=new URLSearchParams(location.search).get('device');
@@ -270,7 +249,7 @@ async function start(){
   function frame(now){
     const dt=Math.min(.05,Math.max(0,(now-(frame.last||now))/1000));frame.last=now;elapsed+=dt;
     const old={...p},ls=lift.state;
-    const threshold=q=>q.x>l.doorX0-18&&q.x<l.doorX1+18&&Math.abs(q.z-l.z1)<25&&Math.abs(q.y-c.floorHeights[ls.floor])<35;
+    const threshold=q=>q.z>l.doorZ0-18&&q.z<l.doorZ1+18&&Math.abs(q.x-l.doorX)<25&&Math.abs(q.y-c.floorHeights[ls.floor])<35;
     const occupied=threshold(p)||followers.dogs.some(d=>threshold(d.point));
     lift.update(dt,occupied);
     const nextLift=lift.state;
@@ -281,7 +260,7 @@ async function start(){
     }
     entryOpen+=((Math.abs(p.y)<40&&near(c.entry4C.x,602,150)?1:0)-entryOpen)*(1-Math.exp(-dt*8));
     lobbyOpen+=((Math.abs(p.y-c.floorHeights[0])<70&&(near(1100,b.north,125)||followers.dogs.some(d=>Math.abs(d.point.y-c.floorHeights[0])<70&&Math.hypot(d.point.x-1100,d.point.z-b.north)<180))?1:0)-lobbyOpen)*(1-Math.exp(-dt*8));
-    const state={...lift.state,entryOpen:entryOpen>.92,lobbyOpen:lobbyOpen>.92};
+    const state={...lift.state,entryOpen:entryOpen>.92,lobbyOpen:lobbyOpen>.92,gateOpen:gateOpen>.92};
     const f=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0)-joystick.y;
     const r=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+joystick.x;
     const norm=Math.max(1,Math.hypot(f,r)),speed=155*dt/norm;
@@ -293,12 +272,9 @@ async function start(){
     walking=Math.hypot(p.x-old.x,p.z-old.z)>.01;
     entryPivot.rotation.y=Math.PI/2*entryOpen;
     lobbyPivot.rotation.y=Math.PI/2*lobbyOpen;
-    cabin.position.y=state.height;updateDisplay(state);
-    doors.forEach(({left,right},i)=>{
-      const o=state.floor===i&&!state.moving?state.open:0;
-      left.position.set(l.doorX0+25-50*o,c.floorHeights[i]+110,200);
-      right.position.set(l.doorX1-25+50*o,c.floorHeights[i]+110,200);
-    });
+    coreMesh.userData.setLiftState(state);updateDisplay(state);
+    gateOpen+=((gateTarget?1:0)-gateOpen)*(1-Math.exp(-dt*6));
+    coreMesh.userData.setGateOpen(gateOpen);
     const dogPrevious=followers.dogs.map(d=>({...d.point}));
     if(!state.moving)followers.update(p,dt,state,yaw);
     dogs.forEach((dog,i)=>{
@@ -318,9 +294,12 @@ async function start(){
       const ready=followers.dogs.every(d=>liftDogPassenger(d.point,c,state.height));
       for(let i=0;i<4;i++)items.push([(i+1)+'F',()=>lift.request(i),!ready]);
       if(!ready)$('status').textContent='等狗狗進入電梯';
-    }else if(floorIndex>=0&&near(1032,220,155)){
-      if(state.floor===floorIndex&&state.open>.9&&p.z<200)$('status').textContent='請走進電梯內側，讓出門檻';
+    }else if(floorIndex>=0&&near(1125,297,145)){
+      if(state.floor===floorIndex&&state.open>.9&&p.x>l.doorX)$('status').textContent='請走進電梯內側，讓出門檻';
       items.push(['呼叫電梯',()=>lift.request(floorIndex)]);
+    }
+    if(Math.abs(p.y-b.grade)<40&&near(-94,b.streetZ,190)){
+      items.push([gateTarget?'關大門':'開大門',()=>{gateTarget=!gateTarget;}]);
     }
     if(atStreet){
       items.push(['帶狗散步',walkStreet]);
@@ -343,7 +322,7 @@ async function start(){
       :[-1,1].map(side=>new T.Vector3(p.x,p.y+92,p.z).addScaledVector(forward,24).addScaledVector(right,side*22));
     leashes.update({hands,tips:dogs.map(d=>worldDogTip(T,d.rig.root,d.item))});
     dogs.forEach((d,i)=>{d.rig.root.visible=viewMode!==i+2;});
-    const cabinView=third&&inCab(p);
+    const cabinView=inCab(p);
     const fov=cabinView?95:70;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     camera.rotation.order='YXZ';camera.rotation.y=-yaw;camera.rotation.x=pitch;

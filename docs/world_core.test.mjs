@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {CORE,coreFlights,resolveCore} from './building_core.js';
 import {createCoreNav,createLift} from './world_core_nav.js';
-const c=JSON.parse(readFileSync(new URL('./model.json',import.meta.url))).buildingCore;
+const c=resolveCore(JSON.parse(readFileSync(new URL('./model.json',import.meta.url))).buildingCore);
 const nav=createCoreNav(c);
 const open={floor:3,height:0,open:1,moving:false,entryOpen:true,lobbyOpen:true};
 function walk(p,points,state=open){
@@ -13,13 +14,15 @@ function walk(p,points,state=open){
   return p;
 }
 test('stairs connect every floor in both directions',()=>{
-  let p={x:1270,z:500,y:0};
+  let p={x:1000,z:212,y:0};
   for(let i=3;i>0;i--){
-    p=walk(p,[[1270,400],[1270,50],[1170,50],[1170,400],[1170,500]]);
+    const start=coreFlights(i-1)[0].xStart;
+    p=walk(p,[[1000,30],[1270,30],[1270,145],[start,145],[1000,212]]);
     assert.equal(p.y,c.floorHeights[i-1]);
   }
   for(let i=0;i<3;i++){
-    p=walk(p,[[1170,400],[1170,50],[1270,50],[1270,400],[1270,500]]);
+    const start=coreFlights(i)[0].xStart;
+    p=walk(p,[[start,145],[1270,145],[1270,30],[start,30],[1000,212]]);
     assert.equal(p.y,c.floorHeights[i+1]);
   }
 });
@@ -32,10 +35,10 @@ test('ground lobby connects to street and back; closed doors block',()=>{
   assert.equal(p.y,-1020);
 });
 test('lift doors block entry until aligned and open',()=>{
-  const p={x:1032,z:250,y:0};
-  assert.ok(nav.move(p,0,-150,{...open,open:0}).z>200);
-  assert.ok(nav.move(p,0,-150,{...open,floor:2}).z>200);
-  assert.ok(Math.abs(walk(p,[[1032,100]]).z-100)<1e-6);
+  const p={x:1080,z:297,y:0};
+  assert.ok(nav.move(p,150,0,{...open,open:0}).x<1157);
+  assert.ok(nav.move(p,150,0,{...open,floor:2}).x<1157);
+  assert.ok(Math.abs(walk(p,[[1230,297]]).x-1230)<1e-6);
 });
 test('lift closes before travel, carries continuous height, returns and holds threshold',()=>{
   const lift=createLift(c);

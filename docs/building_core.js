@@ -1,0 +1,163 @@
+// Architectural coordinates in plan centimetres. X east, Z south, Y up.
+export const CORE = Object.freeze({
+  centerX:1142, width:394, west:945, east:1339, north:-50,
+  floorHeights:Object.freeze([-1020,-600,-300,0]),
+  stair:Object.freeze({x0:960, turnX:1219, x1:1324, z0:-35, divider0:80, divider1:90, z1:197, endZ:212, tread:24, landing:120, counts:[24,16,16], firstTread:18}),
+  lift:Object.freeze({x0:1157,x1:1337,z0:212,z1:382,doorZ0:257,doorZ1:337,doorX:1157,doorHeight:210,pit:180,car:[140,108,220]}),
+  lobby:Object.freeze({x0:945,x1:1157,clear:200,z0:212,z1:739,depthParts:[205,32,290]}),
+  entrance:Object.freeze({west:820,north:-340,doorX0:1030,doorX1:1170,grade:-1065,streetZ:-1115})
+});
+export const CORE_WAYPOINTS=Object.freeze({
+  lift4F:[1080,0,297],stair4F:[1000,0,212],
+  lift1F:[1080,-1020,297],stair1F:[1000,-1020,212],
+  courtyard:[450,-1065,-850],guardroom:[235,-1065,-855],frontGate:[-94,-1065,-1115]
+});
+export function resolveCore(config){
+  return {...config,floorHeights:CORE.floorHeights,lift:{...CORE.lift,speed:config.lift.speed},stairs:CORE.stair};
+}
+export function coreFlights(floor){
+  const y=CORE.floorHeights[floor],top=CORE.floorHeights[floor+1];
+  if(top===undefined)return [];
+  const s=CORE.stair, count=s.counts[floor], n=count/2, rise=(top-y)/count;
+  const tread=floor===0?s.firstTread:s.tread;
+  const start=s.turnX-(n-1)*tread;
+  return [0,1].map(i=>({risers:n,rise,tread,y:y+i*n*rise,
+    xStart:i?s.turnX:start,xEnd:i?start:s.turnX,
+    z0:i?s.z0:s.divider1,z1:i?s.divider0:s.z1}));
+}
+
+// Each component owns its geometry and can be replaced independently.
+export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=true,entrance=true,transparentShaft=true}={}){
+  const root=new T.Group();root.name='Building core';parent.add(root);
+  const colors={tread:0xc8b9a5,nosing:0x968673,slab:0xb5a694,rail:0x52656b,door:0x88999d,car:0xa9a18e,wall:0xa6b8bd};
+  const materials=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshLambertMaterial(
+    k==='wall'&&transparentShaft?{color,transparent:true,opacity:.23,depthWrite:false,side:T.DoubleSide}:{color})]));
+  const dummy=new T.Object3D(),doorGroups=[];
+  let carGroup=null;
+  function component(name,fn){
+    const group=new T.Group();group.name=name;root.add(group);
+    const parts=new Map();
+    function save(key){const a=parts.get(key)||[];a.push(dummy.matrix.clone());parts.set(key,a);}
+    function box(key,x0,x1,y0,y1,z0,z1){
+      if(x1<=x0||y1<=y0||z1<=z0)return;
+      dummy.position.set((x0+x1)/2-cx,(y0+y1)/2,(z0+z1)/2-cz);
+      dummy.rotation.set(0,0,0);dummy.scale.set(x1-x0,y1-y0,z1-z0);dummy.updateMatrix();save(key);
+    }
+    function rail(a,b,thick=4){
+      const p=new T.Vector3(a[0]-cx,a[1],a[2]-cz),q=new T.Vector3(b[0]-cx,b[1],b[2]-cz),v=q.clone().sub(p);
+      dummy.position.copy(p).addScaledVector(v,.5);
+      dummy.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.clone().normalize());
+      dummy.scale.set(thick,v.length(),thick);dummy.updateMatrix();save('rail');
+    }
+    fn(box,rail);
+    for(const [key,matrices] of parts){
+      const mesh=new T.InstancedMesh(new T.BoxGeometry(1,1,1),materials[key],matrices.length);
+      matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;
+      mesh.name=name+' '+key;group.add(mesh);
+    }
+    return group;
+  }
+  const s=CORE.stair,l=CORE.lift;
+  for(let f=0;f<4;f++){
+    const y=CORE.floorHeights[f],top=CORE.floorHeights[f+1]??300;
+    component((f+1)+'F 樓梯',(box,rail)=>{
+      // West landing links both flights to the lobby.
+      const start=f<3?coreFlights(f)[0].xStart:1051;
+      box('slab',s.x0,start,y-14,y,s.divider1,s.endZ);
+      const incoming=f>0?coreFlights(f-1)[1]:null;
+      box('slab',s.x0,incoming?incoming.xEnd+incoming.tread:start+18,y-14,y,s.z0,s.divider0);
+      box('slab',s.x0,start,y-14,y,s.divider0,s.divider1);
+      if(f===3)return;
+      const flights=coreFlights(f),mid=flights[1].y;
+      box('slab',s.turnX,s.x1,mid-16,mid,s.z0,s.z1);
+      for(const a of flights){
+        const dir=Math.sign(a.xEnd-a.xStart);
+        for(let k=0;k<a.risers-1;k++){
+          const x=a.xStart+dir*k*a.tread,x2=x+dir*a.tread,yy=a.y+(k+1)*a.rise;
+          box('tread',Math.min(x,x2),Math.max(x,x2),yy-18,yy,a.z0,a.z1);
+          const edge=dir>0?x:x-2;
+          box('nosing',edge,edge+2,yy,yy+0.4,a.z0+2,a.z1-2);
+        }
+        for(const z of [a.z0+3,a.z1-3]){
+          rail([a.xStart,a.y+95,z],[a.xEnd,a.y+a.risers*a.rise+95,z]);
+          for(let k=0;k<=3;k++){
+            const t=k/3,x=a.xStart+(a.xEnd-a.xStart)*t,yy=a.y+a.risers*a.rise*t;
+            rail([x,yy,z],[x,yy+95,z],3);
+          }
+        }
+      }
+      for(const z of [s.z0+3,s.z1-3])rail([s.turnX,mid+95,z],[s.x1-3,mid+95,z]);
+      rail([s.x1-3,mid+95,s.z0+3],[s.x1-3,mid+95,s.z1-3]);
+    });
+    component((f+1)+'F 梯廳',box=>{
+      box('slab',945,1157,y-14,y,212,739);
+      box('slab',1157,1339,y-14,y,390,739);
+    });
+    component((f+1)+'F 電梯',box=>{
+      if(shaft){
+        box('wall',1329,1337,y,top,212,382);
+        box('wall',1157,1337,y,top,212,220);
+        box('wall',1157,1337,y,top,374,382);
+        box('wall',1157,1167,y,top,220,257);
+        box('wall',1157,1167,y,top,337,374);
+        box('wall',1157,1167,y+210,top,257,337);
+      }
+    });
+    if(doors){
+      const left=component((f+1)+'F 電梯門左',box=>box('door',1155,1160,y,y+210,257,296));
+      const right=component((f+1)+'F 電梯門右',box=>box('door',1155,1160,y,y+210,298,337));
+      doorGroups.push([left,right]);
+    }
+  }
+  if(car)carGroup=component('4F 車廂',box=>{
+    box('car',1177,1317,-12,0,243,351);
+    box('car',1310,1317,0,220,243,351);
+    for(const z of [243,345])box('car',1177,1310,0,220,z,z+6);
+  });
+
+  if(entrance)component('1F 走道',box=>{
+    const y=CORE.floorHeights[0];
+    box('slab',820,945,y-15,y,-340,685);
+    box('slab',945,1170,y-15,y,-340,-50);
+    for(let k=0;k<3;k++)box('tread',1030,1170,-1065+k*15,-1050+k*15,-490+k*50,-440+k*50);
+    box('slab',1000,1200,-1080,-1065,-1115,-490);
+    box('slab',-94,1100,-1080,-1065,-1210,-1020);
+    box('slab',235,450,-1080,-1065,-950,-760);
+    box('wall',0,220,-1065,-805,-950,-760);
+    box('slab',-8,228,-805,-791,-958,-752);
+  });
+  const gate=new T.Group();gate.name='庭院大門';root.add(gate);
+  const gateMat=materials.rail;
+  const leaves=[];
+  for(const [z,sign] of [[-1320,1],[-910,-1]]){
+    const post=new T.Mesh(new T.BoxGeometry(18,210,18),gateMat);
+    post.position.set(-94-cx,-1065+105,z-cz);gate.add(post);
+    const pivot=new T.Group();pivot.position.set(-94-cx,-1065,z-cz);gate.add(pivot);
+    for(const y of [25,105,190]){
+      const bar=new T.Mesh(new T.BoxGeometry(5,5,195),gateMat);
+      bar.position.set(0,y,sign*97.5);pivot.add(bar);
+    }
+    const bars=new T.InstancedMesh(new T.BoxGeometry(4,165,4),gateMat,10);
+    for(let i=0;i<10;i++){
+      dummy.position.set(0,107,sign*(10+i*20));dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
+      dummy.updateMatrix();bars.setMatrixAt(i,dummy.matrix);
+    }
+    pivot.add(bars);leaves.push([pivot,sign]);
+  }
+  root.userData.setPlanView=on=>{
+    const walk=root.children.find(o=>o.name==='1F 走道');
+    if(walk)walk.visible=!on;
+    gate.visible=!on;
+  };
+  root.userData.setGateOpen=amount=>leaves.forEach(([pivot,sign])=>{pivot.rotation.y=-sign*Math.PI/2*amount;});
+  root.userData.setGateOpen(1);
+  root.userData.car=carGroup;
+  root.userData.setLiftState=state=>{
+    if(carGroup)carGroup.position.y=state.height-CORE.floorHeights[3];
+    doorGroups.forEach(([left,right],i)=>{
+      const open=state.floor===i&&!state.moving?state.open:0;
+      left.position.z=-40*open;right.position.z=40*open;
+    });
+  };
+  return root;
+}
