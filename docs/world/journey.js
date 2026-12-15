@@ -2,6 +2,7 @@
 // The adapter converts both to the home scene before actors are positioned.
 import {CORE,CORE_WAYPOINTS as W,stairRoute} from '../building_core.js';
 import {groundCoreRoute} from './journey_core_route.js';
+import {createDeckLift} from './journey_deck.js';
 import {routeSlice,shortestRouteEnd,nearestRoutePoint} from './journey_return.js';
 import {sniffStops,sniffApproach} from './journey_behavior.js';
 import {crossingStops} from './journey_crossings.js';
@@ -121,13 +122,15 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     if(s.type!=='lift')walked+=s.length;
   }
   const original=segments.map(s=>({...s})),originalTotal=total;
+  // Ramps on and off the raised footbridge decks, so the owner never pops 1 m in one frame (see journey_deck.js).
+  const deckLift=toWorld&&Array.isArray(route.p)?createDeckLift(route.p,ground):()=>0;
   let time=0,playing=false,speed=1,returning=false,reverseHome=false,finished=false,reverseStart=0,reverseDistance=0;
   function groundOutdoor(p,segment,index,t){
     if(segment.type!=='outdoor-route'||!toWorld)return p;
     const [x,,z]=toWorld(...p);
     const offsets=segment.surfaceOffsets;
     const offset=offsets?offsets[index-1]+(offsets[index]-offsets[index-1])*t:0;
-    return toScene(x,ground(x,z)+offset,z);
+    return toScene(x,ground(x,z)+offset+deckLift(x,z),z);
   }
   const outdoorIndexNow=()=>segments.findIndex(v=>v.type==='outdoor-route');
   function sample(){
@@ -292,7 +295,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   return {segments,get total(){return total;},get elapsed(){return reverseHome?2*reverseStart-time:time;},
     get metres(){return (reverseHome?2*reverseDistance:segments.reduce((n,s)=>n+(s.type==='lift'?0:s.length),0))/100;},
     get canReturn(){return !returning&&!finished&&sample().segment<=segments.findIndex(s=>s.type==='outdoor-route');},
-    seek,sample,trail,ahead,returnHome,reset,
+    seek,sample,trail,ahead,deckLift,returnHome,reset,
     play(){if(finished||time===total)reset();playing=true;},
     pause(){playing=false;},
     update(dt){

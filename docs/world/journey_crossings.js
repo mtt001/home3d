@@ -38,12 +38,21 @@ export function routeCrossings(route,world){
 }
 
 // Convert a location on the metre route to distance along the scene's 3D path.
+// Paired zebras a few metres apart (two arms of one junction) share one wait: the later stop is merged into the earlier
+// one (its walking interval is added to the earlier `end`), so the owner never walks the second zebra under a red light.
 export function crossingStops(crossings,segment){
-  return crossings.map(c=>{
+  const stops=crossings.map(c=>{
     const i=c.index+1;
     const at=segment.lengths[i]+(segment.lengths[i+1]-segment.lengths[i])*c.t;
     const margin=(c.halfWidth+1.3)*100;
     return {distance:Math.max(0,at-margin),end:Math.min(segment.length,at+margin),
       duration:c.duration,signal:c.signal};
-  }).filter((c,i,a)=>!i||c.distance-a[i-1].distance>300);
+  });
+  const merged=[];
+  for(const stop of stops){
+    const last=merged.at(-1);
+    if(last&&stop.distance-last.distance<=300)last.end=Math.max(last.end,stop.end);
+    else merged.push({...stop});
+  }
+  return merged;
 }

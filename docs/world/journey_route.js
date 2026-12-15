@@ -116,7 +116,16 @@ export function smoothRoutePath(points,{spacing=SPACING,maxDeviation=MAX_DEVIATI
 }
 
 // Lanes without a mapped sidewalk: walk beside the kerb, never on the centreline.
-export const EDGE_MARGIN=.8;
+export const EDGE_MARGIN=.8,PAVEMENT_REACH=3.4;
+function bestRoadIndex(road,q){
+  let best=0,bd=Infinity;
+  for(let i=1;i<road.p.length;i++){
+    const a=road.p[i-1],b=road.p[i],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz||1,
+      t=Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dz)/l2)),d=Math.hypot(q[0]-a[0]-dx*t,q[1]-a[1]-dz*t);
+    if(d<bd){bd=d;best=i-1;}
+  }
+  return best;
+}
 const ROAD_KINDS=new Set(['residential','service','secondary','tertiary','unclassified']);
 export function edgeWalkPath(points,world,space,{margin=EDGE_MARGIN,step=3,ramp=6}={}){
   if(points.length<2)return points;
@@ -141,7 +150,8 @@ export function edgeWalkPath(points,world,space,{margin=EDGE_MARGIN,step=3,ramp=
     let best=null;
     for(const road of roads)for(let j=1;j<road.p.length;j++){
       const r0=road.p[j-1],r1=road.p[j],dist=near(d.p,r0,r1);
-      if(dist>Math.max(1,road.w/2-1)||(best&&dist>=best.dist))continue;
+      // Up to the kerb on a road that has a pavement (a walker at the kerb side belongs to that road), else 1 m inside the edge.
+      if(dist>(walks.has(road.id)?road.w/2+.1:Math.max(1,road.w/2-1))||(best&&dist>=best.dist))continue;
       const rl=Math.hypot(r1[0]-r0[0],r1[1]-r0[1])||1;
       if(Math.abs(((r1[0]-r0[0])*d.t[0]+(r1[1]-r0[1])*d.t[1])/rl)<.9)continue;
       // Signed distance of the walked line from the road centreline, along d.n.
@@ -151,6 +161,27 @@ export function edgeWalkPath(points,world,space,{margin=EDGE_MARGIN,step=3,ramp=
     }
     d.hug=best&&!onSidewalk(d.p,best.road)?Math.max(0,best.road.w/2-margin):0;
     d.lat=best?.lat??0;
+    // A road that has a pavement beside the walker: aim at the pavement's centre line (a few metres before a junction the
+    // old 'hug the kerb' target left the owner and the dogs walking 1 m out in the road, beside the raised pavement).
+    d.pref=0;
+    if(d.hug&&best){
+      let bestWalk=null;
+      for(const sw of walks.get(best.road.id)??[])for(let j=1;j<sw.p.length;j++){
+        const dist=near(d.p,sw.p[j-1],sw.p[j]);
+        if(dist<=PAVEMENT_REACH&&(!bestWalk||dist<bestWalk.dist))bestWalk={dist,sw,j};
+      }
+      if(bestWalk){
+        const a=bestWalk.sw.p[bestWalk.j-1],b=bestWalk.sw.p[bestWalk.j],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz||1,
+          t=Math.max(0,Math.min(1,((d.p[0]-a[0])*dx+(d.p[1]-a[1])*dz)/l2)),q=[a[0]+dx*t,a[1]+dz*t];
+        // Signed lateral of the pavement centre from the road centre line, on the walker's side of the road.
+        const r0=best.road.p[Math.min(best.road.p.length-2,Math.max(0,bestRoadIndex(best.road,q)))],
+          r1=best.road.p[Math.min(best.road.p.length-1,bestRoadIndex(best.road,q)+1)],rl=Math.hypot(r1[0]-r0[0],r1[1]-r0[1])||1;
+        const u=Math.max(0,Math.min(1,((q[0]-r0[0])*(r1[0]-r0[0])+(q[1]-r0[1])*(r1[1]-r0[1]))/(rl*rl))),
+          c=[r0[0]+(r1[0]-r0[0])*u,r0[1]+(r1[1]-r0[1])*u],latq=(q[0]-c[0])*d.n[0]+(q[1]-c[1])*d.n[1];
+        // Only the road's own side of the pavement (it must lie within the carriageway band or just outside it).
+        if(Math.abs(latq)>best.road.w/2-margin){d.hug=Math.abs(latq);d.pref=Math.sign(latq)||1;}
+      }
+    }
   });
   let i=0;
   while(i<dense.length){
@@ -160,7 +191,8 @@ export function edgeWalkPath(points,world,space,{margin=EDGE_MARGIN,step=3,ramp=
     const side=sign=>{let bad=0;for(let k=i;k<=j;k++){const d=dense[k],m=move(d,sign);
       if(space&&!space.safe(d.p[0]+d.n[0]*m,d.p[1]+d.n[1]*m,.3))bad++;}return bad;};
     const mean=dense.slice(i,j+1).reduce((n,d)=>n+d.lat,0),bad=[side(1),side(-1)];
-    const sign=bad[0]!==bad[1]?(bad[0]<bad[1]?1:-1):(mean>=0?1:-1);
+    const pref=dense.slice(i,j+1).reduce((n,d)=>n+d.pref,0);
+    const sign=pref?Math.sign(pref):bad[0]!==bad[1]?(bad[0]<bad[1]?1:-1):(mean>=0?1:-1);
     const lengths=[0];for(let k=i+1;k<=j;k++)lengths.push(lengths.at(-1)+Math.hypot(dense[k].p[0]-dense[k-1].p[0],dense[k].p[1]-dense[k-1].p[1]));
     const total=lengths.at(-1);
     for(let k=i;k<=j;k++){

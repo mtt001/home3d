@@ -1,0 +1,78 @@
+// Outdoor camera guard (scene centimetres). The follow and bird cameras stand a fixed offset behind the owner, so on a
+// steep descent they sat inside the hill and the slope hid the owner, and a street lamp or tree trunk could stand
+// right on the lens. The guard keeps the camera above the terrain, keeps the terrain from hiding the owner, and
+// keeps it off poles and trunks. It only ever moves the camera a little: lift first, then closer to the owner.
+export const TERRAIN_CLEAR=45;     // camera at least this far above the ground under it
+export const VIEW_CLEAR=25;        // the owner->camera line stays this far above the ground along its length
+export const POLE_CLEAR=45;        // camera at least this far from the surface of a pole or trunk
+export const POLE_TOP=900;         // poles/trunks are taller than any camera we use (cm above their ground)
+const SHRINKS=[1,.85,.7,.55,.42,.3,.2];
+const LIFTS=[0,60,120,200,320,480];
+const SAMPLES=24;
+const RELEASE_SHRINK=.7,RELEASE_LIFT=160; // per second (real time): the guard lets go slowly, never snaps back
+
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+// groundY(x,z): scene height of the ground (cm). poles.each(x,z,reach,visit): visit({x,z,r}) for poles within reach.
+export function createOutdoorCameraGuard({groundY,poles=null}){
+  let shrink=1,lift=0,primed=false;
+  const build=(view,s,l)=>{
+    const t=view.target,c=view.camera;
+    const x=lerp(t[0],c[0],s),z=lerp(t[2],c[2],s),base=lerp(t[1],c[1],s);
+    return [x,Math.max(base,groundY(x,z)+TERRAIN_CLEAR)+l,z];
+  };
+  // The owner's head line must clear the ground: sampled from just beside the owner to the camera.
+  const seesOwner=(view,cam)=>{
+    const t=view.target,head=[t[0],t[1]+60,t[2]];
+    for(let k=2;k<=SAMPLES;k++){
+      const f=k/SAMPLES,x=lerp(head[0],cam[0],f),z=lerp(head[2],cam[2],f),y=lerp(head[1],cam[1],f);
+      if(groundY(x,z)+VIEW_CLEAR>y)return false;
+    }
+    return true;
+  };
+  const valid=(view,s,l)=>{
+    const cam=build(view,s,l);
+    return cam[1]>=groundY(cam[0],cam[2])+TERRAIN_CLEAR-.5&&seesOwner(view,cam);
+  };
+  function solve(view){
+    for(const s of SHRINKS)for(const l of LIFTS)if(valid(view,s,l))return {s,l};
+    return {s:SHRINKS.at(-1),l:LIFTS.at(-1)};
+  }
+  // Move the camera out of any pole/trunk it stands in or beside (horizontal push, at most a few passes).
+  function pushOffPoles(cam){
+    if(!poles)return cam;
+    let [x,y,z]=cam;
+    for(let pass=0;pass<3;pass++){
+      let moved=false;
+      poles.each(x,z,150,o=>{
+        if(y>groundY(o.x,o.z)+POLE_TOP)return;
+        const need=o.r+POLE_CLEAR,dx=x-o.x,dz=z-o.z,d=Math.hypot(dx,dz);
+        if(d>=need)return;
+        const nx=d>1e-6?dx/d:1,nz=d>1e-6?dz/d:0;
+        x=o.x+nx*need;z=o.z+nz*need;moved=true;
+      });
+      if(!moved)break;
+    }
+    // A push can land on rising ground: stay above it.
+    return [x,Math.max(y,groundY(x,z)+TERRAIN_CLEAR),z];
+  }
+  return {
+    reset(){primed=false;shrink=1;lift=0;},
+    get state(){return {shrink,lift};},
+    // view: {camera,target} (scene cm). dt: real seconds since the last frame. snap: seeks and cuts.
+    apply(view,{dt=1/60,snap=false}={}){
+      const goal=solve(view);
+      if(!primed||snap){shrink=goal.s;lift=goal.l;primed=true;}
+      else{
+        const step=Math.max(0,Math.min(.1,dt));
+        let s=goal.s>=shrink?Math.min(goal.s,shrink+RELEASE_SHRINK*step):goal.s;
+        let l=goal.l<=lift?Math.max(goal.l,lift-RELEASE_LIFT*step):goal.l;
+        // The slowly released state must itself be clear; otherwise take the solved one.
+        if(!valid(view,s,l)){s=goal.s;l=goal.l;}
+        shrink=s;lift=l;
+      }
+      const cam=pushOffPoles(build(view,shrink,lift));
+      return {target:view.target,camera:cam};
+    }
+  };
+}

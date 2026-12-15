@@ -21,7 +21,8 @@ import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery} from './j
 import {HUD_HTML,HUD_CSS,formatReadout,walkedMetres,renderTicks} from './journey_hud.js';
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
-import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,extraObstacles} from './journey_avoid.js';
+import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
+import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,extraObstacles} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {fitPartyToAspect,settleView} from './journey_aspect.js';
 import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
@@ -157,7 +158,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   access.value=preferences.access;speed.value=preferences.speed;mode.value=preferences.camera;timeOfDay.value=preferences.time;
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
-  let squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
+  let outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -283,6 +284,16 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         avoidDebug=createAvoidDebug(T,scene,near.map(o=>({...o,y:ground(o.x,o.z)})),coords.toScene,cx,cy);
       }
     }catch(error){console.error('Obstacle index unavailable',error);avoid=null;}
+    outdoorGuard=createOutdoorCameraGuard({
+      groundY:(sx,sz)=>{const [wx,,wz]=tr.sceneToWorld(sx-cx,0,sz-cy,cx,cy);return tr.worldToScene(wx,ground(wx,wz),wz,cx,cy)[1];},
+      poles:{each:(sx,sz,reach,visit)=>{
+        if(!avoid)return;
+        const [wx,,wz]=tr.sceneToWorld(sx-cx,0,sz-cy,cx,cy);
+        avoid.index.each(wx,wz,reach/100,o=>{
+          if(!isLeashBlocker(o))return;
+          const [a,,c]=tr.worldToScene(o.x,0,o.z,cx,cy);visit({x:a+cx,z:c+cy,r:o.r*100});
+        });
+      }}});guardSegment=-1;
     try{indoor=createIndoorDogs({plan:createCoreNav(resolveCore(model.buildingCore)).plan});}
     catch(error){console.error('Indoor navigation unavailable',error);indoor=createIndoorDogs();}
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
@@ -330,7 +341,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   mode.onchange=()=>remember({camera:mode.value});
   timeOfDay.onchange=()=>{remember({time:timeOfDay.value});shadows.stop();lighting?.setTime(timeOfDay.value);};
   // The owner turns through a landing corner over a few frames instead of snapping 90 degrees.
-  const bodyTurn=createHeadingSmoother({rate:14});let turnTime=null;
+  const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5});let turnTime=null;
   return {update(dt){
     if(!active)return;
     const wasPlaying=journey.playing;
@@ -348,6 +359,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const turnJump=turnTime===null||Math.abs(s.time-turnTime)>.4;turnTime=s.time;
     const bodyHeading=bodyTurn.step(heading,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump);
+    // Outdoors the camera swings round a corner at a limited rate instead of following the path's heading frame by
+    // frame (a sharp bend moved the follow camera 80 cm and the bird camera several metres in one frame).
+    const viewHeading=s.type==='outdoor-route'?viewTurn.step(heading,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,
+      mode.value==='wide'?1.4:2.5):(viewTurn.reset(),heading);
     let px=x-cx,pz=z-cy;
     const [wx,,wz]=transform.sceneToWorld(px,y,pz,cx,cy);
     const name=landmarks?.update([wx,wz],dt,s.type==='outdoor-route')??'';
@@ -459,7 +474,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const onGround=groundAt&&s.type==='outdoor-route'&&!indoorOut&&!free.free;
       const stance=onGround?dogGroundPose(sceneHeight,dx,dz,faceYaw):null;
       rig.root.rotation.order='YZX';
-      rig.root.position.set(dx-cx,stance?stance.y:dy,dz-cy);
+      // On the ramps on and off a raised footbridge deck the dogs climb with the owner (journey_deck.js).
+      const deckLift=stance?journey.deckLift(...(([a,,b])=>[a,b])(transform.sceneToWorld(dx-cx,0,dz-cy,cx,cy)))*100:0;
+      rig.root.position.set(dx-cx,stance?stance.y+deckLift:dy,dz-cy);
       const viewTarget=focus?new T.Vector3(focus[0]-cx,focus[1]+30,focus[2]-cy):undefined;
       rig.update(dt,{heading:faceYaw,viewTarget,
         state:free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',
@@ -505,13 +522,17 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     const trail=s.type==='stairs'?stairCameraPoint(journey,s):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):lobbyReturnPoint(journey,s);
-    let view=journeyCamera(s.position,heading,mode.value,s.type,trail,
+    let view=journeyCamera(s.position,viewHeading,mode.value,s.type,trail,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null,s.homeward);
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value==='follow')view=touch.apply(view,performance.now());
     zoom.setMode(mode.value);view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');
+    // Outdoors keep the camera above the terrain, the terrain off the owner and the lens off poles and trunks.
+    if(s.type==='outdoor-route'&&mode.value!=='first'&&outdoorGuard){
+      view=outdoorGuard.apply(view,{dt:Math.min(dt,.1),snap:seekView||guardSegment!==s.segment});guardSegment=s.segment;
+    }else if(s.type!=='outdoor-route'){outdoorGuard?.reset();guardSegment=-1;}
     // Keep the follow camera inside the lobby/lift walls (no flat wall-coloured frames).
     if(mode.value==='follow'&&viewMode==='indoor'&&s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     // Real lens and window aspect: stand back far enough for the head and a dog, stay clear of the walls.
