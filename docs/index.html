@@ -2533,6 +2533,7 @@ const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model
   onEnabledChange:enabled=>homePerformance.setWorld(enabled),isTowerMode:()=>towerMode});
 const {installJourney} = await import('./world/journey_player.js');
 const journeyPlayer = installJourney({THREE,scene,camera,controls,renderer,sun,daylight,setShadowsEnabled,homePerformance,world:homeWorld,model:M,cx,cy,labels,getHomeDogs:()=>[...groups.values()].filter(g=>g.userData.isDog),officeGate:amount=>xrYard?.userData.setOfficeGateOpen?.(amount),entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
+if(new URLSearchParams(location.search).get('journey')==='1')document.getElementById('hikeToggle').click();
 document.getElementById('benv').addEventListener('click', e => {
   if (towerMode) lowerFloors.userData.setTransparent(e.currentTarget.getAttribute('aria-pressed') === 'true');
 });

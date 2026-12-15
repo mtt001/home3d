@@ -8,7 +8,7 @@ import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
-import {readJourneyPreferences,writeJourneyPreferences} from './journey_preferences.js';
+import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery} from './journey_preferences.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
@@ -131,7 +131,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     landmarks=createLandmarkHints(landmarkSites(w));
     data=prepareJourneyRoutes(w);
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
-    routes.value=preferences.route;
+    routes.value=routeFromQuery(new URLSearchParams(location.search))??preferences.route;
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();

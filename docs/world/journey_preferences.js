@@ -17,3 +17,9 @@ export function writeJourneyPreferences(value){
   try{globalThis.localStorage.setItem(KEY,JSON.stringify(valid));}catch{}
   return valid;
 }
+// Route numbers in shared links match the numbered route choices in walk3d.
+export function routeFromQuery(params){
+  if(params.get('journey')!=='1')return null;
+  const route=params.get('route');
+  return ['1','2','3'].includes(route)?String(Number(route)-1):null;
+}
