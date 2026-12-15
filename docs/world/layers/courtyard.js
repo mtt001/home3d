@@ -10,9 +10,12 @@ export const COURT = Object.freeze({
   route: Object.freeze([[1080,-490],[450,-850],[190,-1280],[100,-1190],[-94,-1115]]),
   // Slabs already placed by the building core; pavers lie on top of them.
   slabs: Object.freeze([[1000,1200,-1115,-490],[-94,1100,-1210,-1020],[235,450,-950,-760]]),
+  // The existing courtyard floor tops out about 6 cm above the slab grade (measured
+  // in the browser: pavers lower than that z-fight or vanish). Paving is laid on it.
+  floorTop: 6,
   paver: {size: 40, joint: 2, thick: 0.9, ribbonCols: 4, ribbonThick: 1.5},
   awning: {halfSpan: 150, post: 9, postEvery: 240, roofY: 262, roofThick: 4,
-    beam: 6, overhang: 25, endOverhang: 10, minPostGap: 85, spacing: 120},
+    beam: 4, overhang: 25, endOverhang: 10, minPostGap: 85, spacing: 240},
   planter: {len: 150, wid: 50, high: 42, wall: 6},
   bench: {len: 150, wid: 46, seat: 44, back: 82},
   bollard: {every: 240, side: 112, high: 56, size: 8},
@@ -87,8 +90,9 @@ function bench(kit, x, z, yaw) {
 
 export function courtyardLayout() {
   const kit = makeKit(), y = COURT.grade, {route} = COURT, A = COURT.awning;
-  for (const r of COURT.slabs) rectPavers(kit, r, y);
-  route.slice(1).forEach((p, i) => ribbon(kit, route[i], p, i, y));
+  const floor = y + COURT.floorTop;
+  for (const r of COURT.slabs) rectPavers(kit, r, floor);
+  route.slice(1).forEach((p, i) => ribbon(kit, route[i], p, i, floor));
   for (const [x, z, yaw] of COURT.planters) planter(kit, x, z, yaw);
   for (const [x, z, yaw] of COURT.benches) bench(kit, x, z, yaw);
 
@@ -102,9 +106,9 @@ export function courtyardLayout() {
       total, A.halfSpan * 2 + 20, yaw);
     for (const side of [-1, 1]) // long gutters
       kit.rbox('metal', a[0] + u[0] * (L / 2 + mid) + n[0] * side * (A.halfSpan + 6),
-        a[1] + u[1] * (L / 2 + mid) + n[1] * side * (A.halfSpan + 6), top - A.beam, top, total, 5, yaw);
+        a[1] + u[1] * (L / 2 + mid) + n[1] * side * (A.halfSpan + 6), top - A.beam, top, total, 4, yaw);
     for (let t = 0; t <= L + .1; t += A.spacing) { // rafters
-      kit.rbox('metal', a[0] + u[0] * t, a[1] + u[1] * t, top - A.beam, top, 5, A.halfSpan * 2 + 12, yaw);
+      kit.rbox('metal', a[0] + u[0] * t, a[1] + u[1] * t, top - A.beam, top, 4, A.halfSpan * 2 + 12, yaw);
     }
     for (let t = A.postEvery / 2; t < L; t += A.postEvery)
       for (const side of [-1, 1]) posts.push([a[0] + u[0] * t + n[0] * side * A.halfSpan,

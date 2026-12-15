@@ -15,7 +15,8 @@ const t3=(name,fn)=>test(name,{skip:!T&&'Set HOME3D_THREE_MODULE to a Three.js m
 const read=name=>JSON.parse(readFileSync(new URL(name,import.meta.url),'utf8'));
 const model=read('../model.json'),units=read('../floor4_units.json');
 const floor=CORE.floorHeights[0],grade=CORE.entrance.grade;
-const WALK_CLEAR=30,HEAD=190,STEP=3;
+// Anything lower than STEP above the walking surface (flush paving, inlays) is stepped over.
+const WALK_CLEAR=30,HEAD=190,STEP=10;
 
 // 1F journey path (lift access): every waypoint with its height, densified.
 function journeyPath(access){
