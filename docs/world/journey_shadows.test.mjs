@@ -6,6 +6,7 @@ class Vector {
   constructor(x=0,y=0,z=0){this.set(x,y,z);}
   set(x,y,z=0){Object.assign(this,{x,y,z});return this;}
   clone(){return new Vector(this.x,this.y,this.z);}
+  sub(v){return this.set(this.x-v.x,this.y-v.y,this.z-v.z);}
   copy(v){return this.set(v.x,v.y,v.z);}
   equals(v){return this.x===v.x&&this.y===v.y&&this.z===v.z;}
 }
