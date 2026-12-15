@@ -4,9 +4,9 @@ import {CORE} from '../../building_core.js';
 // are estimates (推估). P1-30 p10 supplies the 4F plan reference.
 export function landingLayout(core, units) {
   const boxes=[], entrances=[];
-  const box=(finish,x0,x1,y0,y1,z0,z1,estimated=true)=>{
+  const box=(finish,x0,x1,y0,y1,z0,z1,estimated=true,mode='all')=>{
     if(x1<=x0||y1<=y0||z1<=z0)throw Error('Invalid landing box');
-    boxes.push({finish,lo:[x0,y0,z0],hi:[x1,y1,z1],estimated});
+    boxes.push({finish,lo:[x0,y0,z0],hi:[x1,y1,z1],estimated,mode});
   };
   const tileArea=(x0,x1,z0,z1,y)=>{
     box('grout',x0,x1,y+.02,y+.25,z0,z1);
@@ -31,6 +31,31 @@ export function landingLayout(core, units) {
       }
     }
   }
+  // Each face uses screen-right coordinates. From the north, screen-right
+  // points west, so the glyphs must be laid out in decreasing plan X.
+  function faceBox(finish,u0,u1,y0,y1,z0,z1,rightward,origin){
+    const a=origin+rightward*u0,b=origin+rightward*u1;
+    box(finish,Math.min(a,b),Math.max(a,b),y0,y1,z0,z1);
+  }
+  function arrow(y,z0,z1,rightward,origin){
+    const b=(u0,u1,h0,h1)=>faceBox('ink',u0,u1,y+h0,y+h1,z0,z1,rightward,origin);
+    b(0,18,7,11);
+    // Stepped arrowhead points right on the sign face.
+    for(let i=0;i<4;i++)b(18+i*3,21+i*3,1+i*2,17-i*2);
+  }
+  function stairPlaque(f,y){
+    box('metal',1208,1274,y+100,y+146,209,212);
+    for(const [ch,u] of [[String(f+1),7],['F',33]]){
+      for(const n of glyphs[ch]){
+        const [a,b,w,h]=segments[n],scale=1.25;
+        faceBox('ink',u+a*scale,u+(a+w)*scale,y+111+b*scale,
+          y+111+(b+h)*scale,208.5,209,-1,1274);
+      }
+    }
+    box('metal',1278,1326,y+155,y+181,209,212);
+    box('green',1280,1324,y+157,y+179,208,209);
+    arrow(y+158,207.5,208,-1,1320);
+  }
   for(let f=0;f<4;f++){
     const y=CORE.floorHeights[f];
     // 1F lobby tiles already belong to lobby.js.
@@ -39,9 +64,11 @@ export function landingLayout(core, units) {
     if(f===3){
       // Short 4F approach from the core slab to the A/B entrance walls.
       box('base',945,1339,y-14,y,739,820);
-      // Estimated ceiling slab above the 4F common landing.
-      box('base',945,1157,y+280,y+294,212,390);
-      box('base',945,1339,y+280,y+294,390,820);
+      // Narrow ceiling supports carry the flush fittings without closing
+      // the overview of the fourth floor.
+      for(const [x0,x1,z] of [[945,1157,235],[945,1157,470],
+        [945,1157,655],[1157,1339,545]])
+        box('base',x0,x1,y+280,y+294,z,z+22);
       tileArea(945,1339,739,820,y);
     }
     // Flush fittings meet the underside of the next core slab.
@@ -61,9 +88,8 @@ export function landingLayout(core, units) {
     // Green exit luminaire on the south shaft wall.
     box('metal',1240,1296,y+183,y+207,382,385);
     box('green',1242,1294,y+185,y+205,385,386);
-    box('ink',1250,1266,y+189,y+201,386,386.5);
-    box('ink',1271,1285,y+193,y+197,386,386.5);
-    box('ink',1281,1285,y+189,y+201,386,386.5);
+    arrow(y+186,386,386.5,-1,1290);
+    stairPlaque(f,y);
   }
   const unitDoor=(id,unit,index,axis,side)=>{
     const o=unit?.openings.find(v=>v.wall===index&&v.type==='door');
@@ -84,14 +110,23 @@ export function landingLayout(core, units) {
       if(axis==='x')box(finish,Math.min(p,q),Math.max(p,q),y+bottom,y+top,l,r);
       else box(finish,l,r,y+bottom,y+top,Math.min(p,q),Math.max(p,q));
     };
-    // Leaf stays within the opening; casing sits on the landing face.
-    part('door',low+1,high-1,.8,height-1,-2,2);
-    part('metal',low-3,low+2,0,height+4,half,half+3);
-    part('metal',high-2,high+3,0,height+4,half,half+3);
-    part('metal',low+2,high-2,height,height+4,half,half+3);
-    part('metal',high-12,high-7,93,119,2,4);
-    part('handle',high-20,high-7,103,106,4,8);
-    part('mat',low-2,high+2,.7,1.3,half+5,half+48);
+    const mode=id==='4C'?'tower':'all';
+    // C's exterior shell reaches x=960.2. Mount its leaf on that face.
+    const face=half+.05;
+    const emit=(finish,l,r,bottom,top,v0,v1)=>{
+      part(finish,l,r,bottom,top,v0,v1);
+      boxes[boxes.length-1].mode=mode;
+    };
+    emit('door',low+1,high-1,.8,height-1,face,face+3);
+    emit('metal',low-3,low+2,0,height+4,face+3,face+6);
+    emit('metal',high-2,high+3,0,height+4,face+3,face+6);
+    emit('metal',low+2,high-2,height,height+4,face+3,face+6);
+    // Raised wood panels leave a clear stile for the handle.
+    for(const [bottom,top] of [[18,89],[125,height-15]])
+      emit('wood',low+8,high-22,bottom,top,face+3,face+4);
+    emit('metal',high-12,high-7,93,119,face+3,face+5);
+    emit('handle',high-20,high-7,103,106,face+5,face+9);
+    emit('mat',low-2,high+2,.7,1.3,face+8,face+48);
   }
   const a=units.units4.find(u=>u.id==='4A'),b=units.units4.find(u=>u.id==='4B');
   unitDoor('4A',a,1,'z',-1);
@@ -101,7 +136,7 @@ export function landingLayout(core, units) {
   return {boxes,entrances};
 }
 
-export function landingLayer({model}){
+export function landingLayer({model,isTowerMode=()=>false}){
   let units=null,loading=false;
   return {
     id:'home-landings',minDist:0,maxDist:35,
@@ -124,11 +159,14 @@ export function landingLayer({model}){
       const group=new T.Group(),[x,z]=t.planToWorld(0,0);
       group.position.set(x,t.altitude-t.gradeCm/100,z);group.scale.setScalar(.01);
       const colors={grout:0x897c6d,tile:0xc5b49b,tileLight:0xd2c2aa,base:0xb5a694,
-        metal:0x60574b,lamp:0xffd39a,ink:0xfff4d5,green:0x197548,
-        door:0x493128,handle:0xc0a879,mat:0x62574a};
+        metal:0x60574b,lamp:0xffd39a,ink:0xffffff,green:0x197548,
+        door:0x493128,wood:0x78513a,handle:0xc0a879,mat:0x62574a};
       const cube=new T.BoxGeometry(1,1,1),dummy=new T.Object3D();
-      for(const [finish,color] of Object.entries(colors)){
-        const parts=boxes.filter(b=>b.finish===finish);
+      const tower=new T.Group();group.add(tower);
+      group.userData.setTowerMode=on=>{tower.visible=!!on;};
+      group.userData.setTowerMode(isTowerMode());
+      for(const mode of ['all','tower'])for(const [finish,color] of Object.entries(colors)){
+        const parts=boxes.filter(b=>b.finish===finish&&b.mode===mode);
         if(!parts.length)continue;
         const mat=new T.MeshLambertMaterial({color,
           ...(finish==='lamp'?{emissive:0xffad59,emissiveIntensity:1.2}:{}),
@@ -139,7 +177,7 @@ export function landingLayer({model}){
           dummy.scale.set(...lo.map((v,k)=>hi[k]-v));dummy.updateMatrix();
           mesh.setMatrixAt(i,dummy.matrix);
         });
-        mesh.instanceMatrix.needsUpdate=true;group.add(mesh);
+        mesh.instanceMatrix.needsUpdate=true;(mode==='tower'?tower:group).add(mesh);
       }
       return group;
     },

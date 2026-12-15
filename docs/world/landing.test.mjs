@@ -25,7 +25,7 @@ test('all boxes have finite positive dimensions and estimated fittings',()=>{
     assert.ok(b.lo.every((v,i)=>Number.isFinite(v)&&b.hi[i]>v));
     assert.equal(b.estimated,true);
   }
-  assert.equal(boxes.filter(b=>b.finish==='green').length,4);
+  assert.equal(boxes.filter(b=>b.finish==='green').length,8);
 });
 
 test('landing finishes avoid the lift shaft and stair flights',()=>{
@@ -55,4 +55,74 @@ test('flush fittings meet the ceiling and the core owns call buttons',()=>{
     }
   }
   assert.equal(landingLayer({model}).id,'home-landings');
+});
+
+test('each stair plaque faces north with readable screen-right lettering and arrow',()=>{
+  for(const y of CORE.floorHeights){
+    const plaque=boxes.find(b=>b.finish==='metal'&&b.lo[0]===1208&&b.lo[1]===y+100);
+    const sign=boxes.find(b=>b.finish==='green'&&b.lo[0]===1280&&b.lo[1]===y+157);
+    assert.deepEqual([plaque.lo[2],plaque.hi[2]],[209,212]);
+    assert.deepEqual([sign.lo[2],sign.hi[2]],[208,209]);
+    const text=boxes.filter(b=>b.finish==='ink'&&b.hi[2]===209&&b.lo[2]===208.5&&b.lo[1]>y&&b.hi[1]<y+146);
+    assert.ok(text.length>=5&&text.every(b=>b.lo[0]>=plaque.lo[0]&&b.hi[0]<=plaque.hi[0]));
+    const arrow=boxes.filter(b=>b.finish==='ink'&&b.lo[2]===207.5&&b.hi[2]===208&&b.lo[1]>y&&b.hi[1]<y+181);
+    assert.ok(arrow.length>=5);
+    // North-facing arrow narrows towards decreasing X, screen-right.
+    const tip=arrow.reduce((a,b)=>a.lo[0]<b.lo[0]?a:b);
+    const shaft=arrow.reduce((a,b)=>a.lo[0]>b.lo[0]?a:b);
+    assert.ok(tip.hi[1]-tip.lo[1]<shaft.hi[1]-shaft.lo[1]+4);
+  }
+});
+
+test('doors and hardware sit on the landing face; C is tower-only',()=>{
+  const doors=boxes.filter(b=>b.finish==='door');
+  assert.deepEqual(doors.map(b=>b.mode),['all','all','tower']);
+  assert.ok(doors[0].hi[2]<812.5);
+  assert.ok(doors[1].lo[0]>952.5);
+  assert.ok(doors[2].lo[0]>960.2);
+  for(const mode of ['all','tower']){
+    assert.ok(boxes.some(b=>b.mode===mode&&b.finish==='wood'));
+    assert.ok(boxes.some(b=>b.mode===mode&&b.finish==='handle'));
+  }
+  assert.equal(boxes.filter(b=>b.finish==='wood').length,6);
+});
+
+test('4F ceiling uses narrow supports rather than a roof',()=>{
+  const supports=boxes.filter(b=>b.finish==='base'&&b.lo[1]===280);
+  assert.equal(supports.length,4);
+  assert.ok(supports.every(b=>b.hi[2]-b.lo[2]===22));
+  assert.ok(supports.every(b=>b.hi[0]-b.lo[0]<=212));
+});
+
+test('mode changes hide C without rebuilding or covering the interior door',async()=>{
+  class Group{
+    constructor(){this.children=[];this.userData={};this.position={set(){}};this.scale={setScalar(){}};}
+    add(o){this.children.push(o);}
+    traverse(fn){fn(this);for(const o of this.children)o.traverse?o.traverse(fn):fn(o);}
+  }
+  class Geometry{dispose(){}}
+  class Material{dispose(){}}
+  class Mesh{
+    constructor(g,m,count){this.geometry=g;this.material=m;this.count=count;this.isMesh=true;this.instanceMatrix={};}
+    setMatrixAt(){}
+  }
+  class Dummy{constructor(){this.position={set(){}};this.scale={set(){}};}updateMatrix(){}}
+  const T={Group,BoxGeometry:Geometry,MeshLambertMaterial:Material,InstancedMesh:Mesh,Object3D:Dummy};
+  const oldFetch=globalThis.fetch;
+  let towerMode=false;
+  globalThis.fetch=async()=>({ok:true,json:async()=>units});
+  try{
+    const layer=landingLayer({model,isTowerMode:()=>towerMode});
+    const context={THREE:T,transform:{planToWorld:()=>[0,0],altitude:0,gradeCm:0}};
+    assert.equal(layer.build(context),null);
+    await new Promise(resolve=>setImmediate(resolve));
+    const group=layer.build(context),tower=group.children[0];
+    assert.equal(tower.visible,false);
+    assert.ok(tower.children.length>0);
+    towerMode=true;group.userData.setTowerMode(towerMode);
+    assert.equal(tower.visible,true);
+    group.userData.setTowerMode(false);
+    assert.equal(tower.visible,false);
+    layer.dispose(group);
+  }finally{globalThis.fetch=oldFetch;}
 });
