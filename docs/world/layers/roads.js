@@ -1,5 +1,6 @@
 import {buildRoadGeometry,emitBeam} from '../../walk3d/road-geometry.js';
 import {disposeGeometry} from '../world.js';
+import {pavementLayer} from './pavement.js';
 
 // Partition contiguous road segments into spatial batches before generating meshes.
 function roadTiles(roads){
@@ -25,9 +26,22 @@ function roadTiles(roads){
 
 export function roadsLayer(){
   let tiles=null;
+  const pavement=pavementLayer();
+  function regions(context){
+    if(tiles)return tiles;
+    const map=new Map(roadTiles(context.data.roads).map(t=>[t.key,t]));
+    for(const walk of pavement.region(context)){
+      let tile=map.get(walk.key);
+      if(!tile){tile={key:walk.key,roads:[],bounds:[...walk.bounds]};map.set(walk.key,tile);}
+      else for(let i=0;i<4;i++)tile.bounds[i]=i<2?Math.min(tile.bounds[i],walk.bounds[i]):Math.max(tile.bounds[i],walk.bounds[i]);
+      tile.pavement=walk;
+    }
+    return tiles=[...map.values()];
+  }
   return {
-    id:'roads',region:c=>tiles??(tiles=roadTiles(c.data.roads)),minDist:0,maxDist:520,
-    build({THREE:T,ground,roadMaterial},tile){
+    id:'roads',region:regions,minDist:0,maxDist:520,
+    build(context,tile){
+      const {THREE:T,ground,roadMaterial}=context;
       const positions=[],colors=[],palette=new Map();
       function vertex(p,c){
         if(!palette.has(c))palette.set(c,new T.Color(c));
@@ -40,12 +54,15 @@ export function roadsLayer(){
       };
       buildRoadGeometry({roads:tile.roads},{streets:batch,paths:batch,surfaces:[],ground,
         beam:(a,b,w,h,c)=>emitBeam(batch,a,b,w,h,c)});
-      if(!positions.length)return null;
+      const walk=tile.pavement?pavement.build(context,tile.pavement):null;
+      if(!positions.length)return walk;
       const geo=new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
       geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
       geo.computeVertexNormals();
-      return new T.Mesh(geo,roadMaterial);
+      const road=new T.Mesh(geo,roadMaterial);
+      if(walk)road.add(walk);
+      return road;
     },
     dispose:disposeGeometry
   };

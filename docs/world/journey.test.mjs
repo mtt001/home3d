@@ -35,6 +35,27 @@ test('both dogs follow the same trail at distinct leash distances',()=>{
 });
 test('journey starts and ends in the living room',()=>{
  const j=make('lift');
- assert.deepEqual(j.segments[0].points[0],[800,0,220]);
- assert.deepEqual(j.segments.at(-1).points.at(-1),[800,0,220]);
+ assert.deepEqual(j.segments[0].points[0],[740,0,350]);
+ assert.deepEqual(j.segments.at(-1).points.at(-1),[740,0,350]);
+});
+test('journey labels describe all stages in Chinese',()=>{
+ const j=make('lift'),names=new Set(j.segments.map(s=>s.label));
+ for(const name of ['客廳出發','走到大門','搭電梯','走樓梯','庭院','管理室前','出大門','戶外路線','回程','進屋'])
+   assert.ok(names.has(name),name);
+});
+test('wide camera is 40 metres high and indoor camera stays above the owner',async()=>{
+ const {journeyCamera}=await import('./journey_view.js');
+ assert.equal(journeyCamera([740,0,350],1,'wide','indoor-walk').camera[1],4000);
+ assert.equal(journeyCamera([740,0,350],1,'follow','indoor-walk').camera[1],250);
+});
+test('outdoor samples and trailing dogs use local ground height',()=>{
+ const j=createJourney({route:{p:[[0,0],[10,0],[0,0]],total:20},
+   toScene:(x,y,z)=>[x*100,y*100,z*100],toWorld:(x,y,z)=>[x/100,y/100,z/100],
+   ground:x=>x*x});
+ const outdoor=j.segments.find(s=>s.type==='outdoor-route');
+ j.seek(outdoor.start+outdoor.duration*.4);
+ const [x,y]=j.sample().position;
+ assert.ok(Math.abs(y-(x/100)**2*100)<1e-6);
+ const [dx,dy]=j.trail(85);
+ assert.ok(Math.abs(dy-(dx/100)**2*100)<1e-6);
 });

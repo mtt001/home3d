@@ -1,12 +1,17 @@
 import {createJourney} from './journey.js';
+import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates} from './journey_route.js';
+import {journeyCamera} from './journey_view.js';
 import {createJourneyMap} from './journey_map.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
-export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry}){
+export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,officeGate=()=>{},labels=[],getHomeDogs=()=>[]}){
   const bar=document.createElement('div');
-  bar.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px;background:#e6f0e8;color:#173c32';
+  bar.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:#e6f0e8;color:#173c32';
   bar.innerHTML='<select aria-label="散步路線"></select><select aria-label="下樓方式"><option value="lift">電梯</option><option value="stairs">樓梯</option></select><button>出發</button>';
+  for(const el of bar.querySelectorAll('select,button')){
+    el.style.cssText='min-height:44px;padding:8px 14px;font:inherit;border:1px solid #77958a;border-radius:8px;background:#fff;color:#173c32';
+  }
   document.querySelector('.hikeBar').after(bar);
   const [routes,access]=bar.querySelectorAll('select'),start=bar.querySelector('button');
   const hud=document.createElement('div');
@@ -14,18 +19,26 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.hidden=true;
   hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0" style="width:35%"> <span></span> <button>結束</button>';
   document.body.append(hud);
+  const style=document.createElement('style');
+  style.textContent='.journey-active .quick-start{display:none!important}';
+  document.head.append(style);
   const [pause,stop]=hud.querySelectorAll('button'),[speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('span');
   const map=createJourneyMap({model,cx,cy});
-  let data,journey,party,avatar,rigs,leashes,active=false,previous=null,transform,route;
+  let data,journey,party,avatar,rigs,leashes,active=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[];
   fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
-    data=w.routes.slice(0,2);
+    data=prepareJourneyRoutes(w);
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
     active=false;hud.hidden=true;map.show(false);controls.enabled=true;
+    document.body.classList.remove('journey-active');
+    if(originalFov){camera.fov=originalFov;camera.updateProjectionMatrix();}
+    labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
+    homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
     if(party)party.visible=false;
     leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:0,floor:3,open:0,moving:false});
     core?.userData.setGateOpen(1);
+    core?.userData.setGateVisible(true);officeGate(0);
     if(previous){camera.position.copy(previous.p);controls.target.copy(previous.t);controls.update();}
   }
   start.onclick=async()=>{
@@ -33,8 +46,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     await world.setEnabled(true);
     const w=world.world;if(!w)return;
     const tr=w.context.transform;transform=tr;route=data[Number(routes.value)];
-    const toScene=(x,y,z)=>tr.worldToScene(x,y,z,cx,cy);
-    journey=createJourney({route:data[Number(routes.value)],access:access.value,toScene:(x,y,z)=>toScene(x,y,z),ground:w.context.ground});
+    journey=createJourney({route:data[Number(routes.value)],access:access.value,
+      ...journeyCoordinates(tr,cx,cy),ground:createJourneyGround(w.context.data,w.context.ground)});
     if(!party){
       party=new T.Group();scene.add(party);
       avatar=createAvatar({THREE:T,scene:party,M:model});avatar.load().catch(console.error);
@@ -45,10 +58,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       leashes=createWorldLeashes({THREE:T,scene:party});
     }
     previous={p:camera.position.clone(),t:controls.target.clone()};
+    originalFov=camera.fov;document.body.classList.add('journey-active');
+    labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
+    homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
+    core?.userData.setGateVisible(false);
     controls.enabled=false;active=true;party.visible=true;hud.hidden=false;
-    document.getElementById('hikeClose').click();map.show(true);journey.play();pause.textContent='暫停';
+    document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
   };
-  pause.onclick=()=>{if(journey.playing)journey.pause();else journey.play();pause.textContent=journey.playing?'暫停':'繼續';};
+  pause.onclick=()=>{if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}pause.textContent=journey.playing?'暫停':'繼續';};
   stop.onclick=stopJourney;
   slider.oninput=()=>journey?.seek(Number(slider.value)/1000*journey.total);
   speed.onchange=()=>journey?.setSpeed(speed.value);
@@ -63,15 +80,22 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     avatar.root.position.y=y;
     const tips=[],dogPositions=[];
     rigs.forEach((rig,i)=>{
-      let [dx,dy,dz]=journey.trail(55+i*48);
-      // Carry the whole party with the cabin during its vertical travel.
+      let [dx,dy,dz]=journey.trail(85);
+      const prev=journey.trail(105);
+      const angle=Math.atan2(dz-prev[2],dx-prev[0]);
+      const a=Number.isFinite(angle)?angle:heading;
+      // Narrow the formation at doors and stairs.
+      const narrow=['door','gate','lift','lift-open','stairs'].includes(s.type)||
+        (Math.abs(x-953)<140&&Math.abs(z-602)<140)||
+        (Math.abs(x-1157)<150&&Math.abs(z-297)<100)||
+        (Math.abs(x+94)<150&&Math.abs(z+1115)<220);
+      const side=(i?1:-1)*(narrow?20:75);
+      dx-=Math.sin(a)*side;dz+=Math.cos(a)*side;
       if(s.type==='lift'||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-297)<130)){
         dx=1200+i*65;dz=275+i*42;dy=y;
       }
-      const prev=journey.trail(65+i*48);
-      const angle=Math.atan2(dz-prev[2],dx-prev[0]);
       rig.root.position.set(dx-cx,dy,dz-cy);
-      rig.update(dt,{heading:Number.isFinite(angle)&&Math.hypot(dz-prev[2],dx-prev[0])>.01?angle:heading,
+      rig.update(dt,{heading:Math.hypot(dx-prev[0],dz-prev[2])>.01?a:heading,
         state:s.playing&&s.type!=='lift'?'walk':'stand',speed:56});
       tips.push(worldDogTip(T,rig.root));dogPositions.push([dx,dy,dz]);
     });
@@ -85,7 +109,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const proximity=(tx,ty,tz,r)=>Math.max(...partyPositions.map(([a,b,c])=>smooth(Math.hypot(a-tx,b-ty,c-tz),r)));
     entry?.(proximity(953,0,602,155));
     core?.userData.setLobbyOpen(proximity(1100,-1020,-340,180));
-    core?.userData.setGateOpen(proximity(-94,-1065,-1115,320));
+    officeGate(proximity(0,-1065,-1065,450));
     const lift=journey.segments.find(seg=>seg.type==='lift');
     const descending=lift&&s.time>=lift.start&&s.time<lift.start+lift.duration;
     const bottom=lift&&s.time>=lift.start+lift.duration;
@@ -93,14 +117,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const height=descending?y:bottom?-1020:0;
     const open=descending?0:Math.min(1,proximity(1157,height,297,125)*4);
     core?.userData.setLiftState({height,floor,open,moving:!!descending});
-    const target=new T.Vector3(px,y+110,pz),dir=new T.Vector3(Math.cos(heading),0,Math.sin(heading));
-    camera.position.copy(target).addScaledVector(dir,mode.value==='first'?8:mode.value==='wide'?-650:s.type==='outdoor-route'?-330:-145);
-    if(mode.value!=='first')camera.position.y+=mode.value==='wide'?350:65;
-    if(mode.value==='follow'&&(s.type==='lift'||s.type==='lift-open')&&x>1157){
-      camera.position.set(1184-cx,y+160,322-cy);
-    }
-    controls.target.copy(mode.value==='first'?target.clone().addScaledVector(dir,100):target);camera.lookAt(controls.target);
-    slider.value=String(1000*s.time/s.total);label.textContent=s.type;
+    const fov=mode.value==='wide'||mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
+    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+    const view=journeyCamera(s.position,heading,mode.value,s.type);
+    camera.position.set(view.camera[0]-cx,view.camera[1],view.camera[2]-cy);
+    controls.target.set(view.target[0]-cx,view.target[1],view.target[2]-cy);
+    camera.lookAt(controls.target);
+    slider.value=String(1000*s.time/s.total);label.textContent=s.label;
     if(!s.playing)pause.textContent='繼續';
   }};
 }

@@ -2525,7 +2525,7 @@ addEventListener('resize', resize); resize();
 const {installWorld} = await import('./world/world.js');
 const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy,setHomeDetail:near=>{lowerFloors.visible=near;},isTowerMode:()=>towerMode});
 const {installJourney} = await import('./world/journey_player.js');
-const journeyPlayer = installJourney({THREE,scene,camera,controls,world:homeWorld,model:M,cx,cy,entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
+const journeyPlayer = installJourney({THREE,scene,camera,controls,world:homeWorld,model:M,cx,cy,labels,getHomeDogs:()=>[...groups.values()].filter(g=>g.userData.isDog),officeGate:amount=>xrYard?.userData.setOfficeGateOpen?.(amount),entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
 document.getElementById('benv').addEventListener('click', e => {
   if (towerMode) lowerFloors.userData.setTransparent(e.currentTarget.getAttribute('aria-pressed') === 'true');
 });

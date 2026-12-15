@@ -48,7 +48,7 @@ export function createJourneyMap({model,cx,cy}){
       }
     }
     ctx.clearRect(0,0,440,320);ctx.drawImage(base,0,0);
-    const p=outdoor?transform.sceneToWorld(...s.position,cx,cy):[s.position[0]+cx,0,s.position[2]+cy];
+    const p=outdoor?transform.sceneToWorld(s.position[0]-cx,s.position[1],s.position[2]-cy,cx,cy):[s.position[0],0,s.position[2]];
     const [x,y]=project(outdoor?[p[0],p[2]]:[p[0],p[2]]);
     ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle='#b64d32';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();
   }

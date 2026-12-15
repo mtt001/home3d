@@ -155,6 +155,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
     gate.visible=!on;
   };
   root.userData.setGateOpen=amount=>leaves.forEach(([pivot,sign])=>{pivot.rotation.y=-sign*Math.PI/2*amount;});
+  root.userData.setGateVisible=visible=>{gate.visible=visible;};
   root.userData.setGateOpen(1);
   root.userData.car=carGroup;
   root.userData.setLiftState=state=>{

@@ -157,49 +157,39 @@ function buildOriginalOffice(THREE, group) {
   for (const x of [-149, -41]) addBox(3, 132, 3, x, 90, -739, iron);
   addBox(6, 72, 8, -63, 94, -740, mat(0xb17932));
 
-  // Double vehicle gate with repeated slim bars and a continuous arched crest.
-  addBox(334, 8, 11, -335, 18, -730, ironShade);
-  addBox(334, 8, 11, -335, 158, -730, ironShade);
-  const gateBars = [];
-  for (let x = -500; x <= -170; x += 15) gateBars.push({ x, y: 83, z: -737, sx: 3, sy: 132, sz: 3 });
-  instanced(boxGeo, iron, gateBars);
-  // Diamond lattice in each gate leaf, with a raised carved arch and center crest.
-  const lattice = [];
-  for (const center of [-418, -252]) for (const rz of [-Math.PI / 4, Math.PI / 4]) {
-    for (const offset of [-42, 0, 42]) lattice.push({ x: center + offset, y: 86, z: -742, sx: 2.1, sy: 82, sz: 2, rz });
-  }
-  instanced(boxGeo, iron, lattice);
-  const gateArchPts = [];
-  for (let i = 0; i <= 32; i++) {
-    const u = i / 32;
-    gateArchPts.push(new THREE.Vector3(-500 + 330 * u, 164 + 48 * Math.sin(Math.PI * u), -744));
-  }
-  const gateArchCurve = new THREE.CatmullRomCurve3(gateArchPts);
-  const gateArch = new THREE.Mesh(new THREE.TubeGeometry(gateArchCurve, 48, 3.2, 7, false), iron);
-  gateArch.castShadow = true; group.add(gateArch);
-  for (const side of [-1, 1]) {
-    const curl = new THREE.Mesh(new THREE.TorusGeometry(18, 2.2, 6, 20, Math.PI * 1.5), iron);
-    curl.position.set(-335 + side * 31, 194, -744); curl.rotation.z = side > 0 ? Math.PI : 0; group.add(curl);
-  }
-  const crown = new THREE.Mesh(new THREE.TorusGeometry(13, 2.4, 6, 20, Math.PI), iron);
-  crown.position.set(-335, 208, -744); group.add(crown);
-  // Center leaves, handles and low ornamental loops.
-  addBox(3, 145, 12, -335, 85, -738, ironShade);
-  for (const x of [-344, -326]) addBox(2.5, 26, 5, x, 78, -742, granite);
-  for (const x of [-490, -460, -430, -400, -370, -340, -310, -280, -250, -220, -190]) {
-    const loop = new THREE.Mesh(new THREE.TorusGeometry(10, 1.8, 5, 12, Math.PI), iron);
-    loop.position.set(x, 24, -740); group.add(loop);
-  }
-  // Wrought-iron arch rails: one shallow rise per bay, sampled into a single tube mesh.
-  const archPts = [];
-  for (let x = -500; x < -170; x += 30) {
-    for (let j = 0; j <= 8; j++) {
-      const u = j / 8;
-      archPts.push(new THREE.Vector3(x + 30 * u, 166 + 30 * Math.sin(Math.PI * u), -738));
+  // The two vehicle gate leaves rotate around the adjacent piers.
+  const leaves = [];
+  for (const [hinge, sign] of [[-502, 1], [-168, -1]]) {
+    const pivot = new THREE.Group(), leaf = new THREE.Group();
+    pivot.position.set(hinge, 0, -730);
+    leaf.position.set(-hinge, 0, 730);
+    pivot.add(leaf); group.add(pivot); leaves.push([pivot, sign]);
+    const center = hinge + sign * 83;
+    for (const y of [18, 158]) addBox(166, 8, 11, center, y, -730, ironShade, leaf);
+    for (let k = 0; k <= 11; k++)
+      addBox(3, 132, 3, hinge + sign * k * 15, 83, -737, iron, leaf);
+    for (const rz of [-Math.PI / 4, Math.PI / 4]) {
+      for (const offset of [-42, 0, 42]) {
+        const bar = addBox(2.1, 82, 2, center + offset, 86, -742, iron, leaf);
+        bar.rotation.z = rz;
+      }
+    }
+    const arch = [];
+    for (let k = 0; k <= 16; k++) {
+      const u = (center - 83 + 166 * k / 16 + 500) / 330;
+      arch.push(new THREE.Vector3(center - 83 + 166 * k / 16, 164 + 48 * Math.sin(Math.PI * u), -744));
+    }
+    leaf.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arch), 24, 3.2, 7, false), iron));
+    addBox(2.5, 26, 5, center - sign * 75, 78, -742, granite, leaf);
+    for (let k = 0; k < 5; k++) {
+      const loop = new THREE.Mesh(new THREE.TorusGeometry(10, 1.8, 5, 12, Math.PI), iron);
+      loop.position.set(center - 60 + k * 30, 24, -740); leaf.add(loop);
     }
   }
-  const archGeo = new THREE.BufferGeometry().setFromPoints(archPts);
-  const archLines = new THREE.Line(archGeo, iron); group.add(archLines);
+  group.userData.setGateOpen = amount => {
+    for (const [pivot, sign] of leaves) pivot.rotation.y = -sign * Math.PI / 2 * amount;
+  };
+
   // Continuous white arched fence extending to both property boundaries.
   const fenceSections = [[-950, -510], [300, 950]];
   const fenceBars = [];
@@ -233,5 +223,6 @@ export function buildOffice(THREE, group) {
   office.scale.set(288 / 330, 1, 425 / 385);
   office.position.set(730 * 425 / 385, 0, -1332 - 30 * 288 / 330);
   group.add(office);
+  group.userData.setOfficeGateOpen = office.userData.setGateOpen;
   return group;
 }

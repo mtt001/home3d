@@ -3,7 +3,7 @@
 import {CORE,coreFlights} from '../building_core.js';
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-export function createJourney({route,access='lift',toScene,ground,handlers={}}){
+export function createJourney({route,access='lift',toScene,toWorld,ground,handlers={}}){
   const segments=[];
   function path(type,points,duration){
     const lengths=[0];
@@ -23,7 +23,7 @@ export function createJourney({route,access='lift',toScene,ground,handlers={}}){
     }
     path('stairs',reverse?pts.reverse():pts);
   }
-  path('indoor-walk',[P(800,0,220),P(820,0,480),door]);
+  path('indoor-walk',[P(740,0,350),P(790,0,480),door]);
   path('door',[door,door],1.5);
   path('indoor-walk',[door,P(1000,0,602)]);
   if(access==='lift'){
@@ -39,25 +39,39 @@ export function createJourney({route,access='lift',toScene,ground,handlers={}}){
     path('indoor-walk',[P(1000,-1020,212),bottom]);
   }
   const court=[bottom,P(1080,-1020,-200),P(1080,-1065,-490),P(450,-1065,-850),P(235,-1065,-1000),gate];
-  path('courtyard',court);path('gate',[gate,gate],2);path('indoor-walk',[gate,exit]);
+  path('courtyard',court.slice(0,4));path('management',court.slice(3));path('gate',[gate,gate],2);path('indoor-walk',[gate,exit]);
   const outdoor=route.p.map(([x,z])=>toScene(x,ground(x,z),z));
   path('outdoor-route',[exit,...outdoor,exit],route.total*100/160);
   path('gate',[exit,gate],2);
-  path('courtyard',[...court].reverse());
+  path('management',court.slice(3).reverse());path('courtyard',court.slice(0,4).reverse());
   path('indoor-walk',[bottom,P(1000,-1020,212)]);
   stairs();
   path('indoor-walk',[P(1000,0,212),P(1000,0,602),door]);
   path('door',[door,door],1.5);
-  path('indoor-walk',[door,P(820,0,480),P(800,0,220)]);
+  path('indoor-walk',[door,P(790,0,480),P(740,0,350)]);
+  const outdoorIndex=segments.findIndex(s=>s.type==='outdoor-route');
+  const names={'door':'走到大門','lift-open':'搭電梯','lift':'搭電梯','stairs':'走樓梯',
+    courtyard:'庭院',management:'管理室前',gate:'出大門','outdoor-route':'戶外路線'};
+  segments.forEach((s,i)=>{
+    s.label=names[s.type]??(i===0?'客廳出發':i>outdoorIndex?'回程':'走到大門');
+    if(i>=segments.length-3)s.label='進屋';
+    if(i===outdoorIndex+1)s.label='回程';
+    if(i<outdoorIndex&&s.type==='indoor-walk'&&segments[i-1]?.type==='lift-open')s.label='搭電梯';
+  });
   let total=0;
   for(const s of segments){s.start=total;total+=s.duration;}
   let time=0,playing=false,speed=1;
+  function groundOutdoor(p,type){
+    if(type!=='outdoor-route'||!toWorld)return p;
+    const [x,,z]=toWorld(...p);
+    return toScene(x,ground(x,z),z);
+  }
   function sample(){
     const s=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
     const t=time>=total?1:Math.max(0,Math.min(1,(time-s.start)/s.duration)), d=t*s.length;
     let i=1;while(i<s.lengths.length-1&&s.lengths[i]<d)i++;
     const a=s.points[i-1],b=s.points[i],span=s.lengths[i]-s.lengths[i-1];
-    const position=mix(a,b,span?(d-s.lengths[i-1])/span:0);
+    const position=groundOutdoor(mix(a,b,span?(d-s.lengths[i-1])/span:0),s.type);
     let direction=b.map((v,k)=>v-a[k]);
     if(Math.hypot(direction[0],direction[2])<.01){
       const index=segments.indexOf(s);
@@ -68,7 +82,7 @@ export function createJourney({route,access='lift',toScene,ground,handlers={}}){
         if(d){direction=d;break;}
       }
     }
-    const result={type:s.type,t,position,direction,time,total,playing,segment:segments.indexOf(s)};
+    const result={type:s.type,label:s.label,t,position,direction,time,total,playing,segment:segments.indexOf(s)};
     handlers[s.type]?.update?.(result);
     return result;
   }
@@ -92,7 +106,7 @@ export function createJourney({route,access='lift',toScene,ground,handlers={}}){
         const lo=seg.lengths[i-1],hi=seg.lengths[i];
         if(end<=lo||hi===lo)continue;
         const upper=Math.min(end,hi),length=upper-lo;
-        if(remaining<=length)return mix(seg.points[i-1],seg.points[i],(upper-remaining-lo)/(hi-lo));
+        if(remaining<=length)return groundOutdoor(mix(seg.points[i-1],seg.points[i],(upper-remaining-lo)/(hi-lo)),seg.type);
         remaining-=length;end=lo;
       }
     }

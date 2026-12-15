@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates} from './journey_route.js';
+import {createTransform,homeFootprint} from './world.js';
+
+test('all three walk3d routes have finite repaired paths and measured lengths',()=>{
+  const world=JSON.parse(readFileSync(new URL('../walk3d/world.json',import.meta.url)));
+  const routes=prepareJourneyRoutes(world);
+  assert.equal(routes.length,3);
+  for(const r of routes){
+    assert.ok(r.p.length>2&&r.p.every(p=>p.every(Number.isFinite)));
+    assert.ok(r.total>3000);
+    assert.ok(Math.hypot(r.p[0][0]-r.p.at(-1)[0],r.p[0][1]-r.p.at(-1)[1])<2);
+  }
+});
+test('journey follows bridge deck elevation',()=>{
+  const ground=createJourneyGround({roads:[{n:'錦帶橋',br:true,w:3,p:[[0,0],[10,0]]}]},()=>2);
+  assert.equal(ground(5,0),7.34);
+  assert.equal(ground(5,8),2.125);
+});
+test('journey plan coordinates are centered only once',()=>{
+  const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url)));
+  const w=read('../walk3d/world.json'),m=read('../model.json');
+  const tr=createTransform(homeFootprint(w),w.grid,m.buildingCore.lobby.grade);
+  const coords=journeyCoordinates(tr,703,451),p=[-527,18,-673];
+  const plan=coords.toScene(...p);
+  [plan[0]-703,plan[1],plan[2]-451].forEach((v,i)=>assert.ok(Math.abs(v-tr.worldToScene(...p,703,451)[i])<1e-8));
+  coords.toWorld(...plan).forEach((v,i)=>assert.ok(Math.abs(v-p[i])<1e-8));
+});
