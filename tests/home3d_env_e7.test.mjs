@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {terrainColor,terrainLayer,createTerrainContext} from '../docs/world/layers/terrain.js';
-import {skyLayer,skyPeriod} from '../docs/world/layers/sky.js';
+import {skyLayer,createSkyPeriodReader} from '../docs/world/layers/sky.js';
 import {World} from '../docs/world/world.js';
 const T=await import(pathToFileURL(process.env.HOME3D_THREE_MODULE).href);
 
@@ -25,12 +25,40 @@ test('sky follows camera and reads daylight without changing scene or leaking on
   const world=new World({root,context:{THREE:T,transform}});
   world.addLayer(skyLayer({scene,camera,cx:0,cy:0}));world.setEnabled(true);world.update(0,0);
   const group=world.layers.get('sky').loaded.get('all'),sky=group.children[0];
-  sun.position.set(760,430,650);assert.equal(skyPeriod(scene),'dusk');
+  sun.position.set(760,430,650);
   camera.position.set(100,200,300);world.animate(.1);
   assert.deepEqual(sky.position.toArray(),[1,2,3]);
-  assert.equal(sky.material.uniforms.horizon.value.getHex(),0xf0a471);
+  assert.equal(sky.material.uniforms.horizon.value.getHex(),0xcbe4ef);
   assert.ok(world.stats().sky.calls===5);
   let disposed=0;sky.geometry.addEventListener('dispose',()=>disposed++);
   world.setEnabled(false);assert.equal(disposed,1);assert.equal(root.children.length,0);
   assert.deepEqual(sun.position.toArray(),[760,430,650]);
+});
+
+test('journey selector takes precedence over daylight despite moving shadows',()=>{
+  const selector={value:'morning'},hud={hidden:false,querySelector:()=>selector};
+  const button={textContent:'光線：昏'};
+  const doc={querySelector:()=>hud,getElementById:()=>button};
+  const read=createSkyPeriodReader(doc),sun=new T.DirectionalLight();
+  sun.position.set(760,430,650);assert.equal(read(),'morning');
+  selector.value='dusk';sun.position.set(100,200,300);assert.equal(read(),'dusk');
+  hud.hidden=true;button.textContent='光線：晨';assert.equal(read(),'morning');
+  button.textContent='光線：夜';assert.equal(read(),'night');
+});
+
+test('owned fog restores and background meshes precede world geometry',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),root=new T.Group();
+  const transform={altitude:20,sceneToWorld:(x,y,z)=>[x/100,y/100,z/100]};
+  const world=new World({root,context:{THREE:T,transform}});
+  world.addLayer(skyLayer({scene,camera,cx:0,cy:0}));world.setEnabled(true);world.update(0,0);
+  assert.equal(scene.fog.near,8500);assert.equal(scene.fog.far,65000);
+  const group=world.layers.get('sky').loaded.get('all');
+  group.traverse(m=>{
+    if(!m.isMesh)return;
+    assert.equal(m.material.depthWrite,false);assert.equal(m.material.depthTest,false);
+    if(m!==group.children[0])assert.ok(m.renderOrder>-10000 && m.renderOrder<0);
+  });
+  world.setEnabled(false);assert.equal(scene.fog,null);
+  const existing=new T.Fog(0x123456,10,100);scene.fog=existing;
+  world.setEnabled(true);world.update(0,0);world.setEnabled(false);assert.equal(scene.fog,existing);
 });

@@ -8,16 +8,26 @@ const palettes={
   night:[0x111b39,0x354366,0x202c48,0x35445b]
 };
 
-// Read the directional light presets used by daylight.js. Journey changes
-// those same lights synchronously, including when its time selector changes.
-export function skyPeriod(scene){
-  const sun=scene.children.find(o=>o.isDirectionalLight);
-  if(!sun)return 'default';
-  const p=sun.position;
-  const presets={morning:[-850,720,-540],day:[-600,1400,-900],dusk:[760,430,650],night:[300,900,-500]};
-  for(const [name,[x,y,z]] of Object.entries(presets))
-    if(Math.abs(p.x-x)+Math.abs(p.y-y)+Math.abs(p.z-z)<1)return name;
-  return 'default';
+// Journey owns its selector while visible. Outside a journey the daylight
+// control reflects the active preset even when shadow tracking moves the sun.
+export function createSkyPeriodReader(doc=globalThis.document){
+  let journey=null,daylight=null;
+  return ()=>{
+    if(!doc)return 'default';
+    journey??=doc.querySelector('.journey-hud');
+    daylight??=doc.getElementById('daylightToggle');
+    if(journey && !journey.hidden){
+      const value=journey.querySelector('[aria-label="時間"]')?.value;
+      if(value==='morning'||value==='dusk')return value;
+    }
+    switch(daylight?.textContent){
+      case '光線：晨':return 'morning';
+      case '光線：日':return 'day';
+      case '光線：昏':return 'dusk';
+      case '光線：夜':return 'night';
+      default:return 'default';
+    }
+  };
 }
 
 function ridges(T,layer,altitude){
@@ -50,7 +60,7 @@ export function skyLayer({scene,camera,cx,cy}){
       // Leave an existing scene fog effect intact. Otherwise own it only while
       // this layer is loaded, and restore the previous scene state on disposal.
       if(!scene.fog){
-        group.userData.ownedFog=new T.Fog(0xcbe4ef,4500,14000);
+        group.userData.ownedFog=new T.Fog(0xcbe4ef,8500,65000);
         scene.fog=group.userData.ownedFog;
       }
       const sky=new T.Mesh(new T.SphereGeometry(1150,32,16),
@@ -70,29 +80,69 @@ export function skyLayer({scene,camera,cx,cy}){
         }));
       sky.renderOrder=-10001;sky.frustumCulled=false;group.add(sky);
       const horizon=new T.Group();group.add(horizon);
+      // Draw behind all world geometry, immediately after the journey sky.
+      // A horizon fade hides the lower slopes when viewed from above.
       const mountains=[0,1,2].map(i=>{
-        const mesh=new T.Mesh(ridges(T,i,transform.altitude),
-          new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false}));
+        const material=new T.ShaderMaterial({
+          side:T.DoubleSide,vertexColors:true,depthTest:false,depthWrite:false,
+          uniforms:{tint:{value:new T.Color()},haze:{value:new T.Color()}},
+          vertexShader:`varying float elevation,shade;
+            void main(){
+              vec4 world=modelMatrix*vec4(position,1.0);
+              elevation=normalize(world.xyz-cameraPosition).y;
+              shade=color.r;
+              gl_Position=projectionMatrix*viewMatrix*world;
+            }`,
+          fragmentShader:`uniform vec3 tint,haze; varying float elevation,shade;
+            void main(){
+              if(elevation < -0.09) discard;
+              vec3 c=mix(haze,tint*shade,smoothstep(-0.09,0.025,elevation));
+              gl_FragColor=vec4(c,1.0);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }`
+        });
+        const mesh=new T.Mesh(ridges(T,i,transform.altitude),material);
+        mesh.renderOrder=-9999+i;mesh.frustumCulled=false;
         horizon.add(mesh);return mesh;
       });
-      // One merged cloud mesh, with a few flattened lobes per bank.
-      const unit=new T.IcosahedronGeometry(1,1),p=unit.attributes.position,verts=[];
-      for(let i=0;i<18;i++)for(let j=0;j<3;j++){
-        const a=i*2.39996, r=350+(i%4)*90;
-        const x=Math.cos(a)*r+(j-1)*19,z=Math.sin(a)*r;
-        const y=transform.altitude+65+(i%5)*12;
-        for(let k=0;k<p.count;k++)verts.push(x+p.getX(k)*(23+j*4),y+p.getY(k)*(5+j),z+p.getZ(k)*17);
+      // One batch of irregular, high cloud banks. Lobes follow the tangent
+      // around the horizon and vary in size, spacing and altitude.
+      const unit=new T.IcosahedronGeometry(1,1),p=unit.attributes.position,verts=[],shades=[];
+      for(let i=0;i<14;i++){
+        const a=i*2.39996, r=340+(i%4)*76;
+        const dx=Math.cos(a),dz=Math.sin(a);
+        const cx=dx*r,cz=dz*r,cy=transform.altitude+155+(i%5)*17;
+        const count=2+i%4;
+        for(let j=0;j<count;j++){
+          const offset=(j-(count-1)/2)*15;
+          const x=cx-dz*offset,z=cz+dx*offset;
+          const size=1-Math.abs(j-(count-1)/2)*.11;
+          for(let k=0;k<p.count;k++){
+            const tangent=p.getX(k)*(24+i%3*5)*size;
+            const radial=-p.getZ(k)*15*size;
+            verts.push(x-dz*tangent+dx*radial,cy+p.getY(k)*(6+i%3)*size,
+              z+dx*tangent+dz*radial);
+            const shade=.77+.18*(p.getY(k)+1)/2;
+            shades.push(shade,shade,shade);
+          }
+        }
       }
       unit.dispose();
-      const cg=new T.BufferGeometry();cg.setAttribute('position',new T.Float32BufferAttribute(verts,3));
-      const clouds=new T.Mesh(cg,new T.MeshBasicMaterial({transparent:true,opacity:.55,depthWrite:false,fog:false}));
-      horizon.add(clouds);
+      const cg=new T.BufferGeometry();
+      cg.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+      cg.setAttribute('color',new T.Float32BufferAttribute(shades,3));
+      // Opaque, low-contrast colors keep clouds in the background render pass.
+      const clouds=new T.Mesh(cg,new T.MeshBasicMaterial({vertexColors:true,fog:false,
+        depthTest:false,depthWrite:false}));
+      clouds.renderOrder=-9995;clouds.frustumCulled=false;horizon.add(clouds);
+      const readPeriod=createSkyPeriodReader();
       const pos=new T.Vector3();let period='';
       function update(){
         camera.getWorldPosition(pos);
         const [x,y,z]=transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
         sky.position.set(x,y,z);horizon.position.set(x,0,z);
-        const next=skyPeriod(scene);
+        const next=readPeriod();
         if(next===period)return;
         period=next;
         const [top,edge,low,mount]=palettes[next],u=sky.material.uniforms;
@@ -100,7 +150,10 @@ export function skyLayer({scene,camera,cx,cy}){
         u.top.value.setHex(top);u.horizon.value.setHex(edge);u.low.value.setHex(low);
         u.fogTint.value.copy(scene.fog?.color??u.horizon.value);
         const base=new T.Color(mount), haze=new T.Color(edge);
-        mountains.forEach((m,i)=>m.material.color.copy(base).lerp(haze,[.70,.46,.20][i]));
+        mountains.forEach((m,i)=>{
+          m.material.uniforms.tint.value.copy(base).lerp(haze,[.70,.46,.20][i]);
+          m.material.uniforms.haze.value.copy(u.fogTint.value);
+        });
         clouds.material.color.setHex(next==='dusk'?0xf3b898:next==='night'?0x637398:0xf2eee1);
       }
       group.userData.animate=update;update();return group;
