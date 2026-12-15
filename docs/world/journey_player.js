@@ -1,6 +1,7 @@
 import {createJourney} from './journey.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
 import {journeyCamera,inJourneyCabin} from './journey_view.js';
+import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
 import {createJourneyTransition} from './journey_transition.js';
 import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
 import {journeyLiftState} from './journey_lift.js';
@@ -28,6 +29,26 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }
   document.querySelector('.hikeBar').after(bar);
   const [routes,access]=bar.querySelectorAll('select'),start=bar.querySelector('button');
+  const history=createJourneyHistory();
+  const historyPanel=document.createElement('details');
+  historyPanel.style.cssText='padding:8px 16px;color:#173c32;background:#e6f0e8';
+  historyPanel.innerHTML='<summary style="cursor:pointer;min-height:44px;display:list-item;align-content:center">散步紀錄</summary><ol></ol><p></p><button style="min-height:44px">清除紀錄</button>';
+  bar.after(historyPanel);
+  function renderHistory(){
+    const list=historyPanel.querySelector('ol'),records=history.list();
+    list.replaceChildren();
+    for(const record of records){
+      const item=document.createElement('li');
+      item.textContent=new Date(record.date).toLocaleString('zh-TW')+'・'+record.route+'・'+
+        (record.access==='lift'?'電梯':'樓梯')+'・'+(record.metres/1000).toFixed(2)+' 公里・'+formatJourneyDuration(record.seconds);
+      list.append(item);
+    }
+    historyPanel.querySelector('p').textContent=records.length?'':'尚無散步紀錄';
+    historyPanel.querySelector('button').disabled=!records.length;
+  }
+  historyPanel.querySelector('button').onclick=()=>{history.clear();renderHistory();};
+  renderHistory();
+  let recorded=false;
   const loadNotice=document.createElement('p');loadNotice.setAttribute('role','alert');
   loadNotice.hidden=true;bar.after(loadNotice);
   const loading=document.createElement('div');
@@ -228,7 +249,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       });
       leashes=createWorldLeashes({THREE:T,scene:party});
     }
-    previous=snapshot;shadows.reset();resetQuality();
+    previous=snapshot;recorded=false;shadows.reset();resetQuality();
     homePerformance.setJourney('indoor');
     originalFov=camera.fov;document.body.classList.add('journey-active');
     // The home stage is a grid item. Move it out of the grid while the
@@ -244,7 +265,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   pause.onclick=()=>{if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}pause.textContent=journey.playing?'暫停':'繼續';};
   stop.onclick=stopJourney;
   home.onclick=stopJourney;
-  again.onclick=()=>{complete.hidden=true;landmarks?.reset();journey.seek(0);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';};
+  again.onclick=()=>{recorded=false;complete.hidden=true;landmarks?.reset();journey.seek(0);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';};
   slider.oninput=()=>{journey?.seek(Number(slider.value)/1000*journey.total);seekView=true;};
   speed.onchange=()=>{remember({speed:speed.value});journey?.setSpeed(speed.value);};
   mode.onchange=()=>remember({camera:mode.value});
@@ -252,6 +273,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   return {update(dt){
     if(!active)return;
     quality.sample(performance.now());
+    const wasPlaying=journey.playing;
     const s=journey.update(dt),[x,y,z]=s.position;
     const viewMode=s.type==='outdoor-route'?'outdoor':'indoor';
     if(homePerformance.outside!==(viewMode==='outdoor')){shadows.stop();homePerformance.setJourney(viewMode);}
@@ -347,8 +369,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     complete.hidden=s.time<s.total;
     if(!complete.hidden){
       const metres=journey.segments.filter(seg=>seg.type!=='lift').reduce((n,seg)=>n+seg.length,0)/100;
-      const seconds=Math.round(s.total),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60);
-      complete.querySelector('p').textContent='總距離 '+(metres/1000).toFixed(2)+' 公里・旅程時間 '+hours+' 小時 '+minutes+' 分 '+seconds%60+' 秒';
+      if(wasPlaying&&!recorded){
+        recorded=true;
+        history.add({date:new Date().toISOString(),route:route.name,access:access.value,metres,seconds:s.total});
+        renderHistory();
+      }
+      complete.querySelector('p').textContent='總距離 '+(metres/1000).toFixed(2)+' 公里・旅程時間 '+formatJourneyDuration(s.total);
     }
     if(!s.playing)pause.textContent='繼續';
   }};
