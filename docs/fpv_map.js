@@ -12,6 +12,10 @@ export function createMiniMap({ host, M, onNavigate = () => {}, onClear = () => 
   const minY = Math.min(...all.map(p => p[1])), maxY = Math.max(...all.map(p => p[1]));
   const pad = Math.max(maxX - minX, maxY - minY) * 0.035;
   const view = `${minX - pad} ${minY - pad} ${maxX - minX + pad * 2} ${maxY - minY + pad * 2}`;
+  const coarse = isCoarseQuery();
+  // Fit the entire plan inside the radar circle, including its corner rooms.
+  const diameter = Math.hypot(maxX - minX, maxY - minY) * 1.06;
+  const radarView = `${(minX + maxX - diameter) / 2} ${(minY + maxY - diameter) / 2} ${diameter} ${diameter}`;
   const ns = 'http://www.w3.org/2000/svg';
   const root = document.createElement('div');
   root.className = 'fpv-mini-map';
@@ -24,7 +28,12 @@ export function createMiniMap({ host, M, onNavigate = () => {}, onClear = () => 
     @media(max-height:600px) and (orientation:landscape){.fpv-mini-map.radar:not(.collapsed){width:clamp(100px,18vh,150px)!important}}
     @media(max-width:520px){.fpv-mini-map{width:min(286px,calc(100% - 155px))}.fpv-mini-map.collapsed{width:125px}.fpv-mini-map .sub{display:none}.fpv-mini-map .head{gap:4px;padding:0 4px}.fpv-mini-map .title{font-size:11px;white-space:nowrap}.fpv-mini-map svg{padding:1px 4px 5px}.fpv-mini-map .room-label{font-size:48px}body:has(.fpv-mini-map.expanded) .fpv-input .instructions{display:none}}
     @media(max-height:470px){.fpv-mini-map{width:min(286px,calc(100% - 155px));min-width:0}.fpv-mini-map.collapsed{width:125px}.fpv-mini-map .head{height:40px}.fpv-mini-map svg{max-height:155px}}
-  </style><div class="map-card"><div class="head"><span class="live"></span><span class="title">空間導覽</span><span class="sub">平面圖</span><button type="button" aria-label="收合平面圖" aria-expanded="true">⌃</button></div><div class="map-body"><svg viewBox="${view}" role="img" aria-label="房間配置與目前朝向"></svg><div class="legend"><span style="color:#35c99d">●</span>人物　<span style="color:#42a5ff">●</span>瑪吉　<span style="color:#b7db45">●</span>莎拉</div></div></div>`;
+    .fpv-mini-map.radar:not(.collapsed) .map-body{position:absolute;inset:0;height:100%;pointer-events:none}
+    .fpv-mini-map.radar:not(.collapsed) svg{left:0;top:0;width:100%;height:100%;pointer-events:all;touch-action:none}
+    .fpv-mini-map.radar .head{z-index:3;pointer-events:none}
+    .fpv-mini-map.radar .head button{pointer-events:auto}
+    .fpv-mini-map.radar .legend{display:none}
+  </style><div class="map-card"><div class="head"><span class="live"></span><span class="title">空間導覽</span><span class="sub">平面圖</span><button type="button" aria-label="收合平面圖" aria-expanded="true">⌃</button></div><div class="map-body"><svg viewBox="${coarse ? radarView : view}" role="img" aria-label="房間配置與目前朝向"></svg><div class="legend"><span style="color:#35c99d">●</span>人物　<span style="color:#42a5ff">●</span>瑪吉　<span style="color:#b7db45">●</span>莎拉</div></div></div>`;
   const card = root.querySelector('.map-card'), toggle = root.querySelector('button');
   const svg = root.querySelector('svg');
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
@@ -88,26 +97,40 @@ export function createMiniMap({ host, M, onNavigate = () => {}, onClear = () => 
     }
   }
   function contains(point, polygon) {
-    const tolerance = 15;
-    const segmentDistance = (a, b) => {
-      const dx = b[0] - a[0], dy = b[1] - a[1];
-      const t = Math.max(0, Math.min(1, ((point.x - a[0]) * dx + (point.y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-      return Math.hypot(point.x - (a[0] + t * dx), point.y - (a[1] + t * dy));
-    }
     let inside = false;
     for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
       const [xi, yi] = polygon[i], [xj, yj] = polygon[j];
       if ((yi > point.y) !== (yj > point.y) && point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi) inside = !inside;
     }
-    if (inside) return true;
-    return polygon.some((a, i) => segmentDistance(a, polygon[(i + 1) % polygon.length]) <= tolerance);
+    return inside;
+  }
+  function hitRoom(p, tolerance) {
+    // An actual room always wins over the touch margin of a neighbour.
+    if (rooms.some(room => contains(p, room.points))) return p;
+    let nearest = null, best = tolerance;
+    for (const room of rooms) for (let i = 0; i < room.points.length; i++) {
+      const a = room.points[i], b = room.points[(i + 1) % room.points.length];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      const q = { x: a[0] + t * dx, y: a[1] + t * dy };
+      const d = Math.hypot(p.x - q.x, p.y - q.y);
+      if (d > best) continue;
+      // Move just inside the selected polygon before planning.
+      const len = Math.hypot(dx, dy) || 1;
+      for (const sign of [1, -1]) {
+        const inset = { x: q.x - sign * dy / len * 0.1, y: q.y + sign * dx / len * 0.1 };
+        if (contains(inset, room.points)) { nearest = inset; best = d; break; }
+      }
+    }
+    return nearest;
   }
   let press = null;
   svg.addEventListener('pointerdown', event => {
     if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
     const ctm = svg.getScreenCTM(); if (!ctm) return;
     clearTimeout(press?.hold);
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY, inverse: ctm.inverse(), dragged: false, long: false };
+    const scale = Math.hypot(ctm.a, ctm.b);
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, inverse: ctm.inverse(), tolerance: coarse && scale > 0 ? 7 / scale : 15, dragged: false, long: false };
     // Long-press (0.65 s, no drag) clears the whole multi-stop route.
     const held = press; held.hold = setTimeout(() => { if (press === held && !held.dragged) { held.long = true; onClear(); } }, 650);
     try { svg.setPointerCapture(event.pointerId); } catch {}
@@ -120,12 +143,12 @@ export function createMiniMap({ host, M, onNavigate = () => {}, onClear = () => 
     if (!start || start.id !== event.pointerId || start.dragged || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) return;
     event.stopPropagation();
     const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(start.inverse);
-    if (!rooms.some(room => contains(p, room.points))) return;
-    event.preventDefault(); onNavigate({ x: p.x, y: p.y });
+    const target = hitRoom(p, start.tolerance);
+    if (!target) return;
+    event.preventDefault(); onNavigate({ x: target.x, y: target.y });
   });
   for (const name of ['pointercancel', 'lostpointercapture']) svg.addEventListener(name, () => { clearTimeout(press?.hold); press = null; });
   svg.addEventListener('click', event => event.stopPropagation());
-  const coarse = isCoarseQuery();
   root.classList.toggle('radar', coarse);
   let active = false, expanded = coarse || !matchMedia('(max-width: 520px), (max-height: 470px)').matches;
   let lastPaint = 0, pending = null, timer = 0;

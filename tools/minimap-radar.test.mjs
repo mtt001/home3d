@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { createMiniMap } from '../docs/fpv_map.js';
+import { readFile } from 'node:fs/promises';
+import { createNav } from '../docs/fpv_nav.js';
+import { findMapPath } from '../docs/fpv_map_path.js';
+import { createStopQueue } from '../docs/fpv_stops.js';
 
 class FakeNode {
   constructor(tag = 'div') { this.tag = tag; this.attrs = {}; this.listeners = {}; this.children = []; this.classList = { values: new Set(), toggle: (name, on) => on ? this.classList.values.add(name) : this.classList.values.delete(name) }; }
@@ -68,3 +72,51 @@ assert.match(embeddedStyle, /width:clamp\(104px,min\(34vw,26vh\),150px\)!importa
 mini.setRoute([]);
 assert.equal(routeLine.attrs.points, '');
 console.log('Mini-map radar interaction checks passed');
+
+// Exercise the actual model and the SVG viewBox at iPad coarse dimensions.
+const model = JSON.parse(await readFile(new URL('../docs/model.json', import.meta.url), 'utf8'));
+const taps = [];
+createMiniMap({ host, M: model, onNavigate: p => taps.push(p) });
+const realSvg = root.parts.svg;
+const box = embeddedStyle.match(/<svg viewBox="([^"]+)"/)[1].split(' ').map(Number);
+const [vx, vy, vw, vh] = box;
+const size = 240, scale = Math.min(size / vw, size / vh);
+const ox = (size - vw * scale) / 2, oy = (size - vh * scale) / 2;
+realSvg.getScreenCTM = () => ({ a: scale, b: 0, inverse: () => ({
+  scale: 1 / scale, tx: vx - ox / scale, ty: vy - oy / scale
+}) });
+function planTap(x, y) {
+  const sx = ox + (x - vx) * scale, sy = oy + (y - vy) * scale;
+  assert.ok(Math.hypot(sx - size / 2, sy - size / 2) < size / 2, 'room center is inside the circle');
+  realSvg.dispatch('pointerdown', event(sx, sy));
+  realSvg.dispatch('pointerup', event(sx, sy));
+}
+planTap(-11.5, 489);
+assert.ok(Math.abs(taps[0].x + 11.5) < 1e-8 && Math.abs(taps[0].y - 489) < 1e-8);
+planTap(269, 606);
+assert.ok(Math.abs(taps[1].x - 269) < 1e-8, 'kitchen retains its own hit');
+planTap(68, 580);
+assert.ok(Math.abs(taps[2].x - 68) < 1e-8, 'a kitchen hit beside the door stays in the kitchen');
+planTap(50, 580);
+assert.ok(Math.abs(taps[3].x - 50) < 1e-8, 'a balcony hit beside the door stays in the balcony');
+planTap(-80, 489);
+assert.ok(taps[4].x > -75 && taps[4].x < 52, 'touch margin projects into the balcony');
+const nav = createNav(model, () => model.furniture);
+const stops = createStopQueue({ plan: (a, b) => findMapPath(nav, a, b, model) });
+const first = stops.start({ x: 269, y: 606 }, taps[0]);
+assert.ok(first);
+assert.ok(first.goal.x > -75 && first.goal.x < 52 && first.goal.y > 295 && first.goal.y < 683,
+  'blocked balcony center snaps to a standable point inside the balcony');
+let prev = { x: 269, y: 606 }, crossesDoor = false;
+for (const p of first.path) {
+  assert.ok(nav.free(p.x, p.y));
+  if ((prev.x - 59.5) * (p.x - 59.5) <= 0 && prev.x !== p.x) {
+    const y = prev.y + (p.y - prev.y) * (59.5 - prev.x) / (p.x - prev.x);
+    if (y > 545 && y < 620) crossesDoor = true;
+  }
+  prev = p;
+}
+assert.ok(crossesDoor, 'kitchen route crosses the rear door');
+assert.ok(stops.add(first.goal, taps[1]), 'return to kitchen can be queued');
+const second = stops.next(first.goal);
+assert.ok(second && second.goal.x > 60, 'queued leg returns to kitchen');

@@ -95,14 +95,13 @@ function nearestReachable(nav, start, goal, M) {
 function nearestFreeCell(nav, goal, M) {
   const gx = Math.round(goal.x / CELL), gy = Math.round(goal.y / CELL);
   const targetRoom = roomIndex(M, goal);
-  let best = null, bestDistance = Infinity, bestSameRoom = false;
+  let best = null, bestDistance = Infinity;
   for (let y = gy - 20; y <= gy + 20; y++) for (let x = gx - 20; x <= gx + 20; x++) {
     const p = point(x, y), d = distance(p, goal);
     if (!nav.free(p.x, p.y)) continue;
-    const sameRoom = targetRoom >= 0 && roomIndex(M, p) === targetRoom;
-    if ((sameRoom && !bestSameRoom) || (sameRoom === bestSameRoom && d < bestDistance)) {
-      best = p; bestDistance = d; bestSameRoom = sameRoom;
-    }
+    // A blocked click must not snap through a wall into an adjacent room.
+    if (targetRoom >= 0 && roomIndex(M, p) !== targetRoom) continue;
+    if (d < bestDistance) { best = p; bestDistance = d; }
   }
   return best;
 }
