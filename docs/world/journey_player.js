@@ -3,10 +3,14 @@ import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalk
 import {journeyCamera,inJourneyCabin} from './journey_view.js';
 import {journeyLiftState} from './journey_lift.js';
 import {createJourneyMap} from './journey_map.js';
+import {createJourneyShadows} from './journey_shadows.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
-export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,officeGate=()=>{},labels=[],getHomeDogs=()=>[]}){
+export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,setShadowsEnabled}){
+  const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
+    isIPad:new URLSearchParams(location.search).get('device')==='ipad13'||
+      /iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)});
   const bar=document.createElement('div');
   bar.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:#e6f0e8;color:#173c32';
   bar.innerHTML='<select aria-label="散步路線"></select><select aria-label="下樓方式"><option value="lift">電梯</option><option value="stairs">樓梯</option></select><button>出發</button>';
@@ -45,7 +49,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
-    active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);controls.enabled=true;
+    shadows.reset();active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);controls.enabled=true;
     document.body.classList.remove('journey-active');
     if(originalFov){camera.fov=originalFov;camera.updateProjectionMatrix();}
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
@@ -74,7 +78,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       });
       leashes=createWorldLeashes({THREE:T,scene:party});
     }
-    previous={p:camera.position.clone(),t:controls.target.clone()};
+    shadows.reset();previous={p:camera.position.clone(),t:controls.target.clone()};
     originalFov=camera.fov;document.body.classList.add('journey-active');
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
@@ -94,6 +98,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     map.update(s,route,transform);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const px=x-cx,pz=z-cy;
+    shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
+      actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
     const firstPerson=mode.value==='first';
     const insideCabin=inJourneyCabin(s.position,s.type),cabinView=mode.value==='follow'&&insideCabin;
     if(shaftVisible===cabinView){
