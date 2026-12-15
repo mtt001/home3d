@@ -1,4 +1,5 @@
 import {pullFromSolids} from './journey_view.js';
+import {treadFootY} from './journey_stairs.js';
 // Indoor dog placement for the walking journey. Everything is a pure function of
 // the journey sample (plan centimetres), so seeking and replay stay deterministic.
 // Open rooms: the dogs walk side by side behind the owner. Doors, corridors, the
@@ -182,7 +183,8 @@ export function createIndoorDogs({plan=null,rate=20,cap=320}={}){
     // stepping on or off a stair never pops.
     const ky=1-Math.exp(-Math.max(0,dt)*20),limY=220*Math.max(0,dt);
     const out=pos.map((p,i)=>{
-      const want=stairSurfaceY(plan,p[0],p[2],targets[i].position[1])??targets[i].position[1];
+      // The real flights come first (the navigation plan's upper flights end one tread short, which left the dog a tread above the steps).
+      const want=treadFootY(p[0],p[2],targets[i].position[1])??stairSurfaceY(plan,p[0],p[2],targets[i].position[1])??targets[i].position[1];
       p[1]=jumped||p[1]===undefined||p[1]===null?want:p[1]+clamp((want-p[1])*ky,-limY,limY);
       return [p[0],p[1],p[2]];
     });

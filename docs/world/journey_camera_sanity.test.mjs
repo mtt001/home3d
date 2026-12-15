@@ -5,6 +5,8 @@ import {journeyCamera,frameEntryParty,inJourneyCabin,solidAt,segmentBlocked} fro
 import {clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {SOLIDS,CAR_SOLIDS,solidsAround,firstHit,smoothZone} from './journey_view.js';
 import {createJourneyTransition} from './journey_transition.js';
+import {STAIR_TRAIL,frameStairParty} from './journey_stairs.js';
+import {createIndoorDogs} from './journey_indoor.js';
 import {FADE_SOLID,HEAD_LIFT,segmentHitsBox} from './journey_occlusion.js';
 
 // Steps the journey at fine time steps through the same camera pipeline the player uses
@@ -19,17 +21,18 @@ function solidAtFree(a,b,around,margin=6){
 const ASPECT=1376/1032,HEAD=170,STEP=.05,DT=1/60;
 export function runCameraSanity(access){
   const j=createJourney({access,route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
-  const transition=createJourneyTransition(),failures=[],soft=[],cuts=[],hist=[],fadedFrames=[];
+  const transition=createJourneyTransition(),placer=createIndoorDogs(),failures=[],soft=[],cuts=[],hist=[],fadedFrames=[];
   let prev=null,frames=0,lastSegment=-1,segmentStart=0;
   for(let time=0;time<=j.total;time+=STEP){
     j.seek(time);
     const s=j.sample(),heading=Math.atan2(s.direction[2],s.direction[0])||0;
-    const trail=s.type==='stairs'?j.trail(220):(s.type==='courtyard'||s.type==='management')?j.trail(170):null;
+    const trail=s.type==='stairs'?j.trail(STAIR_TRAIL):(s.type==='courtyard'||s.type==='management')?j.trail(170):null;
     const [x,y,z]=s.position;
     let view=journeyCamera(s.position,heading,'follow',s.type,trail,null);
     if(['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,[s.position,[x-32,y,z+27],[x+32,y,z-27]]);
     const indoor=s.type!=='outdoor-route';
+    if(indoor&&s.type==='stairs'){const dogs=placer.step({segments:j.segments,sample:s,trail:j.trail,dt:DT});view=frameStairParty(view,[s.position,...dogs.map(d=>d.position)]);}else placer.reset();
     if(indoor&&s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     const eased=transition.update(view,{segment:s.segment,region:indoor?'indoor':'outdoor',dt:DT,seek:time===0});
     frames++;

@@ -22,6 +22,7 @@ import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,extraObstacles} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
+import {STAIR_TRAIL,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
@@ -347,6 +348,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   speed.onchange=()=>{remember({speed:speed.value});journey?.setSpeed(speed.value);};
   mode.onchange=()=>remember({camera:mode.value});
   timeOfDay.onchange=()=>{remember({time:timeOfDay.value});shadows.stop();lighting?.setTime(timeOfDay.value);};
+  // The owner turns through a landing corner over a few frames instead of snapping 90 degrees.
+  const bodyTurn=createHeadingSmoother({rate:14});let turnTime=null;
   return {update(dt){
     if(!active)return;
     quality.sample(performance.now());
@@ -361,6 +364,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     audio.update(s);
     map.update(s,route,transform);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
+    const turnJump=turnTime===null||Math.abs(s.time-turnTime)>.4;turnTime=s.time;
+    const bodyHeading=bodyTurn.step(heading,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump);
     let px=x-cx,pz=z-cy;
     const [wx,,wz]=transform.sceneToWorld(px,y,pz,cx,cy);
     const name=landmarks?.update([wx,wz],dt,s.type==='outdoor-route')??'';
@@ -480,7 +485,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
       tips.push(worldDogTip(T,rig.root));
     });
-    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,
+    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:bodyHeading)+Math.PI/2,
       walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     avatar.root.position.y=y;
@@ -516,12 +521,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const fov=cabinView?100:mode.value==='follow'&&s.crossing?.waiting?68:
       mode.value==='wide'||mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
-    const trail=s.type==='stairs'?journey.trail(220):
+    const trail=s.type==='stairs'?journey.trail(STAIR_TRAIL):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):null;
     let view=journeyCamera(s.position,heading,mode.value,s.type,trail,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null);
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions);
+    if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions);
     if(mode.value==='follow')view=touch.apply(view,performance.now());
     zoom.setMode(mode.value);view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');
     // Keep the follow camera inside the lobby/lift walls (no flat wall-coloured frames).

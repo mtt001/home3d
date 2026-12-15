@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createJourney} from './journey.js';
 import {createIndoorDogs,narrowAmount,MIN_GAP} from './journey_indoor.js';
 import {resolveCore} from '../building_core.js';
+import {treadFootY} from './journey_stairs.js';
 import {createCoreNav} from '../world_core_nav.js';
 const cfg=resolveCore(JSON.parse(readFileSync(new URL('../model.json',import.meta.url))).buildingCore);
 const nav=createCoreNav(cfg);
@@ -51,6 +52,8 @@ test('stairs: single file, each dog stands on the stair surface',()=>{
       const [x,y,z]=d.position;
       // Same height lookup the walking navigation uses (ramp over the flight).
       const hs=nav.plan.surfaces.filter(q=>x>=q.x0&&x<=q.x1&&z>=q.z0&&z<=q.z1).map(q=>q.height(x,z));
+      // The real flights (journey_stairs.js) are the authority; the plan's upper flights end one tread short.
+      const real=treadFootY(x,z,y,60);if(real!==null)hs.splice(0,hs.length,real);
       if(!hs.length){mixed++;return;}
       worst=Math.max(worst,Math.min(...hs.map(h=>Math.abs(h-y))));
     });

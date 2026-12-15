@@ -155,6 +155,16 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     const position=groundOutdoor(mix(a,b,u),s,i,u);
     let direction=b.map((v,k)=>v-a[k]);
     if(Math.hypot(direction[0],direction[2])<.01){
+      // A purely vertical piece (the half step at each end of a flight): keep the heading of the longer
+      // adjoining horizontal piece of the same segment instead of the segment's very first direction.
+      const flat=k=>{const q=s.points[k-1],r=s.points[k];return q&&r&&Math.hypot(r[0]-q[0],r[2]-q[2])>.01?r.map((v,j)=>v-q[j]):null;};
+      let before=null,after=null;
+      for(let k=i-1;k>=1&&!before;k--)before=flat(k);
+      for(let k=i+1;k<s.points.length&&!after;k++)after=flat(k);
+      const near=before&&after?(Math.hypot(before[0],before[2])>=Math.hypot(after[0],after[2])?before:after):before??after;
+      if(near)direction=near;
+    }
+    if(Math.hypot(direction[0],direction[2])<.01){
       const index=segments.indexOf(s);
       const candidates=[...segments.slice(0,index+1).reverse(),...segments.slice(index+1)];
       for(const candidate of candidates){

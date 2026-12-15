@@ -258,6 +258,9 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
     // The stair camera follows the trail smoothly. It is only moved when it would sit inside a wall
     // (pulled in along the ray, no swing); a wall between it and the owner is faded by the player.
     const view={camera:[tx,ty+180,tz],target:[x,y+95+lift,z]};
+    // Going down, the trail is far above the owner: never stand more than 250 cm above their feet, so the picture is
+    // a view from behind and not a look straight down on the top of the head.
+    if(view.camera[1]>y+250)view.camera[1]=y+250;
     // The 1F stair strip runs north under/beside the 2F north wall: while the owner is still on 1F, keep the
     // camera below the 2F slab so a trail point up on the landing never lifts it through that wall.
     const S1=CORE.stair1F,F2=CORE.floorHeights[1];
