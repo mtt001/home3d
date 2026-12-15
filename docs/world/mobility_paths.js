@@ -68,3 +68,24 @@ export function trafficStops(path,data,reverse=false){
   }
   return result.sort((a,b)=>a.at-b.at);
 }
+
+export function sidewalkWalks(data,home){
+  const roads=new Map(data.roads.map(r=>[r.id,r])),walks=[];
+  for(const sw of data.sidewalks??[]){
+    const road=roads.get(sw.road_id);
+    if(!road||road.br||road.k==='steps'||sw.w<1.5)continue;
+    let part=null,previous=null;
+    for(const [i,start,end] of sw.spans){
+      const a=sw.p[i],b=sw.p[i+1];if(!a||!b)continue;
+      const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+      const first=at(start),last=at(end);
+      if(!part||!previous||Math.hypot(first[0]-previous[0],first[1]-previous[1])>.05){
+        part=[first];walks.push({points:part,width:sw.w,rise:sw.rise});
+      }
+      part.push(last);previous=last;
+    }
+  }
+  return walks.map(w=>({...w,path:measurePath(w.points)}))
+    .filter(w=>w.path.length>=20&&w.points.some(p=>Math.hypot(p[0]-home[0],p[1]-home[1])<390))
+    .sort((a,b)=>projectPath(a.path,home).distance-projectPath(b.path,home).distance);
+}

@@ -75,7 +75,7 @@ export class World {
     if(!this.active)return;
     const state=this.context.mobility??=( {time:0} );
     state.time+=Math.max(0,Math.min(.1,dt));
-    for(const layer of this.layers.values())
+    for(const layer of this.layers.values())if(layer.animated)
       for(const obj of layer.loaded.values())obj.userData?.animate?.(dt,state);
   }
   stats() {
@@ -134,12 +134,13 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const [{streetscapeLayer},{streetscape}]=await Promise.all([
       import('./layers/streetscape.js'),import('../walk3d/streetscape.js')]);
     const {trafficLayer}=await import('./layers/traffic.js');
+    const {pedestriansLayer}=await import('./layers/pedestrians.js');
     world=new World({root,context});
     world.addLayer(terrainLayer()).addLayer(roadsLayer())
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
       .addLayer(homeShellLayer({isTowerMode})).addLayer(lobbyLayer({scene,cx,cy,isTowerMode}))
       .addLayer(landingLayer({model,isTowerMode})).addLayer(streetscapeLayer(context,streetscape))
-      .addLayer(parkLayer()).addLayer(trafficLayer());
+      .addLayer(parkLayer()).addLayer(trafficLayer()).addLayer(pedestriansLayer());
   }
   const pos=new THREE.Vector3();
   function tick(now){

@@ -1,0 +1,91 @@
+import {sidewalkWalks,pathPoint,projectPath} from '../mobility_paths.js';
+import {modelBuilder} from '../mobility_geometry.js';
+
+function person(T){
+  const b=modelBuilder(T),skin=0xc79571;
+  b.box(0,1.16,0,.39,.57,.24,0x688ba1);
+  b.round(0,1.57,0,.135,.14,.24,skin);
+  b.round(0,1.7,-.015,.135,.15,.1,0x3c3430);
+  for(const side of [-1,1]){
+    b.box(side*.25,1.15,0,.12,.5,.15,0x688ba1);
+    b.round(side*.25,.88,.01,.065,.065,.13,skin);
+  }
+  return b.finish();
+}
+function leg(T){
+  const b=modelBuilder(T);
+  b.box(0,-.35,0,.15,.7,.19,0x394956);
+  b.box(0,-.72,.045,.16,.12,.29,0x343333);
+  return b.finish();
+}
+function companion(T){
+  const b=modelBuilder(T),coat=0xa5825f;
+  b.box(.83,.34,.07,.25,.3,.48,coat);
+  b.round(.83,.49,.3,.12,.12,.22,coat);
+  for(const x of [.74,.92])for(const z of [-.1,.22])b.box(x,.14,z,.065,.27,.07,coat);
+  b.box(.83,.43,-.22,.055,.21,.06,coat,-.5);
+  // A thin rod from the hand to the collar.
+  b.round(.54,.7,.16,.012,.012,.71,0x514537,0,0,.86);
+  return b.finish();
+}
+export function pedestriansLayer(){
+  return {
+    id:'pedestrians',animated:true,region:c=>{const [x,z]=c.transform.anchor;return [x,z,x,z];},minDist:0,maxDist:430,
+    build(c){
+      const T=c.THREE,root=new T.Group(),home=c.transform.anchor,selected=[];
+      for(const walk of sidewalkWalks(c.data,home)){
+        const mid=pathPoint(walk.path,walk.path.length/2);
+        if(selected.some(w=>Math.hypot(w.mid.x-mid.x,w.mid.z-mid.z)<14))continue;
+        selected.push({...walk,mid});if(selected.length===6)break;
+      }
+      const material=new T.MeshLambertMaterial({vertexColors:true}),geometries=[person(T),leg(T),companion(T)];
+      const meshes=geometries.map((g,i)=>{
+        const m=new T.InstancedMesh(g,material,i===1?12:6);m.frustumCulled=false;root.add(m);return m;
+      });
+      const walkers=selected.map((w,i)=>({...w,at:w.path.length*(.15+(i*.381966)%1*.7),
+        direction:i%2?-1:1,phase:i*2.1,dog:i===1||i===4}));
+      meshes[0].count=walkers.length;meshes[1].count=walkers.length*2;meshes[2].count=walkers.filter(w=>w.dog).length;
+      const dummy=new T.Object3D();
+      function animate(dt,state={}){
+        let dogIndex=0;
+        walkers.forEach((w,i)=>{
+          const people=state.people??[],step=Math.min(.1,Math.max(0,dt))*1.18;
+          let q=pathPoint(w.path,w.at);
+          const distance=(p)=>Math.hypot(p[0]-q.x,p[1]-q.z);
+          const closest=people.reduce((a,p)=>!a||distance(p)<distance(a)?p:a,null);
+          if(closest&&distance(closest)<3.3){
+            const dot=(closest[0]-q.x)*q.dx+(closest[1]-q.z)*q.dz;
+            if(Math.abs(dot)>.25)w.direction=dot>0?-1:1;
+          }
+          w.at+=w.direction*step;
+          if(w.at<1){w.at=1;w.direction=1;}
+          if(w.at>w.path.length-1){w.at=w.path.length-1;w.direction=-1;}
+          q=pathPoint(w.path,w.at);w.phase+=step*5;
+          const sign=w.direction,dx=q.dx*sign,dz=q.dz*sign,yaw=Math.atan2(dx,dz);
+          let x=q.x,z=q.z;
+          if(closest&&Math.hypot(closest[0]-x,closest[1]-z)<2.4){
+            const side=((closest[0]-x)*(-dz)+(closest[1]-z)*dx)>0?-1:1;
+            const offset=Math.min(.65,w.width*.32)*side;x-=dz*offset;z+=dx*offset;
+          }
+          const hidden=people.some(p=>Math.hypot(p[0]-x,p[1]-z)<1.05);
+          const y=c.ground(x,z)+.11+w.rise;
+          function put(mesh,slot,px,py,pz,rx,scale=1){
+            dummy.position.set(px,py,pz);dummy.rotation.set(rx,yaw,0,'YXZ');
+            dummy.scale.setScalar(hidden?0:scale);dummy.updateMatrix();mesh.setMatrixAt(slot,dummy.matrix);
+          }
+          put(meshes[0],i,x,y,z,0);
+          for(let j=0;j<2;j++){
+            const side=j?1:-1,swing=Math.sin(w.phase)*.45*side;
+            put(meshes[1],i*2+j,x+Math.cos(yaw)*side*.1,y+.79,z-Math.sin(yaw)*side*.1,swing);
+          }
+          if(w.dog)put(meshes[2],dogIndex++,x,y,z,0);
+        });
+        meshes.forEach(m=>{m.instanceMatrix.needsUpdate=true;});
+      }
+      root.userData.animate=animate;animate(0);
+      root.userData.dispose=()=>{meshes.forEach(m=>m.dispose());geometries.forEach(g=>g.dispose());material.dispose();};
+      return root;
+    },
+    dispose(root){root.userData.dispose();}
+  };
+}
