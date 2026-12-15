@@ -3,6 +3,7 @@
 export const HOME_FOOTPRINT = '480862188';
 export const TOWER_CENTER = [10.21, 7.55]; // shared plan metres, tower outline
 import {readWorldPreference,writeWorldPreference} from './home_overview.js';
+import {terrainPriority} from './world_loading.js';
 import {gridHeight} from '../walk3d/terrain_minimap.js';
 
 // Stream indexes omit OSM IDs. This fingerprint identifies the footprint from
@@ -55,6 +56,7 @@ export class World {
   update(x,z,{budgetMs=Infinity,now=()=>performance.now()}={}) {
     if(!this.active)return true;
     const start=now();let built=false;
+    const work=[];let total=0,ready=0;
     for(const layer of this.layers.values()){
       if(this.reduced&&layer.optionalQuality)continue;
       const regions=typeof layer.region==='function'?layer.region(this.context):layer.region;
@@ -64,17 +66,26 @@ export class World {
         const d=distanceToRegion(x,z,tile.bounds);
         if(d<(layer.minDist??0)||d>(layer.maxDist??Infinity))continue;
         wanted.add(tile.key);
+        total++;
         if(!layer.loaded.has(tile.key))missing.push(tile);
+        else ready++;
       }
       for(const [key,obj] of layer.loaded)if(!wanted.has(key)){
         this.root.remove(obj);layer.dispose(obj,this.context);layer.loaded.delete(key);
       }
+      if(layer.id==='terrain'&&this.context.homeOverview)
+        missing.sort((a,b)=>terrainPriority(a.bounds,this.context.transform.anchor)-terrainPriority(b.bounds,this.context.transform.anchor));
+      work.push({layer,missing});
+    }
+    this.progress=total?ready/total:1;
+    for(const {layer,missing} of work){
       for(const tile of missing){
         // Always build at least one missing tile per frame.
         if(budgetMs!==Infinity&&built&&now()-start>=budgetMs)return false;
         const obj=layer.build(this.context,tile);
         built=true;
         if(obj){this.root.add(obj);layer.loaded.set(tile.key,obj);}
+        ready++;this.progress=total?ready/total:1;
       }
     }
     return true;
@@ -125,6 +136,14 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
   let world=null, pending=null, enabled=false, saved=null, raf=0, last=0, frames=0, fps=0, mobilitySignals=null;
   let streamX=Infinity,streamZ=Infinity,warming=false,preferenceTouched=false,homeOverview=false;
   const root=new THREE.Group(); root.name='Outdoor world'; root.visible=false; scene.add(root);
+  const loading=document.createElement('small');
+  loading.setAttribute('role','status');
+  loading.style.cssText='position:absolute;right:10px;bottom:10px;z-index:6;background:#17232dcc;color:white;padding:5px 9px;border-radius:6px;pointer-events:none';
+  loading.hidden=true;document.getElementById('stage').append(loading);
+  function loadingProgress(fraction){
+    const text='大環境載入中 '+Math.floor(Math.max(0,Math.min(1,fraction))*100)+'%';
+    if(loading.textContent!==text)loading.textContent=text;
+  }
   async function prepare(){
     const [{loadStreamWorld},{terrainLayer,createTerrainContext},{roadsLayer}]=await Promise.all([
       import('../walk3d/world-stream-loader.js'),import('./layers/terrain.js'),import('./layers/roads.js')]);
@@ -172,6 +191,8 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const [x,,z]=world.context.transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
     if(warming){
       warming=!world.update(x,z,{budgetMs:4});
+      loadingProgress(world.progress??0);
+      if(!warming)loading.hidden=true;
       if(!warming){streamX=x;streamZ=z;}
     }
     if(now-last>=200||!last){
@@ -195,6 +216,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
   async function setEnabled(value){
     enabled=value; button.setAttribute('aria-pressed',String(value));
     if(!value){
+      loading.hidden=true;
       warming=false;cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false; setHomeDetail(true);
       streamX=Infinity;streamZ=Infinity;
       onEnabledChange(false);
@@ -204,6 +226,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       return;
     }
     if(!saved)saved={max:controls.maxDistance,far:camera.far};
+    loadingProgress(0);loading.hidden=false;
     try{
       if(!pending)pending=prepare().catch(error=>{pending=null;throw error;});
       await pending;
