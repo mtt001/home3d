@@ -1,6 +1,6 @@
 // Touch gestures are scoped to the journey canvas. Coordinates are CSS pixels.
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-export function createJourneyGestures(){
+export function createJourneyGestures(onPinch=null){
   const pointers=new Map();
   let yaw=0,zoom=1,release=-Infinity,dragged=false,pinch=false;
   function span(){
@@ -19,7 +19,7 @@ export function createJourneyGestures(){
       p.x=x;p.y=y;
       if(Math.hypot(x-p.startX,y-p.startY)>8)dragged=true;
       if(pointers.size>1){
-        const next=span();if(oldSpan>1&&next>1)zoom=clamp(zoom*oldSpan/next,.65,2);
+        const next=span();if(oldSpan>1&&next>1){zoom=clamp(zoom*oldSpan/next,.65,2);onPinch?.(oldSpan/next);}
       }else if(dragged)yaw+=dx*.006;
     },
     up(id,now,cancel=false){
@@ -43,8 +43,10 @@ export function touchFollowView(view,{yaw,zoom}){
   return {target,camera:[target[0]+(dx*c-dz*s)*zoom,
     target[1]+(camera[1]-target[1])*zoom,target[2]+(dx*s+dz*c)*zoom]};
 }
-export function installJourneyTouch(canvas,isActive,toggle){
-  const gestures=createJourneyGestures();let oldAction=null;
+// onPinch(factor): spreading fingers gives factor<1 (zoom in). When given, the
+// shared zoom controller owns distance, so the gesture no longer scales the view itself.
+export function installJourneyTouch(canvas,isActive,toggle,onPinch=null){
+  const gestures=createJourneyGestures(onPinch);let oldAction=null;
   const handle=e=>{
     if(!isActive()||e.pointerType!=='touch')return;
     e.preventDefault();e.stopImmediatePropagation();
@@ -58,6 +60,7 @@ export function installJourneyTouch(canvas,isActive,toggle){
   return {
     enable(){oldAction=canvas.style.touchAction;canvas.style.touchAction='none';},
     disable(){canvas.style.touchAction=oldAction??'';gestures.reset();oldAction=null;},
-    apply(view,now){gestures.settle(now);return touchFollowView(view,gestures.view(now));}
+    apply(view,now){gestures.settle(now);const g=gestures.view(now);
+      return touchFollowView(view,onPinch?{yaw:g.yaw,zoom:1}:g);}
   };
 }

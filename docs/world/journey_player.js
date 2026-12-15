@@ -1,5 +1,6 @@
 import {dogAttention,nearbyDogWalker} from './journey_behavior.js';
 import {installJourneyTouch} from './journey_touch.js';
+import {createJourneyZoom} from './journey_zoom.js';
 import {createJourney} from './journey.js';
 import {CORE,CORE_WAYPOINTS} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
@@ -79,7 +80,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.className='journey-hud';
   hud.style.cssText='position:fixed;bottom:20px;left:12px;right:12px;z-index:45;background:#e6f0e8;color:#173c32;padding:10px;border-radius:12px';
   hud.hidden=true;
-  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button> <button data-stop>結束</button>';
+  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <i class="journey-zoom" role="group" aria-label="鏡頭距離" style="font-style:normal;white-space:nowrap"><button data-zoom="in" aria-label="拉近" style="min-width:36px">＋</button><button data-zoom="out" aria-label="拉遠" style="min-width:36px">－</button></i> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button> <button data-stop>結束</button>';
   document.body.append(hud);
   const returnButton=document.createElement('button');
   returnButton.textContent='回家';returnButton.hidden=true;
@@ -207,7 +208,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     return routesLoading;
   }
   document.getElementById('hikeToggle').addEventListener('click',loadRoutes);
-  const touch=installJourneyTouch(document.getElementById('view3d'),()=>active,()=>togglePlayback());
+  const zoom=createJourneyZoom();
+  const touch=installJourneyTouch(document.getElementById('view3d'),()=>active,()=>togglePlayback(),f=>zoom.by(f));
+  zoom.installWheel(document.getElementById('view3d'),()=>active);
+  for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
     touch.disable();
     active=false;if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
@@ -494,6 +498,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions);
     if(mode.value==='follow')view=touch.apply(view,performance.now());
+    zoom.setMode(mode.value);view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');
     const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView});
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
