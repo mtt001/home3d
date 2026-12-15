@@ -1,6 +1,8 @@
 // Journey positions use plan centimetres indoors and world metres outdoors.
 // The adapter converts both to the home scene before actors are positioned.
-import {CORE,coreFlights} from '../building_core.js';
+import {CORE,CORE_WAYPOINTS as W,coreFlights} from '../building_core.js';
+import {groundCoreRoute} from './journey_core_route.js';
+import {routeSlice,shortestRouteEnd,nearestRoutePoint} from './journey_return.js';
 import {sniffStops,sniffApproach} from './journey_behavior.js';
 import {crossingStops} from './journey_crossings.js';
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
@@ -13,17 +15,19 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     const length=lengths.at(-1);
     segments.push({type,points,lengths,length,duration:duration??Math.max(.3,length/135)});
   }
-  const P=(x,y,z)=>[x,y,z], door=P(953,0,602), lobby=P(1080,0,297),
-    bottom=P(1080,-1020,297), gate=P(-94,-1065,-1115), exit=P(-250,-1065,-1115);
+  const P=(x,y,z)=>[x,y,z], door=P(953,0,602), bottom=W.lift1F, gate=W.frontGate;
+  const gateVector=[gate[0]-W.guardroom[0],0,gate[2]-W.guardroom[2]];
+  const gateNorm=Math.hypot(gateVector[0],gateVector[2])||1;
+  const exit=gate.map((v,i)=>v+gateVector[i]/gateNorm*160);
   function stairs(reverse=false){
-    const pts=[P(1000,-1020,212)];
+    const pts=[[...W.stair1F]];
     for(let f=0;f<3;f++){
       const [a,b]=coreFlights(f);
       pts.push(P(a.xStart,a.y,(a.z0+a.z1)/2),P(a.xEnd,b.y,(a.z0+a.z1)/2),
-        P(1270,b.y,(a.z0+a.z1)/2),P(1270,b.y,(b.z0+b.z1)/2),
+        P(CORE.stair.turnX+(CORE.stair.x1-CORE.stair.turnX)/2,b.y,(a.z0+a.z1)/2),P(CORE.stair.turnX+(CORE.stair.x1-CORE.stair.turnX)/2,b.y,(b.z0+b.z1)/2),
         P(b.xStart,b.y,(b.z0+b.z1)/2),P(b.xEnd,CORE.floorHeights[f+1],(b.z0+b.z1)/2),
         P(990,CORE.floorHeights[f+1],(b.z0+b.z1)/2),P(990,CORE.floorHeights[f+1],143.5),
-        P(1000,CORE.floorHeights[f+1],212));
+        f===2?[...W.stair4F]:P(1000,CORE.floorHeights[f+1],CORE.stair.endZ));
     }
     path('stairs',reverse?pts.reverse():pts);
   }
@@ -35,27 +39,25 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   path('indoor-walk',[inside,door,outside,clearEntry]);
   path('entry-close',[clearEntry,clearEntry],.8);
   if(access==='lift'){
-    const call=P(1110,0,350),car=P(1240,0,297),arrival=P(1240,-1020,297);
+    const call=[...W.lift4F],l=CORE.lift,car=P((l.x0+l.x1)/2,0,(l.doorZ0+l.doorZ1)/2),
+      arrival=P(car[0],CORE.floorHeights[0],car[2]);
     path('indoor-walk',[clearEntry,call]);
     path('lift-call',[call,call],3);
     path('lift-open',[call,call],.8);
     path('indoor-walk',[call,car]);
     path('lift-close',[car,car],.8);
-    path('lift',[P(1240,0,297),P(1240,-1020,297)],7);
+    path('lift',[car,arrival],7);
     path('lift-open',[arrival,arrival],.8);
     path('indoor-walk',[arrival,bottom]);
     // Leave room for both dogs to clear the threshold before closing.
-    const clear=P(1025,-1020,230);
-    path('indoor-walk',[bottom,clear]);
-    path('lift-close',[clear,clear],.8);
+    path('lift-close',[bottom,bottom],.8);
   }else{
-    path('indoor-walk',[clearEntry,outside,P(1000,0,212)]);
+    path('indoor-walk',[clearEntry,outside,W.stair4F]);
     stairs(true);
-    path('indoor-walk',[P(1000,-1020,212),bottom]);
   }
-  const court=[access==='lift'?P(1025,-1020,230):bottom,P(1080,-1020,-200),P(1080,-1065,-490),P(450,-1065,-850),
-    P(190,-1065,-1280),P(100,-1065,-1190),gate];
-  path('courtyard',court.slice(0,4));path('management',court.slice(3));path('gate',[gate,gate],2);path('indoor-walk',[gate,exit]);
+  const coreRoute=groundCoreRoute(access),court=[...coreRoute].reverse();
+  path('indoor-walk',court.slice(0,3));
+  path('courtyard',court.slice(2,5));path('management',court.slice(4));path('gate',[gate,gate],2);path('indoor-walk',[gate,exit]);
   const outdoor=route.path3d
     ?route.path3d.map(([x,y,z])=>toScene(x,y,z))
     :route.p.map(([x,z])=>toScene(x,ground(x,z),z));
@@ -74,10 +76,11 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     0,...route.path3d.map(([x,y,z])=>y-ground(x,z)),0
   ];
   path('gate',[exit,gate],2);
-  path('management',court.slice(3).reverse());path('courtyard',court.slice(0,4).reverse());
-  path('indoor-walk',[court[0],P(1000,-1020,212)]);
+  path('management',court.slice(4).reverse());path('courtyard',court.slice(2,5).reverse());
+  path('indoor-walk',[...court.slice(0,3)].reverse(),2);
+  if(access==='lift')path('indoor-walk',[W.lift1F,W.stair1F]);
   stairs();
-  path('indoor-walk',[P(1000,0,212),outside]);
+  path('indoor-walk',[W.stair4F,outside]);
   path('entry-open',[outside,outside],.8);
   path('indoor-walk',[outside,door,inside,foyer]);
   path('entry-close',[foyer,foyer],.8);
@@ -98,7 +101,8 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     s.start=total;total+=s.duration;s.walkStart=walked;
     if(s.type!=='lift')walked+=s.length;
   }
-  let time=0,playing=false,speed=1;
+  const original=segments.map(s=>({...s})),originalTotal=total;
+  let time=0,playing=false,speed=1,returning=false,reverseHome=false,finished=false,reverseStart=0,reverseDistance=0;
   function groundOutdoor(p,segment,index,t){
     if(segment.type!=='outdoor-route'||!toWorld)return p;
     const [x,,z]=toWorld(...p);
@@ -144,10 +148,11 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
         if(d){direction=d;break;}
       }
     }
-    const moving=s.length>0&&s.type!=='lift'&&!sniff&&!crossing?.waiting&&time<total;
+    if(reverseHome)direction=direction.map(v=>-v);
+    const moving=s.length>0&&s.type!=='lift'&&!sniff&&!crossing?.waiting&&time<total&&!finished;
     const walkDistance=s.walkStart+(s.type==='lift'?0:d);
     const result={type:s.type,label:crossing?.waiting?'路口等燈':s.label,t,pathT:s.length?d/s.length:0,
-      sniff,sniffApproach:sniffApproach(s.sniffs,d),crossing,moving,walkDistance,position,direction,time,total,playing,segment:segments.indexOf(s)};
+      sniff,sniffApproach:sniffApproach(s.sniffs,d),crossing,moving,walkDistance,position,direction,time,total,playing,finished,returning,segment:segments.indexOf(s)};
     handlers[s.type]?.update?.(result);
     return result;
   }
@@ -156,13 +161,31 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     time=Math.max(0,Math.min(total,value));
     const next=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
     if(next!==current){if(current)handlers[current.type]?.exit?.();current=next;handlers[next.type]?.enter?.(next);}
-    if(time===total)playing=false;
+    finished=time===total||(reverseHome&&time===0);
+    if(finished)playing=false;
     return sample();
   }
   seek(0);
   function trail(offset){
     const s=sample(), segment=segments[s.segment];
     let remaining=Math.max(0,offset),p=s.position;
+    if(reverseHome){
+      for(let n=s.segment;n<segments.length;n++){
+        const seg=segments[n];if(seg.type==='lift')continue;
+        let begin=n===s.segment?seg.length*s.pathT:0;
+        for(let i=1;i<seg.points.length;i++){
+          const lo=seg.lengths[i-1],hi=seg.lengths[i];
+          if(begin>=hi||hi===lo)continue;
+          const start=Math.max(begin,lo),length=hi-start;
+          if(remaining<=length){
+            const u=(start+remaining-lo)/(hi-lo);
+            return groundOutdoor(mix(seg.points[i-1],seg.points[i],u),seg,i,u);
+          }
+          remaining-=length;begin=hi;
+        }
+      }
+      return [...segments.at(-1).points.at(-1)];
+    }
     for(let n=s.segment;n>=0;n--){
       const seg=segments[n];
       if(seg.type==='lift')continue;
@@ -181,7 +204,73 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     const first=segments[0].points[0],next=segments[0].points[1],d=dist(first,next)||1;
     return first.map((v,i)=>v-(next[i]-v)*remaining/d);
   }
-  return {segments,total,seek,sample,trail,play(){if(time===total)seek(0);playing=true;},pause(){playing=false;},
-    update(dt){return seek(time+(playing?Math.max(0,Math.min(dt,.1))*speed:0));},
+  function returnHome(){
+    if(returning||finished)return false;
+    const s=sample(),index=s.segment,seg=segments[index],out=segments.findIndex(v=>v.type==='outdoor-route');
+    if(index>out)return false;
+    returning=true;
+    if(index<out){
+      // Retrace the known indoor path with the same door and lift timing.
+      reverseHome=true;reverseStart=time;reverseDistance=s.walkDistance;playing=true;return true;
+    }
+    const d=s.pathT*seg.length,end=shortestRouteEnd(seg.length,d);
+    const prefix=routeSlice(seg,0,d),back=routeSlice(seg,d,end);
+    const elapsed=time-seg.start,move=seg.moveDuration/seg.length;
+    const prior=[];
+    let used=0;
+    for(const stop of seg.stops){
+      const arrival=stop.distance*move+used;
+      if(arrival>=elapsed)break;
+      const duration=Math.min(stop.duration,elapsed-arrival);
+      prior.push({...stop,duration});used+=duration;
+    }
+    Object.assign(prefix,{type:'outdoor-route',label:seg.label,start:seg.start,walkStart:seg.walkStart,
+      duration:Math.max(.000001,elapsed),moveDuration:Math.max(.000001,d*move),
+      stops:prior,sniffs:seg.sniffs});
+    const stops=seg.stops.filter(v=>v.kind==='crossing'&&
+      (end===0?v.end<d:v.distance>d)).map(v=>end===0?
+        {...v,distance:d-v.end,end:d-v.distance}:{...v,distance:v.distance-d,end:v.end-d})
+      .sort((a,b)=>a.distance-b.distance);
+    Object.assign(back,{type:'outdoor-route',label:'回程',moveDuration:Math.max(.000001,back.length*move),stops});
+    back.duration=back.moveDuration+stops.reduce((n,v)=>n+v.duration,0);
+    segments.splice(index,1,prefix,back);
+    total=0;walked=0;
+    for(const v of segments){
+      v.start=total;total+=v.duration;v.walkStart=walked;
+      if(v.type!=='lift')walked+=v.length;
+    }
+    playing=true;seek(time);return true;
+  }
+  function reset(){
+    segments.splice(0,segments.length,...original.map(s=>({...s})));total=originalTotal;
+    finished=false;returning=false;reverseHome=false;playing=false;seek(0);
+  }
+  return {segments,get total(){return total;},get elapsed(){return reverseHome?2*reverseStart-time:time;},
+    get metres(){return (reverseHome?2*reverseDistance:segments.reduce((n,s)=>n+(s.type==='lift'?0:s.length),0))/100;},
+    get canReturn(){return !returning&&!finished&&sample().segment<=segments.findIndex(s=>s.type==='outdoor-route');},
+    seek,sample,trail,returnHome,reset,
+    play(){if(finished||time===total)reset();playing=true;},
+    pause(){playing=false;},
+    update(dt){
+      const step=playing?Math.max(0,Math.min(dt,.1))*speed:0;
+      if(reverseHome&&playing&&time<=step){
+        playing=false;return seek(0);
+      }
+      return seek(time+(reverseHome?-step:step));
+    },
+    outdoorTime(worldPoint){
+      const s=segments.find(v=>v.type==='outdoor-route'&&v.start<=time&&time<v.start+v.duration);
+      if(!s||!toWorld)return null;
+      const points=s.points.map(p=>{const [x,,z]=toWorld(...p);return [x,z];});
+      const lengths=[0];
+      for(let i=1;i<points.length;i++)lengths.push(lengths.at(-1)+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+      const hit=nearestRoutePoint(points,lengths,worldPoint);
+      if(!hit)return null;
+      // Convert horizontal projection back to the measured 3D distance.
+      let i=1;while(i<lengths.length-1&&lengths[i]<hit.at)i++;
+      const u=(hit.at-lengths[i-1])/(lengths[i]-lengths[i-1]||1);
+      const d=s.lengths[i-1]+u*(s.lengths[i]-s.lengths[i-1]);
+      return s.start+d/s.length*s.moveDuration+(s.stops??[]).filter(v=>v.distance<d).reduce((n,v)=>n+v.duration,0);
+    },
     setSpeed(v){speed=Math.max(.25,Math.min(20,Number(v)||1));},get playing(){return playing;}};
 }
