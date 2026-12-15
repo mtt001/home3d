@@ -43,15 +43,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   });
   markers.visible=false;
   const map=createJourneyMap({model,cx,cy});
-  let data,journey,party,avatar,rigs,leashes,active=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
+  let data,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
+  const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
     data=prepareJourneyRoutes(w);
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
-    shadows.reset();active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);controls.enabled=true;
+    active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
     document.body.classList.remove('journey-active');
-    if(originalFov){camera.fov=originalFov;camera.updateProjectionMatrix();}
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
     if(party)party.visible=false;
@@ -59,11 +59,20 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     core?.userData.setGateOpen(1);
     core?.userData.setGateVisible(true);officeGate(0);
     core?.userData.setShaftVisible(true);shaftVisible=true;
-    if(previous){camera.position.copy(previous.p);controls.target.copy(previous.t);controls.update();}
+    if(previous){
+      if(worldEnabled()!==previous.worldEnabled)world.setEnabled(previous.worldEnabled);
+      camera.position.copy(previous.p);controls.target.copy(previous.t);
+      camera.fov=previous.fov;camera.zoom=previous.zoom;camera.updateProjectionMatrix();
+      controls.enabled=previous.controlsEnabled;controls.update();previous=null;
+    }
   }
   start.onclick=async()=>{
-    if(!data)return;
+    if(!data||starting||active)return;
+    starting=true;
+    const snapshot={p:camera.position.clone(),t:controls.target.clone(),fov:camera.fov,
+      zoom:camera.zoom,controlsEnabled:controls.enabled,worldEnabled:worldEnabled()};
     await world.setEnabled(true);
+    starting=false;
     const w=world.world;if(!w)return;
     const tr=w.context.transform;transform=tr;
     route=withSidewalkPath(data[Number(routes.value)],Number(routes.value),w.context);
@@ -78,7 +87,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       });
       leashes=createWorldLeashes({THREE:T,scene:party});
     }
-    shadows.reset();previous={p:camera.position.clone(),t:controls.target.clone()};
+    previous=snapshot;shadows.reset();
     originalFov=camera.fov;document.body.classList.add('journey-active');
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
