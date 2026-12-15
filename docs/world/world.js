@@ -109,16 +109,20 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const [{loadStreamWorld},{terrainLayer,createTerrainContext},{roadsLayer}]=await Promise.all([
       import('../walk3d/world-stream-loader.js'),import('./layers/terrain.js'),import('./layers/roads.js')]);
     const url=new URL('../walk3d/stream250/base.json',import.meta.url).href;
-    const {world:data}=await loadStreamWorld({baseUrl:url,worldUrl:new URL('../walk3d/world.json',import.meta.url).href});
+    const {world:data,loadTile}=await loadStreamWorld({baseUrl:url,worldUrl:new URL('../walk3d/world.json',import.meta.url).href});
     const footprint=homeFootprint(data);
     const transform=createTransform(footprint,data.grid,model.buildingCore.lobby.grade);
     // The root maps metre geometry into the existing centimetre scene.
     root.scale.setScalar(100);
     const origin=transform.worldToScene(0,0,0,cx,cy);
     root.position.set(origin[0],origin[1],origin[2]);
-    const context=createTerrainContext(THREE,data,transform);
+    const [{buildingsLayer},{waterLayer,waterTerrainGrid},{treesLayer}]=await Promise.all([
+      import('./layers/buildings.js'),import('./layers/water.js'),import('./layers/trees.js')]);
+    const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
+    context.loadTile=loadTile;
     world=new World({root,context});
-    world.addLayer(terrainLayer()).addLayer(roadsLayer());
+    world.addLayer(terrainLayer()).addLayer(roadsLayer())
+      .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer());
   }
   const pos=new THREE.Vector3();
   function tick(now){
