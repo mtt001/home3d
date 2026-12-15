@@ -12,7 +12,7 @@ import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
-export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
+export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
   const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
     isIPad:new URLSearchParams(location.search).get('device')==='ipad13'||
       /iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)});
@@ -110,6 +110,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
+    homePerformance.setJourney(null);
     audio.dispose();soundState(false);
     landmarks?.reset();hint.hidden=true;hint.textContent='';
     if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;}
@@ -157,6 +158,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       leashes=createWorldLeashes({THREE:T,scene:party});
     }
     previous=snapshot;shadows.reset();
+    homePerformance.setJourney('indoor');
     originalFov=camera.fov;document.body.classList.add('journey-active');
     // The home stage is a grid item. Move it out of the grid while the
     // journey fills the viewport, then restore it to its original position.
@@ -178,6 +180,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   return {update(dt){
     if(!active)return;
     const s=journey.update(dt),[x,y,z]=s.position;
+    const viewMode=s.type==='outdoor-route'?'outdoor':'indoor';
+    if(homePerformance.outside!==(viewMode==='outdoor')){shadows.stop();homePerformance.setJourney(viewMode);}
     audio.update(s);
     map.update(s,route,transform);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;

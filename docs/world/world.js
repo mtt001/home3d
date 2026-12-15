@@ -97,7 +97,7 @@ export function disposeGeometry(obj) {
   obj.traverse(mesh=>{if(mesh.isMesh)mesh.geometry.dispose();});
 }
 
-export async function installWorld({THREE,scene,camera,controls,renderer,model,cx,cy,setHomeDetail=()=>{},isTowerMode=()=>false}) {
+export async function installWorld({THREE,scene,camera,controls,renderer,model,cx,cy,setHomeDetail=()=>{},onEnabledChange=()=>{},isTowerMode=()=>false}) {
   const button=document.createElement('button');
   button.type='button'; button.textContent='大環境'; button.setAttribute('aria-pressed','false');
   const towerButton=document.getElementById('btower');
@@ -176,6 +176,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     enabled=value; button.setAttribute('aria-pressed',String(value));
     if(!value){
       cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false; setHomeDetail(true);
+      onEnabledChange(false);
       tick.previous=0;
       if(saved){controls.maxDistance=saved.max;camera.far=saved.far;camera.updateProjectionMatrix();saved=null;}
       if(overlay)overlay.hidden=true;
@@ -187,6 +188,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       await pending;
       if(!enabled)return;
       world.setEnabled(true);
+      onEnabledChange(true);
       if(overlay)overlay.hidden=false;
       last=0;frames=0;tick.sample=0;cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);
     }catch(error){
