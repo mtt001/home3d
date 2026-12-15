@@ -14,7 +14,7 @@ const camSolidsRaw=p=>[...solidsAround(p),...SLIDING_DOORS.filter(d=>p[0]>d.lo[0
 // One-entry cache (the framing asks three times per frame for the same owner).
 let camKey='',camList=null;
 const camSolids=p=>{const k=Math.round(p[0]/10)+','+Math.round(p[1]/10)+','+Math.round(p[2]/10);if(k!==camKey){camKey=k;camList=camSolidsRaw(p);}return camList;};
-export const CLEARANCE=63,HEAD=170,MAX_PULL=220,STEP=10;
+export const CLEARANCE=63,HEAD=170,CROWN=190,MAX_PULL=220,STEP=10;
 const fades=n=>FADE_SOLID.test(n)||/^stairwell wall/.test(n);
 export function boxDistance(c,s){return Math.hypot(...[0,1,2].map(i=>Math.max(s.lo[i]-c[i],0,c[i]-s.hi[i])));}
 
@@ -267,6 +267,17 @@ export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null,
   if(isLiftStage(type)&&aspect<.7&&party.length>1){
     const dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]),aim=aimShowingParty(camera,target,owner,dogs,{fov,aspect,margin:.97});
     if(aim)target=aim;
+  }
+  // The leash clip in the 玄關 stands the owner close to the lens: the crown (not only the head point) must be inside the frame,
+  // otherwise the top edge of the window cuts the head at 0:03. Raise the aim (the head sinks in the frame) while a dog stays.
+  if(type==='leash-attach'&&!homeward){
+    const hud=hudBottom(aspect),crown=[owner[0],owner[1]+CROWN,owner[2]],dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]);
+    const seen=tg=>onScreen(camera,tg,crown,{fov,aspect,margin:.97,hud});
+    if(!seen(target)){
+      const aims=[target,...[95,110,125,140,160].map(dy=>[owner[0],owner[1]+dy,owner[2]])].filter(tg=>tg[1]>=target[1]-1);
+      const ok=aims.find(tg=>seen(tg)&&(!dogs.length||dogs.some(d=>onScreen(camera,tg,d,{fov,aspect,margin:.97,hud}))))||aims.find(seen);
+      if(ok)target=ok;
+    }
   }
   return {camera,target};
 }

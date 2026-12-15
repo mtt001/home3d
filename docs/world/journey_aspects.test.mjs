@@ -292,3 +292,20 @@ test('4F home approach: no frame-to-frame camera move over 60 cm around the wall
     assert.ok(worst<=60,`${access}: worst camera step ${Math.round(worst)} cm in 回家`);
   }
 });
+
+// 客廳出發 and 玄關扣牽繩 (0:00-0:06): the owner's whole head (crown 190 cm) and chest stay inside the frame at every aspect, and
+// pressing play does not move the lens (no step over 60 cm before the foyer hand-over at 1 s).
+for(const access of ['lift','stairs'])for(const aspect of ASPECTS)
+  test(`first frames: crown and chest in frame, no pop at play start (${access} ${aspect.toFixed(2)})`,()=>{
+    const trace=[];aspectRun(access,aspect,{trace});
+    const first=trace.filter(r=>r.t<6&&r.type!=='outdoor-route'&&(r.label==='客廳出發'||r.label==='玄關扣牽繩'));
+    assert.ok(first.length>100);
+    const bad=[];
+    for(const r of first){
+      const fov=68,hud=hudBottom(aspect);
+      for(const dy of [110,190])if(!onScreen(r.cam,r.tgt,[r.own[0],r.own[1]+dy,r.own[2]],{fov,aspect,margin:.99,hud:0}))bad.push(`${r.t.toFixed(2)}s ${r.label} y+${dy}`);
+    }
+    assert.deepEqual(bad.slice(0,4),[],`owner cut off in ${bad.length} frames`);
+    const start=trace.filter(r=>r.t<.95);
+    for(let i=1;i<start.length;i++)assert.ok(Math.hypot(...start[i].cam.map((v,k)=>v-start[i-1].cam[k]))<=60,`camera popped at ${start[i].t.toFixed(2)}s`);
+  });
