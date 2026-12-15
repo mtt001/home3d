@@ -1,4 +1,5 @@
 import {disposeGeometry} from '../world.js';
+import {DUSK,stepDusk,duskTarget,resetDusk,eased,createLampGlow,createStars} from './dusk.js';
 
 const palettes={
   default:[0x72a9d4,0xcbe4ef,0xb7cbd2,0x849e9a],
@@ -7,6 +8,9 @@ const palettes={
   dusk:[0x695f96,0xf0a471,0xc89380,0x986f76],
   night:[0x111b39,0x354366,0x202c48,0x35445b]
 };
+// Cloud tint per period: bright warm white by day, rose-lit undersides at dusk.
+const cloudTints={default:0xf2eee1,morning:0xfff6e8,day:0xf2eee1,dusk:0xe99a80,night:0x637398};
+export const SKY_FADE_SECONDS=1;
 
 // Journey owns its selector while visible. Outside a journey the daylight
 // control reflects the active preset even when shadow tracking moves the sun.
@@ -56,7 +60,8 @@ function ridges(T,layer,altitude){
 
 export function skyLayer({scene,camera,cx,cy}){
   return {id:'sky',region:[-1e6,-1e6,1e6,1e6],animated:true,
-    build({THREE:T,transform}){
+    build(context){
+      const {THREE:T,transform}=context;
       const group=new T.Group();
       // Leave an existing scene fog effect intact. Otherwise own it only while
       // this layer is loaded, and restore the previous scene state on disposal.
@@ -138,28 +143,46 @@ export function skyLayer({scene,camera,cx,cy}){
         depthTest:false,depthWrite:false}));
       clouds.renderOrder=-9995;clouds.frustumCulled=false;horizon.add(clouds);
       const readPeriod=createSkyPeriodReader();
-      const pos=new T.Vector3();let period='';
-      function update(){
+      // Dusk lamp glow and ground pools (one Points + one InstancedMesh) and
+      // a few stars (one Points); all hidden until the dusk fade starts.
+      const lamps=createLampGlow(T,context),stars=createStars(T);
+      group.add(lamps.group);sky.add(stars.stars);
+      group.userData.glow=lamps;group.userData.stars=stars;
+      const pos=new T.Vector3();let period='',fade=1;
+      // Palette, fog tint and cloud colour glide to the new period over ~1 s.
+      const from=[0,0,0,0,0].map(()=>new T.Color()),to=[0,0,0,0,0].map(()=>new T.Color());
+      const now=[0,0,0,0,0].map(()=>new T.Color());
+      function update(dt=0){
         camera.getWorldPosition(pos);
         const [x,y,z]=transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
         sky.position.set(x,y,z);horizon.position.set(x,0,z);
         const next=readPeriod();
-        if(next===period)return;
-        period=next;
-        const [top,edge,low,mount]=palettes[next],u=sky.material.uniforms;
-        group.userData.ownedFog?.color.setHex(edge);
-        u.top.value.setHex(top);u.horizon.value.setHex(edge);u.low.value.setHex(low);
+        if(next!==period){
+          const first=period==='';period=next;
+          from.forEach((c,i)=>c.copy(now[i]));
+          [...palettes[next],cloudTints[next]].forEach((hex,i)=>to[i].setHex(hex));
+          if(first)from.forEach((c,i)=>c.copy(to[i]));
+          fade=first?1:0;
+        }
+        stepDusk(dt,duskTarget(period));
+        lamps.update();stars.update();
+        fade=Math.min(1,fade+dt/SKY_FADE_SECONDS);
+        const k=eased(fade);
+        now.forEach((c,i)=>c.copy(from[i]).lerp(to[i],k));
+        const [top,edge,low,mount,cloud]=now,u=sky.material.uniforms;
+        group.userData.ownedFog?.color.copy(edge);
+        u.top.value.copy(top);u.horizon.value.copy(edge);u.low.value.copy(low);
         u.fogTint.value.copy(scene.fog?.color??u.horizon.value);
-        const base=new T.Color(mount), haze=new T.Color(edge);
         mountains.forEach((m,i)=>{
-          m.material.uniforms.tint.value.copy(base).lerp(haze,[.70,.46,.20][i]);
+          m.material.uniforms.tint.value.copy(mount).lerp(edge,[.70,.46,.20][i]);
           m.material.uniforms.haze.value.copy(u.fogTint.value);
         });
-        clouds.material.color.setHex(next==='dusk'?0xf3b898:next==='night'?0x637398:0xf2eee1);
+        clouds.material.color.copy(cloud);
       }
       group.userData.animate=update;update();return group;
     },
     dispose(obj){
+      obj.userData.glow?.dispose();obj.userData.stars?.dispose();resetDusk();
       if(obj.userData.ownedFog && scene.fog===obj.userData.ownedFog)scene.fog=null;
       disposeGeometry(obj);obj.traverse(m=>{if(m.isMesh)m.material.dispose();});
     }

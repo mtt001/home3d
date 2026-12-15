@@ -2,6 +2,7 @@ import {emitBeam} from '../../walk3d/road-geometry.js';
 import {prepareJourneyRoutes,createJourneyGround} from '../journey_route.js';
 import {streamedTile} from './stream.js';
 import {pavementLayer} from './pavement.js';
+import {registerLamps} from './dusk.js';
 
 const RADIUS=400, TILE=250;
 const distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
@@ -99,6 +100,7 @@ export function createStreetContact(data,ground){
   };
 }
 function disposeOwned(group){
+  group.userData.unregisterLamps?.();
   const geometries=new Set(),materials=new Set(),textures=new Set();
   group.traverse(obj=>{
     if(!obj.isMesh)return;
@@ -147,6 +149,13 @@ function furnitureTile(context,data,home,surface,buildStreetFurniture,trees,tree
     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.computeVertexNormals();
     group.add(new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})));
   }
+  // Lamp heads sit 1.45 m out along the arm (see street_lamp prototype). The
+  // sky layer draws their dusk glow and ground pools in two shared draws.
+  const heads=derived.filter(o=>o.class==='street_lamp'&&o.face).map(o=>{
+    const [x,z]=o.placement||o.p,y=surface(x,z),[fx,fz]=o.face;
+    return {head:[x+fx*1.45,y+5.85,z+fz*1.45],ground:[x+fx*1.45,y,z+fz*1.45],radius:3.8};
+  });
+  if(heads.length)group.userData.unregisterLamps=registerLamps(context,heads);
   if(treeResources&&trees.length){
     // Keep clearance around all mapped furniture and storefronts. Candidates
     // near a stream boundary are excluded before this tile is loaded.

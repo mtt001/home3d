@@ -55,7 +55,8 @@ t3('owned fog restores and background meshes precede world geometry',()=>{
   assert.equal(scene.fog.near,8500);assert.equal(scene.fog.far,65000);
   const group=world.layers.get('sky').loaded.get('all');
   group.traverse(m=>{
-    if(!m.isMesh)return;
+    // The dusk lamp-pool decal is world-space (depth tested) and hidden by day.
+    if(!m.isMesh||m.userData.duskGlow)return;
     assert.equal(m.material.depthWrite,false);assert.equal(m.material.depthTest,false);
     if(m!==group.children[0])assert.ok(m.renderOrder>-10000 && m.renderOrder<0);
   });

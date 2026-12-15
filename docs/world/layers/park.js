@@ -1,4 +1,5 @@
 import {groundCover,groundCoverMeshes} from './vegetation.js';
+import {registerLamps} from './dusk.js';
 // Park details use the same east/south metre coordinates as the road mesh.
 // OSM shelter/viewpoint/information nodes below are from world.json details;
 // their type and placement are interpreted where the source has no dimensions.
@@ -322,6 +323,18 @@ function makeBatch(T){
   return {quad,shape,box,beam,yaw,finish};
 }
 
+// Low path lights beside benches and at rest decks, gates and the pavilion.
+// Each is a thin post with a lamp head, baked into the tile batch.
+export function parkLampSpots(features){
+  const spots=[];
+  features.forEach((f,i)=>{
+    const [x,z]=f.p,a=f.angle??0;
+    if(f.kind==='bench'&&i%2===0)spots.push(frame(x,z,a)(1.7,0,0.0).filter((_,k)=>k!==1));
+    else if(f.kind==='rest'||f.kind==='pavilion')spots.push([x+2.4,z+1.6]);
+    else if(f.kind==='gate')spots.push(frame(x,z,a)(2.6,0,0).filter((_,k)=>k!==1));
+  });
+  return spots;
+}
 const RED=0xa52b24,TRIM=0xd74430,WOOD=0x97633c,STONE=0xa99e87,TILE=0x3e6862;
 function frame(x,z,angle=0){
   const c=Math.cos(angle),s=Math.sin(angle);
@@ -586,7 +599,8 @@ export function parkLayer(){
   }
   return {
     id:'park',region:regions,minDist:0,maxDist:600,
-    build({THREE:T,ground},tile){
+    build(context,tile){
+      const {THREE:T,ground}=context;
       if(tile.cover)return groundCoverMeshes(T,ground,tile.cover);
       const b=makeBatch(T),group=new T.Group();
       for(const f of tile.features){
@@ -612,11 +626,19 @@ export function parkLayer(){
           if(face)group.add(face);
         }
       }
+      const lamps=parkLampSpots(tile.features).map(([x,z])=>{
+        const y=ground(x,z);
+        b.beam([x,y,z],[x,y+3.1,z],.06,0x3a4448);
+        b.box([x,y+3.2,z],[.36,.2,.36],0xfff0c8);
+        return {head:[x,y+3.2,z],ground:[x,y,z],radius:2.9};
+      });
+      if(lamps.length)group.userData.unregisterLamps=registerLamps(context,lamps);
       const mesh=b.finish();if(mesh)group.add(mesh);
       group.name='Park details '+tile.key;
       return group;
     },
     dispose(group){
+      group.userData.unregisterLamps?.();
       if(group.userData.dispose){group.userData.dispose();return;}
       group.traverse(o=>{
         if(!o.isMesh)return;
