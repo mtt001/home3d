@@ -4,7 +4,7 @@
 // idleMs with no further input.
 export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerFloors,furnitureRoot,isIdle=()=>true,idleMs=1500,timers={set:(f,ms)=>setTimeout(f,ms),clear:id=>clearTimeout(id)}}){
   const batches=new T.Group();batches.name='Home render batches';scene.add(batches);
-  let originals=[],hidden=[],worldEnabled=false,journey=null,editing=0,furnitureMeshes=[];
+  let originals=[],hidden=[],worldEnabled=false,journey=null,editing=0,furnitureMeshes=[],fpv=false;
   let timer=null;
   function cancelRebatch(){if(timer!==null){timers.clear(timer);timer=null;}}
   function armRebatch(){
@@ -46,16 +46,21 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
   }
   function rebuild(siteOnly=false){
     clearBatches();
-    if(!worldEnabled||(!siteOnly&&(journey==='outdoor'||(!journey&&editing===2))))return;
+    if(!worldEnabled||(!siteOnly&&(journey==='outdoor'||(!journey&&!fpv&&editing===2))))return;
     scene.updateMatrixWorld(true);
     const groups=new Map(),owners=new WeakMap(),inverse=new T.Matrix4().copy(scene.matrixWorld).invert();
     // The default overview (no journey, not editing) also merges the static
     // sub-groups of the fixed shell and the yard, door leaves and gate leaves
     // included: nothing moves them until a walk starts, and every walk or UI
     // event restores the editable meshes first (setJourney, beginEdit).
-    const deep=!siteOnly&&!journey;
+    const deep=!siteOnly&&!journey&&!fpv;
+    // First person: only furniture (one batch per item, tagged with the item
+    // id so the reticle and seat picking still resolve it) and the static yard
+    // merge. Walls, windows and every door stay real meshes: FPV moves doors,
+    // raycasts them by name and fades walls that block the avatar.
+    const movable=o=>{const u=o.userData;return !!u&&(u.doorName||u.walkDoor||u.setGateOpen||u.setOfficeGateOpen||u.setJourneyEntry);};
     function visit(o,owner=null,furniture=false){
-      if(!o.visible||o.userData?.isDog)return;
+      if(!o.visible||o.userData?.isDog||(fpv&&movable(o)))return;
       if(o.isMesh&&!o.children.length&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!Array.isArray(o.material)&&
         !o.morphTargetInfluences&&o.onBeforeRender===T.Object3D.prototype.onBeforeRender){
         const key=materialKey(o.material),g=o.geometry;
@@ -70,20 +75,23 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
       for(const child of o.children)visit(child,owner,furniture);
     }
     if(!siteOnly)for(const root of homeObjects){
-      if(root===furnitureRoot&&journey==='indoor'){
+      if(fpv){
+        if(root===furnitureRoot)for(const child of root.children)visit(child,child,true);
+      }else if(root===furnitureRoot&&journey==='indoor'){
         for(const child of root.children)visit(child,child,true);
       }else visit(root,null,root===furnitureRoot);
     }
     // The apartment's fixed pieces are direct children. Door pivots, the
     // garden, trees and other moving groups remain separate.
     for(const object of openRoot.children){
+      if(fpv&&object.name!=='Site · shared plan coordinates')continue;
       if(object.isMesh&&!object.children.length){if(!siteOnly)visit(object);}
       else if(deep&&object.visible&&object.name!=='Site · shared plan coordinates')visit(object);
       else if(object.name==='Site · shared plan coordinates'&&object.visible){
         // The yard's fixed pieces are direct children; the office gate keeps
         // its swinging leaves (inside pivots) apart from its fixed frame.
         for(const part of object.children){
-          if(deep)visit(part);
+          if(deep||fpv)visit(part);
           else if(part.isMesh&&!part.children.length)visit(part);
           else if(part.userData?.setGateOpen)
             for(const fixed of part.children)if(fixed.isMesh&&!fixed.children.length)visit(fixed);
@@ -120,6 +128,9 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
       mesh.renderOrder=first.renderOrder;mesh.userData.furniture=gid.endsWith('|f');mesh.userData.members=meshes;
       mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;
       mesh.userData.journeyOwner=owners.get(first)??null;
+      if(fpv&&mesh.userData.journeyOwner){
+        for(let p=first;p&&p!==furnitureRoot&&mesh.userData.id===undefined;p=p.parent)mesh.userData.id=p.userData?.id;
+      }
       batches.add(mesh);
       for(const original of meshes){original.visible=false;originals.push(original);}
     }
@@ -150,6 +161,12 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
       rebuild(true);
     }else rebuild();
   }
+  function setFpv(active){
+    active=!!active;
+    if(fpv===active)return;
+    cancelRebatch();clearBatches();fpv=active;editing=0;
+    if(worldEnabled&&!journey)rebuild();
+  }
   function setWorld(enabled){
     if(worldEnabled===enabled)return;
     cancelRebatch();worldEnabled=enabled;editing=0;rebuild();
@@ -160,6 +177,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
   // the fixed shell stays batched. Any other input restores everything.
   function beginEdit(event){beginEditNow(event);armRebatch();}
   function beginEditNow(event){
+    if(fpv)return;   // first person keeps its own batches; setFpv restores them on exit
     if(!worldEnabled||journey||editing===2)return;
     if(event?.type==='pointerdown'&&event.target?.tagName==='CANVAS')return;
     if(event?.type==='furniture'){
@@ -175,5 +193,5 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     }
     editing=2;clearBatches();
   }
-  return {setJourney,setWorld,beginEdit,get furnitureMeshes(){return furnitureMeshes;},get outside(){return journey==='outdoor';}};
+  return {setJourney,setWorld,setFpv,beginEdit,get furnitureMeshes(){return furnitureMeshes;},get outside(){return journey==='outdoor';}};
 }

@@ -157,3 +157,59 @@ test('a walk cancels the pending re-batch',{skip},()=>{
   perf.setJourney(null);
   assert.ok(drawn()<=3,'bird view batches return when the walk ends');
 });
+
+function fpvSetup(){
+  const scene=new T.Scene(),furniture=new T.Group(),open=new T.Group(),lower=new T.Group(),shell=new T.Group();
+  scene.add(furniture,open,lower,shell);
+  const items=[];
+  for(let k=0;k<4;k++){                                             // 4 furniture items x 10 pieces
+    const g=new T.Group();g.userData.id='item-'+k;furniture.add(g);items.push(g);
+    for(let i=0;i<10;i++)box(i*3+k*100,0,0,colors[i%5],g);
+  }
+  for(let i=0;i<10;i++)box(i*3,0,50,colors[i%5],shell);             // walls stay real in FPV
+  const door=new T.Group();door.userData.doorName='door';open.add(door);
+  for(let i=0;i<6;i++)box(i*3,0,40,colors[i%5],door);               // FPV moves doors
+  const frames=new T.Group();open.add(frames);
+  for(let i=0;i<6;i++)box(i*3,0,60,colors[i%5],frames);             // window frames stay real
+  const site=new T.Group();site.name='Site · shared plan coordinates';open.add(site);
+  const garden=new T.Group();site.add(garden);
+  for(let i=0;i<20;i++)box(i*3,0,100,colors[i%5],garden);           // yard merges
+  const perf=createHomePerformance({THREE:T,scene,homeObjects:[furniture,shell],openRoot:open,lowerFloors:lower,furnitureRoot:furniture});
+  const real=g=>{let n=0;g.traverse(o=>{if(o.isMesh&&o.visible)n++;});return n;};
+  const drawn=()=>{let n=0;scene.traverse(o=>{if(!o.isMesh)return;for(let p=o;p;p=p.parent)if(!p.visible)return;n++;});return n;};
+  const batches=()=>scene.children.find(c=>c.name==='Home render batches').children;
+  return {scene,perf,items,door,frames,shell,garden,real,drawn,batches};
+}
+
+test('FPV merges furniture per item and the yard; doors, windows and walls stay real',{skip},()=>{
+  const {perf,items,door,frames,shell,garden,real,drawn,batches}=fpvSetup();
+  perf.setWorld(true);perf.setFpv(true);
+  assert.equal(real(door),6,'door leaves stay individual meshes');
+  assert.equal(real(frames),6);
+  assert.equal(real(shell),10);
+  assert.equal(real(garden),0,'yard merged');
+  for(const g of items)assert.equal(real(g),0,'furniture merged');
+  const tagged=batches().map(m=>m.userData.id).filter(id=>id!==undefined).sort();
+  assert.deepEqual(tagged,['item-0','item-1','item-2','item-3'],'each furniture batch carries its item id');
+  assert.ok(drawn()<=6+6+10+1+4+3,'FPV budget, got '+drawn());
+});
+
+test('input during FPV does not unbatch; leaving FPV returns the bird view batches',{skip},()=>{
+  const {perf,items,real,drawn}=fpvSetup();
+  perf.setWorld(true);perf.setFpv(true);
+  const inFpv=drawn();
+  perf.beginEdit({type:'keydown',target:{tagName:'BODY'}});
+  assert.equal(drawn(),inFpv);
+  perf.setFpv(false);
+  assert.ok(items.every(g=>real(g)===0),'bird view batches furniture again');
+});
+
+test('FPV furniture hits resolve through the batch id',{skip},()=>{
+  const {perf,scene,batches}=fpvSetup();
+  perf.setWorld(true);perf.setFpv(true);
+  scene.updateMatrixWorld(true);
+  const ray=new T.Raycaster(new T.Vector3(105,50,0),new T.Vector3(0,-1,0));   // above item-1
+  const hit=ray.intersectObjects(batches(),false)[0];
+  assert.ok(hit,'raycast reaches the batch');
+  assert.equal(hit.object.userData.id,'item-1');
+});

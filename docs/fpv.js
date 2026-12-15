@@ -428,6 +428,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       guide.setActive(true);
       aim();
       camera.position.set(point.x - cx, 160, point.y - cy);
+      targetFurnitureSignature = null;   // re-collect the reticle targets: batched furniture may have changed meshes
       onActiveChange(true);
       cardboard?.refresh();
       return requestTouchFullscreen() && active;

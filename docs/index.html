@@ -2552,6 +2552,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
   onAvatarLoaded(root) { toonMode.applyTree(root); },
   onActiveChange(active) {
     globalThis.__fpvActive = active;
+    homePerformance.setFpv(active);
     document.getElementById('showAvatar').disabled = active;
     document.body.classList.toggle('fpv-active', active);
     if (active) {
