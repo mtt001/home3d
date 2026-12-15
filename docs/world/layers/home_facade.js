@@ -125,7 +125,7 @@ export function facadeLayout(model) {
     else elevation('x',0,-1,0,295,y,300,[guess(120,235)]);
     if(f===0){
       const [x,z0,z1]=units4.westBay;
-      elevation('x',0,-1,545,z0,y,300,[guess(730,850,true)]);
+      elevation('x',0,-1,683,z0,y,300,[guess(730,850,true)]);
       elevation('x',x,-1,z0,z1,y,300,[guess(z0+20,z1-20)]);
       elevation('z',z0,-1,x,0,y,300,[]);
       elevation('z',z1,1,x,0,y,300,[]);
@@ -154,7 +154,7 @@ export function facadeLayout(model) {
       box('tile',2032,2042,y,y+95,430,480);
       box('band',1715,2042,y-14,y,420,480);
     }else{
-      elevation('x',0,-1,545,1510,y,300,[guess(730,875,true),guess(1050,1200),guess(1320,1460)]);
+      elevation('x',0,-1,683,1510,y,300,[guess(730,875,true),guess(1050,1200),guess(1320,1460)]);
       elevation('z',420,-1,CORE.east,2042,y,300,[guess(1400,1590,true),guess(1700,1950)]);
       elevation('x',2042,1,420,1510,y,300,[guess(500,680),guess(790,980,true),guess(1110,1300,true)]);
       elevation('z',1510,1,0,2042,y,300,[guess(45,300),guess(350,610,true),guess(660,900,true),
