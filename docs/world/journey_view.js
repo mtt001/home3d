@@ -50,7 +50,8 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
     ['indoor-walk','leash-attach','leash-release','entry-open','entry-close'].includes(type))
     return {camera:[920,250,420],target:[x,y+65,z]};
   if(inJourneyCabin(position,type))
-    return {camera:[1300,y+195,337],target:[1180,y+135,291]};
+    // Rear of the car on the door axis, high enough to see the owner, both dogs at their feet and the door.
+    return {camera:[1310,y+230,297],target:[1175,y+80,297]};
   // Look in from the lane while crossing the gate. Keep the camera outside
   // the piers and the swinging leaves throughout the crossing.
   if(y<=-1000&&y>=-1100&&x>=-500&&x<=150&&z>=-1250&&z<=-950)

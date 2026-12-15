@@ -3,12 +3,12 @@
 // Open rooms: the dogs walk side by side behind the owner. Doors, corridors, the
 // lift lobby and the stairs: single file, both dogs behind the owner on the path
 // (so on stairs they stand on the stair surface). In the lift car the owner faces
-// the door and the dogs sit left and right at the owner's feet.
+// the door and the dogs sit left and right of the owner, just behind his heels.
 // Blends between the layouts are smooth weights, never switches.
 export const MIN_GAP=48;           // cm, dog-dog and dog-owner (>= 0.45 m)
 const OPEN_BACK=85,OPEN_SIDE=75;   // open-room formation
 const FILE_NEAR=70,FILE_FAR=140;   // single-file trail distances
-const CABIN_SPOT=[-34,35];         // [forward offset, half spread] relative to the owner in the car
+const CABIN_SPOT=[34,35];          // [x offset, half spread] relative to the owner in the car: beside and just behind him, so the rear camera sees both
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -46,7 +46,10 @@ function along(points,lengths,d){
 // Returns [{position:[x,y,z],heading,narrow}] for the two dogs (heading in radians, atan2(dz,dx)).
 export function indoorTargets({segments,sample:s,trail}){
   const [x,y,z]=s.position,seg=s.segment,type=s.type;
-  const liftIdx=segments.findIndex(v=>v.type==='lift'),outIdx=segments.findIndex(v=>v.type==='outdoor-route');
+  // The ride this segment belongs to: the lift trip out, or the one home.
+  let liftIdx=-1;
+  segments.forEach((v,i)=>{if(v.type==='lift'&&(liftIdx<0||Math.abs(i-seg)<Math.abs(liftIdx-seg)))liftIdx=i;});
+  const outIdx=segments.findIndex(v=>v.type==='outdoor-route');
   const reverse=!!s.returning&&seg<outIdx;
   // Segments around the lift keep the dogs in single file.
   const nearLift=liftIdx>=0&&seg>=liftIdx-3&&seg<=liftIdx+3;
@@ -104,6 +107,37 @@ export function stairSurfaceY(plan,x,z,y,reach=60){
     if(e<=gap){best=h;gap=e;}
   }
   return best;
+}
+
+// Follow-camera keep-in boxes for the tower (4F lobby/lift and 1F lobby/lift), plan cm. The follow
+// camera sits ~3.6 m behind the owner, which in the narrow lobbies is inside a wall, behind the
+// lift shaft or outside the building: the screen is then one flat wall colour. Shortening the
+// camera ray keeps it inside the tower, in front of those walls.
+export const CAMERA_BOXES=[
+  {y:0,x0:960,x1:1325,z0:-30,z1:690},
+  {y:-1020,x0:835,x1:1325,z0:-330,z1:690}
+];
+// While waiting at a lift door (4F or 1F) the follow camera stands in the lobby, south-west of the
+// owner, so the car door and the owner are both in frame instead of a shaft wall filling the screen.
+export function liftLobbyCamera(view,owner,type){
+  const [x,y,z]=owner;
+  if(!['lift-call','lift-open','lift-close'].includes(type))return view;
+  if(Math.abs(x-1080)>60||Math.abs(z-297)>60||(Math.abs(y)>20&&Math.abs(y+1020)>20))return view;
+  return {target:view.target,camera:[995,y+230,430]};
+}
+export function clampTowerCamera(view,owner,min=110){
+  const [ox,oy,oz]=owner,[tx,ty,tz]=view.target,c=view.camera;
+  const box=CAMERA_BOXES.find(q=>Math.abs(oy-q.y)<160&&ox>=q.x0-40&&ox<=q.x1+40&&oz>=q.z0-40&&oz<=q.z1+40);
+  if(!box||Math.abs(c[1]-ty)>2000)return view;
+  const inside=(x,z)=>x>=box.x0&&x<=box.x1&&z>=box.z0&&z<=box.z1;
+  if(inside(c[0],c[2]))return view;
+  // Pull the camera back along the owner-to-camera ray until it is inside the box.
+  const dx=c[0]-tx,dz=c[2]-tz,len=Math.hypot(dx,dz)||1;
+  let lo=0,hi=1;
+  for(let i=0;i<24;i++){const m=(lo+hi)/2;if(inside(tx+dx*m,tz+dz*m))lo=m;else hi=m;}
+  const k=Math.max(lo,Math.min(1,min/len));
+  const camera=[Math.max(box.x0,Math.min(box.x1,tx+dx*k)),c[1],Math.max(box.z0,Math.min(box.z1,tz+dz*k))];
+  return {target:view.target,camera};
 }
 
 // Final pass: minimum gaps between the dogs and from the owner (small symmetric nudges).

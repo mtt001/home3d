@@ -51,3 +51,17 @@ test('core floor display elevations match the surveyed model data',async()=>{
  const model=JSON.parse(await readFile(new URL('../model.json',import.meta.url),'utf8'));
  assert.deepEqual([...CORE.floorHeights],model.buildingCore.floorHeights);
 });
+test('lift state on the way home: car rests on 1F, rides up and the indicator reads 1 to 4',()=>{
+ const j=make('lift'),out=j.segments.findIndex(s=>s.type==='outdoor-route');
+ const back=j.segments.slice(out+1),at=(type,t)=>{
+  const seg=back.find(s=>s.type===type);
+  return journeyLiftState(j.segments,j.seek(seg.start+seg.duration*t));};
+ const first=at('lift-call',.5);
+ assert.equal(first.floor,0);assert.equal(first.open,0);assert.equal(first.callFloor,0);assert.equal(first.moving,false);
+ assert.equal(at('lift-open',1).open,1);
+ assert.deepEqual([.01,.3,.6,.99].map(t=>at('lift',t).floor),[0,1,2,3]);
+ const top=j.segments.filter(s=>s.type==='lift-open').at(-1);
+ assert.equal(journeyLiftState(j.segments,j.seek(top.start+top.duration)).floor,3);
+ assert.equal(journeyLiftState(j.segments,j.seek(top.start+top.duration)).open,1);
+ assert.equal(journeyLiftState(j.segments,j.seek(j.total)).open,0);
+});

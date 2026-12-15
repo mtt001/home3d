@@ -21,7 +21,7 @@ import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery} from './j
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug} from './journey_avoid.js';
-import {createIndoorDogs} from './journey_indoor.js';
+import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
@@ -499,6 +499,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       view=frameEntryParty(view,partyPositions);
     if(mode.value==='follow')view=touch.apply(view,performance.now());
     zoom.setMode(mode.value);view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');
+    // Keep the follow camera inside the lobby/lift walls (no flat wall-coloured frames).
+    if(mode.value==='follow'&&viewMode==='indoor'&&s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView});
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
