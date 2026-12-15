@@ -62,3 +62,19 @@ test('owned fog restores and background meshes precede world geometry',()=>{
   const existing=new T.Fog(0x123456,10,100);scene.fog=existing;
   world.setEnabled(true);world.update(0,0);world.setEnabled(false);assert.equal(scene.fog,existing);
 });
+
+test('only the far ridge has a continuous deep haze skirt',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),root=new T.Group();
+  const transform={altitude:20,sceneToWorld:(x,y,z)=>[x/100,y/100,z/100]};
+  const world=new World({root,context:{THREE:T,transform}});
+  world.addLayer(skyLayer({scene,camera,cx:0,cy:0}));world.setEnabled(true);world.update(0,0);
+  const [far,mid,near,clouds]=world.layers.get('sky').loaded.get('all').children[1].children;
+  assert.equal(far.geometry.attributes.position.count,960);
+  assert.equal(mid.geometry.attributes.position.count,800);
+  assert.equal(near.geometry.attributes.position.count,800);
+  assert.equal(far.geometry.attributes.position.getY(800),-1480);
+  assert.ok(!far.material.fragmentShader.includes('discard'));
+  assert.ok(mid.material.fragmentShader.includes('discard'));
+  assert.equal(clouds.renderOrder,-9995);
+  world.setEnabled(false);
+});

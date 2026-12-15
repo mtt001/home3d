@@ -33,16 +33,17 @@ export function createSkyPeriodReader(doc=globalThis.document){
 function ridges(T,layer,altitude){
   const positions=[],colors=[],indices=[],n=160;
   const radius=[920,680,440][layer], height=[145,105,66][layer];
-  for(let row=0;row<5;row++)for(let i=0;i<n;i++){
+  const rows=layer===0?6:5;
+  for(let row=0;row<rows;row++)for(let i=0;i<n;i++){
     const a=i/n*Math.PI*2;
     const wave=Math.max(.12,.52+.20*Math.sin(3*a+layer*1.7)+.16*Math.sin(7*a+layer)
       +.10*Math.sin(13*a+2*layer)+.045*Math.sin(27*a));
-    const r=radius+([65,30,0,-30,-75][row])+12*Math.sin(5*a+layer);
+    const r=radius+([65,30,0,-30,-75,-20][row])+12*Math.sin(5*a+layer);
     const rise=[0,.62,1,.51,0][row]*height*wave;
-    positions.push(Math.cos(a)*r,altitude-16+rise,Math.sin(a)*r);
-    const shade=[.78,.94,1,.86,.78][row]*(.94+.06*Math.sin(11*a));
+    positions.push(Math.cos(a)*r,row===5?altitude-1500:altitude-16+rise,Math.sin(a)*r);
+    const shade=[.78,.94,1,.86,.78,.78][row]*(.94+.06*Math.sin(11*a));
     colors.push(shade,shade,shade);
-    if(row<4){
+    if(row<rows-1){
       const v=row*n+i,next=row*n+(i+1)%n;
       indices.push(v,next,v+n,next,next+n,v+n);
     }
@@ -95,7 +96,7 @@ export function skyLayer({scene,camera,cx,cy}){
             }`,
           fragmentShader:`uniform vec3 tint,haze; varying float elevation,shade;
             void main(){
-              if(elevation < -0.09) discard;
+              ${i===0?"":"if(elevation < -0.09) discard;"}
               vec3 c=mix(haze,tint*shade,smoothstep(-0.09,0.025,elevation));
               gl_FragColor=vec4(c,1.0);
               #include <tonemapping_fragment>
@@ -115,13 +116,13 @@ export function skyLayer({scene,camera,cx,cy}){
         const cx=dx*r,cz=dz*r,cy=transform.altitude+155+(i%5)*17;
         const count=2+i%4;
         for(let j=0;j<count;j++){
-          const offset=(j-(count-1)/2)*15;
+          const offset=(j-(count-1)/2)*17;
           const x=cx-dz*offset,z=cz+dx*offset;
-          const size=1-Math.abs(j-(count-1)/2)*.11;
+          const size=1-Math.abs(j-(count-1)/2)*.18;
           for(let k=0;k<p.count;k++){
-            const tangent=p.getX(k)*(24+i%3*5)*size;
+            const tangent=p.getX(k)*(22+i%3*3)*size;
             const radial=-p.getZ(k)*15*size;
-            verts.push(x-dz*tangent+dx*radial,cy+p.getY(k)*(6+i%3)*size,
+            verts.push(x-dz*tangent+dx*radial,cy+(1-size)*-9+p.getY(k)*(13+i%3*3)*size,
               z+dx*tangent+dz*radial);
             const shade=.77+.18*(p.getY(k)+1)/2;
             shades.push(shade,shade,shade);
