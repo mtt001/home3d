@@ -4,6 +4,8 @@ import {buildPavement} from './pedestrian.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
+const params=new URLSearchParams(location.search),core=params.get('from')==='core';
+const outdoor=core?await import('./outdoor.js'):null;
 const W=await (await fetch('world.json')).json();
 const $=id=>document.getElementById(id), V=T.Vector3, clamp=T.MathUtils.clamp;
 const r=new T.WebGLRenderer({antialias:true});
@@ -327,7 +329,7 @@ function label(txt,x,z,dy,route=-1){
   g.font='bold 38px PingFang TC,sans-serif';
   const width=Math.min(510,g.measureText(txt).width+38);
   g.fillStyle='#fffffff0';g.beginPath();g.roundRect(256-width/2,7,width,66,17);g.fill();
-  g.textAlign='center';g.fillStyle=route<0?'#164039':W.routes[route].color;
+  g.textAlign='center';g.fillStyle=route<0?'#164039':(W.routes[route]?.color||'#156555');
   g.fillText(txt,256,53,474);
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
   const sp=new T.Sprite(new T.SpriteMaterial({map,depthTest:false,depthWrite:false,fog:false}));
@@ -370,6 +372,26 @@ const routes=W.routes.map((rt,id)=>{
   }
   return {rt,len,stops,line,sample};
 });
+if(core){
+  const route=outdoor.createOutdoorRoute(W),vertices=[];
+  // The return follows the same path; draw its shared line only once.
+  for(let d=0;d<route.total/2;d+=1){
+    const [x,z]=route.sample(d);
+    vertices.push(x,floorAt(x,z)+.075,z);
+  }
+  const [x,z]=route.sample(route.total/2);
+  vertices.push(x,floorAt(x,z)+.075,z);
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  const line=new T.Line(geometry,new T.LineBasicMaterial({color:0x156555}));
+  scene.add(line);
+  routes.push({
+    rt:{name:'金湖路・白鷺鷥山・大湖公園',color:'#156555',p:route.points},
+    len:route.total,stops:route.stops,line,
+    sample:d=>{const [a,b]=route.sample(d);return new V(a,0,b);}
+  });
+  outdoor.addOutdoorSigns(T,scene,route,floorAt);
+}
 
 // Rig boundary. Each factory returns a Y-up, -Z-forward group with pose(phase,sniff).
 function part(parent,geo,color,x,y,z){
@@ -478,8 +500,8 @@ function select(i){
   buttons.forEach((b,k)=>{
     b.classList.toggle('on',k===i);
     b.setAttribute('aria-pressed',k===i);
-    routes[k].line.visible=k===i;
   });
+  routes.forEach((rt,k)=>rt.line.visible=k===i);
   $('seek').style.accentColor=routes[i].rt.color;
   drawMap();
 }
@@ -487,6 +509,7 @@ buttons.forEach((b,i)=>b.onclick=()=>select(i));
 $('reset').onclick=()=>select(R);
 $('play').onclick=()=>{
   if(done>=routes[R].len)seek(0);
+  if(core)travelSign=1;
   playing=!playing;
 };
 $('seek').oninput=e=>seek(routes[R].len*e.target.value/10000);
@@ -504,21 +527,44 @@ $('cam').onclick=()=>{
   scene.fog.far=mode===3?2550:780;
   cam.updateProjectionMatrix();
 };
-select(0);
+select(core?3:0);
 let manual=false,followRadius=6.3;
+const held=new Map();
+let travelSign=1,coreYaw=null,lastProgress=-Infinity;
+if(core){
+  for(const [id,sign] of [['backward',-1],['forward',1]]){
+    const b=$(id);
+    b.addEventListener('pointerdown',e=>{
+      e.preventDefault();b.setPointerCapture(e.pointerId);
+      held.set('pointer'+e.pointerId,sign);playing=false;
+    });
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])
+      b.addEventListener(event,e=>held.delete('pointer'+e.pointerId));
+  }
+  const keys={ArrowUp:1,w:1,ArrowDown:-1,s:-1};
+  addEventListener('keydown',e=>{
+    const buttonSign=e.target===$('forward')?1:e.target===$('backward')?-1:0;
+    const sign=(e.key===' '||e.key==='Enter')&&buttonSign?buttonSign:keys[e.key]??keys[e.key.toLowerCase()];
+    if(!sign||e.altKey||e.ctrlKey||e.metaKey||e.target?.matches?.('input,textarea,select'))return;
+    e.preventDefault();held.set('key'+e.code,sign);playing=false;
+  });
+  addEventListener('keyup',e=>held.delete('key'+e.code));
+  addEventListener('blur',()=>held.clear());
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)held.clear();});
+}
 ctl.addEventListener('start',()=>manual=true);
 ctl.addEventListener('end',()=>{
   manual=false;
   if(mode===0)followRadius=clamp(cam.position.distanceTo(ctl.target),3.5,26);
 });
-const stats=$('stats'),params=new URLSearchParams(location.search);
+const stats=$('stats');
 stats.hidden=!params.has('stats');
 // Unobstructed photo view retains attribution.
 if(params.has('photo')){
   $('ui').style.display='none';
   $('mini').style.display='none';
 }
-if(params.has('route'))select(clamp(Number(params.get('route'))-1||0,0,routes.length-1)|0);
+if(!core&&params.has('route'))select(clamp(Number(params.get('route'))-1||0,0,routes.length-1)|0);
 if(params.has('stop'))seek(routes[R].stops[Number(params.get('stop'))-1]?.d||0);
 if(params.has('metres'))seek(clamp(Number(params.get('metres'))||0,0,routes[R].len));
 if(params.has('air'))for(let i=0;i<3;i++)$('cam').click();
@@ -527,9 +573,16 @@ const clock=new T.Clock();
 function loop(){
   const dt=Math.min(.12,clock.getDelta()),rt=routes[R];
   const before=done;
-  if(playing){
+  const input=core&&held.size?Math.sign([...held.values()].reduce((a,b)=>a+b,0)):0;
+  if(input){
+    playing=false;pause=0;travelSign=input;
+    done=clamp(done+input*dt*1.65,0,rt.len);
+    next=rt.stops.findIndex(s=>s.d>done+.001);
+    if(next<0)next=rt.stops.length-1;
+  }else if(playing){
     if(pause>0)pause=Math.max(0,pause-dt);
     else{
+      if(core)travelSign=1;
       done=Math.min(rt.len,done+dt*1.3*speed);
       if(done>=rt.len)playing=false;
       else if(done>=rt.stops[next].d){
@@ -537,17 +590,36 @@ function loop(){
       }
     }
   }
-  const moving=done>before;
-  phase=moving?phase+(done-before)*5:phase*Math.exp(-dt*14);
-  const p=rt.sample(done),dir=rt.sample(done+1.6).sub(rt.sample(done-1.6));
-  if(dir.lengthSq()<.001)dir.copy(rt.sample(done+.4).sub(p));
-  dir.normalize();
+  const moving=done!==before;
+  phase=moving?phase+Math.abs(done-before)*5:phase*Math.exp(-dt*14);
+  const p=rt.sample(done);
+  let dir;
+  if(core){
+    dir=rt.sample(done+travelSign*1.6).sub(p);
+    if(dir.lengthSq()<.001)dir.copy(p).sub(rt.sample(done-travelSign*1.6));
+    const yaw=Math.atan2(dir.x,dir.z);
+    coreYaw=snap||coreYaw===null?yaw:outdoor.approachAngle(coreYaw,yaw,dt);
+    dir.set(Math.sin(coreYaw),0,Math.cos(coreYaw));
+  }else{
+    dir=rt.sample(done+1.6).sub(rt.sample(done-1.6));
+    if(dir.lengthSq()<.001)dir.copy(rt.sample(done+.4).sub(p));
+    dir.normalize();
+  }
   p.y=floorAt(p.x,p.z);
+  if(core){
+    const now=performance.now();
+    if(now-lastProgress>=100){
+      lastProgress=now;
+      window.dispatchEvent(new CustomEvent('home3d-walk-progress',{detail:{
+        routeIndex:0,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
+      }}));
+    }
+  }
   man.position.copy(p);man.rotation.y=Math.atan2(-dir.x,-dir.z);
   man.visible=mode!==1;man.userData.pose(moving?phase:0,0);
   dogs.forEach((dog,k)=>{
     // Smooth the distance along the polyline so a turn cannot pull paws across a kerb.
-    const goal=done-(.85+k*.33);
+    const goal=done-(core?travelSign:1)*(.85+k*.33);
     const d=snap?goal:T.MathUtils.lerp(dog.userData.distance,goal,1-Math.exp(-dt*(9+speed*2)));
     dog.userData.distance=d;
     const tangent=rt.sample(d+.32).sub(rt.sample(d-.32)).normalize();
@@ -555,11 +627,12 @@ function loop(){
     const side=k ? .4:-.4;
     const q=rt.sample(d);
     if(d<0)q.addScaledVector(dir,d);
+    if(core&&d>rt.len)q.addScaledVector(dir,d-rt.len);
     q.x-=tangent.z*side;q.z+=tangent.x*side;
     dog.position.copy(q);
     dog.position.y=floorAt(dog.position.x,dog.position.z);
     dog.rotation.y=Math.atan2(-tangent.x,-tangent.z);
-    dog.visible=mode!==2||k!==0;
+    dog.visible=(mode!==2||k!==0)&&(!core||k===0);
     dog.userData.pose(moving?phase+k:0,pause?Math.sin(Math.PI*pause/2.4):0);
     updateLeash(leashes[k],man,dog,k);
     leashes[k].visible=dog.visible;
@@ -567,6 +640,7 @@ function loop(){
   [man,...dogs].forEach((actor,i)=>{
     shadows[i].position.copy(actor.position);shadows[i].position.y+=.034;
     shadows[i].rotation.y=actor.rotation.y;
+    shadows[i].visible=!core||i<2;
   });
   if(mode===0){
     const aim=p.clone().addScaledVector(dir,.4);aim.y+=.9;
@@ -616,11 +690,19 @@ function loop(){
     }
   }
   const stop=rt.stops[next];
+  const peakNote=core&&Math.abs(done-rt.stops[0].d)<12?'\n山頂標高 141.9 m（地形模型約 '+Math.round(p.y)+' m）':'';
   const text=rt.rt.name+'　'+(done/1000).toFixed(2)+' / '+(rt.len/1000).toFixed(2)+' km　海拔 '+Math.round(p.y)+' m\n'+
-    (done>=rt.len?'已回到家':(pause?'停下聞聞 · ':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' m');
+    (done>=rt.len?'已回到家':(pause?'停下聞聞 · ':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' m')+peakNote;
   if($('info').textContent!==text)$('info').textContent=text;
   const playText=playing?'Ⅱ 暫停':done>=rt.len?'再走一次':'▶ 出發';
   if($('play').textContent!==playText)$('play').textContent=playText;
+  if(core){
+    const link=$('outdoor-return'),complete=done>=rt.len;
+    if(link.classList.contains('complete')!==complete){
+      link.classList.toggle('complete',complete);
+      link.textContent=complete?'完成散步 · 返回世界':'返回世界';
+    }
+  }
   $('seek').value=Math.round(10000*done/rt.len);
   mg.drawImage(baseMap,0,0);mg.beginPath();mg.arc(mx(p.x),mz(p.z),10,0,7);
   mg.fillStyle='#153c35';mg.fill();mg.lineWidth=4;mg.strokeStyle='#fff';mg.stroke();

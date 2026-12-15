@@ -1,5 +1,6 @@
 <!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>帶狗散步 3D — 白鷺鷥山・大湖公園</title>
+<script>if(new URLSearchParams(location.search).get('from')==='core')document.documentElement.classList.add('outdoor')</script>
 <style>html,body{margin:0;height:100%;overflow:hidden;font-family:-apple-system,"PingFang TC",sans-serif;background:#cfe3f5}
 #ui{position:absolute;top:10px;left:10px;z-index:5;background:#fffffff0;border-radius:12px;padding:10px 12px;box-shadow:0 2px 10px #0003;font-size:14px;max-width:300px}
 #ui h1{font-size:15px;margin:0 0 6px}#ui button{font-size:14px;margin:3px 2px;padding:6px 10px;border-radius:8px;border:1px solid #ccc;background:#fff}
@@ -18,14 +19,24 @@ button,input{font:inherit}body{color:#153d36;background:#c8e4ed}
 #stats{position:absolute;bottom:32px;left:10px;background:white;font:12px monospace}
 @media(max-width:410px){#ui button{font-size:clamp(10px,3vw,12px);padding:0 3px}}
 @media(max-height:480px){#ui{max-width:300px}#ui h1{display:none}#ui button{min-height:34px;font-size:12px}}
+[hidden]{display:none!important}
+#ui #outdoor-controls,#outdoor-return{display:none}
+.outdoor #route-buttons{display:none}
+.outdoor #ui #outdoor-controls{display:flex;gap:5px}
+.outdoor #outdoor-return{display:block;text-align:center;background:#156555;color:white;padding:11px;border-radius:9px;text-decoration:none;font-weight:600;margin-top:5px}
+.outdoor #outdoor-controls button{touch-action:none;user-select:none;min-height:48px}
+.outdoor #outdoor-controls button:active{background:#156555;color:white}
+.outdoor #outdoor-return.complete{background:#a64d19;font-size:18px}
 </style>
 <link rel="preload" href="world.json" as="fetch" crossorigin>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.180.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.180.0/examples/jsm/"}}</script>
 </head><body>
 <div id="ui"><h1>🐕🐕 帶瑪吉、莎拉散步</h1>
-<div><button data-r="0">① 白鷺鷥山</button><button data-r="1">② AIT・大湖街</button><button data-r="2">③ 金湖路・成功路</button></div>
+<div id="route-buttons"><button data-r="0">① 白鷺鷥山</button><button data-r="1">② AIT・大湖街</button><button data-r="2">③ 金湖路・成功路</button></div>
 <div><button id="play">▶ 出發</button><button id="spd">速度 ×2</button><button id="cam">視角：跟隨</button><button id="reset">回到起點</button></div>
-<input type="range" id="seek" aria-label="散步進度" min="0" max="10000" value="0"><div id="info">載入中…</div></div>
+<div id="outdoor-controls"><button id="backward">◀ 後退</button><button id="forward">前進 ▶</button></div>
+<input type="range" id="seek" aria-label="散步進度" min="0" max="10000" value="0"><div id="info">載入中…</div>
+<a id="outdoor-return" href="../world_core.html?entry=street">返回世界</a></div>
 <canvas id="mini"></canvas><div id="cred">地圖 © OpenStreetMap contributors (ODbL)・DEM © AWS Terrain Tiles / Mapzen</div>
 <output id="stats" hidden></output>
 <script>
