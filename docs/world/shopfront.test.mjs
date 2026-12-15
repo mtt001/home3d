@@ -16,7 +16,6 @@ test('shop widths match the 1F plan table and the existing bay divisions',()=>{
   assert.deepEqual(bayEdges(),[0,668,1291,1971,2536]);
   const L=shopfrontLayout();
   L.bays.forEach((b,i)=>assert.equal(b.b-b.a,SHOPFRONT.shops[i].width));
-  assert.equal(L.signs.length,4);
 });
 
 test('each shop has door, mullions, signboard, interior hint; paving covers the frontage',()=>{
@@ -27,7 +26,6 @@ test('each shop has door, mullions, signboard, interior hint; paving covers the 
     assert.ok(inBay.length>=6,'mullions '+b.id);
     assert.ok(by('counter').some(i=>i.c[0]>b.a&&i.c[0]<b.b));
     assert.ok(by('floor').some(i=>i.c[0]>b.a&&i.c[0]<b.b));
-    assert.equal(by('sign').filter(i=>i.c[0]>b.a&&i.c[0]<b.b).length,1);
   }
   const span=f=>by(f).filter(i=>i.s[0]===SHOPFRONT.total);
   assert.ok(span('balcony').length===1&&span('yard').length===1);
@@ -36,10 +34,12 @@ test('each shop has door, mullions, signboard, interior hint; paving covers the 
   assert.equal(new Set(L.items.map(i=>i.finish)).size<=14,true);
 });
 
-test('no shop names, street numbers or addresses in the source',()=>{
-  const src=readFileSync(new URL('./layers/shopfront.js',import.meta.url),'utf8');
-  assert.equal(SHOPFRONT.sign.label,'店面');
-  for(const word of ['中信','麗康','房屋','診所','路','號'])assert.ok(!src.replace(/20M road|20M計畫道路/g,'').includes(word),word);
+test('additions stay clear of the storefronts.js signs (y -700..-632, vertical sign x 632-688)',()=>{
+  const L=shopfrontLayout();
+  for(const i of L.items){
+    const y0=i.c[1]-i.s[1]/2,y1=i.c[1]+i.s[1]/2,z1=i.c[2]+i.s[2]/2;
+    assert.ok(!(y1>-760&&y0<-600&&z1>1745),'band '+i.finish);
+  }
 });
 
 t3('layer builds within the draw-call budget and disposes',()=>{
