@@ -104,6 +104,43 @@ export function relocateForFurniture(camera,{owner,list,target,fov,aspect,boxes=
   return camera;
 }
 
+
+// The lift stages on a narrow screen (390x844): the party waits for the lift in a small lobby, the dogs stand between the owner
+// and the stage camera (or behind it), and the journey panel covers the bottom 30% of the window, so no dog is above it. Search a
+// nearby lens that keeps the head and chest and puts a dog above the panel: higher and further back first (a more top-down view).
+export const isLiftStage=type=>type==='lift-call'||type==='lift-open';
+const LIFT_OFFSETS=(()=>{
+  const l=[];
+  for(let dx=-300;dx<=300;dx+=25)for(let dz=-300;dz<=300;dz+=25)for(const dy of [0,35,70,-35])l.push([dx,dy,dz]);
+  return l.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));
+})();
+let liftPick=null,liftFail='';
+export function resetLiftRelocation(){liftPick=null;liftFail='';}
+export function relocateForLiftDogs(camera,{owner,list,target,fov,aspect,dogs=[]}){
+  if(!dogs.length||aspect>=.7)return camera;
+  if(aimShowingParty(camera,target,owner,dogs,{fov,aspect}))return camera;
+  const key=[...owner,...camera,...dogs.flat()].map(v=>Math.round(v/8)).join();
+  if(key===liftFail)return camera;
+  const head=[owner[0],owner[1]+HEAD,owner[2]],t=[owner[0],owner[1]+75,owner[2]],hud=hudBottom(aspect);
+  const good=(c,clear)=>{
+    const rel=c[1]-owner[1];
+    if(rel<150||rel>262)return false;
+    if(solidAt(c,0,list)||list.some(s=>boxDistance(c,s)<clear))return false;
+    if(list.some(s=>!fades(s.name)&&firstHit(c,head,6,[s])<1))return false;
+    if(!onScreen(c,t,head,{fov,aspect,margin:.92,hud}))return false;
+    return !!aimShowingParty(c,t,owner,dogs,{fov,aspect});
+  };
+  // 60 cm clearance where the lobby allows it, otherwise the smaller clearance the cabin allows.
+  const passes=[CLEARANCE-1,45,30];
+  if(liftPick&&Math.hypot(liftPick[0]-camera[0],liftPick[2]-camera[2])<420&&passes.some(c=>good(liftPick,c)))return liftPick;
+  for(const clear of passes)for(const o of LIFT_OFFSETS){
+    const c=[camera[0]+o[0],Math.max(owner[1]+150,Math.min(owner[1]+262,camera[1]+o[1])),camera[2]+o[2]];
+    if(good(c,clear)){liftPick=c;return c;}
+  }
+  liftFail=key;
+  return camera;
+}
+
 // Push a camera out of the CLEARANCE shell of every solid (nearest first, a few passes).
 export function pushClear(camera,list,margin=CLEARANCE){
   const c=camera.slice();
@@ -139,6 +176,7 @@ export function fitPartyToAspect(view,party,{aspect=1,fov=68,type='',owner=party
   // 1. Clearance from solids at the stage camera itself.
   let base=pushClear(view.camera,list);
   base=relocateForFurniture(base,{owner,list,target:view.target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
+  if(isLiftStage(type))base=relocateForLiftDogs(base,{owner,list,target:view.target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
   const dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]);
   // The journey panel hides the bottom of the window: the head must be above it, a dog only inside the window.
   const inFrame=(camera,p,hud=0)=>onScreen(camera,view.target,p,{fov,aspect,margin:.92,hud});
@@ -183,11 +221,12 @@ export function crossesSlide(eased,desired,doors=SLIDING_DOORS){
     return (within(eased)||within(desired))&&(eased[2]-plane)*(desired[2]-plane)<0&&Math.abs(eased[2]-desired[2])<450;
   });
 }
-export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null}={}){
+export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null,type=''}={}){
   const owner=party[0],head=[owner[0],owner[1]+HEAD,owner[2]];
   const list=camSolids([owner[0],owner[1]+75,owner[2]]).filter(s=>!(cabin&&/^car /.test(s.name))&&!solidAt(head,2,[s]));
   let camera=pushClear(crossesSlide(view.camera,desired?.camera)?desired.camera:view.camera,list),target=view.target;
   camera=relocateForFurniture(camera,{owner,list,target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
+  if(isLiftStage(type))camera=relocateForLiftDogs(camera,{owner,list,target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
   const hidden=c=>list.some(s=>!fades(s.name)&&firstHit(c,head,6,[s])<1)||furnitureHides(c,owner);
   if(hidden(camera)){
     // A wall slipped between lens and head while the camera was gliding: slide the lens towards the head until it is clear.
@@ -198,10 +237,15 @@ export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null}
   }
   if(!onScreen(camera,target,head,{fov,aspect,margin:.97,hud:hudBottom(aspect)})){
     // Prefer an aim that keeps a dog above the panel as well as the head.
-    const dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]),both=inEntryZone(owner)?aimShowingParty(camera,null,owner,dogs,{fov,aspect,margin:.97}):null;
+    const dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]),both=(inEntryZone(owner)||isLiftStage(type))?aimShowingParty(camera,null,owner,dogs,{fov,aspect,margin:.97}):null;
     if(both)target=both;
     else for(const dy of [110,90,60,30,0,-40]){const aim=[owner[0],owner[1]+dy,owner[2]];
       if(onScreen(camera,aim,head,{fov,aspect,margin:.97,hud:hudBottom(aspect)})){target=aim;break;}}
+  }
+  // A lift lobby lens that sees the head but whose aim leaves every dog under the journey panel: lower/raise the aim.
+  if(isLiftStage(type)&&aspect<.7&&party.length>1){
+    const dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]),aim=aimShowingParty(camera,target,owner,dogs,{fov,aspect,margin:.97});
+    if(aim)target=aim;
   }
   return {camera,target};
 }

@@ -10,7 +10,7 @@ import {createJourneyTransition} from './journey_transition.js';
 import {FADE_SOLID} from './journey_occlusion.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
-import {fitPartyToAspect,settleView,hudBottom,furnitureHides,createFoyerGlide,inFoyer,glideFoyerCamera,crossesSlide,relocationStats,resetRelocation} from './journey_aspect.js';
+import {fitPartyToAspect,settleView,hudBottom,relocateForLiftDogs,furnitureHides,createFoyerGlide,inFoyer,glideFoyerCamera,crossesSlide,relocationStats,resetRelocation} from './journey_aspect.js';
 
 const model=JSON.parse(readFileSync(new URL('../model.json',import.meta.url)));
 const homes=['狗-1','狗-2'].map((id,i)=>{const f=model.furniture.find(x=>x.id===id);return [f?.x??770+i*65,0,f?.y??255+i*45];});
@@ -53,7 +53,7 @@ export function aspectRun(access,aspect,{fit=true}={}){
     if(s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     if(fit)view=fitPartyToAspect(view,party,{aspect,fov,type:s.type,owner:s.position,cabin});
     const e=tr.update(view,{segment:s.segment,region:'indoor',dt:DT,seek:t===0});
-    if(fit){const v=settleView(e,party,{aspect,fov,cabin,desired:view});e.camera=v.camera;e.target=v.target;
+    if(fit){const v=settleView(e,party,{aspect,fov,cabin,desired:view,type:s.type});e.camera=v.camera;e.target=v.target;
       e.camera=glideFoyerCamera(glide,e.camera,DT,{snap:glideSeg!==s.segment,engaged:inFoyer(s.position),owner:s.position,target:e.target,fov,aspect});glideSeg=s.segment;}
     const key=`${s.segment>outIdx?'back':'out'} ${s.label} (${s.type})`;
     const st=stages.get(key)??{key,frames:0,head:0,dog:0,near:0,covered:0,notes:[]};stages.set(key,st);
@@ -96,6 +96,8 @@ for(const access of ['lift','stairs'])for(const aspect of ASPECTS)
       if(home&&dogUp<home)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< ${home*100}%)`);
       // The 玄關 leash handling, out and back: a dog above the journey panel as well as the owner's head.
       if(/玄關(扣|解)牽繩/.test(st.key)&&dogUp<.7)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< 70%)`);
+      // Narrow phone, lift lobby stages: a dog above the journey panel too (cabin/lobby clearance is checked below as for every stage).
+      if(/\((lift-call|lift-open)\)/.test(st.key)&&aspect<.7&&dogUp<.6)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< 60%)`);
       if(dog<floor)bad.push(`${st.key}: dog on screen only ${Math.round(dog*100)}% (< ${floor*100}%)`);
       // The 鞋櫃/收納箱/鐵力士架 of the 玄關 never hide the owner (beyond a few frames of the glide between two cameras).
       if((st.cross??0)>0)bad.push(`${st.key}: the lens crosses a sliding door in ${st.cross} frames ${st.notes.join(' ; ')}`);
@@ -212,4 +214,16 @@ test('the 玄關 search is cheap: it scans rarely, reuses its pick, and the whol
     // generous bound (the measured average is about 0.2 ms; the old search averaged about 4 ms)
     assert.ok(ms/frames<1.5,`${(ms/frames).toFixed(2)} ms per frame`);
   }
+});
+
+test('lift lobby on a phone: the dog search is cheap and keeps the lens clear of the walls',()=>{
+  const list=[];
+  const owner=[1080,-1020,342],dogs=[[1010,-995,342],[995,-995,401]],camera=[1008,-790,422];
+  const t0=performance.now();let moved=null;
+  for(let i=0;i<2000;i++)moved=relocateForLiftDogs(camera,{owner,list,target:[1080,-945,342],fov:68,aspect:390/844,dogs});
+  const per=(performance.now()-t0)/2000;
+  assert.ok(per<.3,`${per.toFixed(3)} ms per frame`);
+  assert.ok(Math.hypot(moved[0]-camera[0],moved[2]-camera[2])<420);
+  // wide windows are untouched
+  assert.deepEqual(relocateForLiftDogs(camera,{owner,list,target:[1080,-945,342],fov:68,aspect:1.33,dogs}),camera);
 });
