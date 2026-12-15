@@ -21,7 +21,7 @@ export function entryParty(segments,sample,homes){
   const {time,type,t}=sample;
   const finishStart=last.start;
   return homes.map((home,i)=>{
-    const sign=i?1:-1,near=[foyer[0]+sign*32,foyer[1],foyer[2]-sign*27];
+    const sign=i?1:-1,near=[foyer[0]+sign*25,foyer[1],foyer[2]-85+sign*12];
     if(time<attach.start){
       const u=smooth(clamp(time/first.duration));
       const via=[800,0,425];

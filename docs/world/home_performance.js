@@ -1,10 +1,10 @@
 // Temporary render batches leave the editable home objects intact.
-export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerFloors}){
+export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerFloors,furnitureRoot}){
   const batches=new T.Group();batches.name='Home render batches';scene.add(batches);
-  let originals=[],hidden=[],worldEnabled=false,journey=null,editing=false;
+  let originals=[],hidden=[],worldEnabled=false,journey=null,editing=false,furnitureMeshes=[];
   function clearBatches(){
     for(const m of originals)m.visible=true;
-    originals=[];
+    originals=[];furnitureMeshes=[];
     for(const m of [...batches.children]){batches.remove(m);m.geometry.dispose();}
   }
   function materialKey(m){
@@ -20,22 +20,27 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     clearBatches();
     if(!worldEnabled||journey==='outdoor'||(!journey&&editing))return;
     scene.updateMatrixWorld(true);
-    const groups=new Map(),inverse=new T.Matrix4().copy(scene.matrixWorld).invert();
-    function visit(o){
+    const groups=new Map(),owners=new WeakMap(),inverse=new T.Matrix4().copy(scene.matrixWorld).invert();
+    function visit(o,owner=null){
       if(!o.visible||o.userData?.isDog)return;
       if(o.isMesh&&!o.children.length&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!Array.isArray(o.material)&&
         !o.morphTargetInfluences&&o.onBeforeRender===T.Object3D.prototype.onBeforeRender){
         const key=materialKey(o.material),g=o.geometry;
         if(key&&g?.attributes.position&&g.drawRange.start===0&&g.drawRange.count===Infinity){
           const e=o.matrixWorld.elements,tile=[12,14].map(i=>Math.floor(e[i]/1000)).join(',');
-          const id=[tile,key,!!o.castShadow,!!o.receiveShadow].join('|');
+          const id=[tile,key,!!o.castShadow,!!o.receiveShadow,owner?.uuid??''].join('|');
           if(!groups.has(id))groups.set(id,[]);
           groups.get(id).push(o);
+          if(owner)owners.set(o,owner);
         }
       }
-      for(const child of o.children)visit(child);
+      for(const child of o.children)visit(child,owner);
     }
-    for(const root of homeObjects)visit(root);
+    for(const root of homeObjects){
+      if(root===furnitureRoot&&journey==='indoor'){
+        for(const child of root.children)visit(child,child);
+      }else visit(root);
+    }
     // The apartment's fixed pieces are direct children. Door pivots, the
     // garden, trees and other moving groups remain separate.
     for(const object of openRoot.children)
@@ -66,8 +71,21 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
       geometry.computeBoundingSphere();
       const first=meshes[0],mesh=new T.Mesh(geometry,first.material);
       mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;
+      mesh.userData.journeyOwner=owners.get(first)??null;
       batches.add(mesh);
       for(const original of meshes){original.visible=false;originals.push(original);}
+    }
+    if(journey==='indoor'&&furnitureRoot){
+      const byOwner=new Map(furnitureRoot.children.map(o=>[o,[]]));
+      function collect(o,owner,visible=true){
+        visible=visible&&o.visible;
+        if(visible&&o.isMesh)byOwner.get(owner)?.push(o);
+        for(const child of o.children)collect(child,owner,visible);
+      }
+      for(const [owner] of byOwner)collect(owner,owner);
+      for(const mesh of batches.children)byOwner.get(mesh.userData.journeyOwner)?.push(mesh);
+      furnitureMeshes=[...byOwner.values()].filter(meshes=>meshes.length);
+      batches.updateMatrixWorld(true);
     }
   }
   function restoreOutside(){
@@ -91,5 +109,5 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
   function beginEdit(){
     if(worldEnabled&&!journey&&!editing){editing=true;clearBatches();}
   }
-  return {setJourney,setWorld,beginEdit,get outside(){return journey==='outdoor';}};
+  return {setJourney,setWorld,beginEdit,get furnitureMeshes(){return furnitureMeshes;},get outside(){return journey==='outdoor';}};
 }

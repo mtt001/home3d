@@ -1,6 +1,8 @@
 import {createJourney} from './journey.js';
+import {CORE} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
-import {journeyCamera,inJourneyCabin} from './journey_view.js';
+import {journeyCamera,inJourneyCabin,frameEntryParty} from './journey_view.js';
+import {createJourneyOcclusion} from './journey_occlusion.js';
 import {captureJourneyFog} from './journey_environment.js';
 import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
 import {createJourneyTransition} from './journey_transition.js';
@@ -18,7 +20,7 @@ import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
-export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
+export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,interiorView=()=>null,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
   const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
     isIPad:new URLSearchParams(location.search).get('device')==='ipad13'||
       /iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)});
@@ -83,7 +85,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const style=document.createElement('style');
   style.textContent=`
     .journey-active .quick-start{display:none!important}
-    .journey-hud:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .journey-hud:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+    .journey-hud>button,.journey-hud>select,.journey-hud>label,.journey-hud .journey-status{flex-shrink:0;white-space:nowrap}
+    .journey-hud input[type=range]{flex:1;min-width:60px;width:auto!important}
     .journey-hud button,.journey-hud select{min-height:44px;font:inherit;color:#173c32}
     .journey-hud input[type=range]{width:35%;min-width:100px;height:44px;touch-action:none}
     body.journey-active{overflow:hidden}
@@ -157,7 +161,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   access.onchange=()=>remember({access:access.value});
   let data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
-  let savedShadows=null;
+  let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
+  const occlusion=createJourneyOcclusion(T);
+  function setFloor4(on){
+    if(floor4===on)return;
+    floor4=on;interior?.setFloor4(on);
+    if(world.world)world.world.context.journeyInterior=on;
+  }
   const quality=createQualityGuard(()=>{
     shadows.stop();savedShadows=renderer.shadowMap.enabled;setShadowsEnabled(false);
     world.world?.setReduced(true);qualityBadge.hidden=false;
@@ -177,6 +187,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
+    occlusion.reset();setFloor4(false);homePerformance.setJourney('indoor');
+    interior?.restore();interior=null;floor4=null;
     homePerformance.setJourney(null);
     tileLease?.release();tileLease=null;
     audio.dispose();soundState(false,false);
@@ -190,7 +202,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
     if(party)party.visible=false;
-    leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:0,floor:3,open:0,moving:false});
+    leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:CORE.floorHeights[parkedFloor],floor:parkedFloor,open:0,moving:false});
     core?.userData.setGateOpen(1);
     core?.userData.setGateVisible(true);officeGate(0);
     core?.userData.setShaftVisible(true);shaftVisible=true;
@@ -251,7 +263,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       });
       leashes=createWorldLeashes({THREE:T,scene:party});
     }
-    previous=snapshot;recorded=false;shadows.reset();resetQuality();
+    previous=snapshot;recorded=false;departureFloor=parkedFloor;interior=interiorView();setFloor4(true);shadows.reset();resetQuality();
     homePerformance.setJourney('indoor');
     originalFov=camera.fov;document.body.classList.add('journey-active');
     // The home stage is a grid item. Move it out of the grid while the
@@ -278,7 +290,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const wasPlaying=journey.playing;
     const s=journey.update(dt),[x,y,z]=s.position;
     const viewMode=s.type==='outdoor-route'?'outdoor':'indoor';
-    if(homePerformance.outside!==(viewMode==='outdoor')){shadows.stop();homePerformance.setJourney(viewMode);}
+    if(homePerformance.outside!==(viewMode==='outdoor')){
+      occlusion.reset();shadows.stop();homePerformance.setJourney(viewMode);
+    }
+    setFloor4(viewMode==='indoor'&&y>=-100);
     audio.update(s);
     map.update(s,route,transform);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
@@ -352,14 +367,18 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     core?.userData.setLobbyOpen(proximity(1100,-1020,-340,180));
     const gateDistance=Math.min(...partyPositions.map(([a,b,c])=>Math.hypot(a,b+1065,c+1065)));
     officeGate(smooth(Math.max(0,gateDistance-200),350));
-    core?.userData.setLiftState(journeyLiftState(journey.segments,s));
+    const lift=journeyLiftState(journey.segments,s,departureFloor);
+    if(s.type==='lift-open'&&lift.open>.98)parkedFloor=lift.floor;
+    core?.userData.setLiftState(lift);
     const fov=cabinView?100:mode.value==='follow'&&s.crossing?.waiting?68:
       mode.value==='wide'||mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     const trail=s.type==='stairs'?journey.trail(220):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):null;
-    const view=journeyCamera(s.position,heading,mode.value,s.type,trail,
+    let view=journeyCamera(s.position,heading,mode.value,s.type,trail,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null);
+    if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
+      view=frameEntryParty(view,partyPositions);
     const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView});
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
@@ -367,6 +386,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     world.refreshArea(cameraX,cameraZ);
     controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
     camera.lookAt(controls.target);
+    if(viewMode==='indoor'&&y>=-100&&mode.value==='follow'){
+      const targets=partyPositions.map(([a,b,c],i)=>new T.Vector3(a-cx,b+(i?30:105),c-cy));
+      occlusion.update(camera,targets,homePerformance.furnitureMeshes,performance.now());
+    }else occlusion.reset();
     slider.value=String(1000*s.time/s.total);label.textContent=s.label;
     complete.hidden=s.time<s.total;
     if(!complete.hidden){

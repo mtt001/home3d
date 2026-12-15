@@ -69,3 +69,25 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
   }
   return {camera:[cx,y+250,cz],target};
 }
+
+// Frame the owner and both dogs during leash handling.
+export function frameEntryParty(view,positions){
+  if(positions.length!==3)return view;
+  const centers=positions.map(([x,y,z],i)=>[x,y+(i?25:95),z]);
+  const target=[0,1,2].map(k=>centers.reduce((n,p)=>n+p[k],0)/3);
+  const offset=view.camera.map((v,i)=>v-target[i]);
+  const distance=Math.hypot(...offset)||1,back=offset.map(v=>v/distance);
+  // Project the actor bounds onto the camera plane. Leave room above the
+  // owner's head and around both dogs, including on a narrow viewport.
+  const horizontal=Math.hypot(back[0],back[2])||1;
+  const right=[back[2]/horizontal,0,-back[0]/horizontal];
+  const up=[-back[1]*back[0]/horizontal,horizontal,-back[1]*back[2]/horizontal];
+  const dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0);
+  const slope=Math.tan(26*Math.PI/180);
+  let needed=distance;
+  centers.forEach((p,i)=>{
+    const delta=p.map((v,k)=>v-target[k]),radius=i?35:95;
+    needed=Math.max(needed,dot(delta,back)+Math.max(Math.abs(dot(delta,up)),Math.abs(dot(delta,right)))/slope+radius/slope);
+  });
+  return {camera:target.map((v,i)=>v+back[i]*needed),target};
+}

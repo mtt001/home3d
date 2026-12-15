@@ -26,8 +26,8 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     }
     path('stairs',reverse?pts.reverse():pts);
   }
-  const foyer=P(855,0,615),inside=P(900,0,602),outside=P(1000,0,602),clearEntry=P(1060,0,560);
-  path('indoor-walk',[P(740,0,350),P(790,0,480),foyer]);
+  const foyer=P(905,0,605),inside=P(920,0,602),outside=P(1000,0,602),clearEntry=P(1060,0,560);
+  path('indoor-walk',[P(740,0,350),P(790,0,480),P(900,0,510),foyer]);
   path('leash-attach',[foyer,foyer],2);
   path('indoor-walk',[foyer,inside]);
   path('entry-open',[inside,inside],.8);
@@ -85,7 +85,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   path('indoor-walk',[outside,door,inside,foyer]);
   path('entry-close',[foyer,foyer],.8);
   path('leash-release',[foyer,foyer],2);
-  path('indoor-walk',[foyer,P(790,0,480),P(740,0,350)],4);
+  path('indoor-walk',[foyer,P(900,0,510),P(790,0,480),P(740,0,350)],4);
   const outdoorIndex=segments.findIndex(s=>s.type==='outdoor-route');
   const names={'leash-attach':'玄關扣牽繩','leash-release':'玄關解牽繩','entry-open':'開家門','entry-close':'關家門','door':'走到大門','lift-call':'按電梯按鈕','lift-open':'搭電梯','lift-close':'搭電梯','lift':'搭電梯','stairs':'走樓梯',
     courtyard:'庭院',management:'管理室前',gate:'出大門','outdoor-route':'戶外路線'};
