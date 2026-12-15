@@ -57,11 +57,17 @@ export function describeBuilding(b,index){
   const poi=index.pois.find(p=>p.p&&inside(p.p,b.p)&&
     /school|university|college|kindergarten|hospital|library|government|place_of_worship/.test(p.k??''));
   const name=b.n||poi?.n||'';
-  const tags=b.tags??{},use=String(tags.building??poi?.k??b.class??'').toLowerCase();
-  let kind=/school|university|college|kindergarten/.test(use)||/學校|國小|國中|高中|大學|幼兒園/.test(name)?'school':
-    /government|public|civic|hospital|library|religious|place_of_worship/.test(use)||/公所|辦公|基金會|醫院|寺|宮|閣|圖書館/.test(name)?'public':
-    /commercial|retail|shop|office/.test(use)||/食堂|餐|蒸霸王|店|商場|百貨/.test(name)?'commercial':'residential';
-  const levels=Math.max(1,Math.min(60,Math.round(b.levels||b.h/3.1||1)));
+  const tags=b.tags??{},value=k=>String(tags[k]??b[k]??'').toLowerCase();
+  const use=[value('building'),value('amenity'),value('shop'),value('office'),poi?.k??'',b.class??''].join(' ').toLowerCase();
+  const explicitShop=!!value('shop')&&!['no','false'].includes(value('shop'))||
+    /restaurant|cafe|fast_food|marketplace|food_court|bar/.test(value('amenity'));
+  let kind=/school|university|college|kindergarten|dormitory/.test(use)||/學校|國小|國中|高中|大學|幼兒園|學生宿舍/.test(name)?'school':
+    /government|public|civic|hospital|library|religious|place_of_worship|police|fire_station|station/.test(use)||/公所|辦公|辦事處|基金會|醫院|寺|宮|廟|閣|圖書館|派出所|分隊|捷運站/.test(name)?'public':
+    explicitShop||/commercial|retail|shop|office/.test(use)||/食堂|餐|料理|蒸霸王|店|商場|百貨|市集/.test(name)?'commercial':'residential';
+  const explicitUse=!!(value('building')||value('amenity')||value('shop')||value('office')||
+    (b.class&&b.class!=='building')||name);
+  const rawLevels=[tags['building:levels'],b['building:levels'],b.levels].map(Number).find(n=>Number.isFinite(n)&&n>0);
+  const levels=Math.max(1,Math.min(60,Math.round(rawLevels??(b.h/3.1||1))));
   let front=null,best=Infinity;
   for(const edge of buildingEdges(b.p)){
     if(edge.len<3.2)continue;
@@ -78,7 +84,7 @@ export function describeBuilding(b,index){
   // 推估 street-facing ground-floor retail on a subset of untagged low-rise
   // buildings. E6 owns the named street arcades, so leave those edges clear.
   const arterial=front&&(front.road.w>=7||front.road.k==='primary'||front.road.k==='secondary');
-  if(kind==='residential'&&arterial&&levels<=8&&seed%5===0)kind='commercial';
+  if(kind==='residential'&&!explicitUse&&arterial&&levels<=8&&seed%5===0)kind='commercial';
   let shop=null;
   if(kind==='commercial'&&front&&!/^(大湖街|成功路五段)/.test(front.road.n??'')){
     const depth=Math.min(1.35,front.gap-.35);
@@ -191,20 +197,31 @@ function pitchedCap(batch,p,y,col){
   batch.quad(v[1],v[2],B,A,col);batch.quad(v[3],v[0],A,B,col);
   batch.tri(v[0],v[1],A,col);batch.tri(v[2],v[3],B,col);
 }
-function shopfront(batch,e,y){
+export function shopBays(e,ground){
   const count=Math.max(1,Math.floor(e.len/3.8)),d=e.depth;
-  for(let i=0;i<count;i++){
+  const xy=(t,v)=>[e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*v,e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*v];
+  return Array.from({length:count},(_,i)=>{
     const l=(i+.035)/count,r=(i+.965)/count;
+    const samples=[l,(l+r)/2,r].flatMap(t=>[0,d].map(v=>ground(...xy(t,v))));
+    return {l,r,y:Math.max(...samples)+.08,base:Math.min(...samples)-.15,
+      columnBase:ground(...xy(l,d))-.1};
+  });
+}
+function shopfront(batch,e,ground,ceiling){
+  const d=e.depth;
+  for(const {l,r,y,base,columnBase} of shopBays(e,ground)){
+    if(y+2.72>ceiling)continue;
+    face(batch,e,l,r,base,y+.15,.055,0x9a9080);
     face(batch,e,l,r,y+.15,y+2.45,.055,0x596e70);
-    face(batch,e,l+.05/count,r-.05/count,y+1.85,y+2.35,.065,0x879998);
-    face(batch,e,(l+r)/2-.025/count,(l+r)/2+.025/count,y+.15,y+2.45,.075,0x9b9d8c);
+    face(batch,e,l+(r-l)*.05,r-(r-l)*.05,y+1.85,y+2.35,.065,0x879998);
+    face(batch,e,(l+r)/2-(r-l)*.025,(l+r)/2+(r-l)*.025,y+.15,y+2.45,.075,0x9b9d8c);
     const p=(t,h,v)=>[e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*v,h,e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*v];
     batch.quad(p(l,y+2.72,.03),p(r,y+2.72,.03),p(r,y+2.62,d),p(l,y+2.62,d),0x797e6d);
     batch.quad(p(l,y+2.62,d),p(r,y+2.62,d),p(r,y+2.45,d),p(l,y+2.45,d),0x686e60);
     const t=l,w=.16/e.len;
-    batch.quad(p(t,y,d-.15),p(t+w,y,d-.15),p(t+w,y+2.62,d-.15),p(t,y+2.62,d-.15),0xb0a48c);
-    batch.quad(p(t+w,y,d-.15),p(t+w,y,d),p(t+w,y+2.62,d),p(t+w,y+2.62,d-.15),0x948a76);
-    batch.quad(p(t,y,d),p(t+w,y,d),p(t+w,y+2.62,d),p(t,y+2.62,d),0xa89d86);
+    batch.quad(p(t,columnBase,d-.15),p(t+w,columnBase,d-.15),p(t+w,y+2.62,d-.15),p(t,y+2.62,d-.15),0xb0a48c);
+    batch.quad(p(t+w,columnBase,d-.15),p(t+w,columnBase,d),p(t+w,y+2.62,d),p(t+w,y+2.62,d-.15),0x948a76);
+    batch.quad(p(t,columnBase,d),p(t+w,columnBase,d),p(t+w,y+2.62,d),p(t,y+2.62,d),0xa89d86);
   }
 }
 export function buildDetailedBuildings(T,ground,items,index){
@@ -227,8 +244,9 @@ export function buildDetailedBuildings(T,ground,items,index){
       continue;
     }
     for(const e of edges)face(base,e,0,1,bottom,top,0,d.tint);
-    if(d.pitched)pitchedCap(base,b.p,top,d.roof);
-    else roofCap(T,base,b.p,top,d.roof);
+    // The flat cap remains beneath the pitched detail and supplies the distant LOD.
+    roofCap(T,base,b.p,top,d.roof);
+    if(d.pitched)pitchedCap(detail,b.p,top,d.roof);
     if(ait)continue;
     const storey=(top-floor)/d.levels;
     for(const e of edges){
@@ -241,7 +259,7 @@ export function buildDetailedBuildings(T,ground,items,index){
         const y=floor+f*storey;
         if(f>0)edgeStrip(detail,e,y-.13,y+.04,.14,0xa59d8f);
         if(f===0&&d.shop&&dist(e.a,d.shop.a)<.01&&dist(e.b,d.shop.b)<.01){
-          shopfront(detail,d.shop,floor);continue;
+          shopfront(detail,d.shop,ground,floor+storey-.08);continue;
         }
         for(let i=0;i<count;i++){
           const l=margin+(i+.16)*step,r=margin+(i+.84)*step;

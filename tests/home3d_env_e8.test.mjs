@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {createBuildingStreetIndex,describeBuilding,buildingEdges,buildDetailedBuildings} from '../docs/world/layers/buildings_detail.js';
+import {createBuildingStreetIndex,describeBuilding,buildingEdges,buildDetailedBuildings,shopBays} from '../docs/world/layers/buildings_detail.js';
 import {buildingsLayer,isHomeBuilding} from '../docs/world/layers/buildings.js';
 
 const T=process.env.HOME3D_THREE_MODULE?await import(pathToFileURL(process.env.HOME3D_THREE_MODULE).href):null;
@@ -35,6 +35,36 @@ test('use tags and mapped POIs select school and public palettes',()=>{
   assert.equal(describeBuilding({...b,tags:{building:'school'}},idx).kind,'school');
   const publicIndex=createBuildingStreetIndex({roads:[],buildings:[],poi:[{p:[5,5],k:'hospital'}]});
   assert.equal(describeBuilding(b,publicIndex).kind,'public');
+});
+
+test('mapped institutions and businesses use their respective palettes',()=>{
+  for(const [name,kind] of [
+    ['學生宿舍 (女)','school'],['大湖派出所','public'],['大湖分隊','public'],
+    ['內湖捷運站','public'],['黃石公廟','public'],['AIT台北辦事處','public'],
+    ['波諾義大利料理','commercial'],['鐵花棧町多肉文化市集','commercial']
+  ]){
+    const b=all.find(b=>b.n===name);
+    assert.ok(b,name);
+    assert.equal(describeBuilding(b,index).kind,kind,name);
+  }
+});
+
+test('levels and explicit use take precedence over inference',()=>{
+  const b={id:'test',p:[[0,0],[10,0],[10,10],[0,10]],h:15,b:0};
+  const idx=createBuildingStreetIndex({roads:[],buildings:[]});
+  assert.equal(describeBuilding({...b,tags:{'building:levels':'4'},'building:levels':3,levels:2},idx).levels,4);
+  assert.equal(describeBuilding({...b,'building:levels':'3',levels:2},idx).levels,3);
+  assert.equal(describeBuilding({...b,levels:2},idx).levels,2);
+  assert.equal(describeBuilding(b,idx).levels,5);
+  assert.equal(describeBuilding({...b,tags:{building:'house',shop:'bakery'}},idx).kind,'commercial');
+  assert.equal(describeBuilding({...b,tags:{building:'house'}},idx).kind,'residential');
+});
+
+test('shop bays reach the local ground on sloping streets',()=>{
+  const e={a:[0,0],b:[12,0],n:[0,1],len:12,depth:1};
+  const bays=shopBays(e,(x,z)=>x*.2+z*.3);
+  assert.ok(bays.length>1);
+  assert.ok(bays.every((b,i)=>b.base<b.columnBase&&b.columnBase<b.y&&(!i||b.y>bays[i-1].y)));
 });
 
 t3('batched base and camera-distance detail have finite geometry and dispose',()=>{
