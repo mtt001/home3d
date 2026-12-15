@@ -3,9 +3,9 @@ import {streetscape} from './streetscape.js';
 import {buildPavement} from './pedestrian.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import * as outdoor from './outdoor.js';
 
 const params=new URLSearchParams(location.search),core=params.get('from')==='core';
-const outdoor=core?await import('./outdoor.js'):null;
 const W=await (await fetch('world.json')).json();
 const $=id=>document.getElementById(id), V=T.Vector3, clamp=T.MathUtils.clamp;
 const r=new T.WebGLRenderer({antialias:true});
@@ -574,7 +574,9 @@ $('cam').onclick=()=>{
 select(0);
 let manual=false,followRadius=6.3;
 const held=new Map();
-let travelSign=1,coreYaw=null,lastProgress=-Infinity;
+let travelSign=1,coreYaw=null;
+const reportProgress=outdoor.createProgressReporter(window);
+if(core)$('outdoor-return').href=outdoor.returnHref(params);
 if(core){
   for(const [id,sign] of [['backward',-1],['forward',1]]){
     const b=$(id);
@@ -620,7 +622,7 @@ function loop(){
   const input=core&&held.size?Math.sign([...held.values()].reduce((a,b)=>a+b,0)):0;
   if(input){
     playing=false;pause=0;travelSign=input;
-    done=clamp(done+input*dt*1.65,0,rt.len);
+    done=outdoor.advanceManual(done,input,dt,rt.len);
     next=rt.stops.findIndex(s=>s.d>done+.001);
     if(next<0)next=rt.stops.length-1;
   }else if(playing){
@@ -650,13 +652,9 @@ function loop(){
     dir.normalize();
   }
   p.y=floorAt(p.x,p.z);
-  const nowProgress=performance.now();
-  if(nowProgress-lastProgress>=100){
-    lastProgress=nowProgress;
-    window.dispatchEvent(new CustomEvent('home3d-walk-progress',{detail:{
-      routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
-    }}));
-  }
+  reportProgress(performance.now(),{
+    routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
+  });
   rt.updateChunks(done,mode===3);
   man.position.copy(p);man.rotation.y=Math.atan2(-dir.x,-dir.z);
   man.visible=mode!==1;man.userData.pose(moving?phase:0,0);
@@ -734,7 +732,7 @@ function loop(){
     }
   }
   const stop=rt.stops[next];
-  const peakNote=core&&Math.abs(done-rt.stops[0].d)<12?'\n山頂標高 141.9 m（地形模型約 '+Math.round(p.y)+' m）':'';
+  const peakNote=core&&outdoor.nearSummit(rt.stops,done)?'\n山頂標高 141.9 m（地形模型約 '+Math.round(p.y)+' m）':'';
   const text=rt.rt.name+'　'+(done/1000).toFixed(2)+' / '+(rt.len/1000).toFixed(2)+' km　海拔 '+Math.round(p.y)+' m\n'+
     (done>=rt.len?'已回到家':(pause?'停下聞聞 · ':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' m')+peakNote;
   if($('info').textContent!==text)$('info').textContent=text;
@@ -744,7 +742,7 @@ function loop(){
     const link=$('outdoor-return'),complete=done>=rt.len;
     if(link.classList.contains('complete')!==complete){
       link.classList.toggle('complete',complete);
-      link.textContent=complete?'完成散步 · 返回世界':'返回世界';
+      link.textContent=complete?'完成散步 · 返回大樓':'返回大樓';
     }
   }
   $('seek').value=Math.round(10000*done/rt.len);

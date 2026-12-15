@@ -62,6 +62,30 @@ export function approachAngle(current,target,dt){
   return current+delta*(1-Math.exp(-7*dt));
 }
 
+export function nearSummit(stops,distance){
+  const peak=stops.find(stop=>stop.name==='白鷺鷥山頂');
+  return !!peak&&Math.abs(distance-peak.d)<12;
+}
+
+export function advanceManual(distance,direction,dt,total){
+  return Math.max(0,Math.min(total,distance+Math.sign(direction)*dt*1.65));
+}
+
+export function returnHref(params){
+  const query=new URLSearchParams({entry:'street'});
+  if(params.has('device'))query.set('device',params.get('device'));
+  return '../world_core.html?'+query.toString();
+}
+
+export function createProgressReporter(target){
+  let last=-Infinity;
+  return (now,detail)=>{
+    if(now-last<100)return;
+    last=now;
+    target.dispatchEvent(new CustomEvent('home3d-walk-progress',{detail}));
+  };
+}
+
 // Small signs use local canvas textures and share the scene's lighting.
 export function addOutdoorSigns(T,scene,route,floorAt){
   function sign(x,z,title,subtitle,color){

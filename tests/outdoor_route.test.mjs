@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createOutdoorRoute,project,summit,home,approachAngle} from '../docs/walk3d/outdoor.js';
+import {createOutdoorRoute,project,summit,home,approachAngle,nearSummit,advanceManual,
+  returnHref,createProgressReporter} from '../docs/walk3d/outdoor.js';
 
 const world=JSON.parse(await readFile(new URL('../docs/walk3d/world.json',import.meta.url),'utf8'));
 const original=JSON.stringify(world.routes[0].p);
@@ -39,4 +40,39 @@ test('camera yaw turns across the angle boundary by the short arc',()=>{
   const next=approachAngle(Math.PI-.1,-Math.PI+.1,1/60);
   assert.ok(next>Math.PI-.1 && next<Math.PI+.1);
   assert.equal(approachAngle(1,2,0),1);
+});
+
+test('summit annotation follows the named summit, including after earlier stops',()=>{
+  const peak=route.stops.find(s=>s.name==='白鷺鷥山頂');
+  assert.notEqual(route.stops[0].name,peak.name);
+  assert.equal(nearSummit(route.stops,route.stops[0].d),false);
+  assert.equal(nearSummit(route.stops,peak.d),true);
+  assert.equal(nearSummit(route.stops,peak.d+12.01),false);
+  assert.equal(nearSummit([],peak.d),false);
+});
+
+test('return link keeps the device and street entry',()=>{
+  assert.equal(returnHref(new URLSearchParams('from=core&device=ipad13')),
+    '../world_core.html?entry=street&device=ipad13');
+  assert.equal(returnHref(new URLSearchParams('from=core')),'../world_core.html?entry=street');
+});
+
+test('manual touch movement reports position and distance at most ten times per second',()=>{
+  const target=new EventTarget(),report=createProgressReporter(target),events=[];
+  target.addEventListener('home3d-walk-progress',e=>events.push(e.detail));
+  let distance=0;
+  for(const [time,sign] of [[0,1],[50,1],[100,1],[200,-1],[300,-1],[400,-1]]){
+    distance=advanceManual(distance,sign,.1,route.total);
+    const [x,z]=route.sample(distance);
+    report(time,{routeIndex:0,distance,total:route.total,x,z,elevation:22.6});
+  }
+  assert.equal(events.length,5);
+  assert.ok(events[1].distance>events[0].distance);
+  assert.ok(events[2].distance<events[1].distance);
+  assert.equal(events[4].distance,0);
+  assert.equal(events[0].routeIndex,0);
+  close([events[0].x,events[0].z],route.sample(events[0].distance));
+  assert.equal(events[0].total,route.total);
+  assert.equal(events[0].elevation,22.6);
+  assert.equal(advanceManual(route.total,1,.1,route.total),route.total);
 });
