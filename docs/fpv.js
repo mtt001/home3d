@@ -61,13 +61,18 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     if(enteringWorld){
       journey.update(dt);
       worldEntry.textContent='等待狗狗 '+journey.progress+'%';
+      if(journey.failures.length){
+        const names=journey.failures.map(id=>getFurniture().find(f=>f.id===id)?.name||id).join('、');
+        cancelJourney();cancelButton.hidden=true;worldEntry.textContent=names+' 無法安全到達，請移動後重試';return;
+      }
       if(journey.ready && !transitionStarted){
         transitionStarted=true;cancelButton.hidden=true;
         Promise.resolve(onWorldEntry()).catch(error=>{console.error(error);cancelJourney();});
       }
       return;
     }
-    if(journey.phase==='return'){journey.update(dt);if(journey.phase==='idle')endDogTravel();}
+    if(journey.phase==='return'){journey.update(dt);}
+    if(journey.phase==='returned'){journey.cancel();endDogTravel(true);}
     if(!active||!point||!door||!onWorldEntry){worldEntry.hidden=true;return;}
     const dx=door.x-point.x,dz=(door.z0+door.z1)/2-point.y;
     worldEntry.hidden=Math.hypot(dx,dz)>110||dx*Math.sin(yaw)-dz*Math.cos(yaw)<-15;
@@ -85,6 +90,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   dogPicker.hidden=true;host.append(dogPicker);
   dogPicker.onchange=()=>{povDogId=dogPicker.value;};
   function updateDogPicker(enabled,dogs){
+    enabled=enabled && dogs.length>0;
     if(dogPicker.hidden===!enabled)return;
     dogPicker.hidden=!enabled;
     if(enabled){dogPicker.replaceChildren();for(const d of dogs){const o=document.createElement('option');o.value=d.id;o.textContent=getFurniture().find(f=>f.id===d.id)?.name||d.id;dogPicker.append(o);}povDogId=dogPicker.value;}
@@ -429,7 +435,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     fullscreenRequested = fullscreenEntered = false;
-    worldEntry.hidden = true; cancelButton.hidden=true; cancelJourney();
+    worldEntry.hidden = true; dogPicker.hidden=true; cancelButton.hidden=true; cancelJourney();
     active = false; targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
     // Each teardown step is isolated: one failing module must never trap the user in FPV.
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };

@@ -1586,6 +1586,7 @@ function rebuildDogBrain() {
   dogBrain = makeDogBrain(M, items.filter(f => f.category !== 'dog').concat(dogRuntimeItems));
 }
 function setDogActivity(enabled) {
+  travelBrain = null;
   dogActivityEnabled = !!enabled;
   if (dogActivityEnabled) rebuildDogBrain(); else dogBrain = null;
   for (const f of items.filter(f => f.category === 'dog')) place(f);
@@ -2383,12 +2384,22 @@ let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState =
 const fpvLocked = [];
 let fpvLabelVisibility = null;
 const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => travelBrain || dogBrain, beginDogTravel:(returning) => {
-  if (!dogBrain || returning) {
+  if ((!dogBrain && !travelBrain) || returning) {
     const defaults = items.filter(f => f.category === 'dog');
     const clones = defaults.map((f,i) => returning ? {...f,x:900-i*20,y:570+i*25} : {...f});
     travelBrain = makeDogBrain(M, items.filter(f => f.category !== 'dog').concat(clones));
   }
-}, endDogTravel:() => { travelBrain = null; }, getDogHarnessTip:(id, item) => {
+}, endDogTravel:(returning=false) => {
+  if (!travelBrain) return;
+  if (returning) {
+    // Keep the same brain and its runtime positions when resuming activity.
+    if (dogActivityEnabled) dogBrain = travelBrain;
+    else for (const p of travelBrain.poses) travelBrain.pauseDog(p.id);
+    if (dogActivityEnabled) travelBrain = null;
+  } else if (!dogActivityEnabled) {
+    for (const p of travelBrain.poses) travelBrain.pauseDog(p.id);
+  } else travelBrain = null;
+}, getDogHarnessTip:(id, item) => {
   const dog = groups.get(id), harness = dog?.getObjectByName('close-fitting-harness');
   if (!harness) return null;
   return harness.localToWorld(new THREE.Vector3((Number(item?.d) || 58)*0.082, (Number(item?.h) || 42)*0.85+0.55, 0));
