@@ -15,8 +15,9 @@ export function journeyLiftState(segments,sample){
   const bottomClose=segments.filter(s=>s.type==='lift-close').at(-1);
   const opening=segments.filter(s=>s.type==='lift-open').at(-1);
   let open=0;
-  if(phase.type==='lift-open')open=t;
-  else if(phase.type==='lift-close')open=1-t;
+  const ease=v=>v*v*(3-2*v);
+  if(phase.type==='lift-open')open=ease(t);
+  else if(phase.type==='lift-close')open=1-ease(t);
   else if(time>=call.start+call.duration&&time<close.start)open=1;
   else if(time>=opening.start+opening.duration&&time<bottomClose.start)open=1;
   return {height,floor,open,moving,callFloor:time>=call.start&&time<close.start?3:undefined};

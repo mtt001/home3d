@@ -33,19 +33,22 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     const call=P(1110,0,350),car=P(1240,0,297),arrival=P(1240,-1020,297);
     path('indoor-walk',[P(1000,0,602),call]);
     path('lift-call',[call,call],1.2);
-    path('lift-open',[call,call],1.2);
+    path('lift-open',[call,call],.8);
     path('indoor-walk',[call,car]);
-    path('lift-close',[car,car],1.2);
+    path('lift-close',[car,car],.8);
     path('lift',[P(1240,0,297),P(1240,-1020,297)],7);
-    path('lift-open',[arrival,arrival],1.2);
+    path('lift-open',[arrival,arrival],.8);
     path('indoor-walk',[arrival,bottom]);
-    path('lift-close',[bottom,bottom],1.2);
+    // Leave room for both dogs to clear the threshold before closing.
+    const clear=P(1025,-1020,230);
+    path('indoor-walk',[bottom,clear]);
+    path('lift-close',[clear,clear],.8);
   }else{
     path('indoor-walk',[P(1000,0,602),P(1000,0,212)]);
     stairs(true);
     path('indoor-walk',[P(1000,-1020,212),bottom]);
   }
-  const court=[bottom,P(1080,-1020,-200),P(1080,-1065,-490),P(450,-1065,-850),
+  const court=[access==='lift'?P(1025,-1020,230):bottom,P(1080,-1020,-200),P(1080,-1065,-490),P(450,-1065,-850),
     P(190,-1065,-1280),P(100,-1065,-1190),gate];
   path('courtyard',court.slice(0,4));path('management',court.slice(3));path('gate',[gate,gate],2);path('indoor-walk',[gate,exit]);
   const outdoor=route.path3d
@@ -71,7 +74,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   ];
   path('gate',[exit,gate],2);
   path('management',court.slice(3).reverse());path('courtyard',court.slice(0,4).reverse());
-  path('indoor-walk',[bottom,P(1000,-1020,212)]);
+  path('indoor-walk',[court[0],P(1000,-1020,212)]);
   stairs();
   path('indoor-walk',[P(1000,0,212),P(1000,0,602),door]);
   path('door',[door,door],1.5);
