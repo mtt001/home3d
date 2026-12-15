@@ -45,3 +45,20 @@ export function nearbyDogWalker(position,walkers,radius=4){
   }
   return best;
 }
+// Move along the sidewalk normal to leave room for the whole walking party.
+export function avoidParty(q,people,width,dog=false){
+  const normal=[q.dz,-q.dx],reach=Math.min(1.8,Math.max(.65,width*.45));
+  const clearance=(offset)=>{
+    const x=q.x+normal[0]*offset,z=q.z+normal[1]*offset;
+    return Math.min(Infinity,...people.flatMap(p=>[
+      Math.hypot(p[0]-x,p[1]-z),
+      ...(dog?[Math.hypot(p[0]-x-normal[0]*.83,p[1]-z-normal[1]*.83)]:[])
+    ]));
+  };
+  const options=[0,-reach,reach,-reach/2,reach/2];
+  let offset=0;
+  if(clearance(0)<1.35){
+    offset=options.reduce((best,v)=>clearance(v)>clearance(best)?v:best,0);
+  }
+  return {x:q.x+normal[0]*offset,z:q.z+normal[1]*offset};
+}
