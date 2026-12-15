@@ -8,6 +8,7 @@ import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
+import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
@@ -70,6 +71,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const pause=hud.querySelector('button'),stop=hud.querySelector('[data-stop]'),sound=hud.querySelector('[data-sound]');
   const [speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('span');
   const audio=createJourneyAudio();
+  const hint=document.createElement('div');
+  hint.setAttribute('role','status');hint.setAttribute('aria-live','polite');hint.hidden=true;
+  hint.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:46;background:#173c32e8;color:white;padding:9px 16px;border-radius:12px;pointer-events:none;text-align:center';
+  document.body.append(hint);
+  let landmarks=null;
   function soundState(on){
     sound.setAttribute('aria-pressed',String(on));sound.setAttribute('aria-label',on?'關閉聲音':'開啟聲音');
     sound.textContent=on?'🔊':'🔈';
@@ -97,12 +103,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
     sourceWorld=w;
+    landmarks=createLandmarkHints(landmarkSites(w));
     data=prepareJourneyRoutes(w);
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
     audio.dispose();soundState(false);
+    landmarks?.reset();hint.hidden=true;hint.textContent='';
     if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;}
     signals?.dispose();signals=null;
     lighting?.dispose();lighting=null;
@@ -162,7 +170,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   pause.onclick=()=>{if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}pause.textContent=journey.playing?'暫停':'繼續';};
   stop.onclick=stopJourney;
   home.onclick=stopJourney;
-  again.onclick=()=>{complete.hidden=true;journey.seek(0);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';};
+  again.onclick=()=>{complete.hidden=true;landmarks?.reset();journey.seek(0);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';};
   slider.oninput=()=>journey?.seek(Number(slider.value)/1000*journey.total);
   speed.onchange=()=>journey?.setSpeed(speed.value);
   timeOfDay.onchange=()=>{shadows.stop();lighting?.setTime(timeOfDay.value);};
@@ -173,6 +181,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     map.update(s,route,transform);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const px=x-cx,pz=z-cy;
+    const [wx,,wz]=transform.sceneToWorld(px,y,pz,cx,cy);
+    const name=landmarks?.update([wx,wz],dt,s.type==='outdoor-route')??'';
+    if(hint.textContent!==name)hint.textContent=name;
+    hint.hidden=!name;
     signals?.update([px,y,pz],s.crossing);
     shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
       actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
