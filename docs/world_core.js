@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {createCoreNav,createLift} from './world_core_nav.js';
-import {createCoreFollowers,carryPassenger,coreCamera,dogEye,dogMotion} from './world_core_follow.js';
+import {createCoreFollowers,carryPassenger,liftDogPassenger,coreCamera,dogEye,dogMotion} from './world_core_follow.js';
 import {createAvatar} from './avatar_rig.js';
 import {makeDogRig} from './dog_rig.js';
 import {createWorldLeashes,worldDogTip} from './avatar_leashes.js';
@@ -209,7 +209,7 @@ async function start(){
   let p=street?{x:c.outdoor.streetX,z:b.streetZ,y:b.grade}:{x:985,z:602,y:0};
   let yaw=street?Math.PI/2:Math.atan2(1032-985,602-200),pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
   let walking=false,elapsed=0,worldOutside=null,loadingOutside=false,palmBones=null;
-  const followers=createCoreFollowers(nav,dogs.map((_,i)=>street?{x:c.outdoor.streetX-65-i*50,z:b.streetZ+(i?35:-35),y:b.grade}:{x:1000+i*35,z:625+i*25,y:0}));
+  const followers=createCoreFollowers(nav,dogs.map((_,i)=>street?{x:c.outdoor.streetX-65-i*50,z:b.streetZ+(i?35:-35),y:b.grade}:{x:1000+i*35,z:625+i*25,y:0}),c);
   followers.reset(p);
   async function loadOutside(){
     if(loadingOutside||worldOutside)return;
@@ -307,7 +307,7 @@ async function start(){
     const items=[];
     if(Math.abs(p.y)<35&&near(c.entry4C.x,602,95))items.push(['返回 4C 室內',returnHome]);
     if(!state.moving&&inCab(p)&&state.open>.9){
-      const ready=followers.dogs.every(d=>inCab(d.point));
+      const ready=followers.dogs.every(d=>liftDogPassenger(d.point,c,state.height));
       for(let i=0;i<4;i++)items.push([(i+1)+'F',()=>lift.request(i),!ready]);
       if(!ready)$('status').textContent='等狗狗進入電梯';
     }else if(floorIndex>=0&&near(1032,220,155)){

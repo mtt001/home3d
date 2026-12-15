@@ -52,3 +52,18 @@ test('slow brain cannot be marked arrived by elapsed time',()=>{
 test('camera follows selected dog at 30 cm',()=>{
   assert.deepEqual(dogCamera({x:20,y:30,heading:0},5,10),{x:15,y:30,z:20,yaw:Math.PI/2});
 });
+
+test('indoor departure stages both dogs apart at the entry and nearby',async()=>{
+  const {indoorDepartureTargets}=await import('./home_dog_journey.js');
+  const brain=makeDogBrain(model,model.furniture.map(f=>({...f})));
+  for(const point of [{x:910,y:602},{x:900,y:580},{x:930,y:620}]){
+    const targets=indoorDepartureTargets(point,homes,brain);
+    const ends=homes.map(d=>{
+      const target=targets.get(d.id);assert.ok(target,JSON.stringify(point));
+      assert.ok(target.x<=900);
+      const end=brain.findDogPath(d.id,target).at(-1);
+      assert.ok(end&&distance(end,target)<=25);return end;
+    });
+    assert.ok(distance(...ends)>=30,JSON.stringify(ends));
+  }
+});

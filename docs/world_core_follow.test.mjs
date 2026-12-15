@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createCoreNav,createLift} from './world_core_nav.js';
-import {createCoreFollowers,carryPassenger,coreCamera} from './world_core_follow.js';
+import {createCoreFollowers,carryPassenger,coreCamera,liftDogPassenger} from './world_core_follow.js';
 const c=JSON.parse(readFileSync(new URL('./model.json',import.meta.url))).buildingCore;
 function simulation(){
   const nav=createCoreNav(c),lift=createLift(c),dt=.05;
@@ -92,4 +92,21 @@ test('a narrow passage falls back to the recorded centerline',()=>{
   for(let i=0;i<100;i++){p={...p,z:p.z-5};f.update(p,.05,{},0);}
   assert.ok(f.dogs.every(d=>Math.abs(d.point.x)<=12));
   assert.ok(f.dogs[1].point.z>f.dogs[0].point.z+20);
+});
+
+test('lift dogs use cabin bounds and settle clear of the threshold',()=>{
+  const state={floor:3,height:0,open:1,entryOpen:true,lobbyOpen:true};
+  assert.equal(liftDogPassenger({x:984,z:87,y:0},c,0),true);
+  assert.equal(liftDogPassenger({x:984,z:87,y:-1020},c,0),false);
+  assert.equal(liftDogPassenger({x:1018,z:175,y:0},c,0),false);
+  const nav=createCoreNav(c);
+  const f=createCoreFollowers(nav,[{x:984,z:87,y:0},{x:1053,z:87,y:0}],c);
+  const p={x:1018,z:140,y:0};f.reset(p);
+  for(let i=0;i<100;i++)f.update(p,.05,state,0);
+  for(const d of f.dogs){
+    assert.ok(d.point.z<c.lift.z1-30,JSON.stringify(d));
+    assert.ok(d.point.x>c.lift.x0+13&&d.point.x<c.lift.x1-13);
+    assert.equal(d.point.y,state.height);
+  }
+  assert.ok(Math.hypot(f.dogs[0].point.x-f.dogs[1].point.x,f.dogs[0].point.z-f.dogs[1].point.z)>60);
 });

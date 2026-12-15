@@ -62,3 +62,21 @@ export function dogCamera(pose,cx,cy){
   if(!pose||![pose.x,pose.y,heading].every(Number.isFinite))return null;
   return {x:pose.x-cx,y:30,z:pose.y-cy,yaw:heading+Math.PI/2};
 }
+
+// Choose reachable indoor staging positions along the entry wall. Grid endpoints
+// can differ from requested points, so check their separation as well.
+export function indoorDepartureTargets(point,dogs,brain){
+  const targets=new Map(),ends=[];
+  for(let i=0;i<dogs.length;i++){
+    const dog=dogs[i],y=point.y+(i===0?-30:30),baseX=Math.min(900,point.x-10);
+    let chosen=null;
+    for(const offset of [0,-12,-24,-36,6]){
+      const target={x:Math.min(900,baseX+offset),y};
+      const route=brain?.findDogPath(dog.id,target),end=route?.at(-1);
+      if(!end||distance(end,target)>25||ends.some(p=>distance(p,end)<30))continue;
+      chosen=target;ends.push(end);break;
+    }
+    targets.set(dog.id,chosen);
+  }
+  return targets;
+}

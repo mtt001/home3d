@@ -1,4 +1,4 @@
-import { createHomeDogJourney, dogCamera } from './home_dog_journey.js';
+import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
 import { createInput } from './fpv_input.js';
 import { findPath } from './fpv_path.js';
@@ -50,7 +50,9 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     if (!active || enteringWorld || worldEntry.hidden || !onWorldEntry) return;
     enteringWorld=true;worldEntry.disabled=true;cancelButton.hidden=false;
     beginDogTravel(false);
-    journey.start((dog)=>({x:point.x+(dog.name==='瑪吉'?-35:35),y:point.y}));
+    const dogs=getFurniture().filter(f=>f.category==='dog'&&f.visible!==false);
+    const targets=indoorDepartureTargets(point,dogs,getDogBrain());
+    journey.start(dog=>targets.get(dog.id));
     events.setAvatarEnabled(true);
     // Enable the existing leash control so it binds to the live harness tips.
     const leashControl=host.querySelector('.fpv-events .leashes');
