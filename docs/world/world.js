@@ -2,6 +2,7 @@
 // up and south of model.worldOrigin. Anchor the tower to the mapped footprint.
 export const HOME_FOOTPRINT = '480862188';
 export const TOWER_CENTER = [10.21, 7.55]; // shared plan metres, tower outline
+import {retryAsync} from './fetch_retry.js';
 import {readWorldPreference,writeWorldPreference} from './home_overview.js';
 import {terrainPriority} from './world_loading.js';
 import {gridHeight} from '../walk3d/terrain_minimap.js';
@@ -229,7 +230,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     if(!saved)saved={max:controls.maxDistance,far:camera.far};
     loadingProgress(0);loading.hidden=false;
     try{
-      if(!pending)pending=prepare().catch(error=>{pending=null;throw error;});
+      if(!pending)pending=retryAsync(prepare).catch(error=>{pending=null;throw error;});
       await pending;
       if(!enabled)return;
       world.setEnabled(true);warming=true;

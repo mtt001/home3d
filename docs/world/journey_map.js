@@ -1,3 +1,4 @@
+import {fetchJson} from './fetch_retry.js';
 import {buildCorePlan} from '../world_core_nav.js';
 import {CORE} from '../building_core.js';
 import {gridHeight} from '../walk3d/terrain_minimap.js';
@@ -95,7 +96,7 @@ export function paintMinimapBackground(ctx,world,project,width,height,makeImage=
 }
 // Builds each key once and hands back the same canvas afterwards.
 function defaultWorldLoader(){
-  return fetch(new URL('../walk3d/world.json',import.meta.url)).then(r=>r.ok?r.json():null);
+  return fetchJson(new URL('../walk3d/world.json',import.meta.url)).catch(()=>null);
 }
 export function createBakeCache(){
   const store=new Map();

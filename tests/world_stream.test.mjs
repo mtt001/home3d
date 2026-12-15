@@ -77,7 +77,7 @@ test('startup fetches only the base and fetches individual tiles on demand',asyn
 });
 test('tile failure shares one full-world recovery and supports later tiles',async()=>{
   const calls=[];
-  const {world,loadTile}=await loadStreamWorld({fetchImpl:diskFetch(calls,u=>u.includes('/tile-'))});
+  const {world,loadTile}=await loadStreamWorld({retryDelays:[0,0,0],fetchImpl:diskFetch(calls,u=>u.includes('/tile-'))});
   const [a,b,c]=world.stream.tiles;
   const [one,two]=await Promise.all([loadTile(a.key),loadTile(b.key)]);
   assert.deepEqual(JSON.parse(JSON.stringify(one)),tiles.get(a.key).data);
@@ -87,12 +87,12 @@ test('tile failure shares one full-world recovery and supports later tiles',asyn
 });
 test('base failure uses legacy world and abort does not trigger recovery',async()=>{
   const calls=[];
-  const {world,loadTile}=await loadStreamWorld({fetchImpl:diskFetch(calls,u=>u.includes('base.json')),
+  const {world,loadTile}=await loadStreamWorld({retryDelays:[0,0,0],fetchImpl:diskFetch(calls,u=>u.includes('base.json')),
     fullLoader:async()=>original});
   assert.equal(world.stream.tiles.length,tiles.size);
   const controller=new AbortController();controller.abort();
   await assert.rejects(loadTile(world.stream.tiles[0].key,controller.signal),{name:'AbortError'});
-  assert.equal(calls.length,1);
+  assert.equal(calls.length,4); // base.json 503 retried 3 times, nothing after the abort
   const calls2=[];
   const stream=await loadStreamWorld({fetchImpl:diskFetch(calls2)});
   await assert.rejects(stream.loadTile(stream.world.stream.tiles[0].key,controller.signal),{name:'AbortError'});

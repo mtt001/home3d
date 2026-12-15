@@ -1,3 +1,4 @@
+import {fetchJson} from './fetch_retry.js';
 import {dogAttention,nearbyDogWalker} from './journey_behavior.js';
 import {installJourneyTouch} from './journey_touch.js';
 import {createJourneyZoom} from './journey_zoom.js';
@@ -179,7 +180,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   start.disabled=true;
   function loadRoutes(){
     if(routesLoading)return routesLoading;
-    routesLoading=fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
+    routesLoading=fetchJson('./walk3d/world.json').then(w=>{
     sourceWorld=w;
     world.setMobilitySignals(w.details?.points??[]);
     landmarks=createLandmarkHints(landmarkSites(w));

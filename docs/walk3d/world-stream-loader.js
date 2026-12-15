@@ -1,4 +1,5 @@
 import {loadWorld} from './outdoor-world-loader.js';
+import {fetchWithRetry,RETRY_DELAYS} from '../world/fetch_retry.js';
 import {partitionWorld,globalWorld,STREAM_VERSION,TILE_SIZE} from './world-stream-format.js';
 
 function validateBase(base){
@@ -24,7 +25,10 @@ function validateTile(data){
 
 // The original world is requested only if the index or a tile cannot be read.
 export async function loadStreamWorld({baseUrl='./stream250/base.json',worldUrl='./world.json',
-  fetchImpl=globalThis.fetch,fullLoader=loadWorld}={}){
+  fetchImpl=globalThis.fetch,fullLoader=loadWorld,retryDelays=RETRY_DELAYS}={}){
+  const rawFetch=fetchImpl;
+  fetchImpl=(url,init)=>fetchWithRetry(url,init,{fetchImpl:rawFetch,delays:retryDelays});
+  // fullLoader keeps the raw fetch: its own range/fallback logic handles failures.
   let base,legacyTiles=null,recovery=null;
   function partition(world){
     return partitionWorld(world);
@@ -34,7 +38,7 @@ export async function loadStreamWorld({baseUrl='./stream250/base.json',worldUrl=
     if(!response.ok)throw Error('Stream index unavailable');
     base=await response.json();validateBase(base);
   }catch(error){
-    const full=await fullLoader(worldUrl,fetchImpl);
+    const full=await fullLoader(worldUrl,rawFetch);
     legacyTiles=partition(full);
     base=globalWorld(full);
     base.stream={version:STREAM_VERSION,size:TILE_SIZE,tiles:[...legacyTiles.values()]
