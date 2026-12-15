@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {streetscape} from './streetscape.js';
 import {buildPavement} from './pedestrian.js';
+import {mountTrailMap} from './terrain_minimap.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as outdoor from './outdoor.js';
@@ -508,22 +509,7 @@ const leashes=dogs.map(()=>{
   scene.add(line);return line;
 });
 
-const mini=$('mini'),mg=mini.getContext('2d');
-mini.width=360;mini.height=360;
-const mx=x=>10+(x-x0)*340/sx,mz=z=>10+(z-z0)*340/sz;
-const baseMap=document.createElement('canvas');
-baseMap.width=baseMap.height=360;
-function drawMap(){
-  const c=baseMap.getContext('2d');
-  c.fillStyle='#f8faf1';c.fillRect(0,0,360,360);
-  function path(p){
-    c.beginPath();
-    p.forEach(([x,z],i)=>i?c.lineTo(mx(x),mz(z)):c.moveTo(mx(x),mz(z)));
-  }
-  for(const o of W.water){path(o.p);c.fillStyle='#75bccb';c.fill();}
-  for(const o of W.roads){path(o.p);c.strokeStyle='#ccd3c8';c.lineWidth=o.w/4;c.stroke();}
-  path(routes[R].rt.p);c.lineWidth=6;c.strokeStyle=routes[R].rt.color;c.stroke();
-}
+const updateTrailMap=mountTrailMap(W);
 // Contact shadows ground the figures without a second shadow render pass.
 const shadowCanvas=document.createElement('canvas');
 shadowCanvas.width=shadowCanvas.height=64;
@@ -548,7 +534,6 @@ function select(i){
   routes.forEach((rt,k)=>rt.line.visible=k===i);
   routes.forEach((rt,k)=>{if(k!==i)rt.clearChunks();});
   $('seek').style.accentColor=routes[i].rt.color;
-  drawMap();
 }
 buttons.forEach((b,i)=>b.onclick=()=>select(i));
 $('reset').onclick=()=>select(R);
@@ -747,8 +732,7 @@ function loop(){
     }
   }
   $('seek').value=Math.round(10000*done/rt.len);
-  mg.drawImage(baseMap,0,0);mg.beginPath();mg.arc(mx(p.x),mz(p.z),10,0,7);
-  mg.fillStyle='#153c35';mg.fill();mg.lineWidth=4;mg.strokeStyle='#fff';mg.stroke();
+  updateTrailMap({routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y});
   r.render(scene,cam);
   frames++;maxCalls=Math.max(maxCalls,r.info.render.calls);
   const now=performance.now();
