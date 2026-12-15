@@ -4,9 +4,10 @@ import {buildPavement} from './pedestrian.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as outdoor from './outdoor.js';
+import {loadWorld} from './outdoor-world-loader.js';
 
 const params=new URLSearchParams(location.search),core=params.get('from')==='core';
-const W=await (await fetch('world.json')).json();
+const W=await loadWorld();
 const $=id=>document.getElementById(id), V=T.Vector3, clamp=T.MathUtils.clamp;
 const r=new T.WebGLRenderer({antialias:true});
 r.setPixelRatio(Math.min(devicePixelRatio,1.5));
