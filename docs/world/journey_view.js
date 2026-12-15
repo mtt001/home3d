@@ -228,30 +228,55 @@ export function pullFromSolids(view,margin=8,keep=170,swing=true){
   return {target:t,camera:best.camera};
 }
 const MIN_DISTANCE=190,CAMERA_RISE=95;
-export function courtyardCamera(position,trail,accept=null){
+// `memory` (optional, an object the caller keeps): hysteresis for the wall-side choice. The candidate list is ordered by the
+// direction behind the owner, which swings with every corner of the path; next to a wall two sides alternate and the lens
+// flipped between them within a few frames. The side that was used a moment ago stays while it is still valid and not
+// turned away from the owner's back (HOLD_TURN); a new side is taken only when the old one is blocked.
+export const HOLD_TURN=2.9,MEMORY_REACH=150;
+export function courtyardCamera(position,trail,accept=null,memory=null){
   const [x,y,z]=position,target=[x,y+95,z];
   let bx=trail?trail[0]-x:0,bz=trail?trail[2]-z:0;
   const bl=Math.hypot(bx,bz);
   if(bl<1e-6){bx=1;bz=0;}else{bx/=bl;bz/=bl;}
   const turn=(a)=>[bx*Math.cos(a)-bz*Math.sin(a),bx*Math.sin(a)+bz*Math.cos(a)];
+  const place=(ux,uz,distance)=>{
+    const desired=[x+ux*distance,y+95+CAMERA_RISE+distance*.06,z+uz*distance];
+    const hit=firstHit(target,desired,14);
+    const fraction=hit<1?hit-14/distance:1;
+    if(fraction*distance<MIN_DISTANCE)return null;
+    const camera=desired.map((v,i)=>target[i]+(v-target[i])*Math.min(1,fraction));
+    if(solidAt(camera,6)||(accept&&!accept(camera)))return null;
+    return {camera,fraction,d:fraction*distance};
+  };
+  if(memory&&memory.pos&&Math.hypot(memory.pos[0]-x,memory.pos[2]-z)<MEMORY_REACH){
+    const back=Math.atan2(bz,bx);let off=memory.a-back;off-=2*Math.PI*Math.round(off/(2*Math.PI));
+    if(Math.abs(off)<=HOLD_TURN){
+      // The remembered side first, then the nearest sides on either hand (a small orbit round the owner, not a jump to the other
+      // side of the room).
+      for(const d of [0,.15,-.15,.3,-.3,.45,-.45,.6,-.6,.8,-.8,1,-1]){
+        const a=memory.a+d;let o2=a-back;o2-=2*Math.PI*Math.round(o2/(2*Math.PI));
+        if(Math.abs(o2)>HOLD_TURN)continue;
+        const r=place(Math.cos(a),Math.sin(a),memory.distance);
+        if(r){memory.pos=[x,y,z];memory.a=a;return {camera:r.camera,target};}
+      }
+    }
+  }
   // [angle from straight behind, distance]
   const tries=[[0,330],[.5,330],[-.5,330],[1,300],[-1,300],[1.57,280],[-1.57,280],[2.6,300],[-2.6,300],[Math.PI,300]];
   let best=null;
   for(const [angle,distance] of tries){
     const [ux,uz]=turn(angle);
-    const desired=[x+ux*distance,y+95+CAMERA_RISE+distance*.06,z+uz*distance];
-    const hit=firstHit(target,desired,14);
-    const fraction=hit<1?hit-14/distance:1;
-    if(fraction*distance<MIN_DISTANCE)continue;
-    const camera=desired.map((v,i)=>target[i]+(v-target[i])*Math.min(1,fraction));
-    if(solidAt(camera,6)||(accept&&!accept(camera)))continue;
-    if(fraction>=1)return {camera,target};
-    if(!best||fraction*distance>best.d)best={camera,d:fraction*distance};
+    const r=place(ux,uz,distance);
+    if(!r)continue;
+    if(r.fraction>=1){if(memory){memory.pos=[x,y,z];memory.a=Math.atan2(uz,ux);memory.distance=distance;}return {camera:r.camera,target};}
+    if(!best||r.d>best.d)best={camera:r.camera,d:r.d,ux,uz,distance};
   }
-  if(best)return {camera:best.camera,target};
+  if(best){if(memory){memory.pos=[x,y,z];memory.a=Math.atan2(best.uz,best.ux);memory.distance=best.distance;}return {camera:best.camera,target};}
+  if(memory)memory.pos=null;
   // Fully boxed in: stand just behind the owner, never overhead.
   return {camera:[x+bx*MIN_DISTANCE,y+95+CAMERA_RISE,z+bz*MIN_DISTANCE],target};
 }
+export const HOME_MEMORY={pos:null,a:0,distance:330};
 const HOME_TYPES=['indoor-walk','leash-attach','leash-release','entry-open','entry-close'];
 export function journeyCamera(position,heading,mode,type,trailPosition,signalPosition,homeward=false){
   const [x,y,z]=position,dx=Math.cos(heading),dz=Math.sin(heading);
@@ -310,7 +335,7 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
   // Inside the 4C unit: stand behind the owner, inside the flat, pulled in along the ray or swung
   // round the owner when an interior wall is in the way (the walls are registered solids).
   if(y===0&&x<945&&HOME_TYPES.includes(type))
-    return courtyardCamera(position,[x-dx*100,y,z-dz*100],c=>c[0]>25&&c[0]<935&&c[2]>15&&c[2]<675);
+    return courtyardCamera(position,[x-dx*100,y,z-dz*100],c=>c[0]>25&&c[0]<935&&c[2]>15&&c[2]<675,homeward?HOME_MEMORY:null);
   let cx=x-dx*360,cz=z-dz*360;
   return {camera:[cx,y+250,cz],target};
 }

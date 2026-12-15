@@ -539,10 +539,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(mode.value==='follow'&&viewMode==='indoor'&&s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     // Real lens and window aspect: stand back far enough for the head and a dog, stay clear of the walls.
     const lens={aspect:camera.aspect||1,fov:camera.fov};
-    if(mode.value==='follow'&&viewMode==='indoor')view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView});
+    if(mode.value==='follow'&&viewMode==='indoor')view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView,homeward:!!s.homeward});
     const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView,lobby:lens.aspect>=.7});
     if(mode.value==='follow'&&viewMode==='indoor'){
-      const v=settleView(eased,partyPositions,{...lens,cabin:cabinView,desired:view,type:s.type});eased.camera=v.camera;eased.target=v.target;
+      const v=settleView(eased,partyPositions,{...lens,cabin:cabinView,desired:view,type:s.type,homeward:!!s.homeward});eased.camera=v.camera;eased.target=v.target;
       // In the 玄關 the clear-sight camera may move a long way between two frames: glide in story time (any speed), snap on seek.
       const jdt=s.time-foyerTime,snap=seekView||foyerSegment!==s.segment||jdt<0;
       eased.camera=glideFoyerCamera(foyerGlide,eased.camera,jdt,{snap,engaged:inFoyer(s.position),owner:s.position,target:eased.target,fov:lens.fov,aspect:lens.aspect});

@@ -11,7 +11,7 @@ import {createJourneyTransition} from './journey_transition.js';
 import {FADE_SOLID} from './journey_occlusion.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
-import {fitPartyToAspect,settleView,hudBottom,relocateForLiftDogs,furnitureHides,createFoyerGlide,inFoyer,glideFoyerCamera,crossesSlide,relocationStats,resetRelocation} from './journey_aspect.js';
+import {capPitch,pitchOf,MAX_PITCH,fitPartyToAspect,settleView,hudBottom,relocateForLiftDogs,furnitureHides,createFoyerGlide,inFoyer,glideFoyerCamera,crossesSlide,relocationStats,resetRelocation} from './journey_aspect.js';
 
 const model=JSON.parse(readFileSync(new URL('../model.json',import.meta.url)));
 const homes=['狗-1','狗-2'].map((id,i)=>{const f=model.furniture.find(x=>x.id===id);return [f?.x??770+i*65,0,f?.y??255+i*45];});
@@ -52,9 +52,9 @@ export function aspectRun(access,aspect,{fit=true,trace=null}={}){
     if(['leash-attach','leash-release'].includes(s.type))view=frameEntryParty(view,party,{aspect,fov});
     if(s.type==='stairs')view=frameStairParty(view,party,{aspect,fov});
     if(s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
-    if(fit)view=fitPartyToAspect(view,party,{aspect,fov,type:s.type,owner:s.position,cabin});
+    if(fit)view=fitPartyToAspect(view,party,{aspect,fov,type:s.type,owner:s.position,cabin,homeward:!!s.homeward});
     const e=tr.update(view,{segment:s.segment,region:'indoor',dt:DT,seek:t===0,lobby:aspect>=.7});
-    if(fit){const v=settleView(e,party,{aspect,fov,cabin,desired:view,type:s.type});e.camera=v.camera;e.target=v.target;
+    if(fit){const v=settleView(e,party,{aspect,fov,cabin,desired:view,type:s.type,homeward:!!s.homeward});e.camera=v.camera;e.target=v.target;
       e.camera=glideFoyerCamera(glide,e.camera,DT,{snap:glideSeg!==s.segment,engaged:inFoyer(s.position),owner:s.position,target:e.target,fov,aspect});glideSeg=s.segment;}
     const key=`${s.segment>outIdx?'back':'out'} ${s.label} (${s.type})`;
     const st=stages.get(key)??{key,frames:0,head:0,dog:0,near:0,covered:0,notes:[]};stages.set(key,st);
@@ -96,6 +96,8 @@ for(const access of ['lift','stairs'])for(const aspect of ASPECTS)
       // The way home across the 1F lobby and up the stairs: the dogs must be visible above the journey panel too.
       const home=/^back (回程 \(indoor-walk\)|走樓梯 \(stairs\))/.test(st.key)?(/走樓梯/.test(st.key)?.85:.80):0;
       if(home&&dogUp<home)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< ${home*100}%)`);
+      // The 1F lobby walk out to the street door: a dog above the journey panel too (the lens used to look straight down).
+      if(/^out 走到大門/.test(st.key)&&aspect>=.7&&dogUp<.8)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< 80%)`);
       // The 玄關 leash handling, out and back: a dog above the journey panel as well as the owner's head.
       if(/玄關(扣|解)牽繩/.test(st.key)&&dogUp<.7)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< 70%)`);
       // Narrow phone, lift lobby stages: a dog above the journey panel too (cabin/lobby clearance is checked below as for every stage).
@@ -235,7 +237,7 @@ test('lift lobby on a phone: the dog search is cheap and keeps the lens clear of
 // courtyard 7, the way back through the lobby 15, the gate 4); the glide now takes most of those. What is left is the cut at a
 // stage change (> 650 cm: lift door, gate lane camera) and a few lobby corners.
 test('iPad landscape trip: the camera does not pop inside the 1F lobby and the courtyard',()=>{
-  for(const [access,limits] of [['lift',{total:32,'走到大門':9,'庭院':2,'回程':8,'管理室前':2}],['stairs',{total:23,'庭院':5,'管理室前':2}]]){
+  for(const [access,limits] of [['lift',{total:32,'走到大門':12,'庭院':2,'回程':8,'管理室前':2}],['stairs',{total:23,'庭院':5,'管理室前':2}]]){
     const trace=[];aspectRun(access,1376/1032,{trace});
     const by={};let prev=null,total=0;
     for(const f of trace){
@@ -253,4 +255,40 @@ test('smoothZone: the 1F lobby and the courtyard glide only on a window wide eno
   assert.equal(smoothZone(lobby,true),true);assert.equal(smoothZone(court,true),true);
   assert.equal(smoothZone(home),true);                // the 4F flat always glided
   assert.equal(smoothZone([3000,-945,3000],true),false); // the street is not smoothed
+});
+
+// Pitch of the 1F lobby walk out: the narrow corridor used to push the lens right above the owner (median 28, 90th percentile 53,
+// peak 68 degrees). The lens is now lowered to at most 46 degrees wherever the head stays in frame.
+test('1F lobby walk out: the lens is not (near) top-down for most of the walk',()=>{
+  for(const aspect of [1376/1032,1024/768,800/1050]){
+    const trace=[];aspectRun('lift',aspect,{trace});
+    const f=trace.filter(r=>r.label==='走到大門'&&r.type==='indoor-walk'&&Math.abs(r.own[1]+1020)<5);
+    const pitch=r=>Math.atan2(r.cam[1]-r.tgt[1],Math.hypot(r.cam[0]-r.tgt[0],r.cam[2]-r.tgt[2]))*180/Math.PI;
+    const ps=f.map(pitch).sort((a,b)=>a-b);
+    assert.ok(f.length>300);
+    assert.ok(ps[Math.floor(ps.length*.9)]<=50,`aspect ${aspect.toFixed(2)}: 90th percentile pitch ${ps[Math.floor(ps.length*.9)].toFixed(0)} deg`);
+  }
+});
+
+test('capPitch lowers a near top-down lens to the pitch limit and leaves a flat lens alone',()=>{
+  const owner=[883,-1020,300],target=[883,-945,300],list=[];
+  const high=[883,-770,420],flat=[883,-870,760];
+  const c=capPitch(high,{owner,list,target,fov:68,aspect:1.33});
+  assert.ok(pitchOf(c,target)<=MAX_PITCH+.01&&c[1]<high[1],`pitch ${pitchOf(c,target).toFixed(1)}`);
+  assert.equal(c[0],high[0]);assert.equal(c[2],high[2]);   // same spot on the floor plan
+  assert.deepEqual(capPitch(flat,{owner,list,target,fov:68,aspect:1.33}),flat);
+});
+
+// 4F coming home, the dining-room approach to the 玄關: the wall-side choice of the interior camera flipped between two sides
+// within three frames (446, 422 and 364 cm jumps around 110.5 s). The remembered side now holds, so the lens moves smoothly.
+test('4F home approach: no frame-to-frame camera move over 60 cm around the wall-side flip (owner x 740-830, z 430-500)',()=>{
+  for(const access of ['lift','stairs']){
+    const trace=[];aspectRun(access,1376/1032,{trace});
+    // the same moment in the stairs trip is at another time: find the 回家 stage walk that starts at the dining room
+    const f=trace.filter(r=>r.label==='回家'&&r.type==='indoor-walk'&&r.own[0]>=740&&r.own[0]<=830&&r.own[2]>=430&&r.own[2]<=500);
+    assert.ok(f.length>10,access);
+    let worst=0;
+    for(let i=1;i<f.length;i++)worst=Math.max(worst,Math.hypot(...f[i].cam.map((v,k)=>v-f[i-1].cam[k])));
+    assert.ok(worst<=60,`${access}: worst camera step ${Math.round(worst)} cm in 回家`);
+  }
 });

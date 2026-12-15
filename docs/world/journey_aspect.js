@@ -141,6 +141,25 @@ export function relocateForLiftDogs(camera,{owner,list,target,fov,aspect,dogs=[]
   return camera;
 }
 
+// The 1F lobby walk: the corridor is narrow, so a lens that has to stay clear of the walls ends up close to the owner and high,
+// and the picture looks straight down on the head. Lower the lens (same spot on the floor plan, so nothing new can be in the
+// way) until the pitch is at most MAX_PITCH degrees; no search, so the lens moves continuously with the stage camera.
+export const MAX_PITCH=46,MIN_LENS=140;
+export const inLobbyWalk=(owner,type)=>type==='indoor-walk'&&Math.abs(owner[1]+1020)<5&&owner[0]>800&&owner[0]<1345&&owner[2]>-420&&owner[2]<740;
+export const pitchOf=(c,t)=>Math.atan2(c[1]-t[1],Math.hypot(c[0]-t[0],c[2]-t[2]))*180/Math.PI;
+export function capPitch(camera,{owner,list,target,fov=68,aspect=1}){
+  if(pitchOf(camera,target)<=MAX_PITCH)return camera;
+  const h=Math.hypot(camera[0]-target[0],camera[2]-target[2]);
+  const y=Math.max(owner[1]+MIN_LENS,target[1]+Math.tan(MAX_PITCH*Math.PI/180)*h);
+  if(y>=camera[1])return camera;
+  const c=[camera[0],y,camera[2]],head=[owner[0],owner[1]+HEAD,owner[2]];
+  if(solidAt(c,0,list)||list.some(s=>!fades(s.name)&&firstHit(c,head,6,[s])<1))return camera;
+  // The lowered lens must still hold the head in frame (with the stage aim or a higher one).
+  const hud=hudBottom(aspect);
+  if(![target,...[110,90,75].map(dy=>[owner[0],owner[1]+dy,owner[2]])].some(a=>onScreen(c,a,head,{fov,aspect,margin:.92,hud})))return camera;
+  return c;
+}
+
 // Push a camera out of the CLEARANCE shell of every solid (nearest first, a few passes).
 export function pushClear(camera,list,margin=CLEARANCE){
   const c=camera.slice();
@@ -168,7 +187,7 @@ export function pushClear(camera,list,margin=CLEARANCE){
   return c;
 }
 
-export function fitPartyToAspect(view,party,{aspect=1,fov=68,type='',owner=party?.[0],cabin=false}={}){
+export function fitPartyToAspect(view,party,{aspect=1,fov=68,type='',owner=party?.[0],cabin=false,homeward=false}={}){
   if(!owner||!party)return view;
   const owned=camSolids([owner[0],owner[1]+75,owner[2]]);
   const head=[owner[0],owner[1]+HEAD,owner[2]];
@@ -177,6 +196,7 @@ export function fitPartyToAspect(view,party,{aspect=1,fov=68,type='',owner=party
   let base=pushClear(view.camera,list);
   base=relocateForFurniture(base,{owner,list,target:view.target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
   if(isLiftStage(type))base=relocateForLiftDogs(base,{owner,list,target:view.target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
+  if(!homeward&&inLobbyWalk(owner,type))base=capPitch(base,{owner,list,target:view.target,fov,aspect});
   const dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]);
   // The journey panel hides the bottom of the window: the head must be above it, a dog only inside the window.
   const inFrame=(camera,p,hud=0)=>onScreen(camera,view.target,p,{fov,aspect,margin:.92,hud});
@@ -221,12 +241,13 @@ export function crossesSlide(eased,desired,doors=SLIDING_DOORS){
     return (within(eased)||within(desired))&&(eased[2]-plane)*(desired[2]-plane)<0&&Math.abs(eased[2]-desired[2])<450;
   });
 }
-export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null,type=''}={}){
+export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null,type='',homeward=false}={}){
   const owner=party[0],head=[owner[0],owner[1]+HEAD,owner[2]];
   const list=camSolids([owner[0],owner[1]+75,owner[2]]).filter(s=>!(cabin&&/^car /.test(s.name))&&!solidAt(head,2,[s]));
   let camera=pushClear(crossesSlide(view.camera,desired?.camera)?desired.camera:view.camera,list),target=view.target;
   camera=relocateForFurniture(camera,{owner,list,target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
   if(isLiftStage(type))camera=relocateForLiftDogs(camera,{owner,list,target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
+  if(!homeward&&inLobbyWalk(owner,type))camera=capPitch(camera,{owner,list,target,fov,aspect});
   const hidden=c=>list.some(s=>!fades(s.name)&&firstHit(c,head,6,[s])<1)||furnitureHides(c,owner);
   if(hidden(camera)){
     // A wall slipped between lens and head while the camera was gliding: slide the lens towards the head until it is clear.
