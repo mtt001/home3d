@@ -64,6 +64,16 @@ function makeTrees(context,tile,points) {
   // Three.js LOD measures distance in scene units, including the root scale.
   lod.addLevel(near,0);
   lod.addLevel(far,180*(context.sceneUnitsPerMeter??100),.1);
+  // World.stats traverses meshes without checking ancestor visibility.
+  // Mirror the selected level on its meshes after Three.js updates the LOD.
+  function syncVisibility() {
+    for(const {object} of lod.levels)
+      object.traverse(mesh=>{if(mesh.isMesh)mesh.visible=object.visible;});
+  }
+  const update=lod.update;
+  lod.update=function(camera){update.call(this,camera);syncVisibility();};
+  far.visible=false;
+  syncVisibility();
   lod.userData.treeResources=r;
   return lod;
 }

@@ -179,18 +179,6 @@ function floorAt(x,z){
   }
   return Math.max(y,pavement(x,z)+.009);
 }
-// One repeating window bay per floor. Separate roof batch keeps the texture off caps.
-const cv=document.createElement('canvas');
-cv.width=cv.height=128;
-const ctx=cv.getContext('2d');
-for(const [c,x,y,w,d] of [
-  ['#fff',0,0,128,128],['#ceccca',0,120,128,8],['#777879',23,24,82,66],
-  ['#557384',27,29,74,58],['#93adba',27,29,74,15],['#ece9de',62,28,4,59],
-  ['#ddd9cf',20,87,88,7],['#a9a6a1',20,94,88,3]
-]){ctx.fillStyle=c;ctx.fillRect(x,y,w,d);}
-const facade=new T.CanvasTexture(cv);
-facade.colorSpace=T.SRGBColorSpace;
-facade.wrapS=facade.wrapT=T.RepeatWrapping;
 const facade=createFacade(T);
 const buildBuildings=createBuildingBuilder(T,ground,facade);
 
