@@ -33,3 +33,8 @@ test('both dogs follow the same trail at distinct leash distances',()=>{
  assert.notDeepEqual(a,b);
  assert.ok(Math.hypot(...a.map((v,i)=>v-j.sample().position[i]))<=55.001);
 });
+test('journey starts and ends in the living room',()=>{
+ const j=make('lift');
+ assert.deepEqual(j.segments[0].points[0],[800,0,220]);
+ assert.deepEqual(j.segments.at(-1).points.at(-1),[800,0,220]);
+});

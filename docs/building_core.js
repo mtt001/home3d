@@ -130,6 +130,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   const lobbyLeaf=new T.Mesh(new T.BoxGeometry(140,230,4),materials.door);
   lobbyLeaf.position.set(70,115,0);lobbyPivot.add(lobbyLeaf);
   root.userData.setLobbyOpen=amount=>{lobbyPivot.rotation.y=Math.PI/2*amount;};
+  root.userData.setLobbyOpen(1);
   const gate=new T.Group();gate.name='庭院大門';root.add(gate);
   const gateMat=materials.rail;
   const leaves=[];

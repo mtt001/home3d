@@ -23,7 +23,7 @@ export function createJourney({route,access='lift',toScene,ground,handlers={}}){
     }
     path('stairs',reverse?pts.reverse():pts);
   }
-  path('indoor-walk',[P(600,0,650),door]);
+  path('indoor-walk',[P(800,0,220),P(820,0,480),door]);
   path('door',[door,door],1.5);
   path('indoor-walk',[door,P(1000,0,602)]);
   if(access==='lift'){
@@ -48,7 +48,7 @@ export function createJourney({route,access='lift',toScene,ground,handlers={}}){
   stairs();
   path('indoor-walk',[P(1000,0,212),P(1000,0,602),door]);
   path('door',[door,door],1.5);
-  path('indoor-walk',[door,P(600,0,650)]);
+  path('indoor-walk',[door,P(820,0,480),P(800,0,220)]);
   let total=0;
   for(const s of segments){s.start=total;total+=s.duration;}
   let time=0,playing=false,speed=1;

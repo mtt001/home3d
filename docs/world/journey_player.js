@@ -24,7 +24,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   function stopJourney(){
     active=false;hud.hidden=true;map.show(false);controls.enabled=true;
     if(party)party.visible=false;
-    leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(0);core?.userData.setLiftState({height:0,floor:3,open:0,moving:false});
+    leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:0,floor:3,open:0,moving:false});
     core?.userData.setGateOpen(1);
     if(previous){camera.position.copy(previous.p);controls.target.copy(previous.t);controls.update();}
   }
