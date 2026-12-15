@@ -14,3 +14,8 @@ test('fog restoration leaves a replacement owned by another layer alone',()=>{
  const empty={fog:null},restoreEmpty=captureJourneyFog(empty);
  empty.fog={color:color(3)};restoreEmpty();assert.equal(empty.fog.color.n,3);
 });
+test('journey player parses before browser initialization',async()=>{
+ const {execFileSync}=await import('node:child_process');
+ const {fileURLToPath}=await import('node:url');
+ execFileSync(process.execPath,['--check',fileURLToPath(new URL('./journey_player.js',import.meta.url))]);
+});

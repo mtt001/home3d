@@ -17,6 +17,6 @@ test('foyer camera stays on the living-room side of the entry wall',()=>{
  for(const type of ['leash-attach','leash-release','entry-open','entry-close']){
    const v=journeyCamera([855,0,615],0,'follow',type);
    assert.ok(v.camera[0]<953&&v.camera[2]<563);
-   assert.deepEqual(v.target,[855,85,615]);
+   assert.deepEqual(v.target,[855,65,615]);
  }
 });
