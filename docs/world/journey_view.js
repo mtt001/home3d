@@ -10,6 +10,10 @@ export function journeyCamera(position,heading,mode,type,trailPosition){
   if(mode==='wide')return {camera:[x-dx*3000,y+4000,z-dz*3000],target};
   if(inJourneyCabin(position,type))
     return {camera:[1300,y+195,337],target:[1180,y+135,291]};
+  // Look in from the lane while crossing the gate. Keep the camera outside
+  // the piers and the swinging leaves throughout the crossing.
+  if(y<=-1000&&y>=-1100&&x>=-500&&x<=150&&z>=-1250&&z<=-950)
+    return {camera:[-480,y+220,-1000],target:[x*.7,y+95,z]};
   if(type==='stairs'&&trailPosition){
     const [tx,ty,tz]=trailPosition;
     return {camera:[tx,ty+180,tz],target:[x,y+95,z]};
