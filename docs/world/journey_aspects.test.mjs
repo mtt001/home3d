@@ -94,6 +94,8 @@ for(const access of ['lift','stairs'])for(const aspect of ASPECTS)
       // The way home across the 1F lobby and up the stairs: the dogs must be visible above the journey panel too.
       const home=/^back (回程 \(indoor-walk\)|走樓梯 \(stairs\))/.test(st.key)?(/走樓梯/.test(st.key)?.85:.80):0;
       if(home&&dogUp<home)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< ${home*100}%)`);
+      // The 玄關 leash handling, out and back: a dog above the journey panel as well as the owner's head.
+      if(/玄關(扣|解)牽繩/.test(st.key)&&dogUp<.7)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< 70%)`);
       if(dog<floor)bad.push(`${st.key}: dog on screen only ${Math.round(dog*100)}% (< ${floor*100}%)`);
       // The 鞋櫃/收納箱/鐵力士架 of the 玄關 never hide the owner (beyond a few frames of the glide between two cameras).
       if((st.cross??0)>0)bad.push(`${st.key}: the lens crosses a sliding door in ${st.cross} frames ${st.notes.join(' ; ')}`);

@@ -30,6 +30,18 @@ export function onScreen(camera,target,p,{fov=68,aspect=1,margin=1,hud=0}={}){
   return Math.abs((d[0]*r[0]+d[1]*r[1]+d[2]*r[2])/(depth*tan*aspect))<=margin&&((d[0]*u[0]+d[1]*u[1]+d[2]*u[2])/(depth*tan))<=margin&&-((d[0]*u[0]+d[1]*u[1]+d[2]*u[2])/(depth*tan))<=margin-2*hud*margin;
 }
 
+// The aim (the stage target first, then lower/higher points over the owner) from which the head and a dog are both above the
+// journey panel. null when no aim shows both.
+const AIMS=[110,90,75,60,40,25,0];
+export function aimShowingParty(camera,target,owner,dogs,{fov,aspect,margin=.92}){
+  const head=[owner[0],owner[1]+HEAD,owner[2]],hud=hudBottom(aspect);
+  const aims=[target,...AIMS.map(dy=>[owner[0],owner[1]+dy,owner[2]])].filter(Boolean);
+  for(const aim of aims){
+    if(!onScreen(camera,aim,head,{fov,aspect,margin,hud}))continue;
+    if(!dogs.length||dogs.some(d=>onScreen(camera,aim,d,{fov,aspect,margin,hud})))return aim;
+  }
+  return null;
+}
 // Furniture between the lens and the owner's head or chest (the 鞋櫃, 白色收納箱 and 鐵力士架 of the 玄關). The runtime fade
 // takes a moment (it samples every 80 ms of real time, and at 20x a whole stage lasts a tenth of a second) and a faded cabinet
 // is still a grey ghost in front of the owner, so the framing keeps a clear line instead of relying on it.
@@ -55,14 +67,19 @@ const OFFSETS=(()=>{
 })();
 // Standing furniture of the whole flat a lens must keep clear of (a camera 15 cm from the 內建櫃 films a wall of lattice).
 const clearOfFurniture=c=>CAMERA_FURNITURE.every(b=>boxDistance(c,b)>=FURNITURE_CLEARANCE);
-let lastPick=null,searchStats={calls:0,scans:0,reused:0};
+let lastPick=null,failKey='',searchStats={calls:0,scans:0,reused:0};
 export const relocationStats=()=>searchStats;
 export function resetRelocation(){lastPick=null;}
 export function relocateForFurniture(camera,{owner,list,target,fov,aspect,boxes=FOYER_FURNITURE,dogs=[]}){
   searchStats.calls++;
   // Act a little before the cabinet edge really crosses the line (margin), so the move is a glide and not a cut.
-  if(!furnitureHides(camera,owner,boxes,LEAD_MARGIN)){lastPick=null;return camera;}
   const head=[owner[0],owner[1]+HEAD,owner[2]],hud=hudBottom(aspect),t=[owner[0],owner[1]+75,owner[2]];
+  // Also act when the lens cannot see a dog above the journey panel (a camera standing behind the dogs looks past them).
+  const dogOff=dogs.length>0&&inEntryZone(owner)&&!aimShowingParty(camera,target,owner,dogs,{fov,aspect});
+  if(!dogOff&&!furnitureHides(camera,owner,boxes,LEAD_MARGIN)){lastPick=null;failKey='';return camera;}
+  // A search that found nothing is not repeated for the same frame state (the next frame looks the same).
+  const key=[...owner,...camera,...dogs.flat()].map(v=>Math.round(v/8)).join();
+  if(key===failKey)return camera;
   const good=(c,margin,needDog)=>{
     const d=Math.hypot(c[0]-owner[0],c[2]-owner[2]);
     // Inside the flat (west of the front wall) and at a sensible distance and height.
@@ -73,16 +90,17 @@ export function relocateForFurniture(camera,{owner,list,target,fov,aspect,boxes=
     // A fading wall may stand between: the owner is then only seen through the fade, so prefer a plainly clear line.
     if(list.some(s=>firstHit(c,head,6,[s])<1))return false;
     if(!onScreen(c,t,head,{fov,aspect,margin:.92,hud}))return false;
-    if(needDog&&!dogs.some(d=>onScreen(c,t,d,{fov,aspect,margin:.92,hud})))return false;
+    if(needDog&&!aimShowingParty(c,t,owner,dogs,{fov,aspect}))return false;
     return true;
   };
   // The previous pick, while it still sees the owner and is not far from the stage camera: no new search, and a steady lens.
-  if(lastPick&&Math.hypot(lastPick[0]-camera[0],lastPick[2]-camera[2])<420&&good(lastPick,3,false)){searchStats.reused++;return lastPick;}
+  if(lastPick&&Math.hypot(lastPick[0]-camera[0],lastPick[2]-camera[2])<420&&good(lastPick,3,dogs.length>0&&!dogOff)){searchStats.reused++;return lastPick;}
   searchStats.scans++;
   const cands=OFFSETS.map(o=>[camera[0]+o[0],Math.max(150,Math.min(262,camera[1]+o[1])),camera[2]+o[2]]);
   // Prefer a spot that also shows a dog above the journey panel, then any clear spot.
   const passes=dogs.length?[[LEAD_MARGIN,true],[3,true],[LEAD_MARGIN,false],[3,false]]:[[LEAD_MARGIN,false],[3,false]];
   for(const [margin,needDog] of passes)for(const c of cands)if(good(c,margin,needDog)){lastPick=c;return c;}
+  failKey=key;
   return camera;
 }
 
@@ -179,7 +197,10 @@ export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null}
     }
   }
   if(!onScreen(camera,target,head,{fov,aspect,margin:.97,hud:hudBottom(aspect)})){
-    for(const dy of [110,90,60,30,0,-40]){const aim=[owner[0],owner[1]+dy,owner[2]];
+    // Prefer an aim that keeps a dog above the panel as well as the head.
+    const dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]),both=inEntryZone(owner)?aimShowingParty(camera,null,owner,dogs,{fov,aspect,margin:.97}):null;
+    if(both)target=both;
+    else for(const dy of [110,90,60,30,0,-40]){const aim=[owner[0],owner[1]+dy,owner[2]];
       if(onScreen(camera,aim,head,{fov,aspect,margin:.97,hud:hudBottom(aspect)})){target=aim;break;}}
   }
   return {camera,target};
