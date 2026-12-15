@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {
-  SUMMIT,LOOKOUT,aitFootprint,landmarkFeatures,landmarksLayer,createLandmarkTreeFilter
+  SUMMIT,LOOKOUT,aitFootprint,landmarkFeatures,landmarksLayer,createLandmarkTreeFilter,frontageBays
 } from '../docs/world/layers/landmarks.js';
 import {parkFeatures} from '../docs/world/layers/park.js';
 import {World,createTransform,homeFootprint,distanceToRegion} from '../docs/world/world.js';
@@ -89,6 +89,24 @@ test('success street frontage follows existing footprint edges with sheltered ba
   assert.ok(features.every(f=>f.confidence==='推估'));
 });
 
+test('arcade bays follow local grades and Dahu has varied cleared seating and planting',()=>{
+  let stepped=false;
+  for(const f of byKind('frontage')){
+    const bays=frontageBays(f,ground);
+    assert.ok(bays.every(b=>b.y>b.base&&b.y-b.base<3));
+    assert.ok(bays.every((b,i)=>!i||Math.abs(b.l-bays[i-1].r)<1e-8));
+    if(bays.some((b,i)=>i&&Math.abs(b.y-bays[i-1].y)>.1))stepped=true;
+  }
+  assert.ok(stepped);
+  const curb=byKind('curb');
+  for(const style of ['bench','treePlanter','planter'])
+    assert.ok(curb.some(f=>f.style===style));
+  for(const f of curb){
+    assert.ok(minDist(f.p,routes)>=2.1);
+    if(f.style!=='smallPlanter')assert.ok(minDist(f.p,routes)>3);
+  }
+});
+
 test('registered layer filters shared stream trees without changing the source',async()=>{
   const tile={trees:[[...SUMMIT,0,1],[900,100,1,1]]};
   const c={data,loadTile:async()=>tile};
@@ -115,7 +133,9 @@ test('real Three geometry, spatial loading, LOD and disposal across three routes
     assert.ok(stats.calls<250);
     for(const [key,obj] of world.layers.get('landmarks').loaded){
       const tile=layer.region(context).find(t=>t.key===key);
-      assert.ok(distanceToRegion(x,z,tile.bounds)<=550);
+      assert.ok(distanceToRegion(x,z,tile.bounds)<=500);
+      const [l,t,r,b]=tile.bounds;
+      assert.ok(Math.hypot(r-l,b-t)<=100, 'batch extent must keep all geometry within 600 m');
       obj.traverse(mesh=>{
         if(!mesh.isMesh||seen.has(mesh))return;
         seen.add(mesh);totalMeshes++;

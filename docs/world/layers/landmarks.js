@@ -182,7 +182,13 @@ export function landmarkFeatures(data){
         if(nearest(p,roads.filter(s=>s.r!==road))?.d<5)continue;
         if(used.some(q=>dist(p,q)<7))continue;
         const a=path.at(d-.1),b=path.at(d+.1),angle=Math.atan2(b[0]-a[0],b[1]-a[1]);
-        add('curb',p,{angle,source:road.id,seed:hash(...p)});
+        const seed=hash(...p);
+        const room=!data.buildings.some(b=>touches(p,b.p,1.7))&&
+          !data.water.some(w=>touches(p,w.p,1.7))&&nearest(p,route2).d>3&&
+          !roads.some(s=>s.r!==road&&project(p,s.a,s.b).d<s.r.w/2+1.7);
+        if(nearest(p,route2).d<2.1)continue;
+        add('curb',p,{angle,side,source:road.id,seed,
+          style:room?(seed<.3?'bench':seed<.7?'treePlanter':'planter'):'smallPlanter'});
         used.push(p);
       }
     }
@@ -348,103 +354,162 @@ function distantPlant(b,f,ground){
 }
 function aitMass(b,f,ground){
   const poly=f.polygon;
-  // Match the existing building builder's base and roof height for
-  // building:504920548 (h=15, b=18.5). The surface is a thin facade skin.
+  // The existing mass supplies the roof and volume. All details are exterior
+  // skins or shallow projections from its mapped walls.
   const base=Math.min(18.5,...poly.map(p=>ground(...p)))-.3;
   const top=Math.max(18.5,...poly.map(p=>ground(...p)))+15;
-  for(const e of facadeEdges(poly)){
-    const point=(p,y)=>[p[0]+e.n[0]*.055,y,p[1]+e.n[1]*.055];
-    function panel(y,Y,col){b.quad(point(e.a,y),point(e.b,y),point(e.b,Y),point(e.a,Y),col);}
-    panel(base,top,0xc8c5b9);
-    for(let y=top-3;y>base+1;y-=3.2){
-      // Offset each trim face beyond the wall to avoid coplanar surfaces.
-      const p=(v,h)=>[v[0]+e.n[0]*.075,h,v[1]+e.n[1]*.075];
-      b.quad(p(e.a,y),p(e.b,y),p(e.b,y+.12),p(e.a,y+.12),0xa39f94);
+  for(const e of f.edges??facadeEdges(poly)){
+    const p=(t,y,v)=>[e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*v,y,
+      e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*v];
+    const face=(l,r,y,Y,v,col)=>b.quad(p(l,y,v),p(r,y,v),p(r,Y,v),p(l,Y,v),col);
+    const zinc=e.len<24;
+    face(0,1,base,top,.055,zinc?0x969e9e:0xc4bdad);
+    if(e.len<7)continue;
+    const margin=Math.min(.08,.65/e.len),count=Math.max(1,Math.round((e.len-2*margin*e.len)/2.8));
+    const step=(1-2*margin)/count;
+    for(let y=top-2.65;y>base+.8;y-=3.2){
+      const Y=y+1.65,l=margin,r=1-margin;
+      // Dark reveals frame the inset blue-grey glazing.
+      face(l,r,y-.08,Y+.08,.09,0x626e72);
+      for(let i=0;i<count;i++){
+        const L=l+i*step,R=L+step,trim=.07/e.len;
+        face(L+trim,R-trim,y+.06,Y-.06,.105,i%3===0?0x66818c:0x587681);
+        face(L+trim,R-trim,Y-.38,Y-.12,.11,0x8299a0);
+        const w=.075/e.len;
+        b.quad(p(L-w,y,.10),p(L,y,.26),p(L,Y,.26),p(L-w,Y,.10),0x969e99);
+        b.quad(p(L,y,.26),p(L+w,y,.10),p(L+w,Y,.10),p(L,Y,.26),0xb1b4a9);
+      }
+      // A shallow projecting shade gives long faces a readable horizontal edge.
+      if(e.len>18){
+        b.quad(p(l,Y+.1,.08),p(r,Y+.1,.08),p(r,Y+.04,.63),p(l,Y+.04,.63),0xb3b3a8);
+        b.quad(p(l,Y+.04,.63),p(r,Y+.04,.63),p(r,Y-.05,.63),p(l,Y-.05,.63),0x888f8b);
+        b.quad(p(l,Y-.05,.63),p(r,Y-.05,.63),p(r,Y-.05,.08),p(l,Y-.05,.08),0x777f7b);
+      }
+      face(0,1,y-.34,y-.24,.075,zinc?0x818d8e:0xa59d8d);
     }
   }
 }
+
+// Each bay has its own level floor, while the stone foundation reaches
+// below the terrain at both ends. Adjacent canopy and paving steps are capped.
+export function frontageBays(f,ground){
+  const u=[(f.b[0]-f.a[0])/f.len,(f.b[1]-f.a[1])/f.len];
+  const xy=(s,v)=>[f.a[0]+u[0]*s+f.n[0]*v,f.a[1]+u[1]*s+f.n[1]*v];
+  const count=Math.max(1,Math.round(f.len/4.4)),w=f.len/count;
+  return Array.from({length:count},(_,i)=>{
+    const l=i*w,r=(i+1)*w;
+    const samples=[l,(l+r)/2,r].flatMap(s=>[0,f.depth].map(v=>ground(...xy(s,v))));
+    return {l,r,y:Math.max(...samples)+.13,base:Math.min(...samples)-.22};
+  });
+}
 function frontage(b,f,ground){
-  const {a,district,n,len}=f, end=f.b;
-  const mid=mix(a,end,.5);
-  // Local u follows the facade and local v points toward the street.
-  const u=[(end[0]-a[0])/len,(end[1]-a[1])/len];
-  const angle=Math.atan2(n[0],n[1]);
-  const xy=(s,v)=>[mid[0]+u[0]*s+n[0]*v,mid[1]+u[1]*s+n[1]*v];
+  const {district,n,len}=f;
+  const u=[(f.b[0]-f.a[0])/len,(f.b[1]-f.a[1])/len],angle=Math.atan2(n[0],n[1]);
+  const xy=(s,v)=>[f.a[0]+u[0]*s+n[0]*v,f.a[1]+u[1]*s+n[1]*v];
   const p=(s,y,v)=>{const q=xy(s,v);return [q[0],y,q[1]];};
-  // Panels are drawn on the exterior wall. No names, addresses or logos.
-  const y=Math.max(ground(...a),ground(...end))+.16;
+  const face=(l,r,lo,hi,v,c)=>b.quad(p(l,lo,v),p(r,lo,v),p(r,hi,v),p(l,hi,v),c);
+  const bays=frontageBays(f,ground);
   const palette=[0x52756f,0x936347,0x727f88,0xa07546,0x648078,0x817362];
-  const tint=palette[Math.floor(f.seed*palette.length)];
-  const bays=Math.max(1,Math.round(len/4.4)),w=len/bays;
-  function face(l,r,lo,hi,v,c){b.quad(p(l,lo,v),p(r,lo,v),p(r,hi,v),p(l,hi,v),c);}
-  for(let i=0;i<bays;i++){
-    const l=-len/2+i*w+.035,r=l+w-.07,center=(l+r)/2;
-    face(l,r,y+.12,y+3.15,.055,0x665d50);
-    face(l+.14,r-.14,y+.35,y+2.55,.07,0x384e54);
-    face(l+.23,r-.23,y+1.88,y+2.42,.08,0x66838b);
-    face(center-.045,center+.045,y+.3,y+2.55,.09,0xb4ab92);
-    face(l+.1,r-.1,y+.14,y+.34,.095,0x9a8b73);
-    face(l,r,y+2.62,y+3.15,.095,tint);
-    face(l+.12,r-.12,y+2.68,y+2.74,.11,0xc1ac83);
-    if((i+Math.floor(f.seed*10))%3===0){
-      face(l+.2,center-.09,y+.52,y+1.7,.085,0x567072);
-      face(center+.09,r-.2,y+.52,y+1.7,.085,0x607b7d);
+  for(let i=0;i<bays.length;i++){
+    const {l,r,y,base}=bays[i],w=r-l,d=f.depth;
+    const tint=palette[(Math.floor(f.seed*palette.length)+Math.floor(i/2))%palette.length];
+    // Continuous stone plinth and sheltered paving, including the downhill face.
+    face(l,r,base,y+.38,.055,0x9a9080);
+    for(let j=0;j<Math.ceil(w/.85);j++){
+      const count=Math.ceil(w/.85),L=l+w*j/count,R=l+w*(j+1)/count;
+      face(L+.008,R-.008,base,y+.13,.065,j%2?0x8e8577:0xa49a88);
     }
-    const depth=f.depth;
-    // A shallow pitched canopy joins adjacent bays into a continuous arcade.
-    b.quad(p(l,y+3.23,.02),p(r,y+3.23,.02),p(r,y+3.04,depth),p(l,y+3.04,depth),tint);
-    // Narrow standing seams catch the light along the canopy.
-    if(district===3)for(let j=1;j<4;j++){
-      const s=l+(r-l)*j/4;
-      b.quad(p(s,y+3.242,.03),p(s+.025,y+3.242,.03),
-        p(s+.025,y+3.052,depth),p(s,y+3.052,depth),0xa59b83);
-    }
-    b.quad(p(l,y+3.04,depth),p(r,y+3.04,depth),p(r,y+2.86,depth),p(l,y+2.86,depth),0x74634d);
     if(district===3){
-      // Terrain-following paving beneath the sheltered arcade.
-      const floor=(s,v)=>{const q=xy(s,v);return [q[0],ground(...q)+.145,q[1]];};
-      for(let j=0;j<3;j++){
-        const L=l+(r-l)*j/3+.008,R=l+(r-l)*(j+1)/3-.008;
-        b.quad(floor(L,.03),floor(R,.03),floor(R,depth),floor(L,depth),
-          j%2?0xaaa18e:0xb3aa97);
+      b.quad(p(l,y-.02,.02),p(r,y-.02,.02),p(r,y-.02,d),p(l,y-.02,d),0xb2a997);
+      b.quad(p(l,base,d),p(r,base,d),p(r,y-.02,d),p(l,y-.02,d),0x968b79);
+      for(const s of [...(i===0?[l]:[]),...(i===bays.length-1?[r]:[])])
+        b.quad(p(s,base,.02),p(s,base,d),p(s,y-.02,d),p(s,y-.02,.02),0x9e9483);
+      if(i>0){
+        const prev=bays[i-1].y;
+        b.quad(p(l,prev-.02,.02),p(l,prev-.02,d),p(l,y-.02,d),p(l,y-.02,.02),0x9e9483);
       }
     }
-    if(district===3&&depth>=1.2){
-      const q=xy(l+.08,depth-.12),g=ground(...q);
-      b.box(q[0],g-.12,q[1],.19,y+3.03-g+.12,.19,0xc0b59e,angle);
-      b.box(q[0],g-.12,q[1],.28,.36,.28,0x887e6d,angle);
-      if(depth>1.8&&i%3===1){
-        const v=xy(l+.48,depth-.4),h=ground(...v);
-        b.box(v[0],h+.1,v[1],.46,.42,.46,0x8e7963,angle);
-        b.crown(v[0],h+.55,v[1],.32,.32,.42,0x648b48,f.seed*TAU);
+    // Wall, frame and shop glass sit above each bay's local threshold.
+    face(l,r,y+.38,y+2.94,.055,0x716657);
+    face(l+.13,r-.13,y+.42,y+2.40,.075,0x354d55);
+    face(l+.18,r-.18,y+1.94,y+2.32,.085,0x77949c);
+    const doorLeft=(i+Math.floor(f.seed*10))%2===0;
+    const door=doorLeft?l+.2:r-1.15,doorEnd=door+.95;
+    face(door,doorEnd,y+.13,y+1.91,.10,0x9d9989);
+    face(door+.08,doorEnd-.08,y+.27,y+1.82,.115,0x45636c);
+    const glassL=doorLeft?doorEnd+.13:l+.2,glassR=doorLeft?r-.2:door-.13;
+    if(glassR>glassL){
+      const mid=(glassL+glassR)/2;
+      face(glassL,glassR,y+.53,y+1.85,.10,i%3===0?0x677d78:0x526e78);
+      face(mid-.035,mid+.035,y+.5,y+1.93,.12,0xb1aa95);
+      if(i%3===1)face(glassL,glassR,y+.54,y+.92,.12,0x998b74);
+    }
+    b.tube(p(doorEnd-.16,y+.98,.17),p(doorEnd-.16,y+1.32,.17),.025,.025,0xc5bda6,4);
+    face(l+.03,r-.03,y+2.42,y+2.96,.12,tint);
+    face(l+.13,r-.13,y+2.48,y+2.54,.13,0xb7a481);
+    // The roof is stepped per bay. Caps close the vertical joints.
+    b.quad(p(l,y+3.06,.02),p(r,y+3.06,.02),p(r,y+2.88,d),p(l,y+2.88,d),tint);
+    b.quad(p(l,y+2.88,d),p(r,y+2.88,d),p(r,y+2.70,d),p(l,y+2.70,d),0x76634e);
+    for(const s of [...(i===0?[l]:[]),...(i===bays.length-1?[r]:[])])
+      b.quad(p(s,y+3.06,.02),p(s,y+2.88,d),p(s,y+2.70,d),p(s,y+2.88,.02),tint);
+    if(i>0){
+      const prev=bays[i-1].y;
+      b.quad(p(l,prev+3.06,.02),p(l,prev+2.88,d),p(l,y+2.88,d),p(l,y+3.06,.02),tint);
+    }
+    if(district===3)for(let j=1;j<4;j++){
+      const s=l+w*j/4;
+      b.quad(p(s,y+3.075,.03),p(s+.025,y+3.075,.03),
+        p(s+.025,y+2.895,d),p(s,y+2.895,d),0xa69a80);
+    }
+    if(district===3&&d>=1.2){
+      for(const s of i===bays.length-1?[l+.08,r-.08]:[l+.08]){
+        const q=xy(s,d-.12),g=ground(...q),top=y+2.82;
+        b.box(q[0],g-.14,q[1],.27,top-g+.14,.27,0xb6aa92,angle);
+        b.box(q[0],g-.16,q[1],.43,.48,.43,0x857965,angle);
+        b.box(q[0],top-.15,q[1],.38,.17,.38,0x9d907a,angle);
       }
     }
-    // A neutral door pull and sill give a human-scale rhythm.
-    b.tube(p(center+.18,y+1.05,.13),p(center+.18,y+1.42,.13),.025,.025,0xbab3a1,4);
-  }
-  if(district===3&&f.depth>=1.2){
-    const q=xy(len/2-.05,f.depth-.12),g=ground(...q);
-    b.box(q[0],g-.12,q[1],.19,y+3.03-g+.12,.19,0xc0b59e,angle);
   }
 }
 function curb(b,f,ground){
-  const [x,z]=f.p,y=ground(x,z)+.1,a=f.angle,c=Math.cos(a),s=Math.sin(a);
+  const [x,z]=f.p,a=f.angle,c=Math.cos(a),s=Math.sin(a),y=ground(x,z);
   const p=(u,h,v)=>[x+c*u+s*v,y+h,z-s*u+c*v];
-  if(f.seed<.28){
-    b.tube(p(0,-.2,0),p(0,.82,0),.075,.065,0x606b65,6);
-    b.tube(p(0,.62,0),p(0,.72,0),.08,.08,0xc3b58c,6);
+  const box=(u,h,v,w,ht,d,col)=>{const q=p(u,h,v);b.box(q[0],q[1],q[2],w,ht,d,col,a);};
+  if(f.style==='bench'){
+    // Seat length follows the curb. The back is on the landward side.
+    for(const v of [-.65,.65]){
+      const q=p(0,0,v),g=ground(q[0],q[2])-y;
+      box(0,g-.12,v,.48,.55,.13,0x59635c);
+      box(-f.side*.23,.35,v,.08,.62,.10,0x59635c);
+    }
+    for(let j=0;j<4;j++)box((j-1.5)*.13,.43,0,.11,.075,1.85, j%2?0x96704c:0xa57d55);
+    for(let j=0;j<3;j++)box(-f.side*.24,.62+j*.15,0,.07,.12,1.85,0x99724e);
     return;
   }
-  b.box(x,y-.22,z,.78,.6,1.4,0x968c75,a);
-  b.box(x,y+.34,z,.65,.05,1.23,0x554e3c,a);
-  for(const v of [-.37,.37]){
-    const q=p(0,.52,v);
-    b.crown(...q,.36,.43,.48,0x668c45,f.seed*TAU);
+  const large=f.style==='treePlanter',small=f.style==='smallPlanter';
+  const w=large?1.02:small?.72:.9,d=large?1.85:small?1.2:1.65;
+  box(0,-.23,0,w,.66,d,0x928772);
+  box(0,.43,0,w+.09,.10,d+.09,0xb0a18a);
+  box(0,.535,0,w-.16,.035,d-.16,0x514c38);
+  if(large){
+    b.tube(p(0,.55,0),p(.08,2.15,0),.085,.045,0x735537,5);
+    for(const side of [-1,1]){
+      b.tube(p(.04,1.6,0),p(side*.5,2.4,side*.32),.045,.022,0x735537,4);
+      const q=p(side*.5,2.35,side*.32);
+      b.crown(...q,.72,.72,.68,side===1?0x70934b:0x618840,f.seed*TAU);
+    }
+    b.crown(...p(0,2.65,0),.82,.82,.62,0x769a4f,0);
+  }else{
+    for(let j=0;j<3;j++){
+      const q=p(0,.57,(j-1)*d*.27);
+      b.crown(...q,w*.38,d*.22,.4+(j%2)*.18,j%2?0x719548:0x567c3c,f.seed*TAU);
+    }
   }
 }
 
 function featureBounds(f){
-  if(f.polygon)return bounds(f.polygon,.2);
+  if(f.edges)return bounds(f.edges.flatMap(e=>[e.a,e.b]),.7);
+  if(f.polygon)return bounds(f.polygon,.7);
   if(f.a&&f.b)return bounds([f.a,f.b],3);
   return bounds([f.p],f.kind==='lookout'?4:f.kind==='acacia'||f.kind==='bamboo'?4:2);
 }
@@ -464,17 +529,22 @@ export function landmarksLayer(context){
     previous=context;
     const groups=new Map();
     const features=landmarkFeatures(context.data);
-    for(const f of features){
-      const key=Math.floor(f.p[0]/64)+','+Math.floor(f.p[1]/64);
-      if(!groups.has(key))groups.set(key,{key,features:[]});
-      groups.get(key).features.push(f);
+    for(const original of features){
+      const parts=original.kind==='ait'?facadeEdges(original.polygon).map(e=>({
+        ...original,p:mix(e.a,e.b,.5),edges:[e]
+      })):[original];
+      for(const f of parts){
+        const key=Math.floor(f.p[0]/32)+','+Math.floor(f.p[1]/32);
+        if(!groups.has(key))groups.set(key,{key,features:[]});
+        groups.get(key).features.push(f);
+      }
     }
     const deck=features.find(f=>f.kind==='lookout');
     tiles=[...groups.values()].map(t=>({...t,deck,bounds:combine(t.features.map(featureBounds))}));
     return tiles;
   }
   return {
-    id:'landmarks',region:regions,minDist:0,maxDist:550,
+    id:'landmarks',region:regions,minDist:0,maxDist:500,
     build({THREE:T,ground,sceneUnitsPerMeter},tile){
       const b=batch(T),plants=[];
       for(const f of tile.features){
