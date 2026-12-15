@@ -144,7 +144,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     core?.userData.setLiftState(journeyLiftState(journey.segments,s));
     const fov=cabinView?100:mode.value==='wide'||mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
-    const view=journeyCamera(s.position,heading,mode.value,s.type,s.type==='stairs'?journey.trail(220):null);
+    const trail=s.type==='stairs'?journey.trail(220):
+      (s.type==='courtyard'||s.type==='management')?journey.trail(170):null;
+    const view=journeyCamera(s.position,heading,mode.value,s.type,trail);
     camera.position.set(view.camera[0]-cx,view.camera[1],view.camera[2]-cy);
     controls.target.set(view.target[0]-cx,view.target[1],view.target[2]-cy);
     camera.lookAt(controls.target);

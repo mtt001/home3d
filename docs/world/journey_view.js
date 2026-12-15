@@ -3,6 +3,38 @@ export function inJourneyCabin([x,y,z],type){
   return (type==='indoor-walk'||type?.startsWith('lift'))&&
     x>1157&&x<1320&&z>243&&z<351&&y>=-1020&&y<=0;
 }
+// Plan-space bounds of the office, its canopy, and the building's solid walls.
+const courtObstacles=[
+  [[0,-1065,-1596],[425,-700,-1332]],
+  [[-35,-830,-1560],[280,-785,-1332]],
+  [[820,-1020,-340],[945,-720,685]],
+  [[1157,-1020,212],[1339,-720,382]]
+];
+function hitBox(a,b,[lo,hi]){
+  let enter=0,exit=1;
+  for(let i=0;i<3;i++){
+    const d=b[i]-a[i];
+    if(Math.abs(d)<1e-8){if(a[i]<lo[i]||a[i]>hi[i])return 1;continue;}
+    const p=(lo[i]-a[i])/d,q=(hi[i]-a[i])/d;
+    enter=Math.max(enter,Math.min(p,q));exit=Math.min(exit,Math.max(p,q));
+    if(enter>exit)return 1;
+  }
+  return enter;
+}
+export function courtyardCamera(position,trail){
+  const [x,y,z]=position,target=[x,y+95,z];
+  // Approach from the open court. The lobby wall separates the walking
+  // trail from the camera's usual rear position at the first turn.
+  const desired=x>950
+    ?[x-40,y+250,Math.min(-650,z-180)]
+    :x>450?[x-180,y+250,z-180]:[x+200,y+230,z+150];
+  let fraction=1;
+  for(const box of courtObstacles){
+    const hit=hitBox(target,desired,box);
+    if(hit<1)fraction=Math.min(fraction,Math.max(.15,hit-.12));
+  }
+  return {camera:desired.map((v,i)=>target[i]+(v-target[i])*fraction),target};
+}
 export function journeyCamera(position,heading,mode,type,trailPosition){
   const [x,y,z]=position,dx=Math.cos(heading),dz=Math.sin(heading);
   const target=[x,y+75,z];
@@ -14,6 +46,8 @@ export function journeyCamera(position,heading,mode,type,trailPosition){
   // the piers and the swinging leaves throughout the crossing.
   if(y<=-1000&&y>=-1100&&x>=-500&&x<=150&&z>=-1250&&z<=-950)
     return {camera:[-480,y+220,-1000],target:[x*.7,y+95,z]};
+  if((type==='courtyard'||type==='management')&&trailPosition)
+    return courtyardCamera(position,trailPosition);
   if(type==='stairs'&&trailPosition){
     const [tx,ty,tz]=trailPosition;
     return {camera:[tx,ty+180,tz],target:[x,y+95,z]};
