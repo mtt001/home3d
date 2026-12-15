@@ -1,5 +1,6 @@
 {
  "version": "v13",
+ "worldOrigin": {"lon": 121.6042, "lat": 25.0738},
  "units": "cm",
  "wallHeight": 280.0,
  "rooms": [
