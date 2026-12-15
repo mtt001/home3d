@@ -7,6 +7,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as outdoor from './outdoor.js';
 import {loadWorld} from './outdoor-world-loader.js';
 import {makeDogRig} from '../dog_rig.js';
+import {createWalkAvatar} from './owner_avatar.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
 import {createWalkSpace,placeWalkDog,repairWalkPath} from './dog_walk.js';
 
@@ -477,13 +478,14 @@ const dogItems=[
   {id:'狗-1',name:'瑪吉',w:24,d:58,h:42},
   {id:'狗-2',name:'莎拉',w:23,d:55,h:40}
 ];
-const man=createWalker(),dogs=dogItems.map(item=>{
+const owner=createWalkAvatar({THREE:T,scene,fallback:createWalker()});
+const man=owner.root,dogs=dogItems.map(item=>{
   const {root}=makeDogRig(T,item);
   root.scale.setScalar(.01);
   root.userData.id=item.id;
   return root;
 });
-scene.add(man,...dogs);
+scene.add(...dogs);
 const leashSystem=createWorldLeashes({THREE:T,scene,scale:.01});
 const leashes=leashSystem.meshes;
 const hands=[new V(-.26,.94,0),new V(.26,.94,0)];
@@ -635,8 +637,7 @@ function loop(){
     routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
   });
   rt.updateChunks(done,mode===3);
-  man.position.copy(p);man.rotation.y=Math.atan2(-dir.x,-dir.z);
-  man.visible=mode!==1;man.userData.pose(moving?phase:0,0);
+  const ownerHands=owner.update({position:p,direction:dir,walking:moving,visible:mode!==1,dt});
   dogTime+=dt;
   const sign=core?travelSign:1,reverse=sign!==dogSign;
   dogSign=sign;
@@ -668,16 +669,14 @@ function loop(){
     });
     dog.visible=!(mode===2&&k===0||mode===4&&k===1);
   });
-  man.updateMatrixWorld(true);
-  hands[0].set(-.26,.94,0).applyMatrix4(man.matrixWorld);
-  hands[1].set(.26,.94,0).applyMatrix4(man.matrixWorld);
+  if(ownerHands) { hands[0].copy(ownerHands[0]); hands[1].copy(ownerHands[1]); }
   dogs.forEach((dog,k)=>{
     if(!placements[k])return;
     dog.updateMatrixWorld(true);
     const tip=worldDogTip(T,dog,dogItems[k]);
     if(tip)tips[k].copy(tip);
   });
-  if(placements.every(Boolean)){
+  if(ownerHands&&placements.every(Boolean)){
     leashSystem.update({hands,tips});
     placements.forEach((q,k)=>{
       if(!walkSpace.clearLine(p.x,p.z,q.x,q.z))leashes[k].visible=false;

@@ -1,0 +1,50 @@
+import {createAvatar} from '../avatar_rig.js';
+
+// Evaluate the shared rig in centimetres before mounting it in the metre scene.
+// Its grounding and bone transforms depend on an unscaled coordinate frame.
+export function createWalkAvatar({THREE, scene, fallback, createRig = createAvatar}) {
+  const root = new THREE.Group();
+  const rigScene = new THREE.Group();
+  const avatar = createRig({THREE, scene:rigScene});
+  root.scale.setScalar(.01);
+  scene.add(root);
+  root.add(avatar.root);
+  let ready = false, failed = false, loading = null, palms = null;
+  const fallbackRoot = new THREE.Group();
+  fallbackRoot.scale.setScalar(100);
+  fallbackRoot.add(fallback);
+  root.add(fallbackRoot);
+  function load() {
+    if (!loading) loading = avatar.load().then(() => {
+      palms = {};
+      avatar.root.traverse(node => {
+        if (node.isBone) palms[node.name.toLowerCase()] = node;
+      });
+      ready = true;
+    }).catch(() => { failed = true; });
+    return loading;
+  }
+  function update({position, direction, walking, visible, dt}) {
+    if (visible && !loading) load();
+    root.position.copy(position);
+    root.visible = visible;
+    const yaw = Math.atan2(-direction.x, -direction.z);
+    fallbackRoot.visible = !ready;
+    if (!ready) {
+      fallback.rotation.y = yaw;
+      fallback.userData.pose(walking ? performance.now() * .005 : 0);
+      if (!visible) return null;
+      fallback.updateMatrixWorld(true);
+      return [-.26,.26].map(x => fallback.localToWorld(new THREE.Vector3(x,.94,0)));
+    }
+    // The shared rig computes foot grounding using world-space centimetres.
+    rigScene.add(avatar.root);
+    avatar.update({x:0,z:0,yaw:-yaw,walking,visible,dt});
+    root.add(avatar.root);
+    root.updateMatrixWorld(true);
+    if (!visible || !palms?.palml || !palms?.palmr) return null;
+    return [palms.palml, palms.palmr].map(bone =>
+      bone.localToWorld(new THREE.Vector3(0,.18,0)));
+  }
+  return {root, update, get failed() { return failed; }};
+}
