@@ -222,7 +222,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     tileLease?.release();tileLease=null;
     audio.dispose();soundState(false,false);
     landmarks?.reset();hint.hidden=true;hint.textContent='';
-    if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;}
+    if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;world.world.context.mobility.owner=null;}
     signals?.dispose();signals=null;
     lighting?.dispose();lighting=null;
     avoidDebug?.dispose();avoidDebug=null;avoid=null;indoor=null;
@@ -490,6 +490,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,y+100,pz-Math.cos(heading)*k*22));
     leashes.update({hands,tips,amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
     mobility.crossing=s.crossing;
+    mobility.owner=s.position.slice(0,3); // plan cm (journey space), read by the lobby guard
     mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
       const [a,,b]=transform.sceneToWorld(p[0]-cx,p[1],p[2]-cy,cx,cy);return [a,b];
     }):[];
