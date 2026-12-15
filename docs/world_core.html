@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>4C · 大樓漫遊</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;font:16px -apple-system,"PingFang TC",sans-serif;background:#d2e7ee;color:#183c36}
+canvas{display:block;touch-action:none}button{font:inherit;color:#173e36;background:#f8fffb;border:1px solid #a8c8bf;border-radius:12px;padding:10px 15px;min-height:44px;cursor:pointer}button:focus-visible{outline:3px solid #e88d36}
+#hud,#actions,#help{position:fixed;z-index:2;background:#f8fffbeb;border-radius:16px;padding:12px;box-shadow:0 3px 16px #163c3626}
+#hud{top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));max-width:calc(100vw - 20px)}#hud strong{display:block;font-size:20px}#hud small{display:block;margin:4px 0 8px}
+#actions{bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:min(90vw,480px)}
+#help{right:10px;top:10px;font-size:13px;max-width:230px;pointer-events:none}
+#joy{position:fixed;bottom:calc(28px + env(safe-area-inset-bottom));left:20px;width:112px;height:112px;border:2px solid #ffffffac;border-radius:50%;background:#173e3655;touch-action:none;display:none;z-index:3}
+#stick{position:absolute;left:37px;top:37px;width:36px;height:36px;border-radius:50%;background:#effff7c9;pointer-events:none}
+[hidden]{display:none!important}@media(any-pointer:coarse){#joy{display:block}#actions{bottom:155px}#help{display:none}}@media(max-width:650px){#help{display:none}#hud button{padding:6px 10px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
+<div id="hud"><strong id="floor">4F · 4C 門廳</strong><small id="status" aria-live="polite">載入大樓中…</small><button id="view">切換第三人稱</button></div>
+<div id="help">W A S D / 方向鍵 移動<br>拖曳滑鼠或手指轉視角<br>V 切換視角，E 操作</div>
+<div id="actions" hidden></div><div id="joy" aria-label="移動搖桿"><div id="stick"></div></div>
+<script type="module" src="./world_core.js"></script>
+</body></html>

@@ -2042,6 +2042,24 @@ for (const o of OPEN) {
       const yawDelta=Math.atan2(Math.sin(openYaw-closedYaw),Math.cos(openYaw-closedYaw));
       walkDoorRegistrations.push({x:mx,y:my,initial:1,apply:a=>{pivot.rotation.y=closedYaw+yawDelta*a;}});
     }
+    if (o.style === 'entry') {
+      const pivot = new THREE.Group();
+      const closedYaw = -Math.atan2(dy, dx);
+      pivot.position.set(hx-cx, 0, hy-cy);
+      pivot.rotation.y = closedYaw;
+      openRoot.add(pivot); openRoot.remove(leaf);
+      leaf.position.set(w/2, (o.top-5)/2, 0); leaf.rotation.y = 0; pivot.add(leaf);
+      openRoot.userData.openEntry = () => new Promise(resolve => {
+        const start = performance.now();
+        const delta = Math.atan2(Math.sin(Math.PI-closedYaw), Math.cos(Math.PI-closedYaw));
+        const frame = now => {
+          const t = Math.min(1, (now-start)/450);
+          pivot.rotation.y = closedYaw + delta * (t*t*(3-2*t));
+          if (t < 1) requestAnimationFrame(frame); else resolve();
+        };
+        requestAnimationFrame(frame);
+      });
+    }
     // frame posts
     const jambMat = o.style === 'aluminum' ? new THREE.MeshLambertMaterial({color:'#9ba5aa'}) : frameMat;
     for (const [px, py] of [[o.x0, o.y0], [o.x1, o.y1]]) piece(4, o.top, o.t+2, jambMat, px, py, o.top/2, g.ang);
@@ -2367,7 +2385,10 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
   const dog = groups.get(id), harness = dog?.getObjectByName('close-fitting-harness');
   if (!harness) return null;
   return harness.localToWorld(new THREE.Vector3((Number(item?.d) || 58)*0.082, (Number(item?.h) || 42)*0.85+0.55, 0));
-}, walkDoors,
+}, walkDoors, onWorldEntry:async () => {
+    await openRoot.userData.openEntry?.();
+    location.href = './world_core.html?entry=4c';
+  },
   onAvatarError() { document.getElementById('showAvatar').checked = false; },
   onAvatarLoaded(root) { toonMode.applyTree(root); },
   onActiveChange(active) {
@@ -2411,6 +2432,11 @@ document.getElementById('bvr').addEventListener('click', () => {
 });
 toonMode.setBeforeEnable(fpv.restoreOcclusion);
 document.getElementById('showAvatar').addEventListener('change', e => fpv.setDisplayAvatar(e.target.checked));
+if (new URLSearchParams(location.search).get('worldReturn') === '1') {
+  fpv.setActive(true, {worldReturn:true});
+  const url = new URL(location.href); url.searchParams.delete('worldReturn');
+  history.replaceState(null, '', url);
+}
 document.getElementById('bfpv').onclick = () => {
   if (drag) { toast('請先完成家具拖曳'); return; }
   if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }

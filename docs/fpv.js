@@ -30,8 +30,32 @@ function routeProgress(point, path) {
 }
 function routeLength(path) { let length=0;for(let i=1;i<path.length;i++)length+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return length; }
 
-export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, walkDoors, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
+export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
   const nav = createNav(M, getFurniture);
+  const worldEntry = document.createElement('button');
+  worldEntry.type = 'button'; worldEntry.textContent = '開啟大門，走出 4C　E';
+  worldEntry.hidden = true;
+  Object.assign(worldEntry.style, {position:'absolute', left:'50%', bottom:'calc(85px + env(safe-area-inset-bottom))',
+    transform:'translateX(-50%)', zIndex:75, padding:'12px 18px', borderRadius:'12px', background:'#173f39', color:'white', border:'1px solid #a4dfcd', fontSize:'16px'});
+  host.append(worldEntry);
+  let enteringWorld = false;
+  worldEntry.addEventListener('click', () => {
+    if (!active || enteringWorld || worldEntry.hidden || !onWorldEntry) return;
+    enteringWorld = true; worldEntry.disabled = true;
+    Promise.resolve(onWorldEntry()).catch(error => { console.error(error); enteringWorld = false; worldEntry.disabled = false; });
+  });
+  function updateWorldEntry() {
+    const door = M.buildingCore?.entry4C;
+    if (!active || !point || !door || !onWorldEntry) { worldEntry.hidden = true; return; }
+    const dx = door.x-point.x, dz = (door.z0+door.z1)/2-point.y;
+    worldEntry.hidden = Math.hypot(dx,dz)>110 || dx*Math.sin(yaw)-dz*Math.cos(yaw)<-15;
+  }
+  window.addEventListener('keydown', e => {
+    if (active && !e.repeat && e.key.toLowerCase()==='e' && !worldEntry.hidden) {
+      e.preventDefault(); worldEntry.click();
+    }
+  });
+
   const stops = createStopQueue({plan:(from, to) => findMapPath(nav, from, to, M)});
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], guidePath = [], autoSeat = null, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkPhase = 0, footAudio = null, footOn = false;
@@ -316,14 +340,15 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     camera.rotation.set(pitch, -yaw, 0, 'YXZ');
   }
 
-  function setActive(next) {
+  function setActive(next, options = {}) {
     next = !!next;
     if (next === active) return active;
     if (next) {
       host.classList.add('fpv-stage-touch-fullscreen');
       document.head.append(mobileStageStyle);
       nav.refresh();
-      point = nav.spawn();
+      point = options.worldReturn && nav.free(910, 602)
+        ? {x:910, y:602, yaw:-Math.PI/2} : nav.spawn();
       if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) { host.classList.remove('fpv-stage-touch-fullscreen'); mobileStageStyle.remove(); return false; }
       saved = {
         position:camera.position.clone(), quaternion:camera.quaternion.clone(), up:camera.up.clone(),
@@ -362,6 +387,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     fullscreenRequested = fullscreenEntered = false;
+    worldEntry.hidden = true; enteringWorld = false; worldEntry.disabled = false;
     active = false; targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
     // Each teardown step is isolated: one failing module must never trap the user in FPV.
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
@@ -456,6 +482,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     if (!length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
     lastAvatarPoint = {...point, yaw};
     miniMap.update(point, yaw, dogs);
+    updateWorldEntry();
     walkDoors?.update(point, dt);
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
     aim();

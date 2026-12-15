@@ -1955,5 +1955,17 @@
    ],
    "basis": "照片44–46；界線依鞋櫃與木地板交界估算"
   }
- ]
+ ] ,
+ "buildingCore": {
+  "units": "cm",
+  "worldAnchor": {"lat": 25.0738, "lon": 121.6042, "source": "walk3d/world.json origin, approximate"},
+  "axes": {"x": "east", "y": "up", "z": "south"},
+  "basis": "4C northwest plan origin; elevations from lower_floors.js; core layout estimated",
+  "floorHeights": [-1020, -600, -300, 0],
+  "tower": {"west": 945, "east": 1339, "north": -50, "south": 700, "wall": 15},
+  "entry4C": {"x": 952.7, "z0": 562.6, "z1": 641},
+  "lobby": {"west": 820, "north": -340, "doorX0": 1030, "doorX1": 1170, "grade": -1065, "streetZ": -850},
+  "lift": {"x0": 960, "x1": 1105, "z0": -30, "z1": 200, "doorX0": 982, "doorX1": 1082, "speed": 180},
+  "stairs": {"x0": 1120, "x1": 1215, "x2": 1225, "x3": 1324, "north": -30, "turn": 100, "south": 400, "landingSouth": 700}
+ }
 }
