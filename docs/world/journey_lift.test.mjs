@@ -11,7 +11,10 @@ test('lift call pauses, doors animate and floor display follows the ride',()=>{
     const seg=j.segments.filter(s=>s.type===type)[n];
     return journeyLiftState(j.segments,j.seek(seg.start+seg.duration*t));
   };
-  assert.ok(j.segments.find(s=>s.type==='lift-call').duration>=1);
+  assert.equal(j.segments.find(s=>s.type==='lift-call').duration,3);
+  assert.deepEqual([.01,.34,.68,.99].map(t=>at('lift-call',0,t).floor),[0,1,2,2]);
+  assert.equal(at('lift-call',0,.5).open,0);
+  assert.equal(at('lift-open',0,.01).floor,3);
   assert.equal(at('lift-call',0,.5).callFloor,3);
   const half=value=>assert.ok(Math.abs(value-.5)<1e-8);
   half(at('lift-open',0,.5).open);

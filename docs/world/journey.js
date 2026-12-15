@@ -36,7 +36,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   if(access==='lift'){
     const call=P(1110,0,350),car=P(1240,0,297),arrival=P(1240,-1020,297);
     path('indoor-walk',[clearEntry,call]);
-    path('lift-call',[call,call],1.2);
+    path('lift-call',[call,call],3);
     path('lift-open',[call,call],.8);
     path('indoor-walk',[call,car]);
     path('lift-close',[car,car],.8);

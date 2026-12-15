@@ -109,7 +109,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       doorGroups.push([left,right]);
     }
   }
-  const callLamps=[];
+  const callLamps=[],landingDigits=[];
   if(doors)for(let f=0;f<4;f++){
     const y=CORE.floorHeights[f],panel=new T.Group();root.add(panel);
     const plate=new T.Mesh(new T.BoxGeometry(4,28,13),materials.door);
@@ -117,6 +117,18 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
     const lampMat=new T.MeshLambertMaterial({color:0xe5be6a,emissive:0x241700});
     const lamp=new T.Mesh(new T.BoxGeometry(3,7,7),lampMat);
     lamp.position.set(1150-cx,y+115,354-cz);panel.add(lamp);callLamps.push(lampMat);
+    // Landing indicator above each door, visible while waiting outside.
+    const indicator=new T.Mesh(new T.BoxGeometry(4,22,32),materials.door);
+    indicator.position.set(1153-cx,y+224,297-cz);panel.add(indicator);
+    const digitMat=new T.MeshLambertMaterial({color:0xffd36b,emissive:0xffa72b});
+    const bars=[[0,15,13,3],[8,8,3,13],[8,-8,3,13],[0,-15,13,3],
+      [-8,-8,3,13],[-8,8,3,13],[0,0,13,3]];
+    const segments=bars.map(([z,h,w,ht])=>{
+      const bar=new T.Mesh(new T.BoxGeometry(1,ht*.55,w*.55),digitMat);
+      bar.position.set(1150-cx,y+224+h*.55,297-z*.55-cz);panel.add(bar);return bar;
+    });
+    landingDigits.push(segments);
+
   }
   if(car)carGroup=component('4F 車廂',box=>{
     box('car',1177,1317,-12,0,243,351);
@@ -148,6 +160,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   const digitSegments=[[],[1,2],[0,1,6,4,3],[0,1,6,2,3],[5,6,1,2]];
   function showFloor(floor){
     digits.forEach((bar,i)=>{bar.visible=digitSegments[floor+1]?.includes(i)??false;});
+    landingDigits.forEach(bars=>bars.forEach((bar,i)=>{bar.visible=digitSegments[floor+1]?.includes(i)??false;}));
   }
   showFloor(3);
 
