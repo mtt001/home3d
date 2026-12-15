@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {createCoreNav,createLift} from './world_core_nav.js';
+import {createStreetLink,walkLinkHref} from './world_street_link.js';
 import {createCoreFollowers,carryPassenger,liftDogPassenger,coreCamera,dogEye,dogMotion} from './world_core_follow.js';
 import {createAvatar} from './avatar_rig.js';
 import {makeDogRig} from './dog_rig.js';
@@ -16,7 +17,7 @@ async function start(){
   const response=await fetch('./model.json');
   if(!response.ok) throw Error('模型資料載入失敗');
   const model=await response.json(), c=model.buildingCore;
-  const nav=createCoreNav(c), lift=createLift(c), l=c.lift, b=c.lobby, s=c.stairs;
+  const nav=createCoreNav(c), lift=createLift(c), streetLink=createStreetLink(c), l=c.lift, b=c.lobby, s=c.stairs;
   const renderer=new T.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5)); renderer.setSize(innerWidth,innerHeight);
   document.body.prepend(renderer.domElement);
@@ -230,7 +231,9 @@ async function start(){
     keys.add(e.key.toLowerCase());
   });
   addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-  addEventListener('blur',()=>{keys.clear();joystick={x:0,y:0};joyId=lookId=null;stick.style.transform='';});
+  function clearInput(){keys.clear();joystick={x:0,y:0};joyId=lookId=null;stick.style.transform='';}
+  addEventListener('blur',clearInput);
+  addEventListener('pageshow',e=>{if(e.persisted){clearInput();streetLink.suspend();frame.last=0;}});
   function joyMove(e){
     const r=joy.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
     const d=Math.max(36,Math.hypot(x,y));joystick={x:x/d,y:y/d};
@@ -262,6 +265,7 @@ async function start(){
     if(device)url.searchParams.set('device',device);
     location.href=url.href;
   }
+  function walkStreet(){location.href=walkLinkHref(location.href,location.search);}
   function returnHome(){routeTo('./index.html?worldReturn=1');}
   function frame(now){
     const dt=Math.min(.05,Math.max(0,(now-(frame.last||now))/1000));frame.last=now;elapsed+=dt;
@@ -281,7 +285,11 @@ async function start(){
     const f=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0)-joystick.y;
     const r=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+joystick.x;
     const norm=Math.max(1,Math.hypot(f,r)),speed=155*dt/norm;
-    if(!state.moving) p=nav.move(p,(Math.sin(yaw)*f+Math.cos(yaw)*r)*speed,(-Math.cos(yaw)*f+Math.sin(yaw)*r)*speed,state);
+    const dx=(Math.sin(yaw)*f+Math.cos(yaw)*r)*speed, dz=(-Math.cos(yaw)*f+Math.sin(yaw)*r)*speed;
+    if(!state.moving) {
+      p=nav.move(p,dx,dz,state);
+      if(streetLink.crossed(old,p,dx)){walkStreet();return;}
+    }
     walking=Math.hypot(p.x-old.x,p.z-old.z)>.01;
     entryPivot.rotation.y=Math.PI/2*entryOpen;
     lobbyPivot.rotation.y=Math.PI/2*lobbyOpen;
@@ -303,7 +311,7 @@ async function start(){
     const atStreet=p.x< -180&&Math.abs(p.z-c.outdoor.gateZ)<160&&p.y<b.grade+30;
     const inLobby=p.x<945||p.z<-50;
     $('floor').textContent=atStreet?'街道 · 大樓外':floorIndex>=0?(floorIndex+1)+'F · '+(floorIndex===3?'4C 門廳':floorIndex===0?'入口大廳':'梯間'):'樓梯 / 電梯';
-    $('status').textContent=state.moving?'電梯行進中':atStreet?'街道步行區':inLobby?'往街道入口': '沿走廊前往電梯或樓梯';
+    $('status').textContent=state.moving?'電梯行進中':streetLink.nearGate(p)?'繼續向西走可進入散步路線':atStreet?'街道步行區':inLobby?'往街道入口': '沿走廊前往電梯或樓梯';
     const items=[];
     if(Math.abs(p.y)<35&&near(c.entry4C.x,602,95))items.push(['返回 4C 室內',returnHome]);
     if(!state.moving&&inCab(p)&&state.open>.9){
@@ -315,7 +323,7 @@ async function start(){
       items.push(['呼叫電梯',()=>lift.request(floorIndex)]);
     }
     if(atStreet){
-      items.push(['帶狗散步',()=>{routeTo('./walk3d/walk3d.html?from=core');}]);
+      items.push(['帶狗散步',walkStreet]);
       items.push(['散步路線地圖',()=>{routeTo('./hike.html');}]);
     }
     setActions(items);
