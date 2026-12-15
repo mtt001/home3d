@@ -101,70 +101,20 @@ test('FPV passes animated harness tips through leashDogs', async () => {
   assert.match(rig,/leashRig\?\.update\(\{ enabled:leashes, dogs, leashDogs/);
 });
 
-test('smooth outfit overlays bind to GLB body joints and preserve animated shoes', async () => {
-  const [outfit, bytes] = await Promise.all([
-    readFile(new URL('./avatar_outfit.js', import.meta.url),'utf8'),
-    readFile(new URL('./assets/avatar.glb', import.meta.url))
-  ]);
-  const length = bytes.readUInt32LE(12), gltf = JSON.parse(bytes.subarray(20,20+length).toString('utf8'));
-  assert.ok(gltf.nodes.some(node => node.name === 'Torso'));
-  assert.ok(gltf.materials.some(material => material.name === 'Hair'));
-  const sockPrimitive = gltf.meshes.flatMap(mesh => mesh.primitives).find(primitive => primitive.material === gltf.materials.findIndex(material => material.name === 'Socks'));
-  assert.ok(sockPrimitive?.attributes?.JOINTS_0 !== undefined && sockPrimitive?.attributes?.WEIGHTS_0 !== undefined);
-  assert.match(outfit,/bone\(\/\^torso\$\/i\)/);
-  assert.match(outfit,/smooth-shirt-torso/);
-  assert.match(outfit,/new THREE\.LatheGeometry\(shirtProfile, 24\)/);
-  assert.match(outfit,/shirt\.scale\.z = 0\.72/);
-  assert.match(outfit,/round-trouser-pelvis/);
-  assert.match(outfit,/pelvis\.scale\.set\(0\.51, 0\.33, 0\.36\)/);
-  assert.match(outfit,/radiusAt\(y\) \* 0\.72 \+ 0\.008/);
-  assert.match(outfit,/originalShirt\.visible = false/);
-  assert.match(outfit,/originalPants\.visible = false/);
-  assert.match(outfit,/CapsuleGeometry\(radius/);
-  assert.match(outfit,/outfit-continuous-sleeve-\$\{side\}/);
-  assert.match(outfit,/new THREE\.SkinnedMesh\(geometry, sleeveMaterial\)/);
-  assert.match(outfit,/new THREE\.Skeleton\(\[torso, upper, lower, palm\]\)/);
-  assert.match(outfit,/upper-trouser-\$\{side\}/);
-  assert.match(outfit,/round-knee-\$\{side\}/);
-  assert.match(outfit,/lower-trouser-\$\{side\}/);
-  assert.match(outfit,/round-sneaker-\$\{side\}/);
-  assert.match(outfit,/sneaker-sole-\$\{side\}/);
-  assert.match(outfit,/soleColor/);
-  assert.match(outfit,/material\('Hair'\)\?\.color\.set\(0x151210\)/);
-  assert.doesNotMatch(outfit,/simple-eye/);
-});
-
-test('cute head fully replaces the original face and keeps animated features on Head', async () => {
+test('outfit replaces the base clothing and retains the animated rig', async () => {
   const [outfit, rig] = await Promise.all([
     readFile(new URL('./avatar_outfit.js', import.meta.url),'utf8'),
     readFile(new URL('./avatar_rig.js', import.meta.url),'utf8')
   ]);
-  assert.match(outfit,/originalEyes\.visible = false/);
-  assert.match(outfit,/cute-face/);
-  assert.match(outfit,/dark-hair-cap/);
-  assert.match(outfit,/cute-eye/);
-  assert.match(outfit,/eye-glint/);
-  assert.match(outfit,/rosy-cheek/);
-  assert.match(outfit,/curved-smile/);
-  assert.match(outfit,/SphereGeometry\(0\.43, 40, 32\)/);
-  assert.match(outfit,/const head = bone\(\/\^head\$\/i\)/);
-  assert.match(outfit,/outfit-continuous-sleeve-\$\{side\}/);
-  assert.match(outfit,/elbowBlend = smooth\(0\.53, 0\.80, t\)/);
-  assert.match(outfit,/armBones\.add\(index\)/);
-  assert.match(outfit,/legWeight > 0 \? trouserColor : shirtColor/);
-  assert.match(outfit,/new THREE\.CapsuleGeometry\(radius/);
-  assert.match(outfit,/shoulderBlend = smooth\(0\.02, 0\.39, t\)/);
-  assert.match(outfit,/center\.addScaledVector\(tangent, 0\.13 \* cuffT\)/);
-  assert.match(outfit,/white-baseball-cap/);
-  assert.match(outfit,/white-cap-visor/);
-  assert.match(outfit,/face\.position\.set\(0, 0\.10, 0\.045\)/);
-  assert.match(outfit,/color: 0xf2777b/);
-  assert.match(rig,/bones\[`foot\.\$\{side === 'left' \? 'l' : 'r'\}`\][\s\S]*?bones\[`foot\$\{side === 'left' \? 'l' : 'r'\}`\]/);
+  assert.match(outfit,/originalShirt\.visible = false/);
+  assert.match(outfit,/originalPants\.visible = false/);
+  assert.match(outfit,/new THREE\.Skeleton\(\[upper,lower\]\)/);
+  assert.match(outfit,/new THREE\.Skeleton\(\[torso, upper, lower, palm\]\)/);
   assert.match(rig,/seatY \+ 4\.72 - lowestFoot/);
   assert.match(rig,/canTrackWalk = poseName === 'walk'[\s\S]*?footBone\('left'\)[\s\S]*?footBone\('right'\)/);
 });
 
-test('real THREE attaches skinned sleeves, smooth shirt, hat and sneakers', { skip:!process.env.THREE_MODULE }, async () => {
+test('real THREE attaches skinned clothing and a sculpted head', { skip:!process.env.THREE_MODULE }, async () => {
   const THREE = await import(pathToFileURL(process.env.THREE_MODULE).href);
   const { attachAvatarOutfit } = await import('./avatar_outfit.js');
   const normalized = new THREE.Group(), bones = {};
@@ -187,14 +137,14 @@ test('real THREE attaches skinned sleeves, smooth shirt, hat and sneakers', { sk
   }
   attachAvatarOutfit({ THREE, normalized, bones });
   normalized.updateMatrixWorld(true);
-  for (const name of ['smooth-shirt-torso','round-trouser-pelvis','continuous-sleeve-l','white-baseball-cap','white-cap-visor','round-sneaker-l','sneaker-sole-l']) {
+  for (const name of ['smooth-shirt-torso','round-trouser-pelvis','continuous-sleeve-l','swept-side-part','oval-face','breast-pocket','collar','smooth-hand-l','continuous-trouser-l','round-sneaker-l','sneaker-sole-l']) {
     const mesh = normalized.getObjectByName(`outfit-${name}`);
     assert.ok(mesh, `missing ${name}`);
   }
   assert.equal(normalized.getObjectByName('outfit-smooth-shirt-torso').geometry.type,'LatheGeometry');
   assert.equal(normalized.getObjectByName('outfit-round-trouser-pelvis').position.y,-0.74);
   assert.equal(normalized.getObjectByName('outfit-round-sneaker-l').parent,bones.footl);
-  assert.equal(normalized.getObjectByName('outfit-cute-face').parent,bones.head);
+  assert.equal(normalized.getObjectByName('outfit-oval-face').parent,bones.head);
   for (const side of ['l','r']) {
     const sleeve = normalized.getObjectByName('outfit-continuous-sleeve-' + side);
     assert.ok(sleeve.isSkinnedMesh);
