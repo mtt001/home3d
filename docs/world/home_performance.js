@@ -1,7 +1,22 @@
 // Temporary render batches leave the editable home objects intact.
-export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerFloors,furnitureRoot}){
+// isIdle() says whether the page is back in the plain bird view (no edit panel,
+// no FPV). After an edit, the batches return once the page has been idle for
+// idleMs with no further input.
+export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerFloors,furnitureRoot,isIdle=()=>true,idleMs=1500,timers={set:(f,ms)=>setTimeout(f,ms),clear:id=>clearTimeout(id)}}){
   const batches=new T.Group();batches.name='Home render batches';scene.add(batches);
   let originals=[],hidden=[],worldEnabled=false,journey=null,editing=0,furnitureMeshes=[];
+  let timer=null;
+  function cancelRebatch(){if(timer!==null){timers.clear(timer);timer=null;}}
+  function armRebatch(){
+    cancelRebatch();
+    if(!worldEnabled||journey||!editing)return;
+    timer=timers.set(()=>{
+      timer=null;
+      if(!worldEnabled||journey||!editing)return;
+      if(!isIdle()){armRebatch();return;}   // edit panel open or FPV active: look again later
+      editing=0;rebuild();
+    },idleMs);
+  }
   function clearBatches(){
     for(const m of originals)m.visible=true;
     originals=[];furnitureMeshes=[];
@@ -127,7 +142,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
   }
   function setJourney(mode){
     if(journey===mode)return;
-    clearBatches();restoreOutside();journey=mode;editing=0;
+    cancelRebatch();clearBatches();restoreOutside();journey=mode;editing=0;
     if(mode==='outdoor'){
       const roots=[...homeObjects,lowerFloors,...openRoot.children.filter(o=>o.name!=='Site · shared plan coordinates')];
       hidden=roots.map(o=>[o,o.visible]);
@@ -137,13 +152,14 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
   }
   function setWorld(enabled){
     if(worldEnabled===enabled)return;
-    worldEnabled=enabled;editing=0;rebuild();
+    cancelRebatch();worldEnabled=enabled;editing=0;rebuild();
   }
   // Restore editable meshes before picking or changing home objects.
   // Orbiting the canvas changes nothing, and picking raycasts the hidden
   // originals, so only a furniture hit (type 'furniture') restores furniture;
   // the fixed shell stays batched. Any other input restores everything.
-  function beginEdit(event){
+  function beginEdit(event){beginEditNow(event);armRebatch();}
+  function beginEditNow(event){
     if(!worldEnabled||journey||editing===2)return;
     if(event?.type==='pointerdown'&&event.target?.tagName==='CANVAS')return;
     if(event?.type==='furniture'){

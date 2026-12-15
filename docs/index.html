@@ -2671,7 +2671,8 @@ addEventListener('resize', resize); resize();
 const {installWorld} = await import('./world/world.js');
 const {createHomePerformance} = await import('./world/home_performance.js');
 const homePerformance = createHomePerformance({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
-  homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight)});
+  homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight),
+  isIdle:()=>!globalThis.__fpvActive&&!!document.getElementById('selTools')?.hidden});
 document.addEventListener('pointerdown',e=>homePerformance.beginEdit(e),true);
 document.addEventListener('keydown',e=>homePerformance.beginEdit(e),true);
 const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy,

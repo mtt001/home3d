@@ -104,3 +104,56 @@ test('a walk restores door leaves and nested groups as separate meshes',{skip},(
   perf.setJourney(null);
   assert.ok(drawn()<=3);
 });
+
+function fakeTimers(){
+  let now=0,seq=0;const q=new Map();
+  return {set:(f,ms)=>{q.set(++seq,[now+ms,f]);return seq;},clear:id=>q.delete(id),
+    advance(ms){now+=ms;for(const [id,[at,f]] of [...q])if(at<=now&&q.has(id)){q.delete(id);f();}}};
+}
+function idleSetup(idle){
+  const scene=new T.Scene(),furniture=new T.Group(),open=new T.Group(),lower=new T.Group();
+  scene.add(furniture,open,lower);
+  for(let i=0;i<20;i++)box(i*3,0,0,colors[i%5],furniture);
+  for(let i=0;i<20;i++)box(i*3,0,50,colors[i%5],open);
+  const timers=fakeTimers(),state={idle:true};
+  const perf=createHomePerformance({THREE:T,scene,homeObjects:[furniture],openRoot:open,lowerFloors:lower,furnitureRoot:furniture,
+    isIdle:()=>state.idle,idleMs:1500,timers});
+  const drawn=()=>{let n=0;scene.traverse(o=>{if(!o.isMesh)return;for(let p=o;p;p=p.parent)if(!p.visible)return;n++;});return n;};
+  return {perf,timers,state,drawn};
+}
+
+test('after a UI event the batches return once the page has been idle',{skip},()=>{
+  const {perf,timers,drawn}=idleSetup();perf.setWorld(true);
+  const batched=drawn();
+  perf.beginEdit({type:'pointerdown',target:{tagName:'BUTTON'}});
+  assert.equal(drawn(),40,'editable meshes while editing');
+  timers.advance(1000);
+  perf.beginEdit({type:'keydown',target:{tagName:'BODY'}});   // another input restarts the wait
+  timers.advance(1000);
+  assert.equal(drawn(),40,'still waiting: input within the debounce window');
+  timers.advance(600);
+  assert.equal(drawn(),batched,'batches are back after 1.5 s of quiet');
+});
+
+test('with an edit panel or FPV open the batches stay away until it closes',{skip},()=>{
+  const {perf,timers,state,drawn}=idleSetup();perf.setWorld(true);
+  const batched=drawn();
+  perf.beginEdit({type:'furniture'});
+  state.idle=false;
+  timers.advance(10000);
+  assert.ok(drawn()>batched,'edit panel open: no re-batch');
+  state.idle=true;
+  timers.advance(1600);
+  assert.equal(drawn(),batched,'panel closed: re-batched');
+});
+
+test('a walk cancels the pending re-batch',{skip},()=>{
+  const {perf,timers,drawn}=idleSetup();perf.setWorld(true);
+  perf.beginEdit({type:'pointerdown',target:{tagName:'BUTTON'}});
+  perf.setJourney('indoor');
+  const during=drawn();
+  timers.advance(5000);
+  assert.equal(drawn(),during,'journey keeps its own state');
+  perf.setJourney(null);
+  assert.ok(drawn()<=3,'bird view batches return when the walk ends');
+});
