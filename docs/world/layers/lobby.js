@@ -6,7 +6,7 @@ import {labelTexture} from './detail_kit.js';
 export const LOBBY = Object.freeze({
   border: {w: 14, y0: .8, y1: 1.2, ring: {x: 1000, z: 420, half: 40, w: 5}},
   ceiling: {above: 406, xs: [1000,1075], zs: [260,340,440], size: [50,30], thick: 2},
-  mailbox: {canopy: [948,971,200,204,392,485], slot: .5},
+  mailbox: {canopy: [948,967,200,204,392,485], slot: .5},
   notice: {x: 1146, z0: 390, z1: 498, y0: 120, y1: 205, frame: 3, cork: [125,200]},
   window: {x: 214, mullions: [-913,-880], y0: 85, y1: 245, shelf: [220,226,88,92,-945,-850]},
   labels: Object.freeze({notice: '公佈欄', office: '管理室'})
@@ -44,10 +44,10 @@ export function lobbyLayout(){
   plant(970,floor+1,405);
   // Wall-mounted mailbox bank above the planter line.
   // (west wall of the 梯廳, south of the 管理室 counter window; mirrored about the lobby centre, x'=2097-x)
-  box('metal',948,963,floor+107,floor+200,395,482);
+  box('metal',948,959,floor+107,floor+200,395,482);
   for(let z=398;z<479;z+=20)for(let h=110;h<196;h+=21){
-    box('mail',963,966,floor+h,floor+h+19,z,z+18);
-    box('metal',966,967,floor+h+13,floor+h+14,z+3,z+14);
+    box('mail',959,962,floor+h,floor+h+19,z,z+18);
+    box('metal',962,963,floor+h+13,floor+h+14,z+3,z+14);
   }
   for(let z=392;z<ZEND-8;z+=78){
     box('metal',1120,1146,floor+251,floor+255,z,z+28);
@@ -95,8 +95,8 @@ export function lobbyLayout(){
   // Mailbox bank: alternating door colours, slots, and a top canopy.
   const m=L.mailbox.canopy;box('metal',m[0],m[1],floor+m[2],floor+m[3],m[4],m[5]);
   for(let z=398,i=0;z<479;z+=20,i++)for(let h=110,j=0;h<196;h+=21,j++){
-    if((i+j)%2)box('mail2',966,966.2,floor+h+1,floor+h+18,z+1,z+17);
-    box('screen',965.9,966.5,floor+h+14,floor+h+16,z+3,z+15);
+    if((i+j)%2)box('mail2',962,962.2,floor+h+1,floor+h+18,z+1,z+17);
+    box('screen',961.9,962.5,floor+h+14,floor+h+16,z+3,z+15);
   }
   // Notice board with cork, pinned sheets and a name plate.
   const n=L.notice,nz=(n.z0+n.z1)/2;
