@@ -20,6 +20,9 @@ import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery} from './j
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug} from './journey_avoid.js';
+import {createIndoorDogs} from './journey_indoor.js';
+import {createCoreNav} from '../world_core_nav.js';
+import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
@@ -171,7 +174,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   access.value=preferences.access;speed.value=preferences.speed;mode.value=preferences.camera;timeOfDay.value=preferences.time;
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
-  let avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
+  let indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -218,7 +221,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;}
     signals?.dispose();signals=null;
     lighting?.dispose();lighting=null;
-    avoidDebug?.dispose();avoidDebug=null;avoid=null;
+    avoidDebug?.dispose();avoidDebug=null;avoid=null;indoor=null;
     document.body.classList.remove('journey-active');
     if(stageHome){stageHome.replaceWith(stage);stageHome=null;}
     dispatchEvent(new Event('resize'));
@@ -294,6 +297,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         avoidDebug=createAvoidDebug(T,scene,near.map(o=>({...o,y:ground(o.x,o.z)})),coords.toScene,cx,cy);
       }
     }catch(error){console.error('Obstacle index unavailable',error);avoid=null;}
+    try{indoor=createIndoorDogs({plan:createCoreNav(resolveCore(model.buildingCore)).plan});}
+    catch(error){console.error('Indoor navigation unavailable',error);indoor=createIndoorDogs();}
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
     lighting.setTime(timeOfDay.value);
@@ -373,6 +378,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     });
     const entryDogs=entryParty(journey.segments,s,homes);
     const tips=[],dogPositions=[];
+    // Indoors the dogs are placed by journey_indoor.js: single file on stairs and in doorways,
+    // side by side in open rooms, left and right at the owner's feet in the lift.
+    const indoorOut=indoor&&s.type!=='outdoor-route'?indoor.step({segments:journey.segments,sample:s,trail:journey.trail,
+      dt:wasPlaying?Math.min(dt,.1)*Number(speed.value):10}):null;
     rigs.forEach((rig,i)=>{
       const sniffing=s.sniff?.dog===i;
       let [dx,dy,dz]=journey.trail(sniffing?100:85);
@@ -396,6 +405,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         dx+=(x+vx/len*reach-dx)*approach.weight;
         dz+=(z+vz/len*reach-dz)*approach.weight;
       }
+      if(indoorOut)[dx,dy,dz]=indoorOut[i].position;
       if(entryDogs[i].free){[dx,dy,dz]=entryDogs[i].position;}
       dogPositions.push([dx,dy,dz]);
     });
@@ -427,7 +437,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     rigs.forEach((rig,i)=>{
       const [dx,dy,dz]=dogPositions[i],prev=journey.trail(105),free=entryDogs[i];
       const sniffing=s.sniff?.dog===i,approach=s.sniffApproach?.dog===i?s.sniffApproach:null;
-      const a=Math.atan2(dz-prev[2],dx-prev[0])||heading;
+      const a=indoorOut?indoorOut[i].heading:Math.atan2(dz-prev[2],dx-prev[0])||heading;
       let focus=dogAttention(i,dogPositions,lookTime);
       if(greet){
         const [gx,,gz]=transform.worldToScene(greet.x,0,greet.z,cx,cy);

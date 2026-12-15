@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createJourney} from './journey.js';
+import {createIndoorDogs,narrowAmount,MIN_GAP} from './journey_indoor.js';
+import {resolveCore} from '../building_core.js';
+import {createCoreNav} from '../world_core_nav.js';
+const cfg=resolveCore(JSON.parse(readFileSync(new URL('../model.json',import.meta.url))).buildingCore);
+const nav=createCoreNav(cfg);
+const open={floor:-1,height:0,open:1,moving:false,entryOpen:true,lobbyOpen:true,gateOpen:true};
+const make=access=>createJourney({access,route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
+const dist2=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
+
+// Walk the indoor part of the journey (before the outdoor route) at 30 fps.
+function sampleAll(access,visit,{until='outdoor-route'}={}){
+  const j=make(access),stop=j.segments.find(s=>s.type===until).start,dt=1/30;
+  let prev=null;const placer=createIndoorDogs({plan:nav.plan});
+  for(let t=0;t<stop;t+=dt){
+    const s=j.seek(t),dogs=placer.step({segments:j.segments,sample:s,trail:j.trail,dt});
+    visit({s,dogs,prev,dt,j});prev=dogs.map(d=>[...d.position]);
+  }
+}
+for(const access of ['lift','stairs']){
+  test(`${access}: dogs never overlap each other or the owner indoors`,()=>{
+    let min=Infinity,frames=0;
+    sampleAll(access,({s,dogs})=>{
+      frames++;
+      const [a,b]=dogs.map(d=>d.position);
+      min=Math.min(min,dist2(a,b),dist2(a,s.position),dist2(b,s.position));
+      assert.ok(dogs.every(d=>d.position.every(Number.isFinite)));
+    });
+    assert.ok(frames>500);
+    assert.ok(min>=45,`min gap ${min.toFixed(1)} cm`);
+  });
+  test(`${access}: dogs move smoothly (no teleport) and stay with the owner`,()=>{
+    let worst=0,far=0;
+    sampleAll(access,({s,dogs,prev,dt})=>{
+      if(prev)dogs.forEach((d,i)=>{worst=Math.max(worst,Math.hypot(...d.position.map((v,k)=>v-prev[i][k]))/dt);});
+      dogs.forEach(d=>{far=Math.max(far,dist2(d.position,s.position));});
+    });
+    assert.ok(worst<400,`dog speed ${worst.toFixed(0)} cm/s`);
+    assert.ok(far<200,`leash length ${far.toFixed(0)} cm`);
+  });
+}
+test('stairs: single file, each dog stands on the stair surface',()=>{
+  let onStairs=0,worst=0,mixed=0;
+  sampleAll('stairs',({s,dogs})=>{
+    if(s.type!=='stairs')return;
+    onStairs++;
+    dogs.forEach(d=>{
+      const [x,y,z]=d.position;
+      // Same height lookup the walking navigation uses (ramp over the flight).
+      const hs=nav.plan.surfaces.filter(q=>x>=q.x0&&x<=q.x1&&z>=q.z0&&z<=q.z1).map(q=>q.height(x,z));
+      if(!hs.length){mixed++;return;}
+      worst=Math.max(worst,Math.min(...hs.map(h=>Math.abs(h-y))));
+    });
+    assert.ok(Math.abs(dogs[0].narrow-1)<1e-9);
+  });
+  assert.ok(onStairs>100);
+  assert.ok(worst<=12,`worst stair height error ${worst.toFixed(1)} cm`);
+  assert.ok(mixed<onStairs*.05,`${mixed} dog samples off the stair surface`);
+});
+test('stairs: dogs stay out of the stairwell walls',()=>{
+  sampleAll('stairs',({s,dogs})=>{
+    if(s.type!=='stairs')return;
+    for(const d of dogs){
+      assert.ok(nav.free(d.position[0],d.position[2],d.position[1],open),`dog in wall at ${d.position.map(Math.round)}`);
+    }
+  });
+});
+test('lift: in the car the owner faces the door and the dogs sit left and right at the feet',()=>{
+  let seen=0;
+  sampleAll('lift',({s,dogs})=>{
+    if(s.type!=='lift')return;
+    seen++;
+    const [a,b]=dogs.map(d=>d.position);
+    assert.ok(a[2]<s.position[2]&&b[2]>s.position[2],'one dog each side');
+    assert.ok(a[0]<=s.position[0]&&b[0]<=s.position[0],'feet side, toward the door');
+    assert.ok(Math.abs(a[1]-s.position[1])<10&&Math.abs(b[1]-s.position[1])<10,'riding with the car');
+    for(const d of dogs)assert.ok(d.position[0]>1190&&d.position[0]<1297&&d.position[2]>262&&d.position[2]<332,'inside the car walls');
+  });
+  assert.ok(seen>100);
+});
+test('doors and corridors are single file, open rooms side by side',()=>{
+  const j=make('lift');
+  const placer=createIndoorDogs({plan:nav.plan});
+  const at=t=>{const s=j.seek(t);return placer.step({segments:j.segments,sample:s,trail:j.trail});};
+  assert.equal(narrowAmount(740,0,350,'indoor-walk'),0);           // living room
+  assert.equal(narrowAmount(953,0,602,'indoor-walk'),1);           // 玄關 door
+  assert.equal(narrowAmount(995,-1020,-100,'indoor-walk'),1);      // 1F 門廳
+  assert.equal(narrowAmount(450,-1065,-850,'courtyard'),0);        // courtyard
+  const first=at(1.0)[0].narrow;assert.ok(first<.2);
+});

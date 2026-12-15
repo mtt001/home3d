@@ -1,0 +1,150 @@
+// Indoor dog placement for the walking journey. Everything is a pure function of
+// the journey sample (plan centimetres), so seeking and replay stay deterministic.
+// Open rooms: the dogs walk side by side behind the owner. Doors, corridors, the
+// lift lobby and the stairs: single file, both dogs behind the owner on the path
+// (so on stairs they stand on the stair surface). In the lift car the owner faces
+// the door and the dogs sit left and right at the owner's feet.
+// Blends between the layouts are smooth weights, never switches.
+export const MIN_GAP=48;           // cm, dog-dog and dog-owner (>= 0.45 m)
+const OPEN_BACK=85,OPEN_SIDE=75;   // open-room formation
+const FILE_NEAR=70,FILE_FAR=140;   // single-file trail distances
+const CABIN_SPOT=[-34,35];         // [forward offset, half spread] relative to the owner in the car
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+const mix=(a,b,t)=>a+(b-a)*t;
+
+// Cramped places [x0,x1,z0,z1] in plan cm, each on a floor height (null = any).
+// The soft margin eases the formation in before the owner arrives.
+export const NARROW_ZONES=[
+  {y:0,x0:880,x1:1080,z0:480,z1:680},      // 4F 玄關 and the way to the front door
+  {y:0,x0:945,x1:1160,z0:150,z1:739},      // 4F 梯廳
+  {y:-1020,x0:930,x1:1160,z0:-380,z1:520}, // 1F 門廳 / 梯廳 (the route hugs its west wall)
+  {y:-1020,x0:1157,x1:1339,z0:-345,z1:100},// 1F stair strip
+  {y:-1020,x0:1030,x1:1160,z0:-40,z1:90},  // 1F stair west end
+  {y:null,x0:1157,x1:1339,z0:212,z1:382},  // lift car and its threshold
+  {y:-1065,x0:-200,x1:20,z0:-1230,z1:-1000}// front gate
+];
+const SOFT=100;
+export function narrowAmount(x,y,z,type=''){
+  if(type==='stairs'||type==='door'||type==='gate'||type.startsWith('lift'))return 1;
+  let n=0;
+  for(const q of NARROW_ZONES){
+    if(q.y!==null&&Math.abs(y-q.y)>160)continue;
+    const d=Math.hypot(Math.max(q.x0-x,0,x-q.x1),Math.max(q.z0-z,0,z-q.z1));
+    n=Math.max(n,1-smooth(d/SOFT));
+  }
+  return n;
+}
+
+function along(points,lengths,d){
+  const total=lengths.at(-1);d=clamp(d,0,total);
+  let i=1;while(i<lengths.length-1&&lengths[i]<d)i++;
+  const a=points[i-1],b=points[i],span=lengths[i]-lengths[i-1],u=span?(d-lengths[i-1])/span:0;
+  return a.map((v,k)=>v+(b[k]-v)*u);
+}
+
+// Returns [{position:[x,y,z],heading,narrow}] for the two dogs (heading in radians, atan2(dz,dx)).
+export function indoorTargets({segments,sample:s,trail}){
+  const [x,y,z]=s.position,seg=s.segment,type=s.type;
+  const liftIdx=segments.findIndex(v=>v.type==='lift'),outIdx=segments.findIndex(v=>v.type==='outdoor-route');
+  const reverse=!!s.returning&&seg<outIdx;
+  // Segments around the lift keep the dogs in single file.
+  const nearLift=liftIdx>=0&&seg>=liftIdx-3&&seg<=liftIdx+3;
+  const n=nearLift?1:narrowAmount(x,y,z,type);
+  const onStairs=type==='stairs';
+  // Cabin weight: 0 outside, 1 inside; the first door close tucks the dogs in.
+  let cabin=0;
+  if(liftIdx>=0){
+    if(type==='lift'||(type==='lift-open'&&seg>liftIdx))cabin=1;
+    else if(type==='lift-close'&&seg<liftIdx)cabin=smooth(s.t/.5);
+  }
+  const spots=[-1,1].map(k=>[x+CABIN_SPOT[0],y,z+k*CABIN_SPOT[1]]);
+  // Leaving the car: the dogs wait in their spots, then fall in behind the owner.
+  const leaving=!reverse&&liftIdx>=0&&seg===liftIdx+2&&type==='indoor-walk';
+  const leaveSeg=leaving?segments[seg]:null,S=leaving?s.pathT*leaveSeg.length:0;
+  const out=[0,1].map(i=>{
+    const d=i?mix(OPEN_BACK,FILE_FAR,n):mix(OPEN_BACK,FILE_NEAR,n);
+    const side=(i?1:-1)*OPEN_SIDE*(1-n);
+    let p;
+    if(leaving)p=along(leaveSeg.points,leaveSeg.lengths,S-d);
+    else{
+      // On a fold-back (walk out, turn round) the path doubles over itself: slide the dog
+      // further back along the path until it is clear of the owner.
+      p=trail(d);
+      for(let extra=0;extra<150&&Math.hypot(p[0]-x,p[2]-z)<MIN_GAP+8;extra+=6)p=trail(d+extra);
+    }
+    // Local path direction at the dog (ahead = towards the owner).
+    const ahead=leaving?along(leaveSeg.points,leaveSeg.lengths,S-d+14):trail(Math.max(0,d-14));
+    const back=leaving?along(leaveSeg.points,leaveSeg.lengths,S-d-14):trail(d+14);
+    let hx=ahead[0]-back[0],hz=ahead[2]-back[2];
+    if(Math.hypot(hx,hz)<.5){hx=s.direction[0];hz=s.direction[2];if(reverse){hx=-hx;hz=-hz;}}
+    const heading=Math.atan2(hz,hx);
+    let px=p[0]-Math.sin(heading)*side,pz=p[2]+Math.cos(heading)*side,py=p[1];
+    // The trail skips the lift ride, so its height can belong to another floor.
+    if(!onStairs&&Math.abs(py-y)>120)py=y;
+    if(onStairs&&Math.abs(py-y)>120)py=y;
+    if(leaving){
+      const u=smooth((S-10)/(d+20));
+      px=mix(spots[i][0],px,u);pz=mix(spots[i][2],pz,u);py=y;
+    }
+    if(cabin>0){px=mix(px,spots[i][0],cabin);pz=mix(pz,spots[i][2],cabin);py=mix(py,y,cabin);}
+    return {position:[px,py,pz],heading:cabin>.5||leaving&&S<20?Math.PI:heading,narrow:n};
+  });
+  return out;
+}
+
+// Height of the stair ramp or turn landing under a point (core navigation plan), or null when
+// the point is not on a stair or no stair surface lies within `reach` of the path height `y`.
+export function stairSurfaceY(plan,x,z,y,reach=60){
+  let best=null,gap=reach;
+  for(const q of plan?.surfaces??[]){
+    if(q.kind!=='stairs'&&q.kind!=='turn'&&q.kind!=='landing')continue;
+    if(x<q.x0||x>q.x1||z<q.z0||z>q.z1)continue;
+    const h=q.height(x,z),e=Math.abs(h-y);
+    if(e<=gap){best=h;gap=e;}
+  }
+  return best;
+}
+
+// Final pass: minimum gaps between the dogs and from the owner (small symmetric nudges).
+function keepApart(a,b,owner){
+  for(let k=0;k<4;k++){
+    let dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz);
+    if(d<MIN_GAP){const u=d>1e-6?[dx/d,dz/d]:[0,1],m=(MIN_GAP-d)/2;
+      a[0]-=u[0]*m;a[2]-=u[1]*m;b[0]+=u[0]*m;b[2]+=u[1]*m;}
+    for(const q of [a,b]){
+      dx=q[0]-owner[0];dz=q[2]-owner[2];d=Math.hypot(dx,dz);
+      if(d<MIN_GAP){const u=d>1e-6?[dx/d,dz/d]:[0,1];q[0]=owner[0]+u[0]*MIN_GAP;q[2]=owner[2]+u[1]*MIN_GAP;}
+    }
+  }
+}
+
+// Stateful placer: eases each dog towards its target (rate + speed cap, so layouts blend
+// instead of snapping), snaps only when the journey was seeked. `plan` is nav.plan (optional).
+export function createIndoorDogs({plan=null,rate=20,cap=320}={}){
+  let pos=null,lastTime=null;
+  function step({segments,sample:s,trail,dt=1/60}){
+    const targets=indoorTargets({segments,sample:s,trail});
+    const jumped=lastTime===null||s.time<lastTime-1e-6||s.time-lastTime>.4;
+    lastTime=s.time;
+    const k=1-Math.exp(-Math.max(0,dt)*rate),lim=cap*Math.max(0,dt);
+    if(jumped||!pos)pos=targets.map(t=>[t.position[0],null,t.position[2]]);
+    else pos.forEach((p,i)=>{
+      const t=targets[i].position,dx=t[0]-p[0],dz=t[2]-p[2],d=Math.hypot(dx,dz);
+      // Eased, with a top speed (vector cap), so a dog never snaps to its new spot.
+      const f=d>1e-9?Math.min(d*k,lim)/d:0;
+      p[0]+=dx*f;p[2]+=dz*f;
+    });
+    keepApart(pos[0],pos[1],s.position);
+    // Heights: the stair surface where the dog is on a stair, else the path height; eased so
+    // stepping on or off a stair never pops.
+    const ky=1-Math.exp(-Math.max(0,dt)*20),limY=220*Math.max(0,dt);
+    const out=pos.map((p,i)=>{
+      const want=stairSurfaceY(plan,p[0],p[2],targets[i].position[1])??targets[i].position[1];
+      p[1]=jumped||p[1]===undefined||p[1]===null?want:p[1]+clamp((want-p[1])*ky,-limY,limY);
+      return [p[0],p[1],p[2]];
+    });
+    return out.map((p,i)=>({position:p,heading:targets[i].heading,narrow:targets[i].narrow}));
+  }
+  return {step,reset(){pos=null;lastTime=null;}};
+}
