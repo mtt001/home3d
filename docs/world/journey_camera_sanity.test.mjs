@@ -5,19 +5,21 @@ import {journeyCamera,frameEntryParty,inJourneyCabin,solidAt,segmentBlocked} fro
 import {clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {SOLIDS,CAR_SOLIDS,solidsAround,firstHit,smoothZone} from './journey_view.js';
 import {createJourneyTransition} from './journey_transition.js';
+import {FADE_SOLID,HEAD_LIFT,segmentHitsBox} from './journey_occlusion.js';
 
 // Steps the journey at fine time steps through the same camera pipeline the player uses
 // (journeyCamera -> leash framing -> tower clamp -> transition ease) and checks every frame.
 // Name of the first solid between a and b (ignoring solids that contain either end).
 function solidAtFree(a,b,around,margin=6){
-  const list=around.filter(s=>!solidAt(a,0,[s])&&!solidAt(b,2,[s]));
-  for(const s of list)if(firstHit(a,b,margin,[s])<1)return s.name;
+  // A 1F wall the owner is brushing past (within 8 cm) is not between camera and owner.
+  const list=around.filter(s=>!solidAt(a,0,[s])&&!solidAt(b,FADE_SOLID.test(s.name)?8:2,[s]));
+  for(const s of list)if(firstHit(a,b,margin,[s])<1)return s;
   return null;
 }
 const ASPECT=1376/1032,HEAD=170,STEP=.05,DT=1/60;
 export function runCameraSanity(access){
   const j=createJourney({access,route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
-  const transition=createJourneyTransition(),failures=[],soft=[],cuts=[],hist=[];
+  const transition=createJourneyTransition(),failures=[],soft=[],cuts=[],hist=[],fadedFrames=[];
   let prev=null,frames=0,lastSegment=-1,segmentStart=0;
   for(let time=0;time<=j.total;time+=STEP){
     j.seek(time);
@@ -50,7 +52,14 @@ export function runCameraSanity(access){
     if(!(depth>20&&Math.abs(sx)<=1&&Math.abs(sy)<=1))bad.push('head off screen ('+sx.toFixed(2)+','+sy.toFixed(2)+')');
     // Line of sight to the head (a wall or lintel between camera and owner hides the owner).
     const blocker=solidAtFree(eased.camera,[x,y+HEAD,z],around)||solidAtFree(eased.camera,[x,y+100,z],around);
-    if(blocker)soft.push({time,type:s.type,bad:'owner hidden behind '+blocker});
+    if(blocker){
+      // Building walls fade at runtime (journey_occlusion walls, stairwell via setStairFade) while the camera ->
+      // owner ray (the player's targets: owner at +105) crosses their registered box; such a frame is not hidden.
+      const fadeable=FADE_SOLID.test(blocker.name)||/^stairwell wall/.test(blocker.name);
+      const faded=fadeable&&[105,105+HEAD_LIFT].some(h=>segmentHitsBox(eased.camera,[x,y+h,z],blocker));
+      if(faded)fadedFrames.push({time,type:s.type,bad:'faded '+blocker.name});
+      else soft.push({time,type:s.type,bad:'owner hidden behind '+blocker.name});
+    }
     // Camera smoothness: in the 4F flat/lobby and the stairwell the camera moves at most ~1.2 m per 0.1 s
     // of journey time, except for a deliberate cut at a stage change (first 0.8 s of a segment).
     hist.push(eased.camera);
@@ -61,7 +70,7 @@ export function runCameraSanity(access){
     prev=eased.camera;
     if(bad.length)failures.push({time,type:s.type,bad:bad.join('; ')});
   }
-  return {failures,soft,frames,cuts};
+  return {failures,soft,frames,cuts,fadedFrames};
 }
 // Collapse failing frames into time ranges per reason.
 export function ranges(failures){
@@ -75,10 +84,13 @@ export function ranges(failures){
 }
 for(const access of ['lift','stairs'])
   test('camera sanity: '+access+' mode, outbound and return',t=>{
-    const {failures,soft,frames,cuts}=runCameraSanity(access);
+    const {failures,soft,frames,cuts,fadedFrames}=runCameraSanity(access);
+    for(const r of ranges(fadedFrames))t.diagnostic(`${r.start.toFixed(2)}-${r.end.toFixed(2)}s ${r.type}: ${r.bad}`);
     for(const r of ranges(cuts))t.diagnostic(`${r.start.toFixed(2)}-${r.end.toFixed(2)}s ${r.type}: ${r.bad}`);
     // The 4C walls and the door lintel must never hide the owner (stairwell walls fade in the player).
     assert.deepEqual(ranges(soft).filter(r=>/4C/.test(r.bad)).map(r=>`${r.start.toFixed(2)}s ${r.bad}`),[]);
+    // 1F: no wall may hide the owner unless it fades (the 4C rule above is stricter and has no fade at all).
+    assert.deepEqual(ranges(soft).filter(r=>/1F room|lobby north|shaft|stairwell/.test(r.bad)).map(r=>`${r.start.toFixed(2)}s ${r.bad}`),[]);
     // Brief sight-line grazes (a wall edge or lintel between camera and head) are reported, not asserted.
     for(const r of ranges(soft))t.diagnostic(`${r.start.toFixed(2)}-${r.end.toFixed(2)}s ${r.type}: ${r.bad}`);
     assert.ok(frames>1500);
