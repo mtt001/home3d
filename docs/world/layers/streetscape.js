@@ -1,117 +1,108 @@
-import {buildPavement} from '../../walk3d/pedestrian.js';
-import {buildRoadGeometry,emitBeam} from '../../walk3d/road-geometry.js';
+import {emitBeam} from '../../walk3d/road-geometry.js';
+import {prepareJourneyRoutes,createJourneyGround} from '../journey_route.js';
 import {streamedTile} from './stream.js';
 
-const RADIUS=400;
+const RADIUS=400, TILE=250;
 const distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
 function nearest(x,z,[a,b],[c,d]){
   const dx=c-a,dz=d-b,t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));
   return [Math.hypot(x-a-t*dx,z-b-t*dz),t];
 }
-function nearSegment(p,a,b,r){return nearest(...p,a,b)[0]<=r;}
-function homeData(data,home,radius){
-  // Retain original indices so the pavement builder can use the matching road.
-  const sidewalks=data.sidewalks.map(sw=>({...sw,spans:sw.spans.filter(([i,a,b])=>{
-    const p=sw.p[i],q=sw.p[i+1];
-    const mix=t=>[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
-    return nearSegment(home,mix(a),mix(b),radius);
-  })})).filter(sw=>sw.spans.length);
-  const crosswalks=data.crosswalks.filter(c=>nearSegment(home,...c.p,radius+4));
-  return {roads:data.roads,sidewalks,crosswalks};
+function near(p,a,b,r){
+  return p[0]>=Math.min(a[0],b[0])-r&&p[0]<=Math.max(a[0],b[0])+r&&
+    p[1]>=Math.min(a[1],b[1])-r&&p[1]<=Math.max(a[1],b[1])+r&&nearest(...p,a,b)[0]<=r;
 }
-
-// The same triangles supply the rendered kerbs and the height query. Batch by
-// spatial cell to allow Three.js to cull pavement outside the camera frustum.
-export function createPavementData(data,ground,home,emit=true){
-  const local=homeData(data,home,RADIUS+12),cells=new Map();
-  function tri(a,b,c,color){
-    if(!emit)return;
-    const key=Math.floor((a[0]+b[0]+c[0])/375)+','+Math.floor((a[2]+b[2]+c[2])/375);
-    if(!cells.has(key))cells.set(key,{positions:[],colors:[]});
-    const cell=cells.get(key);
-    cell.positions.push(...a,...b,...c);
-    cell.colors.push(color,color,color);
+function touches(p,poly,r){
+  if(poly.some((a,i)=>near(p,a,poly[(i+1)%poly.length],r)))return true;
+  let inside=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const [a,b]=poly[i],[c,d]=poly[j];
+    if((b>p[1])!==(d>p[1])&&p[0]<(c-a)*(p[1]-b)/(d-b)+a)inside=!inside;
   }
-  const batch={tri,quad(a,b,c,d,color){tri(a,b,c,color);tri(a,c,d,color);},finish(){return null;}};
-  const height=buildPavement(local,batch,ground,nearest);
-  return {cells,height,local};
+  return inside;
 }
 
-function roadHeight(data,ground,home){
-  const surfaces=[],empty={tri(){},quad(){}};
-  const roads=data.roads.filter(r=>r.p.slice(1).some((p,i)=>nearSegment(home,r.p[i],p,RADIUS+20)));
-  const special=roads.filter(r=>r.br||r.k==='steps'||r.n==='錦帶橋'||r.n==='九曲橋');
-  buildRoadGeometry({roads:special},{streets:empty,paths:empty,surfaces,ground,beam(){}});
-  const ordinary=roads.filter(r=>!special.includes(r)).flatMap(r=>
-    r.p.slice(1).map((p,i)=>({a:r.p[i],b:p,width:r.w})));
-  return (x,z)=>{
-    let y=ground(x,z),best=Infinity;
-    for(const s of surfaces){
-      if(x<Math.min(s.a[0],s.b[0])-s.width/2||x>Math.max(s.a[0],s.b[0])+s.width/2||
-        z<Math.min(s.a[1],s.b[1])-s.width/2||z>Math.max(s.a[1],s.b[1])+s.width/2)continue;
-      const [d,t]=nearest(x,z,s.a,s.b);
-      if(d<=s.width/2&&d<best){best=d;y=s.y(t);}
-    }
-    if(Number.isFinite(best))return y+.009;
-    for(const s of ordinary){
-      if(x<Math.min(s.a[0],s.b[0])-s.width/2||x>Math.max(s.a[0],s.b[0])+s.width/2||
-        z<Math.min(s.a[1],s.b[1])-s.width/2||z>Math.max(s.a[1],s.b[1])+s.width/2)continue;
-      const [d]=nearest(x,z,s.a,s.b);
-      if(d<=s.width/2&&d<best){best=d;y=ground(x,z)+(s.width<4 ? .065 : .11);}
-    }
-    return y+(Number.isFinite(best) ? .009 : 0);
+// Shared journey paths are expensive to repair, so compute them on first use.
+export function createSidewalkPaths(data,ground){
+  let routes=null,floor=null;
+  return index=>{
+    if(!Number.isInteger(index)||!data.routes[index])return null;
+    if(!routes)routes=prepareJourneyRoutes(data);
+    if(!floor)floor=createJourneyGround(data,ground);
+    return routes[index].p.map(([x,z])=>[x,floor(x,z),z]);
   };
 }
 
-// Returns fresh [east, elevation, south] triples in world metres, with the
-// original route order preserved. Heights use the E1 ground datum, the road
-// deck and the exact rendered pavement triangles. Outside the home area the
-// original route and ground elevation are retained.
-export function createSidewalkPaths(data,ground,home,getSurface){
-  let segments=null;
-  function sidewalkSegments(){
-    if(segments)return segments;
-    segments=[];
-    for(const sw of homeData(data,home,RADIUS).sidewalks)
-      for(const [i,a,b] of sw.spans){
-        const p=sw.p[i],q=sw.p[i+1],mix=t=>[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
-        segments.push([mix(a),mix(b),sw.w]);
-      }
-    return segments;
-  }
-  return routeIndex=>{
-    const route=data.routes[routeIndex];
-    if(!route)return null;
-    const surface=getSurface();
-    let last=null;
-    return route.p.map(([x,z],i)=>{
-      const p=[x,z],near=distance(p,home)<=RADIUS;
-      let q=p;
-      // Keep crossings and the two home connectors on their mapped lines.
-      const crossing=near&&data.crosswalks.some(c=>nearSegment(p,...c.p,2));
-      if(near&&!crossing&&i>0&&i<route.p.length-1){
-        let best=Infinity;
-        for(const [a,b,width] of sidewalkSegments()){
-          const [d,t]=nearest(x,z,a,b);
-          if(d>width/2+.15)continue;
-          const candidate=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-          // Prefer the same side of the street at adjacent waypoints.
-          const score=d+(last?Math.max(0,distance(candidate,last)-distance(p,route.p[i-1])-3)*.7:0);
-          if(score<best){best=score;q=candidate;}
+// Place a small number of trees on the curb side of mapped sidewalks.
+// Reject junctions, crossings, buildings, water and the route corridor.
+export function streetTreeCandidates(data,home,contact){
+  const roads=new Map(data.roads.map(r=>[r.id,r]));
+  const roadSegments=data.roads.flatMap(r=>r.p.slice(1).map((b,i)=>({id:r.id,a:r.p[i],b,r:r.w/2+4})));
+  const routeSegments=data.routes.flatMap(r=>r.p.slice(1).map((b,i)=>[r.p[i],b]));
+  const candidates=[];
+  for(const sw of data.sidewalks){
+    const road=roads.get(sw.road_id);
+    if(!road||road.br||road.k==='steps'||sw.w<1.8)continue;
+    let travelled=0,next=12;
+    for(let i=0;i<sw.p.length-1;i++){
+      const a=sw.p[i],b=sw.p[i+1],len=distance(a,b);
+      if(!len)continue;
+      for(const [j,start,end] of sw.spans){
+        if(j!==i)continue;
+        while(next<travelled+end*len){
+          const t=(next-travelled)/len;
+          next+=24;
+          if(t<start+4/len||t>end-4/len)continue;
+          const center=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+          const ra=road.p[i],rb=road.p[i+1];
+          if(!ra||!rb)continue;
+          const rx=ra[0]+(rb[0]-ra[0])*t,rz=ra[1]+(rb[1]-ra[1])*t;
+          const dx=rx-center[0],dz=rz-center[1],l=Math.hypot(dx,dz);
+          if(!l)continue;
+          const p=[center[0]+dx/l*sw.w*.35,center[1]+dz/l*sw.w*.35];
+          if(distance(p,home)>RADIUS-5)continue;
+          const mx=((p[0]%TILE)+TILE)%TILE,mz=((p[1]%TILE)+TILE)%TILE;
+          if(Math.min(mx,mz,TILE-mx,TILE-mz)<6)continue;
+          if(roadSegments.some(s=>s.id!==sw.road_id&&near(p,s.a,s.b,s.r)))continue;
+          if(data.crosswalks.some(c=>near(p,...c.p,8)))continue;
+          if(routeSegments.some(([a,b])=>near(p,a,b,1.65)))continue;
+          if(data.buildings.some(b=>touches(p,b.p,3)))continue;
+          if(data.water.some(w=>touches(p,w.p,2)))continue;
+          if(candidates.some(c=>distance(c,p)<14))continue;
+          const scale=.82+((Math.abs(Math.floor(p[0]*13+p[1]*7))%17)/100);
+          candidates.push([p[0],p[1],contact(...p)-.01,scale]);
         }
       }
-      last=q;
-      const y=near?surface(...q):ground(...q);
-      return [q[0],y,q[1]];
-    });
-  };
+      travelled+=len;
+    }
+  }
+  return candidates.sort((a,b)=>distance(a,home)-distance(b,home)).slice(0,48);
 }
 
+// Journey ground includes a 12.5 cm walking allowance on bare terrain. Place
+// street furniture at the actual surface instead, retaining deck/sidewalk height.
+export function createStreetContact(data,ground){
+  const floor=createJourneyGround(data,ground);
+  const roads=data.roads.flatMap(r=>r.p.slice(1).map((b,i)=>({a:r.p[i],b,w:r.w})));
+  return (x,z)=>{
+    const base=ground(x,z),height=floor(x,z);
+    if(height>base+.125001)return height-.009;
+    const p=[x,z];
+    let width=Infinity,best=Infinity;
+    for(const r of roads){
+      if(!near(p,r.a,r.b,r.w/2))continue;
+      const d=nearest(x,z,r.a,r.b)[0];
+      if(d<best){best=d;width=r.w;}
+    }
+    return base+(Number.isFinite(width)?(width<4 ? .065 : .11):0);
+  };
+}
 function disposeOwned(group){
   const geometries=new Set(),materials=new Set(),textures=new Set();
   group.traverse(obj=>{
     if(!obj.isMesh)return;
     if(obj.isInstancedMesh)obj.dispose();
+    if(obj.userData.sharedStreetTree)return;
     geometries.add(obj.geometry);
     for(const mat of Array.isArray(obj.material)?obj.material:[obj.material]){
       materials.add(mat);
@@ -123,7 +114,13 @@ function disposeOwned(group){
   for(const t of textures)t.dispose();
 }
 
-function furnitureTile(context,data,home,surface,buildStreetFurniture){
+export function clearStreetTrees(trees,tile){
+  const obstacles=[...tile.details.points,...tile.details.derived].map(o=>o.placement||o.p);
+  return trees.filter(t=>!obstacles.some(p=>distance(p,t)<5)&&
+    !tile.trees.some(p=>distance(p,t)<5));
+}
+
+function furnitureTile(context,data,home,surface,buildStreetFurniture,trees,treeResources){
   const T=context.THREE,group=new T.Group(),within=p=>distance(p,home)<=RADIUS;
   const points=data.details.points.filter(o=>within(o.placement||o.p));
   const derived=data.details.derived.filter(o=>within(o.placement||o.p));
@@ -149,58 +146,68 @@ function furnitureTile(context,data,home,surface,buildStreetFurniture){
     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.computeVertexNormals();
     group.add(new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})));
   }
+  if(treeResources&&trees.length){
+    // Keep clearance around all mapped furniture and storefronts. Candidates
+    // near a stream boundary are excluded before this tile is loaded.
+    const valid=clearStreetTrees(trees,data);
+    if(valid.length){
+      const mesh=new T.InstancedMesh(treeResources.geometry,treeResources.material,valid.length);
+      mesh.userData.sharedStreetTree=true;
+      valid.forEach(([x,z,y,scale],i)=>{
+        const m=new T.Matrix4().makeRotationY((x+z)*1.7)
+          .scale(new T.Vector3(scale,scale,scale)).setPosition(x,y,z);
+        mesh.setMatrixAt(i,m);
+      });
+      mesh.computeBoundingSphere();group.add(mesh);
+    }
+  }
   return group;
 }
 
+function makeTreeResources(T){
+  const pieces=[
+    [new T.CylinderGeometry(.13,.21,3.7,6).translate(0,1.75,0),0x77543a],
+    [new T.IcosahedronGeometry(1.65,0).scale(1,1.05,1).translate(0,4.5,0),0x528444],
+    [new T.IcosahedronGeometry(1.15,0).translate(.85,4.1,.25),0x67974d]
+  ];
+  const pos=[],rgb=[];
+  for(const [shape,color] of pieces){
+    const g=shape.index?shape.toNonIndexed():shape,c=new T.Color(color),a=g.attributes.position;
+    for(let i=0;i<a.count;i++){
+      pos.push(a.getX(i),a.getY(i),a.getZ(i));rgb.push(c.r,c.g,c.b);
+    }
+    if(g!==shape)g.dispose();
+    shape.dispose();
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3));geometry.computeVertexNormals();
+  const material=new T.MeshLambertMaterial({vertexColors:true});
+  return {geometry,material,dispose(){geometry.dispose();material.dispose();}};
+}
+
 export function streetscapeLayer(context,buildStreetFurniture){
-  const home=context.transform.anchor;
-  let pavement=null,road=null;
-  const ensureSurface=()=>{
-    if(!pavement)pavement=createPavementData(context.data,context.ground,home,false);
-    if(!road)road=roadHeight(context.data,context.ground,home);
-    return (x,z)=>Math.max(road(x,z),pavement.height(x,z)+.009);
-  };
-  context.sidewalkPath=createSidewalkPaths(context.data,context.ground,home,ensureSurface);
-  const bounds=[home[0],home[1],home[0],home[1]];
+  const home=context.transform.anchor,bounds=[home[0],home[1],home[0],home[1]];
+  context.sidewalkPath=createSidewalkPaths(context.data,context.ground);
   return {
     id:'streetscape',region:bounds,minDist:0,maxDist:RADIUS,
     build(c){
-      const T=c.THREE,group=new T.Group(),p=createPavementData(c.data,c.ground,home);
-      pavement=p;
-      if(!road)road=roadHeight(c.data,c.ground,home);
-      const surface=ensureSurface();
-      const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,
-        polygonOffset:true,polygonOffsetFactor:-1.2,polygonOffsetUnits:-5});
-      group.userData.pavementMaterial=mat;
-      const palette=new Map();
-      for(const cell of p.cells.values()){
-        const colors=[];
-        for(const col of cell.colors){
-          if(!palette.has(col))palette.set(col,new T.Color(col));
-          const v=palette.get(col);colors.push(v.r,v.g,v.b);
-        }
-        const g=new T.BufferGeometry();
-        g.setAttribute('position',new T.Float32BufferAttribute(cell.positions,3));
-        g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();
-        group.add(new T.Mesh(g,mat));
-      }
-      p.cells.clear(); // GPU attributes now own the rendered vertex data.
-      const leases=[];
+      const group=new c.THREE.Group(),contact=createStreetContact(c.data,c.ground);
+      const candidates=streetTreeCandidates(c.data,home,contact);
+      const trees=candidates.length?makeTreeResources(c.THREE):null,leases=[];
       for(const tile of c.data.stream.tiles){
         const [l,t,r,b]=tile.bounds;
         if(Math.hypot(Math.max(l-home[0],0,home[0]-r),Math.max(t-home[1],0,home[1]-b))>RADIUS)continue;
-        const part=streamedTile(c,tile,data=>furnitureTile(c,data,home,surface,buildStreetFurniture),disposeOwned);
+        const local=candidates.filter(([x,z])=>Math.floor(x/TILE)+','+Math.floor(z/TILE)===tile.key);
+        const part=streamedTile(c,tile,data=>furnitureTile(c,data,home,contact,buildStreetFurniture,local,trees),disposeOwned);
         group.add(part);leases.push(part);
       }
-      group.userData.leases=leases;
+      group.userData.leases=leases;group.userData.trees=trees;
       return group;
     },
     dispose(group){
       for(const part of group.userData.leases)part.release();
-      // Streamed groups own their own geometry. Pavement cells share a material.
-      for(const child of group.children)if(child.isMesh)child.geometry.dispose();
-      group.userData.pavementMaterial.dispose();
-      pavement=null;road=null;
+      group.userData.trees?.dispose();
     }
   };
 }
