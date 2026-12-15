@@ -31,13 +31,13 @@ test('named waypoints use the shared elevations',()=>{
 });
 test('waypoints and main dimensions are unchanged by the detail layer (except the 1F stair, P1-30 p07)',()=>{
   assert.deepEqual(CORE_WAYPOINTS,{
-    lift4F:[1080,0,297],stair4F:[1000,0,212],lift1F:[1080,-1020,297],stair1F:[1248,-1020,-305],
+    lift4F:[1080,0,342],stair4F:[1000,0,212],lift1F:[1080,-1020,342],stair1F:[1248,-1020,-305],
     courtyard:[450,-1065,-850],guardroom:[235,-1065,-855],frontGate:[-94,-1065,-1115]});
   assert.deepEqual(JSON.parse(JSON.stringify(CORE)),{
     centerX:1142,width:394,west:945,east:1339,north:-50,floorHeights:[-1020,-600,-300,0],
     stair1F:{x0:1157,x1:1339,zStart:-305,landingZ0:-35,landingZ1:85,counts:[16,8],tread:18,westEnd:1031},
     stair:{x0:960,turnX:1219,x1:1324,z0:-35,divider0:80,divider1:90,z1:197,endZ:212,tread:24,landing:120,counts:[24,16,16],firstTread:18},
-    lift:{x0:1157,x1:1337,z0:212,z1:382,doorZ0:257,doorZ1:337,doorX:1157,doorHeight:210,pit:180,car:[140,108,220]},
+    lift:{x0:1157,x1:1337,z0:257,z1:427,doorZ0:302,doorZ1:382,doorX:1157,doorHeight:210,pit:180,car:[140,108,220]},
     lobby:{x0:945,x1:1157,clear:200,z0:212,z1:739,depthParts:[205,32,290]},
     entrance:{west:820,north:-340,doorX0:1030,doorX1:1170,grade:-1065,streetZ:-1115},
     plan1F:JSON.parse(JSON.stringify(CORE.plan1F))});
@@ -141,6 +141,6 @@ test('walker never jumps more than half a riser between route points that have h
 });
 // Lift position from the 1/100 drawings (P1-30 p07 1F, p10 4F): shaft centre z, plan cm (推估 +-15). See 技術文件 building-core section.
 const LIFT_DRAWING_CENTER_Z=342;
-test.skip('lift shaft centre is within 20 cm of the drawing position (needs world/layers/landing.js + lobby.js edits first, see Home3D-技術文件)',()=>{
+test('lift shaft centre is within 20 cm of the drawing position',()=>{
   assert.ok(Math.abs((CORE.lift.z0+CORE.lift.z1)/2-LIFT_DRAWING_CENTER_Z)<=20);
 });

@@ -16,7 +16,8 @@ export function buildCorePlan(config){
     flat(rect(s.x0,incoming?incoming.xEnd+incoming.tread:start+18,s.z0,s.divider0),y,'landing');
     flat(rect(s.x0,start,s.divider0,s.divider1),y,'landing');
     flat(rect(945,1157,212,i===0?CORE.plan1F.lobbyZ1:739),y,'lobby');
-    if(i)flat(rect(1157,1339,390,739),y,'lobby');
+    if(i)flat(rect(1157,1339,l.z1+8,739),y,'lobby');
+    flat(rect(1157,1339,212,l.z0),y,'lobby');
     if(i===3){
       wall(945,960,-50,e.z0,y,top);wall(945,960,e.z1,739,y,top);
     }else if(i)wall(945,960,-50,739,y,top);
@@ -43,9 +44,9 @@ export function buildCorePlan(config){
     wall(l.x0,l.x0+10,l.z0,l.doorZ0,y,top,'shaft');
     wall(l.x0,l.x0+10,l.doorZ1,l.z1,y,top,'shaft');
     wall(l.x0,l.x0+10,l.doorZ0,l.doorZ1,y+210,top,'shaft');
-    wall(1310,1317,243,351,y,top,'shaft');
-    wall(1177,1310,243,249,y,top,'shaft');
-    wall(1177,1310,345,351,y,top,'shaft');
+    wall(1310,1317,288,396,y,top,'shaft');
+    wall(1177,1310,288,294,y,top,'shaft');
+    wall(1177,1310,390,396,y,top,'shaft');
     if(i===3)continue;
     const flights=coreFlights(i),mid=flights[1].y;
     const land=coreLanding(i);

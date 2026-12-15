@@ -84,7 +84,7 @@ async function start(){
   }
   for(let i=0;i<4;i++){
     const y=c.floorHeights[i];
-    sign((i+1)+'F  電梯',1154,y+235,297,-Math.PI/2,95,30);
+    sign((i+1)+'F  電梯',1154,y+235,342,-Math.PI/2,95,30);
     sign((i+1)+'F  樓梯 →',1322,y+180,480,Math.PI/2,90,30);
   }
   sign('4C',961,150,650,Math.PI/2,38,24);
@@ -146,26 +146,26 @@ async function start(){
   }
   const cabin=coreMesh.userData.car;
   const brass=0xb29465, bronze=0x806648, inset=0x99866b;
-  for(const z of [263,297,331]){
+  for(const z of [308,342,376]){
     const panel=meshBox(3,200,31,inset,cabin);panel.position.set(1308,110,z);
   }
-  for(const z of [249,345]){
+  for(const z of [294,390]){
     const rail=meshBox(120,5,5,brass,cabin);rail.position.set(1247,95,z);
   }
-  for(const z of [250,344]){
+  for(const z of [295,389]){
     const panel=meshBox(124,185,3,inset,cabin);panel.position.set(1248,112,z);
     for(const x of [1190,1302]){
       const seam=meshBox(3,190,4,brass,cabin);seam.position.set(x,110,z);
     }
   }
-  const ceiling=meshBox(140,6,108,bronze,cabin);ceiling.position.set(1247,223,297);
+  const ceiling=meshBox(140,6,108,bronze,cabin);ceiling.position.set(1247,223,342);
   const lamp=new T.Mesh(new T.BoxGeometry(85,2,62),new T.MeshBasicMaterial({color:0xffe9b9}));
-  lamp.position.set(1247,219,297);cabin.add(lamp);
+  lamp.position.set(1247,219,342);cabin.add(lamp);
   const displayCanvas=document.createElement('canvas');displayCanvas.width=512;displayCanvas.height=384;
   const displayCtx=displayCanvas.getContext('2d'),displayTex=new T.CanvasTexture(displayCanvas);
   displayTex.colorSpace=T.SRGBColorSpace;
   const display=new T.Mesh(new T.PlaneGeometry(75,56),new T.MeshBasicMaterial({map:displayTex}));
-  display.position.set(1305,170,297);display.rotation.y=-Math.PI/2;cabin.add(display);
+  display.position.set(1305,170,342);display.rotation.y=-Math.PI/2;cabin.add(display);
   let displayKey='';
   function updateDisplay(state){
     const nearest=c.floorHeights.reduce((best,h,i)=>Math.abs(h-state.height)<Math.abs(c.floorHeights[best]-state.height)?i:best,0);
@@ -195,8 +195,8 @@ async function start(){
   const viewNames=['第一人稱','第三人稱','瑪吉視角','莎拉視角'];
   const street=new URLSearchParams(location.search).get('entry')==='street';
   const entry=new URLSearchParams(location.search).get('entry');
-  let p=street?{x:c.outdoor.streetX,z:b.streetZ,y:b.grade}:entry==='lift'?{x:1080,z:297,y:0}:entry==='stair'?{x:995,z:212,y:0}:{x:985,z:602,y:0};
-  let yaw=street?Math.PI/2:entry==='lift'?Math.PI/2:entry==='stair'?0:Math.atan2(1080-985,602-297),pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
+  let p=street?{x:c.outdoor.streetX,z:b.streetZ,y:b.grade}:entry==='lift'?{x:1080,z:342,y:0}:entry==='stair'?{x:995,z:212,y:0}:{x:985,z:602,y:0};
+  let yaw=street?Math.PI/2:entry==='lift'?Math.PI/2:entry==='stair'?0:Math.atan2(1080-985,602-342),pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
   let walking=false,elapsed=0,worldOutside=null,loadingOutside=false,palmBones=null,gateOpen=0,gateTarget=false;
   const followers=createCoreFollowers(nav,dogs.map((_,i)=>street?{x:c.outdoor.streetX-65-i*50,z:b.streetZ+(i?35:-35),y:b.grade}:{x:1000+i*35,z:625+i*25,y:0}),c);
   followers.reset(p);
@@ -303,7 +303,7 @@ async function start(){
       const ready=followers.dogs.every(d=>liftDogPassenger(d.point,c,state.height));
       for(let i=0;i<4;i++)items.push([(i+1)+'F',()=>lift.request(i),!ready]);
       if(!ready)$('status').textContent='等狗狗進入電梯';
-    }else if(floorIndex>=0&&near(1125,297,145)){
+    }else if(floorIndex>=0&&near(1125,342,145)){
       if(state.floor===floorIndex&&state.open>.9&&p.x>l.doorX)$('status').textContent='請走進電梯內側，讓出門檻';
       items.push(['呼叫電梯',()=>lift.request(floorIndex)]);
     }

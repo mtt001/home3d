@@ -15,11 +15,11 @@ export function createCarLight(T,root,cx,cy){
   return {panel,light,
     update([x,y,z]){
       // Car footprint (plus the doorway); the car ceiling sits 240 cm above its floor.
-      const near=x>1100&&x<1330&&z>243&&z<351&&y>=-1020&&y<=0;
+      const near=x>1100&&x<1330&&z>288&&z<396&&y>=-1020&&y<=0;
       panel.visible=near;
       if(!near){light.intensity=0;return;}
-      panel.position.set(1247-cx,y+236,297-cy);
-      light.position.set(1247-cx,y+205,297-cy);
+      panel.position.set(1247-cx,y+236,342-cy);
+      light.position.set(1247-cx,y+205,342-cy);
       light.intensity=CAR_LIGHT.morning+(CAR_LIGHT.dusk-CAR_LIGHT.morning)*eased(DUSK.value);
     },
     dispose(){root.remove(panel,light);geometry.dispose();material.dispose();}};

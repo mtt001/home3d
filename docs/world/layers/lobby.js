@@ -8,7 +8,7 @@ export const LOBBY = Object.freeze({
   border: {w: 14, y0: .8, y1: 1.2, ring: {x: 1000, z: 420, half: 40, w: 5}},
   ceiling: {above: 406, xs: [1000,1075], zs: [260,340,440], size: [50,30], thick: 2},
   mailbox: {canopy: [948,967,200,204,392,485], slot: .5},
-  notice: {x: 1146, z0: 390, z1: 498, y0: 120, y1: 205, frame: 3, cork: [125,200]},
+  notice: {x: 1146, z0: 435, z1: 498, y0: 120, y1: 205, frame: 3, cork: [125,200]},
   window: {x: 214, mullions: [-913,-880], y0: 85, y1: 245, shelf: [220,226,88,92,-945,-850]},
   labels: Object.freeze({notice: '公佈欄', office: '管理室'})
 });
@@ -33,8 +33,9 @@ export function lobbyLayout(){
     box(((Math.round((x-945)/53)+Math.round((z-390)/50))%3===0)?'tileLight':'tile',
       x+.35,Math.min(x+53,1157)-.35,floor+.35,floor+.8,z+.35,Math.min(z+50,ZEND)-.35);
   // Timber feature wall and a compact concierge counter on the east side.
-  box('wood',1152,1156,floor+8,floor+245,390,ZEND);
-  for(let z=393;z<ZEND;z+=9)box('slat',1149,1152,floor+12,floor+240,z,z+2);
+  // Timber wall starts south of the lift call button (shaft moved +45 cm, so z 435 instead of 390).
+  box('wood',1152,1156,floor+8,floor+245,435,ZEND);
+  for(let z=438;z<ZEND;z+=9)box('slat',1149,1152,floor+12,floor+240,z,z+2);
   box('wood',1105,1147,floor+1,floor+96,396,480);
   box('stone',1099,1149,floor+96,floor+101,392,484);
   box('metal',1103,1148,floor+2,floor+9,398,478);
@@ -81,7 +82,7 @@ export function lobbyLayout(){
   // Inlaid border along the west, south and east edges, plus a square medallion.
   box('border',945,945+b.w,floor+b.y0,floor+b.y1,212,ZEND);
   box('border',945+b.w,1152,floor+b.y0,floor+b.y1,ZEND-b.w,ZEND);
-  box('border',1152-b.w,1152,floor+b.y0,floor+b.y1,390,ZEND-b.w);
+  box('border',1152-b.w,1152,floor+b.y0,floor+b.y1,435,ZEND-b.w);
   for(const [x0,x1,z0,z1] of [[r.x-r.half,r.x+r.half,r.z-r.half,r.z-r.half+r.w],[r.x-r.half,r.x+r.half,r.z+r.half-r.w,r.z+r.half],
     [r.x-r.half,r.x-r.half+r.w,r.z-r.half+r.w,r.z+r.half-r.w],[r.x+r.half-r.w,r.x+r.half,r.z-r.half+r.w,r.z+r.half-r.w]])
     box('border',x0,x1,floor+b.y0,floor+b.y1,z0,z1);
@@ -100,13 +101,13 @@ export function lobbyLayout(){
     box('screen',961.9,962.5,floor+h+14,floor+h+16,z+3,z+15);
   }
   // Notice board with cork, pinned sheets and a name plate.
-  const n=L.notice,nz=(n.z0+n.z1)/2;
+  const n=L.notice,nz=(n.z0+n.z1)/2,nk=(n.z1-n.z0)/108;
   box('wood',n.x,n.x+n.frame,floor+n.y0,floor+n.y1,n.z0,n.z1);
   box('cork',n.x-1.5,n.x,floor+n.cork[0],floor+n.cork[1],n.z0+5,n.z1-5);
   for(const [dz,w,y,h] of [[-42,26,170,22],[-8,22,150,28],[22,30,172,20],[44,20,140,25],[-30,22,136,24],[10,26,125+2,18]])
-    box('paper',n.x-2.2,n.x-1.5,floor+y,floor+y+h,nz+dz-w/2,nz+dz+w/2);
+    box('paper',n.x-2.2,n.x-1.5,floor+y,floor+y+h,nz+dz*nk-w*nk/2,nz+dz*nk+w*nk/2);
   for(const [dz,y] of [[-42,190],[-8,176],[22,189],[44,163],[-30,158],[10,142]])
-    box('metal',n.x-2.7,n.x-2.2,floor+y,floor+y+2,nz+dz-1,nz+dz+1);
+    box('metal',n.x-2.7,n.x-2.2,floor+y,floor+y+2,nz+dz*nk-1,nz+dz*nk+1);
   // Service counter shelf and window mullions of the 管理室 (glazing already above).
   const w=L.window,s=w.shelf;
   box('stone',s[0],s[1],grade+s[2],grade+s[3],s[4],s[5]);

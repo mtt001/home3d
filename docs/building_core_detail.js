@@ -20,17 +20,17 @@ export const DETAIL=Object.freeze({
   }),
   lift:Object.freeze({
     frame:{jamb:5,head:6,proud:3,sill:2},
-    call:{x:1151,z0:346,z1:362,y0:95,y1:140,up:128,down:103,button:6,bezel:1.5},
-    sign:{x:1157,z:238,w:26,h:26,y:150},
+    call:{x:1151,z0:391,z1:407,y0:95,y1:140,up:128,down:103,button:6,bezel:1.5},
+    sign:{x:1157,z:283,w:26,h:26,y:150},
     car:{
-      wallBack:1310,wallSideNear:249,wallSideFar:345,floorY:0,ceilY:240,
-      mirror:{z0:256,z1:334,y0:85,y1:205,thick:1.2,frame:2},
-      rail:{x:1305,y:90,z0:258,z1:332,side0:1225,side1:1300,thick:3.6,stand:4},
+      wallBack:1310,wallSideNear:294,wallSideFar:390,floorY:0,ceilY:240,
+      mirror:{z0:301,z1:379,y0:85,y1:205,thick:1.2,frame:2},
+      rail:{x:1305,y:90,z0:303,z1:377,side0:1225,side1:1300,thick:3.6,stand:4},
       panel:{x0:1192,x1:1218,y0:85,y1:165,thick:1.5,screenY:150,screenH:10,buttons:4,buttonSize:5},
-      light:{x0:1228,x1:1292,z0:272,z1:322,thick:.8,bezel:2.5}
+      light:{x0:1228,x1:1292,z0:317,z1:367,thick:.8,bezel:2.5}
     }
   }),
-  lobby:Object.freeze({light:{x:1051,zs:[297,480],size:60,thick:1,bezel:3,ceilingOffset:14,topCeiling:300}}),
+  lobby:Object.freeze({light:{x:1051,zs:[342,480],size:60,thick:1,bezel:3,ceilingOffset:14,topCeiling:300}}),
   atlas:Object.freeze({cols:4,rows:4,cellW:256,cellH:128})
 });
 

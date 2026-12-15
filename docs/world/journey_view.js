@@ -1,7 +1,7 @@
 // Coordinates are plan centimetres.
 export function inJourneyCabin([x,y,z],type){
   return (type==='indoor-walk'||type?.startsWith('lift'))&&
-    x>1157&&x<1320&&z>243&&z<351&&y>=-1020&&y<=0;
+    x>1157&&x<1320&&z>288&&z<396&&y>=-1020&&y<=0;
 }
 import {CORE,plan1FSolids} from '../building_core.js';
 import {COURT} from './layers/courtyard.js';
@@ -60,7 +60,7 @@ function buildSolids(){
     solid('lobby north wall W',930,CORE.entrance.doorX0,F1,F1+420,-355,-340),
     solid('lobby north wall E',CORE.entrance.doorX1,1339,F1,F1+420,-355,-340),
     solid('lobby north lintel',CORE.entrance.doorX0,CORE.entrance.doorX1,F1+230,F1+420,-355,-340),
-    // Lift shaft walls (the door gap is open at z 257..337) on every floor.
+    // Lift shaft walls (the door gap is open at z 302..382) on every floor.
     solid('shaft north',L.x0,L.x1+12,-1100,320,L.z0-12,L.z0),
     solid('shaft south',L.x0,L.x1+12,-1100,320,L.z1,L.z1+12),
     solid('shaft east',L.x1,L.x1+12,-1100,320,L.z0,L.z1),
@@ -94,13 +94,13 @@ export const SOLIDS=buildSolids();
 // The car body (back wall, side walls, ceiling) where it rests at 4F and 1F. While the party is
 // riding in it the car moves with them and its walls are not obstacles, so these only count outside.
 export const CAR_SOLIDS=[0,CORE.floorHeights[0]].flatMap(f=>[
-  solid('car back wall',1310,1317,f,f+246,243,351),solid('car side wall N',1177,1317,f,f+240,243,249),
-  solid('car side wall S',1177,1317,f,f+240,345,351),solid('car ceiling',1177,1317,f,f+246,243,351)].map((c,i)=>
+  solid('car back wall',1310,1317,f,f+246,288,396),solid('car side wall N',1177,1317,f,f+240,288,294),
+  solid('car side wall S',1177,1317,f,f+240,390,396),solid('car ceiling',1177,1317,f,f+246,288,396)].map((c,i)=>
     i===3?{...c,lo:[c.lo[0],f+240,c.lo[2]]}:c));
 const ALL_SOLIDS=[...SOLIDS,...CAR_SOLIDS];
 // Solids that apply for a look-at point: everything, except the car while the owner is in it.
 export function solidsAround(target){
-  const inCar=target[0]>1157&&target[0]<1320&&target[2]>243&&target[2]<351&&target[1]>=-1020&&target[1]<=320;
+  const inCar=target[0]>1157&&target[0]<1320&&target[2]>288&&target[2]<396&&target[1]>=-1020&&target[1]<=320;
   return inCar?SOLIDS:ALL_SOLIDS;
 }
 
@@ -244,7 +244,7 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
     return {camera:[1110,235,700],target:[x,y+75,z]};
   if(inJourneyCabin(position,type))
     // Rear of the car on the door axis, high enough to see the owner, both dogs at their feet and the door.
-    return {camera:[1310,y+230,297],target:[1175,y+80,297]};
+    return {camera:[1310,y+230,342],target:[1175,y+80,342]};
   // Look in from the lane while crossing the gate. Keep the camera outside
   // the piers and the swinging leaves throughout the crossing.
   if(y<=-1000&&y>=-1100&&x>=-500&&x<=150&&z>=-1250&&z<=-950)

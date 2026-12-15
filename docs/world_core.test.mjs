@@ -37,10 +37,10 @@ test('ground lobby connects to street and back; closed doors block',()=>{
   assert.equal(p.y,-1020);
 });
 test('lift doors block entry until aligned and open',()=>{
-  const p={x:1080,z:297,y:0};
+  const p={x:1080,z:342,y:0};
   assert.ok(nav.move(p,150,0,{...open,open:0}).x<1157);
   assert.ok(nav.move(p,150,0,{...open,floor:2}).x<1157);
-  assert.ok(Math.abs(walk(p,[[1230,297]]).x-1230)<1e-6);
+  assert.ok(Math.abs(walk(p,[[1230,342]]).x-1230)<1e-6);
 });
 test('lift closes before travel, carries continuous height, returns and holds threshold',()=>{
   const lift=createLift(c);

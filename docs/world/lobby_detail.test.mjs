@@ -71,7 +71,7 @@ test('named waypoints stay clear of the new fittings',()=>{
   // The guardroom stop sits just outside the service shelf; only require it is not inside anything.
   for(const n of [...names,'guardroom']){
     const w=(n==='guardroom'?[235,grade,-855]:{
-      lift1F:[1080,floor,297],stair1F:[1000,floor,212],courtyard:[450,grade,-850],frontGate:[-94,grade,-1115]}[n]);
+      lift1F:[1080,floor,342],stair1F:[1000,floor,212],courtyard:[450,grade,-850],frontGate:[-94,grade,-1115]}[n]);
     const bad=blockers(all,[w],n==='guardroom'?1:WALK_CLEAR);
     assert.deepEqual(bad,[],n);
   }
@@ -93,7 +93,7 @@ test('lift frame is stone, leaves the opening and indicator free, and sits on 1F
     assert.equal(b.lo[1]>=floor,true);assert.ok(b.hi[1]<=floor+LIFT_FRAME.band[1]);
     const inOpening=b.lo[2]<LIFT_FRAME.doorZ[1]&&b.hi[2]>LIFT_FRAME.doorZ[0]&&b.hi[1]>floor+LIFT_FRAME.sill+.01&&b.lo[1]<floor+210;
     assert.equal(inOpening,false);
-    const clashIndicator=b.lo[0]<1155&&b.hi[0]>1151&&b.lo[1]<floor+235&&b.hi[1]>floor+213&&b.lo[2]<313&&b.hi[2]>281;
+    const clashIndicator=b.lo[0]<1155&&b.hi[0]>1151&&b.lo[1]<floor+235&&b.hi[1]>floor+213&&b.lo[2]<358&&b.hi[2]>326;
     assert.equal(clashIndicator,false);
   }
 });

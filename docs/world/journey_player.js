@@ -400,7 +400,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       // Narrow the formation at doors and stairs.
       const narrow=['door','gate','lift','lift-open','stairs'].includes(s.type)||
         (Math.abs(x-953)<140&&Math.abs(z-602)<140)||
-        (Math.abs(x-1157)<150&&Math.abs(z-297)<100)||
+        (Math.abs(x-1157)<150&&Math.abs(z-342)<100)||
         (Math.abs(x+94)<150&&Math.abs(z+1115)<220);
       const side=(i?1:-1)*(sniffing?110:s.type==='stairs'?10:narrow?20:75);
       const pathSpot=[dx,dz];
@@ -416,7 +416,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
           dx+=(f[0]-dx)*squeeze[i];dz+=(f[1]-dz)*squeeze[i];
         }
       }
-      if(insideCabin||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-297)<130)){
+      if(insideCabin||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-342)<130)){
         dx=1255;dz=265+i*64;dy=y;
       }
       const approach=s.sniffApproach;

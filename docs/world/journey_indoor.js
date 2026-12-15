@@ -22,7 +22,7 @@ export const NARROW_ZONES=[
   {y:-1020,x0:930,x1:1160,z0:-380,z1:520}, // 1F 門廳 / 梯廳 (the route hugs its west wall)
   {y:-1020,x0:1157,x1:1339,z0:-345,z1:100},// 1F stair strip
   {y:-1020,x0:1030,x1:1160,z0:-40,z1:90},  // 1F stair west end
-  {y:null,x0:1157,x1:1339,z0:212,z1:382},  // lift car and its threshold
+  {y:null,x0:1157,x1:1339,z0:212,z1:427},  // lift car and its threshold
   {y:-1065,x0:-200,x1:20,z0:-1230,z1:-1000}// front gate
 ];
 const SOFT=100;
@@ -123,7 +123,7 @@ export const CAMERA_BOXES=[
 export function liftLobbyCamera(view,owner,type){
   const [x,y,z]=owner;
   if(!['lift-call','lift-open','lift-close'].includes(type))return view;
-  if(Math.abs(x-1080)>60||Math.abs(z-297)>60||(Math.abs(y)>20&&Math.abs(y+1020)>20))return view;
+  if(Math.abs(x-1080)>60||Math.abs(z-342)>60||(Math.abs(y)>20&&Math.abs(y+1020)>20))return view;
   return {target:view.target,camera:[995,y+230,430]};
 }
 // The north edge is strict: once the owner is out in the courtyard the courtyard camera (which

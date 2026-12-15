@@ -52,7 +52,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   for(let f=0;f<4;f++){
     const y=CORE.floorHeights[f],ceiling=f<3?CORE.floorHeights[f+1]-14:y+280;
     for(const [x,z] of [[1005,235],[1040,470],[1040,655],[1235,545]]){
-      if(f===0&&x<1157&&z>=390)continue;
+      if(f===0&&x<1157&&z>=435)continue;
       fixture(x+21,ceiling-3,z+11,38,1,18);
     }
   }

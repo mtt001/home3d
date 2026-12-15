@@ -25,10 +25,10 @@ test('lift call pauses, doors animate and floor display follows the ride',()=>{
   assert.ok(!make('stairs').segments.some(s=>s.type.startsWith('lift')));
 });
 test('lift and stair cameras use the cabin corner and stair trail',()=>{
-  const lift=journeyCamera([1240,-300,297],0,'follow','lift');
+  const lift=journeyCamera([1240,-300,342],0,'follow','lift');
   assert.ok(lift.camera[0]>1157&&lift.camera[0]<1317);
   assert.ok(Math.abs(lift.target[0]-1177)<10);
-  assert.ok(lift.camera[1]+300<240&&lift.camera[2]>243&&lift.camera[2]<345);
+  assert.ok(lift.camera[1]+300<240&&lift.camera[2]>288&&lift.camera[2]<390);
   const stair=journeyCamera([1200,-450,143],0,'follow','stairs',[1100,-500,143]);
   assert.deepEqual(stair.camera,[1100,-320,143]);
 });

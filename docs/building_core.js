@@ -9,7 +9,8 @@ export const CORE = Object.freeze({
   // Riser/tread split and landing depth are estimates (推估); the 16+8 riser count keeps 24 risers / 420 cm.
   stair1F:Object.freeze({x0:1157,x1:1339,zStart:-305,landingZ0:-35,landingZ1:85,counts:[16,8],tread:18,westEnd:1031}),
   stair:Object.freeze({x0:960, turnX:1219, x1:1324, z0:-35, divider0:80, divider1:90, z1:197, endZ:212, tread:24, landing:120, counts:[24,16,16], firstTread:18}),
-  lift:Object.freeze({x0:1157,x1:1337,z0:212,z1:382,doorZ0:257,doorZ1:337,doorX:1157,doorHeight:210,pit:180,car:[140,108,220]}),
+  // Lift shaft moved +45 cm south (was z 212..382): the 1F/4F drawings put it ~57 / ~31 cm further south, see 技術文件 (推估 centre z 342).
+  lift:Object.freeze({x0:1157,x1:1337,z0:257,z1:427,doorZ0:302,doorZ1:382,doorX:1157,doorHeight:210,pit:180,car:[140,108,220]}),
   lobby:Object.freeze({x0:945,x1:1157,clear:200,z0:212,z1:739,depthParts:[205,32,290]}),
   // 1F plan (P1-30 p07): the 門廳/梯廳 is 212 wide and runs 840 from the north door (z=-340) to z=500. Rooms around it:
   // 管理室 619.5 x 451 west of it, 茶水間 (depth 168.5) and the 154-wide toilet south of the lift, a 48 pier, and a second
@@ -21,13 +22,13 @@ export const CORE = Object.freeze({
     pantry:Object.freeze({x0:945,x1:1145,z0:500,z1:668.5,door:[975,1055],inner:[585,665]}),
     toilet:Object.freeze({x0:1160,x1:1314,z0:500,z1:676,pier:1362}),
     toiletE:Object.freeze({x0:1362,x1:1516,z0:370,z1:595,door:[1400,1480]}),
-    block:Object.freeze({x0:1157,x1:1339,z0:382,z1:500})
+    block:Object.freeze({x0:1157,x1:1339,z0:427,z1:500})
   }),
   entrance:Object.freeze({west:820,north:-340,doorX0:1030,doorX1:1170,grade:-1065,streetZ:-1115})
 });
 export const CORE_WAYPOINTS=Object.freeze({
-  lift4F:[1080,0,297],stair4F:[1000,0,212],
-  lift1F:[1080,-1020,297],stair1F:[1248,-1020,-305],
+  lift4F:[1080,0,342],stair4F:[1000,0,212],
+  lift1F:[1080,-1020,342],stair1F:[1248,-1020,-305],
   courtyard:[450,-1065,-850],guardroom:[235,-1065,-855],frontGate:[-94,-1065,-1115]
 });
 // Solid pieces of the 1F rooms as {x0,x1,z0,z1,h0,h1,kind} (heights relative to the 1F floor). Doors are gaps with a lintel above.
@@ -194,21 +195,22 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
     });
     component((f+1)+'F 梯廳',box=>{
       box('slab',945,1157,y-14,y,212,f===0?CORE.plan1F.lobbyZ1:739);
-      if(f)box('slab',1157,1339,y-14,y,390,739);
+      if(f)box('slab',1157,1339,y-14,y,l.z1+8,739);
+      box('slab',1157,1339,y-14,y,212,l.z0);
     });
     shaftGroups.push(component((f+1)+'F 電梯',box=>{
       if(shaft){
-        box('wall',1329,1337,y,top,212,382);
-        box('wall',1157,1337,y,top,212,220);
-        box('wall',1157,1337,y,top,374,382);
-        box('wall',1157,1167,y,top,220,257);
-        box('wall',1157,1167,y,top,337,374);
-        box('wall',1157,1167,y+210,top,257,337);
+        box('wall',1329,1337,y,top,l.z0,l.z1);
+        box('wall',1157,1337,y,top,l.z0,l.z0+8);
+        box('wall',1157,1337,y,top,l.z1-8,l.z1);
+        box('wall',1157,1167,y,top,l.z0+8,l.doorZ0);
+        box('wall',1157,1167,y,top,l.doorZ1,l.z1-8);
+        box('wall',1157,1167,y+210,top,l.doorZ0,l.doorZ1);
       }
     }));
     if(doors){
-      const left=component((f+1)+'F 電梯門左',box=>box('door',1155,1160,y,y+210,257,296));
-      const right=component((f+1)+'F 電梯門右',box=>box('door',1155,1160,y,y+210,298,337));
+      const left=component((f+1)+'F 電梯門左',box=>box('door',1155,1160,y,y+210,l.doorZ0,l.doorZ0+39));
+      const right=component((f+1)+'F 電梯門右',box=>box('door',1155,1160,y,y+210,l.doorZ0+41,l.doorZ1));
       doorGroups.push([left,right]);
     }
   }
@@ -225,48 +227,48 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   if(doors)for(let f=0;f<4;f++){
     const y=CORE.floorHeights[f],panel=new T.Group();root.add(panel);
     const plate=new T.Mesh(new T.BoxGeometry(4,28,13),materials.door);
-    plate.position.set(1153-cx,y+115,354-cz);panel.add(plate);
+    plate.position.set(1153-cx,y+115,399-cz);panel.add(plate);
     const lampMat=new T.MeshLambertMaterial({color:0xe5be6a,emissive:0x241700});
     const lamp=new T.Mesh(new T.BoxGeometry(3,7,7),lampMat);
-    lamp.position.set(1150-cx,y+115,354-cz);panel.add(lamp);callLamps.push(lampMat);
+    lamp.position.set(1150-cx,y+115,399-cz);panel.add(lamp);callLamps.push(lampMat);
     // Landing indicator above each door, visible while waiting outside.
     const indicator=new T.Mesh(new T.BoxGeometry(4,22,32),materials.door);
-    indicator.position.set(1153-cx,y+224,297-cz);panel.add(indicator);
+    indicator.position.set(1153-cx,y+224,342-cz);panel.add(indicator);
     const digitMat=new T.MeshLambertMaterial({color:0xffd36b,emissive:0xffa72b});
     const bars=[[0,15,13,3],[8,8,3,13],[8,-8,3,13],[0,-15,13,3],
       [-8,-8,3,13],[-8,8,3,13],[0,0,13,3]];
     const segments=bars.map(([z,h,w,ht])=>{
       const bar=new T.Mesh(new T.BoxGeometry(1,ht*.55,w*.55),digitMat);
-      bar.position.set(1150-cx,y+224+h*.55,297-z*.55-cz);panel.add(bar);return bar;
+      bar.position.set(1150-cx,y+224+h*.55,342-z*.55-cz);panel.add(bar);return bar;
     });
     landingDigits.push(segments);
 
   }
   if(car)carGroup=component('4F 車廂',box=>{
-    box('car',1177,1317,-12,0,243,351);
-    box('car',1310,1317,0,240,243,351);
-    for(const z of [243,345])box('car',1177,1310,0,240,z,z+6);
-    box('car',1177,1317,240,246,243,351);
-    box('car',1177,1182,210,240,243,351);
-    box('car',1177,1182,0,210,243,257);
-    box('car',1177,1182,0,210,337,351);
+    box('car',1177,1317,-12,0,288,396);
+    box('car',1310,1317,0,240,288,396);
+    for(const z of [288,390])box('car',1177,1310,0,240,z,z+6);
+    box('car',1177,1317,240,246,288,396);
+    box('car',1177,1182,210,240,288,396);
+    box('car',1177,1182,0,210,288,302);
+    box('car',1177,1182,0,210,382,396);
   });
   const carDoors=[],digits=[];
   if(carGroup){
-    for(const [z,sign] of [[243,-1],[297,1]]){
+    for(const [z,sign] of [[288,-1],[342,1]]){
       const leaf=new T.Mesh(new T.BoxGeometry(3,210,54),materials.door);
       leaf.position.set(1177-cx,105,z+27-cz);carGroup.add(leaf);carDoors.push([leaf,z+27-cz,sign]);
       const seam=new T.Mesh(new T.BoxGeometry(1,198,1.5),materials.rail);
       seam.position.set(2,0,sign<0?26:-26);leaf.add(seam);
     }
     const plate=new T.Mesh(new T.BoxGeometry(2,26,34),materials.door);
-    plate.position.set(1183-cx,225,297-cz);carGroup.add(plate);
+    plate.position.set(1183-cx,225,342-cz);carGroup.add(plate);
     const lit=new T.MeshLambertMaterial({color:0xffd36b,emissive:0xffa72b});
     const bars=[[0,15,13,3],[8,8,3,13],[8,-8,3,13],[0,-15,13,3],
       [-8,-8,3,13],[-8,8,3,13],[0,0,13,3]];
     for(const [x,y,w,h] of bars){
       const bar=new T.Mesh(new T.BoxGeometry(1,h*.6,w*.6),lit);
-      bar.position.set(1185-cx,225+y*.6,297-x*.6-cz);carGroup.add(bar);digits.push(bar);
+      bar.position.set(1185-cx,225+y*.6,342-x*.6-cz);carGroup.add(bar);digits.push(bar);
     }
   }
   // 梯間 enclosure (main world only: world_core.html already draws these walls from the nav plan).

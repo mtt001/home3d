@@ -29,7 +29,7 @@ test('all boxes have finite positive dimensions and estimated fittings',()=>{
 });
 
 test('landing finishes avoid the lift shaft and stair flights',()=>{
-  const shaft={lo:[1157,-1020,212],hi:[1339,280,382]};
+  const shaft={lo:[1157,-1020,257],hi:[1339,280,427]};
   const flights={lo:[960,-1020,-35],hi:[1324,280,197]};
   const tiles=boxes.filter(b=>['tile','tileLight','grout'].includes(b.finish));
   for(const b of tiles){

@@ -4,10 +4,10 @@ import {duskEmissive,registerLamps,planLamp} from './dusk.js';
 // Plan centimetres. Finishes, fittings and dimensions absent from the plan
 // are estimates (推估). P1-30 p10 supplies the 4F plan reference.
 // Stone surround of the 1F lift doors (HOME3D-LOBBY-1F). The opening is
-// z 257..337 x 1157, 210 high; jambs stay clear of the call bezel (z>=345) and
-// the landing indicator above the door (x 1151..1155, y 213..235, z 281..313).
+// z 302..382 x 1157, 210 high (shaft moved +45 cm to the drawing position); jambs stay clear of the call bezel (z>=390) and
+// the landing indicator above the door (x 1151..1155, y 213..235, z 326..358).
 export const LIFT_FRAME = Object.freeze({x0: 1148, x1: 1157, jamb: 7, head: [210, 222], band: [236, 246],
-  indicator: [281, 313], sill: 1.5, doorZ: [257, 337]});
+  indicator: [326, 358], sill: 1.5, doorZ: [302, 382]});
 export function landingLayout(core, units) {
   const boxes=[], entrances=[];
   const box=(finish,x0,x1,y0,y1,z0,z1,estimated=true,mode='all')=>{
@@ -66,7 +66,7 @@ export function landingLayout(core, units) {
     const y=CORE.floorHeights[f];
     // 1F lobby tiles already belong to lobby.js.
     tileArea(945,1157,212,f===0?390:739,y);
-    if(f)tileArea(1157,1339,390,739,y);
+    if(f){tileArea(1157,1339,CORE.lift.z1+8,739,y);tileArea(1157,1339,212,CORE.lift.z0,y);}
     if(f===3){
       // Short 4F approach from the core slab to the A/B entrance walls.
       box('base',945,1339,y-14,y,739,820);
@@ -81,12 +81,12 @@ export function landingLayout(core, units) {
     const ceiling= f<3 ? CORE.floorHeights[f+1]-14 : y+280;
     for(const [x,z] of [[1005,235],[1040,470],[1040,655],[1235,545]]){
       // Lobby fittings are already supplied by lobby.js.
-      if(f===0&&(x<1157&&z>=390||x>=1157&&z>=382))continue;
+      if(f===0&&(x<1157&&z>=390||x>=1157&&z>=CORE.lift.z1))continue;
       box('metal',x,x+42,ceiling-2,ceiling,z,z+22);
       box('lamp',x+2,x+40,ceiling-2.6,ceiling-2,z+2,z+20);
     }
     // The core already has an operative call button. Add only its bezel.
-    box('metal',1155,1157,y+99,y+131,345,363);
+    box('metal',1155,1157,y+99,y+131,390,408);
     // Stair wall sconces face the stair landing, clear of the flights.
     box('metal',1174,1204,y+140,y+166,209,212);
     box('lamp',1177,1201,y+144,y+162,208,209);
@@ -101,9 +101,9 @@ export function landingLayout(core, units) {
       box('stone',F.x0,F.x1,y,y+F.sill,z0,z1);
     }
     // Green exit luminaire on the south shaft wall.
-    box('metal',1240,1296,y+183,y+207,382,385);
-    box('green',1242,1294,y+185,y+205,385,386);
-    arrow(y+186,386,386.5,-1,1290);
+    box('metal',1240,1296,y+183,y+207,427,430);
+    box('green',1242,1294,y+185,y+205,430,431);
+    arrow(y+186,431,431.5,-1,1290);
     stairPlaque(f,y);
   }
   const unitDoor=(id,unit,index,axis,side)=>{
