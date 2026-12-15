@@ -2,7 +2,7 @@ import {createJourney} from './journey.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
-export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core}){
+export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry}){
   const bar=document.createElement('div');
   bar.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px;background:#e6f0e8;color:#173c32';
   bar.innerHTML='<select aria-label="散步路線"></select><select aria-label="下樓方式"><option value="lift">電梯</option><option value="stairs">樓梯</option></select><button>出發</button>';
@@ -22,7 +22,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   function stopJourney(){
     active=false;hud.hidden=true;controls.enabled=true;
     if(party)party.visible=false;
-    leashes?.hide();core?.userData.setLiftState({height:0,floor:3,open:0,moving:false});
+    leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(0);core?.userData.setLiftState({height:0,floor:3,open:0,moving:false});
     core?.userData.setGateOpen(1);
     if(previous){camera.position.copy(previous.p);controls.target.copy(previous.t);controls.update();}
   }
@@ -55,19 +55,41 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const s=journey.update(dt),[x,y,z]=s.position;
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const px=x-cx,pz=z-cy;
-    avatar.update({x:px,z:pz,yaw:heading+Math.PI/2,walking:s.playing,visible:true,dt});
+    const firstPerson=mode.value==='first';
+    avatar.update({x:px,z:pz,yaw:heading+Math.PI/2,walking:s.playing,visible:!firstPerson,dt});
     avatar.root.position.y=y;
-    const tips=[];
+    const tips=[],dogPositions=[];
     rigs.forEach((rig,i)=>{
-      const back=65+i*45,side=i?22:-22;
-      rig.root.position.set(px-Math.cos(heading)*back-Math.sin(heading)*side,y,pz-Math.sin(heading)*back+Math.cos(heading)*side);
-      rig.root.rotation.y=-heading;rig.update(dt,{heading,walking:s.playing});
-      tips.push(worldDogTip(T,rig.root));
+      let [dx,dy,dz]=journey.trail(55+i*48);
+      // Carry the whole party with the cabin during its vertical travel.
+      if(s.type==='lift'||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-297)<130)){
+        dx=1200+i*65;dz=275+i*42;dy=y;
+      }
+      const prev=journey.trail(65+i*48);
+      const angle=Math.atan2(dz-prev[2],dx-prev[0]);
+      rig.root.position.set(dx-cx,dy,dz-cy);
+      rig.update(dt,{heading:Number.isFinite(angle)&&Math.hypot(dz-prev[2],dx-prev[0])>.01?angle:heading,
+        state:s.playing&&s.type!=='lift'?'walk':'stand',speed:56});
+      tips.push(worldDogTip(T,rig.root));dogPositions.push([dx,dy,dz]);
     });
-    const hands=[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,y+100,pz-Math.cos(heading)*k*22));
+    avatar.root.updateMatrixWorld(true);
+    const palms=[];
+    avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
+    const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,y+100,pz-Math.cos(heading)*k*22));
     leashes.update({hands,tips});
-    core?.userData.setLiftState({height:s.type==='lift'?y:0,floor:s.type==='lift'?-1:3,open:s.type==='lift-open'?1:0,moving:s.type==='lift'});
-    core?.userData.setGateOpen(s.type==='gate'?Math.sin(Math.PI*s.t):1);
+    const smooth=(d,r)=>{const t=Math.max(0,Math.min(1,1-d/r));return t*t*(3-2*t);};
+    const partyPositions=[s.position,...dogPositions];
+    const proximity=(tx,ty,tz,r)=>Math.max(...partyPositions.map(([a,b,c])=>smooth(Math.hypot(a-tx,b-ty,c-tz),r)));
+    entry?.(proximity(953,0,602,155));
+    core?.userData.setLobbyOpen(proximity(1100,-1020,-340,180));
+    core?.userData.setGateOpen(proximity(-94,-1065,-1115,320));
+    const lift=journey.segments.find(seg=>seg.type==='lift');
+    const descending=lift&&s.time>=lift.start&&s.time<lift.start+lift.duration;
+    const bottom=lift&&s.time>=lift.start+lift.duration;
+    const floor=bottom?0:3;
+    const height=descending?y:bottom?-1020:0;
+    const open=descending?0:proximity(1157,height,297,125);
+    core?.userData.setLiftState({height,floor,open,moving:!!descending});
     const target=new T.Vector3(px,y+110,pz),dir=new T.Vector3(Math.cos(heading),0,Math.sin(heading));
     camera.position.copy(target).addScaledVector(dir,mode.value==='first'?8:mode.value==='wide'?-650:-330);
     if(mode.value!=='first')camera.position.y+=mode.value==='wide'?350:90;

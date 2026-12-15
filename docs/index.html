@@ -2058,6 +2058,10 @@ for (const o of OPEN) {
       pivot.rotation.y = closedYaw;
       openRoot.add(pivot); openRoot.remove(leaf);
       leaf.position.set(w/2, (o.top-5)/2, 0); leaf.rotation.y = 0; pivot.add(leaf);
+      openRoot.userData.setJourneyEntry = amount => {
+        const delta=Math.atan2(Math.sin(Math.PI-closedYaw),Math.cos(Math.PI-closedYaw));
+        pivot.rotation.y=closedYaw+delta*amount;
+      };
       openRoot.userData.closeEntry = () => { pivot.rotation.y = closedYaw; };
       openRoot.userData.openEntry = () => new Promise(resolve => {
         const start = performance.now();
@@ -2521,7 +2525,7 @@ addEventListener('resize', resize); resize();
 const {installWorld} = await import('./world/world.js');
 const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy,setHomeDetail:near=>{lowerFloors.visible=near;},isTowerMode:()=>towerMode});
 const {installJourney} = await import('./world/journey_player.js');
-const journeyPlayer = installJourney({THREE,scene,camera,controls,world:homeWorld,model:M,cx,cy,core:lowerFloors.userData.core});
+const journeyPlayer = installJourney({THREE,scene,camera,controls,world:homeWorld,model:M,cx,cy,entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
 document.getElementById('benv').addEventListener('click', e => {
   if (towerMode) lowerFloors.userData.setTransparent(e.currentTarget.getAttribute('aria-pressed') === 'true');
 });

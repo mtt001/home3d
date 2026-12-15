@@ -58,7 +58,17 @@ export function createJourney({route,access='lift',toScene,ground,handlers={}}){
     let i=1;while(i<s.lengths.length-1&&s.lengths[i]<d)i++;
     const a=s.points[i-1],b=s.points[i],span=s.lengths[i]-s.lengths[i-1];
     const position=mix(a,b,span?(d-s.lengths[i-1])/span:0);
-    const result={type:s.type,t,position,direction:b.map((v,k)=>v-a[k]),time,total,playing};
+    let direction=b.map((v,k)=>v-a[k]);
+    if(Math.hypot(direction[0],direction[2])<.01){
+      const index=segments.indexOf(s);
+      const candidates=[...segments.slice(0,index+1).reverse(),...segments.slice(index+1)];
+      for(const candidate of candidates){
+        const pairs=candidate.points.slice(1).map((p,k)=>p.map((v,j)=>v-candidate.points[k][j]));
+        const d=pairs.find(v=>Math.hypot(v[0],v[2])>.01);
+        if(d){direction=d;break;}
+      }
+    }
+    const result={type:s.type,t,position,direction,time,total,playing,segment:segments.indexOf(s)};
     handlers[s.type]?.update?.(result);
     return result;
   }
@@ -71,7 +81,25 @@ export function createJourney({route,access='lift',toScene,ground,handlers={}}){
     return sample();
   }
   seek(0);
-  return {segments,total,seek,sample,play(){if(time===total)seek(0);playing=true;},pause(){playing=false;},
+  function trail(offset){
+    const s=sample(), segment=segments[s.segment];
+    let remaining=Math.max(0,offset),p=s.position;
+    for(let n=s.segment;n>=0;n--){
+      const seg=segments[n];
+      if(seg.type==='lift')continue;
+      let end=n===s.segment?Math.max(0,seg.length*s.t):seg.length;
+      for(let i=seg.points.length-1;i>0;i--){
+        const lo=seg.lengths[i-1],hi=seg.lengths[i];
+        if(end<=lo||hi===lo)continue;
+        const upper=Math.min(end,hi),length=upper-lo;
+        if(remaining<=length)return mix(seg.points[i-1],seg.points[i],(upper-remaining-lo)/(hi-lo));
+        remaining-=length;end=lo;
+      }
+    }
+    const first=segments[0].points[0],next=segments[0].points[1],d=dist(first,next)||1;
+    return first.map((v,i)=>v-(next[i]-v)*remaining/d);
+  }
+  return {segments,total,seek,sample,trail,play(){if(time===total)seek(0);playing=true;},pause(){playing=false;},
     update(dt){return seek(time+(playing?Math.max(0,Math.min(dt,.1))*speed:0));},
     setSpeed(v){speed=Math.max(.25,Math.min(20,Number(v)||1));},get playing(){return playing;}};
 }

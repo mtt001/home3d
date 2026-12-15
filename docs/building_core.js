@@ -126,6 +126,10 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
     box('wall',0,220,-1065,-805,-950,-760);
     box('slab',-8,228,-805,-791,-958,-752);
   });
+  const lobbyPivot=new T.Group();lobbyPivot.position.set(1030-cx,-1020,-340-cz);root.add(lobbyPivot);
+  const lobbyLeaf=new T.Mesh(new T.BoxGeometry(140,230,4),materials.door);
+  lobbyLeaf.position.set(70,115,0);lobbyPivot.add(lobbyLeaf);
+  root.userData.setLobbyOpen=amount=>{lobbyPivot.rotation.y=Math.PI/2*amount;};
   const gate=new T.Group();gate.name='庭院大門';root.add(gate);
   const gateMat=materials.rail;
   const leaves=[];

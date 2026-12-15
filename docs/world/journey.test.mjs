@@ -26,3 +26,10 @@ test('return uses all three stair storeys',()=>{
  assert.equal(s.points[0][1],-1020);assert.equal(s.points.at(-1)[1],0);
  assert.ok(s.points.some(p=>p[1]===-600));assert.ok(s.points.some(p=>p[1]===-300));
 });
+test('both dogs follow the same trail at distinct leash distances',()=>{
+ const j=make('lift');j.seek(1);
+ const a=j.trail(55),b=j.trail(103);
+ assert.ok(a.every(Number.isFinite)&&b.every(Number.isFinite));
+ assert.notDeepEqual(a,b);
+ assert.ok(Math.hypot(...a.map((v,i)=>v-j.sample().position[i]))<=55.001);
+});
