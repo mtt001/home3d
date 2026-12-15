@@ -43,6 +43,62 @@ function offset(s,d){
   return [s.p[0]-dz/len*d,s.p[1]+dx/len*d];
 }
 
+// Three.js uses a right-handed coordinate system. Order water and paving
+// quads so their geometric normals point up, regardless of path direction.
+function upQuad(points){
+  const [a,b,c]=points;
+  const normalY=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
+  return normalY>=0?points:[points[0],points[3],points[2],points[1]];
+}
+function pathSampler(line){
+  const lengths=[0];
+  for(let i=1;i<line.length;i++)lengths.push(lengths[i-1]+hypot(line[i-1],line[i]));
+  const length=lengths.at(-1);
+  function at(d){
+    d=Math.max(0,Math.min(length,d));
+    let i=1;while(i<lengths.length-1&&lengths[i]<d)i++;
+    return lerp(line[i-1],line[i],(d-lengths[i-1])/(lengths[i]-lengths[i-1]||1));
+  }
+  function edge(d,side){
+    const p=at(d),a=at(d-.06),b=at(d+.06);
+    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
+    return [p[0]-dz/len*side,p[1]+dx/len*side];
+  }
+  return {at,edge,length,lengths};
+}
+
+// The arch is projected sideways onto the lake on either side of the deck.
+// Each glint must fit inside the mapped water polygon.
+export function bridgeReflectionQuads(f){
+  const [a,c]=f.ends,dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);
+  if(!len)return [];
+  const result=[],y=15.6+.04;
+  const at=(t,s)=>[a[0]+dx*t-dz/len*s,y,a[1]+dz*t+dx/len*s];
+  function emit(points,color){
+    const planar=points.map(p=>[p[0],p[2]]);
+    if(planar.every((p,i)=>inside(p,f.polygon)&&inside(lerp(p,planar[(i+1)%4],.5),f.polygon)))
+      result.push({points:upQuad(points),color});
+  }
+  for(const side of [-1,1]){
+    for(let strand=0;strand<2;strand++)for(let i=0;i<44;i++){
+      if((i+strand*3)%7===2)continue;
+      const t=(i+.12)/44,u=(i+.85)/44;
+      const offset=v=>side*(2.05+strand*.46+4.9*Math.sin(Math.PI*v)*.88);
+      const ripple=i=>.085*Math.sin(i*2.1+strand);
+      const s=offset(t)+ripple(i),r=offset(u)+ripple(i+1),w=strand?.075:.15;
+      emit([at(t,s-w),at(u,r-w),at(u,r+w),at(t,s+w)],
+        strand?0xd4a451:(i%4===0?0xe4b75d:0xb64b31));
+    }
+    for(let i=0;i<32;i++){
+      const t=(i+.4)/32,s=side*(2.7+((i*17)%13)*.48);
+      const dt=(.23+(i%3)*.11)/len,w=.035+(i%2)*.02;
+      emit([at(t-dt,s-w),at(t+dt,s-w),at(t+dt,s+w),at(t-dt,s+w)],
+        i%3?0x8bc4c6:0xb2d6d0);
+    }
+  }
+  return result;
+}
+
 // All inferred furniture is kept off mapped paths, buildings and water.
 // Features retain their source and confidence for inspection and tests.
 export function parkFeatures(data){
@@ -69,6 +125,8 @@ export function parkFeatures(data){
   const lake=data.water.find(w=>w.n==='大湖');
   if(lake){
     add('reflection',lerp(...lake.p.slice(0,2),.5),{polygon:lake.p,source:lake.id});
+    if(bridge)add('bridgeReflection',lerp(...bridge.p,.5),{
+      ends:bridge.p,polygon:lake.p,source:bridge.id});
     // Follow mapped lakeside footways on their water-facing edge. Resample
     // across OSM vertices so short segments do not create a forest of posts.
     const shore=lake.p.map((a,i)=>({a,b:lake.p[(i+1)%lake.p.length]}));
@@ -81,6 +139,7 @@ export function parkFeatures(data){
         let i=1;while(i<lengths.length-1&&lengths[i]<d)i++;
         return lerp(path[i-1],path[i],(d-lengths[i-1])/(lengths[i]-lengths[i-1]||1));
       };
+      let previous=null,previousEnd=-Infinity;
       for(let d=0;d+2.4<=lengths.at(-1)&&rails<80;d+=2.4){
         const a=at(d),b=at(d+2.4),p=lerp(a,b,.5),q=nearest(p,shore);
         if(!q||q.d<2||q.d>10)continue;
@@ -89,8 +148,15 @@ export function parkFeatures(data){
         const edge=v=>[v[0]-dz/len*side*(road.w/2-.12),v[1]+dx/len*side*(road.w/2-.12)];
         const ends=[edge(a),edge(b)],mid=lerp(...ends,.5);
         if(inside(mid,lake.p)||data.buildings.some(o=>polygonNear(mid,o.p,.5)))continue;
-        if(roads.some(s=>s.r.id!==road.id&&project(mid,s.a,s.b).d<s.r.w/2+.4))continue;
-        add('rail',mid,{ends,source:road.id});rails++;
+        if(roads.some(s=>s.r.id!==road.id&&[ends[0],mid,ends[1]]
+          .some(p=>project(p,s.a,s.b).d<s.r.w/2+.4)))continue;
+        const rail={ends,source:road.id,joinStart:false};
+        if(previous&&Math.abs(previousEnd-d)<.01&&hypot(previous.ends[1],ends[0])<.9){
+          const joint=lerp(previous.ends[1],ends[0],.5);
+          previous.ends[1]=joint;ends[0]=joint;rail.joinStart=true;
+        }
+        add('rail',mid,rail);
+        previous=rail;previousEnd=d+2.4;rails++;
       }
     }
     // Sample the shoreline and move toward land. Avoid trees on the bridge or path.
@@ -106,14 +172,42 @@ export function parkFeatures(data){
       }
     }
   }
+  // Follow the actual mapped footway around the pavilion. Leave the
+  // bridge landing and the intersecting side path open.
+  const pavingLine=[[-70.4,-826.9],[-67,-831.7],[-63.9,-836.1],[-58,-840.9]];
+  const pavilionPath=data.roads.find(r=>r.id==='road:233077437');
+  if(pavilionPath&&pavingLine.every(p=>nearest(p,segments([pavilionPath]))?.d<.05))
+    add('paving',lerp(pavingLine[0],pavingLine.at(-1),.5),{line:pavingLine,source:pavilionPath.id});
   if(trails.length){
     const gate=nearest(TRAIL_INFO,trails);
     if(gate&&gate.d<20){
       // A gateway straddles the trail without blocking its walking width.
       add('gate',gate.p,{angle:Math.atan2(gate.b[0]-gate.a[0],gate.b[1]-gate.a[1]),source:'OSM information near trail entrance'});
-      const sign=[3,-3,5,-5,7,-7].map(d=>offset(gate,d)).find(p=>clear(p,.35));
-      const signPoint=sign??landNear([gate.p[0]+8,gate.p[1]],.5);
-      if(signPoint)add('sign',signPoint,{angle:Math.atan2(gate.b[0]-gate.a[0],gate.b[1]-gate.a[1]),label:'白鷺鷥山親山步道'});
+      // Follow the trail inward from the entrance, avoiding the existing E3
+      // information board and the road junction.
+      const trail=data.roads.find(r=>r.id===gate.r.id);
+      if(trail){
+        const path=trail.p, cumulative=[0];
+        for(let i=1;i<path.length;i++)cumulative.push(cumulative[i-1]+hypot(path[i-1],path[i]));
+        const nearestGate=nearest(gate.p,segments([trail]));
+        const index=path.findIndex((p,i)=>i>0&&hypot(p,nearestGate.b)<.001);
+        const origin=index>0?cumulative[index-1]+nearestGate.t*(cumulative[index]-cumulative[index-1]):0;
+        // Pick the direction leading away from the road at the trail mouth.
+        const direction=hypot(path[0],gate.p)<hypot(path.at(-1),gate.p)?1:-1;
+        for(const metres of [16,14,18,12,20]){
+          const d=origin+direction*metres;
+          if(d<0||d>cumulative.at(-1))continue;
+          let i=1;while(i<cumulative.length-1&&cumulative[i]<d)i++;
+          const a=path[i-1],b=path[i],t=(d-cumulative[i-1])/(cumulative[i]-cumulative[i-1]||1);
+          const p=lerp(a,b,t),seg={a,b,p};
+          const q=[2.1,-2.1,2.8,-2.8].map(v=>offset(seg,v)).find(v=>clear(v,.35));
+          if(q&&hypot(q,TRAIL_INFO)>12){
+            add('sign',q,{angle:Math.atan2(gate.p[0]-q[0],gate.p[1]-q[1]),
+              label:'山頂 →',source:trail.id});
+            break;
+          }
+        }
+      }
     }
     const view=landNear(TRAIL_VIEW,3);
     if(view)add('rest',view,{source:'osm:node/4591423913'});
@@ -175,6 +269,7 @@ export function parkFeatures(data){
 
 function featureBounds(f){
   if(f.kind==='reflection')return bounds(f.polygon);
+  if(f.kind==='bridgeReflection')return bounds(f.ends,9);
   if(f.ends)return bounds(f.ends,3);
   if(f.line)return bounds(f.line,3);
   const radius={willow:5,pavilion:4,rest:3,gate:3}[f.kind]??2;
@@ -328,17 +423,47 @@ function furniture(b,f,ground){
   }
 }
 function timber(b,f,ground){
-  const line=f.line;
-  for(let i=1;i<line.length;i++){
-    const a=line[i-1],c=line[i],len=hypot(a,c);
-    if(!len)continue;
-    const angle=Math.atan2(c[0]-a[0],c[1]-a[1]),p=lerp(a,c,.5),F=frame(...p,angle);
-    const y=Math.max(ground(...a),ground(...c),ground(...p))+.23;
-    for(let k=0;k<3;k++)
-      b.box(F(0,y,(k-1)*len/3),[2.15,.10,len/3-.018],k===1?0xa77549:WOOD,angle);
-    if(i%3===0)for(const s of [-.87,.87]){
-      const foot=F(s,0,0),bottom=ground(foot[0],foot[2])-.15;
-      b.beam(F(s,bottom,0),F(s,y-.04,0),.10,0x745334);
+  const path=pathSampler(f.line);
+  function point(p,y){return [p[0],y,p[1]];}
+  for(let i=0;i<path.lengths.length-1;i++){
+    const start=path.lengths[i],end=path.lengths[i+1];
+    for(let k=0;k<3;k++){
+      // Shared edge samples close the wedge at each bend. Small joints remain
+      // between boards, including where the trail changes direction.
+      const l=start+(end-start)*k/3+.006,r=start+(end-start)*(k+1)/3-.006;
+      if(r<=l)continue;
+      const corners=[path.edge(l,-1.075),path.edge(r,-1.075),path.edge(r,1.075),path.edge(l,1.075)];
+      const y=Math.max(...corners.map(p=>ground(...p)))+.23;
+      const top=upQuad(corners.map(p=>point(p,y))),
+        bottom=top.map(([x,h,z])=>[x,Math.min(h-.10,ground(x,z)+.06),z]);
+      b.quad(...top,k===1?0xa77549:WOOD);
+      for(let j=0;j<4;j++)b.quad(top[j],top[(j+1)%4],bottom[(j+1)%4],bottom[j],WOOD);
+    }
+    if(i%3===0)for(const side of [-.87,.87]){
+      const p=path.edge((start+end)/2,side),y=ground(...p);
+      b.beam([p[0],y-.15,p[1]],[p[0],y+.17,p[1]],.10,0x745334);
+    }
+  }
+}
+function paving(b,f,ground){
+  const path=pathSampler(f.line),junction=path.lengths[1];
+  function patch(l,r,a,c,height,color){
+    if(r<=l)return;
+    const ps=[path.edge(l,a),path.edge(r,a),path.edge(r,c),path.edge(l,c)];
+    b.quad(...upQuad(ps.map(([x,z])=>[x,ground(x,z)+height,z])),color);
+  }
+  // A narrow stone curb and staggered paving stones over the mapped road.
+  // The junction stays unpainted so the intersecting path remains open.
+  for(const [start,end] of [[2,junction-1.6],[junction+1.6,path.length-.8]]){
+    for(let l=start,row=0;l<end;l+=.55,row++){
+      const r=Math.min(end,l+.55);
+      patch(l,r,-1,1,.105,0x827968);
+      patch(l+.012,r-.012,-1,-.81,.135,STONE);
+      patch(l+.012,r-.012,.81,1,.135,STONE);
+      const cuts=row%2?[-.79,-.27,.27,.79]:[-.79,0,.79];
+      for(let j=1;j<cuts.length;j++)
+        patch(l+.018,r-.018,cuts[j-1]+.015,cuts[j]-.015,.13,
+          [0xc0b29a,0xb4a68e,0xbcae96][(row+j)%3]);
     }
   }
 }
@@ -388,7 +513,7 @@ function railing(b,f,ground){
   const [a,c]=f.ends;
   const p=[a[0],ground(...a)+.06,a[1]],q=[c[0],ground(...c)+.06,c[1]];
   const up=(v,h)=>[v[0],v[1]+h,v[2]];
-  for(const v of [p,q]){
+  for(const v of (f.joinStart?[q]:[p,q])){
     b.beam(up(v,-.12),up(v,.12),.13,STONE,'round');
     b.beam(v,up(v,1.05),.06,0x655342,'round');
   }
@@ -408,19 +533,24 @@ function reflection(b,f){
 }
 function signFace(T,f,ground){
   if(typeof document==='undefined'||!T.CanvasTexture)return null;
-  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=160;
+  const isGate=f.kind==='gate',width=isGate?4.15:1.55,height=isGate?.50:.55;
+  const canvas=document.createElement('canvas');
+  canvas.width=isGate?1024:512;canvas.height=isGate?124:182;
   const ctx=canvas.getContext('2d');if(!ctx)return null;
-  ctx.fillStyle='#65472e';ctx.fillRect(0,0,512,160);
+  ctx.fillStyle='#65472e';ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.fillStyle='#fff1cc';ctx.textAlign='center';ctx.textBaseline='middle';
-  const label=f.kind==='gate'?'白鷺鷥山親山步道':f.label;
-  ctx.font='bold 47px sans-serif';ctx.fillText(label,256,59,480);
-  ctx.font='25px sans-serif';ctx.fillText('步道位置・推估',256,119,460);
+  const label=isGate?'白鷺鷥山親山步道':f.label;
+  let size=isGate?96:92;
+  ctx.font='bold '+size+'px sans-serif';
+  while(ctx.measureText(label).width>canvas.width-36&&size>20){
+    size--;ctx.font='bold '+size+'px sans-serif';
+  }
+  ctx.fillText(label,canvas.width/2,canvas.height/2);
   const tex=new T.CanvasTexture(canvas);
   if(T.SRGBColorSpace)tex.colorSpace=T.SRGBColorSpace;
-  const mesh=new T.Mesh(new T.PlaneGeometry(f.kind==='gate'?3.5:1.55,f.kind==='gate'?.49:.55),
-    new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));
+  const mesh=new T.Mesh(new T.PlaneGeometry(width,height),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));
   const [x,z]=f.p,a=f.angle??0,F=frame(x,z,a),y=ground(x,z);
-  mesh.position.set(...F(0,y+(f.kind==='gate'?3.07:1.52),f.kind==='gate'?.175:.078));
+  mesh.position.set(...F(0,y+(isGate?3.07:1.52),isGate?.175:.078));
   mesh.rotation.y=a;
   return mesh;
 }
@@ -455,6 +585,10 @@ export function parkLayer(){
           case 'pavilion':pavilion(b,f,ground);break;
           case 'willow':willow(b,f,ground);break;
           case 'reflection':reflection(b,f);break;
+          case 'bridgeReflection':
+            for(const {points,color} of bridgeReflectionQuads(f))b.quad(...points,color);
+            break;
+          case 'paving':paving(b,f,ground);break;
           case 'rail':railing(b,f,ground);break;
           case 'boardwalk':timber(b,f,ground);break;
           case 'stone':stone(b,f,ground);break;
