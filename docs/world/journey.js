@@ -77,7 +77,11 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   // The way home mirrors the chosen way out: the same lift segments, or the stairs.
   const returnInside=groundCoreRoute(access).slice(0).reverse();
   const returnEntry=returnInside.findIndex(p=>p[2]===CORE.entrance.north&&p[0]===(CORE.entrance.doorX0+CORE.entrance.doorX1)/2);
-  path('indoor-walk',returnInside.slice(0,returnEntry+1).reverse(),2);
+  // Walking back across the 1F lobby: at least 2 s, but never faster than the owner's pace (the lift way home is 16 m
+  // long and used to be covered in 2 s, so the dogs could not keep up and the owner raced).
+  const lobbyWalk=returnInside.slice(0,returnEntry+1).reverse();
+  const lobbyLength=lobbyWalk.reduce((n,p,i)=>i?n+Math.hypot(p[0]-lobbyWalk[i-1][0],p[1]-lobbyWalk[i-1][1],p[2]-lobbyWalk[i-1][2]):0,0);
+  path('indoor-walk',lobbyWalk,Math.max(2,lobbyLength/135));
   if(access==='lift'){
     const call=[...W.lift1F],l=CORE.lift,top=[...W.lift4F],
       car=P((l.x0+l.x1)/2,0,(l.doorZ0+l.doorZ1)/2),
@@ -269,6 +273,18 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     }
     playing=true;seek(time);return true;
   }
+  // A point `offset` cm further along the CURRENT segment's path (clamped to its end): the camera of the way up the
+  // stairs stands there and looks back at the owner and the dogs coming up towards it.
+  function ahead(offset){
+    const s=sample(),seg=segments[s.segment];
+    if(!seg?.points?.length)return [...s.position];
+    const d=Math.max(0,Math.min(seg.length,seg.length*s.pathT+offset));
+    for(let i=1;i<seg.points.length;i++){
+      const lo=seg.lengths[i-1],hi=seg.lengths[i];
+      if(d<=hi&&hi>lo){const u=(d-lo)/(hi-lo);return mix(seg.points[i-1],seg.points[i],u);}
+    }
+    return [...seg.points.at(-1)];
+  }
   function reset(){
     segments.splice(0,segments.length,...original.map(s=>({...s})));total=originalTotal;
     finished=false;returning=false;reverseHome=false;playing=false;seek(0);
@@ -276,7 +292,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   return {segments,get total(){return total;},get elapsed(){return reverseHome?2*reverseStart-time:time;},
     get metres(){return (reverseHome?2*reverseDistance:segments.reduce((n,s)=>n+(s.type==='lift'?0:s.length),0))/100;},
     get canReturn(){return !returning&&!finished&&sample().segment<=segments.findIndex(s=>s.type==='outdoor-route');},
-    seek,sample,trail,returnHome,reset,
+    seek,sample,trail,ahead,returnHome,reset,
     play(){if(finished||time===total)reset();playing=true;},
     pause(){playing=false;},
     update(dt){

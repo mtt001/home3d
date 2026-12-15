@@ -5,7 +5,7 @@ import {createJourney} from './journey.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {entryParty} from './journey_entry.js';
 import {journeyCamera,frameEntryParty,inJourneyCabin,solidAt,firstHit,solidsAround,SOLIDS} from './journey_view.js';
-import {STAIR_TRAIL,frameStairParty} from './journey_stairs.js';
+import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty} from './journey_stairs.js';
 import {createJourneyTransition} from './journey_transition.js';
 import {FADE_SOLID} from './journey_occlusion.js';
 import {createCoreNav} from '../world_core_nav.js';
@@ -46,7 +46,7 @@ export function aspectRun(access,aspect,{fit=true}={}){
     const party=[s.position,...dogs];
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const cabin=inJourneyCabin(s.position,s.type),fov=cabin?100:68;
-    const trail=s.type==='stairs'?j.trail(STAIR_TRAIL):(s.type==='courtyard'||s.type==='management')?j.trail(170):null;
+    const trail=s.type==='stairs'?stairCameraPoint(j,s):(s.type==='courtyard'||s.type==='management')?j.trail(170):lobbyReturnPoint(j,s);
     let view=journeyCamera(s.position,heading,'follow',s.type,trail,null,s.homeward);
     if(['leash-attach','leash-release'].includes(s.type))view=frameEntryParty(view,party,{aspect,fov});
     if(s.type==='stairs')view=frameStairParty(view,party,{aspect,fov});
@@ -60,6 +60,7 @@ export function aspectRun(access,aspect,{fit=true}={}){
     const [x,y,z]=s.position,proj=projector(e.camera,e.target,fov,aspect,hudBottom(aspect)),projAll=projector(e.camera,e.target,fov,aspect,0);
     if(!proj([x,y+170,z])){st.head++;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s head off cam ${e.camera.map(Math.round)} tgt ${e.target.map(Math.round)} owner ${s.position.map(Math.round)}`);}
     if(dogs.some(p=>projAll([p[0],p[1]+25,p[2]])))st.dog++;
+    if(dogs.some(p=>proj([p[0],p[1]+25,p[2]])))st.dogHud=(st.dogHud??0)+1;
     const list=solidsAround([x,y+75,z]);
     const near=list.find(w=>!/^car /.test(w.name)&&dist(e.camera,w)<60);
     if(near){st.near++;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s ${near.name} ${near.lo.map(Math.round)}|${near.hi.map(Math.round)} cam ${e.camera.map(Math.round)}`);}
@@ -72,15 +73,18 @@ export function aspectRun(access,aspect,{fit=true}={}){
 // Stages where the dogs may be off screen for a while: the 1F lobby walk after the return (the dogs catch up after
 // the cut from the courtyard) and the stair hairpins on the way up (a 180 degree turn: the camera cannot stand
 // further back without leaving the stairwell). Floors are the measured values minus a margin.
-const DOG_FLOOR=[[/^back .*\(stairs\)/,.55],[/^back 回程 \(indoor-walk\)/,.30]];
+const DOG_FLOOR=[[/^back 搭電梯上樓 \(indoor-walk\)/,.80]];
 const TRANSIENT=2;   // frames (1/15 s) of a glide between two stage cameras
 for(const access of ['lift','stairs'])for(const aspect of ASPECTS)
   test(`${access} at aspect ${aspect.toFixed(2)}: every building stage keeps head, a dog and clear walls`,()=>{
     const stages=aspectRun(access,aspect),bad=[],numbers=[];
     for(const st of stages){
-      const dog=st.dog/st.frames,floor=DOG_FLOOR.find(([re])=>re.test(st.key))?.[1]??.85;
-      numbers.push(`${st.key}: dog ${Math.round(dog*100)}% head-off ${st.head} near ${st.near} covered ${st.covered}`);
+      const dog=st.dog/st.frames,dogUp=(st.dogHud??0)/st.frames,floor=DOG_FLOOR.find(([re])=>re.test(st.key))?.[1]??.85;
+      numbers.push(`${st.key}: dog ${Math.round(dog*100)}% (above the journey panel ${Math.round(dogUp*100)}%) head-off ${st.head} near ${st.near} covered ${st.covered}`);
       if(st.head>TRANSIENT)bad.push(`${st.key}: head off screen in ${st.head} frames ${st.notes.join(' ; ')}`);
+      // The way home across the 1F lobby and up the stairs: the dogs must be visible above the journey panel too.
+      const home=/^back (回程 \(indoor-walk\)|走樓梯 \(stairs\))/.test(st.key)?(/走樓梯/.test(st.key)?.85:.80):0;
+      if(home&&dogUp<home)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< ${home*100}%)`);
       if(dog<floor)bad.push(`${st.key}: dog on screen only ${Math.round(dog*100)}% (< ${floor*100}%)`);
       if(st.near>TRANSIENT)bad.push(`${st.key}: camera within 60 cm of a solid in ${st.near} frames ${st.notes.join(' ; ')}`);
       if(st.covered>TRANSIENT)bad.push(`${st.key}: head covered by a solid in ${st.covered} frames ${st.notes.join(' ; ')}`);
@@ -88,6 +92,31 @@ for(const access of ['lift','stairs'])for(const aspect of ASPECTS)
     assert.ok(stages.reduce((n,st)=>n+st.frames,0)>1500);
     assert.deepEqual(bad,[],numbers.join('\n'));
   });
+test('the walk home across the 1F lobby is never faster than the owner pace (the dogs keep up)',()=>{
+  for(const access of ['lift','stairs']){
+    const j=createJourney({access,route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
+    const out=j.segments.findIndex(s=>s.type==='outdoor-route'),walk=j.segments.slice(out+1).find(s=>s.type==='indoor-walk');
+    assert.ok(walk.length/walk.duration<=140,`${access}: ${Math.round(walk.length/walk.duration)} cm/s`);
+  }
+});
+test('on the way up the stairs the camera stands ahead of the owner (dogs trail into view) and hands over near the top',()=>{
+  const j=createJourney({access:'stairs',route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
+  const seg=j.segments.findIndex((s,i)=>s.type==='stairs'&&i>j.segments.findIndex(v=>v.type==='outdoor-route'));
+  const st=j.segments[seg];
+  j.seek(st.start+st.duration*.3);
+  const s=j.sample(),p=stairCameraPoint(j,s),behind=j.trail(STAIR_TRAIL);
+  assert.equal(s.homeward,true);
+  const ahead=j.ahead(300);
+  assert.ok(Math.hypot(p[0]-ahead[0],p[2]-ahead[2])<1,'camera point is the point ahead');
+  assert.ok(Math.hypot(p[0]-behind[0],p[2]-behind[2])>100);
+  // continuous: no jump between neighbouring samples, including the hand-over near the top
+  let prev=null,worst=0;
+  for(let t=st.start;t<st.start+st.duration;t+=.05){j.seek(t);const q=stairCameraPoint(j,j.sample());if(prev)worst=Math.max(worst,Math.hypot(...q.map((v,i)=>v-prev[i])));prev=q;}
+  assert.ok(worst<60,`camera point moved ${Math.round(worst)} cm in 0.05 s`);
+  j.seek(st.start+st.duration*.999);
+  const top=stairCameraPoint(j,j.sample()),end=j.trail(STAIR_TRAIL);
+  assert.ok(Math.hypot(top[0]-end[0],top[2]-end[2])<40,'hands over to the trailing camera at the top');
+});
 test('the aspect fit is what keeps the frames clean (without it the same run fails)',()=>{
   const stages=aspectRun('lift',800/1050,{fit:false});
   assert.ok(stages.reduce((n,st)=>n+st.near,0)>500);
@@ -95,7 +124,7 @@ test('the aspect fit is what keeps the frames clean (without it the same run fai
 if(process.env.ASPECT_REPORT){
   for(const access of ['lift','stairs'])for(const a of ASPECTS){
     console.log(`## ${access} aspect ${a.toFixed(2)}`);
-    for(const st of aspectRun(access,a))console.log(`${st.key.padEnd(44)} n=${String(st.frames).padStart(4)} head-off ${String(st.head).padStart(3)} dog ${Math.round(100*st.dog/st.frames)}% near ${st.near} covered ${st.covered} ${st.notes.join(' ; ')}`);
+    for(const st of aspectRun(access,a))console.log(`${st.key.padEnd(44)} hud-dog ${Math.round(100*(st.dogHud??0)/st.frames)}% n=${String(st.frames).padStart(4)} head-off ${String(st.head).padStart(3)} dog ${Math.round(100*st.dog/st.frames)}% near ${st.near} covered ${st.covered} ${st.notes.join(' ; ')}`);
   }
 }
 import {pushClear,onScreen,boxDistance} from './journey_aspect.js';

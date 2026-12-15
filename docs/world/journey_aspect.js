@@ -24,7 +24,7 @@ export function onScreen(camera,target,p,{fov=68,aspect=1,margin=1,hud=0}={}){
 // Push a camera out of the CLEARANCE shell of every solid (nearest first, a few passes).
 export function pushClear(camera,list,margin=CLEARANCE){
   const c=camera.slice();
-  for(let pass=0;pass<6;pass++){
+  for(let pass=0;pass<20;pass++){
     let worst=null,wd=margin;
     for(const s of list){const d=boxDistance(c,s);if(d<wd){wd=d;worst=s;}}
     if(!worst)break;
@@ -36,6 +36,14 @@ export function pushClear(camera,list,margin=CLEARANCE){
       dir=[0,0,0];dir[best.i]=best.sign;len=1;
     }
     for(let i=0;i<3;i++)c[i]=q[i]+dir[i]/len*margin;
+  }
+  // Two walls meeting at a corner can leave the push oscillating: take the nearest free spot on a ring instead.
+  const clear=p=>list.every(s=>boxDistance(p,s)>=margin-.5);
+  if(!clear(c)){
+    for(let r=20;r<=90;r+=10)for(let k=0;k<16;k++){
+      const a=k*Math.PI/8,p=[camera[0]+Math.cos(a)*r,camera[1],camera[2]+Math.sin(a)*r];
+      if(clear(p))return p;
+    }
   }
   return c;
 }
@@ -54,7 +62,7 @@ export function fitPartyToAspect(view,party,{aspect=1,fov=68,type='',owner=party
     !list.some(s=>!fades(s.name)&&firstHit(camera,head,6,[s])<1);
   // 2. Stand back along the same ray until the head and the nearest dog fit (as far as the room allows).
   const back=base.map((v,i)=>v-view.target[i]),bl=Math.hypot(...back)||1,dir=back.map(v=>v/bl);
-  const fits=camera=>inFrame(camera,head,hudBottom(aspect))&&(!dogs.length||dogs.some(d=>inFrame(camera,d)));
+  const fits=camera=>inFrame(camera,head,hudBottom(aspect))&&(!dogs.length||dogs.some(d=>inFrame(camera,d,hudBottom(aspect))));
   let best=base,bestK=0;
   if(!fits(base)){
     let found=null;
@@ -68,13 +76,13 @@ export function fitPartyToAspect(view,party,{aspect=1,fov=68,type='',owner=party
   }
   let target=view.target;
   // Still no room to stand back: aim the lens so the head (and a dog if possible) is inside the frame.
-  if(!inFrame(best,head,hudBottom(aspect))||(dogs.length&&!dogs.some(d=>inFrame(best,d)))){
+  if(!inFrame(best,head,hudBottom(aspect))||(dogs.length&&!dogs.some(d=>inFrame(best,d,hudBottom(aspect))))){
     const mid=dogs.length?[(owner[0]+dogs[0][0])/2,(owner[2]+dogs[0][2])/2]:[owner[0],owner[2]];
     const aims=[];
     for(const dy of [110,90,60,30,0,-40])aims.push([owner[0],owner[1]+dy,owner[2]],[mid[0],owner[1]+dy,mid[1]]);
     for(const aim of aims){
       const f=(c,p,hud=0)=>onScreen(c,aim,p,{fov,aspect,margin:.92,hud});
-      if(f(best,head,hudBottom(aspect))&&(!dogs.length||dogs.some(d=>f(best,d)))){target=aim;break;}
+      if(f(best,head,hudBottom(aspect))&&(!dogs.length||dogs.some(d=>f(best,d,hudBottom(aspect))))){target=aim;break;}
     }
   }
   return {camera:best,target};

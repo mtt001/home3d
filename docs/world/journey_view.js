@@ -272,6 +272,9 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
     if(y<F2-40&&tx>S1.x0&&tx<S1.x1+12&&tz<-20&&view.camera[1]>F2-20)view.camera[1]=F2-20;
     return solidAt(view.camera,4)?pullFromSolids(view,8,60,false):view;
   }
+  // Coming home across the 1F lobby: the camera stands ahead on the path (inside the lobby) and looks back at the owner.
+  if(homeward&&type==='indoor-walk'&&trailPosition&&Math.abs(y+1020)<5)
+    return {camera:[trailPosition[0],y+235,trailPosition[2]],target:[x,y+85,z]};
   if(type==='outdoor-route')return {camera:[x-dx*330,y+175,z-dz*330],target};
   // Inside the 4C unit: stand behind the owner, inside the flat, pulled in along the ray or swung
   // round the owner when an interior wall is in the way (the walls are registered solids).

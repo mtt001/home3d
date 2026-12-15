@@ -24,7 +24,7 @@ import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,extraObstacles} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {fitPartyToAspect,settleView} from './journey_aspect.js';
-import {STAIR_TRAIL,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
+import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
@@ -503,8 +503,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const fov=cabinView?100:mode.value==='follow'&&s.crossing?.waiting?68:
       mode.value==='wide'||mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
-    const trail=s.type==='stairs'?journey.trail(STAIR_TRAIL):
-      (s.type==='courtyard'||s.type==='management')?journey.trail(170):null;
+    const trail=s.type==='stairs'?stairCameraPoint(journey,s):
+      (s.type==='courtyard'||s.type==='management')?journey.trail(170):lobbyReturnPoint(journey,s);
     let view=journeyCamera(s.position,heading,mode.value,s.type,trail,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null,s.homeward);
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))

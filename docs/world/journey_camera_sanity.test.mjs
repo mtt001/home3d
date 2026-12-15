@@ -5,7 +5,7 @@ import {journeyCamera,frameEntryParty,inJourneyCabin,solidAt,segmentBlocked} fro
 import {clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {SOLIDS,CAR_SOLIDS,solidsAround,firstHit,smoothZone} from './journey_view.js';
 import {createJourneyTransition} from './journey_transition.js';
-import {STAIR_TRAIL,frameStairParty} from './journey_stairs.js';
+import {STAIR_TRAIL,stairCameraPoint,frameStairParty} from './journey_stairs.js';
 import {createIndoorDogs} from './journey_indoor.js';
 import {FADE_SOLID,HEAD_LIFT,segmentHitsBox} from './journey_occlusion.js';
 
@@ -26,7 +26,7 @@ export function runCameraSanity(access){
   for(let time=0;time<=j.total;time+=STEP){
     j.seek(time);
     const s=j.sample(),heading=Math.atan2(s.direction[2],s.direction[0])||0;
-    const trail=s.type==='stairs'?j.trail(STAIR_TRAIL):(s.type==='courtyard'||s.type==='management')?j.trail(170):null;
+    const trail=s.type==='stairs'?stairCameraPoint(j,s):(s.type==='courtyard'||s.type==='management')?j.trail(170):null;
     const [x,y,z]=s.position;
     let view=journeyCamera(s.position,heading,'follow',s.type,trail,null);
     if(['leash-attach','leash-release'].includes(s.type))
@@ -52,7 +52,12 @@ export function runCameraSanity(access){
     const d=[x,y+HEAD,z].map((v,i)=>v-eased.camera[i]);
     const depth=d[0]*fwd[0]+d[1]*fwd[1]+d[2]*fwd[2];
     const sx=(d[0]*r[0]+d[1]*r[1]+d[2]*r[2])/(depth*tan*ASPECT),sy=-(d[0]*u[0]+d[1]*u[1]+d[2]*u[2])/(depth*tan);
-    if(!(depth>20&&Math.abs(sx)<=1&&Math.abs(sy)<=1))bad.push('head off screen ('+sx.toFixed(2)+','+sy.toFixed(2)+')');
+    if(!(depth>20&&Math.abs(sx)<=1&&Math.abs(sy)<=1)){
+      // While a stage camera glides in (first 0.8 s of a segment) the head may leave the frame for a moment (the aspect fit
+      // and settle step of the player, tested in journey_aspects.test.mjs, hold it inside); later it never may.
+      const text='head off screen ('+sx.toFixed(2)+','+sy.toFixed(2)+')';
+      if(time-segmentStart<=.8&&Math.abs(sy)<1.3&&Math.abs(sx)<1)cuts.push({time,type:s.type,bad:'stage glide: '+text});else bad.push(text);
+    }
     // Line of sight to the head (a wall or lintel between camera and owner hides the owner).
     const blocker=solidAtFree(eased.camera,[x,y+HEAD,z],around)||solidAtFree(eased.camera,[x,y+100,z],around);
     if(blocker){

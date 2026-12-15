@@ -5,6 +5,27 @@ import {coreFlights,coreLanding} from '../building_core.js';
 // dogs, which trail the owner by 70 and 140 cm, are in front of the lens instead of under it.
 export const STAIR_TRAIL=340;
 
+// The way UP the stairs: the follow camera stands AHEAD of the owner on the path (on the next flight or landing),
+// looking back down at the owner and the dogs coming up towards it, so the dogs trailing behind are in front of the
+// lens at every hairpin. Near the top of the flight it hands over to the usual trailing camera, continuously.
+export const STAIR_AHEAD=300;
+export function stairCameraPoint(journey,s){
+  const behind=journey.trail(STAIR_TRAIL);
+  if(!s.homeward||s.type!=='stairs'||!journey.ahead)return behind;
+  const seg=journey.segments[s.segment],remaining=(1-s.pathT)*seg.length;
+  const t=Math.max(0,Math.min(1,remaining/STAIR_AHEAD)),w=t*t*(3-2*t);
+  const front=journey.ahead(STAIR_AHEAD);
+  return behind.map((v,i)=>v+(front[i]-v)*w);
+}
+// Coming back in from the courtyard the owner walks away from the door: a camera trailing behind would stand outside the
+// building. Stand ahead instead (inside the lobby) and look back at the owner and the dogs coming in through the door.
+export const LOBBY_AHEAD=300;
+export function lobbyReturnPoint(journey,s){
+  if(!s.homeward||s.type!=='indoor-walk'||Math.abs(s.position[1]+1020)>5||!journey.ahead)return null;
+  // (the walk to the lift is a long way along the west wall: it keeps the trailing camera)
+  if(journey.segments[s.segment-1]?.type!=='courtyard'||journey.segments[s.segment+1]?.type!=='stairs')return null;
+  return journey.ahead(LOBBY_AHEAD);
+}
 // Foot height on the real treads. Each flight is a ramp through the tread centres (the same line the
 // owner walks, see stairRoute); the span covers first nosing .. landing edge. Returns null when (x,z)
 // is not over a flight, or the flight is not within `reach` of the path height `y` (another floor).
