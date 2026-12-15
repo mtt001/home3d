@@ -16,6 +16,7 @@ import {createWalker} from './walker_fallback.js';
 import {seekPosition,seekDistance,seekPercent} from './seek_progress.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
 import {createWalkSpace,placeWalkDog,repairWalkPath} from './dog_walk.js';
+import {createFacade,createBuildingBuilder,featureHash} from './building-geometry.js';
 
 const params=new URLSearchParams(location.search),core=params.get('from')==='core';
 const {world:sourceWorld,loadTile}=await loadStreamWorld();
@@ -190,60 +191,9 @@ for(const [c,x,y,w,d] of [
 const facade=new T.CanvasTexture(cv);
 facade.colorSpace=T.SRGBColorSpace;
 facade.wrapS=facade.wrapT=T.RepeatWrapping;
-// Stable per-feature colours survive eviction and reload.
-function featureHash(value){
-  let h=2166136261;
-  for(const c of String(value))h=Math.imul(h^c.charCodeAt(0),16777619);
-  return h>>>0;
-}
-const buildingTints=[0xd5d1c9,0xebdaca,0xc9caca,0xd9bba6,0xd8cec2];
-const buildingRoofs=[0x7c9290,0xaca9a1,0x9e705d,0x777d80];
-function buildBuildings(items){
-  const walls=new Batch(),savedDetails=details;
-  details=new Batch();
-  for(const b of items){
-  if(['495675423','495675424'].includes(b.osm_id)){
-    const x=b.p.reduce((s,p)=>s+p[0],0)/b.p.length;
-    const z=b.p.reduce((s,p)=>s+p[1],0)/b.p.length;
-    const corners=b.p.map(([a,c])=>[a,16.73,c]);
-    details.quad(...corners,0xab815d);
-    corners.forEach((p,i)=>{
-      const q=corners[(i+1)%4];
-      beam(up(p,3),[p[0]+.25,19.73,p[2]],.25,5,0x943b28);
-      beam(p,q,.25,.4,0x966743);
-      details.tri(up(p,3),up(q,3),[x,21.85,z],0x405969);
-    });
-    continue;
-  }
-  const home=b.osm_id==='480862188'; // nearest footprint to the anchor
-  const hash=featureHash(b.id);
-  const tint=home?0xffbe57:buildingTints[hash%buildingTints.length];
-  const roof=home?0xbf6734:buildingRoofs[(hash>>>8)%buildingRoofs.length];
-  const base=Math.min(b.b,...b.p.map(p=>ground(...p)))-.3;
-  const top=Math.max(b.b,...b.p.map(p=>ground(...p)))+b.h;
-  const levels=b.levels||Math.max(1,Math.round(b.h/3.1));
-  b.p.forEach(([x,z],i)=>{
-    const [X,Z]=b.p[(i+1)%b.p.length];
-    walls.quad([x,base,z],[X,base,Z],[X,top,Z],[x,top,z],tint,
-      Math.max(1,Math.round(Math.hypot(X-x,Z-z)/3.4)),levels);
-    beam([x,top+.27,z],[X,top+.27,Z],.23,.36,roof);
-  });
-  const cap=polygon(b.p),pos=cap.attributes.position;
-  const pt=i=>[pos.getX(cap.index.getX(i)),top,pos.getZ(cap.index.getX(i))];
-  for(let i=0;i<cap.index.count;i+=3)details.tri(pt(i),pt(i+1),pt(i+2),roof);
-  if(levels>=3){
-    const [x,z]=b.p.reduce(([a,c],[u,v])=>[a+u/b.p.length,c+v/b.p.length],[0,0]);
-    if(inside(x,z,b.p))beam([x-1,top+1.5,z],[x+1,top+1.5,z],2.1,1.5,tint);
-  }
-  cap.dispose();
-  }
-  const objects=[];
-  if(walls.pos.length)objects.push(walls.finish({map:facade}));
-  if(details.pos.length)objects.push(details.finish());
-  details=savedDetails;
-  return objects;
-}
-if(details.pos.length)details.finish();
+const facade=createFacade(T);
+const buildBuildings=createBuildingBuilder(T,ground,facade);
+
 
 // Each tree is a single instance including its trunk. Share geometry across tiles.
 function painted(g,color){
