@@ -17,24 +17,42 @@ export function createTerrainContext(THREE,data,transform) {
     const i1=Math.min(i+span,g.nx-1),j1=Math.min(j+span,g.nz-1);
     tiles.push({key:i+','+j,i,j,i1,j1,bounds:[g.x0+i*g.step,g.z0+j*g.step,g.x0+i1*g.step,g.z0+j1*g.step]});
   }
-  const material=new THREE.MeshLambertMaterial({color:0x9da982});
+  const material=new THREE.MeshLambertMaterial({vertexColors:true});
   const roadMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   return {THREE,data,transform,grid:g,tiles,material,roadMaterial,ground:(x,z)=>gridHeight(g,x,z)};
+}
+
+// Continuous fields sampled in world space keep colors identical at tile edges.
+export function terrainColor(x,z,h,g){
+  const ix=Math.round((x-g.x0)/g.step), iz=Math.round((z-g.z0)/g.step);
+  const sample=(a,b)=>g.h[Math.max(0,Math.min(g.nz-1,b))*g.nx+Math.max(0,Math.min(g.nx-1,a))];
+  const slope=Math.hypot(sample(ix+1,iz)-sample(ix-1,iz),sample(ix,iz+1)-sample(ix,iz-1))/(2*g.step);
+  const clamp=v=>Math.max(0,Math.min(1,v));
+  const field=Math.sin(x*.038+Math.sin(z*.027))*Math.cos(z*.041-x*.012);
+  const forest=clamp((h-35)/85+field*.35);
+  const soil=clamp((slope-.23)*2.3);
+  const grass=[.25+field*.035,.34+field*.045,.13+field*.018];
+  const woods=[.105,.205,.09], earth=[.35,.25,.15];
+  return grass.map((v,k)=>(v*(1-forest)+woods[k]*forest)*(1-soil)+earth[k]*soil);
 }
 
 export function terrainLayer(){
   return {
     id:'terrain',region:c=>c.tiles,minDist:0,maxDist:650,
     build({THREE:T,grid:g,material},tile){
-      const {i,j,i1,j1}=tile, width=i1-i+1, pos=[], idx=[];
-      for(let z=j;z<=j1;z++)for(let x=i;x<=i1;x++)
-        pos.push(g.x0+x*g.step,g.h[z*g.nx+x],g.z0+z*g.step);
+      const {i,j,i1,j1}=tile, width=i1-i+1, pos=[], idx=[], colors=[];
+      for(let z=j;z<=j1;z++)for(let x=i;x<=i1;x++){
+        const wx=g.x0+x*g.step,wz=g.z0+z*g.step,h=g.h[z*g.nx+x];
+        pos.push(wx,h,wz);
+        colors.push(...terrainColor(wx,wz,h,g));
+      }
       for(let z=0;z<j1-j;z++)for(let x=0;x<i1-i;x++){
         const a=z*width+x;
         idx.push(a,a+width,a+1,a+width,a+width+1,a+1);
       }
       const geo=new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
       geo.setIndex(idx);geo.computeVertexNormals();
       return new T.Mesh(geo,material);
     },
