@@ -288,7 +288,7 @@ async function start(){
     const dx=(Math.sin(yaw)*f+Math.cos(yaw)*r)*speed, dz=(-Math.cos(yaw)*f+Math.sin(yaw)*r)*speed;
     if(!state.moving) {
       p=nav.move(p,dx,dz,state);
-      if(streetLink.crossed(old,p,dx)){walkStreet();return;}
+      if(streetLink.crossed(old,p,dx))walkStreet();
     }
     walking=Math.hypot(p.x-old.x,p.z-old.z)>.01;
     entryPivot.rotation.y=Math.PI/2*entryOpen;
