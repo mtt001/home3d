@@ -507,7 +507,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     let view=journeyCamera(s.position,heading,mode.value,s.type,trail,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null,s.homeward);
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
-      view=frameEntryParty(view,partyPositions);
+      view=frameEntryParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions);
     if(mode.value==='follow')view=touch.apply(view,performance.now());
     zoom.setMode(mode.value);view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');

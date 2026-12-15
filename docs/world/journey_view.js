@@ -236,13 +236,13 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
   // the 玄關 the camera stands in the foyer's north part, high, looking south at the owner with the open door beside
   // him. From the dining room the 鞋櫃 (105 cm, with the 40 cm box on top) and the 鐵力士架 (200 cm) hide him.
   if(homeward&&y===0&&HOME_TYPES.includes(type)&&z>=480&&z<=700&&x>=820&&x<=945)
-    return {camera:[Math.min(x+10,940),255,Math.max(470,z-135)],target:[x,y+65,z]};
+    return {camera:[Math.min(x+10,860),255,Math.max(470,z-135)],target:[x,y+65,z]};
   // The 玄關 and the way through the front door: stand in the dining room, level with the door, so
   // the owner, the door and the leash handling are in frame and no wall slab fills the picture.
   // (The last steps out of the door, still walking east, are filmed from the same side.)
   if(y===0&&HOME_TYPES.includes(type)&&z>=480&&z<=700&&(x>=820&&x<=1010&&!(homeward&&x>945)||
     x>1010&&x<=1062&&type==='indoor-walk'&&dx>.3&&z>=540))
-    return {camera:[Math.max(560,x-340),205,Math.min(640,Math.max(580,z+45))],target:[x,y+65,z]};
+    return {camera:[Math.max(560,x-340),205,Math.min(612+28*Math.min(1,Math.max(0,(x-900)/45)),Math.max(580,z+45))],target:[x,y+65,z]};
   // Out on the 4F landing, in front of the door and on the way to the lift: stand in the south-east
   // corner of the landing, so the door wall is on one side and never fills the picture.
   if(y===0&&HOME_TYPES.includes(type)&&x>945&&x<1157&&z>=200&&z<=720)
@@ -281,8 +281,9 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
   return {camera:[cx,y+250,cz],target};
 }
 
+export const FOYER_CAMERA_MAX_Z=612,FOYER_CAMERA_MIN_X=550;
 // Frame the owner and both dogs during leash handling.
-export function frameEntryParty(view,positions){
+export function frameEntryParty(view,positions,{aspect=1,fov=68}={}){
   if(positions.length!==3)return view;
   const centers=positions.map(([x,y,z],i)=>[x,y+(i?25:95),z]);
   const target=[0,1,2].map(k=>centers.reduce((n,p)=>n+p[k],0)/3);
@@ -294,11 +295,17 @@ export function frameEntryParty(view,positions){
   const right=[back[2]/horizontal,0,-back[0]/horizontal];
   const up=[-back[1]*back[0]/horizontal,horizontal,-back[1]*back[2]/horizontal];
   const dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0);
-  const slope=Math.tan(26*Math.PI/180);
+  // Vertical and horizontal half-extent per unit of depth, from the real lens (with a margin), so a narrow
+  // portrait window gets the width it needs instead of a landscape guess.
+  const slopeV=Math.tan(fov*.38*Math.PI/180),slopeH=slopeV*Math.max(.3,aspect);
   let needed=distance;
   centers.forEach((p,i)=>{
     const delta=p.map((v,k)=>v-target[k]),radius=i?35:95;
-    needed=Math.max(needed,dot(delta,back)+Math.max(Math.abs(dot(delta,up)),Math.abs(dot(delta,right)))/slope+radius/slope);
+    needed=Math.max(needed,dot(delta,back)+Math.max(Math.abs(dot(delta,up))/slopeV,Math.abs(dot(delta,right))/slopeH)+radius/Math.min(slopeV,slopeH));
   });
-  return {camera:target.map((v,i)=>v+back[i]*needed),target};
+  const camera=target.map((v,i)=>v+back[i]*needed);
+  // The 玄關 camera pulls back from the owner towards the dining room; on a narrow window that is a long way and
+  // along the line it would leave the flat through the south wall (z 683) and film the wall face. Keep it inside.
+  if(target[0]>800&&target[0]<1000&&target[2]>480&&target[2]<700){camera[2]=Math.min(camera[2],FOYER_CAMERA_MAX_Z);camera[0]=Math.max(camera[0],FOYER_CAMERA_MIN_X);}
+  return {camera,target};
 }
