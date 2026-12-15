@@ -80,23 +80,33 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     }
   }
 
-  // Hide the angular base shirt and bridge chest to waist with two overlapping ellipsoids.
+  // Hide the angular base shirt under one continuously tapered lathe shell.
   const torso = bone(/^torso$/i);
   if (torso) {
     const originalShirt = material('Shirt');
     if (originalShirt) originalShirt.visible = false;
-    const sphere = new THREE.SphereGeometry(1, 24, 16);
-    const chest = add(torso, sphere, sleeveMaterial, 'smooth-shirt-chest');
-    if (chest) { chest.scale.set(0.52, 0.62, 0.37); chest.position.set(0, 0.54, 0.035); }
-    const waist = add(torso, sphere, sleeveMaterial, 'smooth-shirt-waist');
-    if (waist) { waist.scale.set(0.49, 0.58, 0.34); waist.position.set(0, -0.48, 0.035); }
+    const shirtProfile = [
+      [0,-0.68],[0.43,-0.68],[0.49,-0.65],[0.50,-0.60],[0.49,-0.35],
+      [0.48,-0.12],[0.49,0.16],[0.52,0.48],[0.51,0.62],[0.46,0.73],
+      [0.33,0.82],[0,0.88]
+    ].map(([radius,y]) => new THREE.Vector2(radius,y));
+    const shirt = add(torso, new THREE.LatheGeometry(shirtProfile, 24), sleeveMaterial, 'smooth-shirt-torso');
+    if (shirt) { shirt.scale.z = 0.72; shirt.position.set(0, 0, 0.035); }
     const originalPants = material('Pants');
     if (originalPants) originalPants.visible = false;
+    const pelvis = add(torso, new THREE.SphereGeometry(1, 24, 16), trouserMaterial, 'round-trouser-pelvis');
+    if (pelvis) { pelvis.scale.set(0.51, 0.33, 0.36); pelvis.position.set(0, -0.74, 0.035); }
     const buttonMaterial = new THREE.MeshStandardMaterial({ color: 0x667276, roughness: 0.74 });
-    [-0.76, -0.52, -0.28, -0.04, 0.20, 0.44, 0.68].forEach((y, index) => {
+    const radiusAt = (y) => {
+      for (let i = 1; i < shirtProfile.length; i += 1) {
+        const a = shirtProfile[i - 1], b = shirtProfile[i];
+        if (y >= a.y && y <= b.y) return a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+      }
+      return 0;
+    };
+    [-0.48, -0.23, 0.02, 0.27, 0.52].forEach((y, index) => {
       const button = add(torso, new THREE.SphereGeometry(0.019, 10, 8), buttonMaterial, `shirt-button-${index}`);
-      const front = (cy, ry, rz) => Math.abs(y - cy) >= ry ? -Infinity : 0.035 + rz * Math.sqrt(1 - ((y - cy) / ry) ** 2);
-      if (button) button.position.set(0, y, Math.max(front(0.54, 0.62, 0.37), front(-0.48, 0.58, 0.34)) + 0.012);
+      if (button) button.position.set(0, y, 0.035 + radiusAt(y) * 0.72 + 0.008);
     });
   }
 
