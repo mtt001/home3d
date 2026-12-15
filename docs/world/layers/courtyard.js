@@ -1,5 +1,6 @@
 import {CORE} from '../../building_core.js';
 import {makeKit,headingYaw,buildMeshes,detailGroup,disposeGroup} from './detail_kit.js';
+import {duskEmissive,registerLamps,planLamp} from './dusk.js';
 
 // Plan centimetres. Everything here is an estimate (推估): the plan sheets give no
 // courtyard fittings. Dimensions live in this one table.
@@ -146,11 +147,18 @@ export function courtyardLayer() {
       const a = t.planToWorld(-150, -1330), b = t.planToWorld(1520, -330);
       return [{key: 'courtyard', bounds: [a[0], a[1], b[0], b[1]]}];
     },
-    build({THREE: T, transform: t}) {
-      const group = detailGroup(T, t);
-      buildMeshes(T, group, courtyardLayout(), palette);
+    build(context) {
+      const {THREE: T, transform: t} = context;
+      const group = detailGroup(T, t), layout = courtyardLayout();
+      const made = buildMeshes(T, group, layout, palette);
+      // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
+      for (const m of made) if (m.name === 'detail lamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);
+      const lamps = layout.items.filter(i => i.finish === 'lamp' && i.s[0] > 6)
+        .map(i => planLamp(t, i.c[0], i.c[1] + i.s[1] / 2, i.c[2], COURT.grade, 1.8));
+      group.userData.lamps = lamps;
+      group.userData.unregisterLamps = registerLamps(context, lamps);
       return group;
     },
-    dispose: disposeGroup
+    dispose(group) { group.userData.unregisterLamps?.(); disposeGroup(group); }
   };
 }

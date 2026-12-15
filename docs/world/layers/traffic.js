@@ -1,6 +1,15 @@
 import {trafficPaths,trafficStops,pathPoint} from '../mobility_paths.js';
 import {modelBuilder} from '../mobility_geometry.js';
 import {vehicleGreen} from '../signal_cycle.js';
+import {createVehicleLights} from './dusk.js';
+
+// Headlight/tail light placement per vehicle kind (metres along the car).
+export const LIGHT_SPEC=Object.freeze({
+  bus:{front:4.27,back:4.27,half:.8,reach:9,wid:2},
+  scooter:{front:.8,back:.78,half:.05,reach:4.5,wid:.8},
+  blue:{front:2.04,back:2.04,half:.59,reach:7,wid:1.6},
+  sand:{front:2.04,back:2.04,half:.59,reach:7,wid:1.6}
+});
 
 function vehicleModel(T,kind){
   const b=modelBuilder(T),dark=0x283238,glass=0x526e7b,tyre=0x202426;
@@ -56,7 +65,8 @@ export function trafficLayer(){
           speed:kind==='bus'?6:kind==='scooter'?8:7,stops:[]});
       }
       for(const b of Object.values(batches))b.mesh.count=b.count;
-      const dummy=new T.Object3D();
+      const dummy=new T.Object3D(),lights=createVehicleLights(T,12);root.add(lights.group);
+      cars.forEach((_,i)=>lights.hide(i));lights.commit();
       let signals=null;
       function animate(dt,state={}){
         if(signals!==c.mobilitySignals){
@@ -87,12 +97,21 @@ export function trafficLayer(){
           const visible=car.at>4&&car.at<car.path.length-4;
           dummy.scale.setScalar(visible?1:0);dummy.updateMatrix();
           batches[car.kind].mesh.setMatrixAt(car.slot,dummy.matrix);
+          car.lamp={x,y:dummy.position.y,z,yaw:dummy.rotation.y,visible};
         }
         for(const b of Object.values(batches))b.mesh.instanceMatrix.needsUpdate=true;
+        // Evening only: headlights, tail lights and a faint pool ahead of each car.
+        if(lights.update()){
+          cars.forEach((car,i)=>{
+            if(car.lamp?.visible)lights.place(i,{...car.lamp,...LIGHT_SPEC[car.kind]});else lights.hide(i);
+          });
+          lights.commit();
+        }
       }
+      root.userData.lights=lights;
       root.userData.animate=animate;
       animate(0);
-      root.userData.dispose=()=>{for(const b of Object.values(batches)){b.mesh.dispose();b.geometry.dispose();}material.dispose();};
+      root.userData.dispose=()=>{lights.dispose();for(const b of Object.values(batches)){b.mesh.dispose();b.geometry.dispose();}material.dispose();};
       return root;
     },
     dispose(root){root.userData.dispose();}

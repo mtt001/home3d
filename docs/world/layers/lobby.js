@@ -1,5 +1,6 @@
 import {CORE} from '../../building_core.js';
 import {labelTexture} from './detail_kit.js';
+import {duskEmissive,registerLamps,planLamp} from './dusk.js';
 
 // Plan centimetres. Fittings absent from the plan sheets are estimates (推估).
 // Detail dimensions for the 1F lobby plug-in are collected here.
@@ -125,7 +126,8 @@ export function lobbyLayer({scene,cx,cy}={}){
       const a=t.planToWorld(-10,-960),b=t.planToWorld(1160,740);
       return [{key:'lobby',bounds:[a[0],a[1],b[0],b[1]]}];
     },
-    build({THREE:T,transform:t}){
+    build(context){
+      const {THREE:T,transform:t}=context;
       const group=new T.Group(),[x,z]=t.planToWorld(0,0);
       group.position.set(x,t.altitude-t.gradeCm/100,z);group.scale.setScalar(.01);
       const finishes={grout:0x897c6d,tile:0xc5b49b,tileLight:0xd2c2aa,wood:0x94643e,
@@ -148,7 +150,21 @@ export function lobbyLayer({scene,cx,cy}={}){
           dummy.scale.set(...lo.map((v,k)=>hi[k]-v));dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
         });
         group.add(mesh);
+        // Evening: ceiling panels glow and the 管理室 window turns warm.
+        if(key==='lamp')duskEmissive(mesh,materials.lamp,1.2,3.4);
+        if(key==='glass'){
+          const g=materials.glass;g.emissive.setHex(0xffb35c);
+          duskEmissive(mesh,g,0,1.6,e=>{g.opacity=.22+.3*e;});
+        }
       }
+      // Soft warm floor pools (shared sky draws; no extra draw calls).
+      const c0=LOBBY.ceiling,fl=CORE.floorHeights[0],ceilY=fl+c0.above-c0.thick;
+      const lamps=[];
+      for(const x of c0.xs)for(const z of c0.zs)lamps.push(planLamp(t,x+c0.size[0]/2,ceilY-1,z+c0.size[1]/2,fl+1,2.4));
+      for(let z=392;z<CORE.plan1F.lobbyZ1-8;z+=78)lamps.push(planLamp(t,1133,fl+249,z+15,fl+1,1.6));
+      lamps.push(planLamp(t,85,grade+249,-910,grade+1,2.4));
+      group.userData.unregisterLamps=registerLamps(context,lamps);
+      group.userData.lamps=lamps;
       const plantGeos=[new T.CylinderGeometry(17,12,30,10),new T.CylinderGeometry(2,3,50,6),new T.IcosahedronGeometry(1,1)];
       const plantMats=[new T.MeshLambertMaterial({color:0x987553}),new T.MeshLambertMaterial({color:0x776448}),new T.MeshLambertMaterial({color:0x527a50})];
       const plantParts=plantGeos.map((g,i)=>new T.InstancedMesh(g,plantMats[i],pots.length*(i===2?5:1)));
@@ -194,6 +210,7 @@ export function lobbyLayer({scene,cx,cy}={}){
       return group;
     },
     dispose(group){
+      group.userData.unregisterLamps?.();
       group.userData.restore?.();
       const gs=new Set(),ms=new Set();
       group.traverse(o=>{if(o.isMesh){gs.add(o.geometry);ms.add(o.material);o.material.map?.dispose?.();}});

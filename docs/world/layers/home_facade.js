@@ -1,4 +1,5 @@
 import {CORE} from '../../building_core.js';
+import {duskDrive} from './dusk.js';
 
 // Exterior details in plan centimetres. Unmeasured dimensions and repeated
 // upper-floor arrangements are estimates (推估).
@@ -241,6 +242,8 @@ export function buildFacade(T,model) {
       material.customProgramCacheKey=()=> 'home-finish-'+finish;
     }
     const mesh=new T.InstancedMesh(cube,material,parts.length);
+    // Evening: warm interior light shows through the glazing (material only).
+    if(finish==='glass'){material.emissive.setHex(0xffb766);duskDrive(mesh,e=>{material.emissiveIntensity=2.2*e;material.opacity=.32+.22*e;});}
     parts.forEach(({lo,hi},i)=>{
       dummy.position.set(...lo.map((v,k)=>(v+hi[k])/2));
       dummy.scale.set(...lo.map((v,k)=>hi[k]-v));dummy.updateMatrix();
