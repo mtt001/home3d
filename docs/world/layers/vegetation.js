@@ -1,0 +1,140 @@
+// Shared low-poly geometry and deterministic ground cover for the outdoor scene.
+export function paintedGeometry(T,parts){
+  const positions=[],colors=[];
+  for(const [shape,color] of parts){
+    const g=shape.index?shape.toNonIndexed():shape,a=g.attributes.position,c=new T.Color(color);
+    for(let i=0;i<a.count;i++){
+      positions.push(a.getX(i),a.getY(i),a.getZ(i));colors.push(c.r,c.g,c.b);
+    }
+    if(g!==shape)g.dispose();
+    shape.dispose();
+  }
+  const result=new T.BufferGeometry();
+  result.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  result.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  result.computeVertexNormals();
+  return result;
+}
+
+export function inPolygon([x,z],poly){
+  let hit=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const [a,b]=poly[i],[c,d]=poly[j];
+    if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit;
+  }
+  return hit;
+}
+export function segmentDistance([x,z],[a,b],[c,d]){
+  const dx=c-a,dz=d-b,t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));
+  return Math.hypot(x-a-t*dx,z-b-t*dz);
+}
+export function polygonDistance(p,poly){
+  let d=Infinity;
+  for(let i=0;i<poly.length;i++)d=Math.min(d,segmentDistance(p,poly[i],poly[(i+1)%poly.length]));
+  return d;
+}
+export function randomAt(x,z,salt=0){
+  let n=Math.imul(Math.round(x*100)^salt,0x45d9f3b)^Math.imul(Math.round(z*100),0x27d4eb2d);
+  n=Math.imul(n^(n>>>16),0x45d9f3b);n=Math.imul(n^(n>>>16),0x45d9f3b);
+  return ((n^(n>>>16))>>>0)/4294967296;
+}
+function boxOf(p,pad=0){
+  return p.reduce(([a,b,c,d],[x,z])=>[Math.min(a,x-pad),Math.min(b,z-pad),Math.max(c,x+pad),Math.max(d,z+pad)],
+    [Infinity,Infinity,-Infinity,-Infinity]);
+}
+function nearBox([x,z],[a,b,c,d]){return x>=a&&x<=c&&z>=b&&z<=d;}
+
+export function groundCover(data){
+  const polygons=[...data.buildings,...data.water].map(o=>({p:o.p,box:boxOf(o.p,1)}));
+  const lines=[...data.roads.map(r=>({p:r.p,r:r.w/2+.45})),
+    ...data.routes.map(r=>({p:r.p,r:1.8})),...(data.sidewalks??[]).map(r=>({p:r.p,r:r.w/2+.2}))]
+    .flatMap(o=>o.p.slice(1).map((b,i)=>({a:o.p[i],b,r:o.r,box:boxOf([o.p[i],b],o.r)})));
+  // Index clearances by small cells so loading the scene does not scan every
+  // road segment for each candidate.
+  const cells=new Map(),size=32;
+  function index(o,box){
+    for(let x=Math.floor(box[0]/size);x<=Math.floor(box[2]/size);x++)
+      for(let z=Math.floor(box[1]/size);z<=Math.floor(box[3]/size);z++){
+        const key=x+','+z;
+        if(!cells.has(key))cells.set(key,[]);
+        cells.get(key).push(o);
+      }
+  }
+  for(const o of polygons){o.polygon=true;index(o,o.box);}
+  for(const o of lines)index(o,o.box);
+  function clear(p){
+    const local=cells.get(Math.floor(p[0]/size)+','+Math.floor(p[1]/size))??[];
+    return !local.some(o=>nearBox(p,o.box)&&(o.polygon?
+      (inPolygon(p,o.p)||polygonDistance(p,o.p)<1):segmentDistance(p,o.a,o.b)<o.r));
+  }
+  const result=[],seen=new Set();
+  function add(p,kind){
+    const key=p.map(v=>Math.round(v/1.5)).join(',');
+    if(seen.has(key)||!clear(p))return;
+    seen.add(key);
+    result.push({p,kind,seed:randomAt(...p,47)});
+  }
+  // Short strips of planting beside mapped roads, outside the pavement.
+  for(const road of data.roads){
+    if(road.br||road.k==='steps')continue;
+    let travelled=0,next=5;
+    for(let i=1;i<road.p.length;i++){
+      const a=road.p[i-1],b=road.p[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(!len)continue;
+      while(next<travelled+len){
+        const t=(next-travelled)/len;
+        for(const side of [-1,1]){
+          const d=side*(road.w/2+1.5+randomAt(a[0]+next,a[1],side)*2);
+          const p=[a[0]+dx*t-dz/len*d,a[1]+dz*t+dx/len*d];
+          add(p,randomAt(...p,12)<.24?'shrub':'grass');
+        }
+        next+=12;
+      }
+      travelled+=len;
+    }
+  }
+  for(const green of data.green.filter(g=>g.k==='park'||g.k==='grass')){
+    const [l,t,r,b]=boxOf(green.p);
+    for(let x=l+4;x<r;x+=9)for(let z=t+4;z<b;z+=9){
+      const p=[x+randomAt(x,z,1)*5,z+randomAt(x,z,2)*5];
+      if(inPolygon(p,green.p))add(p,randomAt(...p,3)<.2?'shrub':'grass');
+    }
+  }
+  return result;
+}
+
+export function groundCoverMeshes(T,ground,items){
+  const group=new T.Group(),material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  // Each tuft is seven bent, tapered blades.
+  const pos=[],rgb=[],green=new T.Color(0x729b43);
+  for(let i=0;i<7;i++){
+    const a=i*2.39996,dx=Math.cos(a),dz=Math.sin(a),x=dx*.12,z=dz*.12,h=.32+(i%3)*.12;
+    const points=[[x-dz*.035,0,z+dx*.035],[x+dz*.035,0,z-dx*.035],
+      [x+dx*.22,h,z+dz*.22]];
+    for(const p of points){pos.push(...p);rgb.push(green.r,green.g,green.b);}
+  }
+  const grass=new T.BufferGeometry();
+  grass.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  grass.setAttribute('color',new T.Float32BufferAttribute(rgb,3));grass.computeVertexNormals();
+  const shrub=paintedGeometry(T,[
+    [new T.IcosahedronGeometry(.65,0).scale(1,.8,1).translate(0,.42,0),0x588443],
+    [new T.IcosahedronGeometry(.43,0).translate(.45,.36,.15),0x70964c]
+  ]);
+  const dummy=new T.Object3D();
+  for(const [kind,geometry] of [['grass',grass],['shrub',shrub]]){
+    const list=items.filter(o=>o.kind===kind);
+    if(!list.length){geometry.dispose();continue;}
+    const mesh=new T.InstancedMesh(geometry,material,list.length);
+    list.forEach(({p,seed},i)=>{
+      dummy.position.set(p[0],ground(...p)-.04,p[1]);dummy.rotation.y=seed*Math.PI*2;
+      dummy.scale.setScalar(.75+seed*.65);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+      mesh.setColorAt(i,new T.Color().setScalar(.8+seed*.3));
+    });
+    mesh.computeBoundingSphere();group.add(mesh);
+  }
+  group.userData.dispose=()=>{
+    group.traverse(o=>{if(o.isInstancedMesh){o.dispose();o.geometry.dispose();}});
+    material.dispose();
+  };
+  return group;
+}
