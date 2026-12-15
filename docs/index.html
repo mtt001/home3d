@@ -2003,6 +2003,7 @@ canvas.addEventListener('pointerdown', e => {
   if (globalThis.__fpvActive || towerMode || e.button !== 0 || drag) return;
   const id = hitFurniture(e);
   if (!id) return;                       // empty space: let OrbitControls rotate/zoom
+  homePerformance.beginEdit({type:'furniture'});   // batched copies of furniture give way to the editable meshes
   if (furnitureLocks.isLocked(id)) { if (selected !== id) select(id); return; }
   e.stopImmediatePropagation(); e.preventDefault();
   if (selected !== id) select(id);
@@ -2671,8 +2672,8 @@ const {installWorld} = await import('./world/world.js');
 const {createHomePerformance} = await import('./world/home_performance.js');
 const homePerformance = createHomePerformance({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
   homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight)});
-document.addEventListener('pointerdown',()=>homePerformance.beginEdit(),true);
-document.addEventListener('keydown',()=>homePerformance.beginEdit(),true);
+document.addEventListener('pointerdown',e=>homePerformance.beginEdit(e),true);
+document.addEventListener('keydown',e=>homePerformance.beginEdit(e),true);
 const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy,
   setHomeDetail:near=>{lowerFloors.visible=near&&!homePerformance.outside;},
   onEnabledChange:enabled=>homePerformance.setWorld(enabled),isTowerMode:()=>towerMode,isDoorGlass:()=>{try{return doorGlassOn();}catch{return false;}}});

@@ -1,51 +1,74 @@
 // Temporary render batches leave the editable home objects intact.
 export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerFloors,furnitureRoot}){
   const batches=new T.Group();batches.name='Home render batches';scene.add(batches);
-  let originals=[],hidden=[],worldEnabled=false,journey=null,editing=false,furnitureMeshes=[];
+  let originals=[],hidden=[],worldEnabled=false,journey=null,editing=0,furnitureMeshes=[];
   function clearBatches(){
     for(const m of originals)m.visible=true;
     originals=[];furnitureMeshes=[];
     for(const m of [...batches.children]){batches.remove(m);m.geometry.dispose();}
+    for(const m of sharedMaterials.values())m.dispose();
+    sharedMaterials.clear();
   }
   function materialKey(m){
     if(!m||m.type!=='MeshLambertMaterial'||m.transparent||m.vertexColors||m.wireframe||
       m.map||m.alphaMap||m.aoMap||m.lightMap||m.envMap||m.bumpMap||m.normalMap||
       m.displacementMap||m.emissiveMap||m.clippingPlanes||m.alphaTest||
       m.onBeforeCompile!==T.Material.prototype.onBeforeCompile)return null;
-    return [m.color.getHex(),m.emissive.getHex(),m.emissiveIntensity,m.side,m.flatShading,
+    return [m.emissive.getHex(),m.emissiveIntensity,m.side,m.flatShading,
       m.depthTest,m.depthWrite,m.fog,m.toneMapped,m.polygonOffset,m.polygonOffsetFactor,
       m.polygonOffsetUnits,m.shadowSide,m.blending].join('/');
   }
-  function rebuild(){
+  // Colours live in a vertex attribute, so every opaque Lambert piece of a
+  // tile merges into one draw whatever its colour. Furniture batches are
+  // flagged so a canvas click restores only the pieces that can be dragged.
+  const sharedMaterials=new Map();
+  function sharedMaterial(key,source){
+    if(!sharedMaterials.has(key)){
+      const m=source.clone();m.color.setRGB(1,1,1);m.vertexColors=true;m.needsUpdate=true;
+      sharedMaterials.set(key,m);
+    }
+    return sharedMaterials.get(key);
+  }
+  function rebuild(siteOnly=false){
     clearBatches();
-    if(!worldEnabled||journey==='outdoor'||(!journey&&editing))return;
+    if(!worldEnabled||(!siteOnly&&(journey==='outdoor'||(!journey&&editing===2))))return;
     scene.updateMatrixWorld(true);
     const groups=new Map(),owners=new WeakMap(),inverse=new T.Matrix4().copy(scene.matrixWorld).invert();
-    function visit(o,owner=null){
+    function visit(o,owner=null,furniture=false){
       if(!o.visible||o.userData?.isDog)return;
       if(o.isMesh&&!o.children.length&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!Array.isArray(o.material)&&
         !o.morphTargetInfluences&&o.onBeforeRender===T.Object3D.prototype.onBeforeRender){
         const key=materialKey(o.material),g=o.geometry;
         if(key&&g?.attributes.position&&g.drawRange.start===0&&g.drawRange.count===Infinity){
           const e=o.matrixWorld.elements,tile=[12,14].map(i=>Math.floor(e[i]/1000)).join(',');
-          const id=[tile,key,!!o.castShadow,!!o.receiveShadow,owner?.uuid??''].join('|');
+          const id=[tile,key,!!o.castShadow,!!o.receiveShadow,owner?.uuid??'',furniture?'f':'s'].join('|');
           if(!groups.has(id))groups.set(id,[]);
           groups.get(id).push(o);
           if(owner)owners.set(o,owner);
         }
       }
-      for(const child of o.children)visit(child,owner);
+      for(const child of o.children)visit(child,owner,furniture);
     }
-    for(const root of homeObjects){
+    if(!siteOnly)for(const root of homeObjects){
       if(root===furnitureRoot&&journey==='indoor'){
-        for(const child of root.children)visit(child,child);
-      }else visit(root);
+        for(const child of root.children)visit(child,child,true);
+      }else visit(root,null,root===furnitureRoot);
     }
     // The apartment's fixed pieces are direct children. Door pivots, the
     // garden, trees and other moving groups remain separate.
-    for(const object of openRoot.children)
-      if(object.isMesh&&!object.children.length)visit(object);
-    for(const meshes of groups.values()){
+    for(const object of openRoot.children){
+      if(object.isMesh&&!object.children.length){if(!siteOnly)visit(object);}
+      else if(object.name==='Site · shared plan coordinates'&&object.visible){
+        // The yard's fixed pieces are direct children; the office gate keeps
+        // its swinging leaves (inside pivots) apart from its fixed frame.
+        for(const part of object.children){
+          if(part.isMesh&&!part.children.length)visit(part);
+          else if(part.userData?.setGateOpen)
+            for(const fixed of part.children)if(fixed.isMesh&&!fixed.children.length)visit(fixed);
+        }
+      }
+    }
+    for(const [gid,meshes] of groups){
       if(meshes.length<2)continue;
       const pieces=[];let count=0;
       for(const m of meshes){
@@ -53,23 +76,26 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
         let g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();
         if(!g.attributes.normal)g.computeVertexNormals();
         g.applyMatrix4(matrix);
-        pieces.push({g,flip:matrix.determinant()<0});count+=g.attributes.position.count;
+        pieces.push({g,flip:matrix.determinant()<0,color:m.material.color});count+=g.attributes.position.count;
       }
-      const pos=new Float32Array(count*3),norm=new Float32Array(count*3);let at=0;
-      for(const {g,flip} of pieces){
+      const pos=new Float32Array(count*3),norm=new Float32Array(count*3),col=new Float32Array(count*3);let at=0;
+      for(const {g,flip,color} of pieces){
         const p=g.attributes.position,n=g.attributes.normal;
         for(let i=0;i<p.count;i++){
           const j=flip?i-i%3+[0,2,1][i%3]:i;
           pos.set([p.getX(j),p.getY(j),p.getZ(j)],at);
-          norm.set([n.getX(j),n.getY(j),n.getZ(j)],at);at+=3;
+          norm.set([n.getX(j),n.getY(j),n.getZ(j)],at);
+          col[at]=color.r;col[at+1]=color.g;col[at+2]=color.b;at+=3;
         }
         g.dispose();
       }
       const geometry=new T.BufferGeometry();
       geometry.setAttribute('position',new T.BufferAttribute(pos,3));
       geometry.setAttribute('normal',new T.BufferAttribute(norm,3));
+      geometry.setAttribute('color',new T.BufferAttribute(col,3));
       geometry.computeBoundingSphere();
-      const first=meshes[0],mesh=new T.Mesh(geometry,first.material);
+      const first=meshes[0],mesh=new T.Mesh(geometry,sharedMaterial(materialKey(first.material),first.material));
+      mesh.userData.furniture=gid.endsWith('|f');mesh.userData.members=meshes;
       mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;
       mesh.userData.journeyOwner=owners.get(first)??null;
       batches.add(mesh);
@@ -94,20 +120,37 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
   }
   function setJourney(mode){
     if(journey===mode)return;
-    clearBatches();restoreOutside();journey=mode;editing=false;
+    clearBatches();restoreOutside();journey=mode;editing=0;
     if(mode==='outdoor'){
       const roots=[...homeObjects,lowerFloors,...openRoot.children.filter(o=>o.name!=='Site · shared plan coordinates')];
       hidden=roots.map(o=>[o,o.visible]);
       roots.forEach(o=>{o.visible=false;});
+      rebuild(true);
     }else rebuild();
   }
   function setWorld(enabled){
     if(worldEnabled===enabled)return;
-    worldEnabled=enabled;editing=false;rebuild();
+    worldEnabled=enabled;editing=0;rebuild();
   }
   // Restore editable meshes before picking or changing home objects.
-  function beginEdit(){
-    if(worldEnabled&&!journey&&!editing){editing=true;clearBatches();}
+  // Orbiting the canvas changes nothing, and picking raycasts the hidden
+  // originals, so only a furniture hit (type 'furniture') restores furniture;
+  // the fixed shell stays batched. Any other input restores everything.
+  function beginEdit(event){
+    if(!worldEnabled||journey||editing===2)return;
+    if(event?.type==='pointerdown'&&event.target?.tagName==='CANVAS')return;
+    if(event?.type==='furniture'){
+      if(editing===1)return;
+      editing=1;
+      const restored=new Set();
+      for(const m of [...batches.children])if(m.userData.furniture){
+        batches.remove(m);m.geometry.dispose();
+        for(const o of m.userData.members){o.visible=true;restored.add(o);}
+      }
+      originals=originals.filter(o=>!restored.has(o));
+      return;
+    }
+    editing=2;clearBatches();
   }
   return {setJourney,setWorld,beginEdit,get furnitureMeshes(){return furnitureMeshes;},get outside(){return journey==='outdoor';}};
 }
