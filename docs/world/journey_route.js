@@ -34,8 +34,9 @@ function distToSegment(p,a,b){
 }
 // Clean the walked path once so the per-frame owner step is continuous everywhere:
 // drop (near-)duplicate vertices, remove micro back-tracks, resample evenly and ease corners
-// without leaving MAX_DEVIATION of the unsmoothed path. Gaps between ways stay one straight join.
-export const MAX_DEVIATION=.3,SPACING=.25,DUPLICATE=.05,BACKTRACK=1.5;
+// without leaving MAX_DEVIATION of the unsmoothed path (SIMPLIFY then drops redundant collinear vertices).
+// Gaps between ways stay one straight join.
+export const MAX_LEG=8,SIMPLIFY=.03,MAX_DEVIATION=.3,SPACING=.25,DUPLICATE=.05,BACKTRACK=1.5;
 export function smoothRoutePath(points,{spacing=SPACING,maxDeviation=MAX_DEVIATION,dup=DUPLICATE,backtrack=BACKTRACK}={}){
   if(points.length<3)return points;
   // 1. Duplicates / near duplicates.
@@ -96,7 +97,22 @@ export function smoothRoutePath(points,{spacing=SPACING,maxDeviation=MAX_DEVIATI
   const out=[cur[0]];
   for(let i=1;i<cur.length-1;i++)if(len2(out.at(-1),cur[i])>=dup)out.push(cur[i]);
   out.push(cur.at(-1));
-  return out;
+  // 5. Thin straight stretches (Douglas-Peucker, 3 cm): the walked shape is unchanged, but the many
+  //    consumers that loop over route segments (lanes, crossings, obstacles) stay as cheap as before.
+  const keep=new Uint8Array(out.length);keep[0]=keep[out.length-1]=1;
+  const stack=[[0,out.length-1]];
+  while(stack.length){
+    const [lo,hi]=stack.pop();let worst=0,at=-1;
+    for(let i=lo+1;i<hi;i++){const d=distToSegment(out[i],out[lo],out[hi]);if(d>worst){worst=d;at=i;}}
+    if(worst>SIMPLIFY&&at>0){keep[at]=1;stack.push([lo,at],[at,hi]);}
+  }
+  // Keep a vertex at least every MAX_LEG metres so heights and lookups still sample the straights.
+  let since=0;
+  for(let i=1;i<out.length;i++){
+    since+=len2(out[i-1],out[i]);
+    if(keep[i])since=0;else if(since>=MAX_LEG){keep[i]=1;since=0;}
+  }
+  return out.filter((_,i)=>keep[i]);
 }
 
 // Lanes without a mapped sidewalk: walk beside the kerb, never on the centreline.

@@ -36,10 +36,10 @@ function deviation(path,ref){
   return worst;
 }
 
-test('smoothRoutePath drops duplicates and micro back-tracks, then resamples evenly',()=>{
+test('smoothRoutePath drops duplicates and micro back-tracks, then resamples and thins',()=>{
   const raw=[[0,0],[10,0],[10.02,0],[20,0],[20.5,0],[20,0.01],[30,0],[30,10]];
   const out=smoothRoutePath(raw);
-  for(let i=1;i<out.length;i++){const l=len(out,i);assert.ok(l>=.05&&l<=.3,'leg '+l);}
+  for(let i=1;i<out.length;i++)assert.ok(len(out,i)>=.05,'leg '+len(out,i));
   assert.deepEqual(out[0],[0,0]);assert.deepEqual(out.at(-1),[30,10]);
   assert.ok(out.every(p=>p[0]<=30+1e-9));
   assert.ok(deviation(out,raw)<.3);
@@ -47,14 +47,14 @@ test('smoothRoutePath drops duplicates and micro back-tracks, then resamples eve
 test('a 180 degree turn-back stays continuous and within 30 cm',()=>{
   const raw=[[0,0],[40,0],[0,.01]];
   const out=smoothRoutePath(raw);
-  for(let i=1;i<out.length;i++)assert.ok(len(out,i)<=.3);
+  for(let i=1;i<out.length;i++)assert.ok(len(out,i)>=.05);
   assert.ok(deviation(out,raw)<=.3+1e-9);
 });
-for(const [id,route] of after.entries())test('route '+(id+1)+': even spacing, no duplicates, within 30 cm, length within 1%',()=>{
-  const p=route.p;let min=Infinity,max=0;
-  for(let i=1;i<p.length;i++){min=Math.min(min,len(p,i));max=Math.max(max,len(p,i));}
+for(const [id,route] of after.entries())test('route '+(id+1)+': no duplicates, bounded vertex count, within 30 cm, length within 1%',()=>{
+  const p=route.p;let min=Infinity;
+  for(let i=1;i<p.length;i++)min=Math.min(min,len(p,i));
   assert.ok(min>=.05,'near duplicate '+min);
-  assert.ok(max<=.3,'gap '+max);
+  assert.ok(p.length<2.5*before[id].p.length+500,'vertex count '+p.length);
   assert.ok(p.every(q=>q.every(Number.isFinite)));
   const dev=deviation(p,before[id].p);
   assert.ok(dev<=.3,'deviation '+dev);
