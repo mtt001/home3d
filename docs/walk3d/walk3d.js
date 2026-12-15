@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {streetscape} from './streetscape.js';
+import {buildPavement} from './pedestrian.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -47,7 +49,7 @@ function nearest(x,z,[a,b],[c,d]){
   return [Math.hypot(x-a-t*dx,z-b-t*dz),t];
 }
 // Lower every vertex of every terrain triangle touched by a water polygon.
-const submerged=new Int16Array(h.length);
+const submerged=new Int16Array(h.length),bank=new Set();
 for(const [wi,w] of W.water.entries()){
   const pool=w.n.includes('游泳池'), level=w.n==='大湖'?15.6:w.e+.25;
   const plane=mesh(polygon(w.p),new T.MeshPhongMaterial({
@@ -62,8 +64,26 @@ for(const [wi,w] of W.water.entries()){
     const wet=inside(x,z,w.p);
     if(wet)submerged[j*nx+i]=wi+1;
     if(wet||w.p.some((p,k)=>nearest(x,z,p,w.p[(k+1)%w.p.length])[0]<=step*Math.SQRT2))
-      h[j*nx+i]=level-.06;
+      {h[j*nx+i]=level-.06;bank.add(j*nx+i);}
   }
+}
+// Blend the DEM at lakeside road approaches. Preserve every flattened water vertex.
+const approach=new Set();
+for(const walk of W.sidewalks){
+  for(let i=1;i<walk.p.length;i++){
+    const [a,b]=walk.p[i-1],[c,d]=walk.p[i],n=Math.ceil(Math.hypot(c-a,d-b)/step);
+    for(let j=0;j<=n;j++){
+      const u=Math.round((a+(c-a)*j/n-x0)/step),v=Math.round((b+(d-b)*j/n-z0)/step);
+      for(let m=u-2;m<=u+2;m++)for(let k=v-2;k<=v+2;k++){
+        const index=k*nx+m;
+        if(m>0&&m<nx-1&&k>0&&k<nz-1&&!bank.has(index))approach.add(index);
+      }
+    }
+  }
+}
+for(let pass=0;pass<4;pass++){
+  const previous=h.slice();
+  for(const i of approach)h[i]=(previous[i]*2+previous[i-1]+previous[i+1]+previous[i-nx]+previous[i+nx])/6;
 }
 // Match PlaneGeometry's diagonal exactly, including on steep switchbacks.
 function ground(x,z){
@@ -184,7 +204,14 @@ for(const rd of W.roads){
       }else{
         for(let j=0;j<lanes;j++){
           const s=width*(j/lanes-.5),v=s+width/lanes;
-          paving.quad(point(t,s),point(u,s),point(u,v),point(t,v),color);
+          // Refine just the cells where a DEM crease would pierce the asphalt.
+          const A=point(t,s),B=point(u,s),C=point(u,v),D=point(t,v);
+          const mid=(t+u)/2,across=(s+v)/2,M=point(mid,across);
+          if(M[1]>(A[1]+C[1])/2+.07){
+            const E=point(mid,s),F=point(u,across),H=point(t,across),I=point(mid,v);
+            paving.quad(A,E,M,H,color);paving.quad(E,B,F,M,color);
+            paving.quad(M,F,C,I,color);paving.quad(H,M,I,D,color);
+          }else paving.quad(A,B,C,D,color);
         }
         if(rd.w>=9&&k%6<3){
           const line=(f,s)=>up(point(f,s),.035);
@@ -196,6 +223,7 @@ for(const rd of W.roads){
 }
 paths.finish({polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
 streets.finish({polygonOffset:true,polygonOffsetFactor:-1.1,polygonOffsetUnits:-4});
+const pavement=buildPavement(W,Batch,ground,nearest);
 function floorAt(x,z){
   let y=ground(x,z)+.125,best=Infinity;
   for(const s of surfaces){
@@ -204,7 +232,7 @@ function floorAt(x,z){
     const [d,t]=nearest(x,z,s.a,s.b);
     if(d<best&&d<=s.width/2){best=d;y=s.y(t);}
   }
-  return y;
+  return Math.max(y,pavement(x,z)+.009);
 }
 // One repeating window bay per floor. Separate roof batch keeps the texture off caps.
 const cv=document.createElement('canvas');
@@ -255,6 +283,7 @@ for(const b of W.buildings){
   cap.dispose();
 }
 walls.finish({map:facade});
+streetscape(W,scene,painted,ground,floorAt,beam,nearest);
 details.finish();
 
 // Each tree is a single instance including trunk. Cull by geographic quadrant.
@@ -484,8 +513,14 @@ ctl.addEventListener('end',()=>{
 });
 const stats=$('stats'),params=new URLSearchParams(location.search);
 stats.hidden=!params.has('stats');
+// Unobstructed photo view retains attribution.
+if(params.has('photo')){
+  $('ui').style.display='none';
+  $('mini').style.display='none';
+}
 if(params.has('route'))select(clamp(Number(params.get('route'))-1||0,0,routes.length-1)|0);
 if(params.has('stop'))seek(routes[R].stops[Number(params.get('stop'))-1]?.d||0);
+if(params.has('metres'))seek(clamp(Number(params.get('metres'))||0,0,routes[R].len));
 if(params.has('air'))for(let i=0;i<3;i++)$('cam').click();
 let frames=0,last=performance.now(),fps=0,maxCalls=0;
 const clock=new T.Clock();
@@ -511,13 +546,19 @@ function loop(){
   man.position.copy(p);man.rotation.y=Math.atan2(-dir.x,-dir.z);
   man.visible=mode!==1;man.userData.pose(moving?phase:0,0);
   dogs.forEach((dog,k)=>{
-    const gap=.85+k*.33,side=k ? .56:-.56;
-    const q=rt.sample(done-gap);
-    if(done<gap)q.addScaledVector(dir,done-gap);
-    q.x-=dir.z*side;q.z+=dir.x*side;
-    dog.position.lerp(q,snap?1:1-Math.exp(-dt*(9+speed*2)));
+    // Smooth the distance along the polyline so a turn cannot pull paws across a kerb.
+    const goal=done-(.85+k*.33);
+    const d=snap?goal:T.MathUtils.lerp(dog.userData.distance,goal,1-Math.exp(-dt*(9+speed*2)));
+    dog.userData.distance=d;
+    const tangent=rt.sample(d+.32).sub(rt.sample(d-.32)).normalize();
+    if(!tangent.lengthSq())tangent.copy(dir);
+    const side=k ? .4:-.4;
+    const q=rt.sample(d);
+    if(d<0)q.addScaledVector(dir,d);
+    q.x-=tangent.z*side;q.z+=tangent.x*side;
+    dog.position.copy(q);
     dog.position.y=floorAt(dog.position.x,dog.position.z);
-    dog.rotation.y=man.rotation.y;
+    dog.rotation.y=Math.atan2(-tangent.x,-tangent.z);
     dog.visible=mode!==2||k!==0;
     dog.userData.pose(moving?phase+k:0,pause?Math.sin(Math.PI*pause/2.4):0);
     updateLeash(leashes[k],man,dog,k);
