@@ -284,45 +284,63 @@ export function makeDogRig(THREE, item = {}) {
   const [bx,by]=bodyPoint(sectionAt(baseRings,.10),0);
   ellipsoid(straps,'webbing-buckle',detailMat,[bx,by+.73,0],[1.5,.55,1.52],white,white,8,5);
 
-  // Merge static meshes sharing a material inside each articulated segment.
-  // This preserves independent hips, knees, head and tail while keeping calls low.
-  function mergeLocalMeshes(group) {
-    const buckets=new Map();
-    for(const child of [...group.children]) if(child.isMesh && child.geometry) {
-      const list=buckets.get(child.material)||[]; list.push(child); buckets.set(child.material,list);
-    }
-    for(const [material,meshes] of buckets) {
-      if(meshes.length<2) continue;
-      const positions=[], normals=[], colors=[], indices=[]; let offset=0; const ranges={};
-      for(const mesh of meshes) {
-        ranges[mesh.name]=[offset,offset+mesh.geometry.attributes.position.count];
-        const g=mesh.geometry.clone();
-        g.applyMatrix4(new THREE.Matrix4().compose(mesh.position,mesh.quaternion,mesh.scale));
-        const p=g.attributes.position, n=g.attributes.normal, c=g.attributes.color;
-        for(let i=0;i<p.count;i++) {
-          positions.push(p.getX(i),p.getY(i),p.getZ(i));
-          normals.push(n.getX(i),n.getY(i),n.getZ(i));
-          if(c) colors.push(c.getX(i),c.getY(i),c.getZ(i));
-          else if(meshes.some(m=>m.geometry.attributes.color)) colors.push(1,1,1);
-        }
-        const ix=g.index;
-        if(ix) for(let i=0;i<ix.count;i++) indices.push(ix.getX(i)+offset);
-        else for(let i=0;i<p.count;i++) indices.push(i+offset);
-        offset+=p.count; g.dispose();
+  // Bake every static mesh of an articulated segment (hip, head, body, tail) into ONE
+  // vertex-coloured mesh drawn with one shared material. Each source material's colour is
+  // multiplied into the vertex colours and its roughness lives in a per-vertex attribute, so
+  // the look is unchanged while the dog costs one draw call per moving segment.
+  // userData.parts lists every baked piece (name, vertex/index range, source colour, roughness).
+  const dogMat=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1});
+  dogMat.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nattribute float aRough;\nvarying float vRough;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvRough=aRough;');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying float vRough;')
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(vRough,.04,1.);');
+  };
+  dogMat.customProgramCacheKey=()=>'home3d-dog-baked-v1';
+  // The harness meshes were built inside a child group at the identity transform. Fold them
+  // into the body so the harness shares the coat's draw call; the empty group stays as the
+  // anchor used by worldDogTip().
+  for(const child of [...straps.children]) if(child.isMesh) { child.userData.partGroup='harness'; body.add(child); }
+  function bakeSegment(group) {
+    const meshes=group.children.filter(child=>child.isMesh&&child.geometry);
+    if(!meshes.length) return;
+    const positions=[], normals=[], colors=[], rough=[], indices=[]; let offset=0;
+    const ranges={}, parts=[]; const tmp=new THREE.Color();
+    for(const mesh of meshes) {
+      const g=mesh.geometry.clone(), src=mesh.material;
+      g.applyMatrix4(new THREE.Matrix4().compose(mesh.position,mesh.quaternion,mesh.scale));
+      const p=g.attributes.position, n=g.attributes.normal, c=g.attributes.color, ix=g.index;
+      const indexStart=indices.length;
+      for(let i=0;i<p.count;i++) {
+        positions.push(p.getX(i),p.getY(i),p.getZ(i));
+        normals.push(n.getX(i),n.getY(i),n.getZ(i));
+        if(src.vertexColors&&c) tmp.setRGB(c.getX(i),c.getY(i),c.getZ(i)).multiply(src.color);
+        else tmp.copy(src.color);
+        colors.push(tmp.r,tmp.g,tmp.b); rough.push(src.roughness);
       }
-      const merged=new THREE.BufferGeometry();
-      merged.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-      merged.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
-      if(colors.length) merged.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-      merged.setIndex(indices);
-      const mesh=new THREE.Mesh(merged,material); mesh.name=`${group.name}-merged-${meshes[0].name}`; mesh.userData.mergedSources=meshes.map(old=>old.name); mesh.userData.mergedRanges=ranges;
-      mesh.castShadow=mesh.receiveShadow=true;
-      for(const old of meshes) { group.remove(old); old.geometry.dispose(); }
-      group.add(mesh);
+      if(ix) for(let i=0;i<ix.count;i++) indices.push(ix.getX(i)+offset);
+      else for(let i=0;i<p.count;i++) indices.push(i+offset);
+      ranges[mesh.name]=[offset,offset+p.count];
+      parts.push({name:mesh.name,vertexStart:offset,vertexCount:p.count,indexStart,indexCount:indices.length-indexStart,
+        color:src.color.getHex(),roughness:src.roughness,group:mesh.userData.partGroup||null});
+      offset+=p.count; g.dispose();
     }
+    const merged=new THREE.BufferGeometry();
+    merged.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    merged.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+    merged.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    merged.setAttribute('aRough',new THREE.Float32BufferAttribute(rough,1));
+    merged.setIndex(indices);
+    const mesh=new THREE.Mesh(merged,dogMat); mesh.name=`${group.name}-merged-${meshes[0].name}`;
+    mesh.userData.mergedSources=meshes.map(old=>old.name); mesh.userData.mergedRanges=ranges; mesh.userData.parts=parts;
+    mesh.castShadow=mesh.receiveShadow=true;
+    for(const old of meshes) { group.remove(old); old.geometry.dispose(); }
+    group.add(mesh);
   }
-  const mergeTree=(group)=>{ for(const child of [...group.children]) if(child.isGroup) mergeTree(child); mergeLocalMeshes(group); };
-  mergeTree(root);
+  const bakeTree=group=>{ for(const child of [...group.children]) if(child.isGroup) bakeTree(child); bakeSegment(group); };
+  bakeTree(root);
 
   let elapsed=0, gaitAcc=0, lastPoseGait=null, lookYaw=0, moveBlend=0, stairsBlend=0, climbRate=0, lastRootY=null;
   let excite=.2, wagPhase=0, stillTime=0, lastLook=0, lastBob=0;

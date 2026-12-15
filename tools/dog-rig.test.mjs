@@ -32,6 +32,37 @@ if (THREE) {
     return { meshes, triangles, materials: materials.size };
   }
 
+  // Static pieces are baked per moving segment; userData.parts says where each one lives.
+  // part(root,name) rebuilds that piece as a standalone mesh-like {isMesh,geometry,part,mesh}.
+  function part(root, name) {
+    let found = null;
+    root.traverse(object => {
+      const info = object.userData?.parts?.find(entry => entry.name === name);
+      if (info && !found) found = { object, info };
+    });
+    if (!found) return null;
+    const { object, info } = found, source = object.geometry;
+    const geometry = new THREE.BufferGeometry();
+    for (const key of ['position', 'normal', 'color']) {
+      const attribute = source.attributes[key], size = attribute.itemSize;
+      geometry.setAttribute(key, new THREE.Float32BufferAttribute(
+        attribute.array.slice(info.vertexStart * size, (info.vertexStart + info.vertexCount) * size), size));
+    }
+    const index = [];
+    for (let i = info.indexStart; i < info.indexStart + info.indexCount; i++) index.push(source.index.getX(i) - info.vertexStart);
+    geometry.setIndex(index);
+    return { isMesh: true, geometry, info, mesh: object };
+  }
+
+  test('each dog is drawn with 7 meshes and one shared material', () => {
+    for (const dog of dogs) {
+      const { root } = makeDogRig(THREE, dog);
+      const stats = geometryStats(root);
+      assert.ok(stats.meshes <= 7, `${dog.name}: ${stats.meshes} meshes exceeds 7 (4 hips + head + body + tail)`);
+      assert.equal(stats.materials, 1, `${dog.name}: one baked vertex-colour material`);
+    }
+  });
+
   test('real model dogs stay within geometry and material budgets', () => {
     assert.equal(dogs.length, 2, 'real model.json should contain two dogs');
     assert.deepEqual(Object.fromEntries(dogs.map(({ id, name }) => [id, name])), {
@@ -122,7 +153,7 @@ if (THREE) {
   test('body loft closes both tapered ends and its normals point outward', () => {
     for (const dog of dogs) {
       const { root } = makeDogRig(THREE, dog);
-      const loft = root.getObjectByName('sculpted-ribcage-waist-haunch-neck');
+      const loft = part(root, 'sculpted-ribcage-waist-haunch-neck');
       assert.ok(loft?.isMesh, `${dog.name}: sculpted loft should be present`);
       const { position, normal } = loft.geometry.attributes;
       assert.ok(position.count > 0 && normal.count === position.count, `${dog.name}: loft normals should be computed`);
@@ -176,7 +207,7 @@ if (THREE) {
     assert.ok(maggie && sara, 'model should include 瑪吉 and 莎拉');
     for(const dog of [maggie,sara]) {
       const {root}=makeDogRig(THREE,dog);
-      const coat=root.getObjectByName('sculpted-ribcage-waist-haunch-neck');
+      const coat=part(root,'sculpted-ribcage-waist-haunch-neck');
       assert.ok(coat?.isMesh, `${dog.name}: continuous coat should be present`);
       const {color}=coat.geometry.attributes;
       let pale=0, dark=0, whiteAwayFromSpots=0;
@@ -224,9 +255,12 @@ if (THREE) {
       assert.equal(connected.size,neighbors.length, `${dog.name}: coat must be one connected surface`);
       assert.ok(neighbors.length>=1000, `${dog.name}: retain fine coat shading`);
       assert.ok(root.getObjectByName('close-fitting-harness'), `${dog.name}: harness should remain visible`);
-      assert.ok(root.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing'), `${dog.name}: webbing should be merged`);
-      assert.ok(root.getObjectByName('front-near-hip-leg'), `${dog.name}: paw belongs to the moving leg`);
-      assert.ok(root.getObjectByName('front-near-hip-dark-paw-pad'), `${dog.name}: dark paw pad should be present under each foot`);
+      assert.equal(part(root,'ribcage-ellipse-webbing')?.info.group,'harness', `${dog.name}: webbing should be baked into the body mesh`);
+      assert.equal(part(root,'front-near-hip-leg')?.mesh.parent.name,'front-near-hip', `${dog.name}: paw belongs to the moving leg`);
+      const pad=part(root,'front-near-hip-dark-paw-pad');
+      assert.ok(pad, `${dog.name}: dark paw pad should be present under each foot`);
+      assert.equal(pad.info.color,0x201b18,`${dog.name}: paw pad keeps its dark colour`);
+      assert.equal(pad.info.roughness,.44,`${dog.name}: paw pad keeps its gloss`);
     }
     const {root:maggieRoot}=makeDogRig(THREE,maggie), {root:saraRoot}=makeDogRig(THREE,sara);
     function countColors(mesh, positionMatches, colorMatches) {
@@ -253,25 +287,38 @@ if (THREE) {
     }
     assert.ok(countColors(saraHead,(x,y,z)=>x>-sara.d*.045 && y>sara.h*.17 && Math.abs(z)<sara.w*.064,white)>14,
       '莎拉 retains a light blaze down the center of her brow');
-    const maggieTail=maggieRoot.getObjectByName('curved-white-tail');
-    const saraTail=saraRoot.getObjectByName('curved-white-tail');
+    const maggieTail=part(maggieRoot,'curved-white-tail');
+    const saraTail=part(saraRoot,'curved-white-tail');
     assert.equal(countColors(maggieTail,()=>true,warm),0,'瑪吉 retains a white tail');
     const rootHeight=saraRoot.getObjectByName('tail').position.y;
     assert.ok(countColors(saraTail,(_,y)=>y+rootHeight>sara.h*.75,warm)>=16,
       '莎拉 must have a full ring of brown fur above the back, visible from the side');
     assert.equal(countColors(saraTail,(_,y)=>y>sara.h*.16,warm),0,'莎拉 retains a white tail tip');
-    const harness=maggieRoot.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing');
-    const trim=maggieRoot.getObjectByName('close-fitting-harness-merged-harness-contrasting-trim');
-    const saraHarness=saraRoot.getObjectByName('close-fitting-harness-merged-breast-webbing');
-    const saraTrim=saraRoot.getObjectByName('close-fitting-harness-merged-ribcage-ellipse-webbing');
-    assert.equal(harness.material.color.getHex(),0x123b61,'瑪吉 should have deep navy webbing');
-    assert.equal(trim.material.color.getHex(),0x22b9a5,'瑪吉 should have contrasting teal trim');
-    assert.equal(saraHarness.material.color.getHex(),0xb7c84b,'莎拉 should have yellow-green webbing');
-    assert.equal(saraTrim.material.color.getHex(),0xef7693,'莎拉 should have pink ribcage webbing');
-    for(const [breast,rear] of [[harness,trim],[saraHarness,saraTrim]]) {
-      assert.ok((breast.geometry.index.count+rear.geometry.index.count)/3>150,
-        'each harness includes both fitted loops and their connections');
-      assert.ok(breast.userData.mergedSources.includes('breast-webbing'));
+    // The harness colours are baked into vertex colours; the pieces keep their source colour.
+    const harness=part(maggieRoot,'ribcage-ellipse-webbing'), breastM=part(maggieRoot,'breast-webbing');
+    const trim=part(maggieRoot,'harness-contrasting-trim');
+    const saraHarness=part(saraRoot,'breast-webbing'), saraTrim=part(saraRoot,'ribcage-ellipse-webbing');
+    assert.equal(breastM.info.color,0x123b61,'瑪吉 should have deep navy webbing');
+    assert.equal(harness.info.color,0x123b61,'瑪吉 rib webbing is navy');
+    assert.equal(trim.info.color,0x22b9a5,'瑪吉 should have contrasting teal trim');
+    assert.equal(saraHarness.info.color,0xb7c84b,'莎拉 should have yellow-green webbing');
+    assert.equal(saraTrim.info.color,0xef7693,'莎拉 should have pink ribcage webbing');
+    // ...and the vertex colours really are those colours (linear working space).
+    const hexOf=(piece,i=0)=>{const c=piece.geometry.attributes.color;return new THREE.Color().setRGB(c.getX(i),c.getY(i),c.getZ(i)).getHex();};
+    for(const [piece,hex] of [[breastM,0x123b61],[trim,0x22b9a5],[saraHarness,0xb7c84b],[saraTrim,0xef7693]]) {
+      for(let i=0;i<piece.geometry.attributes.color.count;i+=7) assert.equal(hexOf(piece,i),hex,`${piece.info.name}: harness vertex colour`);
+      assert.ok(piece.info.roughness<.9,'harness keeps its smoother webbing finish');
     }
+    for(const root of [maggieRoot,saraRoot]) {
+      const triangles=root.getObjectByName('body').children.find(c=>c.isMesh).userData.parts
+        .filter(entry=>entry.group==='harness').reduce((n,entry)=>n+entry.indexCount/3,0);
+      assert.ok(triangles>150,'each harness includes both fitted loops and their connections');
+    }
+    assert.ok(breastM.mesh.userData.mergedSources.includes('breast-webbing'));
+    // The pink and red details (tongue, glossy eyes, nose) keep their colour and gloss.
+    const tongue=part(maggieRoot,'visible-pink-tongue'), nose=part(maggieRoot,'leather-nose');
+    assert.ok(tongue&&nose,'face details are baked parts');
+    assert.equal(nose.info.roughness,.44,'nose keeps its gloss');
+    assert.equal(tongue.info.roughness,.94,'tongue stays matte like the coat');
   });
 }
