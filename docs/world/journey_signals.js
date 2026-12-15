@@ -2,9 +2,7 @@ import {streetPrototype} from '../walk3d/streetscape.js';
 
 // Street furniture is streamed near home. Along the rest of the route reuse
 // its prototypes in a small pool around the walker.
-export function createJourneySignals({THREE:T,scene,context,source,cx,cy}){
-  const {transform,ground}=context,home=transform.anchor;
-  const points=(source.details?.points??[]).filter(p=>p.class==='highway=traffic_signals'&&p.face);
+export function makeStreetGeometry(T,kind){
   const painted=(geometry,color)=>{
     const g=geometry.index?geometry.toNonIndexed():geometry;
     if(g!==geometry)geometry.dispose();
@@ -12,7 +10,12 @@ export function createJourneySignals({THREE:T,scene,context,source,cx,cy}){
     for(let i=0;i<rgb.length;i+=3){rgb[i]=c.r;rgb[i+1]=c.g;rgb[i+2]=c.b;}
     g.setAttribute('color',new T.BufferAttribute(rgb,3));return g;
   };
-  const geometry=streetPrototype('traffic_signals',painted);
+  return streetPrototype(kind,painted);
+}
+export function createJourneySignals({THREE:T,scene,context,source,cx,cy}){
+  const {transform,ground}=context,home=transform.anchor;
+  const points=(source.details?.points??[]).filter(p=>p.class==='highway=traffic_signals'&&p.face);
+  const geometry=makeStreetGeometry(T,'traffic_signals');
   const body=new T.MeshLambertMaterial({vertexColors:true});
   const lens=new T.CircleGeometry(.157,16);
   const colors=[0xff3925,0xffbc24,0x28f58a].map(c=>new T.MeshBasicMaterial({color:c,toneMapped:false}));

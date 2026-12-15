@@ -6,10 +6,11 @@ import {createJourneyMap} from './journey_map.js';
 import {createJourneyShadows} from './journey_shadows.js';
 import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
+import {createJourneyLighting} from './journey_lighting.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
-export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,setShadowsEnabled}){
+export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
   const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
     isIPad:new URLSearchParams(location.search).get('device')==='ipad13'||
       /iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)});
@@ -24,7 +25,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const hud=document.createElement('div');
   hud.style.cssText='position:fixed;bottom:20px;left:12px;right:12px;z-index:45;background:#e6f0e8;color:#173c32;padding:10px;border-radius:12px';
   hud.hidden=true;
-  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0" style="width:35%"> <span></span> <button>結束</button>';
+  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <label>時間：<select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0" style="width:35%"> <span></span> <button>結束</button>';
   document.body.append(hud);
   const style=document.createElement('style');
   style.textContent='.journey-active .quick-start{display:none!important}';
@@ -45,7 +46,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   });
   markers.visible=false;
   const map=createJourneyMap({model,cx,cy});
-  let data,sourceWorld,signals,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
+  const timeOfDay=hud.querySelector('[aria-label="時間"]');
+  let data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
     sourceWorld=w;
@@ -55,6 +57,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
     signals?.dispose();signals=null;
+    lighting?.dispose();lighting=null;
     document.body.classList.remove('journey-active');
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
@@ -83,6 +86,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
       ...journeyCoordinates(tr,cx,cy),ground:createJourneyGround(w.context.data,w.context.ground)});
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
+    lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
+    timeOfDay.value='morning';
     if(!party){
       party=new T.Group();scene.add(party);
       avatar=createAvatar({THREE:T,scene:party,M:model});avatar.load().catch(console.error);
@@ -106,6 +111,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   again.onclick=()=>{complete.hidden=true;journey.seek(0);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';};
   slider.oninput=()=>journey?.seek(Number(slider.value)/1000*journey.total);
   speed.onchange=()=>journey?.setSpeed(speed.value);
+  timeOfDay.onchange=()=>{shadows.stop();lighting?.setTime(timeOfDay.value);};
   return {update(dt){
     if(!active)return;
     const s=journey.update(dt),[x,y,z]=s.position;
@@ -115,6 +121,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     signals?.update([px,y,pz],s.crossing);
     shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
       actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
+    lighting?.update([px,y,pz]);
     const firstPerson=mode.value==='first';
     const insideCabin=inJourneyCabin(s.position,s.type),cabinView=mode.value==='follow'&&insideCabin;
     if(shaftVisible===cabinView){

@@ -1,6 +1,6 @@
 // Limit the outdoor shadow pass to the walking party and nearby ground.
 export function createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,isIPad}){
-  let saved=null,disabled=false,elapsed=0,slow=0;
+  let saved=null,disabled=false,elapsed=0,slow=0,offset=null;
   const casters=new Map();
   function suppress(root,party){
     root.traverse(o=>{
@@ -33,6 +33,7 @@ export function createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabl
   }
   function start(party,world,actors){
     const c=sun.shadow.camera;
+    offset=sun.position.clone().sub(sun.target.position);
     saved={enabled:renderer.shadowMap.enabled,type:renderer.shadowMap.type,position:sun.position.clone(),
       target:sun.target.position.clone(),targetParent:sun.target.parent,size:sun.shadow.mapSize.clone(),
       camera:{left:c.left,right:c.right,top:c.top,bottom:c.bottom,near:c.near,far:c.far},
@@ -56,7 +57,7 @@ export function createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabl
     if(isIPad||disabled)return;
     if(!saved)start(party,world,actors);
     const [x,y,z]=position;
-    sun.position.set(x-600,y+1400,z-900);sun.target.position.set(x,y,z);
+    sun.position.set(x+offset.x,y+offset.y,z+offset.z);sun.target.position.set(x,y,z);
     elapsed+=Math.max(0,dt);count++;
     if(elapsed>=1){
       slow=elapsed>1/50*count?slow+1:0;
