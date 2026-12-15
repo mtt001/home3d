@@ -33,6 +33,14 @@ export function createMiniMap({ host, M, onNavigate = () => {}, onClear = () => 
     .fpv-mini-map.radar .head{z-index:3;pointer-events:none}
     .fpv-mini-map.radar .head button{pointer-events:auto}
     .fpv-mini-map.radar .legend{display:none}
+    @media(min-width:1200px) and (min-height:900px){
+      .fpv-mini-map.radar:not(.collapsed){width:334px!important}
+    }
+    @media(max-width:600px){
+      .fpv-mini-map.radar:not(.collapsed){overflow:visible}
+      .fpv-mini-map.radar:not(.collapsed) .map-card{overflow:visible}
+      .fpv-mini-map.radar:not(.collapsed) .head button{left:calc(100% + 4px);top:0;transform:none}
+    }
   </style><div class="map-card"><div class="head"><span class="live"></span><span class="title">空間導覽</span><span class="sub">平面圖</span><button type="button" aria-label="收合平面圖" aria-expanded="true">⌃</button></div><div class="map-body"><svg viewBox="${coarse ? radarView : view}" role="img" aria-label="房間配置與目前朝向"></svg><div class="legend"><span style="color:#35c99d">●</span>人物　<span style="color:#42a5ff">●</span>瑪吉　<span style="color:#b7db45">●</span>莎拉</div></div></div>`;
   const card = root.querySelector('.map-card'), toggle = root.querySelector('button');
   const svg = root.querySelector('svg');

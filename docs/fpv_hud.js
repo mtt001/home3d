@@ -49,7 +49,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .quick button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:0;border:0;background:none;color:#fff4e8;font:600 18px/1.2 system-ui,-apple-system,sans-serif;white-space:nowrap;touch-action:manipulation;cursor:pointer}
     .fpv-hud .quick-icon{display:grid;place-items:center;width:54px;height:54px;border:1px solid #ffd0a1b3;border-radius:50%;background:rgba(192,99,43,.68);backdrop-filter:blur(10px);box-shadow:0 3px 12px #32190c55}
     .fpv-hud .quick-icon svg{width:32px;height:32px}
-    .fpv-hud .quick-label{text-shadow:0 1px 4px #30170c,0 0 3px #30170c}
+    .fpv-hud .quick-label,.fpv-input .hint{color:#fff7ee;background:rgba(30,22,18,.82);border-radius:6px;padding:2px 5px;text-shadow:0 1px 3px #160c08;white-space:nowrap}
+    .fpv-input .hint{bottom:-25px;font-weight:600}
     .fpv-hud .quick button:active .quick-icon,.fpv-hud .quick button[aria-pressed="true"] .quick-icon{background:rgba(230,132,62,.85)}
     .fpv-hud .quick button:disabled{opacity:.5;cursor:default}
     .fpv-input .base{border:1.5px solid rgba(255,153,83,.9)!important;background:radial-gradient(circle at 50% 50%,rgba(31,24,21,.72) 0 52%,rgba(146,72,37,.58) 70%,rgba(25,21,20,.8))!important;box-shadow:inset 0 0 18px #ff9e5b33,0 0 20px #f08a4c66!important}
@@ -70,7 +71,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       .fpv-hud .quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 4px;width:min(100% - 12px,380px);bottom:max(4px,env(safe-area-inset-bottom));justify-items:center}
       .fpv-hud .quick-icon{width:44px;height:44px}
       .fpv-hud .quick button{gap:1px}
-      .fpv-input .joy-area,.fpv-input .look-joy{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 128px)!important}
+      .fpv-input .joy-area,.fpv-input .look-joy{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 170px)!important}
     }
     @media(orientation:landscape) and (max-height:600px) and (any-pointer:coarse){
       .fpv-hud .quick{bottom:max(4px,env(safe-area-inset-bottom));gap:clamp(3px,.7vw,8px)}

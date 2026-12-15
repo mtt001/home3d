@@ -68,6 +68,8 @@ for (const line of [routeHalo, routeLine]) { assert.equal(line.attrs['vector-eff
 assert.equal(destHalo.attrs.r, '36'); assert.equal(destHalo.attrs.stroke, '#fff');
 assert.equal(dest.attrs.r, '29'); assert.equal(dest.attrs.fill, '#ff604f'); assert.equal(dest.attrs.stroke, '#14231f');
 assert.match(embeddedStyle, /width:clamp\(210px,24vw,240px\)!important/);
+assert.match(embeddedStyle, /@media\(min-width:1200px\) and \(min-height:900px\)\{\s*\.fpv-mini-map\.radar:not\(\.collapsed\)\{width:334px!important/);
+assert.match(embeddedStyle, /\.radar:not\(\.collapsed\) \.head button\{left:calc\(100% \+ 4px\);top:0;transform:none/);
 assert.match(embeddedStyle, /width:clamp\(104px,min\(34vw,26vh\),150px\)!important/);
 mini.setRoute([]);
 assert.equal(routeLine.attrs.points, '');
@@ -80,7 +82,7 @@ createMiniMap({ host, M: model, onNavigate: p => taps.push(p) });
 const realSvg = root.parts.svg;
 const box = embeddedStyle.match(/<svg viewBox="([^"]+)"/)[1].split(' ').map(Number);
 const [vx, vy, vw, vh] = box;
-const size = 240, scale = Math.min(size / vw, size / vh);
+const size = 334, scale = Math.min(size / vw, size / vh);
 const ox = (size - vw * scale) / 2, oy = (size - vh * scale) / 2;
 realSvg.getScreenCTM = () => ({ a: scale, b: 0, inverse: () => ({
   scale: 1 / scale, tx: vx - ox / scale, ty: vy - oy / scale
@@ -95,12 +97,18 @@ planTap(-11.5, 489);
 assert.ok(Math.abs(taps[0].x + 11.5) < 1e-8 && Math.abs(taps[0].y - 489) < 1e-8);
 planTap(269, 606);
 assert.ok(Math.abs(taps[1].x - 269) < 1e-8, 'kitchen retains its own hit');
+for (const offset of [-14, 14]) {
+  planTap(-11.5 + offset / scale, 489);
+  assert.ok(Math.abs(taps.at(-1).x - (-11.5 + offset / scale)) < 1e-8,
+    'both 14px offsets from balcony center remain in the balcony');
+}
+const next = taps.length;
 planTap(68, 580);
-assert.ok(Math.abs(taps[2].x - 68) < 1e-8, 'a kitchen hit beside the door stays in the kitchen');
+assert.ok(Math.abs(taps[next].x - 68) < 1e-8, 'a kitchen hit beside the door stays in the kitchen');
 planTap(50, 580);
-assert.ok(Math.abs(taps[3].x - 50) < 1e-8, 'a balcony hit beside the door stays in the balcony');
+assert.ok(Math.abs(taps[next + 1].x - 50) < 1e-8, 'a balcony hit beside the door stays in the balcony');
 planTap(-80, 489);
-assert.ok(taps[4].x > -75 && taps[4].x < 52, 'touch margin projects into the balcony');
+assert.ok(taps[next + 2].x > -75 && taps[next + 2].x < 52, 'touch margin projects into the balcony');
 const nav = createNav(model, () => model.furniture);
 const stops = createStopQueue({ plan: (a, b) => findMapPath(nav, a, b, model) });
 const first = stops.start({ x: 269, y: 606 }, taps[0]);
