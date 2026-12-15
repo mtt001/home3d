@@ -219,3 +219,11 @@ export function treesLayer(){
       });
     },dispose:disposeStreamedTile};
 }
+
+// Read-only trunk list (world metres) for journey obstacle avoidance.
+export function treeObstacles(data){
+  const out=[];
+  for(const g of data.tree_groups??[])for(const [x,z] of g.points)out.push({x,z,r:.4,kind:'tree'});
+  for(const [x,z] of roadsideTrees(data))out.push({x,z,r:.4,kind:'roadside_tree'});
+  return out;
+}

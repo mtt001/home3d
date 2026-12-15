@@ -649,3 +649,9 @@ export function parkLayer(){
     }
   };
 }
+
+// Read-only park furniture list (world metres) for journey obstacle avoidance.
+export function parkObstacles(data){
+  const radius={bench:.8,bin:.3,sign:.3};
+  return parkFeatures(data).filter(f=>radius[f.kind]).map(f=>({x:f.p[0],z:f.p[1],r:radius[f.kind],kind:f.kind}));
+}

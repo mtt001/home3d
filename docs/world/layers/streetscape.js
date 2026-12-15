@@ -229,3 +229,19 @@ export function streetscapeLayer(context,buildStreetFurniture){
     }
   };
 }
+
+// Read-only list of static street props for journey obstacle avoidance.
+// Entries are {x,z,r,kind} in world metres; r is the footprint radius.
+const PROP_RADIUS={
+  'derived:street_lamp':.3,'derived:bench':.8,'highway=traffic_signals':.3,'highway=bus_stop':.5,
+  'emergency=fire_hydrant':.25,'natural=tree':.4,'amenity=shelter':1,'amenity=drinking_water':.3,
+  'amenity=telephone':.5,'amenity=bicycle_parking':.5,'amenity=parcel_locker':.6,'amenity=toilets':1,
+  'amenity=charging_station':.5,'emergency=defibrillator':.3,'amenity=bicycle_rental':.5,'barrier=gate':.4
+};
+export function streetObstacles(data,home=null){
+  const out=[],add=(p,r,kind)=>{if(p&&r)out.push({x:p[0],z:p[1],r,kind});};
+  for(const o of data.details?.points??[])add(o.placement||o.p,PROP_RADIUS[o.class],o.class);
+  for(const o of data.details?.derived??[])add(o.placement||o.p,PROP_RADIUS['derived:'+o.class],o.class);
+  if(home)for(const t of streetTreeCandidates(data,home,()=>0))add(t,.4,'street_tree');
+  return out;
+}

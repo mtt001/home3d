@@ -19,6 +19,7 @@ import {createJourneyAudio} from './journey_audio.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery} from './journey_preferences.js';
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
+import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug} from './journey_avoid.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
@@ -170,7 +171,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   access.value=preferences.access;speed.value=preferences.speed;mode.value=preferences.camera;timeOfDay.value=preferences.time;
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
-  let data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
+  let avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -217,6 +218,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;}
     signals?.dispose();signals=null;
     lighting?.dispose();lighting=null;
+    avoidDebug?.dispose();avoidDebug=null;avoid=null;
     document.body.classList.remove('journey-active');
     if(stageHome){stageHome.replaceWith(stage);stageHome=null;}
     dispatchEvent(new Event('resize'));
@@ -276,6 +278,22 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       .map(p=>coords.toScene(p.p[0],ground(...p.p),p.p[1]));
     journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
       ...coords,ground,attractions});
+    // Static street, tree and park props near this route feed the obstacle index.
+    try{
+      if(!avoidList){
+        const [{streetObstacles},{treeObstacles},{parkObstacles}]=await Promise.all([
+          import('./layers/streetscape.js'),import('./layers/trees.js'),import('./layers/park.js')]);
+        avoidList=[...streetObstacles(sourceWorld,w.context.transform.anchor),
+          ...treeObstacles(sourceWorld),...parkObstacles(sourceWorld)];
+      }
+      const near=obstaclesNearPath(avoidList,route.p,10);
+      avoid=createJourneyAvoid(near);avoidStats={frames:0,total:0,max:0,props:near.length};
+      globalThis.__journeyAvoid=avoidStats;
+      if(new URLSearchParams(location.search).get('journeyDebug')==='1'){
+        avoidDebug?.dispose();
+        avoidDebug=createAvoidDebug(T,scene,near.map(o=>({...o,y:ground(o.x,o.z)})),coords.toScene,cx,cy);
+      }
+    }catch(error){console.error('Obstacle index unavailable',error);avoid=null;}
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
     lighting.setTime(timeOfDay.value);
@@ -334,7 +352,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     audio.update(s);
     map.update(s,route,transform);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
-    const px=x-cx,pz=z-cy;
+    let px=x-cx,pz=z-cy;
     const [wx,,wz]=transform.sceneToWorld(px,y,pz,cx,cy);
     const name=landmarks?.update([wx,wz],dt,s.type==='outdoor-route')??'';
     if(hint.textContent!==name)hint.textContent=name;
@@ -389,6 +407,23 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const approach=Math.max(0,Math.sin(lookTime*.42)-.75)*80;
       if(d>100){a[0]+=dx/d*approach;a[2]+=dz/d*approach;b[0]-=dx/d*approach;b[2]-=dz/d*approach;}
     }
+    if(avoid&&s.type==='outdoor-route'&&dogPositions.length===2&&!entryDogs.some(d=>d.free)){
+      // Slide around static props: the owner sideways, each dog ahead/behind or tucked in.
+      const t0=performance.now();
+      const toWorld=(a,b,c)=>transform.sceneToWorld(a-cx,b,c-cy,cx,cy);
+      const toScene=(a,b,c)=>{const [u,v,w2]=transform.worldToScene(a,b,c,cx,cy);return [u+cx,v,w2+cy];};
+      const o0=toWorld(x,y,z),o1=toWorld(x+s.direction[0]*50,y,z+s.direction[2]*50);
+      const out=avoid.step({dt:wasPlaying?Math.min(dt,.1)*Number(speed.value):0,owner:[o0[0],o0[2]],
+        dir:[o1[0]-o0[0],o1[2]-o0[2]],dogs:dogPositions.map(p=>{const q=toWorld(...p);return [q[0],q[2]];})});
+      const back=toScene(out.owner[0],o0[1],out.owner[1]);
+      s.position[0]=back[0];s.position[2]=back[2];px=back[0]-cx;pz=back[2]-cy;
+      dogPositions.forEach((p,i)=>{const q=toScene(out.dogs[i][0],o0[1],out.dogs[i][1]);p[0]=q[0];p[2]=q[2];});
+      const ms=performance.now()-t0;
+      avoidStats.frames++;avoidStats.total+=ms;avoidStats.max=Math.max(avoidStats.max,ms);
+      avoidStats.avg=avoidStats.total/avoidStats.frames;avoidStats.owner=out.owner;avoidStats.lateral=out.lateral;
+    }else avoid?.reset();
+    avoidDebug?.show(s.type==='outdoor-route');
+    if(avoidDebug&&s.type==='outdoor-route')avoidDebug.place([s.position,...dogPositions]);
     rigs.forEach((rig,i)=>{
       const [dx,dy,dz]=dogPositions[i],prev=journey.trail(105),free=entryDogs[i];
       const sniffing=s.sniff?.dog===i,approach=s.sniffApproach?.dog===i?s.sniffApproach:null;
