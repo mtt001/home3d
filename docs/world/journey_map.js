@@ -10,6 +10,7 @@ export function mapProjection(points,width,height,pad=12){
 }
 export function createJourneyMap({model,cx,cy}){
   const panel=document.createElement('aside');
+  panel.className='journey-map';
   panel.style.cssText='position:fixed;right:12px;top:12px;z-index:44;background:#f5f5e9;color:#173c32;padding:6px;border-radius:10px;width:220px;pointer-events:none';
   panel.hidden=true;
   panel.innerHTML='<div style="font-size:13px;font-weight:600"></div><canvas width="440" height="320" style="width:100%;display:block"></canvas>';

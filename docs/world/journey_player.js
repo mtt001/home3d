@@ -23,12 +23,44 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   document.querySelector('.hikeBar').after(bar);
   const [routes,access]=bar.querySelectorAll('select'),start=bar.querySelector('button');
   const hud=document.createElement('div');
+  hud.className='journey-hud';
   hud.style.cssText='position:fixed;bottom:20px;left:12px;right:12px;z-index:45;background:#e6f0e8;color:#173c32;padding:10px;border-radius:12px';
   hud.hidden=true;
-  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <label>時間：<select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0" style="width:35%"> <span></span> <button>結束</button>';
+  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button>結束</button>';
   document.body.append(hud);
   const style=document.createElement('style');
-  style.textContent='.journey-active .quick-start{display:none!important}';
+  style.textContent=`
+    .journey-active .quick-start{display:none!important}
+    .journey-hud:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .journey-hud button,.journey-hud select{min-height:44px;font:inherit;color:#173c32}
+    .journey-hud input[type=range]{width:35%;min-width:100px;height:44px;touch-action:none}
+    @media(max-width:600px){
+      body.journey-active{overflow:hidden}
+      .journey-active #stage{position:fixed;inset:0;z-index:40;background:#c8d7e4}
+      .journey-active #view3d{width:100%;height:100vh;height:100dvh}
+      .journey-active #stage .tools,.journey-active #stage .pad,
+      .journey-active #stage .seltools,.journey-active #bfpv,
+      .journey-active #showAvatarControl{display:none!important}
+      .journey-hud:not([hidden]){
+        display:grid;grid-template-columns:auto auto minmax(0,1fr) minmax(0,1fr) auto;
+        gap:4px;left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));
+        bottom:max(6px,env(safe-area-inset-bottom));padding:8px;border-radius:12px;
+        box-shadow:0 2px 12px #0004;font-size:14px
+      }
+      .journey-hud button,.journey-hud select{
+        min-width:44px;min-height:44px;padding:4px;border:1px solid #77958a;
+        border-radius:8px;background:#fff;box-sizing:border-box
+      }
+      .journey-hud label{display:flex;min-width:0}
+      .journey-hud label select,.journey-hud>select{width:100%}
+      .journey-hud label small{display:none}
+      .journey-hud input[type=range]{grid-column:1/-1;grid-row:2;width:100%;min-width:0;margin:0}
+      .journey-hud .journey-status{grid-column:1/-1;grid-row:1;line-height:20px}
+      .journey-hud>button,.journey-hud>select,.journey-hud>label{grid-row:3}
+      .journey-map{width:120px!important;right:max(8px,env(safe-area-inset-right))!important;
+        top:max(8px,env(safe-area-inset-top))!important;padding:4px!important}
+    }
+  `;
   document.head.append(style);
   const [pause,stop]=hud.querySelectorAll('button'),[speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('span');
   const complete=document.createElement('div');
@@ -59,6 +91,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     signals?.dispose();signals=null;
     lighting?.dispose();lighting=null;
     document.body.classList.remove('journey-active');
+    dispatchEvent(new Event('resize'));
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
     if(party)party.visible=false;
@@ -99,6 +132,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
     previous=snapshot;shadows.reset();
     originalFov=camera.fov;document.body.classList.add('journey-active');
+    dispatchEvent(new Event('resize'));
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
     core?.userData.setGateVisible(false);
