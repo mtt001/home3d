@@ -35,11 +35,16 @@ export function courtyardCamera(position,trail){
   }
   return {camera:desired.map((v,i)=>target[i]+(v-target[i])*fraction),target};
 }
-export function journeyCamera(position,heading,mode,type,trailPosition){
+export function journeyCamera(position,heading,mode,type,trailPosition,signalPosition){
   const [x,y,z]=position,dx=Math.cos(heading),dz=Math.sin(heading);
   const target=[x,y+75,z];
   if(mode==='first')return {camera:[x+dx*8,y+160,z+dz*8],target:[x+dx*100,y+160,z+dz*100]};
   if(mode==='wide')return {camera:[x-dx*3000,y+4000,z-dz*3000],target};
+  if(type==='outdoor-route'&&signalPosition){
+    const [sx,sy,sz]=signalPosition;
+    return {camera:[x-dx*650-dz*160,y+300,z-dz*650+dx*160],
+      target:[x+(sx-x)*.3,y+150+(sy-y-150)*.3,z+(sz-z)*.3]};
+  }
   if(inJourneyCabin(position,type))
     return {camera:[1300,y+195,337],target:[1180,y+135,291]};
   // Look in from the lane while crossing the gate. Keep the camera outside

@@ -34,13 +34,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     .journey-hud:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .journey-hud button,.journey-hud select{min-height:44px;font:inherit;color:#173c32}
     .journey-hud input[type=range]{width:35%;min-width:100px;height:44px;touch-action:none}
+    body.journey-active{overflow:hidden}
+    .journey-active #stage{position:fixed!important;inset:0;grid-column:auto;grid-row:auto;
+      width:100%!important;height:100%!important;min-height:0!important;border:0!important;
+      border-radius:0!important;z-index:40;background:#c8d7e4}
+    .journey-active #view3d{width:100%!important;height:100%!important}
+    .journey-active #stage .tools,.journey-active #stage .pad,
+    .journey-active #stage .seltools,.journey-active #bfpv,
+    .journey-active #showAvatarControl{display:none!important}
     @media(max-width:600px){
-      body.journey-active{overflow:hidden}
-      .journey-active #stage{position:fixed;inset:0;z-index:40;background:#c8d7e4}
-      .journey-active #view3d{width:100%;height:100vh;height:100dvh}
-      .journey-active #stage .tools,.journey-active #stage .pad,
-      .journey-active #stage .seltools,.journey-active #bfpv,
-      .journey-active #showAvatarControl{display:none!important}
       .journey-hud:not([hidden]){
         display:grid;grid-template-columns:auto auto minmax(0,1fr) minmax(0,1fr) auto;
         gap:4px;left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));
@@ -53,7 +55,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       }
       .journey-hud label{display:flex;min-width:0}
       .journey-hud label select,.journey-hud>select{width:100%}
-      .journey-hud label small{display:none}
+      .journey-hud label{align-items:center}
+      .journey-hud label small{font-size:11px;white-space:nowrap}
+      .journey-hud label select{flex:1;min-width:44px}
       .journey-hud input[type=range]{grid-column:1/-1;grid-row:2;width:100%;min-width:0;margin:0}
       .journey-hud .journey-status{grid-column:1/-1;grid-row:1;line-height:20px}
       .journey-hud>button,.journey-hud>select,.journey-hud>label{grid-row:3}
@@ -78,6 +82,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   });
   markers.visible=false;
   const map=createJourneyMap({model,cx,cy});
+  const stage=document.getElementById('stage');
+  let stageHome=null;
   const timeOfDay=hud.querySelector('[aria-label="時間"]');
   let data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
@@ -91,6 +97,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     signals?.dispose();signals=null;
     lighting?.dispose();lighting=null;
     document.body.classList.remove('journey-active');
+    if(stageHome){stageHome.replaceWith(stage);stageHome=null;}
     dispatchEvent(new Event('resize'));
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
@@ -132,6 +139,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
     previous=snapshot;shadows.reset();
     originalFov=camera.fov;document.body.classList.add('journey-active');
+    // The home stage is a grid item. Move it out of the grid while the
+    // journey fills the viewport, then restore it to its original position.
+    stageHome=document.createComment('home stage');stage.before(stageHome);document.body.append(stage);
     dispatchEvent(new Event('resize'));
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
@@ -206,11 +216,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const gateDistance=Math.min(...partyPositions.map(([a,b,c])=>Math.hypot(a,b+1065,c+1065)));
     officeGate(smooth(Math.max(0,gateDistance-200),350));
     core?.userData.setLiftState(journeyLiftState(journey.segments,s));
-    const fov=cabinView?100:mode.value==='wide'||mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
+    const fov=cabinView?100:mode.value==='follow'&&s.crossing?.waiting?68:
+      mode.value==='wide'||mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     const trail=s.type==='stairs'?journey.trail(220):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):null;
-    const view=journeyCamera(s.position,heading,mode.value,s.type,trail);
+    const view=journeyCamera(s.position,heading,mode.value,s.type,trail,
+      s.crossing?.waiting?signals?.focus(s.crossing.signal):null);
     camera.position.set(view.camera[0]-cx,view.camera[1],view.camera[2]-cy);
     controls.target.set(view.target[0]-cx,view.target[1],view.target[2]-cy);
     camera.lookAt(controls.target);
