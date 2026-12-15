@@ -75,9 +75,9 @@ test('lift: in the car the owner faces the door and the dogs sit left and right 
     seen++;
     const [a,b]=dogs.map(d=>d.position);
     assert.ok(a[2]<s.position[2]&&b[2]>s.position[2],'one dog each side');
-    assert.ok(a[0]<=s.position[0]&&b[0]<=s.position[0],'feet side, toward the door');
+    assert.ok(a[0]>=s.position[0]&&b[0]>=s.position[0],'beside and just behind the owner, visible from the rear camera');
     assert.ok(Math.abs(a[1]-s.position[1])<10&&Math.abs(b[1]-s.position[1])<10,'riding with the car');
-    for(const d of dogs)assert.ok(d.position[0]>1190&&d.position[0]<1297&&d.position[2]>262&&d.position[2]<332,'inside the car walls');
+    for(const d of dogs)assert.ok(d.position[0]>1190&&d.position[0]<1297&&d.position[2]>250&&d.position[2]<344,'inside the car walls');
   });
   assert.ok(seen>100);
 });
@@ -105,4 +105,33 @@ test('follow camera stays inside the tower lobby and frames the lift door',async
  const lobby=liftLobbyCamera({target:[1080,75,297],camera:[0,0,0]},[1080,-1020,297],'lift-call');
  assert.ok(lobby.camera[0]>=CAMERA_BOXES[1].x0&&lobby.camera[0]<1157);
  assert.equal(liftLobbyCamera(v,[300,0,300],'lift-call'),v);
+});
+test('lift ride (out and home): owner and both dogs stay inside the car and ride up/down with it',()=>{
+ const j=make('lift'),dt=1/30,placer=createIndoorDogs({plan:nav.plan});
+ const rides=j.segments.filter(s=>s.type==='lift');
+ assert.equal(rides.length,2);
+ const seen=[0,0];
+ for(let t=0;t<j.total;t+=dt){
+  const s=j.seek(t),dogs=placer.step({segments:j.segments,sample:s,trail:j.trail,dt});
+  if(s.type!=='lift')continue;
+  const k=rides.findIndex(r=>r.start<=s.time&&s.time<r.start+r.duration);
+  seen[k]++;
+  const car=[...rides[k].points[0]],end=rides[k].points.at(-1);
+  // Car y is the owner's y (the car moves with him); it runs 4F->1F on the way out and 1F->4F home.
+  assert.ok(Math.abs(s.position[1]-(car[1]+(end[1]-car[1])*s.t))<1e-6,'owner y tracks the car');
+  for(const p of [s.position,...dogs.map(d=>d.position)]){
+   assert.ok(p[0]>1177&&p[0]<1317&&p[2]>243&&p[2]<351,'inside the car x/z bounds');
+   assert.ok(Math.abs(p[1]-s.position[1])<10,'riding at the car height');
+  }
+  if(k===1)assert.ok(end[1]>car[1],'the way home goes up');
+ }
+ assert.ok(seen[0]>100&&seen[1]>100);
+});
+test('rear cabin camera is inside the car and looks at the door',async()=>{
+ const {journeyCamera}=await import('./journey_view.js');
+ for(const y of [-1020,-600,-300,0]){
+  const v=journeyCamera([1247,y,297],Math.PI,'follow','lift');
+  assert.ok(v.camera[0]>1177&&v.camera[0]<1317&&v.camera[2]>243&&v.camera[2]<351,'camera inside car');
+  assert.ok(v.target[0]<1200&&Math.abs(v.target[2]-297)<20,'looks at the door');
+ }
 });

@@ -3,12 +3,12 @@
 // Open rooms: the dogs walk side by side behind the owner. Doors, corridors, the
 // lift lobby and the stairs: single file, both dogs behind the owner on the path
 // (so on stairs they stand on the stair surface). In the lift car the owner faces
-// the door and the dogs sit left and right at the owner's feet.
+// the door and the dogs sit left and right of the owner, just behind his heels.
 // Blends between the layouts are smooth weights, never switches.
 export const MIN_GAP=48;           // cm, dog-dog and dog-owner (>= 0.45 m)
 const OPEN_BACK=85,OPEN_SIDE=75;   // open-room formation
 const FILE_NEAR=70,FILE_FAR=140;   // single-file trail distances
-const CABIN_SPOT=[-34,35];         // [forward offset, half spread] relative to the owner in the car
+const CABIN_SPOT=[34,35];          // [x offset, half spread] relative to the owner in the car: beside and just behind him, so the rear camera sees both
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 const mix=(a,b,t)=>a+(b-a)*t;
