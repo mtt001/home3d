@@ -1,4 +1,5 @@
 import {buildCoreDetail,createDetailMaterials} from './building_core_detail.js';
+import {buildStairwell} from './building_core_stairwell.js';
 // Architectural coordinates in plan centimetres. X east, Z south, Y up.
 export const CORE = Object.freeze({
   centerX:1142, width:394, west:945, east:1339, north:-50,
@@ -107,7 +108,7 @@ export function stairRoute(floor){
 export const flightPoint=(a,s,c,y)=>a.axis==='z'?[c,y,s]:[s,y,c];
 
 // Each component owns its geometry and can be replaced independently.
-export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=true,entrance=true,transparentShaft=true,detail=true}={}){
+export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=true,entrance=true,transparentShaft=true,detail=true,stairwell=transparentShaft}={}){
   const root=new T.Group();root.name='Building core';parent.add(root);
   const colors={tread:0xc8b9a5,nosing:0x968673,slab:0xb5a694,rail:0x52656b,door:0x88999d,car:0xa9a18e,wall:0xa6b8bd,room:0xcfc3ae};
   const materials=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshLambertMaterial(
@@ -256,6 +257,8 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       bar.position.set(1185-cx,225+y*.6,297-x*.6-cz);carGroup.add(bar);digits.push(bar);
     }
   }
+  // 梯間 enclosure (main world only: world_core.html already draws these walls from the nav plan).
+  const stairEnclosure=stairwell?buildStairwell(T,root,CORE,coreFlights,cx,cz,{transparent:transparentShaft}):null;
   const coreDetail=detail?buildCoreDetail(T,root,cx,cz,{carGroup,materials:detailMaterials}):null;
   const digitSegments=[[],[1,2],[0,1,6,4,3],[0,1,6,2,3],[5,6,1,2]];
   function showFloor(floor){
@@ -308,6 +311,10 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   root.userData.setGateOpen(1);
   root.userData.car=carGroup;
   root.userData.detail=coreDetail;
+  root.userData.stairEnclosure=stairEnclosure;
+  // 外牆透明 / 核心筒 views make the enclosure translucent; the journey calls setStairFade(camera,targets) each frame.
+  root.userData.setStairTransparent=on=>stairEnclosure?.setTransparent(on);
+  root.userData.setStairFade=(camera,targets,now)=>stairEnclosure?.update(camera,targets,now);
   root.userData.setShaftVisible=visible=>shaftGroups.forEach(group=>{group.visible=visible;});
   root.userData.setLiftState=state=>{
     if(carGroup)carGroup.position.y=state.height-CORE.floorHeights[3];
