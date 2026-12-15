@@ -1,0 +1,167 @@
+// Home scene coordinates are centimetres. Outdoor coordinates are metres east,
+// up and south of model.worldOrigin. Anchor the tower to the mapped footprint.
+export const HOME_FOOTPRINT = '480862188';
+export const TOWER_CENTER = [10.21, 7.55]; // shared plan metres, tower outline
+import {gridHeight} from '../walk3d/terrain_minimap.js';
+
+// Stream indexes omit OSM IDs. This fingerprint identifies the footprint from
+// world.json (building:480862188) across index reordering.
+export function homeFootprint(data) {
+  const entry=data.buildings.find(b=>b.p?.[0]?.[0]===-4.8 && b.p?.[0]?.[1]===5.8);
+  if(!entry)throw Error('Home footprint missing from stream index');
+  return entry.p;
+}
+
+export function createTransform(footprint, grid, gradeCm) {
+  if (!footprint?.length) throw Error('Missing home footprint');
+  const xs=footprint.map(p=>p[0]), zs=footprint.map(p=>p[1]);
+  const anchor=[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...zs)+Math.max(...zs))/2];
+  if(!grid || !Number.isFinite(gradeCm))throw Error('Missing terrain or floor grade');
+  const altitude=gridHeight(grid,...anchor);
+  return {
+    anchor, altitude, gradeCm,
+    planToWorld: (x,z)=>[anchor[0]+x/100-TOWER_CENTER[0],anchor[1]+z/100-TOWER_CENTER[1]],
+    worldToPlan: (x,z)=>[(x-anchor[0]+TOWER_CENTER[0])*100,(z-anchor[1]+TOWER_CENTER[1])*100],
+    sceneToWorld: (x,y,z,cx,cy)=>[anchor[0]+(x+cx)/100-TOWER_CENTER[0],altitude+(y-gradeCm)/100,anchor[1]+(z+cy)/100-TOWER_CENTER[1]],
+    worldToScene: (x,y,z,cx,cy)=>[(x-anchor[0]+TOWER_CENTER[0])*100-cx,(y-altitude)*100+gradeCm,(z-anchor[1]+TOWER_CENTER[1])*100-cy],
+  };
+}
+
+export function distanceToRegion(x,z,[l,t,r,b]) {
+  return Math.hypot(Math.max(l-x,0,x-r),Math.max(t-z,0,z-b));
+}
+
+export class World {
+  constructor({root, context, disposeObject}) {
+    this.root=root; this.context=context; this.disposeObject=disposeObject;
+    this.layers=new Map(); this.active=false;
+  }
+  addLayer(layer) {
+    if(this.layers.has(layer.id))throw Error('Duplicate layer '+layer.id);
+    if(typeof layer.build!=='function'||typeof layer.dispose!=='function')throw Error('Invalid layer');
+    this.layers.set(layer.id,{...layer, loaded:new Map()});
+    return this;
+  }
+  setEnabled(enabled) {
+    this.active=enabled; this.root.visible=enabled;
+    if(!enabled)for(const layer of this.layers.values())this.clear(layer);
+  }
+  clear(layer) {
+    for(const [key,obj] of layer.loaded) {
+      this.root.remove(obj); layer.dispose(obj,this.context); layer.loaded.delete(key);
+    }
+  }
+  update(x,z) {
+    if(!this.active)return;
+    for(const layer of this.layers.values()){
+      const regions=typeof layer.region==='function'?layer.region(this.context):layer.region;
+      const entries=Array.isArray(regions)&&typeof regions[0]==='number'?[{key:'all',bounds:regions}]:regions;
+      const wanted=new Set();
+      for(const tile of entries){
+        const d=distanceToRegion(x,z,tile.bounds);
+        if(d<(layer.minDist??0)||d>(layer.maxDist??Infinity))continue;
+        wanted.add(tile.key);
+        if(!layer.loaded.has(tile.key)){
+          const obj=layer.build(this.context,tile);
+          if(obj){this.root.add(obj); layer.loaded.set(tile.key,obj);}
+        }
+      }
+      for(const [key,obj] of layer.loaded)if(!wanted.has(key)){
+        this.root.remove(obj); layer.dispose(obj,this.context); layer.loaded.delete(key);
+      }
+    }
+  }
+  stats() {
+    const result={};
+    for(const [id,layer] of this.layers){
+      let calls=0,triangles=0;
+      for(const obj of layer.loaded.values())obj.traverse?.(mesh=>{
+        if(!mesh.isMesh||!mesh.visible)return;
+        calls++; const g=mesh.geometry;
+        triangles+=(g.index?g.index.count:g.attributes.position.count)/3*(mesh.isInstancedMesh?mesh.count:1);
+      });
+      result[id]={tiles:layer.loaded.size,calls,triangles:Math.round(triangles)};
+    }
+    return result;
+  }
+}
+
+export function disposeGeometry(obj) {
+  obj.traverse(mesh=>{if(mesh.isMesh)mesh.geometry.dispose();});
+}
+
+export async function installWorld({THREE,scene,camera,controls,renderer,model,cx,cy}) {
+  const button=document.createElement('button');
+  button.type='button'; button.textContent='大環境'; button.setAttribute('aria-pressed','false');
+  const towerButton=document.getElementById('btower');
+  button.id='benv'; button.className=towerButton.className;
+  button.style.cssText='width:72px;font-size:13px;white-space:nowrap';
+  towerButton.after(button);
+  const statsEnabled=new URLSearchParams(location.search).get('stats')==='1';
+  const overlay=statsEnabled?document.createElement('pre'):null;
+  if(overlay){
+    overlay.style.cssText='position:absolute;left:8px;top:8px;z-index:5;pointer-events:none;background:#17232ddd;color:white;padding:8px;border-radius:6px;font:12px monospace';
+    overlay.hidden=true; document.getElementById('stage').append(overlay);
+  }
+  let world=null, pending=null, enabled=false, saved=null, raf=0, last=0, frames=0, fps=0;
+  const root=new THREE.Group(); root.name='Outdoor world'; root.visible=false; scene.add(root);
+  async function prepare(){
+    const [{loadStreamWorld},{terrainLayer,createTerrainContext},{roadsLayer}]=await Promise.all([
+      import('../walk3d/world-stream-loader.js'),import('./layers/terrain.js'),import('./layers/roads.js')]);
+    const url=new URL('../walk3d/stream250/base.json',import.meta.url).href;
+    const {world:data}=await loadStreamWorld({baseUrl:url,worldUrl:new URL('../walk3d/world.json',import.meta.url).href});
+    const footprint=homeFootprint(data);
+    const transform=createTransform(footprint,data.grid,model.buildingCore.lobby.grade);
+    // The root maps metre geometry into the existing centimetre scene.
+    root.scale.setScalar(100);
+    const origin=transform.worldToScene(0,0,0,cx,cy);
+    root.position.set(origin[0],origin[1],origin[2]);
+    const context=createTerrainContext(THREE,data,transform);
+    world=new World({root,context});
+    world.addLayer(terrainLayer()).addLayer(roadsLayer());
+  }
+  const pos=new THREE.Vector3();
+  function tick(now){
+    if(!enabled||!world)return;
+    // Other camera presets may change these limits.
+    controls.maxDistance=Math.max(controls.maxDistance,35000);
+    if(camera.far<150000){camera.far=150000;camera.updateProjectionMatrix();}
+    camera.getWorldPosition(pos);
+    const [x,,z]=world.context.transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
+    if(now-last>=200||!last){
+      world.update(x,z);
+      if(overlay){
+        const rows=Object.entries(world.stats()).map(([id,s])=>id+' '+s.calls+' calls / '+s.triangles+' tris ('+s.tiles+' tiles)');
+        overlay.textContent=Math.round(fps)+' fps\n'+renderer.info.render.calls+' total calls\n'+rows.join('\n');
+      }
+      last=now;
+    }
+    frames++;
+    if(!tick.sample)tick.sample=now;
+    if(now-tick.sample>=1000){fps=frames*1000/(now-tick.sample);frames=0;tick.sample=now;}
+    raf=requestAnimationFrame(tick);
+  }
+  async function setEnabled(value){
+    enabled=value; button.setAttribute('aria-pressed',String(value));
+    if(!value){
+      cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false;
+      if(saved){controls.maxDistance=saved.max;camera.far=saved.far;camera.updateProjectionMatrix();saved=null;}
+      if(overlay)overlay.hidden=true;
+      return;
+    }
+    if(!saved)saved={max:controls.maxDistance,far:camera.far};
+    try{
+      if(!pending)pending=prepare().catch(error=>{pending=null;throw error;});
+      await pending;
+      if(!enabled)return;
+      world.setEnabled(true);
+      if(overlay)overlay.hidden=false;
+      last=0;frames=0;tick.sample=0;cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);
+    }catch(error){
+      console.error('Outdoor world unavailable',error);
+      if(enabled){await setEnabled(false);button.title='大環境載入失敗，請再試一次';}
+    }
+  }
+  button.onclick=()=>setEnabled(!enabled);
+  return {setEnabled, get world(){return world;}};
+}

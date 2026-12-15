@@ -2515,6 +2515,13 @@ function resize() {
   renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
+// ---------- E1 outdoor world hook ----------
+const {installWorld} = await import('./world/world.js');
+await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy});
+document.getElementById('benv').addEventListener('click', e => {
+  if (towerMode) lowerFloors.userData.setTransparent(e.currentTarget.getAttribute('aria-pressed') === 'true');
+});
+// ---------- end E1 outdoor world hook ----------
 const initialView = new URLSearchParams(location.search).get('view') === 'planter' ? 'planter' : 'iso';
 view(initialView);
 let lastFrame = 0;
@@ -2609,7 +2616,7 @@ document.getElementById('bwindow').onclick = () => view('window');
 document.getElementById('bgarden').onclick = () => view('garden');
 document.getElementById('bplanter').onclick = () => view('planter');
 document.getElementById('bsite').onclick = () => view('site');
-const interiorObjects = scene.children.filter(object => object !== lowerFloors && object !== openRoot && !object.isLight);
+const interiorObjects = scene.children.filter(object => object !== lowerFloors && object !== openRoot && object.name !== 'Outdoor world' && !object.isLight);
 const openRootInteriorObjects = openRoot.children.filter(object => object.name !== 'Site · shared plan coordinates');
 function leaveTowerMode() {
   if (!towerMode) return;
@@ -2692,6 +2699,7 @@ async function showTower(kind='tower') {
   selected = null; selBox.visible = false; selTools.hidden = true;
   lowerFloors.userData.setExterior(true);
   setExteriorWallsTransparent(false);
+  if (document.getElementById('benv')?.getAttribute('aria-pressed') === 'true') lowerFloors.userData.setTransparent(true);
   towerRoot.visible = true;
   aimBuilding(kind);
 }
