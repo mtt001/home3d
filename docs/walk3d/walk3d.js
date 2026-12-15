@@ -12,6 +12,8 @@ import {loadStreamWorld} from './world-stream-loader.js';
 import {WorldStreamCache} from './world-stream-cache.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWalkAvatar} from './owner_avatar.js';
+import {createWalker} from './walker_fallback.js';
+import {seekPosition,seekDistance,seekPercent} from './seek_progress.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
 import {createWalkSpace,placeWalkDog,repairWalkPath} from './dog_walk.js';
 
@@ -393,36 +395,12 @@ if(core){
 }
 
 // Rig boundary. Each factory returns a Y-up, -Z-forward group with pose(phase,sniff).
-function part(parent,geo,color,x,y,z){
-  const obj=mesh(geo,lambert({color}),parent);
-  obj.position.set(x,y,z);
-  return obj;
-}
-function oval(parent,color,x,y,z,a,b,c){
-  return part(parent,new T.SphereGeometry(1,12,8),color,x,y,z).scale.set(a,b,c);
-}
-function createWalker(){
-  const g=new T.Group(),skin=0xedbe96,limbs=[];
-  part(g,new T.CylinderGeometry(.2,.225,.66,12),0x34648b,0,1.16,0);
-  oval(g,skin,0,1.64,0,.14,.18,.15);
-  oval(g,0x343436,0,1.72,.025,.153,.13,.155);
-  oval(g,0xd0954f,0,1.21,.2,.165,.23,.08);
-  for(const s of [-1,1]){
-    const leg=new T.Group();leg.position.set(s*.11,.86,0);g.add(leg);limbs.push(leg);
-    part(leg,new T.CylinderGeometry(.084,.065,.77,8),0x334354,0,-.385,0);
-    oval(leg,0x263137,0,-.8,-.05,.085,.06,.145);
-    oval(g,skin,s*.26,1.17,0,.06,.29,.065);
-    oval(g,0x34648b,s*.236,1.37,0,.082,.15,.09);
-  }
-  g.userData.pose=phase=>limbs.forEach((l,i)=>l.rotation.x=Math.sin(phase+i*Math.PI)*.39);
-  return g;
-}
 // The shared rig is authored in centimetres with its head on local +X.
 const dogItems=[
   {id:'狗-1',name:'瑪吉',w:24,d:58,h:42},
   {id:'狗-2',name:'莎拉',w:23,d:55,h:40}
 ];
-const owner=createWalkAvatar({THREE:T,scene,fallback:createWalker()});
+const owner=createWalkAvatar({THREE:T,scene,fallback:createWalker(T)});
 const man=owner.root,dogs=dogItems.map(item=>{
   const {root}=makeDogRig(T,item);
   root.scale.setScalar(.01);
@@ -483,7 +461,7 @@ $('play').onclick=()=>{
   if(core)travelSign=1;
   playing=!playing;
 };
-$('seek').oninput=e=>seek(routes[R].len*e.target.value/10000);
+$('seek').oninput=e=>seek(seekDistance(Number(e.target.value),routes[R].len));
 $('spd').onclick=()=>{
   speed=speed>=16?1:speed*2;
   $('spd').textContent='速度 ×'+speed;
@@ -715,16 +693,16 @@ function loop(){
       link.textContent=complete?'完成散步 · 返回大樓':'返回大樓';
     }
   }
-  const seekValue=Math.round(10000*done/rt.len);
+  const seekValue=seekPosition(done,rt.len);
   if($('seek').value!==String(seekValue)){
     $('seek').value=seekValue;
   }
-  const progress=(100*seekValue/10000)+'%';
+  const progress=seekPercent(seekValue)+'%';
   const seekControl=$('seek-control');
   if(seekControl.dataset.progress!==progress){
     seekControl.dataset.progress=progress;
     seekControl.style.setProperty('--seek-progress',progress);
-    $('seek').setAttribute('aria-valuetext',Math.round(100*seekValue/10000)+'%');
+    $('seek').setAttribute('aria-valuetext',Math.round(seekPercent(seekValue))+'%');
   }
   updateTrailMap({routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y});
   updateSpatialVisibility(roadMeshes,cam,scene.fog.far);
