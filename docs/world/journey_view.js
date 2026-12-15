@@ -9,7 +9,7 @@ export function journeyCamera(position,heading,mode,type,trailPosition){
   if(mode==='first')return {camera:[x+dx*8,y+160,z+dz*8],target:[x+dx*100,y+160,z+dz*100]};
   if(mode==='wide')return {camera:[x-dx*3000,y+4000,z-dz*3000],target};
   if(inJourneyCabin(position,type))
-    return {camera:[1304,y+145,340],target:[1177,y+108,291]};
+    return {camera:[1300,y+195,337],target:[1180,y+135,291]};
   if(type==='stairs'&&trailPosition){
     const [tx,ty,tz]=trailPosition;
     return {camera:[tx,ty+180,tz],target:[x,y+95,z]};

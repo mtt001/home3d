@@ -39,7 +39,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   });
   markers.visible=false;
   const map=createJourneyMap({model,cx,cy});
-  let data,journey,party,avatar,rigs,leashes,active=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[];
+  let data,journey,party,avatar,rigs,leashes,active=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
     data=prepareJourneyRoutes(w);
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
@@ -54,6 +54,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:0,floor:3,open:0,moving:false});
     core?.userData.setGateOpen(1);
     core?.userData.setGateVisible(true);officeGate(0);
+    core?.userData.setShaftVisible(true);shaftVisible=true;
     if(previous){camera.position.copy(previous.p);controls.target.copy(previous.t);controls.update();}
   }
   start.onclick=async()=>{
@@ -94,10 +95,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const px=x-cx,pz=z-cy;
     const firstPerson=mode.value==='first';
-    // In the small cabin the follow camera occupies the rear corner.
-    // Hide the nearby owner there so the doors and floor display stay visible.
-    const cabinView=mode.value==='follow'&&inJourneyCabin(s.position,s.type);
-    avatar.update({x:px,z:pz,yaw:heading+Math.PI/2,walking:s.playing,visible:!firstPerson&&!cabinView,dt});
+    const insideCabin=inJourneyCabin(s.position,s.type),cabinView=mode.value==='follow'&&insideCabin;
+    if(shaftVisible===cabinView){
+      shaftVisible=!cabinView;core?.userData.setShaftVisible(shaftVisible);
+    }
+    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,walking:s.playing&&!insideCabin,visible:!firstPerson,dt});
     avatar.root.position.y=y;
     const tips=[],dogPositions=[];
     rigs.forEach((rig,i)=>{
@@ -112,12 +114,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         (Math.abs(x+94)<150&&Math.abs(z+1115)<220);
       const side=(i?1:-1)*(s.type==='stairs'?10:narrow?20:75);
       dx-=Math.sin(a)*side;dz+=Math.cos(a)*side;
-      if(s.type==='lift'||(s.type.startsWith('lift')&&x>1157)||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-297)<130)){
-        dx=1205+i*15;dz=260+i*72;dy=y;
+      if(insideCabin||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-297)<130)){
+        dx=1255;dz=265+i*64;dy=y;
       }
       rig.root.position.set(dx-cx,dy,dz-cy);
-      rig.update(dt,{heading:Math.hypot(dx-prev[0],dz-prev[2])>.01?a:heading,
-        state:s.playing&&s.type!=='lift'?'walk':'stand',speed:56});
+      rig.update(dt,{heading:insideCabin?Math.PI:Math.hypot(dx-prev[0],dz-prev[2])>.01?a:heading,
+        state:s.playing&&!insideCabin?'walk':'stand',speed:56});
       tips.push(worldDogTip(T,rig.root));dogPositions.push([dx,dy,dz]);
     });
     avatar.root.updateMatrixWorld(true);
@@ -140,7 +142,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const gateDistance=Math.min(...partyPositions.map(([a,b,c])=>Math.hypot(a,b+1065,c+1065)));
     officeGate(smooth(Math.max(0,gateDistance-200),350));
     core?.userData.setLiftState(journeyLiftState(journey.segments,s));
-    const fov=cabinView?95:mode.value==='wide'||mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
+    const fov=cabinView?100:mode.value==='wide'||mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     const view=journeyCamera(s.position,heading,mode.value,s.type,s.type==='stairs'?journey.trail(220):null);
     camera.position.set(view.camera[0]-cx,view.camera[1],view.camera[2]-cy);

@@ -32,7 +32,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   const colors={tread:0xc8b9a5,nosing:0x968673,slab:0xb5a694,rail:0x52656b,door:0x88999d,car:0xa9a18e,wall:0xa6b8bd};
   const materials=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshLambertMaterial(
     k==='wall'&&transparentShaft?{color,transparent:true,opacity:.23,depthWrite:false,side:T.DoubleSide}:{color})]));
-  const dummy=new T.Object3D(),doorGroups=[];
+  const dummy=new T.Object3D(),doorGroups=[],shaftGroups=[];
   let carGroup=null;
   function component(name,fn){
     const group=new T.Group();group.name=name;root.add(group);
@@ -93,7 +93,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       box('slab',945,1157,y-14,y,212,739);
       box('slab',1157,1339,y-14,y,390,739);
     });
-    component((f+1)+'F 電梯',box=>{
+    shaftGroups.push(component((f+1)+'F 電梯',box=>{
       if(shaft){
         box('wall',1329,1337,y,top,212,382);
         box('wall',1157,1337,y,top,212,220);
@@ -102,7 +102,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
         box('wall',1157,1167,y,top,337,374);
         box('wall',1157,1167,y+210,top,257,337);
       }
-    });
+    }));
     if(doors){
       const left=component((f+1)+'F 電梯門左',box=>box('door',1155,1160,y,y+210,257,296));
       const right=component((f+1)+'F 電梯門右',box=>box('door',1155,1160,y,y+210,298,337));
@@ -120,8 +120,12 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   }
   if(car)carGroup=component('4F 車廂',box=>{
     box('car',1177,1317,-12,0,243,351);
-    box('car',1310,1317,0,220,243,351);
-    for(const z of [243,345])box('car',1177,1310,0,220,z,z+6);
+    box('car',1310,1317,0,240,243,351);
+    for(const z of [243,345])box('car',1177,1310,0,240,z,z+6);
+    box('car',1177,1317,240,246,243,351);
+    box('car',1177,1182,210,240,243,351);
+    box('car',1177,1182,0,210,243,257);
+    box('car',1177,1182,0,210,337,351);
   });
   const carDoors=[],digits=[];
   if(carGroup){
@@ -131,14 +135,14 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       const seam=new T.Mesh(new T.BoxGeometry(1,198,1.5),materials.rail);
       seam.position.set(2,0,sign<0?26:-26);leaf.add(seam);
     }
-    const plate=new T.Mesh(new T.BoxGeometry(2,32,42),materials.door);
-    plate.position.set(1181-cx,200,297-cz);carGroup.add(plate);
+    const plate=new T.Mesh(new T.BoxGeometry(2,26,34),materials.door);
+    plate.position.set(1183-cx,225,297-cz);carGroup.add(plate);
     const lit=new T.MeshLambertMaterial({color:0xffd36b,emissive:0xffa72b});
     const bars=[[0,15,13,3],[8,8,3,13],[8,-8,3,13],[0,-15,13,3],
       [-8,-8,3,13],[-8,8,3,13],[0,0,13,3]];
     for(const [x,y,w,h] of bars){
-      const bar=new T.Mesh(new T.BoxGeometry(1,h*.75,w*.75),lit);
-      bar.position.set(1183-cx,200+y*.75,297-x*.75-cz);carGroup.add(bar);digits.push(bar);
+      const bar=new T.Mesh(new T.BoxGeometry(1,h*.6,w*.6),lit);
+      bar.position.set(1185-cx,225+y*.6,297-x*.6-cz);carGroup.add(bar);digits.push(bar);
     }
   }
   const digitSegments=[[],[1,2],[0,1,6,4,3],[0,1,6,2,3],[5,6,1,2]];
@@ -190,6 +194,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   root.userData.setGateVisible=visible=>{gate.visible=visible;};
   root.userData.setGateOpen(1);
   root.userData.car=carGroup;
+  root.userData.setShaftVisible=visible=>shaftGroups.forEach(group=>{group.visible=visible;});
   root.userData.setLiftState=state=>{
     if(carGroup)carGroup.position.y=state.height-CORE.floorHeights[3];
     for(const [leaf,z,sign] of carDoors)leaf.position.z=z+sign*54*(state.moving?0:state.open);
