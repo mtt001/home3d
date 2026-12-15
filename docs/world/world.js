@@ -2,6 +2,7 @@
 // up and south of model.worldOrigin. Anchor the tower to the mapped footprint.
 export const HOME_FOOTPRINT = '480862188';
 export const TOWER_CENTER = [10.21, 7.55]; // shared plan metres, tower outline
+import {readWorldPreference,writeWorldPreference} from './home_overview.js';
 import {gridHeight} from '../walk3d/terrain_minimap.js';
 
 // Stream indexes omit OSM IDs. This fingerprint identifies the footprint from
@@ -51,26 +52,32 @@ export class World {
       this.root.remove(obj); layer.dispose(obj,this.context); layer.loaded.delete(key);
     }
   }
-  update(x,z) {
-    if(!this.active)return;
+  update(x,z,{budgetMs=Infinity,now=()=>performance.now()}={}) {
+    if(!this.active)return true;
+    const start=now();let built=false;
     for(const layer of this.layers.values()){
       if(this.reduced&&layer.optionalQuality)continue;
       const regions=typeof layer.region==='function'?layer.region(this.context):layer.region;
       const entries=Array.isArray(regions)&&typeof regions[0]==='number'?[{key:'all',bounds:regions}]:regions;
-      const wanted=new Set();
+      const wanted=new Set(),missing=[];
       for(const tile of entries){
         const d=distanceToRegion(x,z,tile.bounds);
         if(d<(layer.minDist??0)||d>(layer.maxDist??Infinity))continue;
         wanted.add(tile.key);
-        if(!layer.loaded.has(tile.key)){
-          const obj=layer.build(this.context,tile);
-          if(obj){this.root.add(obj); layer.loaded.set(tile.key,obj);}
-        }
+        if(!layer.loaded.has(tile.key))missing.push(tile);
       }
       for(const [key,obj] of layer.loaded)if(!wanted.has(key)){
-        this.root.remove(obj); layer.dispose(obj,this.context); layer.loaded.delete(key);
+        this.root.remove(obj);layer.dispose(obj,this.context);layer.loaded.delete(key);
+      }
+      for(const tile of missing){
+        // Always build at least one missing tile per frame.
+        if(budgetMs!==Infinity&&built&&now()-start>=budgetMs)return false;
+        const obj=layer.build(this.context,tile);
+        built=true;
+        if(obj){this.root.add(obj);layer.loaded.set(tile.key,obj);}
       }
     }
+    return true;
   }
   setReduced(value){
     this.reduced=value;
@@ -116,7 +123,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     overlay.hidden=true; document.getElementById('stage').append(overlay);
   }
   let world=null, pending=null, enabled=false, saved=null, raf=0, last=0, frames=0, fps=0, mobilitySignals=null;
-  let streamX=Infinity,streamZ=Infinity;
+  let streamX=Infinity,streamZ=Infinity,warming=false,preferenceTouched=false,homeOverview=false;
   const root=new THREE.Group(); root.name='Outdoor world'; root.visible=false; scene.add(root);
   async function prepare(){
     const [{loadStreamWorld},{terrainLayer,createTerrainContext},{roadsLayer}]=await Promise.all([
@@ -137,7 +144,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const {parkLayer}=await import('./layers/park.js');
     const {landmarksLayer}=await import('./layers/landmarks.js');
     const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
-    context.loadTile=loadTile;
+    context.loadTile=loadTile;context.homeOverview=homeOverview;
     context.mobilitySignals=mobilitySignals;
     const [{streetscapeLayer},{streetscape}]=await Promise.all([
       import('./layers/streetscape.js'),import('../walk3d/streetscape.js')]);
@@ -145,11 +152,11 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const {pedestriansLayer}=await import('./layers/pedestrians.js');
     const {skyLayer}=await import('./layers/sky.js');
     world=new World({root,context});
-    world.addLayer(terrainLayer()).addLayer(roadsLayer())
+    world.addLayer(skyLayer({scene,camera,cx,cy})).addLayer(terrainLayer()).addLayer(roadsLayer())
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
       .addLayer(homeShellLayer({isTowerMode})).addLayer(lobbyLayer({scene,cx,cy,isTowerMode}))
       .addLayer(landingLayer({model,isTowerMode})).addLayer(streetscapeLayer(context,streetscape))
-      .addLayer(parkLayer()).addLayer(landmarksLayer(context)).addLayer(trafficLayer()).addLayer(pedestriansLayer()).addLayer(skyLayer({scene,camera,cx,cy}));
+      .addLayer(parkLayer()).addLayer(landmarksLayer(context)).addLayer(trafficLayer()).addLayer(pedestriansLayer());
   }
   const pos=new THREE.Vector3();
   function tick(now){
@@ -161,8 +168,12 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     if(camera.far<150000){camera.far=150000;camera.updateProjectionMatrix();}
     camera.getWorldPosition(pos);
     const [x,,z]=world.context.transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
+    if(warming){
+      warming=!world.update(x,z,{budgetMs:4});
+      if(!warming){streamX=x;streamZ=z;}
+    }
     if(now-last>=200||!last){
-      refreshArea(x,z,true);
+      if(!warming)refreshArea(x,z,true);
       const [px,pz]=world.context.transform.worldToPlan(x,z);
       const near=distanceToRegion(px/100,pz/100,[-1,-13.5,25.5,17.5])<40;
       setHomeDetail(near);
@@ -182,7 +193,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
   async function setEnabled(value){
     enabled=value; button.setAttribute('aria-pressed',String(value));
     if(!value){
-      cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false; setHomeDetail(true);
+      warming=false;cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false; setHomeDetail(true);
       streamX=Infinity;streamZ=Infinity;
       onEnabledChange(false);
       tick.previous=0;
@@ -195,7 +206,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       if(!pending)pending=prepare().catch(error=>{pending=null;throw error;});
       await pending;
       if(!enabled)return;
-      world.setEnabled(true);
+      world.setEnabled(true);warming=true;
       onEnabledChange(true);
       if(overlay)overlay.hidden=false;
       last=0;frames=0;tick.sample=0;cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);
@@ -204,7 +215,22 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       if(enabled){await setEnabled(false);button.title='大環境載入失敗，請再試一次';}
     }
   }
-  button.onclick=()=>setEnabled(!enabled);
+  button.onclick=()=>{
+    preferenceTouched=true;const next=!enabled;
+    writeWorldPreference(next);setEnabled(next);
+  };
+  // The first indoor frame is painted before any world requests begin.
+  function startDefault(){
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const start=()=>{if(!preferenceTouched&&!enabled&&readWorldPreference())setEnabled(true);};
+      if(globalThis.requestIdleCallback)requestIdleCallback(start,{timeout:1500});
+      else setTimeout(start,0);
+    }));
+  }
+  function setOverview(value){
+    homeOverview=!!value;
+    if(world)world.context.homeOverview=homeOverview;
+  }
   function setMobilitySignals(points){
     mobilitySignals=points;
     if(world)world.context.mobilitySignals=points;
@@ -221,5 +247,5 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const {preloadStreamTiles}=await import('./layers/stream.js');
     return preloadStreamTiles(world.context,world.context.data.stream.tiles.map(t=>t.key),options);
   }
-  return {setEnabled,setMobilitySignals,preloadJourney,refreshArea,get world(){return world;}};
+  return {setEnabled,startDefault,setOverview,setMobilitySignals,preloadJourney,refreshArea,get world(){return world;}};
 }

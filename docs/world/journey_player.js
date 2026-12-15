@@ -176,14 +176,22 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     quality.reset();qualityBadge.hidden=true;world.world?.setReduced(false);
     if(savedShadows!==null){setShadowsEnabled(savedShadows);savedShadows=null;}
   }
-  fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
+  let routesLoading=null;
+  start.disabled=true;
+  function loadRoutes(){
+    if(routesLoading)return routesLoading;
+    routesLoading=fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
     sourceWorld=w;
     world.setMobilitySignals(w.details?.points??[]);
     landmarks=createLandmarkHints(landmarkSites(w));
     data=prepareJourneyRoutes(w);
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
     routes.value=routeFromQuery(new URLSearchParams(location.search))??preferences.route;
-  }).catch(()=>{start.disabled=true;});
+    start.disabled=false;
+  }).catch(()=>{start.disabled=true;routesLoading=null;});
+    return routesLoading;
+  }
+  document.getElementById('hikeToggle').addEventListener('click',loadRoutes);
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();

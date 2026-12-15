@@ -2601,13 +2601,33 @@ document.getElementById('bfpv').onclick = () => {
   if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
   fpv.setActive(!fpv.active);
 };
+const {overviewPose}=await import('./world/home_overview.js');
+let overviewSection=false,overviewFacade=[];
+function setOverviewSection(on){
+  if(overviewSection===on)return;
+  overviewSection=on;
+  if(on){
+    overviewFacade=lowerFloors.children.filter(o=>o.isInstancedMesh).map(o=>[o,o.visible]);
+    overviewFacade.forEach(([o])=>{o.visible=false;});
+  }else{
+    overviewFacade.forEach(([o,v])=>{o.visible=v;});overviewFacade=[];
+  }
+  homeWorld.setOverview(on);
+}
 function view(kind) {
   if (fpv.active) return;
+  setOverviewSection(kind==='overview');
   if (coreFocused && (kind==='top'||kind==='iso')) { aimCore(kind); return; }
   if (towerMode) leaveTowerMode();
   camera.fov = 45; camera.updateProjectionMatrix();
   // fit the whole unit: narrow (portrait phone) screens need the camera further back
   const k = Math.max(1, 1.05 / Math.max(camera.aspect, 0.3));
+  if(kind==='overview'){
+    const pose=overviewPose({cx,cy,aspect:camera.aspect});
+    camera.fov=pose.fov;camera.updateProjectionMatrix();
+    controls.maxDistance=10000;camera.position.set(...pose.camera);controls.target.set(...pose.target);
+    controls.update();return;
+  }
   if (kind === 'window') {
     controls.maxDistance=4000;
     const o=OPEN.find(x=>x.name==='客廳臨街窗');
@@ -2668,8 +2688,9 @@ document.getElementById('benv').addEventListener('click', e => {
   if (towerMode) lowerFloors.userData.setTransparent(e.currentTarget.getAttribute('aria-pressed') === 'true');
 });
 // ---------- end E1 outdoor world hook ----------
-const initialView = new URLSearchParams(location.search).get('view') === 'planter' ? 'planter' : 'iso';
+const initialView = new URLSearchParams(location.search).get('view') === 'planter' ? 'planter' : 'overview';
 view(initialView);
+controls.addEventListener('start',()=>setOverviewSection(false));
 let lastFrame = 0;
 let xrWasPresenting = false;
 function loop(now=0, frame=null) {
@@ -2712,6 +2733,7 @@ function loop(now=0, frame=null) {
   performancePanel.recordRender(performance.now());
 }
 renderer.setAnimationLoop(loop);
+homeWorld.startDefault();
 
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
 wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100); };
@@ -2938,7 +2960,7 @@ function hold(el, fn) {
 }
 document.querySelectorAll('.pad button[data-m]').forEach(b => hold(b, acts[b.dataset.m]));
 hold(document.getElementById('bz_in'), acts.bz_in); hold(document.getElementById('bz_out'), acts.bz_out);
-document.getElementById('breset').onclick = () => { if (towerMode) aimBuilding('tower'); else view('iso'); };
+document.getElementById('breset').onclick = () => { if (towerMode) aimBuilding('tower'); else view('overview'); };
 const bauto = document.getElementById('bauto');
 bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); };
 const stage = document.getElementById('stage');

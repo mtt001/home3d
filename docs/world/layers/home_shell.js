@@ -69,8 +69,8 @@ export function homeShellLayer({isTowerMode=()=>false}={}){
         }
         // The apartment and core supply the interior geometry during a
         // fourth-floor walk. Exterior skins otherwise cross the camera.
-        tower.visible=!isTowerMode()&&!context.journeyInterior;
-        facade.visible=visible&&!context.journeyInterior&&(!isTowerMode()||!!original?.visible);
+        tower.visible=!isTowerMode()&&!context.journeyInterior&&!context.homeOverview;
+        facade.visible=visible&&!context.journeyInterior&&!context.homeOverview&&(!isTowerMode()||!!original?.visible);
         facade.userData.setTowerMode(isTowerMode());
       }
       function attach(){
@@ -83,7 +83,7 @@ export function homeShellLayer({isTowerMode=()=>false}={}){
       }
       group.userData.setDetail=(near)=>{
         attach();
-        tower.visible=!isTowerMode()&&!context.journeyInterior;
+        tower.visible=!isTowerMode()&&!context.journeyInterior&&!context.homeOverview;
         far.visible=!near&&!isTowerMode();
         if(far.visible&&!far.userData.built){
           const lower=buildLowerFloors(T,far,0,0);

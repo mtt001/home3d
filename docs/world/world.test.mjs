@@ -54,3 +54,14 @@ test('home terrain and first-floor slab bottom share a grade within 5 cm',()=>{
   assert.ok(Math.abs(sceneGround-grade)<=5);
   assert.ok(Math.abs(t.sceneToWorld(0,grade,0,0,0)[1]-sourceHeight)<=.05);
 });
+
+test('world can build tiles across frames without losing loaded tiles',()=>{
+ const objects=new Set(),world=new World({root:{add:o=>objects.add(o),remove:o=>objects.delete(o)},context:{}});
+ world.addLayer({id:'tiles',region:[0,1,2].map(i=>({key:String(i),bounds:[0,0,10,10]})),
+   build:(_,t)=>({key:t.key}),dispose:()=>{}});
+ world.setEnabled(true);
+ let clock=0;const now=()=>clock++;
+ assert.equal(world.update(0,0,{budgetMs:1,now}),false);assert.equal(objects.size,1);
+ assert.equal(world.update(0,0,{budgetMs:1,now}),false);assert.equal(objects.size,2);
+ assert.equal(world.update(0,0,{budgetMs:1,now}),true);assert.equal(objects.size,3);
+});
