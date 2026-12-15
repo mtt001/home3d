@@ -185,10 +185,13 @@ export function cameraClear(c,t,margin=8){
   }
   return true;
 }
+// `lobby`: also the 1F lobby and the courtyard (on a window that is wide enough: a narrow phone window cannot afford the lag, it
+// needs the lens to be where the dogs are at once).
 // Places where the follow camera is smoothed (4F home and landing, the stair strip): a speed-limited
 // glide instead of a jump when the ideal camera changes abruptly (turns, door frames, wall edges).
-export function smoothZone(t){
+export function smoothZone(t,lobby=false){
   if(Math.abs(t[1]-75)<45&&t[0]<1150)return true;                      // 4F flat and lobby (owner y 0)
+  if(lobby&&t[1]>-1010&&t[1]<-900&&t[0]>-560&&t[0]<1345&&t[2]>-1320&&t[2]<740)return true; // 1F lobby and courtyard (owner y -1020)
   return t[0]>1025&&t[0]<1345&&t[2]>-350&&t[2]<215&&t[1]>-925&&t[1]<330; // stairwell strip above the 1F lobby floor
 }
 export function pullFromSolids(view,margin=8,keep=170,swing=true){

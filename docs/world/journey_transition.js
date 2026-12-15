@@ -33,7 +33,7 @@ function glide(held,goal,target,dt){
 export function createJourneyTransition(){
   let segment=null,region=null,from=null,offset=null,current=null,elapsed=0,fade=1,held=null;
   return {
-    update(view,{segment:next,region:area,dt,seek=false}){
+    update(view,{segment:next,region:area,dt,seek=false,lobby=false}){
       if(current===null){
         current={camera:[...view.camera],target:[...view.target]};
         segment=next;region=area;elapsed=.6;held=null;
@@ -57,7 +57,7 @@ export function createJourneyTransition(){
       if(from&&t<1&&(solidAt(current.camera,0,solidsAround(view.target))||segmentBlocked(current.camera,view.camera,2,solidsAround(view.target))))
         current={camera:[...view.camera],target:[...view.target]};
       // Abrupt goal changes inside the 4F flat, lobby and stairwell glide instead of jumping.
-      if(held&&!seek&&area===region&&smoothZone(view.target)&&smoothZone(current.target)){
+      if(held&&!seek&&area===region&&smoothZone(view.target,lobby)&&smoothZone(current.target,lobby)){
         current={camera:glide(held,current.camera,current.target,dt||1/60),target:current.target};
       }
       held=[...current.camera];

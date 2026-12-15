@@ -1,3 +1,4 @@
+import {smoothZone} from './journey_view.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -31,7 +32,7 @@ function projector(camera,target,fovDeg,aspect,hud=0){
 const dist=(c,s)=>Math.hypot(...[0,1,2].map(i=>Math.max(s.lo[i]-c[i],0,c[i]-s.hi[i])));
 
 // The player's follow-camera pipeline for every building stage, frame by frame, at one aspect.
-export function aspectRun(access,aspect,{fit=true}={}){
+export function aspectRun(access,aspect,{fit=true,trace=null}={}){
   const j=createJourney({access,route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
   const indoor=createIndoorDogs({plan:createCoreNav(resolveCore(model.buildingCore)).plan});
   const tr=createJourneyTransition(),stages=new Map();
@@ -52,12 +53,13 @@ export function aspectRun(access,aspect,{fit=true}={}){
     if(s.type==='stairs')view=frameStairParty(view,party,{aspect,fov});
     if(s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     if(fit)view=fitPartyToAspect(view,party,{aspect,fov,type:s.type,owner:s.position,cabin});
-    const e=tr.update(view,{segment:s.segment,region:'indoor',dt:DT,seek:t===0});
+    const e=tr.update(view,{segment:s.segment,region:'indoor',dt:DT,seek:t===0,lobby:aspect>=.7});
     if(fit){const v=settleView(e,party,{aspect,fov,cabin,desired:view,type:s.type});e.camera=v.camera;e.target=v.target;
       e.camera=glideFoyerCamera(glide,e.camera,DT,{snap:glideSeg!==s.segment,engaged:inFoyer(s.position),owner:s.position,target:e.target,fov,aspect});glideSeg=s.segment;}
     const key=`${s.segment>outIdx?'back':'out'} ${s.label} (${s.type})`;
     const st=stages.get(key)??{key,frames:0,head:0,dog:0,near:0,covered:0,notes:[]};stages.set(key,st);
     st.frames++;
+    if(trace)trace.push({t,seg:s.segment,type:s.type,label:s.label,cam:e.camera.slice(),tgt:e.target.slice(),own:s.position.slice(),dogs:dogs.map(d=>d.slice())});
     const [x,y,z]=s.position,proj=projector(e.camera,e.target,fov,aspect,hudBottom(aspect)),projAll=projector(e.camera,e.target,fov,aspect,0);
     if(!proj([x,y+170,z])){st.head++;if(st.notes.length<3)st.notes.push(`${t.toFixed(1)}s head off cam ${e.camera.map(Math.round)} tgt ${e.target.map(Math.round)} owner ${s.position.map(Math.round)}`);}
     if(dogs.some(p=>projAll([p[0],p[1]+25,p[2]])))st.dog++;
@@ -226,4 +228,29 @@ test('lift lobby on a phone: the dog search is cheap and keeps the lens clear of
   assert.ok(Math.hypot(moved[0]-camera[0],moved[2]-camera[2])<420);
   // wide windows are untouched
   assert.deepEqual(relocateForLiftDogs(camera,{owner,list,target:[1080,-945,342],fov:68,aspect:1.33,dogs}),camera);
+});
+
+// Camera pops (a lens that jumps more than 60 cm in one 1/30 s frame) on the whole indoor trip at the iPad Pro 13" landscape.
+// Before the smooth zone covered the 1F lobby and the courtyard, the lift trip had 51 of them (the 1F lobby walk 13, the
+// courtyard 7, the way back through the lobby 15, the gate 4); the glide now takes most of those. What is left is the cut at a
+// stage change (> 650 cm: lift door, gate lane camera) and a few lobby corners.
+test('iPad landscape trip: the camera does not pop inside the 1F lobby and the courtyard',()=>{
+  for(const [access,limits] of [['lift',{total:32,'走到大門':9,'庭院':2,'回程':8,'管理室前':2}],['stairs',{total:23,'庭院':5,'管理室前':2}]]){
+    const trace=[];aspectRun(access,1376/1032,{trace});
+    const by={};let prev=null,total=0;
+    for(const f of trace){
+      if(prev){const step=Math.hypot(...f.cam.map((v,i)=>v-prev.cam[i]));if(step>60){total++;by[f.label]=(by[f.label]||0)+1;}}
+      prev=f;
+    }
+    assert.ok(total<=limits.total,`${access}: ${total} camera pops (> ${limits.total}) ${JSON.stringify(by)}`);
+    for(const [label,max] of Object.entries(limits))if(label!=='total')assert.ok((by[label]||0)<=max,`${access} ${label}: ${by[label]||0} pops (> ${max}) ${JSON.stringify(by)}`);
+  }
+});
+
+test('smoothZone: the 1F lobby and the courtyard glide only on a window wide enough for the lag',()=>{
+  const lobby=[1000,-945,300],court=[400,-990,-1100],home=[500,75,300];
+  assert.equal(smoothZone(lobby),false);assert.equal(smoothZone(court),false);
+  assert.equal(smoothZone(lobby,true),true);assert.equal(smoothZone(court,true),true);
+  assert.equal(smoothZone(home),true);                // the 4F flat always glided
+  assert.equal(smoothZone([3000,-945,3000],true),false); // the street is not smoothed
 });
