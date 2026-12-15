@@ -37,7 +37,7 @@ function vehicleModel(T,kind){
 
 export function trafficLayer(){
   return {
-    id:'traffic',animated:true,region:c=>{const [x,z]=c.transform.anchor;return [x,z,x,z];},
+    id:'traffic',animated:true,optionalQuality:true,region:c=>{const [x,z]=c.transform.anchor;return [x,z,x,z];},
     minDist:0,maxDist:430,
     build(c){
       const T=c.THREE,root=new T.Group(),home=c.transform.anchor;

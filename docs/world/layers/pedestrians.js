@@ -30,7 +30,7 @@ function companion(T){
 }
 export function pedestriansLayer(){
   return {
-    id:'pedestrians',animated:true,region:c=>{const [x,z]=c.transform.anchor;return [x,z,x,z];},minDist:0,maxDist:430,
+    id:'pedestrians',animated:true,optionalQuality:true,region:c=>{const [x,z]=c.transform.anchor;return [x,z,x,z];},minDist:0,maxDist:430,
     build(c){
       const T=c.THREE,root=new T.Group(),home=c.transform.anchor,selected=[];
       for(const walk of sidewalkWalks(c.data,home)){

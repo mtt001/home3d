@@ -54,6 +54,7 @@ export class World {
   update(x,z) {
     if(!this.active)return;
     for(const layer of this.layers.values()){
+      if(this.reduced&&layer.optionalQuality)continue;
       const regions=typeof layer.region==='function'?layer.region(this.context):layer.region;
       const entries=Array.isArray(regions)&&typeof regions[0]==='number'?[{key:'all',bounds:regions}]:regions;
       const wanted=new Set();
@@ -70,6 +71,10 @@ export class World {
         this.root.remove(obj); layer.dispose(obj,this.context); layer.loaded.delete(key);
       }
     }
+  }
+  setReduced(value){
+    this.reduced=value;
+    if(value)for(const layer of this.layers.values())if(layer.optionalQuality)this.clear(layer);
   }
   animate(dt) {
     if(!this.active)return;

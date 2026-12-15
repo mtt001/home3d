@@ -9,6 +9,7 @@ import {createJourneySignals} from './journey_signals.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery} from './journey_preferences.js';
+import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
@@ -48,6 +49,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.hidden=true;
   hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button> <button data-stop>結束</button>';
   document.body.append(hud);
+  const qualityBadge=document.createElement('small');qualityBadge.hidden=true;
+  qualityBadge.setAttribute('role','status');qualityBadge.textContent='已降低畫質';hud.append(qualityBadge);
   const style=document.createElement('style');
   style.textContent=`
     .journey-active .quick-start{display:none!important}
@@ -125,6 +128,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   access.onchange=()=>remember({access:access.value});
   let data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
+  let savedShadows=null;
+  const quality=createQualityGuard(()=>{
+    shadows.stop();savedShadows=renderer.shadowMap.enabled;setShadowsEnabled(false);
+    world.world?.setReduced(true);qualityBadge.hidden=false;
+  });
+  function resetQuality(){
+    quality.reset();qualityBadge.hidden=true;world.world?.setReduced(false);
+    if(savedShadows!==null){setShadowsEnabled(savedShadows);savedShadows=null;}
+  }
   fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
     sourceWorld=w;
     world.setMobilitySignals(w.details?.points??[]);
@@ -135,6 +147,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
+    resetQuality();
     homePerformance.setJourney(null);
     tileLease?.release();tileLease=null;
     audio.dispose();soundState(false,false);
@@ -208,7 +221,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       });
       leashes=createWorldLeashes({THREE:T,scene:party});
     }
-    previous=snapshot;shadows.reset();
+    previous=snapshot;shadows.reset();resetQuality();
     homePerformance.setJourney('indoor');
     originalFov=camera.fov;document.body.classList.add('journey-active');
     // The home stage is a grid item. Move it out of the grid while the
@@ -231,6 +244,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   timeOfDay.onchange=()=>{remember({time:timeOfDay.value});shadows.stop();lighting?.setTime(timeOfDay.value);};
   return {update(dt){
     if(!active)return;
+    quality.sample(performance.now());
     const s=journey.update(dt),[x,y,z]=s.position;
     const viewMode=s.type==='outdoor-route'?'outdoor':'indoor';
     if(homePerformance.outside!==(viewMode==='outdoor')){shadows.stop();homePerformance.setJourney(viewMode);}
@@ -243,7 +257,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(hint.textContent!==name)hint.textContent=name;
     hint.hidden=!name;
     signals?.update([px,y,pz],s.crossing);
-    shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
+    if(!quality.reduced)shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
       actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
     lighting?.update([px,y,pz]);
     const firstPerson=mode.value==='first';
