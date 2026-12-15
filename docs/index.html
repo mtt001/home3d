@@ -1579,7 +1579,7 @@ const furnRoot = new THREE.Group(); scene.add(furnRoot);
 const groups = new Map();      // id -> THREE.Group
 const dogRigs = new Map();
 const dogViewTarget = new THREE.Vector3();
-let dogActivityEnabled = true, dogBrain = null, dogRuntimeItems = [];
+let dogActivityEnabled = true, dogBrain = null, travelBrain = null, dogRuntimeItems = [];
 function rebuildDogBrain() {
   if (!dogActivityEnabled) return;
   dogRuntimeItems = items.filter(f => f.category === 'dog').map(f => ({...f}));
@@ -2382,7 +2382,13 @@ document.getElementById('openAll').onchange = e => { openRoot.visible = e.target
 let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null;
 const fpvLocked = [];
 let fpvLabelVisibility = null;
-const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => dogBrain, getDogHarnessTip:(id, item) => {
+const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => travelBrain || dogBrain, beginDogTravel:(returning) => {
+  if (!dogBrain || returning) {
+    const defaults = items.filter(f => f.category === 'dog');
+    const clones = defaults.map((f,i) => returning ? {...f,x:900-i*20,y:570+i*25} : {...f});
+    travelBrain = makeDogBrain(M, items.filter(f => f.category !== 'dog').concat(clones));
+  }
+}, endDogTravel:() => { travelBrain = null; }, getDogHarnessTip:(id, item) => {
   const dog = groups.get(id), harness = dog?.getObjectByName('close-fitting-harness');
   if (!harness) return null;
   return harness.localToWorld(new THREE.Vector3((Number(item?.d) || 58)*0.082, (Number(item?.h) || 42)*0.85+0.55, 0));
@@ -2499,12 +2505,13 @@ function loop(now=0, frame=null) {
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
   lastFrame = now;
   tvProgram.update(now / 1000);
-  if (dogBrain) {
-    dogBrain.update(dt);
+  const runtimeBrain = travelBrain || dogBrain;
+  if (runtimeBrain) {
+    runtimeBrain.update(dt);
     camera.getWorldPosition(dogViewTarget);
     const viewTarget = {x:dogViewTarget.x, z:dogViewTarget.z};
     const updateDogPlan = document.getElementById('tplan').classList.contains('on');
-    for (const pose of dogBrain.poses) {
+    for (const pose of runtimeBrain.poses) {
       const update = dogRigs.get(pose.id), rig = groups.get(pose.id);
       if (!update || !rig) continue;
       update(dt, {...pose, x:pose.x-cx, y:pose.y-cy, viewTarget});

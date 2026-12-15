@@ -1,3 +1,4 @@
+import { createHomeDogJourney, dogCamera } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
 import { createInput } from './fpv_input.js';
 import { findPath } from './fpv_path.js';
@@ -30,7 +31,7 @@ function routeProgress(point, path) {
 }
 function routeLength(path) { let length=0;for(let i=1;i<path.length;i++)length+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return length; }
 
-export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
+export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, beginDogTravel = () => {}, endDogTravel = () => {}, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
   const nav = createNav(M, getFurniture);
   const worldEntry = document.createElement('button');
   worldEntry.className = 'world-entry-action';
@@ -39,17 +40,37 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   Object.assign(worldEntry.style, {position:'absolute', left:'50%', bottom:'calc(85px + env(safe-area-inset-bottom))',
     transform:'translateX(-50%)', zIndex:75, padding:'12px 18px', borderRadius:'12px', background:'#173f39', color:'white', border:'1px solid #a4dfcd', fontSize:'16px'});
   host.append(worldEntry);
-  let enteringWorld = false;
+  let enteringWorld = false, transitionStarted = false;
+  const journey = createHomeDogJourney({getBrain:getDogBrain,getDogs:()=>getFurniture().filter(f=>f.category==='dog'&&f.visible!==false)});
+  const cancelJourney = () => {journey.cancel();endDogTravel();enteringWorld=false;transitionStarted=false;worldEntry.disabled=false;worldEntry.textContent='開啟大門，走出 4C　E';};
+  const cancelButton=document.createElement('button');cancelButton.textContent='取消出門';cancelButton.hidden=true;
+  Object.assign(cancelButton.style,{position:'absolute',left:'50%',bottom:'145px',zIndex:76,padding:'10px',transform:'translateX(-50%)'});
+  host.append(cancelButton);cancelButton.onclick=()=>{cancelJourney();cancelButton.hidden=true;};
   worldEntry.addEventListener('click', () => {
     if (!active || enteringWorld || worldEntry.hidden || !onWorldEntry) return;
-    enteringWorld = true; worldEntry.disabled = true;
-    Promise.resolve(onWorldEntry()).catch(error => { console.error(error); enteringWorld = false; worldEntry.disabled = false; });
+    enteringWorld=true;worldEntry.disabled=true;cancelButton.hidden=false;
+    beginDogTravel(false);
+    journey.start((dog)=>({x:point.x+(dog.name==='瑪吉'?-35:35),y:point.y}));
+    events.setAvatarEnabled(true);
+    // Enable the existing leash control so it binds to the live harness tips.
+    const leashControl=host.querySelector('.fpv-events .leashes');
+    if(leashControl?.getAttribute('aria-pressed')!=='true')leashControl?.click();
   });
-  function updateWorldEntry() {
-    const door = M.buildingCore?.entry4C;
-    if (!active || !point || !door || !onWorldEntry) { worldEntry.hidden = true; return; }
-    const dx = door.x-point.x, dz = (door.z0+door.z1)/2-point.y;
-    worldEntry.hidden = Math.hypot(dx,dz)>110 || dx*Math.sin(yaw)-dz*Math.cos(yaw)<-15;
+  function updateWorldEntry(dt) {
+    const door=M.buildingCore?.entry4C;
+    if(enteringWorld){
+      journey.update(dt);
+      worldEntry.textContent='等待狗狗 '+journey.progress+'%';
+      if(journey.ready && !transitionStarted){
+        transitionStarted=true;cancelButton.hidden=true;
+        Promise.resolve(onWorldEntry()).catch(error=>{console.error(error);cancelJourney();});
+      }
+      return;
+    }
+    if(journey.phase==='return'){journey.update(dt);if(journey.phase==='idle')endDogTravel();}
+    if(!active||!point||!door||!onWorldEntry){worldEntry.hidden=true;return;}
+    const dx=door.x-point.x,dz=(door.z0+door.z1)/2-point.y;
+    worldEntry.hidden=Math.hypot(dx,dz)>110||dx*Math.sin(yaw)-dz*Math.cos(yaw)<-15;
   }
   window.addEventListener('keydown', e => {
     if (active && !e.repeat && e.key.toLowerCase()==='e' && !worldEntry.hidden) {
@@ -57,6 +78,19 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     }
   });
 
+  let povDogId=null;
+  const dogPicker=document.createElement('select');
+  dogPicker.setAttribute('aria-label','選擇狗狗視角');
+  Object.assign(dogPicker.style,{position:'absolute',right:'18px',top:'120px',zIndex:70});
+  dogPicker.hidden=true;host.append(dogPicker);
+  dogPicker.onchange=()=>{povDogId=dogPicker.value;};
+  function updateDogPicker(enabled,dogs){
+    if(dogPicker.hidden===!enabled)return;
+    dogPicker.hidden=!enabled;
+    if(enabled){dogPicker.replaceChildren();for(const d of dogs){const o=document.createElement('option');o.value=d.id;o.textContent=getFurniture().find(f=>f.id===d.id)?.name||d.id;dogPicker.append(o);}povDogId=dogPicker.value;}
+  }
+
+  window.addEventListener('pageshow',e=>{if(e.persisted){cancelJourney();cancelButton.hidden=true;}});
   const stops = createStopQueue({plan:(from, to) => findMapPath(nav, from, to, M)});
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], guidePath = [], autoSeat = null, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkPhase = 0, footAudio = null, footOn = false;
@@ -358,6 +392,11 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         target:controls.target.clone(), enabled:controls.enabled, autoRotate:controls.autoRotate,
         fov:camera.fov, near:camera.near, zoom:camera.zoom, rotationOrder:camera.rotation.order
       };
+      if(options.worldReturn){
+        beginDogTravel(true);
+        const defaults=getFurniture().filter(f=>f.category==='dog');
+        journey.start(d=>defaults.find(f=>f.id===d.id),true);
+      }
       yaw = point.yaw || 0; pitch = 0;
       route = []; autoSeat = null; walkPhase = 0; stride.reset(); footprints.clear(); avatar.hide(); restoreOcclusion();
       cancelMapNavigation(); miniMap.setRoute?.([]);
@@ -390,7 +429,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     fullscreenRequested = fullscreenEntered = false;
-    worldEntry.hidden = true; enteringWorld = false; worldEntry.disabled = false;
+    worldEntry.hidden = true; cancelButton.hidden=true; cancelJourney();
     active = false; targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
     // Each teardown step is isolated: one failing module must never trap the user in FPV.
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
@@ -480,12 +519,13 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       yaw += yawDelta * (1 - Math.exp(-Math.max(0, dt) * 8));
     }
     const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
-    events.update(point, yaw, dt);
+    if(journey.phase==='idle') events.update(point, yaw, dt);
+    updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
     if (!length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
     lastAvatarPoint = {...point, yaw};
     miniMap.update(point, yaw, dogs);
-    updateWorldEntry();
+    updateWorldEntry(dt);
     walkDoors?.update(point, dt);
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
     aim();
@@ -531,7 +571,14 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       else if (seated) camera.lookAt(point.x - cx + Math.sin(yaw) * 85, 90, point.y - cy - Math.cos(yaw) * 85);
       else aim();
       updateOcclusion(avatarPosition, yaw, desired);
-    } else { camera.position.set(point.x - cx, cameraY, point.y - cy); restoreOcclusion(); }
+    } else {
+      const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
+      const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
+      const view=dogCamera(pose,cx,cy);
+      if(view){camera.position.set(view.x,view.y,view.z);camera.rotation.set(0,-view.yaw,0,'YXZ');}
+      else camera.position.set(point.x - cx, cameraY, point.y - cy);
+      restoreOcclusion();
+    }
     if (events.avatarEnabled() && avatarState?.tracked === true) {
       stride.reset();
       const contact = walking && !events.isSeated() ? avatarState.contact : null;
