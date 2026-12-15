@@ -18,7 +18,7 @@ export function createCoreFollowers(nav,initial){
     const q=nav.move(from,to.x-from.x,to.z-from.z,state);
     return distance(q,to)<1&&Math.abs(q.y-to.y)<12?q:null;
   }
-  function update(p,dt,state){
+  function update(p,dt,state,yaw){
     if(!trail.length)reset(p);
     const last=trail.at(-1),d=distance(p,last);
     if(d>.15||Math.abs(p.y-last.y)>1){
@@ -36,6 +36,22 @@ export function createCoreFollowers(nav,initial){
         limits[k]=i;
       }
     }
+    // Both dogs share a rear row when the entire row fits. The recorded
+    // centerline remains available for doors, stairs and narrow turns.
+    function rowAt(index,heading){
+      const center=trail[index],right={x:-Math.sin(heading),z:Math.cos(heading)};
+      const points=[-1,1].map(side=>({x:center.x+right.x*35*side,z:center.z+right.z*35*side,y:center.y}));
+      return points.every(q=>reachable(center,q,state))?points:null;
+    }
+    let rearIndex=trail.length-1, rearDistance=0;
+    while(rearIndex>0&&rearDistance<38){rearDistance+=distance(trail[rearIndex],trail[rearIndex-1]);rearIndex--;}
+    const street=p.x< -180&&p.z> -1300&&p.z< -900;
+    const facing=Number.isFinite(yaw)?Math.atan2(-Math.cos(yaw),Math.sin(yaw)):
+      trail.length>1?Math.atan2(p.z-trail[Math.max(0,trail.length-2)].z,p.x-trail[Math.max(0,trail.length-2)].x):0;
+    const movingRow=!street&&rowAt(rearIndex,facing);
+    const restCenter={x:p.x-Math.cos(facing)*38,z:p.z-Math.sin(facing)*38,y:p.y};
+    const restPoints=[-1,1].map(side=>({x:restCenter.x-Math.sin(facing)*35*side,z:restCenter.z+Math.cos(facing)*35*side,y:p.y}));
+    const restRow=!street&&reachable(p,restCenter,state)&&restPoints.every(q=>reachable(restCenter,q,state));
     dogs.forEach((dog,i)=>{
       let budget=180*Math.min(.1,Math.max(0,dt));
       const moveTo=target=>{
@@ -47,14 +63,31 @@ export function createCoreFollowers(nav,initial){
         budget-=step;
         return distance(dog.point,target)<1;
       };
-      if(dog.resting&&dog.cursor<trail.length){
+      if(dog.resting&&still<.35&&dog.cursor<trail.length){
         const center=trail[Math.max(0,dog.cursor-1)];
         if(!moveTo(center))return;
         dog.resting=false;
       }
-      while(dog.cursor<=limits[i]&&dog.cursor<trail.length&&budget>0){
-        if(!moveTo(trail[dog.cursor]))break;
+      const limit=movingRow?rearIndex:limits[i];
+      while(dog.cursor<=limit&&dog.cursor<trail.length&&budget>0){
+        const center=trail[dog.cursor];
+        const row=movingRow&&rowAt(dog.cursor,facing);
+        const target=row&&reachable(dog.point,row[i],state)?row[i]:center;
+        if(!moveTo(target))break;
+        if(row&&target===row[i])dog.heading=facing;
         dog.cursor++;
+      }
+      if(still>=.35&&restRow&&budget>0&&dog.cursor>=rearIndex){
+        const dest=restPoints[i];
+        if(reachable(dog.point,dest,state)&&!dogs.some(other=>other!==dog&&distance(other.point,dest)<22)){
+          const arrived=moveTo(dest);dog.resting=arrived;
+          if(arrived)dog.heading=facing;
+          return;
+        }
+      }
+      if(still>=.35&&dog.cursor<=trail.length-1&&movingRow) {
+        // Resume the centerline when the rear row cannot be reached safely.
+        if(budget>0&&moveTo(trail.at(-1)))dog.cursor=trail.length;
       }
       if(still>=.35&&dog.cursor===trail.length&&budget>0){
         const center=trail.at(-1);

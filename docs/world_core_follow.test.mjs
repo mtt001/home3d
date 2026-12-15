@@ -69,3 +69,27 @@ test('camera falls back to eye level when the wall shortens the arm',()=>{
   const nav=createCoreNav(c),state={floor:3,height:0,open:1,entryOpen:true,lobbyOpen:true};
   assert.equal(coreCamera(nav,{x:975,z:480,y:0},Math.PI/2,state).eye,true);
 });
+
+test('open space keeps a forward-facing rear row while walking and resting',()=>{
+  const plane={move:(p,dx,dz)=>({...p,x:p.x+dx,z:p.z+dz})};
+  const f=createCoreFollowers(plane,[{x:-35,z:38,y:0},{x:35,z:38,y:0}]);
+  let p={x:0,z:0,y:0};f.reset(p);
+  for(let i=0;i<100;i++){p={...p,z:p.z-5};f.update(p,.05,{},0);}
+  const [a,b]=f.dogs;
+  assert.ok(Math.abs(a.point.x-b.point.x)>65);
+  for(let i=0;i<50;i++)f.update(p,.05,{},0);
+  for(const d of f.dogs){
+    assert.ok(Math.abs(d.point.z-(p.z+38))<2,JSON.stringify(d));
+    assert.ok(Math.abs(d.heading+Math.PI/2)<.01,JSON.stringify(d));
+  }
+  assert.ok(Math.abs(a.point.x-b.point.x)>65);
+});
+
+test('a narrow passage falls back to the recorded centerline',()=>{
+  const corridor={move:(p,dx,dz)=>({...p,x:Math.max(-12,Math.min(12,p.x+dx)),z:p.z+dz})};
+  const f=createCoreFollowers(corridor,[{x:0,z:35,y:0},{x:0,z:70,y:0}]);
+  let p={x:0,z:0,y:0};f.reset(p);
+  for(let i=0;i<100;i++){p={...p,z:p.z-5};f.update(p,.05,{},0);}
+  assert.ok(f.dogs.every(d=>Math.abs(d.point.x)<=12));
+  assert.ok(f.dogs[1].point.z>f.dogs[0].point.z+20);
+});

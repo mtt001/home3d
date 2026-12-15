@@ -292,7 +292,7 @@ async function start(){
       right.position.set(l.doorX1-25+50*o,c.floorHeights[i]+110,200);
     });
     const dogPrevious=followers.dogs.map(d=>({...d.point}));
-    if(!state.moving)followers.update(p,dt,state);
+    if(!state.moving)followers.update(p,dt,state,yaw);
     dogs.forEach((dog,i)=>{
       const d=followers.dogs[i];
       const speed=Math.hypot(d.point.x-dogPrevious[i].x,d.point.z-dogPrevious[i].z)/(dt||1);
@@ -346,8 +346,8 @@ async function start(){
       const view=coreCamera(nav,p,yaw,state),back=view.point;
       if(inCab(p)){
         // Elevated cabin corner view keeps the family together in the frame.
-        const x=clamp(p.x-42,l.x0+10,l.x1-10),z=clamp(p.z+65,l.z0+10,l.z1-10);
-        camera.position.set(x,p.y+215,z);
+        const x=clamp(p.x+(p.x> (l.x0+l.x1)/2?-1:1)*105,l.x0+8,l.x1-8),z=clamp(p.z+85,l.z0+8,l.z1-8);
+        camera.position.set(x,p.y+185,z);
         const center=new T.Vector3(p.x,p.y+75,p.z);
         for(const d of followers.dogs)center.add(new T.Vector3(d.point.x,d.point.y+30,d.point.z));
         center.multiplyScalar(1/3);camera.lookAt(center);
