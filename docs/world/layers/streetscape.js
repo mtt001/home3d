@@ -1,6 +1,7 @@
 import {emitBeam} from '../../walk3d/road-geometry.js';
 import {prepareJourneyRoutes,createJourneyGround} from '../journey_route.js';
 import {streamedTile} from './stream.js';
+import {pavementLayer} from './pavement.js';
 
 const RADIUS=400, TILE=250;
 const distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
@@ -189,10 +190,17 @@ function makeTreeResources(T){
 export function streetscapeLayer(context,buildStreetFurniture){
   const home=context.transform.anchor,bounds=[home[0],home[1],home[0],home[1]];
   context.sidewalkPath=createSidewalkPaths(context.data,context.ground);
+  const crossings=context.data.crosswalks.filter(c=>near(home,...c.p,RADIUS));
+  context.streetscapeCrossings=new Set(crossings.map(c=>c.id));
+  const pavement=pavementLayer();
   return {
     id:'streetscape',region:bounds,minDist:0,maxDist:RADIUS,
     build(c){
       const group=new c.THREE.Group(),contact=createStreetContact(c.data,c.ground);
+      // One shared-material mesh for the near-home zebra markings.
+      const zebra=pavement.build(c,{sidewalks:[],crosswalks:crossings});
+      if(zebra)group.add(zebra);
+      group.userData.zebra=zebra;
       const candidates=streetTreeCandidates(c.data,home,contact);
       const trees=candidates.length?makeTreeResources(c.THREE):null,leases=[];
       for(const tile of c.data.stream.tiles){
@@ -207,6 +215,7 @@ export function streetscapeLayer(context,buildStreetFurniture){
     },
     dispose(group){
       for(const part of group.userData.leases)part.release();
+      group.userData.zebra?.geometry.dispose();
       group.userData.trees?.dispose();
     }
   };

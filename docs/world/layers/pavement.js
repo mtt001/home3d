@@ -3,9 +3,10 @@ import {disposeGeometry} from '../world.js';
 
 // Split sidewalk spans into nearby batches while retaining their road indices.
 export function pavementLayer(){
-  let tiles;
-  function regions({data}){
-    if(tiles)return tiles;
+  let tiles,excluded;
+  function regions({data,streetscapeCrossings}){
+    if(tiles&&excluded===streetscapeCrossings)return tiles;
+    excluded=streetscapeCrossings;
     const map=new Map(),size=250;
     function tile(points,pad=3){
       const x=points.reduce((n,p)=>n+p[0],0)/points.length,z=points.reduce((n,p)=>n+p[1],0)/points.length;
@@ -26,7 +27,17 @@ export function pavementLayer(){
         parts.get(t.key).spans.push(span);
       }
     }
-    for(const c of data.crosswalks)tile(c.p).crosswalks.push(c);
+    for(const c of data.crosswalks){
+      const t=tile(c.p);
+      // Keep the original tile's crossing inputs for sidewalk ramps even when
+      // streetscape owns the zebra geometry.
+      if(excluded?.has(c.id)){
+        (t.rampCrosswalks??=[...t.crosswalks]).push(c);
+      }else{
+        t.crosswalks.push(c);
+        if(t.rampCrosswalks)t.rampCrosswalks.push(c);
+      }
+    }
     return tiles=[...map.values()];
   }
   const nearest=(x,z,a,b)=>{
@@ -41,7 +52,17 @@ export function pavementLayer(){
         const col=palette.get(color);
         for(const p of [a,b,c,a,c,d]){pos.push(...p);colors.push(col.r,col.g,col.b);}
       }};
-      buildPavement({roads:data.roads,sidewalks:tile.sidewalks,crosswalks:tile.crosswalks},batch,ground,nearest);
+      if(tile.rampCrosswalks){
+        // Build sidewalks with the original ramp inputs, suppressing only
+        // zebra quads. Emit the remaining road-owned crossings separately.
+        const sidewalks={finish:batch.finish,quad(a,b,c,d,color){
+          if(color!==0xfffdf1)batch.quad(a,b,c,d,color);
+        }};
+        buildPavement({roads:data.roads,sidewalks:tile.sidewalks,crosswalks:tile.rampCrosswalks},sidewalks,ground,nearest);
+        buildPavement({roads:data.roads,sidewalks:[],crosswalks:tile.crosswalks},batch,ground,nearest);
+      }else{
+        buildPavement({roads:data.roads,sidewalks:tile.sidewalks,crosswalks:tile.crosswalks},batch,ground,nearest);
+      }
       if(!pos.length)return null;
       const g=new T.BufferGeometry();
       g.setAttribute('position',new T.Float32BufferAttribute(pos,3));

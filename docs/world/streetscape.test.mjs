@@ -6,6 +6,7 @@ import {createTerrainContext} from './layers/terrain.js';
 import {createSidewalkPaths,createStreetContact,streetTreeCandidates,clearStreetTrees,streetscapeLayer} from './layers/streetscape.js';
 import {prepareJourneyRoutes,createJourneyGround} from './journey_route.js';
 import {roadsLayer} from './layers/roads.js';
+import {pavementLayer} from './layers/pavement.js';
 
 const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url)));
 const data=read('../walk3d/stream250/base.json');
@@ -90,6 +91,74 @@ test('existing roads include rendered zebra markings from pavement',()=>{
   assert.ok(walk.geometry.attributes.color.array.includes(0xfffdf1));
 });
 
+test('near crossings have exactly one owner and preserve sidewalk ramps and journey alignment',()=>{
+  let geometryDisposals=0,materialDisposals=0;
+  class Geometry{
+    attributes={};
+    setAttribute(name,a){this.attributes[name]=a;}
+    computeVertexNormals(){}
+    dispose(){geometryDisposals++;}
+  }
+  class Attribute{constructor(array,size){this.array=array;this.size=size;}}
+  class Group{
+    children=[];userData={};
+    add(o){this.children.push(o);}
+    remove(o){this.children=this.children.filter(x=>x!==o);}
+  }
+  class Mesh extends Group{
+    constructor(geometry,material){super();this.geometry=geometry;this.material=material;}
+  }
+  const T={Group,Mesh,BufferGeometry:Geometry,Float32BufferAttribute:Attribute,
+    Color:class{constructor(c){this.r=c;this.g=0;this.b=0;}}};
+  const material={dispose(){materialDisposals++;}};
+  const context={...terrain,transform,THREE:T,roadMaterial:material,loadTile:()=>new Promise(()=>{})};
+  const original=pavementLayer(),before=original.region(context);
+  // Avoid tree construction here while keeping the actual crossing data.
+  const streetContext={...context,data:{...data,sidewalks:[]}};
+  const street=streetscapeLayer(streetContext,()=>{});
+  context.streetscapeCrossings=streetContext.streetscapeCrossings;
+  const roads=pavementLayer(),after=roads.region(context);
+  const nearIds=context.streetscapeCrossings;
+  assert.ok(nearIds.size>0&&nearIds.size<data.crosswalks.length);
+  const group=street.build(streetContext),zebra=group.userData.zebra;
+  assert.ok(zebra&&zebra.material===material);
+  function quads(mesh,zebras){
+    if(!mesh)return [];
+    const {position,color}=mesh.geometry.attributes,out=[];
+    for(let i=0;i<color.array.length;i+=18){
+      if((color.array[i]===0xfffdf1)!==zebras)continue;
+      out.push(position.array.slice(i,i+18).join(','));
+    }
+    return out;
+  }
+  const oldZebra=[],newZebra=[...quads(zebra,true)];
+  for(const tile of before)oldZebra.push(...quads(original.build(context,tile),true));
+  for(const tile of after){
+    assert.ok(tile.crosswalks.every(c=>!nearIds.has(c.id)));
+    const prior=before.find(t=>t.key===tile.key);
+    const old=original.build(context,prior),current=roads.build(context,tile);
+    assert.deepEqual(quads(current,false),quads(old,false)); // unchanged sidewalk ramps
+    newZebra.push(...quads(current,true));
+  }
+  assert.deepEqual(newZebra.sort(),oldZebra.sort());
+  assert.equal(new Set(newZebra).size,newZebra.length);
+  const positions=zebra.geometry.attributes.position.array;
+  for(let i=0;i<positions.length;i+=3){
+    const [x,y,z]=positions.slice(i,i+3);
+    assert.ok(Math.abs(y-terrain.ground(x,z)-.165)<1e-6);
+  }
+  const routes=prepareJourneyRoutes(data);
+  let aligned=0;
+  for(const c of data.crosswalks.filter(c=>nearIds.has(c.id))){
+    const mid=[(c.p[0][0]+c.p[1][0])/2,(c.p[0][1]+c.p[1][1])/2];
+    if(routes.some(r=>r.p.slice(1).some((b,i)=>segmentDistance(mid,r.p[i],b)<c.w/2+1)))aligned++;
+  }
+  assert.ok(aligned>0);
+  street.dispose(group);
+  assert.equal(geometryDisposals,1);
+  assert.equal(materialDisposals,0);
+});
+
 test('camera exit releases streamed requests without generating duplicate pavement',async()=>{
   let requested=0,aborted=0;
   class Group{
@@ -98,7 +167,7 @@ test('camera exit releases streamed requests without generating duplicate paveme
     remove(o){this.children=this.children.filter(x=>x!==o);}
   }
   // No candidates are needed to exercise streaming and disposal.
-  const context={...terrain,data:{...data,sidewalks:[]},transform,THREE:{Group},loadTile:(_key,signal)=>{
+  const context={...terrain,data:{...data,sidewalks:[],crosswalks:[]},transform,THREE:{Group},loadTile:(_key,signal)=>{
     requested++;signal.addEventListener('abort',()=>aborted++);return new Promise(()=>{});
   }};
   const root=new Group(),world=new World({root,context});
