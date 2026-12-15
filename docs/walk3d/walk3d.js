@@ -374,12 +374,14 @@ function label(txt,x,z,dy,route=-1){
   sp.position.set(x,floorAt(x,z)+dy,z);sp.renderOrder=5;
   scene.add(sp);labels.push({sp,route});
 }
-const outdoorRoute=core?outdoor.createOutdoorRoute(W):null;
+const outdoorRoutes=core?[0,1].map(id=>outdoor.createOutdoorRoute(W,id)):null;
+const outdoorRoute=outdoorRoutes?.[0];
 label('家',...(core?outdoorRoute.home:[0,0]),13);
 for(const p of W.poi)label(p.n,...p.p,10);
 const walkSpace=createWalkSpace(W);
 const routes=W.routes.map((original,id)=>{
-  const source=core&&id===0?{...original,p:outdoorRoute.points,wps:outdoorRoute.wps}:original;
+  const selected=outdoorRoutes?.[id];
+  const source=selected?{...original,p:selected.points,wps:selected.wps}:original;
   const repaired=repairWalkPath(source.p,W,walkSpace);
   const rt={...source,p:repaired.points};
   const dist=[0];
@@ -488,7 +490,8 @@ const hands=[new V(-.26,.94,0),new V(.26,.94,0)];
 const tips=[new V(),new V()];
 let dogTime=0,dogSign=1;
 
-const updateTrailMap=mountTrailMap({...W,routes:routes.map(r=>r.rt)});
+const updateTrailMap=mountTrailMap({...W,routes:routes.map(r=>r.rt)},
+  {sharedRoutes:core?[0,1]:[]});
 // Contact shadows ground the figures without a second shadow render pass.
 const shadowCanvas=document.createElement('canvas');
 shadowCanvas.width=shadowCanvas.height=64;
@@ -499,22 +502,35 @@ const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),t
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const buttons=document.querySelectorAll('[data-r]'),modes=['跟隨','第一人稱','瑪吉視角','空拍','莎拉視角'];
 let R=0,done=0,next=0,playing=false,pause=0,phase=0,speed=2,mode=0,snap=true;
+let manual=false,followRadius=6.3,travelSign=1,coreYaw=null;
+const held=new Map();
 function seek(distance){
   done=clamp(distance,0,routes[R].len);pause=phase=0;snap=true;
   next=routes[R].stops.findIndex(s=>s.d>done);
   if(next<0)next=routes[R].stops.length-1;
 }
 function select(i){
+  if(!Number.isInteger(i)||i<0||i>=(core?2:routes.length))return;
   R=i;playing=false;seek(0);
+  held.clear();travelSign=1;coreYaw=null;dogSign=1;dogTime=0;
+  manual=false;followRadius=6.3;
+  dogs.forEach(dog=>{delete dog.userData.yaw;});
   buttons.forEach((b,k)=>{
     b.classList.toggle('on',k===i);
     b.setAttribute('aria-pressed',k===i);
   });
   routes.forEach((rt,k)=>rt.line.visible=k===i);
   routes.forEach((rt,k)=>{if(k!==i)rt.clearChunks();});
-  $('seek').style.accentColor=routes[i].rt.color;
+  $('seek').style.setProperty('--seek-color',routes[i].rt.color);
 }
-buttons.forEach((b,i)=>b.onclick=()=>select(i));
+buttons.forEach(b=>b.onclick=()=>{
+  const i=Number(b.dataset.r);
+  select(i);
+  const url=new URL(location.href);
+  url.searchParams.set('route',String(i+1));
+  url.searchParams.delete('stop');url.searchParams.delete('metres');
+  history.replaceState(null,'',url);
+});
 $('reset').onclick=()=>select(R);
 $('play').onclick=()=>{
   if(done>=routes[R].len)seek(0);
@@ -538,9 +554,6 @@ $('cam').onclick=()=>{
   cam.updateProjectionMatrix();
 };
 select(0);
-let manual=false,followRadius=6.3;
-const held=new Map();
-let travelSign=1,coreYaw=null;
 const reportProgress=outdoor.createProgressReporter(window);
 if(core)$('outdoor-return').href=outdoor.returnHref(params);
 if(core){
@@ -576,7 +589,7 @@ if(params.has('photo')){
   $('ui').style.display='none';
   $('mini').style.display='none';
 }
-if(!core&&params.has('route'))select(clamp(Number(params.get('route'))-1||0,0,routes.length-1)|0);
+if(params.has('route'))select(clamp(Number(params.get('route'))-1||0,0,core?1:routes.length-1)|0);
 if(params.has('stop'))seek(routes[R].stops[Number(params.get('stop'))-1]?.d||0);
 if(params.has('metres'))seek(clamp(Number(params.get('metres'))||0,0,routes[R].len));
 if(!core&&params.has('air'))for(let i=0;i<3;i++)$('cam').click();
@@ -647,7 +660,8 @@ function loop(){
     dog.userData.yaw=dog.rotation.y;
     const sniff=!moving&&(pause>0||Math.sin(dogTime*.72+k*2)> .65);
     dog.userData.update(dt,{
-      state:moving?'walk':sniff?'eat':'idle',
+      state:snap?'stand':moving?'walk':sniff?'eat':'idle',
+      standImmediate:snap,
       speed:moving?Math.abs(done-before)/Math.max(dt,.001)*100:0,
       phase:phase*1.6+k*1.9,
       viewTarget:{x:dog.position.x+(p.x-x)*100,z:dog.position.z+(p.z-z)*100}
@@ -737,7 +751,11 @@ function loop(){
   }
   const stop=rt.stops[next];
   const peakNote=core&&outdoor.nearSummit(rt.stops,done)?'\n山頂標高 141.9 m（地形模型約 '+Math.round(p.y)+' m）':'';
-  const text=rt.rt.name+'　'+(done/1000).toFixed(2)+' / '+(rt.len/1000).toFixed(2)+' km　海拔 '+Math.round(p.y)+' m\n'+
+  // Show the hike source's published distance in core mode. Movement and
+  // chunking use the sidewalk-adjusted polyline length.
+  const displayTotal=core?outdoor.hikeDistances[R]:rt.len;
+  const displayDone=core?done/rt.len*displayTotal:done;
+  const text=rt.rt.name+'　'+(displayDone/1000).toFixed(2)+' / '+(displayTotal/1000).toFixed(2)+' km　海拔 '+Math.round(p.y)+' m\n'+
     (done>=rt.len?'已回到家':(pause?'停下聞聞 · ':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' m')+peakNote;
   if($('info').textContent!==text)$('info').textContent=text;
   const playText=playing?'Ⅱ 暫停':done>=rt.len?'再走一次':'▶ 出發';

@@ -10,9 +10,14 @@
 button,input{font:inherit}body{color:#153d36;background:#c8e4ed}
 #ui{top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));max-width:min(360px,calc(100vw - 44px - env(safe-area-inset-left) - env(safe-area-inset-right)));background:#fffffff2;box-shadow:0 4px 20px #183b3822;border-radius:18px}
 #ui>div{display:flex;gap:4px}
+#route-buttons{flex-wrap:wrap}
 #ui button{flex:1;white-space:nowrap;padding:0 7px;margin:2px 0;min-height:42px;background:#eaf1ee;color:#19443b;border:0;font-size:13px;touch-action:manipulation}
 #ui button.on,#ui #play{background:#156555;color:white}
-#seek{width:100%;margin:4px 0;accent-color:#156555;height:23px}
+#seek{appearance:none;-webkit-appearance:none;display:block;box-sizing:border-box;width:100%;margin:4px 0;height:32px;background:transparent;touch-action:pan-y}
+#seek::-webkit-slider-runnable-track{height:6px;background:#c8dcd3;border-radius:4px}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--seek-color,#156555);border:2px solid white;box-shadow:0 1px 4px #0005}
+#seek::-moz-range-track{height:6px;background:#c8dcd3;border-radius:4px}
+#seek::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--seek-color,#156555);border:2px solid white}
 #info{display:block!important;line-height:1.6;white-space:pre-line;font-variant-numeric:tabular-nums}
 #mini{top:auto;bottom:calc(30px + env(safe-area-inset-bottom));right:calc(10px + env(safe-area-inset-right));width:clamp(85px,17vw,155px);height:auto;pointer-events:none}
 #cred{color:#193936;background:#ffffffbd;bottom:env(safe-area-inset-bottom);padding:3px 5px;border-radius:4px}
@@ -21,7 +26,7 @@ button,input{font:inherit}body{color:#153d36;background:#c8e4ed}
 @media(max-height:480px){#ui{max-width:300px}#ui h1{display:none}#ui button{min-height:34px;font-size:12px}}
 [hidden]{display:none!important}
 #ui #outdoor-controls,#outdoor-return{display:none}
-.outdoor #route-buttons{display:none}
+.outdoor #route-buttons [data-r="2"]{display:none}
 .outdoor #ui #outdoor-controls{display:flex;gap:5px}
 .outdoor #outdoor-return{display:block;text-align:center;background:#156555;color:white;padding:11px;border-radius:9px;text-decoration:none;font-weight:600;margin-top:5px}
 .outdoor #outdoor-controls button{touch-action:none;user-select:none;min-height:48px}
@@ -31,7 +36,7 @@ button,input{font:inherit}body{color:#153d36;background:#c8e4ed}
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.180.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.180.0/examples/jsm/"}}</script>
 </head><body>
 <div id="ui"><h1>🐕🐕 帶瑪吉、莎拉散步</h1>
-<div id="route-buttons"><button data-r="0">① 白鷺鷥山</button><button data-r="1">② AIT・大湖街</button><button data-r="2">③ 金湖路・成功路</button></div>
+<div id="route-buttons" aria-label="選擇散步路線"><button data-r="0">① 白鷺鷥山 <small>4.1 km</small></button><button data-r="1">② AIT・大湖街 <small>3684 m</small></button><button data-r="2">③ 金湖路・成功路</button></div>
 <div><button id="play">▶ 出發</button><button id="spd">速度 ×2</button><button id="cam">視角：跟隨</button><button id="reset">回到起點</button></div>
 <div id="outdoor-controls"><button id="backward">◀ 後退</button><button id="forward">前進 ▶</button></div>
 <input type="range" id="seek" aria-label="散步進度" min="0" max="10000" value="0"><div id="info">載入中…</div>

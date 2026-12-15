@@ -2,6 +2,8 @@
 export const summit = {lat:25.07843, lon:121.60409, elevation:141.9};
 // The hike marker is the route's start and finish, in longitude/latitude order.
 export const home = [121.6040957,25.0740449];
+// Published hike distances in routes.json, before sidewalk adjustment.
+export const hikeDistances = [4066,3684];
 
 export function project(lat,lon,origin){
   return [(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),
@@ -17,26 +19,29 @@ function closestIndex(points,target){
   return [index,best];
 }
 
-export function createOutdoorRoute(world){
-  const source=world.routes[0].p;
+export function createOutdoorRoute(world,id=0){
+  if(id!==0&&id!==1)throw Error('未知的戶外路線');
+  const source=world.routes[id].p;
   const peak=project(summit.lat,summit.lon,world.origin);
   const start=project(home[1],home[0],world.origin);
   const bridge=world.roads.find(r=>r.n==='錦帶橋'&&r.br);
   if(!bridge)throw Error('找不到錦帶橋');
-  const [peakIndex,peakGap]=closestIndex(source,peak);
-  const ends=bridge.p.map(p=>closestIndex(source,p));
-  const [endIndex,endGap]=ends.reduce((a,b)=>a[0]>b[0]?a:b);
-  if(peakGap>10||endGap>5||peakIndex>=endIndex)throw Error('路徑 1 與山頂或橋梁不連續');
   const points=source.map(p=>p.slice());
+  if(id===0){
+    const [peakIndex,peakGap]=closestIndex(source,peak);
+    const ends=bridge.p.map(p=>closestIndex(source,p));
+    const [endIndex,endGap]=ends.reduce((a,b)=>a[0]>b[0]?a:b);
+    if(peakGap>10||endGap>5||peakIndex>=endIndex)throw Error('路徑 1 與山頂或橋梁不連續');
+    points[peakIndex]=peak.slice();
+  }
   points[0]=start.slice();points[points.length-1]=start.slice();
-  points[peakIndex]=peak.slice();
   const distances=[0];
   for(let i=1;i<points.length;i++)
     distances.push(distances[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
   const total=distances.at(-1);
   let previous=0;
   const stops=[];
-  const wps=world.routes[0].wps.map(([name,x,z])=>{
+  const wps=world.routes[id].wps.map(([name,x,z])=>{
     const i=source.findIndex(([a,b],k)=>k>=previous&&a===x&&b===z);
     if(i<0)throw Error('找不到路標 '+name);
     previous=i+1;

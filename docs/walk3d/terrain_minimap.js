@@ -78,7 +78,7 @@ export function mapProjection(points,width,height,pad=14){
   return ([x,z])=>[width/2+(x-(x0+x1)/2)*scale,height/2+(z-(z0+z1)/2)*scale];
 }
 
-export function mountTrailMap(world){
+export function mountTrailMap(world,{sharedRoutes=[]}={}){
   const old=document.getElementById('mini'),panel=document.createElement('section');
   panel.id='mini';
   panel.setAttribute('aria-label','步道小地圖');
@@ -140,8 +140,16 @@ export function mountTrailMap(world){
   }
   function rebuild(i){
     index=i;lastKey='';
-    const route=world.routes[i];project=mapProjection(route.p,480,336,24);
-    legend.textContent='● '+route.name+' · 行進路線';legend.style.color='#153d36';
+    const route=world.routes[i];
+    const visible=sharedRoutes.length?sharedRoutes:[i];
+    project=mapProjection(visible.flatMap(k=>world.routes[k].p),480,336,24);
+    legend.textContent='';
+    for(const k of visible){
+      const item=document.createElement('div'),r=world.routes[k];
+      item.textContent=(k===i?'● ':'○ ')+r.name+(k===i?' · 行進中':'');
+      item.style.color=r.color;legend.append(item);
+    }
+    legend.style.color='#153d36';
     legend.style.borderLeft='5px solid '+route.color;
     heights=routeProfile(route,world.grid);
     bg.fillStyle='#eef1e6';bg.fillRect(0,0,480,336);
@@ -154,10 +162,15 @@ export function mountTrailMap(world){
       path(bg,road.p);bg.strokeStyle=road.w>=9?'#b5b4a9':'#c6c8ba';
       bg.lineWidth=road.w>=9?4:2;bg.stroke();
     }
-    path(bg,route.p);bg.strokeStyle='#fff';bg.lineWidth=9;bg.stroke();
-    bg.strokeStyle=route.color;bg.lineWidth=5;bg.stroke();
+    for(const k of [...visible.filter(k=>k!==i),i]){
+      const r=world.routes[k];
+      path(bg,r.p);bg.strokeStyle='#fff';bg.lineWidth=k===i?9:6;bg.stroke();
+      bg.strokeStyle=r.color;bg.globalAlpha=k===i?1:.55;bg.lineWidth=k===i?5:3;bg.stroke();
+      bg.globalAlpha=1;
+    }
     bg.fillStyle='#24443c';bg.font='bold 20px sans-serif';bg.fillText('北 ↑',12,24);
     const [sx,sy]=project(route.p[0]);bg.beginPath();bg.arc(sx,sy,6,0,Math.PI*2);bg.fill();
+    bg.fillText('家',sx+9,sy-7);
   }
   function update(detail){
     if(!detail)return;
