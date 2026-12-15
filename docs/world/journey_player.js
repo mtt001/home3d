@@ -18,6 +18,7 @@ import {createJourneySignals} from './journey_signals.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery} from './journey_preferences.js';
+import {HUD_HTML,HUD_CSS,formatReadout,walkedMetres,renderTicks} from './journey_hud.js';
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,extraObstacles} from './journey_avoid.js';
@@ -81,7 +82,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.className='journey-hud';
   hud.style.cssText='position:fixed;bottom:20px;left:12px;right:12px;z-index:45;background:#e6f0e8;color:#173c32;padding:10px;border-radius:12px';
   hud.hidden=true;
-  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <i class="journey-zoom" role="group" aria-label="鏡頭距離" style="font-style:normal;white-space:nowrap"><button data-zoom="in" aria-label="拉近" style="min-width:36px">＋</button><button data-zoom="out" aria-label="拉遠" style="min-width:36px">－</button></i> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="散步進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button> <button data-stop>結束</button>';
+  hud.innerHTML=HUD_HTML;
   document.body.append(hud);
   const returnButton=document.createElement('button');
   returnButton.textContent='回家';returnButton.hidden=true;
@@ -92,16 +93,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   curtain.style.cssText='position:fixed;inset:0;background:#101b22;z-index:44;pointer-events:none;opacity:0';
   curtain.hidden=true;document.body.append(curtain);
   let transition=null,seekView=false;
-  const qualityBadge=document.createElement('small');qualityBadge.hidden=true;
-  qualityBadge.setAttribute('role','status');qualityBadge.textContent='已降低畫質';hud.append(qualityBadge);
+  const qualityBadge=hud.querySelector('[data-quality]'),qualityNote=hud.querySelector('.journey-note');
+  qualityBadge.onclick=()=>{qualityNote.hidden=!qualityNote.hidden;qualityBadge.setAttribute('aria-expanded',String(!qualityNote.hidden));};
   const style=document.createElement('style');
   style.textContent=`
     .journey-active .quick-start{display:none!important}
-    .journey-hud:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
-    .journey-hud>button,.journey-hud>select,.journey-hud>label,.journey-hud .journey-status{flex-shrink:0;white-space:nowrap}
-    .journey-hud input[type=range]{flex:1;min-width:60px;width:auto!important}
-    .journey-hud button,.journey-hud select{min-height:44px;font:inherit;color:#173c32}
-    .journey-hud input[type=range]{width:35%;min-width:100px;height:44px;touch-action:none}
+    ${HUD_CSS}
     body.journey-active{overflow:hidden}
     .journey-active #stage{position:fixed!important;inset:0;grid-column:auto;grid-row:auto;
       width:100%!important;height:100%!important;min-height:0!important;border:0!important;
@@ -111,31 +108,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     .journey-active #stage .seltools,.journey-active #bfpv,
     .journey-active #showAvatarControl{display:none!important}
     @media(max-width:600px){
-      .journey-hud:not([hidden]){
-        display:grid;grid-template-columns:auto auto minmax(0,1fr) minmax(0,1fr) auto auto;
-        gap:4px;left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));
-        bottom:max(6px,env(safe-area-inset-bottom));padding:8px;border-radius:12px;
-        box-shadow:0 2px 12px #0004;font-size:14px
-      }
-      .journey-hud button,.journey-hud select{
-        min-width:44px;min-height:44px;padding:4px;border:1px solid #77958a;
-        border-radius:8px;background:#fff;box-sizing:border-box
-      }
-      .journey-hud label{display:flex;min-width:0}
-      .journey-hud label select,.journey-hud>select{width:100%}
-      .journey-hud label{align-items:center}
-      .journey-hud label small{font-size:11px;white-space:nowrap}
-      .journey-hud label select{flex:1;min-width:44px}
-      .journey-hud input[type=range]{grid-column:1/-1;grid-row:2;width:100%;min-width:0;margin:0}
-      .journey-hud .journey-status{grid-column:1/-1;grid-row:1;line-height:20px}
-      .journey-hud>button,.journey-hud>select,.journey-hud>label{grid-row:3}
+      .journey-hud:not([hidden]){left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));bottom:max(6px,env(safe-area-inset-bottom));border-radius:12px}
       .journey-map{width:120px!important;right:max(8px,env(safe-area-inset-right))!important;
         top:max(8px,env(safe-area-inset-top))!important;padding:4px!important}
     }
   `;
   document.head.append(style);
-  const pause=hud.querySelector('button'),stop=hud.querySelector('[data-stop]'),sound=hud.querySelector('[data-sound]');
-  const [speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('span');
+  const pause=hud.querySelector('[data-play]'),stop=hud.querySelector('[data-stop]'),sound=hud.querySelector('[data-sound]');
+  const [speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('.journey-stage'),readout=hud.querySelector('.journey-readout'),ticks=hud.querySelector('.journey-ticks');
   const audio=createJourneyAudio();
   let preferences=readJourneyPreferences();
   const remember=patch=>{preferences=writeJourneyPreferences({...preferences,...patch});};
@@ -187,10 +167,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }
   const quality=createQualityGuard(()=>{
     shadows.stop();savedShadows=renderer.shadowMap.enabled;setShadowsEnabled(false);
-    world.world?.setReduced(true);qualityBadge.hidden=false;
+    world.world?.setReduced(true);qualityBadge.hidden=false;qualityNote.hidden=true;
   });
   function resetQuality(){
-    quality.reset();qualityBadge.hidden=true;world.world?.setReduced(false);
+    quality.reset();qualityBadge.hidden=true;qualityNote.hidden=true;qualityBadge.setAttribute('aria-expanded','false');world.world?.setReduced(false);
     if(savedShadows!==null){setShadowsEnabled(savedShadows);savedShadows=null;}
   }
   let routesLoading=null;
@@ -326,7 +306,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
     core?.userData.setGateVisible(false);
-    controls.enabled=false;active=true;if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;returnButton.hidden=false;transition=createJourneyTransition();seekView=false;
+    controls.enabled=false;active=true;if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
   };
   function togglePlayback(){
@@ -545,6 +525,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       occlusion.update(camera,targets,homePerformance.furnitureMeshes,performance.now(),{root:core?.parent??core,cx,cy});core?.userData.setStairFade?.(camera,targets);
     }else occlusion.reset();
     slider.value=String(1000*s.time/s.total);label.textContent=s.label;
+    readout.textContent=formatReadout(walkedMetres(s,journey.metres),journey.metres,journey.elapsed);
     complete.hidden=!s.finished;
     if(!complete.hidden){
       const metres=journey.metres;
