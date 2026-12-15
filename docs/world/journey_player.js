@@ -1,4 +1,5 @@
 import {dogAttention,nearbyDogWalker} from './journey_behavior.js';
+import {installJourneyTouch} from './journey_touch.js';
 import {createJourney} from './journey.js';
 import {CORE} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
@@ -193,7 +194,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     return routesLoading;
   }
   document.getElementById('hikeToggle').addEventListener('click',loadRoutes);
+  const touch=installJourneyTouch(document.getElementById('view3d'),()=>active,()=>togglePlayback());
   function stopJourney(){
+    touch.disable();
     active=false;hud.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     occlusion.reset();setFloor4(false);homePerformance.setJourney('indoor');
@@ -286,10 +289,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
     core?.userData.setGateVisible(false);
-    controls.enabled=false;active=true;party.visible=true;hud.hidden=false;transition=createJourneyTransition();seekView=false;
+    controls.enabled=false;active=true;touch.enable();party.visible=true;hud.hidden=false;transition=createJourneyTransition();seekView=false;
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
   };
-  pause.onclick=()=>{if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}pause.textContent=journey.playing?'暫停':'繼續';};
+  function togglePlayback(){
+    if(!journey||!active)return;
+    if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}
+    pause.textContent=journey.playing?'暫停':'繼續';
+  }
+  pause.onclick=togglePlayback;
   stop.onclick=stopJourney;
   home.onclick=stopJourney;
   again.onclick=()=>{recorded=false;complete.hidden=true;landmarks?.reset();journey.seek(0);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';};
@@ -422,6 +430,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null);
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions);
+    if(mode.value==='follow')view=touch.apply(view,performance.now());
     const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView});
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
