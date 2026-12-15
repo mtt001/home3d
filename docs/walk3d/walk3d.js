@@ -6,6 +6,9 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as outdoor from './outdoor.js';
 import {loadWorld} from './outdoor-world-loader.js';
+import {makeDogRig} from '../dog_rig.js';
+import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
+import {createWalkSpace,placeWalkDog,repairWalkPath} from './dog_walk.js';
 
 const params=new URLSearchParams(location.search),core=params.get('from')==='core';
 const W=await loadWorld();
@@ -374,8 +377,11 @@ function label(txt,x,z,dy,route=-1){
 const outdoorRoute=core?outdoor.createOutdoorRoute(W):null;
 label('家',...(core?outdoorRoute.home:[0,0]),13);
 for(const p of W.poi)label(p.n,...p.p,10);
+const walkSpace=createWalkSpace(W);
 const routes=W.routes.map((original,id)=>{
-  const rt=core&&id===0?{...original,p:outdoorRoute.points,wps:outdoorRoute.wps}:original;
+  const source=core&&id===0?{...original,p:outdoorRoute.points,wps:outdoorRoute.wps}:original;
+  const repaired=repairWalkPath(source.p,W,walkSpace);
+  const rt={...source,p:repaired.points};
   const dist=[0];
   let len=0,prev=0;
   for(let i=1;i<rt.p.length;i++){
@@ -386,11 +392,12 @@ const routes=W.routes.map((original,id)=>{
   const chunks=new Map(),chunkSize=250,count=Math.ceil(len/chunkSize);
   scene.add(line);
   const stops=rt.wps.map(([name,x,z])=>{
-    const index=rt.p.findIndex(([a,b],i)=>i>=prev&&a===x&&b===z);
+    const index=source.p.findIndex(([a,b],i)=>i>=prev&&a===x&&b===z);
     if(index<0)throw Error('找不到路標 '+name);
     prev=index+1;
-    label(name,x,z,6,id);
-    return {name,d:dist[index]};
+    const mapped=repaired.indices[index];
+    label(name,...rt.p[mapped],6,id);
+    return {name,d:dist[mapped]};
   });
   stops.push({name:'家',d:len});
   function sample(d){
@@ -463,53 +470,25 @@ function createWalker(){
   g.userData.pose=phase=>limbs.forEach((l,i)=>l.rotation.x=Math.sin(phase+i*Math.PI)*.39);
   return g;
 }
-function createDog(k){
-  const g=new T.Group(),head=new T.Group(),legs=[];
-  const fur=k?0xe4c39a:0xfff9ed,patch=k?0x804a2b:0xd6aa79,strap=k?0xc9eb35:0x172d5a;
-  g.add(head);head.position.set(0,.4,-.22);
-  oval(g,fur,0,.33,0,.15,.16,.32);
-  oval(g,patch,.065,.445,.145,.078,.043,.093);
-  oval(head,k?patch:fur,0,.08,-.088,.134,.138,.14);
-  oval(head,fur,0,.04,-.19,.085,.065,.084);
-  oval(head,0x251e1c,0,.064,-.262,.04,.029,.023);
-  for(const s of [-1,1]){
-    oval(head,patch,s*.123,.078,-.055,.047,.126,.065);
-    oval(head,0x1e1916,s*.06,.112,-.2,.017,.02,.016);
-    for(const t of [-1,1]){
-      const leg=new T.Group();g.add(leg);leg.position.set(s*.084,.27,t*.17);
-      oval(leg,fur,0,-.12,0,.044,.15,.05);
-      legs.push([leg,s*t]);
-    }
-    part(g,new T.TorusGeometry(.154,.023,6,18),strap,0,.33,s*.103);
-  }
-  oval(g,strap,0,.489,0,.045,.025,.145);
-  const tail=part(g,new T.CapsuleGeometry(.035,.2,3,7),fur,0,.43,.33);
-  tail.rotation.x=.65;
-  g.userData.pose=(phase,sniff)=>{
-    legs.forEach(([leg,sign])=>leg.rotation.x=sign*Math.sin(phase*1.5)*.54);
-    head.rotation.x=-sniff*1.26;
-    head.position.y=.40-.14*sniff;
-    head.rotation.y=.45*sniff*Math.sin(performance.now()*.006+k);
-    tail.rotation.z=.55*Math.sin(phase*2+k);
-  };
-  return g;
-}
-function updateLeash(line,walker,dog,k){
-  const a=walker.localToWorld(new V(k ? .26:-.26,.94,0));
-  const b=dog.localToWorld(new V(0,.51,0));
-  const mid=a.clone().lerp(b,.5);mid.y-=.43;
-  const curve=new T.QuadraticBezierCurve3(a,mid,b);
-  line.geometry.setFromPoints(curve.getPoints(16));
-}
-const man=createWalker(),dogs=[createDog(0),createDog(1)];
-scene.add(man,...dogs);
-const leashes=dogs.map(()=>{
-  const line=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:0x372e29}));
-  line.frustumCulled=false;
-  scene.add(line);return line;
+// The shared rig is authored in centimetres with its head on local +X.
+const dogItems=[
+  {id:'狗-1',name:'瑪吉',w:24,d:58,h:42},
+  {id:'狗-2',name:'莎拉',w:23,d:55,h:40}
+];
+const man=createWalker(),dogs=dogItems.map(item=>{
+  const {root}=makeDogRig(T,item);
+  root.scale.setScalar(.01);
+  root.userData.id=item.id;
+  return root;
 });
+scene.add(man,...dogs);
+const leashSystem=createWorldLeashes({THREE:T,scene,scale:.01});
+const leashes=leashSystem.meshes;
+const hands=[new V(-.26,.94,0),new V(.26,.94,0)];
+const tips=[new V(),new V()];
+let dogTime=0,dogSign=1;
 
-const updateTrailMap=mountTrailMap(W);
+const updateTrailMap=mountTrailMap({...W,routes:routes.map(r=>r.rt)});
 // Contact shadows ground the figures without a second shadow render pass.
 const shadowCanvas=document.createElement('canvas');
 shadowCanvas.width=shadowCanvas.height=64;
@@ -518,10 +497,10 @@ grad.addColorStop(0,'#10201688');grad.addColorStop(1,'#10201600');
 shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
-const buttons=document.querySelectorAll('[data-r]'),modes=['跟隨','第一人稱','狗狗視角','空拍'];
+const buttons=document.querySelectorAll('[data-r]'),modes=['跟隨','第一人稱','瑪吉視角','空拍','莎拉視角'];
 let R=0,done=0,next=0,playing=false,pause=0,phase=0,speed=2,mode=0,snap=true;
 function seek(distance){
-  done=distance;pause=phase=0;snap=true;
+  done=clamp(distance,0,routes[R].len);pause=phase=0;snap=true;
   next=routes[R].stops.findIndex(s=>s.d>done);
   if(next<0)next=routes[R].stops.length-1;
 }
@@ -548,10 +527,11 @@ $('spd').onclick=()=>{
   $('spd').textContent='速度 ×'+speed;
 };
 $('cam').onclick=()=>{
-  mode=(mode+1)%(core?2:4);snap=true;
+  const order=core?[0,1,2,4]:[0,1,2,4,3];
+  mode=order[(order.indexOf(mode)+1)%order.length];snap=true;
   $('cam').textContent='視角：'+modes[mode];
   ctl.enabled=mode===0||mode===3;ctl.enablePan=mode===3;
-  cam.near=mode===3?3:.1;
+  cam.near=mode===3?3:(mode===2||mode===4)?.035:.1;
   cam.far=mode===3?2700:820;
   scene.fog.near=mode===3?1100:185;
   scene.fog.far=mode===3?2550:780;
@@ -644,30 +624,58 @@ function loop(){
   rt.updateChunks(done,mode===3);
   man.position.copy(p);man.rotation.y=Math.atan2(-dir.x,-dir.z);
   man.visible=mode!==1;man.userData.pose(moving?phase:0,0);
+  dogTime+=dt;
+  const sign=core?travelSign:1,reverse=sign!==dogSign;
+  dogSign=sign;
+  const placements=[];
   dogs.forEach((dog,k)=>{
-    // Smooth the distance along the polyline so a turn cannot pull paws across a kerb.
-    const goal=done-(core?travelSign:1)*(.85+k*.33);
-    const d=snap?goal:T.MathUtils.lerp(dog.userData.distance,goal,1-Math.exp(-dt*(9+speed*2)));
-    dog.userData.distance=d;
-    const tangent=rt.sample(d+.32).sub(rt.sample(d-.32)).normalize();
-    if(!tangent.lengthSq())tangent.copy(dir);
-    else if(core&&travelSign<0)tangent.negate();
-    const side=k ? .4:-.4;
-    const q=rt.sample(d);
-    if(d<0)q.addScaledVector(dir,d);
-    if(core&&d>rt.len)q.addScaledVector(dir,-(d-rt.len));
-    q.x-=tangent.z*side;q.z+=tangent.x*side;
-    dog.position.copy(q);
-    dog.position.y=floorAt(dog.position.x,dog.position.z);
-    dog.rotation.y=Math.atan2(-tangent.x,-tangent.z);
-    dog.visible=mode!==2||k!==0;
-    dog.userData.pose(moving?phase+k:0,pause?Math.sin(Math.PI*pause/2.4):0);
-    updateLeash(leashes[k],man,dog,k);
-    leashes[k].visible=dog.visible;
+    const placement=placeWalkDog({
+      sample:rt.sample,total:rt.len,distance:done,sign,index:k,space:walkSpace,
+      other:placements[0]
+    });
+    placements.push(placement);
+    if(!placement){
+      // A blocked route can leave no safe spot for this dog.
+      dog.visible=false;
+      return;
+    }
+    const {x,z,dx,dz}=placement;
+    dog.position.set(x,floorAt(x,z),z);
+    const yaw=Math.atan2(-dz,dx);
+    dog.rotation.y=snap||reverse||dog.userData.yaw===undefined?yaw:
+      outdoor.approachAngle(dog.userData.yaw,yaw,dt);
+    dog.userData.yaw=dog.rotation.y;
+    const sniff=!moving&&(pause>0||Math.sin(dogTime*.72+k*2)> .65);
+    dog.userData.update(dt,{
+      state:moving?'walk':sniff?'eat':'idle',
+      speed:moving?Math.abs(done-before)/Math.max(dt,.001)*100:0,
+      phase:phase*1.6+k*1.9,
+      viewTarget:{x:dog.position.x+(p.x-x)*100,z:dog.position.z+(p.z-z)*100}
+    });
+    dog.visible=!(mode===2&&k===0||mode===4&&k===1);
   });
+  man.updateMatrixWorld(true);
+  hands[0].set(-.26,.94,0).applyMatrix4(man.matrixWorld);
+  hands[1].set(.26,.94,0).applyMatrix4(man.matrixWorld);
+  dogs.forEach((dog,k)=>{
+    if(!placements[k])return;
+    dog.updateMatrixWorld(true);
+    const tip=worldDogTip(T,dog,dogItems[k]);
+    if(tip)tips[k].copy(tip);
+  });
+  if(placements.every(Boolean)){
+    leashSystem.update({hands,tips});
+    placements.forEach((q,k)=>{
+      if(!walkSpace.clearLine(p.x,p.z,q.x,q.z))leashes[k].visible=false;
+    });
+    // The selected dog's own leash can cross its lens.
+    if(mode===2)leashes[0].visible=false;
+    if(mode===4)leashes[1].visible=false;
+  }else leashSystem.hide();
   [man,...dogs].forEach((actor,i)=>{
+    shadows[i].visible=actor.visible;
     shadows[i].position.copy(actor.position);shadows[i].position.y+=.034;
-    shadows[i].rotation.y=actor.rotation.y;
+    shadows[i].rotation.y=actor.rotation.y+(i?Math.PI/2:0);
   });
   if(mode===0){
     const aim=p.clone().addScaledVector(dir,.4);aim.y+=.9;
@@ -694,11 +702,21 @@ function loop(){
     const near=cam.position.distanceTo(ctl.target)>60?3:.2;
     if(cam.near!==near){cam.near=near;cam.updateProjectionMatrix();}
     ctl.update();
-  }else{
-    cam.position.copy(mode===1?p:dogs[0].position);
-    cam.position.y+=mode===1?1.63:.52;
+  }else if(mode===1){
+    cam.position.copy(p);cam.position.y+=1.63;
     const aim=p.clone().addScaledVector(dir,5);
-    aim.y=floorAt(aim.x,aim.z)+(mode===1?1.35:.48);
+    aim.y=floorAt(aim.x,aim.z)+1.35;
+    cam.lookAt(aim);
+  }else{
+    const k=mode===2?0:1,dog=dogs[k];
+    const forward=new V(1,0,0).applyAxisAngle(new V(0,1,0),dog.rotation.y);
+    // Eye position is about 30 cm above the path, just ahead of the head.
+    cam.position.copy(dog.position).addScaledVector(forward,.30);
+    if(!walkSpace.safe(cam.position.x,cam.position.z,.05))
+      cam.position.copy(dog.position);
+    cam.position.y=Math.max(dog.position.y+.30,floorAt(cam.position.x,cam.position.z)+.10);
+    const aim=cam.position.clone().addScaledVector(forward,4);
+    aim.y+=.04;
     cam.lookAt(aim);
   }
   snap=false;
