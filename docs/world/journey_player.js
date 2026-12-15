@@ -1,6 +1,7 @@
 import {createJourney} from './journey.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
 import {journeyCamera,inJourneyCabin} from './journey_view.js';
+import {captureJourneyFog} from './journey_environment.js';
 import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
 import {createJourneyTransition} from './journey_transition.js';
 import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
@@ -195,6 +196,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     core?.userData.setShaftVisible(true);shaftVisible=true;
     if(previous){
       if(worldEnabled()!==previous.worldEnabled)world.setEnabled(previous.worldEnabled);
+      previous.restoreFog();
       camera.position.copy(previous.p);controls.target.copy(previous.t);
       camera.fov=previous.fov;camera.zoom=previous.zoom;camera.updateProjectionMatrix();
       controls.enabled=previous.controlsEnabled;controls.update();previous=null;
@@ -207,7 +209,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Request audio during the 出發 gesture, before asynchronous loading.
     const soundStart=preferences.sound?audio.toggle():Promise.resolve(false);
     const snapshot={p:camera.position.clone(),t:controls.target.clone(),fov:camera.fov,
-      zoom:camera.zoom,controlsEnabled:controls.enabled,worldEnabled:worldEnabled()};
+      zoom:camera.zoom,controlsEnabled:controls.enabled,worldEnabled:worldEnabled(),restoreFog:captureJourneyFog(scene)};
     loadController=new AbortController();const {signal}=loadController;
     loading.hidden=false;loadNotice.hidden=true;start.disabled=true;
     const progress=(done,total)=>{
