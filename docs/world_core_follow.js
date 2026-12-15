@@ -5,7 +5,7 @@ export function liftPassenger(p,c,height){
   return p.x>l.x0+13&&p.x<l.x1-13&&p.z>l.z0+13&&p.z<l.z1-13&&Math.abs(p.y-height)<15;
 }
 export function liftDogPassenger(p,c,height){
-  return liftPassenger(p,c,height)&&p.z<c.lift.z1-30;
+  return liftPassenger(p,c,height)&&p.x>c.lift.x0+30;
 }
 export function carryPassenger(p,c,before,after){
   return liftPassenger(p,c,before.height)?{...p,y:after.height}:p;
@@ -56,8 +56,8 @@ export function createCoreFollowers(nav,initial,core){
     // Leave room for both dogs behind the passenger without occupying the door.
     if(core&&liftPassenger(p,core,state.height)){
       const l=core.lift;
-      restCenter.x=Math.max(l.x0+14,Math.min(l.x1-14,restCenter.x));
-      restCenter.z=Math.max(l.z0+14,Math.min(l.z1-35,restCenter.z));
+      restCenter.x=Math.max(l.x0+35,Math.min(l.x1-14,restCenter.x));
+      restCenter.z=Math.max(l.doorZ0+14,Math.min(l.doorZ1-14,restCenter.z));
     }
     const restPoints=[-1,1].map(side=>({x:restCenter.x-Math.sin(facing)*35*side,z:restCenter.z+Math.cos(facing)*35*side,y:p.y}));
     const restRow=!street&&reachable(p,restCenter,state)&&restPoints.every(q=>reachable(restCenter,q,state)&&

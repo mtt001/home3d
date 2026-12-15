@@ -65,7 +65,7 @@ export function installResponsiveLayout(doc = document, win = window) {
   };
 
   const popupIds = ['weatherSeason','weatherRain','top','iso','bgarden','bplanter','bsite','bvr'];
-  const primaryIds = ['shadowToggle','exteriorToggle','btoon','daylightToggle','fUndo','fRedo','fReset'];
+  const primaryIds = ['shadowToggle','coreToggle','exteriorToggle','btoon','daylightToggle','fUndo','fRedo','fReset'];
   function applyWide() {
     if (doc.documentElement.classList.contains('home3d-wide')) return;
     doc.documentElement.classList.add('home3d-wide');

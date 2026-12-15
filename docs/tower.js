@@ -1,3 +1,4 @@
+import {CORE} from './building_core.js';
 // Upper apartment floors and roof massing. Coordinates follow lower_floors.js:
 // northwest origin, +X east, +Z south. The upper plan follows the surveyed 2042 x 1510 outline.
 export function buildTower(THREE, scene, cx, cy) {
@@ -118,7 +119,7 @@ export function buildTower(THREE, scene, cx, cy) {
 
   // Stair tower, 394 cm wide, centered at x=1142, north edge z=-50 and 750 cm deep.
   // Closed shaft rises above the apartment roof; tall openings continue into the roof head.
-  const tx0=945,tx1=1339,tz0=-50,tz1=700,towerTop=2680, wallTop=2540;
+  const tx0=CORE.west,tx1=CORE.east,tz0=CORE.north,tz1=700,towerTop=2680, wallTop=2540;
   wallX(tx0,tx1,tz0,0,wallTop,30,stair);
   wallZ(tx0,tz0,tz1,0,wallTop,30,stair); wallZ(tx1,tz0,tz1,0,wallTop,30,stair);
   wallX(tx0,tx1,tz1,0,wallTop,30,stair);

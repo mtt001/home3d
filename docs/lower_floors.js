@@ -1,12 +1,15 @@
 // Low-detail context model for the building below apartment 4C.
 // Plan coordinates are centimetres from the building's northwest corner.
 import { buildStorefronts } from './storefronts.js';
+import { buildBuildingCore } from './building_core.js';
 
 export function buildLowerFloors(THREE, scene, cx, cy) {
   const root = new THREE.Group();
   root.name = '4C lower floors';
   scene.add(root);
   const storefronts = buildStorefronts(THREE, root, cx, cy);
+  const core = buildBuildingCore(THREE, root, cx, cy);
+  root.userData.core = core;
 
   const makeMat = color => new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.4, depthWrite: false });
   const brick = makeMat('#b9a9a8');
@@ -130,17 +133,11 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       // Detailed street-facing shopfronts replace the generic glazing and sign boxes.
       // Recessed north lobby and central stair tower keep the original footprint/entry.
       wallX(945, 1030, -340, y, h); wallX(1170, 1339, -340, y, h);
-      wallZ(945, -340, 0, y, h); wallZ(1339, -340, 0, y, h);
+      wallZ(945, -200, 0, y, h); wallZ(1339, -340, 0, y, h);
       add(132, 220, 5, glass, 1100, y + 110, -350);
       for (const x of [1031, 1065, 1100, 1135, 1169]) add(4, 220, 12, trim, x, y + 110, -360);
       add(10, 230, 14, trim, 1031, y + 110, -360); add(10, 230, 14, trim, 1169, y + 110, -360);
       add(140, 8, 20, slabMat, 1100, y + 224, -350);
-      add(155, 245, 150, stairMat, 1220, y + 122, 400);
-      for (let n = 0; n < 10; n++) {
-        add(118, 8, 16, latticeMat, 1160 + n * 5, y + 12 + n * 15, 70 + n * 8);
-        add(118, 8, 16, latticeMat, 1280 - n * 5, y + 162 - n * 15, 150 - n * 8);
-      }
-      add(300, 12, 120, slabMat, 1220, y + 160, 300);
       for (const [a, b, z] of [[0,945,0],[1339,2536,0],[0,2536,1714]]) wallX(a,b,z,-1065,45,18,slabMat);
       wallZ(0,0,1714,-1065,45,18,slabMat); wallZ(2536,0,1714,-1065,45,18,slabMat);
       for (let n=0;n<3;n++) add(190,15,48,slabMat,1100,-1057.5+n*15,-330+n*48);
@@ -215,10 +212,18 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       bandZ(x1 - 5, z1, z2, top - 16, 34, 24);
       bandZ(x2 + 5, z1, z2, top - 16, 34, 24);
     }
-    // Floor plates and restrained south balcony projections.
+    // Cut the core opening out of the surrounding floor plates.
+    const plate = (a,b,c,d) => {
+      const l=Math.max(a,945),r=Math.min(b,1339),n=Math.max(c,-50),s=Math.min(d,739);
+      if(l>=r||n>=s){slab(a,b,c,d,top,14,slabMat);return;}
+      if(a<l)slab(a,l,c,d,top,14,slabMat);
+      if(r<b)slab(r,b,c,d,top,14,slabMat);
+      if(c<n)slab(l,r,c,n,top,14,slabMat);
+      if(s<d)slab(l,r,s,d,top,14,slabMat);
+    };
     if (level > 0 && level < 2) slab(x1, x2, z2, z2 + 138, top, 10, slabMat);
-    if (level === 2) { slab(0, 1339, 0, 1510, top, 14, slabMat); slab(1339, 2042, 420, 1510, top, 14, slabMat); }
-    else slab(x1, x2, z1, z2, top, 14, slabMat);
+    if (level === 2) { plate(0,1339,0,1510); plate(1339,2042,420,1510); }
+    else plate(x1,x2,z1,z2);
   }
 
   // North-west courtyard street: planted green awning with folded valance and brackets.
@@ -252,11 +257,13 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
   const materials = [brick, upperBrick, slabMat, upperBand, glass, trim, stoneJoint, stairMat, upperStairMat, upperFrameMat, latticeMat, silverMat, awningGreen, shutterMat];
   let transparentState = true;
   let exteriorOverride = false;
+  let coreFocus = false;
   const applyMaterialState = () => {
     const transparent = transparentState && !exteriorOverride;
     for (const material of materials) {
       material.transparent = transparent;
-      material.opacity = transparent ? (material === glass ? 0.22 : 0.4) : 1;
+      material.opacity = coreFocus ? (material === glass ? 0.02 : 0.035) : transparent ? (material === glass ? 0.22 : material === upperStairMat || material === stairMat ? 0.16 : 0.4) : 1;
+      if(coreFocus){material.transparent=true;material.depthWrite=false;}
       material.depthWrite = !transparent;
       material.needsUpdate = true;
     }
@@ -264,5 +271,6 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
   };
   root.userData.setTransparent = enabled => { transparentState = !!enabled; applyMaterialState(); };
   root.userData.setExterior = on => { exteriorOverride = !!on; applyMaterialState(); };
+  root.userData.setCoreFocus = on => { coreFocus=!!on; core.visible=true; if(!on)core.userData.setPlanView(false); storefronts.visible=!on; applyMaterialState(); };
   return root;
 }
