@@ -1,5 +1,6 @@
 import {CORE} from '../../building_core.js';
 import {makeKit,buildMeshes,detailGroup,disposeGroup} from './detail_kit.js';
+import {duskEmissive,registerLamps,planLamp} from './dusk.js';
 
 // Plan centimetres; every fitting is an estimate (推估). The gate leaves and posts
 // belong to building_core.js (posts at x=-94, z=-1320 and -910, 210 high).
@@ -70,11 +71,18 @@ export function gateLayer() {
       const a = t.planToWorld(-160, -1620), b = t.planToWorld(120, -740);
       return [{key: 'gate', bounds: [a[0], a[1], b[0], b[1]]}];
     },
-    build({THREE: T, transform: t}) {
-      const group = detailGroup(T, t);
-      buildMeshes(T, group, gateLayout(), palette);
+    build(context) {
+      const {THREE: T, transform: t} = context;
+      const group = detailGroup(T, t), layout = gateLayout();
+      const made = buildMeshes(T, group, layout, palette);
+      // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
+      for (const m of made) if (m.name === 'detail lamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);
+      const lamps = layout.items.filter(i => i.finish === 'lamp' && i.s[0] > 6)
+        .map(i => planLamp(t, i.c[0], i.c[1] + i.s[1] / 2, i.c[2], GATE.grade, 1.8));
+      group.userData.lamps = lamps;
+      group.userData.unregisterLamps = registerLamps(context, lamps);
       return group;
     },
-    dispose: disposeGroup
+    dispose(group) { group.userData.unregisterLamps?.(); disposeGroup(group); }
   };
 }

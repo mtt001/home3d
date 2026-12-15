@@ -40,7 +40,7 @@ export function registerLamps(context,items){
   return ()=>{if(r.sources.delete(key))r.version++;};
 }
 
-const CAPACITY=640;
+const CAPACITY=900;
 const GLOW_VERTEX=`uniform float uSize,uHeight,uPx; uniform float uNear;
 varying float vFar;
 void main(){
@@ -166,4 +166,107 @@ export function createStars(T){
   stars.onBeforeRender=renderer=>{material.uniforms.uPx.value=renderer.getPixelRatio();};
   stars.visible=false;
   return {stars,update(){stars.visible=DUSK.value>.35;},dispose(){g.dispose();material.dispose();}};
+}
+
+// Drive a mesh's material from the shared DUSK fade at render time (no extra
+// draw calls, no per-layer update hook). fn receives the eased fade 0..1 and
+// runs once at build time too, so a layer built during the evening starts lit.
+export function duskDrive(mesh,fn){
+  const prev=mesh.onBeforeRender;
+  mesh.onBeforeRender=function(...args){fn(eased(DUSK.value));prev?.apply(this,args);};
+  fn(eased(DUSK.value));
+  return mesh;
+}
+// Emissive ramp on an existing lamp material: `from` in the morning, `to` at dusk.
+export function duskEmissive(mesh,material,from,to,extra){
+  return duskDrive(mesh,e=>{
+    material.emissiveIntensity=from*(1-e)+to*e;
+    extra?.(e);
+  });
+}
+// Lamp registry entry from plan centimetres (layers whose group sits at
+// planToWorld(0,0) with altitude-grade as base). Heights are plan cm.
+export function planLamp(transform,x,y,z,groundY,radius=2){
+  const [wx,wz]=transform.planToWorld(x,z),base=transform.altitude-transform.gradeCm/100;
+  return {head:[wx,base+y*.01,wz],ground:[wx,base+groundY*.01,wz],radius};
+}
+
+// Headlights and tail lights for instanced vehicles: one Points draw (four
+// pinpoints per car) plus one InstancedMesh draw (a faint pool on the road
+// ahead). Both stay hidden while the dusk fade is at zero.
+const VEHICLE_VERTEX=`attribute vec3 aColor; attribute float aSize; uniform float uHeight,uPx; varying vec3 vColor;
+void main(){
+  vColor=aColor;
+  vec4 mv=modelViewMatrix*vec4(position,1.0);
+  float depth=max(-mv.z,0.5);
+  float px=aSize*projectionMatrix[1][1]*uHeight*0.5/depth;
+  gl_PointSize=clamp(px,4.0*uPx,72.0*uPx);
+  gl_Position=projectionMatrix*mv;
+}`;
+const VEHICLE_FRAGMENT=`uniform float uDusk; varying vec3 vColor;
+void main(){
+  float d=length(gl_PointCoord-0.5)*2.0;
+  float a=(pow(max(1.0-d,0.0),2.2)+smoothstep(0.3,0.0,d))*uDusk;
+  gl_FragColor=vec4(vColor,a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const BEAM_FRAGMENT=`uniform float uDusk; varying vec2 vUv;
+void main(){
+  float d=length(vUv-0.5)*2.0;
+  float a=pow(max(1.0-d,0.0),1.4)*0.42*uDusk;
+  gl_FragColor=vec4(vec3(1.0,0.9,0.62),a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+export function createVehicleLights(T,capacity){
+  const n=capacity*4,pos=new Float32Array(n*3).fill(0),col=new Float32Array(n*3),size=new Float32Array(n);
+  const geometry=new T.BufferGeometry(),position=new T.BufferAttribute(pos,3);
+  position.setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute('position',position);
+  geometry.setAttribute('aColor',new T.BufferAttribute(col,3));
+  geometry.setAttribute('aSize',new T.BufferAttribute(size,1));
+  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{uHeight:{value:1000},uPx:{value:1},uDusk:DUSK},vertexShader:VEHICLE_VERTEX,fragmentShader:VEHICLE_FRAGMENT});
+  const points=new T.Points(geometry,material);
+  points.frustumCulled=false;points.renderOrder=21;points.visible=false;
+  const view=new T.Vector2();
+  points.onBeforeRender=renderer=>{
+    renderer.getDrawingBufferSize(view);
+    material.uniforms.uHeight.value=view.y;material.uniforms.uPx.value=renderer.getPixelRatio();
+  };
+  const disc=new T.CircleGeometry(1,24).rotateX(-Math.PI/2);
+  const beamMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,
+    uniforms:{uDusk:DUSK},vertexShader:POOL_VERTEX,fragmentShader:BEAM_FRAGMENT});
+  const pool=new T.InstancedMesh(disc,beamMaterial,capacity);
+  pool.frustumCulled=false;pool.renderOrder=11;pool.visible=false;
+  const m=new T.Object3D(),head=[1,.93,.72],tail=[1,.1,.06];
+  const group=new T.Group();group.add(pool,points);group.visible=false;
+  const api={group,points,pool,
+    // x,y,z: car origin; yaw: heading about +Y (local +Z forward); front/back:
+    // light distances along the car; half: lateral spacing; reach/wid: beam pool.
+    place(i,{x,y,z,yaw,front,back,half,reach,wid,ly=.7}){
+      const s=Math.sin(yaw),c=Math.cos(yaw);
+      for(let k=0;k<4;k++){
+        const lx=(k%2?half:-half),lz=k<2?front:-back,j=i*4+k;
+        pos[j*3]=x+lx*c+lz*s;pos[j*3+1]=y+ly;pos[j*3+2]=z-lx*s+lz*c;
+        const rgb=k<2?head:tail;col.set(rgb,j*3);size[j]=k<2?.95:.5;
+      }
+      m.position.set(x+s*(front+reach*.5),y+.08,z+c*(front+reach*.5));
+      m.rotation.set(0,yaw,0);m.scale.set(wid,1,reach*.5);m.updateMatrix();pool.setMatrixAt(i,m.matrix);
+    },
+    hide(i){
+      for(let k=0;k<4;k++)pos[(i*4+k)*3+1]=-1e4;
+      m.position.set(0,-1e4,0);m.rotation.set(0,0,0);m.scale.set(0,0,0);m.updateMatrix();pool.setMatrixAt(i,m.matrix);
+    },
+    commit(){
+      position.needsUpdate=true;geometry.attributes.aColor.needsUpdate=true;geometry.attributes.aSize.needsUpdate=true;
+      pool.instanceMatrix.needsUpdate=true;
+    },
+    // True while the lights are visible, i.e. while positions are worth updating.
+    update(){group.visible=pool.visible=points.visible=DUSK.value>.004;return group.visible;},
+    dispose(){geometry.dispose();material.dispose();disc.dispose();beamMaterial.dispose();pool.dispose();}
+  };
+  return api;
 }

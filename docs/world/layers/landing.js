@@ -1,4 +1,5 @@
 import {CORE} from '../../building_core.js';
+import {duskEmissive,registerLamps,planLamp} from './dusk.js';
 
 // Plan centimetres. Finishes, fittings and dimensions absent from the plan
 // are estimates (推估). P1-30 p10 supplies the 4F plan reference.
@@ -176,7 +177,8 @@ export function landingLayer({model,isTowerMode=()=>false,isDoorGlass=()=>false}
       const a=t.planToWorld(940,-50),b=t.planToWorld(1340,825);
       return [{key:'landings',bounds:[a[0],a[1],b[0],b[1]]}];
     },
-    build({THREE:T,transform:t}){
+    build(context){
+      const {THREE:T,transform:t}=context;
       if(!units){
         if(!loading){
           loading=true;
@@ -211,17 +213,26 @@ export function landingLayer({model,isTowerMode=()=>false,isDoorGlass=()=>false}
           mesh.setMatrixAt(i,dummy.matrix);
         });
         mesh.instanceMatrix.needsUpdate=true;(mode==='tower'?tower:group).add(mesh);
+        if(finish==='lamp')duskEmissive(mesh,mat,1.2,3.4);
+        if(finish==='green')duskEmissive(mesh,mat,.7,1.3);
         if(mode==='all'&&(finish==='door'||finish==='wood')){
           if(mesh.userData)mesh.userData.unitDoor=true;
           doorMaterials.push(mat);
           mesh.onBeforeRender=()=>applyDoorGlass(mat,isDoorGlass());
         }
       }
+      // Floor pools under the ceiling fittings of each landing (shared sky draws).
+      const lamps=boxes.filter(b=>b.finish==='lamp'&&b.hi[2]-b.lo[2]>10&&b.hi[0]-b.lo[0]>20)
+        .map(b=>{const y=[...CORE.floorHeights].reverse().find(f=>f<=b.lo[1]);
+          return planLamp(t,(b.lo[0]+b.hi[0])/2,b.lo[1],(b.lo[2]+b.hi[2])/2,(y??0)+1,2.2);});
+      group.userData.lamps=lamps;
+      group.userData.unregisterLamps=registerLamps(context,lamps);
       current=group;
       return group;
     },
     dispose(group){
       if(current===group)current=null;
+      group.userData.unregisterLamps?.();
       const geometries=new Set(),materials=new Set();
       group.traverse(o=>{if(o.isMesh){geometries.add(o.geometry);materials.add(o.material);}});
       geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
