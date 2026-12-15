@@ -20,7 +20,7 @@ import {createJourneyAudio} from './journey_audio.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery} from './journey_preferences.js';
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
-import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose} from './journey_avoid.js';
+import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
@@ -175,7 +175,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   access.value=preferences.access;speed.value=preferences.speed;mode.value=preferences.camera;timeOfDay.value=preferences.time;
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
-  let groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
+  let squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -403,7 +403,19 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         (Math.abs(x-1157)<150&&Math.abs(z-297)<100)||
         (Math.abs(x+94)<150&&Math.abs(z+1115)<220);
       const side=(i?1:-1)*(sniffing?110:s.type==='stairs'?10:narrow?20:75);
+      const pathSpot=[dx,dz];
       dx-=Math.sin(a)*side;dz+=Math.cos(a)*side;
+      // On a steep bank beside the path the dogs fall into single file on the path, blended in
+      // and out smoothly (immediately when scrubbing); on level ground they walk side by side.
+      {
+        const dl=Math.hypot(s.direction[0],s.direction[2])||1,dir=[s.direction[0]/dl,s.direction[2]/dl];
+        const target=groundAt&&s.type==='outdoor-route'&&!indoorOut&&!sniffing?dogSqueeze(sceneHeight,pathSpot,[dx,dz],side):0;
+        squeeze[i]+=(target-squeeze[i])*(wasPlaying?1-Math.exp(-Math.min(dt,.1)*Number(speed.value)*4):1);
+        if(squeeze[i]>.001){
+          const back=journey.trail(60),f=singleFileSpot(i,[x,z],dir,[back[0],back[2]]);
+          dx+=(f[0]-dx)*squeeze[i];dz+=(f[1]-dz)*squeeze[i];
+        }
+      }
       if(insideCabin||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-297)<130)){
         dx=1255;dz=265+i*64;dy=y;
       }
