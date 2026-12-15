@@ -268,6 +268,7 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       material.needsUpdate = true;
     }
     storefronts.userData.setTransparent(transparent);
+    core.userData.setStairTransparent?.(transparent || coreFocus);
   };
   root.userData.setTransparent = enabled => { transparentState = !!enabled; applyMaterialState(); };
   root.userData.setExterior = on => { exteriorOverride = !!on; applyMaterialState(); };

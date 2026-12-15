@@ -458,7 +458,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     camera.lookAt(controls.target);
     if(viewMode==='indoor'&&y>=-100&&mode.value==='follow'){
       const targets=partyPositions.map(([a,b,c],i)=>new T.Vector3(a-cx,b+(i?30:105),c-cy));
-      occlusion.update(camera,targets,homePerformance.furnitureMeshes,performance.now());
+      occlusion.update(camera,targets,homePerformance.furnitureMeshes,performance.now());core?.userData.setStairFade?.(camera,targets);
     }else occlusion.reset();
     slider.value=String(1000*s.time/s.total);label.textContent=s.label;
     complete.hidden=!s.finished;
