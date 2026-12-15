@@ -1,5 +1,6 @@
 import {sidewalkWalks,pathPoint,projectPath} from '../mobility_paths.js';
 import {modelBuilder} from '../mobility_geometry.js';
+import {avoidParty} from '../journey_behavior.js';
 
 function person(T){
   const b=modelBuilder(T),skin=0xc79571;
@@ -48,6 +49,7 @@ export function pedestriansLayer(){
       const dummy=new T.Object3D();
       function animate(dt,state={}){
         let dogIndex=0;
+        const visibleWalkers=[];
         walkers.forEach((w,i)=>{
           const people=state.people??[],step=Math.min(.1,Math.max(0,dt))*1.18;
           let q=pathPoint(w.path,w.at);
@@ -62,16 +64,12 @@ export function pedestriansLayer(){
           if(w.at>w.path.length-1){w.at=w.path.length-1;w.direction=-1;}
           q=pathPoint(w.path,w.at);w.phase+=step*5;
           const sign=w.direction,dx=q.dx*sign,dz=q.dz*sign,yaw=Math.atan2(dx,dz);
-          let x=q.x,z=q.z;
-          if(closest&&Math.hypot(closest[0]-x,closest[1]-z)<2.4){
-            const side=((closest[0]-x)*(-dz)+(closest[1]-z)*dx)>0?-1:1;
-            const offset=Math.min(.65,w.width*.32)*side;x-=dz*offset;z+=dx*offset;
-          }
-          const hidden=people.some(p=>Math.hypot(p[0]-x,p[1]-z)<1.05);
+          const {x,z}=avoidParty({...q,dx,dz},people,w.width,w.dog);
+          visibleWalkers.push({x,z,dog:w.dog});
           const y=c.ground(x,z)+.11+w.rise;
           function put(mesh,slot,px,py,pz,rx,scale=1){
             dummy.position.set(px,py,pz);dummy.rotation.set(rx,yaw,0,'YXZ');
-            dummy.scale.setScalar(hidden?0:scale);dummy.updateMatrix();mesh.setMatrixAt(slot,dummy.matrix);
+            dummy.scale.setScalar(scale);dummy.updateMatrix();mesh.setMatrixAt(slot,dummy.matrix);
           }
           put(meshes[0],i,x,y,z,0);
           for(let j=0;j<2;j++){
@@ -80,10 +78,13 @@ export function pedestriansLayer(){
           }
           if(w.dog)put(meshes[2],dogIndex++,x,y,z,0);
         });
+        state.walkers=visibleWalkers;
+        root.userData.mobility=state;
         meshes.forEach(m=>{m.instanceMatrix.needsUpdate=true;});
       }
       root.userData.animate=animate;animate(0);
-      root.userData.dispose=()=>{meshes.forEach(m=>m.dispose());geometries.forEach(g=>g.dispose());material.dispose();};
+      root.userData.dispose=()=>{if(root.userData.mobility)root.userData.mobility.walkers=[];
+        meshes.forEach(m=>m.dispose());geometries.forEach(g=>g.dispose());material.dispose();};
       return root;
     },
     dispose(root){root.userData.dispose();}

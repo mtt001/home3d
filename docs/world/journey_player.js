@@ -1,5 +1,7 @@
+import {dogAttention,nearbyDogWalker} from './journey_behavior.js';
+import {installJourneyTouch} from './journey_touch.js';
 import {createJourney} from './journey.js';
-import {CORE} from '../building_core.js';
+import {CORE,CORE_WAYPOINTS} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
 import {journeyCamera,inJourneyCabin,frameEntryParty} from './journey_view.js';
 import {createJourneyOcclusion} from './journey_occlusion.js';
@@ -75,6 +77,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.hidden=true;
   hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button> <button data-stop>結束</button>';
   document.body.append(hud);
+  const returnButton=document.createElement('button');
+  returnButton.textContent='回家';returnButton.hidden=true;
+  returnButton.style.cssText='position:fixed;top:12px;left:12px;z-index:45;min-height:44px;padding:8px 18px;border:1px solid #77958a;border-radius:10px;background:#e6f0e8;color:#173c32;font:inherit';
+  document.body.append(returnButton);
   const curtain=document.createElement('div');
   curtain.setAttribute('aria-hidden','true');
   curtain.style.cssText='position:fixed;inset:0;background:#101b22;z-index:44;pointer-events:none;opacity:0';
@@ -152,7 +158,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     ring.rotation.x=-Math.PI/2;ring.renderOrder=100;markers.add(ring);return [ring,height];
   });
   markers.visible=false;
-  const map=createJourneyMap({model,cx,cy});
+  const map=createJourneyMap({model,cx,cy,onSeek:point=>{
+    const time=journey?.outdoorTime(point);
+    if(time===null||time===undefined)return;
+    journey.seek(time);seekView=true;
+    slider.value=String(1000*time/journey.total);
+  }});
   const stage=document.getElementById('stage');
   let stageHome=null;
   const timeOfDay=hud.querySelector('[aria-label="時間"]');
@@ -192,8 +203,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     return routesLoading;
   }
   document.getElementById('hikeToggle').addEventListener('click',loadRoutes);
+  const touch=installJourneyTouch(document.getElementById('view3d'),()=>active,()=>togglePlayback());
   function stopJourney(){
-    active=false;hud.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
+    touch.disable();
+    active=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     occlusion.reset();setFloor4(false);homePerformance.setJourney('indoor');
     interior?.restore();interior=null;floor4=null;
@@ -257,8 +270,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const w=world.world;if(!w)return;
     const tr=w.context.transform;transform=tr;
     route=withSidewalkPath(data[Number(routes.value)],Number(routes.value),w.context);
+    const coords=journeyCoordinates(tr,cx,cy),ground=createJourneyGround(w.context.data,w.context.ground);
+    const attractions=[...(sourceWorld.details?.points??[]).filter(p=>p.class==='natural=tree'),
+      ...(sourceWorld.details?.derived??[]).filter(p=>p.class==='street_lamp')]
+      .map(p=>coords.toScene(p.p[0],ground(...p.p),p.p[1]));
     journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
-      ...journeyCoordinates(tr,cx,cy),ground:createJourneyGround(w.context.data,w.context.ground)});
+      ...coords,ground,attractions});
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
     lighting.setTime(timeOfDay.value);
@@ -281,13 +298,24 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
     core?.userData.setGateVisible(false);
-    controls.enabled=false;active=true;party.visible=true;hud.hidden=false;transition=createJourneyTransition();seekView=false;
+    controls.enabled=false;active=true;touch.enable();party.visible=true;hud.hidden=false;returnButton.hidden=false;transition=createJourneyTransition();seekView=false;
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
   };
-  pause.onclick=()=>{if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}pause.textContent=journey.playing?'暫停':'繼續';};
+  function togglePlayback(){
+    if(!journey||!active)return;
+    if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}
+    pause.textContent=journey.playing?'暫停':'繼續';
+  }
+  pause.onclick=togglePlayback;
+  returnButton.onclick=()=>{
+    if(journey?.returnHome()){
+      journey.setSpeed(20);speed.value='20';pause.textContent='暫停';returnButton.hidden=true;
+    }
+  };
   stop.onclick=stopJourney;
   home.onclick=stopJourney;
-  again.onclick=()=>{recorded=false;complete.hidden=true;landmarks?.reset();journey.seek(0);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';};
+  again.onclick=()=>{recorded=false;complete.hidden=true;landmarks?.reset();journey.reset();speed.value=preferences.speed;
+    journey.setSpeed(speed.value);journey.play();returnButton.hidden=false;pause.textContent='暫停';};
   slider.oninput=()=>{journey?.seek(Number(slider.value)/1000*journey.total);seekView=true;};
   speed.onchange=()=>{remember({speed:speed.value});journey?.setSpeed(speed.value);};
   mode.onchange=()=>remember({camera:mode.value});
@@ -297,6 +325,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     quality.sample(performance.now());
     const wasPlaying=journey.playing;
     const s=journey.update(dt),[x,y,z]=s.position;
+    returnButton.hidden=!journey.canReturn;
     const viewMode=s.type==='outdoor-route'?'outdoor':'indoor';
     if(homePerformance.outside!==(viewMode==='outdoor')){
       occlusion.reset();shadows.stop();homePerformance.setJourney(viewMode);
@@ -319,9 +348,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(shaftVisible===cabinView){
       shaftVisible=!cabinView;core?.userData.setShaftVisible(shaftVisible);
     }
-    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,
-      walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt});
-    avatar.root.position.y=y;
+
     const homes=['狗-1','狗-2'].map((id,i)=>{
       const item=model.furniture?.find(x=>x.id===id);
       return [item?.x??770+i*65,0,item?.y??255+i*45];
@@ -344,19 +371,51 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(insideCabin||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-297)<130)){
         dx=1255;dz=265+i*64;dy=y;
       }
-      const free=entryDogs[i];
-      if(free.free){[dx,dy,dz]=free.position;}
-      rig.root.position.set(dx-cx,dy,dz-cy);
-      rig.update(dt,{heading:sniffing?a+(i?1:-1)*.7:insideCabin?Math.PI:Math.hypot(dx-prev[0],dz-prev[2])>.01?a:heading,
-        state:free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':!s.moving||insideCabin?'stand':'walk',speed:56,phase:s.walkDistance*Math.PI*2/35});
-      tips.push(worldDogTip(T,rig.root));dogPositions.push([dx,dy,dz]);
+      const approach=s.sniffApproach;
+      if(approach?.dog===i){
+        const [tx,,tz]=approach.point, vx=tx-x,vz=tz-z,len=Math.hypot(vx,vz)||1;
+        const reach=Math.min(150,Math.max(50,len-25));
+        dx+=(x+vx/len*reach-dx)*approach.weight;
+        dz+=(z+vz/len*reach-dz)*approach.weight;
+      }
+      if(entryDogs[i].free){[dx,dy,dz]=entryDogs[i].position;}
+      dogPositions.push([dx,dy,dz]);
     });
+    const mobility=world.world.context.mobility??={time:0};
+    const greet=s.type==='outdoor-route'?nearbyDogWalker([wx,wz],mobility.walkers):null;
+    const lookTime=s.time;
+    if(s.type==='outdoor-route'&&!s.sniff&&!greet&&dogPositions.length===2){
+      const [a,b]=dogPositions,dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
+      const approach=Math.max(0,Math.sin(lookTime*.42)-.75)*80;
+      if(d>100){a[0]+=dx/d*approach;a[2]+=dz/d*approach;b[0]-=dx/d*approach;b[2]-=dz/d*approach;}
+    }
+    rigs.forEach((rig,i)=>{
+      const [dx,dy,dz]=dogPositions[i],prev=journey.trail(105),free=entryDogs[i];
+      const sniffing=s.sniff?.dog===i,approach=s.sniffApproach?.dog===i?s.sniffApproach:null;
+      const a=Math.atan2(dz-prev[2],dx-prev[0])||heading;
+      let focus=dogAttention(i,dogPositions,lookTime);
+      if(greet){
+        const [gx,,gz]=transform.worldToScene(greet.x,0,greet.z,cx,cy);
+        focus=[gx+cx,y,gz+cy];
+      }
+      if(approach?.weight>.5)focus=approach.point;
+      rig.root.position.set(dx-cx,dy,dz-cy);
+      const viewTarget=focus?new T.Vector3(focus[0]-cx,focus[1]+30,focus[2]-cy):undefined;
+      rig.update(dt,{heading:sniffing&&approach?Math.atan2(approach.point[2]-dz,approach.point[0]-dx):
+        insideCabin?Math.PI:Number.isFinite(a)?a:heading,viewTarget,
+        state:free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':!s.moving||insideCabin?'stand':'walk',
+        speed:56,phase:s.walkDistance*Math.PI*2/35});
+      tips.push(worldDogTip(T,rig.root));
+    });
+    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,
+      walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt,
+      dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
+    avatar.root.position.y=y;
     avatar.root.updateMatrixWorld(true);
     const palms=[];
     avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
     const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,y+100,pz-Math.cos(heading)*k*22));
     leashes.update({hands,tips,amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
-    const mobility=world.world.context.mobility??={time:0};
     mobility.crossing=s.crossing;
     mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
       const [a,,b]=transform.sceneToWorld(p[0]-cx,p[1],p[2]-cy,cx,cy);return [a,b];
@@ -372,8 +431,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const partyPositions=[s.position,...dogPositions];
     const proximity=(tx,ty,tz,r)=>Math.max(...partyPositions.map(([a,b,c])=>smooth(Math.hypot(a-tx,b-ty,c-tz),r)));
     entry?.(entryDoorAmount({...s,entryDoors:entryDoorIntervals(journey.segments)}));
-    core?.userData.setLobbyOpen(proximity(1100,-1020,-340,180));
-    const gateDistance=Math.min(...partyPositions.map(([a,b,c])=>Math.hypot(a,b+1065,c+1065)));
+    const e=CORE.entrance;
+    core?.userData.setLobbyOpen(proximity((e.doorX0+e.doorX1)/2,CORE.floorHeights[0],e.north,180));
+    const gateDistance=Math.min(...partyPositions.map(([a,b,c])=>Math.hypot(a-CORE_WAYPOINTS.frontGate[0],
+      b-CORE_WAYPOINTS.frontGate[1],c-CORE_WAYPOINTS.frontGate[2])));
     officeGate(smooth(Math.max(0,gateDistance-200),350));
     const lift=journeyLiftState(journey.segments,s,departureFloor);
     if(s.type==='lift-open'&&lift.open>.98)parkedFloor=lift.floor;
@@ -387,6 +448,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null);
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions);
+    if(mode.value==='follow')view=touch.apply(view,performance.now());
     const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView});
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
@@ -399,15 +461,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       occlusion.update(camera,targets,homePerformance.furnitureMeshes,performance.now());
     }else occlusion.reset();
     slider.value=String(1000*s.time/s.total);label.textContent=s.label;
-    complete.hidden=s.time<s.total;
+    complete.hidden=!s.finished;
     if(!complete.hidden){
-      const metres=journey.segments.filter(seg=>seg.type!=='lift').reduce((n,seg)=>n+seg.length,0)/100;
+      const metres=journey.metres;
       if(wasPlaying&&!recorded){
         recorded=true;
-        history.add({date:new Date().toISOString(),route:route.name,access:access.value,metres,seconds:s.total});
+        history.add({date:new Date().toISOString(),route:route.name,access:access.value,metres,seconds:journey.elapsed});
         renderHistory();
       }
-      complete.querySelector('p').textContent='總距離 '+(metres/1000).toFixed(2)+' 公里・旅程時間 '+formatJourneyDuration(s.total);
+      complete.querySelector('p').textContent='總距離 '+(metres/1000).toFixed(2)+' 公里・旅程時間 '+formatJourneyDuration(journey.elapsed);
     }
     if(!s.playing)pause.textContent='繼續';
   }};

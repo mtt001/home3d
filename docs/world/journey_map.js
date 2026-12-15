@@ -8,7 +8,19 @@ export function mapProjection(points,width,height,pad=12){
   const scale=Math.min((width-2*pad)/Math.max(1,x1-x0),(height-2*pad)/Math.max(1,z1-z0));
   return ([x,z])=>[width/2+(x-(x0+x1)/2)*scale,height/2+(z-(z0+z1)/2)*scale];
 }
-export function createJourneyMap({model,cx,cy}){
+export function pickMapRoute(points,project,pixel,tolerance=24){
+  let best=null;
+  const projected=points.map(project);
+  for(let i=1;i<points.length;i++){
+    const a=projected[i-1],b=projected[i],dx=b[0]-a[0],dy=b[1]-a[1];
+    const t=Math.max(0,Math.min(1,((pixel[0]-a[0])*dx+(pixel[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
+    const d=Math.hypot(pixel[0]-a[0]-t*dx,pixel[1]-a[1]-t*dy);
+    if(d<=tolerance&&(!best||d<best.distance))best={distance:d,
+      point:points[i-1].map((v,k)=>v+(points[i][k]-v)*t)};
+  }
+  return best?.point??null;
+}
+export function createJourneyMap({model,cx,cy,onSeek=()=>{}}){
   const panel=document.createElement('aside');
   panel.className='journey-map';
   panel.style.cssText='position:fixed;right:12px;top:12px;z-index:44;background:#f5f5e9;color:#173c32;padding:6px;border-radius:10px;width:220px;pointer-events:none';
@@ -18,7 +30,13 @@ export function createJourneyMap({model,cx,cy}){
   const title=panel.querySelector('div'),canvas=panel.querySelector('canvas'),ctx=canvas.getContext('2d');
   const base=document.createElement('canvas');base.width=440;base.height=320;
   const bg=base.getContext('2d'),plan=buildCorePlan(model.buildingCore);
-  let key='',project;
+  let key='',project,currentRoute;
+  canvas.addEventListener('click',e=>{
+    if(key!=='outdoor'||!currentRoute)return;
+    const r=canvas.getBoundingClientRect();
+    const point=pickMapRoute(currentRoute.p,project,[(e.clientX-r.left)*440/r.width,(e.clientY-r.top)*320/r.height],48);
+    if(point)onSeek(point);
+  });
   function polygon(context,points,fill,stroke){
     if(!points.length)return;
     context.beginPath();points.map(project).forEach(([x,y],i)=>i?context.lineTo(x,y):context.moveTo(x,y));
@@ -28,6 +46,11 @@ export function createJourneyMap({model,cx,cy}){
   const rect=(a,b,c,d)=>[[a,c],[b,c],[b,d],[a,d]];
   function update(s,route,transform){
     const outdoor=s.type==='outdoor-route';
+    currentRoute=outdoor?route:null;
+    canvas.style.pointerEvents=outdoor?'auto':'none';
+    canvas.style.cursor=outdoor?'pointer':'default';
+    if(outdoor){canvas.setAttribute('aria-label','點選步道路段以跳轉');}
+    else canvas.removeAttribute('aria-label');
     const floor=CORE.floorHeights.reduce((best,y,i)=>Math.abs(y-s.position[1])<Math.abs(CORE.floorHeights[best]-s.position[1])?i:best,3);
     const next=outdoor?'outdoor':'floor'+floor;
     if(next!==key){
