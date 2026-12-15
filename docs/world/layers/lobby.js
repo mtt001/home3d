@@ -71,7 +71,7 @@ export function lobbyLayout(){
   box('metal',211,220,grade+105,grade+110,-811,-805);
   box('wood',160,209,grade+1,grade+94,-932,-852);
   box('stone',155,211,grade+94,grade+99,-935,-850);
-  box('screen',180,184,grade+99,grade+125,-920,-893);
+  box('screen',176,180,grade+99,grade+125,-872,-852); // monitor off to his side (z -872..-852) so he stays visible from the path
   box('fabric',70,110,grade+40,grade+48,-916,-874);
   box('fabric',66,74,grade+45,grade+81,-916,-874);
   box('metal',84,94,grade+1,grade+40,-901,-889);

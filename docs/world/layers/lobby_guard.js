@@ -35,7 +35,7 @@ export function createGuardBrain(){
     }
     let yawT=0,pitchT;
     const cycle=s.t%10;
-    if(cycle<7)pitchT=.3;                      // reading the monitor
+    if(cycle<7){pitchT=.3;yawT=-.35;}           // reading the monitor (off to the side, z -872..-852)
     else if(cycle<8.4){pitchT=-.05;yawT=.18;}  // glances up at the window
     else pitchT=.12;
     if(s.nod>=0){

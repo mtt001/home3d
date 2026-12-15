@@ -103,3 +103,30 @@ test('layer is registered after the lobby in world.js',async()=>{
   const src=readFileSync(new URL('./world.js',import.meta.url),'utf8');
   assert.ok(src.indexOf('lobbyLayer({scene')<src.indexOf('lobbyGuardLayer('));
 });
+
+test('line of sight from the path point nearest the window to the guard head is not blocked by the monitor',()=>{
+  const j=createJourney({route:{p:[[0,0],[10,0]],total:10},access:'lift',toScene:(x,y,z)=>[x,y,z],toWorld:p=>p,ground:()=>0});
+  const pts=[];
+  for(const s of j.segments)for(let i=0;i<s.points.length-1;i++){
+    const a=s.points[i],b=s.points[i+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/5));
+    for(let k=0;k<=n;k++)pts.push([a[0]+(b[0]-a[0])*k/n,a[2]+(b[2]-a[2])*k/n]);
+  }
+  const w=GUARD.window,sorted=pts.filter(p=>p[0]>220).sort((p,q)=>Math.hypot(p[0]-w[0],p[1]-w[1])-Math.hypot(q[0]-w[0],q[1]-w[1]));
+  const m=lobbyLayout().boxes.find(b=>b.finish==='screen'&&b.lo[0]>=170&&b.lo[0]<=190&&b.lo[2]<-840);
+  assert.ok(m,'monitor box found');
+  const blocked=(near,eyeH)=>{
+    const eye=[near[0],grade+eyeH,near[1]],head=[GUARD.hips[0],grade+GUARD.hips[1]+GUARD.neck+10,GUARD.hips[2]];
+    let t0=0,t1=1;
+    for(let a=0;a<3;a++){
+      const d=head[a]-eye[a];
+      if(Math.abs(d)<1e-9){if(eye[a]<m.lo[a]||eye[a]>m.hi[a])t0=2;continue;}
+      let u=(m.lo[a]-eye[a])/d,v=(m.hi[a]-eye[a])/d;if(u>v)[u,v]=[v,u];
+      t0=Math.max(t0,u);t1=Math.min(t1,v);
+    }
+    return t0<=t1;
+  };
+  const near=sorted[0];
+  for(const h of [115,130,160])assert.ok(!blocked(near,h),'monitor hides the head from '+near.map(Math.round)+' at eye '+h);
+  // and from every path point within 3 m of the window, at a low and a normal eye height
+  for(const p of sorted.filter(p=>Math.hypot(p[0]-w[0],p[1]-w[1])<300))for(const h of [125,160])assert.ok(!blocked(p,h),'blocked from '+p.map(Math.round)+' eye '+h);
+});
