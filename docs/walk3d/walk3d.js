@@ -142,7 +142,8 @@ class Batch{
     return obj;
   }
 }
-const streets=new Batch(),paths=new Batch(),details=new Batch(),surfaces=[];
+const streets=new Batch(),paths=new Batch(),surfaces=[];
+let details=new Batch();
 const up=([x,y,z],dy)=>[x,y+dy,z];
 function beam(a,b,width,height,color){
   const dx=b[0]-a[0],dz=b[2]-a[2],s=width/(2*Math.hypot(dx,dz)||1);
@@ -248,8 +249,20 @@ for(const [c,x,y,w,d] of [
 const facade=new T.CanvasTexture(cv);
 facade.colorSpace=T.SRGBColorSpace;
 facade.wrapS=facade.wrapT=T.RepeatWrapping;
-const walls=new Batch();
+// Building batches are constructed near the camera in small geographic sections.
+const buildingTiles=new Map(),builtTiles=new Map(),buildingColors=new Map(),tileSize=220;
 for(const b of W.buildings){
+  const [x,z]=b.p[0],tx=Math.floor(x/tileSize),tz=Math.floor(z/tileSize),key=tx+','+tz;
+  if(!buildingTiles.has(key))buildingTiles.set(key,{x:(tx+.5)*tileSize,z:(tz+.5)*tileSize,items:[]});
+  buildingTiles.get(key).items.push(b);
+  if(!['495675423','495675424'].includes(b.osm_id))
+    buildingColors.set(b,{tint:pick([0xd5d1c9,0xebdaca,0xc9caca,0xd9bba6,0xd8cec2]),
+      roof:pick([0x7c9290,0xaca9a1,0x9e705d,0x777d80])});
+}
+function buildBuildings(items){
+  const walls=new Batch(),savedDetails=details;
+  details=new Batch();
+  for(const b of items){
   if(['495675423','495675424'].includes(b.osm_id)){
     const x=b.p.reduce((s,p)=>s+p[0],0)/b.p.length;
     const z=b.p.reduce((s,p)=>s+p[1],0)/b.p.length;
@@ -264,8 +277,8 @@ for(const b of W.buildings){
     continue;
   }
   const home=b.osm_id==='480862188'; // nearest footprint to the anchor
-  const tint=home?0xffbe57:pick([0xd5d1c9,0xebdaca,0xc9caca,0xd9bba6,0xd8cec2]);
-  const roof=home?0xbf6734:pick([0x7c9290,0xaca9a1,0x9e705d,0x777d80]);
+  const tint=home?0xffbe57:buildingColors.get(b).tint;
+  const roof=home?0xbf6734:buildingColors.get(b).roof;
   const base=Math.min(b.b,...b.p.map(p=>ground(...p)))-.3;
   const top=Math.max(b.b,...b.p.map(p=>ground(...p)))+b.h;
   const levels=b.levels||Math.max(1,Math.round(b.h/3.1));
@@ -283,10 +296,30 @@ for(const b of W.buildings){
     if(inside(x,z,b.p))beam([x-1,top+1.5,z],[x+1,top+1.5,z],2.1,1.5,tint);
   }
   cap.dispose();
+  }
+  const objects=[];
+  if(walls.pos.length)objects.push(walls.finish({map:facade}));
+  if(details.pos.length)objects.push(details.finish());
+  details=savedDetails;
+  return objects;
 }
-walls.finish({map:facade});
 streetscape(W,scene,painted,ground,floorAt,beam,nearest);
 details.finish();
+function updateBuildings(camera,air){
+  let nearestKey=null,best=Infinity;
+  const radius=air?2800:950;
+  for(const [key,tile] of buildingTiles){
+    const d=Math.hypot(camera.position.x-tile.x,camera.position.z-tile.z);
+    if(builtTiles.has(key)&&d>radius+150){
+      for(const obj of builtTiles.get(key)){
+        scene.remove(obj);obj.geometry.dispose();obj.material.dispose();
+      }
+      builtTiles.delete(key);
+    }
+    if(d<radius&&!builtTiles.has(key)&&d<best){best=d;nearestKey=key;}
+  }
+  if(nearestKey!==null)builtTiles.set(nearestKey,buildBuildings(buildingTiles.get(nearestKey).items));
+}
 
 // Each tree is a single instance including trunk. Cull by geographic quadrant.
 function painted(g,color){
@@ -336,24 +369,19 @@ function label(txt,x,z,dy,route=-1){
   sp.position.set(x,floorAt(x,z)+dy,z);sp.renderOrder=5;
   scene.add(sp);labels.push({sp,route});
 }
-label('家',0,0,13);
+const outdoorRoute=core?outdoor.createOutdoorRoute(W):null;
+label('家',...(core?outdoorRoute.home:[0,0]),13);
 for(const p of W.poi)label(p.n,...p.p,10);
-const routes=W.routes.map((rt,id)=>{
-  const dist=[0],points=[];
+const routes=W.routes.map((original,id)=>{
+  const rt=core&&id===0?{...original,p:outdoorRoute.points,wps:outdoorRoute.wps}:original;
+  const dist=[0];
   let len=0,prev=0;
   for(let i=1;i<rt.p.length;i++){
     const [x,z]=rt.p[i-1],[X,Z]=rt.p[i],L=Math.hypot(X-x,Z-z);
-    for(let j=0,n=Math.ceil(L/.7);j<n;j++){
-      const a=x+(X-x)*j/n,b=z+(Z-z)*j/n;
-      points.push(a,floorAt(a,b)+.075,b);
-    }
     dist.push(len+=L);
   }
-  const [x,z]=rt.p.at(-1);
-  points.push(x,floorAt(x,z)+.075,z);
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
-  const line=new T.Line(geo,new T.LineBasicMaterial({color:rt.color}));
+  const line=new T.Group(),material=new T.LineBasicMaterial({color:rt.color});
+  const chunks=new Map(),chunkSize=250,count=Math.ceil(len/chunkSize);
   scene.add(line);
   const stops=rt.wps.map(([name,x,z])=>{
     const index=rt.p.findIndex(([a,b],i)=>i>=prev&&a===x&&b===z);
@@ -365,32 +393,47 @@ const routes=W.routes.map((rt,id)=>{
   stops.push({name:'家',d:len});
   function sample(d){
     d=clamp(d,0,len);
-    let i=1;
-    while(i<dist.length-1&&dist[i]<d)i++;
+    let i=1,hi=dist.length-1;
+    while(i<hi){
+      const mid=(i+hi)>>>1;
+      if(dist[mid]<d)i=mid+1;else hi=mid;
+    }
     const [x,z]=rt.p[i-1],[X,Z]=rt.p[i],u=(d-dist[i-1])/(dist[i]-dist[i-1]||1);
     return new V(x+(X-x)*u,0,z+(Z-z)*u);
   }
-  return {rt,len,stops,line,sample};
+  function remove(k){
+    const obj=chunks.get(k);
+    line.remove(obj);obj.geometry.dispose();chunks.delete(k);
+  }
+  function clearChunks(){for(const k of chunks.keys())remove(k);lastChunkKey='';}
+  let lastChunkKey='';
+  function updateChunks(d,air){
+    const current=Math.min(count-1,Math.floor(d/chunkSize));
+    const key=current+':'+air;
+    if(key===lastChunkKey)return;
+    for(const k of chunks.keys())if(!air&&Math.abs(k-current)>2)remove(k);
+    const missing=Array.from({length:count},(_,k)=>k)
+      .filter(k=>(air||Math.abs(k-current)<=2)&&!chunks.has(k))
+      .sort((a,b)=>Math.abs(a-current)-Math.abs(b-current));
+    if(!missing.length){lastChunkKey=key;return;}
+    // Build one short section per frame, including when switching to aerial view.
+    for(const k of missing.slice(0,1)){
+      const start=k*chunkSize,end=Math.min(len,start+chunkSize),n=Math.ceil((end-start)/.7);
+      const points=[];
+      for(let j=0;j<=n;j++){
+        const p=sample(start+(end-start)*j/n);
+        points.push(p.x,floorAt(p.x,p.z)+.075,p.z);
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+      const obj=new T.Line(geo,material);
+      line.add(obj);chunks.set(k,obj);
+    }
+  }
+  return {rt,len,stops,line,sample,updateChunks,clearChunks};
 });
 if(core){
-  const route=outdoor.createOutdoorRoute(W),vertices=[];
-  // The return follows the same path; draw its shared line only once.
-  for(let d=0;d<route.total/2;d+=1){
-    const [x,z]=route.sample(d);
-    vertices.push(x,floorAt(x,z)+.075,z);
-  }
-  const [x,z]=route.sample(route.total/2);
-  vertices.push(x,floorAt(x,z)+.075,z);
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-  const line=new T.Line(geometry,new T.LineBasicMaterial({color:0x156555}));
-  scene.add(line);
-  routes.push({
-    rt:{name:'金湖路・白鷺鷥山・大湖公園',color:'#156555',p:route.points},
-    len:route.total,stops:route.stops,line,
-    sample:d=>{const [a,b]=route.sample(d);return new V(a,0,b);}
-  });
-  outdoor.addOutdoorSigns(T,scene,route,floorAt);
+  outdoor.addOutdoorSigns(T,scene,outdoorRoute,floorAt);
 }
 
 // Rig boundary. Each factory returns a Y-up, -Z-forward group with pose(phase,sniff).
@@ -502,6 +545,7 @@ function select(i){
     b.setAttribute('aria-pressed',k===i);
   });
   routes.forEach((rt,k)=>rt.line.visible=k===i);
+  routes.forEach((rt,k)=>{if(k!==i)rt.clearChunks();});
   $('seek').style.accentColor=routes[i].rt.color;
   drawMap();
 }
@@ -518,7 +562,7 @@ $('spd').onclick=()=>{
   $('spd').textContent='速度 ×'+speed;
 };
 $('cam').onclick=()=>{
-  mode=(mode+1)%4;snap=true;
+  mode=(mode+1)%(core?2:4);snap=true;
   $('cam').textContent='視角：'+modes[mode];
   ctl.enabled=mode===0||mode===3;ctl.enablePan=mode===3;
   cam.near=mode===3?3:.1;
@@ -527,7 +571,7 @@ $('cam').onclick=()=>{
   scene.fog.far=mode===3?2550:780;
   cam.updateProjectionMatrix();
 };
-select(core?3:0);
+select(0);
 let manual=false,followRadius=6.3;
 const held=new Map();
 let travelSign=1,coreYaw=null,lastProgress=-Infinity;
@@ -567,7 +611,7 @@ if(params.has('photo')){
 if(!core&&params.has('route'))select(clamp(Number(params.get('route'))-1||0,0,routes.length-1)|0);
 if(params.has('stop'))seek(routes[R].stops[Number(params.get('stop'))-1]?.d||0);
 if(params.has('metres'))seek(clamp(Number(params.get('metres'))||0,0,routes[R].len));
-if(params.has('air'))for(let i=0;i<3;i++)$('cam').click();
+if(!core&&params.has('air'))for(let i=0;i<3;i++)$('cam').click();
 let frames=0,last=performance.now(),fps=0,maxCalls=0;
 const clock=new T.Clock();
 function loop(){
@@ -606,15 +650,14 @@ function loop(){
     dir.normalize();
   }
   p.y=floorAt(p.x,p.z);
-  if(core){
-    const now=performance.now();
-    if(now-lastProgress>=100){
-      lastProgress=now;
-      window.dispatchEvent(new CustomEvent('home3d-walk-progress',{detail:{
-        routeIndex:0,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
-      }}));
-    }
+  const nowProgress=performance.now();
+  if(nowProgress-lastProgress>=100){
+    lastProgress=nowProgress;
+    window.dispatchEvent(new CustomEvent('home3d-walk-progress',{detail:{
+      routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
+    }}));
   }
+  rt.updateChunks(done,mode===3);
   man.position.copy(p);man.rotation.y=Math.atan2(-dir.x,-dir.z);
   man.visible=mode!==1;man.userData.pose(moving?phase:0,0);
   dogs.forEach((dog,k)=>{
@@ -624,15 +667,16 @@ function loop(){
     dog.userData.distance=d;
     const tangent=rt.sample(d+.32).sub(rt.sample(d-.32)).normalize();
     if(!tangent.lengthSq())tangent.copy(dir);
+    else if(core&&travelSign<0)tangent.negate();
     const side=k ? .4:-.4;
     const q=rt.sample(d);
     if(d<0)q.addScaledVector(dir,d);
-    if(core&&d>rt.len)q.addScaledVector(dir,d-rt.len);
+    if(core&&d>rt.len)q.addScaledVector(dir,-(d-rt.len));
     q.x-=tangent.z*side;q.z+=tangent.x*side;
     dog.position.copy(q);
     dog.position.y=floorAt(dog.position.x,dog.position.z);
     dog.rotation.y=Math.atan2(-tangent.x,-tangent.z);
-    dog.visible=(mode!==2||k!==0)&&(!core||k===0);
+    dog.visible=mode!==2||k!==0;
     dog.userData.pose(moving?phase+k:0,pause?Math.sin(Math.PI*pause/2.4):0);
     updateLeash(leashes[k],man,dog,k);
     leashes[k].visible=dog.visible;
@@ -640,7 +684,6 @@ function loop(){
   [man,...dogs].forEach((actor,i)=>{
     shadows[i].position.copy(actor.position);shadows[i].position.y+=.034;
     shadows[i].rotation.y=actor.rotation.y;
-    shadows[i].visible=!core||i<2;
   });
   if(mode===0){
     const aim=p.clone().addScaledVector(dir,.4);aim.y+=.9;
@@ -676,6 +719,7 @@ function loop(){
   }
   snap=false;
   cam.updateMatrixWorld();
+  updateBuildings(cam,mode===3);
   const shown=[];
   for(const {sp,route} of labels){
     const d=sp.position.distanceTo(cam.position);

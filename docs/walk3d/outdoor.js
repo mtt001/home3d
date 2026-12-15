@@ -1,5 +1,7 @@
 // Local coordinates are metres east (x) and south (z) of the world origin.
 export const summit = {lat:25.07843, lon:121.60409, elevation:141.9};
+// The hike marker is the route's start and finish, in longitude/latitude order.
+export const home = [121.6040957,25.0740449];
 
 export function project(lat,lon,origin){
   return [(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),
@@ -18,24 +20,30 @@ function closestIndex(points,target){
 export function createOutdoorRoute(world){
   const source=world.routes[0].p;
   const peak=project(summit.lat,summit.lon,world.origin);
+  const start=project(home[1],home[0],world.origin);
   const bridge=world.roads.find(r=>r.n==='錦帶橋'&&r.br);
   if(!bridge)throw Error('找不到錦帶橋');
   const [peakIndex,peakGap]=closestIndex(source,peak);
   const ends=bridge.p.map(p=>closestIndex(source,p));
   const [endIndex,endGap]=ends.reduce((a,b)=>a[0]>b[0]?a:b);
   if(peakGap>10||endGap>5||peakIndex>=endIndex)throw Error('路徑 1 與山頂或橋梁不連續');
-  const outward=[world.home.slice(0,2),...source.slice(0,endIndex+1).map(p=>p.slice())];
-  outward[peakIndex+1]=peak;
-  const points=[...outward,...outward.slice(0,-1).reverse()];
+  const points=source.map(p=>p.slice());
+  points[0]=start.slice();points[points.length-1]=start.slice();
+  points[peakIndex]=peak.slice();
   const distances=[0];
   for(let i=1;i<points.length;i++)
     distances.push(distances[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
   const total=distances.at(-1);
-  const stops=[
-    {name:'白鷺鷥山頂',d:distances[peakIndex+1]},
-    {name:'大湖公園・錦帶橋',d:distances[outward.length-1]},
-    {name:'家',d:total}
-  ];
+  let previous=0;
+  const stops=[];
+  const wps=world.routes[0].wps.map(([name,x,z])=>{
+    const i=source.findIndex(([a,b],k)=>k>=previous&&a===x&&b===z);
+    if(i<0)throw Error('找不到路標 '+name);
+    previous=i+1;
+    stops.push({name,d:distances[i]});
+    return [name,...points[i]];
+  });
+  stops.push({name:'家',d:total});
   function sample(distance){
     const d=Math.max(0,Math.min(total,distance));
     let lo=1,hi=distances.length-1;
@@ -46,7 +54,7 @@ export function createOutdoorRoute(world){
     const a=points[lo-1],b=points[lo],t=(d-distances[lo-1])/(distances[lo]-distances[lo-1]||1);
     return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
   }
-  return {points,distances,total,stops,sample,peak,bridge:bridge.p};
+  return {points,distances,total,stops,wps,sample,peak,home:start,bridge:bridge.p};
 }
 
 export function approachAngle(current,target,dt){
