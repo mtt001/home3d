@@ -1,9 +1,10 @@
 import {streamRegions,streamedTile,disposeStreamedTile} from './stream.js';
-import {paintedGeometry,inPolygon,randomAt,homeEnvelope,polygonDistance,segmentDistance} from './vegetation.js';
+import {paintedGeometry,inPolygon,randomAt,polygonDistance,segmentDistance} from './vegetation.js';
 import {gridHeight} from '../../walk3d/terrain_minimap.js';
 import {streetTreeCandidates} from './streetscape.js';
 
 const resources=new WeakMap();
+const clearanceCache=new WeakMap();
 const palettes=[
   [0x507f42,0x67914a,0x416e40], // camphor and banyan
   [0x819b43,0x9ba849,0x709046], // golden rain and acacia
@@ -21,6 +22,61 @@ export function treeForm(data,x,z,type){
   if(green?.k==='park'||green?.k==='grass')return v<.35?2:0;
   if(type===4||type===5)return type-4;
   return 0;
+}
+
+// Geometry bounds in metres before instance scaling. Include the far LOD's
+// 3 m crown and the widest branch/crown in each near form.
+const ICO=0.8506507873535156;
+const FAR_HEIGHT=5.8+3.3*ICO;
+export const treeDimensions=[
+  {height:6.4+1.5*ICO,radius:4.6},{height:6.4+1.5*ICO,radius:3.9},
+  {height:5.7+1.25*ICO,radius:3.75},{height:6.9+1.35*ICO,radius:2},
+  {height:6.45+.6*ICO,radius:4.5}
+];
+
+// site.js uses plan centimetres with 4C NW at (0,0). The envelope
+// includes the 4A/4B extensions, courtyard, and all three road lanes.
+export function protectedSiteBounds(data){
+  const cached=clearanceCache.get(data);
+  if(cached)return cached.site;
+  const footprint=data.buildings.find(b=>b.p?.[0]?.[0]===-4.8&&b.p?.[0]?.[1]===5.8)?.p;
+  if(!footprint)return null;
+  const xs=footprint.map(p=>p[0]),zs=footprint.map(p=>p[1]);
+  const ox=(Math.min(...xs)+Math.max(...xs))/2-10.21;
+  const oz=(Math.min(...zs)+Math.max(...zs))/2-7.55;
+  const site=[ox-8.94,oz-35.25,ox+25.46,oz+40.74];
+  const buildings=data.buildings.map(b=>({p:b.p,
+    box:b.p.reduce(([l,t,r,d],[x,z])=>[Math.min(l,x),Math.min(t,z),Math.max(r,x),Math.max(d,z)],
+      [Infinity,Infinity,-Infinity,-Infinity])}));
+  clearanceCache.set(data,{site,buildings});
+  return site;
+}
+
+export function treePlacement(data,point){
+  if(!Array.isArray(point))return null;
+  const [x,z,type,s]=point;
+  if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isInteger(type)||
+    type<0||type>5||!Number.isFinite(s)||s<=0)return null;
+  const form=treeForm(data,x,z,type),dim=treeDimensions[form];
+  const scaleXZ=Math.min(1.35,Math.max(.8,s));
+  const scaleY=Math.min(12/dim.height,Math.max(6/dim.height,
+    scaleXZ*(.9+randomAt(x,z,7)*.2)));
+  const radius=Math.max(dim.radius,3)*scaleXZ;
+  const site=protectedSiteBounds(data),clearance=radius+3;
+  if(site){
+    const dx=Math.max(site[0]-x,0,x-site[2]),dz=Math.max(site[1]-z,0,z-site[3]);
+    if(Math.hypot(dx,dz)<clearance)return null;
+  }
+  const p=[x,z];
+  const buildings=clearanceCache.get(data)?.buildings??data.buildings.map(b=>({p:b.p}));
+  if(buildings.some(b=>{
+    if(b.box){
+      const [l,t,r,d]=b.box;
+      if(x<l-clearance||x>r+clearance||z<t-clearance||z>d+clearance)return false;
+    }
+    return inPolygon(p,b.p)||polygonDistance(p,b.p)<clearance;
+  }))return null;
+  return {p:point,form,scaleXZ,scaleY,radius,height:dim.height*scaleY};
 }
 
 function treeGeometry(T,form){
@@ -91,27 +147,22 @@ function makeTrees(context,tile,points){
   const [l,t,right,bottom]=tile.bounds,cx=(l+right)/2,cz=(t+bottom)/2;
   const lod=new T.LOD();lod.position.set(cx,0,cz);
   const near=new T.Group(),far=new T.Group();
-  const home=homeEnvelope(context.data);
-  const valid=points.filter(([x,z,type,s])=>Number.isFinite(x)&&Number.isFinite(z)&&Number.isInteger(type)&&s>0&&
-      !(home&&x>=home[0]&&x<=home[2]&&z>=home[1]&&z<=home[3])&&
-      !context.data.buildings.some(b=>inPolygon([x,z],b.p)||polygonDistance([x,z],b.p)<2))
-    .map(p=>({p,form:treeForm(context.data,p[0],p[1],p[2])}));
+  const valid=points.map(p=>treePlacement(context.data,p)).filter(Boolean);
   if(!valid.length){releaseTrees(context,r);return null;}
-  function instances(geometry,items){
+  function instances(geometry,items,farLOD=false){
     if(!items.length)return null;
     const mesh=new T.InstancedMesh(geometry,r.material,items.length);
-    items.forEach(({p:[x,z,,s]},i)=>{
-      s=Math.min(1.35,Math.max(.8,s));
-      const seed=randomAt(x,z),height=s*(.9+randomAt(x,z,7)*.2);
+    items.forEach(({p:[x,z],form,scaleXZ,scaleY},i)=>{
+      const seed=randomAt(x,z);
       const m=new T.Matrix4().makeRotationY(seed*Math.PI*2)
-        .scale(new T.Vector3(s,height,s)).setPosition(x-cx,context.ground(x,z),z-cz);
+        .scale(new T.Vector3(scaleXZ,farLOD?scaleY*treeDimensions[form].height/FAR_HEIGHT:scaleY,scaleXZ)).setPosition(x-cx,context.ground(x,z),z-cz);
       mesh.setMatrixAt(i,m);
       mesh.setColorAt(i,new T.Color().setScalar(.78+randomAt(x,z,9)*.28));
     });
     mesh.computeBoundingSphere();return mesh;
   }
   r.forms.forEach((g,i)=>{const mesh=instances(g,valid.filter(v=>v.form===i));if(mesh)near.add(mesh);});
-  far.add(instances(r.far,valid));
+  far.add(instances(r.far,valid,true));
   lod.addLevel(near,0);lod.addLevel(far,180*(context.sceneUnitsPerMeter??100),.1);
   function sync(){for(const {object} of lod.levels)object.traverse(m=>{if(m.isMesh)m.visible=object.visible;});}
   const update=lod.update;
@@ -119,7 +170,7 @@ function makeTrees(context,tile,points){
   far.visible=false;sync();lod.userData.treeResources=r;return lod;
 }
 export function roadsideTrees(data){
-  const home=homeEnvelope(data);
+  const home=protectedSiteBounds(data);
   if(!home)return [];
   const footprint=data.buildings.find(b=>b.p?.[0]?.[0]===-4.8&&b.p?.[0]?.[1]===5.8).p;
   const xs=footprint.map(p=>p[0]),zs=footprint.map(p=>p[1]);
@@ -144,7 +195,8 @@ export function roadsideTrees(data){
         const offset=side*(road.w/2+4.5);
         const p=[a[0]+dx*d/len-dz/len*offset,a[1]+dz*d/len+dx/len*offset];
         if(Math.hypot(p[0]-anchor[0],p[1]-anchor[1])>140||!clear(p))continue;
-        out.push([p[0],p[1],randomAt(...p,8)<.5?4:5,.95+randomAt(...p,9)*.3]);
+        const tree=[p[0],p[1],randomAt(...p,8)<.5?4:5,.95+randomAt(...p,9)*.3];
+        if(treePlacement(data,tree))out.push(tree);
       }
     }
   }
