@@ -655,3 +655,52 @@ export function parkObstacles(data){
   const radius={bench:.8,bin:.3,sign:.3};
   return parkFeatures(data).filter(f=>radius[f.kind]).map(f=>({x:f.p[0],z:f.p[1],r:radius[f.kind],kind:f.kind}));
 }
+
+// Read-only footprints (world metres) of park structures parkObstacles leaves out: bridge handrail,
+// lake railings, pavilion posts and benches, gate piers, willow trunks, rest-deck posts and rails,
+// stone steps, sign posts and the dusk path-lamp posts. Same placement as the builders above.
+export function parkExtraObstacles(data,features=parkFeatures(data)){
+  const out=[],add=(x,z,r,kind)=>out.push({x,z,r,kind});
+  const chain=(a,b,r,kind,step=.45)=>{
+    const n=Math.max(1,Math.ceil(hypot(a,b)/step));
+    for(let i=0;i<=n;i++)add(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n,r,kind);
+  };
+  for(const f of features){
+    const [x,z]=f.p,F=frame(x,z,f.angle??0),at=(a,b)=>{const q=F(a,0,b);return [q[0],q[2]];};
+    switch(f.kind){
+      case 'bridge':{
+        const [a,c]=f.ends,dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz)||1;
+        for(const side of [-1,1]){
+          const s=side*1.39,p=t=>[a[0]+dx*t-dz/len*s,a[1]+dz*t+dx/len*s];
+          chain(p(0),p(1),.07,'bridge_rail');
+        }
+        break;}
+      case 'rail':
+        chain(f.ends[0],f.ends[1],.07,'lake_rail');
+        for(const v of f.ends)add(v[0],v[1],.13,'lake_rail_post');
+        break;
+      case 'pavilion':{
+        const G=frame(x,z,.12),g=(u,v)=>{const q=G(u,0,v);return [q[0],q[2]];};
+        for(const u of [-1.95,1.95])for(const v of [-1.95,1.95])add(...g(u,v),.25,'pavilion_post');
+        for(const u of [-1.8,1.8])for(const v of [-1.5,-.75,0,.75,1.5])add(...g(u,v),.27,'pavilion_bench');
+        break;}
+      case 'willow':add(x,z,.4,'willow');break;
+      case 'gate':for(const a of [-2.05,2.05])add(...at(a,0),.45,'gate_pier');break;
+      case 'rest':
+        for(const a of [-1.7,1.7])for(const c of [-1.7,1.7])add(x+a,z+c,.14,'rest_post');
+        for(const a of [-1.65,1.65])chain([x+a,z-1.6],[x+a,z+1.6],.07,'rest_rail');
+        for(const a of [-.8,0,.8])add(x+a,z-1.2,.3,'rest_bench');
+        break;
+      case 'stone':{
+        const [a,c]=f.ends,len=hypot(a,c),n=Math.ceil(len/.65),angle=Math.atan2(c[0]-a[0],c[1]-a[1]);
+        for(let i=0;i<n;i++){
+          const p=lerp(a,c,(i+.5)/n),H=frame(...p,angle);
+          for(const side of [-1,1]){const q=H(side*(f.width??1.2),0,0);add(q[0],q[2],.2,'stone_step');}
+        }
+        break;}
+      case 'sign':for(const a of [-.8,-.4,0,.4,.8])add(...at(a,0),.2,'sign_board');break;
+    }
+  }
+  for(const [x,z] of parkLampSpots(features))add(x,z,.1,'park_lamp');
+  return out;
+}

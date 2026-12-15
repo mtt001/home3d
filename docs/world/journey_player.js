@@ -20,7 +20,7 @@ import {createJourneyAudio} from './journey_audio.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery} from './journey_preferences.js';
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
-import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot} from './journey_avoid.js';
+import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,extraObstacles} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
@@ -291,7 +291,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         const [{streetObstacles},{treeObstacles},{parkObstacles}]=await Promise.all([
           import('./layers/streetscape.js'),import('./layers/trees.js'),import('./layers/park.js')]);
         avoidList=[...streetObstacles(sourceWorld,w.context.transform.anchor),
-          ...treeObstacles(sourceWorld),...parkObstacles(sourceWorld)];
+          ...treeObstacles(sourceWorld),...parkObstacles(sourceWorld),...Object.values(await extraObstacles(sourceWorld,w.context)).flat()];
       }
       const near=obstaclesNearPath(avoidList,route.p,10);
       avoid=createJourneyAvoid(near);avoidStats={frames:0,total:0,max:0,props:near.length};

@@ -151,3 +151,9 @@ export function groundCoverMeshes(T,ground,items){
   };
   return group;
 }
+
+// Read-only footprints (world metres) of the shrubs and grass clumps from groundCover; same
+// placement and scale as groundCoverMeshes, nothing is generated here.
+export function vegetationObstacles(data,items=groundCover(data)){
+  return items.map(({p,kind,seed})=>({x:p[0],z:p[1],r:(kind==='shrub'?.55:.22)*(.75+seed*.65),kind:'veg_'+kind}));
+}

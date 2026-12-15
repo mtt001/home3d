@@ -1,8 +1,31 @@
 // Cheap obstacle avoidance for the outdoor walk. All units are world metres.
 // A hashed grid indexes static props; the owner slides sideways around them
 // and each dog keeps its side by moving ahead or behind the owner instead.
-export const OWNER_R=.3,DOG_R=.25,MARGIN=.08,OWNER_LIMIT=1.5,DOG_GAP=.5,DOG_OWNER_GAP=.5;
+export const OWNER_R=.3,DOG_R=.25,MARGIN=.08,OWNER_LIMIT=1.5,DOG_GAP=.6,DOG_OWNER_GAP=.5,DOG_HARD=DOG_R;
 const TRAIL=1.4;
+// Props a leash must not run through: trunks, poles, posts and signposts (not low furniture, lane edges or grass).
+const POLE=/tree|lamp|sign|post|pier|pillar|mirror|willow|acacia|bamboo|pole|hydrant|telephone|bus_stop|shelter|charging|locker/;
+const poleKinds=new Map();
+export const isLeashBlocker=o=>{
+  if(o.r>.6)return false;
+  let v=poleKinds.get(o.kind);
+  if(v===undefined)poleKinds.set(o.kind,v=POLE.test(o.kind??''));
+  return v;
+};
+
+// Read-only extra footprints from the landmark, park, lane and vegetation layers (world metres), merged
+// with the street/tree/park lists by the journey player. `context` is the world context (data, sidewalkPath).
+export async function extraObstacles(data,context={data}){
+  const [land,lane,veg,park]=await Promise.all([import('./layers/landmarks.js'),import('./layers/lanes.js'),
+    import('./layers/vegetation.js'),import('./layers/park.js')]);
+  const d=context.data??data,features=park.parkFeatures(d);
+  return {
+    park:park.parkExtraObstacles(d,features),
+    landmarks:land.landmarkObstacles(d),
+    lanes:lane.laneObstacles(lane.laneNetwork(d),lane.routeSegments({...context,data:d})),
+    vegetation:veg.vegetationObstacles(d)
+  };
+}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 export function createObstacleIndex(list,cell=4){
@@ -74,11 +97,21 @@ const CANDIDATES=[0,-.5,.5,-1,1,-1.5,1.5].flatMap(shift=>[1,.6,.3,0,1.4,1.8].map
 
 export function createJourneyAvoid(list,{cell=4}={}){
   const index=createObstacleIndex(list,cell);
-  const dogs=[{shift:0,scale:1,pick:null},{shift:0,scale:1,pick:null}];
-  let last=null,lateralState=0;
-  function blocked(index,qx,qz,ox,oz,other,near=true){
+  // Per-frame working set: the props within 8 m of the owner, gathered once and refreshed every metre of walking,
+  // so the many small lookups below scan a short array instead of re-hashing grid cells.
+  let cur=index,vx=NaN,vz=NaN;
+  const view={items:[],each(x,z,reach,visit){
+    for(const o of this.items)if(Math.abs(o.x-x)<=reach&&Math.abs(o.z-z)<=reach)visit(o);
+  }};
+  function refresh(x,z){
+    if(Math.hypot(x-vx,z-vz)<1)return;
+    vx=x;vz=z;view.items=[];index.each(x,z,8,o=>{if(Math.abs(o.x-x)<=8&&Math.abs(o.z-z)<=8)view.items.push(o);});
+  }
+  const dogs=[{shift:0,scale:1,pick:null,off:[0,0],hold:0},{shift:0,scale:1,pick:null,off:[0,0],hold:0}];
+  let last=null,lateralState=0,sepState=0;
+  function blocked(cur,qx,qz,ox,oz,other,near=true){
     let bad=false;
-    index.each(qx,qz,3,o=>{
+    cur.each(qx,qz,3,o=>{
       if(bad)return;
       if(Math.hypot(o.x-qx,o.z-qz)<o.r+DOG_R+MARGIN)bad=true;
       else if(segmentDistance(o.x,o.z,ox,oz,qx,qz)<o.r+.06&&Math.hypot(o.x-ox,o.z-oz)>o.r+.1)bad=true;
@@ -91,7 +124,7 @@ export function createJourneyAvoid(list,{cell=4}={}){
   function pushOut(p,radius){
     for(let k=0;k<3;k++){
       let moved=false;
-      index.each(p[0],p[1],radius+2,o=>{
+      cur.each(p[0],p[1],radius+2,o=>{
         const dx=p[0]-o.x,dz=p[1]-o.z,d=Math.hypot(dx,dz),min=o.r+radius;
         if(d<min){
           const u=d>1e-6?[dx/d,dz/d]:[1,0];
@@ -107,15 +140,46 @@ export function createJourneyAvoid(list,{cell=4}={}){
     const u=d>1e-6?[dx/d,dz/d]:[0,1],push=(gap-d)/2;
     a[0]-=u[0]*push;a[1]-=u[1]*push;b[0]+=u[0]*push;b[1]+=u[1]*push;
   }
+  // Leash side: if the leash from the owner to a dog would run through a pole, trunk or signpost, the dog
+  // moves to the owner's side of it. The move is a blend (fast in, slow out), never a snap.
+  function leashHit(o,q){
+    let hit=null;
+    cur.each((o[0]+q[0])/2,(o[1]+q[1])/2,1.8,ob=>{
+      if(!isLeashBlocker(ob))return;
+      const d=segmentDistance(ob.x,ob.z,o[0],o[1],q[0],q[1]);
+      if(d<ob.r+.03&&Math.hypot(ob.x-o[0],ob.z-o[1])>ob.r+.1&&(!hit||d<hit.d))hit={ob,d};
+    });
+    return hit;
+  }
+  function leashFix(o,q,st,dt,jump){
+    if(jump)st.off=[0,0];
+    const raw=[q[0],q[1]],cur=[raw[0]+st.off[0],raw[1]+st.off[1]],hit=leashHit(o,cur);
+    let want=[0,0];
+    if(hit){
+      const {ob}=hit,wx=o[0]-ob.x,wz=o[1]-ob.z,wl=Math.hypot(wx,wz)||1,ux=wx/wl,uz=wz/wl,tx=-uz,tz=ux;
+      const rx=raw[0]-ob.x,rz=raw[1]-ob.z,al=rx*ux+rz*uz,be=rx*tx+rz*tz,R=ob.r+DOG_R+.06;
+      // Nearest spot on the owner's side of the pole, clear of its trunk.
+      const a2=Math.max(Math.abs(al),.15),b2=(be<0?-1:1)*Math.max(Math.abs(be),R);
+      want=[ob.x+ux*a2+tx*b2-raw[0],ob.z+uz*a2+tz*b2-raw[1]];
+    }else if(Math.hypot(st.off[0],st.off[1])>1e-4){
+      // Release only once the dog's own spot no longer needs it: keep the offset while its raw spot is still hit.
+      if(leashHit(o,raw))want=st.off;
+    }
+    // Move the applied offset toward the wanted one at a trot (fast in, slower out), never a jump.
+    const dx=want[0]-st.off[0],dz=want[1]-st.off[1],d=Math.hypot(dx,dz),step=Math.max(0,dt)*(hit?6:2.5);
+    if(d>step){st.off=[st.off[0]+dx/d*step,st.off[1]+dz/d*step];}else st.off=[want[0],want[1]];
+    q[0]=raw[0]+st.off[0];q[1]=raw[1]+st.off[1];
+  }
   // owner/dogs are [x,z]; dir is the path direction; dt is simulated seconds.
   function step({dt=1/60,owner,dir,dogs:bases}){
-    const len=Math.hypot(dir[0],dir[1])||1,fx=dir[0]/len,fz=dir[1]/len,nx=-fz,nz=fx;
     const jump=last&&Math.hypot(owner[0]-last[0],owner[1]-last[1])>3;
+    refresh(owner[0],owner[1]);cur=view;
     const last2=last;last=owner;
-    if(jump)lateralState=0;
-    const target=ownerOffset(index,owner[0],owner[1],fx,fz,lateralState);
-    // Move at most 2.5 m sideways per metre walked: eased, never a jump.
     const walked=last2?Math.hypot(owner[0]-last2[0],owner[1]-last2[1]):0;
+    const len=Math.hypot(dir[0],dir[1])||1,fx=dir[0]/len,fz=dir[1]/len,nx=-fz,nz=fx;
+    if(jump)lateralState=0;
+    const target=ownerOffset(cur,owner[0],owner[1],fx,fz,lateralState);
+    // Move at most 2.5 m sideways per metre walked: eased, never a jump.
     lateralState+=clamp(target-lateralState,-2.5*walked-.002,2.5*walked+.002);
     const lateral=lateralState;
     const o=[owner[0]+nx*lateral,owner[1]+nz*lateral];
@@ -130,18 +194,21 @@ export function createJourneyAvoid(list,{cell=4}={}){
       const free=c=>{
         const q=at(c[0],c[1]);
         // Look ahead so the dog starts moving before the prop reaches it.
-        return !blocked(index,q[0],q[1],o[0],o[1],taken)&&!blocked(index,q[0]+fx*.55,q[1]+fz*.55,o[0],o[1],null,false)&&
-          !blocked(index,q[0]+fx*1.1,q[1]+fz*1.1,o[0],o[1],null,false);
+        return !blocked(cur,q[0],q[1],o[0],o[1],taken)&&!blocked(cur,q[0]+fx*.55,q[1]+fz*.55,o[0],o[1],null,false)&&
+          !blocked(cur,q[0]+fx*1.1,q[1]+fz*1.1,o[0],o[1],null,false);
       };
       // Stay on the current choice while it is free, so dogs do not dither.
       let pick=free(CANDIDATES[0])?CANDIDATES[0]:st.pick&&free(st.pick)?st.pick:null;
+      // When nothing was free a moment ago, keep that fallback for 3 frames instead of rescanning every spot.
+      if(!pick&&st.hold>0&&st.pick&&!jump){st.hold--;pick=st.pick;}
       if(!pick)for(const c of CANDIDATES)if(free(c)){pick=c;break;}
       if(!pick){
+        st.hold=3;
         // Nothing is free: take the candidate with the most clearance.
         let best=-Infinity;
         for(const c of CANDIDATES){
           const q=at(c[0],c[1]);let m=Infinity;
-          index.each(q[0],q[1],3,ob=>{m=Math.min(m,Math.hypot(ob.x-q[0],ob.z-q[1])-ob.r);});
+          cur.each(q[0],q[1],3,ob=>{m=Math.min(m,Math.hypot(ob.x-q[0],ob.z-q[1])-ob.r);});
           if(m>best){best=m;pick=c;}
         }
       }
@@ -156,18 +223,36 @@ export function createJourneyAvoid(list,{cell=4}={}){
       taken=at(pick[0],pick[1]);
       out.push(at(st.shift,st.scale));
     });
+    out.forEach((q,i)=>leashFix(o,q,dogs[i],dt,jump));
     for(const q of out)pushOut(q,DOG_R+MARGIN/2);
-    for(let k=0;k<5;k++){
+    if(out.length===2){
+      // Hairpins: the dogs are eased apart before they get closer than DOG_GAP and eased back together after.
+      const dx=out[1][0]-out[0][0],dz=out[1][1]-out[0][1],d=Math.hypot(dx,dz),need=Math.max(0,DOG_GAP-d);
+      if(jump)sepState=0;
+      sepState=need>sepState?need:sepState+(need-sepState)*(1-Math.exp(-Math.max(0,dt)*6));
+      if(sepState>1e-4){
+        const u=d>1e-6?[dx/d,dz/d]:[nx,nz];
+        for(const [q,k] of [[out[0],-1],[out[1],1]]){q[0]+=u[0]*k*sepState/2;q[1]+=u[1]*k*sepState/2;}
+      }
+    }
+    // Hard constraints last: spacing between the dogs and from the owner wins over the soft prop margin.
+    for(let k=0;k<6;k++){
       if(out.length===2)separate(out[0],out[1],DOG_GAP);
       for(const q of out){
         const dx=q[0]-o[0],dz=q[1]-o[1],d=Math.hypot(dx,dz);
         if(d<DOG_OWNER_GAP){const u=d>1e-6?[dx/d,dz/d]:[nx,nz];q[0]=o[0]+u[0]*DOG_OWNER_GAP;q[1]=o[1]+u[1]*DOG_OWNER_GAP;}
-        pushOut(q,DOG_R+MARGIN/2);
+        pushOut(q,k<3?DOG_R+MARGIN/2:DOG_HARD);
       }
+    }
+    // Spacing has the last word (a dog at worst brushes a thin prop rather than crowd the owner).
+    if(out.length===2)separate(out[0],out[1],DOG_GAP);
+    for(const q of out){
+      const dx=q[0]-o[0],dz=q[1]-o[1],d=Math.hypot(dx,dz);
+      if(d<DOG_OWNER_GAP){const u=d>1e-6?[dx/d,dz/d]:[nx,nz];q[0]=o[0]+u[0]*DOG_OWNER_GAP;q[1]=o[1]+u[1]*DOG_OWNER_GAP;}
     }
     return {owner:o,dogs:out,lateral};
   }
-  return {index,step,reset(){last=null;lateralState=0;for(const d of dogs){d.shift=0;d.scale=1;d.pick=null;}}};
+  return {index,step,reset(){vx=NaN;last=null;lateralState=0;sepState=0;for(const d of dogs){d.shift=0;d.scale=1;d.pick=null;d.off=[0,0];d.hold=0;}}};
 }
 
 // Debug overlay: one LineSegments object of obstacle circles (and three marker rings).

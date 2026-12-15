@@ -583,3 +583,35 @@ export function landmarksLayer(context){
     }
   };
 }
+
+// Read-only footprints (world metres, {x,z,r,kind}) of landmark props that a walker cannot pass:
+// tree trunks, curb benches and planters, shopfront pillars and the lookout deck's posts and rails.
+// Same placement as the builders above; nothing is generated or moved here.
+export function landmarkObstacles(data,features=landmarkFeatures(data)){
+  const out=[],add=(x,z,r,kind)=>out.push({x,z,r,kind});
+  for(const f of features){
+    const [x,z]=f.p;
+    if(f.kind==='acacia')add(x,z,Math.max(.2,.26*f.scale),'acacia');
+    else if(f.kind==='bamboo')add(x,z,.4*f.scale,'bamboo');
+    else if(f.kind==='curb'){
+      const c=Math.cos(f.angle),s=Math.sin(f.angle),at=(u,v)=>[x+c*u+s*v,z-s*u+c*v];
+      const [r,vs]=f.style==='bench'?[.4,[-.7,0,.7]]:f.style==='treePlanter'?[.52,[-.66,0,.66]]:
+        f.style==='planter'?[.47,[-.55,0,.55]]:[.38,[-.3,.3]];
+      for(const v of vs)add(...at(0,v),r,'curb_'+f.style);
+    }else if(f.kind==='frontage'&&f.district===3&&f.depth>=1.2){
+      // Pillars at each bay's left edge and at the last bay's right edge (see frontage()).
+      const u=[(f.b[0]-f.a[0])/f.len,(f.b[1]-f.a[1])/f.len],count=Math.max(1,Math.round(f.len/4.4)),w=f.len/count;
+      const spot=s=>add(f.a[0]+u[0]*s+f.n[0]*(f.depth-.12),f.a[1]+u[1]*s+f.n[1]*(f.depth-.12),.3,'frontage_pillar');
+      for(let i=0;i<count;i++)spot(i*w+.08);
+      spot(f.len-.08);
+    }else if(f.kind==='lookout'){
+      const c=Math.cos(f.angle),s=Math.sin(f.angle),at=(u,v)=>[x+c*u+s*v,z-s*u+c*v];
+      for(const [u,v] of [[-2.7,-2],[2.7,-2],[2.7,2],[-2.7,2]])add(...at(u,v),.18,'lookout_post');
+      for(const [a,d] of [[[-2.65,2],[-2.65,-2]],[[-2.65,-2],[2.65,-2]],[[2.65,-2],[2.65,2]]]){
+        const n=Math.ceil(dist(a,d)/.5);
+        for(let i=0;i<=n;i++)add(...at(...mix(a,d,i/n)),.07,'lookout_rail');
+      }
+    }
+  }
+  return out;
+}

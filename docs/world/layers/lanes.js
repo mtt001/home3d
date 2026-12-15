@@ -231,6 +231,67 @@ export function laneMirrors(net,segs){
   return out;
 }
 
+// Potted plants against the lane edge for segment i, kept clear of the journey strip.
+export function lanePots(lane,i,types,segs){
+  const A=lane.pts[i],B=lane.pts[i+1],w=lane.w,mx=(A.x+B.x)/2,mz=(A.z+B.z)/2,out=[];
+  for(const side of [-1,1]){
+    const t=types[side][i];
+    if(t.type==='none'||t.gap<3.2||rnd(lane.h,i,side,20)>.05)continue;
+    const k=1+Math.floor(rnd(lane.h,i,side,21)*3),o=side*(w/2-.42);
+    for(let n=0;n<k;n++){
+      const u=(n-(k-1)/2)*.55,x=mx+A.nx*o+A.tx*u,z=mz+A.nz*o+A.tz*u;
+      if(!footprintClear(x,z,1,0,.28,.28,segs))continue;
+      out.push({x,z,n});
+    }
+  }
+  return out;
+}
+
+// Read-only footprints (world metres) of the lane props a walker cannot pass: scooters, pots, mirror poles
+// and the wall, hedge and rail edges. Same placement as laneTileContent; nothing is generated here.
+export function laneObstacles(net,segs,reach=12){
+  const out=[],add=(x,z,r,kind)=>out.push({x,z,r,kind});
+  // Only lane intervals within `reach` metres of a journey route matter; index the routes in coarse cells.
+  const cells=new Set(),cell=reach;
+  for(const [a,b] of segs){
+    const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(cell/2)));
+    for(let k=0;k<=n;k++)cells.add(Math.floor((a[0]+(b[0]-a[0])*k/n)/cell)+','+Math.floor((a[1]+(b[1]-a[1])*k/n)/cell));
+  }
+  const near=(x,z)=>{
+    const i=Math.floor(x/cell),j=Math.floor(z/cell);
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(cells.has((i+a)+','+(j+b)))return true;
+    return false;
+  };
+  const seen=new Set();
+  for(const tile of net.tiles)for(const {lane,i} of tile.items){
+    if(!near((lane.pts[i].x+lane.pts[i+1].x)/2,(lane.pts[i].z+lane.pts[i+1].z)/2))continue;
+    const types=sideTypes(net,lane),A=lane.pts[i],B=lane.pts[i+1],w=lane.w;
+    const len=Math.hypot(B.x-A.x,B.z-A.z);
+    for(const side of [-1,1]){
+      const t=types[side][i],o0=w/2;
+      if(t.type==='wall'||t.type==='hedge'||t.type==='rail'){
+        const [off,r,step]=t.type==='wall'?[o0+.175,.2,.5]:t.type==='hedge'?[o0+.35,.35,.7]:[o0+.12,.08,.7];
+        const n=Math.max(1,Math.ceil(len/step));
+        for(let k=0;k<n;k++){
+          const u=k/n;
+          const mA=A.m??1,mB=B.m??1,m=mA+(mB-mA)*u,q=side*off*m;
+          add(A.x+(B.x-A.x)*u+(A.nx+(B.nx-A.nx)*u)*q,A.z+(B.z-A.z)*u+(A.nz+(B.nz-A.nz)*u)*q,r,'lane_'+t.type);
+        }
+      }
+    }
+    for(const p of lanePots(lane,i,types,segs))add(p.x,p.z,.3,'lane_pot');
+    if(!seen.has(lane)){
+      seen.add(lane);
+      for(const sc of laneScooters(net,lane,segs)){
+        const c=Math.hypot(sc.tx,sc.tz)||1;
+        for(const u of [-.65,-.05,.55])add(sc.x+sc.tx/c*u,sc.z+sc.tz/c*u,.3,'lane_scooter');
+      }
+    }
+  }
+  for(const m of laneMirrors(net,segs))add(m.x,m.z,.1,'lane_mirror');
+  return out;
+}
+
 class Emit{
   constructor(){this.pos=[];this.col=[];}
   tri(a,b,c,col){for(const p of [a,b,c]){this.pos.push(p[0],p[1],p[2]);this.col.push(col[0],col[1],col[2]);}}
@@ -321,17 +382,10 @@ export function laneTileContent(net,ground,tile,segs){
       }
     }
     // Potted plants against the edge, kept clear of the journey strip.
-    for(const side of [-1,1]){
-      const t=types[side][i];
-      if(t.type==='none'||t.gap<3.2||rnd(lane.h,i,side,20)>.05)continue;
-      const k=1+Math.floor(rnd(lane.h,i,side,21)*3),o=side*(w/2-.42);
-      for(let n=0;n<k;n++){
-        const u=(n-(k-1)/2)*.55,x=mx+A.nx*o+A.tx*u,z=mz+A.nz*o+A.tz*u;
-        if(!footprintClear(x,z,1,0,.28,.28,segs))continue;
-        const y=ground(x,z)+lift;
-        prism(E,x,y,z,.17,.2,.34,COL.pot,shade(COL.pot,.6));
-        bipyramid(E,x,y+.3,z,.3+rnd(lane.h,i,n)*.12,.55,COL.leaf[(i+n)%3]);
-      }
+    for(const pot of lanePots(lane,i,types,segs)){
+      const {x,z,n}=pot,y=ground(x,z)+lift;
+      prism(E,x,y,z,.17,.2,.34,COL.pot,shade(COL.pot,.6));
+      bipyramid(E,x,y+.3,z,.3+rnd(lane.h,i,n)*.12,.55,COL.leaf[(i+n)%3]);
     }
   }
   // Convex mirrors (反射鏡) for the lane mouths whose pole lies in this tile.
