@@ -4,6 +4,8 @@ import {journeyCamera,inJourneyCabin} from './journey_view.js';
 import {journeyLiftState} from './journey_lift.js';
 import {createJourneyMap} from './journey_map.js';
 import {createJourneyShadows} from './journey_shadows.js';
+import {routeCrossings} from './journey_crossings.js';
+import {createJourneySignals} from './journey_signals.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
@@ -43,14 +45,16 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   });
   markers.visible=false;
   const map=createJourneyMap({model,cx,cy});
-  let data,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
+  let data,sourceWorld,signals,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   fetch('./walk3d/world.json').then(r=>r.json()).then(w=>{
+    sourceWorld=w;
     data=prepareJourneyRoutes(w);
     data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
     active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
+    signals?.dispose();signals=null;
     document.body.classList.remove('journey-active');
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
@@ -76,8 +80,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const w=world.world;if(!w)return;
     const tr=w.context.transform;transform=tr;
     route=withSidewalkPath(data[Number(routes.value)],Number(routes.value),w.context);
-    journey=createJourney({route,access:access.value,
+    journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
       ...journeyCoordinates(tr,cx,cy),ground:createJourneyGround(w.context.data,w.context.ground)});
+    signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     if(!party){
       party=new T.Group();scene.add(party);
       avatar=createAvatar({THREE:T,scene:party,M:model});avatar.load().catch(console.error);
@@ -107,6 +112,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     map.update(s,route,transform);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const px=x-cx,pz=z-cy;
+    signals?.update([px,y,pz],s.crossing);
     shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
       actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
     const firstPerson=mode.value==='first';

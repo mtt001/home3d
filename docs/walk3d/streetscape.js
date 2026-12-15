@@ -2,7 +2,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 // All parts in a prototype share one vertex-colour material. Local +Z faces the street.
-function prototype(kind,painted){
+export function streetPrototype(kind,painted){
   const parts=[];
   function put(g,color,x,y,z,angle=0){
     g.rotateZ(angle).translate(x,y,z);
@@ -215,7 +215,7 @@ export function streetscape(world,scene,painted,ground,floorAt,beam,nearest){
   }
   const mat=new T.MeshLambertMaterial({vertexColors:true});
   for(const [kind,list] of groups){
-    const geo=prototype(kind,painted);
+    const geo=streetPrototype(kind,painted);
     if(!geo)continue;
     const instances=new T.InstancedMesh(geo,mat,list.length);
     instances.name=kind;

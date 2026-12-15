@@ -1,9 +1,10 @@
 // Journey positions use plan centimetres indoors and world metres outdoors.
 // The adapter converts both to the home scene before actors are positioned.
 import {CORE,coreFlights} from '../building_core.js';
+import {crossingStops} from './journey_crossings.js';
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-export function createJourney({route,access='lift',toScene,toWorld,ground,handlers={}}){
+export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],handlers={}}){
   const segments=[];
   function path(type,points,duration){
     const lengths=[0];
@@ -60,7 +61,11 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
   }
   outdoorSegment.sniffs=sniffs;
   outdoorSegment.moveDuration=outdoorSegment.duration;
-  outdoorSegment.duration+=sniffs.length*1.6;
+  outdoorSegment.stops=[
+    ...sniffs.map(s=>({...s,kind:'sniff'})),
+    ...crossingStops(crossings,outdoorSegment).map(s=>({...s,kind:'crossing'}))
+  ].sort((a,b)=>a.distance-b.distance);
+  outdoorSegment.duration+=outdoorSegment.stops.reduce((n,s)=>n+s.duration,0);
   if(route.path3d)segments.at(-1).surfaceOffsets=[
     0,...route.path3d.map(([x,y,z])=>y-ground(x,z)),0
   ];
@@ -93,16 +98,26 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
   function sample(){
     const s=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
     const t=time>=total?1:Math.max(0,Math.min(1,(time-s.start)/s.duration));
-    let d=t*s.length,sniff=null;
-    if(s.sniffs){
+    let d=t*s.length,sniff=null,crossing=null;
+    if(s.stops){
       let elapsed=Math.max(0,time-s.start);
-      for(const stop of s.sniffs){
+      let waiting=null;
+      for(const stop of s.stops){
         const arrival=stop.distance/s.length*s.moveDuration;
         if(elapsed<arrival)break;
-        if(elapsed<arrival+stop.duration){sniff=stop;d=stop.distance;break;}
+        if(elapsed<arrival+stop.duration){
+          waiting=stop;d=stop.distance;
+          if(stop.kind==='sniff')sniff=stop;
+          else crossing={signal:stop.signal,green:elapsed-arrival>=stop.duration*.65,waiting:true};
+          break;
+        }
         elapsed-=stop.duration;
       }
-      if(!sniff)d=Math.min(s.length,elapsed/s.moveDuration*s.length);
+      if(!waiting)d=Math.min(s.length,elapsed/s.moveDuration*s.length);
+      if(!crossing){
+        const stop=s.stops.find(e=>e.kind==='crossing'&&d>=e.distance&&d<=e.end);
+        if(stop)crossing={signal:stop.signal,green:true,waiting:false};
+      }
     }
     let i=1;while(i<s.lengths.length-1&&s.lengths[i]<d)i++;
     const a=s.points[i-1],b=s.points[i],span=s.lengths[i]-s.lengths[i-1];
@@ -118,7 +133,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
         if(d){direction=d;break;}
       }
     }
-    const result={type:s.type,label:s.label,t,pathT:s.length?d/s.length:0,sniff,position,direction,time,total,playing,segment:segments.indexOf(s)};
+    const result={type:s.type,label:crossing?.waiting?'路口等燈':s.label,t,pathT:s.length?d/s.length:0,sniff,crossing,position,direction,time,total,playing,segment:segments.indexOf(s)};
     handlers[s.type]?.update?.(result);
     return result;
   }
