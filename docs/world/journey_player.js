@@ -210,7 +210,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const touch=installJourneyTouch(document.getElementById('view3d'),()=>active,()=>togglePlayback());
   function stopJourney(){
     touch.disable();
-    active=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
+    active=false;if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     occlusion.reset();setFloor4(false);homePerformance.setJourney('indoor');
     interior?.restore();interior=null;floor4=null;
@@ -321,7 +321,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
     core?.userData.setGateVisible(false);
-    controls.enabled=false;active=true;touch.enable();party.visible=true;hud.hidden=false;returnButton.hidden=false;transition=createJourneyTransition();seekView=false;
+    controls.enabled=false;active=true;if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;returnButton.hidden=false;transition=createJourneyTransition();seekView=false;
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
   };
   function togglePlayback(){

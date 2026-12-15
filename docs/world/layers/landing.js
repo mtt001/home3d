@@ -155,12 +155,24 @@ export function landingLayout(core, units) {
   return {boxes,entrances};
 }
 
-export function landingLayer({model,isTowerMode=()=>false}){
+// 4A/4B entrance leaves turn glass-like with 外牆透明 in the bird view. 4C's own
+// leaf (tower mode) stays solid. `glass` is read each frame by the door meshes.
+export const DOOR_GLASS_OPACITY=.25;
+const glassState=new WeakMap();
+export function applyDoorGlass(material,on){
+  const wanted=!!on;
+  if((glassState.get(material)??false)===wanted&&glassState.has(material))return;
+  glassState.set(material,wanted);
+  material.transparent=wanted;material.opacity=wanted?DOOR_GLASS_OPACITY:1;
+  material.depthWrite=!wanted;material.needsUpdate=true;
+}
+export function landingLayer({model,isTowerMode=()=>false,isDoorGlass=()=>false}){
   let units=null,loading=false,current=null;
   return {
     id:'home-landings',minDist:0,maxDist:35,
     region:({transform:t})=>{
       current?.userData.setTowerMode(isTowerMode());
+      if(current)for(const m of current.userData.doorMaterials)applyDoorGlass(m,isDoorGlass());
       const a=t.planToWorld(940,-50),b=t.planToWorld(1340,825);
       return [{key:'landings',bounds:[a[0],a[1],b[0],b[1]]}];
     },
@@ -183,6 +195,7 @@ export function landingLayer({model,isTowerMode=()=>false}){
         door:0x493128,wood:0x78513a,handle:0xc0a879,mat:0x62574a,wall:0xcdbba5,stone:0xe0cba7};
       const cube=new T.BoxGeometry(1,1,1),dummy=new T.Object3D();
       const tower=new T.Group();group.add(tower);
+      const doorMaterials=group.userData.doorMaterials=[];
       group.userData.setTowerMode=on=>{tower.visible=!!on;};
       group.userData.setTowerMode(isTowerMode());
       for(const mode of ['all','tower'])for(const [finish,color] of Object.entries(colors)){
@@ -198,6 +211,11 @@ export function landingLayer({model,isTowerMode=()=>false}){
           mesh.setMatrixAt(i,dummy.matrix);
         });
         mesh.instanceMatrix.needsUpdate=true;(mode==='tower'?tower:group).add(mesh);
+        if(mode==='all'&&(finish==='door'||finish==='wood')){
+          if(mesh.userData)mesh.userData.unitDoor=true;
+          doorMaterials.push(mat);
+          mesh.onBeforeRender=()=>applyDoorGlass(mat,isDoorGlass());
+        }
       }
       current=group;
       return group;

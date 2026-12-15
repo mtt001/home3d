@@ -14,6 +14,8 @@ const openings4C=[
 // Exterior limits from the 4A/4B outlines in floor4_units.json.
 const units4={westBay:[-75,861,1071],southBay:[82,244,1432],
   southB:1366,southA:1322,northA:[1339,1715,400,480]};
+// 4F finished floor is y = 0 and its ceiling 300 in plan cm.
+export const UPPER_Y=299;
 export function facadeLayout(model) {
   const boxes=[], windows=[];
   let windowMode=false,outerSkin=false,onlyTower=false;
@@ -207,13 +209,18 @@ export function buildFacade(T,model) {
   const group=new T.Group(),cube=new T.BoxGeometry(1,1,1),dummy=new T.Object3D();
   group.name='Home exterior';
   group.userData.windows=windows;
+  // Everything above the 4F ceiling lives in `upper`: the 4F section view hides it.
+  const upper=new T.Group();upper.name='Home exterior · above 4F';group.add(upper);
+  group.userData.upper=upper;
+  group.userData.setSectionMode=on=>{upper.visible=!on;};
   const towerWindows=new T.Group();group.add(towerWindows);
   group.userData.setTowerMode=on=>{towerWindows.visible=on;};
   group.userData.setTowerMode(false);
   const colors={tile:0xc1a7af,band:0x857d89,frame:0x746d78,rail:0x55545a,
     glass:0x81999e,stone:0xa69a90};
   for(const mode of ['all','tower'])for(const [finish,color] of Object.entries(colors)){
-    const parts=boxes.filter(b=>b.finish===finish&&b.mode===mode);
+    for(const high of [false,true]){
+    const parts=boxes.filter(b=>b.finish===finish&&b.mode===mode&&(b.lo[1]>=UPPER_Y)===high);
     if(!parts.length)continue;
     const material=new T.MeshLambertMaterial({color,...(finish==='glass'?
       {transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide}:{})});
@@ -239,7 +246,8 @@ export function buildFacade(T,model) {
       dummy.scale.set(...lo.map((v,k)=>hi[k]-v));dummy.updateMatrix();
       mesh.setMatrixAt(i,dummy.matrix);
     });
-    mesh.instanceMatrix.needsUpdate=true;(mode==='tower'?towerWindows:group).add(mesh);
+    mesh.instanceMatrix.needsUpdate=true;(high?upper:mode==='tower'?towerWindows:group).add(mesh);
+    }
   }
   const tankGeo=new T.CylinderGeometry(1,1,1,16);
   const tankMat=new T.MeshLambertMaterial({color:0xa9afb2});
@@ -248,7 +256,7 @@ export function buildFacade(T,model) {
     dummy.position.set(1455+i*160,1895,1090);dummy.scale.set(48,150,48);
     dummy.updateMatrix();tanks.setMatrixAt(i,dummy.matrix);
   }
-  tanks.instanceMatrix.needsUpdate=true;group.add(tanks);
+  tanks.instanceMatrix.needsUpdate=true;upper.add(tanks);
   // Bands and caps meet the tank shells and sit on the roof plinths.
   const bands=new T.InstancedMesh(tankGeo,tankMat,8);
   let index=0;
@@ -257,7 +265,7 @@ export function buildFacade(T,model) {
     dummy.position.set(1455+i*160,h,1090);dummy.scale.set(r,thickness,r);
     dummy.updateMatrix();bands.setMatrixAt(index++,dummy.matrix);
   }
-  bands.instanceMatrix.needsUpdate=true;group.add(bands);
+  bands.instanceMatrix.needsUpdate=true;upper.add(bands);
   return group;
 }
 

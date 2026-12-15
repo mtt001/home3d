@@ -120,7 +120,7 @@ export function disposeGeometry(obj) {
   obj.traverse(mesh=>{if(mesh.isMesh)mesh.geometry.dispose();});
 }
 
-export async function installWorld({THREE,scene,camera,controls,renderer,model,cx,cy,setHomeDetail=()=>{},onEnabledChange=()=>{},isTowerMode=()=>false}) {
+export async function installWorld({THREE,scene,camera,controls,renderer,model,cx,cy,setHomeDetail=()=>{},onEnabledChange=()=>{},isTowerMode=()=>false,isDoorGlass=()=>false}) {
   const button=document.createElement('button');
   button.type='button'; button.textContent='大環境'; button.setAttribute('aria-pressed','false');
   const towerButton=document.getElementById('btower');
@@ -176,7 +176,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     world.addLayer(skyLayer({scene,camera,cx,cy})).addLayer(terrainLayer()).addLayer(roadsLayer())
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
       .addLayer(homeShellLayer({isTowerMode})).addLayer((await import('./layers/shopfront.js')).shopfrontLayer()).addLayer(lobbyLayer({scene,cx,cy,isTowerMode}))
-      .addLayer(landingLayer({model,isTowerMode})).addLayer(courtyardLayer()).addLayer(gateLayer()).addLayer(streetscapeLayer(context,streetscape))
+      .addLayer(landingLayer({model,isTowerMode,isDoorGlass})).addLayer(courtyardLayer()).addLayer(gateLayer()).addLayer(streetscapeLayer(context,streetscape))
       .addLayer(parkLayer()).addLayer(landmarksLayer(context)).addLayer(trafficLayer()).addLayer(pedestriansLayer());
   }
   const pos=new THREE.Vector3();

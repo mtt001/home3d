@@ -2673,7 +2673,7 @@ document.addEventListener('pointerdown',()=>homePerformance.beginEdit(),true);
 document.addEventListener('keydown',()=>homePerformance.beginEdit(),true);
 const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy,
   setHomeDetail:near=>{lowerFloors.visible=near&&!homePerformance.outside;},
-  onEnabledChange:enabled=>homePerformance.setWorld(enabled),isTowerMode:()=>towerMode});
+  onEnabledChange:enabled=>homePerformance.setWorld(enabled),isTowerMode:()=>towerMode,isDoorGlass:()=>{try{return doorGlassOn();}catch{return false;}}});
 const {installJourney} = await import('./world/journey_player.js');
 const journeyPlayer = installJourney({THREE,scene,camera,controls,renderer,sun,daylight,setShadowsEnabled,homePerformance,world:homeWorld,model:M,cx,cy,labels,interiorView:()=> {
   const neighbor=neighborUnits.root,visible=neighbor.visible,facade=lowerFloors.children.filter(o=>o.isInstancedMesh);
@@ -2763,6 +2763,10 @@ for (const mesh of [...wallMeshes.filter(mesh => mesh.userData.exterior), ...ext
   const isolated = original.clone();
   mesh.material = isolated;
   exteriorWallMaterials.set(mesh, {original, isolated, castShadow:mesh.castShadow});
+}
+// 4A/4B front doors turn translucent with 外牆透明 in the bird view only.
+function doorGlassOn() {
+  return exteriorWallsTransparent && !globalThis.__fpvActive && !towerMode && !document.body.classList.contains('journey-active');
 }
 function setExteriorWallsTransparent(enabled) {
   exteriorWallsTransparent = enabled;

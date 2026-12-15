@@ -143,3 +143,16 @@ test('tower infill backs A/B and closes the perimeter without crossing the corri
   const corridor={lo:[960,0,520],hi:[1331,280,812.4]};
   assert.ok(walls.every(w=>!overlap(w,corridor)));
 });
+
+test('4A/4B door leaves turn translucent with 外牆透明 and never hold depth; 4C stays solid',async()=>{
+  const {applyDoorGlass,DOOR_GLASS_OPACITY}=await import('./layers/landing.js');
+  assert.ok(DOOR_GLASS_OPACITY>=.18&&DOOR_GLASS_OPACITY<=.32);
+  const m={transparent:false,opacity:1,depthWrite:true,needsUpdate:false};
+  applyDoorGlass(m,true);
+  assert.deepEqual([m.transparent,m.opacity,m.depthWrite],[true,DOOR_GLASS_OPACITY,false]);
+  applyDoorGlass(m,false);
+  assert.deepEqual([m.transparent,m.opacity,m.depthWrite],[false,1,true]);
+  // Only the 'all'-mode door and wood meshes are tagged; C's leaf is tower-only.
+  assert.ok(boxes.filter(b=>(b.finish==='door'||b.finish==='wood')&&b.mode==='tower').length>0);
+  assert.ok(boxes.filter(b=>(b.finish==='door'||b.finish==='wood')&&b.mode==='all').length>0);
+});
