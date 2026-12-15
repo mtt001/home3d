@@ -5,6 +5,42 @@ export function inJourneyCabin([x,y,z],type){
 }
 import {CORE,plan1FSolids} from '../building_core.js';
 import {COURT} from './layers/courtyard.js';
+import {stairwellEnclosure} from '../building_core_stairwell.js';
+
+// 4C interior walls, read-only from docs/model.json (the same data index.html builds its walls from).
+// Plan cm: model x -> plan x, model y -> plan z, floor of the 4F unit at y 0. Door and sliding-door
+// gaps are already gaps in the wall list; only their lintels are added.
+async function loadModel(){
+  try{
+    const url=new URL('../model.json',import.meta.url);
+    if(url.protocol==='file:'){const fs=await import('node:fs');return JSON.parse(fs.readFileSync(url,'utf8'));}
+    return await (await fetch(url)).json();
+  }catch(e){return null;}
+}
+const MODEL=await loadModel();
+export function home4CSolids(model=MODEL){
+  const out=[];
+  const box=(name,ax0,ax1,bx0,bx1,y0,y1,alongX)=>out.push(alongX?
+    {name,lo:[ax0,y0,bx0],hi:[ax1,y1,bx1]}:{name,lo:[bx0,y0,ax0],hi:[bx1,y1,ax1]});
+  for(const w of model?.walls??[]){
+    const h=w.h??model.wallHeight??280,r=w.t/2,alongX=w.y0===w.y1;
+    const a0=alongX?Math.min(w.x0,w.x1):Math.min(w.y0,w.y1),a1=alongX?Math.max(w.x0,w.x1):Math.max(w.y0,w.y1);
+    const c=alongX?w.y0:w.x0;
+    box('4C wall',a0-r,a1+r,c-r,c+r,0,h,alongX);
+  }
+  for(const o of model?.openings??[]){
+    if(o.type!=='door'&&o.type!=='slide'||!(o.top<(model.wallHeight??280)))continue;
+    const alongX=o.y0===o.y1,c=alongX?o.y0:o.x0,r=(o.t??15)/2;
+    const a0=alongX?Math.min(o.x0,o.x1):Math.min(o.y0,o.y1),a1=alongX?Math.max(o.x0,o.x1):Math.max(o.y0,o.y1);
+    box('4C door lintel',a0,a1,c-r,c+r,o.top,model.wallHeight??280,alongX);
+  }
+  return out;
+}
+// Stairwell (梯間) enclosure walls, 1F-4F. The glass strips and the roof cap are not solids.
+export function stairwellSolids(){
+  return stairwellEnclosure(CORE,null).filter(b=>b.kind==='wall'&&b.side!=='R').map(b=>
+    ({name:'stairwell wall '+b.group,lo:[b.x0,b.y0,b.z0],hi:[b.x1,b.y1,b.z1]}));
+}
 
 // Registered solids the follow camera must stay out of (plan cm, absolute y).
 const GRADE=CORE.entrance.grade,F1=CORE.floorHeights[0],L=CORE.lift;
@@ -51,6 +87,7 @@ function buildSolids(){
   });
   // 1F rooms (heights are relative to the 1F floor).
   for(const r of plan1FSolids())out.push(solid('1F room '+r.kind,r.x0,r.x1,F1+r.h0,F1+r.h1,r.z0,r.z1));
+  out.push(...home4CSolids(),...stairwellSolids());
   return out;
 }
 export const SOLIDS=buildSolids();
@@ -110,7 +147,23 @@ export const segmentBlocked=(a,b,margin=0,list)=>firstHit(a,b,margin,list)<1;
 // Pull a camera in along its owner-to-camera ray so it never sits inside, or looks through, a
 // registered solid (walls of the lobby, lift shaft, rooms, planters ...). Solids that contain the
 // owner's own look-at point are ignored, so standing in a doorway cannot collapse the camera.
-export function pullFromSolids(view,margin=8,keep=170){
+// True when a camera at `c` is outside every solid and sees both the look-at point and the owner's
+// head (solids that contain the owner's own point are ignored, as in pullFromSolids).
+export function cameraClear(c,t,margin=8){
+  const list=solidsAround(t);
+  for(const o of [t,[t[0],t[1]+80,t[2]]]){
+    const mine=list.filter(s=>!inside(o,s,margin+1));
+    if(solidAt(c,0,mine)||firstHit(o,c,margin,mine)<1)return false;
+  }
+  return true;
+}
+// Places where the follow camera is smoothed (4F home and landing, the stair strip): a speed-limited
+// glide instead of a jump when the ideal camera changes abruptly (turns, door frames, wall edges).
+export function smoothZone(t){
+  if(Math.abs(t[1]-75)<45&&t[0]<1150)return true;                      // 4F flat and lobby (owner y 0)
+  return t[0]>1025&&t[0]<1345&&t[2]>-350&&t[2]<215&&t[1]>-925&&t[1]<330; // stairwell strip above the 1F lobby floor
+}
+export function pullFromSolids(view,margin=8,keep=170,swing=true){
   const t=view.target,c=view.camera;
   // The look-at point and the owner's head must both be visible from the camera.
   const origins=[t,[t[0],t[1]+80,t[2]]].map(o=>({o,list:solidsAround(t).filter(s=>!inside(o,s,margin+1))}));
@@ -129,7 +182,7 @@ export function pullFromSolids(view,margin=8,keep=170){
   const along=reach(c);
   const at=(k)=>({target:t,camera:t.map((v,i)=>v+(c[i]-v)*k)});
   if(along>=len-1e-6)return view;
-  if(along>=Math.min(keep,len))return at(along/len);
+  if(along>=Math.min(keep,len)||!swing)return at(Math.max(along,Math.min(60,len))/len);
   // Too close to the wall to frame the owner: swing the camera round the owner instead of
   // collapsing it onto them. Same height offset and distance, tried alternately left and right.
   const h=Math.hypot(dx,dz),base=Math.atan2(dz,dx);
@@ -144,7 +197,7 @@ export function pullFromSolids(view,margin=8,keep=170){
   return {target:t,camera:best.camera};
 }
 const MIN_DISTANCE=190,CAMERA_RISE=95;
-export function courtyardCamera(position,trail){
+export function courtyardCamera(position,trail,accept=null){
   const [x,y,z]=position,target=[x,y+95,z];
   let bx=trail?trail[0]-x:0,bz=trail?trail[2]-z:0;
   const bl=Math.hypot(bx,bz);
@@ -160,7 +213,7 @@ export function courtyardCamera(position,trail){
     const fraction=hit<1?hit-14/distance:1;
     if(fraction*distance<MIN_DISTANCE)continue;
     const camera=desired.map((v,i)=>target[i]+(v-target[i])*Math.min(1,fraction));
-    if(solidAt(camera,6))continue;
+    if(solidAt(camera,6)||(accept&&!accept(camera)))continue;
     if(fraction>=1)return {camera,target};
     if(!best||fraction*distance>best.d)best={camera,d:fraction*distance};
   }
@@ -168,6 +221,7 @@ export function courtyardCamera(position,trail){
   // Fully boxed in: stand just behind the owner, never overhead.
   return {camera:[x+bx*MIN_DISTANCE,y+95+CAMERA_RISE,z+bz*MIN_DISTANCE],target};
 }
+const HOME_TYPES=['indoor-walk','leash-attach','leash-release','entry-open','entry-close'];
 export function journeyCamera(position,heading,mode,type,trailPosition,signalPosition){
   const [x,y,z]=position,dx=Math.cos(heading),dz=Math.sin(heading);
   const target=[x,y+75,z];
@@ -178,10 +232,16 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
     return {camera:[x-dx*650-dz*160,y+300,z-dz*650+dx*160],
       target:[x+(sx-x)*.3,y+150+(sy-y-150)*.3,z+(sz-z)*.3]};
   }
-  // Keep the foyer camera on the living-room side of the entry wall.
-  if(y===0&&x>=820&&x<=1005&&z>=530&&z<=660&&
-    ['indoor-walk','leash-attach','leash-release','entry-open','entry-close'].includes(type))
-    return {camera:[920,250,420],target:[x,y+65,z]};
+  // The 玄關 and the way through the front door: stand in the dining room, level with the door, so
+  // the owner, the door and the leash handling are in frame and no wall slab fills the picture.
+  // (The last steps out of the door, still walking east, are filmed from the same side.)
+  if(y===0&&HOME_TYPES.includes(type)&&z>=480&&z<=700&&(x>=820&&x<=1010||
+    x>1010&&x<=1062&&type==='indoor-walk'&&dx>.3&&z>=540))
+    return {camera:[Math.max(560,x-340),205,Math.min(640,Math.max(580,z+45))],target:[x,y+65,z]};
+  // Out on the 4F landing, in front of the door and on the way to the lift: stand in the south-east
+  // corner of the landing, so the door wall is on one side and never fills the picture.
+  if(y===0&&HOME_TYPES.includes(type)&&x>945&&x<1157&&z>=200&&z<=720)
+    return {camera:[1110,235,700],target:[x,y+75,z]};
   if(inJourneyCabin(position,type))
     // Rear of the car on the door axis, high enough to see the owner, both dogs at their feet and the door.
     return {camera:[1310,y+230,297],target:[1175,y+80,297]};
@@ -195,14 +255,17 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
     const [tx,ty,tz]=trailPosition;
     // On the turns the trail point is almost on top of the owner: aim higher so the head stays in frame.
     const lift=Math.max(0,Math.min(70,(200-Math.hypot(tx-x,tz-z))*.6));
-    return {camera:[tx,ty+180,tz],target:[x,y+95+lift,z]};
+    // The stair camera follows the trail smoothly. It is only moved when it would sit inside a wall
+    // (pulled in along the ray, no swing); a wall between it and the owner is faded by the player.
+    const view={camera:[tx,ty+180,tz],target:[x,y+95+lift,z]};
+    return solidAt(view.camera,4)?pullFromSolids(view,8,60,false):view;
   }
   if(type==='outdoor-route')return {camera:[x-dx*330,y+175,z-dz*330],target};
+  // Inside the 4C unit: stand behind the owner, inside the flat, pulled in along the ray or swung
+  // round the owner when an interior wall is in the way (the walls are registered solids).
+  if(y===0&&x<945&&HOME_TYPES.includes(type))
+    return courtyardCamera(position,[x-dx*100,y,z-dz*100],c=>c[0]>25&&c[0]<935&&c[2]>15&&c[2]<675);
   let cx=x-dx*360,cz=z-dz*360;
-  if(y===0&&x>=660&&z<380){
-    cx=Math.max(675,Math.min(920,cx));cz=Math.max(25,Math.min(350,cz));
-    if(Math.hypot(cx-x,cz-z)<260){cx=Math.max(675,x-100);cz=Math.max(25,z-285);}
-  }
   return {camera:[cx,y+250,cz],target};
 }
 

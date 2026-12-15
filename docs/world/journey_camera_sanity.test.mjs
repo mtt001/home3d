@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createJourney} from './journey.js';
 import {journeyCamera,frameEntryParty,inJourneyCabin,solidAt,segmentBlocked} from './journey_view.js';
 import {clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
-import {SOLIDS,CAR_SOLIDS,solidsAround,firstHit} from './journey_view.js';
+import {SOLIDS,CAR_SOLIDS,solidsAround,firstHit,smoothZone} from './journey_view.js';
 import {createJourneyTransition} from './journey_transition.js';
 
 // Steps the journey at fine time steps through the same camera pipeline the player uses
@@ -17,8 +17,8 @@ function solidAtFree(a,b,around,margin=6){
 const ASPECT=1376/1032,HEAD=170,STEP=.05,DT=1/60;
 export function runCameraSanity(access){
   const j=createJourney({access,route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
-  const transition=createJourneyTransition(),failures=[],soft=[];
-  let prev=null,frames=0;
+  const transition=createJourneyTransition(),failures=[],soft=[],cuts=[],hist=[];
+  let prev=null,frames=0,lastSegment=-1,segmentStart=0;
   for(let time=0;time<=j.total;time+=STEP){
     j.seek(time);
     const s=j.sample(),heading=Math.atan2(s.direction[2],s.direction[0])||0;
@@ -31,6 +31,7 @@ export function runCameraSanity(access){
     if(indoor&&s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     const eased=transition.update(view,{segment:s.segment,region:indoor?'indoor':'outdoor',dt:DT,seek:time===0});
     frames++;
+    if(s.segment!==lastSegment){lastSegment=s.segment;segmentStart=time;}
     if(s.type==='outdoor-route'){prev=null;continue;}
     const bad=[];
     const around=solidsAround([x,y+75,z]);
@@ -50,10 +51,17 @@ export function runCameraSanity(access){
     // Line of sight to the head (a wall or lintel between camera and owner hides the owner).
     const blocker=solidAtFree(eased.camera,[x,y+HEAD,z],around)||solidAtFree(eased.camera,[x,y+100,z],around);
     if(blocker)soft.push({time,type:s.type,bad:'owner hidden behind '+blocker});
+    // Camera smoothness: in the 4F flat/lobby and the stairwell the camera moves at most ~1.2 m per 0.1 s
+    // of journey time, except for a deliberate cut at a stage change (first 0.8 s of a segment).
+    hist.push(eased.camera);
+    if(hist.length>2&&smoothZone(eased.target)){
+      const jump=Math.hypot(...eased.camera.map((v,i)=>v-hist.at(-3)[i]));
+      if(jump>125)(time-segmentStart<=.8?cuts:failures).push({time,type:s.type,bad:(time-segmentStart<=.8?'stage cut ':'camera jumped ')+(jump/100).toFixed(1)+' m in 0.1 s'});
+    }
     prev=eased.camera;
     if(bad.length)failures.push({time,type:s.type,bad:bad.join('; ')});
   }
-  return {failures,soft,frames};
+  return {failures,soft,frames,cuts};
 }
 // Collapse failing frames into time ranges per reason.
 export function ranges(failures){
@@ -67,14 +75,25 @@ export function ranges(failures){
 }
 for(const access of ['lift','stairs'])
   test('camera sanity: '+access+' mode, outbound and return',t=>{
-    const {failures,soft,frames}=runCameraSanity(access);
+    const {failures,soft,frames,cuts}=runCameraSanity(access);
+    for(const r of ranges(cuts))t.diagnostic(`${r.start.toFixed(2)}-${r.end.toFixed(2)}s ${r.type}: ${r.bad}`);
+    // The 4C walls and the door lintel must never hide the owner (stairwell walls fade in the player).
+    assert.deepEqual(ranges(soft).filter(r=>/4C/.test(r.bad)).map(r=>`${r.start.toFixed(2)}s ${r.bad}`),[]);
     // Brief sight-line grazes (a wall edge or lintel between camera and head) are reported, not asserted.
     for(const r of ranges(soft))t.diagnostic(`${r.start.toFixed(2)}-${r.end.toFixed(2)}s ${r.type}: ${r.bad}`);
     assert.ok(frames>1500);
     const list=ranges(failures).map(r=>`${r.start.toFixed(2)}-${r.end.toFixed(2)}s ${r.type}: ${r.bad}`);
     assert.deepEqual(list,[]);
   });
-test('solid registry covers the courtyard, gate, lobby and lift',()=>{
-  for(const name of ['planter','bench','walkway roof','office','gate post N','lobby north wall W','shaft west N','car ceiling'])
+test('solid registry covers the courtyard, gate, lobby, lift, 4C walls and stairwell',()=>{
+  for(const name of ['planter','bench','walkway roof','office','gate post N','lobby north wall W','shaft west N','car ceiling',
+    '4C wall','4C door lintel','stairwell wall 3-S','stairwell wall 1-N'])
     assert.ok([...SOLIDS,...CAR_SOLIDS].some(s=>s.name===name),name);
+});
+test('4C walls come from model.json (read-only) and the front door has a lintel',()=>{
+  const walls=SOLIDS.filter(s=>s.name==='4C wall');
+  assert.equal(walls.length,30);
+  assert.ok(walls.some(w=>w.lo[0]<952.7&&w.hi[0]>952.7&&w.lo[2]<562&&w.hi[2]>562),'front wall north of the door');
+  const lintel=SOLIDS.find(s=>s.name==='4C door lintel'&&s.lo[0]<960&&s.hi[0]>945&&s.lo[2]<=562.7&&s.hi[2]>=641);
+  assert.ok(lintel&&lintel.lo[1]===210);
 });

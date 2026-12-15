@@ -47,7 +47,9 @@ test('journey labels describe all stages in Chinese',()=>{
 test('wide camera is 40 metres high and indoor camera stays above the owner',async()=>{
  const {journeyCamera}=await import('./journey_view.js');
  assert.equal(journeyCamera([740,0,350],1,'wide','indoor-walk').camera[1],4000);
- assert.equal(journeyCamera([740,0,350],1,'follow','indoor-walk').camera[1],250);
+ // Inside the 4C unit the follow camera stands behind the owner, above the head but under the ceiling.
+ const cam=journeyCamera([740,0,350],1,'follow','indoor-walk').camera;
+ assert.ok(cam[1]>170&&cam[1]<280);
 });
 test('outdoor samples and trailing dogs use local ground height',()=>{
  const j=createJourney({route:{p:[[0,0],[10,0],[0,0]],total:20},

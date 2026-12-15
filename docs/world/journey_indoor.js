@@ -132,6 +132,8 @@ function clampToBoxes(view,owner,min=110){
   const [ox,oy,oz]=owner,[tx,ty,tz]=view.target,c=view.camera;
   const box=CAMERA_BOXES.find(q=>Math.abs(oy-q.y)<160&&ox>=q.x0-40&&ox<=q.x1+40&&oz>=q.z0&&oz<=q.z1+40);
   if(!box||Math.abs(c[1]-ty)>2000)return view;
+  // The foyer camera stands in the dining room on purpose (level with the front door): not a tower camera.
+  if(Math.abs(oy)<20&&c[0]<950&&ox<=1070&&oz>=480)return view;
   const inside=(x,z)=>x>=box.x0&&x<=box.x1&&z>=box.z0&&z<=box.z1;
   if(inside(c[0],c[2]))return view;
   // Pull the camera back along the owner-to-camera ray until it is inside the box.

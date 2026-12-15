@@ -16,7 +16,8 @@ test('courtyard camera stops before the office facade',()=>{
 test('foyer camera stays on the living-room side of the entry wall',()=>{
  for(const type of ['leash-attach','leash-release','entry-open','entry-close']){
    const v=journeyCamera([855,0,615],0,'follow',type);
-   assert.ok(v.camera[0]<953&&v.camera[2]<563);
+   // Inside the dining room, level with the door, never behind the door wall or outside the flat.
+   assert.ok(v.camera[0]<945&&v.camera[0]>25&&v.camera[2]>15&&v.camera[2]<690);
    assert.deepEqual(v.target,[855,65,615]);
  }
 });
