@@ -35,7 +35,7 @@ async function start(){
     const m=new T.Mesh(unit,mat(color));m.scale.set(w,h,d);parent.add(m);return m;
   }
   const wall=0xd1bfc0, trim=0x746b72, floor=0xa9a49a, tread=0x918e87, metal=0x68747a;
-  for(const w of nav.plan.walls) box(w.x0,w.x1,w.y0,w.y1,w.z0,w.z1,w.kind==='rail'?trim:wall);
+  for(const w of nav.plan.walls) if(w.kind!=='planting') box(w.x0,w.x1,w.y0,w.y1,w.z0,w.z1,w.kind==='rail'?trim:wall);
   // Floor plates follow the same plan used for walking.
   for(let i=0;i<4;i++){
     const y=c.floorHeights[i];
@@ -94,8 +94,50 @@ async function start(){
   }
   sign('4C',961,150,650,Math.PI/2,38,24);
   const office=meshBox(220,260,190,wall);office.position.set(110,b.grade+130,-855);
-  sign('管理室',222,b.grade+165,-855,Math.PI/2,100,36);
+  // Masonry courses, barred windows and a shallow pitched roof face the lane.
+  const brick=0x986458, sill=0xc5a28a, glass=0x36545a, grille=0x554b43, roof=0x78615a;
+  for(const y of [22,42,230,250]){
+    box(-3,223,b.grade+y,b.grade+y+4,-958,-752,brick);
+    box(-5,225,b.grade+y,b.grade+y+4,-958,-950,brick);
+  }
+  function officeWindowWest(x,z0,z1){
+    box(x-3,x,b.grade+78,b.grade+195,z0,z1,glass);
+    for(const z of [z0,z1])box(x-7,x+1,b.grade+72,b.grade+201,z-4,z+4,sill);
+    for(const y of [75,198])box(x-8,x+1,b.grade+y,b.grade+y+6,z0-5,z1+5,sill);
+    for(let z=z0+12;z<z1;z+=14)box(x-9,x-5,b.grade+80,b.grade+196,z,z+3,grille);
+    box(x-10,x-6,b.grade+130,b.grade+133,z0,z1,grille);
+  }
+  officeWindowWest(-1,-930,-780);
+  box(28,192,b.grade+80,b.grade+195,-955,-951,glass);
+  for(const x of [28,192])box(x-4,x+4,b.grade+74,b.grade+202,-960,-950,sill);
+  for(const y of [75,198])box(24,196,b.grade+y,b.grade+y+6,-961,-950,sill);
+  for(let x=40;x<190;x+=14)box(x,x+3,b.grade+80,b.grade+196,-962,-958,grille);
+  box(25,195,b.grade+130,b.grade+133,-963,-958,grille);
+  for(const side of [-1,1]){
+    const panel=meshBox(119,8,218,roof);
+    panel.position.set(110+side*57,b.grade+273,-855);
+    panel.rotation.z=-side*Math.atan2(25,114);
+  }
+  box(-12,232,b.grade+256,b.grade+264,-965,-745,sill);
+  box(-12,0,b.grade+205,b.grade+240,-912,-798,brick);
+  sign('管理室',-13,b.grade+222,-855,-Math.PI/2,110,30);
+  // Low planter and fence stay outside the marked walking path.
+  box(15,205,b.grade,b.grade+30,-742,-710,brick);
+  for(let x=20;x<=200;x+=30){
+    const shrub=meshBox(25,30,25,0x577748);
+    shrub.position.set(x,b.grade+39,-726);
+  }
+  for(let x=0;x<=220;x+=22)box(x,x+3,b.grade+30,b.grade+76,-706,-703,grille);
+  box(0,223,b.grade+67,b.grade+70,-706,-703,grille);
+  sign('電梯・樓梯 →',1107,c.floorHeights[0]+235,-201,Math.PI,125,38);
+  sign('大廳出口 ←',962,c.floorHeights[0]+175,440,Math.PI/2,105,32);
+  sign('大樓出口 →',835,c.floorHeights[0]+170,-260,Math.PI/2,100,32);
+  sign('1F 大廳 ↑',1100,c.floorHeights[0]+245,-336,0,120,35);
   const gatePost=meshBox(10,220,10,metal);gatePost.position.set(-95,b.grade+110,-1325);
+  const bollard=new T.Mesh(new T.CylinderGeometry(7,9,72,10),mat(grille));
+  bollard.position.set(-95,b.grade+36,-910);scene.add(bollard);
+  const cap=new T.Mesh(new T.CylinderGeometry(8,8,8,10),mat(sill));
+  cap.position.set(-95,b.grade+66,-910);scene.add(cap);
   sign('西側出口 · 358巷',-88,b.grade+205,-1325,Math.PI/2,140,38);
   sign('4C 大樓入口',-102,b.grade+205,-1325,-Math.PI/2,140,38);
   const guard=meshBox(440,90,8,metal);guard.position.set(1125,b.grade+45,-1330);
@@ -109,7 +151,38 @@ async function start(){
   }
   const cabin=new T.Group();scene.add(cabin);
   const cabFloor=meshBox(145,12,230,floor,cabin);cabFloor.position.set(1032.5,-6,85);
-  const back=meshBox(145,250,8,metal,cabin);back.position.set(1032.5,125,-26);
+  const brass=0xb29465, bronze=0x806648, inset=0x99866b;
+  const back=meshBox(145,250,8,bronze,cabin);back.position.set(1032.5,125,-26);
+  for(const x of [987,1032,1077]){
+    const panel=meshBox(41,230,3,inset,cabin);panel.position.set(x,125,-20);
+    const seam=meshBox(2,240,3,brass,cabin);seam.position.set(x-21,125,-17);
+  }
+  for(const x of [970,1095]){
+    for(const z of [10,80,150]){
+      const panel=meshBox(3,215,64,inset,cabin);panel.position.set(x,125,z);
+    }
+    const rail=meshBox(6,6,200,brass,cabin);rail.position.set(x+(x<1000?4:-4),95,83);
+  }
+  const rail=meshBox(130,6,6,brass,cabin);rail.position.set(1032,95,-12);
+  // The display belongs to the cabin and changes with the lift height.
+  const displayCanvas=document.createElement('canvas');displayCanvas.width=512;displayCanvas.height=384;
+  const displayCtx=displayCanvas.getContext('2d'),displayTex=new T.CanvasTexture(displayCanvas);
+  displayTex.colorSpace=T.SRGBColorSpace;
+  const display=new T.Mesh(new T.PlaneGeometry(100,75),new T.MeshBasicMaterial({map:displayTex}));
+  display.position.set(1032,181,-15);cabin.add(display);
+  let displayKey='';
+  function updateDisplay(state){
+    const nearest=c.floorHeights.reduce((best,h,i)=>Math.abs(h-state.height)<Math.abs(c.floorHeights[best]-state.height)?i:best,0);
+    const arrow=state.moving?(state.target>state.floor?'↑':'↓'):'';
+    const key=nearest+arrow;if(key===displayKey)return;displayKey=key;
+    const ctx=displayCtx;ctx.fillStyle='#30271d';ctx.fillRect(0,0,512,384);
+    ctx.strokeStyle='#d3b27a';ctx.lineWidth=8;ctx.strokeRect(5,5,502,374);
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffe2a1';
+    ctx.font='bold 120px sans-serif';ctx.fillText((nearest+1)+'F '+arrow,256,92);
+    ctx.font='bold 43px sans-serif';ctx.fillStyle='#fff4db';
+    ctx.fillText('到站請轉身',256,215);ctx.fillText('由身後開門處離開',256,284);
+    displayTex.needsUpdate=true;
+  }
   for(const x of [964,1101]){const m=meshBox(8,250,230,metal,cabin);m.position.set(x,125,85);}
   const doors=[];
   for(let i=0;i<4;i++){
@@ -208,7 +281,7 @@ async function start(){
     walking=Math.hypot(p.x-old.x,p.z-old.z)>.01;
     entryPivot.rotation.y=Math.PI/2*entryOpen;
     lobbyPivot.rotation.y=Math.PI/2*lobbyOpen;
-    cabin.position.y=state.height;
+    cabin.position.y=state.height;updateDisplay(state);
     doors.forEach(({left,right},i)=>{
       const o=state.floor===i&&!state.moving?state.open:0;
       left.position.set(l.doorX0+25-50*o,c.floorHeights[i]+110,200);

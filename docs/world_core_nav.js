@@ -50,6 +50,7 @@ export function buildCorePlan(c) {
   wall(-104,-84,-2244,-1320,b.grade,b.grade+12,'curb');
   wall(-104,-84,-910,1593,b.grade,b.grade+12,'curb');
   wall(0,220,-950,-760,b.grade,b.grade+260,'management');
+  wall(15,205,-742,-703,b.grade,b.grade+76,'planting');
   return {surfaces,walls};
 }
 export function createCoreNav(c) {

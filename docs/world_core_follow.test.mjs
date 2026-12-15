@@ -57,7 +57,7 @@ test('50ms stairs to street and back with both dogs through ground door',()=>{
   a.ticks(16);a.walk(1100,-1100);a.ticks(24);a.walk(-250,-1115);a.ticks(100);a.close();
   const [first,second]=a.followers.dogs;
   assert.equal(first.point.y,c.lobby.grade);assert.equal(second.point.y,c.lobby.grade);
-  assert.ok(Math.hypot(first.point.x-second.point.x,first.point.z-second.point.z)>20);
+  assert.ok(Math.abs(first.point.z-second.point.z)>40);
   for(const [x,z] of [[1100,-1100],[1100,-270],[875,-270],[875,602],[1170,500]])a.walk(x,z);
   for(let i=0;i<3;i++){
     for(const pt of [[1170,50],[1270,50],[1270,500]])a.walk(...pt);

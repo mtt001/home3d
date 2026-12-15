@@ -59,13 +59,15 @@ export function createCoreFollowers(nav,initial){
       if(still>=.35&&dog.cursor===trail.length&&budget>0){
         const center=trail.at(-1);
         // Try both sides and fore/aft positions. Reject offsets across walls or steps.
-        const offsets=i?[[25,0],[0,30],[-25,0],[0,-30]]:[[-25,0],[0,30],[25,0],[0,-30]];
+        const street=center.x< -180&&center.z> -1300&&center.z< -900;
+        const offsets=street?(i?[[0,30],[25,0],[-25,0],[0,-30]]:[[0,-30],[-25,0],[25,0],[0,30]]):
+          i?[[25,0],[0,30],[-25,0],[0,-30]]:[[-25,0],[0,30],[25,0],[0,-30]];
         for(const [dx,dz] of offsets){
           const candidate={x:center.x+dx,z:center.z+dz,y:center.y};
           const dest=reachable(center,candidate,state);
           if(!dest||dogs.some(other=>other!==dog&&distance(other.point,dest)<22))continue;
           if(!reachable(dog.point,dest,state))continue;
-          moveTo(dest);dog.resting=distance(dog.point,dest)<1;break;
+          moveTo(dest);dog.resting=distance(dog.point,dest)<1;if(street&&dog.resting)dog.heading=0;break;
         }
       }
     });

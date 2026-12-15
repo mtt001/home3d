@@ -33,6 +33,7 @@ function routeLength(path) { let length=0;for(let i=1;i<path.length;i++)length+=
 export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
   const nav = createNav(M, getFurniture);
   const worldEntry = document.createElement('button');
+  worldEntry.className = 'world-entry-action';
   worldEntry.type = 'button'; worldEntry.textContent = '開啟大門，走出 4C　E';
   worldEntry.hidden = true;
   Object.assign(worldEntry.style, {position:'absolute', left:'50%', bottom:'calc(85px + env(safe-area-inset-bottom))',
@@ -64,6 +65,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   mobileStageStyle.textContent = touchCSS(`@media (any-pointer:coarse) {
     .fpv-stage-touch-fullscreen { position:fixed !important; inset:0 !important; width:100% !important; height:100vh !important; height:100dvh !important; z-index:60 !important; box-sizing:border-box !important; }
     .fpv-stage-touch-fullscreen > canvas { display:block; width:100% !important; height:100% !important; }
+    .world-entry-action { left:max(12px,env(safe-area-inset-left)) !important; top:clamp(155px,38vh,340px) !important;
+      bottom:auto !important; transform:none !important; max-width:min(46vw,230px); touch-action:manipulation; }
   }`);
   let fullscreenRequested = false, fullscreenEntered = false, fullscreenRequestId = 0;
   const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
