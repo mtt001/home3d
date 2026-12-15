@@ -1,0 +1,416 @@
+// Residential lane dressing: edge lines, gutters, kerbs, plot walls, hedges,
+// railings, parked scooters, potted plants and convex junction mirrors.
+// Everything is derived from the mapped lane centrelines and building
+// footprints (all values are estimates, not survey data). One static
+// vertex-coloured mesh plus one instanced scooter mesh per 250 m tile.
+import {prepareJourneyRoutes} from '../journey_route.js';
+
+export const LANE={tile:250,spacing:2,maxDist:110,routeClear:.6,roadLift:.11};
+const KINDS=new Set(['residential','service','unclassified']);
+const NOT_VEHICLE=new Set(['footway','path','steps','track','pedestrian','cycleway']);
+const BRIDGES=new Set(['錦帶橋','九曲橋']);
+
+const lin=h=>[(h>>16)&255,(h>>8)&255,h&255].map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});
+const COL={
+  track:lin(0x7b7f80),patchDark:lin(0x777b7c),patchLight:lin(0x909393),gutter:lin(0x6c7072),
+  white:lin(0xeeeeea),red:lin(0xb5281f),yellow:lin(0xdfb125),
+  kerb:lin(0xb6b3aa),kerbTop:lin(0xcdcac1),
+  walls:[lin(0xcdc3ae),lin(0xb5aa98),lin(0x9d6246),lin(0xd9d4c8)],wallTop:lin(0x8f897c),
+  hedge:lin(0x3f7133),hedgeTop:lin(0x58903e),rail:lin(0x3d4a45),
+  pot:lin(0xb5653a),leaf:[lin(0x4d8a3c),lin(0x69a047),lin(0x3b7a49)],
+  pole:lin(0x9aa0a4),mirrorRim:lin(0xe3641c),mirrorFace:lin(0xb8d0e0),mirrorBack:lin(0x6b6f72),
+  white2:[1,1,1],seat:lin(0x1c1c1c),tyre:lin(0x222222),lamp:lin(0xf4e9a8)
+};
+const SCOOTER_COLORS=[0x1d1d1f,0xf2f2f0,0xb9bec2,0xc8342b,0x2f5f9e,0x2c8a86,0xe3892e,0x6b4aa1];
+
+const frac=v=>v-Math.floor(v);
+export const rnd=(a,b=0,c=0,d=0)=>frac(Math.sin(a*12.9898+b*78.233+c*37.719+d*11.135)*43758.5453);
+function hashStr(s){let h=2166136261;for(const ch of String(s)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return (h>>>0)/4294967296*1000;}
+const segDist=(x,z,a,b)=>{
+  const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+  return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);
+};
+const tileKey=(x,z)=>Math.floor(x/LANE.tile)+','+Math.floor(z/LANE.tile);
+const shade=(c,f)=>[c[0]*f,c[1]*f,c[2]*f];
+
+export function isLane(r,walked=new Set()){
+  return !!r&&!r.br&&KINDS.has(r.k)&&r.w>=4&&r.w<=6.5&&!BRIDGES.has(r.n)&&!walked.has(r.id)&&r.p.length>=2;
+}
+
+function resample(road){
+  const pts=[];let s=0;
+  for(let i=1;i<road.p.length;i++){
+    const a=road.p[i-1],b=road.p[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(!L)continue;
+    const n=Math.max(1,Math.ceil(L/LANE.spacing));
+    for(let k=pts.length?1:0;k<=n;k++)pts.push({x:a[0]+(b[0]-a[0])*k/n,z:a[1]+(b[1]-a[1])*k/n,s:s+L*k/n});
+    s+=L;
+  }
+  for(let i=0;i<pts.length;i++){
+    const p=pts[i],a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];
+    const unit=(u,v)=>{const l=Math.hypot(v.x-u.x,v.z-u.z)||1;return [(v.x-u.x)/l,(v.z-u.z)/l];};
+    const t0=i?unit(a,p):unit(p,b),t1=i<pts.length-1?unit(p,b):t0;
+    let tx=t0[0]+t1[0],tz=t0[1]+t1[1];const l=Math.hypot(tx,tz)||1;tx/=l;tz/=l;
+    p.tx=tx;p.tz=tz;p.nx=-tz;p.nz=tx;
+    p.m=1/Math.max(.6,p.nx*-t0[1]+p.nz*t0[0]);
+  }
+  return {pts,total:s};
+}
+
+// Spatial hash over polygons / road segments (cell 32 m).
+function cellGrid(){
+  const cells=new Map();
+  return {
+    add(minx,minz,maxx,maxz,item){
+      for(let x=Math.floor(minx/32);x<=Math.floor(maxx/32);x++)for(let z=Math.floor(minz/32);z<=Math.floor(maxz/32);z++){
+        const k=x+','+z;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(item);
+      }
+    },
+    at(x,z){return cells.get(Math.floor(x/32)+','+Math.floor(z/32))??[];}
+  };
+}
+const inPoly=(x,z,poly)=>{
+  let hit=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const [a,b]=poly[i],[c,d]=poly[j];
+    if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit;
+  }
+  return hit;
+};
+
+export function laneNetwork(data){
+  const walked=new Set((data.sidewalks??[]).map(s=>s.road_id));
+  const lanes=[],tiles=new Map(),junctions=[];
+  const roadGrid=cellGrid(),bGrid=cellGrid();
+  for(const r of data.roads){
+    if(r.br||BRIDGES.has(r.n)||NOT_VEHICLE.has(r.k)||r.w<4)continue;
+    for(let i=1;i<r.p.length;i++){
+      const a=r.p[i-1],b=r.p[i],pad=r.w/2+3,L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+      roadGrid.add(Math.min(a[0],b[0])-pad,Math.min(a[1],b[1])-pad,Math.max(a[0],b[0])+pad,Math.max(a[1],b[1])+pad,
+        {id:r.id,w:r.w,a,b,tx:(b[0]-a[0])/L,tz:(b[1]-a[1])/L});
+    }
+  }
+  for(const b of data.buildings){
+    const xs=b.p.map(p=>p[0]),zs=b.p.map(p=>p[1]);
+    bGrid.add(Math.min(...xs)-4,Math.min(...zs)-4,Math.max(...xs)+4,Math.max(...zs)+4,b.p);
+  }
+  // Nearest other carriageway edge ahead of a lane sample (junction mouths).
+  function edgeGap(x,z,self,tx,tz){
+    let best={gap:Infinity,w:0};
+    for(const s of roadGrid.at(x,z)){
+      if(s.id===self||Math.abs(s.tx*tx+s.tz*tz)>.94)continue;
+      const gap=segDist(x,z,s.a,s.b)-s.w/2;
+      if(gap<best.gap)best={gap,w:s.w};
+    }
+    return best;
+  }
+  function building(x,z){
+    let d=Infinity;
+    for(const poly of bGrid.at(x,z)){
+      if(inPoly(x,z,poly))return {inside:true,d:0};
+      for(let i=0;i<poly.length;i++)d=Math.min(d,segDist(x,z,poly[i],poly[(i+1)%poly.length]));
+    }
+    return {inside:false,d};
+  }
+  const addTile=(key,x,z)=>{
+    let t=tiles.get(key);
+    if(!t){t={key,bounds:[Infinity,Infinity,-Infinity,-Infinity],items:[]};tiles.set(key,t);}
+    const b=t.bounds;b[0]=Math.min(b[0],x-5);b[1]=Math.min(b[1],z-5);b[2]=Math.max(b[2],x+5);b[3]=Math.max(b[3],z+5);
+    return t;
+  };
+  for(const r of data.roads){
+    if(!isLane(r,walked))continue;
+    const {pts,total}=resample(r);
+    if(pts.length<2||total<4)continue;
+    const lane={id:r.id,name:r.n,w:r.w,pts,total,h:hashStr(r.id),index:lanes.length};
+    lanes.push(lane);
+    for(let i=0;i<pts.length-1;i++){
+      const mx=(pts[i].x+pts[i+1].x)/2,mz=(pts[i].z+pts[i+1].z)/2,t=addTile(tileKey(mx,mz),pts[i].x,pts[i].z);
+      addTile(t.key,pts[i+1].x,pts[i+1].z);t.items.push({lane,i});
+    }
+    for(const end of [0,1]){
+      const p=pts[end?pts.length-1:0],dir=end?1:-1;
+      let near=null;
+      for(const s of roadGrid.at(p.x,p.z)){
+        if(s.id===r.id)continue;
+        const d=segDist(p.x,p.z,s.a,s.b);
+        if(d<s.w/2+2&&(!near||s.w>near.w))near={w:s.w};
+      }
+      if(near)junctions.push({lane,end,main:near.w>=9,dir});
+    }
+  }
+  return {lanes,tiles:[...tiles.values()],junctions,edgeGap,building};
+}
+
+// Side classification of every interval: none | kerb | hedge | rail | wall.
+function sideTypes(net,lane){
+  if(lane.types)return lane.types;
+  const types={[-1]:[],[1]:[]};
+  for(let i=0;i<lane.pts.length-1;i++){
+    const A=lane.pts[i],B=lane.pts[i+1],mx=(A.x+B.x)/2,mz=(A.z+B.z)/2,s=(A.s+B.s)/2;
+    const gap=net.edgeGap(mx,mz,lane.id,A.tx,A.tz).gap;
+    for(const side of [-1,1]){
+      let type='none',height=0;
+      if(gap>2.6){
+        const o=lane.w/2+.35,b=net.building(mx+A.nx*side*o,mz+A.nz*side*o),block=Math.floor(s/12),r=rnd(lane.h,block,side);
+        if(b.inside)type='none';
+        else if(b.d<3){type='wall';height=1.2+rnd(lane.h,block,side,1)*.6;}
+        else if(r<.34)type='kerb';
+        else if(r<.62)type='hedge';
+        else if(r<.84)type='rail';
+        else if(r<.94){type='wall';height=1.1+rnd(lane.h,block,side,2)*.5;}
+      }
+      types[side].push({type,height,gap,block:Math.floor(s/12)});
+    }
+  }
+  return lane.types=types;
+}
+
+export function routeSegments(context){
+  if(context.laneRouteSegments)return context.laneRouteSegments;
+  const data=context.data,paths=typeof context.sidewalkPath==='function'?
+    data.routes.map((_,i)=>context.sidewalkPath(i)?.map(([x,,z])=>[x,z])):prepareJourneyRoutes(data).map(r=>r.p);
+  const segs=[];
+  for(const p of paths)if(p)for(let i=1;i<p.length;i++)segs.push([p[i-1],p[i]]);
+  return context.laneRouteSegments=segs;
+}
+// A footprint (centre, heading, half extents) keeps `clear` metres from the route.
+export function footprintClear(x,z,tx,tz,hl,hw,segs,clear=LANE.routeClear){
+  const pts=[[0,0]];
+  for(let u=-hl;u<=hl+1e-6;u+=hl/2)for(const v of [-hw,hw])pts.push([u,v]);
+  for(const v of [-hw,hw])pts.push([hl,v]);
+  pts.push([-hl,0],[hl,0]);
+  for(const [u,v] of pts){
+    const px=x+tx*u-tz*v,pz=z+tz*u+tx*v;
+    for(const [a,b] of segs)if(segDist(px,pz,a,b)<clear)return false;
+  }
+  return true;
+}
+
+function sampleAt(lane,s){
+  const p=lane.pts;let i=Math.min(p.length-2,Math.max(0,Math.floor(s/LANE.spacing)));
+  while(i>0&&p[i].s>s)i--;while(i<p.length-2&&p[i+1].s<s)i++;
+  const A=p[i],B=p[i+1],u=Math.max(0,Math.min(1,(s-A.s)/((B.s-A.s)||1)));
+  const tx=A.tx+(B.tx-A.tx)*u,tz=A.tz+(B.tz-A.tz)*u,l=Math.hypot(tx,tz)||1;
+  return {i,x:A.x+(B.x-A.x)*u,z:A.z+(B.z-A.z)*u,tx:tx/l,tz:tz/l,nx:-tz/l,nz:tx/l};
+}
+
+// All scooters of a lane: clusters standing against the lane edge.
+export function laneScooters(net,lane,segs){
+  const out=[],types=sideTypes(net,lane);
+  for(const side of [-1,1])for(let b=0;b*16<lane.total-6;b++){
+    if(rnd(lane.h,b,side,7)>.55)continue;
+    const s0=b*16+1.5+rnd(lane.h,b,side,8)*5,n=2+Math.floor(rnd(lane.h,b,side,9)*3);
+    for(let j=0;j<n;j++){
+      const s=s0+j*1.95;
+      if(s<2.5||s>lane.total-2.5)continue;
+      const q=sampleAt(lane,s),info=types[side][q.i];
+      if(info.type==='none'||info.gap<3.2)continue;
+      const o=side*(lane.w/2-.5),x=q.x+q.nx*o,z=q.z+q.nz*o;
+      if(!footprintClear(x,z,q.tx,q.tz,.9,.3,segs))continue;
+      const flip=side>0?1:-1;
+      out.push({x,z,tx:q.tx*flip,tz:q.tz*flip,color:SCOOTER_COLORS[Math.floor(rnd(lane.h,b,j,side)*SCOOTER_COLORS.length)]});
+    }
+  }
+  return out;
+}
+
+// Convex mirrors at lane mouths: one pole just inside the edge line.
+export function laneMirrors(net,segs){
+  const out=[];
+  for(const j of net.junctions){
+    const lane=j.lane;
+    if(lane.total<9||(!j.main&&rnd(lane.h,j.end,5)>.5))continue;
+    const s=j.end?lane.total-3.5:3.5,q=sampleAt(lane,s);
+    for(const side of rnd(lane.h,j.end,6)<.5?[1,-1]:[-1,1]){
+      const o=side*(lane.w/2-.15),x=q.x+q.nx*o,z=q.z+q.nz*o;
+      if(!footprintClear(x,z,1,0,.1,.1,segs))continue;
+      out.push({x,z,dx:q.tx*j.dir,dz:q.tz*j.dir});break;
+    }
+  }
+  return out;
+}
+
+class Emit{
+  constructor(){this.pos=[];this.col=[];}
+  tri(a,b,c,col){for(const p of [a,b,c]){this.pos.push(p[0],p[1],p[2]);this.col.push(col[0],col[1],col[2]);}}
+  quad(a,b,c,d,col){this.tri(a,b,c,col);this.tri(a,c,d,col);}
+  // Box from four base corners (a0,a1,b1,b0), each raised by h (follows slopes).
+  box(a0,a1,b1,b0,h,col,top=col,capA=false,capB=false){
+    const tops=[a0,a1,b1,b0].map(p=>[p[0],p[1]+h,p[2]]);
+    this.quad(...tops,top);
+    this.quad(a1,b1,tops[2],tops[1],col);this.quad(a0,b0,tops[3],tops[0],col);
+    if(capA)this.quad(a0,a1,tops[1],tops[0],col);
+    if(capB)this.quad(b0,b1,tops[2],tops[3],col);
+  }
+}
+
+function discs(E,c,d,radius,color,thick){
+  // Vertical disc at c facing horizontal unit vector d.
+  const sx=-d[1],sz=d[0],pts=[];
+  for(let k=0;k<8;k++){const a=k*Math.PI/4;pts.push([c[0]+sx*Math.cos(a)*radius,c[1]+Math.sin(a)*radius,c[2]+sz*Math.cos(a)*radius]);}
+  const shift=(p,k)=>[p[0]+d[0]*k,p[1],p[2]+d[1]*k];
+  const mid=shift(c,thick);
+  for(let k=0;k<8;k++)E.tri(mid,shift(pts[k],thick),shift(pts[(k+1)%8],thick),color);
+}
+function prism(E,x,y,z,r0,r1,h,col,top=col,n=6){
+  for(let k=0;k<n;k++){
+    const a=k*2*Math.PI/n,b=(k+1)*2*Math.PI/n;
+    const p0=[x+Math.cos(a)*r0,y,z+Math.sin(a)*r0],p1=[x+Math.cos(b)*r0,y,z+Math.sin(b)*r0];
+    const q0=[x+Math.cos(a)*r1,y+h,z+Math.sin(a)*r1],q1=[x+Math.cos(b)*r1,y+h,z+Math.sin(b)*r1];
+    E.quad(p0,p1,q1,q0,col);E.tri([x,y+h,z],q1,q0,top);
+  }
+}
+function bipyramid(E,x,y,z,r,h,col,n=6){
+  const low=[x,y,z],high=[x,y+h,z];
+  for(let k=0;k<n;k++){
+    const a=k*2*Math.PI/n,b=(k+1)*2*Math.PI/n,mid=y+h*.4;
+    const p=[x+Math.cos(a)*r,mid,z+Math.sin(a)*r],q=[x+Math.cos(b)*r,mid,z+Math.sin(b)*r];
+    E.tri(low,q,p,shade(col,.8));E.tri(high,p,q,col);
+  }
+}
+
+// Pure content builder: arrays for the static mesh plus scooter placements.
+export function laneTileContent(net,ground,tile,segs){
+  const E=new Emit(),lanes=new Set(tile.items.map(it=>it.lane));
+  const lift=LANE.roadLift;
+  for(const {lane,i} of tile.items){
+    const A=lane.pts[i],B=lane.pts[i+1],types=sideTypes(net,lane);
+    const P=(S,o,dy)=>{const x=S.x+S.nx*o*S.m,z=S.z+S.nz*o*S.m;return [x,ground(x,z)+lift+dy,z];};
+    const G=(S,o,dy)=>{const x=S.x+S.nx*o*S.m,z=S.z+S.nz*o*S.m;return [x,ground(x,z)+dy,z];};
+    const strip=(o0,o1,dy,col)=>E.quad(P(A,o0,dy),P(A,o1,dy),P(B,o1,dy),P(B,o0,dy),col);
+    const mx=(A.x+B.x)/2,mz=(A.z+B.z)/2,s=(A.s+B.s)/2,w=lane.w;
+    const trim=net.edgeGap(mx,mz,lane.id,A.tx,A.tz).gap<.3;
+    const jitter=.96+rnd(lane.h,i,1)*.08;
+    if(!trim){
+      for(const side of [-1,1])strip(side*.85-.3,side*.85+.3,.02,shade(COL.track,jitter));
+      if(rnd(lane.h,i,2)<.09){
+        const o=(rnd(lane.h,i,3)-.5)*2.2,wd=.8+rnd(lane.h,i,4)*1.2;
+        strip(o-wd/2,o+wd/2,.025,rnd(lane.h,i,5)<.6?COL.patchDark:COL.patchLight);
+      }
+      // Red kerb paint beside main-road mouths, occasional yellow, otherwise white.
+      const red=net.junctions.some(j=>j.lane===lane&&j.main&&Math.abs(s-(j.end?lane.total:0))<22);
+      const yellow=!red&&rnd(lane.h,Math.floor(s/15),11)<.16;
+      for(const side of [-1,1]){
+        strip(side*(w/2-.3),side*w/2,.03,shade(COL.gutter,jitter));
+        const line=red?COL.red:yellow?COL.yellow:COL.white,o=side*(w/2-.46);
+        strip(o-(red?.09:.06),o+(red?.09:.06),.04,line);
+      }
+    }
+    for(const side of [-1,1]){
+      const t=types[side][i],prev=types[side][i-1]?.type,next=types[side][i+1]?.type;
+      if(t.type==='none')continue;
+      const o0=w/2,capA=prev!==t.type,capB=next!==t.type,f=.95+rnd(lane.h,i,side,12)*.1;
+      const sg=side;
+      if(t.type==='kerb'){
+        E.box(G(A,sg*o0,-.05),G(A,sg*(o0+.18),-.05),G(B,sg*(o0+.18),-.05),G(B,sg*o0,-.05),.25,shade(COL.kerb,f),COL.kerbTop,capA,capB);
+      }else if(t.type==='wall'){
+        const col=shade(COL.walls[Math.floor(rnd(lane.h,t.block,side,13)*COL.walls.length)],f);
+        const a0=G(A,sg*(o0+.05),0),a1=G(A,sg*(o0+.3),0),b1=G(B,sg*(o0+.3),0),b0=G(B,sg*(o0+.05),0);
+        E.box(a0,a1,b1,b0,t.height,col,COL.wallTop,capA,capB);
+      }else if(t.type==='hedge'){
+        const hh=.65+rnd(lane.h,t.block,side,14)*.2;
+        E.box(G(A,sg*(o0+.05),-.05),G(A,sg*(o0+.65),-.05),G(B,sg*(o0+.65),-.05),G(B,sg*(o0+.05),-.05),hh+.05,shade(COL.hedge,f),COL.hedgeTop,capA,capB);
+      }else if(t.type==='rail'){
+        const oo=sg*(o0+.12);
+        for(const [y0,y1] of [[.92,.98],[.42,.47]])
+          E.box(G(A,oo-.025,y0),G(A,oo+.025,y0),G(B,oo+.025,y0),G(B,oo-.025,y0),y1-y0,COL.rail,COL.rail,false,false);
+        const px=A.x+A.nx*oo*A.m,pz=A.z+A.nz*oo*A.m,y=ground(px,pz),q=.035,col=COL.rail;
+        const c=[[px-q,pz-q],[px+q,pz-q],[px+q,pz+q],[px-q,pz+q]].map(([x,z])=>[x,y,z]);
+        E.box(c[0],c[1],c[2],c[3],1,col,col,true,true);
+      }
+    }
+    // Potted plants against the edge, kept clear of the journey strip.
+    for(const side of [-1,1]){
+      const t=types[side][i];
+      if(t.type==='none'||t.gap<3.2||rnd(lane.h,i,side,20)>.05)continue;
+      const k=1+Math.floor(rnd(lane.h,i,side,21)*3),o=side*(w/2-.42);
+      for(let n=0;n<k;n++){
+        const u=(n-(k-1)/2)*.55,x=mx+A.nx*o+A.tx*u,z=mz+A.nz*o+A.tz*u;
+        if(!footprintClear(x,z,1,0,.28,.28,segs))continue;
+        const y=ground(x,z)+lift;
+        prism(E,x,y,z,.17,.2,.34,COL.pot,shade(COL.pot,.6));
+        bipyramid(E,x,y+.3,z,.3+rnd(lane.h,i,n)*.12,.55,COL.leaf[(i+n)%3]);
+      }
+    }
+  }
+  // Convex mirrors (反射鏡) for the lane mouths whose pole lies in this tile.
+  for(const m of laneMirrors(net,segs)){
+    if(tileKey(m.x,m.z)!==tile.key)continue;
+    const y=ground(m.x,m.z)+lift,q=.035;
+    const c=[[m.x-q,m.z-q],[m.x+q,m.z-q],[m.x+q,m.z+q],[m.x-q,m.z+q]].map(([x,z])=>[x,y,z]);
+    E.box(c[0],c[1],c[2],c[3],2.2,COL.pole,COL.pole,true,true);
+    const face=[m.x+m.dx*.06,y+2.45,m.z+m.dz*.06];
+    discs(E,face,[m.dx,m.dz],.34,COL.mirrorRim,0);
+    discs(E,face,[m.dx,m.dz],.29,COL.mirrorFace,.012);
+    discs(E,face,[-m.dx,-m.dz],.34,COL.mirrorBack,-.02);
+  }
+  const scooters=[];
+  for(const lane of lanes)for(const sc of laneScooters(net,lane,segs))
+    if(tileKey(sc.x,sc.z)===tile.key)scooters.push({...sc,y:ground(sc.x,sc.z)+lift+.005});
+  return {pos:E.pos,col:E.col,scooters};
+}
+
+// Low-poly scooter facing +X, body in white so each instance can tint it.
+export function scooterParts(){
+  const E=new Emit(),W=COL.white2;
+  const lifted=(x0,x1,y0,y1,z0,z1,col)=>{
+    const c=(x,y,z)=>[x,y,z];
+    const q=[[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]].map(p=>c(...p));
+    E.quad(q[4],q[5],q[6],q[7],col);E.quad(q[0],q[1],q[5],q[4],col);E.quad(q[3],q[2],q[6],q[7],col);
+    E.quad(q[0],q[3],q[7],q[4],col);E.quad(q[1],q[2],q[6],q[5],col);E.quad(q[0],q[1],q[2],q[3],shade(col,.6));
+  };
+  lifted(-.95,-.1,.34,.7,-.2,.2,W);
+  lifted(-.15,.55,.22,.3,-.19,.19,shade(W,.85));
+  lifted(.45,.58,.3,.95,-.17,.17,W);
+  lifted(-.78,-.12,.7,.82,-.17,.17,COL.seat);
+  lifted(.4,.55,.95,1.05,-.34,.34,COL.seat);
+  lifted(.58,.65,.8,.9,-.07,.07,COL.lamp);
+  lifted(.42,.84,0,.42,-.06,.06,COL.tyre);
+  lifted(-.9,-.46,0,.44,-.07,.07,COL.tyre);
+  return {pos:E.pos,col:E.col};
+}
+
+function makeGeometry(T,pos,col){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(col,3));
+  g.computeVertexNormals();return g;
+}
+
+export function lanesLayer(){
+  let net=null;
+  const network=context=>net??(net=laneNetwork(context.data));
+  return {
+    id:'lanes',region:context=>network(context).tiles,minDist:0,maxDist:LANE.maxDist,
+    build(context,tile){
+      const T=context.THREE,n=network(context),content=laneTileContent(n,context.ground,tile,routeSegments(context));
+      const group=new T.Group();
+      if(content.pos.length){
+        const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+        group.add(new T.Mesh(makeGeometry(T,content.pos,content.col),mat));
+      }
+      if(content.scooters.length){
+        const parts=scooterParts(),mat=new T.MeshLambertMaterial({vertexColors:true});
+        const mesh=new T.InstancedMesh(makeGeometry(T,parts.pos,parts.col),mat,content.scooters.length);
+        content.scooters.forEach((s,i)=>{
+          const c=Math.hypot(s.tx,s.tz)||1,cos=s.tx/c,sin=-s.tz/c;
+          mesh.instanceMatrix.array.set([cos,0,-sin,0,0,1,0,0,sin,0,cos,0,s.x,s.y,s.z,1],i*16);
+          mesh.setColorAt(i,new T.Color(s.color));
+        });
+        mesh.instanceMatrix.needsUpdate=true;
+        if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+        mesh.computeBoundingSphere?.();
+        group.add(mesh);
+      }
+      group.userData.scooters=content.scooters;
+      return group;
+    },
+    dispose(group){
+      group.traverse(m=>{
+        if(!m.isMesh)return;
+        m.geometry.dispose();m.material.dispose();m.dispose?.();
+      });
+    }
+  };
+}

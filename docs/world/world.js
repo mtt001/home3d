@@ -177,6 +177,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
       .addLayer(homeShellLayer({isTowerMode})).addLayer((await import('./layers/shopfront.js')).shopfrontLayer()).addLayer(lobbyLayer({scene,cx,cy,isTowerMode}))
       .addLayer(landingLayer({model,isTowerMode,isDoorGlass})).addLayer(courtyardLayer()).addLayer(gateLayer()).addLayer(streetscapeLayer(context,streetscape))
+      .addLayer((await import('./layers/lanes.js')).lanesLayer())
       .addLayer(parkLayer()).addLayer(landmarksLayer(context)).addLayer(trafficLayer()).addLayer(pedestriansLayer());
   }
   const pos=new THREE.Vector3();
