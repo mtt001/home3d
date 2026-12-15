@@ -2519,7 +2519,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 // ---------- E1 outdoor world hook ----------
 const {installWorld} = await import('./world/world.js');
-const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy});
+const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy,setHomeDetail:near=>{lowerFloors.visible=near;},isTowerMode:()=>towerMode});
 const {installJourney} = await import('./world/journey_player.js');
 const journeyPlayer = installJourney({THREE,scene,camera,controls,world:homeWorld,model:M,cx,cy,core:lowerFloors.userData.core});
 document.getElementById('benv').addEventListener('click', e => {

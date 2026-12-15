@@ -90,7 +90,7 @@ export function disposeGeometry(obj) {
   obj.traverse(mesh=>{if(mesh.isMesh)mesh.geometry.dispose();});
 }
 
-export async function installWorld({THREE,scene,camera,controls,renderer,model,cx,cy}) {
+export async function installWorld({THREE,scene,camera,controls,renderer,model,cx,cy,setHomeDetail=()=>{},isTowerMode=()=>false}) {
   const button=document.createElement('button');
   button.type='button'; button.textContent='大環境'; button.setAttribute('aria-pressed','false');
   const towerButton=document.getElementById('btower');
@@ -118,11 +118,12 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     root.position.set(origin[0],origin[1],origin[2]);
     const [{buildingsLayer},{waterLayer,waterTerrainGrid},{treesLayer}]=await Promise.all([
       import('./layers/buildings.js'),import('./layers/water.js'),import('./layers/trees.js')]);
+    const {homeShellLayer}=await import('./layers/home_shell.js');
     const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
     context.loadTile=loadTile;
     world=new World({root,context});
     world.addLayer(terrainLayer()).addLayer(roadsLayer())
-      .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer());
+      .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer()).addLayer(homeShellLayer({isTowerMode}));
   }
   const pos=new THREE.Vector3();
   function tick(now){
@@ -134,6 +135,10 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const [x,,z]=world.context.transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
     if(now-last>=200||!last){
       world.update(x,z);
+      const [px,pz]=world.context.transform.worldToPlan(x,z);
+      const near=distanceToRegion(px/100,pz/100,[-1,-13.5,25.5,17.5])<40;
+      setHomeDetail(near);
+      world.layers.get('home-shell')?.loaded.get('home')?.userData.setDetail(near);
       if(overlay){
         const rows=Object.entries(world.stats()).map(([id,s])=>id+' '+s.calls+' calls / '+s.triangles+' tris ('+s.tiles+' tiles)');
         overlay.textContent=Math.round(fps)+' fps\n'+renderer.info.render.calls+' total calls\n'+rows.join('\n');
@@ -148,7 +153,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
   async function setEnabled(value){
     enabled=value; button.setAttribute('aria-pressed',String(value));
     if(!value){
-      cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false;
+      cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false; setHomeDetail(true);
       if(saved){controls.maxDistance=saved.max;camera.far=saved.far;camera.updateProjectionMatrix();saved=null;}
       if(overlay)overlay.hidden=true;
       return;
