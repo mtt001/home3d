@@ -12,3 +12,17 @@ test('stairs option and playback',()=>{
  const j=make('stairs');assert.equal(j.segments.filter(s=>s.type==='stairs').length,2);
  assert.ok(!j.segments.some(s=>s.type==='lift'));j.play();assert.ok(j.update(.1).time>0);j.pause();
 });
+test('segment handlers enter and exit on seeking',()=>{
+ const events=[];
+ const j=createJourney({route:{p:[[0,0],[1,0]],total:1},toScene:(x,y,z)=>[x,y,z],ground:()=>0,
+   handlers:{'indoor-walk':{enter:()=>events.push('enter'),exit:()=>events.push('exit')}}});
+ assert.deepEqual(events,['enter']);
+ j.seek(j.segments[1].start);
+ assert.deepEqual(events,['enter','exit']);
+ j.seek(0);assert.deepEqual(events,['enter','exit','enter']);
+});
+test('return uses all three stair storeys',()=>{
+ const j=make('lift'),s=j.segments.find(s=>s.type==='stairs');
+ assert.equal(s.points[0][1],-1020);assert.equal(s.points.at(-1)[1],0);
+ assert.ok(s.points.some(p=>p[1]===-600));assert.ok(s.points.some(p=>p[1]===-300));
+});

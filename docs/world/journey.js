@@ -54,7 +54,7 @@ export function createJourney({route,access='lift',toScene,ground,handlers={}}){
   let time=0,playing=false,speed=1;
   function sample(){
     const s=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
-    const t=Math.max(0,Math.min(1,(time-s.start)/s.duration)), d=t*s.length;
+    const t=time>=total?1:Math.max(0,Math.min(1,(time-s.start)/s.duration)), d=t*s.length;
     let i=1;while(i<s.lengths.length-1&&s.lengths[i]<d)i++;
     const a=s.points[i-1],b=s.points[i],span=s.lengths[i]-s.lengths[i-1];
     const position=mix(a,b,span?(d-s.lengths[i-1])/span:0);
@@ -70,6 +70,7 @@ export function createJourney({route,access='lift',toScene,ground,handlers={}}){
     if(time===total)playing=false;
     return sample();
   }
+  seek(0);
   return {segments,total,seek,sample,play(){if(time===total)seek(0);playing=true;},pause(){playing=false;},
     update(dt){return seek(time+(playing?Math.max(0,Math.min(dt,.1))*speed:0));},
     setSpeed(v){speed=Math.max(.25,Math.min(20,Number(v)||1));},get playing(){return playing;}};
