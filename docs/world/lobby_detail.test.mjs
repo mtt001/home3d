@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {CORE} from '../building_core.js';
+import {createJourney} from './journey.js';
+import {lobbyLayout,lobbyLayer,LOBBY} from './layers/lobby.js';
+import {landingLayout,LIFT_FRAME} from './layers/landing.js';
+import {courtyardLayout,courtyardLayer,COURT} from './layers/courtyard.js';
+import {gateLayout,gateLayer,GATE} from './layers/gate.js';
+import {footprint,clearance} from './layers/detail_kit.js';
+const T=process.env.HOME3D_THREE_MODULE?await import(pathToFileURL(process.env.HOME3D_THREE_MODULE).href):null;
+const t3=(name,fn)=>test(name,{skip:!T&&'Set HOME3D_THREE_MODULE to a Three.js module path'},fn);
+
+const read=name=>JSON.parse(readFileSync(new URL(name,import.meta.url),'utf8'));
+const model=read('../model.json'),units=read('../floor4_units.json');
+const floor=CORE.floorHeights[0],grade=CORE.entrance.grade;
+// Anything lower than STEP above the walking surface (flush paving, inlays) is stepped over.
+const WALK_CLEAR=30,HEAD=190,STEP=10;
+
+// 1F journey path (lift access): every waypoint with its height, densified.
+function journeyPath(access){
+  const j=createJourney({route:{p:[[0,0],[10,0]],total:10},access,toScene:(x,y,z)=>[x,y,z],toWorld:p=>p,ground:()=>0});
+  const pts=[];
+  for(const s of j.segments)for(let i=0;i<s.points.length;i++){
+    const a=s.points[i];if(a[1]>floor+1||a[1]<grade-1)continue;
+    pts.push(a);
+    const b=s.points[i+1];
+    if(b&&b[1]<=floor+1&&b[1]>=grade-1){
+      const n=Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/5);
+      for(let k=1;k<n;k++)pts.push(a.map((v,m)=>v+(b[m]-v)*k/n));
+    }
+  }
+  return pts;
+}
+const asItem=b=>({c:b.lo.map((v,i)=>(v+b.hi[i])/2),s:b.hi.map((v,i)=>v-b.lo[i]),yaw:0});
+const lo=it=>it.c[1]-it.s[1]/2,hi=it=>it.c[1]+it.s[1]/2;
+function blockers(items,pts,radius=WALK_CLEAR){
+  const bad=[];
+  for(const it of items){
+    const poly=footprint(it),near=pts.filter(p=>p[1]+HEAD>lo(it)&&p[1]+STEP<hi(it));
+    if(!near.length)continue;
+    const d=clearance(it,near.map(p=>[p[0],p[2]]));
+    if(d<radius)bad.push({finish:it.finish,at:it.c.map(Math.round),d:Math.round(d)});
+  }
+  return bad;
+}
+
+test('courtyard route constants match the journey waypoints',()=>{
+  const pts=createJourney({route:{p:[[0,0],[10,0]],total:10},toScene:(x,y,z)=>[x,y,z],toWorld:p=>p,ground:()=>0})
+    .segments.filter(s=>s.type==='courtyard'||s.type==='management').flatMap(s=>s.points.map(p=>[p[0],p[2]]));
+  for(const r of COURT.route)assert.ok(pts.some(p=>Math.hypot(p[0]-r[0],p[1]-r[1])<1),'route point '+r);
+});
+
+for(const access of ['lift','stairs'])test('1F detail never sits on the walking path ('+access+')',()=>{
+  const pts=journeyPath(access);
+  assert.ok(pts.length>40);
+  const lobby=lobbyLayout().boxes.map(b=>({...asItem(b),finish:b.finish}));
+  const landing=landingLayout(model.buildingCore,units).boxes.filter(b=>b.lo[1]<floor+300&&b.hi[1]>floor-20)
+    .filter(b=>b.lo[0]>=1140&&b.lo[0]<1160&&b.hi[1]<floor+260).map(b=>({...asItem(b),finish:b.finish}));
+  const court=courtyardLayout(),gate=gateLayout();
+  const bad=blockers([...lobby,...landing,...court.items,...gate.items],pts);
+  assert.deepEqual(bad,[]);
+  for(const p of court.posts)assert.ok(p.length===3);
+});
+
+test('named waypoints stay clear of the new fittings',()=>{
+  const names=['lift1F','stair1F','courtyard','frontGate'];
+  const lobby=lobbyLayout().boxes.map(b=>({...asItem(b),finish:b.finish}));
+  const all=[...lobby,...courtyardLayout().items,...gateLayout().items];
+  // The guardroom stop sits just outside the service shelf; only require it is not inside anything.
+  for(const n of [...names,'guardroom']){
+    const w=(n==='guardroom'?[235,grade,-855]:{
+      lift1F:[1080,floor,297],stair1F:[1000,floor,212],courtyard:[450,grade,-850],frontGate:[-94,grade,-1115]}[n]);
+    const bad=blockers(all,[w],n==='guardroom'?1:WALK_CLEAR);
+    assert.deepEqual(bad,[],n);
+  }
+});
+
+test('data tables: positive dimensions and no address or street-number text',()=>{
+  for(const b of lobbyLayout().boxes)assert.ok(b.lo.every((v,i)=>v<b.hi[i]));
+  for(const it of [...courtyardLayout().items,...gateLayout().items])assert.ok(it.s.every(v=>v>0)&&it.c.every(Number.isFinite));
+  const text=JSON.stringify([LOBBY.labels,GATE,COURT]);
+  assert.ok(!/\d+\s*[號巷弄路街]/.test(text));
+  assert.deepEqual(Object.values(LOBBY.labels),['公佈欄','管理室']);
+});
+
+test('lift frame is stone, leaves the opening and indicator free, and sits on 1F only',()=>{
+  const {boxes}=landingLayout(model.buildingCore,units);
+  const stone=boxes.filter(b=>b.finish==='stone');
+  assert.equal(stone.length,6);
+  for(const b of stone){
+    assert.equal(b.lo[1]>=floor,true);assert.ok(b.hi[1]<=floor+LIFT_FRAME.band[1]);
+    const inOpening=b.lo[2]<LIFT_FRAME.doorZ[1]&&b.hi[2]>LIFT_FRAME.doorZ[0]&&b.hi[1]>floor+LIFT_FRAME.sill+.01&&b.lo[1]<floor+210;
+    assert.equal(inOpening,false);
+    const clashIndicator=b.lo[0]<1155&&b.hi[0]>1151&&b.lo[1]<floor+235&&b.hi[1]>floor+213&&b.lo[2]<313&&b.hi[2]>281;
+    assert.equal(clashIndicator,false);
+  }
+});
+
+test('courtyard has paving, planters, benches, garden lights and a covered walkway',()=>{
+  const {items,blobs,posts}=courtyardLayout(),n=f=>items.filter(i=>i.finish===f).length;
+  assert.ok(n('paverA')+n('paverB')+n('paverC')>200);
+  assert.ok(n('stone')>=COURT.planters.length&&blobs.length>=COURT.planters.length*4);
+  assert.ok(COURT.benches.length>=2&&COURT.benches.length<=3);
+  assert.ok(n('lamp')>=6);
+  assert.ok(n('roof')>=COURT.route.length-1&&posts.length>=6);
+  assert.ok(items.filter(i=>i.finish==='roof').every(i=>lo(i)>=grade+COURT.awning.roofY));
+});
+
+test('gate has bars, guard post, intercom and gate lights',()=>{
+  const {items}=gateLayout();
+  assert.ok(items.filter(i=>i.finish==='metal'&&i.s[1]>150&&i.s[0]<=4.01).length>=20);
+  assert.ok(items.some(i=>i.finish==='screen'&&i.c[0]<GATE.x-GATE.postSize/2));
+  assert.equal(items.filter(i=>i.finish==='lamp'&&lo(i)>=grade+GATE.postHigh).length,2);
+  assert.ok(items.some(i=>i.finish==='roof'));
+});
+
+t3('1F detail adds fewer than 40 draw calls and disposes cleanly',()=>{
+  const transform={planToWorld:()=>[0,0],altitude:0,gradeCm:grade};
+  const ctx={THREE:T,transform};
+  const court=courtyardLayer(),gate=gateLayer();
+  const cg=court.build(ctx),gg=gate.build(ctx);
+  const calls=cg.children.length+gg.children.length+4/*lobby finishes*/+2/*plates*/+1/*lift frame*/;
+  assert.ok(calls<40,'draw calls '+calls);
+  assert.ok(cg.children.every(m=>m.isInstancedMesh&&m.instanceColor));
+  court.dispose(cg);gate.dispose(gg);
+  const lobby=lobbyLayer(),lg=lobby.build(ctx);
+  assert.ok(lg.children.length>=20);
+  lobby.dispose(lg);
+});
