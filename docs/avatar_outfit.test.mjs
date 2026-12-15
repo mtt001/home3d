@@ -19,17 +19,18 @@ test('continuous sleeves blend joints and follow the animated arm', { skip: !pro
   }
   normalized.updateMatrixWorld(true);
   attachAvatarOutfit({ THREE, normalized, bones });
-  const sleeves = torso.children.filter(x => x.name.startsWith('outfit-continuous-sleeve'));
-  assert.equal(sleeves.length, 2);
-  const sleeve = sleeves[0], weights = sleeve.geometry.getAttribute('skinWeight');
+  const baked = torso.children.find(x => x.name === 'outfit-baked');
+  const sleeve = baked, info = baked.userData.parts.find(x => x.name === 'outfit-continuous-sleeve-l');
+  assert.equal(baked.userData.parts.filter(x => x.name.startsWith('outfit-continuous-sleeve')).length, 2);
+  const weights = baked.geometry.getAttribute('skinWeight');
   let blended = 0;
-  for (let i = 0; i < weights.count; i++) {
+  for (let i = info.vertexStart; i < info.vertexStart + info.vertexCount; i++) {
     const values = [weights.getX(i), weights.getY(i), weights.getZ(i), weights.getW(i)];
     assert.ok(Math.abs(values.reduce((a, b) => a + b, 0) - 1) < 1e-6);
     if (values[1] > 0 && values[2] > 0) blended++;
   }
   assert.ok(blended > 0);
-  const vertex = Math.floor(weights.count * 0.72);
+  const vertex = info.vertexStart + Math.floor(info.vertexCount * 0.72);
   const sample = () => {
     normalized.updateMatrixWorld(true);
     sleeve.skeleton.update();

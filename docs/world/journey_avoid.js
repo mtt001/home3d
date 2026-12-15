@@ -193,3 +193,52 @@ export function createAvoidDebug(T,parent,circles,toScene,cx,cy){
       actors.forEach(a=>{parent.remove(a);a.geometry.dispose();a.material.dispose();});}
   };
 }
+
+// Ground contact for a walking dog. `height(x,z)` is the terrain/sidewalk height under (x,z)
+// in the same units as x,z,length,width (the journey player passes scene centimetres). The
+// four paws are sampled; the dog is pitched and rolled (pitch <= 0.35 rad along the track, roll <= 0.15 rad, so a bank or stair edge
+// never makes the dog lie on a wall) onto that plane and lifted just enough that every paw, measured where it
+// really lands after the tilt, sits on or above the surface: it never sinks into a slope
+// nor floats above a smooth one. Heading is the facing in radians (local +X = (cos h, sin h)).
+export function dogGroundPose(height,x,z,heading,{length=58,width=23.5}={}){
+  const fx=Math.cos(heading),fz=Math.sin(heading),lx=-fz,lz=fx;
+  const spots=[[.19,-1],[.19,1],[-.27,-1],[-.27,1]].map(([a,b])=>({u:a*length,v:b*width*.2}));
+  const at=(u,v,cp=1,sp=0,cr=1,sr=0)=>{
+    const px=u*cp+v*sr*sp,pz=v*cr;
+    return height(x+fx*px+lx*pz,z+fz*px+lz*pz);
+  };
+  const flat=spots.map(p=>at(p.u,p.v)),mean=f=>spots.reduce((n,p,i)=>n+(f(p)?flat[i]:0),0)/2;
+  const limit=(v,m)=>Math.max(-m,Math.min(m,v));
+  const pitch=limit(Math.atan2(mean(p=>p.u>0)-mean(p=>p.u<0),(.19+.27)*length),.35);
+  const roll=limit(Math.atan2(mean(p=>p.v<0)-mean(p=>p.v>0),width*.4),.15);
+  const sp=Math.sin(pitch),cp=Math.cos(pitch),sr=Math.sin(roll),cr=Math.cos(roll);
+  // Rotation order is yaw, then pitch about local Z, then roll about local X. Each paw is
+  // judged at its tilted position, fore and aft of its centre by a toe's width.
+  const plane=p=>p.u*sp-p.v*sr*cp;
+  const reach=length*.025;
+  let y=-Infinity;
+  for(const p of spots)for(const du of [-reach,0,reach])
+    y=Math.max(y,at(p.u+du,p.v,cp,sp,cr,sr)-plane({u:p.u+du,v:p.v}));
+  return {y,pitch,roll};
+}
+
+// Hillside formation. When the ground beside the path is much higher or lower than the path
+// itself (|dh| > 15 units, or a lateral slope over 20 degrees; `unit` is 1 for centimetres,
+// .01 for metres) the dogs must not wade off into the bank: `dogSqueeze` returns 0..1, how far
+// a dog's side offset is pulled in. It depends only on the terrain, so it is continuous along
+// the path; callers add time smoothing. `pathPoint` is the spot on the path the dog hangs off (its
+// trail point) and `dog` its nominal [x,z] beside it; `side` is the nominal lateral offset.
+export function dogSqueeze(height,pathPoint,dog,side,unit=1){
+  const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+  const dh=Math.abs(height(dog[0],dog[1])-height(pathPoint[0],pathPoint[1]))/unit;
+  const slope=Math.atan2(dh,Math.abs(side)/unit||1);
+  return Math.max(smooth(8,15,dh),smooth(15*Math.PI/180,20*Math.PI/180,slope));
+}
+// Single file: dog 0 (瑪吉) just ahead of the owner on the left, dog 1 (莎拉) just behind on the
+// right, both close to the centreline. `back` is the dog's usual trail point; `dir` the unit
+// walking direction [x,z]; distances in the caller's units.
+export function singleFileSpot(index,owner,dir,back,{ahead=45,lateral=10}={}){
+  const nx=-dir[1],nz=dir[0],sign=index?1:-1;
+  const base=index?back:[owner[0]+dir[0]*ahead,owner[1]+dir[1]*ahead];
+  return [base[0]+nx*sign*lateral,base[1]+nz*sign*lateral];
+}

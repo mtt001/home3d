@@ -446,4 +446,97 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       burn.scale.set(.027,.092,.055); burn.position.set(sign*.418,.20,.15);
     }
   }
+
+  // Bake every outfit piece (rigid ones on torso, head, hands and feet, and the skinned
+  // sleeves and trousers) into ONE skinned, vertex-coloured mesh. Rigid pieces get weight 1
+  // on the bone they used to hang from, so they move exactly as before. Colour and roughness
+  // of each source material are baked into vertex attributes (aRough, aGlow for the unlit
+  // eye glints); two-sided pieces become front and back copies. userData.parts keeps the
+  // name, bone, source colour and ranges of every piece.
+  if (torso) {
+    const pieces = [];
+    normalized.traverse((node) => { if (node.isMesh && node.name.startsWith('outfit-') && node.parent) pieces.push(node); });
+    torso.updateWorldMatrix(true, true);
+    const toTorso = new THREE.Matrix4().copy(torso.matrixWorld).invert();
+    const boneList = [torso], boneSlot = (joint) => {
+      let at = boneList.indexOf(joint); if (at < 0) { at = boneList.length; boneList.push(joint); } return at;
+    };
+    const positions = [], normals = [], colors = [], rough = [], glow = [], skinIndices = [], skinWeights = [], indices = [], parts = [];
+    const tint = new THREE.Color();
+    const push = (geometry, mesh, lookup, flip) => {
+      const source = mesh.material, base = positions.length / 3;
+      const p = geometry.attributes.position, n = geometry.attributes.normal, c = geometry.attributes.color;
+      const si = geometry.attributes.skinIndex, sw = geometry.attributes.skinWeight;
+      for (let i = 0; i < p.count; i++) {
+        positions.push(p.getX(i), p.getY(i), p.getZ(i));
+        normals.push(flip ? -n.getX(i) : n.getX(i), flip ? -n.getY(i) : n.getY(i), flip ? -n.getZ(i) : n.getZ(i));
+        if (source.vertexColors && c) tint.setRGB(c.getX(i), c.getY(i), c.getZ(i)).multiply(source.color); else tint.copy(source.color);
+        colors.push(tint.r, tint.g, tint.b);
+        rough.push(source.isMeshBasicMaterial ? 1 : source.roughness);
+        glow.push(source.isMeshBasicMaterial ? 1 : 0);
+        if (si) {
+          const ix = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)], wx = [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)];
+          for (let k = 0; k < 4; k++) { skinIndices.push(wx[k] > 0 ? boneSlot(lookup[ix[k]]) : 0); skinWeights.push(wx[k]); }
+        } else {
+          skinIndices.push(boneSlot(lookup), 0, 0, 0); skinWeights.push(1, 0, 0, 0);
+        }
+      }
+      const index = geometry.index;
+      for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i) + base, b = index.getX(i + 1) + base, d = index.getX(i + 2) + base;
+        if (flip) indices.push(a, d, b); else indices.push(a, b, d);
+      }
+      return p.count;
+    };
+    for (const mesh of pieces) {
+      const parent = mesh.parent, skinned = mesh.isSkinnedMesh;
+      const geometry = mesh.geometry.clone();
+      if (!skinned) {
+        mesh.updateMatrix(); parent.updateWorldMatrix(true, false);
+        geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toTorso, parent.matrixWorld).multiply(mesh.matrix));
+      }
+      const lookup = skinned ? mesh.skeleton.bones : parent;
+      const vertexStart = positions.length / 3, indexStart = indices.length;
+      const count = push(geometry, mesh, lookup, false);
+      const doubleSided = mesh.material.side === THREE.DoubleSide;
+      if (doubleSided) push(geometry, mesh, lookup, true);
+      parts.push({
+        name: mesh.name, bone: skinned ? 'skinned' : parent.name, skinned, vertexStart, vertexCount: count,
+        indexStart, indexCount: indices.length - indexStart, doubleSided,
+        color: mesh.material.color.getHex(), roughness: mesh.material.isMeshBasicMaterial ? 1 : mesh.material.roughness,
+        unlit: !!mesh.material.isMeshBasicMaterial,
+        position: skinned ? null : mesh.position.toArray(), geometryType: mesh.geometry.type
+      });
+      geometry.dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    merged.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    merged.setAttribute('aRough', new THREE.Float32BufferAttribute(rough, 1));
+    merged.setAttribute('aGlow', new THREE.Float32BufferAttribute(glow, 1));
+    merged.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+    merged.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+    merged.setIndex(indices);
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1 });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aRough;\nattribute float aGlow;\nvarying float vRough;\nvarying float vGlow;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough; vGlow = aGlow;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vRough;\nvarying float vGlow;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vRough, 0.04, 1.0);')
+        .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, vGlow);\n#include <opaque_fragment>');
+    };
+    material.customProgramCacheKey = () => 'home3d-avatar-outfit-baked-v1';
+    const outfit = new THREE.SkinnedMesh(merged, material);
+    outfit.name = 'outfit-baked';
+    outfit.userData.parts = parts;
+    outfit.castShadow = outfit.receiveShadow = true;
+    for (const mesh of pieces) { mesh.parent.remove(mesh); mesh.geometry.dispose(); }
+    torso.add(outfit);
+    outfit.updateWorldMatrix(true, false);
+    outfit.bind(new THREE.Skeleton(boneList), outfit.matrixWorld);
+    outfit.frustumCulled = false;
+  }
 }

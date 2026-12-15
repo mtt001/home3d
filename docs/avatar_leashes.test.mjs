@@ -183,34 +183,55 @@ test('real THREE attaches skinned clothing and a sculpted head', { skip:!process
   }
   attachAvatarOutfit({ THREE, normalized, bones });
   normalized.updateMatrixWorld(true);
+  // The whole outfit is baked into one skinned, vertex-coloured mesh; parts say what is where.
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  assert.ok(baked?.isSkinnedMesh, 'outfit is one skinned mesh');
+  assert.equal(normalized.children.length && baked.material.vertexColors, true);
+  const part = name => baked.userData.parts.find(entry => entry.name === `outfit-${name}`);
   for (const name of ['smooth-shirt-torso','round-trouser-pelvis','continuous-sleeve-l','swept-side-part','oval-face','breast-pocket','collar','smooth-hand-l','continuous-trouser-l','round-sneaker-l','sneaker-sole-l']) {
-    const mesh = normalized.getObjectByName(`outfit-${name}`);
-    assert.ok(mesh, `missing ${name}`);
+    assert.ok(part(name), `missing ${name}`);
   }
-  assert.equal(normalized.getObjectByName('outfit-smooth-shirt-torso').geometry.type,'LatheGeometry');
-  assert.equal(normalized.getObjectByName('outfit-round-trouser-pelvis').position.y,-0.74);
-  assert.equal(normalized.getObjectByName('outfit-round-sneaker-l').parent,bones.footl);
-  assert.equal(normalized.getObjectByName('outfit-oval-face').parent,bones.head);
+  assert.equal(part('smooth-shirt-torso').geometryType,'LatheGeometry');
+  assert.equal(part('round-trouser-pelvis').position[1],-0.74);
+  assert.equal(part('round-sneaker-l').bone,'FootL');
+  assert.equal(part('oval-face').bone,'Head');
+  assert.equal(part('smooth-hand-l').bone,'PalmL');
+  assert.equal(part('smooth-shirt-torso').color,0xd6e5eb);
+  assert.equal(part('round-trouser-pelvis').color,0x74797c);
+  assert.equal(part('round-sneaker-l').color,0x333638);
+  assert.equal(part('oval-face').color,0xdeb0a2);
+  assert.ok(part('eye-glint').unlit, 'eye glints stay unlit');
+  assert.ok(part('collar').doubleSided && part('swept-lock-0').doubleSided);
+  assert.equal(baked.userData.parts.filter(entry => entry.name === 'outfit-almond-eye').length, 2);
+  // Only the baked mesh and nothing else is left of the outfit.
+  const leftovers = []; normalized.traverse(node => { if (node.isMesh && node.name.startsWith('outfit-') && node !== baked) leftovers.push(node.name); });
+  assert.deepEqual(leftovers, []);
+  // Rigid pieces ride their old bones: the face follows the animated head.
+  const face = part('oval-face'), at = () => { normalized.updateMatrixWorld(true); baked.skeleton.update(); return baked.getVertexPosition(face.vertexStart, new THREE.Vector3()); };
+  const faceBefore = at(); bones.head.position.x += 0.2;
+  assert.ok(Math.abs(at().x - faceBefore.x - 0.2) < 1e-4, 'baked face moves with the Head bone');
+  bones.head.position.x -= 0.2;
+  const weights = baked.geometry.getAttribute('skinWeight'), position = baked.geometry.getAttribute('position');
   for (const side of ['l','r']) {
-    const sleeve = normalized.getObjectByName('outfit-continuous-sleeve-' + side);
+    const sleeve = baked, info = part('continuous-sleeve-' + side);
+    const first = info.vertexStart, last = info.vertexStart + info.vertexCount - 1;
     assert.ok(sleeve.isSkinnedMesh);
     assert.equal(sleeve.parent, bones.torso);
-    assert.deepEqual(sleeve.skeleton.bones, [bones.torso,bones['upperarm'+side],bones['lowerarm'+side],bones['palm'+side]]);
-    const weights = sleeve.geometry.getAttribute('skinWeight');
-    const position = sleeve.geometry.getAttribute('position');
-    assert.ok(Array.from({length:weights.count}, (_,i) => i).some(i => weights.getY(i)>0 && weights.getZ(i)>0));
-    assert.equal(weights.getW(weights.count-1), 1);
-    const palm = bones['palm'+side], lower = bones['lowerarm'+side];
+    for (const bone of [bones.torso,bones['upperarm'+side],bones['lowerarm'+side],bones['palm'+side]]) assert.ok(sleeve.skeleton.bones.includes(bone));
+    assert.ok(Array.from({length:info.vertexCount}, (_,i) => first+i).some(i => weights.getY(i)>0 && weights.getZ(i)>0));
+    const slot = baked.geometry.getAttribute('skinIndex'), palm = bones['palm'+side], lower = bones['lowerarm'+side];
+    assert.equal(sleeve.skeleton.bones[slot.getW(last)], palm, 'cuff tip follows the palm');
+    assert.equal(weights.getW(last), 1);
     const wrist = bones.torso.worldToLocal(palm.getWorldPosition(new THREE.Vector3()));
     const elbow = bones.torso.worldToLocal(lower.getWorldPosition(new THREE.Vector3()));
     const axis = wrist.clone().sub(elbow).normalize();
-    const tip = new THREE.Vector3().fromBufferAttribute(position, position.count-1);
+    const tip = new THREE.Vector3().fromBufferAttribute(position, last);
     assert.ok(Math.abs(tip.clone().sub(wrist).dot(axis) - 0.13) < 1e-5);
-    assert.ok(tip.distanceTo(new THREE.Vector3().fromBufferAttribute(position, position.count-2)) < 1e-5);
+    assert.ok(tip.distanceTo(new THREE.Vector3().fromBufferAttribute(position, last-1)) < 1e-5);
     const sample = () => {
       normalized.updateMatrixWorld(true);
       sleeve.skeleton.update();
-      return sleeve.getVertexPosition(Math.floor(position.count * 0.72), new THREE.Vector3());
+      return sleeve.getVertexPosition(first + Math.floor(info.vertexCount * 0.72), new THREE.Vector3());
     };
     const before = sample();
     bones['lowerarm'+side].rotation.z += 0.5;
@@ -218,7 +239,7 @@ test('real THREE attaches skinned clothing and a sculpted head', { skip:!process
     const cuffTip = () => {
       normalized.updateMatrixWorld(true);
       sleeve.skeleton.update();
-      return sleeve.getVertexPosition(position.count-1, new THREE.Vector3());
+      return sleeve.getVertexPosition(last, new THREE.Vector3());
     };
     const beforePalm = cuffTip();
     palm.rotation.z += 0.5;
@@ -262,4 +283,36 @@ test('world leashes stay attached to both hands and tips while slack and taut', 
       assert.ok(Math.hypot(tip[0]-expectedTip.x, tip[1]-expectedTip.y, tip[2]-expectedTip.z) < 0.01, 'harness end attached');
     });
   }
+});
+
+test('three characters stay inside the draw-call budget (was about 82 calls, now at most 25)', { skip:!process.env.THREE_MODULE && !process.env.HOME3D_THREE_MODULE }, async () => {
+  const THREE = await import(pathToFileURL(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE).href);
+  const { attachAvatarOutfit } = await import('./avatar_outfit.js');
+  const { makeDogRig } = await import('./dog_rig.js');
+  const { createWorldLeashes } = await import('./avatar_leashes.js');
+  const normalized = new THREE.Group(), bones = {};
+  const addBone = (name, x, y, z = 0, parent = normalized) => {
+    const joint = new THREE.Bone(); joint.name = name;
+    normalized.updateMatrixWorld(true);
+    joint.position.copy(parent.worldToLocal(new THREE.Vector3(x, y, z)));
+    parent.add(joint); bones[name.toLowerCase()] = joint; return joint;
+  };
+  addBone('Torso',0,3.1); addBone('Head',0,4.2); addBone('Neck',0,4.0);
+  for (const side of ['L','R']) {
+    const sign = side === 'L' ? 1 : -1;
+    const upper = addBone(`UpperArm${side}`,sign*0.3,3.5,0,bones.torso);
+    addBone(`Palm${side}`,sign*0.5,2.35,0,addBone(`LowerArm${side}`,sign*0.4,2.95,0,upper));
+    addBone(`UpperLeg${side}`,sign*0.16,2.1); addBone(`LowerLeg${side}`,sign*0.17,1.25); addBone(`Foot${side}`,sign*0.18,0.05);
+  }
+  attachAvatarOutfit({ THREE, normalized, bones });
+  const count = (root) => { let meshes = 0; root.traverse(node => { if (node.isMesh && node.visible) meshes++; }); return meshes; };
+  const outfit = count(normalized);
+  const dogs = ['狗-1','狗-2'].map(id => count(makeDogRig(THREE, { id }).root));
+  const leashes = createWorldLeashes({ THREE, scene:new THREE.Scene() }).meshes.length;
+  // The avatar's own GLB adds 6 skinned meshes (3 of them hidden-material when the outfit covers them).
+  const glb = 6, total = glb + outfit + dogs[0] + dogs[1] + leashes;
+  assert.equal(outfit, 1, 'whole outfit (sleeves, trousers, shirt, shoes, hands, face, hair) is one skinned mesh');
+  assert.ok(dogs.every(n => n <= 7), `each dog is at most 7 calls (4 legs, head, body, tail): ${dogs}`);
+  assert.equal(leashes, 2);
+  assert.ok(total <= 25, `characters cost ${total} draw calls, budget is 25`);
 });
