@@ -399,6 +399,7 @@ export function makeDogRig(THREE, item = {}) {
     tail.rotation.z=state==='down'||state==='rest'?.68+Math.sin(elapsed*1.9)*.08:
       moving?Math.sin(gait)*.13:Math.sin(elapsed*2.0)*.24;
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
+    tail.rotation.y=Math.sin(elapsed*(moving?5.2:3.4))*(state==='eat'?.12:.32);
   };
   root.userData.update=update;
   return {root,update};

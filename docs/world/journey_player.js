@@ -120,7 +120,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(shaftVisible===cabinView){
       shaftVisible=!cabinView;core?.userData.setShaftVisible(shaftVisible);
     }
-    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,walking:s.playing&&!insideCabin&&!s.sniff,visible:!firstPerson,dt});
+    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,
+      walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt});
     avatar.root.position.y=y;
     const tips=[],dogPositions=[];
     rigs.forEach((rig,i)=>{
@@ -140,8 +141,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         dx=1255;dz=265+i*64;dy=y;
       }
       rig.root.position.set(dx-cx,dy,dz-cy);
-      rig.update(s.sniff?dt*Number(speed.value):dt,{heading:sniffing?a+(i?1:-1)*.7:insideCabin?Math.PI:Math.hypot(dx-prev[0],dz-prev[2])>.01?a:heading,
-        state:sniffing?'eat':s.sniff||insideCabin||!s.playing?'stand':'walk',speed:56});
+      rig.update(dt,{heading:sniffing?a+(i?1:-1)*.7:insideCabin?Math.PI:Math.hypot(dx-prev[0],dz-prev[2])>.01?a:heading,
+        state:sniffing?'eat':!s.moving||insideCabin?'stand':'walk',speed:56,phase:s.walkDistance*Math.PI*2/35});
       tips.push(worldDogTip(T,rig.root));dogPositions.push([dx,dy,dz]);
     });
     avatar.root.updateMatrixWorld(true);

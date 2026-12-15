@@ -193,8 +193,8 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, walking, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes = false } = {}) {
-    lastPose = { ...lastPose, x, z, yaw, walking, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes };
+  function update({ x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes = false } = {}) {
+    lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes };
     if (Number.isFinite(x)) root.position.x = x;
     if (Number.isFinite(z)) root.position.z = z;
     const seatY = Number.isFinite(seatOffset) ? seatOffset : 0;
@@ -208,6 +208,12 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     clearGazePose();
     clearFallbackPose();
     if (mixer && Number.isFinite(dt) && dt > 0) mixer.update(Math.min(dt, 0.1));
+    // One full walk cycle spans two steps. Drive the clip from travelled
+    // distance so speed changes and seeking keep the feet in phase.
+    if (mixer && activeAction===actions.walk && Number.isFinite(walkDistance)) {
+      const duration=activeAction.getClip().duration;
+      if(duration>0){activeAction.time=(walkDistance/130%1)*duration;mixer.update(0);}
+    }
     const seatedAnimation = Boolean(seated && actions.sit);
     if ((crouched || seated) && !seatedAnimation) {
       applyFallbackPose({ seated: Boolean(seated), crouched: Boolean(crouched && !seated) });

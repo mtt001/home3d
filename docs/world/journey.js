@@ -89,7 +89,11 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     if(i<outdoorIndex&&s.type==='indoor-walk'&&segments[i-1]?.type==='lift-open')s.label='搭電梯';
   });
   let total=0;
-  for(const s of segments){s.start=total;total+=s.duration;}
+  let walked=0;
+  for(const s of segments){
+    s.start=total;total+=s.duration;s.walkStart=walked;
+    if(s.type!=='lift')walked+=s.length;
+  }
   let time=0,playing=false,speed=1;
   function groundOutdoor(p,segment,index,t){
     if(segment.type!=='outdoor-route'||!toWorld)return p;
@@ -136,7 +140,10 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
         if(d){direction=d;break;}
       }
     }
-    const result={type:s.type,label:crossing?.waiting?'路口等燈':s.label,t,pathT:s.length?d/s.length:0,sniff,crossing,position,direction,time,total,playing,segment:segments.indexOf(s)};
+    const moving=s.length>0&&s.type!=='lift'&&!sniff&&!crossing?.waiting&&time<total;
+    const walkDistance=s.walkStart+(s.type==='lift'?0:d);
+    const result={type:s.type,label:crossing?.waiting?'路口等燈':s.label,t,pathT:s.length?d/s.length:0,
+      sniff,crossing,moving,walkDistance,position,direction,time,total,playing,segment:segments.indexOf(s)};
     handlers[s.type]?.update?.(result);
     return result;
   }
