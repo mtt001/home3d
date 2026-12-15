@@ -293,8 +293,9 @@ export function makeDogRig(THREE, item = {}) {
     }
     for(const [material,meshes] of buckets) {
       if(meshes.length<2) continue;
-      const positions=[], normals=[], colors=[], indices=[]; let offset=0;
+      const positions=[], normals=[], colors=[], indices=[]; let offset=0; const ranges={};
       for(const mesh of meshes) {
+        ranges[mesh.name]=[offset,offset+mesh.geometry.attributes.position.count];
         const g=mesh.geometry.clone();
         g.applyMatrix4(new THREE.Matrix4().compose(mesh.position,mesh.quaternion,mesh.scale));
         const p=g.attributes.position, n=g.attributes.normal, c=g.attributes.color;
@@ -314,7 +315,7 @@ export function makeDogRig(THREE, item = {}) {
       merged.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
       if(colors.length) merged.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       merged.setIndex(indices);
-      const mesh=new THREE.Mesh(merged,material); mesh.name=`${group.name}-merged-${meshes[0].name}`; mesh.userData.mergedSources=meshes.map(old=>old.name);
+      const mesh=new THREE.Mesh(merged,material); mesh.name=`${group.name}-merged-${meshes[0].name}`; mesh.userData.mergedSources=meshes.map(old=>old.name); mesh.userData.mergedRanges=ranges;
       mesh.castShadow=mesh.receiveShadow=true;
       for(const old of meshes) { group.remove(old); old.geometry.dispose(); }
       group.add(mesh);
@@ -323,7 +324,9 @@ export function makeDogRig(THREE, item = {}) {
   const mergeTree=(group)=>{ for(const child of [...group.children]) if(child.isGroup) mergeTree(child); mergeLocalMeshes(group); };
   mergeTree(root);
 
-  let elapsed=0, gaitPhase=0, lookYaw=0;
+  let elapsed=0, gaitAcc=0, lastPoseGait=null, lookYaw=0, moveBlend=0, stairsBlend=0, climbRate=0, lastRootY=null;
+  let excite=.2, wagPhase=0, stillTime=0, lastLook=0, lastBob=0;
+  const seed=[...String(item.id||item.name||'dog')].reduce((n,c)=>n*31+c.charCodeAt(0)&0xffff,7)/65535;
   // Blend a compact set of joint targets so every brain state can transition
   // without adding meshes, materials, or per-frame allocations.
   const pivotY=h*.52, baseHip=legs.map(({hip})=>hip.position.clone());
@@ -347,17 +350,74 @@ export function makeDogRig(THREE, item = {}) {
   legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;});setBodyPose(0,0);root.updateMatrixWorld(true);
   let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*.69,front:0,rear:0};
   const footOffsets=legs.map(()=>0);
+  // Ears: the folded-ear vertices live inside the merged head mesh, so they flop by
+  // rewriting those vertices in place (no extra meshes or draw calls).
+  const earFlop=[];
+  {
+    const merged=head.children.find(child=>child.userData.mergedRanges?.['folded-ear-1']);
+    if(merged) for(const side of [-1,1]) {
+      const [a,b]=merged.userData.mergedRanges[`folded-ear-${side}`];
+      const pos=merged.geometry.attributes.position, nor=merged.geometry.attributes.normal;
+      earFlop.push({side,a,b,pos,nor,restPos:pos.array.slice(a*3,b*3),restNor:nor.array.slice(a*3,b*3),
+        pivot:[-length*.018,h*.255,side*w*.185],ax:0,az:0,vx:0,vz:0,shownX:0,shownZ:0});
+    }
+  }
+  function flopEars(dt,vy,yawRate,speedFactor) {
+    for(const ear of earFlop) {
+      const step=Math.min(dt,1/30), tz=clamp(-vy*.012,-.4,.4)-.22*speedFactor;
+      const tx=.05+clamp(yawRate*.05*ear.side,-.25,.25)+.04*speedFactor;
+      ear.vz+=(140*(tz-ear.az)-11*ear.vz)*step; ear.az+=ear.vz*step;
+      ear.vx+=(140*(tx-ear.ax)-11*ear.vx)*step; ear.ax+=ear.vx*step;
+      if(Math.abs(ear.ax-ear.shownX)<.002&&Math.abs(ear.az-ear.shownZ)<.002) continue;
+      ear.shownX=ear.ax; ear.shownZ=ear.az;
+      const thetaX=-ear.side*ear.ax, cx=Math.cos(thetaX), sx=Math.sin(thetaX), cz=Math.cos(ear.az), sz=Math.sin(ear.az);
+      const rotate=(x,y,z,out,i,offset)=>{
+        x-=offset[0]; y-=offset[1]; z-=offset[2];
+        const y1=y*cx-z*sx, z1=y*sx+z*cx;          // swing outward about the front-back axis
+        const x2=x*cz-y1*sz, y2=x*sz+y1*cz;        // flick forward/back about the side axis
+        out[i]=x2+offset[0]; out[i+1]=y2+offset[1]; out[i+2]=z1+offset[2];
+      };
+      const zero=[0,0,0];
+      for(let i=0;i<ear.restPos.length;i+=3) {
+        rotate(ear.restPos[i],ear.restPos[i+1],ear.restPos[i+2],ear.pos.array,ear.a*3+i,ear.pivot);
+        rotate(ear.restNor[i],ear.restNor[i+1],ear.restNor[i+2],ear.nor.array,ear.a*3+i,zero);
+      }
+      ear.pos.needsUpdate=ear.nor.needsUpdate=true;
+    }
+  }
+  const smoothstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+  const wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  // Diagonal pairs move together (trot). The hind foot of each pair lands a touch
+  // after its partner, so a stride has four distinct footfalls. On stairs the
+  // legs switch to a bounding hop: forelegs together, then hind legs together.
+  const TROT=[0,Math.PI,Math.PI+.32,.32], BOUND=[0,.28,Math.PI*.92,Math.PI*.92+.28];
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
     const state=['walk','rest','sit','down','stretch','eat','chase','idle','stand'].includes(pose.state)?pose.state:'stand';
     const speed=Number.isFinite(pose.speed)?Math.max(0,pose.speed):0;
     elapsed+=dt;
-    gaitPhase=Number.isFinite(pose.phase)?pose.phase:gaitPhase+dt*(speed>0?speed*.18:1.45);
     if(Number.isFinite(pose.x)) root.position.x=pose.x;
     if(Number.isFinite(pose.y)) root.position.z=pose.y;
     if(Number.isFinite(pose.heading)) root.rotation.y=-pose.heading;
-    const moving=state==='walk'||state==='chase', gait=gaitPhase;
-    const stride=clamp(speed/(state==='chase'?72:56),.38,1.2), swing=(state==='chase'?.48:.34)*stride;
+    const moving=state==='walk'||state==='chase';
+    // Climbing: the caller sets root.position.y to the stair surface, so a steady
+    // climb rate marks stairs. Steps there are slower hops with a higher lift.
+    if(lastRootY!==null&&dt>0) climbRate+=((Math.abs(root.position.y-lastRootY)/dt<160?(root.position.y-lastRootY)/dt:0)-climbRate)*Math.min(1,dt*6);
+    lastRootY=root.position.y;
+    const stairsTarget=moving?smoothstep(18,32,Math.abs(climbRate)):0;
+    const blend=1-Math.exp(-dt*4.2);
+    stairsBlend+=(stairsTarget-stairsBlend)*(dt>0?1-Math.exp(-dt*5):0);
+    // The gait accumulates the caller's phase (brain or journey distance), so feet stay in
+    // step with travel; stairs run it at half rate.
+    const rate=1-.5*stairsBlend;
+    if(Number.isFinite(pose.phase)) {
+      if(lastPoseGait===null) gaitAcc=pose.phase; else gaitAcc+=wrapAngle(pose.phase-lastPoseGait)*rate;
+      lastPoseGait=pose.phase;
+    } else { lastPoseGait=null; gaitAcc+=dt*(speed>0?speed*.18:1.45)*rate; }
+    const gait=gaitAcc;
+    moveBlend+=((moving?1:0)-moveBlend)*(dt>0?1-Math.exp(-dt*8):0);
+    if(pose.standImmediate) moveBlend=stairsBlend=0;
+    const stride=clamp(speed/(state==='chase'?72:56),.38,1.2), swing=(state==='chase'?.62:.50)*stride;
     const stretchAmount=state==='stretch'?1:0;
     const posed=poseTargets[state==='rest'?'down':state]||poseTargets.stand;
     const targets={
@@ -368,23 +428,42 @@ export function makeDogRig(THREE, item = {}) {
       front:state==='stretch'?posed.front*stretchAmount:posed.front,
       rear:state==='stretch'?posed.rear*stretchAmount:posed.rear,
     };
-    const blend=1-Math.exp(-dt*4.2);
     for(const key of Object.keys(poseBlend)) poseBlend[key]+=(targets[key]-poseBlend[key])*blend;
     if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*.69;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);}
     const floorState=state==='rest'?'down':state;
     const offsets=floorOffsets[floorState]||floorOffsets.stand;
     legs.forEach((leg,i)=>{
-      const offset=(i%2)*Math.PI+(leg.front?0:Math.PI), s=Math.sin(gait+offset);
-      leg.hip.rotation.z=moving?s*swing:0;
-      if(!moving) leg.hip.rotation.z=leg.front?poseBlend.front:poseBlend.rear;
+      const offset=TROT[i]+(BOUND[i]-TROT[i])*stairsBlend, s=Math.sin(gait+offset);
+      const still=leg.front?poseBlend.front:poseBlend.rear;
+      leg.hip.rotation.z=still+(s*swing*(1+.25*stairsBlend)-still)*moveBlend;
+      // A leg shortens while it swings forward, so the paw clears the ground.
+      const lift=moveBlend*Math.max(0,Math.cos(gait+offset))*(.09+.12*stairsBlend);
+      leg.hip.scale.y=1-lift;
       footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
     });
+    // Excitement drives the wag rate and amplitude. The brain may supply it; otherwise it follows the state.
+    const target0=pose.viewTarget;
+    const near=target0&&Number.isFinite(target0.x)&&Number.isFinite(target0.z)&&Math.hypot(target0.x-root.position.x,target0.z-root.position.z)<250;
+    const baseExcite=Number.isFinite(pose.excitement)?clamp(pose.excitement,0,1):
+      {chase:1,walk:.5,eat:.35,stand:near?.6:.3,idle:.2,sit:.3,stretch:.4,down:.05,rest:.05}[state];
+    excite+=(clamp(baseExcite+.12*Math.sin(elapsed*.41+seed*9),0,1)-excite)*(dt>0?1-Math.exp(-dt*2.5):0);
+    wagPhase+=dt*(1.4+6.4*excite)*Math.PI*2;
+    // Idle character: after a moment standing still the dog looks around, then sniffs the floor.
+    const calm=state==='stand'||state==='idle'||state==='sit';
+    stillTime=calm?stillTime+dt:0;
+    const cycle=(stillTime+seed*11)%11, calmW=calm?smoothstep(1,2,stillTime):0;
+    const lookAround=calmW*(cycle>1.2&&cycle<5.5?Math.sin((cycle-1.2)/4.3*Math.PI*2)*.5:0);
+    const sniffAmt=state==='sit'?0:calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0);
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
-    const bodyZ=moving?Math.sin(gait*2)*.018:poseBlend.bodyZ;
-    setBodyPose(poseBlend.bodyY+Math.sin(elapsed*1.65)*h*.004+(moving?Math.abs(Math.sin(gait*2))*h*.009:0),bodyZ);
-    head.rotation.z=poseBlend.headZ+Math.sin(elapsed*.72)*.008;
-    head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025;
+    const trotBounce=Math.abs(Math.sin(gait*2))*h*(.012+.05*stairsBlend)*moveBlend;
+    const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
+    const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022-poseBlend.bodyZ)*moveBlend+climbPitch;
+    setBodyPose(poseBlend.bodyY+Math.sin(elapsed*1.65)*h*.004+trotBounce,bodyZ);
+    body.rotation.x=Math.sin(gait)*.03*moveBlend;
+    const bob=Math.sin(gait*2+.7)*h*.011*moveBlend;
+    head.rotation.z=poseBlend.headZ+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.05*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
+    head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
     const target=pose.viewTarget;
     let desired=0;
     if(target && Number.isFinite(target.x) && Number.isFinite(target.z)) {
@@ -395,11 +474,18 @@ export function makeDogRig(THREE, item = {}) {
         desired=clamp(Math.atan2(Math.sin(local),Math.cos(local)),-.72,.72);
       }
     }
-    lookYaw+=(desired-lookYaw)*(1-Math.exp(-dt*4.5)); head.rotation.y=lookYaw+Math.sin(elapsed*.43)*.025;
+    lookYaw+=(desired-lookYaw)*(1-Math.exp(-dt*4.5));
+    const yaw=lookYaw+Math.sin(elapsed*.43)*.025+lookAround*(desired?.4:1);
+    head.rotation.y=yaw;
+    const wag=Math.sin(wagPhase)*(.1+.32*excite)*(state==='eat'?.4:1);
     tail.rotation.z=state==='down'||state==='rest'?.68+Math.sin(elapsed*1.9)*.08:
-      moving?Math.sin(gait)*.13:Math.sin(elapsed*2.0)*.24;
+      moving?.06+Math.sin(gait)*.1+.08*excite:Math.sin(elapsed*2.0)*.24;
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
-    tail.rotation.y=Math.sin(elapsed*(moving?5.2:3.4))*(state==='eat'?.12:.32);
+    tail.rotation.y=wag;
+    if(dt>0) {
+      flopEars(dt,(bob+trotBounce-lastBob)/dt,(yaw-lastLook)/dt,moving?clamp(speed/56,0,1.3)*moveBlend:0);
+      lastBob=bob+trotBounce; lastLook=yaw;
+    }
   };
   root.userData.update=update;
   return {root,update};

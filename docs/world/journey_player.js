@@ -452,7 +452,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const viewTarget=focus?new T.Vector3(focus[0]-cx,focus[1]+30,focus[2]-cy):undefined;
       rig.update(dt,{heading:sniffing&&approach?Math.atan2(approach.point[2]-dz,approach.point[0]-dx):
         insideCabin?Math.PI:Number.isFinite(a)?a:heading,viewTarget,
-        state:free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':!s.moving||insideCabin?'stand':'walk',
+        state:free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',
         speed:56,phase:s.walkDistance*Math.PI*2/35});
       tips.push(worldDogTip(T,rig.root));
     });

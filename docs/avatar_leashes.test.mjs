@@ -57,7 +57,7 @@ test('real THREE leash rig reuses mesh buffers and hides immediately', { skip:!p
   assert.ok(rig.meshes.every(mesh => mesh.visible));
   const mesh = rig.meshes[0], geometry = mesh.geometry, position = geometry.getAttribute('position');
   const firstPositions = geometry.userData.positionBuffer;
-  const tipCenter = Array.from({length:6},(_,side) => [firstPositions[(48+side)*3],firstPositions[(48+side)*3+1],firstPositions[(48+side)*3+2]])
+  const tipCenter = Array.from({length:6},(_,side) => [firstPositions[(60+side)*3],firstPositions[(60+side)*3+1],firstPositions[(60+side)*3+2]])
     .reduce((sum,point) => sum.map((value,i)=>value+point[i]/6),[0,0,0]);
   assert.ok(Math.abs(tipCenter[0]-73)<0.01 && Math.abs(tipCenter[1]-88)<0.01 && Math.abs(tipCenter[2]-54)<0.01);
   dogs[0].y = 52;
@@ -223,5 +223,43 @@ test('real THREE attaches skinned clothing and a sculpted head', { skip:!process
     const beforePalm = cuffTip();
     palm.rotation.z += 0.5;
     assert.ok(cuffTip().distanceTo(beforePalm) > 0.01);
+  }
+});
+
+test('leash sags when slack, goes straight as a dog lags, and has 10 segments', async () => {
+  const { leashSag, fillLeashCenters, LEASH_RINGS } = await import('./avatar_leashes.js');
+  assert.equal(LEASH_RINGS - 1, 10);
+  assert.ok(leashSag(60, 105) > leashSag(90, 105), 'more slack hangs lower');
+  assert.equal(leashSag(105, 105), 0, 'taut rope is straight');
+  assert.equal(leashSag(140, 105), 0, 'a lagging dog never bends the rope past straight');
+  const centers = Array.from({ length: LEASH_RINGS }, () => ({ x:0, y:0, z:0 }));
+  const hand = { x:0, y:100, z:0 }, tip = { x:80, y:60, z:10 };
+  fillLeashCenters(centers, hand, tip, leashSag(81, 105));
+  assert.deepEqual(centers[0], hand);
+  assert.ok(Math.abs(centers.at(-1).x - tip.x) < 1e-9 && Math.abs(centers.at(-1).y - tip.y) < 1e-9 && Math.abs(centers.at(-1).z - tip.z) < 1e-9, 'harness end stays attached');
+  const mid = centers[5], chordY = (hand.y + tip.y) / 2;
+  assert.ok(mid.y < chordY - 5, 'slack leash hangs below the chord');
+  fillLeashCenters(centers, hand, tip, 0);
+  assert.ok(Math.abs(centers[5].y - chordY) < 1e-9, 'taut leash lies on the chord');
+});
+
+test('world leashes stay attached to both hands and tips while slack and taut', { skip:!process.env.THREE_MODULE && !process.env.HOME3D_THREE_MODULE }, async () => {
+  const THREE = await import(pathToFileURL(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE).href);
+  const { createWorldLeashes } = await import('./avatar_leashes.js');
+  const rig = createWorldLeashes({ THREE, scene:new THREE.Scene() });
+  const hands = [new THREE.Vector3(-10,100,0), new THREE.Vector3(10,100,0)];
+  const ring = (mesh, index) => {
+    const p = mesh.geometry.userData.positionBuffer, c = [0,0,0];
+    for (let side = 0; side < 6; side++) for (let k = 0; k < 3; k++) c[k] += p[(index*6+side)*3+k] / 6;
+    return c;
+  };
+  for (const [gap, taut] of [[70,false],[200,false],[90,true]]) {
+    const tips = [new THREE.Vector3(-30,50,gap), new THREE.Vector3(35,52,gap-5)];
+    for (let frame = 0; frame < 20; frame++) rig.update({ hands, tips, taut:[taut,taut], amounts:[1,1] });
+    rig.meshes.forEach((mesh, i) => {
+      const hand = ring(mesh, 0), tip = ring(mesh, 10), expectedHand = hands[i], expectedTip = tips[i];
+      assert.ok(Math.hypot(hand[0]-expectedHand.x, hand[1]-expectedHand.y, hand[2]-expectedHand.z) < 0.01, 'hand end attached');
+      assert.ok(Math.hypot(tip[0]-expectedTip.x, tip[1]-expectedTip.y, tip[2]-expectedTip.z) < 0.01, 'harness end attached');
+    });
   }
 });

@@ -1,6 +1,131 @@
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
 
+
+const TAU = Math.PI * 2;
+const clampNumber = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+// Circular distance between two phases measured in cycles (0..0.5).
+const cycleDistance = (a, b) => { const d = Math.abs(((a - b) % 1 + 1) % 1); return Math.min(d, 1 - d); };
+const bump = (phase, centre, width) => Math.exp(-((cycleDistance(phase, centre) / width) ** 2));
+
+/**
+ * Procedural body language layered over the walk and idle clips. Only bone
+ * transforms change (no meshes, no allocations after construction). All
+ * angles are rotations about the model's own axes: +X is the character's left,
+ * +Y is up and +Z is forward. "Pitch" is positive when the limb swings forward.
+ *
+ * The Man_Walk clip puts the left foot furthest forward at cycle phase 0.25,
+ * and the right foot at 0.75; legL = cos(2*pi*(phase-0.25)) is the left foot's
+ * forward amount, so the arms follow -legL (opposite arm and leg).
+ */
+export function createAvatarGait({ THREE, model, bones, root = model }) {
+  const side = (base, s) => bones[`${base}${s}`] ?? bones[`${base}.${s}`] ?? null;
+  const parts = {
+    abdomen: bones.abdomen ?? null, torso: bones.torso ?? null,
+    armL: side('upperarm', 'l'), armR: side('upperarm', 'r'),
+    foreL: side('lowerarm', 'l'), foreR: side('lowerarm', 'r'),
+    palmL: side('palm', 'l'), palmR: side('palm', 'r'),
+    thighL: side('upperleg', 'l'), thighR: side('upperleg', 'r'),
+    shinL: side('lowerleg', 'l'), shinR: side('lowerleg', 'r'),
+    footL: side('foot', 'l'), footR: side('foot', 'r')
+  };
+  const ready = Boolean(parts.abdomen && parts.torso && parts.armL && parts.armR && parts.foreL && parts.foreR &&
+    parts.palmL && parts.palmR && parts.thighL && parts.thighR && parts.shinL && parts.shinR && parts.footL && parts.footR);
+  const saved = new Map();
+  for (const bone of Object.values(parts)) if (bone) saved.set(bone, new THREE.Quaternion());
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+  const qDelta = new THREE.Quaternion(), qParent = new THREE.Quaternion(), qInverse = new THREE.Quaternion();
+  const inverseModel = new THREE.Matrix4();
+  const pointA = new THREE.Vector3(), pointB = new THREE.Vector3();
+  let touched = false;
+
+  // Rotate `bone` about a model-space axis, around the bone's own joint.
+  function rotate(bone, axis, angle) {
+    if (!bone || !angle) return;
+    qParent.identity();
+    for (let node = bone.parent; node && node !== model; node = node.parent) qParent.premultiply(node.quaternion);
+    qInverse.copy(qParent).invert();
+    qDelta.setFromAxisAngle(axis, angle).premultiply(qInverse).multiply(qParent);
+    bone.quaternion.premultiply(qDelta);
+  }
+  const pitchBetween = (from, to) => {
+    pointA.setFromMatrixPosition(from.matrixWorld).applyMatrix4(inverseModel);
+    pointB.setFromMatrixPosition(to.matrixWorld).applyMatrix4(inverseModel);
+    pointB.sub(pointA);
+    return Math.hypot(pointB.y, pointB.z) > 1e-6 ? Math.atan2(pointB.z, -pointB.y) : null;
+  };
+  // Swing a limb about its joint until it points `target` radians forward of vertical.
+  function aimPitch(bone, child, target, weight) {
+    const current = pitchBetween(bone, child);
+    if (current === null || weight <= 0) return;
+    rotate(bone, X, -(target - current) * weight);
+    bone.updateMatrixWorld(true);
+  }
+
+  function restore() {
+    if (!touched) return;
+    for (const [bone, quaternion] of saved) bone.quaternion.copy(quaternion);
+    touched = false;
+  }
+
+  /**
+   * @param {object} s
+   * @param {number} s.phase     clip cycle 0..1 (0.25 = left foot furthest forward)
+   * @param {number} s.walk      0..1 how much of the walk layer is active
+   * @param {number} s.idle      0..1 how much of the standing layer is active
+   * @param {number} s.stairs    0..1 stair climbing amount
+   * @param {number} s.hold      0..1 leash hands held (arms swing less)
+   * @param {number} s.speed     speed-matched stride scale (1 = nominal 1.35 m/s)
+   * @param {number} s.clock     seconds, drives breathing and weight shift
+   */
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0 } = {}) {
+    if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
+    for (const [bone, quaternion] of saved) quaternion.copy(bone.quaternion);
+    touched = true;
+    const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
+    const sway = Math.cos(TAU * (phase - 0.43));      // + while the weight is over the left leg
+    const gain = walk * clampNumber(speed, 0.55, 1.35);
+    // Spine: counter-twist against the pelvis, lateral sway, a little lean (more on stairs).
+    const breath = Math.sin(clock * TAU / 4.3), shift = Math.sin(clock * TAU / 9.5);
+    rotate(parts.abdomen, Y, 0.045 * legL * gain);
+    rotate(parts.torso, Y, 0.05 * legL * gain);
+    rotate(parts.abdomen, Z, -0.022 * sway * gain + 0.016 * shift * idle);
+    rotate(parts.torso, Z, -0.012 * sway * gain + 0.014 * shift * idle);
+    rotate(parts.abdomen, X, (0.03 + 0.09 * stairs) * walk + 0.012 * breath * idle);
+    rotate(parts.torso, X, 0.016 * breath * idle - 0.008 * shift * idle);
+    // Legs: climbing lifts the knee of the swinging leg; the foot rolls heel-to-toe.
+    for (const left of [true, false]) {
+      const p = left ? phase : phase + 0.5;
+      if (stairs > 0.001) {
+        const swing = Math.max(0, Math.sin(Math.PI * clampNumber((((p - 0.62) % 1 + 1) % 1) / 0.6, 0, 1)));
+        rotate(left ? parts.thighL : parts.thighR, X, -0.5 * swing * stairs * walk);
+        rotate(left ? parts.shinL : parts.shinR, X, 0.75 * swing * stairs * walk);
+      }
+      // toe up at heel strike (cycle ~0.22), toe down while pushing off (~0.62).
+      const toeUp = 0.2 * bump(p, 0.22, 0.09) - 0.3 * bump(p, 0.62, 0.1);
+      rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
+    }
+    // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
+    if (walk > 0.001) {
+      root.updateMatrixWorld(true);
+      inverseModel.copy(model.matrixWorld).invert();
+      const swingGain = clampNumber(speed, 0.55, 1.35);
+      const amplitude = (0.5 * (1 - hold) + 0.12 * hold) * swingGain;
+      const rest = 0.04 + 0.16 * hold;
+      for (const left of [true, false]) {
+        const swing = left ? -legL : legL;
+        const upper = left ? parts.armL : parts.armR, fore = left ? parts.foreL : parts.foreR, palm = left ? parts.palmL : parts.palmR;
+        const target = rest + amplitude * swing;
+        aimPitch(upper, fore, target, walk);
+        const flex = (0.22 + 0.3 * Math.max(0, swing) * (1 - hold)) * (1 - hold) + 0.55 * hold;
+        aimPitch(fore, palm, target + flex, walk);
+      }
+    }
+    return { legL, sway };
+  }
+  return { apply, restore, ready, parts };
+}
+
 /**
  * Load and pose the human avatar used by the home plan.
  * Coordinates are centimetres, +Y is up, and yaw zero faces local -Z.
@@ -28,6 +153,8 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
   let leashRig = null;
+  let gait = null;
+  const gaitState = { cycle: 0, lastWalk: null, speed: 1, walkW: 0, stairsW: 0, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
 
   const resetFootTracking = () => {
     footState.left = footState.right = null;
@@ -173,6 +300,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
           attachAvatarOutfit({ THREE, normalized, bones });
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
+          gait = createAvatarGait({ THREE, model, bones, root });
           if (gltf.animations?.length) {
             mixer = new THREE.AnimationMixer(model);
             const named = gltf.animations.map((clip) => [clip.name.toLowerCase(), mixer.clipAction(clip)]);
@@ -193,8 +321,12 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes = false, greet = false, time = 0 } = {}) {
-    lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes };
+  function update({ x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes: leashesInput, holdLeash, greet = false, time = 0 } = {}) {
+    const leashes = Boolean(leashesInput);
+    lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
+    // Callers that draw their own world leashes never pass `leashes`; those hands hold a leash too.
+    const leashHeld = holdLeash ?? (leashesInput === undefined ? true : leashes);
+    const rootYBefore = root.position.y;
     if (Number.isFinite(x)) root.position.x = x;
     if (Number.isFinite(z)) root.position.z = z;
     const seatY = Number.isFinite(seatOffset) ? seatOffset : 0;
@@ -207,12 +339,47 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     setAction(poseName);
     clearGazePose();
     clearFallbackPose();
-    if (mixer && Number.isFinite(dt) && dt > 0) mixer.update(Math.min(dt, 0.1));
+    gait?.restore();
+    const dtStep = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+    if (mixer && dtStep > 0) mixer.update(dtStep);
+    gaitState.clock += dtStep;
+    // Climbing rate comes from the owner height the caller applied after the previous update.
+    if (gaitState.lastRootY !== null && gaitState.lastDt > 0) {
+      const rate = (rootYBefore - gaitState.lastRootY) / gaitState.lastDt;
+      gaitState.climb += ((Math.abs(rate) < 160 ? Math.abs(rate) : 0) - gaitState.climb) * 0.35;
+    }
+    if (dtStep > 0) { gaitState.lastRootY = rootYBefore; gaitState.lastDt = dtStep; }
+    const walkingNow = poseName === 'walk' && activeAction === actions.walk;
+    const stairsTarget = walkingNow ? clampNumber((gaitState.climb - 18) / 14, 0, 1) : 0;
+    const smoothing = dtStep > 0 ? 1 - Math.exp(-dtStep * 6) : 0;
+    gaitState.stairsW += (stairsTarget - gaitState.stairsW) * smoothing;
     // One full walk cycle spans two steps. Drive the clip from travelled
-    // distance so speed changes and seeking keep the feet in phase.
-    if (mixer && activeAction===actions.walk && Number.isFinite(walkDistance)) {
-      const duration=activeAction.getClip().duration;
-      if(duration>0){activeAction.time=(walkDistance/130%1)*duration;mixer.update(0);}
+    // distance so speed changes and seeking keep the feet in phase. Stairs use a
+    // longer cycle, so the cadence there is slower and each step lifts the knee.
+    let cyclePhase = null;
+    if (mixer && activeAction === actions.walk) {
+      const duration = activeAction.getClip().duration;
+      if (Number.isFinite(walkDistance) && duration > 0) {
+        const cycleLength = 130 + 46 * gaitState.stairsW;
+        if (gaitState.lastWalk === null || Math.abs(walkDistance - gaitState.lastWalk) > 400) {
+          gaitState.cycle = ((walkDistance / cycleLength) % 1 + 1) % 1;
+          gaitState.speed = 1;
+        } else {
+          const travelled = Math.abs(walkDistance - gaitState.lastWalk);
+          gaitState.cycle = (gaitState.cycle + travelled / cycleLength) % 1;
+          if (dtStep > 0) gaitState.speed += (Math.min(travelled / dtStep / 135, 1.6) - gaitState.speed) * 0.2;
+        }
+        activeAction.time = gaitState.cycle * duration; mixer.update(0);
+        cyclePhase = gaitState.cycle;
+      } else if (duration > 0) cyclePhase = ((activeAction.time / duration) % 1 + 1) % 1;
+    }
+    if (Number.isFinite(walkDistance)) gaitState.lastWalk = walkDistance;
+    const walkTarget = walkingNow ? 1 : 0;
+    gaitState.walkW += (walkTarget - gaitState.walkW) * smoothing;
+    if (gait && !crouched && !seated && (poseName === 'walk' || poseName === 'idle')) {
+      const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
+      gait.apply({ phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+        hold: leashHeld ? 1 : 0, speed: speedScale, clock: gaitState.clock });
     }
     const seatedAnimation = Boolean(seated && actions.sit);
     if ((crouched || seated) && !seatedAnimation) {

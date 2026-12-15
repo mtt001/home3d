@@ -30,7 +30,30 @@ export function matchLeashHands(hands, dogs) {
   return crossed < direct ? [1, 0] : [0, 1];
 }
 
-function makeTubeGeometry(THREE, ringCount = 9, sides = 6) {
+// Ten segments (eleven rings) per leash.
+export const LEASH_RINGS = 11;
+
+// Parabolic catenary approximation. A rope of length `rope` between two points `d` apart
+// hangs `sqrt(3 d (rope - d) / 8)` below the chord; it goes straight when the dog lags
+// and the rope tightens. The ends stay exactly on the hand and the harness.
+export function leashSag(distance, rope, maxSag = 36) {
+  const slack = rope - distance;
+  if (!(slack > 0) || !(distance > 0)) return 0;
+  return Math.min(maxSag, Math.sqrt(3 * distance * slack / 8));
+}
+
+export function fillLeashCenters(centers, start, end, sag, amount = 1) {
+  const last = centers.length - 1;
+  for (let i = 0; i <= last; i++) {
+    const t = i / last * amount, p = centers[i];
+    p.x = start.x + (end.x - start.x) * t;
+    p.y = start.y + (end.y - start.y) * t - 4 * sag * t * (1 - t);
+    p.z = start.z + (end.z - start.z) * t;
+  }
+  return centers;
+}
+
+function makeTubeGeometry(THREE, ringCount = LEASH_RINGS, sides = 6) {
   const geometry = new THREE.BufferGeometry();
   const vertexCount = ringCount * sides;
   const positions = new Float32Array(vertexCount * 3);
@@ -92,6 +115,8 @@ export function createAvatarLeashes({ THREE, scene, bones, avatarRoot }) {
     return mesh;
   });
   const hands = [bones.palml, bones.palmr];
+  const centerSets = meshes.map(() => Array.from({ length:LEASH_RINGS }, () => new THREE.Vector3()));
+  const sags = [0, 0];
   const hide = () => meshes.forEach(mesh => { mesh.visible = false; });
 
   function update({ enabled = false, dogs = [], leashDogs = dogs, cx = 0, cy = 0, rooms = [], walls = [] } = {}) {
@@ -125,11 +150,9 @@ export function createAvatarLeashes({ THREE, scene, bones, avatarRoot }) {
       const target = targets[dogIndex], handPoint = palmPoints[assignment[dogIndex]];
       const planDistance = Math.hypot(target.plan.x-avatarPlan.x, target.plan.y-avatarPlan.y);
       if (planDistance > maxDistance || !isSafeLeashPath(avatarPlan, target.plan, rooms, walls)) { mesh.visible = false; return; }
-      const end = dogPoints[dogIndex], leashLength = handPoint.distanceTo(end), sag = Math.min(36, leashLength * 0.16);
-      const centers = Array.from({ length:9 }, (_, i) => {
-        const t = i / 8;
-        return new THREE.Vector3().lerpVectors(handPoint, end, t).add(new THREE.Vector3(0, -Math.sin(Math.PI*t)*sag, 0));
-      });
+      const end = dogPoints[dogIndex], leashLength = handPoint.distanceTo(end);
+      sags[dogIndex] += (leashSag(leashLength, 105) - sags[dogIndex]) * 0.3;
+      const centers = fillLeashCenters(centerSets[dogIndex], handPoint, end, sags[dogIndex]);
       updateTubeGeometry(mesh.geometry, centers);
       mesh.visible = true;
     });
@@ -152,16 +175,18 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
     mesh.name='world-leash-'+(i?'sara':'maji');mesh.visible=false;mesh.frustumCulled=false;scene.add(mesh);return mesh;
   });
   const hide=()=>meshes.forEach(mesh=>{mesh.visible=false;});
+  const centerSets=meshes.map(()=>Array.from({length:LEASH_RINGS},()=>new THREE.Vector3()));
+  const sags=[0,0];
   function update({hands,tips,taut=[],amounts=[]}={}) {
     if(!hands||!tips||[...hands,...tips].length!==4||[...hands,...tips].some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite))){hide();return;}
     const assignment=matchLeashHands(hands,tips);
     meshes.forEach((mesh,i)=>{
       const amount=amounts[i]??1;
       if(amount<=0){mesh.visible=false;return;}
-      const start=hands[assignment[i]],end=tips[i],sag=taut[i]?0:Math.min(36*scale,start.distanceTo(end)*.16);
-      const centers=Array.from({length:9},(_,j)=>{
-        const t=j/8*amount,p=new THREE.Vector3().lerpVectors(start,end,t);p.y-=Math.sin(Math.PI*t)*sag;return p;
-      });
+      const start=hands[assignment[i]],end=tips[i];
+      // A dog that sniffs or lags pulls the rope tight; otherwise it hangs in a soft curve.
+      sags[i]+=((taut[i]?0:leashSag(start.distanceTo(end),105*scale,36*scale))-sags[i])*.3;
+      const centers=fillLeashCenters(centerSets[i],start,end,sags[i],amount);
       updateTubeGeometry(mesh.geometry,centers,.74*scale);mesh.visible=true;
     });
   }
