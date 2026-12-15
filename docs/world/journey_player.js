@@ -99,11 +99,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(shaftVisible===cabinView){
       shaftVisible=!cabinView;core?.userData.setShaftVisible(shaftVisible);
     }
-    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,walking:s.playing&&!insideCabin,visible:!firstPerson,dt});
+    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,walking:s.playing&&!insideCabin&&!s.sniff,visible:!firstPerson,dt});
     avatar.root.position.y=y;
     const tips=[],dogPositions=[];
     rigs.forEach((rig,i)=>{
-      let [dx,dy,dz]=journey.trail(85);
+      const sniffing=s.sniff?.dog===i;
+      let [dx,dy,dz]=journey.trail(sniffing?100:85);
       const prev=journey.trail(105);
       const angle=Math.atan2(dz-prev[2],dx-prev[0]);
       const a=Number.isFinite(angle)?angle:heading;
@@ -112,21 +113,21 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         (Math.abs(x-953)<140&&Math.abs(z-602)<140)||
         (Math.abs(x-1157)<150&&Math.abs(z-297)<100)||
         (Math.abs(x+94)<150&&Math.abs(z+1115)<220);
-      const side=(i?1:-1)*(s.type==='stairs'?10:narrow?20:75);
+      const side=(i?1:-1)*(sniffing?110:s.type==='stairs'?10:narrow?20:75);
       dx-=Math.sin(a)*side;dz+=Math.cos(a)*side;
       if(insideCabin||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-297)<130)){
         dx=1255;dz=265+i*64;dy=y;
       }
       rig.root.position.set(dx-cx,dy,dz-cy);
-      rig.update(dt,{heading:insideCabin?Math.PI:Math.hypot(dx-prev[0],dz-prev[2])>.01?a:heading,
-        state:s.playing&&!insideCabin?'walk':'stand',speed:56});
+      rig.update(s.sniff?dt*Number(speed.value):dt,{heading:sniffing?a+(i?1:-1)*.7:insideCabin?Math.PI:Math.hypot(dx-prev[0],dz-prev[2])>.01?a:heading,
+        state:sniffing?'eat':s.sniff||insideCabin||!s.playing?'stand':'walk',speed:56});
       tips.push(worldDogTip(T,rig.root));dogPositions.push([dx,dy,dz]);
     });
     avatar.root.updateMatrixWorld(true);
     const palms=[];
     avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
     const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,y+100,pz-Math.cos(heading)*k*22));
-    leashes.update({hands,tips});
+    leashes.update({hands,tips,taut:rigs.map((_,i)=>s.sniff?.dog===i)});
     markers.visible=mode.value==='wide';
     if(markers.visible){
       const positions=[s.position,...dogPositions];

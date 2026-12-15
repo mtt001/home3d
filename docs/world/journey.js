@@ -51,6 +51,16 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
     ?route.path3d.map(([x,y,z])=>toScene(x,y,z))
     :route.p.map(([x,z])=>toScene(x,ground(x,z),z));
   path('outdoor-route',[exit,...outdoor,exit],route.total*100/160);
+  const outdoorSegment=segments.at(-1);
+  // Alternate dogs at deterministic intervals so seeking reproduces the walk.
+  const intervals=[18000,22000,16500,23500],sniffs=[];
+  for(let d=intervals[0],i=0;d<outdoorSegment.length-10000;i++){
+    sniffs.push({distance:d,dog:i%2,duration:1.6});
+    d+=intervals[(i+1)%intervals.length];
+  }
+  outdoorSegment.sniffs=sniffs;
+  outdoorSegment.moveDuration=outdoorSegment.duration;
+  outdoorSegment.duration+=sniffs.length*1.6;
   if(route.path3d)segments.at(-1).surfaceOffsets=[
     0,...route.path3d.map(([x,y,z])=>y-ground(x,z)),0
   ];
@@ -82,7 +92,18 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
   }
   function sample(){
     const s=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
-    const t=time>=total?1:Math.max(0,Math.min(1,(time-s.start)/s.duration)), d=t*s.length;
+    const t=time>=total?1:Math.max(0,Math.min(1,(time-s.start)/s.duration));
+    let d=t*s.length,sniff=null;
+    if(s.sniffs){
+      let elapsed=Math.max(0,time-s.start);
+      for(const stop of s.sniffs){
+        const arrival=stop.distance/s.length*s.moveDuration;
+        if(elapsed<arrival)break;
+        if(elapsed<arrival+stop.duration){sniff=stop;d=stop.distance;break;}
+        elapsed-=stop.duration;
+      }
+      if(!sniff)d=Math.min(s.length,elapsed/s.moveDuration*s.length);
+    }
     let i=1;while(i<s.lengths.length-1&&s.lengths[i]<d)i++;
     const a=s.points[i-1],b=s.points[i],span=s.lengths[i]-s.lengths[i-1];
     const u=span?(d-s.lengths[i-1])/span:0;
@@ -97,7 +118,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
         if(d){direction=d;break;}
       }
     }
-    const result={type:s.type,label:s.label,t,position,direction,time,total,playing,segment:segments.indexOf(s)};
+    const result={type:s.type,label:s.label,t,pathT:s.length?d/s.length:0,sniff,position,direction,time,total,playing,segment:segments.indexOf(s)};
     handlers[s.type]?.update?.(result);
     return result;
   }
@@ -116,7 +137,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
     for(let n=s.segment;n>=0;n--){
       const seg=segments[n];
       if(seg.type==='lift')continue;
-      let end=n===s.segment?Math.max(0,seg.length*s.t):seg.length;
+      let end=n===s.segment?Math.max(0,seg.length*s.pathT):seg.length;
       for(let i=seg.points.length-1;i>0;i--){
         const lo=seg.lengths[i-1],hi=seg.lengths[i];
         if(end<=lo||hi===lo)continue;
