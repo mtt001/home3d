@@ -4,9 +4,10 @@ import {pathToFileURL} from 'node:url';
 import {terrainColor,terrainLayer,createTerrainContext} from '../docs/world/layers/terrain.js';
 import {skyLayer,createSkyPeriodReader} from '../docs/world/layers/sky.js';
 import {World} from '../docs/world/world.js';
-const T=await import(pathToFileURL(process.env.HOME3D_THREE_MODULE).href);
+const T=process.env.HOME3D_THREE_MODULE?await import(pathToFileURL(process.env.HOME3D_THREE_MODULE).href):null;
+const t3=(name,fn)=>test(name,{skip:!T&&'Set HOME3D_THREE_MODULE to a Three.js module path'},fn);
 
-test('terrain retains heights and continuous deterministic colors across tiles',()=>{
+t3('terrain retains heights and continuous deterministic colors across tiles',()=>{
   const grid={nx:35,nz:3,x0:0,z0:0,step:10,h:Array.from({length:105},(_,i)=>40+i%35)};
   const transform={altitude:0,worldToPlan:()=>[10000,10000]};
   const c=createTerrainContext(T,{grid},transform);
@@ -18,7 +19,7 @@ test('terrain retains heights and continuous deterministic colors across tiles',
   layer.dispose(a);layer.dispose(b);c.material.dispose();c.roadMaterial.dispose();
 });
 
-test('sky follows camera and reads daylight without changing scene or leaking on disable',()=>{
+t3('sky follows camera and reads daylight without changing scene or leaking on disable',()=>{
   const scene=new T.Scene(),sun=new T.DirectionalLight(),camera=new T.PerspectiveCamera();
   scene.fog=new T.Fog(0xcbe4ef,4500,14000);scene.add(sun);
   const root=new T.Group(),transform={altitude:20,sceneToWorld:(x,y,z)=>[x/100,y/100,z/100]};
@@ -35,7 +36,7 @@ test('sky follows camera and reads daylight without changing scene or leaking on
   assert.deepEqual(sun.position.toArray(),[760,430,650]);
 });
 
-test('journey selector takes precedence over daylight despite moving shadows',()=>{
+t3('journey selector takes precedence over daylight despite moving shadows',()=>{
   const selector={value:'morning'},hud={hidden:false,querySelector:()=>selector};
   const button={textContent:'光線：昏'};
   const doc={querySelector:()=>hud,getElementById:()=>button};
@@ -46,7 +47,7 @@ test('journey selector takes precedence over daylight despite moving shadows',()
   button.textContent='光線：夜';assert.equal(read(),'night');
 });
 
-test('owned fog restores and background meshes precede world geometry',()=>{
+t3('owned fog restores and background meshes precede world geometry',()=>{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(),root=new T.Group();
   const transform={altitude:20,sceneToWorld:(x,y,z)=>[x/100,y/100,z/100]};
   const world=new World({root,context:{THREE:T,transform}});
@@ -63,7 +64,7 @@ test('owned fog restores and background meshes precede world geometry',()=>{
   world.setEnabled(true);world.update(0,0);world.setEnabled(false);assert.equal(scene.fog,existing);
 });
 
-test('only the far ridge has a continuous deep haze skirt',()=>{
+t3('only the far ridge has a continuous deep haze skirt',()=>{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(),root=new T.Group();
   const transform={altitude:20,sceneToWorld:(x,y,z)=>[x/100,y/100,z/100]};
   const world=new World({root,context:{THREE:T,transform}});
