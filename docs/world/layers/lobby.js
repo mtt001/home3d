@@ -155,7 +155,7 @@ export function lobbyLayer({scene,cx,cy}={}){
         if(key==='lamp')duskEmissive(mesh,materials.lamp,1.2,3.4);
         if(key==='glass'){
           const g=materials.glass;g.emissive.setHex(0xffb35c);
-          duskEmissive(mesh,g,0,1.6,e=>{g.opacity=.22+.3*e;});
+          duskEmissive(mesh,g,0,.45,e=>{g.opacity=.22+.08*e;}); // warm tint only: the lit interior (desk lamp, 管理員) must still read
         }
       }
       // Soft warm floor pools (shared sky draws; no extra draw calls).
