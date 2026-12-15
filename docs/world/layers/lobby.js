@@ -1,4 +1,16 @@
 import {CORE} from '../../building_core.js';
+import {labelTexture} from './detail_kit.js';
+
+// Plan centimetres. Fittings absent from the plan sheets are estimates (推估).
+// Detail dimensions for the 1F lobby plug-in are collected here.
+export const LOBBY = Object.freeze({
+  border: {w: 14, y0: .8, y1: 1.2, ring: {x: 1000, z: 560, half: 40, w: 5}},
+  ceiling: {above: 406, xs: [1000,1075], zs: [440,560,680], size: [50,30], thick: 2},
+  mailbox: {canopy: [1126,1149,200,204,642,735], slot: .5},
+  notice: {x: 1146, z0: 505, z1: 625, y0: 120, y1: 205, frame: 3, cork: [125,200]},
+  window: {x: 214, mullions: [-913,-880], y0: 85, y1: 245, shelf: [220,226,88,92,-945,-850]},
+  labels: Object.freeze({notice: '公佈欄', office: '管理室'})
+});
 
 // Plan centimetres, shared with the building core. Boxes are instanced by finish.
 export function lobbyLayout(){
@@ -62,6 +74,42 @@ export function lobbyLayout(){
   box('metal',84,94,grade+1,grade+40,-901,-889);
   box('lamp',45,125,grade+250,grade+254,-925,-895);
   plant(35,grade+1,-785);
+  // --- Detail plug-in (HOME3D-LOBBY-1F) ---
+  const L=LOBBY,b=L.border,r=b.ring;
+  // Inlaid border along the west, south and east edges, plus a square medallion.
+  box('border',945,945+b.w,floor+b.y0,floor+b.y1,212,739);
+  box('border',945+b.w,1152,floor+b.y0,floor+b.y1,739-b.w,739);
+  box('border',1152-b.w,1152,floor+b.y0,floor+b.y1,390,739-b.w);
+  for(const [x0,x1,z0,z1] of [[r.x-r.half,r.x+r.half,r.z-r.half,r.z-r.half+r.w],[r.x-r.half,r.x+r.half,r.z+r.half-r.w,r.z+r.half],
+    [r.x-r.half,r.x-r.half+r.w,r.z-r.half+r.w,r.z+r.half-r.w],[r.x+r.half-r.w,r.x+r.half,r.z-r.half+r.w,r.z+r.half-r.w]])
+    box('border',x0,x1,floor+b.y0,floor+b.y1,z0,z1);
+  box('border',r.x-12,r.x+12,floor+b.y0,floor+b.y1,r.z-12,r.z+12);
+  box('tileLight',r.x-7,r.x+7,floor+b.y1,floor+b.y1+.2,r.z-7,r.z+7);
+  // Flush ceiling panels under the next floor's slab.
+  const c=L.ceiling,ceil=floor+c.above;
+  for(const x of c.xs)for(const z of c.zs){
+    box('metal',x,x+c.size[0],ceil-c.thick,ceil,z,z+c.size[1]);
+    box('lamp',x+3,x+c.size[0]-3,ceil-c.thick-.6,ceil-c.thick,z+3,z+c.size[1]-3);
+  }
+  // Mailbox bank: alternating door colours, slots, and a top canopy.
+  const m=L.mailbox.canopy;box('metal',m[0],m[1],floor+m[2],floor+m[3],m[4],m[5]);
+  for(let z=648,i=0;z<729;z+=20,i++)for(let h=110,j=0;h<196;h+=21,j++){
+    if((i+j)%2)box('mail2',1130.8,1131,floor+h+1,floor+h+18,z+1,z+17);
+    box('screen',1130.5,1131.1,floor+h+14,floor+h+16,z+3,z+15);
+  }
+  // Notice board with cork, pinned sheets and a name plate.
+  const n=L.notice,nz=(n.z0+n.z1)/2;
+  box('wood',n.x,n.x+n.frame,floor+n.y0,floor+n.y1,n.z0,n.z1);
+  box('cork',n.x-1.5,n.x,floor+n.cork[0],floor+n.cork[1],n.z0+5,n.z1-5);
+  for(const [dz,w,y,h] of [[-42,26,170,22],[-8,22,150,28],[22,30,172,20],[44,20,140,25],[-30,22,136,24],[10,26,125+2,18]])
+    box('paper',n.x-2.2,n.x-1.5,floor+y,floor+y+h,nz+dz-w/2,nz+dz+w/2);
+  for(const [dz,y] of [[-42,190],[-8,176],[22,189],[44,163],[-30,158],[10,142]])
+    box('metal',n.x-2.7,n.x-2.2,floor+y,floor+y+2,nz+dz-1,nz+dz+1);
+  // Service counter shelf and window mullions of the 管理室 (glazing already above).
+  const w=L.window,s=w.shelf;
+  box('stone',s[0],s[1],grade+s[2],grade+s[3],s[4],s[5]);
+  for(const z of w.mullions)box('metal',w.x-1,w.x+5,grade+w.y0,grade+w.y1,z,z+4);
+  box('metal',w.x-1,w.x+5,grade+w.y0-3,grade+w.y0,-945,-847);
   return {boxes,pots};
 }
 
@@ -77,12 +125,14 @@ export function lobbyLayer({scene,cx,cy}={}){
       group.position.set(x,t.altitude-t.gradeCm/100,z);group.scale.setScalar(.01);
       const finishes={grout:0x897c6d,tile:0xc5b49b,tileLight:0xd2c2aa,wood:0x94643e,
         slat:0xbf8e5c,stone:0xe0cba7,metal:0x60574b,fabric:0x668379,seam:0x455e57,
-        mail:0xb9a589,screen:0x344b4b,wall:0xcdbb9d,glass:0x9ab5b0,lamp:0xffd39a};
+        mail:0xb9a589,screen:0x344b4b,wall:0xcdbb9d,glass:0x9ab5b0,lamp:0xffd39a,
+        border:0x7e6c57,mail2:0xa38f74,cork:0xb98d5b,paper:0xf0ead8};
       const materials={};
       for(const [key,color] of Object.entries(finishes))
         materials[key]=new T.MeshLambertMaterial({color,...(key==='lamp'?{emissive:0xffad59,emissiveIntensity:1.2}:{}),
           ...(key==='glass'?{transparent:true,opacity:.22,depthWrite:false}:{}),
           ...(['tile','tileLight','wood','stone','fabric'].includes(key)?{emissive:0x402611,emissiveIntensity:.15}:{})});
+      const floor=CORE.floorHeights[0],grade=CORE.entrance.grade;
       const {boxes,pots}=lobbyLayout(),cube=new T.BoxGeometry(1,1,1),dummy=new T.Object3D();
       for(const key of Object.keys(finishes)){
         const parts=boxes.filter(b=>b.finish===key);
@@ -124,13 +174,24 @@ export function lobbyLayer({scene,cx,cy}={}){
           o.setMatrixAt(i,m.clone().scale(new T.Vector3(0,0,0)));o.instanceMatrix.needsUpdate=true;
         }
       });
+      // Canvas name plates (no photo textures): 公佈欄 over the board, 管理室 under the guardroom roof.
+      const plates=[];
+      for(const [text,x,y,z,w,h,ry] of [
+        [LOBBY.labels.notice,LOBBY.notice.x-.6,floor+LOBBY.notice.y1+9,(LOBBY.notice.z0+LOBBY.notice.z1)/2,56,14,-Math.PI/2],
+        [LOBBY.labels.office,228.6,grade+247,-860,86,22,Math.PI/2]]){
+        const map=labelTexture(T,text);
+        if(!map)continue;
+        const plate=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
+        plate.position.set(x,y,z);plate.rotation.y=ry;plate.name='plate '+text;group.add(plate);plates.push(plate);
+      }
+      group.userData.plates=plates;
       group.userData.restore=()=>restored.forEach(([o,i,m])=>{o.setMatrixAt(i,m);o.instanceMatrix.needsUpdate=true;});
       return group;
     },
     dispose(group){
       group.userData.restore?.();
       const gs=new Set(),ms=new Set();
-      group.traverse(o=>{if(o.isMesh){gs.add(o.geometry);ms.add(o.material);}});
+      group.traverse(o=>{if(o.isMesh){gs.add(o.geometry);ms.add(o.material);o.material.map?.dispose?.();}});
       gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());
     }
   };

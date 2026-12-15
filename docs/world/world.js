@@ -134,6 +134,8 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const {homeShellLayer}=await import('./layers/home_shell.js');
     const {lobbyLayer}=await import('./layers/lobby.js');
     const {landingLayer}=await import('./layers/landing.js');
+    const {courtyardLayer}=await import('./layers/courtyard.js');
+    const {gateLayer}=await import('./layers/gate.js');
     const {parkLayer}=await import('./layers/park.js');
     const {landmarksLayer}=await import('./layers/landmarks.js');
     const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
@@ -148,7 +150,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     world.addLayer(terrainLayer()).addLayer(roadsLayer())
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
       .addLayer(homeShellLayer({isTowerMode})).addLayer(lobbyLayer({scene,cx,cy,isTowerMode}))
-      .addLayer(landingLayer({model,isTowerMode})).addLayer(streetscapeLayer(context,streetscape))
+      .addLayer(landingLayer({model,isTowerMode})).addLayer(courtyardLayer()).addLayer(gateLayer()).addLayer(streetscapeLayer(context,streetscape))
       .addLayer(parkLayer()).addLayer(landmarksLayer(context)).addLayer(trafficLayer()).addLayer(pedestriansLayer()).addLayer(skyLayer({scene,camera,cx,cy}));
   }
   const pos=new THREE.Vector3();

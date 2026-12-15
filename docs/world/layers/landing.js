@@ -2,6 +2,11 @@ import {CORE} from '../../building_core.js';
 
 // Plan centimetres. Finishes, fittings and dimensions absent from the plan
 // are estimates (推估). P1-30 p10 supplies the 4F plan reference.
+// Stone surround of the 1F lift doors (HOME3D-LOBBY-1F). The opening is
+// z 257..337 x 1157, 210 high; jambs stay clear of the call bezel (z>=345) and
+// the landing indicator above the door (x 1151..1155, y 213..235, z 281..313).
+export const LIFT_FRAME = Object.freeze({x0: 1148, x1: 1157, jamb: 7, head: [210, 222], band: [236, 246],
+  indicator: [281, 313], sill: 1.5, doorZ: [257, 337]});
 export function landingLayout(core, units) {
   const boxes=[], entrances=[];
   const box=(finish,x0,x1,y0,y1,z0,z1,estimated=true,mode='all')=>{
@@ -85,6 +90,15 @@ export function landingLayout(core, units) {
     box('metal',1174,1204,y+140,y+166,209,212);
     box('lamp',1177,1201,y+144,y+162,208,209);
     label(f,y);
+    if(f===0){
+      const F=LIFT_FRAME,[z0,z1]=F.doorZ,[h0,h1]=F.head;
+      box('stone',F.x0,F.x1,y,y+F.band[1],z0-F.jamb,z0);
+      box('stone',F.x0,F.x1,y,y+F.band[1],z1,z1+F.jamb);
+      box('stone',F.x0,F.x1,y+h0,y+h1,z0,F.indicator[0]);
+      box('stone',F.x0,F.x1,y+h0,y+h1,F.indicator[1],z1);
+      box('stone',F.x0,F.x1,y+F.band[0],y+F.band[1],z0,z1);
+      box('stone',F.x0,F.x1,y,y+F.sill,z0,z1);
+    }
     // Green exit luminaire on the south shaft wall.
     box('metal',1240,1296,y+183,y+207,382,385);
     box('green',1242,1294,y+185,y+205,385,386);
@@ -166,7 +180,7 @@ export function landingLayer({model,isTowerMode=()=>false}){
       group.position.set(x,t.altitude-t.gradeCm/100,z);group.scale.setScalar(.01);
       const colors={grout:0x897c6d,tile:0xc5b49b,tileLight:0xd2c2aa,base:0xb5a694,
         metal:0x60574b,lamp:0xffd39a,ink:0xffffff,green:0x197548,
-        door:0x493128,wood:0x78513a,handle:0xc0a879,mat:0x62574a,wall:0xcdbba5};
+        door:0x493128,wood:0x78513a,handle:0xc0a879,mat:0x62574a,wall:0xcdbba5,stone:0xe0cba7};
       const cube=new T.BoxGeometry(1,1,1),dummy=new T.Object3D();
       const tower=new T.Group();group.add(tower);
       group.userData.setTowerMode=on=>{tower.visible=!!on;};
