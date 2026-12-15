@@ -99,7 +99,9 @@ for(const access of ['lift','stairs'])for(const aspect of ASPECTS)
       // The 1F lobby walk out to the street door: a dog above the journey panel too (the lens used to look straight down).
       if(/^out 走到大門/.test(st.key)&&aspect>=.7&&dogUp<.8)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< 80%)`);
       // The 玄關 leash handling, out and back: a dog above the journey panel as well as the owner's head.
-      if(/玄關(扣|解)牽繩/.test(st.key)&&dogUp<.7)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< 70%)`);
+      // (a phone's leash clip, from the high lens that clears the 鞋櫃 for the owner's hips: 60%)
+      const leashFloor=/out 玄關扣牽繩/.test(st.key)&&aspect<.7?.6:.7;
+      if(/玄關(扣|解)牽繩/.test(st.key)&&dogUp<leashFloor)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< ${leashFloor*100}%)`);
       // Narrow phone, lift lobby stages: a dog above the journey panel too (cabin/lobby clearance is checked below as for every stage).
       if(/\((lift-call|lift-open)\)/.test(st.key)&&aspect<.7&&dogUp<.6)bad.push(`${st.key}: dog above the panel only ${Math.round(dogUp*100)}% (< 60%)`);
       if(dog<floor)bad.push(`${st.key}: dog on screen only ${Math.round(dog*100)}% (< ${floor*100}%)`);
@@ -308,4 +310,22 @@ for(const access of ['lift','stairs'])for(const aspect of ASPECTS)
     assert.deepEqual(bad.slice(0,4),[],`owner cut off in ${bad.length} frames`);
     const start=trace.filter(r=>r.t<.95);
     for(let i=1;i<start.length;i++)assert.ok(Math.hypot(...start[i].cam.map((v,k)=>v-start[i-1].cam[k]))<=60,`camera popped at ${start[i].t.toFixed(2)}s`);
+  });
+
+
+// 玄關扣牽繩 / 玄關解牽繩, out and back: the owner's head, chest and hips are not behind any tall piece of the 玄關 (the 鞋櫃, the
+// 收納箱 on it, the 鐵力士架) in at least 90% of the frames at 3 aspects; and while he clips the leash the dogs stand at his feet.
+import {segmentHitsBox as hitsBox} from './journey_occlusion.js';
+import {FOYER_FURNITURE as FOYER} from './journey_view.js';
+for(const access of ['lift','stairs'])for(const aspect of [1376/1032,1024/768,800/1050])
+  test(`玄關 leash stages: head, chest and hips clear of tall furniture, dogs at his feet (${access} ${aspect.toFixed(2)})`,()=>{
+    const tall=FOYER.filter(b=>b.hi[1]-b.lo[1]>80),trace=[];aspectRun(access,aspect,{trace});
+    for(const label of ['玄關扣牽繩','玄關解牽繩']){
+      const f=trace.filter(r=>r.label===label);
+      assert.ok(f.length>=40,label);
+      const hidden=f.filter(r=>[170,110,85].some(dy=>tall.some(b=>hitsBox(r.cam,[r.own[0],r.own[1]+dy,r.own[2]],b,2,24,3)))).length;
+      assert.ok(hidden<=.1*f.length,`${label}: owner behind furniture in ${hidden}/${f.length} frames`);
+    }
+    for(const r of trace.filter(r=>r.label==='玄關扣牽繩'))
+      for(const d of r.dogs)assert.ok(Math.hypot(d[0]-r.own[0],d[2]-r.own[2])<=80,`dog ${Math.round(Math.hypot(d[0]-r.own[0],d[2]-r.own[2]))} cm from the owner at ${r.t.toFixed(2)}s`);
   });

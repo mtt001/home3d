@@ -14,7 +14,7 @@ const camSolidsRaw=p=>[...solidsAround(p),...SLIDING_DOORS.filter(d=>p[0]>d.lo[0
 // One-entry cache (the framing asks three times per frame for the same owner).
 let camKey='',camList=null;
 const camSolids=p=>{const k=Math.round(p[0]/10)+','+Math.round(p[1]/10)+','+Math.round(p[2]/10);if(k!==camKey){camKey=k;camList=camSolidsRaw(p);}return camList;};
-export const CLEARANCE=63,HEAD=170,CROWN=190,MAX_PULL=220,STEP=10;
+export const CLEARANCE=63,HEAD=170,CROWN=190,HIPS=85,MAX_PULL=220,STEP=10;
 const fades=n=>FADE_SOLID.test(n)||/^stairwell wall/.test(n);
 export function boxDistance(c,s){return Math.hypot(...[0,1,2].map(i=>Math.max(s.lo[i]-c[i],0,c[i]-s.hi[i])));}
 
@@ -47,14 +47,18 @@ export function aimShowingParty(camera,target,owner,dogs,{fov,aspect,margin=.92}
 // is still a grey ghost in front of the owner, so the framing keeps a clear line instead of relying on it.
 export const LEAD_MARGIN=30,FURNITURE_CLEARANCE=55;
 // Only the 玄關 end of the flat has furniture that can stand between the camera and the owner; elsewhere nothing changes.
+// Once the owner is on his way through the door (x 925 and beyond) the lens follows him there; it no longer chases the dogs behind him.
+export const DOOR_WALK_X=918;
 export const inEntryZone=([x,,z])=>x>=820&&x<=960&&z>=470&&z<=700;
-export function furnitureHides(camera,owner,boxes=FOYER_FURNITURE,margin=3){
+export function furnitureHides(camera,owner,boxes=FOYER_FURNITURE,margin=3,hips=false){
   if(!owner||!inEntryZone(owner))return false;
   // head and chest (the torso) must stay visible
   for(const b of boxes){
     if(Math.abs((b.lo[0]+b.hi[0])/2-owner[0])>260||Math.abs((b.lo[2]+b.hi[2])/2-owner[2])>260)continue;
     if(segmentHitsBox(camera,[owner[0],owner[1]+HEAD,owner[2]],b,2,24,margin)||
        segmentHitsBox(camera,[owner[0],owner[1]+110,owner[2]],b,2,24,margin))return true;
+    // ...and the hips, behind a tall piece (the 鞋櫃 105, the box on it, the 鐵力士架): a head over a cabinet is not a person.
+    if(hips&&b.hi[1]-b.lo[1]>80&&segmentHitsBox(camera,[owner[0],owner[1]+HIPS,owner[2]],b,2,24,margin))return true;
   }
   return false;
 }
@@ -70,13 +74,13 @@ const clearOfFurniture=c=>CAMERA_FURNITURE.every(b=>boxDistance(c,b)>=FURNITURE_
 let lastPick=null,failKey='',searchStats={calls:0,scans:0,reused:0};
 export const relocationStats=()=>searchStats;
 export function resetRelocation(){lastPick=null;}
-export function relocateForFurniture(camera,{owner,list,target,fov,aspect,boxes=FOYER_FURNITURE,dogs=[]}){
+export function relocateForFurniture(camera,{owner,list,target,fov,aspect,boxes=FOYER_FURNITURE,dogs=[],hips=false}){
   searchStats.calls++;
   // Act a little before the cabinet edge really crosses the line (margin), so the move is a glide and not a cut.
   const head=[owner[0],owner[1]+HEAD,owner[2]],hud=hudBottom(aspect),t=[owner[0],owner[1]+75,owner[2]];
   // Also act when the lens cannot see a dog above the journey panel (a camera standing behind the dogs looks past them).
-  const dogOff=dogs.length>0&&inEntryZone(owner)&&!aimShowingParty(camera,target,owner,dogs,{fov,aspect});
-  if(!dogOff&&!furnitureHides(camera,owner,boxes,LEAD_MARGIN)){lastPick=null;failKey='';return camera;}
+  const dogOff=dogs.length>0&&inEntryZone(owner)&&owner[0]<DOOR_WALK_X&&!aimShowingParty(camera,target,owner,dogs,{fov,aspect});
+  if(!dogOff&&!furnitureHides(camera,owner,boxes,LEAD_MARGIN,hips)){lastPick=null;failKey='';return camera;}
   // A search that found nothing is not repeated for the same frame state (the next frame looks the same).
   const key=[...owner,...camera,...dogs.flat()].map(v=>Math.round(v/8)).join();
   if(key===failKey)return camera;
@@ -84,12 +88,13 @@ export function relocateForFurniture(camera,{owner,list,target,fov,aspect,boxes=
     const d=Math.hypot(c[0]-owner[0],c[2]-owner[2]);
     // Inside the flat (west of the front wall) and at a sensible distance and height.
     if(d<100||d>520||c[1]>262||c[1]<150||c[0]>942||c[2]<440||c[2]>670)return false;
-    if(furnitureHides(c,owner,boxes,margin))return false;
+    if(furnitureHides(c,owner,boxes,margin,hips))return false;
     if(!clearOfFurniture(c))return false;
     if(solidAt(c,0,list)||list.some(s=>boxDistance(c,s)<CLEARANCE-1))return false;
     // A fading wall may stand between: the owner is then only seen through the fade, so prefer a plainly clear line.
     if(list.some(s=>firstHit(c,head,6,[s])<1))return false;
     if(!onScreen(c,t,head,{fov,aspect,margin:.92,hud}))return false;
+    if(!onScreen(c,t,[owner[0],owner[1]+CROWN,owner[2]],{fov,aspect,margin:.97,hud:0}))return false;
     if(needDog&&!aimShowingParty(c,t,owner,dogs,{fov,aspect}))return false;
     return true;
   };
@@ -194,19 +199,23 @@ export function fitPartyToAspect(view,party,{aspect=1,fov=68,type='',owner=party
   const list=owned.filter(s=>!(cabin&&/^car /.test(s.name))&&!solidAt(head,2,[s]));
   // 1. Clearance from solids at the stage camera itself.
   let base=pushClear(view.camera,list);
-  base=relocateForFurniture(base,{owner,list,target:view.target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
-  if(isLiftStage(type))base=relocateForLiftDogs(base,{owner,list,target:view.target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
+  const hips=type==='leash-attach'||type==='leash-release';
+  base=relocateForFurniture(base,{owner,list,target:view.target,fov,aspect,hips,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
+  if(isLiftStage(type)||type==='leash-attach')base=relocateForLiftDogs(base,{owner,list,target:view.target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
   if(!homeward&&inLobbyWalk(owner,type))base=capPitch(base,{owner,list,target:view.target,fov,aspect});
   const dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]);
   // The journey panel hides the bottom of the window: the head must be above it, a dog only inside the window.
   const inFrame=(camera,p,hud=0)=>onScreen(camera,view.target,p,{fov,aspect,margin:.92,hud});
   const ok=camera=>!solidAt(camera,0,list)&&list.every(s=>boxDistance(camera,s)>=CLEARANCE-1)&&
-    !list.some(s=>!fades(s.name)&&firstHit(camera,head,6,[s])<1)&&!furnitureHides(camera,owner);
+    !list.some(s=>!fades(s.name)&&firstHit(camera,head,6,[s])<1)&&!furnitureHides(camera,owner,undefined,3,hips);
   // 2. Stand back along the same ray until the head and the nearest dog fit (as far as the room allows).
   const back=base.map((v,i)=>v-view.target[i]),bl=Math.hypot(...back)||1,dir=back.map(v=>v/bl);
   const fits=camera=>inFrame(camera,head,hudBottom(aspect))&&(!dogs.length||dogs.some(d=>inFrame(camera,d,hudBottom(aspect))));
   let best=base,bestK=0;
-  if(!fits(base)){
+  // Walking through the door (x 912 and beyond, not clipping the leash): the lens is already swinging to the door side; standing
+  // back along the old ray would hold it north of the door until he has passed the jamb.
+  const doorWalk=!homeward&&type!=='leash-attach'&&inEntryZone(owner)&&owner[0]>=DOOR_WALK_X-3;
+  if(!doorWalk&&!fits(base)){
     let found=null;
     for(let k=STEP;k<=MAX_PULL;k+=STEP){
       const cam=base.map((v,i)=>v+dir[i]*k);
@@ -246,7 +255,7 @@ export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null,
   const list=camSolids([owner[0],owner[1]+75,owner[2]]).filter(s=>!(cabin&&/^car /.test(s.name))&&!solidAt(head,2,[s]));
   let camera=pushClear(crossesSlide(view.camera,desired?.camera)?desired.camera:view.camera,list),target=view.target;
   camera=relocateForFurniture(camera,{owner,list,target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
-  if(isLiftStage(type))camera=relocateForLiftDogs(camera,{owner,list,target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
+  if(isLiftStage(type)||type==='leash-attach')camera=relocateForLiftDogs(camera,{owner,list,target,fov,aspect,dogs:party.slice(1).map(p=>[p[0],p[1]+25,p[2]])});
   if(!homeward&&inLobbyWalk(owner,type))camera=capPitch(camera,{owner,list,target,fov,aspect});
   const hidden=c=>list.some(s=>!fades(s.name)&&firstHit(c,head,6,[s])<1)||furnitureHides(c,owner);
   if(hidden(camera)){
@@ -264,13 +273,13 @@ export function settleView(view,party,{aspect=1,fov=68,cabin=false,desired=null,
       if(onScreen(camera,aim,head,{fov,aspect,margin:.97,hud:hudBottom(aspect)})){target=aim;break;}}
   }
   // A lift lobby lens that sees the head but whose aim leaves every dog under the journey panel: lower/raise the aim.
-  if(isLiftStage(type)&&aspect<.7&&party.length>1){
+  if((isLiftStage(type)||type==='leash-attach')&&aspect<.7&&party.length>1){
     const dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]),aim=aimShowingParty(camera,target,owner,dogs,{fov,aspect,margin:.97});
     if(aim)target=aim;
   }
   // The leash clip in the 玄關 stands the owner close to the lens: the crown (not only the head point) must be inside the frame,
   // otherwise the top edge of the window cuts the head at 0:03. Raise the aim (the head sinks in the frame) while a dog stays.
-  if(type==='leash-attach'&&!homeward){
+  if(!homeward&&type==='leash-attach'){
     const hud=hudBottom(aspect),crown=[owner[0],owner[1]+CROWN,owner[2]],dogs=party.slice(1).map(p=>[p[0],p[1]+25,p[2]]);
     const seen=tg=>onScreen(camera,tg,crown,{fov,aspect,margin:.97,hud});
     if(!seen(target)){

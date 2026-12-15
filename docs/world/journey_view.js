@@ -293,6 +293,11 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
   // him. From the dining room the 鞋櫃 (105 cm, with the 40 cm box on top) and the 鐵力士架 (200 cm) hide him.
   if(homeward&&y===0&&HOME_TYPES.includes(type)&&z>=480&&z<=700&&x>=820&&x<=945)
     return {camera:[Math.min(x+10,860),255,Math.max(470,z-135)],target:[x,y+65,z]};
+  // Clipping the leash on the way out: the owner stands just east of the 鞋櫃 (105 cm, with the 40 cm box on top). From the dining
+  // room at the usual 2 m the cabinet hides his hips and the box his chest, so for these two seconds the lens stands high, just
+  // west of the cabinet's east end, where the lines to his head, chest and hips pass over the cabinet and the box.
+  if(!homeward&&type==='leash-attach'&&y===0&&z>=480&&z<=700&&x>=820&&x<=945)
+    return {camera:[800,216,600],target:[x,y+65,z]};
   // The 玄關 and the way through the front door: stand in the dining room, level with the door, so
   // the owner, the door and the leash handling are in frame and no wall slab fills the picture.
   // (The last steps out of the door, still walking east, are filmed from the same side.)

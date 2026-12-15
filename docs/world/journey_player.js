@@ -556,6 +556,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     camera.lookAt(controls.target);
     if(viewMode==='indoor'&&y>=-1100&&mode.value==='follow'){
       const targets=partyPositions.map(([a,b,c],i)=>new T.Vector3(a-cx,b+(i?30:105),c-cy));
+      // The owner's head and hips as well as his chest: a tall piece of furniture (鞋櫃, 收納箱, 鐵力士架) between the lens and any
+      // of them fades, not only one that crosses the line to his chest.
+      {const [a,b,c]=partyPositions[0];targets.push(new T.Vector3(a-cx,b+170,c-cy),new T.Vector3(a-cx,b+80,c-cy));}
       occlusion.update(camera,targets,homePerformance.furnitureMeshes,performance.now(),{root:core?.parent??core,cx,cy});core?.userData.setStairFade?.(camera,targets);
     }else occlusion.reset();
     slider.value=String(1000*s.time/s.total);label.textContent=s.label;
