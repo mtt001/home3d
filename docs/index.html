@@ -197,6 +197,12 @@
     border-bottom:1px solid #e2eaf7; }
   #homeInfo .infoHead h2 { flex:1 1 100%; margin:0; color:#173b70; font-size:17px; line-height:1.4; }
   #homeInfo .infoClose { margin-left:auto; }
+  #homeInfo .infoPanel { white-space:normal; }
+  #homeInfo .library h4 { margin:14px 0 4px; font-size:13px; color:#536784; }
+  #homeInfo .library .docPreview { margin-top:5px; }
+  #homeInfo .library .docDownloads { padding:0 12px 10px; margin:0; }
+  #homeInfo .docPreview[open] > summary { background:#edf5ff; margin-bottom:10px; }
+  #homeInfo .docPreview { scroll-margin-top:10px; }
   #homeInfo .infoBody { padding:14px 18px 18px; }
   #homeInfo .infoRow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
   #homeInfo .siteLinkRow { margin-bottom:10px; }
@@ -273,7 +279,7 @@
     <summary aria-label="網站資訊與技術文件" title="網站資訊與技術文件"><span aria-hidden="true">i</span></summary>
     <div class="card infoPanel">
       <div class="infoHead">
-        <h2>Home3D-技術文件</h2>
+        <h2>3D Home · 文件目錄</h2>
         <button type="button" class="infoAction infoClose" aria-label="關閉網站資訊面板">收合</button>
       </div>
       <div class="infoBody">
@@ -293,9 +299,9 @@
         </nav>
         <p id="quickStartStatus" class="quick-start-status" role="status" hidden></p>
         <div class="docSection" aria-labelledby="docSectionTitle">
-          <h3 class="sectionLabel" id="docSectionTitle">技術文件・繁體中文教學與開發資訊</h3>
+          <h3 class="sectionLabel" id="docSectionTitle">使用與開發</h3>
           <details class="docPreview">
-            <summary>展開／收合文件內容</summary>
+            <summary>Home3D 技術文件 · 操作教學與開發計畫</summary>
             <iframe title="Home3D-技術文件（可捲動閱讀）" src="Home3D-技術文件.html" loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
           </details>
           <div class="infoRow docDownloads">
@@ -304,6 +310,105 @@
             <a class="infoAction" href="Home3D-技術文件.md" download="Home3D-技術文件.md">下載 Markdown</a>
           </div>
         </div>
+        <div role="region" class="docSection library" aria-labelledby="libraryTitle">
+          <h3 class="sectionLabel" id="libraryTitle">參考文件</h3>
+          <!-- library:start -->
+          <h4>街景重建</h4>
+          <details class="docPreview">
+            <summary>SfM 與 3DGS 互動街景漫遊</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/sfm-3dgs.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/sfm-3dgs.html" download>下載 HTML</a>
+            </div>
+            <iframe title="SfM 與 3DGS 互動街景漫遊" data-src="references/sfm-3dgs.html"></iframe>
+          </details>
+          <h4>建模與環境</h4>
+          <details class="docPreview">
+            <summary>室內模型與家具資料流程（歷史版）</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/model.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/model.html" download>下載 HTML</a>
+            </div>
+            <iframe title="室內模型與家具資料流程（歷史版）" data-src="references/model.html"></iframe>
+          </details>
+          <details class="docPreview">
+            <summary>建築套圖與樓層座標</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/site.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/site.html" download>下載 HTML</a>
+            </div>
+            <iframe title="建築套圖與樓層座標" data-src="references/site.html"></iframe>
+          </details>
+          <details class="docPreview">
+            <summary>大環境圖層與分區載入</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/world.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/world.html" download>下載 HTML</a>
+            </div>
+            <iframe title="大環境圖層與分區載入" data-src="references/world.html"></iframe>
+          </details>
+          <details class="docPreview">
+            <summary>離線地圖與 OSM 路網</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/map.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/map.html" download>下載 HTML</a>
+            </div>
+            <iframe title="離線地圖與 OSM 路網" data-src="references/map.html"></iframe>
+          </details>
+          <h4>導航評估</h4>
+          <details class="docPreview">
+            <summary>Rapier 角色碰撞</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/rapier.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/rapier.html" download>下載 HTML</a>
+            </div>
+            <iframe title="Rapier 角色碰撞" data-src="references/rapier.html"></iframe>
+          </details>
+          <details class="docPreview">
+            <summary>Recast／Detour 路徑規劃</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/recast.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/recast.html" download>下載 HTML</a>
+            </div>
+            <iframe title="Recast／Detour 路徑規劃" data-src="references/recast.html"></iframe>
+          </details>
+          <h4>裝置驗收</h4>
+          <details class="docPreview">
+            <summary>iPad 實機驗收清單</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/ipad.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/ipad.html" download>下載 HTML</a>
+            </div>
+            <iframe title="iPad 實機驗收清單" data-src="references/ipad.html"></iframe>
+          </details>
+          <details class="docPreview">
+            <summary>WebXR 實機驗收指南</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/xr.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/xr.html" download>下載 HTML</a>
+            </div>
+            <iframe title="WebXR 實機驗收指南" data-src="references/xr.html"></iframe>
+          </details>
+          <details class="docPreview">
+            <summary>WebXR 現場記錄表</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/xr-field-notes.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/xr-field-notes.html" download>下載 HTML</a>
+            </div>
+            <iframe title="WebXR 現場記錄表" data-src="references/xr-field-notes.html"></iframe>
+          </details>
+          <h4>來源與授權</h4>
+          <details class="docPreview">
+            <summary>第三方模型與素材授權</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/licenses.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/licenses.html" download>下載 HTML</a>
+            </div>
+            <iframe title="第三方模型與素材授權" data-src="references/licenses.html"></iframe>
+          </details>
+          <!-- library:end -->
+        </div>
+        <div id="afterLibrary"></div>
       </div>
     </div>
   </details>
@@ -330,19 +435,33 @@
           shareButton.addEventListener('click', () => navigator.share({ title: document.title, url: siteUrl }).catch(() => {}));
         }
       }
-      const preview = info.querySelector('.docPreview');
+      if (location.hash === '#homeInfo') info.open = true;
+      const previews = [...info.querySelectorAll('.docPreview')];
+      let revision = '';
+      for (const item of previews) {
+        item.addEventListener('toggle', () => {
+          if (!item.open) return;
+          const frame = item.querySelector('iframe[data-src]');
+          if (frame && !frame.hasAttribute('src')) frame.src = frame.dataset.src + revision;
+          item.scrollIntoView({block:'nearest'});
+        });
+      }
+      function closePreview(item) {
+        item.open = false;
+        item.querySelector('summary').focus();
+      }
       const docFrame = info.querySelector('iframe');
       addEventListener('message', event => {
-        if (event.source === docFrame.contentWindow && event.data?.type === 'home3d-document-escape' && preview.open) {
-          preview.open = false;
-          preview.querySelector('summary').focus();
-        }
+        if (event.data?.type !== 'home3d-document-escape') return;
+        const item = previews.find(p => p.open && p.querySelector('iframe').contentWindow === event.source);
+        if (item) closePreview(item);
       });
       closeButton.addEventListener('click', () => { info.open = false; summary.focus(); });
       addEventListener('keydown', event => {
         if (event.key === 'Escape' && info.open) {
           event.preventDefault();
-          if (preview.open) { preview.open = false; preview.querySelector('summary').focus(); }
+          const preview = event.target.closest?.('.docPreview[open]') || previews.find(p => p.open);
+          if (preview) closePreview(preview);
           else { info.open = false; summary.focus(); }
           return;
         }
@@ -371,6 +490,8 @@
       buildVersionText = `v${sha.slice(0,7)} · ${stamp} 台北時間`;
       document.getElementById('siteRelease').textContent = buildVersionText;
       document.getElementById('siteRelease').title = `完整 SHA：${sha}`;
+      revision = '?v=' + sha.slice(0, 7);
+      for (const link of info.querySelectorAll('.library a')) link.href += revision;
       // Version the tech-doc links so a cached old document (without ✕ 關閉) is never shown after a release.
       for (const el of document.querySelectorAll('a[href^="Home3D-技術文件"], iframe[src^="Home3D-技術文件"]')) {
         const attr = el.tagName === 'IFRAME' ? 'src' : 'href';
@@ -2448,7 +2569,7 @@ const xrSession = createXRSession({THREE, renderer, scene, camera, controls, cre
 const fpvCardboard = createFPVCardboard({THREE, renderer, scene, camera, host:document.getElementById('stage'), isFPVActive:() => fpv.active, isXRPresenting:() => xrSession.isPresenting()});
 const performancePanel = createPerformancePanel({
   renderer,
-  host:document.querySelector('#homeInfo .docSection'),
+  host:document.querySelector('#afterLibrary'),
   details:document.getElementById('homeInfo'),
   isVisible3D:() => document.getElementById('t3d').classList.contains('on') && !fpv.active && !xrSession.isPresenting()
 });

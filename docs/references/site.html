@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>建築套圖與樓層座標 · 3D Home</title><style>body{font:16px/1.8 system-ui,sans-serif;color:#203854;max-width:52rem;margin:auto;padding:52px 5% 5%;overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.4;color:#163b68}h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2em}
+a{color:#165fa5}pre,code{background:#eff4fa;border-radius:6px}pre{overflow:auto;padding:1em}
+table{display:block;overflow:auto;border-collapse:collapse}td,th{padding:.5em;border:1px solid #cee0ed}th{background:#eff4fa}ul{padding-left:1.3em}</style></head>
+<body><main><h1>4C 下方建物套圖摘要</h1>
+<p>本檔記錄 <code>docs/lower_floors.js</code> 的低細節情境模型來源與範圍，只供場景定位及視覺參考，不作測量或施工依據。</p>
+<h2>圖面與座標</h2>
+<ul>
+<li>建築 P1–30 PDF 第 7、9、10 頁參考壹層、二三樓及四樓；第 22 頁參考樓層標高。第 2 圖地籍、第 3 頁基地圖、第 6 頁地下層及第 17 頁綠化圖供基地背景定位。</li>
+<li>共用平面座標以 4C 西北角為 <code>(x,z)=(0,0)</code>，單位 cm；<code>+X</code> 向東、<code>+Z</code> 向南。場景轉換為 <code>(x-cx, y, z-cy)</code>。</li>
+<li>壹層主體約 <code>x=0..2536, z=0..1714</code>；北門廳約 <code>x=945..1339, z=-340..0</code>。店面分界為 <code>x=668,1291,1971</code>。</li>
+<li>樓層標高約為 1F <code>-1020</code>、2F <code>-600</code>、3F <code>-300</code>、4F <code>0</code> cm；地面約 <code>-1065</code> cm。二、三樓主體西北角均對齊 <code>(0,0)</code>，避免 4C 西北懸空。</li>
+<li>基地輪廓西界 <code>x=-94</code>、東界 <code>x=2546</code>，西側兩角半徑 <code>481.4</code> cm；北界 <code>z=-2725</code>，南界 <code>z=2074</code>。東北為直角內凹。北、西道路寬 8 m，南側柏油道路自 <code>x=-894</code> 起、寬 20 m。</li>
+<li>北側車道入口為 <code>x=910..1340</code>。坡道由 <code>z=-2525</code> 地面緩降至 <code>z=-1340</code>、高差 150 cm；地下轉彎延伸至 <code>z=-300</code>，不作可見地面坡段。車道與基地地景均由 <code>docs/site.js</code> 示意。</li>
+</ul>
+<h2>推估範圍</h2>
+<p>牆厚、窗框、店面開口、雨遮、裙基、踏步、樓梯及基地細節為簡化或按圖面比例推估。模型透明度由 <code>root.userData.setTransparent(enabled)</code> 控制。</p></main><button type="button" id="docClose" style="position:fixed;right:10px;top:8px;z-index:9999;color:white;background:#204671;border:1px solid #a7c4dd;border-radius:24px;font:600 14px system-ui;min-height:44px;padding:0 14px;cursor:pointer">✕ 關閉</button>
+<script>
+function closeReference(){
+  if (parent !== window) parent.postMessage({type:'home3d-document-escape'}, '*');
+  else if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) history.back();
+  else location.href = '../#homeInfo';
+}
+document.getElementById('docClose').onclick = closeReference;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeReference(); });
+</script>
+</body></html>

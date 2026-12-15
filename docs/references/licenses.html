@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第三方模型與素材授權 · 3D Home</title><style>body{font:16px/1.8 system-ui,sans-serif;color:#203854;max-width:52rem;margin:auto;padding:52px 5% 5%;overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.4;color:#163b68}h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2em}
+a{color:#165fa5}pre,code{background:#eff4fa;border-radius:6px}pre{overflow:auto;padding:1em}
+table{display:block;overflow:auto;border-collapse:collapse}td,th{padding:.5em;border:1px solid #cee0ed}th{background:#eff4fa}ul{padding-left:1.3em}</style></head>
+<body><main><h1>Asset licenses</h1>
+<blockquote>
+<p>Scope: third-party assets currently included in this project.
+Updated: 2026-12-14</p>
+</blockquote>
+<h2><code>docs/assets/avatar.glb</code></h2>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Asset</td>
+<td>Male Casual, from Animated Men Pack</td>
+</tr>
+<tr>
+<td>Original creator</td>
+<td>Quaternius</td>
+</tr>
+<tr>
+<td>License</td>
+<td>CC0 1.0 Universal; attribution is not required</td>
+</tr>
+<tr>
+<td>Official source and license evidence</td>
+<td><a target="_blank" rel="noopener" href="https://quaternius.com/packs/animatedmen.html">Quaternius Animated Men Pack</a> (official page marks CC0 and identifies the pack); <a target="_blank" rel="noopener" href="https://quaternius.com/faq.html">Quaternius FAQ</a> (license is specified per pack and attribution is optional); <a target="_blank" rel="noopener" href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0 legal text</a></td>
+</tr>
+<tr>
+<td>Source package</td>
+<td><a target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/17LibivOaUidsQhSkcxP3YYvDr0n7wIwu?usp=sharing">Quaternius official download folder</a>; original pack page lists FBX, OBJ and Blend formats</td>
+</tr>
+<tr>
+<td>GLB distribution / conversion provenance</td>
+<td><a target="_blank" rel="noopener" href="https://huggingface.co/datasets/codepawl/quaternius-glb">CodePawl Quaternius GLB dataset</a>, file <code>engine/animatedmen__Male_Casual/animatedmen__Male_Casual.glb</code>; dataset states each model was converted from the pack's FBX to GLB with Blender and that geometry, materials and animation clips were kept. This project uses the uncompressed engine-tier output, without further conversion or edits.</td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>21fac554ed9e8589bfc18ed673ba927aadf61a19be4aae6cd229f48cd88a2af3</code></td>
+</tr>
+<tr>
+<td>File size</td>
+<td>549,592 bytes (0.52 MiB), below 3 MB</td>
+</tr>
+<tr>
+<td>Embedded appearance data</td>
+<td>One self-contained GLB; six embedded PBR material definitions (Skin, Eyes, Hair, Shirt, Pants, Socks), no external texture/image files</td>
+</tr>
+<tr>
+<td>Animation clips</td>
+<td><code>Man_Clapping</code>, <code>Man_Death</code>, <code>Man_Idle</code>, <code>Man_Jump</code>, <code>Man_Punch</code>, <code>Man_Roll</code>, <code>Man_Run</code>, <code>Man_RunningJump</code>, <code>Man_Sitting</code>, <code>Man_Standing</code>, <code>Man_SwordSlash</code>, <code>Man_Walk</code></td>
+</tr>
+<tr>
+<td>Rig / orientation</td>
+<td>31 skin joints; Y-up and faces +Z in the rest pose. Joint names and hierarchy were recorded in <code>/tmp/HOME3D-GLTF-bones.txt</code>.</td>
+</tr>
+<tr>
+<td>Appearance</td>
+<td>Stylized adult male in casual shirt and pants; no weapon mesh. The source includes combat/action animation clips as listed above.</td>
+</tr>
+</tbody>
+</table>
+<p>The source pack page describes the assets as free for personal and commercial projects and displays CC0. The converted GLB is redistributed here with the source and conversion chain recorded for review; no Mixamo assets or animations are used.</p></main><button type="button" id="docClose" style="position:fixed;right:10px;top:8px;z-index:9999;color:white;background:#204671;border:1px solid #a7c4dd;border-radius:24px;font:600 14px system-ui;min-height:44px;padding:0 14px;cursor:pointer">✕ 關閉</button>
+<script>
+function closeReference(){
+  if (parent !== window) parent.postMessage({type:'home3d-document-escape'}, '*');
+  else if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) history.back();
+  else location.href = '../#homeInfo';
+}
+document.getElementById('docClose').onclick = closeReference;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeReference(); });
+</script>
+</body></html>

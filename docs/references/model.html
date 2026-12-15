@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>室內模型與家具資料流程（歷史版） · 3D Home</title><style>body{font:16px/1.8 system-ui,sans-serif;color:#203854;max-width:52rem;margin:auto;padding:52px 5% 5%;overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.4;color:#163b68}h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2em}
+a{color:#165fa5}pre,code{background:#eff4fa;border-radius:6px}pre{overflow:auto;padding:1em}
+table{display:block;overflow:auto;border-collapse:collapse}td,th{padding:.5em;border:1px solid #cee0ed}th{background:#eff4fa}ul{padding-left:1.3em}</style></head>
+<body><main><h1>home3d — C戶 室內模型</h1>
+<p>互動 3D 模型＋平面圖：https://mtt001.github.io/home3d/</p>
+<ul>
+<li><code>docs/index.html</code>：網頁（three.js 3D、SVG 平面圖、面積表）</li>
+<li><code>docs/model.json</code>：幾何資料（房間、牆、尺寸線，單位 cm）</li>
+<li><code>tools/export_model.py</code>：從 Sweet Home 3D 檔（含 Home.xml）匯出 <code>model.json</code></li>
+</ul>
+<p>正式版本為網頁：<code>tools/export_openings.py</code> 產生 <code>docs/model.json</code>，由 <code>docs/index.html</code> 呈現；<code>.sh3d</code> v8 僅存檔，不再回寫或製作 <code>gen_sh3d_v9</code>。</p>
+<h2>家具</h2>
+<ul>
+<li><code>tools/export_furniture.py &lt;scan plan.json&gt; docs/model.json &lt;掃描名稱&gt;</code>：把 OpenPlan3D 掃描到的家具加進 <code>model.json</code>（同名稱重跑會取代）。</li>
+<li>網頁上每件家具是獨立物件：點選、拖曳移動、旋轉、複製、移除，也可以從目錄加入新的（椅子、餐桌、書桌、沙發、床、櫃子、電視櫃、冰箱、魚缸、盆栽）。</li>
+<li>版面存在瀏覽器 localStorage（每台裝置各自一份）；「匯出版面 JSON」可備份，「匯入」可帶到另一台。</li>
+</ul>
+<h2>門窗</h2>
+<ul>
+<li><code>tools/export_openings.py docs/model.json v6</code>：把該版本的門窗、拉門、和室隔間（電視櫃＋障子、玻璃展示櫃）和浴廁設備寫進 <code>model.json</code>。</li>
+<li>3D：門片（開 70°）、門框、門楣；窗框、玻璃、窗楣，會跟著牆高滑桿調整。平面圖：門的開啟弧線、窗的三線符號。</li>
+<li>家具清單有「↶ 復原」（也可按 ⌘Z）和「放回」：可以單獨恢復誤刪的掃描家具。</li>
+</ul>
+<h2>網格模型方向</h2>
+<ul>
+<li>後續實景整合以可編輯、可量測的網格模型為方向，優先評估 GLB／USDZ 與烘焙貼圖。</li>
+<li>網格需校正尺度、位置和表面；目前模型的測量來源及家具資料仍依各自紀錄保留。</li>
+<li>World Model 可作為未來方向，尚未排入實作。</li>
+</ul></main><button type="button" id="docClose" style="position:fixed;right:10px;top:8px;z-index:9999;color:white;background:#204671;border:1px solid #a7c4dd;border-radius:24px;font:600 14px system-ui;min-height:44px;padding:0 14px;cursor:pointer">✕ 關閉</button>
+<script>
+function closeReference(){
+  if (parent !== window) parent.postMessage({type:'home3d-document-escape'}, '*');
+  else if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) history.back();
+  else location.href = '../#homeInfo';
+}
+document.getElementById('docClose').onclick = closeReference;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeReference(); });
+</script>
+</body></html>

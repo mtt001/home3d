@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recast／Detour 路徑規劃 · 3D Home</title><style>body{font:16px/1.8 system-ui,sans-serif;color:#203854;max-width:52rem;margin:auto;padding:52px 5% 5%;overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.4;color:#163b68}h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2em}
+a{color:#165fa5}pre,code{background:#eff4fa;border-radius:6px}pre{overflow:auto;padding:1em}
+table{display:block;overflow:auto;border-collapse:collapse}td,th{padding:.5em;border:1px solid #cee0ed}th{background:#eff4fa}ul{padding-left:1.3em}</style></head>
+<body><main><h1>Home3D Recast／Detour 離線評估</h1>
+<ul>
+<li>日期：2026-12-14</li>
+<li>範圍：獨立 Node fixture；不接首頁、不部署正式站</li>
+<li>套件：<code>recast-navigation@0.44.0</code>，由本目錄 <code>package-lock.json</code> 精確鎖定</li>
+<li>驗收依據：<code>docs/Home3D-技術文件.md</code> 第 12 章技術提案「比較狹窄通道、家具變動後重算及手機成本」</li>
+</ul>
+<h2>方法與設定</h2>
+<p>使用兩個 300 × 300 cm 房間，由 200 × 60 cm 走道相連；角色半徑設定約 13 cm。家具案例以 60 × 40 cm 桌子封滿走道橫截面，移位時重新以更新後的地面三角形生成 navmesh。FPV 對照採用同一房間、走道與家具尺寸。</p>
+<p>已檢查本地安裝的 <code>@recast-navigation/generators@0.44.0</code> source：產生器將 <code>walkableHeight</code> 乘 <code>ch</code>、<code>walkableClimb</code> 乘 <code>ch</code>、<code>walkableRadius</code> 乘 <code>cs</code> 後傳給 Detour；所以這些欄位應填 voxel 數，不是公尺。測試採 <code>cs=0.02m</code>、<code>ch=0.02m</code>、<code>walkableHeight=40</code>（0.8m）、<code>walkableClimb=5</code>（0.10m）、<code>walkableRadius=7</code>（0.14m）。</p>
+<h2>結果</h2>
+<ul>
+<li>開放走道：生成結果成功，navmesh 多邊形數大於零；從左房起點到右房終點，<code>computePath</code> 成功且最後路徑點距要求終點不超過 3 cm。</li>
+<li>家具封路並重建：新 mesh 仍有可走多邊形；查詢回傳非空路徑，但最後路徑點距要求終點超過 3 cm。這是 partial corridor，不算成功到達對側。</li>
+<li>移除家具並重建：路徑成功，最後路徑點再次抵達要求終點 3 cm 內。</li>
+<li>FPV 對照：相同尺寸的走道可通過；移入 60 × 40 cm 家具並呼叫 <code>refresh()</code> 後，移動被阻擋；移除家具、再次 <code>refresh()</code> 後可重新通過。</li>
+<li>唯一一次輕量 Node 測試通過；測試案例耗時約 128 ms、程序總耗時約 1.08 s（含 WASM 初始化和三次網格生成）。這只是單次功能煙測，不是效能基準。</li>
+</ul>
+<h2>成本、限制與決策</h2>
+<p>每次家具移位以完整幾何重建 solo mesh；這個小型案例只證明可行性，沒有比較增量 tile-cache 更新或真實房屋尺度的耗時。套件需載入 WebAssembly；本次沒有測量下載體積、冷啟動、記憶體、耗電或 iPhone/iPad 成本。人工平面地板也未涵蓋真實掃描幾何、牆高、轉角碰撞、角色跟隨路徑或設備實測。</p>
+<p>此 fixture 現在對 Recast 生成、非空網格、可達終點、阻塞重建後 partial path、移除後恢復均有斷言；不再把單純 <code>success</code> 布林值當成完整到達。結果支持把 Recast/Detour 留作離線候選，但仍不足以導入正式漫遊。正式導入前需補真實室內幾何與手機/iPad 實機成本驗收。</p>
+<h2>重跑</h2>
+<p>在本目錄執行 <code>npm ci</code> 後執行 <code>npm test</code>。測試只載入此離線 adapter 與 <code>docs/fpv_nav.js</code>；不需首頁、瀏覽器或正式站服務。</p>
+<h2>C 戶實際平面補充</h2>
+<p>另以 <code>docs/model.json</code> 的 C 戶房間平面為輸入，經正式 <code>docs/fpv_nav.js</code> 的 <code>free()</code> 取樣建立地面格；沒有使用 OpenPlan3D 原始掃描幾何作為地板。格距為 4 cm，沿用正式 FPV <code>move()</code> 的碰撞取樣步距；因此可走格點已包含 FPV 約 13 cm 肩寬及牆面留距。Recast <code>walkableRadius</code> 設為 0，避免再次膨脹或侵蝕已取樣的 FPV 可走區。這是 FPV 格點轉成離線 mesh 的評估，不代表由原始幾何直接推導 Recast 膨脹半徑。</p>
+<p>單檔 <code>floorplan.test.mjs</code> 從正式 FPV spawn 起點測至臥室1及和室。兩條路徑都完整到達指定可站立格點；並沿 Recast 回傳路徑每 2 cm 檢查正式 <code>free()</code>，確認路徑留在 FPV 可走區，沒有穿過牆面或家具。再以橫封臥室1門口的測試家具重取樣及重建 mesh，路徑不能完整抵達；移除測試家具、刷新 FPV 並重建後，臥室1路徑恢復完整到達。</p>
+<p>本補充只驗證這份平面、目前 FPV 格點及指定門口家具案例。格點化會量化門口與障礙邊界；結果不等同原始連續幾何的 Recast bake，也未涵蓋所有家具移位、門扇狀態或真實掃描表面。本輪只執行 <code>node --test ./floorplan.test.mjs</code>，未做效能測試、未變更 <code>docs/</code> 或線上導航。</p></main><button type="button" id="docClose" style="position:fixed;right:10px;top:8px;z-index:9999;color:white;background:#204671;border:1px solid #a7c4dd;border-radius:24px;font:600 14px system-ui;min-height:44px;padding:0 14px;cursor:pointer">✕ 關閉</button>
+<script>
+function closeReference(){
+  if (parent !== window) parent.postMessage({type:'home3d-document-escape'}, '*');
+  else if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) history.back();
+  else location.href = '../#homeInfo';
+}
+document.getElementById('docClose').onclick = closeReference;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeReference(); });
+</script>
+</body></html>

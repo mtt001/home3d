@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebXR 實機驗收指南 · 3D Home</title><style>body{font:16px/1.8 system-ui,sans-serif;color:#203854;max-width:52rem;margin:auto;padding:52px 5% 5%;overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.4;color:#163b68}h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2em}
+a{color:#165fa5}pre,code{background:#eff4fa;border-radius:6px}pre{overflow:auto;padding:1em}
+table{display:block;overflow:auto;border-collapse:collapse}td,th{padding:.5em;border:1px solid #cee0ed}th{background:#eff4fa}ul{padding-left:1.3em}</style></head>
+<body><main><h1>第 12 章｜WebXR 實機驗收</h1>
+<p>離線互動記錄表：<a target="_blank" rel="noopener" href="./xr-field-notes.html">開啟 xr-field-notes.html</a>（下載此 HTML 後可直接以瀏覽器開啟；不需網路）。</p>
+<p>每次只記實際使用的版本、裝置、瀏覽器與結果；勿填個人資料或推測數值。結果填「通過／不通過／未測」，異常寫可重現步驟。所有項目目前均<strong>待實機驗證</strong>；模擬測試不代表實機通過。</p>
+<h2>iPad 非頭顯預檢（與頭顯矩陣分開）</h2>
+<p>這是一般瀏覽器的觸控／畫面預檢，不驗證頭部追蹤或控制器，也不代表 iPad 硬體通過。使用 1376×1032 橫向 viewport 開啟網站，並在網址加上 <code>?device=ipad13</code>；保留該查詢參數，讓觸控樣式與 HUD 休眠路徑啟用。每項記「通過／不通過／未測」及版本、瀏覽器、結果。</p>
+<ol>
+<li>點「🥽 VR」；確認出現「此裝置不支援 VR」，頁面仍可操作，沒有進入沉浸工作階段。</li>
+<li>點「👁 第一人稱」進入 FPV，點「◉ Cardboard 分屏」；確認左右雙眼畫面出現，再點「退出分屏」，確認原 FPV 畫面與觸控 HUD 還原。</li>
+<li>在 FPV 讓 HUD 閒置約 3 秒至隱藏，點一下 HUD 控制；確認 HUD 喚醒但該次喚醒點擊沒有誤觸控制。再操作一次，確認控制可用。</li>
+<li>點「退出第一人稱」；確認回到原視角、一般頁面控制可用。重進 FPV 並退出一次，確認流程可重複。</li>
+</ol>
+<p>可重跑的自動回歸命令（主管已於 <code>d98baf6</code> 執行，16/16 通過；此結果不是硬體驗收）：</p>
+<pre><code class="language-sh">node --test --test-concurrency=1 tools/xr-session.test.mjs tools/xr-movement.test.mjs tools/test_xr_gyro.mjs tools/fpv-cardboard.test.mjs tools/hud-sleep-tap.test.mjs docs/touch_parity.test.mjs
+</code></pre>
+<h2>操作檢查</h2>
+<ul>
+<li>一般頁面載入後，原有手機／iPad 觸控漫遊與 FPV 入口仍可用。</li>
+<li>點頁面「🥽 VR」入口，完成裝置權限後進入；拒絕權限時一般頁面仍可用。</li>
+<li>頭部轉向／位移及控制器指向能反映追蹤；追蹤中斷後恢復並確認畫面可操作。</li>
+<li>右手控制器於可行地面選取，確認落點可傳送；對家具等阻擋位置選取，確認不傳送。</li>
+<li>右搖桿測試一次 snap 轉向及持續推住；確認方向正確且持續按住不連續重複轉向。</li>
+<li>左手控制器選取畫面中的座位家具，確認入座；再次選取確認站起。</li>
+<li>使用頭顯系統退出；確認回到原頁、畫面／控制可用，再確認手機／iPad 觸控及 FPV 入口。</li>
+</ul>
+<h2>結果矩陣</h2>
+<table>
+<thead>
+<tr>
+<th>版本</th>
+<th>裝置</th>
+<th>瀏覽器</th>
+<th>輸入／入口</th>
+<th>追蹤</th>
+<th>可行傳送</th>
+<th>阻擋傳送</th>
+<th>Snap</th>
+<th>座位</th>
+<th>退出／復原</th>
+<th>備註</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>待實機驗證</td>
+<td>待實機驗證</td>
+<td>待實機驗證</td>
+<td>待實機驗證</td>
+<td>待實機驗證</td>
+<td>待實機驗證</td>
+<td></td>
+</tr>
+</tbody>
+</table></main><button type="button" id="docClose" style="position:fixed;right:10px;top:8px;z-index:9999;color:white;background:#204671;border:1px solid #a7c4dd;border-radius:24px;font:600 14px system-ui;min-height:44px;padding:0 14px;cursor:pointer">✕ 關閉</button>
+<script>
+function closeReference(){
+  if (parent !== window) parent.postMessage({type:'home3d-document-escape'}, '*');
+  else if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) history.back();
+  else location.href = '../#homeInfo';
+}
+document.getElementById('docClose').onclick = closeReference;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeReference(); });
+</script>
+</body></html>

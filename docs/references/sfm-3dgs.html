@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Home 互動式街景漫遊 — AI Agent 開發指南與技術參考手冊</title>
+  <style>
+    :root {
+      --bg-primary: #0f172a;
+      --bg-secondary: #1e293b;
+      --bg-tertiary: #334155;
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent-blue: #38bdf8;
+      --accent-emerald: #34d399;
+      --accent-amber: #fbbf24;
+      --accent-purple: #a78bfa;
+      --border-color: #334155;
+      --code-bg: #020617;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", "PingFang TC", sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.7;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* 側邊導覽列 */
+    nav.sidebar {
+      width: 280px;
+      background-color: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      padding: 2rem 1.25rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    nav.sidebar h2 {
+      font-size: 1.1rem;
+      color: var(--accent-blue);
+      margin-bottom: 0.25rem;
+      letter-spacing: 0.03em;
+    }
+
+    nav.sidebar .subtitle {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    nav.sidebar ul {
+      list-style: none;
+    }
+
+    nav.sidebar li {
+      margin-bottom: 0.5rem;
+    }
+
+    nav.sidebar a {
+      display: block;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.9rem;
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      transition: all 0.2s ease;
+    }
+
+    nav.sidebar a:hover {
+      background-color: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
+
+    /* 主內容區 */
+    main.content {
+      flex: 1;
+      max-width: 980px;
+      padding: 3rem 3.5rem;
+      margin: 0 auto;
+    }
+
+    header.hero {
+      margin-bottom: 3rem;
+      padding-bottom: 2rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent-blue);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 0.2rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 0.8rem;
+    }
+
+    header.hero h1 {
+      font-size: 2.2rem;
+      line-height: 1.25;
+      margin-bottom: 0.8rem;
+    }
+
+    header.hero p {
+      color: var(--text-secondary);
+      font-size: 1.05rem;
+    }
+
+    section {
+      margin-bottom: 3.5rem;
+    }
+
+    h2.section-title {
+      font-size: 1.55rem;
+      color: var(--text-primary);
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    h2.section-title span.step-num {
+      background: var(--accent-blue);
+      color: var(--bg-primary);
+      font-size: 0.85rem;
+      font-weight: 800;
+      padding: 0.15rem 0.55rem;
+      border-radius: 6px;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      color: var(--accent-emerald);
+      margin: 1.5rem 0 0.6rem;
+    }
+
+    p {
+      margin-bottom: 1rem;
+      color: var(--text-secondary);
+    }
+
+    /* 管線流程圖卡片 */
+    .pipeline-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin: 1.5rem 0;
+    }
+
+    .pipe-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1.2rem;
+      position: relative;
+    }
+
+    .pipe-card .tag {
+      font-size: 0.75rem;
+      color: var(--accent-amber);
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 0.4rem;
+      display: block;
+    }
+
+    .pipe-card h4 {
+      font-size: 1rem;
+      margin-bottom: 0.4rem;
+      color: var(--text-primary);
+    }
+
+    .pipe-card p {
+      font-size: 0.85rem;
+      margin-bottom: 0;
+      color: var(--text-muted);
+    }
+
+    /* 提示框與 Agent 指令區塊 */
+    .callout {
+      background: var(--bg-secondary);
+      border-left: 4px solid var(--accent-blue);
+      padding: 1.1rem 1.4rem;
+      border-radius: 0 8px 8px 0;
+      margin: 1.2rem 0;
+    }
+
+    .callout.agent-spec {
+      border-left-color: var(--accent-purple);
+      background: rgba(167, 139, 250, 0.08);
+    }
+
+    .callout-title {
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: var(--text-primary);
+      margin-bottom: 0.4rem;
+      display: block;
+    }
+
+    /* 程式碼區塊 */
+    .code-wrapper {
+      position: relative;
+      margin: 1.2rem 0;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+
+    .code-header {
+      background: #1e293b;
+      padding: 0.5rem 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    button.copy-btn {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      border: none;
+      padding: 0.25rem 0.65rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+
+    button.copy-btn:hover {
+      background: var(--accent-blue);
+      color: var(--bg-primary);
+    }
+
+    pre {
+      background: var(--code-bg);
+      padding: 1.1rem;
+      overflow-x: auto;
+      font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      font-size: 0.85rem;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+
+    code.inline {
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--accent-blue);
+      padding: 0.15rem 0.4rem;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 0.88em;
+    }
+
+    /* 表格 */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.2rem 0;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      border: 1px solid var(--border-color);
+      padding: 0.75rem 1rem;
+      text-align: left;
+    }
+
+    th {
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    td {
+      color: var(--text-secondary);
+    }
+
+    ul.checklist {
+      list-style: none;
+      margin: 1rem 0;
+    }
+
+    ul.checklist li {
+      padding-left: 1.6rem;
+      position: relative;
+      margin-bottom: 0.5rem;
+      color: var(--text-secondary);
+    }
+
+    ul.checklist li::before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      color: var(--accent-emerald);
+      font-weight: bold;
+    }
+
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      nav.sidebar { width: 100%; height: auto; position: static; }
+      main.content { padding: 2rem 1.5rem; }
+    }
+      main.content { min-width:0; width:100%; overflow-wrap:anywhere; }
+    nav.sidebar { padding-top:3rem; }
+    .code-header { flex-wrap:wrap; gap:8px; }
+    .copy-btn { min-height:40px; }
+    pre { white-space:pre; overflow-wrap:normal; }
+    .table-scroll { overflow-x:auto; }
+    .table-scroll table { min-width:560px; }
+    section { scroll-margin-top:12px; }
+    @media(max-width:860px) {
+      nav.sidebar { padding:1rem; padding-top:3rem; }
+      nav.sidebar a { padding:10px 6px; }
+      nav.sidebar li { margin:0; }
+      nav.sidebar .subtitle { margin-bottom:.4rem; padding-bottom:.4rem; }
+      main.content { padding:1.2rem 1rem 4rem; }
+      header.hero h1 { font-size:1.55rem; }
+      h2.section-title { font-size:1.2rem; align-items:flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav class="sidebar" id="contents" aria-label="章節目錄">
+    <h2>3D Home 專案技術藍圖</h2>
+    <div class="subtitle">技術參考 · v1.0 · 方案與效能目標，非正式站實測</div>
+    <ul>
+      <li><a href="#overview">0. 專案架構與目錄規範</a></li>
+      <li><a href="#step1">1. 全景圖切割與動態遮罩</a></li>
+      <li><a href="#step2">2. 相機姿態估計 (SfM)</a></li>
+      <li><a href="#step3">3. 3DGS 模型訓練（本機/雲端）</a></li>
+      <li><a href="#step4">4. 模型輕量化與格式轉換</a></li>
+      <li><a href="#step5">5. 網頁端 3D 漫遊器實作</a></li>
+      <li><a href="#troubleshooting">6. 除錯與驗收標準 (QA)</a></li>
+    </ul>
+  </nav>
+
+  <main class="content">
+    <header class="hero">
+      <span class="badge">AI AGENT REFERENCE SPECIFICATION v1.0</span>
+      <h1>住家周邊環境 3D 互動式網頁漫遊系統</h1>
+      <p>
+        本文件旨在提供人類開發者清晰的技術概念，並作為 <strong>AI Coding Agent</strong> 的標準作業程序（SOP）。目標是將住家周邊的 360° 全景街景資料，透過 <strong>COLMAP / OpenSfM + 3D Gaussian Splatting (3DGS)</strong> 管線，建構為可在瀏覽器以 60 FPS+ 流暢漫遊的互動式 3D 場景。
+      </p>
+    </header>
+
+    <!-- 0. 專案架構與目錄規範 -->
+    <section id="overview">
+      <h2 class="section-title"><span class="step-num">0</span> 專案架構與目錄規範</h2>
+      <p>
+        相較於傳統 3D Mesh（玻璃反光與建築邊緣易扭曲）或 NeRF（依賴伺服器串流、網頁端效能差），<strong>3D Gaussian Splatting (3DGS)</strong> 在建築外觀還原度、光影細節與瀏覽器即時渲染之間取得最佳平衡。
+      </p>
+
+      <div class="pipeline-grid">
+        <div class="pipe-card">
+          <span class="tag">Stage 01</span>
+          <h4>影像前處理與遮罩</h4>
+          <p>360° 全景轉 90° FOV 針孔透視圖，並生成天空/車輛/行人 Mask。</p>
+        </div>
+        <div class="pipe-card">
+          <span class="tag">Stage 02</span>
+          <h4>SfM 相機姿態估計</h4>
+          <p>透過 OpenSfM 或 COLMAP + LightGlue 克服街景大間距特徵匹配。</p>
+        </div>
+        <div class="pipe-card">
+          <span class="tag">Stage 03</span>
+          <h4>3DGS 場景訓練</h4>
+          <p>Mac 本機用 Brush 驗證；大規模路段用 Nerfstudio (splatfacto)。</p>
+        </div>
+        <div class="pipe-card">
+          <span class="tag">Stage 04-05</span>
+          <h4>壓縮與網頁漫遊</h4>
+          <p>轉為 .splat / .ksplat，以 Three.js + GaussianSplats3D 渲染。</p>
+        </div>
+      </div>
+
+      <div class="callout agent-spec">
+        <span class="callout-title">🤖 AI Agent 強制目錄結構規範 (Workspace Layout)</span>
+        <p style="margin-bottom:0.5rem;">Agent 在初始化專案時，必須嚴格建立並維護以下目錄結構，確保各階段輸入輸出路徑一致：</p>
+        <div class="code-wrapper" style="margin:0;">
+          <pre>3d-home-walkthrough/
+├── data/
+│   ├── raw_panos/          # 原始 360° Equirectangular 全景圖 (.jpg/.png) & metadata.json (GPS)
+│   ├── perspective/        # 切割後的 90° FOV 針孔透視圖 (命名: panoID_yawXXX.jpg)
+│   └── masks/              # 對應的二值化遮罩圖 (白色=保留靜態建築, 黑色=排除天空/車/人)
+├── colmap_workspace/
+│   ├── database.db         # 特徵點資料庫
+│   └── sparse/0/           # 輸出 cameras.txt, images.txt, points3D.txt
+├── training_outputs/       # 原始訓練產出 (.ply)
+├── web_app/
+│   ├── public/assets/      # 輕量化後的場景檔 (home_neighborhood.ksplat)
+│   ├── index.html          # 漫遊器入口
+│   └── src/main.js         # Three.js + GaussianSplats3D 漫遊與邊界控制邏輯
+└── scripts/
+    ├── 01_split_panos.py
+    ├── 02_generate_masks.py
+    └── 03_run_sfm.sh</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. 全景圖切割與動態遮罩 -->
+    <section id="step1">
+      <h2 class="section-title"><span class="step-num">1</span> 影像前處理：全景圖視角切割與動態遮罩</h2>
+      <p>
+        街景抓下來的等距長方投影全景圖（Equirectangular）具有嚴重球面畸變，無法直接送入標準 SfM 重建。必須先模擬虛擬針孔相機進行多角度切割，並移除移動物體與天空，否則訓練時會在空中產生大量黑色或白色懸浮殘影（Floaters）。
+      </p>
+
+      <h3>1.1 虛擬相機切割參數規範</h3>
+      <ul class="checklist">
+        <li><strong>水平視角 (Yaw)</strong>：每隔 <code class="inline">45°</code>（產出 8 張/點位，重疊率高，推薦）或 <code class="inline">60°</code>（產出 6 張/點位）切割一張。</li>
+        <li><strong>垂直俯仰 (Pitch)</strong>：街景預設 <code class="inline">0°</code>（若周邊建築物較高，可額外增加 <code class="inline">+20°</code> 仰角視圖）。</li>
+        <li><strong>視場角 (FOV) 與解析度</strong>：<code class="inline">FOV = 90°</code>，輸出解析度建議 <code class="inline">1024x1024</code> 或 <code class="inline">1280x1280</code>。</li>
+      </ul>
+
+      <div class="code-wrapper">
+        <div class="code-header">
+          <span>scripts/01_split_panos.py (AI Agent 可直接實作之標準切割腳本)</span>
+          <button class="copy-btn" onclick="copyCode(this)">複製程式碼</button>
+        </div>
+        <pre>import os
+import glob
+import cv2
+import numpy as np
+
+def equirect_to_perspective(equi_img, fov_deg, yaw_deg, pitch_deg, out_w, out_h):
+    """將 360 全景圖投影為無畸變針孔透視圖"""
+    h, w = equi_img.shape[:2]
+    fov = np.radians(fov_deg)
+    yaw = np.radians(yaw_deg)
+    pitch = np.radians(pitch_deg)
+
+    # 建立輸出影像平面網格
+    f = 0.5 * out_w / np.tan(0.5 * fov)
+    u, v = np.meshgrid(np.arange(out_w) - out_w / 2.0, np.arange(out_h) - out_h / 2.0)
+    z = np.full_like(u, f, dtype=np.float32)
+
+    # 歸一化相機射線
+    rays = np.stack([u, v, z], axis=-1)
+    rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+
+    # 旋轉矩陣 (先 Pitch 再 Yaw)
+    Rx = np.array([
+        [1, 0, 0],
+        [0, np.cos(pitch), -np.sin(pitch)],
+        [0, np.sin(pitch), np.cos(pitch)]
+    ], dtype=np.float32)
+    Ry = np.array([
+        [np.cos(yaw), 0, np.sin(yaw)],
+        [0, 1, 0],
+        [-np.sin(yaw), 0, np.cos(yaw)]
+    ], dtype=np.float32)
+    R = Ry @ Rx
+    rays = rays @ R.T
+
+    # 轉換為球面經緯度座標
+    lon = np.arctan2(rays[..., 0], rays[..., 2])
+    lat = np.arcsin(np.clip(rays[..., 1], -1.0, 1.0))
+
+    map_x = ((lon / np.pi + 1.0) * 0.5 * w).astype(np.float32)
+    map_y = ((lat / (np.pi * 0.5) + 1.0) * 0.5 * h).astype(np.float32)
+
+    return cv2.remap(equi_img, map_x, map_y, interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
+
+def batch_process(input_dir="data/raw_panos", output_dir="data/perspective", yaw_step=45):
+    os.makedirs(output_dir, exist_ok=True)
+    pano_files = sorted(glob.glob(os.path.join(input_dir, "*.*")))
+    for path in pano_files:
+        base_name = os.path.splitext(os.path.basename(path))[0]
+        img = cv2.imread(path)
+        if img is None:
+            continue
+        for yaw in range(0, 360, yaw_step):
+            persp = equirect_to_perspective(img, fov_deg=90, yaw_deg=yaw, pitch_deg=0, out_w=1024, out_h=1024)
+            out_name = f"{base_name}_yaw{yaw:03d}.jpg"
+            cv2.imwrite(os.path.join(output_dir, out_name), persp, [cv2.IMWRITE_JPEG_QUALITY, 95])
+            print(f"Saved {out_name}")
+
+if __name__ == "__main__":
+    batch_process()</pre>
+      </div>
+
+      <h3>1.2 動態物體與天空遮罩 (Semantic Masking)</h3>
+      <p>
+        AI Agent 應呼叫語意分割模型（推薦 <strong>Mask2Former</strong> ADE20K 預訓練權重，或 <strong>Grounded-SAM</strong> 搭配提示詞 <code class="inline">"sky . car . person . motorcycle . bus"</code>）生成對應的單通道 PNG 遮罩圖（尺寸與透視圖完全相同）：
+      </p>
+      <ul class="checklist">
+        <li><strong>像素值 <code class="inline">255</code>（白色）</strong>：有效靜態區域（建築物、路面、路樹、招牌）。</li>
+        <li><strong>像素值 <code class="inline">0</code>（黑色）</strong>：忽略區域（天空、車輛、行人、街景車本身的水印或車頂）。</li>
+      </ul>
+    </section>
+
+    <!-- 2. 相機姿態估計 (SfM) -->
+    <section id="step2">
+      <h2 class="section-title"><span class="step-num">2</span> 相機姿態估計 (Structure-from-Motion)</h2>
+      <p>
+        街景車拍攝間距通常達 <strong>5～10 公尺</strong>，傳統 SIFT 特徵點在大幅度視角變化下容易斷裂。AI Agent 應優先採用深度學習特徵匹配管線（<strong>COLMAP + SuperPoint / LightGlue</strong>，或透過 <code class="inline">hloc</code> 工具箱），或直接使用原生支援 360° 與 GPS 先驗的 <strong>OpenSfM</strong>。
+      </p>
+
+      <div class="code-wrapper">
+        <div class="code-header">
+          <span>scripts/03_run_sfm.sh (COLMAP 單一相機模型與 Mask 整合範例)</span>
+          <button class="copy-btn" onclick="copyCode(this)">複製程式碼</button>
+        </div>
+        <pre>#!/bin/bash
+set -e
+
+WORKSPACE="colmap_workspace"
+IMAGES="data/perspective"
+MASKS="data/masks"
+
+mkdir -p "$WORKSPACE/sparse"
+
+# 1. 特徵提取 (使用單一 PINHOLE 相機模型，因為所有切割圖均為 90° FOV)
+colmap feature_extractor \
+  --database_path "$WORKSPACE/database.db" \
+  --image_path "$IMAGES" \
+  --ImageReader.mask_path "$MASKS" \
+  --ImageReader.camera_model PINHOLE \
+  --ImageReader.single_camera 1 \
+  --SiftExtraction.use_gpu 1
+
+# 2. 序列與空間鄰近匹配 (街景具連續性，vocab_tree 或 sequential 效率與準確度最佳)
+colmap sequential_matcher \
+  --database_path "$WORKSPACE/database.db" \
+  --SequentialMatching.overlap 15 \
+  --SequentialMatching.loop_detection 1
+
+# 3. 稀疏重建 (輸出 cameras.txt, images.txt, points3D.txt)
+colmap mapper \
+  --database_path "$WORKSPACE/database.db" \
+  --image_path "$IMAGES" \
+  --output_path "$WORKSPACE/sparse"
+
+# 4. 轉換為純文字格式方便檢查與後續框架讀取
+colmap model_converter \
+  --input_path "$WORKSPACE/sparse/0" \
+  --output_path "$WORKSPACE/sparse/0" \
+  --output_type TXT</pre>
+      </div>
+    </section>
+
+    <!-- 3. 3DGS 模型訓練 -->
+    <section id="step3">
+      <h2 class="section-title"><span class="step-num">3</span> 3D Gaussian Splatting 場景訓練</h2>
+      <p>
+        根據硬體環境不同，AI Agent 應自動選擇對應的訓練引擎：
+      </p>
+
+      <div class="table-scroll"><table>
+        <thead>
+          <tr>
+            <th>開發/執行環境</th>
+            <th>推薦工具</th>
+            <th>適用場景與優勢</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Apple Silicon (Mac M1/M2/M3/M4)</strong></td>
+            <td><strong>Brush</strong> (Rust + WebGPU)</td>
+            <td>無需 NVIDIA CUDA，可直接在 Mac 本機進行小規模測試與即時預覽。</td>
+          </tr>
+          <tr>
+            <td><strong>NVIDIA GPU (本機或雲端)</strong></td>
+            <td><strong>Nerfstudio (<code class="inline">splatfacto</code>)</strong></td>
+            <td>超過 50 張全景圖的大規模街景首選；原生支援 Mask 與外觀嵌入（Appearance Embedding）。</td>
+          </tr>
+        </tbody>
+      </table></div>
+
+      <h3>雲端/NVIDIA 環境：Nerfstudio 訓練指令</h3>
+      <p>
+        街景照片常在不同時間或雲層變化下拍攝，導致相鄰照片曝光不一致。務必開啟 <code class="inline">--pipeline.model.use-appearance-embedding True</code> 讓模型自動學習並平衡色差。
+      </p>
+
+      <div class="code-wrapper">
+        <div class="code-header">
+          <span>Bash — Nerfstudio splatfacto 訓練與匯出</span>
+          <button class="copy-btn" onclick="copyCode(this)">複製程式碼</button>
+        </div>
+        <pre># 1. 啟動訓練 (30,000 步約需 15~30 分鐘)
+ns-train splatfacto \
+  --data colmap_workspace \
+  --output-dir training_outputs \
+  --max-num-iterations 30000 \
+  --pipeline.model.use-appearance-embedding True \
+  --pipeline.model.cull-alpha-thresh 0.005 \
+  colmap \
+  --images-path ../data/perspective \
+  --colmap-path sparse/0
+
+# 2. 訓練完成後匯出標準 Gaussian Splat .ply 檔案
+ns-export gaussian-splat \
+  --load-config training_outputs/colmap/splatfacto/<TIMESTAMP>/config.yml \
+  --output-dir training_outputs/exported_ply</pre>
+      </div>
+    </section>
+
+    <!-- 4. 模型輕量化與格式轉換 -->
+    <section id="step4">
+      <h2 class="section-title"><span class="step-num">4</span> 模型輕量化與網頁格式壓縮</h2>
+      <p>
+        原始匯出的 <code class="inline">.ply</code> 檔案包含高階球諧函數（Spherical Harmonics）與未壓縮浮點數，檔案往往高達 300MB～800MB，無法在網頁端順暢載入。必須進行量化壓縮（體積可縮小 <strong>70%～80%</strong>）。
+      </p>
+      <ul class="checklist">
+        <li><strong>視覺化修整（選用）</strong>：可將 <code class="inline">.ply</code> 拖入開源網頁工具 <strong>SuperSplat</strong>，手動框選並刪除遠處雜訊點雲後再匯出。</li>
+        <li><strong>格式轉換</strong>：轉為 <code class="inline">.splat</code> 或 <code class="inline">.ksplat</code>（GaussianSplats3D 專用壓縮格式，支援八叉樹空間排序與漸進式串流載入）。</li>
+      </ul>
+    </section>
+
+    <!-- 5. 網頁端 3D 漫遊器實作 -->
+    <section id="step5">
+      <h2 class="section-title"><span class="step-num">5</span> 網頁端 3D 漫遊器實作 (Three.js + GaussianSplats3D)</h2>
+      <p>
+        為了提供如真實街景般的「第一人稱步行漫遊」體驗，前端不應只提供單純的滑鼠旋轉（OrbitControls），而必須實作：<strong>WASD 鍵盤移動、視線高度鎖定（模擬行人視角高度）、移動邊界限制（防止穿牆或掉出街道範圍）</strong>，以及<strong>住家周邊地標（POI）快速傳送點</strong>。
+      </p>
+
+      <div class="callout">
+        <span class="callout-title">⚠️ 瀏覽器安全標頭提醒 (SharedArrayBuffer)</span>
+        <p style="margin-bottom:0;">
+          <code class="inline">@mkkellogg/gaussian-splats-3d</code> 使用 WebAssembly 多執行緒加速排序，若啟用 SharedArrayBuffer，開發伺服器（如 Vite）必須設定 HTTP Header：<code class="inline">Cross-Origin-Opener-Policy: same-origin</code> 與 <code class="inline">Cross-Origin-Embedder-Policy: require-corp</code>；或在初始化 Viewer 時設定 <code class="inline">sharedMemoryForWorkers: false</code> 以相容一般靜態網頁託管。
+        </p>
+      </div>
+
+      <div class="code-wrapper">
+        <div class="code-header">
+          <span>web_app/index.html & src/main.js — 完整第一人稱街景漫遊範本</span>
+          <button class="copy-btn" onclick="copyCode(this)">複製程式碼</button>
+        </div>
+        <pre>import * as THREE from 'three';
+import * as GaussianSplats3D from '@mkkellogg/gaussian-splats-3d';
+
+// 1. 初始化渲染器與場景
+const viewer = new GaussianSplats3D.Viewer({
+  cameraUp: [0, -1, 0], // COLMAP 預設 Y 軸向下，依實際訓練座標系調整
+  initialCameraPosition: [0, -1.6, 5],
+  initialCameraLookAt: [0, -1.6, 0],
+  sharedMemoryForWorkers: false, // 確保在無 COOP/COEP Header 的環境也能正常啟動
+  dynamicScene: false
+});
+
+// 2. 載入壓縮後的住家街景模型
+viewer.addSplatScene('/assets/home_neighborhood.ksplat', {
+  splatAlphaRemovalThreshold: 5, // 過濾透明度極低的雜訊點
+  showLoadingUI: true,
+  progressiveLoad: true
+}).then(() => {
+  viewer.start();
+  setupWalkthroughControls(viewer);
+});
+
+// 3. 第一人稱街景漫遊與邊界控制
+function setupWalkthroughControls(viewer) {
+  const camera = viewer.camera;
+  const moveSpeed = 0.08;
+  const keys = { w: false, a: false, s: false, d: false };
+
+  // 街道可行走邊界框 (AI Agent 需依據 points3D.txt 邊界自動計算並填入)
+  const WALK_BOUNDS = {
+    minX: -15.0, maxX: 15.0,
+    fixedY: -1.6, // 鎖定行人眼睛高度，避免飛天或鑽地
+    minZ: -30.0, maxZ: 30.0
+  };
+
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k in keys) keys[k] = true;
+  });
+  window.addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase();
+    if (k in keys) keys[k] = false;
+  });
+
+  // 每一幀更新位置並強制限制在安全走廊內
+  function updateMovement() {
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0; // 水平移動
+    forward.normalize();
+
+    const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+
+    if (keys.w) camera.position.addScaledVector(forward, moveSpeed);
+    if (keys.s) camera.position.addScaledVector(forward, -moveSpeed);
+    if (keys.d) camera.position.addScaledVector(right, moveSpeed);
+    if (keys.a) camera.position.addScaledVector(right, -moveSpeed);
+
+    // 強制高度與範圍限制 (Clamping)
+    camera.position.x = THREE.MathUtils.clamp(camera.position.x, WALK_BOUNDS.minX, WALK_BOUNDS.maxX);
+    camera.position.y = WALK_BOUNDS.fixedY;
+    camera.position.z = THREE.MathUtils.clamp(camera.position.z, WALK_BOUNDS.minZ, WALK_BOUNDS.maxZ);
+
+    requestAnimationFrame(updateMovement);
+  }
+  updateMovement();
+}</pre>
+      </div>
+    </section>
+
+    <!-- 6. 除錯與驗收標準 -->
+    <section id="troubleshooting">
+      <h2 class="section-title"><span class="step-num">6</span> 除錯指南與 AI Agent 驗收標準 (QA)</h2>
+      <p>AI Agent 在回報任務完成前，必須逐項驗證以下指標：</p>
+      <ul class="checklist">
+        <li><strong>SfM 註冊率驗收</strong>：檢查 <code class="inline">images.txt</code> 中成功註冊的影像數量，應佔總切割透視圖的 <strong>85% 以上</strong>。若低於此標準，需縮小全景圖切割間距（例如從 60° 改為 45°）或切換至 LightGlue 特徵匹配。</li>
+        <li><strong>座標系校正</strong>：街景重建後常出現整體傾斜或上下顛倒（COLMAP 慣例為 Y 軸向下）。Agent 應利用地面點雲法向量計算水平面旋轉矩陣，確保網頁載入時地平線完全水平。</li>
+        <li><strong>檔案大小與載入效能</strong>：最終網頁載入的 <code class="inline">.ksplat</code> 或 <code class="inline">.splat</code> 檔案應壓縮至 <strong>50MB 以下</strong>（大型街區不超過 100MB），桌面端瀏覽器渲染幀率穩定維持在 <strong>60 FPS</strong>。</li>
+        <li><strong>無懸浮殘影檢查</strong>：確認天空與馬路中央無明顯因移動車輛造成的半透明色塊（Floaters）。</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    async function copyCode(btn) {
+      const pre = btn.closest('.code-wrapper').querySelector('pre');
+      const original = btn.innerText;
+      try {
+        await navigator.clipboard.writeText(pre.innerText);
+
+        btn.innerText = '已複製！';
+      } catch {
+        const selection = window.getSelection();
+        selection.selectAllChildren(pre);
+        btn.innerText = '已選取，請手動複製';
+      }
+      setTimeout(() => { btn.innerText = original; }, 1800);
+    }
+  </script>
+  <a href="#contents" style="position:fixed;right:14px;bottom:14px;background:#1e293b;color:#fff;padding:10px 16px;border:1px solid #64748b;border-radius:24px;text-decoration:none">↑ 目錄</a>
+<button type="button" id="docClose" style="position:fixed;right:10px;top:8px;z-index:9999;color:white;background:#204671;border:1px solid #a7c4dd;border-radius:24px;font:600 14px system-ui;min-height:44px;padding:0 14px;cursor:pointer">✕ 關閉</button>
+<script>
+function closeReference(){
+  if (parent !== window) parent.postMessage({type:'home3d-document-escape'}, '*');
+  else if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) history.back();
+  else location.href = '../#homeInfo';
+}
+document.getElementById('docClose').onclick = closeReference;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeReference(); });
+</script>
+</body>
+</html>

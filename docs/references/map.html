@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>離線地圖與 OSM 路網 · 3D Home</title><style>body{font:16px/1.8 system-ui,sans-serif;color:#203854;max-width:52rem;margin:auto;padding:52px 5% 5%;overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.4;color:#163b68}h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2em}
+a{color:#165fa5}pre,code{background:#eff4fa;border-radius:6px}pre{overflow:auto;padding:1em}
+table{display:block;overflow:auto;border-collapse:collapse}td,th{padding:.5em;border:1px solid #cee0ed}th{background:#eff4fa}ul{padding-left:1.3em}</style></head>
+<body><main><h1>Home3D 世界地圖離線資料</h1>
+<p>維護項目 Home3D 世界座標與路網資料</p>
+<p>資料來源 © OpenStreetMap contributors</p>
+<p>授權 <a target="_blank" rel="noopener" href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a></p>
+<p>署名與授權說明 <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap copyright</a></p>
+<h2>範圍與座標</h2>
+<p>經度 121.590–121.614、緯度 25.068–25.098。以緯度 25.083
+分為南北兩片，南片原始資料再以經度 121.602 分為西、東兩份。
+下載範圍可能包含跨界道路及其節點。原始南片整區請求因節點數過多失敗，
+沒有使用該回應。</p>
+<p><code>docs/model.json</code> 的 <code>worldOrigin</code> 與 <code>docs/walk3d/world.json</code> 的
+<code>origin</code> 同為經度 121.6042、緯度 25.0738。世界座標以東為 x、向上為 y、
+向南為 z。室內模型使用公分，步行世界使用公尺。</p>
+<p><code>buildingCore.outdoor.home</code> 是健行路線在側街的起終點，與
+<code>docs/walk3d/outdoor.js</code> 的 <code>home</code> 相同，並非建物中心或室內入口。
+<code>homePlan</code> 是建物平面中的對應側街位置。保留既有入口及路線幾何。</p>
+<h2>來源與重建</h2>
+<p>原始 OSM API 0.6 map 回應的 SHA-256 如下。網址中的 bbox 順序為
+西、南、東、北。</p>
+<table>
+<thead>
+<tr>
+<th>原檔</th>
+<th>bbox</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>north.osm</td>
+<td>121.590,25.083,121.614,25.098</td>
+<td><code>08b603fa6efc1dd427a685b896b94666c67e40c6de78ed0509d68f7cb1340239</code></td>
+</tr>
+<tr>
+<td>southwest.osm</td>
+<td>121.590,25.068,121.602,25.083</td>
+<td><code>42cda96d6bca1c8d4ceb8e3d1b5f8b92b48c917ed5a108d1ee407421cc1309bf</code></td>
+</tr>
+<tr>
+<td>southeast.osm</td>
+<td>121.602,25.068,121.614,25.083</td>
+<td><code>8789c5870fc8a77d1c67b430e3623030f194c39db6555fdcb4c66e1059dc3862</code></td>
+</tr>
+</tbody>
+</table>
+<p>原始請求使用 <code>https://api.openstreetmap.org/api/0.6/map?bbox=</code> 加上表中範圍。
+下列工具只讀本機檔案，不連線。</p>
+<pre><code class="language-sh">python3 tools/convert_world_anchor.py build --north /local/north.osm \
+  --southwest /local/southwest.osm --southeast /local/southeast.osm
+python3 tools/convert_world_anchor.py check
+</code></pre>
+<p>輸出為 <code>north.osm.gz</code>、<code>south.osm.gz</code>，雜湊列於 <code>SHA256SUMS</code>。
+依元素類型與 ID 去重，保留最高版本，版本相同但內容衝突時停止。
+保留幾何、版本、時間、授權與地圖標籤，移除貢獻者帳號、變更集、
+地址、聯絡、描述及備註等欄位。壓縮時間固定，以利重現。</p></main><button type="button" id="docClose" style="position:fixed;right:10px;top:8px;z-index:9999;color:white;background:#204671;border:1px solid #a7c4dd;border-radius:24px;font:600 14px system-ui;min-height:44px;padding:0 14px;cursor:pointer">✕ 關閉</button>
+<script>
+function closeReference(){
+  if (parent !== window) parent.postMessage({type:'home3d-document-escape'}, '*');
+  else if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) history.back();
+  else location.href = '../#homeInfo';
+}
+document.getElementById('docClose').onclick = closeReference;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeReference(); });
+</script>
+</body></html>
