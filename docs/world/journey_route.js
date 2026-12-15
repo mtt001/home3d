@@ -14,17 +14,90 @@ export function journeyCoordinates(transform,cx,cy){
 }
 
 // Use the same sidewalk-adjusted points and clearance repair as walk3d.
-export function prepareJourneyRoutes(world){
+export function prepareJourneyRoutes(world,{smooth=true}={}){
   const space=createWalkSpace(world);
   return world.routes.map((route,id)=>{
     const source=id<2?createOutdoorRoute(world,id).points:route.p;
     const {points:repaired}=repairWalkPath(source,world,space);
-    const points=edgeWalkPath(repaired,world,space);
+    const walked=edgeWalkPath(repaired,world,space),points=smooth?smoothRoutePath(walked):walked;
     const total=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
     return {...route,p:points,total};
   });
 }
 
+const len2=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+// Distance from p to the polyline (grid-accelerated by the caller through a segment window).
+function distToSegment(p,a,b){
+  const dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz,
+    t=l2?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/l2)):0;
+  return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dz*t);
+}
+// Clean the walked path once so the per-frame owner step is continuous everywhere:
+// drop (near-)duplicate vertices, remove micro back-tracks, resample evenly and ease corners
+// without leaving MAX_DEVIATION of the unsmoothed path. Gaps between ways stay one straight join.
+export const MAX_DEVIATION=.3,SPACING=.25,DUPLICATE=.05,BACKTRACK=1.5;
+export function smoothRoutePath(points,{spacing=SPACING,maxDeviation=MAX_DEVIATION,dup=DUPLICATE,backtrack=BACKTRACK}={}){
+  if(points.length<3)return points;
+  // 1. Duplicates / near duplicates.
+  let work=[points[0]];
+  for(let i=1;i<points.length;i++)if(len2(work.at(-1),points[i])>=dup)work.push(points[i]);
+  if(work.length<2)return points;
+  if(work.at(-1)!==points.at(-1)&&len2(work.at(-1),points.at(-1))<dup)work[work.length-1]=points.at(-1);
+  // 2. Micro back-tracks: a vertex that reverses direction after a leg shorter than `backtrack`.
+  for(let again=true,guard=0;again&&guard<50;guard++){
+    again=false;
+    for(let i=1;i<work.length-1;i++){
+      const a=work[i-1],b=work[i],c=work[i+1],l1=len2(a,b),l2=len2(b,c);
+      if(Math.min(l1,l2)>=backtrack)continue;
+      const cos=((b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1]))/(l1*l2||1);
+      if(cos<-.5){work.splice(i,1);again=true;i--;}
+    }
+  }
+  // 3. Even resampling (the straight join across a gap is resampled like any other leg).
+  const cum=[0];for(let i=1;i<work.length;i++)cum.push(cum[i-1]+len2(work[i-1],work[i]));
+  const total=cum.at(-1),n=Math.max(2,Math.round(total/spacing)),pts=[];
+  for(let k=0,j=1;k<=n;k++){
+    const d=total*k/n;while(j<work.length-1&&cum[j]<d)j++;
+    const span=cum[j]-cum[j-1]||1,u=Math.max(0,Math.min(1,(d-cum[j-1])/span));
+    pts.push([work[j-1][0]+(work[j][0]-work[j-1][0])*u,work[j-1][1]+(work[j][1]-work[j-1][1])*u]);
+  }
+  pts[0]=[...work[0]];pts[n]=[...work.at(-1)];
+  // 4. Ease corners with a 3-point average, then pull anything beyond the deviation budget back.
+  const cell=4,grid=new Map();
+  for(let i=1;i<work.length;i++){
+    const a=work[i-1],b=work[i];
+    for(let u=Math.floor((Math.min(a[0],b[0])-1)/cell);u<=Math.floor((Math.max(a[0],b[0])+1)/cell);u++)
+      for(let v=Math.floor((Math.min(a[1],b[1])-1)/cell);v<=Math.floor((Math.max(a[1],b[1])+1)/cell);v++){
+        const key=u+','+v;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(i);
+      }
+  }
+  const nearest=p=>{
+    let best=Infinity,at=null;
+    for(const i of grid.get(Math.floor(p[0]/cell)+','+Math.floor(p[1]/cell))??[]){
+      const d=distToSegment(p,work[i-1],work[i]);if(d<best){best=d;at=i;}
+    }
+    return {d:best,i:at};
+  };
+  let cur=pts;
+  const budget=maxDeviation*.9;
+  for(let pass=0;pass<24;pass++){
+    const next=cur.map((p,i)=>{
+      if(i===0||i===cur.length-1)return p;
+      const a=cur[i-1],b=cur[i+1],q=[(a[0]+p[0]*2+b[0])/4,(a[1]+p[1]*2+b[1])/4];
+      const {d,i:seg}=nearest(q);
+      if(seg===null||d<=budget)return q;
+      // Back off toward the previous position so the deviation stays within budget.
+      const f=Math.max(0,Math.min(1,(budget-nearest(p).d)/(d-nearest(p).d||1)));
+      return [p[0]+(q[0]-p[0])*(d>budget?Math.min(f,1):1),p[1]+(q[1]-p[1])*(d>budget?Math.min(f,1):1)];
+    });
+    cur=next;
+  }
+  // Smoothing may bunch samples where it pulled back to the budget: drop duplicates again.
+  const out=[cur[0]];
+  for(let i=1;i<cur.length-1;i++)if(len2(out.at(-1),cur[i])>=dup)out.push(cur[i]);
+  out.push(cur.at(-1));
+  return out;
+}
 
 // Lanes without a mapped sidewalk: walk beside the kerb, never on the centreline.
 export const EDGE_MARGIN=.8;
