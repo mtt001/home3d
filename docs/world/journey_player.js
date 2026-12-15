@@ -23,6 +23,7 @@ import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,extraObstacles} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
+import {fitPartyToAspect,settleView} from './journey_aspect.js';
 import {STAIR_TRAIL,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
@@ -508,12 +509,16 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null,s.homeward);
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
-    if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions);
+    if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value==='follow')view=touch.apply(view,performance.now());
     zoom.setMode(mode.value);view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');
     // Keep the follow camera inside the lobby/lift walls (no flat wall-coloured frames).
     if(mode.value==='follow'&&viewMode==='indoor'&&s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
+    // Real lens and window aspect: stand back far enough for the head and a dog, stay clear of the walls.
+    const lens={aspect:camera.aspect||1,fov:camera.fov};
+    if(mode.value==='follow'&&viewMode==='indoor')view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView});
     const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView});
+    if(mode.value==='follow'&&viewMode==='indoor'){const v=settleView(eased,partyPositions,{...lens,cabin:cabinView});eased.camera=v.camera;eased.target=v.target;}
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
     const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);
