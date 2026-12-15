@@ -119,10 +119,27 @@ test('mode changes hide C without rebuilding or covering the interior door',asyn
     const group=layer.build(context),tower=group.children[0];
     assert.equal(tower.visible,false);
     assert.ok(tower.children.length>0);
-    towerMode=true;group.userData.setTowerMode(towerMode);
+    towerMode=true;layer.region(context);
     assert.equal(tower.visible,true);
-    group.userData.setTowerMode(false);
+    towerMode=false;layer.region(context);
     assert.equal(tower.visible,false);
     layer.dispose(group);
+    towerMode=true;layer.region(context);
+    assert.equal(tower.visible,false);
   }finally{globalThis.fetch=oldFetch;}
+});
+
+test('tower infill backs A/B and closes the perimeter without crossing the corridor',()=>{
+  const walls=boxes.filter(b=>b.finish==='wall');
+  assert.equal(walls.length,3);
+  assert.ok(walls.every(b=>b.mode==='tower'&&b.estimated&&b.lo[1]===0&&b.hi[1]===280));
+  const [west,south,east]=walls;
+  assert.deepEqual([west.lo[0],west.hi[0],west.lo[2],west.hi[2]],[937.5,952.5,700,812.5]);
+  assert.deepEqual([south.lo[0],south.hi[0],south.lo[2],south.hi[2]],[937.5,1346.5,812.5,827.5]);
+  assert.deepEqual([east.lo[0],east.hi[0],east.lo[2],east.hi[2]],[1331.5,1346.5,520,812.5]);
+  const [a,b]=boxes.filter(v=>v.finish==='door');
+  assert.ok(a.hi[2]<=south.lo[2]&&a.lo[2]>800);
+  assert.ok(b.lo[0]>=west.hi[0]&&b.hi[0]<960);
+  const corridor={lo:[960,0,520],hi:[1331,280,812.4]};
+  assert.ok(walls.every(w=>!overlap(w,corridor)));
 });

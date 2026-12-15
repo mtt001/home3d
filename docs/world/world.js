@@ -141,7 +141,6 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const [x,,z]=world.context.transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
     if(now-last>=200||!last){
       world.update(x,z);
-      world.layers.get('home-landings')?.loaded.get('landings')?.userData.setTowerMode(isTowerMode());
       const [px,pz]=world.context.transform.worldToPlan(x,z);
       const near=distanceToRegion(px/100,pz/100,[-1,-13.5,25.5,17.5])<40;
       setHomeDetail(near);

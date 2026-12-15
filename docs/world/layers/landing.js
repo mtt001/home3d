@@ -128,6 +128,11 @@ export function landingLayout(core, units) {
     emit('handle',high-20,high-7,103,106,face+5,face+9);
     emit('mat',low-2,high+2,.7,1.3,face+8,face+48);
   }
+  // Estimated 4F perimeter infill for the tower view. The leaves sit on
+  // the landing face of these walls. Trim corners to avoid coincident faces.
+  box('wall',937.5,952.5,0,280,700,812.5,true,'tower');
+  box('wall',937.5,1346.5,0,280,812.5,827.5,true,'tower');
+  box('wall',1331.5,1346.5,0,280,520,812.5,true,'tower');
   const a=units.units4.find(u=>u.id==='4A'),b=units.units4.find(u=>u.id==='4B');
   unitDoor('4A',a,1,'z',-1);
   unitDoor('4B',b,0,'x',1);
@@ -137,10 +142,11 @@ export function landingLayout(core, units) {
 }
 
 export function landingLayer({model,isTowerMode=()=>false}){
-  let units=null,loading=false;
+  let units=null,loading=false,current=null;
   return {
     id:'home-landings',minDist:0,maxDist:35,
     region:({transform:t})=>{
+      current?.userData.setTowerMode(isTowerMode());
       const a=t.planToWorld(940,-50),b=t.planToWorld(1340,825);
       return [{key:'landings',bounds:[a[0],a[1],b[0],b[1]]}];
     },
@@ -160,7 +166,7 @@ export function landingLayer({model,isTowerMode=()=>false}){
       group.position.set(x,t.altitude-t.gradeCm/100,z);group.scale.setScalar(.01);
       const colors={grout:0x897c6d,tile:0xc5b49b,tileLight:0xd2c2aa,base:0xb5a694,
         metal:0x60574b,lamp:0xffd39a,ink:0xffffff,green:0x197548,
-        door:0x493128,wood:0x78513a,handle:0xc0a879,mat:0x62574a};
+        door:0x493128,wood:0x78513a,handle:0xc0a879,mat:0x62574a,wall:0xcdbba5};
       const cube=new T.BoxGeometry(1,1,1),dummy=new T.Object3D();
       const tower=new T.Group();group.add(tower);
       group.userData.setTowerMode=on=>{tower.visible=!!on;};
@@ -179,9 +185,11 @@ export function landingLayer({model,isTowerMode=()=>false}){
         });
         mesh.instanceMatrix.needsUpdate=true;(mode==='tower'?tower:group).add(mesh);
       }
+      current=group;
       return group;
     },
     dispose(group){
+      if(current===group)current=null;
       const geometries=new Set(),materials=new Set();
       group.traverse(o=>{if(o.isMesh){geometries.add(o.geometry);materials.add(o.material);}});
       geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
