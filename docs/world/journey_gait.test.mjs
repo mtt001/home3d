@@ -28,6 +28,18 @@ test('gait feed: a catch-up burst never asks for more than the rig can follow pe
   for(let i=0;i<30;i++){x+=300*DT;t+=DT;assert.ok(g.step([x,0,0],t).step<=2.8+1e-9);}
 });
 
+test('gait feed: at 20x playback (story dt 0.33 s or 2 s per frame) walking still advances the phase, capped for display', () => {
+  for(const frame of [1/60,.1]){
+    const dt=frame*20,g=createGaitFeed();let x=0,t=0,f;g.step([0,0,0],t);let moved=0;
+    for(let i=0;i<40;i++){x+=135*dt;t+=dt;f=g.step([x,0,0],t);assert.ok(f.moving,'moving at '+frame);assert.ok(f.step>0&&f.step<=2.8+1e-9);moved+=f.step;}
+    assert.ok(moved>40);
+  }
+});
+test('gait feed: a seek flagged by the player does not count, even when the hop is small', () => {
+  const g=createGaitFeed();g.step([0,0,0],0);const a=g.step([4,0,0],.05).phase;
+  const s=g.step([8,0,0],.1,true);assert.equal(s.phase,a);assert.equal(s.moving,false);
+});
+
 for(const access of ['lift','stairs']){
   test(`${access}: in every indoor stage the feet match the ground speed in at least 90% of moving frames, out and back`, () => {
     const tr=[];aspectRun(access,ASPECTS[0],{trace:tr});

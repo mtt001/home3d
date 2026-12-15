@@ -465,7 +465,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(avoidDebug&&s.type==='outdoor-route')avoidDebug.place([s.position,...dogPositions]);
     rigs.forEach((rig,i)=>{
       const [dx,dy,dz]=dogPositions[i],prev=journey.trail(105),free=entryDogs[i];
-      const gait=gaitFeeds[i].step([dx,dy,dz],s.time);
+      const gait=gaitFeeds[i].step([dx,dy,dz],s.time,seekView);
       const sniffing=s.sniff?.dog===i,approach=s.sniffApproach?.dog===i?s.sniffApproach:null;
       const a=indoorOut?indoorOut[i].heading:Math.atan2(dz-prev[2],dx-prev[0])||heading;
       let focus=dogAttention(i,dogPositions,lookTime);

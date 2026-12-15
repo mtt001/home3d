@@ -10,10 +10,11 @@ export function createGaitFeed(){
   let prev=null,prevTime=0,prevY=0,acc=0,speed=0,climb=0,blend=0,out={phase:0,speed:0,moving:false,step:0,rate:1};
   return {
     reset(){prev=null;speed=0;climb=0;blend=0;},
-    // [x,y,z] scene cm; `time` is journey (story) time in seconds.
-    step(p,time){
+    // [x,y,z] scene cm; `time` is journey (story) time in seconds, so speeds are story speeds at any playback rate (a 20x frame of
+    // normal walking is ~135 cm/s, not a jump). `cut` = the player knows this frame is a seek: no walking.
+    step(p,time,cut=false){
       const dt=time-prevTime;
-      if(prev===null||dt<-1e-6||dt>2.5){prev=[p[0],p[2]];prevTime=time;prevY=p[1];speed=0;climb=0;blend=0;out={phase:acc,speed:0,moving:false,step:0,rate:1};return out;}
+      if(cut||prev===null||dt<-1e-6||dt>4){prev=[p[0],p[2]];prevTime=time;prevY=p[1];speed=0;climb=0;blend=0;out={phase:acc,speed:0,moving:false,step:0,rate:1};return out;}
       if(dt<1e-5)return out;
       const d=Math.hypot(p[0]-prev[0],p[2]-prev[1]);
       // A jump (stage cut, seek-sized hop) is not walking: no phase, no speed.
