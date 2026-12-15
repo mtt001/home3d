@@ -164,12 +164,18 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       torso.updateWorldMatrix(true, true);
       const local = (node) => torso.worldToLocal(node.getWorldPosition(new THREE.Vector3()));
       const hip = local(upper), knee = local(lower), ankle = local(foot);
-      const curve = new THREE.CatmullRomCurve3([hip, knee, ankle]);
+      const upperDirection = knee.clone().sub(hip).normalize();
+      const lowerDirection = ankle.clone().sub(knee).normalize();
+      const curve = new THREE.CatmullRomCurve3([
+        hip.clone().addScaledVector(upperDirection,-.28), hip, knee, ankle,
+        ankle.clone().addScaledVector(lowerDirection,.18)
+      ]);
       const positions = [], indices = [], si = [], sw = [];
       const sides = 24, rings = 41;
       for (let i = 0; i < rings; i++) {
         const t = i / (rings - 1), center = curve.getPoint(t);
-        const radius = .205 * (1 - t) + .135 * t + .012 * Math.sin(Math.PI * t);
+        const endRound = Math.sqrt(Math.max(0, Math.min(1, t/.16, (1-t)/.12)));
+        const radius = (.205 * (1 - t) + .135 * t + .012 * Math.sin(Math.PI * t)) * endRound;
         const tangent = curve.getTangent(t).normalize();
         const right = new THREE.Vector3(1, 0, 0).projectOnPlane(tangent).normalize();
         const front = new THREE.Vector3().crossVectors(tangent, right).normalize();
@@ -359,7 +365,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   // Sculpt a gently tapered face and a swept, asymmetric scalp surface.
   const head = bone(/^head$/i);
   if (head) {
-    const eyes = material('Eyes'); if (eyes) eyes.visible = false;
+    const originalEyes = material('Eyes'); if (originalEyes) originalEyes.visible = false;
     const taper = (y) => 1 - .20 * Math.max(0, -y);
     const faceGeometry = new THREE.SphereGeometry(1, 48, 36);
     const fp = faceGeometry.getAttribute('position');
@@ -379,11 +385,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     for (const sign of [-1,1]) {
       const x=sign*.145, y=.16;
       const eye=add(head,new THREE.SphereGeometry(1,28,18),eyeMaterial,'almond-eye');
-      eye.scale.set(.065,.021,.016); eye.position.set(x,y,surface(x,y)+.006);
+      eye.scale.set(.061,.029,.019); eye.position.set(x,y,surface(x,y)+.006);
       eye.rotation.y=sign*.25;
       const glint=add(head,new THREE.SphereGeometry(.007,12,8),glintMaterial,'eye-glint');
       glint.position.set(x-.014,y+.007,surface(x,y)+.022);
-      stroke([[sign*.075,.223],[sign*.14,.244],[sign*.205,.239]],.012,browMaterial,'brow');
+      stroke([[sign*.075,.223],[sign*.14,.244],[sign*.205,.239 ]],.009,browMaterial,'brow');
     }
     const nose=add(head,new THREE.SphereGeometry(1,28,20),faceMaterial,'nose');
     nose.scale.set(.048,.083,.055); nose.position.set(0,.073,surface(0,.073));
@@ -391,7 +397,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     const positions=[], colors=[], indices=[], rows=36, cols=96;
     for(let r=0;r<=rows;r++) for(let c=0;c<cols;c++) {
       const az=2*Math.PI*c/cols, front=Math.cos(az);
-      const boundary=1.52-.45*front+.075*Math.sin(az)*Math.max(0,front);
+      const wrapped = Math.atan2(Math.sin(az),Math.cos(az));
+      const partNotch = Math.exp(-Math.pow((wrapped-.38)/.16,2));
+      const boundary=1.52-.45*front+.075*Math.sin(az)*Math.max(0,front)-.19*partNotch;
       const theta=boundary*r/rows;
       let x=.462*Math.sin(theta)*Math.sin(az);
       let y=.10+.605*Math.cos(theta);
@@ -409,5 +417,33 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3)); g.computeVertexNormals();
     add(head,g,hairMaterial,'swept-side-part');
+    // Tapered curved locks follow the scalp from the off-centre part.
+    const lockMats=[0x403127,0x392b23,0x49372b].map(color =>
+      new THREE.MeshStandardMaterial({color,roughness:.86,side:THREE.DoubleSide}));
+    for (let k=0;k<8;k++) {
+      const sign=k<5?-1:1, n=k<5?k:k-5;
+      const verts=[], tri=[];
+      for(let i=0;i<=20;i++) {
+        const t=i/20, az=(.38+n*.19)*(1-t)+sign*(1.12+n*.22)*t;
+        const th=(.48+n*.09)*(1-t)+(1.38+n*.075)*t-.16*Math.sin(Math.PI*t);
+        for(let j=0;j<3;j++) {
+          const a=az+(j-1)*.12*Math.sin(Math.PI*t);
+          const h=th+(j-1)*.045*Math.sin(Math.PI*t);
+          const lift=.007+(j===1?.009:0)*Math.sin(Math.PI*t);
+          verts.push((.462+lift)*Math.sin(h)*Math.sin(a),
+            .10+(.605+lift)*Math.cos(h), .045+(.444+lift)*Math.sin(h)*Math.cos(a));
+          if(i<20 && j<2) {const q=i*3+j; tri.push(q,q+3,q+1,q+1,q+3,q+4);}
+        }
+      }
+      const lock=new THREE.BufferGeometry(); lock.setIndex(tri);
+      lock.setAttribute('position',new THREE.Float32BufferAttribute(verts,3)); lock.computeVertexNormals();
+      add(head,lock,lockMats[k%3],'swept-lock-'+k);
+    }
+    for(const sign of [-1,1]) {
+      const ear=add(head,new THREE.SphereGeometry(1,24,18),faceMaterial,'ear');
+      ear.scale.set(.065,.10,.064); ear.position.set(sign*.418,.07,.025);
+      const burn=add(head,new THREE.SphereGeometry(1,20,16),browMaterial,'sideburn');
+      burn.scale.set(.027,.092,.055); burn.position.set(sign*.418,.20,.15);
+    }
   }
 }

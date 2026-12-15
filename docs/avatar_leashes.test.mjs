@@ -101,18 +101,64 @@ test('FPV passes animated harness tips through leashDogs', async () => {
   assert.match(rig,/leashRig\?\.update\(\{ enabled:leashes, dogs, leashDogs/);
 });
 
-test('outfit replaces the base clothing and retains the animated rig', async () => {
+test('smooth outfit overlays bind to GLB body joints and preserve animated shoes', async () => {
+  const [outfit, bytes] = await Promise.all([
+    readFile(new URL('./avatar_outfit.js', import.meta.url),'utf8'),
+    readFile(new URL('./assets/avatar.glb', import.meta.url))
+  ]);
+  const length = bytes.readUInt32LE(12), gltf = JSON.parse(bytes.subarray(20,20+length).toString('utf8'));
+  assert.ok(gltf.nodes.some(node => node.name === 'Torso'));
+  assert.ok(gltf.materials.some(material => material.name === 'Hair'));
+  const sockPrimitive = gltf.meshes.flatMap(mesh => mesh.primitives).find(primitive => primitive.material === gltf.materials.findIndex(material => material.name === 'Socks'));
+  assert.ok(sockPrimitive?.attributes?.JOINTS_0 !== undefined && sockPrimitive?.attributes?.WEIGHTS_0 !== undefined);
+  assert.match(outfit,/bone\(\/\^torso\$\/i\)/);
+  assert.match(outfit,/smooth-shirt-torso/);
+  assert.match(outfit,/new THREE\.LatheGeometry\(shirtProfile, 24\)/);
+  assert.match(outfit,/shirt\.scale\.z = 0\.72/);
+  assert.match(outfit,/round-trouser-pelvis/);
+  assert.match(outfit,/pelvis\.scale\.set\(0\.51, 0\.33, 0\.36\)/);
+  assert.match(outfit,/radiusAt\(y\) \* 0\.72 \+ 0\.008/);
+  assert.match(outfit,/originalShirt\.visible = false/);
+  assert.match(outfit,/originalPants\.visible = false/);
+  assert.match(outfit,/outfit-continuous-sleeve-\$\{side\}/);
+  assert.match(outfit,/new THREE\.SkinnedMesh\(geometry, sleeveMaterial\)/);
+  assert.match(outfit,/new THREE\.Skeleton\(\[torso, upper, lower, palm\]\)/);
+  assert.match(outfit,/round-sneaker-\$\{side\}/);
+  assert.match(outfit,/sneaker-sole-\$\{side\}/);
+  assert.match(outfit,/soleColor/);
+  assert.match(outfit,/continuous-trouser-\$\{side\}/);
+  assert.match(outfit,/new THREE\.Skeleton\(\[upper,lower\]\)/);
+  assert.match(outfit,/endRound/);
+  assert.match(outfit,/originalHair\.visible = false/);
+  assert.doesNotMatch(outfit,/simple-eye/);
+});
+
+test('sculpted head replaces the original face and keeps animated features on Head', async () => {
   const [outfit, rig] = await Promise.all([
     readFile(new URL('./avatar_outfit.js', import.meta.url),'utf8'),
     readFile(new URL('./avatar_rig.js', import.meta.url),'utf8')
   ]);
-  assert.match(outfit,/originalShirt\.visible = false/);
-  assert.match(outfit,/originalPants\.visible = false/);
-  assert.match(outfit,/new THREE\.Skeleton\(\[upper,lower\]\)/);
-  assert.match(outfit,/new THREE\.Skeleton\(\[torso, upper, lower, palm\]\)/);
+  assert.match(outfit,/originalEyes\.visible = false/);
+  assert.match(outfit,/eye-glint/);
+  assert.match(outfit,/oval-face/);
+  assert.match(outfit,/almond-eye/);
+  assert.match(outfit,/swept-side-part/);
+  assert.match(outfit,/swept-lock-/);
+  assert.match(outfit,/sideburn/);
+  assert.match(outfit,/breast-pocket/);
+  assert.doesNotMatch(outfit,/white-baseball-cap|white-cap-visor/);
+  assert.match(outfit,/const head = bone\(\/\^head\$\/i\)/);
+  assert.match(outfit,/outfit-continuous-sleeve-\$\{side\}/);
+  assert.match(outfit,/elbowBlend = smooth\(0\.53, 0\.80, t\)/);
+  assert.match(outfit,/armBones\.add\(index\)/);
+  assert.match(outfit,/legWeight > 0 \? trouserColor : shirtColor/);
+  assert.match(outfit,/shoulderBlend = smooth\(0\.02, 0\.39, t\)/);
+  assert.match(outfit,/center\.addScaledVector\(tangent, 0\.13 \* cuffT\)/);
+  assert.match(rig,/bones\[`foot\.\$\{side === 'left' \? 'l' : 'r'\}`\][\s\S]*?bones\[`foot\$\{side === 'left' \? 'l' : 'r'\}`\]/);
   assert.match(rig,/seatY \+ 4\.72 - lowestFoot/);
   assert.match(rig,/canTrackWalk = poseName === 'walk'[\s\S]*?footBone\('left'\)[\s\S]*?footBone\('right'\)/);
 });
+
 
 test('real THREE attaches skinned clothing and a sculpted head', { skip:!process.env.THREE_MODULE }, async () => {
   const THREE = await import(pathToFileURL(process.env.THREE_MODULE).href);
