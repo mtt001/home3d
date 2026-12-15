@@ -125,6 +125,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     const offset=offsets?offsets[index-1]+(offsets[index]-offsets[index-1])*t:0;
     return toScene(x,ground(x,z)+offset,z);
   }
+  const outdoorIndexNow=()=>segments.findIndex(v=>v.type==='outdoor-route');
   function sample(){
     const s=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
     const t=time>=total?1:Math.max(0,Math.min(1,(time-s.start)/s.duration));
@@ -177,7 +178,9 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     const moving=s.length>0&&s.type!=='lift'&&!sniff&&!crossing?.waiting&&time<total&&!finished;
     const walkDistance=s.walkStart+(s.type==='lift'?0:d);
     const result={type:s.type,label:crossing?.waiting?'路口等燈':s.label,t,pathT:s.length?d/s.length:0,
-      sniff,sniffApproach:sniffApproach(s.sniffs,d),crossing,moving,walkDistance,position,direction,time,total,playing,finished,returning,segment:segments.indexOf(s)};
+      sniff,sniffApproach:sniffApproach(s.sniffs,d),crossing,moving,walkDistance,position,direction,time,total,playing,finished,returning,segment:segments.indexOf(s),
+      // Walking home (after the outdoor leg): lets the camera frame the way back in differently from the way out.
+      homeward:segments.indexOf(s)>outdoorIndexNow()};
     handlers[s.type]?.update?.(result);
     return result;
   }

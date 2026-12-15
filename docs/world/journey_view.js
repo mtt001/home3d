@@ -222,7 +222,7 @@ export function courtyardCamera(position,trail,accept=null){
   return {camera:[x+bx*MIN_DISTANCE,y+95+CAMERA_RISE,z+bz*MIN_DISTANCE],target};
 }
 const HOME_TYPES=['indoor-walk','leash-attach','leash-release','entry-open','entry-close'];
-export function journeyCamera(position,heading,mode,type,trailPosition,signalPosition){
+export function journeyCamera(position,heading,mode,type,trailPosition,signalPosition,homeward=false){
   const [x,y,z]=position,dx=Math.cos(heading),dz=Math.sin(heading);
   const target=[x,y+75,z];
   if(mode==='first')return {camera:[x+dx*8,y+160,z+dz*8],target:[x+dx*100,y+160,z+dz*100]};
@@ -232,10 +232,15 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
     return {camera:[x-dx*650-dz*160,y+300,z-dz*650+dx*160],
       target:[x+(sx-x)*.3,y+150+(sy-y-150)*.3,z+(sz-z)*.3]};
   }
+  // Coming home: out in the corridor the corner camera sees the owner and both dogs at the open door (below); once in
+  // the 玄關 the camera stands in the foyer's north part, high, looking south at the owner with the open door beside
+  // him. From the dining room the 鞋櫃 (105 cm, with the 40 cm box on top) and the 鐵力士架 (200 cm) hide him.
+  if(homeward&&y===0&&HOME_TYPES.includes(type)&&z>=480&&z<=700&&x>=820&&x<=945)
+    return {camera:[Math.min(x+10,940),255,Math.max(470,z-135)],target:[x,y+65,z]};
   // The 玄關 and the way through the front door: stand in the dining room, level with the door, so
   // the owner, the door and the leash handling are in frame and no wall slab fills the picture.
   // (The last steps out of the door, still walking east, are filmed from the same side.)
-  if(y===0&&HOME_TYPES.includes(type)&&z>=480&&z<=700&&(x>=820&&x<=1010||
+  if(y===0&&HOME_TYPES.includes(type)&&z>=480&&z<=700&&(x>=820&&x<=1010&&!(homeward&&x>945)||
     x>1010&&x<=1062&&type==='indoor-walk'&&dx>.3&&z>=540))
     return {camera:[Math.max(560,x-340),205,Math.min(640,Math.max(580,z+45))],target:[x,y+65,z]};
   // Out on the 4F landing, in front of the door and on the way to the lift: stand in the south-east

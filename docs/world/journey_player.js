@@ -352,8 +352,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const bodyTurn=createHeadingSmoother({rate:14});let turnTime=null;
   return {update(dt){
     if(!active)return;
-    quality.sample(performance.now());
     const wasPlaying=journey.playing;
+    // Paused frames, seeks and scrubbing are not a slow device: only a playing, undisturbed walk is measured.
+    if(wasPlaying&&!seekView)quality.sample(performance.now());else quality.interrupt(performance.now());
     const s=journey.update(dt),[x,y,z]=s.position;
     returnButton.hidden=!journey.canReturn;
     const viewMode=s.type==='outdoor-route'?'outdoor':'indoor';
@@ -524,7 +525,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const trail=s.type==='stairs'?journey.trail(STAIR_TRAIL):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):null;
     let view=journeyCamera(s.position,heading,mode.value,s.type,trail,
-      s.crossing?.waiting?signals?.focus(s.crossing.signal):null);
+      s.crossing?.waiting?signals?.focus(s.crossing.signal):null,s.homeward);
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions);
     if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions);
