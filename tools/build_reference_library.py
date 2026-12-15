@@ -9,7 +9,7 @@ import markdown
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'docs/references'
 BOOKS = [
-    ('街景重建', 'SfM 與 3DGS 互動街景漫遊', 'sfm-3dgs', None),
+    ('Tutorial', 'SfM 與 3DGS 互動街景漫遊', 'sfm-3dgs', None),
     ('建模與環境', '室內模型與家具資料流程（歷史版）', 'model', 'README.md'),
     ('建模與環境', '建築套圖與樓層座標', 'site', 'SITE.md'),
     ('建模與環境', '大環境圖層與分區載入', 'world', 'docs/world/README.md'),
@@ -53,11 +53,13 @@ def render(title, slug, source):
     assert 'id="docClose"' in text
     path.write_text(text)
 
-lines = []
+groups = {'tutorials': [], 'library': []}
 previous = None
 for category,title,slug,source in BOOKS:
     render(title,slug,source)
-    if previous != category:
+    tutorial = category == 'Tutorial'
+    lines = groups['tutorials' if tutorial else 'library']
+    if not tutorial and previous != category:
         lines.append(f'<h4>{escape(category)}</h4>')
         previous = category
     url = 'references/'+slug+'.html'
@@ -71,7 +73,11 @@ for category,title,slug,source in BOOKS:
   <iframe title="{title}" data-src="{url}"></iframe>
 </details>""")
 index = ROOT / 'docs/index.html'
-start,end = '<!-- library:start -->','<!-- library:end -->'
-prefix,rest = index.read_text().split(start)
-_,suffix = rest.split(end)
-index.write_text(prefix + start + '\n' + '\n'.join('          '+s for s in '\n'.join(lines).splitlines()) + '\n          ' + end + suffix)
+page = index.read_text()
+for group, lines in groups.items():
+    start, end = f'<!-- {group}:start -->', f'<!-- {group}:end -->'
+    prefix, rest = page.split(start)
+    _, suffix = rest.split(end)
+    content = '\n'.join('          ' + line for line in '\n'.join(lines).splitlines())
+    page = prefix + start + '\n' + content + '\n          ' + end + suffix
+index.write_text(page)

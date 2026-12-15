@@ -200,7 +200,7 @@
   #homeInfo .infoPanel { white-space:normal; }
   #homeInfo .library h4 { margin:14px 0 4px; font-size:13px; color:#536784; }
   #homeInfo .library .docPreview { margin-top:5px; }
-  #homeInfo .library .docDownloads { padding:0 12px 10px; margin:0; }
+  #homeInfo .docPreview .docDownloads { padding:0 12px 10px; margin:0; }
   #homeInfo .docPreview[open] > summary { background:#edf5ff; margin-bottom:10px; }
   #homeInfo .docPreview { scroll-margin-top:10px; }
   #homeInfo .infoBody { padding:14px 18px 18px; }
@@ -215,6 +215,7 @@
     font:inherit; font-weight:600; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
   #homeInfo .infoAction:hover, #homeInfo .infoAction:focus-visible { background:#edf3ff; border-color:#9eb9e5; }
   #homeInfo .infoAction:focus-visible, #homeInfo summary:focus-visible, #homeInfo a:focus-visible { outline:3px solid #7ba7ef; outline-offset:2px; }
+  #homeInfo .docSection:first-child { margin:0 0 14px; padding:0; border:0; }
   #homeInfo .docSection { margin-top:14px; padding-top:13px; border-top:1px solid #e2eaf7; }
   #homeInfo .sectionLabel { margin:0 0 7px; color:#173b70; font-weight:700; }
   #homeInfo .docPreview { margin-top:9px; border:1px solid #dbe5f5; border-radius:13px; background:#fff; overflow:hidden; }
@@ -283,6 +284,28 @@
         <button type="button" class="infoAction infoClose" aria-label="關閉網站資訊面板">收合</button>
       </div>
       <div class="infoBody">
+        <div class="docSection" aria-labelledby="docSectionTitle">
+          <h3 class="sectionLabel" id="docSectionTitle">Tutorial · 教學文件</h3>
+          <details class="docPreview">
+            <summary>Home3D 技術文件 · 操作教學與開發計畫</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="Home3D-技術文件.html" target="_blank" rel="noopener">另開 HTML ↗</a>
+              <a class="infoAction" href="Home3D-技術文件.html" download="Home3D-技術文件.html">下載 HTML</a>
+              <a class="infoAction" href="Home3D-技術文件.md" download="Home3D-技術文件.md">下載 Markdown</a>
+            </div>
+            <iframe title="Home3D-技術文件（可捲動閱讀）" src="Home3D-技術文件.html" loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+          </details>
+          <!-- tutorials:start -->
+          <details class="docPreview">
+            <summary>SfM 與 3DGS 互動街景漫遊</summary>
+            <div class="infoRow docDownloads">
+              <a class="infoAction" href="references/sfm-3dgs.html" target="_blank" rel="noopener">另開分頁 ↗</a>
+              <a class="infoAction" href="references/sfm-3dgs.html" download>下載 HTML</a>
+            </div>
+            <iframe title="SfM 與 3DGS 互動街景漫遊" data-src="references/sfm-3dgs.html"></iframe>
+          </details>
+          <!-- tutorials:end -->
+        </div>
         <div class="infoRow siteLinkRow" aria-label="網站連結">
           <span class="siteLinkLabel">網站連結</span>
           <input id="siteLinkText" class="siteLinkText" type="text" readonly value="https://mtt001.github.io/home3d/" aria-label="網站連結，可選取複製">
@@ -298,30 +321,9 @@
           <a class="infoAction" href="Home3D-技術文件.html#13-tech-info">Tech info</a>
         </nav>
         <p id="quickStartStatus" class="quick-start-status" role="status" hidden></p>
-        <div class="docSection" aria-labelledby="docSectionTitle">
-          <h3 class="sectionLabel" id="docSectionTitle">使用與開發</h3>
-          <details class="docPreview">
-            <summary>Home3D 技術文件 · 操作教學與開發計畫</summary>
-            <iframe title="Home3D-技術文件（可捲動閱讀）" src="Home3D-技術文件.html" loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
-          </details>
-          <div class="infoRow docDownloads">
-            <a class="infoAction" href="Home3D-技術文件.html" target="_blank" rel="noopener">另開 HTML ↗</a>
-            <a class="infoAction" href="Home3D-技術文件.html" download="Home3D-技術文件.html">下載 HTML</a>
-            <a class="infoAction" href="Home3D-技術文件.md" download="Home3D-技術文件.md">下載 Markdown</a>
-          </div>
-        </div>
         <div role="region" class="docSection library" aria-labelledby="libraryTitle">
           <h3 class="sectionLabel" id="libraryTitle">參考文件</h3>
           <!-- library:start -->
-          <h4>街景重建</h4>
-          <details class="docPreview">
-            <summary>SfM 與 3DGS 互動街景漫遊</summary>
-            <div class="infoRow docDownloads">
-              <a class="infoAction" href="references/sfm-3dgs.html" target="_blank" rel="noopener">另開分頁 ↗</a>
-              <a class="infoAction" href="references/sfm-3dgs.html" download>下載 HTML</a>
-            </div>
-            <iframe title="SfM 與 3DGS 互動街景漫遊" data-src="references/sfm-3dgs.html"></iframe>
-          </details>
           <h4>建模與環境</h4>
           <details class="docPreview">
             <summary>室內模型與家具資料流程（歷史版）</summary>
@@ -491,7 +493,7 @@
       document.getElementById('siteRelease').textContent = buildVersionText;
       document.getElementById('siteRelease').title = `完整 SHA：${sha}`;
       revision = '?v=' + sha.slice(0, 7);
-      for (const link of info.querySelectorAll('.library a')) link.href += revision;
+      for (const link of info.querySelectorAll('a[href^="references/"]')) link.href += revision;
       // Version the tech-doc links so a cached old document (without ✕ 關閉) is never shown after a release.
       for (const el of document.querySelectorAll('a[href^="Home3D-技術文件"], iframe[src^="Home3D-技術文件"]')) {
         const attr = el.tagName === 'IFRAME' ? 'src' : 'href';
