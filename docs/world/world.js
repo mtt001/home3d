@@ -119,6 +119,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const [{buildingsLayer},{waterLayer,waterTerrainGrid},{treesLayer}]=await Promise.all([
       import('./layers/buildings.js'),import('./layers/water.js'),import('./layers/trees.js')]);
     const {homeShellLayer}=await import('./layers/home_shell.js');
+    const {lobbyLayer}=await import('./layers/lobby.js');
     const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
     context.loadTile=loadTile;
     const [{streetscapeLayer},{streetscape}]=await Promise.all([
@@ -126,7 +127,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     world=new World({root,context});
     world.addLayer(terrainLayer()).addLayer(roadsLayer())
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
-      .addLayer(homeShellLayer({isTowerMode})).addLayer(streetscapeLayer(context,streetscape));
+      .addLayer(homeShellLayer({isTowerMode})).addLayer(lobbyLayer({scene,cx,cy,isTowerMode})).addLayer(streetscapeLayer(context,streetscape));
   }
   const pos=new THREE.Vector3();
   function tick(now){
