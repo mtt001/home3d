@@ -121,9 +121,12 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const {homeShellLayer}=await import('./layers/home_shell.js');
     const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
     context.loadTile=loadTile;
+    const [{streetscapeLayer},{streetscape}]=await Promise.all([
+      import('./layers/streetscape.js'),import('../walk3d/streetscape.js')]);
     world=new World({root,context});
     world.addLayer(terrainLayer()).addLayer(roadsLayer())
-      .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer()).addLayer(homeShellLayer({isTowerMode}));
+      .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
+      .addLayer(homeShellLayer({isTowerMode})).addLayer(streetscapeLayer(context,streetscape));
   }
   const pos=new THREE.Vector3();
   function tick(now){
