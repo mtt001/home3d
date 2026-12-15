@@ -42,7 +42,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     return mesh;
   };
   const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xe0e4e2, roughness: 0.88 });
-  const cuffMaterial = new THREE.MeshStandardMaterial({ color: 0xf0f0e9, roughness: 0.88 });
   const trouserMaterial = new THREE.MeshStandardMaterial({ color: 0x74797c, roughness: 0.92 });
   const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x333638, roughness: 0.76 });
   const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
@@ -55,33 +54,80 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   const cheekMaterial = new THREE.MeshStandardMaterial({ color: 0xf2777b, roughness: 0.95 });
   const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x9e5552, roughness: 0.8 });
 
-  // Rounded sleeves follow each animated upper and lower arm and overlap the joints.
+  // A single indexed surface per sleeve. Its bind pose is measured in torso
+  // space, with a tapered root buried in the shirt and a smooth elbow bend.
+  const torso = bone(/^torso$/i);
   for (const side of ['l', 'r']) {
-    const upper = bone(new RegExp(`^upperarm${side}$`, 'i'));
-    const lower = bone(new RegExp(`^lowerarm${side}$`, 'i'));
-    const palm = bone(new RegExp(`^palm${side}$`, 'i'));
-    if (upper) add(upper, new THREE.SphereGeometry(0.235, 20, 16), sleeveMaterial, `round-shoulder-${side}`);
-    if (upper && lower) {
-      upper.updateMatrixWorld(true);
-      lower.updateMatrixWorld(true);
-      const end = upper.worldToLocal(lower.getWorldPosition(new THREE.Vector3()));
-      addCapsule(upper, new THREE.Vector3(0, 0, 0), end, 0.205, sleeveMaterial, `upper-sleeve-${side}`);
+    const joint = (name) => bone(new RegExp(`^${name}[._]?${side}$`, 'i'));
+    const upper = joint('upperarm'), lower = joint('lowerarm'), palm = joint('palm');
+    if (!torso || !upper || !lower || !palm) continue;
+    torso.updateWorldMatrix(true, true);
+    const inTorso = (node) => torso.worldToLocal(node.getWorldPosition(new THREE.Vector3()));
+    const shoulder = inTorso(upper), elbow = inTorso(lower), wrist = inTorso(palm);
+    const inward = shoulder.clone().negate();
+    inward.y = 0;
+    inward.z = 0;
+    inward.normalize();
+    const root = shoulder.clone().addScaledVector(inward, 0.27);
+    const curve = new THREE.CatmullRomCurve3([root, shoulder, elbow, wrist]);
+    const bodyRings = 37, cuffRings = 6, rings = bodyRings + cuffRings, sides = 28;
+    const positions = [], indices = [], skinIndices = [], weights = [];
+    const smooth = (a, b, x) => {
+      const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return u * u * (3 - 2 * u);
+    };
+    let previousTangent, normal;
+    for (let ring = 0; ring < rings; ring++) {
+      const t = Math.min(1, ring / (bodyRings - 1));
+      const cuffT = Math.max(0, (ring - bodyRings + 1) / cuffRings);
+      const center = curve.getPoint(t);
+      const tangent = curve.getTangent(t).normalize();
+      // Continue into the palm with a rounded, closed end.
+      center.addScaledVector(tangent, 0.13 * cuffT);
+      if (!normal) {
+        const axis = Math.abs(tangent.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
+        normal = new THREE.Vector3().crossVectors(tangent, axis).normalize();
+      } else {
+        normal.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(previousTangent, tangent)).normalize();
+      }
+      const binormal = new THREE.Vector3().crossVectors(tangent, normal).normalize();
+      previousTangent = tangent.clone();
+      const radius = (0.205 - 0.04 * smooth(0.48, 1, t)) *
+        Math.sin(Math.PI / 2 * Math.min(1, t / 0.31)) *
+        Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
+      const shoulderBlend = smooth(0.02, 0.39, t);
+      const elbowBlend = smooth(0.53, 0.80, t);
+      const wristBlend = smooth(0.88, 1, t);
+      for (let sideIndex = 0; sideIndex < sides; sideIndex++) {
+        const angle = 2 * Math.PI * sideIndex / sides;
+        const point = center.clone().addScaledVector(normal, radius * Math.cos(angle))
+          .addScaledVector(binormal, radius * Math.sin(angle));
+        positions.push(point.x, point.y, point.z);
+        skinIndices.push(0, 1, 2, 3);
+        weights.push(1 - shoulderBlend, shoulderBlend * (1 - elbowBlend),
+          shoulderBlend * elbowBlend * (1 - wristBlend), shoulderBlend * elbowBlend * wristBlend);
+        if (ring < rings - 1) {
+          const a = ring * sides + sideIndex, b = ring * sides + (sideIndex + 1) % sides;
+          indices.push(a, b, a + sides, b, b + sides, a + sides);
+        }
+      }
     }
-    if (lower && palm) {
-      lower.updateMatrixWorld(true);
-      const end = lower.worldToLocal(palm.getWorldPosition(new THREE.Vector3()));
-      const direction = end.clone().normalize();
-      const wristEnd = end.clone().addScaledVector(direction, 0.08);
-      addCapsule(lower, new THREE.Vector3(0, 0, 0), wristEnd, 0.19, sleeveMaterial, `forearm-sleeve-${side}`);
-      const elbow = add(lower, new THREE.SphereGeometry(0.195, 28, 20), sleeveMaterial, `round-elbow-${side}`);
-      if (elbow) elbow.position.set(0, 0, 0);
-      const cuff = add(lower, new THREE.SphereGeometry(0.193, 24, 18), cuffMaterial, `rounded-cuff-${side}`);
-      if (cuff) cuff.position.copy(end).addScaledVector(direction, -0.055);
-    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setIndex(indices);
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+    geometry.computeVertexNormals();
+    const sleeve = new THREE.SkinnedMesh(geometry, sleeveMaterial);
+    sleeve.name = `outfit-continuous-sleeve-${side}`;
+    sleeve.castShadow = sleeve.receiveShadow = true;
+    torso.add(sleeve);
+    sleeve.updateWorldMatrix(true, false);
+    sleeve.bind(new THREE.Skeleton([torso, upper, lower, palm]), sleeve.matrixWorld);
+    sleeve.frustumCulled = false;
   }
 
   // Hide the angular base shirt under one continuously tapered lathe shell.
-  const torso = bone(/^torso$/i);
   if (torso) {
     const originalShirt = material('Shirt');
     if (originalShirt) originalShirt.visible = false;
@@ -148,6 +194,41 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     const surfaces = Array.isArray(node.material) ? node.material : [node.material];
     if (!surfaces.some((surface) => surface?.name === 'Skin')) return;
 
+    // Remove the underlying upper/lower arm triangles so the animated skin
+    // cannot cut through the replacement sleeves. Keep the hands and torso.
+    const source = node.geometry;
+    const sourceIndex = source.getIndex();
+    if (sourceIndex && node.skeleton) {
+      const covered = new Set();
+      node.skeleton.bones.forEach((joint, i) => {
+        if (/^(?:upperarm|lowerarm)[._]?[lr]$/i.test(joint.name)) covered.add(i);
+      });
+      const si = source.getAttribute('skinIndex'), sw = source.getAttribute('skinWeight');
+      if (covered.size && si && sw) {
+        const coverage = (v) => {
+          let value = 0;
+          for (let k = 0; k < si.itemSize; k++) {
+            const get = [si.getX, si.getY, si.getZ, si.getW][k];
+            if (covered.has(get.call(si, v))) value += [sw.getX, sw.getY, sw.getZ, sw.getW][k].call(sw, v);
+          }
+          return value;
+        };
+        const geometry = source.clone(), kept = [], groups = [];
+        const ranges = source.groups.length ? source.groups : [{ start: 0, count: sourceIndex.count, materialIndex: 0 }];
+        for (const group of ranges) {
+          const start = kept.length;
+          for (let i = group.start; i + 2 < group.start + group.count; i += 3) {
+            const a = sourceIndex.getX(i), b = sourceIndex.getX(i + 1), c = sourceIndex.getX(i + 2);
+            if ((coverage(a) + coverage(b) + coverage(c)) / 3 < 0.55) kept.push(a, b, c);
+          }
+          groups.push({ start, count: kept.length - start, materialIndex: group.materialIndex });
+        }
+        geometry.setIndex(kept);
+        geometry.clearGroups();
+        if (source.groups.length) groups.forEach(g => geometry.addGroup(g.start, g.count, g.materialIndex));
+        node.geometry = geometry;
+      }
+    }
     const geometry = node.geometry;
     const skinIndex = geometry.getAttribute('skinIndex');
     const skinWeight = geometry.getAttribute('skinWeight');
