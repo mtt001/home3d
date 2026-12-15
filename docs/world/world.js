@@ -137,12 +137,13 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       import('./layers/streetscape.js'),import('../walk3d/streetscape.js')]);
     const {trafficLayer}=await import('./layers/traffic.js');
     const {pedestriansLayer}=await import('./layers/pedestrians.js');
+    const {skyLayer}=await import('./layers/sky.js');
     world=new World({root,context});
     world.addLayer(terrainLayer()).addLayer(roadsLayer())
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
       .addLayer(homeShellLayer({isTowerMode})).addLayer(lobbyLayer({scene,cx,cy,isTowerMode}))
       .addLayer(landingLayer({model,isTowerMode})).addLayer(streetscapeLayer(context,streetscape))
-      .addLayer(parkLayer()).addLayer(landmarksLayer(context)).addLayer(trafficLayer()).addLayer(pedestriansLayer());
+      .addLayer(parkLayer()).addLayer(landmarksLayer(context)).addLayer(trafficLayer()).addLayer(pedestriansLayer()).addLayer(skyLayer({scene,camera,cx,cy}));
   }
   const pos=new THREE.Vector3();
   function tick(now){
