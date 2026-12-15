@@ -29,11 +29,11 @@ test('stairs connect every floor in both directions',()=>{
   }
 });
 test('ground lobby connects to street and back; closed doors block',()=>{
-  let p={x:1000,z:602,y:-1020};
-  p=walk(p,[[875,602],[875,-260],[1100,-260]]);
+  let p={x:1000,z:420,y:-1020};
+  p=walk(p,[[1000,-260],[1100,-260]]);
   const blocked=nav.move(p,0,-200,{...open,lobbyOpen:false});
   assert.ok(blocked.z>-340);
-  p=walk(p,[[1100,-490],[1100,-850],[1100,-490],[1100,-260],[875,-260],[875,602],[1000,602]]);
+  p=walk(p,[[1100,-490],[1100,-850],[1100,-490],[1100,-260],[1000,-260],[1000,420]]);
   assert.equal(p.y,-1020);
 });
 test('lift doors block entry until aligned and open',()=>{
@@ -77,4 +77,18 @@ test('street anchor matches the hike home and the gate is west of the curb',()=>
   assert.deepEqual(c.outdoor.home,home);
   assert.ok(c.outdoor.homePlan[0]<-94);
   assert.ok(c.outdoor.gateZ>-1320&&c.outdoor.gateZ<-910);
+});
+test('1F 梯廳 stops at z=500: wall, 茶水間 door, toilet door, no way into the old z>500 lobby',()=>{
+  const P=CORE.plan1F;
+  let p={x:1100,z:400,y:-1020};
+  p=nav.move(p,0,200,open);                       // straight south at x=1100: stopped by the end wall
+  assert.ok(p.z<=P.lobbyZ1-15);
+  p=walk({x:1000,z:400,y:-1020},[[1015,530],[1015,600],[1152,625],[1230,625]]);   // via 茶水間 into the toilet
+  assert.ok(p.x>P.toilet.x0&&p.z>P.toilet.z0);
+  const west=nav.move({x:1000,z:300,y:-1020},-200,0,open);   // west wall (counter window) is closed at the 梯廳
+  assert.ok(west.x>=945);
+  assert.equal(nav.free(1100,590,-1020,open),true);           // 茶水間 floor is open space
+  const o=P.office;
+  assert.equal(nav.free((o.x0+o.x1)/2,(o.z0+o.z1)/2,-1020,open),true);  // 管理室 interior is a real room
+  assert.equal(nav.free(937,240,-1020,open),false);           // counter below the window
 });

@@ -48,7 +48,7 @@ test('flush fittings meet the ceiling and the core owns call buttons',()=>{
   for(let f=0;f<4;f++){
     const y=CORE.floorHeights[f],ceiling=f<3?CORE.floorHeights[f+1]-14:y+280;
     const fixtures=boxes.filter(b=>b.finish==='metal'&&b.hi[1]===ceiling&&b.lo[1]===ceiling-2);
-    assert.equal(fixtures.length,f===0?2:4);
+    assert.equal(fixtures.length,f===0?1:4);
     assert.ok(boxes.some(b=>b.finish==='metal'&&b.lo[0]===1155&&b.hi[0]===1157&&b.lo[1]===y+99));
     for(const a of fixtures){
       assert.ok(boxes.some(b=>b.finish==='lamp'&&b.hi[1]===a.lo[1]&&b.lo[0]>a.lo[0]&&b.hi[0]<a.hi[0]));

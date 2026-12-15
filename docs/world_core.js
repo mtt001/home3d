@@ -41,7 +41,7 @@ async function start(){
   for(const w of nav.plan.walls) if(w.kind!=='planting'&&w.kind!=='shaft') box(w.x0,w.x1,w.y0,w.y1,w.z0,w.z1,w.kind==='rail'?trim:wall);
   // The same instanced stairs and lobby slabs serve both views.
   const coreMesh=buildBuildingCore(T,scene,0,0,{entrance:false,transparentShaft:false});
-  box(b.west,960,c.floorHeights[0]-15,c.floorHeights[0],b.north,685,floor);
+  box(b.west,930,c.floorHeights[0]-15,c.floorHeights[0],b.north,CORE.plan1F.office.z0-CORE.plan1F.wall,floor);
   box(960,b.doorX1,c.floorHeights[0]-15,c.floorHeights[0],b.north,-200,floor);
   for(let k=0;k<3;k++){
     const y=b.grade+(k+1)*15;
@@ -52,8 +52,17 @@ async function start(){
   for(let i=0;i<4;i++){
     const y=c.floorHeights[i],top=c.floorHeights[i+1]??300;
     const east=i===0||i===1?2536:2042, south=i===0||i===1?1714:1510;
-    box(0,820,y-15,top,0,south,facade);
-    box(1339,east,y-15,top,i>=2?420:0,south,facade);
+    if(i===0){
+      // 1F: the 管理室 and the east toilet are carved out of the surrounding mass (P1-30 p07).
+      const P=CORE.plan1F,o=P.office,e=P.toiletE,t=P.wall;
+      box(0,o.x0-t,y-15,top,0,south,facade);
+      box(o.x0-t,820,y-15,top,0,o.z0-t,facade);box(o.x0-t,820,y-15,top,o.z1+t,south,facade);
+      box(1339,e.x0,y-15,top,0,south,facade);box(e.x0,e.x1+t,y-15,top,0,e.z0-t,facade);
+      box(e.x0,e.x1+t,y-15,top,e.z1+t,south,facade);box(e.x1+t,east,y-15,top,0,south,facade);
+    }else{
+      box(0,820,y-15,top,0,south,facade);
+      box(1339,east,y-15,top,i>=2?420:0,south,facade);
+    }
     box(820,1339,y-15,top,700,south,facade);
     if(i>0){
       box(820,945,y-15,top,0,562,facade);

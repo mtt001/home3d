@@ -1,4 +1,4 @@
-import {CORE,coreFlights,coreLanding,resolveCore} from './building_core.js';
+import {CORE,coreFlights,coreLanding,plan1FSolids,resolveCore} from './building_core.js';
 // Plan coordinates are centimetres, shared with the visible core.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rect=(x0,x1,z0,z1)=>({x0,x1,z0,z1});
@@ -15,16 +15,23 @@ export function buildCorePlan(config){
     const incoming=i>0?coreFlights(i-1)[1]:null;
     flat(rect(s.x0,incoming?incoming.xEnd+incoming.tread:start+18,s.z0,s.divider0),y,'landing');
     flat(rect(s.x0,start,s.divider0,s.divider1),y,'landing');
-    flat(rect(945,1157,212,739),y,'lobby');
-    flat(rect(1157,1339,390,739),y,'lobby');
+    flat(rect(945,1157,212,i===0?CORE.plan1F.lobbyZ1:739),y,'lobby');
+    if(i)flat(rect(1157,1339,390,739),y,'lobby');
     if(i===3){
       wall(945,960,-50,e.z0,y,top);wall(945,960,e.z1,739,y,top);
-    }else if(i===0){
-      wall(945,960,-50,480,y,top);wall(945,960,680,739,y,top);
-    }else wall(945,960,-50,739,y,top);
+    }else if(i)wall(945,960,-50,739,y,top);
     if(i===0){
       // 1F (P1-30 p07): the stair strip opens onto the 門廳; walls only at its east edge and the lobby end.
-      wall(1339,1354,-340,l.z0,y,top);wall(1324,1339,l.z0,739,y,top);wall(945,1339,724,739,y,top);
+      wall(1339,1354,-340,l.z0,y,top);wall(1324,1339,l.z0,CORE.plan1F.lobbyZ1,y,top);
+      // 1F rooms (管理室, 茶水間, toilets): walls from the plan, doors are gaps under a lintel.
+      flat(rect(945,1157,-60,212),y,'lobby'); // the 門廳 runs unbroken from the north door to the 梯廳
+      for(const r of plan1FSolids())wall(r.x0,r.x1,r.z0,r.z1,y+r.h0,y+r.h1,'wall');
+      const P=CORE.plan1F,o=P.office;
+      flat(rect(o.x0,o.x1,o.z0,o.z1),y,'office');
+      flat(rect(P.pantry.x0,P.pantry.x1,P.pantry.z0,P.pantry.z1),y,'pantry');
+      flat(rect(P.pantry.x1,P.toilet.x0,P.pantry.inner[0],P.pantry.inner[1]),y,'pantry');
+      flat(rect(P.pantry.door[0],P.pantry.door[1],P.lobbyZ1-15,P.lobbyZ1),y,'pantry');
+      flat(rect(P.toilet.x0,P.toilet.x1,P.toilet.z0,P.toilet.z1),y,'toilet');
     }else{
       wall(1324,1339,-50,739,y,top);
       // At 2F the north wall stops where the 1F stair strip rises beneath it (see stair1F).
@@ -55,9 +62,9 @@ export function buildCorePlan(config){
         height:x=>a.y+(x-a.xStart)/(end-a.xStart)*a.risers*a.rise});
     }
   }
-  flat(rect(b.west,945,b.north,685),c.floorHeights[0],'lobby');
+  flat(rect(b.west,930,b.north,CORE.plan1F.office.z0-CORE.plan1F.wall),c.floorHeights[0],'lobby');
   flat(rect(945,b.doorX1,b.north,-50),c.floorHeights[0],'lobby');
-  wall(b.west,b.west+15,b.north,685,c.floorHeights[0],-720);
+  wall(b.west,b.west+15,b.north,CORE.plan1F.office.z0-CORE.plan1F.wall,c.floorHeights[0],-720);
   wall(b.west,b.doorX0,b.north,b.north+15,c.floorHeights[0],-720);
   wall(b.doorX1,1339,b.north,b.north+5,c.floorHeights[0],-720);
   wall(b.doorX0,b.doorX1,b.north,b.north+15,c.floorHeights[0]+230,-720);

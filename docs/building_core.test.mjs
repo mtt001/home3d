@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CORE,coreFlights,coreLanding,stairRoute,CORE_WAYPOINTS,resolveCore} from './building_core.js';
+import {plan1FSolids,CORE,coreFlights,coreLanding,stairRoute,CORE_WAYPOINTS,resolveCore} from './building_core.js';
 test('core aligns with the surveyed plan',()=>{
   assert.equal(CORE.centerX,1142);
   assert.equal(CORE.width,394);
@@ -39,7 +39,8 @@ test('waypoints and main dimensions are unchanged by the detail layer (except th
     stair:{x0:960,turnX:1219,x1:1324,z0:-35,divider0:80,divider1:90,z1:197,endZ:212,tread:24,landing:120,counts:[24,16,16],firstTread:18},
     lift:{x0:1157,x1:1337,z0:212,z1:382,doorZ0:257,doorZ1:337,doorX:1157,doorHeight:210,pit:180,car:[140,108,220]},
     lobby:{x0:945,x1:1157,clear:200,z0:212,z1:739,depthParts:[205,32,290]},
-    entrance:{west:820,north:-340,doorX0:1030,doorX1:1170,grade:-1065,streetZ:-1115}});
+    entrance:{west:820,north:-340,doorX0:1030,doorX1:1170,grade:-1065,streetZ:-1115},
+    plan1F:JSON.parse(JSON.stringify(CORE.plan1F))});
 });
 test('1F stair is a 182 cm N-S strip east of the lobby with the lift to its south, and meets the 2F landing',()=>{
   const t=CORE.stair1F,[a,b]=coreFlights(0),land=coreLanding(0);
@@ -60,4 +61,31 @@ test('1F stair is a 182 cm N-S strip east of the lobby with the lift to its sout
   assert.deepEqual(route[0],CORE_WAYPOINTS.stair1F);
   assert.equal(route.at(-1)[1],CORE.floorHeights[1]);
   assert.ok(CORE_WAYPOINTS.stair1F[2]<CORE.lift.z0);       // foot of the stair north of the lift
+});
+
+test('1F plan: 梯廳 ends at z=500 (840 run from z=-340), 212 wide, west wall outside the 212',()=>{
+  const P=CORE.plan1F;
+  assert.equal(P.lobbyZ1,-340+840);
+  assert.equal(CORE.lobby.x1-CORE.lobby.x0,212);
+  assert.equal(P.westWall.x1,CORE.lobby.x0);            // wall sits outside the 212 clear width
+  const hits=plan1FSolids().filter(r=>r.x0<1157&&r.x1>945&&r.z0>=P.lobbyZ1&&r.z1<739&&r.h0===0);
+  assert.ok(hits.length>0);                              // nothing of the old lobby runs on to z=739 except room walls
+});
+test('1F rooms match the drawing dimensions',()=>{
+  const P=CORE.plan1F,o=P.office;
+  assert.equal(o.z1-o.z0,619.5);
+  assert.equal(o.x1-o.x0,281);   // E-W measured from the drawing scale (推估); the printed 451 is a rotated label, not the E-W width
+  assert.equal(P.pantry.z1-P.pantry.z0,168.5);
+  assert.equal(P.toilet.z1-P.toilet.z0,176);
+  assert.equal(P.toilet.x1-P.toilet.x0,154);
+  assert.equal(P.toilet.pier-P.toilet.x1,48);
+  assert.equal(P.toiletE.x0,P.toilet.pier);
+  // doors are gaps under a 210 lintel; the counter window has a sill and a head
+  const solids=plan1FSolids();
+  const gap=(x,z)=>!solids.some(r=>r.h0===0&&x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1);
+  assert.ok(gap((P.pantry.door[0]+P.pantry.door[1])/2,P.lobbyZ1-5));          // 茶水間 door
+  assert.ok(gap((o.door[0]+o.door[1])/2,o.z1+5));                            // 管理室 door
+  assert.ok(gap(P.pantry.x1+5,(P.pantry.inner[0]+P.pantry.inner[1])/2));     // toilet door
+  assert.ok(!gap(937,(o.window[0]+o.window[1])/2));                          // counter below the window
+  assert.ok(solids.some(r=>r.kind==='counter'&&r.h1===o.sill));
 });

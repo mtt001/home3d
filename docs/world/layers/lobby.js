@@ -4,17 +4,17 @@ import {labelTexture} from './detail_kit.js';
 // Plan centimetres. Fittings absent from the plan sheets are estimates (推估).
 // Detail dimensions for the 1F lobby plug-in are collected here.
 export const LOBBY = Object.freeze({
-  border: {w: 14, y0: .8, y1: 1.2, ring: {x: 1000, z: 560, half: 40, w: 5}},
-  ceiling: {above: 406, xs: [1000,1075], zs: [440,560,680], size: [50,30], thick: 2},
-  mailbox: {canopy: [1126,1149,200,204,642,735], slot: .5},
-  notice: {x: 1146, z0: 505, z1: 625, y0: 120, y1: 205, frame: 3, cork: [125,200]},
+  border: {w: 14, y0: .8, y1: 1.2, ring: {x: 1000, z: 420, half: 40, w: 5}},
+  ceiling: {above: 406, xs: [1000,1075], zs: [260,340,440], size: [50,30], thick: 2},
+  mailbox: {canopy: [948,971,200,204,392,485], slot: .5},
+  notice: {x: 1146, z0: 390, z1: 498, y0: 120, y1: 205, frame: 3, cork: [125,200]},
   window: {x: 214, mullions: [-913,-880], y0: 85, y1: 245, shelf: [220,226,88,92,-945,-850]},
   labels: Object.freeze({notice: '公佈欄', office: '管理室'})
 });
 
 // Plan centimetres, shared with the building core. Boxes are instanced by finish.
 export function lobbyLayout(){
-  const floor=CORE.floorHeights[0],grade=CORE.entrance.grade;
+  const floor=CORE.floorHeights[0],grade=CORE.entrance.grade,ZEND=CORE.plan1F.lobbyZ1;
   const boxes=[],pots=[];
   const box=(finish,x0,x1,y0,y1,z0,z1)=>boxes.push({finish,lo:[x0,y0,z0],hi:[x1,y1,z1]});
   function seat(x,z,y,axis=false){
@@ -27,28 +27,29 @@ export function lobbyLayout(){
   }
   function plant(x,y,z){pots.push([x,y,z]);}
   // Tile joints expose a continuous darker bed. The path through the centre stays clear.
-  box('grout',945,1157,floor+.05,floor+.35,212,739);
-  for(let x=945;x<1157;x+=53)for(let z=212;z<739;z+=50)
+  box('grout',945,1157,floor+.05,floor+.35,212,ZEND);
+  for(let x=945;x<1157;x+=53)for(let z=212;z<ZEND;z+=50)
     box(((Math.round((x-945)/53)+Math.round((z-390)/50))%3===0)?'tileLight':'tile',
-      x+.35,Math.min(x+53,1157)-.35,floor+.35,floor+.8,z+.35,Math.min(z+50,739)-.35);
+      x+.35,Math.min(x+53,1157)-.35,floor+.35,floor+.8,z+.35,Math.min(z+50,ZEND)-.35);
   // Timber feature wall and a compact concierge counter on the east side.
-  box('wood',1152,1156,floor+8,floor+245,390,739);
-  for(let z=393;z<739;z+=9)box('slat',1149,1152,floor+12,floor+240,z,z+2);
+  box('wood',1152,1156,floor+8,floor+245,390,ZEND);
+  for(let z=393;z<ZEND;z+=9)box('slat',1149,1152,floor+12,floor+240,z,z+2);
   box('wood',1105,1147,floor+1,floor+96,396,480);
   box('stone',1099,1149,floor+96,floor+101,392,484);
   box('metal',1103,1148,floor+2,floor+9,398,478);
   box('metal',1124,1138,floor+101,floor+104,410,433);
   box('screen',1133,1137,floor+104,floor+126,407,435);
   seat(1100,494,floor+1,true);
-  plant(1124,floor+1,688);
+  plant(1124,floor+1,470);
   plant(970,floor+1,405);
   // Wall-mounted mailbox bank above the planter line.
-  box('metal',1134,1149,floor+107,floor+200,645,732);
-  for(let z=648;z<729;z+=20)for(let h=110;h<196;h+=21){
-    box('mail',1131,1134,floor+h,floor+h+19,z,z+18);
-    box('metal',1130,1131,floor+h+13,floor+h+14,z+3,z+14);
+  // (west wall of the 梯廳, south of the 管理室 counter window; mirrored about the lobby centre, x'=2097-x)
+  box('metal',948,963,floor+107,floor+200,395,482);
+  for(let z=398;z<479;z+=20)for(let h=110;h<196;h+=21){
+    box('mail',963,966,floor+h,floor+h+19,z,z+18);
+    box('metal',966,967,floor+h+13,floor+h+14,z+3,z+14);
   }
-  for(let z=405;z<730;z+=78){
+  for(let z=392;z<ZEND-8;z+=78){
     box('metal',1120,1146,floor+251,floor+255,z,z+28);
     box('lamp',1122,1144,floor+249,floor+251,z+2,z+26);
   }
@@ -77,9 +78,9 @@ export function lobbyLayout(){
   // --- Detail plug-in (HOME3D-LOBBY-1F) ---
   const L=LOBBY,b=L.border,r=b.ring;
   // Inlaid border along the west, south and east edges, plus a square medallion.
-  box('border',945,945+b.w,floor+b.y0,floor+b.y1,212,739);
-  box('border',945+b.w,1152,floor+b.y0,floor+b.y1,739-b.w,739);
-  box('border',1152-b.w,1152,floor+b.y0,floor+b.y1,390,739-b.w);
+  box('border',945,945+b.w,floor+b.y0,floor+b.y1,212,ZEND);
+  box('border',945+b.w,1152,floor+b.y0,floor+b.y1,ZEND-b.w,ZEND);
+  box('border',1152-b.w,1152,floor+b.y0,floor+b.y1,390,ZEND-b.w);
   for(const [x0,x1,z0,z1] of [[r.x-r.half,r.x+r.half,r.z-r.half,r.z-r.half+r.w],[r.x-r.half,r.x+r.half,r.z+r.half-r.w,r.z+r.half],
     [r.x-r.half,r.x-r.half+r.w,r.z-r.half+r.w,r.z+r.half-r.w],[r.x+r.half-r.w,r.x+r.half,r.z-r.half+r.w,r.z+r.half-r.w]])
     box('border',x0,x1,floor+b.y0,floor+b.y1,z0,z1);
@@ -93,9 +94,9 @@ export function lobbyLayout(){
   }
   // Mailbox bank: alternating door colours, slots, and a top canopy.
   const m=L.mailbox.canopy;box('metal',m[0],m[1],floor+m[2],floor+m[3],m[4],m[5]);
-  for(let z=648,i=0;z<729;z+=20,i++)for(let h=110,j=0;h<196;h+=21,j++){
-    if((i+j)%2)box('mail2',1130.8,1131,floor+h+1,floor+h+18,z+1,z+17);
-    box('screen',1130.5,1131.1,floor+h+14,floor+h+16,z+3,z+15);
+  for(let z=398,i=0;z<479;z+=20,i++)for(let h=110,j=0;h<196;h+=21,j++){
+    if((i+j)%2)box('mail2',966,966.2,floor+h+1,floor+h+18,z+1,z+17);
+    box('screen',965.9,966.5,floor+h+14,floor+h+16,z+3,z+15);
   }
   // Notice board with cork, pinned sheets and a name plate.
   const n=L.notice,nz=(n.z0+n.z1)/2;
@@ -110,6 +111,10 @@ export function lobbyLayout(){
   box('stone',s[0],s[1],grade+s[2],grade+s[3],s[4],s[5]);
   for(const z of w.mullions)box('metal',w.x-1,w.x+5,grade+w.y0,grade+w.y1,z,z+4);
   box('metal',w.x-1,w.x+5,grade+w.y0-3,grade+w.y0,-945,-847);
+  // 管理室 counter window onto the 梯廳 (CORE.plan1F.office.window): shelf and mullion on the lobby side.
+  const ow=CORE.plan1F.office,wz=ow.window;
+  box('stone',945,963,floor+ow.sill,floor+ow.sill+4,wz[0],wz[1]);
+  box('metal',945,947,floor+ow.sill+4,floor+ow.head,(wz[0]+wz[1])/2-2,(wz[0]+wz[1])/2+2);
   return {boxes,pots};
 }
 

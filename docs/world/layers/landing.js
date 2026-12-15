@@ -65,7 +65,7 @@ export function landingLayout(core, units) {
     const y=CORE.floorHeights[f];
     // 1F lobby tiles already belong to lobby.js.
     tileArea(945,1157,212,f===0?390:739,y);
-    tileArea(1157,1339,390,739,y);
+    if(f)tileArea(1157,1339,390,739,y);
     if(f===3){
       // Short 4F approach from the core slab to the A/B entrance walls.
       box('base',945,1339,y-14,y,739,820);
@@ -80,7 +80,7 @@ export function landingLayout(core, units) {
     const ceiling= f<3 ? CORE.floorHeights[f+1]-14 : y+280;
     for(const [x,z] of [[1005,235],[1040,470],[1040,655],[1235,545]]){
       // Lobby fittings are already supplied by lobby.js.
-      if(f===0&&x<1157&&z>=390)continue;
+      if(f===0&&(x<1157&&z>=390||x>=1157&&z>=382))continue;
       box('metal',x,x+42,ceiling-2,ceiling,z,z+22);
       box('lamp',x+2,x+40,ceiling-2.6,ceiling-2,z+2,z+20);
     }
