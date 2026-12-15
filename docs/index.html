@@ -455,6 +455,7 @@
     <div class="ctrl">
       <label>牆高 <input id="wh" type="range" min="20" max="100" value="100"> <span id="whv">100%</span></label>
       <label><input id="lbl" type="checkbox" checked> 房間名稱</label>
+      <label><input id="neighborUnits" type="checkbox" checked> 鄰戶 4A/4B</label>
       <label><input id="furnAll" type="checkbox" checked> 家具</label>
       <label><input id="openAll" type="checkbox" checked> 門窗</label>
       <span class="shadow-control" role="group" aria-label="3D 陰影">
@@ -561,6 +562,7 @@ import {makeLivingAC} from './living_ac.js?v=ac2';
 import {makeLivingBeam} from './living_beam.js';
 import {buildGarden} from './garden.js';
 import {buildLowerFloors} from './lower_floors.js';
+import {buildFloor4Units} from './floor4_units.js';
 import {buildOffice} from './office.js';
 import { createToonMode } from './toon.js';
 import { createDaylight } from './daylight.js';
@@ -677,6 +679,7 @@ for (const finish of (M.floorFinishes || [])) {
 const wallMat = new THREE.MeshLambertMaterial({color:'#fbfaf7'});
 const lowMat = new THREE.MeshLambertMaterial({color:'#c9ced6'});
 const wallMeshes = [];
+let neighborUnits;
 const exteriorOpeningHeaders = [];
 function pointInRoom(x, y) {
   return M.rooms.some(room => {
@@ -712,7 +715,7 @@ for (const w of M.walls) {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.userData.h = w.h; mesh.userData.exterior = isExteriorWall(w); scene.add(mesh); wallMeshes.push(mesh);
 }
-function setWallScale(f) { globalThis.__wallF = f; globalThis.__refitFurn?.(); for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } globalThis.__scaleOpenings?.(f); }
+function setWallScale(f) { globalThis.__wallF = f; globalThis.__refitFurn?.(); for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } globalThis.__scaleOpenings?.(f); neighborUnits?.setWallScale(f); }
 // Extend the existing L-wall pier from x=659.2 to x=668, forming the narrow
 // room-facing return without covering the window glass. Treat it as wall.
 const pierExtension = new THREE.Mesh(new THREE.BoxGeometry(8.8,1,27),wallMat);
@@ -734,6 +737,10 @@ for (const r of M.rooms) {
   sp.position.set(px-cx, 40, py-cy); const k = r.area < 2 ? 0.6 : 1; sp.scale.set(230*k, 72*k, 1);
   sp.renderOrder = 10; scene.add(sp); labels.push(sp);
 }
+
+neighborUnits = buildFloor4Units(THREE, scene, await (await fetch('floor4_units.json')).json(), cx, cy, labels);
+neighborUnits.setWallScale(globalThis.__wallF ?? 1);
+document.getElementById('neighborUnits').onchange = e => neighborUnits.setVisible(e.target.checked);
 
 // ---------- furniture: independent, editable objects ----------
 const CATALOG = [
