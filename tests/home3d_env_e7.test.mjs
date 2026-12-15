@@ -38,13 +38,13 @@ t3('sky follows camera and reads daylight without changing scene or leaking on d
 
 t3('journey selector takes precedence over daylight despite moving shadows',()=>{
   const selector={value:'morning'},hud={hidden:false,querySelector:()=>selector};
-  const button={textContent:'光線：昏'};
+  const button={textContent:'光線：傍晚'};
   const doc={querySelector:()=>hud,getElementById:()=>button};
   const read=createSkyPeriodReader(doc),sun=new T.DirectionalLight();
   sun.position.set(760,430,650);assert.equal(read(),'morning');
   selector.value='dusk';sun.position.set(100,200,300);assert.equal(read(),'dusk');
-  hud.hidden=true;button.textContent='光線：晨';assert.equal(read(),'morning');
-  button.textContent='光線：夜';assert.equal(read(),'night');
+  hud.hidden=true;button.textContent='光線：早上';assert.equal(read(),'morning');
+  button.textContent='光線：夜晚';assert.equal(read(),'night');
 });
 
 t3('owned fog restores and background meshes precede world geometry',()=>{

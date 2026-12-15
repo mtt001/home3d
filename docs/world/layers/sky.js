@@ -25,10 +25,10 @@ export function createSkyPeriodReader(doc=globalThis.document){
       if(value==='morning'||value==='dusk')return value;
     }
     switch(daylight?.textContent){
-      case '光線：晨':return 'morning';
-      case '光線：日':return 'day';
-      case '光線：昏':return 'dusk';
-      case '光線：夜':return 'night';
+      case '光線：早上':return 'morning';
+      case '光線：白天':return 'day';
+      case '光線：傍晚':return 'dusk';
+      case '光線：夜晚':return 'night';
       default:return 'default';
     }
   };

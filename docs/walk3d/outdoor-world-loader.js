@@ -67,7 +67,7 @@ export async function loadWorld(url='world.json',fetchImpl=globalThis.fetch){
       if(response.status!==200)throw Error('Full response unavailable');
       return decode(await response.arrayBuffer());
     }catch(fallbackError){
-      throw new Error('無法載入步行地圖資料，請確認網路後重新整理。',{cause:fallbackError});
+      throw new Error('無法載入散步地圖資料，請確認網路後重新整理。',{cause:fallbackError});
     }
   }
 }

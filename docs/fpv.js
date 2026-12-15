@@ -511,7 +511,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       if (nextLeg) beginMapLeg(nextLeg);
       else if (!route.length && autoNavigate) {
         const arrived = autoNavigate.goal, many = stops.total > 1; autoNavigate = null; stops.clear(); miniMap.setRoute?.([]); miniMap.setStops?.([]);
-        arrivalName = roomAt(arrived.x, arrived.y) + (many ? ' · 全程完成' : ''); mapTarget = ''; hud.setTarget?.('');
+        arrivalName = roomAt(arrived.x, arrived.y) + (many ? '・全程完成' : ''); mapTarget = ''; hud.setTarget?.('');
         clearTimeout(arrivalTimer); arrivalTimer = setTimeout(() => { arrivalName = ''; hud.wake(); }, 3200);
       }
     }

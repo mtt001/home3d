@@ -25,7 +25,7 @@ labels = quickPresentation(host, doc);
 assert.deepEqual(labels.posture, { label:'站起', pressed:true });
 assert.deepEqual(labels.avatar, { label:'第一人稱', pressed:true });
 assert.deepEqual(labels.footstep, { label:'腳步聲開', pressed:true });
-assert.deepEqual(labels.dog, { label:'還原視角', pressed:true });
+assert.deepEqual(labels.dog, { label:'退出狗狗視角', pressed:true });
 assert.deepEqual(labels.toon, { label:'動畫風開', pressed:true });
 assert.equal(labels.exit.label, '退出');
 assert.equal(labels.tv.label, '坐下看電視');

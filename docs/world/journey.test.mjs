@@ -40,7 +40,7 @@ test('journey starts and ends in the living room',()=>{
 });
 test('journey labels describe all stages in Chinese',()=>{
  const j=make('lift'),names=new Set(j.segments.map(s=>s.label));
- for(const name of ['客廳出發','走到大門','搭電梯','搭電梯上樓','回到家','庭院','管理室前','出大門','戶外路線','回程'])
+ for(const name of ['客廳出發','走到大門','搭電梯','搭電梯上樓','回家','庭院','管理室前','出大門','戶外路線','回程'])
    assert.ok(names.has(name),name);
  assert.ok(new Set(make('stairs').segments.map(s=>s.label)).has('走樓梯'));
 });
@@ -70,7 +70,7 @@ test('lift-mode return rides the lift up to 4F and mirrors the door timing',()=>
  const kinds=back.map(s=>s.type).filter(t=>t.startsWith('lift'));
  assert.deepEqual(kinds,['lift-call','lift-open','lift-close','lift','lift-open','lift-close']);
  assert.equal(back.at(-1).points.at(-1)[1],0);
- assert.ok(back.some(s=>s.label==='搭電梯上樓')&&back.at(-1).label==='回到家');
+ assert.ok(back.some(s=>s.label==='搭電梯上樓')&&back.at(-1).label==='回家');
  assert.equal(back.filter(s=>s.type==='entry-open').length,1);
 });
 test('stairs-mode return still climbs the stairs',()=>{

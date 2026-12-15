@@ -16,7 +16,7 @@ test('the three concise Traditional Chinese steps cover gestures, furniture, and
   assert.equal(STEPS.length, 3);
   assert.match(STEPS[0].text, /拖曳.*兩指.*縮放/);
   assert.match(STEPS[1].text, /微調.*復原/);
-  assert.match(STEPS[2].text, /第一人稱.*雷達.*喚醒/);
+  assert.match(STEPS[2].text, /第一人稱.*平面圖.*喚醒/);
   for (const step of STEPS) assert.match(step.icon, /^<svg[\s\S]*<\/svg>$/);
 });
 

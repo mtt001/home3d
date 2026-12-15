@@ -62,7 +62,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const loadNotice=document.createElement('p');loadNotice.setAttribute('role','alert');
   loadNotice.hidden=true;bar.after(loadNotice);
   const loading=document.createElement('div');
-  loading.hidden=true;loading.setAttribute('role','dialog');loading.setAttribute('aria-label','載入戶外環境');
+  loading.hidden=true;loading.setAttribute('role','dialog');loading.setAttribute('aria-label','載入大環境');
   loading.style.cssText='position:fixed;z-index:100;left:50%;top:40%;transform:translate(-50%,-50%);background:#e6f0e8;color:#173c32;padding:20px;border-radius:12px;text-align:center';
   loading.innerHTML='<p aria-live="polite">載入中 0%</p><progress max="100" value="0"></progress> <button style="min-height:44px">取消</button>';
   document.body.append(loading);
@@ -80,7 +80,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.className='journey-hud';
   hud.style.cssText='position:fixed;bottom:20px;left:12px;right:12px;z-index:45;background:#e6f0e8;color:#173c32;padding:10px;border-radius:12px';
   hud.hidden=true;
-  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <i class="journey-zoom" role="group" aria-label="鏡頭距離" style="font-style:normal;white-space:nowrap"><button data-zoom="in" aria-label="拉近" style="min-width:36px">＋</button><button data-zoom="out" aria-label="拉遠" style="min-width:36px">－</button></i> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button> <button data-stop>結束</button>';
+  hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <i class="journey-zoom" role="group" aria-label="鏡頭距離" style="font-style:normal;white-space:nowrap"><button data-zoom="in" aria-label="拉近" style="min-width:36px">＋</button><button data-zoom="out" aria-label="拉遠" style="min-width:36px">－</button></i> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="散步進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button> <button data-stop>結束</button>';
   document.body.append(hud);
   const returnButton=document.createElement('button');
   returnButton.textContent='回家';returnButton.hidden=true;
@@ -153,7 +153,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   complete.setAttribute('role','dialog');complete.setAttribute('aria-label','散步完成');
   complete.style.cssText='position:fixed;left:50%;top:25%;transform:translateX(-50%);z-index:50;background:#e6f0e8;color:#173c32;padding:20px;border-radius:12px;box-shadow:0 4px 24px #0004;text-align:center';
   complete.hidden=true;
-  complete.innerHTML='<h2 style="margin:0 0 8px">散步完成</h2><p></p><button style="min-height:44px">再走一次</button> <button style="min-height:44px">回到主畫面</button>';
+  complete.innerHTML='<h2 style="margin:0 0 8px">散步完成</h2><p></p><button style="min-height:44px">再走一次</button> <button style="min-height:44px">返回主畫面</button>';
   document.body.append(complete);
   const [again,home]=complete.querySelectorAll('button');
   const markers=new T.Group();scene.add(markers);
@@ -201,7 +201,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     world.setMobilitySignals(w.details?.points??[]);
     landmarks=createLandmarkHints(landmarkSites(w));
     data=prepareJourneyRoutes(w);
-    data.forEach((r,i)=>routes.add(new Option(r.name,String(i))));
+    data.forEach((r,i)=>routes.add(new Option(r.name.replace(/^路徑/,'路線'),String(i))));
     routes.value=routeFromQuery(new URLSearchParams(location.search))??preferences.route;
     start.disabled=false;
   }).catch(()=>{start.disabled=true;routesLoading=null;});
@@ -269,7 +269,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       await soundStart;audio.dispose();soundState(false,false);
       if(!snapshot.worldEnabled)await world.setEnabled(false);
       if(!signal.aborted){
-        loadNotice.textContent='戶外資料載入失敗，請再試一次。';loadNotice.hidden=false;
+        loadNotice.textContent='大環境載入失敗，請再試一次。';loadNotice.hidden=false;
       }
       return;
     }finally{
@@ -545,7 +545,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         history.add({date:new Date().toISOString(),route:route.name,access:access.value,metres,seconds:journey.elapsed});
         renderHistory();
       }
-      complete.querySelector('p').textContent='總距離 '+(metres/1000).toFixed(2)+' 公里・旅程時間 '+formatJourneyDuration(journey.elapsed);
+      complete.querySelector('p').textContent='總距離 '+(metres/1000).toFixed(2)+' 公里・散步時間 '+formatJourneyDuration(journey.elapsed);
     }
     if(!s.playing)pause.textContent='繼續';
   }};

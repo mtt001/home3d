@@ -42,9 +42,9 @@ export function createDaylight({ THREE, scene, hemisphere, sun, fill, interiorLi
       if (!toon?.enabled) scene.background.copy(baseline.background);
     }
     if (button) {
-      const labels = { default: '原始', morning: '晨', day: '日', dusk: '昏', night: '夜' };
+      const labels = { default: '原始', morning: '早上', day: '白天', dusk: '傍晚', night: '夜晚' };
       button.textContent = `光線：${labels[next]}`;
-      button.title = '切換晨／日／昏／夜；回到原始可恢復預設光線';
+      button.title = '切換早上／白天／傍晚／夜晚；選「原始」可還原預設光線';
       button.setAttribute('aria-label', `光線：${labels[next]}`);
       button.setAttribute('aria-pressed', String(next !== 'default'));
     }

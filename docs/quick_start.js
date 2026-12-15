@@ -12,7 +12,7 @@ export const STEPS = [
   },
   {
     title: '走進房間',
-    text: '進入第一人稱後，點雷達移動；閒置時輕點可喚醒。',
+    text: '進入第一人稱後，點平面圖移動；閒置時輕點可喚醒。',
     icon: '<svg viewBox="0 0 96 72" aria-hidden="true"><path d="M48 58a28 28 0 1 1 28-28M48 48a18 18 0 1 1 18-18M48 38a8 8 0 1 1 8-8"/><path d="m48 30 24-18M68 12h5v5"/><circle cx="48" cy="30" r="2" fill="currentColor" stroke="none"/></svg>'
   }
 ];
@@ -29,8 +29,8 @@ export function isQuickStartReady(root) {
 export function getReplayBlockReason({ready = false, hidden = false, fullscreen = false, fpv = false, selected = false} = {}) {
   if (!ready) return '3D 場景載入中，完成後即可重看新手引導。';
   if (hidden) return '請切回此分頁，再開啟新手引導。';
-  if (fullscreen) return '請先離開全螢幕，再開啟新手引導。';
-  if (fpv) return '請先離開第一人稱，再開啟新手引導。';
+  if (fullscreen) return '請先退出全螢幕，再開啟新手引導。';
+  if (fpv) return '請先退出第一人稱，再開啟新手引導。';
   if (selected) return '請先完成或取消家具選取，再開啟新手引導。';
   return '';
 }

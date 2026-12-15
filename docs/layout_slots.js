@@ -1,6 +1,8 @@
 export const LAYOUT_SLOT_COUNT = 3;
 export const LAYOUT_SLOTS_KEY = 'home3d-layout-slots-v1';
 
+const FIELD_LABEL = {id:'編號',category:'品項',name:'名稱',x:'位置 X',y:'位置 Y',w:'寬度',d:'深度',h:'高度',elev:'離地高度',angle:'旋轉',visible:'顯示狀態',source:'來源',load:'載入資料',style:'樣式',text:'文字',wallMount:'壁掛',basinStyle:'洗臉盆樣式',coat:'毛色',faucet:'水龍頭',mirrorH:'鏡面高度',mirrorW:'鏡面寬度',mirrorY:'鏡面位置',trim:'飾條'};
+const fieldLabel = key => FIELD_LABEL[key] || String(key);
 const invalid = message => { throw new Error(message); };
 const FURNITURE_KEYS = new Set(['id','category','name','x','y','w','d','h','elev','angle','visible','source','load','style','text','wallMount','basinStyle','coat','faucet','mirrorH','mirrorW','mirrorY','trim']);
 const STRING_KEYS = new Set(['id','category','name','source','load','style','text','basinStyle','coat','trim']);
@@ -44,22 +46,22 @@ export function validateFurniture(items, allowedCategories = null) {
       if (typeof copy.color !== 'string' || !/^#[\da-f]{6}$/i.test(copy.color)) invalid('家具色彩欄位無效');
       delete copy.color;
     }
-    for (const key of Object.keys(copy)) if (!FURNITURE_KEYS.has(key)) invalid(`家具屬性不受支援：${key}`);
-    for (const key of STRING_KEYS) if (key in copy && typeof copy[key] !== 'string') invalid(`家具 ${key} 欄位無效`);
-    for (const key of BOOLEAN_KEYS) if (key in copy && typeof copy[key] !== 'boolean') invalid(`家具 ${key} 欄位無效`);
-    for (const key of NUMBER_KEYS) if (key in copy && typeof copy[key] !== 'number') invalid(`家具 ${key} 欄位無效`);
-    if (typeof copy.id !== 'string' || copy.id.length > 80 || !/^[^<>"'&]+$/u.test(copy.id) || ids.has(copy.id)) invalid('家具 ID 無效或重複');
+    for (const key of Object.keys(copy)) if (!FURNITURE_KEYS.has(key)) invalid(`家具屬性不受支援：${fieldLabel(key)}`);
+    for (const key of STRING_KEYS) if (key in copy && typeof copy[key] !== 'string') invalid(`家具「${fieldLabel(key)}」欄位無效`);
+    for (const key of BOOLEAN_KEYS) if (key in copy && typeof copy[key] !== 'boolean') invalid(`家具「${fieldLabel(key)}」欄位無效`);
+    for (const key of NUMBER_KEYS) if (key in copy && typeof copy[key] !== 'number') invalid(`家具「${fieldLabel(key)}」欄位無效`);
+    if (typeof copy.id !== 'string' || copy.id.length > 80 || !/^[^<>"'&]+$/u.test(copy.id) || ids.has(copy.id)) invalid('家具編號無效或重複');
     ids.add(copy.id);
     if (typeof copy.category !== 'string' || !/^[a-z][a-z0-9_-]{0,39}$/i.test(copy.category) ||
         (allowedCategories && !allowedCategories.has(copy.category))) invalid('家具種類不受支援');
     if (typeof copy.name !== 'string' || !copy.name.trim() || copy.name.length > 120 || !/^[^<>"'&]+$/u.test(copy.name)) invalid('家具名稱無效');
     for (const key of ['x', 'y', 'w', 'd', 'h']) {
-      if (typeof copy[key] !== 'number' || !Number.isFinite(copy[key]) || (['w', 'd', 'h'].includes(key) && copy[key] <= 0)) invalid(`家具 ${key} 欄位無效`);
+      if (typeof copy[key] !== 'number' || !Number.isFinite(copy[key]) || (['w', 'd', 'h'].includes(key) && copy[key] <= 0)) invalid(`家具「${fieldLabel(key)}」欄位無效`);
     }
-    for (const key of ['angle', 'elev']) if (key in copy && (typeof copy[key] !== 'number' || !Number.isFinite(copy[key]))) invalid(`家具 ${key} 欄位無效`);
+    for (const key of ['angle', 'elev']) if (key in copy && (typeof copy[key] !== 'number' || !Number.isFinite(copy[key]))) invalid(`家具「${fieldLabel(key)}」欄位無效`);
     if ('visible' in copy && typeof copy.visible !== 'boolean') invalid('家具顯示狀態無效');
     const generated = /^new-(\d+)$/.exec(copy.id);
-    if (generated && (!Number.isSafeInteger(Number(generated[1])) || Number(generated[1]) >= Number.MAX_SAFE_INTEGER)) invalid('家具 ID 數值超出範圍');
+    if (generated && (!Number.isSafeInteger(Number(generated[1])) || Number(generated[1]) >= Number.MAX_SAFE_INTEGER)) invalid('家具編號數值超出範圍');
     return copy;
   });
 }

@@ -155,7 +155,7 @@ export function createJourneyMap({model,cx,cy,onSeek=()=>{},loadWorld=defaultWor
         bg.lineJoin='round';bg.lineCap='round';
         bg.beginPath();route.p.map(project).forEach(([x,y],i)=>i?bg.lineTo(x,y):bg.moveTo(x,y));
         bg.strokeStyle='#ffffffe0';bg.lineWidth=8;bg.stroke();
-        bg.strokeStyle='#d8432b';bg.lineWidth=4;bg.stroke();title.textContent='步道地圖';
+        bg.strokeStyle='#d8432b';bg.lineWidth=4;bg.stroke();title.textContent='路線地圖';
       }else{
         const rooms=floor===3?model.rooms:[];
         const surfaces=plan.surfaces.filter(r=>Math.abs(r.height((r.x0+r.x1)/2,(r.z0+r.z1)/2)-CORE.floorHeights[floor])<35);

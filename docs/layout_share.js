@@ -2,6 +2,8 @@
 export const SHARE_VERSION = 2;
 export const MAX_FRAGMENT_LENGTH = 1800;
 const KEYS = new Set(['id','category','name','x','y','w','d','h','elev','angle','visible','source','load','style','text','wallMount','basinStyle','coat','faucet','mirrorH','mirrorW','mirrorY','trim']);
+const FIELD_LABEL = {id:'編號',category:'品項',name:'名稱',x:'位置 X',y:'位置 Y',w:'寬度',d:'深度',h:'高度',elev:'離地高度',angle:'旋轉',visible:'顯示狀態',source:'來源',load:'載入資料',style:'樣式',text:'文字',wallMount:'壁掛',basinStyle:'洗臉盆樣式',coat:'毛色',faucet:'水龍頭',mirrorH:'鏡面高度',mirrorW:'鏡面寬度',mirrorY:'鏡面位置',trim:'飾條'};
+const fieldLabel = key => FIELD_LABEL[key] || String(key);
 const STRINGS = new Set(['id','category','name','source','load','style','text','basinStyle','coat','trim']);
 const BOOLEANS = new Set(['visible','wallMount','faucet']);
 const NUMBERS = new Set(['x','y','w','d','h','elev','angle','mirrorH','mirrorW','mirrorY']);
@@ -13,7 +15,7 @@ const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(
 function inspectKeys(value, allowed, label) {
   for (const key of Object.keys(value)) {
     if (FORBIDDEN_KEYS.has(key)) throw new Error(`${label}含禁止的原型欄位`);
-    if (!allowed.has(key)) throw new Error(`${label}含未知欄位：${key}`);
+    if (!allowed.has(key)) throw new Error(`${label}含未知欄位：${fieldLabel(key)}`);
   }
 }
 
@@ -28,13 +30,13 @@ function validateFurniture(value, categories) {
     const label = `第 ${index + 1} 件家具`;
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error(`${label}格式無效`);
     inspectKeys(item, KEYS, label);
-    for (const key of ['id','category','name','x','y','w','d','h']) if (!hasOwn(item,key)) throw new Error(`${label}缺少欄位：${key}`);
-    for (const key of STRINGS) if (hasOwn(item,key)) safeString(item[key], `${label}欄位 ${key}`);
-    if (!item.id || ids.has(item.id)) throw new Error(`${label}識別碼無效或重複`);
+    for (const key of ['id','category','name','x','y','w','d','h']) if (!hasOwn(item,key)) throw new Error(`${label}缺少欄位：${fieldLabel(key)}`);
+    for (const key of STRINGS) if (hasOwn(item,key)) safeString(item[key], `${label}${fieldLabel(key)}欄位`);
+    if (!item.id || ids.has(item.id)) throw new Error(`${label}編號無效或重複`);
     ids.add(item.id);
     if (!categories.has(item.category)) throw new Error(`${label}分類未知`);
-    for (const key of BOOLEANS) if (hasOwn(item,key) && typeof item[key] !== 'boolean') throw new Error(`${label}欄位 ${key}必須是布林值`);
-    for (const key of NUMBERS) if (hasOwn(item,key) && (!Number.isFinite(item[key]) || Math.abs(item[key]) > 100000)) throw new Error(`${label}欄位 ${key}數值無效`);
+    for (const key of BOOLEANS) if (hasOwn(item,key) && typeof item[key] !== 'boolean') throw new Error(`${label}${fieldLabel(key)}欄位必須是布林值`);
+    for (const key of NUMBERS) if (hasOwn(item,key) && (!Number.isFinite(item[key]) || Math.abs(item[key]) > 100000)) throw new Error(`${label}${fieldLabel(key)}欄位數值無效`);
     for (const key of ['w','d','h']) if (!(item[key] > 0)) throw new Error(`${label}尺寸必須大於零`);
     return {...item};
   });
@@ -65,14 +67,14 @@ export function validateLayout(value, baseline, modelVersion, categoryList) {
   const baseMap = new Map(base.furniture.map(item => [item.id,item]));
   const deleted = new Set();
   for (const id of value.deleted) {
-    safeString(id, '刪除識別碼');
-    if (!baseMap.has(id) || deleted.has(id)) throw new Error('分享刪除清單含未知或重複識別碼');
+    safeString(id, '刪除編號');
+    if (!baseMap.has(id) || deleted.has(id)) throw new Error('分享刪除清單含未知或重複編號');
     deleted.add(id);
   }
   const resultMap = new Map([...baseMap].filter(([id]) => !deleted.has(id)));
   const changedIds = new Set();
   for (const item of validateFurniture(value.upserted, categories)) {
-    if (changedIds.has(item.id)) throw new Error('分享更新清單含重複識別碼');
+    if (changedIds.has(item.id)) throw new Error('分享更新清單含重複編號');
     if (deleted.has(item.id)) throw new Error('分享差異不能同時刪除並更新同一家具');
     changedIds.add(item.id);
     resultMap.set(item.id,item);
@@ -83,8 +85,8 @@ export function validateLayout(value, baseline, modelVersion, categoryList) {
     if (!Array.isArray(value.order) || value.order.length !== resultMap.size) throw new Error('分享順序清單無效');
     const ordered = new Set();
     for (const id of value.order) {
-      safeString(id,'順序識別碼');
-      if (!resultMap.has(id) || ordered.has(id)) throw new Error('分享順序清單含未知或重複識別碼');
+      safeString(id,'順序編號');
+      if (!resultMap.has(id) || ordered.has(id)) throw new Error('分享順序清單含未知或重複編號');
       ordered.add(id);
     }
     order = value.order;

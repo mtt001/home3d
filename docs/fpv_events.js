@@ -64,8 +64,8 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     const tv = point && nearest(point, tvs(), f => f), win = point && nearest(point, windows(), windowPoint);
     tvButton.hidden = !active || !tv || (mode !== 'tv' && tv.distance > 240);
     windowButton.hidden = !active || !win || (mode !== 'window' && win.distance > 240);
-    tvButton.textContent = mode === 'tv' ? '↩　離開電視視角' : '📺　坐下看電視';
-    windowButton.textContent = mode === 'window' ? '↩　離開窗景視角' : '🌿　看看窗景';
+    tvButton.textContent = mode === 'tv' ? '↩　退出電視視角' : '📺　坐下看電視';
+    windowButton.textContent = mode === 'window' ? '↩　退出窗景視角' : '🌿　看看窗景';
   }
   function restoreMode() {
     if (previousPose) {
@@ -147,7 +147,7 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
   function setDogView(enabled) {
     dogView = !!enabled;
     dogViewButton.setAttribute('aria-pressed', String(dogView));
-    dogViewButton.textContent = dogView ? '🐕 還原視角' : '🐕 狗狗視角';
+    dogViewButton.textContent = dogView ? '🐕 退出狗狗視角' : '🐕 狗狗視角';
   }
   function canDogView() { return active && avatarButton.getAttribute('aria-pressed') !== 'true' && !mode && !seated; }
   function canWatchTV() { const found = lastPoint && nearest(lastPoint, tvs(), f => f); return !!lastPoint && (mode === 'tv' || !!found && found.distance <= 240); }

@@ -30,7 +30,7 @@ test('keeps an empty furniture configuration as a real saved plan', () => {
 test('rejects unsafe names, duplicate ids, invalid categories, and prototype keys', () => {
   const store = createLayoutSlotStore(memoryStorage(), LAYOUT_SLOTS_KEY, categories);
   assert.throws(() => store.save(0, '<img src=x>', []), /有效名稱/);
-  assert.throws(() => store.save(0, '重複', [sample(), sample()]), /ID 無效或重複/);
+  assert.throws(() => store.save(0, '重複', [sample(), sample()]), /編號無效或重複/);
   assert.throws(() => store.save(0, '種類', [{...sample(), category:'script'}]), /種類不受支援/);
   const polluted = JSON.parse('{"id":"ok","category":"chair","name":"椅子","x":0,"y":0,"w":1,"d":1,"h":1,"constructor":{"prototype":{"polluted":true}}}');
   assert.throws(() => validateFurniture([polluted]), /屬性名稱無效/);

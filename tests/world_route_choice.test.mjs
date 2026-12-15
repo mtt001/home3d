@@ -12,8 +12,8 @@ const text=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 
 test('route controls retain source distances and a separate accessible range overlay',()=>{
   const html=text('../docs/walk3d/walk3d.html'),js=text('../docs/walk3d/walk3d.js');
-  assert.match(html,/data-r="0"[^>]*>[^<]*<small>4\.1 km<\/small>/);
-  assert.match(html,/data-r="1"[^>]*>[^<]*<small>3\.7 km<\/small>/);
+  assert.match(html,/data-r="0"[^>]*>[^<]*<small>4\.1 公里<\/small>/);
+  assert.match(html,/data-r="1"[^>]*>[^<]*<small>3\.7 公里<\/small>/);
   assert.equal(hikeDistances[1],3684);
   assert.match(html,/id="seek-track"[\s\S]*id="seek-fill"[\s\S]*id="seek-thumb"/);
   assert.match(html,/type="range" id="seek" aria-label=/);

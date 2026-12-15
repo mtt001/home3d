@@ -281,16 +281,16 @@
     <summary aria-label="網站資訊與技術文件" title="網站資訊與技術文件"><span aria-hidden="true">i</span></summary>
     <div class="card infoPanel">
       <div class="infoHead">
-        <h2>3D Home · 文件目錄</h2>
+        <h2>3D Home・文件目錄</h2>
         <button type="button" class="infoAction infoClose" aria-label="關閉網站資訊面板">收合</button>
       </div>
       <div class="infoBody">
         <div class="docSection" aria-labelledby="docSectionTitle">
-          <h3 class="sectionLabel" id="docSectionTitle">Tutorial · 教學文件</h3>
+          <h3 class="sectionLabel" id="docSectionTitle">教學文件</h3>
           <details class="docPreview">
-            <summary>Home3D 技術文件 · 操作教學與開發計畫</summary>
+            <summary>Home3D 技術文件・操作教學與開發計畫</summary>
             <div class="infoRow docDownloads">
-              <a class="infoAction" href="Home3D-技術文件.html" target="_blank" rel="noopener">另開 HTML ↗</a>
+              <a class="infoAction" href="Home3D-技術文件.html" target="_blank" rel="noopener">另開分頁 ↗</a>
               <a class="infoAction" href="Home3D-技術文件.html" download="Home3D-技術文件.html">下載 HTML</a>
               <a class="infoAction" href="Home3D-技術文件.md" download="Home3D-技術文件.md">下載 Markdown</a>
             </div>
@@ -317,9 +317,9 @@
         <nav class="infoRow" aria-label="技術文件章節捷徑">
           <button type="button" class="infoAction" id="replayQuickStart">新手引導</button>
           <a class="infoAction" href="Home3D-技術文件.html#_1">一頁看懂</a>
-          <a class="infoAction" href="Home3D-技術文件.html#11-roadmap">Roadmap</a>
-          <a class="infoAction" href="Home3D-技術文件.html#12-wish-list">Wish list</a>
-          <a class="infoAction" href="Home3D-技術文件.html#13-tech-info">Tech info</a>
+          <a class="infoAction" href="Home3D-技術文件.html#11-roadmap">開發藍圖</a>
+          <a class="infoAction" href="Home3D-技術文件.html#12-wish-list">願望清單</a>
+          <a class="infoAction" href="Home3D-技術文件.html#13-tech-info">技術資訊</a>
         </nav>
         <p id="quickStartStatus" class="quick-start-status" role="status" hidden></p>
         <div role="region" class="docSection library" aria-labelledby="libraryTitle">
@@ -490,7 +490,7 @@
       const date = new Date(build.built_at);
       if (!/^[0-9a-f]{7,40}$/i.test(sha) || !Number.isFinite(date.getTime())) throw new Error('invalid build metadata');
       const stamp = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).format(date);
-      buildVersionText = `v${sha.slice(0,7)} · ${stamp} 台北時間`;
+      buildVersionText = `v${sha.slice(0,7)}・${stamp} 台北時間`;
       document.getElementById('siteRelease').textContent = buildVersionText;
       document.getElementById('siteRelease').title = `完整 SHA：${sha}`;
       revision = '?v=' + sha.slice(0, 7);
@@ -510,11 +510,11 @@
   <button data-t="t3d" class="on">3D 模型</button>
   <button data-t="tplan">平面圖</button>
   <button data-t="tdata">面積・來源</button>
-  <a id="hikeToggle" class="scanlink hikeToggle" href="hike.html" role="button" aria-expanded="false" aria-controls="hikePanel">🥾 健行路徑</a>
+  <a id="hikeToggle" class="scanlink hikeToggle" href="hike.html" role="button" aria-expanded="false" aria-controls="hikePanel">🥾 散步路線</a>
 </nav>
 <div id="hikePanel" class="hikePanel" hidden>
-  <div class="hikeBar"><b>🥾 健行路徑・帶瑪吉、莎拉散步</b><a class="walk3dLink" href="walk3d/walk3d.html" target="_blank" rel="noopener">🐕 3D 散步 ↗</a><a href="hike.html" target="_blank" rel="noopener">另開 ↗</a><button id="hikeClose" type="button" aria-label="收合健行路徑">✕ 收合</button></div>
-  <iframe id="hikeFrame" title="健行路徑地圖" data-src="hike.html"></iframe>
+  <div class="hikeBar"><b>🥾 帶瑪吉、莎拉散步</b><a class="walk3dLink" href="walk3d/walk3d.html" target="_blank" rel="noopener">🐕 3D 散步 ↗</a><a href="hike.html" target="_blank" rel="noopener">另開分頁 ↗</a><button id="hikeClose" type="button" aria-label="收合散步路線">✕ 收合</button></div>
+  <iframe id="hikeFrame" title="散步路線地圖" data-src="hike.html"></iframe>
 </div>
 <script>
 (() => {
@@ -585,18 +585,18 @@
       <span class="shadow-control" role="group" aria-label="3D 陰影">
         <button id="shadowToggle" type="button" aria-pressed="false" title="陰影：關">陰影：關</button>
       </span>
-      <button id="daylightToggle" type="button" aria-pressed="false" title="切換晨／日／昏／夜；回到原始可恢復預設光線">光線：原始</button>
+      <button id="daylightToggle" type="button" aria-pressed="false" title="切換早上／白天／傍晚／夜晚；選「原始」可還原預設光線">光線：原始</button>
       <button id="coreToggle" type="button" aria-pressed="false">核心筒</button>
       <span class="exterior-control" role="group" aria-label="外牆顯示">
         <button id="exteriorToggle" type="button" aria-pressed="false">外牆透明</button>
         <button id="btoon" type="button" aria-pressed="false" title="開啟動畫風">🎨 動畫風</button>
       </span>
-      <label>季節 <select id="weatherSeason" aria-label="庭園季節"><option value="original">原貌</option><option value="spring">春</option><option value="summer">夏</option><option value="autumn">秋</option><option value="winter">冬</option></select></label>
+      <label>季節 <select id="weatherSeason" aria-label="庭園季節"><option value="original">原始</option><option value="spring">春</option><option value="summer">夏</option><option value="autumn">秋</option><option value="winter">冬</option></select></label>
       <label>天氣 <select id="weatherRain" aria-label="庭園天氣"><option value="sunny">晴</option><option value="rain">雨</option></select></label>
       <button id="top">俯視</button><button id="iso">鳥瞰</button><button id="bgarden">庭園</button><button id="bplanter">花台</button><button id="bsite">基地</button><button id="bvr" type="button">🥽 VR</button>
     </div>
     <div class="furn" id="furnBox">
-      <div class="frow"><button id="fUndo" class="history-button" aria-label="復原上一步" title="復原上一步">↶ 復原</button><button id="fRedo" class="history-button" aria-label="重做上一步" title="重做上一步">↷ 重做</button><button id="fReset" title="清除所有試擺，回到原始預設擺設">⟲ 回復預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button><button id="fShare">分享版面</button>
+      <div class="frow"><button id="fUndo" class="history-button" aria-label="復原上一步" title="復原上一步">↶ 復原</button><button id="fRedo" class="history-button" aria-label="重做上一步" title="重做上一步">↷ 重做</button><button id="fReset" title="清除所有試擺，還原預設配置">⟲ 還原預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button><button id="fShare">分享版面</button>
         <label class="btn">匯入<input id="fImport" type="file" accept="application/json" hidden></label><button id="fLayoutSlots" type="button">試擺方案</button></div>
       <div class="hint" style="margin:2px 0 8px">手機／iPad：拖曳家具＝移動，拖曳空白處＝旋轉，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
       <div class="frow"><b>家具</b><span class="dim">點一下選取，拖曳移動；選取後可旋轉、複製、移除。版面自動存在這台裝置。</span></div>
@@ -1760,10 +1760,10 @@ function syncNudgeReadout(f = items.find(item => item.id === selected)) {
 }
 function refresh() {
   furnList.innerHTML = items.map(f => `<li data-id="${f.id}" class="${[selected===f.id?'sel':'',furnitureLocks.isLocked(f.id)?'is-locked':''].filter(Boolean).join(' ')}">
-      <input type="checkbox" ${f.visible?'checked':''} title="放入／隱藏">
+      <input type="checkbox" ${f.visible?'checked':''} title="顯示／隱藏">
       <span class="sw" style="background:${FCOL[f.category]||'#9e9e9e'}"></span>
       <span class="nm">${f.name} <span class="dim">${Math.round(f.w)}×${Math.round(f.d)}×${Math.round(f.h)}${f.source?'':'・新增'}</span></span>
-      ${furnitureLocks.isLocked(f.id)?'<span class="dim" aria-label="已鎖定">🔒 已鎖</span>':''}<button data-a="lock" aria-pressed="${furnitureLocks.isLocked(f.id)}" title="${furnitureLocks.isLocked(f.id)?'解鎖家具':'鎖定家具'}">${furnitureLocks.isLocked(f.id)?'🔒':'🔓'}</button>
+      ${furnitureLocks.isLocked(f.id)?'<span class="dim" aria-label="已鎖定">🔒 已鎖定</span>':''}<button data-a="lock" aria-pressed="${furnitureLocks.isLocked(f.id)}" title="${furnitureLocks.isLocked(f.id)?'解鎖家具':'鎖定家具'}">${furnitureLocks.isLocked(f.id)?'🔒':'🔓'}</button>
       <button data-a="del" title="移除" ${furnitureLocks.isLocked(f.id)?'disabled':''}>🗑</button></li>`).join('') || '<li class="dim">（沒有家具，從上面的目錄加入）</li>';
   const gone = scanItems().filter(sf => !items.some(f => f.id === sf.id));
   if (gone.length) furnList.innerHTML += `<li class="dim" style="grid-column:1/-1">已移除的掃描家具（按「放回」恢復原位）：</li>` +
@@ -1909,7 +1909,7 @@ function renderLayoutSlots() {
 document.getElementById('fLayoutSlots').addEventListener('click', () => {
   overwriteSlot = null; layoutSlotsStatus.textContent = ''; layoutSlotsName.value = '';
   try { layoutSlots = layoutSlotStore.read(); renderLayoutSlots(); layoutSlotsDialog.showModal(); document.getElementById('layoutSlotsClose').focus({preventScroll:true}); }
-  catch (error) { toast(`讀取試擺方案失敗：${error.message || '本機儲存無法使用'}`); }
+  catch (error) { toast(`載入試擺方案失敗：${error.message || '本機儲存無法使用'}`); }
 });
 document.getElementById('layoutSlotsClose').addEventListener('click', () => layoutSlotsDialog.close());
 layoutSlotsDialog.addEventListener('cancel', () => { overwriteSlot = null; });
@@ -1940,8 +1940,8 @@ layoutSlotsList.addEventListener('click', event => {
   } catch (error) { layoutSlotsStatus.textContent = `操作失敗：${error.message || '本機儲存無法使用'}`; }
 });
 // no confirm(): some browsers / in-app panes block dialogs, which silently cancelled the reset. 「復原上一步」 undoes it.
-document.getElementById('fReset').onclick = () => applyWholeLayout(scanItems(), '已回復預設擺設（按「↶ 復原上一步」可反悔）');
-document.getElementById('fClear').onclick = () => applyWholeLayout([], '已移除全部家具（按「↶ 復原上一步」或「回復預設」找回）');
+document.getElementById('fReset').onclick = () => applyWholeLayout(scanItems(), '已還原預設配置（按「↶ 復原上一步」可反悔）');
+document.getElementById('fClear').onclick = () => applyWholeLayout([], '已移除全部家具（按「↶ 復原上一步」或「還原預設」找回）');
 document.getElementById('fExport').onclick = () => {
   const blob = new Blob([JSON.stringify({version:M.version, furniture:items}, null, 1)], {type:'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `home3d-furniture-${M.version}.json`; a.click();

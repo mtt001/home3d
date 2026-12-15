@@ -81,9 +81,9 @@ export function mapProjection(points,width,height,pad=14){
 export function mountTrailMap(world,{sharedRoutes=[]}={}){
   const old=document.getElementById('mini'),panel=document.createElement('section');
   panel.id='mini';
-  panel.setAttribute('aria-label','步道小地圖');
+  panel.setAttribute('aria-label','路線小地圖');
   panel.style.cssText='position:absolute;top:auto;bottom:calc(32px + env(safe-area-inset-bottom));right:calc(10px + env(safe-area-inset-right));width:min(240px,calc(100vw - 20px));height:auto;max-height:calc(100dvh - 48px);overflow:auto;pointer-events:auto;z-index:5;background:#f8faf5;color:#153d36;border-radius:12px;box-shadow:0 2px 10px #0004;font:13px -apple-system,"PingFang TC",sans-serif;';
-  panel.innerHTML='<button type="button" aria-expanded="true" style="width:100%;min-height:44px;border:0;background:#e0eee7;color:#153d36;font:inherit;font-weight:600;touch-action:manipulation">步道地圖 ▾</button><div><div data-legend style="padding:5px 9px;font-weight:600"></div><canvas aria-label="北向上步道路線與行進方向" width="480" height="336" style="display:block;width:100%;height:auto"></canvas><canvas aria-label="路線海拔剖面" width="480" height="112" style="display:block;width:100%;height:auto"></canvas><div data-elevation style="padding:3px 9px;font-variant-numeric:tabular-nums"></div><div style="padding:3px 9px 7px;font-size:10px;line-height:1.4"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> · <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS DEM</a></div></div>';
+  panel.innerHTML='<button type="button" aria-expanded="true" style="width:100%;min-height:44px;border:0;background:#e0eee7;color:#153d36;font:inherit;font-weight:600;touch-action:manipulation">路線地圖 ▾</button><div><div data-legend style="padding:5px 9px;font-weight:600"></div><canvas aria-label="北向上步道路線與行進方向" width="480" height="336" style="display:block;width:100%;height:auto"></canvas><canvas aria-label="路線海拔剖面" width="480" height="112" style="display:block;width:100%;height:auto"></canvas><div data-elevation style="padding:3px 9px;font-variant-numeric:tabular-nums"></div><div style="padding:3px 9px 7px;font-size:10px;line-height:1.4"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> · <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS DEM</a></div></div>';
   old.replaceWith(panel);
   const button=panel.querySelector('button'),body=panel.querySelector('div');
   const [map,profile]=panel.querySelectorAll('canvas');
@@ -93,7 +93,7 @@ export function mountTrailMap(world,{sharedRoutes=[]}={}){
   const bg=base.getContext('2d');
   function toggle(open){
     body.hidden=!open;button.setAttribute('aria-expanded',String(open));
-    button.textContent=open?'步道地圖 ▾':'步道地圖 ▸';
+    button.textContent=open?'路線地圖 ▾':'路線地圖 ▸';
   }
   // The controls can grow in core mode. Reserve their measured space whenever
   // their horizontal bounds intersect the map. Dock in the controls if the
@@ -146,7 +146,7 @@ export function mountTrailMap(world,{sharedRoutes=[]}={}){
     legend.textContent='';
     for(const k of visible){
       const item=document.createElement('div'),r=world.routes[k];
-      item.textContent=(k===i?'● ':'○ ')+r.name+(k===i?' · 已選':'');
+      item.textContent=(k===i?'● ':'○ ')+r.name.replace(/^路徑/,'路線')+(k===i?'・已選':'');
       item.style.color=r.color;legend.append(item);
     }
     legend.style.color='#153d36';
@@ -198,7 +198,7 @@ export function mountTrailMap(world,{sharedRoutes=[]}={}){
     pg.beginPath();heights.forEach((h,j)=>j?pg.lineTo(px(h.distance),py(h.elevation)):pg.moveTo(px(h.distance),py(h.elevation)));
     pg.strokeStyle='#48775b';pg.lineWidth=3;pg.stroke();
     pg.beginPath();pg.moveTo(px(distance),8);pg.lineTo(px(distance),104);pg.strokeStyle='#164b42';pg.lineWidth=4;pg.stroke();
-    panel.querySelector('[data-elevation]').textContent='海拔 '+Math.round(elevation)+' m · 剖面 '+Math.round(lo)+'–'+Math.round(hi)+' m';
+    panel.querySelector('[data-elevation]').textContent='海拔 '+Math.round(elevation)+' 公尺・剖面 '+Math.round(lo)+'–'+Math.round(hi)+' 公尺';
   }
   button.addEventListener('click',()=>{if(!body.hidden){lastKey='';update(latest);}});
   const listener=e=>{eventSeen=true;update(e.detail);};

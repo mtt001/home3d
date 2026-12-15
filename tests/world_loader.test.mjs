@@ -79,5 +79,5 @@ test('rejects missing validators, encoded ranges and malformed range headers',as
 });
 
 test('reports a friendly error if the full retry also fails',async()=>{
-  await assert.rejects(loadWorld('world.json',async()=>{throw Error('offline');}),/無法載入步行地圖資料/);
+  await assert.rejects(loadWorld('world.json',async()=>{throw Error('offline');}),/無法載入散步地圖資料/);
 });

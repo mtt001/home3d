@@ -133,7 +133,7 @@ async function start(){
   bollard.position.set(-95,b.grade+36,-910);scene.add(bollard);
   const cap=new T.Mesh(new T.CylinderGeometry(8,8,8,10),mat(sill));
   cap.position.set(-95,b.grade+66,-910);scene.add(cap);
-  sign('西側出口 · 358巷',-88,b.grade+205,-1325,Math.PI/2,140,38);
+  sign('西側出口・358巷',-88,b.grade+205,-1325,Math.PI/2,140,38);
   sign('4C 大樓入口',-102,b.grade+205,-1325,-Math.PI/2,140,38);
   const guard=meshBox(440,90,8,metal);guard.position.set(1125,b.grade+45,-1330);
   sign('大樓出入口',1100,-760,-337,Math.PI,130,40);
@@ -244,7 +244,7 @@ async function start(){
     const key=items.map(a=>a[0]+':'+!!a[2]).join('|');
     if(key===actionKey)return;
     actionKey=key;actions.replaceChildren();actions.hidden=!items.length;
-    for(const [label,fn,disabled] of items){const btn=document.createElement('button');btn.textContent=label;if(label==='帶狗散步')btn.id='worldHike';btn.disabled=!!disabled;btn.onclick=fn;actions.append(btn);}
+    for(const [label,fn,disabled] of items){const btn=document.createElement('button');btn.textContent=label;if(label==='散步')btn.id='worldHike';btn.disabled=!!disabled;btn.onclick=fn;actions.append(btn);}
   }
   const inCab=q=>q.x>l.x0+13&&q.x<l.x1-13&&q.z>l.doorZ0+13&&q.z<l.doorZ1-13;
   const near=(x,z,r)=>Math.hypot(p.x-x,p.z-z)<r;
@@ -295,7 +295,7 @@ async function start(){
     const floorIndex=c.floorHeights.findIndex(h=>Math.abs(h-p.y)<35);
     const atStreet=p.x< -180&&Math.abs(p.z-c.outdoor.gateZ)<160&&p.y<b.grade+30;
     const inLobby=p.x<945||p.z<-50;
-    $('floor').textContent=atStreet?'街道 · 大樓外':floorIndex>=0?(floorIndex+1)+'F · '+(floorIndex===3?'4C 門廳':floorIndex===0?'入口大廳':'梯間'):'樓梯 / 電梯';
+    $('floor').textContent=atStreet?'街道・大樓外':floorIndex>=0?(floorIndex+1)+'F・'+(floorIndex===3?'4C 門廳':floorIndex===0?'入口大廳':'梯廳'):'電梯・樓梯';
     $('status').textContent=state.moving?'電梯行進中':streetLink.nearGate(p)?'繼續向西走可進入散步路線':atStreet?'街道步行區':inLobby?'往街道入口': '沿走廊前往電梯或樓梯';
     const items=[];
     if(Math.abs(p.y)<35&&near(c.entry4C.x,602,95))items.push(['返回 4C 室內',returnHome]);
@@ -311,7 +311,7 @@ async function start(){
       items.push([gateTarget?'關大門':'開大門',()=>{gateTarget=!gateTarget;}]);
     }
     if(atStreet){
-      items.push(['帶狗散步',walkStreet]);
+      items.push(['散步',walkStreet]);
       items.push(['散步路線地圖',()=>{routeTo('./hike.html');}]);
     }
     setActions(items);

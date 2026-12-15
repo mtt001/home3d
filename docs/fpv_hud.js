@@ -24,7 +24,7 @@ export function quickPresentation(host, doc = document) {
     posture:{ label:posture.includes('站起') ? '站起' : '蹲下', pressed:posture.includes('站起') },
     avatar:{ label:avatar ? '第一人稱' : '第三人稱', pressed:avatar },
     footstep:{ label:footstep ? '腳步聲開' : '腳步聲關', pressed:footstep },
-    dog:{ label:dog ? '還原視角' : '狗狗視角', pressed:dog },
+    dog:{ label:dog ? '退出狗狗視角' : '狗狗視角', pressed:dog },
     toon:{ label:toon ? '動畫風開' : '動畫風關', pressed:toon },
     exit:{ label:'退出' }, tv:{ label:'坐下看電視' }
   };
@@ -83,7 +83,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     @media(any-pointer:coarse){.fpv-hud .reticle{width:12px;height:12px;border-color:#ff9a59}.fpv-hud .reticle:before{left:5px;top:-7px;height:24px;background:#ff9a59}.fpv-hud .reticle:after{left:-7px;top:5px;width:24px;background:#ff9a59}.fpv-mini-map:not(.collapsed){width:clamp(112px,22vw,190px);aspect-ratio:1;overflow:hidden;border:1px solid #f0b17e99;border-radius:50%;background:rgba(113,62,38,.48);backdrop-filter:blur(7px)}.fpv-mini-map .map-card{height:100%;border:0;border-radius:50%;background:transparent;box-shadow:none}.fpv-mini-map .head{height:22px;padding:0 7px;gap:3px}.fpv-mini-map .title{font-size:9px}.fpv-mini-map .live,.fpv-mini-map .sub,.fpv-mini-map .legend{display:none}.fpv-mini-map button{width:24px;height:22px;border:0;background:transparent;font-size:11px}.fpv-mini-map .map-body{height:calc(100% - 22px);overflow:hidden}.fpv-mini-map svg{height:100%;padding:1px 9px 9px}.fpv-mini-map.collapsed{width:42px;height:42px;border-radius:50%;background:var(--hud)}}
     @media(max-height:430px) and (orientation:landscape) and (any-pointer:coarse){.fpv-mini-map:not(.collapsed){width:clamp(92px,18vh,142px)}}
     @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){.fpv-mini-map:not(.collapsed){width:clamp(76px,21vw,96px)}}
-  </style><div class="status" role="status">第一人稱　·　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div>`);
+  </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div>`);
   const status = root.querySelector('.status');
   const target = root.querySelector('.target');
   let active = false, timer = 0;
@@ -183,7 +183,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
   }
   function update({height = 160, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = ''} = {}) {
     syncQuick();
-    status.textContent = arrived ? `抵達 ${arrived}` : `${roomName || '室內'} · ${crouched ? '蹲下' : Math.round(height) + 'cm'} · ${walking || navigating ? '移動' : '待命'}`;
+    status.textContent = arrived ? `抵達 ${arrived}` : `${roomName || '室內'}・${crouched ? '蹲下' : Math.round(height) + 'cm'}・${walking || navigating ? '移動' : '待命'}`;
     if (navigating || arrived) holdAwake();
     target.textContent = targetName;
     target.hidden = !targetName;

@@ -362,7 +362,7 @@ grad.addColorStop(0,'#10201688');grad.addColorStop(1,'#10201600');
 shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
-const buttons=document.querySelectorAll('[data-r]'),modes=['跟隨','第一人稱','瑪吉視角','空拍','莎拉視角'];
+const buttons=document.querySelectorAll('[data-r]'),modes=['跟隨','第一人稱','瑪吉視角','遠景','莎拉視角'];
 let R=0,done=0,next=0,playing=false,pause=0,phase=0,speed=2,mode=0,snap=true;
 let manual=false,followRadius=6.3,travelSign=1,coreYaw=null;
 const held=new Map();
@@ -613,14 +613,14 @@ function loop(){
   }
   const stop=rt.stops[next];
   const peakNote=core&&outdoor.nearSummit(rt.stops,done)?
-    '\n山頂標高 '+outdoor.summit.elevation.toFixed(1)+' m（地形模型約 '+
-    ground(...outdoor.project(outdoor.summit.lat,outdoor.summit.lon,W.origin)).toFixed(1)+' m）':'';
+    '\n山頂標高 '+outdoor.summit.elevation.toFixed(1)+' 公尺（地形模型約 '+
+    ground(...outdoor.project(outdoor.summit.lat,outdoor.summit.lon,W.origin)).toFixed(1)+' 公尺）':'';
   // Show the hike source's published distance in core mode. Movement and
   // chunking use the sidewalk-adjusted polyline length.
   const displayTotal=core?outdoor.hikeDistances[R]:rt.len;
   const displayDone=core?done/rt.len*displayTotal:done;
-  const text=rt.rt.name+'　'+(displayDone/1000).toFixed(2)+' / '+(displayTotal/1000).toFixed(2)+' km　海拔 '+Math.round(p.y)+' m\n'+
-    (done>=rt.len?'已回到家':(pause?'停下聞聞 · ':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' m')+peakNote;
+  const text=rt.rt.name.replace(/^路徑/,'路線')+'　'+(displayDone/1000).toFixed(2)+' / '+(displayTotal/1000).toFixed(2)+' 公里　海拔 '+Math.round(p.y)+' 公尺\n'+
+    (done>=rt.len?'已回家':(pause?'停下聞聞・':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' 公尺')+peakNote;
   if($('info').textContent!==text)$('info').textContent=text;
   const playText=playing?'Ⅱ 暫停':done>=rt.len?'再走一次':'▶ 出發';
   if($('play').textContent!==playText)$('play').textContent=playText;
@@ -628,7 +628,7 @@ function loop(){
     const link=$('outdoor-return'),complete=done>=rt.len;
     if(link.classList.contains('complete')!==complete){
       link.classList.toggle('complete',complete);
-      link.textContent=complete?'完成散步 · 返回大樓':'返回大樓';
+      link.textContent=complete?'完成散步・返回大樓':'返回大樓';
     }
   }
   const seekValue=seekPosition(done,rt.len);
@@ -647,10 +647,10 @@ function loop(){
   r.render(scene,cam);
   frames++;maxCalls=Math.max(maxCalls,r.info.render.calls);
   const now=performance.now();
-  if(!stats.hidden&&!stats.textContent)stats.textContent=r.info.render.calls+' calls';
+  if(!stats.hidden&&!stats.textContent)stats.textContent=r.info.render.calls+' 次繪製';
   if(now-last>=1000){
     fps=Math.round(frames*1000/(now-last));last=now;frames=0;
-    if(!stats.hidden)stats.textContent=r.info.render.calls+' calls · peak '+maxCalls+' · '+fps+' fps';
+    if(!stats.hidden)stats.textContent=r.info.render.calls+' 次繪製・峰值 '+maxCalls+'・'+fps+' 幀／秒';
   }
   requestAnimationFrame(loop);
 }
