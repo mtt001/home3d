@@ -2,6 +2,87 @@ import {buildRoadGeometry,emitBeam} from '../../walk3d/road-geometry.js';
 import {disposeGeometry} from '../world.js';
 import {pavementLayer} from './pavement.js';
 
+// Subtract a triangle in the horizontal plane, interpolating height on each
+// edge. The remaining convex pieces retain the original terrain surface.
+const cross=(a,b,p)=>(b[0]-a[0])*(p[2]-a[2])-(b[2]-a[2])*(p[0]-a[0]);
+const area=p=>Math.abs(p.reduce((v,a,i)=>{const b=p[(i+1)%p.length];return v+a[0]*b[2]-b[0]*a[2];},0))/2;
+function subtract(poly,cut){
+  const sign=Math.sign(cross(cut[0],cut[1],cut[2]));
+  if(!sign)return [poly];
+  let inside=poly;const out=[];
+  for(let i=0;i<3&&inside.length>=3;i++){
+    const a=cut[i],b=cut[(i+1)%3],yes=[],no=[];
+    for(let j=0;j<inside.length;j++){
+      const p=inside[j],q=inside[(j+1)%inside.length];
+      const d=sign*cross(a,b,p),e=sign*cross(a,b,q);
+      (d>=0?yes:no).push(p);
+      if((d>=0)!==(e>=0)){
+        const t=d/(d-e),v=p.map((x,k)=>x+(q[k]-x)*t);
+        yes.push(v);no.push(v);
+      }
+    }
+    if(no.length>=3&&area(no)>1e-8)out.push(no);
+    inside=yes;
+  }
+  return out;
+}
+
+// Resolve nearby asphalt and corner discs together before spatial batching.
+// Bridges and steps retain their original geometry and elevations.
+export function prepareHomeRoads(roads,ground,anchor){
+  const parts=[];const far=[];
+  const near=(a,b)=>Math.hypot((a[0]+b[0])/2-anchor[0],(a[1]+b[1])/2-anchor[1])<140;
+  for(const rd of roads){
+    let part=null,other=null;
+    for(let i=1;i<rd.p.length;i++){
+      const a=rd.p[i-1],b=rd.p[i];
+      const local=near(a,b)&&!rd.br&&rd.k!=='steps'&&!['錦帶橋','九曲橋'].includes(rd.n);
+      if(local){
+        if(!part){part={...rd,p:[a]};parts.push(part);}part.p.push(b);other=null;
+      }else{
+        if(!other){other={...rd,p:[a]};far.push(other);}other.p.push(b);part=null;
+      }
+    }
+  }
+  const cells=new Map(),tiles=new Map(),cell=5;
+  function keys(poly){
+    const xs=poly.map(p=>p[0]),zs=poly.map(p=>p[2]),out=[];
+    for(let x=Math.floor(Math.min(...xs)/cell);x<=Math.floor(Math.max(...xs)/cell);x++)
+      for(let z=Math.floor(Math.min(...zs)/cell);z<=Math.floor(Math.max(...zs)/cell);z++)out.push(x+','+z);
+    return out;
+  }
+  function emit(poly,color){
+    for(let i=1;i<poly.length-1;i++){
+      const tri=[poly[0],poly[i],poly[i+1]];
+      if(area(tri)<1e-8)continue;
+      const x=tri.reduce((n,p)=>n+p[0],0)/3,z=tri.reduce((n,p)=>n+p[2],0)/3;
+      const key=Math.floor(x/250)+','+Math.floor(z/250);
+      if(!tiles.has(key))tiles.set(key,[]);
+      tiles.get(key).push([tri,color]);
+    }
+  }
+  function triangle(a,b,c,color){
+    const tri=[a,b,c];
+    // Road markings sit above the pavement and do not occlude asphalt.
+    if(color===0xffdb80){emit(tri,color);return;}
+    if(area(tri)<1e-8)return;
+    const ks=keys(tri),candidates=new Set();
+    for(const key of ks)for(const cut of cells.get(key)??[])candidates.add(cut);
+    let pieces=[tri];
+    for(const cut of candidates){
+      pieces=pieces.flatMap(p=>subtract(p,cut));
+      if(!pieces.length)break;
+    }
+    for(const piece of pieces)emit(piece,color);
+    for(const key of ks){if(!cells.has(key))cells.set(key,[]);cells.get(key).push(tri);}
+  }
+  const batch={tri:triangle,quad(a,b,c,d,col){triangle(a,b,c,col);triangle(a,c,d,col);}};
+  for(const rd of parts.sort((a,b)=>b.w-a.w))
+    buildRoadGeometry({roads:[rd]},{streets:batch,paths:batch,surfaces:[],ground,
+      beam:(a,b,w,h,c)=>emitBeam(batch,a,b,w,h,c)});
+  return {far,tiles};
+}
+
 // Partition contiguous road segments into spatial batches before generating meshes.
 function roadTiles(roads){
   const tiles=new Map(), size=250;
@@ -29,7 +110,17 @@ export function roadsLayer(){
   const pavement=pavementLayer();
   function regions(context){
     if(tiles)return tiles;
-    const map=new Map(roadTiles(context.data.roads).map(t=>[t.key,t]));
+    const local=prepareHomeRoads(context.data.roads,context.ground,context.transform.anchor);
+    const map=new Map(roadTiles(local.far).map(t=>[t.key,t]));
+    for(const [key,triangles] of local.tiles){
+      let tile=map.get(key);
+      if(!tile){tile={key,roads:[],bounds:[Infinity,Infinity,-Infinity,-Infinity]};map.set(key,tile);}
+      tile.triangles=triangles;
+      for(const [tri] of triangles)for(const [x,,z] of tri){
+        tile.bounds[0]=Math.min(tile.bounds[0],x);tile.bounds[1]=Math.min(tile.bounds[1],z);
+        tile.bounds[2]=Math.max(tile.bounds[2],x);tile.bounds[3]=Math.max(tile.bounds[3],z);
+      }
+    }
     for(const walk of pavement.region(context)){
       let tile=map.get(walk.key);
       if(!tile){tile={key:walk.key,roads:[],bounds:[...walk.bounds]};map.set(walk.key,tile);}
@@ -52,6 +143,7 @@ export function roadsLayer(){
         tri(a,b,c,col){for(const p of [a,b,c])vertex(p,col);},
         quad(a,b,c,d,col){for(const p of [a,b,c,a,c,d])vertex(p,col);}
       };
+      for(const [tri,col] of tile.triangles??[])batch.tri(...tri,col);
       buildRoadGeometry({roads:tile.roads},{streets:batch,paths:batch,surfaces:[],ground,
         beam:(a,b,w,h,c)=>emitBeam(batch,a,b,w,h,c)});
       const walk=tile.pavement?pavement.build(context,tile.pavement):null;
