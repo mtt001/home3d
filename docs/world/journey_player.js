@@ -158,7 +158,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     ring.rotation.x=-Math.PI/2;ring.renderOrder=100;markers.add(ring);return [ring,height];
   });
   markers.visible=false;
-  const map=createJourneyMap({model,cx,cy});
+  const map=createJourneyMap({model,cx,cy,onSeek:point=>{
+    const time=journey?.outdoorTime(point);
+    if(time===null||time===undefined)return;
+    journey.seek(time);seekView=true;
+    slider.value=String(1000*time/journey.total);
+  }});
   const stage=document.getElementById('stage');
   let stageHome=null;
   const timeOfDay=hud.querySelector('[aria-label="時間"]');
