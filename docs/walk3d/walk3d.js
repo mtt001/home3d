@@ -6,13 +6,15 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as outdoor from './outdoor.js';
 import {loadWorld} from './outdoor-world-loader.js';
+import {createSummitGrid} from './summit_grid.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWalkAvatar} from './owner_avatar.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
 import {createWalkSpace,placeWalkDog,repairWalkPath} from './dog_walk.js';
 
 const params=new URLSearchParams(location.search),core=params.get('from')==='core';
-const W=await loadWorld();
+const sourceWorld=await loadWorld();
+const W={...sourceWorld,grid:createSummitGrid(sourceWorld)};
 const $=id=>document.getElementById(id), V=T.Vector3, clamp=T.MathUtils.clamp;
 const r=new T.WebGLRenderer({antialias:true});
 r.setPixelRatio(Math.min(devicePixelRatio,1.5));
@@ -749,7 +751,9 @@ function loop(){
     }
   }
   const stop=rt.stops[next];
-  const peakNote=core&&outdoor.nearSummit(rt.stops,done)?'\n山頂標高 141.9 m（地形模型約 '+Math.round(p.y)+' m）':'';
+  const peakNote=core&&outdoor.nearSummit(rt.stops,done)?
+    '\n山頂標高 '+outdoor.summit.elevation.toFixed(1)+' m（地形模型約 '+
+    ground(...outdoor.project(outdoor.summit.lat,outdoor.summit.lon,W.origin)).toFixed(1)+' m）':'';
   // Show the hike source's published distance in core mode. Movement and
   // chunking use the sidewalk-adjusted polyline length.
   const displayTotal=core?outdoor.hikeDistances[R]:rt.len;
