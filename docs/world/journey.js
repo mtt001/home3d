@@ -1,6 +1,6 @@
 // Journey positions use plan centimetres indoors and world metres outdoors.
 // The adapter converts both to the home scene before actors are positioned.
-import {CORE,CORE_WAYPOINTS as W,coreFlights} from '../building_core.js';
+import {CORE,CORE_WAYPOINTS as W,stairRoute} from '../building_core.js';
 import {groundCoreRoute} from './journey_core_route.js';
 import {routeSlice,shortestRouteEnd,nearestRoutePoint} from './journey_return.js';
 import {sniffStops,sniffApproach} from './journey_behavior.js';
@@ -16,18 +16,12 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     segments.push({type,points,lengths,length,duration:duration??Math.max(.3,length/135)});
   }
   const P=(x,y,z)=>[x,y,z], door=P(953,0,602), bottom=W.lift1F, gate=W.frontGate;
-  const gateVector=[gate[0]-W.guardroom[0],0,gate[2]-W.guardroom[2]];
-  const gateNorm=Math.hypot(gateVector[0],gateVector[2])||1;
-  const exit=gate.map((v,i)=>v+gateVector[i]/gateNorm*160);
+  const exit=[gate[0]-160,gate[1],gate[2]];
   function stairs(reverse=false){
-    const pts=[[...W.stair1F]];
-    for(let f=0;f<3;f++){
-      const [a,b]=coreFlights(f);
-      pts.push(P(a.xStart,a.y,(a.z0+a.z1)/2),P(a.xEnd,b.y,(a.z0+a.z1)/2),
-        P(CORE.stair.turnX+(CORE.stair.x1-CORE.stair.turnX)/2,b.y,(a.z0+a.z1)/2),P(CORE.stair.turnX+(CORE.stair.x1-CORE.stair.turnX)/2,b.y,(b.z0+b.z1)/2),
-        P(b.xStart,b.y,(b.z0+b.z1)/2),P(b.xEnd,CORE.floorHeights[f+1],(b.z0+b.z1)/2),
-        P(990,CORE.floorHeights[f+1],(b.z0+b.z1)/2),P(990,CORE.floorHeights[f+1],143.5),
-        f===2?[...W.stair4F]:P(1000,CORE.floorHeights[f+1],CORE.stair.endZ));
+    const pts=[];
+    for(let f=0;f<CORE.floorHeights.length-1;f++){
+      const flight=stairRoute(f);
+      pts.push(...(f?flight.slice(1):flight));
     }
     path('stairs',reverse?pts.reverse():pts);
   }
@@ -55,9 +49,12 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     path('indoor-walk',[clearEntry,outside,W.stair4F]);
     stairs(true);
   }
-  const coreRoute=groundCoreRoute(access),court=[...coreRoute].reverse();
-  path('indoor-walk',court.slice(0,3));
-  path('courtyard',court.slice(2,5));path('management',court.slice(4));path('gate',[gate,gate],2);path('indoor-walk',[gate,exit]);
+  const court=groundCoreRoute(access).reverse();
+  const entryIndex=court.findIndex(p=>p[2]===CORE.entrance.north&&p[0]===(CORE.entrance.doorX0+CORE.entrance.doorX1)/2);
+  const guardIndex=court.findIndex(p=>p[0]===W.courtyard[0]&&p[2]===W.courtyard[2]);
+  path('indoor-walk',court.slice(0,entryIndex+1));
+  path('courtyard',court.slice(entryIndex,guardIndex+1));path('management',court.slice(guardIndex));
+  path('gate',[gate,gate],2);path('indoor-walk',[gate,exit]);
   const outdoor=route.path3d
     ?route.path3d.map(([x,y,z])=>toScene(x,y,z))
     :route.p.map(([x,z])=>toScene(x,ground(x,z),z));
@@ -76,9 +73,10 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     0,...route.path3d.map(([x,y,z])=>y-ground(x,z)),0
   ];
   path('gate',[exit,gate],2);
-  path('management',court.slice(4).reverse());path('courtyard',court.slice(2,5).reverse());
-  path('indoor-walk',[...court.slice(0,3)].reverse(),2);
-  if(access==='lift')path('indoor-walk',[W.lift1F,W.stair1F]);
+  path('management',court.slice(guardIndex).reverse());path('courtyard',court.slice(entryIndex,guardIndex+1).reverse());
+  const returnInside=groundCoreRoute('stairs').slice(0).reverse();
+  const returnEntry=returnInside.findIndex(p=>p[2]===CORE.entrance.north&&p[0]===(CORE.entrance.doorX0+CORE.entrance.doorX1)/2);
+  path('indoor-walk',returnInside.slice(0,returnEntry+1).reverse(),2);
   stairs();
   path('indoor-walk',[W.stair4F,outside]);
   path('entry-open',[outside,outside],.8);
