@@ -124,3 +124,15 @@ test('route 1 real street, tree and park props near home are avoided',()=>{
   console.log('  real props near route 1:',near.length,'hops',r.hops,'of',r.frames,'ms/frame',r.msPerFrame.toFixed(4));
   assert.ok(r.msPerFrame<1,'cost '+r.msPerFrame);
 });
+test('a hedge wall across the path eases the owner to one side without a jump',()=>{
+  // Posts every 0.35 m along x=10..14 at z=0.3: the walking line z=0 runs straight into the wall.
+  const posts=[];for(let x=10;x<=14;x+=.35)posts.push({x,z:.3,r:.35,kind:'lane_hedge'});
+  const avoid=createJourneyAvoid(posts);
+  const step=.0225;let prev=null,worst=0;
+  for(let x=0;x<24;x+=step){
+    const r=avoid.step({dt:1/60,owner:[x,0],dir:[1,0],dogs:[[x-.85,-.75],[x-.85,.75]]});
+    if(prev)worst=Math.max(worst,Math.hypot(r.owner[0]-prev[0],r.owner[1]-prev[1]));
+    prev=r.owner;
+  }
+  assert.ok(worst<=3*step+1e-3,'max step '+worst);
+});

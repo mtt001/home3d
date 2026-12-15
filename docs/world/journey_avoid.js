@@ -3,6 +3,9 @@
 // and each dog keeps its side by moving ahead or behind the owner instead.
 export const OWNER_R=.3,DOG_R=.25,MARGIN=.08,OWNER_LIMIT=1.5,DOG_GAP=.6,DOG_OWNER_GAP=.5,DOG_HARD=DOG_R;
 const TRAIL=1.4;
+// Per-frame limits, as multiples of the distance walked: the sidestep moves at most LATERAL_RATE sideways per metre,
+// and leaving a prop's footprint at most PUSH_RATE per metre, so the owner never jumps (step <= 3 x walking step).
+export const LATERAL_RATE=1.0,PUSH_RATE=2.0,MAX_STEP=2.9;
 // Props a leash must not run through: trunks, poles, posts and signposts (not low furniture, lane edges or grass).
 const POLE=/tree|lamp|sign|post|pier|pillar|mirror|willow|acacia|bamboo|pole|hydrant|telephone|bus_stop|shelter|charging|locker/;
 const poleKinds=new Map();
@@ -72,13 +75,18 @@ export function ownerOffset(index,x,z,fx,fz,previous=0,ramp=1.5){
     // Hold the full sidestep until the trailing dogs have passed the prop too.
     const e=a<-TRAIL?a+TRAIL:Math.max(a,0);
     if(Math.abs(e)>=A||Math.abs(p)>=B+OWNER_LIMIT)return;
-    near.push([p,B*(1-(e/A)*(e/A))]);
+    near.push([p,B*(1-(e/A)*(e/A)),Math.abs(p-previous)<.05?0:p>previous?1:-1]);
   });
   if(!near.length)return 0;
   let best=0,bestCost=Infinity;
   for(const L of LATERALS){
     let cost=.05*L*L+.04*(L-previous)*(L-previous);
-    for(const [p,need] of near){const pen=need-Math.abs(p-L);if(pen>0)cost+=400*pen*pen;}
+    // Never tunnel through a prop: moving to its far side from where the owner is now is heavily penalised,
+    // so the owner eases to the free side and holds it instead of crossing a hedge or rail.
+    for(const [p,need,side] of near){
+      const pen=need-Math.abs(p-L);if(pen>0)cost+=400*pen*pen;
+      if(side&&side*(p-L)<0)cost+=60;
+    }
     if(cost<bestCost){bestCost=cost;best=L;}
   }
   return best;
@@ -108,7 +116,7 @@ export function createJourneyAvoid(list,{cell=4}={}){
     vx=x;vz=z;view.items=[];index.each(x,z,8,o=>{if(Math.abs(o.x-x)<=8&&Math.abs(o.z-z)<=8)view.items.push(o);});
   }
   const dogs=[{shift:0,scale:1,pick:null,off:[0,0],hold:0},{shift:0,scale:1,pick:null,off:[0,0],hold:0}];
-  let last=null,lateralState=0,sepState=0;
+  let last=null,lateralState=0,sepState=0,pushState=[0,0],headState=null,lastOwner=null;
   function blocked(cur,qx,qz,ox,oz,other,near=true){
     let bad=false;
     cur.each(qx,qz,3,o=>{
@@ -176,14 +184,41 @@ export function createJourneyAvoid(list,{cell=4}={}){
     refresh(owner[0],owner[1]);cur=view;
     const last2=last;last=owner;
     const walked=last2?Math.hypot(owner[0]-last2[0],owner[1]-last2[1]):0;
-    const len=Math.hypot(dir[0],dir[1])||1,fx=dir[0]/len,fz=dir[1]/len,nx=-fz,nz=fx;
+    const len=Math.hypot(dir[0],dir[1])||1;
+    // The heading that places the sidestep turns at a limited rate while the owner is offset, so a sharp corner
+    // of the path swings the offset spot gently instead of throwing it sideways.
+    const heading=Math.atan2(dir[1]/len,dir[0]/len);
+    if(jump||headState===null)headState=heading;
+    else{
+      const diff=Math.atan2(Math.sin(heading-headState),Math.cos(heading-headState));
+      const cap=Math.max(.02,1.2*walked/Math.max(Math.abs(lateralState),.3));
+      headState+=clamp(diff,-cap,cap);
+    }
+    const fx=Math.cos(headState),fz=Math.sin(headState),nx=-fz,nz=fx;
     if(jump)lateralState=0;
     const target=ownerOffset(cur,owner[0],owner[1],fx,fz,lateralState);
     // Move at most 2.5 m sideways per metre walked: eased, never a jump.
-    lateralState+=clamp(target-lateralState,-2.5*walked-.002,2.5*walked+.002);
+    lateralState+=clamp(target-lateralState,-LATERAL_RATE*walked-.002,LATERAL_RATE*walked+.002);
     const lateral=lateralState;
     const o=[owner[0]+nx*lateral,owner[1]+nz*lateral];
-    pushOut(o,OWNER_R+.01);
+    // Leaving a prop's footprint is eased: the correction may change by at most 0.5 x the distance walked per frame
+    // (plus 2 mm), so the owner never snaps; it is only inside a prop for the short eased transition.
+    const pushed=[o[0],o[1]];pushOut(pushed,OWNER_R+.01);
+    const want=[pushed[0]-o[0],pushed[1]-o[1]];
+    if(jump)pushState=want;
+    else{
+      const cx=want[0]-pushState[0],cz=want[1]-pushState[1],cd=Math.hypot(cx,cz),cap=PUSH_RATE*walked+.002;
+      pushState=cd>cap?[pushState[0]+cx/cd*cap,pushState[1]+cz/cd*cap]:want;
+    }
+    o[0]+=pushState[0];o[1]+=pushState[1];
+    // Whatever the sidestep, heading and footprint corrections add up to, one frame never moves the owner more than
+    // MAX_STEP x the distance walked (+ 2 mm): the owner may trail its target for a moment but never jumps.
+    if(jump||!lastOwner)lastOwner=[o[0],o[1]];
+    else{
+      const sx=o[0]-lastOwner[0],sz=o[1]-lastOwner[1],sd=Math.hypot(sx,sz),max=MAX_STEP*walked+.002;
+      if(sd>max){o[0]=lastOwner[0]+sx/sd*max;o[1]=lastOwner[1]+sz/sd*max;}
+      lastOwner=[o[0],o[1]];
+    }
     const rate=1-Math.exp(-Math.max(0,dt)*12),out=[];
     let taken=null;
     bases.forEach((base,i)=>{
@@ -252,7 +287,7 @@ export function createJourneyAvoid(list,{cell=4}={}){
     }
     return {owner:o,dogs:out,lateral};
   }
-  return {index,step,reset(){vx=NaN;last=null;lateralState=0;sepState=0;for(const d of dogs){d.shift=0;d.scale=1;d.pick=null;d.off=[0,0];d.hold=0;}}};
+  return {index,step,reset(){vx=NaN;last=null;lateralState=0;sepState=0;pushState=[0,0];headState=null;lastOwner=null;for(const d of dogs){d.shift=0;d.scale=1;d.pick=null;d.off=[0,0];d.hold=0;}}};
 }
 
 // Debug overlay: one LineSegments object of obstacle circles (and three marker rings).

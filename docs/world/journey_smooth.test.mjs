@@ -125,9 +125,9 @@ function avoidSteps(path){
   }
   return {jumps,hard,worst};
 }
-for(const [id,route] of after.entries())test('route '+(id+1)+': owner steps with avoidance are no worse than before',()=>{
-  const was=avoidSteps(before[id].p),now=avoidSteps(route.p);
-  console.log('  route',id+1,'frames over 2.5x:',was.jumps,'->',now.jumps,'steps over 50 cm',was.hard,'->',now.hard,'max step',was.worst.toFixed(2),'->',now.worst.toFixed(2),'m');
-  assert.ok(now.jumps<=was.jumps,'jump frames '+was.jumps+' -> '+now.jumps);
-  assert.ok(now.hard<=was.hard,'steps over 50 cm '+was.hard+' -> '+now.hard);
+for(const [id,route] of after.entries())test('route '+(id+1)+': with avoidance the owner never jumps (0 frames over 50 cm, step <= 3x)',()=>{
+  const now=avoidSteps(route.p);
+  console.log('  route',id+1,'with avoidance: frames over 2.5x',now.jumps,'steps over 50 cm',now.hard,'max step',now.worst.toFixed(3),'m =',(now.worst/STEP).toFixed(2),'x');
+  assert.equal(now.hard,0);
+  assert.ok(now.worst<=3*STEP+1e-3,'max step '+now.worst+' vs '+3*STEP);
 });
