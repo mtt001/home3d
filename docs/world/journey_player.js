@@ -1,6 +1,7 @@
 import {createJourney} from './journey.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
 import {journeyCamera,inJourneyCabin} from './journey_view.js';
+import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
 import {journeyLiftState} from './journey_lift.js';
 import {createJourneyMap} from './journey_map.js';
 import {createJourneyShadows} from './journey_shadows.js';
@@ -268,6 +269,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:heading)+Math.PI/2,
       walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt});
     avatar.root.position.y=y;
+    const homes=['狗-1','狗-2'].map((id,i)=>{
+      const item=model.furniture?.find(x=>x.id===id);
+      return [item?.x??770+i*65,0,item?.y??255+i*45];
+    });
+    const entryDogs=entryParty(journey.segments,s,homes);
     const tips=[],dogPositions=[];
     rigs.forEach((rig,i)=>{
       const sniffing=s.sniff?.dog===i;
@@ -285,16 +291,18 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(insideCabin||(Math.abs(dy-y)>100&&x>1050&&Math.abs(z-297)<130)){
         dx=1255;dz=265+i*64;dy=y;
       }
+      const free=entryDogs[i];
+      if(free.free){[dx,dy,dz]=free.position;}
       rig.root.position.set(dx-cx,dy,dz-cy);
       rig.update(dt,{heading:sniffing?a+(i?1:-1)*.7:insideCabin?Math.PI:Math.hypot(dx-prev[0],dz-prev[2])>.01?a:heading,
-        state:sniffing?'eat':!s.moving||insideCabin?'stand':'walk',speed:56,phase:s.walkDistance*Math.PI*2/35});
+        state:free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':!s.moving||insideCabin?'stand':'walk',speed:56,phase:s.walkDistance*Math.PI*2/35});
       tips.push(worldDogTip(T,rig.root));dogPositions.push([dx,dy,dz]);
     });
     avatar.root.updateMatrixWorld(true);
     const palms=[];
     avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
     const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,y+100,pz-Math.cos(heading)*k*22));
-    leashes.update({hands,tips,taut:rigs.map((_,i)=>s.sniff?.dog===i)});
+    leashes.update({hands,tips,amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
     const mobility=world.world.context.mobility??={time:0};
     mobility.crossing=s.crossing;
     mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
@@ -310,7 +318,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const smooth=(d,r)=>{const t=Math.max(0,Math.min(1,1-d/r));return t*t*(3-2*t);};
     const partyPositions=[s.position,...dogPositions];
     const proximity=(tx,ty,tz,r)=>Math.max(...partyPositions.map(([a,b,c])=>smooth(Math.hypot(a-tx,b-ty,c-tz),r)));
-    entry?.(proximity(953,0,602,155));
+    entry?.(entryDoorAmount({...s,entryDoors:entryDoorIntervals(journey.segments)}));
     core?.userData.setLobbyOpen(proximity(1100,-1020,-340,180));
     const gateDistance=Math.min(...partyPositions.map(([a,b,c])=>Math.hypot(a,b+1065,c+1065)));
     officeGate(smooth(Math.max(0,gateDistance-200),350));

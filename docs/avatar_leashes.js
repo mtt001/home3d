@@ -152,13 +152,15 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
     mesh.name='world-leash-'+(i?'sara':'maji');mesh.visible=false;mesh.frustumCulled=false;scene.add(mesh);return mesh;
   });
   const hide=()=>meshes.forEach(mesh=>{mesh.visible=false;});
-  function update({hands,tips,taut=[]}={}) {
+  function update({hands,tips,taut=[],amounts=[]}={}) {
     if(!hands||!tips||[...hands,...tips].length!==4||[...hands,...tips].some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite))){hide();return;}
     const assignment=matchLeashHands(hands,tips);
     meshes.forEach((mesh,i)=>{
+      const amount=amounts[i]??1;
+      if(amount<=0){mesh.visible=false;return;}
       const start=hands[assignment[i]],end=tips[i],sag=taut[i]?0:Math.min(36*scale,start.distanceTo(end)*.16);
       const centers=Array.from({length:9},(_,j)=>{
-        const t=j/8,p=new THREE.Vector3().lerpVectors(start,end,t);p.y-=Math.sin(Math.PI*t)*sag;return p;
+        const t=j/8*amount,p=new THREE.Vector3().lerpVectors(start,end,t);p.y-=Math.sin(Math.PI*t)*sag;return p;
       });
       updateTubeGeometry(mesh.geometry,centers,.74*scale);mesh.visible=true;
     });

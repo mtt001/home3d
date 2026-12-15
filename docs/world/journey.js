@@ -26,12 +26,16 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     }
     path('stairs',reverse?pts.reverse():pts);
   }
-  path('indoor-walk',[P(740,0,350),P(790,0,480),door]);
-  path('door',[door,door],1.5);
-  path('indoor-walk',[door,P(1000,0,602)]);
+  const foyer=P(855,0,615),inside=P(900,0,602),outside=P(1000,0,602),clearEntry=P(1060,0,560);
+  path('indoor-walk',[P(740,0,350),P(790,0,480),foyer]);
+  path('leash-attach',[foyer,foyer],2);
+  path('indoor-walk',[foyer,inside]);
+  path('entry-open',[inside,inside],.8);
+  path('indoor-walk',[inside,door,outside,clearEntry]);
+  path('entry-close',[clearEntry,clearEntry],.8);
   if(access==='lift'){
     const call=P(1110,0,350),car=P(1240,0,297),arrival=P(1240,-1020,297);
-    path('indoor-walk',[P(1000,0,602),call]);
+    path('indoor-walk',[clearEntry,call]);
     path('lift-call',[call,call],1.2);
     path('lift-open',[call,call],.8);
     path('indoor-walk',[call,car]);
@@ -44,7 +48,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     path('indoor-walk',[bottom,clear]);
     path('lift-close',[clear,clear],.8);
   }else{
-    path('indoor-walk',[P(1000,0,602),P(1000,0,212)]);
+    path('indoor-walk',[clearEntry,outside,P(1000,0,212)]);
     stairs(true);
     path('indoor-walk',[P(1000,-1020,212),bottom]);
   }
@@ -76,15 +80,18 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   path('management',court.slice(3).reverse());path('courtyard',court.slice(0,4).reverse());
   path('indoor-walk',[court[0],P(1000,-1020,212)]);
   stairs();
-  path('indoor-walk',[P(1000,0,212),P(1000,0,602),door]);
-  path('door',[door,door],1.5);
-  path('indoor-walk',[door,P(790,0,480),P(740,0,350)]);
+  path('indoor-walk',[P(1000,0,212),outside]);
+  path('entry-open',[outside,outside],.8);
+  path('indoor-walk',[outside,door,inside,foyer]);
+  path('entry-close',[foyer,foyer],.8);
+  path('leash-release',[foyer,foyer],2);
+  path('indoor-walk',[foyer,P(790,0,480),P(740,0,350)],4);
   const outdoorIndex=segments.findIndex(s=>s.type==='outdoor-route');
-  const names={'door':'走到大門','lift-call':'按電梯按鈕','lift-open':'搭電梯','lift-close':'搭電梯','lift':'搭電梯','stairs':'走樓梯',
+  const names={'leash-attach':'玄關扣牽繩','leash-release':'玄關解牽繩','entry-open':'開家門','entry-close':'關家門','door':'走到大門','lift-call':'按電梯按鈕','lift-open':'搭電梯','lift-close':'搭電梯','lift':'搭電梯','stairs':'走樓梯',
     courtyard:'庭院',management:'管理室前',gate:'出大門','outdoor-route':'戶外路線'};
   segments.forEach((s,i)=>{
     s.label=names[s.type]??(i===0?'客廳出發':i>outdoorIndex?'回程':'走到大門');
-    if(i>=segments.length-3)s.label='進屋';
+    if(i>=segments.length-5&&s.type==='indoor-walk')s.label='進屋';
     if(i===outdoorIndex+1)s.label='回程';
     if(i<outdoorIndex&&s.type==='indoor-walk'&&segments[i-1]?.type==='lift-open')s.label='搭電梯';
   });
