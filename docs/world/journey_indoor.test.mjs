@@ -97,7 +97,10 @@ test('doors and corridors are single file, open rooms side by side',()=>{
 test('follow camera stays inside the tower lobby and frames the lift door',async()=>{
  const {clampTowerCamera,liftLobbyCamera,CAMERA_BOXES}=await import('./journey_indoor.js');
  // 1F: camera 3.6 m behind an owner walking west out of the car would sit outside the east wall.
+ const {setLiftDoors}=await import('./journey_view.js');
+ setLiftDoors({floor:0,open:1}); // the car has just opened its 1F doors for the owner walking out
  const out=clampTowerCamera({target:[1140,-945,342],camera:[1500,-770,342]},[1140,-1020,342]);
+ setLiftDoors(null);
  assert.ok(out.camera[0]<=1325&&out.camera[0]>1140);
  // 4F: behind the owner heading north the camera would leave the tower to the south.
  const s=clampTowerCamera({target:[1064,75,508],camera:[1037,250,867]},[1064,0,508]);

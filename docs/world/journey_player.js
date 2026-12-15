@@ -5,7 +5,7 @@ import {createJourneyZoom} from './journey_zoom.js';
 import {createJourney} from './journey.js';
 import {CORE,CORE_WAYPOINTS} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
-import {journeyCamera,inJourneyCabin,frameEntryParty} from './journey_view.js';
+import {journeyCamera,inJourneyCabin,frameEntryParty,setLiftDoors} from './journey_view.js';
 import {createJourneyOcclusion} from './journey_occlusion.js';
 import {captureJourneyFog} from './journey_environment.js';
 import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
@@ -29,6 +29,8 @@ import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} f
 import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createGaitFeed} from './journey_gait.js';
 import {createDisplayAvatarGuard} from './journey_owner_guard.js';
+import {activeColliders,officeGateAmount} from './journey_colliders.js';
+import {createDogRing,DOG_RING_HEIGHT} from './journey_rings.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
@@ -144,11 +146,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   document.body.append(complete);
   const [again,home]=complete.querySelectorAll('button');
   const markers=new T.Group();scene.add(markers);
-  const rings=[205,68,68].map((height,i)=>{
-    const ring=new T.Mesh(new T.RingGeometry(i?19:27,i?25:35,32),
-      new T.MeshBasicMaterial({color:i?0x89e9ff:0xffdf68,side:T.DoubleSide,depthTest:false,transparent:true,opacity:.9}));
-    ring.rotation.x=-Math.PI/2;ring.renderOrder=100;markers.add(ring);return [ring,height];
-  });
+  // The owner's ring (wide view only) and the dogs' rings in the Sidekick colours (journey_rings.js; follow and wide views).
+  const ownerRing=new T.Mesh(new T.RingGeometry(27,35,32),
+    new T.MeshBasicMaterial({color:0xffdf68,side:T.DoubleSide,depthTest:false,transparent:true,opacity:.9}));
+  ownerRing.rotation.x=-Math.PI/2;ownerRing.renderOrder=100;markers.add(ownerRing);
+  const dogRings=[0,1].map(i=>{const r=createDogRing(T,i);markers.add(r.group);return r.group;});
   markers.visible=false;
   const map=createJourneyMap({model,cx,cy,onSeek:point=>{
     const time=journey?.outdoorTime(point);
@@ -199,6 +201,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const zoom=createJourneyZoom();
   const touch=installJourneyTouch(document.getElementById('view3d'),()=>active,()=>togglePlayback(),f=>zoom.by(f));
   zoom.installWheel(document.getElementById('view3d'),()=>active);
+  hud.querySelector('[data-orbit-reset]').onclick=()=>touch.resetOrbit();
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
     touch.disable();
@@ -299,8 +302,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
           const [a,,c]=tr.worldToScene(o.x,0,o.z,cx,cy);visit({x:a+cx,z:c+cy,r:o.r*100});
         });
       }}});guardSegment=-1;
-    try{indoor=createIndoorDogs({plan:createCoreNav(resolveCore(model.buildingCore)).plan});}
-    catch(error){console.error('Indoor navigation unavailable',error);indoor=createIndoorDogs();}
+    try{indoor=createIndoorDogs({plan:createCoreNav(resolveCore(model.buildingCore)).plan,blockers:dogBlockers});}
+    catch(error){console.error('Indoor navigation unavailable',error);indoor=createIndoorDogs({blockers:dogBlockers});}
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
     lighting.setTime(timeOfDay.value);
@@ -346,6 +349,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   mode.onchange=()=>remember({camera:mode.value});
   timeOfDay.onchange=()=>{remember({time:timeOfDay.value});shadows.stop();lighting?.setTime(timeOfDay.value);};
   // The owner turns through a landing corner over a few frames instead of snapping 90 degrees.
+  // Planters, posts, the gate wall and leaves, shut lift doors and the 1F rooms: the dogs slide along them.
+  const dogBlockers=s=>{const g=CORE_WAYPOINTS.frontGate;
+    return activeColliders(journeyLiftState(journey.segments,s,departureFloor),officeGateAmount(Math.hypot(s.position[0]-g[0],s.position[2]-g[2])));};
   const gaitFeeds=[createGaitFeed(),createGaitFeed()],dogTurns=[createHeadingSmoother({rate:9}),createHeadingSmoother({rate:9})];
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
@@ -364,6 +370,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     setFloor4(viewMode==='indoor'&&y>=-100);
     audio.update(s);
     map.update(s,route,transform);
+    setLiftDoors(journeyLiftState(journey.segments,s,departureFloor));
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const turnJump=turnTime===null||Math.abs(s.time-turnTime)>.4;turnTime=s.time;
     const bodyHeading=bodyTurn.step(heading,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump);
@@ -411,7 +418,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const narrow=['door','gate','lift','lift-open','stairs'].includes(s.type)||
         (Math.abs(x-953)<140&&Math.abs(z-602)<140)||
         (Math.abs(x-1157)<150&&Math.abs(z-342)<100)||
-        (Math.abs(x+94)<150&&Math.abs(z+1115)<220);
+        (Math.abs(x+94)<150&&Math.abs(z+1115)<220)||
+        // The first 40 m outside the gate run beside a railing along the curb: the dogs walk in single file there.
+        (s.type==='outdoor-route'&&Math.hypot(x+94,z+1115)<4000);
       const side=(i?1:-1)*(sniffing?110:s.type==='stairs'?10:narrow?20:75);
       const pathSpot=[dx,dz];
       dx-=Math.sin(a)*side;dz+=Math.cos(a)*side;
@@ -510,12 +519,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
       const [a,,b]=transform.sceneToWorld(p[0]-cx,p[1],p[2]-cy,cx,cy);return [a,b];
     }):[];
-    markers.visible=mode.value==='wide';
+    markers.visible=mode.value!=='first';
     if(markers.visible){
       const positions=[s.position,...dogPositions];
-      rings.forEach(([ring,height],i)=>{
-        const [a,b,c]=positions[i];ring.position.set(a-cx,b+height,c-cy);
-      });
+      ownerRing.visible=mode.value==='wide';
+      ownerRing.position.set(positions[0][0]-cx,positions[0][1]+205,positions[0][2]-cy);
+      dogRings.forEach((g,i)=>{const [a,b,c]=positions[i+1];g.position.set(a-cx,b+DOG_RING_HEIGHT,c-cy);});
     }
     const smooth=(d,r)=>{const t=Math.max(0,Math.min(1,1-d/r));return t*t*(3-2*t);};
     const partyPositions=[s.position,...dogPositions];
@@ -525,7 +534,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     core?.userData.setLobbyOpen(proximity((e.doorX0+e.doorX1)/2,CORE.floorHeights[0],e.north,180));
     const gateDistance=Math.min(...partyPositions.map(([a,b,c])=>Math.hypot(a-CORE_WAYPOINTS.frontGate[0],
       b-CORE_WAYPOINTS.frontGate[1],c-CORE_WAYPOINTS.frontGate[2])));
-    officeGate(smooth(Math.max(0,gateDistance-200),350));
+    officeGate(officeGateAmount(gateDistance));
     const lift=journeyLiftState(journey.segments,s,departureFloor);
     if(s.type==='lift-open'&&lift.open>.98)parkedFloor=lift.floor;
     core?.userData.setLiftState(lift);
@@ -539,7 +548,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
-    if(mode.value==='follow')view=touch.apply(view,performance.now());
+    if(mode.value!=='first')view=touch.apply(view,performance.now());
     zoom.setMode(mode.value);view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');
     // Outdoors keep the camera above the terrain, the terrain off the owner and the lens off poles and trunks.
     if(s.type==='outdoor-route'&&mode.value!=='first'&&outdoorGuard){

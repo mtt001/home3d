@@ -1,10 +1,11 @@
 import test from 'node:test';
+import {journeyLiftState} from './journey_lift.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createJourney} from './journey.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {entryParty} from './journey_entry.js';
-import {journeyCamera,frameEntryParty,firstHit,solidAt,SOLIDS} from './journey_view.js';
+import {setLiftDoors,journeyCamera,frameEntryParty,firstHit,solidAt,SOLIDS} from './journey_view.js';
 import {createJourneyTransition} from './journey_transition.js';
 
 const model=JSON.parse(readFileSync(new URL('../model.json',import.meta.url)));
@@ -35,6 +36,7 @@ export function genkanFrames(aspect,way){
     const entry=entryParty(j.segments,s,homes),free=entry.map(d=>d.free);
     const dogPos=entry.map((d,i)=>d.free?d.position:dogs.step({segments:j.segments,sample:s,trail:j.trail,dt:0})[i].position);
     const [x,y,z]=s.position,heading=Math.atan2(s.direction[2],s.direction[0])||0;
+    setLiftDoors(journeyLiftState(j.segments,s));
     let view=journeyCamera(s.position,heading,'follow',s.type,null,null,s.homeward);
     if(['leash-attach','leash-release'].includes(s.type))view=frameEntryParty(view,[s.position,...dogPos],{aspect,fov:VFOV});
     view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);

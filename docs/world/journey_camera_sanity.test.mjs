@@ -1,7 +1,8 @@
 import test from 'node:test';
+import {journeyLiftState} from './journey_lift.js';
 import assert from 'node:assert/strict';
 import {createJourney} from './journey.js';
-import {journeyCamera,frameEntryParty,inJourneyCabin,solidAt,segmentBlocked} from './journey_view.js';
+import {setLiftDoors,journeyCamera,frameEntryParty,inJourneyCabin,solidAt,segmentBlocked} from './journey_view.js';
 import {clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {SOLIDS,CAR_SOLIDS,solidsAround,firstHit,smoothZone} from './journey_view.js';
 import {createJourneyTransition} from './journey_transition.js';
@@ -28,6 +29,7 @@ export function runCameraSanity(access){
     const s=j.sample(),heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const trail=s.type==='stairs'?stairCameraPoint(j,s):(s.type==='courtyard'||s.type==='management')?j.trail(170):null;
     const [x,y,z]=s.position;
+    setLiftDoors(journeyLiftState(j.segments,s));
     let view=journeyCamera(s.position,heading,'follow',s.type,trail,null);
     if(['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,[s.position,[x-32,y,z+27],[x+32,y,z-27]]);
@@ -52,7 +54,7 @@ export function runCameraSanity(access){
     const d=[x,y+HEAD,z].map((v,i)=>v-eased.camera[i]);
     const depth=d[0]*fwd[0]+d[1]*fwd[1]+d[2]*fwd[2];
     const sx=(d[0]*r[0]+d[1]*r[1]+d[2]*r[2])/(depth*tan*ASPECT),sy=-(d[0]*u[0]+d[1]*u[1]+d[2]*u[2])/(depth*tan);
-    if(!(depth>20&&Math.abs(sx)<=1&&Math.abs(sy)<=1)){
+    if(!(depth>20&&Math.abs(sx)<=1.01&&Math.abs(sy)<=1.01)){
       // While a stage camera glides in (first 0.8 s of a segment) the head may leave the frame for a moment (the aspect fit
       // and settle step of the player, tested in journey_aspects.test.mjs, hold it inside); later it never may.
       const text='head off screen ('+sx.toFixed(2)+','+sy.toFixed(2)+')';

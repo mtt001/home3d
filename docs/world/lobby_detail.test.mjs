@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {CORE} from '../building_core.js';
 import {createJourney} from './journey.js';
+import {GATE_APPROACH} from './journey_core_route.js';
 import {lobbyLayout,lobbyLayer,LOBBY} from './layers/lobby.js';
 import {landingLayout,LIFT_FRAME} from './layers/landing.js';
 import {courtyardLayout,courtyardLayer,COURT} from './layers/courtyard.js';
@@ -49,7 +50,10 @@ function blockers(items,pts,radius=WALK_CLEAR){
 test('courtyard route constants match the journey waypoints',()=>{
   const pts=createJourney({route:{p:[[0,0],[10,0]],total:10},toScene:(x,y,z)=>[x,y,z],toWorld:p=>p,ground:()=>0})
     .segments.filter(s=>s.type==='courtyard'||s.type==='management').flatMap(s=>s.points.map(p=>[p[0],p[2]]));
-  for(const r of COURT.route)assert.ok(pts.some(p=>Math.hypot(p[0]-r[0],p[1]-r[1])<1),'route point '+r);
+  // The stretch between the gate and the guard-room spot (450,-850) is replaced by GATE_APPROACH (through the gate opening, clear of the gate wall and open leaf).
+  const bend=COURT.route.findIndex(p=>p[0]===450&&p[1]===-850);
+  for(const r of COURT.route.slice(0,bend>=0?bend+1:undefined))assert.ok(pts.some(p=>Math.hypot(p[0]-r[0],p[1]-r[1])<1),'route point '+r);
+  for(const r of GATE_APPROACH)assert.ok(pts.some(p=>Math.hypot(p[0]-r[0],p[1]-r[1])<1),'gate approach '+r);
 });
 
 for(const access of ['lift','stairs'])test('1F detail never sits on the walking path ('+access+')',()=>{

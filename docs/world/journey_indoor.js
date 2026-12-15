@@ -1,5 +1,6 @@
 import {pullFromSolids} from './journey_view.js';
 import {treadFootY} from './journey_stairs.js';
+import {pushOutOf} from './journey_colliders.js';
 // Indoor dog placement for the walking journey. Everything is a pure function of
 // the journey sample (plan centimetres), so seeking and replay stay deterministic.
 // Open rooms: the dogs walk side by side behind the owner. Doors, corridors, the
@@ -164,7 +165,7 @@ function keepApart(a,b,owner){
 
 // Stateful placer: eases each dog towards its target (rate + speed cap, so layouts blend
 // instead of snapping), snaps only when the journey was seeked. `plan` is nav.plan (optional).
-export function createIndoorDogs({plan=null,rate=20,cap=320}={}){
+export function createIndoorDogs({plan=null,rate=20,cap=320,blockers=null}={}){
   let pos=null,lastTime=null;
   function step({segments,sample:s,trail,dt=1/60}){
     const targets=indoorTargets({segments,sample:s,trail});
@@ -179,6 +180,9 @@ export function createIndoorDogs({plan=null,rate=20,cap=320}={}){
       p[0]+=dx*f;p[2]+=dz*f;
     });
     keepApart(pos[0],pos[1],s.position);
+    // Never through a planter, post, wall or shut door: slide along it (`blockers` = the current collider list, plan cm).
+    const solid=typeof blockers==='function'?blockers(s):blockers;
+    if(solid)pos.forEach((p,k)=>pushOutOf(p,27,45,solid,targets[k].position[1]));
     // Heights: the stair surface where the dog is on a stair, else the path height; eased so
     // stepping on or off a stair never pops.
     const ky=1-Math.exp(-Math.max(0,dt)*20),limY=220*Math.max(0,dt);

@@ -6,6 +6,7 @@ export function inJourneyCabin([x,y,z],type){
 import {CORE,plan1FSolids} from '../building_core.js';
 import {COURT} from './layers/courtyard.js';
 import {stairwellEnclosure} from '../building_core_stairwell.js';
+import {groundColliders,liftDoorLeaves,shutLiftFloors,LIFT_DOOR_FLOORS} from './journey_colliders.js';
 
 // 4C interior walls, read-only from docs/model.json (the same data index.html builds its walls from).
 // Plan cm: model x -> plan x, model y -> plan z, floor of the 4F unit at y 0. Door and sliding-door
@@ -125,7 +126,18 @@ export const CAR_SOLIDS=[0,CORE.floorHeights[0]].flatMap(f=>[
   solid('car back wall',1310,1317,f,f+246,288,396),solid('car side wall N',1177,1317,f,f+240,288,294),
   solid('car side wall S',1177,1317,f,f+240,390,396),solid('car ceiling',1177,1317,f,f+246,288,396)].map((c,i)=>
     i===3?{...c,lo:[c.lo[0],f+240,c.lo[2]]}:c));
-const ALL_SOLIDS=[...SOLIDS,...CAR_SOLIDS];
+// Pergola posts, the gate wall and the white gate's open leaves are solid for the camera too; the lift door leaves are solid while
+// their door is shut (the player and the audit call setLiftDoors() with the lift state every frame).
+const FIXED=groundColliders().filter(c=>/pergola/.test(c.name));
+let doorKey='0,3',ALL_SOLIDS=[...SOLIDS,...CAR_SOLIDS,...FIXED,...LIFT_DOOR_FLOORS.flatMap(liftDoorLeaves)];
+const DOOR_SETS=new Map();
+export function setLiftDoors(lift){
+  const key=shutLiftFloors(lift).join(',');
+  if(key===doorKey)return;
+  doorKey=key;
+  if(!DOOR_SETS.has(key))DOOR_SETS.set(key,[...SOLIDS,...CAR_SOLIDS,...FIXED,...shutLiftFloors(lift).flatMap(liftDoorLeaves)]);
+  ALL_SOLIDS=DOOR_SETS.get(key);
+}
 // Solids that apply for a look-at point: everything, except the car while the owner is in it.
 export function solidsAround(target){
   const inCar=target[0]>1157&&target[0]<1320&&target[2]>288&&target[2]<396&&target[1]>=-1020&&target[1]<=320;
