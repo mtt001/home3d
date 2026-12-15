@@ -40,7 +40,7 @@ test('50ms direct lift approach, ride down and up, exit and return',()=>{
   assert.equal(a.lift.request(0),true);a.ticks(145);
   assert.equal(a.p.y,-1020);
   assert.ok(a.followers.dogs.every(d=>d.point.y===-1020));
-  a.walk(1080,297);a.walk(1032,602);a.ticks(50);a.close();
+  a.walk(1080,297);a.walk(1032,440);a.ticks(50);a.close();
   a.walk(1080,297);a.walk(1247,297);a.ticks(50);assert.ok(a.ready(),JSON.stringify(a.followers.dogs));
   a.lift.request(3);a.ticks(145);assert.equal(a.p.y,0);
   assert.ok(a.followers.dogs.every(d=>d.point.y===0));

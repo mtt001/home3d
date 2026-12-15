@@ -10,6 +10,18 @@ export const CORE = Object.freeze({
   stair:Object.freeze({x0:960, turnX:1219, x1:1324, z0:-35, divider0:80, divider1:90, z1:197, endZ:212, tread:24, landing:120, counts:[24,16,16], firstTread:18}),
   lift:Object.freeze({x0:1157,x1:1337,z0:212,z1:382,doorZ0:257,doorZ1:337,doorX:1157,doorHeight:210,pit:180,car:[140,108,220]}),
   lobby:Object.freeze({x0:945,x1:1157,clear:200,z0:212,z1:739,depthParts:[205,32,290]}),
+  // 1F plan (P1-30 p07): the 門廳/梯廳 is 212 wide and runs 840 from the north door (z=-340) to z=500. Rooms around it:
+  // 管理室 619.5 x 451 west of it, 茶水間 (depth 168.5) and the 154-wide toilet south of the lift, a 48 pier, and a second
+  // toilet east of the pier. Positions marked 推估 in the technical document are estimates.
+  plan1F:Object.freeze({
+    lobbyZ1:500, wall:15, ceilingH:406, lintel:210,
+    westWall:Object.freeze({x0:930,x1:945,z0:-340}),
+    office:Object.freeze({x0:649,x1:930,z0:70,z1:689.5,door:[670,760],window:[150,330],sill:100,head:220}),
+    pantry:Object.freeze({x0:945,x1:1145,z0:500,z1:668.5,door:[975,1055],inner:[585,665]}),
+    toilet:Object.freeze({x0:1160,x1:1314,z0:500,z1:676,pier:1362}),
+    toiletE:Object.freeze({x0:1362,x1:1516,z0:370,z1:595,door:[1400,1480]}),
+    block:Object.freeze({x0:1157,x1:1339,z0:382,z1:500})
+  }),
   entrance:Object.freeze({west:820,north:-340,doorX0:1030,doorX1:1170,grade:-1065,streetZ:-1115})
 });
 export const CORE_WAYPOINTS=Object.freeze({
@@ -17,6 +29,30 @@ export const CORE_WAYPOINTS=Object.freeze({
   lift1F:[1080,-1020,297],stair1F:[1248,-1020,-305],
   courtyard:[450,-1065,-850],guardroom:[235,-1065,-855],frontGate:[-94,-1065,-1115]
 });
+// Solid pieces of the 1F rooms as {x0,x1,z0,z1,h0,h1,kind} (heights relative to the 1F floor). Doors are gaps with a lintel above.
+export function plan1FSolids(){
+  const P=CORE.plan1F,T=P.wall,H=P.ceilingH,L=P.lintel,o=P.office,q=P.pantry,t=P.toilet,e=P.toiletE,w=P.westWall,out=[];
+  const add=(x0,x1,z0,z1,h0=0,h1=H,kind='wall')=>out.push({x0,x1,z0,z1,h0,h1,kind});
+  // West wall of the 門廳/梯廳 with the 管理室 counter window.
+  add(w.x0,w.x1,w.z0,o.window[0]);add(w.x0,w.x1,o.window[1],P.lobbyZ1);
+  add(w.x0,w.x1,o.window[0],o.window[1],0,o.sill,'counter');add(w.x0,w.x1,o.window[0],o.window[1],o.head,H);
+  add(w.x0,w.x1,P.lobbyZ1,o.z1+T);
+  // 管理室
+  add(o.x0-T,w.x1,o.z0-T,o.z0);add(o.x0-T,o.x0,o.z0-T,o.z1+T);
+  add(o.x0-T,o.door[0],o.z1,o.z1+T);add(o.door[1],w.x1,o.z1,o.z1+T);add(o.door[0],o.door[1],o.z1,o.z1+T,L,H);
+  // South end of the 梯廳 (z=500) with the 茶水間 door, and the solid strip under the lift.
+  add(945,q.door[0],P.lobbyZ1-T,P.lobbyZ1);add(q.door[1],1157,P.lobbyZ1-T,P.lobbyZ1);
+  add(q.door[0],q.door[1],P.lobbyZ1-T,P.lobbyZ1,L,H);
+  add(P.block.x0,P.block.x1,P.block.z0,P.block.z1);
+  // 茶水間 and the toilet south of the lift (door between them).
+  add(w.x1,q.x1+T,q.z1,q.z1+T);add(q.x1,t.x0,P.lobbyZ1,q.inner[0]);add(q.x1,t.x0,q.inner[1],q.z1+T);
+  add(q.x1,t.x0,q.inner[0],q.inner[1],L,H);
+  add(q.x1,t.pier,t.z1,t.z1+T);add(t.x1,t.pier,P.lobbyZ1,t.z1+T);
+  // Toilet east of the pier.
+  add(e.x0,e.x1+T,e.z0-T,e.z0);add(e.x1,e.x1+T,e.z0-T,e.z1+T);
+  add(e.x0,e.door[0],e.z1,e.z1+T);add(e.door[1],e.x1+T,e.z1,e.z1+T);add(e.door[0],e.door[1],e.z1,e.z1+T,L,H);
+  return out;
+}
 export function resolveCore(config){
   return {...config,floorHeights:CORE.floorHeights,lift:{...CORE.lift,speed:config.lift.speed},stairs:CORE.stair};
 }
@@ -73,7 +109,7 @@ export const flightPoint=(a,s,c,y)=>a.axis==='z'?[c,y,s]:[s,y,c];
 // Each component owns its geometry and can be replaced independently.
 export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=true,entrance=true,transparentShaft=true,detail=true}={}){
   const root=new T.Group();root.name='Building core';parent.add(root);
-  const colors={tread:0xc8b9a5,nosing:0x968673,slab:0xb5a694,rail:0x52656b,door:0x88999d,car:0xa9a18e,wall:0xa6b8bd};
+  const colors={tread:0xc8b9a5,nosing:0x968673,slab:0xb5a694,rail:0x52656b,door:0x88999d,car:0xa9a18e,wall:0xa6b8bd,room:0xcfc3ae};
   const materials=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshLambertMaterial(
     k==='wall'&&transparentShaft?{color,transparent:true,opacity:.23,depthWrite:false,side:T.DoubleSide}:{color})]));
   const detailMaterials=detail?createDetailMaterials(T):null;
@@ -144,8 +180,8 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       }
     });
     component((f+1)+'F 梯廳',box=>{
-      box('slab',945,1157,y-14,y,212,739);
-      box('slab',1157,1339,y-14,y,390,739);
+      box('slab',945,1157,y-14,y,212,f===0?CORE.plan1F.lobbyZ1:739);
+      if(f)box('slab',1157,1339,y-14,y,390,739);
     });
     shaftGroups.push(component((f+1)+'F 電梯',box=>{
       if(shaft){
@@ -163,6 +199,15 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       doorGroups.push([left,right]);
     }
   }
+  component('1F 房間',(box)=>{
+    const y=CORE.floorHeights[0],P=CORE.plan1F,o=P.office;
+    box('slab',945,1157,y-14,y,-50,212);
+    box('slab',o.x0-P.wall,945,y-14,y,o.z0-P.wall,o.z1+P.wall);
+    box('slab',930,1160,y-14,y,P.lobbyZ1,P.pantry.z1+P.wall);
+    box('slab',1145,P.toilet.pier,y-14,y,P.lobbyZ1,P.toilet.z1+P.wall);
+    box('slab',P.toiletE.x0,P.toiletE.x1+P.wall,y-14,y,P.toiletE.z0-P.wall,P.toiletE.z1+P.wall);
+    for(const r of plan1FSolids())box('room',r.x0,r.x1,y+r.h0,y+r.h1,r.z0,r.z1);
+  });
   const callLamps=[],landingDigits=[];
   if(doors)for(let f=0;f<4;f++){
     const y=CORE.floorHeights[f],panel=new T.Group();root.add(panel);
@@ -221,7 +266,7 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
 
   if(entrance)component('1F 走道',box=>{
     const y=CORE.floorHeights[0];
-    box('slab',820,945,y-15,y,-340,685);
+    box('slab',820,930,y-15,y,-340,CORE.plan1F.office.z0-CORE.plan1F.wall);
     box('slab',945,CORE.stair1F.x1,y-15,y,-340,-50);
     for(let k=0;k<3;k++)box('tread',1030,1170,-1065+k*15,-1050+k*15,-490+k*50,-440+k*50);
     box('slab',1000,1200,-1080,-1065,-1115,-490);

@@ -53,7 +53,7 @@ test('lobby furnishings follow core levels and leave the journey path clear',()=
     assert.ok(b.lo.every((v,i)=>v<b.hi[i]));
     // Furniture on the east wall leaves the lift-to-entry route clear.
     if(['wood','fabric','mail','screen'].includes(b.finish)&&b.lo[2]>=390)
-      assert.ok(b.lo[0]>=1099||b.lo[0]===1152);
+      assert.ok(b.lo[0]>=1099||b.lo[0]===1152||b.lo[0]<=966/* mailbox bank on the west wall */);
   }
   assert.ok(boxes.some(b=>b.finish==='mail'&&b.lo[1]>floor));
   assert.ok(boxes.some(b=>b.finish==='glass'&&b.lo[1]===CORE.entrance.grade+90));
