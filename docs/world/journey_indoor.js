@@ -1,3 +1,4 @@
+import {pullFromSolids} from './journey_view.js';
 // Indoor dog placement for the walking journey. Everything is a pure function of
 // the journey sample (plan centimetres), so seeking and replay stay deterministic.
 // Open rooms: the dogs walk side by side behind the owner. Doors, corridors, the
@@ -114,8 +115,8 @@ export function stairSurfaceY(plan,x,z,y,reach=60){
 // lift shaft or outside the building: the screen is then one flat wall colour. Shortening the
 // camera ray keeps it inside the tower, in front of those walls.
 export const CAMERA_BOXES=[
-  {y:0,x0:960,x1:1325,z0:-30,z1:690},
-  {y:-1020,x0:835,x1:1325,z0:-330,z1:690}
+  {y:0,x0:960,x1:1305,z0:-30,z1:690},
+  {y:-1020,x0:835,x1:1305,z0:-330,z1:690}
 ];
 // While waiting at a lift door (4F or 1F) the follow camera stands in the lobby, south-west of the
 // owner, so the car door and the owner are both in frame instead of a shaft wall filling the screen.
@@ -125,9 +126,11 @@ export function liftLobbyCamera(view,owner,type){
   if(Math.abs(x-1080)>60||Math.abs(z-297)>60||(Math.abs(y)>20&&Math.abs(y+1020)>20))return view;
   return {target:view.target,camera:[995,y+230,430]};
 }
-export function clampTowerCamera(view,owner,min=110){
+// The north edge is strict: once the owner is out in the courtyard the courtyard camera (which
+// does its own wall/planter checks) is authoritative, otherwise this clamp squeezes it overhead.
+function clampToBoxes(view,owner,min=110){
   const [ox,oy,oz]=owner,[tx,ty,tz]=view.target,c=view.camera;
-  const box=CAMERA_BOXES.find(q=>Math.abs(oy-q.y)<160&&ox>=q.x0-40&&ox<=q.x1+40&&oz>=q.z0-40&&oz<=q.z1+40);
+  const box=CAMERA_BOXES.find(q=>Math.abs(oy-q.y)<160&&ox>=q.x0-40&&ox<=q.x1+40&&oz>=q.z0&&oz<=q.z1+40);
   if(!box||Math.abs(c[1]-ty)>2000)return view;
   const inside=(x,z)=>x>=box.x0&&x<=box.x1&&z>=box.z0&&z<=box.z1;
   if(inside(c[0],c[2]))return view;
@@ -139,6 +142,9 @@ export function clampTowerCamera(view,owner,min=110){
   const camera=[Math.max(box.x0,Math.min(box.x1,tx+dx*k)),c[1],Math.max(box.z0,Math.min(box.z1,tz+dz*k))];
   return {target:view.target,camera};
 }
+
+// Keep-in boxes first, then the registered walls: a camera is never inside or behind a solid.
+export function clampTowerCamera(view,owner,min=110){return pullFromSolids(clampToBoxes(view,owner,min));}
 
 // Final pass: minimum gaps between the dogs and from the owner (small symmetric nudges).
 function keepApart(a,b,owner){

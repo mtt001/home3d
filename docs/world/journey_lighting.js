@@ -1,5 +1,6 @@
 import {makeStreetGeometry} from './journey_signals.js';
 import {CORE} from '../building_core.js';
+import {createCarLight} from './journey_car_light.js';
 
 export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context,source,cx,cy}){
   const previous=daylight.period;
@@ -56,6 +57,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
     }
   }
   for(let z=405;z<730;z+=78)fixture(1133,CORE.floorHeights[0]+248,z+14,22,1,24);
+  const carLight=createCarLight(T,root,cx,cy);
   const lights=Array.from({length:4},()=>{
     const l=new T.PointLight(0xffc67e,0,950,2);root.add(l);return l;
   });
@@ -88,6 +90,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
         bulb.visible=period==='dusk';
       });
     }
+    carLight.update(position);
     lights.forEach(l=>{l.intensity=0;});
     if(period==='dusk'){
       const indoor=Math.hypot(x+cx-1100,z+cy-400)<1500&&y>-1200;
@@ -108,7 +111,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   setTime('morning');
   return {setTime,update,dispose(){
     scene.remove(sky,root);skyGeometry.dispose();skyMaterial.dispose();lampGeometry.dispose();
-    lampBody.dispose();lit.dispose();unlit.dispose();bulbGeometry.dispose();fixtureGeometry.dispose();
+    lampBody.dispose();carLight.dispose();lit.dispose();unlit.dispose();bulbGeometry.dispose();fixtureGeometry.dispose();
     daylight.setPeriod(previous);
   }};
 }
