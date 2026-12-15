@@ -11,6 +11,7 @@ canvas{display:block;touch-action:none}button{font:inherit;color:#173e36;backgro
 #joy{position:fixed;bottom:calc(28px + env(safe-area-inset-bottom));left:20px;width:112px;height:112px;border:2px solid #ffffffac;border-radius:50%;background:#173e3655;touch-action:none;display:none;z-index:3}
 #stick{position:absolute;left:37px;top:37px;width:36px;height:36px;border-radius:50%;background:#effff7c9;pointer-events:none}
 [hidden]{display:none!important}@media(any-pointer:coarse){#joy{display:block}#actions{bottom:155px}#help{display:none}}@media(max-width:650px){#help{display:none}#hud button{padding:6px 10px}}
+html.as-touch #joy{display:block}html.as-touch #actions{bottom:155px}html.as-touch #help{display:none}
 </style>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 </head><body>

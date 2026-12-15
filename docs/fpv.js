@@ -549,5 +549,5 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
     avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:false,crouched:false,seated:false,seatOffset:0,dogs,cx,cy,visible:true,dt});
   }
-  return {get active() { return active; }, setActive, update, refresh:() => nav.refresh(), restoreOcclusion, setDisplayAvatar, setCardboard(module) { cardboard = module; cardboard?.refresh(); }, get displayAvatar() { return displayAvatar; }};
+  return {resumeWorldEntry() { enteringWorld = false; worldEntry.disabled = false; }, get active() { return active; }, setActive, update, refresh:() => nav.refresh(), restoreOcclusion, setDisplayAvatar, setCardboard(module) { cardboard = module; cardboard?.refresh(); }, get displayAvatar() { return displayAvatar; }};
 }

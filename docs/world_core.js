@@ -2,6 +2,8 @@ import * as T from 'three';
 import {createCoreNav,createLift} from './world_core_nav.js';
 import {createAvatar} from './avatar_rig.js';
 import {makeDogRig} from './dog_rig.js';
+import {installTouchParity} from './touch_parity.js';
+installTouchParity();
 
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -87,9 +89,15 @@ async function start(){
   for(let i=0;i<4;i++){
     const y=c.floorHeights[i];
     sign((i+1)+'F  電梯',1032,y+240,201,0,95,30);
-    sign((i+1)+'F  樓梯',1250,y+220,403,0,85,28);
+    sign((i+1)+'F  樓梯 →',1322,y+180,480,Math.PI/2,90,30);
   }
-  sign('4C',954,155,602,Math.PI/2,45,25);
+  sign('4C',961,150,650,Math.PI/2,38,24);
+  const office=meshBox(220,260,190,wall);office.position.set(110,b.grade+130,-855);
+  sign('管理室',222,b.grade+165,-855,Math.PI/2,100,36);
+  const gatePost=meshBox(10,220,10,metal);gatePost.position.set(-95,b.grade+110,-1325);
+  sign('西側出口 · 358巷',-88,b.grade+205,-1325,Math.PI/2,140,38);
+  sign('4C 大樓入口',-102,b.grade+205,-1325,-Math.PI/2,140,38);
+  const guard=meshBox(440,90,8,metal);guard.position.set(1125,b.grade+45,-1330);
   sign('大樓出入口',1100,-760,-337,Math.PI,130,40);
   // Flush all static boxes in a few draw calls.
   const dummy=new T.Object3D();
@@ -120,10 +128,10 @@ async function start(){
     const rig=makeDogRig(T,f);scene.add(rig.root);return {rig,point:null,heading:Math.PI/2};
   });
   const street=new URLSearchParams(location.search).get('entry')==='street';
-  let p=street?{x:1100,z:b.streetZ,y:b.grade}:{x:985,z:602,y:0};
-  let yaw=street?0:Math.PI/2,pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
+  let p=street?{x:c.outdoor.streetX,z:b.streetZ,y:b.grade}:{x:985,z:602,y:0};
+  let yaw=street?Math.PI/2:Math.atan2(1032-985,602-200),pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
   let walking=false,elapsed=0,trail=[],lastTrail=0,worldOutside=null,loadingOutside=false;
-  for(let i=0;i<dogs.length;i++) dogs[i].point=street?{x:1050+i*45,z:b.streetZ+60,y:b.grade}:{x:1000+i*35,z:625+i*25,y:0};
+  for(let i=0;i<dogs.length;i++) dogs[i].point=street?{x:c.outdoor.streetX-65-i*50,z:b.streetZ+(i?35:-35),y:b.grade}:{x:1000+i*35,z:625+i*25,y:0};
   async function loadOutside(){
     if(loadingOutside||worldOutside)return;
     loadingOutside=true;
@@ -168,9 +176,14 @@ async function start(){
     actionKey=key;actions.replaceChildren();actions.hidden=!items.length;
     for(const [label,fn,disabled] of items){const btn=document.createElement('button');btn.textContent=label;if(label==='帶狗散步')btn.id='worldHike';btn.disabled=!!disabled;btn.onclick=fn;actions.append(btn);}
   }
-  const inCab=q=>q.x>l.x0+13&&q.x<l.x1-13&&q.z>l.z0+13&&q.z<l.z1-10;
+  const inCab=q=>q.x>l.doorX0+13&&q.x<l.doorX1-13&&q.z>l.z0+13&&q.z<l.z1-35;
   const near=(x,z,r)=>Math.hypot(p.x-x,p.z-z)<r;
-  function returnHome(){location.href='./index.html?worldReturn=1';}
+  function routeTo(path){
+    const url=new URL(path,location.href),device=new URLSearchParams(location.search).get('device');
+    if(device)url.searchParams.set('device',device);
+    location.href=url.href;
+  }
+  function returnHome(){routeTo('./index.html?worldReturn=1');}
   function frame(now){
     const dt=Math.min(.05,Math.max(0,(now-(frame.last||now))/1000));frame.last=now;elapsed+=dt;
     const old={...p},ls=lift.state;
@@ -206,9 +219,13 @@ async function start(){
     }
     dogs.forEach((d,i)=>{
       d.cursor??=0;
-      while(d.cursor<trail.length-1 && Math.hypot(trail[d.cursor].x-d.point.x,trail[d.cursor].z-d.point.z)<12 &&
+      while(d.cursor<trail.length-1 && Math.hypot(trail[d.cursor].x-d.point.x,trail[d.cursor].z-d.point.z)<30 &&
         Math.abs(trail[d.cursor].y-d.point.y)<15)d.cursor++;
-      const target=trail[d.cursor]||p;
+      const base=trail[d.cursor]||p;
+      const prevMark=trail[Math.max(0,d.cursor-1)]||base;
+      const vx=base.x-prevMark.x,vz=base.z-prevMark.z,len=Math.hypot(vx,vz)||1;
+      let target={x:base.x+(i?1:-1)*(-vz/len||1)*20,z:base.z+(i?1:-1)*vx/len*20};
+      if(inCab(p)&&(inCab(d.point)||(d.point.x>995&&d.point.x<1069&&d.point.z<245)))target={x:1032+(i?22:-22),z:100};
       const dx=target.x-d.point.x,dz=target.z-d.point.z,dist=Math.hypot(dx,dz);
       const step=Math.min(dist,180*dt),prev=d.point;
       if(!state.moving&&dist>1)d.point=nav.move(d.point,dx*step/dist,dz*step/dist,state);
@@ -218,7 +235,7 @@ async function start(){
       d.rig.root.position.y=d.point.y;
     });
     const floorIndex=c.floorHeights.findIndex(h=>Math.abs(h-p.y)<35);
-    const atStreet=p.z<b.north-120&&p.y<b.grade+30;
+    const atStreet=p.x< -180&&Math.abs(p.z-c.outdoor.gateZ)<160&&p.y<b.grade+30;
     const inLobby=p.x<945||p.z<-50;
     $('floor').textContent=atStreet?'街道 · 大樓外':floorIndex>=0?(floorIndex+1)+'F · '+(floorIndex===3?'4C 門廳':floorIndex===0?'入口大廳':'梯間'):'樓梯 / 電梯';
     $('status').textContent=state.moving?'電梯行進中':atStreet?'街道步行區':inLobby?'往街道入口': '沿走廊前往電梯或樓梯';
@@ -228,8 +245,14 @@ async function start(){
       const ready=dogs.every(d=>inCab(d.point));
       for(let i=0;i<4;i++)items.push([(i+1)+'F',()=>lift.request(i),!ready]);
       if(!ready)$('status').textContent='等狗狗進入電梯';
-    }else if(floorIndex>=0&&near(1105,230,100))items.push(['呼叫電梯',()=>lift.request(floorIndex)]);
-    if(atStreet)items.push(['帶狗散步',()=>{location.href='./walk3d/walk3d.html?from=core';}]);
+    }else if(floorIndex>=0&&near(1032,220,155)){
+      if(state.floor===floorIndex&&state.open>.9&&p.z<200)$('status').textContent='請走進電梯內側，讓出門檻';
+      items.push(['呼叫電梯',()=>lift.request(floorIndex)]);
+    }
+    if(atStreet){
+      items.push(['帶狗散步',()=>{routeTo('./walk3d/walk3d.html?from=core');}]);
+      items.push(['散步路線地圖',()=>{routeTo('./hike.html');}]);
+    }
     setActions(items);
     if(p.z<0||p.y<-850)loadOutside();
     avatar.update({x:p.x,z:p.z,yaw,walking,crouched:false,visible:third,dt});

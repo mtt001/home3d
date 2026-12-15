@@ -44,7 +44,12 @@ export function buildCorePlan(c) {
   // Three shallow entrance steps lead to the pavement.
   surfaces.push({...rect(b.doorX0,b.doorX1,b.north-150,b.north),kind:'steps',
     height:(x,z)=>b.grade+(f[0]-b.grade)*clamp((z-(b.north-150))/150,0,1)});
-  flat(rect(600,1600,-1200,b.north-150),b.grade,'street');
+  // Courtyard ends before the driveway ramp at z=-1340.
+  flat(rect(-94,1500,-1305,b.north-150),b.grade,'courtyard');
+  flat(rect(-850,-94,-1600,1400),b.grade,'street');
+  wall(-104,-84,-2244,-1320,b.grade,b.grade+12,'curb');
+  wall(-104,-84,-910,1593,b.grade,b.grade+12,'curb');
+  wall(0,220,-950,-760,b.grade,b.grade+260,'management');
   return {surfaces,walls};
 }
 export function createCoreNav(c) {
@@ -53,7 +58,7 @@ export function createCoreNav(c) {
     if (![x,z,y].every(Number.isFinite)) return false;
     const r=13;
     for(const w of plan.walls) {
-      if(y+155<=w.y0 || y+15>=w.y1) continue;
+      if(y+155<=w.y0 || y+(w.kind==='curb'?2:15)>=w.y1) continue;
       if(x>w.x0-r && x<w.x1+r && z>w.z0-r && z<w.z1+r) return false;
     }
     // Closed landing doors block the threshold at every storey.

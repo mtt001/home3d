@@ -54,3 +54,22 @@ test('lift closes before travel, carries continuous height, returns and holds th
   assert.equal(lift.state.open,1);
   assert.equal(lift.request(8),false);
 });
+
+test('courtyard reaches the west street through the gate and avoids the ramp and office',()=>{
+  let p={x:1100,z:-850,y:c.lobby.grade};
+  p=walk(p,[[450,-850],[450,-1115],[-250,-1115]]);
+  assert.equal(p.y,c.lobby.grade);
+  p=walk(p,[[450,-1115],[450,-850],[1100,-850]]);
+  const curb=nav.move({x:-250,z:-850,y:c.lobby.grade},300,0,open);
+  assert.ok(curb.x < -104);
+  const ramp=nav.move({x:1100,z:-1250,y:c.lobby.grade},0,-200,open);
+  assert.ok(ramp.z>=-1305);
+  assert.equal(nav.free(110,c.lobby.grade===0?0:-855,c.lobby.grade,open),false);
+});
+test('street anchor matches the hike home and the gate is west of the curb',()=>{
+  const hike=readFileSync(new URL('./hike.html',import.meta.url),'utf8');
+  const home=JSON.parse(hike.match(/const RT=({.*?});/)[1]).home;
+  assert.deepEqual(c.outdoor.home,home);
+  assert.ok(c.outdoor.homePlan[0]<-94);
+  assert.ok(c.outdoor.gateZ>-1320&&c.outdoor.gateZ<-910);
+});
