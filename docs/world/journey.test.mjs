@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createJourney} from './journey.js';
 const make=access=>createJourney({access,route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
-test('lift departure and stairs return, with full outdoor route',()=>{
+test('lift departure and lift return, with full outdoor route',()=>{
  const j=make('lift'),types=j.segments.map(s=>s.type),out=types.indexOf('outdoor-route');
- assert.ok(types.indexOf('lift')<out);assert.ok(types.lastIndexOf('stairs')>out);
+ assert.ok(types.indexOf('lift')<out);assert.ok(types.lastIndexOf('lift')>out);assert.ok(!types.includes('stairs'));
  assert.deepEqual(j.segments.at(-1).points.at(-1),j.segments[0].points[0]);
  assert.ok(Math.abs(j.seek(j.total).t-1)<1e-9);
 });
@@ -22,7 +22,7 @@ test('segment handlers enter and exit on seeking',()=>{
  j.seek(0);assert.deepEqual(events,['enter','exit','enter']);
 });
 test('return uses all three stair storeys',()=>{
- const j=make('lift'),s=j.segments.find(s=>s.type==='stairs');
+ const j=make('stairs'),s=j.segments.filter(s=>s.type==='stairs').at(-1);
  assert.equal(s.points[0][1],-1020);assert.equal(s.points.at(-1)[1],0);
  assert.ok(s.points.some(p=>p[1]===-600));assert.ok(s.points.some(p=>p[1]===-300));
 });
@@ -40,8 +40,9 @@ test('journey starts and ends in the living room',()=>{
 });
 test('journey labels describe all stages in Chinese',()=>{
  const j=make('lift'),names=new Set(j.segments.map(s=>s.label));
- for(const name of ['客廳出發','走到大門','搭電梯','走樓梯','庭院','管理室前','出大門','戶外路線','回程','進屋'])
+ for(const name of ['客廳出發','走到大門','搭電梯','搭電梯上樓','回到家','庭院','管理室前','出大門','戶外路線','回程'])
    assert.ok(names.has(name),name);
+ assert.ok(new Set(make('stairs').segments.map(s=>s.label)).has('走樓梯'));
 });
 test('wide camera is 40 metres high and indoor camera stays above the owner',async()=>{
  const {journeyCamera}=await import('./journey_view.js');
@@ -58,4 +59,20 @@ test('outdoor samples and trailing dogs use local ground height',()=>{
  assert.ok(Math.abs(y-(x/100)**2*100)<1e-6);
  const [dx,dy]=j.trail(85);
  assert.ok(Math.abs(dy-(dx/100)**2*100)<1e-6);
+});
+test('lift-mode return rides the lift up to 4F and mirrors the door timing',()=>{
+ const j=make('lift'),out=j.segments.findIndex(s=>s.type==='outdoor-route'),back=j.segments.slice(out+1);
+ const ride=back.find(s=>s.type==='lift');
+ assert.ok(ride&&!back.some(s=>s.type==='stairs'));
+ assert.equal(ride.points[0][1],-1020);assert.equal(ride.points.at(-1)[1],0);
+ const kinds=back.map(s=>s.type).filter(t=>t.startsWith('lift'));
+ assert.deepEqual(kinds,['lift-call','lift-open','lift-close','lift','lift-open','lift-close']);
+ assert.equal(back.at(-1).points.at(-1)[1],0);
+ assert.ok(back.some(s=>s.label==='搭電梯上樓')&&back.at(-1).label==='回到家');
+ assert.equal(back.filter(s=>s.type==='entry-open').length,1);
+});
+test('stairs-mode return still climbs the stairs',()=>{
+ const j=make('stairs'),out=j.segments.findIndex(s=>s.type==='outdoor-route');
+ assert.ok(j.segments.slice(out).some(s=>s.type==='stairs'));
+ assert.ok(!j.segments.some(s=>s.type.startsWith('lift')));
 });

@@ -91,3 +91,18 @@ test('doors and corridors are single file, open rooms side by side',()=>{
   assert.equal(narrowAmount(450,-1065,-850,'courtyard'),0);        // courtyard
   const first=at(1.0)[0].narrow;assert.ok(first<.2);
 });
+test('follow camera stays inside the tower lobby and frames the lift door',async()=>{
+ const {clampTowerCamera,liftLobbyCamera,CAMERA_BOXES}=await import('./journey_indoor.js');
+ // 1F: camera 3.6 m behind an owner walking west out of the car would sit outside the east wall.
+ const out=clampTowerCamera({target:[1140,-945,297],camera:[1500,-770,297]},[1140,-1020,297]);
+ assert.ok(out.camera[0]<=1325&&out.camera[0]>1140);
+ // 4F: behind the owner heading north the camera would leave the tower to the south.
+ const s=clampTowerCamera({target:[1064,75,508],camera:[1037,250,867]},[1064,0,508]);
+ assert.ok(s.camera[2]<=690&&s.camera[2]>508);
+ // Outside the tower boxes nothing changes.
+ const v={target:[300,75,300],camera:[100,250,100]};
+ assert.equal(clampTowerCamera(v,[300,0,300]),v);
+ const lobby=liftLobbyCamera({target:[1080,75,297],camera:[0,0,0]},[1080,-1020,297],'lift-call');
+ assert.ok(lobby.camera[0]>=CAMERA_BOXES[1].x0&&lobby.camera[0]<1157);
+ assert.equal(liftLobbyCamera(v,[300,0,300],'lift-call'),v);
+});

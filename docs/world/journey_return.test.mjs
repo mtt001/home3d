@@ -4,7 +4,7 @@ import {createJourney} from './journey.js';
 import {routeSlice,shortestRouteEnd,nearestRoutePoint} from './journey_return.js';
 import {groundCoreRoute} from './journey_core_route.js';
 import {stairRoute} from '../building_core.js';
-const make=()=>createJourney({route:{p:[[0,0],[100,0],[0,0]],total:200},
+const make=(access='stairs')=>createJourney({access,route:{p:[[0,0],[100,0],[0,0]],total:200},
   toScene:(x,y,z)=>[x*100,y*100,z*100],toWorld:(x,y,z)=>[x/100,y/100,z/100],ground:()=>0});
 test('route slices preserve direction and elevation',()=>{
  const s={points:[[0,0,0],[10,10,0],[20,10,0]],lengths:[0,Math.sqrt(200),Math.sqrt(200)+10],length:Math.sqrt(200)+10,surfaceOffsets:[0,1,2]};

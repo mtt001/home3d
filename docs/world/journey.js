@@ -74,22 +74,39 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   ];
   path('gate',[exit,gate],2);
   path('management',court.slice(guardIndex).reverse());path('courtyard',court.slice(entryIndex,guardIndex+1).reverse());
-  const returnInside=groundCoreRoute('stairs').slice(0).reverse();
+  // The way home mirrors the chosen way out: the same lift segments, or the stairs.
+  const returnInside=groundCoreRoute(access).slice(0).reverse();
   const returnEntry=returnInside.findIndex(p=>p[2]===CORE.entrance.north&&p[0]===(CORE.entrance.doorX0+CORE.entrance.doorX1)/2);
   path('indoor-walk',returnInside.slice(0,returnEntry+1).reverse(),2);
-  stairs();
-  path('indoor-walk',[W.stair4F,outside]);
+  if(access==='lift'){
+    const call=[...W.lift1F],l=CORE.lift,top=[...W.lift4F],
+      car=P((l.x0+l.x1)/2,0,(l.doorZ0+l.doorZ1)/2),
+      board=P(car[0],CORE.floorHeights[0],car[2]);
+    const up='搭電梯上樓';
+    path('lift-call',[call,call],3);
+    path('lift-open',[call,call],.8,up);
+    path('indoor-walk',[call,board],undefined,up);
+    path('lift-close',[board,board],.8,up);
+    path('lift',[board,car],7,up);
+    path('lift-open',[car,car],.8,up);
+    path('indoor-walk',[car,top],undefined,up);
+    path('lift-close',[top,top],.8,up);
+    path('indoor-walk',[top,clearEntry,outside],undefined,'走回家門');
+  }else{
+    stairs();
+    path('indoor-walk',[W.stair4F,outside]);
+  }
   path('entry-open',[outside,outside],.8);
-  path('indoor-walk',[outside,door,inside,foyer]);
+  path('indoor-walk',[outside,door,inside,foyer],undefined,'回到家');
   path('entry-close',[foyer,foyer],.8);
   path('leash-release',[foyer,foyer],2);
-  path('indoor-walk',[foyer,P(900,0,510),P(790,0,480),P(740,0,350)],4);
+  path('indoor-walk',[foyer,P(900,0,510),P(790,0,480),P(740,0,350)],4,'回到家');
   const outdoorIndex=segments.findIndex(s=>s.type==='outdoor-route');
   const names={'leash-attach':'玄關扣牽繩','leash-release':'玄關解牽繩','entry-open':'開家門','entry-close':'關家門','door':'走到大門','lift-call':'按電梯按鈕','lift-open':'搭電梯','lift-close':'搭電梯','lift':'搭電梯','stairs':'走樓梯',
     courtyard:'庭院',management:'管理室前',gate:'出大門','outdoor-route':'戶外路線'};
   segments.forEach((s,i)=>{
     s.label=s.fixedLabel??names[s.type]??(i===0?'客廳出發':i>outdoorIndex?'回程':'走到大門');
-    if(i>=segments.length-5&&s.type==='indoor-walk')s.label='進屋';
+    if(i>=segments.length-5&&s.type==='indoor-walk'&&!s.fixedLabel)s.label='進屋';
     if(i===outdoorIndex+1)s.label='回程';
     if(i<outdoorIndex&&s.type==='indoor-walk'&&segments[i-1]?.type==='lift-open')s.label='搭電梯';
   });
