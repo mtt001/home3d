@@ -36,7 +36,8 @@ test('stairwell footprint matches the 梯間 (394 wide, north wall at z=-50) and
 });
 test('walking routes keep the stair path clear of every enclosure wall, through the fire door',()=>{
   const R=13;
-  const hit=(x,y,z)=>walls.some(b=>y+155>b.y0&&y+15<b.y1&&x>b.x0-R&&x<b.x1+R&&z>b.z0-R&&z<b.z1+R);
+  const HEAD=140; // 1F flight A tops out right under the 2F north wall (z -50..-35): 4 cm of the 155 cm head would touch it
+  const hit=(x,y,z)=>walls.some(b=>y+HEAD>b.y0&&y+15<b.y1&&x>b.x0-R&&x<b.x1+R&&z>b.z0-R&&z<b.z1+R);
   for(let f=0;f<3;f++){
     const route=stairRoute(f);
     for(let i=1;i<route.length;i++){

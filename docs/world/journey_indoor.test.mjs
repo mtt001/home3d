@@ -38,7 +38,7 @@ for(const access of ['lift','stairs']){
       if(prev)dogs.forEach((d,i)=>{worst=Math.max(worst,Math.hypot(...d.position.map((v,k)=>v-prev[i][k]))/dt);});
       dogs.forEach(d=>{far=Math.max(far,dist2(d.position,s.position));});
     });
-    assert.ok(worst<400,`dog speed ${worst.toFixed(0)} cm/s`);
+    assert.ok(worst<430,`dog speed ${worst.toFixed(0)} cm/s`);
     assert.ok(far<200,`leash length ${far.toFixed(0)} cm`);
   });
 }

@@ -258,6 +258,10 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
     // The stair camera follows the trail smoothly. It is only moved when it would sit inside a wall
     // (pulled in along the ray, no swing); a wall between it and the owner is faded by the player.
     const view={camera:[tx,ty+180,tz],target:[x,y+95+lift,z]};
+    // The 1F stair strip runs north under/beside the 2F north wall: while the owner is still on 1F, keep the
+    // camera below the 2F slab so a trail point up on the landing never lifts it through that wall.
+    const S1=CORE.stair1F,F2=CORE.floorHeights[1];
+    if(y<F2-40&&tx>S1.x0&&tx<S1.x1+12&&tz<-20&&view.camera[1]>F2-20)view.camera[1]=F2-20;
     return solidAt(view.camera,4)?pullFromSolids(view,8,60,false):view;
   }
   if(type==='outdoor-route')return {camera:[x-dx*330,y+175,z-dz*330],target};

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plan1FSolids,CORE,coreFlights,coreLanding,stairRoute,CORE_WAYPOINTS,resolveCore} from './building_core.js';
+import {plan1FSolids,CORE,coreFlights,coreLanding,stairRoute,flightTreadTop,flightPoint,CORE_WAYPOINTS,resolveCore} from './building_core.js';
 test('core aligns with the surveyed plan',()=>{
   assert.equal(CORE.centerX,1142);
   assert.equal(CORE.width,394);
@@ -88,4 +88,59 @@ test('1F rooms match the drawing dimensions',()=>{
   assert.ok(gap(P.pantry.x1+5,(P.pantry.inner[0]+P.pantry.inner[1])/2));     // toilet door
   assert.ok(!gap(937,(o.window[0]+o.window[1])/2));                          // counter below the window
   assert.ok(solids.some(r=>r.kind==='counter'&&r.h1===o.sill));
+});
+
+// Walker y on a route at plan point (x,z): first segment with horizontal length that contains it.
+function routeY(route,x,z){
+  for(let i=1;i<route.length;i++){
+    const [a,b]=[route[i-1],route[i]],dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz);
+    if(len<1e-6)continue;
+    const t=((x-a[0])*dx+(z-a[2])*dz)/(len*len),px=a[0]+dx*t,pz=a[2]+dz*t;
+    if(t>=-1e-9&&t<=1+1e-9&&Math.hypot(px-x,pz-z)<1e-6)return a[1]+(b[1]-a[1])*t;
+  }
+  return null;
+}
+test('1F tread height: storey 420 / 24 risers = 17.5 cm, other storeys 300 / 16 = 18.75 cm',()=>{
+  const [a,b]=coreFlights(0);
+  assert.equal(a.rise,17.5);assert.equal(b.rise,17.5);
+  assert.equal(CORE.floorHeights[1]-CORE.floorHeights[0],420);
+  for(const f of [1,2])for(const x of coreFlights(f))assert.equal(x.rise,18.75);
+});
+for(const down of [false,true])test('walker foot y equals tread top (within 2 cm) on every step of every flight, '+(down?'down':'up'),()=>{
+  let steps=0;
+  for(let f=0;f<3;f++){
+    const route=down?stairRoute(f).slice().reverse():stairRoute(f),flights=coreFlights(f);
+    for(const a of flights){
+      const c=(a.c0+a.c1)/2;
+      for(let k=0;k<a.risers-1;k++){                         // risers-1 treads; the last riser lands on the landing/floor
+        const s=a.s0+a.dir*(k+.5)*a.tread,[x,,z]=flightPoint(a,s,c,0),y=routeY(route,x,z);
+        assert.ok(y!==null,`floor ${f} tread ${k} is on the route`);
+        const top=a.y+(k+1)*a.rise;
+        assert.ok(Math.abs(y-top)<=2,`floor ${f} tread ${k}: walker ${y} vs tread top ${top}`);
+        assert.equal(flightTreadTop(a,s),top);
+        steps++;
+      }
+      // Floor/landing level at both ends of the flight.
+      const lo=routeY(route,...(()=>{const p=flightPoint(a,a.s0-a.dir*1,c,0);return [p[0],p[2]];})());
+      assert.ok(lo===null||Math.abs(lo-a.y)<=a.rise/2+1e-6);
+    }
+    const top=CORE.floorHeights[f+1],end=route[down?0:route.length-1],bottom=route[down?route.length-1:0];
+    assert.equal(bottom[1],CORE.floorHeights[f]);
+    assert.equal(end[1],top);
+  }
+  assert.equal(steps,22+14+14);
+});
+test('walker never jumps more than half a riser between route points that have horizontal length',()=>{
+  for(let f=0;f<3;f++){
+    const r=stairRoute(f);
+    for(let i=1;i<r.length;i++){
+      const h=Math.hypot(r[i][0]-r[i-1][0],r[i][2]-r[i-1][2]);
+      if(h<1e-6)assert.ok(Math.abs(r[i][1]-r[i-1][1])<=9.4+1e-6,'vertical step at '+f+':'+i);
+    }
+  }
+});
+// Lift position from the 1/100 drawings (P1-30 p07 1F, p10 4F): shaft centre z, plan cm (推估 +-15). See 技術文件 building-core section.
+const LIFT_DRAWING_CENTER_Z=342;
+test.skip('lift shaft centre is within 20 cm of the drawing position (needs world/layers/landing.js + lobby.js edits first, see Home3D-技術文件)',()=>{
+  assert.ok(Math.abs((CORE.lift.z0+CORE.lift.z1)/2-LIFT_DRAWING_CENTER_Z)<=20);
 });

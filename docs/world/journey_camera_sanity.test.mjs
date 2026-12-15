@@ -12,7 +12,7 @@ import {FADE_SOLID,HEAD_LIFT,segmentHitsBox} from './journey_occlusion.js';
 // Name of the first solid between a and b (ignoring solids that contain either end).
 function solidAtFree(a,b,around,margin=6){
   // A 1F wall the owner is brushing past (within 8 cm) is not between camera and owner.
-  const list=around.filter(s=>!solidAt(a,0,[s])&&!solidAt(b,FADE_SOLID.test(s.name)?8:2,[s]));
+  const list=around.filter(s=>!solidAt(a,0,[s])&&!solidAt(b,FADE_SOLID.test(s.name)||/^stairwell wall/.test(s.name)?8:2,[s]));
   for(const s of list)if(firstHit(a,b,margin,[s])<1)return s;
   return null;
 }

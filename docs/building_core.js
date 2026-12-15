@@ -93,16 +93,28 @@ export function coreLanding(floor){
 }
 // Walking route up one flight pair, bottom -> top, as [x,y,z]. Reverse it to go down.
 // Floors 2F-4F start and end at the stair door (1000,*,212); 1F starts at the foot of the east-strip stair.
+// Each flight is a ramp through the tread CENTRES at tread-top height, so at every tread centre y equals the
+// tread top exactly (flightTreadTop checks it). The ramp spans the treads only (first nosing .. landing edge, the
+// plan path is unchanged); it starts rise/2 above the floor and ends rise/2 below the landing, and a half-rise
+// step (vertical, no horizontal length) joins it to the floor / landing level on each side.
+const ramp=(a,P)=>{
+  const s0=a.s0,s1=a.s0+a.dir*(a.risers-1)*a.tread,c=(a.c0+a.c1)/2,top=a.y+a.risers*a.rise,h=a.rise/2;
+  return [P(...flightPoint(a,s0,c,a.y)),P(...flightPoint(a,s0,c,a.y+h)),
+    P(...flightPoint(a,s1,c,top-h)),P(...flightPoint(a,s1,c,top))];
+};
 export function stairRoute(floor){
   const [a,b]=coreFlights(floor),top=CORE.floorHeights[floor+1],P=(x,y,z)=>[x,y,z];
   if(floor===0){
-    const t=CORE.stair1F,xm=(t.x0+t.x1)/2,zm=(t.landingZ0+t.landingZ1)/2,land=coreLanding(0).y;
-    return [CORE_WAYPOINTS.stair1F,P(xm,a.y,t.zStart),P(xm,land,zm),P(t.x0,land,zm),P(t.westEnd,top,zm),
-      P(1000,top,zm),P(1000,top,212)];
+    const t=CORE.stair1F,zm=(t.landingZ0+t.landingZ1)/2,land=coreLanding(0).y,A=ramp(a,P),B=ramp(b,P);
+    return [CORE_WAYPOINTS.stair1F,...A,P(A[3][0],land,zm),...B,P(1000,top,B[3][2]),P(1000,top,212)];
   }
-  const za=(a.z0+a.z1)/2,zb=(b.z0+b.z1)/2;
-  return [P(1000,a.y,212),P(a.xStart,a.y,za),P(a.xEnd,b.y,za),P(1270,b.y,za),P(1270,b.y,zb),
-    P(b.xStart,b.y,zb),P(b.xEnd,top,zb),P(990,top,zb),P(990,top,143.5),P(1000,top,212)];
+  const za=(a.z0+a.z1)/2,zb=(b.z0+b.z1)/2,A=ramp(a,P),B=ramp(b,P);
+  return [P(1000,a.y,212),...A,P(1270,b.y,za),P(1270,b.y,zb),...B,P(990,top,zb),P(990,top,143.5),P(1000,top,212)];
+}
+// Walker foot height on one flight at run position s (the tread top under the foot; floor/landing outside the treads).
+export function flightTreadTop(a,s){
+  const k=Math.floor((a.dir*(s-a.s0))/a.tread);
+  return a.y+Math.max(0,Math.min(a.risers,k+1))*a.rise;
 }
 // Point on a flight: s along the run, c across it.
 export const flightPoint=(a,s,c,y)=>a.axis==='z'?[c,y,s]:[s,y,c];
