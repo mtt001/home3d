@@ -45,6 +45,10 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
     return {camera:[x-dx*650-dz*160,y+300,z-dz*650+dx*160],
       target:[x+(sx-x)*.3,y+150+(sy-y-150)*.3,z+(sz-z)*.3]};
   }
+  // Keep the foyer camera on the living-room side of the entry wall.
+  if(y===0&&x>=820&&x<=1005&&z>=530&&z<=660&&
+    ['indoor-walk','leash-attach','leash-release','entry-open','entry-close'].includes(type))
+    return {camera:[745,245,455],target:[x,y+85,z]};
   if(inJourneyCabin(position,type))
     return {camera:[1300,y+195,337],target:[1180,y+135,291]};
   // Look in from the lane while crossing the gate. Keep the camera outside
