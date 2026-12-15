@@ -1,3 +1,4 @@
+import {groundCover,groundCoverMeshes} from './vegetation.js';
 // Park details use the same east/south metre coordinates as the road mesh.
 // OSM shelter/viewpoint/information nodes below are from world.json details;
 // their type and placement are interpreted where the source has no dimensions.
@@ -573,11 +574,20 @@ export function parkLayer(){
         [Infinity,Infinity,-Infinity,-Infinity]);
       return tile;
     });
+    const cover=groundCover(context.data);
+    const coverTiles=new Map();
+    for(const o of cover){
+      const key='cover:'+Math.floor(o.p[0]/250)+','+Math.floor(o.p[1]/250);
+      if(!coverTiles.has(key))coverTiles.set(key,[]);
+      coverTiles.get(key).push(o);
+    }
+    for(const [key,cover] of coverTiles)tiles.push({key,cover,bounds:bounds(cover.map(o=>o.p))});
     return tiles;
   }
   return {
     id:'park',region:regions,minDist:0,maxDist:600,
     build({THREE:T,ground},tile){
+      if(tile.cover)return groundCoverMeshes(T,ground,tile.cover);
       const b=makeBatch(T),group=new T.Group();
       for(const f of tile.features){
         switch(f.kind){
@@ -607,6 +617,7 @@ export function parkLayer(){
       return group;
     },
     dispose(group){
+      if(group.userData.dispose){group.userData.dispose();return;}
       group.traverse(o=>{
         if(!o.isMesh)return;
         o.geometry.dispose();
