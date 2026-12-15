@@ -12,7 +12,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   };
   const stone = mat('#b9aaa4'), stoneLight = mat('#c7b8b1'), brown = mat('#55433d');
   const deepBrown = mat('#382f2d'), metal = mat('#adb4b5'), darkMetal = mat('#55585a');
-  const glass = mat('#263b3d', { opacity: 0.24 }), glassDark = mat('#27302f', { opacity: 1 }), shutter = mat('#626166');
+  const glass = mat('#263b3d', { opacity: 0.24 }), glassDark = mat('#27302f'), shutter = mat('#626166');
   const whiteTile = mat('#eeeae2'), planterRed = mat('#a83f32');
   const green = mat('#405d3f'), leafDark = mat('#1e5035'), leafMid = mat('#4d793c'), leafLight = mat('#94a849');
   const blue = mat('#17649a'), clinicBlue = mat('#1e78ad'), funDark = mat('#49382f');

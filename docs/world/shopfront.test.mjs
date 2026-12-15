@@ -50,3 +50,42 @@ t3('layer builds within the draw-call budget and disposes',()=>{
   let disposed=0;g.traverse(o=>o.geometry?.addEventListener('dispose',()=>disposed++));
   layer.dispose(g);assert.equal(disposed,calls);
 });
+
+// storefronts.js needs a canvas for its signs; a stub is enough to inspect geometry.
+function withDocument(fn){
+  const had='document' in globalThis,prev=globalThis.document;
+  globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>new Proxy({},{get:()=>()=>{},set:()=>true})})};
+  try{return fn();}finally{if(had)globalThis.document=prev;else delete globalThis.document;}
+}
+const instances=root=>{
+  const out=[];
+  root.traverse(o=>{
+    if(!o.isInstancedMesh)return;
+    const m=new T.Matrix4(),p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3();
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,m);m.decompose(p,q,s);
+      const e=new T.Box3().setFromCenterAndSize(new T.Vector3(),s.clone()).applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)).getSize(new T.Vector3());
+      out.push({mesh:o,y:p.y,h:e.y,color:o.material.color.getHexString(),mat:o.material});
+    }
+  });
+  return out;
+};
+
+t3('no storefront piece is taller than the 1F storey (420 cm); backing panel is one glass height',()=>{
+  return import('../storefronts.js').then(({buildStorefronts})=>withDocument(()=>{
+    const root=buildStorefronts(T,new T.Group(),0,0),list=instances(root);
+    assert.ok(list.length>50);
+    for(const i of list)assert.ok(i.h<=420+1e-6,'height '+i.h+' '+i.color);
+    const dark=list.filter(i=>i.color==='27302f');
+    assert.ok(dark.length>=1);
+    for(const i of dark)assert.ok(i.h<=240,'backing panel '+i.h);
+  }));
+});
+
+t3('storefront materials follow the 外牆透明 mode (backing panel included)',()=>import('../storefronts.js').then(({buildStorefronts})=>withDocument(()=>{
+  const root=buildStorefronts(T,new T.Group(),0,0),dark=instances(root).find(i=>i.color==='27302f').mat;
+  root.userData.setTransparent(true);
+  assert.ok(dark.transparent&&dark.opacity<1,'transparent mode keeps the panel translucent');
+  root.userData.setTransparent(false);
+  assert.equal(dark.opacity,1);
+})));
