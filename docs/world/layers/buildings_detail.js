@@ -1,3 +1,4 @@
+import {DUSK,hash01} from './dusk.js';
 // Exterior detail inferred from streamed OSM footprints. 推估 applies to use,
 // colours, window spacing and roof equipment where the stream has no tags.
 const PALETTE={
@@ -13,6 +14,13 @@ export function buildingHash(id){
   let h=2166136261;
   for(const c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);
   return h>>>0;
+}
+// Deterministic dusk window: 0 = dark, else warm brightness 0.55..1. Each
+// building lights 30-50% of its windows; floors of one unit tend to cluster.
+export function windowLit(seed,edge,floor,i){
+  const share=.3+.2*hash01(seed,7);
+  if(hash01(seed,edge,floor,i)>=share)return 0;
+  return .55+.45*hash01(seed,edge+11,floor,i+5);
 }
 function center(p){return p.reduce((a,q)=>[a[0]+q[0]/p.length,a[1]+q[1]/p.length],[0,0]);}
 function area(p){return p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-b[0]*a[1];},0)/2;}
@@ -114,36 +122,62 @@ function reservedFrontage(edge,index){
   });
 }
 
+// Dusk windows add emissive light only. Detail geometry carries an aLit
+// attribute per window pane; the base volume (visible beyond the 300 m detail
+// range) paints the same kind of pattern procedurally on its walls. Both read
+// the shared DUSK uniform, so tiles never need per-frame updates.
+const WARM='vec3(1.0, 0.70, 0.34)';
+function patchBuildingMaterial(m,detail){
+  // Per-fragment camera distance in metres. Detail fades over 35 m so
+  // crossing a stream tile boundary never switches a whole tile's LOD.
+  m.onBeforeCompile=shader=>{
+    (shader.uniforms??={}).uDusk=DUSK;
+    shader.vertexShader='varying float vBuildingDistance;\nvarying float vLit;\nvarying vec3 vWallPos;\nvarying vec3 vWallNormal;\n'+
+      (detail?'attribute float aLit;\n':'')+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n vLit = '+(detail?'aLit':'0.0')+'; vWallPos = position; vWallNormal = normal;')
+      .replace('#include <project_vertex>',
+        '#include <project_vertex>\n vBuildingDistance = length(mvPosition.xyz) / max(length(modelViewMatrix[0].xyz), 0.0001);');
+    const glow=detail?
+      'totalEmissiveRadiance += '+WARM+' * vLit * uDusk * 1.6;':
+      `float wallness = 1.0 - smoothstep(0.15, 0.4, abs(vWallNormal.y));
+      vec2 tang = vec2(-vWallNormal.z, vWallNormal.x);
+      float wu = dot(vWallPos.xz, tang) / 2.9, wv = vWallPos.y / 3.1;
+      vec2 cell = floor(vec2(wu, wv));
+      float plane = floor(dot(vWallPos.xz, vWallNormal.xz) * 0.37);
+      float rnd = fract(sin(dot(cell + plane * 7.0, vec2(12.9898, 78.233))) * 43758.5453);
+      vec2 ff = fract(vec2(wu, wv));
+      float pane = step(0.2, ff.x) * step(ff.x, 0.8) * step(0.3, ff.y) * step(ff.y, 0.78);
+      float lit = step(rnd, 0.3 + 0.2 * fract(rnd * 91.7)) * (0.55 + 0.45 * fract(rnd * 37.1));
+      float spread = smoothstep(380.0, 560.0, vBuildingDistance);
+      float beyond = smoothstep(255.0, 300.0, vBuildingDistance);
+      totalEmissiveRadiance += ${WARM} * mix(pane * lit, 0.07, spread) * wallness * beyond * uDusk * 1.5;`;
+    shader.fragmentShader='uniform float uDusk;\nvarying float vBuildingDistance;\nvarying float vLit;\nvarying vec3 vWallPos;\nvarying vec3 vWallNormal;\n'+
+      shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+glow)
+      .replace('#include <dithering_fragment>',detail?
+        'float fade = smoothstep(265.0, 300.0, vBuildingDistance);\n'+
+        'float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n'+
+        'if (fade > noise) discard;\n#include <dithering_fragment>':'#include <dithering_fragment>');
+  };
+  m.customProgramCacheKey=()=> detail?'home3d-building-distance-v2-dusk':'home3d-building-base-v2-dusk';
+}
+
 class Batch{
-  constructor(T){this.T=T;this.pos=[];this.rgb=[];this.colors=new Map();}
-  tri(a,b,c,col){
+  constructor(T){this.T=T;this.pos=[];this.rgb=[];this.lit=[];this.colors=new Map();}
+  tri(a,b,c,col,lit=0){
     if(!this.colors.has(col)){const v=new this.T.Color(col);this.colors.set(col,[v.r,v.g,v.b]);}
     const rgb=this.colors.get(col);
-    this.pos.push(...a,...b,...c);this.rgb.push(...rgb,...rgb,...rgb);
+    this.pos.push(...a,...b,...c);this.rgb.push(...rgb,...rgb,...rgb);this.lit.push(lit,lit,lit);
   }
-  quad(a,b,c,d,col){this.tri(a,b,c,col);this.tri(a,c,d,col);}
+  quad(a,b,c,d,col,lit=0){this.tri(a,b,c,col,lit);this.tri(a,c,d,col,lit);}
   finish(detail=false){
     if(!this.pos.length)return null;
     const T=this.T,g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(this.pos,3));
     g.setAttribute('color',new T.Float32BufferAttribute(this.rgb,3));
+    if(detail)g.setAttribute('aLit',new T.Float32BufferAttribute(this.lit,1));
     g.computeVertexNormals();g.computeBoundingSphere();
     const m=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-    if(detail){
-      // Per-fragment camera distance in metres. Fade each surface over 35 m
-      // so crossing a stream tile boundary never switches a whole tile's LOD.
-      m.onBeforeCompile=shader=>{
-        shader.vertexShader='varying float vBuildingDistance;\n'+shader.vertexShader.replace(
-          '#include <project_vertex>',
-          '#include <project_vertex>\n vBuildingDistance = length(mvPosition.xyz) / max(length(modelViewMatrix[0].xyz), 0.0001);');
-        shader.fragmentShader='varying float vBuildingDistance;\n'+shader.fragmentShader.replace(
-          '#include <dithering_fragment>',
-          'float fade = smoothstep(265.0, 300.0, vBuildingDistance);\n'+
-          'float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n'+
-          'if (fade > noise) discard;\n#include <dithering_fragment>');
-      };
-      m.customProgramCacheKey=()=> 'home3d-building-distance-v1';
-    }
+    patchBuildingMaterial(m,detail);
     const mesh=new T.Mesh(g,m);
     if(detail){
       const v=new T.Vector3(),sphere=g.boundingSphere;
@@ -156,9 +190,9 @@ class Batch{
   }
 }
 const pt=(p,y)=>[p[0],y,p[1]];
-function face(batch,e,l,r,y,Y,v,col){
+function face(batch,e,l,r,y,Y,v,col,lit=0){
   const pos=(t,h)=>[e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*v,h,e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*v];
-  batch.quad(pos(l,y),pos(r,y),pos(r,Y),pos(l,Y),col);
+  batch.quad(pos(l,y),pos(r,y),pos(r,Y),pos(l,Y),col,lit);
 }
 function edgeStrip(batch,e,y,Y,depth,col){
   const p=(q,h,d)=>[q[0]+e.n[0]*d,h,q[1]+e.n[1]*d];
@@ -207,12 +241,12 @@ export function shopBays(e,ground){
       columnBase:ground(...xy(l,d))-.1};
   });
 }
-function shopfront(batch,e,ground,ceiling){
+function shopfront(batch,e,ground,ceiling,seed=0){
   const d=e.depth;
-  for(const {l,r,y,base,columnBase} of shopBays(e,ground)){
+  for(const [bay,{l,r,y,base,columnBase}] of shopBays(e,ground).entries()){
     if(y+2.72>ceiling)continue;
     face(batch,e,l,r,base,y+.15,.055,0x9a9080);
-    face(batch,e,l,r,y+.15,y+2.45,.055,0x596e70);
+    face(batch,e,l,r,y+.15,y+2.45,.055,0x596e70,Math.min(1,windowLit(seed,97,0,bay)*1.4));
     face(batch,e,l+(r-l)*.05,r-(r-l)*.05,y+1.85,y+2.35,.065,0x879998);
     face(batch,e,(l+r)/2-(r-l)*.025,(l+r)/2+(r-l)*.025,y+.15,y+2.45,.075,0x9b9d8c);
     const p=(t,h,v)=>[e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*v,h,e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*v];
@@ -249,7 +283,7 @@ export function buildDetailedBuildings(T,ground,items,index){
     if(d.pitched)pitchedCap(detail,b.p,top,d.roof);
     if(ait)continue;
     const storey=(top-floor)/d.levels;
-    for(const e of edges){
+    for(const [ei,e] of edges.entries()){
       if(e.len<1.5)continue;
       const count=Math.max(1,Math.floor(e.len/(d.kind==='commercial'?3:2.8)));
       const margin=Math.min(.18,.36/e.len),step=(1-2*margin)/count;
@@ -259,13 +293,13 @@ export function buildDetailedBuildings(T,ground,items,index){
         const y=floor+f*storey;
         if(f>0)edgeStrip(detail,e,y-.13,y+.04,.14,0xa59d8f);
         if(f===0&&d.shop&&dist(e.a,d.shop.a)<.01&&dist(e.b,d.shop.b)<.01){
-          shopfront(detail,d.shop,ground,floor+storey-.08);continue;
+          shopfront(detail,d.shop,ground,floor+storey-.08,d.seed);continue;
         }
         for(let i=0;i<count;i++){
           const l=margin+(i+.16)*step,r=margin+(i+.84)*step;
           const low=y+storey*.28,high=y+storey*.78;
           face(detail,e,l-.04*step,r+.04*step,low-.07,high+.07,.035,0x716f64);
-          face(detail,e,l,r,low,high,.055,(i+f+(d.seed%3))%3===0?0x819493:0x647e83);
+          face(detail,e,l,r,low,high,.055,(i+f+(d.seed%3))%3===0?0x819493:0x647e83,windowLit(d.seed,ei,f,i));
           face(detail,e,(l+r)/2-.018*step,(l+r)/2+.018*step,low,high,.065,0xb0aea0);
         }
       }
