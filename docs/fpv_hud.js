@@ -1,6 +1,40 @@
 // Warm, low-profile first-person HUD. Kept separate from scene and XR code.
 import { isCoarseQuery, touchCSS } from './touch_parity.js';
 
+const quickIcons = {
+  posture: '<circle cx="16" cy="6" r="3"/><path d="m15 11-4 8 7 2 3 7m-10-9-5 8m8-15 8 5 5-2"/>',
+  avatar: '<path d="M3 16s5-9 13-9 13 9 13 9-5 9-13 9S3 16 3 16Z"/><circle cx="16" cy="16" r="4"/>',
+  footstep: '<path d="M7 17c-3-5-2-12 2-13s6 4 6 9l-2 5Zm1 3 5 1-1 6-5-1Zm12-5c-2-5 0-11 4-11s5 6 3 11l-3 5Zm0 3 5 3-3 6-5-3Z"/>',
+  exit: '<path d="M14 5H6v22h8m5-17 7 6-7 6m-9-6h16"/>',
+  dog: '<path d="m8 11-4-5-1 11 5 3m16-9 4-5 1 11-5 3M8 13c0-10 16-10 16 0v7c0 9-16 9-16 0Z"/><path d="m13 20 3 3 3-3m-7-6h1m6 0h1"/>',
+  tv: '<rect x="3" y="8" width="26" height="17" rx="3"/><path d="m11 3 5 5 5-5m-9 26h8"/>',
+  toon: '<path d="M16 3C8 3 3 9 3 17s7 12 12 12c4 0 5-3 3-5s0-4 3-4h3c8 0 7-17-8-17Z"/><circle cx="10" cy="13" r="1"/><circle cx="16" cy="9" r="1"/><circle cx="22" cy="13" r="1"/>'
+};
+const quickLabels = { posture:'蹲下', avatar:'第三人稱', footstep:'腳步聲', exit:'退出', dog:'狗狗視角', tv:'坐下看電視', toon:'動畫風' };
+
+// Read the same controls that the actions invoke, including changes from keyboard shortcuts.
+export function quickPresentation(host, doc = document) {
+  const pressed = selector => host.querySelector(selector)?.getAttribute?.('aria-pressed') === 'true';
+  const posture = host.querySelector('.fpv-events .posture')?.textContent || '';
+  const dog = pressed('.fpv-events .dog-view');
+  const avatar = pressed('.fpv-events .avatar');
+  const footstep = pressed('.fpv-input .footstep');
+  const toon = doc.getElementById?.('btoon')?.getAttribute?.('aria-pressed') === 'true';
+  return {
+    posture:{ label:posture.includes('站起') ? '站起' : '蹲下', pressed:posture.includes('站起') },
+    avatar:{ label:avatar ? '第一人稱' : '第三人稱', pressed:avatar },
+    footstep:{ label:footstep ? '腳步聲開' : '腳步聲關', pressed:footstep },
+    dog:{ label:dog ? '還原視角' : '狗狗視角', pressed:dog },
+    toon:{ label:toon ? '動畫風開' : '動畫風關', pressed:toon },
+    exit:{ label:'退出' }, tv:{ label:'坐下看電視' }
+  };
+}
+function quickMarkup() {
+  return Object.entries(quickLabels).map(([action, label]) =>
+    `<button type="button" data-action="${action}" aria-label="${label}" title="${label}"><span class="quick-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${quickIcons[action]}</svg></span><span class="quick-label">${label}</span></button>`
+  ).join('');
+}
+
 export function createHUD({ host, getActions = () => ({}) }) {
   const root = document.createElement('div');
   root.className = 'fpv-hud';
@@ -11,10 +45,13 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .reticle{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);border:1px solid #ffe8d2;border-radius:50%;filter:drop-shadow(0 1px 3px #321a0d);opacity:.75}
     .fpv-hud .reticle:before,.fpv-hud .reticle:after{content:"";position:absolute;background:#ffe8d2}.fpv-hud .reticle:before{width:1px;height:28px;left:8px;top:-6px}.fpv-hud .reticle:after{height:1px;width:28px;left:-6px;top:8px}
     .fpv-hud .target{position:absolute;left:50%;top:calc(50% + 27px);transform:translateX(-50%);max-width:min(70vw,320px);padding:4px 9px;border:1px solid var(--edge);border-radius:999px;background:var(--hud);backdrop-filter:blur(8px);white-space:nowrap;text-shadow:0 1px 4px #392014}
-    .fpv-hud .quick{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:12px;pointer-events:auto}
-    .fpv-hud button{width:54px;height:54px;border:1px solid var(--edge);border-radius:50%;background:var(--hud);color:#fff4e8;backdrop-filter:blur(10px);font:600 11px system-ui;box-shadow:0 4px 14px #32190c44;touch-action:manipulation}
-    .fpv-hud button:active{background:rgba(239,151,89,.7);transform:scale(.95)}
-    .fpv-hud button:disabled{opacity:.38;filter:saturate(.55)}
+    .fpv-hud .quick{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:flex-end;gap:12px;pointer-events:auto}
+    .fpv-hud .quick button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:0;border:0;background:none;color:#fff4e8;font:600 18px/1.2 system-ui,-apple-system,sans-serif;white-space:nowrap;touch-action:manipulation;cursor:pointer}
+    .fpv-hud .quick-icon{display:grid;place-items:center;width:54px;height:54px;border:1px solid #ffd0a1b3;border-radius:50%;background:rgba(192,99,43,.68);backdrop-filter:blur(10px);box-shadow:0 3px 12px #32190c55}
+    .fpv-hud .quick-icon svg{width:32px;height:32px}
+    .fpv-hud .quick-label{text-shadow:0 1px 4px #30170c,0 0 3px #30170c}
+    .fpv-hud .quick button:active .quick-icon,.fpv-hud .quick button[aria-pressed="true"] .quick-icon{background:rgba(230,132,62,.85)}
+    .fpv-hud .quick button:disabled{opacity:.5;cursor:default}
     .fpv-input .base{border:1.5px solid rgba(255,153,83,.9)!important;background:radial-gradient(circle at 50% 50%,rgba(31,24,21,.72) 0 52%,rgba(146,72,37,.58) 70%,rgba(25,21,20,.8))!important;box-shadow:inset 0 0 18px #ff9e5b33,0 0 20px #f08a4c66!important}
     .fpv-input .knob{border:1px solid #ffbd87!important;background:radial-gradient(circle at 38% 32%,#534138ef,#211d1bed 78%)!important;box-shadow:0 0 13px #ff9a55aa,inset 0 0 9px #ffb57a38!important}
     .fpv-input .arrows{position:absolute;inset:2px;display:grid;grid-template:1fr 1fr 1fr/1fr 1fr 1fr;place-items:center;color:#ffc097;font-size:14px;opacity:.76;text-shadow:0 0 7px #ff8e4b;pointer-events:none}
@@ -25,16 +62,27 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-events .avatar,.fpv-events .posture{display:none}
     @media(any-pointer:coarse){.fpv-events{top:max(104px,calc(env(safe-area-inset-top) + 92px))!important;bottom:auto!important}.fpv-events .dog-view,.fpv-events .tv{display:none}}
     .fpv-hud.awake{animation:hud-in .15s ease-out}.fpv-hud.sleep,.fpv-hud-sleep .fpv-input,.fpv-hud-sleep .fpv-mini-map,.fpv-hud-sleep .fpv-events,.fpv-hud-sleep .fpv-gyro-toggle{opacity:0;transition:opacity .8s;pointer-events:none!important}@keyframes hud-in{from{opacity:.35}to{opacity:1}}
-    @media(min-width:700px){.fpv-hud{font-size:14px}.fpv-hud .status{padding:11px 20px}.fpv-hud .quick{gap:18px}.fpv-hud button{width:68px;height:68px;font-size:13px}}
-    @media(any-pointer:coarse){.fpv-hud .quick{gap:clamp(3px,1vw,10px)}.fpv-hud button{width:clamp(36px,6vw,52px);height:clamp(36px,6vw,52px);padding:0;font-size:11px}.fpv-mini-map:not(.collapsed){width:clamp(76px,21vw,190px)}.fpv-gyro-toggle{top:max(52px,calc(env(safe-area-inset-top) + 40px));bottom:auto;right:max(12px,env(safe-area-inset-right))}}
-    @media(any-pointer:coarse) and (min-width:900px){.fpv-hud .quick{gap:12px}.fpv-hud button{width:64px;height:64px;font-size:14px}}
+    @media(min-width:700px){.fpv-hud{font-size:14px}.fpv-hud .status{padding:11px 20px}.fpv-hud .quick{gap:18px}.fpv-hud .quick-icon{width:64px;height:64px}}
+    @media(any-pointer:coarse){.fpv-hud .quick{gap:clamp(4px,1vw,12px)}.fpv-mini-map:not(.collapsed){width:clamp(76px,21vw,190px)}.fpv-gyro-toggle{top:max(52px,calc(env(safe-area-inset-top) + 40px));bottom:auto;right:max(12px,env(safe-area-inset-right))}}
+    @media(any-pointer:coarse) and (min-width:900px){.fpv-hud .quick{gap:16px}}
     @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){.fpv-mini-map:not(.collapsed){width:clamp(76px,21vw,96px)}.fpv-hud .status{top:max(10px,env(safe-area-inset-top));max-width:calc(100% - 190px);overflow:hidden;text-overflow:ellipsis}}
-    @media(orientation:landscape) and (max-height:600px) and (any-pointer:coarse){.fpv-hud .quick{left:50%;right:auto;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);flex-direction:row;gap:clamp(4px,1vw,8px)}.fpv-hud button{width:clamp(36px,5vw,44px);height:clamp(36px,5vw,44px);font-size:11px}.fpv-gyro-toggle{top:max(54px,calc(env(safe-area-inset-top) + 44px));bottom:auto;right:max(12px,env(safe-area-inset-right))}}
+    @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){
+      .fpv-hud .quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 4px;width:min(100% - 12px,380px);bottom:max(4px,env(safe-area-inset-bottom));justify-items:center}
+      .fpv-hud .quick-icon{width:44px;height:44px}
+      .fpv-hud .quick button{gap:1px}
+      .fpv-input .joy-area,.fpv-input .look-joy{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 128px)!important}
+    }
+    @media(orientation:landscape) and (max-height:600px) and (any-pointer:coarse){
+      .fpv-hud .quick{bottom:max(4px,env(safe-area-inset-bottom));gap:clamp(3px,.7vw,8px)}
+      .fpv-hud .quick-icon{width:34px;height:34px}
+      .fpv-hud .quick button{gap:1px}
+      .fpv-gyro-toggle{top:max(54px,calc(env(safe-area-inset-top) + 44px));bottom:auto;right:max(12px,env(safe-area-inset-right))}
+    }
     /* Keep the existing detailed floor plan, with a circular radar presentation on touch screens. */
     @media(any-pointer:coarse){.fpv-hud .reticle{width:12px;height:12px;border-color:#ff9a59}.fpv-hud .reticle:before{left:5px;top:-7px;height:24px;background:#ff9a59}.fpv-hud .reticle:after{left:-7px;top:5px;width:24px;background:#ff9a59}.fpv-mini-map:not(.collapsed){width:clamp(112px,22vw,190px);aspect-ratio:1;overflow:hidden;border:1px solid #f0b17e99;border-radius:50%;background:rgba(113,62,38,.48);backdrop-filter:blur(7px)}.fpv-mini-map .map-card{height:100%;border:0;border-radius:50%;background:transparent;box-shadow:none}.fpv-mini-map .head{height:22px;padding:0 7px;gap:3px}.fpv-mini-map .title{font-size:9px}.fpv-mini-map .live,.fpv-mini-map .sub,.fpv-mini-map .legend{display:none}.fpv-mini-map button{width:24px;height:22px;border:0;background:transparent;font-size:11px}.fpv-mini-map .map-body{height:calc(100% - 22px);overflow:hidden}.fpv-mini-map svg{height:100%;padding:1px 9px 9px}.fpv-mini-map.collapsed{width:42px;height:42px;border-radius:50%;background:var(--hud)}}
     @media(max-height:430px) and (orientation:landscape) and (any-pointer:coarse){.fpv-mini-map:not(.collapsed){width:clamp(92px,18vh,142px)}}
     @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){.fpv-mini-map:not(.collapsed){width:clamp(76px,21vw,96px)}}
-  </style><div class="status" role="status">第一人稱　·　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作"><button data-action="posture" title="切換蹲下" aria-label="切換蹲下">蹲</button><button data-action="avatar" title="切換第三人稱" aria-label="切換第三人稱">👤</button><button data-action="footstep" title="切換腳步聲" aria-label="切換腳步聲">👣</button><button data-action="exit" title="退出第一人稱" aria-label="退出第一人稱">退出</button><button data-action="dog" title="狗狗視角" aria-label="切換狗狗視角">🐕</button><button data-action="tv" title="看電視" aria-label="坐下看電視">📺</button><button data-action="toon" title="動畫風" aria-label="切換動畫風">🎨</button></div>`);
+  </style><div class="status" role="status">第一人稱　·　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div>`);
   const status = root.querySelector('.status');
   const target = root.querySelector('.target');
   let active = false, timer = 0;
@@ -84,6 +132,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     if (e.type === 'click' && performance.now() - lastTouchFire < 700) return;
     if (e.type === 'pointerup') { lastTouchFire = performance.now(); e.preventDefault(); }
     try { getActions()?.[button.dataset.action]?.(); } catch (error) { console.error('FPV HUD action failed', button.dataset.action, error); }
+    syncQuick();
     wake();
   }
   // iPad: fire on touch release so a swallowed synthetic click can never block 退出.
@@ -118,7 +167,21 @@ export function createHUD({ host, getActions = () => ({}) }) {
       host.classList.remove('fpv-hud-sleep'); heldPointers.clear(); root.remove();
     }
   }
+  function syncQuick() {
+    const presentation = quickPresentation(host);
+    for (const [action, item] of Object.entries(presentation)) {
+      const button = root.querySelector(`[data-action="${action}"]`);
+      const label = button.querySelector?.('.quick-label');
+      if (label && label.textContent !== item.label) label.textContent = item.label;
+      if (button.setAttribute) {
+        button.setAttribute('aria-label', item.label);
+        button.title = item.label;
+        if (item.pressed !== undefined) button.setAttribute('aria-pressed', String(item.pressed));
+      }
+    }
+  }
   function update({height = 160, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = ''} = {}) {
+    syncQuick();
     status.textContent = arrived ? `抵達 ${arrived}` : `${roomName || '室內'} · ${crouched ? '蹲下' : Math.round(height) + 'cm'} · ${walking || navigating ? '移動' : '待命'}`;
     if (navigating || arrived) holdAwake();
     target.textContent = targetName;
