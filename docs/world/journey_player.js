@@ -91,11 +91,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const bottom=lift&&s.time>=lift.start+lift.duration;
     const floor=bottom?0:3;
     const height=descending?y:bottom?-1020:0;
-    const open=descending?0:proximity(1157,height,297,125);
+    const open=descending?0:Math.min(1,proximity(1157,height,297,125)*4);
     core?.userData.setLiftState({height,floor,open,moving:!!descending});
     const target=new T.Vector3(px,y+110,pz),dir=new T.Vector3(Math.cos(heading),0,Math.sin(heading));
-    camera.position.copy(target).addScaledVector(dir,mode.value==='first'?8:mode.value==='wide'?-650:-330);
-    if(mode.value!=='first')camera.position.y+=mode.value==='wide'?350:90;
+    camera.position.copy(target).addScaledVector(dir,mode.value==='first'?8:mode.value==='wide'?-650:s.type==='outdoor-route'?-330:-145);
+    if(mode.value!=='first')camera.position.y+=mode.value==='wide'?350:65;
+    if(mode.value==='follow'&&(s.type==='lift'||s.type==='lift-open')&&x>1157){
+      camera.position.set(1184-cx,y+160,322-cy);
+    }
     controls.target.copy(mode.value==='first'?target.clone().addScaledVector(dir,100):target);camera.lookAt(controls.target);
     slider.value=String(1000*s.time/s.total);label.textContent=s.type;
     if(!s.playing)pause.textContent='繼續';
