@@ -109,11 +109,43 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       doorGroups.push([left,right]);
     }
   }
+  const callLamps=[];
+  if(doors)for(let f=0;f<4;f++){
+    const y=CORE.floorHeights[f],panel=new T.Group();root.add(panel);
+    const plate=new T.Mesh(new T.BoxGeometry(4,28,13),materials.door);
+    plate.position.set(1153-cx,y+115,354-cz);panel.add(plate);
+    const lampMat=new T.MeshLambertMaterial({color:0xe5be6a,emissive:0x241700});
+    const lamp=new T.Mesh(new T.BoxGeometry(3,7,7),lampMat);
+    lamp.position.set(1150-cx,y+115,354-cz);panel.add(lamp);callLamps.push(lampMat);
+  }
   if(car)carGroup=component('4F 車廂',box=>{
     box('car',1177,1317,-12,0,243,351);
     box('car',1310,1317,0,220,243,351);
     for(const z of [243,345])box('car',1177,1310,0,220,z,z+6);
   });
+  const carDoors=[],digits=[];
+  if(carGroup){
+    for(const [z,sign] of [[243,-1],[297,1]]){
+      const leaf=new T.Mesh(new T.BoxGeometry(3,210,54),materials.door);
+      leaf.position.set(1177-cx,105,z+27-cz);carGroup.add(leaf);carDoors.push([leaf,z+27-cz,sign]);
+      const seam=new T.Mesh(new T.BoxGeometry(1,198,1.5),materials.rail);
+      seam.position.set(2,0,sign<0?26:-26);leaf.add(seam);
+    }
+    const plate=new T.Mesh(new T.BoxGeometry(2,32,42),materials.door);
+    plate.position.set(1181-cx,200,297-cz);carGroup.add(plate);
+    const lit=new T.MeshLambertMaterial({color:0xffd36b,emissive:0xffa72b});
+    const bars=[[0,15,13,3],[8,8,3,13],[8,-8,3,13],[0,-15,13,3],
+      [-8,-8,3,13],[-8,8,3,13],[0,0,13,3]];
+    for(const [x,y,w,h] of bars){
+      const bar=new T.Mesh(new T.BoxGeometry(1,h*.75,w*.75),lit);
+      bar.position.set(1183-cx,200+y*.75,297-x*.75-cz);carGroup.add(bar);digits.push(bar);
+    }
+  }
+  const digitSegments=[[],[1,2],[0,1,6,4,3],[0,1,6,2,3],[5,6,1,2]];
+  function showFloor(floor){
+    digits.forEach((bar,i)=>{bar.visible=digitSegments[floor+1]?.includes(i)??false;});
+  }
+  showFloor(3);
 
   if(entrance)component('1F 走道',box=>{
     const y=CORE.floorHeights[0];
@@ -160,6 +192,10 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   root.userData.car=carGroup;
   root.userData.setLiftState=state=>{
     if(carGroup)carGroup.position.y=state.height-CORE.floorHeights[3];
+    for(const [leaf,z,sign] of carDoors)leaf.position.z=z+sign*54*(state.moving?0:state.open);
+    showFloor(state.floor);
+    callLamps.forEach((mat,i)=>{const on=i===state.callFloor;
+      mat.emissive.setHex(on?0xffb52b:0x241700);});
     doorGroups.forEach(([left,right],i)=>{
       const open=state.floor===i&&!state.moving?state.open:0;
       left.position.z=-40*open;right.position.z=40*open;

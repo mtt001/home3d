@@ -24,6 +24,15 @@ export function prepareJourneyRoutes(world){
   });
 }
 
+// The World owns the shared sidewalk path. Keep its metre elevations intact.
+export function withSidewalkPath(route,index,context){
+  const path3d=context.sidewalkPath?.(index);
+  if(!Array.isArray(path3d)||path3d.length<2)return route;
+  const p=path3d.map(([x,,z])=>[x,z]);
+  const total=p.slice(1).reduce((n,q,i)=>n+Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),0);
+  return {...route,p,total,path3d};
+}
+
 // Match the bridge and stair decks used by walk3d's road geometry.
 export function createJourneyGround(world,ground){
   const decks=[];

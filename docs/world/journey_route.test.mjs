@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates} from './journey_route.js';
+import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
+import {createJourney} from './journey.js';
 import {createTransform,homeFootprint} from './world.js';
 
 test('all three walk3d routes have finite repaired paths and measured lengths',()=>{
@@ -27,4 +28,17 @@ test('journey plan coordinates are centered only once',()=>{
   const plan=coords.toScene(...p);
   [plan[0]-703,plan[1],plan[2]-451].forEach((v,i)=>assert.ok(Math.abs(v-tr.worldToScene(...p,703,451)[i])<1e-8));
   coords.toWorld(...plan).forEach((v,i)=>assert.ok(Math.abs(v-p[i])<1e-8));
+});
+test('shared sidewalk paths supply the route and surface elevations',()=>{
+  const original={p:[[0,0],[1,0]],total:1};
+  const route=withSidewalkPath(original,2,{sidewalkPath:i=>{
+    assert.equal(i,2);return [[0,3,0],[10,3,0],[0,3,0]];
+  }});
+  assert.equal(route.total,20);
+  const j=createJourney({route,toScene:(x,y,z)=>[x*100,y*100,z*100],
+    toWorld:(x,y,z)=>[x/100,y/100,z/100],ground:()=>1});
+  const outdoor=j.segments.find(s=>s.type==='outdoor-route');
+  j.seek(outdoor.start+outdoor.duration*.5);
+  assert.equal(j.sample().position[1],300);
+  assert.equal(withSidewalkPath(original,0,{}),original);
 });

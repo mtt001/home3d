@@ -18,7 +18,9 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
     for(let f=0;f<3;f++){
       const [a,b]=coreFlights(f);
       pts.push(P(a.xStart,a.y,(a.z0+a.z1)/2),P(a.xEnd,b.y,(a.z0+a.z1)/2),
+        P(1270,b.y,(a.z0+a.z1)/2),P(1270,b.y,(b.z0+b.z1)/2),
         P(b.xStart,b.y,(b.z0+b.z1)/2),P(b.xEnd,CORE.floorHeights[f+1],(b.z0+b.z1)/2),
+        P(990,CORE.floorHeights[f+1],(b.z0+b.z1)/2),P(990,CORE.floorHeights[f+1],143.5),
         P(1000,CORE.floorHeights[f+1],212));
     }
     path('stairs',reverse?pts.reverse():pts);
@@ -27,21 +29,31 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
   path('door',[door,door],1.5);
   path('indoor-walk',[door,P(1000,0,602)]);
   if(access==='lift'){
-    path('indoor-walk',[P(1000,0,602),lobby]);
-    path('lift-open',[lobby,lobby],2);
-    path('indoor-walk',[lobby,P(1240,0,297)]);
+    const call=P(1110,0,350),car=P(1240,0,297),arrival=P(1240,-1020,297);
+    path('indoor-walk',[P(1000,0,602),call]);
+    path('lift-call',[call,call],1.2);
+    path('lift-open',[call,call],1.2);
+    path('indoor-walk',[call,car]);
+    path('lift-close',[car,car],1.2);
     path('lift',[P(1240,0,297),P(1240,-1020,297)],7);
-    path('lift-open',[P(1240,-1020,297),P(1240,-1020,297)],1.5);
-    path('indoor-walk',[P(1240,-1020,297),bottom]);
+    path('lift-open',[arrival,arrival],1.2);
+    path('indoor-walk',[arrival,bottom]);
+    path('lift-close',[bottom,bottom],1.2);
   }else{
     path('indoor-walk',[P(1000,0,602),P(1000,0,212)]);
     stairs(true);
     path('indoor-walk',[P(1000,-1020,212),bottom]);
   }
-  const court=[bottom,P(1080,-1020,-200),P(1080,-1065,-490),P(450,-1065,-850),P(235,-1065,-1000),gate];
+  const court=[bottom,P(1080,-1020,-200),P(1080,-1065,-490),P(450,-1065,-850),
+    P(190,-1065,-1280),P(100,-1065,-1190),gate];
   path('courtyard',court.slice(0,4));path('management',court.slice(3));path('gate',[gate,gate],2);path('indoor-walk',[gate,exit]);
-  const outdoor=route.p.map(([x,z])=>toScene(x,ground(x,z),z));
+  const outdoor=route.path3d
+    ?route.path3d.map(([x,y,z])=>toScene(x,y,z))
+    :route.p.map(([x,z])=>toScene(x,ground(x,z),z));
   path('outdoor-route',[exit,...outdoor,exit],route.total*100/160);
+  if(route.path3d)segments.at(-1).surfaceOffsets=[
+    0,...route.path3d.map(([x,y,z])=>y-ground(x,z)),0
+  ];
   path('gate',[exit,gate],2);
   path('management',court.slice(3).reverse());path('courtyard',court.slice(0,4).reverse());
   path('indoor-walk',[bottom,P(1000,-1020,212)]);
@@ -50,7 +62,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
   path('door',[door,door],1.5);
   path('indoor-walk',[door,P(790,0,480),P(740,0,350)]);
   const outdoorIndex=segments.findIndex(s=>s.type==='outdoor-route');
-  const names={'door':'走到大門','lift-open':'搭電梯','lift':'搭電梯','stairs':'走樓梯',
+  const names={'door':'走到大門','lift-call':'按電梯按鈕','lift-open':'搭電梯','lift-close':'搭電梯','lift':'搭電梯','stairs':'走樓梯',
     courtyard:'庭院',management:'管理室前',gate:'出大門','outdoor-route':'戶外路線'};
   segments.forEach((s,i)=>{
     s.label=names[s.type]??(i===0?'客廳出發':i>outdoorIndex?'回程':'走到大門');
@@ -61,17 +73,20 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
   let total=0;
   for(const s of segments){s.start=total;total+=s.duration;}
   let time=0,playing=false,speed=1;
-  function groundOutdoor(p,type){
-    if(type!=='outdoor-route'||!toWorld)return p;
+  function groundOutdoor(p,segment,index,t){
+    if(segment.type!=='outdoor-route'||!toWorld)return p;
     const [x,,z]=toWorld(...p);
-    return toScene(x,ground(x,z),z);
+    const offsets=segment.surfaceOffsets;
+    const offset=offsets?offsets[index-1]+(offsets[index]-offsets[index-1])*t:0;
+    return toScene(x,ground(x,z)+offset,z);
   }
   function sample(){
     const s=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
     const t=time>=total?1:Math.max(0,Math.min(1,(time-s.start)/s.duration)), d=t*s.length;
     let i=1;while(i<s.lengths.length-1&&s.lengths[i]<d)i++;
     const a=s.points[i-1],b=s.points[i],span=s.lengths[i]-s.lengths[i-1];
-    const position=groundOutdoor(mix(a,b,span?(d-s.lengths[i-1])/span:0),s.type);
+    const u=span?(d-s.lengths[i-1])/span:0;
+    const position=groundOutdoor(mix(a,b,u),s,i,u);
     let direction=b.map((v,k)=>v-a[k]);
     if(Math.hypot(direction[0],direction[2])<.01){
       const index=segments.indexOf(s);
@@ -106,7 +121,10 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,handle
         const lo=seg.lengths[i-1],hi=seg.lengths[i];
         if(end<=lo||hi===lo)continue;
         const upper=Math.min(end,hi),length=upper-lo;
-        if(remaining<=length)return groundOutdoor(mix(seg.points[i-1],seg.points[i],(upper-remaining-lo)/(hi-lo)),seg.type);
+        if(remaining<=length){
+          const u=(upper-remaining-lo)/(hi-lo);
+          return groundOutdoor(mix(seg.points[i-1],seg.points[i],u),seg,i,u);
+        }
         remaining-=length;end=lo;
       }
     }
