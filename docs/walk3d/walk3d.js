@@ -5,15 +5,16 @@ import {mountTrailMap} from './terrain_minimap.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as outdoor from './outdoor.js';
-import {loadWorld} from './outdoor-world-loader.js';
 import {createSummitGrid} from './summit_grid.js';
+import {loadStreamWorld} from './world-stream-loader.js';
+import {WorldStreamCache} from './world-stream-cache.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWalkAvatar} from './owner_avatar.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
 import {createWalkSpace,placeWalkDog,repairWalkPath} from './dog_walk.js';
 
 const params=new URLSearchParams(location.search),core=params.get('from')==='core';
-const sourceWorld=await loadWorld();
+const {world:sourceWorld,loadTile}=await loadStreamWorld();
 const W={...sourceWorld,grid:createSummitGrid(sourceWorld)};
 const $=id=>document.getElementById(id), V=T.Vector3, clamp=T.MathUtils.clamp;
 const r=new T.WebGLRenderer({antialias:true});
@@ -257,16 +258,14 @@ for(const [c,x,y,w,d] of [
 const facade=new T.CanvasTexture(cv);
 facade.colorSpace=T.SRGBColorSpace;
 facade.wrapS=facade.wrapT=T.RepeatWrapping;
-// Building batches are constructed near the camera in small geographic sections.
-const buildingTiles=new Map(),builtTiles=new Map(),buildingColors=new Map(),tileSize=220;
-for(const b of W.buildings){
-  const [x,z]=b.p[0],tx=Math.floor(x/tileSize),tz=Math.floor(z/tileSize),key=tx+','+tz;
-  if(!buildingTiles.has(key))buildingTiles.set(key,{x:(tx+.5)*tileSize,z:(tz+.5)*tileSize,items:[]});
-  buildingTiles.get(key).items.push(b);
-  if(!['495675423','495675424'].includes(b.osm_id))
-    buildingColors.set(b,{tint:pick([0xd5d1c9,0xebdaca,0xc9caca,0xd9bba6,0xd8cec2]),
-      roof:pick([0x7c9290,0xaca9a1,0x9e705d,0x777d80])});
+// Stable per-feature colours survive eviction and reload.
+function featureHash(value){
+  let h=2166136261;
+  for(const c of String(value))h=Math.imul(h^c.charCodeAt(0),16777619);
+  return h>>>0;
 }
+const buildingTints=[0xd5d1c9,0xebdaca,0xc9caca,0xd9bba6,0xd8cec2];
+const buildingRoofs=[0x7c9290,0xaca9a1,0x9e705d,0x777d80];
 function buildBuildings(items){
   const walls=new Batch(),savedDetails=details;
   details=new Batch();
@@ -285,8 +284,9 @@ function buildBuildings(items){
     continue;
   }
   const home=b.osm_id==='480862188'; // nearest footprint to the anchor
-  const tint=home?0xffbe57:buildingColors.get(b).tint;
-  const roof=home?0xbf6734:buildingColors.get(b).roof;
+  const hash=featureHash(b.id);
+  const tint=home?0xffbe57:buildingTints[hash%buildingTints.length];
+  const roof=home?0xbf6734:buildingRoofs[(hash>>>8)%buildingRoofs.length];
   const base=Math.min(b.b,...b.p.map(p=>ground(...p)))-.3;
   const top=Math.max(b.b,...b.p.map(p=>ground(...p)))+b.h;
   const levels=b.levels||Math.max(1,Math.round(b.h/3.1));
@@ -311,25 +311,9 @@ function buildBuildings(items){
   details=savedDetails;
   return objects;
 }
-streetscape(W,scene,painted,ground,floorAt,beam,nearest);
-details.finish();
-function updateBuildings(camera,air){
-  let nearestKey=null,best=Infinity;
-  const radius=air?2800:950;
-  for(const [key,tile] of buildingTiles){
-    const d=Math.hypot(camera.position.x-tile.x,camera.position.z-tile.z);
-    if(builtTiles.has(key)&&d>radius+150){
-      for(const obj of builtTiles.get(key)){
-        scene.remove(obj);obj.geometry.dispose();obj.material.dispose();
-      }
-      builtTiles.delete(key);
-    }
-    if(d<radius&&!builtTiles.has(key)&&d<best){best=d;nearestKey=key;}
-  }
-  if(nearestKey!==null)builtTiles.set(nearestKey,buildBuildings(buildingTiles.get(nearestKey).items));
-}
+if(details.pos.length)details.finish();
 
-// Each tree is a single instance including trunk. Cull by geographic quadrant.
+// Each tree is a single instance including its trunk. Share geometry across tiles.
 function painted(g,color){
   const geo=g.index?g.toNonIndexed():g;
   const rgb=new T.Color(color).toArray(),arr=[];
@@ -345,22 +329,50 @@ const types=[
   painted(new T.CylinderGeometry(.18,.33,5.8,5).translate(0,2.3,0),0x79593a),
   painted(c.translate(0,6.1,0),[0x4a8447,0x64974a,0x346d49][i])
 ]));
-const trees=new Map(),treeMat=lambert({vertexColors:true});
-for(const group of W.tree_groups)for(const p of group.points){
-  const [x,z,type]=p,key=type+3*(x>0)+6*(z>-500);
-  if(!trees.has(key))trees.set(key,[]);
-  trees.get(key).push(p);
-}
-for(const [key,points] of trees){
-  const grove=new T.InstancedMesh(types[key%3],treeMat,points.length);
-  points.forEach(([x,z,type,s],i)=>{
-    const matrix=new T.Matrix4().makeRotationY(random()*6.28).scale(new V(s,s,s));
-    grove.setMatrixAt(i,matrix.setPosition(x,ground(x,z),z));
-    grove.setColorAt(i,new T.Color().setScalar(.64+random()*.58));
+const treeMat=lambert({vertexColors:true});
+function buildScenery(data){
+  const group=new T.Group();
+  for(const obj of buildBuildings(data.buildings))group.add(obj);
+  const savedDetails=details;
+  details=new Batch();
+  try{
+    const {points,lines,derived}=data.details;
+    streetscape({...W,details:{points:[...points,...data.refs],lines,derived}},
+      group,painted,ground,floorAt,beam,nearest);
+    if(details.pos.length)group.add(details.finish());
+  }finally{details=savedDetails;}
+  const byType=[[],[],[]];
+  for(const p of data.trees)byType[p[2]].push(p);
+  byType.forEach((points,type)=>{
+    if(!points.length)return;
+    const grove=new T.InstancedMesh(types[type],treeMat,points.length);
+    points.forEach(([x,z,,s],i)=>{
+      const hash=featureHash(x+','+z);
+      const matrix=new T.Matrix4().makeRotationY(hash/4294967296*Math.PI*2).scale(new V(s,s,s));
+      grove.setMatrixAt(i,matrix.setPosition(x,ground(x,z),z));
+      grove.setColorAt(i,new T.Color().setScalar(.64+((hash>>>8)/16777216)*.58));
+    });
+    grove.computeBoundingSphere();group.add(grove);
   });
-  grove.computeBoundingSphere();
-  scene.add(grove);
+  scene.add(group);
+  return group;
 }
+function disposeScenery(group){
+  scene.remove(group);
+  group.traverse(obj=>{
+    if(!obj.isMesh)return;
+    if(!types.includes(obj.geometry))obj.geometry.dispose();
+    const materials=Array.isArray(obj.material)?obj.material:[obj.material];
+    for(const mat of materials){
+      if(mat===treeMat)continue;
+      if(mat.map&&mat.map!==facade)mat.map.dispose();
+      mat.dispose();
+    }
+    if(obj.isInstancedMesh)obj.dispose();
+  });
+}
+const scenery=new WorldStreamCache({tiles:W.stream.tiles,load:loadTile,
+  build:buildScenery,dispose:disposeScenery});
 
 const labels=[];
 function label(txt,x,z,dy,route=-1){
@@ -736,7 +748,10 @@ function loop(){
   }
   snap=false;
   cam.updateMatrixWorld();
-  updateBuildings(cam,mode===3);
+  // Fetch around the walker and 250 m along either direction of the route.
+  const ahead=rt.sample(Math.min(rt.len,done+250));
+  const behind=rt.sample(Math.max(0,done-250));
+  scenery.update([p,ahead,behind],mode===3,R,mode===3?cam.position:null);
   const shown=[];
   for(const {sp,route} of labels){
     const d=sp.position.distanceTo(cam.position);
