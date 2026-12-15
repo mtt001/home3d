@@ -40,6 +40,14 @@ test('gait feed: a seek flagged by the player does not count, even when the hop 
   const s=g.step([8,0,0],.1,true);assert.equal(s.phase,a);assert.equal(s.moving,false);
 });
 
+test('gait feed: a moving dog\'s heading is its own ground velocity, null while it stands', () => {
+  const g=createGaitFeed();let t=0,x=0,z=0,f;g.step([0,0,0],0);
+  for(let i=0;i<40;i++){t+=DT;x+=60*DT*Math.cos(.7);z+=60*DT*Math.sin(.7);f=g.step([x,0,z],t);}
+  assert.ok(Math.abs(f.heading-.7)<.02,String(f.heading));
+  for(let i=0;i<40;i++){t+=DT;f=g.step([x,0,z],t);}
+  assert.equal(f.heading,null);
+});
+
 for(const access of ['lift','stairs']){
   test(`${access}: in every indoor stage the feet match the ground speed in at least 90% of moving frames, out and back`, () => {
     const tr=[];aspectRun(access,ASPECTS[0],{trace:tr});

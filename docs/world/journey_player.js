@@ -28,6 +28,7 @@ import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoo
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
 import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createGaitFeed} from './journey_gait.js';
+import {createDisplayAvatarGuard} from './journey_owner_guard.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
@@ -96,6 +97,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   curtain.setAttribute('aria-hidden','true');
   curtain.style.cssText='position:fixed;inset:0;background:#101b22;z-index:44;pointer-events:none;opacity:0';
   curtain.hidden=true;document.body.append(curtain);
+  const displayAvatar=createDisplayAvatarGuard(()=>document.getElementById('showAvatar'));
   let transition=null,seekView=false;
   const qualityBadge=hud.querySelector('[data-quality]'),qualityNote=hud.querySelector('.journey-note');
   qualityBadge.onclick=()=>{qualityNote.hidden=!qualityNote.hidden;qualityBadge.setAttribute('aria-expanded',String(!qualityNote.hidden));};
@@ -200,7 +202,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
     touch.disable();
-    active=false;if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
+    active=false;displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     occlusion.reset();setFloor4(false);homePerformance.setJourney('indoor');
     interior?.restore();interior=null;floor4=null;
@@ -321,7 +323,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
     core?.userData.setGateVisible(false);
-    controls.enabled=false;active=true;if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;
+    controls.enabled=false;active=true;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
   };
   function togglePlayback(){
@@ -344,7 +346,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   mode.onchange=()=>remember({camera:mode.value});
   timeOfDay.onchange=()=>{remember({time:timeOfDay.value});shadows.stop();lighting?.setTime(timeOfDay.value);};
   // The owner turns through a landing corner over a few frames instead of snapping 90 degrees.
-  const gaitFeeds=[createGaitFeed(),createGaitFeed()];
+  const gaitFeeds=[createGaitFeed(),createGaitFeed()],dogTurns=[createHeadingSmoother({rate:9}),createHeadingSmoother({rate:9})];
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5});let turnTime=null;
@@ -467,7 +469,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const [dx,dy,dz]=dogPositions[i],prev=journey.trail(105),free=entryDogs[i];
       const gait=gaitFeeds[i].step([dx,dy,dz],s.time,seekView);
       const sniffing=s.sniff?.dog===i,approach=s.sniffApproach?.dog===i?s.sniffApproach:null;
-      const a=indoorOut?indoorOut[i].heading:Math.atan2(dz-prev[2],dx-prev[0])||heading;
+      // A moving dog faces where it goes (its own smoothed ground velocity); standing dogs keep the path direction. (It used to
+      // face from the owner's trail point to its own side-offset spot, i.e. sideways.)
+      const rawA=indoorOut?indoorOut[i].heading:s.type==='outdoor-route'?(gait.moving&&gait.heading!==null?gait.heading:heading):Math.atan2(dz-prev[2],dx-prev[0])||heading;
+      const a=s.type==='outdoor-route'&&!indoorOut?dogTurns[i].step(rawA,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,seekView,9):rawA;
       let focus=dogAttention(i,dogPositions,lookTime);
       if(greet){
         const [gx,,gz]=transform.worldToScene(greet.x,0,greet.z,cx,cy);
