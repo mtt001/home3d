@@ -18,10 +18,79 @@ export function prepareJourneyRoutes(world){
   const space=createWalkSpace(world);
   return world.routes.map((route,id)=>{
     const source=id<2?createOutdoorRoute(world,id).points:route.p;
-    const {points}=repairWalkPath(source,world,space);
+    const {points:repaired}=repairWalkPath(source,world,space);
+    const points=edgeWalkPath(repaired,world,space);
     const total=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
     return {...route,p:points,total};
   });
+}
+
+
+// Lanes without a mapped sidewalk: walk beside the kerb, never on the centreline.
+export const EDGE_MARGIN=.8;
+const ROAD_KINDS=new Set(['residential','service','secondary','tertiary','unclassified']);
+export function edgeWalkPath(points,world,space,{margin=EDGE_MARGIN,step=3,ramp=6}={}){
+  if(points.length<2)return points;
+  const roads=world.roads.filter(r=>!r.br&&ROAD_KINDS.has(r.k)&&r.w>=3&&r.n!=='錦帶橋'&&r.n!=='九曲橋');
+  const walks=new Map();
+  for(const sw of world.sidewalks??[]){if(!walks.has(sw.road_id))walks.set(sw.road_id,[]);walks.get(sw.road_id).push(sw);}
+  const near=(p,a,b)=>{
+    const dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/l2));
+    return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dz*t);
+  };
+  const onSidewalk=(p,road)=>(walks.get(road.id)??[]).some(sw=>sw.p.some((a,i)=>i&&near(p,sw.p[i-1],a)<sw.w/2+.3));
+  // Dense samples along the walked line, each flagged when it hugs a sidewalk-less road centreline.
+  const dense=[];
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(len/step));
+    for(let k=i===1?0:1;k<=n;k++)dense.push({p:[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n],seg:i,orig:k===n});
+  }
+  dense.forEach((d,i)=>{
+    const a=dense[Math.max(0,i-1)].p,b=dense[Math.min(dense.length-1,i+1)].p;
+    const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;d.t=[(b[0]-a[0])/l,(b[1]-a[1])/l];
+    d.n=[-d.t[1],d.t[0]];
+    let best=null;
+    for(const road of roads)for(let j=1;j<road.p.length;j++){
+      const r0=road.p[j-1],r1=road.p[j],dist=near(d.p,r0,r1);
+      if(dist>Math.max(1,road.w/2-1)||(best&&dist>=best.dist))continue;
+      const rl=Math.hypot(r1[0]-r0[0],r1[1]-r0[1])||1;
+      if(Math.abs(((r1[0]-r0[0])*d.t[0]+(r1[1]-r0[1])*d.t[1])/rl)<.9)continue;
+      // Signed distance of the walked line from the road centreline, along d.n.
+      const t=Math.max(0,Math.min(1,((d.p[0]-r0[0])*(r1[0]-r0[0])+(d.p[1]-r0[1])*(r1[1]-r0[1]))/(rl*rl)));
+      const c=[r0[0]+(r1[0]-r0[0])*t,r0[1]+(r1[1]-r0[1])*t];
+      best={dist,road,lat:(d.p[0]-c[0])*d.n[0]+(d.p[1]-c[1])*d.n[1]};
+    }
+    d.hug=best&&!onSidewalk(d.p,best.road)?Math.max(0,best.road.w/2-margin):0;
+    d.lat=best?.lat??0;
+  });
+  let i=0;
+  while(i<dense.length){
+    if(!dense[i].hug){i++;continue;}
+    let j=i;while(j+1<dense.length&&dense[j+1].hug)j++;
+    const move=(d,sign)=>sign*d.hug-d.lat;
+    const side=sign=>{let bad=0;for(let k=i;k<=j;k++){const d=dense[k],m=move(d,sign);
+      if(space&&!space.safe(d.p[0]+d.n[0]*m,d.p[1]+d.n[1]*m,.3))bad++;}return bad;};
+    const mean=dense.slice(i,j+1).reduce((n,d)=>n+d.lat,0),bad=[side(1),side(-1)];
+    const sign=bad[0]!==bad[1]?(bad[0]<bad[1]?1:-1):(mean>=0?1:-1);
+    const lengths=[0];for(let k=i+1;k<=j;k++)lengths.push(lengths.at(-1)+Math.hypot(dense[k].p[0]-dense[k-1].p[0],dense[k].p[1]-dense[k-1].p[1]));
+    const total=lengths.at(-1);
+    for(let k=i;k<=j;k++){
+      const d=dense[k],u=Math.min(1,Math.min(lengths[k-i],total-lengths[k-i])/ramp),e=u*u*(3-2*u);
+      let m=move(d,sign)*e;
+      const at=v=>[d.p[0]+d.n[0]*v,d.p[1]+d.n[1]*v];
+      while(Math.abs(m)>.05&&space&&!space.safe(...at(m),.3))m*=.7;
+      d.shift=at(Math.abs(m)>.05?m:0);
+    }
+    i=j+1;
+  }
+  // Keep original vertices away from shifted stretches; emit samples only where moved.
+  const out=[];
+  dense.forEach((d,k)=>{
+    const moved=d.shift||dense[k-1]?.shift||dense[k+1]?.shift;
+    if(d.shift)out.push(d.shift);
+    else if(moved||d.orig||k===0)out.push(d.p);
+  });
+  return out;
 }
 
 // The World owns the shared sidewalk path. Keep its metre elevations intact.
