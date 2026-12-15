@@ -1,6 +1,7 @@
 import {createJourney} from './journey.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
 import {journeyCamera,inJourneyCabin} from './journey_view.js';
+import {createJourneyTransition} from './journey_transition.js';
 import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
 import {journeyLiftState} from './journey_lift.js';
 import {createJourneyMap} from './journey_map.js';
@@ -50,6 +51,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.hidden=true;
   hud.innerHTML='<button>暫停</button> <select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select> <select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select> <label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label> <input aria-label="旅程進度" type="range" min="0" max="1000" value="0"> <span class="journey-status"></span> <button data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button> <button data-stop>結束</button>';
   document.body.append(hud);
+  const curtain=document.createElement('div');
+  curtain.setAttribute('aria-hidden','true');
+  curtain.style.cssText='position:fixed;inset:0;background:#101b22;z-index:44;pointer-events:none;opacity:0';
+  curtain.hidden=true;document.body.append(curtain);
+  let transition=null,seekView=false;
   const qualityBadge=document.createElement('small');qualityBadge.hidden=true;
   qualityBadge.setAttribute('role','status');qualityBadge.textContent='已降低畫質';hud.append(qualityBadge);
   const style=document.createElement('style');
@@ -147,7 +153,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     routes.value=routeFromQuery(new URLSearchParams(location.search))??preferences.route;
   }).catch(()=>{start.disabled=true;});
   function stopJourney(){
-    active=false;hud.hidden=true;complete.hidden=true;markers.visible=false;map.show(false);shadows.reset();
+    active=false;hud.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     homePerformance.setJourney(null);
     tileLease?.release();tileLease=null;
@@ -232,14 +238,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
     core?.userData.setGateVisible(false);
-    controls.enabled=false;active=true;party.visible=true;hud.hidden=false;
+    controls.enabled=false;active=true;party.visible=true;hud.hidden=false;transition=createJourneyTransition();seekView=false;
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
   };
   pause.onclick=()=>{if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}pause.textContent=journey.playing?'暫停':'繼續';};
   stop.onclick=stopJourney;
   home.onclick=stopJourney;
   again.onclick=()=>{complete.hidden=true;landmarks?.reset();journey.seek(0);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';};
-  slider.oninput=()=>journey?.seek(Number(slider.value)/1000*journey.total);
+  slider.oninput=()=>{journey?.seek(Number(slider.value)/1000*journey.total);seekView=true;};
   speed.onchange=()=>{remember({speed:speed.value});journey?.setSpeed(speed.value);};
   mode.onchange=()=>remember({camera:mode.value});
   timeOfDay.onchange=()=>{remember({time:timeOfDay.value});shadows.stop();lighting?.setTime(timeOfDay.value);};
@@ -330,10 +336,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):null;
     const view=journeyCamera(s.position,heading,mode.value,s.type,trail,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null);
-    camera.position.set(view.camera[0]-cx,view.camera[1],view.camera[2]-cy);
+    const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView});
+    seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
+    camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
     const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);
     world.refreshArea(cameraX,cameraZ);
-    controls.target.set(view.target[0]-cx,view.target[1],view.target[2]-cy);
+    controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
     camera.lookAt(controls.target);
     slider.value=String(1000*s.time/s.total);label.textContent=s.label;
     complete.hidden=s.time<s.total;
