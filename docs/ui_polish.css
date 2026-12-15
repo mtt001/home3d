@@ -1,0 +1,59 @@
+/* Main-page UI polish (HOME3D-UIUX). Loaded after responsive_layout.css; keeps existing look. */
+
+/* ---- left tool column: labelled icons, clear active state, grouped ---- */
+.tools button { min-width:44px; min-height:44px; touch-action:manipulation; }
+.tools button[data-label] { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; width:56px; height:54px; padding:0; font-size:19px; }
+.tools button[data-label]::after { content:attr(data-label); font-size:10px; font-weight:600; line-height:1; color:#4b5563; letter-spacing:.02em; }
+.tools button.on::after, .tools button[aria-pressed="true"]::after { color:#fff; }
+.tools button.on, .tools button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); box-shadow:0 0 0 2px #fff, 0 0 0 4px #2f6fde66; }
+.tools button:focus-visible { outline:3px solid #85aef0; outline-offset:2px; }
+.tools #btower, .tools #benv, .tools #binterior, .tools #bstreetCorner, .tools #bstreetShops { width:76px!important; min-height:44px; }
+body:not(.street-mode) .tools #btower, body:not(.street-mode) .tools #btv { margin-top:10px; }
+body.tower-mode:not(.street-mode) .tools #binterior { margin-top:10px; }
+@media (max-height:820px) and (min-width:700px) {
+  .tools { max-height:calc(100% - 20px); flex-wrap:wrap; align-content:flex-start; column-gap:8px; }
+  .tools #bar { position:static; }
+}
+/* Phone: a single scrolling strip instead of a column that covers the model. */
+@media (max-width:699px) {
+  body:not(.street-mode) .tools { right:10px; flex-direction:row; flex-wrap:nowrap; align-items:center; gap:6px; overflow-x:auto; padding:2px 2px 6px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+  body:not(.street-mode) .tools::-webkit-scrollbar { display:none; }
+  body:not(.street-mode) .tools button { flex:none; }
+  body:not(.street-mode) .tools #bar { position:static; }
+  body:not(.street-mode) .tools #btower, body:not(.street-mode) .tools #btv { margin-top:0; margin-left:8px; }
+  body:not(.street-mode) #bfpv { top:80px; }
+  body:not(.street-mode) #showAvatarControl { top:132px!important; }
+  body:not(.street-mode) .seltools { left:8px; top:80px; max-width:calc(100% - 118px); }
+}
+
+/* ---- bottom toolbar: scroll instead of overflow below 1100px, 44px targets ---- */
+@media (max-width:1099px) {
+  html.home3d-wide .home3d-wide-controls { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; padding-right:4px; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch; }
+  html.home3d-wide .home3d-wide-controls > * { scroll-snap-align:start; }
+  html.home3d-wide .home3d-more { position:sticky; right:0; margin-left:auto; padding-left:6px; background:linear-gradient(90deg,#fff0,#f6f5f2 14px); }
+}
+html.home3d-wide .home3d-wide-controls { flex-basis:56px; padding:5px 0; }
+html.home3d-wide .home3d-wide-controls button,
+html.home3d-wide .home3d-wide-controls select,
+html.home3d-wide .home3d-wide-controls label,
+html.home3d-wide .home3d-more > summary { min-height:44px; }
+html.home3d-wide .home3d-wide-controls > button, html.home3d-wide .home3d-wide-controls > label,
+html.home3d-wide .home3d-wide-controls > span, html.home3d-wide .home3d-wide-controls > .shadow-control,
+html.home3d-wide .home3d-wide-controls > .exterior-control { min-height:44px; }
+html.home3d-wide .home3d-wide-controls input[type=checkbox] { width:20px; height:20px; }
+html.home3d-wide .home3d-more-popup button, html.home3d-wide .home3d-more-popup select, html.home3d-wide .home3d-more-popup label { min-height:44px; }
+html.home3d-wide #stage { height:calc(100dvh - 160px); }
+/* narrow (< 900px, original DOM): wrapped controls keep 44px targets */
+html:not(.home3d-wide) .ctrl button, html:not(.home3d-wide) .ctrl label { min-height:44px; display:inline-flex; align-items:center; }
+html:not(.home3d-wide) .ctrl input[type=checkbox] { width:20px; height:20px; }
+.ctrl { gap:8px 10px; }
+.tabs button, .tabs a.hikeToggle { min-height:44px; }
+html.home3d-wide body > header .tabs button, html.home3d-wide body > header .tabs a.hikeToggle { min-height:44px; display:inline-flex; align-items:center; }
+#siteReload { min-width:44px; min-height:44px; width:44px; height:44px; }
+html.home3d-wide body > header #siteReload { width:44px; height:44px; }
+#showAvatarControl { min-height:44px; display:inline-flex!important; align-items:center; gap:6px; }
+#showAvatarControl input { width:20px; height:20px; }
+
+/* ---- environment loading indicator: bottom-centre, clear of the pad and the quick-start card ---- */
+#stage > small[role="status"] { left:50%!important; right:auto!important; bottom:12px!important; transform:translateX(-50%); padding:7px 14px!important; border-radius:999px!important; font-size:13px; font-weight:600; box-shadow:0 2px 10px #0003; }
+html.home3d-wide body > header #homeInfo > summary { width:44px; height:44px; }

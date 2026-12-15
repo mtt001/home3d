@@ -269,6 +269,7 @@
   @media (max-width:600px) { .voice-tour { margin:0 10px 10px; } .voice-tour-content { padding-inline:10px; } }
 </style>
 <link rel="stylesheet" href="responsive_layout.css">
+<link rel="stylesheet" href="ui_polish.css">
 </head>
 <body>
 <header>
@@ -864,6 +865,7 @@ for (const r of M.rooms) {
 
 neighborUnits = buildFloor4Units(THREE, scene, await (await fetch('floor4_units.json')).json(), cx, cy, labels);
 neighborUnits.setWallScale(globalThis.__wallF ?? 1);
+globalThis.__roomLabels = labels;   // UI hook (ui_polish.js: neighbour label declutter)
 document.getElementById('neighborUnits').onchange = e => neighborUnits.setVisible(e.target.checked);
 
 // ---------- furniture: independent, editable objects ----------
@@ -3105,5 +3107,6 @@ document.documentElement.dataset.home3dReady = 'true';
 </script>
 <script type="module" src="site_reload.js"></script>
 <script type="module" src="quick_start.js"></script>
+<script type="module" src="ui_polish.js"></script>
 </body>
 </html>

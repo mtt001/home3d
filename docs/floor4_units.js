@@ -39,7 +39,7 @@ export function buildFloor4Units(THREE, scene, data, cx, cy, labels = []) {
       g.font='bold 54px -apple-system, "PingFang TC", sans-serif'; g.fillText(unit.id+' '+r.name,256,70);
       g.font='36px -apple-system, "PingFang TC", sans-serif'; g.fillStyle='#555'; g.fillText(r.area.toFixed(2)+' m²',256,130);
       const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), depthTest:false,transparent:true}));
-      sp.position.set(r.at[0]-cx,40,r.at[1]-cy); sp.scale.set(155,49,1); sp.renderOrder=10;
+      sp.position.set(r.at[0]-cx,40,r.at[1]-cy); sp.scale.set(155,49,1); sp.renderOrder=10; sp.userData.neighborLabel=true;
       root.add(sp); labels.push(sp);
     }
   }

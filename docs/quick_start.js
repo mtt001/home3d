@@ -88,6 +88,8 @@ function boot() {
   function close(byUser = false) { root.hidden = true; root.classList.remove('is-visible'); dismissed = true; if (byUser) storeSeen(); }
   root.querySelector('.quick-start__skip').addEventListener('click', () => close(true));
   back.addEventListener('click', () => { if (step > 0) { step--; render(); } });
+  // One tap on the model itself (rotate/zoom attempt) also dismisses it, so it never blocks the scene.
+  stage.addEventListener('pointerdown', e => { if (!root.hidden && e.target?.id === 'view3d') close(true); });
   next.addEventListener('click', () => { if (step < STEPS.length - 1) { step++; render(); } else close(true); });
 
   const selectedTools = document.getElementById('selTools');
