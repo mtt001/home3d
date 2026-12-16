@@ -227,11 +227,12 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   const callLamps=[],landingDigits=[];
   if(doors)for(let f=0;f<4;f++){
     const y=CORE.floorHeights[f],panel=new T.Group();root.add(panel);
-    const plate=new T.Mesh(new T.BoxGeometry(4,28,13),detailMaterials?.panelSteel||materials.door);
-    plate.position.set(1153-cx,y+115,408-cz);panel.add(plate);
+    // Hall call strip (plate and display window come from the detail layer): two small arrow buttons, the lower one lights while called.
+    const btnMat=new T.MeshPhongMaterial({color:0xcfd3d4,specular:0x9aa3a6,shininess:60});
+    const up=new T.Mesh(new T.BoxGeometry(.8,3.4,3.4),btnMat);up.position.set(1154.2-cx,y+111,408-cz);panel.add(up);
     const lampMat=new T.MeshLambertMaterial({color:0xe5be6a,emissive:0x241700});
-    const lamp=new T.Mesh(new T.BoxGeometry(3,7,7),lampMat);
-    lamp.position.set(1150-cx,y+115,408-cz);panel.add(lamp);callLamps.push(lampMat);
+    const lamp=new T.Mesh(new T.BoxGeometry(.8,3.4,3.4),lampMat);
+    lamp.position.set(1154.2-cx,y+104,408-cz);panel.add(lamp);callLamps.push(lampMat);
     // Landing indicator above each door, visible while waiting outside.
     const indicator=new T.Mesh(new T.BoxGeometry(4,22,32),materials.door);
     indicator.position.set(1153-cx,y+224,342-cz);panel.add(indicator);
@@ -246,8 +247,8 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
     // Red LED floor display on the hall call panel: the same digit as the landing indicator and the car display.
     const ledMat=new T.MeshBasicMaterial({color:0xff2a1f});
     landingDigits.push(bars.map(([z,h,w,ht])=>{
-      const bar=new T.Mesh(new T.BoxGeometry(.8,ht*.2,w*.2),ledMat);
-      bar.position.set(1150.6-cx,y+133+h*.2,408-z*.2-cz);panel.add(bar);return bar;
+      const bar=new T.Mesh(new T.BoxGeometry(.5,ht*.17,w*.17),ledMat);
+      bar.position.set(1154.1-cx,y+125.5+h*.17,408-z*.17-cz);panel.add(bar);return bar;
     }));
 
   }
