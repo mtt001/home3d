@@ -180,6 +180,26 @@ export function routeSegments(context){
   for(const p of paths)if(p)for(let i=1;i<p.length;i++)segs.push([p[i-1],p[i]]);
   return context.laneRouteSegments=segs;
 }
+// Spatial hash of the route segments (8 m cells, each segment stored in every cell its box padded by 4 m touches, in segment order),
+// built once per segment list. A query returns exactly the segments that can lie within 4 m of the point, in the original order, so
+// every distance test gives the same answer as scanning the whole list.
+const SEG_CELL=8,SEG_PAD=4,SEG_INDEX=new WeakMap();
+export function nearSegments(segs,x,z){
+  let idx=SEG_INDEX.get(segs);
+  if(!idx){
+    idx=new Map();
+    for(const seg of segs){
+      const [a,b]=seg;
+      for(let u=Math.floor((Math.min(a[0],b[0])-SEG_PAD)/SEG_CELL);u<=Math.floor((Math.max(a[0],b[0])+SEG_PAD)/SEG_CELL);u++)
+        for(let v=Math.floor((Math.min(a[1],b[1])-SEG_PAD)/SEG_CELL);v<=Math.floor((Math.max(a[1],b[1])+SEG_PAD)/SEG_CELL);v++){
+          const k=u+','+v;let l=idx.get(k);if(!l)idx.set(k,l=[]);l.push(seg);
+        }
+    }
+    SEG_INDEX.set(segs,idx);
+  }
+  return idx.get(Math.floor(x/SEG_CELL)+','+Math.floor(z/SEG_CELL))??NO_SEGS;
+}
+const NO_SEGS=[];
 // A footprint (centre, heading, half extents) keeps `clear` metres from the route.
 export function footprintClear(x,z,tx,tz,hl,hw,segs,clear=LANE.routeClear){
   const pts=[[0,0]];
@@ -188,7 +208,7 @@ export function footprintClear(x,z,tx,tz,hl,hw,segs,clear=LANE.routeClear){
   pts.push([-hl,0],[hl,0]);
   for(const [u,v] of pts){
     const px=x+tx*u-tz*v,pz=z+tz*u+tx*v;
-    for(const [a,b] of segs)if(segDist(px,pz,a,b)<clear)return false;
+    for(const [a,b] of nearSegments(segs,px,pz))if(segDist(px,pz,a,b)<clear)return false;
   }
   return true;
 }
@@ -202,7 +222,13 @@ function sampleAt(lane,s){
 }
 
 // All scooters of a lane: clusters standing against the lane edge.
+const SCOOTER_CACHE=new WeakMap();
 export function laneScooters(net,lane,segs){
+  let per=SCOOTER_CACHE.get(segs);if(!per)SCOOTER_CACHE.set(segs,per=new WeakMap());
+  let hit=per.get(lane);if(!hit)per.set(lane,hit=computeLaneScooters(net,lane,segs));
+  return hit;
+}
+function computeLaneScooters(net,lane,segs){
   const out=[],types=sideTypes(net,lane);
   for(const side of [-1,1])for(let b=0;b*16<lane.total-6;b++){
     if(rnd(lane.h,b,side,7)>.55)continue;
@@ -222,7 +248,13 @@ export function laneScooters(net,lane,segs){
 }
 
 // Convex mirrors at lane mouths: one pole just inside the edge line.
+const MIRROR_CACHE=new WeakMap();
 export function laneMirrors(net,segs){
+  let per=MIRROR_CACHE.get(segs);if(!per)MIRROR_CACHE.set(segs,per=new WeakMap());
+  let hit=per.get(net);if(!hit)per.set(net,hit=computeLaneMirrors(net,segs));
+  return hit;
+}
+function computeLaneMirrors(net,segs){
   const out=[];
   for(const j of net.junctions){
     const lane=j.lane;
@@ -244,8 +276,7 @@ export const STRIP={width:1.2,reach:1.6};
 export function walkStripSide(lane,i,segs){
   const A=lane.pts[i],B=lane.pts[i+1],mx=(A.x+B.x)/2,mz=(A.z+B.z)/2;
   let best=null,bd=STRIP.reach;
-  for(const [a,b] of segs){
-    if(Math.abs(a[0]-mx)>12&&Math.abs(b[0]-mx)>12)continue;
+  for(const [a,b] of nearSegments(segs,mx,mz)){
     const dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((mx-a[0])*dx+(mz-a[1])*dz)/l2)),
       qx=a[0]+dx*t,qz=a[1]+dz*t,lat=(qx-mx)*A.nx+(qz-mz)*A.nz,along=(qx-mx)*A.tx+(qz-mz)*A.tz;
     if(Math.abs(along)>1.2)continue;
@@ -467,11 +498,20 @@ function makeGeometry(T,pos,col){
   g.computeVertexNormals();return g;
 }
 
+const WARMED=new WeakSet();
+export function warmLanes(net,context){
+  if(WARMED.has(net))return;WARMED.add(net);
+  const segs=routeSegments(context);
+  nearSegments(segs,0,0);laneMirrors(net,segs);
+  for(const lane of net.lanes){sideTypes(net,lane);laneScooters(net,lane,segs);}
+}
 export function lanesLayer(){
   let net=null;
   const network=context=>net??(net=laneNetwork(context.data));
   return {
-    id:'lanes',region:context=>network(context).tiles,minDist:0,maxDist:LANE.maxDist,
+    // Region lookup runs at load time: also build the route-segment index, the mirror list and every lane's side classification there,
+    // so no tile build pays for them on the walk path.
+    id:'lanes',region:context=>{const n=network(context);warmLanes(n,context);return n.tiles;},minDist:0,maxDist:LANE.maxDist,
     build(context,tile){
       const T=context.THREE,n=network(context),content=laneTileContent(n,context.ground,tile,routeSegments(context));
       const group=new T.Group();

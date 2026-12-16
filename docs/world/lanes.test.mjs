@@ -82,3 +82,20 @@ test('layer registers after streetscape in world.js',()=>{
   const w=new World({root:{add(){},remove(){}},context});
   w.addLayer(lanesLayer());assert.ok(w.layers.has('lanes'));
 });
+
+// Geometry hashes recorded from the unoptimised builder (full route scan per footprint): the spatial index and per-lane caches must not change a vertex.
+import {createHash} from 'node:crypto';
+import {warmLanes} from './layers/lanes.js';
+const tileHash=c=>createHash('sha1').update(Buffer.from(new Float64Array(c.pos).buffer)).update(Buffer.from(new Float64Array(c.col).buffer))
+  .update(JSON.stringify(c.scooters)).digest('hex').slice(0,10);
+test('lane tile geometry is identical to the pre-optimisation output and each tile builds in well under a frame budget',()=>{
+  const expected={'-4,-3':'c920996f35','-3,-4':'92076ff942','-1,-6':'62081dac44','-3,0':'5fc0b59639','0,-3':'392b66a0a7','-1,0':'bb1ca37287','1,0':'77d80f9287','-1,-7':'f555b32a63'};
+  warmLanes(net,context);
+  let worst=0;
+  for(const [key,hash] of Object.entries(expected)){
+    const tile=net.tiles.find(t=>t.key===key);assert.ok(tile,'tile '+key);
+    const t0=performance.now(),content=laneTileContent(net,context.ground,tile,segs);worst=Math.max(worst,performance.now()-t0);
+    assert.equal(tileHash(content),hash,'tile '+key);
+  }
+  assert.ok(worst<60,'worst warm tile '+worst.toFixed(1)+' ms (about 9 ms on the reference Mac; 170-900 ms before)');
+});
