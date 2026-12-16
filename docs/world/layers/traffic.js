@@ -2,16 +2,20 @@ import {trafficPaths,trafficStops,pathPoint} from '../mobility_paths.js';
 import {modelBuilder} from '../mobility_geometry.js';
 import {vehicleGreen} from '../signal_cycle.js';
 import {createVehicleLights} from './dusk.js';
+import {planStreetLife,buildStreetLifeMeshes} from './street_life.js';
+import {routeSegments} from './lanes.js';
+import {createStreetContact} from './streetscape.js';
 
 // Headlight/tail light placement per vehicle kind (metres along the car).
 export const LIGHT_SPEC=Object.freeze({
   bus:{front:4.27,back:4.27,half:.8,reach:9,wid:2},
   scooter:{front:.8,back:.78,half:.05,reach:4.5,wid:.8},
   blue:{front:2.04,back:2.04,half:.59,reach:7,wid:1.6},
-  sand:{front:2.04,back:2.04,half:.59,reach:7,wid:1.6}
+  sand:{front:1.78,back:1.78,half:.58,reach:7,wid:1.6},
+  van:{front:2.5,back:2.5,half:.62,reach:8,wid:1.7}
 });
 
-function vehicleModel(T,kind){
+export function vehicleModel(T,kind){
   const b=modelBuilder(T),dark=0x283238,glass=0x526e7b,tyre=0x202426;
   const wheel=(x,z,r)=>b.round(x,r,z,r,r,.18,tyre,0,0,Math.PI/2);
   if(kind==='bus'){
@@ -21,21 +25,30 @@ function vehicleModel(T,kind){
     b.box(0,.65,0,2.32,.25,8.55,0x478a70);
     for(const x of [-1.13,1.13])for(const z of [-2.8,2.8])wheel(x,z,.47);
   }else if(kind==='scooter'){
-    b.box(0,.44,0,.55,.3,1.45,0x688da2);
+    b.box(0,.44,0,.55,.3,1.45,0xffffff);
     b.box(0,.75,-.2,.48,.16,.74,dark);
-    b.box(0,.8,.53,.47,.55,.23,0x688da2);
+    b.box(0,.8,.53,.47,.55,.23,0xffffff);
     b.box(0,1.09,.5,.8,.08,.08,dark);
     b.box(0,1.05,-.19,.38,.5,.3,0x405873);
     b.round(0,1.44,-.13,.2,.19,.32,0xe5dfcb);
     for(const z of [-.62,.62])wheel(0,z,.28);
+  }else if(kind==='van'){
+    // Delivery van: tall box body, short bonnet, tinted by instance colour.
+    b.box(0,1.05,-.25,1.78,1.55,3.5,0xffffff);
+    b.box(0,.78,1.85,1.74,.95,1.15,0xffffff);
+    b.box(0,1.22,1.62,1.5,.5,.1,glass);
+    b.box(0,.38,0,1.74,.22,5.0,dark);
+    for(const x of [-.86,.86])for(const z of [-1.55,1.55])wheel(x,z,.36);
   }else{
-    b.box(0,.64,0,1.72,.65,4.05,kind==='blue'?0x547b9c:0xc6b9a5);
-    b.box(0,1.15,-.18,1.52,.62,2.12,glass);
-    b.box(0,1.49,-.18,1.5,.11,1.78,kind==='blue'?0x547b9c:0xc6b9a5);
-    for(const x of [-.83,.83])for(const z of [-1.29,1.29])wheel(x,z,.32);
+    // 'blue' = sedan, 'sand' = shorter hatchback; both bodies are white so the instance colour (taxi yellow, silver, red...) tints them.
+    const hatch=kind==='sand',L=hatch?3.56:4.05;
+    b.box(0,.64,0,1.72,.65,L,0xffffff);
+    b.box(0,1.15,hatch?-.3:-.18,1.52,.62,hatch?2.2:2.12,glass);
+    b.box(0,1.49,hatch?-.3:-.18,1.5,.11,hatch?1.9:1.78,0xffffff);
+    for(const x of [-.83,.83])for(const z of hatch?[-1.1,1.1]:[-1.29,1.29])wheel(x,z,.32);
   }
   if(kind!=='scooter'){
-    const bus=kind==='bus',z=bus?4.27:2.04;
+    const bus=kind==='bus',z=bus?4.27:kind==='van'?2.5:kind==='sand'?1.78:2.04;
     for(const x of bus?[-.8,.8]:[-.59,.59]){
       b.box(x,.68,z,.29,.17,.03,0xffeab2);
       b.box(x,.68,-z,.29,.17,.03,0xb94236);
@@ -44,6 +57,7 @@ function vehicleModel(T,kind){
   return b.finish();
 }
 
+const SCOOTER_TINTS=[0x1d1d1f,0xf2f2f0,0xb9bec2,0xc8342b,0x2f5f9e,0x2c8a86,0xe3892e,0x6b4aa1];
 export function trafficLayer(){
   return {
     id:'traffic',animated:true,optionalQuality:true,region:c=>{const [x,z]=c.transform.anchor;return [x,z,x,z];},
@@ -52,20 +66,26 @@ export function trafficLayer(){
       const T=c.THREE,root=new T.Group(),home=c.transform.anchor;
       const paths=trafficPaths(c.data,home).slice(0,8);
       const material=new T.MeshLambertMaterial({vertexColors:true});
-      const batches=Object.fromEntries(['blue','sand','scooter','bus'].map(kind=>{
-        const geometry=vehicleModel(T,kind),mesh=new T.InstancedMesh(geometry,material,12);
+      const KINDS=['blue','sand','van','scooter','bus'],CAP={blue:9,sand:6,van:3,scooter:14,bus:2};
+      const batches=Object.fromEntries(KINDS.map(kind=>{
+        const geometry=vehicleModel(T,kind),mesh=new T.InstancedMesh(geometry,material,CAP[kind]);
         mesh.frustumCulled=false;root.add(mesh);return [kind,{mesh,geometry,count:0}];
       }));
-      const cars=[];
-      for(let i=0;i<12&&paths.length;i++){
-        const {path,road}=paths[i%paths.length],reverse=i%2===1;
-        const kind=['blue','sand','scooter','blue','bus','sand','scooter','blue','sand','scooter','blue','sand'][i];
-        const batch=batches[kind],slot=batch.count++;
-        cars.push({path,width:road.w,reverse,kind,slot,at:path.length*(.18+(i*0.61803398875)%1*.68),
-          speed:kind==='bus'?6:kind==='scooter'?8:7,stops:[]});
+      // Mixed traffic: sedans (a few taxi-yellow), hatchbacks, delivery vans, a bus and many moving 機車. Speeds differ by kind and car.
+      const CAR_COLORS=[0xe9ecee,0x9aa2a8,0x23272b,0xb23a32,0x35557f,0xd8d1c2,0x5a6b5e],TAXI=0xf2b705,VAN_COLORS=[0xf4f4f0,0xe8e2d0,0xc9ced1];
+      const FLEET=['blue','sand','scooter','van','blue','scooter','bus','sand','scooter','blue','scooter','sand','scooter','blue','van','scooter','sand','scooter','blue','scooter','blue','scooter','sand','van','scooter','bus','scooter','blue','scooter','sand'];
+      const SPEED={blue:7.5,sand:6.8,van:6.2,bus:6,scooter:8.5};
+      const cars=[],tint=new T.Color();
+      for(let i=0;i<FLEET.length&&paths.length;i++){
+        const kind=FLEET[i],batch=batches[kind];if(batch.count>=CAP[kind])continue;
+        const {path,road}=paths[i%paths.length],reverse=i%2===1,slot=batch.count++;
+        const taxi=kind==='blue'&&i%3===0,hex=taxi?TAXI:kind==='van'?VAN_COLORS[i%3]:kind==='scooter'?SCOOTER_TINTS[i%SCOOTER_TINTS.length]:CAR_COLORS[i%CAR_COLORS.length];
+        batch.mesh.setColorAt?.(slot,tint.set(hex));
+        const speed=SPEED[kind]*(.85+((i*.37)%1)*.3);
+        cars.push({path,width:road.w,reverse,kind,slot,taxi,at:path.length*(.12+(i*0.61803398875)%1*.76),speed,stops:[]});
       }
-      for(const b of Object.values(batches))b.mesh.count=b.count;
-      const dummy=new T.Object3D(),lights=createVehicleLights(T,12);root.add(lights.group);
+      for(const b of Object.values(batches)){b.mesh.count=b.count;if(b.mesh.instanceColor)b.mesh.instanceColor.needsUpdate=true;}
+      const dummy=new T.Object3D(),lights=createVehicleLights(T,cars.length);root.add(lights.group);
       cars.forEach((_,i)=>lights.hide(i));lights.commit();
       let signals=null;
       function animate(dt,state={}){
@@ -81,6 +101,12 @@ export function trafficLayer(){
             const d=stop.at-car.at;
             if(d>=0&&d<35&&!vehicleGreen(stop.signal,state.time??0,state.crossing))
               speed=Math.min(speed,Math.sqrt(2*2.6*Math.max(0,d-.08)));
+          }
+          // Keep a gap behind the vehicle ahead in the same lane (no one drives through another).
+          for(const o of cars){
+            if(o===car||o.path!==car.path||o.reverse!==car.reverse)continue;
+            const gap=o.at-car.at;
+            if(gap>0&&gap<9)speed=gap<4?0:Math.min(speed,o.speed*.95+(gap-4)*.5);
           }
           const q=pathPoint(car.path,car.reverse?car.path.length-car.at:car.at);
           const sign=car.reverse?-1:1,dx=q.dx*sign,dz=q.dz*sign;
@@ -108,10 +134,15 @@ export function trafficLayer(){
           lights.commit();
         }
       }
+      // Static everyday street life (parked scooter rows, light box, bins, 郵筒, bus stop, bench, utility poles + wires): 2 more draws.
+      const life=planStreetLife(c.data,home,routeSegments(c)),lifeGeometry=life.scooters.length?vehicleModel(T,'scooter'):null;
+      const lifeMeshes=buildStreetLifeMeshes(T,life,createStreetContact(c.data,c.ground),lifeGeometry);
+      lifeMeshes.forEach(m=>root.add(m));
+      root.userData.life={plan:life,meshes:lifeMeshes};
       root.userData.lights=lights;
       root.userData.animate=animate;
       animate(0);
-      root.userData.dispose=()=>{lights.dispose();for(const b of Object.values(batches)){b.mesh.dispose();b.geometry.dispose();}material.dispose();};
+      root.userData.dispose=()=>{for(const m of lifeMeshes){m.geometry.dispose();m.material.dispose();m.dispose?.();}lights.dispose();for(const b of Object.values(batches)){b.mesh.dispose();b.geometry.dispose();}material.dispose();};
       return root;
     },
     dispose(root){root.userData.dispose();}

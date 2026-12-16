@@ -29,6 +29,8 @@ function companion(T){
   b.round(.54,.7,.16,.012,.012,.71,0x514537,0,0,.86);
   return b.finish();
 }
+// Walkers on the mapped pavements (about every third one has a dog); they step aside for the journey party (avoidParty).
+export const MAX_WALKERS=10;
 export function pedestriansLayer(){
   return {
     id:'pedestrians',animated:true,optionalQuality:true,region:c=>{const [x,z]=c.transform.anchor;return [x,z,x,z];},minDist:0,maxDist:430,
@@ -36,15 +38,15 @@ export function pedestriansLayer(){
       const T=c.THREE,root=new T.Group(),home=c.transform.anchor,selected=[];
       for(const walk of sidewalkWalks(c.data,home)){
         const mid=pathPoint(walk.path,Math.max(1,Math.min(walk.path.length-1,walk.nearAt+4)));
-        if(selected.some(w=>Math.hypot(w.mid.x-mid.x,w.mid.z-mid.z)<14))continue;
-        selected.push({...walk,mid});if(selected.length===6)break;
+        if(selected.some(w=>Math.hypot(w.mid.x-mid.x,w.mid.z-mid.z)<10))continue;
+        selected.push({...walk,mid});if(selected.length===MAX_WALKERS)break;
       }
       const material=new T.MeshLambertMaterial({vertexColors:true}),geometries=[person(T),leg(T),companion(T)];
       const meshes=geometries.map((g,i)=>{
-        const m=new T.InstancedMesh(g,material,i===1?12:6);m.frustumCulled=false;root.add(m);return m;
+        const m=new T.InstancedMesh(g,material,i===1?MAX_WALKERS*2:MAX_WALKERS);m.frustumCulled=false;root.add(m);return m;
       });
       const walkers=selected.map((w,i)=>({...w,at:Math.max(1,Math.min(w.path.length-1,w.nearAt+4)),
-        direction:i%2?-1:1,phase:i*2.1,dog:i===1||i===4}));
+        direction:i%2?-1:1,phase:i*2.1,dog:i%3===1}));
       meshes[0].count=walkers.length;meshes[1].count=walkers.length*2;meshes[2].count=walkers.filter(w=>w.dog).length;
       const dummy=new T.Object3D();
       function animate(dt,state={}){
