@@ -156,3 +156,23 @@ test('real Three geometry builds and releases every region',async t=>{
     assert.ok(!args[0].includes('推估'));
   }
 });
+
+test('anglers, seated visitors, trail steps and bridge lanterns stay in place',async()=>{
+  const {bridgeLanterns,parkExtraObstacles}=await import('./layers/park.js');
+  const lake=base.water.find(w=>w.n==='大湖');
+  const anglers=features.filter(f=>f.kind==='angler');
+  assert.ok(anglers.length>=2&&anglers.length<=3);
+  for(const f of anglers){
+    assert.ok(!inside(f.p,lake.p));
+    for(const r of base.roads)for(let i=1;i<r.p.length;i++)assert.ok(segment(f.p,r.p[i-1],r.p[i])>=r.w/2+.25-1e-6);
+  }
+  assert.ok(features.some(f=>f.kind==='sitter'));
+  const steps=features.find(f=>f.kind==='trailSteps'),trail=base.roads.find(r=>r.id===steps.source);
+  assert.equal(trail.n,'白鷺鷥山親山步道');
+  for(const p of steps.line)assert.ok(trail.p.slice(1).some((b,i)=>segment(p,trail.p[i],b)<.05));
+  const bridge=features.find(f=>f.kind==='bridge'),lanterns=bridgeLanterns(bridge,()=>15);
+  assert.equal(lanterns.length,10);
+  assert.ok(lanterns.every(l=>l.head[1]>l.ground[1]&&l.head.every(Number.isFinite)));
+  const extra=parkExtraObstacles(base,features);
+  assert.ok(extra.some(o=>o.kind==='trail_rail')&&extra.some(o=>o.kind==='angler'));
+});
