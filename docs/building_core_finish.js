@@ -299,14 +299,20 @@ export const FINISH_GENERATORS=Object.freeze({
     ctx.solid.boxAt(x0,x0+10,y+210,y+228,r.z0+r.jamb,r.z1-r.jamb,col);
     ctx.solid.boxAt(x0+10,x1,y+216,y+228,r.z0+r.jamb,r.z1-r.jamb,col);
     const [d0,d1]=TR.dadoY;                       // the dark dado wraps the reveal as a flush skin (no projecting blocks)
-    for(const [z0,z1,fz] of [[r.z0,r.z0+r.jamb,1],[r.z1-r.jamb,r.z1,-1]])
-      ctx.solid.boxAt(x0,x1,y+d0,y+d1,fz>0?z1:z0-.3,fz>0?z1+.3:z0,C.dark);
+    // The band wraps each jamb continuously: wall dado -> outer side face -> front face -> inner side face (flush skins, no gaps).
+    const th=TR.dadoThick,sk=.3;
+    for(const [za,zb,out] of [[r.z0,r.z0+r.jamb,-1],[r.z1-r.jamb,r.z1,1]]){
+      const zOut=out<0?za:zb,zIn=out<0?zb:za;
+      ctx.solid.boxAt(x0-th,x0,y+d0,y+d1,za-(out<0?sk:0),zb+(out>0?sk:0),C.dark);                 // front face (+ corner)
+      ctx.solid.boxAt(x0-th,x1-th,y+d0,y+d1,out<0?zOut-sk:zOut,out<0?zOut:zOut+sk,C.dark);       // outer side face, joins the wall dado
+      ctx.solid.boxAt(x0-th,x1,y+d0,y+d1,out<0?zIn:zIn-sk,out<0?zIn+sk:zIn,C.dark);               // inner side face
+    }
   },
   // Red hydrant cabinet with canvas text, indicator light, and the beige speaker box above it.
   hydrant(ctx,y,ceil){
     const h=FINISH.hydrant,w=FINISH.wing,zc=(h.z0+h.z1)/2,xf=h.x-h.depth;
     // Wing wall: solid core, terrazzo on its west face and south end, dado/base on the west face.
-    ctx.solid.boxAt(w.x0,w.x1,y,y+ceil,w.z0,w.z1,C.wall);
+    ctx.solid.boxAt(w.x0+.3,w.x1-.3,y,y+ceil-.3,w.z0+.3,w.z1-.3,C.wall); // inset: world_core draws the same nav wall as a plain box
     panels(ctx,'x',w.x0,-1,w.z0,w.z1,y,y+ceil);
     panels(ctx,'z',w.z1,1,w.x0,w.x1,y,y+ceil);
     trims(ctx,'x',w.x0,-1,w.z0,w.z1,y,ceil);
