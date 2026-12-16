@@ -16,6 +16,9 @@ export function stepDusk(dt,target,state=DUSK){
   return state.value;
 }
 export const resetDusk=()=>{DUSK.value=0;};
+// Current sky colours (linear RGB arrays, uniform-compatible) written by the
+// sky layer each frame and read by the lake for its sky reflection.
+export const SKY_TINT={top:{value:[.35,.6,.83]},horizon:{value:[.8,.89,.94]}};
 export const eased=v=>v*v*(3-2*v);
 
 // Deterministic integer hash in [0,1).
