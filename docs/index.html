@@ -2265,6 +2265,12 @@ for (const o of OPEN) {
       // local x: -L/2 = corridor end ... +L/2 = street end (tall display cabinet); +z = living-room side
       const X0 = -g.L/2, F = o.t/2, tableTop=o.tableTop ?? 0;
       const top=tableTop+(o.cabinetHeight ?? o.low ?? 92), nicheH=o.nicheH||72;
+      // Warm figured timber: a restrained procedural grain avoids image assets and stays lightweight.
+      const grainCanvas=document.createElement('canvas'); grainCanvas.width=64; grainCanvas.height=128;
+      const grainCtx=grainCanvas.getContext('2d'); grainCtx.fillStyle='#b98553'; grainCtx.fillRect(0,0,64,128);
+      for(let i=0;i<46;i++){ const x=(i*37)%64; grainCtx.strokeStyle=i%4?'rgba(74,42,20,.10)':'rgba(238,194,132,.16)'; grainCtx.lineWidth=i%5===0?2:1; grainCtx.beginPath(); grainCtx.moveTo(x,0); grainCtx.bezierCurveTo(x-3,38,x+4,82,x-2,128); grainCtx.stroke(); }
+      const grain=new THREE.CanvasTexture(grainCanvas); grain.wrapS=grain.wrapT=THREE.RepeatWrapping; grain.repeat.set(2,2); grain.colorSpace=THREE.SRGBColorSpace;
+      const figuredWood=new THREE.MeshLambertMaterial({map:grain,color:'#d3ad82'});
       const seg2 = (a, b) => [b-a, (a+b)/2];
       const caseFace=28.6, caseShift=caseFace-F;
       const glassDoors = (x0, x1, y0, y1, zShift=0) => {             // 2 x 3 frosted glass in wood frames
@@ -2279,7 +2285,8 @@ for (const o of OPEN) {
       const [nw,nx]=seg2(x2,x3), [lw,lx]=seg2(x1,x2), [rw,rx]=seg2(x3,x4);
       const cabCase=(a,b)=>{
         const width=b-a, cx=(a+b)/2, height=top-tableTop, cy=(top+tableTop)/2;
-        add(width,tableTop,43.6,cabMat,cx,tableTop/2,6.8); // solid low case reaches the wall plane z=-15 and keeps its face at z=28.6
+        add(width,tableTop,43.6,figuredWood,cx,tableTop/2,6.8); // solid low case reaches the wall plane z=-15 and keeps its face at z=28.6
+        for(let k=1;k<=3;k++) { add(width-8,.7,1.2,darkMat,cx,tableTop*k/4,caseFace+0.25); add(width-18,1.2,1,darkMat,cx,tableTop*k/4+3,caseFace+0.8); }
         for(const x of [a+2,b-2]) add(4,height,43.6,shojiMat,x,cy,6.8);
         for(const y of [tableTop+2,top-2]) add(width,4,43.6,shojiMat,cx,y,6.8);
         add(width-8,height-8,2,cabMat,cx,cy,-F+1); // cabinet back closes flush against the wall plane
