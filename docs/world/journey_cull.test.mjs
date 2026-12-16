@@ -42,6 +42,8 @@ test('hidden layers hide loaded tiles and tiles built later, and come back',()=>
 test('seek and zoom streaming is budgeted per frame',()=>{
   const src=readFileSync(new URL('./world.js',import.meta.url),'utf8');
   assert.ok(STREAM_BUDGET_MS>0&&STREAM_BUDGET_MS<=8);
-  assert.match(src,/backlog=!world\.update\(x,z,\{budgetMs:STREAM_BUDGET_MS\}\)/);
+  // One budget rule: STREAM_BUDGET_MS at normal frame rates, more only when frames are already slow.
+  assert.match(src,/backlog=!world\.update\(x,z,\{budgetMs:frameBudget\}\)/);
+  assert.match(src,/frameBudget=dt>\.04\?Math\.min\(40,dt\*500\):STREAM_BUDGET_MS;/);
   assert.doesNotMatch(src,/\n\s*world\.update\(x,z\);/);
 });

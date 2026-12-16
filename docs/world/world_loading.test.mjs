@@ -16,3 +16,15 @@ test('progress advances across budgeted updates and prioritizes summit',()=>{
  assert.equal(built[0],'summit');assert.equal(w.progress,.5);
  assert.equal(w.update(0,0),true);assert.equal(w.progress,1);
 });
+test('core updates skip lazy layers and build nearest tiles first',()=>{
+ const built=[],root={add(){},remove(){}};
+ const w=new World({root,context:{transform:{anchor:[0,0]}}});
+ w.addLayer({id:'roads',region:[{key:'far',bounds:[500,0,600,100]},{key:'near',bounds:[0,0,50,50]}],
+   build(c,t){built.push('roads:'+t.key);return {};},dispose(){}});
+ w.addLayer({id:'lanes',lazy:true,region:[0,0,10,10],build(){built.push('lanes');return {};},dispose(){}});
+ w.setEnabled(true);
+ assert.equal(w.update(0,0,{core:true}),true);
+ assert.deepEqual(built,['roads:near','roads:far']);assert.equal(w.progress,1);
+ assert.equal(w.update(0,0,{core:true}),true);assert.equal(built.length,2);
+ assert.equal(w.update(0,0),true);assert.deepEqual(built.slice(2),['lanes']);
+});

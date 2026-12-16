@@ -65,12 +65,15 @@ export class World {
       this.root.remove(obj); layer.dispose(obj,this.context); layer.loaded.delete(key);
     }
   }
-  update(x,z,{budgetMs=Infinity,now=()=>performance.now()}={}) {
+  // core:true skips layers marked lazy, so the first view is ready sooner;
+  // a later update without it fills them in.
+  update(x,z,{budgetMs=Infinity,now=()=>performance.now(),core=false}={}) {
     if(!this.active)return true;
     const start=now();let built=false;
     const work=[];let total=0,ready=0;
     for(const layer of this.layers.values()){
       if(this.reduced&&layer.optionalQuality)continue;
+      if(core&&layer.lazy)continue;
       const regions=typeof layer.region==='function'?layer.region(this.context):layer.region;
       const entries=Array.isArray(regions)&&typeof regions[0]==='number'?[{key:'all',bounds:regions}]:regions;
       const wanted=new Set(),missing=[];
@@ -79,15 +82,16 @@ export class World {
         if(d<(layer.minDist??0)||d>(layer.maxDist??Infinity))continue;
         wanted.add(tile.key);
         total++;
-        if(!layer.loaded.has(tile.key))missing.push(tile);
+        if(!layer.loaded.has(tile.key))missing.push({tile,d});
         else ready++;
       }
       for(const [key,obj] of layer.loaded)if(!wanted.has(key)){
         this.root.remove(obj);layer.dispose(obj,this.context);layer.loaded.delete(key);
       }
       if(layer.id==='terrain'&&this.context.homeOverview)
-        missing.sort((a,b)=>terrainPriority(a.bounds,this.context.transform.anchor)-terrainPriority(b.bounds,this.context.transform.anchor));
-      work.push({layer,missing});
+        missing.sort((a,b)=>terrainPriority(a.tile.bounds,this.context.transform.anchor)-terrainPriority(b.tile.bounds,this.context.transform.anchor));
+      else missing.sort((a,b)=>a.d-b.d);// nearest tiles first
+      work.push({layer,missing:missing.map(m=>m.tile)});
     }
     this.progress=total?ready/total:1;
     for(const {layer,missing} of work){
@@ -147,7 +151,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     overlay.hidden=true; document.getElementById('stage').append(overlay);
   }
   let world=null, pending=null, enabled=false, saved=null, raf=0, last=0, frames=0, fps=0, mobilitySignals=null;
-  let streamX=Infinity,streamZ=Infinity,warming=false,backlog=false,preferenceTouched=false,homeOverview=false;
+  let streamX=Infinity,streamZ=Infinity,warming=false,backlog=false,frameBudget=STREAM_BUDGET_MS,preferenceTouched=false,homeOverview=false;
   const root=new THREE.Group(); root.name='Outdoor world'; root.visible=false; scene.add(root);
   const loading=document.createElement('small');
   loading.setAttribute('role','status');
@@ -160,6 +164,14 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     loading.textContent=text;loading.dataset.phase=preparing?'prepare':'load';loading.style.setProperty('--p',pct+'%');
   }
   async function prepare(){
+    // Fetch every layer module in parallel with the stream index; on a phone
+    // each sequential import used to cost a full network round trip.
+    const modules=Promise.all(['./layers/buildings.js','./layers/water.js','./layers/trees.js',
+      './layers/home_shell.js','./layers/lobby.js','./layers/landing.js','./layers/courtyard.js','./layers/gate.js',
+      './layers/park.js','./layers/landmarks.js','./layers/streetscape.js','../walk3d/streetscape.js',
+      './layers/traffic.js','./layers/pedestrians.js','./layers/sky.js','./layers/shopfront.js',
+      './layers/lobby_guard.js'].map(path=>import(path)));
+    modules.catch(()=>{});
     const [{loadStreamWorld},{terrainLayer,createTerrainContext},{roadsLayer}]=await Promise.all([
       import('../walk3d/world-stream-loader.js'),import('./layers/terrain.js'),import('./layers/roads.js')]);
     const url=new URL('../walk3d/stream250/base.json',import.meta.url).href;
@@ -170,30 +182,22 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     root.scale.setScalar(100);
     const origin=transform.worldToScene(0,0,0,cx,cy);
     root.position.set(origin[0],origin[1],origin[2]);
-    const [{buildingsLayer},{waterLayer,waterTerrainGrid},{treesLayer}]=await Promise.all([
-      import('./layers/buildings.js'),import('./layers/water.js'),import('./layers/trees.js')]);
-    const {homeShellLayer}=await import('./layers/home_shell.js');
-    const {lobbyLayer}=await import('./layers/lobby.js');
-    const {landingLayer}=await import('./layers/landing.js');
-    const {courtyardLayer}=await import('./layers/courtyard.js');
-    const {gateLayer}=await import('./layers/gate.js');
-    const {parkLayer}=await import('./layers/park.js');
-    const {landmarksLayer}=await import('./layers/landmarks.js');
+    const [{buildingsLayer},{waterLayer,waterTerrainGrid},{treesLayer},{homeShellLayer},{lobbyLayer},{landingLayer},
+      {courtyardLayer},{gateLayer},{parkLayer},{landmarksLayer},{streetscapeLayer},{streetscape},{trafficLayer},
+      {pedestriansLayer},{skyLayer},{shopfrontLayer},{lobbyGuardLayer}]=await modules;
     const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
     context.loadTile=loadTile;context.homeOverview=homeOverview;
     context.mobilitySignals=mobilitySignals;
-    const [{streetscapeLayer},{streetscape}]=await Promise.all([
-      import('./layers/streetscape.js'),import('../walk3d/streetscape.js')]);
-    const {trafficLayer}=await import('./layers/traffic.js');
-    const {pedestriansLayer}=await import('./layers/pedestrians.js');
-    const {skyLayer}=await import('./layers/sky.js');
+    // lazy layers are detail that is not needed for the first view; they are
+    // built after the loading label clears, as a streaming backlog.
+    const lazy=layer=>({...layer,lazy:true});
     world=new World({root,context});
     world.addLayer(skyLayer({scene,camera,cx,cy})).addLayer(terrainLayer()).addLayer(roadsLayer())
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
-      .addLayer(homeShellLayer({isTowerMode})).addLayer((await import('./layers/shopfront.js')).shopfrontLayer()).addLayer(lobbyLayer({scene,cx,cy,isTowerMode})).addLayer((await import('./layers/lobby_guard.js')).lobbyGuardLayer({camera,cx,cy}))
+      .addLayer(homeShellLayer({isTowerMode})).addLayer(shopfrontLayer()).addLayer(lobbyLayer({scene,cx,cy,isTowerMode})).addLayer(lobbyGuardLayer({camera,cx,cy}))
       .addLayer(landingLayer({model,isTowerMode,isDoorGlass})).addLayer(courtyardLayer()).addLayer(gateLayer()).addLayer(streetscapeLayer(context,streetscape))
-      .addLayer((await import('./layers/lanes.js')).lanesLayer())
-      .addLayer(parkLayer()).addLayer(landmarksLayer(context)).addLayer(trafficLayer()).addLayer(pedestriansLayer());
+      .addLayer(lazy((await import('./layers/lanes.js')).lanesLayer()))
+      .addLayer(lazy(parkLayer())).addLayer(lazy(landmarksLayer(context))).addLayer(lazy(trafficLayer())).addLayer(lazy(pedestriansLayer()));
   }
   const pos=new THREE.Vector3();
   function tick(now){
@@ -205,14 +209,19 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     if(camera.far<150000){camera.far=150000;camera.updateProjectionMatrix();}
     camera.getWorldPosition(pos);
     const [x,,z]=world.context.transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
+    // One per-frame build budget for warming and streaming: STREAM_BUDGET_MS
+    // keeps 60 fps; when frames are already slow (a phone drawing the 2D map
+    // on top, a throttled tab) spend more per frame so loading does not
+    // stretch over hundreds of slow frames.
+    frameBudget=dt>.04?Math.min(40,dt*500):STREAM_BUDGET_MS;
     if(warming){
-      warming=!world.update(x,z,{budgetMs:4});
+      warming=!world.update(x,z,{budgetMs:frameBudget,core:true});
       loadingProgress(world.progress??0);
-      if(!warming)loading.hidden=true;
-      if(!warming){streamX=x;streamZ=z;}
+      // Lazy detail layers then fill in as a streaming backlog, label hidden.
+      if(!warming){loading.hidden=true;streamX=x;streamZ=z;backlog=true;}
     }
-    // A streaming backlog (after a seek or a big zoom) keeps building a few ms per frame.
-    if(backlog&&!warming&&!world.context.journeyActive&&now-last<200)refreshArea(x,z);   // the walk refreshes every frame itself
+    // A streaming backlog (lazy layers after warming, a seek or a big zoom) keeps building a few ms per frame.
+    else if(backlog&&!world.context.journeyActive&&now-last<200)refreshArea(x,z);   // the walk refreshes every frame itself
     if(now-last>=200||!last){
       if(!warming)refreshArea(x,z,true);
       const [px,pz]=world.context.transform.worldToPlan(x,z);
@@ -284,7 +293,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
   function refreshArea(x,z,force=false){
     if(!enabled||!world)return;
     if(force||backlog||Math.hypot(x-streamX,z-streamZ)>90){
-      backlog=!world.update(x,z,{budgetMs:STREAM_BUDGET_MS});streamX=x;streamZ=z;
+      backlog=!world.update(x,z,{budgetMs:frameBudget});streamX=x;streamZ=z;
     }
   }
   async function preloadJourney(options){
