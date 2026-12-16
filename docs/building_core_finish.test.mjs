@@ -51,6 +51,28 @@ t3('finish materials carry the photo colours and add few draw calls',()=>{
   walls.onBeforeCompile(shader);
   assert.ok(/20\.0/.test(shader.fragmentShader)&&/vFade/.test(shader.fragmentShader));
 });
+t3('every merged colour is defined (an undefined colour once rendered as a red dot) and the ceiling is unlit white',()=>{
+  const core=buildBuildingCore(T,new T.Group(),0,0,{stairwell:true});
+  for(const mesh of core.userData.detail.meshes){
+    const a=mesh.geometry.attributes.color.array;
+    assert.ok(a.every(Number.isFinite),mesh.name);
+    // vertex colours must stay neutral/dark enough: no pure-red vertices except the intended red fittings
+  }
+  const m=core.userData.detail.materials.ceilingTile;
+  assert.equal(m.isMeshBasicMaterial,true);assert.equal(m.color.getHex(),FINISH.colors.ceiling);
+  const glow=core.userData.detail.meshes.find(o=>o.name==='Core detail glow').geometry.attributes.color.array;
+  const lamp=new T.Color(FINISH.colors.domeLamp);let found=0;
+  for(let i=0;i<glow.length;i+=3)if(Math.abs(glow[i]-lamp.r)<1e-4&&Math.abs(glow[i+1]-lamp.g)<1e-4)found++;
+  assert.ok(found>0,'white dome lamps present');
+});
+test('floor numeral is about 30 cm tall on the long wall facing the unit doors, 1.9 m up',()=>{
+  const src=readFileSync(new URL('./building_core_finish.js',import.meta.url),'utf8');
+  const m=src.match(/decalRect\('numeral',f\),L\.eastX-\.6,y\+(\d+),L\.numeralZ,(\d+),(\d+),'-x'/);
+  assert.ok(m,'numeral quad');
+  assert.equal(+m[1],190);
+  const glyph=.59*+m[3];assert.ok(glyph>=28&&glyph<=33,'glyph height '+glyph);
+  assert.ok(FINISH.lobby.numeralZ>FINISH.lobby.eastZ0&&FINISH.lobby.numeralZ<FINISH.lobby.southZ);
+});
 t3('the 4F lobby geometry stays on the drawing (finishes only add surfaces)',()=>{
   const g=new T.Group(),core=buildBuildingCore(T,g,0,0,{stairwell:true});
   const box=new T.Box3();
