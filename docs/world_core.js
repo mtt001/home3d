@@ -199,6 +199,8 @@ async function start(){
   const entry=new URLSearchParams(location.search).get('entry');
   let p=street?{x:c.outdoor.streetX,z:b.streetZ,y:b.grade}:entry==='lift'?{x:1080,z:342,y:0}:entry==='stair'?{x:995,z:212,y:0}:{x:985,z:602,y:0};
   let yaw=street?Math.PI/2:entry==='lift'?Math.PI/2:entry==='stair'?0:Math.atan2(1080-985,602-342),pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
+  // Review aid: ?cam=x,z,y,yawDeg,pitchDeg places the first-person camera (plan cm, yaw 0 = north, 90 = east).
+  {const cam=new URLSearchParams(location.search).get('cam');if(cam){const [x,z,y,d,pd]=cam.split(',').map(Number);if([x,z,y,d].every(Number.isFinite)){p={x,z,y};yaw=d*Math.PI/180;pitch=(pd||0)*Math.PI/180;}}}
   let walking=false,elapsed=0,worldOutside=null,loadingOutside=false,palmBones=null,gateOpen=0,gateTarget=false;
   const followers=createCoreFollowers(nav,dogs.map((_,i)=>street?{x:c.outdoor.streetX-65-i*50,z:b.streetZ+(i?35:-35),y:b.grade}:{x:1000+i*35,z:625+i*25,y:0}),c);
   followers.reset(p);
