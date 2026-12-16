@@ -234,14 +234,14 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
     const lamp=new T.Mesh(new T.BoxGeometry(.8,3.4,3.4),lampMat);
     lamp.position.set(1154.2-cx,y+104,408-cz);panel.add(lamp);callLamps.push(lampMat);
     // Landing indicator above each door, visible while waiting outside.
-    const indicator=new T.Mesh(new T.BoxGeometry(4,22,32),materials.door);
-    indicator.position.set(1153-cx,y+224,342-cz);panel.add(indicator);
+    const indicator=new T.Mesh(new T.BoxGeometry(4,22,32),new T.MeshLambertMaterial({color:0x202326}));
+    indicator.position.set(1153-cx,y+244,342-cz);panel.add(indicator);
     const digitMat=new T.MeshLambertMaterial({color:0xffd36b,emissive:0xffa72b});
     const bars=[[0,15,13,3],[8,8,3,13],[8,-8,3,13],[0,-15,13,3],
       [-8,-8,3,13],[-8,8,3,13],[0,0,13,3]];
     const segments=bars.map(([z,h,w,ht])=>{
       const bar=new T.Mesh(new T.BoxGeometry(1,ht*.55,w*.55),digitMat);
-      bar.position.set(1150-cx,y+224+h*.55,342+z*.55-cz);panel.add(bar);return bar;
+      bar.position.set(1150-cx,y+244+h*.55,342+z*.55-cz);panel.add(bar);return bar;
     });
     landingDigits.push(segments);
     // Red LED floor display on the hall call panel: the same digit as the landing indicator and the car display.

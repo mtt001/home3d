@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plan1FSolids,CORE,coreFlights,coreLanding,stairRoute,flightTreadTop,flightPoint,CORE_WAYPOINTS,resolveCore} from './building_core.js';
+import {pathToFileURL} from 'node:url';
+import {plan1FSolids,CORE,coreFlights,coreLanding,stairRoute,flightTreadTop,flightPoint,CORE_WAYPOINTS,resolveCore,buildBuildingCore} from './building_core.js';
+const modulePath=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
+const T=modulePath?await import(pathToFileURL(modulePath).href):null;
+const t3=(name,fn)=>test(name,{skip:!T&&'Set HOME3D_THREE_MODULE or THREE_MODULE to a Three.js module path'},fn);
 test('core aligns with the surveyed plan',()=>{
   assert.equal(CORE.centerX,1142);
   assert.equal(CORE.width,394);
@@ -12,11 +16,8 @@ test('core aligns with the surveyed plan',()=>{
   assert.equal(CORE.lift.z1-CORE.lift.z0,170);
   assert.equal(CORE.lift.doorZ1-CORE.lift.doorZ0,80);
 });
-test('lobby landing digits face east with right pointing toward +Z',()=>{
-  const source=buildBuildingCore.toString();
-  assert.match(source,/342\+z\*\.55-cz/);
-  assert.match(source,/408\+z\*\.17-cz/);
-  assert.doesNotMatch(source,/342-z\*\.55-cz|408-z\*\.17-cz/);
+t3('lobby landing digits face east with right pointing toward +Z',()=>{
+  const root=buildBuildingCore(T,new T.Group(),0,0);root.userData.setLiftState({floor:0,open:0,height:CORE.floorHeights[0],moving:false}); for(const [x,y,z] of [[1150,244,342],[1154.1,125.5,408]]){const digit=root.children.flatMap(o=>o.children).filter(o=>o.isMesh&&Math.abs(o.position.x-x)<.01&&Math.abs(o.position.y-y)<10&&Math.abs(o.position.z-z)<6);assert.equal(digit.length,7); const lit=digit.filter(o=>o.visible);assert.equal(lit.length,2);assert.ok(lit.every(o=>o.position.z>z));}
 });
 test('flights reach every floor with the specified riser counts',()=>{
   for(let f=0;f<3;f++){
