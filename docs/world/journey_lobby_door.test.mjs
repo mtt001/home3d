@@ -44,3 +44,13 @@ test('the open leaf is a camera solid with a keep-out border, and a body collide
   assert.equal(leafTooClose([leaf.hi[0]+300,-900,-400],true),false);
   setLiftDoors(null,true);
 });
+
+test('the open lobby leaf fades out when the lens is within 3 m and is fully drawn beyond',async()=>{
+  const {leafOpacity,LEAF_FADE_FAR}=await import('./journey_colliders.js');
+  const leaf=lobbyDoorLeaf(true),mid=(leaf.lo[2]+leaf.hi[2])/2;
+  assert.equal(leafOpacity([leaf.hi[0]+LEAF_FADE_FAR+20,-900,mid],true),1);
+  assert.equal(leafOpacity([leaf.hi[0]+10,-900,mid],true),0);
+  const half=leafOpacity([leaf.hi[0]+225,-900,mid],true);
+  assert.ok(half>0&&half<1,'smooth between 1.5 m and 3 m: '+half);
+  assert.ok(leafOpacity([leaf.hi[0]+260,-900,mid],true)>leafOpacity([leaf.hi[0]+200,-900,mid],true));
+});

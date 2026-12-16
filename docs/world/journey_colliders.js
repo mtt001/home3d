@@ -74,6 +74,15 @@ export function leafTooClose(cam,open,reach=LEAF_FADE_REACH){
   const d=Math.hypot(Math.max(b.lo[0]-cam[0],0,cam[0]-b.hi[0]),Math.max(b.lo[1]-cam[1],0,cam[1]-b.hi[1]),Math.max(b.lo[2]-cam[2],0,cam[2]-b.hi[2]));
   return d<reach;
 }
+// The slab also fades out as the lens comes within 3 m: fully drawn from 3 m, gone at 1.5 m (smooth in between), so an open leaf that
+// sits at the left edge of the courtyard frame no longer blocks the view.
+export const LEAF_FADE_FAR=300,LEAF_FADE_NEAR=150;
+export function leafOpacity(cam,open,far=LEAF_FADE_FAR,near=LEAF_FADE_NEAR){
+  const b=lobbyDoorLeaf(open);
+  const d=Math.hypot(Math.max(b.lo[0]-cam[0],0,cam[0]-b.hi[0]),Math.max(b.lo[1]-cam[1],0,cam[1]-b.hi[1]),Math.max(b.lo[2]-cam[2],0,cam[2]-b.hi[2]));
+  const t=Math.max(0,Math.min(1,(d-near)/(far-near)));
+  return t*t*(3-2*t);
+}
 export function activeColliders(lift,gate=1,lobbyOpen=true){
   cached??=groundColliders();
   const list=[...cached,lobbyDoorLeaf(lobbyOpen)];

@@ -25,3 +25,30 @@ export function ringNormal(ring,camera){
   const nx=dx/h*RING_TILT,nz=dz/h*RING_TILT,l=Math.hypot(nx,1,nz);
   return [nx/l,1/l,nz/l];
 }
+
+// ---- Far-zoom legibility (follow camera pulled out to 50-150 m) ----
+// The markers keep their small 20 cm look up close, and grow with the camera distance so they stay about 18-28 px across on screen.
+export const MARKER_PX=22;                 // target on-screen diameter (px) once the marker is scaled
+export const MARKER_NEAR=800,MARKER_FULL=1200;   // cm: natural size below 8 m, fully screen-sized from 12 m
+export const BEAM_FROM=3000,BEAM_FULL=4500;      // cm: the owner's beam fades in between 30 m and 45 m (clearly visible past ~40 m)
+const smooth01=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+// Size in cm of one screen pixel at `distance` cm in front of a lens with vertical field of view `fovDeg` on a `height` px viewport.
+export const pixelCm=(distance,fovDeg,height)=>2*distance*Math.tan(fovDeg*Math.PI/360)/Math.max(1,height);
+// Scale factor (>= 1) for a marker of natural diameter `diameter` cm: 1 below 8 m, then the factor that makes it MARKER_PX wide.
+export function markerScale(distance,fovDeg,height,diameter=2*RING.outer,px=MARKER_PX){
+  const wanted=Math.max(1,px*pixelCm(distance,fovDeg,height)/diameter);
+  return 1+(wanted-1)*smooth01(MARKER_NEAR,MARKER_FULL,distance);
+}
+// Opacity (0..1) of the owner's vertical beam / pin: absent up close, solid beyond ~45 m.
+export const beamOpacity=distance=>smooth01(BEAM_FROM,BEAM_FULL,distance);
+// A soft vertical beam (additive, no depth test) standing on the owner's ring. Unit-sized: the player scales it per frame.
+export function createOwnerBeam(T,color=0xffdf68){
+  const group=new T.Group();
+  const mat=()=>new T.MeshBasicMaterial({color,transparent:true,opacity:0,depthTest:false,blending:T.AdditiveBlending});
+  const shaft=new T.Mesh(new T.CylinderGeometry(.5,.5,1,12,1,true),mat());   // 1 x 1 x 1: height along +y, base at y 0
+  shaft.geometry.translate?.(0,.5,0);
+  const pin=new T.Mesh(new T.SphereGeometry(1,12,8),mat());
+  shaft.renderOrder=98;pin.renderOrder=101;
+  group.add(shaft);group.add(pin);
+  return {group,shaft,pin};
+}

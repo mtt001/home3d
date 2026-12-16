@@ -29,8 +29,8 @@ import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} f
 import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createGaitFeed} from './journey_gait.js';
 import {createDisplayAvatarGuard} from './journey_owner_guard.js';
-import {activeColliders,officeGateAmount,lobbyDoorTarget,leafTooClose} from './journey_colliders.js';
-import {createDogRing,DOG_RING_HEIGHT,ringNormal} from './journey_rings.js';
+import {activeColliders,officeGateAmount,lobbyDoorTarget,leafTooClose,leafOpacity} from './journey_colliders.js';
+import {createDogRing,DOG_RING_HEIGHT,ringNormal,markerScale,beamOpacity,pixelCm,createOwnerBeam} from './journey_rings.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
@@ -152,6 +152,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   ownerRing.rotation.x=-Math.PI/2;ownerRing.renderOrder=100;markers.add(ownerRing);
   const ringUp=new T.Vector3(),ringAxis=new T.Vector3();
   const dogRings=[0,1].map(i=>{const r=createDogRing(T,i);markers.add(r.group);return r.group;});
+  const ownerBeam=createOwnerBeam(T);markers.add(ownerBeam.group);
   markers.visible=false;
   const map=createJourneyMap({model,cx,cy,onSeek:point=>{
     const time=journey?.outdoorTime(point);
@@ -528,8 +529,23 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const positions=[s.position,...dogPositions];
       ownerRing.visible=true;
       ownerRing.position.set(positions[0][0]-cx,positions[0][1]+205,positions[0][2]-cy);
+      // Far zoom: the markers grow with the lens distance (about 22 px on screen) and the owner gets a soft beam, so the party
+      // stays findable at 50-150 m. Below 8 m they keep their small size and the beam is off.
+      const vh=renderer.domElement?.clientHeight||800,cam=camera.position;
+      const ownerDistance=Math.hypot(ownerRing.position.x-cam.x,ownerRing.position.y-cam.y,ownerRing.position.z-cam.z);
+      const ownerScale=markerScale(ownerDistance,camera.fov,vh,70);
+      ownerRing.scale.set(ownerScale,ownerScale,ownerScale);
+      const beam=beamOpacity(ownerDistance),px=pixelCm(ownerDistance,camera.fov,vh);
+      ownerBeam.group.visible=beam>.01;
+      if(ownerBeam.group.visible){
+        ownerBeam.group.position.copy(ownerRing.position);
+        ownerBeam.shaft.scale.set(px*5,px*110,px*5);ownerBeam.pin.scale.set(px*7,px*7,px*7);ownerBeam.pin.position.y=px*114;
+        ownerBeam.shaft.material.opacity=.35*beam;ownerBeam.pin.material.opacity=.95*beam;
+      }
       dogRings.forEach((g,i)=>{
         const [a,b,c]=positions[i+1];g.position.set(a-cx,b+DOG_RING_HEIGHT,c-cy);
+        const dogScale=markerScale(Math.hypot(g.position.x-cam.x,g.position.y-cam.y,g.position.z-cam.z),camera.fov,vh);
+        g.scale.set(dogScale,dogScale,dogScale);
         const n=ringNormal([g.position.x,g.position.y,g.position.z],[camera.position.x,camera.position.y,camera.position.z]);
         g.quaternion.setFromUnitVectors(ringUp.set(0,0,1),ringAxis.set(n[0],n[1],n[2]));
       });
@@ -585,7 +601,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // The grey lobby-door slab is drawn only while the lens is not right beside it (a leaf a hand's width from the lens fills the screen).
     if(core){
       lobbyLeaf??=(()=>{let f=null;core.traverse(o=>{if(!f&&o.isMesh&&o.geometry?.type==='BoxGeometry'&&Math.abs(o.geometry.parameters.width-140)<1&&Math.abs(o.geometry.parameters.height-230)<1)f=o;});return f;})();
-      if(lobbyLeaf)lobbyLeaf.visible=!leafTooClose(eased.camera,lobbyOpen);
+      if(lobbyLeaf){
+        // The leaf has its own material (the door material is shared) so it can fade to transparent near the lens.
+        if(!lobbyLeaf.userData.fadeMaterial){lobbyLeaf.material=lobbyLeaf.material.clone();lobbyLeaf.material.transparent=true;lobbyLeaf.userData.fadeMaterial=true;}
+        const fade=leafOpacity(eased.camera,lobbyOpen);
+        lobbyLeaf.material.opacity=fade;lobbyLeaf.material.depthWrite=fade>.95;
+        lobbyLeaf.visible=fade>.02&&!leafTooClose(eased.camera,lobbyOpen);
+      }
     }
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);

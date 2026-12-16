@@ -38,3 +38,25 @@ test('the ring leans toward the camera but stays a roof over the dog (normal mos
   assert.ok(Math.abs(n[0]/n[1]-RING_TILT)<1e-9);
   assert.deepEqual(ringNormal([5,5,5],[5,50,5]),[0,1,0]);
 });
+
+test('far zoom: markers keep their small size below 8 m and stay about 18-28 px at 50-150 m',async()=>{
+  const {markerScale,pixelCm,beamOpacity,MARKER_NEAR}=await import('./journey_rings.js');
+  for(const fov of [40,55,70]){
+    assert.equal(markerScale(300,fov,1032),1);
+    assert.equal(markerScale(MARKER_NEAR,fov,1032),1);
+    for(const m of [50,75,100,150]){
+      const d=m*100,px=2*RING.outer*markerScale(d,fov,1032)/pixelCm(d,fov,1032);
+      assert.ok(px>=18&&px<=28,`${m} m fov ${fov}: ${px.toFixed(1)} px`);
+    }
+  }
+  let last=1;for(let d=800;d<=15000;d+=200){const s=markerScale(d,50,1032);assert.ok(s>=last-1e-9);last=s;}
+});
+test('far zoom: the owner beam is absent up close and solid beyond about 40 m',async()=>{
+  const {beamOpacity}=await import('./journey_rings.js');
+  assert.equal(beamOpacity(500),0);assert.equal(beamOpacity(2000),0);
+  assert.ok(beamOpacity(4000)>.5);assert.equal(beamOpacity(6000),1);assert.equal(beamOpacity(15000),1);
+});
+test('the journey player scales the markers and hides them in first person',()=>{
+  const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
+  assert.match(src,/markerScale\(/);assert.match(src,/createOwnerBeam\(T\)/);assert.match(src,/markers\.visible=mode\.value!=='first'/);
+});
