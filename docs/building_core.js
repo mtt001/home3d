@@ -123,7 +123,7 @@ export const flightPoint=(a,s,c,y)=>a.axis==='z'?[c,y,s]:[s,y,c];
 // Each component owns its geometry and can be replaced independently.
 export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=true,entrance=true,transparentShaft=true,detail=true,stairwell=transparentShaft}={}){
   const root=new T.Group();root.name='Building core';parent.add(root);
-  const colors={tread:0xc8b9a5,nosing:0x968673,slab:0xb5a694,rail:0x52656b,door:0x88999d,car:0xa9a18e,wall:0xa6b8bd,room:0xcfc3ae};
+  const colors={tread:0xd3d1cb,nosing:0xa8a39a,slab:0xc9c8c3,rail:0x52656b,door:0x88999d,car:0xa9a18e,wall:0xa6b8bd,room:0xcfc3ae};
   const materials=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshLambertMaterial(
     k==='wall'&&transparentShaft?{color,transparent:true,opacity:.23,depthWrite:false,side:T.DoubleSide}:{color})]));
   const detailMaterials=detail?createDetailMaterials(T):null;
@@ -226,11 +226,11 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   const callLamps=[],landingDigits=[];
   if(doors)for(let f=0;f<4;f++){
     const y=CORE.floorHeights[f],panel=new T.Group();root.add(panel);
-    const plate=new T.Mesh(new T.BoxGeometry(4,28,13),materials.door);
-    plate.position.set(1153-cx,y+115,399-cz);panel.add(plate);
+    const plate=new T.Mesh(new T.BoxGeometry(4,28,13),detailMaterials?.panelSteel||materials.door);
+    plate.position.set(1153-cx,y+115,408-cz);panel.add(plate);
     const lampMat=new T.MeshLambertMaterial({color:0xe5be6a,emissive:0x241700});
     const lamp=new T.Mesh(new T.BoxGeometry(3,7,7),lampMat);
-    lamp.position.set(1150-cx,y+115,399-cz);panel.add(lamp);callLamps.push(lampMat);
+    lamp.position.set(1150-cx,y+115,408-cz);panel.add(lamp);callLamps.push(lampMat);
     // Landing indicator above each door, visible while waiting outside.
     const indicator=new T.Mesh(new T.BoxGeometry(4,22,32),materials.door);
     indicator.position.set(1153-cx,y+224,342-cz);panel.add(indicator);

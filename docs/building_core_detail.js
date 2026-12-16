@@ -5,23 +5,24 @@
 // Fittings that the drawings do not show (nosing, lamps, signs, rail posts,
 // button panels, car fittings) are estimates (推估).
 import {CORE,coreFlights,coreLanding,flightPoint} from './building_core.js';
+import {FINISH,FINISH_GENERATORS,createFinishMaterials} from './building_core_finish.js';
 
 export const DETAIL=Object.freeze({
-  colors:Object.freeze({nosing:0xe2d6a8,skirt:0x7d705f,post:0x4d5c61,rail:0x3f4d52,mid:0x5f6f74,
-    frame:0x6f7d78,lampBody:0xa8b0b2,lampGlow:0xffe3ad,white:0xfff6df,exit:0x1fb25a,
+  colors:Object.freeze({nosing:0xb5afa4,skirt:0xe8e3da,post:0x4a1f14,rail:0x5a2417,mid:0x5f6f74,
+    frame:0x2f3236,lampBody:0xf4f1ea,lampGlow:0xffe3ad,white:0xfff6df,exit:0x1fb25a,
     mirror:0x9fb4ba,panel:0x2b3235,button:0xf0c35a,bezel:0xc9cfd1}),
   stair:Object.freeze({
     nosing:{depth:4,h:.6,lift:.4,inset:2},
     skirt:{height:12,thick:1.6},
-    rail:{height:95,thick:5,post:3.2,postEvery:2,midHeight:48,midThick:2.5,landingPost:36},
+    rail:{height:95,thick:5,post:3.2,postEvery:1,midHeight:48,midThick:2.5,landingPost:14},
     plate:{x:1040,w:44,h:22,y:150,wallZ:-50},
     lamp:{x:1000,y:215,w:22,h:10,depth:6,wallZ:-50,midX:1324,midZ:70},
     door:{x0:960,x1:1040,z:212,jamb:6,head:7,height:205,depth:10,exit:{w:40,h:14,y:215}}
   }),
   lift:Object.freeze({
     frame:{jamb:5,head:6,proud:3,sill:2},
-    call:{x:1151,z0:391,z1:407,y0:95,y1:140,up:128,down:103,button:6,bezel:1.5},
-    sign:{x:1157,z:283,w:26,h:26,y:150},
+    call:{x:1151,z0:402,z1:414,y0:95,y1:140,up:128,down:103,button:6,bezel:1.5},
+    sign:{x:1156,z:273,w:22,h:22,y:150},
     car:{
       wallBack:1310,wallSideNear:294,wallSideFar:390,floorY:0,ceilY:240,
       mirror:{z0:301,z1:379,y0:85,y1:205,thick:1.2,frame:2},
@@ -40,7 +41,7 @@ class Merge{
     this.T=T;this.cx=cx;this.cz=cz;this.pos=[];this.nor=[];this.col=[];this.uv=[];this.idx=[];
     this.box=new T.BoxGeometry(1,1,1);this.plane=new T.PlaneGeometry(1,1);
     this.m=new T.Matrix4();this.q=new T.Quaternion();this.v=new T.Vector3();this.s=new T.Vector3();
-    this.v2=new T.Vector3();this.n3=new T.Matrix3();this.c=new T.Color();this.y=new T.Vector3(0,1,0);
+    this.xa=new T.Vector3(1,0,0);this.v2=new T.Vector3();this.n3=new T.Matrix3();this.c=new T.Color();this.y=new T.Vector3(0,1,0);
   }
   push(geo,color,rect){
     const {T}=this,base=this.pos.length/3,p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv;
@@ -74,6 +75,23 @@ class Merge{
     this.q.setFromAxisAngle(this.y,ang);
     this.m.compose(this.v.set(x-this.cx,y,z-this.cz),this.q,this.s.set(w,h,1));
     this.push(this.plane,color,rect);
+  }
+  // Horizontal textured quad (floor / ceiling) between plan x0..x1, z0..z1 at height y; up = normal +y.
+  flat(rect,x0,x1,z0,z1,y,up=true,color=0xffffff){
+    this.q.setFromAxisAngle(this.xa,up?-Math.PI/2:Math.PI/2);
+    this.m.compose(this.v.set((x0+x1)/2-this.cx,y,(z0+z1)/2-this.cz),this.q,this.s.set(x1-x0,z1-z0,1));
+    this.push(this.plane,color,rect);
+  }
+  disc(x,y,z,r,up,color){
+    this.circle=this.circle||new this.T.CircleGeometry(1,14);
+    this.q.setFromAxisAngle(this.xa,up?-Math.PI/2:Math.PI/2);
+    this.m.compose(this.v.set(x-this.cx,y,z-this.cz),this.q,this.s.set(r,r,1));
+    this.push(this.circle,color);
+  }
+  dome(x,y,z,sx,sy,sz,color){
+    this.sphere=this.sphere||new this.T.SphereGeometry(1,10,6);
+    this.m.compose(this.v.set(x-this.cx,y,z-this.cz),this.q.identity(),this.s.set(sx,sy,sz));
+    this.push(this.sphere,color);
   }
   build(material,name){
     if(!this.idx.length)return null;
@@ -138,6 +156,10 @@ export const DETAIL_GENERATORS=Object.freeze({
         const x=a.s0+a.dir*k*a.tread,yy=a.y+(k+1)*a.rise;
         const lo=a.dir>0?x:x-d.depth,hi=a.dir>0?x+d.depth:x,y0=yy+d.lift,y1=y0+d.h,c0=a.c0+d.inset,c1=a.c1-d.inset;
         if(a.axis==='z')ctx.solid.boxAt(c0,c1,y0,y1,lo,hi,C.nosing);else ctx.solid.boxAt(lo,hi,y0,y1,c0,c1,C.nosing);
+        for(const g of [1,2.6]){ // grooved anti-slip lines
+          const gl=a.dir>0?x+g:x-g-.5,gh=gl+.5;
+          if(a.axis==='z')ctx.solid.boxAt(c0,c1,y1,y1+.15,gl,gh,0x6f6b66);else ctx.solid.boxAt(gl,gh,y1,y1+.15,c0,c1,0x6f6b66);
+        }
       }
     }
   },
@@ -156,21 +178,26 @@ export const DETAIL_GENERATORS=Object.freeze({
       else ctx.solid.boxAt(sd.at-h,sd.at+h,m,m+k.height,sd.from,sd.to,C.skirt);
     }
   },
-  // Handrail + posts + mid rail, continuous around the half landing.
+  // Dark mahogany handrail on turned balusters with square newel posts, continuous around the half landing.
   stairRailing(ctx,flights,land){
     const r=DETAIL.stair.rail,H=r.height,mid=land.y;
     const line=(a,x)=>{const t=(x-a.s0)/((a.risers-1)*a.tread*a.dir);return a.y+a.rise+(a.risers-1)*a.rise*t;};
+    const spindle=(px,yy,top,pz)=>{ // square foot, slim turned shaft with a swelling
+      ctx.solid.boxAt(px-1.9,px+1.9,yy,yy+7,pz-1.9,pz+1.9,C.post);
+      ctx.solid.boxAt(px-1.2,px+1.2,yy+7,top,pz-1.2,pz+1.2,C.post);
+      const m=(yy+7+top)/2;ctx.solid.boxAt(px-2.2,px+2.2,m-5,m+5,pz-2.2,pz+2.2,C.post);
+    };
+    const newel=(px,yy,top,pz)=>ctx.solid.boxAt(px-3.3,px+3.3,yy,top+3,pz-3.3,pz+3.3,C.post);
     for(const a of flights){
       const end=a.s0+a.dir*(a.risers-1)*a.tread;
       for(const c of [a.c0+3,a.c1-3]){
         ctx.steel.bar(flightPoint(a,a.s0,c,a.y+a.rise+H),flightPoint(a,end,c,a.y+a.risers*a.rise+H),r.thick,r.thick,C.rail);
-        ctx.solid.bar(flightPoint(a,a.s0,c,a.y+a.rise+r.midHeight),flightPoint(a,end,c,a.y+a.risers*a.rise+r.midHeight),
-          r.midThick,r.midThick,C.mid);
-        for(let k=0;k<a.risers-1;k+=r.postEvery){
+        for(let k=0;k<a.risers-1;k++){
           const x=a.s0+a.dir*(k+.5)*a.tread,yy=a.y+(k+1)*a.rise,top=line(a,x)+H;
-          const [px,,pz]=flightPoint(a,x,c,0),h=r.post/2;
-          ctx.solid.boxAt(px-h,px+h,yy,top,pz-h,pz+h,C.post);
+          const [px,,pz]=flightPoint(a,x,c,0);
+          if(k%r.postEvery===0)spindle(px,yy,top,pz);
         }
+        for(const x of [a.s0,end]){const [px,,pz]=flightPoint(a,x,c,0),yy=line(a,x)-a.rise*.5;newel(px,yy,line(a,x)+H,pz);}
       }
     }
     const h=mid+H;
@@ -178,9 +205,9 @@ export const DETAIL_GENERATORS=Object.freeze({
       const p=v=>sd.run==='x'?[v,h,sd.at]:[sd.at,h,v];
       ctx.steel.bar(p(sd.from),p(sd.to),r.thick,r.thick,C.rail);
       for(let v=sd.from;v<=sd.to;v+=r.landingPost){
-        const [px,,pz]=p(v),hh=r.post/2;
-        ctx.solid.boxAt(px-hh,px+hh,mid,h,pz-hh,pz+hh,C.post);
+        const [px,,pz]=p(v);spindle(px,mid,h,pz);
       }
+      for(const v of [sd.from,sd.to]){const [px,,pz]=p(v);newel(px,mid,h,pz);}
     }
   },
   // Floor number plate on the stair-landing wall.
@@ -189,16 +216,11 @@ export const DETAIL_GENERATORS=Object.freeze({
     if(at)ctx.signs.quad(atlasRect(f,0),at.x,y+p.y+p.h/2,at.z,p.w,p.h,at.facing);
     else ctx.signs.quad(atlasRect(f,0),p.x,y+p.y+p.h/2,p.wallZ+.4,p.w,p.h,'+z');
   },
-  // Wall lamp: steel body with a warm diffuser.
+  // White dome wall lamp.
   stairLamp(ctx,x,y,z,face){
-    const l=DETAIL.stair.lamp,n=face==='+z'?1:face==='-x'?-1:1;
-    if(face==='-x'){
-      ctx.steel.boxAt(x-l.depth,x,y,y+l.h,z-l.w/2,z+l.w/2,C.lampBody);
-      ctx.glow.boxAt(x-l.depth-1.2,x-l.depth,y+1,y+l.h-1,z-l.w/2+1.5,z+l.w/2-1.5,C.lampGlow);
-      return;
-    }
-    ctx.steel.boxAt(x-l.w/2,x+l.w/2,y,y+l.h,z,z+l.depth*n,C.lampBody);
-    ctx.glow.boxAt(x-l.w/2+1.5,x+l.w/2-1.5,y+1,y+l.h-1,z+l.depth*n,z+(l.depth+1.2)*n,C.lampGlow);
+    const l=DETAIL.stair.lamp,yc=y+l.h/2,R=8;
+    if(face==='-x')ctx.glow.dome(x,yc,z,6,R,R,C.domeLamp);
+    else ctx.glow.dome(x,yc,z,R,R,6,C.domeLamp);
   },
   // Fire door frame at the stair door plus a green exit sign on both faces.
   stairDoor(ctx,y){
@@ -231,7 +253,8 @@ export const DETAIL_GENERATORS=Object.freeze({
     ctx.signs.quad(atlasRect(f,1),s.x-.4,y+s.y+s.h/2,s.z,s.w,s.h,'-x');
   },
   // Recessed ceiling light panels in the lift lobby.
-  lobbyLight(ctx,y,top){
+  lobbyLight(ctx,y,top,f=0){
+    if(f>0)return; // 2F-4F: round downlights come with the finish layer
     const L=DETAIL.lobby.light,ceil=top===undefined||top>=L.topCeiling?L.topCeiling:top-L.ceilingOffset,h=L.size/2;
     for(const z of L.zs){
       ctx.steel.boxAt(L.x-h-L.bezel,L.x+h+L.bezel,ceil-L.thick-.5,ceil,z-h-L.bezel,z+h+L.bezel,C.bezel);
@@ -278,20 +301,23 @@ export function createDetailMaterials(T){
   const brushed=brushedSteelTexture(T),atlas=signAtlasTexture(T);
   const steel=new T.MeshPhongMaterial({color:0xffffff,specular:0x9aa3a6,shininess:70,vertexColors:true});
   if(brushed)steel.map=brushed;
-  const stainless=new T.MeshPhongMaterial({color:0xc4cacc,specular:0x9aa3a6,shininess:70});
-  if(brushed)stainless.map=brushed;
-  return {
+  const stainless=new T.MeshPhongMaterial({color:FINISH.colors.champagne,specular:0xb8aaa0,shininess:60}); // lift doors: champagne satin metal
+    return {
     steel,stainless,
     solid:new T.MeshLambertMaterial({color:0xffffff,vertexColors:true}),
     glow:new T.MeshBasicMaterial({color:0xffffff,vertexColors:true}),
     mirror:new T.MeshPhongMaterial({color:0xffffff,vertexColors:true,specular:0xffffff,shininess:140}),
-    signs:new T.MeshBasicMaterial(atlas?{map:atlas}:{color:0x335566})
+    signs:new T.MeshBasicMaterial(atlas?{map:atlas}:{color:0x335566}),
+    ...createFinishMaterials(T,brushed)
   };
 }
 
 export function buildCoreDetail(T,root,cx,cz,{carGroup=null,materials=createDetailMaterials(T)}={}){
   const group=new T.Group();group.name='Core detail';root.add(group);
-  const stat={solid:new Merge(T,cx,cz),steel:new Merge(T,cx,cz),glow:new Merge(T,cx,cz),signs:new Merge(T,cx,cz)};
+  const stat={solid:new Merge(T,cx,cz),steel:new Merge(T,cx,cz),glow:new Merge(T,cx,cz),signs:new Merge(T,cx,cz),
+    wall:new Merge(T,cx,cz),dark:new Merge(T,cx,cz),ceil:new Merge(T,cx,cz),floor:new Merge(T,cx,cz),decal:new Merge(T,cx,cz)};
+  const matKey={wall:'wallTerrazzo',dark:'darkTerrazzo',ceil:'ceilingTile',floor:'floorTile',decal:'decals'};
+  const FG=FINISH_GENERATORS;
   const G=DETAIL_GENERATORS,s=DETAIL.stair,heights=CORE.floorHeights;
   for(let f=0;f<4;f++){
     const y=heights[f],top=heights[f+1]??300;
@@ -310,11 +336,16 @@ export function buildCoreDetail(T,root,cx,cz,{carGroup=null,materials=createDeta
       G.stairDoor(stat,y);
     }
     G.liftFrame(stat,y);G.callPanel(stat,y);G.lobbySign(stat,f,y);
-    G.lobbyLight(stat,y,f<3?top:undefined);
+    G.lobbyLight(stat,y,f<3?top:undefined,f);
+    if(f>0){ // 2F-4F lobby finishes (terrazzo, doors, hydrant, stairwell tiles' fittings); the 1F lobby keeps its own layer
+      const ceil=f===3?FINISH.lobby.ceilTop:FINISH.lobby.ceil;
+      FG.corridorWalls(stat,f,y,ceil);FG.lobbyFloor(stat,y);FG.lobbyCeiling(stat,y,ceil);FG.unitDoors(stat,f,y);
+      FG.floorNumeral(stat,f,y);FG.liftSurround(stat,y);FG.hydrant(stat,y,ceil);FG.stairScreen(stat,y);FG.stairwellFittings(stat,y);
+    }
   }
   const meshes=[];
-  for(const key of ['solid','steel','glow','signs']){
-    const mesh=stat[key].build(materials[key],'Core detail '+key);
+  for(const key of ['solid','steel','glow','signs','wall','dark','ceil','floor','decal']){
+    const mesh=stat[key].build(materials[matKey[key]||key],'Core detail '+key);
     if(mesh){group.add(mesh);meshes.push(mesh);}
   }
   if(carGroup){
