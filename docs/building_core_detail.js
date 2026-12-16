@@ -245,8 +245,8 @@ export const DETAIL_GENERATORS=Object.freeze({
   callPanel(ctx,y){
     const c=DETAIL.lift.call,zc=(c.z0+c.z1)/2,b=c.button/2;
     ctx.steel.boxAt(c.x-c.bezel,c.x,y+c.y0,y+c.y1,c.z0,c.z1,C.bezel);
-    for(const by of [c.up,c.down])
-      ctx.glow.boxAt(c.x-c.bezel-1,c.x-c.bezel,y+by-b,y+by+b,zc-b,zc+b,C.button);
+    for(const by of [c.up,c.down]) // buttons stay dark; the lamp between them lights while the call is pending
+      ctx.steel.boxAt(c.x-c.bezel-1,c.x-c.bezel,y+by-b,y+by+b,zc-b,zc+b,0x5d6366);
   },
   // Floor number sign beside the lift door.
   lobbySign(ctx,f,y){

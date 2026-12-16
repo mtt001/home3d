@@ -65,3 +65,14 @@ test('lift state on the way home: car rests on 1F, rides up and the indicator re
  assert.equal(journeyLiftState(j.segments,j.seek(top.start+top.duration)).open,1);
  assert.equal(journeyLiftState(j.segments,j.seek(j.total)).open,0);
 });
+
+test('call lamp lights on the button press and goes dark when the car arrives; both displays count 4,3,2,1 with the ride',()=>{
+  const j=make('lift'),seg=(type,n)=>j.segments.filter(s=>s.type===type)[n];
+  const st=(s,t)=>journeyLiftState(j.segments,j.seek(s.start+s.duration*t));
+  const call=seg('lift-call',0),open=seg('lift-open',0);
+  assert.equal(st(call,.5).callFloor,3,'lit while the car is coming');
+  assert.equal(st(open,.05).callFloor,undefined,'dark on arrival');
+  const ride=seg('lift',0),floors=[0,.2,.4,.6,.8,.99].map(t=>st(ride,t).floor);
+  assert.deepEqual(floors.filter((f,i)=>i===0||f!==floors[i-1]),[3,2,1,0],'floor display counts 4F to 1F in step with the car');
+  assert.ok(st(seg('lift-open',1),.5).open>0&&st(seg('lift-open',1),.5).open<1);
+});

@@ -28,10 +28,10 @@ export function journeyLiftState(segments,sample,parkedFloor=0){
   if(phase.type==='lift-open')open=ease(t);
   else if(phase.type==='lift-close')open=1-ease(t);
   else if(opens.some((o,i)=>closes[i]&&time>=o.start+o.duration&&time<closes[i].start))open=1;
-  // The call lamp stays lit on the calling floor until that visit's doors close.
+  // The call lamp lights when the button is pressed and goes dark when the car arrives (its doors start to open).
   let callFloor;
   calls.forEach((c,k)=>{
-    const end=closes[2*k]?.start;
+    const end=opens[2*k]?.start;
     if(end!==undefined&&time>=c.start&&time<end)callFloor=nearest(c.points[0][1]);
   });
   return {height,floor,open,moving:moving||waiting,callFloor};

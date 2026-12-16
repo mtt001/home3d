@@ -108,3 +108,18 @@ test('round 4: courtyard paving edge course and mixed planting, stair-landing wi
   const src=readFileSync(new URL('./building_core_detail.js',import.meta.url),'utf8');
   assert.ok(/e\.x1-15,y\+s\.lamp\.y/.test(src),'1F stair lamp stands on the inner wall face (x 1324), not inside the wall');
 });
+
+t3('dusk: fixtures warm and the unlit finishes dim, day (0) is the original look, no lights or draw calls added',()=>{
+  const g=new T.Group(),core=buildBuildingCore(T,g,0,0,{stairwell:true}),m=core.userData.detail.materials;
+  const day={glow:m.glow.color.getHex(),ceil:m.ceilingTile.color.getHex(),wall:m.wallTerrazzo.emissive.getHex()};
+  const meshes=()=>{let n=0;g.traverse(o=>{if(o.isMesh||o.isLight)n++;});return n;};
+  const before=meshes();
+  core.userData.setDusk(1);
+  assert.notEqual(m.glow.color.getHex(),day.glow);assert.ok(m.glow.color.r>=m.glow.color.b,'warm light');
+  assert.ok(m.ceilingTile.color.r<new T.Color(day.ceil).r,'ceiling dims');
+  assert.ok(m.wallTerrazzo.emissive.r<new T.Color(day.wall).r);
+  assert.equal(meshes(),before);
+  core.userData.setDusk(0);
+  assert.equal(m.glow.color.getHex(),day.glow);assert.equal(m.ceilingTile.color.getHex(),day.ceil);assert.equal(m.wallTerrazzo.emissive.getHex(),day.wall);
+  assert.equal(typeof core.userData.setLiftState,'function');
+});
