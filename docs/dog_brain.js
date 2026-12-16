@@ -297,7 +297,37 @@ export function makeDogBrain(model, items) {
   for (const a of agents) startCycle(a, a.index === 0);
   const poses = agents.map(a => ({ id: a.item.id, x: a.item.x, y: a.item.y, heading: a.item.angle || 0, speed: 0, state: 'idle', phase: 0 }));
 
+  // Play uses exactly the same clearance grid and waypoint follower as roaming.
+  function playPoint(p) {
+    const cell=cellOf(p);
+    const n=cell&&nav.componentOf?.get(cell.id)===0?cell:nearestNavigable(p);
+    return n && {x:n.x,y:n.y};
+  }
+  function playEnd() {
+    for(const a of agents) if(a.play){
+      a.play=null;a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
+      a.state='stand';a.until=a.clock+2;a.nextAction=null;
+    }
+  }
+  function playCommand(id){
+    const a=agents.find(d=>d.item.id===id);
+    if(!a||a.guidePaused||a.guideTarget||a.guideRoute)return null;
+    if(bout)endBout();
+    a.chase=null;a.nextAction=null;a.role=null;
+    return a;
+  }
+  function playMove(id,point,speed=110){
+    const a=playCommand(id),target=point&&playPoint(point);
+    if(!a||!target||!setRoute(a,target,'chase'))return false;
+    a.play={};a.speedTarget=speed;return true;
+  }
+  function playHold(id,heading,state='stand'){
+    const a=playCommand(id);if(!a)return false;
+    a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
+    a.play={heading};a.state=state;a.until=Infinity;return true;
+  }
   function rebuild(nextItems) {
+    playEnd();
     items = nextItems || [];
     const dogsNow = items.filter(f => f.category === 'dog');
     const byId = new Map(agents.map(a => [a.item.id, a]));
@@ -316,11 +346,13 @@ export function makeDogBrain(model, items) {
   }
   function setChaseTarget(dogId, target) {
     const a = agents.find(x => x.item.id === dogId); if (!a) return false;
+    if(a.play)return false;
     a.chase = target ? { x: target.x, y: target.y } : null; return true;
   }
   function clearChaseTarget(dogId) { return setChaseTarget(dogId, null); }
   function setGuideTarget(dogId, target) {
     const a = agents.find(x => x.item.id === dogId); if (!a) return false;
+    if(target)playEnd();
     a.guideTarget = target ? {x:target.x,y:target.y} : null;
     a.chase = a.guideTarget ? {...a.guideTarget} : null;
     return true;
@@ -339,6 +371,7 @@ export function makeDogBrain(model, items) {
   function setGuideRoute(dogId, route, progress=0) {
     const a=agents.find(x=>x.item.id===dogId); if(!a)return false;
     if(!Array.isArray(route)||!route.length){a.guideRoute=null;a.guideProgress=0;a.guideDistance=0;a.speed=0;a.speedTarget=0;return true;}
+    playEnd();
     a.guideRoute=route.map(p=>({x:p.x,y:p.y}));
     // Start from the closest projection so a dog joining the shared route never jumps.
     let offset=0,best=Infinity,along=0;
@@ -363,6 +396,7 @@ export function makeDogBrain(model, items) {
     return best;
   }
   function pauseDog(dogId) {
+    playEnd();
     const a = agents.find(x => x.item.id === dogId); if (!a) return false;
     a.guidePaused = true;
     a.guideTarget = null; a.guideRoute=null; a.guideProgress=0; a.guideDistance=0;
@@ -403,7 +437,7 @@ export function makeDogBrain(model, items) {
   }
 
   function advance(dt) {
-    if (!bout && agents.length >= 2 && agents.every(a => !a.guidePaused && !a.guideTarget) && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
+    if (!bout && agents.length >= 2 && agents.every(a => !a.play && !a.guidePaused && !a.guideTarget) && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
       agents.every(a => !a.path.length && ['idle', 'rest', 'eat'].includes(a.state))) startBout();
     if (bout) {
       bout.elapsed += dt;
@@ -414,6 +448,10 @@ export function makeDogBrain(model, items) {
     }
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
+      pose.playArrived=false;
+      if(Number.isFinite(a.play?.heading)){
+        a.item.angle=wrap((a.item.angle||0)+clamp(wrap(a.play.heading-(a.item.angle||0)),-dt*5,dt*5));
+      }
       if(a.guideRoute){
         const delta=Math.max(0,a.guideProgress-a.guideDistance),step=Math.min(delta,75*dt),target=pointOnGuide(a,a.guideDistance+step);
         if(target&&step>0){const dx=target.x-a.item.x,dy=target.y-a.item.y,d=Math.hypot(dx,dy);if(d>0){a.item.angle=wrap(Math.atan2(dy,dx));a.item.x+=dx*Math.min(1,step/d);a.item.y+=dy*Math.min(1,step/d);}a.guideDistance+=step;a.phase=(a.phase+dt*75*.18)%TAU;}
@@ -435,6 +473,14 @@ export function makeDogBrain(model, items) {
       }
       if (a.pathIndex < a.path.length) {
         a.speed += (a.speedTarget - a.speed) * Math.min(1, dt * 2.8);
+        // Pivot before a sharp reversal (especially after picking up the ball).
+        const next=a.path[a.pathIndex];
+        if(a.play&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
+          const angle=wrap(Math.atan2(next.y-a.item.y,next.x-a.item.x)-(a.item.angle||0));
+          if(Math.abs(angle)>.82){
+            a.item.angle=wrap((a.item.angle||0)+clamp(angle,-dt*6,dt*6));a.speed=0;
+          }
+        }
         let remaining = a.speed * dt;
         while (remaining > 0 && a.pathIndex < a.path.length) {
           const p = a.path[a.pathIndex], d = Math.hypot(p.x - a.item.x, p.y - a.item.y);
@@ -452,7 +498,8 @@ export function makeDogBrain(model, items) {
         a.phase = (a.phase + dt * a.speed * 0.18) % TAU;
         if (a.pathIndex >= a.path.length) {
           if (a.goal?.face != null) a.item.angle = a.goal.face;
-          if (a.state === 'chase' && a.chase) { a.path = []; a.goal = null; a.state = 'idle'; a.speed = 0; a.speedTarget = 0; }
+          if(a.play){a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;a.state='stand';a.until=Infinity;}
+          else if (a.state === 'chase' && a.chase) { a.path = []; a.goal = null; a.state = 'idle'; a.speed = 0; a.speedTarget = 0; }
           else if (a.nextAction === 'bout-lead') { a.path = []; a.goal = null; a.speed = 0; a.speedTarget = 0; a.state = 'idle'; }
           else finishGoal(a);
         }
@@ -460,6 +507,7 @@ export function makeDogBrain(model, items) {
         if (['rest','sit','down','stretch','eat','idle','stand'].includes(a.state)) startCycle(a);
       }
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
+      pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
       pose.speed = a.pathIndex < a.path.length ? a.speed : 0; pose.state = a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
     }
       return poses;
@@ -475,5 +523,5 @@ export function makeDogBrain(model, items) {
     return poses;
   }
 
-  return { update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+  return { playPoint,playMove,playHold,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

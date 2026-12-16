@@ -684,6 +684,7 @@ import {createFurnitureLocks, createFurnitureIdAllocator} from './furniture_lock
 import {createLayoutSlotStore, validateFurniture} from './layout_slots.js';
 import {compareFurniture} from './layout_compare.js';
 import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
+import {installDogPlay} from './dog_play.js';
 import {makeWindowFurniture} from './living_window.js';
 import {makeLivingTable} from './living_table.js';
 import {batchParts,timber,ledgeDetails,fan,windowFan,windowShelf,quilt as drapeQuilt} from './living_finish.js';
@@ -2738,12 +2739,17 @@ document.getElementById('benv').addEventListener('click', e => {
 const initialView = new URLSearchParams(location.search).get('view') === 'planter' ? 'planter' : 'overview';
 view(initialView);
 controls.addEventListener('start',()=>setOverviewSection(false));
+const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,toast,
+  context:()=>({brain:dogBrain,enabled:!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
+    !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&
+    document.getElementById('stage').clientWidth>0})});
 let lastFrame = 0;
 let xrWasPresenting = false;
 function loop(now=0, frame=null) {
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
   lastFrame = now;
   tvProgram.update(now / 1000);
+  play.tick(dt);
   const runtimeBrain = travelBrain || dogBrain;
   if (runtimeBrain) {
     runtimeBrain.update(dt);
@@ -2753,7 +2759,10 @@ function loop(now=0, frame=null) {
     for (const pose of runtimeBrain.poses) {
       const update = dogRigs.get(pose.id), rig = groups.get(pose.id);
       if (!update || !rig) continue;
-      update(dt, {...pose, x:pose.x-cx, y:pose.y-cy, viewTarget});
+      const interaction=play.game.pose(pose.id);
+      update(dt, {...pose, x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
+        excitement:interaction?.excitement??pose.excitement,
+        viewTarget:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:viewTarget});
       if (updateDogPlan) {
         const dot = dogPlanDots.get(pose.id), label = dogPlanLabels.get(pose.id);
         if (dot) dot.setAttribute('transform', `translate(${pose.x} ${pose.y})`);
@@ -2761,6 +2770,7 @@ function loop(now=0, frame=null) {
       }
     }
   }
+  play.render(dt);
   fpv?.update(dt);
   weather.update(dt);
   xrSession.update(dt, frame);

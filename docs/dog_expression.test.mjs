@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 const modulePath=process.env.HOME3D_THREE_MODULE;
@@ -16,6 +15,12 @@ test('dog expression, merged blink ranges, and fetch socket', {skip:!modulePath}
     for(const side of [-1,1]) for(const part of [`glossy-eye-${side}`,`eye-glint-${side}`,`eye-glint-small-${side}`])
       assert.ok(merged.userData.mergedRanges[part]);
     for(let i=0;i<500;i++) update(.02,{state:'stand',playMood:i<100?'watch':undefined});
+    for(let i=0;i<80;i++)update(.02,{state:"sit"});
+    const rear=root.getObjectByName("rear-near-hip");
+    assert.ok(rear.scale.y<.65,"hocks fold under the seated dog");
+    assert.ok(Math.abs(rear.rotation.z+rear.parent.rotation.z)<.8,"toes stay down");
+    update(.02,{state:"walk",standImmediate:true});
+    assert.equal(rear.scale.x,1);
     assert.ok(Number.isFinite(root.userData.fetchSocket.getWorldPosition(new THREE.Vector3()).x));
   }
 });

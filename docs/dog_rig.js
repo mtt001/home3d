@@ -186,7 +186,7 @@ export function makeDogRig(THREE, item = {}) {
   sculptRings(head,'cranium',skull,40,facePoint,facePigment);
   // A lightweight, rig-local fetch anchor sits just beyond the front lip.
   const fetchSocket=new THREE.Object3D(); fetchSocket.name='fetchSocket';
-  fetchSocket.position.set(length*.235,h*.014,0); head.add(fetchSocket);
+  fetchSocket.position.set(length*.228,-h*.075,0); head.add(fetchSocket);
   // The upper fold overlaps the skull. A slim outer rim tapers toward the cheek.
   const earRings=[
     [-.023,.257,.190,.012,.009],[-.017,.251,.213,.049,.059],
@@ -227,6 +227,15 @@ export function makeDogRig(THREE, item = {}) {
   }
   ellipsoid(head,'open-mouth',detailMat,[length*.153,-h*.042,0],
     [length*.044,h*.025,w*.116],white,white,12,6);
+  // Fine, tapered cream whiskers rooted in each muzzle pad.
+  for(const side of [-1,1])for(let k=0;k<4;k++){
+    const start=new THREE.Vector3(length*(.154+k*.008),h*(.005-k*.005),side*w*.143);
+    const end=start.clone().add(new THREE.Vector3(1.1-k*.47,-.55-k*.22,side*(isSara?2.1:2.8)));
+    const delta=end.clone().sub(start);
+    const hair=new THREE.Mesh(new THREE.CylinderGeometry(.018,.078,delta.length(),4,1,true),new THREE.MeshStandardMaterial({color:0xd2bda1}));
+    hair.position.lerpVectors(start,end,.5);hair.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+    hair.name='muzzle-hair-'+side+'-'+k;head.add(hair);
+  }
   // Rough-coated Jack Russells wear a small beard and whisker puffs on the muzzle.
   ellipsoid(head,'rough-coat-beard',furMat,[length*.128,-h*.074,0],[length*.046,h*.032,w*.105],0xf1ebdf,white,10,6);
   for(const side of [-1,1]) ellipsoid(head,`whisker-puff-${side}`,furMat,[length*.168,h*.006,side*w*.104],
@@ -298,6 +307,10 @@ export function makeDogRig(THREE, item = {}) {
   connector('sternum-harness-link',Math.PI,strapMat,.26);
   const [bx,by]=bodyPoint(sectionAt(baseRings,.10),0);
   ellipsoid(straps,'webbing-buckle',detailMat,[bx,by+.73,0],[1.5,.55,1.52],white,white,8,5);
+  // Rolled piping and a brushed fastening loop, baked into the body draw.
+  makeBand('webbing-piping',rear,1.22,.27,isSara?strapMat:trimMat,.49);
+  const clip=new THREE.Mesh(new THREE.TorusGeometry(1.06,.19,5,14),new THREE.MeshStandardMaterial({color:0xb7b4a6,roughness:.32}));
+  clip.name='buckle-ring';clip.position.set(bx,by+1.12,0);clip.rotation.y=Math.PI/2;straps.add(clip);
   // The leash clips onto the top of this buckle (read by worldDogTip in avatar_leashes.js).
   straps.userData.leashClip=[bx,by+.73+.5,0];
 
@@ -371,7 +384,7 @@ export function makeDogRig(THREE, item = {}) {
   const poseTargets={
     stand:{bodyY:0,bodyZ:0,front:0,rear:0},
     down:{bodyY:-h*.20,bodyZ:-.025,front:1.25,rear:.92},
-    sit:{bodyY:-h*.035,bodyZ:.42,front:0,rear:1.12},
+    sit:{bodyY:-h*.105,bodyZ:.47,front:-.34,rear:.17},
     stretch:{bodyY:-h*.07,bodyZ:-.24,front:1.18,rear:-.25},
   };
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
@@ -380,12 +393,17 @@ export function makeDogRig(THREE, item = {}) {
     hip.traverse(mesh=>{if(!mesh.isMesh)return;const p=mesh.geometry.attributes.position,point=new THREE.Vector3();for(let i=0;i<p.count;i++){point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);min=Math.min(min,point.y);}});
     return min;
   };
+  // Fold the hocks beneath the rump. Keep the toes down instead of rotating
+  // the whole hind limb sideways and exposing the soles.
+  const seatedScale=(leg,pitch)=>leg.front?1:1-.54*clamp(pitch/poseTargets.sit.bodyZ,0,1);
   const floorOffsets={};
   for(const [state,target] of Object.entries(poseTargets)){
     setBodyPose(target.bodyY,target.bodyZ);
-    floorOffsets[state]=legs.map((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=leg.front?target.front:target.rear;return -minLegY(leg.hip)+.25;});
+    floorOffsets[state]=legs.map((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=leg.front?target.front:target.rear;
+      leg.hip.scale.y=seatedScale(leg,target.bodyZ);leg.hip.scale.x=2-leg.hip.scale.y;
+      return (.25-minLegY(leg.hip))/Math.cos(target.bodyZ);});
   }
-  legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;});setBodyPose(0,0);root.updateMatrixWorld(true);
+  legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;leg.hip.scale.x=leg.hip.scale.y=1;});setBodyPose(0,0);root.updateMatrixWorld(true);
   // Hip-to-ground length of each standing leg, used to keep a planted paw on the spot.
   const legLen=legs.map((_,i)=>Math.max(8,baseHip[i].y+floorOffsets.stand[i]-.25));
   let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*.69,front:0,rear:0};
@@ -393,13 +411,13 @@ export function makeDogRig(THREE, item = {}) {
   const blinkRanges=[];
   {
     const merged=head.children.find(child=>child.userData.mergedRanges?.['glossy-eye-1']);
-    if(merged) for(const side of [-1,1]) for(const name of [`glossy-eye-${side}`,`eye-glint-${side}`,`eye-glint-small-${side}`]) {
+    if(merged) for(const side of [-1,1]) for(const name of [`eye-rim-${side}`,`glossy-eye-${side}`,`eye-glint-${side}`,`eye-glint-small-${side}`]) {
       const [a,b]=merged.userData.mergedRanges[name], pos=merged.geometry.attributes.position;
       blinkRanges.push({a,b,pos,rest:pos.array.slice(a*3,b*3)});
     }
   }
   root.userData.fetchSocket=fetchSocket;
-  let nextBlink=2.1+seed*2.7, blink=0;
+  let nextBlink=(isSara?1.4:2.8)+seed,blink=0,attention=0;
   // Ears: the folded-ear vertices live inside the merged head mesh, so they flop by
   // rewriting those vertices in place (no extra meshes or draw calls).
   const earFlop=[];
@@ -462,15 +480,18 @@ export function makeDogRig(THREE, item = {}) {
     const speed=Number.isFinite(pose.speed)?Math.max(0,pose.speed):0;
     elapsed+=dt;
     const mood=['watch','fetch','carry','pet'].includes(pose.playMood)?pose.playMood:'';
-    if(dt>0) {
-      if(elapsed>=nextBlink){blink=1;nextBlink=elapsed+3.1+((Math.sin(elapsed*7+seed*9)+1)*.5)*3.8;}
-      blink=Math.max(0,blink-dt*8);
-      const squint=1-.88*Math.sin(blink*Math.PI/2);
-      for(const range of blinkRanges) for(let i=range.a;i<range.b;i++) {
-        range.pos.array[i*3+1]=range.rest[(i-range.a)*3+1]*squint;
+    // Close both lids about the eye centre. Upload vertices only during a blink.
+    if(dt>0&&(blink>0||elapsed>=nextBlink)){
+      if(!blink){blink=.18;nextBlink=elapsed+3.1+(1+Math.sin(elapsed*7+seed*9))*1.9;}
+      blink=Math.max(0,blink-dt);
+      const squint=1-.94*Math.sin(blink*Math.PI/.18),pivot=h*.126;
+      for(const range of blinkRanges) for(let i=range.a;i<range.b;i++){
+        const y=range.rest[(i-range.a)*3+1];
+        range.pos.array[i*3+1]=pivot+(y-pivot)*squint;
       }
-      for(const r of blinkRanges) r.pos.needsUpdate=true;
+      if(blinkRanges.length)blinkRanges[0].pos.needsUpdate=true;
     }
+    attention+=((mood==='pet'?1:mood==='watch'?.55:0)-attention)*(1-Math.exp(-dt*5));
     if(Number.isFinite(pose.x)) root.position.x=pose.x;
     if(Number.isFinite(pose.y)) root.position.z=pose.y;
     if(Number.isFinite(pose.heading)) root.rotation.y=-pose.heading;
@@ -518,7 +539,9 @@ export function makeDogRig(THREE, item = {}) {
       // The planted leg stretches by 1/cos so the paw stays on the floor through the sweep;
       // the swinging leg shortens so the paw clears the ground.
       const lift=c.lift*(.16+.12*stairsBlend);
-      leg.hip.scale.y=1+((1-lift)/Math.cos(theta)-1)*moveBlend;
+      const folded=seatedScale(leg,poseBlend.bodyZ);
+      leg.hip.scale.x=1+(1-folded)*(1-moveBlend);
+      leg.hip.scale.y=folded+((1-lift)/Math.cos(theta)-folded)*moveBlend;
       footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
     });
@@ -544,8 +567,8 @@ export function makeDogRig(THREE, item = {}) {
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
     const bob=Math.sin(gait*2+.7)*h*.011*moveBlend;
     const moodTilt=mood?Math.sin(elapsed*(mood==='watch'?1.2:2.0)+seed*8)*.035:0;
-    head.rotation.x=mood?Math.sin(elapsed*2.7+seed*5)*.018:0;
-    head.rotation.z=poseBlend.headZ+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.05*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
+    head.rotation.x=attention*(isSara?-1:1)*(.15+.095*Math.sin(elapsed*3.1));
+    head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.05*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
     const target=pose.viewTarget;
     let desired=0;

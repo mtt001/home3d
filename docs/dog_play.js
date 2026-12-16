@@ -1,0 +1,210 @@
+// Plan coordinates are centimetres. Only the brain writes dog positions.
+const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
+const aim=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
+const along=(a,angle,r)=>({x:a.x+Math.cos(angle)*r,y:a.y+Math.sin(angle)*r});
+const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+const inside=p=>p&&p.x>=640&&p.x<=920&&p.y>=75&&p.y<=370;
+const home={x:840,y:340,yaw:-Math.PI/2};
+const ease=t=>t*t*(3-2*t);
+export function createDogPlay(){
+  let brain,pack=[],phase='',age=0,idle=0,turn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
+  const dog=()=>pack[0];
+  const set=s=>{phase=s;age=0;};
+  function stop(){
+    if(phase)brain.playEnd();
+    pack=[];set('');idle=0;
+  }
+  function clearLine(a,b){
+    const n=Math.ceil(dist(a,b)/8);
+    for(let i=0;i<=n;i++){
+      const p=mix(a,b,i/n),q=brain.playPoint(p);
+      if(!q||dist(p,q)>14.2||!inside(q))return false;
+    }
+    return true;
+  }
+  function plan(){
+    // Prefer a clear lane in front of the player. No throwing through furniture.
+    const start=brain.playPoint(owner);
+    if(!inside(start)||dist(start,owner)>48)return false;
+    const facing=owner.yaw-Math.PI/2;
+    let best=-Infinity;
+    for(let k=0;k<16;k++){
+      const a=facing+k*Math.PI/8;
+      for(const r of [180,150,120,90]){
+        const end=brain.playPoint(along(start,a,r)),len=end&&dist(start,end);
+        if(!inside(end)||len<86||len>200||!clearLine(start,end))continue;
+        const dir=aim(start,end),score=len+85*Math.cos(dir-facing);
+        if(score<=best)continue;
+        const approach=brain.playPoint(along(end,dir,-28));
+        if(dist(approach,end)<15||dist(approach,end)>40)continue;
+        best=score;goal=approach;landing=end;from=start;
+      }
+    }
+    return best>-Infinity;
+  }
+  function spots(){
+    const slots=[],dir=mode==='fetch'?aim(from,landing):owner.yaw-Math.PI/2;
+    for(const side of [-1,1]){
+      let pick,best=-Infinity;
+      for(let i=0;i<24;i++){
+        const a=dir+side*(.62+i*Math.PI/12),p=brain.playPoint(along(owner,a,mode==='pet'?47:62));
+        if(!inside(p)||dist(p,owner)<36||dist(p,owner)>79||slots.some(q=>dist(q,p)<53))continue;
+        const score=60*Math.cos(a-dir-side*.72)-(mode==='fetch'?Math.max(0,75-dist(p,goal)):0);
+        if(score>best){pick=p;best=score;}
+      }
+      if(pick)slots.push(pick);
+    }
+    return slots;
+  }
+  function start(b,player,action='fetch',visible=()=>true){
+    stop();brain=b;owner=player?{...player}:home;mode=action;
+    if(!brain||!inside(owner))return false;
+    const dogs=brain.poses.filter(p=>visible(p.id));
+    if(!dogs.length||mode==='fetch'&&!plan())return false;
+    const seats=spots();if(!seats.length)return false;
+    const i=turn%dogs.length;
+    pack=[dogs[i],dogs[(i+1)%dogs.length]].slice(0,Math.min(dogs.length,seats.length));
+    if(pack.length===2&&dist(pack[0],seats[1])+dist(pack[1],seats[0])<dist(pack[0],seats[0])+dist(pack[1],seats[1]))seats.reverse();
+    back=seats[0];set('come');
+    for(const [j,p] of pack.entries())if(!brain.playMove(p.id,seats[j],95)){stop();return false;}
+    if(mode==='fetch')turn++;
+    return true;
+  }
+  function hold(p,target,state){brain.playHold(p.id,aim(p,target),state);}
+  function tick(dt,b,player,enabled,visible=()=>true){
+    if(!enabled||!b||b!==brain&&phase||player&&!inside(player)){if(phase)stop();idle=0;return;}
+    if(!phase){
+      idle+=dt;
+      if(auto&&idle>(player?3:16)){
+        start(b,player,player&&greet?'call':'fetch',visible);
+        if(player)greet=!greet;
+        idle=-25;
+      }
+      return;
+    }
+    if(pack.some(p=>!brain.isPlaying(p.id)||!visible(p.id))||player&&dist(player,owner)>65){stop();return;}
+    age+=dt;
+    if(age>14){stop();return;}
+    const p=dog(),other=pack[1],arrived=age>.08&&p.playArrived;
+    switch(phase){
+      case 'come':
+        if(arrived&&(!other||other.playArrived)){
+          hold(p,owner,mode==='fetch'?'stretch':'sit');
+          if(other)hold(other,owner,mode==='pet'?'down':'sit');
+          set(mode==='fetch'?'ready':mode);
+        }
+        break;
+      case 'ready':
+        if(age>.95){
+          if(!brain.playMove(p.id,goal,145)){stop();break;}
+          if(other)hold(other,landing,'stand');
+          set('throw');
+        }
+        break;
+      case 'throw':
+        if(age>.95&&arrived){hold(p,landing,'eat');set('pick');}
+        break;
+      case 'pick':
+        if(age>.84){
+          if(!brain.playMove(p.id,back,106)){stop();break;}
+          if(other)hold(other,back,'sit');
+          set('carry');
+        }
+        break;
+      case 'carry':
+        if(arrived){hold(p,owner,'stand');set('give');}
+        break;
+      case 'give':
+        if(age>1.15){hold(p,owner,'sit');set('pet');}
+        break;
+      case 'pet':case 'call':
+        if(age>3.6){stop();idle=-22;}
+        break;
+    }
+  }
+  function pose(id){
+    if(!phase||!pack.some(p=>p.id===id))return null;
+    const lead=id===dog().id;
+    const mood=phase==='pet'?'pet':lead&&phase==='carry'?'carry':lead&&phase==='throw'?'fetch':'watch';
+    const look=phase==='throw'||phase==='pick'?landing:!lead&&phase==='carry'?dog():owner;
+    return {mood,look,excitement:phase==='pet'||phase==='ready'?1:.75};
+  }
+  function ball(){
+    if(phase==='throw'){
+      const t=Math.min(1,age/.94);
+      const h=t<.62?38*(1-t/.62)+19*Math.sin(Math.PI*t/.62):t<.87?10*Math.sin(Math.PI*(t-.62)/.25):3*Math.sin(Math.PI*(t-.87)/.13);
+      return {...mix(from,landing,1-(1-t)**1.45),height:4.3+h,weight:0};
+    }
+    if(phase==='pick'||phase==='carry')return {...landing,height:4.3,weight:phase==='carry'?1:ease(Math.min(1,Math.max(0,(age-.35)/.49)))};
+    if(phase==='give')return {...mix(back,owner,.63),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-.6)/.55)))};
+    if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:4.3,weight:0};
+    return null;
+  }
+  return {start,tick,stop,pose,ball,get phase(){return phase;},get lead(){return dog()?.id;},
+    get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
+}
+
+export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
+  const game=createDogPlay(),socket=new T.Vector3();
+  const ball=new T.Mesh(new T.SphereGeometry(4.3,24,16),new T.MeshStandardMaterial({color:0xf53c21,roughness:.68}));
+  ball.name='dog-fetch-ball';ball.visible=false;ball.castShadow=true;
+  ball.userData.excludeFromAR=true;scene.add(ball);
+  for(const side of [-1,1]){
+    const seam=new T.Mesh(new T.TorusGeometry(3.97,.24,6,28),new T.MeshLambertMaterial({color:0xffec99}));
+    seam.position.z=side*1.7;ball.add(seam);
+  }
+  const ui=document.createElement('div');ui.className='dog-play';
+  ui.innerHTML=`<style>
+    .dog-play{position:absolute;right:10px;top:116px;z-index:42;display:flex;flex-direction:column;align-items:end;gap:6px}
+    .dog-play[hidden],.dog-play [hidden],.fpv-hud-sleep .dog-play,.street-mode .dog-play{display:none}
+    .dog-play button{font:600 15px system-ui;color:#49361f;background:#fffaf2f5;border:1px solid #a46e4030;border-radius:14px;min-height:44px;padding:0 12px;box-shadow:0 2px 8px #33200720;touch-action:manipulation}
+    .dog-play button[aria-expanded=true],.dog-play button[aria-pressed=true]{background:#963d17;color:white}
+    .dog-play section:not([hidden]){display:grid;grid-template-columns:repeat(2,1fr);gap:5px;padding:7px;border-radius:17px;background:#fff6eae8;box-shadow:0 6px 20px #21130825}
+    .dog-play output{background:#302015db;color:white;border-radius:14px;padding:5px 10px;font:600 13px system-ui}
+    .fpv-active .dog-play{top:212px;right:14px}
+    @media(max-width:699px){.fpv-active .dog-play{top:162px}}
+    @media(max-height:540px){.dog-play,.fpv-active .dog-play{top:65px;right:125px}}
+  </style><button type="button" aria-expanded="false" aria-controls="dogActions">🎾 陪狗玩</button>
+  <section id="dogActions" hidden><button data-play="call">叫過來</button><button data-play="pet">摸摸頭</button>
+  <button data-play="fetch">丟球</button><button data-play="stop">休息</button></section>
+  <output hidden aria-live="polite"></output>`;
+  host.append(ui);
+  const toggle=ui.querySelector('button'),menu=ui.querySelector('section'),status=ui.querySelector('output');
+  const visible=id=>!!groups.get(id)?.visible;
+  const show=open=>{menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
+  const player=()=>fpv.active?fpv.playOwner:null;
+  function run(action){
+    show(false);
+    if(action==='stop'){game.automatic=false;game.stop();toast('已停止玩球和自動互動');return;}
+    const {brain,enabled}=context();
+    if(!enabled)return;
+    if(!game.start(brain,player(),action,visible))toast('請先到客廳，並留出一段空地');
+    else game.automatic=true;
+  }
+  // Use a real pointer release on iPad; suppress only its synthetic follow-up click.
+  for(const btn of ui.querySelectorAll('button')){
+    const press=()=>btn===toggle?show(menu.hidden):run(btn.dataset.play);
+    let last=-Infinity;
+    btn.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();last=performance.now();press();}});
+    btn.addEventListener('click',e=>{if(!e.detail||performance.now()-last>600)press();});
+  }
+  const verbs={come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
+  let wasFPV=false;
+  function tick(dt){
+    const {brain,enabled}=context(),p=player();
+    if(wasFPV!==fpv.active){game.stop();show(false);wasFPV=fpv.active;}
+    const ok=enabled&&(!fpv.active||inside(p))&&(!fpv.active||!host.querySelector('.dog-guide .toggle[aria-expanded="true"]'));
+    if(ui.hidden===ok){ui.hidden=!ok;if(!ok)show(false);}
+    game.tick(dt,brain,p,ok,visible);
+    const text=game.phase?(game.lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[game.phase]:'';
+    if(status.textContent!==text){status.textContent=text;status.hidden=!text;}
+  }
+  function render(dt){
+    const b=game.ball(),anchor=groups.get(game.lead)?.userData.fetchSocket;
+    ball.visible=!!(b&&anchor);if(!ball.visible)return;
+    ball.position.set(b.x-cx,b.height,b.y-cy);
+    if(b.weight)ball.position.lerp(anchor.getWorldPosition(socket),b.weight);
+    ball.rotation.y+=dt*(b.weight?1:7);ball.rotation.x+=dt*2;
+  }
+  return {tick,render,game};
+}
