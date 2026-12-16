@@ -184,6 +184,9 @@ export function makeDogRig(THREE, item = {}) {
       .multiplyScalar(.97+.025*Math.sin(pz*125+px*68)*Math.sin(py*146+px*83));
   }
   sculptRings(head,'cranium',skull,40,facePoint,facePigment);
+  // A lightweight, rig-local fetch anchor sits just beyond the front lip.
+  const fetchSocket=new THREE.Object3D(); fetchSocket.name='fetchSocket';
+  fetchSocket.position.set(length*.235,h*.014,0); head.add(fetchSocket);
   // The upper fold overlaps the skull. A slim outer rim tapers toward the cheek.
   const earRings=[
     [-.023,.257,.190,.012,.009],[-.017,.251,.213,.049,.059],
@@ -387,6 +390,16 @@ export function makeDogRig(THREE, item = {}) {
   const legLen=legs.map((_,i)=>Math.max(8,baseHip[i].y+floorOffsets.stand[i]-.25));
   let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*.69,front:0,rear:0};
   const footOffsets=legs.map(()=>0);
+  const blinkRanges=[];
+  {
+    const merged=head.children.find(child=>child.userData.mergedRanges?.['glossy-eye-1']);
+    if(merged) for(const side of [-1,1]) for(const name of [`glossy-eye-${side}`,`eye-glint-${side}`,`eye-glint-small-${side}`]) {
+      const [a,b]=merged.userData.mergedRanges[name], pos=merged.geometry.attributes.position;
+      blinkRanges.push({a,b,pos,rest:pos.array.slice(a*3,b*3)});
+    }
+  }
+  root.userData.fetchSocket=fetchSocket;
+  let nextBlink=2.1+seed*2.7, blink=0;
   // Ears: the folded-ear vertices live inside the merged head mesh, so they flop by
   // rewriting those vertices in place (no extra meshes or draw calls).
   const earFlop=[];
