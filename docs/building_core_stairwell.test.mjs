@@ -70,3 +70,19 @@ t3('enclosure builds as 2 draw calls, turns solid indoors and fades the wall bet
   assert.deepEqual(enc.fadedGroups,[]);
   root.userData.setStairTransparent(false);root.userData.setStairTransparent(true);
 });
+
+import {buildCorePlan,visibleCoreWalls} from './world_core_nav.js';
+import {resolveCore} from './building_core.js';
+import {readFileSync} from 'node:fs';
+import {coreFlights as coreFlightsZ,CORE as CORE_Z} from './building_core.js';
+test('stair shaft: no two opaque boxes overlap (no coplanar faces to z-fight), enclosure walls vs drawn nav walls',()=>{
+  const enc=stairwellEnclosure(CORE_Z,coreFlightsZ).filter(b=>b.kind==='wall').map(b=>({n:'enc '+b.group,x0:b.x0,x1:b.x1,y0:b.y0,y1:b.y1,z0:b.z0,z1:b.z1}));
+  const plan=buildCorePlan(resolveCore(JSON.parse(readFileSync(new URL('./model.json',import.meta.url))).buildingCore)).walls;
+  const nav=visibleCoreWalls(plan,{stairwell:true}).filter(w=>w.kind==='wall'&&w.y0>=CORE_Z.floorHeights[1]-1&&w.x0>=945&&w.x1<=1339&&w.z0<217).map(w=>({n:'nav',...w}));
+  const all=[...enc.filter(b=>b.y0>=CORE_Z.floorHeights[1]-1),...nav],d=(a0,a1,b0,b1)=>Math.min(a1,b1)-Math.max(a0,b0),bad=[];
+  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){
+    const a=all[i],b=all[j];
+    if(d(a.x0,a.x1,b.x0,b.x1)>0&&d(a.y0,a.y1,b.y0,b.y1)>0&&d(a.z0,a.z1,b.z0,b.z1)>0)bad.push(a.n+' '+JSON.stringify([a.x0,a.x1,a.z0,a.z1])+' x '+b.n+' '+JSON.stringify([b.x0,b.x1,b.z0,b.z1]));
+  }
+  assert.deepEqual(bad,[]);
+});

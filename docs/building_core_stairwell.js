@@ -31,13 +31,13 @@ export function stairwellEnclosure(CORE,coreFlights){
       // 1F: the strip opens west onto the 門廳; walls close its east edge and its north end.
       // East window (推估): the north end is the building face / entrance hall.
       strip(f,'E',t.x1-WALL,t.x1,y,top,CORE.entrance.north,S.endZ,['z',-250,-130,SILL,HEAD]);
-      strip(f,'N',CORE.entrance.doorX1,t.x1,y,top,CORE.entrance.north,CORE.entrance.north+WALL);
+      strip(f,'N',CORE.entrance.doorX1,t.x1-WALL,y,top,CORE.entrance.north,CORE.entrance.north+WALL);
       continue;
     }
     strip(f,'W',CORE.west,CORE.west+WALL,y,top,CORE.north,Z1);
     // 2F/3F: a second window on the half landing (east wall), as in the stairwell photos.
     strip(f,'E',S.x1,CORE.east,y,top,CORE.north,S.endZ,f<3?['z',E_WINDOW[0],E_WINDOW[1],E_WINDOW[2],E_WINDOW[3]]:undefined);
-    strip(f,'N',CORE.west,CORE.east,y,top,CORE.north,CORE.north+WALL,['x',wx[0],wx[1],SILL,HEAD]);
+    strip(f,'N',CORE.west+WALL,CORE.east-WALL,y,top,CORE.north,CORE.north+WALL,['x',wx[0],wx[1],SILL,HEAD]); // corners belong to the W/E strips
     // Open doorway to the lift lobby (廊): 140 cm opening with a lintel; the lift shaft closes the east part.
     // Glazed lattice panel between the opening and the lift shaft: only the sill strip and the head stay solid.
     add(f,'S','wall',DOOR[1],CORE.lift.x0,y,y+25,ZD,Z1);add(f,'S','wall',DOOR[1],CORE.lift.x0,y+205,top,ZD,Z1);

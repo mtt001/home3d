@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {CORE,resolveCore,buildBuildingCore} from './building_core.js';
-import {createCoreNav,createLift} from './world_core_nav.js';
+import {createCoreNav,createLift,visibleCoreWalls} from './world_core_nav.js';
 import {createStreetLink,walkLinkHref} from './world_street_link.js';
 import {createCoreFollowers,carryPassenger,liftDogPassenger,coreCamera,dogEye,dogMotion} from './world_core_follow.js';
 import {createAvatar} from './avatar_rig.js';
@@ -38,7 +38,7 @@ async function start(){
     const m=new T.Mesh(unit,mat(color));m.scale.set(w,h,d);parent.add(m);return m;
   }
   const wall=0xd1bfc0, trim=0x746b72, floor=0xa9a49a, tread=0x918e87, metal=0x68747a;
-  for(const w of nav.plan.walls) if(w.kind!=='planting'&&w.kind!=='shaft') box(w.x0,w.x1,w.y0,w.y1,w.z0,w.z1,w.kind==='rail'?trim:wall);
+  for(const w of visibleCoreWalls(nav.plan.walls,{stairwell:true})) if(w.kind!=='planting'&&w.kind!=='shaft') box(w.x0,w.x1,w.y0,w.y1,w.z0,w.z1,w.kind==='rail'?trim:wall);
   // The same instanced stairs and lobby slabs serve both views.
   const coreMesh=buildBuildingCore(T,scene,0,0,{entrance:false,transparentShaft:false,stairwell:true});
   box(b.west,930,c.floorHeights[0]-15,c.floorHeights[0],b.north,CORE.plan1F.office.z0-CORE.plan1F.wall,floor);
@@ -75,7 +75,7 @@ async function start(){
   // Lobby enclosure and interior ceiling.
 
   box(945,960,-1020,-720,-185,-50,wall);
-  box(945,1339,300,315,-50,700,trim);
+  box(945,1339,300,315,217,700,trim); // the stairwell roof cap covers z < 217
   function sign(text,x,y,z,angle=0,w=100,h=32){
     const el=document.createElement('canvas');el.width=512;el.height=160;
     const ctx=el.getContext('2d');ctx.fillStyle='#244a45';ctx.fillRect(0,0,512,160);

@@ -160,3 +160,16 @@ export function createLift(c) {
   }
   return {request,update:tick,get state(){return {floor,target,height,open,phase,moving:phase==='travel'};}};
 }
+
+// Plan walls to draw as boxes. The tiled stairwell enclosure (2F-4F) already draws its own W/N/E walls, so the nav boxes are
+// clipped to the lobby side (z > 217) instead of being drawn a second time coplanar with them (that z-fought: pink squares).
+export function visibleCoreWalls(walls,{stairwell=false,stairZ=217}={}){
+  const out=[];
+  for(const w of walls){
+    if(stairwell&&w.kind==='wall'&&w.y0>=CORE.floorHeights[1]-1&&w.x0>=945&&w.x1<=1339&&w.z0<stairZ){
+      if(w.z1<=stairZ)continue;
+      out.push({...w,z0:stairZ});
+    }else out.push(w);
+  }
+  return out;
+}
