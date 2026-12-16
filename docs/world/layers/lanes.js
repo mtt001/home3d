@@ -237,6 +237,25 @@ export function laneMirrors(net,segs){
   return out;
 }
 
+// Painted pedestrian strip: where the journey walks along a sidewalk-less lane (it keeps ~0.8 m inside the kerb), the lane gets a ~1 m
+// lighter asphalt band between an inner white line and the existing edge line, so walking at the edge looks intentional.
+// Returns the side (-1 | 1) the route uses for interval i, or 0 when the route does not run along this interval's edge.
+export const STRIP={width:1.2,reach:1.6};
+export function walkStripSide(lane,i,segs){
+  const A=lane.pts[i],B=lane.pts[i+1],mx=(A.x+B.x)/2,mz=(A.z+B.z)/2;
+  let best=null,bd=STRIP.reach;
+  for(const [a,b] of segs){
+    if(Math.abs(a[0]-mx)>12&&Math.abs(b[0]-mx)>12)continue;
+    const dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((mx-a[0])*dx+(mz-a[1])*dz)/l2)),
+      qx=a[0]+dx*t,qz=a[1]+dz*t,lat=(qx-mx)*A.nx+(qz-mz)*A.nz,along=(qx-mx)*A.tx+(qz-mz)*A.tz;
+    if(Math.abs(along)>1.2)continue;
+    const edge=lane.w/2-Math.abs(lat);
+    if(edge<0||edge>bd+STRIP.width)continue;
+    if(!best||edge<best.edge)best={edge,side:Math.sign(lat)||1};
+  }
+  return best&&best.edge<=STRIP.reach+.4?best.side:0;
+}
+
 // Potted plants against the lane edge for segment i, kept clear of the journey strip.
 export function lanePots(lane,i,types,segs){
   const A=lane.pts[i],B=lane.pts[i+1],w=lane.w,mx=(A.x+B.x)/2,mz=(A.z+B.z)/2,out=[];
@@ -361,6 +380,13 @@ export function laneTileContent(net,ground,tile,segs){
       // Red kerb paint beside main-road mouths, occasional yellow, otherwise white.
       const red=net.junctions.some(j=>j.lane===lane&&j.main&&Math.abs(s-(j.end?lane.total:0))<22);
       const yellow=!red&&rnd(lane.h,Math.floor(s/15),11)<.16;
+      const walk=walkStripSide(lane,i,segs);
+      if(walk){
+        // Lighter band from the inner white line to the edge line, plus the inner line itself.
+        const o0=walk*(w/2-.46),o1=walk*(w/2-.46-STRIP.width);
+        strip(Math.min(o0,o1),Math.max(o0,o1),.035,shade(COL.patchLight,jitter));
+        strip(o1-.05,o1+.05,.045,COL.white);
+      }
       for(const side of [-1,1]){
         strip(side*(w/2-.3),side*w/2,.03,shade(COL.gutter,jitter));
         const line=red?COL.red:yellow?COL.yellow:COL.white,o=side*(w/2-.46);
