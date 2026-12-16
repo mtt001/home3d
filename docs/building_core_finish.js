@@ -223,7 +223,7 @@ export const FINISH_GENERATORS=Object.freeze({
   // Terrazzo cladding, dado, baseboard and crown on every lobby wall, wrapping the lift reveal and unit doors.
   corridorWalls(ctx,f,y,ceil){
     const x=L.westX;
-    const doors=L.doors.map(([a,b])=>[a-L.surround,b+L.surround]);
+    const doors=f===3?[]:L.doors.map(([a,b])=>[a-L.surround,b+L.surround]);
     const holes=[...doors,...(f===3?[L.gap4C]:[])];
     for(const [s,e] of spans(L.northZ,L.southZ,f===3?[[L.gap4C[0]+L.surround,L.gap4C[1]-L.surround]]:[]))panels(ctx,'x',x,1,s,e,y,y+ceil);
     trims(ctx,'x',x,1,L.northZ,L.southZ,y,ceil,holes);
@@ -270,7 +270,7 @@ export const FINISH_GENERATORS=Object.freeze({
       };
       piece(z0-s,z0,y,y+h);piece(z1,z1+s,y,y+h);piece(z0-s,z1+s,y+h,y+h+s);
     };
-    L.doors.forEach(([z0,z1],i)=>{
+    (f===3?[]:L.doors).forEach(([z0,z1],i)=>{
       surround(z0,z1,205);
       ctx.solid.boxAt(x+.2,x+1.2,y,y+205,z0,z1,C.door);
       for(const zz of [z0+6,z1-7.5])ctx.solid.boxAt(x+1.2,x+1.5,y+4,y+200,zz,zz+1.2,C.pinstripe);
@@ -280,7 +280,7 @@ export const FINISH_GENERATORS=Object.freeze({
       ctx.solid.boxAt(x,x+.8,y+172,y+182,z1+s+3,z1+s+15,C.plate);               // blank green plate (no number)
       ctx.solid.boxAt(x,x+.8,y+104,y+115,z0-s-12,z0-s-5,C.switchPlate);         // light switch
     });
-    ctx.solid.boxAt(x,x+.8,y+70,y+170,L.doors[0][0]-s-22,L.doors[0][0]-s-8,C.couplet); // red spring strip, no text
+    if(f!==3)ctx.solid.boxAt(x,x+.8,y+70,y+170,L.doors[0][0]-s-22,L.doors[0][0]-s-8,C.couplet); // red spring strip, no text
     if(f===3){ // the 4C entrance stays an open gap: surround only
       const [g0,g1]=[L.gap4C[0]+s,L.gap4C[1]-s];
       surround(g0,g1,210);

@@ -30,6 +30,13 @@ test('no street or door number anywhere in the finish layer (only the floor nume
   for(const f of fills)assert.ok(!/['"`]\s*\d/.test(f),'literal digit text in '+f);
   assert.ok(!/\b36[02]\b/.test(src),'door/street number found in finish source');
 });
+test('4F west wall has no fake A/B doors, trim gaps, plates, or couplet',()=>{
+  const src=readFileSync(new URL('./building_core_finish.js',import.meta.url),'utf8');
+  assert.match(src,/const doors=f===3\?\[\]:L\.doors/);
+  assert.match(src,/\(f===3\?\[\]:L\.doors\)\.forEach/);
+  assert.match(src,/if\(f!==3\)ctx\.solid\.boxAt\(x,x\+\.8,y\+70/);
+  assert.match(readFileSync(new URL('./building_core.js',import.meta.url),'utf8'),/buildCoreDetail/,'standalone core uses shared detail builder');
+});
 t3('finish materials carry the photo colours and add few draw calls',()=>{
   const g=new T.Group(),core=buildBuildingCore(T,g,0,0,{stairwell:true});
   const m=core.userData.detail.materials,C=FINISH.colors;
