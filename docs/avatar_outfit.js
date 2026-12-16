@@ -13,9 +13,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   };
 
   // Keep the GLB's modeled clothing; only adjust its existing materials.
-  material('Shirt')?.color.set(0xd6e5eb);
+  material('Shirt')?.color.set(0xd9d1bf);
   const skin = material('Skin');
-  if (skin) { skin.color.set(0xdeb0a2); skin.roughness = 0.98; }
+  if (skin) { skin.color.set(0xe3b496); skin.roughness = 0.98; }
   material('Pants')?.color.set(0x74797c);
 
   const add = (parent, geometry, surface, name) => {
@@ -27,12 +27,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     parent.add(mesh);
     return mesh;
   };
-  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xd6e5eb, roughness: 0.88 });
+  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xd9d1bf, roughness: 0.88 });
   const trouserMaterial = new THREE.MeshStandardMaterial({ color: 0x74797c, roughness: 0.92 });
   const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x333638, roughness: 0.76 });
   const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
   const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x342921, roughness: 0.82, vertexColors: true });
-  const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xdeb0a2, roughness: 0.9 });
+  const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xe3b496, roughness: 0.9 });
   const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x30241e, roughness: 0.48 });
   const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xf4e5d7 });
   const browMaterial = new THREE.MeshStandardMaterial({ color: 0x403027, roughness: 0.9 });
@@ -141,18 +141,23 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       if (button) button.position.set(0, y, 0.035 + radiusAt(y) * 0.72 + 0.008);
     });
     // Folded collar points and a small breast pocket sit just above the shirt.
-    const patch = (points, name) => {
+    const patch = (points, name, color) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
       g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
       const mat = sleeveMaterial.clone(); mat.side = THREE.DoubleSide;
+      if (color !== undefined) mat.color.set(color);
       return add(torso, g, mat, name);
     };
     for (const sign of [-1, 1]) {
       patch([[sign*.025,.79,.22],[sign*.22,.76,.25],
         [sign*.16,.53,.365],[sign*.045,.65,.34]], 'collar');
     }
+    // Two flapped chest pockets, like the owner's hiking shirt.
     patch([[.18,.40,.365],[.36,.40,.285],[.34,.19,.29],[.19,.18,.35]], 'breast-pocket');
+    patch([[-.18,.40,.365],[-.19,.18,.35],[-.34,.19,.29],[-.36,.40,.285]], 'breast-pocket-left');
+    for (const sign of [-1, 1]) patch([[sign*.17,.43,.376],[sign*.37,.43,.294],[sign*.365,.37,.296],[sign*.175,.37,.374]],
+      'pocket-flap', 0xc4bba8);
 
   }
 
@@ -220,7 +225,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   // Recolor the real GLB skin surface from its skinning weights, so trousers
   // and shoes follow the animated legs without covering the feet with tubes.
   const trouserColor = new THREE.Color(0x74797c);
-  const shirtColor = new THREE.Color(0xd6e5eb);
+  const shirtColor = new THREE.Color(0xd9d1bf);
   const shoeColor = new THREE.Color(0x262727);
   const white = new THREE.Color(0xffffff);
   const skinColor = material('Skin')?.color.clone() ?? white;
@@ -366,7 +371,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   const head = bone(/^head$/i);
   if (head) {
     const originalEyes = material('Eyes'); if (originalEyes) originalEyes.visible = false;
-    const taper = (y) => 1 - .20 * Math.max(0, -y);
+    const taper = (y) => 1 - .13 * Math.max(0, -y);   // broad cheeks and jaw, as in the photos
     const faceGeometry = new THREE.SphereGeometry(1, 48, 36);
     const fp = faceGeometry.getAttribute('position');
     for (let i=0;i<fp.count;i++) fp.setX(i, fp.getX(i)*taper(fp.getY(i)));
@@ -407,7 +412,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       const part=Math.exp(-Math.pow((x-(.14+.12*z))/.022,2))*Math.max(0,(y-.34)/.37);
       y-=.018*part;
       const sheen=.91+.07*Math.cos(az*16+theta*7)-.15*part;
-      positions.push(x,y,z); colors.push(sheen,sheen,sheen);
+      // Short back and sides: the hair thins toward its edge, showing grey at the temples and nape.
+      const fade=Math.max(0,Math.min(1,(r/rows-.7)/.3))**1.5*(1-.6*Math.max(0,front));
+      positions.push(x,y,z); colors.push(sheen*(1+.85*fade),sheen*(1+.95*fade),sheen*(1+1.1*fade));
       if(r<rows) {
         const a=r*cols+c,b=r*cols+(c+1)%cols;
         indices.push(a,a+cols,b,b,a+cols,b+cols);

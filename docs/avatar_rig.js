@@ -93,6 +93,18 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.torso, Z, -0.012 * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, (0.03 + 0.09 * stairs) * walk + 0.012 * breath * idle);
     rotate(parts.torso, X, 0.016 * breath * idle - 0.008 * shift * idle);
+    // Standing weight shift: the hips settle over one leg and the other knee relaxes
+    // (thigh forward, shin back, foot kept flat), swapping sides every few seconds.
+    if (idle > 0.001) {
+      const settle = Math.sin(clock * TAU / 9.5 + 0.6);
+      rotate(parts.abdomen, Z, 0.022 * settle * idle);
+      for (const left of [true, false]) {
+        const relax = 0.11 * Math.max(0, left ? settle : -settle) * idle;
+        rotate(left ? parts.thighL : parts.thighR, X, -relax);
+        rotate(left ? parts.shinL : parts.shinR, X, 2 * relax);
+        rotate(left ? parts.footL : parts.footR, X, -relax);
+      }
+    }
     // Legs: climbing lifts the knee of the swinging leg; the foot rolls heel-to-toe.
     for (const left of [true, false]) {
       const p = left ? phase : phase + 0.5;
@@ -110,14 +122,15 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       root.updateMatrixWorld(true);
       inverseModel.copy(model.matrixWorld).invert();
       const swingGain = clampNumber(speed, 0.55, 1.35);
-      const amplitude = (0.5 * (1 - hold) + 0.12 * hold) * swingGain;
-      const rest = 0.04 + 0.16 * hold;
+      // A loose leash lets the held hands swing too, just less and a little ahead of the hip.
+      const amplitude = (0.5 * (1 - hold) + 0.2 * hold) * swingGain;
+      const rest = 0.04 + 0.09 * hold;
       for (const left of [true, false]) {
         const swing = left ? -legL : legL;
         const upper = left ? parts.armL : parts.armR, fore = left ? parts.foreL : parts.foreR, palm = left ? parts.palmL : parts.palmR;
         const target = rest + amplitude * swing;
         aimPitch(upper, fore, target, walk);
-        const flex = (0.22 + 0.3 * Math.max(0, swing) * (1 - hold)) * (1 - hold) + 0.55 * hold;
+        const flex = (0.22 + 0.3 * Math.max(0, swing) * (1 - hold)) * (1 - hold) + (0.36 + 0.12 * Math.max(0, swing)) * hold;
         aimPitch(fore, palm, target + flex, walk);
       }
     }
@@ -360,7 +373,9 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     if (mixer && activeAction === actions.walk) {
       const duration = activeAction.getClip().duration;
       if (Number.isFinite(walkDistance) && duration > 0) {
-        const cycleLength = 130 + 46 * gaitState.stairsW;
+        // 152 cm per cycle matches how far the Man_Walk planted foot sweeps back at 170 cm
+        // height, so the stance foot stays put on the ground at any playback speed.
+        const cycleLength = 152 + 46 * gaitState.stairsW;
         if (gaitState.lastWalk === null || Math.abs(walkDistance - gaitState.lastWalk) > 400) {
           gaitState.cycle = ((walkDistance / cycleLength) % 1 + 1) % 1;
           gaitState.speed = 1;
@@ -413,6 +428,11 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
       targetPitch = Math.min(0.62, downAngle) * proximity;
     }
     if(greet)targetPitch+=Math.max(0,Math.sin(time*7))*.22;
+    // Waiting (e.g. at a crossing): now and then glance up the road and back.
+    if (!walking && !crouched && !seated) {
+      const c = gaitState.clock;
+      targetYaw += 0.42 * Math.sin(c * 0.37) * Math.max(0, Math.sin(c * 0.13 + 1.1)) * (1 - gaitState.walkW);
+    }
     const gazeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
     const gazeAlpha = 1 - Math.exp(-gazeDt * 7);
     gazeYaw += (targetYaw - gazeYaw) * gazeAlpha;

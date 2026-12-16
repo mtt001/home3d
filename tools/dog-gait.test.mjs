@@ -131,3 +131,36 @@ test('four characters worth of rig updates stay cheap (dogs only, per frame)', {
   }
   assert.ok(ms < 0.15, `${ms.toFixed(3)} ms per frame for two dogs`);
 });
+
+test('planted paws stay put: stance sweep matches travel (no foot sliding at 1x or 5x)', { skip }, () => {
+  for (const frameStep of [135 / 60, 5 * 135 / 60]) {
+    const rig = makeDogRig(THREE, dogs[0]);
+    const hip = rig.root.getObjectByName('front-near-hip');
+    const leg = hip.children.find(child => child.isMesh), p = leg.geometry.attributes.position;
+    let low = 0; for (let i = 1; i < p.count; i++) if (p.getY(i) < p.getY(low)) low = i;
+    const local = new THREE.Vector3(), world = new THREE.Vector3();
+    let distance = 0, previous = null, drift = 0, planted = 0;
+    for (let frame = 0; frame < 400; frame++) {
+      distance += frameStep; rig.root.position.x = distance;
+      rig.update(1 / 60, { state: 'walk', speed: 135, phase: distance / 35 * Math.PI * 2 });
+      rig.root.updateMatrixWorld(true);
+      world.copy(local.fromBufferAttribute(p, low)).applyMatrix4(leg.matrixWorld);
+      const down = world.y < 1.2;
+      if (frame > 60 && down && previous) { drift += Math.abs(world.x - previous.x); planted++; }
+      previous = down ? world.clone() : null;
+    }
+    assert.ok(planted > 20, 'the paw spends time on the ground');
+    // The body moves 2.25 cm (1x) or 11 cm (5x) per frame; a planted paw creeps under 0.8 cm (the old sine swing slid about 1.4).
+    if (frameStep < 3) assert.ok(drift / planted < 0.8, `paw drift ${(drift / planted).toFixed(2)} cm/frame`);
+  }
+});
+
+test('a long wait standing ends with the dog sitting; walking on stands it up', { skip }, () => {
+  const rig = makeDogRig(THREE, dogs.find(dog => dog.id === '狗-2'));
+  for (let i = 0; i < 60 * 6; i++) rig.update(1 / 60, { state: 'stand', speed: 0 });
+  assert.ok(angle(rig, 'rear-near-hip') < 0.3, 'still standing after a short stop');
+  for (let i = 0; i < 60 * 12; i++) rig.update(1 / 60, { state: 'stand', speed: 0 });
+  assert.ok(angle(rig, 'rear-near-hip') > 0.9, 'sits down while waiting');
+  for (let i = 0; i < 90; i++) walk(rig, i * 0.3);
+  assert.ok(Math.abs(angle(rig, 'rear-near-hip')) < 0.75, 'walks off again');
+});

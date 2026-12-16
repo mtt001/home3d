@@ -216,6 +216,10 @@ export function makeDogRig(THREE, item = {}) {
   }
   ellipsoid(head,'open-mouth',detailMat,[length*.153,-h*.042,0],
     [length*.044,h*.025,w*.116],white,white,12,6);
+  // Rough-coated Jack Russells wear a small beard and whisker puffs on the muzzle.
+  ellipsoid(head,'rough-coat-beard',furMat,[length*.128,-h*.074,0],[length*.046,h*.032,w*.105],0xf1ebdf,white,10,6);
+  for(const side of [-1,1]) ellipsoid(head,`whisker-puff-${side}`,furMat,[length*.168,h*.006,side*w*.104],
+    [length*.036,h*.036,w*.055],isSara?0xf3eee4:white,white,8,6);
   ellipsoid(head,'lower-jaw',furMat,[length*.116,-h*.031,0],[length*.068,h*.039,w*.142],
     0xeee4d3,white,10,6);
   ellipsoid(head,'visible-pink-tongue',furMat,[length*.174,-h*(isSara?.068:.052),0],[length*.033,h*(isSara?.047:.025),w*.055],
@@ -283,6 +287,8 @@ export function makeDogRig(THREE, item = {}) {
   connector('sternum-harness-link',Math.PI,strapMat,.26);
   const [bx,by]=bodyPoint(sectionAt(baseRings,.10),0);
   ellipsoid(straps,'webbing-buckle',detailMat,[bx,by+.73,0],[1.5,.55,1.52],white,white,8,5);
+  // The leash clips onto the top of this buckle (read by worldDogTip in avatar_leashes.js).
+  straps.userData.leashClip=[bx,by+.73+.5,0];
 
   // Bake every static mesh of an articulated segment (hip, head, body, tail) into ONE
   // vertex-coloured mesh drawn with one shared material. Each source material's colour is
@@ -343,7 +349,8 @@ export function makeDogRig(THREE, item = {}) {
   bakeTree(root);
 
   let elapsed=0, gaitAcc=0, lastPoseGait=null, lookYaw=0, moveBlend=0, stairsBlend=0, climbRate=0, lastRootY=null;
-  let excite=.2, wagPhase=0, stillTime=0, lastLook=0, lastBob=0;
+  let excite=.2, wagPhase=0, stillTime=0, lastLook=0, lastBob=0, standTime=0;
+  const sitAfter=isSara?13:20;
   const seed=[...String(item.id||item.name||'dog')].reduce((n,c)=>n*31+c.charCodeAt(0)&0xffff,7)/65535;
   // Blend a compact set of joint targets so every brain state can transition
   // without adding meshes, materials, or per-frame allocations.
@@ -366,6 +373,8 @@ export function makeDogRig(THREE, item = {}) {
     floorOffsets[state]=legs.map((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=leg.front?target.front:target.rear;return -minLegY(leg.hip)+.25;});
   }
   legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;});setBodyPose(0,0);root.updateMatrixWorld(true);
+  // Hip-to-ground length of each standing leg, used to keep a planted paw on the spot.
+  const legLen=legs.map((_,i)=>Math.max(8,baseHip[i].y+floorOffsets.stand[i]-.25));
   let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*.69,front:0,rear:0};
   const footOffsets=legs.map(()=>0);
   // Ears: the folded-ear vertices live inside the merged head mesh, so they flop by
@@ -409,9 +418,24 @@ export function makeDogRig(THREE, item = {}) {
   // after its partner, so a stride has four distinct footfalls. On stairs the
   // legs switch to a bounding hop: forelegs together, then hind legs together.
   const TROT=[0,Math.PI,Math.PI+.32,.32], BOUND=[0,.28,Math.PI*.92,Math.PI*.92+.28];
+  // One gait cycle (2 pi of phase) covers STRIDE_CM of travel: the journey's gait feed and the
+  // speed fallback below both advance the phase by distance. A trotting leg spends half the
+  // cycle on the ground; during that half the paw sweeps back exactly as far as the body moves
+  // forward, so it never slides. In the other half it swings forward on a raised arc.
+  const STRIDE_CM=35, DUTY=.5;
+  const legCycle=(angle,out)=>{
+    const u=((angle/(Math.PI*2))%1+1)%1;
+    if(u<DUTY){out.x=1-2*u/DUTY;out.lift=0;}
+    else{const v=(u-DUTY)/(1-DUTY);out.x=-Math.cos(Math.PI*v);out.lift=Math.sin(Math.PI*v);}
+    return out;
+  };
+  const cycleOut={x:0,lift:0};
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
-    const state=['walk','rest','sit','down','stretch','eat','chase','idle','stand'].includes(pose.state)?pose.state:'stand';
+    const asked=['walk','rest','sit','down','stretch','eat','chase','idle','stand'].includes(pose.state)?pose.state:'stand';
+    // A long wait standing (e.g. at a crossing) ends with the dog sitting down; Sara settles first.
+    standTime=asked==='stand'&&!pose.standImmediate?standTime+dt:0;
+    const state=asked==='stand'&&standTime>sitAfter?'sit':asked;
     const speed=Number.isFinite(pose.speed)?Math.max(0,pose.speed):0;
     elapsed+=dt;
     if(Number.isFinite(pose.x)) root.position.x=pose.x;
@@ -435,7 +459,7 @@ export function makeDogRig(THREE, item = {}) {
     const gait=gaitAcc;
     moveBlend+=((moving?1:0)-moveBlend)*(dt>0?1-Math.exp(-dt*8):0);
     if(pose.standImmediate) moveBlend=stairsBlend=0;
-    const stride=clamp(speed/(state==='chase'?72:56),.38,1.2), swing=(state==='chase'?.62:.50)*stride;
+    const reach=STRIDE_CM*DUTY/2*(1+.25*stairsBlend);
     const stretchAmount=state==='stretch'?1:0;
     const posed=poseTargets[state==='rest'?'down':state]||poseTargets.stand;
     const targets={
@@ -451,12 +475,15 @@ export function makeDogRig(THREE, item = {}) {
     const floorState=state==='rest'?'down':state;
     const offsets=floorOffsets[floorState]||floorOffsets.stand;
     legs.forEach((leg,i)=>{
-      const offset=TROT[i]+(BOUND[i]-TROT[i])*stairsBlend, s=Math.sin(gait+offset);
+      // Phase pi/2 is the forward-most paw (touch-down), as with the old sine swing.
+      const offset=TROT[i]+(BOUND[i]-TROT[i])*stairsBlend, c=legCycle(gait+offset-Math.PI/2,cycleOut);
       const still=leg.front?poseBlend.front:poseBlend.rear;
-      leg.hip.rotation.z=still+(s*swing*(1+.25*stairsBlend)-still)*moveBlend;
-      // A leg shortens while it swings forward, so the paw clears the ground.
-      const lift=moveBlend*Math.max(0,Math.cos(gait+offset))*(.09+.12*stairsBlend);
-      leg.hip.scale.y=1-lift;
+      const theta=Math.asin(clamp(c.x*reach/legLen[i],-.9,.9));
+      leg.hip.rotation.z=still+(theta-still)*moveBlend;
+      // The planted leg stretches by 1/cos so the paw stays on the floor through the sweep;
+      // the swinging leg shortens so the paw clears the ground.
+      const lift=c.lift*(.16+.12*stairsBlend);
+      leg.hip.scale.y=1+((1-lift)/Math.cos(theta)-1)*moveBlend;
       footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
     });

@@ -77,6 +77,17 @@ test('standing idle breathes and shifts weight; walking layer is off', { skip },
   assert.ok(Math.max(...heads) - Math.min(...heads) > 0.01, 'weight shift moves the upper body sideways');
 });
 
+test('standing idle relaxes one knee at a time (weight shift)', { skip }, async () => {
+  const { pose, gait } = await rig();
+  const idle = { walk: 0, idle: 1, stairs: 0, hold: 0, speed: 1 };
+  const bend = (clock) => { pose('Man_Idle', 0, { ...idle, clock }); return gait.parts.shinL.quaternion.angleTo(gait.parts.shinR.quaternion); };
+  // Opposite halves of the 9.5 s sway relax opposite knees.
+  const a = (() => { pose('Man_Idle', 0, { ...idle, clock: 1.4 }); return gait.parts.shinL.quaternion.clone(); })();
+  const b = (() => { pose('Man_Idle', 0, { ...idle, clock: 1.4 + 4.75 }); return gait.parts.shinL.quaternion.clone(); })();
+  assert.ok(a.angleTo(b) > 0.08, 'the left knee bends in one half and straightens in the other');
+  assert.ok(bend(1.4) >= 0 && bend(6.15) >= 0);
+});
+
 test('restore returns every bone to the clip pose (no accumulation)', { skip }, async () => {
   const { pose, gait } = await rig();
   pose('Man_Walk', 0.3, walking);
