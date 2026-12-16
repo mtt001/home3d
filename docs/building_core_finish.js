@@ -19,7 +19,7 @@ export const FINISH=Object.freeze({
     shaft:Object.freeze({z0:257,z1:427}),ceil:286,ceilTop:300,
     gap4C:Object.freeze([547.6,656]),           // 4C entrance (model.json entry4C 562.6..641) plus a 15 cm surround
     doors:Object.freeze([[275,365],[405,495]]), // two neighbouring unit doors on the west wall (leaf z0,z1)
-    surround:15,numeralZ:530}),
+    surround:15,numeralZ:580}),
   trim:Object.freeze({dadoY:[95,109],dadoThick:1.2,base:10,baseThick:1.5,crown:8,crownThick:2.5}),
   panel:Object.freeze([60,90]),tileDiag:60,ceilingPanel:Object.freeze([60,120]),
   reveal:Object.freeze({depth:15,jamb:7,head:12,z0:290,z1:394}),
@@ -134,7 +134,7 @@ export function createFinishMaterials(T,brushed=null){
   return {
     wallTerrazzo:lam(C.wall,terrazzoWallTexture(T)),
     darkTerrazzo:lam(C.dark,terrazzoDarkTexture(T),{emissive:0x14100d}),
-    ceilingTile:lam(C.ceiling,ceilingPanelTexture(T),{emissive:0x77746d}),
+    ceilingTile:(()=>{const m=new T.MeshBasicMaterial({color:C.ceiling}),t=ceilingPanelTexture(T);if(t)m.map=t;return m;})(), // unlit: neutral white under any scene light (a lit ceiling picks up the cyan ground colour)
     floorTile:lam(C.floorTile,floorDiagonalTexture(T),{emissive:0x24211d}),
     decals:new T.MeshLambertMaterial({color:0xffffff,emissive:0x302c28,transparent:true,alphaTest:.4,...(decalMap?{map:decalMap}:{})}),
     panelSteel
@@ -244,9 +244,9 @@ export const FINISH_GENERATORS=Object.freeze({
     }
     ctx.solid.boxAt(x,x+.8,y+104,y+115,500+s+3,500+s+10,C.switchPlate);
   },
-  // Big blue floor numeral on the west wall between the unit doors and the 4C entrance.
+  // Big blue floor numeral (~30 cm) on the long east wall facing the unit doors, centred, 1.9 m up.
   floorNumeral(ctx,f,y){
-    ctx.decal.quad(decalRect('numeral',f),L.westX+.6,y+215,L.numeralZ,30,30,'+x');
+    ctx.decal.quad(decalRect('numeral',f),L.eastX-.6,y+190,L.numeralZ,52,52,'-x'); // glyph fills ~59% of the cell: 52 cm cell = ~30 cm numeral
   },
   // Terrazzo reveal around the lift door: the doors sit 15 cm behind the wall face.
   liftSurround(ctx,y){

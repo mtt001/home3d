@@ -45,6 +45,7 @@ class Merge{
   }
   push(geo,color,rect){
     const {T}=this,base=this.pos.length/3,p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv;
+    if(color===undefined||color===null)throw new Error('Merge.push: undefined colour');
     this.n3.getNormalMatrix(this.m);this.c.set(color);
     for(let i=0;i<p.count;i++){
       this.v2.fromBufferAttribute(p,i).applyMatrix4(this.m);this.pos.push(this.v2.x,this.v2.y,this.v2.z);
@@ -219,8 +220,8 @@ export const DETAIL_GENERATORS=Object.freeze({
   // White dome wall lamp.
   stairLamp(ctx,x,y,z,face){
     const l=DETAIL.stair.lamp,yc=y+l.h/2,R=8;
-    if(face==='-x')ctx.glow.dome(x,yc,z,6,R,R,C.domeLamp);
-    else ctx.glow.dome(x,yc,z,R,R,6,C.domeLamp);
+    if(face==='-x')ctx.glow.dome(x,yc,z,6,R,R,FINISH.colors.domeLamp);
+    else ctx.glow.dome(x,yc,z,R,R,6,FINISH.colors.domeLamp);
   },
   // Fire door frame at the stair door plus a green exit sign on both faces.
   stairDoor(ctx,y){
