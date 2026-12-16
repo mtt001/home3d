@@ -23,3 +23,11 @@ export function routeFromQuery(params){
   const route=params.get('route');
   return ['1','2','3'].includes(route)?String(Number(route)-1):null;
 }
+// The 操作說明 sheet opens by itself only on the first walk on this device.
+const HELP_KEY='home3d.journey.help.v1';
+export function journeyHelpSeen(storage=globalThis.localStorage){
+  try{return storage?.getItem(HELP_KEY)==='1';}catch{return true;}
+}
+export function markJourneyHelpSeen(storage=globalThis.localStorage){
+  try{storage?.setItem(HELP_KEY,'1');}catch{}
+}

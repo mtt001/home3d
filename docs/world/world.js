@@ -141,9 +141,11 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
   loading.setAttribute('role','status');
   loading.style.cssText='position:absolute;right:10px;bottom:10px;z-index:6;background:#17232dcc;color:white;padding:5px 9px;border-radius:6px;pointer-events:none';
   loading.hidden=true;document.getElementById('stage').append(loading);
-  function loadingProgress(fraction){
-    const text='大環境載入中 '+Math.floor(Math.max(0,Math.min(1,fraction))*100)+'%';
-    if(loading.textContent!==text)loading.textContent=text;
+  // Light progress pill (styled in ui_polish.css): a moving bar while the code and base data load, then a filling bar.
+  function loadingProgress(fraction,preparing=false){
+    const pct=Math.floor(Math.max(0,Math.min(1,fraction))*100),text=preparing?'大環境準備中…':'大環境載入中 '+pct+'%';
+    if(loading.textContent===text)return;
+    loading.textContent=text;loading.dataset.phase=preparing?'prepare':'load';loading.style.setProperty('--p',pct+'%');
   }
   async function prepare(){
     const [{loadStreamWorld},{terrainLayer,createTerrainContext},{roadsLayer}]=await Promise.all([
@@ -228,12 +230,12 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       return;
     }
     if(!saved)saved={max:controls.maxDistance,far:camera.far};
-    loadingProgress(0);loading.hidden=false;
+    loadingProgress(0,true);loading.hidden=false;
     try{
       if(!pending)pending=retryAsync(prepare).catch(error=>{pending=null;throw error;});
       await pending;
       if(!enabled)return;
-      world.setEnabled(true);warming=true;
+      world.setEnabled(true);warming=true;loadingProgress(world.progress??0);
       onEnabledChange(true);
       if(overlay)overlay.hidden=false;
       last=0;frames=0;tick.sample=0;cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);
