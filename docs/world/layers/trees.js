@@ -132,23 +132,37 @@ function acquireTrees(context){
       far:paintedGeometry(T,[
         [new T.CylinderGeometry(.18,.3,5,5).translate(0,2,0),0x77593d],
         [new T.IcosahedronGeometry(3,0).scale(1,1.1,1).translate(0,5.8,0),0x638747]
-      ]),material:new T.MeshLambertMaterial({vertexColors:true}),refs:0};
+      ]),canopy:canopyGeometry(T),material:new T.MeshLambertMaterial({vertexColors:true}),refs:0};
     resources.set(context,r);
   }
   r.refs++;return r;
 }
 function releaseTrees(context,r){
   if(--r.refs)return;
-  for(const g of [...r.forms,r.far])g.dispose();
+  for(const g of [...r.forms,r.far,r.canopy])g.dispose();
   r.material.dispose();resources.delete(context);
 }
 function makeTrees(context,tile,points){
   const T=context.THREE,r=acquireTrees(context);
   const [l,t,right,bottom]=tile.bounds,cx=(l+right)/2,cz=(t+bottom)/2;
+  const valid=points.map(p=>treePlacement(context.data,p)).filter(Boolean);
+  const crowns=forestCanopy(context.data,tile.bounds);
+  if(!valid.length&&!crowns.length){releaseTrees(context,r);return null;}
+  const group=new T.Group();group.userData.treeResources=r;
+  if(crowns.length){
+    // One instanced draw per tile fills the hill forest between mapped trees.
+    const mesh=new T.InstancedMesh(r.canopy,r.material,crowns.length),m=new T.Matrix4(),q=new T.Quaternion(),
+      v=new T.Vector3(),scale=new T.Vector3(),col=new T.Color(),up=new T.Vector3(0,1,0);
+    crowns.forEach((o,i)=>{
+      v.set(o.x-cx,context.ground(o.x,o.z)+o.lift,o.z-cz);
+      m.compose(v,q.setFromAxisAngle(up,o.a),scale.set(o.sx,o.sy,o.sx*o.sz));
+      mesh.setMatrixAt(i,m);mesh.setColorAt(i,col.setHex(o.c).multiplyScalar(o.v));
+    });
+    mesh.position.set(cx,0,cz);mesh.computeBoundingSphere();mesh.name='Forest canopy';group.add(mesh);
+  }
+  if(!valid.length)return group;
   const lod=new T.LOD();lod.position.set(cx,0,cz);
   const near=new T.Group(),far=new T.Group();
-  const valid=points.map(p=>treePlacement(context.data,p)).filter(Boolean);
-  if(!valid.length){releaseTrees(context,r);return null;}
   function instances(geometry,items,farLOD=false){
     if(!items.length)return null;
     const mesh=new T.InstancedMesh(geometry,r.material,items.length);
@@ -157,7 +171,9 @@ function makeTrees(context,tile,points){
       const m=new T.Matrix4().makeRotationY(seed*Math.PI*2)
         .scale(new T.Vector3(scaleXZ,farLOD?scaleY*treeDimensions[form].height/FAR_HEIGHT:scaleY,scaleXZ)).setPosition(x-cx,context.ground(x,z),z-cz);
       mesh.setMatrixAt(i,m);
-      mesh.setColorAt(i,new T.Color().setScalar(.78+randomAt(x,z,9)*.28));
+      // Brightness and a slight hue drift per tree, so no two crowns repeat.
+      const v=.78+randomAt(x,z,9)*.28;
+      mesh.setColorAt(i,new T.Color(v*(.93+randomAt(x,z,31)*.13),v*(.95+randomAt(x,z,32)*.09),v*(.86+randomAt(x,z,33)*.2)));
     });
     mesh.computeBoundingSphere();return mesh;
   }
@@ -167,7 +183,79 @@ function makeTrees(context,tile,points){
   function sync(){for(const {object} of lod.levels)object.traverse(m=>{if(m.isMesh)m.visible=object.visible;});}
   const update=lod.update;
   lod.update=function(camera){update.call(this,camera);sync();};
-  far.visible=false;sync();lod.userData.treeResources=r;return lod;
+  far.visible=false;sync();group.add(lod);return group;
+}
+
+// Hill forest canopy. 推估: 白鷺鷥山 and the ridges behind are closed
+// broadleaf forest, so crowns fill wooded DEM cells between mapped trees.
+// Paths, buildings, water and the home site stay clear by a full crown.
+const CANOPY_COLORS=[[0x2f5a2c,3],[0x3b6a30,4],[0x4b7a36,4],[0x5d8a3c,3],[0x6f9440,2],
+  [0x36604a,2],[0x7f9c46,1.4],[0x8c8a3e,.6],[0x9a6236,.3]];
+const CANOPY_TOTAL=CANOPY_COLORS.reduce((s,[,w])=>s+w,0);
+function canopyGeometry(T){
+  // 28 triangles: a main crown and one side lobe; instance scale varies the shape.
+  const parts=[new T.IcosahedronGeometry(1,0),new T.OctahedronGeometry(.68).translate(.45,.42,.2)];
+  const pos=[],rgb=[];
+  for(const g of parts){
+    const n=g.toNonIndexed(),a=n.attributes.position;
+    for(let i=0;i<a.count;i++){
+      const y=a.getY(i),shade=.68+.37*Math.max(0,Math.min(1,(y+1)/2.1));
+      pos.push(a.getX(i),y,a.getZ(i));rgb.push(shade,shade,shade);
+    }
+    n.dispose();g.dispose();
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.computeVertexNormals();
+  return g;
+}
+const forestIndexes=new WeakMap();
+function forestIndex(data){
+  let index=forestIndexes.get(data);
+  if(index)return index;
+  const cells=new Map(),size=32;
+  const box=(pts,pad)=>pts.reduce(([l,t,r,b],[x,z])=>[Math.min(l,x-pad),Math.min(t,z-pad),Math.max(r,x+pad),Math.max(b,z+pad)],
+    [Infinity,Infinity,-Infinity,-Infinity]);
+  const put=(o,b)=>{
+    for(let x=Math.floor(b[0]/size);x<=Math.floor(b[2]/size);x++)
+      for(let z=Math.floor(b[1]/size);z<=Math.floor(b[3]/size);z++){
+        const key=x+','+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(o);
+      }
+  };
+  const PAD=9;
+  for(const [list,r] of [[data.roads??[],o=>o.w/2+1],[data.routes??[],()=>2.6],[data.sidewalks??[],o=>o.w/2+1]])
+    for(const line of list)for(let i=1;i<line.p.length;i++){
+      const o={a:line.p[i-1],b:line.p[i],r:r(line)};put(o,box([o.a,o.b],o.r+PAD));
+    }
+  for(const [list,r] of [[data.buildings??[],2.5],[data.water??[],1.5]])
+    for(const poly of list){const o={p:poly.p,r};put(o,box(poly.p,r+PAD));}
+  const woods=(data.green??[]).filter(g=>g.k==='wood').map(g=>({p:g.p,box:box(g.p,0)}));
+  index={cells,size,woods,site:protectedSiteBounds(data)};
+  forestIndexes.set(data,index);return index;
+}
+export function forestCanopy(data,bounds,spacing=9.5){
+  if(!data.grid)return [];
+  const index=forestIndex(data),out=[],[l,t,r,b]=bounds;
+  for(let gx=Math.ceil(l/spacing);gx*spacing<r;gx++)for(let gz=Math.ceil(t/spacing);gz*spacing<b;gz++){
+    const x=gx*spacing+(randomAt(gx,gz,71)-.5)*spacing*.8,z=gz*spacing+(randomAt(gx,gz,72)-.5)*spacing*.8;
+    if(x<l||x>=r||z<t||z>=b)continue;
+    const h=gridHeight(data.grid,x,z);
+    const wood=index.woods.some(w=>x>=w.box[0]&&x<=w.box[2]&&z>=w.box[1]&&z<=w.box[3]&&inPolygon([x,z],w.p));
+    const g=data.grid,slope=Math.hypot(gridHeight(g,x+4,z)-gridHeight(g,x-4,z),gridHeight(g,x,z+4)-gridHeight(g,x,z-4))/8;
+    if(!wood&&h<38+randomAt(x,z,73)*8&&slope<.24+randomAt(x,z,81)*.08)continue;
+    const sx=3.4+randomAt(x,z,74)*2.8,sy=2.3+randomAt(x,z,75)*1.8;
+    const site=index.site;
+    if(site&&x>site[0]-sx-25&&x<site[2]+sx+25&&z>site[1]-sx-25&&z<site[3]+sx+25)continue;
+    const local=index.cells.get(Math.floor(x/index.size)+','+Math.floor(z/index.size))??[];
+    const p=[x,z],reach=sx*1.15+1;
+    if(local.some(o=>o.a?segmentDistance(p,o.a,o.b)<o.r+reach:
+      (inPolygon(p,o.p)||polygonDistance(p,o.p)<o.r+reach)))continue;
+    let pick=randomAt(x,z,76)*CANOPY_TOTAL,c=CANOPY_COLORS[0][0];
+    for(const [hex,w] of CANOPY_COLORS){if((pick-=w)<=0){c=hex;break;}}
+    out.push({x,z,sx,sy,sz:.8+randomAt(x,z,77)*.4,lift:sy+1.6+randomAt(x,z,78)*2.2,
+      a:randomAt(x,z,79)*Math.PI*2,c,v:.88+randomAt(x,z,80)*.22});
+  }
+  return out;
 }
 export function roadsideTrees(data){
   const home=protectedSiteBounds(data);
@@ -213,9 +301,9 @@ export function treesLayer(){
       return streamedTile(context,tile,data=>{
         const safe=local.filter(p=>!data.trees.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<8));
         return makeTrees(context,tile,[...data.trees,...safe]);
-      },lod=>{
-        lod.traverse(m=>{if(m.isInstancedMesh)m.dispose();});
-        releaseTrees(context,lod.userData.treeResources);
+      },group=>{
+        group.traverse(m=>{if(m.isInstancedMesh)m.dispose();});
+        releaseTrees(context,group.userData.treeResources);
       });
     },dispose:disposeStreamedTile};
 }

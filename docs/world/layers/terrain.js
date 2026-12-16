@@ -29,10 +29,17 @@ export function terrainColor(x,z,h,g){
   const slope=Math.hypot(sample(ix+1,iz)-sample(ix-1,iz),sample(ix,iz+1)-sample(ix,iz-1))/(2*g.step);
   const clamp=v=>Math.max(0,Math.min(1,v));
   const field=Math.sin(x*.038+Math.sin(z*.027))*Math.cos(z*.041-x*.012);
-  const forest=clamp((h-35)/85+field*.35);
-  const soil=clamp((slope-.23)*2.3);
+  // Steep hillsides around 大湖 are wooded too, not only the high ground.
+  const forest=clamp(Math.max((h-35)/85+field*.35,(slope-.2)*3));
+  // Forest holds steep slopes; bare soil shows mainly on open ground.
+  const soil=clamp((slope-.23)*2.3)*(1-.8*forest);
   const grass=[.25+field*.035,.34+field*.045,.13+field*.018];
-  const woods=[.105,.205,.09], earth=[.35,.25,.15];
+  // Broadleaf hill forest seen from below: mottled dark, olive and
+  // yellow-green canopy patches rather than one flat green.
+  const patch=Math.sin(x*.11+Math.sin(z*.083)*1.7)*Math.sin(z*.097-x*.041);
+  const fine=Math.sin(x*.37+z*.29)*Math.sin(z*.41-x*.23);
+  const t=clamp(.5+patch*.6+fine*.25);
+  const woods=[.085+.075*t+.02*fine,.17+.09*t,.075+.03*t-.02*Math.max(0,fine)], earth=[.35,.25,.15];
   return grass.map((v,k)=>(v*(1-forest)+woods[k]*forest)*(1-soil)+earth[k]*soil);
 }
 
