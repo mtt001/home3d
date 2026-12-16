@@ -62,7 +62,7 @@ function boot() {
   const root = document.createElement('aside');
   root.className = 'quick-start'; root.hidden = true;
   root.setAttribute('aria-label', '新手引導');
-  root.innerHTML = '<div class="quick-start__top"><span class="quick-start__eyebrow">HOME3D 入門</span><button class="quick-start__skip" type="button">關閉</button></div><div class="quick-start__progress" aria-label="引導進度"><span></span></div><div class="quick-start__art"></div><h2></h2><p></p><div class="quick-start__actions"><button class="quick-start__back" type="button">上一步</button><button class="quick-start__next" type="button"></button></div>';
+  root.innerHTML = '<div class="quick-start__top"><span class="quick-start__eyebrow">3D 住家 入門</span><button class="quick-start__skip" type="button">關閉</button></div><div class="quick-start__progress" aria-label="引導進度"><span></span></div><div class="quick-start__art"></div><h2></h2><p></p><div class="quick-start__actions"><button class="quick-start__back" type="button">上一步</button><button class="quick-start__next" type="button"></button></div>';
   stage.append(root);
   reopen.setAttribute('aria-label', '重看新手引導');
   if (status) reopen.setAttribute('aria-describedby', status.id);
