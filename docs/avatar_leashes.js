@@ -165,6 +165,9 @@ export function createAvatarLeashes({ THREE, scene, bones, avatarRoot }) {
 export function worldDogTip(THREE, root, item = {}) {
   const harness = root?.getObjectByName('close-fitting-harness');
   if (!harness) return null;
+  // Rigs from dog_rig.js publish the buckle they wear, so the rope ends on it with no gap.
+  const clip = harness.userData?.leashClip;
+  if (clip) return harness.localToWorld(new THREE.Vector3(clip[0], clip[1], clip[2]));
   return harness.localToWorld(new THREE.Vector3((Number(item.d)||58)*.082,(Number(item.h)||42)*.85+.55,0));
 }
 
@@ -185,7 +188,7 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
       if(amount<=0){mesh.visible=false;return;}
       const start=hands[assignment[i]],end=tips[i];
       // A dog that sniffs or lags pulls the rope tight; otherwise it hangs in a soft curve.
-      sags[i]+=((taut[i]?0:leashSag(start.distanceTo(end),105*scale,36*scale))-sags[i])*.3;
+      sags[i]+=((taut[i]?0:leashSag(start.distanceTo(end),100*scale,26*scale))-sags[i])*.3;
       const centers=fillLeashCenters(centerSets[i],start,end,sags[i],amount);
       updateTubeGeometry(mesh.geometry,centers,.74*scale);mesh.visible=true;
     });

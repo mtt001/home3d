@@ -196,10 +196,10 @@ test('real THREE attaches skinned clothing and a sculpted head', { skip:!process
   assert.equal(part('round-sneaker-l').bone,'FootL');
   assert.equal(part('oval-face').bone,'Head');
   assert.equal(part('smooth-hand-l').bone,'PalmL');
-  assert.equal(part('smooth-shirt-torso').color,0xd6e5eb);
+  assert.equal(part('smooth-shirt-torso').color,0xd9d1bf);
   assert.equal(part('round-trouser-pelvis').color,0x74797c);
   assert.equal(part('round-sneaker-l').color,0x333638);
-  assert.equal(part('oval-face').color,0xdeb0a2);
+  assert.equal(part('oval-face').color,0xe3b496);
   assert.ok(part('eye-glint').unlit, 'eye glints stay unlit');
   assert.ok(part('collar').doubleSided && part('swept-lock-0').doubleSided);
   assert.equal(baked.userData.parts.filter(entry => entry.name === 'outfit-almond-eye').length, 2);
@@ -315,4 +315,21 @@ test('three characters stay inside the draw-call budget (was about 82 calls, now
   assert.ok(dogs.every(n => n <= 7), `each dog is at most 7 calls (4 legs, head, body, tail): ${dogs}`);
   assert.equal(leashes, 2);
   assert.ok(total <= 25, `characters cost ${total} draw calls, budget is 25`);
+});
+
+test('leash ends on the harness buckle of the real dog rig', { skip:!process.env.THREE_MODULE && !process.env.HOME3D_THREE_MODULE }, async () => {
+  const THREE = await import(pathToFileURL(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE).href);
+  const { makeDogRig } = await import('./dog_rig.js');
+  const { worldDogTip } = await import('./avatar_leashes.js');
+  for (const id of ['狗-1','狗-2']) {
+    const rig = makeDogRig(THREE, { id });
+    rig.root.position.set(120, 0, -40); rig.root.rotation.y = 0.7; rig.update(1/60, { state:'walk', speed:120, phase:1 });
+    rig.root.updateMatrixWorld(true);
+    const tip = worldDogTip(THREE, rig.root);
+    const body = rig.root.getObjectByName('body'), merged = body.children.find(c => c.userData.mergedRanges?.['webbing-buckle']);
+    const [a, b] = merged.userData.mergedRanges['webbing-buckle'], p = merged.geometry.attributes.position, v = new THREE.Vector3();
+    let top = -Infinity, centre = new THREE.Vector3();
+    for (let i = a; i < b; i++) { v.fromBufferAttribute(p, i).applyMatrix4(merged.matrixWorld); if (v.y > top) { top = v.y; centre.copy(v); } }
+    assert.ok(tip.distanceTo(centre) < 0.6, `${id}: rope end sits on the buckle (${tip.distanceTo(centre).toFixed(2)} cm)`);
+  }
 });
