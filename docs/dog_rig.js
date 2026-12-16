@@ -20,6 +20,10 @@ export function makeDogRig(THREE, item = {}) {
   const strapMat = new THREE.MeshStandardMaterial({ color: harnessColor, roughness: 0.83 });
   const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.72 });
   const detailMat = new THREE.MeshStandardMaterial({ color: 0x201b18, roughness: 0.44 });
+  // Eyes and nose a touch wet-looking (owner likes the dogs cute): lower roughness, baked per vertex like the rest.
+  const eyeGlossMat = new THREE.MeshStandardMaterial({ color: 0x15110f, roughness: 0.16 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0x1d1816, roughness: 0.3 });
+  const shineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(t, 0, 1));
   const smooth=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
@@ -197,14 +201,18 @@ export function makeDogRig(THREE, item = {}) {
     const eye=new THREE.Vector3(length*.085,h*.126,side*w*.158);
     const facing=new THREE.Vector3(.86,.16,side*.49).normalize();
     const orient=mesh=>mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),facing);
-    orient(ellipsoid(head,`eye-rim-${side}`,furMat,eye.toArray(),[w*.063,w*.050,w*.028],
+    // Slightly bigger eyes than the first rig (cuter), with a main and a small second catch-light.
+    orient(ellipsoid(head,`eye-rim-${side}`,furMat,eye.toArray(),[w*.073,w*.059,w*.030],
       isSara?0x523121:0x82654e,isSara?0x523121:0x82654e,10,6));
-    orient(ellipsoid(head,`glossy-eye-${side}`,detailMat,eye.clone().addScaledVector(facing,w*.012).toArray(),
-      [w*.050,w*(isSara?.039:.044),w*.034],white,white,16,10));
-    orient(ellipsoid(head,`eye-glint-${side}`,furMat,eye.clone().addScaledVector(facing,w*.044)
-      .add(new THREE.Vector3(0,w*.016,-w*.009)).toArray(),[w*.011,w*.011,w*.007],0xf3ebe0,0xf3ebe0));
+    orient(ellipsoid(head,`glossy-eye-${side}`,eyeGlossMat,eye.clone().addScaledVector(facing,w*.013).toArray(),
+      [w*.060,w*(isSara?.048:.053),w*.038],white,white,16,10));
+    orient(ellipsoid(head,`eye-glint-${side}`,shineMat,eye.clone().addScaledVector(facing,w*.049)
+      .add(new THREE.Vector3(0,w*.020,-w*.010)).toArray(),[w*.015,w*.015,w*.007],0xffffff,0xffffff,8,6));
+    orient(ellipsoid(head,`eye-glint-small-${side}`,shineMat,eye.clone().addScaledVector(facing,w*.047)
+      .add(new THREE.Vector3(0,-w*.016,w*.008)).toArray(),[w*.007,w*.007,w*.004],0xf3ebe0,0xf3ebe0));
   }
-  ellipsoid(head,'leather-nose',detailMat,[length*.205,h*.032,0],[w*.060,h*.039,w*.086],white,white,12,8);
+  ellipsoid(head,'leather-nose',noseMat,[length*.205,h*.032,0],[w*.060,h*.039,w*.086],white,white,12,8);
+  ellipsoid(head,'nose-shine',shineMat,[length*.205+w*.014,h*.032+h*.034,-w*.022],[w*.024,h*.009,w*.022],0xd9d2cc,0xd9d2cc,8,4);
   for(const side of [-1,1]) {
     ellipsoid(head,`nostril-${side}`,furMat,[length*.225,h*.039,side*w*.047],
       [w*.014,w*.013,w*.027],0x15110f,0x201a17,8,4);

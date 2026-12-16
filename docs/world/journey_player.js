@@ -1,7 +1,7 @@
 import {fetchJson} from './fetch_retry.js';
 import {dogAttention,nearbyDogWalker} from './journey_behavior.js';
 import {installJourneyTouch} from './journey_touch.js';
-import {createJourneyZoom} from './journey_zoom.js';
+import {createJourneyZoom,keepZoomInFlat} from './journey_zoom.js';
 import {createJourney} from './journey.js';
 import {CORE,CORE_WAYPOINTS} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
@@ -588,7 +588,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       view=frameEntryParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value!=='first')view=touch.apply(view,performance.now());
-    zoom.setMode(mode.value);view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');
+    // A saved zoom-out scales the indoor stage camera up to 2x: it stops at the flat's walls (the first walk's help sheet
+    // showed the façade from outside).
+    zoom.setMode(mode.value);{const unzoomed=view;view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');if(viewMode==='indoor'&&y===0)view=keepZoomInFlat(view,unzoomed);}
     // Outdoors keep the camera above the terrain, the terrain off the owner and the lens off poles and trunks.
     if(s.type==='outdoor-route'&&mode.value!=='first'&&outdoorGuard){
       view=outdoorGuard.apply(view,{dt:Math.min(dt,.1),snap:seekView||guardSegment!==s.segment});guardSegment=s.segment;

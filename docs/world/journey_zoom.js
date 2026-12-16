@@ -50,3 +50,16 @@ export function createJourneyZoom({storage=globalThis.localStorage}={}){
   };
   return api;
 }
+
+// The 4F flat's inside (cm, scene coordinates; the windows above the 90 cm north parapet are not solids). A zoomed-out
+// stage camera that starts inside the flat stops short of its walls (at most back to the unzoomed camera) instead of
+// standing outside the façade.
+export const FLAT_INSIDE={x:[-60,955],z:[10,695]},FLAT_ZOOM_ROOM={x:[-40,910],z:[24,675]};
+const inBox=(c,b)=>c[0]>=b.x[0]&&c[0]<=b.x[1]&&c[2]>=b.z[0]&&c[2]<=b.z[1];
+export function keepZoomInFlat(zoomed,base){
+  const c0=base.camera,c1=zoomed.camera;
+  if(!inBox(c0,FLAT_INSIDE)||inBox(c1,FLAT_ZOOM_ROOM))return zoomed;
+  let lo=0,hi=1;
+  for(let i=0;i<12;i++){const m=(lo+hi)/2;if(inBox(c0.map((v,k)=>v+(c1[k]-v)*m),FLAT_ZOOM_ROOM))lo=m;else hi=m;}
+  return {target:zoomed.target,camera:c0.map((v,k)=>v+(c1[k]-v)*lo)};
+}

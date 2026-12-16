@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createJourneyZoom,clampZoom,ZOOM_LIMITS,ZOOM_DEFAULTS} from './journey_zoom.js';
+import {createJourneyZoom,clampZoom,ZOOM_LIMITS,ZOOM_DEFAULTS,keepZoomInFlat,FLAT_ZOOM_ROOM} from './journey_zoom.js';
 import {createJourneyGestures,installJourneyTouch} from './journey_touch.js';
 const mem=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};};
 test('zoom distance is clamped per mode',()=>{
@@ -41,4 +41,20 @@ test('wheel zooms the active canvas and is ignored when inactive',()=>{
  const ev={deltaY:100,preventDefault(){},stopImmediatePropagation(){}};
  l.wheel(ev);assert.equal(z.target('follow'),ZOOM_DEFAULTS.follow);
  active=true;l.wheel(ev);assert.ok(z.target('follow')>ZOOM_DEFAULTS.follow);
+});
+
+test('a saved zoom-out never puts the 客廳出發 camera outside the 4F façade (first-walk help sheet)',()=>{
+ const z=createJourneyZoom({storage:mem()});z.by(3);z.by(3);
+ for(let i=0;i<200;i++)z.apply({target:[0,0,0],camera:[0,0,1]},'follow',1/60,false);
+ const base={target:[740,75,350],camera:[784,210,23]};
+ const zoomed=z.apply(base,'follow',1/60,false);
+ assert.ok(zoomed.camera[2]<0,'the 2x zoom alone stands north of the façade');
+ const kept=keepZoomInFlat(zoomed,base);
+ assert.ok(kept.camera[2]>=Math.min(FLAT_ZOOM_ROOM.z[0],base.camera[2])-.5&&kept.camera[2]<=base.camera[2]+.5,'stops inside the flat, at most at the unzoomed camera');
+ assert.deepEqual(kept.target,base.target);
+ // Inside the room the zoom is kept; a stage camera outside the flat (the landing, the lift) is never touched.
+ const near={target:[400,75,400],camera:[420,200,200]};
+ assert.deepEqual(keepZoomInFlat({target:near.target,camera:[440,325,0+60]},near).camera,[440,325,60]);
+ const landing={target:[1000,75,500],camera:[1110,235,700]},far={target:landing.target,camera:[1220,395,900]};
+ assert.equal(keepZoomInFlat(far,landing),far);
 });

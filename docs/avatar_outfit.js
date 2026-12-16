@@ -52,10 +52,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
   const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x342921, roughness: 0.82, vertexColors: true });
   const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xe3b496, roughness: 0.9 });
-  const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x30241e, roughness: 0.48 });
-  const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xf4e5d7 });
-  const browMaterial = new THREE.MeshStandardMaterial({ color: 0x403027, roughness: 0.9 });
-  const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x965f55, roughness: 0.9 });
+  const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x241a15, roughness: 0.3 });
+  const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xfff8ee });
+  const browMaterial = new THREE.MeshStandardMaterial({ color: 0x33261f, roughness: 0.9 });
+  const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x8a4f47, roughness: 0.9 });
   const originalHair = material('Hair');
   if (originalHair) originalHair.visible = false;
 
@@ -433,15 +433,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     for (const sign of [-1,1]) {
       const x=sign*.145, y=.16;
       const eye=add(head,new THREE.SphereGeometry(1,28,18),eyeMaterial,'almond-eye');
-      eye.scale.set(.061,.029,.019); eye.position.set(x,y,surface(x,y)+.006);
+      // Readable at follow distance: a little taller, with a clear catch-light.
+      eye.scale.set(.064,.036,.02); eye.position.set(x,y,surface(x,y)+.006);
       eye.rotation.y=sign*.25;
-      const glint=add(head,new THREE.SphereGeometry(.007,12,8),glintMaterial,'eye-glint');
-      glint.position.set(x-.014,y+.007,surface(x,y)+.022);
-      stroke([[sign*.075,.223],[sign*.14,.244],[sign*.205,.239 ]],.009,browMaterial,'brow');
+      const glint=add(head,new THREE.SphereGeometry(.0105,12,8),glintMaterial,'eye-glint');
+      glint.position.set(x-.016,y+.01,surface(x,y)+.022);
+      stroke([[sign*.07,.228],[sign*.14,.252],[sign*.21,.243]],.0125,browMaterial,'brow');
     }
     const nose=add(head,new THREE.SphereGeometry(1,28,20),faceMaterial,'nose');
     nose.scale.set(.048,.083,.055); nose.position.set(0,.073,surface(0,.073));
-    stroke([[-.078,-.056],[-.04,-.071],[0,-.075],[.04,-.071],[.078,-.056]],.008,smileMaterial,'smile');
+    stroke([[-.082,-.054],[-.042,-.072],[0,-.077],[.042,-.072],[.082,-.054]],.0105,smileMaterial,'smile');
     const positions=[], colors=[], indices=[], rows=36, cols=96;
     for(let r=0;r<=rows;r++) for(let c=0;c<cols;c++) {
       const az=2*Math.PI*c/cols, front=Math.cos(az);
