@@ -684,6 +684,9 @@ import {createFurnitureLocks, createFurnitureIdAllocator} from './furniture_lock
 import {createLayoutSlotStore, validateFurniture} from './layout_slots.js';
 import {compareFurniture} from './layout_compare.js';
 import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
+import {makeWindowFurniture} from './living_window.js';
+import {makeLivingTable} from './living_table.js';
+import {batchParts,timber,ledgeDetails,fan,windowFan,windowShelf,quilt as drapeQuilt} from './living_finish.js';
 import {makeLivingAC} from './living_ac.js?v=ac2';
 import {makeLivingBeam} from './living_beam.js';
 import {buildGarden} from './garden.js';
@@ -780,6 +783,11 @@ for (const r of M.rooms) {
   const s = new THREE.Shape(r.points.map(([x,y]) => new THREE.Vector2(x-cx, -(y-cy))));
   const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI/2);  // normal up, (x,y) -> (x, 0, y)
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({color:r.color, side:THREE.DoubleSide}));
+  if(r.name.startsWith('客廳')){
+    const floor=timber(THREE,'#88492d',false,true);
+    floor.map.repeat.set(1/182,1/182);
+    floor.side=THREE.DoubleSide;m.material=floor;
+  }
   m.receiveShadow = true; scene.add(m);
 }
 for (const finish of (M.floorFinishes || [])) {
@@ -919,7 +927,7 @@ const CATALOG = [
   {category:'curtain', name:'窗簾',   w:150, d:6,   h:135, elev:82},
 ];
 const STORE = 'home3d-furniture';            // one layout per device, kept across model versions
-const scanItems = () => (M.furniture || []).map(f => ({...f, visible:true}));
+const scanItems = () => [...(M.furniture || []),windowFan].map(f => ({...f, visible:true}));
 let items;
 try {
   items = JSON.parse(localStorage.getItem(STORE));
@@ -1020,6 +1028,9 @@ function makeFurniture(f) {
   if (f.id === '臥室1-7') return makeR1WoodWardrobe(THREE, f);
   const r1Shelf = makeR1Shelf(THREE, f); if (r1Shelf) return r1Shelf;
   const g = new THREE.Group(), c = FCOL[f.category] || '#9e9e9e', w = f.w, d = f.d, h = f.h;
+  if(f.id==='客廳-7' && f.category==='fan'){fan(THREE,g,w,h);return g;}
+  if(makeWindowFurniture(THREE,g,f,w,d,h)){batchParts(THREE,g);return g;}
+  if(f.id==='客廳-4' && f.category==='lvtable'){makeLivingTable(THREE,g,w,d,h);batchParts(THREE,g);return g;}
   if (f.category === 'table' || f.category === 'desk') {
     g.add(box(w, 4, d, c, 0, h-2, 0));
     for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(5, h-4, 5, '#6d4c41', sx*(w/2-5), (h-4)/2, sz*(d/2-5)));
@@ -1437,11 +1448,18 @@ function makeFurniture(f) {
     for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(4, seat, 4, wood, sx*(w/2-4), seat/2, sz*(d/2-6)));
     for (const sx of [-1,1]) g.add(box(5, 4, d-6, wood, sx*(w/2-3), 62, 0));                 // arm rests
     g.add(box(w-10, 8, d-14, '#5c7aa6', 0, seat, 4));                                         // blue seat cushion
-    q(w-4, h-seat+6, 6, 0, seat+(h-seat)/2+2, -d/2+6, -0.12);                                // quilt over the back
-    q(w-2, 5, d*0.55, 0, seat+5, -d*0.12);                                                    // over the seat
-    q(w*0.9, seat-6, 3, 0, seat/2+2, d/2-2);                                                  // hanging down the front
-    g.add(box(w-4, 6, 6.4, '#ffffff', 0, h-14, -d/2+6.5));                                   // white polka-dot band
-    g.add(box(w*0.4, h-seat-6, 6.6, '#7d95c0', -w*0.22, seat+(h-seat)/2, -d/2+7));           // blue quilted panel
+    if(f.id==='客廳-1'){
+      for(const side of [-1,1])for(const end of [-1,1])
+        g.add(box(4,60-seat,4,wood,side*(w/2-4),(60+seat)/2,end*(d/2-6)));
+      g.add(box(w-12,h-seat,5,wood,0,(h+seat)/2,-d/2+6));
+      drapeQuilt(THREE,g,w,d,h);
+    }else{
+      q(w-4, h-seat+6, 6, 0, seat+(h-seat)/2+2, -d/2+6, -0.12);                                // quilt over the back
+      q(w-2, 5, d*0.55, 0, seat+5, -d*0.12);                                                    // over the seat
+      q(w*0.9, seat-6, 3, 0, seat/2+2, d/2-2);                                                  // hanging down the front
+      g.add(box(w-4, 6, 6.4, '#ffffff', 0, h-14, -d/2+6.5));                                   // white polka-dot band
+      g.add(box(w*0.4, h-seat-6, 6.6, '#7d95c0', -w*0.22, seat+(h-seat)/2, -d/2+7));           // blue quilted panel
+    }
   } else if (f.category === 'daybed') {        // low sofa-bed along the wall, rumpled pink / lavender / white blankets, white bolster (photo 1)
     g.add(box(w, 22, d, '#6d4c41', 0, 11, 0));
     g.add(box(w-4, 14, d-4, '#ecebe6', 0, 29, 0));                                            // mattress
@@ -2225,8 +2243,11 @@ for (const o of OPEN) {
     const grp = new THREE.Group(); grp.position.set(mx-cx, 0, my-cy); grp.rotation.y = g.ang; openRoot.add(grp);
     const scaleSpec={grp, top:o.top}; scalable.push(scaleSpec);
     const add = (len, h, t, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), mat); m.position.set(x, y, z); m.castShadow = true; grp.add(m); };
+    const livingBuiltIn=o.type==='tvwall'||o.type==='cabinet';
+    const honey=livingBuiltIn?timber(THREE,'#bc793e'):cabMat;
+    const walnut=livingBuiltIn?timber(THREE,'#995221'):shojiMat;
     const panelSet = (x0, len, n, y0, y1, style, depthOff, slid = [], kick = 0) => {   // n sliding panels on two tracks between heights y0..y1
-      const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? frostMat : style === 'wood' ? woodPanelMat : paperMat, wood = style === 'glass' ? leafMat : shojiMat;
+      const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? frostMat : style === 'wood' ? woodPanelMat : paperMat, wood = style === 'glass' ? leafMat : walnut;
       for (let i = 0; i < n; i++) {
         const movable=(o.name==='和室障子拉門' && i===1)||(o.name==='廚房拉門（一固定一活動）' && i===1);
         const closedX=x0+len/n*(i+0.5), openX=closedX-len/n*0.96;
@@ -2270,14 +2291,15 @@ for (const o of OPEN) {
       const grainCtx=grainCanvas.getContext('2d'); grainCtx.fillStyle='#b98553'; grainCtx.fillRect(0,0,64,128);
       for(let i=0;i<46;i++){ const x=(i*37)%64; grainCtx.strokeStyle=i%4?'rgba(74,42,20,.10)':'rgba(238,194,132,.16)'; grainCtx.lineWidth=i%5===0?2:1; grainCtx.beginPath(); grainCtx.moveTo(x,0); grainCtx.bezierCurveTo(x-3,38,x+4,82,x-2,128); grainCtx.stroke(); }
       const grain=new THREE.CanvasTexture(grainCanvas); grain.wrapS=grain.wrapT=THREE.RepeatWrapping; grain.repeat.set(2,2); grain.colorSpace=THREE.SRGBColorSpace;
-      const figuredWood=new THREE.MeshLambertMaterial({map:grain,color:'#d3ad82'});
+      const figuredWood=new THREE.MeshLambertMaterial({map:grain,color:'#fff1de'});
       const seg2 = (a, b) => [b-a, (a+b)/2];
       const caseFace=28.6, caseShift=caseFace-F;
+      const satinGlass=new THREE.MeshLambertMaterial({color:'#b4bab4',transparent:true,opacity:.68,depthWrite:false});
       const glassDoors = (x0, x1, y0, y1, zShift=0) => {             // 2 x 3 frosted glass in wood frames
         const [w, cxm] = seg2(x0, x1);
-        add(w-2, y1-y0, 1, frostMat, cxm, (y0+y1)/2, F+0.6+zShift);
-        for (const k of [0, 0.5, 1]) add(4, y1-y0, 3, shojiMat, x0+2+(w-4)*k, (y0+y1)/2, F+1+zShift);
-        for (let k = 0; k <= 3; k++) add(w, 4, 3, shojiMat, cxm, y0+2+(y1-y0-4)*k/3, F+1+zShift);
+        add(w-2, y1-y0, 1, satinGlass, cxm, (y0+y1)/2, F+0.6+zShift);
+        for (const k of [0, 0.5, 1]) add(4, y1-y0, 3, walnut, x0+2+(w-4)*k, (y0+y1)/2, F+1+zShift);
+        for (let k = 0; k <= 3; k++) add(w, 4, 3, walnut, cxm, y0+2+(y1-y0-4)*k/3, F+1+zShift);
         for (const side of [-1, 1]) add(1.4, 12, 2.5, darkMat, cxm+side*1.25, (y0+y1)/2, F+3.5+zShift); // paired pulls fixed to the shared center stile
       };
       const nicheW=o.nicheW||120, leftPlatformW=o.leftPlatformW??25, leftCabinetW=o.leftCabinetW??110;
@@ -2286,22 +2308,25 @@ for (const o of OPEN) {
       const cabCase=(a,b)=>{
         const width=b-a, cx=(a+b)/2, height=top-tableTop, cy=(top+tableTop)/2;
         add(width,tableTop,43.6,figuredWood,cx,tableTop/2,6.8); // solid low case reaches the wall plane z=-15 and keeps its face at z=28.6
-        for(let k=1;k<=3;k++) { add(width-8,.7,1.2,darkMat,cx,tableTop*k/4,caseFace+0.25); add(width-18,1.2,1,darkMat,cx,tableTop*k/4+3,caseFace+0.8); }
-        for(const x of [a+2,b-2]) add(4,height,43.6,shojiMat,x,cy,6.8);
-        for(const y of [tableTop+2,top-2]) add(width,4,43.6,shojiMat,cx,y,6.8);
-        add(width-8,height-8,2,cabMat,cx,cy,-F+1); // cabinet back closes flush against the wall plane
+        for(let k=1;k<=3;k++){
+          add(width-3,.35,.6,walnut,cx,tableTop*k/4,caseFace+.2);
+          add(14,.95,1.8,darkMat,cx,tableTop*k/4+3,caseFace+.85);
+        }
+        for(const x of [a+2,b-2]) add(4,height,43.6,walnut,x,cy,6.8);
+        for(const y of [tableTop+2,top-2]) add(width,4,43.6,walnut,cx,y,6.8);
+        add(width-8,height-8,2,honey,cx,cy,-F+1); // cabinet back closes flush against the wall plane
         const shelfBack=-F+2, shelfFront=caseShift+(o.t-6)/2, shelfDepth=shelfFront-shelfBack;
-        for(let row=1;row<3;row++) add(width-8,2,shelfDepth,cabMat,cx,tableTop+height*row/3,(shelfFront+shelfBack)/2); // rear edges meet the cabinet back
+        for(let row=1;row<3;row++) add(width-8,2,shelfDepth,honey,cx,tableTop+height*row/3,(shelfFront+shelfBack)/2); // rear edges meet the cabinet back
         glassDoors(a+3,b-3,tableTop+4,top-4,caseShift);
       };
       // The low wall end sits 24 cm above the floor; both glass cases face the tall cabinet's x=622 plane.
       const platformH=24;
-      add(leftPlatformW+2,platformH,42,cabMat,X0+(leftPlatformW+2)/2,platformH/2,caseFace-21); // overlap the adjoining case instead of meeting at its edge
+      add(leftPlatformW+2,platformH,42,honey,X0+(leftPlatformW+2)/2,platformH/2,caseFace-21); // overlap the adjoining case instead of meeting at its edge
       cabCase(x1,x2); cabCase(x3,x4);
       const nicheTop=tableTop+nicheH, boardH=o.headerBoardH||20;
       add(nw,nicheH,3,darkMat,nx,(tableTop+nicheTop)/2,-F+1.5); // dark recessed niche starts at the tabletop
-      add(nw,boardH,o.t,cabMat,nx,nicheTop+boardH/2,0);          // 20 cm crossboard above niche, below shoji
-      add(nw,tableTop,o.t,cabMat,nx,tableTop/2,0);               // TV base cabinet supports tabletop
+      add(nw,boardH,43.6,honey,nx,nicheTop+boardH/2,6.8);          // 20 cm crossboard above niche, below shoji
+      add(nw,tableTop,o.t,honey,nx,tableTop/2,0);               // TV base cabinet supports tabletop
       // One thick, continuous serving ledge with a bowed front edge, flush to the cabinet tops.
       const ledgeW=nw, ledgeD=M.version==='v13'?26:40, ledgeX=nx, ledgeBack=F, ledgeFront=F+ledgeD;
       const ledgeShape=new THREE.Shape();
@@ -2310,19 +2335,24 @@ for (const o of OPEN) {
       ledgeShape.lineTo(ledgeX+ledgeW/2,ledgeFront-4);
       ledgeShape.quadraticCurveTo(ledgeX,ledgeFront+5,ledgeX-ledgeW/2,ledgeFront-4);
       ledgeShape.closePath();
-      const ledgeMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(ledgeShape,{depth:4,bevelEnabled:false,curveSegments:16}),cabMat);
+      const ledgeMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(ledgeShape,{depth:4,bevelEnabled:false,curveSegments:16}),honey);
       ledgeMesh.rotation.x=Math.PI/2; ledgeMesh.position.y=tableTop; ledgeMesh.castShadow=true; grp.add(ledgeMesh);
-      for(const side of [-1,1]) add(4,4,28,cabMat,nx+side*40,tableTop-6,F+12); // timber brackets overlap the base cabinet and underside of the curved ledge
+      for(const side of [-1,1]) add(4,4,28,honey,nx+side*40,tableTop-6,F+12); // timber brackets overlap the base cabinet and underside of the curved ledge
       const tvW=o.tvW||100, tvH=o.tvH||57, tvY=tableTop+tvH/2+2;
       add(tvW, tvH-4, 5, darkMat, nx, tvY, F+10);
       const tvFace=new THREE.MeshBasicMaterial({map:tvProgram.texture});
       const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(tvW-2, tvH-6, 0.8),[darkMat,darkMat,darkMat,darkMat,tvFace,darkMat]);
       tvScreen.name='tvScreen'; tvScreen.position.set(nx,tvY,F+12.8); grp.add(tvScreen);
       globalThis.__tvScreenMesh = tvScreen;
-      add(tvW*0.7,4,24,darkMat,nx,tableTop+2,F+12); // feet touch the tabletop
-      add(g.L,4,o.t+4,shojiMat,0,top+2,2);
+      add(tvW*.56,1,2,darkMat,nx,tableTop+.5,F+18);
+      for(const sign of [-1,1]){
+        add(2,1,16,darkMat,nx+sign*tvW*.27,tableTop+.5,F+11);
+        add(2,3,3,darkMat,nx+sign*tvW*.27,tableTop+2.5,F+10);
+      }
+      ledgeDetails(THREE,grp,x1,x2,x3,x4,top,tableTop); // feet touch the tabletop
+      add(g.L-leftPlatformW,4,45,walnut,leftPlatformW/2,top+2,7.5);
       panelSet(-g.L/2,g.L,o.panels||5,top+4,o.top,o.style||'shoji',0,[]);
-      add(g.L,8,o.t,shojiMat,0,o.top+4,0);
+      add(g.L,8,o.t,walnut,0,o.top+4,0);
       // White ceiling infill is part of this assembly, so it scales with H/280 and closes flush to the wall top.
       add(g.L,280-(o.top+8),o.t,frameMat,0,(280+o.top+8)/2,0);
       scaleSpec.top=280; scaleSpec.heightRatio=true;
@@ -2334,7 +2364,7 @@ for (const o of OPEN) {
       head.visible = false; headers.pop();
       const width=g.L, backZ=-15, faceZ=28.6, depth=faceZ-backZ, centerZ=(faceZ+backZ)/2;
       const shelves=o.shelves||5, tiers=shelves+1, plinthH=6, insideTop=o.top-8, bayH=(insideTop-plinthH)/tiers;
-      const wood=new THREE.MeshLambertMaterial({color:'#bd7940'}), edgeWood=new THREE.MeshLambertMaterial({color:'#d18b4a'});
+      const wood=honey, edgeWood=timber(THREE,'#c7894c');
       const glass=new THREE.MeshLambertMaterial({color:'#b9d2dc',transparent:true,opacity:0.2,depthWrite:false});
       // Full-height case: keep the wall-side back at X=578.4 and bring its front to X=622.
       add(width-8,o.top-plinthH,2,wood,0,(o.top+plinthH)/2,backZ+1);
@@ -2445,6 +2475,10 @@ if(bedroom1Opening) walkDoorRegistrations.push({x:(bedroom1Opening.x0+bedroom1Op
 const walkDoors=createWalkDoors(walkDoorRegistrations);
 // Exterior view from the living-room window. Coordinates share the apartment's cm-scale plan.
 function addLivingStreetView() {
+  const wallShelf=windowShelf(THREE);
+  wallShelf.position.set(659.2-cx,0,28-cy);
+  openRoot.add(wallShelf);
+  scalable.push({grp:wallShelf,top:280,heightRatio:true});
   const arExcludedStart = openRoot.children.length;
   const o = OPEN.find(x => x.name === '客廳臨街窗'); if (!o) return;
   const centerX=(o.x0+o.x1)/2-cx, windowZ=o.y0-cy, outsideZ=windowZ-38;
