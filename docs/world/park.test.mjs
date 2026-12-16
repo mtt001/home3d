@@ -176,3 +176,27 @@ test('anglers, seated visitors, trail steps and bridge lanterns stay in place',a
   const extra=parkExtraObstacles(base,features);
   assert.ok(extra.some(o=>o.kind==='trail_rail')&&extra.some(o=>o.kind==='angler'));
 });
+
+test('buildings standing on a hiking trail are dropped, trail-side buildings stay',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {trailCorridor,onTrail,visibleBuildings}=await import('./layers/buildings.js');
+  const base=JSON.parse(readFileSync(new URL('../walk3d/stream250/base.json',import.meta.url)));
+  const segs=trailCorridor(base.roads);
+  assert.ok(segs.length>300);
+  const all=[];
+  for(const t of base.stream.tiles)all.push(...JSON.parse(readFileSync(new URL('../walk3d/stream250/'+t.file,import.meta.url))).buildings);
+  const dropped=all.filter(b=>onTrail(b,segs));
+  // Only the stray footprint on the 白鷺鷥山 climb near (-182,-196).
+  assert.equal(dropped.length,1);
+  const [c]=dropped,cx=c.p.reduce((s,q)=>s+q[0],0)/c.p.length,cz=c.p.reduce((s,q)=>s+q[1],0)/c.p.length;
+  assert.ok(Math.hypot(cx+182,cz+196)<3,cx+','+cz);
+  assert.equal(visibleBuildings(all,segs).length,all.length-1-all.filter(b=>b.p?.[0]?.[0]===-4.8&&b.p[0][1]===5.8).length);
+  // Generic: a synthetic box on a synthetic trail goes, one 3 m beside it stays.
+  const trail=trailCorridor([{n:'測試步道',k:'footway',w:2,p:[[0,0],[40,0]]},{k:'footway',w:2,p:[[0,10],[40,10]]}]);
+  const box=(x,z,s=1)=>({p:[[x-s,z-s],[x+s,z-s],[x+s,z+s],[x-s,z+s]]});
+  assert.equal(onTrail(box(20,0),trail),true);
+  assert.equal(onTrail(box(20,1.4,.5),trail),true);
+  assert.equal(onTrail(box(20,4),trail),false);
+  assert.equal(onTrail(box(20,10),trail),false,'plain footways are not hiking trails');
+  assert.equal(onTrail({p:[[10,-5],[12,-5],[12,5],[10,5]]},trail),true,'a trail crossing the footprint');
+});
