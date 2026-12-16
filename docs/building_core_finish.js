@@ -31,7 +31,7 @@ export const FINISH=Object.freeze({
     lobby:Object.freeze({grout:0x897c6d,tile:0xc5b49b,tileLight:0xd2c2aa,wood:0x94643e,slat:0xbf8e5c,stone:0xe0cba7,
       metal:0x60574b,fabric:0x668379,seam:0x455e57,mail:0xb9a589,screen:0x344b4b,wall:0xcdbb9d,glass:0x9ab5b0,lamp:0xffd39a,
       border:0x7e6c57,mail2:0xa38f74,cork:0xb98d5b,paper:0xf0ead8}),
-    courtyard:Object.freeze({paverA:0xc9bca6,paverB:0xb4a58d,paverC:0xa59886,stone:0xcdbfa4,soil:0x4f3d2c,leaf:0x4d7a45,
+    courtyard:Object.freeze({paverA:0xc9bca6,paverB:0xb4a58d,paverC:0xa59886,paverEdge:0x8a7f6c,shrubTall:0x35623a,shrubFlower:0xc96f8a,shrubLow:0x2f5a3a,shrubLight:0x7aa35a,stone:0xcdbfa4,soil:0x4f3d2c,leaf:0x4d7a45,
       wood:0x8c6038,metal:0x4f565a,lamp:0xfff0c8,lampEmissive:0xffc070,roof:0xd6ece6}),
     gate:Object.freeze({metal:0x3f464a,post:0x575f62,stone:0xcfc2a8,wall:0xd8cdb4,glass:0x9ab5b0,roof:0x5d6a62,lamp:0xfff0c8,
       lampEmissive:0xffc070,screen:0x1f3b3c,screenEmissive:0x2f6f6f})
@@ -313,6 +313,15 @@ export const FINISH_GENERATORS=Object.freeze({
     ctx.solid.boxAt(x0,x1,y0,y1,z,z+.8,C.gridBack);
     for(let i=0;i<=4;i++){const x=x0+i*(x1-x0)/4;ctx.solid.boxAt(x-1.5,x+1.5,y0,y1,z,z+2.5,C.charcoal);}
     for(let j=0;j<=6;j++){const yy=y0+j*(y1-y0)/6;ctx.solid.boxAt(x0,x1,yy-1.5,yy+1.5,z,z+2.5,C.charcoal);}
+  },
+  // Aluminium sliding-window frames on the stairwell's east wall (1F strip window, 2F/3F half-landing windows).
+  landingWindows(ctx,f,y){
+    const [z0,z1,sill,head]=f===0?[-250,-130,90,220]:[10,130,160,270],x=1324-2,d=2,b=4,al=C.aluminium;
+    const w0=y+sill,w1=y+head,zm=(z0+z1)/2;
+    ctx.steel.boxAt(x,x+d,w0,w0+b,z0,z1,al);ctx.steel.boxAt(x,x+d,w1-b,w1,z0,z1,al);
+    ctx.steel.boxAt(x,x+d,w0,w1,z0,z0+b,al);ctx.steel.boxAt(x,x+d,w0,w1,z1-b,z1,al);
+    ctx.steel.boxAt(x-1.2,x+d,w0,w1,zm-2,zm+2,al);
+    ctx.steel.boxAt(x-5,x+d,w0-3,w0,z0-4,z1+4,0xf2efe8);
   },
   // Stairwell fittings on the west wall and the north window frame (floors 2F-4F).
   stairwellFittings(ctx,y){

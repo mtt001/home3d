@@ -5,7 +5,8 @@ import {createIndoorDogs} from './journey_indoor.js';
 import {journeyCamera,firstHit,solidAt} from './journey_view.js';
 import {createJourneyTransition} from './journey_transition.js';
 import {STAIR_TRAIL,treadFootY,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
-import {CORE,coreFlights,coreLanding,stairRoute,flightTreadTop} from '../building_core.js';
+import {CORE,coreFlights,coreLanding,stairRoute,flightTreadTop,flightPoint} from '../building_core.js';
+import {DETAIL} from '../building_core_detail.js';
 
 const make=access=>createJourney({access,route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
 const DT=1/60,ASPECT=1376/1032,TAN=Math.tan(34*Math.PI/180);
@@ -179,4 +180,40 @@ test('heading smoother turns through a corner and snaps on a jump',()=>{
   const w=g.step(-Math.PI+.1,1/60);assert.ok(w>Math.PI-.1,'keeps turning the short way');
   assert.equal(h.step(-1,1/60,true),-1);
   assert.equal(h.step(2,0),2);
+});
+
+// Handrails (mahogany, 5 cm) and turned balusters (up to 4.4 cm) were added in the 4F-lobby finish rounds.
+test('stairs: the follow camera never sits inside a handrail, baluster or newel post',()=>{
+  const r=DETAIL.stair.rail,H=r.height,PAD=8,segs=[],posts=[];
+  const dist=(p,a,b)=>{const d=[0,1,2].map(i=>b[i]-a[i]),L2=d.reduce((n,v)=>n+v*v,0);
+    const t=Math.max(0,Math.min(1,[0,1,2].reduce((n,i)=>n+(p[i]-a[i])*d[i],0)/L2));
+    return Math.hypot(...[0,1,2].map(i=>p[i]-a[i]-d[i]*t));};
+  for(let f=0;f<3;f++){
+    for(const a of coreFlights(f)){
+      const end=a.s0+a.dir*(a.risers-1)*a.tread;
+      for(const c of [a.c0+3,a.c1-3]){
+        segs.push([flightPoint(a,a.s0,c,a.y+a.rise+H),flightPoint(a,end,c,a.y+a.risers*a.rise+H)]);
+        for(const x of [a.s0,end]){const [px,,pz]=flightPoint(a,x,c,0);posts.push({lo:[px-3.3-PAD,a.y,pz-3.3-PAD],hi:[px+3.3+PAD,a.y+a.risers*a.rise+H+3,pz+3.3+PAD]});}
+      }
+    }
+    const l=coreLanding(f),h=l.y+H;
+    for(const sd of l.sides)segs.push(sd.run==='x'?[[sd.from,h,sd.at],[sd.to,h,sd.at]]:[[sd.at,h,sd.from],[sd.at,h,sd.to]]);
+  }
+  const bad=[];let samples=0;
+  run('stairs',({s,eased,t})=>{
+    if(s.type!=='stairs')return;samples++;
+    const c=eased.camera;
+    for(const [a,b] of segs){
+      if(dist(c,a,b)<2.5+PAD){bad.push(`${t.toFixed(2)}s camera within ${PAD} cm of a handrail`);break;}
+      // the balusters stand under the rail: same plan line, from the rail down to the treads
+      const flat=(p,q,u)=>{const d=[q[0]-p[0],q[2]-p[2]],L2=d[0]*d[0]+d[1]*d[1],k=Math.max(0,Math.min(1,((u[0]-p[0])*d[0]+(u[2]-p[2])*d[1])/L2));
+        return {d:Math.hypot(u[0]-p[0]-d[0]*k,u[2]-p[2]-d[1]*k),y:p[1]+(q[1]-p[1])*k};};
+      const f=flat(a,b,c);
+      if(f.d<2.5+PAD&&c[1]<f.y&&c[1]>f.y-H){bad.push(`${t.toFixed(2)}s camera within ${PAD} cm of a baluster line`);break;}
+    }
+    const post=posts.find(b=>[0,1,2].every(i=>c[i]>b.lo[i]&&c[i]<b.hi[i]));
+    if(post)bad.push(`${t.toFixed(2)}s camera inside a newel post`);
+  });
+  assert.ok(samples>100,'stairs samples '+samples);
+  assert.deepEqual(bad.slice(0,5),[]);
 });

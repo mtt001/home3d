@@ -94,3 +94,17 @@ t3('common areas: lift car finishes, 1F lobby standard and shared palettes live 
   for(const f of ['layers/lobby.js','layers/courtyard.js','layers/gate.js'])
     assert.ok(/building_core_finish\.js/.test(readFileSync(new URL('./world/'+f,import.meta.url),'utf8')),f);
 });
+
+test('round 4: courtyard paving edge course and mixed planting, stair-landing windows and 1F lamp inside the wall',async()=>{
+  const {courtyardLayout,COURT}=await import('./world/layers/courtyard.js');
+  const {items,blobs}=courtyardLayout();
+  assert.ok(items.filter(i=>i.finish==='paverEdge').length>=20,'dark edge course on the paving');
+  assert.ok(blobs.length>=COURT.planters.length*8,'mixed shrub planting in every planter');
+  assert.ok(blobs.some(b=>b.tint===FINISH.palette.courtyard.shrubFlower),'flowering shrub');
+  const {stairwellEnclosure}=await import('./building_core_stairwell.js');
+  const glass=stairwellEnclosure(CORE,null).filter(b=>b.kind==='glass'&&b.side==='E');
+  assert.ok(glass.some(b=>b.floor===1)&&glass.some(b=>b.floor===2),'half-landing windows on 2F and 3F');
+  assert.equal(typeof FINISH_GENERATORS.landingWindows,'function');
+  const src=readFileSync(new URL('./building_core_detail.js',import.meta.url),'utf8');
+  assert.ok(/e\.x1-15,y\+s\.lamp\.y/.test(src),'1F stair lamp stands on the inner wall face (x 1324), not inside the wall');
+});

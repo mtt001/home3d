@@ -157,9 +157,9 @@ export const DETAIL_GENERATORS=Object.freeze({
         const x=a.s0+a.dir*k*a.tread,yy=a.y+(k+1)*a.rise;
         const lo=a.dir>0?x:x-d.depth,hi=a.dir>0?x+d.depth:x,y0=yy+d.lift,y1=y0+d.h,c0=a.c0+d.inset,c1=a.c1-d.inset;
         if(a.axis==='z')ctx.solid.boxAt(c0,c1,y0,y1,lo,hi,C.nosing);else ctx.solid.boxAt(lo,hi,y0,y1,c0,c1,C.nosing);
-        for(const g of [1,2.6]){ // grooved anti-slip lines
-          const gl=a.dir>0?x+g:x-g-.5,gh=gl+.5;
-          if(a.axis==='z')ctx.solid.boxAt(c0,c1,y1,y1+.15,gl,gh,0x6f6b66);else ctx.solid.boxAt(gl,gh,y1,y1+.15,c0,c1,0x6f6b66);
+        for(const g of [.9,2,3.1]){ // grooved anti-slip lines
+          const gl=a.dir>0?x+g:x-g-.6,gh=gl+.6;
+          if(a.axis==='z')ctx.solid.boxAt(c0,c1,y1,y1+.4,gl,gh,0x4f4b46);else ctx.solid.boxAt(gl,gh,y1,y1+.4,c0,c1,0x4f4b46);
         }
       }
     }
@@ -338,14 +338,15 @@ export function buildCoreDetail(T,root,cx,cz,{carGroup=null,materials=createDeta
     }
     if(f===0){ // open stair beside the 門廳: plate and lamp on the east wall, no stair door (P1-30 p07)
       const e=CORE.stair1F;
-      G.stairPlate(stat,f,y,{x:e.x1-.4,z:e.zStart+60,facing:'-x'});
-      G.stairLamp(stat,e.x1,y+s.lamp.y,e.zStart+60+50,'-x');
+      G.stairPlate(stat,f,y,{x:e.x1-15.4,z:e.zStart+60,facing:'-x'}); // inner face of the 15 cm east wall (x 1324)
+      G.stairLamp(stat,e.x1-15,y+s.lamp.y,e.zStart+60+50,'-x');
     }else{
       G.stairPlate(stat,f,y);
       G.stairLamp(stat,s.lamp.x,y+s.lamp.y,s.lamp.wallZ,'+z');
       G.stairDoor(stat,y);
     }
     G.liftFrame(stat,y);G.callPanel(stat,y);G.lobbySign(stat,f,y);
+    if(f<3)FG.landingWindows(stat,f,y);
     if(f===0){FG.lobbyShell1F(stat,y);FG.liftSurround(stat,y);}
     if(f>0){ // 2F-4F lobby finishes (terrazzo, doors, hydrant, stairwell tiles' fittings); the 1F lobby keeps its own layer
       const ceil=f===3?FINISH.lobby.ceilTop:FINISH.lobby.ceil;

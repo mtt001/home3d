@@ -30,7 +30,7 @@ export const COURT = Object.freeze({
 
 const P = FINISH.palette.courtyard;
 const palette = {
-  paverA: {color: P.paverA}, paverB: {color: P.paverB}, paverC: {color: P.paverC},
+  paverA: {color: P.paverA}, paverB: {color: P.paverB}, paverC: {color: P.paverC}, paverEdge: {color: P.paverEdge},
   stone: {color: P.stone}, soil: {color: P.soil}, leaf: {color: P.leaf},
   wood: {color: P.wood}, metal: {color: P.metal}, lamp: {color: P.lamp, emissive: P.lampEmissive, emissiveIntensity: 1.1},
   roof: {color: P.roof, opacity: 0.32}
@@ -44,7 +44,8 @@ function rectPavers(kit, [x0, x1, z0, z1], y) {
     for (let z = z0, j = 0; z < z1 - 1; z += size, j++) {
       const r = Math.min(x + size, x1), s = Math.min(z + size, z1);
       if (r - x < 6 || s - z < 6) continue;
-      kit.box((i * 7 + j * 3) % 5 === 0 ? 'paverC' : (i + j) % 2 ? 'paverA' : 'paverB',
+      const edge = x === x0 || z === z0 || x + size >= x1 - 1 || z + size >= z1 - 1;
+      kit.box(edge ? 'paverEdge' : (i * 7 + j * 3) % 5 === 0 ? 'paverC' : (i + j) % 2 ? 'paverA' : 'paverB',
         x + joint / 2, r - joint / 2, y + .2, y + thick, z + joint / 2, s - joint / 2);
     }
 }
@@ -68,6 +69,13 @@ function planter(kit, x, z, yaw) {
   kit.rbox('stone', x, z, y, y + high, len, wid, yaw);
   kit.rbox('soil', x, z, y + high, y + high + 1.5, len - wall, wid - wall, yaw);
   const c = Math.cos(yaw), s = Math.sin(yaw);
+  // Mixed planting: a tall dark shrub, a pink flowering one and low ground cover between the round shrubs.
+  const at = o => [x + o * Math.cos(yaw), z - o * Math.sin(yaw)];
+  const top = y + high + 1.5;
+  let q = at(-len * .28); kit.blob('leaf', q[0], top + 36, q[1], 17, 38, 17, P.shrubTall);
+  q = at(len * .30); kit.blob('leaf', q[0], top + 22, q[1], 20, 22, 20, P.shrubFlower);
+  q = at(len * .02); kit.blob('leaf', q[0], top + 8, q[1], 26, 9, 18, P.shrubLow);
+  q = at(-len * .05); kit.blob('leaf', q[0], top + 12, q[1] + 6, 12, 10, 12, P.shrubLight);
   for (let i = 0; i < 4; i++) {
     const o = (i - 1.5) * len / 4.4, r = 24 + (i % 2) * 6;
     kit.blob('leaf', x + o * c, y + high + 14 + r * .55, z - o * s, r * 1.05, r * .8, r * .95,
