@@ -1,13 +1,21 @@
 import {DUSK,hash01} from './dusk.js';
 // Exterior detail inferred from streamed OSM footprints. 推估 applies to use,
 // colours, window spacing and roof equipment where the stream has no tags.
+// Residential tints follow typical Taipei walk-up and mid-rise tiles:
+// brick red, salmon and pink mosaic, cream, grey and white tile.
 const PALETTE={
-  residential:[0xc8bca9,0xb9b9ac,0xc7ad98,0xb3bcb8,0xd0c7b4],
+  residential:[0xa65a45,0x94503f,0xc4907c,0xd3ada2,0xd4cbb6,0xc5bfb0,0xb2aea4,0xdcd9cf,0x8f877b,0xb89d82],
   commercial:[0xb8b5a8,0xaeb8b6,0xc2b3a2,0xb4b3ad],
   school:[0xc8b899,0xc3b6a0,0xb8bba8],
   public:[0xb6b7ac,0xc4bdb0,0xaeb7b8]
 };
 const ROOFS=[0x777f7b,0x92918a,0x877e70,0x788683];
+// Floor bands and window frames: white, light grey or granite per building.
+const TRIMS=[0xe2ded4,0xc9c6bd,0x9c958a,0xd8d2c4];
+// Iron window grilles (鐵窗): dark iron, white-painted or weathered brown.
+const GRILLES=[0x3a3d3b,0xd6d6cf,0x5b4b3d,0x4a5550];
+// Rooftop sheds (頂樓加蓋): corrugated sheet in blue, green, grey or rust.
+const SHEDS=[0x4f7891,0x5e8466,0x8e918c,0x9a5b3f,0x7a8a96];
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 export function buildingHash(id){
@@ -111,7 +119,18 @@ export function describeBuilding(b,index){
     (Math.max(...b.p.map(q=>q[1]))-Math.min(...b.p.map(q=>q[1])));
   const pitched=kind==='residential'&&levels<=3&&b.p.length===4&&Math.abs(area(b.p))<180&&
     Math.abs(area(b.p))>boxArea*.55&&seed%6===0;
-  return {kind,levels,seed,p,shop,pitched,roof,tint:PALETTE[kind][seed%PALETTE[kind].length]};
+  // 推估 騎樓 arcade on the street side of untagged residential blocks.
+  let arcade=null;
+  if(kind==='residential'&&!explicitUse&&front&&!shop&&levels>=3&&levels<=9&&front.len>=7&&
+    (seed>>>4)%3!==0&&project(p,front.a,front.b).d>=6)arcade={a:front.a,b:front.b,len:front.len,n:front.n,depth:2.6};
+  const r=n=>((seed>>>n)&1023)/1024;
+  return {kind,levels,seed,p,shop,pitched,roof,arcade,
+    tint:PALETTE[kind][seed%PALETTE[kind].length],
+    trim:TRIMS[(seed>>>11)%TRIMS.length],
+    grille:GRILLES[(seed>>>13)%GRILLES.length],grilleShare:kind==='residential'?.2+r(5)*.4:kind==='commercial'?.1:0,
+    acShare:kind==='school'?.05:.18+r(9)*.3,
+    shed:kind==='residential'&&!pitched&&levels>=3&&Math.abs(area(b.p))>60&&r(15)<.5?SHEDS[(seed>>>17)%SHEDS.length]:0,
+    windowStep:(kind==='commercial'?3:2.5)+r(19)*.8};
 }
 function reservedFrontage(edge,index){
   const mid=mix(edge.a,edge.b,.5);
@@ -211,8 +230,8 @@ function tank(batch,p,y){
   const lo=ring(y+.18),hi=ring(y+1.65);
   for(let i=0;i<n;i++){
     const j=(i+1)%n;
-    batch.quad(lo[i],lo[j],hi[j],hi[i],0x929c9a);
-    batch.tri(hi[i],hi[j],pt(p,y+1.84),0xaeb5af);
+    batch.quad(lo[i],lo[j],hi[j],hi[i],i%2?0xc3c8ca:0xb4b9bb);
+    batch.tri(hi[i],hi[j],pt(p,y+1.84),0xd5d9da);
     batch.tri(pt(p,y),lo[i],lo[j],0x6d7470);
   }
 }
@@ -230,6 +249,75 @@ function pitchedCap(batch,p,y,col){
   const A=pt(a,y+h),B=pt(b,y+h),v=q.map(t=>pt(t,y));
   batch.quad(v[1],v[2],B,A,col);batch.quad(v[3],v[0],A,B,col);
   batch.tri(v[0],v[1],A,col);batch.tri(v[2],v[3],B,col);
+}
+
+// Iron window grille: a shallow cage in front of the window with a sloped top.
+function grille(batch,e,l,r,low,high,col){
+  const P=(t,h,v)=>[e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*v,h,e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*v];
+  const out=.4,bar=.025;
+  face(batch,e,l,r,low-.04,low+.03,out,col);
+  face(batch,e,l,r,high-.03,high+.04,out,col);
+  for(let k=1;k<4;k++){const t=l+(r-l)*k/4;face(batch,e,t-bar/e.len,t+bar/e.len,low,high,out+.005,col);}
+  face(batch,e,l,r,(low+high)/2-.02,(low+high)/2+.02,out+.005,col);
+  for(const t of [l,r])batch.quad(P(t,low,.05),P(t,low,out),P(t,high,out),P(t,high,.05),col);
+  batch.quad(P(l,high+.04,out+.06),P(r,high+.04,out+.06),P(r,high+.22,.05),P(l,high+.22,.05),col);
+}
+// Split air conditioner hung under a window.
+function acUnit(batch,e,t,y){
+  const P=(u,h,v)=>[e.a[0]+(e.b[0]-e.a[0])*u+e.n[0]*v,h,e.a[1]+(e.b[1]-e.a[1])*u+e.n[1]*v];
+  const half=.4/e.len,l=t-half,r=t+half,top=y+.55,d=.48;
+  batch.quad(P(l,y,d),P(r,y,d),P(r,top,d),P(l,top,d),0xdcdcd5);
+  batch.quad(P(l,top,.04),P(l,top,d),P(r,top,d),P(r,top,.04),0xe6e6df);
+  for(const u of [l,r])batch.quad(P(u,y,.04),P(u,y,d),P(u,top,d),P(u,top,.04),0xc6c6bf);
+}
+// 騎樓: a recessed ground-floor arcade behind square columns. The recessed
+// wall and soffit go in the base batch so the arcade still reads from afar.
+function arcadeShell(base,e,bottom,ceiling,col,ground){
+  face(base,e,0,1,bottom,ceiling,-e.depth,col);
+  const P=(t,h,v)=>[e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*v,h,e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*v];
+  base.quad(P(0,ceiling,0),P(1,ceiling,0),P(1,ceiling,-e.depth),P(0,ceiling,-e.depth),0xb9b4a8);
+  // Tiled arcade floor, a step above the street.
+  const g=t=>Math.max(ground(...P(t,0,0)),ground(...P(t,0,-e.depth)))+.12;
+  const steps=Math.max(1,Math.ceil(e.len/6));
+  for(let i=0;i<steps;i++){
+    const l=i/steps,r=(i+1)/steps,y=Math.max(g(l),g(r));
+    base.quad(P(l,y,0),P(r,y,0),P(r,y,-e.depth),P(l,y,-e.depth),i%2?0xa39b8c:0x9a9284);
+    base.quad(P(l,bottom,.01),P(r,bottom,.01),P(r,y,.01),P(l,y,.01),0x8c877d);
+  }
+}
+function arcadeDetail(detail,e,ground,ceiling,seed,col,trim){
+  const bays=Math.max(2,Math.round(e.len/4.2)),w=.55/e.len;
+  const P=(t,h,v)=>[e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*v,h,e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*v];
+  for(let i=0;i<=bays;i++){
+    const t=Math.min(1-w,Math.max(0,i/bays-w/2)),g=Math.min(ground(...P(t,0,0)),ground(...P(t+w,0,0)))-.1;
+    detail.quad(P(t,g,0),P(t+w,g,0),P(t+w,ceiling,0),P(t,ceiling,0),col);
+    detail.quad(P(t,g,0),P(t,g,-.55),P(t,ceiling,-.55),P(t,ceiling,0),col);
+    detail.quad(P(t+w,g,0),P(t+w,g,-.55),P(t+w,ceiling,-.55),P(t+w,ceiling,0),col);
+    detail.quad(P(t,g,.01),P(t+w,g,.01),P(t+w,g+.9,.01),P(t,g+.9,.01),trim);
+  }
+  for(let i=0;i<bays;i++){
+    const l=i/bays+.12/bays,r=(i+1)/bays-.12/bays,y=Math.max(ground(...P(l,0,-e.depth)),ground(...P(r,0,-e.depth)));
+    const glass=hash01(seed,i,31)<.45;
+    face(detail,e,l,r,y,y+2.7,-e.depth+.05,glass?0x4f6164:0x8d908d,glass?Math.min(1,windowLit(seed,61,0,i)*1.5):0);
+    if(!glass)for(let k=1;k<9;k++)face(detail,e,l,r,y+k*.3,y+k*.3+.03,-e.depth+.06,0x777a78);
+    face(detail,e,l,r,y+2.75,y+3.05,-e.depth+.06,0x8a4b3a);
+  }
+}
+// 頂樓加蓋: a light rooftop room covering part of the flat roof.
+function rooftopShed(base,b,e,top,center,col,wall){
+  const inward=project(center,e.a,e.b).d,depth=Math.min(5.5,inward*1.3,inward+2);
+  const P=(t,v)=>[e.a[0]+(e.b[0]-e.a[0])*t-e.n[0]*v,e.a[1]+(e.b[1]-e.a[1])*t-e.n[1]*v];
+  const c=[P(.12,.6),P(.72,.6),P(.72,depth),P(.12,depth)];
+  if(!c.every(q=>inside(q,b.p)))return null;
+  const h=2.5,ridge=.35;
+  for(let i=0;i<4;i++){
+    const a=c[i],d=c[(i+1)%4],ya=top+h+(i>=2?0:ridge),yd=top+h+((i+1)%4>=2?0:ridge);
+    base.quad(pt(a,top),pt(d,top),pt(d,yd),pt(a,ya),wall);
+  }
+  // Corrugated roof sloping to the back, with a small overhang.
+  const o=.25,E=[P(.12-o/e.len,.6-o),P(.72+o/e.len,.6-o),P(.72+o/e.len,depth+o),P(.12-o/e.len,depth+o)];
+  base.quad(pt(E[0],top+h+ridge+.06),pt(E[1],top+h+ridge+.06),pt(E[2],top+h-.04),pt(E[3],top+h-.04),col);
+  return [(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2,top+h+ridge*.5];
 }
 export function shopBays(e,ground){
   const count=Math.max(1,Math.floor(e.len/3.8)),d=e.depth;
@@ -277,7 +365,15 @@ export function buildDetailedBuildings(T,ground,items,index){
       }
       continue;
     }
-    for(const e of edges)face(base,e,0,1,bottom,top,0,d.tint);
+    const storey0=(top-floor)/d.levels;
+    for(const e of edges){
+      if(d.arcade&&dist(e.a,d.arcade.a)<.01&&dist(e.b,d.arcade.b)<.01&&!reservedFrontage(e,index)){
+        face(base,e,0,1,floor+storey0,top,0,d.tint);
+        arcadeShell(base,{...e,depth:d.arcade.depth},bottom,floor+storey0,d.tint,ground);
+        arcadeDetail(detail,{...e,depth:d.arcade.depth},ground,floor+storey0,d.seed,d.tint,d.trim);
+        e.arcade=true;
+      }else face(base,e,0,1,bottom,top,0,d.tint);
+    }
     // The flat cap remains beneath the pitched detail and supplies the distant LOD.
     roofCap(T,base,b.p,top,d.roof);
     if(d.pitched)pitchedCap(detail,b.p,top,d.roof);
@@ -285,27 +381,39 @@ export function buildDetailedBuildings(T,ground,items,index){
     const storey=(top-floor)/d.levels;
     for(const [ei,e] of edges.entries()){
       if(e.len<1.5)continue;
-      const count=Math.max(1,Math.floor(e.len/(d.kind==='commercial'?3:2.8)));
+      const count=Math.max(1,Math.floor(e.len/d.windowStep));
       const margin=Math.min(.18,.36/e.len),step=(1-2*margin)/count;
       for(let f=0;f<d.levels;f++){
         // E6 owns the street-level arcade on these mapped frontages.
-        if(f===0&&reservedFrontage(e,index))continue;
+        if(f===0&&(e.arcade||reservedFrontage(e,index)))continue;
         const y=floor+f*storey;
-        if(f>0)edgeStrip(detail,e,y-.13,y+.04,.14,0xa59d8f);
+        if(f>0)edgeStrip(detail,e,y-.13,y+.04,.14,d.trim);
         if(f===0&&d.shop&&dist(e.a,d.shop.a)<.01&&dist(e.b,d.shop.b)<.01){
           shopfront(detail,d.shop,ground,floor+storey-.08,d.seed);continue;
         }
         for(let i=0;i<count;i++){
           const l=margin+(i+.16)*step,r=margin+(i+.84)*step;
           const low=y+storey*.28,high=y+storey*.78;
-          face(detail,e,l-.04*step,r+.04*step,low-.07,high+.07,.035,0x716f64);
+          face(detail,e,l-.04*step,r+.04*step,low-.07,high+.07,.035,d.trim);
           face(detail,e,l,r,low,high,.055,(i+f+(d.seed%3))%3===0?0x819493:0x647e83,windowLit(d.seed,ei,f,i));
           face(detail,e,(l+r)/2-.018*step,(l+r)/2+.018*step,low,high,.065,0xb0aea0);
+          // Grilles are more common on the lower floors; AC units hang under some windows.
+          if(f<d.levels-1||d.levels<=2){
+            if(hash01(d.seed,ei,f,i+101)<d.grilleShare*(f<4?1.25:.8))grille(detail,e,l,r,low,high,d.grille);
+            else if(hash01(d.seed,ei,f,i+203)<d.acShare&&e.len*(r-l)>1)acUnit(detail,e,(l+r)/2,low-.62);
+          }
         }
       }
       if(!d.pitched)parapet(detail,e,top,d.tint);
     }
-    if(!d.pitched&&Math.abs(area(b.p))>45&&inside(d.p,b.p)&&d.seed%3!==0&&
+    let tankAt=null;
+    if(d.shed){
+      const longest=edges.reduce((m,e)=>e.len>m.len?e:m,edges[0]);
+      const spot=rooftopShed(base,b,longest,top,d.p,d.shed,(d.seed>>>21)%2?0xd6d3ca:d.tint);
+      if(spot)tankAt=spot;
+    }
+    if(tankAt)tank(detail,[tankAt[0],tankAt[1]],tankAt[2]);
+    else if(!d.pitched&&Math.abs(area(b.p))>45&&inside(d.p,b.p)&&d.seed%3!==0&&
       b.p.every((a,i)=>project(d.p,a,b.p[(i+1)%b.p.length]).d>1.1))
       tank(detail,d.p,top);
   }

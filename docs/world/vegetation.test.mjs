@@ -22,6 +22,18 @@ test('ground cover is deterministic and clears mapped surfaces',()=>{
     }
   }
 });
+test('shore dressing stays in the lake and leaves 錦帶橋 open',async()=>{
+  const {shoreDressing}=await import('./layers/water.js');
+  const bridge=data.roads.find(r=>r.n==='錦帶橋');
+  const blocked=data.roads.filter(r=>r.br||r.n==='錦帶橋').flatMap(r=>r.p.slice(1).map((q,i)=>[r.p[i],q,r.n==='錦帶橋'?14:7]));
+  const d=shoreDressing(lake.p,blocked);
+  assert.deepEqual(shoreDressing(lake.p,blocked),d);
+  assert.ok(d.rocks.length>200&&d.reeds.length>100&&d.egrets.length>=2&&d.egrets.length<=5);
+  for(const o of [...d.rocks,...d.reeds,...d.egrets]){
+    assert.ok(inPolygon(o.p,lake.p));
+    assert.ok(segmentDistance(o.p,...bridge.p)>=14);
+  }
+});
 test('species and ducks are stable and stay in their intended areas',()=>{
   const forms=new Set();
   for(let x=-1000;x<400;x+=13)for(let z=-1300;z<200;z+=17)forms.add(treeForm(data,x,z,0));
@@ -63,7 +75,10 @@ test('r160 instancing, lake shader uniforms, animation and disposal',async t=>{
     o.geometry.addEventListener('dispose',()=>disposed++);
     o.material.addEventListener('dispose',()=>disposed++);
   }
-  layer.dispose(group);assert.equal(disposed,4);
+  // Surface, ducks, then shore stones, reeds and egrets (one instanced draw each).
+  assert.equal(group.children.length,5);
+  assert.ok(group.children.slice(2).every(o=>o.isInstancedMesh&&o.count>0));
+  layer.dispose(group);assert.equal(disposed,2*group.children.length);
   const tree=treesLayer(),context={THREE:T,data,ground:()=>0,
     loadTile:async()=>({trees:[[300,300,0,1],[330,300,1,1]]})};
   const part=tree.build(context,{key:'test',bounds:[-20,-20,20,20]});
@@ -126,7 +141,8 @@ test('near and far tree instances have bounded, matching physical heights',async
   const context={THREE:T,data,ground:()=>0,loadTile:async()=>({trees:points})};
   const layer=treesLayer(),part=layer.build(context,{key:'test',bounds:[280,280,350,320]});
   await new Promise(resolve=>setTimeout(resolve,0));
-  const lod=part.children[0],matrix=new T.Matrix4();
+  let lod=null;part.traverse(o=>{if(o.isLOD&&!lod)lod=o;});
+  const matrix=new T.Matrix4();
   assert.ok(lod?.isLOD);
   for(const level of lod.levels){
     const heights=[];
@@ -145,4 +161,19 @@ test('near and far tree instances have bounded, matching physical heights',async
     else heights.sort((a,b)=>a-b).forEach((h,i)=>assert.ok(Math.abs(h-lod.levels[0].heights[i])<1e-5));
   }
   layer.dispose(part);
+});
+
+test('hill forest canopy fills wooded ground but keeps paths, buildings and water clear',async()=>{
+  const {forestCanopy}=await import('./layers/trees.js');
+  const all=data.stream.tiles.flatMap(t=>forestCanopy(data,t.bounds));
+  assert.ok(all.length>3000);
+  assert.deepEqual(forestCanopy(data,data.stream.tiles[0].bounds),forestCanopy(data,data.stream.tiles[0].bounds));
+  assert.ok(new Set(all.map(o=>o.c)).size>=6);
+  for(const o of all.filter((_,i)=>i%7===0)){
+    const p=[o.x,o.z],reach=o.sx*1.15+1;
+    for(const r of data.routes)for(let i=1;i<r.p.length;i++)assert.ok(segmentDistance(p,r.p[i-1],r.p[i])>=2.6+reach-1e-6);
+    for(const r of data.roads)for(let i=1;i<r.p.length;i++)assert.ok(segmentDistance(p,r.p[i-1],r.p[i])>=r.w/2+1+reach-1e-6);
+    for(const w of data.water)assert.ok(!inPolygon(p,w.p));
+    assert.ok(o.lift-o.sy>=1.5);
+  }
 });
