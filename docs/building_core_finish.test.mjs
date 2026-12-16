@@ -81,3 +81,16 @@ t3('the 4F lobby geometry stays on the drawing (finishes only add surfaces)',()=
     assert.ok(box.min.x>=CORE.west-1&&box.max.x<=CORE.east+1,mesh.name);
   }
 });
+
+t3('common areas: lift car finishes, 1F lobby standard and shared palettes live in the finishes module',async()=>{
+  const core=buildBuildingCore(T,new T.Group(),0,0,{stairwell:true});
+  const names=core.userData.car.children.map(o=>o.name);
+  for(const k of ['carSteel','carMirror','carGlow','carDecal'])assert.ok(names.includes('Core detail '+k),k);
+  const d=core.userData.detail.meshes.find(o=>o.name==='Core detail wall');
+  d.geometry.computeBoundingBox();assert.ok(d.geometry.boundingBox.min.y<-1000,'1F lobby walls are clad too');
+  const {FINISH:F,decalRect:dr}=await import('./building_core_finish.js');
+  const b=dr('button',2);assert.ok(b[0]>=0&&b[2]<=1&&b[1]>=0&&b[3]<=1);
+  assert.equal(F.car.wall,0xd9c4b2);
+  for(const f of ['layers/lobby.js','layers/courtyard.js','layers/gate.js'])
+    assert.ok(/building_core_finish\.js/.test(readFileSync(new URL('./world/'+f,import.meta.url),'utf8')),f);
+});

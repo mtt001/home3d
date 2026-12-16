@@ -5,7 +5,7 @@
 // Fittings that the drawings do not show (nosing, lamps, signs, rail posts,
 // button panels, car fittings) are estimates (推估).
 import {CORE,coreFlights,coreLanding,flightPoint} from './building_core.js';
-import {FINISH,FINISH_GENERATORS,createFinishMaterials} from './building_core_finish.js';
+import {FINISH,FINISH_GENERATORS,createFinishMaterials,decalRect} from './building_core_finish.js';
 
 export const DETAIL=Object.freeze({
   colors:Object.freeze({nosing:0xb5afa4,skirt:0xe8e3da,post:0x4a1f14,rail:0x5a2417,mid:0x5f6f74,
@@ -288,7 +288,16 @@ export const DETAIL_GENERATORS=Object.freeze({
     for(let i=0;i<p.buttons;i++){
       const col=i%2,row=Math.floor(i/2),bx=xc+(col?5:-5),by=p.screenY-12-row*10;
       ctx.carGlow.boxAt(bx-b,bx+b,by-b,by+b,z+p.thick,z+p.thick+.8,C.button);
+      // lit floor numeral on the button: top row 4 3, bottom row 2 1
+      ctx.carDecal.quad(decalRect('button',3-i),bx,by,z+p.thick+.85,p.buttonSize,p.buttonSize,'+z');
     }
+  },
+  // Brushed-steel wainscot on the three car walls (champagne above), matching the lobby lift door finish.
+  carWainscot(ctx){
+    const c=DETAIL.lift.car,col=FINISH.car.wainscot;
+    ctx.carSteel.boxAt(c.wallBack-1,c.wallBack,6,80,c.wallSideNear+.4,c.wallSideFar-.4,col);
+    ctx.carSteel.boxAt(1182,c.wallBack-1,6,80,c.wallSideNear,c.wallSideNear+1,col);
+    ctx.carSteel.boxAt(1182,c.wallBack-1,6,80,c.wallSideFar-1,c.wallSideFar,col);
   },
   carCeilingLight(ctx){
     const c=DETAIL.lift.car,l=c.light,y=c.ceilY;
@@ -337,7 +346,7 @@ export function buildCoreDetail(T,root,cx,cz,{carGroup=null,materials=createDeta
       G.stairDoor(stat,y);
     }
     G.liftFrame(stat,y);G.callPanel(stat,y);G.lobbySign(stat,f,y);
-    G.lobbyLight(stat,y,f<3?top:undefined,f);
+    if(f===0){FG.lobbyShell1F(stat,y);FG.liftSurround(stat,y);}
     if(f>0){ // 2F-4F lobby finishes (terrazzo, doors, hydrant, stairwell tiles' fittings); the 1F lobby keeps its own layer
       const ceil=f===3?FINISH.lobby.ceilTop:FINISH.lobby.ceil;
       FG.corridorWalls(stat,f,y,ceil);FG.lobbyFloor(stat,y);FG.lobbyCeiling(stat,y,ceil);FG.unitDoors(stat,f,y);
@@ -350,9 +359,9 @@ export function buildCoreDetail(T,root,cx,cz,{carGroup=null,materials=createDeta
     if(mesh){group.add(mesh);meshes.push(mesh);}
   }
   if(carGroup){
-    const car={carSteel:new Merge(T,cx,cz),carMirror:new Merge(T,cx,cz),carGlow:new Merge(T,cx,cz)};
-    G.carHandrail(car);G.carMirror(car);G.carIndicator(car);G.carCeilingLight(car);
-    for(const [k,mat] of [['carSteel',materials.steel],['carMirror',materials.mirror],['carGlow',materials.glow]]){
+    const car={carSteel:new Merge(T,cx,cz),carMirror:new Merge(T,cx,cz),carGlow:new Merge(T,cx,cz),carDecal:new Merge(T,cx,cz)};
+    G.carHandrail(car);G.carMirror(car);G.carIndicator(car);G.carWainscot(car);G.carCeilingLight(car);
+    for(const [k,mat] of [['carSteel',materials.steel],['carMirror',materials.mirror],['carGlow',materials.glow],['carDecal',materials.decals]]){
       const mesh=car[k].build(mat,'Core detail '+k);
       if(mesh){carGroup.add(mesh);meshes.push(mesh);}
     }

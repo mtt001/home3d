@@ -1,4 +1,5 @@
 import {CORE} from '../../building_core.js';
+import {FINISH} from '../../building_core_finish.js';
 import {makeKit,headingYaw,buildMeshes,detailGroup,disposeGroup} from './detail_kit.js';
 import {duskEmissive,registerLamps,planLamp} from './dusk.js';
 
@@ -27,11 +28,12 @@ export const COURT = Object.freeze({
   benches: Object.freeze([[700,-960,0],[880,-1060,0],[330,-720,Math.PI/2]])
 });
 
+const P = FINISH.palette.courtyard;
 const palette = {
-  paverA: {color: 0xc9bca6}, paverB: {color: 0xb4a58d}, paverC: {color: 0xa59886},
-  stone: {color: 0xcdbfa4}, soil: {color: 0x4f3d2c}, leaf: {color: 0x4d7a45},
-  wood: {color: 0x8c6038}, metal: {color: 0x4f565a}, lamp: {color: 0xfff0c8, emissive: 0xffc070, emissiveIntensity: 1.1},
-  roof: {color: 0xd6ece6, opacity: 0.32}
+  paverA: {color: P.paverA}, paverB: {color: P.paverB}, paverC: {color: P.paverC},
+  stone: {color: P.stone}, soil: {color: P.soil}, leaf: {color: P.leaf},
+  wood: {color: P.wood}, metal: {color: P.metal}, lamp: {color: P.lamp, emissive: P.lampEmissive, emissiveIntensity: 1.1},
+  roof: {color: P.roof, opacity: 0.32}
 };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], len2 = v => Math.hypot(v[0], v[1]);
@@ -131,6 +133,11 @@ export function courtyardLayout() {
       kit.rbox('metal', x, z, y + B.high + 7, y + B.high + 9, B.size + 7, B.size + 7, 0);
     }
   });
+  // Wall lamps on the lobby front wall (warm, no text), facing the courtyard.
+  for (const x of [1000, 1215]) {
+    kit.box('metal', x - 9, x + 9, CORE.floorHeights[0] + 205, CORE.floorHeights[0] + 225, -343, -340);
+    kit.box('lamp', x - 7, x + 7, CORE.floorHeights[0] + 207, CORE.floorHeights[0] + 223, -347, -343);
+  }
   return {items: kit.items, blobs: kit.blobs, route, posts: kept};
 }
 

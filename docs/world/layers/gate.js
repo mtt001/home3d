@@ -1,4 +1,5 @@
 import {CORE} from '../../building_core.js';
+import {FINISH} from '../../building_core_finish.js';
 import {makeKit,buildMeshes,detailGroup,disposeGroup} from './detail_kit.js';
 import {duskEmissive,registerLamps,planLamp} from './dusk.js';
 
@@ -14,11 +15,12 @@ export const GATE = Object.freeze({
   booth: {x0: -86, x1: -16, z0: -1012, z1: -942, plinth: 8, wall: 92, glass: 205, roofY: 210, roof: 8, overhang: 12, post: 5}
 });
 
+const P = FINISH.palette.gate;
 const palette = {
-  metal: {color: 0x3f464a}, post: {color: 0x575f62}, stone: {color: 0xcfc2a8},
-  wall: {color: 0xd8cdb4}, glass: {color: 0x9ab5b0, opacity: 0.25},
-  roof: {color: 0x5d6a62}, lamp: {color: 0xfff0c8, emissive: 0xffc070, emissiveIntensity: 1.2},
-  screen: {color: 0x1f3b3c, emissive: 0x2f6f6f, emissiveIntensity: .5}
+  metal: {color: P.metal}, post: {color: P.post}, stone: {color: P.stone},
+  wall: {color: P.wall}, glass: {color: P.glass, opacity: 0.25},
+  roof: {color: P.roof}, lamp: {color: P.lamp, emissive: P.lampEmissive, emissiveIntensity: 1.2},
+  screen: {color: P.screen, emissive: P.screenEmissive, emissiveIntensity: .5}
 };
 
 export function gateLayout() {

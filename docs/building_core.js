@@ -123,9 +123,10 @@ export const flightPoint=(a,s,c,y)=>a.axis==='z'?[c,y,s]:[s,y,c];
 // Each component owns its geometry and can be replaced independently.
 export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=true,entrance=true,transparentShaft=true,detail=true,stairwell=transparentShaft}={}){
   const root=new T.Group();root.name='Building core';parent.add(root);
-  const colors={tread:0xd3d1cb,nosing:0xa8a39a,slab:0xc9c8c3,rail:0x52656b,door:0x88999d,car:0xa9a18e,wall:0xa6b8bd,room:0xcfc3ae};
+  const colors={tread:0xd3d1cb,nosing:0xa8a39a,slab:0xc9c8c3,rail:0x52656b,door:0x88999d,car:0xd9c4b2,wall:0xa6b8bd,room:0xcfc3ae};
   const materials=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshLambertMaterial(
     k==='wall'&&transparentShaft?{color,transparent:true,opacity:.23,depthWrite:false,side:T.DoubleSide}:{color})]));
+  materials.car.emissive.setHex(0x4a4036); // the lit car interior
   const detailMaterials=detail?createDetailMaterials(T):null;
   if(detail){materials.lobbyDoor=materials.door;materials.door=detailMaterials.stainless;}
   const dummy=new T.Object3D(),doorGroups=[],shaftGroups=[];
