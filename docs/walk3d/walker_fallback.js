@@ -1,8 +1,10 @@
 // Lightweight metre-scale owner for use while the shared rig loads or fails.
 export function createWalker(T) {
   const root=new T.Group(), legs=[];
-  const colors={shirt:0xd6e5eb,pants:0x74797c,shoes:0x333638,
-    skin:0xdeb0a2,hair:0x342921,eyes:0x30241e};
+  // Same palette as avatar_outfit.js: beige field shirt with darker pocket flaps, warm tan skin,
+  // dark short hair greying at the temples.
+  const colors={shirt:0xd9d1bf,pants:0x74797c,shoes:0x333638,
+    skin:0xe3b496,hair:0x342921,eyes:0x30241e,flap:0xc4bba8,temple:0x6e655c};
   const materials=Object.fromEntries(Object.entries(colors).map(([name,color])=>
     [name,new T.MeshLambertMaterial({color})]));
   const sphere=new T.SphereGeometry(1,12,8);
@@ -35,6 +37,8 @@ export function createWalker(T) {
     oval(root,'skin',side*.135,1.655,0,.027,.046,.026);
     oval(root,'eyes',side*.049,1.68,-.132,.018,.012,.009);
     const brow=oval(root,'hair',side*.05,1.705,-.13,.03,.008,.009);
+    oval(root,'temple',side*.128,1.69,-.03,.022,.04,.05);
+    oval(root,'flap',side*.085,1.36,-.142,.06,.014,.012);
     brow.rotation.z=side*.1;
     const leg=new T.Group();
     leg.position.set(side*.105,.86,0);

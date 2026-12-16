@@ -80,7 +80,8 @@ test('ears flop while trotting using the existing head mesh (no extra draw calls
 });
 
 test('standing still: the dog looks around and sniffs after a pause; moving cancels it', { skip }, () => {
-  const rig = makeDogRig(THREE, dogs[1]);
+  // Maji: Sara sits down early in a wait (see the crossing test), so she no longer stands sniffing.
+  const rig = makeDogRig(THREE, dogs.find(dog => dog.id !== '狗-2'));
   const head = rig.root.getObjectByName('head');
   let yawSpread = [Infinity, -Infinity], pitchLow = Infinity;
   for (let i = 0; i < 60 * 14; i++) {
@@ -157,10 +158,14 @@ test('planted paws stay put: stance sweep matches travel (no foot sliding at 1x 
 
 test('a long wait standing ends with the dog sitting; walking on stands it up', { skip }, () => {
   const rig = makeDogRig(THREE, dogs.find(dog => dog.id === '狗-2'));
-  for (let i = 0; i < 60 * 6; i++) rig.update(1 / 60, { state: 'stand', speed: 0 });
-  assert.ok(angle(rig, 'rear-near-hip') < 0.3, 'still standing after a short stop');
-  for (let i = 0; i < 60 * 12; i++) rig.update(1 / 60, { state: 'stand', speed: 0 });
-  assert.ok(angle(rig, 'rear-near-hip') > 0.9, 'sits down while waiting');
+  for (let i = 0; i < 60; i++) rig.update(1 / 60, { state: 'stand', speed: 0 });
+  assert.ok(angle(rig, 'rear-near-hip') < 0.3, 'still standing right after stopping');
+  for (let i = 0; i < 60 * 3; i++) rig.update(1 / 60, { state: 'stand', speed: 0 });
+  assert.ok(angle(rig, 'rear-near-hip') > 0.9, 'Sara sits within a 4 s crossing wait');
+  const maji = makeDogRig(THREE, dogs.find(dog => dog.id !== '狗-2')), head = maji.root.getObjectByName('head');
+  let nose = 0;
+  for (let i = 0; i < 60 * 4; i++) { maji.update(1 / 60, { state: 'stand', speed: 0 }); nose = Math.min(nose, head.rotation.z); }
+  assert.ok(nose < -0.2 && angle(maji, 'rear-near-hip') < 0.3, 'Maji sniffs (stays standing) in the same wait');
   for (let i = 0; i < 90; i++) walk(rig, i * 0.3);
   assert.ok(Math.abs(angle(rig, 'rear-near-hip')) < 0.75, 'walks off again');
 });

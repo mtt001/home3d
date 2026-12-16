@@ -26,11 +26,11 @@ test('fallback matches the shared outfit and keeps hands at leash endpoints',()=
   const allMeshes=[...meshes,...meshes.flatMap(n=>n.children).filter(n=>n instanceof Mesh),
     ...walker.children.filter(n=>n.constructor===Group).flatMap(n=>n.children)];
   const colors=new Set(allMeshes.map(n=>n.material.color));
-  for(const color of [0xd6e5eb,0x74797c,0x333638,0xdeb0a2,0x342921,0x30241e])
+  for(const color of [0xd9d1bf,0x74797c,0x333638,0xe3b496,0x342921,0x30241e,0xc4bba8])
     assert.ok(colors.has(color));
   assert.ok(!colors.has(0x34648b)&&!colors.has(0xd0954f));
   for(const x of [-.26,.26]){
-    assert.ok(meshes.some(n=>n.material.color===0xdeb0a2&&
+    assert.ok(meshes.some(n=>n.material.color===0xe3b496&&
       n.position.x===x&&n.position.y===.96&&n.position.z===0));
   }
   const legs=walker.children.filter(n=>n.constructor===Group);

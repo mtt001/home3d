@@ -27,6 +27,25 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     parent.add(mesh);
     return mesh;
   };
+  // A closed tube sampled along t (0..1) with `sides` points per ring; point(t, angle) gives the surface.
+  const loft = (rings, sides, point) => {
+    const positions = [], indices = [];
+    for (let i = 0; i <= rings; i++) for (let j = 0; j < sides; j++) positions.push(...point(i / rings, 2 * Math.PI * j / sides));
+    for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) {
+      const a = i * sides + j, b = i * sides + (j + 1) % sides;
+      indices.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices); geometry.computeVertexNormals();
+    return geometry;
+  };
+  // Rounded-box cross-section (superellipse) used by the shoes and hands.
+  const squircle = (angle, power = 3) => {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return [Math.sign(c) * Math.abs(c) ** (2 / power), Math.sign(s) * Math.abs(s) ** (2 / power)];
+  };
+  const rounded = (t, front, back) => Math.sqrt(Math.max(0, Math.min(1, t / front, (1 - t) / back)));
   const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xd9d1bf, roughness: 0.88 });
   const trouserMaterial = new THREE.MeshStandardMaterial({ color: 0x74797c, roughness: 0.92 });
   const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x333638, roughness: 0.76 });
@@ -111,6 +130,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     sleeve.updateWorldMatrix(true, false);
     sleeve.bind(new THREE.Skeleton([torso, upper, lower, palm]), sleeve.matrixWorld);
     sleeve.frustumCulled = false;
+    // A soft shoulder cap on the torso hides the crease where the sleeve root meets the shirt.
+    const cap = add(torso, new THREE.SphereGeometry(1, 20, 14), sleeveMaterial, `shoulder-cap-${side}`);
+    if (cap) { cap.position.copy(shoulder).addScaledVector(inward, 0.05); cap.position.y -= 0.03; cap.scale.set(.2, .17, .19); }
   }
 
   // Hide the angular base shirt under one continuously tapered lathe shell.
@@ -141,11 +163,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       if (button) button.position.set(0, y, 0.035 + radiusAt(y) * 0.72 + 0.008);
     });
     // Folded collar points and a small breast pocket sit just above the shirt.
+    // Collars are seen from both sides. Pockets and flaps are one-sided and face forward: a
+    // back copy lying on the shirt would cast striped self-shadow (acne) onto the pocket.
     const patch = (points, name, color) => {
       const g = new THREE.BufferGeometry();
+      const pocket = name !== 'collar';
+      const [a, b, c] = points.map(p => new THREE.Vector3(...p));
+      const facing = b.clone().sub(a).cross(c.clone().sub(a)).z;
       g.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
-      g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
-      const mat = sleeveMaterial.clone(); mat.side = THREE.DoubleSide;
+      g.setIndex(pocket && facing < 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
+      const mat = sleeveMaterial.clone(); mat.side = pocket ? THREE.FrontSide : THREE.DoubleSide;
       if (color !== undefined) mat.color.set(color);
       return add(torso, g, mat, name);
     };
@@ -207,18 +234,34 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       leg.bind(new THREE.Skeleton([upper,lower]), leg.matrixWorld); leg.frustumCulled = false;
     }
     if (foot) {
-      const sneaker = add(foot, new THREE.SphereGeometry(1, 36, 28), shoeMaterial, `round-sneaker-${side}`);
-      if (sneaker) { sneaker.scale.set(.17,.34,.13); sneaker.position.set(-.015,.25,.015); }
-      const sole = add(foot, new THREE.SphereGeometry(1, 32, 20), soleMaterial, `sneaker-sole-${side}`);
-      if (sole) { sole.scale.set(.176,.34,.045); sole.position.set(-.015,.25,-.07); }
+      // Foot-bone space: +y runs heel to toe, -z is down. A flat outsole with a little toe spring, and a
+      // boxy upper that is high at the heel collar (under the trouser hem) and low over a rounded toe.
+      const heel = -.10, toe = .60, span = toe - heel;
+      const footWidth = t => .118 + .062 * Math.sin(Math.PI * Math.min(1, t / .72)) ** .7 - .02 * Math.max(0, (t - .8) / .2);
+      const spring = t => .032 * Math.max(0, (t - .78) / .22) ** 2;
+      const sneaker = add(foot, loft(30, 22, (t, a) => {
+        const [u, v] = squircle(a, 3.2), e = rounded(t, .06, .14);
+        const bottom = -.075 + spring(t), top = .145 - .105 * Math.min(1, Math.max(0, (t - .3) / .7)) ** .85;
+        const mid = (top + bottom) / 2, half = (top - bottom) / 2;
+        return [-.015 + footWidth(t) * .93 * e * u, heel + .005 + (span - .01) * t, mid + half * (v < 0 ? v : v * e)];
+      }), shoeMaterial, `round-sneaker-${side}`);
+      const sole = add(foot, loft(30, 22, (t, a) => {
+        const [u, v] = squircle(a, 4), e = rounded(t, .05, .1);
+        return [-.015 + footWidth(t) * e * u, heel + span * t, -.092 + spring(t) * 1.15 + .024 * v * Math.max(e, .4)];
+      }), soleMaterial, `sneaker-sole-${side}`);
     }
     const palm = joint('palm');
     if (palm) {
-      const hand = add(palm, new THREE.SphereGeometry(1, 28, 20), faceMaterial, `smooth-hand-${side}`);
-      if (hand) { hand.scale.set(.115,.235,.075); hand.position.set(0,.18,0); }
-      const thumb = add(palm, new THREE.SphereGeometry(1, 24, 16), faceMaterial, `thumb-${side}`);
+      // Mitten: narrow wrist, broad flat palm, rounded finger block; thumb on the side.
+      const hand = add(palm, loft(22, 18, (t, a) => {
+        const [u, v] = squircle(a, 2.6), e = rounded(t, .1, .22);
+        const width = (.075 + .045 * Math.sin(Math.PI * Math.min(1, t / .62))) * e;
+        const thick = (.058 + .014 * Math.sin(Math.PI * t)) * e;
+        return [width * u, -.04 + .45 * t, thick * v - .012 * t * t];
+      }), faceMaterial, `smooth-hand-${side}`);
+      const thumb = add(palm, new THREE.SphereGeometry(1, 16, 12), faceMaterial, `thumb-${side}`);
       if (thumb) { const sign = side === 'l' ? 1 : -1;
-        thumb.scale.set(.048,.13,.049); thumb.position.set(sign*.105,.13,.012); thumb.rotation.z = -sign*.38; }
+        thumb.scale.set(.04,.115,.042); thumb.position.set(sign*.1,.14,.012); thumb.rotation.z = -sign*.42; }
     }
   }
 

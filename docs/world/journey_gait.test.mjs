@@ -67,3 +67,17 @@ for(const access of ['lift','stairs']){
     for(const [key,r] of rows)if(r.moving>=30)assert.ok(r.slip/r.moving<=.1,`${key}: ${r.slip}/${r.moving}`);
   });
 }
+
+test('gait feed: at 5x and 20x playback the leg cadence is capped at the 2x rate (no blur); 1x keeps the real stride', () => {
+  const hz=playback=>{
+    const g=createGaitFeed(),frame=1/60;let x=0,t=0,f;g.step([0,0,0],t,false,playback);
+    for(let i=0;i<120;i++){x+=135*frame*playback;t+=frame*playback;f=g.step([x,0,0],t,false,playback);}
+    return {hz:cycles(f)/2,stride:f.stride};   // 120 frames = 2 real seconds
+  };
+  const one=hz(1),two=hz(2),five=hz(5),twenty=hz(20);
+  assert.equal(one.stride,STRIDE_CM);
+  assert.ok(Math.abs(one.hz-135/STRIDE_CM)<.2,`1x ${one.hz}`);
+  assert.ok(five.hz<=two.hz*1.02&&twenty.hz<=two.hz*1.02,`2x ${two.hz} 5x ${five.hz} 20x ${twenty.hz}`);
+  assert.ok(five.hz<8.5,`5x legs cycle at ${five.hz.toFixed(1)} Hz`);
+  assert.equal(five.stride,STRIDE_CM*2.5);
+});

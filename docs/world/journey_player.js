@@ -482,7 +482,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(avoidDebug&&s.type==='outdoor-route')avoidDebug.place([s.position,...dogPositions]);
     rigs.forEach((rig,i)=>{
       const [dx,dy,dz]=dogPositions[i],prev=journey.trail(105),free=entryDogs[i];
-      const gait=gaitFeeds[i].step([dx,dy,dz],s.time,seekView);
+      const gait=gaitFeeds[i].step([dx,dy,dz],s.time,seekView,Number(speed.value));
       const sniffing=s.sniff?.dog===i,approach=s.sniffApproach?.dog===i?s.sniffApproach:null;
       // A moving dog faces where it goes (its own smoothed ground velocity); standing dogs keep the path direction. (It used to
       // face from the owner's trail point to its own side-offset spot, i.e. sideways.)
@@ -507,7 +507,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const viewTarget=focus?new T.Vector3(focus[0]-cx,focus[1]+30,focus[2]-cy):undefined;
       rig.update(dt,{heading:faceYaw,viewTarget,
         state:gaitState(free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',gait),
-        speed:gait.speed,phase:gait.phase});
+        speed:gait.speed,phase:gait.phase,stride:gait.stride});
       rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
       tips.push(worldDogTip(T,rig.root));
     });
