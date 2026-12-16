@@ -17,10 +17,10 @@ test('dog expression, merged blink ranges, and fetch socket', {skip:!modulePath}
     for(let i=0;i<500;i++) update(.02,{state:'stand',playMood:i<100?'watch':undefined});
     for(let i=0;i<80;i++)update(.02,{state:"sit"});
     const rear=root.getObjectByName("rear-near-hip");
-    assert.ok(rear.scale.y<.65,"hocks fold under the seated dog");
-    assert.ok(Math.abs(rear.rotation.z+rear.parent.rotation.z)<.8,"toes stay down");
+    assert.ok(rear.children[0].scale.y<.65,"hocks fold under the seated dog");
+    assert.ok(Math.abs(rear.rotation.z+rear.parent.rotation.z+rear.children[0].rotation.z)<.8,"toes stay down");
     update(.02,{state:"walk",standImmediate:true});
-    assert.equal(rear.scale.x,1);
+    assert.equal(rear.children[0].scale.x,1);
     assert.ok(Number.isFinite(root.userData.fetchSocket.getWorldPosition(new THREE.Vector3()).x));
   }
 });

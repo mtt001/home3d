@@ -384,7 +384,7 @@ export function makeDogRig(THREE, item = {}) {
   const poseTargets={
     stand:{bodyY:0,bodyZ:0,front:0,rear:0},
     down:{bodyY:-h*.20,bodyZ:-.025,front:1.25,rear:.92},
-    sit:{bodyY:-h*.105,bodyZ:.47,front:-.34,rear:.17},
+    sit:{bodyY:-h*.105,bodyZ:.47,front:-.34,rear:1.12},
     stretch:{bodyY:-h*.07,bodyZ:-.24,front:1.18,rear:-.25},
   };
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
@@ -395,15 +395,21 @@ export function makeDogRig(THREE, item = {}) {
   };
   // Fold the hocks beneath the rump. Keep the toes down instead of rotating
   // the whole hind limb sideways and exposing the soles.
-  const seatedScale=(leg,pitch)=>leg.front?1:1-.54*clamp(pitch/poseTargets.sit.bodyZ,0,1);
+  // The hip flexes forward while the hock bends back toward the floor.
+  const foldHock=(leg,pitch,still=1)=>{
+    if(leg.front)return;
+    const hock=leg.hip.children[0], fold=still*clamp(pitch/poseTargets.sit.bodyZ,0,1);
+    hock.rotation.z=-.95*fold;
+    hock.scale.set(1+.54*fold,1-.54*fold,1);
+  };
   const floorOffsets={};
   for(const [state,target] of Object.entries(poseTargets)){
     setBodyPose(target.bodyY,target.bodyZ);
     floorOffsets[state]=legs.map((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=leg.front?target.front:target.rear;
-      leg.hip.scale.y=seatedScale(leg,target.bodyZ);leg.hip.scale.x=2-leg.hip.scale.y;
+      foldHock(leg,target.bodyZ);
       return (.25-minLegY(leg.hip))/Math.cos(target.bodyZ);});
   }
-  legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;leg.hip.scale.x=leg.hip.scale.y=1;});setBodyPose(0,0);root.updateMatrixWorld(true);
+  legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;foldHock(leg,0);});setBodyPose(0,0);root.updateMatrixWorld(true);
   // Hip-to-ground length of each standing leg, used to keep a planted paw on the spot.
   const legLen=legs.map((_,i)=>Math.max(8,baseHip[i].y+floorOffsets.stand[i]-.25));
   let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*.69,front:0,rear:0};
@@ -539,9 +545,8 @@ export function makeDogRig(THREE, item = {}) {
       // The planted leg stretches by 1/cos so the paw stays on the floor through the sweep;
       // the swinging leg shortens so the paw clears the ground.
       const lift=c.lift*(.16+.12*stairsBlend);
-      const folded=seatedScale(leg,poseBlend.bodyZ);
-      leg.hip.scale.x=1+(1-folded)*(1-moveBlend);
-      leg.hip.scale.y=folded+((1-lift)/Math.cos(theta)-folded)*moveBlend;
+      foldHock(leg,poseBlend.bodyZ,1-moveBlend);
+      leg.hip.scale.y=1+((1-lift)/Math.cos(theta)-1)*moveBlend;
       footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
     });
