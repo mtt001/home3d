@@ -333,3 +333,47 @@ test('leash ends on the harness buckle of the real dog rig', { skip:!process.env
     assert.ok(tip.distanceTo(centre) < 0.6, `${id}: rope end sits on the buckle (${tip.distanceTo(centre).toFixed(2)} cm)`);
   }
 });
+
+test('mitten hands, soled shoes with toe spring, shoulder caps and one-sided pockets', { skip:!process.env.THREE_MODULE && !process.env.HOME3D_THREE_MODULE }, async () => {
+  const THREE = await import(pathToFileURL(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE).href);
+  const { attachAvatarOutfit } = await import('./avatar_outfit.js');
+  const normalized = new THREE.Group(), bones = {};
+  const addBone = (name, x, y, z = 0, parent = normalized) => {
+    const joint = new THREE.Bone(); joint.name = name;
+    normalized.updateMatrixWorld(true);
+    joint.position.copy(parent.worldToLocal(new THREE.Vector3(x, y, z)));
+    parent.add(joint); bones[name.toLowerCase()] = joint; return joint;
+  };
+  addBone('Torso',0,3.1); addBone('Head',0,4.2); addBone('Neck',0,4.0);
+  for (const side of ['L','R']) {
+    const sign = side === 'L' ? 1 : -1;
+    const upper = addBone(`UpperArm${side}`,sign*0.3,3.5,0,bones.torso);
+    addBone(`Palm${side}`,sign*0.5,2.35,0,addBone(`LowerArm${side}`,sign*0.4,2.95,0,upper));
+    addBone(`UpperLeg${side}`,sign*0.16,2.1); addBone(`LowerLeg${side}`,sign*0.17,1.25); addBone(`Foot${side}`,sign*0.18,0.05);
+  }
+  attachAvatarOutfit({ THREE, normalized, bones });
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const parts = baked.userData.parts, part = name => parts.find(entry => entry.name === `outfit-${name}`);
+  // Read a part back in its bone's frame (the bake stores torso-space positions).
+  const local = (name) => {
+    const info = part(name), boneNode = bones[info.bone.toLowerCase()], p = baked.geometry.attributes.position, out = [];
+    normalized.updateMatrixWorld(true);
+    const toBone = new THREE.Matrix4().copy(boneNode.matrixWorld).invert().multiply(bones.torso.matrixWorld);
+    for (let i = info.vertexStart; i < info.vertexStart + info.vertexCount; i++) out.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(toBone));
+    return out;
+  };
+  for (const side of ['l','r']) {
+    assert.ok(part(`shoulder-cap-${side}`), 'shoulder cap covers the sleeve root');
+    assert.ok(part(`thumb-${side}`) && part(`smooth-hand-${side}`).geometryType === 'BufferGeometry', 'lofted mitten with a thumb');
+    const upper = local(`round-sneaker-${side}`), sole = local(`sneaker-sole-${side}`);
+    const low = pts => Math.min(...pts.map(v => v.z)), high = pts => Math.max(...pts.map(v => v.z));
+    assert.ok(low(sole) < low(upper) - 0.02, 'the outsole is the lowest part of the shoe');
+    assert.ok(Math.abs(low(sole) + 0.116) < 0.01, 'sole bottom keeps the old ground contact (ankle grounding unchanged)');
+    const toeBottom = Math.min(...sole.filter(v => v.y > 0.57).map(v => v.z));
+    assert.ok(toeBottom > low(sole) + 0.01, 'the toe springs up off the ground');
+    const heelTop = Math.max(...upper.filter(v => v.y < 0.1).map(v => v.z)), toeTop = Math.max(...upper.filter(v => v.y > 0.5).map(v => v.z));
+    assert.ok(heelTop > toeTop + 0.05 && high(upper) < 0.16, 'upper is high at the heel collar and low over the toe');
+  }
+  for (const name of ['breast-pocket','breast-pocket-left','pocket-flap']) assert.equal(part(name).doubleSided, false, `${name} is one-sided (no shadow acne)`);
+  assert.ok(part('collar').doubleSided);
+});

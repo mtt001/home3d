@@ -350,7 +350,9 @@ export function makeDogRig(THREE, item = {}) {
 
   let elapsed=0, gaitAcc=0, lastPoseGait=null, lookYaw=0, moveBlend=0, stairsBlend=0, climbRate=0, lastRootY=null;
   let excite=.2, wagPhase=0, stillTime=0, lastLook=0, lastBob=0, standTime=0;
-  const sitAfter=isSara?13:20;
+  // Crossing waits last 3.5-5.5 s: Sara sits down almost at once, Maji puts her nose down for a quick sniff
+  // and only sits if the wait drags on.
+  const sitAfter=isSara?2.2:14;
   const seed=[...String(item.id||item.name||'dog')].reduce((n,c)=>n*31+c.charCodeAt(0)&0xffff,7)/65535;
   // Blend a compact set of joint targets so every brain state can transition
   // without adding meshes, materials, or per-frame allocations.
@@ -459,7 +461,9 @@ export function makeDogRig(THREE, item = {}) {
     const gait=gaitAcc;
     moveBlend+=((moving?1:0)-moveBlend)*(dt>0?1-Math.exp(-dt*8):0);
     if(pose.standImmediate) moveBlend=stairsBlend=0;
-    const reach=STRIDE_CM*DUTY/2*(1+.25*stairsBlend);
+    // At fast playback the journey draws a longer stride (pose.stride, cm per cycle) so the cadence stays readable.
+    const strideCm=Number.isFinite(pose.stride)&&pose.stride>0?pose.stride:STRIDE_CM;
+    const reach=strideCm*DUTY/2*(1+.25*stairsBlend);
     const stretchAmount=state==='stretch'?1:0;
     const posed=poseTargets[state==='rest'?'down':state]||poseTargets.stand;
     const targets={
@@ -478,7 +482,7 @@ export function makeDogRig(THREE, item = {}) {
       // Phase pi/2 is the forward-most paw (touch-down), as with the old sine swing.
       const offset=TROT[i]+(BOUND[i]-TROT[i])*stairsBlend, c=legCycle(gait+offset-Math.PI/2,cycleOut);
       const still=leg.front?poseBlend.front:poseBlend.rear;
-      const theta=Math.asin(clamp(c.x*reach/legLen[i],-.9,.9));
+      const theta=Math.asin(clamp(c.x*Math.min(reach,legLen[i]*.62)/legLen[i],-.9,.9));
       leg.hip.rotation.z=still+(theta-still)*moveBlend;
       // The planted leg stretches by 1/cos so the paw stays on the floor through the sweep;
       // the swinging leg shortens so the paw clears the ground.
@@ -499,7 +503,8 @@ export function makeDogRig(THREE, item = {}) {
     stillTime=calm?stillTime+dt:0;
     const cycle=(stillTime+seed*11)%11, calmW=calm?smoothstep(1,2,stillTime):0;
     const lookAround=calmW*(cycle>1.2&&cycle<5.5?Math.sin((cycle-1.2)/4.3*Math.PI*2)*.5:0);
-    const sniffAmt=state==='sit'?0:calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0);
+    const quickSniff=!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
+    const sniffAmt=state==='sit'?0:Math.max(quickSniff,calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0));
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
     const trotBounce=Math.abs(Math.sin(gait*2))*h*(.012+.05*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
