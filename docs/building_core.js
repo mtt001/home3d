@@ -227,11 +227,12 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
   const callLamps=[],landingDigits=[];
   if(doors)for(let f=0;f<4;f++){
     const y=CORE.floorHeights[f],panel=new T.Group();root.add(panel);
-    const plate=new T.Mesh(new T.BoxGeometry(4,28,13),detailMaterials?.panelSteel||materials.door);
-    plate.position.set(1153-cx,y+115,408-cz);panel.add(plate);
+    // Hall call strip (plate and display window come from the detail layer): two small arrow buttons, the lower one lights while called.
+    const btnMat=new T.MeshPhongMaterial({color:0xcfd3d4,specular:0x9aa3a6,shininess:60});
+    const up=new T.Mesh(new T.BoxGeometry(.8,3.4,3.4),btnMat);up.position.set(1154.2-cx,y+111,408-cz);panel.add(up);
     const lampMat=new T.MeshLambertMaterial({color:0xe5be6a,emissive:0x241700});
-    const lamp=new T.Mesh(new T.BoxGeometry(3,7,7),lampMat);
-    lamp.position.set(1150-cx,y+115,408-cz);panel.add(lamp);callLamps.push(lampMat);
+    const lamp=new T.Mesh(new T.BoxGeometry(.8,3.4,3.4),lampMat);
+    lamp.position.set(1154.2-cx,y+104,408-cz);panel.add(lamp);callLamps.push(lampMat);
     // Landing indicator above each door, visible while waiting outside.
     const indicator=new T.Mesh(new T.BoxGeometry(4,22,32),materials.door);
     indicator.position.set(1153-cx,y+224,342-cz);panel.add(indicator);
@@ -243,6 +244,12 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       bar.position.set(1150-cx,y+224+h*.55,342-z*.55-cz);panel.add(bar);return bar;
     });
     landingDigits.push(segments);
+    // Red LED floor display on the hall call panel: the same digit as the landing indicator and the car display.
+    const ledMat=new T.MeshBasicMaterial({color:0xff2a1f});
+    landingDigits.push(bars.map(([z,h,w,ht])=>{
+      const bar=new T.Mesh(new T.BoxGeometry(.5,ht*.17,w*.17),ledMat);
+      bar.position.set(1154.1-cx,y+125.5+h*.17,408-z*.17-cz);panel.add(bar);return bar;
+    }));
 
   }
   if(car)carGroup=component('4F 車廂',box=>{
@@ -273,6 +280,18 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
     }
   }
   // 梯間 enclosure (main world only: world_core.html already draws these walls from the nav plan).
+  // Dusk (0..1): the corridor and stair fixtures warm up and the unlit/emissive finishes dim with the evening sky.
+  // Day (0) is exactly the original look. Called by the journey player each frame; no draw calls, no lights added.
+  const duskBase=detail?{glow:detailMaterials.glow.color.clone(),ceil:detailMaterials.ceilingTile.color.clone(),
+    emis:['wallTerrazzo','darkTerrazzo','floorTile'].map(k=>[detailMaterials[k],detailMaterials[k].emissive.clone()])}:null;
+  const warm=new T.Color(0xffd9a0),dim=new T.Color(0x9a8f84);
+  let duskNow=0;
+  root.userData.setDusk=v=>{
+    v=Math.max(0,Math.min(1,+v||0));if(!duskBase||Math.abs(v-duskNow)<.004)return;duskNow=v;
+    detailMaterials.glow.color.copy(duskBase.glow).lerp(warm,v);
+    detailMaterials.ceilingTile.color.copy(duskBase.ceil).lerp(dim,v);
+    for(const [m,e] of duskBase.emis)m.emissive.copy(e).multiplyScalar(1-.55*v);
+  };
   const stairEnclosure=stairwell?buildStairwell(T,root,CORE,coreFlights,cx,cz,{transparent:transparentShaft}):null;
   const coreDetail=detail?buildCoreDetail(T,root,cx,cz,{carGroup,materials:detailMaterials}):null;
   const digitSegments=[[],[1,2],[0,1,6,4,3],[0,1,6,2,3],[5,6,1,2]];

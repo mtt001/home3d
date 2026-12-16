@@ -17,11 +17,11 @@ export const DETAIL=Object.freeze({
     rail:{height:95,thick:5,post:3.2,postEvery:1,midHeight:48,midThick:2.5,landingPost:14},
     plate:{x:1040,w:44,h:22,y:150,wallZ:-50},
     lamp:{x:1000,y:215,w:22,h:10,depth:6,wallZ:-50,midX:1324,midZ:70},
-    door:{x0:960,x1:1040,z:212,jamb:6,head:7,height:205,depth:10,exit:{w:40,h:14,y:215}}
+    door:{x0:960,x1:1100,z:212,jamb:8,head:11,height:205,depth:10,exit:{w:40,h:14,y:215}}
   }),
   lift:Object.freeze({
     frame:{jamb:5,head:6,proud:3,sill:2},
-    call:{x:1151,z0:402,z1:414,y0:95,y1:140,up:128,down:103,button:6,bezel:1.5},
+    call:{x:1157,z0:403,z1:413,y0:98,y1:134,up:111,down:104,button:3.4,bezel:2.4},
     sign:{x:1156,z:273,w:22,h:22,y:150},
     car:{
       wallBack:1310,wallSideNear:294,wallSideFar:390,floorY:0,ceilY:240,
@@ -225,13 +225,11 @@ export const DETAIL_GENERATORS=Object.freeze({
   },
   // Fire door frame at the stair door plus a green exit sign on both faces.
   stairDoor(ctx,y){
-    const d=DETAIL.stair.door,z0=d.z-d.depth/2,z1=d.z+d.depth/2;
+    // 140 cm open doorway with a charcoal steel frame, 3 cm proud of the lobby face; no sign.
+    const d=DETAIL.stair.door,z0=d.z-d.depth/2,z1=d.z+d.depth/2+3;
     ctx.solid.boxAt(d.x0,d.x0+d.jamb,y,y+d.height,z0,z1,C.frame);
     ctx.solid.boxAt(d.x1-d.jamb,d.x1,y,y+d.height,z0,z1,C.frame);
     ctx.solid.boxAt(d.x0,d.x1,y+d.height,y+d.height+d.head,z0,z1,C.frame);
-    const cxm=(d.x0+d.x1)/2,e=d.exit,rect=atlasRect(0,2);
-    ctx.signs.quad(rect,cxm,y+e.y,z1+.3,e.w,e.h,'+z');
-    ctx.signs.quad(rect,cxm,y+e.y,z0-.3,e.w,e.h,'-z');
   },
   // Stainless frame around each lift landing door.
   liftFrame(ctx,y){
@@ -243,10 +241,10 @@ export const DETAIL_GENERATORS=Object.freeze({
   },
   // Call-button bezel with up/down buttons (the existing lamp sits between them).
   callPanel(ctx,y){
-    const c=DETAIL.lift.call,zc=(c.z0+c.z1)/2,b=c.button/2;
+    // Slim brushed-steel strip on the wall face: dark display window (digits and buttons are added by building_core).
+    const c=DETAIL.lift.call;
     ctx.steel.boxAt(c.x-c.bezel,c.x,y+c.y0,y+c.y1,c.z0,c.z1,C.bezel);
-    for(const by of [c.up,c.down])
-      ctx.glow.boxAt(c.x-c.bezel-1,c.x-c.bezel,y+by-b,y+by+b,zc-b,zc+b,C.button);
+    ctx.solid.boxAt(c.x-c.bezel-.4,c.x-c.bezel,y+121,y+130,c.z0+1.2,c.z1-1.2,0x14181a);
   },
   // Floor number sign beside the lift door.
   lobbySign(ctx,f,y){

@@ -40,7 +40,7 @@ async function start(){
   const wall=0xd1bfc0, trim=0x746b72, floor=0xa9a49a, tread=0x918e87, metal=0x68747a;
   for(const w of nav.plan.walls) if(w.kind!=='planting'&&w.kind!=='shaft') box(w.x0,w.x1,w.y0,w.y1,w.z0,w.z1,w.kind==='rail'?trim:wall);
   // The same instanced stairs and lobby slabs serve both views.
-  const coreMesh=buildBuildingCore(T,scene,0,0,{entrance:false,transparentShaft:false});
+  const coreMesh=buildBuildingCore(T,scene,0,0,{entrance:false,transparentShaft:false,stairwell:true});
   box(b.west,930,c.floorHeights[0]-15,c.floorHeights[0],b.north,CORE.plan1F.office.z0-CORE.plan1F.wall,floor);
   box(960,b.doorX1,c.floorHeights[0]-15,c.floorHeights[0],b.north,-200,floor);
   for(let k=0;k<3;k++){
@@ -86,7 +86,6 @@ async function start(){
   }
   for(let i=0;i<4;i++){
     const y=c.floorHeights[i];
-    sign((i+1)+'F  電梯',1154,y+235,342,-Math.PI/2,95,30);
     sign((i+1)+'F  樓梯 ←',1322,y+180,480,-Math.PI/2,90,30); // faces -x (into the lobby) so the text reads normally; the stair is to the left
   }
   sign('4C',961,150,650,Math.PI/2,38,24);
@@ -199,6 +198,8 @@ async function start(){
   const entry=new URLSearchParams(location.search).get('entry');
   let p=street?{x:c.outdoor.streetX,z:b.streetZ,y:b.grade}:entry==='lift'?{x:1080,z:342,y:0}:entry==='stair'?{x:995,z:212,y:0}:{x:985,z:602,y:0};
   let yaw=street?Math.PI/2:entry==='lift'?Math.PI/2:entry==='stair'?0:Math.atan2(1080-985,602-342),pitch=0,third=false,entryOpen=street?0:1,lobbyOpen=0;
+  // Review aid: ?cam=x,z,y,yawDeg,pitchDeg places the first-person camera (plan cm, yaw 0 = north, 90 = east).
+  {const cam=new URLSearchParams(location.search).get('cam');if(cam){const [x,z,y,d,pd]=cam.split(',').map(Number);if([x,z,y,d].every(Number.isFinite)){p={x,z,y};yaw=d*Math.PI/180;pitch=(pd||0)*Math.PI/180;}}}
   let walking=false,elapsed=0,worldOutside=null,loadingOutside=false,palmBones=null,gateOpen=0,gateTarget=false;
   const followers=createCoreFollowers(nav,dogs.map((_,i)=>street?{x:c.outdoor.streetX-65-i*50,z:b.streetZ+(i?35:-35),y:b.grade}:{x:1000+i*35,z:625+i*25,y:0}),c);
   followers.reset(p);

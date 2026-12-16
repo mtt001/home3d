@@ -18,6 +18,7 @@ import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
+import {DUSK} from './layers/dusk.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery,journeyHelpSeen,markJourneyHelpSeen} from './journey_preferences.js';
 import {HUD_HTML,HUD_CSS,formatReadout,walkedMetres,renderTicks,createJourneyHelp} from './journey_hud.js';
 import {createQualityGuard} from './journey_quality.js';
@@ -225,7 +226,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
     if(party)party.visible=false;
-    leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:CORE.floorHeights[parkedFloor],floor:parkedFloor,open:0,moving:false});
+    leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:CORE.floorHeights[parkedFloor],floor:parkedFloor,open:0,moving:false});core?.userData.setDusk?.(0);
     core?.userData.setGateOpen(1);
     core?.userData.setGateVisible(true);officeGate(0);
     core?.userData.setShaftVisible(true);shaftVisible=true;
@@ -565,6 +566,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const lift=journeyLiftState(journey.segments,s,departureFloor);
     if(s.type==='lift-open'&&lift.open>.98)parkedFloor=lift.floor;
     core?.userData.setLiftState(lift);
+    core?.userData.setDusk?.(DUSK.value);
     const fov=cabinView?100:mode.value==='follow'&&s.crossing?.waiting?68:
       mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}

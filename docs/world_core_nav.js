@@ -38,6 +38,7 @@ export function buildCorePlan(config){
       // At 2F the north wall stops where the 1F stair strip rises beneath it (see stair1F).
       wall(945,i===1?CORE.stair1F.x0:1339,-50,-35,y,top);wall(945,1339,724,739,y,top);
     }
+    if(i)wall(1157,1169,l.z1,535,y,top,'wall'); // hydrant wing wall (2F-4F)
     wall(1329,1337,l.z0,l.z1,y,top,'shaft');
     wall(l.x0,l.x1,l.z0,l.z0+8,y,top,'shaft');
     wall(l.x0,l.x1,l.z1-8,l.z1,y,top,'shaft');
