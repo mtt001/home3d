@@ -3,7 +3,7 @@
 // the north window width (150 = 122+150+122 dimension string) is from the drawing, window heights, the
 // parapet height are estimates (推估). The fire door sits in the existing stairDoor frame of building_core_detail (x 960-1040, z 212).
 export const E_WINDOW=Object.freeze([10,130,160,270]); // z0,z1,sill,head (推估)
-const WALL=15,SILL=90,HEAD=220,DOOR=[960,1040],DOOR_H=212,Z1=217,ZD=207,PARAPET=90,SLAB=14;
+const WALL=15,SILL=90,HEAD=220,DOOR=[960,1100],DOOR_H=212,Z1=217,ZD=207,PARAPET=90,SLAB=14;
 // Returns boxes {group,kind,floor,side,x0,x1,y0,y1,z0,z1}. `group` ('<floor>-<side>') fades as one piece.
 export function stairwellEnclosure(CORE,coreFlights){
   const out=[],S=CORE.stair,hs=CORE.floorHeights;
@@ -38,8 +38,9 @@ export function stairwellEnclosure(CORE,coreFlights){
     // 2F/3F: a second window on the half landing (east wall), as in the stairwell photos.
     strip(f,'E',S.x1,CORE.east,y,top,CORE.north,S.endZ,f<3?['z',E_WINDOW[0],E_WINDOW[1],E_WINDOW[2],E_WINDOW[3]]:undefined);
     strip(f,'N',CORE.west,CORE.east,y,top,CORE.north,CORE.north+WALL,['x',wx[0],wx[1],SILL,HEAD]);
-    // Fire door to the lift lobby (廊): 90 cm opening with a lintel; the lift shaft closes the east part.
-    add(f,'S','wall',DOOR[1],CORE.lift.x0,y,top,ZD,Z1);
+    // Open doorway to the lift lobby (廊): 140 cm opening with a lintel; the lift shaft closes the east part.
+    // Glazed lattice panel between the opening and the lift shaft: only the sill strip and the head stay solid.
+    add(f,'S','wall',DOOR[1],CORE.lift.x0,y,y+25,ZD,Z1);add(f,'S','wall',DOOR[1],CORE.lift.x0,y+205,top,ZD,Z1);
     add(f,'S','wall',DOOR[0],DOOR[1],y+DOOR_H,top,ZD,Z1);
   }
   // Roof cap and parapet above 4F.
