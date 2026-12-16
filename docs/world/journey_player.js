@@ -6,6 +6,7 @@ import {createJourney} from './journey.js';
 import {CORE,CORE_WAYPOINTS} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
 import {journeyCamera,inJourneyCabin,frameEntryParty,setLiftDoors,pullFromSolids} from './journey_view.js';
+import {CORE_HIDDEN_LAYERS,inUpperCore} from './journey_cull.js';
 import {createJourneyOcclusion} from './journey_occlusion.js';
 import {captureJourneyFog} from './journey_environment.js';
 import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
@@ -166,6 +167,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
+  // Inside the upper-floor lift core (4F lobby, cabin) no window shows the ground: skip the 1F site and
+  // ground-level street detail there. Skyline layers (terrain, buildings, trees, roads, sky) stay.
+  let coreCull=false,site=null,siteVisible=true;
+  function setCoreCull(on){
+    if(coreCull===on)return;
+    coreCull=on;world.world?.setHiddenLayers(on?CORE_HIDDEN_LAYERS:[]);
+    site??=scene.getObjectByName('Site · shared plan coordinates')??null;
+    if(site){if(on){siteVisible=site.visible;site.visible=false;}else site.visible=siteVisible;}
+  }
   function setFloor4(on){
     if(floor4===on)return;
     floor4=on;interior?.setFloor4(on);
@@ -209,7 +219,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     touch.disable();
     active=false;help.close();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
-    occlusion.reset();setFloor4(false);homePerformance.setJourney('indoor');
+    occlusion.reset();setFloor4(false);setCoreCull(false);homePerformance.setJourney('indoor');
     interior?.restore();interior=null;floor4=null;
     homePerformance.setJourney(null);
     tileLease?.release();tileLease=null;
@@ -613,6 +623,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
     const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);
+    setCoreCull(inUpperCore(s.position,s.type,eased.camera,mode.value));
     world.refreshArea(cameraX,cameraZ);
     controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
     camera.lookAt(controls.target);

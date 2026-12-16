@@ -30,6 +30,7 @@ export function createTransform(footprint, grid, gradeCm) {
   };
 }
 
+export const STREAM_BUDGET_MS=6;
 export function distanceToRegion(x,z,[l,t,r,b]) {
   return Math.hypot(Math.max(l-x,0,x-r),Math.max(t-z,0,z-b));
 }
@@ -37,7 +38,17 @@ export function distanceToRegion(x,z,[l,t,r,b]) {
 export class World {
   constructor({root, context, disposeObject}) {
     this.root=root; this.context=context; this.disposeObject=disposeObject;
-    this.layers=new Map(); this.active=false;
+    this.layers=new Map(); this.active=false; this.hidden=new Set();
+  }
+  // Hide whole layers without unloading them (e.g. ground-level detail while the walk is inside the
+  // upper-floor lift core, where no window shows it). Tiles built while hidden start hidden.
+  setHiddenLayers(ids=[]) {
+    const next=new Set(ids);
+    for(const [id,layer] of this.layers){
+      const hide=next.has(id);
+      if(hide!==this.hidden.has(id))for(const obj of layer.loaded.values())obj.visible=!hide;
+    }
+    this.hidden=next;
   }
   addLayer(layer) {
     if(this.layers.has(layer.id))throw Error('Duplicate layer '+layer.id);
@@ -85,7 +96,7 @@ export class World {
         if(budgetMs!==Infinity&&built&&now()-start>=budgetMs)return false;
         const obj=layer.build(this.context,tile);
         built=true;
-        if(obj){this.root.add(obj);layer.loaded.set(tile.key,obj);}
+        if(obj){if(this.hidden.has(layer.id))obj.visible=false;this.root.add(obj);layer.loaded.set(tile.key,obj);}
         ready++;this.progress=total?ready/total:1;
       }
     }
@@ -129,13 +140,14 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
   button.style.cssText='width:72px;font-size:13px;white-space:nowrap';
   towerButton.after(button);
   const statsEnabled=new URLSearchParams(location.search).get('stats')==='1';
+  if(statsEnabled){globalThis.__home3dRenderer=renderer;globalThis.__home3dScene=scene;globalThis.__home3dWorld=()=>world;}   // ?stats=1 only: renderer.info for performance audits
   const overlay=statsEnabled?document.createElement('pre'):null;
   if(overlay){
     overlay.style.cssText='position:absolute;left:8px;top:8px;z-index:5;pointer-events:none;background:#17232ddd;color:white;padding:8px;border-radius:6px;font:12px monospace';
     overlay.hidden=true; document.getElementById('stage').append(overlay);
   }
   let world=null, pending=null, enabled=false, saved=null, raf=0, last=0, frames=0, fps=0, mobilitySignals=null;
-  let streamX=Infinity,streamZ=Infinity,warming=false,preferenceTouched=false,homeOverview=false;
+  let streamX=Infinity,streamZ=Infinity,warming=false,backlog=false,preferenceTouched=false,homeOverview=false;
   const root=new THREE.Group(); root.name='Outdoor world'; root.visible=false; scene.add(root);
   const loading=document.createElement('small');
   loading.setAttribute('role','status');
@@ -199,6 +211,8 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       if(!warming)loading.hidden=true;
       if(!warming){streamX=x;streamZ=z;}
     }
+    // A streaming backlog (after a seek or a big zoom) keeps building a few ms per frame.
+    if(backlog&&!warming&&!world.context.journeyActive&&now-last<200)refreshArea(x,z);   // the walk refreshes every frame itself
     if(now-last>=200||!last){
       if(!warming)refreshArea(x,z,true);
       const [px,pz]=world.context.transform.worldToPlan(x,z);
@@ -222,7 +236,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     if(!value){
       loading.hidden=true;
       warming=false;cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false; setHomeDetail(true);
-      streamX=Infinity;streamZ=Infinity;
+      streamX=Infinity;streamZ=Infinity;backlog=false;
       onEnabledChange(false);
       tick.previous=0;
       if(saved){controls.maxDistance=saved.max;camera.far=saved.far;camera.updateProjectionMatrix();saved=null;}
@@ -264,11 +278,13 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     mobilitySignals=points;
     if(world)world.context.mobilitySignals=points;
   }
-  // A seek can move the camera beyond the currently streamed area in one frame.
+  // A seek can move the camera beyond the currently streamed area in one frame. Missing tiles are
+  // built within a per-frame budget (at least one tile per call) instead of all at once, so a seek
+  // or a zoom-out streams in over the next frames rather than freezing the page.
   function refreshArea(x,z,force=false){
     if(!enabled||!world)return;
-    if(force||Math.hypot(x-streamX,z-streamZ)>90){
-      world.update(x,z);streamX=x;streamZ=z;
+    if(force||backlog||Math.hypot(x-streamX,z-streamZ)>90){
+      backlog=!world.update(x,z,{budgetMs:STREAM_BUDGET_MS});streamX=x;streamZ=z;
     }
   }
   async function preloadJourney(options){
