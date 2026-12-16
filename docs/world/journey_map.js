@@ -108,9 +108,9 @@ export function createBakeCache(){
 export function createJourneyMap({model,cx,cy,onSeek=()=>{},loadWorld=defaultWorldLoader,storage=globalThis.localStorage}){
   const panel=document.createElement('aside');
   panel.className='journey-map';
-  panel.style.cssText='position:fixed;right:12px;top:12px;z-index:44;background:#f5f5e9;color:#173c32;padding:6px;border-radius:10px;width:220px;pointer-events:none;transition:width .15s';
+  panel.style.cssText='position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:44;background:#fffffff2;color:#1f2328;padding:6px;border:1px solid #0000000f;border-radius:12px;box-shadow:0 2px 10px #0f1e3a26;width:220px;pointer-events:none;transition:width .15s';
   panel.hidden=true;
-  panel.innerHTML='<div style="font-size:13px;font-weight:600;padding-right:34px"></div><button type="button" data-expand aria-label="放大小地圖" style="position:absolute;right:4px;top:2px;width:30px;height:30px;border:1px solid #77958a;border-radius:8px;background:#e6f0e8;color:#173c32;font:inherit;line-height:1;pointer-events:auto;display:none">⤢</button><canvas width="440" height="320" style="width:100%;display:block"></canvas>';
+  panel.innerHTML='<div style="display:flex;align-items:center;min-height:44px;margin-bottom:4px;font-size:14px;font-weight:600;line-height:20px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><button type="button" data-expand aria-label="放大小地圖" style="position:absolute;right:2px;top:2px;width:44px;height:44px;border:1px solid #d5dde8;border-radius:12px;background:#fff;color:#1f2328;font:inherit;font-size:20px;line-height:1;pointer-events:auto;touch-action:manipulation;display:none">⤢</button><canvas width="440" height="320" style="width:100%;display:block;border-radius:8px"></canvas>';
   document.body.append(panel);
   const title=panel.querySelector('div'),expand=panel.querySelector('[data-expand]'),canvas=panel.querySelector('canvas'),ctx=canvas.getContext('2d');
   const base=document.createElement('canvas');base.width=440;base.height=320;
@@ -146,7 +146,7 @@ export function createJourneyMap({model,cx,cy,onSeek=()=>{},loadWorld=defaultWor
     const floor=CORE.floorHeights.reduce((best,y,i)=>Math.abs(y-s.position[1])<Math.abs(CORE.floorHeights[best]-s.position[1])?i:best,3);
     const next=outdoor?'outdoor':'floor'+floor;
     if(next!==key){
-      key=next;bg.clearRect(0,0,440,320);bg.fillStyle='#f5f5e9';bg.fillRect(0,0,440,320);
+      key=next;title.style.paddingRight=outdoor?'50px':'6px';bg.clearRect(0,0,440,320);bg.fillStyle='#f5f5e9';bg.fillRect(0,0,440,320);
       if(outdoor){
         project=mapProjection(route.p,440,320);
         const baked=cache.get((route.id??route.name)+':'+route.p.length+':'+(world?1:0),()=>{

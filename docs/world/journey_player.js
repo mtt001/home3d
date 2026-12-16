@@ -18,8 +18,8 @@ import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
-import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery} from './journey_preferences.js';
-import {HUD_HTML,HUD_CSS,formatReadout,walkedMetres,renderTicks} from './journey_hud.js';
+import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery,journeyHelpSeen,markJourneyHelpSeen} from './journey_preferences.js';
+import {HUD_HTML,HUD_CSS,formatReadout,walkedMetres,renderTicks,createJourneyHelp} from './journey_hud.js';
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
@@ -41,16 +41,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     isIPad:new URLSearchParams(location.search).get('device')==='ipad13'||
       /iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)});
   const bar=document.createElement('div');
-  bar.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:#e6f0e8;color:#173c32';
-  bar.innerHTML='<select aria-label="散步路線"></select><select aria-label="下樓方式"><option value="lift">電梯</option><option value="stairs">樓梯</option></select><button>出發</button>';
-  for(const el of bar.querySelectorAll('select,button')){
-    el.style.cssText='min-height:44px;padding:8px 14px;font:inherit;border:1px solid #77958a;border-radius:8px;background:#fff;color:#173c32';
-  }
+  bar.className='journey-bar';
+  bar.innerHTML='<label>路線<select aria-label="散步路線"></select></label><label>下樓<select aria-label="下樓方式"><option value="lift">電梯</option><option value="stairs">樓梯</option></select></label><button>出發</button>';
   document.querySelector('.hikeBar').after(bar);
   const [routes,access]=bar.querySelectorAll('select'),start=bar.querySelector('button');
   const history=createJourneyHistory();
   const historyPanel=document.createElement('details');
-  historyPanel.style.cssText='padding:8px 16px;color:#173c32;background:#e6f0e8';
+  historyPanel.className='journey-history';
   historyPanel.innerHTML='<summary style="cursor:pointer;min-height:44px;display:list-item;align-content:center">散步紀錄</summary><ol></ol><p></p><button style="min-height:44px">清除紀錄</button>';
   bar.after(historyPanel);
   function renderHistory(){
@@ -72,8 +69,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   loadNotice.hidden=true;bar.after(loadNotice);
   const loading=document.createElement('div');
   loading.hidden=true;loading.setAttribute('role','dialog');loading.setAttribute('aria-label','載入大環境');
-  loading.style.cssText='position:fixed;z-index:100;left:50%;top:40%;transform:translate(-50%,-50%);background:#e6f0e8;color:#173c32;padding:20px;border-radius:12px;text-align:center';
-  loading.innerHTML='<p aria-live="polite">載入中 0%</p><progress max="100" value="0"></progress> <button style="min-height:44px">取消</button>';
+  loading.className='journey-loading';
+  loading.innerHTML='<p aria-live="polite">大環境載入中 0%</p><progress max="100" value="0"></progress><button>取消</button>';
   document.body.append(loading);
   let loadController=null,tileLease=null;
   loading.querySelector('button').onclick=()=>loadController?.abort();
@@ -87,13 +84,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }
   const hud=document.createElement('div');
   hud.className='journey-hud';
-  hud.style.cssText='position:fixed;bottom:20px;left:12px;right:12px;z-index:45;background:#e6f0e8;color:#173c32;padding:10px;border-radius:12px';
   hud.hidden=true;
   hud.innerHTML=HUD_HTML;
   document.body.append(hud);
   const returnButton=document.createElement('button');
   returnButton.textContent='回家';returnButton.hidden=true;
-  returnButton.style.cssText='position:fixed;top:12px;left:12px;z-index:45;min-height:44px;padding:8px 18px;border:1px solid #77958a;border-radius:10px;background:#e6f0e8;color:#173c32;font:inherit';
+  returnButton.className='journey-return';
   document.body.append(returnButton);
   const curtain=document.createElement('div');
   curtain.setAttribute('aria-hidden','true');
@@ -116,7 +112,6 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     .journey-active #stage .seltools,.journey-active #bfpv,
     .journey-active #showAvatarControl{display:none!important}
     @media(max-width:600px){
-      .journey-hud:not([hidden]){left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));bottom:max(6px,env(safe-area-inset-bottom));border-radius:12px}
       .journey-map{width:120px!important;right:max(8px,env(safe-area-inset-right))!important;
         top:max(8px,env(safe-area-inset-top))!important;padding:4px!important}
     }
@@ -140,9 +135,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   sound.onclick=async()=>soundState(await audio.toggle());
   const complete=document.createElement('div');
   complete.setAttribute('role','dialog');complete.setAttribute('aria-label','散步完成');
-  complete.style.cssText='position:fixed;left:50%;top:25%;transform:translateX(-50%);z-index:50;background:#e6f0e8;color:#173c32;padding:20px;border-radius:12px;box-shadow:0 4px 24px #0004;text-align:center';
+  complete.className='journey-complete';
   complete.hidden=true;
-  complete.innerHTML='<h2 style="margin:0 0 8px">散步完成</h2><p></p><button style="min-height:44px">再走一次</button> <button style="min-height:44px">返回主畫面</button>';
+  complete.innerHTML='<h2 style="margin:0 0 8px">散步完成</h2><p></p><button>再走一次</button> <button>返回主畫面</button>';
   document.body.append(complete);
   const [again,home]=complete.querySelectorAll('button');
   const markers=new T.Group();scene.add(markers);
@@ -162,7 +157,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }});
   const stage=document.getElementById('stage');
   let stageHome=null;
-  const timeOfDay=hud.querySelector('[aria-label="時間"]');
+  const timeOfDay=hud.querySelector('[aria-label="時段"]');
   access.value=preferences.access;speed.value=preferences.speed;mode.value=preferences.camera;timeOfDay.value=preferences.time;
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
@@ -204,10 +199,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const touch=installJourneyTouch(document.getElementById('view3d'),()=>active,()=>togglePlayback(),f=>zoom.by(f));
   zoom.installWheel(document.getElementById('view3d'),()=>active);
   hud.querySelector('[data-orbit-reset]').onclick=()=>touch.resetOrbit();
+  // 操作說明: pauses the walk while open and resumes it on close.
+  let helpPaused=false;
+  const help=createJourneyHelp(document,{onOpen:()=>{helpPaused=!!journey?.playing;if(helpPaused)togglePlayback();},
+    onClose:()=>{if(helpPaused&&active&&!journey?.playing)togglePlayback();helpPaused=false;}});
+  hud.querySelector('[data-help]').onclick=()=>help.toggle();
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
     touch.disable();
-    active=false;displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
+    active=false;help.close();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     occlusion.reset();setFloor4(false);homePerformance.setJourney('indoor');
     interior?.restore();interior=null;floor4=null;
@@ -249,7 +249,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     loading.hidden=false;loadNotice.hidden=true;start.disabled=true;
     const progress=(done,total)=>{
       const pct=total?Math.round(done/total*100):100;
-      loading.querySelector('p').textContent='載入中 '+pct+'%';
+      loading.querySelector('p').textContent='大環境載入中 '+pct+'%';
       loading.querySelector('progress').value=pct;
     };
     progress(0,1);
@@ -330,6 +330,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     core?.userData.setGateVisible(false);
     controls.enabled=false;active=true;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
+    if(!journeyHelpSeen()){markJourneyHelpSeen();help.open();}
   };
   function togglePlayback(){
     if(!journey||!active)return;

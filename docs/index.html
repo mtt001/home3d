@@ -32,9 +32,10 @@
   .hikePanel[hidden] { display:none; }
   .hikeBar { display:flex; align-items:center; gap:12px; padding:8px 10px 8px 14px; border-bottom:1px solid var(--line); font-size:15px; }
   .hikeBar b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .hikeBar a { font-size:13px; }
-  .hikeBar button { min-height:40px; padding:6px 14px; border:1px solid var(--line); border-radius:999px; background:var(--accent); color:#fff; font-size:15px; cursor:pointer; }
+  .hikeBar a { display:inline-flex; align-items:center; min-height:44px; padding:0 6px; font-size:14px; color:var(--accent); text-decoration:none; white-space:nowrap; }
+  .hikeBar button { min-height:44px; padding:6px 16px; border:1px solid var(--line); border-radius:12px; background:#fff; color:var(--ink); font-size:15px; cursor:pointer; touch-action:manipulation; }
   #hikeFrame { flex:1; width:100%; border:0; }
+  @media (max-width:600px) { .hikeBar { flex-wrap:wrap; row-gap:0; gap:4px 8px; } .hikeBar b { flex:1 1 calc(100% - 110px); } .hikeBar a { order:1; } }
   section { display:none; padding:8px 18px 24px; }
   section.on { display:block; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }

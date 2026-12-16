@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {HUD_HTML,HUD_CSS,HUD_MIN_TOUCH,formatDistance,formatClock,formatReadout,walkedMetres,stageTicks,renderTicks} from './journey_hud.js';
+import {HUD_HTML,HUD_CSS,HUD_MIN_TOUCH,HELP_HTML,HELP_ITEMS,createJourneyHelp,formatDistance,formatClock,formatReadout,walkedMetres,stageTicks,renderTicks} from './journey_hud.js';
+import {journeyHelpSeen,markJourneyHelpSeen} from './journey_preferences.js';
 
 test('distance and time readout formats',()=>{
   assert.equal(formatDistance(0),'0 公尺');
@@ -62,4 +63,54 @@ test('the player wires the HUD module',()=>{
   assert.match(src,/hud\.innerHTML=HUD_HTML/);
   assert.match(src,/renderTicks\(ticks,journey\.segments,journey\.total\)/);
   assert.match(src,/readout\.textContent=formatReadout\(/);
+});
+test('the HUD has a help button and a 時段 select; the help sheet lists every gesture',()=>{
+  const end=HUD_HTML.slice(HUD_HTML.indexOf('journey-end'));
+  assert.match(end,/data-help[^>]*aria-label="操作說明"/);
+  assert.match(HUD_HTML,/<select aria-label="時段">/);
+  assert.doesNotMatch(HUD_HTML,/aria-label="時間"/);
+  const text=HELP_ITEMS.map(i=>i.join(' ')).join('\n');
+  for(const word of ['拖曳','轉動視角','兩指','＋／－','拉近','⟲','重設視角','點一下畫面','暫停'])assert.ok(text.includes(word),word);
+  assert.match(HELP_HTML,/data-help-close/);
+  // groups stay on one line at iPad widths and wrap only on narrow screens
+  assert.match(HUD_CSS,/\.journey-row\{display:flex;flex-wrap:nowrap/);
+  assert.match(HUD_CSS,/@media\(max-width:820px\)\{\s*\.journey-row\{flex-wrap:wrap/);
+  assert.match(HUD_CSS,/\.journey-hud \.journey-icon\{width:44px/);
+  assert.match(HUD_CSS,/\.journey-help button\{[^}]*min-height:44px/);
+});
+function fakeDoc(){
+  const listeners={};
+  const make=()=>{const el={hidden:false,children:[],attrs:{},className:'',set innerHTML(v){this.html=v;},
+    setAttribute(k,v){this.attrs[k]=v;},addEventListener(t,f){(this.ev??={})[t]=f;},
+    querySelector(){return this.closeButton??=({onclick:null,focus(){}});}};return el;};
+  return {listeners,createElement:make,body:{append(e){this.last=e;}},addEventListener(t,f){listeners[t]=f;}};
+}
+test('help sheet opens, closes by button, backdrop and Escape, and reports each change once',()=>{
+  const doc=fakeDoc(),log=[];
+  const help=createJourneyHelp(doc,{onOpen:()=>log.push('open'),onClose:()=>log.push('close')});
+  const sheet=doc.body.last;
+  assert.equal(sheet.hidden,true);assert.equal(help.isOpen,false);
+  help.open();help.open();assert.equal(help.isOpen,true);
+  sheet.closeButton.onclick();assert.equal(help.isOpen,false);
+  help.toggle();sheet.ev.click({target:sheet});
+  help.toggle();doc.listeners.keydown({key:'Escape'});
+  help.close();
+  assert.deepEqual(log,['open','close','open','close','open','close']);
+  assert.equal(sheet.attrs.role,'dialog');
+});
+test('the player shows the help once on the first walk and pauses while it is open',()=>{
+  const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
+  assert.match(src,/if\(!journeyHelpSeen\(\)\)\{markJourneyHelpSeen\(\);help\.open\(\);\}/);
+  assert.match(src,/hud\.querySelector\('\[data-help\]'\)\.onclick=\(\)=>help\.toggle\(\)/);
+  assert.match(src,/onOpen:\(\)=>\{helpPaused=!!journey\?\.playing;if\(helpPaused\)togglePlayback\(\);\}/);
+  assert.match(src,/active=false;help\.close\(\);/);
+  // the HUD, panels and dialogs take their look from HUD_CSS classes, not inline colours
+  assert.doesNotMatch(src,/#e6f0e8/);
+});
+test('help-seen flag is stored per device and tolerates blocked storage',()=>{
+  const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+  assert.equal(journeyHelpSeen(storage),false);
+  markJourneyHelpSeen(storage);assert.equal(journeyHelpSeen(storage),true);
+  const blocked={getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}};
+  assert.equal(journeyHelpSeen(blocked),true);markJourneyHelpSeen(blocked);
 });
