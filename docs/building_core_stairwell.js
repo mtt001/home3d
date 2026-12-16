@@ -65,14 +65,25 @@ export function buildStairwell(T,parent,CORE,coreFlights,cx=0,cz=0,{transparent=
     });
     mesh.count=list.length;mesh.instanceMatrix.needsUpdate=true;mesh.name=name;group.add(mesh);return mesh;
   };
-  const wallMat=new T.MeshLambertMaterial({color:0xb9ada1,transparent:true,opacity:transparent?.3:1,side:T.DoubleSide});
+  const wallMat=new T.MeshLambertMaterial({color:0xffffff,emissive:0x2c2a27,transparent:true,opacity:transparent?.3:1,side:T.DoubleSide});
+  // Procedural white 20 cm ceramic tiles with grey grout and a thin brown accent band (no texture, no extra draw call).
   wallMat.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float aFade; varying float vFade;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvFade=aFade;');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade;')
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float aFade; varying float vFade; varying vec3 vTilePos; varying vec3 vTileN;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvFade=aFade;\nvec4 tp=vec4(position,1.0);\n#ifdef USE_INSTANCING\ntp=instanceMatrix*tp;\n#endif\nvTilePos=tp.xyz; vTileN=normal;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade; varying vec3 vTilePos; varying vec3 vTileN;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+      vec2 tuv=abs(vTileN.x)>0.5?vec2(vTilePos.z,vTilePos.y):vec2(vTilePos.x,vTilePos.y);
+      if(abs(vTileN.y)>0.5)tuv=vTilePos.xz;
+      vec2 cell=abs(fract(tuv/20.0)-0.5);
+      float tj=1.0-smoothstep(0.455,0.485,max(cell.x,cell.y));
+      float yr=vTilePos.y<-600.0?vTilePos.y+1020.0:mod(vTilePos.y+600.0,300.0);
+      float band=step(112.0,yr)*step(yr,119.0);
+      vec3 tile=vec3(0.95,0.93,0.90);
+      tile=mix(tile,vec3(0.48,0.35,0.29),band*step(abs(vTileN.y),0.5));
+      diffuseColor.rgb*=mix(vec3(0.55,0.54,0.52),tile,tj);`)
       .replace('#include <dithering_fragment>','gl_FragColor.a*=vFade;\n#include <dithering_fragment>');
   };
-  wallMat.customProgramCacheKey=()=>'stairwell-fade-v1';
+  wallMat.customProgramCacheKey=()=>'stairwell-fade-tiles-v2';
   const wallMesh=build(walls,wallMat,'梯間外牆 walls');
   const fade=new T.InstancedBufferAttribute(new Float32Array(Math.max(1,walls.length)).fill(1),1);
   fade.setUsage(T.DynamicDrawUsage);wallMesh.geometry.setAttribute('aFade',fade);
