@@ -5,7 +5,7 @@
 // Fittings that the drawings do not show (nosing, lamps, signs, rail posts,
 // button panels, car fittings) are estimates (推估).
 import {CORE,coreFlights,coreLanding,flightPoint} from './building_core.js';
-import {FINISH,FINISH_GENERATORS,createFinishMaterials} from './building_core_finish.js';
+import {FINISH,FINISH_GENERATORS,createFinishMaterials,decalRect} from './building_core_finish.js';
 
 export const DETAIL=Object.freeze({
   colors:Object.freeze({nosing:0xb5afa4,skirt:0xe8e3da,post:0x4a1f14,rail:0x5a2417,mid:0x5f6f74,
@@ -45,6 +45,7 @@ class Merge{
   }
   push(geo,color,rect){
     const {T}=this,base=this.pos.length/3,p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv;
+    if(color===undefined||color===null)throw new Error('Merge.push: undefined colour');
     this.n3.getNormalMatrix(this.m);this.c.set(color);
     for(let i=0;i<p.count;i++){
       this.v2.fromBufferAttribute(p,i).applyMatrix4(this.m);this.pos.push(this.v2.x,this.v2.y,this.v2.z);
@@ -156,9 +157,9 @@ export const DETAIL_GENERATORS=Object.freeze({
         const x=a.s0+a.dir*k*a.tread,yy=a.y+(k+1)*a.rise;
         const lo=a.dir>0?x:x-d.depth,hi=a.dir>0?x+d.depth:x,y0=yy+d.lift,y1=y0+d.h,c0=a.c0+d.inset,c1=a.c1-d.inset;
         if(a.axis==='z')ctx.solid.boxAt(c0,c1,y0,y1,lo,hi,C.nosing);else ctx.solid.boxAt(lo,hi,y0,y1,c0,c1,C.nosing);
-        for(const g of [1,2.6]){ // grooved anti-slip lines
-          const gl=a.dir>0?x+g:x-g-.5,gh=gl+.5;
-          if(a.axis==='z')ctx.solid.boxAt(c0,c1,y1,y1+.15,gl,gh,0x6f6b66);else ctx.solid.boxAt(gl,gh,y1,y1+.15,c0,c1,0x6f6b66);
+        for(const g of [.9,2,3.1]){ // grooved anti-slip lines
+          const gl=a.dir>0?x+g:x-g-.6,gh=gl+.6;
+          if(a.axis==='z')ctx.solid.boxAt(c0,c1,y1,y1+.4,gl,gh,0x4f4b46);else ctx.solid.boxAt(gl,gh,y1,y1+.4,c0,c1,0x4f4b46);
         }
       }
     }
@@ -219,8 +220,8 @@ export const DETAIL_GENERATORS=Object.freeze({
   // White dome wall lamp.
   stairLamp(ctx,x,y,z,face){
     const l=DETAIL.stair.lamp,yc=y+l.h/2,R=8;
-    if(face==='-x')ctx.glow.dome(x,yc,z,6,R,R,C.domeLamp);
-    else ctx.glow.dome(x,yc,z,R,R,6,C.domeLamp);
+    if(face==='-x')ctx.glow.dome(x,yc,z,6,R,R,FINISH.colors.domeLamp);
+    else ctx.glow.dome(x,yc,z,R,R,6,FINISH.colors.domeLamp);
   },
   // Fire door frame at the stair door plus a green exit sign on both faces.
   stairDoor(ctx,y){
@@ -287,7 +288,16 @@ export const DETAIL_GENERATORS=Object.freeze({
     for(let i=0;i<p.buttons;i++){
       const col=i%2,row=Math.floor(i/2),bx=xc+(col?5:-5),by=p.screenY-12-row*10;
       ctx.carGlow.boxAt(bx-b,bx+b,by-b,by+b,z+p.thick,z+p.thick+.8,C.button);
+      // lit floor numeral on the button: top row 4 3, bottom row 2 1
+      ctx.carDecal.quad(decalRect('button',3-i),bx,by,z+p.thick+.85,p.buttonSize,p.buttonSize,'+z');
     }
+  },
+  // Brushed-steel wainscot on the three car walls (champagne above), matching the lobby lift door finish.
+  carWainscot(ctx){
+    const c=DETAIL.lift.car,col=FINISH.car.wainscot;
+    ctx.carSteel.boxAt(c.wallBack-1,c.wallBack,6,80,c.wallSideNear+.4,c.wallSideFar-.4,col);
+    ctx.carSteel.boxAt(1182,c.wallBack-1,6,80,c.wallSideNear,c.wallSideNear+1,col);
+    ctx.carSteel.boxAt(1182,c.wallBack-1,6,80,c.wallSideFar-1,c.wallSideFar,col);
   },
   carCeilingLight(ctx){
     const c=DETAIL.lift.car,l=c.light,y=c.ceilY;
@@ -328,15 +338,16 @@ export function buildCoreDetail(T,root,cx,cz,{carGroup=null,materials=createDeta
     }
     if(f===0){ // open stair beside the 門廳: plate and lamp on the east wall, no stair door (P1-30 p07)
       const e=CORE.stair1F;
-      G.stairPlate(stat,f,y,{x:e.x1-.4,z:e.zStart+60,facing:'-x'});
-      G.stairLamp(stat,e.x1,y+s.lamp.y,e.zStart+60+50,'-x');
+      G.stairPlate(stat,f,y,{x:e.x1-15.4,z:e.zStart+60,facing:'-x'}); // inner face of the 15 cm east wall (x 1324)
+      G.stairLamp(stat,e.x1-15,y+s.lamp.y,e.zStart+60+50,'-x');
     }else{
       G.stairPlate(stat,f,y);
       G.stairLamp(stat,s.lamp.x,y+s.lamp.y,s.lamp.wallZ,'+z');
       G.stairDoor(stat,y);
     }
     G.liftFrame(stat,y);G.callPanel(stat,y);G.lobbySign(stat,f,y);
-    G.lobbyLight(stat,y,f<3?top:undefined,f);
+    if(f<3)FG.landingWindows(stat,f,y);
+    if(f===0){FG.lobbyShell1F(stat,y);FG.liftSurround(stat,y);}
     if(f>0){ // 2F-4F lobby finishes (terrazzo, doors, hydrant, stairwell tiles' fittings); the 1F lobby keeps its own layer
       const ceil=f===3?FINISH.lobby.ceilTop:FINISH.lobby.ceil;
       FG.corridorWalls(stat,f,y,ceil);FG.lobbyFloor(stat,y);FG.lobbyCeiling(stat,y,ceil);FG.unitDoors(stat,f,y);
@@ -349,9 +360,9 @@ export function buildCoreDetail(T,root,cx,cz,{carGroup=null,materials=createDeta
     if(mesh){group.add(mesh);meshes.push(mesh);}
   }
   if(carGroup){
-    const car={carSteel:new Merge(T,cx,cz),carMirror:new Merge(T,cx,cz),carGlow:new Merge(T,cx,cz)};
-    G.carHandrail(car);G.carMirror(car);G.carIndicator(car);G.carCeilingLight(car);
-    for(const [k,mat] of [['carSteel',materials.steel],['carMirror',materials.mirror],['carGlow',materials.glow]]){
+    const car={carSteel:new Merge(T,cx,cz),carMirror:new Merge(T,cx,cz),carGlow:new Merge(T,cx,cz),carDecal:new Merge(T,cx,cz)};
+    G.carHandrail(car);G.carMirror(car);G.carIndicator(car);G.carWainscot(car);G.carCeilingLight(car);
+    for(const [k,mat] of [['carSteel',materials.steel],['carMirror',materials.mirror],['carGlow',materials.glow],['carDecal',materials.decals]]){
       const mesh=car[k].build(mat,'Core detail '+k);
       if(mesh){carGroup.add(mesh);meshes.push(mesh);}
     }

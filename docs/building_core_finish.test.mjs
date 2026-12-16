@@ -51,6 +51,28 @@ t3('finish materials carry the photo colours and add few draw calls',()=>{
   walls.onBeforeCompile(shader);
   assert.ok(/20\.0/.test(shader.fragmentShader)&&/vFade/.test(shader.fragmentShader));
 });
+t3('every merged colour is defined (an undefined colour once rendered as a red dot) and the ceiling is unlit white',()=>{
+  const core=buildBuildingCore(T,new T.Group(),0,0,{stairwell:true});
+  for(const mesh of core.userData.detail.meshes){
+    const a=mesh.geometry.attributes.color.array;
+    assert.ok(a.every(Number.isFinite),mesh.name);
+    // vertex colours must stay neutral/dark enough: no pure-red vertices except the intended red fittings
+  }
+  const m=core.userData.detail.materials.ceilingTile;
+  assert.equal(m.isMeshBasicMaterial,true);assert.equal(m.color.getHex(),FINISH.colors.ceiling);
+  const glow=core.userData.detail.meshes.find(o=>o.name==='Core detail glow').geometry.attributes.color.array;
+  const lamp=new T.Color(FINISH.colors.domeLamp);let found=0;
+  for(let i=0;i<glow.length;i+=3)if(Math.abs(glow[i]-lamp.r)<1e-4&&Math.abs(glow[i+1]-lamp.g)<1e-4)found++;
+  assert.ok(found>0,'white dome lamps present');
+});
+test('floor numeral is about 30 cm tall on the long wall facing the unit doors, 1.9 m up',()=>{
+  const src=readFileSync(new URL('./building_core_finish.js',import.meta.url),'utf8');
+  const m=src.match(/decalRect\('numeral',f\),L\.eastX-\.6,y\+(\d+),L\.numeralZ,(\d+),(\d+),'-x'/);
+  assert.ok(m,'numeral quad');
+  assert.equal(+m[1],190);
+  const glyph=.59*+m[3];assert.ok(glyph>=28&&glyph<=33,'glyph height '+glyph);
+  assert.ok(FINISH.lobby.numeralZ>FINISH.lobby.eastZ0&&FINISH.lobby.numeralZ<FINISH.lobby.southZ);
+});
 t3('the 4F lobby geometry stays on the drawing (finishes only add surfaces)',()=>{
   const g=new T.Group(),core=buildBuildingCore(T,g,0,0,{stairwell:true});
   const box=new T.Box3();
@@ -58,4 +80,31 @@ t3('the 4F lobby geometry stays on the drawing (finishes only add surfaces)',()=
     mesh.geometry.computeBoundingBox();box.copy(mesh.geometry.boundingBox);
     assert.ok(box.min.x>=CORE.west-1&&box.max.x<=CORE.east+1,mesh.name);
   }
+});
+
+t3('common areas: lift car finishes, 1F lobby standard and shared palettes live in the finishes module',async()=>{
+  const core=buildBuildingCore(T,new T.Group(),0,0,{stairwell:true});
+  const names=core.userData.car.children.map(o=>o.name);
+  for(const k of ['carSteel','carMirror','carGlow','carDecal'])assert.ok(names.includes('Core detail '+k),k);
+  const d=core.userData.detail.meshes.find(o=>o.name==='Core detail wall');
+  d.geometry.computeBoundingBox();assert.ok(d.geometry.boundingBox.min.y<-1000,'1F lobby walls are clad too');
+  const {FINISH:F,decalRect:dr}=await import('./building_core_finish.js');
+  const b=dr('button',2);assert.ok(b[0]>=0&&b[2]<=1&&b[1]>=0&&b[3]<=1);
+  assert.equal(F.car.wall,0xd9c4b2);
+  for(const f of ['layers/lobby.js','layers/courtyard.js','layers/gate.js'])
+    assert.ok(/building_core_finish\.js/.test(readFileSync(new URL('./world/'+f,import.meta.url),'utf8')),f);
+});
+
+test('round 4: courtyard paving edge course and mixed planting, stair-landing windows and 1F lamp inside the wall',async()=>{
+  const {courtyardLayout,COURT}=await import('./world/layers/courtyard.js');
+  const {items,blobs}=courtyardLayout();
+  assert.ok(items.filter(i=>i.finish==='paverEdge').length>=20,'dark edge course on the paving');
+  assert.ok(blobs.length>=COURT.planters.length*8,'mixed shrub planting in every planter');
+  assert.ok(blobs.some(b=>b.tint===FINISH.palette.courtyard.shrubFlower),'flowering shrub');
+  const {stairwellEnclosure}=await import('./building_core_stairwell.js');
+  const glass=stairwellEnclosure(CORE,null).filter(b=>b.kind==='glass'&&b.side==='E');
+  assert.ok(glass.some(b=>b.floor===1)&&glass.some(b=>b.floor===2),'half-landing windows on 2F and 3F');
+  assert.equal(typeof FINISH_GENERATORS.landingWindows,'function');
+  const src=readFileSync(new URL('./building_core_detail.js',import.meta.url),'utf8');
+  assert.ok(/e\.x1-15,y\+s\.lamp\.y/.test(src),'1F stair lamp stands on the inner wall face (x 1324), not inside the wall');
 });

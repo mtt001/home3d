@@ -19,16 +19,29 @@ export const FINISH=Object.freeze({
     shaft:Object.freeze({z0:257,z1:427}),ceil:286,ceilTop:300,
     gap4C:Object.freeze([547.6,656]),           // 4C entrance (model.json entry4C 562.6..641) plus a 15 cm surround
     doors:Object.freeze([[275,365],[405,495]]), // two neighbouring unit doors on the west wall (leaf z0,z1)
-    surround:15,numeralZ:530}),
+    surround:15,numeralZ:580}),
   trim:Object.freeze({dadoY:[95,109],dadoThick:1.2,base:10,baseThick:1.5,crown:8,crownThick:2.5}),
   panel:Object.freeze([60,90]),tileDiag:60,ceilingPanel:Object.freeze([60,120]),
   reveal:Object.freeze({depth:15,jamb:7,head:12,z0:290,z1:394}),
   hydrant:Object.freeze({x0:1190,x1:1260,y0:30,y1:150,depth:12,z:427}),
   downlights:Object.freeze([[1000,260],[1100,260],[1000,340],[1100,340],[1000,420],[1100,420],[1000,500],[1100,500],
     [1000,580],[1100,580],[1000,660],[1100,660],[1240,500],[1240,600],[1240,680]]),
+  // One-place palettes for the common-area layers (1F lobby, courtyard, gate): edit colours here after a photo update.
+  palette:Object.freeze({
+    lobby:Object.freeze({grout:0x897c6d,tile:0xc5b49b,tileLight:0xd2c2aa,wood:0x94643e,slat:0xbf8e5c,stone:0xe0cba7,
+      metal:0x60574b,fabric:0x668379,seam:0x455e57,mail:0xb9a589,screen:0x344b4b,wall:0xcdbb9d,glass:0x9ab5b0,lamp:0xffd39a,
+      border:0x7e6c57,mail2:0xa38f74,cork:0xb98d5b,paper:0xf0ead8}),
+    courtyard:Object.freeze({paverA:0xc9bca6,paverB:0xb4a58d,paverC:0xa59886,paverEdge:0x8a7f6c,shrubTall:0x35623a,shrubFlower:0xc96f8a,shrubLow:0x2f5a3a,shrubLight:0x7aa35a,stone:0xcdbfa4,soil:0x4f3d2c,leaf:0x4d7a45,
+      wood:0x8c6038,metal:0x4f565a,lamp:0xfff0c8,lampEmissive:0xffc070,roof:0xd6ece6}),
+    gate:Object.freeze({metal:0x3f464a,post:0x575f62,stone:0xcfc2a8,wall:0xd8cdb4,glass:0x9ab5b0,roof:0x5d6a62,lamp:0xfff0c8,
+      lampEmissive:0xffc070,screen:0x1f3b3c,screenEmissive:0x2f6f6f})
+  }),
+  lobby1F:Object.freeze({ceil:406,x0:945,x1:1157,zN:-340,zS:500,window:Object.freeze([150,330]),sill:100,head:220,
+    pantryDoor:Object.freeze([975,1055]),lintel:210,numeralZ:-120,downlights:Object.freeze([[1000,-260],[1100,-260],[1000,-120],[1100,-120],[1000,20],[1100,20],[1000,150],[1100,150]])}),
+  car:Object.freeze({wall:0xd9c4b2,wainscot:0xc9cfd1}),
   // Every string painted into a finish canvas. Tests assert there is no street or door number in here.
   texts:Object.freeze({numerals:Object.freeze(['1','2','3','4']),hydrant:Object.freeze(['消防栓','HYDRANT','出水口'])}),
-  decal:Object.freeze({size:1024,cell:256,hydrant:Object.freeze({x:0,y:330,w:400,h:686})})
+  decal:Object.freeze({size:1024,cell:256,hydrant:Object.freeze({x:0,y:330,w:400,h:686}),button:Object.freeze({x:448,y:340,cell:128})})
 });
 
 // ---------------------------------------------------------------- textures
@@ -104,6 +117,8 @@ export function decalAtlasTexture(T){
     ctx.fillStyle=hex(C.numeral);ctx.font='bold 210px "Helvetica Neue",Arial,sans-serif';
     ctx.textAlign='center';ctx.textBaseline='middle';
     FINISH.texts.numerals.forEach((n,i)=>ctx.fillText(n,i*D.cell+D.cell/2,D.cell/2+8));
+    const B=D.button;ctx.fillStyle='#2a1a00';ctx.font='bold 92px "Helvetica Neue",Arial,sans-serif';
+    FINISH.texts.numerals.forEach((n,i)=>ctx.fillText(n,B.x+i*B.cell+B.cell/2,B.y+B.cell/2+6)); // lift car button numerals
     const H=D.hydrant;ctx.save();ctx.translate(H.x,H.y);
     ctx.fillStyle=hex(C.hydrant);ctx.fillRect(0,0,H.w,H.h);
     ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(0,H.h*.26,H.w,4);       // top compartment line
@@ -122,6 +137,7 @@ export function decalAtlasTexture(T){
 export const decalRect=(kind,floor=0)=>{
   const D=FINISH.decal,n=D.size;
   if(kind==='numeral')return [floor*D.cell/n,1-D.cell/n,(floor+1)*D.cell/n,1];
+  if(kind==='button'){const B=D.button;return [(B.x+floor*B.cell)/n,1-(B.y+B.cell)/n,(B.x+(floor+1)*B.cell)/n,1-B.y/n];}
   const H=D.hydrant;return [H.x/n,1-(H.y+H.h)/n,(H.x+H.w)/n,1-H.y/n];
 };
 
@@ -134,7 +150,7 @@ export function createFinishMaterials(T,brushed=null){
   return {
     wallTerrazzo:lam(C.wall,terrazzoWallTexture(T)),
     darkTerrazzo:lam(C.dark,terrazzoDarkTexture(T),{emissive:0x14100d}),
-    ceilingTile:lam(C.ceiling,ceilingPanelTexture(T),{emissive:0x77746d}),
+    ceilingTile:(()=>{const m=new T.MeshBasicMaterial({color:C.ceiling}),t=ceilingPanelTexture(T);if(t)m.map=t;return m;})(), // unlit: neutral white under any scene light (a lit ceiling picks up the cyan ground colour)
     floorTile:lam(C.floorTile,floorDiagonalTexture(T),{emissive:0x24211d}),
     decals:new T.MeshLambertMaterial({color:0xffffff,emissive:0x302c28,transparent:true,alphaTest:.4,...(decalMap?{map:decalMap}:{})}),
     panelSteel
@@ -178,6 +194,30 @@ function trims(ctx,plane,at,face,a,b,y,ceil,holes=[]){
   hug(ctx.solid,plane,at,face,a,b,y+ceil-TR.crown,y+ceil,TR.crownThick,C.crown);
 }
 export const FINISH_GENERATORS=Object.freeze({
+  // Lift front (x=1157): the surround covers z 290..394 up to the lintel. Shared by 1F and 2F-4F.
+  liftWall(ctx,y,ceil){
+    const r=FINISH.reveal,sh=L.shaft;
+    panels(ctx,'x',L.liftX,-1,sh.z0,r.z0,y,y+ceil);panels(ctx,'x',L.liftX,-1,r.z1,sh.z1,y,y+ceil);
+    panels(ctx,'x',L.liftX,-1,r.z0,r.z1,y+r.head+216,y+ceil);
+    trims(ctx,'x',L.liftX,-1,sh.z0,sh.z1,y,ceil,[[r.z0,r.z1]]);
+  },
+  // 1F 門廳/梯廳 in the same building standard: terrazzo walls, dark band, crown, diagonal floor, ceiling, downlights, numeral.
+  lobbyShell1F(ctx,y){
+    const o=FINISH.lobby1F,ceil=o.ceil,[w0,w1]=o.window;
+    for(const [a,b,y0,y1] of [[o.zN,w0,0,ceil],[w1,o.zS,0,ceil],[w0,w1,0,o.sill],[w0,w1,o.head,ceil]])panels(ctx,'x',o.x0,1,a,b,y+y0,y+y1);
+    trims(ctx,'x',o.x0,1,o.zN,o.zS,y,ceil,[[w0,w1]]);
+    const [d0,d1]=o.pantryDoor;
+    panels(ctx,'z',o.zS,-1,o.x0,d0,y,y+ceil);panels(ctx,'z',o.zS,-1,d1,o.x1,y,y+ceil);panels(ctx,'z',o.zS,-1,d0,d1,y+o.lintel,y+ceil);
+    trims(ctx,'z',o.zS,-1,o.x0,o.x1,y,ceil,[[d0,d1]]);
+    FINISH_GENERATORS.liftWall(ctx,y,ceil);
+    const rep=FINISH.tileDiag*Math.SQRT2,yy=y+.3;
+    ctx.floor.flat([0,0,(o.x1-o.x0)/rep,(o.zS-o.zN)/rep],o.x0,o.x1,o.zN,o.zS,yy,true);
+    ctx.solid.boxAt(o.x0,o.x0+12,yy+.05,yy+.5,o.zN,o.zS,C.dark);
+    const [pw,pd]=FINISH.ceilingPanel;
+    ctx.ceil.flat([0,0,(o.x1-o.x0)/pw,(o.zS-o.zN)/pd],o.x0,o.x1,o.zN,o.zS,y+ceil-.05,false);
+    for(const [x,z] of o.downlights){ctx.solid.disc(x,y+ceil-.25,z,9,false,0xd8d6d0);ctx.glow.disc(x,y+ceil-.4,z,6.5,false,C.downlight);}
+    ctx.decal.quad(decalRect('numeral',0),o.x0+.6,y+190,o.numeralZ,52,52,'+x'); // 1F floor numeral
+  },
   // Terrazzo cladding, dado, baseboard and crown on every lobby wall, wrapping the lift reveal and unit doors.
   corridorWalls(ctx,f,y,ceil){
     const x=L.westX;
@@ -188,11 +228,8 @@ export const FINISH_GENERATORS=Object.freeze({
     panels(ctx,'z',L.northZ,1,1040,L.liftX,y,y+ceil);trims(ctx,'z',L.northZ,1,1040,L.liftX,y,ceil);
     panels(ctx,'z',L.southZ,-1,L.westX,L.eastX,y,y+ceil);trims(ctx,'z',L.southZ,-1,L.westX,L.eastX,y,ceil);
     panels(ctx,'x',L.eastX,-1,L.eastZ0,L.southZ,y,y+ceil);trims(ctx,'x',L.eastX,-1,L.eastZ0,L.southZ,y,ceil);
-    const r=FINISH.reveal,sh=L.shaft;
-    // Lift front (x=1157): the surround covers z 290..394 up to the lintel.
-    panels(ctx,'x',L.liftX,-1,sh.z0,r.z0,y,y+ceil);panels(ctx,'x',L.liftX,-1,r.z1,sh.z1,y,y+ceil);
-    panels(ctx,'x',L.liftX,-1,r.z0,r.z1,y+r.head+216,y+ceil);
-    trims(ctx,'x',L.liftX,-1,sh.z0,sh.z1,y,ceil,[[r.z0,r.z1]]);
+    const sh=L.shaft;
+    FINISH_GENERATORS.liftWall(ctx,y,ceil);
     // Lift block faces onto the east alcove (north and south).
     panels(ctx,'z',sh.z1,1,L.liftX,L.eastX,y,y+ceil);trims(ctx,'z',sh.z1,1,L.liftX,L.eastX,y,ceil);
     panels(ctx,'z',sh.z0,-1,L.liftX,L.eastX,y,y+ceil);trims(ctx,'z',sh.z0,-1,L.liftX,L.eastX,y,ceil);
@@ -244,9 +281,9 @@ export const FINISH_GENERATORS=Object.freeze({
     }
     ctx.solid.boxAt(x,x+.8,y+104,y+115,500+s+3,500+s+10,C.switchPlate);
   },
-  // Big blue floor numeral on the west wall between the unit doors and the 4C entrance.
+  // Big blue floor numeral (~30 cm) on the long east wall facing the unit doors, centred, 1.9 m up.
   floorNumeral(ctx,f,y){
-    ctx.decal.quad(decalRect('numeral',f),L.westX+.6,y+215,L.numeralZ,30,30,'+x');
+    ctx.decal.quad(decalRect('numeral',f),L.eastX-.6,y+190,L.numeralZ,52,52,'-x'); // glyph fills ~59% of the cell: 52 cm cell = ~30 cm numeral
   },
   // Terrazzo reveal around the lift door: the doors sit 15 cm behind the wall face.
   liftSurround(ctx,y){
@@ -276,6 +313,15 @@ export const FINISH_GENERATORS=Object.freeze({
     ctx.solid.boxAt(x0,x1,y0,y1,z,z+.8,C.gridBack);
     for(let i=0;i<=4;i++){const x=x0+i*(x1-x0)/4;ctx.solid.boxAt(x-1.5,x+1.5,y0,y1,z,z+2.5,C.charcoal);}
     for(let j=0;j<=6;j++){const yy=y0+j*(y1-y0)/6;ctx.solid.boxAt(x0,x1,yy-1.5,yy+1.5,z,z+2.5,C.charcoal);}
+  },
+  // Aluminium sliding-window frames on the stairwell's east wall (1F strip window, 2F/3F half-landing windows).
+  landingWindows(ctx,f,y){
+    const [z0,z1,sill,head]=f===0?[-250,-130,90,220]:[10,130,160,270],x=1324-2,d=2,b=4,al=C.aluminium;
+    const w0=y+sill,w1=y+head,zm=(z0+z1)/2;
+    ctx.steel.boxAt(x,x+d,w0,w0+b,z0,z1,al);ctx.steel.boxAt(x,x+d,w1-b,w1,z0,z1,al);
+    ctx.steel.boxAt(x,x+d,w0,w1,z0,z0+b,al);ctx.steel.boxAt(x,x+d,w0,w1,z1-b,z1,al);
+    ctx.steel.boxAt(x-1.2,x+d,w0,w1,zm-2,zm+2,al);
+    ctx.steel.boxAt(x-5,x+d,w0-3,w0,z0-4,z1+4,0xf2efe8);
   },
   // Stairwell fittings on the west wall and the north window frame (floors 2F-4F).
   stairwellFittings(ctx,y){

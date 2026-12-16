@@ -63,7 +63,9 @@ async function start(){
       box(0,820,y-15,top,0,south,facade);
       box(1339,east,y-15,top,i>=2?420:0,south,facade);
     }
-    box(820,1339,y-15,top,700,south,facade);
+    // 2F-4F: the lobby's own south wall is the nav-plan wall at z 724..739; the mass behind it must not poke 24 cm into the lobby.
+    if(i>0){box(820,945,y-15,top,700,south,facade);box(945,1339,y-15,top,739,south,facade);}
+    else box(820,1339,y-15,top,700,south,facade);
     if(i>0){
       box(820,945,y-15,top,0,562,facade);
       box(820,945,y-15,top,641,700,facade);
@@ -85,7 +87,7 @@ async function start(){
   for(let i=0;i<4;i++){
     const y=c.floorHeights[i];
     sign((i+1)+'F  電梯',1154,y+235,342,-Math.PI/2,95,30);
-    sign((i+1)+'F  樓梯 →',1322,y+180,480,Math.PI/2,90,30);
+    sign((i+1)+'F  樓梯 ←',1322,y+180,480,-Math.PI/2,90,30); // faces -x (into the lobby) so the text reads normally; the stair is to the left
   }
   sign('4C',961,150,650,Math.PI/2,38,24);
   const office=meshBox(220,260,190,wall);office.position.set(110,b.grade+130,-855);

@@ -1,4 +1,5 @@
 import {CORE} from '../../building_core.js';
+import {FINISH} from '../../building_core_finish.js';
 import {labelTexture} from './detail_kit.js';
 import {duskEmissive,registerLamps,planLamp} from './dusk.js';
 
@@ -27,11 +28,7 @@ export function lobbyLayout(){
     for(const a of [50,98])b('seam',a,a+1,43,44,10,43);
   }
   function plant(x,y,z){pots.push([x,y,z]);}
-  // Tile joints expose a continuous darker bed. The path through the centre stays clear.
-  box('grout',945,1157,floor+.05,floor+.35,212,ZEND);
-  for(let x=945;x<1157;x+=53)for(let z=212;z<ZEND;z+=50)
-    box(((Math.round((x-945)/53)+Math.round((z-390)/50))%3===0)?'tileLight':'tile',
-      x+.35,Math.min(x+53,1157)-.35,floor+.35,floor+.8,z+.35,Math.min(z+50,ZEND)-.35);
+  // The diagonal terrazzo floor of the 1F lobby is drawn by the core finish layer (building_core_finish.js).
   // Timber feature wall and a compact concierge counter on the east side.
   // Timber wall starts south of the lift call button (shaft moved +45 cm, so z 435 instead of 390).
   box('wood',1152,1156,floor+8,floor+245,435,ZEND);
@@ -131,10 +128,7 @@ export function lobbyLayer({scene,cx,cy}={}){
       const {THREE:T,transform:t}=context;
       const group=new T.Group(),[x,z]=t.planToWorld(0,0);
       group.position.set(x,t.altitude-t.gradeCm/100,z);group.scale.setScalar(.01);
-      const finishes={grout:0x897c6d,tile:0xc5b49b,tileLight:0xd2c2aa,wood:0x94643e,
-        slat:0xbf8e5c,stone:0xe0cba7,metal:0x60574b,fabric:0x668379,seam:0x455e57,
-        mail:0xb9a589,screen:0x344b4b,wall:0xcdbb9d,glass:0x9ab5b0,lamp:0xffd39a,
-        border:0x7e6c57,mail2:0xa38f74,cork:0xb98d5b,paper:0xf0ead8};
+      const finishes={...FINISH.palette.lobby}; // shared finishes module (building_core_finish.js)
       const materials={};
       for(const [key,color] of Object.entries(finishes))
         materials[key]=new T.MeshLambertMaterial({color,...(key==='lamp'?{emissive:0xffad59,emissiveIntensity:1.2}:{}),
