@@ -12,6 +12,12 @@ test('core aligns with the surveyed plan',()=>{
   assert.equal(CORE.lift.z1-CORE.lift.z0,170);
   assert.equal(CORE.lift.doorZ1-CORE.lift.doorZ0,80);
 });
+test('lobby landing digits face east with right pointing toward +Z',()=>{
+  const source=buildBuildingCore.toString();
+  assert.match(source,/342\+z\*\.55-cz/);
+  assert.match(source,/408\+z\*\.17-cz/);
+  assert.doesNotMatch(source,/342-z\*\.55-cz|408-z\*\.17-cz/);
+});
 test('flights reach every floor with the specified riser counts',()=>{
   for(let f=0;f<3;f++){
     const flights=coreFlights(f), count=flights.reduce((n,a)=>n+a.risers,0);

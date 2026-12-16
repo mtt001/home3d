@@ -241,14 +241,14 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
       [-8,-8,3,13],[-8,8,3,13],[0,0,13,3]];
     const segments=bars.map(([z,h,w,ht])=>{
       const bar=new T.Mesh(new T.BoxGeometry(1,ht*.55,w*.55),digitMat);
-      bar.position.set(1150-cx,y+224+h*.55,342-z*.55-cz);panel.add(bar);return bar;
+      bar.position.set(1150-cx,y+224+h*.55,342+z*.55-cz);panel.add(bar);return bar;
     });
     landingDigits.push(segments);
     // Red LED floor display on the hall call panel: the same digit as the landing indicator and the car display.
     const ledMat=new T.MeshBasicMaterial({color:0xff2a1f});
     landingDigits.push(bars.map(([z,h,w,ht])=>{
       const bar=new T.Mesh(new T.BoxGeometry(.5,ht*.17,w*.17),ledMat);
-      bar.position.set(1154.1-cx,y+125.5+h*.17,408-z*.17-cz);panel.add(bar);return bar;
+      bar.position.set(1154.1-cx,y+125.5+h*.17,408+z*.17-cz);panel.add(bar);return bar;
     }));
 
   }

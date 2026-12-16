@@ -26,3 +26,11 @@ t3('detail adds few draw calls, merged per material, and keeps the lift api',()=
   b.userData.setShaftVisible(false);
   const car=b.userData.car;assert.ok(car.children.some(o=>o.name==='Core detail carMirror'));
 });
+test('4F lobby omits the beside-lift sign plate while other floors retain it',()=>{
+  const calls=[];
+  const ctx={signs:{quad(...args){calls.push(args);}}};
+  DETAIL_GENERATORS.lobbySign(ctx,2,0);
+  DETAIL_GENERATORS.lobbySign(ctx,3,0);
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0][0],atlasRect(2,1));
+});

@@ -22,7 +22,7 @@ export function makeDogRig(THREE, item = {}) {
   const detailMat = new THREE.MeshStandardMaterial({ color: 0x201b18, roughness: 0.44 });
   // Eyes and nose a touch wet-looking (owner likes the dogs cute): lower roughness, baked per vertex like the rest.
   const eyeGlossMat = new THREE.MeshStandardMaterial({ color: 0x15110f, roughness: 0.16 });
-  const noseMat = new THREE.MeshStandardMaterial({ color: 0x1d1816, roughness: 0.3 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0x1d1816, roughness: 0.44 });
   const shineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(t, 0, 1));

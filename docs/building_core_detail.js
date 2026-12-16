@@ -248,6 +248,7 @@ export const DETAIL_GENERATORS=Object.freeze({
   },
   // Floor number sign beside the lift door.
   lobbySign(ctx,f,y){
+    if(f===3)return; // 4F blue rectangle beside the lift is absent; keep the wall numeral.
     const s=DETAIL.lift.sign;
     ctx.signs.quad(atlasRect(f,1),s.x-.4,y+s.y+s.h/2,s.z,s.w,s.h,'-x');
   },
