@@ -231,6 +231,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   const footprints = createFootprints({THREE, scene, M, cx, cy, nav, getFurniture});
   const stride = createStride();
   let avatarLoaded = false;
+  let playActor=null;
   let displayAvatar = false, lastAvatarPoint = null;
   const occlusionRay = new THREE.Raycaster();
   occlusionRay.camera = camera;
@@ -566,7 +567,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatarState = avatar.update({x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
+      avatarState = avatar.update({play:!walking&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const safeDX = safePoint ? safePoint.x - point.x : 0, safeDY = safePoint ? safePoint.y - point.y : 0;
       const safeLength = Math.hypot(safeDX, safeDY) || 1;
@@ -603,12 +604,16 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   function updateDisplayAvatar(dt) {
     footprints.update(Math.max(0, dt));
     if (!displayAvatar || active) return;
-    const position = lastAvatarPoint || nav.spawn(); if (!position) return;
+    const position = playActor?.position || lastAvatarPoint || nav.spawn(); if (!position) return;
     lastAvatarPoint = position;
     const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
-    avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:false,crouched:false,seated:false,seatOffset:0,dogs,cx,cy,visible:true,dt});
+    avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:!!playActor?.walking,play:playActor?.gesture,holdLeash:false,crouched:false,seated:false,seatOffset:0,dogs,cx,cy,visible:true,dt});
   }
   return {
+    setPlayActor(actor){playActor=actor;},
+    get playHand(){return avatar.playHand;},
+    get displayPoint(){return lastAvatarPoint||nav.spawn();},
+    planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},
     get playBlocked(){return active&&(guide.isGuiding||!!autoNavigate||!!route.length||cardboard?.isActive()||events.dogViewEnabled());},
     resumeWorldEntry() { enteringWorld = false; worldEntry.disabled = false; }, get active() { return active; }, setActive, update, refresh:() => nav.refresh(), restoreOcclusion, setDisplayAvatar, setCardboard(module) { cardboard = module; cardboard?.refresh(); }, get displayAvatar() { return displayAvatar; }};

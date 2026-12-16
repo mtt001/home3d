@@ -1,3 +1,4 @@
+import {advanceOwner} from './owner_play.js';
 // Plan coordinates are centimetres. Only the brain writes dog positions.
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
 const aim=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
@@ -7,7 +8,7 @@ const inside=p=>p&&p.x>=640&&p.x<=920&&p.y>=75&&p.y<=370;
 const home={x:840,y:340,yaw:-Math.PI/2};
 const ease=t=>t*t*(3-2*t);
 export function createDogPlay(){
-  let brain,pack=[],phase='',age=0,idle=0,turn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
+  let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
   const dog=()=>pack[0];
   const set=s=>{phase=s;age=0;};
   function stop(){
@@ -62,12 +63,13 @@ export function createDogPlay(){
     const dogs=brain.poses.filter(p=>visible(p.id));
     if(!dogs.length||mode==='fetch'&&!plan())return false;
     const seats=spots();if(!seats.length)return false;
-    const i=turn%dogs.length;
+    const i=(mode==='pet'?petTurn:turn)%dogs.length;
     pack=[dogs[i],dogs[(i+1)%dogs.length]].slice(0,Math.min(dogs.length,seats.length));
     if(pack.length===2&&dist(pack[0],seats[1])+dist(pack[1],seats[0])<dist(pack[0],seats[0])+dist(pack[1],seats[1]))seats.reverse();
     back=seats[0];set('come');
     for(const [j,p] of pack.entries())if(!brain.playMove(p.id,seats[j],95)){stop();return false;}
     if(mode==='fetch')turn++;
+    if(mode==='pet')petTurn++;
     return true;
   }
   function hold(p,target,state){brain.playHold(p.id,aim(p,target),state);}
@@ -140,7 +142,7 @@ export function createDogPlay(){
     if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:4.3,weight:0};
     return null;
   }
-  return {start,tick,stop,pose,ball,get phase(){return phase;},get lead(){return dog()?.id;},
+  return {start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get lead(){return dog()?.id;},
     get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
 }
 
@@ -172,14 +174,28 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const toggle=ui.querySelector('button'),menu=ui.querySelector('section'),status=ui.querySelector('output');
   const visible=id=>!!groups.get(id)?.visible;
   const show=open=>{menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
-  const player=()=>fpv.active?fpv.playOwner:null;
+  let actor=null,wait=0;
+  const player=()=>fpv.active?fpv.playOwner:actor?.position??null;
+  const displayed=()=>!fpv.active&&fpv.displayAvatar;
+  function cancel(){game.stop();actor=null;fpv.setPlayActor(null);wait=0;}
+  function begin(brain,action){
+    const origin=actor?{...actor.position,yaw:home.yaw}:player();
+    if(!game.start(brain,origin,action,visible)){
+      cancel();wait=-18;toast('請先到客廳，並留出一段空地');
+    }
+  }
   function run(action){
     show(false);
-    if(action==='stop'){game.automatic=false;game.stop();toast('已停止玩球和自動互動');return;}
+    if(action==='stop'){game.automatic=false;cancel();toast('已停止玩球和自動互動');return;}
     const {brain,enabled}=context();
     if(!enabled)return;
-    if(!game.start(brain,player(),action,visible))toast('請先到客廳，並留出一段空地');
-    else game.automatic=true;
+    cancel();game.automatic=true;
+    if(displayed()){
+      const start=fpv.displayPoint;
+      const path=start&&fpv.planPlayWalk(start,home);
+      if(!path?.length||dist(path.at(-1),home)>45){toast('主人走不到客廳，請先移開障礙物');game.automatic=false;return;}
+      actor={position:{yaw:0,...start},path,action};
+    }else begin(brain,action);
   }
   // Use a real pointer release on iPad; suppress only its synthetic follow-up click.
   for(const btn of ui.querySelectorAll('button')){
@@ -189,22 +205,74 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     btn.addEventListener('click',e=>{if(!e.detail||performance.now()-last>600)press();});
   }
   const verbs={come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
-  let wasFPV=false;
+  let wasFPV=false,wasShown=false;
+  const ramp=t=>ease(Math.min(1,Math.max(0,t)));
+  const release=new T.Vector3(),grip=new T.Vector3();
+  let releaseReady=false;
+  function palmBall(hand){
+    // Palm.R is the wrist, the fingers extend along its local Y axis.
+    hand.localToWorld(grip.set(0,.24,0));
+    grip.y+=5.5;
+    return grip;
+  }
   function tick(dt){
-    const {brain,enabled}=context(),p=player();
-    if(wasFPV!==fpv.active){game.stop();show(false);wasFPV=fpv.active;}
-    const ok=enabled&&(!fpv.active||inside(p))&&(!fpv.active||!host.querySelector('.dog-guide .toggle[aria-expanded="true"]'));
+    const {brain,enabled}=context(),shown=displayed();
+    if(wasFPV!==fpv.active||wasShown!==shown){
+      cancel();show(false);wasFPV=fpv.active;wasShown=shown;
+    }
+    const ok=!!enabled&&(!fpv.active||inside(player()))&&(!fpv.active||!host.querySelector('.dog-guide .toggle[aria-expanded="true"]'));
     if(ui.hidden===ok){ui.hidden=!ok;if(!ok)show(false);}
-    game.tick(dt,brain,p,ok,visible);
-    const text=game.phase?(game.lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[game.phase]:'';
+    if(!ok){if(actor||game.phase)cancel();else game.tick(dt,brain,null,false);wait=0;}
+    else if(shown&&!actor){
+      if(game.automatic&&menu.hidden&&(wait+=dt)>3)run('fetch');
+    }else if(actor?.action){
+      actor.walking=advanceOwner(actor.position,actor.path,dt,home)>0;
+      if(!actor.path.length&&fpv.playHand){
+        const action=actor.action;actor.action=null;actor.walking=false;
+        begin(brain,action);
+      }
+    }else{
+      game.tick(dt,brain,player(),ok,visible);
+      if(actor&&!game.phase){cancel();wait=-18;}
+    }
+    const {phase,age,lead}=game;
+    const dog=lead&&brain?.poses.find(p=>p.id===lead);
+    let gesture;
+    if(dog){
+      const focus=['ready','throw'].includes(phase)?game.landing:dog;
+      if(actor)advanceOwner(actor.position,[],dt,focus);
+      const pet=phase==='pet',give=phase==='give';
+      const bend=pet?ramp(age/.52)*ramp((3.6-age)/.5):give?ramp(age/.55)*ramp((1.15-age)/.35):0;
+      const weight=phase==='come'?ramp(age/.35):phase==='ready'?1:phase==='throw'?ramp(1-age/.55):
+        phase==='call'?ramp((3.6-age)/.4):bend;
+      if(weight){
+        const rig=groups.get(lead),node=pet?rig?.getObjectByName('head'):rig?.userData.fetchSocket;
+        const target=node?.getWorldPosition(new T.Vector3());
+        if(target&&pet){target.y+=11;target.x+=Math.sin(age*9)*4;}
+        gesture={phase,age,bend,weight,target};
+      }
+    }
+    fpv.setPlayActor(actor?{...actor,gesture}:gesture?{gesture}:null);
+    const text=actor?.action?'主人走向客廳':phase?(lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[phase]:'';
     if(status.textContent!==text){status.textContent=text;status.hidden=!text;}
   }
   function render(dt){
     const b=game.ball(),anchor=groups.get(game.lead)?.userData.fetchSocket;
-    ball.visible=!!(b&&anchor);if(!ball.visible)return;
-    ball.position.set(b.x-cx,b.height,b.y-cy);
-    if(b.weight)ball.position.lerp(anchor.getWorldPosition(socket),b.weight);
-    ball.rotation.y+=dt*(b.weight?1:7);ball.rotation.x+=dt*2;
+    const hand=fpv.playHand,{phase,age}=game;
+    if(phase!=='throw'&&phase!=='ready')releaseReady=false;
+    ball.visible=!!(anchor&&(b||hand&&phase==='ready'));if(!ball.visible)return;
+    if(phase==='ready'){
+      release.copy(palmBall(hand));releaseReady=true;ball.position.copy(release);
+    }else{
+      ball.position.set(b.x-cx,b.height,b.y-cy);
+      if(b.weight)ball.position.lerp(anchor.getWorldPosition(socket),b.weight);
+      if(hand&&releaseReady&&phase==='throw'&&age<.58){
+        const t=age/.58;
+        ball.position.lerp(release,1-t*t);ball.position.y+=16*Math.sin(Math.PI*t);
+      }
+      if(hand&&phase==='give')ball.position.lerp(palmBall(hand),ramp((age-.32)/.26)*ramp((1.15-age)/.4));
+    }
+    ball.rotation.y+=dt*(b?.weight?1:7);ball.rotation.x+=dt*2;
   }
   return {tick,render,game};
 }

@@ -2770,8 +2770,8 @@ function loop(now=0, frame=null) {
       }
     }
   }
-  play.render(dt);
   fpv?.update(dt);
+  play.render(dt);
   weather.update(dt);
   xrSession.update(dt, frame);
   const xrPresenting = xrSession.isPresenting();

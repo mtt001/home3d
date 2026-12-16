@@ -1,3 +1,4 @@
+import {createPlayPose} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
 
@@ -155,6 +156,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   let actions = {};
   let activeAction = null;
   let bones = {};
+  let playPose;
   let loaded = false;
   let lastPose = {};
   let clearFallbackPose = () => {};
@@ -314,6 +316,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
           gait = createAvatarGait({ THREE, model, bones, root });
+          if(gait.ready)playPose=createPlayPose(THREE,root,gait.parts);
           if (gltf.animations?.length) {
             mixer = new THREE.AnimationMixer(model);
             const named = gltf.animations.map((clip) => [clip.name.toLowerCase(), mixer.clipAction(clip)]);
@@ -334,7 +337,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes: leashesInput, holdLeash, greet = false, time = 0 } = {}) {
+  function update({ x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes: leashesInput, holdLeash, play, greet = false, time = 0 } = {}) {
     const leashes = Boolean(leashesInput);
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
     // Callers that draw their own world leashes never pass `leashes`; those hands hold a leash too.
@@ -350,6 +353,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
 
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
     setAction(poseName);
+    playPose?.restore();
     clearGazePose();
     clearFallbackPose();
     gait?.restore();
@@ -454,6 +458,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
         clearGazePose = () => {};
       };
     }
+    playPose?.apply(play);
     // Ground the animated feet after each moving or lowered pose.
     if (normalized) {
       root.updateMatrixWorld(true);
@@ -500,6 +505,6 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     resetFootTracking();
   }
 
-  const api = { root, load, update, hide };
+  const api = { root, load, update, hide, get playHand(){return root.visible?playPose?.palm:null;} };
   return api;
 }
