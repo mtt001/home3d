@@ -83,13 +83,13 @@ export function bridgeReflectionQuads(f){
   }
   for(const side of [-1,1]){
     for(let strand=0;strand<2;strand++)for(let i=0;i<44;i++){
-      if((i+strand*3)%7===2)continue;
-      const t=(i+.12)/44,u=(i+.85)/44;
+      const t=(i+.02)/44,u=(i+.98)/44;
       const offset=v=>side*(2.05+strand*.46+4.9*Math.sin(Math.PI*v)*.88);
       const ripple=i=>.085*Math.sin(i*2.1+strand);
       const s=offset(t)+ripple(i),r=offset(u)+ripple(i+1),w=strand?.075:.15;
+      // Continuous, water-dimmed mirror of the red rib and the gold trim.
       emit([at(t,s-w),at(u,r-w),at(u,r+w),at(t,s+w)],
-        strand?0xd4a451:(i%4===0?0xe4b75d:0xb64b31));
+        strand?0x8c7a4e:(i%2?0x7c4438:0x864a3b));
     }
     for(let i=0;i<32;i++){
       const t=(i+.4)/32,s=side*(2.7+((i*17)%13)*.48);
@@ -152,7 +152,7 @@ export function parkFeatures(data){
         if(inside(mid,lake.p)||data.buildings.some(o=>polygonNear(mid,o.p,.5)))continue;
         if(roads.some(s=>s.r.id!==road.id&&[ends[0],mid,ends[1]]
           .some(p=>project(p,s.a,s.b).d<s.r.w/2+.4)))continue;
-        const rail={ends,source:road.id,joinStart:false};
+        const rail={ends,source:road.id,joinStart:false,out:[-dz/len*side,dx/len*side],index:rails};
         if(previous&&Math.abs(previousEnd-d)<.01&&hypot(previous.ends[1],ends[0])<.9){
           const joint=lerp(previous.ends[1],ends[0],.5);
           previous.ends[1]=joint;ends[0]=joint;rail.joinStart=true;
@@ -160,6 +160,15 @@ export function parkFeatures(data){
         add('rail',mid,rail);
         previous=rail;previousEnd=d+2.4;rails++;
       }
+    }
+    // A few anglers stand between the lakeside rail and the water (推估, static).
+    const railList=features.filter(f=>f.kind==='rail');
+    const anglers=[];
+    for(let k=6;k<railList.length&&anglers.length<3;k+=3){
+      const r=railList[k],mid=lerp(...r.ends,.5);
+      const q=[.6,.85,1.1].map(v=>[mid[0]+r.out[0]*v,mid[1]+r.out[1]*v]).find(q=>!inside(q,lake.p)&&clear(q,.25));
+      if(!q||anglers.some(o=>hypot(o,q)<25))continue;
+      anglers.push(q);add('angler',q,{angle:Math.atan2(r.out[0],r.out[1]),source:r.source,seed:k});
     }
     // Sample the shoreline and move toward land. Avoid trees on the bridge or path.
     const center=lake.p.reduce((a,p)=>[a[0]+p[0]/lake.p.length,a[1]+p[1]/lake.p.length],[0,0]);
@@ -211,6 +220,21 @@ export function parkFeatures(data){
         }
       }
     }
+    // Stone steps where the trail starts to climb from the entrance, with a
+    // timber handrail on one side (推估 from the mapped trail and DEM slope).
+    const main=gate&&gate.d<20?data.roads.find(r=>r.id===gate.r.id):null;
+    if(main){
+      const path=main.p,cum=[0];
+      for(let i=1;i<path.length;i++)cum.push(cum[i-1]+hypot(path[i-1],path[i]));
+      const fromEnd=hypot(path.at(-1),gate.p)<hypot(path[0],gate.p);
+      const at=d=>{
+        d=fromEnd?cum.at(-1)-d:d;d=Math.max(0,Math.min(cum.at(-1),d));
+        let i=1;while(i<cum.length-1&&cum[i]<d)i++;
+        return lerp(path[i-1],path[i],(d-cum[i-1])/(cum[i]-cum[i-1]||1));
+      };
+      const line=Array.from({length:Math.floor(52/.6)},(_,i)=>at(48+i*.6));
+      add('trailSteps',at(74),{line,width:(main.w??2)/2,source:main.id});
+    }
     const view=landNear(TRAIL_VIEW,3);
     if(view)add('rest',view,{source:'osm:node/4591423913'});
     // The mapped trail has many short vertices. Walk along its polyline rather
@@ -260,6 +284,7 @@ export function parkFeatures(data){
           add('bench',q,{angle:Math.atan2(b[0]-a[0],b[1]-a[1])+side*Math.PI/2,source:park.id,route});
           const bin=offset({a,b,p:q},side*1.5);
           if(clear(bin,.5)&&inside(bin,park.p))add('bin',bin,{source:park.id,route});
+          if(used.length%3===1)add('sitter',q,{angle:Math.atan2(b[0]-a[0],b[1]-a[1])+side*Math.PI/2,source:park.id});
           used.push(q);count++;break;
         }
       }
@@ -332,6 +357,10 @@ export function parkLampSpots(features){
     if(f.kind==='bench'&&i%2===0)spots.push(frame(x,z,a)(1.7,0,0.0).filter((_,k)=>k!==1));
     else if(f.kind==='rest'||f.kind==='pavilion')spots.push([x+2.4,z+1.6]);
     else if(f.kind==='gate')spots.push(frame(x,z,a)(2.6,0,0).filter((_,k)=>k!==1));
+    else if(f.kind==='rail'&&f.out&&f.index%8===4){
+      // Lakeside lamp just past the rail on the water side of the path.
+      const [ex,ez]=f.ends[0];spots.push([ex+f.out[0]*.45,ez+f.out[1]*.45]);
+    }
   });
   return spots;
 }
@@ -367,6 +396,24 @@ function bridgeDetail(b,f,ground){
   const [a,c]=f.ends,dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);
   const at=(t,s,y)=>[a[0]+dx*t-dz/len*s,y,a[1]+dz*t+dx/len*s];
   const deck=t=>ground(...a)*(1-t)+ground(...c)*t+.14+5.2*Math.sin(Math.PI*t);
+  // Granite pier footings under both arch springs, outside the deck (推估).
+  const yaw=Math.atan2(dx,dz);
+  for(const t of [.03,.97])for(const side of [-1,1]){
+    b.box(at(t,side*1.77,15.25),[.95,1.3,1.7],0x8e897d,yaw);
+    b.box(at(t,side*1.77,15.95),[1.1,.14,1.85],0xa29c8e,yaw);
+  }
+  for(const {head} of bridgeLanterns(f,ground)){
+    b.box([head[0],head[1]-.1,head[2]],[.26,.34,.26],0xffe3a6);
+    b.box([head[0],head[1]+.1,head[2]],[.36,.07,.36],RED);
+  }
+  // Solid red fascia under each deck edge so the arch reads as one curve.
+  for(const side of [-1,1]){
+    const s=side*1.5,n=24;
+    for(let i=0;i<n;i++){
+      const t=i/n,u=(i+1)/n;
+      b.quad(at(t,s,deck(t)-.78),at(u,s,deck(u)-.78),at(u,s,deck(u)-.02),at(t,s,deck(t)-.02),i%2?RED:0x9c2922);
+    }
+  }
   for(const side of [-1,1]){
     const s=side*1.77,n=32;
     const rib=t=>15.1+4.8*Math.sqrt(Math.max(0,1-(2*t-1)**2));
@@ -525,6 +572,12 @@ function sign(b,f,ground){
 }
 function railing(b,f,ground){
   const [a,c]=f.ends;
+  if(f.out){
+    // Granite kerb along the lake edge of the paved path.
+    const o=f.out,k=(p,v,h)=>[p[0]+o[0]*v,ground(p[0]+o[0]*v,p[1]+o[1]*v)+h,p[1]+o[1]*v];
+    b.quad(...upQuad([k(a,-.12,.07),k(c,-.12,.07),k(c,.24,.07),k(a,.24,.07)]),0xb3ab99);
+    b.quad(k(a,.24,.07),k(c,.24,.07),k(c,.24,-.12),k(a,.24,-.12),0x938c7d);
+  }
   const p=[a[0],ground(...a)+.06,a[1]],q=[c[0],ground(...c)+.06,c[1]];
   const up=(v,h)=>[v[0],v[1]+h,v[2]];
   for(const v of (f.joinStart?[q]:[p,q])){
@@ -544,6 +597,80 @@ function reflection(b,f){
     if(q.every(p=>inside(p,poly)))
       b.quad(...q.map(([u,v])=>[u,y,v]),i%3?0x5a9da9:0x70abb0);
   }
+}
+
+// Static low-poly park visitors (推估). Local +z faces the way they look.
+const SKIN=0xd9ab86,CLOTHES=[[0x3f6f9e,0x2f3438],[0xb9533f,0x4a4a52],[0x6f8f5a,0x3a3b33],[0xd8c79a,0x50483c]];
+function standing(b,F,y,k){
+  const [shirt,pants]=CLOTHES[k%CLOTHES.length];
+  for(const s of [-.1,.1])b.beam(F(s,y,0),F(s,y+.86,0),.075,pants,'round');
+  b.box(F(0,y+1.16,0),[.38,.6,.22],shirt);
+  b.beam(F(-.21,y+1.42,0),F(-.17,y+1.12,.28),.05,shirt,'round');
+  b.beam(F(.21,y+1.42,0),F(.17,y+1.12,.28),.05,shirt,'round');
+  b.shape('leaf',F(0,y+1.6,0),[.12,.13,.12],SKIN);
+  b.box(F(0,y+1.72,0),[.3,.05,.3],k%2?0xe7dcc0:0x34464f);
+}
+function angler(b,f,ground){
+  const [x,z]=f.p,y=ground(x,z),F=frame(x,z,f.angle);
+  standing(b,F,y,f.seed??0);
+  // Rod out over the water and a slack line down to the surface.
+  const tip=F(0,y+2.7,3.4);
+  b.beam(F(0,y+1.12,.34),tip,.018,0x2e2a24,'round');
+  b.beam(tip,F(0,15.62,4.1),.006,0xd8d8d0,'round');
+  b.box(F(.45,y+.17,.1),[.3,.34,.3],0x3d6f86);
+}
+function sitter(b,f,ground){
+  const [x,z]=f.p,y=ground(x,z),F=frame(x,z,f.angle??0),k=Math.round(Math.abs(x+z))%4;
+  const [shirt,pants]=CLOTHES[k];
+  b.box(F(0,y+.82,-.08),[.38,.56,.22],shirt);
+  for(const s of [-.1,.1]){
+    b.beam(F(s,y+.55,-.05),F(s,y+.55,.36),.075,pants,'round');
+    b.beam(F(s,y+.55,.36),F(s,y+.02,.42),.065,pants,'round');
+  }
+  b.beam(F(-.21,y+1.02,-.06),F(-.18,y+.66,.2),.05,shirt,'round');
+  b.beam(F(.21,y+1.02,-.06),F(.18,y+.66,.2),.05,shirt,'round');
+  b.shape('leaf',F(0,y+1.25,-.06),[.12,.13,.12],SKIN);
+}
+// Stone steps on the climbing trail mouth, with a timber handrail.
+function trailSteps(b,f,ground){
+  const path=pathSampler(f.line),w=Math.min(1,(f.width??1)-.15);
+  let prev=null;
+  for(let d=0;d+.5<=path.length;d+=.6){
+    const c=[path.edge(d,-w),path.edge(d+.5,-w),path.edge(d+.5,w),path.edge(d,w)];
+    const y=Math.max(...c.map(p=>ground(...p)))+.05;
+    const top=upQuad(c.map(([x,z])=>[x,y,z]));
+    b.quad(...top,(Math.round(d/.6))%2?0xa49d8e:0x988f80);
+    const lo=Math.min(prev??y,...c.map(p=>ground(...p)))-.05;
+    const fr=[c[0],c[3]];
+    b.quad([fr[0][0],lo,fr[0][1]],[fr[1][0],lo,fr[1][1]],[fr[1][0],y,fr[1][1]],[fr[0][0],y,fr[0][1]],0x7f786b);
+    prev=y;
+  }
+  const posts=[];
+  for(let d=0;d<=path.length;d+=2.4){
+    const p=path.edge(d,w+.32),y=ground(...p);
+    b.beam([p[0],y-.1,p[1]],[p[0],y+.95,p[1]],.06,0x6e4e31);posts.push([p[0],y,p[1]]);
+  }
+  for(let i=1;i<posts.length;i++){
+    const a=posts[i-1],c=posts[i];
+    b.beam([a[0],a[1]+.92,a[2]],[c[0],c[1]+.92,c[2]],.045,0x8a6440);
+    b.beam([a[0],a[1]+.5,a[2]],[c[0],c[1]+.5,c[2]],.035,0x7a5636);
+  }
+}
+export function trailRailPosts(f){
+  const path=pathSampler(f.line),w=Math.min(1,(f.width??1)-.15),out=[];
+  for(let d=0;d<=path.length;d+=2.4)out.push(path.edge(d,w+.32));
+  return out;
+}
+// Lanterns on every fourth baluster pair; they register as dusk lamps.
+export function bridgeLanterns(f,ground){
+  const [a,c]=f.ends,dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz),out=[];
+  const deck=t=>ground(...a)*(1-t)+ground(...c)*t+.14+5.2*Math.sin(Math.PI*t);
+  for(const side of [-1,1])for(let i=2;i<32;i+=6){
+    const t=i/32,s=side*1.39;
+    const p=[a[0]+dx*t-dz/len*s,a[1]+dz*t+dx/len*s],y=deck(t);
+    out.push({head:[p[0],y+1.12,p[1]],ground:[p[0],y,p[1]],radius:1.8});
+  }
+  return out;
 }
 function signFace(T,f,ground){
   if(typeof document==='undefined'||!T.CanvasTexture)return null;
@@ -620,6 +747,9 @@ export function parkLayer(){
           case 'gate':gate(b,f,ground);break;
           case 'sign':sign(b,f,ground);break;
           case 'bench':case 'bin':furniture(b,f,ground);break;
+          case 'angler':angler(b,f,ground);break;
+          case 'sitter':sitter(b,f,ground);break;
+          case 'trailSteps':trailSteps(b,f,ground);break;
         }
         if(f.kind==='sign'||f.kind==='gate'){
           const face=signFace(T,f,ground);
@@ -632,6 +762,7 @@ export function parkLayer(){
         b.box([x,y+3.2,z],[.36,.2,.36],0xfff0c8);
         return {head:[x,y+3.2,z],ground:[x,y,z],radius:2.9};
       });
+      for(const f of tile.features)if(f.kind==='bridge')lamps.push(...bridgeLanterns(f,ground));
       if(lamps.length)group.userData.unregisterLamps=registerLamps(context,lamps);
       const mesh=b.finish();if(mesh)group.add(mesh);
       group.name='Park details '+tile.key;
@@ -699,6 +830,12 @@ export function parkExtraObstacles(data,features=parkFeatures(data)){
         }
         break;}
       case 'sign':for(const a of [-.8,-.4,0,.4,.8])add(...at(a,0),.2,'sign_board');break;
+      case 'angler':add(x,z,.3,'angler');break;
+      case 'trailSteps':{
+        const posts=trailRailPosts(f);
+        for(let i=1;i<posts.length;i++)chain(posts[i-1],posts[i],.07,'trail_rail');
+        break;}
+
     }
   }
   for(const [x,z] of parkLampSpots(features))add(x,z,.1,'park_lamp');
