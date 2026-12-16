@@ -16,14 +16,14 @@ test('pinch clamps distance and cannot become a tap',()=>{
  assert.ok(Math.abs(v.camera[0])<1e-6);assert.equal(v.camera[2],20);
 });
 
-test('one-finger drag orbits: yaw free, elevation clamped to 10..80 degrees, offset kept, reset restores',()=>{
+test('one-finger drag orbits: yaw free, elevation clamped to 10..85 degrees, offset kept, reset restores',()=>{
  const g=createJourneyGestures();
  g.down(1,0,0,0);g.move(1,200,300);g.up(1,100);
  const v=g.view(0);assert.ok(v.yaw>.5&&v.pitch>.5);
  const base={camera:[300,200,0],target:[0,0,0]};
  const e=a=>{const o=touchFollowView(base,{yaw:0,zoom:1,pitch:a}).camera;return Math.atan2(o[1],Math.hypot(o[0],o[2]))*180/Math.PI;};
  assert.ok(Math.abs(e(0)-Math.atan2(200,300)*180/Math.PI)<1e-6);   // no pitch: the automatic camera, untouched
- assert.equal(Math.round(e(5)),80);assert.equal(Math.round(e(-5)),10);   // clamped
+ assert.equal(Math.round(e(5)),85);assert.equal(Math.round(e(-5)),10);   // clamped
  const w=touchFollowView(base,{yaw:2,zoom:1,pitch:.2}).camera;assert.ok(Math.abs(Math.hypot(...w)-Math.hypot(300,200))<1e-6,'distance kept');
  // later frames (the owner turns): the same offset is applied to the new automatic camera
  const turned=touchFollowView({camera:[0,200,300],target:[0,0,0]},{yaw:v.yaw,zoom:1,pitch:0});

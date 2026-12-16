@@ -49,6 +49,8 @@ test('every control is at least 44 px and the stage name is readable',()=>{
   assert.equal([...HUD_HTML.matchAll(/<(a|textarea)\b/g)].length,0);
 });
 test('controls are grouped and the quality badge is outside the control row',()=>{
+  const cameraSelect=HUD_HTML.match(/<select aria-label="鏡頭">([\s\S]*?)<\/select>/)?.[1]??'';
+  assert.match(cameraSelect,/value="follow"/);assert.match(cameraSelect,/value="first"/);assert.doesNotMatch(cameraSelect,/wide|far|遠景/);
   const row=HUD_HTML.slice(HUD_HTML.indexOf('journey-row'));
   assert.equal([...row.matchAll(/class="journey-group/g)].length,4);
   assert.ok(!row.includes('已降低畫質'));

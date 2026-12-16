@@ -381,7 +381,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Outdoors the camera swings round a corner at a limited rate instead of following the path's heading frame by
     // frame (a sharp bend moved the follow camera 80 cm and the bird camera several metres in one frame).
     const viewHeading=s.type==='outdoor-route'?viewTurn.step(heading,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,
-      mode.value==='wide'?1.4:2.5):(viewTurn.reset(),heading);
+      2.5):(viewTurn.reset(),heading);
     let px=x-cx,pz=z-cy;
     const [wx,,wz]=transform.sceneToWorld(px,y,pz,cx,cy);
     const name=landmarks?.update([wx,wz],dt,s.type==='outdoor-route')??'';
@@ -526,7 +526,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     markers.visible=mode.value!=='first';
     if(markers.visible){
       const positions=[s.position,...dogPositions];
-      ownerRing.visible=mode.value==='wide';
+      ownerRing.visible=true;
       ownerRing.position.set(positions[0][0]-cx,positions[0][1]+205,positions[0][2]-cy);
       dogRings.forEach((g,i)=>{
         const [a,b,c]=positions[i+1];g.position.set(a-cx,b+DOG_RING_HEIGHT,c-cy);
@@ -549,7 +549,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(s.type==='lift-open'&&lift.open>.98)parkedFloor=lift.floor;
     core?.userData.setLiftState(lift);
     const fov=cabinView?100:mode.value==='follow'&&s.crossing?.waiting?68:
-      mode.value==='wide'||mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
+      mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     const trail=s.type==='stairs'?stairCameraPoint(journey,s):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):lobbyReturnPoint(journey,s);

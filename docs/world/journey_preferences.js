@@ -4,7 +4,7 @@ export function validateJourneyPreferences(value={}){
   const choice=(key,allowed)=>allowed.includes(String(value?.[key]))?String(value[key]):journeyDefaults[key];
   return {
     route:choice('route',['0','1','2']),access:choice('access',['lift','stairs']),
-    speed:choice('speed',['1','5','20']),camera:choice('camera',['follow','first','wide']),
+    speed:choice('speed',['1','5','20']),camera:value?.camera==='wide'||value?.camera==='far'?'follow':choice('camera',['follow','first']),
     time:choice('time',['morning','dusk']),sound:value?.sound===true
   };
 }

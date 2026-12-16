@@ -2,7 +2,7 @@
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 // One finger or the mouse drags the camera round the owner: yaw is free, the lens elevation stays within 10..80 degrees. The user's
 // offset is kept (relative to the owner's heading, since it is applied to the automatic camera) until orbit reset.
-export const ORBIT_MIN_ELEVATION=10*Math.PI/180,ORBIT_MAX_ELEVATION=80*Math.PI/180;
+export const ORBIT_MIN_ELEVATION=10*Math.PI/180,ORBIT_MAX_ELEVATION=85*Math.PI/180;
 export function createJourneyGestures(onPinch=null){
   const pointers=new Map();
   let yaw=0,pitch=0,zoom=1,release=-Infinity,dragged=false,pinch=false;

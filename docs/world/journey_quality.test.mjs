@@ -48,8 +48,8 @@ test('a stall in the middle of a healthy walk breaks the slow streak',()=>{
   assert.equal(drops,0);
 });
 test('preferences validate stored values and route links use numbers 1 to 3',()=>{
-  assert.deepEqual(validateJourneyPreferences({route:2,access:'stairs',speed:'20',camera:'wide',time:'dusk',sound:true}),
-    {route:'2',access:'stairs',speed:'20',camera:'wide',time:'dusk',sound:true});
+  assert.deepEqual(validateJourneyPreferences({route:2,access:'stairs',speed:'20',camera:'follow',time:'dusk',sound:true}),
+    {route:'2',access:'stairs',speed:'20',camera:'follow',time:'dusk',sound:true});
   assert.equal(validateJourneyPreferences({route:'99',speed:'bad'}).route,'0');
   assert.equal(routeFromQuery(new URLSearchParams('journey=1&route=3')),'2');
   assert.equal(routeFromQuery(new URLSearchParams('route=3')),null);

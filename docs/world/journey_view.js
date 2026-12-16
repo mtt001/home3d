@@ -296,7 +296,6 @@ export function journeyCamera(position,heading,mode,type,trailPosition,signalPos
   const [x,y,z]=position,dx=Math.cos(heading),dz=Math.sin(heading);
   const target=[x,y+75,z];
   if(mode==='first')return {camera:[x+dx*8,y+160,z+dz*8],target:[x+dx*100,y+160,z+dz*100]};
-  if(mode==='wide')return {camera:[x-dx*3000,y+4000,z-dz*3000],target};
   if(type==='outdoor-route'&&signalPosition){
     const [sx,sy,sz]=signalPosition;
     return {camera:[x-dx*650-dz*160,y+300,z-dz*650+dx*160],

@@ -57,7 +57,7 @@ export const HUD_HTML=
  '<div class="journey-row">'+
  '<div class="journey-group" role="group" aria-label="播放"><button type="button" data-play>暫停</button>'+
  '<select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select></div>'+
- '<div class="journey-group" role="group" aria-label="鏡頭距離"><select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option><option value="wide">遠景</option></select>'+
+ '<div class="journey-group" role="group" aria-label="鏡頭距離"><select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option></select>'+
  '<button type="button" data-zoom="in" aria-label="拉近">＋</button><button type="button" data-zoom="out" aria-label="拉遠">－</button><button type="button" data-orbit-reset aria-label="重設視角" title="重設視角">⟲</button></div>'+
  '<div class="journey-group" role="group" aria-label="時間"><label><small>時間：</small><select aria-label="時間"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label></div>'+
  '<div class="journey-group journey-end" role="group" aria-label="結束"><button type="button" data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button><button type="button" data-stop>結束</button></div>'+
