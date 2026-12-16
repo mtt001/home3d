@@ -6,10 +6,10 @@
 // All textures are procedural canvases (no photo textures). Fittings the drawings do not show are estimates (推估).
 export const FINISH=Object.freeze({
   colors:Object.freeze({
-    wall:0xe6d6cb,dark:0x5d4739,crown:0x15171a,ceiling:0xf4f3ef,floorTile:0xeee6dc,
+    wall:0xeee4e2,dark:0x5d4739,crown:0x15171a,ceiling:0xf4f3ef,floorTile:0xe4eaee,
     door:0x5b1f22,pinstripe:0xc9a24a,handle:0xcfd2d3,closer:0x3b3d40,plate:0x2f8f4e,couplet:0xc5271f,
     switchPlate:0xe3d8b4,speaker:0xe8dcab,hydrant:0xb3231c,hydrantLed:0xff3b2e,
-    charcoal:0x2f3236,gridBack:0x1f2529,champagne:0xf1d8c8,panelSteel:0xb9bdbf,led:0xff2a1f,
+    charcoal:0x2f3236,gridBack:0x1f2529,champagne:0xf0dbd0,panelSteel:0xb9bdbf,led:0xff2a1f,
     numeral:0x1f4fb0,stairTile:0xf2efe9,stairGrout:0x8d8a86,stairBand:0x7b5a4b,floorGrey:0xcdccc6,
     mahogany:0x5a2417,mahoganyDark:0x4a1f14,extinguisher:0xc2231c,aluminium:0xc3c8ca,
     domeLamp:0xf8f6f0,panelBox:0x8e9396,downlight:0xfff1d6,detector:0xf6f6f2
@@ -151,7 +151,7 @@ export function createFinishMaterials(T,brushed=null){
     wallTerrazzo:lam(C.wall,terrazzoWallTexture(T)),
     darkTerrazzo:lam(C.dark,terrazzoDarkTexture(T),{emissive:0x14100d}),
     ceilingTile:(()=>{const m=new T.MeshBasicMaterial({color:C.ceiling}),t=ceilingPanelTexture(T);if(t)m.map=t;return m;})(), // unlit: neutral white under any scene light (a lit ceiling picks up the cyan ground colour)
-    floorTile:lam(C.floorTile,floorDiagonalTexture(T),{emissive:0x24211d}),
+    floorTile:lam(C.floorTile,floorDiagonalTexture(T),{emissive:0x1f1f1f}),
     decals:new T.MeshLambertMaterial({color:0xffffff,emissive:0x302c28,transparent:true,alphaTest:.4,...(decalMap?{map:decalMap}:{})}),
     panelSteel
   };
@@ -309,10 +309,10 @@ export const FINISH_GENERATORS=Object.freeze({
   },
   // Stair entrance: dark fixed grid screen (glazed lattice, 4 x 6 panes) beside the opening, lobby side.
   stairScreen(ctx,y){
-    const x0=1052,x1=1148,y0=y+25,y1=y+205,z=L.northZ;
-    ctx.solid.boxAt(x0,x1,y0,y1,z,z+.8,C.gridBack);
-    for(let i=0;i<=4;i++){const x=x0+i*(x1-x0)/4;ctx.solid.boxAt(x-1.5,x+1.5,y0,y1,z,z+2.5,C.charcoal);}
-    for(let j=0;j<=6;j++){const yy=y0+j*(y1-y0)/6;ctx.solid.boxAt(x0,x1,yy-1.5,yy+1.5,z,z+2.5,C.charcoal);}
+    // Glazed lattice (photo 04): 2 columns x 5 rows of clear panes in a charcoal frame, see-through to the stairwell.
+    const x0=1052,x1=1148,y0=y+25,y1=y+205,z=L.northZ,cols=2,rows=5,t=2.4;
+    for(let i=0;i<=cols;i++){const x=x0+i*(x1-x0)/cols;ctx.solid.boxAt(x-t,x+t,y0,y1,z,z+3,C.charcoal);}
+    for(let j=0;j<=rows;j++){const yy=y0+j*(y1-y0)/rows;ctx.solid.boxAt(x0-t,x1+t,yy-t,yy+t,z,z+3,C.charcoal);}
   },
   // Aluminium sliding-window frames on the stairwell's east wall (1F strip window, 2F/3F half-landing windows).
   landingWindows(ctx,f,y){
