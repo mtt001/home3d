@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const modulePath=process.env.HOME3D_THREE_MODULE;
+test('dog expression, merged blink ranges, and fetch socket', {skip:!modulePath}, async()=>{
+  const THREE=await import(pathToFileURL(modulePath));
+  const {makeDogRig}=await import('./dog_rig.js');
+  for(const name of ['瑪吉','莎拉']) {
+    const {root,update}=makeDogRig(THREE,{name});
+    assert.equal(root.userData.fetchSocket.name,'fetchSocket');
+    assert.equal(root.userData.fetchSocket.parent.name,'head');
+    const merged=root.getObjectByName('head-merged-cranium');
+    assert.ok(merged);
+    for(const side of [-1,1]) for(const part of [`glossy-eye-${side}`,`eye-glint-${side}`,`eye-glint-small-${side}`])
+      assert.ok(merged.userData.mergedRanges[part]);
+    for(let i=0;i<500;i++) update(.02,{state:'stand',playMood:i<100?'watch':undefined});
+    assert.ok(Number.isFinite(root.userData.fetchSocket.getWorldPosition(new THREE.Vector3()).x));
+  }
+});

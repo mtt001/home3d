@@ -461,6 +461,16 @@ export function makeDogRig(THREE, item = {}) {
     const state=asked==='stand'&&standTime>sitAfter?'sit':asked;
     const speed=Number.isFinite(pose.speed)?Math.max(0,pose.speed):0;
     elapsed+=dt;
+    const mood=['watch','fetch','carry','pet'].includes(pose.playMood)?pose.playMood:'';
+    if(dt>0) {
+      if(elapsed>=nextBlink){blink=1;nextBlink=elapsed+3.1+((Math.sin(elapsed*7+seed*9)+1)*.5)*3.8;}
+      blink=Math.max(0,blink-dt*8);
+      const squint=1-.88*Math.sin(blink*Math.PI/2);
+      for(const range of blinkRanges) for(let i=range.a;i<range.b;i++) {
+        range.pos.array[i*3+1]=range.rest[(i-range.a)*3+1]*squint;
+      }
+      for(const r of blinkRanges) r.pos.needsUpdate=true;
+    }
     if(Number.isFinite(pose.x)) root.position.x=pose.x;
     if(Number.isFinite(pose.y)) root.position.z=pose.y;
     if(Number.isFinite(pose.heading)) root.rotation.y=-pose.heading;
@@ -533,7 +543,9 @@ export function makeDogRig(THREE, item = {}) {
     setBodyPose(poseBlend.bodyY+Math.sin(elapsed*1.65)*h*.004+trotBounce,bodyZ);
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
     const bob=Math.sin(gait*2+.7)*h*.011*moveBlend;
-    head.rotation.z=poseBlend.headZ+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.05*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
+    const moodTilt=mood?Math.sin(elapsed*(mood==='watch'?1.2:2.0)+seed*8)*.035:0;
+    head.rotation.x=mood?Math.sin(elapsed*2.7+seed*5)*.018:0;
+    head.rotation.z=poseBlend.headZ+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.05*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
     const target=pose.viewTarget;
     let desired=0;
