@@ -101,6 +101,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
 
   window.addEventListener('pageshow',e=>{if(e.persisted){cancelJourney();cancelButton.hidden=true;}});
   const stops = createStopQueue({plan:(from, to) => findMapPath(nav, from, to, M)});
+  let driveX=0,driveY=0,travelled=0,routeSpeed=0;
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], guidePath = [], autoSeat = null, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkPhase = 0, footAudio = null, footOn = false;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -413,6 +414,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       camera.updateProjectionMatrix();
       input.setActive(true);
       gyro.setActive(true);
+      driveX=driveY=travelled=routeSpeed=0;
       active = true;
       miniMap.setActive(true);
       events.setActive(true);
@@ -476,13 +478,20 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const startX = point.x, startY = point.y;
     const length = Math.hypot(forward, right);
     let walking = false;
-    if (length > 0) {
-      guide.cancel(); cancelMapNavigation();
-      autoSeat = null; route = []; if (marker) marker.visible = false;
+    const stepTime=Math.min(.1,Math.max(0,dt));
+    if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
+    if(!route.length||length)routeSpeed=0;
+    if (length > 0 || Math.hypot(driveX,driveY)>.01) {
+      if(length>0){
+        guide.cancel(); cancelMapNavigation();
+        autoSeat = null; route = []; if (marker) marker.visible = false;
+      }
       const f = forward / Math.max(1, length), r = right / Math.max(1, length);
       const distance = 150 * Math.min(0.1, Math.max(0, dt));
-      const dx = (Math.sin(yaw) * f + Math.cos(yaw) * r) * distance;
-      const dy = (-Math.cos(yaw) * f + Math.sin(yaw) * r) * distance;
+      const ease=1-Math.exp(-stepTime*(length?12:22));
+      driveX+=(Math.sin(yaw)*f+Math.cos(yaw)*r-driveX)*ease;
+      driveY+=(-Math.cos(yaw)*f+Math.sin(yaw)*r-driveY)*ease;
+      const dx=driveX*distance,dy=driveY*distance;
       const moved = nav.move(point, dx, dy);
       if (moved && nav.free(moved.x, moved.y) && Math.hypot(moved.x - point.x, moved.y - point.y) > 0.001) { point = moved; route = []; }
     }
@@ -493,7 +502,10 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       yaw += yawDelta * (1 - Math.exp(-Math.max(0, dt) * 8));
     }
     if (!length && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
-      let remaining = (autoNavigate?.guide ? 70 : 150) * Math.min(.1, Math.max(0, dt));
+      const last=route[0];
+      const braking=route.length===1?Math.max(5,Math.sqrt(1800*Math.hypot(last.x-point.x,last.y-point.y))):150;
+      routeSpeed=Math.min(routeSpeed+950*stepTime,autoNavigate?.guide?70:150,braking);
+      let remaining=routeSpeed*stepTime;
       if(autoNavigate?.guide&&guidePath.length>1){
         const dogId=guide.guidedDogId,dog=getDogBrain?.()?.poses?.find(p=>p.id===dogId),total=routeLength(guidePath);
         if(dog){const humanAt=routeProgress(point,guidePath),dogAt=routeProgress(dog,guidePath),limit=dogAt>=total-40?total:Math.max(0,dogAt-38);remaining=Math.min(remaining,Math.max(0,limit-humanAt));}
@@ -531,6 +543,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     updateWorldEntry(dt);
     walkDoors?.update(point, dt);
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
+    travelled+=Math.hypot(point.x-startX,point.y-startY);
     aim();
     const bob = walking && !reducedMotion.matches ? Math.sin((walkPhase += dt * 10)) * 1.5 : 0;
     const cameraY = events.height() + mode2EyeOffset + bob;
@@ -561,7 +574,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatarState = avatar.update({play:!walking&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
+      avatarState = avatar.update({walkDistance:travelled,play:!walking&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:point.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:point.y-cy,yaw,walking,crouched:events.isCrouched(),seated:events.isSeated(),seatOffset:events.seatOffset(),dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       if(key!==poseKey){

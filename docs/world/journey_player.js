@@ -1,3 +1,4 @@
+import * as steps from './journey_stairs.js';
 import {fetchJson} from './fetch_retry.js';
 import {dogAttention,nearbyDogWalker} from './journey_behavior.js';
 import {installJourneyTouch} from './journey_touch.js';
@@ -541,6 +542,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       ownerYaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*smoothRamp(clipW*1.6);
     }
     avatar.update({x:px,z:pz,yaw:ownerYaw,play,
+      stairAt:s.type==='stairs'?(sx,sz)=>{
+        const top=steps.shoeSurface?.(sx+cx,sz+cy,y);
+        return top==null?null:top-y;
+      }:null,
       walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     avatar.root.position.y=y;

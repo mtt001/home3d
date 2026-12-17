@@ -468,6 +468,11 @@ export function makeDogRig(THREE, item = {}) {
   // Diagonal pairs move together (trot). The hind foot of each pair lands a touch
   // after its partner, so a stride has four distinct footfalls. On stairs the
   // legs switch to a bounding hop: forelegs together, then hind legs together.
+  const WALK=[0,Math.PI,Math.PI*1.5,Math.PI*.5];
+  const contacts=root.userData.pawContacts=[false,false,false,false];
+  const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
+  const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
+  let trot=0,turn=0,previousYaw=null,wasFlying=false,impact=0;
   const TROT=[0,Math.PI,Math.PI+.32,.32], BOUND=[0,.28,Math.PI*.92,Math.PI*.92+.28];
   // One gait cycle (2 pi of phase) covers STRIDE_CM of travel: the journey's gait feed and the
   // speed fallback below both advance the phase by distance. A trotting leg spends half the
@@ -524,6 +529,15 @@ export function makeDogRig(THREE, item = {}) {
       lastPoseGait=pose.phase;
     } else { lastPoseGait=null; gaitAcc+=dt*(speed>0?speed*.18:1.45)*rate; }
     const gait=gaitAcc;
+    trot+=(smoothstep(50,56,speed)-trot)*(1-Math.exp(-dt*9));
+    root.userData.gait=moving?(trot>.5?'trot':'walk'):'idle';
+    const turnRate=previousYaw===null||dt<=0?0:wrapAngle(root.rotation.y-previousYaw)/dt;
+    previousYaw=root.rotation.y;
+    turn+=(clamp(turnRate,-3,3)-turn)*(1-Math.exp(-dt*7));
+    if(wasFlying&&!flying)impact=.26;
+    wasFlying=flying;
+    const cushion=Math.sin(Math.PI*impact/.26);
+    impact=Math.max(0,impact-dt);
     moveBlend+=((moving?1:0)-moveBlend)*(dt>0?1-Math.exp(-dt*8):0);
     if(pose.standImmediate) moveBlend=stairsBlend=0;
     // At fast playback the journey draws a longer stride (pose.stride, cm per cycle) so the cadence stays readable.
@@ -539,6 +553,7 @@ export function makeDogRig(THREE, item = {}) {
       front:state==='stretch'?posed.front*stretchAmount:posed.front,
       rear:state==='stretch'?posed.rear*stretchAmount:posed.rear,
     };
+    if(impact>0){targets.bodyY-=cushion*h*.065;targets.headY-=cushion*h*.045;}
     if(crouch){targets.bodyY=-h*.106;targets.headY=h*.57;targets.headZ=.15;}
     if(flying){targets.bodyZ=pose.sofa==='jump'?.18:-.15;targets.headZ=targets.bodyZ;}
     for(const key of Object.keys(poseBlend)) poseBlend[key]+=(targets[key]-poseBlend[key])*blend;
@@ -547,7 +562,10 @@ export function makeDogRig(THREE, item = {}) {
     const offsets=floorOffsets[floorState]||floorOffsets.stand;
     legs.forEach((leg,i)=>{
       // Phase pi/2 is the forward-most paw (touch-down), as with the old sine swing.
-      const offset=TROT[i]+(BOUND[i]-TROT[i])*stairsBlend, c=legCycle(gait+offset-Math.PI/2,cycleOut);
+      const flat=TROT[i]+wrapAngle(WALK[i]-TROT[i])*(1-trot);
+      const offset=flat+wrapAngle(BOUND[i]-flat)*stairsBlend, c=legCycle(gait+offset-Math.PI/2,cycleOut);
+      leg.planted=moving&&c.lift===0&&moveBlend>.75&&!flying&&!crouch;
+      leg.hip.position.copy(baseHip[i]);
       const still=leg.front?poseBlend.front:poseBlend.rear;
       const theta=Math.asin(clamp(c.x*Math.min(reach,legLen[i]*.62)/legLen[i],-.9,.9));
       leg.hip.rotation.z=still+(theta-still)*moveBlend;
@@ -631,10 +649,28 @@ export function makeDogRig(THREE, item = {}) {
       moving?.06+Math.sin(gait)*.1+.08*excite:Math.sin(elapsed*2.0)*.24;
     tail.rotation.z+=curl*(1.46-tail.rotation.z);
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
-    tail.rotation.y=wag*(1-curl)-side*1.34*curl;
+    tail.rotation.y=wag*(1-curl)-side*1.34*curl-turn*.12;
+    body.rotation.y=-turn*.034*moveBlend;
+    head.rotation.y+=turn*.109*moveBlend;
+    // Keep the pad at touchdown in plan coordinates. Solve the small residual
+    // in the moving body frame. Release on swing, a teleport or a tight turn.
+    root.updateMatrix();body.updateMatrix();
+    toPlan.multiplyMatrices(root.matrix,body.matrix);toBody.copy(toPlan).invert();
+    for(let i=0;i<4;i++){
+      const {hip,front,planted}=legs[i];
+      if(!planted){contacts[i]=false;continue;}
+      hip.updateMatrix();
+      paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
+      const lock=locks[i];
+      if(!contacts[i]||lock.distanceToSquared(paw)>36)lock.copy(paw);
+      contacts[i]=true;
+      lock.y=root.position.y+.42;
+      targetPaw.copy(lock).applyMatrix4(toBody);
+      hip.position.add(targetPaw.sub(paw.applyMatrix4(toBody)).clampLength(0,3.5));
+    }
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
-      flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch,(yaw-lastLook)/dt,moving?clamp(speed/56,0,1.3)*moveBlend:0);
+      flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch,(yaw-lastLook)/dt+turn,moving?clamp(speed/56,0,1.3)*moveBlend:0);
       lastBob=bob+trotBounce; lastLook=yaw;
     }
   };

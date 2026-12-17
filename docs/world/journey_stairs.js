@@ -1,4 +1,4 @@
-import {coreFlights,coreLanding} from '../building_core.js';
+import {coreFlights,coreLanding,flightTreadTop} from '../building_core.js';
 // Stair helpers for the walking journey (pure functions of plan-cm positions).
 
 // How far behind the owner (path cm) the follow camera stands on the stairs. Far enough that the
@@ -30,6 +30,18 @@ export function lobbyReturnPoint(journey,s){
 // owner walks, see stairRoute); the span covers first nosing .. landing edge. Returns null when (x,z)
 // is not over a flight, or the flight is not within `reach` of the path height `y` (another floor).
 const FLIGHTS=[0,1,2].flatMap(f=>coreFlights(f).map(a=>({...a,floor:f})));
+// A shoe lands on a discrete horizontal tread, not on the camera ramp.
+export function shoeSurface(x,z,y){
+  let height=null,gap=54;
+  for(const flight of FLIGHTS){
+    const across=flight.axis==='z'?x:z,along=flight.axis==='z'?z:x;
+    const run=flight.dir*(along-flight.s0);
+    if(across<flight.c0||across>flight.c1||run<0||run>=(flight.risers-1)*flight.tread)continue;
+    const top=flightTreadTop?.(flight,along);
+    if(Math.abs(top-y)<gap){gap=Math.abs(top-y);height=top;}
+  }
+  return height;
+}
 export function treadFootY(x,z,y,reach=60){
   let best=null,gap=reach;
   for(const a of FLIGHTS){

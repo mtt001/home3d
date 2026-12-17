@@ -230,7 +230,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const breath = Math.sin(clock * TAU / 4.3), shift = Math.sin(clock * TAU / 9.5);
     rotate(parts.abdomen, Y, 0.045 * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
-    rotate(parts.abdomen, Z, -0.022 * sway * gain + 0.016 * shift * idle);
+    rotate(parts.abdomen, Z, -0.037 * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -0.012 * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, (0.03 + 0.09 * stairs) * walk + 0.012 * breath * idle);
     rotate(parts.torso, X, 0.016 * breath * idle - 0.008 * shift * idle);
@@ -264,12 +264,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       inverseModel.copy(model.matrixWorld).invert();
       const swingGain = clampNumber(speed, 0.55, 1.35);
       // A loose leash lets the held hands swing too, just less and a little ahead of the hip.
-      const amplitude = (0.5 * (1 - hold) + 0.2 * hold) * swingGain;
+      const amplitude = (0.54 * (1 - hold) + 0.23 * hold) * swingGain;
       const rest = 0.04 + 0.09 * hold;
       for (const left of [true, false]) {
         const swing = left ? -legL : legL;
         const upper = left ? parts.armL : parts.armR, fore = left ? parts.foreL : parts.foreR, palm = left ? parts.palmL : parts.palmR;
-        const target = rest + amplitude * swing;
+        const target = rest + amplitude * (swing + .08*Math.sin(phase*TAU*2));
         aimPitch(upper, fore, target, walk);
         const flex = (0.22 + 0.3 * Math.max(0, swing) * (1 - hold)) * (1 - hold) + (0.36 + 0.12 * Math.max(0, swing)) * hold;
         aimPitch(fore, palm, target + flex, walk);
@@ -309,6 +309,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   let footVertices = { left: [], right: [] };
   let leashRig = null;
   let gait = null;
+  let facing=null,seatHeight=0,releaseAnkles=()=>{};
   const gaitState = { cycle: 0, lastWalk: null, speed: 1, walkW: 0, stairsW: 0, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
 
   const resetFootTracking = () => {
@@ -414,7 +415,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     const next = actions[name];
     if (!next || next === activeAction) return;
     next.reset().play();
-    if (activeAction) next.crossFadeFrom(activeAction, 0.25, true);
+    if (activeAction) next.crossFadeFrom(activeAction, (next===actions.sit||activeAction===actions.sit)?0.46:0.25, true);
     activeAction = next;
   };
 
@@ -477,7 +478,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes: leashesInput, holdLeash, play, greet = false, time = 0 } = {}) {
+  function update({ x, z, yaw, stairAt, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes: leashesInput, holdLeash, play, greet = false, time = 0 } = {}) {
     const leashes = Boolean(leashesInput);
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
     // Callers that draw their own world leashes never pass `leashes`; those hands hold a leash too.
@@ -485,9 +486,20 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     const rootYBefore = root.position.y;
     if (Number.isFinite(x)) root.position.x = x;
     if (Number.isFinite(z)) root.position.z = z;
-    const seatY = Number.isFinite(seatOffset) ? seatOffset : 0;
-    root.position.y = seated ? seatY : 0;
-    if (Number.isFinite(yaw)) root.rotation.y = -yaw;
+    releaseAnkles();
+    const smoothDt=Math.min(.1,Math.max(0,dt||0));
+    const height=seated&&Number.isFinite(seatOffset)?seatOffset:0;
+    seatHeight+=(height-seatHeight)*(facing===null?1:1-Math.exp(-smoothDt*9));
+    const seatY=seatHeight;
+    root.position.y=seatY;
+    let lookAhead=0;
+    if(Number.isFinite(yaw)){
+      if(facing===null||!root.visible||!visible||play)facing=-yaw;
+      const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
+      facing+=delta*(1-Math.exp(-smoothDt*9));
+      lookAhead=clampNumber(delta,-.62,.62);
+      root.rotation.y=facing;
+    }
     if (typeof visible === 'boolean') root.visible = visible && loaded;
     if (!loaded || !root.visible) { resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
@@ -577,6 +589,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
       const c = gaitState.clock;
       targetYaw += 0.42 * Math.sin(c * 0.37) * Math.max(0, Math.sin(c * 0.13 + 1.1)) * (1 - gaitState.walkW);
     }
+    targetYaw+=lookAhead;
     const gazeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
     const gazeAlpha = 1 - Math.exp(-gazeDt * 7);
     gazeYaw += (targetYaw - gazeYaw) * gazeAlpha;
@@ -609,6 +622,24 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
         // shells, whose soles sit below the ankle, make ground contact.
         normalized.position.y += seatY + 4.72 - lowestFoot;
       }
+    }
+    if(stairAt&&walkingNow&&normalized){
+      // Apply in the ankle parent frame (the source GLB uses metres).
+      // Restore before the next mixer pass so a correction cannot accumulate.
+      root.updateMatrixWorld(true);
+      const restores=[];
+      for(const side of ['left','right']){
+        const foot=footBone(side);if(!foot)continue;
+        const p=foot.getWorldPosition(new THREE.Vector3());
+        const top=stairAt?.(p.x,p.z);if(top==null)continue;
+        const lift=Math.max(0,p.y-4.72);
+        const desired=top+4.72+Math.max(0,lift-2);
+        restores.push([foot,foot.position.clone()]);
+        p.y=desired;
+        foot.position.copy(foot.parent.worldToLocal(p));
+      }
+      releaseAnkles=()=>{for(const [bone,pos] of restores)bone.position.copy(pos);releaseAnkles=()=>{};};
+      root.updateMatrixWorld(true);
     }
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // Contact comes from the real Man_Walk foot joints after mixer and
