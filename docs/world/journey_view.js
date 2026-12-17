@@ -80,9 +80,6 @@ function buildSolids(){
     // Guard house at the north end of the gate (parapet roof) and its curved awning over the courtyard side.
     solid('guard house',GH.x0-6,GH.x1+6,GRADE,GRADE+GH.roof[1]+GH.parapet.back+5,GH.z0-6,GH.z1+6),
     solid('guard awning',GH.awning.x0,GH.awning.x1,GRADE+GH.awning.profile.at(-1)[1]-4,GRADE+GH.awning.profile[0][1]+2,GH.z1,GH.z1+GH.awning.profile.at(-1)[0]+2),
-    // 管理室 wall and roof slab beside the guard path.
-    solid('guard wall',0,220,GRADE,-805,-950,-760),
-    solid('guard roof',-8,228,-805,-791,-958,-752),
     // Gate posts (the leaves swing out of the way when the party approaches).
     solid('gate post N',-103,-85,GRADE,GRADE+210,-1329,-1311),
     solid('gate post S',-103,-85,GRADE,GRADE+210,-919,-901),
@@ -114,7 +111,7 @@ export const CAR_SOLIDS=[0,CORE.floorHeights[0]].flatMap(f=>[
   solid('car back wall',1310,1317,f,f+246,288,396),solid('car side wall N',1177,1317,f,f+240,288,294),
   solid('car side wall S',1177,1317,f,f+240,390,396),solid('car ceiling',1177,1317,f,f+246,288,396)].map((c,i)=>
     i===3?{...c,lo:[c.lo[0],f+240,c.lo[2]]}:c));
-// Pergola posts, the gate wall and the white gate's open leaves are solid for the camera too; the lift door leaves are solid while
+// The white gate's open leaves are solid for the camera too; the lift door leaves are solid while
 // their door is shut (the player and the audit call setLiftDoors() with the lift state every frame).
 const CAMERA_DOOR_PAD=20;
 const FIXED=groundColliders().filter(c=>/pergola/.test(c.name));
@@ -159,7 +156,7 @@ export function firstHit(a,b,margin=0,list=ALL_SOLIDS){
 }
 export const segmentBlocked=(a,b,margin=0,list)=>firstHit(a,b,margin,list)<1;
 
-// Follow camera in the courtyard / 管理室 stages: stays behind the owner at a normal follow
+// Follow camera in the courtyard / 警衛室 stages: stays behind the owner at a normal follow
 // height. Candidate spots are tried in order; each is pulled in along its own ray (keeping the
 // height-to-distance ratio, so it never ends up overhead) and rejected when it would have to get
 // closer than MIN_DISTANCE.

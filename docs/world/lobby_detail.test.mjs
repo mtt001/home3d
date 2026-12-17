@@ -50,7 +50,7 @@ function blockers(items,pts,radius=WALK_CLEAR){
 test('courtyard route constants match the journey waypoints',()=>{
   const pts=createJourney({route:{p:[[0,0],[10,0]],total:10},toScene:(x,y,z)=>[x,y,z],toWorld:p=>p,ground:()=>0})
     .segments.filter(s=>s.type==='courtyard'||s.type==='management').flatMap(s=>s.points.map(p=>[p[0],p[2]]));
-  // The stretch between the gate and the guard-room spot (450,-850) is replaced by GATE_APPROACH (through the gate opening, clear of the gate wall and open leaf).
+  // The stretch between the gate and the courtyard bend (450,-850) is replaced by GATE_APPROACH (through the gate opening, clear of the gate wall and open leaf).
   const bend=COURT.route.findIndex(p=>p[0]===450&&p[1]===-850);
   for(const r of COURT.route.slice(0,bend>=0?bend+1:undefined))assert.ok(pts.some(p=>Math.hypot(p[0]-r[0],p[1]-r[1])<1),'route point '+r);
   for(const r of GATE_APPROACH)assert.ok(pts.some(p=>Math.hypot(p[0]-r[0],p[1]-r[1])<1),'gate approach '+r);
@@ -72,11 +72,11 @@ test('named waypoints stay clear of the new fittings',()=>{
   const names=['lift1F','stair1F','courtyard','frontGate'];
   const lobby=lobbyLayout().boxes.map(b=>({...asItem(b),finish:b.finish}));
   const all=[...lobby,...courtyardLayout().items,...gateLayout().items];
-  // The guardroom stop sits just outside the service shelf; only require it is not inside anything.
+  // The greeting stop and approach must be clear of all furniture.
   for(const n of [...names,'guardroom']){
-    const w=(n==='guardroom'?[235,grade,-855]:{
+    const w=(n==='guardroom'?[235,grade,-1140]:{
       lift1F:[1080,floor,342],stair1F:[1000,floor,212],courtyard:[450,grade,-850],frontGate:[-94,grade,-1115]}[n]);
-    const bad=blockers(all,[w],n==='guardroom'?1:WALK_CLEAR);
+    const bad=blockers(all,[w],WALK_CLEAR);
     assert.deepEqual(bad,[],n);
   }
 });
@@ -86,7 +86,7 @@ test('data tables: positive dimensions and no address or street-number text',()=
   for(const it of [...courtyardLayout().items,...gateLayout().items])assert.ok(it.s.every(v=>v>0)&&it.c.every(Number.isFinite));
   const text=JSON.stringify([LOBBY.labels,GATE,COURT]);
   assert.ok(!/\d+\s*[號巷弄路街]/.test(text));
-  assert.deepEqual(Object.values(LOBBY.labels),['公佈欄','管理室']);
+  assert.deepEqual(Object.values(LOBBY.labels),['公佈欄']);
 });
 
 test('lift frame is stone, leaves the opening and indicator free, and sits on 1F only',()=>{
@@ -147,11 +147,14 @@ t3('1F detail adds fewer than 40 draw calls and disposes cleanly',()=>{
   const ctx={THREE:T,transform};
   const court=courtyardLayer(),gate=gateLayer();
   const cg=court.build(ctx),gg=gate.build(ctx);
-  const calls=cg.children.length+gg.children.length+4/*lobby finishes*/+2/*plates*/+1/*lift frame*/;
+  const calls=cg.children.length+gg.children.length+4/*lobby finishes*/+1/*notice*/+1/*lift frame*/;
   assert.ok(calls<40,'draw calls '+calls);
   assert.ok(cg.children.every(m=>(m.isInstancedMesh&&m.instanceColor)||/^courtyard (plaza|panels|beds)$/.test(m.name)));
   court.dispose(cg);gate.dispose(gg);
   const lobby=lobbyLayer(),lg=lobby.build(ctx);
-  assert.ok(lg.children.length>=20);
+  for(const key of new Set(lobbyLayout().boxes.map(b=>b.finish))){
+    assert.ok(lg.getObjectByName('lobby '+key),key+' missing from rendered lobby');
+  }
+  assert.ok(!lg.children.some(o=>o.name==='lobby glass'));
   lobby.dispose(lg);
 });

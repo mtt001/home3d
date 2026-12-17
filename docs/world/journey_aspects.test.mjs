@@ -245,7 +245,7 @@ test('lift lobby on a phone: the dog search is cheap and keeps the lens clear of
 // courtyard 7, the way back through the lobby 15, the gate 4); the glide now takes most of those. What is left is the cut at a
 // stage change (> 650 cm: lift door, gate lane camera) and a few lobby corners.
 test('iPad landscape trip: the camera does not pop inside the 1F lobby and the courtyard',()=>{
-  for(const [access,limits] of [['lift',{total:32,'走到大門':12,'庭院':3,'回程':8,'管理室前':2}],['stairs',{total:23,'庭院':7,'管理室前':2}]]){
+  for(const [access,limits] of [['lift',{total:32,'走到大門':12,'庭院':3,'回程':8,'警衛室前':2}],['stairs',{total:23,'庭院':7,'警衛室前':2}]]){
     const trace=[];aspectRun(access,1376/1032,{trace});
     const by={};let prev=null,total=0;
     for(const f of trace){

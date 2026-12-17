@@ -81,14 +81,10 @@ t3('home glazing glows warm only at dusk (material only)',()=>{
   resetDusk();
 });
 
-t3('管理室 glass warms at dusk but stays clear enough to read the interior',()=>{
+t3('the former glass booth stays absent at dusk',()=>{
   resetDusk();
-  const g=lobbyLayer({}).build({THREE:T,transform:{altitude:0,gradeCm:0,planToWorld:(x,z)=>[x/100,z/100],anchor:[0,0]}});
-  const glass=[];g.traverse(o=>{if(o.isInstancedMesh&&o.material.transparent)glass.push(o);});
-  const m=glass[0].material;
-  glass[0].onBeforeRender();assert.equal(m.emissiveIntensity,0);assert.equal(m.opacity,.22);
-  DUSK.value=1;glass[0].onBeforeRender();
-  assert.ok(m.emissiveIntensity>0&&m.emissiveIntensity<=.5,'warm but low emissive');
-  assert.ok(m.opacity>.22&&m.opacity<=.32,'slightly denser, still see-through');
-  resetDusk();glass[0].onBeforeRender();assert.equal(m.emissiveIntensity,0);assert.equal(m.opacity,.22);
+  const layer=lobbyLayer(),g=layer.build({THREE:T,transform:{altitude:0,gradeCm:0,planToWorld:(x,z)=>[x/100,z/100],anchor:[0,0]}});
+  DUSK.value=1;
+  g.traverse(o=>{if(o.isInstancedMesh)assert.ok(!o.material.transparent);});
+  layer.dispose(g);resetDusk();
 });

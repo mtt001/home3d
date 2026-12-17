@@ -1,7 +1,7 @@
 import {CORE,CORE_WAYPOINTS} from '../building_core.js';
 import {COURT} from './layers/courtyard.js';
-// Walking line from the gate opening to the guard room spot (450,-850), clear of the gate wall, the gate leaves and the booth.
-export const GATE_APPROACH=Object.freeze([[-6,-1070],[28,-1090],[80,-1058],[135,-1015],[300,-1020]]);
+// Approach through the gate opening, then turn toward the guardhouse front window.
+export const GATE_APPROACH=Object.freeze([[-6,-1070],[28,-1090],[80,-1058],[155,-1040],[220,-1060]]);
 // Named core points and the covered-walkway route share the same plan coordinates.
 export function groundCoreRoute(access,points=CORE_WAYPOINTS,core=CORE,walkway=COURT.route){
   const {entrance:e,lobby:l}=core,y=core.floorHeights[0],grade=e.grade;
@@ -16,12 +16,11 @@ export function groundCoreRoute(access,points=CORE_WAYPOINTS,core=CORE,walkway=C
   ]:[[(e.doorX0+e.doorX1)/2,y,e.north+80]];
   // The first walkway point is the foot of the entrance steps.
   const outside=walkway.slice(0,-1).map(([x,z])=>[x,grade,z]);
-  // The covered walkway swings out to (190,-1280) and back, which runs through the brick gate wall (x 115..127, z -1319..-1117)
-  // and beside the swung-open white gate leaf (z about -1200). Walking in, the owner goes through the gate opening instead.
+  // Clear the open white leaves before turning north for a greeting at the window.
   const court=[...outside].reverse();
   if(walkway===COURT.route){
-    const bend=court.findIndex(p=>p[0]===450&&p[2]===-850);
-    if(bend>0)court.splice(0,bend,...GATE_APPROACH.map(([x,z])=>[x,grade,z]));
+    const bend=court.findIndex(p=>p[0]===points.courtyard[0]&&p[2]===points.courtyard[2]);
+    if(bend>0)court.splice(0,bend,...GATE_APPROACH.map(([x,z])=>[x,grade,z]),[...points.guardroom],[300,grade,-1020]);
     // The lobby door swings outward and lies along z -340..-480 at x 1030: leave the steps' foot straight out before turning west.
     court.splice(court.length-1,0,[1062,grade,-530]);
   }

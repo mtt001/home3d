@@ -241,8 +241,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
     if(party)party.visible=false;
     leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:CORE.floorHeights[parkedFloor],floor:parkedFloor,open:0,moving:false});core?.userData.setDusk?.(0);
-    core?.userData.setGateOpen(1);
-    core?.userData.setGateVisible(true);officeGate(0);
+    officeGate(0);
     core?.userData.setShaftVisible(true);shaftVisible=true;
     if(previous){
       if(worldEnabled()!==previous.worldEnabled)world.setEnabled(previous.worldEnabled);
@@ -342,7 +341,6 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     dispatchEvent(new Event('resize'));
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
-    core?.userData.setGateVisible(false);
     controls.enabled=false;active=true;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
     if(!journeyHelpSeen()){markJourneyHelpSeen();help.open();}
@@ -367,7 +365,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   mode.onchange=()=>remember({camera:mode.value});
   timeOfDay.onchange=()=>{remember({time:timeOfDay.value});shadows.stop();lighting?.setTime(timeOfDay.value);};
   // The owner turns through a landing corner over a few frames instead of snapping 90 degrees.
-  // Planters, posts, the gate wall and leaves, shut lift doors and the 1F rooms: the dogs slide along them.
+  // Planters, posts, the gate leaves, shut lift doors and the 1F rooms: the dogs slide along them.
   const dogBlockers=s=>{const g=CORE_WAYPOINTS.frontGate;
     return activeColliders(journeyLiftState(journey.segments,s,departureFloor),officeGateAmount(Math.hypot(s.position[0]-g[0],s.position[2]-g[2])),lobbyOpen);};
   // The 1F lobby door: opens early and stays open while the party or the lens is near (never half-swung across the lens).

@@ -1,3 +1,4 @@
+import {buildOffice} from './office.js';
 import * as T from 'three';
 import {CORE,resolveCore,buildBuildingCore} from './building_core.js';
 import {createCoreNav,createLift,visibleCoreWalls} from './world_core_nav.js';
@@ -89,34 +90,11 @@ async function start(){
     sign((i+1)+'F  樓梯 ←',1322,y+180,480,-Math.PI/2,90,30); // faces -x (into the lobby) so the text reads normally; the stair is to the left
   }
   sign('4C',961,150,650,Math.PI/2,38,24);
-  const office=meshBox(220,260,190,wall);office.position.set(110,b.grade+130,-855);
-  // Masonry courses, barred windows and a shallow pitched roof face the lane.
-  const brick=0x986458, sill=0xc5a28a, glass=0x36545a, grille=0x554b43, roof=0x78615a;
-  for(const y of [22,42,230,250]){
-    box(-3,223,b.grade+y,b.grade+y+4,-958,-752,brick);
-    box(-5,225,b.grade+y,b.grade+y+4,-958,-950,brick);
-  }
-  function officeWindowWest(x,z0,z1){
-    box(x-3,x,b.grade+78,b.grade+195,z0,z1,glass);
-    for(const z of [z0,z1])box(x-7,x+1,b.grade+72,b.grade+201,z-4,z+4,sill);
-    for(const y of [75,198])box(x-8,x+1,b.grade+y,b.grade+y+6,z0-5,z1+5,sill);
-    for(let z=z0+12;z<z1;z+=14)box(x-9,x-5,b.grade+80,b.grade+196,z,z+3,grille);
-    box(x-10,x-6,b.grade+130,b.grade+133,z0,z1,grille);
-  }
-  officeWindowWest(-1,-930,-780);
-  box(28,192,b.grade+80,b.grade+195,-955,-951,glass);
-  for(const x of [28,192])box(x-4,x+4,b.grade+74,b.grade+202,-960,-950,sill);
-  for(const y of [75,198])box(24,196,b.grade+y,b.grade+y+6,-961,-950,sill);
-  for(let x=40;x<190;x+=14)box(x,x+3,b.grade+80,b.grade+196,-962,-958,grille);
-  box(25,195,b.grade+130,b.grade+133,-963,-958,grille);
-  for(const side of [-1,1]){
-    const panel=meshBox(119,8,218,roof);
-    panel.position.set(110+side*57,b.grade+273,-855);
-    panel.rotation.z=-side*Math.atan2(25,114);
-  }
-  box(-12,232,b.grade+256,b.grade+264,-965,-745,sill);
-  box(-12,0,b.grade+205,b.grade+240,-912,-798,brick);
-  sign('管理室',-13,b.grade+222,-855,-Math.PI/2,110,30);
+  // Same granite guardhouse and white hinged leaves as the main scene.
+  const yard=buildOffice(T,new T.Group());
+  yard.position.y=b.grade;
+  scene.add(yard);
+  const brick=0x986458,sill=0xc5a28a,grille=0x554b43;
   // Low planter and fence stay outside the marked walking path.
   box(15,205,b.grade,b.grade+30,-742,-710,brick);
   for(let x=20;x<=200;x+=30){
@@ -286,7 +264,7 @@ async function start(){
     lobbyPivot.rotation.y=Math.PI/2*lobbyOpen;
     coreMesh.userData.setLiftState(state);updateDisplay(state);
     gateOpen+=((gateTarget?1:0)-gateOpen)*(1-Math.exp(-dt*6));
-    coreMesh.userData.setGateOpen(gateOpen);
+    yard.userData.setOfficeGateOpen(gateOpen);
     const dogPrevious=followers.dogs.map(d=>({...d.point}));
     if(!state.moving)followers.update(p,dt,state,yaw);
     dogs.forEach((dog,i)=>{

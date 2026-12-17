@@ -39,7 +39,7 @@ test('named waypoints use the shared elevations',()=>{
 test('waypoints and main dimensions are unchanged by the detail layer (except the 1F stair, P1-30 p07)',()=>{
   assert.deepEqual(CORE_WAYPOINTS,{
     lift4F:[1080,0,342],stair4F:[1000,0,212],lift1F:[1080,-1020,342],stair1F:[1248,-1020,-305],
-    courtyard:[450,-1065,-850],guardroom:[235,-1065,-855],frontGate:[-94,-1065,-1115]});
+    courtyard:[450,-1065,-850],guardroom:[235,-1065,-1140],frontGate:[-94,-1065,-1115]});
   assert.deepEqual(JSON.parse(JSON.stringify(CORE)),{
     centerX:1142,width:394,west:945,east:1339,north:-50,floorHeights:[-1020,-600,-300,0],
     stair1F:{x0:1157,x1:1339,zStart:-305,landingZ0:-35,landingZ1:85,counts:[16,8],tread:18,westEnd:1031},

@@ -76,7 +76,10 @@ export function buildCorePlan(config){
   flat(rect(-850,-94,-1600,1400),b.grade,'street');
   wall(-104,-84,-2244,-1320,b.grade,b.grade+12,'curb');
   wall(-104,-84,-910,1593,b.grade,b.grade+12,'curb');
-  wall(0,220,-950,-760,b.grade,b.grade+260,'management');
+  wall(10,300,-1610,-1360,b.grade,b.grade+352,'guardhouse');
+  for(const x of [22,296])wall(x-3,x+3,-1240,-1234,b.grade,b.grade+208,'awning');
+  wall(-30,30,-1600,-1212,b.grade,b.grade+205,'north fence');
+  wall(-30,30,-918,1400,b.grade,b.grade+205,'south fence');
   wall(15,205,-742,-703,b.grade,b.grade+76,'planting');
   return {surfaces,walls};
 }
@@ -85,7 +88,7 @@ export function createCoreNav(config) {
   function free(x,z,y,lift) {
     if (![x,z,y].every(Number.isFinite)) return false;
     const r=13;
-    if(lift?.gateOpen===false && Math.abs(x+94)<r+8 && z>-1320-r && z<-910+r && Math.abs(y-c.lobby.grade)<40)return false;
+    if(lift?.gateOpen===false && x>-19-r && x<6+r && z>-1212-r && z<-918+r && Math.abs(y-c.lobby.grade)<40)return false;
     for(const w of plan.walls) {
       if(y+155<=w.y0 || y+(w.kind==='curb'?2:15)>=w.y1) continue;
       if(x>w.x0-r && x<w.x1+r && z>w.z0-r && z<w.z1+r) return false;
@@ -166,6 +169,8 @@ export function createLift(c) {
 export function visibleCoreWalls(walls,{stairwell=false,stairZ=217}={}){
   const out=[];
   for(const w of walls){
+    // The office kit already draws these solids. Keep the navigation bounds invisible.
+    if(['guardhouse','awning','north fence','south fence'].includes(w.kind))continue;
     if(stairwell&&w.kind==='wall'&&w.y0>=CORE.floorHeights[1]-1&&w.x0>=945&&w.x1<=1339&&w.z0<stairZ){
       if(w.z1<=stairZ)continue;
       out.push({...w,z0:stairZ});

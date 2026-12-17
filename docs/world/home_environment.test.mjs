@@ -56,7 +56,7 @@ test('lobby furnishings follow core levels and leave the journey path clear',()=
       assert.ok(b.lo[0]>=1099||b.lo[0]===1152||b.lo[0]<=966/* mailbox bank on the west wall */);
   }
   assert.ok(boxes.some(b=>b.finish==='mail'&&b.lo[1]>floor));
-  assert.ok(boxes.some(b=>b.finish==='glass'&&b.lo[1]===CORE.entrance.grade+90));
+  assert.ok(!boxes.some(b=>b.lo[0]<225&&b.hi[0]>0&&b.lo[2]<-760&&b.hi[2]>-950));
   const layer=lobbyLayer(),[tile]=layer.region({transform});
   assert.ok(tile.bounds.every(Number.isFinite));
 });

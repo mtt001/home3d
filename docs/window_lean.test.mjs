@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {WINDOW_SPECS,windowGeometry,createSashState,createWindowLean,leanBodyPoints,leanViolations,buildSlidingWindow} from './window_lean.js';
+import {windowMoves,WINDOW_SPECS,windowGeometry,createSashState,createWindowLean,leanBodyPoints,leanViolations,buildSlidingWindow} from './window_lean.js';
 import {createPlayPose} from './owner_play.js';
 import {createAvatarGait} from './avatar_rig.js';
 
@@ -12,6 +12,9 @@ const spec=WINDOW_SPECS['客廳臨街窗'];
 const g=windowGeometry(opening,spec);
 
 test('living window spec matches the photo: frosted left, clear right sliding ~70 cm, gap on the clear side',()=>{
+  const chair=model.furniture.find(f=>f.id==='客廳-1');
+  assert.equal(chair.category,'armchair');
+  assert.deepEqual(spec.moveAside.map(({id,dx,dy})=>({id,dx,dy})),[{id:'客廳-1',dx:0,dy:20}]);
   assert.ok(opening,'opening in model.json');
   const [left,right]=spec.sashes;
   assert.equal(left.glass,'frost');assert.equal(right.glass,'clear');
@@ -175,4 +178,13 @@ test('sliding window builder: plain meshes for the height slider, the clear sash
   built.sashes.find(s=>!s.spec.slide).parts.forEach((m,i)=>assert.ok(m.position.equals(fixed[i])));
   assert.ok(built.pull.position.x<pull.x);
   built.setSash(0);sash.parts.forEach((m,i)=>assert.ok(m.position.equals(before[i])));
+});
+
+test('window clearance is recomputed after a lock, drag, or deletion',()=>{
+  const chair=model.furniture.find(f=>f.id==='客廳-1');
+  const moves=(items,locked=false)=>windowMoves(items,spec,g,id=>locked&&id===chair.id);
+  assert.equal(moves([chair]).get(chair.id).angle,0);
+  assert.equal(moves([chair],true).size,0);
+  assert.equal(moves([{...chair,x:chair.x-170}]).size,0);
+  assert.equal(moves([]).size,0);
 });

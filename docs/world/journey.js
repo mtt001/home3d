@@ -1,6 +1,7 @@
 // Journey positions use plan centimetres indoors and world metres outdoors.
 // The adapter converts both to the home scene before actors are positioned.
 import {CORE,CORE_WAYPOINTS as W,stairRoute} from '../building_core.js';
+import {GUARDHOUSE} from './layers/guardhouse.js';
 import {groundCoreRoute} from './journey_core_route.js';
 import {createDeckLift} from './journey_deck.js';
 import {routeSlice,shortestRouteEnd,nearestRoutePoint} from './journey_return.js';
@@ -52,9 +53,15 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   }
   const court=groundCoreRoute(access).reverse();
   const entryIndex=court.findIndex(p=>p[2]===CORE.entrance.north&&p[0]===(CORE.entrance.doorX0+CORE.entrance.doorX1)/2);
+  function visitGuard(points){
+    const i=points.findIndex(p=>p[0]===W.guardroom[0]&&p[2]===W.guardroom[2]);
+    path('management',points.slice(0,i+1));
+    path('management',[points[i],points[i]],1.7,'警衛室前');
+    path('management',points.slice(i));
+  }
   const guardIndex=court.findIndex(p=>p[0]===W.courtyard[0]&&p[2]===W.courtyard[2]);
   path('indoor-walk',court.slice(0,entryIndex+1));
-  path('courtyard',court.slice(entryIndex,guardIndex+1));path('management',court.slice(guardIndex));
+  path('courtyard',court.slice(entryIndex,guardIndex+1));visitGuard(court.slice(guardIndex));
   path('gate',[gate,gate],2);path('indoor-walk',[gate,exit],undefined,'出大門');
   const outdoor=route.path3d
     ?route.path3d.map(([x,y,z])=>toScene(x,y,z))
@@ -74,7 +81,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     0,...route.path3d.map(([x,y,z])=>y-ground(x,z)),0
   ];
   path('gate',[exit,gate],2);
-  path('management',court.slice(guardIndex).reverse());path('courtyard',court.slice(entryIndex,guardIndex+1).reverse());
+  visitGuard(court.slice(guardIndex).reverse());path('courtyard',court.slice(entryIndex,guardIndex+1).reverse());
   // The way home mirrors the chosen way out: the same lift segments, or the stairs.
   const returnInside=groundCoreRoute(access).slice(0).reverse();
   const returnEntry=returnInside.findIndex(p=>p[2]===CORE.entrance.north&&p[0]===(CORE.entrance.doorX0+CORE.entrance.doorX1)/2);
@@ -108,7 +115,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   path('indoor-walk',[foyer,P(900,0,510),P(790,0,480),P(740,0,350)],4,'回家');
   const outdoorIndex=segments.findIndex(s=>s.type==='outdoor-route');
   const names={'leash-attach':'玄關扣牽繩','leash-release':'玄關解牽繩','entry-open':'開家門','entry-close':'關家門','door':'走到大門','lift-call':'按電梯按鈕','lift-open':'搭電梯','lift-close':'搭電梯','lift':'搭電梯','stairs':'走樓梯',
-    courtyard:'庭院',management:'管理室前',gate:'出大門','outdoor-route':'戶外路線'};
+    courtyard:'庭院',management:'警衛室前',gate:'出大門','outdoor-route':'戶外路線'};
   segments.forEach((s,i)=>{
     s.label=s.fixedLabel??names[s.type]??(i===0?'客廳出發':i>outdoorIndex?'回程':'走到大門');
     if(i>=segments.length-5&&s.type==='indoor-walk'&&!s.fixedLabel)s.label='進屋';
@@ -182,6 +189,10 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
       }
     }
     if(reverseHome)direction=direction.map(v=>-v);
+    if(s.type==='management' && !s.length){
+      const [left,right]=GUARDHOUSE.front.glass;
+      direction=[(left+right)/2-position[0],0,GUARDHOUSE.z1-position[2]];
+    }
     const moving=s.length>0&&s.type!=='lift'&&!sniff&&!crossing?.waiting&&time<total&&!finished;
     const walkDistance=s.walkStart+(s.type==='lift'?0:d);
     const result={type:s.type,label:crossing?.waiting?'路口等燈':s.label,t,pathT:s.length?d/s.length:0,

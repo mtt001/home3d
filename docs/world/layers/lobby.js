@@ -10,8 +10,7 @@ export const LOBBY = Object.freeze({
   ceiling: {above: 406, xs: [1000,1075], zs: [260,340,440], size: [50,30], thick: 2},
   mailbox: {canopy: [948,967,200,204,392,485], slot: .5},
   notice: {x: 1146, z0: 435, z1: 498, y0: 120, y1: 205, frame: 3, cork: [125,200]},
-  window: {x: 214, mullions: [-913,-880], y0: 85, y1: 245, shelf: [220,226,88,92,-945,-850]},
-  labels: Object.freeze({notice: '公佈欄', office: '管理室'})
+  labels: Object.freeze({notice: '公佈欄'})
 });
 
 // Plan centimetres, shared with the building core. Boxes are instanced by finish.
@@ -52,28 +51,14 @@ export function lobbyLayout(){
     box('metal',1120,1146,floor+251,floor+255,z,z+28);
     box('lamp',1122,1144,floor+249,floor+251,z+2,z+26);
   }
-  // The core's solid guardroom block is replaced by a glazed, furnished room.
-  box('grout',0,220,grade+.05,grade+.4,-950,-760);
-  for(let x=0;x<220;x+=44)for(let z=-950;z< -760;z+=38)
-    box('tile',x+.35,x+43.65,grade+.4,grade+.8,z+.35,Math.min(z+38,-760)-.35);
-  box('wall',0,10,grade,grade+260,-950,-760);
-  box('wall',0,220,grade,grade+90,-950,-942);
-  box('glass',10,212,grade+90,grade+245,-950,-946);
-  box('wall',0,220,grade,grade+260,-768,-760);
-  for(const z of [-950,-846,-800,-766])box('metal',212,220,grade,grade+255,z,z+5);
-  box('wall',212,220,grade,grade+85,-945,-847);
-  box('glass',214,218,grade+85,grade+245,-945,-847);
-  box('glass',214,218,grade+8,grade+235,-841,-768);
-  box('metal',212,220,grade+245,grade+260,-950,-760);
-  box('metal',211,220,grade+105,grade+110,-811,-805);
-  box('wood',160,209,grade+1,grade+94,-932,-852);
-  box('stone',155,211,grade+94,grade+99,-935,-850);
-  box('screen',176,180,grade+99,grade+125,-872,-852); // monitor off to his side (z -872..-852) so he stays visible from the path
-  box('fabric',70,110,grade+40,grade+48,-916,-874);
-  box('fabric',66,74,grade+45,grade+81,-916,-874);
-  box('metal',84,94,grade+1,grade+40,-901,-889);
-  box('lamp',45,125,grade+250,grade+254,-925,-895);
-  plant(35,grade+1,-785);
+  // North guardhouse, looking south. Furniture positions estimated (推估).
+  plant(263,grade+12,-1510);
+  box('wood',44,184,grade+95,grade+99,-1410,-1378);
+  for(const x of [48,176])box('metal',x,x+4,grade+12,grade+95,-1410,-1378);
+  box('screen',46,66,grade+99,grade+125,-1390,-1385);
+  box('fabric',112,156,grade+52,grade+60,-1484,-1440);
+  box('fabric',112,156,grade+60,grade+102,-1488,-1482);
+  box('metal',129,139,grade+12,grade+52,-1468,-1458);
   // --- Detail plug-in (HOME3D-LOBBY-1F) ---
   const L=LOBBY,b=L.border,r=b.ring;
   // Inlaid border along the west, south and east edges, plus a square medallion.
@@ -105,11 +90,6 @@ export function lobbyLayout(){
     box('paper',n.x-2.2,n.x-1.5,floor+y,floor+y+h,nz+dz*nk-w*nk/2,nz+dz*nk+w*nk/2);
   for(const [dz,y] of [[-42,190],[-8,176],[22,189],[44,163],[-30,158],[10,142]])
     box('metal',n.x-2.7,n.x-2.2,floor+y,floor+y+2,nz+dz*nk-1,nz+dz*nk+1);
-  // Service counter shelf and window mullions of the 管理室 (glazing already above).
-  const w=L.window,s=w.shelf;
-  box('stone',s[0],s[1],grade+s[2],grade+s[3],s[4],s[5]);
-  for(const z of w.mullions)box('metal',w.x-1,w.x+5,grade+w.y0,grade+w.y1,z,z+4);
-  box('metal',w.x-1,w.x+5,grade+w.y0-3,grade+w.y0,-945,-847);
   // 管理室 counter window onto the 梯廳 (CORE.plan1F.office.window): shelf and mullion on the lobby side.
   const ow=CORE.plan1F.office,wz=ow.window;
   box('stone',945,963,floor+ow.sill,floor+ow.sill+4,wz[0],wz[1]);
@@ -117,11 +97,11 @@ export function lobbyLayout(){
   return {boxes,pots};
 }
 
-export function lobbyLayer({scene,cx,cy}={}){
+export function lobbyLayer(){
   return {
     id:'home-lobby',minDist:0,maxDist:35,
     region:({transform:t})=>{
-      const a=t.planToWorld(-10,-960),b=t.planToWorld(1160,740);
+      const a=t.planToWorld(-10,-1610),b=t.planToWorld(1160,740);
       return [{key:'lobby',bounds:[a[0],a[1],b[0],b[1]]}];
     },
     build(context){
@@ -132,9 +112,7 @@ export function lobbyLayer({scene,cx,cy}={}){
       const materials={};
       for(const [key,color] of Object.entries(finishes))
         materials[key]=new T.MeshLambertMaterial({color,...(key==='lamp'?{emissive:0xffad59,emissiveIntensity:1.2}:{}),
-          ...(key==='glass'?{transparent:true,opacity:.22,depthWrite:false}:{}),
           ...(['tile','tileLight','wood','stone','fabric'].includes(key)?{emissive:0x402611,emissiveIntensity:.15}:{})});
-      const floor=CORE.floorHeights[0],grade=CORE.entrance.grade;
       const {boxes,pots}=lobbyLayout(),cube=new T.BoxGeometry(1,1,1),dummy=new T.Object3D();
       for(const key of Object.keys(finishes)){
         const parts=boxes.filter(b=>b.finish===key);
@@ -144,20 +122,16 @@ export function lobbyLayer({scene,cx,cy}={}){
           dummy.position.set(...lo.map((v,k)=>(v+hi[k])/2));
           dummy.scale.set(...lo.map((v,k)=>hi[k]-v));dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
         });
+        mesh.name='lobby '+key;
         group.add(mesh);
-        // Evening: ceiling panels glow and the 管理室 window turns warm.
+        // Evening: ceiling panels glow at dusk.
         if(key==='lamp')duskEmissive(mesh,materials.lamp,1.2,3.4);
-        if(key==='glass'){
-          const g=materials.glass;g.emissive.setHex(0xffb35c);
-          duskEmissive(mesh,g,0,.45,e=>{g.opacity=.22+.08*e;}); // warm tint only: the lit interior (desk lamp, 管理員) must still read
-        }
       }
       // Soft warm floor pools (shared sky draws; no extra draw calls).
       const c0=LOBBY.ceiling,fl=CORE.floorHeights[0],ceilY=fl+c0.above-c0.thick;
       const lamps=[];
       for(const x of c0.xs)for(const z of c0.zs)lamps.push(planLamp(t,x+c0.size[0]/2,ceilY-1,z+c0.size[1]/2,fl+1,2.4));
       for(let z=392;z<CORE.plan1F.lobbyZ1-8;z+=78)lamps.push(planLamp(t,1133,fl+249,z+15,fl+1,1.6));
-      lamps.push(planLamp(t,85,grade+249,-910,grade+1,2.4));
       group.userData.unregisterLamps=registerLamps(context,lamps);
       group.userData.lamps=lamps;
       const plantGeos=[new T.CylinderGeometry(17,12,30,10),new T.CylinderGeometry(2,3,50,6),new T.IcosahedronGeometry(1,1)];
@@ -177,36 +151,20 @@ export function lobbyLayer({scene,cx,cy}={}){
         }
       });
       plantParts.forEach(m=>group.add(m));
-      // The existing core represents the guardroom as one solid instance.
-      // Hide only that instance while the furnished room is loaded.
-      const restored=[];
-      scene?.traverse(o=>{
-        if(!o.isInstancedMesh||o.name!=='1F 走道 wall')return;
-        const m=new T.Matrix4();
-        for(let i=0;i<o.count;i++){
-          o.getMatrixAt(i,m);const e=m.elements;
-          if(Math.abs(e[12]-(110-cx))>.01||Math.abs(e[13]+935)>.01||Math.abs(e[14]-(-855-cy))>.01)continue;
-          restored.push([o,i,m.clone()]);
-          o.setMatrixAt(i,m.clone().scale(new T.Vector3(0,0,0)));o.instanceMatrix.needsUpdate=true;
-        }
-      });
-      // Canvas name plates (no photo textures): 公佈欄 over the board, 管理室 under the guardroom roof.
       const plates=[];
       for(const [text,x,y,z,w,h,ry] of [
-        [LOBBY.labels.notice,LOBBY.notice.x-.6,floor+LOBBY.notice.y1+9,(LOBBY.notice.z0+LOBBY.notice.z1)/2,56,14,-Math.PI/2],
-        [LOBBY.labels.office,228.6,grade+247,-860,86,22,Math.PI/2]]){
+        [LOBBY.labels.notice,LOBBY.notice.x-.6,fl+LOBBY.notice.y1+9,(LOBBY.notice.z0+LOBBY.notice.z1)/2,56,14,-Math.PI/2]]){
         const map=labelTexture(T,text);
         if(!map)continue;
         const plate=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
         plate.position.set(x,y,z);plate.rotation.y=ry;plate.name='plate '+text;group.add(plate);plates.push(plate);
       }
       group.userData.plates=plates;
-      group.userData.restore=()=>restored.forEach(([o,i,m])=>{o.setMatrixAt(i,m);o.instanceMatrix.needsUpdate=true;});
       return group;
     },
     dispose(group){
       group.userData.unregisterLamps?.();
-      group.userData.restore?.();
+
       const gs=new Set(),ms=new Set();
       group.traverse(o=>{if(o.isMesh){gs.add(o.geometry);ms.add(o.material);o.material.map?.dispose?.();}});
       gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());

@@ -69,7 +69,10 @@ test('courtyard reaches the west street through the gate and avoids the ramp and
   assert.ok(curb.x < -104);
   const ramp=nav.move({x:1100,z:-1250,y:c.lobby.grade},0,-200,open);
   assert.ok(ramp.z>=-1305);
-  assert.equal(nav.free(110,c.lobby.grade===0?0:-855,c.lobby.grade,open),false);
+  assert.equal(nav.free(110,-855,c.lobby.grade,open),true);
+  assert.equal(nav.free(112,-1400,c.lobby.grade,open),false);
+  assert.equal(nav.free(0,-1070,c.lobby.grade,{...open,gateOpen:false}),false);
+  assert.equal(nav.free(-94,-1070,c.lobby.grade,{...open,gateOpen:false}),true);
 });
 test('street anchor matches the hike home and the gate is west of the curb',()=>{
   const hike=readFileSync(new URL('./hike.html',import.meta.url),'utf8');

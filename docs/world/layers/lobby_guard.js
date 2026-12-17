@@ -7,15 +7,15 @@ import {duskEmissive,registerLamps,planLamp} from './dusk.js';
 // The figure is low-poly and generic (navy uniform shirt, no likeness, no text). It exists only while
 // the camera is near the 1F core (layer region) and the viewer is on the ground floor.
 export const GUARD=Object.freeze({
-  hips:[92,52,-895],            // x, height above grade, z (chair seat x 70..110, z -916..-874; faces +x)
+  hips:[134,64,-1460],            // x, height above grade, z (chair at south-facing window, +z)
   neck:54,                      // neck pivot above the hips
-  window:[216,-896],            // service window centre in the lobby-side glazing (plan x, z)
-  lamp:[190,-872],              // desk lamp on the counter (counter top = grade+99)
+  window:[112,-1360],            // south-facing service window (plan x, z)
+  lamp:[78,-1390],              // desk lamp on the counter (counter top = grade+99)
   nodRadius:300,                // the owner within this plan distance of the window gets a nod
   releaseRadius:420,            // hysteresis: nod re-arms after the owner leaves this radius
   floorTop:400,                 // viewer above grade+this (upper floors, overview) hides the guard
   nodSeconds:1.7,
-  footprint:[[70,200],[-925,-860]] // x range, z range of everything the figure and its lamp occupy (inside 管理室)
+  footprint:[[40,185],[-1490,-1370]] // x range, z range of everything the figure and its lamp occupy (inside 管理室)
 });
 
 // Pure behaviour: idle breathing, glances (monitor <-> window) and the nod. No THREE needed.
@@ -35,7 +35,7 @@ export function createGuardBrain(){
     }
     let yawT=0,pitchT;
     const cycle=s.t%10;
-    if(cycle<7){pitchT=.3;yawT=-.35;}           // reading the monitor (off to the side, z -872..-852)
+    if(cycle<7){pitchT=.3;yawT=-.35;}           // reading the monitor (off to the side, west end)
     else if(cycle<8.4){pitchT=-.05;yawT=.18;}  // glances up at the window
     else pitchT=.12;
     if(s.nod>=0){
@@ -45,7 +45,7 @@ export function createGuardBrain(){
       else{
         // look up at the owner, nod twice, relax
         const lead=Math.min(1,u*5),tail=Math.min(1,(1-u)*5),k=Math.min(lead,tail);
-        yawT=k*Math.max(-.9,Math.min(.9,-Math.atan2(oz-g.hips[2],ox-g.hips[0])));
+        yawT=k*Math.max(-.9,Math.min(.9,Math.atan2(ox-g.hips[0],oz-g.hips[2])));
         pitchT=-.05+(u>.2&&u<.85?.22*Math.sin((u-.2)/.65*Math.PI*2):0);
       }
     }
@@ -71,7 +71,7 @@ function bodyGeometry(T){
   }
   b.box(0,53,0,8,7,8,skin);                         // neck
   // Desk lamp base and arm on the counter (offset from the hips; counter top = grade+99).
-  const L=GUARD.lamp,lx=L[0]-GUARD.hips[0],ly=99-GUARD.hips[1],lz=L[1]-GUARD.hips[2];
+  const L=GUARD.lamp,lx=L[1]-GUARD.hips[2],ly=99-GUARD.hips[1],lz=GUARD.hips[0]-L[0];
   b.round(lx,ly+1.5,lz,6,7,3,metal);
   b.box(lx,ly+16,lz,1.6,28,1.6,metal);
   b.box(lx-5,ly+30,lz,12,1.6,1.6,metal,0,0,.3);
@@ -91,7 +91,7 @@ export function lobbyGuardLayer({camera,cx=0,cy=0}={}){
   return {
     id:'home-lobby-guard',animated:true,minDist:0,maxDist:22,
     region:({transform:t})=>{
-      const a=t.planToWorld(0,-950),b=t.planToWorld(220,-760);
+      const a=t.planToWorld(10,-1610),b=t.planToWorld(300,-1360);
       return [{key:'guard',bounds:[a[0],a[1],b[0],b[1]]}];
     },
     build(context){
@@ -108,10 +108,11 @@ export function lobbyGuardLayer({camera,cx=0,cy=0}={}){
       const lampMat=new T.MeshLambertMaterial({color:0xefe2c4,emissive:0xffb35c,emissiveIntensity:0});
       const shadeGeo=new T.BoxGeometry(14,6,12);
       const shade=new T.Mesh(shadeGeo,lampMat);shade.name='guard desk lamp';
-      shade.position.set(g.lamp[0]-9,grade+99+31,g.lamp[1]);shade.rotation.z=-.35;
+      shade.position.set(g.lamp[0],grade+99+31,g.lamp[1]-9);shade.rotation.z=-.35;
       duskEmissive(shade,lampMat,0,2.4);
+      body.rotation.y=head.rotation.y=-Math.PI/2;
       group.add(body,head,shade);
-      const lamps=[planLamp(t,g.lamp[0]-9,grade+128,g.lamp[1],grade+99,1.3)];
+      const lamps=[planLamp(t,g.lamp[0],grade+128,g.lamp[1]-9,grade+99,1.3)];
       group.userData.unregisterLamps=registerLamps(context,lamps);
       group.userData.lamps=lamps;
       group.userData.parts={body,head,shade};
@@ -129,7 +130,7 @@ export function lobbyGuardLayer({camera,cx=0,cy=0}={}){
         const s=brain.step(dt,o);
         body.scale.y=1+.02*s.breath;
         head.position.y=headY+.5*s.breath;
-        head.rotation.set(0,s.yaw,-s.pitch);
+        head.rotation.set(0,s.yaw-Math.PI/2,-s.pitch);
       };
       return group;
     },

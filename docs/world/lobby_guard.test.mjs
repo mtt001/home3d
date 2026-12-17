@@ -15,9 +15,9 @@ const run=(brain,seconds,owner,dt=1/60)=>{let pitchMin=9,pitchMax=-9;for(let t=0
 
 test('guard constants sit inside the 管理室 footprint and clear of the journey',()=>{
   const [[x0,x1],[z0,z1]]=GUARD.footprint;
-  assert.ok(x0>=0&&x1<=220&&z0>=-950&&z1<=-760,'inside the office plan footprint');
+  assert.ok(x0>=10&&x1<=300&&z0>=-1610&&z1<=-1360,'inside the office plan footprint');
   assert.ok(GUARD.hips[0]>=x0&&GUARD.hips[0]<=x1&&GUARD.hips[2]>=z0&&GUARD.hips[2]<=z1);
-  assert.ok(GUARD.lamp[0]<=209&&GUARD.lamp[1]>=-932&&GUARD.lamp[1]<=-852,'lamp on the counter top');
+  assert.ok(GUARD.lamp[0]<=184&&GUARD.lamp[1]>=-1410&&GUARD.lamp[1]<=-1378,'lamp on the counter top');
   const j=createJourney({route:{p:[[0,0],[10,0]],total:10},access:'lift',toScene:(x,y,z)=>[x,y,z],toWorld:p=>p,ground:()=>0});
   const pts=[];
   for(const s of j.segments)for(let i=0;i<s.points.length-1;i++){
@@ -26,7 +26,7 @@ test('guard constants sit inside the 管理室 footprint and clear of the journe
   }
   const d=Math.min(...pts.map(p=>Math.hypot(Math.max(x0-p[0],0,p[0]-x1),Math.max(z0-p[1],0,p[1]-z1))));
   assert.ok(d>=30,'guard never within 30 cm of any walking path point, got '+d);
-  // The guard stands on the lobby layout's own chair (seat x 70..110, z -916..-874).
+  // The guard sits on the chair behind the south-facing window.
   assert.ok(lobbyLayout().boxes.some(b=>b.finish==='fabric'&&b.lo[0]<=GUARD.hips[0]&&b.hi[0]>=GUARD.hips[0]-12&&b.lo[2]<=GUARD.hips[2]&&b.hi[2]>=GUARD.hips[2]));
 });
 
@@ -111,8 +111,8 @@ test('line of sight from the path point nearest the window to the guard head is 
     const a=s.points[i],b=s.points[i+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/5));
     for(let k=0;k<=n;k++)pts.push([a[0]+(b[0]-a[0])*k/n,a[2]+(b[2]-a[2])*k/n]);
   }
-  const w=GUARD.window,sorted=pts.filter(p=>p[0]>220).sort((p,q)=>Math.hypot(p[0]-w[0],p[1]-w[1])-Math.hypot(q[0]-w[0],q[1]-w[1]));
-  const m=lobbyLayout().boxes.find(b=>b.finish==='screen'&&b.lo[0]>=170&&b.lo[0]<=190&&b.lo[2]<-840);
+  const w=GUARD.window,sorted=pts.filter(p=>p[1]>w[1]).sort((p,q)=>Math.hypot(p[0]-w[0],p[1]-w[1])-Math.hypot(q[0]-w[0],q[1]-w[1]));
+  const m=lobbyLayout().boxes.find(b=>b.finish==='screen'&&b.lo[2]<-1360);
   assert.ok(m,'monitor box found');
   const blocked=(near,eyeH)=>{
     const eye=[near[0],grade+eyeH,near[1]],head=[GUARD.hips[0],grade+GUARD.hips[1]+GUARD.neck+10,GUARD.hips[2]];

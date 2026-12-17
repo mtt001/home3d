@@ -40,7 +40,7 @@ test('journey starts and ends in the living room',()=>{
 });
 test('journey labels describe all stages in Chinese',()=>{
  const j=make('lift'),names=new Set(j.segments.map(s=>s.label));
- for(const name of ['客廳出發','走到大門','搭電梯','搭電梯上樓','回家','庭院','管理室前','出大門','戶外路線','回程'])
+ for(const name of ['客廳出發','走到大門','搭電梯','搭電梯上樓','回家','庭院','警衛室前','出大門','戶外路線','回程'])
    assert.ok(names.has(name),name);
  assert.ok(new Set(make('stairs').segments.map(s=>s.label)).has('走樓梯'));
 });
@@ -77,4 +77,22 @@ test('stairs-mode return still climbs the stairs',()=>{
  const j=make('stairs'),out=j.segments.findIndex(s=>s.type==='outdoor-route');
  assert.ok(j.segments.slice(out).some(s=>s.type==='stairs'));
  assert.ok(!j.segments.some(s=>s.type.startsWith('lift')));
+});
+
+test('both ground routes stop at the north guard window on departure and return',()=>{
+ for(const access of ['stairs','lift']){
+   const journey=make(access), ss=journey.segments;
+   const stops=ss.filter(s=>s.type==='management'&&s.length===0);
+   assert.equal(stops.length,2);
+   for(const stop of stops)assert.deepEqual(stop.points[0],[235,-1065,-1140]);
+   for(const stop of stops){
+     const state=journey.seek(stop.start+.8);
+     assert.equal(state.moving,false);
+     assert.ok(state.direction[2]<0 && state.direction[0]<0);
+   }
+   const i=ss.indexOf(stops[1]);
+   assert.ok(ss.slice(0,i).some(s=>s.type==='outdoor-route'));
+   assert.deepEqual(ss[i-1].points[0],[-94,-1065,-1115]);
+   assert.deepEqual(ss[i+1].points.at(-1),[450,-1065,-850]);
+ }
 });

@@ -20,8 +20,7 @@ export const WINDOW_SPECS = {
     ],
     blind: {from: -2, to: 188, dropRatio: .7},
     curtainId: '客廳-6', curtainKeep: .5,
-    // The scanned armchair (turned 42 deg) and the black side table seal the window off; the owner
-    // squares the armchair and pushes it 20 cm back on the way, and puts it back afterwards.
+    // Only the armchair blocks the approach. Square it and push it back only for the duration of the visit.
     moveAside: [{id: '客廳-1', angle: 0, dx: 0, dy: 20}],
     // Owner path: stand in front of the pull, step along with the sash, then lean in the gap.
     reachAt: {along: 165, inset: 44}, slideTo: {along: 140, inset: 44}, lean: {along: 150, inset: 32},
@@ -263,6 +262,24 @@ export function buildVenetianBlind(T, {width, drop, color}) {
 }
 
 // ---------- runtime ----------
+// Clearance around the owner's approach and sash positions in the chair's local frame.
+export function windowMoves(items, spec, geometry, locked) {
+  const moves = new Map();
+  for (const move of spec.moveAside || []) {
+    const f = items.find(item => item.id === move.id);
+    if (!f || f.category !== 'armchair' || locked(f.id)) continue;
+    const c = Math.cos(f.angle || 0), s = Math.sin(f.angle || 0);
+    for (const pose of [spec.approach, spec.reachAt, spec.slideTo, spec.lean]) {
+      const p = geometry.plan(pose.along, pose.inset);
+      const dx = p.x - f.x, dy = p.y - f.y;
+      const u = Math.max(0, Math.abs(dx*c + dy*s) - f.w/2);
+      const v = Math.max(0, Math.abs(dy*c - dx*s) - f.d/2);
+      if (Math.hypot(u,v) < 18) { moves.set(f.id, move); break; }
+    }
+  }
+  return moves;
+}
+
 const LABEL_OPEN = '🪟 開窗看外面', LABEL_CLOSE = '關窗';
 
 /**
@@ -270,7 +287,7 @@ const LABEL_OPEN = '🪟 開窗看外面', LABEL_CLOSE = '關窗';
  * the walking owner (display avatar), arm reach / lean on the rig, the sash, curtain, dogs and
  * the eye-view camera. Call tick(dt) after dog play's tick and render(dt) before controls.update.
  */
-export function installWindowLean({T, host, camera, controls, fpv, groups, cx, cy, M, getItems = () => [], built, spec, getBrain, toast, canvas, curtainApi = null}) {
+export function installWindowLean({T, host, camera, controls, fpv, groups, cx, cy, M, getItems = () => [], isFurnitureLocked = () => false, built, spec, getBrain, toast, canvas, curtainApi = null}) {
   const g = built.geometry, seq = createWindowLean(spec);
   const ui = document.createElement('div'); ui.className = 'window-lean';
   ui.innerHTML = `<style>
@@ -313,7 +330,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     if (k <= 0) { grp.position.copy(curtain.base); grp.scale.x = curtain.scale; curtain.group = null; }
   }
   // Furniture moved out of the way (runtime only: the layout data is untouched).
-  const asideById = new Map((spec.moveAside || []).map(m => [m.id, m]));
+  let asideById = new Map();
   function moved(f) {
     const m = asideById.get(f.id);
     return m ? {...f, angle: m.angle ?? f.angle, x: f.x + (m.dx || 0), y: f.y + (m.dy || 0)} : f;
@@ -325,7 +342,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     const k = ramp(chairK);
     if (k === chairShown) return;
     chairShown = k;
-    for (const m of spec.moveAside || []) {
+    for (const m of asideById.values()) {
       const grp = groups.get(m.id); if (!grp) continue;
       let a = aside.get(m.id);
       if (!a || a.group !== grp) { a = {group: grp, x: grp.position.x, z: grp.position.z, ry: grp.rotation.y}; aside.set(m.id, a); }
@@ -375,7 +392,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   }
 
   function start() {
-    if (seq.busy) return;
+    if (seq.busy || chairShown) return;
     const wasFPV = fpv.active;
     const from = wasFPV ? fpv.playOwner : null;
     if (wasFPV) fpv.setActive(false);
@@ -385,7 +402,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     const startPoint = from || fpv.displayPoint;
     const goal = planOf(spec.approach.along, spec.approach.inset), stand = planOf(spec.reachAt.along, spec.reachAt.inset);
     // Plan with the furniture the owner moves aside (see spec.moveAside).
-    const items = getItems() || [], movedNav = createNav(M, () => items.map(moved));
+    const items = getItems() || [];
+    asideById = windowMoves(items, spec, g, isFurnitureLocked);
+    const movedNav = createNav(M, () => items.map(moved));
     movedNav.refresh();
     const path = startPoint && findMapPath(movedNav, startPoint, goal, M);
     if (!path?.length || Math.hypot(path.at(-1).x - goal.x, path.at(-1).y - goal.y) > 45) {

@@ -29,7 +29,7 @@ export const CORE = Object.freeze({
 export const CORE_WAYPOINTS=Object.freeze({
   lift4F:[1080,0,342],stair4F:[1000,0,212],
   lift1F:[1080,-1020,342],stair1F:[1248,-1020,-305],
-  courtyard:[450,-1065,-850],guardroom:[235,-1065,-855],frontGate:[-94,-1065,-1115]
+  courtyard:[450,-1065,-850],guardroom:[235,-1065,-1140],frontGate:[-94,-1065,-1115]
 });
 // Solid pieces of the 1F rooms as {x0,x1,z0,z1,h0,h1,kind} (heights relative to the 1F floor). Doors are gaps with a lintel above.
 export function plan1FSolids(){
@@ -309,40 +309,16 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
     box('slab',1000,1200,-1080,-1065,-1115,-490);
     box('slab',-94,1100,-1080,-1065,-1210,-1020);
     box('slab',235,450,-1080,-1065,-950,-760);
-    box('wall',0,220,-1065,-805,-950,-760);
-    box('slab',-8,228,-805,-791,-958,-752);
   });
   const lobbyPivot=new T.Group();lobbyPivot.position.set(1030-cx,-1020,-340-cz);root.add(lobbyPivot);
   const lobbyLeaf=new T.Mesh(new T.BoxGeometry(140,230,4),materials.lobbyDoor||materials.door);
   lobbyLeaf.position.set(70,115,0);lobbyPivot.add(lobbyLeaf);
   root.userData.setLobbyOpen=amount=>{lobbyPivot.rotation.y=Math.PI/2*amount;};
   root.userData.setLobbyOpen(1);
-  const gate=new T.Group();gate.name='庭院大門';root.add(gate);
-  const gateMat=materials.rail;
-  const leaves=[];
-  for(const [z,sign] of [[-1320,1],[-910,-1]]){
-    const post=new T.Mesh(new T.BoxGeometry(18,210,18),gateMat);
-    post.position.set(-94-cx,-1065+105,z-cz);gate.add(post);
-    const pivot=new T.Group();pivot.position.set(-94-cx,-1065,z-cz);gate.add(pivot);
-    for(const y of [25,105,190]){
-      const bar=new T.Mesh(new T.BoxGeometry(5,5,195),gateMat);
-      bar.position.set(0,y,sign*97.5);pivot.add(bar);
-    }
-    const bars=new T.InstancedMesh(new T.BoxGeometry(4,165,4),gateMat,10);
-    for(let i=0;i<10;i++){
-      dummy.position.set(0,107,sign*(10+i*20));dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
-      dummy.updateMatrix();bars.setMatrixAt(i,dummy.matrix);
-    }
-    pivot.add(bars);leaves.push([pivot,sign]);
-  }
   root.userData.setPlanView=on=>{
     const walk=root.children.find(o=>o.name==='1F 走道');
     if(walk)walk.visible=!on;
-    gate.visible=!on;
   };
-  root.userData.setGateOpen=amount=>leaves.forEach(([pivot,sign])=>{pivot.rotation.y=-sign*Math.PI/2*amount;});
-  root.userData.setGateVisible=visible=>{gate.visible=visible;};
-  root.userData.setGateOpen(1);
   root.userData.car=carGroup;
   root.userData.detail=coreDetail;
   root.userData.stairEnclosure=stairEnclosure;

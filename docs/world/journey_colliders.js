@@ -25,8 +25,7 @@ export function groundColliders(){
   out.push(box('garden wall E',E.x,E.x+E.thick,GRADE,GRADE+E.high,E.z1,E.z0));
   for(const [x,z] of COURT.bollards)out.push(box('garden light',x-B.size/2,x+B.size/2,GRADE,GRADE+B.high+9,z-B.size/2,z+B.size/2));
   for(const z of GATE.posts)out.push(box('gate post',GATE.x-h,GATE.x+h,GRADE,GRADE+GATE.postHigh,z-h,z+h));
-  // The brick wall beside the gate opening, and the white gate's leaves swung open (measured in the scene: they lie along x -3..184).
-  out.push(box('gate wall',115,127,GRADE,GRADE+262,-1319,-1117));
+  // Only the white hinged leaves remain in the entrance; the old booth wall is gone.
   out.push(box('gate leaf open N',-3,184,GRADE,GRADE+170,-1216,-1186),box('gate leaf open S',-3,184,GRADE,GRADE+170,-934,-915));
   for(const r of plan1FSolids())out.push(box('1F '+r.kind,r.x0,r.x1,F1+r.h0,F1+r.h1,r.z0,r.z1));
   return out;
