@@ -253,15 +253,30 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     const palm = joint('palm');
     if (palm) {
       // Mitten: narrow wrist, broad flat palm, rounded finger block; thumb on the side.
-      const hand = add(palm, loft(22, 18, (t, a) => {
+      const mitten = (t, a) => {
         const [u, v] = squircle(a, 2.6), e = rounded(t, .1, .22);
         const width = (.075 + .045 * Math.sin(Math.PI * Math.min(1, t / .62))) * e;
         const thick = (.058 + .014 * Math.sin(Math.PI * t)) * e;
         return [width * u, -.04 + .45 * t, thick * v - .012 * t * t];
-      }), faceMaterial, `smooth-hand-${side}`);
+      };
+      // With a MiddleHand joint the finger block hangs from it, so a grip (owner_play.js)
+      // can curl the fingers round a ball; a knuckle roll covers the seam when it bends.
+      const middle = palm.children.find((b) => b.isBone && /^middlehand/i.test(b.name));
+      const split = middle ? Math.min(.8, Math.max(.3, (middle.position.y + .04) / .45)) : 1;
+      add(palm, loft(Math.round(22 * split), 18, (t, a) => mitten(t * split, a)), faceMaterial, `smooth-hand-${side}`);
       const thumb = add(palm, new THREE.SphereGeometry(1, 16, 12), faceMaterial, `thumb-${side}`);
       if (thumb) { const sign = side === 'l' ? 1 : -1;
         thumb.scale.set(.04,.115,.042); thumb.position.set(sign*.1,.14,.012); thumb.rotation.z = -sign*.42; }
+      if (middle) {
+        const fingers = add(palm, loft(Math.round(22 * (1 - split)) + 2, 18, (t, a) => mitten(split + t * (1 - split), a)), faceMaterial, `hand-fingers-${side}`);
+        const knuckle = add(palm, new THREE.SphereGeometry(1, 16, 10), faceMaterial, `hand-knuckle-${side}`);
+        const [, y] = mitten(split, 0);
+        knuckle.scale.set(.112, .04, .064); knuckle.position.set(0, y, -.012 * split * split);
+        palm.updateWorldMatrix(true, true);
+        middle.attach(fingers);
+        const thumbBone = [...palm.children, ...middle.children].find((b) => b.isBone && /^thumb1/i.test(b.name));
+        if (thumbBone) thumbBone.attach(thumb);
+      }
     }
   }
 
