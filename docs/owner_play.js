@@ -46,6 +46,9 @@ export function createPlayPose(T,root,parts){
   const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0}));
   let count=0;
   const at=(b,v)=>b.getWorldPosition(v);
+  // Neck and head for the window lean (optional: older rigs just bend the trunk).
+  let neck=null,head=null;
+  parts.torso?.traverse(n=>{if(!n.isBone)return;if(!neck&&/^neck/i.test(n.name))neck=n;if(!head&&/^head$/i.test(n.name))head=n;});
   function restore(){
     arms.restore();
     if(moved){body.position.copy(restBody);body.updateMatrixWorld(true);moved=false;}
@@ -101,6 +104,13 @@ export function createPlayPose(T,root,parts){
     out.normalize().multiplyScalar(Math.cos(tilt));out.y=-Math.sin(tilt);
     return out;
   }
+  // Lean out over a window sill: the trunk bends at the waist, feet stay planted (the legs
+  // are untouched), the head tips further down to look below the sill.
+  function leanOut(k){
+    const duck=Math.sqrt(k); // the head tips down first, then the trunk follows
+    pitch(parts.abdomen,-.5*k);pitch(parts.torso,-.42*k);
+    pitch(neck,-.16*duck);pitch(head,-.32*duck);
+  }
   function floor(goal){
     root.worldToLocal(goal);goal.y=Math.max(goal.y,2.5);root.localToWorld(goal);
   }
@@ -144,14 +154,26 @@ export function createPlayPose(T,root,parts){
     root.getWorldQuaternion(rootQ);
     right.set(1,0,0).applyQuaternion(rootQ);
     forward.set(0,0,-1).applyQuaternion(rootQ);
+    if(play.lean>0)leanOut(Math.min(1,play.lean));
     if(play.phase)dogPlay(play);
     for(const r of play.reaches||[]){
       if(count>=slots.length||!r?.target||!(r.weight>0))continue;
       ta.copy(r.target);floor(ta);
       const s=request(r.side==='L'?'L':'R',ta,r.weight);
-      // Leash clip: fingertips pinch the harness buckle, palm down, fingers towards the dog.
-      handFrame(s.hand,toward(tb.copy(r.target),r.target,.75),tc.set(0,-1,0));
-      s.contact=contacts.pinch;s.oriented=true;s.grip=.5*r.weight;
+      if(r.style==='grip'){
+        // Window pull: palm faces the handle, fingers up, closing round it.
+        handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
+        s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
+      }else if(r.style==='rest'){
+        // Palm flat on a ledge (window sill), fingers forward.
+        tb.copy(forward);tb.y=-.12;
+        handFrame(s.hand,tb,tc.set(0,-1,0));
+        s.contact=contacts.face;s.oriented=true;s.grip=.15;
+      }else{
+        // Leash clip: fingertips pinch the harness buckle, palm down, fingers towards the dog.
+        handFrame(s.hand,toward(tb.copy(r.target),r.target,.75),tc.set(0,-1,0));
+        s.contact=contacts.pinch;s.oriented=true;s.grip=.5*r.weight;
+      }
     }
     const bend=play.bend||0;
     if(bend>0&&count){

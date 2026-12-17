@@ -687,6 +687,7 @@ import {compareFurniture} from './layout_compare.js';
 import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
 import {installDogPlay} from './dog_play.js';
 import {makeWindowFurniture} from './living_window.js';
+import {WINDOW_SPECS,buildSlidingWindow,buildVenetianBlind,installWindowLean} from './window_lean.js';
 import {makeLivingTable} from './living_table.js';
 import {indoorFinish,batchParts,timber,ledgeDetails,fan,windowFan,windowShelf,quilt as drapeQuilt} from './living_finish.js';
 import {makeLivingAC} from './living_ac.js?v=ac2';
@@ -2088,7 +2089,7 @@ let homeNear = true, explicitGlass = false;
 const headers = [];   // {mesh, y0}: wall pieces above doors/windows, follow the wall-height slider
 const glasses = [];   // {mesh, sill, top}
 const highFixtures = []; // above-window fixtures move with the resized living-room window
-let livingStreetWindow = null;
+let livingStreetWindow = null, livingSlider = null;
 let xrYard = null;
 let windowTrees = null;
 const tvProgram = makeTVScenery(THREE);
@@ -2440,23 +2441,9 @@ for (const o of OPEN) {
     const clearGlass = streetWindow ? new THREE.MeshLambertMaterial({color:'#d7e7ec', transparent:true, opacity:0.12, depthWrite:false}) : glassMat;
     if (streetWindow) {
       const streetWindowStart = openRoot.children.length;
-      const bandH=(o.top-o.sill)*(o.upperBandRatio||1/3), railH=o.middleRail||10;
-      const upperBottom=o.top-bandH, lowerTop=upperBottom-railH, midY=(upperBottom+lowerTop)/2;
-      const half=g.L/2-3, frost=new THREE.MeshLambertMaterial({color:'#dbe3e5',transparent:true,opacity:0.86,depthWrite:false});
-      const pane=(width,low,high,x,mat,z=0)=>{const m=piece(width,1,1.5,mat,x,my+z,(low+high)/2,g.ang);m.scale.y=high-low;m.castShadow=false;glasses.push({mesh:m,sill:low,top:high});};
-      pane(half,o.sill,lowerTop,o.x0+half/2,frost,1.8);
-      pane(half,o.sill,lowerTop,o.x0+g.L-half/2,clearGlass,1.2);
-      for(let i=0;i<2;i++) pane(half,o.top-bandH,o.top,o.x0+half/2+i*g.L/2,clearGlass,1.2);
-      const sillFrame=piece(g.L,1,o.t+2,windowFrame,mx,my,o.sill+2,g.ang);sillFrame.scale.y=4;glasses.push({mesh:sillFrame,sill:o.sill,top:o.sill+4});
-      const mid=piece(g.L,1,o.t+3,windowFrame,mx,my,midY,g.ang);mid.scale.y=railH;mid.castShadow=true;glasses.push({mesh:mid,sill:lowerTop,top:upperBottom});
-      const top=piece(g.L,4,o.t+2,windowFrame,mx,my,o.top-2,g.ang);headers.push({mesh:top,y0:o.top-4,rail:true});
-      for(const x of [o.x0,mx,o.x1]){
-        const low=piece(4,1,o.t+2,windowFrame,x,my,(o.sill+lowerTop)/2,g.ang);low.scale.y=lowerTop-o.sill;glasses.push({mesh:low,sill:o.sill,top:lowerTop});
-        const high=piece(4,1,o.t+2,windowFrame,x,my,(upperBottom+o.top)/2,g.ang);high.scale.y=o.top-upperBottom;glasses.push({mesh:high,sill:upperBottom,top:o.top});
-      }
+      // Photo-matched sliding sashes (docs/window_lean.js WINDOW_SPECS): bronze frame, frosted + clear sash, transom.
+      livingSlider=buildSlidingWindow(THREE,{o,spec:WINDOW_SPECS[o.name],piece,ang:g.ang,clearMat:clearGlass});
       const members=openRoot.children.slice(streetWindowStart).map(mesh=>({mesh,bottom:mesh.position.y-mesh.geometry.parameters.height*mesh.scale.y/2,height:mesh.geometry.parameters.height*mesh.scale.y}));
-      const topFrame=headers.find(h=>h.mesh!==head&&members.some(m=>m.mesh===h.mesh));
-      if(topFrame) headers.splice(headers.indexOf(topFrame),1);
       livingStreetWindow={opening:o,members,wallHeader:headers.find(h=>h.mesh===head),sill:o.sill,baseTop:o.top,minHeight:42,hiddenBelow:174};
     } else {
       const gl=piece(g.L,1,2,clearGlass,mx,my,0,g.ang);gl.castShadow=false;glasses.push({mesh:gl,sill:o.sill,top:o.top});
@@ -2498,7 +2485,7 @@ function addLivingStreetView() {
   addHighFixture(livingBeam,centerX,o.top,windowZ);
   addHighFixture(makeLivingAC(THREE),centerX+73,o.top+3,windowZ+36);
   const add=(geo,mat,x,y,z,group=openRoot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;group.add(m);return m;};
-  const metal=new THREE.MeshLambertMaterial({color:'#666963'}), railTop=112;
+  const metal=new THREE.MeshLambertMaterial({color:'#e6e2d6'}), railTop=112; // white lattice guard (owner photo 02)
   // Close square-grid planter guard, with three green boxes clipped to its outer face.
   for (const y of [30,72,railTop]) add(new THREE.BoxGeometry(gWindowWidth(),4,5),metal,centerX,y,outsideZ);
   for (let x=o.x0-cx; x<=o.x1-cx+1; x+=33) add(new THREE.BoxGeometry(4,railTop,5),metal,x,railTop/2,outsideZ);
@@ -2510,7 +2497,14 @@ function addLivingStreetView() {
     const color=new THREE.MeshLambertMaterial({color:greens[i]});
     for(let j=0;j<5;j++) add(new THREE.DodecahedronGeometry(9,0),color,px-15+j*7,39+(j%2)*4,outsideZ-8);
   }
-  // The photographed blind is modeled open; the right-hand curtain stays editable furniture.
+  // Brown wooden venetian blind raised over the transom (owner photo 02); the curtain stays editable furniture.
+  {
+    const spec=WINDOW_SPECS[o.name], wg=livingSlider?.geometry;
+    if(spec?.blind&&wg){
+      const b=spec.blind, p=wg.plan((b.from+b.to)/2,wg.halfT+4);
+      addHighFixture(buildVenetianBlind(THREE,{width:b.to-b.from,drop:wg.bandH*b.dropRatio,color:spec.blindColor}),p.x-cx,o.top-1,p.y-cy);
+    }
+  }
   // Model the full yard in its own cm-scale coordinate system.
   const floorY=-1065;
   globalThis.__windowViewTarget={x:1050-cx,y:floorY+700,z:-1000-cy};
@@ -2739,8 +2733,12 @@ view(initialView);
 controls.addEventListener('start',()=>setOverviewSection(false));
 const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,toast,
   context:()=>({brain:dogBrain,enabled:!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
-    !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&
+    !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&!windowLean?.busy&&
     document.getElementById('stage').clientWidth>0})});
+const livingOpening=OPEN.find(o=>o.name==='客廳臨街窗');
+const windowLean=livingSlider&&installWindowLean({T:THREE,host:document.getElementById('stage'),camera,controls,fpv,groups,cx,cy,canvas,
+  M,getItems:()=>items,built:livingSlider,spec:WINDOW_SPECS[livingOpening.name],getBrain:()=>dogBrain,toast});
+globalThis.__windowLean=windowLean;   // debug / screenshot hook
 let lastFrame = 0;
 let xrWasPresenting = false;
 function loop(now=0, frame=null) {
@@ -2748,6 +2746,7 @@ function loop(now=0, frame=null) {
   lastFrame = now;
   tvProgram.update(now / 1000);
   play.tick(dt);
+  windowLean?.tick(dt);
   const runtimeBrain = travelBrain || dogBrain;
   if (runtimeBrain) {
     runtimeBrain.update(dt);
@@ -2770,6 +2769,7 @@ function loop(now=0, frame=null) {
   }
   fpv?.update(dt);
   play.render(dt);
+  windowLean?.render(dt);
   weather.update(dt);
   xrSession.update(dt, frame);
   const xrPresenting = xrSession.isPresenting();
