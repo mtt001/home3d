@@ -10,6 +10,8 @@
  * bouts are automatic; explicit chase-target hooks remain available.
  */
 
+import {sofaSeats,beginVisit,visitPose} from './dog_sofa.js';
+
 const CELL = 20;
 const DOG_RADIUS = 13;
 const SQRT2 = Math.SQRT2;
@@ -393,6 +395,7 @@ export function makeDogBrain(model, items) {
   }
   function rebuild(nextItems) {
     playEnd();
+    for(const a of agents)a.visit=a.reserved=null;
     items = nextItems || [];
     const dogsNow = items.filter(f => f.category === 'dog');
     const byId = new Map(agents.map(a => [a.item.id, a]));
@@ -503,8 +506,71 @@ export function makeDogBrain(model, items) {
     bout = null; nextBoutAt = Math.max(...agents.map(a => a.clock)) + 35;
   }
 
+  // Keep virtual couch positions separate from the pathfinding grid. Only the
+  // indoor renderer enables visits; travel and guide brains stay ground-based.
+  let room=null;
+  const tvWall=model.openings?.find(o=>o.type==='tvwall');
+  const screen=tvWall&&{x:(tvWall.x0+tvWall.x1)/2,y:(tvWall.y0+tvWall.y1)/2};
+  const lounge=model.rooms?.find(r=>r.name?.startsWith('客廳'));
+  function sofaStep(a,pose,dt,blocked){
+    pose.sofa=null;pose.elevation=0;
+    if(!room&&!a.visit&&!a.reserved)return false;
+    const near=seat=>room?.owner&&dist2(room.owner,seat)<95**2;
+    if(a.visit){
+      const next=visitPose(a.visit,dt,blocked||near(a.visit.seat),room?.tv);
+      if(next){Object.assign(pose,next);return true;}
+      a.item.angle=a.visit.landing+Math.PI;
+      a.visit=null;a.retry=a.clock+45;
+      if(!a.play&&!a.guideRoute&&!a.guidePaused&&!a.chase){
+        a.state='idle';a.until=a.clock;
+      }
+      return false;
+    }
+    if(a.reserved){
+      if(blocked||near(a.reserved.seat)){
+        a.reserved=null;
+        if(a.nextAction==='sofa'){
+          a.path=[];a.goal=null;a.nextAction=null;a.state='idle';a.until=a.clock;
+        }
+      }else if(!a.path.length){
+        a.visit=beginVisit(a.reserved,a.item,a.random,room.tv,screen);
+        a.reserved=null;
+        return sofaStep(a,pose,0,false);
+      }
+      return false;
+    }
+    if(blocked||!lounge||a.item.visible===false||a.clock<(a.retry??(5+6*a.index))||
+       a.nextAction==='eat'||a.state==='eat'||agents.some(b=>b.reserved||b.visit&&['crouch','jump','downhill'].includes(b.visit.phase)))return false;
+    a.retry=a.clock+18+a.random()*18;
+    const hour=room.hour,quiet=hour>=19||hour<6||hour>=13&&hour<15;
+    if(a.random()>=(quiet?.68:.21))return false;
+    for(const f of nav.active){
+      if(!['daybed','sofa'].includes(f.category)||!pointInPolygon(f.x,f.y,lounge.points))continue;
+      for(const slot of sofaSeats(f)){
+        if(near(slot.seat)||agents.some(b=>b.visit?.key===slot.key))continue;
+        let takeoff=playPoint(slot.approach);
+        // If the chairs funnel both dogs to one grid cell, reserve distinct
+        // run-ups so simultaneous recalls do not land on the same spot.
+        if(takeoff&&agents.some(b=>b.visit&&dist2(b.visit.from,takeoff)<32**2)){
+          const dx=takeoff.x-slot.seat.x,dy=takeoff.y-slot.seat.y,k=40/Math.hypot(dx,dy);
+          takeoff=playPoint({x:takeoff.x+dx*k,y:takeoff.y+dy*k});
+          if(!takeoff||dist2(takeoff,slot.seat)>160**2||
+             agents.some(b=>b.visit&&dist2(b.visit.from,takeoff)<32**2))continue;
+        }else if(!takeoff||dist2(takeoff,slot.approach)>45**2)continue;
+        // Reject approaches obstructed after a furniture edit.
+        if(nav.active.some(other=>other!==f&&[.25,.5,.75,1].some(t=>
+          pointInItem(takeoff.x+(slot.seat.x-takeoff.x)*t,
+                      takeoff.y+(slot.seat.y-takeoff.y)*t,other,5))))continue;
+        const heading=Math.atan2(slot.seat.y-takeoff.y,slot.seat.x-takeoff.x);
+        if(!setRoute(a,takeoff,'walk',heading))continue;
+        a.reserved=slot;a.nextAction='sofa';return false;
+      }
+    }
+    return false;
+  }
+
   function advance(dt) {
-    if ((!routine||routine.phase==='active') && !bout && agents.length >= 2 && agents.every(a => !a.play && !a.guidePaused && !a.guideTarget && !a.guideRoute) && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
+    if ((!routine||routine.phase==='active') && !bout && agents.length >= 2 && agents.every(a => !a.visit&&!a.reserved&&!a.play && !a.guidePaused && !a.guideTarget && !a.guideRoute) && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
       agents.every(a => !a.path.length && ['idle', 'rest', 'eat'].includes(a.state))) startBout();
     if (bout) {
       bout.elapsed += dt;
@@ -513,9 +579,12 @@ export function makeDogBrain(model, items) {
       if (!bout.follower.guidePaused && !bout.follower.guideTarget) bout.follower.chase = { x: bout.leader.item.x, y: bout.leader.item.y };
       if (bout.elapsed > 45 || (!bout.leader.path.length && Math.hypot(bout.follower.item.x - bout.leader.item.x, bout.follower.item.y - bout.leader.item.y) < 34)) endBout();
     }
+    const blocked=!room||room.busy||bout||routine?.phase==='meal'||
+      agents.some(b=>b.play||b.guidePaused||b.guideTarget||b.guideRoute||b.chase);
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
       pose.playArrived=false;
+      if(sofaStep(a,pose,dt,blocked))continue;
       if(Number.isFinite(a.play?.heading)){
         a.item.angle=wrap((a.item.angle||0)+clamp(wrap(a.play.heading-(a.item.angle||0)),-dt*5,dt*5));
       }
@@ -594,5 +663,7 @@ export function makeDogBrain(model, items) {
     return poses;
   }
 
-  return { get guiding(){return agents.some(a=>a.guidePaused||a.guideTarget||a.guideRoute);}, setRoutine,bowlFor,playPoint,playMove,playHold,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+  return { setLivingRoom(value){room=value;},
+    get onSofa(){return agents.some(a=>a.visit||a.reserved);},
+    get guiding(){return agents.some(a=>a.guidePaused||a.guideTarget||a.guideRoute);}, setRoutine,bowlFor,playPoint,playMove,playHold,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

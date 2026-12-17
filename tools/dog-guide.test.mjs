@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const source=await readFile(new URL('../docs/dog_guide.js',import.meta.url),'utf8');
 const {createDogGuide}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-const brainSource=await readFile(new URL('../docs/dog_brain.js',import.meta.url),'utf8');
-const {makeDogBrain}=await import(`data:text/javascript;base64,${Buffer.from(brainSource).toString('base64')}`);
+import {makeDogBrain} from '../docs/dog_brain.js';
 class Element{constructor(){this.children=[];this.listeners={};this.attributes={};this.hidden=false;this.textContent='';}set innerHTML(_){this.nodes=new Map(['.dogs','.rooms','[data-status]','.cancel','.toggle','.guide-body'].map(k=>[k,new Element()]));}querySelector(k){return this.nodes.get(k);}setAttribute(k,v){this.attributes[k]=v;}addEventListener(k,f){this.listeners[k]=f;}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;}click(){this.listeners.click?.({});}}
 globalThis.document={createElement:()=>new Element()};
 const host=new Element(),dog={id:'dog-1',name:'瑪吉',category:'dog',x:400,y:100},room={name:'客廳',points:[[900,900],[1100,900],[1100,1100],[900,1100]]};

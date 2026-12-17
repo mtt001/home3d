@@ -426,6 +426,7 @@ export function makeDogRig(THREE, item = {}) {
     }
   }
   root.userData.fetchSocket=fetchSocket;
+  let curl=0;
   let nextBlink=(isSara?1.4:2.8)+seed,blink=0,attention=0;
   // Ears: the folded-ear vertices live inside the merged head mesh, so they flop by
   // rewriting those vertices in place (no extra meshes or draw calls).
@@ -485,15 +486,18 @@ export function makeDogRig(THREE, item = {}) {
     const asked=['walk','rest','sit','down','stretch','eat','chase','idle','stand','sniff'].includes(pose.state)?pose.state:'stand';
     // A long wait standing (e.g. at a crossing) ends with the dog sitting down; Sara settles first.
     standTime=asked==='stand'&&!pose.standImmediate?standTime+dt:0;
-    const state=asked==='stand'&&standTime>sitAfter?'sit':asked;
+    const state=!pose.sofa&&asked==='stand'&&standTime>sitAfter?'sit':asked;
     const speed=Number.isFinite(pose.speed)?Math.max(0,pose.speed):0;
     elapsed+=dt;
     const mood=['watch','fetch','carry','pet'].includes(pose.playMood)?pose.playMood:'';
+    const sleeping=pose.sofa==='sleep',watching=pose.sofa==='watch';
+    const crouch=pose.sofa==='crouch',flying=pose.sofa==='jump'||pose.sofa==='downhill';
+    curl+=((sleeping?1:0)-curl)*(1-Math.exp(-dt*4));
     // Close both lids about the eye centre. Upload vertices only during a blink.
-    if(dt>0&&(blink>0||elapsed>=nextBlink)){
-      if(!blink){blink=.18;nextBlink=elapsed+3.1+(1+Math.sin(elapsed*7+seed*9))*1.9;}
+    if(dt>0&&(blink>0||elapsed>=nextBlink||curl>.001)){
+      if(!blink&&elapsed>=nextBlink){blink=.18;nextBlink=elapsed+3.1+(1+Math.sin(elapsed*7+seed*9))*1.9;}
       blink=Math.max(0,blink-dt);
-      const squint=1-.94*Math.sin(blink*Math.PI/.18),pivot=h*.126;
+      const squint=1-.94*Math.max(curl,Math.sin(blink*Math.PI/.18)),pivot=h*.126;
       for(const range of blinkRanges) for(let i=range.a;i<range.b;i++){
         const y=range.rest[(i-range.a)*3+1];
         range.pos.array[i*3+1]=pivot+(y-pivot)*squint;
@@ -535,6 +539,8 @@ export function makeDogRig(THREE, item = {}) {
       front:state==='stretch'?posed.front*stretchAmount:posed.front,
       rear:state==='stretch'?posed.rear*stretchAmount:posed.rear,
     };
+    if(crouch){targets.bodyY=-h*.106;targets.headY=h*.57;targets.headZ=.15;}
+    if(flying){targets.bodyZ=pose.sofa==='jump'?.18:-.15;targets.headZ=targets.bodyZ;}
     for(const key of Object.keys(poseBlend)) poseBlend[key]+=(targets[key]-poseBlend[key])*blend;
     if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*.69;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);}
     const floorState=state==='rest'?'down':state;
@@ -550,6 +556,10 @@ export function makeDogRig(THREE, item = {}) {
       const lift=c.lift*(.16+.12*stairsBlend);
       foldHock(leg,poseBlend.bodyZ,1-moveBlend);
       leg.hip.scale.y=1+((1-lift)/Math.cos(theta)-1)*moveBlend;
+      // Tuck paws beneath the chest as the spine curls.
+      leg.hip.scale.y*=1-.12*curl;
+      if(crouch)leg.hip.scale.y-=h*.106/legLen[i];
+      if(flying){leg.hip.scale.y*=.72;leg.hip.rotation.z+=leg.front?.35:-.35;}
       footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
     });
@@ -571,7 +581,7 @@ export function makeDogRig(THREE, item = {}) {
     const trotBounce=Math.abs(Math.sin(gait*2))*h*(.012+.05*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
     const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022-poseBlend.bodyZ)*moveBlend+climbPitch;
-    setBodyPose(poseBlend.bodyY+Math.sin(elapsed*1.65)*h*.004+trotBounce,bodyZ);
+    setBodyPose(poseBlend.bodyY-.95*curl+Math.sin(elapsed*1.65)*h*(.004+curl*.01)+trotBounce,bodyZ);
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
     const bob=Math.sin(gait*2+.7)*h*.011*moveBlend;
     const anticipation=mood?1:0;
@@ -592,14 +602,24 @@ export function makeDogRig(THREE, item = {}) {
     }
     lookYaw+=(desired-lookYaw)*(1-Math.exp(-dt*4.5));
     const yaw=lookYaw+Math.sin(elapsed*.43)*.025+lookAround*(desired?.4:1);
-    head.rotation.y=yaw;
+    const side=isSara?-1:1;
+    head.rotation.y=watching?.17*Math.sin(elapsed*1.1+seed)+.06*Math.sin(elapsed*2.1):
+      yaw*(1-curl)+side*1.92*curl;
+    body.scale.x=1-.18*curl;
+    head.scale.x=1/body.scale.x;
+    head.position.x=length*(.235-.055*curl);
+    head.position.z=-side*w*.32*curl;
+    head.position.y-=h*.235*curl;
+    head.rotation.z-=.29*curl;
     const wag=Math.sin(wagPhase)*(.1+.32*excite)*(state==='eat'?.4:1);
     tail.rotation.z=state==='down'||state==='rest'?.68+Math.sin(elapsed*1.9)*.08:
       moving?.06+Math.sin(gait)*.1+.08*excite:Math.sin(elapsed*2.0)*.24;
+    tail.rotation.z+=curl*(1.46-tail.rotation.z);
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
-    tail.rotation.y=wag;
+    tail.rotation.y=wag*(1-curl)-side*1.34*curl;
     if(dt>0) {
-      flopEars(dt,(bob+trotBounce-lastBob)/dt,(yaw-lastLook)/dt,moving?clamp(speed/56,0,1.3)*moveBlend:0);
+      const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
+      flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch,(yaw-lastLook)/dt,moving?clamp(speed/56,0,1.3)*moveBlend:0);
       lastBob=bob+trotBounce; lastLook=yaw;
     }
   };

@@ -683,6 +683,7 @@ import { createFPVCardboard } from './fpv_cardboard.js';
 import { makeR1WoodWardrobe } from './r1_wood.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeTVScenery } from './tv_scenery.js';
+import {blankets,blanketThickness} from './dog_sofa.js';
 import { makeDogRig } from './dog_rig.js?v=24dc231';
 import { makeDogBrain } from './dog_brain.js';
 import {makeR1Shelf} from './r1_shelf.js';
@@ -1491,8 +1492,7 @@ function makeFurniture(f) {
     g.add(box(w, 22, d, '#6d4c41', 0, 11, 0));
     g.add(box(w-4, 14, d-4, '#ecebe6', 0, 29, 0));                                            // mattress
     g.add(box(12, 40, d, '#8d6e63', w/2-6, 20+20, 0));                                       // backrest on the wall side (+x)
-    const bl = [['#e8c4cc', -8, -40, 70, 60], ['#cfc3e0', 6, 25, 60, 55], ['#fafafa', -14, 60, 50, 45], ['#dfe6ee', 10, -75, 55, 40]];
-    for (const [col, x, z, bw, bd] of bl) g.add(box(Math.min(bw, w-16), 6 + (z%3+3), Math.min(bd, d/3), col, x, 38, z));
+    for (const [col, x, z, bw, bd] of blankets) g.add(box(Math.min(bw, w-16), blanketThickness(z), Math.min(bd, d/3), col, x, 38, z));
     const bol = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, w-26, 18), new THREE.MeshLambertMaterial({color:'#f7f6f2'}));
     bol.rotation.z = Math.PI/2; bol.position.set(-6, 46, d/2-16); g.add(bol);                // bolster pillow
     g.add(box(30, 4, 26, '#3f9b4f', 20, 42, d/2-42));                                         // green towel
@@ -2803,6 +2803,11 @@ function loop(now=0, frame=null) {
   roomRain?.tick?.(dt);
   const runtimeBrain = travelBrain || dogBrain;
   if (runtimeBrain) {
+    runtimeBrain.setLivingRoom(runtimeBrain===dogBrain&&!travelBrain?{
+      hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
+      owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
+      busy:!!play.game.phase||document.body.classList.contains('journey-active')||towerMode
+    }:null);
     runtimeBrain.update(dt);
     camera.getWorldPosition(dogViewTarget);
     const viewTarget = {x:dogViewTarget.x, z:dogViewTarget.z};
@@ -2811,6 +2816,7 @@ function loop(now=0, frame=null) {
       const update = dogRigs.get(pose.id), rig = groups.get(pose.id);
       if (!update || !rig) continue;
       const interaction=play.game.pose(pose.id);
+      rig.position.y=pose.elevation||0;
       update(dt, {...pose, x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
         excitement:interaction?.excitement??pose.excitement,
         viewTarget:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:viewTarget});
