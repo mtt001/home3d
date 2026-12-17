@@ -1,4 +1,4 @@
-import {setWalkPeriod} from './layers/night_clock.js';
+import * as nightClock from './layers/night_clock.js';
 import {journeyRain} from './journey_rain.js';
 import {makeStreetGeometry} from './journey_signals.js';
 import {CORE} from '../building_core.js';
@@ -72,7 +72,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   const direction=new T.Vector3(),party=new T.Vector3();
   let period='morning',lastX=Infinity,lastZ=Infinity;
   function setTime(next){
-    period=['night','dusk'].includes(next)?next:'morning';daylight.setPeriod(period);setWalkPeriod?.(period);
+    period=['night','dusk'].includes(next)?next:'morning';daylight.setPeriod(period);nightClock.setWalkPeriod?.(period);
     const dusk=period!=='morning',u=skyMaterial.uniforms;
     u.zenith.value.setHex(dusk?0x685d91:0x6cace0);
     u.horizon.value.setHex(dusk?0xf5ac78:0xd6e7ef);
@@ -141,6 +141,6 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   return {setTime,update,dispose(){
     rain?.dispose?.();scene.remove(sky,root);skyGeometry.dispose();skyMaterial.dispose();lampGeometry.dispose();
     lampBody.dispose();carLight.dispose();lit.dispose();unlit.dispose();bulbGeometry.dispose();fixtureGeometry.dispose();
-    setWalkPeriod?.(null);daylight.setPeriod(previous);
+    nightClock.setWalkPeriod?.(null);daylight.setPeriod(previous);
   }};
 }
