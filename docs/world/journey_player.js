@@ -13,6 +13,7 @@ import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
 import {createJourneyTransition} from './journey_transition.js';
 import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
 import {journeyLiftState} from './journey_lift.js';
+import {createJourneyStreetView} from './journey_streetview.js';
 import {createJourneyMap} from './journey_map.js';
 import {createJourneyShadows} from './journey_shadows.js';
 import {routeCrossings} from './journey_crossings.js';
@@ -212,13 +213,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.querySelector('[data-orbit-reset]').onclick=()=>touch.resetOrbit();
   // 操作說明: pauses the walk while open and resumes it on close.
   let helpPaused=false;
+  const streetView=createJourneyStreetView({playing:()=>!!journey?.playing,toggle:togglePlayback});
   const help=createJourneyHelp(document,{onOpen:()=>{helpPaused=!!journey?.playing;if(helpPaused)togglePlayback();},
     onClose:()=>{if(helpPaused&&active&&!journey?.playing)togglePlayback();helpPaused=false;}});
   hud.querySelector('[data-help]').onclick=()=>help.toggle();
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
     touch.disable();
-    active=false;help.close();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
+    active=false;help.close();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     occlusion.reset();setFloor4(false);setCoreCull(false);homePerformance.setJourney('indoor');
     interior?.restore();interior=null;floor4=null;
@@ -631,6 +633,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     world.refreshArea(cameraX,cameraZ);
     controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
     camera.lookAt(controls.target);
+    const east=controls.target.x-camera.position.x,south=controls.target.z-camera.position.z;
+    const overhead=Math.hypot(east,south)<1;
+    streetView.update(viewMode==='outdoor'?sourceWorld:null,wx,wz,
+      overhead?s.direction[0]:east,overhead?s.direction[2]:south);
     if(viewMode==='indoor'&&y>=-1100&&mode.value==='follow'){
       const targets=partyPositions.map(([a,b,c],i)=>new T.Vector3(a-cx,b+(i?30:105),c-cy));
       // The owner's head and hips as well as his chest: a tall piece of furniture (鞋櫃, 收納箱, 鐵力士架) between the lens and any
