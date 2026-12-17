@@ -5,7 +5,7 @@ export function validateJourneyPreferences(value={}){
   return {
     route:choice('route',['0','1','2']),access:choice('access',['lift','stairs']),
     speed:choice('speed',['1','5','20']),camera:value?.camera==='wide'||value?.camera==='far'?'follow':choice('camera',['follow','first']),
-    time:choice('time',['morning','dusk']),sound:value?.sound===true
+    time:choice('time',['morning','dusk','night']),sound:value?.sound===true
   };
 }
 export function readJourneyPreferences(){

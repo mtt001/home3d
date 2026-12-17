@@ -1,3 +1,5 @@
+import {setWalkPeriod} from './layers/night_clock.js';
+import {journeyRain} from './journey_rain.js';
 import {makeStreetGeometry} from './journey_signals.js';
 import {CORE} from '../building_core.js';
 import {createCarLight} from './journey_car_light.js';
@@ -38,6 +40,11 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   const unlit=new T.MeshLambertMaterial({color:0xaaa99b});
   const bulbGeometry=new T.BoxGeometry(.31,.05,.63);
   const lamps=(source.details?.derived??[]).filter(p=>p.class==='street_lamp'&&p.face);
+  // Estimated corner fixture between the gate and the first mapped pole.
+  const [cornerX,,cornerZ]=context.transform.sceneToWorld(-760-cx,CORE.entrance.grade,-2770-cy,cx,cy);
+  if(!lamps.some(o=>Math.hypot(o.p[0]-cornerX,o.p[1]-cornerZ)<8)){
+    lamps.push({p:[cornerX,cornerZ],face:[1,0],corner:true});
+  }
   const pool=Array.from({length:24},()=>{
     const group=new T.Group(),body=new T.Mesh(lampGeometry,lampBody),bulb=new T.Mesh(bulbGeometry,lit);
     bulb.position.set(0,5.85,1.45);group.add(body,bulb);group.scale.setScalar(100);root.add(group);
@@ -61,21 +68,27 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   const lights=Array.from({length:4},()=>{
     const l=new T.PointLight(0xffc67e,0,950,2);root.add(l);return l;
   });
+  const rain=journeyRain?.(T,root,context.roadMaterial);
   const direction=new T.Vector3(),party=new T.Vector3();
   let period='morning',lastX=Infinity,lastZ=Infinity;
   function setTime(next){
-    period=next==='dusk'?'dusk':'morning';daylight.setPeriod(period);
-    const dusk=period==='dusk',u=skyMaterial.uniforms;
+    period=['night','dusk'].includes(next)?next:'morning';daylight.setPeriod(period);setWalkPeriod?.(period);
+    const dusk=period!=='morning',u=skyMaterial.uniforms;
     u.zenith.value.setHex(dusk?0x685d91:0x6cace0);
     u.horizon.value.setHex(dusk?0xf5ac78:0xd6e7ef);
     u.below.value.setHex(dusk?0xc89583:0xb8cbd2);
     u.sunTint.value.setHex(dusk?0xffa052:0xffe9b6);
+    if(period==='night'){
+      u.zenith.value.setHex(0x10192f);u.horizon.value.setHex(0x384564);
+      u.below.value.setHex(0x182136);u.sunTint.value.setHex(0);
+    }
     fixtures.forEach(m=>{m.material=dusk?lit:unlit;});
     lastX=Infinity;lastZ=Infinity;
   }
   // outdoor: 0 inside the building .. 1 outside, eased by the player over the seam (journey_seam.js), so the
   // lobby light hands over to the street lamps in a cross-fade instead of switching in one frame.
-  function update(position,outdoor=null){
+  function update(position,outdoor=null,raining=false,dt=0,type){
+    rain?.update?.(position,raining?(outdoor??1):0,Math.min(.1,dt));
     sky.position.copy(camera.position);
     direction.copy(sun.position).sub(sun.target.position).normalize();
     skyMaterial.uniforms.sunDir.value.copy(direction);
@@ -88,35 +101,46 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
         const p=near[i]?.p;group.visible=!!p;if(!p)return;
         const [a,b]=p.placement??p.p,[sx,sy,sz]=context.transform.worldToScene(a,context.ground(a,b)+.11,b,cx,cy);
         group.position.set(sx,sy,sz);group.rotation.y=Math.atan2(...p.face);
-        body.visible=Math.hypot(a-context.transform.anchor[0],b-context.transform.anchor[1])>400;
-        bulb.visible=period==='dusk';
+        body.visible=!!p.corner||Math.hypot(a-context.transform.anchor[0],b-context.transform.anchor[1])>400;
+        bulb.visible=period!=='morning';
       });
     }
     carLight.update(position);
     lights.forEach(l=>{l.intensity=0;});
-    if(period==='dusk'){
+    if(period!=='morning'){
       const out=outdoor??(Math.hypot(x+cx-1100,z+cy-400)<1500&&y>-1200?0:1);
-      let free=lights.length;
-      if(out<1){
-        // The lobby / landing ceiling light (last slot, so the street lamps keep the first ones).
-        const floor=CORE.floorHeights.reduce((a,b)=>Math.abs(y-a)<Math.abs(y-b)?a:b),l=lights[lights.length-1];
-        l.position.set(1080-cx,floor+235,450-cy);l.intensity=18000*(1-out);free--;
+      let n=0;
+      function place(a,b,c,power,range){
+        const l=lights[n++];l.position.set(a,b,c);l.distance=range;l.intensity=power;
+      }
+      if(out<1 && type!=='lift'){
+        const floor=CORE.floorHeights.reduce((a,b)=>Math.abs(y-a)<Math.abs(y-b)?a:b);
+        if(type==='stairs')place(x,y+172,z,24000*(1-out),254);
+        else {
+          const closest=fixtures.filter(m=>m.position.y>floor+180 && m.position.y<floor+410)
+            .sort((a,b)=>Math.hypot(x-a.position.x,z-a.position.z)-Math.hypot(x-b.position.x,z-b.position.z))[0];
+          if(closest)place(closest.position.x,floor+232,closest.position.z,39000*(1-out),310);
+        }
       }
       if(out>0){
-        let n=0;party.set(x,y,z);
+        party.set(x,y,z);
+        // Along the courtyard path and under the guardhouse awning, in plan cm.
+        for(const [a,b] of [[885,-568],[460,-840],[155,-1325]]){
+          if(Math.hypot(x+cx-a,z+cy-b)<550)place(a-cx,CORE.entrance.grade+227,b-cy,52000*out,490);
+        }
         for(const {group} of pool){
-          if(!group.visible||n===free)break;
-          if(group.position.distanceTo(party)>1800)continue;
-          lights[n].position.copy(group.position);
-          lights[n].position.y+=580;lights[n].intensity=65000*out;n++;
+          if(!group.visible||n===lights.length)break;
+          if(group.position.distanceTo(party)>1250)continue;
+          const {x:a,y:b,z:c}=group.position,theta=group.rotation.y;
+          place(a+145*Math.sin(theta),b+573,c+145*Math.cos(theta),285000*out,1080);
         }
       }
     }
   }
   setTime('morning');
   return {setTime,update,dispose(){
-    scene.remove(sky,root);skyGeometry.dispose();skyMaterial.dispose();lampGeometry.dispose();
+    rain?.dispose?.();scene.remove(sky,root);skyGeometry.dispose();skyMaterial.dispose();lampGeometry.dispose();
     lampBody.dispose();carLight.dispose();lit.dispose();unlit.dispose();bulbGeometry.dispose();fixtureGeometry.dispose();
-    daylight.setPeriod(previous);
+    setWalkPeriod?.(null);daylight.setPeriod(previous);
   }};
 }

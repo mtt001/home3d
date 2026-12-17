@@ -21,6 +21,7 @@ import {createJourneyMap} from './journey_map.js';
 import {createJourneyShadows} from './journey_shadows.js';
 import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
+import {createUmbrella} from './journey_umbrella.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
 import {DUSK} from './layers/dusk.js';
@@ -164,7 +165,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }});
   const stage=document.getElementById('stage');
   let stageHome=null;
-  const timeOfDay=hud.querySelector('[aria-label="時段"]');
+  const timeOfDay=hud.querySelector('select[aria-label="時段"]');
+  const weather=document.getElementById('weatherRain');
+  let umbrella;
   access.value=preferences.access;speed.value=preferences.speed;mode.value=preferences.camera;timeOfDay.value=preferences.time;
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
@@ -326,7 +329,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
     lighting.setTime(timeOfDay.value);
     if(!party){
-      party=new T.Group();scene.add(party);
+      party=new T.Group();scene.add(party);umbrella=createUmbrella?.(T,party);
       avatar=createAvatar({THREE:T,scene:party,M:model});avatar.load().catch(console.error);
       rigs=['狗-1','狗-2'].map(id=>{
         const item=model.furniture?.find(x=>x.id===id)??{id};
@@ -409,7 +412,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     signals?.update([px,y,pz],s.crossing);
     if(!quality.reduced)shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
       actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
-    lighting?.update([px,y,pz],lightFade.step(outdoorAmount(s.position,s.type),dt,seekView));
+    const exterior=outdoorAmount(s.position,s.type);
+    const rainy=weather?.value==='rain' && exterior>0;
+    lighting?.update?.([px,y,pz],lightFade.step(exterior,dt,seekView),rainy,dt,s.type);
     const firstPerson=mode.value==='first';
     const insideCabin=inJourneyCabin(s.position,s.type),cabinView=mode.value==='follow'&&insideCabin;
     if(shaftVisible===cabinView){
@@ -553,6 +558,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const palms=[];
     avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
     const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,y+100,pz-Math.cos(heading)*k*22));
+    umbrella?.update?.(hands[1],rainy&&!firstPerson);
     leashes.update({hands,tips,amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
     mobility.crossing=s.crossing;
     mobility.owner=s.position.slice(0,3); // plan cm (journey space), read by the lobby guard

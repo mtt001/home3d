@@ -2,7 +2,7 @@
 import * as dusk from './dusk.js';
 export const windowCoverage={value:0}, signPower={value:0};
 const listeners=new Set();
-let preview=null, preset='default', current;
+let journey=null,preview=null, preset='default', current;
 export function nightSchedule(period,minute){
   const evening=period==='dusk'||period==='night';
   const hour=minute/60+(minute<720?24:0);
@@ -13,8 +13,8 @@ export function nightSchedule(period,minute){
     lit:(building,face,floor,pane)=>(dusk.hash01?.(building,face,floor,pane)??1)<coverage});
 }
 function update(){
-  const period=preview?.period??preset;
-  const minute=preview?.minute??({morning:420,day:720,dusk:1080,night:1260}[period]??720);
+  const period=journey??preview?.period??preset;
+  const minute=(journey?null:preview?.minute)??({morning:420,day:720,dusk:1080,night:1260}[period]??720);
   if(current?.period===period&&current.minute===minute)return;
   current=nightSchedule(period,minute);
   windowCoverage.value=current.coverage;
@@ -36,3 +36,5 @@ export function skyPeriod(value){
   if(value!==preset){preset=value;update()}
   return current.period;
 }
+
+export function setWalkPeriod(value){journey=value;update();}

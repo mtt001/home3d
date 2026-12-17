@@ -30,8 +30,8 @@ export function createSkyPeriodReader(doc=globalThis.document){
     journey??=doc.querySelector('.journey-hud');
     daylight??=doc.getElementById('daylightToggle');
     if(journey && !journey.hidden){
-      const value=journey.querySelector('[aria-label="時間"]')?.value;
-      if(value==='morning'||value==='dusk')return value;
+      const value=journey.querySelector('select[aria-label="時段"]')?.value;
+      if(value==='morning'||value==='dusk'||value==='night')return value;
     }
     switch(daylight?.textContent){
       case '光線：早上':return 'morning';

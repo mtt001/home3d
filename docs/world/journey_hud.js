@@ -72,7 +72,7 @@ export const HUD_HTML=
  '<select aria-label="速度"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select></div>'+
  '<div class="journey-group" role="group" aria-label="鏡頭"><select aria-label="鏡頭"><option value="follow">跟隨</option><option value="first">第一人稱</option></select>'+
  '<button type="button" data-zoom="in" aria-label="拉近" title="拉近">＋</button><button type="button" data-zoom="out" aria-label="拉遠" title="拉遠">－</button><button type="button" class="journey-icon" data-orbit-reset aria-label="重設視角" title="重設視角">⟲</button></div>'+
- '<div class="journey-group" role="group" aria-label="時段"><label><small>時段</small><select aria-label="時段"><option value="morning">早上</option><option value="dusk">傍晚</option></select></label></div>'+
+ '<div class="journey-group" role="group" aria-label="時段"><label><small>時段</small><select aria-label="時段"><option value="morning">早上</option><option value="dusk">傍晚</option><option value="night">夜晚</option></select></label></div>'+
  '<div class="journey-group journey-end" role="group" aria-label="結束"><button type="button" class="journey-icon" data-help aria-label="操作說明" title="操作說明" aria-haspopup="dialog">?</button><button type="button" class="journey-icon" data-sound aria-label="開啟聲音" aria-pressed="false">🔈</button><button type="button" class="journey-stop" data-stop>結束</button></div>'+
  '</div>';
 
