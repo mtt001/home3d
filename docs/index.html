@@ -2780,7 +2780,7 @@ function loop(now=0, frame=null) {
   fpvCardboard.refresh();
   journeyPlayer.update(dt);
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
-  lowerFloors.userData.setView({xr:xrPresenting, near:homeNear, tower:towerMode, overview:overviewSection,
+  lowerFloors.userData.setView?.({xr:xrPresenting, near:homeNear, tower:towerMode, overview:overviewSection,
     outside:homePerformance.outside, interior:fpv.active || xrPresenting || !!homeWorld.world?.context.journeyActive,
     explicitGlass, x:camera.position.x+cx, y:camera.position.y, z:camera.position.z+cy, targetY:controls.target.y});
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
