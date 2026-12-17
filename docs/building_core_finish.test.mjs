@@ -105,9 +105,9 @@ t3('common areas: lift car finishes, 1F lobby standard and shared palettes live 
 test('round 4: courtyard paving edge course and mixed planting, stair-landing windows and 1F lamp inside the wall',async()=>{
   const {courtyardLayout,COURT}=await import('./world/layers/courtyard.js');
   const {items,blobs}=courtyardLayout();
-  assert.ok(items.filter(i=>i.finish==='paverEdge').length>=20,'dark edge course on the paving');
-  assert.ok(blobs.length>=COURT.planters.length*8,'mixed shrub planting in every planter');
-  assert.ok(blobs.some(b=>b.tint===FINISH.palette.courtyard.shrubFlower),'flowering shrub');
+  assert.ok(items.filter(i=>i.finish==='panelEdge').length>=20&&items.filter(i=>i.finish==='edging').length>=15,'panel frames and dark edging');
+  assert.ok(blobs.length>=COURT.panels.length*20,'mixed planting in the beds');
+  assert.ok(blobs.some(b=>b.tint===FINISH.palette.courtyard.cordyline),'red cordyline');
   const {stairwellEnclosure}=await import('./building_core_stairwell.js');
   const glass=stairwellEnclosure(CORE,null).filter(b=>b.kind==='glass'&&b.side==='E');
   assert.ok(glass.some(b=>b.floor===1)&&glass.some(b=>b.floor===2),'half-landing windows on 2F and 3F');

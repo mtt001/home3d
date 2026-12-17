@@ -34,9 +34,12 @@ export const FINISH=Object.freeze({
       metal:0x60574b,fabric:0x668379,seam:0x455e57,mail:0xb9a589,screen:0x344b4b,wall:0xcdbb9d,glass:0x9ab5b0,lamp:0xffd39a,
       border:0x7e6c57,mail2:0xa38f74,cork:0xb98d5b,paper:0xf0ead8}),
     courtyard:Object.freeze({paverA:0xc9bca6,paverB:0xb4a58d,paverC:0xa59886,paverEdge:0x8a7f6c,shrubTall:0x35623a,shrubFlower:0xc96f8a,shrubLow:0x2f5a3a,shrubLight:0x7aa35a,stone:0xcdbfa4,soil:0x4f3d2c,leaf:0x4d7a45,
-      wood:0x8c6038,metal:0x4f565a,lamp:0xfff0c8,lampEmissive:0xffc070,roof:0xd6ece6}),
+      wood:0x8c6038,metal:0x4f565a,lamp:0xfff0c8,lampEmissive:0xffc070,roof:0xd6ece6,
+      // 4F window photos (2026-12-17): cream mosaic plaza, grey/pink diamond panels, dark pebble edging, black rocks, red cordyline.
+      mosaic:0xece3cf,check:0xc4b8b6,panelEdge:0x8b8a90,edging:0x3e3f3d,groundcover:0x4b6f37,stepStone:0xb9b3a6,
+      rock:0x333335,wallStone:0x9f998f,wallCap:0xc4beb2,cordyline:0x9b2947}),
     gate:Object.freeze({metal:0x3f464a,post:0x575f62,stone:0xcfc2a8,wall:0xd8cdb4,glass:0x9ab5b0,roof:0x5d6a62,lamp:0xfff0c8,
-      lampEmissive:0xffc070,screen:0x1f3b3c,screenEmissive:0x2f6f6f})
+      lampEmissive:0xffc070,screen:0x1f3b3c,screenEmissive:0x2f6f6f,paint:0xe0b52a})
   }),
   lobby1F:Object.freeze({ceil:406,x0:945,x1:1157,zN:-340,zS:500,window:Object.freeze([150,330]),sill:100,head:220,
     pantryDoor:Object.freeze([975,1055]),lintel:210,numeralZ:-120,downlights:Object.freeze([[1000,-260],[1100,-260],[1000,-120],[1100,-120],[1000,20],[1100,20],[1000,150],[1100,150]])}),

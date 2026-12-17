@@ -110,7 +110,7 @@ for(const access of ['lift','stairs'])
     assert.deepEqual(list,[]);
   });
 test('solid registry covers the courtyard, gate, lobby, lift, 4C walls and stairwell',()=>{
-  for(const name of ['planter','bench','walkway roof','office','gate post N','lobby north wall W','shaft west N','car ceiling',
+  for(const name of ['guard house','guard awning','garden wall E','gate post N','lobby north wall W','shaft west N','car ceiling',
     '4C wall','4C door lintel','stairwell wall 3-S','stairwell wall 1-N'])
     assert.ok([...SOLIDS,...CAR_SOLIDS].some(s=>s.name===name),name);
 });

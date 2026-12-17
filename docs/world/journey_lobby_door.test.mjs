@@ -7,12 +7,8 @@ import {setLiftDoors,solidAt,solidsAround} from './journey_view.js';
 
 const CX=435,CZ=309;
 
-test('rendered pergola posts (13, measured in the page scene) match the collider list centre for centre',()=>{
-  const rendered=[[466,-728],[615,-988],[258,-847],[407,-1107],[50,-966],[198,-1226],[-176,-1184],[81,-1339],[-300,-1389],[-43,-1544],[-436,-1610],[-393,-1315],[-501,-1595]]
-    .map(([x,z])=>[x+CX,z+CZ]);
-  const mine=pergolaPosts().map(b=>[(b.lo[0]+b.hi[0])/2,(b.lo[2]+b.hi[2])/2]);
-  assert.equal(mine.length,rendered.length);
-  for(const r of rendered)assert.ok(mine.some(m=>Math.hypot(m[0]-r[0],m[1]-r[1])<3),'rendered post '+r+' has a collider');
+test('the covered walkway is gone (window photos): no pergola posts to collide with',()=>{
+  assert.deepEqual(pergolaPosts(),[]);
 });
 
 test('the open lobby door leaf matches the leaf in the page scene (x 593..597, z -788..-648 -> plan x 1028..1032, z -479..-339)',()=>{
