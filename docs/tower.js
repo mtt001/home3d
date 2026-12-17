@@ -1,3 +1,5 @@
+import {createTowerTile} from './lower_floors.js';
+export {createTowerTile};
 import {CORE} from './building_core.js';
 // Upper apartment floors and roof massing. Coordinates follow lower_floors.js:
 // northwest origin, +X east, +Z south. The upper plan follows the surveyed 2042 x 1510 outline.
@@ -172,22 +174,4 @@ export function buildTower(THREE, scene, cx, cy) {
     mesh.instanceMatrix.needsUpdate=true; mesh.castShadow=true; mesh.receiveShadow=true; root.add(mesh);
   }
   return root;
-}
-
-export function createTowerTile(THREE) {
-  const wall = new THREE.MeshLambertMaterial({ color: '#c1a7af' });
-  // World-space, low-cost 60 cm tile joints. The grid is evaluated per fragment, without a texture.
-  wall.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeWorld;');
-    shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvec4 localPos = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nlocalPos = instanceMatrix * localPos;\n#endif\nvec4 worldPos = modelMatrix * localPos;\nvFacadeWorld = worldPos.xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeWorld;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      vec2 tileUv = vFacadeWorld.xz / 60.0;
-      vec2 tileCell = abs(fract(tileUv) - 0.5);
-      float tileJoint = 1.0 - smoothstep(0.465, 0.49, max(tileCell.x, tileCell.y));
-      float tileVariation = 0.975 + 0.025 * fract(sin(dot(floor(tileUv), vec2(17.13, 41.71))) * 43758.5);
-      diffuseColor.rgb *= mix(0.78, tileVariation, tileJoint);`);
-  };
-  wall.customProgramCacheKey = () => 'facade-60cm-pink-grey-tile-v2';
-  return wall;
 }

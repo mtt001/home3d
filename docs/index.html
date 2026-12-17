@@ -1905,6 +1905,29 @@ addEventListener('keydown', e => {
   e.preventDefault();
   restoreFurnitureSnapshot(furnitureHistory[action]());
 });
+// Browsers cache failed module URLs for the lifetime of the document.
+// Retry optional layers under fresh URLs without restarting the 4F scene.
+async function loadOptional(path, importer = url => import(url), delay = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+  const waits = [160, 400];
+  for (let attempt = 0; ; attempt++) {
+    let url = path;
+    if (attempt) {
+      await delay(waits[attempt - 1]);
+      const retry = new URL(path, document.baseURI);
+      retry.searchParams.set('retry', Date.now() + '-' + attempt);
+      url = retry.href;
+    }
+    try {
+      return await importer(url);
+    } catch (error) {
+      if (attempt === waits.length) {
+        console.warn('Optional module unavailable', path, error);
+        toast('部分功能載入失敗，可按 ⟳ 重試');
+        return null;
+      }
+    }
+  }
+}
 function toast(msg) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;pointer-events:none;transition:opacity .3s'; document.body.appendChild(t); }
@@ -1912,7 +1935,8 @@ function toast(msg) {
 }
 document.getElementById('pathsToggle').onclick=async()=>{
   try {
-    const paths=await import('./layout_paths.js');
+    const paths=await loadOptional('./layout_paths.js');
+    if (!paths) return;
     if(!paths.openPaths)throw Error();
     paths.openPaths?.(M,items,layoutSlotStore.read());
   } catch { toast('無法載入動線或方案，請重新載入'); }
@@ -2058,7 +2082,7 @@ canvas.addEventListener('pointerdown', e => {
   if (globalThis.__fpvActive || towerMode || e.button !== 0 || drag) return;
   const id = hitFurniture(e);
   if (!id) return;                       // empty space: let OrbitControls rotate/zoom
-  homePerformance.beginEdit({type:'furniture'});   // batched copies of furniture give way to the editable meshes
+  homePerformance.beginEdit?.({type:'furniture'});   // batched copies of furniture give way to the editable meshes
   if (furnitureLocks.isLocked(id)) { if (selected !== id) select(id); return; }
   e.stopImmediatePropagation(); e.preventDefault();
   if (selected !== id) select(id);
@@ -2630,7 +2654,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
   onAvatarLoaded(root) { toonMode.applyTree(root); },
   onActiveChange(active) {
     globalThis.__fpvActive = active;
-    homePerformance.setFpv(active);
+    homePerformance.setFpv?.(active);
     document.getElementById('showAvatar').disabled = active;
     document.body.classList.toggle('fpv-active', active);
     if (active) {
@@ -2683,7 +2707,10 @@ document.getElementById('bfpv').onclick = () => {
   if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
   fpv.setActive(!fpv.active);
 };
-const {overviewPose}=await import('./world/home_overview.js');
+const [overviewModule, worldModule, frameModule, performanceModule, journeyModule] = await Promise.all([
+  './world/home_overview.js', './world/world.js', './world/frame_instances.js',
+  './world/home_performance.js', './world/journey_player.js'
+].map(path => loadOptional(path)));
 let overviewSection=false,overviewFacade=[];
 function setOverviewSection(on){
   if(overviewSection===on)return;
@@ -2694,7 +2721,7 @@ function setOverviewSection(on){
   }else{
     overviewFacade.forEach(([o,v])=>{o.visible=v;});overviewFacade=[];
   }
-  homeWorld.setOverview(on);
+  homeWorld.setOverview?.(on);
 }
 function view(kind) {
   if (fpv.active) return;
@@ -2704,8 +2731,8 @@ function view(kind) {
   camera.fov = 45; camera.updateProjectionMatrix();
   // fit the whole unit: narrow (portrait phone) screens need the camera further back
   const k = Math.max(1, 1.05 / Math.max(camera.aspect, 0.3));
-  if(kind==='overview'){
-    const pose=overviewPose({cx,cy,aspect:camera.aspect});
+  if(kind==='overview' && overviewModule?.overviewPose){
+    const pose=overviewModule.overviewPose?.({cx,cy,aspect:camera.aspect});
     camera.fov=pose.fov;camera.updateProjectionMatrix();
     controls.maxDistance=10000;camera.position.set(...pose.camera);controls.target.set(...pose.target);
     controls.update();return;
@@ -2747,20 +2774,17 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 // ---------- E1 outdoor world hook ----------
-const {installWorld} = await import('./world/world.js');
-const frameModule=await import('./world/frame_instances.js');
-const frameBoxes=frameModule.createFrameInstances?.(THREE,scene);
-const {createHomePerformance} = await import('./world/home_performance.js');
-const homePerformance = createHomePerformance({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
+const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene);
+const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
   homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight),
-  isIdle:()=>!globalThis.__fpvActive&&!!document.getElementById('selTools')?.hidden});
-document.addEventListener('pointerdown',e=>homePerformance.beginEdit(e),true);
-document.addEventListener('keydown',e=>homePerformance.beginEdit(e),true);
-const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy,
+  isIdle:()=>!globalThis.__fpvActive&&!!document.getElementById('selTools')?.hidden}) ?? {outside:false, furnitureMeshes:[], setJourney(){}};
+document.addEventListener('pointerdown',e=>homePerformance.beginEdit?.(e),true);
+document.addEventListener('keydown',e=>homePerformance.beginEdit?.(e),true);
+const homeWorld = await worldModule?.installWorld?.({THREE,scene,camera,controls,renderer,model:M,cx,cy,
   setHomeDetail:near=>{homeNear=near;},
-  onEnabledChange:enabled=>homePerformance.setWorld(enabled),isTowerMode:()=>towerMode,isDoorGlass:()=>{try{return doorGlassOn();}catch{return false;}}});
-const {installJourney} = await import('./world/journey_player.js');
-const journeyPlayer = installJourney({THREE,scene,camera,controls,renderer,sun,daylight,setShadowsEnabled,homePerformance,world:homeWorld,model:M,cx,cy,labels,interiorView:()=> {
+  onEnabledChange:enabled=>homePerformance.setWorld?.(enabled),isTowerMode:()=>towerMode,isDoorGlass:()=>{try{return doorGlassOn();}catch{return false;}}}) ?? {};
+// The guided walk depends on world coordinates. The standalone hike map does not.
+const journeyPlayer = worldModule && journeyModule?.installJourney?.({THREE,scene,camera,controls,renderer,sun,daylight,setShadowsEnabled,homePerformance,world:homeWorld,model:M,cx,cy,labels,interiorView:()=> {
   const neighbor=neighborUnits.root,visible=neighbor.visible,facade=lowerFloors.children.filter(o=>o.isInstancedMesh);
   const exterior=exteriorWallsTransparent;
   setExteriorWallsTransparent(false);neighbor.visible=false;
@@ -2845,7 +2869,7 @@ function loop(now=0, frame=null) {
     performancePanel.onXRChange(xrPresenting);
   }
   fpvCardboard.refresh();
-  journeyPlayer.update(dt);
+  journeyPlayer?.update?.(dt);
   syncEntryGlass();
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
   lowerFloors.userData.setView?.({xr:xrPresenting, near:homeNear, tower:towerMode, overview:overviewSection,
@@ -2867,7 +2891,7 @@ function loop(now=0, frame=null) {
   performancePanel.recordRender(performance.now());
 }
 renderer.setAnimationLoop(loop);
-homeWorld.startDefault();
+homeWorld.startDefault?.();
 installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize});
 
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
@@ -3001,13 +3025,14 @@ function aimBuilding(kind='tower') {
 async function showTower(kind='tower') {
   if (towerMode) { if(coreFocused)clearCoreFocus(); aimBuilding(kind); return; }
   if (!towerRoot) {
-    if (!towerLoading) towerLoading = import('./tower.js').then(({buildTower}) => {
-      towerRoot = buildTower(THREE, scene, cx, cy);
+    if (!towerLoading) towerLoading = loadOptional('./tower.js').then(module => {
+      if (!module) return null;
+      towerRoot = module.buildTower?.(THREE, scene, cx, cy);
       toonMode.applyTree(towerRoot);
       towerRoot.visible = false;
       return towerRoot;
     }).finally(() => { towerLoading = null; });
-    try { await towerLoading; } catch (error) { console.error('大樓模型載入失敗', error); toast('大樓模型載入失敗，請稍後再試'); return; }
+    try { if (!await towerLoading) return; } catch (error) { console.error('大樓模型載入失敗', error); toast('大樓模型載入失敗，請稍後再試'); return; }
   }
   if (towerMode) return;
   setOverviewSection(false);
