@@ -1,3 +1,4 @@
+import {clipStaticBatch} from './clip_static.js';
 import {buildRoadGeometry,emitBeam} from '../../walk3d/road-geometry.js';
 import {disposeGeometry} from '../world.js';
 import {pavementLayer} from './pavement.js';
@@ -154,7 +155,7 @@ export function roadsLayer(){
       geo.computeVertexNormals();
       const road=new T.Mesh(geo,roadMaterial);
       if(walk)road.add(walk);
-      return road;
+      return clipStaticBatch?.(T,road)??road;
     },
     dispose:disposeGeometry
   };

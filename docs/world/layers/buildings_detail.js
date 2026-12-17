@@ -1,3 +1,4 @@
+import {clipStaticBatch} from './clip_static.js';
 import * as clock from './night_clock.js';
 import {DUSK,hash01} from './dusk.js';
 import {panelWall,facadeStyle,drawStyle,wallTop} from './neighbour_facades.js';
@@ -225,7 +226,7 @@ class Batch{
         g.setDrawRange(0,v.distanceTo(sphere.center)>300+sphere.radius?0:Infinity);
       };
     }
-    return mesh;
+    return clipStaticBatch?.(T,mesh)??mesh;
   }
 }
 const pt=(p,y)=>[p[0],y,p[1]];

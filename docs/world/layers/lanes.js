@@ -1,3 +1,4 @@
+import {clipStaticBatch} from './clip_static.js';
 // Residential lane dressing: edge lines, gutters, kerbs, plot walls, hedges,
 // railings, parked scooters, potted plants and convex junction mirrors.
 // Everything is derived from the mapped lane centrelines and building
@@ -517,7 +518,8 @@ export function lanesLayer(){
       const group=new T.Group();
       if(content.pos.length){
         const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
-        group.add(new T.Mesh(makeGeometry(T,content.pos,content.col),mat));
+        const surface=new T.Mesh(makeGeometry(T,content.pos,content.col),mat);
+        group.add(clipStaticBatch?.(T,surface)??surface);
       }
       if(content.scooters.length){
         const parts=scooterParts(),mat=new T.MeshLambertMaterial({vertexColors:true});

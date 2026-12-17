@@ -215,8 +215,8 @@ const CANOPY_COLORS=[[0x2f5a2c,3],[0x3b6a30,4],[0x4b7a36,4],[0x5d8a3c,3],[0x6f94
   [0x36604a,2],[0x7f9c46,1.4],[0x8c8a3e,.6],[0x9a6236,.3]];
 const CANOPY_TOTAL=CANOPY_COLORS.reduce((s,[,w])=>s+w,0);
 function canopyGeometry(T){
-  // 28 triangles: a main crown and one side lobe; instance scale varies the shape.
-  const parts=[new T.IcosahedronGeometry(1,0),new T.OctahedronGeometry(.68).translate(.45,.42,.2)];
+  // 16 triangles: a main crown and one side lobe; instance scale varies the shape.
+  const parts=[new T.OctahedronGeometry(1.08),new T.OctahedronGeometry(.68).translate(.45,.42,.2)];
   const pos=[],rgb=[];
   for(const g of parts){
     const n=g.toNonIndexed(),a=n.attributes.position;

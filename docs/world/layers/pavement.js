@@ -1,3 +1,4 @@
+import {clipStaticBatch} from './clip_static.js';
 import {buildPavement} from '../../walk3d/pedestrian.js';
 import {disposeGeometry} from '../world.js';
 
@@ -67,6 +68,7 @@ export function pavementLayer(){
       const g=new T.BufferGeometry();
       g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
       g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();
-      return new T.Mesh(g,roadMaterial);
+      const mesh=new T.Mesh(g,roadMaterial);
+      return clipStaticBatch?.(T,mesh)??mesh;
     },dispose:disposeGeometry};
 }

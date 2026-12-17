@@ -10,7 +10,7 @@ export function buildTrees(THREE, group) {
     new THREE.MeshStandardMaterial({ color: 0x6d8953, roughness: 1 }),
   ];
   const woodGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 5, 1);
-  const leafGeo = new THREE.IcosahedronGeometry(1, 1);
+  const leafGeo = new THREE.IcosahedronGeometry(1, 0);
   const woods = [];
   const leaves = leafMats.map(() => []);
   const up = new THREE.Vector3(0, 1, 0);
