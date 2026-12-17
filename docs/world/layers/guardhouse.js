@@ -102,18 +102,46 @@ export function awningTriangles(){
 }
 
 // Builds the guard house into `parent` (plan cm, y = 0 at the courtyard grade). Returns the group.
-export function buildGuardhouse(T,parent,y0=0){
-  const group=new T.Group();group.name='警衛室';group.position.y=y0;
-  const made=buildMeshes(T,group,guardhouseLayout(),PALETTE);
-  for(const m of made){m.castShadow=true;m.receiveShadow=true;}
-  const tris=awningTriangles(),pos=[],rgb=[],c=new T.Color();
-  for(const {p,col} of tris){c.setHex(col);for(const v of p){pos.push(...v);rgb.push(c.r,c.g,c.b);}}
+// The guard house is static: bake its pieces into plain single-colour meshes (one per colour, no vertex colours) so
+// the outdoor yard batcher merges them with the rest of the office yard instead of adding draws of its own.
+function plainMesh(T,pos,nor,material,name,cast){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-  g.computeVertexNormals();
-  const awning=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
-  awning.name='警衛室 awning';awning.castShadow=true;group.add(awning);
+  if(nor)g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));else g.computeVertexNormals();
+  const m=new T.Mesh(g,material);m.name=name;m.castShadow=cast;m.receiveShadow=true;return m;
+}
+
+export function buildGuardhouse(T,parent,y0=0){
+  const group=new T.Group();group.name='警衛室';group.position.y=y0;
+  const made=buildMeshes(T,new T.Group(),guardhouseLayout(),PALETTE);
+  const m4=new T.Matrix4(),n3=new T.Matrix3(),c=new T.Color(),v=new T.Vector3(),byColour=new Map();
+  for(const mesh of made){
+    const g=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry;
+    const P=g.attributes.position,N=g.attributes.normal;
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,m4);n3.getNormalMatrix(m4);mesh.getColorAt(i,c);
+      const key=mesh.name+'|'+c.getHex();
+      if(!byColour.has(key))byColour.set(key,{src:mesh,hex:c.getHex(),pos:[],nor:[]});
+      const out=byColour.get(key);
+      for(let k=0;k<P.count;k++){
+        v.fromBufferAttribute(P,k).applyMatrix4(m4);out.pos.push(v.x,v.y,v.z);
+        v.fromBufferAttribute(N,k).applyMatrix3(n3).normalize();out.nor.push(v.x,v.y,v.z);
+      }
+    }
+    if(g!==mesh.geometry)g.dispose();
+  }
+  for(const {src,hex,pos,nor} of byColour.values()){
+    const mat=src.material.clone();mat.color.setHex(hex);
+    group.add(plainMesh(T,pos,nor,mat,'警衛室 '+src.name.slice(7),src.name!=='detail glass'));
+  }
+  const tri=new Map();
+  for(const {p,col} of awningTriangles()){if(!tri.has(col))tri.set(col,[]);for(const q of p)tri.get(col).push(...q);}
+  for(const [col,pos] of tri)
+    group.add(plainMesh(T,pos,null,new T.MeshLambertMaterial({color:col,side:T.DoubleSide}),'警衛室 awning',true));
+  for(const m of made)m.material.dispose();
+  for(const g of new Set(made.map(m=>m.geometry)))g.dispose();
   parent.add(group);
   return group;
 }
+
+
