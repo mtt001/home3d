@@ -8,7 +8,7 @@ export function makeDogRig(THREE, item = {}) {
   const isSara = item.id === '狗-2' || /莎拉|沙拉|sala|sarah/i.test(item.name || '');
   const w = Number(item.w) || (isSara ? 23 : 24), length = Number(item.d) || (isSara ? 55 : 58);
   const h = Number(item.h) || 42;
-  const white = 0xf8f6ef, tan = isSara ? 0xb37a50 : 0xc59870, darkTan = 0x74442b;
+  const white = 0xf8f6ef, tan = isSara ? 0xa56539 : 0xc59870, darkTan = 0x74442b;
   const harnessColor = isSara ? 0xb7c84b : 0x123b61;
   const trimColor = isSara ? 0xef7693 : 0x22b9a5;
   const root = new THREE.Group();
@@ -62,17 +62,21 @@ export function makeDogRig(THREE, item = {}) {
     const along=x/length, height=y/h, across=z/(w*.32);
     if(isSara) {
       // The saddle straddles the top of the rump and meets the mobile tail.
-      const saddle=spot(along,across,-.344,0,.070,.82,2.7);
+      const saddle=spot(along,across,-.352,0,.064,.73,2.7);
       return mix(white,tailBrown,saddle*smooth(.545,.64,height));
     }
-    const haunch=spot(along,across,-.258,.53,.095,.48,1.1);
-    const shoulder=spot(along,across,.030,-.61,.091,.40,2.4);
-    return mix(white,0xc49368,Math.max(haunch,shoulder)*smooth(.44,.60,height));
+    const haunch=spot(along,across,-.246,.58,.087,.45,1.1);
+    const shoulder=spot(along,across,.042,-.62,.085,.425,2.4);
+    return mix(white,0xcda67d,Math.max(haunch,shoulder)*smooth(.44,.60,height));
   }
   function bodyPoint(profile, angle) {
     const [x,back,belly,width] = profile;
     const cs = Math.cos(angle), sn = Math.sin(angle);
-    return [x*length, h*(.52+(cs>0?back:belly)*cs), w*width*sn];
+    // Fuller ruff on 瑪吉, a lighter waist and closer coat on 莎拉.
+    const waist = Math.exp(-(((x+.13)/.12)**2));
+    const coat = (isSara?.012:.025)*Math.sin(7*angle+31*x)*Math.cos(3*angle-17*x);
+    return [x*length, h*(.52+(cs>0?back:belly)*(1+coat)*cs),
+      w*width*sn*(1+coat+waist*(isSara?-.05:.06))];
   }
   function sectionAt(profiles, x) {
     const next = profiles.findIndex(section => section[0] >= x);
@@ -170,18 +174,20 @@ export function makeDogRig(THREE, item = {}) {
   ];
   function facePoint([x,y,ry,rz],a) {
     const cs=Math.cos(a), sn=Math.sin(a);
-    return [length*x,h*(y+ry*cs),w*rz*sn*(1.015+.045*cs)];
+    const cheek = smooth(-.08,.01,x)*(1-smooth(.085,.15,x));
+    const fluff = (isSara?.016:.038)*Math.cos(11*a+27*x);
+    return [length*x,h*(y+ry*cs*(1+fluff)),w*rz*sn*(1.015+.045*cs+fluff+cheek*(isSara?-.018:.085))];
   }
   function facePigment(x,y,z) {
     const px=x/length, py=y/h, pz=z/w;
     const fuzz=.009*Math.sin(py*211+pz*97)+.007*Math.sin(px*283-pz*151);
-    const blaze=.022+.026*smooth(.13,.255,py)+.040*(1-smooth(.07,.15,py));
+    const blaze=.037+.023*smooth(.13,.255,py)+.057*(1-smooth(.07,.15,py));
     const mask=(1-smooth(.105,.151,px+fuzz))*smooth(.011,.074,py)
       *smooth(blaze-.016,blaze+.027,Math.abs(pz)+fuzz)*smooth(-.114,-.063,px);
-    const eyePatch=spot(px,py,.069,.132,.108,.126,2.4) * smooth(.038,.145,-pz+fuzz);
+    const eyePatch=spot(px,py,.047,.148,.118,.125,2.4) * smooth(.038,.145,-pz+fuzz);
     // 莎拉 has a wide white blaze and a darker mask beside the eyes.
     // 瑪吉 has a softer patch over just one eye.
-    const amber=isSara?mask:eyePatch*.82;
+    const amber=isSara?mask:eyePatch*.91;
     const brow=spot(px,py,.076,.135,.049,.038,1.5)*smooth(.065,.14,Math.abs(pz));
     return mix(white,mix(isSara?tan:0xd2a57d,darkTan,.08+brow*(isSara?.32:.12)+.14*Math.sin(px*17+py*14)**2),amber)
       .multiplyScalar(.97+.025*Math.sin(pz*125+px*68)*Math.sin(py*146+px*83));
@@ -194,14 +200,14 @@ export function makeDogRig(THREE, item = {}) {
   const earRings=[
     [-.036,.252,.176,.012,.009],[-.032,.246,.199,.047,.057],
     [-.024,.229,.232,.068,.086],[-.006,.204,.263,.075,.082],
-    [.018,.176,.282,.062,.057],[.041,.143,.289,.043,.030],
-    [.057,.119,.284,.022,.015],[.061,.112,.278,.006,.005]
+    [.018,.169,.289,.061,.054],[.046,.125,.293,.042,.029],
+    [.066,.094,.278,.023,.015],[.070,.083,.264,.006,.005]
   ];
   for(const side of [-1,1]) {
-    const earRoot=isSara?0xb98561:side<0?0xd9b38d:0xe7d7c7;
-    const earTip=isSara?0x87583e:side<0?0xece1d2:0xf7f2e9;
+    const earRoot=isSara?0xa8663c:side<0?0xc99262:0xd8ad82;
+    const earTip=isSara?0x734125:side<0?0xe0ba91:0xedd1ad;
     sculptRings(head,`folded-ear-${side}`,earRings,14,
-      ([x,y,z,rx,rz],a)=>[length*(x+rx*Math.cos(a)),h*y,w*(side*z+rz*Math.sin(a))],
+      ([x,y,z,rx,rz],a)=>[length*(x+rx*Math.cos(a)),h*(y+(isSara?.018:-.008)*smooth(.23,.09,y)),w*(side*z+rz*Math.sin(a))],
       (x,y)=>mix(earRoot,earTip,1-smooth(.11,.256,y/h))
         .multiplyScalar(.94+.045*Math.sin(x*2+y*.8)));
     const eye=new THREE.Vector3(length*.085,h*.126,side*w*.158);
@@ -240,9 +246,17 @@ export function makeDogRig(THREE, item = {}) {
     hair.name='muzzle-hair-'+side+'-'+k;head.add(hair);
   }
   // Rough-coated Jack Russells wear a small beard and whisker puffs on the muzzle.
-  ellipsoid(head,'rough-coat-beard',furMat,[length*.128,-h*.074,0],[length*.046,h*.032,w*.105],0xf1ebdf,white,10,6);
+  ellipsoid(head,'rough-coat-beard',furMat,[length*.128,-h*.074,0],[length*.056,h*(isSara?.034:.050),w*.121],0xf1ebdf,white,10,6);
   for(const side of [-1,1]) ellipsoid(head,`whisker-puff-${side}`,furMat,[length*.168,h*.006,side*w*.104],
-    [length*.036,h*.036,w*.055],isSara?0xf3eee4:white,white,8,6);
+    [length*.043,h*(isSara?.041:.058),w*.067],isSara?0xf3eee4:white,white,8,6);
+  // Layered cheek locks are merged with the face, not extra meshes per frame.
+  for(const side of [-1,1]) for(let i=0;i<4;i++){
+    const size=isSara?.72:1;
+    const lock=ellipsoid(head,`cheek-lock-${side}-${i}`,furMat,
+      [length*(.072+i*.028),h*(.035-i*.015),side*w*(.185-.014*i)],
+      [1.65*size,(2.25-.16*i)*size,1.09*size],0xe5dccb,white,5,3);
+    lock.rotation.z=-.36+i*.18;
+  }
   ellipsoid(head,'lower-jaw',furMat,[length*.116,-h*.031,0],[length*.068,h*.039,w*.142],
     0xeee4d3,white,10,6);
   ellipsoid(head,'visible-pink-tongue',furMat,[length*.174,-h*(isSara?.068:.052),0],[length*.033,h*(isSara?.047:.025),w*.055],
