@@ -1,9 +1,19 @@
 // Indoor <-> outdoor seams of the walk (HOME3D-TRANSITION): the 1F lobby door and the front gate.
 // Pure helpers, no THREE, no per-frame allocation in the hot paths.
 import {CORE,CORE_WAYPOINTS} from '../building_core.js';
-import {segmentBlocked,solidAt} from './journey_view.js';
-import {hardSolids} from './journey_transition.js';
+import {segmentBlocked,solidAt,solidsAround} from './journey_view.js';
 
+// On the 1F seams a lens gliding past a slim post (pergola, gate pier: <= 20 cm) is not a wall: the post's faces are
+// culled from inside, so a frame or two through it is not seen. Walls still force a door path or a cut.
+const slim=s=>/post/.test(s.name)&&Math.max(s.hi[0]-s.lo[0],s.hi[2]-s.lo[2])<=20;
+const hardCache=new WeakMap();
+export function hardSolids(target,restage=true){
+  const list=solidsAround(target);
+  if(!restage)return list;
+  let hard=hardCache.get(list);
+  if(!hard){hard=list.filter(s=>!slim(s));hardCache.set(list,hard);}
+  return hard;
+}
 // Seconds (real time) for the light and lens cross-fades at a seam.
 export const SEAM_FADE=.8;
 const smooth=t=>t*t*(3-2*t);
@@ -42,27 +52,28 @@ export function createSeamFade(duration=SEAM_FADE){
 // Outdoor layers that must be built before the party steps into the courtyard (the lobby's glass door shows them).
 export const OUTDOOR_LAYERS=Object.freeze(['terrain','roads','buildings','trees','home-courtyard','home-gate','home-shopfront',
   'streetscape','lanes','park','landmarks']);
-// Outbound, from the moment the party starts down (lift call / stairs) until the courtyard: the streaming backlog
-// for the outdoor layers gets a larger per-frame budget; in the last indoor stage before the courtyard (the 1F
-// lobby walk) anything still missing is built at once, so no layer pops in after the party is outside.
-export const PRELOAD_BUDGET_MS=10;
+// Outbound, from the moment the party starts down (lift call / stairs) until the street: the outdoor layers are built
+// ahead of the courtyard. 'warm' adds PRELOAD_WARM_MS on top of the world's own ~6 ms streaming per frame; 'finish'
+// (the 1F lobby walk, and any outbound courtyard/gate frame still missing tiles, e.g. after a seek or a cold start)
+// builds up to PRELOAD_FINISH_MS per frame and replaces that frame's normal streaming, so no frame ever freezes;
+// it keeps re-filling over the following frames.
+export const PRELOAD_WARM_MS=3,PRELOAD_FINISH_MS=6;
 export function preloadPhase(segments,sample){
   const out=segments.findIndex(s=>s.type==='outdoor-route');
   if(out<0||sample.segment>=out)return 'none';
   const court=segments.findIndex(s=>s.type==='courtyard');
-  if(court<0||sample.segment>=court)return 'none';
   const down=segments.findIndex(s=>s.type==='lift-call'||s.type==='stairs');
-  if(down<0||sample.segment<down)return 'none';
-  return sample.segment===court-1?'finish':'warm';
+  if(court<0||down<0||sample.segment<down)return 'none';
+  return sample.segment>=court-1?'finish':'warm';
 }
-// One frame of the preload: world is a World (world.js); x,z the stream centre (world metres) the player uses.
-// Returns the number of tiles of OUTDOOR_LAYERS still missing there.
+// One frame of the preload: world is a World (world.js); x,z the stream centre (world metres) the player uses;
+// update(x,z,budgetMs) builds. Returns true when this frame's streaming was done here (the caller then skips its
+// own refresh). Guarded against an older cached world module without pending().
 export function preloadOutdoor(world,phase,x,z,update){
-  if(!world||phase==='none')return 0;
-  const missing=world.pending(x,z,OUTDOOR_LAYERS);
-  if(!missing)return 0;
-  update(x,z,phase==='finish'?Infinity:PRELOAD_BUDGET_MS);
-  return world.pending(x,z,OUTDOOR_LAYERS);
+  if(phase==='none'||typeof world?.pending!=='function'||typeof update!=='function')return false;
+  if(!world.pending(x,z,OUTDOOR_LAYERS))return false;
+  update(x,z,phase==='finish'?PRELOAD_FINISH_MS:PRELOAD_WARM_MS);
+  return phase==='finish';
 }
 
 // Last guard of the 1F seams: the lens may follow the look-at point plus SEAM_SPEED cm/s of its own (real time).

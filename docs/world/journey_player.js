@@ -636,8 +636,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);
     setCoreCull(inUpperCore(s.position,s.type,eased.camera,mode.value));
     // Outbound: the outdoor layers are built before the party steps into the courtyard (never pop in outside).
-    preloadOutdoor(world.world,preloadPhase(journey.segments,s),cameraX,cameraZ,world.preloadArea);
-    world.refreshArea(cameraX,cameraZ);
+    if(!preloadOutdoor(world.world,preloadPhase(journey.segments,s),cameraX,cameraZ,world.preloadArea))world.refreshArea(cameraX,cameraZ);
     controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
     camera.lookAt(controls.target);
     const east=controls.target.x-camera.position.x,south=controls.target.z-camera.position.z;

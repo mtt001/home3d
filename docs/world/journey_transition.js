@@ -1,5 +1,6 @@
 import {segmentBlocked,solidAt,solidsAround,cameraClear,smoothZone,firstHit} from './journey_view.js';
 import {CORE} from '../building_core.js';
+import {hardSolids} from './journey_seam.js';
 const CORE_FLOOR1=CORE.floorHeights[0];
 // Camera easing uses real frame time, independent of playback speed.
 const clamp=t=>Math.max(0,Math.min(1,t));
@@ -42,17 +43,6 @@ function hardClear(c,t,margin=8){
     if(solidAt(c,0,mine)||firstHit(o,c,margin,mine)<1)return false;
   }
   return true;
-}
-// On the 1F seams a lens gliding past a slim post (pergola, gate pier: <= 20 cm) is not a wall: the post's faces are
-// culled from inside, so a frame or two through it is not seen. Walls still force a door path or a cut.
-const slim=s=>/post/.test(s.name)&&Math.max(s.hi[0]-s.lo[0],s.hi[2]-s.lo[2])<=20;
-const hardCache=new WeakMap();
-export function hardSolids(target,restage=true){
-  const list=solidsAround(target);
-  if(!restage)return list;
-  let hard=hardCache.get(list);
-  if(!hard){hard=list.filter(s=>!slim(s));hardCache.set(list,hard);}
-  return hard;
 }
 // Seconds for an ease along a seam path (a swing round the owner or through a door).
 export const PATH_EASE=.9;

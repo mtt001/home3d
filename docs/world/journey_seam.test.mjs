@@ -12,12 +12,12 @@ import {entryParty} from './journey_entry.js';
 import {lobbyDoorTarget} from './journey_colliders.js';
 import {setLiftDoors,journeyCamera,frameEntryParty,inJourneyCabin,solidAt} from './journey_view.js';
 import {stairCameraPoint,lobbyReturnPoint,frameStairParty} from './journey_stairs.js';
-import {createJourneyTransition,hardSolids} from './journey_transition.js';
+import {createJourneyTransition} from './journey_transition.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,inFoyer,glideFoyerCamera} from './journey_aspect.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore,CORE} from '../building_core.js';
 import {World} from './world.js';
-import {onGroundFloor,outdoorAmount,createSeamFade,createSeamSmoother,preloadPhase,preloadOutdoor,OUTDOOR_LAYERS,SEAM_FADE,SEAM_HOLD} from './journey_seam.js';
+import {onGroundFloor,outdoorAmount,createSeamFade,createSeamSmoother,preloadPhase,preloadOutdoor,OUTDOOR_LAYERS,SEAM_FADE,SEAM_HOLD,hardSolids,PRELOAD_WARM_MS,PRELOAD_FINISH_MS} from './journey_seam.js';
 
 const model=JSON.parse(readFileSync(new URL('../model.json',import.meta.url)));
 const homes=['狗-1','狗-2'].map((id,i)=>{const f=model.furniture.find(x=>x.id===id);return [f?.x??770+i*65,0,f?.y??255+i*45];});
@@ -161,13 +161,13 @@ test('seam fade: a lens or light change eases over ~0.8 s, monotone, no frame ju
   assert.equal(f.step(100,DT,true),100,'snap on seek');
 });
 
-// A World with the outdoor layers, each a few tiles near the tower; every build costs 4 ms of a fake clock.
-function fakeWorld(){
+// A World with the outdoor layers, each a few tiles near the tower; every build costs `cost` ms of a fake clock.
+function fakeWorld(cost=4){
   let clock=0,builds=0;
   const world=new World({root:{add(){},remove(){}},context:{}});
   for(const id of OUTDOOR_LAYERS)world.addLayer({id,lazy:['lanes','park','landmarks'].includes(id),minDist:0,maxDist:120,
     region:[0,1,2,3].map(k=>({key:id+k,bounds:[k*20-30,-30,k*20-10,10]})),
-    build(){clock+=4;builds++;return {visible:true};},dispose(){}});
+    build(){clock+=cost;builds++;return {visible:true};},dispose(){}});
   world.active=true;
   return {world,now:()=>clock,get builds(){return builds;}};
 }
@@ -218,4 +218,49 @@ test('seam smoother lets a lens far from the owner through (a seek glide is not 
   m.step([-25000,-500,-4000],owner,DT);
   const c=m.step([-20000,-600,-3800],owner,DT);
   assert.deepEqual(c,[-20000,-600,-3800]);
+});
+
+// The player's per-frame streaming: the preload (when it runs a 'finish' frame) replaces the world's own refresh.
+const STREAM_MS=6;
+function frameCost(fw,j,t,refresh){
+  j.seek(t);const s=j.sample(),t0=fw.now();
+  const update=(x,z,budgetMs)=>fw.world.update(x,z,{budgetMs,now:fw.now});
+  if(!preloadOutdoor(fw.world,preloadPhase(j.segments,s),0,0,update)&&refresh)update(0,0,STREAM_MS);
+  return {ms:fw.now()-t0,sample:s};
+}
+for(const access of ['lift','stairs'])for(const into of ['courtyard','management','gate','outdoor-route'])
+  test(`${access}: a seek or cold start straight into the ${into} streams the outdoor layers within budget, no freeze`,()=>{
+    const j=makeJourney(access),cost=1.5,fw=fakeWorld(cost);
+    const seg=j.segments.find(s=>s.type===into);
+    let worst=0,frames=0;
+    for(let t=seg.start+.01;fw.world.pending(0,0,OUTDOOR_LAYERS)&&frames<200;t+=DT,frames++){
+      const {ms}=frameCost(fw,j,Math.min(t,seg.start+seg.duration*.9),true);
+      worst=Math.max(worst,ms);
+    }
+    assert.equal(fw.world.pending(0,0,OUTDOOR_LAYERS),0,'still missing after '+frames+' frames');
+    // A frame may overrun its budget by at most the one tile it started (World.update builds at least one per call).
+    assert.ok(worst<=Math.max(STREAM_MS,PRELOAD_FINISH_MS)+cost+1e-9,'worst frame '+worst+' ms');
+    assert.ok(frames<=Math.ceil(OUTDOOR_LAYERS.length*4*cost/STREAM_MS)+2,'frames '+frames);
+  });
+test('preload frames stay within the budget: warm adds at most 3 ms to streaming, finish replaces it (<= 6 ms)',()=>{
+  assert.ok(PRELOAD_WARM_MS<=3&&PRELOAD_FINISH_MS<=6);
+  for(const access of ['lift','stairs']){
+    const j=makeJourney(access),cost=1.5,fw=fakeWorld(cost);
+    const court=j.segments.find(s=>s.type==='courtyard');
+    let worst=0;
+    for(let t=0;t<court.start;t+=DT){
+      const s=(j.seek(t),j.sample()),phase=preloadPhase(j.segments,s);
+      const {ms}=frameCost(fw,j,t,false);
+      const cap=(phase==='finish'?PRELOAD_FINISH_MS:PRELOAD_WARM_MS)+cost;
+      if(phase!=='none')worst=Math.max(worst,ms-cap);
+    }
+    assert.ok(worst<=1e-9,'over budget by '+worst+' ms');
+    assert.equal(fw.world.pending(0,0,OUTDOOR_LAYERS),0,access+': built before the courtyard');
+  }
+});
+test('preload is a no-op against an older world module (no pending / preloadArea)',()=>{
+  assert.equal(preloadOutdoor({},'finish',0,0,()=>{throw Error('called');}),false);
+  assert.equal(preloadOutdoor(null,'finish',0,0,()=>{}),false);
+  const fw=fakeWorld();
+  assert.equal(preloadOutdoor(fw.world,'finish',0,0,undefined),false);
 });
