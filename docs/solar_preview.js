@@ -27,7 +27,7 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     const hhmm=[Math.floor(time.value/60),time.value%60].map(v=>String(v).padStart(2,'0')).join(':');
     const at=live?now:new Date(date.value+'T'+hhmm+':00+08:00');
     if(!Number.isFinite(+at))return;
-    const light=lighting(at,live?reading:sky.value,skyView);
+    const light=lighting(at,live?reading:sky.value,skyView,M.worldOrigin?.northCorrectionDeg??0);
     const {elevation,azimuth,direct,ambient,day,vector}=light;
     sun.position.set(...vector.map(v=>v*1700));sun.intensity=direct;
     sun.color.setHex(elevation<12?0xffbf86:0xfff5e4);
@@ -38,8 +38,8 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     const wet=sky.value==='rain';
     weather.setRain(wet);rain.value=wet?'rain':'sunny';
     $('output').value=(live?'現在 ':'模擬 ')+hhmm;
-    $('small').textContent='方位 '+azimuth.toFixed(1)+'° · 仰角 '+elevation.toFixed(1)+'°'+(elevation<=0?' · 無直射':'');
-    $('small+small').textContent=!live?'模擬天候':reading?.time?'Open-Meteo · '+reading.time.replace('T',' ')+(reading.status==='cached'?'（快取）':'')+' · 風速 '+reading.wind+' km/h':'示意天光 · 暫無即時資料';
+    $('small').textContent='方位 '+azimuth.toFixed(1)+'°　仰角 '+elevation.toFixed(1)+'°'+(elevation<=0?'　無直射':'');
+    $('small+small').textContent=!live?'模擬天候':reading?.time?'Open-Meteo　'+reading.time.replace('T',' ')+(reading.status==='cached'?'（快取）':'')+'　風速 '+reading.wind+' km/h':'示意天光　暫無即時資料';
     window.dispatchEvent(new CustomEvent('home3d:solar',{detail:{...light,wet,live}}));
   }
   function stop(){

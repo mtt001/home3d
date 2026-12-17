@@ -39,7 +39,7 @@ export function installResponsiveLayout(doc = document, win = window) {
   voiceDetails?.addEventListener('toggle', positionPopup);
   doc.addEventListener('click', event => {
     if (!more.open) return;
-    if (!more.contains(event.target) || event.target.closest?.('#top,#iso,#bgarden,#bplanter,#bsite,#bvr')) more.open = false;
+    if (!more.contains(event.target) || event.target.closest?.('#solarToggle,#top,#iso,#bgarden,#bplanter,#bsite,#bvr')) more.open = false;
   });
   doc.addEventListener('keydown', event => {
     if (event.key === 'Escape' && more.open) { more.open = false; summary.focus(); }
