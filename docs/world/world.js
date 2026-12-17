@@ -226,8 +226,9 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       if(!warming)refreshArea(x,z,true);
       const [px,pz]=world.context.transform.worldToPlan(x,z);
       const near=distanceToRegion(px/100,pz/100,[-1,-13.5,25.5,17.5])<40;
-      setHomeDetail(near);
-      world.layers.get('home-shell')?.loaded.get('home')?.userData.setDetail(near);
+      const shell=world.layers.get('home-shell')?.loaded.get('home');
+      shell?.userData.setDetail();
+      setHomeDetail(near || !shell);
       if(overlay){
         const rows=Object.entries(world.stats()).map(([id,s])=>id+' '+s.calls+' calls / '+s.triangles+' tris ('+s.tiles+' tiles)');
         overlay.textContent=Math.round(fps)+' fps\n'+renderer.info.render.calls+' total calls\n'+rows.join('\n');
