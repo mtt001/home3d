@@ -28,7 +28,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
   // batch per texture, the uv attribute is carried over). Every other map,
   // per-object shader hook or clipping keeps a mesh on its own.
   function materialKey(m){
-    if(!m||m.vertexColors||m.wireframe||
+    if(!m||m.userData?.seasonal||m.vertexColors||m.wireframe||
       m.alphaMap||m.aoMap||m.lightMap||m.envMap||m.bumpMap||m.normalMap||
       m.displacementMap||m.emissiveMap||m.clippingPlanes||m.alphaTest||
       m.onBeforeCompile!==T.Material.prototype.onBeforeCompile)return null;
