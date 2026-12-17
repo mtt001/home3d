@@ -1,0 +1,132 @@
+// Compact compatible, already-visible solids for a single camera pass. The
+// originals stay in their parents, so moving doors, picks and material fades
+// keep their identity. Restore masks even when a renderer throws.
+export function createFrameInstances(T,scene){
+  const cube=new T.BoxGeometry(),sizes=new WeakMap(),pool=new Map(),masked=[],masks=[],bounds=new T.Box3();
+  const frustum=new T.Frustum(),matrix=new T.Matrix4(),part=new T.Matrix4();
+  const tint=new T.Color(),white=new T.Color(),prototype=T.Object3D.prototype;
+  let epoch=0;
+  // Dynamic pedestrians and traffic may move within one InstancedMesh.
+  // Do not reuse bounds from the previous instance buffer.
+  const versions=new WeakMap();
+  function outside(o){
+    const g=o.geometry,shape=o.isInstancedMesh?o:g;
+    const stamp=o.isInstancedMesh?[g.attributes.position.version,o.instanceMatrix.version,o.count].join('/'):g.attributes.position.version;
+    if(versions.get(shape)!==stamp||!shape.boundingBox){
+      if(versions.get(g)!==g.attributes.position.version){
+        g.computeBoundingBox();versions.set(g,g.attributes.position.version);
+      }
+      if(o.isInstancedMesh)o.computeBoundingBox();
+      versions.set(shape,stamp);
+    }
+    return !frustum.intersectsBox(bounds.copy(shape.boundingBox).applyMatrix4(o.matrixWorld));
+  }
+  const solid=new T.DodecahedronGeometry(1,1);
+  function size(g){
+    if(g.type==='DodecahedronGeometry'&&g.parameters.detail===1&&!g.index){
+      const r=g.parameters.radius,a=g.attributes,old=sizes.get(g);
+      if(old&&old.version===a.position.version)return old.size;
+      // Compare attributes as the constructor type survives arbitrary edits.
+      const valid=r>0&&['position','normal','uv'].every(name=>{
+        const src=a[name]?.array,ref=solid.attributes[name].array;
+        const scale=name==='position'?r:1;
+        return src?.length===ref.length&&ref.every((v,i)=>Math.abs(src[i]-v*scale)<1e-6*scale);
+      });
+      const size=valid?new T.Vector3(r,r,r):null;
+      sizes.set(g,{version:a.position.version,size});return size;
+    }
+    if(g.type!=='BoxGeometry')return null;
+    const a=g.attributes,old=sizes.get(g);
+    if(old&&old.version===a.position.version)return old.size;
+    const {width:x,height:y,depth:z}=g.parameters;
+    const valid=x>0&&y>0&&z>0&&g.index?.count===36&&a.position.count===24&&
+      ['position','normal','uv','index'].every(key=>{
+        const src=(key==='index'?g.index:a[key])?.array;
+        const ref=(key==='index'?cube.index:cube.attributes[key]).array;
+        return src?.length===ref.length&&ref.every((v,i)=>
+          src[i]===Math.fround(key==='position'?v*[x,y,z][i%3]:v));
+      });
+    const size=valid?new T.Vector3(x,y,z):null;
+    sizes.set(g,{version:a.position.version,size});return size;
+  }
+  function key(o,m,shadows){
+    if(!(m?.isMeshLambertMaterial||m?.isMeshBasicMaterial||m?.isMeshPhongMaterial)||
+       !m.visible||m.transparent||m.vertexColors||m.wireframe||m.alphaTest||m.alphaMap||
+       m.normalMap||m.bumpMap||m.lightMap||m.aoMap||m.emissiveMap||m.envMap||m.specularMap||
+       m.displacementMap||m.clippingPlanes||m.onBeforeCompile!==T.Material.prototype.onBeforeCompile||
+       m.blending!==T.NormalBlending||m.stencilWrite||m.userData?.seasonal)return;
+    return [o.geometry.type,m.type,m.map?.uuid,m.side,m.shadowSide,m.opacity,m.depthTest,m.depthWrite,m.depthFunc,
+      m.colorWrite,m.polygonOffset,m.polygonOffsetFactor,m.polygonOffsetUnits,m.fog,m.flatShading,
+      m.toneMapped,m.emissive?.r,m.emissive?.g,m.emissive?.b,m.emissiveIntensity,m.specular?.r,m.specular?.g,m.specular?.b,m.shininess,
+      o.renderOrder,o.layers.mask,shadows&&o.castShadow,shadows&&o.receiveShadow].join('|');
+  }
+  function release(b){
+    if(!b.mesh)return;
+    scene.remove(b.mesh);b.mesh.material.dispose();b.mesh.dispose();
+  }
+  function end(){
+    for(let i=0;i<masked.length;i++)masked[i].layers.mask=masks[i];
+    masks.length=masked.length=0;
+    for(const b of pool.values())if(b.mesh?.visible){b.mesh.visible=false;scene.remove(b.mesh);}
+  }
+  function mask(o){masks.push(o.layers.mask);masked.push(o);o.layers.mask=0;}
+  function begin(camera,shadows=false){
+    epoch++;
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    scene.traverseVisible(o=>{
+      if(!o.isMesh||o.isSkinnedMesh||o.morphTargetInfluences||o.customDepthMaterial||
+        !o.layers.test(camera.layers)||o.onBeforeRender!==prototype.onBeforeRender||
+        o.onAfterRender!==prototype.onAfterRender||o.geometry.drawRange.start||
+        o.geometry.drawRange.count!==Infinity||o.customDistanceMaterial||!o.geometry.attributes.position)return;
+      if(o.frustumCulled){
+        if(!frustum.intersectsObject(o))return;
+        if(!shadows && o.material?.isMeshLambertMaterial&&!o.material.displacementMap&&
+           o.material.onBeforeCompile===T.Material.prototype.onBeforeCompile){
+          if(outside(o)){mask(o);return;}
+        }
+      }
+      if(!size(o.geometry)||o.matrixWorld.determinant()<0)return;
+      const k=key(o,o.material,shadows);
+      if(!k)return;
+      let b=pool.get(k);
+      if(!b){b={items:[],count:0};pool.set(k,b);}
+      b.epoch=epoch;b.items.push(o);b.count+=o.isInstancedMesh?o.count:1;
+    });
+    for(const [k,b] of pool){
+      if(epoch-b.epoch>60){release(b);pool.delete(k);continue;}
+      if(b.items.length>1&&b.count>0){
+        const first=b.items[0];
+        if(!b.mesh||b.mesh.instanceMatrix.count<b.count){
+          release(b);
+          const m=first.material.clone();m.color.copy(white);
+          const geometry=first.geometry.type==='BoxGeometry'?cube:solid;
+          const mesh=b.mesh=new T.InstancedMesh(geometry,m,2**Math.ceil(Math.log2(b.count)));
+          mesh.name=geometry===cube?'Frame boxes':'Frame foliage';mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
+          mesh.renderOrder=first.renderOrder;mesh.layers.mask=first.layers.mask;
+          mesh.castShadow=shadows&&first.castShadow;mesh.receiveShadow=shadows&&first.receiveShadow;
+          mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+
+        }
+        const mesh=b.mesh;
+        let i=0;
+        for(const o of b.items){
+          const scale=size(o.geometry);
+          for(let j=0;j<(o.isInstancedMesh?o.count:1);j++){
+            matrix.copy(o.matrixWorld);
+            if(o.isInstancedMesh){o.getMatrixAt(j,part);matrix.multiply(part);}
+            tint.copy(o.material.color);
+            if(o.instanceColor){o.getColorAt(j,partColor);tint.multiply(partColor);}
+            mesh.setMatrixAt(i,matrix.scale(scale));mesh.setColorAt(i++,tint);
+          }
+          mask(o);
+        }
+        mesh.count=i;mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+        mesh.visible=true;scene.add(mesh);
+      }
+      b.items.length=0;b.count=0;
+    }
+  }
+  const partColor=new T.Color();
+  function dispose(){end();for(const b of pool.values())release(b);pool.clear();cube.dispose();solid.dispose();}
+  return {begin,end,dispose};
+}

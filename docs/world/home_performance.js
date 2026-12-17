@@ -81,7 +81,9 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
         !o.morphTargetInfluences&&o.onBeforeRender===T.Object3D.prototype.onBeforeRender){
         const key=materialKey(o.material),g=o.geometry;
         if(key&&g?.attributes.position&&(!o.material.map||g.attributes.uv)&&g.drawRange.start===0&&g.drawRange.count===Infinity){
-          const e=o.matrixWorld.elements,tile=[12,14].map(i=>Math.floor(e[i]/1000)).join(',');
+          // Keep glass in the original depth-sort cells. Group opaque interior
+          // pieces across the plan origin instead of splitting at both axes.
+          const e=o.matrixWorld.elements,tile=[12,14].map(i=>o.material.transparent?Math.floor(e[i]/1000):Math.round(e[i]/4000)).join(',');
           const id=[tile,key,o.renderOrder,!!o.castShadow,!!o.receiveShadow,owner?.uuid??'',furniture?'f':'s'].join('|');
           if(!groups.has(id))groups.set(id,[]);
           groups.get(id).push(o);
