@@ -173,8 +173,8 @@ function patchBuildingMaterial(m,detail){
     const glow=detail?
       `float paneSeed=vLit-1.0;
        float glowWindow=step(0.5,vLit)*step(paneSeed,uCoverage);
-       totalEmissiveRadiance += ${WARM} * vLit * uDusk * glowWindow * (0.74+0.35*fract(paneSeed*29.7));
-       totalEmissiveRadiance += diffuseColor.rgb * max(0.0,-vLit) * uDusk * uSign * 1.6;`:
+       totalEmissiveRadiance += ${WARM} * uDusk * glowWindow * (0.74+0.35*fract(paneSeed*29.7));
+       totalEmissiveRadiance += diffuseColor.rgb * max(0.0,-vLit * uDusk) * uSign * 1.6;`:
       `float wallness = 1.0 - smoothstep(0.15, 0.4, abs(vWallNormal.y));
       vec2 tang = vec2(-vWallNormal.z, vWallNormal.x);
       float wu = dot(vWallPos.xz, tang) / 2.9, wv = vWallPos.y / 3.1;

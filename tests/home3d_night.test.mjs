@@ -109,6 +109,12 @@ t3('existing near and far facade draws share the solar clock, dim late and never
     assert.match(shader.fragmentShader,/step\([^)]*uCoverage/);
     return shader;
   });
+  // At full dusk and coverage the pane key must not amplify radiance.
+  const near=shaders[1].fragmentShader;
+  const gain=near.match(/uDusk \* glowWindow \* \(([\d.]+)\+([\d.]+)\*fract/);
+  assert.ok(gain);
+  assert.doesNotMatch(near,/vLit[^;]*\* glowWindow/);
+  assert.ok(Number(gain[1])+Number(gain[2])<=1.6,'pre-clock warm window peak');
   const fraction=()=>keys.filter(k=>k-1<clock.windowCoverage.value).length/keys.length;
   try{
     clock.setSolarClock({minute:1200,elevation:-12});
