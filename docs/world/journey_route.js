@@ -64,35 +64,46 @@ export function smoothRoutePath(points,{spacing=SPACING,maxDeviation=MAX_DEVIATI
   }
   pts[0]=[...work[0]];pts[n]=[...work.at(-1)];
   // 4. Ease corners with a 3-point average, then pull anything beyond the deviation budget back.
-  const cell=4,grid=new Map();
+  //    Numeric grid keys and two flat coordinate buffers (no per-point arrays or key strings in the
+  //    24 passes): the arithmetic is unchanged, so the result is identical, at a fraction of the cost.
+  const cell=4,grid=new Map(),KEY=2097152,gridKey=(u,v)=>u*KEY+v;
   for(let i=1;i<work.length;i++){
     const a=work[i-1],b=work[i];
     for(let u=Math.floor((Math.min(a[0],b[0])-1)/cell);u<=Math.floor((Math.max(a[0],b[0])+1)/cell);u++)
       for(let v=Math.floor((Math.min(a[1],b[1])-1)/cell);v<=Math.floor((Math.max(a[1],b[1])+1)/cell);v++){
-        const key=u+','+v;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(i);
+        const key=gridKey(u,v);let list=grid.get(key);if(!list)grid.set(key,list=[]);list.push(i);
       }
   }
-  const nearest=p=>{
-    let best=Infinity,at=null;
-    for(const i of grid.get(Math.floor(p[0]/cell)+','+Math.floor(p[1]/cell))??[]){
-      const d=distToSegment(p,work[i-1],work[i]);if(d<best){best=d;at=i;}
+  let nearAt=null;
+  const nearest=(x,z)=>{
+    let best=Infinity;nearAt=null;
+    const list=grid.get(gridKey(Math.floor(x/cell),Math.floor(z/cell)));
+    if(list)for(const i of list){
+      const a=work[i-1],b=work[i],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz,
+        t=l2?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l2)):0,d=Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);
+      if(d<best){best=d;nearAt=i;}
     }
-    return {d:best,i:at};
+    return best;
   };
-  let cur=pts;
+  const count=pts.length;
+  let cx=new Float64Array(count),cz=new Float64Array(count),nx=new Float64Array(count),nz=new Float64Array(count);
+  for(let i=0;i<count;i++){cx[i]=pts[i][0];cz[i]=pts[i][1];}
   const budget=maxDeviation*.9;
   for(let pass=0;pass<24;pass++){
-    const next=cur.map((p,i)=>{
-      if(i===0||i===cur.length-1)return p;
-      const a=cur[i-1],b=cur[i+1],q=[(a[0]+p[0]*2+b[0])/4,(a[1]+p[1]*2+b[1])/4];
-      const {d,i:seg}=nearest(q);
-      if(seg===null||d<=budget)return q;
+    nx[0]=cx[0];nz[0]=cz[0];nx[count-1]=cx[count-1];nz[count-1]=cz[count-1];
+    for(let i=1;i<count-1;i++){
+      const px=cx[i],pz=cz[i],qx=(cx[i-1]+px*2+cx[i+1])/4,qz=(cz[i-1]+pz*2+cz[i+1])/4;
+      const d=nearest(qx,qz);
+      if(nearAt===null||d<=budget){nx[i]=qx;nz[i]=qz;continue;}
       // Back off toward the previous position so the deviation stays within budget.
-      const f=Math.max(0,Math.min(1,(budget-nearest(p).d)/(d-nearest(p).d||1)));
-      return [p[0]+(q[0]-p[0])*(d>budget?Math.min(f,1):1),p[1]+(q[1]-p[1])*(d>budget?Math.min(f,1):1)];
-    });
-    cur=next;
+      const dp=nearest(px,pz),f=Math.max(0,Math.min(1,(budget-dp)/(d-dp||1)));
+      nx[i]=px+(qx-px)*(d>budget?Math.min(f,1):1);nz[i]=pz+(qz-pz)*(d>budget?Math.min(f,1):1);
+    }
+    [cx,nx]=[nx,cx];[cz,nz]=[nz,cz];
   }
+  const cur=new Array(count);
+  cur[0]=pts[0];cur[count-1]=pts[count-1];
+  for(let i=1;i<count-1;i++)cur[i]=[cx[i],cz[i]];
   // Smoothing may bunch samples where it pulled back to the budget: drop duplicates again.
   const out=[cur[0]];
   for(let i=1;i<cur.length-1;i++)if(len2(out.at(-1),cur[i])>=dup)out.push(cur[i]);
@@ -137,6 +148,21 @@ export function edgeWalkPath(points,world,space,{margin=EDGE_MARGIN,step=3,ramp=
     return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dz*t);
   };
   const onSidewalk=(p,road)=>(walks.get(road.id)??[]).some(sw=>sw.p.some((a,i)=>i&&near(p,sw.p[i-1],a)<sw.w/2+.3));
+  // Road segments in an 8 m grid, each stored in every cell its box padded by its own reach touches, in
+  // road and segment order: one cell lookup returns exactly the segments a sample can be near, in the
+  // original scan order, so the choice below is unchanged (it used to scan every road segment per sample).
+  const CELL=8,KEY=2097152,cells=new Map();
+  for(const road of roads){
+    const reach=walks.has(road.id)?road.w/2+.1:Math.max(1,road.w/2-1);
+    for(let j=1;j<road.p.length;j++){
+      const r0=road.p[j-1],r1=road.p[j];
+      for(let u=Math.floor((Math.min(r0[0],r1[0])-reach)/CELL);u<=Math.floor((Math.max(r0[0],r1[0])+reach)/CELL);u++)
+        for(let v=Math.floor((Math.min(r0[1],r1[1])-reach)/CELL);v<=Math.floor((Math.max(r0[1],r1[1])+reach)/CELL);v++){
+          const key=u*KEY+v;let list=cells.get(key);if(!list)cells.set(key,list=[]);list.push(road,j);
+        }
+    }
+  }
+  const NONE=[];
   // Dense samples along the walked line, each flagged when it hugs a sidewalk-less road centreline.
   const dense=[];
   for(let i=1;i<points.length;i++){
@@ -148,8 +174,9 @@ export function edgeWalkPath(points,world,space,{margin=EDGE_MARGIN,step=3,ramp=
     const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;d.t=[(b[0]-a[0])/l,(b[1]-a[1])/l];
     d.n=[-d.t[1],d.t[0]];
     let best=null;
-    for(const road of roads)for(let j=1;j<road.p.length;j++){
-      const r0=road.p[j-1],r1=road.p[j],dist=near(d.p,r0,r1);
+    const list=cells.get(Math.floor(d.p[0]/CELL)*KEY+Math.floor(d.p[1]/CELL))??NONE;
+    for(let at=0;at<list.length;at+=2){
+      const road=list[at],j=list[at+1],r0=road.p[j-1],r1=road.p[j],dist=near(d.p,r0,r1);
       // Up to the kerb on a road that has a pavement (a walker at the kerb side belongs to that road), else 1 m inside the edge.
       if(dist>(walks.has(road.id)?road.w/2+.1:Math.max(1,road.w/2-1))||(best&&dist>=best.dist))continue;
       const rl=Math.hypot(r1[0]-r0[0],r1[1]-r0[1])||1;
