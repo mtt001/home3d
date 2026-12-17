@@ -131,6 +131,7 @@ export function landingLayout(core, units) {
     const emit=(finish,l,r,bottom,top,v0,v1)=>{
       part(finish,l,r,bottom,top,v0,v1);
       boxes[boxes.length-1].mode=mode;
+      boxes[boxes.length-1].entryTrim=finish!=='mat';
     };
     emit('door',low+1,high-1,.8,height-1,face,face+3);
     emit('metal',low-3,low+2,0,height+4,face+3,face+6);
@@ -156,8 +157,7 @@ export function landingLayout(core, units) {
   return {boxes,entrances};
 }
 
-// 4A/4B entrance leaves turn glass-like with 外牆透明 in the bird view. 4C's own
-// leaf (tower mode) stays solid. `glass` is read each frame by the door meshes.
+// Keep door leaves, jambs and handles together, without fading lights or the lift panel.
 export const DOOR_GLASS_OPACITY=.25;
 const glassState=new WeakMap();
 export function applyDoorGlass(material,on){
@@ -200,8 +200,8 @@ export function landingLayer({model,isTowerMode=()=>false,isDoorGlass=()=>false}
       const doorMaterials=group.userData.doorMaterials=[];
       group.userData.setTowerMode=on=>{tower.visible=!!on;};
       group.userData.setTowerMode(isTowerMode());
-      for(const mode of ['all','tower'])for(const [finish,color] of Object.entries(colors)){
-        const parts=boxes.filter(b=>b.finish===finish&&b.mode===mode);
+      for(const mode of ['all','tower'])for(const entryTrim of [false,true])for(const [finish,color] of Object.entries(colors)){
+        const parts=boxes.filter(b=>b.finish===finish&&b.mode===mode&&!!b.entryTrim===entryTrim);
         if(!parts.length)continue;
         const mat=new T.MeshLambertMaterial({color,
           ...(finish==='lamp'?{emissive:0xffad59,emissiveIntensity:1.2}:{}),
@@ -215,7 +215,7 @@ export function landingLayer({model,isTowerMode=()=>false,isDoorGlass=()=>false}
         mesh.instanceMatrix.needsUpdate=true;(mode==='tower'?tower:group).add(mesh);
         if(finish==='lamp')duskEmissive(mesh,mat,1.2,3.4);
         if(finish==='green')duskEmissive(mesh,mat,.7,1.3);
-        if(mode==='all'&&(finish==='door'||finish==='wood')){
+        if(entryTrim){
           if(mesh.userData)mesh.userData.unitDoor=true;
           doorMaterials.push(mat);
           mesh.onBeforeRender=()=>applyDoorGlass(mat,isDoorGlass());

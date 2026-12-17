@@ -75,7 +75,8 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     const swings=o=>{const u=o.userData;return !!u&&(u.doorName||u.walkDoor||u.gatePivot||u.setJourneyEntry||
       ((u.setGateOpen||u.setOfficeGateOpen)&&!u.gatePivotsTagged));};
     function visit(o,owner=null,furniture=false){
-      if(!o.visible||o.userData?.isDog||(fpv&&movable(o))||(outdoor&&swings(o)))return;
+      // Entry opacity changes after FPV restores the overview. Do not freeze it into a static batch.
+      if(!o.visible||o.userData?.entryFacade||o.userData?.isDog||(fpv&&movable(o))||(outdoor&&swings(o)))return;
       if(o.isMesh&&!o.children.length&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!Array.isArray(o.material)&&
         !o.morphTargetInfluences&&o.onBeforeRender===T.Object3D.prototype.onBeforeRender){
         const key=materialKey(o.material),g=o.geometry;

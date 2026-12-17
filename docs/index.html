@@ -712,6 +712,7 @@ import { createXRSession } from './xr_session.js';
 import { createXRMovement } from './xr_move.js';
 import { setupARExport } from './ar_export.js';
 import { createVoiceTour } from './voice_tour.js';
+import {joinsEntry,entryGlassOn,createEntryFade} from './entry_fade.js';
 import {installResponsiveLayout} from './responsive_layout.js?core=1';
 import {createPerformancePanel} from './perf.js';
 import {installPlanMeasure} from './plan_measure.js';
@@ -826,6 +827,8 @@ const lowMat = new THREE.MeshLambertMaterial({color:'#c9ced6'});
 const wallMeshes = [];
 let neighborUnits;
 const exteriorOpeningHeaders = [];
+const entryOpening = M.openings.find(o=>o.style==='entry');
+const entryMeshes = [];
 function pointInRoom(x, y) {
   return M.rooms.some(room => {
     let inside = false;
@@ -858,7 +861,9 @@ for (const w of M.walls) {
   mesh.position.set((w.x0+w.x1)/2-cx, 0, (w.y0+w.y1)/2-cy);
   mesh.rotation.y = -Math.atan2(dy, dx);
   mesh.castShadow = mesh.receiveShadow = true;
-  mesh.userData.h = w.h; mesh.userData.exterior = isExteriorWall(w); scene.add(mesh); wallMeshes.push(mesh);
+  mesh.userData.h = w.h; mesh.userData.exterior = isExteriorWall(w);
+  if (joinsEntry(w,entryOpening)) entryMeshes.push(mesh);
+  scene.add(mesh); wallMeshes.push(mesh);
 }
 function setWallScale(f) { globalThis.__wallF = f; globalThis.__refitFurn?.(); for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } globalThis.__scaleOpenings?.(f); neighborUnits?.setWallScale(f); }
 // Extend the existing L-wall pier from x=659.2 to x=668, forming the narrow
@@ -1352,6 +1357,10 @@ function makeFurniture(f) {
     const tex = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
     const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({map:tex, transparent: f.style === 'diamond'}));
     pl.position.set(0, h/2, -d/2-0.2); pl.rotation.y = Math.PI; g.add(pl);
+    const fadePaper=createEntryFade([pl]);
+    g.userData.fadeEntryPaper=on=>fadePaper(!!(on && entryOpening &&
+      Math.abs(g.position.x+cx-entryOpening.x0)<entryOpening.t &&
+      g.position.z+cy>=entryOpening.y0 && g.position.z+cy<=entryOpening.y1));
   } else if (f.category === 'hutch') {          // built-in: base cabinet (wood doors), frosted sliding glass, upper wood doors to the beam; front = -z
     const wd = '#c98a48', ln = '#8d6e63', B = 80, G = 165;          // photo 48: base 80, frosted sliders 80-165, upper doors to the beam
     g.add(box(w, B, d, wd, 0, B/2, 0)); g.add(box(w, 3, d+1, '#b9803f', 0, B, 0.5));
@@ -1770,6 +1779,7 @@ function place(f) {                                   // items taller than the c
     g.position.set(f.x-cx, 0, f.y-cy); g.scale.setScalar(1); g.rotation.y = -(f.angle || 0);
   } else { g.position.set(f.x-cx, (f.elev || 0)*k, f.y-cy); g.scale.y = k; g.rotation.y = -f.angle; }
   g.visible = f.visible;
+  g.userData.fadeEntryPaper?.(lastEntryGlass);
 }
 globalThis.__refitFurn = () => { for (const f of items) if (groups.has(f.id)) place(f); };
 function buildAll() {
@@ -2135,7 +2145,8 @@ for (const o of OPEN) {
   }
   if (o.style === 'bedroom1') continue;
   const head = piece(g.L, 1, o.t, wallMat, mx, my, 0, g.ang); headers.push({mesh:head, y0:o.top});
-  if (isExteriorWall(o)) exteriorOpeningHeaders.push(head);
+  if (o.style==='entry') entryMeshes.push(head);
+  else if (isExteriorWall(o)) exteriorOpeningHeaders.push(head);
   if (o.type === 'panel') {
     const panelBody=piece(g.L,o.top,o.t,woodPanelMat,mx,my,o.top/2,g.ang);
     const panelRails=[o.top*0.28,o.top*0.56,o.top*0.84].map(y=>({mesh:piece(g.L-4,3,2,shojiMat,mx,my,y,g.ang),y}));
@@ -2214,6 +2225,7 @@ for (const o of OPEN) {
       walkDoorRegistrations.push({x:mx,y:my,initial:1,apply:a=>{pivot.rotation.y=closedYaw+yawDelta*a;}});
     }
     if (o.style === 'entry') {
+      leaf.traverse(child=>{if(child.isMesh)entryMeshes.push(child);});
       const pivot = new THREE.Group();
       const closedYaw = -Math.atan2(dy, dx);
       pivot.position.set(hx-cx, 0, hy-cy);
@@ -2238,7 +2250,10 @@ for (const o of OPEN) {
     }
     // frame posts
     const jambMat = o.style === 'aluminum' ? new THREE.MeshLambertMaterial({color:'#9ba5aa'}) : frameMat;
-    for (const [px, py] of [[o.x0, o.y0], [o.x1, o.y1]]) piece(4, o.top, o.t+2, jambMat, px, py, o.top/2, g.ang);
+    for (const [px, py] of [[o.x0, o.y0], [o.x1, o.y1]]) {
+      const jamb=piece(4, o.top, o.t+2, jambMat, px, py, o.top/2, g.ang);
+      if (o.style==='entry') entryMeshes.push(jamb);
+    }
   } else if (o.type === 'canopy') {                  // pushed-out balcony: ledge, outer windows, arched glass roof
     head.visible = false; headers.pop();
     const grp = new THREE.Group(); grp.position.set(mx-cx, 0, my-cy); grp.rotation.y = g.ang; openRoot.add(grp);
@@ -2811,6 +2826,7 @@ function loop(now=0, frame=null) {
   }
   fpvCardboard.refresh();
   journeyPlayer.update(dt);
+  syncEntryGlass();
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
   lowerFloors.userData.setView?.({xr:xrPresenting, near:homeNear, tower:towerMode, overview:overviewSection,
     outside:homePerformance.outside, interior:fpv.active || xrPresenting || !!homeWorld.world?.context.journeyActive,
@@ -2849,15 +2865,26 @@ shadowToggleButton.onclick = () => setShadowsEnabled(!renderer.shadowMap.enabled
 const exteriorToggleButton = document.getElementById('exteriorToggle');
 let exteriorWallsTransparent = true;
 const exteriorWallMaterials = new Map();
-for (const mesh of [...wallMeshes.filter(mesh => mesh.userData.exterior), ...exteriorOpeningHeaders]) {
+for (const mesh of [...wallMeshes.filter(mesh => mesh.userData.exterior && !entryMeshes.includes(mesh)), ...exteriorOpeningHeaders]) {
   const original = mesh.material;
   const isolated = original.clone();
   mesh.material = isolated;
   exteriorWallMaterials.set(mesh, {original, isolated, castShadow:mesh.castShadow});
 }
-// 4A/4B front doors turn translucent with 外牆透明 in the bird view only.
+const fadeEntry=createEntryFade([...entryMeshes,
+  ...lowerFloors.userData.core.userData.detail.meshes.filter(m=>m.userData.entryFacade)]);
+let lastEntryGlass;
+function syncEntryGlass() {
+  const on=doorGlassOn();
+  if (on===lastEntryGlass) return;
+  lastEntryGlass=on;
+  fadeEntry(on);
+  for (const group of groups.values()) group.userData.fadeEntryPaper?.(on);
+  toonMode.syncTransparency();
+}
 function doorGlassOn() {
-  return exteriorWallsTransparent && !globalThis.__fpvActive && !towerMode && !document.body.classList.contains('journey-active');
+  return entryGlassOn(exteriorWallsTransparent,globalThis.__fpvActive,
+    homeWorld.world?.context.journeyActive || document.body.classList.contains('journey-active'),xrSession.isPresenting());
 }
 function setExteriorWallsTransparent(enabled) {
   exteriorWallsTransparent = enabled;
@@ -2870,6 +2897,7 @@ function setExteriorWallsTransparent(enabled) {
   }
   toonMode.syncTransparency();
   lowerFloors.userData.setTransparent(enabled);
+  syncEntryGlass();
   exteriorToggleButton.setAttribute('aria-pressed', String(enabled));
 }
 setExteriorWallsTransparent(true);

@@ -325,6 +325,8 @@ export function buildCoreDetail(T,root,cx,cz,{carGroup=null,materials=createDeta
   const group=new T.Group();group.name='Core detail';root.add(group);
   const stat={solid:new Merge(T,cx,cz),steel:new Merge(T,cx,cz),glow:new Merge(T,cx,cz),signs:new Merge(T,cx,cz),
     wall:new Merge(T,cx,cz),dark:new Merge(T,cx,cz),ceil:new Merge(T,cx,cz),floor:new Merge(T,cx,cz),decal:new Merge(T,cx,cz)};
+  // Keep only the fourth-floor apartment-facing finish in separate material batches.
+  const entry={solid:new Merge(T,cx,cz),wall:new Merge(T,cx,cz),dark:new Merge(T,cx,cz)};
   const matKey={wall:'wallTerrazzo',dark:'darkTerrazzo',ceil:'ceilingTile',floor:'floorTile',decal:'decals'};
   const FG=FINISH_GENERATORS;
   const G=DETAIL_GENERATORS,s=DETAIL.stair,heights=CORE.floorHeights;
@@ -349,11 +351,17 @@ export function buildCoreDetail(T,root,cx,cz,{carGroup=null,materials=createDeta
     if(f===0){FG.lobbyShell1F(stat,y);FG.liftSurround(stat,y);}
     if(f>0){ // 2F-4F lobby finishes (terrazzo, doors, hydrant, stairwell tiles' fittings); the 1F lobby keeps its own layer
       const ceil=f===3?FINISH.lobby.ceilTop:FINISH.lobby.ceil;
-      FG.corridorWalls(stat,f,y,ceil);FG.lobbyFloor(stat,y);FG.lobbyCeiling(stat,y,ceil);FG.unitDoors(stat,f,y);
+      const west=f===3?entry:stat;
+      FG.corridorWalls(stat,f,y,ceil,west);FG.lobbyFloor(stat,y);FG.lobbyCeiling(stat,y,ceil);FG.unitDoors(west,f,y);
       FG.floorNumeral(stat,f,y);FG.liftSurround(stat,y);FG.hydrant(stat,y,ceil);FG.stairScreen(stat,y);FG.stairwellFittings(stat,y);
     }
   }
   const meshes=[];
+  for(const [key,batch] of Object.entries(entry)){
+    const mesh=batch.build(materials[matKey[key]||key],'Core entry '+key);
+    mesh.userData.entryFacade=true;
+    group.add(mesh);meshes.push(mesh);
+  }
   for(const key of ['solid','steel','glow','signs','wall','dark','ceil','floor','decal']){
     const mesh=stat[key].build(materials[matKey[key]||key],'Core detail '+key);
     if(mesh){group.add(mesh);meshes.push(mesh);}

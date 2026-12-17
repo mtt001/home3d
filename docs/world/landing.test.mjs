@@ -109,17 +109,22 @@ test('mode changes hide C without rebuilding or covering the interior door',asyn
   class Dummy{constructor(){this.position={set(){}};this.scale={set(){}};}updateMatrix(){}}
   const T={Group,BoxGeometry:Geometry,MeshLambertMaterial:Material,InstancedMesh:Mesh,Object3D:Dummy};
   const oldFetch=globalThis.fetch;
-  let towerMode=false;
+  let towerMode=false,glass=false;
   globalThis.fetch=async()=>({ok:true,json:async()=>units});
   try{
-    const layer=landingLayer({model,isTowerMode:()=>towerMode});
+    const layer=landingLayer({model,isTowerMode:()=>towerMode,isDoorGlass:()=>glass});
     const context={THREE:T,transform:{planToWorld:()=>[0,0],altitude:0,gradeCm:0}};
     assert.equal(layer.build(context),null);
     await new Promise(resolve=>setImmediate(resolve));
     const group=layer.build(context),tower=group.children[0];
     assert.equal(tower.visible,false);
     assert.ok(tower.children.length>0);
-    towerMode=true;layer.region(context);
+    towerMode=true;glass=true;layer.region(context);
+    const trim=tower.children.filter(o=>group.userData.doorMaterials.includes(o.material));
+    assert.equal(trim.length,4); // steel frame, leaf, wood panels and lever
+    assert.ok(trim.every(o=>o.material.transparent && o.material.opacity<.35 && !o.material.depthWrite));
+    glass=false;layer.region(context);
+    assert.ok(trim.every(o=>!o.material.transparent && o.material.opacity===1 && o.material.depthWrite));
     assert.equal(tower.visible,true);
     towerMode=false;layer.region(context);
     assert.equal(tower.visible,false);
@@ -144,7 +149,7 @@ test('tower infill backs A/B and closes the perimeter without crossing the corri
   assert.ok(walls.every(w=>!overlap(w,corridor)));
 });
 
-test('4A/4B door leaves turn translucent with 外牆透明 and never hold depth; 4C stays solid',async()=>{
+test('landing door material restores depth when transparency is off',async()=>{
   const {applyDoorGlass,DOOR_GLASS_OPACITY}=await import('./layers/landing.js');
   assert.ok(DOOR_GLASS_OPACITY>=.18&&DOOR_GLASS_OPACITY<=.32);
   const m={transparent:false,opacity:1,depthWrite:true,needsUpdate:false};
@@ -152,7 +157,7 @@ test('4A/4B door leaves turn translucent with 外牆透明 and never hold depth;
   assert.deepEqual([m.transparent,m.opacity,m.depthWrite],[true,DOOR_GLASS_OPACITY,false]);
   applyDoorGlass(m,false);
   assert.deepEqual([m.transparent,m.opacity,m.depthWrite],[false,1,true]);
-  // Only the 'all'-mode door and wood meshes are tagged; C's leaf is tower-only.
+  // C’s additional shell leaf is still tower-only.
   assert.ok(boxes.filter(b=>(b.finish==='door'||b.finish==='wood')&&b.mode==='tower').length>0);
   assert.ok(boxes.filter(b=>(b.finish==='door'||b.finish==='wood')&&b.mode==='all').length>0);
 });

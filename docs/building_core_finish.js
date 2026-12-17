@@ -224,12 +224,12 @@ export const FINISH_GENERATORS=Object.freeze({
     ctx.decal.quad(decalRect('numeral',0),o.x0+.6,y+190,o.numeralZ,52,52,'+x'); // 1F floor numeral
   },
   // Terrazzo cladding, dado, baseboard and crown on every lobby wall, wrapping the lift reveal and unit doors.
-  corridorWalls(ctx,f,y,ceil){
+  corridorWalls(ctx,f,y,ceil,west=ctx){
     const x=L.westX;
     const doors=f===3?[]:L.doors.map(([a,b])=>[a-L.surround,b+L.surround]);
     const holes=[...doors,...(f===3?[L.gap4C]:[])];
-    for(const [s,e] of spans(L.northZ,L.southZ,f===3?[[L.gap4C[0]+L.surround,L.gap4C[1]-L.surround]]:[]))panels(ctx,'x',x,1,s,e,y,y+ceil);
-    trims(ctx,'x',x,1,L.northZ,L.southZ,y,ceil,holes);
+    for(const [s,e] of spans(L.northZ,L.southZ,f===3?[[L.gap4C[0]+L.surround,L.gap4C[1]-L.surround]]:[]))panels(west,'x',x,1,s,e,y,y+ceil);
+    trims(west,'x',x,1,L.northZ,L.southZ,y,ceil,holes);
     panels(ctx,'z',L.northZ,1,1100,L.liftX,y,y+25);panels(ctx,'z',L.northZ,1,1100,L.liftX,y+205,y+ceil);
     trims(ctx,'z',L.northZ,1,1100,L.liftX,y,ceil,[[1100,L.liftX]]);trims(ctx,'z',L.northZ,1,960,1100,y,ceil,[[960,1100]]);
     panels(ctx,'z',L.southZ,-1,L.westX,L.eastX,y,y+ceil);trims(ctx,'z',L.southZ,-1,L.westX,L.eastX,y,ceil);
