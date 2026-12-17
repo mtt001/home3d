@@ -586,6 +586,7 @@
       <span class="shadow-control" role="group" aria-label="3D 陰影">
         <button id="shadowToggle" type="button" aria-pressed="false" title="陰影：關">陰影：關</button>
       </span>
+      <button id="solarToggle" aria-pressed="false">☀ 採光</button>
       <button id="daylightToggle" type="button" aria-pressed="false" title="切換早上／白天／傍晚／夜晚；選「原始」可還原預設光線">光線：原始</button>
       <button id="coreToggle" type="button" aria-pressed="false">核心筒</button>
       <span class="exterior-control" role="group" aria-label="外牆顯示">
@@ -695,6 +696,7 @@ import {buildLowerFloors} from './lower_floors.js';
 import {buildFloor4Units} from './floor4_units.js';
 import {buildOffice} from './office.js';
 import { createToonMode } from './toon.js';
+import {installSolar} from './solar_preview.js';
 import { createDaylight } from './daylight.js';
 import {buildTrees} from './trees.js';
 import {createWeather} from './weather.js';
@@ -2811,6 +2813,7 @@ function setShadowsEnabled(enabled) {
   });
   materials.forEach(material => { material.needsUpdate = true; });
 }
+installSolar({T:THREE,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
 shadowToggleButton.onclick = () => setShadowsEnabled(!renderer.shadowMap.enabled);
 const exteriorToggleButton = document.getElementById('exteriorToggle');
 let exteriorWallsTransparent = true;

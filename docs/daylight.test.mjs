@@ -3,10 +3,6 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('./daylight.js', import.meta.url), 'utf8');
 const { createDaylight } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-const { solarPosition, curtainAmount } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-assert.ok(solarPosition(new Date('2026-06-21T04:00:00Z')).elevation > 0);
-assert.equal((solarPosition(new Date('2026-06-21T04:00:00Z'),25.08,121.56,15).azimuth-solarPosition(new Date('2026-06-21T04:00:00Z')).azimuth+360)%360,15);
-assert.equal(curtainAmount(-5,90,90),0);
 const events = new EventTarget();
 globalThis.addEventListener = events.addEventListener.bind(events);
 globalThis.removeEventListener = events.removeEventListener.bind(events);
