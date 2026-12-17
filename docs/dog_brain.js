@@ -239,6 +239,16 @@ export function makeDogBrain(model, items) {
     const approach = itemPoint(gate, bowlLocalX, gate.d / 2 + DOG_RADIUS + 12);
     return { point: nearestFree(approach), face: wrap(Math.atan2(bowl.y - approach.y, bowl.x - approach.x)) };
   }
+  function bowlFor(id){
+    const agent=agents.find(a=>a.item.id===id);
+    const spot=agent&&chooseBowlApproach(agent);
+    const gate=nav.active.find(f=>f.category==='doggate');
+    if(!gate||!spot?.point)return null;
+    const bowl=itemPoint(gate,agent.index%2?-16:5,gate.d/2-15);
+    const p=spot.point;
+    if(Math.hypot(p.x-bowl.x,p.y-bowl.y)>85)return null;
+    return {point:p,heading:Math.atan2(bowl.y-p.y,bowl.x-p.x)};
+  }
   function setRoute(agent, point, state = 'walk', face = null) {
     if (!point) return false;
     let path = findPath(agent.item, point);
@@ -551,5 +561,5 @@ export function makeDogBrain(model, items) {
     return poses;
   }
 
-  return { playPoint,playMove,playHold,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+  return { bowlFor,playPoint,playMove,playHold,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

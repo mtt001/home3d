@@ -21,7 +21,7 @@ export function withinReach(player,dog,brain){
 }
 export function createDogPlay(){
   let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
-  let trail=[];
+  let trail=[],bowls=[];
   const dog=()=>pack[0];
   const set=s=>{
     phase=s;age=0;
@@ -79,6 +79,15 @@ export function createDogPlay(){
     if(!brain||!inside(owner))return false;
     const dogs=brain.poses.filter(p=>visible(p.id)&&(!selected||p.id===selected));
     if(!dogs.length||mode==='fetch'&&!plan())return false;
+    if(action==='meal'){
+      bowls=dogs.map(d=>brain.bowlFor(d.id));
+      if(bowls.some(b=>!b)||bowls.length>1&&dist(bowls[0].point,bowls[1].point)<32)return false;
+      pack=dogs;set('supper');
+      for(const [i,d] of dogs.entries()){
+        if(!brain.playMove(d.id,bowls[i].point,94)){stop();return false}
+      }
+      return true;
+    }
     if(action==='search'){
       const d=dogs[turn%dogs.length];
       trail=scentTrail(brain,d.id,requested);
@@ -117,6 +126,21 @@ export function createDogPlay(){
     if(age>14){stop();return;}
     const p=dog(),other=pack[1],arrived=age>.08&&p.playArrived;
     switch(phase){
+      case 'supper':
+        if(age>.12&&pack.every(d=>d.playArrived)){
+          pack.forEach((d,i)=>brain.playHold(d.id,bowls[i].heading,'eat'));
+          set('meal');
+        }
+        break;
+      case 'meal':
+        if(age>5.8){
+          pack.forEach((d,i)=>brain.playHold(d.id,bowls[i].heading,'sit'));
+          set('full');
+        }
+        break;
+      case 'full':
+        if(age>2.4){stop();idle=-20}
+        break;
       case 'search':
         if(arrived){
           if(!brain.playHold(p.id,aim(p,owner),'sniff')){stop();break}
@@ -170,7 +194,7 @@ export function createDogPlay(){
     }
   }
   function pose(id){
-    if(!phase||!pack.some(p=>p.id===id))return null;
+    if(mode==='meal'||!phase||!pack.some(p=>p.id===id))return null;
     const lead=id===dog().id;
     const mood=phase==='pet'?'pet':lead&&phase==='carry'?'carry':lead&&phase==='throw'?'fetch':'watch';
     const look=phase==='throw'||phase==='pick'?landing:!lead&&phase==='carry'?dog():owner;
@@ -191,7 +215,7 @@ export function createDogPlay(){
     if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:4.3,weight:0};
     return null;
   }
-  return {start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get lead(){return dog()?.id;},
+  return {start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get lead(){return dog()?.id;},get pairMeal(){return mode==='meal'&&pack.length>1;},
     get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
 }
 
@@ -221,7 +245,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   <button data-play="touch" hidden>摸摸</button>
   <section id="dogActions" hidden><select aria-label="選擇狗狗"><option value="">兩隻一起</option><option value="狗-1">瑪吉</option><option value="狗-2">莎拉</option></select><button data-play="call">叫過來</button><button data-play="pet">摸摸頭</button>
   <button data-play="place">藏玩具</button><button data-play="search">幫我藏</button>
-  <button data-play="fetch">丟球</button><button data-play="stop">休息</button></section>
+  <button data-play="meal">🍚 開飯</button><button data-play="fetch">丟球</button><button data-play="stop">休息</button></section>
   <output hidden aria-live="polite"></output>`;
   host.append(ui);
   const toggle=ui.querySelector('button'),menu=ui.querySelector('section'),status=ui.querySelector('output');
@@ -237,7 +261,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   function begin(brain,action){
     const origin=actor?{...actor.position,yaw:home.yaw}:player();
     if(!game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value,requested)){
-      cancel();wait=-18;toast(action==='search'?'玩具放不到那裡，請選空地':'請先到客廳，並留出一段空地');
+      cancel();wait=-18;toast(action==='meal'?'請確認飯碗與通道有足夠空間':action==='search'?'玩具放不到那裡，請選空地':'請先到客廳，並留出一段空地');
     }
   }
   function run(action,point=null){
@@ -267,7 +291,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     btn.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();last=performance.now();press();}});
     btn.addEventListener('click',e=>{if(!e.detail||performance.now()-last>600)press();});
   }
-  const verbs={search:'在找玩具',scent:'聞到味道了',find:'找到玩具了！',come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
+  const verbs={supper:'跑向飯碗',meal:'吃飯中',full:'吃飽了',search:'在找玩具',scent:'聞到味道了',find:'找到玩具了！',come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
   let wasFPV=false,wasShown=false;
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
   const release=new T.Vector3(),grip=new T.Vector3();
@@ -323,7 +347,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       }
     }
     fpv.setPlayActor(actor?{...actor,gesture}:gesture?{gesture}:null);
-    const text=actor?.action?'主人走向客廳':phase?(lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[phase]:'';
+    const text=actor?.action?'主人走向客廳':phase?(game.pairMeal?'瑪吉和莎拉':lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[phase]:'';
     if(status.textContent!==text){status.textContent=text;status.hidden=!text;}
   }
   function render(dt){
