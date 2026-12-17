@@ -2084,8 +2084,7 @@ canvas.addEventListener('pointerup', e => {
 const OPEN = M.openings || [];
 const openRoot = new THREE.Group(); scene.add(openRoot);
 const lowerFloors = buildLowerFloors(THREE, scene, cx, cy);
-// Keep the existing transparency API intact while exposing the facade-oriented name.
-lowerFloors.userData.setExterior = enabled => lowerFloors.userData.setTransparent(!enabled);
+let homeNear = true, explicitGlass = false;
 const headers = [];   // {mesh, y0}: wall pieces above doors/windows, follow the wall-height slider
 const glasses = [];   // {mesh, sill, top}
 const highFixtures = []; // above-window fixtures move with the resized living-room window
@@ -2722,7 +2721,7 @@ const homePerformance = createHomePerformance({THREE,scene,openRoot,lowerFloors,
 document.addEventListener('pointerdown',e=>homePerformance.beginEdit(e),true);
 document.addEventListener('keydown',e=>homePerformance.beginEdit(e),true);
 const homeWorld = await installWorld({THREE,scene,camera,controls,renderer,model:M,cx,cy,
-  setHomeDetail:near=>{lowerFloors.visible=near&&!homePerformance.outside;},
+  setHomeDetail:near=>{homeNear=near;},
   onEnabledChange:enabled=>homePerformance.setWorld(enabled),isTowerMode:()=>towerMode,isDoorGlass:()=>{try{return doorGlassOn();}catch{return false;}}});
 const {installJourney} = await import('./world/journey_player.js');
 const journeyPlayer = installJourney({THREE,scene,camera,controls,renderer,sun,daylight,setShadowsEnabled,homePerformance,world:homeWorld,model:M,cx,cy,labels,interiorView:()=> {
@@ -2734,9 +2733,6 @@ const journeyPlayer = installJourney({THREE,scene,camera,controls,renderer,sun,d
     restore(){neighbor.visible=visible;facade.forEach((o,i)=>{o.visible=visibility[i];});setExteriorWallsTransparent(exterior);}};
 },getHomeDogs:()=>[...groups.values()].filter(g=>g.userData.isDog),officeGate:amount=>xrYard?.userData.setOfficeGateOpen?.(amount),entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
 if(new URLSearchParams(location.search).get('journey')==='1')document.getElementById('hikeToggle').click();
-document.getElementById('benv').addEventListener('click', e => {
-  if (towerMode) lowerFloors.userData.setTransparent(e.currentTarget.getAttribute('aria-pressed') === 'true');
-});
 // ---------- end E1 outdoor world hook ----------
 const initialView = new URLSearchParams(location.search).get('view') === 'planter' ? 'planter' : 'overview';
 view(initialView);
@@ -2784,6 +2780,9 @@ function loop(now=0, frame=null) {
   fpvCardboard.refresh();
   journeyPlayer.update(dt);
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
+  lowerFloors.userData.setView({xr:xrPresenting, near:homeNear, tower:towerMode, overview:overviewSection,
+    outside:homePerformance.outside, interior:fpv.active || xrPresenting || !!homeWorld.world?.context.journeyActive,
+    explicitGlass, x:camera.position.x+cx, y:camera.position.y, z:camera.position.z+cy, targetY:controls.target.y});
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
   } else {
@@ -2842,7 +2841,11 @@ function setExteriorWallsTransparent(enabled) {
   exteriorToggleButton.setAttribute('aria-pressed', String(enabled));
 }
 setExteriorWallsTransparent(true);
-exteriorToggleButton.onclick = () => setExteriorWallsTransparent(!exteriorWallsTransparent);
+exteriorToggleButton.onclick = () => {
+  explicitGlass = !exteriorWallsTransparent;
+  lowerFloors.userData.setExterior(false);
+  setExteriorWallsTransparent(explicitGlass);
+};
 document.getElementById('top').onclick = () => view('top');
 document.getElementById('iso').onclick = () => view('iso');
 document.getElementById('bwindow').onclick = () => view('window');
@@ -2860,6 +2863,7 @@ function leaveTowerMode() {
   if (towerRoot) towerRoot.visible = false;
   for (const [object, visible] of towerReturnState.scene) object.visible = visible;
   for (const [object, visible] of towerReturnState.open) object.visible = visible;
+  explicitGlass = towerReturnState.explicitGlass;
   lowerFloors.userData.setExterior(false);
   setExteriorWallsTransparent(towerReturnState.exteriorTransparent);
   camera.fov = towerReturnState.cameraFov;
@@ -2917,7 +2921,9 @@ async function showTower(kind='tower') {
     try { await towerLoading; } catch (error) { console.error('大樓模型載入失敗', error); toast('大樓模型載入失敗，請稍後再試'); return; }
   }
   if (towerMode) return;
+  setOverviewSection(false);
   towerReturnState = {
+    explicitGlass,
     scene: interiorObjects.map(object => [object, object.visible]),
     open: openRootInteriorObjects.map(object => [object, object.visible]),
     exteriorTransparent: exteriorWallsTransparent,
@@ -2931,9 +2937,9 @@ async function showTower(kind='tower') {
   towerMode = true;
   document.body.classList.add('tower-mode');
   selected = null; selBox.visible = false; selTools.hidden = true;
+  explicitGlass = false;
   lowerFloors.userData.setExterior(true);
   setExteriorWallsTransparent(false);
-  if (document.getElementById('benv')?.getAttribute('aria-pressed') === 'true') lowerFloors.userData.setTransparent(true);
   towerRoot.visible = true;
   aimBuilding(kind);
 }
