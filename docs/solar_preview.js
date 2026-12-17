@@ -1,3 +1,4 @@
+import * as nightClock from './world/layers/night_clock.js';
 import {loadHomeOrientation} from './home_orientation.js';
 import {captureLight,comparisonControls} from './solar_compare.js';
 import {lighting,taipei} from './solar_math.js';
@@ -52,7 +53,9 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     $('output').value=(live?'現在 ':'模擬 ')+hhmm;
     $('small').textContent='方位 '+azimuth.toFixed(1)+'°　仰角 '+elevation.toFixed(1)+'°'+(windowSun?'　朝向客廳窗':'　客廳窗無直射');
     $('small+small').textContent=!live?(record?.time?'記錄天候 '+record.time.replace('T',' '):'模擬天候'):reading?.time?'Open-Meteo　'+reading.time.replace('T',' ')+(reading.status==='cached'?'（快取）':'')+'　風速 '+reading.wind+' km/h':'示意天光　暫無即時資料';
-    window.dispatchEvent(new CustomEvent('home3d:solar',{detail:{...light,wet,live}}));
+    const detail={...light,wet,live,minute:+time.value};
+    nightClock.setSolarClock?.(detail);
+    window.dispatchEvent(new CustomEvent('home3d:solar',{detail}));
   }
   function stop(){
     if(!saved)return;
@@ -63,6 +66,7 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     daylight.setPeriod(saved.period);
     setShadowsEnabled(saved.shadow);
     saved=null;button.setAttribute('aria-pressed','false');panel.hidden=true;
+    nightClock.setSolarClock?.(null);
     window.dispatchEvent(new CustomEvent('home3d:solar',{detail:null}));
   }
   button.onclick=()=>{
