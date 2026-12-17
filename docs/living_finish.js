@@ -1,4 +1,18 @@
 // Reusable procedural finishes. All distances in cm. No image assets.
+const materialCache=new WeakMap();
+export function indoorFinish(T,kind='wood',base='#98643a'){
+  let cache=materialCache.get(T);if(!cache){cache=new Map();materialCache.set(T,cache)}
+  const key=`${kind}:${base}`;if(cache.has(key))return cache.get(key);
+  let mat;
+  if(kind==='glass'){
+    mat=new T.MeshStandardMaterial({color:base,roughness:.36,transparent:true,opacity:.56,depthWrite:false});
+  }else{
+    const {map}=timber(T,base,true);
+    mat=new T.MeshStandardMaterial({map,roughness:.54,bumpMap:map,bumpScale:.075});
+  }
+  cache.set(key,mat);
+  return mat;
+}
 export function timber(T,base,across=false,planks=false){
   const cv=document.createElement('canvas');cv.width=cv.height=512;
   const c=cv.getContext('2d');c.fillStyle=base;c.fillRect(0,0,512,512);

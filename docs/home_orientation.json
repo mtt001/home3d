@@ -1,0 +1,249 @@
+{
+ "version": 1,
+ "task": "HOME3D-ORIENT-20261217",
+ "definition": "northBearingDeg = compass bearing (degrees clockwise from true north) of the model -z axis (plan -y). Model +x points to northBearingDeg+90. Plan cm: +x east, +y south (= scene +z). World (docs/world/world.js): metres, x east, y up, z south.",
+ "northBearingDeg": 0.0,
+ "uncertaintyDeg": 1.5,
+ "adoptedBecause": "The engineering-drawing north arrow and the OSM footprint bracket 0 deg from opposite sides (-1.3 / +1.2); their mean is -0.05 deg. planToWorld in docs/world/world.js already places the 4C plan unrotated in the OSM frame, so 0 keeps the house, the outdoor world and the sun in one frame. A 1.5 deg error moves a window shadow edge by about 2.6 cm per metre of throw.",
+ "estimates": [
+  {
+   "source": "drawing",
+   "ref": "P1-30 PDF p.3 現況圖 SCALE 1/1000 north arrow (N/S/E/W cross)",
+   "valueDeg": -1.3,
+   "method": "400 dpi render; least-squares fit of the arrow shaft (169 rows) gives N 1.48 deg clockwise of the sheet vertical; the sheet frame lines in the same photo slope 0.14 deg / -0.04 deg, so N is about 1.3 deg clockwise of drawing-up, i.e. drawing-up (model -z) bearing about -1.3 deg. Hand-drafted arrow in a photographed sheet: +-1 deg."
+  },
+  {
+   "source": "drawing-plan-match",
+   "ref": "P1-30 PDF p.10 標準層平面 (4F, unit C top-left; widths 330/270/345 = model 臥室1/和室/客廳) and p.7 壹層平面 (20M road at bottom, 8M roads top and left)",
+   "valueDeg": null,
+   "method": "Confirms the model plan axes are the drawing axes (no 90/180 deg flip): drawing-up = model -z."
+  },
+  {
+   "source": "osm-footprint",
+   "ref": "docs/walk3d/world.json building:480862188 (= HOME_FOOTPRINT, transform planToWorld/createTransform in docs/world/world.js)",
+   "valueDeg": 1.2,
+   "method": "Length-weighted edge direction of the three long edges (15.9 / 21.4 / 12.7 m): +1.08, +1.61, +1.35 deg; west edge 1.08, south edge 1.61. All 7 edges weighted: +1.7 deg. Plan placement check: plan (0,-73.5) maps to world z 5.77 vs footprint north edge 5.8."
+  },
+  {
+   "source": "osm-streets",
+   "ref": "docs/walk3d/world.json roads near home",
+   "valueDeg": null,
+   "method": "Context only: 358巷 (west, 8M) 0.0 deg, 326巷 (north) +0.8 deg, 金湖路 (south, 20M) +1.4..+1.9 deg."
+  },
+  {
+   "source": "model.worldOrigin",
+   "ref": "docs/model.json worldOrigin lat 25.0738 lon 121.6042 = world.json header origin",
+   "valueDeg": 0.0,
+   "method": "Same origin as the OSM world; local east/south metres, so grid north = true north at this scale (meridian convergence 0)."
+  }
+ ],
+ "disagreementDeg": 2.5,
+ "windows": [
+  {
+   "name": "客廳臨街窗",
+   "type": "window",
+   "room": "客廳（含原臨街陽台）",
+   "exposure": "exterior",
+   "plan": {
+    "x0": 659.2,
+    "y0": -7.3,
+    "x1": 907.4,
+    "y1": -7.3
+   },
+   "normalPlan": [
+    0.0,
+    -1.0
+   ],
+   "facingDeg": 0.0,
+   "facing": "N",
+   "widthCm": 248.2,
+   "sillCm": 90,
+   "headCm": 220,
+   "modelSrc": "LiDAR＋照片03、02（revision 2）",
+   "blockers": [
+    "原臨街陽台已併入客廳，窗外無陽台板；室內窗頂上方有 36 cm 深大梁（不影響室外遮擋）",
+    "東側為梯廳／核心筒，OSM 外框顯示其北面約比窗面外凸 0.3 m（推估），只遮擋貼近東向的低角度晨光",
+    "東北方約 7 m 外有鄰棟（OSM building 480862189，方位約 12°–69°），樓高 OSM 未標（預設 9 m），未查核",
+    "正北為車道坡道與停車區，視野開闊"
+   ]
+  },
+  {
+   "name": "臥室1凸窗",
+   "type": "window",
+   "room": "臥室1",
+   "exposure": "exterior",
+   "plan": {
+    "x0": 82,
+    "y0": -73.5,
+    "x1": 244,
+    "y1": -73.5
+   },
+   "normalPlan": [
+    0.0,
+    -1.0
+   ],
+   "facingDeg": 0.0,
+   "facing": "N",
+   "widthCm": 162.0,
+   "sillCm": 78,
+   "headCm": 220,
+   "modelSrc": "建築圖",
+   "blockers": [
+    "凸窗外突 66 cm，正面無遮擋；東北鄰棟同上，未查核高度"
+   ]
+  },
+  {
+   "name": "和室窗（推估）",
+   "type": "window",
+   "room": "和室",
+   "exposure": "exterior",
+   "plan": {
+    "x0": 440,
+    "y0": -7.5,
+    "x1": 560,
+    "y1": -7.5
+   },
+   "normalPlan": [
+    0.0,
+    -1.0
+   ],
+   "facingDeg": 0.0,
+   "facing": "N",
+   "widthCm": 120.0,
+   "sillCm": 90,
+   "headCm": 210,
+   "modelSrc": "照片推估",
+   "blockers": [
+    "西側 196 cm 處為臥室1凸窗（外凸 66 cm），遮擋低角度西北光（夏季傍晚）",
+    "窗位與尺寸為照片推估"
+   ]
+  },
+  {
+   "name": "浴廁窗",
+   "type": "window",
+   "room": "浴廁",
+   "exposure": "via-balcony",
+   "plan": {
+    "x0": 59.5,
+    "y0": 369,
+    "x1": 59.5,
+    "y1": 453
+   },
+   "normalPlan": [
+    -1.0,
+    0.0
+   ],
+   "facingDeg": 270.0,
+   "facing": "W",
+   "widthCm": 84.0,
+   "sillCm": 168,
+   "headCm": 242,
+   "modelSrc": "照片估算（07、32；牆位依平面）",
+   "blockers": [
+    "開向封閉的後陽台，非直接對外；直射光需先穿過後陽台西側外推窗（約 1.4 m 外），窗台高 168 cm"
+   ]
+  },
+  {
+   "name": "廚房後門（往後陽台）",
+   "type": "door",
+   "room": "廚房",
+   "exposure": "via-balcony",
+   "plan": {
+    "x0": 59.5,
+    "y0": 620,
+    "x1": 59.5,
+    "y1": 545
+   },
+   "normalPlan": [
+    -1.0,
+    0.0
+   ],
+   "facingDeg": 270.0,
+   "facing": "W",
+   "widthCm": 75.0,
+   "sillCm": 0,
+   "headCm": 205,
+   "modelSrc": "照片1、3＋平面；尺寸估算",
+   "blockers": [
+    "約六成灰霧玻璃的鋁門，開向封閉後陽台；非窗，列為次要採光"
+   ]
+  },
+  {
+   "name": "後陽台外推窗＋採光罩",
+   "type": "canopy",
+   "room": "後陽台",
+   "exposure": "exterior",
+   "plan": {
+    "x0": -82.5,
+    "y0": 295,
+    "x1": -82.5,
+    "y1": 683
+   },
+   "normalPlan": [
+    -1.0,
+    0.0
+   ],
+   "facingDeg": 270.0,
+   "facing": "W",
+   "widthCm": 388.0,
+   "sillCm": 110,
+   "headCm": 220,
+   "canopyDepthCm": 35,
+   "modelSrc": "照片",
+   "blockers": [
+    "外推 35 cm 採光罩在窗頂，略遮高角度午後光",
+    "西側隔 358 巷約 10.4 m 有鄰棟（OSM building 730667933，方位約 230°–278°），樓高 OSM 未標（預設 9 m），未查核；本戶窗台約在 1F 地坪上 11.3 m"
+   ]
+  },
+  {
+   "name": "凸窗西側窗",
+   "type": "window",
+   "room": "臥室1",
+   "exposure": "exterior",
+   "plan": {
+    "x0": 74.5,
+    "y0": -66,
+    "x1": 74.5,
+    "y1": 0
+   },
+   "normalPlan": [
+    -1.0,
+    0.0
+   ],
+   "facingDeg": 270.0,
+   "facing": "W",
+   "widthCm": 66.0,
+   "sillCm": 78,
+   "headCm": 220,
+   "modelSrc": "照片",
+   "blockers": [
+    "沿北立面朝西，西側 82 cm 為本戶外牆轉角，無陽台；西向視野越過 358 巷"
+   ]
+  },
+  {
+   "name": "凸窗東側窗",
+   "type": "window",
+   "room": "臥室1",
+   "exposure": "exterior",
+   "plan": {
+    "x0": 251.5,
+    "y0": 0,
+    "x1": 251.5,
+    "y1": -66
+   },
+   "normalPlan": [
+    1.0,
+    0.0
+   ],
+   "facingDeg": 90.0,
+   "facing": "E",
+   "widthCm": 66.0,
+   "sillCm": 78,
+   "headCm": 220,
+   "modelSrc": "照片",
+   "blockers": [
+    "沿北立面朝東，東側為和室外牆；客廳旁白色轉角牆柱（外凸至 y=-14.8）距 3.3 m，只擋極低角度東光"
+   ]
+  }
+ ]
+}

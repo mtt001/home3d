@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createJourneyStreetView} from '../world/journey_streetview.js';
 import {streetscape} from './streetscape.js';
 import {buildPavement} from './pedestrian.js';
 import {SpatialBatch,updateSpatialVisibility} from './spatial-batch.js';
@@ -363,6 +364,8 @@ shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const buttons=document.querySelectorAll('[data-r]'),modes=['跟隨','第一人稱','瑪吉視角','遠景','莎拉視角'];
+const sightLine=new V();
+const streetView=createJourneyStreetView({inline:$('reset'),playing:()=>playing,toggle:()=>{playing=!playing;}});
 let R=0,done=0,next=0,playing=false,pause=0,phase=0,speed=2,mode=0,snap=true;
 let manual=false,followRadius=6.3,travelSign=1,coreYaw=null;
 const held=new Map();
@@ -594,6 +597,9 @@ function loop(){
   }
   snap=false;
   cam.updateMatrixWorld();
+  cam.getWorldDirection(sightLine);
+  const overhead=Math.hypot(sightLine.x,sightLine.z)<.01;
+  streetView.update(W,p.x,p.z,overhead?dir.x:sightLine.x,overhead?dir.z:sightLine.z);
   // Fetch around the walker and 250 m along either direction of the route.
   const ahead=rt.sample(Math.min(rt.len,done+250));
   const behind=rt.sample(Math.max(0,done-250));
