@@ -1,0 +1,113 @@
+// Room rain ambience: generated WebAudio noise (no audio files) while the weather is rain.
+// Muted by default behind the same switch as the dog voice (jrt_voice.js 🔇/🔊 叫聲): this module only
+// READS that button's state. Louder and brighter when the living window is open and when the
+// first-person owner stands near it (or leans out).
+
+const clamp01 = t => Math.max(0, Math.min(1, t));
+
+/** Nearness to the window 0..1 from the listener's distance in cm (1 within 80 cm, 0 beyond 500 cm). */
+export function nearWindowFactor(distCm) {
+  if (!Number.isFinite(distCm)) return 0;
+  return clamp01(1 - (distCm - 80) / 420);
+}
+
+/**
+ * Target loudness and low-pass cutoff. windowOpen 0..1 (sash travel), near 0..1.
+ * Closed window: soft, muffled through the glass; open: louder and brighter.
+ */
+export function rainGain({raining = false, muted = true, hidden = false, windowOpen = 0, near = 0} = {}) {
+  if (!raining || muted || hidden) return {gain: 0, cutoff: 700};
+  const o = clamp01(windowOpen), k = clamp01(near);
+  const gain = .03 + .02 * k + o * (.05 + .05 * k);
+  const cutoff = 700 + 600 * k + o * (2200 + 1200 * k);
+  return {gain: +gain.toFixed(4), cutoff: Math.round(cutoff)};
+}
+
+/** The dog-voice switch: on when its button says 關閉狗叫聲 / aria-pressed=true. Missing = muted. */
+export function jrtVoiceOn(doc = globalThis.document) {
+  const b = doc?.querySelector?.('button[aria-label="關閉狗叫聲"],button[aria-label="開啟狗叫聲"]');
+  return !!b && b.getAttribute('aria-pressed') === 'true';
+}
+
+/** Two seconds of soft rain: pink-ish noise plus sparse droplet ticks; loops seamlessly enough. */
+function rainBuffer(ctx) {
+  const n = Math.floor(ctx.sampleRate * 2), buf = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    let b0 = 0, b1 = 0, b2 = 0, drop = 0;
+    for (let i = 0; i < n; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = .99765 * b0 + w * .099046; b1 = .963 * b1 + w * .2965; b2 = .57 * b2 + w * 1.0526;
+      if (Math.random() < .0009) drop = .6 + Math.random() * .4;
+      drop *= .985;
+      d[i] = (b0 + b1 + b2 + w * .1848) * .11 + drop * w * .5;
+    }
+    // Fade the seam.
+    const f = Math.floor(ctx.sampleRate * .03);
+    for (let i = 0; i < f; i++) { const k = i / f; d[n - 1 - i] = d[n - 1 - i] * k + d[i] * (1 - k); }
+  }
+  return buf;
+}
+
+/**
+ * isRaining(): weather is rain (the 天氣 select, kept in sync by the solar panel).
+ * getWindowOpen(): 0..1 sash travel. getListener(): {dist (cm) or null, leaning}.
+ */
+export function installRoomRainAudio({isRaining = () => false, getWindowOpen = () => 0, getListener = () => null,
+  isMuted = null, doc = globalThis.document, win = globalThis.window} = {}) {
+  isMuted ||= () => !jrtVoiceOn(doc);
+  let ctx = null, gainNode = null, filter = null, source = null, target = {gain: 0, cutoff: 700}, idle = 0;
+  let hardMute = false, muteMark = null;
+  const ensure = () => {
+    if (ctx || !isRaining()) return;
+    const AC = win?.AudioContext || win?.webkitAudioContext; if (!AC) return;
+    try {
+      ctx = new AC();
+      gainNode = ctx.createGain(); gainNode.gain.value = 0;
+      filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 700; filter.Q.value = .4;
+      source = ctx.createBufferSource(); source.buffer = rainBuffer(ctx); source.loop = true;
+      source.connect(filter).connect(gainNode).connect(ctx.destination); source.start();
+    } catch { ctx = null; }
+  };
+  // Audio needs a user gesture (iPad): create / resume on any tap, e.g. the dog-voice switch itself.
+  const gesture = () => { ensure(); if (ctx && ctx.state !== 'running' && target.gain > 0) ctx.resume?.().catch?.(() => {}); };
+  const onGesture = () => { gesture(); setTimeout(gesture, 0); };
+  doc?.addEventListener?.('pointerup', onGesture, true);
+  doc?.addEventListener?.('click', onGesture, true);
+  // A global 'mute' (same event the dog voice listens to) silences until the voice switch changes.
+  const onMute = () => { hardMute = true; muteMark = jrtVoiceOn(doc); };
+  win?.addEventListener?.('mute', onMute);
+
+  function compute() {
+    if (hardMute && jrtVoiceOn(doc) !== muteMark) hardMute = false;
+    const l = getListener?.() || {};
+    const near = l.leaning ? 1 : l.dist == null ? .3 : nearWindowFactor(l.dist);
+    return rainGain({raining: !!isRaining(), muted: hardMute || !!isMuted(), hidden: !!doc?.hidden,
+      windowOpen: +getWindowOpen?.() || 0, near});
+  }
+  function tick(dt) {
+    const next = compute();
+    const changed = Math.abs(next.gain - target.gain) > .0015 || Math.abs(next.cutoff - target.cutoff) > 40;
+    target = next;
+    if (!ctx) return;
+    if (changed) {
+      const t = ctx.currentTime;
+      gainNode.gain.setTargetAtTime(target.gain, t, .5);
+      filter.frequency.setTargetAtTime(target.cutoff, t, .4);
+    }
+    // Suspend after a few silent seconds (battery); resume when audible again.
+    if (target.gain > 0) { idle = 0; if (ctx.state === 'suspended') ctx.resume?.().catch?.(() => {}); }
+    else if ((idle += Math.max(0, dt || 0)) > 3 && ctx.state === 'running') ctx.suspend?.().catch?.(() => {});
+  }
+  return {
+    tick,
+    get target() { return {...target}; },
+    get running() { return ctx?.state === 'running'; },
+    get level() { return gainNode ? gainNode.gain.value : 0; },
+    dispose() {
+      doc?.removeEventListener?.('pointerup', onGesture, true); doc?.removeEventListener?.('click', onGesture, true);
+      win?.removeEventListener?.('mute', onMute);
+      try { source?.stop(); } catch {} ctx?.close?.(); ctx = null;
+    }
+  };
+}

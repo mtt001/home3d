@@ -701,6 +701,9 @@ import {installSolar} from './solar_preview.js';
 import { createDaylight } from './daylight.js';
 import {buildTrees} from './trees.js';
 import {createWeather} from './weather.js';
+import * as livingCurtainModule from './living_curtain.js';
+import * as livingTvModule from './living_tv.js';
+import * as roomRainModule from './room_rain_audio.js';
 import {buildSite} from './site.js';
 import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from './r1_door.js';
 import {createWalkDoors} from './fpv_doors.js';
@@ -2739,8 +2742,23 @@ const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,g
     !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&!windowLean?.busy&&
     document.getElementById('stage').clientWidth>0})});
 const livingOpening=OPEN.find(o=>o.name==='客廳臨街窗');
+// Living room E: curtain, TV power, rain ambience (docs/living_curtain.js, living_tv.js, room_rain_audio.js).
+const livingTools=document.querySelector('.tools'), tvPauseButton=document.getElementById('btv');
+let livingCurtain=null, livingTv=null, roomRain=null;
+try{if(typeof livingCurtainModule.installLivingCurtain==='function')livingCurtain=livingCurtainModule.installLivingCurtain({T:THREE,groups,
+  getItem:()=>items?.find(i=>i.id==='客廳-6'),closedLeftX:livingOpening?livingOpening.x0+24:null,
+  keep:WINDOW_SPECS['客廳臨街窗']?.curtainKeep??.5,canvas,camera,fpv,toolbar:livingTools,after:tvPauseButton});}catch(e){console.warn('living curtain',e);}
 const windowLean=livingSlider&&installWindowLean({T:THREE,host:document.getElementById('stage'),camera,controls,fpv,groups,cx,cy,canvas,
-  M,getItems:()=>items,built:livingSlider,spec:WINDOW_SPECS[livingOpening.name],getBrain:()=>dogBrain,toast});
+  M,getItems:()=>items,built:livingSlider,spec:WINDOW_SPECS[livingOpening.name],getBrain:()=>dogBrain,toast,curtainApi:livingCurtain});
+try{if(typeof livingTvModule.installLivingTv==='function')livingTv=livingTvModule.installLivingTv({T:THREE,scene,getScreen:()=>globalThis.__tvScreenMesh,
+  program:tvProgram,isProgramPlaying:()=>tvPauseButton?.getAttribute('aria-pressed')!=='false',canvas,camera,fpv,toolbar:livingTools,after:tvPauseButton,
+  isJourney:()=>document.body.classList.contains('journey-active')});}catch(e){console.warn('living tv',e);}
+try{if(typeof roomRainModule.installRoomRainAudio==='function'){
+  const rainSelect=document.getElementById('weatherRain'), windowMid=livingOpening&&{x:(livingOpening.x0+livingOpening.x1)/2,y:(livingOpening.y0+livingOpening.y1)/2};
+  roomRain=roomRainModule.installRoomRainAudio({isRaining:()=>rainSelect?.value==='rain',getWindowOpen:()=>windowLean?.sequence?.sash?.fraction||0,
+    getListener:()=>{const lean=['lean','look'].includes(windowLean?.phase),p=fpv?.playOwner;
+      return {leaning:lean,dist:p&&windowMid?Math.hypot(p.x-windowMid.x,p.y-windowMid.y):null};}});}}catch(e){console.warn('room rain',e);}
+globalThis.__livingE={curtain:livingCurtain,tv:livingTv,rain:roomRain};   // debug / screenshot hook
 globalThis.__windowLean=windowLean;   // debug / screenshot hook
 let lastFrame = 0;
 let xrWasPresenting = false;
@@ -2750,6 +2768,9 @@ function loop(now=0, frame=null) {
   tvProgram.update(now / 1000);
   play.tick(dt);
   windowLean?.tick(dt);
+  livingCurtain?.tick?.(dt);
+  livingTv?.tick?.(dt);
+  roomRain?.tick?.(dt);
   const runtimeBrain = travelBrain || dogBrain;
   if (runtimeBrain) {
     runtimeBrain.update(dt);

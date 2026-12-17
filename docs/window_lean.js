@@ -270,7 +270,7 @@ const LABEL_OPEN = '🪟 開窗看外面', LABEL_CLOSE = '關窗';
  * the walking owner (display avatar), arm reach / lean on the rig, the sash, curtain, dogs and
  * the eye-view camera. Call tick(dt) after dog play's tick and render(dt) before controls.update.
  */
-export function installWindowLean({T, host, camera, controls, fpv, groups, cx, cy, M, getItems = () => [], built, spec, getBrain, toast, canvas}) {
+export function installWindowLean({T, host, camera, controls, fpv, groups, cx, cy, M, getItems = () => [], built, spec, getBrain, toast, canvas, curtainApi = null}) {
   const g = built.geometry, seq = createWindowLean(spec);
   const ui = document.createElement('div'); ui.className = 'window-lean';
   ui.innerHTML = `<style>
@@ -297,6 +297,8 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   const planOf = (along, inset) => g.plan(along, inset);
 
   function curtainSet(k) {
+    // One curtain state (docs/living_curtain.js): the lean only adds a temporary pull-aside.
+    if (typeof curtainApi?.setLeanPull === 'function') { curtainApi.setLeanPull(k); return; }
     const grp = groups.get(spec.curtainId);
     if (!grp) return;
     if (curtain.group !== grp) {
@@ -433,6 +435,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     const r = canvas.getBoundingClientRect();
     ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
     ray.setFromCamera(ndc, camera);
+    if (curtainApi?.covers?.(ray)) return; // the tap lands on the curtain (it toggles itself)
     if (ray.intersectObjects(built.meshes.concat(built.sashes.flatMap(s => s.parts)), false).length) start();
   });
   function nearWindow() {
