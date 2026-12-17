@@ -86,8 +86,13 @@ export function makeWindowFurniture(THREE, g, f, w, d, h) {
       c.beginPath();c.ellipse(x+side*8+7*Math.sin(2*Math.PI*y/768),y,6,13,side*.74,0,2*Math.PI);c.fill();
     }
   }
+  const weave=canvas.getContext('2d');
+  for(let i=0;i<canvas.height;i+=3){
+    weave.fillStyle='rgba(84,62,42,.07)';
+    weave.fillRect(0,i,canvas.width,1);
+  }
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
-  const curtain=new THREE.Mesh(cloth,new THREE.MeshLambertMaterial({map,side:THREE.DoubleSide}));
+  const curtain=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,roughness:.94}));
   curtain.position.y=drop/2;g.add(curtain);
   box(w,1,3,'#a59b86',0,drop+.5,-1.5);
   return true;

@@ -44,8 +44,17 @@ export function homeShellLayer({isTowerMode=()=>false}={}){
             patch.set(true);
           }
         }
+        // Decide from the scene copy in the same render, including the frame
+        // where an outdoor journey hides it independently of camera distance.
+        const base=scene.children.find(o=>o.name==='4C lower floors');
+        far.visible=visible&&!context.journeyInterior&&!!base?.userData.useWorldBase;
+        if(far.visible&&!far.userData.built){
+          const lower=buildLowerFloors(T,far,0,0);
+          lower.userData.setExterior(true);
+          far.updateMatrixWorld(true);
+          far.userData.built=true;
+        }
         if(visible&&(!stone.length||(far.userData.built&&!farTinted))){
-          const lower=scene.children.find(o=>o.name==='4C lower floors');
           const seen=new Set(stone.map(s=>s.mat));
           const tint=o=>{
             const m=o.material;
@@ -59,7 +68,7 @@ export function homeShellLayer({isTowerMode=()=>false}={}){
             };
             m.needsUpdate=true;
           };
-          lower?.traverse(tint);far.traverse(tint);farTinted=!!far.userData.built;
+          base?.traverse(tint);far.traverse(tint);farTinted=!!far.userData.built;
         }
         if(!visible&&stone.length){
           for(const s of stone){
@@ -85,21 +94,15 @@ export function homeShellLayer({isTowerMode=()=>false}={}){
         hook=function(...args){sync();previous?.apply(this,args);};
         scene.onBeforeRender=hook;
       }
-      group.userData.setDetail=(near)=>{
+      group.userData.setDetail=()=>{
         attach();
         tower.visible=!!context.journeyActive&&!isTowerMode()&&!context.journeyInterior&&!context.homeOverview;
-        far.visible=!near&&!isTowerMode();
-        if(far.visible&&!far.userData.built){
-          const lower=buildLowerFloors(T,far,0,0);
-          lower.userData.setExterior(true);
-          far.userData.built=true;
-        }
       };
       group.userData.release=()=>{
         restore();towerPatch.dispose();
         if(scene?.onBeforeRender===hook)scene.onBeforeRender=previous;
       };
-      group.userData.setDetail(true);
+      group.userData.setDetail();
       return group;
     },
     dispose(group){

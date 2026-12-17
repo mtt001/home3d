@@ -1,5 +1,6 @@
 // Low-detail context model for the building below apartment 4C.
 // Plan coordinates are centimetres from the building's northwest corner.
+import { createTowerTile } from './tower.js';
 import { buildStorefronts } from './storefronts.js';
 import { buildBuildingCore } from './building_core.js';
 
@@ -254,12 +255,16 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
     mesh.renderOrder = material === glass ? 2 : 1;
     root.add(mesh);
   }
+  const tile = createTowerTile(THREE);
+  const walls = root.children.filter(o => o.material === brick || o.material === upperBrick)
+    .map(o => [o, o.material]);
   const materials = [brick, upperBrick, slabMat, upperBand, glass, trim, stoneJoint, stairMat, upperStairMat, upperFrameMat, latticeMat, silverMat, awningGreen, shutterMat];
   let transparentState = true;
   let exteriorOverride = false;
   let coreFocus = false;
   const applyMaterialState = () => {
     const transparent = transparentState && !exteriorOverride;
+    for (const [mesh, original] of walls) mesh.material = exteriorOverride && !coreFocus ? tile : original;
     for (const material of materials) {
       material.transparent = transparent;
       material.opacity = coreFocus ? (material === glass ? 0.02 : 0.035) : transparent ? (material === glass ? 0.22 : material === upperStairMat || material === stairMat ? 0.16 : 0.4) : 1;
@@ -271,7 +276,26 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
     core.userData.setStairTransparent?.(transparent || coreFocus);
   };
   root.userData.setTransparent = enabled => { transparentState = !!enabled; applyMaterialState(); };
-  root.userData.setExterior = on => { exteriorOverride = !!on; applyMaterialState(); };
+  root.userData.setExterior = on => {
+    if (exteriorOverride === !!on) return;
+    exteriorOverride = !!on;
+    applyMaterialState();
+  };
+  root.userData.setView = view => {
+    const {visible, exterior} = lowerFloorView(view);
+    root.userData.useWorldBase = !view.xr && !visible;
+    if (!view.xr) root.visible = visible;
+    root.userData.setExterior(exterior);
+  };
   root.userData.setCoreFocus = on => { coreFocus=!!on; core.visible=true; if(!on)core.userData.setPlanView(false); storefronts.visible=!on; applyMaterialState(); };
   return root;
+}
+
+// Keep the scene copy for views that own their material or section state.
+// The streamed shell supplies the base when the outdoor walk hides the home.
+export function lowerFloorView({near, tower, overview, outside, interior, explicitGlass, x, y, z, targetY}) {
+  const oblique = Math.hypot(x - 1021, z - 755) > Math.abs(y - targetY);
+  const beyond = x < 0 || x > 2536 || z < -340 || z > 1714;
+  const exterior = !explicitGlass && (tower || (!overview && !interior && beyond && (oblique || !near)));
+  return {visible: !outside && !!(near || tower || overview || explicitGlass || interior), exterior};
 }
