@@ -179,8 +179,11 @@ export function makeDogRig(THREE, item = {}) {
     const mask=(1-smooth(.105,.151,px+fuzz))*smooth(.011,.074,py)
       *smooth(blaze-.016,blaze+.027,Math.abs(pz)+fuzz)*smooth(-.114,-.063,px);
     const eyePatch=spot(px,py,.069,.132,.108,.126,2.4) * smooth(.038,.145,-pz+fuzz);
-    const amber=isSara?mask:eyePatch*.95;
-    return mix(white,mix(tan,darkTan,.11+.14*Math.sin(px*17+py*14)**2),amber)
+    // 莎拉 has a wide white blaze and a darker mask beside the eyes.
+    // 瑪吉 has a softer patch over just one eye.
+    const amber=isSara?mask:eyePatch*.82;
+    const brow=spot(px,py,.076,.135,.049,.038,1.5)*smooth(.065,.14,Math.abs(pz));
+    return mix(white,mix(isSara?tan:0xd2a57d,darkTan,.08+brow*(isSara?.32:.12)+.14*Math.sin(px*17+py*14)**2),amber)
       .multiplyScalar(.97+.025*Math.sin(pz*125+px*68)*Math.sin(py*146+px*83));
   }
   sculptRings(head,'cranium',skull,40,facePoint,facePigment);
@@ -571,7 +574,7 @@ export function makeDogRig(THREE, item = {}) {
     setBodyPose(poseBlend.bodyY+Math.sin(elapsed*1.65)*h*.004+trotBounce,bodyZ);
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
     const bob=Math.sin(gait*2+.7)*h*.011*moveBlend;
-    const anticipation=(mood==='watch'||mood==='fetch'||mood==='carry'||mood==='pet')?1:0;
+    const anticipation=mood?1:0;
     const moodTilt=mood?Math.sin(elapsed*(mood==='watch'?1.2:2.0)+seed*8)*.035:0;
     head.rotation.x=attention*(isSara?-1:1)*(.15+.095*Math.sin(elapsed*3.1))
       +anticipation*(.035+.018*Math.sin(elapsed*4.4+seed*5));
