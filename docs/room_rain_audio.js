@@ -3,6 +3,21 @@
 // READS that button's state. Louder and brighter when the living window is open and when the
 // first-person owner stands near it (or leans out).
 
+// Model wall segments already stop at openings. Ignore grazing a jamb
+// or hitting the source window itself, and cap attenuation at two walls.
+export function wallCount(walls,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y;
+  let count=0;
+  for(const w of walls){
+    const u=w.x1-w.x0,v=w.y1-w.y0,det=dx*v-dy*u;
+    if(Math.abs(det)<1e-6)continue;
+    const x=w.x0-a.x,y=w.y0-a.y;
+    const t=(x*v-y*u)/det,s=(x*dy-y*dx)/det;
+    if(t>0&&t<1&&s>0&&s<1&&++count===2)break;
+  }
+  return count;
+}
+
 export function rainPan(dx,dy,yaw){
   const d=Math.hypot(dx,dy);
   return d>1&&Number.isFinite(yaw) ? .8*(dx*Math.cos(yaw)+dy*Math.sin(yaw))/d:0;
@@ -19,12 +34,12 @@ export function nearWindowFactor(distCm) {
  * Target loudness and low-pass cutoff. windowOpen 0..1 (sash travel), near 0..1.
  * Closed window: soft, muffled through the glass; open: louder and brighter.
  */
-export function rainGain({raining = false, muted = true, hidden = false, windowOpen = 0, near = 0} = {}) {
+export function rainGain({raining = false, muted = true, hidden = false, walls = 0, windowOpen = 0, near = 0} = {}) {
   if (!raining || muted || hidden) return {gain: 0, cutoff: 700};
   const o = clamp01(windowOpen), k = clamp01(near);
   const gain = .03 + .02 * k + o * (.05 + .05 * k);
   const cutoff = 700 + 600 * k + o * (2200 + 1200 * k);
-  return {gain: +gain.toFixed(4), cutoff: Math.round(cutoff)};
+  return {gain: +(gain*.55**walls).toFixed(4), cutoff: Math.round(cutoff*.68**walls)};
 }
 
 /** The dog-voice switch: on when its button says 關閉狗叫聲 / aria-pressed=true. Missing = muted. */
@@ -94,7 +109,7 @@ export function installRoomRainAudio({isRaining = () => false, getWindowOpen = (
     }
     const near = l.leaning ? 1 : l.dist == null ? .3 : nearWindowFactor(l.dist);
     return rainGain({raining: !!isRaining(), muted: hardMute || !!isMuted(), hidden: !!doc?.hidden,
-      windowOpen: +getWindowOpen?.() || 0, near});
+      walls:l.walls, windowOpen: +getWindowOpen?.() || 0, near});
   }
   function tick(dt) {
     const next = compute();

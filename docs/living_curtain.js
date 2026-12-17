@@ -67,7 +67,12 @@ function readStored(storage) {
  * Runtime: finds the cloth inside groups.get(id) (rebuilt on layout edits), adds a full-length rod,
  * a 「窗簾」 tool button and an FPV tap. tick(dt) after the window lean's tick.
  */
-export function installLivingCurtain({T, groups, id = '客廳-6', getItem = () => null, closedLeftX = null,
+export function clothTransmission(width,rest,sun){
+  // As folds compress, more layers overlap and less light passes through.
+  return .19*Math.min(1,Math.max(0,sun/1.25))*Math.min(1,width/(2*rest));
+}
+
+export function installLivingCurtain({T, groups, sun=null, id = '客廳-6', getItem = () => null, closedLeftX = null,
   keep = .5, canvas = null, camera = null, fpv = null, toolbar = null, after = null, storage = globalThis.localStorage}) {
   const saved=readStored(storage);
   const state = createCurtainState({open: saved !== 'closed'});
@@ -140,6 +145,12 @@ export function installLivingCurtain({T, groups, id = '客廳-6', getItem = () =
     state.step(dt);
     if (!att.mesh) return;
     const width = curtainWidth({restW: att.w, closedW: att.closedW, open: state.value, lean: state.lean, keep});
+    const mat=att.mesh.material;
+    if(sun&&mat.emissive){
+      const light=clothTransmission(width,att.w,sun.intensity);
+      mat.emissive.setRGB(light,light*.86,light*.65);
+      mat.opacity=1-light*.55;
+    }
     const speed = dt > 0 ? (width - lastWidth) / dt : 0; // + = drawing closed (wider)
     const wantSway = Math.max(-1, Math.min(1, -speed / 120));
     sway += (wantSway - sway) * Math.min(1, dt * 4);

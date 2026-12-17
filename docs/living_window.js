@@ -92,7 +92,7 @@ export function makeWindowFurniture(THREE, g, f, w, d, h) {
     weave.fillRect(0,i,canvas.width,1);
   }
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
-  const curtain=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,roughness:.94}));
+  const curtain=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({map,emissiveMap:map,transparent:true,side:THREE.DoubleSide,roughness:.94,forceSinglePass:true}));
   curtain.position.y=drop/2;g.add(curtain);
   box(w,1,3,'#a59b86',0,drop+.5,-1.5);
   return true;

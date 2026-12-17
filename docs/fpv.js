@@ -361,7 +361,10 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   function footstep() {
     if (!footOn || !footAudio || footAudio.ctx.state !== 'running') return;
     const ctx = footAudio.ctx, osc = ctx.createOscillator(), gain = ctx.createGain();
-    osc.type = 'sine'; osc.frequency.setValueAtTime(105, ctx.currentTime); osc.frequency.exponentialRampToValueAtTime(48, ctx.currentTime + .07);
+    const tile=['廚房','浴廁','後陽台'].includes(roomAt(point.x,point.y));
+    osc.type = tile?'triangle':'sine';
+    osc.frequency.setValueAtTime(tile?260:105, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(tile?96:48, ctx.currentTime + (tile ? .035:.07));
     gain.gain.setValueAtTime(.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(.035, ctx.currentTime + .008); gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + .09);
     osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + .1);
   }

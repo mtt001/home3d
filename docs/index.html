@@ -763,6 +763,7 @@ const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
 const canvas = document.getElementById('view3d');
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.enabled = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#c8d7e4');
 const toonMode = createToonMode(THREE, scene, document.getElementById('btoon'));
@@ -2775,7 +2776,7 @@ const livingOpening=OPEN.find(o=>o.name==='客廳臨街窗');
 // Living room E: curtain, TV power, rain ambience (docs/living_curtain.js, living_tv.js, room_rain_audio.js).
 const livingTools=document.querySelector('.tools'), tvPauseButton=document.getElementById('btv');
 let livingCurtain=null, livingTv=null, roomRain=null;
-try{if(typeof livingCurtainModule.installLivingCurtain==='function')livingCurtain=livingCurtainModule.installLivingCurtain({T:THREE,groups,
+try{if(typeof livingCurtainModule.installLivingCurtain==='function')livingCurtain=livingCurtainModule.installLivingCurtain({T:THREE,groups,sun,
   getItem:()=>items?.find(i=>i.id==='客廳-6'),closedLeftX:livingOpening?livingOpening.x0+24:null,
   keep:WINDOW_SPECS['客廳臨街窗']?.curtainKeep??.5,canvas,camera,fpv,toolbar:livingTools,after:tvPauseButton});}catch(e){console.warn('living curtain',e);}
 const windowLean=livingSlider&&installWindowLean({T:THREE,host:document.getElementById('stage'),camera,controls,fpv,groups,cx,cy,canvas,
@@ -2787,7 +2788,7 @@ try{if(typeof roomRainModule.installRoomRainAudio==='function'){
   const rainSelect=document.getElementById('weatherRain'), windowMid=livingOpening&&{x:(livingOpening.x0+livingOpening.x1)/2,y:(livingOpening.y0+livingOpening.y1)/2};
   roomRain=roomRainModule.installRoomRainAudio({isRaining:()=>rainSelect?.value==='rain',getWindowOpen:()=>windowLean?.sequence?.sash?.fraction||0,
     getListener:()=>{const lean=['lean','look'].includes(windowLean?.phase),p=fpv?.playOwner;
-      return {leaning:lean,yaw:p?.yaw,dx:windowMid?.x-p?.x,dy:windowMid?.y-p?.y,dist:p&&windowMid?Math.hypot(p.x-windowMid.x,p.y-windowMid.y):null};}});}}catch(e){console.warn('room rain',e);}
+      return {walls:!lean&&p&&windowMid&&rainSelect?.value==='rain'?roomRainModule.wallCount?.(M.walls,p,windowMid):0,leaning:lean,yaw:p?.yaw,dx:windowMid?.x-p?.x,dy:windowMid?.y-p?.y,dist:p&&windowMid?Math.hypot(p.x-windowMid.x,p.y-windowMid.y):null};}});}}catch(e){console.warn('room rain',e);}
 globalThis.__livingE={curtain:livingCurtain,tv:livingTv,rain:roomRain};   // debug / screenshot hook
 globalThis.__windowLean=windowLean;   // debug / screenshot hook
 let lastFrame = 0;
