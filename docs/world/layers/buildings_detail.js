@@ -130,6 +130,9 @@ export function describeBuilding(b,index){
   const r=n=>((seed>>>n)&1023)/1024;
   // Neighbours seen from the 4F window carry a photo-based facade style (neighbour_facades.js).
   const style=facadeStyle(b);
+  if(style?.frontage)return {kind,levels:style.levels,seed,p,shop,arcade,pitched:false,
+    roof:style.roof,tint:style.tint,trim:style.trim,grille:style.grille,
+    grilleShare:style.grilleShare,acShare:style.acShare,shed:0,windowStep:2.6+r(19)*.5};
   if(style)return {kind:'residential',levels:style.levels??levels,seed,p,shop:null,pitched:false,roof,arcade:null,
     tint:style.tint,trim:style.trim,grille:style.grille,grilleShare:style.grilleShare,acShare:style.acShare,
     shed:0,windowStep:2.6+r(19)*.5,style};

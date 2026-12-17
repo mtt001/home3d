@@ -48,9 +48,29 @@ export const STYLE_PALETTE=Object.freeze({
   latticeBack:0x5a4c47,lattice:0xf2efe6,tileRoof:0xa4482f
 });
 
+// Use the shared finish palette without copying near-field ornaments or
+// overriding street-level shops on the outer blocks.
+const ROOF_ZONES=[
+  {match:(x,z)=>x<-82&&z>=-12&&z<=22,roof:0xa35043,palette:'970983778'},
+  {match:(x,z,n)=>z>48&&n>=5,roof:0x54555b,palette:'970983779'},
+  {match:(x,z)=>x>65&&z<-20,roof:0xaca79b,palette:'480862189'},
+  {match:()=>true,roof:0x777778,palette:'480862190'}
+];
+
 export function facadeStyle(b){
   const id=String(b?.osm_id??'')||String(b?.id??'').replace(/^building:/,'');
-  return FACADE_STYLES[id]??(b?.style?b:null);
+  if(id==='480862188')return null;
+  if(FACADE_STYLES[id]||b?.style)return FACADE_STYLES[id]??b;
+  if(!id||!b.p?.length||!(b.h>0))return null;
+  const [x,z]=b.p.reduce(([a,c],[u,v])=>[a+u/b.p.length,c+v/b.p.length],[0,0]);
+  if((x>-5.5&&z>-4.65)||Math.hypot(x+5.5,z+4.65)>150)return null;
+  // © OpenStreetMap contributors (ODbL), walk3d/world.json. h includes
+  // upstream estimates. Missing storey counts are 推估 at 3.1 m/storey.
+  const levels=Number(b.levels)>0?Number(b.levels):Math.max(1,Math.round(b.h/3.1));
+  // Roof zones visually checked against 內政部國土測繪中心 PHOTO2 (2024)
+  // https://wmts.nlsc.gov.tw/ — colour and extent 推估, no imagery shipped.
+  const row=ROOF_ZONES.find(zone=>zone.match(x,z,levels));
+  return {...FACADE_STYLES[row.palette],h:b.h,levels,roof:row.roof,frontage:true};
 }
 
 // Buildings for one stream tile plus the infill anchored to it.
