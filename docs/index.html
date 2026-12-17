@@ -688,7 +688,7 @@ import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
 import {installDogPlay} from './dog_play.js';
 import {makeWindowFurniture} from './living_window.js';
 import {makeLivingTable} from './living_table.js';
-import {indoorFinish,batchParts,timber,ledgeDetails,fan,windowFan,windowShelf,quilt as drapeQuilt} from './living_finish.js';
+import {woodRoom,indoorFinish,batchParts,timber,ledgeDetails,fan,windowFan,windowShelf,quilt as drapeQuilt} from './living_finish.js?v=wood1';
 import {makeLivingAC} from './living_ac.js?v=ac2';
 import {makeLivingBeam} from './living_beam.js';
 import {buildGarden} from './garden.js';
@@ -785,12 +785,9 @@ const daylight = createDaylight({THREE, scene, hemisphere, sun, fill:interiorFil
 for (const r of M.rooms) {
   const s = new THREE.Shape(r.points.map(([x,y]) => new THREE.Vector2(x-cx, -(y-cy))));
   const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI/2);  // normal up, (x,y) -> (x, 0, y)
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({color:r.color, side:THREE.DoubleSide}));
-  if(r.name.startsWith('客廳')){
-    const floor=timber(THREE,'#88492d',false,true);
-    floor.map.repeat.set(1/182,1/182);
-    floor.side=THREE.DoubleSide;m.material=floor;
-  }
+  const finish = woodRoom(r.name) ? indoorFinish(THREE,'floor','#894326') :
+    new THREE.MeshLambertMaterial({color:r.color, side:THREE.DoubleSide});
+  const m = new THREE.Mesh(g,finish);
   m.receiveShadow = true; scene.add(m);
 }
 for (const finish of (M.floorFinishes || [])) {
@@ -811,7 +808,13 @@ for (const finish of (M.floorFinishes || [])) {
     for (let i=0;i<n;i++) tri([x,y],ring[(i+1)%n],ring[i],col,0.52);
   }
   const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3)); geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3)); geo.computeVertexNormals();
-  scene.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));
+  // Keep the surveyed threshold geometry, but align its UVs to the room floors.
+  const uv=[];
+  for(let i=0;i<positions.length;i+=3)uv.push(positions[i],-positions[i+2]);
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  const surface=finish.name==='玄關磨石子'?indoorFinish(THREE,'floor','#894326'):
+    new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  const patch=new THREE.Mesh(geo,surface);patch.receiveShadow=true;scene.add(patch);
 }
 const wallMat = new THREE.MeshLambertMaterial({color:'#fbfaf7'});
 const lowMat = new THREE.MeshLambertMaterial({color:'#c9ced6'});
