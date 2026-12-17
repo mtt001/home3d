@@ -131,7 +131,7 @@ export async function runPerfAcceptance({only=SCENARIOS,frames=180,log=(...a)=>c
     const s=await sample(renderer,{frames});
     s.breakdown=await drawBreakdown(renderer,globalThis.__home3dScene);
     // A hidden or background tab runs rAF slowly: its frame numbers say nothing about the device.
-    if(s.frameMs.p50>20||document.visibilityState!=='visible'){s.throttled=true;result.notes.push(id+': tab looked throttled (frame p50 '+s.frameMs.p50+' ms) - frame timing invalid, re-run with the tab in front');}
+    if(!(s.frames>=10)||!(s.frameMs.p50<=20)||document.visibilityState!=='visible'){s.throttled=true;result.notes.push(id+': tab looked throttled (frame p50 '+s.frameMs.p50+' ms) - frame timing invalid, re-run with the tab in front');}
     result.scenarios[id]={...s,...extra};
     log(id,s.calls.p95,'calls',s.frameMs.p95,'ms p95');
   }
