@@ -1,3 +1,4 @@
+import * as seasons from '../../weather.js';
 import {streamRegions,streamedTile,disposeStreamedTile} from './stream.js';
 import {paintedGeometry,inPolygon,randomAt,polygonDistance,segmentDistance} from './vegetation.js';
 import {gridHeight} from '../../walk3d/terrain_minimap.js';
@@ -124,6 +125,26 @@ function treeGeometry(T,form){
   return paintedGeometry(T,parts);
 }
 
+// Repaint shared vertex buffers on season changes only. Preserve brown branches,
+// per-instance shading and the original colours for exact round trips.
+export function seasonalCrowns({forms,far,canopy}){
+  const buffers=[...forms,far,canopy].map(g=>g.attributes.color);
+  const originals=buffers.map(a=>a.array.slice());
+  const tones={spring:[1.14,1.21,1.03],summer:[.81,1.04,.89],autumn:[2.05,.86,.64],winter:[1.09,.73,.91]};
+  if(!seasons.observeSeason)return ()=>{};
+  return seasons.observeSeason(season=>{
+    const tone=tones[season];
+    buffers.forEach((attr,i)=>{
+      const rgb=originals[i],strength=[.24,1,.75,.18,.38,.57,.52][i];
+      attr.array.set(rgb);
+      if(tone)for(let j=0;j<rgb.length;j+=3){
+        if(i!==6&&rgb[j+1]<=rgb[j])continue;
+        for(let k=0;k<3;k++)attr.array[j+k]=rgb[j+k]*(1+strength*(tone[k]-1));
+      }
+      attr.needsUpdate=true;
+    });
+  });
+}
 function acquireTrees(context){
   let r=resources.get(context);
   if(!r){
@@ -133,6 +154,7 @@ function acquireTrees(context){
         [new T.CylinderGeometry(.18,.3,5,5).translate(0,2,0),0x77593d],
         [new T.IcosahedronGeometry(3,0).scale(1,1.1,1).translate(0,5.8,0),0x638747]
       ]),canopy:canopyGeometry(T),material:new T.MeshLambertMaterial({vertexColors:true}),refs:0};
+    r.stopSeason=seasonalCrowns(r);
     resources.set(context,r);
   }
   r.refs++;return r;
@@ -140,7 +162,7 @@ function acquireTrees(context){
 function releaseTrees(context,r){
   if(--r.refs)return;
   for(const g of [...r.forms,r.far,r.canopy])g.dispose();
-  r.material.dispose();resources.delete(context);
+  r.stopSeason();r.material.dispose();resources.delete(context);
 }
 function makeTrees(context,tile,points){
   const T=context.THREE,r=acquireTrees(context);
