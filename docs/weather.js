@@ -18,6 +18,13 @@ export function tintFoliage(originalHex, season) {
   return result;
 }
 
+let selectedSeason='original';
+const listeners=new Set();
+export function observeSeason(onSeason){
+  listeners.add(onSeason);
+  onSeason(selectedSeason);
+  return ()=>listeners.delete(onSeason);
+}
 export function createWeather(THREE, { garden, trees, reducedMotion = false, motionQuery = null } = {}) {
   const foliage = new Map();
   const roots = [garden, trees].filter(Boolean);
@@ -59,7 +66,9 @@ export function createWeather(THREE, { garden, trees, reducedMotion = false, mot
     rain.name = 'Exterior rain'; rain.frustumCulled = false; garden.add(rain);
   }
   return {
-    setSeason(value) { season = SEASON_TINTS[value] ? value : 'original'; paint(); },
+    setSeason(value) { season = SEASON_TINTS[value] ? value : 'original'; paint();
+      selectedSeason=season;
+      for(const paintTrees of listeners)paintTrees(season); },
     setRain(value) { rainy = Boolean(value); if (rainy) makeRain(); if (rain) rain.visible = rainy; },
     update(dt) {
       if (!rainy || reducedMotion || motionQuery?.matches || !rain) return;
