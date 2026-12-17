@@ -24,12 +24,20 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     for(const m of sharedMaterials.values())m.dispose();
     sharedMaterials.clear();
   }
+  // Lambert and Standard pieces merge; a plain colour map is allowed too (one
+  // batch per texture, the uv attribute is carried over). Every other map,
+  // per-object shader hook or clipping keeps a mesh on its own.
   function materialKey(m){
-    if(!m||m.type!=='MeshLambertMaterial'||m.vertexColors||m.wireframe||
-      m.map||m.alphaMap||m.aoMap||m.lightMap||m.envMap||m.bumpMap||m.normalMap||
+    if(!m||m.vertexColors||m.wireframe||
+      m.alphaMap||m.aoMap||m.lightMap||m.envMap||m.bumpMap||m.normalMap||
       m.displacementMap||m.emissiveMap||m.clippingPlanes||m.alphaTest||
       m.onBeforeCompile!==T.Material.prototype.onBeforeCompile)return null;
-    return [m.transparent,m.transparent?m.opacity:1,m.emissive.getHex(),m.emissiveIntensity,m.side,m.flatShading,
+    let kind;
+    if(m.type==='MeshLambertMaterial')kind='L';
+    else if(m.type==='MeshStandardMaterial'&&!m.roughnessMap&&!m.metalnessMap)kind=['S',m.roughness,m.metalness,m.envMapIntensity].join(',');
+    else return null;
+    if(m.map)kind+=',map:'+m.map.uuid;
+    return [kind,m.transparent,m.transparent?m.opacity:1,m.emissive.getHex(),m.emissiveIntensity,m.side,m.flatShading,
       m.depthTest,m.depthWrite,m.fog,m.toneMapped,m.polygonOffset,m.polygonOffsetFactor,
       m.polygonOffsetUnits,m.shadowSide,m.blending].join('/');
   }
@@ -59,12 +67,19 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     // merge. Walls, windows and every door stay real meshes: FPV moves doors,
     // raycasts them by name and fades walls that block the avatar.
     const movable=o=>{const u=o.userData;return !!u&&(u.doorName||u.walkDoor||u.setGateOpen||u.setOfficeGateOpen||u.setJourneyEntry);};
+    // Outdoor walk: the yard stays still except door leaves and gate pivots
+    // (the office gate opens as the party passes). A gate that tags its
+    // pivots (gatePivotsTagged) merges its fixed frame and building; an
+    // untagged gate stays whole and apart.
+    const outdoor=siteOnly&&journey==='outdoor';
+    const swings=o=>{const u=o.userData;return !!u&&(u.doorName||u.walkDoor||u.gatePivot||u.setJourneyEntry||
+      ((u.setGateOpen||u.setOfficeGateOpen)&&!u.gatePivotsTagged));};
     function visit(o,owner=null,furniture=false){
-      if(!o.visible||o.userData?.isDog||(fpv&&movable(o)))return;
+      if(!o.visible||o.userData?.isDog||(fpv&&movable(o))||(outdoor&&swings(o)))return;
       if(o.isMesh&&!o.children.length&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!Array.isArray(o.material)&&
         !o.morphTargetInfluences&&o.onBeforeRender===T.Object3D.prototype.onBeforeRender){
         const key=materialKey(o.material),g=o.geometry;
-        if(key&&g?.attributes.position&&g.drawRange.start===0&&g.drawRange.count===Infinity){
+        if(key&&g?.attributes.position&&(!o.material.map||g.attributes.uv)&&g.drawRange.start===0&&g.drawRange.count===Infinity){
           const e=o.matrixWorld.elements,tile=[12,14].map(i=>Math.floor(e[i]/1000)).join(',');
           const id=[tile,key,o.renderOrder,!!o.castShadow,!!o.receiveShadow,owner?.uuid??'',furniture?'f':'s'].join('|');
           if(!groups.has(id))groups.set(id,[]);
@@ -87,11 +102,15 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
       if(fpv&&object.name!=='Site · shared plan coordinates')continue;
       if(object.isMesh&&!object.children.length){if(!siteOnly)visit(object);}
       else if(deep&&object.visible&&object.name!=='Site · shared plan coordinates')visit(object);
-      else if(object.name==='Site · shared plan coordinates'&&object.visible){
+      // Outdoors the yard is the whole home: merge it even when the walk's
+      // upper-core cull still hides it for this one frame (a seek from the 4F
+      // lobby straight to the street switches mode before the cull lifts).
+      else if(object.name==='Site · shared plan coordinates'&&(object.visible||outdoor)){
         // The yard's fixed pieces are direct children; the office gate keeps
         // its swinging leaves (inside pivots) apart from its fixed frame.
         for(const part of object.children){
           if(deep||fpv)visit(part);
+          else if(outdoor&&!swings(part))visit(part);
           else if(part.isMesh&&!part.children.length)visit(part);
           else if(part.userData?.setGateOpen)
             for(const fixed of part.children)if(fixed.isMesh&&!fixed.children.length)visit(fixed);
@@ -100,7 +119,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     }
     for(const [gid,meshes] of groups){
       if(meshes.length<2)continue;
-      const pieces=[];let count=0;
+      const pieces=[],textured=!!meshes[0].material.map;let count=0;
       for(const m of meshes){
         const matrix=new T.Matrix4().multiplyMatrices(inverse,m.matrixWorld);
         let g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();
@@ -108,14 +127,17 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
         g.applyMatrix4(matrix);
         pieces.push({g,flip:matrix.determinant()<0,color:m.material.color});count+=g.attributes.position.count;
       }
-      const pos=new Float32Array(count*3),norm=new Float32Array(count*3),col=new Float32Array(count*3);let at=0;
+      const pos=new Float32Array(count*3),norm=new Float32Array(count*3),col=new Float32Array(count*3),uvs=textured?new Float32Array(count*2):null;
+      let at=0;
       for(const {g,flip,color} of pieces){
-        const p=g.attributes.position,n=g.attributes.normal;
+        const p=g.attributes.position,n=g.attributes.normal,uv=g.attributes.uv;
         for(let i=0;i<p.count;i++){
-          const j=flip?i-i%3+[0,2,1][i%3]:i;
-          pos.set([p.getX(j),p.getY(j),p.getZ(j)],at);
-          norm.set([n.getX(j),n.getY(j),n.getZ(j)],at);
-          col[at]=color.r;col[at+1]=color.g;col[at+2]=color.b;at+=3;
+          const j=flip?i-i%3+(i%3===0?0:3-i%3):i;
+          pos[at]=p.getX(j);pos[at+1]=p.getY(j);pos[at+2]=p.getZ(j);
+          norm[at]=n.getX(j);norm[at+1]=n.getY(j);norm[at+2]=n.getZ(j);
+          col[at]=color.r;col[at+1]=color.g;col[at+2]=color.b;
+          if(uvs){const k=at/3*2;uvs[k]=uv.getX(j);uvs[k+1]=uv.getY(j);}
+          at+=3;
         }
         g.dispose();
       }
@@ -123,6 +145,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
       geometry.setAttribute('position',new T.BufferAttribute(pos,3));
       geometry.setAttribute('normal',new T.BufferAttribute(norm,3));
       geometry.setAttribute('color',new T.BufferAttribute(col,3));
+      if(uvs)geometry.setAttribute('uv',new T.BufferAttribute(uvs,2));
       geometry.computeBoundingSphere();
       const first=meshes[0],mesh=new T.Mesh(geometry,sharedMaterial(materialKey(first.material),first.material));
       mesh.renderOrder=first.renderOrder;mesh.userData.furniture=gid.endsWith('|f');mesh.userData.members=meshes;

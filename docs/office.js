@@ -163,6 +163,7 @@ function buildOriginalOffice(THREE, group) {
     const pivot = new THREE.Group(), leaf = new THREE.Group();
     pivot.position.set(hinge, 0, -730);
     leaf.position.set(-hinge, 0, 730);
+    pivot.userData.gatePivot = true;   // render batching keeps this swinging subtree apart
     pivot.add(leaf); group.add(pivot); leaves.push([pivot, sign]);
     const center = hinge + sign * 83;
     for (const y of [18, 158]) addBox(166, 8, 11, center, y, -730, ironShade, leaf);
@@ -186,6 +187,7 @@ function buildOriginalOffice(THREE, group) {
       loop.position.set(center - 60 + k * 30, 24, -740); leaf.add(loop);
     }
   }
+  group.userData.gatePivotsTagged = true;
   group.userData.setGateOpen = amount => {
     for (const [pivot, sign] of leaves) pivot.rotation.y = -sign * Math.PI / 2 * amount;
   };
