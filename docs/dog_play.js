@@ -251,6 +251,19 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const toggle=ui.querySelector('button'),menu=ui.querySelector('section'),status=ui.querySelector('output');
   const who=menu.querySelector('select'),touch=ui.querySelector('[data-play=touch]');
   installVoice(menu);
+  const routine=document.createElement('button');
+  routine.type='button';routine.textContent='作息關';
+  routine.setAttribute('aria-pressed','false');
+  menu.append(routine);
+  let daily=false,lastMinute=-1,currentBrain;
+  routine.onclick=()=>{
+    daily=!daily;lastMinute=-1;
+    routine.setAttribute('aria-pressed',String(daily));
+    routine.textContent=daily?'作息開':'作息關';
+    game.automatic=!daily;
+    if(!daily)context().brain?.setRoutine?.(null);
+    toast(daily?'台北時間 7、18 時開飯，13–15 時午睡，22–6 時睡覺':'恢復自由活動');
+  };
   const visible=id=>!!groups.get(id)?.visible;
   const show=open=>{menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
   let actor=null,wait=0;
@@ -269,7 +282,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(action==='stop'){game.automatic=false;cancel();toast('已停止玩球和自動互動');return;}
     const {brain,enabled}=context();
     if(!enabled)return;
-    cancel();game.automatic=true;
+    cancel();game.automatic=!daily;
     requested=point;
     if(action==='place'){
       toast('輕點空地藏玩具，按休息取消');
@@ -304,6 +317,10 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   }
   function tick(dt){
     const {brain,enabled}=context(),shown=displayed();
+    if(daily&&brain&&(brain!==currentBrain||Math.floor(Date.now()/60000)!==lastMinute)){
+      currentBrain=brain;lastMinute=Math.floor(Date.now()/60000);
+      brain.setRoutine?.(new Date());
+    }
     if(wasFPV!==fpv.active||wasShown!==shown){
       cancel();show(false);wasFPV=fpv.active;wasShown=shown;
     }
