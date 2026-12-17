@@ -29,6 +29,7 @@ export function createWeather(THREE, { garden, trees, reducedMotion = false, mot
   const foliage = new Map();
   const roots = [garden, trees].filter(Boolean);
   for (const root of roots) root.traverse(object => {
+    if (object.name?.startsWith('courtyard-tree-wood')) return;
     if (!/foliage/i.test(object.name || '') && root === garden) {
       // Garden foliage shares green materials; exclude paving, trunks, and other scenery.
       const materials = Array.isArray(object.material) ? object.material : [object.material];
@@ -46,6 +47,7 @@ export function createWeather(THREE, { garden, trees, reducedMotion = false, mot
 
   let season = 'original', rainy = false, rain = null;
   function paint() {
+    trees?.traverse?.(o=>o.userData?.setLeafSeason?.(season));
     for (const [material, original] of foliage) {
       material.color.setHex(season === 'original' ? original : tintFoliage(original, season));
     }

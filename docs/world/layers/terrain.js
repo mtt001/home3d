@@ -1,3 +1,4 @@
+import * as weather from '../../weather.js';
 import {gridHeight} from '../../walk3d/terrain_minimap.js';
 import {disposeGeometry} from '../world.js';
 
@@ -61,6 +62,16 @@ export function terrainLayer(){
       geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
       geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
       geo.setIndex(idx);geo.computeVertexNormals();
+      const attr=geo.attributes.color,base=attr.array.slice();
+      const release=weather.observeSeason?.(season=>{
+        const factor={spring:[1.16,1.22,.88],summer:[.75,.94,.82],autumn:[1.88,.87,.55],winter:[1.1,.8,.96]}[season];
+        attr.array.set(base);
+        if(factor)for(let k=0;k<base.length;k+=3){
+          if(base[k+1]>base[k])for(let i=0;i<3;i++)attr.array[k+i]*=factor[i];
+        }
+        attr.needsUpdate=true;
+      });
+      geo.addEventListener('dispose',()=>release?.());
       return new T.Mesh(geo,material);
     },
     dispose:disposeGeometry

@@ -1,3 +1,4 @@
+import {profiles} from '../../season_clock.js';
 import * as nightClock from './night_clock.js';
 import {disposeGeometry} from '../world.js';
 import {DUSK,SKY_TINT,stepDusk,duskTarget,resetDusk,eased,createLampGlow,createStars} from './dusk.js';
@@ -170,7 +171,7 @@ export function skyLayer({scene,camera,cx,cy}){
       const lamps=createLampGlow(T,context),stars=createStars(T);
       group.add(lamps.group);sky.add(stars.stars);
       group.userData.glow=lamps;group.userData.stars=stars;
-      const pos=new T.Vector3();let period='',fade=1;
+      const pos=new T.Vector3();let period='',season='',fade=1;
       // Palette, fog tint and cloud colour glide to the new period over ~1 s.
       const from=[0,0,0,0,0,0].map(()=>new T.Color()),to=[0,0,0,0,0,0].map(()=>new T.Color());
       const now=[0,0,0,0,0,0].map(()=>new T.Color());let fromPeriod='default';
@@ -180,10 +181,16 @@ export function skyLayer({scene,camera,cx,cy}){
         sky.position.set(x,y,z);horizon.position.set(x,0,z);
         const preset=readPeriod();
         const next=nightClock.skyPeriod?.(preset)??preset;
-        if(next!==period){
+        const clock=nightClock.solarSky;
+        if(next!==period||season!==clock?.season){
+          season=clock?.season;
           const first=period==='';fromPeriod=first?next:period;period=next;
           from.forEach((c,i)=>c.copy(now[i]));
           [...palettes[next],cloudTints[next],sunGlow[next]].forEach((hex,i)=>to[i].setHex(hex));
+          if(profiles[season]&&next!=='night'){
+            to[0].lerp(new T.Color(profiles[season].sky),.33);
+            to[3].lerp(new T.Color(profiles[season].sky),.18);
+          }
           if(first)from.forEach((c,i)=>c.copy(to[i]));
           fade=first?1:0;
         }
@@ -199,6 +206,7 @@ export function skyLayer({scene,camera,cx,cy}){
         u.sunColor.value.copy(sun);
         const d0=sunDirs[fromPeriod]??sunDirs.default,d1=sunDirs[period]??sunDirs.default;
         u.sunDir.value.set(d0[0]+(d1[0]-d0[0])*k,d0[1]+(d1[1]-d0[1])*k,d0[2]+(d1[2]-d0[2])*k);
+        if(clock?.vector)u.sunDir.value.fromArray(clock.vector);
         const own=group.userData.ownedFog;
         if(own){
           const f0=fogRange[fromPeriod]??fogRange.default,f1=fogRange[period]??fogRange.default;

@@ -100,6 +100,7 @@ export function buildTrees(THREE, group) {
     tuft(px, h - 18, pz, 47, 30, 43, seed + 9999);
   }
 
+  const almondCounts=leaves.map(items=>items.length);
   // Mature camphor: a broad, slightly leaning trunk, forked upper scaffold and a round crown.
   {
     const x = 610, z = -2290, seed = 83, h = 1500;
@@ -163,6 +164,18 @@ export function buildTrees(THREE, group) {
       temp.rotation.set(rnd(item.seed + 3) * 0.65, rnd(item.seed + 7) * Math.PI * 2, rnd(item.seed + 13) * 0.65);
       temp.updateMatrix(); mesh.setMatrixAt(i, temp.matrix);
     }
+    const full=mesh.instanceMatrix.array.slice(), count=almondCounts[m];
+    mesh.userData.setLeafSeason=season=>{
+      const size=season==='winter'?0:season==='spring'?.54:1;
+      const a=mesh.instanceMatrix.array;
+      a.set(full);
+      // Keep evergreen camphor instances while the three deciduous trees are bare.
+      if(!size)a.copyWithin(0,count*16);
+      else if(size!==1)for(let i=0;i<count;i++)for(let j=0;j<12;j++)a[i*16+j]*=size;
+      mesh.count=items.length-(size?0:count);
+      mesh.boundingBox=mesh.boundingSphere=null;
+      mesh.instanceMatrix.needsUpdate=true;
+    };
     mesh.instanceMatrix.needsUpdate = true; group.add(mesh);
   }
   return group;

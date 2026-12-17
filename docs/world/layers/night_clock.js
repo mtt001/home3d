@@ -25,7 +25,9 @@ update();
 export function onWindowLights(fn){
   listeners.add(fn);fn(current);return ()=>listeners.delete(fn);
 }
+export let solarSky=null;
 export function setSolarClock(light){
+  solarSky=light;
   preview=light?{minute:light.minute,period:light.elevation<-6?'night':
     light.elevation<4?(light.minute<720?'morning':'dusk'):'day'}:null;
   update();

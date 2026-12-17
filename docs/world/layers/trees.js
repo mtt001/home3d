@@ -122,7 +122,30 @@ function treeGeometry(T,form){
       add(new T.IcosahedronGeometry(.68,0).scale(1,.7,1).translate(Math.cos(a)*1.9,6.7,Math.sin(a)*1.9),0xd2ae49);
     }
   }
-  return paintedGeometry(T,parts);
+  // paintedGeometry expands each part in order. Thin deciduous crowns in
+  // winter about their own centres, without changing branches or draw calls.
+  const crowns=[];
+  let offset=0;
+  for(const [part] of parts){
+    const n=part.index?.count??part.attributes.position.count;
+    if(form===1&&part.type==='IcosahedronGeometry'){
+      part.computeBoundingSphere();
+      crowns.push([offset,n,part.boundingSphere.center.toArray()]);
+    }
+    offset+=n;
+  }
+  const result=paintedGeometry(T,parts);
+  if(crowns.length){
+    const p=result.attributes.position,base=p.array.slice();
+    result.userData.thin=season=>{
+      p.array.set(base);
+      if(season==='winter')for(const [start,n,center] of crowns){
+        for(let j=start*3;j<(start+n)*3;j++)p.array[j]=center[j%3]+(base[j]-center[j%3])*.46;
+      }
+      p.needsUpdate=true;
+    };
+  }
+  return result;
 }
 
 // Repaint shared vertex buffers on season changes only. Preserve brown branches,
@@ -133,6 +156,7 @@ export function seasonalCrowns({forms,far,canopy}){
   const tones={spring:[1.14,1.21,1.03],summer:[.81,1.04,.89],autumn:[2.05,.86,.64],winter:[1.09,.73,.91]};
   if(!seasons.observeSeason)return ()=>{};
   return seasons.observeSeason(season=>{
+    forms[1]?.userData?.thin?.(season);
     const tone=tones[season];
     buffers.forEach((attr,i)=>{
       const rgb=originals[i],strength=[.24,1,.75,.18,.38,.57,.52][i];
