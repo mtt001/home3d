@@ -5,7 +5,7 @@ export function mapMode2Sticks(left = {x:0,y:0}, right = {x:0,y:0}) {
   return { forward:right.y, right:right.x, turn:left.x, elevation:left.y };
 }
 
-export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onFootstepToggle }) {
+export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap, onManual, onFootstepToggle }) {
   if (!canvas || !host) throw new TypeError('需要 canvas 與 host');
   const keys = new Set(), pointers = new Map();
   let active = false, joyId = null, lookJoyId = null, joy = { x: 0, y: 0 }, lookJoy = {x:0,y:0}, joyCenter = null, lookJoyCenter = null, oldPosition = '', oldTouchAction = '', footstepEnabled = false;
@@ -67,6 +67,7 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     if (e.target.closest?.('.fpv-mini-map')) return;
     if (!active) return;
     if (host.classList.contains('fpv-hud-sleep')) return;
+    if (e.target === canvas && orbitEnabled?.()) return;
     if (joyArea.contains(e.target) && joyId !== null) return;
     const isJoy = joyArea.contains(e.target) && joyId === null, isLookJoy = lookArea.contains(e.target) && lookJoyId === null;
     if (!isJoy && e.target.closest?.('button,a,input,select,textarea,[role="button"]')) return;
@@ -106,7 +107,10 @@ export function createInput({ canvas, host, onExit, onLook, onTap, onManual, onF
     if (e.type !== 'pointercancel' && p.type === 'look' && Math.hypot(e.clientX-p.startX,e.clientY-p.startY) < 8) onTap?.(e.clientX,e.clientY);
     if (p.type === 'joy' || p.type === 'movejoy') { if (p.type === 'joy') { joyId=null; joyCenter=null; joy={x:0,y:0}; knob.style.transform='translate(0,0)'; } else { lookJoyId=null; lookJoyCenter=null; lookJoy={x:0,y:0}; lookKnob.style.transform='translate(0,0)'; } update(); }
   }
-  function block(e) { if (active) prevent(e); }
+  function block(e) {
+    if (e.type==='wheel' && e.target===canvas && orbitEnabled?.()) return;
+    if (active) prevent(e);
+  }
   function setActive(value) {
     value = Boolean(value); if (active === value) return; active = value;
     if (active) {

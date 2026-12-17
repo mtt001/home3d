@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createOrbit,followPose,createSightline} from './fpv_orbit.js';
+
+class Canvas {
+  listeners = {};
+  captures = [];
+  addEventListener(type, fn) { this.listeners[type] = fn; }
+  setPointerCapture(id) { this.captures.push(id); }
+  fire(type, event) { this.listeners[type]({type,...event}); }
+}
+const pointer = (pointerId, x, y, extra = {}) => ({pointerId, clientX:x, clientY:y, button:0, ...extra});
+
+test('drag captures pointer and adjusts bounded yaw and pitch', () => {
+  const canvas = new Canvas(); const orbit = createOrbit({canvas});
+  canvas.fire('pointerdown', pointer(1, 10, 20)); canvas.fire('pointermove', pointer(1, 30, 40));
+  assert.deepEqual(canvas.captures, [1]); assert.equal(orbit.state.yaw, 0.2); assert.equal(orbit.state.pitch, 0.2);
+  canvas.fire('pointermove', pointer(1, 10000, 10000));
+  assert.ok(Math.abs(orbit.state.yaw) <= Math.PI * 2); assert.ok(Math.abs(orbit.state.pitch) < Math.PI / 2);
+});
+test('pinch and wheel zoom clamp, reset restores defaults, disabled input is ignored', () => {
+  const canvas = new Canvas(); let enabled = true; const orbit = createOrbit({canvas, enabled:() => enabled});
+  canvas.fire('pointerdown', pointer(1, 0, 0)); canvas.fire('pointerdown', pointer(2, 10, 0));
+  canvas.fire('pointermove', pointer(2, 20, 0)); assert.equal(orbit.state.scale, 2);
+  canvas.fire('wheel', {deltaY:-100000, preventDefault(){}}); assert.equal(orbit.state.scale, 2.4);
+  orbit.zoom(0.001); assert.equal(orbit.state.scale, 0.5);
+  orbit.reset(); assert.deepEqual(orbit.state, {yaw:0,pitch:0,scale:1});
+  enabled = false; canvas.fire('pointerdown', pointer(3, 0, 0)); canvas.fire('pointermove', pointer(3, 100, 100));
+  assert.deepEqual(orbit.state, {yaw:0,pitch:0,scale:1}); assert.equal(canvas.captures.length, 2);
+});
+
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+
+test('TV and furniture seats keep the camera inside the living room during orbit and zoom',()=>{
+  const {walls} = JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const canvas = new Canvas();
+  let taps = 0;
+  const orbit = createOrbit({canvas,onTap:()=>taps++});
+  const point = {x:851.2,y:249.8};
+  const view = safePoint => followPose({point,yaw:-Math.PI/2,seated:true,safePoint,orbit:orbit.state,walls});
+  const start = view();
+  canvas.fire('pointerdown',pointer(1,100,100));
+  canvas.fire('pointerdown',pointer(2,300,100));
+  canvas.fire('pointermove',pointer(2,230,100));
+  assert.ok(view().y>start.y);
+  canvas.fire('pointerup',pointer(1,100,100));
+  canvas.fire('pointerup',pointer(2,230,100));
+  canvas.fire('pointerdown',pointer(3,800,200));
+  for(let i=1;i<=64;i++){
+    canvas.fire('pointermove',pointer(3,800-i*10,200));
+    for(const p of [view(),view({x:904,y:249.8})]) assert.ok(point.x+p.dx<945.2);
+    if(i===13)assert.ok(Math.abs(view().dz)<5);
+  }
+  canvas.fire('pointerup',pointer(3,160,200));
+  assert.equal(taps,0);
+  orbit.reset();
+  assert.deepEqual(view(),start);
+  canvas.fire('wheel',{deltaY:-120});
+  assert.ok(view().y<start.y);
+});
+
+const three = process.env.HOME3D_THREE_MODULE;
+test('seated head sightline fades walls and furniture locally and restores materials', {skip:!three}, async()=>{
+  const T=await import(pathToFileURL(three).href);
+  const camera=new T.PerspectiveCamera();
+  camera.position.set(0,140,160);
+  const shared=new T.MeshBasicMaterial();
+  const box=(x,z)=>{
+    const mesh=new T.Mesh(new T.BoxGeometry(120,220,12),shared);
+    mesh.position.set(x,110,z);
+    mesh.updateMatrixWorld();
+    return mesh;
+  };
+  const wall=box(0,70),cabinet=box(0,35),other=box(200,70);
+  const sight=createSightline(T,camera);
+  const update=()=>sight.update([wall,cabinet,other],new T.Vector3(),{seated:true});
+  update();
+  for(const obj of [wall,cabinet]){
+    assert.ok(obj.material.transparent && obj.material.opacity<=.18);
+    assert.equal(obj.material.depthWrite,false);
+  }
+  assert.equal(other.material,shared);
+  assert.equal(shared.opacity,1);
+  camera.position.set(160,140,0);
+  update();
+  assert.equal(wall.material,shared);
+  camera.position.set(0,140,160);
+  update();
+  sight.restore();
+  assert.equal(cabinet.material,shared);
+  assert.equal(wall.material,shared);
+});
