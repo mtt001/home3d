@@ -1,3 +1,5 @@
+import {loadHomeOrientation} from './home_orientation.js';
+import {captureLight,comparisonControls} from './solar_compare.js';
 import {lighting,taipei} from './solar_math.js';
 import {createWeatherFeed} from './solar_weather.js';
 
@@ -16,6 +18,14 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
   document.body.append(panel);panel.hidden=true;
   const $=s=>panel.querySelector(s),date=$('[type=date]'),time=$('[type=range]'),sky=$('select'),lamp=$('[type=checkbox]');
   let saved,feed,interval,live,reading,roof,panes=[];
+  let orientation,record;
+  comparisonControls(panel,
+    ()=>captureLight(date.value,time.value,sky.value,lamp.checked,live?reading:record),
+    value=>{
+      live=false;record=value.reading;
+      date.value=value.date;time.value=value.minute;sky.value=value.sky;lamp.checked=value.lamp;
+      update();
+    });
   const win=M.openings.find(o=>o.style==='living_street');
   // Estimate the visible sky fraction from glazing area and the room's floor area.
   const room=M.rooms.find(r=>r.name.startsWith('客廳'));
@@ -27,7 +37,9 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     const hhmm=[Math.floor(time.value/60),time.value%60].map(v=>String(v).padStart(2,'0')).join(':');
     const at=live?now:new Date(date.value+'T'+hhmm+':00+08:00');
     if(!Number.isFinite(+at))return;
-    const light=lighting(at,live?reading:sky.value,skyView,M.worldOrigin?.northCorrectionDeg??0);
+    const light=lighting(at,live?reading:record??sky.value,skyView,-(orientation?.northBearingDeg??0));
+    const normal=orientation?.windows.find(w=>w.name===win?.name)?.normalPlan??[0,-1];
+    const windowSun=light.direct>0&&normal[0]*light.vector[0]+normal[1]*light.vector[2]>0;
     const {elevation,azimuth,direct,ambient,day,vector}=light;
     sun.position.set(...vector.map(v=>v*1700));sun.intensity=direct;
     sun.color.setHex(elevation<12?0xffbf86:0xfff5e4);
@@ -38,8 +50,8 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     const wet=sky.value==='rain';
     weather.setRain(wet);rain.value=wet?'rain':'sunny';
     $('output').value=(live?'現在 ':'模擬 ')+hhmm;
-    $('small').textContent='方位 '+azimuth.toFixed(1)+'°　仰角 '+elevation.toFixed(1)+'°'+(elevation<=0?'　無直射':'');
-    $('small+small').textContent=!live?'模擬天候':reading?.time?'Open-Meteo　'+reading.time.replace('T',' ')+(reading.status==='cached'?'（快取）':'')+'　風速 '+reading.wind+' km/h':'示意天光　暫無即時資料';
+    $('small').textContent='方位 '+azimuth.toFixed(1)+'°　仰角 '+elevation.toFixed(1)+'°'+(windowSun?'　朝向客廳窗':'　客廳窗無直射');
+    $('small+small').textContent=!live?(record?.time?'記錄天候 '+record.time.replace('T',' '):'模擬天候'):reading?.time?'Open-Meteo　'+reading.time.replace('T',' ')+(reading.status==='cached'?'（快取）':'')+'　風速 '+reading.wind+' km/h':'示意天光　暫無即時資料';
     window.dispatchEvent(new CustomEvent('home3d:solar',{detail:{...light,wet,live}}));
   }
   function stop(){
@@ -57,7 +69,8 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     if(saved){panel.hidden=!panel.hidden;return}
     saved={period:daylight.period,rain:rain.value,shadow:renderer.shadowMap.enabled};
     button.setAttribute('aria-pressed','true');panel.hidden=false;
-    live=true;lamp.checked=false;
+    live=true;record=null;lamp.checked=false;
+    if(!orientation)loadHomeOrientation().then(data=>{orientation=data;update()}).catch(()=>{});
     // Shadow-only ceiling: close the cutaway to light while preserving the overview.
     roof=new T.Mesh(new T.BoxGeometry(945,4,683),new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}));
     roof.position.set(472.5-cx,M.wallHeight+2,341.5-cy);roof.castShadow=true;roof.name='Solar ceiling';
@@ -72,10 +85,10 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
   $('button').onclick=()=>panel.hidden=true;
   $('[data-solar-stop]').onclick=stop;
   $('[data-solar-now]').onclick=()=>{live=true;update();feed.refresh()};
-  for(const el of [time,date,sky])el.oninput=()=>{live=false;update()};
+  for(const el of [time,date,sky])el.oninput=()=>{live=false;record=null;update()};
   lamp.onchange=update;
   document.addEventListener('visibilitychange',()=>{if(live)update()});
   document.querySelector('#daylightToggle').addEventListener('click',stop,true);
   window.addEventListener('home3d:daylight',stop,true);
-  rain.addEventListener('change',()=>{if(saved){live=false;sky.value=rain.value;update()}});
+  rain.addEventListener('change',()=>{if(saved){live=false;record=null;sky.value=rain.value;update()}});
 }
