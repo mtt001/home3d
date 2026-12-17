@@ -1,5 +1,5 @@
 // Bedroom 1-7 wardrobe details, kept separate from the shared furniture builders.
-export function makeR1WoodWardrobe(THREE, f) {
+export function makeR1WoodWardrobe(THREE, f, finish) {
   const g=new THREE.Group(), w=f.w, d=f.d, h=f.h;
   const mat=(color,opts={})=>new THREE.MeshLambertMaterial({color,...opts});
   const wood=mat('#b98243'), edge=mat('#d19a55'), silver=mat('#aeb4b8');
@@ -16,13 +16,14 @@ export function makeR1WoodWardrobe(THREE, f) {
   for(let i=0;i<colors.length;i++){
     const x=openX-openW*.39+i*openW*.078,top=h-38-(i%3)*3, shirtH=90+(i%4)*11, hangerZ=-d*.12;
     const hook=new THREE.Mesh(new THREE.TorusGeometry(3.2,.65,6,12,Math.PI),silver);hook.position.set(x,top+8,hangerZ);g.add(hook);
-    box(9,1.2,8,x,top+5,hangerZ,silver);box(7.2,shirtH,39,x,top-shirtH/2,hangerZ-2,mat(colors[i]));
+    box(9,1.2,8,x,top+5,hangerZ,silver);box(7.2,shirtH,39,x,top-shirtH/2,hangerZ-2,i%3===0&&finish?finish?.('linen',colors[i]):mat(colors[i]));
     box(2,18,18,x-2.5,top-8,hangerZ-3,mat(i%2?'#c5ccd1':'#1c2636'));box(6.2,1,18,x,top-shirtH+2,hangerZ-3,mat(i%3?'#536172':'#d5d9da'));
   }
   const panelW=w*.43,px=-w*.285,pz=-d/2-2.4,panelH=h-8,third=panelH/3;
-  box(panelW,third,2,px,4+third/2,pz,edge);
-  const glass=new THREE.Mesh(new THREE.BoxGeometry(panelW,third,1.3),mat('#bed1cf',{transparent:true,opacity:.82}));glass.position.set(px,4+third*1.5,pz);g.add(glass);
-  box(panelW,third,2,px,4+third*2.5,pz,edge);
+  const panel=finish?.('wood','#bf8241')??edge;
+  box(panelW,third,2,px,4+third/2,pz,panel);
+  const glass=new THREE.Mesh(new THREE.BoxGeometry(panelW,third,1.3),finish?.('glass','#a1b8b5')??mat('#bed1cf',{transparent:true,opacity:.82}));glass.position.set(px,4+third*1.5,pz);g.add(glass);
+  box(panelW,third,2,px,4+third*2.5,pz,panel);
   for(const x of [px-panelW/2+1.5,px+panelW/2-1.5]) box(3,panelH,3.2,x,panelH/2+4,pz,silver);
   for(const y of [4+third,4+third*2]) box(panelW,1.5,2.4,px,y,pz,silver);
   box(34,25,39,-w*.14,h+13,1,mat('#c5c9ca'));box(28,2,31,-w*.14,h+26,1,silver);

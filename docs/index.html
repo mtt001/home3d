@@ -698,6 +698,7 @@ import {installDogPlay} from './dog_play.js';
 import {makeWindowFurniture} from './living_window.js';
 import {WINDOW_SPECS,buildSlidingWindow,buildVenetianBlind,installWindowLean} from './window_lean.js';
 import {makeLivingTable} from './living_table.js';
+import * as finishKit from './living_finish.js?v=wood1';
 import {woodRoom,indoorFinish,batchParts,timber,ledgeDetails,fan,windowFan,windowShelf,quilt as drapeQuilt} from './living_finish.js?v=wood1';
 import {makeLivingAC} from './living_ac.js?v=ac2';
 import {makeLivingBeam} from './living_beam.js';
@@ -781,6 +782,9 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.25); sun.position.set(-600, 1
 Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:4000}); sun.shadow.mapSize.set(2048,2048);
 scene.add(sun);
 const interiorFill = new THREE.HemisphereLight(0xffe3c2, 0x504b63, 0); scene.add(interiorFill);
+const weave=await loadOptional('./room_weave.js');
+finishKit.setRoomSurfaces?.(weave);
+const surface=(kind,color)=>indoorFinish?.(THREE,kind,color);
 const daylightRooms = ['客廳（含原臨街陽台）', '餐廳', '臥室1'];
 const interiorLights = daylightRooms.map(name => {
   const room = M.rooms.find(entry => entry.name === name);
@@ -801,6 +805,7 @@ for (const r of M.rooms) {
   const s = new THREE.Shape(r.points.map(([x,y]) => new THREE.Vector2(x-cx, -(y-cy))));
   const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI/2);  // normal up, (x,y) -> (x, 0, y)
   const finish = woodRoom(r.name) ? indoorFinish(THREE,'floor','#894326') :
+    r.name==='廚房' ? surface('tile','#fffdf8') :
     new THREE.MeshLambertMaterial({color:r.color, side:THREE.DoubleSide});
   const m = new THREE.Mesh(g,finish);
   m.receiveShadow = true; scene.add(m);
@@ -1044,13 +1049,13 @@ const furnitureHistory = createFurnitureHistory();
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch (e) {} };
 
 function box(w, h, d, color, x, y, z, opts={}) {
-  const mat = new THREE.MeshLambertMaterial({color, transparent:!!opts.opacity, opacity:opts.opacity ?? 1});
+  const mat = color?.isMaterial ? color : new THREE.MeshLambertMaterial({color, transparent:!!opts.opacity, opacity:opts.opacity ?? 1});
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z); m.castShadow = !opts.opacity; m.receiveShadow = true; return m;
 }
 function makeFurniture(f) {
   if (f.id === '臥室1-17' || f.id === '臥室1-18') return makeBedroom1Accessory(THREE, f);
-  if (f.id === '臥室1-7') return makeR1WoodWardrobe(THREE, f);
+  if (f.id === '臥室1-7') return makeR1WoodWardrobe(THREE, f, surface);
   const r1Shelf = makeR1Shelf(THREE, f); if (r1Shelf) return r1Shelf;
   const g = new THREE.Group(), c = FCOL[f.category] || '#9e9e9e', w = f.w, d = f.d, h = f.h;
   if(f.id==='客廳-7' && f.category==='fan'){fan(THREE,g,w,h);return g;}
@@ -1159,7 +1164,7 @@ function makeFurniture(f) {
     g.add(box(w, 70, 35, c, 0, h+65+35, d/2-17.5));
     g.add(box(70, 15, 45, '#cfd8dc', -w*0.36, h+60, d/2-22));
   } else if (['basecab', 'sink', 'stove'].includes(f.category)) {     // front = -z, back (+z) against the wall
-    g.add(box(w-1, h-14, d-4, c, 0, 10+(h-14)/2, 2));
+    g.add(box(w-1, h-14, d-4, surface('wood',c), 0, 10+(h-14)/2, 2));
     g.add(box(w-1, 10, d-10, '#3e2723', 0, 5, 5));                                 // plinth
     g.add(box(w, 4, d, '#2b2b2b', 0, h-2, 0));                                     // dark worktop
     g.add(box(1, h-20, 1, '#8d6e63', 0, 10+(h-20)/2, -d/2+0.5));                  // door split
@@ -1177,7 +1182,7 @@ function makeFurniture(f) {
       }
     }
     if (f.category === 'sink') {
-      g.add(box(w*0.65, 2, d*0.6, '#b0bec5', 0, h+0.5, -2));
+      g.add(box(w*0.65, 2, d*0.6, surface('metal','#b0bec5'), 0, h+0.5, -2));
       if (M.version === 'v11') {
         const basin = new THREE.Mesh(new THREE.BoxGeometry(w*0.4, 2, d*0.38), new THREE.MeshLambertMaterial({color:'#727d82'}));
         basin.position.set(0,h+1.8,-d*0.07); g.add(basin);
@@ -1203,7 +1208,7 @@ function makeFurniture(f) {
       }
     }
   } else if (f.category === 'wallcab') {         // hung at f.elev
-    g.add(box(w, h, d, c, 0, h/2, 0));
+    g.add(box(w, h, d, surface('wood',c), 0, h/2, 0));
     const nd = Math.max(1, Math.round(w/50));                                      // doors, paired brass knobs
     for (let k = 1; k < nd; k++) g.add(box(1, h-4, 1, '#8d6e63', -w/2 + w*k/nd, h/2, -d/2-0.3));
     for (let k = 0; k < nd; k++) {
@@ -1243,7 +1248,8 @@ function makeFurniture(f) {
     for (let k = 0; k < 5; k++) g.add(box(w/6, 80+(k%2)*20, 4, cl[k], -w/2+w*(k+0.7)/5.4, h-45-(k%2)*10, 0));
   } else if (f.category === 'studydesk') {      // wood desk: left door cabinet, 3 drawers, right pedestal; monitor + mirror; front = -z
     const wd = '#c99a5f', ln = '#8d6e63';
-    g.add(box(w, 3, d, '#b9874f', 0, h-1.5, 0));
+    g.add(box(w, 3, d, surface('wood','#b9874f'), 0, h-1.5, 0));
+    if(f.id==='臥室1-2')g.userData.lampUpdate=weave?.lamp?.(THREE,g,-w*.39,h,0);
     if (['v10','v11'].includes(M.version) && f.id === '臥室1-2') {
       const top=new THREE.Shape(); top.moveTo(-w/2,-d/2); top.lineTo(w/2,-d/2); top.lineTo(w/2,d/2-14);
       top.quadraticCurveTo(w/2,d/2+6,0,d/2+9); top.quadraticCurveTo(-w/2,d/2+6,-w/2,d/2-14); top.closePath();
@@ -1491,9 +1497,9 @@ function makeFurniture(f) {
     }
   } else if (f.category === 'daybed') {        // low sofa-bed along the wall, rumpled pink / lavender / white blankets, white bolster (photo 1)
     g.add(box(w, 22, d, '#6d4c41', 0, 11, 0));
-    g.add(box(w-4, 14, d-4, '#ecebe6', 0, 29, 0));                                            // mattress
+    g.add(box(w-4, 14, d-4, surface('linen','#ecebe6'), 0, 29, 0));                                            // mattress
     g.add(box(12, 40, d, '#8d6e63', w/2-6, 20+20, 0));                                       // backrest on the wall side (+x)
-    for (const [col, x, z, bw, bd] of blankets) g.add(box(Math.min(bw, w-16), blanketThickness(z), Math.min(bd, d/3), col, x, 38, z));
+    for (const [col, x, z, bw, bd] of blankets) g.add(box(Math.min(bw, w-16), blanketThickness(z), Math.min(bd, d/3), surface('linen',col), x, 38, z));
     const bol = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, w-26, 18), new THREE.MeshLambertMaterial({color:'#f7f6f2'}));
     bol.rotation.z = Math.PI/2; bol.position.set(-6, 46, d/2-16); g.add(bol);                // bolster pillow
     g.add(box(30, 4, 26, '#3f9b4f', 20, 42, d/2-42));                                         // green towel
@@ -1590,8 +1596,8 @@ function makeFurniture(f) {
     for (const sx of [-1, 1]) g.add(box(2, h-2, d*0.8, '#c08a4f', sx*(w/2-4), (h-2)/2, 0));
     g.add(box(30, 1.5, 21, '#555', 0, h+0.75, 3)); g.add(box(30, 20, 1, '#333', 0, h+10, -7.5));
   } else if (f.category === 'fridge') {          // French-door fridge, silver; front = -z
-    const m = '#a9a9ad';
-    g.add(box(w, h, d-3, '#8f8f94', 0, h/2, 1.5));
+    const m = surface('metal','#c0c4c6');
+    g.add(box(w, h, d-3, surface('metal','#999fa2'), 0, h/2, 1.5));
     g.add(box(w/2-1, h*0.52, 3, m, -w/4, h*0.72, -d/2+1.5)); g.add(box(w/2-1, h*0.52, 3, m, w/4, h*0.72, -d/2+1.5));
     g.add(box(w-2, h*0.2, 3, m, 0, h*0.35, -d/2+1.5)); g.add(box(w-2, h*0.22, 3, m, 0, h*0.12, -d/2+1.5));
     for (const y of [h*0.43, h*0.21]) g.add(box(w*0.5, 1.5, 2, '#6d6d70', 0, y, -d/2-0.8));
@@ -1756,6 +1762,8 @@ function makeFurniture(f) {
   return g;
 }
 const furnRoot = new THREE.Group(); scene.add(furnRoot);
+const pendants=interiorLights.slice(0,2).map(light=>
+  weave?.lamp?.(THREE,scene,light.position.x,M.wallHeight,light.position.z,true));
 const groups = new Map();      // id -> THREE.Group
 const dogRigs = new Map();
 const dogViewTarget = new THREE.Vector3();
@@ -2869,6 +2877,10 @@ function loop(now=0, frame=null) {
     performancePanel.onXRChange(xrPresenting);
   }
   fpvCardboard.refresh();
+  const lampsOn=daylight.period==='night'||daylight.period==='dusk'||interiorLights[0]?.intensity>0;
+  const cutaway=camera.position.y>M.wallHeight||wh.value<100||!furnAll.checked||!furnRoot.visible;
+  for(const update of pendants)update?.(lampsOn,cutaway);
+  groups.get('臥室1-2')?.userData.lampUpdate?.(lampsOn);
   journeyPlayer?.update?.(dt);
   syncEntryGlass();
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();

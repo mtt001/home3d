@@ -1,0 +1,97 @@
+const cache = new WeakMap();
+
+/** Build a small, neutral repeat map. Material color supplies the final tint. */
+export function surfaceMap(T, kind) {
+  if (!T?.CanvasTexture || !['linen', 'tile'].includes(kind) || typeof document === 'undefined') return null;
+  let maps = cache.get(T);
+  if (!maps) { maps = new Map(); cache.set(T, maps); }
+  if (maps.has(kind)) return maps.get(kind);
+
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = kind === 'linen' ? '#eeeae1' : '#dedbd4';
+  ctx.fillRect(0, 0, size, size);
+  if (kind === 'linen') {
+    // Crossing ivory threads and gently changing broad bands make a seamless weave.
+    for (let i = 0; i < size; i += 4) {
+      const broad = Math.sin(i / size * Math.PI * 2) * 2;
+      ctx.fillStyle = `rgba(255,253,246,${0.12 + (i % 8) / 80})`;
+      ctx.fillRect(0, i + broad, size, 1.5);
+      ctx.fillStyle = 'rgba(130,127,119,0.10)';
+      ctx.fillRect(i, 0, 1, size);
+    }
+    for (let y = 2; y < size; y += 4) for (let x = 2; x < size; x += 4) {
+      ctx.fillStyle = 'rgba(255,255,250,0.24)'; ctx.fillRect(x, y, 2, 1);
+    }
+  } else {
+    // One tile per repeat, with narrow grout visible on all four edges.
+    ctx.fillStyle = '#aaa8a2'; ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#e9e5dc'; ctx.fillRect(1, 1, size - 2, size - 2);
+    // Fixed low-amplitude mottling; no random state and no image assets.
+    for (let i = 0; i < 26; i++) {
+      const x = 8 + (i * 47 % 108), y = 8 + (i * 73 % 108);
+      ctx.fillStyle = i % 2 ? 'rgba(155,149,137,0.045)' : 'rgba(255,255,255,0.10)';
+      ctx.beginPath(); ctx.arc(x, y, 3 + i % 5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  const texture = new T.CanvasTexture(canvas);
+  if (T.SRGBColorSpace) texture.colorSpace = T.SRGBColorSpace;
+  maps.set(kind, texture);
+  return texture;
+}
+
+// Frosted panels and brushed steel reflect a broad, abstract window.
+// Shade in view space so the highlights travel without a second render pass.
+export function satin(material) {
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 ray = reflect(-normalize(vViewPosition),normal);
+      float pane = smoothstep(.62,.83,cos(ray.x*7.0+ray.y*1.7));
+      float horizon = 1.0-smoothstep(.08,.85,abs(ray.y-.18));
+      outgoingLight += vec3(.76,.87,.99)*(.021+.14*pane)*horizon;
+      #include <opaque_fragment>
+    `);
+  };
+  return material;
+}
+
+const halos=new WeakMap();
+function glow(T, parent, x, y, z, width) {
+  if(!halos.has(T)){
+    const cv=document.createElement('canvas');cv.width=cv.height=64;
+    const c=cv.getContext('2d'),radial=c.createRadialGradient(32,32,0,32,32,32);
+    for(const [offset,a] of [[0,.93],[.12,.64],[.43,.22],[1,0]])
+      radial.addColorStop(offset,'rgba(255,255,255,'+a+')');
+    c.fillStyle=radial;c.fillRect(0,0,64,64);
+    halos.set(T,new T.SpriteMaterial({map:new T.CanvasTexture(cv),color:0xffd596,
+      blending:T.AdditiveBlending,depthWrite:false,transparent:true}));
+  }
+  const halo=new T.Sprite(halos.get(T));halo.position.set(x,y,z);
+  halo.scale.set(width,width,1);halo.raycast=()=>{};parent.add(halo);
+}
+
+// 推估：吊燈沿用既有室內點光源的平面中心，檯燈相對書桌定位。
+export function lamp(T,parent,x,y,z,pendant=false){
+  const g=new T.Group();g.position.set(x,y,z);parent.add(g);
+  const rod=new T.MeshLambertMaterial({color:0x605046});
+  const shade=new T.MeshStandardMaterial({color:0xedd5af,roughness:.84});
+  const piece=(a,b,h,at,m)=>{
+    const mesh=new T.Mesh(new T.CylinderGeometry(a,b,h,20),m);
+    mesh.position.y=at;g.add(mesh);
+  };
+  if(!pendant)piece(7,7,1.5,.75,rod);
+  piece(.68,.68,25,pendant?-12.5:12.5,rod);
+  const center=pendant?-30:27;
+  piece(pendant?9:5,pendant?19:10,12,center,shade);
+  const glowGroup=new T.Group();g.add(glowGroup);
+  glow(T,glowGroup,0,center-6.5,0,pendant?84:45);
+  // The cutaway has no ceiling. Hide suspended fixtures in overhead views.
+  return (lit,overhead)=>{
+    g.visible=!pendant||!overhead;
+    glowGroup.visible=lit;
+    shade.emissive.setHex(lit?0xffc378:0);
+  };
+}

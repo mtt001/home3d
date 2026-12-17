@@ -1,3 +1,5 @@
+let weave={};
+export function setRoomSurfaces(module){weave=module??{};}
 // Reusable procedural finishes. All distances in cm. No image assets.
 const materialCache=new WeakMap();
 export function indoorFinish(T,kind='wood',base='#98643a'){
@@ -9,8 +11,22 @@ export function indoorFinish(T,kind='wood',base='#98643a'){
     const {map}=timber(T,base,false,true);
     map.repeat.set(1/182,1/182);
     mat=new T.MeshStandardMaterial({map,roughness:.42,bumpMap:map,bumpScale:.045,side:T.DoubleSide});
+  }else if(kind==='tile'||kind==='linen'){
+    const map=weave.surfaceMap?.(T,kind);
+    if(map){
+      map.wrapS=map.wrapT=T.RepeatWrapping;
+      const repeat=kind==='tile'?1/30:2;
+      map.repeat.set(repeat,repeat);
+    }
+    mat=new T.MeshStandardMaterial({color:base,map,roughness:kind==='tile' ? .39:.93,
+      bumpMap:map,bumpScale:kind==='tile' ? .065:.024,side:T.DoubleSide});
+  }else if(kind==='metal'){
+    mat=new T.MeshStandardMaterial({color:base,roughness:.32,metalness:.34});
+    weave.satin?.(mat);
   }else if(kind==='glass'){
     mat=new T.MeshStandardMaterial({color:base,roughness:.36,transparent:true,opacity:.56,depthWrite:false});
+    weave.satin?.(mat);
+
   }else{
     const {map}=timber(T,base,true);
     mat=new T.MeshStandardMaterial({map,roughness:.54,bumpMap:map,bumpScale:.075});
@@ -26,6 +42,16 @@ export function timber(T,base,across=false,planks=false){
     const x=i*.5, bend=4*Math.sin(x*.15)+2*Math.sin(x*.53);
     c.strokeStyle=i%7<3?'#451b0a18':'#ffdfa313';c.lineWidth=.3+(i*7%13)*.085;
     c.beginPath();c.moveTo(x,0);c.bezierCurveTo(x+bend,144,x-bend,358,x,512);c.stroke();
+  }
+  // Long growth rings, tapered at both ends across the board.
+  for(let i=0;i<9;i++){
+    const x=16+32*(i*7%16),y=123+(i*113%260);
+    for(let k=1;k<8;k++){
+      c.strokeStyle=k%2?'#49230c32':'#ffe6bb26';c.lineWidth=.8;
+      c.beginPath();c.moveTo(x,y-k*16);
+      c.bezierCurveTo(x+k*2,y-9,x+k*1.7,y+14,x,y+k*16);
+      c.bezierCurveTo(x-k*1.5,y+13,x-k*1.8,y-11,x,y-k*16);c.stroke();
+    }
   }
   if(planks)for(let i=0;i<16;i++){
     c.fillStyle=['#3a0d0017','#ffcd8a14','#31080008'][i%3];c.fillRect(32*i,0,32,512);
