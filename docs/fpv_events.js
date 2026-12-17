@@ -206,8 +206,8 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
       // In the living room the greeting and fetch controller handles settling.
       // A rotating chase target would immediately pull them away again.
       if(point.x>=640&&point.x<=920&&point.y>=75&&point.y<=370)continue;
-      nearby.add(dog.id); orbit += Math.max(0,dt) * 1.2;
-      const a = orbit + (dogs.indexOf(dog) * Math.PI * 2 / Math.max(1,dogs.length));
+      nearby.add(dog.id);
+      const a = -Math.PI/2 + (dogs.indexOf(dog) * Math.PI * 2 / Math.max(1,dogs.length));
       brain.setChaseTarget?.(dog.id, { x:point.x + Math.cos(a)*58, y:point.y + Math.sin(a)*58 });
     }
     for (const id of chased) if (id !== guidedDogId && !nearby.has(id)) brain.clearChaseTarget?.(id) ?? brain.setChaseTarget?.(id,null);

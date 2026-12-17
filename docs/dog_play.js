@@ -1,3 +1,4 @@
+import {installVoice} from './jrt_voice.js';
 import {advanceOwner} from './owner_play.js';
 // Plan coordinates are centimetres. Only the brain writes dog positions.
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
@@ -7,10 +8,24 @@ const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
 const inside=p=>p&&p.x>=640&&p.x<=920&&p.y>=75&&p.y<=370;
 const home={x:840,y:340,yaw:-Math.PI/2};
 const ease=t=>t*t*(3-2*t);
+export function withinReach(player,dog,brain){
+  if(!player||!dog||dist(player,dog)>88)return false;
+  const delta=aim(player,dog)-player.yaw+Math.PI/2;
+  if(Math.cos(delta)<.69)return false;
+  for(let i=1;i<9;i++){
+    const p=mix(player,dog,i/9),q=brain.playPoint(p);
+    if(!q||dist(q,p)>14.2)return false;
+  }
+  return true;
+}
 export function createDogPlay(){
   let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
   const dog=()=>pack[0];
-  const set=s=>{phase=s;age=0;};
+  const set=s=>{
+    phase=s;age=0;
+    if(s&&globalThis.dispatchEvent&&globalThis.CustomEvent)
+      globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s}}));
+  };
   function stop(){
     if(phase)brain.playEnd();
     pack=[];set('');idle=0;
@@ -57,11 +72,16 @@ export function createDogPlay(){
     }
     return slots;
   }
-  function start(b,player,action='fetch',visible=()=>true){
+  function start(b,player,action='fetch',visible=()=>true,selected=''){
     stop();brain=b;owner=player?{...player}:home;mode=action;
     if(!brain||!inside(owner))return false;
-    const dogs=brain.poses.filter(p=>visible(p.id));
+    const dogs=brain.poses.filter(p=>visible(p.id)&&(!selected||p.id===selected));
     if(!dogs.length||mode==='fetch'&&!plan())return false;
+    if(action==='touch'){
+      const target=dogs.find(p=>withinReach(owner,p,brain));
+      if(!target||!brain.playHold(target.id,aim(target,owner),'sit'))return false;
+      pack=[target];set('pet');return true;
+    }
     const seats=spots();if(!seats.length)return false;
     const i=(mode==='pet'?petTurn:turn)%dogs.length;
     pack=[dogs[i],dogs[(i+1)%dogs.length]].slice(0,Math.min(dogs.length,seats.length));
@@ -120,7 +140,7 @@ export function createDogPlay(){
         if(age>1.15){hold(p,owner,'sit');set('pet');}
         break;
       case 'pet':case 'call':
-        if(age>3.6){stop();idle=-22;}
+        if(age>(phase==='call'?(p.id==='狗-1'?8:6):3.6)){stop();idle=-22;}
         break;
     }
   }
@@ -162,16 +182,21 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     .dog-play button{font:600 15px system-ui;color:#49361f;background:#fffaf2f5;border:1px solid #a46e4030;border-radius:14px;min-height:44px;padding:0 12px;box-shadow:0 2px 8px #33200720;touch-action:manipulation}
     .dog-play button[aria-expanded=true],.dog-play button[aria-pressed=true]{background:#963d17;color:white}
     .dog-play section:not([hidden]){display:grid;grid-template-columns:repeat(2,1fr);gap:5px;padding:7px;border-radius:17px;background:#fff6eae8;box-shadow:0 6px 20px #21130825}
+    .dog-play select{grid-column:1/-1;min-height:44px;font-size:16px;border-radius:10px;padding:0 8px;background:white;color:#49361f}
+    .dog-play section{max-height:min(50dvh,340px);overflow:auto}
     .dog-play output{background:#302015db;color:white;border-radius:14px;padding:5px 10px;font:600 13px system-ui}
     .fpv-active .dog-play{top:212px;right:14px}
     @media(max-width:699px){.fpv-active .dog-play{top:162px}}
     @media(max-height:540px){.dog-play,.fpv-active .dog-play{top:65px;right:125px}}
   </style><button type="button" aria-expanded="false" aria-controls="dogActions">🎾 陪狗玩</button>
-  <section id="dogActions" hidden><button data-play="call">叫過來</button><button data-play="pet">摸摸頭</button>
+  <button data-play="touch" hidden>摸摸</button>
+  <section id="dogActions" hidden><select aria-label="選擇狗狗"><option value="">兩隻一起</option><option value="狗-1">瑪吉</option><option value="狗-2">莎拉</option></select><button data-play="call">叫過來</button><button data-play="pet">摸摸頭</button>
   <button data-play="fetch">丟球</button><button data-play="stop">休息</button></section>
   <output hidden aria-live="polite"></output>`;
   host.append(ui);
   const toggle=ui.querySelector('button'),menu=ui.querySelector('section'),status=ui.querySelector('output');
+  const who=menu.querySelector('select'),touch=ui.querySelector('[data-play=touch]');
+  installVoice(menu);
   const visible=id=>!!groups.get(id)?.visible;
   const show=open=>{menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
   let actor=null,wait=0;
@@ -180,7 +205,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   function cancel(){game.stop();actor=null;fpv.setPlayActor(null);wait=0;}
   function begin(brain,action){
     const origin=actor?{...actor.position,yaw:home.yaw}:player();
-    if(!game.start(brain,origin,action,visible)){
+    if(!game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value)){
       cancel();wait=-18;toast('請先到客廳，並留出一段空地');
     }
   }
@@ -190,6 +215,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     const {brain,enabled}=context();
     if(!enabled)return;
     cancel();game.automatic=true;
+    if(fpv.active&&action==='pet')action='touch';
     if(displayed()){
       const start=fpv.displayPoint;
       const path=start&&fpv.planPlayWalk(start,home);
@@ -198,7 +224,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     }else begin(brain,action);
   }
   // Use a real pointer release on iPad; suppress only its synthetic follow-up click.
-  for(const btn of ui.querySelectorAll('button')){
+  for(const btn of ui.querySelectorAll('button[data-play],button[aria-controls]')){
     const press=()=>btn===toggle?show(menu.hidden):run(btn.dataset.play);
     let last=-Infinity;
     btn.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();last=performance.now();press();}});
@@ -234,6 +260,12 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     }else{
       game.tick(dt,brain,player(),ok,visible);
       if(actor&&!game.phase){cancel();wait=-18;}
+    }
+    const target=ok&&fpv.active&&(!game.phase||game.phase==='call')&&brain.poses.find(d=>visible(d.id)&&(!who.value||who.value===d.id)&&withinReach(player(),d,brain));
+    touch.hidden=!target||!menu.hidden;
+    menu.querySelector('[data-play=pet]').hidden=fpv.active;
+    if(target&&touch.dataset.id!==target.id){
+      touch.dataset.id=target.id;touch.textContent='摸摸'+(target.id==='狗-2'?'莎拉':'瑪吉');
     }
     const {phase,age,lead}=game;
     const dog=lead&&brain?.poses.find(p=>p.id===lead);
