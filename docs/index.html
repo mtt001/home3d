@@ -1894,7 +1894,7 @@ document.getElementById('pathsToggle').onclick=async()=>{
     const paths=await import('./layout_paths.js');
     if(!paths.openPaths)throw Error();
     paths.openPaths?.(M,items,layoutSlotStore.read());
-  } catch { toast('無法讀取動線或方案，請重新載入'); }
+  } catch { toast('無法載入動線或方案，請重新載入'); }
 };
 const layoutSlotsDialog = document.getElementById('layoutSlotsDialog');
 const layoutSlotsList = document.getElementById('layoutSlotsList');

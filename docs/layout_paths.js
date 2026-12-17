@@ -3,9 +3,9 @@ import * as routing from './fpv_map_path.js';
 
 // Keep destinations fixed even when a plan moves the furniture out of the way.
 export const paths=[
-  ['主人散步 · 玄關到沙發旁',914,538,800,277],
-  ['主人散步 · 餐區到窗前',680,490,718,76],
-  ['狗狗來回撿球 · 客廳',800,277,650,340,true],
+  ['主人散步　玄關到沙發旁',914,538,800,277],
+  ['主人散步　餐區到窗前',680,490,718,76],
+  ['狗狗來回撿球　客廳',800,277,650,340,true],
 ];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 export function measure(M,items,[,x,y,gx,gy,back]){
@@ -21,7 +21,7 @@ export function measure(M,items,[,x,y,gx,gy,back]){
     const n=Math.ceil(distance(start,end)/2);
     for(let i=1;i<=n;i++){
       const p={x:x+(gx-x)*i/n,y:y+(gy-y)*i/n};
-      if(!nav.free(p.x,p.y))return blocked('無法通行 · 圈出直線首個障礙',p);
+      if(!nav.free(p.x,p.y))return blocked('無法通行　圈出直線首個障礙',p);
     }
     return blocked('沒有可通行路線',end);
   }
@@ -93,7 +93,7 @@ export function openPaths(M,current,saved){
     });
     reports.forEach(({line,length,width,reason,point},i)=>{
       const row=document.createElement('div');row.style.color=colors[i];
-      row.textContent=(i?'乙 ┄  ':'甲 ━  ')+(reason||((length/100).toFixed(2)+' m · 最窄約 '+width+' cm'+(width===154?' 以上':'')));
+      row.textContent=(i?'乙 ┄  ':'甲 ━  ')+(reason||((length/100).toFixed(2)+' m　最窄約 '+width+' cm'+(width===154?' 以上':'')));
       status.append(row);
       ctx.strokeStyle=colors[i];ctx.lineWidth=i?3:6;ctx.setLineDash(i?[8,6]:[]);
       ctx.beginPath();line.forEach(p=>ctx.lineTo(p.x,p.y));ctx.stroke();ctx.setLineDash([]);
