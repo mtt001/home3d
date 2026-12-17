@@ -39,6 +39,7 @@ import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
+const smoothRamp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,interiorView=()=>null,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
   const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
     isIPad:new URLSearchParams(location.search).get('device')==='ipad13'||
@@ -524,7 +525,20 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
       tips.push(worldDogTip(T,rig.root));
     });
-    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:bodyHeading)+Math.PI/2,
+    // 玄關 leash clip / unclip: crouch and put each hand on its dog's harness buckle (瑪吉 left, 莎拉 right).
+    // The avatar is posed at floor 0 and lifted to y afterwards, so the buckles are given relative to y.
+    const clipT=['leash-attach','leash-release'].includes(s.type)?s.t:-1;
+    const clipW=clipT<0?0:s.type==='leash-attach'?smoothRamp(clipT/.18)*smoothRamp((1-clipT)/.12):smoothRamp(clipT/.16)*smoothRamp((.9-clipT)/.14);
+    const play=clipW>0?{bend:clipW,reaches:tips.map((tip,i)=>tip&&{side:i?'R':'L',weight:clipW,style:'clip',
+      target:new T.Vector3(tip.x,tip.y-y,tip.z)}).filter(Boolean)}:undefined;
+    // Face the two dogs while clipping (their buckles are in front of the owner, not behind).
+    let ownerYaw=(insideCabin?Math.PI:bodyHeading)+Math.PI/2;
+    if(play?.reaches.length){
+      const mx=play.reaches.reduce((a,r)=>a+r.target.x,0)/play.reaches.length-px,mz=play.reaches.reduce((a,r)=>a+r.target.z,0)/play.reaches.length-pz;
+      const turn=Math.atan2(mx,-mz)-ownerYaw;
+      ownerYaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*smoothRamp(clipW*1.6);
+    }
+    avatar.update({x:px,z:pz,yaw:ownerYaw,play,
       walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     avatar.root.position.y=y;

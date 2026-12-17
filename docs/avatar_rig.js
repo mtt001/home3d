@@ -10,6 +10,146 @@ const cycleDistance = (a, b) => { const d = Math.abs(((a - b) % 1 + 1) % 1); ret
 const bump = (phase, centre, width) => Math.exp(-((cycleDistance(phase, centre) / width) ** 2));
 
 /**
+ * Two-bone reach (shoulder -> elbow -> wrist) on plain {x,y,z} points, no THREE needed.
+ * `upper` and `fore` are the bone lengths, `pole` the side the elbow bends towards.
+ * The goal is clamped into the reachable shell [|upper-fore|, upper+fore] (with a 0.5 %
+ * margin so the elbow never locks straight); `out.clamped` says so and `out.short` is
+ * how far the wrist stays from the goal. Writes into `out` (no allocation when given).
+ */
+export function solveTwoBone(shoulder, upper, fore, goal, pole, out = { elbow: { x: 0, y: 0, z: 0 }, wrist: { x: 0, y: 0, z: 0 } }) {
+  let dx = goal.x - shoulder.x, dy = goal.y - shoulder.y, dz = goal.z - shoulder.z;
+  const distance = Math.hypot(dx, dy, dz);
+  const max = (upper + fore) * 0.995, min = Math.abs(upper - fore) * 1.005 + 1e-6;
+  const reach = clampNumber(distance, min, max);
+  if (distance > 1e-9) { dx /= distance; dy /= distance; dz /= distance; } else { dx = 0; dy = -1; dz = 0; }
+  // Elbow offset: the part of `pole` perpendicular to the shoulder-goal line.
+  let px = pole.x, py = pole.y, pz = pole.z;
+  const along = px * dx + py * dy + pz * dz;
+  px -= along * dx; py -= along * dy; pz -= along * dz;
+  let pl = Math.hypot(px, py, pz);
+  if (pl < 1e-6) { // pole parallel to the reach: any perpendicular will do
+    px = -dz; py = 0; pz = dx; pl = Math.hypot(px, py, pz);
+    if (pl < 1e-6) { px = 1; py = 0; pz = 0; pl = 1; }
+  }
+  px /= pl; py /= pl; pz /= pl;
+  const a = (upper * upper + reach * reach - fore * fore) / (2 * reach);
+  const h = Math.sqrt(Math.max(0, upper * upper - a * a));
+  out.elbow.x = shoulder.x + dx * a + px * h; out.elbow.y = shoulder.y + dy * a + py * h; out.elbow.z = shoulder.z + dz * a + pz * h;
+  out.wrist.x = shoulder.x + dx * reach; out.wrist.y = shoulder.y + dy * reach; out.wrist.z = shoulder.z + dz * reach;
+  out.distance = distance; out.clamped = reach !== distance; out.short = Math.abs(distance - reach);
+  return out;
+}
+
+/**
+ * Arm reach on the avatar skeleton. `reachTo(target, side)` puts a point of the hand on a
+ * world-space target: by default the wrist, or `contact` (a point in Palm-bone space, e.g.
+ * the palm face) once the hand is turned to `hand` (a world quaternion). The arm bends
+ * with the elbow down and out; targets out of reach are clamped onto the arm's shell and
+ * the result reports the remaining error in root units (cm on the home plan).
+ * `grip(side, amount)` curls the mitten fingers and thumb (0 open .. 1 fist).
+ * All changes are overlays: `restore()` puts every touched bone back.
+ */
+export function createArmReach({ THREE, root, parts }) {
+  const sides = {
+    L: { arm: parts.armL, fore: parts.foreL, palm: parts.palmL, sign: -1 },
+    R: { arm: parts.armR, fore: parts.foreR, palm: parts.palmR, sign: 1 }
+  };
+  for (const s of Object.values(sides)) {
+    s.middle = s.palm?.children.find((b) => b.isBone && /^middlehand/i.test(b.name)) ?? null;
+    const thumb = (node) => node?.children.find((b) => b.isBone && /^thumb1/i.test(b.name));
+    s.thumb = thumb(s.palm) ?? thumb(s.middle) ?? null;
+  }
+  const saved = new Map(), touched = new Set();
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
+  const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), vd = new THREE.Vector3();
+  const shoulder = new THREE.Vector3(), elbow = new THREE.Vector3(), wrist = new THREE.Vector3(), goal = new THREE.Vector3();
+  const pole = new THREE.Vector3(), scaleV = new THREE.Vector3(), axis = new THREE.Vector3();
+  const solved = { elbow: { x: 0, y: 0, z: 0 }, wrist: { x: 0, y: 0, z: 0 } };
+  const result = { error: 0, reachable: true, wrist: new THREE.Vector3() };
+  const at = (bone, v) => bone.getWorldPosition(v);
+  function keep(bone) {
+    if (touched.has(bone)) return;
+    let q = saved.get(bone);
+    if (!q) { q = new THREE.Quaternion(); saved.set(bone, q); }
+    q.copy(bone.quaternion); touched.add(bone);
+  }
+  function restore() {
+    for (const bone of touched) bone.quaternion.copy(saved.get(bone));
+    touched.clear();
+  }
+  // Apply a world-space rotation `q` to `bone` about its own joint, blended by weight.
+  function turn(bone, q, weight = 1) {
+    if (weight <= 0) return;
+    keep(bone);
+    bone.parent.getWorldQuaternion(qa);
+    qb.copy(qa).invert().multiply(q).multiply(qa).multiply(bone.quaternion);
+    if (weight >= 1) bone.quaternion.copy(qb); else bone.quaternion.slerp(qb, weight);
+    bone.updateMatrixWorld(true);
+  }
+  // Swing `bone` so its child joint `end` points at world `target`.
+  function aim(bone, end, target, weight) {
+    at(bone, va); at(end, vb);
+    vb.sub(va); vc.copy(target).sub(va);
+    if (vb.lengthSq() < 1e-12 || vc.lengthSq() < 1e-12) return;
+    qc.setFromUnitVectors(vb.normalize(), vc.normalize());
+    turn(bone, qc, weight);
+  }
+  /**
+   * @param {THREE.Vector3} target world point
+   * @param {'L'|'R'} side
+   * @param {object} [o] weight 0..1, hand (world quaternion for the palm), contact (Palm-space point)
+   */
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null } = {}) {
+    const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
+    result.error = 0; result.reachable = true;
+    if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
+    root.updateMatrixWorld(true);
+    const rootScale = root.getWorldScale(scaleV).x || 1;
+    goal.copy(target);
+    if (hand && contact) {
+      // Wrist = target minus the contact point carried by the requested hand orientation.
+      const palmScale = s.palm.getWorldScale(scaleV).x;
+      goal.sub(vd.copy(contact).multiplyScalar(palmScale).applyQuaternion(hand));
+    }
+    at(s.arm, shoulder); at(s.fore, elbow); at(s.palm, wrist);
+    const upper = shoulder.distanceTo(elbow), fore = elbow.distanceTo(wrist);
+    // Elbow down, out to its own side and a little back (root +Z is behind the owner).
+    root.getWorldQuaternion(qa);
+    pole.set(0.55 * s.sign, -1, 0.3).applyQuaternion(qa);
+    solveTwoBone(shoulder, upper, fore, goal, pole, solved);
+    elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
+    wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
+    aim(s.arm, s.fore, elbow, weight);
+    aim(s.fore, s.palm, wrist, weight);
+    if (hand) {
+      keep(s.palm);
+      s.palm.parent.getWorldQuaternion(qa);
+      qb.copy(qa).invert().multiply(hand);
+      s.palm.quaternion.slerp(qb, weight);
+      s.palm.updateMatrixWorld(true);
+    }
+    at(s.palm, result.wrist);
+    result.reachable = !solved.clamped;
+    result.error = result.wrist.distanceTo(goal) / rootScale;
+    return result;
+  }
+  /** Curl the mitten fingers (MiddleHand) towards the palm face and swing the thumb in. */
+  function grip(side, amount) {
+    const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
+    if (!s.palm || !(amount > 0)) return;
+    const k = clampNumber(amount, 0, 1);
+    s.palm.getWorldQuaternion(qa);
+    if (s.middle) { // Palm space: +Y runs to the fingertips, -Z is the palm face.
+      turn(s.middle, qc.setFromAxisAngle(axis.set(1, 0, 0).applyQuaternion(qa), -1.25 * k));
+    }
+    if (s.thumb) {
+      turn(s.thumb, qc.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(qa), -s.sign * 0.7 * k));
+    }
+  }
+  return { reachTo, grip, restore, turn, sides };
+}
+
+/**
  * Procedural body language layered over the walk and idle clips. Only bone
  * transforms change (no meshes, no allocations after construction). All
  * angles are rotations about the model's own axes: +X is the character's left,
