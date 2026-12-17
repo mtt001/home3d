@@ -39,13 +39,6 @@ export function narrowAmount(x,y,z,type=''){
   return n;
 }
 
-function along(points,lengths,d){
-  const total=lengths.at(-1);d=clamp(d,0,total);
-  let i=1;while(i<lengths.length-1&&lengths[i]<d)i++;
-  const a=points[i-1],b=points[i],span=lengths[i]-lengths[i-1],u=span?(d-lengths[i-1])/span:0;
-  return a.map((v,k)=>v+(b[k]-v)*u);
-}
-
 // Returns [{position:[x,y,z],heading,narrow}] for the two dogs (heading in radians, atan2(dz,dx)).
 export function indoorTargets({segments,sample:s,trail}){
   const [x,y,z]=s.position,seg=s.segment,type=s.type;
@@ -65,23 +58,21 @@ export function indoorTargets({segments,sample:s,trail}){
     else if(type==='lift-close'&&seg<liftIdx)cabin=smooth(s.t/.5);
   }
   const spots=[-1,1].map(k=>[x+CABIN_SPOT[0],y,z+k*CABIN_SPOT[1]]);
-  // Leaving the car: the dogs wait in their spots, then fall in behind the owner.
-  const leaving=!reverse&&liftIdx>=0&&seg===liftIdx+2&&type==='indoor-walk';
-  const leaveSeg=leaving?segments[seg]:null,S=leaving?s.pathT*leaveSeg.length:0;
+  // The landing is only 77 cm beyond the doors. A 140 cm single-file
+  // trail would strand the second dog in the car. Keep both abreast through
+  // the threshold until the owner's path has cleared the landing.
+  const exiting=!reverse&&liftIdx>=0&&seg>=liftIdx+2&&seg<=liftIdx+4;
+  const landing=exiting?segments[liftIdx+2].points.at(-1):null;
+  const leaving=exiting&&seg===liftIdx+2;
   const out=[0,1].map(i=>{
     const d=i?mix(OPEN_BACK,FILE_FAR,n):mix(OPEN_BACK,FILE_NEAR,n);
     const side=(i?1:-1)*OPEN_SIDE*(1-n);
-    let p;
-    if(leaving)p=along(leaveSeg.points,leaveSeg.lengths,S-d);
-    else{
-      // On a fold-back (walk out, turn round) the path doubles over itself: slide the dog
-      // further back along the path until it is clear of the owner.
-      p=trail(d);
-      for(let extra=0;extra<150&&Math.hypot(p[0]-x,p[2]-z)<MIN_GAP+8;extra+=6)p=trail(d+extra);
-    }
+    // At a turn-around the path can double back onto the owner.
+    let p=trail(d);
+    for(let extra=0;extra<150&&Math.hypot(p[0]-x,p[2]-z)<MIN_GAP+8;extra+=6)p=trail(d+extra);
     // Local path direction at the dog (ahead = towards the owner).
-    const ahead=leaving?along(leaveSeg.points,leaveSeg.lengths,S-d+14):trail(Math.max(0,d-14));
-    const back=leaving?along(leaveSeg.points,leaveSeg.lengths,S-d-14):trail(d+14);
+    const ahead=trail(Math.max(0,d-14));
+    const back=trail(d+14);
     let hx=ahead[0]-back[0],hz=ahead[2]-back[2];
     if(Math.hypot(hx,hz)<.5){hx=s.direction[0];hz=s.direction[2];if(reverse){hx=-hx;hz=-hz;}}
     const heading=Math.atan2(hz,hx);
@@ -89,12 +80,16 @@ export function indoorTargets({segments,sample:s,trail}){
     // The trail skips the lift ride, so its height can belong to another floor.
     if(!onStairs&&Math.abs(py-y)>120)py=y;
     if(onStairs&&Math.abs(py-y)>120)py=y;
-    if(leaving){
-      const u=smooth((S-10)/(d+20));
-      px=mix(spots[i][0],px,u);pz=mix(spots[i][2],pz,u);py=y;
+    if(exiting){
+      const spread=i?1:-1;
+      const release=seg===liftIdx+4?smooth(s.pathT*segments[seg].length/145):0;
+      const offset=leaving?smooth(s.pathT*3):1;
+      px=mix((leaving?x:landing[0])+mix(CABIN_SPOT[0],45,offset),Math.min(px,landing[0]+48),release);
+      pz=mix(landing[2]+spread*mix(CABIN_SPOT[1],25,offset),pz,release);
+      py=y;
     }
     if(cabin>0){px=mix(px,spots[i][0],cabin);pz=mix(pz,spots[i][2],cabin);py=mix(py,y,cabin);}
-    return {position:[px,py,pz],heading:cabin>.5||leaving&&S<20?Math.PI:heading,narrow:n};
+    return {position:[px,py,pz],heading:cabin>.5||leaving?Math.PI:heading,narrow:n};
   });
   return out;
 }

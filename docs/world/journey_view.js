@@ -3,7 +3,7 @@ export function inJourneyCabin([x,y,z],type){
   return (type==='indoor-walk'||type?.startsWith('lift'))&&
     x>1157&&x<1320&&z>288&&z<396&&y>=-1020&&y<=0;
 }
-import {CORE,plan1FSolids} from '../building_core.js';
+import {CORE,CORE_WAYPOINTS,plan1FSolids} from '../building_core.js';
 import {COURT} from './layers/courtyard.js';
 import {GUARDHOUSE as GH} from './layers/guardhouse.js';
 import {stairwellEnclosure} from '../building_core_stairwell.js';
@@ -359,4 +359,14 @@ export function frameEntryParty(view,positions,{aspect=1,fov=68}={}){
   // along the line it would leave the flat through the south wall (z 683) and film the wall face. Keep it inside.
   if(target[0]>800&&target[0]<1000&&target[2]>480&&target[2]<700){camera[2]=Math.min(camera[2],FOYER_CAMERA_MAX_Z);camera[0]=Math.max(camera[0],FOYER_CAMERA_MIN_X);}
   return {camera,target};
+}
+
+// On the return approach the low follow shot grazes the top of the open
+// iron gate. Raise it gradually around the guard stop, never through a roof.
+export function guardStopCamera(camera,owner){
+  const [x,y,z]=CORE_WAYPOINTS.guardroom;
+  const k=Math.max(0,1-Math.hypot(owner[0]-x,owner[2]-z)/180);
+  if(!k)return camera;
+  const raised=[camera[0],camera[1]+74*k*k*(3-2*k),camera[2]];
+  return cameraClear(raised,[owner[0],y+88,owner[2]],4)?raised:camera;
 }

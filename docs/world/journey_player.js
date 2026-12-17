@@ -5,6 +5,7 @@ import {createJourneyZoom,keepZoomInFlat} from './journey_zoom.js';
 import {createJourney} from './journey.js';
 import {CORE,CORE_WAYPOINTS} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
+import * as journeyView from './journey_view.js';
 import {journeyCamera,inJourneyCabin,frameEntryParty,setLiftDoors,pullFromSolids} from './journey_view.js';
 import {CORE_HIDDEN_LAYERS,inUpperCore} from './journey_cull.js';
 import {createJourneyOcclusion} from './journey_occlusion.js';
@@ -631,6 +632,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }else{foyerGlide.reset();foyerSegment=-1;}
     eased.camera=seamSmoother.step(eased.camera,s.position,dt,{active:ground1F&&mode.value!=='first',snap:seekView,pace:Number(speed.value)});
     if(orbited){const o=pullFromSolids({target:eased.target,camera:eased.camera},14,90,false);eased.camera=o.camera;}
+    if(!orbited&&mode.value==='follow'&&s.homeward&&s.type==='management')
+      eased.camera=journeyView.guardStopCamera?.(eased.camera,s.position)??eased.camera;
     lastCamera=eased.camera.slice();
     // The grey lobby-door slab is drawn only while the lens is not right beside it (a leaf a hand's width from the lens fills the screen).
     if(core){

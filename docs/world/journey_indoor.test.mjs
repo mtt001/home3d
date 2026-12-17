@@ -141,3 +141,14 @@ test('rear cabin camera is inside the car and looks at the door',async()=>{
   assert.ok(v.target[0]<1200&&Math.abs(v.target[2]-342)<20,'looks at the door');
  }
 });
+
+test('return guard stop clears the south gate leaf for both dogs',async()=>{
+  const {guardStopCamera,segmentBlocked}=await import('./journey_view.js');
+  const {groundColliders}=await import('./journey_colliders.js');
+  const leaf=groundColliders().filter(c=>c.name==='gate leaf open S');
+  const camera=[-4,-855,-913],guard=[235,-1065,-1140],dog=[264,-1049,-1001];
+  assert.ok(segmentBlocked(camera,dog,0,leaf));
+  const raised=guardStopCamera(camera,guard);
+  assert.ok(!segmentBlocked(raised,dog,0,leaf));
+  assert.equal(guardStopCamera(camera,[900,-1065,-200]),camera);
+});
