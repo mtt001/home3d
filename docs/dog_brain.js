@@ -262,6 +262,28 @@ export function makeDogBrain(model, items) {
       }
     }
     const pick = agent.random();
+    const {x,y,id}=agent.item;
+    if(x>=640&&x<=920&&y>=75&&y<=370&&!agent.play&&!agent.guideTarget&&!agent.guidePaused&&!agent.guideRoute&&!agent.chase){
+      // A play bow followed by a short run, or a quieter scent investigation.
+      const lively=id==='狗-2';
+      if(agent.nextAction==='zoomies'){
+        agent.nextAction=null;
+        const point=chooseWander(agent);
+        if(point&&setRoute(agent,point)){agent.speedTarget=119;agent.nextAction='investigate';return;}
+      }
+      if(pick<(lively?.19:.11)){
+        agent.state='stretch';agent.speed=agent.speedTarget=0;
+        agent.until=agent.clock+(lively?1.3:2);
+        agent.nextAction='zoomies';
+        if(globalThis.dispatchEvent&&globalThis.CustomEvent)
+          globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bow'}}));
+        return;
+      }
+      if(pick<(lively?.32:.39)){
+        const point=chooseWander(agent);
+        if(point&&setRoute(agent,point)){agent.speedTarget=42;agent.nextAction='investigate';return;}
+      }
+    }
     const companionResting=agents.some(other=>other!==agent&&['sit','down','stretch'].includes(other.state));
     if (pick < 0.10 && !companionResting) {
       agent.state='stretch';agent.speed=0;agent.speedTarget=0;agent.until=agent.clock+2.2+agent.random()*1.2;agent.nextAction=null;return;
@@ -280,7 +302,9 @@ export function makeDogBrain(model, items) {
   }
   function finishGoal(agent) {
     agent.path = []; agent.pathIndex = 0;
-    if (agent.nextAction === 'rest') {
+    if(agent.nextAction==='investigate'){
+      agent.state='sniff';agent.speed=agent.speedTarget=0;agent.until=agent.clock+(agent.index?1.3:2.5);
+    }else if (agent.nextAction === 'rest') {
       const companionResting=agents.some(other=>other!==agent&&['sit','down','stretch'].includes(other.state));
       if(companionResting) { agent.state='stand';agent.until=agent.clock+2+agent.random()*2; }
       else { agent.state=agent.restState;agent.restState=agent.restState==='sit'?'down':'sit';agent.until=agent.clock+8+agent.random()*18; }
@@ -481,6 +505,10 @@ export function makeDogBrain(model, items) {
             a.item.angle=wrap((a.item.angle||0)+clamp(angle,-dt*6,dt*6));a.speed=0;
           }
         }
+        if(a.play&&a.pathIndex===a.path.length-1){
+          const distance=Math.hypot(next.x-a.item.x,next.y-a.item.y);
+          a.speed=Math.min(a.speed,Math.max(23,distance*4));
+        }
         let remaining = a.speed * dt;
         while (remaining > 0 && a.pathIndex < a.path.length) {
           const p = a.path[a.pathIndex], d = Math.hypot(p.x - a.item.x, p.y - a.item.y);
@@ -504,7 +532,7 @@ export function makeDogBrain(model, items) {
           else finishGoal(a);
         }
       } else if (!(bout && (a === bout.leader || a === bout.follower)) && a.clock >= a.until) {
-        if (['rest','sit','down','stretch','eat','idle','stand'].includes(a.state)) startCycle(a);
+        if (['rest','sit','down','stretch','eat','idle','stand','sniff'].includes(a.state)) startCycle(a);
       }
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
