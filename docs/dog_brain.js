@@ -1,3 +1,4 @@
+import * as lifeModule from './dog_life.js';
 /*
  * Lightweight deterministic navigation and behavior for the model's dog items.
  * Usage: const brain = makeDogBrain(model, items); brain.update(dtSeconds);
@@ -341,7 +342,9 @@ export function makeDogBrain(model, items) {
     if (wander && setRoute(agent, wander, 'walk')) { agent.nextAction = 'wander'; return; }
     agent.state = 'idle'; agent.speed = 0; agent.speedTarget = 0; agent.until = agent.clock + 3;
   }
+  const life=lifeModule.household?.(model,agents,playPoint,setRoute);
   function finishGoal(agent) {
+    if(agent.life&&agent.nextAction==='life'){life?.arrive?.(agent);return;}
     agent.path = []; agent.pathIndex = 0;
     if(agent.nextAction==='investigate'){
       agent.state='sniff';agent.speed=agent.speedTarget=0;agent.until=agent.clock+(agent.index?1.3:2.5);
@@ -570,7 +573,7 @@ export function makeDogBrain(model, items) {
   }
 
   function advance(dt) {
-    if ((!routine||routine.phase==='active') && !bout && agents.length >= 2 && agents.every(a => !a.visit&&!a.reserved&&!a.play && !a.guidePaused && !a.guideTarget && !a.guideRoute) && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
+    if ((!routine||routine.phase==='active') && !bout && agents.length >= 2 && agents.every(a => !a.life&&!a.visit&&!a.reserved&&!a.play && !a.guidePaused && !a.guideTarget && !a.guideRoute) && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
       agents.every(a => !a.path.length && ['idle', 'rest', 'eat'].includes(a.state))) startBout();
     if (bout) {
       bout.elapsed += dt;
@@ -581,10 +584,14 @@ export function makeDogBrain(model, items) {
     }
     const blocked=!room||room.busy||bout||routine?.phase==='meal'||
       agents.some(b=>b.play||b.guidePaused||b.guideTarget||b.guideRoute||b.chase);
+    life?.tick?.(room,blocked,routine?.phase);
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
       pose.playArrived=false;
-      if(sofaStep(a,pose,dt,blocked))continue;
+      pose.activity=a.life?.kind;
+      pose.focus=a.life?.target;
+      pose.actionTime=a.life?.start==null?0:a.clock-a.life.start;
+      if(!a.life&&sofaStep(a,pose,dt,blocked))continue;
       if(Number.isFinite(a.play?.heading)){
         a.item.angle=wrap((a.item.angle||0)+clamp(wrap(a.play.heading-(a.item.angle||0)),-dt*5,dt*5));
       }
@@ -643,7 +650,7 @@ export function makeDogBrain(model, items) {
           else if (a.nextAction === 'bout-lead') { a.path = []; a.goal = null; a.speed = 0; a.speedTarget = 0; a.state = 'idle'; }
           else finishGoal(a);
         }
-      } else if (!(bout && (a === bout.leader || a === bout.follower)) && a.clock >= a.until) {
+      } else if (!(bout && (a === bout.leader || a === bout.follower)) && !a.life && a.clock >= a.until) {
         if (['rest','sit','down','stretch','eat','idle','stand','sniff'].includes(a.state)) startCycle(a);
       }
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;

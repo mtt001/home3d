@@ -2134,6 +2134,7 @@ const shojiMat = new THREE.MeshLambertMaterial({color:'#b5652b'}), cabMat = new 
 const darkMat = new THREE.MeshLambertMaterial({color:'#222'}), woodPanelMat = new THREE.MeshLambertMaterial({color:'#c98a4b'});
 const scalable = [];   // built-ins that shrink with the wall-height slider
 const heightClippedPanels = [];
+let entryCueUntil=0;
 const walkDoorRegistrations = [];
 function seg(o) {
   const dx = o.x1-o.x0, dy = o.y1-o.y0, L = Math.hypot(dx, dy), ux = dx/L, uy = dy/L;
@@ -2246,6 +2247,7 @@ for (const o of OPEN) {
       };
       openRoot.userData.closeEntry = () => { pivot.rotation.y = closedYaw; };
       openRoot.userData.openEntry = () => new Promise(resolve => {
+        entryCueUntil=performance.now()+600;
         const start = performance.now();
         const delta = Math.atan2(Math.sin(Math.PI-closedYaw), Math.cos(Math.PI-closedYaw));
         const frame = now => {
@@ -2605,6 +2607,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
 }, endDogTravel:(returning=false) => {
   if (!travelBrain) return;
   if (returning) {
+    entryCueUntil=performance.now()+900;
     // Keep the same brain and its runtime positions when resuming activity.
     if (dogActivityEnabled) dogBrain = travelBrain;
     else for (const p of travelBrain.poses) travelBrain.pauseDog(p.id);
@@ -2807,6 +2810,7 @@ function loop(now=0, frame=null) {
   const runtimeBrain = travelBrain || dogBrain;
   if (runtimeBrain) {
     runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
+      life:true,doorSound:performance.now()<entryCueUntil,
       hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
       busy:!!play.game.phase||document.body.classList.contains('journey-active')||towerMode
@@ -2822,7 +2826,7 @@ function loop(now=0, frame=null) {
       rig.position.y=pose.elevation||0;
       update(dt, {...pose, x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
         excitement:interaction?.excitement??pose.excitement,
-        viewTarget:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:viewTarget});
+        viewTarget:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy}:viewTarget});
       if (updateDogPlan) {
         const dot = dogPlanDots.get(pose.id), label = dogPlanLabels.get(pose.id);
         if (dot) dot.setAttribute('transform', `translate(${pose.x} ${pose.y})`);

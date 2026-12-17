@@ -590,6 +590,21 @@ export function makeDogRig(THREE, item = {}) {
       +anticipation*(.035+.018*Math.sin(elapsed*4.4+seed*5));
     head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.05*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
+    const beat=pose.actionTime||0;
+    const weight=Math.min(1,beat*4);
+    if(pose.activity==='shake'){
+      const wobble=Math.sin(beat*29)*Math.sin(Math.PI*clamp(beat/1.6,0,1));
+      body.rotation.x+=wobble*.14;head.rotation.x+=wobble*.48;
+    }else if(pose.activity==='scratch'){
+      const reach=weight*clamp((3.1-beat)*3,0,1);
+      head.rotation.x+=reach*.32;
+      const paw=legs.find(l=>!l.front&&l.side>0);
+      if(paw){paw.hip.rotation.z+=reach*(.85+.22*Math.sin(beat*24));paw.hip.scale.y*=1-.24*reach;}
+    }else if(pose.activity==='groom'){
+      head.rotation.z-=weight*(.24+.12*Math.sin(beat*8));
+    }else if(pose.activity==='window'||pose.activity==='welcome'){
+      head.rotation.z+=weight*.16;head.rotation.x+=weight*.12*Math.sin(beat*2);
+    }
     const target=pose.viewTarget;
     let desired=0;
     if(target && Number.isFinite(target.x) && Number.isFinite(target.z)) {
