@@ -2803,7 +2803,7 @@ function loop(now=0, frame=null) {
   roomRain?.tick?.(dt);
   const runtimeBrain = travelBrain || dogBrain;
   if (runtimeBrain) {
-    runtimeBrain.setLivingRoom(runtimeBrain===dogBrain&&!travelBrain?{
+    runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
       hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
       busy:!!play.game.phase||document.body.classList.contains('journey-active')||towerMode
