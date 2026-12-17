@@ -105,7 +105,7 @@ export function buildMeshes(T, group, {items, blobs}, palette) {
     m.name = 'detail ' + finish;
     list.forEach((it, i) => {
       dummy.position.set(...it.c);
-      dummy.rotation.set(0, rotated ? it.yaw : 0, 0);
+      dummy.rotation.set(0, rotated ? it.yaw : 0, it.slope ?? 0);
       dummy.scale.set(...it.s);
       dummy.updateMatrix();
       m.setMatrixAt(i, dummy.matrix);

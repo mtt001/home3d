@@ -1,6 +1,6 @@
 import * as clock from './night_clock.js';
 import {DUSK,hash01} from './dusk.js';
-import {facadeStyle,drawStyle,wallTop} from './neighbour_facades.js';
+import {panelWall,facadeStyle,drawStyle,wallTop} from './neighbour_facades.js';
 // Exterior detail inferred from streamed OSM footprints. 推估 applies to use,
 // colours, window spacing and roof equipment where the stream has no tags.
 // Residential tints follow typical Taipei walk-up and mid-rise tiles:
@@ -398,7 +398,7 @@ export function buildDetailedBuildings(T,ground,items,index){
     if(ait)continue;
     const storey=(top-floor)/d.levels;
     for(const [ei,e] of edges.entries()){
-      if(e.len<1.5)continue;
+      if(e.len<1.5||panelWall(d.style,e))continue;
       const count=Math.max(1,Math.floor(e.len/d.windowStep));
       const margin=Math.min(.18,.36/e.len),step=(1-2*margin)/count;
       for(let f=0;f<d.levels&&floor+(f+.8)*storey<=walls;f++){
@@ -426,7 +426,7 @@ export function buildDetailedBuildings(T,ground,items,index){
     }
     if(d.style){
       const c=d.p,dx=HOME_CENTER[0]-c[0],dz=HOME_CENTER[1]-c[1],l=Math.hypot(dx,dz)||1;
-      drawStyle(T,base,detail,b,edges,d.style,{floor,top,storey,levels:d.levels,seed:d.seed,toward:[dx/l,dz/l]});
+      drawStyle(T,base,detail,b,edges,d.style,{floor,top,storey,levels:d.levels,seed:d.seed,ground,toward:[dx/l,dz/l]});
       continue;
     }
     let tankAt=null;

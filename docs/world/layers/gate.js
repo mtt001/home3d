@@ -1,3 +1,4 @@
+import {frontBend} from './front_bend.js';
 import {CORE} from '../../building_core.js';
 import {FINISH} from '../../building_core_finish.js';
 import {makeKit,headingYaw,buildMeshes,detailGroup,disposeGroup} from './detail_kit.js';
@@ -15,7 +16,7 @@ export const GATE = Object.freeze({
   cap: {size: 26, high: 5}, light: {size: 12, high: 10},
   intercom: {plate: [5,34,16], y: 112, screen: [1.5,12,10], button: [2,5,5]},
   // Yellow box junction on the lane outside the gate: rectangle, an X and two parallels each way.
-  box: Object.freeze({x0: -846, x1: -332, z0: -1335, z1: -895, line: 12, thick: 1.5, lift: 13, piece: 70})
+  box: Object.freeze({x0: -858, x1: -340, z0: -1410, z1: -680, line: 12, thick: 1.5, lift: 20, piece: 70})
 });
 
 const P = FINISH.palette.gate;
@@ -23,7 +24,7 @@ const palette = {
   metal: {color: P.metal}, post: {color: P.post}, stone: {color: P.stone},
   lamp: {color: P.lamp, emissive: P.lampEmissive, emissiveIntensity: 1.2},
   screen: {color: P.screen, emissive: P.screenEmissive, emissiveIntensity: .5},
-  paint: {color: P.paint}
+  front: {color: 0xffffff}, paint: {color: P.paint}
 };
 
 // Box-junction lines as plan segments [[x,z],[x,z]].
@@ -77,6 +78,7 @@ export function gateLayer() {
         const [wx, wz] = t.planToWorld(it.c[0], it.c[2]);
         it.c[1] = (context.ground(wx, wz) - t.altitude) * 100 + t.gradeCm + GATE.box.lift;
       }
+      const bend = frontBend(context); layout.items.push(...bend.items); layout.blobs.push(...bend.blobs);
       const made = buildMeshes(T, group, layout, palette);
       // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
       for (const m of made) if (m.name === 'detail lamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);

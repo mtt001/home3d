@@ -21,9 +21,19 @@ export const FACADE_STYLES=Object.freeze({
 // Footprints the OSM stream lacks but the window photos show (推估 position and size). Each is
 // built with the tile that holds its anchor building, so it is created exactly once.
 export const NEIGHBOUR_INFILL=Object.freeze([
+  // 推估: missing wings along the bend. Reuse finishes, never duplicate the anchor polygon.
+  ...[
+    ['west','mansard',-32,-17,-19,-2,9,0xc19a9c],
+    ['air','rose',-29,-15.6,-44,-32,7,0xc9a29e],
+    ['glass','louvred',-1,7.5,-40.6,-32,8,0xb6b7b3]
+  ].map(([id,style,x,X,z,Z,levels,tint])=>Object.freeze({
+    id:'infill:'+id,anchor:'970983779',style,levels,h:levels*3.15,b:20.3,
+    p:[[x,z],[X,z],[X,Z],[x,Z]],tint,trim:0xd3c8bf,grille:0x554d48,
+    grilleShare:style==='rose'?.55:.12,acShare:style==='louvred'?0:.55
+  })),
   // North-east, across the cross street: tall red-brick tower with cream bands and white diamond lattice.
   Object.freeze({id:'infill:ne-brick-tower',anchor:'970983779',style:'brickBands',
-    p:Object.freeze([[26,-46],[37,-46],[37,-33.5],[26,-33.5]]),h:30,b:20.4,
+    p:Object.freeze([[8,-40],[19,-40],[19,-33],[8,-33]]),h:30,b:20.4,
     tint:0xa4503a,trim:0xe8dec8,lattice:true,levels:10,grille:0x4a4f4c,grilleShare:.2,acShare:.25}),
   // North-west, across the cross street: red-brick block with recessed balconies and cream floor bands.
   Object.freeze({id:'infill:nw-brick-block',anchor:'970983779',style:'brickBands',
@@ -76,8 +86,11 @@ export function insetPolygon(p,d){
 export function wallTop(style,top,storey){return style?.style==='mansard'?top-1.6*storey:top;}
 
 // Decorate one styled building. edges: buildingEdges(b.p) with outward normals.
-export function drawStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,toward}){
+export function drawStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,toward,ground}){
   const C=STYLE_PALETTE;
+  for(const e of edges)if(e.len>4&&!panelWall(s,e)&&
+      (e.n[1]>.85||s.style==='mansard'&&e.n[0]>.85))
+    streetFront(detail,e,s,floor,storey,levels,ground);
   if(s.style==='pinkMosaic'){
     for(const [ei,e] of edges.entries()){
       if(e.len<3)continue;
@@ -100,6 +113,7 @@ export function drawStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,
             }
           }
         }
+        if(panelWall(s,e))continue;
         // Green canvas awnings over some lower windows.
         for(let f=0;f<Math.min(levels-1,4);f++)if(hashOf(seed,ei+7,i,f)<.3){
           const m=(l+r)/2,w=.85/e.len,y=floor+f*storey+storey*.84;
@@ -108,7 +122,6 @@ export function drawStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,
       }
     }
   }else if(s.style==='brickBands'){
-    const longest=edges.reduce((m,e)=>e.len>m.len?e:m,edges[0]);
     for(const e of edges){
       if(e.len<1.5)continue;
       for(let f=1;f<levels;f++){const y=floor+f*storey;rect(detail,e,0,1,y-.2,y+.2,.09,s.trim);}
@@ -116,7 +129,7 @@ export function drawStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,
       rect(detail,e,0,w,floor,top,.07,s.trim);rect(detail,e,1-w,1,floor,top,.07,s.trim);
       // Red tile eave around the roof edge.
       detail.quad(at(e,0,top+.05,.55),at(e,1,top+.05,.55),at(e,1,top+.95,-.7),at(e,0,top+.95,-.7),C.tileRoof);
-      if(s.lattice&&e===longest){
+      if(s.lattice&&e.n[1]>.85){
         // White diamond lattice column between the window bays.
         for(const c of [.3,.7]){
           const hw=.75/e.len;
@@ -185,4 +198,68 @@ function hashOf(a,b,c,d){
   let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^Math.imul(c|0,2246822519)^Math.imul(d|0,3266489917);
   h=Math.imul(h^(h>>>15),2246822519);h=Math.imul(h^(h>>>13),3266489917);h^=h>>>16;
   return (h>>>0)/4294967296;
+}
+
+// The garden-facing gable has recessed tile panels instead of continuous windows.
+export const panelWall=(s,e)=>s?.style==='pinkMosaic'&&e.len>10&&e.n[0]<-.9;
+
+// 推估: module spacing, balcony projection, parapet colour and entrance finish.
+const FRONT={
+  mansard:[3.5,.42,0x806965,'bay'],
+  rose:[3,.32,0xc7b3a6,'ac'],
+  pinkMosaic:[3,.65,0xdacfc0,'bay'],
+  brickBands:[4,.78,0xb4674a,'rail'],
+  louvred:[4.4,.92,0x46545c,'glass']
+};
+function streetFront(batch,e,s,floor,dy,levels,ground){
+  const [spacing,depth,trim,type]=FRONT[s.style];
+  const n=Math.max(2,Math.round(e.len/spacing));
+  function project(l,r,y,Y,v,color){
+    rect(batch,e,l,r,y,Y,v,color);
+    for(const t of [l,r])
+      batch.quad(at(e,t,y,0),at(e,t,y,v),at(e,t,Y,v),at(e,t,Y,0),color);
+    for(const h of [y,Y])
+      batch.quad(at(e,l,h,0),at(e,r,h,0),at(e,r,h,v),at(e,l,h,v),color);
+  }
+  for(let i=0;i<n;i++){
+    const l=(i+.08)/n,r=(i+.92)/n,m=(l+r)/2;
+    const entry=i===Math.floor(n/2),green=s.style==='pinkMosaic'||s.style==='mansard';
+    const [x,,z]=at(e,m,0,.7);
+    const sill=Math.min(floor,ground?.(x,z)??floor)-.22;
+    project(l,r,sill,floor+2.5,.22,entry?0x394047:0x857f78);
+    if(entry){
+      for(const t of [l,m,r])bar(batch,e,t,floor,t,floor+2.5,.24,.09,s.trim);
+      project(l,r,floor+2.5,floor+2.72,1.16,green?0x397369:trim);
+    }else{
+      for(let j=1;j<10;j++)rect(batch,e,l,r,floor+j*.24,floor+j*.24+.035,.24,0xbeb8ac);
+      project(l,r,sill,floor+.67,.77,0x847770);
+      project(l,r,floor+.67,floor+1,.73,0x476438);
+    }
+    if(green){
+      const y=floor+2.84;
+      batch.quad(at(e,l,y,.12),at(e,r,y,.12),at(e,r,y-.46,1.62),at(e,l,y-.46,1.62),0x286658);
+      rect(batch,e,l,r,y-.6,y-.46,1.62,0x234f46);
+    }
+    for(let f=1;f<levels-(s.style==='mansard'?2:0);f++){
+      const y=floor+dy*f;
+      if(type==='bay'&&((i+f)%3||n===2)){
+        project(l,r,y+.43,y+dy*.81,depth,trim);
+        rect(batch,e,l+.02,r-.02,y+.87,y+dy*.76,depth+.01,0x435256);
+        for(const t of [l+.02,m,r-.02])bar(batch,e,t,y+.87,t,y+dy*.76,depth+.03,.065,0xdad7c9);
+      }else if(type==='rail'||type==='glass'){
+        project(l,r,y,y+.18,depth,s.trim);
+        project(l,r,y+.18,y+.89,depth-.04,trim);
+        rect(batch,e,l,r,y+1,y+1.07,depth,0x423d3b);
+        for(let k=0;k<=6;k++){
+          const t=l+(r-l)*k/6;
+          bar(batch,e,t,y+.8,t,y+1.06,depth,.035,0x403f40);
+        }
+      }
+      if((type==='ac'||type==='bay')&&(i+f)%2===0){
+        const a=l+.8/e.len;
+        project(l,a,y+.35,y+.93,depth+.3,0xd6d2c6);
+        for(let k=1;k<5;k++)rect(batch,e,l,a,y+.35+.1*k,y+.39+.1*k,depth+.31,0x726f68);
+      }
+    }
+  }
 }
