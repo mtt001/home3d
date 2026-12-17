@@ -1,4 +1,4 @@
-const CUES = new Set(['call', 'ready', 'pick', 'pet', 'find', 'bow']);
+const CUES = new Set(['call', 'ready', 'pick', 'pet', 'find', 'bow', 'invite', 'chase']);
 
 export function installVoice(ui) {
   if (!ui || typeof ui.append !== 'function') throw new TypeError('A dog-play menu element is required');
@@ -30,15 +30,16 @@ export function installVoice(ui) {
     const now = performance.now(); if (now - last < 420) return; last = now;
     const second = /2$/.test(String(id));
     const huff = action === 'bow' || action === 'pet';
-    const bursts = second && !huff ? 2 : 1;
+    const bursts = action==='invite' ? 2 : action==='chase' ? 1 : second && !huff ? 2 : 1;
+    const pitch = action==='invite' ? 235 : action==='chase' ? 265 : action==='call' ? 210 : 165;
     for (let i = 0; i < bursts; i++) {
-      const start = context.currentTime + i * 0.13;
+      const start = context.currentTime + i * (action==='invite' ? .19 : .13);
       const osc = context.createOscillator(), gain = context.createGain(), filter = context.createBiquadFilter();
       const noise = context.createBufferSource(), noiseGain = context.createGain();
       const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.09), context.sampleRate);
       const data = buffer.getChannelData(0); for (let n = 0; n < data.length; n++) data[n] = Math.random() * 2 - 1;
       noise.buffer = buffer; filter.type = 'lowpass'; filter.frequency.value = huff ? 750 : 1500;
-      osc.type = huff?'sine':'sawtooth'; osc.frequency.setValueAtTime((huff ? 95 : action === 'call' ? 210 : 165) * (second ? 1.32 : 1), start);
+      osc.type = huff?'sine':'sawtooth'; osc.frequency.setValueAtTime((huff ? 95 : pitch*(1-.12*i)) * (second ? 1.32 : 1), start);
       osc.frequency.exponentialRampToValueAtTime((second?430:320)*(huff?.45:1),start+.022);
       osc.frequency.exponentialRampToValueAtTime(second?155:110, start + 0.095);
       gain.gain.setValueAtTime(0.0001, start); gain.gain.exponentialRampToValueAtTime(huff ? 0.025 : 0.065, start + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.1);

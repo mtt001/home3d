@@ -64,3 +64,28 @@ test('starting a guided walk mid-throw releases both dogs and keeps the guide ro
   assert.ok(brain.setGuideProgress(id,45));
   assert.ok(p.x<start.x);
 });
+
+test('idle dog initiates a handoff before the first throw, then returns the ball',()=>{
+  const {game,advance}=setup(),seen=new Set();
+  for(let i=0;i<950;i++){
+    advance(1);
+    if(game.phase)seen.add(game.phase);
+    if(game.phase==='invite')assert.equal(game.ball().weight,0);
+    if(game.phase==='carry')assert.equal(game.ball().weight,1);
+    if(seen.has('pet'))break;
+  }
+  assert.deepEqual([...seen],['invite','pick','carry','give','ready','throw','pet']);
+});
+
+test('guide cancels invitation and blocks autonomous play for the whole route',()=>{
+  const {brain,game,advance}=setup();
+  assert.ok(game.start(brain,null,'invite'));
+  const p=brain.poses[0];
+  brain.setGuideRoute(p.id,[{x:p.x,y:p.y},{x:p.x+10,y:p.y}],0);
+  advance(700);
+  assert.ok(brain.guiding);assert.equal(game.phase,'');assert.equal(game.ball(),null);
+  assert.ok(brain.poses.every(p=>!p.role));
+  assert.equal(game.start(brain,null,'invite'),false);
+  brain.setGuideRoute(p.id,null);brain.resumeDog(p.id);
+  assert.ok(game.start(brain,null,'invite'));
+});

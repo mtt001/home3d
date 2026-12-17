@@ -76,9 +76,9 @@ export function createDogPlay(){
   }
   function start(b,player,action='fetch',visible=()=>true,selected='',requested=null){
     stop();brain=b;owner=player?{...player}:home;mode=action;
-    if(!brain||!inside(owner))return false;
+    if(!brain||brain.guiding||!inside(owner))return false;
     const dogs=brain.poses.filter(p=>visible(p.id)&&(!selected||p.id===selected));
-    if(!dogs.length||mode==='fetch'&&!plan())return false;
+    if(!dogs.length||(mode==='fetch'||mode==='invite')&&!plan())return false;
     if(action==='meal'){
       bowls=dogs.map(d=>brain.bowlFor(d.id));
       if(bowls.some(b=>!b)||bowls.length>1&&dist(bowls[0].point,bowls[1].point)<32)return false;
@@ -103,7 +103,14 @@ export function createDogPlay(){
     const i=(mode==='pet'?petTurn:turn)%dogs.length;
     pack=[dogs[i],dogs[(i+1)%dogs.length]].slice(0,Math.min(dogs.length,seats.length));
     if(pack.length===2&&dist(pack[0],seats[1])+dist(pack[1],seats[0])<dist(pack[0],seats[0])+dist(pack[1],seats[1]))seats.reverse();
-    back=seats[0];set('come');
+    back=seats[0];
+    if(mode==='invite'){
+      // Fetch the resting ball first. The owner only throws after receiving it.
+      pack=[pack[0]];
+      if(!brain.playMove(dog().id,goal,110)){pack=[];return false;}
+      turn++;set('invite');return true;
+    }
+    set('come');
     for(const [j,p] of pack.entries())if(!brain.playMove(p.id,seats[j],95)){stop();return false;}
     if(mode==='fetch')turn++;
     if(mode==='pet')petTurn++;
@@ -111,11 +118,11 @@ export function createDogPlay(){
   }
   function hold(p,target,state){brain.playHold(p.id,aim(p,target),state);}
   function tick(dt,b,player,enabled,visible=()=>true){
-    if(!enabled||!b||b!==brain&&phase||player&&!inside(player)){if(phase)stop();idle=0;return;}
+    if(!enabled||!b||b.guiding||b!==brain&&phase||player&&!inside(player)){if(phase)stop();idle=0;return;}
     if(!phase){
       idle+=dt;
       if(auto&&idle>(player?3:16)){
-        start(b,player,player&&greet?'call':'fetch',visible);
+        start(b,player,player&&greet?'call':'invite',visible);
         if(player)greet=!greet;
         idle=-25;
       }
@@ -172,6 +179,9 @@ export function createDogPlay(){
           set('throw');
         }
         break;
+      case 'invite':
+        if(arrived){hold(p,landing,'eat');set('pick');}
+        break;
       case 'throw':
         if(age>.95&&arrived){hold(p,landing,'eat');set('pick');}
         break;
@@ -186,7 +196,10 @@ export function createDogPlay(){
         if(arrived){hold(p,owner,'stand');set('give');}
         break;
       case 'give':
-        if(age>1.15){hold(p,owner,'sit');set('pet');}
+        if(age>1.15){
+          if(mode==='invite'){mode='fetch';hold(p,owner,'stretch');set('ready');}
+          else{hold(p,owner,'sit');set('pet');}
+        }
         break;
       case 'pet':case 'call':
         if(age>(phase==='call'?(p.id==='狗-1'?8:6):3.6)){stop();idle=-22;}
@@ -197,10 +210,11 @@ export function createDogPlay(){
     if(mode==='meal'||!phase||!pack.some(p=>p.id===id))return null;
     const lead=id===dog().id;
     const mood=phase==='pet'?'pet':lead&&phase==='carry'?'carry':lead&&phase==='throw'?'fetch':'watch';
-    const look=phase==='throw'||phase==='pick'?landing:!lead&&phase==='carry'?dog():owner;
+    const look=phase==='throw'||phase==='invite'||phase==='pick'?landing:!lead&&phase==='carry'?dog():owner;
     return {mood,look,excitement:phase==='pet'||phase==='ready'?1:.75};
   }
   function ball(){
+    if(phase==='invite')return {...landing,height:4.3,weight:0};
     if(phase==='find'){
       const near=along(trail[0],aim(dog(),owner),21),spot=brain.playPoint(near);
       return {...(spot&&dist(near,spot)<14.2?spot:trail[0]),height:4.3,weight:0};
@@ -266,7 +280,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   };
   const visible=id=>!!groups.get(id)?.visible;
   const show=open=>{menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
-  let actor=null,wait=0;
+  let actor=null,wait=0,lastChaser=null;
   const player=()=>fpv.active?fpv.playOwner:actor?.position??null;
   const displayed=()=>!fpv.active&&fpv.displayAvatar;
   let placing=null,requested=null;
@@ -304,7 +318,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     btn.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();last=performance.now();press();}});
     btn.addEventListener('click',e=>{if(!e.detail||performance.now()-last>600)press();});
   }
-  const verbs={supper:'跑向飯碗',meal:'吃飯中',full:'吃飽了',search:'在找玩具',scent:'聞到味道了',find:'找到玩具了！',come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
+  const verbs={invite:'主動找球邀你玩',supper:'跑向飯碗',meal:'吃飯中',full:'吃飽了',search:'在找玩具',scent:'聞到味道了',find:'找到玩具了！',come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
   let wasFPV=false,wasShown=false;
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
   const release=new T.Vector3(),grip=new T.Vector3();
@@ -324,12 +338,15 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(wasFPV!==fpv.active||wasShown!==shown){
       cancel();show(false);wasFPV=fpv.active;wasShown=shown;
     }
-    const ok=!!enabled&&(!fpv.active||inside(player()))&&(!fpv.active||!host.querySelector('.dog-guide .toggle[aria-expanded="true"]'));
+    const ok=!!enabled&&!brain?.guiding&&(!fpv.active||inside(player()))&&(!fpv.active||!host.querySelector('.dog-guide .toggle[aria-expanded="true"]'));
     if(ui.hidden===ok){ui.hidden=!ok;if(!ok)show(false);}
+    const chaser=ok&&brain?.poses.find(p=>p.role==='follow'&&visible(p.id))?.id;
+    if(chaser&&chaser!==lastChaser)window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:chaser,action:'chase'}}));
+    lastChaser=chaser;
     if(!ok){if(actor||game.phase||placing)cancel();else game.tick(dt,brain,null,false);wait=0;}
     else if(placing){status.hidden=false;status.textContent='點地板藏玩具';return;}
     else if(shown&&!actor){
-      if(game.automatic&&menu.hidden&&(wait+=dt)>3)run('fetch');
+      if(game.automatic&&menu.hidden&&(wait+=dt)>3)run('invite');
     }else if(actor?.action){
       actor.walking=advanceOwner(actor.position,actor.path,dt,home)>0;
       if(!actor.path.length&&fpv.playHand){
