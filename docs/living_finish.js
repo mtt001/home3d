@@ -1,4 +1,18 @@
 // Reusable procedural finishes. All distances in cm. No image assets.
+const materialCache=new WeakMap();
+export function indoorFinish(T,kind='wood',base='#98643a'){
+  let cache=materialCache.get(T);if(!cache){cache=new Map();materialCache.set(T,cache)}
+  const key=`${kind}:${base}`;if(cache.has(key))return cache.get(key);
+  const cv=document.createElement('canvas');cv.width=cv.height=kind==='fabric'?128:256;
+  const c=cv.getContext('2d');c.fillStyle=base;c.fillRect(0,0,cv.width,cv.height);
+  if(kind==='fabric'){
+    c.strokeStyle='rgba(255,255,255,.13)';c.lineWidth=1;
+    for(let i=0;i<128;i+=3){c.beginPath();c.moveTo(i,0);c.lineTo(i,128);c.stroke();c.beginPath();c.moveTo(0,i);c.lineTo(128,i);c.stroke()}
+  }else for(let i=0;i<280;i++){const x=i*.92,b=3*Math.sin(x*.11)+1.2*Math.sin(x*.43);c.strokeStyle=i%6?'rgba(45,22,9,.10)':'rgba(255,220,170,.13)';c.lineWidth=.35+(i%5)*.14;c.beginPath();c.moveTo(x,0);c.bezierCurveTo(x+b,70,x-b,180,x,256);c.stroke()}
+  const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
+  const mat=kind==='glass'?new T.MeshPhysicalMaterial({color:base,roughness:.16,metalness:0,transparent:true,opacity:.48,depthWrite:false}):new T.MeshStandardMaterial({color:0xffffff,map,roughness:kind==='fabric'?.9:.62});
+  cache.set(key,mat);return mat;
+}
 export function timber(T,base,across=false,planks=false){
   const cv=document.createElement('canvas');cv.width=cv.height=512;
   const c=cv.getContext('2d');c.fillStyle=base;c.fillRect(0,0,512,512);

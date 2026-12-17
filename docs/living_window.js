@@ -1,3 +1,4 @@
+import {indoorFinish} from './living_finish.js';
 // Detailed living-room window furniture. Coordinates are local to the furniture origin;
 // the rack and curtain remain ordinary editable furniture objects in the caller.
 export function makeWindowFurniture(THREE, g, f, w, d, h) {
@@ -40,9 +41,9 @@ export function makeWindowFurniture(THREE, g, f, w, d, h) {
       }
     }
     // Folded cream fabric sits fully on the upper shelf.
-    box(38, 5, 27, '#e8dfce', -4, 141.05, -5);
-    box(33, 4, 25, '#f1eadc', -5, 145.55, -4);
-    box(28, 3, 22, '#e5dac7', -3, 149.05, -4);
+    box(38, 5, 27, '#e8dfce', -4, 141.05, -5, indoorFinish(THREE,'fabric','#e8dfce'));
+    box(33, 4, 25, '#f1eadc', -5, 145.55, -4, indoorFinish(THREE,'fabric','#f1eadc'));
+    box(28, 3, 22, '#e5dac7', -3, 149.05, -4, indoorFinish(THREE,'fabric','#e5dac7'));
     // Two woven storage baskets on a middle shelf, modeled as solid, low-detail bins.
     for (const x of [-16, 14]) {
       box(20, 17, 20, '#b58b62', x, 57.05, -7);
@@ -87,7 +88,7 @@ export function makeWindowFurniture(THREE, g, f, w, d, h) {
     }
   }
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
-  const curtain=new THREE.Mesh(cloth,new THREE.MeshLambertMaterial({map,side:THREE.DoubleSide}));
+  const curtain=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,roughness:.94}));
   curtain.position.y=drop/2;g.add(curtain);
   box(w,1,3,'#a59b86',0,drop+.5,-1.5);
   return true;

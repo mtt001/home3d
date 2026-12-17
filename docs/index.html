@@ -686,6 +686,7 @@ import {compareFurniture} from './layout_compare.js';
 import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
 import {installDogPlay} from './dog_play.js';
 import {makeWindowFurniture} from './living_window.js';
+import {indoorFinish} from './living_finish.js';
 import {makeLivingTable} from './living_table.js';
 import {batchParts,timber,ledgeDetails,fan,windowFan,windowShelf,quilt as drapeQuilt} from './living_finish.js';
 import {makeLivingAC} from './living_ac.js?v=ac2';
@@ -2295,7 +2296,7 @@ for (const o of OPEN) {
       const figuredWood=new THREE.MeshLambertMaterial({map:grain,color:'#fff1de'});
       const seg2 = (a, b) => [b-a, (a+b)/2];
       const caseFace=28.6, caseShift=caseFace-F;
-      const satinGlass=new THREE.MeshLambertMaterial({color:'#b4bab4',transparent:true,opacity:.68,depthWrite:false});
+      const satinGlass=indoorFinish(THREE,'glass','#b4bab4');
       const glassDoors = (x0, x1, y0, y1, zShift=0) => {             // 2 x 3 frosted glass in wood frames
         const [w, cxm] = seg2(x0, x1);
         add(w-2, y1-y0, 1, satinGlass, cxm, (y0+y1)/2, F+0.6+zShift);
