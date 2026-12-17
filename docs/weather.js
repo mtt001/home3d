@@ -6,6 +6,14 @@ const SEASON_TINTS = Object.freeze({
   winter: 0x929d85,
 });
 
+export async function fetchDaylightWeather({fetchImpl=globalThis.fetch, latitude=25.08, longitude=121.56, now=Date.now()}={}) {
+  const url=new URL('https://api.open-meteo.com/v1/forecast');
+  url.search=new URLSearchParams({latitude,longitude,current:'cloud_cover,precipitation,rain,wind_speed_10m,direct_normal_irradiance,diffuse_radiation'}).toString();
+  const response=await fetchImpl(url); if(!response.ok) throw new Error(`weather HTTP ${response.status}`);
+  const data=await response.json(), current=data.current;
+  return {source:'Open-Meteo',time:current.time, fetchedAt:now, cloudCover:current.cloud_cover, precipitation:current.precipitation, rain:current.rain, wind:current.wind_speed_10m, dni:current.direct_normal_irradiance, dhi:current.diffuse_radiation};
+}
+
 export function tintFoliage(originalHex, season) {
   const tint = SEASON_TINTS[season];
   if (tint === undefined) return originalHex;
