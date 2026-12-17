@@ -57,9 +57,9 @@ export function installRoomRainAudio({isRaining = () => false, getWindowOpen = (
   isMuted = null, doc = globalThis.document, win = globalThis.window} = {}) {
   isMuted ||= () => !jrtVoiceOn(doc);
   let ctx = null, gainNode = null, filter = null, source = null, target = {gain: 0, cutoff: 700}, idle = 0;
-  let hardMute = false, muteMark = null;
+  let hardMute = false, muteMark = null, lastApplied = null, disposed = false;
   const ensure = () => {
-    if (ctx || !isRaining()) return;
+    if (disposed || ctx || !isRaining()) return;
     const AC = win?.AudioContext || win?.webkitAudioContext; if (!AC) return;
     try {
       ctx = new AC();
@@ -87,13 +87,17 @@ export function installRoomRainAudio({isRaining = () => false, getWindowOpen = (
   }
   function tick(dt) {
     const next = compute();
-    const changed = Math.abs(next.gain - target.gain) > .0015 || Math.abs(next.cutoff - target.cutoff) > 40;
+    // Before a user gesture there may be a target but no AudioNodes yet.
+    // Compare against the last scheduled values so small steps accumulate.
+    const changed = !lastApplied || Math.abs(next.gain - lastApplied.gain) > .0015 ||
+      Math.abs(next.cutoff - lastApplied.cutoff) > 40;
     target = next;
     if (!ctx) return;
     if (changed) {
       const t = ctx.currentTime;
       gainNode.gain.setTargetAtTime(target.gain, t, .5);
       filter.frequency.setTargetAtTime(target.cutoff, t, .4);
+      lastApplied = target;
     }
     // Suspend after a few silent seconds (battery); resume when audible again.
     if (target.gain > 0) { idle = 0; if (ctx.state === 'suspended') ctx.resume?.().catch?.(() => {}); }
@@ -105,6 +109,7 @@ export function installRoomRainAudio({isRaining = () => false, getWindowOpen = (
     get running() { return ctx?.state === 'running'; },
     get level() { return gainNode ? gainNode.gain.value : 0; },
     dispose() {
+      disposed = true;
       doc?.removeEventListener?.('pointerup', onGesture, true); doc?.removeEventListener?.('click', onGesture, true);
       win?.removeEventListener?.('mute', onMute);
       try { source?.stop(); } catch {} ctx?.close?.(); ctx = null;

@@ -158,3 +158,36 @@ test('three: curtain mesh animates in place, skips batching, remembers closed; T
   assert.ok(Math.abs(face.color.r - TV_OFF_LEVEL) < 1e-9); assert.equal(playing, false, 'programme frozen while off');
   tv.toggle(); assert.equal(store.get('home3d.livingTv'), 'on'); tv.tick(.016); assert.equal(playing, true);
 });
+
+test('rain applies the pending level on first gesture and accumulates gradual changes', async()=>{
+  const handlers={}, levels=[];
+  const doc={addEventListener:(name,fn)=>{handlers[name]=fn},removeEventListener(){}};
+  const param=()=>({value:0,setTargetAtTime(value){this.value=value}});
+  const connect=dest=>dest;
+  class AudioContext{
+    sampleRate=1000; state='running'; currentTime=0;
+    createBuffer(){return {getChannelData:()=>new Float32Array(2000)}}
+    createGain(){
+      const gain=param();
+      gain.setTargetAtTime=value=>{gain.value=value;levels.push(value)};
+      return {gain,connect};
+    }
+    createBiquadFilter(){return {frequency:param(),Q:param(),connect}}
+    createBufferSource(){return {connect,start(){},stop(){}}}
+  }
+  let open=0;
+  const rain=installRoomRainAudio({doc,win:{AudioContext},isRaining:()=>true,
+    isMuted:()=>false,getWindowOpen:()=>open});
+  rain.tick(.016);
+  handlers.pointerup();
+  rain.tick(.016);
+  assert.ok(rain.level>0,'stationary listener hears rain after audio unlock');
+  const initial=rain.level;
+  for(let i=1;i<=100;i++){open=i/100;rain.tick(.016)}
+  assert.ok(rain.level>initial+.05);
+  assert.ok(levels.length<100,'coalesce sub-threshold adjustments');
+  doc.hidden=true;rain.tick(.016);assert.equal(rain.level,0);
+  rain.dispose();
+  await new Promise(resolve=>setTimeout(resolve,5));
+  assert.equal(rain.running,false,'queued gesture cannot reopen audio after disposal');
+});
