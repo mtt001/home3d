@@ -102,22 +102,44 @@ test('lift frame is stone, leaves the opening and indicator free, and sits on 1F
   }
 });
 
-test('courtyard has paving, planters, benches, garden lights and a covered walkway',()=>{
+test('courtyard follows the window photos: S-shaped mosaic plaza, diamond panels, beds, rocks, cordyline, stepping stones',()=>{
   const {items,blobs,posts}=courtyardLayout(),n=f=>items.filter(i=>i.finish===f).length;
-  assert.ok(n('paverA')+n('paverB')+n('paverC')>200);
-  assert.ok(n('stone')>=COURT.planters.length&&blobs.length>=COURT.planters.length*4);
-  assert.ok(COURT.benches.length>=2&&COURT.benches.length<=3);
-  assert.ok(n('lamp')>=6);
-  assert.ok(n('roof')>=COURT.route.length-1&&posts.length>=6);
-  assert.ok(items.filter(i=>i.finish==='roof').every(i=>lo(i)>=grade+COURT.awning.roofY));
+  const inPoly=(p,poly)=>{let h=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];
+    if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])h=!h;}return h;};
+  // Every courtyard walking point (lobby steps to the gate) lies on the plaza.
+  const pts=journeyPath('lift').filter(p=>Math.abs(p[1]-grade)<1&&p[0]>-90&&p[2]<-495);
+  assert.ok(pts.length>20);
+  for(const p of pts)assert.ok(inPoly([p[0],p[2]],COURT.plaza),'on plaza '+p.map(Math.round));
+  for(const [x,z,side] of COURT.panels)for(const c of [[x-side/2,z-side/2],[x+side/2,z-side/2],[x+side/2,z+side/2],[x-side/2,z+side/2]])
+    assert.ok(inPoly(c,COURT.plaza),'panel inside plaza '+c);
+  assert.ok(n('panelEdge')===COURT.panels.length*4&&n('edging')>=15);
+  assert.ok(n('stone')>=20,'stepping stones');
+  assert.ok(blobs.filter(b=>b.finish==='rock').length>=8&&blobs.filter(b=>b.finish==='cordyline').length>=20);
+  assert.ok(n('lamp')>=6&&posts.length===0);
+  // No planting, rock or stone on or next to the walking line.
+  for(const b of blobs){const d=Math.min(...pts.map(p=>Math.hypot(p[0]-b.c[0],p[2]-b.c[2])));assert.ok(d>=40,'plant clear of path '+b.c.map(Math.round));}
+  // Nothing in the courtyard rises above the guard-room roof except the lobby wall lamps.
+  assert.ok(items.every(i=>hi(i)<grade+300||i.c[2]>-360));
 });
 
-test('gate has bars, guard post, intercom and gate lights',()=>{
+test('gate has intercom, gate lights and a yellow box junction on the lane',()=>{
   const {items}=gateLayout();
-  assert.ok(items.filter(i=>i.finish==='metal'&&i.s[1]>150&&i.s[0]<=4.01).length>=20);
   assert.ok(items.some(i=>i.finish==='screen'&&i.c[0]<GATE.x-GATE.postSize/2));
   assert.equal(items.filter(i=>i.finish==='lamp'&&lo(i)>=grade+GATE.postHigh).length,2);
-  assert.ok(items.some(i=>i.finish==='roof'));
+  const paint=items.filter(i=>i.finish==='paint');
+  assert.ok(paint.length>=40&&paint.every(i=>i.c[0]<-300&&i.c[0]>-900&&i.s[1]<3),'box junction on the lane, flat');
+});
+
+test('guard house sits at the north end of the gate, clear of the walk, glazed and awninged toward the courtyard',async()=>{
+  const {GUARDHOUSE:G,guardhouseLayout,awningTriangles}=await import('./layers/guardhouse.js');
+  const {items}=guardhouseLayout();
+  assert.ok(G.z1<GATE.posts[0]&&G.x0>=0,'north of the gate posts');
+  const pts=journeyPath('lift').filter(p=>Math.abs(p[1]-grade)<1);
+  for(const p of pts)assert.ok(!(p[0]>G.x0-40&&p[0]<G.x1+40&&p[2]>G.z0-40&&p[2]<G.z1+140),'walk clear '+p.map(Math.round));
+  assert.ok(items.some(i=>i.finish==='glass'&&i.c[2]>G.z1-12));
+  const tris=awningTriangles();assert.ok(tris.length>50);
+  assert.ok(tris.every(t=>t.p.every(v=>v[2]>=G.z1-1&&v[2]<=G.z1+G.awning.profile.at(-1)[0]+2)),'awning on the courtyard side');
+  assert.ok(items.filter(i=>i.finish==='coping').length>=4,'parapet coping');
 });
 
 t3('1F detail adds fewer than 40 draw calls and disposes cleanly',()=>{
@@ -127,7 +149,7 @@ t3('1F detail adds fewer than 40 draw calls and disposes cleanly',()=>{
   const cg=court.build(ctx),gg=gate.build(ctx);
   const calls=cg.children.length+gg.children.length+4/*lobby finishes*/+2/*plates*/+1/*lift frame*/;
   assert.ok(calls<40,'draw calls '+calls);
-  assert.ok(cg.children.every(m=>m.isInstancedMesh&&m.instanceColor));
+  assert.ok(cg.children.every(m=>(m.isInstancedMesh&&m.instanceColor)||/^courtyard (plaza|panels|beds)$/.test(m.name)));
   court.dispose(cg);gate.dispose(gg);
   const lobby=lobbyLayer(),lg=lobby.build(ctx);
   assert.ok(lg.children.length>=20);

@@ -5,6 +5,7 @@ export function inJourneyCabin([x,y,z],type){
 }
 import {CORE,plan1FSolids} from '../building_core.js';
 import {COURT} from './layers/courtyard.js';
+import {GUARDHOUSE as GH} from './layers/guardhouse.js';
 import {stairwellEnclosure} from '../building_core_stairwell.js';
 import {groundColliders,liftDoorLeaves,shutLiftFloors,LIFT_DOOR_FLOORS,lobbyDoorLeaf} from './journey_colliders.js';
 
@@ -76,9 +77,9 @@ const GRADE=CORE.entrance.grade,F1=CORE.floorHeights[0],L=CORE.lift;
 const solid=(name,x0,x1,y0,y1,z0,z1)=>({name,lo:[x0,y0,z0],hi:[x1,y1,z1]});
 function buildSolids(){
   const out=[
-    // Office and its canopy.
-    solid('office',0,425,-1065,-700,-1596,-1332),
-    solid('office canopy',-35,280,-830,-785,-1560,-1332),
+    // Guard house at the north end of the gate (parapet roof) and its curved awning over the courtyard side.
+    solid('guard house',GH.x0-6,GH.x1+6,GRADE,GRADE+GH.roof[1]+GH.parapet.back+5,GH.z0-6,GH.z1+6),
+    solid('guard awning',GH.awning.x0,GH.awning.x1,GRADE+GH.awning.profile.at(-1)[1]-4,GRADE+GH.awning.profile[0][1]+2,GH.z1,GH.z1+GH.awning.profile.at(-1)[0]+2),
     // 管理室 wall and roof slab beside the guard path.
     solid('guard wall',0,220,GRADE,-805,-950,-760),
     solid('guard roof',-8,228,-805,-791,-958,-752),
@@ -99,21 +100,8 @@ function buildSolids(){
     solid('shaft door lintel 4F',L.x0-12,L.x0,L.doorHeight,320,L.doorZ0,L.doorZ1)
   ];
   // The car body (back wall, side walls, ceiling) where it rests at 4F and 1F.
-  const {planter:P,bench:B,awning:A}=COURT;
-  for(const [x,z,yaw] of COURT.planters){
-    const w=(yaw?P.wid:P.len)/2,d=(yaw?P.len:P.wid)/2;
-    out.push(solid('planter',x-w,x+w,GRADE,GRADE+110,z-d,z+d));
-  }
-  for(const [x,z,yaw] of COURT.benches){
-    const w=(yaw?B.wid:B.len)/2,d=(yaw?B.len:B.wid)/2;
-    out.push(solid('bench',x-w,x+w,GRADE,GRADE+B.back,z-d,z+d));
-  }
-  // Translucent walkway roof, one slab per route leg (axis-aligned bounds of the rotated roof).
-  COURT.route.slice(1).forEach((p,i)=>{
-    const a=COURT.route[i],lo=[Math.min(a[0],p[0])-A.halfSpan,Math.min(a[1],p[1])-A.halfSpan],
-      hi=[Math.max(a[0],p[0])+A.halfSpan,Math.max(a[1],p[1])+A.halfSpan];
-    out.push({name:'walkway roof',lo:[lo[0],GRADE+A.roofY,lo[1]],hi:[hi[0],GRADE+A.roofY+A.roofThick+2,hi[1]],roof:true,leg:[a,p]});
-  });
+  // East garden wall (the courtyard's other fittings are flush paving, beds and planting).
+  const E=COURT.eastWall;out.push(solid('garden wall E',E.x,E.x+E.thick,GRADE,GRADE+E.high+5,E.z1,E.z0));
   // 1F rooms (heights are relative to the 1F floor).
   for(const r of plan1FSolids())out.push(solid('1F room '+r.kind,r.x0,r.x1,F1+r.h0,F1+r.h1,r.z0,r.z1));
   out.push(...home4CSolids(),...stairwellSolids());
@@ -146,14 +134,8 @@ export function solidsAround(target){
   return inCar?SOLIDS:ALL_SOLIDS;
 }
 
-// Distance of a point to a 2D segment (used to keep the rotated roof test tight).
-function segmentDistance([px,pz],[ax,az],[bx,bz]){
-  const dx=bx-ax,dz=bz-az,l2=dx*dx+dz*dz,t=l2?Math.max(0,Math.min(1,((px-ax)*dx+(pz-az)*dz)/l2)):0;
-  return Math.hypot(px-(ax+dx*t),pz-(az+dz*t));
-}
 function inside(p,s,margin){
   for(let i=0;i<3;i++)if(p[i]<=s.lo[i]-margin||p[i]>=s.hi[i]+margin)return false;
-  if(s.roof)return segmentDistance([p[0],p[2]],...s.leg)<=COURT.awning.halfSpan+10;
   return true;
 }
 export function solidAt(p,margin=0,list=ALL_SOLIDS){return list.find(s=>inside(p,s,margin))??null;}
@@ -166,11 +148,6 @@ function entry(a,b,s,margin=0){
     const p=(lo-a[i])/d,q=(hi-a[i])/d;
     enter=Math.max(enter,Math.min(p,q));exit=Math.min(exit,Math.max(p,q));
     if(enter>=exit)return 1;
-  }
-  if(s.roof){
-    // Reject a hit whose entry point is beyond the real (rotated) roof footprint.
-    const at=[0,1,2].map(i=>a[i]+(b[i]-a[i])*enter);
-    if(segmentDistance([at[0],at[2]],...s.leg)>COURT.awning.halfSpan+10)return 1;
   }
   return enter;
 }
