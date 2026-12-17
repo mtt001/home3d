@@ -23,7 +23,7 @@ export function createDogPlay(){
   const dog=()=>pack[0];
   const set=s=>{
     phase=s;age=0;
-    if(s&&globalThis.dispatchEvent&&globalThis.CustomEvent)
+    if(s&&s!=='call'&&globalThis.dispatchEvent&&globalThis.CustomEvent)
       globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s}}));
   };
   function stop(){

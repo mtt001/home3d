@@ -6,7 +6,7 @@ import { seatPose } from './fpv_seats.js';
 
 export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null, getTVScreen, originX = 0, originY = 0, onPose, onManual, onAvatarToggle, onLeashesToggle, nav }) {
   let active = false, crouched = false, dogView = false, mode = null, seated = null, targetYaw = 0, targetPitch = 0, previousPose = null, previousCrouched = false;
-  let yaw = 0, pitch = 0, orbit = 0, chased = new Set();
+  let yaw = 0, pitch = 0, chased = new Set();
   const root = document.createElement('div');
   root.className = 'fpv-events';
   root.innerHTML = `<style>
@@ -153,7 +153,7 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
   function canWatchTV() { const found = lastPoint && nearest(lastPoint, tvs(), f => f); return !!lastPoint && (mode === 'tv' || !!found && found.distance <= 240); }
   function toggleTV() { if (lastPoint) setMode('tv', lastPoint); }
   dogViewButton.addEventListener('click', () => setDogView(!dogView));
-  function reset() { setLeashesEnabled(false); restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; hint.hidden = true; clearTimeout(hintTimer); posture.hidden=false; crouched = false; setDogView(false); orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; leashButton.hidden = true; syncDogViewButton(); onAvatarToggle?.(false); }
+  function reset() { setLeashesEnabled(false); restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; hint.hidden = true; clearTimeout(hintTimer); posture.hidden=false; crouched = false; setDogView(false); pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; leashButton.hidden = true; syncDogViewButton(); onAvatarToggle?.(false); }
   function setActive(value) {
     active = !!value;
     if (active) { if (!root.isConnected) host.append(root); syncDogViewButton(); }

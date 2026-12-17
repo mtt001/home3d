@@ -479,7 +479,7 @@ export function makeDogRig(THREE, item = {}) {
   const cycleOut={x:0,lift:0};
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
-    const asked=['walk','rest','sit','down','stretch','eat','chase','idle','stand'].includes(pose.state)?pose.state:'stand';
+    const asked=['walk','rest','sit','down','stretch','eat','chase','idle','stand','sniff'].includes(pose.state)?pose.state:'stand';
     // A long wait standing (e.g. at a crossing) ends with the dog sitting down; Sara settles first.
     standTime=asked==='stand'&&!pose.standImmediate?standTime+dt:0;
     const state=asked==='stand'&&standTime>sitAfter?'sit':asked;
