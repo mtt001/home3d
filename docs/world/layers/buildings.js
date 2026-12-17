@@ -1,6 +1,7 @@
 import {streamRegions,streamedTile,disposeStreamedTile} from './stream.js';
 import {createBuildingStreetIndex,buildDetailedBuildings} from './buildings_detail.js';
 import {inPolygon,segmentDistance} from './vegetation.js';
+import {withInfill} from './neighbour_facades.js';
 
 const indexes=new WeakMap(),trailIndexes=new WeakMap();
 // Hiking trails: named 步道 ways plus unnamed forest paths and tracks.
@@ -54,7 +55,7 @@ export function buildingsLayer() {
       let trail=trailIndexes.get(context);
       if(!trail){trail=trailCorridor(context.data.roads);trailIndexes.set(context,trail);}
       return streamedTile(context,tile,data=>{
-        const items=visibleBuildings(data.buildings,trail);
+        const items=visibleBuildings(withInfill(data.buildings),trail);
         if(!items.length)return null;
         const group=new T.Group();
         for(const mesh of buildDetailedBuildings(T,context.ground,items,index))group.add(mesh);

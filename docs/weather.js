@@ -39,6 +39,7 @@ export function createWeather(THREE, { garden, trees, reducedMotion = false, mot
     }
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) if (material?.color && !foliage.has(material)) {
+      (material.userData??={}).seasonal=true;
       foliage.set(material, material.color.getHex());
     }
   });

@@ -1,170 +1,261 @@
 import {CORE} from '../../building_core.js';
 import {FINISH} from '../../building_core_finish.js';
-import {makeKit,headingYaw,buildMeshes,detailGroup,disposeGroup} from './detail_kit.js';
+import {makeKit,headingYaw,buildMeshes,detailGroup,disposeGroup,distanceToPolygon,distanceToSegment} from './detail_kit.js';
 import {duskEmissive,registerLamps,planLamp} from './dusk.js';
+import {GUARDHOUSE} from './guardhouse.js';
 
-// Plan centimetres. Everything here is an estimate (推估): the plan sheets give no
-// courtyard fittings. Dimensions live in this one table.
+// Plan centimetres, X east, Z south. Layout follows the owner's photos from the 4F living-room
+// window (2026-12-17): a cream mosaic plaza in an S-shaped band from the vehicle gate to the lobby
+// porch, with grey-framed diamond-check panels; lush beds on both sides, black rocks and red
+// cordyline; a curving stepping-stone path through the north-east garden and square stepping
+// stones in the lawn under the window. Positions are estimates (推估) read off the photos.
 export const COURT = Object.freeze({
   grade: CORE.entrance.grade,
-  // Walking line from the foot of the lobby steps to the gate; it mirrors the
-  // `court` waypoints in journey.js (a test compares the two).
+  // Walking line from the foot of the lobby steps to the gate; it mirrors the `court` waypoints
+  // in journey.js (a test compares the two). journey_core_route.js swaps the gate end for GATE_APPROACH.
   route: Object.freeze([[1080,-490],[450,-850],[190,-1280],[100,-1190],[-94,-1115]]),
-  // Slabs already placed by the building core; pavers lie on top of them.
+  // Slabs already placed by the building core.
   slabs: Object.freeze([[1000,1200,-1115,-490],[-94,1100,-1210,-1020],[235,450,-950,-760]]),
-  // The existing courtyard floor tops out about 6 cm above the slab grade (measured
-  // in the browser: pavers lower than that z-fight or vanish). Paving is laid on it.
+  // The existing courtyard floor tops out about 6 cm above the slab grade (measured in the browser).
   floorTop: 6,
-  paver: {size: 40, joint: 2, thick: 0.9, ribbonCols: 4, ribbonThick: 1.5},
-  awning: {halfSpan: 150, post: 9, postEvery: 240, roofY: 262, roofThick: 4,
-    beam: 4, overhang: 25, endOverhang: 10, minPostGap: 85, spacing: 240},
-  planter: {len: 150, wid: 50, high: 42, wall: 6},
-  bench: {len: 150, wid: 46, seat: 44, back: 82},
-  bollard: {every: 240, side: 112, high: 56, size: 8},
-  planters: Object.freeze([
-    [940,-405,0],[1220,-405,0],
-    [1260,-690,Math.PI/2],[1260,-930,Math.PI/2],[1260,-1150,Math.PI/2],
-    [330,-640,0],[640,-1100,0],[900,-1140,0]]),
-  benches: Object.freeze([[700,-960,0],[880,-1060,0],[330,-720,Math.PI/2]])
+  // S-shaped mosaic plaza (closed polygon): gate edge, south curve to the porch, north curve back.
+  plaza: Object.freeze([
+    [-94,-1360],[-94,-960],[230,-960],[320,-880],[420,-765],[560,-655],[720,-592],[880,-560],[1000,-520],[1012,-490],
+    [1205,-490],[1320,-522],[1415,-600],[1450,-660],
+    [1340,-728],[1255,-858],[1080,-928],[905,-988],[765,-1058],[655,-1158],[565,-1278],[470,-1348],[330,-1372]]),
+  mosaicRepeat: 80,          // cm per texture repeat (16 tiles of 5 cm)
+  panelRepeat: 40,
+  // Diamond-check panels: centre [x,z], side, grey frame width.
+  panels: Object.freeze([[175,-1165,230],[400,-1255,110],[520,-1065,150],[800,-815,210],[640,-712,120]]),
+  panelFrame: 11,
+  edging: {width: 16, high: 9},   // dark pebble strip along the curved bed edges (flush, stepped over)
+  // Ground-cover beds (closed polygons) around the plaza.
+  beds: Object.freeze([
+    // South-west bed and the lawn under the window, from the gate pillar to the porch.
+    Object.freeze([[-80,-945],[230,-945],[320,-865],[420,-750],[560,-640],[720,-577],[880,-545],[1000,-505],[1008,-360],[-80,-360]]),
+    // North-east garden up to the cross street, wrapping behind the guard house.
+    Object.freeze([[345,-1387],[480,-1363],[580,-1288],[670,-1170],[778,-1073],[915,-1003],[1088,-943],[1265,-873],
+      [1330,-815],[1330,-2050],[0,-2050],[0,-1632],[345,-1632]])
+  ]),
+  // Curving stepping-stone path (north-east garden) and the lawn stones under the window.
+  path: Object.freeze([[545,-1300],[592,-1430],[572,-1560],[612,-1690],[566,-1830],[528,-1960],[508,-2035]]),
+  pathStone: {len: 56, wid: 28, pitch: 42, high: 4},
+  lawnStones: {x: Object.freeze([735,835]), z0: -395, z1: -555, pitch: 52, size: 40},
+  // Trees already standing in the site (trees.js) keep their trunks clear.
+  trees: Object.freeze([[155,-2390],[405,-2110],[700,-1815]]),
+  // Low granite wall on the east boundary (pink neighbour beyond).
+  eastWall: {x: 1330, z0: -830, z1: -2050, thick: 18, high: 115},
+  // Black garden rocks set among the shrubs (photos).
+  rocks: Object.freeze([[820,-1250],[960,-1180],[1110,-1110],[880,-1420],[1050,-1350],[760,-1520],[1190,-1250],[300,-640],[170,-520],[980,-1600]]),
+  bollards: Object.freeze([[330,-700],[930,-470],[700,-1120],[1180,-960]]),
+  bollard: {high: 56, size: 8},
+  seed: 1217
 });
 
 const P = FINISH.palette.courtyard;
 const palette = {
-  paverA: {color: P.paverA}, paverB: {color: P.paverB}, paverC: {color: P.paverC}, paverEdge: {color: P.paverEdge},
-  stone: {color: P.stone}, soil: {color: P.soil}, leaf: {color: P.leaf},
-  wood: {color: P.wood}, metal: {color: P.metal}, lamp: {color: P.lamp, emissive: P.lampEmissive, emissiveIntensity: 1.1},
-  roof: {color: P.roof, opacity: 0.32}
+  panelEdge: {color: P.panelEdge}, edging: {color: P.edging}, stone: {color: P.stepStone},
+  rock: {color: P.rock}, wall: {color: P.wallStone}, cap: {color: P.wallCap},
+  leaf: {color: P.leaf}, cordyline: {color: P.cordyline},
+  metal: {color: P.metal}, lamp: {color: P.lamp, emissive: P.lampEmissive, emissiveIntensity: 1.1}
 };
 
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], len2 = v => Math.hypot(v[0], v[1]);
+function inside(p, poly) {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) hit = !hit;
+  }
+  return hit;
+}
+const polyDist = (p, poly) => distanceToPolygon(p, poly);
+function lineDist(p, line) {
+  let d = Infinity;
+  for (let i = 1; i < line.length; i++) d = Math.min(d, distanceToSegment(p, line[i - 1], line[i]));
+  return d;
+}
+function rng(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
 
-function rectPavers(kit, [x0, x1, z0, z1], y) {
-  const {size, joint, thick} = COURT.paver;
-  for (let x = x0, i = 0; x < x1 - 1; x += size, i++)
-    for (let z = z0, j = 0; z < z1 - 1; z += size, j++) {
-      const r = Math.min(x + size, x1), s = Math.min(z + size, z1);
-      if (r - x < 6 || s - z < 6) continue;
-      const edge = x === x0 || z === z0 || x + size >= x1 - 1 || z + size >= z1 - 1;
-      kit.box(edge ? 'paverEdge' : (i * 7 + j * 3) % 5 === 0 ? 'paverC' : (i + j) % 2 ? 'paverA' : 'paverB',
-        x + joint / 2, r - joint / 2, y + .2, y + thick, z + joint / 2, s - joint / 2);
-    }
+// Planting positions are only kept where nothing walks or stands.
+export function plantingClear(p, r = 0) {
+  const C = COURT, G = GUARDHOUSE;
+  if (polyDist(p, C.plaza) < 34 + r || inside(p, C.plaza)) return false;
+  if (lineDist(p, C.path) < 44 + r) return false;
+  if (p[0] > G.x0 - 40 - r && p[0] < G.x1 + 40 + r && p[1] > G.z0 - 40 - r && p[1] < G.z1 + 150 + r) return false;
+  if (C.trees.some(t => Math.hypot(p[0] - t[0], p[1] - t[1]) < 70 + r)) return false;
+  if (p[0] > 0 - r && p[0] < 230 + r && p[1] > -960 - r && p[1] < -750 + r) return false;     // guard room
+  const L = C.lawnStones;
+  if (p[0] > L.x[0] - 60 && p[0] < L.x[1] + 60 && p[1] < L.z0 + 50 && p[1] > L.z1 - 60) return false;
+  if (p[0] > C.eastWall.x - 30 - r) return false;
+  return true;
 }
 
-function ribbon(kit, a, b, index, y) {
-  const {size, joint, ribbonCols, ribbonThick} = COURT.paver;
-  const d = sub(b, a), L = len2(d), u = [d[0] / L, d[1] / L], n = [-u[1], u[0]], yaw = headingYaw(...u);
-  const rows = Math.ceil(L / size), top = y + ribbonThick + index * .25;
-  for (let k = 0; k < rows; k++) {
-    const t = Math.min(L, (k + .5) * size), run = Math.min(size, L - k * size);
-    for (let c = 0; c < ribbonCols; c++) {
-      const o = (c - (ribbonCols - 1) / 2) * size;
-      kit.rbox((k + c) % 2 ? 'paverA' : 'paverB', a[0] + u[0] * t + n[0] * o, a[1] + u[1] * t + n[1] * o,
-        top - .7, top, run - joint, size - joint, yaw);
-    }
-  }
-}
-
-function planter(kit, x, z, yaw) {
-  const {len, wid, high, wall} = COURT.planter, y = COURT.grade;
-  kit.rbox('stone', x, z, y, y + high, len, wid, yaw);
-  kit.rbox('soil', x, z, y + high, y + high + 1.5, len - wall, wid - wall, yaw);
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  // Mixed planting: a tall dark shrub, a pink flowering one and low ground cover between the round shrubs.
-  const at = o => [x + o * Math.cos(yaw), z - o * Math.sin(yaw)];
-  const top = y + high + 1.5;
-  let q = at(-len * .28); kit.blob('leaf', q[0], top + 36, q[1], 17, 38, 17, P.shrubTall);
-  q = at(len * .30); kit.blob('leaf', q[0], top + 22, q[1], 20, 22, 20, P.shrubFlower);
-  q = at(len * .02); kit.blob('leaf', q[0], top + 8, q[1], 26, 9, 18, P.shrubLow);
-  q = at(-len * .05); kit.blob('leaf', q[0], top + 12, q[1] + 6, 12, 10, 12, P.shrubLight);
-  for (let i = 0; i < 4; i++) {
-    const o = (i - 1.5) * len / 4.4, r = 24 + (i % 2) * 6;
-    kit.blob('leaf', x + o * c, y + high + 14 + r * .55, z - o * s, r * 1.05, r * .8, r * .95,
-      [0x4d7a45, 0x5c8a4c, 0x3f6d3c, 0x68914f][i]);
-  }
-}
-
-function bench(kit, x, z, yaw) {
-  const {len, wid, seat, back} = COURT.bench, y = COURT.grade, c = Math.cos(yaw), s = Math.sin(yaw);
-  // Local frame: u along the bench length, v towards the sitter (back at -v).
-  const at = (u, v) => [x + u * c + v * s, z - u * s + v * c];
-  for (const v of [-wid / 2 + 8, 0, wid / 2 - 8]) { const [px, pz] = at(0, v);
-    kit.rbox('wood', px, pz, y + seat - 5, y + seat, len, 11, yaw); }
-  for (const [lo, hi] of [[seat + 20, seat + 31], [seat + 36, seat + 47]]) { const [px, pz] = at(0, -wid / 2 + 2);
-    kit.rbox('wood', px, pz, y + lo, y + hi, len, 3, yaw); }
-  for (const u of [-len / 2 + 12, len / 2 - 12]) {
-    for (const v of [-wid / 2 + 4, wid / 2 - 6]) { const [px, pz] = at(u, v);
-      kit.rbox('metal', px, pz, y, y + seat - 5, 5, 5, yaw); }
-    const [bx, bz] = at(u, -wid / 2 + 2);
-    kit.rbox('metal', bx, bz, y + seat - 5, y + back, 5, 4, yaw);
-  }
+function edgeStrip(kit, a, b, y) {
+  const {width, high} = COURT.edging, d = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(...d);
+  if (L < 2) return;
+  kit.rbox('edging', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, y, y + high, L + 4, width, headingYaw(d[0] / L, d[1] / L));
 }
 
 export function courtyardLayout() {
-  const kit = makeKit(), y = COURT.grade, {route} = COURT, A = COURT.awning;
-  const floor = y + COURT.floorTop;
-  for (const r of COURT.slabs) rectPavers(kit, r, floor);
-  route.slice(1).forEach((p, i) => ribbon(kit, route[i], p, i, floor));
-  for (const [x, z, yaw] of COURT.planters) planter(kit, x, z, yaw);
-  for (const [x, z, yaw] of COURT.benches) bench(kit, x, z, yaw);
+  const kit = makeKit(), C = COURT, y = C.grade, rand = rng(C.seed);
+  // Grey frames of the diamond panels (the mosaic and the panel faces are textured planes).
+  const top = y + C.floorTop;
+  for (const [x, z, s] of C.panels) {
+    const h = s / 2, f = C.panelFrame;
+    kit.box('panelEdge', x - h, x + h, top + .6, top + 1.4, z - h, z - h + f);
+    kit.box('panelEdge', x - h, x + h, top + .6, top + 1.4, z + h - f, z + h);
+    kit.box('panelEdge', x - h, x - h + f, top + .6, top + 1.4, z - h + f, z + h - f);
+    kit.box('panelEdge', x + h - f, x + h, top + .6, top + 1.4, z - h + f, z + h - f);
+  }
+  // Dark pebble edging along both curved plaza edges (not across the gate or the porch).
+  const pl = C.plaza, south = pl.slice(1, 10), north = pl.slice(13).concat([pl[0]]);
+  for (const run of [south, pl.slice(10, 14), north]) for (let i = 1; i < run.length; i++) edgeStrip(kit, run[i - 1], run[i], y);
+  // Stepping stones: rectangles across the curving path, squares in the lawn.
+  const S = C.pathStone;
+  for (let i = 1; i < C.path.length; i++) {
+    const a = C.path[i - 1], b = C.path[i], d = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(...d), u = [d[0] / L, d[1] / L];
+    for (let t = i === 1 ? S.pitch / 2 : 0; t < L; t += S.pitch)
+      kit.rbox('stone', a[0] + u[0] * t, a[1] + u[1] * t, y + 1, y + C.floorTop + S.high, S.wid, S.len, headingYaw(...u),
+        0xb9b3a6 - ((i * 7 + Math.round(t)) % 3) * 0x050505);
+  }
+  const W = C.lawnStones;
+  for (const x of W.x) for (let z = W.z0; z >= W.z1; z -= W.pitch)
+    kit.box('stone', x - W.size / 2, x + W.size / 2, y + 1, y + C.floorTop + 3, z - W.size / 2, z + W.size / 2, 0xaaa597);
+  // East boundary wall with a lighter coping.
+  const E = C.eastWall;
+  kit.box('wall', E.x, E.x + E.thick, y, y + E.high, E.z1, E.z0);
+  kit.box('cap', E.x - 2, E.x + E.thick + 2, y + E.high, y + E.high + 5, E.z1, E.z0);
 
-  // Covered walkway: translucent roof on a metal frame following the route.
-  const posts = [];
-  route.slice(1).forEach((p, i) => {
-    const a = route[i], d = sub(p, a), L = len2(d), u = [d[0] / L, d[1] / L], n = [-u[1], u[0]], yaw = headingYaw(...u);
-    const e0 = i === 0 ? A.endOverhang : A.overhang, e1 = i === route.length - 2 ? A.endOverhang : A.overhang;
-    const total = L + e0 + e1, mid = (e1 - e0) / 2, top = y + A.roofY + i * 1.2;
-    kit.rbox('roof', a[0] + u[0] * (L / 2 + mid), a[1] + u[1] * (L / 2 + mid), top, top + A.roofThick,
-      total, A.halfSpan * 2 + 20, yaw);
-    for (const side of [-1, 1]) // long gutters
-      kit.rbox('metal', a[0] + u[0] * (L / 2 + mid) + n[0] * side * (A.halfSpan + 6),
-        a[1] + u[1] * (L / 2 + mid) + n[1] * side * (A.halfSpan + 6), top - A.beam, top, total, 4, yaw);
-    for (let t = 0; t <= L + .1; t += A.spacing) { // rafters
-      kit.rbox('metal', a[0] + u[0] * t, a[1] + u[1] * t, top - A.beam, top, 4, A.halfSpan * 2 + 12, yaw);
+  // Planting: trimmed hedges hugging the plaza edges, mixed shrubs, ferns, black rocks, red cordyline.
+  const greens = [P.shrubTall, P.shrubLow, P.leaf, P.shrubLight, 0x3f6d3c, 0x5c8a4c];
+  const hedge = (run, off, side) => {
+    for (let i = 1; i < run.length; i++) {
+      const a = run[i - 1], b = run[i], d = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(...d), n = [-d[1] / L * side, d[0] / L * side];
+      for (let t = 25; t < L - 10; t += 48) {
+        const p = [a[0] + d[0] * t / L + n[0] * off, a[1] + d[1] * t / L + n[1] * off];
+        if (!plantingClear(p, -10)) continue;
+        kit.blob('leaf', p[0], y + 24, p[1], 30, 24, 30, greens[(i + Math.round(t)) % 3]);
+      }
     }
-    for (let t = A.postEvery / 2; t < L; t += A.postEvery)
-      for (const side of [-1, 1]) posts.push([a[0] + u[0] * t + n[0] * side * A.halfSpan,
-        a[1] + u[1] * t + n[1] * side * A.halfSpan, top]);
-  });
-  const routeDistance = p => Math.min(...route.slice(1).map((q, i) => segmentDistance(p, route[i], q)));
-  const kept = posts.filter(p => routeDistance(p) >= A.minPostGap);
-  for (const [x, z, top] of kept)
-    kit.rbox('metal', x, z, y, top - A.beam, A.post, A.post, 0);
+  };
+  hedge(north, 60, -1); hedge(south, 60, 1);
+  for (const bed of C.beds) {
+    const xs = bed.map(p => p[0]), zs = bed.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const want = Math.round((x1 - x0) * (z1 - z0) / 26000);
+    for (let k = 0, made = 0; k < want * 6 && made < want; k++) {
+      const p = [x0 + rand() * (x1 - x0), z0 + rand() * (z1 - z0)], r = rand();
+      if (!inside(p, bed) || !plantingClear(p, 20)) continue;
+      made++;
+      if (r < .62) {               // rounded shrub, sometimes doubled
+        const s = 22 + rand() * 30, c = greens[Math.floor(rand() * greens.length)];
+        kit.blob('leaf', p[0], y + s * .8, p[1], s * 1.15, s * .9, s, c);
+        if (rand() < .4) kit.blob('leaf', p[0] + s * .7, y + s * .55, p[1] - s * .4, s * .7, s * .6, s * .7, greens[(made + 2) % greens.length]);
+      } else if (r < .72) {        // black rock
+        const s = 14 + rand() * 14;
+        kit.blob('rock', p[0], y + s * .5, p[1], s * 1.2, s * .8, s, rand() < .5 ? P.rock : 0x46443f);
+      } else if (r < .9) {         // red cordyline clump
+        for (let j = 0; j < 4; j++) {
+          const a = j * Math.PI / 2 + rand() * .6;
+          kit.blob('cordyline', p[0] + Math.cos(a) * 9, y + 46, p[1] + Math.sin(a) * 9, 6, 34, 6, [P.cordyline, 0xa8304f, 0x6f1d3a, 0x8e2443][j]);
+        }
+        kit.blob('leaf', p[0], y + 12, p[1], 16, 12, 16, P.shrubLow);
+      } else {                     // low fern / ground shrub
+        kit.blob('leaf', p[0], y + 10, p[1], 32, 11, 26, P.shrubLight);
+      }
+    }
+  }
+  for (const [x, z] of C.rocks) if (plantingClear([x, z], 10)) {
+    const r = 16 + (x * 7 + z * 3 & 15);
+    kit.blob('rock', x, y + r * .45, z, r * 1.4, r * .75, r, (x + z) % 2 ? P.rock : 0x46443f);
+    kit.blob('rock', x + r * 1.2, y + r * .3, z + r * .5, r * .7, r * .45, r * .6, 0x3b3a37);
+  }
+  // A row of red cordyline along the street fence behind the guard house, as in the photos.
+  for (let x = 40; x < 1440; x += 85) {
+    const p = [x, -2020];
+    if (!plantingClear(p, 0)) continue;
+    for (let j = 0; j < 3; j++) kit.blob('cordyline', x + (j - 1) * 10, y + 52, -2020 + (j % 2) * 8, 6, 40, 6, [P.cordyline, 0xa8304f, 0x8e2443][j]);
+  }
 
-  // Low garden lights along one edge of the walkway.
+  // Low garden lights at the bed edges, and warm wall lamps on the lobby front wall.
   const B = COURT.bollard;
-  route.slice(1).forEach((p, i) => {
-    const a = route[i], d = sub(p, a), L = len2(d), u = [d[0] / L, d[1] / L], n = [-u[1], u[0]];
-    for (let t = B.every / 2; t < L - 40; t += B.every) {
-      const x = a[0] + u[0] * t - n[0] * B.side, z = a[1] + u[1] * t - n[1] * B.side;
-      kit.rbox('metal', x, z, y, y + B.high, B.size, B.size, 0);
-      kit.rbox('lamp', x, z, y + B.high, y + B.high + 7, B.size + 4, B.size + 4, 0);
-      kit.rbox('metal', x, z, y + B.high + 7, y + B.high + 9, B.size + 7, B.size + 7, 0);
-    }
-  });
-  // Wall lamps on the lobby front wall (warm, no text), facing the courtyard.
+  for (const [x, z] of C.bollards) {
+    kit.rbox('metal', x, z, y, y + B.high, B.size, B.size, 0);
+    kit.rbox('lamp', x, z, y + B.high, y + B.high + 7, B.size + 4, B.size + 4, 0);
+    kit.rbox('metal', x, z, y + B.high + 7, y + B.high + 9, B.size + 7, B.size + 7, 0);
+  }
   for (const x of [1000, 1215]) {
     kit.box('metal', x - 9, x + 9, CORE.floorHeights[0] + 205, CORE.floorHeights[0] + 225, -343, -340);
     kit.box('lamp', x - 7, x + 7, CORE.floorHeights[0] + 207, CORE.floorHeights[0] + 223, -347, -343);
   }
-  return {items: kit.items, blobs: kit.blobs, route, posts: kept};
+  return {items: kit.items, blobs: kit.blobs, route: C.route, posts: []};
 }
 
-function segmentDistance(p, a, b) {
-  const d = sub(b, a), L2 = d[0] * d[0] + d[1] * d[1];
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / L2));
-  return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t);
+// Flat textured surfaces: [{name, tris:[[x,z]...], uvScale}] in plan cm (pure data for tests).
+export function courtyardSurfaces() {
+  const C = COURT, panels = [];
+  for (const [x, z, s] of C.panels) {
+    const h = s / 2 - C.panelFrame;
+    panels.push([x - h, z - h], [x + h, z - h], [x + h, z + h], [x - h, z - h], [x + h, z + h], [x - h, z + h]);
+  }
+  return {plaza: C.plaza, beds: C.beds, panels};
+}
+
+// Procedural tile textures (no photos). Null without a DOM (tests), then plain colours are used.
+function tileTexture(T, kind) {
+  if (typeof document === 'undefined') return null;
+  const n = kind === 'mosaic' ? 16 : 8, px = 16, c = document.createElement('canvas');
+  c.width = c.height = n * px;
+  const g = c.getContext('2d'), rand = rng(kind === 'mosaic' ? 5 : 9);
+  g.fillStyle = kind === 'mosaic' ? '#d6cdb9' : '#c9c2b6'; g.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    let col;
+    if (kind === 'mosaic') col = ['#efe7d5', '#ebe2cf', '#f3ecdc', '#e6dcc8'][Math.floor(rand() * 4)];
+    else col = (i + j) % 2 ? '#a4a3aa' : ((i - j + 8) % 4 === 0 ? '#d6abab' : '#f1ebde');
+    g.fillStyle = col; g.fillRect(i * px + 1, j * px + 1, px - 2, px - 2);
+  }
+  const t = new T.CanvasTexture(c);
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  if ('colorSpace' in t && T.SRGBColorSpace) t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function surfaceMesh(T, name, positions, uvs, color, map) {
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  g.setAttribute('normal', new T.Float32BufferAttribute(positions.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  const m = new T.Mesh(g, new T.MeshLambertMaterial({color: map ? 0xffffff : color, map: map ?? null, side: T.DoubleSide}));
+  m.name = name; m.receiveShadow = true;
+  return m;
+}
+function polygonTriangles(T, poly) {
+  const tri = T.ShapeUtils.triangulateShape(poly.map(([x, z]) => new T.Vector2(x, z)), []);
+  return tri.flatMap(([a, b, c]) => [poly[a], poly[c], poly[b]]);
+}
+function flat(points, y, repeat) {
+  const pos = [], uv = [];
+  for (const [x, z] of points) { pos.push(x, y, z); uv.push(x / repeat, -z / repeat); }
+  return [pos, uv];
 }
 
 export function courtyardLayer() {
   return {
     id: 'home-courtyard', minDist: 0, maxDist: 60,
     region: ({transform: t}) => {
-      const a = t.planToWorld(-150, -1330), b = t.planToWorld(1520, -330);
+      const a = t.planToWorld(-150, -2100), b = t.planToWorld(1520, -330);
       return [{key: 'courtyard', bounds: [a[0], a[1], b[0], b[1]]}];
     },
     build(context) {
       const {THREE: T, transform: t} = context;
-      const group = detailGroup(T, t), layout = courtyardLayout();
+      const group = detailGroup(T, t), layout = courtyardLayout(), C = COURT, y = C.grade + C.floorTop;
+      const s = courtyardSurfaces();
+      const mosaic = tileTexture(T, 'mosaic'), check = tileTexture(T, 'check');
+      const add = (name, pts, yy, rep, color, map) => { const [p, u] = flat(pts, yy, rep); group.add(surfaceMesh(T, name, p, u, color, map)); };
+      add('courtyard plaza', polygonTriangles(T, s.plaza), y + .5, C.mosaicRepeat, P.mosaic, mosaic);
+      add('courtyard panels', s.panels, y + .8, C.panelRepeat, P.check, check);
+      add('courtyard beds', s.beds.flatMap(b => polygonTriangles(T, b)), C.grade + 4.5, 100, P.groundcover, null);
       const made = buildMeshes(T, group, layout, palette);
       // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
       for (const m of made) if (m.name === 'detail lamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);

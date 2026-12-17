@@ -24,3 +24,19 @@ test('dog expression, merged blink ranges, and fetch socket', {skip:!modulePath}
     assert.ok(Number.isFinite(root.userData.fetchSocket.getWorldPosition(new THREE.Vector3()).x));
   }
 });
+
+test('both terriers tilt in anticipation without displacing the fetch socket', {skip:!modulePath}, async()=>{
+  const T=await import(pathToFileURL(modulePath));
+  const {makeDogRig}=await import('./dog_rig.js');
+  for(const name of ['瑪吉','莎拉']){
+    const idle=makeDogRig(T,{name}), alert=makeDogRig(T,{name});
+    const getHead=dog=>dog.root.userData.fetchSocket.parent;
+    const socket=alert.root.userData.fetchSocket.position.clone();
+    for(let i=0;i<12;i++){
+      idle.update(.02,{state:'stand'});
+      alert.update(.02,{state:'stand',playMood:'fetch'});
+    }
+    assert.ok(Math.abs(getHead(idle).rotation.x-getHead(alert).rotation.x)>.01);
+    assert.ok(socket.equals(alert.root.userData.fetchSocket.position));
+  }
+});

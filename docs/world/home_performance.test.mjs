@@ -286,3 +286,22 @@ test('outdoor walk merges the nested yard and a tagged gate frame, keeps pivots 
   assert.equal(real(pivot),6);
   perf.setJourney(null);
 });
+
+test('seasonal leaves remain visible and change colour after static yard batching',{skip},async()=>{
+  const {createWeather,tintFoliage}=await import('../weather.js');
+  const {site,perf,drawn}=setup();
+  const leaves=box(10,35,90,'#348f37',site);
+  const paving=box(10,0,90,'#808080',site);
+  const original=leaves.material.color.getHex();
+  const weather=createWeather(T,{garden:site});
+  const before=drawn();
+  perf.setWorld(true);
+  assert.ok(drawn()<before);
+  assert.equal(paving.visible,false);
+  for(const season of ['autumn','winter','original']){
+    weather.setSeason(season);
+    assert.equal(leaves.visible,true);
+    assert.equal(leaves.material.color.getHex(),tintFoliage(original,season));
+  }
+  weather.dispose?.();
+});
