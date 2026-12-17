@@ -541,7 +541,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const turn=Math.atan2(mx,-mz)-ownerYaw;
       ownerYaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*smoothRamp(clipW*1.6);
     }
-    avatar.update({x:px,z:pz,yaw:ownerYaw,play,
+    avatar.update({x:px,z:pz,yaw:ownerYaw,play,holdLeash:entryDogs.map(d=>d.leash),
       stairAt:s.type==='stairs'?(sx,sz)=>{
         const top=steps.shoeSurface?.(sx+cx,sz+cy,y);
         return top==null?null:top-y;

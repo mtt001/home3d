@@ -297,7 +297,7 @@ async function start(){
     }
     setActions(items);
     if(p.z<0||p.y<-850)loadOutside();
-    avatar.update({x:p.x,z:p.z,yaw,walking,crouched:false,visible:third,dt});
+    avatar.update({x:p.x,z:p.z,yaw,walking,holdLeash:true,crouched:false,visible:third,dt});
     avatar.root.position.y=p.y;
     avatar.root.updateMatrixWorld(true);
     // Resolve the loaded skeleton's palms once, after the avatar has loaded.
