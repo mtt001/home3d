@@ -1,3 +1,4 @@
+import {scentTrail,placeToy} from './dog_search.js';
 import {installVoice} from './jrt_voice.js';
 import {advanceOwner} from './owner_play.js';
 // Plan coordinates are centimetres. Only the brain writes dog positions.
@@ -20,6 +21,7 @@ export function withinReach(player,dog,brain){
 }
 export function createDogPlay(){
   let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
+  let trail=[];
   const dog=()=>pack[0];
   const set=s=>{
     phase=s;age=0;
@@ -72,11 +74,17 @@ export function createDogPlay(){
     }
     return slots;
   }
-  function start(b,player,action='fetch',visible=()=>true,selected=''){
+  function start(b,player,action='fetch',visible=()=>true,selected='',requested=null){
     stop();brain=b;owner=player?{...player}:home;mode=action;
     if(!brain||!inside(owner))return false;
     const dogs=brain.poses.filter(p=>visible(p.id)&&(!selected||p.id===selected));
     if(!dogs.length||mode==='fetch'&&!plan())return false;
+    if(action==='search'){
+      const d=dogs[turn%dogs.length];
+      trail=scentTrail(brain,d.id,requested);
+      if(!trail||!brain.playMove(d.id,trail[0],91))return false;
+      pack=[d];turn++;set('search');return true;
+    }
     if(action==='touch'){
       const target=dogs.find(p=>withinReach(owner,p,brain));
       if(!target||!brain.playHold(target.id,aim(target,owner),'sit'))return false;
@@ -104,11 +112,28 @@ export function createDogPlay(){
       }
       return;
     }
-    if(pack.some(p=>!brain.isPlaying(p.id)||!visible(p.id))||player&&dist(player,owner)>65){stop();return;}
+    if(pack.some(p=>!brain.isPlaying(p.id)||!visible(p.id))||mode!=='search'&&player&&dist(player,owner)>65){stop();return;}
     age+=dt;
     if(age>14){stop();return;}
     const p=dog(),other=pack[1],arrived=age>.08&&p.playArrived;
     switch(phase){
+      case 'search':
+        if(arrived){
+          if(!brain.playHold(p.id,aim(p,owner),'sniff')){stop();break}
+          set(trail.length===1?'find':'scent');
+        }
+        break;
+      case 'scent':
+        if(age>1.15){
+          trail.shift();
+          if(!brain.playMove(p.id,trail[0],98)){stop();break}
+          set('search');
+        }
+        break;
+      case 'find':
+        if(age>6)stop();
+        else if(age>1.15&&p.state!=='sit')hold(p,owner,'sit');
+        break;
       case 'come':
         if(arrived&&(!other||other.playArrived)){
           hold(p,owner,mode==='fetch'?'stretch':'sit');
@@ -152,6 +177,10 @@ export function createDogPlay(){
     return {mood,look,excitement:phase==='pet'||phase==='ready'?1:.75};
   }
   function ball(){
+    if(phase==='find'){
+      const near=along(trail[0],aim(dog(),owner),21),spot=brain.playPoint(near);
+      return {...(spot&&dist(near,spot)<14.2?spot:trail[0]),height:4.3,weight:0};
+    }
     if(phase==='throw'){
       const t=Math.min(1,age/.94);
       const h=t<.62?38*(1-t/.62)+19*Math.sin(Math.PI*t/.62):t<.87?10*Math.sin(Math.PI*(t-.62)/.25):3*Math.sin(Math.PI*(t-.87)/.13);
@@ -191,6 +220,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   </style><button type="button" aria-expanded="false" aria-controls="dogActions">🎾 陪狗玩</button>
   <button data-play="touch" hidden>摸摸</button>
   <section id="dogActions" hidden><select aria-label="選擇狗狗"><option value="">兩隻一起</option><option value="狗-1">瑪吉</option><option value="狗-2">莎拉</option></select><button data-play="call">叫過來</button><button data-play="pet">摸摸頭</button>
+  <button data-play="place">藏玩具</button><button data-play="search">幫我藏</button>
   <button data-play="fetch">丟球</button><button data-play="stop">休息</button></section>
   <output hidden aria-live="polite"></output>`;
   host.append(ui);
@@ -202,19 +232,26 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   let actor=null,wait=0;
   const player=()=>fpv.active?fpv.playOwner:actor?.position??null;
   const displayed=()=>!fpv.active&&fpv.displayAvatar;
-  function cancel(){game.stop();actor=null;fpv.setPlayActor(null);wait=0;}
+  let placing=null,requested=null;
+  function cancel(){placing?.();placing=null;game.stop();actor=null;fpv.setPlayActor(null);wait=0;}
   function begin(brain,action){
     const origin=actor?{...actor.position,yaw:home.yaw}:player();
-    if(!game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value)){
-      cancel();wait=-18;toast('請先到客廳，並留出一段空地');
+    if(!game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value,requested)){
+      cancel();wait=-18;toast(action==='search'?'玩具放不到那裡，請選空地':'請先到客廳，並留出一段空地');
     }
   }
-  function run(action){
+  function run(action,point=null){
     show(false);
     if(action==='stop'){game.automatic=false;cancel();toast('已停止玩球和自動互動');return;}
     const {brain,enabled}=context();
     if(!enabled)return;
     cancel();game.automatic=true;
+    requested=point;
+    if(action==='place'){
+      toast('輕點空地藏玩具，按休息取消');
+      placing=placeToy(T,globalThis.__view,cx,cy,p=>run('search',p),cancel,groups);
+      return;
+    }
     if(fpv.active&&action==='pet')action='touch';
     if(displayed()){
       const start=fpv.displayPoint;
@@ -230,7 +267,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     btn.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();last=performance.now();press();}});
     btn.addEventListener('click',e=>{if(!e.detail||performance.now()-last>600)press();});
   }
-  const verbs={come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
+  const verbs={search:'在找玩具',scent:'聞到味道了',find:'找到玩具了！',come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
   let wasFPV=false,wasShown=false;
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
   const release=new T.Vector3(),grip=new T.Vector3();
@@ -248,7 +285,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     }
     const ok=!!enabled&&(!fpv.active||inside(player()))&&(!fpv.active||!host.querySelector('.dog-guide .toggle[aria-expanded="true"]'));
     if(ui.hidden===ok){ui.hidden=!ok;if(!ok)show(false);}
-    if(!ok){if(actor||game.phase)cancel();else game.tick(dt,brain,null,false);wait=0;}
+    if(!ok){if(actor||game.phase||placing)cancel();else game.tick(dt,brain,null,false);wait=0;}
+    else if(placing){status.hidden=false;status.textContent='點地板藏玩具';return;}
     else if(shown&&!actor){
       if(game.automatic&&menu.hidden&&(wait+=dt)>3)run('fetch');
     }else if(actor?.action){
