@@ -39,7 +39,7 @@ export function installResponsiveLayout(doc = document, win = window) {
   voiceDetails?.addEventListener('toggle', positionPopup);
   doc.addEventListener('click', event => {
     if (!more.open) return;
-    if (!more.contains(event.target) || event.target.closest?.('#solarToggle,#top,#iso,#bgarden,#bplanter,#bsite,#bvr')) more.open = false;
+    if (!more.contains(event.target) || event.target.closest?.('#pathsToggle,#solarToggle,#top,#iso,#bgarden,#bplanter,#bsite,#bvr')) more.open = false;
   });
   doc.addEventListener('keydown', event => {
     if (event.key === 'Escape' && more.open) { more.open = false; summary.focus(); }
@@ -64,7 +64,7 @@ export function installResponsiveLayout(doc = document, win = window) {
     more.open = false;
   };
 
-  const popupIds = ['solarToggle','weatherSeason','weatherRain','top','iso','bgarden','bplanter','bsite','bvr'];
+  const popupIds = ['pathsToggle','solarToggle','weatherSeason','weatherRain','top','iso','bgarden','bplanter','bsite','bvr'];
   const primaryIds = ['shadowToggle','coreToggle','exteriorToggle','btoon','daylightToggle','fUndo','fRedo','fReset'];
   function applyWide() {
     if (doc.documentElement.classList.contains('home3d-wide')) return;
