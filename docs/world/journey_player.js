@@ -11,6 +11,7 @@ import {createJourneyOcclusion} from './journey_occlusion.js';
 import {captureJourneyFog} from './journey_environment.js';
 import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
 import {createJourneyTransition} from './journey_transition.js';
+import {onGroundFloor,outdoorAmount,createSeamFade,createSeamSmoother,preloadPhase,preloadOutdoor} from './journey_seam.js';
 import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
 import {journeyLiftState} from './journey_lift.js';
 import {createJourneyMap} from './journey_map.js';
@@ -339,7 +340,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
     core?.userData.setGateVisible(false);
-    controls.enabled=false;active=true;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;
+    controls.enabled=false;active=true;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
     if(!journeyHelpSeen()){markJourneyHelpSeen();help.open();}
   };
@@ -372,6 +373,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5});let turnTime=null;
+  // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
+  const fovFade=createSeamFade(),lightFade=createSeamFade(),seamSmoother=createSeamSmoother();
   return {update(dt){
     if(!active)return;
     const wasPlaying=journey.playing;
@@ -403,7 +406,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     signals?.update([px,y,pz],s.crossing);
     if(!quality.reduced)shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
       actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
-    lighting?.update([px,y,pz]);
+    lighting?.update([px,y,pz],lightFade.step(outdoorAmount(s.position,s.type),dt,seekView));
     const firstPerson=mode.value==='first';
     const insideCabin=inJourneyCabin(s.position,s.type),cabinView=mode.value==='follow'&&insideCabin;
     if(shaftVisible===cabinView){
@@ -579,7 +582,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     core?.userData.setDusk?.(DUSK.value);
     const fov=cabinView?100:mode.value==='follow'&&s.crossing?.waiting?68:
       mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
-    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+    {const lensFov=fovFade.step(fov,dt,seekView);if(camera.fov!==lensFov){camera.fov=lensFov;camera.updateProjectionMatrix();}}
     const trail=s.type==='stairs'?stairCameraPoint(journey,s):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):lobbyReturnPoint(journey,s);
     let view=journeyCamera(s.position,viewHeading,mode.value,s.type,trail,
@@ -603,7 +606,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const orbited=mode.value!=='first'&&touch.orbited;
     if(orbited)view=pullFromSolids(view,14,90,false);
     if(mode.value==='follow'&&viewMode==='indoor'&&!orbited)view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView,homeward:!!s.homeward});
-    const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView,lobby:lens.aspect>=.7});
+    const ground1F=onGroundFloor(s.position,s.type);
+    const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView,lobby:lens.aspect>=.7,restage:ground1F,pace:Number(speed.value)});
     if(mode.value==='follow'&&viewMode==='indoor'&&!orbited){
       const v=settleView(eased,partyPositions,{...lens,cabin:cabinView,desired:view,type:s.type,homeward:!!s.homeward});eased.camera=v.camera;eased.target=v.target;
       // In the 玄關 the clear-sight camera may move a long way between two frames: glide in story time (any speed), snap on seek.
@@ -611,6 +615,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       eased.camera=glideFoyerCamera(foyerGlide,eased.camera,jdt,{snap,engaged:inFoyer(s.position),owner:s.position,target:eased.target,fov:lens.fov,aspect:lens.aspect});
       foyerSegment=s.segment;foyerTime=s.time;
     }else{foyerGlide.reset();foyerSegment=-1;}
+    eased.camera=seamSmoother.step(eased.camera,s.position,dt,{active:ground1F&&mode.value!=='first',snap:seekView,pace:Number(speed.value)});
     if(orbited){const o=pullFromSolids({target:eased.target,camera:eased.camera},14,90,false);eased.camera=o.camera;}
     lastCamera=eased.camera.slice();
     // The grey lobby-door slab is drawn only while the lens is not right beside it (a leaf a hand's width from the lens fills the screen).
@@ -628,6 +633,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
     const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);
     setCoreCull(inUpperCore(s.position,s.type,eased.camera,mode.value));
+    // Outbound: the outdoor layers are built before the party steps into the courtyard (never pop in outside).
+    preloadOutdoor(world.world,preloadPhase(journey.segments,s),cameraX,cameraZ,world.preloadArea);
     world.refreshArea(cameraX,cameraZ);
     controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
     camera.lookAt(controls.target);
