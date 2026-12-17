@@ -189,14 +189,14 @@ export function makeDogRig(THREE, item = {}) {
   fetchSocket.position.set(length*.228,-h*.075,0); head.add(fetchSocket);
   // The upper fold overlaps the skull. A slim outer rim tapers toward the cheek.
   const earRings=[
-    [-.023,.257,.190,.012,.009],[-.017,.251,.213,.049,.059],
-    [-.020,.237,.250,.071,.091],[-.020,.211,.282,.079,.083],
-    [-.003,.180,.304,.066,.057],[.019,.137,.323,.044,.029],
-    [.038,.110,.324,.023,.015],[.043,.103,.320,.006,.005]
+    [-.036,.252,.176,.012,.009],[-.032,.246,.199,.047,.057],
+    [-.024,.229,.232,.068,.086],[-.006,.204,.263,.075,.082],
+    [.018,.176,.282,.062,.057],[.041,.143,.289,.043,.030],
+    [.057,.119,.284,.022,.015],[.061,.112,.278,.006,.005]
   ];
   for(const side of [-1,1]) {
-    const earRoot=isSara?tan:side<0?0xdab790:0xe6d2bc;
-    const earTip=isSara?darkTan:0xf6f2e8;
+    const earRoot=isSara?0xb98561:side<0?0xd9b38d:0xe7d7c7;
+    const earTip=isSara?0x87583e:side<0?0xece1d2:0xf7f2e9;
     sculptRings(head,`folded-ear-${side}`,earRings,14,
       ([x,y,z,rx,rz],a)=>[length*(x+rx*Math.cos(a)),h*y,w*(side*z+rz*Math.sin(a))],
       (x,y)=>mix(earRoot,earTip,1-smooth(.11,.256,y/h))
@@ -571,8 +571,10 @@ export function makeDogRig(THREE, item = {}) {
     setBodyPose(poseBlend.bodyY+Math.sin(elapsed*1.65)*h*.004+trotBounce,bodyZ);
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
     const bob=Math.sin(gait*2+.7)*h*.011*moveBlend;
+    const anticipation=(mood==='watch'||mood==='fetch'||mood==='carry'||mood==='pet')?1:0;
     const moodTilt=mood?Math.sin(elapsed*(mood==='watch'?1.2:2.0)+seed*8)*.035:0;
-    head.rotation.x=attention*(isSara?-1:1)*(.15+.095*Math.sin(elapsed*3.1));
+    head.rotation.x=attention*(isSara?-1:1)*(.15+.095*Math.sin(elapsed*3.1))
+      +anticipation*(.035+.018*Math.sin(elapsed*4.4+seed*5));
     head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.05*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
     const target=pose.viewTarget;
