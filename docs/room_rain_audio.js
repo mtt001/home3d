@@ -3,6 +3,10 @@
 // READS that button's state. Louder and brighter when the living window is open and when the
 // first-person owner stands near it (or leans out).
 
+export function rainPan(dx,dy,yaw){
+  const d=Math.hypot(dx,dy);
+  return d>1&&Number.isFinite(yaw) ? .8*(dx*Math.cos(yaw)+dy*Math.sin(yaw))/d:0;
+}
 const clamp01 = t => Math.max(0, Math.min(1, t));
 
 /** Nearness to the window 0..1 from the listener's distance in cm (1 within 80 cm, 0 beyond 500 cm). */
@@ -56,6 +60,7 @@ function rainBuffer(ctx) {
 export function installRoomRainAudio({isRaining = () => false, getWindowOpen = () => 0, getListener = () => null,
   isMuted = null, doc = globalThis.document, win = globalThis.window} = {}) {
   isMuted ||= () => !jrtVoiceOn(doc);
+  let panner=null, lastPan=0;
   let ctx = null, gainNode = null, filter = null, source = null, target = {gain: 0, cutoff: 700}, idle = 0;
   let hardMute = false, muteMark = null, lastApplied = null, disposed = false;
   const ensure = () => {
@@ -66,7 +71,9 @@ export function installRoomRainAudio({isRaining = () => false, getWindowOpen = (
       gainNode = ctx.createGain(); gainNode.gain.value = 0;
       filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 700; filter.Q.value = .4;
       source = ctx.createBufferSource(); source.buffer = rainBuffer(ctx); source.loop = true;
-      source.connect(filter).connect(gainNode).connect(ctx.destination); source.start();
+      panner=ctx.createStereoPanner?.();
+      source.connect(filter).connect(gainNode).connect(panner||ctx.destination);
+      panner?.connect(ctx.destination); source.start();
     } catch { ctx = null; }
   };
   // Audio needs a user gesture (iPad): create / resume on any tap, e.g. the dog-voice switch itself.
@@ -81,6 +88,10 @@ export function installRoomRainAudio({isRaining = () => false, getWindowOpen = (
   function compute() {
     if (hardMute && jrtVoiceOn(doc) !== muteMark) hardMute = false;
     const l = getListener?.() || {};
+    const pan=rainPan(l.dx,l.dy,l.yaw);
+    if(panner&&Math.abs(pan-lastPan)>.015){
+      panner.pan.setTargetAtTime(pan,ctx.currentTime,.08);lastPan=pan;
+    }
     const near = l.leaning ? 1 : l.dist == null ? .3 : nearWindowFactor(l.dist);
     return rainGain({raining: !!isRaining(), muted: hardMute || !!isMuted(), hidden: !!doc?.hidden,
       windowOpen: +getWindowOpen?.() || 0, near});

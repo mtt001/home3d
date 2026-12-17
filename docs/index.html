@@ -2765,7 +2765,7 @@ try{if(typeof roomRainModule.installRoomRainAudio==='function'){
   const rainSelect=document.getElementById('weatherRain'), windowMid=livingOpening&&{x:(livingOpening.x0+livingOpening.x1)/2,y:(livingOpening.y0+livingOpening.y1)/2};
   roomRain=roomRainModule.installRoomRainAudio({isRaining:()=>rainSelect?.value==='rain',getWindowOpen:()=>windowLean?.sequence?.sash?.fraction||0,
     getListener:()=>{const lean=['lean','look'].includes(windowLean?.phase),p=fpv?.playOwner;
-      return {leaning:lean,dist:p&&windowMid?Math.hypot(p.x-windowMid.x,p.y-windowMid.y):null};}});}}catch(e){console.warn('room rain',e);}
+      return {leaning:lean,yaw:p?.yaw,dx:windowMid?.x-p?.x,dy:windowMid?.y-p?.y,dist:p&&windowMid?Math.hypot(p.x-windowMid.x,p.y-windowMid.y):null};}});}}catch(e){console.warn('room rain',e);}
 globalThis.__livingE={curtain:livingCurtain,tv:livingTv,rain:roomRain};   // debug / screenshot hook
 globalThis.__windowLean=windowLean;   // debug / screenshot hook
 let lastFrame = 0;

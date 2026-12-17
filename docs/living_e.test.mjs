@@ -191,3 +191,41 @@ test('rain applies the pending level on first gesture and accumulates gradual ch
   await new Promise(resolve=>setTimeout(resolve,5));
   assert.equal(rain.running,false,'queued gesture cannot reopen audio after disposal');
 });
+
+test('half-drawn cloth lies between open and shut and survives a temporary lean',()=>{
+  const state=createCurtainState(),dims={restW:112,closedW:222};
+  state.setFraction(.5);state.step(1);
+  assert.equal(curtainWidth({...dims,open:state.value}),167);
+  state.setLeanPull(1);state.setLeanPull(0);
+  assert.equal(state.target,.5);
+  state.setFraction(-.4);state.snap();assert.equal(state.value,0);
+});
+test('window audio swaps ears on turning around, with centred fallback',async()=>{
+  const {rainPan}=await import('./room_rain_audio.js');
+  assert.equal(rainPan(100,0,0),.8);
+  assert.equal(rainPan(100,0,Math.PI),-.8);
+  assert.equal(rainPan(0,-100,0),0);
+  assert.equal(rainPan(),0);
+});
+
+test('FPV drag owns the pointer, remembers half-open and ignores sleeping HUD', {skip:!modulePath}, async()=>{
+  const T=await import(pathToFileURL(modulePath));
+  const camera=new T.PerspectiveCamera(60,1,1,500);
+  camera.position.z=105;camera.updateMatrixWorld();
+  const group=new T.Group();
+  group.add(new T.Mesh(new T.PlaneGeometry(112,219,32,16),new T.MeshStandardMaterial({map:new T.Texture()})));
+  const events={},on=(name,fn)=>events[name]=fn;
+  let sleeping=true,stopped=0,saved;
+  const canvas={ownerDocument:{addEventListener:on},addEventListener:on,closest:()=>sleeping,
+    getBoundingClientRect:()=>({left:0,top:0,width:500,height:500})};
+  const c=installLivingCurtain({T,camera,canvas,fpv:{active:true},groups:new Map([['客廳-6',group]]),
+    storage:{getItem:()=>saved,setItem:(_,v)=>saved=v}});
+  c.tick(.016);group.updateMatrixWorld();
+  function emit(type,x){
+    events[type]({type,target:canvas,isPrimary:true,button:0,pointerId:1,clientX:x,clientY:250,
+      preventDefault(){},stopImmediatePropagation(){stopped++}});
+  }
+  emit('pointerdown',250);assert.equal(stopped,0);
+  sleeping=false;emit('pointerdown',250);emit('pointermove',120);emit('pointerup',120);
+  assert.equal(stopped,3);assert.equal(saved,'half');assert.equal(c.state.target,.5);
+});

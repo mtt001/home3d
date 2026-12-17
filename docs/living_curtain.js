@@ -15,6 +15,8 @@ export function createCurtainState({open = true, seconds = 1.6} = {}) {
   let target = open ? 1 : 0, value = target, lean = 0;
   const api = {
     get open() { return target === 1; },
+    get target() { return target; },
+    setFraction(k) { if(Number.isFinite(k))target=clamp01(k); },
     get value() { return value; },
     get lean() { return lean; },
     get moving() { return value !== target; },
@@ -67,7 +69,9 @@ function readStored(storage) {
  */
 export function installLivingCurtain({T, groups, id = '客廳-6', getItem = () => null, closedLeftX = null,
   keep = .5, canvas = null, camera = null, fpv = null, toolbar = null, after = null, storage = globalThis.localStorage}) {
-  const state = createCurtainState({open: readStored(storage) !== 'closed'});
+  const saved=readStored(storage);
+  const state = createCurtainState({open: saved !== 'closed'});
+  if(saved==='half'){state.setFraction(.5);state.snap()}
   const att = {group: null, mesh: null, base: null, w: 0, drop: 0, closedW: 0, rod: null, shown: -1};
   let time = 0, lastWidth = 0;
   const FORWARD = 6; // in front of the venetian blind head rail (blind face ~7 cm off the glass)
@@ -79,20 +83,22 @@ export function installLivingCurtain({T, groups, id = '客廳-6', getItem = () =
     button.dataset.label = '窗簾';
     toolbar.insertBefore(button, after?.nextSibling || null);
     let lastTouch = -Infinity;
-    const press = () => toggle();
+    const press = () => choose(state.open ? .5:state.target===.5?0:1);
     button.addEventListener('pointerup', e => { if (e.pointerType === 'touch') { e.preventDefault(); lastTouch = performance.now(); press(); } });
     button.addEventListener('click', e => { if (!e.detail || performance.now() - lastTouch > 600) press(); });
   }
   function label() {
     if (!button) return;
-    const open = state.open, text = open ? '拉上窗簾' : '拉開窗簾';
+    const open = state.open, text = open ? '窗簾半開' : state.target===.5?'拉上窗簾':'拉開窗簾';
+    button.dataset.label=open?'窗簾':state.target===.5?'半開':'已拉上';
     button.setAttribute('aria-pressed', String(!open));
     button.setAttribute('aria-label', text); button.title = text;
   }
   label();
-  function toggle() {
-    state.toggle(); label();
-    try { storage?.setItem(CURTAIN_STORAGE_KEY, state.open ? 'open' : 'closed'); } catch {}
+  function toggle() { return choose(state.open?0:1); }
+  function choose(value) {
+    state.setFraction(value); label();
+    try { storage?.setItem(CURTAIN_STORAGE_KEY, state.open ? 'open' : state.target===.5?'half':'closed'); } catch {}
     return state.open;
   }
 
@@ -110,6 +116,7 @@ export function installLivingCurtain({T, groups, id = '客廳-6', getItem = () =
     // Animated cloth: a non-default onBeforeRender keeps home_performance batching away from it.
     att.mesh.onBeforeRender = function livingCurtainLive() {};
     att.mesh.userData.livingCurtain = true;
+    att.mesh.castShadow = true;
     const f = getItem?.();
     const right = f && !(f.angle) ? f.x + f.w / 2 : null;
     att.closedW = Math.max(att.w, right != null && closedLeftX != null ? right - closedLeftX : att.w * 2);
@@ -147,24 +154,43 @@ export function installLivingCurtain({T, groups, id = '客廳-6', getItem = () =
     return ray.intersectObject(att.mesh, false).length > 0;
   }
 
-  // FPV: a short tap on the cloth toggles it.
-  let down = null;
-  const ray = T && new T.Raycaster(), ndc = T && new T.Vector2();
-  canvas?.addEventListener('pointerdown', e => { down = {x: e.clientX, y: e.clientY}; });
-  canvas?.addEventListener('pointerup', e => {
-    if (!down || !fpv?.active || !att.mesh || !camera) return;
-    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
-    if (moved > 8) return;
-    const r = canvas.getBoundingClientRect();
-    ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObject(att.mesh, false)[0];
-    if (hit && hit.distance < 320) toggle();
-  });
+  // Intercept a cloth hit before the stage starts looking or walking.
+  // The sleeping HUD still has first refusal at window capture.
+  let drag=null;
+  const ray=T&&new T.Raycaster(),ndc=T&&new T.Vector2();
+  const consume=e=>{e.preventDefault();e.stopImmediatePropagation()};
+  canvas?.ownerDocument?.addEventListener('pointerdown',e=>{
+    if(e.target!==canvas||!fpv?.active||!camera||!att.mesh||!e.isPrimary||e.button!==0||
+       canvas.closest('.fpv-hud-sleep')||!att.group.visible||drag)return;
+    const r=canvas.getBoundingClientRect();
+    ndc.set((e.clientX-r.left)*2/r.width-1,1-(e.clientY-r.top)*2/r.height);
+    ray.setFromCamera(ndc,camera);
+    const hit=ray.intersectObject(att.mesh,false)[0];
+    if(!hit||hit.distance>205)return;
+    consume(e);
+    drag={id:e.pointerId,x:e.clientX,initial:state.target,span:Math.min(260,r.width*.55),moved:false};
+    canvas.setPointerCapture?.(e.pointerId);
+  },true);
+  canvas?.addEventListener('pointermove',e=>{
+    if(drag?.id!==e.pointerId)return;
+    consume(e);
+    const dx=e.clientX-drag.x;
+    if(Math.abs(dx)>7)drag.moved=true;
+    if(drag.moved){state.setFraction(drag.initial+dx/drag.span);state.snap()}
+  },true);
+  function endDrag(e){
+    if(drag?.id!==e.pointerId)return;
+    consume(e);
+    const d=drag;drag=null;
+    if(e.type!=='pointerup'||!fpv.active)state.setFraction(d.initial);
+    else if(d.moved)choose(Math.round(state.target*2)/2);
+    else toggle();
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas?.addEventListener(type,endDrag,true);
 
   return {
     tick, toggle, covers, state,
-    setOpen(v) { if (state.open !== !!v) toggle(); return state.open; },
+    setOpen(v) { return choose(v?1:0); },
     setLeanPull(k) { state.setLeanPull(k); },
     get open() { return state.open; },
     get width() { return att.shown; },
