@@ -1,4 +1,3 @@
-import {indoorFinish} from './living_finish.js';
 // Detailed living-room window furniture. Coordinates are local to the furniture origin;
 // the rack and curtain remain ordinary editable furniture objects in the caller.
 export function makeWindowFurniture(THREE, g, f, w, d, h) {
@@ -41,9 +40,9 @@ export function makeWindowFurniture(THREE, g, f, w, d, h) {
       }
     }
     // Folded cream fabric sits fully on the upper shelf.
-    box(38, 5, 27, '#e8dfce', -4, 141.05, -5, indoorFinish(THREE,'fabric','#e8dfce'));
-    box(33, 4, 25, '#f1eadc', -5, 145.55, -4, indoorFinish(THREE,'fabric','#f1eadc'));
-    box(28, 3, 22, '#e5dac7', -3, 149.05, -4, indoorFinish(THREE,'fabric','#e5dac7'));
+    box(38, 5, 27, '#e8dfce', -4, 141.05, -5);
+    box(33, 4, 25, '#f1eadc', -5, 145.55, -4);
+    box(28, 3, 22, '#e5dac7', -3, 149.05, -4);
     // Two woven storage baskets on a middle shelf, modeled as solid, low-detail bins.
     for (const x of [-16, 14]) {
       box(20, 17, 20, '#b58b62', x, 57.05, -7);
@@ -86,6 +85,11 @@ export function makeWindowFurniture(THREE, g, f, w, d, h) {
       c.fillStyle=['#598d91','#939965','#428494','#b4ad87'][(i+3*j)%4];
       c.beginPath();c.ellipse(x+side*8+7*Math.sin(2*Math.PI*y/768),y,6,13,side*.74,0,2*Math.PI);c.fill();
     }
+  }
+  const weave=canvas.getContext('2d');
+  for(let i=0;i<canvas.height;i+=3){
+    weave.fillStyle='rgba(84,62,42,.07)';
+    weave.fillRect(0,i,canvas.width,1);
   }
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
   const curtain=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,roughness:.94}));

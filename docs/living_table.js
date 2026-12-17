@@ -1,6 +1,6 @@
-import {timber,indoorFinish} from './living_finish.js';
+import {indoorFinish} from './living_finish.js';
 export function makeLivingTable(THREE, g, w = 122, d = 84, h = 52) {
-  const wood = indoorFinish(THREE,'wood','#98643a');
+  const wood = new THREE.MeshStandardMaterial({ color: 0x98643a, roughness: 0.55 });
   const edge = new THREE.MeshStandardMaterial({ color: 0x754827, roughness: 0.58 });
   const darkWood = new THREE.MeshStandardMaterial({ color: 0x67442c, roughness: 0.7 });
   const ceramic = new THREE.MeshStandardMaterial({ color: 0xb8a88e, roughness: 0.42 });
@@ -21,7 +21,7 @@ export function makeLivingTable(THREE, g, w = 122, d = 84, h = 52) {
     addBox(x, h-10, z, 8, 5, 8, edge);
   }
   addBox(0,h-8,0,w-10,10,d-10,edge);
-  addBox(0,h-2,0,w,4,d,timber(THREE,'#ad7140',true));
+  addBox(0,h-2,0,w,4,d,indoorFinish(THREE,'wood','#ad7140'));
   // Lower display shelf and books.
   const shelfY=19;
   addBox(0,shelfY,0,w-18,3,d-18,darkWood);
