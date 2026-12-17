@@ -92,3 +92,36 @@ t3('sky adds lamp glow, pools and stars only at dusk, within 3 extra draws',()=>
     off();world.setEnabled(false);assert.equal(DUSK.value,0);
   }finally{delete globalThis.document;}
 });
+
+t3('existing near and far facade draws share the solar clock, dim late and never rebuild',async()=>{
+  const clock=await import('../docs/world/layers/night_clock.js');
+  const base=JSON.parse(readFileSync(new URL('../docs/walk3d/stream250/base.json',import.meta.url)));
+  const tile=JSON.parse(readFileSync(new URL('../docs/walk3d/stream250/'+base.stream.tiles[0].file,import.meta.url)));
+  const meshes=buildDetailedBuildings(T,()=>20,tile.buildings.filter(b=>!isHomeBuilding(b)),createBuildingStreetIndex(base));
+  assert.equal(meshes.length,2);
+  const attr=meshes[1].geometry.attributes.aLit;
+  const keys=attr.array.filter(k=>k>=1);
+  assert.ok(keys.length>60);
+  const shaders=meshes.map(m=>{
+    const shader={vertexShader:'#include <begin_vertex>',fragmentShader:'#include <emissivemap_fragment>'};
+    m.material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.uCoverage,clock.windowCoverage);
+    assert.match(shader.fragmentShader,/step\([^)]*uCoverage/);
+    return shader;
+  });
+  const fraction=()=>keys.filter(k=>k-1<clock.windowCoverage.value).length/keys.length;
+  try{
+    clock.setSolarClock({minute:1200,elevation:-12});
+    assert.ok(fraction()>.3&&fraction()<.62);
+    assert.equal(shaders[1].uniforms.uSign.value,1);
+    clock.setSolarClock({minute:180,elevation:-30});
+    assert.ok(fraction()<.2);
+    assert.equal(shaders[1].uniforms.uSign.value,0);
+    clock.setSolarClock({minute:720,elevation:60});
+    assert.equal(fraction(),0);
+    assert.equal(attr.version,0);
+  }finally{
+    clock.setSolarClock(null);
+    for(const m of meshes){m.geometry.dispose();m.material.dispose()}
+  }
+});

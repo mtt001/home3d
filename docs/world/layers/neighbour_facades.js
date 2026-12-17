@@ -51,7 +51,7 @@ export function withInfill(buildings){
 }
 
 function at(e,t,h,v){return [e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*v,h,e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*v];}
-function rect(batch,e,l,r,y,Y,v,col){batch.quad(at(e,l,y,v),at(e,r,y,v),at(e,r,Y,v),at(e,l,Y,v),col);}
+function rect(batch,e,l,r,y,Y,v,col,key=0){batch.quad(at(e,l,y,v),at(e,r,y,v),at(e,r,Y,v),at(e,l,Y,v),col,key);}
 // A thin bar between two wall points (t,h) on the wall plane at offset v.
 function bar(batch,e,t0,h0,t1,h1,v,w,col){
   const dx=(t1-t0)*e.len,dy=h1-h0,L=Math.hypot(dx,dy)||1,ox=-dy/L*w/2,oy=dx/L*w/2;
@@ -93,7 +93,7 @@ export function drawStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,
           // Glass-block window in about a third of the panels.
           if(hashOf(seed,ei,i,f)<.36){
             const m=(l+r)/2,w=.6/e.len,yc=(y+Y)/2;
-            rect(detail,e,m-w,m+w,yc-.6,yc+.6,.075,C.glassBlock);
+            rect(detail,e,m-w,m+w,yc-.6,yc+.6,.075,C.glassBlock,1+hashOf(seed,ei,f,i));
             for(let k=1;k<4;k++){
               rect(detail,e,m-w+2*w*k/4-.012/e.len,m-w+2*w*k/4+.012/e.len,yc-.6,yc+.6,.08,C.glassBlockJoint);
               rect(detail,e,m-w,m+w,yc-.6+1.2*k/4-.012,yc-.6+1.2*k/4+.012,.08,C.glassBlockJoint);

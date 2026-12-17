@@ -1,3 +1,4 @@
+import * as clock from './night_clock.js';
 import {DUSK,hash01} from './dusk.js';
 import {facadeStyle,drawStyle,wallTop} from './neighbour_facades.js';
 // Exterior detail inferred from streamed OSM footprints. 推估 applies to use,
@@ -153,19 +154,27 @@ function reservedFrontage(edge,index){
 // attribute per window pane; the base volume (visible beyond the 300 m detail
 // range) paints the same kind of pattern procedurally on its walls. Both read
 // the shared DUSK uniform, so tiles never need per-frame updates.
+// aLit: 0 wall, negative shop fascia, 1..2 stable per-window random key.
+// The time change is two shared uniforms, with no tile rebuild or extra draw.
+const paneKey=(...key)=>1+hash01(...key);
 const WARM='vec3(1.0, 0.70, 0.34)';
 function patchBuildingMaterial(m,detail){
   // Per-fragment camera distance in metres. Detail fades over 35 m so
   // crossing a stream tile boundary never switches a whole tile's LOD.
   m.onBeforeCompile=shader=>{
     (shader.uniforms??={}).uDusk=DUSK;
+    shader.uniforms.uCoverage=clock.windowCoverage??{value:.42};
+    shader.uniforms.uSign=clock.signPower??{value:1};
     shader.vertexShader='varying float vBuildingDistance;\nvarying float vLit;\nvarying vec3 vWallPos;\nvarying vec3 vWallNormal;\n'+
       (detail?'attribute float aLit;\n':'')+shader.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\n vLit = '+(detail?'aLit':'0.0')+'; vWallPos = position; vWallNormal = normal;')
       .replace('#include <project_vertex>',
         '#include <project_vertex>\n vBuildingDistance = length(mvPosition.xyz) / max(length(modelViewMatrix[0].xyz), 0.0001);');
     const glow=detail?
-      'totalEmissiveRadiance += '+WARM+' * vLit * uDusk * 1.6;':
+      `float paneSeed=vLit-1.0;
+       float glowWindow=step(0.5,vLit)*step(paneSeed,uCoverage);
+       totalEmissiveRadiance += ${WARM} * vLit * uDusk * glowWindow * (0.74+0.35*fract(paneSeed*29.7));
+       totalEmissiveRadiance += diffuseColor.rgb * max(0.0,-vLit) * uDusk * uSign * 1.6;`:
       `float wallness = 1.0 - smoothstep(0.15, 0.4, abs(vWallNormal.y));
       vec2 tang = vec2(-vWallNormal.z, vWallNormal.x);
       float wu = dot(vWallPos.xz, tang) / 2.9, wv = vWallPos.y / 3.1;
@@ -174,11 +183,11 @@ function patchBuildingMaterial(m,detail){
       float rnd = fract(sin(dot(cell + plane * 7.0, vec2(12.9898, 78.233))) * 43758.5453);
       vec2 ff = fract(vec2(wu, wv));
       float pane = step(0.2, ff.x) * step(ff.x, 0.8) * step(0.3, ff.y) * step(ff.y, 0.78);
-      float lit = step(rnd, 0.3 + 0.2 * fract(rnd * 91.7)) * (0.55 + 0.45 * fract(rnd * 37.1));
+      float lit = step(rnd, uCoverage) * (0.55 + 0.45 * fract(rnd * 37.1));
       float spread = smoothstep(380.0, 560.0, vBuildingDistance);
       float beyond = smoothstep(255.0, 300.0, vBuildingDistance);
-      totalEmissiveRadiance += ${WARM} * mix(pane * lit, 0.07, spread) * wallness * beyond * uDusk * 1.5;`;
-    shader.fragmentShader='uniform float uDusk;\nvarying float vBuildingDistance;\nvarying float vLit;\nvarying vec3 vWallPos;\nvarying vec3 vWallNormal;\n'+
+      totalEmissiveRadiance += ${WARM} * mix(pane * lit, 0.15 * uCoverage, spread) * wallness * beyond * uDusk * 1.5;`;
+    shader.fragmentShader='uniform float uDusk, uCoverage, uSign;\nvarying float vBuildingDistance;\nvarying float vLit;\nvarying vec3 vWallPos;\nvarying vec3 vWallNormal;\n'+
       shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+glow)
       .replace('#include <dithering_fragment>',detail?
         'float fade = smoothstep(265.0, 300.0, vBuildingDistance);\n'+
@@ -306,9 +315,9 @@ function arcadeDetail(detail,e,ground,ceiling,seed,col,trim){
   for(let i=0;i<bays;i++){
     const l=i/bays+.12/bays,r=(i+1)/bays-.12/bays,y=Math.max(ground(...P(l,0,-e.depth)),ground(...P(r,0,-e.depth)));
     const glass=hash01(seed,i,31)<.45;
-    face(detail,e,l,r,y,y+2.7,-e.depth+.05,glass?0x4f6164:0x8d908d,glass?Math.min(1,windowLit(seed,61,0,i)*1.5):0);
+    face(detail,e,l,r,y,y+2.7,-e.depth+.05,glass?0x4f6164:0x8d908d,glass?paneKey(seed,61,0,i):0);
     if(!glass)for(let k=1;k<9;k++)face(detail,e,l,r,y+k*.3,y+k*.3+.03,-e.depth+.06,0x777a78);
-    face(detail,e,l,r,y+2.75,y+3.05,-e.depth+.06,0x8a4b3a);
+    face(detail,e,l,r,y+2.75,y+3.05,-e.depth+.06,0x8a4b3a,-1);
   }
 }
 // 頂樓加蓋: a light rooftop room covering part of the flat roof.
@@ -342,8 +351,8 @@ function shopfront(batch,e,ground,ceiling,seed=0){
   for(const [bay,{l,r,y,base,columnBase}] of shopBays(e,ground).entries()){
     if(y+2.72>ceiling)continue;
     face(batch,e,l,r,base,y+.15,.055,0x9a9080);
-    face(batch,e,l,r,y+.15,y+2.45,.055,0x596e70,Math.min(1,windowLit(seed,97,0,bay)*1.4));
-    face(batch,e,l+(r-l)*.05,r-(r-l)*.05,y+1.85,y+2.35,.065,0x879998);
+    face(batch,e,l,r,y+.15,y+2.45,.055,0x596e70,paneKey(seed,97,0,bay));
+    face(batch,e,l+(r-l)*.05,r-(r-l)*.05,y+1.85,y+2.35,.065,0x879998,-1);
     face(batch,e,(l+r)/2-(r-l)*.025,(l+r)/2+(r-l)*.025,y+.15,y+2.45,.075,0x9b9d8c);
     const p=(t,h,v)=>[e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*v,h,e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*v];
     batch.quad(p(l,y+2.72,.03),p(r,y+2.72,.03),p(r,y+2.62,d),p(l,y+2.62,d),0x797e6d);
@@ -404,7 +413,7 @@ export function buildDetailedBuildings(T,ground,items,index){
           const l=margin+(i+.16)*step,r=margin+(i+.84)*step;
           const low=y+storey*.28,high=y+storey*.78;
           face(detail,e,l-.04*step,r+.04*step,low-.07,high+.07,.035,d.trim);
-          face(detail,e,l,r,low,high,.055,(i+f+(d.seed%3))%3===0?0x819493:0x647e83,windowLit(d.seed,ei,f,i));
+          face(detail,e,l,r,low,high,.055,(i+f+(d.seed%3))%3===0?0x819493:0x647e83,paneKey(d.seed,ei,f,i));
           face(detail,e,(l+r)/2-.018*step,(l+r)/2+.018*step,low,high,.065,0xb0aea0);
           // Grilles are more common on the lower floors; AC units hang under some windows.
           if(f<d.levels-1||d.levels<=2){
