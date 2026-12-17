@@ -271,6 +271,7 @@
 </style>
 <link rel="stylesheet" href="responsive_layout.css">
 <link rel="stylesheet" href="ui_polish.css">
+<link rel="stylesheet" href="streetview_panel.css">
 </head>
 <body>
 <header>
@@ -533,6 +534,10 @@
 <section id="t3d" class="on">
   <div id="voiceTour" aria-label="語音導覽"></div>
   <div class="card">
+    <aside id="streetCompare" hidden aria-label="街景對照">
+      <header><strong>街景對照</strong><button type="button">✕ 關閉</button></header>
+      <div class="street-slot"><p role="status"></p></div>
+    </aside>
     <div class="stage" id="stage">
       <canvas id="view3d"></canvas>
       <div class="tools">
@@ -544,6 +549,7 @@
         <button id="binterior" title="返回室內模型">室內</button>
         <button id="bstreetCorner" title="街角 1F 視角">街角</button>
         <button id="bstreetShops" title="店面 1F 視角">店面</button>
+        <button type="button" id="bcompare" aria-controls="streetCompare" aria-expanded="false">🗺 街景對照</button>
         <button id="btv" title="暫停電視節目" aria-label="暫停電視節目" aria-pressed="true">⏸</button>
         <button id="bdogs" class="on" title="關閉狗狗活動" aria-label="狗狗活動" aria-pressed="true">🐕 活動</button>
         <button id="bfs" title="全螢幕">⛶</button>
@@ -669,6 +675,7 @@
 </script>
 <script type="module">
 import * as THREE from 'three';
+import {installStreetView} from "./streetview_panel.js";
 import {installTouchParity} from './touch_parity.js';
 import {decodeLayout, makeShareUrl, MAX_FRAGMENT_LENGTH} from './layout_share.js';
 import { createFPV } from './fpv.js';
@@ -2840,6 +2847,7 @@ function loop(now=0, frame=null) {
 }
 renderer.setAnimationLoop(loop);
 homeWorld.startDefault();
+installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize});
 
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
 wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100); };
