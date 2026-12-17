@@ -1,17 +1,16 @@
 // Solid things the owner and the dogs must walk around, and the cameras must stay out of (plan cm, absolute y).
-// One list for the audit test and for the camera: lift door leaves (when closed), pergola posts, planters, benches, the guard
-// booth, the gate posts and the 1F room walls.
+// One list for the audit test and for the camera: lift door leaves (when closed), the guard house and its awning posts,
+// the east garden wall, the garden lights, the gate posts and the 1F room walls.
 import {CORE,plan1FSolids} from '../building_core.js';
-import {COURT,courtyardLayout} from './layers/courtyard.js';
+import {COURT} from './layers/courtyard.js';
+import {GUARDHOUSE as GH} from './layers/guardhouse.js';
 import {GATE} from './layers/gate.js';
 
 const GRADE=CORE.entrance.grade,F1=CORE.floorHeights[0],L=CORE.lift;
 const box=(name,x0,x1,y0,y1,z0,z1,extra={})=>({name,lo:[x0,y0,z0],hi:[x1,y1,z1],...extra});
 
-export function pergolaPosts(){
-  const A=COURT.awning,h=A.post/2;
-  return courtyardLayout().posts.map(([x,z,top])=>box('pergola post',x-h,x+h,GRADE,top-A.beam,z-h,z+h));
-}
+// The covered walkway was removed (the window photos show an open plaza); kept so callers see no posts.
+export function pergolaPosts(){return [];}
 // The two lift door leaves of one floor (index into CORE.floorHeights). They slide away when the doors open.
 export function liftDoorLeaves(floor){
   const f=CORE.floorHeights[floor];
@@ -19,11 +18,12 @@ export function liftDoorLeaves(floor){
 }
 export const LIFT_DOOR_FLOORS=[0,3];
 export function groundColliders(){
-  const {planter:P,bench:B}=COURT,out=[...pergolaPosts()];
-  for(const [x,z,yaw] of COURT.planters){const w=(yaw?P.wid:P.len)/2,d=(yaw?P.len:P.wid)/2;out.push(box('planter',x-w,x+w,GRADE,GRADE+P.high,z-d,z+d));}
-  for(const [x,z,yaw] of COURT.benches){const w=(yaw?B.wid:B.len)/2,d=(yaw?B.len:B.wid)/2;out.push(box('bench',x-w,x+w,GRADE,GRADE+B.seat,z-d,z+d));}
-  const b=GATE.booth,h=GATE.postSize/2;
-  out.push(box('guard booth',b.x0,b.x1,GRADE,GRADE+b.glass,b.z0,b.z1));
+  const out=[],h=GATE.postSize/2,E=COURT.eastWall,B=COURT.bollard;
+  out.push(box('guard house',GH.x0-6,GH.x1+6,GRADE,GRADE+GH.roof[1]+GH.parapet.back,GH.z0-6,GH.z1+6));
+  const tip=GH.awning.profile.at(-1);
+  for(const x of GH.awning.posts)out.push(box('guard awning post',x-3,x+3,GRADE,GRADE+tip[1],GH.z1+tip[0]-8,GH.z1+tip[0]-2));
+  out.push(box('garden wall E',E.x,E.x+E.thick,GRADE,GRADE+E.high,E.z1,E.z0));
+  for(const [x,z] of COURT.bollards)out.push(box('garden light',x-B.size/2,x+B.size/2,GRADE,GRADE+B.high+9,z-B.size/2,z+B.size/2));
   for(const z of GATE.posts)out.push(box('gate post',GATE.x-h,GATE.x+h,GRADE,GRADE+GATE.postHigh,z-h,z+h));
   // The brick wall beside the gate opening, and the white gate's leaves swung open (measured in the scene: they lie along x -3..184).
   out.push(box('gate wall',115,127,GRADE,GRADE+262,-1319,-1117));

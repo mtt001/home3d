@@ -1,4 +1,5 @@
 import {DUSK,hash01} from './dusk.js';
+import {facadeStyle,drawStyle,wallTop} from './neighbour_facades.js';
 // Exterior detail inferred from streamed OSM footprints. 推估 applies to use,
 // colours, window spacing and roof equipment where the stream has no tags.
 // Residential tints follow typical Taipei walk-up and mid-rise tiles:
@@ -16,6 +17,8 @@ const TRIMS=[0xe2ded4,0xc9c6bd,0x9c958a,0xd8d2c4];
 const GRILLES=[0x3a3d3b,0xd6d6cf,0x5b4b3d,0x4a5550];
 // Rooftop sheds (頂樓加蓋): corrugated sheet in blue, green, grey or rust.
 const SHEDS=[0x4f7891,0x5e8466,0x8e918c,0x9a5b3f,0x7a8a96];
+// Centre of the home footprint (world metres): styled neighbours turn their roof frame toward it.
+const HOME_CENTER=[5.65,14.05];
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 export function buildingHash(id){
@@ -124,6 +127,11 @@ export function describeBuilding(b,index){
   if(kind==='residential'&&!explicitUse&&front&&!shop&&levels>=3&&levels<=9&&front.len>=7&&
     (seed>>>4)%3!==0&&project(p,front.a,front.b).d>=6)arcade={a:front.a,b:front.b,len:front.len,n:front.n,depth:2.6};
   const r=n=>((seed>>>n)&1023)/1024;
+  // Neighbours seen from the 4F window carry a photo-based facade style (neighbour_facades.js).
+  const style=facadeStyle(b);
+  if(style)return {kind:'residential',levels:style.levels??levels,seed,p,shop:null,pitched:false,roof,arcade:null,
+    tint:style.tint,trim:style.trim,grille:style.grille,grilleShare:style.grilleShare,acShare:style.acShare,
+    shed:0,windowStep:2.6+r(19)*.5,style};
   return {kind,levels,seed,p,shop,pitched,roof,arcade,
     tint:PALETTE[kind][seed%PALETTE[kind].length],
     trim:TRIMS[(seed>>>11)%TRIMS.length],
@@ -352,7 +360,8 @@ export function buildDetailedBuildings(T,ground,items,index){
     const d=describeBuilding(b,index),edges=buildingEdges(b.p);
     const bottom=Math.min(b.b,...b.p.map(p=>ground(...p)))-.3;
     const floor=Math.max(b.b,...b.p.map(p=>ground(...p)));
-    const top=floor+b.h;
+    const top=floor+(d.style?.h??b.h);
+    const walls=wallTop(d.style,top,(top-floor)/d.levels);
     // AIT has its own exterior skin in E6. The base volume remains here.
     const ait=b.id==='building:504920548'||b.osm_id==='504920548';
     // The two mapped pavilions retain their distinct hipped roofs.
@@ -372,10 +381,10 @@ export function buildDetailedBuildings(T,ground,items,index){
         arcadeShell(base,{...e,depth:d.arcade.depth},bottom,floor+storey0,d.tint,ground);
         arcadeDetail(detail,{...e,depth:d.arcade.depth},ground,floor+storey0,d.seed,d.tint,d.trim);
         e.arcade=true;
-      }else face(base,e,0,1,bottom,top,0,d.tint);
+      }else face(base,e,0,1,bottom,walls,0,d.tint);
     }
     // The flat cap remains beneath the pitched detail and supplies the distant LOD.
-    roofCap(T,base,b.p,top,d.roof);
+    if(walls===top)roofCap(T,base,b.p,top,d.roof);
     if(d.pitched)pitchedCap(detail,b.p,top,d.roof);
     if(ait)continue;
     const storey=(top-floor)/d.levels;
@@ -383,7 +392,7 @@ export function buildDetailedBuildings(T,ground,items,index){
       if(e.len<1.5)continue;
       const count=Math.max(1,Math.floor(e.len/d.windowStep));
       const margin=Math.min(.18,.36/e.len),step=(1-2*margin)/count;
-      for(let f=0;f<d.levels;f++){
+      for(let f=0;f<d.levels&&floor+(f+.8)*storey<=walls;f++){
         // E6 owns the street-level arcade on these mapped frontages.
         if(f===0&&(e.arcade||reservedFrontage(e,index)))continue;
         const y=floor+f*storey;
@@ -404,7 +413,12 @@ export function buildDetailedBuildings(T,ground,items,index){
           }
         }
       }
-      if(!d.pitched)parapet(detail,e,top,d.tint);
+      if(!d.pitched&&(!d.style||d.style.style==='pinkMosaic'||d.style.style==='louvred'))parapet(detail,e,top,d.tint);
+    }
+    if(d.style){
+      const c=d.p,dx=HOME_CENTER[0]-c[0],dz=HOME_CENTER[1]-c[1],l=Math.hypot(dx,dz)||1;
+      drawStyle(T,base,detail,b,edges,d.style,{floor,top,storey,levels:d.levels,seed:d.seed,toward:[dx/l,dz/l]});
+      continue;
     }
     let tankAt=null;
     if(d.shed){
