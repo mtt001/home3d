@@ -61,7 +61,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   const lights=Array.from({length:4},()=>{
     const l=new T.PointLight(0xffc67e,0,950,2);root.add(l);return l;
   });
-  const direction=new T.Vector3();
+  const direction=new T.Vector3(),party=new T.Vector3();
   let period='morning',lastX=Infinity,lastZ=Infinity;
   function setTime(next){
     period=next==='dusk'?'dusk':'morning';daylight.setPeriod(period);
@@ -73,7 +73,9 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
     fixtures.forEach(m=>{m.material=dusk?lit:unlit;});
     lastX=Infinity;lastZ=Infinity;
   }
-  function update(position){
+  // outdoor: 0 inside the building .. 1 outside, eased by the player over the seam (journey_seam.js), so the
+  // lobby light hands over to the street lamps in a cross-fade instead of switching in one frame.
+  function update(position,outdoor=null){
     sky.position.copy(camera.position);
     direction.copy(sun.position).sub(sun.target.position).normalize();
     skyMaterial.uniforms.sunDir.value.copy(direction);
@@ -93,17 +95,20 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
     carLight.update(position);
     lights.forEach(l=>{l.intensity=0;});
     if(period==='dusk'){
-      const indoor=Math.hypot(x+cx-1100,z+cy-400)<1500&&y>-1200;
-      if(indoor){
-        const floor=CORE.floorHeights.reduce((a,b)=>Math.abs(y-a)<Math.abs(y-b)?a:b);
-        lights[0].position.set(1080-cx,floor+235,450-cy);lights[0].intensity=18000;
-      }else{
-        let n=0;
+      const out=outdoor??(Math.hypot(x+cx-1100,z+cy-400)<1500&&y>-1200?0:1);
+      let free=lights.length;
+      if(out<1){
+        // The lobby / landing ceiling light (last slot, so the street lamps keep the first ones).
+        const floor=CORE.floorHeights.reduce((a,b)=>Math.abs(y-a)<Math.abs(y-b)?a:b),l=lights[lights.length-1];
+        l.position.set(1080-cx,floor+235,450-cy);l.intensity=18000*(1-out);free--;
+      }
+      if(out>0){
+        let n=0;party.set(x,y,z);
         for(const {group} of pool){
-          if(!group.visible||n===lights.length)break;
-          if(group.position.distanceTo(new T.Vector3(x,y,z))>1800)continue;
+          if(!group.visible||n===free)break;
+          if(group.position.distanceTo(party)>1800)continue;
           lights[n].position.copy(group.position);
-          lights[n].position.y+=580;lights[n].intensity=65000;n++;
+          lights[n].position.y+=580;lights[n].intensity=65000*out;n++;
         }
       }
     }

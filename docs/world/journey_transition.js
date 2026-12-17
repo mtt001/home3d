@@ -1,10 +1,13 @@
-import {segmentBlocked,solidAt,solidsAround,cameraClear,smoothZone} from './journey_view.js';
+import {segmentBlocked,solidAt,solidsAround,cameraClear,smoothZone,firstHit} from './journey_view.js';
+import {CORE} from '../building_core.js';
+import {hardSolids} from './journey_seam.js';
+const CORE_FLOOR1=CORE.floorHeights[0];
 // Camera easing uses real frame time, independent of playback speed.
 const clamp=t=>Math.max(0,Math.min(1,t));
 const ease=t=>t*t*(3-2*t);
 // Smoothed zones: the camera glides round the owner at a limited speed (120 cm per 0.1 s, real time).
 const GLIDE_SPEED=1200,GLIDE_RATE=7,GLIDE_CUT=650;
-function glide(held,goal,target,dt){
+function glide(held,goal,target,dt,restage=false){
   const dist=Math.hypot(...goal.map((v,i)=>v-held[i]));
   if(dist<1e-6)return goal;
   if(dist>GLIDE_CUT)return goal;
@@ -28,37 +31,127 @@ function glide(held,goal,target,dt){
     const q=[target[0]+(p[0]-target[0])*k,p[1],target[2]+(p[2]-target[2])*k];
     if(step(q)<=cap*1.6&&cameraClear(q,target))return q;
   }
-  return cameraClear(held,target)?held:goal;
+  if(cameraClear(held,target))return held;
+  // On the 1F seams only a slim post may stand between: keep gliding rather than cut.
+  if(restage&&hardClear(p,target))return p;
+  return goal;
 }
+function hardClear(c,t,margin=8){
+  const list=hardSolids(t,true);
+  for(const o of [t,[t[0],t[1]+80,t[2]]]){
+    const mine=list.filter(s=>!solidAt(o,margin+1,[s]));
+    if(solidAt(c,0,mine)||firstHit(o,c,margin,mine)<1)return false;
+  }
+  return true;
+}
+// Seconds for an ease along a seam path (a swing round the owner or through a door).
+export const PATH_EASE=.9;
+// Open doorways the camera may pass on the 1F: the lobby's street door and the 1F lift door (plan cm, camera height
+// taken from the two ends).
+export const SEAM_PORTALS=[[1100,-340],[1150,342]];
+function clearPath(points,list){
+  for(let i=1;i<points.length;i++)if(segmentBlocked(points[i-1],points[i],4,list)||solidAt(points[i],0,list))return false;
+  return true;
+}
+function measured(points){
+  const lengths=[0];
+  for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+Math.hypot(...points[i].map((v,k)=>v-points[i-1][k])));
+  return {points,lengths,length:lengths.at(-1)};
+}
+export function pathPoint({points,lengths,length},t){
+  const d=t*length;let i=1;
+  while(i<points.length-1&&lengths[i]<d)i++;
+  const a=points[i-1],b=points[i],f=(d-lengths[i-1])/Math.max(1e-6,lengths[i]-lengths[i-1]);
+  return a.map((v,k)=>v+(b[k]-v)*Math.max(0,Math.min(1,f)));
+}
+// The shortest clear way from camera a to camera b: a swing round the look-at point (polar, as glide), or straight
+// legs through an open 1F doorway. null when there is none (the caller cuts).
+export function seamPath(a,b,target,list){
+  const out=[];
+  const polar=p=>[Math.atan2(p[2]-target[2],p[0]-target[0]),Math.hypot(p[0]-target[0],p[2]-target[2]),p[1]];
+  const [a0,r0,h0]=polar(a),[a1,r1,h1]=polar(b);
+  for(const turn of [0,1,-1]){
+    let da=a1-a0;da-=2*Math.PI*Math.round(da/(2*Math.PI));da+=turn*2*Math.PI;
+    if(Math.abs(da)>1.5*Math.PI)continue;
+    const pts=[];
+    for(let i=0;i<=16;i++){const f=i/16,an=a0+da*f,r=r0+(r1-r0)*f;pts.push([target[0]+Math.cos(an)*r,h0+(h1-h0)*f,target[2]+Math.sin(an)*r]);}
+    if(clearPath(pts,list))out.push(measured(pts));
+  }
+  for(const [px,pz] of SEAM_PORTALS){
+    if(Math.hypot(a[0]-px,a[2]-pz)>900||Math.hypot(b[0]-px,b[2]-pz)>900)continue;
+    // Through the doorway at the lower camera height (the doors are 210-230 cm high).
+    const door=[px,Math.min(a[1],b[1],CORE_FLOOR1+190),pz];
+    const pts=[a,door,b];
+    if(clearPath(pts,list))out.push(measured(pts));
+  }
+  // Under a soffit or lintel: dip through a point below both ends.
+  for(const dip of [40,80]){
+    const pts=[a,[(a[0]+b[0])/2,Math.min(a[1],b[1])-dip,(a[2]+b[2])/2],b];
+    if(clearPath(pts,list))out.push(measured(pts));
+  }
+  out.sort((p,q)=>p.length-q.length);
+  return out[0]??null;
+}
+// A stage camera that changes its spot by more than this (cm, relative to the look-at point) in one frame is a restage.
+export const RESTAGE_CM=120;
 export function createJourneyTransition(){
-  let segment=null,region=null,from=null,offset=null,current=null,elapsed=0,fade=1,held=null;
+  let segment=null,region=null,from=null,offset=null,current=null,elapsed=0,fade=1,held=null,path=null,goal0=null;
+  const lastGoal=[0,0,0];let haveGoal=false;
   return {
-    update(view,{segment:next,region:area,dt,seek=false,lobby=false}){
+    // restage: on the 1F ground level (lobby door, courtyard, gate) a sudden change of the stage camera inside one
+    // segment eases like a stage change instead of cutting (journey_seam.js onGroundFloor).
+    // pace: playback speed; on the seams a fast walk (5x, 20x) finishes its eases sooner (at most 4x), so the lens is
+    // never left behind a wall while the party hurries on.
+    update(view,{segment:next,region:area,dt,seek=false,lobby=false,restage=false,pace=1}){
+      let jumped=false;
+      if(restage&&haveGoal&&!seek&&current!==null&&next===segment){
+        const d=Math.hypot(view.camera[0]-view.target[0]-lastGoal[0],view.camera[1]-view.target[1]-lastGoal[1],view.camera[2]-view.target[2]-lastGoal[2]);
+        jumped=d>RESTAGE_CM;
+      }
+      for(let i=0;i<3;i++)lastGoal[i]=view.camera[i]-view.target[i];haveGoal=true;
+      let cut=false;
       if(current===null){
         current={camera:[...view.camera],target:[...view.target]};
-        segment=next;region=area;elapsed=.6;held=null;
-      }else if(next!==segment||seek){
+        segment=next;region=area;elapsed=.6;held=null;cut=true;
+      }else if(next!==segment||seek||jumped){
         from={camera:[...current.camera],target:[...current.target]};
         elapsed=0;segment=next;
         // Ease relative to the (moving) goal, so a fast ride never leaves the old camera behind.
         offset={camera:from.camera.map((v,i)=>v-view.target[i]),target:from.target.map((v,i)=>v-view.target[i])};
-        // A straight ease that would pass through a wall is a cut instead.
-        {const list=solidsAround(view.target);if(segmentBlocked(from.camera,view.camera,4,list)||solidAt(from.camera,0,list)){elapsed=.6;held=null;}}
+        // A straight ease that would pass through a wall is a cut instead. On the 1F seams (restage) the camera may
+        // instead swing round the owner or pass through the open lobby / lift door (seamPath).
+        path=null;
+        {const list=hardSolids(view.target,restage);if(segmentBlocked(from.camera,view.camera,4,list)||solidAt(from.camera,0,list)){
+          path=restage&&!seek&&!solidAt(from.camera,0,list)?seamPath(from.camera,view.camera,view.target,list):null;
+          if(path){goal0=[...view.camera];}
+          else{elapsed=.6;held=null;cut=true;}
+        }}
       }
-      if(area!==region){region=area;fade=0;held=null;}
+      // Indoor <-> outdoor: the camera eases across the seam in full view; the dark curtain only covers a cut or a seek.
+      if(area!==region){region=area;held=null;if(cut||seek)fade=0;}
       const step=Math.max(0,Math.min(.1,dt||0));
-      elapsed=Math.min(.6,elapsed+step);fade=Math.min(1,fade+step/.4);
-      const t=ease(clamp(elapsed/.6));
+      const span=path?PATH_EASE:.6;
+      elapsed=Math.min(span,elapsed+step*(restage?Math.min(4,Math.max(1,pace)):1));fade=Math.min(1,fade+step/.4);
+      const t=ease(clamp(elapsed/span));
+      if(path&&t<1){
+        // Along the clear path, carried along by the goal's own motion since the ease began.
+        const p=pathPoint(path,t);
+        current={camera:p.map((v,i)=>v+(view.camera[i]-goal0[i])*t),target:view.target.map((v,i)=>v+offset.target[i]*(1-t))};
+        if(solidAt(current.camera,0,hardSolids(view.target,true))){current={camera:[...view.camera],target:[...view.target]};path=null;elapsed=.6;}
+        held=[...current.camera];
+        return {...current,opacity:fade<1?Math.sin(Math.PI*fade):0};
+      }
+      if(path)path=null;
       current=from&&t<1?{
         camera:view.target.map((v,i)=>v+offset.camera[i]+(view.camera[i]-view.target[i]-offset.camera[i])*t),
         target:view.target.map((v,i)=>v+offset.target[i]*(1-t))}:
         {camera:[...view.camera],target:[...view.target]};
       // The goal itself may move during the ease; never show a camera inside a solid.
-      if(from&&t<1&&(solidAt(current.camera,0,solidsAround(view.target))||segmentBlocked(current.camera,view.camera,2,solidsAround(view.target))))
+      if(from&&t<1&&(solidAt(current.camera,0,hardSolids(view.target,restage))||segmentBlocked(current.camera,view.camera,2,hardSolids(view.target,restage))))
         current={camera:[...view.camera],target:[...view.target]};
       // Abrupt goal changes inside the 4F flat, lobby and stairwell glide instead of jumping.
-      if(held&&!seek&&area===region&&smoothZone(view.target,lobby)&&smoothZone(current.target,lobby)){
-        current={camera:glide(held,current.camera,current.target,dt||1/60),target:current.target};
+      if(held&&!seek&&area===region&&!(restage&&from&&t<1)&&smoothZone(view.target,lobby)&&smoothZone(current.target,lobby)){
+        current={camera:glide(held,current.camera,current.target,dt||1/60,restage),target:current.target};
       }
       held=[...current.camera];
       return {...current,opacity:fade<1?Math.sin(Math.PI*fade):0};

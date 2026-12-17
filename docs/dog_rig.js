@@ -479,7 +479,7 @@ export function makeDogRig(THREE, item = {}) {
   const cycleOut={x:0,lift:0};
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
-    const asked=['walk','rest','sit','down','stretch','eat','chase','idle','stand'].includes(pose.state)?pose.state:'stand';
+    const asked=['walk','rest','sit','down','stretch','eat','chase','idle','stand','sniff'].includes(pose.state)?pose.state:'stand';
     // A long wait standing (e.g. at a crossing) ends with the dog sitting down; Sara settles first.
     standTime=asked==='stand'&&!pose.standImmediate?standTime+dt:0;
     const state=asked==='stand'&&standTime>sitAfter?'sit':asked;
@@ -562,7 +562,7 @@ export function makeDogRig(THREE, item = {}) {
     stillTime=calm?stillTime+dt:0;
     const cycle=(stillTime+seed*11)%11, calmW=calm?smoothstep(1,2,stillTime):0;
     const lookAround=calmW*(cycle>1.2&&cycle<5.5?Math.sin((cycle-1.2)/4.3*Math.PI*2)*.5:0);
-    const quickSniff=!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
+    const quickSniff=state==='sniff'?.85+.15*Math.sin(elapsed*8):!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
     const sniffAmt=state==='sit'?0:Math.max(quickSniff,calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0));
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
     const trotBounce=Math.abs(Math.sin(gait*2))*h*(.012+.05*stairsBlend)*moveBlend;

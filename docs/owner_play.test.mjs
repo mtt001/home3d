@@ -36,13 +36,49 @@ test('actual owner rig reaches, keeps both shoes fixed and restores mixer transf
   model.traverse(n=>{if(n.isBone)bones[n.name.toLowerCase()]=n;});
   const {parts}=createAvatarGait({THREE:T,model,bones,root});
   const pose=createPlayPose(T,root,parts),at=b=>b.getWorldPosition(new T.Vector3());
-  const before=[parts.footL,parts.footR,parts.palmR,parts.torso].map(at);
+  const before=[parts.footL,parts.footR,parts.palmR,parts.palmL,parts.torso].map(at);
+  const face=new T.Vector3(0,.2,-.075),faceAt=palm=>palm.localToWorld(face.clone());
+  const down=palm=>new T.Vector3(0,0,-1).transformDirection(palm.matrixWorld).y; // palm-face normal, world y
+  const feetKept=()=>at(parts.footL).distanceTo(before[0])<.001&&at(parts.footR).distanceTo(before[1])<.001;
+  const restored=()=>[parts.footL,parts.footR,parts.palmR,parts.palmL,parts.torso].every((b,i)=>at(b).distanceTo(before[i])<.001);
+  // Stroking: the flat palm (not the wrist) rests on the head top, palm face down, shoes planted.
   const target=new T.Vector3(3,40,-44);
   pose.apply({phase:'pet',age:1,weight:1,bend:1,target});
-  assert.ok(at(pose.palm).distanceTo(target)<1,at(pose.palm).toArray().join(','));
-  assert.ok(at(parts.footL).distanceTo(before[0])<.001&&at(parts.footR).distanceTo(before[1])<.001);
-  pose.restore();
-  [parts.footL,parts.footR,parts.palmR,parts.torso].forEach((b,i)=>assert.ok(at(b).distanceTo(before[i])<.001));
+  assert.ok(faceAt(pose.palm).distanceTo(target)<3,faceAt(pose.palm).toArray().join(','));
+  assert.ok(down(pose.palm)<-.8,'palm faces down onto the dog');
+  assert.ok(feetKept());
+  pose.restore();assert.ok(restored());
+  // A taller dog head needs a shallower crouch than a short one.
+  const hip=()=>at(parts.thighR).y;
+  pose.apply({phase:'pet',age:1,weight:1,bend:1,target:new T.Vector3(3,62,-44)});const tall=hip();pose.restore();
+  pose.apply({phase:'pet',age:1,weight:1,bend:1,target:new T.Vector3(3,34,-44)});const short=hip();pose.restore();
+  assert.ok(tall>short+3,`crouch follows the head height ${tall} ${short}`);
+  // Never into the floor.
+  pose.apply({phase:'pet',age:1,weight:1,bend:1,target:new T.Vector3(3,-20,-40)});
+  const lowest=Math.min(...[0,.1,.2,.3,.4].map(y=>pose.palm.localToWorld(new T.Vector3(0,y,-.075)).y));
+  assert.ok(lowest>0,'palm stays above the floor '+lowest);
+  pose.restore();assert.ok(restored());
+  // Taking the ball: the ball grip point (5.5 under the ball centre) meets the mouth, palm up, fingers closed.
+  const middle=pose.arms.sides.R.middle,rest=middle.quaternion.clone();
+  const socket=new T.Vector3(4,30,-48);
+  pose.apply({phase:'give',age:.7,weight:1,bend:1,target:socket});
+  const ball=pose.palm.localToWorld(new T.Vector3(0,.24,0));ball.y+=5.5;
+  assert.ok(ball.distanceTo(socket)<3,'ball sits in the hand at the mouth '+ball.toArray().join(','));
+  assert.ok(down(pose.palm)>.6,'palm up under the ball');
+  assert.ok(middle.quaternion.angleTo(rest)>.8,'fingers wrap round the ball');
+  pose.restore();assert.ok(restored(),"restored");assert.ok(middle.quaternion.angleTo(rest)<2e-3,"fingers "+middle.quaternion.angleTo(rest));
+  // Wind-up holds the ball; the fingers open as it leaves the hand.
+  pose.apply({phase:'ready',age:.9,weight:1,bend:0});const held=middle.quaternion.angleTo(rest);pose.restore();
+  pose.apply({phase:'throw',age:.2,weight:.6,bend:0});const thrown=middle.quaternion.angleTo(rest);pose.restore();
+  assert.ok(held>.8&&thrown<.05,`grip ${held} -> ${thrown}`);
+  // Leash clip: both hands crouch to the two harness buckles at once.
+  const buckles=[new T.Vector3(-25,28,-50),new T.Vector3(25,30,-46)];
+  pose.apply({bend:1,reaches:[{side:'L',target:buckles[0],weight:1,style:'clip'},{side:'R',target:buckles[1],weight:1,style:'clip'}]});
+  const pinch=new T.Vector3(0,.36,-.03);
+  assert.ok(parts.palmL.localToWorld(pinch.clone()).distanceTo(buckles[0])<3,'left fingertips on 瑪吉 buckle');
+  assert.ok(parts.palmR.localToWorld(pinch.clone()).distanceTo(buckles[1])<3,'right fingertips on 莎拉 buckle');
+  assert.ok(feetKept());
+  pose.restore();assert.ok(restored());
 });
 
 test('successive strokes include both dogs without changing fetch order',async()=>{

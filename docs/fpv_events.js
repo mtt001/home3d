@@ -6,7 +6,7 @@ import { seatPose } from './fpv_seats.js';
 
 export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null, getTVScreen, originX = 0, originY = 0, onPose, onManual, onAvatarToggle, onLeashesToggle, nav }) {
   let active = false, crouched = false, dogView = false, mode = null, seated = null, targetYaw = 0, targetPitch = 0, previousPose = null, previousCrouched = false;
-  let yaw = 0, pitch = 0, orbit = 0, chased = new Set();
+  let yaw = 0, pitch = 0, chased = new Set();
   const root = document.createElement('div');
   root.className = 'fpv-events';
   root.innerHTML = `<style>
@@ -153,7 +153,7 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
   function canWatchTV() { const found = lastPoint && nearest(lastPoint, tvs(), f => f); return !!lastPoint && (mode === 'tv' || !!found && found.distance <= 240); }
   function toggleTV() { if (lastPoint) setMode('tv', lastPoint); }
   dogViewButton.addEventListener('click', () => setDogView(!dogView));
-  function reset() { setLeashesEnabled(false); restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; hint.hidden = true; clearTimeout(hintTimer); posture.hidden=false; crouched = false; setDogView(false); orbit = 0; pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; leashButton.hidden = true; syncDogViewButton(); onAvatarToggle?.(false); }
+  function reset() { setLeashesEnabled(false); restoreMode(); seated = null; seatCandidate = null; seatButton.hidden = true; hint.hidden = true; clearTimeout(hintTimer); posture.hidden=false; crouched = false; setDogView(false); pitch = targetPitch = 0; clearChase(); posture.textContent = '↧ 蹲下　C'; avatarButton.setAttribute('aria-pressed','false'); avatarButton.textContent = '👤　第三人稱　V'; leashButton.hidden = true; syncDogViewButton(); onAvatarToggle?.(false); }
   function setActive(value) {
     active = !!value;
     if (active) { if (!root.isConnected) host.append(root); syncDogViewButton(); }
@@ -206,8 +206,8 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
       // In the living room the greeting and fetch controller handles settling.
       // A rotating chase target would immediately pull them away again.
       if(point.x>=640&&point.x<=920&&point.y>=75&&point.y<=370)continue;
-      nearby.add(dog.id); orbit += Math.max(0,dt) * 1.2;
-      const a = orbit + (dogs.indexOf(dog) * Math.PI * 2 / Math.max(1,dogs.length));
+      nearby.add(dog.id);
+      const a = -Math.PI/2 + (dogs.indexOf(dog) * Math.PI * 2 / Math.max(1,dogs.length));
       brain.setChaseTarget?.(dog.id, { x:point.x + Math.cos(a)*58, y:point.y + Math.sin(a)*58 });
     }
     for (const id of chased) if (id !== guidedDogId && !nearby.has(id)) brain.clearChaseTarget?.(id) ?? brain.setChaseTarget?.(id,null);

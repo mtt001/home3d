@@ -1,4 +1,4 @@
-import {indoorFinish} from './living_finish.js';
+import {indoorFinish} from './living_finish.js?v=wood1';
 export function makeLivingTable(THREE, g, w = 122, d = 84, h = 52) {
   const wood = new THREE.MeshStandardMaterial({ color: 0x98643a, roughness: 0.55 });
   const edge = new THREE.MeshStandardMaterial({ color: 0x754827, roughness: 0.58 });

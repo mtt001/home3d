@@ -106,6 +106,22 @@ export class World {
     }
     return true;
   }
+  // Tiles of the given layers wanted at (x,z) but not built yet (the walk preloads the outdoor layers with this).
+  pending(x,z,ids) {
+    if(!this.active)return 0;
+    let missing=0;
+    for(const id of ids){
+      const layer=this.layers.get(id);
+      if(!layer||(this.reduced&&layer.optionalQuality))continue;
+      const regions=typeof layer.region==='function'?layer.region(this.context):layer.region;
+      const entries=Array.isArray(regions)&&typeof regions[0]==='number'?[{key:'all',bounds:regions}]:regions;
+      for(const tile of entries){
+        const d=distanceToRegion(x,z,tile.bounds);
+        if(d>=(layer.minDist??0)&&d<=(layer.maxDist??Infinity)&&!layer.loaded.has(tile.key))missing++;
+      }
+    }
+    return missing;
+  }
   setReduced(value){
     this.reduced=value;
     if(value)for(const layer of this.layers.values())if(layer.optionalQuality)this.clear(layer);
@@ -297,10 +313,15 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       backlog=!world.update(x,z,{budgetMs:frameBudget});streamX=x;streamZ=z;
     }
   }
+  // The walk's outdoor preload: build missing tiles around (x,z) with its own budget (Infinity = all now).
+  function preloadArea(x,z,budgetMs){
+    if(!enabled||!world)return;
+    backlog=!world.update(x,z,{budgetMs});streamX=x;streamZ=z;
+  }
   async function preloadJourney(options){
     if(!world||!enabled)throw Error('World unavailable');
     const {preloadStreamTiles}=await import('./layers/stream.js');
     return preloadStreamTiles(world.context,world.context.data.stream.tiles.map(t=>t.key),options);
   }
-  return {setEnabled,startDefault,setOverview,setMobilitySignals,preloadJourney,refreshArea,get world(){return world;}};
+  return {setEnabled,startDefault,setOverview,setMobilitySignals,preloadJourney,preloadArea,refreshArea,get world(){return world;}};
 }

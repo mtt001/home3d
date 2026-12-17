@@ -4,7 +4,12 @@ export function indoorFinish(T,kind='wood',base='#98643a'){
   let cache=materialCache.get(T);if(!cache){cache=new Map();materialCache.set(T,cache)}
   const key=`${kind}:${base}`;if(cache.has(key))return cache.get(key);
   let mat;
-  if(kind==='glass'){
+  if(kind==='floor'){
+    // World-aligned 11.4 cm boards. The same repeat and origin across doorways.
+    const {map}=timber(T,base,false,true);
+    map.repeat.set(1/182,1/182);
+    mat=new T.MeshStandardMaterial({map,roughness:.42,bumpMap:map,bumpScale:.045,side:T.DoubleSide});
+  }else if(kind==='glass'){
     mat=new T.MeshStandardMaterial({color:base,roughness:.36,transparent:true,opacity:.56,depthWrite:false});
   }else{
     const {map}=timber(T,base,true);
@@ -163,4 +168,8 @@ export function windowShelf(T){
     block(15,103+h,z,6,1,6,'#473b32');
   }
   batchParts(T,g);return g;
+}
+
+export function woodRoom(name){
+  return ['臥室1','凸窗','和室','餐廳','走道','玄關'].includes(name)||name.startsWith('客廳');
 }

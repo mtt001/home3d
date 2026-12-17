@@ -612,9 +612,10 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   return {
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
+    get avatarRoot(){return avatar.root;},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},
-    get playBlocked(){return active&&(guide.isGuiding||!!autoNavigate||!!route.length||cardboard?.isActive()||events.dogViewEnabled());},
+    get playBlocked(){return active&&(guide.isGuiding||!!autoNavigate||!!route.length||cardboard?.isActive());},
     resumeWorldEntry() { enteringWorld = false; worldEntry.disabled = false; }, get active() { return active; }, setActive, update, refresh:() => nav.refresh(), restoreOcclusion, setDisplayAvatar, setCardboard(module) { cardboard = module; cardboard?.refresh(); }, get displayAvatar() { return displayAvatar; }};
 }

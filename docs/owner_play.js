@@ -1,3 +1,5 @@
+import {createArmReach} from './avatar_rig.js';
+
 // Plan coordinates in cm. Keep the normal-view actor on the same nav mesh as FPV.
 export function advanceOwner(p,path,dt,focus){
   const q=path[0]||focus;
@@ -13,68 +15,188 @@ export function advanceOwner(p,path,dt,focus){
   return step;
 }
 
-// Overlay the dog's current world-space contact on the animated skeleton. Restore
-// the underlying clip before the next mixer step, including when play is cancelled.
+const clamp01=t=>Math.max(0,Math.min(1,t));
+const ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
+
+// Palm-bone points (Palm space: +Y to the fingertips, -Z out of the palm face).
+const PALM_FACE=[0,.2,-.075],FINGER_PINCH=[0,.36,-.03],BALL_GRIP=[0,.24,0];
+// dog_play.js holds the ball 5.5 world units above BALL_GRIP; the catching hand meets it there.
+const BALL_ABOVE=5.5;
+
+/**
+ * Contact poses on the avatar skeleton, overlaid on the animated clip and restored
+ * before the next mixer step (also when play is cancelled).
+ *
+ * play (from dog_play.js): {phase, age, weight, bend, target} - the right hand beckons,
+ *   throws underarm, takes the ball from the dog's mouth (target = fetch socket) or
+ *   strokes the dog's head (target = top of the head). `bend` (0..1) is the crouch
+ *   envelope; how deep the owner actually goes follows the target height.
+ * play.reaches (journey leash clip): [{side:'L'|'R', target, weight, style:'clip'}].
+ * All targets are world points; the hand never goes below 2.5 cm above the owner's floor.
+ */
 export function createPlayPose(T,root,parts){
-  const V=(...args)=>new T.Vector3(...args),saved=new Map();
-  const position=b=>b.getWorldPosition(V());
-  const palm=parts.palmR,arm=parts.armR,fore=parts.foreR;
-  const body=parts.thighR.parent;
-  let restBody;
+  const arms=createArmReach({THREE:T,root,parts});
+  const palm=parts.palmR,body=parts.thighR.parent;
+  const restBody=new T.Vector3();let moved=false,calib=null;
+  const right=new T.Vector3(),up=new T.Vector3(0,1,0),forward=new T.Vector3(),q=new T.Quaternion(),rootQ=new T.Quaternion();
+  const ta=new T.Vector3(),tb=new T.Vector3(),tc=new T.Vector3(),correction=new T.Vector3(),m=new T.Matrix4();
+  const bx=new T.Vector3(),by=new T.Vector3(),bz=new T.Vector3(),tr=new T.Vector3();
+  const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
+  // At most one request per hand; reused every frame.
+  const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0}));
+  let count=0;
+  const at=(b,v)=>b.getWorldPosition(v);
+  // Neck and head for the window lean (optional: older rigs just bend the trunk).
+  let neck=null,head=null;
+  parts.torso?.traverse(n=>{if(!n.isBone)return;if(!neck&&/^neck/i.test(n.name))neck=n;if(!head&&/^head$/i.test(n.name))head=n;});
   function restore(){
-    if(restBody){body.position.copy(restBody);restBody=null;}
-    for(const [b,q] of saved)b.quaternion.copy(q);
-    saved.clear();
+    arms.restore();
+    if(moved){body.position.copy(restBody);body.updateMatrixWorld(true);moved=false;}
   }
-  function rotate(b,q,weight=1){
-    const parent=b.parent.getWorldQuaternion(new T.Quaternion());
-    const local=parent.clone().invert().multiply(q).multiply(parent).multiply(b.quaternion);
-    saved.set(b,b.quaternion.clone());b.quaternion.slerp(local,weight);
-  }
-  function aim(b,end,target,weight){
-    const at=position(b);
-    rotate(b,new T.Quaternion().setFromUnitVectors(position(end).sub(at).normalize(),target.clone().sub(at).normalize()),weight);
-  }
-  function apply(play){
-    if(!play||!arm||!fore||!palm)return;
-    const {phase,age,target}=play;
-    const right=V(1,0,0).applyQuaternion(root.quaternion);
-    const pitch=(bone,a)=>rotate(bone,new T.Quaternion().setFromAxisAngle(right,a));
-    const bend=play.bend;
-    if(bend){
-      // This GLB has independent foot controls. Lower Body by the ankle
-      // displacement from the two bent legs, leaving both shoes planted.
-      restBody=body.position.clone();
-      const correction=V();
+  const pitch=(bone,a)=>{if(bone&&a)arms.turn(bone,q.setFromAxisAngle(right,a));};
+  // Squat with both shoes planted (this GLB has independent foot controls): lower Body
+  // by the ankle displacement the bent legs cause, then lean the trunk forward.
+  function crouch(bend,lean=0){
+    if(bend>0){
+      if(!moved){restBody.copy(body.position);moved=true;}
+      correction.set(0,0,0);
       for(const side of ['L','R']){
-        const shin=parts['shin'+side],foot=position(parts['foot'+side]);
-        const ankle=shin.worldToLocal(foot.clone());
+        const shin=parts['shin'+side];
+        at(parts['foot'+side],ta);
+        tb.copy(ta);shin.worldToLocal(tb);
         pitch(parts['thigh'+side],.88*bend);
-        pitch(parts['shin'+side],-1.79*bend);
-        correction.addScaledVector(foot.sub(shin.localToWorld(ankle)),.5);
+        pitch(shin,-1.79*bend);
+        shin.localToWorld(tb);
+        correction.addScaledVector(ta.sub(tb),.5);
       }
-      body.position.copy(body.parent.worldToLocal(position(body).add(correction)));
-      pitch(parts.abdomen,-.74*bend);
-      pitch(parts.torso,-.18*bend);
+      at(body,ta).add(correction);
+      body.position.copy(body.parent.worldToLocal(ta));
+      body.updateMatrixWorld(true);
     }
-    // Underarm throw, beckon or reach to the actual dog head.
-    const local=V(24,109+12*Math.sin(age*9),-40);
+    pitch(parts.abdomen,-.74*bend-lean);
+    pitch(parts.torso,-.18*bend);
+  }
+  const height=b=>root.worldToLocal(at(b,ta)).y;
+  // Shoulder height standing and fully crouched, and the arm length, all in root units.
+  function calibrate(){
+    if(calib)return calib;
+    const y0=height(parts.armR);
+    const len=(at(parts.armR,ta).distanceTo(at(parts.foreR,tb))+tb.distanceTo(at(palm,tc)))/(root.getWorldScale(bx).x||1);
+    crouch(1);const y1=height(parts.armR);restore();
+    return calib={y0,y1,len};
+  }
+  // World quaternion for a palm whose fingers point along `fingers` and whose face looks along `face`.
+  function handFrame(out,fingers,face){
+    by.copy(fingers).normalize();
+    bz.copy(face).addScaledVector(by,-face.dot(by)).normalize().negate();
+    bx.crossVectors(by,bz);
+    return out.setFromRotationMatrix(m.makeBasis(bx,by,bz));
+  }
+  function request(side,goal,weight){
+    const s=slots[count++];
+    s.side=side;s.goal.copy(goal);s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;
+    return s;
+  }
+  // Fingers towards a target, flattened and tilted down by `tilt` radians.
+  function toward(out,target,tilt){
+    out.copy(target).sub(root.getWorldPosition(tr));out.y=0;
+    if(out.lengthSq()<1e-6)out.copy(forward);
+    out.normalize().multiplyScalar(Math.cos(tilt));out.y=-Math.sin(tilt);
+    return out;
+  }
+  // Lean out over a window sill: the trunk bends at the waist, feet stay planted (the legs
+  // are untouched), the head tips further down to look below the sill.
+  function leanOut(k){
+    const duck=Math.sqrt(k); // the head tips down first, then the trunk follows
+    pitch(parts.abdomen,-.5*k);pitch(parts.torso,-.42*k);
+    pitch(neck,-.16*duck);pitch(head,-.32*duck);
+  }
+  function floor(goal){
+    root.worldToLocal(goal);goal.y=Math.max(goal.y,2.5);root.localToWorld(goal);
+  }
+  function dogPlay(play){
+    const {phase,age,target}=play,bend=play.bend||0;
+    // Underarm throw, beckon, or the dog's head / mouth.
+    const local=tc.set(24,109+12*Math.sin(age*9),-40);
     if(phase==='ready'||phase==='throw'){
       const t=phase==='ready'?Math.max(0,(age-.48)/.47):1;
       local.set(23,84+39*t,22-76*t);
     }
     const goal=root.localToWorld(local);
-    if(target&&bend)goal.lerp(target,bend);
-    const shoulder=position(arm),elbow=position(fore),hand=position(palm);
-    const a=shoulder.distanceTo(elbow),b=elbow.distanceTo(hand);
-    const dir=goal.clone().sub(shoulder),dist=Math.min(a+b-.1,Math.max(Math.abs(a-b)+.1,dir.length()));
-    dir.normalize();
-    const along=(a*a+dist*dist-b*b)/(2*dist);
-    const pole=right.clone().multiplyScalar(.6);pole.y=-1;
-    pole.addScaledVector(dir,-pole.dot(dir)).normalize();
-    const joint=shoulder.addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
-    aim(arm,fore,joint,play.weight);
-    aim(fore,palm,goal,play.weight);
+    if(target&&bend){
+      ta.copy(target);
+      if(phase==='give')ta.y-=BALL_ABOVE;
+      goal.lerp(ta,bend);
+    }
+    floor(goal);
+    const s=request('R',goal,play.weight);
+    if(phase==='pet'&&target){
+      // Flat hand on top of the head: palm face down, fingers along the dog.
+      handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));
+      s.contact=contacts.face;s.oriented=true;s.grip=.25;
+    }else if(phase==='give'&&target){
+      // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
+      handFrame(s.hand,toward(ta,target,.15),up);
+      s.contact=contacts.ball;s.oriented=true;
+      s.grip=.85*ramp((age-.32)/.26)*ramp((1.15-age)/.4);
+    }else if(phase==='ready'||phase==='throw'){
+      // Underarm: palm up and a little forward, fingers wrapped round the ball until release.
+      ta.copy(forward);ta.y=-.15;
+      handFrame(s.hand,ta,tb.copy(up).addScaledVector(forward,.35));
+      s.oriented=true;
+      s.grip=phase==='ready'?.85:.85*ramp(1-age/.12);
+    }
   }
-  return {restore,apply,palm};
+  function apply(play){
+    if(!play||!palm||!parts.armR||!parts.foreR)return;
+    count=0;
+    root.updateMatrixWorld(true);
+    root.getWorldQuaternion(rootQ);
+    right.set(1,0,0).applyQuaternion(rootQ);
+    forward.set(0,0,-1).applyQuaternion(rootQ);
+    if(play.lean>0)leanOut(Math.min(1,play.lean));
+    if(play.phase)dogPlay(play);
+    for(const r of play.reaches||[]){
+      if(count>=slots.length||!r?.target||!(r.weight>0))continue;
+      ta.copy(r.target);floor(ta);
+      const s=request(r.side==='L'?'L':'R',ta,r.weight);
+      if(r.style==='grip'){
+        // Window pull: palm faces the handle, fingers up, closing round it.
+        handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
+        s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
+      }else if(r.style==='rest'){
+        // Palm flat on a ledge (window sill), fingers forward.
+        tb.copy(forward);tb.y=-.12;
+        handFrame(s.hand,tb,tc.set(0,-1,0));
+        s.contact=contacts.face;s.oriented=true;s.grip=.15;
+      }else{
+        // Leash clip: fingertips pinch the harness buckle, palm down, fingers towards the dog.
+        handFrame(s.hand,toward(tb.copy(r.target),r.target,.75),tc.set(0,-1,0));
+        s.contact=contacts.pinch;s.oriented=true;s.grip=.5*r.weight;
+      }
+    }
+    const bend=play.bend||0;
+    if(bend>0&&count){
+      // Crouch only as deep as the lowest target needs.
+      const c=calibrate();
+      let low=Infinity;
+      for(let i=0;i<count;i++)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
+      const depth=Math.max(.2,Math.min(1,(c.y0-(low+.72*c.len))/Math.max(1,c.y0-c.y1)));
+      crouch(bend*depth);
+      solve();
+      // Still short of a low target: lean further over (at most ~25 degrees more).
+      let short=0;for(let i=0;i<count;i++)short=Math.max(short,slots[i].error);
+      if(short>1.5){pitch(parts.abdomen,-Math.min(.45,short/c.len*1.4)*bend);solve();}
+    }else solve();
+    for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
+  }
+  const opts={weight:1,hand:null,contact:null};
+  function solve(){
+    for(let i=0;i<count;i++){
+      const s=slots[i];
+      opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;
+      s.error=arms.reachTo(s.goal,s.side,opts).error;
+    }
+  }
+  return {restore,apply,palm,arms};
 }

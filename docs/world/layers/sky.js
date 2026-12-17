@@ -1,3 +1,4 @@
+import * as nightClock from './night_clock.js';
 import {disposeGeometry} from '../world.js';
 import {DUSK,SKY_TINT,stepDusk,duskTarget,resetDusk,eased,createLampGlow,createStars} from './dusk.js';
 
@@ -177,7 +178,8 @@ export function skyLayer({scene,camera,cx,cy}){
         camera.getWorldPosition(pos);
         const [x,y,z]=transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
         sky.position.set(x,y,z);horizon.position.set(x,0,z);
-        const next=readPeriod();
+        const preset=readPeriod();
+        const next=nightClock.skyPeriod?.(preset)??preset;
         if(next!==period){
           const first=period==='';fromPeriod=first?next:period;period=next;
           from.forEach((c,i)=>c.copy(now[i]));

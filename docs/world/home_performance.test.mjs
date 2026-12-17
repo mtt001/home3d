@@ -213,3 +213,76 @@ test('FPV furniture hits resolve through the batch id',{skip},()=>{
   assert.ok(hit,'raycast reaches the batch');
   assert.equal(hit.object.userData.id,'item-1');
 });
+
+// HOME3D-PERF-20261217: textured and Standard pieces, and the outdoor yard with a tagged gate.
+function texturedSetup(){
+  const scene=new T.Scene(),furniture=new T.Group(),open=new T.Group(),lower=new T.Group();
+  scene.add(furniture,open,lower);
+  const wood=new T.Texture(),tile=new T.Texture();
+  const cabinet=new T.Group();open.add(cabinet);
+  for(let i=0;i<30;i++){                                            // 30 wood boxes, 2 tints
+    const m=new T.Mesh(new T.BoxGeometry(5,5,5),new T.MeshLambertMaterial({map:wood,color:i%2?'#ffffff':'#c08040'}));
+    m.position.set(i*6,0,0);cabinet.add(m);
+  }
+  for(let i=0;i<10;i++){                                            // 10 tiled boxes
+    const m=new T.Mesh(new T.BoxGeometry(5,5,5),new T.MeshLambertMaterial({map:tile}));
+    m.position.set(i*6,0,20);cabinet.add(m);
+  }
+  const ac=new T.Group();open.add(ac);
+  for(let i=0;i<12;i++){                                            // Standard, 2 roughness values
+    const m=new T.Mesh(new T.BoxGeometry(5,5,5),new T.MeshStandardMaterial({color:colors[i%5],roughness:i%2?.7:.3}));
+    m.position.set(i*6,0,40);ac.add(m);
+  }
+  const dog=new T.Group();dog.userData.isDog=true;furniture.add(dog);
+  for(let i=0;i<5;i++){const m=new T.Mesh(new T.BoxGeometry(2,2,2),new T.MeshStandardMaterial({color:'#aa7733'}));m.position.x=i*3;dog.add(m);}
+  const perf=createHomePerformance({THREE:T,scene,homeObjects:[furniture],openRoot:open,lowerFloors:lower,furnitureRoot:furniture});
+  const drawn=()=>{let n=0;scene.traverse(o=>{if(!o.isMesh)return;for(let p=o;p;p=p.parent)if(!p.visible)return;n++;});return n;};
+  const batches=()=>scene.children.find(c=>c.name==='Home render batches').children;
+  return {scene,perf,drawn,batches,dog,wood,tile};
+}
+
+test('textured pieces merge per texture and keep their uvs; Standard pieces merge per roughness',{skip},()=>{
+  const {perf,drawn,batches,dog,wood,tile}=texturedSetup();
+  assert.equal(drawn(),30+10+12+5);
+  perf.setWorld(true);
+  const real=g=>{let n=0;g.traverse(o=>{if(o.isMesh&&o.visible)n++;});return n;};
+  assert.equal(real(dog),5,'dog rig parts never merge');
+  assert.ok(drawn()<=5+4,'budget: wood + tile + 2 Standard + dog, got '+drawn());
+  const maps=batches().map(m=>m.material.map).filter(Boolean);
+  assert.deepEqual(new Set(maps),new Set([wood,tile]),'one batch per texture');
+  for(const m of batches().filter(m=>m.material.map)){
+    const uv=m.geometry.attributes.uv,pos=m.geometry.attributes.position;
+    assert.ok(uv&&uv.count===pos.count,'uv carried for every vertex');
+  }
+  const tints=new Set();const wb=batches().find(m=>m.material.map===wood);
+  for(let i=0;i<wb.geometry.attributes.color.count;i++)tints.add(wb.geometry.attributes.color.getX(i).toFixed(3));
+  assert.equal(tints.size,2,'per-piece tint kept as vertex colour');
+  assert.ok(batches().every(m=>m.material.color.getHex()===0xffffff&&m.material.vertexColors));
+  assert.ok(batches().some(m=>m.material.isMeshStandardMaterial),'Standard stays Standard');
+});
+
+test('outdoor walk merges the nested yard and a tagged gate frame, keeps pivots and door leaves apart',{skip},()=>{
+  const scene=new T.Scene(),furniture=new T.Group(),open=new T.Group(),lower=new T.Group();
+  scene.add(furniture,open,lower);
+  const site=new T.Group();site.name='Site · shared plan coordinates';site.userData.setOfficeGateOpen=()=>{};open.add(site);
+  const office=new T.Group();office.userData.setGateOpen=()=>{};office.userData.gatePivotsTagged=true;site.add(office);
+  const building=new T.Group();office.add(building);
+  for(let i=0;i<40;i++)box(i*3,0,0,colors[i%5],building);           // nested office building
+  const pivot=new T.Group();pivot.userData.gatePivot=true;office.add(pivot);
+  for(let i=0;i<6;i++)box(i*3,0,30,colors[i%5],pivot);               // swinging leaf
+  const door=new T.Group();door.userData.walkDoor=true;site.add(door);
+  for(let i=0;i<4;i++)box(i*3,0,60,colors[i%5],door);
+  const perf=createHomePerformance({THREE:T,scene,homeObjects:[furniture],openRoot:open,lowerFloors:lower,furnitureRoot:furniture});
+  const real=g=>{let n=0;g.traverse(o=>{if(o.isMesh&&o.visible)n++;});return n;};
+  perf.setWorld(true);perf.setJourney('outdoor');
+  assert.equal(real(building),0,'office building merged outdoors');
+  assert.equal(real(pivot),6,'gate leaf stays movable');
+  assert.equal(real(door),4,'door leaf stays movable');
+  perf.setJourney(null);
+  assert.equal(real(pivot),0,'bird view merges everything again');
+  // A seek from the 4F lobby: the walk switches to outdoor while its core cull still hides the yard.
+  perf.setJourney('indoor');site.visible=false;perf.setJourney('outdoor');site.visible=true;
+  assert.equal(real(building),0,'yard merged although it was hidden for the switching frame');
+  assert.equal(real(pivot),6);
+  perf.setJourney(null);
+});

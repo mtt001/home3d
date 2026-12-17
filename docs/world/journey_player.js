@@ -11,8 +11,10 @@ import {createJourneyOcclusion} from './journey_occlusion.js';
 import {captureJourneyFog} from './journey_environment.js';
 import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
 import {createJourneyTransition} from './journey_transition.js';
+import {onGroundFloor,outdoorAmount,createSeamFade,createSeamSmoother,preloadPhase,preloadOutdoor} from './journey_seam.js';
 import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
 import {journeyLiftState} from './journey_lift.js';
+import {createJourneyStreetView} from './journey_streetview.js';
 import {createJourneyMap} from './journey_map.js';
 import {createJourneyShadows} from './journey_shadows.js';
 import {routeCrossings} from './journey_crossings.js';
@@ -38,6 +40,7 @@ import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
+const smoothRamp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,interiorView=()=>null,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
   const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
     isIPad:new URLSearchParams(location.search).get('device')==='ipad13'||
@@ -212,13 +215,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.querySelector('[data-orbit-reset]').onclick=()=>touch.resetOrbit();
   // 操作說明: pauses the walk while open and resumes it on close.
   let helpPaused=false;
+  const streetView=createJourneyStreetView({playing:()=>!!journey?.playing,toggle:togglePlayback});
   const help=createJourneyHelp(document,{onOpen:()=>{helpPaused=!!journey?.playing;if(helpPaused)togglePlayback();},
     onClose:()=>{if(helpPaused&&active&&!journey?.playing)togglePlayback();helpPaused=false;}});
   hud.querySelector('[data-help]').onclick=()=>help.toggle();
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
     touch.disable();
-    active=false;help.close();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
+    active=false;help.close();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     occlusion.reset();setFloor4(false);setCoreCull(false);homePerformance.setJourney('indoor');
     interior?.restore();interior=null;floor4=null;
@@ -339,7 +343,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
     core?.userData.setGateVisible(false);
-    controls.enabled=false;active=true;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;
+    controls.enabled=false;active=true;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
     if(!journeyHelpSeen()){markJourneyHelpSeen();help.open();}
   };
@@ -372,6 +376,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5});let turnTime=null;
+  // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
+  const fovFade=createSeamFade(),lightFade=createSeamFade(),seamSmoother=createSeamSmoother();
   return {update(dt){
     if(!active)return;
     const wasPlaying=journey.playing;
@@ -403,7 +409,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     signals?.update([px,y,pz],s.crossing);
     if(!quality.reduced)shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
       actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
-    lighting?.update([px,y,pz]);
+    lighting?.update([px,y,pz],lightFade.step(outdoorAmount(s.position,s.type),dt,seekView));
     const firstPerson=mode.value==='first';
     const insideCabin=inJourneyCabin(s.position,s.type),cabinView=mode.value==='follow'&&insideCabin;
     if(shaftVisible===cabinView){
@@ -522,7 +528,20 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
       tips.push(worldDogTip(T,rig.root));
     });
-    avatar.update({x:px,z:pz,yaw:(insideCabin?Math.PI:bodyHeading)+Math.PI/2,
+    // 玄關 leash clip / unclip: crouch and put each hand on its dog's harness buckle (瑪吉 left, 莎拉 right).
+    // The avatar is posed at floor 0 and lifted to y afterwards, so the buckles are given relative to y.
+    const clipT=['leash-attach','leash-release'].includes(s.type)?s.t:-1;
+    const clipW=clipT<0?0:s.type==='leash-attach'?smoothRamp(clipT/.18)*smoothRamp((1-clipT)/.12):smoothRamp(clipT/.16)*smoothRamp((.9-clipT)/.14);
+    const play=clipW>0?{bend:clipW,reaches:tips.map((tip,i)=>tip&&{side:i?'R':'L',weight:clipW,style:'clip',
+      target:new T.Vector3(tip.x,tip.y-y,tip.z)}).filter(Boolean)}:undefined;
+    // Face the two dogs while clipping (their buckles are in front of the owner, not behind).
+    let ownerYaw=(insideCabin?Math.PI:bodyHeading)+Math.PI/2;
+    if(play?.reaches.length){
+      const mx=play.reaches.reduce((a,r)=>a+r.target.x,0)/play.reaches.length-px,mz=play.reaches.reduce((a,r)=>a+r.target.z,0)/play.reaches.length-pz;
+      const turn=Math.atan2(mx,-mz)-ownerYaw;
+      ownerYaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*smoothRamp(clipW*1.6);
+    }
+    avatar.update({x:px,z:pz,yaw:ownerYaw,play,
       walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     avatar.root.position.y=y;
@@ -579,7 +598,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     core?.userData.setDusk?.(DUSK.value);
     const fov=cabinView?100:mode.value==='follow'&&s.crossing?.waiting?68:
       mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
-    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+    {const lensFov=fovFade.step(fov,dt,seekView);if(camera.fov!==lensFov){camera.fov=lensFov;camera.updateProjectionMatrix();}}
     const trail=s.type==='stairs'?stairCameraPoint(journey,s):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):lobbyReturnPoint(journey,s);
     let view=journeyCamera(s.position,viewHeading,mode.value,s.type,trail,
@@ -603,7 +622,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const orbited=mode.value!=='first'&&touch.orbited;
     if(orbited)view=pullFromSolids(view,14,90,false);
     if(mode.value==='follow'&&viewMode==='indoor'&&!orbited)view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView,homeward:!!s.homeward});
-    const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView,lobby:lens.aspect>=.7});
+    const ground1F=onGroundFloor(s.position,s.type);
+    const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView,lobby:lens.aspect>=.7,restage:ground1F,pace:Number(speed.value)});
     if(mode.value==='follow'&&viewMode==='indoor'&&!orbited){
       const v=settleView(eased,partyPositions,{...lens,cabin:cabinView,desired:view,type:s.type,homeward:!!s.homeward});eased.camera=v.camera;eased.target=v.target;
       // In the 玄關 the clear-sight camera may move a long way between two frames: glide in story time (any speed), snap on seek.
@@ -611,6 +631,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       eased.camera=glideFoyerCamera(foyerGlide,eased.camera,jdt,{snap,engaged:inFoyer(s.position),owner:s.position,target:eased.target,fov:lens.fov,aspect:lens.aspect});
       foyerSegment=s.segment;foyerTime=s.time;
     }else{foyerGlide.reset();foyerSegment=-1;}
+    eased.camera=seamSmoother.step(eased.camera,s.position,dt,{active:ground1F&&mode.value!=='first',snap:seekView,pace:Number(speed.value)});
     if(orbited){const o=pullFromSolids({target:eased.target,camera:eased.camera},14,90,false);eased.camera=o.camera;}
     lastCamera=eased.camera.slice();
     // The grey lobby-door slab is drawn only while the lens is not right beside it (a leaf a hand's width from the lens fills the screen).
@@ -628,9 +649,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
     const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);
     setCoreCull(inUpperCore(s.position,s.type,eased.camera,mode.value));
-    world.refreshArea(cameraX,cameraZ);
+    // Outbound: the outdoor layers are built before the party steps into the courtyard (never pop in outside).
+    if(!preloadOutdoor(world.world,preloadPhase(journey.segments,s),cameraX,cameraZ,world.preloadArea))world.refreshArea(cameraX,cameraZ);
     controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
     camera.lookAt(controls.target);
+    const east=controls.target.x-camera.position.x,south=controls.target.z-camera.position.z;
+    const overhead=Math.hypot(east,south)<1;
+    streetView.update(viewMode==='outdoor'?sourceWorld:null,wx,wz,
+      overhead?s.direction[0]:east,overhead?s.direction[2]:south);
     if(viewMode==='indoor'&&y>=-1100&&mode.value==='follow'){
       const targets=partyPositions.map(([a,b,c],i)=>new T.Vector3(a-cx,b+(i?30:105),c-cy));
       // The owner's head and hips as well as his chest: a tall piece of furniture (鞋櫃, 收納箱, 鐵力士架) between the lens and any
