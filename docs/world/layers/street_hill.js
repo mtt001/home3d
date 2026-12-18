@@ -1,8 +1,10 @@
 // 326巷 uphill lane details. Geometry and planting are estimated from the
 // owner-authorized street description; positions follow existing world metres.
 import {makeKit,headingYaw} from './detail_kit.js';
+import * as farBand from './street_far_band.js';
 
-export function streetHill({ground,transform:t}){
+export function streetHill(context){
+  const {ground,transform:t}=context;
   const kit=makeKit();
   if(!ground||!t.worldToPlan)return kit;
   const point=(x,z)=>{const [u,v]=t.worldToPlan(x,z);return [u,v,t.gradeCm+100*(ground(x,z)-t.altitude)];};
@@ -91,5 +93,8 @@ export function streetHill({ground,transform:t}){
     row(x,.1,-3.64,.15,22,63,white);row(x-.04,.18,-3.64,.2,34,22,white);
   }
   row(-59,5.8,-3.64,.25,85,12,white);
+  // 80-150 m band: railings, lamps, white-flowering trees, brick hut, median trees, bungalows, bus stop.
+  const far=farBand.streetFarBand?.(context);
+  if(far){kit.items.push(...far.items);kit.blobs.push(...far.blobs);}
   return kit;
 }
