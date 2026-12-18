@@ -13,12 +13,12 @@ export const GUARDHOUSE=Object.freeze({
   // Awning profile: (outward distance from the south wall, height). Nearly flat, rolling down at the nose.
   awning:Object.freeze({x0:-8,x1:318,ribs:6,posts:Object.freeze([22,296]),
     profile:Object.freeze([[0,262],[45,259],[85,254],[108,246],[121,233],[127,219],[128,208]])}),
-  joints:24
+  joints:10
 });
 
 const PALETTE={
-  granite:{color:0xab8367},plinth:{color:0x6f6b65},coping:{color:0xcac4b7},roofTop:{color:0xd2ccc0},
-  frame:{color:0xf6f3e8},door:{color:0x5a5f62},joint:{color:0x886956},
+  granite:{color:0xd6bf9f},plinth:{color:0x6f6b65},coping:{color:0x797c79},roofTop:{color:0x606462},
+  frame:{color:0xf6f3e8},door:{color:0x5a5f62},joint:{color:0xaf997f},
   glass:{color:0x6d8c92,opacity:.45},lamp:{color:0xfff1cf,emissive:0xffcf8a,emissiveIntensity:.35}
 };
 export const GUARDHOUSE_AWNING={sheet:0x4a4e54,rib:0xd4d6d3,underside:0x3d4045};
@@ -51,10 +51,10 @@ export function guardhouseLayout(){
     kit.box('frame',xa-1,xb+1,W.sill-4,W.sill,W.z[0]-4,W.z[1]+4);
     for(let z=W.z[0]+14;z<W.z[1];z+=16)kit.box('frame',xa-2,xb+2,W.sill,W.head,z,z+2);
   }
-  // Granite panel joints on the visible faces.
+  // Beige mosaic joints on the visible faces.
   for(let x=x0+G.joints;x<x1-10;x+=G.joints)kit.box('joint',x,x+1,G.plinth,G.wall,z0-1,z0);
   for(let z=z0+G.joints;z<z1-10;z+=G.joints)for(const [xa,xb] of [[x0-1,x0],[x1,x1+1]])kit.box('joint',xa,xb,G.plinth,G.wall,z,z+1);
-  for(let y=G.plinth+12;y<G.wall;y+=12)for(const [xa,xb,za,zb] of [[x0,x1,z0-1,z0],[x0-1,x0,z0,z1],[x1,x1+1,z0,z1]])kit.box('joint',xa,xb,y,y+1,za,zb);
+  for(let y=G.plinth+G.joints;y<G.wall;y+=G.joints)for(const [xa,xb,za,zb] of [[x0,x1,z0-1,z0],[x0-1,x0,z0,z1],[x1,x1+1,z0,z1]])kit.box('joint',xa,xb,y,y+1,za,zb);
   // Gable visible from the lane. Build fascia and both pitched planes in
   // the same batches as the wall, retaining the old slab and awning datum.
   const [r0,r1]=G.roof,mid=(z0+z1)/2,run=(z1-z0)/2+10,rise=P.high;
@@ -66,6 +66,9 @@ export function guardhouseLayout(){
   for(const side of [-1,1]){
     const slope=Math.atan2(rise,run)*side;
     const z=mid+side*run/2,y=r1+rise/2+4,L=Math.hypot(run,rise);
+    // Lower projecting fascia beneath the second, pitched cap.
+    kit.rbox('coping',(x0+x1)/2,z+side*4,y-17,y-10,L+13,x1-x0+32,Math.PI/2);
+    kit.items.at(-1).slope=slope;
     for(const [finish,x,width] of [['roofTop',(x0+x1)/2,x1-x0+16],['coping',x0-9,5],['coping',x1+9,5]]){
       kit.rbox(finish,x,z,y-4,y+4,L+3,width,Math.PI/2);
       kit.items.at(-1).slope=slope;

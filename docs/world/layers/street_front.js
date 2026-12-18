@@ -76,19 +76,25 @@ export function streetFront({ground,transform:t}){
     box(-6.3+side*.037,26.18,2.52,.05,.03,.18,led);
   }
   post(-14.6,25.45,2.7);
-  for(const [r,z,c] of [[31,25.45,red],[24,25.5,0x294675]]){
-    const [u,v,g]=point(-14.6,z);kit.blob('front',u,g+260,v,r,r,4,c);
+  // Time plate on the existing striped post; paint follows the lane grade.
+  box(-14.6,25.54,1.83,.68,.05,1.04,ink);
+  for(let i=0;i<32;i++){
+    const a=i*Math.PI/16,b=a+Math.PI/16;
+    rail(-9.25+.84*Math.cos(a),22+.84*Math.sin(a),-9.25+.84*Math.cos(b),22+.84*Math.sin(b),.165,.015,.09,white);
   }
-  // Slash across the no-parking disc.
-  box(-14.6,25.55,2.57,.51,.018,.06,red);
-  const slash=kit.items.at(-1);slash.slope=Math.PI/4;
   // Red hydrant at the shop corner. The other hydrant is supplied by OSM.
   box(-6.8,25.3,0,.26,.26,.83,red);box(-6.8,25.3,.51,.53,.21,.2,red);
   const [u,v,g]=point(-6.8,25.3);kit.blob('front',u,g+84,v,17,12,17,red);
   // Back of the approach sign, beside the large tree.
   box(-6.9,-21.1,0,.09,.09,3.3,steel);box(-6.9,-21.1,2.7,1.25,.1,.52,0x307459);
-  for(let i=0;i<7;i++){
-    box(-14.14,-10+i*.19,.08,.16,.115,2.42,0x413932);
+  // Recessed garage backing and wood fins below the cantilever.
+  box(-14.32,-9.4,.06,.14,2.54,2.46,0x241f20);
+  for(let i=0;i<20;i++)box(-14.19,-10.59+i*.125,.09,.14,.075,2.4,i%3?0x503c32:0x674c3e);
+  // West neighbour's dark glazed bays behind the shrub planters.
+  for(const z of [16.7,19.1,21.5]){
+    box(-15.3,z,.17,.14,2.38,2.8,0x30393c);
+    for(const dz of [-1.15,0,1.15])box(-15.2,z+dz,.17,.07,.055,2.8,0x594c44);
+    box(-15.2,z,2.45,.07,2.36,.055,steel);
   }
   box(-14.5,-9.4,2.52,2.1,2.6,.16,ink);
   box(-14.32,-7.5,0,.65,.65,.65,0x959286);
@@ -153,4 +159,29 @@ export function streetFront({ground,transform:t}){
   nose(1744,floor);nose(1796,bTop);nose(1960,yTop);
   kit.box('front',0,2536,t.gradeCm,t.gradeCm+20,1960,1974,0xc23a31);
   return kit;
+}
+
+// One procedural face, shared with the gate layer's existing disposal path.
+export function addParkingPlate({THREE:T,transform:t,ground},group){
+  if(!ground||!t?.worldToPlan||typeof document==='undefined')return;
+  const canvas=document.createElement('canvas');
+  canvas.width=340;canvas.height=520;
+  const g=canvas.getContext('2d');
+  if(!g?.fillText)return;
+  g.fillStyle='#faf9f3';g.fillRect(0,0,340,520);
+  g.textAlign='center';g.textBaseline='middle';
+  g.strokeStyle=g.fillStyle='#bf2624';g.lineWidth=17;
+  g.beginPath();g.arc(170,133,111,0,2*Math.PI);g.stroke();
+  g.font='bold 158px sans-serif';g.fillText('停',170,140);
+  g.fillStyle='#1c2730';g.font='bold 49px sans-serif';
+  g.fillText('07:00-09:00',170,295);g.fillText('17:00-19:00',170,349);
+  g.font='bold 38px sans-serif';
+  // Small print reconstructed from the legible hours and parking notice (推估).
+  g.fillText('黃線禁止停車',170,402);g.fillText('例假日開放停車',170,449);
+  g.font='bold 31px sans-serif';g.fillText('No Parking',170,493);
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  const plate=new T.Mesh(new T.PlaneGeometry(66,102),new T.MeshBasicMaterial({map}));
+  const [x,z]=t.worldToPlan(-14.6,25.54);
+  plate.position.set(x,t.gradeCm+100*(ground(-14.6,25.54)-t.altitude)+235,z+2.8);
+  group.add(plate);
 }

@@ -5,8 +5,21 @@ import * as fence from './world/layers/gate_fence.js';
 // The front facade faces -Z. No ground plane or garden planting is included.
 function buildOriginalOffice(THREE, group) {
   const mat = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
-  const tileDark = mat(0x786653);
-  const granite = mat(0x777875), graniteTop = mat(0x92938f), iron = mat(0xf0eee7);
+  // A single reusable grain tile for the four exposed granite piers.
+  const grain=new Uint8Array(64*64*4);
+  let seed=183;
+  for(let i=0;i<grain.length;i+=4){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const v=seed>>>24;
+    grain.fill(v<25?60:v>224?255:145+(v>>2),i,i+3);
+    grain[i+3]=255;
+  }
+  const aggregate=new THREE.DataTexture(grain,64,64);
+  aggregate.magFilter=THREE.LinearFilter;
+  aggregate.minFilter=THREE.LinearMipmapLinearFilter;
+  aggregate.generateMipmaps=true;
+  aggregate.needsUpdate=true;
+  const granite = mat(0xb1b1aa,{map:aggregate}), graniteTop = mat(0x92938f), iron = mat(0xf0eee7);
   const ironShade = mat(0xc9c8c2), doorMat = mat(0xe8e5dc);
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const addBox = (w, h, d, x, y, z, material, target = group) => {
@@ -31,7 +44,7 @@ function buildOriginalOffice(THREE, group) {
   const pier = (x, h = 205) => {
     addBox(48, h, 54, x, h / 2, -730, granite);
     addBox(58, 11, 64, x, h + 5.5, -730, graniteTop);
-    addBox(38, h - 30, 2, x, h / 2, -758, tileDark);
+    addBox(52, 13, 58, x, 6.5, -730, graniteTop);
   };
   for (const x of [-510, -160, -30, 300]) pier(x, x === -30 ? 260 : 205);
 

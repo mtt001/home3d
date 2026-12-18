@@ -10,7 +10,7 @@ export const FACT={
   laneX:-10.55,
   corner:{cx:-16.55,cz:-21.1,kerbR:3,wallR:2.55,wallW:.5,wallH:.84,panels:7},
   speed:{x:-10.55,z:-15.5,h:1.6,w:.62,gap:.34,stroke:.13,y:.172},
-  rock:{x:-15.45,z:-22.35},
+  rock:{x:-15.35,z:-23.77},
   trees:[[-15.75,-22.0],[-14.55,-23.05]],
   bollards:[[-7.3,-22.2],[-7.25,-9.2]],
   mossZ:[-22.4,-0.8],mossStep:1.55
@@ -128,8 +128,13 @@ export function streetFact({ground,transform:t}={}){
     const mx=(w.a[0]+w.b[0])/2-C.cx,mz=(w.a[1]+w.b[1])/2-C.cz,l=Math.hypot(mx,mz)||1,r=C.wallR+C.wallW/2+.12;
     blob(C.cx+mx/l*r,C.cz+mz/l*r,C.wallH-.04,.3,.2,.3,w.i%2?0x56923f:0x3f7d3b);
   }
-  blob(plan.rock.x,plan.rock.z,.3,.58,.34,.46,0x5b5953);
-  blob(plan.rock.x+.45,plan.rock.z+.1,.16,.3,.18,.26,0x4a4945);
+  // Stack outside the curved wall, away from the trunks inside the bed.
+  const rx=plan.rock.x,rz=plan.rock.z;
+  for(const [dx,dz,y,w,h,d,color] of [
+    [0,0,.29,.55,.27,.45,0x494944],[-.46,-.07,.27,.34,.24,.34,0x55544b],
+    [.11,.03,.62,.36,.37,.33,0x383b36],[-.22,-.08,.55,.27,.24,.25,0x636154],
+    [.06,0,.91,.28,.13,.25,0x505645],[.22,-.1,.96,.12,.07,.13,0x657044]
+  ])blob(rx+dx,rz+dz,y,w,h,d,color);
   for(const [x,z] of plan.trees){
     box(x,z,0,.14,.14,3.1,0x594c3d);
     blob(x,z,3.5,.95,.8,.9,0x486f3b);

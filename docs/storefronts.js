@@ -24,7 +24,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   const deepBrown = mat('#382f2d'), metal = mat('#adb4b5'), darkMetal = mat('#55585a');
   const glass = mat('#263b3d', { opacity: 0.24 }), glassDark = mat('#27302f'), shutter = mat('#626166');
   const whiteTile = mat('#eeeae2'), planterRed = mat('#a83f32');
-  const green = mat('#405d3f'), leafDark = mat('#1e5035'), leafMid = mat('#4d793c'), leafLight = mat('#94a849');
+  const leafDark = mat('#1e5035'), leafMid = mat('#4d793c'), leafLight = mat('#94a849');
   const blue = mat('#17649a'), clinicBlue = lightbox('#1e78ad'), funDark = mat('#49382f');
   const cream = mat('#eee8da'), warmInterior = mat('#9d8064'), chairMat = mat('#e5e2d9');
   const box = (w,h,d,m,x,y,z,rotation=0) => {
@@ -231,13 +231,21 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     }
   }
   // One closed bay under the last roll housing. Retain the glazing behind.
-  box(523,239,5,shutter,2253,-896,1760);
-  for(let y=-1010;y<-777;y+=9)box(523,1.5,2,darkMetal,2253,y,1763);
+  box(260,239,5,shutter,2122,-896,1760);
+  for(let y=-1010;y<-777;y+=9)box(260,1.5,2,darkMetal,2122,y,1763);
   // Shop sign band: one continuous, aligned fascia per bay (same height, same frame).
   fascia(14,654,'south',1774,'#c93632');
   fascia(682,1285,'south',1774,'#17669b');
   fascia(1305,1957,'south',1774,'#eee8dc');
-  fascia(1985,2522,'south',1774,'#405d3f');
+  // Estimated split of the east bay. Share one lettering plane across both lightboxes.
+  fascia(1985,2250,'south',1774,'#f6f4ef');
+  fascia(2257,2522,'south',1774,'#167f83');
+  sign(530,68,3,['오늘뭐먹지','MAURA'],g=>{
+    g.fillStyle='#2d2830';g.font='bold 34px sans-serif';
+    ink(g,'오늘뭐먹지',129,35,228,'#302832');
+    g.fillStyle=WHITE;g.font='32px serif';
+    ink(g,'MAURA',401,35,230,undefined,.16);
+  },[2253.5,-668,1788.5,0]);
   // South fascia lettering.
   sign(640,68,2,['中信房屋','CHINATRUST REAL ESTATE'],g=>{
     g.fillStyle=WHITE; g.font='bold 40px '+FONT; ink(g,'中信房屋',320,27,600,undefined,.18);

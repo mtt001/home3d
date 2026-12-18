@@ -91,6 +91,7 @@ export function gateLayer() {
       }
       // Split luminous lenses only when batching, retaining the shared frontage plan.
       for(const item of layout.items)if(item.lampHeight)item.finish='frontLamp';
+      frontage.addParkingPlate?.(context,group);
       const made = buildMeshes(T, group, layout, palette);
       // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
       for (const m of made) if (m.name === 'detail lamp'||m.name === 'detail frontLamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);

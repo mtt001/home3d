@@ -97,7 +97,7 @@ t3('restored shop-sign lettering exists and canvases stay few (HOME3D-SHOP-SIGNS
   try{
     const root=buildStorefronts(T,new T.Group(),0,0);
     const texts=root.userData.signTexts;
-    for(const w of ['中信房屋','內湖麗湖加盟店','2633-5858','京舞門','舞蹈工作室','麗康診所','LE KANG CLINIC','CHINATRUST REAL ESTATE','麗康','Fun'])
+    for(const w of ['中信房屋','內湖麗湖加盟店','2633-5858','京舞門','舞蹈工作室','麗康診所','LE KANG CLINIC','CHINATRUST REAL ESTATE','麗康','Fun','오늘뭐먹지','MAURA'])
       assert.ok(texts.includes(w),'missing sign text '+w);
     assert.equal(made,root.userData.signCanvases);
     assert.ok(made>=6&&made<=8,'one shared canvas per sign, got '+made);
@@ -114,5 +114,20 @@ t3('the green 358巷 street-name sign is restored (HOME3D-SHOP-SIGNS)',()=>impor
 t3('fascia colours match the owner-photo model (brand red, teal, clinic blue)',()=>import('../storefronts.js').then(({buildStorefronts})=>withDocument(()=>{
   const colours=new Set(),root=buildStorefronts(T,new T.Group(),0,0);
   root.traverse(o=>{if(o.isInstancedMesh)colours.add(o.material.color.getHexString());});
-  for(const c of ['cf352f','167f83','c93632','17669b','405d3f'])assert.ok(colours.has(c),'fascia colour '+c);
+  for(const c of ['cf352f','167f83','c93632','17669b','f6f4ef'])assert.ok(colours.has(c),'fascia colour '+c);
 })));
+
+t3('the lane parking plate shows both operating periods in one draw',async()=>{
+  const front=await import('./layers/street_front.js');
+  const said=[],had='document' in globalThis,prev=globalThis.document;
+  const ctx=new Proxy({},{get:(_,k)=>k==='fillText'?t=>said.push(t):()=>{},set:()=>true});
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  try{
+    const root=new T.Group();
+    const transform={worldToPlan:(x,z)=>[100*x,100*z],gradeCm:0,altitude:0};
+    front.addParkingPlate?.({THREE:T,transform,ground:()=>0},root);
+    assert.deepEqual(said.slice(0,3),['停','07:00-09:00','17:00-19:00']);
+    assert.equal(root.children.length,1);
+    assert.ok(root.children[0].material.map.isCanvasTexture);
+  }finally{if(had)globalThis.document=prev;else delete globalThis.document;}
+});

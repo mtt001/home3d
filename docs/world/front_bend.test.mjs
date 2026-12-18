@@ -18,7 +18,10 @@ test('gate marking spans driveway but stays within the 6 m lane',()=>{
 test('kerb returns stay out of driveway, planting is outside the road',()=>{
   const transform={worldToPlan:(x,z)=>[100*x,100*z],gradeCm:0,altitude:0};
   const {items,blobs}=frontBend({transform,ground:()=>0});
-  assert.equal(items.filter(i=>i.slope>0).length,10);
+  const sloped=items.filter(i=>i.slope>0);
+  assert.equal(sloped.filter(i=>i.s[0]>200).length,10);
+  assert.equal(sloped.filter(i=>i.s[0]===65).length,30);
+  assert.equal(sloped.length,40);
   for(const it of [...items,...blobs]){
     assert.ok(it.s.every(v=>v>0)&&it.c.every(Number.isFinite));
     if(it.c[0]>-800&&it.c[0]<-550&&it.c[2]>-670&&it.c[2]<-260)assert.ok(it.slope);

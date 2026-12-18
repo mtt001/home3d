@@ -52,11 +52,19 @@ export function frontBend({ground,transform:t}){
   // Sloped apron at the driveway: rotate each tread about its local Z.
   for(let i=0;i<10;i++){
     const z=-6.7+i*.42;
-    strip(-7.55,z,-5.55,z,.42,8,14,0xbcb5a9);
+    strip(-7.55,z,-5.55,z,.42,8,13,0x807b73);
     kit.items.at(-1).slope=.05;
+    // Set the slab tops in the same sloping plane, leaving recessed grout.
+    const [u,v,h]=point(-6.55,z);
+    for(let k=-1;k<=1;k++){
+      const y=h+21+k*66*Math.tan(.05);
+      kit.rbox('front',u+k*66,v,y-1,y+1,65,40,0,k===0?0xc3bdb2:0xbcb5a9);
+      kit.items.at(-1).slope=.05;
+    }
   }
   for(let i=0;i<32;i++){
     const z=-20+i*.6,x=-14.94+.1*Math.cos(i);
+    if(z>-11&&z<-7.8)continue; // Keep the recessed garage entrance open.
     strip(-14.15,z,-14.15,z+.6,.3,0,57,0x87827c);
     crown(x,z,.88,.8,.64+.09*Math.sin(i),i%3?0x486832:0x59783c);
     if(i%3===0)for(let j=0;j<4;j++)
