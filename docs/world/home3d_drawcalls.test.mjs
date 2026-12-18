@@ -117,3 +117,21 @@ test('foliage instances preserve scale, excluding edited geometry and transparen
   instances.end();
   assert.deepEqual(leaves.map(o=>o.layers.mask),[1,1,1,1]);
 });
+
+test('large batches cull offscreen boxes but preserve edge intersections and shadow casters',{skip},()=>{
+  const {scene,camera,instances,batch}=setup();
+  const facade=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),32);
+  for(let i=0;i<32;i++)facade.setMatrixAt(i,new T.Matrix4().makeTranslation(200+i,0,0));
+  facade.setMatrixAt(0,new T.Matrix4().makeScale(16,1,1).setPosition(75,0,0));
+  facade.castShadow=true;
+  scene.add(facade);
+  box(scene).castShadow=true;
+  scene.updateMatrixWorld();
+  for(const [shadow,count] of [[false,2],[true,33],[false,2]]){
+    instances.begin(camera,shadow);
+    assert.equal(batch().count,count);
+    instances.end();
+    assert.equal(facade.count,32);
+  }
+  instances.dispose();
+});

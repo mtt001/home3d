@@ -2174,7 +2174,7 @@ canvas.addEventListener('pointerup', e => {
 const OPEN = M.openings || [];
 const openRoot = new THREE.Group(); scene.add(openRoot);
 const lowerFloors = buildLowerFloors(THREE, scene, cx, cy);
-let homeNear = true, explicitGlass = false;
+let homeNear = true, explicitGlass = false, streetShell = false;
 const headers = [];   // {mesh, y0}: wall pieces above doors/windows, follow the wall-height slider
 const glasses = [];   // {mesh, sill, top}
 const highFixtures = []; // above-window fixtures move with the resized living-room window
@@ -2837,12 +2837,15 @@ const homeWorld = await worldModule?.installWorld?.({THREE,scene,camera,controls
   },isTowerMode:()=>towerMode,isDoorGlass:()=>{try{return doorGlassOn();}catch{return false;}}}) ?? {};
 // The guided walk depends on world coordinates. The standalone hike map does not.
 const journeyPlayer = worldModule && journeyModule?.installJourney?.({THREE,scene,camera,controls,renderer,sun,daylight,setShadowsEnabled,homePerformance,world:homeWorld,model:M,cx,cy,labels,interiorView:()=> {
+  // Suspend the opening cutaway before the walk captures wall visibility.
+  const resumeOverview=overviewSection;
+  setOverviewSection(false);
   const neighbor=neighborUnits.root,visible=neighbor.visible,facade=lowerFloors.children.filter(o=>o.isInstancedMesh);
   const exterior=exteriorWallsTransparent;
   setExteriorWallsTransparent(false);neighbor.visible=false;
   const visibility=facade.map(o=>o.visible);
   return {setFloor4(on){facade.forEach((o,i)=>{o.visible=on?false:visibility[i];});},
-    restore(){neighbor.visible=visible;facade.forEach((o,i)=>{o.visible=visibility[i];});setExteriorWallsTransparent(exterior);}};
+    restore(){neighbor.visible=visible;facade.forEach((o,i)=>{o.visible=visibility[i];});setExteriorWallsTransparent(exterior);setOverviewSection(resumeOverview);}};
 },getHomeDogs:()=>[...groups.values()].filter(g=>g.userData.isDog),officeGate:amount=>xrYard?.userData.setOfficeGateOpen?.(amount),entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
 if(new URLSearchParams(location.search).get('journey')==='1')document.getElementById('hikeToggle').click();
 // ---------- end E1 outdoor world hook ----------
@@ -2933,9 +2936,23 @@ function loop(now=0, frame=null) {
   }
   syncEntryGlass();
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
+  // Programmatic camera moves do not fire OrbitControls.start. Keep the
+  // opening 4F orbit a cutaway even after a small drag or pinch.
+  const eyeX=camera.position.x+cx, eyeZ=camera.position.z+cy;
+  const overviewRadius=2400*Math.max(1,1.25/Math.max(.35,camera.aspect));
+  const closeOrbit=camera.position.y>=300 && Math.hypot(eyeX-650,eyeZ-350)<overviewRadius;
+  if(overviewSection && homeWorld.world?.active && !fpv.active && !xrPresenting && !closeOrbit)
+    setOverviewSection(false);
   lowerFloors.userData.setView?.({xr:xrPresenting, near:homeNear, tower:towerMode, overview:overviewSection,
+    world:homeWorld.world?.active && !closeOrbit, street:document.body.classList.contains('street-mode'), coreFocus:coreFocused, journeyInterior:homeWorld.world?.context.journeyInterior,
     outside:homePerformance.outside, interior:fpv.active || xrPresenting || !!homeWorld.world?.context.journeyActive,
-    explicitGlass, x:camera.position.x+cx, y:camera.position.y, z:camera.position.z+cy, targetY:controls.target.y});
+    explicitGlass, x:eyeX, y:camera.position.y, z:eyeZ, targetY:controls.target.y});
+  const street = lowerFloors.userData.solidExterior && !towerMode && !homeWorld.world?.context.journeyActive;
+  if(street !== streetShell){
+    streetShell = street;
+    if(!towerMode)homePerformance.setTower?.(street);
+    exteriorToggleButton.setAttribute('aria-pressed',String(!street && exteriorWallsTransparent));
+  }
   // A neighbour label has no depth test: suppress it near the 4C interior,
   // while retaining the overview and close views inside 4A and 4B.
   if(labels.length){
@@ -2949,6 +2966,22 @@ function loop(now=0, frame=null) {
       label.material.opacity=opacity*t*t*(3-2*t);
     }
   }
+  // Scope the cut to this render. UI changes and journey snapshots must
+  // always see the user's original room, label and furniture visibility.
+  if(streetShell){
+    for(const objects of [interiorObjects,openRootInteriorObjects]){
+      for(const o of objects)if(o.visible){streetHidden.push(o);o.visible=false;}
+    }
+  }
+  try { renderFrame(xrPresenting); }
+  finally {
+    for(const o of streetHidden)o.visible=true;
+    streetHidden.length=0;
+  }
+  performancePanel.recordRender(performance.now());
+}
+const streetHidden=[];
+function renderFrame(xrPresenting){
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
   } else {
@@ -2962,7 +2995,6 @@ function loop(now=0, frame=null) {
       finally{scene.onBeforeRender=before;frameBoxes.end?.();}
     }else renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
   }
-  performancePanel.recordRender(performance.now());
 }
 renderer.setAnimationLoop(loop);
 homeWorld.startDefault?.();
@@ -3033,7 +3065,7 @@ function syncWalkWalls(){
 }
 setExteriorWallsTransparent(true);
 exteriorToggleButton.onclick = () => {
-  explicitGlass = !exteriorWallsTransparent;
+  explicitGlass = streetShell || !exteriorWallsTransparent;
   lowerFloors.userData.setExterior(false);
   setExteriorWallsTransparent(explicitGlass);
 };

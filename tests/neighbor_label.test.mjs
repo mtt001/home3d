@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 const html=await readFile(new URL('../docs/index.html',import.meta.url),'utf8');
-const block=html.slice(html.indexOf('  if(labels.length){'),html.indexOf('  if (!xrSession.isPresenting() && fpvCardboard.render()'));
+const block=html.slice(html.indexOf('  if(labels.length){'),html.indexOf('  // Scope the cut'));
 const render=new Function('camera','cx','cy','labels','THREE',block);
 function opacity(x,y,z,neighborLabel,visible=true){
   const label={visible,userData:{neighborLabel,overviewOpacity:.6},material:{opacity:1}};

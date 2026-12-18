@@ -50,6 +50,11 @@ export function facadeLayout(model) {
         part('frame',u-2,u+2,2,8,bot+4,top-4,o.estimated);
       }
       part('frame',l+4,r-4,2,8,top-(top-bot)/3-2,top-(top-bot)/3+2,o.estimated);
+      // Slim iron guards on alternate non-balcony bays above the 4C ceiling.
+      if(y>=UPPER_Y && o.awning && !o.balcony && (Math.round(y/300)+Math.round(l/100))%2===0){
+        for(let u=l+14;u<r-6;u+=19)part('rail',u,u+2,12,15,bot,top);
+        for(const v of [bot+24,top-24])part('rail',l,r,12,15,v,v+3);
+      }
       part('band',l-5,r+5,-2,17,bot-5,bot,o.estimated);
       if(o.awning) {
         part('band',l-10,r+10,6,65,top+7,top+13);
@@ -212,9 +217,17 @@ export function buildFacade(T,model) {
   group.userData.upper=upper;
   group.userData.setSectionMode=on=>{upper.visible=!on;};
   const towerWindows=new T.Group();group.add(towerWindows);
-  group.userData.setTowerMode=on=>{towerWindows.visible=on;};
+  const panes=[];
+  group.userData.setTowerMode=on=>{
+    towerWindows.visible=on;
+    for(const m of panes){
+      if(m.transparent===!on)continue;
+      m.transparent=!on;m.depthWrite=on;m.opacity=on?1:m.userData.tint;
+      m.needsUpdate=true;
+    }
+  };
   group.userData.setTowerMode(false);
-  const colors={tile:0xc1a7af,band:0x857d89,frame:0x746d78,rail:0x55545a,
+  const colors={tile:0xc1a7af,band:0x75443d,frame:0x746d78,rail:0x55545a,
     glass:0x81999e,stone:0xa69a90};
   for(const mode of ['all','tower'])for(const [finish,color] of Object.entries(colors)){
     for(const high of [false,true]){
@@ -240,7 +253,15 @@ export function buildFacade(T,model) {
     }
     const mesh=new T.InstancedMesh(cube,material,parts.length);
     // Evening: warm interior light shows through the glazing (material only).
-    if(finish==='glass'){material.emissive.setHex(0xffb766);duskDrive(mesh,e=>{material.emissiveIntensity=2.2*e;material.opacity=.32+.22*e;});}
+    if(finish==='glass'){
+      panes.push(material);material.userData.tint=.32;
+      material.emissive.setHex(0xffb766);
+      duskDrive(mesh,e=>{
+        material.emissiveIntensity=2.2*e;
+        material.userData.tint=.32+.22*e;
+        material.opacity=material.transparent?material.userData.tint:1;
+      });
+    }
     parts.forEach(({lo,hi},i)=>{
       dummy.position.set(...lo.map((v,k)=>(v+hi[k])/2));
       dummy.scale.set(...lo.map((v,k)=>hi[k]-v));dummy.updateMatrix();

@@ -48,13 +48,13 @@ for (const failures of [0,1,2,3]) {
 // with an injected network failure and a minimal 4F scene.
 for (const fail of ['journey_player.js','world.js','frame_instances.js','home_performance.js','all']) {
   test('4F still renders when offline: '+fail,async()=>{
-    const scene={children:[]}, camera={}, draws=[], notices=[];
+    const scene={children:[]}, camera={position:{x:0,y:800,z:1500},aspect:4/3}, draws=[], notices=[];
     const context={
       scene,camera,document:{baseURI,addEventListener(){}},console:{warn(){}},
       renderer:{render:(...args)=>draws.push(args)},toast:msg=>notices.push(msg),
       setTimeout:fn=>fn(),xrSession:{isPresenting:()=>false},fpvCardboard:{render:()=>false},
       xrPresenting:false,dt:.016,controls:{enabled:false},fpv:{active:false},
-      lowerFloors:{userData:{}},syncEntryGlass(){},
+      lowerFloors:{userData:{solidExterior:false}},overviewSection:true,streetShell:false,syncEntryGlass(){},
       THREE:{},M:{},cx:0,cy:0,openRoot:{userData:{}},furnRoot:{},
       sun:{},daylight:{},setShadowsEnabled(){},labels:[],
       async fetchModule(url){
@@ -66,6 +66,7 @@ for (const fail of ['journey_player.js','world.js','frame_instances.js','home_pe
       declaration.replace('import(url)','fetchModule(url)'),
       section('const [overviewModule,','let overviewSection'),
       section('const frameBoxes=',"if(new URLSearchParams(location.search).get('journey')"),
+      section('const streetHidden=[];', 'renderer.setAnimationLoop(loop);'),
       section('  journeyPlayer?.update','  performancePanel.recordRender')
     ].join('\n');
     const run=Function(...Object.keys(context),'return (async()=>{'+code+'})()');

@@ -21,6 +21,18 @@ export function createFrameInstances(T,scene){
     }
     return !frustum.intersectsBox(bounds.copy(shape.boundingBox).applyMatrix4(o.matrixWorld));
   }
+  // A single batch may span nine storeys. Test individual boxes while
+  // packing it; the three transformed half-axes bound even sheared boxes.
+  const sphere=new T.Sphere();
+  function boxInView(m){
+    const e=m.elements;
+    sphere.center.setFromMatrixPosition(m);
+    const x=Math.abs(e[0])+Math.abs(e[4])+Math.abs(e[8]);
+    const y=Math.abs(e[1])+Math.abs(e[5])+Math.abs(e[9]);
+    const z=Math.abs(e[2])+Math.abs(e[6])+Math.abs(e[10]);
+    sphere.radius=.5*Math.sqrt(x*x+y*y+z*z);
+    return frustum.intersectsSphere(sphere);
+  }
   const solid=new T.DodecahedronGeometry(1,1);
   function size(g){
     if(g.type==='DodecahedronGeometry'&&g.parameters.detail===1&&!g.index){
@@ -111,17 +123,21 @@ export function createFrameInstances(T,scene){
         let i=0;
         for(const o of b.items){
           const scale=size(o.geometry);
+          const cull=mesh.geometry===cube && o.isInstancedMesh && o.count>=32 && !(shadows&&o.castShadow);
           for(let j=0;j<(o.isInstancedMesh?o.count:1);j++){
             matrix.copy(o.matrixWorld);
             if(o.isInstancedMesh){o.getMatrixAt(j,part);matrix.multiply(part);}
+            matrix.scale(scale);
+            if(cull&&!boxInView(matrix))continue;
             tint.copy(o.material.color);
             if(o.instanceColor){o.getColorAt(j,partColor);tint.multiply(partColor);}
-            mesh.setMatrixAt(i,matrix.scale(scale));mesh.setColorAt(i++,tint);
+            mesh.setMatrixAt(i,matrix);mesh.setColorAt(i++,tint);
           }
           mask(o);
         }
-        mesh.count=i;mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
-        mesh.visible=true;scene.add(mesh);
+        mesh.count=i;
+        if(i){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}
+        mesh.visible=i>0;if(i)scene.add(mesh);
       }
       b.items.length=0;b.count=0;
     }

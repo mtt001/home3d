@@ -14,7 +14,7 @@ test('automatic lower facade respects the section, interior and explicit glass',
     assert.equal(lowerFloorView(pose).exterior, true);
     assert.equal(lowerFloorView({...pose, tower:true}).visible, true);
     for (const flags of [{overview:true}, {interior:true}, {tower:true, explicitGlass:true}]) {
-      assert.deepEqual(lowerFloorView({...pose, ...flags}), {visible:true, exterior:false});
+      assert.deepEqual(lowerFloorView({...pose, ...flags}), {visible:true, exterior:false, solid:false});
     }
   }
   assert.equal(lowerFloorView({...south, y:5000}).exterior, false);
@@ -41,9 +41,13 @@ test('near → far → near always has one opaque tiled base, including tower an
       tower = mode === 'tower';
       context.journeyActive = mode === 'outdoor';
       for (const near of [true,false,true]) {
-        base.userData.setView({...south, tower, near, outside:context.journeyActive});
+        base.userData.setView({...south, world:true, tower, near, outside:context.journeyActive});
         shell.userData.setDetail();
         scene.onBeforeRender();
+        if(!tower){
+          assert.ok(shell.children[0].visible);
+          assert.ok(shell.getObjectByName('Home exterior · above 4F').visible);
+        }
         const visible = [];
         scene.traverseVisible(o => { if (o.name === base.name) visible.push(o); });
         assert.equal(visible.length, 1);
@@ -54,6 +58,22 @@ test('near → far → near always has one opaque tiled base, including tower an
         }
       }
     }
+    // Cross the doorway in both directions without a streaming tick.
+    const upper=shell.getObjectByName('Home exterior · above 4F');
+    for(const outside of [false,true,true,false]){
+      base.userData.setView({...south,world:true,interior:true,outside});
+      scene.onBeforeRender();
+      assert.equal(upper.visible,true);
+      const bases=[];
+      scene.traverseVisible(o=>{if(o.name===base.name)bases.push(o);});
+      assert.equal(bases.length,1);
+      upper.traverseVisible(o=>{if(o.isMesh)assert.equal(o.material.transparent,false);});
+    }
+    context.journeyActive=false;
+    base.userData.setView({...south,world:true,explicitGlass:true});
+    scene.onBeforeRender();
+    assert.equal(upper.visible,false);
+    assert.equal(shell.children[0].visible,false);
     base.userData.setCoreFocus(true);
     assert.equal(pink.material.opacity, .035);
     base.userData.setCoreFocus(false);

@@ -281,7 +281,8 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
     applyMaterialState();
   };
   root.userData.setView = view => {
-    const {visible, exterior} = lowerFloorView(view);
+    const {visible, exterior, solid} = lowerFloorView({...view, wasSolid:root.userData.solidExterior});
+    root.userData.solidExterior = solid;
     root.userData.useWorldBase = !view.xr && !visible;
     if (!view.xr) root.visible = visible;
     root.userData.setExterior(exterior);
@@ -292,11 +293,17 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
 
 // Keep the scene copy for views that own their material or section state.
 // The streamed shell supplies the base when the outdoor walk hides the home.
-export function lowerFloorView({near, tower, overview, outside, interior, explicitGlass, x, y, z, targetY}) {
-  const oblique = Math.hypot(x - 1021, z - 755) > Math.abs(y - targetY);
+export function lowerFloorView({near, tower, overview, outside, interior, explicitGlass, x, y, z, targetY,
+  world, street, journeyOutdoor, journeyInterior, coreFocus, xr, wasSolid}) {
+  // A low orbit may be looking up from the street. A high orbit centred on
+  // the apartment must keep its cutaway. Hysteresis prevents threshold chatter.
+  const oblique = Math.hypot(x - 1021, z - 755) > Math.abs(y - targetY) * (wasSolid ? .92 : 1);
   const beyond = x < 0 || x > 2536 || z < -340 || z > 1714;
-  const exterior = !explicitGlass && (tower || (!overview && !interior && beyond && (oblique || !near)));
-  return {visible: !outside && !!(near || tower || overview || explicitGlass || interior), exterior};
+  const walk = !!(outside || journeyOutdoor);
+  const solid = !!(!xr && !overview && !coreFocus && !journeyInterior && (walk ||
+    (!interior && !explicitGlass && (tower || street || (world && beyond && (y < 0 || oblique))))));
+  const exterior = solid || (!explicitGlass && (tower || (!overview && !interior && beyond && (oblique || !near))));
+  return {visible: !outside && !!(near || tower || overview || explicitGlass || interior || solid), exterior, solid};
 }
 
 export function createTowerTile(THREE) {

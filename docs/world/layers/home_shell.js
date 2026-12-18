@@ -9,7 +9,7 @@ export function homeShellLayer({isTowerMode=()=>false}={}){
     region:({transform:t})=>{
       const a=t.planToWorld(-100,-1350),b=t.planToWorld(2550,1750);
       return [{key:'home',bounds:[a[0],a[1],b[0],b[1]]}];
-    },minDist:0,maxDist:650,
+    },minDist:0,maxDist:Infinity,
     build(context){
       const {THREE:T,transform:t}=context;
       const group=new T.Group(),[x,z]=t.planToWorld(0,0);
@@ -78,13 +78,12 @@ export function homeShellLayer({isTowerMode=()=>false}={}){
         }
         // The apartment and core supply the interior geometry during a
         // fourth-floor walk. Exterior skins otherwise cross the camera.
-        // Above the 4F ceiling the shell shows only in 大樓 mode or on the
-        // outdoor journey. In the 4F section view it must not cover 4C.
-        const upperShown=isTowerMode()||!!context.journeyActive;
+        // The camera policy is computed once, by the scene base, before rendering.
+        const upperShown=isTowerMode()||!!context.journeyActive||!!base?.userData.solidExterior;
         tower.visible=upperShown&&!isTowerMode()&&!context.journeyInterior&&!context.homeOverview;
         facade.visible=visible&&!context.journeyInterior&&!context.homeOverview&&(!isTowerMode()||!!original?.visible);
         facade.userData.setSectionMode(!upperShown);
-        facade.userData.setTowerMode(isTowerMode());
+        facade.userData.setTowerMode(upperShown&&!context.journeyInterior);
       }
       function attach(){
         if(scene)return;
@@ -94,11 +93,14 @@ export function homeShellLayer({isTowerMode=()=>false}={}){
         hook=function(...args){sync();previous?.apply(this,args);};
         scene.onBeforeRender=hook;
       }
+      // Attach on insertion, not on the next 200 ms streaming tick.
+      group.addEventListener('added',attach);
       group.userData.setDetail=()=>{
         attach();
-        tower.visible=!!context.journeyActive&&!isTowerMode()&&!context.journeyInterior&&!context.homeOverview;
+        if(scene)sync();
       };
       group.userData.release=()=>{
+        group.removeEventListener('added',attach);
         restore();towerPatch.dispose();
         if(scene?.onBeforeRender===hook)scene.onBeforeRender=previous;
       };
