@@ -206,7 +206,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     sourceWorld=w;
     world.setMobilitySignals(w.details?.points??[]);
     landmarks=createLandmarkHints(landmarkSites(w));
-    data=prepareJourneyRoutes(w);
+    // Only names are needed until departure. The world already repairs the routes.
+    data=w.routes;
     data.forEach((r,i)=>routes.add(new Option(r.name.replace(/^路徑/,'路線'),String(i))));
     routes.value=routeFromQuery(new URLSearchParams(location.search))??preferences.route;
     start.disabled=false;
@@ -290,7 +291,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     soundState(await soundStart,false);
     const w=world.world;if(!w)return;
     const tr=w.context.transform;transform=tr;
-    route=withSidewalkPath(data[Number(routes.value)],Number(routes.value),w.context);
+    const routeIndex=Number(routes.value);
+    route=withSidewalkPath(data[routeIndex],routeIndex,w.context);
+    if(!route.path3d)route=prepareJourneyRoutes(sourceWorld)[routeIndex];
     const coords=journeyCoordinates(tr,cx,cy),ground=createJourneyGround(w.context.data,w.context.ground);groundAt=ground;
     const attractions=[...(sourceWorld.details?.points??[]).filter(p=>p.class==='natural=tree'),
       ...(sourceWorld.details?.derived??[]).filter(p=>p.class==='street_lamp')]

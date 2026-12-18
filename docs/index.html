@@ -2890,7 +2890,7 @@ function loop(now=0, frame=null) {
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
   } else {
-    if(!xrPresenting&&frameBoxes&&homeWorld.world?.root?.visible){
+    if(!xrPresenting&&frameBoxes){
       const before=scene.onBeforeRender;
       scene.onBeforeRender=function(...args){
         before?.apply(this,args);

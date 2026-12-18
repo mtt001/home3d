@@ -12,11 +12,24 @@ function bounds(p){
 // A small linear data texture records distance to the mapped shore in metres.
 export function shoreField(T,poly,size=96){
   const box=bounds(poly),[l,t,r,b]=box,data=new Uint8Array(size*size*4);
-  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
-    const p=[l+(i+.5)/size*(r-l),t+(j+.5)/size*(b-t)];
-    const depth=inPolygon(p,poly)?Math.min(1,polygonDistance(p,poly)/16):0;
-    const n=(j*size+i)*4;
-    data[n]=data[n+1]=data[n+2]=Math.round(depth*255);data[n+3]=255;
+  // Saturation at 16 m means only nearby edges can change a texel.
+  const edges=poly.map((a,i)=>{
+    const c=poly[(i+1)%poly.length];
+    return {a,c,left:Math.min(a[0],c[0])-16,right:Math.max(a[0],c[0])+16,
+      top:Math.min(a[1],c[1])-16,bottom:Math.max(a[1],c[1])+16};
+  });
+  for(let j=0;j<size;j++){
+    const z=t+(j+.5)/size*(b-t);
+    const row=edges.filter(e=>e.top<=z&&e.bottom>=z);
+    for(let i=0;i<size;i++){
+      const x=l+(i+.5)/size*(r-l),p=[x,z];
+      let distance=16;
+      if(!inPolygon(p,poly))distance=0;
+      else for(const e of row)if(x>=e.left&&x<=e.right)
+        distance=Math.min(distance,segmentDistance(p,e.a,e.c));
+      const n=(j*size+i)*4;
+      data[n]=data[n+1]=data[n+2]=Math.round(distance*255/16);data[n+3]=255;
+    }
   }
   const texture=new T.DataTexture(data,size,size,T.RGBAFormat);
   texture.minFilter=texture.magFilter=T.LinearFilter;texture.needsUpdate=true;

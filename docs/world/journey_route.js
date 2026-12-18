@@ -252,7 +252,11 @@ export function withSidewalkPath(route,index,context){
 
 // Match the bridge and stair decks used by walk3d's road geometry.
 export function createJourneyGround(world,ground){
-  const decks=[];
+  // A deck affects only points within its half-width. Preserve input order
+  // inside each bucket for equal-distance ties at stair and bridge joints.
+  const decks=new Map(),cell=32;
+  const bucket=(x,z)=>Math.floor(x/cell)+','+Math.floor(z/cell);
+  const empty=[];
   for(const road of world.roads){
     const arch=road.n==='錦帶橋',bridge=road.br||arch||road.n==='九曲橋',steps=road.k==='steps';
     if(!bridge&&!steps)continue;
@@ -260,10 +264,16 @@ export function createJourneyGround(world,ground){
     for(let i=1;i<road.p.length;i++){
       const a=road.p[i-1],b=road.p[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
       if(!len)continue;
-      decks.push({a,b,dx,dz,len,width,arch,bridge,steps});
+      const deck={a,b,dx,dz,len,width,arch,bridge,steps},pad=width/2;
+      for(let u=Math.floor((Math.min(a[0],b[0])-pad)/cell);u<=Math.floor((Math.max(a[0],b[0])+pad)/cell);u++)
+        for(let v=Math.floor((Math.min(a[1],b[1])-pad)/cell);v<=Math.floor((Math.max(a[1],b[1])+pad)/cell);v++){
+          const key=u+','+v;
+          if(!decks.has(key))decks.set(key,[]);
+          decks.get(key).push(deck);
+        }
     }
   }
-  const sidewalks=new Map(),roads=new Map(world.roads.map(r=>[r.id,r])),cell=32;
+  const sidewalks=new Map(),roads=new Map(world.roads.map(r=>[r.id,r]));
   for(const sw of world.sidewalks??[]){
     const road=roads.get(sw.road_id);
     if(!road)continue;
@@ -282,7 +292,8 @@ export function createJourneyGround(world,ground){
   }
   return (x,z)=>{
     let height=ground(x,z)+.125,best=Infinity;
-    for(const s of decks){
+    const key=bucket(x,z);
+    for(const s of decks.get(key)??empty){
       const t=Math.max(0,Math.min(1,((x-s.a[0])*s.dx+(z-s.a[1])*s.dz)/(s.len*s.len)));
       const d=Math.hypot(x-s.a[0]-t*s.dx,z-s.a[1]-t*s.dz);
       if(d>s.width/2||d>=best)continue;
@@ -295,7 +306,7 @@ export function createJourneyGround(world,ground){
         height=Math.max(at(k/n),at((k+1)/n))+.14;
       }
     }
-    for(const s of sidewalks.get(Math.floor(x/cell)+','+Math.floor(z/cell))??[]){
+    for(const s of sidewalks.get(key)??empty){
       const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],len=Math.hypot(dx,dz);
       const t=Math.max(s.start,Math.min(s.end,((x-s.a[0])*dx+(z-s.a[1])*dz)/(len*len||1)));
       if(Math.hypot(x-s.a[0]-t*dx,z-s.a[1]-t*dz)>s.sw.w/2)continue;
