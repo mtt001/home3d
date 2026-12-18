@@ -3040,11 +3040,23 @@ function aimBuilding(kind='tower') {
   }
   document.body.classList.remove('street-mode');
   const target = new THREE.Vector3(1021-cx, 740, 755-cy);
-  const direction = new THREE.Vector3(-0.22, 0.06, -0.97).normalize();
-  const projectedHeight = 3745 * Math.sqrt(1 - direction.y * direction.y) + 1510 * Math.abs(direction.y);
-  const projectedWidth = 2042 * Math.abs(direction.z) + 1510 * Math.abs(direction.x);
-  const fitSpan = Math.max(projectedHeight, projectedWidth / Math.max(camera.aspect, 0.3));
-  const distance = fitSpan / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.8);
+  // Look down the gap between the neighbouring roofs from the northwest.
+  // Fit the near corners too: perspective makes them larger than the far face.
+  const direction = new THREE.Vector3(-0.52, 0.83, -0.88).normalize();
+  const horizontal = Math.hypot(direction.x, direction.z);
+  const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.91;
+  const tanX = tanY * Math.max(camera.aspect, 0.3);
+  let distance = 0;
+  // Entire surveyed envelope, including the raised roof and ground plinth (cm).
+  for (const x of [-1021,1021]) for (const z of [-755,755]) {
+    const right = (direction.z*x - direction.x*z) / horizontal;
+    const along = (direction.x*x + direction.z*z) / horizontal;
+    for (const y of [-1800,1945]) {
+      const up = horizontal*y - direction.y*along;
+      const depth = horizontal*along + direction.y*y;
+      distance = Math.max(distance, depth + Math.max(Math.abs(right)/tanX, Math.abs(up)/tanY));
+    }
+  }
   controls.target.copy(target); camera.position.copy(target).add(direction.multiplyScalar(distance));
   camera.updateProjectionMatrix(); controls.update();
 }
