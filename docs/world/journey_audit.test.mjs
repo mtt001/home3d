@@ -161,7 +161,7 @@ test('the kerb railing has an opening where the owner leaves the gate (drawn bar
   assert.equal(edges.length,0,'drawn barrier edges within 2.4 m of the crossing: '+edges.length);
   const props=laneObstacles(laneNetwork(world),[[[c[0],c[2]],[c[0]+1,c[2]-1]]],12).filter(o=>/^lane_(rail|wall|hedge)$/.test(o.kind)&&Math.hypot(o.x-c[0],o.z-c[2])<2.4);
   assert.equal(props.length,0);
-  // ...and the railing is there on both sides of the opening.
+  // Street View: the 358巷 verges beside the home are paved with no pipe railing or hedge box (HOME3D-SV-COMPARE).
   const wide=renderedBarriers(world,ground,[[c[0],c[2]]],10).filter(([a,b])=>Math.hypot((a[0]+b[0])/2-c[0],(a[1]+b[1])/2-c[2])<9);
-  assert.ok(wide.length>30,'railing continues beyond the opening ('+wide.length+')');
+  assert.ok(wide.length<=30,'no long railing run beside the gate lane ('+wide.length+')');
 });

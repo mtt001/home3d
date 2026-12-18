@@ -120,8 +120,13 @@ export function streetFact({ground,transform:t}={}){
   }
   // 3. Boston ferns spilling over the wall top, a large rock and two slim trunks rising through the bed.
   for(const f of plan.ferns){
-    blob(f.x,f.z,C.wallH+.14,.36,.17,.34,f.i%2?0x3f7d3b:0x56923f);
-    blob(f.x+.12,f.z-.08,C.wallH+.3,.2,.15,.2,0x6aa24a);
+    blob(f.x,f.z,C.wallH+.16,.42,.2,.4,f.i%2?0x3f7d3b:0x56923f);
+    blob(f.x+.12,f.z-.08,C.wallH+.34,.24,.17,.24,0x6aa24a);
+  }
+  // Street View 26-28: big ferns spill over the outer face of the granite wall.
+  for(const w of plan.wall){
+    const mx=(w.a[0]+w.b[0])/2-C.cx,mz=(w.a[1]+w.b[1])/2-C.cz,l=Math.hypot(mx,mz)||1,r=C.wallR+C.wallW/2+.12;
+    blob(C.cx+mx/l*r,C.cz+mz/l*r,C.wallH-.04,.3,.2,.3,w.i%2?0x56923f:0x3f7d3b);
   }
   blob(plan.rock.x,plan.rock.z,.3,.58,.34,.46,0x5b5953);
   blob(plan.rock.x+.45,plan.rock.z+.1,.16,.3,.18,.26,0x4a4945);

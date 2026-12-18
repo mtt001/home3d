@@ -175,6 +175,10 @@ function sideTypes(net,lane){
       if(lane.id==='road:439390361' && side*A.nz<0 && mx<-109 && mx>-215){
         type='none';height=0;
       }
+      // Street View: the 358巷 verges beside the home are paved (kerb + slab pavement, see street_sv.js), with no hedge box or pipe rail.
+      if(lane.id==='road:420466835' && (type==='hedge'||type==='rail')){
+        type='none';height=0;
+      }
       if(type!=='none'&&inLaneOpening(mx,mz)){type='none';height=0;}
       types[side].push({type,height,gap,block:Math.floor(s/12)});
     }

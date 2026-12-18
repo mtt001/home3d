@@ -14,7 +14,7 @@ const src=readFileSync(new URL('./layers/gate_fence.js',import.meta.url),'utf8')
 test('the plan is finite, white railing + aggregate wall + ferns, with a bounded box count',()=>{
   assert.ok(plan.boxes.length>400&&plan.boxes.length<1600,'boxes '+plan.boxes.length);
   assert.ok(plan.boxes.every(b=>b.c.every(Number.isFinite)&&b.s.every(v=>Number.isFinite(v)&&v>0)&&[b.rx,b.ry,b.rz].every(Number.isFinite)));
-  const white=plan.boxes.filter(b=>b.color===0xf2efe2),wall=plan.boxes.filter(b=>[0xa7a091,0xb3ad9f].includes(b.color));
+  const white=plan.boxes.filter(b=>b.color===0xf2efe2),wall=plan.boxes.filter(b=>[0x9b9a95,0xa8a7a1].includes(b.color));
   assert.ok(white.length>300,'white railing pieces '+white.length);
   assert.ok(wall.length>=15,'aggregate panels '+wall.length);
   assert.ok(plan.ferns.length>=100,'fern fronds '+plan.ferns.length);

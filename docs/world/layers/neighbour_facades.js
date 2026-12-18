@@ -42,8 +42,8 @@ export const FACADE_STYLES=Object.freeze({
   '480862189':Object.freeze({style:'pinkMosaic',h:23,levels:7,tint:0xd8b2b6,trim:0xe8cfd1,grille:0xd8d8d0,grilleShare:.45,acShare:.45}),
   // Behind it to the east: pink tile block under a dark slate mansard.
   '480862190':Object.freeze({style:'mansard',h:20,levels:6,tint:0xc9a2a8,trim:0xd9c3c3,grille:0x4a4f4c,grilleShare:.3,acShare:.4}),
-  // West, across the gate lane: tall brown-pink tile tower with a dark mansard top.
-  '730667933':Object.freeze({style:'mansard',h:31,levels:10,tint:0xb08884,trim:0xc8b0a6,grille:0x5b4b3d,grilleShare:.35,acShare:.5}),
+  // West, across the gate lane: tall grey granite tower (Street View 20-23: grey stone panels, dark vertical bands).
+  '730667933':Object.freeze({style:'mansard',h:31,levels:10,tint:0x8d8b87,trim:0xbdbbb5,grille:0x45464a,grilleShare:.35,acShare:.5}),
   // North, across the cross street: grey modern block with vertical louvres and a square roof frame.
   '970983779':Object.freeze({style:'louvred',h:28,levels:9,tint:0x9da2a3,trim:0xc9cbc7,grille:0x3a3d3b,grilleShare:0,acShare:.08}),
   // North-north-west: red brick with cream floor bands.

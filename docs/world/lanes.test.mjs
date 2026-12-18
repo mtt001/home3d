@@ -105,7 +105,7 @@ test('the shop edge stays clear for both rendering and collision',()=>{
 });
 // Tile -1,0 changed intentionally when the duplicate shop wall was removed.
 test('lane tile geometry matches the recorded output and each tile builds in well under a frame budget',()=>{
-  const expected={'-4,-3':'c920996f35','-3,-4':'92076ff942','-1,-6':'62081dac44','-3,0':'5fc0b59639','0,-3':'392b66a0a7','-1,0':'e290d8b3a4','1,0':'77d80f9287','-1,-7':'f555b32a63'};
+  const expected={'-4,-3':'c920996f35','-3,-4':'92076ff942','-1,-6':'62081dac44','-3,0':'5fc0b59639','0,-3':'392b66a0a7','-1,0':'692860a301','1,0':'77d80f9287','-1,-7':'f555b32a63'};
   warmLanes(net,context);
   let worst=0;
   // At zebra crossings the lane no longer paints a second strip over the road.
