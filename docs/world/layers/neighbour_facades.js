@@ -4,6 +4,34 @@
 // building names. Every style draws into the shared vertex-coloured batches of buildings_detail.js,
 // so a styled building costs no extra draw call or material.
 
+// 金湖路326巷 / 358巷 streetscape (2026-12-18, written fact list from the owner; 推估 for heights, bay sizes
+// and which OSM footprint takes which type -- the footprints, positions and ids are OSM). Applied by id
+// so the table stays declarative; every style draws into the shared batches (no new draw call).
+const tileBlock=(levels,tint,band)=>Object.freeze({style:'tileBlock',levels,h:levels*3.1,tint,band,trim:0xcdbfae,
+  grille:0x3e3a37,grilleShare:.55,acShare:.6});
+const modernStone=(levels)=>Object.freeze({style:'modernStone',levels,h:levels*3.1,tint:0x8e9190,trim:0xb4b6b1,
+  grille:0x3a3d3b,grilleShare:0,acShare:.05});
+const villa=(levels,tint)=>Object.freeze({style:'villa',levels,h:levels*3.05,tint,trim:0xf1ece0,
+  grille:0x2e2f2f,grilleShare:.1,acShare:.05});
+export const LANE_STYLES=Object.freeze({
+  // 326巷 left side going uphill (west): 12-14 storey pink-brown / beige small-tile blocks.
+  '970983775':tileBlock(13,0xcfb39a,0xa8776a),
+  '970983776':tileBlock(12,0xd6c3a8,0xb08072),
+  '970983777':tileBlock(12,0xc9a999,0x9d6f63),
+  '829966484':tileBlock(12,0xd3bba1,0xa8776a),
+  '580186314':tileBlock(12,0xcdb49f,0xb08072),
+  // 326巷 right side: modern grey stone residence, 7 storeys, deep slabs, slat screens, garage door.
+  '829966479':modernStone(7),
+  '829966478':modernStone(7),
+  '829966477':modernStone(6),
+  '829966476':modernStone(6),
+  // Near the 金湖路 end: 4-5 storey European villas, red tile roofs, arches, bottle balustrades.
+  '829966480':villa(5,0xe3d4b8),
+  '829966481':villa(4,0xe9e0ca),
+  '829966482':villa(5,0xdccbae),
+  '829966483':villa(4,0xe6d9bd)
+});
+
 // Style table: OSM id -> facade style and its colours. `h` overrides the mapped height (OSM gives 9 m).
 export const FACADE_STYLES=Object.freeze({
   // E18. OSM outlines; assignments, heights and bay counts are estimates.
@@ -19,7 +47,8 @@ export const FACADE_STYLES=Object.freeze({
   // North, across the cross street: grey modern block with vertical louvres and a square roof frame.
   '970983779':Object.freeze({style:'louvred',h:28,levels:9,tint:0x9da2a3,trim:0xc9cbc7,grille:0x3a3d3b,grilleShare:0,acShare:.08}),
   // North-north-west: red brick with cream floor bands.
-  '970983778':Object.freeze({style:'brickBands',h:21,levels:7,tint:0x9c4c38,trim:0xe3d8c0,grille:0x4a4f4c,grilleShare:.15,acShare:.25})
+  '970983778':Object.freeze({style:'brickBands',h:21,levels:7,tint:0x9c4c38,trim:0xe3d8c0,grille:0x4a4f4c,grilleShare:.15,acShare:.25,piers:true}),
+  ...LANE_STYLES
 });
 
 // Footprints the OSM stream lacks but the window photos show (推估 position and size). Each is
@@ -38,17 +67,19 @@ export const NEIGHBOUR_INFILL=Object.freeze([
   // North-east, across the cross street: tall red-brick tower with cream bands and white diamond lattice.
   Object.freeze({id:'infill:ne-brick-tower',anchor:'970983779',style:'brickBands',
     p:Object.freeze([[8,-40],[19,-40],[19,-33],[8,-33]]),h:30,b:20.4,
-    tint:0xa4503a,trim:0xe8dec8,lattice:true,levels:10,grille:0x4a4f4c,grilleShare:.2,acShare:.25}),
+    tint:0xa4503a,trim:0xe8dec8,lattice:true,piers:true,levels:10,grille:0x4a4f4c,grilleShare:.2,acShare:.25}),
   // North-west, across the cross street: red-brick block with recessed balconies and cream floor bands.
   Object.freeze({id:'infill:nw-brick-block',garage:true,anchor:'970983779',style:'brickBands',
-    p:Object.freeze([[-15,-45],[-1.5,-45],[-1.5,-31.5],[-15,-31.5]]),h:21,b:20.2,
-    tint:0x9e4b36,trim:0xd9cdb6,levels:7,grille:0x4a4f4c,grilleShare:.25,acShare:.3})
+    p:Object.freeze([[-15,-45],[-1.5,-45],[-1.5,-31.5],[-15,-31.5]]),h:24,b:20.2,
+    tint:0x9e4b36,trim:0xd9cdb6,piers:true,levels:8,grille:0x4a4f4c,grilleShare:.25,acShare:.3})
 ]);
 
 export const STYLE_PALETTE=Object.freeze({
   panelShade:0xc69ba3,panelLip:0xf0dadc,glassBlock:0xdfe6e4,glassBlockJoint:0xa9b4b3,awning:0x2f6b55,
   slate:0x474c4e,slateRidge:0x2f3334,dormer:0xd8cfc6,
-  fin:0x5f5a55,frame:0xdedfdb,balconyGlass:0x48585e,
+  fin:0x5f5a55,frame:0xdedfdb,stone:0xb7ae9c,stoneDark:0x8c8576,arch:0x3b3835,hedge:0x2f5a34,
+  slab:0xa7a9a5,slat:0x4c4f4e,roller:0x6b6e6c,balust:0xe8e4d8,ironDark:0x2a2b2b,villaGlass:0x5d7f72,
+  brickPier:0x7c3a2b,brickFrame:0x2f2a28,balconyGlass:0x48585e,
   latticeBack:0x5a4c47,lattice:0xf2efe6,tileRoof:0xa4482f
 });
 
@@ -112,7 +143,7 @@ export function wallTop(style,top,storey){return style?.style==='mansard'?top-1.
 // Decorate one styled building. edges: buildingEdges(b.p) with outward normals.
 export function drawStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,toward,ground}){
   const C=STYLE_PALETTE;
-  for(const e of edges)if(e.len>4&&!panelWall(s,e)&&
+  for(const e of edges)if(FRONT[s.style]&&e.len>4&&!panelWall(s,e)&&
       (e.n[1]>.85||s.style==='mansard'&&e.n[0]>.85))
     streetFront(detail,e,s,floor,storey,levels,ground);
   if(s.style==='pinkMosaic'){
@@ -214,6 +245,170 @@ export function drawStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,
         rect(detail,e,m-w*.7,m+w*.7,h0+.2,h1-.3,v+.02,0x55676b);
         detail.quad(at(e,m-w*1.15,h1,v+.05),at(e,m+w*1.15,h1,v+.05),at(e,m,h1+.45,v+.05),at(e,m,h1+.45,v+.05),C.slateRidge);
       }
+    }
+  }else if(s.style==='tileBlock'||s.style==='modernStone'||s.style==='villa'){
+    laneStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,ground});
+  }
+  if(s.piers)for(const e of edges){
+    if(e.len<4)continue;
+    const n=Math.max(2,Math.round(e.len/3.4));
+    for(let i=0;i<=n;i++){
+      const t=i/n,w=Math.min(.22,.5/e.len),l=Math.min(1-w,Math.max(0,t-w/2));
+      rect(detail,e,l,l+w,floor+storey*.9,top,.13,C.brickPier);
+    }
+    for(let f=1;f<levels;f++)rect(detail,e,0,1,floor+f*storey+storey*.18,floor+f*storey+storey*.3,.12,C.brickFrame);
+  }
+}
+
+// --- 326巷 / 358巷 styles (2026-12-18) ---
+// 326巷, 金湖路 centre lines (world.json roads, metres): the front of a block is its long edge turned to
+// the nearest of them.
+const LANE_ROADS=[
+  [[-231.7,-32.9],[-217.1,-31.6],[-104.3,-19.7],[-87.1,-18.9],[-38.4,-27.5],[-10.5,-27.1],[84.8,-25.7]],
+  [[-127.9,27],[-116.8,28.6],[-105.8,29.4],[-97,30],[-17.7,32.3],[-4.1,32.7],[96.6,35.1]]
+];
+function nearestOnRoads(x,z){
+  let best=null;
+  for(const line of LANE_ROADS)for(let i=1;i<line.length;i++){
+    const [ax,az]=line[i-1],[bx,bz]=line[i],dx=bx-ax,dz=bz-az,l2=dx*dx+dz*dz||1;
+    const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/l2)),px=ax+dx*t,pz=az+dz*t,d=Math.hypot(px-x,pz-z);
+    if(!best||d<best.d)best={d,x:px,z:pz};
+  }
+  return best;
+}
+export function frontEdge(edges){
+  let best=null,bs=-1e9;
+  for(const e of edges){
+    if(e.len<4)continue;
+    const mx=(e.a[0]+e.b[0])/2,mz=(e.a[1]+e.b[1])/2,r=nearestOnRoads(mx,mz),l=r.d||1;
+    const facing=((r.x-mx)*e.n[0]+(r.z-mz)*e.n[1])/l,score=facing*10+e.len*.15;
+    if(facing>.2&&score>bs){bs=score;best=e;}
+  }
+  return best;
+}
+// Half disc / arch head over a bay: width l..r, springing at y, radius half the width.
+function archHead(batch,e,l,r,y,v,col,segs=6){
+  const m=(l+r)/2,hw=(r-l)/2,rad=hw*e.len;
+  const pt=a=>at(e,m-Math.cos(a)*hw,y+Math.sin(a)*rad,v);
+  const c=at(e,m,y,v);
+  for(let k=0;k<segs;k++)batch.tri(c,pt(Math.PI*k/segs),pt(Math.PI*(k+1)/segs),col);
+}
+function boxFront(batch,e,l,r,y,Y,v,col,dark){
+  rect(batch,e,l,r,y,Y,v,col);
+  for(const t of [l,r])batch.quad(at(e,t,y,0),at(e,t,y,v),at(e,t,Y,v),at(e,t,Y,0),dark??col);
+  batch.quad(at(e,l,Y,0),at(e,r,Y,0),at(e,r,Y,v),at(e,l,Y,v),col);
+}
+function laneStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,ground}){
+  const C=STYLE_PALETTE,front=frontEdge(edges);
+  const gy=(e,t)=>{const [x,,z]=at(e,t,0,.4);return Math.min(floor,ground?.(x,z)??floor)-.15;};
+  if(s.style==='tileBlock'){
+    // Pink-brown spandrel tile bands on every face, balconies + grilles on the front.
+    for(const e of edges){
+      if(e.len<1.5)continue;
+      for(let f=1;f<levels;f++)rect(detail,e,0,1,floor+f*storey+.02,floor+f*storey+storey*.27,.04,s.band);
+    }
+    if(!front)return;
+    const n=Math.max(2,Math.round(front.len/3.4));
+    for(let i=0;i<n;i++){
+      const l=(i+.14)/n,r=(i+.86)/n;
+      for(let f=2;f<levels;f++)if((i+f)%4===0){
+        const y=floor+f*storey;
+        boxFront(detail,front,l,r,y+.02,y+.14,.8,0xc9c0b2,0x9c948a);
+        rect(detail,front,l,r,y+.14,y+1.05,.8,0x4a4644);
+        rect(detail,front,(l+r)/2-.01/front.len,(l+r)/2+.01/front.len,y+.14,y+1.05,.81,0x2a2827);
+      }
+    }
+    // Ground floor: stone arcade with round arches, hedges in front, a semicircular stone step.
+    const g=gy(front,.5),H=floor+storey*.92,bays=Math.max(2,Math.round(front.len/3.6));
+    for(let i=0;i<bays;i++){
+      const l=(i+.12)/bays,r=(i+.88)/bays,pw=.45/front.len,springs=floor+storey*.52;
+      rect(detail,front,i/bays,i/bays+pw,g,H,.12,C.stone);
+      rect(detail,front,l+pw,r-pw*.2,g,springs,.1,C.arch);
+      archHead(detail,front,l+pw,r-pw*.2,springs,.1,C.arch);
+      rect(detail,front,i/bays,(i+1)/bays,H,H+.28,.14,C.stoneDark);
+      if(i!==Math.floor(bays/2))boxFront(detail,front,l,r,g,g+.7,1.3,C.hedge,0x264a2b);
+    }
+    const m=Math.floor(bays/2)+.5,ms=m/bays,rad=1.4;
+    const c=at(front,ms,g+.05,.9);
+    for(let k=0;k<8;k++){
+      const a0=Math.PI*k/8,a1=Math.PI*(k+1)/8;
+      const q=a=>[c[0]+front.n[0]*Math.sin(a)*rad+(front.b[0]-front.a[0])/front.len*Math.cos(a)*rad,g+.05,
+        c[2]+front.n[1]*Math.sin(a)*rad+(front.b[1]-front.a[1])/front.len*Math.cos(a)*rad];
+      detail.tri(c,q(a0),q(a1),C.stone);
+    }
+  }else if(s.style==='modernStone'){
+    for(const e of edges){
+      if(e.len<1.5||e!==front)continue;
+      // Deep horizontal slabs at every floor.
+      for(let f=1;f<=levels;f++){
+        const y=floor+f*storey;
+        boxFront(detail,e,0,1,y-.34,y,.85,C.slab,0x8b8d89);
+      }
+      // Vertical slat screens over two bays.
+      for(const [l0,l1] of [[.08,.34],[.62,.9]]){
+        const k=Math.max(3,Math.round((l1-l0)*e.len/.36));
+        for(let i=0;i<=k;i++){
+          const t=l0+(l1-l0)*i/k,w=.07/e.len;
+          rect(detail,e,t,t+w,floor+storey*1.05,top-.4,.62,C.slat);
+        }
+      }
+      // Garage roller door at street level.
+      const l=.38,r=.38+Math.min(.34,4.2/e.len),g=gy(e,.5);
+      rect(detail,e,l-.02,r+.02,g,g+2.75,.08,0x55585a);
+      rect(detail,e,l,r,g,g+2.65,.1,C.roller);
+      for(let k=1;k<9;k++)rect(detail,e,l,r,g+k*.29,g+k*.29+.035,.11,0x4b4e4d);
+      // Low stone balustrade wall with bottle balusters.
+      const bw=.8,n=Math.max(6,Math.round(e.len/.8));
+      rect(detail,e,0,1,g,g+.28,.95,C.stone);
+      rect(detail,e,0,1,g+.28+bw,g+.28+bw+.1,.95,C.stone);
+      for(let i=0;i<n;i++){
+        const t=(i+.5)/n,w1=.11/e.len,w2=.045/e.len;
+        rect(detail,e,t-w1,t+w1,g+.28,g+.28+bw*.35,.95,0xd8d2c4);
+        rect(detail,e,t-w2,t+w2,g+.28+bw*.35,g+.28+bw,.95,0xd8d2c4);
+      }
+    }
+  }else{
+    // Villa: red tile hip roof, arched green glass windows, white bottle balconies, stone gate posts.
+    const c=b.p.reduce(([a,z],[u,v])=>[a+u/b.p.length,z+v/b.p.length],[0,0]),ridge=top+Math.max(2.4,storey*1.1);
+    const inner=insetPolygon(b.p,Math.min(2.4,Math.sqrt(Math.abs(b.p.reduce((q,a,i)=>{const d=b.p[(i+1)%b.p.length];return q+a[0]*d[1]-d[0]*a[1];},0))/2)*.45));
+    const n=b.p.length;
+    for(let i=0;i<n;i++){
+      const a=b.p[i],d=b.p[(i+1)%n],ia=inner[i],id=inner[(i+1)%n];
+      detail.quad([a[0],top,a[1]],[d[0],top,d[1]],[id[0],ridge,id[1]],[ia[0],ridge,ia[1]],C.tileRoof);
+    }
+    const contour=inner.map(([x,z])=>new T.Vector2(x,z));
+    for(const [i,j,k] of T.ShapeUtils.triangulateShape(contour,[]))
+      detail.tri([inner[i][0],ridge,inner[i][1]],[inner[j][0],ridge,inner[j][1]],[inner[k][0],ridge,inner[k][1]],0x8d3b27);
+    for(const e of edges){
+      if(e.len<3)continue;
+      const bays=Math.max(1,Math.round(e.len/3.2));
+      for(let i=0;i<bays;i++){
+        const l=(i+.32)/bays,r=(i+.68)/bays;
+        for(let f=1;f<levels;f++){
+          const y=floor+f*storey+.35,Y=y+storey*.4;
+          rect(detail,e,l,r,y,Y,.07,C.villaGlass);
+          archHead(detail,e,l,r,Y,.07,C.villaGlass,5);
+          rect(detail,e,l,l+.06/e.len,y,Y,.075,C.balust);rect(detail,e,r-.06/e.len,r,y,Y,.075,C.balust);
+          if(e===front&&f>=2&&(i+f)%2===0){
+            boxFront(detail,e,l-.04,r+.04,y-.35,y-.2,.75,C.balust,0xcfc9ba);
+            const k=Math.max(4,Math.round((r-l)*e.len/.32));
+            for(let q=0;q<=k;q++){
+              const t=l-.04+(r-l+.08)*q/k,w=.045/e.len;
+              rect(detail,e,t-w,t+w,y-.2,y+.45,.75,C.balust);
+            }
+            rect(detail,e,l-.04,r+.04,y+.45,y+.53,.75,C.balust);
+          }
+        }
+      }
+    }
+    if(front){
+      const g=gy(front,.5);
+      for(const t of [.02,.98-.5/front.len])boxFront(detail,front,t,t+.5/front.len,g,g+1.9,.75,C.stone,C.stoneDark);
+      const k=Math.max(6,Math.round(front.len*.8));
+      for(let q=0;q<=k;q++){
+        const t=.06+.88*q/k;rect(detail,front,t,t+.025/front.len,g,g+1.2,.75,C.ironDark);
+      }
+      rect(detail,front,.06,.94,g+1.2,g+1.26,.75,C.ironDark);
     }
   }
 }
