@@ -2,9 +2,10 @@
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const angleTo = (from, to) => Math.atan2(to.x - from.x, from.y - to.y);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+import * as seats from './fpv_seats.js';
 import { seatPose } from './fpv_seats.js';
 
-export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null, getTVScreen, originX = 0, originY = 0, onPose, onManual, onAvatarToggle, onLeashesToggle, nav }) {
+export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null, getTVScreen, getFurniture, originX = 0, originY = 0, onPose, onManual, onAvatarToggle, onLeashesToggle, nav }) {
   let active = false, crouched = false, dogView = false, mode = null, seated = null, targetYaw = 0, targetPitch = 0, previousPose = null, previousCrouched = false;
   let yaw = 0, pitch = 0, chased = new Set();
   const root = document.createElement('div');
@@ -67,7 +68,9 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     tvButton.textContent = mode === 'tv' ? '↩　退出電視視角' : '📺　坐下看電視';
     windowButton.textContent = mode === 'window' ? '↩　退出窗景視角' : '🌿　看看窗景';
   }
+  let tvSeat=null;
   function restoreMode() {
+    tvSeat=null;
     if (previousPose) {
       if (lastPoint) { lastPoint.x = previousPose.x; lastPoint.y = previousPose.y; }
       yaw = previousPose.yaw; pitch = targetPitch = previousPose.pitch;
@@ -120,6 +123,7 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     seatCandidate=null; seatButton.hidden=true;
     onManual?.();
     if (!mode) { previousPose = { yaw, pitch, x:point.x, y:point.y }; previousCrouched = crouched; }
+    tvSeat=null;
     mode = name;
     syncDogViewButton();
     if (name === 'tv') { crouched = true; posture.textContent = '↥ 站起　C'; }
@@ -128,7 +132,8 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     if (name === 'tv') {
       const screen = candidate.item;
       const distanceFromScreen = 230;
-      destination = { x:screen.x + screen.nx * distanceFromScreen, y:screen.y + screen.ny * distanceFromScreen };
+      tvSeat=seats.tvSeat?.(getFurniture?.(),screen);
+      destination = tvSeat ?? { x:screen.x + screen.nx * distanceFromScreen, y:screen.y + screen.ny * distanceFromScreen };
     } else {
       // Window lies on its segment; stand 80 cm into the room (positive Y side here).
       destination = { x:candidate.point.x, y:candidate.point.y + 80 };
@@ -213,5 +218,5 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     for (const id of chased) if (id !== guidedDogId && !nearby.has(id)) brain.clearChaseTarget?.(id) ?? brain.setChaseTarget?.(id,null);
     chased = nearby;
   }
-  return { update, reset, setActive, setAvatarEnabled, setCrouched(value) { if (seated) standUp(); crouched=Boolean(value); posture.textContent=crouched?'↥ 站起　C':'↧ 蹲下　C'; }, toggleDogView:() => { if (canDogView()) setDogView(!dogView); }, canDogView, toggleTV, canWatchTV, offerSeat, sit, showHint, clearSeatCandidate:() => { seatCandidate=null; seatButton.hidden=true; }, height:() => dogView ? 30 : seated ? seated.height + 90 : crouched ? 100 : 160, seatOffset:() => seated?.seatOffset || 0, seatSafePoint:() => seated ? {x:seated.safeX,y:seated.safeY} : null, seatItemId:() => seated?.item?.id, manual, isCrouched:() => crouched, isSeated:() => !!seated || mode === 'tv', isFurnitureSeated:() => !!seated, avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true', dogViewEnabled:() => dogView };
+  return { update, reset, setActive, setAvatarEnabled, setCrouched(value) { if (seated) standUp(); crouched=Boolean(value); posture.textContent=crouched?'↥ 站起　C':'↧ 蹲下　C'; }, toggleDogView:() => { if (canDogView()) setDogView(!dogView); }, canDogView, toggleTV, canWatchTV, offerSeat, sit, showHint, clearSeatCandidate:() => { seatCandidate=null; seatButton.hidden=true; }, height:() => dogView ? 30 : seated ? seated.height + 90 : crouched ? 100 : 160, seatOffset:() => seated?.seatOffset ?? tvSeat?.seatOffset ?? 0, seatSafePoint:() => seated ? {x:seated.safeX,y:seated.safeY} : null, seatItemId:() => seated?.item?.id ?? tvSeat?.id, manual, isCrouched:() => crouched, isSeated:() => !!seated || mode === 'tv', isFurnitureSeated:() => !!seated, avatarEnabled:() => avatarButton.getAttribute('aria-pressed') === 'true', dogViewEnabled:() => dogView };
 }

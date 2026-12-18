@@ -812,6 +812,16 @@ for (const r of M.rooms) {
   const m = new THREE.Mesh(g,finish);
   m.receiveShadow = true; scene.add(m);
 }
+// A single inward-facing cap for walk mode. The open cutaway is unchanged.
+const roomCeiling=new THREE.Mesh(new THREE.ShapeGeometry(M.rooms
+  .filter(r=>r.name!=='後陽台')
+  .map(r=>new THREE.Shape(r.points.map(([x,z])=>new THREE.Vector2(x-cx,cy-z))))),
+  new THREE.MeshLambertMaterial({color:0xfff6e6,side:THREE.BackSide,emissive:0x30291f}));
+roomCeiling.name='室內天花板';
+roomCeiling.rotation.x=-Math.PI/2;
+roomCeiling.position.y=M.wallHeight;
+roomCeiling.visible=false;
+scene.add(roomCeiling);
 for (const finish of (M.floorFinishes || [])) {
   const positions=[], colors=[], palette=['#858680','#aaa9a3','#c9c8c1','#e5e3dc','#f0eee7','#969791','#72736e'].map(c=>new THREE.Color(c));
   const tri=(a,b,c,color,y=0.46)=>{ for (const [x,z] of [a,b,c]) { positions.push(x-cx,y,z-cy); colors.push(color.r,color.g,color.b); } };
@@ -2284,18 +2294,33 @@ for (const o of OPEN) {
       pivot.rotation.y = closedYaw;
       openRoot.add(pivot); openRoot.remove(leaf);
       leaf.position.set(w/2, (o.top-5)/2, 0); leaf.rotation.y = 0; pivot.add(leaf);
+      // Apply the same hinge transform to decorations without changing their
+      // saved plan coordinates or attaching unrelated wall-mounted artwork.
+      const swingEntry=angle=>{
+        pivot.rotation.y=closedYaw+angle;
+        const c=Math.cos(angle),s=Math.sin(angle);
+        for(const f of items??[]){
+          if(f.category!=='doordeco'||Math.abs(f.x-o.x0)>=o.t||f.y<o.y0||f.y>o.y1)continue;
+          const g=groups.get(f.id);
+          if(!g)continue;
+          const x=f.x-hx,z=f.y-hy;
+          g.position.x=hx-cx+c*x+s*z;
+          g.position.z=hy-cy-s*x+c*z;
+          g.rotation.y=angle-f.angle;
+        }
+      };
       openRoot.userData.setJourneyEntry = amount => {
         const delta=Math.atan2(Math.sin(Math.PI-closedYaw),Math.cos(Math.PI-closedYaw));
-        pivot.rotation.y=closedYaw+delta*amount;
+        swingEntry(delta*amount);
       };
-      openRoot.userData.closeEntry = () => { pivot.rotation.y = closedYaw; };
+      openRoot.userData.closeEntry = () => swingEntry(0);
       openRoot.userData.openEntry = () => new Promise(resolve => {
         entryCueUntil=performance.now()+600;
         const start = performance.now();
         const delta = Math.atan2(Math.sin(Math.PI-closedYaw), Math.cos(Math.PI-closedYaw));
         const frame = now => {
           const t = Math.min(1, (now-start)/450);
-          pivot.rotation.y = closedYaw + delta * (t*t*(3-2*t));
+          swingEntry(delta * (t*t*(3-2*t)));
           if (t < 1) requestAnimationFrame(frame); else resolve();
         };
         requestAnimationFrame(frame);
@@ -2673,6 +2698,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
   onAvatarLoaded(root) { toonMode.applyTree(root); },
   onActiveChange(active) {
     globalThis.__fpvActive = active;
+    syncWalkWalls();
     homePerformance.setFpv?.(active);
     document.getElementById('showAvatar').disabled = active;
     document.body.classList.toggle('fpv-active', active);
@@ -2891,6 +2917,7 @@ function loop(now=0, frame=null) {
     performancePanel.onXRChange(xrPresenting);
   }
   fpvCardboard.refresh();
+  roomCeiling.visible=fpv.active && Number(wh.value)===100 && camera.position.y<M.wallHeight;
   const lampsOn=daylight.period==='night'||daylight.period==='dusk'||interiorLights[0]?.intensity>0;
   const cutaway=camera.position.y>M.wallHeight||wh.value<100||!furnAll.checked||!furnRoot.visible;
   for(const update of pendants)update?.(lampsOn,cutaway);
@@ -2980,6 +3007,13 @@ function doorGlassOn() {
 }
 function setExteriorWallsTransparent(enabled) {
   exteriorWallsTransparent = enabled;
+  syncWalkWalls();
+  lowerFloors.userData.setTransparent(enabled);
+  syncEntryGlass();
+  exteriorToggleButton.setAttribute('aria-pressed', String(enabled));
+}
+function syncWalkWalls(){
+  const enabled=exteriorWallsTransparent&&!globalThis.__fpvActive;
   for (const [mesh, state] of exteriorWallMaterials) {
     state.isolated.opacity = enabled ? 0.18 : 1;
     state.isolated.transparent = enabled;
@@ -2988,9 +3022,6 @@ function setExteriorWallsTransparent(enabled) {
     mesh.castShadow = enabled ? false : state.castShadow;
   }
   toonMode.syncTransparency();
-  lowerFloors.userData.setTransparent(enabled);
-  syncEntryGlass();
-  exteriorToggleButton.setAttribute('aria-pressed', String(enabled));
 }
 setExteriorWallsTransparent(true);
 exteriorToggleButton.onclick = () => {

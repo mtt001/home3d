@@ -277,10 +277,25 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     };
     progress(0,1);
     try{
+      // Load the walker alongside the route. Don't start the clip with empty hands.
+      if(!party){
+        party=new T.Group();party.visible=false;scene.add(party);umbrella=createUmbrella?.(T,party);
+        avatar=createAvatar({THREE:T,scene:party,M:model});
+        rigs=['狗-1','狗-2'].map(id=>{
+          const item=model.furniture?.find(x=>x.id===id)??{id};
+          const rig=makeDogRig(T,item);party.add(rig.root);return rig;
+        });
+        leashes=createWorldLeashes({THREE:T,scene:party});
+      }
+      const ready=avatar.load().catch(console.error);
       await waitForLoad(world.setEnabled(true),signal);
       if(!world.world)throw Error('World unavailable');
       tileLease=await world.preloadJourney({signal,onProgress:progress});
-      if(signal.aborted){tileLease.release();tileLease=null;throw new DOMException('Aborted','AbortError');}
+      // Bound the wait on a slow or unavailable asset host.
+      let timer;
+      try{await waitForLoad(Promise.race([ready,new Promise(resolve=>{timer=setTimeout(resolve,3000);})]),signal);}
+      finally{clearTimeout(timer);if(signal.aborted){tileLease.release();tileLease=null;}}
+      if(signal.aborted){throw new DOMException('Aborted','AbortError');}
     }catch(error){
       await soundStart;audio.dispose();soundState(false,false);
       if(!snapshot.worldEnabled)await world.setEnabled(false);
@@ -334,15 +349,6 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
     lighting.setTime(timeOfDay.value);
-    if(!party){
-      party=new T.Group();scene.add(party);umbrella=createUmbrella?.(T,party);
-      avatar=createAvatar({THREE:T,scene:party,M:model});avatar.load().catch(console.error);
-      rigs=['狗-1','狗-2'].map(id=>{
-        const item=model.furniture?.find(x=>x.id===id)??{id};
-        const rig=makeDogRig(T,item);party.add(rig.root);return rig;
-      });
-      leashes=createWorldLeashes({THREE:T,scene:party});
-    }
     previous=snapshot;recorded=false;departureFloor=parkedFloor;interior=interiorView();setFloor4(true);shadows.reset();resetQuality();
     homePerformance.setJourney('indoor');
     originalFov=camera.fov;document.body.classList.add('journey-active');

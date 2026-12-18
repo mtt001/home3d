@@ -48,3 +48,20 @@ export function seatPose(item, originX = 0, originY = 0, from = null) {
   const height = (Number(item.elev) || 0) + seatHeight;
   return { x:rootX, y:rootY, yaw, height, seatOffset:height - 40, worldX:rootX-originX, worldZ:rootY-originY };
 }
+
+// Pick the sofa facing this screen, keeping the hips inside the cushion.
+export function tvSeat(items,screen){
+  let best=null,score=Infinity;
+  for(const item of items||[]){
+    if(!['daybed','sofa'].includes(item.category))continue;
+    // The screen centre can face a fold chair beside the bed. Prefer the
+    // middle cushion so the knees clear the end bolster and nearby furniture.
+    const pose=seatPose(item,0,0,item);
+    if(!pose)continue;
+    const dx=pose.x-screen.x,dz=pose.y-screen.y,d=Math.hypot(dx,dz);
+    if(d<90||d>290||dx*screen.nx+dz*screen.ny<.75*d)continue;
+    if(-dx*Math.sin(pose.yaw)+dz*Math.cos(pose.yaw)<.7*d)continue;
+    if(d<score){score=d;best={...pose,id:item.id};}
+  }
+  return best;
+}

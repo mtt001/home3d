@@ -168,8 +168,9 @@ export function createHUD({ host, getActions = () => ({}) }) {
       host.classList.remove('fpv-hud-sleep'); heldPointers.clear(); root.remove();
     }
   }
-  function syncQuick() {
+  function syncQuick(watching=false) {
     const presentation = quickPresentation(host);
+    if(watching) presentation.tv.label='退出電視';
     for (const [action, item] of Object.entries(presentation)) {
       const button = root.querySelector(`[data-action="${action}"]`);
       const label = button.querySelector?.('.quick-label');
@@ -181,9 +182,9 @@ export function createHUD({ host, getActions = () => ({}) }) {
       }
     }
   }
-  function update({height = 160, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = ''} = {}) {
-    syncQuick();
-    status.textContent = arrived ? `抵達 ${arrived}` : `${roomName || '室內'}・${crouched ? '蹲下' : Math.round(height) + 'cm'}・${walking || navigating ? '移動' : '待命'}`;
+  function update({height = 160, seated = false, watching = false, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = ''} = {}) {
+    syncQuick(watching);
+    status.textContent = seated ? (roomName || '室內') + (watching?'・坐著看電視':'・坐下') : arrived ? `抵達 ${arrived}` : `${roomName || '室內'}・${crouched ? '蹲下' : Math.round(height) + 'cm'}・${walking || navigating ? '移動' : '待命'}`;
     if (navigating || arrived) holdAwake();
     target.textContent = targetName;
     target.hidden = !targetName;

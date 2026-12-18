@@ -276,7 +276,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   let events;
   function handleAvatarLoadFailure(error) { avatarLoaded = false; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); displayAvatar = false; events?.setAvatarEnabled(false); onAvatarError(error); console.warn('FPV avatar load failed', error); }
   function loadAvatar() { if (avatarLoaded) return; avatarLoaded = true; avatar.load().then(() => onAvatarLoaded(avatar.root)).catch(handleAvatarLoadFailure); }
-  events = createEvents({host, M, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
+  events = createEvents({host, M, getFurniture, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
@@ -550,7 +550,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const cameraY = events.height() + mode2EyeOffset + bob;
     const roomName = roomAt(point.x, point.y);
     targetRefresh += Math.max(0, dt);
-    if (targetRefresh >= .12) {
+    if (events.isSeated()) targetName = '';
+    else if (targetRefresh >= .12) {
       targetRefresh %= .12;
       const furniture = getFurniture?.() || [];
       const furnitureById = new Map(furniture.map(item => [item.id, item]));
@@ -563,7 +564,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
         isIgnored:object => object === marker || isAvatarObject(object) || isGardenRayObject(object) || !!object.userData?.label || !!object.userData?.isLabel
       });
     }
-    hud.update({height:cameraY, crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
+    hud.update({height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     let avatarState = null;
     if (orbitBar.hidden === orbitEnabled()) orbitBar.hidden = !orbitBar.hidden;
     if (events.avatarEnabled()) {

@@ -159,7 +159,8 @@ export function createJourneyAvoid(list,{cell=4}={}){
   // moves to the owner's side of it. The move is a blend (fast in, slow out), never a snap.
   function leashHit(o,q){
     let hit=null;
-    cur.each((o[0]+q[0])/2,(o[1]+q[1])/2,1.8,ob=>{
+    const mx=(o[0]+q[0])/2,mz=(o[1]+q[1])/2,reach=Math.hypot(q[0]-o[0],q[1]-o[1])/2+1.8;
+    cur.each(mx,mz,reach,ob=>{
       if(!isLeashBlocker(ob))return;
       const d=segmentDistance(ob.x,ob.z,o[0],o[1],q[0],q[1]);
       if(d<ob.r+.03&&Math.hypot(ob.x-o[0],ob.z-o[1])>ob.r+.1&&(!hit||d<hit.d))hit={ob,d};
@@ -229,6 +230,17 @@ export function createJourneyAvoid(list,{cell=4}={}){
     const rate=1-Math.exp(-Math.max(0,dt)*12),out=[];
     // Reject steep banks after obstacle avoidance has shifted the formation.
     const floor=ground?.(...o);
+    // The lead starts at a wrist, not at the centre of the torso. Beside
+    // a lamp, tuck in before extending the leash behind its projected base.
+    const lamps=view.items.filter(p=>p.kind?.includes('lamp')&&Math.hypot(p.x-o[0],p.z-o[1])<3);
+    const clearLead=q=>lamps.every(p=>{
+      const across=(p.x-o[0])*nx+(p.z-o[1])*nz;
+      const along=(p.x-o[0])*fx+(p.z-o[1])*fz;
+      const side=(q[0]-o[0])*nx+(q[1]-o[1])*nz;
+      const run=(q[0]-o[0])*fx+(q[1]-o[1])*fz;
+      if(across*side<=0||along<Math.min(0,run)-.45||along>Math.max(0,run)+.45)return true;
+      return Math.abs(side)+p.r+.12<Math.abs(across);
+    });
     const safeGrade=q=>!Number.isFinite(floor)||Math.abs(ground(...q)-floor)<=.36+.12*Math.hypot(q[0]-o[0],q[1]-o[1]);
     let taken=null;
     bases.forEach((base,i)=>{
@@ -239,7 +251,7 @@ export function createJourneyAvoid(list,{cell=4}={}){
       const free=c=>{
         const q=at(c[0],c[1]);
         // Look ahead so the dog starts moving before the prop reaches it.
-        return safeGrade(q)&&!blocked(cur,q[0],q[1],o[0],o[1],taken)&&!blocked(cur,q[0]+fx*.55,q[1]+fz*.55,o[0],o[1],null,false)&&
+        return clearLead(q)&&safeGrade(q)&&!blocked(cur,q[0],q[1],o[0],o[1],taken)&&!blocked(cur,q[0]+fx*.55,q[1]+fz*.55,o[0],o[1],null,false)&&
           !blocked(cur,q[0]+fx*1.1,q[1]+fz*1.1,o[0],o[1],null,false);
       };
       // Stay on the current choice while it is free, so dogs do not dither.
