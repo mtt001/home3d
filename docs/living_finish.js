@@ -10,7 +10,7 @@ export function indoorFinish(T,kind='wood',base='#98643a'){
     // World-aligned 11.4 cm boards. The same repeat and origin across doorways.
     const {map}=timber(T,base,false,true);
     map.repeat.set(1/182,1/182);
-    mat=new T.MeshStandardMaterial({map,roughness:.42,bumpMap:map,bumpScale:.045,side:T.DoubleSide});
+    mat=new T.MeshStandardMaterial({map,roughness:.48,bumpMap:map,bumpScale:.072,side:T.DoubleSide});
   }else if(kind==='tile'||kind==='linen'){
     const map=weave.surfaceMap?.(T,kind);
     if(map){
@@ -19,7 +19,7 @@ export function indoorFinish(T,kind='wood',base='#98643a'){
       map.repeat.set(repeat,repeat);
     }
     mat=new T.MeshStandardMaterial({color:base,map,roughness:kind==='tile' ? .39:.93,
-      bumpMap:map,bumpScale:kind==='tile' ? .065:.024,side:T.DoubleSide});
+      bumpMap:map,bumpScale:kind==='tile' ? .088:.04,side:T.DoubleSide});
   }else if(kind==='metal'){
     mat=new T.MeshStandardMaterial({color:base,roughness:.32,metalness:.34});
     weave.satin?.(mat);

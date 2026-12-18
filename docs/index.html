@@ -782,10 +782,12 @@ controls.autoRotateSpeed = 1.5;
 for (const ev of ['gesturestart','gesturechange','gestureend']) canvas.addEventListener(ev, e => e.preventDefault(), {passive:false});
 const hemisphere = new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 2.25); scene.add(hemisphere);
 const sun = new THREE.DirectionalLight(0xffffff, 1.25); sun.position.set(-600, 1400, -900); sun.castShadow = true;
-Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:4000}); sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:4000}); sun.shadow.mapSize.set(768,768); sun.shadow.normalBias=.55; sun.shadow.bias=-.00018;
 scene.add(sun);
 const interiorFill = new THREE.HemisphereLight(0xffe3c2, 0x504b63, 0); scene.add(interiorFill);
-const weave=await loadOptional('./room_weave.js');
+const [weave,indoorModule]=await Promise.all([loadOptional('./room_weave.js'),loadOptional('./indoor_light.js')]);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+const indoorLight=indoorModule?.createIndoorLight?.({T:THREE,scene,renderer,sun,M,cx,cy});
 finishKit.setRoomSurfaces?.(weave);
 const surface=(kind,color)=>indoorFinish?.(THREE,kind,color);
 const daylightRooms = ['客廳（含原臨街陽台）', '餐廳', '臥室1'];
@@ -808,8 +810,9 @@ for (const r of M.rooms) {
   const s = new THREE.Shape(r.points.map(([x,y]) => new THREE.Vector2(x-cx, -(y-cy))));
   const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI/2);  // normal up, (x,y) -> (x, 0, y)
   const finish = woodRoom(r.name) ? indoorFinish(THREE,'floor','#894326') :
-    r.name==='廚房' ? surface('tile','#fffdf8') :
-    new THREE.MeshLambertMaterial({color:r.color, side:THREE.DoubleSide});
+    r.name==='廚房' ? surface('tile','#fffdf8').clone() :
+    new THREE.MeshStandardMaterial({color:r.color, roughness:.77, side:THREE.DoubleSide});
+  indoorLight?.floor?.(finish);
   const m = new THREE.Mesh(g,finish);
   m.receiveShadow = true; scene.add(m);
 }
@@ -849,7 +852,7 @@ for (const finish of (M.floorFinishes || [])) {
     new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   const patch=new THREE.Mesh(geo,surface);patch.receiveShadow=true;scene.add(patch);
 }
-const wallMat = new THREE.MeshLambertMaterial({color:'#fbfaf7'});
+const wallMat = indoorLight?.wall ?? new THREE.MeshLambertMaterial({color:'#fbfaf7'});
 const lowMat = new THREE.MeshLambertMaterial({color:'#c9ced6'});
 const wallMeshes = [];
 let neighborUnits;
@@ -2551,6 +2554,7 @@ for (const o of OPEN) {
     const streetWindow = o.style === 'living_street';
     const windowFrame = (o.style === 'aluminum_double' || streetWindow) ? new THREE.MeshLambertMaterial({color:'#737c80'}) : frameMat;
     const clearGlass = streetWindow ? new THREE.MeshLambertMaterial({color:'#d7e7ec', transparent:true, opacity:0.12, depthWrite:false}) : glassMat;
+    indoorLight?.pane?.(clearGlass);
     if (streetWindow) {
       const streetWindowStart = openRoot.children.length;
       // Photo-matched sliding sashes (docs/window_lean.js WINDOW_SPECS): bronze frame, frosted + clear sash, transom.
@@ -2700,7 +2704,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
     location.href = url.href;
   },
   onAvatarError() { document.getElementById('showAvatar').checked = false; },
-  onAvatarLoaded(root) { toonMode.applyTree(root); },
+  onAvatarLoaded(root) { indoorLight?.owner?.(root); toonMode.applyTree(root); },
   onActiveChange(active) {
     globalThis.__fpvActive = active;
     syncWalkWalls();
@@ -2904,6 +2908,7 @@ function loop(now=0, frame=null) {
       if (!update || !rig) continue;
       const interaction=play.game.pose(pose.id);
       rig.position.y=pose.elevation||0;
+      rig.userData.airborne=pose.sofa==='jump'||pose.sofa==='downhill';
       update(dt, {...pose, x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
         excitement:interaction?.excitement??pose.excitement,
         viewTarget:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy}:viewTarget});
@@ -2970,6 +2975,13 @@ function loop(now=0, frame=null) {
   }
   // Scope the cut to this render. UI changes and journey snapshots must
   // always see the user's original room, label and furniture visibility.
+  if(indoorLight){
+    const inside=!streetShell&&!towerMode&&!xrPresenting&&!toonMode.enabled&&
+      !homeWorld.world?.context.journeyActive&&(fpv.active||closeOrbit);
+    if(inside!==indoorLight.active && !xrPresenting && !homeWorld.world?.context.journeyActive)
+      setShadowsEnabled(inside?indoorShadows:outsideShadows);
+    indoorLight.update?.({inside,items,groups,furniture:furnRoot.visible,day:sun.intensity});
+  }
   if(streetShell){
     for(const objects of [interiorObjects,openRootInteriorObjects]){
       for(const o of objects)if(o.visible){streetHidden.push(o);o.visible=false;}
@@ -2991,7 +3003,7 @@ function renderFrame(xrPresenting){
       const before=scene.onBeforeRender;
       scene.onBeforeRender=function(...args){
         before?.apply(this,args);
-        frameBoxes.begin?.(camera,renderer.shadowMap.enabled);
+        frameBoxes.begin?.(camera,renderer.shadowMap.enabled && !indoorLight?.active);
       };
       try{renderer.render(scene,camera);}
       finally{scene.onBeforeRender=before;frameBoxes.end?.();}
@@ -3022,7 +3034,12 @@ function setShadowsEnabled(enabled) {
   materials.forEach(material => { material.needsUpdate = true; });
 }
 installSolar({T:THREE,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
-shadowToggleButton.onclick = () => setShadowsEnabled(!renderer.shadowMap.enabled);
+let indoorShadows=true, outsideShadows=false;
+shadowToggleButton.onclick = () => {
+  setShadowsEnabled(!renderer.shadowMap.enabled);
+  if(indoorLight?.active) indoorShadows=renderer.shadowMap.enabled;
+  else outsideShadows=renderer.shadowMap.enabled;
+};
 const exteriorToggleButton = document.getElementById('exteriorToggle');
 let exteriorWallsTransparent = true;
 const exteriorWallMaterials = new Map();
