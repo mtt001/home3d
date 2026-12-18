@@ -89,3 +89,17 @@ t3('storefront materials follow the 外牆透明 mode (backing panel included)',
   root.userData.setTransparent(false);
   assert.equal(dark.opacity,1);
 })));
+
+t3('restored shop-sign lettering exists and canvases stay few (HOME3D-SHOP-SIGNS)',()=>import('../storefronts.js').then(({buildStorefronts})=>{
+  let made=0;
+  const had='document' in globalThis,prev=globalThis.document;
+  globalThis.document={createElement:()=>{made++;return {width:0,height:0,getContext:()=>new Proxy({},{get:()=>()=>{},set:()=>true})};}};
+  try{
+    const root=buildStorefronts(T,new T.Group(),0,0);
+    const texts=root.userData.signTexts;
+    for(const w of ['中信房屋','內湖麗湖加盟店','2633-5858','京舞門','舞蹈工作室','麗康診所','LE KANG CLINIC','CHINATRUST REAL ESTATE','麗康','Fun'])
+      assert.ok(texts.includes(w),'missing sign text '+w);
+    assert.equal(made,root.userData.signCanvases);
+    assert.ok(made>=6&&made<=8,'one shared canvas per sign, got '+made);
+  }finally{if(had)globalThis.document=prev;else delete globalThis.document;}
+}));

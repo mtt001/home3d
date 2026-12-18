@@ -39,7 +39,6 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   const leaf = (x,y,z,h,r,m,rotation=[0,0,0]) => {
     const items=foliage.get(m)||[]; items.push([x-cx,y,z-cy,h,r,rotation]); foliage.set(m,items);
   };
-  // Blank colour fields only. No logos, names or contact information.
   // Every shop gets one full-width lightbox fascia of the same height with a thin frame and slight depth;
   // the face glows a little so it reads as internally lit at dusk.
   const FASCIA_Y0=-702, FASCIA_Y1=-634;
@@ -57,6 +56,32 @@ export function buildStorefronts(THREE, parent, cx, cy) {
       for(const e of [a-2,b+2]) box(3,h+6,30,frameMat,e,mid,at);
     }
   };
+
+  // ---- Shop-sign lettering (restored, owner photos). One small transparent canvas per sign, drawn
+  // in plan centimetres at an undistorted scale; the canvas is also the emissive map so the
+  // lettering stays readable and glows after dark. Canvases are built once per sign and shared.
+  const FONT='"Noto Sans CJK TC", "PingFang TC", sans-serif';
+  const signTexts=[]; let signCanvases=0;
+  const signMat=(tex,opaque)=>{
+    const m=mat('#ffffff',{opacity:1,map:tex,emissive:'#ffffff',emissiveMap:tex,emissiveIntensity:.18,side:THREE.DoubleSide});
+    if(!opaque) m.alphaTest=.02;
+    return m;
+  };
+  // draw(g) works in plan cm with the origin at the sign's top-left corner.
+  const sign = (w,h,ppc,texts,draw,place,opaque=false) => {
+    signTexts.push(...texts);
+    if(typeof document==='undefined') return null;
+    const c=document.createElement('canvas'); c.width=Math.round(w*ppc); c.height=Math.round(h*ppc);
+    const g=c.getContext('2d'); if(!g) return null;
+    g.scale(ppc,ppc); g.textAlign='center'; g.textBaseline='middle'; draw(g);
+    signCanvases++;
+    const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
+    const m=signMat(tex,opaque), mesh=plane(w,h,m,...place);
+    mesh.renderOrder=2;
+    dusk.duskDrive?.(mesh,e=>{m.emissiveIntensity=.18+.62*e*(clock.signPower?.value??1);});
+    return mesh;
+  };
+  const WHITE='#ffffff';
 
   // Pale pink-grey granite slabs, dark-brown belt and deep pilaster bases.
   const westZ=[360,400,610,820,1030,1240,1450,1660,1745];
@@ -79,6 +104,24 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   }
   fascia(397,830,'west',-52,'#197a7d');
   fascia(830,1717,'west',-52,'#c97846');
+  // West fascia lettering (z 397..1717 left to right): teal franchise bay, CHT mark, then 中信房屋.
+  sign(1320,68,1.5,['內湖麗湖加盟店','2633-5858','中信房屋'],g=>{
+    const X=z=>z-397;
+    g.fillStyle=WHITE; g.font='bold 25px '+FONT; g.fillText('內湖麗湖加盟店',X(613),24,400);
+    g.font='bold 19px sans-serif'; g.fillText('2633-5858',X(613),50,400);
+    g.fillStyle=WHITE; g.fillRect(X(852),9,70,50);
+    g.fillStyle='#168b8c'; g.beginPath(); g.arc(X(887),34,17,0,Math.PI*2); g.fill();
+    g.strokeStyle=WHITE; g.lineWidth=3; g.beginPath(); g.arc(X(887),34,11,0,Math.PI*2); g.stroke();
+    g.beginPath(); g.moveTo(X(876),34); g.lineTo(X(898),34); g.moveTo(X(887),23); g.lineTo(X(887),45); g.stroke();
+    g.fillStyle=WHITE; g.font='bold 30px '+FONT; g.textAlign='left'; g.fillText('中信房屋',X(950),34);
+  },[-66.5,-668,1057,-Math.PI/2]);
+  // High cream sign above the fascia: 京舞門 舞蹈工作室.
+  box(34,67,280,metal,-40,-431.5,1582);
+  sign(264,53,3,['京舞門','舞蹈工作室'],g=>{
+    g.fillStyle='#f4f1e9'; g.fillRect(0,0,264,53);
+    g.fillStyle='#354b49'; g.font='bold 26px '+FONT; g.fillText('京舞門',132,20,250);
+    g.font='bold 10px sans-serif'; g.fillText('舞蹈工作室',132,42,250);
+  },[-58,-431.5,1582,-Math.PI/2],true);
   // Deep glazing frames and an understated interior desk / chair rhythm.
   for(const z of [505,690,875,1060,1245,1430,1615]){
     box(7,242,5,deepBrown,-34,-891,z);
@@ -174,8 +217,20 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   fascia(682,1285,'south',1774,'#17669b');
   fascia(1305,1957,'south',1774,'#e6dfcf');
   fascia(1985,2522,'south',1774,'#50392f');
+  // South fascia lettering.
+  sign(640,68,2,['中信房屋','CHINATRUST REAL ESTATE'],g=>{
+    g.fillStyle=WHITE; g.font='bold 36px '+FONT; g.fillText('中信房屋',320,26,600);
+    g.font='bold 11px sans-serif'; g.fillText('CHINATRUST REAL ESTATE',320,54,600);
+  },[334,-668,1788.5,0]);
+  sign(603,68,2,['麗康診所','LE KANG CLINIC'],g=>{
+    g.fillStyle=WHITE; g.font='bold 36px '+FONT; g.fillText('麗康診所',301,26,560);
+    g.font='bold 11px sans-serif'; g.fillText('LE KANG CLINIC',301,54,560);
+  },[983.5,-668,1788.5,0]);
   // Vertical projecting signs at two bay edges, clear of the 2F window band.
   box(56,128,28,clinicBlue,660,-684,1784);
+  sign(54,122,4,['麗康'],g=>{
+    g.fillStyle=WHITE; g.font='bold 44px '+FONT; g.fillText('麗',27,36); g.fillText('康',27,86);
+  },[660,-684,1798.5,0]);
   box(56,128,28,lightbox('#c7743c'),1291,-684,1784);
 
   // One-piece canopy-like roller covers and fine pilaster belt course; no fixtures cross into 2F.
@@ -183,6 +238,11 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     box(b-a,45,42,shutter,(a+b)/2,-752,1749);
     for(let yy=-770;yy<-731;yy+=6) box(b-a,2,45,darkMetal,(a+b)/2,yy,1772);
   }
+  // Fun: round dark-brown plaque on the cream bay.
+  sign(60,60,4,['Fun'],g=>{
+    g.fillStyle='#49382f'; g.beginPath(); g.arc(30,30,30,0,Math.PI*2); g.fill();
+    g.fillStyle=WHITE; g.font='bold 24px sans-serif'; g.fillText('Fun',30,31,50);
+  },[1630,-668,1788.5,0]);
   // 2F security diamond grille at each west-facing window; retain the glazing behind it.
   for(const zc of [300,700,1110,1510]){
     const centerY=-441;
@@ -235,6 +295,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
       m.needsUpdate=true;
     }
   };
+  root.userData.signTexts=signTexts; root.userData.signCanvases=signCanvases;
   root.userData.setTransparent=setTransparent;
   root.userData.setExterior=enabled=>setTransparent(!enabled);
   return root;
