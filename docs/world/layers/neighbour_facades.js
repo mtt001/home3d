@@ -329,6 +329,24 @@ function laneStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,ground}
       if(i!==Math.floor(bays/2))boxFront(detail,front,l,r,g,g+.7,1.3,C.hedge,0x264a2b);
     }
     const m=Math.floor(bays/2)+.5,ms=m/bays,rad=1.4;
+    if(b.osm_id==='829966484'){
+      // The old ground skirt (g) is buried for terrain clearance. Lay
+      // the fan steps on the approach grade instead, including risers.
+      const [x,,z]=at(front,ms,0,2.2),base=ground?.(x,z)??floor;
+      for(let step=0;step<2;step++){
+        const y=base+.14*(step+1),radius=rad-.31*step;
+        const fan=a=>at(front,ms+Math.cos(a)*radius/front.len,y,.9+Math.sin(a)*radius);
+        const c=at(front,ms,y,.9);
+        for(let k=0;k<14;k++){
+          const a=fan(Math.PI*k/14),d=fan(Math.PI*(k+1)/14);
+          detail.tri(c,a,d,C.stone);
+          const bottom=y-(step ? .14 : .42);
+          detail.quad(a,d,[d[0],bottom,d[2]],[a[0],bottom,a[2]],C.stoneDark);
+        }
+      }
+      boxFront(detail,front,ms-1.09/front.len,ms+1.09/front.len,base-.2,base+.28,.9,C.stone,C.stoneDark);
+      return;
+    }
     const c=at(front,ms,g+.05,.9);
     for(let k=0;k<8;k++){
       const a0=Math.PI*k/8,a1=Math.PI*(k+1)/8;

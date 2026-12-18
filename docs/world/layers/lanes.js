@@ -171,6 +171,12 @@ function sideTypes(net,lane){
       if(lane.id==='road:420466835' && side*A.nx>0 && mz>6.5 && mz<27){
         type='none';height=0;
       }
+      // The mapped uphill frontage already has its own hedge, utility hut,
+      // arcade and railings. A random second wall hides them at eye level.
+      if(gap>2.6 && ((lane.id==='road:420466834' && mx<-13) ||
+         (lane.id==='road:439390361' && mx>=-109))){
+        type='kerb';height=0;
+      }
       // Keep procedural walls and hedges out of the uphill parking strip.
       if(lane.id==='road:439390361' && side*A.nz<0 && mx<-109 && mx>-215){
         type='none';height=0;
@@ -422,6 +428,18 @@ export function laneTileContent(net,ground,tile,segs){
     const G=(S,o,dy)=>{const x=S.x+S.nx*o*S.m,z=S.z+S.nz*o*S.m;return [x,ground(x,z)+dy,z];};
     const strip=(o0,o1,dy,col)=>E.quad(P(A,o0,dy),P(A,o1,dy),P(B,o1,dy),P(B,o0,dy),col);
     const mx=(A.x+B.x)/2,mz=(A.z+B.z)/2,s=(A.s+B.s)/2,w=lane.w;
+    // Flush concrete apron between the gutter and retaining wall. Sample
+    // all four corners independently so the parking strip follows the bend.
+    if(lane.id==='road:439390361'&&mx<-95&&mx>-216){
+      const slab=(start,end,col)=>{
+        const q=(S,o)=>G(S,o,.018);
+        E.quad(q(A,start),q(A,end),q(B,end),q(B,start),col);
+      };
+      slab(3,3.19,COL.kerbTop);
+      slab(3.19,5.18,shade(COL.kerb,.81+.025*(i%3)));
+    }
+    const bend=lane.id==='road:420466834' && mx<-14;
+    const uphill=lane.id==='road:439390361' && mx>-160;
     // At crossings the zebra surface owns the full width of the lane.
     // Keep the paint and gutter out even when only the end of a strip overlaps.
     const trim=net.edgeGap(mx,mz,lane.id,A.tx,A.tz).gap<.3 ||
@@ -445,6 +463,19 @@ export function laneTileContent(net,ground,tile,segs){
       }
       for(const side of [-1,1]){
         strip(side*(w/2-.3),side*w/2,.03,shade(COL.gutter,jitter));
+        if((bend||uphill)&&side*A.nz<0){
+          // Interpolate on the two gutter triangles, not the DEM beneath
+          // them. A fresh ground sample can bury grates on a cross slope.
+          const corners=[P(A,side*2.7,.03),P(A,side*3,.03),P(B,side*3,.03),P(B,side*2.7,.03)];
+          const point=(t,u,h)=>corners[0].map((a,k)=>{
+            const [,b,c,d]=corners.map(pt=>pt[k]);
+            return a+(k===1?h:0)+(t>u?(d-a)*t+(c-d)*u:(b-a)*u+(c-b)*t);
+          });
+          const grate=(a,b,h,color)=>E.quad(point(a,.06,h),point(a,.94,h),point(b,.94,h),point(b,.06,h),color);
+          grate(.32,.68,.006,COL.tyre);
+          for(let j=0;j<7;j++)grate(.335+j*.05,.355+j*.05,.009,COL.pole);
+        }
+        if(bend && side*A.nz>0 && mx>-31 && mx<-18)continue;
         const line=red?COL.red:yellow?COL.yellow:COL.white,o=side*(w/2-.46);
         strip(o-(red?.09:.06),o+(red?.09:.06),.04,line);
       }
@@ -493,6 +524,22 @@ export function laneTileContent(net,ground,tile,segs){
   const scooters=[];
   for(const lane of lanes)for(const sc of laneScooters(net,lane,segs))
     if(tileKey(sc.x,sc.z)===tile.key)scooters.push({...sc,y:ground(sc.x,sc.z)+lift+.005});
+  // Unpainted details use the static colour batch, not the paint-tinted
+  // instance. Local +X is the front wheel, matching the instance matrix.
+  for(const sc of scooters){
+    if(sc.x < -165 || sc.x > -13 || sc.z < -32 || sc.z > -15)continue;
+    const at=(u,h,v)=>[sc.x+u*sc.tx-v*sc.tz,sc.y+h,sc.z+u*sc.tz+v*sc.tx];
+    const face=(x,y,z,w,h,color)=>E.quad(at(x,y,z-w),at(x,y+h,z-w),at(x,y+h,z+w),at(x,y,z+w),color);
+    face(-.844,.55,0,.105,.088,lin(0xb82417));
+    face(-.805,.375,0,.102,.108,COL.white);
+    for(const side of [-1,1]){
+      const z=.285*side;
+      E.quad(at(.39,1.08,z),at(.39,1.26,z*1.2),at(.39,1.26,z*1.2+.018),at(.39,1.08,z+.018),COL.tyre);
+      face(.39,1.235,z*1.2,.064,.078,COL.tyre);
+      face(.386,1.245,z*1.2,.05,.056,COL.pole);
+      E.quad(at(-.56,.15,.18*side),at(-.56,.27,.18*side),at(-.19,.25,.18*side),at(-.19,.155,.18*side),COL.rail);
+    }
+  }
   return {pos:E.pos,col:E.col,scooters};
 }
 

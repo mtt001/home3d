@@ -152,6 +152,12 @@ export function streetFarBand(context){
   const green=0x2f4d3d,stone=0xb9ad98,post=0xa89c88,cap=0xcdc3b2;
   // Railing: low stone wall, two iron rails, slim balusters; stone posts with caps every unit.
   for(const r of plan.rails){
+    // Arcade entrance opposite the upper bend. Leave the flanking
+    // stone piers and lantern in place, with a paved approach between.
+    if(r.x>-95 && r.x<-92){
+      box(r,0,0,0,9,2.54,1.95,cap);
+      continue;
+    }
     box(r,0,0,-25,55,r.len+.04,.3,stone);
     box(r,0,0,57,63,r.len,.3,cap);
     box(r,0,0,66,72,r.len,.06,green);box(r,0,0,128,134,r.len,.06,green);
