@@ -64,6 +64,10 @@ export function facadeLayout(model) {
         // Deck at finished floor height, with 105 cm guards on three sides.
         part('band',l-12,r+12,6,105,y-12,y);
         part('rail',l-9,r+9,96,100,y+101,y+105);
+        if(y>=UPPER_Y){
+          part('frame',l-11,r+11,94,102,y+105,y+109);
+          part('rail',l-9,r+9,96,100,y+83,y+86);
+        }
         part('rail',l-9,r+9,96,100,y+12,y+16);
         for(let u=l-9;u<=r+6;u+=17)part('rail',u,u+3,96,100,y,y+101);
         for(const u of [l-9,r+6]) {
@@ -227,8 +231,8 @@ export function buildFacade(T,model) {
     }
   };
   group.userData.setTowerMode(false);
-  const colors={tile:0xc1a7af,band:0x75443d,frame:0x746d78,rail:0x55545a,
-    glass:0x81999e,stone:0xa69a90};
+  const colors={tile:0xc4aaa6,band:0x75443d,frame:0x92887f,rail:0x696361,
+    glass:0x70878a,stone:0xa69a90};
   for(const mode of ['all','tower'])for(const [finish,color] of Object.entries(colors)){
     for(const high of [false,true]){
     const parts=boxes.filter(b=>b.finish===finish&&b.mode===mode&&(b.lo[1]>=UPPER_Y)===high);

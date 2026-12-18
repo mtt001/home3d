@@ -33,13 +33,13 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
   upperBrick.onBeforeCompile = applyBrickShader;
   upperBrick.customProgramCacheKey = () => 'lower-upper-pink-grey-tile-v1';
   const slabMat = makeMat('#c9aa8c');
-  const upperBand = makeMat('#857d89');
-  const glass = new THREE.MeshLambertMaterial({ color: '#24383d', transparent: true, opacity: 0.22, depthWrite: false });
+  const upperBand = makeMat('#75443d');
+  const glass = new THREE.MeshLambertMaterial({ color: '#415356', transparent: true, opacity: 0.22, depthWrite: false });
   const trim = makeMat('#392d2a');
   const stoneJoint = makeMat('#cbbfc0');
   const stairMat = makeMat('#997c80');
   const upperStairMat = makeMat('#b89ea6');
-  const upperFrameMat = makeMat('#746d78');
+  const upperFrameMat = makeMat('#988c7f');
   const latticeMat = makeMat('#70584d');
   const silverMat = makeMat('#aeb5b5');
   const shutterMat = makeMat('#174b32');
@@ -142,16 +142,11 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       wallZ(0,0,1714,-1065,45,18,slabMat); wallZ(2536,0,1714,-1065,45,18,slabMat);
       for (let n=0;n<3;n++) add(190,15,48,slabMat,1100,-1057.5+n*15,-330+n*48);
       // West-side retail glazing, stonework and planters are built in storefronts.js.
-      // Small, selective window air conditioners on street-facing shop piers.
-      for (const x of [335, 1000, 1770, 2260]) {
-        add(96, 48, 42, slabMat, x, y + 350, 1726);
-        add(72, 7, 4, trim, x, y + 350, 1748);
-      }
     } else {
       // North and south elevations: framed openings, deep sills and restrained balconies.
       wallX(x1, x2, z2, y, h);
       const southXs = level === 1 ? [210, 560, 900, 1280, 1660, 2050, 2350] : [210, 560, 900, 1280, 1660, 1900];
-      for (const x of southXs) windowSouth(x, y + h * 0.53, z2, level === 1 ? 190 : 205, 164, [560,1280,2050].includes(x));
+      for (const x of southXs) windowSouth(x, y + h * 0.53, z2, level === 1 ? 190 : 205, 164, level === 2 && [560,1280,2050].includes(x));
       if (level !== 2) wallX(x1, x2, z1, y, h);
       const northXs = level === 2 ? [180, 500, 820, 1510, 1810] : [180, 500, 820, 1510, 1810, 2110, 2390];
       for (const x of northXs) windowNorth(x, y + h * 0.53, z1 + (level === 2 && x > 1339 ? 420 : 0), 148, 154);
@@ -165,12 +160,15 @@ export function buildLowerFloors(THREE, scene, cx, cy) {
       }
       // A few compact AC units and external conduits keep the older street character.
       for (const x of [x1, x2]) {
-        const face = x < 100 ? -20 : 20;
-        const acZ = 700 + level * 90 + (level === 2 && x > 1339 ? 420 : 0);
-        add(68, 38, 54, slabMat, x + face, y + h * 0.78, acZ);
-        const pipeZ = zz => zz + (level === 2 && x > 1339 ? 420 : 0);
-        add(12, h - 70, 12, latticeMat, x + face * 1.5, y + h / 2, pipeZ(240));
-        for (const zz of [430, 1120]) add(8, 6, 28, latticeMat, x + face * 1.5, y + h * 0.3, pipeZ(zz));
+        // Fit the condenser on the pier between casements, not on the glass.
+        const side=x===x1?-1:1;
+        const z=500+(level===2 && x>1339 ? 420 : 0);
+        const center=y+181;
+        add(38,48,62,slabMat,x+side*32,center,z);
+        for(let dy=-16;dy<=16;dy+=6)add(3,3,48,trim,x+side*52,center+dy,z);
+        for(const dz of [-21,21])add(49,4,5,silverMat,x+side*29,center-26,z+dz);
+        add(6,h,6,silverMat,x+side*16,y+h/2,z+35);
+        add(7,6,17,silverMat,x+side*16,center,z+31);
       }
     }
     if(level>0){

@@ -1,5 +1,20 @@
 import * as clock from './world/layers/night_clock.js';
 import * as dusk from './world/layers/dusk.js';
+// Clip v = slope*u + intercept in the plane of each window (cm).
+export function diamondBars(width,height,pitch=22){
+  const bars=[];
+  if(!(pitch>0 && width>0 && height>0 && Number.isFinite(width+height)))return bars;
+  const limit=(width+height)/2;
+  for(const slope of [-1,1])for(let b=Math.ceil(-limit/pitch)*pitch;b<limit;b+=pitch){
+    const left=Math.max(-width/2,-height/2-slope*b);
+    const right=Math.min(width/2,height/2-slope*b);
+    if(right-left<1)continue;
+    const u=(left+right)/2;
+    bars.push([u,slope*u+b,(right-left)*Math.SQRT2,slope*Math.PI/4]);
+  }
+  return bars;
+}
+
 // Street-facing 1F retail reconstruction. All dimensions use surveyed plan cm.
 export function buildStorefronts(THREE, parent, cx, cy) {
   const root = new THREE.Group();
@@ -274,23 +289,54 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   },[1630,-668,1788.5,0]);
   // Fun plaque bracket (cream arm) as on the old photo-based model.
   box(102,8,20,cream,1630,-720,1782);
-  // 2F security diamond grille at each west-facing window; retain the glazing behind it.
-  for(const zc of [300,700,1110,1510]){
-    const centerY=-441;
-    for(let yy=-508;yy<=-374;yy+=22) box(3,3,148,metal,-19,yy,zc);
-    for(let zz=-66;zz<=66;zz+=22){
-      box(3,3,188,metal,-20,centerY,zc+zz,[Math.PI/4,0,0]);
-      box(3,3,188,metal,-20,centerY,zc+zz,[-Math.PI/4,0,0]);
+  // 2F aluminium transoms and diamond mesh. Local horizontal is +Z on the west.
+  const west=diamondBars(308,152),south=diamondBars(188,162);
+  for(const z of [300,700,1110,1510]){
+    for(const [u,v,length,angle] of west)
+      box(1.2,1.2,length,metal,-28,-441+v,z+u,[-angle,0,0]);
+    for(const u of [-78,78])box(10,154,5,metal,-20,-441,z+u);
+    box(9,5,310,metal,-20,-394,z);
+  }
+  const southCenters=[210,560,900,1280,1660,2050,2350];
+  for(const x of southCenters){
+    for(const [u,v,length,angle] of south)
+      box(length,1.2,1.2,metal,x+u,-441+v,1741,angle);
+    box(190,5,10,metal,x,-391,1734);
+  }
+  // Pink granite with ~1 cm joints. Cut the three middle courses back
+  // to the jambs, keeping narrow offcuts free of relief studs.
+  const studs=[];
+  const pitch=2536/42;
+  for(let row=0;row<5;row++){
+    const y=-570+60*row;
+    for(let i=0;i<42;i++){
+      let a=i*pitch+.5,b=(i+1)*pitch-.5;
+      if(row>0&&row<4)for(const x of southCenters){
+        if(a>=x+106||b<=x-106)continue;
+        if(a<x-106)b=x-106;
+        else a=x+106;
+      }
+      if(b-a<1)continue;
+      const x=(a+b)/2;
+      box(b-a,59,14,stoneLight,x,y,1729);
+      if(b-a>35)studs.push([x,y]);
     }
   }
-  // South window security mesh is inset and clipped to each actual glazing opening.
-  for(const [a,b] of [[115,305],[465,655],[805,995],[1185,1375],[1565,1755],[1955,2145],[2255,2445]]){
-    const center=(a+b)/2;
-    for(let yy=-493;yy<=-389;yy+=20) box(2,2,b-a-18,metal,center,yy,1732);
-    for(let xx=a+12;xx<b-12;xx+=20){box(2,112,2,metal,xx,-441,1732,[0,0,Math.PI/4]);box(2,112,2,metal,xx,-441,1732,[0,0,-Math.PI/4]);}
+  const relief=new THREE.InstancedMesh(
+    new THREE.ConeGeometry(8,3,4,1,true,Math.PI/4),stone,studs.length);
+  const matrix=new THREE.Matrix4().makeRotationX(Math.PI/2);
+  studs.forEach(([x,y],i)=>relief.setMatrixAt(i,matrix.setPosition(x-cx,y,1737.5-cy)));
+  root.add(relief);
+  for(const y of [-608,-307]){
+    box(2548,13,22,brown,1262,y,1736);
+    box(22,13,1747,brown,-12,y,873.5);
   }
-  // Small pale granite joints continue the upper facade without crossing window glass.
-  for(const x of [668,1291,1971]) box(28,298,30,stone,x,-451,1732);
+  // Narrow stone return and paired lightbox brackets, clear of the printed faces.
+  box(31,296,4,stoneLight,-10,-450,1726,[0,-Math.PI/4,0]);
+  for(const x of [84,421,756,1122,1460,1828,2174,2475]){
+    box(5,5,53,darkMetal,x,-622,1746);
+    box(5,24,5,darkMetal,x,-633,1770);
+  }
 
   for(const [material,parts] of foliage){
     const mesh=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,3),material,parts.length);

@@ -10,12 +10,12 @@ export function buildTower(THREE, scene, cx, cy) {
   scene.add(root);
 
   const wall = createTowerTile(THREE);
-  const band = new THREE.MeshLambertMaterial({ color: '#857d89' });
-  const stair = new THREE.MeshLambertMaterial({ color: '#b89ea6' });
+  const band = new THREE.MeshLambertMaterial({ color: '#75443d' });
+  const stair = new THREE.MeshLambertMaterial({ color: '#c2aaa6' });
   const frame = new THREE.MeshLambertMaterial({ color: '#746d78' });
   const glass = new THREE.MeshLambertMaterial({ color: '#81999e', side: THREE.DoubleSide });
   const grille = new THREE.MeshLambertMaterial({ color: '#55545a' });
-  const roof = new THREE.MeshLambertMaterial({ color: '#8a7b88' });
+  const roof = new THREE.MeshLambertMaterial({ color: '#706966' });
   const metal = new THREE.MeshLambertMaterial({ color: '#77777b' });
   const planter = new THREE.MeshLambertMaterial({ color: '#92746a' });
   const foliage = new THREE.MeshLambertMaterial({ color: '#567459' });

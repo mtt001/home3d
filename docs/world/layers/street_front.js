@@ -124,21 +124,12 @@ export function streetFront({ground,transform:t}){
   }
   kit.box('front',719,1137,t.gradeCm+778,t.gradeCm+790,1736,1882,0x696867);
   kit.box('front',719,1137,t.gradeCm+1030,t.gradeCm+1035,1736,1882,0x80959a);
-  // Facade: a regular grid of equal square panels, flush with the wall, one pyramid stud in each centre.
-  // Panels skip the window openings; the dark reddish-brown floor bands run straight and unbroken.
-  const windows=[[115,305],[465,655],[805,995],[1185,1375],[1565,1755],[1955,2145],[2255,2445]];
-  const PITCH=64,SIDE=56;
-  for(let row=0;row<5;row++)for(let col=0;col<39;col++){
-    const x=32+col*PITCH,yc=t.gradeCm+480+row*PITCH;
-    const y0=yc-SIDE/2,y1=yc+SIDE/2;
-    const wTop=t.gradeCm+676+6,wBot=t.gradeCm+572-6;
-    if(y1>wBot&&y0<wTop&&windows.some(([a,b])=>x+SIDE/2>a-6&&x-SIDE/2<b+6))continue;
-    kit.box('front',x-SIDE/2,x+SIDE/2,y0,y1,1735,1737.4,0xd9bab6);
-    kit.box('front',x-9,x+9,yc-9,yc+9,1737.4,1739.4,0xcba5a1);
-    kit.box('front',x-4,x+4,yc-4,yc+4,1739.4,1741,0xc29a96);
-  }
-  for(const y of [t.gradeCm+426,t.gradeCm+770])
-    kit.box('front',0,2536,y,y+22,1735,1745,0x5e3a33);
+  // Terrace steel edge, intermediate glazing bars and front guard.
+  for(const h of [835,884,1035])
+    kit.box('front',719,1137,t.gradeCm+h,t.gradeCm+h+5,1871,1879,ink);
+  for(const x of [723,825,928,1030,1133])
+    kit.box('front',x-3,x+3,t.gradeCm+1035,t.gradeCm+1040,1736,1882,ink);
+  // 2F cladding shares the exact opening schedule in storefronts.js.
   // Pavement: very light 30 cm tiles with a visible grout grid, a repeating grey / dusty-pink diamond motif,
   // a red kerb at the road edge and a yellow anti-slip strip on every step nosing.
   const yTop=t.gradeCm+15,bTop=t.gradeCm+30,floor=t.gradeCm+45;
