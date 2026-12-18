@@ -10,15 +10,20 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
   const panel=document.createElement('aside');
   panel.id='solarPanel';
   panel.style.cssText='position:fixed;z-index:1200;right:12px;top:max(65px,env(safe-area-inset-top));width:min(326px,calc(100vw - 24px));box-sizing:border-box;max-height:74dvh;overflow:auto;padding:15px;background:#fffef8f7;border:1px solid #dbd9cf;box-shadow:0 6px 32px #28344530;border-radius:18px;color:#253846;font-size:15px;line-height:1.6';
-  panel.innerHTML=`<style>#solarPanel :is(button,select,input){min-height:40px;font:inherit;touch-action:manipulation}#solarPanel label{display:flex;align-items:center;justify-content:space-between;gap:8px}#solarPanel input[type=range]{width:100%;margin:0}#solarPanel small{display:block;color:#536378}#solarPanel output{font-variant-numeric:tabular-nums}</style>
+  panel.innerHTML=`<style>#solarPanel :is(button,select,input){min-height:44px;min-width:44px;font:inherit;touch-action:manipulation}#solarPanel label{display:flex;align-items:center;justify-content:space-between;gap:8px}#solarPanel input[type=range]{width:100%;margin:0}#solarPanel .solar-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0}
+    #solarPanel .solar-row label{flex:1 0 auto;min-height:44px;justify-content:flex-start;cursor:pointer}
+    #solarPanel input[type=checkbox]{min-width:22px;width:22px;height:22px;min-height:0;margin:0;accent-color:#2865bf}
+    #solarPanel button,#solarPanel select{border:1px solid #ccd4db;background:white;border-radius:10px;color:inherit;padding:4px 9px}
+    #solarPanel summary{min-height:44px;box-sizing:border-box}
+    #solarPanel small{display:block;color:#536378}#solarPanel output{font-variant-numeric:tabular-nums}</style>
     <button style="float:right" aria-label="收合採光面板">✕</button><b>☀ 時間／季節</b>　<output></output>
     <label>台北時間<input type="date" required></label>
     <input type="range" min="0" max="1439" aria-label="時間">
-    <label>天候<select><option value="sunny">晴</option><option value="cloudy">多雲</option><option value="overcast">陰</option><option value="rain">雨</option></select>
-    <input type="checkbox">室內燈</label>
-    <label>季節<select data-season><option value="spring">春</option><option value="summer">夏</option><option value="autumn">秋</option><option value="winter">冬</option></select>
-      <button data-play>▶ 快轉一天</button></label>
-    <label><input type="checkbox" data-auto checked>日落自動開燈</label>
+    <div class="solar-row"><label>天候<select><option value="sunny">晴</option><option value="cloudy">多雲</option><option value="overcast">陰</option><option value="rain">雨</option></select>
+    <label><input type="checkbox">室內燈</label></div>
+    <div class="solar-row"><label>季節<select data-season><option value="spring">春</option><option value="summer">夏</option><option value="autumn">秋</option><option value="winter">冬</option></select></label>
+      <button data-play>▶ 快轉一天</button></div>
+    <div class="solar-row"><label><input type="checkbox" data-auto checked>日落自動開燈</label></div>
     <small></small><small></small><button data-solar-now>回到現在</button> <button data-solar-stop>結束預覽</button>`;
   document.body.append(panel);panel.hidden=true;
   const $=s=>panel.querySelector(s),date=$('[type=date]'),time=$('[type=range]'),sky=$('select'),lamp=$('[type=checkbox]');
@@ -129,9 +134,12 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     start();
     if(!panel.hidden&&!feed)feed=createWeatherFeed(value=>{reading=value;if(live)update()});
   };
+  // Collapse the sheet like ✕ without resetting the chosen light or season.
+  document.querySelector('#bcompare')?.addEventListener('click',()=>{panel.hidden=true});
   let walking=false;
   new MutationObserver(()=>{
     const next=document.body.classList.contains('journey-active');
+    if(next||document.body.classList.contains('fpv-active'))panel.hidden=true;
     if(walking===next)return;
     walking=next;
     if(walking)nightClock.setSolarClock?.(null);else update();

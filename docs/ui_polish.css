@@ -42,6 +42,33 @@ html.home3d-wide #stage { height:calc(100dvh - 160px); }
   html.home3d-wide .home3d-wide-controls { flex-wrap:wrap; flex-basis:auto; row-gap:6px; }
   html.home3d-wide #stage { height:calc(100dvh - 210px); }
 }
+/* Keep the entire bottom row, including 更多, within iPad mini's viewport. */
+@media (min-width:900px) and (max-width:1250px) {
+  html.home3d-wide .home3d-wide-controls { column-gap:4px; flex-wrap:wrap; }
+  html.home3d-wide .home3d-wide-controls > :is(label,button) { padding-inline:5px; gap:3px; }
+}
+
+@media (min-width:900px) and (min-height:640px) {
+  /* Keep the right rail, including 開窗看外面, clear on first use. */
+  #stage .quick-start { right:150px; top:12px; }
+  .compare-open .quick-start,
+  body:has(#solarPanel:not([hidden])) .quick-start,
+  #stage:has(#dogActions:not([hidden])) .quick-start { display:none; }
+  /* Leave room for the navigation pad and keep Street View unobstructed. */
+  #solarPanel { max-height:calc(100dvh - 334px)!important; padding-block:8px!important; overscroll-behavior:contain; }
+  body:has(.compare-open) #solarPanel { right:calc(50% + 12px)!important; }
+  /* Open inwards, outside the bottom-right navigation pad. */
+  #stage .dog-play #dogActions {
+    position:absolute; right:158px; top:0; width:208px;
+    overscroll-behavior:contain; background:#fff8ee;
+  }
+  #stage .fpv-mini-map.radar .head button { width:44px; height:44px; font-size:20px; }
+  #stage .fpv-mini-map.radar.collapsed .head button { top:6px; }
+  #stage .dog-guide button, #stage .fpv-gyro-toggle, #stage .fpv-cardboard-toggle {
+    min-height:44px; font-size:15px;
+  }
+  #stage .fpv-cardboard-toggle { bottom:calc(116px + env(safe-area-inset-bottom)); }
+}
 /* narrow (< 900px, original DOM): wrapped controls keep 44px targets */
 html:not(.home3d-wide) .ctrl button, html:not(.home3d-wide) .ctrl label { min-height:44px; display:inline-flex; align-items:center; }
 html:not(.home3d-wide) .ctrl input[type=checkbox] { width:20px; height:20px; }
