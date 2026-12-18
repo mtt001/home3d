@@ -48,3 +48,31 @@ test('both dogs keep four contacts on bedding during breathing',{skip:!T},()=>{
     }
   }
 });
+
+import * as dining from '../docs/dining_placement.js';
+test('rendered dining furniture clears all four former contacts including stroller grip',{skip:!T},()=>{
+  const html=readFileSync(new URL('../docs/index.html',import.meta.url),'utf8');
+  const body=html.slice(html.indexOf('function makeFurniture(f)'),html.indexOf('const furnRoot ='));
+  // Exercise the actual chair, cabinet, desk, wall art and stroller builders.
+  const box=(w,h,d,color,x,y,z)=>{
+    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d));
+    mesh.position.set(x,y,z);return mesh;
+  };
+  const build=new Function('THREE','M','FCOL','box','makeR1Shelf','makeWindowFurniture',
+    body+';return makeFurniture;')(T,{}, {},box,()=>null,()=>false);
+  const room=items.filter(f=>f.id.startsWith('餐廳-')||['書桌-1','客廳掃描-9'].includes(f.id)).map(f=>({...f}));
+  const measure=()=>{
+    const groups=new Map(room.map(f=>{
+      const g=build(f);
+      g.position.set(f.x,f.elev||0,f.y);g.rotation.y=-f.angle;
+      return [f.id,g];
+    }));
+    return captureFurniture(T,room,groups);
+  };
+  assert.equal(audit(measure()).pairs.length,4);
+  dining.placeDining?.(room);
+  const placed=measure();
+  assert.deepEqual(audit(placed).pairs,[]);
+  const cart=placed.find(f=>f.id==='餐廳-5').b;
+  assert.ok(Math.abs(cart[1])<.01 && cart[5]<683 && cart[2]>560 && cart[3]<640);
+});
