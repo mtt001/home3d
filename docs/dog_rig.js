@@ -446,7 +446,7 @@ export function makeDogRig(THREE, item = {}) {
   };
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
   const minLegY=hip=>{
-    root.updateMatrixWorld(true);let min=Infinity;
+    hip.updateWorldMatrix(true,true);let min=Infinity;
     hip.traverse(mesh=>{if(!mesh.isMesh)return;const p=mesh.geometry.attributes.position,point=new THREE.Vector3();for(let i=0;i<p.count;i++){point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);min=Math.min(min,point.y);}});
     return min;
   };
@@ -721,6 +721,16 @@ export function makeDogRig(THREE, item = {}) {
       lock.y=root.position.y+.42;
       targetPaw.copy(lock).applyMatrix4(toBody);
       hip.position.add(targetPaw.sub(paw.applyMatrix4(toBody)).clampLength(0,3.5));
+    }
+    // The seat elevation is already on root. Keep the pads still as the
+    // sleeping torso breathes and curls. Use world Y to include parent scaling.
+    if((sleeping||watching)&&!moving){
+      body.updateWorldMatrix(true,false);
+      const vertical=body.matrixWorld.elements[5];
+      if(vertical>1e-6){
+        const surface=root.matrixWorld.elements[13]+.08*vertical;
+        for(const {hip} of legs)hip.position.y+=(surface-minLegY(hip))/vertical;
+      }
     }
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);

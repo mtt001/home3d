@@ -55,6 +55,9 @@ export function foldCurtain(base, out, {w, drop, width, sway = 0, time = 0, forw
     out[i + 1] = base[i + 1];
     out[i + 2] = depth * (Math.sin(phase) + .25 * Math.sin(phase * 2)) - 1.75 + forward +
       sway * 4.5 * Math.pow(low, 1.5) * Math.sin(u * 6 * Math.PI - time * 5);
+    // Right-hand folds pass behind the tall cabinet, including during sway.
+    const gather = ramp(forward / 6);
+    out[i+2] -= gather * Math.max(0, out[i+2] - 4);
   }
   return out;
 }

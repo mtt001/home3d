@@ -695,6 +695,7 @@ import {createLayoutSlotStore, validateFurniture} from './layout_slots.js';
 import {compareFurniture} from './layout_compare.js';
 import {connectFurnitureCatalogSearch} from './furniture_catalog_search.js';
 import {installDogPlay} from './dog_play.js';
+import * as folding from './folding_chair.js';
 import {makeWindowFurniture} from './living_window.js';
 import {WINDOW_SPECS,buildSlidingWindow,buildVenetianBlind,installWindowLean} from './window_lean.js';
 import {makeLivingTable} from './living_table.js';
@@ -1322,7 +1323,7 @@ function makeFurniture(f) {
       cap.position.set(w*0.1, 10+sh*2+2, 0); g.add(cap);
       g.add(box(w*0.35, 26, d*0.6, '#f5f5f5', w*0.2, 10+sh+14, 0));
       for (let k = 0; k < 3; k++) g.add(box(w*0.32, 9, d*0.6, '#d9b98a', -w*0.25, 14+k*10, 0));   // small drawer cart
-      g.add(box(22, 26, 8, '#1a1a1a', w/2-6, 10+sh*1.5, -d/2-4));                                    // hanging black bag
+      g.add(box(22, 26, 8, '#1a1a1a', w/2-6, 10+sh*1.5, -d/2-0.5));                                    // hanging black bag
     } else if (f.load === 'drone') {
       g.add(box(w*0.7, 10, d*0.6, '#bdbdbd', 0, h+5, 0));
       for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(18, 1.5, 2, '#222', px*w*0.18, 10+sh*3+8, pz*d*0.2));
@@ -1345,8 +1346,8 @@ function makeFurniture(f) {
     for (const x of [-w/2+c+L/3-4, -w/2+c+L/3+4, -w/2+c+L*2.5/3]) g.add(box(2, 2, 2, '#c8c8c8', x, h-24, -d/2-1.5));   // round knobs (pair on the left two doors)
     const cd = c/Math.SQRT2, cf = new THREE.Mesh(new THREE.BoxGeometry(c*Math.SQRT2-1, h-10, 0.8), new THREE.MeshLambertMaterial({color:'#2a3052'}));
     cf.position.set(-w/2+cd/Math.SQRT2-0.2, 6+(h-10)/2, -d/2+cd/Math.SQRT2-0.2); cf.rotation.y = -Math.PI/4; g.add(cf);   // chamfer face
-    for (let k = 0; k < 3; k++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 18+k*2, 10), new THREE.MeshLambertMaterial({color: k === 2 ? '#fafafa' : '#bdbdbd'})); b.position.set(-w*0.1+k*7, h+9+k, -d*0.3); g.add(b); }
-    g.add(box(20, 9, 16, '#8bc34a', -w*0.3, h+4.5, -d*0.15));                         // green bag
+    for (let k = 0; k < 3; k++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 18+k*2, 10), new THREE.MeshLambertMaterial({color: k === 2 ? '#fafafa' : '#bdbdbd'})); b.position.set(-w*.44+k*6.4, h+9+k, -d*0.3); g.add(b); }
+    g.add(box(18, 9, 14, '#8bc34a', -w*0.36, h+4.5, d*.17));                         // green bag
   } else if (f.category === 'storebox') {       // white storage box with two front doors
     g.add(box(w, h, d, '#f2efe6', 0, h/2, 0)); g.add(box(0.6, h-4, 0.5, '#bbb', 0, h/2, -d/2-0.3));
     for (const sx of [-1, 1]) g.add(box(2, 4, 1, '#999', sx*3, h*0.15, -d/2-0.6));
@@ -1502,14 +1503,10 @@ function makeFurniture(f) {
     for (const [col, x, z, bw, bd] of blankets) g.add(box(Math.min(bw, w-16), blanketThickness(z), Math.min(bd, d/3), surface('linen',col), x, 38, z));
     const bol = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, w-26, 18), new THREE.MeshLambertMaterial({color:'#f7f6f2'}));
     bol.rotation.z = Math.PI/2; bol.position.set(-6, 46, d/2-16); g.add(bol);                // bolster pillow
-    g.add(box(30, 4, 26, '#3f9b4f', 20, 42, d/2-42));                                         // green towel
+    g.add(box(10, 4, 28, '#3f9b4f', 30, 45, 28));                                         // green towel
   } else if (f.category === 'foldchair') {     // wooden folding chair, white cushion, grey U-shaped massage pillow (photo 1)
-    const wood = '#b98a5a', seat = 46;
-    for (const sx of [-1,1]) { const l1 = box(3, 70, 3, wood, sx*(w/2-2), 35, 0); l1.rotation.x = 0.35; g.add(l1); const l2 = box(3, h, 3, wood, sx*(w/2-2), h/2, -d/2+8); l2.rotation.x = -0.12; g.add(l2); }
-    g.add(box(w-6, 3, d-14, wood, 0, seat, 2)); g.add(box(w-6, 7, d-16, '#f6f3ea', 0, seat+5, 2));
-    g.add(box(w-6, 10, 2, wood, 0, h-12, -d/2+7));
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(15, 6, 10, 24, Math.PI*1.6), new THREE.MeshLambertMaterial({color:'#aeb4b1'}));
-    ring.position.set(0, h-6, -d/2+12); ring.rotation.z = -Math.PI*0.3 + Math.PI; g.add(ring);
+    folding.foldingChair?.(THREE,g,box,w,d,h);
+    batchParts(THREE,g);
   } else if (f.category === 'lvtable') {       // living-room work table covered with bottles, boxes, pens (photos 1, 03)
     g.add(box(w, 4, d, '#b98a55', 0, h-2, 0));
     for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(box(5, h-4, 5, '#7a5233', sx*(w/2-5), (h-4)/2, sz*(d/2-5)));
@@ -1583,7 +1580,13 @@ function makeFurniture(f) {
       for(let y=14;y<256;y+=34)for(let x=12;x<128;x+=28){c.fillStyle='#536c42';c.beginPath();c.ellipse(x,y,5,12,.5,0,Math.PI*2);c.fill();c.fillStyle='#8a564c';c.beginPath();c.arc(x+5,y-7,3,0,Math.PI*2);c.fill();}
       const tx=new THREE.CanvasTexture(cv);tx.colorSpace=THREE.SRGBColorSpace;floralMat=new THREE.MeshLambertMaterial({map:tx});
     }
-    for (let k = 0; k < n; k++) g.add(box(w/n+1, h, 2, floralMat || (k % 2 ? '#b9bfa6' : '#c9cfb6'), -w/2 + w*(k+0.5)/n, h/2, (k % 2 ? 1.5 : -1.5)));
+    for(let k=0;k<n;k++){
+      const x=-w/2+w*(k+.5)/n;
+      // Short hem at the bay desk, and a cut-out beside the window unit.
+      const hem=f.id==='臥室1-4'||f.id==='臥室1-5'?62:0;
+      const top=f.id==='和室-6'&&x+w/n/2>63?89:h;
+      g.add(box(w/n+1,top-hem,2,floralMat||(k%2?'#b9bfa6':'#c9cfb6'),x,(top+hem)/2,k%2?1.5:-1.5));
+    }
     g.add(box(w+10, 2, 2, '#8d8d8d', 0, h+2, 0));
   } else if (f.category === 'platform') {        // raised wooden floor platform (和室)
     g.add(box(w, h, d, '#5d2a1c', 0, h/2, 0));
@@ -1654,7 +1657,8 @@ function makeFurniture(f) {
       g.add(box(w*.92,2,3,'#7b7e7e',0,h-2,0));
     }
   } else if (f.category === 'wallshelf') {       // board on two brackets
-    g.add(box(w, 3, d, '#b07a45', 0, 1.5, 0));
+    const notch=f.id==='書桌-2'?2:0;
+    g.add(box(w, 3, d-notch, '#b07a45', 0, 1.5, -notch/2));
     for (const sx of [-1, 1]) g.add(box(3, 14, d*0.8, '#8d5a2b', sx*w*0.35, -7, d*0.1));
     if (f.load === 'waveshare') {                                                  // green WAVESHARE box, books, glass jars
       g.add(box(36, 30, d*0.9, '#6abf4b', w*0.05, 18, 0)); g.add(box(26, 4, 0.5, '#fff', w*0.05, 20, -d*0.45-0.3));
@@ -1683,8 +1687,9 @@ function makeFurniture(f) {
     }
     g.add(box(2, h, 2, '#333', -w*0.45, h/2, d/2-1)); g.add(box(2, h, 2, '#333', w*0.45, h/2, d/2-1));
   } else if (f.category === 'petbed') {
-    g.add(box(w, h*0.6, d, '#8d6e63', 0, h*0.3, 0));
-    g.add(box(w-4, h*0.4, d-4, '#5c6b8a', 0, h*0.8, 0));
+    const inset=f.id==='陽台-15'?9:0;
+    g.add(box(w-inset,h*.6,d,'#8d6e63',-inset/2,h*.3,0));
+    g.add(box(w-inset-4,h*.4,d-4,'#5c6b8a',-inset/2,h*.8,0));
   } else if (f.category === 'vacuums') {         // wall dock with two Dyson stick vacuums (purple cyclones)
     g.add(box(w, 20, 3, '#333', 0, h-10, d/2-1.5));
     for (const sx of [-1, 1]) {
@@ -1716,7 +1721,7 @@ function makeFurniture(f) {
     ring.position.set(0, h*0.4, -d/2-2.5); g.add(ring);
     const glass = new THREE.Mesh(new THREE.CircleGeometry(w*0.28, 32), new THREE.MeshLambertMaterial({color:'#3a4650', transparent:true, opacity:0.85}));
     glass.position.set(0, h*0.4, -d/2-2.2); glass.rotation.y = Math.PI; g.add(glass);
-    if (!['v10','v11'].includes(M.version)) g.add(box(w*0.8, 2.5, d*0.7, '#8d4a24', 0, h+1.25, 4)); // older versions used an attached board
+    if (!items.some(o=>o.category==='washerboard') && !['v10','v11'].includes(M.version)) g.add(box(w*0.8, 2.5, d*0.7, '#8d4a24', 0, h+1.25, 4)); // older versions used an attached board
   } else if (f.category === 'washerboard') {
     g.add(box(w,h,d,'#8b4e27',0,h/2,0));
     g.add(box(w,0.8,d,'#bd8150',0,h-0.4,0));
@@ -2887,6 +2892,11 @@ function loop(now=0, frame=null) {
   lowerFloors.userData.setView?.({xr:xrPresenting, near:homeNear, tower:towerMode, overview:overviewSection,
     outside:homePerformance.outside, interior:fpv.active || xrPresenting || !!homeWorld.world?.context.journeyActive,
     explicitGlass, x:camera.position.x+cx, y:camera.position.y, z:camera.position.z+cy, targetY:controls.target.y});
+  for(const label of labels){
+    const base=label.userData.fullOpacity??=label.material.opacity;
+    const t=THREE.MathUtils.clamp((camera.position.distanceTo(label.position)-260)/220,0,1);
+    label.material.opacity=base*t*t*(3-2*t);
+  }
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
   } else {

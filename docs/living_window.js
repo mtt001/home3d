@@ -71,7 +71,7 @@ export function makeWindowFurniture(THREE, g, f, w, d, h) {
   for(let i=0;i<pos.count;i++){
     const u=pos.getX(i)/w+.5,v=pos.getY(i)/drop+.5;
     const phase=u*24*Math.PI+.5*Math.sin(10*u+3*v);
-    pos.setZ(i,Math.sin(phase)*2.1+.52*Math.sin(phase*2)-1.75);
+    pos.setZ(i,Math.sin(phase)*1.1+.24*Math.sin(phase*2)-2.65);
   }
   cloth.computeVertexNormals();
   const canvas=document.createElement('canvas');canvas.width=384;canvas.height=768;

@@ -161,7 +161,7 @@ export function quilt(T,g,w,d,h){
   const cloth=new T.PlaneGeometry(1,1,36,48),p=cloth.attributes.position;
   for(let i=0;i<p.count;i++){
     const u=p.getX(i),v=.5-p.getY(i),a=path.getPointAt(v),fold=Math.cos(35*u+v)*.65+u*u*4;
-    p.setXYZ(i,u*(w-10),a.y+fold,a.z+Math.sin(43*u)*.65);
+    p.setXYZ(i,u*(w-14),a.y+fold,a.z+Math.sin(43*u)*.65);
   }
   cloth.computeVertexNormals();
   g.add(new T.Mesh(cloth,new T.MeshLambertMaterial({map,side:T.DoubleSide})));

@@ -12,7 +12,7 @@ export function makeR1Shelf(THREE, f) {
   }
   if (f.category==='wallshelf' && ['臥室1-12','臥室1-13'].includes(f.id)) {
     box(f.w,3,f.d,'#b07a45',0,1.5,0);
-    for(const x of [-f.w*.35,f.w*.35]) box(3,14,f.d*.8,'#8d5a2b',x,-7,0);
+    for(const x of [-f.w*.44,f.w*.44]) box(3,14,f.d*.8,'#8d5a2b',x,-7,0);
   } else if (f.category==='shelfcustom' && ['臥室1-19','臥室1-20','臥室1-21'].includes(f.id)) {
     const palette=['#d9eef1','#e8e2d7','#f1eee8'];
     if(f.id==='臥室1-19'){

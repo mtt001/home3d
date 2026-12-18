@@ -1,6 +1,6 @@
 // Shared with the daybed mesh: [colour, local x, local z, width, depth].
 export const blankets=[['#e8c4cc',-8,-40,70,60],['#cfc3e0',6,25,60,55],
-  ['#fafafa',-14,60,50,45],['#dfe6ee',10,-75,55,40]];
+  ['#fafafa',-14,59,50,12],['#dfe6ee',10,-84,52,22]];
 export const blanketThickness=z=>9+z%3;
 export const sofaPoint=(f,x,z)=>{
   const a=f.angle||0,c=Math.cos(a),s=Math.sin(a);
