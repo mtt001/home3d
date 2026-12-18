@@ -108,10 +108,17 @@ test('lane tile geometry matches the recorded output and each tile builds in wel
   const expected={'-4,-3':'c920996f35','-3,-4':'92076ff942','-1,-6':'62081dac44','-3,0':'5fc0b59639','0,-3':'392b66a0a7','-1,0':'e290d8b3a4','1,0':'77d80f9287','-1,-7':'f555b32a63'};
   warmLanes(net,context);
   let worst=0;
+  // At zebra crossings the lane no longer paints a second strip over the road.
+  const trimmed={'-3,-4':'2b3b0aea85','0,-3':'b2330cdf85'};
   for(const [key,hash] of Object.entries(expected)){
     const tile=net.tiles.find(t=>t.key===key);assert.ok(tile,'tile '+key);
     const t0=performance.now(),content=laneTileContent(net,context.ground,tile,segs);worst=Math.max(worst,performance.now()-t0);
-    assert.equal(tileHash(content),hash,'tile '+key);
+    assert.equal(tileHash(content),trimmed[key]??hash,'tile '+key);
+    if(trimmed[key]){
+      const original=laneTileContent({...net,crosswalks:[]},context.ground,tile,segs);
+      assert.equal(tileHash(original),hash,'unchanged outside crossing trim '+key);
+      assert.ok(content.pos.length<original.pos.length);
+    }
   }
   assert.ok(worst<60,'worst warm tile '+worst.toFixed(1)+' ms (about 9 ms on the reference Mac; 170-900 ms before)');
 });

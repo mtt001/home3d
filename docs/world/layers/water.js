@@ -208,10 +208,18 @@ export function waterTerrainGrid(data){
   const source=data.grid,g={...source,h:source.h.slice()};
   for(const w of data.water){
     const [l,t,r,b]=bounds(w.p),margin=g.step*Math.SQRT2,level=waterLevel(w)-.06;
+    // The lake datum can be 15 m below the next DEM sample. Blend back
+    // over six grid cells instead of creating a cliff through paths and roads.
+    const blend=w.n==='大湖'?6*g.step:0,pad=margin+blend;
     for(let j=0;j<g.nz;j++)for(let i=0;i<g.nx;i++){
       const x=g.x0+i*g.step,z=g.z0+j*g.step;
-      if(x<l-margin||x>r+margin||z<t-margin||z>b+margin)continue;
-      if(inPolygon([x,z],w.p)||polygonDistance([x,z],w.p)<=margin)g.h[j*g.nx+i]=level;
+      if(x<l-pad||x>r+pad||z<t-pad||z>b+pad)continue;
+      const k=j*g.nx+i,d=inPolygon([x,z],w.p)?0:polygonDistance([x,z],w.p);
+      if(d<=margin)g.h[k]=level;
+      else if(d<pad){
+        const u=(d-margin)/blend;
+        g.h[k]=level+(g.h[k]-level)*u*u*(3-2*u);
+      }
     }
   }
   return g;

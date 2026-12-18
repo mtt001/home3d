@@ -145,7 +145,7 @@ export function laneNetwork(data){
       if(near)junctions.push({lane,end,main:near.w>=9,dir});
     }
   }
-  return {lanes,tiles:[...tiles.values()],junctions,edgeGap,building};
+  return {lanes,tiles:[...tiles.values()],junctions,edgeGap,building,crosswalks:data.crosswalks??[]};
 }
 
 // Side classification of every interval: none | kerb | hedge | rail | wall.
@@ -414,7 +414,10 @@ export function laneTileContent(net,ground,tile,segs){
     const G=(S,o,dy)=>{const x=S.x+S.nx*o*S.m,z=S.z+S.nz*o*S.m;return [x,ground(x,z)+dy,z];};
     const strip=(o0,o1,dy,col)=>E.quad(P(A,o0,dy),P(A,o1,dy),P(B,o1,dy),P(B,o0,dy),col);
     const mx=(A.x+B.x)/2,mz=(A.z+B.z)/2,s=(A.s+B.s)/2,w=lane.w;
-    const trim=net.edgeGap(mx,mz,lane.id,A.tx,A.tz).gap<.3;
+    // At crossings the zebra surface owns the full width of the lane.
+    // Keep the paint and gutter out even when only the end of a strip overlaps.
+    const trim=net.edgeGap(mx,mz,lane.id,A.tx,A.tz).gap<.3 ||
+      net.crosswalks?.some(({p,w})=>segDist(mx,mz,p[0],p[1])<=w/2+(B.s-A.s)/2);
     const jitter=.96+rnd(lane.h,i,1)*.08;
     if(!trim){
       for(const side of [-1,1])strip(side*.85-.3,side*.85+.3,.02,shade(COL.track,jitter));
