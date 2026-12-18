@@ -156,7 +156,8 @@ export function streetGaps(context){
   };
   // All panels share the existing front InstancedMesh. Use one grade per
   // chassis so the roof, lights and windows stay aligned on the uphill bend.
-  for(const c of plan.cars){
+  for(const [index,c] of plan.cars.entries()){
+    const suv=!c.covered&&index%3===1;
     const paint=c.covered?0xb9bfc2:c.color, glass=c.covered?0xb1b6b9:0x293c49;
     const height=a=>ground(c.x+c.tx*a,c.z+c.tz*a);
     const pitch=Math.atan2(height(1.4)-height(-1.4),2.8);
@@ -172,25 +173,37 @@ export function streetGaps(context){
     panel(0,0,.655,4.36,1.68,.47,paint);
     panel(1.62,0,.915,1.06,1.62,.105,paint,-.09);
     panel(-1.78,0,.94,.74,1.63,.12,paint,.05);
-    panel(-.19,0,1.15,1.93,1.52,.55,glass);
-    panel(.94,0,1.17,.79,1.49,.09,glass,-.72);
-    panel(-1.34,0,1.18,.7,1.48,.09,glass,.79);
-    panel(-.2,0,1.437,1.99,1.54,.095,paint);
+    const rise=suv ? .69:.54, roof=.91+rise;
+    const rear=suv?-1.84:-1.23, front=.57;
+    const pane=(a,b,y0,y1,offset,width,h,tint)=>{
+      panel((a+b)/2,offset,(y0+y1)/2,Math.hypot(b-a,y1-y0),width,h,tint,Math.atan2(y1-y0,b-a));
+    };
+    panel((rear+front)/2,0,.91+rise/2,front-rear,1.51,rise,glass);
+    pane(front,1.33,roof,.91,0,1.51,.06,glass);
+    pane(-1.94,rear,.91,roof,0,1.51,.06,glass);
+    panel((rear+front)/2,0,roof+.025,front-rear+.04,1.55,.076,paint);
+    if(suv)for(const b of [-.55,.55])panel(-.63,b,roof+.09,1.96,.06,.064,0x333638);
     for(const side of [-1,1]){
       for(const x of [-1.4,1.4]){
-        // Overlapping crossed tyre blocks, with recessed silver hubs.
-        for(const angle of [0,Math.PI/4])panel(x,side*.752,.314,.455,.21,.455,0x1e2022,angle);
-        panel(x,side*.858,.314,.265,.01,.265,0x9da2a4);
+        // Six narrow chords form a twelve-sided tread in the existing
+        // front batch. Stagger depths so the sidewalls never Z-fight.
+        for(let i=0;i<6;i++)panel(x,side*.752,.31,.616,.2+.001*i,.165,0x191c20,i*Math.PI/6);
+        for(let i=0;i<3;i++)panel(x,side*.858,.31,.31,.012+.001*i,.179,i?0x90989c:0x9da2a4,i*Math.PI/3);
+        panel(x,side*.867,.31,.084,.012,.084,0x515960);
       }
       if(c.covered)continue;
-      panel(-.15,side*.759,1.16,.088,.04,.54,0x1b2229);
-      panel(.98,side*.753,1.165,.79,.062,.065,paint,-.72);
-      panel(-1.35,side*.753,1.17,.69,.07,.09,paint,.79);
+      panel(-.15,side*.759,.91+rise/2,.088,.04,rise,0x1b2229);
+      pane(front,1.33,roof,.91,side*.757,.062,.075,paint);
+      pane(-1.94,rear,.91,roof,side*.757,.07,.09,paint);
+      panel(.78,side*.848,1.03,.07,.21,.055,0x252a30);
+      panel(.78,side*.944,1.076,.15,.165,.12,paint);
+      panel(.70,side*.944,1.076,.018,.14,.09,0x536675);
       panel(2.181,side*.59,.74,.036,.38,.134,0xf7edcc);
       panel(-2.18,side*.59,.774,.035,.4,.144,0xa4332e);
-      panel(.78,side*.807,.997,.2,.105,.102,paint);
+
     }
     if(!c.covered){
+      panel(2.178,0,.455,.08,1.59,.09,0x36383a);
       panel(2.181,0,.59,.035,.81,.19,0x24282a);
       panel(-2.186,0,.654,.03,.55,.196,0x26292c);
       panel(-2.206,0,.654,.015,.45,.138,0xe5e3d8);
@@ -226,7 +239,7 @@ export function streetGaps(context){
     }
   }
   // Median: a concrete cap with small yellow reflector studs (the west stretch widens the existing yellow-topped kerb).
-  for(const m of plan.median)part(m,0,0,10,m.west?36:34,m.len,m.west?.82:1,0xa9a79f);
+  for(const m of plan.median)part(m,0,0,10,m.west?36:34,m.len,m.west ? .82:1,0xa9a79f);
   for(const s of plan.studs)part(s,0,0,s.west?36:34,s.west?41:39,.14,.14,0xf2c22d);
   for(const h of plan.hedges)part(h,0,0,10,66,h.len,.55,0x3d6a33);
   // Arrows painted flat: shaft plus head; the right-turn arrow bends to the outer side.

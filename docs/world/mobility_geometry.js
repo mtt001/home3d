@@ -13,9 +13,15 @@ export function modelBuilder(T){
     if(g!==shape)g.dispose();shape.dispose();
   }
   return {
+    quad(a,b,c,d,color){
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...c,...a,...c,...d],3));
+      g.computeVertexNormals();
+      add(g,color,0,0,0);
+    },
     box(x,y,z,w,h,d,c,rx=0,ry=0,rz=0){add(new T.BoxGeometry(w,h,d),c,x,y,z,rx,ry,rz);},
-    round(x,y,z,top,bottom,h,c,rx=0,ry=0,rz=0){
-      add(new T.CylinderGeometry(top,bottom,h,7),c,x,y,z,rx,ry,rz);
+    round(x,y,z,top,bottom,h,c,rx=0,ry=0,rz=0,segments=7){
+      add(new T.CylinderGeometry(top,bottom,h,segments),c,x,y,z,rx,ry,rz);
     },
     finish(){
       const g=new T.BufferGeometry();
