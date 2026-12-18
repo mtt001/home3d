@@ -335,6 +335,35 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       }
     }catch(error){console.error('Obstacle index unavailable',error);avoid=null;}
     outdoorGuard=createOutdoorCameraGuard({
+      nearFacade:(sx,sz)=>{
+        const [x,,z]=tr.sceneToWorld(sx-cx,0,sz-cy,cx,cy);
+        return w.context.buildingDistance?.(x,z)?.d<1.65;
+      },
+      clearance:(sx,sz)=>{
+        const [x,,z]=tr.sceneToWorld(sx-cx,0,sz-cy,cx,cy);
+        let lift=0,side=0;
+        avoid?.index.each(x,z,3.5,o=>{
+          if(o.kind==='lane_mirror'||o.kind==='derived:street_lamp'){
+            lift=Math.max(lift,250*Math.min(1,(3.5-Math.hypot(x-o.x,z-o.z))/1.8));
+          }
+        });
+        for(const o of w.context.mirrorPosts??[]){
+          const distance=Math.hypot(x-o.x,z-o.z);
+          const weight=Math.max(0,Math.min(1,(4-distance)/2));
+          lift=Math.max(lift,210*weight);
+          side=Math.max(side,185*weight);
+        }
+        for(const c of w.context.parkedBays??[]){
+          const dx=x-c.x,dz=z-c.z;
+          const along=Math.max(0,Math.abs(dx*c.tx+dz*c.tz)-2.2);
+          const across=Math.max(0,Math.abs(dx*c.tz-dz*c.tx)-.86);
+          const weight=Math.max(0,Math.min(1,(3.8-Math.hypot(along,across))/2.5));
+          lift=Math.max(lift,165*weight);
+          side=Math.max(side,155*weight);
+        }
+        // Both the parked row and the uphill mirrors are on the north kerb.
+        return {lift,side};
+      },
       groundY:(sx,sz)=>{const [wx,,wz]=tr.sceneToWorld(sx-cx,0,sz-cy,cx,cy);return tr.worldToScene(wx,ground(wx,wz),wz,cx,cy)[1];},
       poles:{each:(sx,sz,reach,visit)=>{
         if(!avoid)return;
@@ -472,7 +501,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       // and out smoothly (immediately when scrubbing); on level ground they walk side by side.
       {
         const dl=Math.hypot(s.direction[0],s.direction[2])||1,dir=[s.direction[0]/dl,s.direction[2]/dl];
-        const target=groundAt&&s.type==='outdoor-route'&&!indoorOut&&!sniffing?dogSqueeze((a,b)=>sceneHeight(a,b,false),pathSpot,[dx,dz],side):0;
+        const narrowWalk=(wx>-9&&wx<-6&&wz<-6&&wz>-24)||
+          (wx<-14&&wx>-38&&wz<-28&&wz>-31);
+        let target=0;
+        if(groundAt&&s.type==='outdoor-route'&&!indoorOut&&!sniffing){
+          target=narrowWalk?1:dogSqueeze((a,b)=>sceneHeight(a,b,false),pathSpot,[dx,dz],side);
+        }
         squeeze[i]+=(target-squeeze[i])*(wasPlaying?1-Math.exp(-Math.min(dt,.1)*Number(speed.value)*4):1);
         if(squeeze[i]>.001){
           // Stagger behind the owner. A dog ahead disappears behind the torso
@@ -663,6 +697,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
+    if(mode.value==='follow'&&s.type==='management'){
+      const [a,b,c]=view.camera;
+      view={...view,camera:[a,b+150,c-105]};
+    }
     if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value!=='first')view=touch.apply(view,performance.now());
     // A saved zoom-out scales the indoor stage camera up to 2x: it stops at the flat's walls (the first walk's help sheet
@@ -670,6 +708,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     zoom.setMode(mode.value);{const unzoomed=view;view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');if(viewMode==='indoor'&&y===0)view=keepZoomInFlat(view,unzoomed);}
     // Outdoors keep the camera above the terrain, the terrain off the owner and the lens off poles and trunks.
     if(s.type==='outdoor-route'&&mode.value!=='first'&&outdoorGuard){
+      // The gate-side sign stands at the inside of the bend. Track on
+      // the street side as we pass, also keeping the two trailing dogs in view.
+      const [ax,,az]=transform.sceneToWorld(view.camera[0]-cx,0,view.camera[2]-cy,cx,cy);
+      const corner=Math.max(0,1-Math.hypot(ax+6.9,az+20)/5);
+      if(corner>0&&view.target[2]<view.camera[2]){
+        const [a,b,c]=view.camera;
+        view={...view,camera:[a-285*corner,b+90*corner,c]};
+      }
       view=outdoorGuard.apply(view,{dt:Math.min(dt,.1),snap:seekView||guardSegment!==s.segment});guardSegment=s.segment;
     }else if(s.type!=='outdoor-route'){outdoorGuard?.reset();guardSegment=-1;}
     // Keep the follow camera inside the lobby/lift walls (no flat wall-coloured frames).

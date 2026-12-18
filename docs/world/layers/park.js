@@ -122,7 +122,8 @@ export function parkFeatures(data){
     return null;
   }
   const bridge=data.roads.find(r=>r.n==='錦帶橋'&&r.p.length===2);
-  if(bridge)add('bridge',lerp(...bridge.p,.5),{ends:bridge.p,confidence:'OSM',source:bridge.id});
+  const landing=data.roads.find(r=>r.id==='road:233077443');
+  if(bridge)add('bridge',lerp(...bridge.p,.5),{ends:bridge.p,landing:landing?.p,confidence:'OSM',source:bridge.id});
   const pavilion=landNear(LAKE_SHELTER,3.1);
   if(pavilion)add('pavilion',pavilion,{source:'osm:node/4847307891'});
   const lake=data.water.find(w=>w.n==='大湖');
@@ -397,6 +398,19 @@ function bridgeDetail(b,f,ground){
   const [a,c]=f.ends,dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);
   const at=(t,s,y)=>[a[0]+dx*t-dz/len*s,y,a[1]+dz*t+dx/len*s];
   const deck=t=>ground(...a)*(1-t)+ground(...c)*t+.14+5.2*Math.sin(Math.PI*t);
+  // The OSM landing is a closed area, not just a ribbon over the water.
+  if(f.landing?.length===6){
+    const [u,v,,w,h]=f.landing;
+    const corner=p=>[p[0],15.66,p[1]];
+    b.quad(corner(u),corner(v),corner(w),corner(h),0xb6aa97);
+    for(const [p,q] of [[u,v],[w,h]]){
+      const x=q[0]-p[0],z=q[1]-p[1],len=Math.hypot(x,z),yaw=Math.atan2(x,z);
+      const at=(t,y)=>[p[0]+x*t,y,p[1]+z*t];
+      b.box(at(.5,15.25),[.5,.98,len],0x857f75,yaw);
+      for(let i=0;i<=6;i++)b.box(at(i/6,16.15),[.23,1,.23],0xbeb298,yaw);
+      b.box(at(.5,16.54),[.16,.14,len],0x835644,yaw);
+    }
+  }
   // Granite pier footings under both arch springs, outside the deck (推估).
   const yaw=Math.atan2(dx,dz);
   for(const t of [.03,.97])for(const side of [-1,1]){

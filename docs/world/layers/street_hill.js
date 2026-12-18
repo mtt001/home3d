@@ -157,6 +157,7 @@ export function streetHill(context){
   // The actual building frontage supplies the arches and semicircular
   // steps. Do not add a second freestanding row blocking the entrances.
   // Orange convex traffic mirrors (restored): orange pole, orange rim, grey face.
+  context.mirrorPosts=[-38,81].map(x=>({x,z:edge(x)-3.22}));
   for(const x of [-38,81]){
     row(x,.12,-3.22,.13,0,250,0xde7a33);
     for(const [r,offset,c] of [[40,0,0xdc7427],[34,.06,0xb1c2cb]]){

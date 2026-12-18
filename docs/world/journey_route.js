@@ -247,7 +247,16 @@ export function withSidewalkPath(route,index,context){
   if(!Array.isArray(path3d)||path3d.length<2)return route;
   const p=path3d.map(([x,,z])=>[x,z]);
   const total=p.slice(1).reduce((n,q,i)=>n+Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),0);
-  return {...route,p,total,path3d};
+  // The recorded loop starts at the junction. Join both ends via the
+  // pedestrian strip along the gate instead of taking a chord down the lane.
+  const joined=path3d.slice();
+  function link([x,y,z]){
+    return Math.hypot(x+10.5,z+27.1)<1
+      ?[[-6.91,y,-10],[-6.91,y,-18.7],[-7.38,y,-20.7],[-8.1,y,-21.8]]:[];
+  }
+  joined.unshift(...link(path3d[0]));
+  joined.push(...link(path3d.at(-1)).reverse());
+  return {...route,p:joined.map(([x,,z])=>[x,z]),total,path3d:joined};
 }
 
 // Match the bridge and stair decks used by walk3d's road geometry.

@@ -281,7 +281,9 @@ function grille(batch,e,l,r,low,high,col){
   face(batch,e,l,r,high-.03,high+.04,out,col);
   for(let k=1;k<4;k++){const t=l+(r-l)*k/4;face(batch,e,t-bar/e.len,t+bar/e.len,low,high,out+.005,col);}
   face(batch,e,l,r,(low+high)/2-.02,(low+high)/2+.02,out+.005,col);
-  for(const t of [l,r])batch.quad(P(t,low,.05),P(t,low,out),P(t,high,out),P(t,high,.05),col);
+  // Open return rails: a solid side panel filled the lens at the corner.
+  for(const t of [l,r])for(const y of [low,high-.04])
+    batch.quad(P(t,y,.05),P(t,y,out),P(t,y+.04,out),P(t,y+.04,.05),col);
   batch.quad(P(l,high+.04,out+.06),P(r,high+.04,out+.06),P(r,high+.22,.05),P(l,high+.22,.05),col);
 }
 // Split air conditioner hung under a window.
@@ -418,7 +420,10 @@ export function buildDetailedBuildings(T,ground,items,index,shelters){
       if(e.len<1.5||panelWall(d.style,e))continue;
       const count=Math.max(1,Math.floor(e.len/d.windowStep));
       const margin=Math.min(.18,.36/e.len),step=(1-2*margin)/count;
-      for(let f=0;f<d.levels&&floor+(f+.8)*storey<=walls;f++){
+      // On a slope the level datum is the uphill entrance. Continue the
+      // window rhythm only where a full lower bay clears the local ground.
+      const lower=e.len>12?Math.min(4,Math.floor((floor-bottom)/storey)):0;
+      for(let f=-lower;f<d.levels&&floor+(f+.8)*storey<=walls;f++){
         // E6 owns the street-level arcade on these mapped frontages.
         if(f===0&&(e.arcade||reservedFrontage(e,index)))continue;
         const y=floor+f*storey;
@@ -428,12 +433,16 @@ export function buildDetailedBuildings(T,ground,items,index,shelters){
         }
         for(let i=0;i<count;i++){
           const l=margin+(i+.16)*step,r=margin+(i+.84)*step;
+          if(f<0){
+            const grade=t=>ground(e.a[0]+(e.b[0]-e.a[0])*t,e.a[1]+(e.b[1]-e.a[1])*t);
+            if(y+storey*.17<Math.max(grade(l),grade(r)))continue;
+          }
           const low=y+storey*.28,high=y+storey*.78;
           face(detail,e,l-.04*step,r+.04*step,low-.07,high+.07,.035,d.trim);
           face(detail,e,l,r,low,high,.055,(i+f+(d.seed%3))%3===0?0x819493:0x647e83,paneKey(d.seed,ei,f,i));
           face(detail,e,(l+r)/2-.018*step,(l+r)/2+.018*step,low,high,.065,0xb0aea0);
           // Grilles are more common on the lower floors; AC units hang under some windows.
-          if(f<d.levels-1||d.levels<=2){
+          if(f>=0&&(f<d.levels-1||d.levels<=2)){
             if(hash01(d.seed,ei,f,i+101)<d.grilleShare*(f<4?1.25:.8))grille(detail,e,l,r,low,high,d.grille);
             else if(hash01(d.seed,ei,f,i+203)<d.acShare&&e.len*(r-l)>1)acUnit(detail,e,(l+r)/2,low-.62);
           }

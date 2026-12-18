@@ -14,7 +14,7 @@ const RELEASE_SHRINK=.7,RELEASE_LIFT=160; // per second (real time): the guard l
 const lerp=(a,b,t)=>a+(b-a)*t;
 
 // groundY(x,z): scene height of the ground (cm). poles.each(x,z,reach,visit): visit({x,z,r}) for poles within reach.
-export function createOutdoorCameraGuard({groundY,poles=null}){
+export function createOutdoorCameraGuard({groundY,poles=null,clearance=null,nearFacade=null}){
   let shrink=1,lift=0,primed=false;
   const build=(view,s,l)=>{
     const t=view.target,c=view.camera;
@@ -35,7 +35,11 @@ export function createOutdoorCameraGuard({groundY,poles=null}){
     return cam[1]>=groundY(cam[0],cam[2])+TERRAIN_CLEAR-.5&&seesOwner(view,cam);
   };
   function solve(view){
-    for(const s of SHRINKS)for(const l of LIFTS)if(valid(view,s,l))return {s,l};
+    for(const s of SHRINKS){
+      const [x,,z]=build(view,s,0);
+      if(nearFacade?.(x,z)&&s>.55)continue;
+      for(const l of LIFTS)if(valid(view,s,l))return {s,l};
+    }
     return {s:SHRINKS.at(-1),l:LIFTS.at(-1)};
   }
   // Move the camera out of any pole/trunk it stands in or beside (horizontal push, at most a few passes).
@@ -71,7 +75,15 @@ export function createOutdoorCameraGuard({groundY,poles=null}){
         if(!valid(view,s,l)){s=goal.s;l=goal.l;}
         shrink=s;lift=l;
       }
-      const cam=pushOffPoles(build(view,shrink,lift));
+      let cam=pushOffPoles(build(view,shrink,lift));
+      // Parked vehicles and projecting mirrors need clearance at the lens,
+      // independent of the dog's obstacle index or the direction of travel.
+      const {lift:rise=0,side=0}=clearance?.(cam[0],cam[2])??{};
+      if(rise>0){
+        const closer=build(view,shrink*(1-Math.min(.35,rise/500)),lift+rise);
+        closer[2]+=side;
+        if(!nearFacade?.(closer[0],closer[2])&&seesOwner(view,closer))cam=pushOffPoles(closer);
+      }
       return {target:view.target,camera:cam};
     }
   };

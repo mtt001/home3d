@@ -142,6 +142,7 @@ export function streetGaps(context){
     scooters=(lane&&lanes.laneScooters?.(net,lane,segs))??[];
   }catch{scooters=[];}
   const plan=planStreetGaps({data,segs,scooters});
+  context.parkedBays=plan.cars;
   const point=(x,z)=>{const [u,v]=t.worldToPlan(x,z);return [u,v,t.gradeCm+100*(ground(x,z)-t.altitude)];};
   const yaw=(tx,tz)=>headingYaw(tx,tz);
   // Box along a heading, offsets in metres along (a) / across (b) the heading, heights in cm above the ground.

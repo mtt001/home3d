@@ -22,7 +22,11 @@ export function pavementLayer(){
     }
     for(const sw of data.sidewalks){
       const parts=new Map();
-      for(const span of sw.spans){
+      for(let span of sw.spans){
+        // Derived offsets overshoot the crossing at the divided boulevard.
+        // Stop both ramp ends at the corner instead of paving across traffic.
+        if(sw.id==='sidewalk:23759366:1'&&span[0]===2)span=[2,.81,1];
+        if(sw.id==='sidewalk:1323084279:1'&&span[0]===27)continue;
         const i=span[0],t=tile([sw.p[i],sw.p[i+1]]);
         if(!parts.has(t.key)){const part={...sw,spans:[]};parts.set(t.key,part);t.sidewalks.push(part);}
         parts.get(t.key).spans.push(span);

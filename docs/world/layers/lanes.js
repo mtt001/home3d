@@ -552,8 +552,10 @@ export function laneTileContent(net,ground,tile,segs){
       const walk=walkStripSide(lane,i,segs);
       if(walk){
         // Lighter band from the inner white line to the edge line, plus the inner line itself.
-        const o0=walk*(w/2-.46),o1=walk*(w/2-.46-STRIP.width);
-        strip(Math.min(o0,o1),Math.max(o0,o1),.035,shade(COL.patchLight,jitter));
+        const o0=walk*(w/2-(bend&&mx>-37?.31:.46)),o1=walk*(w/2-.46-STRIP.width);
+        // Flush pedestrian paving between the 326 junction and the bend.
+        const paved=bend&&mx>-37;
+        strip(Math.min(o0,o1),Math.max(o0,o1),.035,shade(paved?COL.kerbTop:COL.patchLight,jitter));
         strip(o1-.05,o1+.05,.045,COL.white);
       }
       for(const side of [-1,1]){
@@ -586,7 +588,15 @@ export function laneTileContent(net,ground,tile,segs){
       }else if(t.type==='wall'){
         const col=shade(COL.walls[Math.floor(rnd(lane.h,t.block,side,13)*COL.walls.length)],f);
         const a0=G(A,sg*(o0+.05),0),a1=G(A,sg*(o0+.3),0),b1=G(B,sg*(o0+.3),0),b0=G(B,sg*(o0+.05),0);
-        E.box(a0,a1,b1,b0,t.height,col,COL.wallTop,capA,capB);
+        if(lane.id==='road:420466834'&&mx>10&&sg*A.nz>0){
+          // Retain the wall footprint but open the upper section as a grille.
+          const base=.68;
+          E.box(a0,a1,b1,b0,base,col,COL.wallTop,capA,capB);
+          const point=(u,h)=>a0.map((v,k)=>v+(b0[k]-v)*u+(k===1?h:0));
+          const bar=(l,r,y,h,c)=>E.quad(point(l,y),point(r,y),point(r,h),point(l,h),c);
+          bar(0,1,t.height-.08,t.height,COL.rail);
+          for(let k=0;k<6;k++)bar(k/6,k/6+.03,base,t.height-.08,COL.rail);
+        }else E.box(a0,a1,b1,b0,t.height,col,COL.wallTop,capA,capB);
       }else if(t.type==='hedge'){
         const hh=.65+rnd(lane.h,t.block,side,14)*.2;
         E.box(G(A,sg*(o0+.05),-.05),G(A,sg*(o0+.65),-.05),G(B,sg*(o0+.65),-.05),G(B,sg*(o0+.05),-.05),hh+.05,shade(COL.hedge,f),COL.hedgeTop,capA,capB);
@@ -726,7 +736,7 @@ export function lanesLayer(){
   return {
     // Region lookup runs at load time: also build the route-segment index, the mirror list and every lane's side classification there,
     // so no tile build pays for them on the walk path.
-    id:'lanes',region:context=>{const n=network(context);warmLanes(n,context);return n.tiles;},minDist:0,maxDist:LANE.maxDist,
+    id:'lanes',region:context=>{const n=network(context);context.buildingDistance=n.building;warmLanes(n,context);return n.tiles;},minDist:0,maxDist:LANE.maxDist,
     build(context,tile){
       const T=context.THREE,n=network(context),content=laneTileContent(n,context.ground,tile,routeSegments(context));
       const group=new T.Group();
