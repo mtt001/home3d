@@ -1,6 +1,7 @@
 // Near-building street frontage details from the owner-authorized visual fact list.
 // Dimensions and exact placement are estimates aligned to existing OSM/world geometry.
 import {makeKit,headingYaw} from './detail_kit.js';
+import * as eyeLayer from './street_front_eye.js';
 
 export function streetFront({ground,transform:t}){
   const kit=makeKit();
@@ -132,23 +133,32 @@ export function streetFront({ground,transform:t}){
   // 2F cladding shares the exact opening schedule in storefronts.js.
   // Pavement: very light 30 cm tiles with a visible grout grid, a repeating grey / dusty-pink diamond motif,
   // a red kerb at the road edge and a yellow anti-slip strip on every step nosing.
-  const yTop=t.gradeCm+15,bTop=t.gradeCm+30,floor=t.gradeCm+45;
-  const grout=0x6f6c66,tile=0xfbfaf6;
-  for(const [z0,z1,top] of [[1744,1796,bTop],[1796,1960,yTop]]){
-    kit.box('front',0,2536,top,top+1,z0,z1,tile);
-    for(let x=30;x<2536;x+=30)kit.box('front',x-1.8,x+1.8,top+1,top+1.5,z0,z1,grout);
-    for(let z=z0+30;z<z1;z+=30)kit.box('front',0,2536,top+1,top+1.5,z-1.8,z+1.8,grout);
-    for(let i=0;i<42;i++)for(let r=0,z=z0+(z1-z0>60?30:26);z<z1-15;z+=60,r++){
-      const x=30+i*60+(r%2?30:0);if(x>2500)continue;
+  const EYE=eyeLayer.EYE??{slabX:250,slabTop:27};
+  const yTop=t.gradeCm+15,bTop=t.gradeCm+30,floor=t.gradeCm+45,sTop=t.gradeCm+EYE.slabTop;
+  const grout=0xaaa79f,tile=0xfbfaf6,X0=EYE.slabX,XE=2536;
+  // Tile zone: slab, 30 cm grout grid and diamond rows. The OSM sidewalk slab (top gradeCm+26, plan x >= 510)
+  // otherwise buries the tile band 12 cm deep, so there the tile is laid on top of it, out to the kerb strip.
+  function zone(xa,xb,z0,z1,top,maxRows=9){
+    kit.box('front',xa,xb,top,top+1,z0,z1,tile);
+    for(let x=Math.ceil((xa+1)/30)*30;x<xb-1;x+=30)kit.box('front',x-1.2,x+1.2,top+1,top+1.5,z0,z1,grout);
+    for(let z=z0+30;z<z1;z+=30)kit.box('front',xa,xb,top+1,top+1.5,z-1.2,z+1.2,grout);
+    for(let i=0;i<42;i++)for(let r=0,z=z0+(z1-z0>60?30:26);z<z1-15&&r<maxRows;z+=60,r++){
+      const x=30+i*60+(r%2?30:0);if(x>=xb-35||x<xa+25)continue;
       kit.rbox('front',x,z,top+1.5,top+2.4,43,43,Math.PI/4,(i+r)%2?0x86898b:0xc27f80);
     }
   }
-  const nose=(edge,top)=>{
-    kit.box('front',0,2536,top,top+2.4,edge-9,edge,0xffd43a);
-    kit.box('front',0,2536,top-7,top,edge,edge+1.6,0xffd43a);
+  const nose=(edge,top,xa,xb)=>{
+    kit.box('front',xa,xb,top,top+2.4,edge-9,edge,0xffd43a);
+    kit.box('front',xa,xb,top-7,top,edge,edge+1.6,0xffd43a);
   };
-  nose(1744,floor);nose(1796,bTop);nose(1960,yTop);
-  kit.box('front',0,2536,t.gradeCm,t.gradeCm+20,1960,1974,0xc23a31);
+  zone(0,X0,1744,1796,bTop);zone(X0,XE,1744,1805,bTop);
+  zone(0,X0,1796,1960,yTop);
+  // Pavement over the slab: two diamond rows beside the shops, plain white tile out to the kerb strip.
+  zone(X0,XE,1805,2115,sTop,2);
+  nose(1744,floor,0,XE);nose(1796,bTop,0,X0);nose(1960,yTop,0,X0);nose(1805,bTop,X0,XE);
+  kit.box('front',0,X0,t.gradeCm,t.gradeCm+20,1960,1974,0xc23a31);
+  const eye=eyeLayer.frontEye?.({ground,transform:t});
+  if(eye){kit.items.push(...eye.items);kit.blobs.push(...eye.blobs);}
   return kit;
 }
 

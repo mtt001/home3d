@@ -231,8 +231,10 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     }
     const doorX=s.a+(s.b-s.a)*0.68;
     box(dw,218,8,glass,doorX,-903,1748);
-    box(10,228,18,metal,doorX-dw/2,-903,1750); box(10,228,18,metal,doorX+dw/2,-903,1750);
-    box(5,218,8,metal,doorX,-903,1754);
+    // Slim dark aluminium frame flush with the glass door (a 10 x 18 cm pale slab read as a floating post).
+    box(5,226,9,darkMetal,doorX-dw/2,-903,1748); box(5,226,9,darkMetal,doorX+dw/2,-903,1748);
+    box(dw,5,9,darkMetal,doorX,-796,1748);
+    box(3,62,2.4,metal,doorX+dw/2-14,-890,1753.2);
     box(s.b-s.a-18,16,22,metal,mid,-770,1742);
     // Tables and chairs stand on the interior floor, clear of the shop glass and door.
     const tableZ=1648, tableW=Math.min(150,s.b-s.a-120);

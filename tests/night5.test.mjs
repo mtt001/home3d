@@ -1,3 +1,4 @@
+import {EYE} from '../docs/world/layers/street_front_eye.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
@@ -45,7 +46,8 @@ check('local and uphill street lights share the lamp registry and track sloping 
   const lamps=group.userData.lamps.filter(l=>l.frontage);
   const far=planFarBand({data,segs:routeSegments(ctx),home:transform.anchor}).lamps;
   assert.ok(far.length>=3);
-  assert.equal(lamps.length,2+far.length);
+  // Two signal-pole lamps, the far band, plus the canopy downlights and lane lights of street_front_eye.js.
+  assert.equal(lamps.length,2+far.length+EYE.downlights.length+EYE.poles.length);
   const near=lamps.filter(({head,ground})=>Math.abs(head[1]-ground[1]-6.395)<1e-5);
   assert.equal(near.length,2);
   for(const {x,z} of far){
@@ -63,7 +65,8 @@ check('local and uphill street lights share the lamp registry and track sloping 
     }
   }finally{DUSK.value=saved;}
   for(const {head,ground} of lamps){
-    assert.ok(Math.abs(ground[1]-ctx.ground(ground[0],ground[2]))<1e-5);
+    // Canopy downlights light the raised shop floor (grade + 45 cm), so allow that offset.
+    assert.ok(Math.abs(ground[1]-ctx.ground(ground[0],ground[2]))<(EYE.floor+1)/100);
     assert.deepEqual([head[0],head[2]],[ground[0],ground[2]]);
   }
   gate.dispose(group);
