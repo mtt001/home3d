@@ -1,5 +1,6 @@
 import * as clock from './world/layers/night_clock.js';
 import * as dusk from './world/layers/dusk.js';
+import * as cornerTex from './storefront_tex.js';
 // Clip v = slope*u + intercept in the plane of each window (cm).
 export function diamondBars(width,height,pitch=22){
   const bars=[];
@@ -37,10 +38,13 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   };
   const stone = mat('#b9aaa4'), stoneLight = mat('#c7b8b1'), brown = mat('#55433d');
   const deepBrown = mat('#382f2d'), metal = mat('#adb4b5'), darkMetal = mat('#55585a');
-  const glass = mat('#263b3d', { opacity: 0.24 }), glassDark = mat('#27302f'), shutter = mat('#626166');
+  const texKit = cornerTex.createCornerTextures?.(THREE);
+  const glass = cornerTex.patchGlass?.(mat('#263b3d', { opacity: 0.24 })) ?? mat('#263b3d', { opacity: 0.24 }), glassDark = mat('#27302f'), shutter = mat('#626166');
   const shutterSlat = mat('#8d8880');
-  const whiteTile = mat('#eeeae2'), planterRed = mat('#a83f32');
+  const whiteTile = cornerTex.patchTiled?.(mat('#eeeae2'), texKit, 60) ?? mat('#eeeae2'), planterRed = mat('#a83f32');
   const leafDark = mat('#1e5035'), leafMid = mat('#4d793c'), leafLight = mat('#94a849');
+  // Arcade columns: square tile / stone pattern (shared lazy texture), own materials so the 2F belts stay untouched.
+  const colStone = cornerTex.patchTiled?.(mat('#b9aaa4'), texKit, 96) ?? stone, colBase = cornerTex.patchTiled?.(mat('#55433d'), texKit, 60) ?? brown;
   const blue = mat('#17649a'), clinicBlue = lightbox('#1e78ad'), funDark = mat('#49382f');
   // Fit-out lighting seen through the glass (HOME3D-NIGHT-EYE-2): shared warm fixtures and a softly lit ceiling.
   const lampWarm = lightbox('#f1e5bb',0), ceilWarm = lightbox('#8a7d62',0), floorGrey = mat('#77766d');
@@ -81,20 +85,26 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   // in plan centimetres at an undistorted scale; the canvas is also the emissive map so the
   // lettering stays readable and glows after dark. Canvases are built once per sign and shared.
   const FONT='"Noto Sans CJK TC", "PingFang TC", sans-serif';
-  const signTexts=[]; let signCanvases=0;
+  const signTexts=[]; let signCanvases=0, signBytes=0;
   const signMat=(tex,opaque)=>{
     const m=mat('#ffffff',{opacity:1,map:tex,emissive:'#ffffff',emissiveMap:tex,emissiveIntensity:.18,side:THREE.DoubleSide});
     if(!opaque) m.alphaTest=.02;
     return m;
   };
   // draw(g) works in plan cm with the origin at the sign's top-left corner.
-  const sign = (w,h,ppc,texts,draw,place,opaque=false) => {
+  const sign = (w,h,ppc,texts,draw,place,opaque=false,panels=null) => {
     signTexts.push(...texts);
     if(typeof document==='undefined') return null;
     const c=document.createElement('canvas'); c.width=Math.round(w*ppc); c.height=Math.round(h*ppc);
     const g=c.getContext('2d'); if(!g) return null;
-    g.scale(ppc,ppc); g.textAlign='center'; g.textBaseline='middle'; draw(g);
-    signCanvases++;
+    g.scale(ppc,ppc); g.textAlign='center'; g.textBaseline='middle';
+    // Panels with a face colour are baked opaque (alpha overlays turn solid when the shell goes opaque in exterior mode).
+    const baked=panels?.filter(p=>p[2]);
+    for(const [a,b,bg] of baked||[]){g.fillStyle=bg;g.fillRect(a,0,b-a,h);}
+    if(baked?.length) cornerTex.lightboxFinish?.(g,baked,h,signCanvases+1);
+    draw(g);
+    if(panels&&!baked.length) cornerTex.lightboxFinish?.(g,panels,h,signCanvases+1);
+    signCanvases++; signBytes+=Math.round(c.width*c.height*4*4/3);
     const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
     const m=signMat(tex,opaque), mesh=plane(w,h,m,...place);
     mesh.renderOrder=2;
@@ -128,9 +138,9 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     if(i%2===0) box(18,58,b-a-4,stoneLight,-12,-755,(a+b)/2);
   }
   for(const z of [400,625,850,1075,1300,1525,1714]){
-    box(42,420,38,stone,-24,-810,z);
-    box(48,104,48,brown,-28,-968,z);
-    box(48,16,46,brown,-27,-715,z);
+    box(42,420,38,colStone,-24,-810,z);
+    box(48,104,48,colBase,-28,-968,z);
+    box(48,16,46,colBase,-27,-715,z);
   }
   // Long ground-floor glazing with silver mullions and three recessed grey roller boxes.
   box(16,248,1300,glass,-18,-894,1057);
@@ -153,7 +163,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     g.strokeStyle=WHITE; g.lineWidth=3; g.beginPath(); g.arc(X(848),34,11,0,Math.PI*2); g.stroke();
     g.beginPath(); g.moveTo(X(837),34); g.lineTo(X(859),34); g.moveTo(X(848),23); g.lineTo(X(848),45); g.stroke();
     g.fillStyle=WHITE; g.font='bold 38px '+FONT; g.textAlign='left'; ink(g,'中信房屋',X(904),35,200,undefined,.08);
-  },[-66.5,-668,1057,-Math.PI/2]);
+  },[-66.5,-668,1057,-Math.PI/2],false,[[0,380,'#167f83'],[380,1320,'#cf352f']]);
   // High cream sign above the fascia: 京舞門 舞蹈工作室.
   box(34,67,280,metal,-40,-431.5,1582);
   sign(264,53,3,['京舞門','舞蹈工作室'],g=>{
@@ -162,7 +172,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     g.strokeStyle='#354b49'; g.lineWidth=1.2; g.strokeRect(3,3,258,47);
     g.fillStyle='#354b49'; g.font='bold 27px '+FONT; ink(g,'京舞門',132,20,250,'rgba(244,241,233,0)',.2);
     g.font='bold 11px sans-serif'; ink(g,'舞蹈工作室',132,42,250,'rgba(244,241,233,0)',.4);
-  },[-58,-431.5,1582,-Math.PI/2],true);
+  },[-58,-431.5,1582,-Math.PI/2],true,[[0,264]]);
   // Deep glazing frames and an understated interior desk / chair rhythm.
   for(const z of [505,690,875,1060,1245,1430,1615]){
     box(7,242,5,deepBrown,-34,-891,z);
@@ -208,8 +218,8 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   // South elevation: retain the 0/668/1291/1971 bay divisions and visible door openings.
   const bays=[0,668,1291,1971,2536];
   for(const x of [0,668,1291,1971,2536]){
-    box(42,420,38,stone,x,-810,1724);
-    box(48,110,48,brown,x,-965,1730);
+    box(42,420,38,colStone,x,-810,1724);
+    box(48,110,48,colBase,x,-965,1730);
     box(38,420,24,stoneLight,x,-810,1744);
   }
   box(2536,30,48,stone,1268,-742,1727);
@@ -250,6 +260,10 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     box(5,226,9,darkMetal,doorX-dw/2,-903,1748); box(5,226,9,darkMetal,doorX+dw/2,-903,1748);
     box(dw,5,9,darkMetal,doorX,-796,1748);
     box(3,62,2.4,metal,doorX+dw/2-14,-890,1753.2);
+    // Door furniture and plain stickers / posters (no lettering) on the inside face of the shop glass.
+    box(9,24,2,darkMetal,doorX+dw/2-14,-846,1753.6); box(18,24,1,cream,doorX,-868,1752.7);
+    for(const [f,pm,pw,ph,py] of [[.14,blue,38,54,-876],[.27,planterRed,26,36,-868],[.40,cream,30,44,-884]])
+      box(pw,ph,1,pm,s.a+(s.b-s.a)*f,py,1735.5);
     box(s.b-s.a-18,16,22,metal,mid,-770,1742);
     // Tables and chairs stand on the interior floor, clear of the shop glass and door.
     const tableZ=1648, tableW=Math.min(150,s.b-s.a-120);
@@ -262,6 +276,9 @@ export function buildStorefronts(THREE, parent, cx, cy) {
       box(42,52,5,chairMat,x,-951.5,z+(z>tableZ?21:-21));
     }
   }
+  // Soffit under the roller housings: recessed downlight plates (shared warm lamp material, no extra draw call).
+  for(const [a,b] of [[10,657],[676,1283],[1299,1963],[1979,2526]]) for(let x=a+50;x<b-30;x+=90) box(14,1.2,14,lampWarm,x,-775.2,1749);
+  for(const [a,b] of [[400,850],[875,1325],[1350,1714]]) for(let z=a+45;z<b-30;z+=90) box(14,1.2,14,lampWarm,-28,-781.8,z);
   // One closed bay under the last roll housing. Retain the glazing behind.
   // Roller shutter (HOME3D-FRONT-EYE-2): ribbed slats (light lip over a dark shadow line), a bottom rail with a
   // lock plate and handle, side guide channels and a little grime. One extra shared material (the slat face); the rest reuse existing ones.
@@ -295,21 +312,21 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     ink(g,'오늘뭐먹지',129,35,228,'#302832');
     g.fillStyle=WHITE;g.font='32px serif';
     ink(g,'MAURA',401,35,230,undefined,.16);
-  },[2253.5,-668,1788.5,0]);
+  },[2253.5,-668,1788.5,0],false,[[0,261.5,'#f6f4ef'],[268.5,530,'#167f83']]);
   // South fascia lettering.
   sign(640,68,2,['中信房屋','CHINATRUST REAL ESTATE'],g=>{
     g.fillStyle=WHITE; g.font='bold 40px '+FONT; ink(g,'中信房屋',320,27,600,undefined,.18);
     g.font='bold 12px sans-serif'; ink(g,'CHINATRUST REAL ESTATE',320,57,600,undefined,.12);
-  },[334,-668,1788.5,0]);
+  },[334,-668,1788.5,0],false,[[0,640,'#c93632']]);
   sign(603,68,2,['麗康診所','LE KANG CLINIC'],g=>{
     g.fillStyle=WHITE; g.font='bold 40px '+FONT; ink(g,'麗康診所',301,27,560,undefined,.18);
     g.font='bold 12px sans-serif'; ink(g,'LE KANG CLINIC',301,57,560,undefined,.12);
-  },[983.5,-668,1788.5,0]);
+  },[983.5,-668,1788.5,0],false,[[0,603,'#17669b']]);
   // Vertical projecting signs at two bay edges, clear of the 2F window band.
   box(56,128,28,clinicBlue,660,-684,1784);
   sign(54,122,4,['麗康'],g=>{
     g.fillStyle=WHITE; g.font='bold 46px '+FONT; ink(g,'麗',27,35); ink(g,'康',27,87);
-  },[660,-684,1798.5,0]);
+  },[660,-684,1798.5,0],false,[[0,54,'#1e78ad']]);
 
   // One-piece canopy-like roller covers and fine pilaster belt course; no fixtures cross into 2F.
   for(const [a,b] of [[10,657],[676,1283],[1299,1963],[1979,2526]]){
@@ -395,6 +412,16 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     }
     mesh.instanceMatrix.needsUpdate=true; mesh.renderOrder=1; root.add(mesh);
   }
+  // Arcade floor wear decal over the pavement strip (ambient occlusion at the column feet, scuffs). One draw call;
+  // its 1024 x 128 texture is only painted when the strip is first drawn.
+  if(texKit){
+    const wm=new THREE.MeshLambertMaterial({color:'#ffffff',transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+    const wear=new THREE.Mesh(new THREE.PlaneGeometry(2536,61),wm);
+    wear.rotation.x=-Math.PI/2; wear.position.set(1268-cx,-1032.4,1774.5-cy); wear.renderOrder=1; wear.name='arcade floor wear';
+    let ready=false;
+    wear.onBeforeRender=()=>{if(ready)return;ready=true;const t=texKit.floorWear?.();if(t){wm.map=t;wm.needsUpdate=true;}};
+    root.add(wear);
+  }
   let transparentState=true;
   const setTransparent=enabled=>{
     transparentState=!!enabled;
@@ -407,7 +434,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
       m.needsUpdate=true;
     }
   };
-  root.userData.signTexts=signTexts; root.userData.signCanvases=signCanvases;
+  root.userData.cornerTex=texKit?.stats; root.userData.signTextureBytes=signBytes; root.userData.signTexts=signTexts; root.userData.signCanvases=signCanvases;
   root.userData.setTransparent=setTransparent;
   root.userData.setExterior=enabled=>setTransparent(!enabled);
   return root;
