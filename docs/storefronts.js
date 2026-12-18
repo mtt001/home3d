@@ -42,6 +42,10 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   const whiteTile = mat('#eeeae2'), planterRed = mat('#a83f32');
   const leafDark = mat('#1e5035'), leafMid = mat('#4d793c'), leafLight = mat('#94a849');
   const blue = mat('#17649a'), clinicBlue = lightbox('#1e78ad'), funDark = mat('#49382f');
+  // Fit-out lighting seen through the glass (HOME3D-NIGHT-EYE-2): shared warm fixtures and a softly lit ceiling.
+  const lampWarm = lightbox('#f1e5bb',0), ceilWarm = lightbox('#8a7d62',0), floorGrey = mat('#77766d');
+  lightboxes.set(lampWarm,[0,1.1]); lightboxes.set(ceilWarm,[0,.34]);
+  for(const [m,o] of [[lampWarm,.95],[ceilWarm,.6]]){m.userData.baseOpacity=o;m.opacity=o;}
   const cream = mat('#eee8da'), warmInterior = mat('#9d8064'), chairMat = mat('#e5e2d9');
   const box = (w,h,d,m,x,y,z,rotation=0) => {
     if (!(w>0&&h>0&&d>0)) return;
@@ -174,7 +178,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     }
   }
   box(12,214,1310,glassDark,116,-913,1057);
-  box(180,4,1310,mat('#77766d'),60,-1018,1057);
+  box(180,4,1310,floorGrey,60,-1018,1057);
 
   // White tiled raised planter, a continuous red trough row, and dense variegated sansevieria.
   box(78,35,1328,whiteTile,-48,-1047.5,1057);
@@ -220,16 +224,26 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     const mid=(s.a+s.b)/2,dw=s.door;
     box(s.b-s.a-20,238,6,mat(s.glass,{opacity:.22}),mid,-894,1740);
     // Recess the interior floor and rear wall well behind the glazing and street-side planters.
-    box(s.b-s.a-52,4,188,mat('#77766d'),mid,-1018,1638);
+    box(s.b-s.a-52,4,188,floorGrey,mid,-1018,1638);
     box(s.b-s.a-58,214,8,glassDark,mid,-913,1540);
     // Warm ceiling strips and suspended fixtures read through the glazing without crossing it.
-    box(s.b-s.a-42,5,188,mat('#77766d'),mid,-803.5,1638);
+    box(s.b-s.a-42,5,188,ceilWarm,mid,-803.5,1638);
     box(s.b-s.a-42,3,4,mat('#d8dfcf'),mid,-799,1727);
     box(s.b-s.a-48,2,5,mat('#728381'),mid-18,-850,1726);
     for(const lampX of [mid-48,mid+48]){
       box(2,34,2,darkMetal,lampX,-817,1638);
-      box(42,6,12,mat('#f1e5bb'),lampX,-838,1638);
+      box(42,6,12,lampWarm,lampX,-838,1638);
+      box(40,1.5,10,lampWarm,lampX,-834.5,1638);
     }
+    // Back-wall shelving and a counter so the lit rear wall reads as a fitted shop, not a flat board.
+    const shelfW=s.b-s.a-150;
+    box(shelfW,160,22,warmInterior,mid,-938,1552);
+    for(const sy of [-985,-945,-905,-865]){
+      box(shelfW,3,26,cream,mid,sy,1550);
+      for(let k=0;k<Math.floor(shelfW/46);k++)box(30,sy>-900?16:22,16,k%3===0?blue:k%3===1?planterRed:deepBrown,mid-shelfW/2+23+k*46,sy-(sy>-900?9:12),1548);
+    }
+    box(shelfW*.6,66,34,warmInterior,mid-shelfW*.18,-985,1598);
+    box(shelfW*.6,3,38,cream,mid-shelfW*.18,-951,1598);
     const doorX=s.a+(s.b-s.a)*0.68;
     box(dw,218,8,glass,doorX,-903,1748);
     // Slim dark aluminium frame flush with the glass door (a 10 x 18 cm pale slab read as a floating post).
@@ -371,7 +385,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     parts.forEach(([w,h,d,x,y,z,a],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(...a);dummy.scale.set(w,h,d);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
     if(material===glassDark){
       material.emissive.setHex(0xffc783);
-      lightboxes.set(material,[0,.20]);
+      lightboxes.set(material,[0,.42]);
     }
     if(lightboxes.has(material)){
       const [base,gain]=lightboxes.get(material);

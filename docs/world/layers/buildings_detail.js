@@ -1,6 +1,7 @@
 import {clipStaticBatch} from './clip_static.js';
 import * as clock from './night_clock.js';
 import {DUSK,hash01} from './dusk.js';
+import * as shelterLib from '../shelter.js';
 import {panelWall,facadeStyle,drawStyle,wallTop} from './neighbour_facades.js';
 // Exterior detail inferred from streamed OSM footprints. 推估 applies to use,
 // colours, window spacing and roof equipment where the stream has no tags.
@@ -367,7 +368,13 @@ function shopfront(batch,e,ground,ceiling,seed=0){
     batch.quad(p(t,columnBase,d),p(t+w,columnBase,d),p(t+w,y+2.62,d),p(t,y+2.62,d),0xa89d86);
   }
 }
-export function buildDetailedBuildings(T,ground,items,index){
+function addShelter(list,e,depth,top){
+  const f=list&&shelterLib.arcadeFootprint?.(e.a,e.b,e.n,depth,top);
+  if(f)list.push(f);
+}
+const AVENUE_ARCADES=['480956924','480956923','574093148','480956922'];
+// shelters: optional array; covered 騎樓 footprints (world metres) are pushed for the rain to skip.
+export function buildDetailedBuildings(T,ground,items,index,shelters){
   const base=new Batch(T),detail=new Batch(T);
   for(const b of items){
     const d=describeBuilding(b,index),edges=buildingEdges(b.p);
@@ -394,7 +401,13 @@ export function buildDetailedBuildings(T,ground,items,index){
         arcadeShell(base,{...e,depth:d.arcade.depth},bottom,floor+storey0,d.tint,ground);
         arcadeDetail(detail,{...e,depth:d.arcade.depth},ground,floor+storey0,d.seed,d.tint,d.trim);
         e.arcade=true;
+        addShelter(shelters,e,d.arcade.depth,floor+storey0);
       }else face(base,e,0,1,bottom,walls,0,d.tint);
+    }
+    // The opposite avenue arcades (neighbour_facades) are 2.25 m deep under a roof about 3.2 m up.
+    if(shelters&&d.style&&AVENUE_ARCADES.includes(String(b.osm_id??b.id).replace(/^building:/,''))){
+      for(const e of edges)if(e.len>=6&&e.n[1]<-.95&&Math.min(e.a[1],e.b[1])<60)
+        addShelter(shelters,e,2.25,floor+3.2);
     }
     // The flat cap remains beneath the pitched detail and supplies the distant LOD.
     if(walls===top)roofCap(T,base,b.p,top,d.roof);
