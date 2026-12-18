@@ -2,7 +2,8 @@
 // a bus-stop sign, a bench with a seated person and one documented utility pole along the 326 lane.
 // Placement is a pure plan (`planStreetLife`) so it can be tested; the static props are merged into ONE vertex-coloured mesh and
 // the parked scooters into ONE instanced mesh (2 draw calls for everything here).
-import {laneNetwork,routeSegments} from './lanes.js';
+import * as parking from './lanes.js';
+
 
 const TAU=Math.PI*2;
 const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
@@ -16,7 +17,7 @@ export const SCOOTER_PALETTE=Object.freeze([0x1d1d1f,0xf2f2f0,0xb9bec2,0xc8342b,
 export const STREET_LIFE={radius:380,routeClear:1.2,zebraClear:6,maxScooters:160,buriedRadius:80};
 
 export function planStreetLife(data,home,segs,{radius=STREET_LIFE.radius}={}){
-  const net=laneNetwork(data),roads=new Map(data.roads.map(r=>[r.id,r]));
+  const net=parking.laneNetwork?.(data),roads=new Map(data.roads.map(r=>[r.id,r]));
   const routeOk=(p,c=STREET_LIFE.routeClear)=>!segs.some(([a,b])=>segNear(p,a,b)[0]<c);
   const zebraOk=p=>!data.crosswalks.some(c=>segNear(p,c.p[0],c.p[1])[0]<STREET_LIFE.zebraClear);
   const free=(p,c)=>routeOk(p,c)&&zebraOk(p)&&!net.building(p[0],p[1]).inside;
@@ -61,7 +62,10 @@ export function planStreetLife(data,home,segs,{radius=STREET_LIFE.radius}={}){
   const busStop=bus&&{p:at(bus,bus.w/2-.3),yaw:Math.atan2(bus.tx,bus.tz)};
   const benchP=bench&&{p:at(bench,bench.w/2-.45),yaw:Math.atan2(-bench.nx,-bench.nz)};
   // Parked scooter rows (騎樓 fronts / building side of the pavement): clusters of 4-7 every ~16 m.
-  const scooters=[];
+  const scooters=[],reserve=parking.parkingIndex?.();
+  // Reserve lane footprints first, including vehicles just outside the radius.
+  for(const lane of net.lanes)for(const sc of parking.laneScooters?.(net,lane,segs)??[])
+    if(dist([sc.x,sc.z],home)<radius+3)reserve?.(sc);
   for(const s of byHome){
     if(scooters.length>=STREET_LIFE.maxScooters)break;
     if(Math.floor(s.span/3)%5!==0)continue;
@@ -69,10 +73,13 @@ export function planStreetLife(data,home,segs,{radius=STREET_LIFE.radius}={}){
     if(rnd(cluster,1)>.55)continue;
     const n=4+Math.floor(rnd(cluster,2)*4),o=s.w/2-.6;
     for(let k=0;k<n;k++){
-      const p=[s.p[0]+s.nx*o+s.tx*(k*.78-n*.39),s.p[1]+s.nz*o+s.tz*(k*.78-n*.39)];
+      const shift=(k-(n-1)/2)*1.16;
+      if(s.span+shift<.5||s.span+shift>s.len-.5)continue;
+      const p=[s.p[0]+s.nx*o+s.tx*shift,s.p[1]+s.nz*o+s.tz*shift];
       if(!free(p,.9)||dist(p,home)>radius)continue;
       if(benchP&&dist(p,benchP.p)<1.5)continue;
-      scooters.push({p,yaw:Math.atan2(s.nx,s.nz)+(rnd(cluster,k)-.5)*.35,color:SCOOTER_PALETTE[Math.floor(rnd(cluster,k,3)*SCOOTER_PALETTE.length)]});
+      if(!reserve?.({x:p[0],z:p[1],tx:s.nx,tz:s.nz}))continue;
+      scooters.push({p,yaw:Math.atan2(s.nx,s.nz),color:SCOOTER_PALETTE[(cluster+3*k)%SCOOTER_PALETTE.length]});
     }
   }
   scooters.length=Math.min(scooters.length,STREET_LIFE.maxScooters);
@@ -122,7 +129,7 @@ function emitter(T){
     const dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,dz)||1,nx=-dz/l*w,nz=dx/l*w;
     quad([a[0]+nx,a[1],a[2]+nz],[b[0]+nx,b[1],b[2]+nz],[b[0]-nx,b[1],b[2]-nz],[a[0]-nx,a[1],a[2]-nz],k);
   }
-  return {box,wire,get count(){return pos.length/3;},
+  return {box,wire,quad,get count(){return pos.length/3;},
     finish(){
       const g=new T.BufferGeometry();
       g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));
@@ -180,10 +187,42 @@ export function buildStreetLifeMeshes(T,plan,ground,scooterGeometry){
     E.box(p[0],g+2.2,p[1],yaw,1.1,1.1,.32,C.white,C.white);
     for(const [k,h] of [[C.orange,.24],[C.green,.48],[C.red,.72]])E.box(p[0],g+2.2+h,p[1],yaw,1.14,.14,.36,k,k);}
   const meshes=[];
+  for(const {p,yaw} of plan.scooters){
+    const tx=Math.sin(yaw),tz=Math.cos(yaw);
+    const pt=(u,v)=>{
+      const x=p[0]+tx*u-tz*v,z=p[1]+tz*u+tx*v;
+      return [x,ground(x,z)+.017,z];
+    };
+    const stripe=(u,v,a,b)=>E.quad(pt(u,v),pt(a,v),pt(a,b),pt(u,b),C.white);
+    for(const side of [-1,1]){
+      stripe(-.94,.46*side,.94,.42*side);
+      stripe(.94*side,-.42,.90*side,.42);
+    }
+    // Untinted tail lens, plate and mirror backs in the existing static draw.
+    const at=(u,h,v)=>[p[0]+tx*u-tz*v,y(p)+.011+h,p[1]+tz*u+tx*v];
+    const badge=(u,h,z,w,H,c)=>E.quad(at(u,h,z-w),at(u,h+H,z-w),at(u,h+H,z+w),at(u,h,z+w),c);
+    badge(-.847,.55,0,.135,.086,0xd64632);
+    badge(-.81,.388,0,.102,.106,C.white);
+    for(const side of [-1,1]){
+      const v=side*.25;
+      E.quad(at(.39,1.08,v*.8),at(.39,1.23,v),at(.39,1.23,v+.015),at(.39,1.08,v*.8+.015),0x34373a);
+      badge(.39,1.215,v,.058,.067,0x93a4ae);
+    }
+  }
   if(E.count){const g=E.finish(),m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));m.frustumCulled=false;m.userData.streetLife=true;meshes.push(m);}
   if(plan.scooters.length&&scooterGeometry){
-    const m=new T.InstancedMesh(scooterGeometry,new T.MeshLambertMaterial({vertexColors:true}),plan.scooters.length),d=new T.Object3D(),col=new T.Color();
-    plan.scooters.forEach((s,i)=>{d.position.set(s.p[0],ground(s.p[0],s.p[1])+.05,s.p[1]);d.rotation.set(0,s.yaw,0);d.updateMatrix();m.setMatrixAt(i,d.matrix);
+    // Traffic supplies a fresh rider mesh. Replace its contents only for this
+    // parked batch, retaining the existing ownership and disposal path.
+    const parts=parking.scooterParts?.();
+    if(parts){
+      scooterGeometry.setAttribute('position',new T.Float32BufferAttribute(parts.pos,3));
+      scooterGeometry.setAttribute('color',new T.Float32BufferAttribute(parts.col,3));
+      scooterGeometry.deleteAttribute('normal');
+      scooterGeometry.computeVertexNormals();
+      scooterGeometry.computeBoundingSphere();
+    }
+    const m=new T.InstancedMesh(scooterGeometry,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),plan.scooters.length),d=new T.Object3D(),col=new T.Color();
+    plan.scooters.forEach((s,i)=>{d.position.set(s.p[0],ground(s.p[0],s.p[1])+.011,s.p[1]);d.rotation.set(0,s.yaw-(parts?Math.PI/2:0),0);d.updateMatrix();m.setMatrixAt(i,d.matrix);
       m.setColorAt?.(i,col.set(s.color));});
     m.frustumCulled=false;m.userData.streetLife=true;meshes.push(m);
   }

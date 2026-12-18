@@ -576,7 +576,7 @@ function oppositeFace(batch,e,kind,floor,dy,levels,ground){
         face(t,t+.062/e.len,lo,roof-.2,glass+.04,j%2?0x48494c:dark);
       }
       face(left,right,roof-.27,roof-.1,glass+.06,0x767878);
-    }else{
+    }else if(kind!=='arcade'&&!stone){
       for(const t of [m,(left+m)/2,(right+m)/2])
         face(t,t+.056/e.len,lo,roof,glass+.025,0x22272b);
       face(left,right,roof-1.05,roof-.985,glass+.035,0x888680);
@@ -587,17 +587,57 @@ function oppositeFace(batch,e,kind,floor,dy,levels,ground){
       for(let j=0;j<4;j++)face(a,a+pier/e.len,lo+.85+j*.56,lo+.876+j*.56,depth+.01,0x6f6c68);
       if(i%2===0)reveal(left,right,roof-.67,roof-.62,.79,0x83827d);
     }
-    if(kind==='arcade'){
-      // Glazed entry pair and transom below the fascia.
-      const pane=glass+.052;
-      face(m-.64/e.len,m+.64/e.len,lo+.35,roof-1.06,pane,0x38474a);
-      for(const t of [m-.64/e.len,m,m+.64/e.len])
-        face(t,t+.04/e.len,lo+.35,roof-1.06,pane+.02,0xa6a7a1);
-      for(const t of [m-.09/e.len,m+.09/e.len])
-        face(t,t+.025/e.len,lo+1.14,lo+1.5,pane+.04,0xd8d7c7);
-      // Unreadable fascia lettering is left blank. No guessed brands.
-      reveal(left,right,roof-.7,roof-.21,depth+.11,[0x396069,0xdfd7c6,0x935541,0x4d6169][i%4]);
-      face(left,right,roof-.7,roof-.65,depth+.13,0xcdc5b9);
+    if(kind==='arcade'||stone){
+      // Shallow display interior. Negative keys share the night clock with
+      // the fascias. Keep the entrance clear and model reflections as strips.
+      const w=1/e.len,pane=stone ? .94 : 1.38,base=lo+.33;
+      const L=a+(pier+.03)*w,R=b-.04*w;
+      const top=roof-.28,front=pane-.13;
+      const deck=(l,r,h,d,D,c,k)=>batch.quad(at(e,l,h,d),at(e,r,h,d),at(e,r,h,D),at(e,l,h,D),c,k);
+      face(L,R,base,top,.54,i%2?0x927a64:0x918d7d,-.51);
+      // Rear door and pendant, set behind the street-facing metal frame.
+      const end=R-.12*w;
+      face(end-.7*w,end,base,base+1.93,.58,0x584d43,-.13);
+      face(end-.63*w,end-.07*w,base+.83,base+1.79,.61,0x708388,-.24);
+      face(end-.48*w,end-.46*w,top-.4,top,.82,0x433934);
+      face(end-.67*w,end-.27*w,top-.46,top-.37,.84,0xffdfa1,-1.45);
+      deck(L,R,base,.53,pane,0xb9afa0,-.18);
+      deck(L,R,top,.53,pane,0xe6d9ba,-.44);
+      const shelf=L+(R-L)*.53;
+      for(let j=0;j<3;j++){
+        const h=base+.83+j*.43;
+        face(L,shelf,h,h+.07,.72,0x554137);
+        deck(L,shelf,h+.07,.55,.72,0x9f7957,-.19);
+        for(let k=0;k<5;k++){
+          const x=L+(shelf-L)*(k+.06)/5;
+          face(x,x+(shelf-L)*.16,h+.07,h+.24+(k+j)%3*.05,.68,
+            [0xb85643,0x66817c,0xf0d299,0xb58149][(i+j+k)%4],-.31);
+        }
+      }
+      face(L,shelf,base,base+.79,front,0x94674b,-.24);
+      face(L,shelf,base+.79,base+.86,front+.03,0xe2c393,-.45);
+      deck(L,shelf,base+.86,.55,front+.03,0xd5c4af,-.3);
+      face(L+.11*w,shelf-.14*w,top-.34,top-.25,.77,0xffedbb,-1.25);
+      for(const t of [L,shelf,R-.05*w]){
+        batch.quad(at(e,t,base,.54),at(e,t,base,pane),at(e,t,top,pane),at(e,t,top,.54),0x5d5750);
+        face(t,t+.05*w,base,top,pane,0x363e40);
+      }
+      face(L,R,base,base+.12,pane,0x44484a);
+      face(L,R,top-.44,top-.38,pane,0x545c5b);
+      face(shelf+.08*w,shelf+.115*w,base+.84,base+1.22,pane+.02,0xc3bdae);
+      bar(batch,e,R-.45*w,base+1.4,R-.17*w,base+1.73,pane,.032,0xb5c7cb);
+      face(L,R,top-.43,top-.395,pane+.015,0xb2bcb7);
+      if(kind==='arcade'){
+        // Retain unconfirmed panels. Use contrasting bands on retail bays.
+        const color=[0x396069,0xdfd7c6,0x935541,0x4d6169][i%4];
+        reveal(left,right,roof-.7,roof-.21,depth+.11,color);
+        face(left,right,roof-.7,roof-.21,depth+.125,color,-.44);
+        face(left,right,roof-.7,roof-.65,depth+.14,0xcdc5b9,-.45);
+        if(i%4===0){
+          face(left,m,roof-.65,roof-.55,depth+.14,0xe58c42,-.55);
+          face(m,right,roof-.65,roof-.55,depth+.14,0x77ac98,-.55);
+        }
+      }
     }
     for(let f=1;f<(stone||gate?levels-2:Math.min(levels,5));f++){
       const y=floor+f*dy;

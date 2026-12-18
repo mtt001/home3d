@@ -245,10 +245,44 @@ function sampleAt(lane,s){
 
 // All scooters of a lane: clusters standing against the lane edge.
 const SCOOTER_CACHE=new WeakMap();
+// Both layers park the same mesh (local +X). Include mirrors and bars in a
+// conservative 1.80 x 0.64 m box. Test both local frames at bends/junctions.
+function apart(a,b){
+  const dx=b.x-a.x,dz=b.z-a.z;
+  if(dx*dx+dz*dz>5)return true;
+  const along=Math.abs(a.tx*b.tx+a.tz*b.tz),across=Math.abs(a.tx*b.tz-a.tz*b.tx);
+  const long=1.2+.9*along+.32*across,wide=.62+.32*along+.9*across;
+  for(const p of [a,b]){
+    if(Math.abs(dx*p.tx+dz*p.tz)>=long-1e-9||Math.abs(dx*p.tz-dz*p.tx)>=wide-1e-9)return true;
+  }
+  return false;
+}
+export function parkingIndex(){
+  // 3 m > twice the half-diagonal plus 30 cm. Inspect adjacent cells too.
+  const cells=new Map();
+  return s=>{
+    const x=Math.floor(s.x/3),z=Math.floor(s.z/3);
+    for(let i=x-1;i<=x+1;i++)for(let j=z-1;j<=z+1;j++){
+      const others=cells.get(i+','+j);
+      if(others?.some(b=>!apart(s,b)))return false;
+    }
+    const key=x+','+z;
+    if(!cells.has(key))cells.set(key,[]);
+    cells.get(key).push(s);
+    return true;
+  };
+}
 export function laneScooters(net,lane,segs){
   let per=SCOOTER_CACHE.get(segs);if(!per)SCOOTER_CACHE.set(segs,per=new WeakMap());
-  let hit=per.get(lane);if(!hit)per.set(lane,hit=computeLaneScooters(net,lane,segs));
-  return hit;
+  let plan=per.get(net.lanes);
+  if(!plan){
+    // Allocate before tile selection so rendering order cannot decide who parks.
+    const reserve=parkingIndex();
+    plan=new Map();
+    for(const road of net.lanes)plan.set(road,computeLaneScooters(net,road,segs).filter(reserve));
+    per.set(net.lanes,plan);
+  }
+  return plan.get(lane)??[];
 }
 const LANE326_PAINT=[0x275267,0xf1e6cf,0x953d38,0x86979f,0x283035,0x639e93,
   0x405993,0xc98741,0xe2e5e6,0x614b64,0x586c47,0xb75236];
@@ -259,14 +293,14 @@ function computeLaneScooters(net,lane,segs){
   if(bays)for(let j=0;j<12;j++){
     const x=-29.53+j*.94,z=-25.05+(.4/27.9)*(x+10.5);
     if(footprintClear(x,z,0,1,.9,.3,segs))
-      out.push({x,z,tx:0,tz:1,color:LANE326_PAINT[j]});
+      out.push({x,z,tx:0,tz:1,sharedRow:true,color:LANE326_PAINT[j]});
   }
   for(const side of [-1,1])for(let b=0;b*16<lane.total-6;b++){
     if(rnd(lane.h,b,side,7)>.55)continue;
     const s0=b*16+1.5+rnd(lane.h,b,side,8)*5,n=2+Math.floor(rnd(lane.h,b,side,9)*3);
     for(let j=0;j<n;j++){
       const uphill=lane.id==='road:439390361'&&side===-1&&s0<145;
-      const s=s0+j*(uphill ? 1.4 : 1.95);
+      const s=s0+j*(uphill ? 1.4 : 2.16);
       if(s<2.5||s>lane.total-2.5)continue;
       const q=sampleAt(lane,s),info=types[side][q.i];
       if(info.type==='none'||info.gap<3.2)continue;
@@ -585,7 +619,8 @@ export function laneTileContent(net,ground,tile,segs){
   // Unpainted details use the static colour batch, not the paint-tinted
   // instance. Local +X is the front wheel, matching the instance matrix.
   for(const sc of scooters){
-    if(sc.marked){
+    // The bend already has twelve contiguous painted bays in street_hill.
+    if(!sc.sharedRow){
       const corner=(u,v)=>{
         const x=sc.x+u*sc.tx-v*sc.tz,z=sc.z+u*sc.tz+v*sc.tx;
         return [x,ground(x,z)+lift+.056,z];

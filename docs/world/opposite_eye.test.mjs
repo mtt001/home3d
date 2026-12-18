@@ -21,6 +21,11 @@ test('opposite arcade follows the north edge and clears generic AC housings',()=
   const glass=quads.filter(q=>[0x425459,0x58696c].includes(q[4]));
   assert.ok(glass.length>=4);
   for(const q of glass)assert.ok(q.slice(0,4).every(v=>58.7-v[2]>.48));
+  const planes=key=>quads.filter(q=>q[4]===key);
+  assert.ok(planes(0x94674b).length>=4,'shop counters');
+  assert.ok(planes(0x554137).length>=12,'three shelves per bay');
+  assert.ok(planes(0xffdfa1).length>=4&&planes(0xffdfa1).every(q=>q[5]<-1),'pendants use clock emission');
+  assert.ok(planes(0xe58c42).some(q=>q[5]<0),'lit colour bands');
   assert.equal(facades.facadeStyle?.({id:'building:480862188'}),null);
 });
 
