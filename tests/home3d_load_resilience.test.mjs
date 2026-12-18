@@ -46,7 +46,7 @@ for (const failures of [0,1,2,3]) {
 
 // Exercise the real entry point's load, layer registration and render branches
 // with an injected network failure and a minimal 4F scene.
-for (const fail of ['journey_player.js','world.js','frame_instances.js','home_performance.js','all']) {
+for (const fail of ['journey_player.js','world.js','frame_instances.js','home_performance.js','indoor_light.js','all']) {
   test('4F still renders when offline: '+fail,async()=>{
     const scene={children:[]}, camera={position:{x:0,y:800,z:1500},aspect:4/3}, draws=[], notices=[];
     const context={
@@ -64,6 +64,7 @@ for (const fail of ['journey_player.js','world.js','frame_instances.js','home_pe
     };
     const code=[
       declaration.replace('import(url)','fetchModule(url)'),
+      section('const [weave,indoorModule]=','finishKit.setRoomSurfaces'),
       section('const [overviewModule,','let overviewSection'),
       section('const frameBoxes=',"if(new URLSearchParams(location.search).get('journey')"),
       section('const streetHidden=[];', 'renderer.setAnimationLoop(loop);'),
