@@ -1,4 +1,5 @@
 import { buildGuardhouse } from './world/layers/guardhouse.js';
+import * as fence from './world/layers/gate_fence.js';
 // Office, entrance gates and perimeter fence for the Home3D yard.
 // Local coordinates are centimeters: ground y=0; street is toward -Z.
 // The front facade faces -Z. No ground plane or garden planting is included.
@@ -23,24 +24,9 @@ function buildOriginalOffice(THREE, group) {
   // The old tiled hut and arched canopy are replaced by the photographed guard house (world/layers/guardhouse.js),
   // which buildOffice() adds in plan coordinates.
 
-  // Stone boundary wall and coping on the z=-730 property line, split around gates/office.
-  const wallY = 34, wallH = 68;
-  const foliage=mat(0x537639);
-  const wallSeg = (a, b) => {
-    if (b <= a) return;
-    addBox(b - a, wallH, 46, (a + b) / 2, wallY, -730, granite);
-    addBox(b - a + 4, 8, 54, (a + b) / 2, wallH + 4, -730, graniteTop);
-    // Feathered fronds in the strip between the railing and street face.
-    const fronds=[];
-    for(let x=a+15;x<b-12;x+=19)for(const dir of [-1,0,1])
-      fronds.push({x:x+dir*6,y:wallH+12,z:-747,sx:6,sy:21,sz:5,rz:-dir*.88,rx:-.55});
-    instanced(boxGeo,foliage,fronds);
-    // narrow granite joints laid across the street-facing stonework
-    const seams = [];
-    for (let x = a + 54; x < b; x += 54) seams.push({ x, y: wallY, z: -754, sx: 1, sy: wallH - 4, sz: 1 });
-    instanced(boxGeo, tileDark, seams);
-  };
-  wallSeg(-950, -510); wallSeg(300, 950);
+  // The boundary wall and railing along the street line are the planter wall with ferns and the small-arch white railing
+  // (world/layers/gate_fence.js); only the four gate piers remain granite.
+  fence.buildGateFence?.(THREE, group);
   // Main gate piers and intermediate granite posts, with broad capstones.
   const pier = (x, h = 205) => {
     addBox(48, h, 54, x, h / 2, -730, granite);
@@ -48,7 +34,6 @@ function buildOriginalOffice(THREE, group) {
     addBox(38, h - 30, 2, x, h / 2, -758, tileDark);
   };
   for (const x of [-510, -160, -30, 300]) pier(x, x === -30 ? 260 : 205);
-  for (const x of [-740, -620, 460, 620, 790, 950, -950]) pier(x, 145);
 
   // Small ornate pedestrian leaf, white solid center and decorative side grille.
   addBox(118, 174, 10, -95, 92, -730, doorMat);
@@ -100,26 +85,6 @@ function buildOriginalOffice(THREE, group) {
   group.userData.setGateOpen = amount => {
     for (const [pivot, sign] of leaves) pivot.rotation.y = -sign * Math.PI / 2 * amount;
   };
-
-  // Continuous white arched fence extending to both property boundaries.
-  const fenceSections = [[-950, -510], [300, 950]];
-  const fenceBars = [];
-  for (const [a, b] of fenceSections) {
-    const start = Math.ceil(a / 25) * 25;
-    for (let x = start; x <= b; x += 25) fenceBars.push({ x, y: 131, z: -730, sx: 3, sy: 114, sz: 3 });
-    addBox(b - a, 5, 5, (a + b) / 2, 78, -730, iron);
-    addBox(b - a, 5, 5, (a + b) / 2, 188, -730, iron);
-  }
-  instanced(boxGeo, iron, fenceBars);
-  const arches = [];
-  for (const [a, b] of fenceSections) for (let x = a; x < b; x += 25) {
-    for (let j = 0; j <= 6; j++) {
-      const u = j / 6;
-      arches.push(new THREE.Vector3(x + 25 * u, 188 + 18 * Math.sin(Math.PI * u), -730));
-    }
-  }
-  const fenceArchGeo = new THREE.BufferGeometry().setFromPoints(arches);
-  group.add(new THREE.Line(fenceArchGeo, iron));
 
   // Return the caller-owned group for convenient scene composition.
   return group;

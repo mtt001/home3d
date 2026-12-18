@@ -49,6 +49,8 @@ export const COURT = Object.freeze({
   rocks: Object.freeze([[820,-1250],[960,-1180],[1110,-1110],[880,-1420],[1050,-1350],[760,-1520],[1190,-1250],[300,-640],[170,-520],[980,-1600]]),
   bollards: Object.freeze([[330,-700],[930,-470],[700,-1120],[1180,-960]]),
   bollard: {high: 56, size: 8},
+  // The street boundary in plan z (gate opening between -913 and -1619 stays clear); see gate_fence.js.
+  boundaryRuns: Object.freeze([[-540, -905], [-1635, -2175]]),
   seed: 1217
 });
 
@@ -175,6 +177,18 @@ export function courtyardLayout() {
     const p = [x, -2020];
     if (!plantingClear(p, 0)) continue;
     for (let j = 0; j < 3; j++) kit.blob('cordyline', x + (j - 1) * 10, y + 52, -2020 + (j % 2) * 8, 6, 40, 6, [P.cordyline, 0xa8304f, 0x8e2443][j]);
+  }
+
+  // Inside the street boundary (the planter wall and arch railing of gate_fence.js, plan x ~ 0): a clipped hedge with red ti
+  // plants (cordyline) between the trees, in the two wall runs only; nothing is placed in the gate opening.
+  for (const [za, zb] of COURT.boundaryRuns) for (let z = za, i = 0; z > zb; z -= 58, i++) {
+    const p = [52, z];
+    if (!plantingClear(p, 0)) continue;
+    kit.blob('leaf', p[0], y + 26, p[1], 24, 26, 34, greens[i % 3]);
+    if (i % 2 === 0 && plantingClear([p[0] + 6, z - 29], 0)) for (let j = 0; j < 4; j++) {
+      const a = j * Math.PI / 2 + i;
+      kit.blob('cordyline', p[0] + 18 + Math.cos(a) * 7, y + 50, z - 29 + Math.sin(a) * 7, 6, 36, 6, [P.cordyline, 0xa8304f, 0x6f1d3a, 0x8e2443][j]);
+    }
   }
 
   // Low garden lights at the bed edges, and warm wall lamps on the lobby front wall.

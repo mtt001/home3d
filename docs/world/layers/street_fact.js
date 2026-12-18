@@ -15,6 +15,20 @@ export const FACT={
   bollards:[[-7.3,-22.2],[-7.25,-9.2]],
   mossZ:[-22.4,-0.8],mossStep:1.55
 };
+// Shared with the courtyard boundary (gate_fence.js) so the planter wall, railing and ferns read as one family.
+export const PLANTER_PALETTE=Object.freeze({
+  foot:0x8d8678,tones:Object.freeze([0xa7a091,0xb3ad9f]),cap:0xc3bdb0,speck:Object.freeze([0x6f6a60,0xd0cabd,0x857e72]),
+  white:0xf2efe2,ferns:Object.freeze([0x3f7d3b,0x56923f,0x6aa24a])
+});
+// One railing bay's half circle as straight pieces: [s0,y0,s1,y1] along the bay (s) and up (y), n pieces.
+export function archSegments(cx,spring,r,n=5){
+  const out=[];
+  for(let k=0;k<n;k++){
+    const t0=Math.PI*k/n,t1=Math.PI*(k+1)/n;
+    out.push([cx-r*Math.cos(t0),spring+r*Math.sin(t0),cx-r*Math.cos(t1),spring+r*Math.sin(t1)]);
+  }
+  return out;
+}
 const frac=v=>v-Math.floor(v);
 const rnd=(a,b=0)=>frac(Math.sin(a*12.9898+b*78.233)*43758.5453);
 
@@ -96,9 +110,8 @@ export function streetFact({ground,transform:t}={}){
     const at=(sp,y)=>[s.a[0]+dx*sp,s.a[1]+dz*sp,y];
     const r=(L-.1)/2,spring=y0+.38;
     for(const sp of [.05,L-.05])box(s.a[0]+dx*sp,s.a[1]+dz*sp,y0,.025,.025,spring-y0,white);
-    for(let k=0;k<5;k++){
-      const t0=Math.PI*k/5,t1=Math.PI*(k+1)/5;
-      const p0=at(L/2-r*Math.cos(t0),spring+r*Math.sin(t0)),p1=at(L/2-r*Math.cos(t1),spring+r*Math.sin(t1));
+    for(const [s0,h0,s1,h1] of archSegments(L/2,spring,r,5)){
+      const p0=at(s0,h0),p1=at(s1,h1);
       const [u,v,g]=point((p0[0]+p1[0])/2,(p0[1]+p1[1])/2);
       const len=Math.hypot(p1[0]-p0[0],p1[1]-p0[1],p1[2]-p0[2]);
       kit.rbox('front',u,v,g+((p0[2]+p1[2])/2)*100-1.2,g+((p0[2]+p1[2])/2)*100+1.2,len*100,2.4,headingYaw(dx,dz),white);
