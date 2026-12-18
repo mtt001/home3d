@@ -82,6 +82,24 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     return mesh;
   };
   const WHITE='#ffffff';
+  // Lettering with a thin dark keyline (reads on any face colour) and optional letter spacing.
+  const ink=(g,text,x,y,maxW,line='rgba(30,22,18,.45)',track=0)=>{
+    const prev=g.textAlign;
+    if(track&&g.fillText){
+      const chars=[...text],size=parseFloat(String(g.font).match(/(\d+(?:\.\d+)?)px/)?.[1])||20,step=size*(1+track);
+      const start=prev==='left'?x:x-step*(chars.length-1)/2;
+      g.textAlign='center';
+      chars.forEach((ch,i)=>{g.lineWidth=2;g.strokeStyle=line;g.strokeText?.(ch,start+i*step,y);g.fillText(ch,start+i*step,y);});
+    }else{g.lineWidth=2;g.strokeStyle=line;g.strokeText?.(text,x,y,maxW);g.fillText(text,x,y,maxW);}
+    g.textAlign=prev;
+  };
+  // Diffuser sheen for opaque faces only (a translucent overlay would glow through the emissive map).
+  const sheen=(g,w,h)=>{
+    const a=g.createLinearGradient?.(0,0,0,h); if(!a||!a.addColorStop) return;
+    a.addColorStop(0,'rgba(255,255,255,.16)'); a.addColorStop(.35,'rgba(255,255,255,0)');
+    a.addColorStop(.8,'rgba(0,0,0,0)'); a.addColorStop(1,'rgba(0,0,0,.16)');
+    g.fillStyle=a; g.fillRect(0,0,w,h);
+  };
 
   // Pale pink-grey granite slabs, dark-brown belt and deep pilaster bases.
   const westZ=[360,400,610,820,1030,1240,1450,1660,1745];
@@ -107,20 +125,22 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   // West fascia lettering (z 397..1717 left to right): teal franchise bay, CHT mark, then 中信房屋.
   sign(1320,68,1.5,['內湖麗湖加盟店','2633-5858','中信房屋'],g=>{
     const X=z=>z-397;
-    g.fillStyle=WHITE; g.font='bold 25px '+FONT; g.fillText('內湖麗湖加盟店',X(613),24,400);
-    g.font='bold 19px sans-serif'; g.fillText('2633-5858',X(613),50,400);
+    g.fillStyle=WHITE; g.font='bold 30px '+FONT; ink(g,'內湖麗湖加盟店',X(613),25,400,undefined,.06);
+    g.font='bold 21px sans-serif'; ink(g,'2633-5858',X(613),52,400,undefined,.08);
     g.fillStyle=WHITE; g.fillRect(X(852),9,70,50);
     g.fillStyle='#168b8c'; g.beginPath(); g.arc(X(887),34,17,0,Math.PI*2); g.fill();
     g.strokeStyle=WHITE; g.lineWidth=3; g.beginPath(); g.arc(X(887),34,11,0,Math.PI*2); g.stroke();
     g.beginPath(); g.moveTo(X(876),34); g.lineTo(X(898),34); g.moveTo(X(887),23); g.lineTo(X(887),45); g.stroke();
-    g.fillStyle=WHITE; g.font='bold 30px '+FONT; g.textAlign='left'; g.fillText('中信房屋',X(950),34);
+    g.fillStyle=WHITE; g.font='bold 38px '+FONT; g.textAlign='left'; ink(g,'中信房屋',X(950),35,200,undefined,.08);
   },[-66.5,-668,1057,-Math.PI/2]);
   // High cream sign above the fascia: 京舞門 舞蹈工作室.
   box(34,67,280,metal,-40,-431.5,1582);
   sign(264,53,3,['京舞門','舞蹈工作室'],g=>{
     g.fillStyle='#f4f1e9'; g.fillRect(0,0,264,53);
-    g.fillStyle='#354b49'; g.font='bold 26px '+FONT; g.fillText('京舞門',132,20,250);
-    g.font='bold 10px sans-serif'; g.fillText('舞蹈工作室',132,42,250);
+    sheen(g,264,53);
+    g.strokeStyle='#354b49'; g.lineWidth=1.2; g.strokeRect(3,3,258,47);
+    g.fillStyle='#354b49'; g.font='bold 27px '+FONT; ink(g,'京舞門',132,20,250,'rgba(244,241,233,0)',.2);
+    g.font='bold 11px sans-serif'; ink(g,'舞蹈工作室',132,42,250,'rgba(244,241,233,0)',.4);
   },[-58,-431.5,1582,-Math.PI/2],true);
   // Deep glazing frames and an understated interior desk / chair rhythm.
   for(const z of [505,690,875,1060,1245,1430,1615]){
@@ -219,17 +239,17 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   fascia(1985,2522,'south',1774,'#50392f');
   // South fascia lettering.
   sign(640,68,2,['中信房屋','CHINATRUST REAL ESTATE'],g=>{
-    g.fillStyle=WHITE; g.font='bold 36px '+FONT; g.fillText('中信房屋',320,26,600);
-    g.font='bold 11px sans-serif'; g.fillText('CHINATRUST REAL ESTATE',320,54,600);
+    g.fillStyle=WHITE; g.font='bold 40px '+FONT; ink(g,'中信房屋',320,27,600,undefined,.18);
+    g.font='bold 12px sans-serif'; ink(g,'CHINATRUST REAL ESTATE',320,57,600,undefined,.12);
   },[334,-668,1788.5,0]);
   sign(603,68,2,['麗康診所','LE KANG CLINIC'],g=>{
-    g.fillStyle=WHITE; g.font='bold 36px '+FONT; g.fillText('麗康診所',301,26,560);
-    g.font='bold 11px sans-serif'; g.fillText('LE KANG CLINIC',301,54,560);
+    g.fillStyle=WHITE; g.font='bold 40px '+FONT; ink(g,'麗康診所',301,27,560,undefined,.18);
+    g.font='bold 12px sans-serif'; ink(g,'LE KANG CLINIC',301,57,560,undefined,.12);
   },[983.5,-668,1788.5,0]);
   // Vertical projecting signs at two bay edges, clear of the 2F window band.
   box(56,128,28,clinicBlue,660,-684,1784);
   sign(54,122,4,['麗康'],g=>{
-    g.fillStyle=WHITE; g.font='bold 44px '+FONT; g.fillText('麗',27,36); g.fillText('康',27,86);
+    g.fillStyle=WHITE; g.font='bold 46px '+FONT; ink(g,'麗',27,35); ink(g,'康',27,87);
   },[660,-684,1798.5,0]);
   box(56,128,28,lightbox('#c7743c'),1291,-684,1784);
 
@@ -241,8 +261,11 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   // Fun: round dark-brown plaque on the cream bay.
   sign(60,60,4,['Fun'],g=>{
     g.fillStyle='#49382f'; g.beginPath(); g.arc(30,30,30,0,Math.PI*2); g.fill();
-    g.fillStyle=WHITE; g.font='bold 24px sans-serif'; g.fillText('Fun',30,31,50);
+    g.strokeStyle='#d9cdb8'; g.lineWidth=1.6; g.beginPath(); g.arc(30,30,27,0,Math.PI*2); g.stroke();
+    g.fillStyle=WHITE; g.font='bold 25px sans-serif'; ink(g,'Fun',30,31,46,'rgba(0,0,0,0)');
   },[1630,-668,1788.5,0]);
+  // Fun plaque bracket (cream arm) as on the old photo-based model.
+  box(102,8,20,cream,1630,-720,1782);
   // 2F security diamond grille at each west-facing window; retain the glazing behind it.
   for(const zc of [300,700,1110,1510]){
     const centerY=-441;
