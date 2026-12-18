@@ -67,7 +67,7 @@ export function makeDogRig(THREE, item = {}) {
     }
     const haunch=spot(along,across,-.246,.58,.087,.45,1.1);
     const shoulder=spot(along,across,.042,-.62,.085,.425,2.4);
-    return mix(white,0xcda67d,Math.max(haunch,shoulder)*smooth(.44,.60,height));
+    return mix(white,0xdeb98e,Math.max(haunch,shoulder)*smooth(.44,.60,height));
   }
   function bodyPoint(profile, angle) {
     const [x,back,belly,width] = profile;
@@ -90,7 +90,7 @@ export function makeDogRig(THREE, item = {}) {
   const rings=[];
   for(let j=0;j<baseRings.length-1;j++) {
     const start=baseRings[j][0], end=baseRings[j+1][0];
-    const steps=Math.ceil((end-start)*60);
+    const steps=Math.ceil((end-start)*(isSara?60:55));
     for(let i=0;i<steps;i++) rings.push(sectionAt(baseRings,start+(end-start)*i/steps));
   }
   rings.push(baseRings.at(-1));
@@ -155,7 +155,7 @@ export function makeDogRig(THREE, item = {}) {
     const ankle=front ? .005 : -.063;
     const profile=[...upper,[-.231,ankle,.008,.087,.081],[-.315,ankle+.016,.008,.095,.091],
       [-.365,ankle+.051,.008,.126,.106],[-.392,ankle+.046,.008,.122,.102],[-.403,ankle+.040,.008,.065,.059]];
-    sculptRings(hip,`${hip.name}-leg`,profile,10,([y,x,z,rx,rz],a) =>
+    sculptRings(hip,`${hip.name}-leg`,profile,isSara?10:8,([y,x,z,rx,rz],a) =>
       [w*(x+rx*Math.cos(a)),h*y,w*(side*z+rz*Math.sin(a))],
       (x,y,z)=>mix(white,0xe2d7bb,.09+.08*Math.sin(z*3+y*.8)**2));
     ellipsoid(hip,`${hip.name}-dark-paw-pad`,detailMat,[w*(ankle+.04),-h*.401,0],
@@ -192,7 +192,47 @@ export function makeDogRig(THREE, item = {}) {
     return mix(white,mix(isSara?tan:0xd2a57d,darkTan,.08+brow*(isSara?.32:.12)+.14*Math.sin(px*17+py*14)**2),amber)
       .multiplyScalar(.97+.025*Math.sin(pz*125+px*68)*Math.sin(py*146+px*83));
   }
-  sculptRings(head,'cranium',skull,40,facePoint,facePigment);
+  sculptRings(head,'cranium',skull,isSara?40:36,facePoint,facePigment);
+  // 瑪吉的硬毛沿皮面向下、向後生長。每束一個三角形，併入原本的骨段，
+  // 根部沿用皮毛花色，法線沿圓周平滑過渡，避免平板狀的黑色尖刺。
+  function wireCoat(parent,face){
+    const positions=[],colors=[],normals=[];
+    const profile=face?skull:baseRings;
+    let seed=face?405:504;
+    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    for(let i=0;i<(face?282:460);i++){
+      const t=rand();
+      // Leave the webbing, eyes and nose exposed.
+      const x=face ? -.09+.269*t : (t<.76 ? -.355+.447*t : .113+.126*(t-.76)*4);
+      let a=i*2.399963+rand()*.23;
+      if(!face&&x>.113&&Math.abs(Math.sin(a))<.22) a+=.4;
+      if(face&&x>.035)a=(i%2?1:-1)*(1.58+rand()*1.55);
+      const section=sectionAt(profile,x);
+      const p=new THREE.Vector3(...(face?facePoint:bodyPoint)(section,a));
+      const n=new THREE.Vector3(0,Math.cos(a),Math.sin(a));
+      const axis=new THREE.Vector3(face&&x>.092 ? .36 : -1,-.55-rand(),0);
+      axis.addScaledVector(n,-axis.dot(n)).normalize();
+      const cross=new THREE.Vector3().crossVectors(axis,n).normalize();
+      const back=Math.max(0,n.y);
+      const lift=(face ? .38 : .40)+rand()*(face ? .74 : .76)-back*.23;
+      const reach=(face?1.2:1.85)*(.62+rand()*.8);
+      const width=.22+rand()*.42;
+      const base=(face?facePigment:bodyPigment)(p.x,p.y,p.z);
+      for(const edge of [-1,1,0]){
+        const v=p.clone().addScaledVector(cross,edge?edge*width:(rand()-.5)*.65)
+          .addScaledVector(n,edge?-.16:lift).addScaledVector(axis,edge?0:reach);
+        const normal=n.clone().addScaledVector(cross,edge*.24).addScaledVector(axis,-.21).normalize();
+        positions.push(v.x,v.y,v.z); normals.push(normal.x,normal.y,normal.z);
+        const tint=edge ? .79+rand()*.15 : 1.045;
+        colors.push(base.r*tint,base.g*tint,base.b*tint);
+      }
+    }
+    const geo=new THREE.BufferGeometry();
+    for(const [key,data] of [['position',positions],['normal',normals],['color',colors]])
+      geo.setAttribute(key,new THREE.Float32BufferAttribute(data,3));
+    furMesh(parent,face?'wire-coat-face':'wire-coat-body',geo);
+  }
+  if(!isSara){wireCoat(body,false);wireCoat(head,true);}
   // A lightweight, rig-local fetch anchor sits just beyond the front lip.
   const fetchSocket=new THREE.Object3D(); fetchSocket.name='fetchSocket';
   fetchSocket.position.set(length*.228,-h*.075,0); head.add(fetchSocket);
@@ -204,8 +244,8 @@ export function makeDogRig(THREE, item = {}) {
     [.066,.094,.278,.023,.015],[.070,.083,.264,.006,.005]
   ];
   for(const side of [-1,1]) {
-    const earRoot=isSara?0xa8663c:side<0?0xc99262:0xd8ad82;
-    const earTip=isSara?0x734125:side<0?0xe0ba91:0xedd1ad;
+    const earRoot=isSara?0xa8663c:side<0?0xead3aa:0xefdcbc;
+    const earTip=isSara?0x734125:side<0?0xf6e6cd:0xfaf0de;
     sculptRings(head,`folded-ear-${side}`,earRings,14,
       ([x,y,z,rx,rz],a)=>[length*(x+rx*Math.cos(a)),h*(y+(isSara?.018:-.008)*smooth(.23,.09,y)),w*(side*z+rz*Math.sin(a))],
       (x,y)=>mix(earRoot,earTip,1-smooth(.11,.256,y/h))
@@ -217,7 +257,7 @@ export function makeDogRig(THREE, item = {}) {
     orient(ellipsoid(head,`eye-rim-${side}`,furMat,eye.toArray(),[w*.073,w*.059,w*.030],
       isSara?0x523121:0x82654e,isSara?0x523121:0x82654e,10,6));
     orient(ellipsoid(head,`glossy-eye-${side}`,eyeGlossMat,eye.clone().addScaledVector(facing,w*.013).toArray(),
-      [w*.060,w*(isSara?.048:.053),w*.038],white,white,16,10));
+      [w*.060,w*(isSara?.048:.053),w*.038],white,white,isSara?16:12,isSara?10:8));
     orient(ellipsoid(head,`eye-glint-${side}`,shineMat,eye.clone().addScaledVector(facing,w*.049)
       .add(new THREE.Vector3(0,w*.020,-w*.010)).toArray(),[w*.015,w*.015,w*.007],0xffffff,0xffffff,8,6));
     orient(ellipsoid(head,`eye-glint-small-${side}`,shineMat,eye.clone().addScaledVector(facing,w*.047)
@@ -275,7 +315,7 @@ export function makeDogRig(THREE, item = {}) {
     [.252,-.050,.113],[.294,-.035,.099],[.328,-.016,.079],
     [.351,-.003,.059],[.364,.004,.036],[.371,.008,.008]
   ];
-  sculptRings(tail,'curved-white-tail',plume,16,([rise,x,radius],angle) =>
+  sculptRings(tail,'curved-white-tail',plume,isSara?16:12,([rise,x,radius],angle) =>
     [length*x+w*radius*Math.cos(angle), h*rise,
       w*((isSara?.08:0)*rise-radius*Math.sin(angle))],
     (x,y,z)=>mix(white,tailBrown,isSara?1-smooth(.107,.154,y/h+.009*Math.sin(z*1.5+x)):0));

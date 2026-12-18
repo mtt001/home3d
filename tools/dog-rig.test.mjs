@@ -321,4 +321,18 @@ if (THREE) {
     assert.equal(nose.info.roughness,.44,'nose keeps its gloss');
     assert.equal(tongue.info.roughness,.94,'tongue stays matte like the coat');
   });
+
+  test('wire coat baked parts belong only to 瑪吉 within the mesh budget', () => {
+    const maggie = dogs.find(dog => dog.name === '瑪吉');
+    const sara = dogs.find(dog => dog.name === '莎拉');
+    assert.ok(maggie && sara, 'model should include 瑪吉 and 莎拉');
+    const maggieRoot = makeDogRig(THREE, maggie).root;
+    const saraRoot = makeDogRig(THREE, sara).root;
+    for (const name of ['wire-coat-body', 'wire-coat-face']) {
+      assert.ok(part(maggieRoot, name)?.isMesh, `瑪吉: ${name} should be present`);
+      assert.equal(part(saraRoot, name), null, `莎拉: ${name} should be absent`);
+    }
+    assert.ok(geometryStats(maggieRoot).meshes <= 7, '瑪吉 should use at most 7 meshes');
+    assert.ok(geometryStats(saraRoot).meshes <= 7, '莎拉 should use at most 7 meshes');
+  });
 }
