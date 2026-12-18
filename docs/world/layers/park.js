@@ -1,3 +1,4 @@
+import * as walkSurface from '../walk_surface.js';
 import {groundCover,groundCoverMeshes} from './vegetation.js';
 import {registerLamps} from './dusk.js';
 // Park details use the same east/south metre coordinates as the road mesh.
@@ -483,7 +484,7 @@ function furniture(b,f,ground){
     b.beam(F(0,y+.87,0),F(0,y+.97,0),.31,0x314c40,'round');
   }
 }
-function timber(b,f,ground){
+function timber(b,f,ground,tops){
   const path=pathSampler(f.line);
   function point(p,y){return [p[0],y,p[1]];}
   for(let i=0;i<path.lengths.length-1;i++){
@@ -497,6 +498,7 @@ function timber(b,f,ground){
       const y=Math.max(...corners.map(p=>ground(...p)))+.23;
       const top=upQuad(corners.map(p=>point(p,y))),
         bottom=top.map(([x,h,z])=>[x,Math.min(h-.10,ground(x,z)+.06),z]);
+      tops.push(top);
       b.quad(...top,k===1?0xa77549:WOOD);
       for(let j=0;j<4;j++)b.quad(top[j],top[(j+1)%4],bottom[(j+1)%4],bottom[j],WOOD);
     }
@@ -632,13 +634,14 @@ function sitter(b,f,ground){
   b.shape('leaf',F(0,y+1.25,-.06),[.12,.13,.12],SKIN);
 }
 // Stone steps on the climbing trail mouth, with a timber handrail.
-function trailSteps(b,f,ground){
+function trailSteps(b,f,ground,tops){
   const path=pathSampler(f.line),w=Math.min(1,(f.width??1)-.15);
   let prev=null;
   for(let d=0;d+.5<=path.length;d+=.6){
     const c=[path.edge(d,-w),path.edge(d+.5,-w),path.edge(d+.5,w),path.edge(d,w)];
     const y=Math.max(...c.map(p=>ground(...p)))+.05;
     const top=upQuad(c.map(([x,z])=>[x,y,z]));
+    tops.push(top);
     b.quad(...top,(Math.round(d/.6))%2?0xa49d8e:0x988f80);
     const lo=Math.min(prev??y,...c.map(p=>ground(...p)))-.05;
     const fr=[c[0],c[3]];
@@ -729,7 +732,7 @@ export function parkLayer(){
     build(context,tile){
       const {THREE:T,ground}=context;
       if(tile.cover)return groundCoverMeshes(T,ground,tile.cover);
-      const b=makeBatch(T),group=new T.Group();
+      const b=makeBatch(T),group=new T.Group(),tops=[];
       for(const f of tile.features){
         switch(f.kind){
           case 'bridge':bridgeDetail(b,f,ground);break;
@@ -741,7 +744,7 @@ export function parkLayer(){
             break;
           case 'paving':paving(b,f,ground);break;
           case 'rail':railing(b,f,ground);break;
-          case 'boardwalk':timber(b,f,ground);break;
+          case 'boardwalk':timber(b,f,ground,tops);break;
           case 'stone':stone(b,f,ground);break;
           case 'rest':platform(b,f,ground);break;
           case 'gate':gate(b,f,ground);break;
@@ -749,7 +752,7 @@ export function parkLayer(){
           case 'bench':case 'bin':furniture(b,f,ground);break;
           case 'angler':angler(b,f,ground);break;
           case 'sitter':sitter(b,f,ground);break;
-          case 'trailSteps':trailSteps(b,f,ground);break;
+          case 'trailSteps':trailSteps(b,f,ground,tops);break;
         }
         if(f.kind==='sign'||f.kind==='gate'){
           const face=signFace(T,f,ground);
@@ -765,10 +768,12 @@ export function parkLayer(){
       for(const f of tile.features)if(f.kind==='bridge')lamps.push(...bridgeLanterns(f,ground));
       if(lamps.length)group.userData.unregisterLamps=registerLamps(context,lamps);
       const mesh=b.finish();if(mesh)group.add(mesh);
+      walkSurface.register?.(context,group,tops);
       group.name='Park details '+tile.key;
       return group;
     },
     dispose(group){
+      group.userData.unregisterTreads?.();
       group.userData.unregisterLamps?.();
       if(group.userData.dispose){group.userData.dispose();return;}
       group.traverse(o=>{

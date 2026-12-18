@@ -1,3 +1,4 @@
+import * as walkSurface from './walk_surface.js';
 import * as steps from './journey_stairs.js';
 import {fetchJson} from './fetch_retry.js';
 import {dogAttention,nearbyDogWalker} from './journey_behavior.js';
@@ -429,9 +430,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
 
     // Terrain/sidewalk height under a scene-space point (scene centimetres), for the dogs' paws.
-    const sceneHeight=(sx,sz)=>{
+    const sceneHeight=(sx,sz,detail=true)=>{
       const [wx,,wz]=transform.sceneToWorld(sx-cx,0,sz-cy,cx,cy);
-      return transform.worldToScene(wx,groundAt(wx,wz),wz,cx,cy)[1];
+      const base=groundAt(wx,wz);
+      const top=detail ? (walkSurface.surface?.(world.world.context,wx,wz,base)??base) : base;
+      return transform.worldToScene(wx,top,wz,cx,cy)[1];
     };
     const homes=['狗-1','狗-2'].map((id,i)=>{
       const item=model.furniture?.find(x=>x.id===id);
@@ -463,10 +466,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       // and out smoothly (immediately when scrubbing); on level ground they walk side by side.
       {
         const dl=Math.hypot(s.direction[0],s.direction[2])||1,dir=[s.direction[0]/dl,s.direction[2]/dl];
-        const target=groundAt&&s.type==='outdoor-route'&&!indoorOut&&!sniffing?dogSqueeze(sceneHeight,pathSpot,[dx,dz],side):0;
+        const target=groundAt&&s.type==='outdoor-route'&&!indoorOut&&!sniffing?dogSqueeze((a,b)=>sceneHeight(a,b,false),pathSpot,[dx,dz],side):0;
         squeeze[i]+=(target-squeeze[i])*(wasPlaying?1-Math.exp(-Math.min(dt,.1)*Number(speed.value)*4):1);
         if(squeeze[i]>.001){
-          const back=journey.trail(60),f=singleFileSpot(i,[x,z],dir,[back[0],back[2]]);
+          // Stagger behind the owner. A dog ahead disappears behind the torso
+          // and the leash crosses the owner on steep downhill bends.
+          const back=journey.trail(i?126:65);
+          const f=singleFileSpot(i,[back[0],back[2]],dir,[back[0],back[2]],{ahead:0,lateral:24});
           dx+=(f[0]-dx)*squeeze[i];dz+=(f[1]-dz)*squeeze[i];
         }
       }
@@ -515,6 +521,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const next=blend ? continuity.followStep?.(previousDogs[i],p,elapsed,420)??p : p;
       previousDogs[i]=dogPositions[i]=next;
     });
+    // Lateral avoidance can step onto a different tread from the centre line.
+    const outdoor=s.type==='outdoor-route'&&!!groundAt;
+    const ownerFloor=outdoor ? Math.max(y,sceneHeight(px+cx,pz+cy)) : y;
+    if(outdoor)s.position[1]=ownerFloor;
     avoidDebug?.show(s.type==='outdoor-route');
     if(avoidDebug&&s.type==='outdoor-route')avoidDebug.place([s.position,...dogPositions]);
     rigs.forEach((rig,i)=>{
@@ -546,6 +556,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const footY=stance && elapsed>0 && elapsed<=.5 ?
         rig.root.position.y+Math.max(-240*elapsed,Math.min(240*elapsed,rise)) : height;
       rig.root.position.set(dx-cx,footY,dz-cy);
+      if(onGround)dogPositions[i]=[dx,footY,dz];
       const viewTarget=focus?new T.Vector3(focus[0]-cx,focus[1]+30,focus[2]-cy):undefined;
       rig.update(dt,{heading:faceYaw,viewTarget,
         state:gaitState(free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',gait),
@@ -573,11 +584,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       }:null,
       walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
-    avatar.root.position.y=y;
+    avatar.root.position.y=ownerFloor;
     avatar.root.updateMatrixWorld(true);
     const palms=[];
     avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
-    const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,y+100,pz-Math.cos(heading)*k*22));
+    const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,ownerFloor+100,pz-Math.cos(heading)*k*22));
     umbrella?.update?.(hands[1],rainy&&!firstPerson);
     leashes.update({hands,tips,amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
     mobility.crossing=s.crossing;
@@ -633,6 +644,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):lobbyReturnPoint(journey,s);
     let view=journeyCamera(s.position,viewHeading,mode.value,s.type,trail,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null,s.homeward);
+    if(outdoor && mode.value==='follow' && !s.crossing?.waiting){
+      // A little more headroom on descents and enough room for the trailing dog.
+      const c=view.camera;
+      c[0]-=Math.cos(viewHeading)*65;
+      c[2]-=Math.sin(viewHeading)*65;
+      c[1]=Math.max(ownerFloor+221,sceneHeight(c[0],c[2])+155);
+      view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov,share:.90});
+    }
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
@@ -682,7 +701,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
     // A locator seen edge-on above the head can fill the whole lift on close approaches.
-    if(markers.visible) ownerRing.visible=ownerRing.position.distanceTo(camera.position)>180;
+    // Keep the distant locators; up close the bright rings cover faces and leashes.
+    if(markers.visible && mode.value==='follow' && camera.position.distanceTo(avatar.root.position)<620)
+      markers.visible=false;
     const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);
     setCoreCull(inUpperCore(s.position,s.type,eased.camera,mode.value));
     // Outbound: the outdoor layers are built before the party steps into the courtyard (never pop in outside).

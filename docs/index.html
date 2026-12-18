@@ -2901,10 +2901,18 @@ function loop(now=0, frame=null) {
   lowerFloors.userData.setView?.({xr:xrPresenting, near:homeNear, tower:towerMode, overview:overviewSection,
     outside:homePerformance.outside, interior:fpv.active || xrPresenting || !!homeWorld.world?.context.journeyActive,
     explicitGlass, x:camera.position.x+cx, y:camera.position.y, z:camera.position.z+cy, targetY:controls.target.y});
-  for(const label of labels){
-    const base=label.userData.fullOpacity??=label.material.opacity;
-    const t=THREE.MathUtils.clamp((camera.position.distanceTo(label.position)-260)/220,0,1);
-    label.material.opacity=base*t*t*(3-2*t);
+  // A neighbour label has no depth test: suppress it near the 4C interior,
+  // while retaining the overview and close views inside 4A and 4B.
+  if(labels.length){
+    const eye=camera.position, planX=eye.x+cx, planY=eye.z+cy;
+    const inside4C=planX>=0 && planX<=945 && planY>=0 && planY<=683;
+    const neighbourFade=inside4C ? THREE.MathUtils.clamp((eye.y-300)/180,0,1) : 1;
+    for(const label of labels){
+      const base=label.userData.fullOpacity??=label.material.opacity;
+      const t=THREE.MathUtils.clamp((eye.distanceTo(label.position)-260)/220,0,1);
+      const opacity=label.userData.neighborLabel ? (label.userData.overviewOpacity??base)*neighbourFade : base;
+      label.material.opacity=opacity*t*t*(3-2*t);
+    }
   }
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.

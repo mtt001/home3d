@@ -51,7 +51,7 @@ function boot() {
     const d = view.camera.position.distanceTo(view.controls.target);
     const st = neighborLabelStyle(d), key = st.opacity + '|' + sprites.length;
     if (key === lastKey) return; lastKey = key;
-    for (const {s, base} of sprites) { s.material.opacity = st.opacity; s.scale.set(base.x * st.scale, base.y * st.scale, 1); }
+    for (const {s, base} of sprites) { s.userData.overviewOpacity = st.opacity; s.scale.set(base.x * st.scale, base.y * st.scale, 1); }
   };
   const tryHook = () => {
     const c = globalThis.__view?.controls;

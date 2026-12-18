@@ -112,12 +112,12 @@ export function streetPrototype(kind,painted){
       break;
     case 'trailhead':
     case 'summit_board':
-      box(0x66402a,0,1.14,0,.18,2.7,.18);
-      box(wood,0,2.01,0,1.83,.51,.135);
-      box(green,.13,1.42,0,1.24,.29,.12);
-      box(white,0,1.42,.07,.63,.045,.02);
-      for(const s of [-1,1])bar(white,.30,1.42,.17,1.42+s*.081,.07,.04);
-      box(wood,0,2.48,0,.29,.11,.29);
+      box(0x66402a,0,1.55,0,.18,3.5,.18);
+      box(wood,0,2.81,0,1.83,.51,.135);
+      box(green,.13,2.22,0,1.24,.29,.12);
+      box(white,0,2.22,.07,.63,.045,.02);
+      for(const s of [-1,1])bar(white,.30,2.22,.17,2.22+s*.081,.07,.04);
+      box(wood,0,3.28,0,.29,.11,.29);
       break;
     case 'defibrillator':
       pole(silver,0,0,.055,1.38,-.1);
@@ -208,7 +208,7 @@ export function streetscape(world,scene,painted,ground,floorAt,beam,nearest){
       panels.push({p:[p[0]+face[0]*dz,p[1]+face[1]*dz],y:y+dy,face,width,height,text,color,map});
     };
     if(kind==='bus_stop')panel(o.name||'公車站',2.55,.061,.72,.24,'#0e6757');
-    if(kind==='trailhead'||kind==='summit_board')panel(o.name||'登山口',2.01,.103,1.78,.46,'#285436');
+    if(kind==='trailhead'||kind==='summit_board')panel(o.name||'登山口',2.81,.103,1.78,.46,'#285436');
     if(kind==='information')panel(o.name||'步道導覽',1.53,.08,1.57,1.09,'#325340',true);
     if(kind==='defibrillator')panel('AED',1.62,.145,.49,.18,'#be3028');
     if(kind==='toilets')panel('公共廁所 WC',2.44,1.39,1.7,.43,'#254e64');
