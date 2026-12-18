@@ -177,7 +177,7 @@ export function streetGaps(context){
     for(const f of [0,.5,1])part(w,-w.len/2+f*w.len,-.27,0,H,.2,.12,0x77786c);
     for(const y of [0,H/2-6,H-12])part(w,0,-.27,y,y+12,w.len,.12,0x77786c);
     for(const [a,y0,sgn] of [[-w.len/4,0,1],[w.len/4,0,-1],[-w.len/4,H/2,-1],[w.len/4,H/2,1]]){
-      part(w,a,-.28,y0+H/4-4,y0+H/4+4,Math.hypot(w.len/2,H/4)*1.0,.08,0x6e6f64,0,sgn*Math.atan2(H/4,w.len/2));
+      part(w,a,-.28,y0+H/4-4,y0+H/4+4,Math.hypot(w.len/2,H/400),.08,0x6e6f64,0,sgn*Math.atan2(H/400,w.len/2));
     }
     if(w.i%4===1)ball(w,0,-.3,40,1.1,.35,.15,0x2f5a2c);
     if(w.i%2===0){
