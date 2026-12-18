@@ -233,6 +233,7 @@ export function streetscapeLayer(context,buildStreetFurniture){
 // Read-only list of static street props for journey obstacle avoidance.
 // Entries are {x,z,r,kind} in world metres; r is the footprint radius.
 const PROP_RADIUS={
+  'highway=trailhead':.32,
   'derived:street_lamp':.3,'derived:bench':.8,'highway=traffic_signals':.3,'highway=bus_stop':.5,
   'emergency=fire_hydrant':.25,'natural=tree':.4,'amenity=shelter':1,'amenity=drinking_water':.3,
   'amenity=telephone':.5,'amenity=bicycle_parking':.5,'amenity=parcel_locker':.6,'amenity=toilets':1,

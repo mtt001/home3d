@@ -1,3 +1,4 @@
+import * as walkSurface from '../walk_surface.js';
 // Route landmarks and street frontage. Coordinates are world metres, east/south.
 // Dimensions, colours and planting are 推估. The AIT overlay follows its mapped
 // exterior footprint only. No signage, interior or grounds layout is modeled.
@@ -277,7 +278,7 @@ function lookout(b,f,ground){
     for(const h of [.58,1.18])b.tube(p(a[0],floor+h,a[1]),p(d[0],floor+h,d[1]),.042,.042,RAIL);
   }
 }
-function trailPiece(b,f,ground){
+function trailPiece(b,f,ground,tops){
   const a=f.a,d=f.b,len=dist(a,d);
   if(len<.1)return;
   const ga=ground(...a),gb=ground(...d),steep=Math.abs(gb-ga)/len>.10;
@@ -288,6 +289,7 @@ function trailPiece(b,f,ground){
     const L=mix(f.left[0],f.left[1],u-.008),R=mix(f.right[0],f.right[1],u-.008);
     const y=Math.max(ground(...l),ground(...r),ground(...L),ground(...R),ground(...center))+.19;
     const v=q=>[q[0],y,q[1]];
+    tops.push([v(l),v(r),v(R),v(L)]);
     b.quad(v(l),v(r),v(R),v(L),steep?(i%2?STONE:0xa6a092):(i%2?WOOD:0xa5744b));
     const low=q=>[q[0],Math.min(y-.12,ground(...q)-.03),q[1]];
     b.quad(v(l),v(r),low(r),low(l),steep?STONE:EDGE);
@@ -545,12 +547,13 @@ export function landmarksLayer(context){
   }
   return {
     id:'landmarks',region:regions,minDist:0,maxDist:500,
-    build({THREE:T,ground,sceneUnitsPerMeter},tile){
+    build(context,tile){
+      const {THREE:T,ground,sceneUnitsPerMeter}=context,tops=[];
       const b=batch(T),plants=[];
       for(const f of tile.features){
         switch(f.kind){
           case 'lookout':lookout(b,f,ground);break;
-          case 'trail':trailPiece(b,f,ground);break;
+          case 'trail':trailPiece(b,f,ground,tops);break;
           case 'approach':approach(b,f,ground,tile.deck);break;
           case 'acacia':case 'bamboo':plants.push(f);break;
           case 'ait':aitMass(b,f,ground);break;
@@ -560,6 +563,7 @@ export function landmarksLayer(context){
       }
       const group=new T.Group(),mesh=b.finish();
       if(mesh)group.add(mesh);
+      walkSurface.register?.(context,group,tops);
       if(plants.length){
         const near=batch(T),far=batch(T);
         for(const f of plants){plant(near,f,ground);distantPlant(far,f,ground);}
@@ -579,6 +583,7 @@ export function landmarksLayer(context){
       return group.children.length?group:null;
     },
     dispose(group){
+      group.userData.unregisterTreads?.();
       group.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});
     }
   };
