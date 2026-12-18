@@ -1,0 +1,183 @@
+// Interior dimensions are in cm. Three r160 prefilters this linear panorama
+// into a cached PMREM. Broad, dim surfaces leave room for the daylight rig.
+function panorama(T) {
+  const data=new Uint8Array(128*64*4);
+  for(let y=0;y<64;y++)for(let x=0;x<128;x++){
+    const pane=y>25&&y<46&&x>73&&x<96&&x%8!==0;
+    const rgb=pane?[195,224,255]:y<25?[21,13,9]:y>45?[38,35,31]:[24,22,21];
+    data.set([...rgb,255],4*(128*y+x));
+  }
+  const map=new T.DataTexture(data,128,64);
+  map.mapping=T.EquirectangularReflectionMapping;
+  map.magFilter=map.minFilter=T.LinearFilter;
+  map.needsUpdate=true;
+  return map;
+}
+
+const large=new Set('storage basecab stove sink fridge pantry washer platform studydesk wardrobe shoecab armchair daybed lvtable hutch mobilecab workdesk'.split(' '));
+export function casts(f){
+  return large.has(f.category)&&!f.elev&&f.visible!==false&&f.w*f.d>=1200;
+}
+
+// Bake floor contacts only when the layout changes. No screen-space pass.
+function bake(T,M,cx,cy,glow){
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=384;
+  const ctx=canvas.getContext('2d');
+  const map=new T.CanvasTexture(canvas);
+  map.flipY=map.generateMipmaps=false;
+  map.minFilter=T.LinearFilter;
+  const uv=new T.Vector2(cx+64,cy+48);
+  let last;
+  function draw(list){
+    const key=list.map(f=>[f.x,f.y,f.angle,f.w,f.d].join(',')).join('|');
+    if(key===last)return;
+    last=key;
+    ctx.fillStyle='white';ctx.fillRect(0,0,512,384);
+    ctx.save();ctx.scale(.45,.45);ctx.translate(64,48);
+    ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=14;
+    ctx.fillStyle='#777';ctx.strokeStyle='#888';
+    for(const w of M.walls){
+      ctx.lineWidth=w.t;
+      ctx.beginPath();ctx.moveTo(w.x0,w.y0);ctx.lineTo(w.x1,w.y1);ctx.stroke();
+    }
+    for(const f of list){
+      ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
+      ctx.fillRect(-f.w*.46,-f.d*.46,f.w*.92,f.d*.92);ctx.restore();
+    }
+    ctx.restore();map.needsUpdate=true;
+  }
+  // Project the street-side window on its own floor, including the
+  // recessed bay. Only the existing direct daylight drives this highlight.
+  function floor(mat,room=''){
+    const opening=M.openings?.find(o=>o.sill>0&&o.y0===o.y1&&o.y0<0&&
+      (room==='凸窗'?o.name.endsWith('凸窗'):room.startsWith(o.name.split(/臨街|凸窗|窗/)[0])));
+    const aperture=opening?new T.Vector4(opening.x0,opening.x1,opening.y0,opening.top):new T.Vector4();
+
+    mat.onBeforeCompile=s=>{
+      s.uniforms.aperture={value:aperture};s.uniforms.sunlight=glow;
+      s.uniforms.planAO={value:map};s.uniforms.planOrigin={value:uv};
+      s.vertexShader='varying vec2 planUV;uniform vec2 planOrigin;\n'+s.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\nplanUV=((modelMatrix*vec4(transformed,1.)).xz+planOrigin)*.45/vec2(512.,384.);');
+      s.fragmentShader='varying vec2 planUV;uniform sampler2D planAO;uniform vec4 aperture;uniform float sunlight;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float contact=texture2D(planAO,planUV).r;
+        float bounce=.8;
+        if(aperture.w>0.){
+          vec2 p=planUV*vec2(512.,384.)/.45-vec2(64.,48.);
+          float depth=max(0.,p.y-aperture.z);
+          float x=p.x-.26*depth;
+          float sides=smoothstep(-14.,14.,min(x-aperture.x,aperture.y-x));
+          float beam=smoothstep(45.,70.,depth)*(1.-smoothstep(.8*aperture.w,aperture.w,depth));
+          float mullion=smoothstep(0.,8.,abs(x-.5*(aperture.x+aperture.y)));
+          bounce+=sunlight*(.46*(1.-smoothstep(0.,275.,depth))+1.4*sides*beam*(.68+.32*mullion));
+        }
+        diffuseColor.rgb*=max(.24,contact*contact)*bounce;
+      `);
+    };
+  }
+  return {floor,draw};
+}
+
+export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
+  const glow={value:0},ao=bake(T,M,cx,cy,glow),env=panorama(T);
+  const grain=new Uint8Array(64*64*4);
+  for(let i=0;i<grain.length;i+=4)grain[i+1]=215+Math.floor(39*(.5+.5*Math.sin(i*i*.037)));
+  const plaster=new T.DataTexture(grain,64,64);
+  plaster.wrapS=plaster.wrapT=T.RepeatWrapping;plaster.repeat.set(4,4);
+  plaster.minFilter=plaster.magFilter=T.LinearFilter;plaster.needsUpdate=true;
+  const wall=new T.MeshStandardMaterial({color:'#fbfaf7',roughness:.98,roughnessMap:plaster});
+  wall.userData.indoorPlaster=true;
+  // One depth-only batch. Never toggle castShadow on shared assets or
+  // render the outside neighbourhood into the interior directional map.
+  const depthScene=new T.Scene();
+  const shapes=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),128);
+  shapes.castShadow=true;shapes.frustumCulled=false;depthScene.add(shapes);
+  const shadow=renderer.shadowMap,renderDepth=shadow.render.bind(shadow);
+  const savedGround=new T.Color();
+  let active=false,owner,saved;
+  shadow.render=(lights,root,camera)=>{
+    if(!active||root!==scene||!shadow.enabled)return renderDepth(lights,root,camera);
+    if(lights.includes(sun))renderDepth([sun],depthScene,camera);
+  };
+  const soft=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+    new T.ShaderMaterial({transparent:true,depthWrite:false,
+      vertexShader:'varying vec2 v; void main(){v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
+      fragmentShader:'varying vec2 v; void main(){float a=max(0.,1.-dot(v,v));gl_FragColor=vec4(.085,.045,.025,.58*a*a);}'}),3);
+  soft.name='Indoor foot contacts';soft.visible=false;soft.frustumCulled=false;
+  soft.raycast=()=>{};scene.add(soft);
+  const obj=new T.Object3D(),adjusted=new WeakSet();
+  function put(batch,x,y,z,w,h,d,yaw){
+    if(batch.count>=batch.instanceMatrix.count)return;
+    obj.position.set(x,y,z);obj.rotation.y=yaw;obj.scale.set(w,h,d);obj.updateMatrix();
+    batch.setMatrixAt(batch.count++,obj.matrix);
+  }
+  function actor(g,dog){
+    if(!g?.visible)return;
+    if(!adjusted.has(g)){
+      g.traverse(o=>{
+        const m=o.material;
+        if(m?.isMeshStandardMaterial&&!m.metalness&&m.roughness>=.7){
+          m.roughness=dog ? Math.min(.89,m.roughness) : m.name==='Skin' ? .72 : Math.min(.86,m.roughness);
+          m.envMapIntensity=dog ? .32 : .55;
+        }
+      });
+      adjusted.add(g);
+    }
+    const {x,y,z}=g.position,a=g.rotation.y;
+    if(!g.userData.airborne)put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?68:74,1,dog?44:58,a);
+    if(dog){
+      put(shapes,x,y+21,z,35,17,14,a);
+      put(shapes,x+17*Math.cos(a),y+31,z-17*Math.sin(a),14,15,15,a);
+    }else{
+      put(shapes,x,y+111,z,39,62,22,a);put(shapes,x,y+155,z,21,25,20,a);
+      for(const i of [-10,10])put(shapes,x+i*Math.cos(a),y+41,z-i*Math.sin(a),14,82,16,a);
+    }
+  }
+  function update({inside,items,groups,furniture,day}){
+    if(active!==inside){
+      active=inside;
+      if(active){
+        saved=[renderer.toneMapping,renderer.toneMappingExposure,scene.environment];
+        renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.84;
+        // Reduce underside fill without affecting the outdoor lighting rig.
+        savedGround.copy(hemisphere.groundColor);
+        hemisphere.groundColor.set(0x887665);
+        scene.environment=env;
+      }else{
+        [renderer.toneMapping,renderer.toneMappingExposure,scene.environment]=saved;
+        hemisphere.groundColor.copy(savedGround);
+        soft.visible=false;
+      }
+    }
+    glow.value=active?Math.min(1,day)*.64:0;
+    if(!active)return;
+    shapes.count=soft.count=0;
+    const solids=[];
+    if(furniture)for(const f of items){
+      const g=groups.get(f.id);
+      if(f.category==='dog'){actor(g,true);continue;}
+      if(!g||!casts(f))continue;
+      solids.push(f);
+      const h=f.h*g.scale.y;
+      put(shapes,g.position.x,h/2,g.position.z,.94*f.w,h,.94*f.d,g.rotation.y);
+    }
+    actor(owner,false);ao.draw(solids);
+    soft.visible=soft.count>0;
+    shapes.instanceMatrix.needsUpdate=soft.instanceMatrix.needsUpdate=true;
+  }
+  function pane(mat){
+    if(mat.userData.windowGlow)return;
+    mat.userData.windowGlow=true;
+    mat.emissive.set(0);
+    mat.onBeforeCompile=s=>{
+      s.uniforms.windowGlow=glow;
+      s.vertexShader='varying float paneHeight;\n'+s.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\npaneHeight=(modelMatrix*vec4(transformed,1.)).y;');
+      s.fragmentShader='uniform float windowGlow; varying float paneHeight;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.5,.74,1.)*windowGlow*(.18+1.6*smoothstep(68.,205.,paneHeight));');
+    };
+
+  }
+  return {wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;}};
+}

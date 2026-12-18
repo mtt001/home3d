@@ -62,12 +62,15 @@ export function createFrameInstances(T,scene){
     sizes.set(g,{version:a.position.version,size});return size;
   }
   function key(o,m,shadows){
-    if(!(m?.isMeshLambertMaterial||m?.isMeshBasicMaterial||m?.isMeshPhongMaterial)||
+    // Plaster shares a single Standard material and roughness texture.
+    // Opaque clones can share a batch only when their PBR settings agree.
+    const plaster=m?.isMeshStandardMaterial&&m.userData.indoorPlaster;
+    if(!(plaster||m?.isMeshLambertMaterial||m?.isMeshBasicMaterial||m?.isMeshPhongMaterial)||
        !m.visible||m.transparent||m.vertexColors||m.wireframe||m.alphaTest||m.alphaMap||
        m.normalMap||m.bumpMap||m.lightMap||m.aoMap||m.emissiveMap||m.envMap||m.specularMap||
        m.displacementMap||m.clippingPlanes||m.onBeforeCompile!==T.Material.prototype.onBeforeCompile||
        m.blending!==T.NormalBlending||m.stencilWrite||m.userData?.seasonal)return;
-    return [o.geometry.type,m.type,m.map?.uuid,m.side,m.shadowSide,m.opacity,m.depthTest,m.depthWrite,m.depthFunc,
+    return [o.geometry.type,m.type,plaster? [m.roughnessMap?.uuid,m.roughness,m.metalness,m.envMapIntensity,o.receiveShadow].join():null,m.map?.uuid,m.side,m.shadowSide,m.opacity,m.depthTest,m.depthWrite,m.depthFunc,
       m.colorWrite,m.polygonOffset,m.polygonOffsetFactor,m.polygonOffsetUnits,m.fog,m.flatShading,
       m.toneMapped,m.emissive?.r,m.emissive?.g,m.emissive?.b,m.emissiveIntensity,m.specular?.r,m.specular?.g,m.specular?.b,m.shininess,
       o.renderOrder,o.layers.mask,shadows&&o.castShadow,shadows&&o.receiveShadow].join('|');
@@ -115,7 +118,7 @@ export function createFrameInstances(T,scene){
           const mesh=b.mesh=new T.InstancedMesh(geometry,m,2**Math.ceil(Math.log2(b.count)));
           mesh.name=geometry===cube?'Frame boxes':'Frame foliage';mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
           mesh.renderOrder=first.renderOrder;mesh.layers.mask=first.layers.mask;
-          mesh.castShadow=shadows&&first.castShadow;mesh.receiveShadow=shadows&&first.receiveShadow;
+          mesh.castShadow=shadows&&first.castShadow;mesh.receiveShadow=(shadows||!!m.userData.indoorPlaster)&&first.receiveShadow;
           mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
 
         }

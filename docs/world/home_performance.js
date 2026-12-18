@@ -25,18 +25,19 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     for(const m of sharedMaterials.values())m.dispose();
     sharedMaterials.clear();
   }
-  // Lambert and Standard pieces merge; a plain colour map is allowed too (one
+  // Lambert and Standard pieces merge; colour and plaster roughness maps are allowed (one
   // batch per texture, the uv attribute is carried over). Every other map,
   // per-object shader hook or clipping keeps a mesh on its own.
   function materialKey(m){
     if(!m||m.userData?.seasonal||m.vertexColors||m.wireframe||
       m.alphaMap||m.aoMap||m.lightMap||m.envMap||m.bumpMap||m.normalMap||
       m.displacementMap||m.emissiveMap||m.clippingPlanes||m.alphaTest||
-      m.onBeforeCompile!==T.Material.prototype.onBeforeCompile)return null;
+      (m.onBeforeCompile!==T.Material.prototype.onBeforeCompile&&!m.userData?.windowGlow))return null;
     let kind;
     if(m.type==='MeshLambertMaterial')kind='L';
-    else if(m.type==='MeshStandardMaterial'&&!m.roughnessMap&&!m.metalnessMap)kind=['S',m.roughness,m.metalness,m.envMapIntensity].join(',');
+    else if(m.type==='MeshStandardMaterial'&&(!m.roughnessMap||m.userData?.indoorPlaster)&&!m.metalnessMap)kind=['S',m.roughness,m.metalness,m.envMapIntensity,m.roughnessMap?.uuid].join(',');
     else return null;
+    if(m.userData?.windowGlow)kind+=',windowGlow';
     if(m.map)kind+=',map:'+m.map.uuid;
     return [kind,m.transparent,m.transparent?m.opacity:1,m.emissive.getHex(),m.emissiveIntensity,m.side,m.flatShading,
       m.depthTest,m.depthWrite,m.fog,m.toneMapped,m.polygonOffset,m.polygonOffsetFactor,
@@ -49,6 +50,8 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
   function sharedMaterial(key,source){
     if(!sharedMaterials.has(key)){
       const m=source.clone();m.color.setRGB(1,1,1);m.vertexColors=true;m.needsUpdate=true;
+      // All panes use the same world-height shader and daylight uniform.
+      if(source.userData?.windowGlow)m.onBeforeCompile=source.onBeforeCompile;
       sharedMaterials.set(key,m);
     }
     return sharedMaterials.get(key);
@@ -82,7 +85,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
       if(o.isMesh&&!o.children.length&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!Array.isArray(o.material)&&
         !o.morphTargetInfluences&&o.onBeforeRender===T.Object3D.prototype.onBeforeRender){
         const key=materialKey(o.material),g=o.geometry;
-        if(key&&g?.attributes.position&&(!o.material.map||g.attributes.uv)&&g.drawRange.start===0&&g.drawRange.count===Infinity){
+        if(key&&g?.attributes.position&&(!(o.material.map||o.material.roughnessMap)||g.attributes.uv)&&g.drawRange.start===0&&g.drawRange.count===Infinity){
           // Keep glass in the original depth-sort cells. Group opaque interior
           // pieces across the plan origin instead of splitting at both axes.
           const e=o.matrixWorld.elements,tile=[12,14].map(i=>o.material.transparent?Math.floor(e[i]/1000):Math.round(e[i]/4000)).join(',');
@@ -124,7 +127,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     }
     for(const [gid,meshes] of groups){
       if(meshes.length<2)continue;
-      const pieces=[],textured=!!meshes[0].material.map;let count=0;
+      const pieces=[],textured=!!(meshes[0].material.map||meshes[0].material.roughnessMap);let count=0;
       for(const m of meshes){
         const matrix=new T.Matrix4().multiplyMatrices(inverse,m.matrixWorld);
         let g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();
