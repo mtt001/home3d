@@ -271,6 +271,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   function clearOcclusionMeshes() { occlusionMeshes.length = 0; }
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const restoreOcclusion = sightline.restore;
+  const faded = {has: object => sightline.has?.(object) ?? false};   // tap targeting skips meshes the sightline has faded
   let preAvatarPitch = 0;
   let events;
   function handleAvatarLoadFailure(error) { avatarLoaded = false; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); displayAvatar = false; events?.setAvatarEnabled(false); onAvatarError(error); console.warn('FPV avatar load failed', error); }

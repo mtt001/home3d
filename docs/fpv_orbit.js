@@ -176,5 +176,5 @@ export function createSightline(T, camera, visible = object => object.visible) {
       faded.set(object, {original, temp, copies});
     }
   }
-  return {update,restore};
+  return {update,restore,has:object=>faded.has(object)};
 }
