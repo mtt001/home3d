@@ -9,11 +9,7 @@ export function streetFront({ground,transform:t}){
   function box(x,z,y,w,d,h,c){const [u,v,g]=point(x,z);kit.box('front',u-w*50,u+w*50,g+y*100,g+(y+h)*100,v-d*50,v+d*50,c);}
   function rail(x,z,X,Z,y,h,th,c){const [u,v,g]=point((x+X)/2,(z+Z)/2);kit.rbox('front',u,v,g+y*100,g+(y+h)*100,Math.hypot(X-x,Z-z)*100,th*100,headingYaw(X-x,Z-z),c);}
   // The south shop windows, plinths, planters and iron gate already exist.
-  // South steps in plan centimetres, immediately outside the raised shop bays.
-  for(const edge of [1744,1796,1960]){
-    const y=t.gradeCm+(edge===1744?45:edge===1796?30:15);
-    kit.box('front',0,2536,y,y+1,edge-6,edge,0xe6bd54);
-  }
+  // South steps: each riser gets a yellow anti-slip strip along its nosing (added with the pavement below).
   for(let x=25;x<2536;x+=70)for(const z of [1830,1915])
     kit.rbox('front',x,z,t.gradeCm+15,t.gradeCm+16,27,27,Math.PI/4,x%140===25?0xbc9894:0x9d9a99);
   const red=0xad403b,steel=0x767977,ink=0x303536,white=0xf2efe2;
@@ -66,8 +62,8 @@ export function streetFront({ground,transform:t}){
     const [x,z,y]=point(-9.42+i*.42,26.18);
     kit.blob('front',x,y+516,z,16,16,6,i===2?0x5ce592:0x583a33);
   }
-  for(const sign of [-1,1])box(-6.3+sign*.21,26,4.28,.42,.24,.17,white);
-  box(-6.3,26,3.65,1.48,.12,.44,0x337865);
+  // Blank green street-name plate on the signal arm (no lettering); the pedestrian box below sits at head height.
+  box(-7.5,26,5.52,1.5,.09,.42,0x337865);
   box(-6.3,26,2.4,.36,.34,.68,ink);
   const led=0xff5343;
   box(-6.3,26.18,2.94,.085,.03,.085,led);
@@ -105,7 +101,11 @@ export function streetFront({ground,transform:t}){
   }
   // White projecting blade, normal to the side lane. Leave both faces blank.
   kit.box('front',-119,-42,t.gradeCm+399,t.gradeCm+405,1529,1535,steel);
-  kit.blob('front',-105,t.gradeCm+380,1532,35,35,5,0xfcfaf3);
+  // Two vertical projecting corner signs: framed blank colour boxes.
+  for(const [x,c] of [[-108,0xc7743c],[-66,0x17669b]]){
+    kit.box('front',x-14,x+14,t.gradeCm+250,t.gradeCm+399,1520,1544,0x3a3633);
+    kit.box('front',x-11,x+11,t.gradeCm+254,t.gradeCm+395,1518,1546,c);
+  }
   // Third-floor canopy over the frontage. Plan cm, height estimated.
   for(const x of [723,928,1133]){
     kit.box('front',x-4,x+4,t.gradeCm+790,t.gradeCm+1030,1870,1878,ink);
@@ -115,14 +115,39 @@ export function streetFront({ground,transform:t}){
   }
   kit.box('front',719,1137,t.gradeCm+778,t.gradeCm+790,1736,1882,0x696867);
   kit.box('front',719,1137,t.gradeCm+1030,t.gradeCm+1035,1736,1882,0x80959a);
-  for(let row=0;row<3;row++)for(let col=0;col<8;col++){
-    const x=50+col*67,y=t.gradeCm+490+row*56;
-    // Stepped relief approximates a four-sided stone boss in the box batch.
-    kit.box('front',x-33,x+33,y-27,y+28,1746,1751,0xcdb4a4);
-    for(let i=0;i<4;i++){
-      const r=8-2*i;
-      kit.box('front',x-r,x+r,y-r,y+r,1751+i*1.6,1752.6+i*1.6,0xb99a8f);
+  // Facade: a regular grid of equal square panels, flush with the wall, one pyramid stud in each centre.
+  // Panels skip the window openings; the dark reddish-brown floor bands run straight and unbroken.
+  const windows=[[115,305],[465,655],[805,995],[1185,1375],[1565,1755],[1955,2145],[2255,2445]];
+  const PITCH=64,SIDE=56;
+  for(let row=0;row<5;row++)for(let col=0;col<39;col++){
+    const x=32+col*PITCH,yc=t.gradeCm+480+row*PITCH;
+    const y0=yc-SIDE/2,y1=yc+SIDE/2;
+    const wTop=t.gradeCm+676+6,wBot=t.gradeCm+572-6;
+    if(y1>wBot&&y0<wTop&&windows.some(([a,b])=>x+SIDE/2>a-6&&x-SIDE/2<b+6))continue;
+    kit.box('front',x-SIDE/2,x+SIDE/2,y0,y1,1735,1737.4,0xd9bab6);
+    kit.box('front',x-9,x+9,yc-9,yc+9,1737.4,1739.4,0xcba5a1);
+    kit.box('front',x-4,x+4,yc-4,yc+4,1739.4,1741,0xc29a96);
+  }
+  for(const y of [t.gradeCm+426,t.gradeCm+770])
+    kit.box('front',0,2536,y,y+22,1735,1745,0x5e3a33);
+  // Pavement: very light 30 cm tiles with a visible grout grid, a repeating grey / dusty-pink diamond motif,
+  // a red kerb at the road edge and a yellow anti-slip strip on every step nosing.
+  const yTop=t.gradeCm+15,bTop=t.gradeCm+30,floor=t.gradeCm+45;
+  const grout=0x6f6c66,tile=0xfbfaf6;
+  for(const [z0,z1,top] of [[1744,1796,bTop],[1796,1960,yTop]]){
+    kit.box('front',0,2536,top,top+1,z0,z1,tile);
+    for(let x=30;x<2536;x+=30)kit.box('front',x-1.8,x+1.8,top+1,top+1.5,z0,z1,grout);
+    for(let z=z0+30;z<z1;z+=30)kit.box('front',0,2536,top+1,top+1.5,z-1.8,z+1.8,grout);
+    for(let i=0;i<42;i++)for(let r=0,z=z0+(z1-z0>60?30:26);z<z1-15;z+=60,r++){
+      const x=30+i*60+(r%2?30:0);if(x>2500)continue;
+      kit.rbox('front',x,z,top+1.5,top+2.4,43,43,Math.PI/4,(i+r)%2?0x86898b:0xc27f80);
     }
   }
+  const nose=(edge,top)=>{
+    kit.box('front',0,2536,top,top+2.4,edge-9,edge,0xffd43a);
+    kit.box('front',0,2536,top-7,top,edge,edge+1.6,0xffd43a);
+  };
+  nose(1744,floor);nose(1796,bTop);nose(1960,yTop);
+  kit.box('front',0,2536,t.gradeCm,t.gradeCm+20,1960,1974,0xc23a31);
   return kit;
 }

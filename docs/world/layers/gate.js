@@ -1,6 +1,7 @@
 import * as frontage from './street_front.js';
 import * as hill from './street_hill.js';
 import * as district from './street_district.js';
+import * as gaps from './street_gaps.js';
 import {frontBend} from './front_bend.js';
 import {CORE} from '../../building_core.js';
 import {FINISH} from '../../building_core_finish.js';
@@ -82,7 +83,7 @@ export function gateLayer() {
         it.c[1] = (context.ground(wx, wz) - t.altitude) * 100 + t.gradeCm + GATE.box.lift;
       }
       const bend = frontBend(context); layout.items.push(...bend.items); layout.blobs.push(...bend.blobs);
-      for (const part of [frontage.streetFront?.(context),hill.streetHill?.(context),district.streetDistrict?.(context)]) {
+      for (const part of [frontage.streetFront?.(context),hill.streetHill?.(context),district.streetDistrict?.(context),gaps.streetGaps?.(context)]) {
         if(part){ layout.items.push(...part.items); layout.blobs.push(...part.blobs); }
       }
       const made = buildMeshes(T, group, layout, palette);

@@ -64,12 +64,6 @@ export function streetHill({ground,transform:t}){
     for(let j=0;j<10;j++)row(x+.18+j*.3,.31,4.65,.46,213+62*Math.sin((j+.5)*Math.PI/10),28,0xc7b6a7);
   }
   row(-49,.36,4.65,.5,0,275,wall);
-  for(const x of [-38,81]){
-    row(x,.12,-3.22,.13,0,250,0xde7a33);
-    for(const [r,offset,c] of [[40,0,0xdc7427],[34,.06,0xb1c2cb]]){
-      const [u,v,y]=point(x,edge(x)-3.22+offset);kit.blob('front',u,y+243,v,r,r,5,c);
-    }
-  }
   // Paired verge details on the uphill approach, never over the travel lane.
   for(const x of [-78,-74,-70,-66]){
     row(x,.18,4.6,.21,0,245,iron);

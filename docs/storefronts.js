@@ -30,15 +30,21 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     const items=foliage.get(m)||[]; items.push([x-cx,y,z-cy,h,r,rotation]); foliage.set(m,items);
   };
   // Blank colour fields only. No logos, names or contact information.
-  const panel = (x1,x2,y0,y1,z,face,bg) => {
-    const tint=mat(bg,{side:THREE.DoubleSide});
-    const w=x2-x1,h=y1-y0,mid=(x1+x2)/2;
+  // Every shop gets one full-width lightbox fascia of the same height with a thin frame and slight depth;
+  // the face glows a little so it reads as internally lit at dusk.
+  const FASCIA_Y0=-702, FASCIA_Y1=-634;
+  const frameMat=mat('#3a3633');
+  const fascia = (a,b,face,at,bg) => {
+    const lit=mat(bg,{emissive:bg,emissiveIntensity:.22});
+    const h=FASCIA_Y1-FASCIA_Y0, mid=(FASCIA_Y0+FASCIA_Y1)/2, w=b-a, c=(a+b)/2;
     if(face==='west'){
-      box(34,h+14,w+16,metal, -40,y0+h/2,mid);
-      plane(w,h,tint,-58,y0+h/2,mid,-Math.PI/2);
+      box(26,h,w,lit,at,mid,c);
+      box(30,3,w+4,frameMat,at,FASCIA_Y0-1.5,c); box(30,3,w+4,frameMat,at,FASCIA_Y1+1.5,c);
+      for(const e of [a-2,b+2]) box(30,h+6,3,frameMat,at,mid,e);
     } else {
-      box(w+16,h+14,34,metal,mid,y0+h/2,z-10);
-      plane(w,h,tint,mid,y0+h/2,z+8,0);
+      box(w,h,26,lit,c,mid,at);
+      box(w+4,3,30,frameMat,c,FASCIA_Y0-1.5,at); box(w+4,3,30,frameMat,c,FASCIA_Y1+1.5,at);
+      for(const e of [a-2,b+2]) box(3,h+6,30,frameMat,e,mid,at);
     }
   };
 
@@ -61,9 +67,8 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     box(46,54,b-a,shutter,-28,-754,(a+b)/2);
     for(let yy=-778;yy<-733;yy+=7) box(48,2,b-a,darkMetal,-31,yy,(a+b)/2);
   }
-  panel(397,830,-722,-650,-42,'west','#197a7d');
-  panel(830,1717,-722,-650,-42,'west','#c97846');
-  panel(1450,1714,-458,-405,-42,'west','#f4f1e9');
+  fascia(397,830,'west',-52,'#197a7d');
+  fascia(830,1717,'west',-52,'#c97846');
   // Deep glazing frames and an understated interior desk / chair rhythm.
   for(const z of [505,690,875,1060,1245,1430,1615]){
     box(7,242,5,deepBrown,-34,-891,z);
@@ -154,26 +159,20 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   // One closed bay under the last roll housing. Retain the glazing behind.
   box(523,239,5,shutter,2253,-896,1760);
   for(let y=-1010;y<-777;y+=9)box(523,1.5,2,darkMetal,2253,y,1763);
-  // Shop sign band follows each measured frontage bay.
-  panel(22,648,-700,-632,1774,'south','#c7743c');
-  panel(685,1274,-700,-632,1774,'south','#17669b');
-  panel(1990,2518,-700,-632,1774,'south','#50392f');
-  // The Fun identity is a round dark-brown plaque; the adjacent fascia is intentionally blank.
-  box(646,68,34,mat('#eee8dc'),1631,-666,1754);
-  // Blue clinic projecting vertical sign at its west bay edge, clear of the 2F window band.
+  // Shop sign band: one continuous, aligned fascia per bay (same height, same frame).
+  fascia(14,654,'south',1774,'#c7743c');
+  fascia(682,1285,'south',1774,'#17669b');
+  fascia(1305,1957,'south',1774,'#e6dfcf');
+  fascia(1985,2522,'south',1774,'#50392f');
+  // Vertical projecting signs at two bay edges, clear of the 2F window band.
   box(56,128,28,clinicBlue,660,-684,1784);
-  plane(54,122,clinicBlue,660,-684,1800,0);
+  box(56,128,28,mat('#c7743c'),1291,-684,1784);
 
   // One-piece canopy-like roller covers and fine pilaster belt course; no fixtures cross into 2F.
   for(const [a,b] of [[10,657],[676,1283],[1299,1963],[1979,2526]]){
     box(b-a,45,42,shutter,(a+b)/2,-752,1749);
     for(let yy=-770;yy<-731;yy+=6) box(b-a,2,45,darkMetal,(a+b)/2,yy,1772);
   }
-  // Fun's circular emblem faces the south street.
-  const badgeMat=cream;
-  const badge=new THREE.Mesh(new THREE.CircleGeometry(44,32),badgeMat); badge.position.set(1630-cx,-670,1801-cy); root.add(badge);
-  box(102,8,20,cream,1630,-720,1782);
-
   // 2F security diamond grille at each west-facing window; retain the glazing behind it.
   for(const zc of [300,700,1110,1510]){
     const centerY=-441;
