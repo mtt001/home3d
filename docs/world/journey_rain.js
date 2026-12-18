@@ -73,8 +73,11 @@ export function journeyRain(T,root,road) {
       for(let k=0;k<count;k++){
         const i=k*6+1,y=phase[k]=(phase[k]+600-770*dt)%600;
         // A streak under a roof collapses to a point (nothing drawn).
-        const under=cover&&shelterLib.sheltered?.(near,pos[0]+points[i-1],pos[1]+y,pos[2]+points[i+1]);
-        points[i]=y;points[i+3]=under?y:Math.max(0,y-18);points[i+2]=points[i-1]+(under?0:2);
+        const bottom=Math.max(0,y-18);
+        // Clip a whole streak if either endpoint reaches under the hood.
+        const under=cover&&(shelterLib.sheltered?.(near,pos[0]+points[i-1],pos[1]+bottom,pos[2]+points[i+1])||
+          shelterLib.sheltered?.(near,pos[0]+points[i-1]+2,pos[1]+bottom,pos[2]+points[i+1]));
+        points[i]=y;points[i+3]=under?y:bottom;points[i+2]=points[i-1]+(under?0:2);
       }
       attr.needsUpdate=true;
     },

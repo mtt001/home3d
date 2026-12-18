@@ -126,7 +126,7 @@ export function streetHill(context){
         strip(X,Z,X+.68,Z,.095,14,1,0xe4bb3a);}
     }
   }
-  for(const x of [-28,-24,-20,6,11]){
+  for(const x of [-28,-24,-20,11]){
     const z=edge(x)+4.75;strip(x,z,x+.24,z,.24,-8,389,0x655039);
     shrub(x,z,1.12,1.25,0x456439);shrub(x+.5,z,.85,.97,0x6c873e);
     const [u,v,y]=point(x,z);kit.blob('front',u,y+419,v,193,155,177,0x456533);

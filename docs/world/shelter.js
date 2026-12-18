@@ -38,3 +38,12 @@ export function sheltered(set,x,y,z){
   }
   return false;
 }
+
+// Model-space bounds (cm) come from the actual canopy slabs, including their trim.
+export function registerPlanRoof(context, slab){
+  const t=context.transform;
+  if(!slab||!t?.planToWorld)return;
+  const [x,y,z]=slab.c,[w,h,d]=slab.s;
+  const pts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>t.planToWorld(x+a*w/2,z+b*d/2));
+  return registerShelters(context,[{pts,top:t.altitude+(y+h/2-t.gradeCm)/100}]);
+}

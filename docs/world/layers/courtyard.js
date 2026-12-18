@@ -35,7 +35,7 @@ export const COURT = Object.freeze({
     Object.freeze([[-80,-945],[230,-945],[320,-865],[420,-750],[560,-640],[720,-577],[880,-545],[1000,-505],[1008,-360],[-80,-360]]),
     // North-east garden up to the cross street, wrapping behind the guard house.
     Object.freeze([[345,-1387],[480,-1363],[580,-1288],[670,-1170],[778,-1073],[915,-1003],[1088,-943],[1265,-873],
-      [1330,-815],[1330,-2050],[0,-2050],[0,-1632],[345,-1632]])
+      [1330,-815],[1330,-1340],[910,-1340],[910,-2050],[0,-2050],[0,-1632],[345,-1632]])
   ]),
   // Curving stepping-stone path (north-east garden) and the lawn stones under the window.
   path: Object.freeze([[545,-1300],[592,-1430],[572,-1560],[612,-1690],[566,-1830],[528,-1960],[508,-2035]]),
@@ -80,6 +80,8 @@ function rng(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 166452
 
 // Planting positions are only kept where nothing walks or stands.
 export function plantingClear(p, r = 0) {
+  // Keep the cut-out in site.js open, including the crowns of edge shrubs.
+  if(p[1]<-1340+Math.max(42,r)&&p[0]>910-Math.max(42,r))return false;
   const C = COURT, G = GUARDHOUSE;
   if (polyDist(p, C.plaza) < 34 + r || inside(p, C.plaza)) return false;
   if (lineDist(p, C.path) < 44 + r) return false;

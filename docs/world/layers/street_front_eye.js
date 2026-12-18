@@ -53,6 +53,7 @@ function laneEntrance(kit,road,t){
   kit.box('front',w-8,w-4,top+98,top+148,z1-jb-22,z1-jb-19,0xb9bec0);
   // Hood slab over the door with a downlight.
   kit.box('front',w-60,w,top+L.door+8,top+L.door+14,z0-14,z1+14,0x7d7a74);
+  kit.items.at(-1).entryRoof=true;
   kit.box('front',w-60,w-57,top+L.door-4,top+L.door+8,z0-14,z1+14,0x66635e);
   kit.box('front',w-36,w-24,top+L.door+5,top+L.door+8,zc-6,zc+6,0xfff0c4);
   kit.items.at(-1).lampHeight=(top+L.door+5-t.gradeCm-EYE.floor)/100;

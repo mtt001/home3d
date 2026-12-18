@@ -1,3 +1,5 @@
+import * as verge from './entry_verge.js';
+import * as shelterLib from '../shelter.js';
 import * as frontage from './street_front.js';
 import * as hill from './street_hill.js';
 import * as district from './street_district.js';
@@ -31,7 +33,7 @@ const palette = {
   lamp: {color: P.lamp, emissive: P.lampEmissive, emissiveIntensity: 1.2},
   screen: {color: P.screen, emissive: P.screenEmissive, emissiveIntensity: .5},
   frontLamp: {color:0xffefbb,emissive:0xffcd89,emissiveIntensity:0},
-  front: {color: 0xffffff}, paint: {color: P.paint}
+  front: {color: 0xffffff}, paving: {color: 0xffffff}, paint: {color: P.paint}
 };
 
 // Box-junction lines as plan segments [[x,z],[x,z]].
@@ -67,7 +69,7 @@ export function gateLayout() {
       kit.rbox('paint', a[0] + d[0] * t, a[1] + d[1] * t, y, y + B.thick, L / n + (k === n - 1 ? B.line / 2 : .5), B.line, yaw);
     }
   }
-  return {items: kit.items, blobs: kit.blobs};
+  return kit;
 }
 
 export function gateLayer() {
@@ -92,7 +94,17 @@ export function gateLayer() {
       // Split luminous lenses only when batching, retaining the shared frontage plan.
       for(const item of layout.items)if(item.lampHeight)item.finish='frontLamp';
       frontage.addParkingPlate?.(context,group);
+      verge.addVerge?.(layout,t.gradeCm);
+      group.userData.unregisterShelter=shelterLib.registerPlanRoof?.(context,layout.items.find(it=>it.entryRoof));
+      // Leave vegetation and façades on the ordinary per-frame instance path.
+      for(const it of layout.items){
+        const [x,h,z]=it.c,top=h+it.s[1]/2-t.gradeCm;
+        if(it.finish==='front' && top>0 && top<48 && it.s[1]<48 && Math.min(it.s[0],it.s[2])>=8 &&
+           ((x< -70 && x> -1150 && z<2440) || (z>1795 && z<2140 && x>=0 && x<2540) ||
+           (z< -2340 && x<1492 && x> -360)))it.finish='paving';
+      }
       const made = buildMeshes(T, group, layout, palette);
+      for(const m of made)if(m.name==='detail paving')verge.wetVerge?.(m.material,t.gradeCm);
       // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
       for (const m of made) if (m.name === 'detail lamp'||m.name === 'detail frontLamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);
       const lamps = layout.items.filter(i => i.finish === 'lamp' && i.s[0] > 6)
@@ -107,6 +119,6 @@ export function gateLayer() {
       group.userData.unregisterLamps = registerLamps(context, lamps);
       return group;
     },
-    dispose(group) { group.userData.unregisterLamps?.(); disposeGroup(group); }
+    dispose(group) { group.userData.unregisterShelter?.(); group.userData.unregisterLamps?.(); disposeGroup(group); }
   };
 }

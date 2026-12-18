@@ -168,7 +168,11 @@ function sideTypes(net,lane){
       }
       // The east side here has its own storefronts and tiled planter.
       // Suppress procedural barriers in the shared collision/render plan.
-      if(lane.id==='road:420466835' && side*A.nx>0 && mz>6.5 && mz<27){
+      if(lane.id==='road:420466835' && side*A.nx>0 && mz> -15 && mz<27){
+        type='none';height=0;
+      }
+      // This frontage has a driveway and the surveyed garden wall, not a lane hedge.
+      if(lane.id==='road:420466834' && side*A.nz>0 && mx>-7 && mx<10){
         type='none';height=0;
       }
       // The mapped uphill frontage already has its own hedge, utility hut,

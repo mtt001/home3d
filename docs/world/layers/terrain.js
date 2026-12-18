@@ -19,6 +19,19 @@ export function createTerrainContext(THREE,data,transform) {
     tiles.push({key:i+','+j,i,j,i1,j1,bounds:[g.x0+i*g.step,g.z0+j*g.step,g.x0+i1*g.step,g.z0+j1*g.step]});
   }
   const material=new THREE.MeshLambertMaterial({vertexColors:true});
+  // The site has a real sloped deck. Leave its rectangular opening clear
+  // in the coarser DEM too, without making holes in adjacent grid cells.
+  if(transform.planToWorld){
+    const [x,z]=transform.planToWorld(910,-2525),[x1,z1]=transform.planToWorld(1340,-1340);
+    material.customProgramCacheKey=()=> 'terrain-ramp-v1';
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.rampBounds={value:new THREE.Vector4(x,z,x1,z1)};
+      shader.vertexShader='varying vec2 terrainXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n terrainXZ=position.xz;');
+      shader.fragmentShader='varying vec2 terrainXZ;uniform vec4 rampBounds;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',
+        '#include <clipping_planes_fragment>\n if(all(greaterThan(terrainXZ,rampBounds.xy))&&all(lessThan(terrainXZ,rampBounds.zw))) discard;');
+    };
+  }
   const roadMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   return {THREE,data,transform,grid:g,tiles,material,roadMaterial,ground:(x,z)=>gridHeight(g,x,z)};
 }

@@ -72,7 +72,7 @@ export function frontBend({ground,transform:t}){
   }
   for(let i=0;i<19;i++){
     const z=-18+i*.85;
-    crown(8.32,z,1.1,.62,1.36+.2*Math.cos(i),i%2?0x355831:0x456434);
+    crown(z< -6.5?9.02:8.32,z,1.1,.62,1.36+.2*Math.cos(i),i%2?0x355831:0x456434);
   }
   strip(-16.2,-20,-15.9,-20,.36,0,410,0x594c3d);
   for(let i=0;i<7;i++)crown(-16+Math.cos(i),-20+Math.sin(i),4.7+.75*Math.sin(3*i),1.42,1.6,i%2?0x42603a:0x557640);

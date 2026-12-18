@@ -1,3 +1,4 @@
+import * as shelterLib from '../shelter.js';
 import {CORE} from '../../building_core.js';
 import {FINISH} from '../../building_core_finish.js';
 import {labelTexture} from './detail_kit.js';
@@ -87,6 +88,7 @@ export function lobbyLayout(){
     trim('border',x,x+.6,270,ceiling,north+8,north+8.3);
   trim('stone',left-20,right+20,254,266,north-110,north+8);
   trim('metal',left-24,right+24,266,270,north-114,north+8);
+  boxes.at(-1).entryRoof=true;
   trim('slat',left-21,right+21,257,260,north-111,north-110);
   trim('metal',left-20,right+20,250,254,north-110,north-105);
   for(const x of [left+24,right-24]){
@@ -216,11 +218,15 @@ export function lobbyLayer(){
         const plate=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
         plate.position.set(x,y,z);plate.rotation.y=ry;plate.name='plate '+text;group.add(plate);plates.push(plate);
       }
+      const {lo,hi}=boxes.find(b=>b.entryRoof);
+      group.userData.unregisterShelter=shelterLib.registerPlanRoof?.(context,{
+        c:lo.map((v,i)=>(v+hi[i])/2),s:lo.map((v,i)=>hi[i]-v)
+      });
       group.userData.plates=plates;
       return group;
     },
     dispose(group){
-      group.userData.unregisterLamps?.();
+      group.userData.unregisterShelter?.(); group.userData.unregisterLamps?.();
 
       const gs=new Set(),ms=new Set();
       group.traverse(o=>{if(o.isMesh){gs.add(o.geometry);ms.add(o.material);o.material.map?.dispose?.();}});
