@@ -1,3 +1,4 @@
+import * as sides from './street_sides.js';
 // Shared low-poly geometry and deterministic ground cover for the outdoor scene.
 export function paintedGeometry(T,parts){
   const positions=[],colors=[];
@@ -71,7 +72,9 @@ export function groundCover(data){
   }
   for(const o of polygons){o.polygon=true;index(o,o.box);}
   for(const o of lines)index(o,o.box);
+  const aprons=sides.serviceEdges?.(data)??[];
   function clear(p){
+    if(sides.onApron?.(aprons,...p))return false;
     if(home&&nearBox(p,home))return false;
     const local=cells.get(Math.floor(p[0]/size)+','+Math.floor(p[1]/size))??[];
     return !local.some(o=>nearBox(p,o.box)&&(o.polygon?

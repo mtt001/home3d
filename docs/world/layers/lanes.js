@@ -1,3 +1,4 @@
+import * as sides from './street_sides.js';
 import {clipStaticBatch} from './clip_static.js';
 // Residential lane dressing: edge lines, gutters, kerbs, plot walls, hedges,
 // railings, parked scooters, potted plants and convex junction mirrors.
@@ -145,7 +146,8 @@ export function laneNetwork(data){
       if(near)junctions.push({lane,end,main:near.w>=9,dir});
     }
   }
-  return {lanes,tiles:[...tiles.values()],junctions,edgeGap,building,crosswalks:data.crosswalks??[]};
+  const serviceEdges=sides.serviceEdges?.(data)??[];
+  return {lanes,serviceEdges,tiles:[...tiles.values()],junctions,edgeGap,building,crosswalks:data.crosswalks??[]};
 }
 
 // Side classification of every interval: none | kerb | hedge | rail | wall.
@@ -191,6 +193,9 @@ function sideTypes(net,lane){
       }
       // Keep the west shop glazing and its paved verge free of random solid fences.
       if(lane.id==='road:420466835'&&side*A.nx<0&&mz>8&&mz<24&&type==='wall'){type='kerb';height=0;}
+      // Keep the service aprons accessible in the shared collision and render plan.
+      if(lane.id==='road:420466834'&&side*A.nz>0&&mx>10&&mx<37)type='none';
+      if(lane.id==='road:448349447'&&side*A.nx>0&&mz>-44&&mz<-32)type='none';
       if(type!=='none'&&inLaneOpening(mx,mz)){type='none';height=0;}
       types[side].push({type,height,gap,block:Math.floor(s/12)});
     }
@@ -294,6 +299,15 @@ function computeLaneScooters(net,lane,segs){
   const out=[],types=sideTypes(net,lane);
   // Perpendicular bays at the bend, shared by rendering and collision.
   const bays=lane.id==='road:420466834';
+  // Perpendicular to the shutters, on the apron and clear of the rolling doors.
+  if(bays)for(const edge of net.serviceEdges??[]){
+    if(edge.id!==1&&edge.id!==2)continue;
+    for(let j=0;j<(edge.id===2?3:2);j++){
+      const x=edge.x+edge.len-1.36-j*1.04,z=edge.z-3.1;
+      if(footprintClear(x,z,0,1,.9,.32,segs))
+        out.push({x,z,tx:0,tz:1,service:true,color:LANE326_PAINT[2+j+edge.id]});
+    }
+  }
   if(bays)for(let j=0;j<12;j++){
     const x=-29.53+j*.94,z=-25.05+(.4/27.9)*(x+10.5);
     if(footprintClear(x,z,0,1,.9,.3,segs))
@@ -499,6 +513,24 @@ function slopePlants(E,A,B,i,ground){
 export function laneTileContent(net,ground,tile,segs){
   const E=new Emit(),lanes=new Set(tile.items.map(it=>it.lane));
   const lift=LANE.roadLift;
+  for(const e of net.serviceEdges??[])if(tileKey(e.x,e.z)===tile.key)sides.emitBay?.(E,e,ground,lin);
+  // Keep the west verge open. Small pots rest on the existing raised return,
+  // not on the pedestrian strip or in front of the sliding gate.
+  if(net.lanes.some(l=>l.id==='road:420466835')){
+    for(const z of [-12.4,-11.9,-6.4,-5.9,4.4,4.93,5.46,7.65,8.18]){
+      const x=z>0?-15.73:-14.98;
+      if(tileKey(x,z)!==tile.key)continue;
+      const y=ground(x,z)+(z>0?.125:.1);
+      prism(E,x,y,z,.155,.21,.36,COL.pot,COL.tyre,8);
+      prism(E,x,y+.32,z,.222,.222,.045,lin(0xb7785b),COL.tyre,8);
+      for(let k=0;k<7;k++){
+        const a=k*Math.PI*2/7;
+        const tip=(d,h,t=0)=>[x+d*Math.cos(a+t),y+h,z+d*Math.sin(a+t)];
+        E.quad(tip(0,.36),tip(.14,.62,-.57),tip(.28,.74+k%3*.11),tip(.14,.62,.57),COL.leaf[k%3]);
+        if(k%3===1)bipyramid(E,...tip(.13,.82),.065,.11,lin(0xdf8278),5);
+      }
+    }
+  }
   const markedXs=[];
   for(const l of lanes)if(l.id==='road:439390361')
     for(const sc of laneScooters(net,l,segs))if(sc.marked)markedXs.push(sc.x);
@@ -560,7 +592,11 @@ export function laneTileContent(net,ground,tile,segs){
       }
       for(const side of [-1,1]){
         strip(side*(w/2-.3),side*w/2,.03,shade(COL.gutter,jitter));
-        if((bend||uphill)&&side*A.nz<0){
+        const sideDrain=i%2===0&&(
+          (lane.id==='road:420466834'&&mx>9&&mx<66&&side*A.nz>0)||
+          (lane.id==='road:420466835'&&mz>-19&&mz<20&&side*A.nx<0)||
+          (lane.id==='road:448349447'&&mz>-61&&mz<-31&&side*A.nx<0));
+        if(((bend||uphill)&&side*A.nz<0)||sideDrain){
           // Interpolate on the two gutter triangles, not the DEM beneath
           // them. A fresh ground sample can bury grates on a cross slope.
           const corners=[P(A,side*2.7,.03),P(A,side*3,.03),P(B,side*3,.03),P(B,side*2.7,.03)];
@@ -644,7 +680,7 @@ export function laneTileContent(net,ground,tile,segs){
       line(-.95,-.42,-.9,.42);
       line(.9,-.42,.95,.42);
     }
-    if(sc.x < -180 || sc.x > -13 || sc.z < -34 || sc.z > -15)continue;
+    if(!sc.service&&(sc.x < -180 || sc.x > -13 || sc.z < -34 || sc.z > -15))continue;
     emitScooterTrim(E,sc);
   }
   return {pos:E.pos,col:E.col,scooters};
