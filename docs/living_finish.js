@@ -20,11 +20,11 @@ export function indoorFinish(T,kind='wood',base='#98643a'){
     }
     mat=new T.MeshStandardMaterial({color:base,map,roughness:kind==='tile' ? .39:.93,
       bumpMap:map,bumpScale:kind==='tile' ? .088:.04,side:T.DoubleSide});
-    if(kind==='linen'){
+    if(kind==='linen'&&mat.color?.isColor){
       // Retain the dye contrast of pastel fabric under the ACES shoulder.
-      const dye=new T.Color(base);
+      const dye=mat.color;
       if(Math.max(dye.r,dye.g,dye.b)-Math.min(dye.r,dye.g,dye.b)>.12)
-        mat.color.copy(dye.offsetHSL(0,.13,-.055));
+        dye.offsetHSL(0,.13,-.055);
     }
   }else if(kind==='metal'){
     mat=new T.MeshStandardMaterial({color:base,roughness:.32,metalness:.34});
