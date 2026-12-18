@@ -25,7 +25,7 @@ function intersectionArea(a,b){
 }
 
 test('real Jinhu Road and alley surfaces do not overlap at the home junction',()=>{
-  const {tiles,far}=prepareHomeRoads(data.roads,(x,z)=>gridHeight(data.grid,x,z),transform.anchor);
+  const {tiles,far}=prepareHomeRoads(data.roads,(x,z)=>gridHeight(data.grid,x,z),transform.anchor,transform);
   assert.ok(far.some(r=>r.br));
   const cells=new Map();let count=0;
   for(const entries of tiles.values())for(const [tri,color] of entries){

@@ -30,7 +30,7 @@ function subtract(poly,cut){
 
 // Resolve nearby asphalt and corner discs together before spatial batching.
 // Bridges and steps retain their original geometry and elevations.
-export function prepareHomeRoads(roads,ground,anchor){
+export function prepareHomeRoads(roads,ground,anchor,transform){
   const parts=[];const far=[];
   const near=(a,b)=>Math.hypot((a[0]+b[0])/2-anchor[0],(a[1]+b[1])/2-anchor[1])<140;
   for(const rd of roads){
@@ -81,6 +81,33 @@ export function prepareHomeRoads(roads,ground,anchor){
   for(const rd of parts.sort((a,b)=>b.w-a.w))
     buildRoadGeometry({roads:[rd]},{streets:batch,paths:batch,surfaces:[],ground,
       beam:(a,b,w,h,c)=>emitBeam(batch,a,b,w,h,c)});
+  // site.js puts the standalone asphalt 1 cm below the parcel. In world
+  // mode the DEM hides it. Join the north curb to the mapped carriageway
+  // without moving the route, raising the paint or covering the garage grate.
+  const north=parts.find(r=>r.id==='road:420466834');
+  if(north && transform?.planToWorld){
+    const [left,curb]=transform.planToWorld(-358,-2756);
+    const [right,paint]=transform.planToWorld(2546,-2810);
+    const section=x=>{
+      const i=north.p.findIndex(([u],j)=>j>0 && north.p[j-1][0]<=x && u>=x);
+      if(i<1)return null;
+      const [a,b]=north.p[i-1],[c,d]=north.p[i];
+      const slope=(d-b)/(c-a);
+      const edge=b+slope*(x-a)+north.w/2*Math.hypot(1,slope);
+      if(edge>=paint)return null;
+      const point=(z,lift)=>[x,ground(x,z)+lift,z];
+      return [point(edge,.11),point(paint,.008),point(curb,.008)];
+    };
+    // The normal asphalt batch also receives the walk's wet-road shader.
+    let prev=section(left);
+    const n=Math.ceil((right-left)/2);
+    for(let i=1;i<=n;i++){
+      const next=section(left+(right-left)*i/n);
+      if(prev && next)for(let j=0;j<2;j++)
+        batch.quad(prev[j],prev[j+1],next[j+1],next[j],0x858989);
+      prev=next;
+    }
+  }
   return {far,tiles};
 }
 
@@ -127,7 +154,7 @@ export function roadsLayer(){
   const pavement=pavementLayer();
   function regions(context){
     if(tiles)return tiles;
-    const local=prepareHomeRoads(context.data.roads,context.ground,context.transform.anchor);
+    const local=prepareHomeRoads(context.data.roads,context.ground,context.transform.anchor,context.transform);
     const map=new Map(roadTiles(local.far).map(t=>[t.key,t]));
     for(const [key,triangles] of local.tiles){
       let tile=map.get(key);
