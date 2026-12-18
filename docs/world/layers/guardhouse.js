@@ -1,4 +1,5 @@
 import {makeKit,buildMeshes} from './detail_kit.js';
+import * as dusk from './dusk.js';
 
 // Guard house (警衛室) at the north end of the vehicle gate, as in the owner's 4F window photos
 // (2026-12-17): a tiled booth, glazed on its courtyard (south) side, a dark grey curved metal
@@ -138,6 +139,9 @@ export function buildGuardhouse(T,parent,y0=0){
   }
   for(const {src,hex,pos,nor} of byColour.values()){
     const mat=src.material.clone();mat.color.setHex(hex);
+    // Evening: the ceiling lamp under the awning lights up and the booth glass glows warm from inside.
+    if(src.name==='detail lamp')dusk.duskMaterialEmissive?.(mat,1,9.1);
+    if(src.name==='detail glass'){mat.emissive=new T.Color(0xffc27a);dusk.duskMaterialEmissive?.(mat,0,.75);}
     group.add(plainMesh(T,pos,nor,mat,'警衛室 '+src.name.slice(7),src.name!=='detail glass'));
   }
   const tri=new Map();

@@ -4,6 +4,8 @@
 // without extra draw calls or per-tile updates.
 export const DUSK={value:0};
 export const FADE_SECONDS=1;
+// Rain wetness 0..1 (written by the journey lighting). Lamp halos, ground pools and headlight pools swell in the wet.
+export const WET={value:0};
 
 // Dusk and night count as lit evenings; morning and daylight do not.
 export const duskTarget=period=>period==='dusk'||period==='night'?1:0;
@@ -55,11 +57,11 @@ void main(){
   vFar=1.0-0.45*smoothstep(uNear,uNear*3.2,depth/scale);
   gl_Position=projectionMatrix*mv;
 }`;
-const GLOW_FRAGMENT=`uniform float uDusk; varying float vFar;
+const GLOW_FRAGMENT=`uniform float uDusk,uWet; varying float vFar;
 void main(){
   float d=length(gl_PointCoord-0.5)*2.0;
   float core=smoothstep(0.34,0.0,d), halo=pow(max(1.0-d,0.0),2.4);
-  float a=(halo*1.0+core*1.0)*uDusk*vFar;
+  float a=(halo*(1.0+0.7*uWet)+core*1.0)*uDusk*vFar;
   vec3 c=mix(vec3(1.0,0.66,0.30),vec3(1.0,0.93,0.74),core);
   gl_FragColor=vec4(c,a);
   #include <tonemapping_fragment>
@@ -70,10 +72,10 @@ void main(){
   vUv=uv;
   gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);
 }`;
-const POOL_FRAGMENT=`uniform float uDusk; varying vec2 vUv;
+const POOL_FRAGMENT=`uniform float uDusk,uWet; varying vec2 vUv;
 void main(){
   float d=length(vUv-0.5)*2.0;
-  float a=pow(max(1.0-d,0.0),2.0)*0.34*uDusk;
+  float a=pow(max(1.0-d,0.0),1.7)*(0.46+0.34*uWet)*uDusk;
   gl_FragColor=vec4(vec3(1.0,0.68,0.34),a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -89,7 +91,7 @@ export function createLampGlow(T,context){
   geometry.setAttribute('position',attribute);geometry.setDrawRange(0,0);
   const glowMaterial=new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{uSize:{value:2.1},uHeight:{value:1000},uPx:{value:1},uNear:{value:60},uDusk:DUSK},
+    uniforms:{uSize:{value:2.1},uHeight:{value:1000},uPx:{value:1},uNear:{value:60},uDusk:DUSK,uWet:WET},
     vertexShader:GLOW_VERTEX,fragmentShader:GLOW_FRAGMENT
   });
   const points=new T.Points(geometry,glowMaterial);
@@ -104,7 +106,7 @@ export function createLampGlow(T,context){
   const poolMaterial=new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,
-    uniforms:{uDusk:DUSK},vertexShader:POOL_VERTEX,fragmentShader:POOL_FRAGMENT
+    uniforms:{uDusk:DUSK,uWet:WET},vertexShader:POOL_VERTEX,fragmentShader:POOL_FRAGMENT
   });
   const pool=new T.InstancedMesh(disc,poolMaterial,CAPACITY);
   pool.count=0;pool.frustumCulled=false;pool.renderOrder=10;
@@ -187,6 +189,20 @@ export function duskEmissive(mesh,material,from,to,extra){
     extra?.(e);
   });
 }
+// Dusk-driven emissive on the material itself (shader uniform, no onBeforeRender), so it survives static
+// batching that re-parents or merges meshes and still adds no draw call. `from`/`to` scale the emissive colour.
+export function duskMaterialEmissive(material,from,to){
+  const prior=material.onBeforeCompile;
+  material.onBeforeCompile=function(shader,...rest){
+    prior?.call(this,shader,...rest);
+    shader.uniforms.uDuskE=DUSK;shader.uniforms.uEmFrom={value:from};shader.uniforms.uEmTo={value:to};
+    shader.fragmentShader='uniform float uDuskE,uEmFrom,uEmTo;\n'+shader.fragmentShader.replace(
+      'vec3 totalEmissiveRadiance = emissive;','vec3 totalEmissiveRadiance = emissive*mix(uEmFrom,uEmTo,uDuskE*uDuskE*(3.0-2.0*uDuskE));');
+  };
+  material.customProgramCacheKey=()=>'dusk-em-'+from+'-'+to;
+  material.needsUpdate=true;
+  return material;
+}
 // Lamp registry entry from plan centimetres (layers whose group sits at
 // planToWorld(0,0) with altitude-grade as base). Heights are plan cm.
 export function planLamp(transform,x,y,z,groundY,radius=2){
@@ -203,7 +219,7 @@ void main(){
   vec4 mv=modelViewMatrix*vec4(position,1.0);
   float depth=max(-mv.z,0.5);
   float px=aSize*projectionMatrix[1][1]*uHeight*0.5/depth;
-  gl_PointSize=clamp(px,4.0*uPx,72.0*uPx);
+  gl_PointSize=clamp(px,6.0*uPx,90.0*uPx);
   gl_Position=projectionMatrix*mv;
 }`;
 const VEHICLE_FRAGMENT=`uniform float uDusk; varying vec3 vColor;
@@ -214,10 +230,10 @@ void main(){
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-const BEAM_FRAGMENT=`uniform float uDusk; varying vec2 vUv;
+const BEAM_FRAGMENT=`uniform float uDusk,uWet; varying vec2 vUv;
 void main(){
   float d=length(vUv-0.5)*2.0;
-  float a=pow(max(1.0-d,0.0),1.4)*0.42*uDusk;
+  float a=pow(max(1.0-d,0.0),1.4)*(0.42+0.3*uWet)*uDusk;
   gl_FragColor=vec4(vec3(1.0,0.9,0.62),a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -241,7 +257,7 @@ export function createVehicleLights(T,capacity){
   const disc=new T.CircleGeometry(1,24).rotateX(-Math.PI/2);
   const beamMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,
-    uniforms:{uDusk:DUSK},vertexShader:POOL_VERTEX,fragmentShader:BEAM_FRAGMENT});
+    uniforms:{uDusk:DUSK,uWet:WET},vertexShader:POOL_VERTEX,fragmentShader:BEAM_FRAGMENT});
   const pool=new T.InstancedMesh(disc,beamMaterial,capacity);
   pool.frustumCulled=false;pool.renderOrder=11;pool.visible=false;
   const m=new T.Object3D(),head=[1,.93,.72],tail=[1,.1,.06];
@@ -256,7 +272,7 @@ export function createVehicleLights(T,capacity){
         const lx=(k%2?half:-half),lz=k<2?front:-back,j=i*4+k;
         const along=lz*cp+ly*sp;
         pos[j*3]=x+lx*c+along*s;pos[j*3+1]=y+ly*cp-lz*sp;pos[j*3+2]=z-lx*s+along*c;
-        const rgb=k<2?head:tail;col.set(rgb,j*3);size[j]=k<2?.95:.5;
+        const rgb=k<2?head:tail;col.set(rgb,j*3);size[j]=k<2?1.25:.8;
       }
       const mid=front+reach*.5;
       m.position.set(x+s*mid*cp,y+.08-mid*sp,z+c*mid*cp);

@@ -93,6 +93,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   // lobby light hands over to the street lamps in a cross-fade instead of switching in one frame.
   function update(position,outdoor=null,raining=false,dt=0,type){
     rain?.update?.(position,raining?(outdoor??1):0,Math.min(.1,dt));
+    if(duskLights.WET)duskLights.WET.value=raining?(outdoor??1):0;
     sky.position.copy(camera.position);
     direction.copy(sun.position).sub(sun.target.position).normalize();
     skyMaterial.uniforms.sunDir.value.copy(direction);
@@ -164,6 +165,6 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   return {setTime,update,dispose(){
     rain?.dispose?.();scene.remove(sky,root);skyGeometry.dispose();skyMaterial.dispose();lampGeometry.dispose();
     lampBody.dispose();carLight.dispose();lit.dispose();unlit.dispose();bulbGeometry.dispose();fixtureGeometry.dispose();
-    nightClock.setWalkPeriod?.(null);daylight.setPeriod(previous);
+    nightClock.setWalkPeriod?.(null);daylight.setPeriod(previous);if(duskLights.WET)duskLights.WET.value=0;
   }};
 }
