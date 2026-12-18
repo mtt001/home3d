@@ -120,18 +120,19 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     box(46,54,b-a,shutter,-28,-754,(a+b)/2);
     for(let yy=-778;yy<-733;yy+=7) box(48,2,b-a,darkMetal,-31,yy,(a+b)/2);
   }
-  fascia(397,830,'west',-52,'#197a7d');
-  fascia(830,1717,'west',-52,'#c97846');
+  // Colours from the owner's photos (old model): teal franchise bay, then the brand red.
+  fascia(397,777,'west',-52,'#167f83');
+  fascia(777,1717,'west',-52,'#cf352f');
   // West fascia lettering (z 397..1717 left to right): teal franchise bay, CHT mark, then 中信房屋.
   sign(1320,68,1.5,['內湖麗湖加盟店','2633-5858','中信房屋'],g=>{
     const X=z=>z-397;
-    g.fillStyle=WHITE; g.font='bold 30px '+FONT; ink(g,'內湖麗湖加盟店',X(613),25,400,undefined,.06);
-    g.font='bold 21px sans-serif'; ink(g,'2633-5858',X(613),52,400,undefined,.08);
-    g.fillStyle=WHITE; g.fillRect(X(852),9,70,50);
-    g.fillStyle='#168b8c'; g.beginPath(); g.arc(X(887),34,17,0,Math.PI*2); g.fill();
-    g.strokeStyle=WHITE; g.lineWidth=3; g.beginPath(); g.arc(X(887),34,11,0,Math.PI*2); g.stroke();
-    g.beginPath(); g.moveTo(X(876),34); g.lineTo(X(898),34); g.moveTo(X(887),23); g.lineTo(X(887),45); g.stroke();
-    g.fillStyle=WHITE; g.font='bold 38px '+FONT; g.textAlign='left'; ink(g,'中信房屋',X(950),35,200,undefined,.08);
+    g.fillStyle=WHITE; g.font='bold 30px '+FONT; ink(g,'內湖麗湖加盟店',X(587),25,360,undefined,.06);
+    g.font='bold 21px sans-serif'; ink(g,'2633-5858',X(587),52,360,undefined,.08);
+    g.fillStyle=WHITE; g.fillRect(X(810),9,77,50);
+    g.fillStyle='#168b8c'; g.beginPath(); g.arc(X(848),34,17,0,Math.PI*2); g.fill();
+    g.strokeStyle=WHITE; g.lineWidth=3; g.beginPath(); g.arc(X(848),34,11,0,Math.PI*2); g.stroke();
+    g.beginPath(); g.moveTo(X(837),34); g.lineTo(X(859),34); g.moveTo(X(848),23); g.lineTo(X(848),45); g.stroke();
+    g.fillStyle=WHITE; g.font='bold 38px '+FONT; g.textAlign='left'; ink(g,'中信房屋',X(904),35,200,undefined,.08);
   },[-66.5,-668,1057,-Math.PI/2]);
   // High cream sign above the fascia: 京舞門 舞蹈工作室.
   box(34,67,280,metal,-40,-431.5,1582);
@@ -233,10 +234,10 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   box(523,239,5,shutter,2253,-896,1760);
   for(let y=-1010;y<-777;y+=9)box(523,1.5,2,darkMetal,2253,y,1763);
   // Shop sign band: one continuous, aligned fascia per bay (same height, same frame).
-  fascia(14,654,'south',1774,'#c7743c');
+  fascia(14,654,'south',1774,'#c93632');
   fascia(682,1285,'south',1774,'#17669b');
-  fascia(1305,1957,'south',1774,'#e6dfcf');
-  fascia(1985,2522,'south',1774,'#50392f');
+  fascia(1305,1957,'south',1774,'#eee8dc');
+  fascia(1985,2522,'south',1774,'#405d3f');
   // South fascia lettering.
   sign(640,68,2,['中信房屋','CHINATRUST REAL ESTATE'],g=>{
     g.fillStyle=WHITE; g.font='bold 40px '+FONT; ink(g,'中信房屋',320,27,600,undefined,.18);
@@ -251,7 +252,6 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   sign(54,122,4,['麗康'],g=>{
     g.fillStyle=WHITE; g.font='bold 46px '+FONT; ink(g,'麗',27,35); ink(g,'康',27,87);
   },[660,-684,1798.5,0]);
-  box(56,128,28,lightbox('#c7743c'),1291,-684,1784);
 
   // One-piece canopy-like roller covers and fine pilaster belt course; no fixtures cross into 2F.
   for(const [a,b] of [[10,657],[676,1283],[1299,1963],[1979,2526]]){

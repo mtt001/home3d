@@ -103,3 +103,16 @@ t3('restored shop-sign lettering exists and canvases stay few (HOME3D-SHOP-SIGNS
     assert.ok(made>=6&&made<=8,'one shared canvas per sign, got '+made);
   }finally{if(had)globalThis.document=prev;else delete globalThis.document;}
 }));
+
+t3('the green 358巷 street-name sign is restored (HOME3D-SHOP-SIGNS)',()=>import('../site.js').then(({buildSite})=>{
+  const said=[],had='document' in globalThis,prev=globalThis.document;
+  const ctx=new Proxy({},{get:(_,k)=>k==='fillText'?t=>said.push(t):()=>{},set:()=>true});
+  globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>ctx})};
+  try{const root=new T.Group();buildSite(T,root);assert.ok(said.includes('358巷'),'sign text drawn');}
+  finally{if(had)globalThis.document=prev;else delete globalThis.document;}
+}));
+t3('fascia colours match the owner-photo model (brand red, teal, clinic blue)',()=>import('../storefronts.js').then(({buildStorefronts})=>withDocument(()=>{
+  const colours=new Set(),root=buildStorefronts(T,new T.Group(),0,0);
+  root.traverse(o=>{if(o.isInstancedMesh)colours.add(o.material.color.getHexString());});
+  for(const c of ['cf352f','167f83','c93632','17669b','405d3f'])assert.ok(colours.has(c),'fascia colour '+c);
+})));

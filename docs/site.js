@@ -147,13 +147,26 @@ export function buildSite(THREE, root) {
   for(const y of [377,405,433]) add(new THREE.SphereGeometry(9,8,6),mat(y===405?'#e4bb37':'#48534a'),80,y,2176);
   box(28,150,24,poleMat,-42,80,1992); box(48,70,20,signalMat,-42,186,1992);
   for(const y of [168,188,208]) add(new THREE.SphereGeometry(7,8,6),mat('#5fbd7d'),-55,y,1979);
-  box(14,102,14,poleMat,16,70,2010); box(78,98,12,green,16,142,2010);
   box(48,88,34,mat('#df352e'),-32,44,2030); box(52,8,38,mat('#bcb7a7'),-32,8,2030);
   const localJunction=new THREE.Group();
   localJunction.name='Standalone junction';
   for(const child of root.children.slice(startJunction))localJunction.add(child);
   root.add(localJunction);
   root.userData.setWorldJunction=enabled=>{localJunction.visible=!enabled;};
+  // Green 358巷 street-name sign (real corner sign, restored): kept outside the standalone-junction
+  // group so it also shows when the world layer supplies the crossings.
+  box(14,102,14,poleMat,16,70,2010); box(78,98,12,green,16,142,2010);
+  if(typeof document!=='undefined'){
+    const signCanvas=document.createElement('canvas'); signCanvas.width=256; signCanvas.height=128;
+    const signCtx=signCanvas.getContext('2d');
+    if(signCtx){
+      signCtx.fillStyle='#26734b'; signCtx.fillRect(0,0,256,128);
+      signCtx.fillStyle='#fff'; signCtx.font='bold 76px sans-serif'; signCtx.textAlign='center'; signCtx.textBaseline='middle'; signCtx.fillText('358巷',128,64);
+      const signTexture=new THREE.CanvasTexture(signCanvas), signTextMat=new THREE.MeshBasicMaterial({map:signTexture,transparent:true,side:THREE.DoubleSide});
+      signTexture.colorSpace=THREE.SRGBColorSpace;
+      const signText=add(new THREE.PlaneGeometry(72,36),signTextMat,16,142,2003); signText.rotation.y=Math.PI;
+    }
+  }
 
 
   // Fine gray aggregate flecks on the asphalt, generated deterministically and instanced.
