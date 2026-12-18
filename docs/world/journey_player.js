@@ -36,6 +36,8 @@ import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} f
 import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createGaitFeed} from './journey_gait.js';
 import {createDisplayAvatarGuard} from './journey_owner_guard.js';
+import * as continuity from './journey_continuity.js';
+import * as solids from './journey_colliders.js';
 import {activeColliders,officeGateAmount,lobbyDoorTarget,leafTooClose,leafOpacity} from './journey_colliders.js';
 import {createDogRing,DOG_RING_HEIGHT,ringNormal,markerScale,beamOpacity,pixelCm,createOwnerBeam} from './journey_rings.js';
 import {createCoreNav} from '../world_core_nav.js';
@@ -377,6 +379,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const dogBlockers=s=>{const g=CORE_WAYPOINTS.frontGate;
     return activeColliders(journeyLiftState(journey.segments,s,departureFloor),officeGateAmount(Math.hypot(s.position[0]-g[0],s.position[2]-g[2])),lobbyOpen);};
   // The 1F lobby door: opens early and stays open while the party or the lens is near (never half-swung across the lens).
+  let previousTime=-1, previousDogs=[];
+  const openLeaf=solids.lobbyDoorLeaf?.(true);
   let lobbyOpen=false,lobbyAmount=0,lastDogs=[],lastCamera=null,lobbyLeaf=null;
   const gaitFeeds=[createGaitFeed(),createGaitFeed()],dogTurns=[createHeadingSmoother({rate:9}),createHeadingSmoother({rate:9})];
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
@@ -478,7 +482,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       }
       if(indoorOut)[dx,dy,dz]=indoorOut[i].position;
       if(entryDogs[i].free){[dx,dy,dz]=entryDogs[i].position;}
-      dogPositions.push([dx,dy,dz]);
+      const point=[dx,dy,dz];
+      dogPositions.push(s.homeward && lobbyOpen && openLeaf ? continuity.clearLeaf?.(point,s.position,openLeaf)??point : point);
     });
     const mobility=world.world.context.mobility??={time:0};
     const greet=s.type==='outdoor-route'?nearbyDogWalker([wx,wz],mobility.walkers):null;
@@ -503,6 +508,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       avoidStats.frames++;avoidStats.total+=ms;avoidStats.max=Math.max(avoidStats.max,ms);
       avoidStats.avg=avoidStats.total/avoidStats.frames;avoidStats.owner=out.owner;avoidStats.lateral=out.lateral;
     }else avoid?.reset();
+    const elapsed=seekView||previousTime<0 ? 0 : s.time-previousTime;
+    previousTime=s.time;
+    dogPositions.forEach((p,i)=>{
+      const blend=(s.homeward&&s.type==='courtyard')||s.type==='outdoor-route'||s.type==='leash-release';
+      const next=blend ? continuity.followStep?.(previousDogs[i],p,elapsed,420)??p : p;
+      previousDogs[i]=dogPositions[i]=next;
+    });
     avoidDebug?.show(s.type==='outdoor-route');
     if(avoidDebug&&s.type==='outdoor-route')avoidDebug.place([s.position,...dogPositions]);
     rigs.forEach((rig,i)=>{
@@ -528,7 +540,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       rig.root.rotation.order='YZX';
       // On the ramps on and off a raised footbridge deck the dogs climb with the owner (journey_deck.js).
       const deckLift=stance?journey.deckLift(...(([a,,b])=>[a,b])(transform.sceneToWorld(dx-cx,0,dz-cy,cx,cy)))*100:0;
-      rig.root.position.set(dx-cx,stance?stance.y+deckLift:dy,dz-cy);
+      // Nearest-deck and terrain queries can disagree at a bridge seam.
+      const height=stance?stance.y+deckLift:dy;
+      const rise=height-rig.root.position.y;
+      const footY=stance && elapsed>0 && elapsed<=.5 ?
+        rig.root.position.y+Math.max(-240*elapsed,Math.min(240*elapsed,rise)) : height;
+      rig.root.position.set(dx-cx,footY,dz-cy);
       const viewTarget=focus?new T.Vector3(focus[0]-cx,focus[1]+30,focus[2]-cy):undefined;
       rig.update(dt,{heading:faceYaw,viewTarget,
         state:gaitState(free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',gait),
@@ -648,6 +665,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(orbited){const o=pullFromSolids({target:eased.target,camera:eased.camera},14,90,false);eased.camera=o.camera;}
     if(!orbited&&mode.value==='follow'&&s.homeward&&s.type==='management')
       eased.camera=journeyView.guardStopCamera?.(eased.camera,s.position)??eased.camera;
+    if(mode.value==='follow'&&!orbited)
+      eased.camera=continuity.followStep?.(lastCamera,eased.camera,elapsed,950)??eased.camera;
     lastCamera=eased.camera.slice();
     // The grey lobby-door slab is drawn only while the lens is not right beside it (a leaf a hand's width from the lens fills the screen).
     if(core){
@@ -662,6 +681,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
+    // A locator seen edge-on above the head can fill the whole lift on close approaches.
+    if(markers.visible) ownerRing.visible=ownerRing.position.distanceTo(camera.position)>180;
     const [cameraX,,cameraZ]=transform.sceneToWorld(camera.position.x,camera.position.y,camera.position.z,cx,cy);
     setCoreCull(inUpperCore(s.position,s.type,eased.camera,mode.value));
     // Outbound: the outdoor layers are built before the party steps into the courtyard (never pop in outside).
