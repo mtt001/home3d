@@ -787,7 +787,7 @@ scene.add(sun);
 const interiorFill = new THREE.HemisphereLight(0xffe3c2, 0x504b63, 0); scene.add(interiorFill);
 const [weave,indoorModule]=await Promise.all([loadOptional('./room_weave.js'),loadOptional('./indoor_light.js')]);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
-const indoorLight=indoorModule?.createIndoorLight?.({T:THREE,scene,renderer,sun,M,cx,cy});
+const indoorLight=indoorModule?.createIndoorLight?.({T:THREE,scene,renderer,sun,hemisphere,M,cx,cy});
 finishKit.setRoomSurfaces?.(weave);
 const surface=(kind,color)=>indoorFinish?.(THREE,kind,color);
 const daylightRooms = ['客廳（含原臨街陽台）', '餐廳', '臥室1'];
@@ -809,10 +809,10 @@ const daylight = createDaylight({THREE, scene, hemisphere, sun, fill:interiorFil
 for (const r of M.rooms) {
   const s = new THREE.Shape(r.points.map(([x,y]) => new THREE.Vector2(x-cx, -(y-cy))));
   const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI/2);  // normal up, (x,y) -> (x, 0, y)
-  const finish = woodRoom(r.name) ? indoorFinish(THREE,'floor','#894326') :
+  const finish = woodRoom(r.name) ? indoorFinish(THREE,'floor','#894326').clone() :
     r.name==='廚房' ? surface('tile','#fffdf8').clone() :
     new THREE.MeshStandardMaterial({color:r.color, roughness:.77, side:THREE.DoubleSide});
-  indoorLight?.floor?.(finish);
+  indoorLight?.floor?.(finish,r.name);
   const m = new THREE.Mesh(g,finish);
   m.receiveShadow = true; scene.add(m);
 }

@@ -20,7 +20,7 @@ export function casts(f){
 }
 
 // Bake floor contacts only when the layout changes. No screen-space pass.
-function bake(T,M,cx,cy){
+function bake(T,M,cx,cy,glow){
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=384;
   const ctx=canvas.getContext('2d');
@@ -35,8 +35,8 @@ function bake(T,M,cx,cy){
     last=key;
     ctx.fillStyle='white';ctx.fillRect(0,0,512,384);
     ctx.save();ctx.scale(.45,.45);ctx.translate(64,48);
-    ctx.shadowColor='rgba(0,0,0,.68)';ctx.shadowBlur=10;
-    ctx.fillStyle='#aaa';ctx.strokeStyle='#aaa';
+    ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=14;
+    ctx.fillStyle='#777';ctx.strokeStyle='#888';
     for(const w of M.walls){
       ctx.lineWidth=w.t;
       ctx.beginPath();ctx.moveTo(w.x0,w.y0);ctx.lineTo(w.x1,w.y1);ctx.stroke();
@@ -47,20 +47,40 @@ function bake(T,M,cx,cy){
     }
     ctx.restore();map.needsUpdate=true;
   }
-  function floor(mat){
+  // Project the street-side window on its own floor, including the
+  // recessed bay. Only the existing direct daylight drives this highlight.
+  function floor(mat,room=''){
+    const opening=M.openings?.find(o=>o.sill>0&&o.y0===o.y1&&o.y0<0&&
+      (room==='凸窗'?o.name.endsWith('凸窗'):room.startsWith(o.name.split(/臨街|凸窗|窗/)[0])));
+    const aperture=opening?new T.Vector4(opening.x0,opening.x1,opening.y0,opening.top):new T.Vector4();
+
     mat.onBeforeCompile=s=>{
+      s.uniforms.aperture={value:aperture};s.uniforms.sunlight=glow;
       s.uniforms.planAO={value:map};s.uniforms.planOrigin={value:uv};
       s.vertexShader='varying vec2 planUV;uniform vec2 planOrigin;\n'+s.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\nplanUV=((modelMatrix*vec4(transformed,1.)).xz+planOrigin)*.45/vec2(512.,384.);');
-      s.fragmentShader='varying vec2 planUV;uniform sampler2D planAO;\n'+s.fragmentShader.replace('#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.rgb*=texture2D(planAO,planUV).r;');
+      s.fragmentShader='varying vec2 planUV;uniform sampler2D planAO;uniform vec4 aperture;uniform float sunlight;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float contact=texture2D(planAO,planUV).r;
+        float bounce=.8;
+        if(aperture.w>0.){
+          vec2 p=planUV*vec2(512.,384.)/.45-vec2(64.,48.);
+          float depth=max(0.,p.y-aperture.z);
+          float x=p.x-.26*depth;
+          float sides=smoothstep(-14.,14.,min(x-aperture.x,aperture.y-x));
+          float beam=smoothstep(45.,70.,depth)*(1.-smoothstep(.8*aperture.w,aperture.w,depth));
+          float mullion=smoothstep(0.,8.,abs(x-.5*(aperture.x+aperture.y)));
+          bounce+=sunlight*(.46*(1.-smoothstep(0.,275.,depth))+1.4*sides*beam*(.68+.32*mullion));
+        }
+        diffuseColor.rgb*=max(.24,contact*contact)*bounce;
+      `);
     };
   }
   return {floor,draw};
 }
 
-export function createIndoorLight({T,scene,renderer,sun,M,cx,cy}){
-  const ao=bake(T,M,cx,cy),env=panorama(T);
+export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
+  const glow={value:0},ao=bake(T,M,cx,cy,glow),env=panorama(T);
   const grain=new Uint8Array(64*64*4);
   for(let i=0;i<grain.length;i+=4)grain[i+1]=215+Math.floor(39*(.5+.5*Math.sin(i*i*.037)));
   const plaster=new T.DataTexture(grain,64,64);
@@ -74,6 +94,7 @@ export function createIndoorLight({T,scene,renderer,sun,M,cx,cy}){
   const shapes=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),128);
   shapes.castShadow=true;shapes.frustumCulled=false;depthScene.add(shapes);
   const shadow=renderer.shadowMap,renderDepth=shadow.render.bind(shadow);
+  const savedGround=new T.Color();
   let active=false,owner,saved;
   shadow.render=(lights,root,camera)=>{
     if(!active||root!==scene||!shadow.enabled)return renderDepth(lights,root,camera);
@@ -82,10 +103,10 @@ export function createIndoorLight({T,scene,renderer,sun,M,cx,cy}){
   const soft=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
     new T.ShaderMaterial({transparent:true,depthWrite:false,
       vertexShader:'varying vec2 v; void main(){v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
-      fragmentShader:'varying vec2 v; void main(){float a=max(0.,1.-dot(v,v));gl_FragColor=vec4(.085,.045,.025,.36*a*a);}'}),3);
+      fragmentShader:'varying vec2 v; void main(){float a=max(0.,1.-dot(v,v));gl_FragColor=vec4(.085,.045,.025,.58*a*a);}'}),3);
   soft.name='Indoor foot contacts';soft.visible=false;soft.frustumCulled=false;
   soft.raycast=()=>{};scene.add(soft);
-  const obj=new T.Object3D(),adjusted=new WeakSet(),glow={value:0};
+  const obj=new T.Object3D(),adjusted=new WeakSet();
   function put(batch,x,y,z,w,h,d,yaw){
     if(batch.count>=batch.instanceMatrix.count)return;
     obj.position.set(x,y,z);obj.rotation.y=yaw;obj.scale.set(w,h,d);obj.updateMatrix();
@@ -98,13 +119,13 @@ export function createIndoorLight({T,scene,renderer,sun,M,cx,cy}){
         const m=o.material;
         if(m?.isMeshStandardMaterial&&!m.metalness&&m.roughness>=.7){
           m.roughness=dog ? Math.min(.89,m.roughness) : m.name==='Skin' ? .72 : Math.min(.86,m.roughness);
-          m.envMapIntensity=dog ? .5 : .65;
+          m.envMapIntensity=dog ? .32 : .55;
         }
       });
       adjusted.add(g);
     }
     const {x,y,z}=g.position,a=g.rotation.y;
-    if(!g.userData.airborne)put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?62:64,1,dog?38:52,a);
+    if(!g.userData.airborne)put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?68:74,1,dog?44:58,a);
     if(dog){
       put(shapes,x,y+21,z,35,17,14,a);
       put(shapes,x+17*Math.cos(a),y+31,z-17*Math.sin(a),14,15,15,a);
@@ -118,10 +139,14 @@ export function createIndoorLight({T,scene,renderer,sun,M,cx,cy}){
       active=inside;
       if(active){
         saved=[renderer.toneMapping,renderer.toneMappingExposure,scene.environment];
-        renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+        renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.84;
+        // Reduce underside fill without affecting the outdoor lighting rig.
+        savedGround.copy(hemisphere.groundColor);
+        hemisphere.groundColor.set(0x887665);
         scene.environment=env;
       }else{
         [renderer.toneMapping,renderer.toneMappingExposure,scene.environment]=saved;
+        hemisphere.groundColor.copy(savedGround);
         soft.visible=false;
       }
     }

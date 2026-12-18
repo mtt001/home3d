@@ -25,11 +25,18 @@ test('indoor render isolates depth, rebakes after edits and restores the outdoor
   t.after(()=>{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;});
   const scene=new T.Scene(),sun=new T.DirectionalLight(),env=scene.environment=new T.Texture();
   const calls=[],renderer={toneMapping:0,toneMappingExposure:.95,shadowMap:{enabled:true,render:(...args)=>calls.push(args)}};
-  const light=indoor.createIndoorLight?.({T,scene,sun,renderer,M:{walls:[]},cx:450,cy:340});
+  const hemisphere=new T.HemisphereLight(),ground=hemisphere.groundColor.clone();
+  const M=JSON.parse(readFileSync(new URL('../docs/model.json',import.meta.url)));
+  const light=indoor.createIndoorLight?.({T,scene,sun,hemisphere,renderer,M,cx:450,cy:340});
   const floor=new T.MeshStandardMaterial(),shader={...T.ShaderLib.standard,uniforms:{}};
   const pane=new T.MeshLambertMaterial(),glass={...T.ShaderLib.lambert,uniforms:{}};
   light.pane?.(pane);pane.onBeforeCompile(glass);
   assert.match(glass.fragmentShader,/windowGlow\*/);light.floor?.(floor);floor.onBeforeCompile(shader);
+  for(const [room,x] of [['客廳（含原臨街陽台）',659.2],['臥室1',82],['和室',440],['餐廳',0]]){
+    const m=floor.clone(),s={...T.ShaderLib.standard,uniforms:{}};
+    light.floor?.(m,room);m.onBeforeCompile(s);
+    assert.equal(s.uniforms.aperture.value.x,x);
+  }
   const map=shader.uniforms.planAO.value;
   assert.match(shader.fragmentShader,/texture2D\(planAO/);
   const g=new T.Group(),f={id:'sofa',category:'daybed',w:92,d:190,h:50,x:4,y:6};
@@ -55,6 +62,7 @@ test('indoor render isolates depth, rebakes after edits and restores the outdoor
   assert.equal(glass.uniforms.windowGlow.value,0);
   assert.equal(blob.visible,false);
   assert.equal(scene.environment,env);
+  assert.ok(ground.equals(hemisphere.groundColor));
   assert.equal(renderer.toneMapping,0);
   assert.equal(renderer.toneMappingExposure,.95);
   renderer.shadowMap.render([sun],scene,{});
