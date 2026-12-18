@@ -99,7 +99,7 @@ test('restore returns every bone to the clip pose (no accumulation)', { skip }, 
   assert.deepEqual(gait.parts.armL.quaternion.toArray().map(v => +v.toFixed(5)), before.map(v => +v.toFixed(5)));
 });
 
-test('gait layer costs well under 0.2 ms per frame', { skip }, async () => {
+test('gait layer costs well under 0.2 ms per frame', { skip: skip || (process.env.HOME3D_TIMING !== '1' && 'Set HOME3D_TIMING=1 and run serially') }, async () => {
   const { pose } = await rig();
   for (let i = 0; i < 200; i++) pose('Man_Walk', (i % 24) / 24, walking);
   // Best of five batches: a load spike on a shared host only slows some of them.

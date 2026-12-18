@@ -71,7 +71,10 @@ t3('guard is at most 4 draw calls, inside the office, hidden off the ground floo
   layer.dispose(g,ctx);
 });
 
-t3('guard animation costs under 0.05 ms per frame',()=>{
+test('guard animation costs under 0.05 ms per frame', {
+  skip: !T ? 'Set HOME3D_THREE_MODULE to a Three.js module path' :
+    process.env.HOME3D_TIMING !== '1' && 'Set HOME3D_TIMING=1 and run serially'
+}, ()=>{
   const layer=lobbyGuardLayer({}),ctx={THREE:T,transform},g=layer.build(ctx);
   const st={owner:[450,grade,-850]};
   for(let i=0;i<500;i++)g.userData.animate(.016,st);
