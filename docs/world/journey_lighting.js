@@ -3,6 +3,8 @@ import * as nightClock from './layers/night_clock.js';
 import {journeyRain} from './journey_rain.js';
 import {makeStreetGeometry} from './journey_signals.js';
 import {CORE} from '../building_core.js';
+import * as shelterLib from './shelter.js';
+import * as puddleLib from './journey_puddles.js';
 import {createCarLight} from './journey_car_light.js';
 
 export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context,source,cx,cy}){
@@ -49,6 +51,14 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   if(!lamps.some(o=>Math.hypot(o.p[0]-cornerX,o.p[1]-cornerZ)<8)){
     lamps.push({p:[cornerX,cornerZ],face:[1,0],corner:true});
   }
+  // Roadside lamps beyond the streetscape layer (400 m from the home anchor) have a bulb here but no glow or
+  // ground pool; register them with the shared lamp glow (one Points draw, one pool draw, no new lights).
+  const FAR=395,anchor=context.transform.anchor;
+  const farItems=lamps.filter(p=>!p.corner&&Math.hypot(p.p[0]-anchor[0],p.p[1]-anchor[1])>FAR).map(p=>{
+    const [a,b]=p.placement??p.p,g=context.ground(a,b);
+    return {head:[a+p.face[0]*1.45,g+5.85,b+p.face[1]*1.45],ground:[a+p.face[0]*1.45,g,b+p.face[1]*1.45],radius:3.8};
+  });
+  const unregisterFar=farItems.length?duskLights.registerLamps?.(context,farItems):null;
   const pool=Array.from({length:24},()=>{
     const group=new T.Group(),body=new T.Mesh(lampGeometry,lampBody),bulb=new T.Mesh(bulbGeometry,lit);
     bulb.position.set(0,5.85,1.45);group.add(body,bulb);group.scale.setScalar(100);root.add(group);
@@ -72,7 +82,27 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   const lights=Array.from({length:4},()=>{
     const l=new T.PointLight(0xffc67e,0,950,2);root.add(l);return l;
   });
+  const puddles=puddleLib.createPuddles?.({THREE:T,root,context,cx,cy,lights});
   const rain=journeyRain?.(T,root,context.roadMaterial);
+  // Covered walkways the rain must not fall through: plan-cm footprints of our own shop canopy and the
+  // guard house awning (fixed), plus every arcade registered by the building tiles (world metres).
+  const shelterReg=shelterLib.shelterRegistry?.(context);
+  let shelterVersion=-1;
+  const fixedShelters=[
+    {plan:[[0,1735],[2536,1735],[2536,1795],[0,1795]],top:-700},
+    {plan:[[-8,-1360],[318,-1360],[318,-1232],[-8,-1232]],top:CORE.entrance.grade+262}
+  ].map(({plan,top})=>({q:plan.flatMap(([a,b])=>[a-cx,b-cy]),top}));
+  function syncShelters(){
+    if(!rain?.setShelters||!shelterReg||shelterReg.version===shelterVersion)return;
+    shelterVersion=shelterReg.version;
+    const list=[...fixedShelters];
+    for(const items of shelterReg.sources.values())for(const it of items){
+      const q=[];let y=0;
+      for(const [a,b] of it.pts){const s=context.transform.worldToScene(a,it.top,b,cx,cy);q.push(s[0],s[2]);y=s[1];}
+      list.push({q,top:y});
+    }
+    rain.setShelters(list);
+  }
   const direction=new T.Vector3(),party=new T.Vector3();
   let period='morning',lastX=Infinity,lastZ=Infinity;
   function setTime(next){
@@ -92,12 +122,14 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   // outdoor: 0 inside the building .. 1 outside, eased by the player over the seam (journey_seam.js), so the
   // lobby light hands over to the street lamps in a cross-fade instead of switching in one frame.
   function update(position,outdoor=null,raining=false,dt=0,type){
+    syncShelters();
     rain?.update?.(position,raining?(outdoor??1):0,Math.min(.1,dt));
     if(duskLights.WET)duskLights.WET.value=raining?(outdoor??1):0;
     sky.position.copy(camera.position);
     direction.copy(sun.position).sub(sun.target.position).normalize();
     skyMaterial.uniforms.sunDir.value.copy(direction);
     const [x,y,z]=position,[wx,,wz]=context.transform.sceneToWorld(x,y,z,cx,cy);
+    puddles?.update?.(wx,wz,duskLights.WET?.value??0);
     if(registry && registry.version!==version){
       version=registry.version;
       frontHeads=[];
@@ -163,7 +195,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   }
   setTime('morning');
   return {setTime,update,dispose(){
-    rain?.dispose?.();scene.remove(sky,root);skyGeometry.dispose();skyMaterial.dispose();lampGeometry.dispose();
+    rain?.dispose?.();puddles?.dispose?.();unregisterFar?.();scene.remove(sky,root);skyGeometry.dispose();skyMaterial.dispose();lampGeometry.dispose();
     lampBody.dispose();carLight.dispose();lit.dispose();unlit.dispose();bulbGeometry.dispose();fixtureGeometry.dispose();
     nightClock.setWalkPeriod?.(null);daylight.setPeriod(previous);if(duskLights.WET)duskLights.WET.value=0;
   }};

@@ -1,4 +1,5 @@
 import {streamRegions,streamedTile,disposeStreamedTile} from './stream.js';
+import * as shelterLib from '../shelter.js';
 import {createBuildingStreetIndex,buildDetailedBuildings} from './buildings_detail.js';
 import {inPolygon,segmentDistance} from './vegetation.js';
 import {withInfill} from './neighbour_facades.js';
@@ -58,9 +59,12 @@ export function buildingsLayer() {
         const items=visibleBuildings(withInfill(data.buildings),trail);
         if(!items.length)return null;
         const group=new T.Group();
-        for(const mesh of buildDetailedBuildings(T,context.ground,items,index))group.add(mesh);
+        const shelters=[];
+        for(const mesh of buildDetailedBuildings(T,context.ground,items,index,shelters))group.add(mesh);
+        if(shelters.length)group.userData.unregisterShelters=shelterLib.registerShelters?.(context,shelters);
         return group;
       },group=>{
+        group.userData.unregisterShelters?.();
         group.traverse(mesh=>{
           if(mesh.isMesh){mesh.geometry.dispose();mesh.material.dispose();}
         });
