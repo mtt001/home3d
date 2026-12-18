@@ -13,7 +13,7 @@ test('eye details are finite, sit above grade and add downlights and lane lights
     assert.ok(i.c.every(Number.isFinite)&&i.s.every(v=>v>0));
     assert.ok(i.c[1]-i.s[1]/2>=transform.gradeCm,'nothing below grade');
   }
-  assert.equal(kit.items.filter(i=>i.lampHeight).length,EYE.downlights.length+EYE.poles.length);
+  assert.equal(kit.items.filter(i=>i.lampHeight).length,EYE.downlights.length+EYE.poles.length+1);
   assert.ok(kit.items.filter(i=>i.lampHeight).every(i=>i.lampHeight>0));
 });
 test('no ground yields an empty kit; frontage stays within the item budget',()=>{

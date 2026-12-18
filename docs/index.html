@@ -675,6 +675,7 @@
 </script>
 <script type="module">
 import * as THREE from 'three';
+import * as LabelOutdoor from './label_outdoor.js';
 import {installStreetView} from "./streetview_panel.js";
 import {installTouchParity} from './touch_parity.js';
 import {decodeLayout, makeShareUrl, MAX_FRAGMENT_LENGTH} from './layout_share.js';
@@ -2959,11 +2960,12 @@ function loop(now=0, frame=null) {
     const eye=camera.position, planX=eye.x+cx, planY=eye.z+cy;
     const inside4C=planX>=0 && planX<=945 && planY>=0 && planY<=683;
     const neighbourFade=inside4C ? THREE.MathUtils.clamp((eye.y-300)/180,0,1) : 1;
+    const outdoorFade=(LabelOutdoor.labelOutdoorFactor?.(eye.y)??1);
     for(const label of labels){
       const base=label.userData.fullOpacity??=label.material.opacity;
       const t=THREE.MathUtils.clamp((eye.distanceTo(label.position)-260)/220,0,1);
       const opacity=label.userData.neighborLabel ? (label.userData.overviewOpacity??base)*neighbourFade : base;
-      label.material.opacity=opacity*t*t*(3-2*t);
+      label.material.opacity=opacity*t*t*(3-2*t)*outdoorFade;
     }
   }
   // Scope the cut to this render. UI changes and journey snapshots must

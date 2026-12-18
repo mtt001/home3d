@@ -84,6 +84,22 @@ export function prepareHomeRoads(roads,ground,anchor){
   return {far,tiles};
 }
 
+// Flat per-triangle normals made the carriageway band in tone wherever neighbouring triangles tilt a little
+// (HOME3D-FRONT-EYE-2). Near-level deck triangles get a normal pulled mostly towards up; kerb faces and steep
+// ramps (normal.y below .8) keep their own shading.
+export function flattenDeckNormals(geo,keep=.2){
+  const n=geo.getAttribute?.('normal');
+  if(!n)return geo;
+  for(let i=0;i<n.count;i++){
+    const x=n.getX(i),y=n.getY(i),z=n.getZ(i);
+    if(y<.8)continue;
+    const a=x*keep,b=y*keep+(1-keep),c=z*keep,l=Math.hypot(a,b,c)||1;
+    n.setXYZ(i,a/l,b/l,c/l);
+  }
+  n.needsUpdate=true;
+  return geo;
+}
+
 // Partition contiguous road segments into spatial batches before generating meshes.
 function roadTiles(roads){
   const tiles=new Map(), size=250;
@@ -153,6 +169,7 @@ export function roadsLayer(){
       geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
       geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
       geo.computeVertexNormals();
+      flattenDeckNormals(geo);
       const road=new T.Mesh(geo,roadMaterial);
       if(walk)road.add(walk);
       return clipStaticBatch?.(T,road)??road;

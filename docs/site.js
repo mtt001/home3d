@@ -67,13 +67,17 @@ export function buildSite(THREE, root) {
   const tileWhite=mat('#e5e2d9'), tileGray=mat('#aaa9a2'), tileRed=mat('#a66c63'), tileWarm=mat('#c08a79');
   const southArcEdgeX = z => (z>1592.6 && z<2084)
     ? 387.4+Math.sqrt(Math.max(0,491.4*491.4-(z-1592.6)*(z-1592.6))) : 387.4;
-  const entryTiles=[];
-  for(let x=14;x<2536;x+=32) for(let z=1718;z<1818;z+=32) if(x+31>=southArcEdgeX(z+16)) entryTiles.push([x+16,46,z+16,31,3,31]);
+  // The outdoor world lays its own +30 / +15 balcony and yard paving here (shopfront.js, street_front.js). These
+  // tiles are +45, so with the world on they stood 16 cm proud of it from the arc corner east (a raised white patch
+  // across the middle and east bays): only the first row (the shop floor edge) stays; the rest and the steps hide.
+  const entryTiles=[],entryFar=[],localFront=[];
+  for(let x=14;x<2536;x+=32) for(let z=1718;z<1818;z+=32) if(x+31>=southArcEdgeX(z+16)) (z<1744?entryTiles:entryFar).push([x+16,46,z+16,31,3,31]);
   instancedTiles(tileWhite,entryTiles);
+  localFront.push(instancedTiles(tileWhite,entryFar));
   // Two tiled risers and treads transition the 45 cm entry platform to street grade.
   const stepTiles=[];
   for(let x=14;x<2536;x+=40) for(const [z,y] of [[1835,34],[1863,14]]) if(x+39>=southArcEdgeX(z)) stepTiles.push([x+20,y,z,39,3,25]);
-  instancedTiles(tileWhite,stepTiles);
+  localFront.push(instancedTiles(tileWhite,stepTiles));
   const walkGray=[], walkColor=[];
   for(let x=14;x<2536;x+=48) for(let z=1884;z<2070;z+=48){
     if(x+46<southArcEdgeX(z+24)) continue;
@@ -152,7 +156,7 @@ export function buildSite(THREE, root) {
   localJunction.name='Standalone junction';
   for(const child of root.children.slice(startJunction))localJunction.add(child);
   root.add(localJunction);
-  root.userData.setWorldJunction=enabled=>{localJunction.visible=!enabled;};
+  root.userData.setWorldJunction=enabled=>{localJunction.visible=!enabled;for(const m of localFront)m.visible=!enabled;};
   // Green 358巷 street-name sign (real corner sign, restored): kept outside the standalone-junction
   // group so it also shows when the world layer supplies the crossings.
   box(14,102,14,poleMat,16,70,2010); box(78,98,12,green,16,142,2010);

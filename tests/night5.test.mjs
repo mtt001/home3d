@@ -47,7 +47,7 @@ check('local and uphill street lights share the lamp registry and track sloping 
   const far=planFarBand({data,segs:routeSegments(ctx),home:transform.anchor}).lamps;
   assert.ok(far.length>=3);
   // Two signal-pole lamps, the far band, plus the canopy downlights and lane lights of street_front_eye.js.
-  assert.equal(lamps.length,2+far.length+EYE.downlights.length+EYE.poles.length);
+  assert.equal(lamps.length,2+far.length+EYE.downlights.length+EYE.poles.length+1);  // +1: the 358巷 entrance hood lamp (FRONT-EYE-2)
   const near=lamps.filter(({head,ground})=>Math.abs(head[1]-ground[1]-6.395)<1e-5);
   assert.equal(near.length,2);
   for(const {x,z} of far){

@@ -38,6 +38,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   const stone = mat('#b9aaa4'), stoneLight = mat('#c7b8b1'), brown = mat('#55433d');
   const deepBrown = mat('#382f2d'), metal = mat('#adb4b5'), darkMetal = mat('#55585a');
   const glass = mat('#263b3d', { opacity: 0.24 }), glassDark = mat('#27302f'), shutter = mat('#626166');
+  const shutterSlat = mat('#8d8880');
   const whiteTile = mat('#eeeae2'), planterRed = mat('#a83f32');
   const leafDark = mat('#1e5035'), leafMid = mat('#4d793c'), leafLight = mat('#94a849');
   const blue = mat('#17649a'), clinicBlue = lightbox('#1e78ad'), funDark = mat('#49382f');
@@ -248,8 +249,26 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     }
   }
   // One closed bay under the last roll housing. Retain the glazing behind.
+  // Roller shutter (HOME3D-FRONT-EYE-2): ribbed slats (light lip over a dark shadow line), a bottom rail with a
+  // lock plate and handle, side guide channels and a little grime. One extra shared material (the slat face); the rest reuse existing ones.
   box(260,239,5,shutter,2122,-896,1760);
-  for(let y=-1010;y<-777;y+=9)box(260,1.5,2,darkMetal,2122,y,1763);
+  for(let y=-1010,n=0;y<-777;y+=9,n++){
+    box(260,3.2,2.4,n%7===3?metal:shutterSlat,2122,y+2,1763.2);
+    box(260,1.6,1.2,darkMetal,2122,y-.6,1762.9);
+  }
+  box(264,7,9,darkMetal,2122,-1011.5,1765.2);
+  box(22,3,3,metal,2122,-1011.5,1770.2);
+  box(6,2,3,metal,2122-32,-1006.5,1771);
+  for(const side of [-1,1]){
+    const gx=2122+side*(130+4.5);
+    box(9,239,10,darkMetal,gx,-896,1763);
+    box(3,239,12,metal,gx-side*4.5+side*3,-896,1763.2);
+  }
+  // Grime: soot at the foot, drip streaks below the head box and beside the guides.
+  box(258,14,.6,darkMetal,2122,-1007,1764.8);
+  box(258,5,.6,darkMetal,2122,-996.5,1764.8);
+  for(const [dx,h,w] of [[-112,46,3],[-64,78,2],[-16,34,4],[36,62,3],[86,40,3],[120,70,2]])
+    box(w,h,.6,darkMetal,2122+dx,-777-h/2,1764.8);
   // Shop sign band: one continuous, aligned fascia per bay (same height, same frame).
   fascia(14,654,'south',1774,'#c93632');
   fascia(682,1285,'south',1774,'#17669b');

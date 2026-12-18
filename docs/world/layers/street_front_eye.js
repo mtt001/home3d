@@ -20,12 +20,47 @@ export const EYE={
   downHeight:289.5,floor:45,
   // Lane street lights between the two existing end lamps: world metres, arm direction (-1 = towards the lane centre).
   poles:Object.freeze([{x:-6.95,z:13.5,arm:-1},{x:-6.85,z:1.5,arm:-1}]),
-  poleHigh:6.1
+  poleHigh:6.1,
+  // 358巷 side entrance of our building (HOME3D-FRONT-EYE-2): wall face at plan x=-8; the door sits z 196..324 (推估
+  // from the Street View arrangement: two tiled steps up to a landing, a dark door in a stone frame, a small hood).
+  lane:Object.freeze({wallX:-8,z0:196,z1:324,landing:28,riser:14,plinthZ:[20,360],door:218})
 };
 
 // Near-round cover: four narrow slabs turned 22.5 degrees apart (a 16-sided disc) that stays plain boxes.
 function disc(kit,x,z,y0,y1,d,tint){
   for(let k=0;k<4;k++)kit.rbox('front',x,z,y0,y1,d*.72,d*.72,k*Math.PI/8,tint);
+}
+
+// Tiled two-step landing, stone door frame, dark door leaf and hood with a lamp, plus a low granite plinth along the wall.
+function laneEntrance(kit,road,t){
+  const L=EYE.lane,[wx,wz]=t.planToWorld(L.wallX-30,(L.z0+L.z1)/2),[,,g]=road(wx,wz);
+  const w=L.wallX,z0=L.z0,z1=L.z1,top=g+L.landing,zc=(z0+z1)/2;
+  const tile=0xc9c2b6,nose=0xe2ddd2,grout=0x8f8a80,granite=0x8e857a,dark=0x2c3235;
+  // Steps: lower tread then landing against the wall.
+  kit.box('front',w-114,w-64,g,g+L.riser,z0-6,z1+6,tile);
+  kit.box('front',w-116,w-114,g+L.riser-2,g+L.riser,z0-6,z1+6,nose);
+  kit.box('front',w-64,w,g,top,z0,z1,tile);
+  kit.box('front',w-66,w-64,top-2,top,z0,z1,nose);
+  for(let z=z0+26;z<z1-10;z+=26)kit.box('front',w-64,w,top,top+.5,z-.5,z+.5,grout);
+  for(const x of [w-42,w-21])kit.box('front',x-.5,x+.5,top,top+.5,z0,z1,grout);
+  // Door: stone frame, dark leaf with a glass slit and a handle.
+  const jb=14;
+  kit.box('front',w-7,w,top,top+L.door,z0,z0+jb,granite);
+  kit.box('front',w-7,w,top,top+L.door,z1-jb,z1,granite);
+  kit.box('front',w-7,w,top+L.door-12,top+L.door,z0,z1,granite);
+  kit.box('front',w-4,w-1,top+1,top+L.door-12,z0+jb,z1-jb,dark);
+  kit.box('front',w-4.6,w-3.6,top+82,top+190,z0+jb+14,z1-jb-14,0x5d7078);
+  kit.box('front',w-8,w-4,top+98,top+148,z1-jb-22,z1-jb-19,0xb9bec0);
+  // Hood slab over the door with a downlight.
+  kit.box('front',w-60,w,top+L.door+8,top+L.door+14,z0-14,z1+14,0x7d7a74);
+  kit.box('front',w-60,w-57,top+L.door-4,top+L.door+8,z0-14,z1+14,0x66635e);
+  kit.box('front',w-36,w-24,top+L.door+5,top+L.door+8,zc-6,zc+6,0xfff0c4);
+  kit.items.at(-1).lampHeight=(top+L.door+5-t.gradeCm-EYE.floor)/100;
+  // Low granite plinth either side of the porch (the mosaic base seen along the lane wall).
+  kit.box('front',w-5,w,g,g+34,L.plinthZ[0],z0-6,0x6f6a64);
+  kit.box('front',w-5,w,g,g+34,z1+6,L.plinthZ[1],0x6f6a64);
+  kit.box('front',w-6,w-5,g+34,g+37,L.plinthZ[0],z0-6,0x9a948a);
+  kit.box('front',w-6,w-5,g+34,g+37,z1+6,L.plinthZ[1],0x9a948a);
 }
 
 export function frontEye({ground,transform:t}={}){
@@ -68,6 +103,7 @@ export function frontEye({ground,transform:t}={}){
     kit.box('front',x-8,x+8,y-1.6,y-.8,z-8,z+8,0xfff0c4);
     kit.items.at(-1).lampHeight=(EYE.downHeight-1.2-EYE.floor)/100;
   }
+  laneEntrance(kit,road,t);
   // Lane street lights with a curved arm towards the lane centre, as the end lamps have.
   for(const p of EYE.poles){
     const [u,v,g]=road(p.x,p.z),h=EYE.poleHigh*100,s=p.arm,steel=0x767977,ink=0x303536;

@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
+import * as LabelOutdoor from '../docs/label_outdoor.js';
 const html=await readFile(new URL('../docs/index.html',import.meta.url),'utf8');
 const block=html.slice(html.indexOf('  if(labels.length){'),html.indexOf('  // Scope the cut'));
-const render=new Function('camera','cx','cy','labels','THREE',block);
+const render=new Function('camera','cx','cy','labels','THREE','LabelOutdoor',block);
 function opacity(x,y,z,neighborLabel,visible=true){
   const label={visible,userData:{neighborLabel,overviewOpacity:.6},material:{opacity:1}};
   render({position:{x:x-435,y,z:z-308,distanceTo:()=>800}},435,308,[label],
-    {MathUtils:{clamp:(n,l,h)=>Math.min(h,Math.max(l,n))}});
+    {MathUtils:{clamp:(n,l,h)=>Math.min(h,Math.max(l,n))}},LabelOutdoor);
   assert.equal(label.visible,visible);
   return label.material.opacity;
 }
