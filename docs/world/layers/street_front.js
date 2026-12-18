@@ -9,11 +9,7 @@ export function streetFront({ground,transform:t}){
   function box(x,z,y,w,d,h,c){const [u,v,g]=point(x,z);kit.box('front',u-w*50,u+w*50,g+y*100,g+(y+h)*100,v-d*50,v+d*50,c);}
   function rail(x,z,X,Z,y,h,th,c){const [u,v,g]=point((x+X)/2,(z+Z)/2);kit.rbox('front',u,v,g+y*100,g+(y+h)*100,Math.hypot(X-x,Z-z)*100,th*100,headingYaw(X-x,Z-z),c);}
   // The south shop windows, plinths, planters and iron gate already exist.
-  // South steps in plan centimetres, immediately outside the raised shop bays.
-  for(const edge of [1744,1796,1960]){
-    const y=t.gradeCm+(edge===1744?45:edge===1796?30:15);
-    kit.box('front',0,2536,y,y+1,edge-6,edge,0xe6bd54);
-  }
+  // South steps: each riser gets a yellow anti-slip strip along its nosing (added with the pavement below).
   for(let x=25;x<2536;x+=70)for(const z of [1830,1915])
     kit.rbox('front',x,z,t.gradeCm+15,t.gradeCm+16,27,27,Math.PI/4,x%140===25?0xbc9894:0x9d9a99);
   const red=0xad403b,steel=0x767977,ink=0x303536,white=0xf2efe2;
@@ -119,29 +115,39 @@ export function streetFront({ground,transform:t}){
   }
   kit.box('front',719,1137,t.gradeCm+778,t.gradeCm+790,1736,1882,0x696867);
   kit.box('front',719,1137,t.gradeCm+1030,t.gradeCm+1035,1736,1882,0x80959a);
-  // Square pyramid-stud panels in every bay (not only next to the corner), skipping the window openings,
-  // with dark reddish-brown bands between the floors.
+  // Facade: a regular grid of equal square panels, flush with the wall, one pyramid stud in each centre.
+  // Panels skip the window openings; the dark reddish-brown floor bands run straight and unbroken.
   const windows=[[115,305],[465,655],[805,995],[1185,1375],[1565,1755],[1955,2145],[2255,2445]];
-  for(let row=0;row<3;row++)for(let col=0;col<37;col++){
-    const x=50+col*67,y=t.gradeCm+490+row*56;
-    if(row===2&&windows.some(([a,b])=>x+33>a-4&&x-33<b+4))continue;
-    kit.box('front',x-33,x+33,y-27,y+28,1746,1751,(col+row)%2?0xcdb4a4:0xd3bcad);
-    for(let i=0;i<2;i++){
-      const r=8-4*i;
-      kit.box('front',x-r,x+r,y-r,y+r,1751+i*1.6,1752.6+i*1.6,0xb99a8f);
-    }
+  const PITCH=64,SIDE=56;
+  for(let row=0;row<5;row++)for(let col=0;col<39;col++){
+    const x=32+col*PITCH,yc=t.gradeCm+480+row*PITCH;
+    const y0=yc-SIDE/2,y1=yc+SIDE/2;
+    const wTop=t.gradeCm+676+6,wBot=t.gradeCm+572-6;
+    if(y1>wBot&&y0<wTop&&windows.some(([a,b])=>x+SIDE/2>a-6&&x-SIDE/2<b+6))continue;
+    kit.box('front',x-SIDE/2,x+SIDE/2,y0,y1,1735,1737.4,0xd9bab6);
+    kit.box('front',x-9,x+9,yc-9,yc+9,1737.4,1739.4,0xcba5a1);
+    kit.box('front',x-4,x+4,yc-4,yc+4,1739.4,1741,0xc29a96);
   }
   for(const y of [t.gradeCm+426,t.gradeCm+770])
-    kit.box('front',0,2536,y,y+22,1744,1754,0x5e3a33);
-  // Pavement in front of the arcade: white tiles with a grey and pink diamond pattern, red kerb at the road edge.
-  const yTop=t.gradeCm+15,bTop=t.gradeCm+30;
-  kit.box('front',0,2536,bTop,bTop+.8,1744,1790,0xece8df);
-  kit.box('front',0,2536,yTop,yTop+.8,1802,1956,0xece8df);
-  for(let i=0;i<42;i++)for(const [z0,z1,top] of [[1744,1790,bTop],[1802,1956,yTop]])
-    for(let z=z0+30;z<z1-10;z+=60){
-      const x=30+i*60+(((z-z0)/60|0)%2?30:0);if(x>2506)continue;
-      kit.rbox('front',x,z,top+.8,top+1.4,34,34,Math.PI/4,(i+((z-z0)/60|0))%2?0xa7a7a6:0xcfa7a4);
+    kit.box('front',0,2536,y,y+22,1735,1745,0x5e3a33);
+  // Pavement: very light 30 cm tiles with a visible grout grid, a repeating grey / dusty-pink diamond motif,
+  // a red kerb at the road edge and a yellow anti-slip strip on every step nosing.
+  const yTop=t.gradeCm+15,bTop=t.gradeCm+30,floor=t.gradeCm+45;
+  const grout=0x6f6c66,tile=0xfbfaf6;
+  for(const [z0,z1,top] of [[1744,1796,bTop],[1796,1960,yTop]]){
+    kit.box('front',0,2536,top,top+1,z0,z1,tile);
+    for(let x=30;x<2536;x+=30)kit.box('front',x-1.8,x+1.8,top+1,top+1.5,z0,z1,grout);
+    for(let z=z0+30;z<z1;z+=30)kit.box('front',0,2536,top+1,top+1.5,z-1.8,z+1.8,grout);
+    for(let i=0;i<42;i++)for(let r=0,z=z0+(z1-z0>60?30:26);z<z1-15;z+=60,r++){
+      const x=30+i*60+(r%2?30:0);if(x>2500)continue;
+      kit.rbox('front',x,z,top+1.5,top+2.4,43,43,Math.PI/4,(i+r)%2?0x86898b:0xc27f80);
     }
-  kit.box('front',0,2536,t.gradeCm,t.gradeCm+16,1960,1968,0xb2362e);
+  }
+  const nose=(edge,top)=>{
+    kit.box('front',0,2536,top,top+2.4,edge-9,edge,0xffd43a);
+    kit.box('front',0,2536,top-7,top,edge,edge+1.6,0xffd43a);
+  };
+  nose(1744,floor);nose(1796,bTop);nose(1960,yTop);
+  kit.box('front',0,2536,t.gradeCm,t.gradeCm+20,1960,1974,0xc23a31);
   return kit;
 }
