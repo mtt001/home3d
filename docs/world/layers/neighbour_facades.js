@@ -35,6 +35,7 @@ export const LANE_STYLES=Object.freeze({
 // Style table: OSM id -> facade style and its colours. `h` overrides the mapped height (OSM gives 9 m).
 export const FACADE_STYLES=Object.freeze({
   // E18. OSM outlines; assignments, heights and bay counts are estimates.
+  '480956922':Object.freeze({style:'stone',h:9,levels:3,tint:0xc2b9aa,trim:0xe4dcd0,grille:0x414848,grilleShare:.25,acShare:.3}),
   '480956924':Object.freeze({style:'louvred',h:32,levels:10,tint:0x999998,trim:0xd4d2cc,grille:0x424946,grilleShare:0,acShare:.09}),
   '480956923':Object.freeze({style:'brickBands',h:22,levels:7,tint:0xa95742,trim:0xead8be,grille:0x454849,grilleShare:.2,acShare:.35}),
   '574093148':Object.freeze({style:'brickBands',h:19,levels:6,tint:0xa15944,trim:0xe1c8ae,grille:0x414544,grilleShare:.21,acShare:.35}),
@@ -143,7 +144,20 @@ export function wallTop(style,top,storey){return style?.style==='mansard'?top-1.
 // Decorate one styled building. edges: buildingEdges(b.p) with outward normals.
 export function drawStyle(T,base,detail,b,edges,s,{floor,top,storey,levels,seed,toward,ground}){
   const C=STYLE_PALETTE;
-  for(const e of edges)if(FRONT[s.style]&&e.len>4&&!panelWall(s,e)&&
+  const id=String(b.osm_id??b.id).replace(/^building:/,'');
+  for(const e of edges){
+    if(e.len<6)continue;
+    const avenue=['480956924','480956923','574093148','480956922'].includes(id);
+    if(avenue&&e.n[1]<-.95&&Math.min(e.a[1],e.b[1])<60)
+      oppositeFace(detail,e,'arcade',floor,storey,levels,ground);
+    if(id==='730667933'&&(e.n[0]>.95||e.n[1]>.95))
+      oppositeFace(detail,e,'stone',floor,storey,levels,ground);
+    if(id==='infill:west'&&e.n[0]>.95)
+      oppositeFace(detail,e,'gate',floor,storey,levels,ground);
+    if(s.garage&&e.n[1]>.95)
+      oppositeFace(detail,e,'garage',floor,storey,levels,ground);
+  }
+  for(const e of edges)if(id!=='730667933'&&!(id==='infill:west'&&e.n[0]>.95)&&!s.garage&&FRONT[s.style]&&e.len>4&&!panelWall(s,e)&&
       (e.n[1]>.85||s.style==='mansard'&&e.n[0]>.85))
     streetFront(detail,e,s,floor,storey,levels,ground);
   if(s.style==='pinkMosaic'){
@@ -501,6 +515,125 @@ function streetFront(batch,e,s,floor,dy,levels,ground){
         const a=l+.8/e.len;
         project(l,a,y+.35,y+.93,depth+.3,0xd6d2c6);
         for(let k=1;k<5;k++)rect(batch,e,l,a,y+.35+.1*k,y+.39+.1*k,depth+.31,0x726f68);
+      }
+    }
+  }
+}
+
+// Eye-level opposite frontages. OSM outlines, estimated finishes and spacing.
+// Keep all returns, glazing and pavement in the existing detail buffer.
+function oppositeFace(batch,e,kind,floor,dy,levels,ground){
+  const stone=kind==='stone',gate=kind==='gate',garage=kind==='garage';
+  const n=Math.max(2,Math.round(e.len/(garage?4.5:3.65)));
+  const face=(...args)=>rect(batch,e,...args);
+  const grade=(t,d)=>{
+    const [x,,z]=at(e,t,0,d);
+    return ground?.(x,z)??floor;
+  };
+  function reveal(a,b,y,Y,d,c,side=0x555455){
+    face(a,b,y,Y,d,c);
+    for(const t of [a,b])batch.quad(at(e,t,y,0),at(e,t,Y,0),at(e,t,Y,d),at(e,t,y,d),side);
+    for(const h of [y,Y])batch.quad(at(e,a,h,0),at(e,b,h,0),at(e,b,h,d),at(e,a,h,d),side);
+  }
+  const dark=0x34363a,trim=garage?0xe3dfd4:0xaba7a1;
+  const depth=stone?1.05:gate?1.18:garage?1.35:2.25;
+  const apron=stone?1.95:gate?3.36:garage?1.52:3.5;
+  // The generic sill cages and AC housings project up to 48 cm.
+  const glass=.52;
+  const roof=Math.min(floor+dy-.21,grade(.5,1)+3.44);
+  for(let i=0;i<n;i++){
+    const a=i/n,b=(i+1)/n,m=(a+b)/2,lo=Math.min(grade(a,0),grade(b,0))-.18;
+    const left=a+.12/e.len,right=b-.12/e.len;
+    const entrance=garage&&i===Math.floor(n/2);
+    // A jointed, terrain-following apron, clipped to the property side of the kerb.
+    for(let k=0;k<4;k++){
+      const l=a+k/(4*n),r=l+1/(4*n);
+      const pt=(t,d)=>at(e,t,grade(t,d)+.137,d);
+      for(let j=0;j<3;j++){
+        const d=apron*j/3,D=apron*(j+1)/3;
+        batch.quad(pt(l,d),pt(r,d),pt(r,D),pt(l,D),(k+j)%2?0xaaa59b:0xb5b0a7);
+      }
+    }
+    reveal(a,b,lo,roof,glass,entrance?0x222429:i%2?0x425459:0x58696c);
+    const up=floor+dy;
+    if(up>roof){
+      reveal(a,b,roof,up,.59,stone?0x989591:trim);
+      for(let y=roof+.44;y<up-.05;y+=.48)face(a,b,y,y+.027,.61,0x716c66);
+      if(up-roof>1.2){
+        face(left,right,roof+.32,up-.29,.62,0x414951);
+        for(let k=1;k<6;k++){
+          const t=left+(right-left)*k/6;
+          face(t,t+.06/e.len,roof+.32,up-.29,.645,0x969596);
+        }
+      }
+    }
+    const pier=garage ? .39 : stone ? .55 : .24;
+    reveal(a,a+pier/e.len,lo,roof,depth,trim);
+    face(a,a+pier/e.len,lo,lo+.64,depth+.012,0x64605c);
+    if(entrance){
+      for(let j=0;j<29;j++){
+        const t=left+(right-left)*j/29;
+        face(t,t+.062/e.len,lo,roof-.2,glass+.04,j%2?0x48494c:dark);
+      }
+      face(left,right,roof-.27,roof-.1,glass+.06,0x767878);
+    }else{
+      for(const t of [m,(left+m)/2,(right+m)/2])
+        face(t,t+.056/e.len,lo,roof,glass+.025,0x22272b);
+      face(left,right,roof-1.05,roof-.985,glass+.035,0x888680);
+      face(left,right,lo,lo+.58,glass+.04,dark);
+    }
+    reveal(a,b,roof-.19,roof,depth+.06,garage?trim:dark);
+    if(stone||gate){
+      for(let j=0;j<4;j++)face(a,a+pier/e.len,lo+.85+j*.56,lo+.876+j*.56,depth+.01,0x6f6c68);
+      if(i%2===0)reveal(left,right,roof-.67,roof-.62,.79,0x83827d);
+    }
+    if(kind==='arcade'){
+      // Glazed entry pair and transom below the fascia.
+      const pane=glass+.052;
+      face(m-.64/e.len,m+.64/e.len,lo+.35,roof-1.06,pane,0x38474a);
+      for(const t of [m-.64/e.len,m,m+.64/e.len])
+        face(t,t+.04/e.len,lo+.35,roof-1.06,pane+.02,0xa6a7a1);
+      for(const t of [m-.09/e.len,m+.09/e.len])
+        face(t,t+.025/e.len,lo+1.14,lo+1.5,pane+.04,0xd8d7c7);
+      // Unreadable fascia lettering is left blank. No guessed brands.
+      reveal(left,right,roof-.7,roof-.21,depth+.11,[0x396069,0xdfd7c6,0x935541,0x4d6169][i%4]);
+      face(left,right,roof-.7,roof-.65,depth+.13,0xcdc5b9);
+    }
+    for(let f=1;f<(stone||gate?levels-2:Math.min(levels,5));f++){
+      const y=floor+f*dy;
+      if(stone||gate){
+        const d=stone ? .61 : .56;
+        reveal(a,b,y,y+.31,d,0x797877);
+        reveal(a,a+.29/e.len,y+.31,y+dy,d+.06,dark);
+        face(left,right,y+.41,y+dy-.17,.50,0x414b50);
+        for(let k=1;k<4;k++){
+          const t=left+(right-left)*k/4;
+          face(t,t+.055/e.len,y+.4,y+dy-.17,.53,0xb4b5b1);
+        }
+        reveal(left+.055,right,y+.31,y+(stone?1.08:.87),d,stone?0xa6a19d:0x918982);
+        if(stone){
+          // Full-height stone returns alternate with recessed balcony openings.
+          reveal(a,a+.17/e.len,y,y+dy,.91,0x565659);
+          reveal(a+.17/e.len,a+.42/e.len,y,y+dy,.83,0xbbb7b4);
+          if(i%2===0){
+            reveal(left+.055,right,y+dy-.47,y+dy,d,0x918f8e);
+            reveal(m,right,y+.36,y+dy-.31,d+.1,0xaaa4a1);
+            for(let j=1;j<=3;j++)face(m,right,y+.36+.61*j,y+.38+.61*j,d+.116,0x88837e);
+          }
+        }
+      }else{
+        const d=garage ? .88 : .59;
+        reveal(left,right,y+.04,y+.2,d,trim);
+        for(let j=0;j<=10;j++){
+          const t=left+(right-left)*j/10;
+          bar(batch,e,t,y+.2,t,y+1.1,d,.036,garage?dark:0x6d6a66);
+        }
+        for(const h of [.27,1.06])face(left,right,y+h,y+h+.057,d+.01,garage?dark:trim);
+      }
+      if(!garage&&!stone&&(f+i)%3===0){
+        const end=right-.04,start=end-.76/e.len,d=.91;
+        reveal(start,end,y+1.11,y+1.69,d,0xdbd7cc);
+        for(let j=0;j<5;j++)face(start+.03/e.len,end-.03/e.len,y+1.18+j*.09,y+1.22+j*.09,d+.015,0x757a79);
       }
     }
   }

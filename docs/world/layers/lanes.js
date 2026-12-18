@@ -185,6 +185,8 @@ function sideTypes(net,lane){
       if(lane.id==='road:420466835' && (type==='hedge'||type==='rail')){
         type='none';height=0;
       }
+      // Keep the west shop glazing and its paved verge free of random solid fences.
+      if(lane.id==='road:420466835'&&side*A.nx<0&&mz>8&&mz<24&&type==='wall'){type='kerb';height=0;}
       if(type!=='none'&&inLaneOpening(mx,mz)){type='none';height=0;}
       types[side].push({type,height,gap,block:Math.floor(s/12)});
     }
