@@ -46,7 +46,7 @@ export function pavementLayer(){
     return [Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz),t];
   };
   return {id:'pavement',region:regions,minDist:0,maxDist:350,
-    build({THREE:T,data,ground,roadMaterial},tile){
+    build({THREE:T,data,ground,roadMaterial},tile,roadPositions){
       const pos=[],colors=[],palette=new Map();
       const batch={finish:()=>[],quad(a,b,c,d,color){
         if(!palette.has(color))palette.set(color,new T.Color(color));
@@ -60,9 +60,9 @@ export function pavementLayer(){
           if(color!==0xfffdf1)batch.quad(a,b,c,d,color);
         }};
         buildPavement({roads:data.roads,sidewalks:tile.sidewalks,crosswalks:tile.rampCrosswalks},sidewalks,ground,nearest);
-        buildPavement({roads:data.roads,sidewalks:[],crosswalks:tile.crosswalks},batch,ground,nearest);
+        buildPavement({roads:data.roads,sidewalks:[],crosswalks:tile.crosswalks,roadPositions},batch,ground,nearest);
       }else{
-        buildPavement({roads:data.roads,sidewalks:tile.sidewalks,crosswalks:tile.crosswalks},batch,ground,nearest);
+        buildPavement({roads:data.roads,sidewalks:tile.sidewalks,crosswalks:tile.crosswalks,roadPositions},batch,ground,nearest);
       }
       if(!pos.length)return null;
       const g=new T.BufferGeometry();

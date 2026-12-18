@@ -505,7 +505,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const toWorld=(a,b,c)=>transform.sceneToWorld(a-cx,b,c-cy,cx,cy);
       const toScene=(a,b,c)=>{const [u,v,w2]=transform.worldToScene(a,b,c,cx,cy);return [u+cx,v,w2+cy];};
       const o0=toWorld(x,y,z),o1=toWorld(x+s.direction[0]*50,y,z+s.direction[2]*50);
-      const out=avoid.step({dt:wasPlaying?Math.min(dt,.1)*Number(speed.value):0,owner:[o0[0],o0[2]],
+      const out=avoid.step({dt:wasPlaying?Math.min(dt,.1)*Number(speed.value):0,owner:[o0[0],o0[2]],ground:groundAt,
         dir:[o1[0]-o0[0],o1[2]-o0[2]],dogs:dogPositions.map(p=>{const q=toWorld(...p);return [q[0],q[2]];})});
       const back=toScene(out.owner[0],o0[1],out.owner[1]);
       s.position[0]=back[0];s.position[2]=back[2];px=back[0]-cx;pz=back[2]-cy;
@@ -647,10 +647,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(outdoor && mode.value==='follow' && !s.crossing?.waiting){
       // A little more headroom on descents and enough room for the trailing dog.
       const c=view.camera;
-      c[0]-=Math.cos(viewHeading)*65;
-      c[2]-=Math.sin(viewHeading)*65;
+      const fx=Math.cos(viewHeading),fz=Math.sin(viewHeading);
+      const lag=Math.max(...dogPositions.map(([a,,b])=>(s.position[0]-a)*fx+(s.position[2]-b)*fz));
+      const retreat=65+Math.max(0,Math.min(155,lag-115));
+      c[0]-=fx*retreat;
+      c[2]-=fz*retreat;
       c[1]=Math.max(ownerFloor+221,sceneHeight(c[0],c[2])+155);
-      view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov,share:.90});
+      view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov,share:.90,bottomInset:.11});
     }
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});

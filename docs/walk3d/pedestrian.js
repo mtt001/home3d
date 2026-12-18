@@ -70,16 +70,24 @@ export function buildPavement(world,batch,ground,nearest,finished=()=>{}){
       }
     }
   }
+  // Wide asphalt triangles interpolate across DEM creases. Drape paint
+  // onto the rendered road and kerb, ignoring elevated bridge decks.
+  const road=world.roadPositions;
+  if(world.crosswalks.length&&road){
+    for(let i=0;i<road.length;i+=9)register(road.slice(i,i+3),road.slice(i+3,i+6),road.slice(i+6,i+9));
+  }
+  const paint=road?batch.quad.bind(batch):top;
   for(const {p:[a,b],w} of world.crosswalks){
     const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
     const point=(t,s)=>{
       const x=a[0]+dx*t-dz*s/len,z=a[1]+dz*t+dx*s/len;
-      return [x,ground(x,z)+.165,z];
+      const y=ground(x,z),surface=road?height(x,z):-Infinity;
+      return [x,surface<y+.45?Math.max(y+.165,surface+.018):y+.165,z];
     };
     const n=Math.ceil(len/.84);
     for(let i=0;i<n;i++)for(let j=0;j<4;j++){
       const u=(i+.2)/n,v=(i+.8)/n,l=w*(j/4-.5),h=l+w/4;
-      top(point(u,l),point(v,l),point(v,h),point(u,h),0xfffdf1);
+      paint(point(u,l),point(v,l),point(v,h),point(u,h),0xfffdf1);
     }
   }
   finished(batch.finish({polygonOffset:true,polygonOffsetFactor:-1.2,polygonOffsetUnits:-5}));

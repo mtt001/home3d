@@ -186,7 +186,7 @@ export function createJourneyAvoid(list,{cell=4}={}){
     q[0]=raw[0]+st.off[0];q[1]=raw[1]+st.off[1];
   }
   // owner/dogs are [x,z]; dir is the path direction; dt is simulated seconds.
-  function step({dt=1/60,owner,dir,dogs:bases}){
+  function step({dt=1/60,owner,dir,dogs:bases,ground}){
     const jump=last&&Math.hypot(owner[0]-last[0],owner[1]-last[1])>3;
     refresh(owner[0],owner[1]);cur=view;
     const last2=last;last=owner;
@@ -227,6 +227,9 @@ export function createJourneyAvoid(list,{cell=4}={}){
       lastOwner=[o[0],o[1]];
     }
     const rate=1-Math.exp(-Math.max(0,dt)*12),out=[];
+    // Reject steep banks after obstacle avoidance has shifted the formation.
+    const floor=ground?.(...o);
+    const safeGrade=q=>!Number.isFinite(floor)||Math.abs(ground(...q)-floor)<=.36+.12*Math.hypot(q[0]-o[0],q[1]-o[1]);
     let taken=null;
     bases.forEach((base,i)=>{
       const b=[base[0]+nx*lateral,base[1]+nz*lateral];
@@ -236,13 +239,13 @@ export function createJourneyAvoid(list,{cell=4}={}){
       const free=c=>{
         const q=at(c[0],c[1]);
         // Look ahead so the dog starts moving before the prop reaches it.
-        return !blocked(cur,q[0],q[1],o[0],o[1],taken)&&!blocked(cur,q[0]+fx*.55,q[1]+fz*.55,o[0],o[1],null,false)&&
+        return safeGrade(q)&&!blocked(cur,q[0],q[1],o[0],o[1],taken)&&!blocked(cur,q[0]+fx*.55,q[1]+fz*.55,o[0],o[1],null,false)&&
           !blocked(cur,q[0]+fx*1.1,q[1]+fz*1.1,o[0],o[1],null,false);
       };
       // Stay on the current choice while it is free, so dogs do not dither.
       let pick=free(CANDIDATES[0])?CANDIDATES[0]:st.pick&&free(st.pick)?st.pick:null;
       // When nothing was free a moment ago, keep that fallback for 3 frames instead of rescanning every spot.
-      if(!pick&&st.hold>0&&st.pick&&!jump){st.hold--;pick=st.pick;}
+      if(!pick&&st.hold>0&&st.pick&&!jump&&safeGrade(at(...st.pick))){st.hold--;pick=st.pick;}
       if(!pick)for(const c of CANDIDATES)if(free(c)){pick=c;break;}
       if(!pick){
         st.hold=3;
@@ -250,10 +253,12 @@ export function createJourneyAvoid(list,{cell=4}={}){
         let best=-Infinity;
         for(const c of CANDIDATES){
           const q=at(c[0],c[1]);let m=Infinity;
+          if(!safeGrade(q))continue;
           cur.each(q[0],q[1],3,ob=>{m=Math.min(m,Math.hypot(ob.x-q[0],ob.z-q[1])-ob.r);});
           if(m>best){best=m;pick=c;}
         }
       }
+      pick??=CANDIDATES[0];
       st.pick=pick;
       if(jump){st.shift=pick[0];st.scale=pick[1];}
       else{

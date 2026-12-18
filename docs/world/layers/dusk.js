@@ -249,15 +249,18 @@ export function createVehicleLights(T,capacity){
   const api={group,points,pool,
     // x,y,z: car origin; yaw: heading about +Y (local +Z forward); front/back:
     // light distances along the car; half: lateral spacing; reach/wid: beam pool.
-    place(i,{x,y,z,yaw,front,back,half,reach,wid,ly=.7}){
+    place(i,{x,y,z,yaw,front,back,half,reach,wid,ly=.7,pitch=0}){
       const s=Math.sin(yaw),c=Math.cos(yaw);
+      const sp=Math.sin(pitch),cp=Math.cos(pitch);
       for(let k=0;k<4;k++){
         const lx=(k%2?half:-half),lz=k<2?front:-back,j=i*4+k;
-        pos[j*3]=x+lx*c+lz*s;pos[j*3+1]=y+ly;pos[j*3+2]=z-lx*s+lz*c;
+        const along=lz*cp+ly*sp;
+        pos[j*3]=x+lx*c+along*s;pos[j*3+1]=y+ly*cp-lz*sp;pos[j*3+2]=z-lx*s+along*c;
         const rgb=k<2?head:tail;col.set(rgb,j*3);size[j]=k<2?.95:.5;
       }
-      m.position.set(x+s*(front+reach*.5),y+.08,z+c*(front+reach*.5));
-      m.rotation.set(0,yaw,0);m.scale.set(wid,1,reach*.5);m.updateMatrix();pool.setMatrixAt(i,m.matrix);
+      const mid=front+reach*.5;
+      m.position.set(x+s*mid*cp,y+.08-mid*sp,z+c*mid*cp);
+      m.rotation.set(pitch,yaw,0,'YXZ');m.scale.set(wid,1,reach*.5);m.updateMatrix();pool.setMatrixAt(i,m.matrix);
     },
     hide(i){
       for(let k=0;k<4;k++)pos[(i*4+k)*3+1]=-1e4;

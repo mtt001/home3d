@@ -71,7 +71,7 @@ export function landingFootY(x,z,y,reach=60){
 // frame: the aim point is centred on all of them, but never lets the owner's head leave the picture.
 // `party` is [owner, dogA, dogB] in plan cm; returns {camera,target} with the same camera and a target at
 // the owner's distance. Continuous in its inputs (min/max/clamp only), so it never jerks the picture.
-export function frameStairParty(view,party,{fov=68,aspect=1376/1032,share=.8}={}){
+export function frameStairParty(view,party,{fov=68,aspect=1376/1032,share=.8,bottomInset=0}={}){
   if(!party||party.length<2)return view;
   const [owner,...dogs]=party,c=view.camera;
   const half=fov*Math.PI/360,halfW=Math.atan(Math.tan(half)*aspect);
@@ -85,7 +85,8 @@ export function frameStairParty(view,party,{fov=68,aspect=1376/1032,share=.8}={}
   const pitchs=pts.map(p=>p.pitch),yaws=pts.map(p=>rel(p.yaw));
   const mp=half*share,mw=halfW*share;
   const clampAim=(lo,hi,headV,m)=>{const center=(lo+hi)/2;return Math.max(headV-m,Math.min(center,lo+m));};
-  const pitch=clampAim(Math.min(...pitchs),Math.max(...pitchs),head.pitch,mp);
+  // Reserve an angular margin for the outdoor HUD without cropping the head.
+  const pitch=Math.max(head.pitch-mp,clampAim(Math.min(...pitchs),Math.max(...pitchs),head.pitch,mp)-bottomInset);
   // The head stays within mp of the aim on both sides; the dogs may fall off the side only if they cannot fit.
   const yawHead=rel(head.yaw);
   const yawLo=Math.min(...yaws),yawHi=Math.max(...yaws);

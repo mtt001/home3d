@@ -147,7 +147,7 @@ export function roadsLayer(){
       for(const [tri,col] of tile.triangles??[])batch.tri(...tri,col);
       buildRoadGeometry({roads:tile.roads},{streets:batch,paths:batch,surfaces:[],ground,
         beam:(a,b,w,h,c)=>emitBeam(batch,a,b,w,h,c)});
-      const walk=tile.pavement?pavement.build(context,tile.pavement):null;
+      const walk=tile.pavement?pavement.build(context,tile.pavement,positions):null;
       if(!positions.length)return walk;
       const geo=new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
