@@ -2897,7 +2897,7 @@ function loop(now=0, frame=null) {
     }:null);
     runtimeBrain.update(dt);
     camera.getWorldPosition(dogViewTarget);
-    const viewTarget = {x:dogViewTarget.x, z:dogViewTarget.z};
+    const viewTarget = {x:dogViewTarget.x, z:dogViewTarget.z, y:dogViewTarget.y};
     const updateDogPlan = document.getElementById('tplan').classList.contains('on');
     for (const pose of runtimeBrain.poses) {
       const update = dogRigs.get(pose.id), rig = groups.get(pose.id);
