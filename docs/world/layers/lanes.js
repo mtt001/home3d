@@ -517,7 +517,7 @@ export function laneTileContent(net,ground,tile,segs){
   // Keep the west verge open. Small pots rest on the existing raised return,
   // not on the pedestrian strip or in front of the sliding gate.
   if(net.lanes.some(l=>l.id==='road:420466835')){
-    for(const z of [-12.4,-11.9,-6.4,-5.9,4.4,4.93,5.46,7.65,8.18]){
+    for(const z of [-17.4,-16.9,4.4,4.93,5.46,7.65,8.18]){
       const x=z>0?-15.73:-14.98;
       if(tileKey(x,z)!==tile.key)continue;
       const y=ground(x,z)+(z>0?.125:.1);
