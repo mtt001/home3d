@@ -271,7 +271,7 @@ function forestIndex(data){
   const PAD=9;
   for(const [list,r] of [[data.roads??[],o=>o.w/2+1],[data.routes??[],()=>2.6],[data.sidewalks??[],o=>o.w/2+1]])
     for(const line of list)for(let i=1;i<line.p.length;i++){
-      const o={a:line.p[i-1],b:line.p[i],r:r(line)};put(o,box([o.a,o.b],o.r+PAD));
+      const o={a:line.p[i-1],b:line.p[i],r:r(line),curb:(line.w??3)/2+1};put(o,box([o.a,o.b],Math.max(o.r||0,o.curb)+PAD));
     }
   for(const [list,r] of [[data.buildings??[],2.5],[data.water??[],1.5]])
     for(const poly of list){const o={p:poly.p,r};put(o,box(poly.p,r+PAD));}
@@ -310,14 +310,13 @@ export function roadsideTrees(data){
   const xs=footprint.map(p=>p[0]),zs=footprint.map(p=>p[1]);
   const anchor=[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...zs)+Math.max(...zs))/2];
   const existing=streetTreeCandidates(data,anchor,()=>0),out=[];
+  const {cells,size}=forestIndex(data);
   const clear=p=>{
     if(p[0]>=home[0]&&p[0]<=home[2]&&p[1]>=home[1]&&p[1]<=home[3])return false;
-    if([...data.buildings,...data.water].some(b=>inPolygon(p,b.p)||polygonDistance(p,b.p)<3))return false;
+    const local=cells.get(Math.floor(p[0]/size)+','+Math.floor(p[1]/size))??[];
+    if(local.some(o=>o.a ? segmentDistance(p,o.a,o.b)<o.curb :
+       inPolygon(p,o.p)||polygonDistance(p,o.p)<3))return false;
     if([...existing,...out].some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<8))return false;
-    for(const r of [...data.roads,...data.routes,...data.sidewalks]){
-      const radius=(r.w??3)/2+1;
-      for(let i=1;i<r.p.length;i++)if(segmentDistance(p,r.p[i-1],r.p[i])<radius)return false;
-    }
     return true;
   };
   for(const road of data.roads){
