@@ -198,10 +198,7 @@ export function facadeLayout(model) {
   for(let h=1855;h<1950;h+=10)box('frame',1669,1761,h,h+4,936,941);
   box('band',1400,1510,1788,1820,980,1200);
   box('band',1560,1670,1788,1820,980,1200);
-  // Main entrance canopy faces the courtyard, above the 1F door.
-  box('stone',1010,1190,-766,-754,-450,-338);
-  box('band',1006,1194,-754,-750,-454,-336);
-  for(const x of [1020,1175])box('rail',x,x+5,-800,-766,-425,-340);
+  // North canopy is part of the 1F lobby.
   return {boxes,windows};
 }
 

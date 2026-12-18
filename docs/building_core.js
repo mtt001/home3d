@@ -121,6 +121,36 @@ export function flightTreadTop(a,s){
 export const flightPoint=(a,s,c,y)=>a.axis==='z'?[c,y,s]:[s,y,c];
 
 // Each component owns its geometry and can be replaced independently.
+// 1F entry leaf. Estimated brushed bronze frame and opal panels (推估).
+// Draw directly on the original leaf so both faces follow its hinge and camera fade.
+function entranceFinish(T,base){
+  if(typeof document==='undefined'||!T.CanvasTexture)return base;
+  const canvas=document.createElement('canvas');
+  canvas.width=420;canvas.height=690;
+  const ctx=canvas.getContext?.('2d');
+  if(!ctx)return base;
+  const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+  const sheen=ctx.createLinearGradient?.(0,0,420,100);
+  if(!sheen?.addColorStop)return base;
+  for(const [offset,color] of [[0,'#413632'],[.32,'#978776'],[.7,'#584941'],[1,'#352c28']])
+    sheen.addColorStop(offset,color);
+  rect(0,0,420,690,sheen);
+  const glass=ctx.createLinearGradient(0,0,200,650);
+  glass.addColorStop(0,'#b3c8c6');glass.addColorStop(.55,'#869c9c');glass.addColorStop(1,'#536461');
+  for(const x of [25,218])for(const [y,h] of [[26,324],[390,236]]){
+    rect(x-4,y-4,185,h+8,'#302d2b');rect(x,y,177,h,glass);
+    rect(x+2,y+2,3,h-4,'#dee5dd');
+  }
+  rect(0,636,420,3,'#c6b59b');
+  for(const y of [272,416])rect(378,y,29,18,'#2d2622');
+  rect(387,262,13,183,'#c1a274');rect(387,262,4,183,'#fff1c8');
+  const material=base.clone();
+  material.color.set(0xffffff);
+  material.map=new T.CanvasTexture(canvas);
+  material.map.colorSpace=T.SRGBColorSpace;
+  return material;
+}
+
 export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=true,entrance=true,transparentShaft=true,detail=true,stairwell=transparentShaft}={}){
   const root=new T.Group();root.name='Building core';parent.add(root);
   const colors={tread:0xd3d1cb,nosing:0xa8a39a,slab:0xc9c8c3,rail:0x52656b,door:0x88999d,car:0xd9c4b2,wall:0xa6b8bd,room:0xcfc3ae};
@@ -311,7 +341,10 @@ export function buildBuildingCore(T,parent,cx=0,cz=0,{shaft=true,doors=true,car=
     box('slab',235,450,-1080,-1065,-950,-760);
   });
   const lobbyPivot=new T.Group();lobbyPivot.position.set(1030-cx,-1020,-340-cz);root.add(lobbyPivot);
-  const lobbyLeaf=new T.Mesh(new T.BoxGeometry(140,230,4),materials.lobbyDoor||materials.door);
+  const lobbyLeaf=new T.Mesh(new T.BoxGeometry(140,230,4),entranceFinish(T,materials.lobbyDoor||materials.door));
+  // Mirror the back UV so the pull remains on the latch side.
+  const uv=lobbyLeaf.geometry.attributes.uv;
+  for(let i=20;i<24;i++)uv.setX(i,1-uv.getX(i));
   lobbyLeaf.position.set(70,115,0);lobbyPivot.add(lobbyLeaf);
   root.userData.setLobbyOpen=amount=>{lobbyPivot.rotation.y=Math.PI/2*amount;};
   root.userData.setLobbyOpen(1);

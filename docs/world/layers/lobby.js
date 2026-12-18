@@ -42,11 +42,6 @@ export function lobbyLayout(){
   plant(970,floor+1,405);
   // Wall-mounted mailbox bank above the planter line.
   // (west wall of the 梯廳, south of the 管理室 counter window; mirrored about the lobby centre, x'=2097-x)
-  box('metal',948,959,floor+107,floor+200,395,482);
-  for(let z=398;z<479;z+=20)for(let h=110;h<196;h+=21){
-    box('mail',959,962,floor+h,floor+h+19,z,z+18);
-    box('metal',962,963,floor+h+13,floor+h+14,z+3,z+14);
-  }
   for(let z=392;z<ZEND-8;z+=78){
     box('metal',1120,1146,floor+251,floor+255,z,z+28);
     box('lamp',1122,1144,floor+249,floor+251,z+2,z+26);
@@ -76,13 +71,75 @@ export function lobbyLayout(){
     box('metal',x,x+c.size[0],ceil-c.thick,ceil,z,z+c.size[1]);
     box('lamp',x+3,x+c.size[0]-3,ceil-c.thick-.6,ceil-c.thick,z+3,z+c.size[1]-3);
   }
-  // Mailbox bank: alternating door colours, slots, and a top canopy.
-  const m=L.mailbox.canopy;box('metal',m[0],m[1],floor+m[2],floor+m[3],m[4],m[5]);
-  for(let z=398,i=0;z<479;z+=20,i++)for(let h=110,j=0;h<196;h+=21,j++){
-    if((i+j)%2)box('mail2',962,962.2,floor+h+1,floor+h+18,z+1,z+17);
-    box('screen',961.9,962.5,floor+h+14,floor+h+16,z+3,z+15);
+  // P1-30 p.7. Keep the original door opening and stair axis. Trim sizes 推估.
+  // The canopy must remain visible when the exterior shell is culled.
+  const {doorX0:left,doorX1:right,north}=CORE.entrance;
+  const trim=(key,x0,x1,h0,h1,z0,z1)=>box(key,x0,x1,floor+h0,floor+h1,z0,z1);
+  // Close the exposed gap above and beside the leaf. Nothing crosses the swing.
+  const west=CORE.west, ceiling=CORE.plan1F.ceilingH;
+  trim('stone',west,left-13,0,254,north,north+8);
+  trim('stone',west,right,270,ceiling,north,north+8);
+  trim('stone',west,left-20,254,270,north,north+8);
+  for(const h of [9,96])trim('metal',west,left-13,h,h+6,north+8,north+9);
+  for(let h=270;h<ceiling;h+=46)
+    trim('border',west,right,h,h+.65,north+8,north+8.4);
+  for(const x of [west+56,left,right-44])
+    trim('border',x,x+.6,270,ceiling,north+8,north+8.3);
+  trim('stone',left-20,right+20,254,266,north-110,north+8);
+  trim('metal',left-24,right+24,266,270,north-114,north+8);
+  trim('slat',left-21,right+21,257,260,north-111,north-110);
+  trim('metal',left-20,right+20,250,254,north-110,north-105);
+  for(const x of [left+24,right-24]){
+    trim('metal',x-9,x+9,252,254,north-72,north-54);
+    trim('lamp',x-7,x+7,251,252,north-70,north-56);
   }
-  // Notice board with cork, pinned sheets and a name plate.
+  for(const x of [left-13,right]){
+    trim('stone',x,x+13,0,254,north-5,north+8);
+    trim('metal',x,x+13,0,14,north-6,north+9);
+    trim('metal',x+3,x+10,230,254,north-95,north-5);
+    for(const h of [65,130,195])trim('border',x,x+13,h,h+.8,north-5.5,north-5);
+  }
+  trim('metal',left,right,230.1,254,north-4,north+6);
+  for(const h of [64,129,194])trim('border',west,left-13,h,h+.6,north-.4,north);
+  for(let h=270;h<ceiling;h+=46)trim('border',west,right,h,h+.6,north-.4,north);
+  trim('slat',left,right,235,237,north-5,north-4);
+  // Continue the dark terrazzo inlay along the entrance hall.
+  trim('metal',951,956,.65,.85,north+1,211);
+  trim('metal',959,960,.65,.85,north+1,211);
+  // Stone return under the first flight.
+  const stair=CORE.stair1F;
+  for(let i=0;i<9;i++){
+    const z=north+i*48;
+    for(let x=stair.x0;x<stair.x1;x+=46)
+      trim((i+x)%3?'tileLight':'stone',x+.3,Math.min(x+45.7,stair.x1),0,.6,z+.3,Math.min(z+47.7,stair.landingZ1));
+  }
+  trim('metal',stair.x0-3,stair.x0,0,.75,north+1,stair.landingZ1);
+  const face=ZEND-CORE.plan1F.wall;
+  // Warm stone courses and recessed panel trim at the far end of the hall.
+  for(let k=0;k<4;k++){
+    const a=945+k*52;
+    trim('stone',a,a+51.5,215,ceiling,face-.8,face);
+  }
+  for(let h=245;h<ceiling;h+=48)trim('border',945,1152,h,h+.6,face-1,face-.8);
+  const [p0,p1]=CORE.plan1F.pantry.door;
+  for(const [a,b] of [[945,p0],[p1,1152]]){
+    for(const [h,k] of [[0,10],[95,100]])trim('metal',a,b,h,k,face-1,face);
+  }
+  for(const x of [p0-5,p1])trim('metal',x,x+5,0,214,face-3,face);
+  trim('metal',p0,p1,210,214,face-3,face);
+  // Five columns and five rows inset within the original 87 x 93 cm case.
+  const m=LOBBY.mailbox.canopy;
+  box('metal',m[0],m[1],floor+m[2],floor+m[3],m[4],m[5]);
+  trim('metal',945,959,107,200,395,482);
+  trim('lamp',962,965,199,200,398,479);
+  for(let i=0;i<5;i++)for(let j=0;j<5;j++){
+    const z=396.5+i*17,h=108.5+j*18;
+    trim((i+j)%2?'mail2':'mail',959,962,h,h+17,z,z+16);
+    trim('screen',962,962.4,h+12,h+13.5,z+2,z+14);
+    trim('metal',962,963,h+13.5,h+14,z+1.6,z+14.4);
+    trim('paper',962,962.3,h+5,h+8,z+2,z+9);
+    trim('metal',962,962.7,h+5,h+7,z+12,z+14);
+  }
   const n=L.notice,nz=(n.z0+n.z1)/2,nk=(n.z1-n.z0)/108;
   box('wood',n.x,n.x+n.frame,floor+n.y0,floor+n.y1,n.z0,n.z1);
   box('cork',n.x-1.5,n.x,floor+n.cork[0],floor+n.cork[1],n.z0+5,n.z1-5);

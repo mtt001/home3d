@@ -158,3 +158,34 @@ t3('1F detail adds fewer than 40 draw calls and disposes cleanly',()=>{
   assert.ok(!lg.children.some(o=>o.name==='lobby glass'));
   lobby.dispose(lg);
 });
+
+test('1F mail doors fit inside the case, below the shelf, with clearance between rows',()=>{
+  const doors=lobbyLayout().boxes.filter(b=>['mail','mail2'].includes(b.finish));
+  assert.equal(doors.length,25);
+  for(const {lo,hi} of doors){
+    assert.ok(lo[1]>floor+107&&hi[1]<floor+200&&lo[2]>395&&hi[2]<482);
+    assert.equal(lo[0],959);
+    assert.equal(hi[0],962);
+  }
+  for(const [i,a] of doors.entries())for(const b of doors.slice(i+1))
+    assert.ok([1,2].some(k=>a.hi[k]<b.lo[k]||b.hi[k]<a.lo[k]));
+});
+
+test('1F north portal has a lit canopy and a clear 140 × 230 opening',()=>{
+  const {doorX0,doorX1,north}=CORE.entrance;
+  const {boxes}=lobbyLayout();
+  assert.equal(doorX1-doorX0,140);
+  assert.equal(boxes.filter(b=>b.finish==='lamp'&&b.hi[2]<north&&b.lo[0]>doorX0).length,2);
+  assert.ok(boxes.some(b=>b.lo[2]<=north-110&&b.hi[2]>=north&&b.lo[0]<doorX0&&b.hi[0]>doorX1));
+  assert.ok(!boxes.some(b=>b.lo[2]<north+2&&b.hi[2]>north-2&&b.lo[0]<doorX1&&b.hi[0]>doorX0&&b.lo[1]<floor+230&&b.hi[1]>floor+1));
+});
+
+test('curved garden stones keep the same pitch across the bends',()=>{
+  const {pitch,wid,len}=COURT.pathStone;
+  const stones=courtyardLayout().items.filter(i=>i.finish==='stone'&&i.s[0]===wid&&i.s[2]===len);
+  assert.ok(stones.length>15);
+  for(let i=1;i<stones.length;i++){
+    const a=stones[i-1].c,b=stones[i].c;
+    assert.ok(Math.abs(Math.hypot(a[0]-b[0],a[2]-b[2])-pitch)<3);
+  }
+});

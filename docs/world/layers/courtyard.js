@@ -114,11 +114,19 @@ export function courtyardLayout() {
   for (const run of [south, pl.slice(10, 14), north]) for (let i = 1; i < run.length; i++) edgeStrip(kit, run[i - 1], run[i], y);
   // Stepping stones: rectangles across the curving path, squares in the lawn.
   const S = C.pathStone;
-  for (let i = 1; i < C.path.length; i++) {
-    const a = C.path[i - 1], b = C.path[i], d = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(...d), u = [d[0] / L, d[1] / L];
-    for (let t = i === 1 ? S.pitch / 2 : 0; t < L; t += S.pitch)
-      kit.rbox('stone', a[0] + u[0] * t, a[1] + u[1] * t, y + 1, y + C.floorTop + S.high, S.wid, S.len, headingYaw(...u),
-        0xb9b3a6 - ((i * 7 + Math.round(t)) % 3) * 0x050505);
+  const path = C.path, lengths = [], total = path.slice(1).reduce((sum, b, i) => {
+    const a = path[i], length = Math.hypot(b[0] - a[0], b[1] - a[1]); lengths.push(length); return sum + length;
+  }, 0);
+  for (let distance = S.pitch / 2, index = 0; distance < total; distance += S.pitch, index++) {
+    let segment = 0, along = distance;
+    while (segment < lengths.length - 1 && along > lengths[segment]) along -= lengths[segment++];
+    const a = path[segment], b = path[segment + 1], t = along / lengths[segment];
+    const prev = path[Math.max(0, segment - 1)], next = path[Math.min(path.length - 1, segment + 2)];
+    const before = [b[0] - prev[0], b[1] - prev[1]], after = [next[0] - a[0], next[1] - a[1]];
+    const dx = before[0] * (1 - t) + after[0] * t, dz = before[1] * (1 - t) + after[1] * t;
+    const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+    const tone = [0xbab3a4, 0xc0b8a8, 0xb5ad9e, 0xc3bbab][index % 4];
+    kit.rbox('stone', x, z, y + 1, y + C.floorTop + S.high, S.wid, S.len, headingYaw(dx, dz), tone);
   }
   const W = C.lawnStones;
   for (const x of W.x) for (let z = W.z0; z >= W.z1; z -= W.pitch)
