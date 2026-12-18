@@ -59,8 +59,10 @@ export function treePlacement(data,point){
   if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isInteger(type)||
     type<0||type>5||!Number.isFinite(s)||s<=0)return null;
   const form=treeForm(data,x,z,type),dim=treeDimensions[form];
-  const scaleXZ=Math.min(1.35,Math.max(.8,s));
-  const scaleY=Math.min(12/dim.height,Math.max(6/dim.height,
+  // Slimmer upright roadside trees in the narrow uphill corridor.
+  const uphill=x< -13&&x> -165&&z> -39&&z< -10;
+  const scaleXZ=uphill?Math.min(1,Math.max(.8,s*.83)):Math.min(1.35,Math.max(.8,s));
+  const scaleY=Math.min(12/dim.height,Math.max((uphill?7.2:6)/dim.height,
     scaleXZ*(.9+randomAt(x,z,7)*.2)));
   const radius=Math.max(dim.radius,3)*scaleXZ;
   const site=protectedSiteBounds(data),clearance=radius+3;

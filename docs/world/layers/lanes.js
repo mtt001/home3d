@@ -253,7 +253,7 @@ function computeLaneScooters(net,lane,segs){
   // Perpendicular bays at the bend, shared by rendering and collision.
   const bays=lane.id==='road:420466834';
   if(bays)for(let j=0;j<12;j++){
-    const x=-29.53+j*.94,z=-25+.0146*(x+10.5);
+    const x=-29.53+j*.94,z=-25.05+(.4/27.9)*(x+10.5);
     if(footprintClear(x,z,0,1,.9,.3,segs))
       out.push({x,z,tx:0,tz:1,color:SCOOTER_COLORS[(j*5+2)%SCOOTER_COLORS.length]});
   }
@@ -261,15 +261,19 @@ function computeLaneScooters(net,lane,segs){
     if(rnd(lane.h,b,side,7)>.55)continue;
     const s0=b*16+1.5+rnd(lane.h,b,side,8)*5,n=2+Math.floor(rnd(lane.h,b,side,9)*3);
     for(let j=0;j<n;j++){
-      const s=s0+j*1.95;
+      const uphill=lane.id==='road:439390361'&&side===-1&&s0<123;
+      const s=s0+j*(uphill ? .98 : 1.95);
       if(s<2.5||s>lane.total-2.5)continue;
       const q=sampleAt(lane,s),info=types[side][q.i];
       if(info.type==='none'||info.gap<3.2)continue;
-      const o=side*(lane.w/2-.5),x=q.x+q.nx*o,z=q.z+q.nz*o;
+      // Retain the cluster start along the kerb. Perpendicular bays
+      // are 94 x 190 cm, front wheel towards the south kerb.
+      const marked=uphill||(bays&&side===1&&q.x<-31);
+      const o=side*(lane.w/2-(marked?1:.5)),x=q.x+q.nx*o,z=q.z+q.nz*o;
       if(bays&&x>-31&&x<-17.6&&z>-27)continue;
-      if(!footprintClear(x,z,q.tx,q.tz,.9,.3,segs))continue;
-      const flip=side>0?1:-1;
-      out.push({x,z,tx:q.tx*flip,tz:q.tz*flip,color:SCOOTER_COLORS[Math.floor(rnd(lane.h,b,j,side)*SCOOTER_COLORS.length)]});
+      const tx=marked?q.nx*side:q.tx*side,tz=marked?q.nz*side:q.tz*side;
+      if(!footprintClear(x,z,tx,tz,.9,marked ? .36 : .3,segs))continue;
+      out.push({x,z,tx,tz,...(marked?{marked:true}:{}),color:SCOOTER_COLORS[Math.floor(rnd(lane.h,b,j,side)*SCOOTER_COLORS.length)]});
     }
   }
   return out;
@@ -418,10 +422,45 @@ function bipyramid(E,x,y,z,r,h,col,n=6){
   }
 }
 
+// Foliage stays in the existing opaque lane batch. Each clump uses a
+// low faceted skirt and a smaller sunlit crown, sampled at its own grade.
+function slopePlants(E,A,B,i,ground){
+  const x=(A.x+B.x)/2,z=(A.z+B.z)/2;
+  const seed=j=>rnd(i,326,j);
+  for(let k=0;k<5;k++){
+    const d=k<3?5.1+seed(k)*2.5:8.6+seed(k+20)*3.4;
+    const cx=x+A.nx*d+(k%3-1)*.6,cz=z+A.nz*d,y=ground(cx,cz);
+    const h=.62+.93*seed(k+4),r=.65+seed(k+9)*.62;
+    const leaf=COL.leaf[(i+k)%3],ring=(j,f,dy)=>{
+      const a=j*Math.PI/3+i;
+      return [cx+r*f*Math.cos(a),y+dy,cz+r*f*.79*Math.sin(a)];
+    };
+    for(let j=0;j<6;j++){
+      const a=ring(j,1,h*.43),b=ring(j+1,1,h*.43);
+      E.quad(ring(j,.82,-.2),a,b,ring(j+1,.82,-.2),shade(leaf,.62));
+      const top=n=>ring(n,.66,h*(.78+.16*seed(k*6+n%6+10)));
+      E.quad(a,b,top(j+1),top(j),shade(leaf,.68+.24*seed(k*6+j+10)));
+      E.tri(top(j),top(j+1),[cx+.13,y+h,cz],shade(leaf,.92));
+    }
+  }
+  for(let j=0;j<14;j++){
+    const d=3.24+.34*seed(40+j),t=seed(60+j);
+    const a=A.x+(B.x-A.x)*t+A.nx*d,b=A.z+(B.z-A.z)*t+A.nz*d;
+    const h=ground(a,b)+.022,angle=seed(80+j)*Math.PI;
+    const point=(u,v)=>[a+u*Math.cos(angle)-v*Math.sin(angle),h+v*.18,b+v*Math.cos(angle)+u*Math.sin(angle)];
+    E.quad(point(-.068,0),point(0,.031),point(.055,0),point(.01,-.032),
+      lin([0x86683e,0xa88d49,0x715331,0x9a793c][j%4]));
+  }
+}
+
 // Pure content builder: arrays for the static mesh plus scooter placements.
 export function laneTileContent(net,ground,tile,segs){
   const E=new Emit(),lanes=new Set(tile.items.map(it=>it.lane));
   const lift=LANE.roadLift;
+  const markedXs=[];
+  for(const l of lanes)if(l.id==='road:439390361')
+    for(const sc of laneScooters(net,l,segs))if(sc.marked)markedXs.push(sc.x);
+  const scooterBayAt=x=>markedXs.some(a=>Math.abs(x-a)<1.45);
   for(const {lane,i} of tile.items){
     const A=lane.pts[i],B=lane.pts[i+1],types=sideTypes(net,lane);
     const P=(S,o,dy)=>{const x=S.x+S.nx*o*S.m,z=S.z+S.nz*o*S.m;return [x,ground(x,z)+lift+dy,z];};
@@ -440,12 +479,26 @@ export function laneTileContent(net,ground,tile,segs){
     }
     const bend=lane.id==='road:420466834' && mx<-14;
     const uphill=lane.id==='road:439390361' && mx>-160;
+    if(uphill&&mx<-42&&mx>-87 && (mx>-59||mx<-65))
+      slopePlants(E,A,B,i,ground);
     // At crossings the zebra surface owns the full width of the lane.
     // Keep the paint and gutter out even when only the end of a strip overlaps.
     const trim=net.edgeGap(mx,mz,lane.id,A.tx,A.tz).gap<.3 ||
       net.crosswalks?.some(({p,w})=>segDist(mx,mz,p[0],p[1])<=w/2+(B.s-A.s)/2);
     const jitter=.96+rnd(lane.h,i,1)*.08;
     if(!trim){
+      if((bend||uphill)&&rnd(lane.h,i,53)<.34){
+        // Resurfacing along the wheel track, irregular shoulders and
+        // narrow darker tar seam. Reuse the road strip vertex batch.
+        const seed=rnd(lane.h,i,54),o=.08+seed*.55;
+        const pt=(t,v)=>{
+          const a=P(A,v,.029),b=P(B,v,.029);
+          return a.map((n,j)=>n+(b[j]-n)*t);
+        };
+        const a=pt(.09,o-.54),b=pt(.04,o+.28+seed*.19),c=pt(.91,o+.24+seed*.22),d=pt(.83,o-.44);
+        E.quad(a,b,c,d,shade(COL.track,.73+.17*seed));
+        E.quad(a,d,pt(.82,o-.48),pt(.09,o-.58),COL.patchDark);
+      }
       for(const side of [-1,1])strip(side*.85-.3,side*.85+.3,.02,shade(COL.track,jitter));
       if(rnd(lane.h,i,2)<.09){
         const o=(rnd(lane.h,i,3)-.5)*2.2,wd=.8+rnd(lane.h,i,4)*1.2;
@@ -476,6 +529,7 @@ export function laneTileContent(net,ground,tile,segs){
           for(let j=0;j<7;j++)grate(.335+j*.05,.355+j*.05,.009,COL.pole);
         }
         if(bend && side*A.nz>0 && mx>-31 && mx<-18)continue;
+        if(uphill&&side*A.nz>0&&scooterBayAt(mx))continue;
         const line=red?COL.red:yellow?COL.yellow:COL.white,o=side*(w/2-.46);
         strip(o-(red?.09:.06),o+(red?.09:.06),.04,line);
       }
@@ -527,6 +581,16 @@ export function laneTileContent(net,ground,tile,segs){
   // Unpainted details use the static colour batch, not the paint-tinted
   // instance. Local +X is the front wheel, matching the instance matrix.
   for(const sc of scooters){
+    if(sc.marked){
+      const corner=(u,v)=>{
+        const x=sc.x+u*sc.tx-v*sc.tz,z=sc.z+u*sc.tz+v*sc.tx;
+        return [x,ground(x,z)+lift+.056,z];
+      };
+      const line=(u,v,a,b)=>E.quad(corner(u,v),corner(a,v),corner(a,b),corner(u,b),COL.white);
+      for(const v of [-.47,.42])line(-.95,v,.95,v+.05);
+      line(-.95,-.42,-.9,.42);
+      line(.9,-.42,.95,.42);
+    }
     if(sc.x < -165 || sc.x > -13 || sc.z < -32 || sc.z > -15)continue;
     const at=(u,h,v)=>[sc.x+u*sc.tx-v*sc.tz,sc.y+h,sc.z+u*sc.tz+v*sc.tx];
     const face=(x,y,z,w,h,color)=>E.quad(at(x,y,z-w),at(x,y+h,z-w),at(x,y+h,z+w),at(x,y,z+w),color);

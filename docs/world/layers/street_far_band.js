@@ -89,7 +89,7 @@ export function planFarBand({data,segs=[],home=[0,0]}={}){
     let s=s0+2,i=0;
     while(s<s1-2){
       const q=at(L,s),r=BAND.treeOffset+(rnd(i,1)-.5)*1.4,[x,z]=off(q,0,r);
-      if(ok(x,z)&&bld(x,z).d>=3.2&&!bld(x,z).inside&&clear(x,z,q.tx,q.tz,.6,.6,2.2))plan.trees.push({x,z,seed:i,h:3+rnd(i,2)*.8});
+      if(ok(x,z)&&bld(x,z).d>=3.2&&!bld(x,z).inside&&clear(x,z,q.tx,q.tz,.6,.6,2.2))plan.trees.push({x,z,seed:i,h:3.65+rnd(i,2)*.95});
       s+=BAND.treeStep+(rnd(i,3)-.5)*2.4;i++;
     }
     // 2. Red-brick hut with a red-tile roof and a dark grey vertical-slat fence, opposite the wall side.
@@ -179,7 +179,7 @@ export function streetFarBand(context){
   }
   // White-flowering trees: slim trunk, green crown, scattered white blossom clusters.
   const tree=(o,h,trunk,crown,crown2,white)=>{
-    box({x:o.x,z:o.z,tx:1,tz:0},0,0,-15,h*100,.26,.26,trunk);
+    box({x:o.x,z:o.z,tx:1,tz:0},0,0,-15,h*100,.29,.29,trunk);
     ball(o,0,0,h*100+90,2.2,1.5,2.0,crown);ball(o,.5,.3,h*100+190,1.5,1.05,1.4,crown2);
     return white;
   };

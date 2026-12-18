@@ -32,6 +32,42 @@ export function streetHill(context){
   function row(x,len,d,w,y,h,c){
     strip(x,edge(x)+d,x+len,edge(x+len)+d,w,y,h,c);
   }
+  // Low uphill retaining panels, dimensions estimated. Each panel uses
+  // a single tangent frame: streaks, drain mouths and braces stay together.
+  function plantedBay(x,i){
+    const [u,v,y]=point(x+.755,edge(x+.755)-3.84);
+    const yaw=headingYaw(1,edge(x+1)-edge(x)),c=Math.cos(yaw),s=Math.sin(yaw);
+    const piece=(a,h,d,len,high,depth,tint,tilt=0)=>{
+      kit.rbox('front',u+c*a+s*d,v-s*a+c*d,y+h-high/2,y+h+high/2,len,depth,yaw,tint);
+      if(tilt)kit.items.at(-1).slope=tilt;
+    };
+    const moss=[0x667052,0x73805c,0x667458,0x818466];
+    piece(0,61,17,150,121,1.5,moss[i%4]);
+    // Four sloping sides, joined into a diamond rather than a square cross.
+    for(const side of [-1,1])for(const top of [-1,1])
+      piece(37*side,62+top*29,20,97,7,6,0xaca999,-side*top*.665);
+    piece(-74,62,20,7,124,7,0x949481);
+    if(i%2===0){
+      const a=i%4===0?-8:12;
+      for(let j=0;j<4;j++){
+        const h=22+(i*13+j*7)%21;
+        piece(a+j*4-6,48-h/2,18.6,4,h,.9,j%2?0x343f2d:0x445135);
+      }
+      for(const [d,r,color] of [[19,8,0x998e79],[21,5.6,0x32372e]])
+        kit.blob('front',u+c*a+s*d,y+48,v-s*a+c*d,r,r,2.3,color);
+    }
+    // Dark runoff from the cap at selected joints.
+    if(i%3!==1)for(let j=0;j<4;j++){
+      const h=15+((i*5+j*11)%31);
+      piece(19+j*4,123-h/2,18.1,4,h,.6,j%2?0x4a553b:0x545d42);
+    }
+    // Small sprays of fern blades at damp joints, within the front batch.
+    for(const [a,h] of [[-54,98],[52,25]].slice(0,1+i%2)){
+      for(let j=-2;j<=2;j++)
+        piece(a+j*6,h+8-Math.abs(j)*3,24+Math.abs(j),23+i%6,3,5,
+          [0x638446,0x77994d,0x446334,0x59783b,0x789646][j+2],1.57-j*.63);
+    }
+  }
   // Drain covers are part of the road mesh in lanes.js.
   for(let i=0;i<48;i++){
     const x=-16-i*1.5;
@@ -44,6 +80,7 @@ export function streetHill(context){
         const h=x>=-59.5&&x<-53.5?24:124;
         row(x,1.51,-3.84,.34,-8,h+8,wall);
         row(x,1.51,-3.84,.39,h,6,0xbfb5a3);
+        if(h===124)plantedBay(x,i);
       }
       if(x<=-60)row(x,1.5,3.93,.32,-4,64,0xc5bba6);
       // Leave the stone arcade entrances open to the pavement.
@@ -84,9 +121,9 @@ export function streetHill(context){
     }
   }
   for(const x of [-28,-24,-20,6,11]){
-    const z=edge(x)+4.75;strip(x,z,x+.19,z,.2,0,352,0x655039);
+    const z=edge(x)+4.75;strip(x,z,x+.24,z,.24,-8,389,0x655039);
     shrub(x,z,1.12,1.25,0x456439);shrub(x+.5,z,.85,.97,0x6c873e);
-    const [u,v,y]=point(x,z);kit.blob('front',u,y+375,v,170,133,148,0x456533);
+    const [u,v,y]=point(x,z);kit.blob('front',u,y+419,v,193,155,177,0x456533);
   }
   // Dense hedge and forked frangipani crowns, kept behind the twelve bays.
   for(let i=0;i<22;i++){
@@ -97,10 +134,10 @@ export function streetHill(context){
     const z=edge(x)+4.75;
     for(const side of [-1,1]){
       const [u,v,y]=point(x,z);
-      kit.rbox('front',u+side*43,v,y+238,y+251,140,12,0,0x705641);
+      kit.rbox('front',u+side*43,v,y+263,y+277,140,12,0,0x705641);
       kit.items.at(-1).slope=side*.86;
-      kit.blob('front',u+side*109,y+346,v-54,104,87,112,side>0?0x638044:0x577538);
-      kit.blob('front',u+side*121,y+384,v-121,23,13,22,0xfff0c3);
+      kit.blob('front',u+side*109,y+380,v-54,115,104,124,side>0?0x638044:0x577538);
+      kit.blob('front',u+side*121,y+425,v-136,23,13,22,0xfff0c3);
     }
   }
   // Lower wall, broken by the projecting crowns and hedge.
@@ -138,10 +175,10 @@ export function streetHill(context){
     const [u,v,y]=point(x,edge(x)+4.6);kit.blob('front',u,y+259,v,19,24,19,0xf7eac8);
   }
   for(const x of [-81,-73,-65]){
-    row(x,.21,5.8,.21,0,365,0x715544);
+    row(x,.28,5.8,.28,-8,448,0x715544);
     const [u,v,y]=point(x,edge(x)+5.8);
-    kit.blob('front',u,y+365,v,192,155,176,0x698244);
-    kit.blob('front',u,y+454,v,152,80,144,0xdedfc4);
+    kit.blob('front',u,y+469,v,208,179,193,0x698244);
+    kit.blob('front',u,y+577,v,164,103,150,0xdedfc4);
   }
   // Gabled red portal and pennants. No lettering.
   for(const x of [-91,-88]){
