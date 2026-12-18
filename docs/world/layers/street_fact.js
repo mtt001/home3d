@@ -8,7 +8,7 @@ import {makeKit,headingYaw} from './detail_kit.js';
 // street at z ~ -24.1. The corner kerb rounds with radius 3 around CORNER (see front_bend.js).
 export const FACT={
   laneX:-10.55,
-  corner:{cx:-16.55,cz:-21.1,kerbR:3,wallR:2.55,wallW:.5,wallH:.5,panels:7},
+  corner:{cx:-16.55,cz:-21.1,kerbR:3,wallR:2.55,wallW:.5,wallH:.84,panels:7},
   speed:{x:-10.55,z:-15.5,h:1.6,w:.62,gap:.34,stroke:.13,y:.172},
   rock:{x:-15.45,z:-22.35},
   trees:[[-15.75,-22.0],[-14.55,-23.05]],
@@ -17,7 +17,7 @@ export const FACT={
 };
 // Shared with the courtyard boundary (gate_fence.js) so the planter wall, railing and ferns read as one family.
 export const PLANTER_PALETTE=Object.freeze({
-  foot:0x8d8678,tones:Object.freeze([0xa7a091,0xb3ad9f]),cap:0xc3bdb0,speck:Object.freeze([0x6f6a60,0xd0cabd,0x857e72]),
+  foot:0x84827c,tones:Object.freeze([0x9b9a95,0xa8a7a1]),cap:0xb6b4ad,speck:Object.freeze([0x5f5e5a,0xcfcdc6,0x7a7873]),
   white:0xf2efe2,ferns:Object.freeze([0x3f7d3b,0x56923f,0x6aa24a])
 });
 // One railing bay's half circle as straight pieces: [s0,y0,s1,y1] along the bay (s) and up (y), n pieces.
@@ -94,21 +94,21 @@ export function streetFact({ground,transform:t}={}){
 
   // 2. Planter wall: exposed aggregate in two speckled tones over a darker foot, pebble speckles on the top edge.
   for(const w of plan.wall){
-    rail(w.a,w.b,0,.07,C.wallW+.04,0x8d8678);
-    rail(w.a,w.b,.07,C.wallH-.07,C.wallW,w.i%2?0xb3ad9f:0xa7a091);
-    rail(w.a,w.b,C.wallH,.03,C.wallW+.06,0xc3bdb0);
+    rail(w.a,w.b,0,.07,C.wallW+.04,PLANTER_PALETTE.foot);
+    rail(w.a,w.b,.07,C.wallH-.07,C.wallW,PLANTER_PALETTE.tones[w.i%2]);
+    rail(w.a,w.b,C.wallH,.03,C.wallW+.06,PLANTER_PALETTE.cap);
     const mx=(w.a[0]+w.b[0])/2,mz=(w.a[1]+w.b[1])/2;
-    for(let k=0;k<3;k++)blob(mx+(rnd(w.i,k)-.5)*.3,mz+(rnd(w.i,k+3)-.5)*.3,C.wallH*.55+k*.07,.045,.03,.04,[0x6f6a60,0xd0cabd,0x857e72][k]);
+    for(let k=0;k<3;k++)blob(mx+(rnd(w.i,k)-.5)*.3,mz+(rnd(w.i,k+3)-.5)*.3,C.wallH*.55+k*.07,.045,.03,.04,PLANTER_PALETTE.speck[k]);
   }
   // White cast-iron railing with an arch in every panel (posts, two rails, stiles and a five-piece half circle).
-  const white=0xf2efe2,y0=C.wallH+.03,top=1.28;
+  const white=0xf2efe2,y0=C.wallH+.03,top=1.46;
   for(const p of plan.posts)box(p[0],p[1],y0,.06,.06,top-y0,white);
   for(const s of plan.arches){
     rail(s.a,s.b,top-.04,.04,.04,white);
     rail(s.a,s.b,y0,.04,.04,white);
     const L=Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1]),dx=(s.b[0]-s.a[0])/L,dz=(s.b[1]-s.a[1])/L;
     const at=(sp,y)=>[s.a[0]+dx*sp,s.a[1]+dz*sp,y];
-    const r=(L-.1)/2,spring=y0+.38;
+    const r=(L-.1)/2,spring=y0+.3;
     for(const sp of [.05,L-.05])box(s.a[0]+dx*sp,s.a[1]+dz*sp,y0,.025,.025,spring-y0,white);
     for(const [s0,h0,s1,h1] of archSegments(L/2,spring,r,5)){
       const p0=at(s0,h0),p1=at(s1,h1);

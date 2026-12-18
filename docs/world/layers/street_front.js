@@ -65,6 +65,8 @@ export function streetFront({ground,transform:t}){
   }
   // Blank green street-name plate on the signal arm (no lettering); the pedestrian box below sits at head height.
   box(-7.5,26,5.52,1.5,.09,.42,0x337865);
+  // Two small white CCTV cameras on the signal pole (restored; real per the street facts).
+  for(const sign of [-1,1])box(-6.3+sign*.21,26,4.28,.42,.24,.17,white);
   box(-6.3,26,2.4,.36,.34,.68,ink);
   const led=0xff5343;
   box(-6.3,26.18,2.94,.085,.03,.085,led);

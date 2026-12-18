@@ -7,10 +7,10 @@
 import {PLANTER_PALETTE as C,archSegments} from './street_fact.js';
 
 export const WALL=Object.freeze({
-  z:-730,thick:46,foot:8,top:56,cap:4,panel:60,
+  z:-730,thick:46,foot:8,top:84,cap:4,panel:60,
   // Wall runs either side of the gate group (the opening between them is never filled).
   runs:Object.freeze([[-950,-510],[300,950]]),
-  rail:Object.freeze({bottom:58,rBottom:63,spring:108,radius:8,topRail:124,topRailEnd:129,post:136,bay:96,stile:1.8,bar:2.4}),
+  rail:Object.freeze({bottom:86,rBottom:91,spring:128,radius:8,topRail:144,topRailEnd:149,post:156,bay:96,stile:1.8,bar:2.4}),
   fernEvery:44
 });
 // The stretch that must stay clear (gate piers, leaves, pedestrian gate, guard house corner).
