@@ -171,6 +171,10 @@ test('sliding window builder: plain meshes for the height slider, the clear sash
   const built=buildSlidingWindow(T,{o:opening,spec,piece,ang:0});
   assert.ok(scene.children.every(m=>m.isMesh&&m.geometry.parameters.height>0));
   const sash=built.sashes.find(s=>s.spec.slide);
+  const frosted=built.sashes.find(s=>s.spec.glass==='frost').parts[0].material;
+  assert.ok(frosted.map.isDataTexture && frosted.opacity>.95);
+  assert.ok(sash.parts[0].material.opacity<.2);
+  assert.equal(sash.parts.filter(m=>m.geometry.parameters.depth===.45).length,4);
   const before=sash.parts.map(m=>m.position.clone()),pull=built.pull.position.clone();
   const fixed=built.sashes.find(s=>!s.spec.slide).parts.map(m=>m.position.clone());
   built.setSash(-70);

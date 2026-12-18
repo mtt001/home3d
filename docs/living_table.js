@@ -38,13 +38,29 @@ export function makeLivingTable(THREE, g, w = 122, d = 84, h = 52) {
   // Amber mug and loop handle.
   addCylinder(4,h+5.5,-19,5.7,5.1,11,amber,16);
   const handle=new THREE.Mesh(new THREE.TorusGeometry(4,1.15,8,16,Math.PI),amber); handle.rotation.z=-Math.PI/2; handle.position.set(8.8,h+5.5,-19);g.add(handle);
-  addCylinder(4,h+11,-19,5.6,5.6,.55,black,16);
+  // A glazed rim above the drink, rather than a flat black lid.
+  const lip=new THREE.Mesh(new THREE.TorusGeometry(5.4,.36,6,24),amber);
+  lip.rotation.x=Math.PI/2;lip.position.set(4,h+11,-19);g.add(lip);
+  addCylinder(4,h+11.02,-19,5.06,5.06,.08,darkWood,24);
   // Tissue carton, folded tissue, and small buttoned remote.
   addBox(34,h+3,-20,18,6,13,ceramic);
-  addBox(34,h+6.5,-20,6,2,7,cream);
-  const tissue=new THREE.Mesh(new THREE.BoxGeometry(4,5,7),cream); tissue.position.set(34,h+9,-20); tissue.rotation.z=.12;g.add(tissue);
+  addBox(34,h+6,-20,11,.15,3,darkWood);
+  const paper=new THREE.PlaneGeometry(9,6,12,3);
+  const pos=paper.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),t=(y+3)/6;
+    pos.setXYZ(i,x*(.8+.32*t),y+t*Math.sin(x)*.55,Math.sin(2*x)*(.35+t*.5)+t*t*1.3);
+  }
+  paper.computeVertexNormals();
+  const tissue=new THREE.Mesh(paper,cream);
+  tissue.position.set(34,h+9,-20);g.add(tissue);
+  const back=new THREE.Mesh(paper,cream);back.rotation.y=Math.PI;back.position.copy(tissue.position);g.add(back);
   addBox(17,h+1,4,23,2,7,black);
-  for(let i=0;i<6;i++) { const b=new THREE.Mesh(new THREE.SphereGeometry(.7,8,6),i===0?amber:ceramic); b.position.set(9+i*3.1,h+2.25,3+(i%2)*2);g.add(b); }
+  const key=new THREE.SphereGeometry(1,8,4);
+  for(let i=0;i<7;i++)for(const row of [-1,0,1]){
+    const b=new THREE.Mesh(key,i===0&&row===-1?amber:ceramic);
+    b.scale.set(.84,.32,.56);b.position.set(8+i*3,h+2,4+row*1.8);g.add(b);
+  }
   // Closed notebook with page block and slim spine.
   addBox(-5,h+1,23,28,2,19,edge); addBox(-5,h+2.1,23,27,1.4,18,cream); addBox(-18.5,h+2,23,1,2,18,wood);
 }

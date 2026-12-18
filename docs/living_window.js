@@ -1,3 +1,34 @@
+// A compact, seamless textile swatch: fine cross-weave with scattered, varied botanical sprigs.
+function makeCurtainWeave(T) {
+  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#eee8d9'; c.fillRect(0, 0, 256, 256);
+  // Low-contrast warp and weft keep the cream cloth tactile without looking striped.
+  for (let i = 0; i < 256; i += 3) {
+    c.strokeStyle = i % 6 ? 'rgba(139,125,101,.055)' : 'rgba(255,255,255,.22)';
+    c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 256); c.stroke();
+    c.beginPath(); c.moveTo(0, i); c.lineTo(256, i); c.stroke();
+  }
+  const sprigs = [[32,37,-.25], [101,25,.38], [183,48,-.45], [224,111,.25],
+    [67,135,.2], [145,159,-.3], [24,218,.45], [204,228,-.2]];
+  for (const [x,y,a] of sprigs) {
+    c.save(); c.translate(x,y); c.rotate(a); c.lineWidth = 1.35;
+    c.strokeStyle = 'rgba(105,119,82,.65)'; c.beginPath(); c.moveTo(0,19); c.quadraticCurveTo(-2,8,0,-19); c.stroke();
+    for (let j=0;j<4;j++) {
+      const yy=12-j*8;
+      for (const side of [-1,1]) {
+        c.fillStyle = j%2 ? 'rgba(145,157,111,.72)' : 'rgba(124,143,99,.7)';
+        c.beginPath(); c.ellipse(side*4,yy,2.2,4.6,side*.55,0,Math.PI*2); c.fill();
+      }
+    }
+    c.fillStyle='rgba(182,112,96,.82)';
+    for (const [bx,by] of [[-2,-15],[3,-11],[0,-7]]) { c.beginPath(); c.arc(bx,by,2.8,0,Math.PI*2); c.fill(); }
+    c.restore();
+  }
+  const tex = new T.CanvasTexture(canvas); tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.colorSpace = T.SRGBColorSpace; tex.repeat.set(1.5, 3); return tex;
+}
+
 // Detailed living-room window furniture. Coordinates are local to the furniture origin;
 // the rack and curtain remain ordinary editable furniture objects in the caller.
 export function makeWindowFurniture(THREE, g, f, w, d, h) {
@@ -74,24 +105,7 @@ export function makeWindowFurniture(THREE, g, f, w, d, h) {
     pos.setZ(i,Math.sin(phase)*1.1+.24*Math.sin(phase*2)-2.65);
   }
   cloth.computeVertexNormals();
-  const canvas=document.createElement('canvas');canvas.width=384;canvas.height=768;
-  const c=canvas.getContext('2d');c.fillStyle='#eadbc4';c.fillRect(0,0,384,768);
-  for(let i=0;i<8;i++){
-    const x=i*48+22;
-    c.strokeStyle='#a59476';c.lineWidth=1.1;c.beginPath();c.moveTo(x,0);
-    c.bezierCurveTo(x+26,256,x-26,512,x,768);c.stroke();
-    for(let j=0;j<8;j++){
-      const y=j*96+(i%2?23:66),side=(i+j)%2?1:-1;
-      c.fillStyle=['#598d91','#939965','#428494','#b4ad87'][(i+3*j)%4];
-      c.beginPath();c.ellipse(x+side*8+7*Math.sin(2*Math.PI*y/768),y,6,13,side*.74,0,2*Math.PI);c.fill();
-    }
-  }
-  const weave=canvas.getContext('2d');
-  for(let i=0;i<canvas.height;i+=3){
-    weave.fillStyle='rgba(84,62,42,.07)';
-    weave.fillRect(0,i,canvas.width,1);
-  }
-  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+  const map=makeCurtainWeave(THREE);
   const curtain=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({map,emissiveMap:map,transparent:true,side:THREE.DoubleSide,roughness:.94,forceSinglePass:true}));
   curtain.position.y=drop/2;g.add(curtain);
   box(w,1,3,'#a59b86',0,drop+.5,-1.5);

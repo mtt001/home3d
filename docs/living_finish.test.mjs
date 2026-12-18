@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {makeWindowFurniture} from './living_window.js';
-import {windowFan,fan,batchParts,quilt,ledgeDetails} from './living_finish.js';
+import {paddedBox,windowFan,fan,batchParts,quilt,ledgeDetails} from './living_finish.js';
 import {makeLivingTable} from './living_table.js';
 const file=process.env.HOME3D_THREE_MODULE;
 const T=file?await import(pathToFileURL(file)):null;
@@ -32,4 +32,18 @@ test('room assemblies retain realistic bounds and batch small details',{skip:!T}
   quilt(T,cloth,71,77,80);assert.ok(bounds(cloth).min.y>0);
   ledgeDetails(T,ledge,0,65,169,242.8,147,55);assert.ok(bounds(ledge).min.y>=55);
  }finally{delete globalThis.document;}
+});
+
+test('rounded bedding keeps the measured envelope and central dog contact height',{skip:!T},async()=>{
+  const {blankets,blanketThickness}=await import('./dog_sofa.js');
+  for(const [w,h,d] of [[94,14,187],...blankets.map(([, ,z,w,d])=>[w,blanketThickness(z),d])]){
+    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d));
+    const before=new T.Box3().setFromObject(mesh);
+    paddedBox(T,mesh,3,h!==14);
+    assert.ok(new T.Box3().setFromObject(mesh).equals(before));
+    const ray=new T.Raycaster(new T.Vector3(0,30,0),new T.Vector3(0,-1,0));
+    assert.equal(ray.intersectObject(mesh)[0].point.y,h/2);
+    ray.ray.origin.set(w/2-.2,30,d/2-.2);
+    assert.equal(ray.intersectObject(mesh).length,0);
+  }
 });

@@ -199,3 +199,35 @@ export function windowShelf(T){
 export function woodRoom(name){
   return ['臥室1','凸窗','和室','餐廳','走道','玄關'].includes(name)||name.startsWith('客廳');
 }
+
+// Round only the edges. The central contact patch stays at the sofa-seat height.
+export function paddedBox(T, mesh, radius, tucked=false) {
+  const {width:w,height:h,depth:d}=mesh.geometry.parameters;
+  const r=Math.min(radius,w*.24,h*.48,d*.24);
+  const geo=new T.BoxGeometry(w,h,d,8,4,8);
+  const {position,normal}=geo.attributes;
+  const inner=new T.Vector3(w/2-r,h/2-r,d/2-r);
+  const low=inner.clone().negate(), v=new T.Vector3(), core=v.clone(), n=v.clone();
+  // Concentrate vertices at the seams rather than tessellating the whole face.
+  const edge=(x,size)=>{
+    const step=Math.round(Math.abs(x)*8/size);
+    if(step<2)return x;
+    return Math.sign(x)*(size/2-(4-step)*r/2);
+  };
+  for(let i=0;i<position.count;i++){
+    v.fromBufferAttribute(position,i);
+    v.set(edge(v.x,w),edge(v.y,h),edge(v.z,d));
+    core.copy(v).clamp(low,inner);
+    n.copy(v).sub(core).normalize();
+    v.copy(core).addScaledVector(n,r);
+    if(tucked && v.y>0){
+      const hem=Math.max(0,1-Math.min(w/2-Math.abs(v.x),d/2-Math.abs(v.z))/5);
+      v.y-=hem*(.55+.36*Math.sin(.31*v.x+.49*v.z));
+    }
+    position.setXYZ(i,v.x,v.y,v.z);
+    normal.setXYZ(i,n.x,n.y,n.z);
+  }
+  mesh.geometry.dispose();
+  mesh.geometry=geo;
+  return mesh;
+}

@@ -1513,13 +1513,17 @@ function makeFurniture(f) {
       g.add(box(w*0.4, h-seat-6, 6.6, '#7d95c0', -w*0.22, seat+(h-seat)/2, -d/2+7));           // blue quilted panel
     }
   } else if (f.category === 'daybed') {        // low sofa-bed along the wall, rumpled pink / lavender / white blankets, white bolster (photo 1)
+    const pad=(radius,tucked,...args)=>{
+      const part=box(...args);
+      g.add(finishKit.paddedBox?.(THREE,part,radius,tucked) ?? part);
+    };
     g.add(box(w, 22, d, '#6d4c41', 0, 11, 0));
-    g.add(box(w-4, 14, d-4, surface('linen','#ecebe6'), 0, 29, 0));                                            // mattress
+    pad(4,false,w-4, 14, d-4, surface('linen','#ecebe6'), 0, 29, 0);                                            // mattress
     g.add(box(12, 40, d, '#8d6e63', w/2-6, 20+20, 0));                                       // backrest on the wall side (+x)
-    for (const [col, x, z, bw, bd] of blankets) g.add(box(Math.min(bw, w-16), blanketThickness(z), Math.min(bd, d/3), surface('linen',col), x, 38, z));
+    for (const [col, x, z, bw, bd] of blankets) pad(3,true,Math.min(bw, w-16), blanketThickness(z), Math.min(bd, d/3), surface('linen',col), x, 38, z);
     const bol = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, w-26, 18), new THREE.MeshLambertMaterial({color:'#f7f6f2'}));
     bol.rotation.z = Math.PI/2; bol.position.set(-6, 46, d/2-16); g.add(bol);                // bolster pillow
-    g.add(box(10, 4, 28, '#3f9b4f', 30, 45, 28));                                         // green towel
+    pad(1.6,false,10, 4, 28, surface('linen','#43825b'), 30, 45, 28);                                         // green towel
   } else if (f.category === 'foldchair') {     // wooden folding chair, white cushion, grey U-shaped massage pillow (photo 1)
     folding.foldingChair?.(THREE,g,box,w,d,h);
     batchParts(THREE,g);

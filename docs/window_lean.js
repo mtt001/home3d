@@ -193,9 +193,27 @@ export function leanViolations(g, spec, pts, {radius = 11} = {}) {
  */
 export function buildSlidingWindow(T, {o, spec, piece, ang, clearMat}) {
   const g = windowGeometry(o, spec);
-  const frame = new T.MeshLambertMaterial({color: spec.frame});
+  const frame = new T.MeshStandardMaterial({color: spec.frame, roughness: .38, metalness: .22});
   const handleMat = new T.MeshLambertMaterial({color: spec.handle});
-  const frost = new T.MeshLambertMaterial({color: spec.frost, transparent: true, opacity: .86, depthWrite: false});
+  // Fine etched grain and diffuse daylight without another scene pass.
+  const grain = new Uint8Array(128 * 128 * 4);
+  let seed = 913;
+  for (let i = 0; i < grain.length; i += 4) {
+    seed = Math.imul(seed, 1664525) + 1013904223 | 0;
+    const row = Math.floor(i / 512);
+    const col = (i / 4) % 128;
+    const edge = Math.min(row,127-row,col,127-col);
+    const daylight = 26*row/127 - 38*Math.exp(-edge/5);
+    grain.fill(192 + daylight + (seed >>> 27), i, i + 3);
+    grain[i + 3] = 255;
+  }
+  const map = new T.DataTexture(grain,128,128);
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.magFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  const frost = new T.MeshLambertMaterial({color: spec.frost, map, emissive: '#424846',
+    transparent: true, opacity: .975, depthWrite: false});
   const clear = clearMat || new T.MeshLambertMaterial({color: '#d7e7ec', transparent: true, opacity: .12, depthWrite: false});
   const meshes = [];
   const bar = (len, h, t, mat, along, inset, y) => {
@@ -221,6 +239,12 @@ export function buildSlidingWindow(T, {o, spec, piece, ang, clearMat}) {
     parts.push(bar(w - 5, sashH - 6, 1, mat, c, n, yc));
     for (const u of [s.from + 1.6, s.to - 1.6]) parts.push(bar(3.2, sashH, 3.2, frame, u, n, yc));
     for (const y of [y0 + 1.8, lowerTop - 1.8]) parts.push(bar(w, 3.6, 3.2, frame, c, n, y));
+    // Glazing bead highlights travel with each sash, inside its own track.
+    const bead = new T.MeshLambertMaterial({color:'#998671'});
+    for (const y of [y0 + 3.4, lowerTop - 3.4])
+      parts.push(bar(w - 6.4, .48, .45, bead, c, n + 1.7, y));
+    for (const u of [s.from + 3, s.to - 3])
+      parts.push(bar(.48, sashH - 7, .45, bead, u, n + 1.7, yc));
     let pull = null;
     if (s.slide) {
       const pu = s.pull === 'left' ? s.from + 4.2 : s.to - 4.2;
