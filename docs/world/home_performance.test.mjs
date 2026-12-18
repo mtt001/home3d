@@ -119,7 +119,7 @@ function idleSetup(idle){
   const perf=createHomePerformance({THREE:T,scene,homeObjects:[furniture],openRoot:open,lowerFloors:lower,furnitureRoot:furniture,
     isIdle:()=>state.idle,idleMs:1500,timers});
   const drawn=()=>{let n=0;scene.traverse(o=>{if(!o.isMesh)return;for(let p=o;p;p=p.parent)if(!p.visible)return;n++;});return n;};
-  return {perf,timers,state,drawn};
+  return {perf,timers,state,drawn,open};
 }
 
 test('after a UI event the batches return once the page has been idle',{skip},()=>{
@@ -304,4 +304,27 @@ test('seasonal leaves remain visible and change colour after static yard batchin
     assert.equal(leaves.material.color.getHex(),tintFoliage(original,season));
   }
   weather.dispose?.();
+});
+
+test('tower batches keep the yard but drop indoor geometry, including after idle',{skip},()=>{
+  const {perf,open,timers}=idleSetup();
+  const yard=new T.Group();yard.name="Site · shared plan coordinates";open.add(yard);
+  for(let i=0;i<60;i++)box(i*3,0,100,colors[i%5],yard);
+  perf.setWorld(true);
+  perf.setTower(true);
+  const check=()=>{
+    const members=perf.batches.children.flatMap(m=>m.userData.members);
+    assert.ok(members.length>=60);
+    for(const m of members){
+      let p=m;
+      while(p&&p.name!=='Site · shared plan coordinates')p=p.parent;
+      assert.ok(p);
+    }
+  };
+  check();
+  perf.beginEdit({type:'keydown'});
+  timers.advance(1600);
+  check();
+  perf.setTower(false);
+  assert.ok(perf.batches.children.some(m=>m.userData.furniture));
 });

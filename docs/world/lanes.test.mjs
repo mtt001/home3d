@@ -88,8 +88,24 @@ import {createHash} from 'node:crypto';
 import {warmLanes} from './layers/lanes.js';
 const tileHash=c=>createHash('sha1').update(Buffer.from(new Float64Array(c.pos).buffer)).update(Buffer.from(new Float64Array(c.col).buffer))
   .update(JSON.stringify(c.scooters)).digest('hex').slice(0,10);
-test('lane tile geometry is identical to the pre-optimisation output and each tile builds in well under a frame budget',()=>{
-  const expected={'-4,-3':'c920996f35','-3,-4':'92076ff942','-1,-6':'62081dac44','-3,0':'5fc0b59639','0,-3':'392b66a0a7','-1,0':'bb1ca37287','1,0':'77d80f9287','-1,-7':'f555b32a63'};
+test('the shop edge stays clear for both rendering and collision',()=>{
+  warmLanes(net,context);
+  const lane=net.lanes.find(l=>l.id==='road:420466835');
+  assert.equal(lane.w,6);
+  let checked=0,opposite=0;
+  lane.pts.slice(1).forEach((b,i)=>{
+    const a=lane.pts[i],z=(a.z+b.z)/2;
+    if(z<=6.5||z>=27)return;
+    const east=Math.sign(a.nx);
+    assert.equal(lane.types[east][i].type,'none');
+    if(lane.types[-east][i].type!=='none')opposite++;
+    checked++;
+  });
+  assert.ok(checked>=10&&opposite>0);
+});
+// Tile -1,0 changed intentionally when the duplicate shop wall was removed.
+test('lane tile geometry matches the recorded output and each tile builds in well under a frame budget',()=>{
+  const expected={'-4,-3':'c920996f35','-3,-4':'92076ff942','-1,-6':'62081dac44','-3,0':'5fc0b59639','0,-3':'392b66a0a7','-1,0':'e290d8b3a4','1,0':'77d80f9287','-1,-7':'f555b32a63'};
   warmLanes(net,context);
   let worst=0;
   for(const [key,hash] of Object.entries(expected)){

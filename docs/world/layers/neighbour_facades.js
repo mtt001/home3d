@@ -6,6 +6,10 @@
 
 // Style table: OSM id -> facade style and its colours. `h` overrides the mapped height (OSM gives 9 m).
 export const FACADE_STYLES=Object.freeze({
+  // E18. OSM outlines; assignments, heights and bay counts are estimates.
+  '480956924':Object.freeze({style:'louvred',h:32,levels:10,tint:0x999998,trim:0xd4d2cc,grille:0x424946,grilleShare:0,acShare:.09}),
+  '480956923':Object.freeze({style:'brickBands',h:22,levels:7,tint:0xa95742,trim:0xead8be,grille:0x454849,grilleShare:.2,acShare:.35}),
+  '574093148':Object.freeze({style:'brickBands',h:19,levels:6,tint:0xa15944,trim:0xe1c8ae,grille:0x414544,grilleShare:.21,acShare:.35}),
   // East, across the garden wall: pink mosaic tower with large recessed panels and glass blocks.
   '480862189':Object.freeze({style:'pinkMosaic',h:23,levels:7,tint:0xd8b2b6,trim:0xe8cfd1,grille:0xd8d8d0,grilleShare:.45,acShare:.45}),
   // Behind it to the east: pink tile block under a dark slate mansard.
@@ -23,9 +27,9 @@ export const FACADE_STYLES=Object.freeze({
 export const NEIGHBOUR_INFILL=Object.freeze([
   // 推估: missing wings along the bend. Reuse finishes, never duplicate the anchor polygon.
   ...[
-    ['west','mansard',-32,-17,-19,-2,9,0xc19a9c],
+    ['west','mansard',-32,-17,-19,-2,9,0x6b6967],
     ['air','rose',-29,-15.6,-44,-32,7,0xc9a29e],
-    ['glass','louvred',-1,7.5,-40.6,-32,8,0xb6b7b3]
+    ['glass','louvred',-1,7.5,-40.6,-32,8,0xe3e1da]
   ].map(([id,style,x,X,z,Z,levels,tint])=>Object.freeze({
     id:'infill:'+id,anchor:'970983779',style,levels,h:levels*3.15,b:20.3,
     p:[[x,z],[X,z],[X,Z],[x,Z]],tint,trim:0xd3c8bf,grille:0x554d48,
@@ -36,7 +40,7 @@ export const NEIGHBOUR_INFILL=Object.freeze([
     p:Object.freeze([[8,-40],[19,-40],[19,-33],[8,-33]]),h:30,b:20.4,
     tint:0xa4503a,trim:0xe8dec8,lattice:true,levels:10,grille:0x4a4f4c,grilleShare:.2,acShare:.25}),
   // North-west, across the cross street: red-brick block with recessed balconies and cream floor bands.
-  Object.freeze({id:'infill:nw-brick-block',anchor:'970983779',style:'brickBands',
+  Object.freeze({id:'infill:nw-brick-block',garage:true,anchor:'970983779',style:'brickBands',
     p:Object.freeze([[-15,-45],[-1.5,-45],[-1.5,-31.5],[-15,-31.5]]),h:21,b:20.2,
     tint:0x9e4b36,trim:0xd9cdb6,levels:7,grille:0x4a4f4c,grilleShare:.25,acShare:.3})
 ]);
@@ -247,7 +251,12 @@ function streetFront(batch,e,s,floor,dy,levels,ground){
     const [x,,z]=at(e,m,0,.7);
     const sill=Math.min(floor,ground?.(x,z)??floor)-.22;
     project(l,r,sill,floor+2.5,.22,entry?0x394047:0x857f78);
-    if(entry){
+    if(entry&&s.garage){
+      for(let k=0;k<=14;k++){
+        const t=l+(r-l)*k/14;
+        bar(batch,e,t,floor,t,floor+2.5,.25,.09,0x535658);
+      }
+    }else if(entry){
       for(const t of [l,m,r])bar(batch,e,t,floor,t,floor+2.5,.24,.09,s.trim);
       project(l,r,floor+2.5,floor+2.72,1.16,green?0x397369:trim);
     }else{
@@ -269,10 +278,10 @@ function streetFront(batch,e,s,floor,dy,levels,ground){
       }else if(type==='rail'||type==='glass'){
         project(l,r,y,y+.18,depth,s.trim);
         project(l,r,y+.18,y+.89,depth-.04,trim);
-        rect(batch,e,l,r,y+1,y+1.07,depth,0x423d3b);
+        rect(batch,e,l,r,y+1,y+1.07,depth,s.garage?0xf2efe8:0x423d3b);
         for(let k=0;k<=6;k++){
           const t=l+(r-l)*k/6;
-          bar(batch,e,t,y+.8,t,y+1.06,depth,.035,0x403f40);
+          bar(batch,e,t,y+.8,t,y+1.06,depth,.035,s.garage?0xf2efe8:0x403f40);
         }
       }
       if((type==='ac'||type==='bay')&&(i+f)%2===0){

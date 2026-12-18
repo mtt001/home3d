@@ -2795,7 +2795,10 @@ document.addEventListener('pointerdown',e=>homePerformance.beginEdit?.(e),true);
 document.addEventListener('keydown',e=>homePerformance.beginEdit?.(e),true);
 const homeWorld = await worldModule?.installWorld?.({THREE,scene,camera,controls,renderer,model:M,cx,cy,
   setHomeDetail:near=>{homeNear=near;},
-  onEnabledChange:enabled=>homePerformance.setWorld?.(enabled),isTowerMode:()=>towerMode,isDoorGlass:()=>{try{return doorGlassOn();}catch{return false;}}}) ?? {};
+  onEnabledChange:enabled=>{
+    xrYard?.userData.setWorldJunction?.(enabled);
+    homePerformance.setWorld?.(enabled);
+  },isTowerMode:()=>towerMode,isDoorGlass:()=>{try{return doorGlassOn();}catch{return false;}}}) ?? {};
 // The guided walk depends on world coordinates. The standalone hike map does not.
 const journeyPlayer = worldModule && journeyModule?.installJourney?.({THREE,scene,camera,controls,renderer,sun,daylight,setShadowsEnabled,homePerformance,world:homeWorld,model:M,cx,cy,labels,interiorView:()=> {
   const neighbor=neighborUnits.root,visible=neighbor.visible,facade=lowerFloors.children.filter(o=>o.isInstancedMesh);
@@ -2987,7 +2990,7 @@ document.getElementById('bwindow').onclick = () => view('window');
 document.getElementById('bgarden').onclick = () => view('garden');
 document.getElementById('bplanter').onclick = () => view('planter');
 document.getElementById('bsite').onclick = () => view('site');
-const interiorObjects = scene.children.filter(object => object !== lowerFloors && object !== openRoot && object.name !== 'Outdoor world' && !object.isLight);
+const interiorObjects = scene.children.filter(object => object !== homePerformance.batches && object !== lowerFloors && object !== openRoot && object.name !== 'Outdoor world' && !object.isLight);
 const openRootInteriorObjects = openRoot.children.filter(object => object.name !== 'Site · shared plan coordinates');
 function leaveTowerMode() {
   if (!towerMode) return;
@@ -3006,6 +3009,7 @@ function leaveTowerMode() {
   Object.assign(controls, towerReturnState.controls);
   camera.updateProjectionMatrix();
   towerReturnState = null;
+  homePerformance.setTower?.(false);
 }
 function aimBuilding(kind='tower') {
   controls.maxDistance = 18000;
@@ -3058,6 +3062,7 @@ async function showTower(kind='tower') {
   }
   if (towerMode) return;
   setOverviewSection(false);
+  homePerformance.setTower?.(true);
   towerReturnState = {
     explicitGlass,
     scene: interiorObjects.map(object => [object, object.visible]),
@@ -3085,7 +3090,11 @@ function clearCoreFocus(){
   coreToggle.setAttribute('aria-pressed','false');
   if(towerRoot && towerMode)towerRoot.visible=true;
   const site=openRoot.children.find(o=>o.name==='Site · shared plan coordinates');
-  if(site&&towerReturnState?.coreSiteVisible!==undefined){site.visible=towerReturnState.coreSiteVisible;delete towerReturnState.coreSiteVisible;}
+  if(site&&towerReturnState?.coreSiteVisible!==undefined){
+    site.visible=towerReturnState.coreSiteVisible;
+    if(homePerformance.batches)homePerformance.batches.visible=true;
+    delete towerReturnState.coreSiteVisible;
+  }
 }
 function aimCore(kind='iso'){
   lowerFloors.userData.core.userData.setPlanView(kind==='top');
@@ -3109,7 +3118,11 @@ coreToggle.onclick=async()=>{
   coreFocused=true;lowerFloors.userData.setCoreFocus(true);
   if(towerRoot)towerRoot.visible=false;
   const site=openRoot.children.find(o=>o.name==='Site · shared plan coordinates');
-  if(site){towerReturnState.coreSiteVisible=site.visible;site.visible=false;}
+  if(site){
+    towerReturnState.coreSiteVisible=site.visible;
+    site.visible=false;
+    if(homePerformance.batches)homePerformance.batches.visible=false;
+  }
   coreToggle.setAttribute('aria-pressed','true');
   aimCore();
 };

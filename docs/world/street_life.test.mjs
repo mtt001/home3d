@@ -70,3 +70,36 @@ test('a row of scooters fits the bend without displacing the route',()=>{
   assert.equal(row.length,12);
   for(const s of row)assert.ok(lanes.footprintClear?.(s.x,s.z,s.tx,s.tz,.9,.3,segs));
 });
+
+test('road markings stay flat and all four posts carry slanted bands',()=>{
+  const transform=createTransform(homeFootprint(data),data.grid,0);
+  const {items,blobs}=front.streetFront?.({ground:()=>transform.altitude,transform});
+  const stripes=items.filter(i=>i.slope===.55);
+  assert.equal(stripes.length,4*4*6);
+  assert.ok(stripes.every(i=>i.c[1]>transform.gradeCm+15));
+  assert.equal(blobs.filter(b=>b.tint===0x494d4b).length,6);
+  assert.ok(items.filter(i=>i.c[1]<transform.gradeCm+20).every(i=>!i.slope));
+});
+
+test('guard house ridge runs above the grilled window with two joined slopes',async()=>{
+  const house=await import('./layers/guardhouse.js');
+  const {items}=house.guardhouseLayout?.();
+  const roof=items.filter(i=>i.finish==='roofTop');
+  assert.equal(roof.length,2);
+  assert.ok(roof[0].slope<0&&roof[0].slope===-roof[1].slope);
+  const ridge=roof.map(i=>i.c[2]-Math.sign(i.slope)*i.s[0]/2*Math.cos(i.slope));
+  assert.ok(Math.abs(ridge[0]-ridge[1])<4);
+});
+
+test('the standalone junction yields to the world without hiding the yard',{skip:!process.env.HOME3D_THREE_MODULE},async()=>{
+  const T=await import(process.env.HOME3D_THREE_MODULE);
+  const site=await import('../site.js');
+  const yard=new T.Group();
+  site.buildSite?.(T,yard);
+  const local=yard.getObjectByName('Standalone junction');
+  assert.ok(local.visible&&local.children.length>10);
+  yard.userData.setWorldJunction?.(true);
+  assert.ok(!local.visible&&yard.visible);
+  yard.userData.setWorldJunction?.(false);
+  assert.ok(local.visible);
+});

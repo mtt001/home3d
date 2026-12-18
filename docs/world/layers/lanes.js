@@ -166,6 +166,11 @@ function sideTypes(net,lane){
         else if(r<.84)type='rail';
         else if(r<.94){type='wall';height=1.1+rnd(lane.h,block,side,2)*.5;}
       }
+      // The east side here has its own storefronts and tiled planter.
+      // Suppress procedural barriers in the shared collision/render plan.
+      if(lane.id==='road:420466835' && side*A.nx>0 && mz>6.5 && mz<27){
+        type='none';height=0;
+      }
       if(type!=='none'&&inLaneOpening(mx,mz)){type='none';height=0;}
       types[side].push({type,height,gap,block:Math.floor(s/12)});
     }

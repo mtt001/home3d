@@ -19,9 +19,14 @@ export function streetFront({ground,transform:t}){
   const red=0xad403b,steel=0x767977,ink=0x303536,white=0xf2efe2;
   for(const z of [-20,-16,-12,-8,-4,1,5,9,13,17,21,25]){
     for(const x of [-13.05,-8.03]){
-      box(x,z,.173,.28,.65,.012,ink);
-      for(let k=-2;k<=2;k++)box(x,z+.12*k,.185,.28,.035,.01,steel);
+      box(x,z,.173,.28,.65,.012,steel);
+      for(let k=-2;k<=2;k++)box(x,z+.12*k,.185,.28,.035,.01,ink);
     }
+  }
+  for(const z of [-18,-10,-2,6,14,22]){
+    const [u,v,g]=point(-12.48,z);
+    kit.blob('front',u,g+16,v,17,1.2,17,0x494d4b);
+    kit.blob('front',u,g+17,v,13,.8,13,0x777b78);
   }
   // Crossing on each arm, with a stop bar and a straight arrow.
   for(let i=0;i<7;i++)box(-12.95+i*.8,26.25,.156,.4,2.2,.016,white);
@@ -35,7 +40,16 @@ export function streetFront({ground,transform:t}){
   }
   function post(x,z,h){
     box(x,z,0,.14,.14,h,steel);
-    for(let i=0;i<7;i++)box(x,z,.12+i*.16,.18,.18,.16,i%2?ink:0xe6b32d);
+    box(x,z,.12,.18,.18,1.08,0xe6b32d);
+    const [u,v,g]=point(x,z);
+    for(let face=0;face<4;face++){
+      const yaw=face*Math.PI/2;
+      for(let k=0;k<6;k++){
+        const mid=g+21+k*18;
+        kit.rbox('front',u+9.2*Math.sin(yaw),v+9.2*Math.cos(yaw),mid-4,mid+4,16,.6,yaw,ink);
+        kit.items.at(-1).slope=.55;
+      }
+    }
   }
   for(const [x,z] of [[-7.1,23.4],[-14.3,-23.2]]){
     post(x,z,6.7);
@@ -55,11 +69,20 @@ export function streetFront({ground,transform:t}){
   for(const sign of [-1,1])box(-6.3+sign*.21,26,4.28,.42,.24,.17,white);
   box(-6.3,26,3.65,1.48,.12,.44,0x337865);
   box(-6.3,26,2.4,.36,.34,.68,ink);
-  box(-6.3,26.18,2.83,.15,.03,.18,0xee5343);
+  const led=0xff5343;
+  box(-6.3,26.18,2.94,.085,.03,.085,led);
+  box(-6.3,26.18,2.70,.095,.03,.22,led);
+  for(const side of [-1,1]){
+    box(-6.3+side*.08,26.18,2.73,.042,.03,.17,led);
+    box(-6.3+side*.037,26.18,2.52,.05,.03,.18,led);
+  }
   post(-14.6,25.45,2.7);
   for(const [r,z,c] of [[31,25.45,red],[24,25.5,0x294675]]){
     const [u,v,g]=point(-14.6,z);kit.blob('front',u,g+260,v,r,r,4,c);
   }
+  // Slash across the no-parking disc.
+  box(-14.6,25.55,2.57,.51,.018,.06,red);
+  const slash=kit.items.at(-1);slash.slope=Math.PI/4;
   // Red hydrant at the shop corner. The other hydrant is supplied by OSM.
   box(-6.8,25.3,0,.26,.26,.83,red);box(-6.8,25.3,.51,.53,.21,.2,red);
   const [u,v,g]=point(-6.8,25.3);kit.blob('front',u,g+84,v,17,12,17,red);
@@ -70,6 +93,19 @@ export function streetFront({ground,transform:t}){
   }
   box(-14.5,-9.4,2.52,2.1,2.6,.16,ink);
   box(-14.32,-7.5,0,.65,.65,.65,0x959286);
+  // D16: curb either side of the ramp channel (site.js, plan cm).
+  for(const x of [910,1340]){
+    const dir=x===910?-1:1;
+    const edge=x+dir*36;
+    kit.box('front',edge-36,edge+36,t.gradeCm+6,t.gradeCm+7,-2553,-2540,red);
+    for(let i=0;i<8;i++){
+      const z=-2500+i*26;
+      kit.blob('front',x+dir*13,t.gradeCm+2,z,7,3,8+i%4,0x657447);
+    }
+  }
+  // White projecting blade, normal to the side lane. Leave both faces blank.
+  kit.box('front',-119,-42,t.gradeCm+399,t.gradeCm+405,1529,1535,steel);
+  kit.blob('front',-105,t.gradeCm+380,1532,35,35,5,0xfcfaf3);
   // Third-floor canopy over the frontage. Plan cm, height estimated.
   for(const x of [723,928,1133]){
     kit.box('front',x-4,x+4,t.gradeCm+790,t.gradeCm+1030,1870,1878,ink);
@@ -81,7 +117,12 @@ export function streetFront({ground,transform:t}){
   kit.box('front',719,1137,t.gradeCm+1030,t.gradeCm+1035,1736,1882,0x80959a);
   for(let row=0;row<3;row++)for(let col=0;col<8;col++){
     const x=50+col*67,y=t.gradeCm+490+row*56;
-    kit.rbox('front',x,1748,y,y+13,13,13,Math.PI/4,0xb99a8f);
+    // Stepped relief approximates a four-sided stone boss in the box batch.
+    kit.box('front',x-33,x+33,y-27,y+28,1746,1751,0xcdb4a4);
+    for(let i=0;i<4;i++){
+      const r=8-2*i;
+      kit.box('front',x-r,x+r,y-r,y+r,1751+i*1.6,1752.6+i*1.6,0xb99a8f);
+    }
   }
   return kit;
 }

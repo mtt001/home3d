@@ -5,6 +5,7 @@
 export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerFloors,furnitureRoot,isIdle=()=>true,idleMs=1500,timers={set:(f,ms)=>setTimeout(f,ms),clear:id=>clearTimeout(id)}}){
   const batches=new T.Group();batches.name='Home render batches';scene.add(batches);
   let originals=[],hidden=[],worldEnabled=false,journey=null,editing=0,furnitureMeshes=[],fpv=false;
+  let tower=false;
   let timer=null;
   function cancelRebatch(){if(timer!==null){timers.clear(timer);timer=null;}}
   function armRebatch(){
@@ -55,6 +56,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
   function rebuild(siteOnly=false){
     clearBatches();
     if(!worldEnabled||(!siteOnly&&(journey==='outdoor'||(!journey&&!fpv&&editing===2))))return;
+    if(tower)siteOnly=true;
     scene.updateMatrixWorld(true);
     const groups=new Map(),owners=new WeakMap(),inverse=new T.Matrix4().copy(scene.matrixWorld).invert();
     // The default overview (no journey, not editing) also merges the static
@@ -112,7 +114,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
         // The yard's fixed pieces are direct children; the office gate keeps
         // its swinging leaves (inside pivots) apart from its fixed frame.
         for(const part of object.children){
-          if(deep||fpv)visit(part);
+          if(deep||fpv||tower)visit(part);
           else if(outdoor&&!swings(part))visit(part);
           else if(part.isMesh&&!part.children.length)visit(part);
           else if(part.userData?.setGateOpen)
@@ -219,5 +221,11 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     }
     editing=2;clearBatches();
   }
-  return {setJourney,setWorld,setFpv,beginEdit,get furnitureMeshes(){return furnitureMeshes;},get outside(){return journey==='outdoor';}};
+  // Tower shows only the yard. Restore originals before the caller snapshots
+  // visibility, and never include hidden apartment meshes in the yard batch.
+  function setTower(active){
+    cancelRebatch();editing=0;tower=active;
+    rebuild();
+  }
+  return {setTower,batches,setJourney,setWorld,setFpv,beginEdit,get furnitureMeshes(){return furnitureMeshes;},get outside(){return journey==='outdoor';}};
 }

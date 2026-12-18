@@ -130,16 +130,14 @@ export function buildGarden(THREE, root) {
     // Local +X maps toward world -X on the west plaque and +X on the east plaque.
     if (side < 0) arrowMesh.scale.x = -1;
   }
-  // Warm globe sconces stand above the hedge on their own inner-wall plinths.
-  for (const a of [Math.PI * 1.5 - .59, Math.PI * 1.5 + .59]) {
-    const x = cx + 314 * Math.cos(a), z = cz + 314 * Math.sin(a), yaw = Math.PI / 2 - a;
-    const base = box(22, 8, 12, x, 105, z, capstone); base.rotation.y = yaw;
-    const pedestal = box(10, 15, 10, x, 116.5, z, metal); pedestal.rotation.y = yaw;
-    const sphere = add(new THREE.SphereGeometry(10, 20, 14), mat(0xffe8ae, { emissive: 0x8b642c, side: THREE.DoubleSide }), x, 132, z);
-    sphere.scale.set(1, 1, .75);
+  // Three shallow domes mounted on the inner curved wall.
+  const dome = new THREE.SphereGeometry(11,14,8,0,Math.PI);
+  const milk = mat(0xffe8be,{emissive:0xffda92,emissiveIntensity:.25});
+  for(const offset of [-.66,0,.66]){
+    const a=Math.PI*1.5+offset;
+    const light=add(dome,milk,cx+314*Math.cos(a),111,cz+314*Math.sin(a));
+    light.rotation.y=Math.PI/2-a;
   }
-
-  // Irregular natural boulder within the site court, clear of the road.
   const stoneMat = mat(0x777970);
   const boulderGeo = new THREE.DodecahedronGeometry(1, 2);
   const boulderPositions = boulderGeo.attributes.position;

@@ -151,10 +151,13 @@ export function buildStorefronts(THREE, parent, cx, cy) {
       box(42,52,5,chairMat,x,-951.5,z+(z>tableZ?21:-21));
     }
   }
+  // One closed bay under the last roll housing. Retain the glazing behind.
+  box(523,239,5,shutter,2253,-896,1760);
+  for(let y=-1010;y<-777;y+=9)box(523,1.5,2,darkMetal,2253,y,1763);
   // Shop sign band follows each measured frontage bay.
-  panel(22,648,-700,-632,1774,'south','#c93632');
+  panel(22,648,-700,-632,1774,'south','#c7743c');
   panel(685,1274,-700,-632,1774,'south','#17669b');
-  panel(1990,2518,-700,-632,1774,'south','#405d3f');
+  panel(1990,2518,-700,-632,1774,'south','#50392f');
   // The Fun identity is a round dark-brown plaque; the adjacent fascia is intentionally blank.
   box(646,68,34,mat('#eee8dc'),1631,-666,1754);
   // Blue clinic projecting vertical sign at its west bay edge, clear of the 2F window band.

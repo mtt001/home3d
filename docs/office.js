@@ -24,11 +24,17 @@ function buildOriginalOffice(THREE, group) {
   // which buildOffice() adds in plan coordinates.
 
   // Stone boundary wall and coping on the z=-730 property line, split around gates/office.
-  const wallY = 54, wallH = 108;
+  const wallY = 34, wallH = 68;
+  const foliage=mat(0x537639);
   const wallSeg = (a, b) => {
     if (b <= a) return;
     addBox(b - a, wallH, 46, (a + b) / 2, wallY, -730, granite);
     addBox(b - a + 4, 8, 54, (a + b) / 2, wallH + 4, -730, graniteTop);
+    // Feathered fronds in the strip between the railing and street face.
+    const fronds=[];
+    for(let x=a+15;x<b-12;x+=19)for(const dir of [-1,0,1])
+      fronds.push({x:x+dir*6,y:wallH+12,z:-747,sx:6,sy:21,sz:5,rz:-dir*.88,rx:-.55});
+    instanced(boxGeo,foliage,fronds);
     // narrow granite joints laid across the street-facing stonework
     const seams = [];
     for (let x = a + 54; x < b; x += 54) seams.push({ x, y: wallY, z: -754, sx: 1, sy: wallH - 4, sz: 1 });
@@ -78,6 +84,12 @@ function buildOriginalOffice(THREE, group) {
       arch.push(new THREE.Vector3(center - 83 + 166 * k / 16, 164 + 48 * Math.sin(Math.PI * u), -744));
     }
     leaf.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arch), 24, 3.2, 7, false), iron));
+    for(let k=-2;k<=2;k++){
+      const x=center+k*28,y=164+21*Math.sin(Math.PI*(x+500)/330);
+      const scroll=new THREE.Mesh(scrollGeo,iron);
+      scroll.position.set(x,y,-744);scroll.scale.setScalar(.65);
+      scroll.rotation.z=k%2?Math.PI:0;leaf.add(scroll);
+    }
     addBox(2.5, 26, 5, center - sign * 75, 78, -742, granite, leaf);
     for (let k = 0; k < 5; k++) {
       const loop = new THREE.Mesh(new THREE.TorusGeometry(10, 1.8, 5, 12, Math.PI), iron);
@@ -94,8 +106,8 @@ function buildOriginalOffice(THREE, group) {
   const fenceBars = [];
   for (const [a, b] of fenceSections) {
     const start = Math.ceil(a / 25) * 25;
-    for (let x = start; x <= b; x += 25) fenceBars.push({ x, y: 145, z: -730, sx: 3, sy: 83, sz: 3 });
-    addBox(b - a, 5, 5, (a + b) / 2, 105, -730, iron);
+    for (let x = start; x <= b; x += 25) fenceBars.push({ x, y: 131, z: -730, sx: 3, sy: 114, sz: 3 });
+    addBox(b - a, 5, 5, (a + b) / 2, 78, -730, iron);
     addBox(b - a, 5, 5, (a + b) / 2, 188, -730, iron);
   }
   instanced(boxGeo, iron, fenceBars);

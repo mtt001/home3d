@@ -1,9 +1,8 @@
 import {makeKit,buildMeshes} from './detail_kit.js';
 
 // Guard house (警衛室) at the north end of the vehicle gate, as in the owner's 4F window photos
-// (2026-12-17): a small granite box, glazed on its courtyard (south) side, a dark grey curved metal
-// awning with light ribs over that side, and a flat roof behind a granite parapet (the back edge
-// higher). Plan centimetres, X east, Z south; y is height above the courtyard grade (推估 sizes).
+// (2026-12-17): a tiled booth, glazed on its courtyard (south) side, a dark grey curved metal
+// awning with light ribs over that side, and a double-pitched cap over the existing structural slab. Plan centimetres, X east, Z south; y is height above the courtyard grade (推估 sizes).
 // No text, sign or number anywhere. Built once with the site yard (office.js).
 export const GUARDHOUSE=Object.freeze({
   x0:10,x1:300,z0:-1610,z1:-1360,
@@ -14,12 +13,12 @@ export const GUARDHOUSE=Object.freeze({
   // Awning profile: (outward distance from the south wall, height). Nearly flat, rolling down at the nose.
   awning:Object.freeze({x0:-8,x1:318,ribs:6,posts:Object.freeze([22,296]),
     profile:Object.freeze([[0,262],[45,259],[85,254],[108,246],[121,233],[127,219],[128,208]])}),
-  joints:60
+  joints:24
 });
 
 const PALETTE={
-  granite:{color:0xa8a094},plinth:{color:0x6f6b65},coping:{color:0xcac4b7},roofTop:{color:0xd2ccc0},
-  frame:{color:0x3b3e41},door:{color:0x5a5f62},joint:{color:0x8d877c},
+  granite:{color:0xab8367},plinth:{color:0x6f6b65},coping:{color:0xcac4b7},roofTop:{color:0xd2ccc0},
+  frame:{color:0xf6f3e8},door:{color:0x5a5f62},joint:{color:0x886956},
   glass:{color:0x6d8c92,opacity:.45},lamp:{color:0xfff1cf,emissive:0xffcf8a,emissiveIntensity:.35}
 };
 export const GUARDHOUSE_AWNING={sheet:0x4a4e54,rib:0xd4d6d3,underside:0x3d4045};
@@ -55,19 +54,23 @@ export function guardhouseLayout(){
   // Granite panel joints on the visible faces.
   for(let x=x0+G.joints;x<x1-10;x+=G.joints)kit.box('joint',x,x+1,G.plinth,G.wall,z0-1,z0);
   for(let z=z0+G.joints;z<z1-10;z+=G.joints)for(const [xa,xb] of [[x0-1,x0],[x1,x1+1]])kit.box('joint',xa,xb,G.plinth,G.wall,z,z+1);
-  for(const y of [G.plinth+80,G.plinth+160])for(const [xa,xb,za,zb] of [[x0,x1,z0-1,z0],[x0-1,x0,z0,z1],[x1,x1+1,z0,z1]])kit.box('joint',xa,xb,y,y+1,za,zb);
-  // Flat roof slab and the parapet tray (back edge higher), granite coping.
-  const [r0,r1]=G.roof;
+  for(let y=G.plinth+12;y<G.wall;y+=12)for(const [xa,xb,za,zb] of [[x0,x1,z0-1,z0],[x0-1,x0,z0,z1],[x1,x1+1,z0,z1]])kit.box('joint',xa,xb,y,y+1,za,zb);
+  // Gable visible from the lane. Build fascia and both pitched planes in
+  // the same batches as the wall, retaining the old slab and awning datum.
+  const [r0,r1]=G.roof,mid=(z0+z1)/2,run=(z1-z0)/2+10,rise=P.high;
   kit.box('granite',x0-6,x1+6,r0,r1,z0-6,z1+6);
-  kit.box('roofTop',x0+P.thick,x1-P.thick,r1,r1+1,z0+P.thick,z1-P.thick);
-  const top=r1+P.high,back=r1+P.back;
-  kit.box('granite',x0-6,x1+6,r1,back,z0-6,z0-6+P.thick);
-  kit.box('granite',x0-6,x0-6+P.thick,r1,top,z0-6+P.thick,z1+6);
-  kit.box('granite',x1+6-P.thick,x1+6,r1,top,z0-6+P.thick,z1+6);
-  kit.box('granite',x0-6+P.thick,x1+6-P.thick,r1,top,z1+6-P.thick,z1+6);
-  kit.box('coping',x0-9,x1+9,back,back+P.coping,z0-9,z0-3+P.thick);
-  for(const [xa,xb] of [[x0-9,x0-3+P.thick],[x1+3-P.thick,x1+9]])kit.box('coping',xa,xb,top,top+P.coping,z0-3+P.thick,z1+9);
-  kit.box('coping',x0-3+P.thick,x1+3-P.thick,top,top+P.coping,z1+3-P.thick,z1+9);
+  for(let y=0;y<rise;y+=5){
+    const half=run*(1-y/rise);
+    kit.box('granite',x0,x1,r1+y,r1+y+5,mid-half,mid+half);
+  }
+  for(const side of [-1,1]){
+    const slope=Math.atan2(rise,run)*side;
+    const z=mid+side*run/2,y=r1+rise/2+4,L=Math.hypot(run,rise);
+    for(const [finish,x,width] of [['roofTop',(x0+x1)/2,x1-x0+16],['coping',x0-9,5],['coping',x1+9,5]]){
+      kit.rbox(finish,x,z,y-4,y+4,L+3,width,Math.PI/2);
+      kit.items.at(-1).slope=slope;
+    }
+  }
   // Slim posts carrying the awning nose and a ceiling light under it.
   const A=G.awning,tip=A.profile[A.profile.length-1];
   for(const x of A.posts)kit.box('frame',x-3,x+3,0,tip[1],z1+tip[0]-8,z1+tip[0]-2);
