@@ -248,6 +248,8 @@ export function laneScooters(net,lane,segs){
   let hit=per.get(lane);if(!hit)per.set(lane,hit=computeLaneScooters(net,lane,segs));
   return hit;
 }
+const LANE326_PAINT=[0x275267,0xf1e6cf,0x953d38,0x86979f,0x283035,0x639e93,
+  0x405993,0xc98741,0xe2e5e6,0x614b64,0x586c47,0xb75236];
 function computeLaneScooters(net,lane,segs){
   const out=[],types=sideTypes(net,lane);
   // Perpendicular bays at the bend, shared by rendering and collision.
@@ -255,14 +257,14 @@ function computeLaneScooters(net,lane,segs){
   if(bays)for(let j=0;j<12;j++){
     const x=-29.53+j*.94,z=-25.05+(.4/27.9)*(x+10.5);
     if(footprintClear(x,z,0,1,.9,.3,segs))
-      out.push({x,z,tx:0,tz:1,color:SCOOTER_COLORS[(j*5+2)%SCOOTER_COLORS.length]});
+      out.push({x,z,tx:0,tz:1,color:LANE326_PAINT[j]});
   }
   for(const side of [-1,1])for(let b=0;b*16<lane.total-6;b++){
     if(rnd(lane.h,b,side,7)>.55)continue;
     const s0=b*16+1.5+rnd(lane.h,b,side,8)*5,n=2+Math.floor(rnd(lane.h,b,side,9)*3);
     for(let j=0;j<n;j++){
-      const uphill=lane.id==='road:439390361'&&side===-1&&s0<123;
-      const s=s0+j*(uphill ? .98 : 1.95);
+      const uphill=lane.id==='road:439390361'&&side===-1&&s0<145;
+      const s=s0+j*(uphill ? 1.4 : 1.95);
       if(s<2.5||s>lane.total-2.5)continue;
       const q=sampleAt(lane,s),info=types[side][q.i];
       if(info.type==='none'||info.gap<3.2)continue;
@@ -273,7 +275,7 @@ function computeLaneScooters(net,lane,segs){
       if(bays&&x>-31&&x<-17.6&&z>-27)continue;
       const tx=marked?q.nx*side:q.tx*side,tz=marked?q.nz*side:q.tz*side;
       if(!footprintClear(x,z,tx,tz,.9,marked ? .36 : .3,segs))continue;
-      out.push({x,z,tx,tz,...(marked?{marked:true}:{}),color:SCOOTER_COLORS[Math.floor(rnd(lane.h,b,j,side)*SCOOTER_COLORS.length)]});
+      out.push({x,z,tx,tz,...(marked?{marked:true}:{}),color:marked?LANE326_PAINT[(b*5+j*7)%LANE326_PAINT.length]:SCOOTER_COLORS[Math.floor(rnd(lane.h,b,j,side)*SCOOTER_COLORS.length)]});
     }
   }
   return out;
@@ -591,20 +593,41 @@ export function laneTileContent(net,ground,tile,segs){
       line(-.95,-.42,-.9,.42);
       line(.9,-.42,.95,.42);
     }
-    if(sc.x < -165 || sc.x > -13 || sc.z < -32 || sc.z > -15)continue;
-    const at=(u,h,v)=>[sc.x+u*sc.tx-v*sc.tz,sc.y+h,sc.z+u*sc.tz+v*sc.tx];
-    const face=(x,y,z,w,h,color)=>E.quad(at(x,y,z-w),at(x,y+h,z-w),at(x,y+h,z+w),at(x,y,z+w),color);
-    face(-.844,.55,0,.105,.088,lin(0xb82417));
-    face(-.805,.375,0,.102,.108,COL.white);
-    for(const side of [-1,1]){
-      const z=.285*side;
-      E.quad(at(.39,1.08,z),at(.39,1.26,z*1.2),at(.39,1.26,z*1.2+.018),at(.39,1.08,z+.018),COL.tyre);
-      face(.39,1.235,z*1.2,.064,.078,COL.tyre);
-      face(.386,1.245,z*1.2,.05,.056,COL.pole);
-      E.quad(at(-.56,.15,.18*side),at(-.56,.27,.18*side),at(-.19,.25,.18*side),at(-.19,.155,.18*side),COL.rail);
-    }
+    if(sc.x < -180 || sc.x > -13 || sc.z < -34 || sc.z > -15)continue;
+    emitScooterTrim(E,sc);
   }
   return {pos:E.pos,col:E.col,scooters};
+}
+
+// Trim shares the street colour batch. Keep mirrors inside the 64 cm bar span.
+export function emitScooterTrim(E,sc){
+  const at=(u,h,v)=>[sc.x+u*sc.tx-v*sc.tz,sc.y+h,sc.z+u*sc.tz+v*sc.tx];
+  const face=(x,y,z,w,h,color)=>E.quad(at(x,y,z-w),at(x,y+h,z-w),at(x,y+h,z+w),at(x,y,z+w),color);
+  const disc=(point,c,color)=>{
+    for(let i=0;i<8;i++)E.tri(c,point(i*Math.PI/4),point((i+1)*Math.PI/4),color);
+  };
+  const lens=(x,y,z,w,h,color)=>disc(a=>at(x,y+h*Math.sin(a),z+w*Math.cos(a)),at(x,y,z),color);
+  const silver=lin(0xb6bfc2),amber=lin(0xf6a335),rubber=lin(0x343739);
+  face(-.844,.55,0,.105,.088,lin(0xb82417));
+  face(-.805,.375,0,.102,.108,COL.white);
+  lens(.562,1.057,0,.094,.061,silver);
+  lens(.566,1.057,0,.078,.047,lin(0xfff5d6));
+  const tread=(u,h,w,c)=>E.quad(at(u,h,-.155),at(u+w,h,-.155),at(u+w,h,.155),at(u,h,.155),c);
+  tread(-.13,.345,.53,rubber);
+  for(let j=0;j<5;j++)tread(-.08+j*.095,.349,.012,COL.rail);
+  for(const side of [-1,1]){
+    const z=.25*side;
+    E.quad(at(.39,1.08,.19*side),at(.39,1.24,z),at(.39,1.24,z+.014),at(.39,1.08,.19*side+.014),COL.tyre);
+    lens(.39,1.24,z,.062,.046,COL.tyre);
+    lens(.386,1.24,z,.051,.035,lin(0xb8d3df));
+    face(-.84,.55,.145*side,.032,.053,amber);
+    face(.464,1.045,.177*side,.042,.035,amber);
+    E.quad(at(-.56,.15,.18*side),at(-.56,.27,.18*side),at(-.19,.25,.18*side),at(-.19,.155,.18*side),COL.rail);
+    for(const x of [-.65,.62]){
+      for(const [r,d,c] of [[.147,.071,silver],[.11,.073,rubber],[.047,.076,silver]])
+        disc(a=>at(x+r*Math.cos(a),.215+r*Math.sin(a),side*d),at(x,.215,d*side),c);
+    }
+  }
 }
 
 // Low-poly scooter facing +X, body in white so each instance can tint it.

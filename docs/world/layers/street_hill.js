@@ -109,6 +109,12 @@ export function streetHill(context){
     row(-21.25,4.5,-4.92+side*(j+.5)*.22,.235,277-j*7.5,10,0x994333);
     for(const x of [-21,-17.12])row(x,.12,-4.92+side*(j+.5)*.22,.23,218,60-j*7.5,0xa36753);
   }
+  // Close the eaves and return the brick courses around the exposed gable.
+  row(-21.3,4.6,-4.92,.17,284,10,0x723b31);
+  for(const side of [-1,1])row(-21.27,4.54,-4.92+side*1.76,.11,215,12,0x693d35);
+  for(let j=0;j<15;j++)row(-17.008,.022,-4.92,3,8+j*15,1.2,0xc48e75);
+  row(-17.15,.084,-3.31,.084,3,215,0x635b53);
+  row(-17.15,.084,-3.23,.22,211,7,0x635b53);
   for(let i=0;i<18;i++)row(-16.6+i*.17,.065,-3.6,.08,0,172,0x3b4042);
   for(const h of [30,155])row(-16.6,3,-3.57,.055,h,5,0x383c40);
   for(const [i,segments] of ['abgcd','abcdef'].entries()){
@@ -161,6 +167,21 @@ export function streetHill(context){
   for(const x of [-38.2,-34])row(x,.2,-4.05,.75,-8,264,wall);
   row(-38.2,4.4,-4.12,1.2,245,15,0x616261);
   row(-38.2,4.4,-3.53,1.05,0,12,0x9b9893);
+  // Return the garage jambs on the property side, with a recessed plinth.
+  for(const x of [-38.2,-34]){
+    row(x,.2,-5.12,1.5,-10,260,0x777673);
+    row(x,.24,-4.84,2.25,-6,39,0x545554);
+    row(x,.22,-5.17,1.34,244,16,0x616261);
+    for(let j=0;j<6;j++)row(x-.012,.224,-4.83,2.04,48+j*32,1.8,0x66635f);
+  }
+  // A stepped return closes the exposed end of the planted bank.
+  for(let j=0;j<3;j++){
+    const depth=-3.9-j*.57,h=123-j*28;
+    row(-41.67,.24,depth,.59,-14,h+14,wall);
+    row(-41.71,.32,depth,.61,h,8,0xbfb5a3);
+    for(let k=1;k*24<h;k++)row(-41.44,.024,depth,.56,k*24,2,0x68685e);
+    shrub(-41.95,edge(-41.95)+depth-.38,.35,.63+j*.1,0x597340);
+  }
   // Yellow warning sleeves on the two sides of the junction mirror.
   for(const x of [-39.1,-37.1]){
     row(x,.15,-3.27,.15,0,92,0xe3af33);
@@ -183,12 +204,22 @@ export function streetHill(context){
   // Gabled red portal and pennants. No lettering.
   for(const x of [-91,-88]){
     row(x,.24,-4,.28,0,306,0xb13c2a);
+    row(x-.13,.5,-4,.56,-9,35,0x655f55);
+    row(x-.09,.42,-4,.46,26,15,0x999181);
+    row(x-.08,.4,-4,.44,245,12,0x873728);
+    row(x-.22,.68,-4,.58,257,13,0xbf522f);
+    row(x-.36,.96,-4,.68,270,11,0x733525);
     row(x,.05,-3.67,.06,0,321,0x64523d);
     row(x,.5,-3.65,.04,235,80,0xe6ad39);
   }
   row(-91.6,4.4,-4,.81,281,25,0xa13a27);
   row(-91.2,3.6,-4,.63,306,17,0xe58338);
   row(-90.8,2.8,-4,.52,323,14,0x8a3826);
+  row(-91.65,4.5,-4,.86,300,7,0x783d2c);
+  for(const side of [-1,1]){
+    row(-89.4+side*2.12-.19,.38,-4,.83,306,10,0xb65129);
+    row(-89.4+side*2.24-.09,.18,-4,.83,316,9,0xda7631);
+  }
   // Garage shutter and bottle balusters.
   row(-64,4.5,-4.08,.24,-5,253,0x454847);
   row(-64,4.5,-3.55,1.1,0,13,0xafa99e);

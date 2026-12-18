@@ -190,10 +190,19 @@ export function streetGaps(context){
       panel(-2.18,side*.59,.774,.035,.4,.144,0xa4332e);
       panel(.78,side*.807,.997,.2,.105,.102,paint);
     }
-    if(!c.covered)panel(2.181,0,.59,.035,.81,.19,0x24282a);
+    if(!c.covered){
+      panel(2.181,0,.59,.035,.81,.19,0x24282a);
+      panel(-2.186,0,.654,.03,.55,.196,0x26292c);
+      panel(-2.206,0,.654,.015,.45,.138,0xe5e3d8);
+      panel(-2.18,0,.467,.054,1.59,.06,0x36383a);
+      for(const side of [-1,1]){
+        panel(-2.203,side*.467,.754,.016,.113,.048,0xeee2c6);
+        panel(-2.203,side*.705,.805,.016,.144,.046,0xd97929);
+      }
+    }
   }
   // Lattice concrete wall: moss-dark panel, repeating diamond ribs, ferns on top.
-  const H=GAPS.wallHigh*100,diag=Math.atan2(H/2,1.2);
+  const H=GAPS.wallHigh*100;
   for(const w of plan.wall){
     const dark=w.i%3===0?0x35452f:0x3f4e36;
     part(w,0,0,0,H,w.len,.45,dark);
@@ -201,7 +210,14 @@ export function streetGaps(context){
     for(const f of [0,.5,1])part(w,-w.len/2+f*w.len,-.27,0,H,.2,.12,0x77786c);
     for(const y of [0,H/2-6,H-12])part(w,0,-.27,y,y+12,w.len,.12,0x77786c);
     for(const [a,y0,sgn] of [[-w.len/4,0,1],[w.len/4,0,-1],[-w.len/4,H/2,-1],[w.len/4,H/2,1]]){
-      part(w,a,-.28,y0+H/4-4,y0+H/4+4,Math.hypot(w.len/2,H/400),.08,0x6e6f64,0,sgn*Math.atan2(H/400,w.len/2));
+      // Each brace spans half the 340 cm wall height, not a quarter.
+      // Anchor at the panel centre so the slope does not shift individual ends.
+      const rise=H/200,run=w.len/2;
+      const h=point(w.x,w.z)[2];
+      const [u,v]=t.worldToPlan(w.x+w.tx*a+w.tz*.31,w.z+w.tz*a-w.tx*.31);
+      const mid=h+y0+H/4;
+      kit.rbox('front',u,v,mid-4,mid+4,Math.hypot(run,rise)*100,8,yaw(w.tx,w.tz),0x6e6f64);
+      kit.items.at(-1).slope=sgn*Math.atan2(rise,run);
     }
     if(w.i%4===1)ball(w,0,-.3,40,1.1,.35,.15,0x2f5a2c);
     if(w.i%2===0){
