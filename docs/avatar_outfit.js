@@ -603,6 +603,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     torso.add(outfit);
     outfit.updateWorldMatrix(true, false);
     outfit.bind(new THREE.Skeleton(boneList), outfit.matrixWorld);
-    outfit.frustumCulled = false;
+    // Cull by a generous pose-independent sphere (the bind pose can undersell a swinging arm or leg) so the 39k
+    // triangle outfit is skipped when the walker is outside the view; the old unconditional draw never was.
+    merged.computeBoundingSphere();
+    merged.boundingSphere.radius = merged.boundingSphere.radius * 1.9 + 0.35;
+    outfit.frustumCulled = true;
   }
 }

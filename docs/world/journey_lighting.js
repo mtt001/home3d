@@ -117,6 +117,9 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
       u.below.value.setHex(0x182136);u.sunTint.value.setHex(0);
     }
     fixtures.forEach(m=>{m.material=dusk?lit:unlit;});
+    // In the morning the four pool lights are always at intensity 0: hide them so every lit material runs 1 point light
+    // (the lift lamp) instead of 5. Only a period change recompiles; the pool never changes size while it is on.
+    lights.forEach(l=>{l.visible=dusk;});
     lastX=Infinity;lastZ=Infinity;
   }
   // outdoor: 0 inside the building .. 1 outside, eased by the player over the seam (journey_seam.js), so the
@@ -170,8 +173,12 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
           }
         }
         else {
-          const closest=fixtures.filter(m=>m.position.y>floor+180 && m.position.y<floor+410)
-            .sort((a,b)=>Math.hypot(x-a.position.x,z-a.position.z)-Math.hypot(x-b.position.x,z-b.position.z))[0];
+          let closest=null,best=Infinity;   // nearest ceiling fixture on this floor, no per-frame array/sort
+          for(const m of fixtures){
+            if(!(m.position.y>floor+180 && m.position.y<floor+410))continue;
+            const d=Math.hypot(x-m.position.x,z-m.position.z);
+            if(d<best){best=d;closest=m;}
+          }
           if(closest)place(closest.position.x,floor+232,closest.position.z,39000*(1-out),310);
         }
       }

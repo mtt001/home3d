@@ -127,7 +127,7 @@ export function trafficLayer(){
       const KINDS=[...new Set(FLEET)];
       const batches=Object.fromEntries(KINDS.map(kind=>{
         const geometry=vehicleModel(T,kind),mesh=new T.InstancedMesh(geometry,material,FLEET.filter(k=>k===kind).length);
-        mesh.name=kind;mesh.frustumCulled=false;root.add(mesh);return [kind,{mesh,geometry,count:0}];
+        mesh.name=kind;mesh.boundingSphere=new T.Sphere();root.add(mesh);return [kind,{mesh,geometry,count:0,box:new T.Box3()}];
       }));
       // Mixed traffic: sedans (a few taxi-yellow), compact SUVs, delivery trucks, a bus and many moving 機車. Speeds differ by kind and car.
       const CAR_COLORS=[0xe9ecee,0x9aa2a8,0x23272b,0xb23a32,0x35557f,0xd8d1c2,0x5a6b5e],TAXI=0xf2b705,VAN_COLORS=[0xf4f4f0,0xe8e2d0,0xc9ced1];
@@ -152,6 +152,7 @@ export function trafficLayer(){
             car.stops=trafficStops(car.path,{details:{points:signals}},car.reverse);
         }
         const people=state.people??[];
+        for(const b of Object.values(batches))b.box.makeEmpty();
         for(const car of cars){
           let speed=car.speed;
           for(const stop of car.stops){
@@ -177,11 +178,18 @@ export function trafficLayer(){
           car.at=(car.at+speed*Math.min(.1,Math.max(0,dt)))%car.path.length;
           placeVehicle(dummy,car.kind,x,z,Math.atan2(dx,dz),c.ground);
           const visible=car.at>4&&car.at<car.path.length-4;
+          if(visible)batches[car.kind].box.expandByPoint(dummy.position);
           dummy.scale.setScalar(visible?1:0);dummy.updateMatrix();
           batches[car.kind].mesh.setMatrixAt(car.slot,dummy.matrix);
           car.lamp={x,y:dummy.position.y,z,yaw:dummy.rotation.y,pitch:dummy.rotation.x,visible};
         }
-        for(const b of Object.values(batches))b.mesh.instanceMatrix.needsUpdate=true;
+        // Each batch is culled by the box around its moving cars (+ vehicle length), not drawn whole in every view.
+        for(const b of Object.values(batches)){
+          b.mesh.instanceMatrix.needsUpdate=true;
+          const sphere=b.mesh.boundingSphere;
+          if(b.box.isEmpty())sphere.set(sphere.center.set(0,0,0),0);
+          else{b.box.getCenter(sphere.center);sphere.radius=b.box.min.distanceTo(b.box.max)/2+8;}
+        }
         // Evening only: headlights, tail lights and a faint pool ahead of each car.
         if(lights.update()){
           cars.forEach((car,i)=>{

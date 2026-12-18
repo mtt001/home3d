@@ -38,7 +38,7 @@ async function until(test,{timeout=60000,every=250}={}){
 const click=sel=>{const el=typeof sel==='string'?document.querySelector(sel):sel;if(!el)throw Error('missing '+sel);el.click();return el;};
 const byText=(text,root=document)=>[...root.querySelectorAll('button')].find(b=>b.textContent.trim().includes(text)&&b.offsetParent!==null);
 
-function instrument(renderer){
+export function instrument(renderer){
   if(renderer.__perfProbe)return renderer.__perfProbe;
   const probe={frames:[],renders:[],longTasks:[],allLongTasks:[],recording:false};
   const render=renderer.render.bind(renderer);
@@ -53,7 +53,7 @@ function instrument(renderer){
   return renderer.__perfProbe=probe;
 }
 
-async function sample(renderer,{frames=180,maxMs=8000}={}){
+export async function sample(renderer,{frames=180,maxMs=8000}={}){
   const probe=instrument(renderer);
   probe.renders=[];probe.longTasks=[];probe.recording=true;
   const stamps=[];const t0=performance.now();
@@ -98,7 +98,7 @@ export async function drawBreakdown(renderer,scene,top=15){
 }
 
 // Wait until the outdoor world finished warming and its streaming backlog stopped growing.
-async function worldSettled(getWorld,{timeout=90000,quietMs=2500}={}){
+export async function worldSettled(getWorld,{timeout=90000,quietMs=2500}={}){
   let last='',since=performance.now();
   return until(()=>{
     const w=getWorld();if(!w)return false;

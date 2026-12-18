@@ -169,7 +169,7 @@ export function skyLayer({scene,camera,cx,cy}){
       // Dusk lamp glow and ground pools (one Points + one InstancedMesh) and
       // a few stars (one Points); all hidden until the dusk fade starts.
       const lamps=createLampGlow(T,context),stars=createStars(T);
-      group.add(lamps.group);sky.add(stars.stars);
+      group.add(lamps.group,stars.stars);   // stars follow the dome by position (below), so the dome can be skipped on its own
       group.userData.glow=lamps;group.userData.stars=stars;
       const pos=new T.Vector3();let period='',season='',fade=1;
       // Palette, fog tint and cloud colour glide to the new period over ~1 s.
@@ -179,6 +179,9 @@ export function skyLayer({scene,camera,cx,cy}){
         camera.getWorldPosition(pos);
         const [x,y,z]=transform.sceneToWorld(pos.x,pos.y,pos.z,cx,cy);
         sky.position.set(x,y,z);horizon.position.set(x,0,z);
+        stars.stars.position.copy(sky.position);
+        // The walk's own sky dome (journey_lighting) is drawn right after this one with no depth test and covers it completely.
+        sky.visible=!context.journeyActive;
         const preset=readPeriod();
         const next=nightClock.skyPeriod?.(preset)??preset;
         const clock=nightClock.solarSky;
