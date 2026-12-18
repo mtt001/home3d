@@ -13,7 +13,7 @@ function segNear(p,a,b){
 // Deterministic hash in [0,1).
 const rnd=(...k)=>{let h=2166136261;for(const v of k){h^=Math.floor(v*1000)+7919;h=Math.imul(h,16777619);}return ((h>>>0)%100000)/100000;};
 export const SCOOTER_PALETTE=Object.freeze([0x1d1d1f,0xf2f2f0,0xb9bec2,0xc8342b,0x2f5f9e,0x2c8a86,0xe3892e,0x6b4aa1]);
-export const STREET_LIFE={radius:380,routeClear:1.2,zebraClear:6,maxScooters:160,poleSpacing:22};
+export const STREET_LIFE={radius:380,routeClear:1.2,zebraClear:6,maxScooters:160,poleSpacing:22,buriedRadius:80};
 
 export function planStreetLife(data,home,segs,{radius=STREET_LIFE.radius}={}){
   const net=laneNetwork(data),roads=new Map(data.roads.map(r=>[r.id,r]));
@@ -77,7 +77,10 @@ export function planStreetLife(data,home,segs,{radius=STREET_LIFE.radius}={}){
   }
   scooters.length=Math.min(scooters.length,STREET_LIFE.maxScooters);
   // Utility poles + wires along the 326 lane (sidewalk-less lanes named ...326巷).
-  const poles=[],spans=[];
+  // Underground power at the home block. Include the crossarm and the entire
+  // span, not just the endpoints. Street lights are independent of this plan.
+  const poles=[],spans=[], clear=STREET_LIFE.buriedRadius+.7;
+  const outside=p=>dist(p,home)>clear&&dist(p,[0,0])>clear;
   for(const lane of net.lanes.filter(l=>/326巷/.test(l.name??''))){
     let last=null,next=3;
     for(let i=0;i<lane.pts.length;i++){
@@ -85,9 +88,10 @@ export function planStreetLife(data,home,segs,{radius=STREET_LIFE.radius}={}){
       if(q.s<next)continue;next=q.s+STREET_LIFE.poleSpacing;
       for(const side of [1,-1]){
         const p=[q.x+q.nx*side*(lane.w/2+.9),q.z+q.nz*side*(lane.w/2+.9)];
-        if(dist(p,home)>radius||net.building(p[0],p[1]).inside||!routeOk(p,STREET_LIFE.routeClear))continue;
+        if(!outside(p)||dist(p,home)>radius||net.building(p[0],p[1]).inside||!routeOk(p,STREET_LIFE.routeClear))continue;
         const pole={p,lane:lane.id,side};poles.push(pole);
-        if(last&&last.lane===lane.id&&last.side===side&&dist(last.p,p)<40)spans.push([last,pole]);
+        if(last&&last.lane===lane.id&&last.side===side&&dist(last.p,p)<40&&
+          [home,[0,0]].every(c=>segNear(c,last.p,p)[0]>clear))spans.push([last,pole]);
         last=pole;break;
       }
     }

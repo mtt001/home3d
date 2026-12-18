@@ -29,31 +29,16 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   const leaf = (x,y,z,h,r,m,rotation=[0,0,0]) => {
     const items=foliage.get(m)||[]; items.push([x-cx,y,z-cy,h,r,rotation]); foliage.set(m,items);
   };
-  const label = (text, bg, fg='#fff', sub='') => {
-    const c=document.createElement('canvas'); c.width=1024; c.height=256;
-    const g=c.getContext('2d'); g.fillStyle=bg; g.fillRect(0,0,c.width,c.height);
-    g.fillStyle=fg; g.textAlign='center'; g.textBaseline='middle';
-    g.font='bold 116px "Noto Sans CJK TC", "PingFang TC", sans-serif'; g.fillText(text,512,sub?104:130,960);
-    if(sub){g.font='bold 38px sans-serif';g.fillText(sub,512,204,960);}
-    const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
-    return mat('#ffffff',{map:tex, side:THREE.DoubleSide});
-  };
-  const verticalLabel = (text, bg, fg='#fff') => {
-    const c=document.createElement('canvas'); c.width=256; c.height=1024;
-    const g=c.getContext('2d'); g.fillStyle=bg; g.fillRect(0,0,c.width,c.height);
-    g.fillStyle=fg; g.textAlign='center'; g.textBaseline='middle'; g.font='bold 142px "Noto Sans CJK TC", "PingFang TC", sans-serif';
-    [...text].forEach((ch,i)=>g.fillText(ch,128,190+i*300));
-    const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
-    return mat('#ffffff',{map:tex,side:THREE.DoubleSide});
-  };
-  const panel = (x1,x2,y0,y1,z,face,bg,fg,text,sub='') => {
+  // Blank colour fields only. No logos, names or contact information.
+  const panel = (x1,x2,y0,y1,z,face,bg) => {
+    const tint=mat(bg,{side:THREE.DoubleSide});
     const w=x2-x1,h=y1-y0,mid=(x1+x2)/2;
     if(face==='west'){
       box(34,h+14,w+16,metal, -40,y0+h/2,mid);
-      plane(w,h,label(text,bg,fg,sub),-58,y0+h/2,mid,-Math.PI/2);
+      plane(w,h,tint,-58,y0+h/2,mid,-Math.PI/2);
     } else {
       box(w+16,h+14,34,metal,mid,y0+h/2,z-10);
-      plane(w,h,label(text,bg,fg,sub),mid,y0+h/2,z+8,0);
+      plane(w,h,tint,mid,y0+h/2,z+8,0);
     }
   };
 
@@ -76,26 +61,9 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     box(46,54,b-a,shutter,-28,-754,(a+b)/2);
     for(let yy=-778;yy<-733;yy+=7) box(48,2,b-a,darkMetal,-31,yy,(a+b)/2);
   }
-  // One continuous west fascia: teal franchise panel, CHT mark, then open red field.
-  {
-    const c=document.createElement('canvas'); c.width=2048; c.height=128;
-    const g=c.getContext('2d'); g.scale(1,.5); g.fillStyle='#cf352f'; g.fillRect(0,0,2048,256);
-    g.fillStyle='#167f83'; g.fillRect(0,0,590,256);
-    g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle';
-    g.font='bold 54px "Noto Sans CJK TC", "PingFang TC", sans-serif';
-    g.fillText('內湖麗湖加盟店',295,76); g.font='bold 48px sans-serif'; g.fillText('2633-5858',295,174);
-    g.fillStyle='#fff'; g.fillRect(640,24,120,208);
-    g.fillStyle='#168b8c'; g.beginPath(); g.arc(700,128,38,0,Math.PI*2); g.fill();
-    g.strokeStyle='#fff'; g.lineWidth=8; g.beginPath(); g.arc(700,128,25,0,Math.PI*2); g.stroke();
-    g.beginPath(); g.moveTo(675,128);g.lineTo(725,128);g.moveTo(700,103);g.lineTo(700,153);g.stroke();
-    g.fillStyle='#fff';g.font='bold 56px "Noto Sans CJK TC", "PingFang TC", sans-serif';g.textAlign='left';g.fillText('中信房屋',787,128);
-    const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
-    const fascia=mat('#fff',{map:tex,side:THREE.DoubleSide});
-    box(34,86,1330,metal,-40,-686,1057);
-    plane(1320,72,fascia,-58,-686,1057,-Math.PI/2);
-  }
-  // The dance studio projects above the fascia, matching the high sign in the reference.
-  panel(1450,1714,-458,-405,-42,'west','#f4f1e9','#354b49','京舞門','舞蹈工作室');
+  panel(397,830,-722,-650,-42,'west','#197a7d');
+  panel(830,1717,-722,-650,-42,'west','#c97846');
+  panel(1450,1714,-458,-405,-42,'west','#f4f1e9');
   // Deep glazing frames and an understated interior desk / chair rhythm.
   for(const z of [505,690,875,1060,1245,1430,1615]){
     box(7,242,5,deepBrown,-34,-891,z);
@@ -184,14 +152,14 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     }
   }
   // Shop sign band follows each measured frontage bay.
-  panel(22,648,-700,-632,1774,'south','#c93632','#fff','中信房屋','CHINATRUST REAL ESTATE');
-  panel(685,1274,-700,-632,1774,'south','#17669b','#fff','麗康診所','LE KANG CLINIC');
-  panel(1990,2518,-700,-632,1774,'south','#405d3f','#fff','');
+  panel(22,648,-700,-632,1774,'south','#c93632');
+  panel(685,1274,-700,-632,1774,'south','#17669b');
+  panel(1990,2518,-700,-632,1774,'south','#405d3f');
   // The Fun identity is a round dark-brown plaque; the adjacent fascia is intentionally blank.
   box(646,68,34,mat('#eee8dc'),1631,-666,1754);
   // Blue clinic projecting vertical sign at its west bay edge, clear of the 2F window band.
   box(56,128,28,clinicBlue,660,-684,1784);
-  plane(54,122,verticalLabel('麗康','#1e78ad','#fff'),660,-684,1800,0);
+  plane(54,122,clinicBlue,660,-684,1800,0);
 
   // One-piece canopy-like roller covers and fine pilaster belt course; no fixtures cross into 2F.
   for(const [a,b] of [[10,657],[676,1283],[1299,1963],[1979,2526]]){
@@ -199,7 +167,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     for(let yy=-770;yy<-731;yy+=6) box(b-a,2,45,darkMetal,(a+b)/2,yy,1772);
   }
   // Fun's circular emblem faces the south street.
-  const badgeMat=label('Fun','#49382f','#fff');
+  const badgeMat=cream;
   const badge=new THREE.Mesh(new THREE.CircleGeometry(44,32),badgeMat); badge.position.set(1630-cx,-670,1801-cy); root.add(badge);
   box(102,8,20,cream,1630,-720,1782);
 

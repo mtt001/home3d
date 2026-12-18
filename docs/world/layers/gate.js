@@ -1,3 +1,6 @@
+import * as frontage from './street_front.js';
+import * as hill from './street_hill.js';
+import * as district from './street_district.js';
 import {frontBend} from './front_bend.js';
 import {CORE} from '../../building_core.js';
 import {FINISH} from '../../building_core_finish.js';
@@ -68,7 +71,7 @@ export function gateLayer() {
     id: 'home-gate', minDist: 0, maxDist: 60,
     region: ({transform: t}) => {
       const a = t.planToWorld(-900, -1620), b = t.planToWorld(120, -740);
-      return [{key: 'gate', bounds: [a[0], a[1], b[0], b[1]]}];
+      return [{key: 'gate', bounds: [Math.min(a[0],-235), Math.min(a[1],-90), Math.max(b[0],95), Math.max(b[1],50)]}];
     },
     build(context) {
       const {THREE: T, transform: t} = context;
@@ -79,6 +82,9 @@ export function gateLayer() {
         it.c[1] = (context.ground(wx, wz) - t.altitude) * 100 + t.gradeCm + GATE.box.lift;
       }
       const bend = frontBend(context); layout.items.push(...bend.items); layout.blobs.push(...bend.blobs);
+      for (const part of [frontage.streetFront?.(context),hill.streetHill?.(context),district.streetDistrict?.(context)]) {
+        if(part){ layout.items.push(...part.items); layout.blobs.push(...part.blobs); }
+      }
       const made = buildMeshes(T, group, layout, palette);
       // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
       for (const m of made) if (m.name === 'detail lamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);

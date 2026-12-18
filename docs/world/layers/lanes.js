@@ -231,6 +231,13 @@ export function laneScooters(net,lane,segs){
 }
 function computeLaneScooters(net,lane,segs){
   const out=[],types=sideTypes(net,lane);
+  // Perpendicular bays at the bend, shared by rendering and collision.
+  const bays=lane.id==='road:420466834';
+  if(bays)for(let j=0;j<12;j++){
+    const x=-29.53+j*.94,z=-25+.0146*(x+10.5);
+    if(footprintClear(x,z,0,1,.9,.3,segs))
+      out.push({x,z,tx:0,tz:1,color:SCOOTER_COLORS[(j*5+2)%SCOOTER_COLORS.length]});
+  }
   for(const side of [-1,1])for(let b=0;b*16<lane.total-6;b++){
     if(rnd(lane.h,b,side,7)>.55)continue;
     const s0=b*16+1.5+rnd(lane.h,b,side,8)*5,n=2+Math.floor(rnd(lane.h,b,side,9)*3);
@@ -240,6 +247,7 @@ function computeLaneScooters(net,lane,segs){
       const q=sampleAt(lane,s),info=types[side][q.i];
       if(info.type==='none'||info.gap<3.2)continue;
       const o=side*(lane.w/2-.5),x=q.x+q.nx*o,z=q.z+q.nz*o;
+      if(bays&&x>-31&&x<-17.6&&z>-27)continue;
       if(!footprintClear(x,z,q.tx,q.tz,.9,.3,segs))continue;
       const flip=side>0?1:-1;
       out.push({x,z,tx:q.tx*flip,tz:q.tz*flip,color:SCOOTER_COLORS[Math.floor(rnd(lane.h,b,j,side)*SCOOTER_COLORS.length)]});

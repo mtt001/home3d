@@ -39,3 +39,34 @@ test('with real three the whole street life is 2 draws (one merged mesh, one ins
   assert.ok(meshes[1].isInstancedMesh&&meshes[1].count===plan.scooters.length);
   for(const kind of ['blue','sand','van','scooter','bus'])assert.ok(vehicleModel(T,kind).attributes.position.count>0);
 });
+
+test('buried services spare both the origin and home, including mid-span',()=>{
+  for(const center of [home,[0,0]]){
+    for(const {p} of plan.poles)assert.ok(Math.hypot(p[0]-center[0],p[1]-center[1])>80.7);
+    for(const [a,b] of plan.spans)assert.ok(near(center,a.p,b.p)>80.7);
+  }
+  assert.ok(plan.poles.some(({p})=>Math.hypot(...p)>100));
+});
+
+import * as front from './layers/street_front.js';
+import * as hill from './layers/street_hill.js';
+import * as district from './layers/street_district.js';
+import * as lanes from './layers/lanes.js';
+test('three detail plans use shared instancing, finite geometry and the sampled grade',()=>{
+  const transform=createTransform(homeFootprint(data),data.grid,0);
+  for(const draw of [front.streetFront,hill.streetHill,district.streetDistrict]){
+    const layout=draw?.({ground:()=>transform.altitude,transform});
+    const raised=draw?.({ground:()=>transform.altitude+1,transform});
+    assert.ok(layout.items.length>50);
+    const all=[...layout.items,...layout.blobs];
+    assert.ok(all.every(o=>o.finish==='front'&&o.c.every(Number.isFinite)&&o.s.every(x=>x>0)));
+    assert.ok(all.some((o,i)=>raised.items[i]&&Math.abs(raised.items[i].c[1]-o.c[1]-100)<.001));
+  }
+});
+test('a row of scooters fits the bend without displacing the route',()=>{
+  const net=lanes.laneNetwork?.(data);
+  const lane=net.lanes.find(l=>l.id==='road:420466834');
+  const row=lanes.laneScooters?.(net,lane,segs).filter(s=>s.x>-30&&s.x<-18.7&&s.tz===1);
+  assert.equal(row.length,12);
+  for(const s of row)assert.ok(lanes.footprintClear?.(s.x,s.z,s.tx,s.tz,.9,.3,segs));
+});
