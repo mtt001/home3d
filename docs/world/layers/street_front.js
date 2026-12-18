@@ -53,6 +53,7 @@ export function streetFront({ground,transform:t}){
     box(x+sign*.84,z,6.54,1.8,.11,.13,steel);
     box(x+sign*1.72,z,6.4,.78,.32,.17,ink);
     box(x+sign*1.72,z,6.37,.72,.29,.05,0xffefbb);
+    kit.items.at(-1).lampHeight=6.395;
   }
   post(-6.3,26,5.8);
   box(-6.3,26,1.2,.42,.36,.7,steel);

@@ -1,3 +1,4 @@
+import * as duskLights from './layers/dusk.js';
 import * as nightClock from './layers/night_clock.js';
 import {journeyRain} from './journey_rain.js';
 import {makeStreetGeometry} from './journey_signals.js';
@@ -6,6 +7,9 @@ import {createCarLight} from './journey_car_light.js';
 
 export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context,source,cx,cy}){
   const previous=daylight.period;
+  const registry=duskLights.lampRegistry?.(context);
+  // Use the actual heads of the two frontage lamps, including the terrain offset.
+  let version=-1,frontHeads=[];
   const skyGeometry=new T.SphereGeometry(50000,32,16);
   const skyMaterial=new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,depthTest:false,
@@ -93,6 +97,13 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
     direction.copy(sun.position).sub(sun.target.position).normalize();
     skyMaterial.uniforms.sunDir.value.copy(direction);
     const [x,y,z]=position,[wx,,wz]=context.transform.sceneToWorld(x,y,z,cx,cy);
+    if(registry && registry.version!==version){
+      version=registry.version;
+      frontHeads=[];
+      for(const list of registry.sources.values())for(const l of list){
+        if(l.frontage)frontHeads.push(context.transform.worldToScene(...l.head,cx,cy));
+      }
+    }
     if(Math.hypot(wx-lastX,wz-lastZ)>3){
       lastX=wx;lastZ=wz;
       const near=lamps.map(p=>({p,d:Math.hypot(p.p[0]-wx,p.p[1]-wz)}))
@@ -115,7 +126,16 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
       }
       if(out<1 && type!=='lift'){
         const floor=CORE.floorHeights.reduce((a,b)=>Math.abs(y-a)<Math.abs(y-b)?a:b);
-        if(type==='stairs')place(x,y+172,z,24000*(1-out),254);
+        // Keep the light well above shoulder height even on the half-landings.
+        if(type==='stairs')place(x,y+233,z,11200*(1-out),305);
+        else if(floor===CORE.floorHeights[0]){
+          // Fixed pools under the lobby panels and over the exit. Fade by distance
+          // instead of snapping one bright light from fixture to fixture.
+          for(const [a,b] of [[1062,355],[1050,95],[1050,-180]]){
+            const fade=Math.min(1,Math.max(0,(450-Math.hypot(x+cx-a,z+cy-b))/170));
+            if(fade>0)place(a-cx,floor+274,b-cy,37200*fade*(1-out),417);
+          }
+        }
         else {
           const closest=fixtures.filter(m=>m.position.y>floor+180 && m.position.y<floor+410)
             .sort((a,b)=>Math.hypot(x-a.position.x,z-a.position.z)-Math.hypot(x-b.position.x,z-b.position.z))[0];
@@ -126,7 +146,10 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
         party.set(x,y,z);
         // Along the courtyard path and under the guardhouse awning, in plan cm.
         for(const [a,b] of [[885,-568],[460,-840],[155,-1325]]){
-          if(Math.hypot(x+cx-a,z+cy-b)<550)place(a-cx,CORE.entrance.grade+227,b-cy,52000*out,490);
+          if(n<lights.length && Math.hypot(x+cx-a,z+cy-b)<550)place(a-cx,CORE.entrance.grade+227,b-cy,52000*out,490);
+        }
+        for(const [a,b,c] of frontHeads){
+          if(n<lights.length && Math.hypot(a-x,c-z)<1250)place(a,b-18,c,390000*out,1160);
         }
         for(const {group} of pool){
           if(!group.visible||n===lights.length)break;

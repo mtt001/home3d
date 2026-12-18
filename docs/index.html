@@ -2917,12 +2917,16 @@ function loop(now=0, frame=null) {
     performancePanel.onXRChange(xrPresenting);
   }
   fpvCardboard.refresh();
-  roomCeiling.visible=fpv.active && Number(wh.value)===100 && camera.position.y<M.wallHeight;
   const lampsOn=daylight.period==='night'||daylight.period==='dusk'||interiorLights[0]?.intensity>0;
   const cutaway=camera.position.y>M.wallHeight||wh.value<100||!furnAll.checked||!furnRoot.visible;
   for(const update of pendants)update?.(lampsOn,cutaway);
   groups.get('臥室1-2')?.userData.lampUpdate?.(lampsOn);
+  roomCeiling.visible=fpv.active && Number(wh.value)===100 && camera.position.y<M.wallHeight;
   journeyPlayer?.update?.(dt);
+  // The journey replaces the overview camera on its very first frame.
+  if(homeWorld.world?.context.journeyActive){
+    roomCeiling.visible=homeNear && Number(wh.value)===100 && camera.position.y>0 && camera.position.y<M.wallHeight;
+  }
   syncEntryGlass();
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
   lowerFloors.userData.setView?.({xr:xrPresenting, near:homeNear, tower:towerMode, overview:overviewSection,

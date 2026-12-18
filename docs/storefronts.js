@@ -1,3 +1,5 @@
+import * as clock from './world/layers/night_clock.js';
+import * as dusk from './world/layers/dusk.js';
 // Street-facing 1F retail reconstruction. All dimensions use surveyed plan cm.
 export function buildStorefronts(THREE, parent, cx, cy) {
   const root = new THREE.Group();
@@ -10,12 +12,20 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     const m = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.4, depthWrite: false, ...extra });
     m.userData.baseOpacity=extra.opacity ?? 0.4; mats.add(m); return m;
   };
+  // Keep frames and glazing unlit. Only the coloured faces and recessed
+  // shop backings respond to the same closing schedule as adjoining shops.
+  const lightboxes=new Map();
+  const lightbox=(color,base=0)=>{
+    const m=mat(color,{emissive:color,emissiveIntensity:base});
+    lightboxes.set(m,[base,Math.min(1.55,.68/Math.max(.1,m.color.r,m.color.g,m.color.b))]);
+    return m;
+  };
   const stone = mat('#b9aaa4'), stoneLight = mat('#c7b8b1'), brown = mat('#55433d');
   const deepBrown = mat('#382f2d'), metal = mat('#adb4b5'), darkMetal = mat('#55585a');
   const glass = mat('#263b3d', { opacity: 0.24 }), glassDark = mat('#27302f'), shutter = mat('#626166');
   const whiteTile = mat('#eeeae2'), planterRed = mat('#a83f32');
   const green = mat('#405d3f'), leafDark = mat('#1e5035'), leafMid = mat('#4d793c'), leafLight = mat('#94a849');
-  const blue = mat('#17649a'), clinicBlue = mat('#1e78ad'), funDark = mat('#49382f');
+  const blue = mat('#17649a'), clinicBlue = lightbox('#1e78ad'), funDark = mat('#49382f');
   const cream = mat('#eee8da'), warmInterior = mat('#9d8064'), chairMat = mat('#e5e2d9');
   const box = (w,h,d,m,x,y,z,rotation=0) => {
     if (!(w>0&&h>0&&d>0)) return;
@@ -35,7 +45,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   const FASCIA_Y0=-702, FASCIA_Y1=-634;
   const frameMat=mat('#3a3633');
   const fascia = (a,b,face,at,bg) => {
-    const lit=mat(bg,{emissive:bg,emissiveIntensity:.22});
+    const lit=lightbox(bg,.22);
     const h=FASCIA_Y1-FASCIA_Y0, mid=(FASCIA_Y0+FASCIA_Y1)/2, w=b-a, c=(a+b)/2;
     if(face==='west'){
       box(26,h,w,lit,at,mid,c);
@@ -166,7 +176,7 @@ export function buildStorefronts(THREE, parent, cx, cy) {
   fascia(1985,2522,'south',1774,'#50392f');
   // Vertical projecting signs at two bay edges, clear of the 2F window band.
   box(56,128,28,clinicBlue,660,-684,1784);
-  box(56,128,28,mat('#c7743c'),1291,-684,1784);
+  box(56,128,28,lightbox('#c7743c'),1291,-684,1784);
 
   // One-piece canopy-like roller covers and fine pilaster belt course; no fixtures cross into 2F.
   for(const [a,b] of [[10,657],[676,1283],[1299,1963],[1979,2526]]){
@@ -201,6 +211,16 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),material,parts.length);
     const dummy=new THREE.Object3D();
     parts.forEach(([w,h,d,x,y,z,a],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(...a);dummy.scale.set(w,h,d);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
+    if(material===glassDark){
+      material.emissive.setHex(0xffc783);
+      lightboxes.set(material,[0,.20]);
+    }
+    if(lightboxes.has(material)){
+      const [base,gain]=lightboxes.get(material);
+      dusk.duskDrive?.(mesh,e=>{
+        material.emissiveIntensity=base+gain*e*(clock.signPower?.value??1);
+      });
+    }
     mesh.instanceMatrix.needsUpdate=true; mesh.renderOrder=1; root.add(mesh);
   }
   let transparentState=true;

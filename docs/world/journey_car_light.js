@@ -15,7 +15,8 @@ export function createCarLight(T,root,cx,cy){
   return {panel,light,
     update([x,y,z]){
       // Car footprint (plus the doorway); the car ceiling sits 240 cm above its floor.
-      const near=x>1100&&x<1330&&z>288&&z<396&&y>=-1020&&y<=0;
+      const px=x+cx,pz=z+cy;
+      const near=px>1100&&px<1330&&pz>288&&pz<396&&y>=-1020&&y<=0;
       panel.visible=near;
       if(!near){light.intensity=0;return;}
       panel.position.set(1247-cx,y+236,342-cy);

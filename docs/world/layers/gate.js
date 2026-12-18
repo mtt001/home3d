@@ -29,6 +29,7 @@ const palette = {
   metal: {color: P.metal}, post: {color: P.post}, stone: {color: P.stone},
   lamp: {color: P.lamp, emissive: P.lampEmissive, emissiveIntensity: 1.2},
   screen: {color: P.screen, emissive: P.screenEmissive, emissiveIntensity: .5},
+  frontLamp: {color:0xffefbb,emissive:0xffcd89,emissiveIntensity:0},
   front: {color: 0xffffff}, paint: {color: P.paint}
 };
 
@@ -87,11 +88,19 @@ export function gateLayer() {
       for (const part of [frontage.streetFront?.(context),hill.streetHill?.(context),district.streetDistrict?.(context),gaps.streetGaps?.(context),fact.streetFact?.(context)]) {
         if(part){ layout.items.push(...part.items); layout.blobs.push(...part.blobs); }
       }
+      // Split luminous lenses only when batching, retaining the shared frontage plan.
+      for(const item of layout.items)if(item.lampHeight)item.finish='frontLamp';
       const made = buildMeshes(T, group, layout, palette);
       // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
-      for (const m of made) if (m.name === 'detail lamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);
+      for (const m of made) if (m.name === 'detail lamp'||m.name === 'detail frontLamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);
       const lamps = layout.items.filter(i => i.finish === 'lamp' && i.s[0] > 6)
         .map(i => planLamp(t, i.c[0], i.c[1] + i.s[1] / 2, i.c[2], GATE.grade, 1.8));
+      for(const i of layout.items)if(i.finish==='frontLamp'){
+        const [x,y,z]=i.c;
+        const groundY=y-i.lampHeight*100;
+        const lamp=planLamp(t,x,y,z,groundY,4.3);
+        lamps.push({...lamp,frontage:true});
+      }
       group.userData.lamps = lamps;
       group.userData.unregisterLamps = registerLamps(context, lamps);
       return group;
