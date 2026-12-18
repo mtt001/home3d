@@ -95,20 +95,20 @@ test('the shop edge stays clear for both rendering and collision',()=>{
   let checked=0,opposite=0;
   lane.pts.slice(1).forEach((b,i)=>{
     const a=lane.pts[i],z=(a.z+b.z)/2;
-    if(z<=6.5||z>=27)return;
+    if(z<=-15||z>=27)return;
     const east=Math.sign(a.nx);
     assert.equal(lane.types[east][i].type,'none');
     const west=lane.types[-east][i].type;
     if(z>8&&z<24)assert.notEqual(west,'wall','west shop frontage must stay visible');
-    if(west!=='none')opposite++;
-    checked++;
+    if(z>6.5&&west!=='none')opposite++;
+    if(z>6.5)checked++;
   });
   assert.ok(checked>=10&&opposite>0);
 });
-// Re-recorded after adding individual parking stripes and 2.16 m longitudinal pitch.
+// Re-recorded after clearing the spurious wall in front of the entrance (tile -1,0).
 // Independent all-lane clearance checks live in parking_clearance.test.mjs.
 test('lane tile geometry matches the recorded output and each tile builds in well under a frame budget',()=>{
-  const expected={'-4,-3':'76ad7fc36f','-3,-4':'942a9a5f29','-1,-6':'e1f9a400cd','-3,0':'d86aa84138','0,-3':'7ab39f3fe5','-1,0':'2afb4ff035','1,0':'1e768444ac','-1,-7':'96c9af050e'};
+  const expected={'-4,-3':'76ad7fc36f','-3,-4':'942a9a5f29','-1,-6':'e1f9a400cd','-3,0':'d86aa84138','0,-3':'7ab39f3fe5','-1,0':'9a5ac4ae7a','1,0':'1e768444ac','-1,-7':'96c9af050e'};
   warmLanes(net,context);
   let worst=0;
   // At zebra crossings the lane no longer paints a second strip over the road.
