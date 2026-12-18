@@ -1,6 +1,7 @@
 import {createPlayPose} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
+import * as Motion from './motion_polish.js';
 
 
 const TAU = Math.PI * 2;
@@ -327,6 +328,8 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   let clearGazePose = () => {};
   let gazeYaw = 0;
   let gazePitch = 0;
+  const gaze = Motion.makeGaze();
+  let seatedBefore = null, seatLeanT = 9;
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
   let leashRig = null;
@@ -500,7 +503,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, stairAt, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes: leashesInput, holdLeash, play, greet = false, time = 0 } = {}) {
+  function update({ x, z, yaw, stairAt, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt } = {}) {
     const leashes = Boolean(leashesInput);
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
     // External rope renderers opt in explicitly. An omitted flag means free hands.
@@ -605,6 +608,16 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
       const downAngle = Math.atan2(125, Math.max(1, closestDistance));
       targetPitch = Math.min(0.62, downAngle) * proximity;
     }
+    // No dog close by: glance at a point of interest (e.g. the TV) given in plan coordinates.
+    if (!closestDog || closestDistance >= 200) {
+      if (lookAt && Number.isFinite(lookAt.x) && Number.isFinite(lookAt.z) && focusBone) {
+        const heading = Number.isFinite(yaw) ? yaw : -root.rotation.y;
+        const dx = lookAt.x - avatarPlanX, dy = lookAt.z - avatarPlanY;
+        const a = Motion.lookAngles(Math.sin(heading) * dx - Math.cos(heading) * dy, -(Math.cos(heading) * dx + Math.sin(heading) * dy),
+          Number.isFinite(lookAt.y) ? lookAt.y - 160 : 0, 0.75, 0.35);
+        targetYaw += a.yaw; targetPitch += a.pitch;
+      }
+    }
     if(greet)targetPitch+=Math.max(0,Math.sin(time*7))*.22;
     // Waiting (e.g. at a crossing): now and then glance up the road and back.
     if (!walking && !crouched && !seated) {
@@ -613,21 +626,34 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     }
     targetYaw+=lookAhead;
     const gazeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
-    const gazeAlpha = 1 - Math.exp(-gazeDt * 7);
-    gazeYaw += (targetYaw - gazeYaw) * gazeAlpha;
-    gazePitch += (targetPitch - gazePitch) * gazeAlpha;
+    // A living head is never perfectly still: slow drift while idle, a counter-nod against the walking bob.
+    const idleW = 1 - gaitState.walkW;
+    targetYaw += 0.03 * Motion.drift(gaitState.clock, 1) * idleW;
+    targetPitch += 0.02 * Motion.drift(gaitState.clock, 2) * idleW;
+    const walkCycle = cyclePhase ?? gaitState.cycle;
+    targetPitch += -0.028 * Math.sin(TAU * 2 * walkCycle + 0.6) * gaitState.walkW;
+    // Head leads, neck follows a beat later, the torso joins only for big turns.
+    Motion.stepGaze(gaze, targetYaw, targetPitch, gazeDt);
+    gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
+    // Sitting down / standing up: the torso leans into the move (weight transfer) before the hips follow.
+    if (seatedBefore !== null && Boolean(seated) !== seatedBefore) seatLeanT = 0;
+    seatedBefore = Boolean(seated);
+    seatLeanT += gazeDt;
+    const seatLean = Math.sin(Math.PI * clampNumber(seatLeanT / 1.0, 0, 1)) * 0.2;
     if (focusBone) {
       const changes = [];
       const addGaze = (bone, yawPart, pitchPart) => {
         if (!bone) return;
         changes.push([bone.rotation, 'y', bone.rotation.y], [bone.rotation, 'x', bone.rotation.x]);
-        bone.rotation.y += gazeYaw * yawPart;
-        bone.rotation.x += gazePitch * pitchPart;
+        bone.rotation.y += yawPart;
+        bone.rotation.x += pitchPart;
       };
       if (neck && head && neck !== head) {
-        addGaze(neck, 0.4, 0.4);
-        addGaze(head, 0.6, 0.6);
-      } else addGaze(focusBone, 1, 1);
+        addGaze(neck, gaze.neck.x, gaze.neckP.x);
+        addGaze(head, gaze.head.x, gaze.headP.x);
+      } else addGaze(focusBone, gazeYaw, gazePitch);
+      if (bones.torso) addGaze(bones.torso, gaze.torso.x, seatLean * 0.6);
+      if (bones.abdomen) addGaze(bones.abdomen, 0, seatLean * 0.4);
       clearGazePose = () => {
         changes.forEach(([rotation, axis, value]) => { rotation[axis] = value; });
         clearGazePose = () => {};
