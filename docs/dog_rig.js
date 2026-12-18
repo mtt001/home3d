@@ -7,10 +7,10 @@
 import * as Motion from './motion_polish.js';
 
 export function makeDogRig(THREE, item = {}) {
-  const isSara = item.id === '狗-2' || /莎拉|沙拉|sala|sarah/i.test(item.name || '');
+  const isSara = item.breed_profile === 'sala' || item.id === '狗-2' || /莎拉|沙拉|sala|sarah/i.test(item.name || '');
   const w = Number(item.w) || (isSara ? 23 : 24), length = Number(item.d) || (isSara ? 55 : 58);
   const h = Number(item.h) || 42;
-  const white = 0xf8f6ef, tan = isSara ? 0xa56539 : 0xc59870, darkTan = 0x74442b;
+  const white = 0xfffef9, tan = isSara ? 0xae602d : 0xe2aa69, darkTan = 0x74442b;
   const harnessColor = isSara ? 0xb7c84b : 0x123b61;
   const trimColor = isSara ? 0xef7693 : 0x22b9a5;
   const root = new THREE.Group();
@@ -69,7 +69,7 @@ export function makeDogRig(THREE, item = {}) {
     }
     const haunch=spot(along,across,-.246,.58,.087,.45,1.1);
     const shoulder=spot(along,across,.042,-.62,.085,.425,2.4);
-    return mix(white,0xdeb98e,Math.max(haunch,shoulder)*smooth(.44,.60,height));
+    return mix(white,0xd29250,Math.max(haunch,shoulder)*smooth(.44,.60,height));
   }
   function bodyPoint(profile, angle) {
     const [x,back,belly,width] = profile;
@@ -183,15 +183,15 @@ export function makeDogRig(THREE, item = {}) {
   function facePigment(x,y,z) {
     const px=x/length, py=y/h, pz=z/w;
     const fuzz=.009*Math.sin(py*211+pz*97)+.007*Math.sin(px*283-pz*151);
-    const blaze=.037+.023*smooth(.13,.255,py)+.057*(1-smooth(.07,.15,py));
-    const mask=(1-smooth(.105,.151,px+fuzz))*smooth(.011,.074,py)
-      *smooth(blaze-.016,blaze+.027,Math.abs(pz)+fuzz)*smooth(-.114,-.063,px);
-    const eyePatch=spot(px,py,.047,.148,.118,.125,2.4) * smooth(.038,.145,-pz+fuzz);
-    // 莎拉 has a wide white blaze and a darker mask beside the eyes.
-    // 瑪吉 has a softer patch over just one eye.
-    const amber=isSara?mask:eyePatch*.91;
+    // 莎拉 · a white blaze continuous from the crown down the muzzle.
+    const blaze=.048+.016*smooth(.16,.25,py)+.048*(1-smooth(.05,.14,py));
+    const mask=(1-smooth(.10,.13,px+fuzz*.4))*smooth(-.024,.028,py)
+      *Math.max(1-smooth(-.08,-.04,px),smooth(blaze-.007,blaze+.007,Math.abs(pz)+fuzz*.25));
+    // 瑪吉 · warm eye surrounds, stronger on one side.
+    const eyePatch=spot(px,py,.053,.142,.108,.112,2.4)*smooth(.065,.137,Math.abs(pz)+fuzz);
+    const amber=isSara?mask:(pz<0?eyePatch:.43*spot(px,py,.079,.128,.065,.058,1.5)*smooth(.09,.16,pz));
     const brow=spot(px,py,.076,.135,.049,.038,1.5)*smooth(.065,.14,Math.abs(pz));
-    return mix(white,mix(isSara?tan:0xd2a57d,darkTan,.08+brow*(isSara?.32:.12)+.14*Math.sin(px*17+py*14)**2),amber)
+    return mix(white,mix(tan,darkTan,.08+brow*(isSara?.32:.12)+.14*Math.sin(px*17+py*14)**2),amber)
       .multiplyScalar(.97+.025*Math.sin(pz*125+px*68)*Math.sin(py*146+px*83));
   }
   sculptRings(head,'cranium',skull,isSara?40:36,facePoint,facePigment);
@@ -246,8 +246,8 @@ export function makeDogRig(THREE, item = {}) {
     [.066,.094,.278,.023,.015],[.070,.083,.264,.006,.005]
   ];
   for(const side of [-1,1]) {
-    const earRoot=isSara?0xa8663c:side<0?0xead3aa:0xefdcbc;
-    const earTip=isSara?0x734125:side<0?0xf6e6cd:0xfaf0de;
+    const earRoot=isSara?0x994f25:side<0?0xd59254:0xe2ac71;
+    const earTip=isSara?0x67351e:side<0?0xcf8f54:0xd79b62;
     sculptRings(head,`folded-ear-${side}`,earRings,14,
       ([x,y,z,rx,rz],a)=>[length*(x+rx*Math.cos(a)),h*(y+(isSara?.018:-.008)*smooth(.23,.09,y)),w*(side*z+rz*Math.sin(a))],
       (x,y)=>mix(earRoot,earTip,1-smooth(.11,.256,y/h))
@@ -257,11 +257,11 @@ export function makeDogRig(THREE, item = {}) {
     const orient=mesh=>mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),facing);
     // Slightly bigger eyes than the first rig (cuter), with a main and a small second catch-light.
     orient(ellipsoid(head,`eye-rim-${side}`,furMat,eye.toArray(),[w*.073,w*.059,w*.030],
-      isSara?0x523121:0x82654e,isSara?0x523121:0x82654e,10,6));
+      isSara?0x523121:0x82654e,isSara?0x523121:0x82654e,8,5));
     orient(ellipsoid(head,`glossy-eye-${side}`,eyeGlossMat,eye.clone().addScaledVector(facing,w*.013).toArray(),
-      [w*.060,w*(isSara?.048:.053),w*.038],white,white,isSara?16:12,isSara?10:8));
+      [w*.060,w*(isSara?.048:.053),w*.038],white,white,12,8));
     orient(ellipsoid(head,`eye-glint-${side}`,shineMat,eye.clone().addScaledVector(facing,w*.049)
-      .add(new THREE.Vector3(0,w*.020,-w*.010)).toArray(),[w*.015,w*.015,w*.007],0xffffff,0xffffff,8,6));
+      .add(new THREE.Vector3(0,w*.020,-w*.010)).toArray(),[w*.015,w*.015,w*.007],0xffffff,0xffffff,6,4));
     orient(ellipsoid(head,`eye-glint-small-${side}`,shineMat,eye.clone().addScaledVector(facing,w*.047)
       .add(new THREE.Vector3(0,-w*.016,w*.008)).toArray(),[w*.007,w*.007,w*.004],0xf3ebe0,0xf3ebe0));
   }
@@ -296,7 +296,7 @@ export function makeDogRig(THREE, item = {}) {
     const size=isSara?.72:1;
     const lock=ellipsoid(head,`cheek-lock-${side}-${i}`,furMat,
       [length*(.072+i*.028),h*(.035-i*.015),side*w*(.185-.014*i)],
-      [1.65*size,(2.25-.16*i)*size,1.09*size],0xe5dccb,white,5,3);
+      [1.65*size,(2.25-.16*i)*size,1.09*size],0xe5dccb,white,4,3);
     lock.rotation.z=-.36+i*.18;
   }
   ellipsoid(head,'lower-jaw',furMat,[length*.116,-h*.031,0],[length*.068,h*.039,w*.142],
@@ -306,8 +306,7 @@ export function makeDogRig(THREE, item = {}) {
 
   const tail=new THREE.Group(); tail.name='tail';
   tail.position.set(-length*.34,h*.65,0); body.add(tail);
-  // Angle Sara’s shorter plume back. Keep the chestnut root above the back
-  // even when the tail swings, with an ivory fan beyond the transition.
+  // 莎拉 has a shorter white plume. Its root meets the brown saddle.
   const plume=isSara ? [
     [0,0,.067],[.055,-.023,.077],[.095,-.043,.080],[.120,-.057,.078],
     [.144,-.072,.084],[.179,-.089,.096],[.218,-.103,.101],
@@ -320,15 +319,30 @@ export function makeDogRig(THREE, item = {}) {
   sculptRings(tail,'curved-white-tail',plume,isSara?16:12,([rise,x,radius],angle) =>
     [length*x+w*radius*Math.cos(angle), h*rise,
       w*((isSara?.08:0)*rise-radius*Math.sin(angle))],
-    (x,y,z)=>mix(white,tailBrown,isSara?1-smooth(.107,.154,y/h+.009*Math.sin(z*1.5+x)):0));
+    (x,y,z)=>mix(white,tailBrown,isSara?1-smooth(.13,.156,y/h+.009*Math.sin(z*1.5+x)):0));
 
+  // Overlapping, tapered tufts baked into the existing head and tail segments.
+  for(let i=0;i<8;i++){
+    const a=i*2.4, t=i/8;
+    const tuft=ellipsoid(tail,`plume-lock-${i}`,furMat,
+      [length*(isSara?-.094:-.046+t*.024)+1.63*Math.cos(a),h*(.165+t*.105),1.72*Math.sin(a)],
+      [.89,2.5,.83],0xf0e9db,white,4,3);
+    tuft.rotation.z=(isSara?.28:-.12)-.28*Math.cos(a);
+    tuft.rotation.x=.32*Math.sin(a);
+  }
+  if(!isSara) for(let i=-4;i<=4;i+=2){
+    const tuft=ellipsoid(head,`beard-tip-${i}`,furMat,
+      [length*(.139+.009*Math.cos(i*2)), -h*.066, i*.67],
+      [.76,2.42+.5*Math.cos(i*3),.78],0xede3ce,white,4,3);
+    tuft.rotation.x=-i*.064;tuft.rotation.z=.19;
+  }
   // Two webbing loops follow the sculpted coat. The rear loop sits behind the
   // forelegs; the angled front loop crosses the breast ahead of them.
   const straps=new THREE.Group(); straps.name='close-fitting-harness'; body.add(straps);
   const rear=()=>.047;
   const front=a=>.184+.045*(1-Math.cos(a));
   function makeBand(name,path,offset,width,material,lift) {
-    const positions=[], indices=[], segments=32;
+    const positions=[], indices=[], segments=24;
     for(let edge=0;edge<2;edge++) for(let i=0;i<segments;i++) {
       const a=i/segments*Math.PI*2;
       const rx=path(a)+(offset+(edge-.5)*width)/length;
@@ -344,31 +358,37 @@ export function makeDogRig(THREE, item = {}) {
     g.setIndex(indices); g.computeVertexNormals();
     const mesh=new THREE.Mesh(g,material); mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh);
   }
-  makeBand('ribcage-ellipse-webbing',rear,0,3.1,isSara?trimMat:strapMat,.34);
-  makeBand('breast-webbing',front,0,3.55,strapMat,.34);
-  makeBand('harness-contrasting-trim',front,-1.28,.43,trimMat,.48);
-  makeBand('harness-second-trim',front,1.28,.43,trimMat,.48);
-  makeBand('rear-webbing-edge',rear,-1.1,.40,trimMat,.48);
+  makeBand('ribcage-ellipse-webbing',rear,0,3.7,isSara?trimMat:strapMat,.34);
+  makeBand('breast-webbing',front,0,4.2,strapMat,.34);
+  makeBand('harness-contrasting-trim',front,-1.56,.61,trimMat,.48);
+  makeBand('harness-second-trim',front,1.56,.61,trimMat,.48);
+  makeBand('rear-webbing-edge',rear,-1.5,.55,trimMat,.48);
   function connector(name,angle,material,width) {
     const positions=[], indices=[];
-    for(let j=0;j<=8;j++) for(const side of [-1,1]) {
-      const a=angle+side*width, rx=rear()+(front(a)-rear())*j/8;
+    // Follow the curved chest instead of spanning the two edges with a flat chord.
+    const rows=5, sections=Math.ceil(width*8), row=sections+1;
+    for(let j=0;j<=rows;j++) for(let i=0;i<=sections;i++) {
+      const a=angle+(2*i/sections-1)*width, rx=rear()+(front(a)-rear())*j/rows;
       const [x,y,z]=bodyPoint(sectionAt(baseRings,rx),a);
-      positions.push(x,y+.53*Math.cos(a),z+.53*Math.sin(a));
-      if(j<8&&side===1) {const k=j*2; indices.push(k,k+1,k+2,k+1,k+3,k+2);}
+      positions.push(x,y+.57*Math.cos(a),z+.57*Math.sin(a));
+      if(j<rows&&i<sections) {
+        const k=j*row+i;
+        indices.push(k,k+1,k+row,k+1,k+row+1,k+row);
+      }
     }
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     geometry.setIndex(indices); geometry.computeVertexNormals();
     const mesh=new THREE.Mesh(geometry,material); mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh);
   }
-  connector('dorsal-harness-panel',0,strapMat,.30);
-  connector('sternum-harness-link',Math.PI,strapMat,.26);
+  connector('dorsal-harness-panel',0,strapMat,1.28);
+  connector('sternum-harness-link',Math.PI,strapMat,.35);
+  for(const side of [-1,1])connector('vest-border-'+side,side*1.33,trimMat,.045);
   const [bx,by]=bodyPoint(sectionAt(baseRings,.10),0);
   ellipsoid(straps,'webbing-buckle',detailMat,[bx,by+.73,0],[1.5,.55,1.52],white,white,8,5);
   // Rolled piping and a brushed fastening loop, baked into the body draw.
   makeBand('webbing-piping',rear,1.22,.27,isSara?strapMat:trimMat,.49);
-  const clip=new THREE.Mesh(new THREE.TorusGeometry(1.06,.19,5,14),new THREE.MeshStandardMaterial({color:0xb7b4a6,roughness:.32}));
+  const clip=new THREE.Mesh(new THREE.TorusGeometry(1.06,.19,4,10),new THREE.MeshStandardMaterial({color:0xb7b4a6,roughness:.32}));
   clip.name='buckle-ring';clip.position.set(bx,by+1.12,0);clip.rotation.y=Math.PI/2;straps.add(clip);
   // The leash clips onto the top of this buckle (read by worldDogTip in avatar_leashes.js).
   straps.userData.leashClip=[bx,by+.73+.5,0];
