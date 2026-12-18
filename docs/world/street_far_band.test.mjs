@@ -32,7 +32,7 @@ test('geometry is finite, uses the shared batches, and follows the sampled grade
   assert.ok(layout.items.length>200&&layout.items.length<900,'items '+layout.items.length);
   assert.ok(layout.blobs.length>20&&layout.blobs.length<150);
   assert.ok(all.every(o=>o.finish==='front'&&o.c.every(Number.isFinite)&&o.s.every(x=>Number.isFinite(x)&&x>0)));
-  assert.equal(layout.items.filter(i=>i.lampHeight).length,0,'no dusk-registry lamps');
+  assert.equal(layout.items.filter(i=>i.lampHeight).length,plan.lamps.length,'one light per lantern');
   const raised=band.streetFarBand({ground:()=>transform.altitude+1,transform,data});
   assert.equal(raised.items.length,layout.items.length);
   assert.ok(layout.items.every((o,i)=>Math.abs(raised.items[i].c[1]-o.c[1]-100)<.001));

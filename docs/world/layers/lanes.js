@@ -171,6 +171,10 @@ function sideTypes(net,lane){
       if(lane.id==='road:420466835' && side*A.nx>0 && mz>6.5 && mz<27){
         type='none';height=0;
       }
+      // Keep procedural walls and hedges out of the uphill parking strip.
+      if(lane.id==='road:439390361' && side*A.nz<0 && mx<-109 && mx>-215){
+        type='none';height=0;
+      }
       if(type!=='none'&&inLaneOpening(mx,mz)){type='none';height=0;}
       types[side].push({type,height,gap,block:Math.floor(s/12)});
     }
@@ -491,20 +495,35 @@ export function laneTileContent(net,ground,tile,segs){
 // Low-poly scooter facing +X, body in white so each instance can tint it.
 export function scooterParts(){
   const E=new Emit(),W=COL.white2;
-  const lifted=(x0,x1,y0,y1,z0,z1,col)=>{
-    const c=(x,y,z)=>[x,y,z];
-    const q=[[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]].map(p=>c(...p));
-    E.quad(q[4],q[5],q[6],q[7],col);E.quad(q[0],q[1],q[5],q[4],col);E.quad(q[3],q[2],q[6],q[7],col);
-    E.quad(q[0],q[3],q[7],q[4],col);E.quad(q[1],q[2],q[6],q[5],col);E.quad(q[0],q[1],q[2],q[3],shade(col,.6));
+  // Tapered panels; underfaces inside the frame are omitted.
+  const panel=(x0,x1,y0,y1,z,col,lean=0)=>{
+    const q=[[x0,y0,-z],[x1,y0,-z],[x1,y0,z],[x0,y0,z],
+      [x0+lean,y1,-z],[x1+lean,y1,-z],[x1+lean,y1,z],[x0+lean,y1,z]];
+    for(const [a,b,c,d] of [[4,7,6,5],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]])
+      E.quad(q[a],q[b],q[c],q[d],col);
   };
-  lifted(-.95,-.1,.34,.7,-.2,.2,W);
-  lifted(-.15,.55,.22,.3,-.19,.19,shade(W,.85));
-  lifted(.45,.58,.3,.95,-.17,.17,W);
-  lifted(-.78,-.12,.7,.82,-.17,.17,COL.seat);
-  lifted(.4,.55,.95,1.05,-.34,.34,COL.seat);
-  lifted(.58,.65,.8,.9,-.07,.07,COL.lamp);
-  lifted(.42,.84,0,.42,-.06,.06,COL.tyre);
-  lifted(-.9,-.46,0,.44,-.07,.07,COL.tyre);
+  // Wheels turn around local Z. The instance direction is local +X.
+  const wheel=x=>{
+    const rim=(i,z)=>[x+.215*Math.cos(i*Math.PI/4),.215+.215*Math.sin(i*Math.PI/4),z];
+    for(let i=0;i<8;i++){
+      const a=rim(i,-.065),b=rim(i+1,-.065),c=rim(i+1,.065),d=rim(i,.065);
+      E.quad(a,b,c,d,COL.tyre);
+      E.tri(b,a,[x,.215,-.065],COL.tyre);
+      E.tri(d,c,[x,.215,.065],COL.tyre);
+    }
+    for(const side of [-1,1]){
+      const z=side*.067,r=.085*side;
+      E.quad([x-r,.13,z],[x+r,.13,z],[x+r,.30,z],[x-r,.30,z],shade(W,.55));
+    }
+  };
+  wheel(-.65);wheel(.62);
+  panel(-.66,.59,.24,.34,.15,shade(W,.6));
+  panel(-.76,-.14,.34,.68,.21,W,-.08);
+  panel(-.8,-.13,.68,.795,.185,COL.seat,.065);
+  panel(.43,.62,.32,.93,.16,W,-.105);
+  panel(.33,.46,.93,1.04,.05,shade(W,.7));
+  panel(.32,.46,1.03,1.105,.32,COL.tyre);
+  panel(.46,.56,.99,1.12,.095,COL.lamp);
   return {pos:E.pos,col:E.col};
 }
 

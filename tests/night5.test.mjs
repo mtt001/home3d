@@ -4,6 +4,8 @@ import {pathToFileURL} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {createCarLight} from '../docs/world/journey_car_light.js';
 import {buildStorefronts} from '../docs/storefronts.js';
+import {planFarBand} from '../docs/world/layers/street_far_band.js';
+import {routeSegments} from '../docs/world/layers/lanes.js';
 import {gateLayer} from '../docs/world/layers/gate.js';
 import {DUSK,lampRegistry} from '../docs/world/layers/dusk.js';
 import {setWalkPeriod} from '../docs/world/layers/night_clock.js';
@@ -35,16 +37,34 @@ check('fascias and shop interiors brighten at night and return to daytime',t=>{
   assert.deepEqual(sample('morning'),day);
 });
 
-check('two local street lights share the lamp registry and track sloping ground',()=>{
+check('local and uphill street lights share the lamp registry and track sloping ground',()=>{
   const data=JSON.parse(readFileSync(new URL('../docs/walk3d/stream250/base.json',import.meta.url)));
   const transform=createTransform(homeFootprint(data),data.grid,0);
   const ctx={THREE:T,data,transform,ground:(x,z)=>transform.altitude+z*.02};
   const gate=gateLayer(),group=gate.build(ctx);
   const lamps=group.userData.lamps.filter(l=>l.frontage);
-  assert.equal(lamps.length,2);
+  const far=planFarBand({data,segs:routeSegments(ctx),home:transform.anchor}).lamps;
+  assert.ok(far.length>=3);
+  assert.equal(lamps.length,2+far.length);
+  const near=lamps.filter(({head,ground})=>Math.abs(head[1]-ground[1]-6.395)<1e-5);
+  assert.equal(near.length,2);
+  for(const {x,z} of far){
+    const found=lamps.filter(({head})=>Math.hypot(head[0]-x,head[2]-z)<1e-5);
+    assert.equal(found.length,1);
+    assert.ok(Math.abs(found[0].head[1]-ctx.ground(x,z)-3.64)<1e-5);
+  }
+  const lenses=group.children.find(m=>m.name==='detail frontLamp');
+  assert.equal(lenses.count,lamps.length);
+  const saved=DUSK.value;
+  try{
+    for(const value of [0,1,0]){
+      DUSK.value=value;lenses.onBeforeRender();
+      assert.equal(lenses.material.emissiveIntensity,3*value);
+    }
+  }finally{DUSK.value=saved;}
   for(const {head,ground} of lamps){
     assert.ok(Math.abs(ground[1]-ctx.ground(ground[0],ground[2]))<1e-5);
-    assert.ok(Math.abs(head[1]-ground[1]-6.395)<1e-5);
+    assert.deepEqual([head[0],head[2]],[ground[0],ground[2]]);
   }
   gate.dispose(group);
   assert.equal(lampRegistry(ctx).sources.size,0);

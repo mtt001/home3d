@@ -1,5 +1,5 @@
 // Everyday 內湖 street dressing: parked scooters (instanced), a generic convenience-store light box, trash cans, red/green 郵筒,
-// a bus-stop sign, a bench with a seated person and utility poles with overhead wires along the 326 lane.
+// a bus-stop sign, a bench with a seated person and one documented utility pole along the 326 lane.
 // Placement is a pure plan (`planStreetLife`) so it can be tested; the static props are merged into ONE vertex-coloured mesh and
 // the parked scooters into ONE instanced mesh (2 draw calls for everything here).
 import {laneNetwork,routeSegments} from './lanes.js';
@@ -13,7 +13,7 @@ function segNear(p,a,b){
 // Deterministic hash in [0,1).
 const rnd=(...k)=>{let h=2166136261;for(const v of k){h^=Math.floor(v*1000)+7919;h=Math.imul(h,16777619);}return ((h>>>0)%100000)/100000;};
 export const SCOOTER_PALETTE=Object.freeze([0x1d1d1f,0xf2f2f0,0xb9bec2,0xc8342b,0x2f5f9e,0x2c8a86,0xe3892e,0x6b4aa1]);
-export const STREET_LIFE={radius:380,routeClear:1.2,zebraClear:6,maxScooters:160,poleSpacing:22,buriedRadius:80};
+export const STREET_LIFE={radius:380,routeClear:1.2,zebraClear:6,maxScooters:160,buriedRadius:80};
 
 export function planStreetLife(data,home,segs,{radius=STREET_LIFE.radius}={}){
   const net=laneNetwork(data),roads=new Map(data.roads.map(r=>[r.id,r]));
@@ -76,25 +76,18 @@ export function planStreetLife(data,home,segs,{radius=STREET_LIFE.radius}={}){
     }
   }
   scooters.length=Math.min(scooters.length,STREET_LIFE.maxScooters);
-  // Utility poles + wires along the 326 lane (sidewalk-less lanes named ...326巷).
-  // Underground power at the home block. Include the crossarm and the entire
-  // span, not just the endpoints. Street lights are independent of this plan.
-  const poles=[],spans=[], clear=STREET_LIFE.buriedRadius+.7;
-  const outside=p=>dist(p,home)>clear&&dist(p,[0,0])>clear;
-  for(const lane of net.lanes.filter(l=>/326巷/.test(l.name??''))){
-    let last=null,next=3;
-    for(let i=0;i<lane.pts.length;i++){
-      const q=lane.pts[i];
-      if(q.s<next)continue;next=q.s+STREET_LIFE.poleSpacing;
-      for(const side of [1,-1]){
-        const p=[q.x+q.nx*side*(lane.w/2+.9),q.z+q.nz*side*(lane.w/2+.9)];
-        if(!outside(p)||dist(p,home)>radius||net.building(p[0],p[1]).inside||!routeOk(p,STREET_LIFE.routeClear))continue;
-        const pole={p,lane:lane.id,side};poles.push(pole);
-        if(last&&last.lane===lane.id&&last.side===side&&dist(last.p,p)<40&&
-          [home,[0,0]].every(c=>segNear(c,last.p,p)[0]>clear))spans.push([last,pole]);
-        last=pole;break;
-      }
-    }
+  // Owner field list F21: one pole on the uphill retaining-wall side.
+  // OSM gives the road axis only. Estimate the site near 100 m, never
+  // extrapolate more poles or a span without a second documented endpoint.
+  const poles=[],spans=[],clear=STREET_LIFE.buriedRadius+.7;
+  const lane=net.lanes.find(l=>l.id==='road:439390361');
+  if(lane){
+    const candidates=lane.pts.map(q=>[q.x+q.nx*(lane.w/2+.9),q.z+q.nz*(lane.w/2+.9)])
+      .filter(p=>p[0]<-97&&p[0]>-103&&dist(p,home)>clear&&dist(p,[0,0])>clear&&
+        !net.building(...p).inside&&routeOk(p,STREET_LIFE.routeClear));
+    candidates.sort((a,b)=>Math.abs(a[0]+100)-Math.abs(b[0]+100));
+    const p=candidates[0];
+    if(p&&dist(p,home)<=radius)poles.push({p,lane:lane.id,side:1});
   }
   // Generic convenience-store light box at the mouth of the 326 lane where it meets the main road.
   let store=null;
@@ -149,11 +142,33 @@ export function buildStreetLifeMeshes(T,plan,ground,scooterGeometry){
   if(plan.busStop){const {p,yaw}=plan.busStop,g=y(p);
     E.box(p[0],g,p[1],yaw,.08,2.7,.08,C.metal);E.box(p[0],g+2.0,p[1],yaw,.6,.7,.05,C.sign,C.white);E.box(p[0],g+2.55,p[1],yaw,.5,.1,.06,C.white);}
   if(plan.bench){const {p,yaw}=plan.bench,g=y(p),c=Math.cos(yaw),s=Math.sin(yaw);
-    E.box(p[0],g+.42,p[1],yaw,1.6,.07,.45,C.bench);E.box(p[0]-s*.2,g+.55,p[1]-c*.2,yaw,1.6,.5,.06,C.bench);
-    for(const o of [-.7,.7])E.box(p[0]+c*o,g,p[1]-s*o,yaw,.07,.42,.4,C.metal);
-    // Seated person: thighs forward, torso up, head.
-    const q=[p[0]+c*.25,p[1]-s*.25];
-    E.box(q[0],g+.49,q[1],yaw,.36,.16,.5,C.trouser);E.box(q[0],g+.5,q[1],yaw,.34,.6,.22,C.shirt);E.box(q[0],g+1.1,q[1],yaw,.2,.22,.2,C.skin,C.hair);}
+    const part=(u,v,h,w,H,d,color)=>{
+      const x=p[0]+c*u+s*v,z=p[1]-s*u+c*v;
+      E.box(x,g+h,z,yaw,w,H,d,color);
+    };
+    for(const v of [-.16,0,.16])part(0,v,.42,1.6,.07,.145,C.bench);
+    for(const h of [.59,.76,.93])part(0,-.22,h,1.6,.14,.05,C.bench);
+    for(const u of [-.68,.68]){
+      part(u,0,0,.07,.42,.4,C.metal);
+      part(u,-.24,.39,.05,.64,.05,C.metal);
+    }
+    // Seated figure, facing local +Z. Shoes follow the grade below the knees.
+    part(.25,0,.58,.35,.48,.23,C.shirt);
+    part(.25,0,1.06,.11,.08,.11,C.skin);
+    part(.25,.02,1.13,.19,.19,.19,C.skin);
+    part(.25,0,1.3,.205,.06,.204,C.hair);
+    part(.25,-.07,1.2,.20,.13,.09,C.hair);
+    for(const side of [-1,1]){
+      const u=.25+side*.103,arm=.25+side*.208;
+      const foot=ground(p[0]+c*u+s*.42,p[1]-s*u+c*.42)-g;
+      part(u,.155,.49,.18,.14,.51,C.trouser);
+      part(u,.36,foot+.065,.136,.51-foot,.14,C.trouser);
+      part(u,.42,foot,.15,.09,.26,C.hair);
+      part(arm,.02,.71,.085,.32,.13,C.shirt);
+      part(arm,.151,.66,.08,.085,.31,C.skin);
+      part(arm-side*.035,.3,.63,.09,.08,.105,C.skin);
+    }
+  }
   for(const p of plan.poles){const g=y(p.p);
     E.box(p.p[0],g,p.p[1],0,.2,8.2,.2,C.pole);E.box(p.p[0],g+7.4,p.p[1],0,1.3,.1,.1,C.pole);E.box(p.p[0],g+6.6,p.p[1],0,.7,.1,.1,C.pole);}
   for(const [a,b] of plan.spans)for(const [o,h] of [[-.55,7.5],[0,7.5],[.55,7.5],[-.3,6.7],[.3,6.7]]){

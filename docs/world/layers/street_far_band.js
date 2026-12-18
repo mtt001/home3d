@@ -167,7 +167,8 @@ export function streetFarBand(context){
     box(l,0,0,-20,60,.34,.34,iron);box(l,0,0,60,330,.1,.1,iron);box(l,0,0,150,158,.18,.18,iron);
     box(l,0,.25,300,306,.5,.05,iron);
     box(l,0,0,330,336,.38,.38,iron);
-    box(l,0,0,336,392,.3,.3,0xf6e7b8);   // unlit: the dusk lamp registry is capped to the near lights (tests/night5)
+    box(l,0,0,336,392,.3,.3,0xf6e7b8);
+    kit.items.at(-1).lampHeight=3.64; // lens centre, metres above local grade
     box(l,0,0,392,404,.42,.42,iron);ball(l,0,0,416,.09,.1,.09,iron);
   }
   // White-flowering trees: slim trunk, green crown, scattered white blossom clusters.

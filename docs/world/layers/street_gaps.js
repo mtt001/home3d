@@ -154,19 +154,43 @@ export function streetGaps(context){
     const x=o.x+o.tx*a-o.tz*b,z=o.z+o.tz*a+o.tx*b,[u,v,h]=point(x,z);
     kit.blob('front',u,h+y,v,rx*100,ry*100,rz*100,color);
   };
-  // Cars (heading along the lane): skirt, body, dark glass band, roof. One wears a silver cover.
+  // All panels share the existing front InstancedMesh. Use one grade per
+  // chassis so the roof, lights and windows stay aligned on the uphill bend.
   for(const c of plan.cars){
-    if(c.covered){
-      part(c,0,0,8,22,4.3,1.72,0x2a2a2a);
-      part(c,0,0,22,98,4.4,1.8,0xaeb3b6);
-      part(c,-.15,0,98,138,2.9,1.7,0xb7bcbf);
-      part(c,-.15,0,138,146,2.1,1.5,0xc0c4c7);
-    }else{
-      part(c,0,0,8,22,4.2,1.7,0x1c1c1c);
-      part(c,0,0,22,88,4.4,1.76,c.color);
-      part(c,-.2,0,88,122,2.5,1.72,0x20272c);
-      part(c,-.2,0,122,131,2.2,1.66,c.color);
+    const paint=c.covered?0xb9bfc2:c.color, glass=c.covered?0xb1b6b9:0x293c49;
+    const height=a=>ground(c.x+c.tx*a,c.z+c.tz*a);
+    const pitch=Math.atan2(height(1.4)-height(-1.4),2.8);
+    const base=t.gradeCm+100*((height(1.4)+height(-1.4))/2-t.altitude);
+    const panel=(a,b,y,len,w,h,tint,tilt=0)=>{
+      const u=a*Math.cos(pitch)-y*Math.sin(pitch);
+      const [x,z]=t.worldToPlan(c.x+c.tx*u-c.tz*b,c.z+c.tz*u+c.tx*b);
+      const mid=base+100*(y*Math.cos(pitch)+a*Math.sin(pitch));
+      kit.rbox('front',x,z,mid-h*50,mid+h*50,len*100,w*100,yaw(c.tx,c.tz),tint);
+      kit.items.at(-1).slope=pitch+tilt;
+    };
+    panel(0,0,.38,4.2,1.61,.28,0x26292c);
+    panel(0,0,.655,4.36,1.68,.47,paint);
+    panel(1.62,0,.915,1.06,1.62,.105,paint,-.09);
+    panel(-1.78,0,.94,.74,1.63,.12,paint,.05);
+    panel(-.19,0,1.15,1.93,1.52,.55,glass);
+    panel(.94,0,1.17,.79,1.49,.09,glass,-.72);
+    panel(-1.34,0,1.18,.7,1.48,.09,glass,.79);
+    panel(-.2,0,1.437,1.99,1.54,.095,paint);
+    for(const side of [-1,1]){
+      for(const x of [-1.4,1.4]){
+        // Overlapping crossed tyre blocks, with recessed silver hubs.
+        for(const angle of [0,Math.PI/4])panel(x,side*.752,.314,.455,.21,.455,0x1e2022,angle);
+        panel(x,side*.858,.314,.265,.01,.265,0x9da2a4);
+      }
+      if(c.covered)continue;
+      panel(-.15,side*.759,1.16,.088,.04,.54,0x1b2229);
+      panel(.98,side*.753,1.165,.79,.062,.065,paint,-.72);
+      panel(-1.35,side*.753,1.17,.69,.07,.09,paint,.79);
+      panel(2.181,side*.59,.74,.036,.38,.134,0xf7edcc);
+      panel(-2.18,side*.59,.774,.035,.4,.144,0xa4332e);
+      panel(.78,side*.807,.997,.2,.105,.102,paint);
     }
+    if(!c.covered)panel(2.181,0,.59,.035,.81,.19,0x24282a);
   }
   // Lattice concrete wall: moss-dark panel, repeating diamond ribs, ferns on top.
   const H=GAPS.wallHigh*100,diag=Math.atan2(H/2,1.2);

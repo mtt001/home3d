@@ -62,3 +62,29 @@ test('no utility pole or wire within 80 m of home or the origin, and none added 
     for(const c of [home,[0,0]])assert.ok(Math.hypot(x-c[0],z-c[1])>80.7,'pole-like piece near home');
   }
 });
+
+test('parked cars share the front batch, have four hubs each and a clear curb',()=>{
+  const hubs=layout.items.filter(o=>o.tint===0x9da2a4);
+  assert.equal(hubs.length,4*plan.cars.length);
+  for(const car of plan.cars){
+    const wheels=hubs.filter(o=>{
+      const [x,z]=transform.planToWorld(o.c[0],o.c[2]);
+      return Math.hypot(x-car.x,z-car.z)<2;
+    });
+    assert.equal(wheels.length,4);
+    assert.ok(wheels.every(w=>w.finish==='front'));
+    const index=lane.pts.findIndex(q=>q.x<=car.x)-1;
+    assert.ok(index>=0);
+    assert.equal(lane.types[-Math.sign(lane.pts[index].nz)][index].type,'none');
+  }
+});
+
+test('scooter has two tyre contacts, a raised seat and handlebars within one instance',()=>{
+  const {pos,col}=lanes.scooterParts();
+  assert.equal(pos.length,col.length);
+  assert.ok(pos.length/9<=144);
+  const points=Array.from({length:pos.length/3},(_,i)=>pos.slice(i*3,i*3+3));
+  assert.equal(new Set(points.filter(([,y])=>y===0).map(([x])=>x)).size,2);
+  assert.ok(points.some(([x,y,z])=>x<0&&y>.75&&Math.abs(z)>.15));
+  assert.ok(points.some(([x,y,z])=>x>0&&y>1&&Math.abs(z)>=.3));
+});

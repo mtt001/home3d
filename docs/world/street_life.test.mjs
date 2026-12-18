@@ -16,7 +16,7 @@ const near=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((p
 test('street life plan has every prop type, all finite, in range',()=>{
   assert.ok(plan.trash.length>=3&&plan.mailbox&&plan.busStop&&plan.bench&&plan.store);
   assert.ok(plan.scooters.length>30&&plan.scooters.length<=STREET_LIFE.maxScooters);
-  assert.ok(plan.poles.length>=4&&plan.spans.length>=3);
+  assert.equal(plan.poles.length,1);
   const all=[...plan.trash,plan.mailbox,plan.busStop,plan.bench,plan.store,...plan.scooters,...plan.poles];
   for(const o of all){assert.ok(o.p.every(Number.isFinite));assert.ok(Math.hypot(o.p[0]-home[0],o.p[1]-home[1])<=STREET_LIFE.radius+1);}
 });
@@ -26,8 +26,11 @@ test('props keep clear of the journey routes and the zebra crossings',()=>{
   }
   for(const o of [...plan.trash,...plan.scooters])for(const c of data.crosswalks)assert.ok(near(o.p,c.p[0],c.p[1])>=STREET_LIFE.zebraClear-.01);
 });
-test('the 326 lane has utility poles joined by overhead wire spans',()=>{
-  for(const [a,b] of plan.spans)assert.ok(Math.hypot(a.p[0]-b.p[0],a.p[1]-b.p[1])<40);
+test('only the documented upper lane pole is built, never synthetic spans',()=>{
+  assert.equal(plan.poles[0].lane,'road:439390361');
+  assert.ok(Math.abs(plan.poles[0].p[0]+100)<3);
+  assert.deepEqual(plan.spans,[]);
+  assert.deepEqual(planStreetLife(data,home,segs,{radius:80}).poles,[]);
 });
 test('mixed traffic: vans have lights, more pedestrians',()=>{
   assert.ok(LIGHT_SPEC.van.front>0&&MAX_WALKERS>=8);
