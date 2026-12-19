@@ -18,7 +18,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   // Keep the GLB's modeled clothing; only adjust its existing materials.
   material('Shirt')?.color.set(0xcdc5b4);
   const skin = material('Skin');
-  if (skin) { skin.color.set(0xe3b496); skin.roughness = 0.98; }
+  if (skin) { skin.color.set(0xd9aa8b); skin.roughness = 0.98; }
   material('Pants')?.color.set(0x5f6468);
 
   const add = (parent, geometry, surface, name) => {
@@ -55,7 +55,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x303336, roughness: 0.76 });
   const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
   const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x342921, roughness: 0.82, vertexColors: true });
-  const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xe3b496, roughness: 0.9 });
+  const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xd9aa8b, roughness: 0.9 });
+  const earMaterial = new THREE.MeshStandardMaterial({ color: 0xc58f72, roughness: 0.9 });
   const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x241a15, roughness: 0.3 });
   const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xfff8ee });
   const browMaterial = new THREE.MeshStandardMaterial({ color: 0x33261f, roughness: 0.9 });
@@ -217,9 +218,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       if (color !== undefined) mat.color.set(color);
       return add(torso, g, mat, name);
     };
-    for (const sign of [-1, 1]) {
-      patch([[sign*.025,.79,.22],[sign*.22,.76,.25],
-        [sign*.16,.53,.365],[sign*.045,.65,.34]], 'collar');
+    // A stand-up collar band around the neck, dipping at the front, so the neck blends into the shirt.
+    {
+      const bandMaterial = sleeveMaterial.clone(); bandMaterial.side = THREE.DoubleSide; bandMaterial.color.set(0xd2cab9);
+      const neckJoint = bone(/^head$/i), neckAt = new THREE.Vector3(0, .76, -.15);   // base of the neck, in torso space
+      if (neckJoint) { torso.updateWorldMatrix(true, true); neckAt.copy(torso.worldToLocal(neckJoint.localToWorld(new THREE.Vector3(0, -.5, -.03)))); }
+      add(torso, loft(2, 20, (t, a) => {
+        const front = Math.exp(-(((a - Math.PI / 2) / .8) ** 2)) + Math.exp(-(((a - Math.PI / 2 - Math.PI * 2) / .8) ** 2));
+        const r = .2 + .025 * t;
+        return [neckAt.x + r * Math.cos(a), neckAt.y + .11 + .15 * t - .1 * front * t, neckAt.z + r * Math.sin(a) * .92];
+      }), bandMaterial, 'collar');
     }
     // Two flapped chest pockets, like the owner's hiking shirt.
     patch([[.18,.40,.365],[.36,.40,.285],[.34,.19,.29],[.19,.18,.35]], 'breast-pocket');
@@ -294,30 +302,39 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     }
     const palm = joint('palm');
     if (palm) {
-      // Mitten: narrow wrist, broad flat palm, rounded finger block; thumb on the side.
-      const mitten = (t, a) => {
-        const [u, v] = squircle(a, 2.6), e = rounded(t, .1, .22);
-        const width = (.075 + .045 * Math.sin(Math.PI * Math.min(1, t / .62))) * e;
-        const thick = (.058 + .014 * Math.sin(Math.PI * t)) * e;
-        return [width * u, -.04 + .45 * t, thick * v - .012 * t * t];
-      };
-      // With a MiddleHand joint the finger block hangs from it, so a grip (owner_play.js)
-      // can curl the fingers round a ball; a knuckle roll covers the seam when it bends.
+      // Low-poly hand in Palm-bone space (+Y to the fingertips, -Z out of the palm face, thumb on the +sign side):
+      // a flat palm that narrows to the wrist, four slightly curled fingers that hang from MiddleHand (so a grip
+      // in owner_play.js can close them round a ball or the leash) and a two-part thumb from Thumb1.
+      const sign = side === 'l' ? 1 : -1, knuckleY = .2;
       const middle = palm.children.find((b) => b.isBone && /^middlehand/i.test(b.name));
-      const split = middle ? Math.min(.8, Math.max(.3, (middle.position.y + .04) / .45)) : 1;
-      add(palm, loft(Math.round(22 * split), 18, (t, a) => mitten(t * split, a)), faceMaterial, `smooth-hand-${side}`);
-      const thumb = add(palm, new THREE.SphereGeometry(1, 16, 12), faceMaterial, `thumb-${side}`);
-      if (thumb) { const sign = side === 'l' ? 1 : -1;
-        thumb.scale.set(.04,.115,.042); thumb.position.set(sign*.1,.14,.012); thumb.rotation.z = -sign*.42; }
-      if (middle) {
-        const fingers = add(palm, loft(Math.round(22 * (1 - split)) + 2, 18, (t, a) => mitten(split + t * (1 - split), a)), faceMaterial, `hand-fingers-${side}`);
-        const knuckle = add(palm, new THREE.SphereGeometry(1, 16, 10), faceMaterial, `hand-knuckle-${side}`);
-        const [, y] = mitten(split, 0);
-        knuckle.scale.set(.112, .04, .064); knuckle.position.set(0, y, -.012 * split * split);
+      const palmLoft = loft(9, 12, (t, a) => {
+        const [u, v] = squircle(a, 2.6), e = rounded(t, .12, .05);
+        const smooth = Math.min(1, t / .55), width = (.064 + .036 * smooth * smooth * (3 - 2 * smooth)) * e;
+        return [width * u, -.04 + .26 * t, (.04 + .012 * Math.sin(Math.PI * t)) * e * v];
+      });
+      add(palm, palmLoft, faceMaterial, `smooth-hand-${side}`);
+      // [x offset toward the thumb, length, radius, curl toward the palm]: index, middle, ring, little finger.
+      const fingerSpec = [[.068, .25, .024, .05], [.023, .28, .026, .065], [-.023, .26, .024, .08], [-.066, .2, .02, .1]];
+      const white = new THREE.Color(1, 1, 1);
+      const fingerGeometries = fingerSpec.map(([x, length, radius, curl]) => ({
+        color: white,
+        geometry: loft(8, 7, (t, a) => {
+          const r = radius * (1 - .16 * t) * Math.sqrt(Math.min(1, (1 - t) / .13));   // open at the base (inside the palm), rounded tip
+          return [sign * x + sign * .006 * t * (x / .068) + r * Math.cos(a), knuckleY - .09 + (length + .07) * t, -curl * t * t * 1.6 + r * Math.sin(a) * .95];
+        })
+      }));
+      const thumbGeometry = loft(8, 8, (t, a) => {
+        // Base on the palm's thumb side, angled out and forward, with a small bend at the knuckle.
+        const r = .028 * (1 - .22 * t) * rounded(t, .1, .14);
+        return [sign * (.07 + .09 * t) + r * Math.cos(a), .0 + .21 * t, -.012 - .04 * t * t * 1.5 + r * Math.sin(a)];
+      });
+      const fingers = add(palm, mergeColored(fingerGeometries), faceMaterial, `hand-fingers-${side}`);
+      const thumb = add(palm, thumbGeometry, faceMaterial, `thumb-${side}`);
+      if (middle && fingers) {
         palm.updateWorldMatrix(true, true);
         middle.attach(fingers);
         const thumbBone = [...palm.children, ...middle.children].find((b) => b.isBone && /^thumb1/i.test(b.name));
-        if (thumbBone) thumbBone.attach(thumb);
+        if (thumbBone && thumb) thumbBone.attach(thumb);
       }
     }
   }
@@ -475,48 +492,68 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     const hp = new THREE.Group(); hp.name = 'head-fit'; hp.scale.setScalar(HEAD_FIT); hp.position.y = HEAD_LIFT; head.add(hp);
     add(head, new THREE.CylinderGeometry(.15, .18, .34, 14, 1, false), faceMaterial, 'neck').position.set(0, -.36, -.03);
     const originalEyes = material('Eyes'); if (originalEyes) originalEyes.visible = false;
-    const taper = (y) => 1 - .13 * Math.max(0, -y);   // broad cheeks and jaw, as in the photos
+    // Adult, still stylised face: a broad brow and cheekbones that narrow to a firm round jaw (photo 03).
+    const FACE = { cy: .09, cz: .045, rx: .443, ry: .55, rz: .413 };
+    const taper = (v) => (1 - .21 * Math.max(0, -v) ** 1.3) * (1 + .035 * Math.exp(-(((v + .2) / .3) ** 2)));
     const faceGeometry = new THREE.SphereGeometry(1, 30, 22);
     const fp = faceGeometry.getAttribute('position');
     for (let i=0;i<fp.count;i++) fp.setX(i, fp.getX(i)*taper(fp.getY(i)));
     faceGeometry.computeVertexNormals();
     const face = add(hp, faceGeometry, faceMaterial, 'oval-face');
-    face.scale.set(.443,.568,.413); face.position.set(0,.10,.045);
+    face.scale.set(FACE.rx, FACE.ry, FACE.rz); face.position.set(0, FACE.cy, FACE.cz);
     const surface = (x,y) => {
-      const v=(y-.10)/.568;
-      return .045+.413*Math.sqrt(Math.max(0,1-v*v-(x/(.443*taper(v)))**2));
+      const v=(y-FACE.cy)/FACE.ry;
+      return FACE.cz+FACE.rz*Math.sqrt(Math.max(0,1-v*v-(x/(FACE.rx*taper(v)))**2));
     };
-    const stroke = (points, radius, mat, name) => {
+    const stroke = (points, radius, mat, name, lift = .006) => {
       const curve = new THREE.CatmullRomCurve3(points.map(([x,y]) =>
-        new THREE.Vector3(x,y,surface(x,y)+.006)));
+        new THREE.Vector3(x,y,surface(x,y)+lift)));
       add(hp,new THREE.TubeGeometry(curve,12,radius,5,false),mat,name);
     };
+    const scleraMaterial = new THREE.MeshStandardMaterial({ color: 0xe8e1d6, roughness: .5 });
+    const lipMaterial = new THREE.MeshStandardMaterial({ color: 0xa65f56, roughness: .6 });
     for (const sign of [-1,1]) {
-      const x=sign*.145, y=.16;
-      const eye=add(hp,new THREE.SphereGeometry(1,16,10),eyeMaterial,'almond-eye');
-      // Readable at follow distance: a little taller, with a clear catch-light.
-      eye.scale.set(.064,.036,.02); eye.position.set(x,y,surface(x,y)+.006);
-      eye.rotation.y=sign*.25;
-      const glint=add(hp,new THREE.SphereGeometry(.0105,8,6),glintMaterial,'eye-glint');
-      glint.position.set(x-.016,y+.01,surface(x,y)+.022);
-      stroke([[sign*.07,.228],[sign*.14,.252],[sign*.21,.243]],.0125,browMaterial,'brow');
+      // Narrow almond eyes: a pale sclera, a dark iris that the lids slightly cover, and a tiny catch-light.
+      const x=sign*.165, y=.12, base=surface(x,y), yaw=sign*.33, nx=Math.sin(yaw), nz=Math.cos(yaw);
+      const white=add(hp,new THREE.SphereGeometry(1,14,8),scleraMaterial,'eye-white');
+      white.scale.set(.074,.021,.014); white.position.set(x,y,base+.004*nz); white.rotation.set(0,yaw,sign*.08);
+      const eye=add(hp,new THREE.SphereGeometry(1,12,8),eyeMaterial,'almond-eye');
+      eye.scale.set(.031,.025,.013); eye.position.set(x+nx*.011,y-.002,base+.011*nz); eye.rotation.set(0,yaw,0);
+      const glint=add(hp,new THREE.SphereGeometry(.0075,8,6),glintMaterial,'eye-glint');
+      glint.position.set(x-sign*.012+nx*.02,y+.009,base+.02*nz);
+      stroke([[sign*.092,.122],[sign*.13,.143],[sign*.2,.148],[sign*.246,.132]],.0085,browMaterial,'eyelid',.011);
+      stroke([[sign*.085,.222],[sign*.16,.243],[sign*.235,.243],[sign*.29,.22]],.0145,browMaterial,'brow');
     }
-    const nose=add(hp,new THREE.SphereGeometry(1,14,10),faceMaterial,'nose');
-    nose.scale.set(.048,.083,.055); nose.position.set(0,.073,surface(0,.073));
-    stroke([[-.082,-.054],[-.042,-.072],[0,-.077],[.042,-.072],[.082,-.054]],.0105,smileMaterial,'smile');
+    // Nose: a bridge, a rounded tip and two wings in one piece; nostrils as two small shadows.
+    const noseAt = (y, lift) => surface(0, y) + lift;
+    add(hp, mergeColored([
+      { geometry: new THREE.SphereGeometry(1,10,8), color: new THREE.Color(1,1,1), matrix: place(0, .04, noseAt(.04,-.012), 0,0,0, .034,.12,.032) },
+      { geometry: new THREE.SphereGeometry(1,10,8), color: new THREE.Color(1,1,1), matrix: place(0, -.04, noseAt(-.04,.008), 0,0,0, .046,.04,.042) },
+      { geometry: new THREE.SphereGeometry(1,8,6), color: new THREE.Color(1,1,1), matrix: place(-.04, -.05, noseAt(-.05,-.004), 0,0,0, .024,.028,.026) },
+      { geometry: new THREE.SphereGeometry(1,8,6), color: new THREE.Color(1,1,1), matrix: place(.04, -.05, noseAt(-.05,-.004), 0,0,0, .024,.028,.026) }
+    ]), faceMaterial, 'nose');
+    for (const sign of [-1,1]) {
+      const nostril=add(hp,new THREE.SphereGeometry(1,8,6),smileMaterial,'nostril');
+      nostril.scale.set(.011,.008,.01); nostril.position.set(sign*.02,-.072,noseAt(-.072,.03));
+    }
+    // A thin upper lip with soft corners and a fuller lower lip (kept subtle; no big smile).
+    stroke([[-.105,-.222],[-.052,-.21],[0,-.218],[.052,-.21],[.105,-.222]],.0105,smileMaterial,'smile',.004);
+    const lip=add(hp,new THREE.SphereGeometry(1,12,8),lipMaterial,'lip');
+    lip.scale.set(.072,.02,.018); lip.position.set(0,-.248,surface(0,-.248)+.001);
     const positions=[], colors=[], indices=[], rows=16, cols=48;
     for(let r=0;r<=rows;r++) for(let c=0;c<cols;c++) {
       const az=2*Math.PI*c/cols, front=Math.cos(az);
       const wrapped = Math.atan2(Math.sin(az),Math.cos(az));
       const partNotch = Math.exp(-Math.pow((wrapped-.38)/.16,2));
-      const boundary=1.52-.45*front+.075*Math.sin(az)*Math.max(0,front)-.19*partNotch;
+      const boundary=1.44-.44*front+.075*Math.sin(az)*Math.max(0,front)-.19*partNotch+.03*Math.sin(az*9)*Math.max(0,front);
       const theta=boundary*r/rows;
-      let x=.462*Math.sin(theta)*Math.sin(az);
-      let y=.10+.605*Math.cos(theta);
-      let z=.045+.444*Math.sin(theta)*Math.cos(az);
+      const vol=1+.03*Math.exp(-(((theta-.55)/.55)**2));   // a little body on top, thinner at the edge
+      let x=.462*vol*Math.sin(theta)*Math.sin(az);
+      let y=.10+.605*vol*Math.cos(theta);
+      let z=.045+.444*vol*Math.sin(theta)*Math.cos(az);
       const part=Math.exp(-Math.pow((x-(.14+.12*z))/.022,2))*Math.max(0,(y-.34)/.37);
       y-=.018*part;
-      const sheen=.91+.07*Math.cos(az*16+theta*7)-.15*part;
+      const sheen=.9+.1*Math.cos(az*26+theta*9)*Math.sin(Math.min(theta,1.2)*2.6)-.15*part;
       // Short back and sides: the hair thins toward its edge, showing grey at the temples and nape.
       const fade=Math.max(0,Math.min(1,(r/rows-.7)/.3))**1.5*(1-.6*Math.max(0,front));
       positions.push(x,y,z); colors.push(sheen*(1+.85*fade),sheen*(1+.95*fade),sheen*(1+1.1*fade));
@@ -553,9 +590,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     }
     for(const sign of [-1,1]) {
       const ear=add(hp,new THREE.SphereGeometry(1,14,10),faceMaterial,'ear');
-      ear.scale.set(.065,.10,.064); ear.position.set(sign*.418,.07,.025);
+      ear.scale.set(.05,.096,.058); ear.position.set(sign*.452,.04,.0);
+      const inner=add(hp,new THREE.SphereGeometry(1,10,8),earMaterial,'ear-inner');
+      inner.scale.set(.026,.058,.03); inner.position.set(sign*.474,.04,.012);
       const burn=add(hp,new THREE.SphereGeometry(1,10,8),browMaterial,'sideburn');
-      burn.scale.set(.027,.092,.055); burn.position.set(sign*.418,.20,.15);
+      burn.scale.set(.026,.085,.05); burn.position.set(sign*.425,.17,.13);
     }
 
     // Grey baseball cap (photo 01): six-panel crown with a darker sweatband, a curved bill, a top button and a small

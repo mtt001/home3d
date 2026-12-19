@@ -110,3 +110,66 @@ test('the rig exposes setGear and hides the pack while seated', async () => {
   assert.match(rig, /gearMeshes\.pack\.visible = gearWanted\.pack && !seated/);
   assert.match(rig, /const api = \{ root, load, update, hide, setGear,/);
 });
+
+// Round 2: adult-proportioned face, neat hair that reads with and without the cap, and fingered hands.
+const worldPoints = (THREE, baked, info) => {
+  const position = baked.geometry.attributes.position, out = [];
+  for (let i = info.vertexStart; i < info.vertexStart + info.vertexCount; i++) out.push(baked.localToWorld(new THREE.Vector3().fromBufferAttribute(position, i)));
+  return out;
+};
+const boxOf = (THREE, points) => new THREE.Box3().setFromPoints(points);
+
+test('face features are small and adult next to the head, not toy-like', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressRealAvatar();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked'), parts = baked.userData.parts;
+  const named = name => parts.filter(entry => entry.name === `outfit-${name}`);
+  for (const [name, count] of [['oval-face', 1], ['eye-white', 2], ['almond-eye', 2], ['eyelid', 2], ['brow', 2], ['nose', 1], ['nostril', 2], ['lip', 1], ['smile', 1], ['ear', 2], ['ear-inner', 2], ['sideburn', 2]]) {
+    assert.equal(named(name).length, count, `${name} x${count}`);
+  }
+  const width = name => { const b = boxOf(THREE, worldPoints(THREE, baked, named(name)[0])); return b.max.x - b.min.x; };
+  const face = width('oval-face');
+  assert.ok(width('almond-eye') / face < 0.11, 'iris is a small fraction of the face width');
+  assert.ok(width('eye-white') / face < 0.19, 'eye opening is narrow');
+  assert.ok(width('nose') / face < 0.19, 'nose is not a ball');
+  assert.ok(width('lip') / face < 0.22, 'mouth is modest');
+  // Eyes sit about halfway down the head, nose below them, mouth below the nose, chin at the bottom.
+  const mid = name => { const b = boxOf(THREE, worldPoints(THREE, baked, named(name)[0])); return (b.max.y + b.min.y) / 2; };
+  assert.ok(mid('almond-eye') > mid('nose') && mid('nose') > mid('lip') && mid('lip') > boxOf(THREE, worldPoints(THREE, baked, named('oval-face')[0])).min.y);
+  assert.equal(named('oval-face')[0].color, 0xd9aa8b);
+});
+
+test('hair reads neatly with the cap on or off and shows below the cap at the sides and back', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, normalized, bones } = await dressRealAvatar();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const hairInfo = baked.userData.parts.find(entry => entry.name === 'outfit-swept-side-part');
+  const hair = boxOf(THREE, worldPoints(THREE, baked, hairInfo));
+  const cap = new THREE.Box3().setFromObject(normalized.userData.gear.cap);
+  assert.ok(hair.min.y < cap.min.y - 0.05, 'hair reaches lower than the cap rim (sideburns, nape)');
+  assert.ok(hair.max.y < cap.max.y, 'the cap crown sits over the hair');
+  assert.ok(baked.userData.parts.filter(entry => entry.name.startsWith('outfit-swept-lock-')).length >= 6, 'bare head has visible locks');
+  // Taking the cap off leaves a complete head: the hair mesh does not depend on the cap.
+  normalized.userData.gear.cap.visible = false;
+  assert.ok(hairInfo.vertexCount > 400);
+});
+
+test('hands have four fingers and a thumb that hang from the hand joints, and keep the leash grip point', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressRealAvatar();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  baked.skeleton.update();
+  for (const side of ['l', 'r']) {
+    const palmBone = bones['palm' + side], palmInfo = baked.userData.parts.find(entry => entry.name === `outfit-smooth-hand-${side}`);
+    const fingers = baked.userData.parts.find(entry => entry.name === `outfit-hand-fingers-${side}`);
+    const thumb = baked.userData.parts.find(entry => entry.name === `outfit-thumb-${side}`);
+    assert.ok(palmInfo && fingers && thumb, `palm, fingers and thumb exist on ${side}`);
+    assert.match(fingers.bone, new RegExp(`^MiddleHand${side}$`, 'i'), 'fingers hang from MiddleHand so a grip can curl them');
+    assert.match(thumb.bone, new RegExp(`^Thumb1${side}$`, 'i'));
+    assert.ok(fingers.vertexCount >= 4 * 8 * 7, 'four separate finger tubes');
+    // In the palm frame the leash grip point (0, .18, 0) lies inside the hand, and the fingertips reach past it.
+    palmBone.updateWorldMatrix(true, true);
+    const toPalm = new THREE.Matrix4().copy(palmBone.matrixWorld).invert();
+    const all = [palmInfo, fingers].flatMap(info => worldPoints(THREE, baked, info)).map(p => p.applyMatrix4(toPalm));
+    const box = boxOf(THREE, all);
+    assert.ok(box.min.x < 0 && box.max.x > 0 && box.min.z < 0.0 && box.max.z > 0.0 && box.min.y < 0.18 && box.max.y > 0.35, `grip point inside ${side} hand box ${box.min.toArray()} ${box.max.toArray()}`);
+    assert.ok(box.max.y < 0.6, 'hand is not stretched');
+  }
+});
