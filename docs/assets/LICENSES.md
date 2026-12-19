@@ -21,3 +21,17 @@
 | Appearance | Stylized adult male in casual shirt and pants; no weapon mesh. The source includes combat/action animation clips as listed above. |
 
 The source pack page describes the assets as free for personal and commercial projects and displays CC0. The converted GLB is redistributed here with the source and conversion chain recorded for review; no Mixamo assets or animations are used.
+
+## `docs/assets/dogs/maji-sculpt-v2.glb` (瑪吉 sculpted coat)
+
+| Field | Value |
+| --- | --- |
+| Asset | Photo-matched sculpt of 瑪吉, split into rig parts (body with harness, head, tail, four legs) |
+| Creator | This project: made 2026-12-19 by a Codex worker (task HOME3D-TRIPO-ASTRA) for the owner |
+| License | Original work of this project; no third-party mesh, texture or pretrained model weights |
+| Method | Anatomical landmarks set by hand from the owner's own photos and video frames (viewed locally, never uploaded, not used as textures), NumPy implicit surface → scikit-image marching cubes → fast-simplification; fur tufts and colours are procedural vertex colours |
+| Tools | NumPy, SciPy, scikit-image (BSD), trimesh, fast-simplification (MIT) |
+| Rejected alternatives | Tripo AI free plan (export locked behind a paid plan), Stable Fast 3D and TripoSR (quality below the coded dog), so nothing from those services ships |
+| SHA-256 | `5e802af3cdfa9dfa47093e064a96645cb72517029d297aae0acb694d0925b4d1` |
+| File size | 674352 bytes |
+| Budget | 13,165 triangles, one vertex-colour material, no skin; `docs/dog_rig.js` attaches the parts to its own pivots and keeps the coded dog as the fallback |

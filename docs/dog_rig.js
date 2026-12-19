@@ -927,5 +927,52 @@ export function makeDogRig(THREE, item = {}) {
     }
   };
   root.userData.update=update;
+  attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs});
   return {root,update};
+}
+
+/**
+ * Sculpted coat (HOME3D-TRIPO 12/19): a photo-matched GLB per dog, split into the same parts as this rig
+ * (body, head, tail, four hips) and authored at the default size (length 59.16 / 57.75, h 42, w 24 / 23 cm).
+ * It loads in the background; the procedural meshes above stay as the fallback (and in Node tests) and keep
+ * driving every pose, gait and ear/tail motion, because the sculpt parts ride on the same pivots.
+ */
+export const DOG_SCULPT = {
+  maji: { url: 'assets/dogs/maji-sculpt-v2.glb', length: 59.16, h: 42, w: 24 },
+  sara: { url: null, // HOME3D-TRIPO-ASTRA-SARA pending: 'assets/dogs/sara-sculpt-v2.glb'
+          length: 57.75, h: 42, w: 23 },
+};
+const sculptCache = new Map();
+function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs}) {
+  const spec = DOG_SCULPT[isSara ? 'sara' : 'maji'];
+  if (!spec?.url || typeof window === 'undefined' || typeof document === 'undefined') return;
+  // Hide the coded meshes by render layer, not material: toon mode swaps materials, and the rear sculpt legs
+  // ride under the hock meshes, so `visible=false` would hide them too.
+  const procMeshes = [];
+  root.traverse(o => { if (o.isMesh) procMeshes.push(o); });
+  const url = new URL(spec.url, import.meta.url).href;
+  if (!sculptCache.has(url)) sculptCache.set(url, import('three/addons/loaders/GLTFLoader.js')
+    .then(({GLTFLoader}) => new GLTFLoader().loadAsync(url)).catch(() => null));
+  sculptCache.get(url).then(gltf => {
+    if (!gltf || root.userData.sculpt) return;
+    const s = new THREE.Vector3(length / spec.length, h / spec.h, w / spec.w);
+    const targets = { body, head, tail };
+    for (const leg of legs) targets[leg.hip.name] = leg.front ? leg.hip : (leg.hip.children[0] || leg.hip);
+    const parts = [];
+    for (const [name, parent] of Object.entries(targets)) {
+      const src = gltf.scene.getObjectByName(name);
+      if (!src) return; // incomplete file: keep the procedural dog
+      const holder = new THREE.Group(); holder.name = `sculpt-${name}`;
+      src.children.filter(c => !targets[c.name]).forEach(c => {
+        const part = c.clone(true);
+        part.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.userData.isDog = true; } });
+        holder.add(part);
+      });
+      if (src.isMesh) { const m = new THREE.Mesh(src.geometry, src.material); m.castShadow = true; holder.add(m); }
+      holder.scale.copy(s); parts.push([parent, holder]);
+    }
+    for (const [parent, holder] of parts) parent.add(holder);
+    procMeshes.forEach(m => m.layers.disableAll());
+    root.userData.sculpt = spec.url;
+  }).catch(() => {});
 }
