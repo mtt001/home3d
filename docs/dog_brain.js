@@ -516,21 +516,34 @@ export function makeDogBrain(model, items) {
   const screen=tvWall&&{x:(tvWall.x0+tvWall.x1)/2,y:(tvWall.y0+tvWall.y1)/2};
   const lounge=model.rooms?.find(r=>r.name?.startsWith('客廳'));
   function sofaStep(a,pose,dt,blocked){
-    pose.sofa=null;pose.elevation=0;
+    pose.sofa=null;pose.elevation=0;pose.airborne=false;pose.seatKey=null;
+    const inFlight=agents.some(b=>b!==a&&b.visit&&!b.visit.waiting&&['jump','downhill'].includes(b.visit.phase));
+    const occupied=slot=>slot.itemId===room?.seatItemId||slot.chair&&items.some(o=>
+      o.id!==slot.itemId&&o.visible!==false&&o.category!=='dog'&&
+      (o.elev||0)<slot.height+45&&(o.elev||0)+o.h>slot.height-1&&
+      pointInItem(slot.seat.x,slot.seat.y,o,13));
     if(!room&&!a.visit&&!a.reserved)return false;
     const near=seat=>room?.owner&&dist2(room.owner,seat)<95**2;
+    if(a.settleUntil>a.clock){
+      Object.assign(pose,{state:'stand',x:a.item.x,y:a.item.y,speed:0,heading:a.item.angle});
+      return true;
+    }
     if(a.visit){
-      const next=visitPose(a.visit,dt,blocked||near(a.visit.seat),room?.tv);
+      if(blocked&&agents.some(b=>b!==a&&b.visit))a.visit.quickExit=true;
+      const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,inFlight);
       if(next){Object.assign(pose,next);return true;}
       a.item.angle=a.visit.landing+Math.PI;
+      // Let the second dog clear the landing zone before resuming a recall.
+      if(a.visit.quickExit)a.settleUntil=a.clock+.42;
+      a.preferChair=!a.visit.chair;
       a.visit=null;a.retry=a.clock+45;
       if(!a.play&&!a.guideRoute&&!a.guidePaused&&!a.chase){
         a.state='idle';a.until=a.clock;
       }
-      return false;
+      return sofaStep(a,pose,0,blocked);
     }
     if(a.reserved){
-      if(blocked||near(a.reserved.seat)){
+      if(blocked||near(a.reserved.seat)||occupied(a.reserved)){
         a.reserved=null;
         if(a.nextAction==='sofa'){
           a.path=[];a.goal=null;a.nextAction=null;a.state='idle';a.until=a.clock;
@@ -547,9 +560,13 @@ export function makeDogBrain(model, items) {
     a.retry=a.clock+18+a.random()*18;
     const hour=room.hour,quiet=hour>=19||hour<6||hour>=13&&hour<15;
     if(a.random()>=(quiet?.68:.21))return false;
-    for(const f of nav.active){
-      if(!['daybed','sofa'].includes(f.category)||!pointInPolygon(f.x,f.y,lounge.points))continue;
-      for(const slot of sofaSeats(f)){
+    // Rotate options after a visit. Start on the familiar sofa during naps.
+    const options=nav.active.flatMap(f=>sofaSeats(f,model.version).map(slot=>({slot,f})));
+    const preferChair=a.preferChair??(!quiet&&a.index===1);
+    options.sort((a,b)=>Number(!!b.slot.chair===preferChair)-Number(!!a.slot.chair===preferChair));
+    for(const {slot,f} of options){
+        if(!slot.chair&&!pointInPolygon(f.x,f.y,lounge.points))continue;
+        if(occupied(slot))continue;
         if(near(slot.seat)||agents.some(b=>b.visit?.key===slot.key))continue;
         let takeoff=playPoint(slot.approach);
         // If the chairs funnel both dogs to one grid cell, reserve distinct
@@ -560,14 +577,18 @@ export function makeDogBrain(model, items) {
           if(!takeoff||dist2(takeoff,slot.seat)>160**2||
              agents.some(b=>b.visit&&dist2(b.visit.from,takeoff)<32**2))continue;
         }else if(!takeoff||dist2(takeoff,slot.approach)>45**2)continue;
+        if(slot.chair){
+          const dx=slot.approach.x-slot.seat.x,dy=slot.approach.y-slot.seat.y;
+          const x=takeoff.x-slot.seat.x,y=takeoff.y-slot.seat.y;
+          if((x*dx+y*dy)/Math.hypot(dx,dy)<f.d/2+12||Math.abs(dx*y-dy*x)/Math.hypot(dx,dy)>18)continue;
+        }
         // Reject approaches obstructed after a furniture edit.
-        if(nav.active.some(other=>other!==f&&[.25,.5,.75,1].some(t=>
+        if(nav.active.some(other=>other!==f&&(slot.chair?[.1,.2,.3,.4,.5,.6,.7,.8,.9,1]:[.25,.5,.75,1]).some(t=>
           pointInItem(takeoff.x+(slot.seat.x-takeoff.x)*t,
-                      takeoff.y+(slot.seat.y-takeoff.y)*t,other,5))))continue;
+                      takeoff.y+(slot.seat.y-takeoff.y)*t,other,slot.chair?13:5))))continue;
         const heading=Math.atan2(slot.seat.y-takeoff.y,slot.seat.x-takeoff.x);
         if(!setRoute(a,takeoff,'walk',heading))continue;
         a.reserved=slot;a.nextAction='sofa';return false;
-      }
     }
     return false;
   }

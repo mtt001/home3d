@@ -87,3 +87,82 @@ test('flight clears the front edge and the two resting phases last 60–180 game
     assert.ok(seconds>=60&&seconds<=180);
   }
 });
+
+test('a visit loads the hindquarters before push-off and follows a continuous arc',()=>{
+  const s=setup().seats[0],v=beginVisit(s,s.approach,()=>.7,false,null);
+  const poses=Array.from({length:48},()=>visitPose(v,.025,false,false));
+  assert.ok(poses[12].load>.8&&poses[0].load<.2);
+  const flight=poses.filter(p=>p.sofa==='jump');
+  assert.ok(flight[0].flight===0&&flight.at(-1).flight>.95);
+  assert.ok(flight.every((p,i)=>!i||p.flight>flight[i-1].flight));
+  assert.ok(flight[13].elevation>s.height+15);
+});
+
+test('chair tops follow cushions, elevation and the local back direction',()=>{
+  for(const [category,h,front] of [['chair',45,1],['woodchair',50.5,-1],['armchair',46,1],['foldchair',53.5,1]]){
+    const f={id:'test',category,w:50,d:54,h:84,x:40,y:50,elev:3,angle:Math.PI/2};
+    const [slot]=sofaSeats(f);
+    assert.equal(slot.height,h+3);
+    assert.ok((f.x-slot.approach.x)*front>f.d/2);
+    assert.ok(Math.abs(slot.seat.x-f.x)<f.d/2-14);
+    const v=beginVisit(slot,slot.approach,()=>.1,true,{x:10,y:5});
+    let p;for(let i=0;i<70;i++)p=visitPose(v,.05,false,true);
+    assert.equal(p.sofa,'perch');assert.equal(p.state,'sit');
+    assert.equal(p.elevation,h+3);
+  }
+});
+
+function chairRoom(){
+  const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  m.furniture=m.furniture.filter(f=>!['sofa','daybed'].includes(f.category));
+  const room={hour:14},b=makeDogBrain(m,m.furniture);
+  b.setLivingRoom(room);
+  return {m,b,room};
+}
+test('real chair landings are exclusive, at the cushion top, and return to a free grid cell',()=>{
+  const {m,b}=chairRoom(),seen=new Set(),takeoffs=new Map();
+  for(let i=0;i<6000;i++){
+    const poses=b.update(.05),keys=poses.filter(p=>p.sofa).map(p=>p.seatKey);
+    assert.equal(new Set(keys).size,keys.length);
+    assert.ok(poses.filter(p=>p.airborne).length<=1);
+    for(const p of poses){
+      if(p.sofa==='crouch')takeoffs.set(p.id,{x:p.x,y:p.y});
+      if(p.sofa==='perch'){
+        const f=m.furniture.find(f=>f.id+':0'===p.seatKey);
+        seen.add(f.category);
+        assert.equal(p.elevation,f.category==='armchair'?48.65:53.5);
+        assert.ok(Math.hypot(p.x-f.x,p.y-f.y)<=6.01);
+        for(const o of m.furniture){
+          if(o===f||o.category==='dog'||o.visible===false||o.elev>p.elevation+42||o.h+(o.elev||0)<p.elevation)continue;
+          const dx=p.x-o.x,dy=p.y-o.y,a=o.angle||0;
+          assert.ok(Math.abs(dx*Math.cos(a)+dy*Math.sin(a))>o.w/2+10||
+            Math.abs(dy*Math.cos(a)-dx*Math.sin(a))>o.d/2+10,o.id);
+        }
+      }
+      if(!p.sofa&&takeoffs.has(p.id)){
+        assert.equal(p.elevation,0);
+        assert.deepEqual(b.playPoint(p),takeoffs.get(p.id));
+        takeoffs.delete(p.id);
+      }
+    }
+  }
+  assert.ok(seen.has('armchair')&&seen.has('foldchair'));
+});
+test('a seated person and an elevated object exclude the two available chairs',()=>{
+  const {m,b,room}=chairRoom();
+  room.seatItemId='客廳-1';
+  const f=m.furniture.find(o=>o.id==='客廳-3');
+  m.furniture.push({...f,id:'bag',category:'bag',elev:54,w:18,d:20,h:22});
+  b.rebuild(m.furniture);
+  for(let i=0;i<4000;i++)assert.ok(b.update(.05).every(p=>!['客廳-1:0','客廳-3:0'].includes(p.seatKey)));
+});
+test('simultaneous recall sequences the two flights',()=>{
+  const {b,room}=setup();until(b,asleep);room.busy=true;
+  const jumped=new Set();
+  for(let i=0;i<60;i++){
+    const air=b.update(.02).filter(p=>p.airborne);
+    assert.ok(air.length<=1);
+    if(air.length)jumped.add(air[0].id);
+  }
+  assert.equal(jumped.size,2);
+});

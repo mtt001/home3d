@@ -578,7 +578,9 @@ export function makeDogRig(THREE, item = {}) {
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
   const minLegY=hip=>{
     hip.updateWorldMatrix(true,true);let min=Infinity;
-    hip.traverse(mesh=>{if(!mesh.isMesh)return;const p=mesh.geometry.attributes.position,point=new THREE.Vector3();for(let i=0;i<p.count;i++){point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);min=Math.min(min,point.y);}});
+    hip.traverse(mesh=>{if(!mesh.isMesh||!mesh.layers.mask)return;
+      const p=mesh.geometry.attributes.position.array,e=mesh.matrixWorld.elements;
+      for(let i=0;i<p.length;i+=3)min=Math.min(min,p[i]*e[1]+p[i+1]*e[5]+p[i+2]*e[9]+e[13]);});
     return min;
   };
   // Fold the hocks beneath the rump. Keep the toes down instead of rotating
@@ -641,7 +643,26 @@ export function makeDogRig(THREE, item = {}) {
     }
   }
   root.userData.fetchSocket=fetchSocket;
-  let curl=0;
+  const foldSpring=Motion.makeSpring(0);
+  let curl=0,folded=0;
+  // Soft hinge at the elbow / hock. Each instance owns its leg buffer, so
+  // a second dog using the cached GLB can remain upright independently.
+  function bend(leg,amount){
+    const skin=leg.skin;
+    if(!skin||Math.abs(amount-skin.last)<.001)return;
+    const {geometry,rest}=skin,p=geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=rest[3*i],y=rest[3*i+1],joint=leg.front?6:7;
+      const a=(leg.front?.32:-1.12)*smoothstep(joint-2,joint+2,-y)*amount;
+      const c=Math.cos(a),s=Math.sin(a);
+      // Counter-rotate the toes so the pads, not the knuckles, meet the floor.
+      const toe=leg.front?-1.42*amount*smoothstep(11,14,-y):0;
+      const u=Math.cos(toe)*x-Math.sin(toe)*(y+13);
+      const v=Math.sin(toe)*x+Math.cos(toe)*(y+13)-13;
+      p.setXY(i,c*u-s*(v+joint),s*u+c*(v+joint)-joint);
+    }
+    p.needsUpdate=true;geometry.computeBoundingSphere();skin.last=amount;
+  }
   let nextBlink=(isSara?1.4:2.8)+seed,blink=0,attention=0;
   // Ears: the folded-ear vertices live inside the merged head mesh, so they flop by
   // rewriting those vertices in place (no extra meshes or draw calls).
@@ -711,8 +732,11 @@ export function makeDogRig(THREE, item = {}) {
     elapsed+=dt;
     const mood=['watch','fetch','carry','pet'].includes(pose.playMood)?pose.playMood:'';
     const sleeping=pose.sofa==='sleep',watching=pose.sofa==='watch';
-    const crouch=pose.sofa==='crouch',flying=pose.sofa==='jump'||pose.sofa==='downhill';
-    curl+=((sleeping?1:0)-curl)*(1-Math.exp(-dt*4));
+    const crouch=pose.sofa==='crouch',flying=pose.airborne??(pose.sofa==='jump'||pose.sofa==='downhill');
+    const flight=clamp(pose.flight||0,0,1),load=pose.load??1;
+    if(pose.standImmediate)foldSpring.x=foldSpring.v=0;
+    folded=Motion.stepSpring(foldSpring,pose.standImmediate?0:(state==='down'||state==='rest'?1:0),dt,flying?18:8,1);
+    curl+=((sleeping?1:0)-curl)*(1-Math.exp(-dt*(flying?18:4)));
     // Close both lids about the eye centre. Upload vertices only during a blink.
     // Idle variety: now and then a calm dog yawns (head back, eyes shut, deep breath).
     const calmNow=(asked==='stand'||asked==='idle'||asked==='sit')&&!pose.sofa;
@@ -774,8 +798,9 @@ export function makeDogRig(THREE, item = {}) {
       rear:state==='stretch'?posed.rear*stretchAmount:posed.rear,
     };
     if(impact>0){targets.bodyY-=cushion*h*.065;targets.headY-=cushion*h*.045;}
-    if(crouch){targets.bodyY=-h*.106;targets.headY=h*.57;targets.headZ=.15;}
-    if(flying){targets.bodyZ=pose.sofa==='jump'?.18:-.15;targets.headZ=targets.bodyZ;}
+    if(crouch){targets.bodyY=-h*.106*load;targets.headY-=h*.11*load;targets.headZ=.15*load;}
+    if(flying){targets.bodyZ=.27*Math.cos(Math.PI*flight)-(pose.sofa==='downhill'?.15:0);
+      targets.headZ=-targets.bodyZ*.65;}
     for(const key of Object.keys(poseBlend)) poseBlend[key]=Motion.stepSpring(poseSpring[key],targets[key],dt,8,1);
     if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*F.headStand;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);
       for(const key of Object.keys(poseBlend)){poseSpring[key].x=poseBlend[key];poseSpring[key].v=0;}}
@@ -799,8 +824,13 @@ export function makeDogRig(THREE, item = {}) {
       // Tuck paws beneath the chest as the spine curls.
       leg.hip.scale.y*=1-.12*curl;
       leg.hip.scale.y*=1+(sitStretch[i]-1)*sitAmt;
-      if(crouch)leg.hip.scale.y-=h*.106/legLen[i];
-      if(flying){leg.hip.scale.y*=.72;leg.hip.rotation.z+=leg.front?.35:-.35;}
+      bend(leg,folded);
+      if(crouch)leg.hip.scale.y-=h*.106*load/legLen[i];
+      if(flying){
+        const tuck=smoothstep(.04,.39,flight)*(1-smoothstep(leg.front?.52:.73,leg.front?.86:1,flight));
+        leg.hip.scale.y*=1-.39*tuck;
+        leg.hip.rotation.z+=leg.front?.54*tuck:-.56*Math.sin(Math.PI*flight);
+      }
       footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
     });
@@ -880,7 +910,7 @@ export function makeDogRig(THREE, item = {}) {
     head.scale.set(1/body.scale.x,1/body.scale.y,1/body.scale.z);
     head.position.x=length*(.235-.055*curl);
     head.position.z=-side*w*.32*curl;
-    head.position.y-=h*.235*curl;
+    head.position.y-=h*.16*curl;
     head.rotation.z-=.29*curl;
     const alertCurl=smoothstep(.45,.75,excite);   // an alert dog (莎拉) carries her tail curled forward over her back
     const wag=Math.sin(wagPhase)*(F.wagAmp0+F.wagAmp1*excite)*(state==='eat'?.4:1);
@@ -912,12 +942,31 @@ export function makeDogRig(THREE, item = {}) {
     }
     // The seat elevation is already on root. Keep the pads still as the
     // sleeping torso breathes and curls. Use world Y to include parent scaling.
-    if((sleeping||watching)&&!moving){
+    if(!moving&&(folded>.001||watching||crouch||flying||impact>0||state==='sit')){
+      // Settle the chest using only the visible torso, excluding head and legs.
+      const support=state==='sit'&&root.userData.sculpt?Math.max(folded*folded,sitAmt):folded*folded;
+      if(support>.001){
+        body.updateWorldMatrix(true,false);
+        const axis=root.matrixWorld.elements[5];
+        let low=Infinity;
+        for(const mesh of body.children)if(mesh.name==='sculpt-body'||(mesh.isMesh&&mesh.layers.mask))
+          low=Math.min(low,minLegY(mesh));
+        if(axis>1e-6&&Number.isFinite(low)){
+          const gap=(low-root.matrixWorld.elements[13])/axis;
+          body.position.y+=(.12-gap)*support;
+        }
+      }
       body.updateWorldMatrix(true,false);
       const vertical=body.matrixWorld.elements[5];
       if(vertical>1e-6){
         const surface=root.matrixWorld.elements[13]+.08*vertical;
-        for(const {hip} of legs)hip.position.y+=(surface-minLegY(hip))/vertical;
+        if(curl>.01)head.position.y+=Math.max(0,(surface-minLegY(head))/vertical);
+        for(const {hip,front} of legs){
+          const gap=(surface-minLegY(hip))/vertical;
+          // Reach forward first; rear paws stay tucked a little longer.
+          const contact=flying?1-smoothstep(0,.24,flight)+smoothstep(front?.74:.89,front?.94:1,flight):1;
+          hip.position.y+=gap*contact;
+        }
       }
     }
     if(dt>0) {
@@ -938,7 +987,7 @@ export function makeDogRig(THREE, item = {}) {
  * driving every pose, gait and ear/tail motion, because the sculpt parts ride on the same pivots.
  */
 export const DOG_SCULPT = {
-  maji: { url: 'assets/dogs/maji-sculpt-v2.glb', length: 59.16, h: 42, w: 24 },
+  maji: { url: 'assets/dogs/maji-sculpt-v3.glb', length: 59.16, h: 42, w: 24 },
   sara: { url: 'assets/dogs/sara-sculpt-v3.glb', length: 57.75, h: 42, w: 23 },
 };
 const sculptCache = new Map();
@@ -968,6 +1017,12 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
         holder.add(part);
       });
       if (src.isMesh) { const m = new THREE.Mesh(src.geometry, src.material); m.castShadow = true; holder.add(m); }
+      const limb=legs.find(l=>l.hip.name===name);
+      if(limb&&holder.children[0]?.geometry){
+        const mesh=holder.children[0],geometry=mesh.geometry.clone();
+        mesh.geometry=geometry;
+        limb.skin={geometry,rest:geometry.attributes.position.array.slice(),last:0};
+      }
       holder.scale.copy(s); parts.push([parent, holder]);
     }
     for (const [parent, holder] of parts) parent.add(holder);
