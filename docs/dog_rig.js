@@ -643,6 +643,7 @@ export function makeDogRig(THREE, item = {}) {
     }
   }
   root.userData.fetchSocket=fetchSocket;
+  const foldSpring=Motion.makeSpring(0);
   let curl=0,folded=0;
   // Soft hinge at the elbow / hock. Each instance owns its leg buffer, so
   // a second dog using the cached GLB can remain upright independently.
@@ -733,7 +734,8 @@ export function makeDogRig(THREE, item = {}) {
     const sleeping=pose.sofa==='sleep',watching=pose.sofa==='watch';
     const crouch=pose.sofa==='crouch',flying=pose.airborne??(pose.sofa==='jump'||pose.sofa==='downhill');
     const flight=clamp(pose.flight||0,0,1),load=pose.load??1;
-    folded+=((state==='down'||state==='rest'?1:0)-folded)*(1-Math.exp(-dt*(flying?20:7)));
+    if(pose.standImmediate)foldSpring.x=foldSpring.v=0;
+    folded=Motion.stepSpring(foldSpring,pose.standImmediate?0:(state==='down'||state==='rest'?1:0),dt,flying?18:8,1);
     curl+=((sleeping?1:0)-curl)*(1-Math.exp(-dt*(flying?18:4)));
     // Close both lids about the eye centre. Upload vertices only during a blink.
     // Idle variety: now and then a calm dog yawns (head back, eyes shut, deep breath).
@@ -942,7 +944,7 @@ export function makeDogRig(THREE, item = {}) {
     // sleeping torso breathes and curls. Use world Y to include parent scaling.
     if(!moving&&(folded>.001||watching||crouch||flying||impact>0||state==='sit')){
       // Settle the chest using only the visible torso, excluding head and legs.
-      const support=state==='sit'&&root.userData.sculpt?Math.max(folded,sitAmt):folded;
+      const support=state==='sit'&&root.userData.sculpt?Math.max(folded*folded,sitAmt):folded*folded;
       if(support>.001){
         body.updateWorldMatrix(true,false);
         const axis=root.matrixWorld.elements[5];
