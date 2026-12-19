@@ -17,10 +17,10 @@ const bump = (phase, centre, width) => Math.exp(-((cycleDistance(phase, centre) 
  * margin so the elbow never locks straight); `out.clamped` says so and `out.short` is
  * how far the wrist stays from the goal. Writes into `out` (no allocation when given).
  */
-export function solveTwoBone(shoulder, upper, fore, goal, pole, out = { elbow: { x: 0, y: 0, z: 0 }, wrist: { x: 0, y: 0, z: 0 } }) {
+export function solveTwoBone(shoulder, upper, fore, goal, pole, out = { elbow: { x: 0, y: 0, z: 0 }, wrist: { x: 0, y: 0, z: 0 } }, reachMax = 0.995) {
   let dx = goal.x - shoulder.x, dy = goal.y - shoulder.y, dz = goal.z - shoulder.z;
   const distance = Math.hypot(dx, dy, dz);
-  const max = (upper + fore) * 0.995, min = Math.abs(upper - fore) * 1.005 + 1e-6;
+  const max = (upper + fore) * reachMax, min = Math.abs(upper - fore) * 1.005 + 1e-6;
   const reach = clampNumber(distance, min, max);
   if (distance > 1e-9) { dx /= distance; dy /= distance; dz /= distance; } else { dx = 0; dy = -1; dz = 0; }
   // Elbow offset: the part of `pole` perpendicular to the shoulder-goal line.
@@ -205,7 +205,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const leg = [0, 1].map((i) => ({
     thigh: i ? parts.thighR : parts.thighL, shin: i ? parts.shinR : parts.shinL, foot: i ? parts.footR : parts.footL,
     sign: i ? -1 : 1, thighAxis: new THREE.Vector3(), shinAxis: new THREE.Vector3(), restX: 0, thighLen: 1, shinLen: 1,
-    contact: 1, plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0,
+    contact: 1, heel: 0, plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0,
     target: new THREE.Vector3(), clip: new THREE.Vector3(), oldThigh: new THREE.Quaternion(), oldShin: new THREE.Quaternion()
   }));
   let footZ = 0, legAxesReady = false, plantReady = false, lastClock = -9;
@@ -214,12 +214,15 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const qWorld = new THREE.Quaternion(), qPar = new THREE.Quaternion(), qAim = new THREE.Quaternion();
   const solved = { elbow: { x: 0, y: 0, z: 0 }, wrist: { x: 0, y: 0, z: 0 } };
   const smooth01 = (x) => { const u = clampNumber(x, 0, 1); return u * u * (3 - 2 * u); };
-  const STANCE = 0.6;          // fraction of the cycle a foot is on the ground
+  const STANCE = 0.55;         // fraction of the cycle a foot is on the ground
   // Lengths below are in model units (the GLB's metres; the avatar is 4.84 of them tall, 170 cm in the 3D Home).
   const LIFT = 0.185;          // swing clearance of the ankle (about 6.5 cm)
   const STEP_AT = 0.256;       // a standing foot steps once it is this far (about 9 cm) from where it should be
   const NOMINAL_CYCLE = 2.62;  // one walk cycle (two steps), about 92 cm
-  const PELVIS_RAISE = 0.14;   // the pelvis may rise this far above the clip's height to straighten the support leg (about 5 cm)
+  const PELVIS_RAISE = 0.4;
+const FOOT_ARM = 0.42;   // ankle to the ball of the foot (model units)
+const IDLE_SOFT = 0.985;
+const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HEEL_STRIKE_AT = 0.3, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;   // the pelvis may rise this far above the clip's height to straighten the support leg (about 5 cm)
   const STEP_TIME = 0.3;       // seconds a turning step takes
 
   // Swing `bone` so that its local `axis` points along world direction `dir`.
@@ -280,7 +283,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const upper = l.thighLen * unit, fore = l.shinLen * unit;
       l.oldThigh.copy(l.thigh.quaternion); l.oldShin.copy(l.shin.quaternion);
       poleW.copy(vForward).addScaledVector(vSide, 0.12 * l.sign);
-      solveTwoBone(hipW, upper, fore, l.target, poleW, solved);
+      solveTwoBone(hipW, upper, fore, l.target, poleW, solved, 0.9995);
       kneeW.set(solved.elbow.x, solved.elbow.y, solved.elbow.z); ankleW.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
       // aimAxis works in vTmp, so the target directions live in their own vector.
       aimAxis(l.thigh, l.thighAxis, vDir.copy(kneeW).sub(hipW).normalize());
@@ -293,11 +296,13 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       }
       l.foot.position.copy(l.foot.parent.worldToLocal(vTmp.copy(ankleW)));
       if (yawK > 0) rotate(l.foot, Y, (l.plantYaw - facing) * yawK);
+      if (l.heel > 1e-4) rotate(l.foot, X, Math.asin(clampNumber(l.heel / (FOOT_ARM * unit), 0, 0.9)));
     }
   }
 
   // Put both feet where the plant model says and solve the legs through them. `level` is the walk weight on level
   // ground, `idle` the standing weight; their sum is how much of the clip's own leg pose this replaces.
+  const heelLift = [0, 0];
   function plantLegs(level, idle, phase, cycle, dt, clock, floor) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
@@ -334,16 +339,25 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         }
       }
       // Walking: on the ground the foot slides back at the travel speed; then it swings to one stride ahead.
-      let walkX = 0, walkZ = 0, walkY = 0;
+      let walkX = 0, walkZ = 0, walkY = 0, heel = 0;
       if (level > 0.001) {
         const q = (((phase - 0.25 + (i ? 0.5 : 0)) % 1) + 1) % 1;
         let rel;
-        if (q < STANCE) rel = cycleW * (STANCE / 2 - q);
-        else { const s = (q - STANCE) / (1 - STANCE); rel = cycleW * STANCE * (-0.5 + smooth01(s)); walkY = lift * Math.sin(Math.PI * s); }
+        if (q < STANCE) {
+          rel = cycleW * (STANCE / 2 - q);
+          // Heel-off: the trailing ankle rises while the toes stay down, so the pelvis need not sink to keep it planted.
+          const e = clampNumber((q / STANCE - HEEL_OFF_AT) / (1 - HEEL_OFF_AT), 0, 1);
+          const h = clampNumber(1 - q / (STANCE * HEEL_STRIKE_AT), 0, 1);   // heel strike: the leading ankle is a little high
+          heel = unit * (HEEL_OFF * e * e * (3 - 2 * e) + HEEL_STRIKE * h * h * (3 - 2 * h));
+          walkY = heel;
+        }
+        else { const s = (q - STANCE) / (1 - STANCE); rel = cycleW * STANCE * (-0.5 + smooth01(s)); heel = HEEL_OFF * unit * (1 - smooth01(clampNumber(s * 3, 0, 1))); walkY = lift * SWING_LIFT * Math.sin(Math.PI * s) + heel; }
         walkX = vOrigin.x + vForward.x * rel; walkZ = vOrigin.z + vForward.z * rel;
         l.contact = q < STANCE ? 1 : 1 - 0.9 * Math.sin(Math.PI * (q - STANCE) / (1 - STANCE));
       }
       if (level <= 0.001) l.contact = 1;
+      l.heel = heel * level / total;   // ankle height gained by rolling over the toes (the foot pitches down to keep them on the floor)
+      heelLift[i] = l.heel;
       l.target.set((level * walkX + idle * l.plant.x) / total, floorY + (level * walkY + idle * idleY) / total, (level * walkZ + idle * l.plant.z) / total);
       if (level > 0.05) { l.plant.x = l.target.x; l.plant.z = l.target.z; l.plantYaw = facing; l.swing = -1; }
     }
@@ -360,7 +374,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     // Pelvis: the height at which the more demanding leg is just short of straight (a soft knee standing, a nearly
     // straight support knee walking), so both legs reach their feet. The hips dip at double support and rise over the
     // support leg; the clip's own height only matters when the legs have more slack than that.
-    const soft = 0.985 + 0.0095 * clampNumber(level / total, 0, 1);
+    const soft = IDLE_SOFT + (WALK_SOFT - IDLE_SOFT) * clampNumber(level / total, 0, 1);
     let drop = -Infinity;
     for (const l of leg) {
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
@@ -369,9 +383,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const reach = (upper + fore) * soft, dx = l.target.x - hipW.x, dz = l.target.z - hipW.z;
       const need = hipW.y - l.target.y - Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
       // A leg in mid-swing has nothing to carry: its knee folds instead of lowering the pelvis.
-      if ((level < 0.05 || l.contact > 0.5) && need > drop) drop = need;
+      const eff = level < 0.05 ? need : need - smooth01(clampNumber((0.8 - l.contact) / 0.6, 0, 1)) * SWING_RELIEF * unit;   // fades in over the swing, so the pelvis never jumps
+      if (eff > drop) drop = eff;
     }
-    drop = drop === -Infinity ? 0 : clampNumber(drop, -PELVIS_RAISE * unit, 1e3);
+    if (drop === -Infinity) drop = 0;
+    // The grounding pass only ever follows the feet, so a pelvis that has sunk (a leg out of reach for a moment) would stay
+    // low. Whatever raise the clip pose cannot give is handed back slowly to the model's own height.
+    if (level > 0.05 && drop < -PELVIS_RAISE * unit) model.position.y += clampNumber((-PELVIS_RAISE * unit - drop) * 0.25, 0, 0.6 * unit) / unit;
+    drop = clampNumber(drop, -PELVIS_RAISE * unit, 1e3);
     if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
     solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
     root.updateMatrixWorld(true);
@@ -458,7 +477,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   }
 
   function restore() {
-    sitSaved = false;
+    sitSaved = false; heelLift[0] = heelLift[1] = 0;
     if (!touched) return;
     parts.footL.position.copy(ankles[0]);
     parts.footR.position.copy(ankles[1]);
@@ -563,7 +582,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
     return { legL, sway };
   }
-  return { apply, restore, ready, parts, sit, thighTop, kneel };
+  return { apply, restore, ready, parts, sit, thighTop, kneel, heelLift };
 }
 
 /**
@@ -991,7 +1010,8 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
       root.updateMatrixWorld(true);
       const feet = [footBone('left'), footBone('right')].filter(Boolean);
       if (feet.length === 2) {
-        const lowestFoot = Math.min(...feet.map((bone) => bone.getWorldPosition(new THREE.Vector3()).y));
+        // A heel that rolls up while the toes stay down does not count as the foot leaving the floor.
+        const lowestFoot = Math.min(...feet.map((bone, i) => bone.getWorldPosition(new THREE.Vector3()).y - (gait.heelLift?.[i] ?? 0)));
         // Keep the ankle joint 4.72 cm above the floor so the added sneaker
         // shells, whose soles sit below the ankle, make ground contact.
         normalized.position.y += ANKLE_Y - lowestFoot;
