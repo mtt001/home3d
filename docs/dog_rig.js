@@ -40,6 +40,53 @@ export const DOG_FINE = {
   },
 };
 
+/**
+ * Where 瑪吉's harness sits, in body-fraction x (x / length) and ring angle a (0 = top of the back, pi = belly):
+ * the rear loop, the angled breast loop and the dorsal panel between them. Hair cards are never rooted here.
+ */
+export function harnessZone(x, a) {
+  const wrapped = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  return Math.abs(x - .047) < .04 || Math.abs(x - (.184 + .045 * (1 - Math.cos(a)))) < .055 || (x > .03 && x < .235 && wrapped < 1.45);
+}
+
+// One shared 256x256 alpha texture of wispy strands (2 x 2 variants), drawn once in code. White-to-cream with darker roots;
+// the strands of each quadrant fan out from the bottom edge to a tapered tip.
+let furTextureCache = null;
+function furTexture(THREE) {
+  if (furTextureCache && furTextureCache.THREE === THREE) return furTextureCache.texture;
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, 256, 256);
+  let seed = 4242; const rnd = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+  for (let q = 0; q < 4; q++) {
+    const x0 = (q & 1) * 128, y1 = 256 - ((q >> 1) & 1) * 128, y0 = y1 - 128;      // canvas rows: v = 0 at the bottom
+    for (let i = 0; i < 64; i++) {
+      const sx = x0 + 44 + rnd() * 40, sy = y1 - 3, tx = x0 + 64 + (sx - x0 - 64) * 1.5 + (rnd() - .5) * 40, ty = y0 + 6 + rnd() * 44;
+      const cx = (sx + tx) / 2 + (rnd() - .5) * 34, cy = (sy + ty) / 2 + (rnd() - .5) * 20, tone = 238 + rnd() * 17, wd = 1.7 + rnd() * 1.5;
+      let px = sx, py = sy;
+      for (let k = 1; k <= 8; k++) {
+        const t = k / 8, nx = (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * cx + t * t * tx, ny = (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * cy + t * t * ty;
+        ctx.strokeStyle = `rgb(${tone | 0},${(tone * .975) | 0},${(tone * .93) | 0})`; ctx.lineCap = 'round'; ctx.lineWidth = wd * (1 - .75 * t);
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke(); px = nx; py = ny;
+      }
+    }
+    // darker, warmer roots
+    ctx.globalCompositeOperation = 'source-atop';
+    const g = ctx.createLinearGradient(0, y1, 0, y1 - 38); g.addColorStop(0, 'rgba(150,138,120,.22)'); g.addColorStop(1, 'rgba(140,128,110,0)');
+    ctx.fillStyle = g; ctx.fillRect(x0, y0, 128, 128); ctx.globalCompositeOperation = 'source-over';
+  }
+  // Premultiplied canvas pixels read back with coarse, dark colours at low alpha; the texture only carries alpha, so every texel gets one cream colour
+  // (root darkening lives in the vertex colours) and mip / edge filtering can never gray the strands.
+  const img = ctx.getImageData(0, 0, 256, 256), px = img.data;
+  for (let i = 0; i < px.length; i += 4) { px[i] = 250; px[i + 1] = 245; px[i + 2] = 236; }
+  ctx.putImageData(img, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4; texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter;
+  furTextureCache = { THREE, texture };
+  return texture;
+}
+
 export function makeDogRig(THREE, item = {}) {
   const isSara = item.breed_profile === 'sala' || item.id === '狗-2' || /莎拉|沙拉|sala|sarah/i.test(item.name || '');
   const F = isSara ? DOG_FINE.sara : DOG_FINE.maji;
@@ -87,6 +134,45 @@ export function makeDogRig(THREE, item = {}) {
   function furMesh(parent, name, geometry) {
     const mesh = new THREE.Mesh(geometry, furMat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh;
   }
+  // Hair cards: curved 3-row strips (4 triangles) rooted on the skin, lying along the fur flow, with normals bent
+  // from the skin normal for soft lighting. Their roughness is stored negative, which the baked material reads as
+  // "sample the strand alpha texture here". Cards are baked into the same segment as the surface they grow from.
+  const cardSrc = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: -.92 });
+  const cardRand = seed => () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+  const lie = (dir, n) => dir.addScaledVector(n, -dir.dot(n)).normalize();
+  const cardCount = {};
+  function furCards(parent, name, cards) {
+    const pos = [], nor = [], col = [], uv = [], idx = [];
+    const d = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Vector3(), nn = new THREE.Vector3();
+    let off = 0;
+    for (const k of cards) {
+      d.copy(k.dir); d.addScaledVector(k.n, -d.dot(k.n)).normalize();
+      s.crossVectors(d, k.n).normalize();
+      const xq = k.variant & 1, yq = (k.variant >> 1) & 1;
+      for (let r = 0; r < 3; r++) {
+        const u = r / 2, hw = k.wid * .5 * (1 - .2 * u);
+        c.copy(k.p).addScaledVector(d, k.len * u).addScaledVector(k.n, k.len * (k.lift * u - k.droop * u * u));
+        for (const e of [-1, 1]) {
+          pos.push(c.x + s.x * hw * e, c.y + s.y * hw * e, c.z + s.z * hw * e);
+          nn.copy(k.n).multiplyScalar(.9).addScaledVector(d, .15 + .2 * u).addScaledVector(s, .28 * e).normalize();
+          nor.push(nn.x, nn.y, nn.z);
+          const sh = (.93 + .12 * u) * k.tint; col.push(k.color.r * sh, k.color.g * sh, k.color.b * sh);
+          uv.push((xq + (e + 1) / 2) * .5, (yq + u) * .5);
+        }
+      }
+      idx.push(off, off + 1, off + 2, off + 1, off + 3, off + 2, off + 2, off + 3, off + 4, off + 3, off + 5, off + 4);
+      off += 6;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, cardSrc); mesh.name = name; mesh.userData.isHairCards = true; parent.add(mesh);
+    cardCount[name] = cards.length;
+    return mesh;
+  }
+  const card = (p, n, dir, len, wid, color, rnd, drop = .1) => ({ p, n, dir, len, wid, color, lift: .2 + .25 * rnd(), droop: drop + .2 * rnd(),
+    tint: .97 + .06 * rnd(), variant: Math.floor(rnd() * 4) });
   // Each torso section defines the back, underside and width independently.
   const loftGeo = new THREE.BufferGeometry(), verts = [], cols = [], inds = [];
   const baseRings = [
@@ -185,7 +271,7 @@ export function makeDogRig(THREE, item = {}) {
   }
 
   // Sleeves of coat follow the forelegs and the bent, more muscular hind legs.
-  const legs=[], hipFluff=[];
+  const legs=[];
   for (const front of [true,false]) for (const side of [-1,1]) {
     const hip=new THREE.Group(); hip.name=`${front?'front':'rear'}-${side<0?'near':'far'}-hip`;
     hip.position.set(length*(front?.165:-.265),h*.405,side*w*(front?.201:.205)); body.add(hip);
@@ -201,7 +287,19 @@ export function makeDogRig(THREE, item = {}) {
       (x,y,z)=>mix(white,0xe2d7bb,.09+.08*Math.sin(z*3+y*.8)**2));
     ellipsoid(hip,`${hip.name}-dark-paw-pad`,detailMat,[w*(ankle+.04),-h*.401,0],
       [w*.066,h*.006,w*.061]);
-    hipFluff.push({hip,front,side});
+    // Long coat down each leg (瑪吉): cards ring the limb from elbow / hock to the paw and hang along it.
+    if(!isSara){
+      const rnd=cardRand(311+(front?0:57)+(side>0?13:0)), cards=[];
+      const at=y=>{ let i=0; while(i<profile.length-2&&profile[i+1][0]>y) i++;
+        const a=profile[i], b=profile[i+1], t=clamp((y-a[0])/(b[0]-a[0]),0,1); return a.map((v,j)=>v+(b[j]-v)*t); };
+      for(let lv=0;lv<14;lv++) for(let k=0;k<3;k++){
+        const y=-.035-.023*lv, [yy,x,z,rx,rz]=at(y), ang=(k+rnd()*.8)*Math.PI*2/3+lv*.4, f=1+(F.legFluff-1)*smooth(.1,-.2,yy);
+        const n=new THREE.Vector3(Math.cos(ang),0,Math.sin(ang)*(rz/rx)).normalize();
+        const p=new THREE.Vector3(w*(x+rx*Math.cos(ang)*f),h*yy,w*(side*z+rz*Math.sin(ang)*f)).addScaledVector(n,.25);
+        cards.push(card(p,n,new THREE.Vector3((rnd()-.5)*.3-.12,-1,(rnd()-.5)*.3),(3.0+rnd()*1.4)*(1-.55*lv/14),2.8+rnd()*1.0,new THREE.Color(0xf3ecdd),rnd,.05));
+      }
+      furCards(hip,`${hip.name}-fluff`,cards);
+    }
     legs.push({hip,front,side});
   }
 
@@ -234,16 +332,30 @@ export function makeDogRig(THREE, item = {}) {
     return mix(white,mix(tan,darkTan,.08+brow*(isSara?.32:.12)+.14*Math.sin(px*17+py*14)**2),amber)
       .multiplyScalar(.97+.025*Math.sin(pz*125+px*68)*Math.sin(py*146+px*83));
   }
-  sculptRings(head,'cranium',skull,isSara?40:36,facePoint,facePigment);
+  // 瑪吉's head is sampled twice as densely along its length (cubic mid-points) and rounder around, so it reads smooth up close.
+  const refined=[];
+  if(!isSara) for(let i=0;i<skull.length;i++){
+    refined.push(skull[i]);
+    if(i<skull.length-1){
+      const p0=skull[Math.max(0,i-1)],p1=skull[i],p2=skull[i+1],p3=skull[Math.min(skull.length-1,i+2)];
+      refined.push(p1.map((v,j)=>(-p0[j]+9*v+9*p2[j]-p3[j])/16));
+    }
+  }
+  sculptRings(head,'cranium',isSara?skull:refined,isSara?40:44,facePoint,facePigment);
   // 瑪吉 fluffy volume: a smooth, gently lumpy shell a little outside the skin gives the big rounded coat silhouette.
   // Pigment follows the body, so her patches show through it. The harness is lifted by the same amount.
-  const coatLift=isSara?0:.85;
+  const coatLift=isSara?0:1.7;
+  // Height of the inflated shell above the skin at ring position rx / angle a (x is the world x of the vertex). Lower under the harness.
+  function shellLump(rx,a,x){
+    const edge=smooth(-.39,-.34,rx)*(1-smooth(.24,.29,rx));
+    const lump=(.8+.7*Math.sin(a*4+x*.6)*Math.cos(x*.33+a*2)+.2*Math.sin(a*9-x*1.3))*edge;
+    return harnessZone(rx,a)?Math.min(lump,.12):lump;
+  }
   if(!isSara){
     const sp=[],sc=[],si=[],pick=rings.filter((_,j)=>j%2===0||j===rings.length-1);
     for(const ring of pick) for(let i=0;i<radial;i++){
       const a=i/radial*Math.PI*2, cs=Math.cos(a), sn=Math.sin(a), [x,y,z]=bodyPoint(ring,a);
-      const edge=smooth(-.39,-.34,ring[0])*(1-smooth(.24,.29,ring[0]));
-      const lump=(.8+.7*Math.sin(a*4+x*.6)*Math.cos(x*.33+a*2)+.2*Math.sin(a*9-x*1.3))*edge;
+      const lump=shellLump(ring[0],a,x,a);
       sp.push(x,y+cs*lump,z+sn*lump);
       const c=bodyPigment(x,y,z).multiplyScalar(.975+.045*Math.max(0,cs)+.012*Math.sin(a*7+x*.4)); sc.push(c.r,c.g,c.b);
     }
@@ -280,50 +392,34 @@ export function makeDogRig(THREE, item = {}) {
     geo.setIndex(idx);
     return furMesh(parent,name,geo);
   }
-  const lie=(dir,n)=>dir.addScaledVector(n,-dir.dot(n)).normalize();
-  function coatBlobs(face){
-    const blobs=[], profile=face?skull:baseRings;
-    let seed=face?405:504;
-    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-    const count=face?48:72;
-    for(let i=0;i<count;i++){
-      const t=rand();
-      // Leave the webbing, eyes and nose exposed.
-      let x=face ? -.09+.269*t : (i<44 ? -.36+.32*t : -.03+.2*t);
-      let a=i*2.399963+rand()*.23;
-      if(!face&&i>=44) {
-        a=Math.PI*(.68+.64*rand());                                      // belly and brisket, clear of the webbing
-        if(Math.abs(x-.047)<.028) x+=.05;
-        if(Math.abs(x-(.184+.045*(1-Math.cos(a))))<.03) x-=.07;
-      }                      // chest and brisket
-      if(!face&&x>.113&&Math.abs(Math.sin(a))<.22) a+=.4;
-      if(face&&x>.035)a=(i%2?1:-1)*(1.58+rand()*1.55);
-      const section=sectionAt(profile,x);
-      const p=new THREE.Vector3(...(face?facePoint:bodyPoint)(section,a));
-      const n=new THREE.Vector3(0,Math.cos(a),Math.sin(a));
-      const axis=lie(new THREE.Vector3(face&&x>.092 ? .3 : -1,-.5-rand()*.5,0),n);
-      const rw=(face?1.0:1.6)*(.85+rand()*.45), rl=rw*(face?1.8:1.9)*(.85+rand()*.4);
-      p.addScaledVector(n,rw*.2);
-      const base=(face?facePigment:bodyPigment)(p.x,p.y,p.z);
-      blobs.push({p,n,axis,rw,rl,color:base,tint:.985+rand()*.03});
-    }
-    return blobs;
-  }
-  // Long coat along each leg (瑪吉): rounded lobes hanging from the elbow and hock down to the paw.
-  function legBlobs(front){
-    const blobs=[],ankle=front?.005:-.063;
-    for(let k=0;k<4;k++)for(const dir of [-1,0,1]){
-      const y=h*(-.045-.1*k), ang=dir*1.15, n=new THREE.Vector3(-Math.cos(ang)*.75-.25,0,Math.sin(ang)).normalize();
-      const r=w*(.085+.01*(3-k)*.3);
-      blobs.push({p:new THREE.Vector3(w*ankle+n.x*r,y,n.z*r),n,axis:new THREE.Vector3(-.12,-1,0).normalize(),
-        rw:1.65-.08*k,rl:3.2-.1*k,color:new THREE.Color(0xf1e9d9),tint:.995+.01*dir});
-    }
-    return blobs;
-  }
+  // 瑪吉's body and face hair cards, rooted on the shell / skin and clear of the harness.
   if(!isSara){
-    fluffBlobs(body,'wire-coat-body',coatBlobs(false));
-    fluffBlobs(head,'wire-coat-face',coatBlobs(true));
-    for(const {hip,front} of hipFluff) fluffBlobs(hip,`${hip.name}-fluff`,legBlobs(front));
+    const rnd=cardRand(901), cards=[], dir=new THREE.Vector3();
+    for(let i=0;cards.length<560&&i<2400;i++){
+      let x=-.375+.64*rnd(), a=rnd()*Math.PI*2;
+      if(i%5===0){ x=.13+.15*rnd(); a=Math.PI*(.5+rnd()); }                      // chest and brisket get extra
+      if(harnessZone(x,a)) continue;
+      const n=new THREE.Vector3(0,Math.cos(a),Math.sin(a)), ring=sectionAt(baseRings,x);
+      const [bx,by,bz]=bodyPoint(ring,a), lift=shellLump(ring[0],a,x,a)*.9+.15;
+      const p=new THREE.Vector3(bx,by+n.y*lift,bz+n.z*lift);
+      dir.set(-1,-.35-.35*rnd(),(rnd()-.5)*.5);
+      cards.push(card(p,n,dir.clone(),3.6+rnd()*2.4,3.4+rnd()*1.4,bodyPigment(bx,by,bz),rnd));
+    }
+    furCards(body,'wire-coat-body',cards);
+    const frnd=cardRand(405), fcards=[];
+    for(let i=0;fcards.length<150&&i<900;i++){
+      const kind=i%3;                                  // 0 beard, 1 cheek and muzzle side, 2 brow and crown
+      let x,a,dx,dy,len,droop=.1;
+      if(kind===0){ x=.07+.115*frnd(); a=Math.PI+(frnd()-.5)*2; dx=.3;dy=-1; len=(i%2?4:2.3)+frnd()*1.4; droop=.3; }   // the longer beard locks hang over the breast
+      else if(kind===1){ x=.0+.17*frnd(); a=(frnd()<.5?-1:1)*(1+frnd()*1.3); dx=x>.08?.25:-.6; dy=-.8; len=2.2+frnd()*1.3; droop=.2; }
+      else { x=-.09+.17*frnd(); a=(frnd()-.5)*4.2; dx=-1; dy=-.2; len=2.4+frnd()*1.5; }
+      if(x>.05&&x<.12&&Math.abs(Math.sin(a))>.55&&Math.abs(Math.cos(a))>.2&&Math.abs(a)<1.5) continue;   // keep the eyes clear
+      if(x>.035&&Math.abs(Math.cos(a))>.9&&kind!==0) continue;                                              // and the top of the muzzle
+      const n=new THREE.Vector3(0,Math.cos(a),Math.sin(a)), [fx,fy,fz]=facePoint(sectionAt(skull,x),a);
+      const p=new THREE.Vector3(fx,fy,fz).addScaledVector(n,.15);
+      fcards.push(card(p,n,new THREE.Vector3(dx,dy,(frnd()-.5)*.3),len,2.4+frnd()*1.0,facePigment(fx,fy,fz),frnd,droop));
+    }
+    furCards(head,'wire-coat-face',fcards);
   }
   // A lightweight, rig-local fetch anchor sits just beyond the front lip.
   const fetchSocket=new THREE.Object3D(); fetchSocket.name='fetchSocket';
@@ -382,8 +478,8 @@ export function makeDogRig(THREE, item = {}) {
   for(const side of [-1,1]) ellipsoid(head,`whisker-puff-${side}`,furMat,[length*.168,h*.006,side*w*.104],
     [length*.043,h*(isSara?.041:.058),w*.067],isSara?0xf3eee4:white,white,8,6);
   // Layered cheek locks are merged with the face, not extra meshes per frame.
-  for(const side of [-1,1]) for(let i=0;i<4;i++){
-    const size=isSara?.72:1;
+  if(isSara) for(const side of [-1,1]) for(let i=0;i<4;i++){
+    const size=.72;
     const lock=ellipsoid(head,`cheek-lock-${side}-${i}`,furMat,
       [length*(.072+i*.028),h*(.035-i*.015),side*w*(.185-.014*i)],
       [1.65*size,(2.25-.16*i)*size,1.09*size],0xe5dccb,white,4,3);
@@ -411,7 +507,7 @@ export function makeDogRig(THREE, item = {}) {
       w*((isSara?.08:0)*rise-radius*F.tailFluff*Math.sin(angle))],
     (x,y,z)=>mix(white,tailBrown,isSara?1-smooth(.13,.156,y/h+.009*Math.sin(z*1.5+x)):0));
 
-  // Fuller plume: soft lobes around the tail, hair lying along it toward the tip.
+  if(isSara){
   {
     const blobs=[], K=F.tailK, pts=plume.map(([rise,x,radius])=>new THREE.Vector3(length*x*K,h*rise*K,0));
     let seed=77; const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -430,20 +526,31 @@ export function makeDogRig(THREE, item = {}) {
     fluffBlobs(tail,'plume-fluff',blobs);
   }
 
+  }
+  // Big plume (瑪吉): cards: cards ring the tail and lie along it toward the tip.
+  {
+    const K=F.tailK, pts=plume.map(([rise,x])=>new THREE.Vector3(length*x*K,h*rise*K,0)), rnd=cardRand(77), cards=[];
+    const rings=isSara?0:12;
+    for(let e=1;e<plume.length&&rings;e++){
+      const axis=pts[Math.min(e+1,plume.length-1)].clone().sub(pts[e-1]).normalize();
+      for(let k=0;k<rings;k++){
+        const ang=k*(Math.PI*2/rings)+e*.7, n=new THREE.Vector3(Math.cos(ang),0,-Math.sin(ang));
+        const p=pts[e].clone().addScaledVector(n,w*plume[e][2]*F.tailFluff*.9);
+        const d=axis.clone().addScaledVector(n,.35);
+        cards.push(card(p,n,d,3.8+rnd()*2.4,3.6+rnd()*1.2,new THREE.Color(0xf7f2e8),rnd,.08));
+      }
+    }
+    if(cards.length) furCards(tail,'plume-fluff',cards);
+  }
+
   // Overlapping, tapered tufts baked into the existing head and tail segments.
-  for(let i=0;i<8;i++){
+  if(isSara) for(let i=0;i<8;i++){
     const a=i*2.4, t=i/8;
     const tuft=ellipsoid(tail,`plume-lock-${i}`,furMat,
       [length*(isSara?-.094:-.046+t*.024)+1.63*Math.cos(a),h*(.165+t*.105)*F.tailK,1.72*Math.sin(a)*F.tailFluff],
       [.89,2.5,.83],0xf0e9db,white,4,3);
     tuft.rotation.z=(isSara?.28:-.12)-.28*Math.cos(a);
     tuft.rotation.x=.32*Math.sin(a);
-  }
-  if(!isSara) for(let i=-4;i<=4;i+=2){
-    const tuft=ellipsoid(head,`beard-tip-${i}`,furMat,
-      [length*(.139+.009*Math.cos(i*2)), -h*.066, i*.67],
-      [.76,2.42+.5*Math.cos(i*3),.78],0xede3ce,white,4,3);
-    tuft.rotation.x=-i*.064;tuft.rotation.z=.19;
   }
   // Two webbing loops follow the sculpted coat. The rear loop sits behind the
   // forelegs; the angled front loop crosses the breast ahead of them.
@@ -508,15 +615,23 @@ export function makeDogRig(THREE, item = {}) {
   // the look is unchanged while the dog costs one draw call per moving segment.
   // userData.parts lists every baked piece (name, vertex/index range, source colour, roughness).
   const dogMat=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1});
+  const furMap=isSara?null:furTexture(THREE);
+  if(!isSara){ dogMat.side=THREE.DoubleSide; dogMat.alphaTest=.3; if(furMap) dogMat.map=furMap; }
   dogMat.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nattribute float aRough;\nvarying float vRough;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvRough=aRough;');
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>','#include <common>\nvarying float vRough;')
-      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(vRough,.04,1.);');
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(abs(vRough),.04,1.);')
+      .replace('#include <map_fragment>',furMap?`#ifdef USE_MAP
+  float cardFlag=step(vRough,-.001);
+  vec4 strand=texture2D(map,vMapUv);
+  diffuseColor.rgb*=mix(vec3(1.),strand.rgb,cardFlag);
+  diffuseColor.a*=mix(1.,strand.a,cardFlag);
+#endif`:'#include <map_fragment>');
   };
-  dogMat.customProgramCacheKey=()=>'home3d-dog-baked-v1';
+  dogMat.customProgramCacheKey=()=>isSara?'home3d-dog-baked-v1':'home3d-dog-baked-cards-v1';
   // The harness meshes were built inside a child group at the identity transform. Fold them
   // into the body so the harness shares the coat's draw call; the empty group stays as the
   // anchor used by worldDogTip().
@@ -524,7 +639,7 @@ export function makeDogRig(THREE, item = {}) {
   function bakeSegment(group) {
     const meshes=group.children.filter(child=>child.isMesh&&child.geometry);
     if(!meshes.length) return;
-    const positions=[], normals=[], colors=[], rough=[], indices=[]; let offset=0;
+    const positions=[], normals=[], colors=[], rough=[], uvs=[], indices=[]; let offset=0;
     const ranges={}, parts=[]; const tmp=new THREE.Color();
     for(const mesh of meshes) {
       const g=mesh.geometry.clone(), src=mesh.material;
@@ -537,6 +652,7 @@ export function makeDogRig(THREE, item = {}) {
         if(src.vertexColors&&c) tmp.setRGB(c.getX(i),c.getY(i),c.getZ(i)).multiply(src.color);
         else tmp.copy(src.color);
         colors.push(tmp.r,tmp.g,tmp.b); rough.push(src.roughness);
+        if(!isSara) uvs.push(g.attributes.uv?g.attributes.uv.getX(i):0,g.attributes.uv?g.attributes.uv.getY(i):0);
       }
       if(ix) for(let i=0;i<ix.count;i++) indices.push(ix.getX(i)+offset);
       else for(let i=0;i<p.count;i++) indices.push(i+offset);
@@ -550,9 +666,11 @@ export function makeDogRig(THREE, item = {}) {
     merged.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
     merged.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     merged.setAttribute('aRough',new THREE.Float32BufferAttribute(rough,1));
+    if(!isSara) merged.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
     merged.setIndex(indices);
     const mesh=new THREE.Mesh(merged,dogMat); mesh.name=`${group.name}-merged-${meshes[0].name}`;
     mesh.userData.mergedSources=meshes.map(old=>old.name); mesh.userData.mergedRanges=ranges; mesh.userData.parts=parts;
+    mesh.userData.hairCards=!isSara?meshes.filter(m=>m.userData.isHairCards).map(m=>({name:m.name,cards:cardCount[m.name]||0})):[];
     mesh.castShadow=mesh.receiveShadow=true;
     for(const old of meshes) { group.remove(old); old.geometry.dispose(); }
     group.add(mesh);
@@ -576,9 +694,10 @@ export function makeDogRig(THREE, item = {}) {
     stretch:{bodyY:-h*.07,bodyZ:-.24,front:1.18,rear:-.25},
   };
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
-  const minLegY=hip=>{
+  // skipCards: ignore 瑪吉's hair cards (standing keeps the pad on the floor; lying poses include the hair so it never sinks through).
+  const minLegY=(hip,skipCards=false)=>{
     hip.updateWorldMatrix(true,true);let min=Infinity;
-    hip.traverse(mesh=>{if(!mesh.isMesh)return;const p=mesh.geometry.attributes.position,point=new THREE.Vector3();for(let i=0;i<p.count;i++){point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);min=Math.min(min,point.y);}});
+    hip.traverse(mesh=>{if(!mesh.isMesh)return;const p=mesh.geometry.attributes.position,point=new THREE.Vector3(),cards=mesh.userData.mergedRanges?.[`${hip.name}-fluff`];for(let i=0;i<p.count;i++){if(skipCards&&cards&&i>=cards[0]&&i<cards[1])continue;point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);min=Math.min(min,point.y);}});
     return min;
   };
   // Fold the hocks beneath the rump. Keep the toes down instead of rotating
@@ -609,7 +728,7 @@ export function makeDogRig(THREE, item = {}) {
       if(!leg.front)return;
       leg.hip.position.copy(baseHip[i]); leg.hip.rotation.z=t.front; leg.hip.scale.y=1; root.updateMatrixWorld(true);
       const hy=new THREE.Vector3().setFromMatrixPosition(leg.hip.matrixWorld).y;
-      sitStretch[i]=clamp((hy-.25)/Math.max(1,hy-minLegY(leg.hip)),1,1.7);
+      sitStretch[i]=clamp((hy-.25)/Math.max(1,hy-minLegY(leg.hip,true)),1,1.7);
       leg.hip.scale.y=1;
     });
   }
@@ -619,7 +738,7 @@ export function makeDogRig(THREE, item = {}) {
     floorOffsets[state]=legs.map((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=leg.front?target.front:target.rear;
       leg.hip.scale.y=target===poseTargets.sit?sitStretch[i]:1;
       foldHock(leg,target.bodyZ);
-      return (.25-minLegY(leg.hip))/Math.cos(target.bodyZ);});
+      return (.25-minLegY(leg.hip,state==='stand'))/Math.cos(target.bodyZ);});
   }
   legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;leg.hip.scale.y=1;foldHock(leg,0);});setBodyPose(0,0);root.updateMatrixWorld(true);
   // Hip-to-ground length of each standing leg, used to keep a planted paw on the spot.
