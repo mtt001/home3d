@@ -77,7 +77,8 @@ if (THREE) {
       return { dog, stats };
     });
     for (const { dog, stats } of measurements) {
-      assert.ok(stats.triangles <= 8000, `${dog.name}: ${stats.triangles} triangles exceeds 8000`);
+      // raised 2026-12-19 by Lead for owner's 精細 request
+      assert.ok(stats.triangles <= 14000, `${dog.name}: ${stats.triangles} triangles exceeds 14000`);
       assert.ok(stats.materials <= 4, `${dog.name}: ${stats.materials} material objects exceeds 4`);
     }
   });

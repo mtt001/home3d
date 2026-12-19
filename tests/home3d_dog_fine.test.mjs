@@ -42,7 +42,7 @@ t3('built geometry reflects the per-dog proportions and stays inside the budget'
     root.updateMatrixWorld(true);
     let tris = 0; const mats = new Set();
     root.traverse(o => { if (o.isMesh) { mats.add(o.material); tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
-    assert.ok(tris <= 8000, `${key}: ${tris} triangles`); assert.ok(mats.size <= 4);
+    assert.ok(tris <= 14000, `${key}: ${tris} triangles`); assert.ok(mats.size <= 4);
     const tail = new T.Box3().setFromObject(root.getObjectByName('tail')), whole = new T.Box3().setFromObject(root);
     built[key] = { tailRise: tail.max.y - tail.min.y, tailOverBody: (tail.max.y - tail.min.y) / (item.d), height: whole.max.y };
   }
@@ -69,17 +69,44 @@ t3('walking: cadence, head carry and wag match the video measurements', () => {
   }
 });
 
-t3('sitting: pitched torso, level head, tail laid flat on the floor', () => {
+t3('sitting: upright torso, rump on the floor, straight vertical forelegs, level head, tail flat', () => {
   for (const [key, item] of Object.entries(ITEMS)) {
     const d = DOG_FINE[key], { root, update } = makeDogRig(T, item);
     const body = root.getObjectByName('body'), tail = root.getObjectByName('tail'), head = root.getObjectByName('head');
-    for (let i = 0; i < 150; i++) update(1 / 30, { x: 0, y: 0, heading: 0, state: 'sit' });
-    assert.ok(Math.abs(body.rotation.z - d.sitPitch) < .06, `${key}: sit pitch ${body.rotation.z}`);
+    for (let i = 0; i < 240; i++) update(1 / 30, { x: 0, y: 0, heading: 0, state: 'sit' });
+    root.updateMatrixWorld(true);
+    assert.ok(body.rotation.z >= .75, `${key}: torso pitch ${body.rotation.z}`);
+    assert.ok(Math.abs(body.rotation.z - d.sitPitch) < .06);
     assert.ok(Math.abs(tail.rotation.z - d.tailSit) < .12, `${key}: tail lies back ${tail.rotation.z}`);
-    assert.ok(body.rotation.z + head.rotation.z < .25, `${key}: head stays near level`);
-    // tail lies flat: its pitch relative to the floor is close to horizontal
+    assert.ok(body.rotation.z + head.rotation.z < .3, `${key}: head stays near level`);
     assert.ok(Math.abs(Math.PI / 2 - body.rotation.z - tail.rotation.z) < .2, `${key}: tail flat on floor`);
+    // the rump vertex (lowest point of the coat) is within 1 cm of the floor
+    const loft = body.children.find(c => c.userData.mergedRanges?.['sculpted-ribcage-waist-haunch-neck']);
+    const [a, b] = loft.userData.mergedRanges['sculpted-ribcage-waist-haunch-neck'], pos = loft.geometry.attributes.position, p = new T.Vector3();
+    let low = Infinity;
+    for (let i = a; i < b; i++) { p.fromBufferAttribute(pos, i).applyMatrix4(loft.matrixWorld); low = Math.min(low, p.y); }
+    assert.ok(Math.abs(low) <= 1, `${key}: rump ${low} cm from the floor`);
+    // forelegs: shoulder to paw within 10 degrees of vertical, and no paw below the floor
+    for (const name of ['front-near-hip', 'front-far-hip']) {
+      const hip = root.getObjectByName(name), top = new T.Vector3().setFromMatrixPosition(hip.matrixWorld);
+      const paw = new T.Vector3(item.w * .045, -item.h * .401 * hip.scale.y, 0).applyMatrix4(hip.matrixWorld);
+      const lean = Math.atan2(Math.hypot(paw.x - top.x, paw.z - top.z), top.y - paw.y);
+      assert.ok(lean < 10 * Math.PI / 180, `${key} ${name}: ${(lean * 180 / Math.PI).toFixed(1)} deg from vertical`);
+    }
+    root.traverse(o => { if (o.isMesh && /hip/.test(o.parent?.name || '')) {
+      const g = o.geometry.attributes.position; for (let i = 0; i < g.count; i++) { p.fromBufferAttribute(g, i).applyMatrix4(o.matrixWorld); assert.ok(p.y > -.6, `${key}: paw through floor ${p.y}`); } } });
   }
+});
+
+t3('莎拉 curls her tail forward over her back when alert; 瑪吉 keeps hers high', () => {
+  const stand = (item, excitement) => {
+    const { root, update } = makeDogRig(T, item), tail = root.getObjectByName('tail');
+    for (let i = 0; i < 90; i++) update(1 / 30, { x: 0, y: 0, heading: 0, state: 'walk', speed: 40, excitement });
+    let min = 9; for (let i = 0; i < 90; i++) { update(1 / 30, { x: 0, y: 0, heading: 0, state: 'walk', speed: 40, excitement }); min = Math.min(min, tail.rotation.z); }
+    return min;
+  };
+  assert.ok(stand(ITEMS.sara, 1) < stand(ITEMS.sara, .1) - .5, 'alert 莎拉 tail leans far forward');
+  assert.ok(stand(ITEMS.maji, 1) > -.3, '瑪吉 tail stays upright');
 });
 
 t3('animation CPU stays within 1.5 ms per frame for both dogs', () => {
