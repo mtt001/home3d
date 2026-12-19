@@ -654,7 +654,11 @@ export function makeDogRig(THREE, item = {}) {
       const x=rest[3*i],y=rest[3*i+1],joint=leg.front?6:7;
       const a=(leg.front?.32:-1.12)*smoothstep(joint-2,joint+2,-y)*amount;
       const c=Math.cos(a),s=Math.sin(a);
-      p.setXY(i,c*x-s*(y+joint),s*x+c*(y+joint)-joint);
+      // Counter-rotate the toes so the pads, not the knuckles, meet the floor.
+      const toe=leg.front?-1.42*amount*smoothstep(11,14,-y):0;
+      const u=Math.cos(toe)*x-Math.sin(toe)*(y+13);
+      const v=Math.sin(toe)*x+Math.cos(toe)*(y+13)-13;
+      p.setXY(i,c*u-s*(v+joint),s*u+c*(v+joint)-joint);
     }
     p.needsUpdate=true;geometry.computeBoundingSphere();skin.last=amount;
   }
@@ -727,7 +731,7 @@ export function makeDogRig(THREE, item = {}) {
     elapsed+=dt;
     const mood=['watch','fetch','carry','pet'].includes(pose.playMood)?pose.playMood:'';
     const sleeping=pose.sofa==='sleep',watching=pose.sofa==='watch';
-    const crouch=pose.sofa==='crouch',flying=pose.sofa==='jump'||pose.sofa==='downhill';
+    const crouch=pose.sofa==='crouch',flying=pose.airborne??(pose.sofa==='jump'||pose.sofa==='downhill');
     const flight=clamp(pose.flight||0,0,1),load=pose.load??1;
     folded+=((state==='down'||state==='rest'?1:0)-folded)*(1-Math.exp(-dt*(flying?20:7)));
     curl+=((sleeping?1:0)-curl)*(1-Math.exp(-dt*(flying?18:4)));
@@ -938,7 +942,8 @@ export function makeDogRig(THREE, item = {}) {
     // sleeping torso breathes and curls. Use world Y to include parent scaling.
     if(!moving&&(folded>.001||watching||crouch||flying||impact>0||state==='sit')){
       // Settle the chest using only the visible torso, excluding head and legs.
-      if(folded>.001){
+      const support=state==='sit'&&root.userData.sculpt?Math.max(folded,sitAmt):folded;
+      if(support>.001){
         body.updateWorldMatrix(true,false);
         const axis=root.matrixWorld.elements[5];
         let low=Infinity;
@@ -946,7 +951,7 @@ export function makeDogRig(THREE, item = {}) {
           low=Math.min(low,minLegY(mesh));
         if(axis>1e-6&&Number.isFinite(low)){
           const gap=(low-root.matrixWorld.elements[13])/axis;
-          body.position.y+=(.12-gap)*folded;
+          body.position.y+=(.12-gap)*support;
         }
       }
       body.updateWorldMatrix(true,false);

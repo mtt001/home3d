@@ -2894,7 +2894,7 @@ function loop(now=0, frame=null) {
   const runtimeBrain = travelBrain || dogBrain;
   if (runtimeBrain) {
     runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
-      life:true,doorSound:performance.now()<entryCueUntil,
+      life:true,seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
       hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
       busy:!!play.game.phase||document.body.classList.contains('journey-active')||towerMode
@@ -2908,7 +2908,7 @@ function loop(now=0, frame=null) {
       if (!update || !rig) continue;
       const interaction=play.game.pose(pose.id);
       rig.position.y=pose.elevation||0;
-      rig.userData.airborne=pose.sofa==='jump'||pose.sofa==='downhill';
+      rig.userData.airborne=!!pose.airborne;
       update(dt, {...pose, x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
         excitement:interaction?.excitement??pose.excitement,
         viewTarget:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy}:viewTarget});

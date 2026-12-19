@@ -623,6 +623,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
     get avatarRoot(){return avatar.root;},
+    get seatItemId(){return active?events?.seatItemId?.():null;},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},
