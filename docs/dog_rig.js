@@ -938,7 +938,7 @@ export function makeDogRig(THREE, item = {}) {
  * driving every pose, gait and ear/tail motion, because the sculpt parts ride on the same pivots.
  */
 export const DOG_SCULPT = {
-  maji: { url: 'assets/dogs/maji-sculpt-v2.glb', length: 59.16, h: 42, w: 24 },
+  maji: { url: 'assets/dogs/maji-sculpt-v3.glb', length: 59.16, h: 42, w: 24 },
   sara: { url: 'assets/dogs/sara-sculpt-v3.glb', length: 57.75, h: 42, w: 23 },
 };
 const sculptCache = new Map();

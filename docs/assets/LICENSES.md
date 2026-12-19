@@ -51,13 +51,24 @@ Round 1 of the avatar work (2026-12-19) adds a grey baseball cap, a black hiking
 | File size | 617580 bytes |
 | Budget | 13,207 triangles, one vertex-colour material, no skin |
 
-## `docs/assets/dogs/sara-sculpt-v3.glb` (莎拉 wire coat)
+## `docs/assets/dogs/maji-sculpt-v3.glb` (瑪吉 wire coat R3)
 
 | Field | Value |
 | --- | --- |
-| Asset | Original v2 sculpt with directional guard hairs, ear fringe and tapered cheek furnishings |
+| Asset | Original sculpt of 瑪吉 with combed coat, shaded toe grooves, whisker follicles and eye highlights |
 | Creator | Home3D, 2026-12-19 |
 | License | Original project work, no third-party mesh, photo texture or pretrained weights |
-| SHA-256 | `a57fd20f8c11d599f558787c4b00d2f1eff98be74e8d2b3ec3de4d1161976dca` |
-| File size | 904248 bytes |
-| Budget | 13,376 triangles, one vertex-colour material, seven rigid parts |
+| SHA-256 | `60f7f03a43f537d07b0c1f395952218331f4b1dd2f617b5b66047b0902fc9555` |
+| File size | 797616 bytes |
+| Budget | 12,961 triangles, one vertex-colour material, seven rigid parts |
+
+## `docs/assets/dogs/sara-sculpt-v3.glb` (莎拉 wire coat R3)
+
+| Field | Value |
+| --- | --- |
+| Asset | Original sculpt of 莎拉 with combed coat, shaded toe grooves, whisker follicles and eye highlights |
+| Creator | Home3D, 2026-12-19 |
+| License | Original project work, no third-party mesh, photo texture or pretrained weights |
+| SHA-256 | `9d1d295238b5647ae5964f71df513f7e1847652bc1f291eb2becb5a091886c14` |
+| File size | 906488 bytes |
+| Budget | 13,481 triangles, one vertex-colour material, seven rigid parts |
