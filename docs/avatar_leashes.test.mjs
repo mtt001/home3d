@@ -199,7 +199,7 @@ test('real THREE attaches skinned clothing and a sculpted head', { skip:!process
   assert.equal(part('smooth-shirt-torso').color,0xcdc5b4);
   assert.equal(part('round-trouser-pelvis').color,0x5f6468);
   assert.equal(part('round-sneaker-l').color,0x303336);
-  assert.equal(part('oval-face').color,0xe3b496);
+  assert.equal(part('oval-face').color,0xd9aa8b);
   assert.ok(part('eye-glint').unlit, 'eye glints stay unlit');
   assert.ok(part('collar').doubleSided && part('swept-lock-0').doubleSided);
   assert.equal(baked.userData.parts.filter(entry => entry.name === 'outfit-almond-eye').length, 2);
