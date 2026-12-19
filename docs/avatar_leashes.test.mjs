@@ -116,12 +116,12 @@ test('smooth outfit overlays bind to GLB body joints and preserve animated shoes
   assert.match(outfit,/new THREE\.LatheGeometry\(shirtProfile, 24\)/);
   assert.match(outfit,/shirt\.scale\.z = 0\.72/);
   assert.match(outfit,/round-trouser-pelvis/);
-  assert.match(outfit,/pelvis\.scale\.set\(0\.51, 0\.33, 0\.36\)/);
+  assert.match(outfit,/pelvis\.scale\.set\(0\.43, 0\.33, 0\.30\)/);
   assert.match(outfit,/radiusAt\(y\) \* 0\.72 \+ 0\.008/);
   assert.match(outfit,/originalShirt\.visible = false/);
   assert.match(outfit,/originalPants\.visible = false/);
   assert.match(outfit,/outfit-continuous-sleeve-\$\{side\}/);
-  assert.match(outfit,/new THREE\.SkinnedMesh\(geometry, sleeveMaterial\)/);
+  assert.match(outfit,/new THREE\.SkinnedMesh\(geometry, sleeveShaded\)/);
   assert.match(outfit,/new THREE\.Skeleton\(\[torso, upper, lower, palm\]\)/);
   assert.match(outfit,/round-sneaker-\$\{side\}/);
   assert.match(outfit,/sneaker-sole-\$\{side\}/);
@@ -192,13 +192,13 @@ test('real THREE attaches skinned clothing and a sculpted head', { skip:!process
     assert.ok(part(name), `missing ${name}`);
   }
   assert.equal(part('smooth-shirt-torso').geometryType,'LatheGeometry');
-  assert.equal(part('round-trouser-pelvis').position[1],-0.74);
+  assert.equal(part('round-trouser-pelvis').position[1],-0.76);
   assert.equal(part('round-sneaker-l').bone,'FootL');
   assert.equal(part('oval-face').bone,'Head');
   assert.equal(part('smooth-hand-l').bone,'PalmL');
-  assert.equal(part('smooth-shirt-torso').color,0xd9d1bf);
-  assert.equal(part('round-trouser-pelvis').color,0x74797c);
-  assert.equal(part('round-sneaker-l').color,0x333638);
+  assert.equal(part('smooth-shirt-torso').color,0xcdc5b4);
+  assert.equal(part('round-trouser-pelvis').color,0x5f6468);
+  assert.equal(part('round-sneaker-l').color,0x303336);
   assert.equal(part('oval-face').color,0xe3b496);
   assert.ok(part('eye-glint').unlit, 'eye glints stay unlit');
   assert.ok(part('collar').doubleSided && part('swept-lock-0').doubleSided);
@@ -311,7 +311,10 @@ test('three characters stay inside the draw-call budget (was about 82 calls, now
   const leashes = createWorldLeashes({ THREE, scene:new THREE.Scene() }).meshes.length;
   // The avatar's own GLB adds 6 skinned meshes (3 of them hidden-material when the outfit covers them).
   const glb = 6, total = glb + outfit + dogs[0] + dogs[1] + leashes;
-  assert.equal(outfit, 1, 'whole outfit (sleeves, trousers, shirt, shoes, hands, face, hair) is one skinned mesh');
+  // The cap and the day pack are two extra single-draw meshes so they can be taken off (setGear) or hidden when seated.
+  let gearMeshes = 0; normalized.traverse(node => { if (node.isMesh && node.visible && /^hike-/.test(node.name)) gearMeshes++; });
+  assert.equal(gearMeshes, 2, 'cap and day pack are one mesh each');
+  assert.equal(outfit - gearMeshes, 1, 'whole outfit (sleeves, trousers, shirt, shoes, hands, face, hair) is one skinned mesh');
   assert.ok(dogs.every(n => n <= 7), `each dog is at most 7 calls (4 legs, head, body, tail): ${dogs}`);
   assert.equal(leashes, 2);
   assert.ok(total <= 25, `characters cost ${total} draw calls, budget is 25`);

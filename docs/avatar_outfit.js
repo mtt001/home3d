@@ -1,4 +1,7 @@
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
+// Head sculpt fit (see the head block): uniform scale and lift of the face, hair and cap above the Head joint.
+const HEAD_FIT = 0.78, HEAD_LIFT = 0.06;
+
 export function attachAvatarOutfit({ THREE, normalized, bones }) {
   const bone = (pattern) => Object.entries(bones).find(([name]) => pattern.test(name))?.[1];
   const material = (name) => {
@@ -13,10 +16,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   };
 
   // Keep the GLB's modeled clothing; only adjust its existing materials.
-  material('Shirt')?.color.set(0xd9d1bf);
+  material('Shirt')?.color.set(0xcdc5b4);
   const skin = material('Skin');
   if (skin) { skin.color.set(0xe3b496); skin.roughness = 0.98; }
-  material('Pants')?.color.set(0x74797c);
+  material('Pants')?.color.set(0x5f6468);
 
   const add = (parent, geometry, surface, name) => {
     if (!parent) return null;
@@ -46,9 +49,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     return [Math.sign(c) * Math.abs(c) ** (2 / power), Math.sign(s) * Math.abs(s) ** (2 / power)];
   };
   const rounded = (t, front, back) => Math.sqrt(Math.max(0, Math.min(1, t / front, (1 - t) / back)));
-  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xd9d1bf, roughness: 0.88 });
-  const trouserMaterial = new THREE.MeshStandardMaterial({ color: 0x74797c, roughness: 0.92 });
-  const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x333638, roughness: 0.76 });
+  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xcdc5b4, roughness: 0.88 });
+  const sleeveShaded = sleeveMaterial.clone(); sleeveShaded.vertexColors = true;
+  const trouserMaterial = new THREE.MeshStandardMaterial({ color: 0x5f6468, roughness: 0.92 });
+  const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x303336, roughness: 0.76 });
   const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
   const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x342921, roughness: 0.82, vertexColors: true });
   const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xe3b496, roughness: 0.9 });
@@ -56,6 +60,35 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xfff8ee });
   const browMaterial = new THREE.MeshStandardMaterial({ color: 0x33261f, roughness: 0.9 });
   const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x8a4f47, roughness: 0.9 });
+
+  // Merge coloured geometries into one vertex-coloured, indexed buffer. Each entry is
+  // { geometry, color, matrix? }; a `color` attribute on the geometry is multiplied by `color`.
+  const mergeColored = (list) => {
+    const positions = [], normals = [], colors = [], indices = [];
+    for (const { geometry, color, matrix } of list) {
+      const g = geometry.clone();
+      if (matrix) g.applyMatrix4(matrix);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color, base = positions.length / 3;
+      for (let i = 0; i < p.count; i++) {
+        positions.push(p.getX(i), p.getY(i), p.getZ(i)); normals.push(n.getX(i), n.getY(i), n.getZ(i));
+        colors.push(color.r * (c ? c.getX(i) : 1), color.g * (c ? c.getY(i) : 1), color.b * (c ? c.getZ(i) : 1));
+      }
+      if (g.index) for (let i = 0; i < g.index.count; i++) indices.push(g.index.getX(i) + base);
+      else for (let i = 0; i < p.count; i++) indices.push(base + i);
+      g.dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    merged.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    merged.setIndex(indices);
+    return merged;
+  };
+  const place = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) =>
+    new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+  const gear = {};
+  normalized.userData.gear = gear;
   const originalHair = material('Hair');
   if (originalHair) originalHair.visible = false;
 
@@ -75,8 +108,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     inward.normalize();
     const root = shoulder.clone().addScaledVector(inward, 0.27);
     const curve = new THREE.CatmullRomCurve3([root, shoulder, elbow, wrist]);
-    const bodyRings = 37, cuffRings = 6, rings = bodyRings + cuffRings, sides = 28;
-    const positions = [], indices = [], skinIndices = [], weights = [];
+    const bodyRings = 27, cuffRings = 5, rings = bodyRings + cuffRings, sides = 20;
+    const positions = [], indices = [], skinIndices = [], weights = [], shade = [];
     const smooth = (a, b, x) => {
       const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
       return u * u * (3 - 2 * u);
@@ -97,7 +130,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       }
       const binormal = new THREE.Vector3().crossVectors(tangent, normal).normalize();
       previousTangent = tangent.clone();
-      const radius = (0.177 - 0.025 * smooth(0.48, 1, t)) *
+      // Slimmer than the stock puffy sleeve: a lean arm with a loose forearm and a buttoned cuff band.
+      const cuffBand = smooth(0.80, 0.84, t) * (1 - smooth(0.985, 1, t));
+      const radius = (0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         Math.sin(Math.PI / 2 * Math.min(1, t / 0.31)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
       const shoulderBlend = smooth(0.02, 0.39, t);
@@ -108,6 +143,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
         const point = center.clone().addScaledVector(normal, radius * Math.cos(angle))
           .addScaledVector(binormal, radius * Math.sin(angle));
         positions.push(point.x, point.y, point.z);
+        const tone = 1 - 0.09 * cuffBand - 0.05 * Math.max(0, Math.cos(angle)) * smooth(0, 0.3, t) * (1 - smooth(0.3, 0.5, t));
+        shade.push(tone, tone, tone);
         skinIndices.push(0, 1, 2, 3);
         weights.push(1 - shoulderBlend, shoulderBlend * (1 - elbowBlend),
           shoulderBlend * elbowBlend * (1 - wristBlend), shoulderBlend * elbowBlend * wristBlend);
@@ -122,8 +159,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
     geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
     geometry.computeVertexNormals();
-    const sleeve = new THREE.SkinnedMesh(geometry, sleeveMaterial);
+    const sleeve = new THREE.SkinnedMesh(geometry, sleeveShaded);
     sleeve.name = `outfit-continuous-sleeve-${side}`;
     sleeve.castShadow = sleeve.receiveShadow = true;
     torso.add(sleeve);
@@ -131,25 +169,28 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     sleeve.bind(new THREE.Skeleton([torso, upper, lower, palm]), sleeve.matrixWorld);
     sleeve.frustumCulled = false;
     // A soft shoulder cap on the torso hides the crease where the sleeve root meets the shirt.
-    const cap = add(torso, new THREE.SphereGeometry(1, 20, 14), sleeveMaterial, `shoulder-cap-${side}`);
-    if (cap) { cap.position.copy(shoulder).addScaledVector(inward, 0.05); cap.position.y -= 0.03; cap.scale.set(.2, .17, .19); }
+    const cap = add(torso, new THREE.SphereGeometry(1, 14, 10), sleeveMaterial, `shoulder-cap-${side}`);
+    if (cap) { cap.position.copy(shoulder).addScaledVector(inward, 0.05); cap.position.y -= 0.03; cap.scale.set(.165, .145, .16); }
   }
 
   // Hide the angular base shirt under one continuously tapered lathe shell.
+  let shirtProfileRef = [];
   if (torso) {
     const originalShirt = material('Shirt');
     if (originalShirt) originalShirt.visible = false;
     const shirtProfile = [
-      [0,-0.68],[0.43,-0.68],[0.49,-0.65],[0.50,-0.60],[0.46,-0.35],
-      [0.435,-0.12],[0.45,0.16],[0.49,0.48],[0.48,0.60],[0.42,0.70],
+      // A lean, untucked hiking shirt: the tail hangs over the hips, the waist is slim.
+      [0,-0.86],[0.41,-0.86],[0.465,-0.83],[0.485,-0.76],[0.47,-0.55],[0.44,-0.32],
+      [0.42,-0.10],[0.435,0.16],[0.475,0.48],[0.47,0.60],[0.42,0.70],
       [0.30,0.80],[0,0.88]
     ].map(([radius,y]) => new THREE.Vector2(radius,y));
+    shirtProfileRef = shirtProfile;
     const shirt = add(torso, new THREE.LatheGeometry(shirtProfile, 24), sleeveMaterial, 'smooth-shirt-torso');
     if (shirt) { shirt.scale.z = 0.72; shirt.position.set(0, 0, 0.035); }
     const originalPants = material('Pants');
     if (originalPants) originalPants.visible = false;
-    const pelvis = add(torso, new THREE.SphereGeometry(1, 24, 16), trouserMaterial, 'round-trouser-pelvis');
-    if (pelvis) { pelvis.scale.set(0.51, 0.33, 0.36); pelvis.position.set(0, -0.74, 0.035); }
+    const pelvis = add(torso, new THREE.SphereGeometry(1, 16, 10), trouserMaterial, 'round-trouser-pelvis');
+    if (pelvis) { pelvis.scale.set(0.43, 0.33, 0.30); pelvis.position.set(0, -0.76, 0.035); }
     const buttonMaterial = new THREE.MeshStandardMaterial({ color: 0x667276, roughness: 0.74 });
     const radiusAt = (y) => {
       for (let i = 1; i < shirtProfile.length; i += 1) {
@@ -158,8 +199,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       }
       return 0;
     };
-    [-0.48, -0.23, 0.02, 0.27, 0.52].forEach((y, index) => {
-      const button = add(torso, new THREE.SphereGeometry(0.019, 10, 8), buttonMaterial, `shirt-button-${index}`);
+    [-0.70, -0.45, -0.20, 0.05, 0.30, 0.55].forEach((y, index) => {
+      const button = add(torso, new THREE.SphereGeometry(0.019, 8, 6), buttonMaterial, `shirt-button-${index}`);
       if (button) button.position.set(0, y, 0.035 + radiusAt(y) * 0.72 + 0.008);
     });
     // Folded collar points and a small breast pocket sit just above the shirt.
@@ -203,11 +244,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
         ankle.clone().addScaledVector(lowerDirection,.18)
       ]);
       const positions = [], indices = [], si = [], sw = [];
-      const sides = 24, rings = 41;
+      const sides = 18, rings = 30;
       for (let i = 0; i < rings; i++) {
         const t = i / (rings - 1), center = curve.getPoint(t);
         const endRound = Math.sqrt(Math.max(0, Math.min(1, t/.16, (1-t)/.12)));
-        const radius = (.205 * (1 - t) + .135 * t + .012 * Math.sin(Math.PI * t)) * endRound;
+        // Straight, slightly loose hiking trousers rather than a taper.
+        const radius = (.196 * (1 - t) + .15 * t + .014 * Math.sin(Math.PI * t)) * endRound;
         const tangent = curve.getTangent(t).normalize();
         const right = new THREE.Vector3(1, 0, 0).projectOnPlane(tangent).normalize();
         const front = new THREE.Vector3().crossVectors(tangent, right).normalize();
@@ -239,13 +281,13 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       const heel = -.10, toe = .60, span = toe - heel;
       const footWidth = t => .118 + .062 * Math.sin(Math.PI * Math.min(1, t / .72)) ** .7 - .02 * Math.max(0, (t - .8) / .2);
       const spring = t => .032 * Math.max(0, (t - .78) / .22) ** 2;
-      const sneaker = add(foot, loft(30, 22, (t, a) => {
+      const sneaker = add(foot, loft(22, 16, (t, a) => {
         const [u, v] = squircle(a, 3.2), e = rounded(t, .06, .14);
         const bottom = -.075 + spring(t), top = .145 - .105 * Math.min(1, Math.max(0, (t - .3) / .7)) ** .85;
         const mid = (top + bottom) / 2, half = (top - bottom) / 2;
         return [-.015 + footWidth(t) * .93 * e * u, heel + .005 + (span - .01) * t, mid + half * (v < 0 ? v : v * e)];
       }), shoeMaterial, `round-sneaker-${side}`);
-      const sole = add(foot, loft(30, 22, (t, a) => {
+      const sole = add(foot, loft(22, 16, (t, a) => {
         const [u, v] = squircle(a, 4), e = rounded(t, .05, .1);
         return [-.015 + footWidth(t) * e * u, heel + span * t, -.092 + spring(t) * 1.15 + .024 * v * Math.max(e, .4)];
       }), soleMaterial, `sneaker-sole-${side}`);
@@ -282,8 +324,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
 
   // Recolor the real GLB skin surface from its skinning weights, so trousers
   // and shoes follow the animated legs without covering the feet with tubes.
-  const trouserColor = new THREE.Color(0x74797c);
-  const shirtColor = new THREE.Color(0xd9d1bf);
+  const trouserColor = new THREE.Color(0x5f6468);
+  const shirtColor = new THREE.Color(0xcdc5b4);
   const shoeColor = new THREE.Color(0x262727);
   const white = new THREE.Color(0xffffff);
   const skinColor = material('Skin')?.color.clone() ?? white;
@@ -300,7 +342,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     if (sourceIndex && node.skeleton) {
       const covered = new Set();
       node.skeleton.bones.forEach((joint, i) => {
-        if (/^(?:upperarm|lowerarm|palm|middlehand|fingers|thumb[12]|upperleg|lowerleg)[._]?[lr]$/i.test(joint.name)) covered.add(i);
+        if (/^(?:upperarm|lowerarm|palm|middlehand|fingers|thumb[12]|upperleg|lowerleg)[._]?[lr]$/i.test(joint.name) || /^head$/i.test(joint.name)) covered.add(i);
       });
       const si = source.getAttribute('skinIndex'), sw = source.getAttribute('skinWeight');
       if (covered.size && si && sw) {
@@ -428,13 +470,17 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   // Sculpt a gently tapered face and a swept, asymmetric scalp surface.
   const head = bone(/^head$/i);
   if (head) {
+    // Fit the stock sculpt to a 170 cm adult: the old head was about 1.6x the GLB's own, which read as a big-head toy.
+    // A fitting group scales the whole head (face, hair, cap) together and sets it on a visible neck.
+    const hp = new THREE.Group(); hp.name = 'head-fit'; hp.scale.setScalar(HEAD_FIT); hp.position.y = HEAD_LIFT; head.add(hp);
+    add(head, new THREE.CylinderGeometry(.15, .18, .34, 14, 1, false), faceMaterial, 'neck').position.set(0, -.36, -.03);
     const originalEyes = material('Eyes'); if (originalEyes) originalEyes.visible = false;
     const taper = (y) => 1 - .13 * Math.max(0, -y);   // broad cheeks and jaw, as in the photos
-    const faceGeometry = new THREE.SphereGeometry(1, 48, 36);
+    const faceGeometry = new THREE.SphereGeometry(1, 30, 22);
     const fp = faceGeometry.getAttribute('position');
     for (let i=0;i<fp.count;i++) fp.setX(i, fp.getX(i)*taper(fp.getY(i)));
     faceGeometry.computeVertexNormals();
-    const face = add(head, faceGeometry, faceMaterial, 'oval-face');
+    const face = add(hp, faceGeometry, faceMaterial, 'oval-face');
     face.scale.set(.443,.568,.413); face.position.set(0,.10,.045);
     const surface = (x,y) => {
       const v=(y-.10)/.568;
@@ -443,22 +489,22 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     const stroke = (points, radius, mat, name) => {
       const curve = new THREE.CatmullRomCurve3(points.map(([x,y]) =>
         new THREE.Vector3(x,y,surface(x,y)+.006)));
-      add(head,new THREE.TubeGeometry(curve,24,radius,10,false),mat,name);
+      add(hp,new THREE.TubeGeometry(curve,12,radius,5,false),mat,name);
     };
     for (const sign of [-1,1]) {
       const x=sign*.145, y=.16;
-      const eye=add(head,new THREE.SphereGeometry(1,28,18),eyeMaterial,'almond-eye');
+      const eye=add(hp,new THREE.SphereGeometry(1,16,10),eyeMaterial,'almond-eye');
       // Readable at follow distance: a little taller, with a clear catch-light.
       eye.scale.set(.064,.036,.02); eye.position.set(x,y,surface(x,y)+.006);
       eye.rotation.y=sign*.25;
-      const glint=add(head,new THREE.SphereGeometry(.0105,12,8),glintMaterial,'eye-glint');
+      const glint=add(hp,new THREE.SphereGeometry(.0105,8,6),glintMaterial,'eye-glint');
       glint.position.set(x-.016,y+.01,surface(x,y)+.022);
       stroke([[sign*.07,.228],[sign*.14,.252],[sign*.21,.243]],.0125,browMaterial,'brow');
     }
-    const nose=add(head,new THREE.SphereGeometry(1,28,20),faceMaterial,'nose');
+    const nose=add(hp,new THREE.SphereGeometry(1,14,10),faceMaterial,'nose');
     nose.scale.set(.048,.083,.055); nose.position.set(0,.073,surface(0,.073));
     stroke([[-.082,-.054],[-.042,-.072],[0,-.077],[.042,-.072],[.082,-.054]],.0105,smileMaterial,'smile');
-    const positions=[], colors=[], indices=[], rows=36, cols=96;
+    const positions=[], colors=[], indices=[], rows=16, cols=48;
     for(let r=0;r<=rows;r++) for(let c=0;c<cols;c++) {
       const az=2*Math.PI*c/cols, front=Math.cos(az);
       const wrapped = Math.atan2(Math.sin(az),Math.cos(az));
@@ -482,15 +528,15 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     const g=new THREE.BufferGeometry(); g.setIndex(indices);
     g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3)); g.computeVertexNormals();
-    add(head,g,hairMaterial,'swept-side-part');
+    add(hp,g,hairMaterial,'swept-side-part');
     // Tapered curved locks follow the scalp from the off-centre part.
     const lockMats=[0x403127,0x392b23,0x49372b].map(color =>
       new THREE.MeshStandardMaterial({color,roughness:.86,side:THREE.DoubleSide}));
     for (let k=0;k<8;k++) {
       const sign=k<5?-1:1, n=k<5?k:k-5;
       const verts=[], tri=[];
-      for(let i=0;i<=20;i++) {
-        const t=i/20, az=(.38+n*.19)*(1-t)+sign*(1.12+n*.22)*t;
+      for(let i=0;i<=10;i++) {
+        const t=i/10, az=(.38+n*.19)*(1-t)+sign*(1.12+n*.22)*t;
         const th=(.48+n*.09)*(1-t)+(1.38+n*.075)*t-.16*Math.sin(Math.PI*t);
         for(let j=0;j<3;j++) {
           const a=az+(j-1)*.12*Math.sin(Math.PI*t);
@@ -498,19 +544,129 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
           const lift=.007+(j===1?.009:0)*Math.sin(Math.PI*t);
           verts.push((.462+lift)*Math.sin(h)*Math.sin(a),
             .10+(.605+lift)*Math.cos(h), .045+(.444+lift)*Math.sin(h)*Math.cos(a));
-          if(i<20 && j<2) {const q=i*3+j; tri.push(q,q+3,q+1,q+1,q+3,q+4);}
+          if(i<10 && j<2) {const q=i*3+j; tri.push(q,q+3,q+1,q+1,q+3,q+4);}
         }
       }
       const lock=new THREE.BufferGeometry(); lock.setIndex(tri);
       lock.setAttribute('position',new THREE.Float32BufferAttribute(verts,3)); lock.computeVertexNormals();
-      add(head,lock,lockMats[k%3],'swept-lock-'+k);
+      add(hp,lock,lockMats[k%3],'swept-lock-'+k);
     }
     for(const sign of [-1,1]) {
-      const ear=add(head,new THREE.SphereGeometry(1,24,18),faceMaterial,'ear');
+      const ear=add(hp,new THREE.SphereGeometry(1,14,10),faceMaterial,'ear');
       ear.scale.set(.065,.10,.064); ear.position.set(sign*.418,.07,.025);
-      const burn=add(head,new THREE.SphereGeometry(1,20,16),browMaterial,'sideburn');
+      const burn=add(hp,new THREE.SphereGeometry(1,10,8),browMaterial,'sideburn');
       burn.scale.set(.027,.092,.055); burn.position.set(sign*.418,.20,.15);
     }
+
+    // Grey baseball cap (photo 01): six-panel crown with a darker sweatband, a curved bill, a top button and a small
+    // badge. It is its own mesh (not baked into the outfit) so avatar.setGear({ cap: false }) can take it off.
+    {
+      const k = 1.075, edge = (az) => 1.36 - 0.13 * Math.cos(az);   // low at the back, up over the brow at the front
+      const crownRows = 12, crownCols = 36, cpos = [], ccol = [], cidx = [];
+      for (let r = 0; r <= crownRows; r++) for (let c = 0; c < crownCols; c++) {
+        const az = 2 * Math.PI * c / crownCols, theta = edge(az) * r / crownRows;
+        cpos.push(.462 * k * Math.sin(theta) * Math.sin(az), .10 + .605 * k * Math.cos(theta), .045 + .444 * k * Math.sin(theta) * Math.cos(az));
+        const seam = c % 6 === 0 && r > 1 ? 0.86 : 1, band = r > crownRows - 2 ? 0.8 : 1;
+        ccol.push(seam * band, seam * band, seam * band);
+        if (r < crownRows) {
+          const a = r * crownCols + c, b = r * crownCols + (c + 1) % crownCols;
+          cidx.push(a, a + crownCols, b, b, a + crownCols, b + crownCols);
+        }
+      }
+      const crown = new THREE.BufferGeometry();
+      crown.setAttribute('position', new THREE.Float32BufferAttribute(cpos, 3));
+      crown.setAttribute('color', new THREE.Float32BufferAttribute(ccol, 3));
+      crown.setIndex(cidx); crown.computeVertexNormals();
+      // Bill: a curved visor fanned out from the front rim, drooping at the sides.
+      const billCols = 16, billRows = 4, bpos = [], bidx = [];
+      for (let i = 0; i <= billCols; i++) {
+        const u = -1 + 2 * i / billCols, az = u * 0.78, theta = edge(az);
+        const bx = .462 * k * Math.sin(theta) * Math.sin(az), by = .10 + .605 * k * Math.cos(theta), bz = .045 + .444 * k * Math.sin(theta) * Math.cos(az);
+        for (let j = 0; j <= billRows; j++) {
+          const v = j / billRows, length = .31 * (1 - 0.4 * u * u);
+          bpos.push(bx + Math.sin(az) * length * v, by - .03 * v - .07 * v * v * (0.3 + 0.6 * u * u), bz + Math.cos(az) * length * v);
+          if (i < billCols && j < billRows) { const a = i * (billRows + 1) + j; bidx.push(a, a + 1, a + billRows + 1, a + 1, a + billRows + 2, a + billRows + 1); }
+        }
+      }
+      const bill = new THREE.BufferGeometry();
+      bill.setAttribute('position', new THREE.Float32BufferAttribute(bpos, 3));
+      bill.setIndex(bidx); bill.computeVertexNormals();
+      const capGrey = new THREE.Color(0x777b82), badgeColor = new THREE.Color(0xe6e0d2), buttonColor = new THREE.Color(0x676b72);
+      const badgeTheta = .86, badgeAt = (t) => [.462 * k * Math.sin(t) * 0, .10 + .605 * k * Math.cos(t), .045 + .444 * k * Math.sin(t)];
+      const [, badgeY, badgeZ] = badgeAt(badgeTheta);
+      const capGeometry = mergeColored([
+        { geometry: crown, color: capGrey },
+        { geometry: bill, color: capGrey.clone().multiplyScalar(1.06) },
+        { geometry: new THREE.SphereGeometry(1, 8, 6), color: buttonColor, matrix: place(0, .10 + .605 * k + .004, .045, 0, 0, 0, .04, .028, .04) },
+        { geometry: new THREE.SphereGeometry(1, 10, 6), color: badgeColor, matrix: place(0, badgeY + .004, badgeZ + .004, badgeTheta - Math.PI / 2, 0, 0, .075, .05, .014) }
+      ]);
+      const capMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .92, side: THREE.DoubleSide });
+      const capMesh = new THREE.Mesh(capGeometry, capMaterial);
+      capMesh.name = 'hike-cap'; capMesh.castShadow = capMesh.receiveShadow = true;
+      hp.add(capMesh);
+      gear.cap = capMesh;
+    }
+
+  }
+
+  // Black hiking day pack (photo 01): a rounded shell with a back pocket, two shoulder straps over the shirt, a
+  // chest strap and a waist belt with a buckle, and a small orange clip on the left strap. One vertex-coloured
+  // mesh on the torso so it costs one draw call and the rig can hide it when the owner sits down.
+  if (torso) {
+    const ink = new THREE.Color(0x1d1f23), webbing = new THREE.Color(0x141518), pocket = new THREE.Color(0x282b30),
+      plastic = new THREE.Color(0x3c4046), orange = new THREE.Color(0xe2641f);
+    const surface = (x, y) => {   // point on the shirt's front/back surface at height y (torso space), for strap routing
+      let r = 0;
+      for (let i = 1; i < shirtProfileRef.length; i += 1) {
+        const a = shirtProfileRef[i - 1], b = shirtProfileRef[i];
+        if (y >= a.y && y <= b.y && b.y > a.y) r = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+      }
+      return r;
+    };
+    const ribbon = (points, width, thick, n = 24) => {
+      const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+      const positions = [], indices = [], T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), M = new THREE.Vector3();
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, c = curve.getPoint(t); curve.getTangent(t, T);
+        const r = Math.max(.3, surface(0, c.y));
+        N.set(c.x / r, Math.max(0, c.y - .62) * 3.2, (c.z - .035) / (r * .72)).normalize();
+        B.crossVectors(T, N).normalize(); M.crossVectors(B, T).normalize();
+        c.addScaledVector(M, thick / 2);
+        for (const [wb, wm] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+          positions.push(c.x + B.x * wb * width / 2 + M.x * wm * thick / 2, c.y + B.y * wb * width / 2 + M.y * wm * thick / 2, c.z + B.z * wb * width / 2 + M.z * wm * thick / 2);
+        }
+        if (i < n) for (let j = 0; j < 4; j++) { const a = i * 4 + j, b = i * 4 + (j + 1) % 4; indices.push(a, b, a + 4, b, b + 4, a + 4); }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); g.setIndex(indices); g.computeVertexNormals();
+      return g;
+    };
+    const pieces = [];
+    const shell = loft(14, 20, (t, a) => {
+      const [u, v] = squircle(a, 3.4), e = rounded(t, .14, .09);
+      return [.4 * (1 - .07 * t) * e * u, -.36 + 1.04 * t, -.47 + .125 * (1 + .3 * (1 - t)) * e * v];
+    });
+    pieces.push({ geometry: shell, color: ink });
+    pieces.push({ geometry: new THREE.SphereGeometry(1, 12, 8), color: pocket, matrix: place(0, -.16, -.6, 0, 0, 0, .25, .28, .06) });
+    for (const sign of [-1, 1]) {
+      pieces.push({ geometry: ribbon([
+        [sign * .2, .56, -.33], [sign * .24, .76, -.2], [sign * .27, .85, .0], [sign * .285, .72, .25], [sign * .3, .42, .335],
+        [sign * .32, .08, .325], [sign * .41, -.27, .17], [sign * .45, -.48, -.1], [sign * .37, -.5, -.4]
+      ], .085, .032, 30), color: webbing });
+    }
+    const chest = [-.29, -.15, 0, .15, .29].map((x) => [x, .38, .035 + surface(x, .38) * .72 * Math.sqrt(Math.max(0, 1 - (x / surface(x, .38)) ** 2)) + .02]);
+    pieces.push({ geometry: ribbon(chest, .04, .02, 10), color: webbing });
+    pieces.push({ geometry: new THREE.BoxGeometry(.07, .06, .03), color: plastic, matrix: place(0, .38, chest[2][2] + .02) });
+    pieces.push({ geometry: new THREE.BoxGeometry(.045, .09, .03), color: orange, matrix: place(.285, .6, .3, -.5, 0, 0) });
+    // Waist belt around the shirt with a front buckle.
+    const beltY = -.6, beltR = surface(0, beltY) + .012;
+    pieces.push({ geometry: new THREE.LatheGeometry([[beltR, -.045], [beltR + .016, -.045], [beltR + .016, .045], [beltR, .045]].map(([r, y]) => new THREE.Vector2(r, y)), 24),
+      color: webbing, matrix: place(0, beltY, .035, 0, 0, 0, 1, 1, .72) });
+    pieces.push({ geometry: new THREE.BoxGeometry(.11, .075, .03), color: plastic, matrix: place(0, beltY, .035 + (beltR + .02) * .72) });
+    const packMesh = new THREE.Mesh(mergeColored(pieces), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .78, side: THREE.DoubleSide }));
+    packMesh.name = 'hike-pack'; packMesh.castShadow = packMesh.receiveShadow = true;
+    torso.add(packMesh);
+    gear.pack = packMesh;
   }
 
   // Bake every outfit piece (rigid ones on torso, head, hands and feet, and the skinned
@@ -561,13 +717,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
         mesh.updateMatrix(); parent.updateWorldMatrix(true, false);
         geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toTorso, parent.matrixWorld).multiply(mesh.matrix));
       }
-      const lookup = skinned ? mesh.skeleton.bones : parent;
+      let joint = parent; while (joint && !joint.isBone) joint = joint.parent;
+      const lookup = skinned ? mesh.skeleton.bones : joint;
       const vertexStart = positions.length / 3, indexStart = indices.length;
       const count = push(geometry, mesh, lookup, false);
       const doubleSided = mesh.material.side === THREE.DoubleSide;
       if (doubleSided) push(geometry, mesh, lookup, true);
       parts.push({
-        name: mesh.name, bone: skinned ? 'skinned' : parent.name, skinned, vertexStart, vertexCount: count,
+        name: mesh.name, bone: skinned ? 'skinned' : joint.name, skinned, vertexStart, vertexCount: count,
         indexStart, indexCount: indices.length - indexStart, doubleSided,
         color: mesh.material.color.getHex(), roughness: mesh.material.isMeshBasicMaterial ? 1 : mesh.material.roughness,
         unlit: !!mesh.material.isMeshBasicMaterial,
@@ -603,8 +760,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
     torso.add(outfit);
     outfit.updateWorldMatrix(true, false);
     outfit.bind(new THREE.Skeleton(boneList), outfit.matrixWorld);
-    // Cull by a generous pose-independent sphere (the bind pose can undersell a swinging arm or leg) so the 39k
-    // triangle outfit is skipped when the walker is outside the view; the old unconditional draw never was.
+    // Cull by a generous pose-independent sphere (the bind pose can undersell a swinging arm or leg) so the baked
+    // outfit (about 18k triangles) is skipped when the walker is outside the view; the old unconditional draw never was.
     merged.computeBoundingSphere();
     merged.boundingSphere.radius = merged.boundingSphere.radius * 1.9 + 0.35;
     outfit.frustumCulled = true;

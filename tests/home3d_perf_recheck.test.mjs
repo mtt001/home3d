@@ -36,7 +36,7 @@ t3('the world sky dome is skipped while the walk draws its own covering dome, an
   }finally{delete globalThis.document;}
 });
 
-t3('the baked 39k-triangle outfit is frustum culled by a sphere that still covers every bone',()=>{
+t3('the baked outfit is frustum culled by a sphere that still covers every bone',()=>{
   const normalized=new T.Group(),bones={};
   const make=(name,parent,x,y,z)=>{const b=new T.Bone();b.name=name;b.position.set(x,y,z);parent.add(b);bones[name.toLowerCase()]=b;return b;};
   const torso=make('Torso',normalized,0,0,0);
