@@ -136,6 +136,13 @@ test('face features are small and adult next to the head, not toy-like', { skip:
   const mid = name => { const b = boxOf(THREE, worldPoints(THREE, baked, named(name)[0])); return (b.max.y + b.min.y) / 2; };
   assert.ok(mid('almond-eye') > mid('nose') && mid('nose') > mid('lip') && mid('lip') > boxOf(THREE, worldPoints(THREE, baked, named('oval-face')[0])).min.y);
   assert.equal(named('oval-face')[0].color, 0xd9aa8b);
+  // Lips are a muted skin-toned rose, barely darker than the face (no lipstick red).
+  const channels = (hex) => [hex >> 16 & 255, hex >> 8 & 255, hex & 255];
+  for (const name of ['lip', 'smile']) {
+    const lip = channels(named(name)[0].color), skin = channels(0xd9aa8b);
+    lip.forEach((value, i) => assert.ok(value <= skin[i] && skin[i] - value <= 0x28, `${name} channel ${i}: ${value} vs skin ${skin[i]}`));
+    assert.ok(lip[0] - lip[1] < 0x45, `${name} is not red or pink`);
+  }
 });
 
 test('hair reads neatly with the cap on or off and shows below the cap at the sides and back', { skip: !process.env.THREE_MODULE }, async () => {
