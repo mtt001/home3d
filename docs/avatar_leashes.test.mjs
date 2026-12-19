@@ -155,7 +155,8 @@ test('sculpted head replaces the original face and keeps animated features on He
   assert.match(outfit,/shoulderBlend = smooth\(0\.02, 0\.39, t\)/);
   assert.match(outfit,/center\.addScaledVector\(tangent, 0\.13 \* cuffT\)/);
   assert.match(rig,/bones\[`foot\.\$\{side === 'left' \? 'l' : 'r'\}`\][\s\S]*?bones\[`foot\$\{side === 'left' \? 'l' : 'r'\}`\]/);
-  assert.match(rig,/seatY \+ 4\.72 - lowestFoot/);
+  assert.match(rig,/ANKLE_Y = 4\.72/);
+  assert.match(rig,/normalized\.position\.y \+= ANKLE_Y - lowestFoot/);
   assert.match(rig,/canTrackWalk = poseName === 'walk'[\s\S]*?footBone\('left'\)[\s\S]*?footBone\('right'\)/);
 });
 
