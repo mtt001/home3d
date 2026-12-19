@@ -35,3 +35,14 @@ The source pack page describes the assets as free for personal and commercial pr
 | SHA-256 | `5e802af3cdfa9dfa47093e064a96645cb72517029d297aae0acb694d0925b4d1` |
 | File size | 674352 bytes |
 | Budget | 13,165 triangles, one vertex-colour material, no skin; `docs/dog_rig.js` attaches the parts to its own pivots and keeps the coded dog as the fallback |
+
+## `docs/assets/dogs/sara-sculpt-v2.glb` (莎拉 sculpted coat)
+
+| Field | Value |
+| --- | --- |
+| Asset | Photo-matched sculpt of 莎拉, split into rig parts (body with lime/pink harness, head, tail, four legs) |
+| Creator | This project: made 2026-12-19 by a Codex worker (task HOME3D-TRIPO-ASTRA-SARA) for the owner, same method as 瑪吉 |
+| License | Original work of this project; no third-party mesh, texture or pretrained model weights |
+| SHA-256 | `a0643279f3118953ba2352d4c01858cbb85b84cd5a020c1744d83260f7971599` |
+| File size | 617580 bytes |
+| Budget | 13,207 triangles, one vertex-colour material, no skin |

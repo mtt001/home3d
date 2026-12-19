@@ -939,8 +939,7 @@ export function makeDogRig(THREE, item = {}) {
  */
 export const DOG_SCULPT = {
   maji: { url: 'assets/dogs/maji-sculpt-v2.glb', length: 59.16, h: 42, w: 24 },
-  sara: { url: null, // HOME3D-TRIPO-ASTRA-SARA pending: 'assets/dogs/sara-sculpt-v2.glb'
-          length: 57.75, h: 42, w: 23 },
+  sara: { url: 'assets/dogs/sara-sculpt-v2.glb', length: 57.75, h: 42, w: 23 },
 };
 const sculptCache = new Map();
 function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs}) {
