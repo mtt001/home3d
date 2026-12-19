@@ -30,17 +30,38 @@ async function rig() {
 
 const walking = { walk: 1, idle: 0, stairs: 0, hold: 0, speed: 1, clock: 0 };
 
+// R5: with real leg IK the knee is a bone-position angle. Midstance (the first 40% of the support phase, before the heel
+// rolls up) must be nearly straight (>= 170 deg, the R5 walk used to sit at 165) and not locked flat (< 179.5 deg).
+// During heel-off the knee may bend for push-off but never below 125 deg, and at mid-swing it folds clearly (< 135 deg).
 test('support knees stay nearly straight through midstance', { skip }, async () => {
   const { pose, gait, world } = await rig();
   assert.ok(gait.ready, 'all gait bones must be found');
+  const kneeAngle = (side) => { const knee = world('lowerleg' + side); return world('upperleg' + side).sub(knee).angleTo(world('foot' + side).sub(knee)) * 180 / Math.PI; };
   for (const side of ['l', 'r']) {
-    for (let i=0; i<=20; i++) {
-      pose('Man_Walk', (0.25 + i/40 + (side==='r' ? .5 : 0)) % 1, walking);
-      const knee = world('lowerleg'+side);
-      const angle = world('upperleg'+side).sub(knee).angleTo(world('foot'+side).sub(knee))*180/Math.PI;
-      assert.ok(angle >= 165, side+' support knee '+angle.toFixed(1));
+    let swingMin = 180;
+    for (let i = 0; i <= 40; i++) {
+      const q = i / 40;   // phase since this leg's heel strike
+      pose('Man_Walk', (0.25 + q + (side === 'r' ? 0.5 : 0)) % 1, walking);
+      const angle = kneeAngle(side);
+      if (q <= 0.4) assert.ok(angle >= 170 && angle < 179.5, `${side} midstance knee ${angle.toFixed(1)} at q ${q}`);
+      else if (q <= 0.55) assert.ok(angle >= 125, `${side} push-off knee ${angle.toFixed(1)}`);
+      else swingMin = Math.min(swingMin, angle);
     }
+    assert.ok(swingMin < 135 && swingMin > 100, `${side} swing knee folds to ${swingMin.toFixed(1)} deg`);
   }
+});
+
+test('the pelvis stays up in the walk: mean height over the cycle is within 3.5 cm of standing', { skip }, async () => {
+  const { pose, world } = await rig();
+  const unit = 35.17;   // cm per model unit
+  const socket = () => (world('upperlegl').y + world('upperlegr').y) / 2;
+  pose('Man_Idle', 0, { walk: 0, idle: 1, stairs: 0, hold: 0, speed: 1, clock: 0 });
+  const idleY = socket();
+  let sum = 0, low = Infinity; const n = 48;
+  for (let i = 0; i < n; i++) { pose('Man_Walk', i / n, walking); const y = socket(); sum += y; low = Math.min(low, y); }
+  const gap = (idleY - sum / n) * unit, dip = (idleY - low) * unit;
+  assert.ok(gap < 3.5 && gap > -2, `walking pelvis is ${gap.toFixed(1)} cm below standing on average (R4 was 6.7 cm)`);
+  assert.ok(dip < 10.5, `the deepest double-support dip is ${dip.toFixed(1)} cm`);
 });
 
 test('idle hands hang below elbows and apart; holding reduces wrist travel', { skip }, async () => {

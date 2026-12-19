@@ -117,16 +117,16 @@ test('a hand that holds a leash closes into a fist around the grip point (0, .18
   const grip = (hold) => {
     for (let i = 0; i < 90; i++) avatar.update({ x: 0, z: -i * 2, yaw: 0, walking: true, walkDistance: i * 2.25, visible: true, dt: DT, holdLeash: hold });
     avatar.root.updateMatrixWorld(true);
-    const palm = bone('palml'), tip = bone('middlehandl').localToWorld(new THREE.Vector3(0, 0.15, 0));
+    const palm = bone('palml'), tip = bone('fseg-l-1-c').localToWorld(new THREE.Vector3(0, 0.08, 0));
     return palm.worldToLocal(tip);
   };
   const open = grip(false), fist = grip(true);
   // fingertips fold towards the palm face (-Z of Palm space): the tip comes back towards the grip point
   const openLocal = open, fistLocal = fist;
-  assert.ok(fistLocal.z < openLocal.z - 0.08 && fistLocal.y < openLocal.y - 0.05, `fingers curl (${JSON.stringify(openLocal)} -> ${JSON.stringify(fistLocal)})`);
+  assert.ok(fistLocal.z < -0.05 && fistLocal.y < openLocal.y - 0.2 && fistLocal.distanceTo(new THREE.Vector3(0, 0.18, 0)) < 0.2, `fingers close into a fist (${JSON.stringify(openLocal)} -> ${JSON.stringify(fistLocal)})`);
   // the grip point stays in the hand: a palm or finger vertex lies within 2.5 cm of it in every frame of a turn
   const baked = avatar.root.getObjectByName('outfit-baked'), v = new THREE.Vector3();
-  const handVertices = baked.userData.parts.filter((p) => p.name === 'outfit-hand-fingers-l' || p.name === 'outfit-smooth-hand-l');
+  const handVertices = baked.userData.parts.filter((p) => p.name.startsWith('outfit-finger-l-') || p.name === 'outfit-smooth-hand-l');
   let worst = 0;
   for (let i = 0; i < 90; i++) {
     avatar.update({ x: 0, z: -200 - i, yaw: Math.sin(i / 14) * 0.9, walking: true, walkDistance: 600 + i * 2.25, visible: true, dt: DT, holdLeash: true });
@@ -145,19 +145,64 @@ test('a hand that holds a leash closes into a fist around the grip point (0, .18
   assert.ok(worst < 2.5, `the leash grip point stays within ${worst.toFixed(1)} cm of the fist`);
 });
 
-test('bending over a dog: the head looks down at it without throwing back or over-nodding', { skip }, async () => {
+test('R5 petting a low dog: one knee down, back fairly upright, head up at the dog, free hand on the thigh', { skip }, async () => {
   const { THREE, avatar, bone } = await make();
-  const target = new THREE.Vector3(0, 46, -44), dogs = [{ x: 0, y: -52 }];
+  const target = new THREE.Vector3(0, 40.4, -38), dogs = [{ x: 0, y: -52 }];
   for (let i = 0; i < 60; i++) avatar.update({ x: 0, z: 0, yaw: 0, visible: true, dt: DT, dogs });
   let age = 0;
-  for (let i = 0; i < 120; i++) { age += DT; avatar.update({ x: 0, z: 0, yaw: 0, visible: true, dt: DT, dogs, play: { phase: 'pet', age, bend: Math.min(1, age / 0.52), weight: 1, target } }); }
+  for (let i = 0; i < 150; i++) { age += DT; avatar.update({ x: 0, z: 0, yaw: 0, visible: true, dt: DT, dogs, play: { phase: 'pet', age, bend: Math.min(1, age / 0.52), weight: 1, target } }); }
   avatar.root.updateMatrixWorld(true);
-  const head = bone('head'), q = head.getWorldQuaternion(new THREE.Quaternion());
-  const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-  const pitch = Math.atan2(forward.y, Math.hypot(forward.x, forward.z)) * 180 / Math.PI;
-  assert.ok(pitch < -30 && pitch > -70, `head pitch ${pitch.toFixed(0)} deg (down, not past vertical)`);
-  const foot = bone('footl').getWorldPosition(new THREE.Vector3());
-  assert.ok(Math.abs(foot.y - ANKLE) < 0.3, 'shoes stay on the floor while bending');
+  const pitchOf = (name) => {
+    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(bone(name).getWorldQuaternion(new THREE.Quaternion()));
+    return Math.atan2(f.y, Math.hypot(f.x, f.z)) * 180 / Math.PI;
+  };
+  const world = (name) => bone(name).getWorldPosition(new THREE.Vector3());
+  // R4 pitched the torso about -49 deg with the head near -45 (a strained squat); R5 hinges less and keeps the head up.
+  assert.ok(pitchOf('torso') > -35 && pitchOf('torso') < -10, `torso pitch ${pitchOf('torso').toFixed(0)} deg`);
+  assert.ok(pitchOf('head') > -40 && pitchOf('head') < -8, `head pitch ${pitchOf('head').toFixed(0)} deg (looks down at the dog, not at the floor)`);
+  assert.ok(Math.abs(world('footr').y - ANKLE) < 0.3, 'the front foot stays planted');
+  assert.ok(world('footl').y < 12 && world('lowerlegl').y < 12, 'the trailing knee and foot are down at the floor');
+  const palm = world('palmr');
+  assert.ok(palm.distanceTo(target) < 10 && palm.y > 36, `the reaching hand meets the dog (${palm.distanceTo(target).toFixed(1)} cm from the target)`);
+  const hip = world('upperlegl'), knee = world('lowerlegl'), free = world('palml');
+  const along = new THREE.Vector3().subVectors(knee, hip), t = Math.max(0, Math.min(1, new THREE.Vector3().subVectors(free, hip).dot(along) / along.lengthSq()));
+  const gap = free.distanceTo(hip.clone().addScaledVector(along, t));
+  assert.ok(gap < 12, `the free hand rests on the kneeling thigh (${gap.toFixed(1)} cm from it)`);
+});
+
+test('R5 armchair: the hands move from the thighs onto the arm rests, and back when the seat has none', { skip }, async () => {
+  const { avatar, at, stand } = await make();
+  stand();
+  const run = (arms, frames) => { for (let i = 0; i < frames; i++) avatar.update({ x: 0, z: 0, yaw: 0, seated: true, seatOffset: 7, seatArms: arms, visible: true, dt: DT }); };
+  const rests = { half: 32.5, top: 64.5 };
+  run(undefined, 120);
+  const bare = at('palml'), bareR = at('palmr');
+  run(rests, 120);
+  for (const [name, sign] of [['palml', 1], ['palmr', -1]]) {
+    const p = at(name), elbow = at(name.replace('palm', 'lowerarm')), shoulder = at(name.replace('palm', 'upperarm'));
+    assert.ok(Math.abs(Math.abs(p.x) - rests.half) < 8, `${name} sits on the arm rest line (x ${p.x.toFixed(1)})`);
+    assert.ok(Math.abs(p.y - rests.top) < 6, `${name} height ${p.y.toFixed(1)} vs rest top ${rests.top}`);
+    assert.ok(elbow.y < shoulder.y - 8, `${name} elbow hangs below the shoulder`);
+    assert.ok(Math.abs(p.x - elbow.x) < 25, 'the forearm is not flung out sideways');
+  }
+  assert.ok(Math.abs(at('palml').x) > Math.abs(bare.x) + 5 && Math.abs(at('palmr').x) > Math.abs(bareR.x) + 5, `hands moved outward from the thighs (x ${bare.x.toFixed(1)} -> ${at('palml').x.toFixed(1)})`);
+  run(undefined, 120);
+  assert.ok(at('palml').distanceTo(bare) < 3, 'with no arm rests the hands return to the thighs');
+});
+
+test('R5 fist: each finger has its own bone chain and curls independently', { skip }, async () => {
+  const { THREE, avatar, bone } = await make();
+  const segs = [];
+  avatar.root.traverse((n) => { if (n.isBone && /^fseg-l-\d-[abc]$/.test(n.name)) segs.push(n.name); });
+  assert.equal(segs.length, 12, 'four fingers x three joints on the left hand');
+  assert.ok(segs.includes('fseg-l-0-c') && segs.includes('fseg-l-3-a'));
+  const rest = {}; for (const n of segs) rest[n] = bone(n).quaternion.clone();
+  avatar.update({ x: 0, z: 0, yaw: 0, visible: true, dt: DT, holdLeash: true });
+  for (let i = 0; i < 60; i++) avatar.update({ x: 0, z: 0, yaw: 0, visible: true, dt: DT, walking: true, walkDistance: i * 2, holdLeash: true });
+  const curl = (n) => bone(n).quaternion.angleTo(rest[n]);
+  for (const n of ['fseg-l-0-a', 'fseg-l-1-b', 'fseg-l-2-c', 'fseg-l-3-a']) assert.ok(curl(n) > 0.2, `${n} curls (${curl(n).toFixed(2)} rad)`);
+  assert.ok(Math.abs(curl('fseg-l-0-a') - curl('fseg-l-3-a')) > 0.03, 'index and little finger curl by different amounts');
+  assert.ok(THREE);
 });
 
 test('R4 rig wiring: eased sit, seated pass, resting hands, fist and bend gaze are in the rig', () => {

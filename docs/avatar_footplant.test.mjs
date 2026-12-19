@@ -65,10 +65,11 @@ test('walking: a foot on the floor stays put in the world (no skating) at slow, 
   }
 });
 
-test('walking: ankles do not sink below the floor or float: the planted ankle is at 4.72 cm and swing clears at most ~12 cm', { skip }, async () => {
+// R5: a rolling heel (toes stay down, the foot pitches) lifts the trailing ankle a few cm at push-off, so the highest ankle is about 14 cm.
+test('walking: ankles do not sink below the floor or float: the planted ankle is at 4.72 cm and swing clears at most ~17 cm (heel-off included)', { skip }, async () => {
   for (const foot of await walkDrift(135)) {
     assert.ok(Math.abs(foot.low - 4.72) < 0.05, `planted ankle at ${foot.low}`);
-    assert.ok(foot.high > 9 && foot.high < 14, `swing apex ${foot.high}`);
+    assert.ok(foot.high > 9 && foot.high < 17, `swing apex ${foot.high}`);
   }
 });
 

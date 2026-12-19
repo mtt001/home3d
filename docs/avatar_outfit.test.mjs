@@ -170,11 +170,15 @@ test('hands have four fingers and a thumb that hang from the hand joints, and ke
     assert.ok(palmInfo && fingers && thumb, `palm, fingers and thumb exist on ${side}`);
     assert.match(fingers.bone, new RegExp(`^MiddleHand${side}$`, 'i'), 'fingers hang from MiddleHand so a grip can curl them');
     assert.match(thumb.bone, new RegExp(`^Thumb1${side}$`, 'i'));
-    assert.ok(fingers.vertexCount >= 4 * 8 * 7, 'four separate finger tubes');
+    assert.ok(fingers.vertexCount >= 4 * 8 * 7, 'four knuckle stubs close the palm edge');
+    // R5: every finger is three rigid segments on its own bones, so a grip can curl each finger separately.
+    const segments = baked.userData.parts.filter(entry => entry.name.startsWith(`outfit-finger-${side}-`));
+    assert.equal(segments.length, 12, 'four fingers x three segments');
+    for (const entry of segments) assert.match(entry.bone, new RegExp(`^fseg-${side}-[0-3]-[abc]$`), `${entry.name} rides its own finger bone`);
     // In the palm frame the leash grip point (0, .18, 0) lies inside the hand, and the fingertips reach past it.
     palmBone.updateWorldMatrix(true, true);
     const toPalm = new THREE.Matrix4().copy(palmBone.matrixWorld).invert();
-    const all = [palmInfo, fingers].flatMap(info => worldPoints(THREE, baked, info)).map(p => p.applyMatrix4(toPalm));
+    const all = [palmInfo, fingers, ...segments].flatMap(info => worldPoints(THREE, baked, info)).map(p => p.applyMatrix4(toPalm));
     const box = boxOf(THREE, all);
     assert.ok(box.min.x < 0 && box.max.x > 0 && box.min.z < 0.0 && box.max.z > 0.0 && box.min.y < 0.18 && box.max.y > 0.35, `grip point inside ${side} hand box ${box.min.toArray()} ${box.max.toArray()}`);
     assert.ok(box.max.y < 0.6, 'hand is not stretched');
