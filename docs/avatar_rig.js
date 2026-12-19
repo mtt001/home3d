@@ -2,6 +2,7 @@ import {createPlayPose} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
 import * as Motion from './motion_polish.js';
+import { makePose, copyPose } from './avatar_exercise.js';
 
 
 const TAU = Math.PI * 2;
@@ -205,7 +206,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const leg = [0, 1].map((i) => ({
     thigh: i ? parts.thighR : parts.thighL, shin: i ? parts.shinR : parts.shinL, foot: i ? parts.footR : parts.footL,
     sign: i ? -1 : 1, thighAxis: new THREE.Vector3(), shinAxis: new THREE.Vector3(), restX: 0, thighLen: 1, shinLen: 1,
-    contact: 1, heel: 0, plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0,
+    contact: 1, heel: 0, toe: 0, plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0,
     target: new THREE.Vector3(), clip: new THREE.Vector3(), oldThigh: new THREE.Quaternion(), oldShin: new THREE.Quaternion()
   }));
   let footZ = 0, legAxesReady = false, plantReady = false, lastClock = -9;
@@ -282,7 +283,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
       // The skinned leg has fixed lengths; the ankle target is clamped to them.
       const upper = l.thighLen * unit, fore = l.shinLen * unit;
       l.oldThigh.copy(l.thigh.quaternion); l.oldShin.copy(l.shin.quaternion);
-      poleW.copy(vForward).addScaledVector(vSide, 0.12 * l.sign);
+      poleW.copy(vForward).addScaledVector(vSide, kneeOut * l.sign);
       solveTwoBone(hipW, upper, fore, l.target, poleW, solved, 0.9995);
       kneeW.set(solved.elbow.x, solved.elbow.y, solved.elbow.z); ankleW.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
       // aimAxis works in vTmp, so the target directions live in their own vector.
@@ -297,12 +298,14 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
       l.foot.position.copy(l.foot.parent.worldToLocal(vTmp.copy(ankleW)));
       if (yawK > 0) rotate(l.foot, Y, (l.plantYaw - facing) * yawK);
       if (l.heel > 1e-4) rotate(l.foot, X, Math.asin(clampNumber(l.heel / (FOOT_ARM * unit), 0, 0.9)));
+      if (l.toe > 1e-4) rotate(l.foot, X, l.toe);
     }
   }
 
   // Put both feet where the plant model says and solve the legs through them. `level` is the walk weight on level
   // ground, `idle` the standing weight; their sum is how much of the clip's own leg pose this replaces.
   const heelLift = [0, 0];
+  let kneeOut = 0.12;
   function plantLegs(level, idle, phase, cycle, dt, clock, floor) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
@@ -477,7 +480,8 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
   }
 
   function restore() {
-    sitSaved = false; heelLift[0] = heelLift[1] = 0;
+    sitSaved = false; heelLift[0] = heelLift[1] = 0; kneeOut = 0.12; leg[0].toe = leg[1].toe = 0;
+    if (exSaved) { neckBone?.quaternion.copy(exNeck); headBone?.quaternion.copy(exHead); exSaved = false; }
     if (!touched) return;
     parts.footL.position.copy(ankles[0]);
     parts.footR.position.copy(ankles[1]);
@@ -582,7 +586,80 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     }
     return { legL, sway };
   }
-  return { apply, restore, ready, parts, sit, thighTop, kneel, heelLift };
+
+  // ---- Bodyweight exercise (R6). The pose (avatar_exercise.js) is a few targets in the avatar's own frame: the pelvis
+  // and the lean of the trunk, both ankles with their toe roll, the hands, the head tilt. The trunk is swung so the
+  // line hip sockets - shoulders points along the lean, the legs and arms go through the usual two-bone IK, so feet and
+  // palms stay exactly where the pose puts them. `w` fades the result in over the clip's own pose.
+  let neckBone = null, headBone = null;
+  parts.torso?.traverse((n) => { if (!n.isBone) return; if (!neckBone && /^neck/i.test(n.name)) neckBone = n; if (!headBone && /^head$/i.test(n.name)) headBone = n; });
+  const exNeck = new THREE.Quaternion(), exHead = new THREE.Quaternion();
+  let exSaved = false;
+  const exOrigin = new THREE.Vector3(), exHip = new THREE.Vector3(), exShoulder = new THREE.Vector3(), exDir = new THREE.Vector3(), exTmp = new THREE.Vector3();
+  const exSnap = { body: new THREE.Vector3(), bodyQ: new THREE.Quaternion(), thigh: [new THREE.Quaternion(), new THREE.Quaternion()], shin: [new THREE.Quaternion(), new THREE.Quaternion()],
+    foot: [new THREE.Vector3(), new THREE.Vector3()], footQ: [new THREE.Quaternion(), new THREE.Quaternion()], neck: new THREE.Quaternion(), head: new THREE.Quaternion() };
+  const placeW = (s, f, u, out) => { out.copy(exOrigin).addScaledVector(vForward, f).addScaledVector(vSide, s); out.y = exOrigin.y + u; return out; };
+  // Swing `bone` (about its own joint) so the vector `from` (world) becomes `to`.
+  function swingBone(bone, from, to) {
+    bone.getWorldQuaternion(qWorld);
+    qAim.setFromUnitVectors(from, to).multiply(qWorld);
+    bone.parent.getWorldQuaternion(qPar);
+    bone.quaternion.copy(qPar).invert().multiply(qAim);
+    bone.updateMatrixWorld(true);
+  }
+  const midOf = (a, b, out) => out.setFromMatrixPosition(a.matrixWorld).add(tip.setFromMatrixPosition(b.matrixWorld)).multiplyScalar(0.5);
+  function exercise(spec, w) {
+    if (!ready || !legAxesReady || !bodyBone || !spec || w <= 0.001) return false;
+    if (!touched) saveRest();
+    if (!exSaved) { if (neckBone) exNeck.copy(neckBone.quaternion); if (headBone) exHead.copy(headBone.quaternion); exSaved = true; }
+    root.updateMatrixWorld(true);
+    vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
+    vSide.set(1, 0, 0).transformDirection(model.matrixWorld);
+    exOrigin.setFromMatrixPosition(root.matrixWorld);
+    const full = w >= 0.999;
+    if (!full) {
+      exSnap.body.copy(bodyBone.position); exSnap.bodyQ.copy(bodyBone.quaternion);
+      for (let i = 0; i < 2; i++) { exSnap.thigh[i].copy(leg[i].thigh.quaternion); exSnap.shin[i].copy(leg[i].shin.quaternion); exSnap.foot[i].copy(leg[i].foot.position); exSnap.footQ[i].copy(leg[i].foot.quaternion); }
+      if (neckBone) exSnap.neck.copy(neckBone.quaternion); if (headBone) exSnap.head.copy(headBone.quaternion);
+    }
+    // trunk: swing the hip-to-shoulder line onto the lean, then put the hip sockets on the pelvis target
+    exDir.copy(vForward).multiplyScalar(Math.sin(spec.trunk)); exDir.y = Math.cos(spec.trunk);
+    midOf(leg[0].thigh, leg[1].thigh, exHip); midOf(parts.armL, parts.armR, exShoulder);
+    swingBone(bodyBone, exTmp.copy(exShoulder).sub(exHip).normalize(), exDir);
+    midOf(leg[0].thigh, leg[1].thigh, exHip);
+    placeW(0, spec.pf, spec.pu, exShoulder).sub(exHip);
+    bodyBone.getWorldPosition(exOrigin.set(0, 0, 0)).add(exShoulder);
+    bodyBone.position.copy(bodyBone.parent.worldToLocal(exOrigin)); bodyBone.updateMatrixWorld(true);
+    exOrigin.setFromMatrixPosition(root.matrixWorld);
+    // head: the neck-to-head line follows the trunk, tipped up by headUp
+    if (neckBone && headBone) {
+      const a = spec.trunk - spec.headUp;
+      exDir.copy(vForward).multiplyScalar(Math.sin(a)); exDir.y = Math.cos(a);
+      swingBone(neckBone, exTmp.setFromMatrixPosition(headBone.matrixWorld).sub(vTmp2.setFromMatrixPosition(neckBone.matrixWorld)).normalize(), exDir);
+    }
+    // legs
+    kneeOut = spec.kneeOut;
+    for (let i = 0; i < 2; i++) {
+      const f = spec.feet[i], l = leg[i];
+      const fu = Math.max(f.u, 6.3 * Math.cos(f.toe) + 19 * Math.sin(f.toe) - 1.55);   // the toe tip never dips below the floor
+      placeW(f.s, f.f, fu, l.target); l.toe = f.toe; l.heel = 0;
+      heelLift[i] = Math.max(0, fu - 4.72);
+    }
+    solveLegs(1, 0, 0);
+    root.updateMatrixWorld(true);
+    if (!full) {
+      bodyBone.position.copy(exSnap.body).lerp(bodyBone.position, w);
+      bodyBone.quaternion.copy(exSnap.bodyQ).slerp(bodyBone.quaternion, w);
+      for (let i = 0; i < 2; i++) {
+        leg[i].thigh.quaternion.copy(exSnap.thigh[i]).slerp(leg[i].thigh.quaternion, w); leg[i].shin.quaternion.copy(exSnap.shin[i]).slerp(leg[i].shin.quaternion, w);
+        leg[i].foot.position.copy(exSnap.foot[i]).lerp(leg[i].foot.position, w); leg[i].foot.quaternion.copy(exSnap.footQ[i]).slerp(leg[i].foot.quaternion, w);
+      }
+      if (neckBone) neckBone.quaternion.copy(exSnap.neck).slerp(neckBone.quaternion, w); if (headBone) headBone.quaternion.copy(exSnap.head).slerp(headBone.quaternion, w);
+      root.updateMatrixWorld(true);
+    }
+    return true;
+  }
+  return { apply, restore, ready, parts, sit, thighTop, kneel, heelLift, exercise, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }
 
 /**
@@ -622,7 +699,11 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   let facing=null,seatHeight=0,releaseAnkles=()=>{};
   // Sitting down and standing up ease over SIT_TIME seconds: the hips, the clip crossfade, the leg and hand
   // poses and the slide from where he stood onto the seat all follow the same eased 0..1 weight.
-  const SIT_TIME = 0.7, ANKLE_Y = 4.72, LEASH_FIST = 3.6;
+  const SIT_TIME = 0.7, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
+  // Bodyweight exercise (R6): last pose asked for, and how much of it is applied (fades in and out over EXERCISE_FADE).
+  const exLast = makePose(), exTarget = new THREE.Vector3(), exHandQ = new THREE.Quaternion(), exHandM = new THREE.Matrix4();
+  const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
+  let exW = 0;
   let sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
@@ -800,7 +881,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, stairAt, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt } = {}) {
+  function update({ x, z, yaw, stairAt, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt } = {}) {
     const leashes = Boolean(leashesInput);
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
     // External rope renderers opt in explicitly. An omitted flag means free hands.
@@ -894,6 +975,26 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
         hold: Array.isArray(leashHeld) ? leashHeld : Number(leashHeld), speed: speedScale, clock: gaitState.clock,
         cycle: 92 + 106 * gaitState.stairsW, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
+    // Bodyweight exercise: the pose comes from avatar_exercise.js; legs, trunk and head here, the arms right after.
+    const exPose = exercise?.pose && !seated ? exercise.pose : null;
+    if (exPose) copyPose(exLast, exPose);
+    exW = clampNumber(exW + (exPose ? 1 : -1) * dtStep / EXERCISE_FADE, 0, 1);
+    const exK = smoothStep(exW);
+    if (gait && exK > 0.001) {
+      gait.exercise(exLast, exK);
+      if (playPose?.arms) {
+        gait.place(0, 0, 0, exTarget);
+        exY.set(0, 0, 0).sub(exTarget);   // placeholder, replaced below
+        gait.place(0, 1, 0, exX); exY.copy(exX).sub(exTarget); exY.y = 0; exY.normalize();   // world forward
+        exX.crossVectors(exY, exZ).normalize();
+        exHandM.makeBasis(exX, exY, exZ); exHandQ.setFromRotationMatrix(exHandM);
+        for (let i = 0; i < 2; i++) {
+          const h = exLast.hands[i];
+          gait.place(h.s, h.f, h.u, exTarget);
+          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0.5 ? exHandQ : null });
+        }
+      }
+    }
     if ((crouched || seated) && !seatedAnimation) {
       applyFallbackPose({ seated: Boolean(seated), crouched: Boolean(crouched && !seated) });
     }
@@ -979,7 +1080,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
       };
     }
     let playNow = play;
-    if (!play && playPose && gait && sitE > 0.02 && !crouched) {
+    if (!play && playPose && gait && sitE > 0.02 && !crouched && exK < 0.001) {
       // Hands rest on the thighs while seated; they let go early when he stands up.
       const k = smoothStep((sitE - 0.3) / 0.7);
       // A chair with arm rests (seatArms = { half, top } in cm): the hands move from the thighs onto the rests, elbows down.

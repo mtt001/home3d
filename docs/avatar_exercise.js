@@ -1,0 +1,239 @@
+// Indoor bodyweight workout (R6): the routine timeline and the body targets of each move. Pure maths, no THREE.
+//
+// Every pose is a handful of targets in the avatar's own frame, in cm: f = forward, s = to his left, u = up from the
+// floor. avatar_rig.js turns them into bone transforms with its leg and arm IK (createAvatarGait.exercise and
+// createArmReach), so heels, toes and palms stay where the pose puts them. Routine, in a loop:
+//   squat x10, push-up x8, jumping jacks x12, lunge x6 per side (alternating), plank 15 s, stretch and rest.
+// Moving from one move to the next (and out of the routine) eases the whole pose over TRANSITION seconds.
+
+export const TRANSITION = 0.7;
+export const ROUTINE = [
+  { id: 'squat', name: '深蹲', reps: 10, repTime: 2.6 },
+  { id: 'pushup', name: '伏地挺身', reps: 8, repTime: 2.8 },
+  { id: 'jacks', name: '開合跳', reps: 12, repTime: 1.0 },
+  { id: 'lunge', name: '弓箭步', reps: 12, repTime: 3.4, perSide: 6 },
+  { id: 'plank', name: '平板支撐', seconds: 15 },
+  { id: 'rest', name: '伸展休息', seconds: 8 }
+];
+/** Floor the routine needs in front of and beside the avatar (cm): along the body for push-up and plank, across for jacks. */
+export const SPACE = { behind: 35, ahead: 185, half: 50 };
+
+// Measured on the Quaternius "Male Casual" at 170 cm (cm).
+export const DIMS = {
+  ankle: 4.72,      // ankle joint above the floor with the shoe flat
+  leg: 74.65,       // hip socket to ankle, leg straight
+  torso: 58.6,      // hip sockets to shoulder joints
+  arm: 54.0,        // shoulder to palm bone, arm straight
+  shoulderS: 17,    // half the shoulder width
+  hipU: 77.7, hipF: 6.7, feetS: 15, feetF: 6.6,
+  handHang: { s: 22.3, f: 10, u: 82.8 },
+  foot: 12,         // ankle to ball of the foot, for the heel roll
+  palmU: 2.8          // palm bone above the floor with the hand flat
+};
+
+/** Ankle height at which a shoe pitched `toe` radians (toes down) just touches the floor with its toe tip (sole 6.3 cm below the ankle, tip 19 cm ahead). */
+export const footU = (toe) => 6.3 * Math.cos(toe) + 19 * Math.sin(toe) - 1.55;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const cosine = (p) => 0.5 - 0.5 * Math.cos(2 * Math.PI * p);   // 0 at the top of a rep, 1 at the bottom
+const mix = (a, b, k) => a + (b - a) * k;
+
+export function makePose() {
+  return {
+    pf: 0, pu: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
+    feet: [{ s: 0, f: 0, u: 0, toe: 0 }, { s: 0, f: 0, u: 0, toe: 0 }],
+    hands: [{ s: 0, f: 0, u: 0, floor: 0 }, { s: 0, f: 0, u: 0, floor: 0 }]
+  };
+}
+export function copyPose(to, from) {
+  to.pf = from.pf; to.pu = from.pu; to.trunk = from.trunk; to.headUp = from.headUp; to.kneeOut = from.kneeOut; to.hop = from.hop;
+  for (let i = 0; i < 2; i++) { Object.assign(to.feet[i], from.feet[i]); Object.assign(to.hands[i], from.hands[i]); }
+  return to;
+}
+export function lerpPose(out, a, b, k) {
+  out.pf = mix(a.pf, b.pf, k); out.pu = mix(a.pu, b.pu, k); out.trunk = mix(a.trunk, b.trunk, k); out.headUp = mix(a.headUp, b.headUp, k);
+  out.kneeOut = mix(a.kneeOut, b.kneeOut, k); out.hop = mix(a.hop, b.hop, k);
+  for (let i = 0; i < 2; i++) {
+    for (const key of ['s', 'f', 'u', 'toe']) out.feet[i][key] = mix(a.feet[i][key], b.feet[i][key], k);
+    for (const key of ['s', 'f', 'u', 'floor']) out.hands[i][key] = mix(a.hands[i][key], b.hands[i][key], k);
+  }
+  return out;
+}
+
+const SIDE = [1, -1];   // index 0 is his left (+s)
+function stand(o) {
+  o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
+  for (let i = 0; i < 2; i++) {
+    const f = o.feet[i], h = o.hands[i];
+    f.s = SIDE[i] * DIMS.feetS; f.f = DIMS.feetF; f.u = DIMS.ankle; f.toe = 0;
+    h.s = SIDE[i] * DIMS.handHang.s; h.f = DIMS.handHang.f; h.u = DIMS.handHang.u; h.floor = 0;
+  }
+  return o;
+}
+export const standPose = () => stand(makePose());
+
+// Shoulder midpoint for a pelvis and trunk lean.
+const shoulderOf = (o, out) => { out.f = o.pf + DIMS.torso * Math.sin(o.trunk); out.u = o.pu + DIMS.torso * Math.cos(o.trunk); return out; };
+const sh = { f: 0, u: 0 };
+
+function squat(o, p) {
+  stand(o);
+  const d = cosine(p);
+  o.pu = DIMS.hipU - 30.5 * d; o.pf = DIMS.hipF - 7.7 * d; o.trunk = 0.66 * d; o.headUp = -0.2 * d; o.kneeOut = 0.2;
+  for (let i = 0; i < 2; i++) { o.feet[i].s = SIDE[i] * (DIMS.feetS + 4); }   // planted wide from the first frame: the shoes never slide
+  shoulderOf(o, sh);
+  const reach = sm(d * 1.4);   // arms swing up in front of the chest as he sinks
+  for (let i = 0; i < 2; i++) {
+    const h = o.hands[i], hang = DIMS.handHang;
+    h.s = mix(SIDE[i] * hang.s, SIDE[i] * 7, reach);
+    h.f = mix(hang.f, sh.f + 42, reach);
+    h.u = mix(hang.u, sh.u - 6, reach);
+  }
+  return o;
+}
+
+// Straight line ankle - hip - shoulder at shoulder height `S`; hands planted on the floor under the top-of-rep shoulders.
+const LINE = DIMS.leg + DIMS.torso;
+const PLANK_TOE = 1.0, PLANK_ANKLE = 6.3 * Math.cos(PLANK_TOE) + 19 * Math.sin(PLANK_TOE) - 1.55;
+const TOP_S = DIMS.palmU + DIMS.arm * 0.995;
+function lineAt(o, S) {
+  stand(o);
+  const alpha = Math.asin(clamp((S - PLANK_ANKLE) / LINE, -0.3, 0.9));
+  const ankleF = DIMS.feetF;
+  o.trunk = Math.PI / 2 - alpha;
+  o.pf = ankleF + DIMS.leg * Math.cos(alpha); o.pu = PLANK_ANKLE + DIMS.leg * Math.sin(alpha);
+  o.headUp = 0.38; o.kneeOut = 0;
+  const handF = ankleF + LINE * Math.cos(Math.asin((TOP_S - PLANK_ANKLE) / LINE));
+  const toe = PLANK_TOE;
+  for (let i = 0; i < 2; i++) {
+    const f = o.feet[i], h = o.hands[i];
+    f.s = SIDE[i] * 9; f.f = ankleF; f.u = PLANK_ANKLE; f.toe = toe;
+    h.s = SIDE[i] * DIMS.shoulderS; h.f = handF; h.u = DIMS.palmU; h.floor = 1;
+  }
+  return o;
+}
+function pushup(o, p) { return lineAt(o, TOP_S - 33 * cosine(p)); }
+function plank(o, t) { return lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * Math.cos(t * 1.3))); }
+
+function jacks(o, p) {
+  stand(o);
+  const open = cosine(p);   // 0 closed, 1 open at half time
+  const hop = 5 * Math.sin(4 * Math.PI * p);   // two small hops per rep, one at each end
+  o.pu = DIMS.hipU + hop - 6.5 * open; o.pf = DIMS.hipF; o.hop = Math.max(0, hop);   // the hips sink a little as the legs open: the legs are only so long
+  for (let i = 0; i < 2; i++) {
+    const f = o.feet[i], h = o.hands[i];
+    f.s = SIDE[i] * mix(10, 36, open); f.u = DIMS.ankle + Math.max(0, hop);
+    // the arm swings through the frontal plane from hanging to overhead
+    const a = open * Math.PI * 0.97, r = DIMS.arm * 0.97;
+    h.s = SIDE[i] * (DIMS.shoulderS + r * Math.sin(a)); h.u = (DIMS.hipU + DIMS.torso + hop - 6.5 * open) - r * Math.cos(a); h.f = DIMS.hipF + 1;
+  }
+  return o;
+}
+
+const STEP = 62, FRONT_HIP = 25;
+function lunge(o, p, front) {
+  stand(o);
+  const rear = 1 - front;
+  // The front foot steps into the drop (p 0-.3), the shoes then stay put until the foot comes back in the last third.
+  const step = p < 0.3 ? sm(p / 0.3) : p < 0.7 ? 1 : 1 - sm((p - 0.7) / 0.3);
+  const swinging = p < 0.3 || p >= 0.7;
+  const lift = swinging ? 14 * Math.sin(Math.PI * step) : 0;
+  const dd = p < 0.05 ? 0 : p < 0.5 ? sm((p - 0.05) / 0.45) : p < 0.55 ? 1 : 1 - sm((p - 0.55) / 0.45);
+  const ff = DIMS.feetF + STEP * step;
+  o.pf = DIMS.hipF + (DIMS.feetF + STEP - FRONT_HIP - DIMS.hipF) * dd;
+  o.pu = DIMS.hipU - 21.7 * dd; o.trunk = 0.08 * dd; o.kneeOut = 0.1;
+  const toe = 0.85 * dd;
+  const F = o.feet[front], R = o.feet[rear];
+  F.f = ff; F.u = DIMS.ankle + lift; F.s = SIDE[front] * (DIMS.feetS - 4);
+  R.f = DIMS.feetF; R.s = SIDE[rear] * (DIMS.feetS - 4); R.toe = toe; R.u = Math.max(DIMS.ankle, footU(toe));
+  shoulderOf(o, sh);
+  const hold = sm(dd * 1.5);   // hands come up to the chest while he is low
+  for (let i = 0; i < 2; i++) {
+    const h = o.hands[i], hang = DIMS.handHang;
+    h.s = mix(SIDE[i] * hang.s, SIDE[i] * 9, hold); h.f = mix(hang.f, sh.f + 18, hold); h.u = mix(hang.u, sh.u - 22, hold);
+  }
+  return o;
+}
+
+function rest(o, t, total) {
+  stand(o);
+  const up = sm(t / 1.6) * (1 - sm((t - (total - 1.8)) / 1.6));
+  const lean = Math.sin(t * 0.9) * up;
+  o.pu = DIMS.hipU + 1.2 * up; o.trunk = -0.1 * up; o.headUp = 0.15 * up;
+  for (let i = 0; i < 2; i++) {
+    const h = o.hands[i], hang = DIMS.handHang;
+    h.s = mix(SIDE[i] * hang.s, SIDE[i] * (10 + 3 * lean * SIDE[i]), up); h.f = mix(hang.f, DIMS.hipF - 4, up); h.u = mix(hang.u, 183, up);
+  }
+  return o;
+}
+
+/** The pose of `move` (an entry of ROUTINE) `t` seconds into it. `rep` is the 0-based rep the time falls in. */
+export function movePose(out, move, t) {
+  const p = move.repTime ? (t / move.repTime) % 1 : 0;
+  const rep = move.repTime ? Math.min(move.reps - 1, Math.floor(t / move.repTime)) : 0;
+  switch (move.id) {
+    case 'squat': return squat(out, p);
+    case 'pushup': return pushup(out, p);
+    case 'jacks': return jacks(out, p);
+    case 'lunge': return lunge(out, p, rep % 2);
+    case 'plank': return plank(out, t);
+    case 'rest': return rest(out, t, move.seconds);
+    default: return stand(out);
+  }
+}
+export const moveLength = (move) => move.seconds ?? move.reps * move.repTime;
+
+/**
+ * The running routine. update(dt) returns { active, move, label, count, total, seconds, pose, moving } where `pose` is a
+ * reused object. start() begins from standing; stop() eases back to standing and then switches `active` off.
+ */
+export function createExercise({ routine = ROUTINE, transition = TRANSITION } = {}) {
+  let running = false, ending = false, stage = 0, t = 0, trans = 1, loops = 0;
+  const pose = makePose(), from = standPose(), target = makePose(), snapshot = makePose();
+  const state = { active: false, move: null, label: '', count: 0, total: 0, seconds: 0, loops: 0, pose, moving: false, ending: false };
+  const stageLabel = (move, time) => {
+    if (move.seconds) return { label: `${move.name} ${Math.floor(time)} s`, count: Math.floor(time), total: move.seconds };
+    const rep = Math.min(move.reps - 1, Math.floor(time / move.repTime));
+    if (move.perSide) { const n = Math.floor(rep / 2) + 1; return { label: `${move.name} ${n}/${move.perSide}（${rep % 2 ? '右' : '左'}）`, count: n, total: move.perSide }; }
+    return { label: `${move.name} ${rep + 1}/${move.reps}`, count: rep + 1, total: move.reps };
+  };
+  function start() {
+    if (running && !ending) return;
+    running = true; ending = false; stage = 0; t = 0; trans = 0; loops = 0;
+    copyPose(from, standPose());
+  }
+  function stop() {
+    if (!running || ending) return;
+    ending = true; copyPose(from, pose); trans = 0; t = 0;
+  }
+  function reset() { running = false; ending = false; state.active = false; state.label = ''; state.move = null; }
+  function update(dt) {
+    const step = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
+    if (!running) { state.active = false; state.label = ''; state.move = null; state.moving = false; return state; }
+    if (ending) {
+      trans = Math.min(1, trans + step / transition);
+      lerpPose(pose, from, standPose(), sm(trans));
+      state.ending = true; state.label = ''; state.moving = true; state.active = true;
+      if (trans >= 1) { running = false; ending = false; state.active = false; state.ending = false; state.moving = false; }
+      return state;
+    }
+    t += step;
+    let move = routine[stage];
+    // Each move starts with the transition: the body eases across to its first pose, then the reps begin.
+    const lengthOf = (m) => moveLength(m) + transition;
+    if (t >= lengthOf(move)) {
+      // Next move: the pose it starts from is wherever the last one ended, and the whole body eases across.
+      copyPose(from, pose);
+      t -= lengthOf(move); stage = (stage + 1) % routine.length; if (stage === 0) loops += 1; trans = 0; move = routine[stage];
+    }
+    const tm = Math.max(0, t - transition);
+    movePose(target, move, tm);
+    trans = Math.min(1, trans + step / transition);
+    if (trans < 1) lerpPose(pose, from, target, sm(trans)); else copyPose(pose, target);
+    const info = stageLabel(move, tm);
+    state.active = true; state.ending = false; state.move = move.id; state.label = info.label; state.count = info.count; state.total = info.total;
+    state.seconds = tm; state.loops = loops; state.moving = true;
+    return state;
+  }
+  return { start, stop, reset, update, get running() { return running; }, get state() { return state; }, snapshot: () => copyPose(snapshot, pose) };
+}

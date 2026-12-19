@@ -7,10 +7,11 @@ const quickIcons = {
   footstep: '<path d="M7 17c-3-5-2-12 2-13s6 4 6 9l-2 5Zm1 3 5 1-1 6-5-1Zm12-5c-2-5 0-11 4-11s5 6 3 11l-3 5Zm0 3 5 3-3 6-5-3Z"/>',
   exit: '<path d="M14 5H6v22h8m5-17 7 6-7 6m-9-6h16"/>',
   dog: '<path d="m8 11-4-5-1 11 5 3m16-9 4-5 1 11-5 3M8 13c0-10 16-10 16 0v7c0 9-16 9-16 0Z"/><path d="m13 20 3 3 3-3m-7-6h1m6 0h1"/>',
+  workout: '<path d="M4 12v8m4-11v14m16-14v14m4-11v8M8 16h16"/>',
   tv: '<rect x="3" y="8" width="26" height="17" rx="3"/><path d="m11 3 5 5 5-5m-9 26h8"/>',
   toon: '<path d="M16 3C8 3 3 9 3 17s7 12 12 12c4 0 5-3 3-5s0-4 3-4h3c8 0 7-17-8-17Z"/><circle cx="10" cy="13" r="1"/><circle cx="16" cy="9" r="1"/><circle cx="22" cy="13" r="1"/>'
 };
-const quickLabels = { posture:'蹲下', avatar:'第三人稱', footstep:'腳步聲', exit:'退出', dog:'狗狗視角', tv:'坐下看電視', toon:'動畫風' };
+const quickLabels = { posture:'蹲下', avatar:'第三人稱', footstep:'腳步聲', exit:'退出', dog:'狗狗視角', tv:'坐下看電視', workout:'健身', toon:'動畫風' };
 
 // Read the same controls that the actions invoke, including changes from keyboard shortcuts.
 export function quickPresentation(host, doc = document) {
@@ -19,6 +20,7 @@ export function quickPresentation(host, doc = document) {
   const dog = pressed('.fpv-events .dog-view');
   const avatar = pressed('.fpv-events .avatar');
   const footstep = pressed('.fpv-input .footstep');
+  const workout = host.dataset?.fpvWorkout === '1';
   const toon = doc.getElementById?.('btoon')?.getAttribute?.('aria-pressed') === 'true';
   return {
     posture:{ label:posture.includes('站起') ? '站起' : '蹲下', pressed:posture.includes('站起') },
@@ -26,6 +28,7 @@ export function quickPresentation(host, doc = document) {
     footstep:{ label:footstep ? '腳步聲開' : '腳步聲關', pressed:footstep },
     dog:{ label:dog ? '退出狗狗視角' : '狗狗視角', pressed:dog },
     toon:{ label:toon ? '動畫風開' : '動畫風關', pressed:toon },
+    workout:{ label:workout ? '停止健身' : '健身', pressed:workout },
     exit:{ label:'退出' }, tv:{ label:'坐下看電視' }
   };
 }
@@ -182,9 +185,9 @@ export function createHUD({ host, getActions = () => ({}) }) {
       }
     }
   }
-  function update({height = 160, seated = false, watching = false, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = ''} = {}) {
+  function update({height = 160, seated = false, watching = false, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = '', workout = ''} = {}) {
     syncQuick(watching);
-    status.textContent = seated ? (roomName || '室內') + (watching?'・坐著看電視':'・坐下') : arrived ? `抵達 ${arrived}` : `${roomName || '室內'}・${crouched ? '蹲下' : Math.round(height) + 'cm'}・${walking || navigating ? '移動' : '待命'}`;
+    status.textContent = workout ? `${roomName || '室內'}・${workout}` : seated ? (roomName || '室內') + (watching?'・坐著看電視':'・坐下') : arrived ? `抵達 ${arrived}` : `${roomName || '室內'}・${crouched ? '蹲下' : Math.round(height) + 'cm'}・${walking || navigating ? '移動' : '待命'}`;
     if (navigating || arrived) holdAwake();
     target.textContent = targetName;
     target.hidden = !targetName;
