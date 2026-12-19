@@ -6,11 +6,44 @@
  */
 import * as Motion from './motion_polish.js';
 
+/**
+ * Per-dog proportions, coat and motion parameters, measured from the owner's two home videos
+ * (IMG_0178 / IMG_0179; see tests/home3d_dog_fine.test.mjs). Both dogs share one rig; only these numbers differ.
+ *   lengthK        body length multiplier on item.d (body length / height at withers: Maji ~1.09, Sara ~1.12)
+ *   bellyLift      raises the underside of the chest, so legs read longer (legs / withers: Maji ~0.34, Sara ~0.40)
+ *   chestFull      extra chest and ruff width (coat volume)   coatBump  surface roughness of the long coat
+ *   legFluff       lower-leg feathering radius multiplier     tailK     tail length multiplier (Maji ~0.55 of body length)
+ *   tailFluff      tail plume radius multiplier
+ *   headStand / headWalk / headSit   head height as a fraction of item.h
+ *   tailStand / tailWalk / tailSit   tail base pitch (rad, + leans back); tailSit lays the tail on the floor
+ *   wagBase / wagGain / wagAmp0 / wagAmp1   wag Hz = base + gain * excitement, amplitude rad = amp0 + amp1 * excitement
+ *   strideCm       travel per gait cycle, 35 cm for both: the journey feeds the gait phase by distance, so a different value would slide the paws.
+ *                  Walking at the 75 cm/s guided pace gives 2.1 cycles per second (measured 2.2 and 2.1, +-0.3)
+ *   sitPitch       body pitch when sitting (rad); sitHeadZ levels the head back toward the horizon
+ */
+export const DOG_FINE = {
+  maji: {
+    lengthK: 1.02, bellyLift: .06, chestFull: .10, coatBump: .042, coatWidth: .05, legFluff: 1.2, tailK: 1.25, tailFluff: 1.18,
+    headStand: .70, headWalk: .68, headSit: .68, tailStand: .10, tailWalk: .12, tailSit: 1.05,
+    wagBase: 1.4, wagGain: 3.2, wagAmp0: .12, wagAmp1: .28, strideCm: 35, sitPitch: .50, sitHeadZ: -.42,
+    measured: { bodyLenOverWithers: 1.09, legOverWithers: .34, chestDepthOverWithers: .62, headLenOverBody: .30,
+      muzzleOverHead: .42, tailLenOverBody: .55, strideHz: 2.2, wagHz: 3.0, sitPitchRad: null },
+  },
+  sara: {
+    lengthK: 1.05, bellyLift: .22, chestFull: 0, coatBump: .012, coatWidth: 0, legFluff: 1, tailK: 1.1, tailFluff: 1,
+    headStand: .68, headWalk: .66, headSit: .70, tailStand: -.08, tailWalk: -.02, tailSit: 1.05,
+    wagBase: 1.4, wagGain: 3.2, wagAmp0: .1, wagAmp1: .22, strideCm: 35, sitPitch: .52, sitHeadZ: -.46,
+    measured: { bodyLenOverWithers: 1.12, legOverWithers: .40, chestDepthOverWithers: .57, headLenOverBody: .31,
+      muzzleOverHead: .45, tailLenOverBody: .45, strideHz: 2.1, wagHz: 3.0, sitPitchRad: .52 },
+  },
+};
+
 export function makeDogRig(THREE, item = {}) {
   const isSara = item.breed_profile === 'sala' || item.id === '狗-2' || /莎拉|沙拉|sala|sarah/i.test(item.name || '');
-  const w = Number(item.w) || (isSara ? 23 : 24), length = Number(item.d) || (isSara ? 55 : 58);
+  const F = isSara ? DOG_FINE.sara : DOG_FINE.maji;
+  const w = Number(item.w) || (isSara ? 23 : 24), length = (Number(item.d) || (isSara ? 55 : 58)) * F.lengthK;
   const h = Number(item.h) || 42;
-  const white = 0xfffef9, tan = isSara ? 0xae602d : 0xe2aa69, darkTan = 0x74442b;
+  const white = 0xfffef9, tan = isSara ? 0xb9803f : 0xe2aa69, darkTan = 0x74442b;
   const harnessColor = isSara ? 0xb7c84b : 0x123b61;
   const trimColor = isSara ? 0xef7693 : 0x22b9a5;
   const root = new THREE.Group();
@@ -58,13 +91,16 @@ export function makeDogRig(THREE, item = {}) {
     [-.39,.025,.025,.035],[-.38,.12,.10,.14],[-.365,.205,.14,.245],[-.29,.225,.155,.302],
     [-.15,.24,.145,.277],[0,.261,.19,.315],[.105,.29,.23,.325],[.19,.345,.244,.296],
     [.255,.37,.18,.244],[.28,.30,.08,.18],[.30,.025,.025,.035]
-  ];
+  ].map(([x,back,belly,width]) => {
+    const mid=smooth(-.36,-.2,x)*(1-smooth(.2,.29,x)), chest=smooth(0,.2,x)*(1-smooth(.2,.29,x));
+    return [x,back,belly*(1-F.bellyLift*mid),width*(1+F.chestFull*chest+F.coatWidth*mid)];
+  });
   const tailBrown = 0x92502e;
   function bodyPigment(x, y, z) {
     const along=x/length, height=y/h, across=z/(w*.32);
     if(isSara) {
       // The saddle straddles the top of the rump and meets the mobile tail.
-      const saddle=spot(along,across,-.352,0,.064,.73,2.7);
+      const saddle=spot(along,across,-.352,0,.072,.8,2.7);
       return mix(white,tailBrown,saddle*smooth(.545,.64,height));
     }
     const haunch=spot(along,across,-.246,.58,.087,.45,1.1);
@@ -76,7 +112,7 @@ export function makeDogRig(THREE, item = {}) {
     const cs = Math.cos(angle), sn = Math.sin(angle);
     // Fuller ruff on 瑪吉, a lighter waist and closer coat on 莎拉.
     const waist = Math.exp(-(((x+.13)/.12)**2));
-    const coat = (isSara?.012:.025)*Math.sin(7*angle+31*x)*Math.cos(3*angle-17*x);
+    const coat = F.coatBump*Math.sin(7*angle+31*x)*Math.cos(3*angle-17*x);
     return [x*length, h*(.52+(cs>0?back:belly)*(1+coat)*cs),
       w*width*sn*(1+coat+waist*(isSara?-.05:.06))];
   }
@@ -92,7 +128,7 @@ export function makeDogRig(THREE, item = {}) {
   const rings=[];
   for(let j=0;j<baseRings.length-1;j++) {
     const start=baseRings[j][0], end=baseRings[j+1][0];
-    const steps=Math.ceil((end-start)*(isSara?60:55));
+    const steps=Math.ceil((end-start)*(isSara?60:(start>-.16&&start<.13?70:46)));
     for(let i=0;i<steps;i++) rings.push(sectionAt(baseRings,start+(end-start)*i/steps));
   }
   rings.push(baseRings.at(-1));
@@ -157,17 +193,24 @@ export function makeDogRig(THREE, item = {}) {
     const ankle=front ? .005 : -.063;
     const profile=[...upper,[-.231,ankle,.008,.087,.081],[-.315,ankle+.016,.008,.095,.091],
       [-.365,ankle+.051,.008,.126,.106],[-.392,ankle+.046,.008,.122,.102],[-.403,ankle+.040,.008,.065,.059]];
-    sculptRings(hip,`${hip.name}-leg`,profile,isSara?10:8,([y,x,z,rx,rz],a) =>
-      [w*(x+rx*Math.cos(a)),h*y,w*(side*z+rz*Math.sin(a))],
+    sculptRings(hip,`${hip.name}-leg`,profile,isSara?10:8,([y,x,z,rx,rz],a) => {
+      const f=1+(F.legFluff-1)*smooth(.1,-.2,y);
+      return [w*(x+rx*Math.cos(a)*f),h*y,w*(side*z+rz*Math.sin(a)*f)];},
       (x,y,z)=>mix(white,0xe2d7bb,.09+.08*Math.sin(z*3+y*.8)**2));
     ellipsoid(hip,`${hip.name}-dark-paw-pad`,detailMat,[w*(ankle+.04),-h*.401,0],
       [w*.066,h*.006,w*.061]);
+    // Long coat hangs as feathering behind the forearm and hock (瑪吉).
+    if(!isSara) for(let k=0;k<2;k++){
+      const tuft=ellipsoid(hip,`${hip.name}-feather-${k}`,furMat,[w*(front?-.085:-.14),h*(-.13-.14*k),0],
+        [.95,3.3-.5*k,1.5],0xf1e9d9,white,4,3);
+      tuft.rotation.z=front?.1:-.18;
+    }
     legs.push({hip,front,side});
   }
 
   // One continuous surface from the back of the skull through the muzzle.
   // Markings tint the underlying coat, so the blaze has no raised edge.
-  head.position.set(length*.235,h*.69,0);
+  head.position.set(length*.235,h*F.headStand,0);
   const skull=[
     [-.119,.074,.04,.073],[-.100,.084,.119,.197],[-.067,.097,.163,.269],
     [-.027,.109,.164,.277],[.015,.113,.154,.269],[.048,.105,.15,.248],
@@ -202,7 +245,7 @@ export function makeDogRig(THREE, item = {}) {
     const profile=face?skull:baseRings;
     let seed=face?405:504;
     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-    for(let i=0;i<(face?282:460);i++){
+    for(let i=0;i<(face?240:310);i++){
       const t=rand();
       // Leave the webbing, eyes and nose exposed.
       const x=face ? -.09+.269*t : (t<.76 ? -.355+.447*t : .113+.126*(t-.76)*4);
@@ -246,8 +289,8 @@ export function makeDogRig(THREE, item = {}) {
     [.066,.094,.278,.023,.015],[.070,.083,.264,.006,.005]
   ];
   for(const side of [-1,1]) {
-    const earRoot=isSara?0x994f25:side<0?0xd59254:0xe2ac71;
-    const earTip=isSara?0x67351e:side<0?0xcf8f54:0xd79b62;
+    const earRoot=isSara?0x8f5530:side<0?0xe3cba3:0xebd8b6;
+    const earTip=isSara?0x5f3a24:side<0?0xd8bd90:0xe0c89f;
     sculptRings(head,`folded-ear-${side}`,earRings,14,
       ([x,y,z,rx,rz],a)=>[length*(x+rx*Math.cos(a)),h*(y+(isSara?.018:-.008)*smooth(.23,.09,y)),w*(side*z+rz*Math.sin(a))],
       (x,y)=>mix(earRoot,earTip,1-smooth(.11,.256,y/h))
@@ -317,15 +360,15 @@ export function makeDogRig(THREE, item = {}) {
     [.351,-.003,.059],[.364,.004,.036],[.371,.008,.008]
   ];
   sculptRings(tail,'curved-white-tail',plume,isSara?16:12,([rise,x,radius],angle) =>
-    [length*x+w*radius*Math.cos(angle), h*rise,
-      w*((isSara?.08:0)*rise-radius*Math.sin(angle))],
+    [length*x*F.tailK+w*radius*F.tailFluff*Math.cos(angle), h*rise*F.tailK,
+      w*((isSara?.08:0)*rise-radius*F.tailFluff*Math.sin(angle))],
     (x,y,z)=>mix(white,tailBrown,isSara?1-smooth(.13,.156,y/h+.009*Math.sin(z*1.5+x)):0));
 
   // Overlapping, tapered tufts baked into the existing head and tail segments.
   for(let i=0;i<8;i++){
     const a=i*2.4, t=i/8;
     const tuft=ellipsoid(tail,`plume-lock-${i}`,furMat,
-      [length*(isSara?-.094:-.046+t*.024)+1.63*Math.cos(a),h*(.165+t*.105),1.72*Math.sin(a)],
+      [length*(isSara?-.094:-.046+t*.024)+1.63*Math.cos(a),h*(.165+t*.105)*F.tailK,1.72*Math.sin(a)*F.tailFluff],
       [.89,2.5,.83],0xf0e9db,white,4,3);
     tuft.rotation.z=(isSara?.28:-.12)-.28*Math.cos(a);
     tuft.rotation.x=.32*Math.sin(a);
@@ -335,6 +378,14 @@ export function makeDogRig(THREE, item = {}) {
       [length*(.139+.009*Math.cos(i*2)), -h*.066, i*.67],
       [.76,2.42+.5*Math.cos(i*3),.78],0xede3ce,white,4,3);
     tuft.rotation.x=-i*.064;tuft.rotation.z=.19;
+  }
+  if(!isSara){
+    // Soft chest ruff: long tufts hanging flush against the breast and shoulders.
+    for(let i=0;i<4;i++){
+      const a=Math.PI*(.64+.24*i), [cx,cy,cz]=bodyPoint(sectionAt(baseRings,.2),a);
+      const tuft=ellipsoid(body,`chest-ruff-${i}`,furMat,[cx+.2,cy-.2,cz*.96],[1.5,3.4-.3*Math.abs(i-2),1.3],0xf3ecdd,white,4,3);
+      tuft.rotation.z=.18;
+    }
   }
   // Two webbing loops follow the sculpted coat. The rear loop sits behind the
   // forelegs; the angled front loop crosses the breast ahead of them.
@@ -463,7 +514,7 @@ export function makeDogRig(THREE, item = {}) {
   const poseTargets={
     stand:{bodyY:0,bodyZ:0,front:0,rear:0},
     down:{bodyY:-h*.20,bodyZ:-.025,front:1.25,rear:.92},
-    sit:{bodyY:-h*.105,bodyZ:.47,front:-.34,rear:1.12},
+    sit:{bodyY:-h*.105,bodyZ:F.sitPitch,front:.12-F.sitPitch,rear:1.12},
     stretch:{bodyY:-h*.07,bodyZ:-.24,front:1.18,rear:-.25},
   };
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
@@ -491,7 +542,7 @@ export function makeDogRig(THREE, item = {}) {
   legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;foldHock(leg,0);});setBodyPose(0,0);root.updateMatrixWorld(true);
   // Hip-to-ground length of each standing leg, used to keep a planted paw on the spot.
   const legLen=legs.map((_,i)=>Math.max(8,baseHip[i].y+floorOffsets.stand[i]-.25));
-  let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*.69,front:0,rear:0};
+  let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*F.headStand,front:0,rear:0};
   // Second-order (critically damped) pose follow: a state change eases in and out, no velocity pop.
   const poseSpring={};for(const key of Object.keys(poseBlend))poseSpring[key]=Motion.makeSpring(poseBlend[key]);
   // Secondary motion: tail follow-through, chest breathing, acceleration lean, yawn, head look pitch.
@@ -560,7 +611,7 @@ export function makeDogRig(THREE, item = {}) {
   // speed fallback below both advance the phase by distance. A trotting leg spends half the
   // cycle on the ground; during that half the paw sweeps back exactly as far as the body moves
   // forward, so it never slides. In the other half it swings forward on a raised arc.
-  const STRIDE_CM=35, DUTY=.5;
+  const STRIDE_CM=F.strideCm, DUTY=.5;
   const legCycle=(angle,out)=>{
     const u=((angle/(Math.PI*2))%1+1)%1;
     if(u<DUTY){out.x=1-2*u/DUTY;out.lift=0;}
@@ -614,7 +665,7 @@ export function makeDogRig(THREE, item = {}) {
     if(Number.isFinite(pose.phase)) {
       if(lastPoseGait===null) gaitAcc=pose.phase; else gaitAcc+=wrapAngle(pose.phase-lastPoseGait)*rate;
       lastPoseGait=pose.phase;
-    } else { lastPoseGait=null; gaitAcc+=dt*(speed>0?speed*.18:1.45)*rate; }
+    } else { lastPoseGait=null; gaitAcc+=dt*(speed>0?speed*Math.PI*2/F.strideCm:1.45)*rate; }
     const gait=gaitAcc;
     trot+=(smoothstep(50,56,speed)-trot)*(1-Math.exp(-dt*9));
     root.userData.gait=moving?(trot>.5?'trot':'walk'):'idle';
@@ -635,8 +686,8 @@ export function makeDogRig(THREE, item = {}) {
     const targets={
       bodyY:state==='stretch'?posed.bodyY*stretchAmount:posed.bodyY,
       bodyZ:state==='stretch'?posed.bodyZ*stretchAmount:posed.bodyZ,
-      headZ:state==='eat'?-.30:state==='down'?.08:state==='sit'?.04:state==='stretch'?.10*stretchAmount:0,
-      headY:state==='eat'?h*.58:state==='down'?h*.67:state==='sit'?h*.66:state==='stretch'?h*(.66+.08*stretchAmount):h*.69,
+      headZ:state==='eat'?-.30:state==='down'?.08:state==='sit'?F.sitHeadZ:state==='stretch'?.10*stretchAmount:0,
+      headY:state==='eat'?h*.58:state==='down'?h*.67:state==='sit'?h*F.headSit:state==='stretch'?h*(.66+.08*stretchAmount):h*(moving?F.headWalk:F.headStand),
       front:state==='stretch'?posed.front*stretchAmount:posed.front,
       rear:state==='stretch'?posed.rear*stretchAmount:posed.rear,
     };
@@ -644,7 +695,7 @@ export function makeDogRig(THREE, item = {}) {
     if(crouch){targets.bodyY=-h*.106;targets.headY=h*.57;targets.headZ=.15;}
     if(flying){targets.bodyZ=pose.sofa==='jump'?.18:-.15;targets.headZ=targets.bodyZ;}
     for(const key of Object.keys(poseBlend)) poseBlend[key]=Motion.stepSpring(poseSpring[key],targets[key],dt,8,1);
-    if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*.69;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);
+    if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*F.headStand;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);
       for(const key of Object.keys(poseBlend)){poseSpring[key].x=poseBlend[key];poseSpring[key].v=0;}}
     const floorState=state==='rest'?'down':state;
     const offsets=floorOffsets[floorState]||floorOffsets.stand;
@@ -675,7 +726,7 @@ export function makeDogRig(THREE, item = {}) {
     const baseExcite=Number.isFinite(pose.excitement)?clamp(pose.excitement,0,1):
       {chase:1,walk:.5,eat:.35,stand:near?.6:.3,idle:.2,sit:.3,stretch:.4,down:.05,rest:.05}[state];
     excite+=(clamp(baseExcite+.12*Math.sin(elapsed*.41+seed*9),0,1)-excite)*(dt>0?1-Math.exp(-dt*2.5):0);
-    wagPhase+=dt*(1.4+6.4*excite)*Math.PI*2;
+    wagPhase+=dt*(F.wagBase+F.wagGain*excite)*Math.PI*2;
     // Idle character: after a moment standing still the dog looks around, then sniffs the floor.
     const calm=state==='stand'||state==='idle'||state==='sit';
     stillTime=calm?stillTime+dt:0;
@@ -700,7 +751,7 @@ export function makeDogRig(THREE, item = {}) {
       +anticipation*(.035+.018*Math.sin(elapsed*4.4+seed*5));
     head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.05*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
-    head.rotation.z+=.36*yawnAmt;head.position.y+=h*.028*yawnAmt;
+    head.rotation.z+=(.36-(state==='sit'?F.sitHeadZ:0))*yawnAmt;head.position.y+=h*.028*yawnAmt;
     const beat=pose.actionTime||0;
     const weight=Math.min(1,beat*4);
     if(pose.activity==='shake'){
@@ -747,9 +798,10 @@ export function makeDogRig(THREE, item = {}) {
     head.position.z=-side*w*.32*curl;
     head.position.y-=h*.235*curl;
     head.rotation.z-=.29*curl;
-    const wag=Math.sin(wagPhase)*(.1+.32*excite)*(state==='eat'?.4:1);
+    const wag=Math.sin(wagPhase)*(F.wagAmp0+F.wagAmp1*excite)*(state==='eat'?.4:1);
     let tailLift=state==='down'||state==='rest'?.68+Math.sin(elapsed*1.9)*.08:
-      moving?.06+Math.sin(gait)*.1+.08*excite:Math.sin(elapsed*2.0)*.24;
+      state==='sit'?F.tailSit+Math.sin(elapsed*2.0)*.04:
+      moving?F.tailWalk+Math.sin(gait)*.1+.08*excite:F.tailStand+Math.sin(elapsed*2.0)*.24;
     tailLift+=curl*(1.46-tailLift)-lean*1.6-yawnAmt*.12;
     // Spring-damped follow-through: the tail lags the body, overshoots a little on a stop and settles.
     tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,20,.5);
