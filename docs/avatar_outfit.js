@@ -314,14 +314,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
         return [width * u, -.04 + .26 * t, (.04 + .012 * Math.sin(Math.PI * t)) * e * v];
       });
       add(palm, palmLoft, faceMaterial, `smooth-hand-${side}`);
-      // [x offset toward the thumb, length, radius, curl toward the palm]: index, middle, ring, little finger.
+      // [x offset toward the thumb, length, radius, rest curl toward the palm]: index, middle, ring, little finger.
+      // Each finger is three rigid segments on its own bones (fseg-<side>-<finger>-a|b|c, children of MiddleHand) so a
+      // grip can curl every finger on its own; `hand-fingers` is the short knuckle block that closes the palm's edge.
       const fingerSpec = [[.068, .25, .024, .05], [.023, .28, .026, .065], [-.023, .26, .024, .08], [-.066, .2, .02, .1]];
       const white = new THREE.Color(1, 1, 1);
       const fingerGeometries = fingerSpec.map(([x, length, radius, curl]) => ({
         color: white,
         geometry: loft(8, 7, (t, a) => {
-          const r = radius * (1 - .16 * t) * Math.sqrt(Math.min(1, (1 - t) / .13));   // open at the base (inside the palm), rounded tip
-          return [sign * x + sign * .006 * t * (x / .068) + r * Math.cos(a), knuckleY - .09 + (length + .07) * t, -curl * t * t * 1.6 + r * Math.sin(a) * .95];
+          const r = radius * Math.sqrt(Math.min(1, (1 - t) / .13));
+          return [sign * x + sign * .006 * (x / .068) + r * Math.cos(a), knuckleY - .09 + (.09 + .02) * t, r * Math.sin(a) * .95];
         })
       }));
       const thumbGeometry = loft(8, 8, (t, a) => {
@@ -334,6 +336,26 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       if (middle && fingers) {
         palm.updateWorldMatrix(true, true);
         middle.attach(fingers);
+        const FRACTIONS = [.42, .33, .25];
+        fingerSpec.forEach(([x, length, radius, curl], finger) => {
+          let parentBone = null;
+          FRACTIONS.forEach((fraction, k) => {
+            const bone = new THREE.Bone(); bone.name = `fseg-${side}-${finger}-${'abc'[k]}`;
+            const segment = length * fraction;
+            if (k === 0) { bone.position.set(sign * x + sign * .006 * (x / .068), knuckleY, 0); palm.add(bone); palm.updateWorldMatrix(true, true); middle.attach(bone); }
+            else { bone.position.set(0, length * FRACTIONS[k - 1], 0); parentBone.add(bone); }
+            // a slight resting curl, more towards the tip (matches the old single curved finger)
+            bone.rotateX(-Math.min(.5, curl * 1.3 * (k === 0 ? .6 : 1)));
+            bone.updateMatrix();
+            const r = radius * (1 - .12 * (k / 2));
+            add(bone, loft(4, 7, (t, a) => {
+              const e = rounded(t, .16, k === 2 ? .3 : .16), rr = r * (1 - .1 * t) * e;
+              return [rr * Math.cos(a), -.004 + (segment + .012) * t, rr * Math.sin(a) * .95];
+            }), faceMaterial, `finger-${side}-${finger}-${'abc'[k]}`);
+            parentBone = bone;
+          });
+        });
+        palm.updateWorldMatrix(true, true);
         const thumbBone = [...palm.children, ...middle.children].find((b) => b.isBone && /^thumb1/i.test(b.name));
         if (thumbBone && thumb) thumbBone.attach(thumb);
       }

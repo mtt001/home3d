@@ -30,6 +30,9 @@ async function rig() {
 
 const walking = { walk: 1, idle: 0, stairs: 0, hold: 0, speed: 1, clock: 0 };
 
+// R5: with real leg IK the knee is a bone-position angle. Midstance (the middle half of the support phase) must stay
+// nearly straight (>= 165 deg) and, new, must not be locked flat (< 179.5 deg): a soft knee reads as a person, not a
+// robot, and keeps the IK away from the fully stretched singularity.
 test('support knees stay nearly straight through midstance', { skip }, async () => {
   const { pose, gait, world } = await rig();
   assert.ok(gait.ready, 'all gait bones must be found');
@@ -38,7 +41,7 @@ test('support knees stay nearly straight through midstance', { skip }, async () 
       pose('Man_Walk', (0.25 + i/40 + (side==='r' ? .5 : 0)) % 1, walking);
       const knee = world('lowerleg'+side);
       const angle = world('upperleg'+side).sub(knee).angleTo(world('foot'+side).sub(knee))*180/Math.PI;
-      assert.ok(angle >= 165, side+' support knee '+angle.toFixed(1));
+      assert.ok(angle >= 165 && angle < 179.5, side+' support knee '+angle.toFixed(1));
     }
   }
 });

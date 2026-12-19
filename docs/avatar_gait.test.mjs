@@ -77,15 +77,39 @@ test('standing idle breathes and shifts weight; walking layer is off', { skip },
   assert.ok(Math.max(...heads) - Math.min(...heads) > 0.01, 'weight shift moves the upper body sideways');
 });
 
+// R5: the legs are solved with real thigh/shin IK, so the knee angle (thigh-knee-ankle, measured on the bone
+// positions, not on local quaternions) is what shows a weight shift. The R3 version compared the left shin quaternion
+// before and after, which also passed when only a bone's local rotation changed and the leg mesh stayed put.
 test('standing idle relaxes one knee at a time (weight shift)', { skip }, async () => {
-  const { pose, gait } = await rig();
+  const { pose, world } = await rig();
   const idle = { walk: 0, idle: 1, stairs: 0, hold: 0, speed: 1 };
-  const bend = (clock) => { pose('Man_Idle', 0, { ...idle, clock }); return gait.parts.shinL.quaternion.angleTo(gait.parts.shinR.quaternion); };
+  const knee = (side) => world('upperleg' + side).sub(world('lowerleg' + side)).angleTo(world('foot' + side).sub(world('lowerleg' + side))) * 180 / Math.PI;
+  const at = (clock) => { pose('Man_Idle', 0, { ...idle, clock }); return [knee('l'), knee('r')]; };
   // Opposite halves of the 9.5 s sway relax opposite knees.
-  const a = (() => { pose('Man_Idle', 0, { ...idle, clock: 1.4 }); return gait.parts.shinL.quaternion.clone(); })();
-  const b = (() => { pose('Man_Idle', 0, { ...idle, clock: 1.4 + 4.75 }); return gait.parts.shinL.quaternion.clone(); })();
-  assert.ok(a.angleTo(b) > 0.08, 'the left knee bends in one half and straightens in the other');
-  assert.ok(bend(1.4) >= 0 && bend(6.15) >= 0);
+  const [l1, r1] = at(1.4), [l2, r2] = at(1.4 + 4.75);
+  assert.ok(Math.abs(l1 - l2) > 2 && Math.abs(r1 - r2) > 2, `both knees change by several degrees (L ${l1.toFixed(1)}/${l2.toFixed(1)}, R ${r1.toFixed(1)}/${r2.toFixed(1)})`);
+  assert.ok((l1 - l2) * (r1 - r2) < 0, 'while one knee bends the other straightens');
+  assert.ok(Math.min(l1, l2, r1, r2) > 150, 'the resting knee only softens, it never buckles');
+});
+
+test('walk and idle legs keep rigid bone lengths and stay connected to the planted feet', { skip }, async () => {
+  const { pose, world } = await rig();
+  const len = (a, b) => world(a).distanceTo(world(b));
+  const rest = { thigh: len('upperlegl', 'lowerlegl'), shin: len('lowerlegl', 'footl') };
+  for (const [clip, state, n] of [['Man_Walk', walking, 24], ['Man_Idle', { walk: 0, idle: 1, stairs: 0, hold: 0, speed: 1 }, 6]]) {
+    for (let i = 0; i < n; i++) {
+      pose(clip, i / n, { ...state, clock: i * 1.7 });
+      for (const side of ['l', 'r']) {
+        const t = len('upperleg' + side, 'lowerleg' + side), c = len('lowerleg' + side, 'foot' + side);
+        assert.ok(Math.abs(t - rest.thigh) < rest.thigh * 0.02, `${clip} ${side} thigh length ${t.toFixed(3)} vs ${rest.thigh.toFixed(3)}`);
+        assert.ok(Math.abs(c - rest.shin) < rest.shin * 0.02, `${clip} ${side} shin length ${c.toFixed(3)} vs ${rest.shin.toFixed(3)}`);
+        // the knee bends forward of the hip-ankle line (model +Z is forward)
+        const hip = world('upperleg' + side), ankle = world('foot' + side), kn = world('lowerleg' + side);
+        const mid = hip.clone().add(ankle).multiplyScalar(0.5);
+        assert.ok(kn.z - mid.z > -0.005, `${clip} ${side} knee points forward`);
+      }
+    }
+  }
 });
 
 test('restore returns every bone to the clip pose (no accumulation)', { skip }, async () => {

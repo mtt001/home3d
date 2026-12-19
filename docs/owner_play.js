@@ -34,7 +34,7 @@ const BALL_ABOVE=5.5;
  * play.reaches (journey leash clip): [{side:'L'|'R', target, weight, style:'clip'}].
  * All targets are world points; the hand never goes below 2.5 cm above the owner's floor.
  */
-export function createPlayPose(T,root,parts){
+export function createPlayPose(T,root,parts,legs=null){
   const arms=createArmReach({THREE:T,root,parts});
   const palm=parts.palmR,body=parts.thighR.parent;
   const restBody=new T.Vector3();let moved=false,calib=null;
@@ -43,7 +43,7 @@ export function createPlayPose(T,root,parts){
   const bx=new T.Vector3(),by=new T.Vector3(),bz=new T.Vector3(),tr=new T.Vector3();
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
   // At most one request per hand; reused every frame.
-  const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0}));
+  const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false}));
   let count=0;
   const at=(b,v)=>b.getWorldPosition(v);
   // Neck and head for the window lean (optional: older rigs just bend the trunk).
@@ -56,7 +56,14 @@ export function createPlayPose(T,root,parts){
   const pitch=(bone,a)=>{if(bone&&a)arms.turn(bone,q.setFromAxisAngle(right,a));};
   // Squat with both shoes planted (this GLB has independent foot controls): lower Body
   // by the ankle displacement the bent legs cause, then lean the trunk forward.
-  function crouch(bend,lean=0){
+  function crouch(bend,lean=0,kneel=true){
+    if(bend>0&&kneel&&legs?.kneel){
+      // One knee down: the free (left) knee goes to the floor, the other foot stays planted (see createAvatarGait.kneel).
+      legs.kneel(bend,0);
+      pitch(parts.abdomen,-.42*bend-lean);
+      pitch(parts.torso,-.08*bend);
+      return;
+    }
     if(bend>0){
       if(!moved){restBody.copy(body.position);moved=true;}
       correction.set(0,0,0);
@@ -82,7 +89,7 @@ export function createPlayPose(T,root,parts){
     if(calib)return calib;
     const y0=height(parts.armR);
     const len=(at(parts.armR,ta).distanceTo(at(parts.foreR,tb))+tb.distanceTo(at(palm,tc)))/(root.getWorldScale(bx).x||1);
-    crouch(1);const y1=height(parts.armR);restore();
+    crouch(1,0,false);const y1=height(parts.armR);restore();
     return calib={y0,y1,len};
   }
   // World quaternion for a palm whose fingers point along `fingers` and whose face looks along `face`.
@@ -94,7 +101,7 @@ export function createPlayPose(T,root,parts){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;
+    s.side=side;s.goal.copy(goal);s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -134,6 +141,12 @@ export function createPlayPose(T,root,parts){
       // Flat hand on top of the head: palm face down, fingers along the dog.
       handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));
       s.contact=contacts.face;s.oriented=true;s.grip=.25;
+      if(legs?.thighTop&&count<slots.length){
+        // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
+        const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
+        tb.copy(forward);tb.y=-.12;handFrame(r.hand,tb,tc.set(0,-1,0));
+        r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;
+      }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
       handFrame(s.hand,toward(ta,target,.15),up);
@@ -180,12 +193,12 @@ export function createPlayPose(T,root,parts){
       // Crouch only as deep as the lowest target needs.
       const c=calibrate();
       let low=Infinity;
-      for(let i=0;i<count;i++)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
+      for(let i=0;i<count;i++)if(!slots[i].rest)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
       const depth=Math.max(.2,Math.min(1,(c.y0-(low+.72*c.len))/Math.max(1,c.y0-c.y1)));
       crouch(bend*depth);
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
-      let short=0;for(let i=0;i<count;i++)short=Math.max(short,slots[i].error);
+      let short=0;for(let i=0;i<count;i++)if(!slots[i].rest)short=Math.max(short,slots[i].error);
       if(short>1.5){pitch(parts.abdomen,-Math.min(.45,short/c.len*1.4)*bend);solve();}
     }else solve();
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
@@ -194,6 +207,7 @@ export function createPlayPose(T,root,parts){
   function solve(){
     for(let i=0;i<count;i++){
       const s=slots[i];
+      if(s.rest)legs.thighTop(0,s.goal,6.8);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;
       s.error=arms.reachTo(s.goal,s.side,opts).error;
     }
