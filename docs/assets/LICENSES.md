@@ -46,3 +46,14 @@ The source pack page describes the assets as free for personal and commercial pr
 | SHA-256 | `a0643279f3118953ba2352d4c01858cbb85b84cd5a020c1744d83260f7971599` |
 | File size | 617580 bytes |
 | Budget | 13,207 triangles, one vertex-colour material, no skin |
+
+## `docs/assets/dogs/sara-sculpt-v3.glb` (莎拉 wire coat)
+
+| Field | Value |
+| --- | --- |
+| Asset | Original v2 sculpt with directional guard hairs, ear fringe and tapered cheek furnishings |
+| Creator | Home3D, 2026-12-19 |
+| License | Original project work, no third-party mesh, photo texture or pretrained weights |
+| SHA-256 | `a57fd20f8c11d599f558787c4b00d2f1eff98be74e8d2b3ec3de4d1161976dca` |
+| File size | 904248 bytes |
+| Budget | 13,376 triangles, one vertex-colour material, seven rigid parts |
