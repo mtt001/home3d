@@ -241,6 +241,8 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     setMapLabel(); drawMapRoute();
   }
   const avatar = createAvatar({THREE, scene, M, onError:error => console.warn('FPV avatar unavailable', error)});
+  // Indoors at home: no cap and no day pack (they belong to the walk outside).
+  avatar.setGear?.({cap:false, pack:false});
   let leashesEnabled = false;
   const footprints = createFootprints({THREE, scene, M, cx, cy, nav, getFurniture});
   const stride = createStride();
