@@ -53,7 +53,12 @@ export function visitPose(v,dt,wake,tv){
   if(v.phase==='turn')v.heading=v.landing+v.age*3.4;
   if(v.phase==='sleep'||v.phase==='watch')v.heading=v.landing+v.spin;
   if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*Math.min(1,v.age*5);
-  return {x:v.from.x+(v.seat.x-v.from.x)*t,y:v.from.y+(v.seat.y-v.from.y)*t,
+  const flight=v.phase==='jump'||downhill;
+  const progress=flight?v.age/.62:0;
+  // The hind legs extend while the dog is still close to the edge on descent.
+  const travel=t*t*(3-2*t);
+  return {flight:progress,load:v.phase==='crouch'?Math.sin(Math.min(1,v.age/.44)*Math.PI*.62):0,
+    x:v.from.x+(v.seat.x-v.from.x)*travel,y:v.from.y+(v.seat.y-v.from.y)*travel,
     elevation:v.height*t+4*42*t*(1-t),sofa:v.phase,heading:v.heading,
     state:v.phase==='sleep'?'down':v.phase==='watch'?'sit':'stand',
     speed:0,standImmediate:false,playArrived:false,excitement:v.watch?.26:.04,role:null};

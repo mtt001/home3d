@@ -87,3 +87,13 @@ test('flight clears the front edge and the two resting phases last 60–180 game
     assert.ok(seconds>=60&&seconds<=180);
   }
 });
+
+test('a visit loads the hindquarters before push-off and follows a continuous arc',()=>{
+  const s=setup().seats[0],v=beginVisit(s,s.approach,()=>.7,false,null);
+  const poses=Array.from({length:48},()=>visitPose(v,.025,false,false));
+  assert.ok(poses[12].load>.8&&poses[0].load<.2);
+  const flight=poses.filter(p=>p.sofa==='jump');
+  assert.ok(flight[0].flight===0&&flight.at(-1).flight>.95);
+  assert.ok(flight.every((p,i)=>!i||p.flight>flight[i-1].flight));
+  assert.ok(flight[13].elevation>s.height+15);
+});
