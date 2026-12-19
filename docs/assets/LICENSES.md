@@ -22,6 +22,10 @@
 
 The source pack page describes the assets as free for personal and commercial projects and displays CC0. The converted GLB is redistributed here with the source and conversion chain recorded for review; no Mixamo assets or animations are used.
 
+## Avatar outfit additions (procedural, no new asset file)
+
+Round 1 of the avatar work (2026-12-19) adds a grey baseball cap, a black hiking day pack with straps and belt, a re-cut shirt and trousers, and a head fitting group. They are generated in code by `docs/avatar_outfit.js` (lofted and lathed primitives, vertex colours). No mesh, texture or image file was added or copied, and the owner's reference photos were only looked at locally to choose colours and shapes; none of their pixels are used. `docs/assets/avatar.glb` is unchanged (SHA-256 above). Triangle budget for the whole dressed avatar: about 20.6k, under the 25k cap.
+
 ## `docs/assets/dogs/maji-sculpt-v2.glb` (瑪吉 sculpted coat)
 
 | Field | Value |

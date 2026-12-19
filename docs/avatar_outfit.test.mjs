@@ -40,3 +40,73 @@ test('continuous sleeves blend joints and follow the animated arm', { skip: !pro
   bones['lowerarm.l'].rotation.z = 0.9;
   assert.ok(sample().distanceTo(before) > 0.01);
 });
+
+// Round 1 (owner's photos): the real GLB dressed as the owner, the triangle budget, and the cap and day pack.
+async function dressRealAvatar() {
+  const moduleUrl = pathToFileURL(process.env.THREE_MODULE);
+  const THREE = await import(moduleUrl.href);
+  const { GLTFLoader } = await import(new URL('../examples/jsm/loaders/GLTFLoader.js', moduleUrl).href);
+  const { readFile } = await import('node:fs/promises');
+  const bytes = await readFile(new URL('./assets/avatar.glb', import.meta.url));
+  const gltf = await new Promise((resolve, reject) => new GLTFLoader().parse(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '', resolve, reject));
+  const normalized = new THREE.Group(), bones = {};
+  normalized.add(gltf.scene);
+  gltf.scene.traverse(node => { if (node.isBone) bones[node.name.toLowerCase()] = node; });
+  attachAvatarOutfit({ THREE, normalized, bones });
+  normalized.updateMatrixWorld(true);
+  return { THREE, normalized, bones };
+}
+const visibleTriangles = (root) => {
+  let total = 0;
+  root.traverse(node => {
+    if (!node.isMesh || !node.visible) return;
+    const { geometry } = node, surfaces = Array.isArray(node.material) ? node.material : null;
+    if (surfaces && geometry.groups.length) {
+      for (const group of geometry.groups) if (surfaces[group.materialIndex].visible !== false) total += group.count / 3;
+    } else if (node.material.visible !== false) total += (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3;
+  });
+  return total;
+};
+
+test('the dressed owner stays under the 25k-triangle avatar budget', { skip: !process.env.THREE_MODULE }, async () => {
+  const { normalized } = await dressRealAvatar();
+  const triangles = visibleTriangles(normalized);
+  assert.ok(triangles < 25000, `avatar draws ${triangles} triangles, budget is 25000`);
+  assert.ok(triangles > 8000, 'the outfit is still fully modelled');
+});
+
+test('photo outfit: grey cap on the head, black day pack on the back, belt and straps, head fitted to the body', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, normalized, bones } = await dressRealAvatar();
+  const { cap, pack } = normalized.userData.gear;
+  assert.ok(cap?.isMesh && pack?.isMesh, 'cap and pack are exposed for setGear');
+  assert.equal(cap.name, 'hike-cap'); assert.equal(pack.name, 'hike-pack');
+  assert.equal(pack.parent, bones.torso);
+  assert.equal(cap.parent.parent, bones.head, 'the cap sits in the head fitting group on the Head joint');
+  // Cap is on top of the head and forward-facing: its bill reaches further +Z (front) than the crown.
+  const box = new THREE.Box3().setFromObject(cap);
+  assert.ok(box.max.z > 0.5 * 0.78 && box.max.y > 0.6 * 0.78, 'bill and crown are where a cap sits');
+  // Pack is behind the torso (-Z is the back in torso space), narrower than the shoulders, and one vertex-coloured draw.
+  pack.geometry.computeBoundingBox();
+  const pb = pack.geometry.boundingBox;
+  assert.ok(pb.min.z < -0.6 && pb.max.z > 0.3, 'shell sits behind the shirt, straps and buckle wrap the front');
+  assert.ok(pb.max.x - pb.min.x < 1.1, 'pack, straps and belt are no wider than the shirt');
+  assert.equal(pack.material.vertexColors, true);
+  // Everything else is still baked into one mesh, and the head fits as a whole (face, hair, cap together).
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  assert.ok(baked.userData.parts.some(part => part.name === 'outfit-neck' && part.bone === 'Head'));
+  const fit = bones.head.children.find(child => child.name === 'head-fit');
+  assert.ok(fit && Math.abs(fit.scale.x - 0.78) < 1e-9, 'head scaled to an adult proportion');
+  // The cap is a lighter grey than the trousers; shirt and trousers keep the photo's beige and charcoal.
+  const part = name => baked.userData.parts.find(entry => entry.name === `outfit-${name}`);
+  assert.equal(part('smooth-shirt-torso').color, 0xcdc5b4);
+  assert.equal(part('round-trouser-pelvis').color, 0x5f6468);
+});
+
+test('the rig exposes setGear and hides the pack while seated', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const rig = await readFile(new URL('./avatar_rig.js', import.meta.url), 'utf8');
+  assert.match(rig, /function setGear\(\{ cap, pack \} = \{\}\)/);
+  assert.match(rig, /gearMeshes\.pack\.visible = gearWanted\.pack && !seated/);
+  assert.match(rig, /const api = \{ root, load, update, hide, setGear,/);
+});

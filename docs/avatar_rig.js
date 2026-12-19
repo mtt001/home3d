@@ -332,6 +332,9 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   let seatedBefore = null, seatLeanT = 9;
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
+  // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
+  const gearWanted = { cap: true, pack: true };
+  let gearMeshes = {};
   let leashRig = null;
   let gait = null;
   let facing=null,seatHeight=0,releaseAnkles=()=>{};
@@ -479,6 +482,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
           attachAvatarOutfit({ THREE, normalized, bones });
+          gearMeshes = normalized.userData.gear ?? {};
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
           gait = createAvatarGait({ THREE, model, bones, root });
@@ -530,6 +534,8 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
 
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
     setAction(poseName);
+    if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated;
+    if (gearMeshes.cap) gearMeshes.cap.visible = gearWanted.cap;
     playPose?.restore();
     clearGazePose();
     clearFallbackPose();
@@ -724,6 +730,12 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     resetFootTracking();
   }
 
-  const api = { root, load, update, hide, get playHand(){return root.visible?playPose?.palm:null;} };
+  /** Put the cap and the day pack on or take them off: setGear({ cap: false }). Omitted keys are unchanged. */
+  function setGear({ cap, pack } = {}) {
+    if (typeof cap === 'boolean') gearWanted.cap = cap;
+    if (typeof pack === 'boolean') gearWanted.pack = pack;
+  }
+
+  const api = { root, load, update, hide, setGear, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;} };
   return api;
 }
