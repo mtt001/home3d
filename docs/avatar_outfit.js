@@ -60,7 +60,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x241a15, roughness: 0.3 });
   const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xfff8ee });
   const browMaterial = new THREE.MeshStandardMaterial({ color: 0x33261f, roughness: 0.9 });
-  const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x8a4f47, roughness: 0.9 });
+  const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x8a4f47, roughness: 0.9 });   // nostril shadows
+  const upperLipMaterial = new THREE.MeshStandardMaterial({ color: 0xb98471, roughness: 0.85 });
 
   // Merge coloured geometries into one vertex-coloured, indexed buffer. Each entry is
   // { geometry, color, matrix? }; a `color` attribute on the geometry is multiplied by `color`.
@@ -511,7 +512,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       add(hp,new THREE.TubeGeometry(curve,12,radius,5,false),mat,name);
     };
     const scleraMaterial = new THREE.MeshStandardMaterial({ color: 0xe8e1d6, roughness: .5 });
-    const lipMaterial = new THREE.MeshStandardMaterial({ color: 0xa65f56, roughness: .6 });
+    const lipMaterial = new THREE.MeshStandardMaterial({ color: 0xc58f7c, roughness: .7 })   // muted skin-toned rose, barely darker than the face;
     for (const sign of [-1,1]) {
       // Narrow almond eyes: a pale sclera, a dark iris that the lids slightly cover, and a tiny catch-light.
       const x=sign*.165, y=.12, base=surface(x,y), yaw=sign*.33, nx=Math.sin(yaw), nz=Math.cos(yaw);
@@ -537,7 +538,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       nostril.scale.set(.011,.008,.01); nostril.position.set(sign*.02,-.072,noseAt(-.072,.03));
     }
     // A thin upper lip with soft corners and a fuller lower lip (kept subtle; no big smile).
-    stroke([[-.105,-.222],[-.052,-.21],[0,-.218],[.052,-.21],[.105,-.222]],.0105,smileMaterial,'smile',.004);
+    stroke([[-.105,-.222],[-.052,-.21],[0,-.218],[.052,-.21],[.105,-.222]],.0105,upperLipMaterial,'smile',.004);
     const lip=add(hp,new THREE.SphereGeometry(1,12,8),lipMaterial,'lip');
     lip.scale.set(.072,.02,.018); lip.position.set(0,-.248,surface(0,-.248)+.001);
     const positions=[], colors=[], indices=[], rows=16, cols=48;
