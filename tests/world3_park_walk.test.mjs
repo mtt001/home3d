@@ -1085,3 +1085,53 @@ test('Direct lily view and interrupted duck transitions preserve follow pose and
   assert.throws(()=>family.frame(camera,'lilies',1/60,()=>{throw Error('draw');}),/draw/);
   assert.ok(camera.position.equals(home)&&camera.quaternion.equals(rot));
 });
+
+import {runoffPose} from '../docs/walk3d/lake_runoff.js';
+test('Lily rain strikes the sloping leaf, rolls over its rim and leaves a fixed impact',()=>{
+  const path={mid:[0,.017,0],edge:[.12,.029,-.04]};
+  let prev=runoffPose({},0,path);
+  const impact=runoffPose({},1.146,path);
+  assert.ok(impact.x>path.edge[0]&&impact.y<1e-6);
+  for(let f=1;f<2400;f++){
+    const t=f/1000,p=runoffPose({},t,path);
+    assert.ok(Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)<.0025);
+    if(t>=.24&&t<=1.05)assert.ok(Math.abs(p.y-(.017+.012*p.x/.12))<1e-6);
+    if(t>=1.146){
+      assert.ok(Math.hypot(p.x-impact.x,p.z-impact.z)<1e-6);
+      assert.ok(p.ring>=prev.ring);
+    }
+    prev=p;
+  }
+});
+
+test('Rain on the close-up pads uses one lazy batch and keeps ripple height independent of leaf bob',{skip:!threePath},async()=>{
+  const T=await import(threePath),flowers=lakeLilies(T,lake,onLake);
+  const find=()=>flowers.mesh.getObjectByName('Lily rain and runoff');
+  flowers.update(.016,false,false);
+  assert.equal(find(),undefined);
+  flowers.update(.016,false,true);
+  const rain=find(),geo=rain.geometry,pos=geo.attributes.position;
+  assert.ok(rain.material.forceSinglePass&&rain.material.map===null);
+  let hits=0;
+  for(const [night,wet,target] of [[false,true,1],[true,true,.45],[false,false,0],[false,true,1]]){
+    for(let frame=0;frame<160;frame++){
+      const prior=rain.material.opacity;
+      flowers.update(1/60,night,wet);
+      assert.ok(Math.abs(rain.material.opacity-prior)<.066);
+      if(!rain.visible)continue;
+      assert.ok(geo.drawRange.count<=pos.count&&geo.drawRange.count%3===0);
+      for(let k=0;k<geo.drawRange.count;k+=3){
+        const y=pos.getY(k);
+        assert.ok(Number.isFinite(y)&&y>0&&y<.35);
+        if(y===pos.getY(k+1)&&y===pos.getY(k+2)&&y<.015){
+          assert.ok(Math.abs(y+flowers.mesh.position.y-.009)<1e-6);
+          hits++;
+        }
+      }
+    }
+    assert.equal(find(),rain);
+    assert.equal(rain.visible,wet);
+    assert.ok(Math.abs(rain.material.opacity-target)<.001);
+  }
+  assert.ok(hits>1000);
+});

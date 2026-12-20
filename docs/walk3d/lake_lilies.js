@@ -1,3 +1,4 @@
+import {padRunoff} from './lake_runoff.js';
 import {dragonflies} from './lake_dragonflies.js';
 
 // Small pockets on either side of the swimming loop. The centre of each
@@ -11,7 +12,7 @@ export const lilyBeds=[
 
 export function lakeLilies(T,water,inside){
   const positions=[],closed=[],colors=[],beds=[];
-  const tint=new T.Color(),details=[],shades=[];
+  const tint=new T.Color(),details=[],shades=[],paths=[];
   function detail(a,b,c,color){
     details.push(...a,...b,...c);
     tint.setHex(color);
@@ -23,6 +24,7 @@ export function lakeLilies(T,water,inside){
       const edge=rim(angle+.16+k*.298);
       return mid.map((v,i)=>v+(edge[i]-v)*f+(i===1?h:0));
     };
+    paths.push({mid,edge:at(j===0?18:2,1),offset:[0,1.2,1.8,.6][j]});
     for(let k=1;k<20;k+=3){
       for(const side of [-1,1]){
         detail(at(k,.36,.0016),at(k,.44,.0016),at(k+side*.92,.75,.0016),0x97b764);
@@ -102,11 +104,16 @@ export function lakeLilies(T,water,inside){
   }
   const insects=dragonflies(T,beds);
   if(insects)mesh.add(insects.mesh);
-  let age=0;
+  let age=0,runoff=null;
   return {mesh,hasCloseup:details.length>0,update(dt,night,rain){
     age+=Math.min(.1,dt);
     insects?.update(age,dt,night,rain);
     mesh.position.y=.004*Math.sin(age*2.2);
+    if(rain&&paths.length&&!runoff){
+      runoff=padRunoff(T,paths);
+      mesh.add(runoff.mesh);
+    }
+    runoff?.update(age,dt,night,rain,mesh.position.y);
     const weights=mesh.morphTargetInfluences;
     weights[0]+=((night?1:rain ? .26 : 0)-weights[0])*-Math.expm1(-dt*1.9);
   }};
