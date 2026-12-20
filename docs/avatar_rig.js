@@ -1,3 +1,4 @@
+import {handContacts} from './face_contacts.js';
 import {expressive, followThrough} from './motion_dynamics.js';
 import {lifeRig} from './owner_life_pose.js';
 import {createPlayPose} from './owner_play.js';
@@ -834,7 +835,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let actions = {};
   let activeAction = null;
   let bones = {};
-  let playPose, lifePose;
+  let playPose, lifePose, blendHands;
   let loaded = false;
   let lastPose = {};
   let clearFallbackPose = () => {};
@@ -1022,6 +1023,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           });
           portrait = attachAvatarOutfit({ THREE, normalized, bones, home, cmPerUnit: avatarScale });
           secondary = followThrough(normalized);
+          blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
           gearMeshes = normalized.userData.gear ?? {};
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
@@ -1360,6 +1362,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms);
     lifePose?.(life);
+    blendHands?.(playPose?.arms,life,play,leashHeld);
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
