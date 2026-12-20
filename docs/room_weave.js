@@ -80,18 +80,18 @@ export function lamp(T,parent,x,y,z,pendant=false){
   const shade=new T.MeshStandardMaterial({color:0xedd5af,roughness:.84});
   const piece=(a,b,h,at,m)=>{
     const mesh=new T.Mesh(new T.CylinderGeometry(a,b,h,20),m);
-    mesh.position.y=at;g.add(mesh);
+    mesh.position.y=at;g.add(mesh);return mesh;
   };
   if(!pendant)piece(7,7,1.5,.75,rod);
   piece(.68,.68,25,pendant?-12.5:12.5,rod);
   const center=pendant?-30:27;
-  piece(pendant?9:5,pendant?19:10,12,center,shade);
+  const diffuser=piece(pendant?9:5,pendant?19:10,12,center,shade);
   const glowGroup=new T.Group();g.add(glowGroup);
   glow(T,glowGroup,0,center-6.5,0,pendant?84:45);
   const halo=glowGroup.children[0];
   halo.material=halo.material.clone();
   // The cutaway has no ceiling. Hide suspended fixtures in overhead views.
-  return (lit,overhead)=>{
+  const update=(lit,overhead)=>{
     g.visible=!pendant||!overhead;
     const power=Number(lit);
     glowGroup.visible=power>0;
@@ -99,6 +99,8 @@ export function lamp(T,parent,x,y,z,pendant=false){
     shade.emissive.setHex(0xffa757);
     shade.emissiveIntensity=power*2.6;
   };
+  if(!pendant)update.diffuser=diffuser;
+  return update;
 }
 
 // The shared scalar fades detail out at Low and when leaving the apartment.

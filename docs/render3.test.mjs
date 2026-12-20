@@ -64,3 +64,31 @@ test('room dimmer follows companion lights-out and restores probe power without 
   light.restoreBalance();
   assert.ok(p.equals(base));assert.ok(hemisphere.color.equals(white));
 });
+
+test('desk light tracks the shade after furniture rotation and fades when hidden',{skip:!process.env.THREE_MODULE},async t=>{
+  const T=await import(process.env.THREE_MODULE);
+  const {lamp}=await import('./room_weave.js');
+  const previous=globalThis.document;
+  globalThis.document={createElement:()=>({getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})})};
+  t.after(()=>{if(previous===undefined)delete globalThis.document;else globalThis.document=previous});
+  const desk=new T.Group(),scene=new T.Group();
+  scene.add(desk);scene.position.set(-450,0,-340);
+  desk.position.set(163,0,-36);
+  desk.userData.lampUpdate=lamp(T,desk,-49,76,0);
+  const light=portraitLighting(T,{map:null,power:{value:new T.Vector3()}},450,340);
+  const mat=new T.MeshStandardMaterial(),shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+  light.apply(mat,true);mat.onBeforeCompile(shader);
+  const v=shader.uniforms.portraitDesk.value;
+  assert.equal(v.w,0);
+  light.desk(desk,.1);
+  assert.deepEqual(v.toArray().slice(0,3),[114,103,-36]);
+  assert.ok(v.w>0&&v.w<1);
+  desk.rotation.y=Math.PI;desk.position.x+=5;
+  light.desk(desk,1);
+  assert.equal(v.x,217);
+  desk.visible=false;
+  light.desk(desk,.1);
+  assert.ok(v.w>0&&v.w<.5);
+  light.desk(null,1);
+  assert.ok(v.w<.001);
+});

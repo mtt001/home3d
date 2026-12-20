@@ -3,12 +3,22 @@
 // window and lamp directions as the floor. No additional geometry or lights.
 export function portraitLighting(T,gi,cx,cy){
   const seen=new WeakSet(),origin={value:new T.Vector2(cx,cy)};
+  const source={value:new T.Vector4(0,0,0,0)},point=new T.Vector3();
+  function desk(group,dt){
+    const shade=group?.visible&&group.userData.lampUpdate?.diffuser;
+    const v=source.value;
+    if(shade){
+      shade.getWorldPosition(point);
+      v.set(point.x+cx,point.y,point.z+cy,v.w);
+    }
+    v.w+=((shade?1:0)-v.w)*(1-Math.exp(-8*dt));
+  }
   function apply(material,dog){
     if(!material?.isMeshStandardMaterial||material.metalness>.45||seen.has(material))return;
     seen.add(material);
     const previous=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v1':'/room-owner-v1');
+    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v2':'/room-owner-v2');
     material.onBeforeCompile=function(shader,renderer){
       previous.call(this,shader,renderer);
       if(!shader.fragmentShader.includes('#include <opaque_fragment>'))return;
@@ -17,8 +27,8 @@ export function portraitLighting(T,gi,cx,cy){
       const skin=dog?'0.':shader.fragmentShader.includes('varying float vRough;')
         ? 'step(abs(vRough-.9),.006)*smoothstep(.04,.19,diffuseColor.r-diffuseColor.b)'
         : 'smoothstep(.04,.23,diffuseColor.r-diffuseColor.b)';
-      Object.assign(shader.uniforms,{portraitOrigin:origin,portraitMap:{value:gi.map},portraitPower:gi.power});
-      shader.fragmentShader='uniform vec2 portraitOrigin; uniform sampler2D portraitMap; uniform vec3 portraitPower;\n'+
+      Object.assign(shader.uniforms,{portraitDesk:source,portraitOrigin:origin,portraitMap:{value:gi.map},portraitPower:gi.power});
+      shader.fragmentShader='uniform vec4 portraitDesk; uniform vec2 portraitOrigin; uniform sampler2D portraitMap; uniform vec3 portraitPower;\n'+
         shader.fragmentShader.replace('#include <opaque_fragment>',`
         if(portraitPower.x+portraitPower.y>.001){
           vec3 pos=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
@@ -55,10 +65,32 @@ export function portraitLighting(T,gi,cx,cy){
           vec3 shade=outgoingLight*(1.-strength*(.42+.31*low));
           vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission);
           outgoingLight=shade+room*(1.-.68*low)*(response+rim*(.36+.54*diffuseColor.rgb));
+          // Three street-facing openings (centre, half-width, depth). Project to the closest point on
+          // each opening, softening the direction across its width.
+          vec3 pane=plan.x<338.?vec3(163.,81.,-73.5):
+            (plan.x<601.?vec3(500.,60.,-7.5):vec3(783.,124.,-7.3));
+          float dx=plan.x-pane.x;
+          vec2 offset=vec2(dx-clamp(dx,-pane.y,pane.y),plan.y-pane.z);
+          float nearPane=(1.-smoothstep(${dog?'104.':'52.'},212.,length(offset)))*smoothstep(0.,24.,offset.y);
+          vec3 incident=normalize(vec3(-mix(offset.x,dx,.25),max(18.,145.-pos.y),-offset.y));
+          float grazing=smoothstep(.02,.85,-dot(incident,toEye));
+          float scatter=smoothstep(-.65,.46,dot(n,incident));
+          float fibre=edge*edge*(.42+.58*velvet);
+          outgoingLight+=vec3(1.,.92,.76)*portraitPower.x*nearPane*grazing*
+            fibre*(.58+2.8*scatter)*(.42+.58*upper);
+          // The task lamp can move with the desk outside the probe atlas.
+          vec3 delta=portraitDesk.xyz-local;
+          float range=length(delta);
+          float pool=portraitDesk.w*portraitPower.y*(1.-smoothstep(80.,213.,range));
+          float side=max(0.,dot(n,delta/max(range,.01))*.74+.26);
+          // Keep the bedroom lamp from reaching through the partition.
+          if(portraitDesk.x<330.)pool*=1.-smoothstep(308.,330.,plan.x);
+          outgoingLight+=pool*vec3(1.,.43,.14)*side*
+            (${dog?'3.1':'2.15'}*diffuseColor.rgb+.34+.88*fibre);
         }
         #include <opaque_fragment>`);
     };
     material.needsUpdate=true;
   }
-  return {apply};
+  return {apply,desk};
 }

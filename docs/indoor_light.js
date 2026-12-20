@@ -188,6 +188,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     if(active&&tier&&tier.name!=='Low')gi.update(furniture?items:[],day,lamps,tier,dt);
     else gi.disable();
     if(!active)return;
+    portrait.desk(furniture&&groups.get('臥室1-2'),dt);
     age+=dt;
     ray.value.copy(sun.position).normalize();
     shapes.count=soft.count=0;
