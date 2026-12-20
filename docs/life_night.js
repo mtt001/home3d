@@ -1,6 +1,6 @@
 // Centimetres in the sofa frame. Shared by the bed meshes and dog navigation.
 import { extendedLife, smooth } from './life_story.js';
-import { makePillow, sideRest, reclineAmount } from './life_rest.js';
+import { makePillow, sideRest, bedMotion, reclineAmount } from './life_rest.js';
 export const mats = [
   [36, 107],
   [-64, 87],
@@ -59,7 +59,11 @@ export function recliner(T, model) {
       mask = new T.Group();
       mask.name = 'life-sleep-mask';
       fit.add(mask);
-      const cloth = new T.MeshStandardMaterial({ color: 0x31515e, roughness: 1 });
+      const cloth = new T.MeshStandardMaterial({
+        color: sideRest ? 0x85b8cb : 0x31515e,
+        roughness: 1,
+        transparent: sideRest,
+      });
       for (const side of [-1, 1]) {
         const pad = new T.Mesh(new T.SphereGeometry(1, 16, 8), cloth);
         pad.scale.set(0.235, 0.131, 0.058);
@@ -84,17 +88,29 @@ export function recliner(T, model) {
   }
   function apply(p) {
     if (!extendedLife || !model || !['sleep', 'wake'].includes(p.id)) return;
-    const k = reclineAmount(p);
+    const beat = sideRest && bedMotion(p);
+    const k = beat ? beat.roll : reclineAmount(p);
     if (!k) return;
-    if (k > 0.26) sleepMask(k);
+    if (!beat && k > 0.26) sleepMask(k);
+    if (beat) {
+      const cover = p.id === 'sleep' ? smooth((p.t - 5.22) / 0.68) : 1 - smooth((p.t - 0.62) / 0.43);
+      if (cover > 0) {
+        sleepMask(1);
+        mask?.position.set(0, (1 - cover) * 0.62, 0);
+        if (mask) {
+          mask.scale.setScalar(1 - 0.34 * (1 - cover) ** 2);
+          mask.children[0].material.opacity = smooth(cover / 0.32);
+        }
+      }
+    }
     pos.copy(model.position);
     q.copy(model.quaternion);
     applied = true;
     roll.setFromAxisAngle(axis, k * 1.53);
     model.position.y -= 52;
     model.position.applyQuaternion(roll);
-    model.position.y += 52 + 12 * k + 3 * Math.sin(Math.PI * k);
-    model.position.z += 45 * k;
+    model.position.y += 52 + 12 * k + (beat ? 0 : 3 * Math.sin(Math.PI * k));
+    model.position.z += 45 * (beat ? beat.slide : k);
     model.position.x += 10 * k;
     model.quaternion.premultiply(roll);
     model.updateMatrixWorld(true);

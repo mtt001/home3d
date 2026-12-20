@@ -39,6 +39,9 @@ test(
     const outfit = root.getObjectByName('outfit-baked');
     const soles = outfit.userData.parts.filter((p) => p.name.startsWith('outfit-sneaker-sole-'));
     assert.equal(soles.length, 2);
+    const support = outfit.userData.parts.filter((p) =>
+      /^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-l/.test(p.name),
+    );
     const sample = new T.Vector3();
     const names = [
       'head',
@@ -50,6 +53,8 @@ test(
       'footr',
       'fseg-l-1-c',
       'fseg-r-1-c',
+      'lowerarmr',
+      'lowerarml',
     ];
     let last,
       lengths,
@@ -60,8 +65,28 @@ test(
       for (let i = 0; i <= 360; i++) {
         const t = i / 60;
         frame({ id, t, weight: 1 });
-        if (id === 'sleep' && t < 2.4) continue;
+        if (id === 'sleep' && t < 0.9) continue;
         const now = names.map(joint);
+        if (id === 'wake') {
+          const mask = root.getObjectByName('life-sleep-mask');
+          if (t === 0) assert.ok(mask.visible);
+          if (t >= 1.05) assert.equal(mask.visible, false);
+          if (t >= 2.15 && t <= 3.6) {
+            let lowest = Infinity;
+            for (const { vertexStart, vertexCount } of support) {
+              for (let j = 0; j < vertexCount; j++) {
+                outfit.localToWorld(outfit.getVertexPosition(vertexStart + j, sample));
+                lowest = Math.min(lowest, sample.y);
+              }
+            }
+            assert.ok(Math.abs(lowest - seat.height) < 0.7, JSON.stringify({ lowest, t }));
+          }
+          if (t === 3.6) {
+            for (const foot of now.slice(5, 7)) assert.ok(foot.y + root.position.y < 6);
+            assert.ok(now[0].x < -35, 'feet planted before the final push');
+          }
+          if (t === 1.65) assert.ok(joint('upperarml').y + root.position.y < 58);
+        }
         // The daybed extends behind the seated origin. The ankle must be
         // above the cushion before it sweeps back across the leading edge.
         for (const foot of now.slice(5, 7)) {

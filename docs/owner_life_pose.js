@@ -146,7 +146,7 @@ export function lifeRig(T,root,arms,model){
     const prop=cache.get(key);
     const {group,left,right,base,update}=prop;
     previous=group;group.visible=true;
-    const points=hands(id,t);
+    const points=hands(id,sleeper&&id==='wake'?Math.max(0,t-1.43):t);
     if(id==='sleep'||id==='wake')sleeper?.(pose,points);
     const counter=atCounter(pose);
     if(prop.saucer){
@@ -254,6 +254,7 @@ export function lifeRig(T,root,arms,model){
     }
     if(id==='sleep'||id==='wake'){
       rest.apply(pose);
+      sleeper?.support(pose);
       for(const side of ['L','R']){
         const palm=arms.sides[side].palm;
         if(palm)root.worldToLocal(palm.getWorldPosition((side==='L'?left:right).position));
