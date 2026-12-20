@@ -143,6 +143,7 @@ test('4C rice: five pickups lower the surface under the tips, never the rim, and
   const tip = new T.Vector3(), other = new T.Vector3();
   const heights = attr => Array.from({ length: attr.count }, (_, i) => attr.getY(i));
   let initial, last, pos, pickup, first, version, maxStep = 0;
+  let originalMap, originalUV, originalNormals;
   const depths = [];
   for (let frame = 0; frame <= 3800; frame++) {
     life.t = frame / 60;
@@ -150,6 +151,11 @@ test('4C rice: five pickups lower the surface under the tips, never the rim, and
     const rice = avatar.root.getObjectByName('life-dinner-bowl').children[0];
     if (!frame) {
       pos = rice.geometry.attributes.position;
+      originalMap = rice.material.map.image.data.slice();
+      originalUV = rice.geometry.attributes.uv.array.slice();
+      originalNormals = rice.geometry.attributes.normal.array.slice();
+      assert.equal(rice.material.vertexColors, false);
+      assert.equal(rice.geometry.attributes.color, undefined);
       initial = last = heights(pos);
       version = pos.version;
     }
@@ -171,13 +177,24 @@ test('4C rice: five pickups lower the surface under the tips, never the rim, and
       version = pos.version;
       const now = heights(pos);
       for (let i = 0; i < now.length; i++) {
-        assert.ok(now[i] <= last[i] && now[i] > -1.9);
+        // Only the displaced lip can rise. The excavated floor never refills.
+        if (last[i] < initial[i]) assert.ok(now[i] <= last[i]);
+        assert.ok(now[i] <= initial[i] + 0.321 && now[i] > -1.9);
         if (Math.hypot(pos.getX(i), pos.getZ(i)) > 5) assert.equal(now[i], initial[i]);
-        maxStep = Math.max(maxStep, last[i] - now[i]);
+        maxStep = Math.max(maxStep, Math.abs(last[i] - now[i]));
       }
       last = now;
     }
     if (tick === 54 && beat < 5 * 276) {
+      const normals = rice.geometry.attributes.normal;
+      for (let i = 0; i < normals.count; i++) {
+        assert.ok(normals.getY(i) > 0.8, 'avoid steep shading across the grains');
+      }
+      assert.deepEqual(rice.material.map.image.data, originalMap);
+      assert.deepEqual(rice.geometry.attributes.uv.array, originalUV);
+      assert.equal(rice.material.color.getHex(), 0xffffff);
+      assert.equal(rice.geometry.attributes.color, undefined);
+      assert.ok(last.some((y, i) => y - initial[i] > 0.2));
       const drops = last.map((y, i) => pickup[i] - y);
       const peak = drops.indexOf(Math.max(...drops));
       assert.ok(Math.hypot(pos.getX(peak) - tip.x, pos.getZ(peak) - tip.z) < 1);
@@ -193,5 +210,9 @@ test('4C rice: five pickups lower the surface under the tips, never the rim, and
     life.t = t;
     avatar.update(opts);
     assert.deepEqual(heights(pos), expected);
+    if (expected === initial) {
+      const rice = avatar.root.getObjectByName('life-dinner-bowl').children[0];
+      assert.deepEqual(rice.geometry.attributes.normal.array, originalNormals);
+    }
   }
 });
