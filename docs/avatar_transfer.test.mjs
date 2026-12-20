@@ -145,3 +145,59 @@ test('the visible rig takes the front foot off the floor to return from either l
     assert.ok(steps>5,'the leading shoe visibly lifts');
   }
 });
+
+// Sample the rendered shoes, including their rounded toes. Joint heights
+// alone cannot detect a longer outsole penetrating the exercise floor.
+test('on a heel raise and in plank the soles stay in contact at different headings', {skip}, async () => {
+  const {avatar, feet, THREE} = await load(), dt = 1 / 60;
+  const mesh = avatar.root.getObjectByName('outfit-baked');
+  const soles = feet.map((bone, i) => {
+    const part = mesh.userData.parts.find(p => p.name === 'outfit-sneaker-sole-' + 'lr'[i]);
+    const inverse = mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)];
+    return Array.from({length: part.vertexCount}, (_, j) => new THREE.Vector3()
+      .fromBufferAttribute(mesh.geometry.attributes.position, part.vertexStart + j)
+      .applyMatrix4(mesh.bindMatrix).applyMatrix4(inverse));
+  });
+  const v = new THREE.Vector3();
+  for (const [move, yaw, duration] of [['heelRaise', .71, 2.4], ['plank', -2.3, .6]]) {
+    avatar.hide();
+    const e = lesson(move, 0, dt);
+    for (let i = -42; i < duration / dt; i++) {
+      const frame = i > 0 ? e.update(dt) : e.state;
+      avatar.update({visible: true, x: 137, z: 42, yaw, exercise: frame, dt, time: (42+i)*dt});
+      if (i < 0) continue;
+      avatar.root.updateMatrixWorld(true);
+      for (const [j, foot] of feet.entries()) {
+        const m = foot.matrixWorld;
+        let lowest = Infinity;
+        for (const vertex of soles[j]) lowest = Math.min(lowest, v.copy(vertex).applyMatrix4(m).y);
+        assert.ok(lowest >= -.06 && lowest < .45, move + ' shoe ' + j + ' ground error ' + lowest);
+      }
+    }
+  }
+});
+
+test('leaving overhead jacks lowers both arms without an elbow flip', {skip}, async () => {
+  const {avatar, bone, THREE} = await load(), dt = 1/60;
+  const joints = ['l', 'r'].flatMap(s => ['upperarm', 'lowerarm', 'palm'].map(n => bone(n+s)));
+  const current = new THREE.Quaternion();
+  const previous = joints.map(() => new THREE.Quaternion());
+  for (const dest of ['pushup', 'stop', 'jog-set']) {
+    avatar.hide();
+    const e = lesson('jacks', .25, dt);
+    for (let tick = -45; tick < 105; tick++) {
+      if (!tick) dest === 'stop' ? e.stop() : e.goTo(dest);
+      const frame = tick >= 0 ? e.update(dt) : e.state;
+      avatar.update({visible: true, dt, x: 0, z: 0, yaw: .32, time: (tick+45)*dt, exercise: frame});
+      for (const [i, joint] of joints.entries()) {
+        joint.getWorldQuaternion(current);
+        if (tick >= 0) {
+          const deg = previous[i].angleTo(current)*180/Math.PI;
+          assert.ok(deg < 14, joint.name + ' jumped ' + deg + ' degrees at ' + tick + ' into ' + dest);
+        }
+        previous[i].copy(current);
+      }
+      if (!e.running) break;
+    }
+  }
+});

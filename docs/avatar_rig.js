@@ -8,7 +8,7 @@ import { createAvatarLeashes } from './avatar_leashes.js';
 import * as Motion from './motion_polish.js';
 import * as Pivot from './avatar_pivot.js';
 import * as Stride from './fpv_stride.js';
-import { makePose, copyPose } from './avatar_exercise.js';
+import { makePose, copyPose, footU } from './avatar_exercise.js';
 
 
 const TAU = Math.PI * 2;
@@ -243,10 +243,47 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     bone.quaternion.copy(qPar).invert().multiply(qAim).multiply(qWorld);
     bone.updateMatrixWorld(true);
   }
+  // Fit the pitch to each rounded outsole. A fixed ankle-to-toe radius
+  // sinks one shoe in plank and lifts the other when raising the heels.
+  // The sole is rigidly bound, so cache its 2D support profile once.
+  const soleSamples = 32;
+  function soleAngles(foot, side) {
+    const mesh = root.getObjectByName?.('outfit-baked');
+    const part = mesh?.userData?.parts?.find?.(p => p.name === 'outfit-sneaker-sole-' + side);
+    const inverse = mesh?.skeleton?.boneInverses?.[mesh.skeleton.bones.indexOf(foot)];
+    if (!part || !inverse) return null;
+    const world = new THREE.Matrix4().multiplyMatrices(foot.matrixWorld, inverse).multiply(mesh.bindMatrix);
+    const ankle = new THREE.Vector3().setFromMatrixPosition(foot.matrixWorld);
+    const v = new THREE.Vector3();
+    const angles = new Float32Array(soleSamples + 1).fill(Infinity);
+    for (let i = 0; i < part.vertexCount; i++) {
+      v.fromBufferAttribute(mesh.geometry.attributes.position, part.vertexStart + i).applyMatrix4(world).sub(ankle);
+      const f = v.dot(vForward), r = Math.hypot(f, v.y);
+      if (f <= 0) continue;
+      const rest = Math.atan2(v.y, f);
+      for (let j = 1; j <= soleSamples; j++) {
+        const t = j / soleSamples;
+        const height = footU(t) - .13;
+        if (height < r) angles[j] = Math.min(angles[j], rest + Math.asin(height / r));
+      }
+    }
+    angles[0] = 0;
+    return angles.every(Number.isFinite) ? angles : null;
+  }
+  function shoePitch(l, angle) {
+    if (angle <= 0 || angle > 1) return angle;
+    const map = l.sole;
+    if (!map) return angle;
+    const u = angle * soleSamples, j = Math.min(soleSamples - 1, Math.floor(u));
+    return map[j] + (map[j+1] - map[j]) * (u - j);
+  }
+
   function initLegAxes() {
-    model.updateMatrixWorld(true);
+    root.updateMatrixWorld(true);
+    vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
     inverseModel.copy(model.matrixWorld).invert();
     for (const l of leg) {
+      l.sole = soleAngles(l.foot, l.sign > 0 ? 'l' : 'r');
       l.thighAxis.copy(l.shin.position).normalize();
       l.thighLen = l.shin.position.length();
       l.shin.worldToLocal(vTmp.setFromMatrixPosition(l.foot.matrixWorld)); l.shinLen = vTmp.length(); l.shinAxis.copy(vTmp).normalize();
@@ -815,8 +852,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     kneeOut = spec.kneeOut;
     for (let i = 0; i < 2; i++) {
       const f = spec.feet[i], l = leg[i];
-      const fu = Math.max(f.u, 6.3 * Math.cos(f.toe) + 19 * Math.sin(f.toe) - 1.55);   // the toe tip never dips below the floor
-      placeW(f.s, f.f, fu, l.target); l.toe = f.toe; l.heel = 0;
+      const fu = Math.max(f.u, footU(f.toe));   // the toe tip never dips below the floor
+      placeW(f.s, f.f, fu, l.target); l.toe = shoePitch(l, f.toe); l.heel = 0;
       heelLift[i] = Math.max(0, fu - 4.72);
     }
     solveLegs(1, 0, 0);

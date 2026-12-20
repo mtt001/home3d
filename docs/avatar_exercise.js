@@ -449,6 +449,24 @@ function walkoutPose(o, t, stance) {
   return o;
 }
 
+// A straight wrist path from overhead to the hip cuts through the
+// shoulder, where the elbow can flip. Lower a raised arm in a wide arc.
+function transferPose(out, a, b, t) {
+  if (t <= 0 || t >= 1) return copyPose(out, t <= 0 ? a : b);
+  lerpPose(out, a, b, t);
+  for (let i = 0; i < 2; i++) {
+    const h = a.hands[i], g = b.hands[i];
+    const high = sm((h.u - a.pu - DIMS.torso - 12) / 30);
+    if (high && g.u < b.pu + DIMS.torso) {
+      const arc = high * Math.sin(Math.PI * t);
+      const outside = SIDE[i] * (DIMS.shoulderS + 42);
+      out.hands[i].s += (outside - (h.s + g.s) * .5) * arc;
+      out.hands[i].f += 8 * arc;
+    }
+  }
+  return out;
+}
+
 // Plan once when a new move is selected. The toe is the contact point
 // for a raised heel. The ankle itself must move as that heel settles.
 const stanceToe = f => f.f + toeReach(f.toe);
@@ -474,7 +492,7 @@ function changeStance(from, to, seconds) {
     if (!t) return copyPose(out, from);
     if (t === 1) return copyPose(out, to);
     const k = sm(t);
-    lerpPose(out, from, to, k);
+    transferPose(out, from, to, k);
     let start = 0;
     for (const { i, span, travel, lifted } of steps) {
       const a = from.feet[i], b = to.feet[i], f = out.feet[i];
@@ -517,7 +535,7 @@ function prepareSwitch(floor, from, move, ready, seconds, at) {
         return '先落地，屈膝緩衝';
       }
       if (after) return after.poseAt(out, t - flight, target);
-      lerpPose(out, land, target, sm((t - flight) / seconds));
+      transferPose(out, land, target, sm((t - flight) / seconds));
       return '調整站姿';
     }
   };
@@ -556,7 +574,7 @@ function floorPassage() {
       if(elapsed<before) {
         const amount=sm(elapsed/before);
         if(entry) entry.sample(out,elapsed);
-        else if(start===0)lerpPose(out,from,stance,amount);
+        else if(start===0)transferPose(out,from,stance,amount);
         else lineAt(out,mix(from.pu+DIMS.torso*Math.cos(from.trunk),TOP_S,amount));
         return down?'站穩雙腳':'推起上身';
       }
@@ -645,7 +663,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       trans = Math.min(1,t/(passage?.duration??transition));
       state.preparing = !!passage;
       state.tip = passage ? passage.poseAt(pose,t,upright) : '';
-      if (!passage) lerpPose(pose,from,upright,sm(trans));
+      if (!passage) transferPose(pose,from,upright,sm(trans));
       state.ending = true; state.label = state.tip; state.moving = true; state.active = true;
       if (trans >= 1) { reset(); state.moving = false; }
       return state;
@@ -667,7 +685,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     const phase = passage && !passage.arrived ? passage.poseAt(pose, t, target) : '';
     if (passage && trans >= 1) passage.arrived = true;
     if (trans >= 1) copyPose(pose,target);
-    else if (!passage) lerpPose(pose,from,target,sm(trans));
+    else if (!passage) transferPose(pose,from,target,sm(trans));
     const info = stageLabel(move, tm);
     state.active = true; state.ending = false; state.move = move.id; state.label = info.label; state.count = info.count; state.total = info.total;
     state.preparing=!!passage && t<duration;
