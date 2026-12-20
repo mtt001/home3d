@@ -22,7 +22,7 @@ export function prepareBite(head,amount){
 
 // The outdoor rig shares one baked mesh for eyes, ears and muzzle. Animate
 // only the jaw ranges, always relative to their resting coordinates in cm.
-function jawBinding(head){
+export function jawBinding(head,pant=false){
   const mesh=head.children.find(m=>m.userData.mergedRanges?.['lower-jaw']);
   if(!mesh)return ()=>{};
   const {position,normal}=mesh.geometry.attributes;
@@ -41,7 +41,7 @@ function jawBinding(head){
     for(const {start,end,cavity,tongue,rest,norm} of parts){
       const angle=-amount*(cavity ? .42 : .86),c=Math.cos(angle),s=Math.sin(angle);
       for(let i=start,j=0;i<end;i++,j+=3){
-        const x=(rest[j]-3.6)*(1+amount*(tongue ? -.16 : .27)),y=(rest[j+1]+1)*(cavity?1+amount*1.5:1);
+        const x=(rest[j]-3.6)*(1+amount*(tongue ? (pant ? .62 : -.16) : .27)),y=(rest[j+1]+1)*(cavity?1+amount*1.5:1);
         position.setXY(i,3.6+x*c-y*s,-1+x*s+y*c);
         normal.setXY(i,norm[j]*c-norm[j+1]*s,norm[j]*s+norm[j+1]*c);
       }

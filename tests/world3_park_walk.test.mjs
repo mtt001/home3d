@@ -2439,3 +2439,51 @@ test('WORLD3 seated dogs look up on either curb without moving their harnesses',
     }
   }
 });
+
+import {curbExpression} from '../docs/walk3d/curb_reply.js';
+
+test('WORLD3 curb tilts answer in sequence and breaths stay distinct at different frame rates',()=>{
+  for(const hz of [24,60,120]){
+    const peaks=[0,0],last=[0,0],largest=[0,0];
+    for(let i=0;i<=5*hz;i++){
+      const t=i/hz;
+      for(const k of [0,1]){
+        const pose=curbPose(k,t,t+.45);
+        const {tilt,jaw}=curbExpression(k,t,pose?.weight||0);
+        assert.ok(jaw>=0&&jaw<=.346);
+        assert.ok(Math.abs(tilt-last[k])<1.1/hz);
+        last[k]=tilt;
+        if(Math.abs(tilt)>largest[k]){largest[k]=Math.abs(tilt);peaks[k]=t;}
+      }
+    }
+    assert.ok(largest.every(a=>a>.46));
+    assert.ok(peaks[1]-peaks[0]>1.1);
+  }
+});
+
+test('WORLD3 curb jaw and tilt release to the original rig before fetch',{skip:!threePath},async()=>{
+  const T=await import(threePath),p=new T.Vector3(),dir=new T.Vector3(0,0,-1);
+  for(const [k,h] of [42,40].entries()){
+    const dog=makeDogRig(T,{id:'狗-'+(k+1),h,w:k?23:24,d:k?55:58}).root;
+    dog.scale.setScalar(.01);dog.position.x=k?.58:-.58;
+    const head=dog.getObjectByName('head'),reply=curbReply(T,dog);
+    const mesh=head.children.find(o=>o.userData.mergedRanges?.['lower-jaw']);
+    const [a,b]=mesh.userData.mergedRanges['visible-pink-tongue'];
+    const tongue=()=>mesh.geometry.attributes.position.array.slice(3*a,3*b);
+    const rest=tongue(),last=new T.Quaternion(),q=new T.Quaternion();
+    for(let i=0;i<=300;i++){
+      const t=i/60,sit=curbPose(k,t-.5,t);
+      dog.userData.update(1/60,{state:sit?'sit':'idle',reply:sit,standImmediate:i===0});
+      const neutral=head.quaternion.clone();
+      reply(p,dir,sit?.weight,1/60,false,sit&&curbExpression(k,t-.5,sit.weight));
+      head.getWorldQuaternion(q);
+      if(i>60)assert.ok(last.angleTo(q)<.16);
+      last.copy(q);
+      if(i===180)assert.notDeepEqual(tongue(),rest);
+      if(i===300){
+        assert.deepEqual(tongue(),rest);
+        assert.ok(neutral.angleTo(head.quaternion)<.001);
+      }
+    }
+  }
+});
