@@ -127,8 +127,9 @@ export function createPlayPose(T,root,parts,legs=null){
     // Underarm throw, beckon, or the dog's head / mouth.
     const local=tc.set(24,109+12*Math.sin(age*9),-40);
     if(phase==='ready'||phase==='throw'){
-      const t=phase==='ready'?Math.max(0,(age-.48)/.47):1;
-      local.set(23,84+39*t-(expressive?7*Math.sin(Math.PI*t):0),22-76*t);
+      const t=play.swing??(phase==='ready'?Math.max(0,(age-.48)/.47):1);
+      const side=play.aim??0;
+      local.set(23+side*24*t,84+39*t-(expressive?7*Math.sin(Math.PI*t):0),22-(76-9*side*side)*t);
     }
     const goal=root.localToWorld(local);
     if(target&&bend){

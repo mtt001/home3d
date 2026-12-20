@@ -295,6 +295,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   host.addEventListener('pointerover',prepareAvatar,{passive:true});
   host.addEventListener('focusin',prepareAvatar);
   let playActor=null;
+  // The room's directed pet game and the FPV physics toys update on
+  // either side of the avatar step. Never overwrite each other's poses.
+  let toyGesture=null,toyLook=null,toyReady=false;
   let displayAvatar = false, lastAvatarPoint = null;
   let targetRefresh = 0, targetName = '', mapTarget = '';
   const isAvatarObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent === avatar.root || parent.userData?.isAvatar) return true; return false; };
@@ -735,6 +738,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     fullscreenRequested = fullscreenEntered = false;
     worldEntry.hidden = true; dogPicker.hidden=true; cancelButton.hidden=true; cancelJourney();
     life.reset();
+    toyGesture=toyLook=null;toyReady=false;
     active = false; targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
     // Each teardown step is isolated: one failing module must never trap the user in FPV.
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
@@ -796,7 +800,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel();
     life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&!route.length&&!autoNavigate&&
       !events.isSeated()&&!events.isCrouched()&&!events.dogViewEnabled()&&!guide.isGuiding&&
-      workout.phase==='off'&&!rising&&!leashesEnabled&&!playActor?.gesture&&!cardboard?.isActive()&&!length&&!turn,route.length>0);
+      workout.phase==='off'&&!rising&&!leashesEnabled&&!playActor?.gesture&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn,route.length>0);
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let walking = false;
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
@@ -866,6 +870,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     if (!events.avatarEnabled() || !upright || life.active || workout.phase !== 'off' ||
         journey.phase !== 'idle' || (!walking && (turn || playActor?.gesture))) stopHeading = null;
     else if (walking) stopHeading = travelYaw;
+    toyReady=events.avatarEnabled()&&upright&&!walking&&!rising&&!life.active&&
+      !life.pose&&!leashesEnabled&&!route.length&&!playActor?.gesture&&
+      workout.phase==='off'&&journey.phase==='idle'&&!guide.isGuiding;
+    if(toyReady&&toyGesture&&stopHeading!=null){
+      const turnToView=Math.atan2(Math.sin(yaw-stopHeading),Math.cos(yaw-stopHeading));
+      if(Math.abs(turnToView)<4*dt)stopHeading=null;
+      else stopHeading+=Math.sign(turnToView)*4*dt;
+    }
     const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : travelYaw ?? stopHeading ?? yaw;
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
@@ -915,7 +927,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
+      avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;
@@ -1018,6 +1030,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
+    get toyReady(){return active&&toyReady&&!!avatar.playHand;},
+    setToyPose(gesture,look){
+      toyGesture=toyReady?gesture:null;
+      toyLook=toyReady?look:null;
+    },
     followOwner(){
       if (!active || cardboard?.isActive() || journey.phase!=='idle') return false;
       life.cancel();

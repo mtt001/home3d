@@ -50,23 +50,55 @@ export function ropePoint(start,end,force,t,out){
     Math.max(3.7,start.h+(end.h-start.h)*t-Math.sin(Math.PI*t)*14*(1-force/26)),
     start.y+(end.y-start.y)*t);
 }
+// Test the line from the shoulder to the ball as well as the ball itself.
+// The arm may reach over a low table, but it must not serve through a door
+// jamb or release on the far side of a thin partition.
+export function clearServe(boxes,owner,grip){
+  if(!owner||![grip?.x,grip?.y,grip?.h].every(Number.isFinite)||
+     grip.h<28||grip.h>175||dist(owner,grip)>94)return false;
+  for(const b of boxes){
+    const x=owner.x-b.x,y=owner.y-b.y;
+    const dx=grip.x-owner.x,dy=grip.y-owner.y;
+    let lo=0,hi=1;
+    for(const [at,step,min,max] of [
+      [x*b.c+y*b.s,dx*b.c+dy*b.s,-b.w/2-3.4,b.w/2+3.4],
+      [y*b.c-x*b.s,dy*b.c-dx*b.s,-b.d/2-3.4,b.d/2+3.4],
+      [133,grip.h-133,b.base-3.4,b.top+3.4]
+    ]){
+      if(Math.abs(step)<1e-6){
+        if(at<min||at>max){lo=2;break;}
+      }else{
+        const a=(min-at)/step,z=(max-at)/step;
+        lo=Math.max(lo,Math.min(a,z));hi=Math.min(hi,Math.max(a,z));
+      }
+      if(lo>hi)break;
+    }
+    if(lo<=hi)return false;
+  }
+  return true;
+}
+const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+const windTime=.58;
+const handPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.h);
+function copyPoint(to,from){to.x=from.x;to.y=from.y;to.h=from.h;}
 export function game(brain,random=Math.random,cue=()=>{}){
   const boxes=obstacles(brain.toyGrid);
   let phase='',age=0,time=0,next=0,carrier,stolen=false,force=0,last=85;
-  let flank;
+  let flank,cast=null,delivery=null,missed=false;
   let toy=null,looseEnd=null,won=false;
   const enter=s=>{phase=s;age=0;next=0;};
   const stop=()=>{
     if(phase)brain.playEnd();
     enter('');toy=looseEnd=null;carrier=null;force=0;
+    cast=delivery=null;
   };
   // Preflight the same integrator. A ball fits behind furniture that a dog
   // cannot get past; shorten a throw before release instead of warping it.
-  function aim(owner,yaw,speed){
+  function aim(origin,yaw,speed){
     let best,gap=Infinity;
     for(const scale of [1,.86,.69,.5,.32,.16]){
       const v=scale*speed;
-      const shot={kind:'ball',x:owner.x,y:owner.y,h:103,vx:Math.sin(yaw)*v,vy:-Math.cos(yaw)*v,vh:v*.34};
+      const shot={kind:'ball',x:origin.x,y:origin.y,h:origin.h??103,vx:Math.sin(yaw)*v,vy:-Math.cos(yaw)*v,vh:v*.34};
       const end={...shot};
       for(let k=0;k<40;k++){
         advanceToy(end,boxes,.1);
@@ -79,12 +111,17 @@ export function game(brain,random=Math.random,cue=()=>{}){
     }
     return gap<34?best:null;
   }
-  function start(kind,owner,turn=0,power=.55){
+  function start(kind,owner,turn=0,power=.55,grip=null){
     if(!owner||brain.guiding||!brain.poses.length)return false;
     stop();time=0;stolen=won=false;last=85;
     const yaw=owner.yaw+turn;
     const speed=110+clamp(power,0,1)*370;
-    toy=kind==='ball'?aim(owner,yaw,speed):{kind,x:owner.x,y:owner.y,h:103,vx:0,vy:0,vh:0};
+    missed=false;
+    // A hidden or still-loading avatar uses the original immediate serve.
+    const inHand=handPoint(grip);
+    if(inHand)cast={turn,speed,released:null};
+    toy=kind==='ball'&&!inHand?aim(owner,yaw,speed):{kind,x:owner.x,y:owner.y,h:103,vx:0,vy:0,vh:0};
+    if(inHand)copyPoint(toy,grip);
     if(!toy)return false;
     // Give the outside runner a parallel approach instead of sending both
     // dogs down the same grid line. Keep the inside runner on the ball.
@@ -97,7 +134,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
       const sign=Math.sign(side(outer));
       if(side(a)*side(b)>0)flank={id:outer.id,x:x*sign,y:y*sign};
     }
-    enter(kind==='rope'?'invite':'race');
+    enter(kind==='rope'?'invite':inHand?'windup':'race');
     for(const d of brain.poses)brain.playHold(d.id,angle(d,owner));
     return true;
   }
@@ -115,6 +152,32 @@ export function game(brain,random=Math.random,cue=()=>{}){
     const dogs=brain.poses.filter(p=>!p.sofa);
     const rope=toy.kind==='rope';
     const target={x:owner.x+Math.sin(owner.yaw)*96,y:owner.y-Math.cos(owner.yaw)*96};
+    if(phase==='windup'){
+      // The arm has already been solved for this frame. Release this exact
+      // point and integrate from the next tick; never reset to the chest.
+      if(!handPoint(hand)){stop();return;}
+      copyPoint(toy,hand);
+      if(age+1e-8<windTime)return;
+      const shot=clearServe(boxes,owner,hand)&&aim(hand,owner.yaw+cast.turn,cast.speed);
+      if(!shot){stop();missed=true;return;}
+      cast.released=time;
+      Object.assign(toy,shot);
+      enter('race');return;
+    }
+    if(phase==='receive'){
+      if(!handPoint(hand)||dist(owner,delivery.owner)>26){drop();return;}
+      if(!delivery.taken){
+        const muzzle=mouth(carrier);
+        if(!handPoint(muzzle)){drop();return;}
+        copyPoint(delivery,muzzle);
+        if(age>=.45&&Math.hypot(dist(hand,muzzle),hand.h-muzzle.h)<15)delivery.taken=age;
+        if(age>.73&&!delivery.taken){drop();return;}
+      }
+      const u=delivery.taken?smooth((age-delivery.taken)/.12):0;
+      for(const axis of ['x','y','h'])toy[axis]=delivery[axis]+(hand[axis]-delivery[axis])*u;
+      if(age>1.53)stop();
+      return;
+    }
     if(phase==='drop'){
       advanceToy(toy,boxes,dt);
       if(looseEnd)advanceToy(looseEnd,boxes,dt);
@@ -170,7 +233,16 @@ export function game(brain,random=Math.random,cue=()=>{}){
           carrier=mate.id;cue(carrier,'squeak');enter('keep');
         }
       }
-      if(phase==='return'&&dist(dog,owner)<57){won=true;drop();return;}
+      if(phase==='return'&&dist(dog,owner)<57){
+        won=true;
+        const p=mouth(carrier);
+        if(cast&&handPoint(p)&&handPoint(hand)){
+          delivery={...p,owner:{x:owner.x,y:owner.y},taken:0};
+          for(const d of dogs)brain.playHold(d.id,angle(d,owner),d===dog?'stand':'sit');
+          enter('receive');
+        }else drop();
+        return;
+      }
     }
     const anchor=mouth(carrier);
     if(anchor){
@@ -182,7 +254,45 @@ export function game(brain,random=Math.random,cue=()=>{}){
     Object.assign(toy,{vx:0,vy:0,vh:0});enter('drop');
   }
   return {start,tick,stop,
-    get visibility(){return phase==='drop'?clamp((1.8-age)/.35,0,1):1;},
+    get motion(){
+      if(!cast||!toy)return null;
+      return {phase,age,turn:cast.turn,released:cast.released==null?null:time-cast.released,
+        wind:clamp(age/windTime,0,1),reach:delivery,force};
+    },
+    get missed(){return missed;},
+    get visibility(){
+      if(phase==='windup')return smooth(age/.13);
+      if(phase==='receive')return smooth((1.53-age)/.25);
+      return phase==='drop'?clamp((1.8-age)/.35,0,1):1;
+    },
     get looseEnd(){return looseEnd;},get phase(){return phase;},get toy(){return toy;},
     get carrier(){return carrier;},get force(){return force;},get fetched(){return won;}};
+}
+
+// The view maps these plan-space targets to the same local wrist solver
+// used for the automatic pet game. The first-person path needs no rig.
+export function gesture(m,owner,toy){
+  if(!m||!toy||!owner)return null;
+  const {phase,age,turn,released,wind,reach,force}=m;
+  if(phase==='windup'){
+    return {phase:'ready',age,weight:smooth(age/.2),
+      swing:.83*smooth((wind-.24)/.83),aim:Math.sin(turn)};
+  }
+  if(phase==='receive'&&reach){
+    const bend=smooth(age/.53)*smooth((1.19-age)/.49);
+    return {phase:'give',age,bend,weight:smooth(age/.26)*smooth((1.39-age)/.35),reach};
+  }
+  if(released!=null&&released<.57){
+    return {phase:'throw',age:released,weight:smooth((.57-released)/.45),
+      swing:.82+.18*smooth(released/.14),aim:Math.sin(turn)};
+  }
+  if(phase==='invite'||phase==='tug'){
+    const at=phase==='invite'?smooth(age/.31):1;
+    const strain=phase==='tug'?smooth(age/.4)*force/26:0;
+    const f=43-strain*(9+4*Math.sin(age*10.3)),r=18+strain*3*Math.sin(age*9);
+    const s=Math.sin(owner.yaw),c=Math.cos(owner.yaw);
+    return {weight:at,bend:at*(.25+.22*strain),
+      reach:{x:owner.x+s*f+c*r,y:owner.y-c*f+s*r,h:74+strain*(7+3*Math.sin(age*11))}};
+  }
+  return null;
 }

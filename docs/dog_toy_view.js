@@ -13,6 +13,7 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
   host.append(ui);
   const v=new T.Vector3(),up=new T.Vector3(0,1,0),delta=new T.Vector3();
   let game,brain,model,palm,drag,pull=0,miss=false;
+  const target=new T.Vector3(),look=new T.Vector3();
   const cue=(id,action)=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action}}));
   function build(){
     const group=new T.Group(),rope=new T.Group(),lime=new T.MeshStandardMaterial({color:0xc9e934});
@@ -31,7 +32,13 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     return {x:v.x+cx,y:v.z+cy,h:v.y};
   };
   const mouth=id=>plan(groups.get(id)?.userData.fetchSocket);
-  function hand(p){
+  function hand(p,ball=false){
+    if(fpv.toyReady&&fpv.playHand){
+      // Same finger contact as the directed fetch in dog_play. The palm
+      // bone origin itself lies back at the wrist.
+      fpv.playHand.localToWorld(v.set(0,.24,0));
+      return {x:v.x+cx,y:v.z+cy,h:v.y+(ball?5.5:0)};
+    }
     const root=fpv.avatarRoot;
     if(root?.visible){
       if(!palm)root.traverse(o=>{if(o.isBone&&/^palm\.?r$/i.test(o.name))palm=o;});
@@ -41,6 +48,7 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
   }
   function close(){
     delete host.dataset.dogToys;
+    fpv.setToyPose?.(null,null);
     game?.stop();game=null;drag=null;pull=0;panel.hidden=true;
     toggle.textContent='🐾 玩具';
     if(model)model.group.visible=false;
@@ -58,8 +66,11 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
   };
   toggle.onclick=e=>{if(!e.detail||performance.now()-touchAt>600)switchPanel();};
   function launch(kind,x=0,y=0){
+    if(!game||!fpv.playOwner)return;
+    if(game.phase==='windup'||game.phase==='receive')return;
     const len=Math.hypot(x,y);
-    miss=!game?.start(kind,fpv.playOwner,len<7?0:Math.atan2(x,-y),len<7?.48:Math.min(1,len/155));
+    const grip=fpv.toyReady?hand(fpv.playOwner,kind==='ball'):null;
+    miss=!game?.start(kind,fpv.playOwner,len<7?0:Math.atan2(x,-y),len<7?.48:Math.min(1,len/155),grip);
   }
   for(const name of ['pointerdown','pointermove','pointerup','pointercancel','click'])ui.addEventListener(name,e=>e.stopPropagation());
   ballBtn.onpointerdown=e=>{
@@ -80,16 +91,26 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
   };
   ropeBtn.onlostpointercapture=()=>{pull=0;};
   ropeBtn.onclick=e=>{if(e.detail===0)launch('rope');};
-  const labels={race:'追球',keep:'不給你！',return:'叼回來',drop:'鬆口',invite:'來拔河',tug:'按住拔河'};
+  const labels={windup:'準備拋球',receive:'接回來了',race:'追球',keep:'不給你！',return:'叼回來',drop:'鬆口',invite:'來拔河',tug:'按住拔河'};
   function tick(dt){
     const player=fpv.playOwner,current=player&&context();
     const visible=!!current&&!fpv.playBlocked&&!fpv.workoutState&&!host.dataset.fpvWorkout;
     if(ui.hidden===visible)ui.hidden=!visible;
     if(!visible||current!==brain){if(game)close();brain=current;}
     if(!game)return;
-    const grip=hand(player);
+    if(game.motion&&!fpv.toyReady&&['windup','receive'].includes(game.phase))game.stop();
+    const grip=hand(player,game.toy?.kind==='ball');
     game.tick(Math.min(dt,.1),player,grip,mouth,pull);
     const {phase,carrier,toy,force}=game;
+    if(game.missed)miss=true;
+    const gesture=fpv.toyReady?Toys.gesture?.(game.motion,player,toy):null;
+    if(gesture?.reach){
+      const p=gesture.reach;
+      target.set(p.x-cx,p.h,p.y-cy);
+      if(gesture.phase==='give')gesture.target=target;
+      else gesture.reaches=[{side:'R',target,style:'grip',weight:gesture.weight}];
+    }
+    fpv.setToyPose?.(gesture,toy?look.set(toy.x-cx,toy.h,toy.y-cy):null);
     if(!drag){
       const text=(carrier?(carrier.endsWith('2')?'莎拉 ':'瑪吉 '):'')+
         (labels[phase]??(miss?'前方太窄，請轉向空地':'點擊向前拋，拖曳瞄準蓄力'))+(phase==='tug'?' '+Math.round(force/26*100)+'%':'');
