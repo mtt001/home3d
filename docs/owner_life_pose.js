@@ -1,3 +1,4 @@
+import {morningGreeting} from './life_morning.js';
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
 import {sideSleeper} from './life_rest.js';
 import {brushing,toothbrush} from './life_brush.js';
@@ -116,6 +117,7 @@ function build(T,id,extra,root,head){
 }
 
 export function lifeRig(T,root,arms,model){
+  const greet=morningGreeting(T,root,model,arms);
   const rest=recliner(T,model),sleeper=sideSleeper(T,root,model,arms);
   const cache=new Map(),target=new T.Vector3();
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
@@ -255,6 +257,7 @@ export function lifeRig(T,root,arms,model){
     if(id==='sleep'||id==='wake'){
       rest.apply(pose);
       sleeper?.support(pose);
+      if(id==='wake')greet?.(pose);
       for(const side of ['L','R']){
         const palm=arms.sides[side].palm;
         if(palm)root.worldToLocal(palm.getWorldPosition((side==='L'?left:right).position));

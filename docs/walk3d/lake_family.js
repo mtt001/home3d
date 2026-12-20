@@ -108,8 +108,12 @@ export function lakeFamily(T,scene,water,inside){
   const eye=new T.Vector3(),aim=new T.Vector3(),lens=new T.PerspectiveCamera();
   const saved=new T.Vector3(),rotation=new T.Quaternion();
   const poses=[];
+  // Offsets from the waterline, in the adult's yaw frame. Reuse the rig's
+  // actual rotations, including the short head turn between feeding dips.
+  const reflection={head:new T.Vector3(),bill:new T.Vector3(),body:new T.Vector3()};
+  const tilt=new T.Quaternion(),yawAxis=new T.Vector3(0,1,0);
   let time=0,blend=0,surface=null;
-  let lilies=null;
+  let lilies=null,shower=null,rainRequested=false;
   if(globalThis.document)import('./lake_lilies.js').then(({lakeLilies})=>{
     lilies=lakeLilies(T,water,inside);
     if(lilies)group.add(lilies.mesh);
@@ -141,6 +145,14 @@ export function lakeFamily(T,scene,water,inside){
         tmp.updateMatrix();trail.setMatrixAt(3*i+j,tmp.matrix);
       }
     }
+    if(rain&&!rainRequested&&globalThis.document){
+      rainRequested=true;
+      import('./lake_rain.js').then(({coveRain})=>{
+        shower=coveRain(T,water,inside);
+        group.add(shower.mesh);
+      }).catch(error=>console.warn('Using wind ripples only',error));
+    }
+    shower?.update(dt,rain,night,poses);
     // Each disturbance expands about its own point of impact on the lake.
     rings.count=0;
     for(let i=0;i<3;i++){
@@ -154,7 +166,13 @@ export function lakeFamily(T,scene,water,inside){
     rings.visible=rings.count>0&&t<6.38;
     rings.material.opacity=trail.material.opacity*ease((t-4.49)/.16)*(1-ease((t-5.5)/.88));
     rings.instanceMatrix.needsUpdate=true;
-    surface?.(true,dt,night,rain,poses);
+    if(surface){
+      tilt.setFromAxisAngle(yawAxis,-lead.yaw).multiply(adult.quaternion);
+      reflection.body.set(0,.069,0).applyQuaternion(tilt);
+      reflection.head.set(0,.309-.16,.194-.144).applyQuaternion(head.quaternion).add(head.position).applyQuaternion(tilt);
+      reflection.bill.set(0,.28-.16,.339-.144).applyQuaternion(head.quaternion).add(head.position).applyQuaternion(tilt);
+      surface(true,dt,night,rain,poses,reflection);
+    }
     young.instanceMatrix.needsUpdate=trail.instanceMatrix.needsUpdate=true;
     flashes.material.opacity+=( (night ? .09:rain ? .22:.42)-flashes.material.opacity)*-Math.expm1(-dt*3);
     trail.material.opacity+=((night ? .23:.58)*(1-.52*slow)-trail.material.opacity)*-Math.expm1(-dt*3);

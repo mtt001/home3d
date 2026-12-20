@@ -249,3 +249,8 @@ in life_rest.js. No external textures, photos or models.
 
 Original procedural notched lily pads, layered flowers and folding petal
 animation in walk3d/lake_lilies.js. No external imagery or meshes.
+
+### WORLD3 · Cove shower
+
+Original procedural raindrop impact rings and splash animation in
+walk3d/lake_rain.js. No imported artwork or texture files.
