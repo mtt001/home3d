@@ -72,3 +72,7 @@ Round 1 of the avatar work (2026-12-19) adds a grey baseball cap, a black hiking
 | SHA-256 | `9d1d295238b5647ae5964f71df513f7e1847652bc1f291eb2becb5a091886c14` |
 | File size | 906488 bytes |
 | Budget | 13,481 triangles, one vertex-colour material, seven rigid parts |
+
+### owner-wash.webp · Home3D original (2026-12-20)
+
+Original painted skin washes for the owner's avatar, approved for public display by the owner. No photo pixels, model weights or third-party artwork are distributed. Local measurements used MediaPipe Face Landmarker (MediaPipe SDK, Apache-2.0). Palette and washes were authored with NumPy and SciPy (BSD-3-Clause) and Pillow (HPND). No new runtime library.
