@@ -23,6 +23,7 @@ import { createFootprints } from './fpv_footprints.js';
 import { createStride } from './fpv_stride.js';
 import { createStopQueue } from './fpv_stops.js';
 import { consumeRoute } from './fpv_route.js';
+import * as ExerciseSets from './avatar_exercise.js';
 import { createExercise, SPACE as WORKOUT_SPACE } from './avatar_exercise.js';
 import { workoutSpots } from './fpv_workout.js';
 
@@ -384,7 +385,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     return next;
   },stop(){route=[];hud.wake();}});
   // Bodyweight workout (R6): the HUD button walks to a clear patch of floor if needed, then loops the routine.
-  const exercise = createExercise();
+  const exercise = createExercise({routine:ExerciseSets.FITNESS});
   let workoutTask;
   let workout = {phase:'off', spot:null}, lastWorkoutMove = null;
   function stopWorkout() {

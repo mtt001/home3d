@@ -40,18 +40,18 @@ const mix = (a, b, k) => a + (b - a) * k;
 
 export function makePose() {
   return {
-    pf: 0, pu: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
+    pf: 0, pu: 0, lean: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
     feet: [{ s: 0, f: 0, u: 0, toe: 0 }, { s: 0, f: 0, u: 0, toe: 0 }],
     hands: [{ s: 0, f: 0, u: 0, floor: 0 }, { s: 0, f: 0, u: 0, floor: 0 }]
   };
 }
 export function copyPose(to, from) {
-  to.pf = from.pf; to.pu = from.pu; to.trunk = from.trunk; to.headUp = from.headUp; to.kneeOut = from.kneeOut; to.hop = from.hop;
+  to.lean = from.lean ?? 0; to.pf = from.pf; to.pu = from.pu; to.trunk = from.trunk; to.headUp = from.headUp; to.kneeOut = from.kneeOut; to.hop = from.hop;
   for (let i = 0; i < 2; i++) { Object.assign(to.feet[i], from.feet[i]); Object.assign(to.hands[i], from.hands[i]); }
   return to;
 }
 export function lerpPose(out, a, b, k) {
-  out.pf = mix(a.pf, b.pf, k); out.pu = mix(a.pu, b.pu, k); out.trunk = mix(a.trunk, b.trunk, k); out.headUp = mix(a.headUp, b.headUp, k);
+  out.lean = mix(a.lean ?? 0,b.lean ?? 0,k); out.pf = mix(a.pf, b.pf, k); out.pu = mix(a.pu, b.pu, k); out.trunk = mix(a.trunk, b.trunk, k); out.headUp = mix(a.headUp, b.headUp, k);
   out.kneeOut = mix(a.kneeOut, b.kneeOut, k); out.hop = mix(a.hop, b.hop, k);
   for (let i = 0; i < 2; i++) {
     for (const key of ['s', 'f', 'u', 'toe']) out.feet[i][key] = mix(a.feet[i][key], b.feet[i][key], k);
@@ -62,7 +62,7 @@ export function lerpPose(out, a, b, k) {
 
 const SIDE = [1, -1];   // index 0 is his left (+s)
 function stand(o) {
-  o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
+  o.lean = 0; o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
     f.s = SIDE[i] * DIMS.feetS; f.f = DIMS.feetF; f.u = DIMS.ankle; f.toe = 0;
@@ -172,11 +172,101 @@ function rest(o, t, total) {
   return o;
 }
 
+// The default six-move timeline remains available to existing consumers.
+// FPV offers two independent loops. Each paired stretch has a neutral
+// interval at the change of side, including when tapped mid-repetition.
+export const FITNESS = [
+  ...ROUTINE.slice(0,-1),
+  {id:'march',name:'原地抬膝',en:'High knees',reps:16,perSide:8,repTime:1.6},
+  {id:'heelRaise',name:'站姿提踵',en:'Heel raises',reps:10,repTime:2.4},
+  ROUTINE.at(-1)
+];
+export const STRETCH = [
+  {id:'reach',name:'向上伸展',en:'Overhead reach',seconds:12},
+  {id:'sideReach',name:'體側伸展',en:'Side bend',seconds:24,paired:true},
+  {id:'shoulder',name:'肩後側拉伸',en:'Cross-body',seconds:24,paired:true},
+  {id:'chest',name:'開胸伸展',en:'Chest opener',seconds:14},
+  {id:'hinge',name:'腿後側伸展',en:'Hip hinge',seconds:18},
+  {id:'calf',name:'小腿伸展',en:'Calf stretch',seconds:28,paired:true}
+];
+function stretchPhase(move,t){
+  const duration=move.seconds/(move.paired?2:1);
+  const side=move.paired&&t>=duration?1:0;
+  const elapsed=t-side*duration;
+  return {side,left:Math.ceil(duration-elapsed),edge:Math.min(elapsed,duration-elapsed)};
+}
+function mobility(o,move,t){
+  stand(o);
+  const {side,edge}=stretchPhase(move,t);
+  const k=sm(edge/2),sign=SIDE[side];
+  const hand=(i,s,f,u,w=k)=>{
+    const h=o.hands[i];
+    h.s=mix(h.s,s,w);h.f=mix(h.f,f,w);h.u=mix(h.u,u,w);
+  };
+  const breath=.72*Math.sin((t-side*move.seconds/2)*1.55);
+  if(move.id==='reach'||move.id==='sideReach'){
+    const bend=move.paired?sm((edge-1.25)/1.35):0;
+    o.lean=bend?-sign*.23*bend:0;
+    o.headUp=.08*k;
+    for(let i=0;i<2;i++){
+      if(move.paired&&side!==i){hand(i,SIDE[i]*27,11,84);continue;}
+      // Lift forward in an arc so the wrist clears the face and stays inside the patch.
+      const angle=2.97*k;
+      const spread=SIDE[i]*(22+11*Math.sin(angle)-9*k);
+      hand(i,spread-23*sign*bend,10+46*Math.sin(angle),82.8+51*(1-Math.cos(angle))+breath*k,1);
+    }
+  }else if(move.id==='shoulder'){
+    const across=sm((edge-1)/1.25);
+    hand(side,sign*(23-49*across),45-21*across,137+breath);
+    hand(1-side,-sign*(19-16*across),34+4*across,119+14*across);
+  }else if(move.id==='chest'){
+    o.trunk=-.07*k;o.headUp=.04*k;
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*37,-17,97+breath);
+  }else if(move.id==='hinge'){
+    o.trunk=1.05*k;o.headUp=.18*k;o.pf-=12*k;o.pu-=6*k;
+    shoulderOf(o,sh);
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*17,17+8*k,sh.u-42+breath);
+  }else if(move.id==='calf'){
+    // The stretched leg stays behind, heel grounded. Step out before transferring weight.
+    const step=sm(edge/.95),shift=sm((edge-.95)/1.25);
+    const foot=o.feet[1-side];
+    foot.f+=43*step;foot.u+=13*Math.sin(Math.PI*step);
+    o.pf+=11*step+12*shift;o.pu-=7*step+4*shift;o.trunk=.28*shift;o.headUp=.12*shift;
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*14,52,90+breath);
+  }
+  return o;
+}
+function conditioning(o,id,p,side){
+  stand(o);
+  const k=cosine(p);
+  if(id==='march'){
+    o.feet[side].u+=31*k;o.feet[side].f+=18*k;
+    o.pu-=1.5*k;
+    for(let i=0;i<2;i++){
+      o.hands[i].f+=(i===side?-16:35)*k;
+      o.hands[i].u+=(i===side?4:32)*k;
+    }
+  }else{
+    const toe=.39*k;
+    for(const foot of o.feet){
+      foot.toe=toe;foot.u=footU(toe);
+      foot.f+=19*(1-Math.cos(toe))+6.3*Math.sin(toe);
+    }
+    const rise=o.feet[0].u-footU(0);
+    o.pu+=rise;o.pf+=4*k;
+    for(const h of o.hands)h.u+=rise;
+  }
+  return o;
+}
+
 /** The pose of `move` (an entry of ROUTINE) `t` seconds into it. `rep` is the 0-based rep the time falls in. */
 export function movePose(out, move, t) {
   const p = move.repTime ? (t / move.repTime) % 1 : 0;
   const rep = move.repTime ? Math.min(move.reps - 1, Math.floor(t / move.repTime)) : 0;
   switch (move.id) {
+    case 'march': case 'heelRaise': return conditioning(out,move.id,p,rep%2);
+    case 'reach': case 'sideReach': case 'shoulder': case 'chest': case 'hinge': case 'calf':
+      return mobility(out,move,t);
     case 'squat': return squat(out, p);
     case 'pushup': return pushup(out, p);
     case 'jacks': return jacks(out, p);
@@ -197,6 +287,12 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
   const pose = makePose(), from = standPose(), target = makePose(), snapshot = makePose();
   const state = { active: false, move: null, label: '', count: 0, total: 0, seconds: 0, loops: 0, pose, moving: false, ending: false };
   const stageLabel = (move, time) => {
+    if(routine===STRETCH){
+      const {side,left,edge}=stretchPhase(move,time);
+      const direction=move.paired?(side?'右側':'左側'):'';
+      const cue=left<=2?'回正':edge<2?'伸展':'保持';
+      return {label:[move.name,direction,cue,left+' 秒'].filter(Boolean).join(' · '),count:left,total:move.seconds/(move.paired?2:1),direction};
+    }
     if (move.seconds) return { label: `${move.name} ${move.en} ${Math.floor(time)} s`, count: Math.floor(time), total: move.seconds };
     const rep = Math.min(move.reps - 1, Math.floor(time / move.repTime));
     if (move.perSide) { const n = Math.floor(rep / 2) + 1; return { label: `${move.name} ${move.en} ${n}/${move.perSide}（${rep % 2 ? '右' : '左'}）`, count: n, total: move.perSide }; }
@@ -204,6 +300,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
   };
   function start() {
     if (running && !ending) return;
+    if(routine===STRETCH)routine=FITNESS;
     running = true; ending = false; stage = 0; t = 0; trans = 0; loops = 0;
     copyPose(from, standPose());
   }
@@ -214,9 +311,12 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
   /** Jump to the move `id`: the body eases over `transition` into its first pose and its count restarts at 1; the loop then
    *  continues in order from there. Choosing the move already running restarts it. Returns false when idle or unknown. */
   function goTo(id) {
-    const index = routine.findIndex((m) => m.id === id);
+    // A programme switch shares the normal transition from the current pose.
+    const next = routine===FITNESS&&id==='stretch-set'?STRETCH:
+      routine===STRETCH&&id==='fitness-set'?FITNESS:routine;
+    const index = next!==routine?0:routine.findIndex((m) => m.id === id);
     if (!running || ending || index < 0) return false;
-    copyPose(from, pose); stage = index; t = 0; trans = 0;
+    routine=next; copyPose(from, pose); stage = index; t = 0; trans = 0;
     return true;
   }
   function reset() { running = false; ending = false; state.active = false; state.label = ''; state.move = null; }
@@ -245,8 +345,10 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
     if (trans < 1) lerpPose(pose, from, target, sm(trans)); else copyPose(pose, target);
     const info = stageLabel(move, tm);
     state.active = true; state.ending = false; state.move = move.id; state.label = info.label; state.count = info.count; state.total = info.total;
+    state.program=routine===STRETCH?'stretch':routine===FITNESS?'fitness':null;
+    state.direction=info.direction||'';
     state.seconds = tm; state.loops = loops; state.moving = true;
     return state;
   }
-  return { start, stop, reset, goTo, update, routine, get running() { return running; }, get state() { return state; }, snapshot: () => copyPose(snapshot, pose) };
+  return { start, stop, reset, goTo, update, get routine(){return routine;}, get running() { return running; }, get state() { return state; }, snapshot: () => copyPose(snapshot, pose) };
 }

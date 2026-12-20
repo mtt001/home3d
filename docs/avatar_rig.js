@@ -667,6 +667,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     }
     // trunk: swing the hip-to-shoulder line onto the lean, then put the hip sockets on the pelvis target
     exDir.copy(vForward).multiplyScalar(Math.sin(spec.trunk)); exDir.y = Math.cos(spec.trunk);
+    if(spec.lean) exDir.addScaledVector(vSide,Math.tan(spec.lean)).normalize();
     midOf(leg[0].thigh, leg[1].thigh, exHip); midOf(parts.armL, parts.armR, exShoulder);
     swingBone(bodyBone, exTmp.copy(exShoulder).sub(exHip).normalize(), exDir);
     midOf(leg[0].thigh, leg[1].thigh, exHip);
@@ -678,6 +679,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     if (neckBone && headBone) {
       const a = spec.trunk - spec.headUp;
       exDir.copy(vForward).multiplyScalar(Math.sin(a)); exDir.y = Math.cos(a);
+      if(spec.lean) exDir.addScaledVector(vSide,Math.tan(spec.lean)).normalize();
       swingBone(neckBone, exTmp.setFromMatrixPosition(headBone.matrixWorld).sub(vTmp2.setFromMatrixPosition(neckBone.matrixWorld)).normalize(), exDir);
     }
     // legs

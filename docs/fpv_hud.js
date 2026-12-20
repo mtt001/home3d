@@ -99,6 +99,11 @@ export function createHUD({ host, getActions = () => ({}) }) {
     /* Workout list: bottom-right, above the look joystick, clear of the quick bar (bottom centre), the minimap (top left)
        and the orbit / dog buttons (top right and 43%). Rows are at least 44 px tall. */
     .fpv-hud .workout-panel{position:absolute;right:max(76px,calc(env(safe-area-inset-right) + 72px));bottom:max(190px,calc(env(safe-area-inset-bottom) + 176px));width:clamp(168px,17vw,232px);max-height:calc(100% - 340px);overflow:auto;display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--edge,rgba(255,190,140,.5));border-radius:16px;background:rgba(36,26,21,.62);backdrop-filter:blur(14px);box-shadow:0 8px 26px #0005;pointer-events:auto;touch-action:manipulation}
+    .fpv-hud .workout-panel .wp-head{position:sticky;top:0;z-index:1;display:flex;gap:4px;background:#332924;border-radius:12px}
+    .fpv-hud .wp-head button{flex:1;min-height:44px;color:white;font:600 14px system-ui;background:transparent;border:0;border-radius:9px;cursor:pointer}
+    .fpv-hud .wp-head button[aria-pressed=true]{color:#382314;background:#ffd2aa}
+    .fpv-hud .workout-panel .wp-row[aria-current=true] .n small{color:#fff}
+    @media(max-height:530px){.fpv-hud .workout-panel{top:54px;bottom:124px;max-height:none;right:12px}}
     .fpv-hud .workout-panel[hidden]{display:none}
     .fpv-hud .workout-panel .wp-head{padding:2px 6px 4px;font-size:11px;letter-spacing:.04em;color:#ffd9b8;text-transform:uppercase}
     .fpv-hud .workout-panel .wp-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;width:100%;padding:4px 10px;border:1px solid transparent;border-radius:12px;background:rgba(255,255,255,.06);color:#fff4e8;font:600 13px/1.2 system-ui,-apple-system,"PingFang TC",sans-serif;text-align:left;cursor:pointer}
@@ -148,7 +153,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     swallowWakeClick = false;
     blockWakeEvent(event);
   }
-  function wake() { if (!active) return; root.classList.remove('sleep'); root.classList.add('awake'); if (!isCoarseQuery()) return; host.classList.remove('fpv-hud-sleep'); clearTimeout(timer); if (!heldPointers.size) timer = setTimeout(() => { if (active && !heldPointers.size) { root.classList.add('sleep'); host.classList.add('fpv-hud-sleep'); } }, 3000); }
+  function wake() { if (!active) return; root.classList.remove('sleep'); root.classList.add('awake'); if (!isCoarseQuery()) return; host.classList.remove('fpv-hud-sleep'); clearTimeout(timer); if (!heldPointers.size) timer = setTimeout(() => { if (active && !heldPointers.size && !workoutVisible) { root.classList.add('sleep'); host.classList.add('fpv-hud-sleep'); } }, 3000); }
   function holdAwake() { if (!active) return; root.classList.remove('sleep'); root.classList.add('awake'); host.classList.remove('fpv-hud-sleep'); if (timer) clearTimeout(timer); timer = 0; }
   function pointerStart(event) { heldPointers.add(event.pointerId); wake(); }
   function pointerEnd(event) { heldPointers.delete(event.pointerId); if (!heldPointers.size) wake(); }
@@ -251,16 +256,25 @@ export function createHUD({ host, getActions = () => ({}) }) {
   // Workout list: one row per move (Chinese and English name, reps or seconds). The running move is highlighted with its live
   // count; tapping a row calls the `workoutGo` action with the move id. `state` is the exercise state (or null to hide).
   const wpanel = root.querySelector('.workout-panel');
+  let workoutVisible = false;
   let wpKey = '', wpCurrent = '', wpCount = '';
   const wpRows = new Map();
-  const planned = (m) => m.seconds ? `${m.seconds} s` : m.perSide ? `×${m.perSide} 左右` : `×${m.reps}`;
+  const planned = (m) => m.paired ? `${m.seconds/2}s × 2` : m.seconds ? `${m.seconds} s` : m.perSide ? `×${m.perSide} 左右` : `×${m.reps}`;
   function setWorkout(state, moves = []) {
     const show = !!(state?.active && !state.ending && moves.length);
+    if(workoutVisible!==show){workoutVisible=show;wake();}
     wpanel.hidden = !show;
     if (!show) { wpCurrent = ''; wpCount = ''; return; }
     const key = moves.map(m => m.id).join();
     if (key !== wpKey) {
       wpKey = key; wpRows.clear();
+      const head=wpanel.querySelector('.wp-head');
+      if(head && state.program){
+        head.innerHTML=['fitness','stretch'].map(id=>
+          `<button type="button" data-action="workoutGo" data-move="${id}-set" aria-label="${id==='fitness'?'健身':'拉筋'}" aria-pressed="${state.program===id}">${id==='fitness'?'健身':'拉筋'}</button>`
+        ).join('');
+        wpanel.scrollTop=0;
+      }
       for (const old of wpanel.querySelectorAll('.wp-row')) old.remove();
       for (const m of moves) {
         const row = doc_createRow(m);
@@ -268,12 +282,17 @@ export function createHUD({ host, getActions = () => ({}) }) {
       }
       wpCurrent = ''; wpCount = '';
     }
-    const count = state.move === 'plank' || state.move === 'rest' ? `${state.count}/${state.total} s` : `${state.count}/${state.total}`;
+    const count = state.program==='stretch' ? `${state.direction||''} ${state.count}s` : state.move === 'plank' || state.move === 'rest' ? `${state.count}/${state.total} s` : `${state.count}/${state.total}`;
     if (state.move !== wpCurrent) {
       for (const [id, row] of wpRows) {
         const on = id === state.move;
         row.setAttribute('aria-current', String(on));
         if (!on) row.querySelector('.c').textContent = planned(moves.find(m => m.id === id));
+      }
+      const current=wpRows.get(state.move);
+      if(current && wpanel.clientHeight){
+        const offset=current.offsetTop-wpanel.scrollTop;
+        if(offset<52||offset+current.offsetHeight>wpanel.clientHeight)wpanel.scrollTop=current.offsetTop-56;
       }
       wpCurrent = state.move; wpCount = '';
     }
