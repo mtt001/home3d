@@ -18,13 +18,18 @@ export function portraitLighting(T,gi,cx,cy){
     seen.add(material);
     const previous=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v2':'/room-owner-v2');
+    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v3');
     material.onBeforeCompile=function(shader,renderer){
       previous.call(this,shader,renderer);
       if(!shader.fragmentShader.includes('#include <opaque_fragment>'))return;
       // The merged outfit carries a roughness channel per piece. Its cloth
       // is often tan as well, so colour alone would light trousers like skin.
-      const skin=dog?'0.':shader.fragmentShader.includes('varying float vRough;')
+      const merged=shader.fragmentShader.includes('varying float vRough;');
+      // Detailed outfits tag the scalp and lock ribbons 2 and 3. The
+      // compact outfit retains the original hair roughness instead.
+      const hair=dog?'0.':shader.fragmentShader.includes('varying vec4 vBody;')
+        ? 'step(1.5,vBody.w)' : merged?'step(abs(vRough-.64),.005)':'step(abs(roughness-.64),.005)';
+      const skin=dog?'0.':merged
         ? 'step(abs(vRough-.9),.006)*smoothstep(.04,.19,diffuseColor.r-diffuseColor.b)'
         : 'smoothstep(.04,.23,diffuseColor.r-diffuseColor.b)';
       Object.assign(shader.uniforms,{portraitDesk:source,portraitOrigin:origin,portraitMap:{value:gi.map},portraitPower:gi.power});
@@ -50,6 +55,8 @@ export function portraitLighting(T,gi,cx,cy){
           float top=max(.0,dot(n,lamp)*.68+.32);
           float low=1.-smoothstep(2.,${dog?'19.':'36.'},pos.y);
           float skin=${skin};
+          // Preserve the painted temple gradient even at grazing angles.
+          float sheenGain=mix(1.,.018+.19*smoothstep(.035,.51,diffuseColor.g),${hair});
           float velvet=${dog?'smoothstep(.44,.82,roughnessFactor)':'mix(.71,.89,skin)'};
           vec3 warm=vec3(1.,.64,.37),cool=vec3(.85,.94,1.);
           vec3 bounce=warm*(.14+.21*max(0.,-n.y))*(day*field.r+bulb*field.g);
@@ -64,7 +71,7 @@ export function portraitLighting(T,gi,cx,cy){
           vec3 transmission=vec3(1.,.29,.12)*skin*.21*edge*(day+bulb);
           vec3 shade=outgoingLight*(1.-strength*(.42+.31*low));
           vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission);
-          outgoingLight=shade+room*(1.-.68*low)*(response+rim*(.36+.54*diffuseColor.rgb));
+          outgoingLight=shade+room*(1.-.68*low)*(response+sheenGain*rim*(.36+.54*diffuseColor.rgb));
           // Three street-facing openings (centre, half-width, depth). Project to the closest point on
           // each opening, softening the direction across its width.
           vec3 pane=plan.x<338.?vec3(163.,81.,-73.5):
@@ -77,7 +84,7 @@ export function portraitLighting(T,gi,cx,cy){
           float scatter=smoothstep(-.65,.46,dot(n,incident));
           float fibre=edge*edge*(.42+.58*velvet);
           outgoingLight+=vec3(1.,.92,.76)*portraitPower.x*nearPane*grazing*
-            fibre*(.58+2.8*scatter)*(.42+.58*upper);
+            sheenGain*fibre*(.58+2.8*scatter)*(.42+.58*upper);
           // The task lamp can move with the desk outside the probe atlas.
           vec3 delta=portraitDesk.xyz-local;
           float range=length(delta);
@@ -85,7 +92,7 @@ export function portraitLighting(T,gi,cx,cy){
           float side=max(0.,dot(n,delta/max(range,.01))*.74+.26);
           // Keep the bedroom lamp from reaching through the partition.
           if(portraitDesk.x<330.)pool*=1.-smoothstep(308.,330.,plan.x);
-          outgoingLight+=pool*vec3(1.,.43,.14)*side*
+          outgoingLight+=pool*vec3(1.,.41,.135)*side*(1.+.52*side)*sheenGain*
             (${dog?'3.1':'2.15'}*diffuseColor.rgb+.34+.88*fibre);
         }
         #include <opaque_fragment>`);

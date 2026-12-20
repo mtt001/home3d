@@ -92,3 +92,24 @@ test('desk light tracks the shade after furniture rotation and fades when hidden
   light.desk(null,1);
   assert.ok(v.w<.001);
 });
+
+test('only owner hair uses the pigment-dependent rim gain in both outfit shaders',{skip:!process.env.THREE_MODULE},async()=>{
+  const T=await import(process.env.THREE_MODULE);
+  const light=portraitLighting(T,{map:null,power:{value:new T.Vector3()}},0,0);
+  for(const [header,dog,mask] of [
+    ['varying vec4 vBody; varying float vRough;',false,'step(1.5,vBody.w)'],
+    ['varying float vRough;',false,'step(abs(vRough-.64),.005)'],
+    ['',false,'step(abs(roughness-.64),.005)'],
+    ['',true,'0.']
+  ]){
+    const mat=new T.MeshStandardMaterial();
+    mat.onBeforeCompile=s=>{s.fragmentShader=header+s.fragmentShader};
+    light.apply(mat,dog);
+    const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+    mat.onBeforeCompile(shader);
+    const gain=shader.fragmentShader.split('\n').find(line=>line.includes('float sheenGain='));
+    assert.ok(gain.endsWith(','+mask+');'));
+    assert.match(shader.fragmentShader,/sheenGain\*fibre/);
+    assert.match(shader.fragmentShader,/sheenGain\*rim/);
+  }
+});
