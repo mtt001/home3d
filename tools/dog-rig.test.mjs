@@ -13,6 +13,7 @@ try {
 
 if (THREE) {
   const source = (await readFile(new URL('../docs/dog_rig.js', import.meta.url), 'utf8'))
+    .replace("'./dog_naturals.js'", JSON.stringify(new URL('../docs/dog_naturals.js', import.meta.url).href))
     .replace("'./motion_polish.js'", JSON.stringify(new URL('../docs/motion_polish.js', import.meta.url).href));
   const { makeDogRig } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
   const dogs = model.furniture.filter(item => item.category === 'dog');

@@ -1,5 +1,6 @@
 // One low-frequency household cue at a time. The brain owns pathfinding,
 // reservations and the right to preempt; this layer never teleports a dog.
+import {idleClips,chooseIdle,nesting} from './dog_naturals.js';
 import * as Traits from './dog_traits.js';
 export function household(model,agents,free,route){
   const centre=o=>o&&({x:(o.x0+o.x1)/2,y:(o.y0+o.y1)/2});
@@ -65,6 +66,11 @@ export function household(model,agents,free,route){
       }
       return;
     }
+    for(const a of agents)if(a.life?.kind==='nest'){
+      const t=a.clock-a.life.start;
+      a.item.angle=a.life.heading+nesting(t);
+      a.state=t>=6?'down':'stand';
+    }
     if(activity==='tv')return;
     if(ring&&door){
       for(const a of agents)if(ready(a)){
@@ -108,6 +114,12 @@ export function household(model,agents,free,route){
     }
     if(windowPoint&&hour>=6&&hour<19&&pick<(room.needs?Traits.personality?.(a.item.id).curiosity*.55:.45)&&
       go(a,'window',{x:windowPoint.x+(a.index?40:-40),y:windowPoint.y+115},windowPoint,56))return;
+    if(room.dogLife){
+      const kind=chooseIdle(a);
+      rest(a,kind,...idleClips[kind]);
+      a.life.heading=a.item.angle||0;
+      return;
+    }
     if(pick<.64)rest(a,'stretch','stretch',2.4);
     else if(pick<.83)rest(a,'scratch','sit',3.1);
     else rest(a,'shake','stand',1.6);

@@ -1836,6 +1836,14 @@ const pendants=interiorLights.slice(0,2).map(light=>
 const groups = new Map();      // id -> THREE.Group
 const dogRigs = new Map();
 const dogViewTarget = new THREE.Vector3();
+const dogOptions=new URLSearchParams(location.search);
+const dogLife=dogOptions.get('dogLife')!=='0';
+const softCoat=dogLife&&dogOptions.get('dogFur')!=='0'&&renderer.capabilities.isWebGL2&&
+  (navigator.hardwareConcurrency||2)>=6&&(navigator.deviceMemory??4)>=4;
+let dogListenUntil=0;
+window.addEventListener('home3d:dog-cue',({detail})=>{
+  if(['call','squeak','invite','chase'].includes(detail?.action))dogListenUntil=performance.now()+180;
+});
 let dogActivityEnabled = true, dogBrain = null, travelBrain = null, dogRuntimeItems = [];
 function rebuildDogBrain() {
   if (!dogActivityEnabled) return;
@@ -1871,7 +1879,7 @@ function buildAll() {
   for (const g of groups.values()) furnRoot.remove(g);
   groups.clear();
   dogRigs.clear();
-  for (const f of items) { const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; if (f.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); }
+  for (const f of items) { const g = f.category === 'dog' ? makeDogRig(THREE, f, softCoat).root : makeFurniture(f); g.userData.id = f.id; if (f.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); }
   rebuildDogBrain(); toonMode.applyTree(furnRoot);
   refresh();
 }
@@ -1919,7 +1927,7 @@ function addItem(tpl) {
   const k = items.filter(f => !f.source).length % 5;
   const f = {...tpl, id:allocateFurnitureId(), x:Math.round((Math.min(...xs)+Math.max(...xs))/2 + k*25 - 50),
              y:Math.round((Math.min(...ys)+Math.max(...ys))/2 + k*25 - 50), angle:0, visible:true};
-  items.push(f); const g = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); g.userData.id = f.id; if (f.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); toonMode.applyTree(g); rebuildDogBrain(); select(f.id);
+  items.push(f); const g = f.category === 'dog' ? makeDogRig(THREE, f, softCoat).root : makeFurniture(f); g.userData.id = f.id; if (f.category === 'dog') g.userData.isDog = true; furnRoot.add(g); groups.set(f.id, g); if (f.category === 'dog') dogRigs.set(f.id, g.userData.update); place(f); toonMode.applyTree(g); rebuildDogBrain(); select(f.id);
 }
 function removeItem(id) { if (furnitureLocks.isLocked(id)) return; const g = groups.get(id); if (g) furnRoot.remove(g); groups.delete(id); dogRigs.delete(id); items = items.filter(f => f.id !== id); furnitureLocks.remove(id); if (selected === id) selected = null; rebuildDogBrain(); refresh(); }
 
@@ -1931,7 +1939,7 @@ furnList.addEventListener('click', e => {
   const g = e.target.closest('li[data-gone]');
   if (g && e.target.closest('button[data-a=restore]')) {
     const f = scanItems().find(f => f.id === g.dataset.gone); items.push(f);
-    const grp = f.category === 'dog' ? makeDogRig(THREE, f).root : makeFurniture(f); grp.userData.id = f.id; if (f.category === 'dog') grp.userData.isDog = true; furnRoot.add(grp); groups.set(f.id, grp); if (f.category === 'dog') dogRigs.set(f.id, grp.userData.update); place(f); toonMode.applyTree(grp); rebuildDogBrain(); return select(f.id);
+    const grp = f.category === 'dog' ? makeDogRig(THREE, f, softCoat).root : makeFurniture(f); grp.userData.id = f.id; if (f.category === 'dog') grp.userData.isDog = true; furnRoot.add(grp); groups.set(f.id, grp); if (f.category === 'dog') dogRigs.set(f.id, grp.userData.update); place(f); toonMode.applyTree(grp); rebuildDogBrain(); return select(f.id);
   }
   const li = e.target.closest('li[data-id]'); if (!li) return; const id = li.dataset.id, f = items.find(f => f.id === id);
   if (e.target.closest('button[data-a=lock]')) { toggleFurnitureLock(id); }
@@ -2975,9 +2983,10 @@ function loop(now=0, frame=null) {
   const runtimeBrain = travelBrain || dogBrain;
   if (runtimeBrain) {
     runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
-      life:true,seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
+      life:true,dogLife,seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
       hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       needs:play.needs,ownerActivity:fpv.ownerActivity??null,
+      onStreetBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'chase'}})),
       onPant:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'pant'}})),
       workout:()=>fpv.workoutState,
       onWorkoutBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'invite'}})),
@@ -2995,6 +3004,8 @@ function loop(now=0, frame=null) {
       rig.position.y=pose.elevation||0;
       rig.userData.airborne=!!pose.airborne;
       update(dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
+        sound:dogLife&&(performance.now()<dogListenUntil||performance.now()<entryCueUntil),
+        ownerTalking:dogLife&&window.speechSynthesis?.speaking&&!window.speechSynthesis.paused,
         excitement:interaction?.excitement??pose.excitement,
         viewTarget:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy}:viewTarget});
       if (updateDogPlan) {

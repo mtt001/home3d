@@ -1,0 +1,78 @@
+// Timings in seconds. Keep the navigation anchor fixed on a tight nesting turn.
+export const idleClips = {
+  shake:['stand',1.6], scratch:['sit',3.1], stretch:['stretch',2.4],
+  backStretch:['stand',3], yawn:['stand',2.4], belly:['down',6], nest:['stand',15]
+};
+export function chooseIdle(a){
+  const sequence=a.index
+    ? ['yawn','nest','scratch','backStretch','stretch','shake','nest','belly']
+    : ['shake','stretch','belly','scratch','backStretch','nest','yawn','belly'];
+  a.idleIndex=((a.idleIndex??-1)+1)%sequence.length;
+  return sequence[a.idleIndex];
+}
+export function nesting(t){
+  const u=Math.min(1,Math.max(0,t/6));
+  return 4*Math.PI*u*u*(3-2*u);
+}
+export function expression(sara){
+  let listen=0, confidence=0, tilt=0, roll=0, reach=0;
+  return (dt,pose)=>{
+    const t=pose.actionTime||0;
+    if(pose.sound||pose.ownerTalking)listen=1.45;
+    listen=Math.max(0,listen-dt);
+    const follow=1-Math.exp(-dt*6);
+    const mood=pose.mood==='unsure'?-1:pose.mood==='happy'||pose.playMood==='pet'?1:
+      listen?(sara?-.78:.75):pose.activity==='street'?(sara?-.4:.62):0;
+    confidence+=(mood-confidence)*follow;
+    tilt+=((listen?(sara?-.36:.27):0)-tilt)*follow;
+    const envelope=(start,end,ramp)=>{
+      const u=Math.max(0,Math.min(1,(t-start)/ramp,(end-t)/ramp));
+      return u*u*(3-2*u);
+    };
+    const target=pose.activity==='belly'?envelope(.85,5.7,1.45):0;
+    roll+=Math.max(-dt,Math.min(dt,target-roll));
+    reach+=((pose.activity==='scratch'?envelope(.48,3,.55):0)-reach)*(1-Math.exp(-dt*14));
+    return {confidence,tilt,roll,reach};
+  };
+}
+
+// Sculpt ears share the skull mesh. Weight only the outer folds, in author cm.
+export function sculptFace(mesh){
+  const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position;
+  const rest=p.array.slice(),folds=[],jaw=[];
+  for(let i=0;i<rest.length;i+=3){
+    const x=rest[i],y=rest[i+1],z=Math.abs(rest[i+2]);
+    if(z>7&&x<8)folds.push([i,Math.min(1,(z-7)/3)]);
+    if(x>9&&y<0)jaw.push([i,Math.min(1,(x-9)/5)*Math.min(1,-y/3)]);
+  }
+  let last=0,open=0;
+  return (ear,yawn)=>{
+    if(Math.abs(ear-last)+Math.abs(yawn-open)<.012)return;
+    last=ear;open=yawn;
+    for(const [i,w] of folds){p.array[i]=rest[i]+ear*w*1.8;p.array[i+1]=rest[i+1]+ear*w;}
+    for(const [i,w] of jaw)p.array[i+1]=rest[i+1]-2*w*yawn;
+    p.needsUpdate=true;
+  };
+}
+
+// Shade short, tapered fins in object space at grazing angles. Both sides
+// of the fibre use the existing fragment, keeping the 14k triangle budget.
+export function coat(mesh){
+  const mat=mesh.material;
+  if(!mat?.isMeshStandardMaterial||!mesh.geometry.attributes.normal)return;
+  mesh.material=mat.clone();
+  mesh.material.onBeforeCompile=s=>{
+    const varying='varying vec3 dogLocal;\n';
+    s.vertexShader=varying+s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\ndogLocal=position;');
+    s.fragmentShader=varying+s.fragmentShader.replace('#include <opaque_fragment>',`
+      float rim=1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);
+      vec2 uvFur=vec2(dogLocal.x*.9,dogLocal.y*4.0+dogLocal.z*3.2+dogLocal.x*.6);
+      float fibre=fract(sin(dot(floor(uvFur),vec2(12.9,4.6)))*412.6);
+      float fin=(1.0-fract(uvFur.x))*smoothstep(.28,.5,abs(fract(uvFur.y)-.5));
+      float fade=1.0-smoothstep(.4,1.6,fwidth(uvFur.y));
+      outgoingLight+=vec3(.16,.14,.11)*rim*rim*(.24+diffuseColor.rgb)
+        *(1.0+fade*(fin*fibre-.1));
+      #include <opaque_fragment>`);
+  };
+}
