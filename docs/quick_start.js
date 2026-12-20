@@ -2,12 +2,12 @@ const SEEN_KEY = 'home3d-ipad-quick-start-v1';
 export const STEPS = [
   {
     title: '轉動與縮放',
-    text: '在空白處拖曳，轉動房間；兩指張合即可縮放。',
+    text: '在空白處拖曳，轉動房間；兩指拖曳轉動，張合縮放。',
     icon: '<svg viewBox="0 0 96 72" aria-hidden="true"><path d="M24 42c-8-8-6-19 2-21 6-2 10 4 13 11V17c0-5 8-5 8 0v12-7c0-5 8-5 8 0v7-5c0-5 8-5 8 0v8-3c0-5 8-5 8 0v15c0 13-8 21-21 21H41c-8 0-12-8-17-13Z"/><path d="M14 27a34 34 0 0 1 12-14M13 27l1-9m-1 9 9-1M78 45a34 34 0 0 1-11 13m11-13-1 9m1-9-9 1"/><path d="M35 8h27" stroke-dasharray="3 4"/></svg>'
   },
   {
     title: '微調家具',
-    text: '點選家具後微調位置；需要時可按「↶ 復原上一步」。',
+    text: '長按家具開啟操作，點選後微調位置；需要時可按「↶ 復原上一步」。',
     icon: '<svg viewBox="0 0 96 72" aria-hidden="true"><path d="M26 50V28h44v22M22 50h52M32 28v-9h32v9M31 50v8m34-8v8"/><path d="M48 10v7m-4-4 4 4 4-4M14 38h8m-4-4 4 4-4 4m64-4h8m-4-4-4 4 4 4"/><path d="M35 39h26" stroke-dasharray="3 4"/></svg>'
   },
   {
@@ -52,7 +52,7 @@ function boot() {
 
   const query = new URLSearchParams(location.search);
   const orientation = innerWidth > innerHeight ? 'landscape' : 'portrait';
-  const autoTarget = isQuickStartTarget({search: location.search, width: innerWidth, height: innerHeight, touchPoints: navigator.maxTouchPoints || 0, orientation});
+  const autoTarget = innerWidth>=900 || isQuickStartTarget({search: location.search, width: innerWidth, height: innerHeight, touchPoints: navigator.maxTouchPoints || 0, orientation});
   const autoSuppressed = location.hash.startsWith('#layout=') || [...query.keys()].some(key => ['view', 'camera', 'fpv', 'tower', 'street'].includes(key));
 
   const css = document.createElement('link');
@@ -62,7 +62,7 @@ function boot() {
   const root = document.createElement('aside');
   root.className = 'quick-start'; root.hidden = true;
   root.setAttribute('aria-label', '新手引導');
-  root.innerHTML = '<div class="quick-start__top"><span class="quick-start__eyebrow">3D 住家 入門</span><button class="quick-start__skip" type="button">關閉</button></div><div class="quick-start__progress" aria-label="引導進度"><span></span></div><div class="quick-start__art"></div><h2></h2><p></p><div class="quick-start__actions"><button class="quick-start__back" type="button">上一步</button><button class="quick-start__next" type="button"></button></div>';
+  root.innerHTML = '<div class="quick-start__top"><span class="quick-start__eyebrow">3D 住家 入門</span><button class="quick-start__skip" type="button">略過</button></div><div class="quick-start__progress" aria-label="引導進度"><span></span></div><div class="quick-start__art"></div><h2></h2><p></p><div class="quick-start__actions"><button class="quick-start__back" type="button">上一步</button><button class="quick-start__next" type="button"></button></div>';
   stage.append(root);
   reopen.setAttribute('aria-label', '重看新手引導');
   if (status) reopen.setAttribute('aria-describedby', status.id);

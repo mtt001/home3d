@@ -292,6 +292,7 @@
 <link rel="stylesheet" href="home_controls.css">
 <link rel="stylesheet" href="nl_command.css">
 <link rel="stylesheet" href="./home_weather.css">
+<link rel="stylesheet" href="indoor_ui.css">
 </head>
 <body>
 <header>
@@ -567,6 +568,7 @@
     </aside>
     <div class="stage" id="stage">
       <canvas id="view3d"></canvas>
+      <div class="home-boot" role="status">正在準備室內場景…</div>
       <div class="tools">
         <button id="bz_in" title="放大">＋</button>
         <button id="bz_out" title="縮小">－</button>
@@ -710,10 +712,13 @@
 <link rel="modulepreload" href="./world/home_performance.js">
 <link rel="modulepreload" href="./world/journey_player.js">
 <script type="module">
+import {installGestures} from './indoor_gestures.js';
+import {installStatus} from './indoor_ui.js';
 import {installControls} from './home_controls.js';
 import {observeControls,installFeedback} from './command_feedback.js';
 installFeedback(document.getElementById('stage'));
 observeControls(document);
+installStatus(document.getElementById('stage'));
 import * as THREE from 'three';
 import * as LabelOutdoor from './label_outdoor.js';
 import {installStreetView,streetPose} from "./streetview_panel.js";
@@ -2023,6 +2028,8 @@ async function loadOptional(path, importer = url => import(url), delay = ms => n
   }
 }
 function toast(msg) {
+  const host=document.querySelector('#t3d.on #stage');
+  if(host?.homeNotice&&!document.querySelector('dialog[open]'))return host.homeNotice(msg);
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;pointer-events:none;transition:opacity .3s'; document.body.appendChild(t); }
   t.textContent = msg; t.style.opacity = 1; clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = 0, 2500);
@@ -2167,6 +2174,7 @@ previewSharedLayout();
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floor = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
 let drag = null;
 function setNdc(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX-r.left)/r.width*2-1, -(e.clientY-r.top)/r.height*2+1); ray.setFromCamera(ndc, camera); }
+const pressHits = new WeakMap();
 function hitFurniture(e) {
   setNdc(e);
   const hit = ray.intersectObjects([...groups.values()].filter(g => g.visible), true)[0];
@@ -2175,6 +2183,7 @@ function hitFurniture(e) {
 canvas.addEventListener('pointerdown', e => {
   if (cinema?.active || globalThis.__fpvActive || towerMode || e.button !== 0 || drag) return;
   const id = hitFurniture(e);
+  pressHits.set(e,id); // Reuse the original pick even if the dog moves before the next frame.
   if (!id) return;                       // empty space: let OrbitControls rotate/zoom
   homePerformance.beginEdit?.({type:'furniture'});   // batched copies of furniture give way to the editable meshes
   if (furnitureLocks.isLocked(id)) { if (selected !== id) select(id); return; }
@@ -3446,6 +3455,27 @@ loadOptional("./nl_command.js").then(m=>m?.install({stage,fpv,play,solar:runSola
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
   visible:id=>!!groups.get(id)?.visible,
   brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain}));
+installGestures(canvas,{
+  active:()=>fpv.active,select,
+  pick(e){
+    if(towerMode)return null;
+    const id=pressHits.get(e)??hitFurniture(e),item=items.find(f=>f.id===id);
+    const root=fpv.avatarRoot;
+    if(root?.visible&&root.parent){
+      setNdc(e);
+      const owner=ray.intersectObject(root,true)[0];
+      const other=id&&groups.get(id);
+      if(owner&&(!other||owner.distance<(ray.intersectObject(other,true)[0]?.distance??Infinity)))return {owner:true,name:'主人'};
+    }
+    return item;
+  },
+  move({dx,dy,scale}){
+    if(fpv.active)return fpv.gesture(dx,dy,scale);
+    if(!controls.enabled)return;
+    orbit(-dx*.005,-dy*.005);
+    if(controls.enableZoom&&scale!==1)zoom(1/scale);
+  }
+});
 document.getElementById('bfs').onclick = async () => {
   if (stage.requestFullscreen && !document.fullscreenElement) { try { await stage.requestFullscreen(); return; } catch (e) {} }
   if (document.fullscreenElement) { document.exitFullscreen(); return; }

@@ -1,3 +1,5 @@
+import {installSettings} from './indoor_settings.js';
+import {installRest} from './indoor_ui.js';
 import {command} from './command_feedback.js';
 
 export const groups={
@@ -26,16 +28,19 @@ export function installControls(host,ownerCamera){
       <button data-group="people">人物／活動<small>Avatar &amp; Activities</small></button>
       <button data-do="help" aria-label="操作說明">?</button>
     </nav>
-    <dialog><strong>室內操作</strong>
+    <dialog class="guide-sheet"><strong>室內操作　/　Controls</strong>
+      <p>雙指拖曳轉動，張合縮放。長按狗狗、主人或家具開啟操作。閒置後移動滑鼠或輕觸即可喚醒。</p>
       <p>拖曳環視，雙指縮放。點「定位跟隨」找主人，再按一次切換遠近。走動中會切換成第三人稱。</p>
       <p>W A S D ／ 方向鍵　移動（室內走動時）<br>F　定位跟隨　　O　返回鳥瞰<br>Space　開始／停止健身<br>V　切換人稱　　C　蹲下／站起<br>+ ／ −　跟隨縮放　　Esc　退出走動<br>?　開啟／關閉本說明</p>
-      <p>靠近電視才能坐下觀看。切回第一人稱可選狗狗視角。</p>
-      <button>關閉</button>
+      <p>離電視太遠時，點「走過去」即可自動入座。切回第一人稱可選狗狗視角。</p>
+      <footer><button>關閉</button><button data-tour>新手引導</button><button data-immersive aria-pressed="false">沉浸模式</button></footer>
     </dialog>`;
   const q=s=>dock.querySelector(s), sheet=q('.dock-sheet'), help=q('dialog'),tip=q('.dock-tip');
   try{tip.hidden=localStorage.getItem('home3d.dock.seen')==='1';}catch{}
   tip.querySelector('button').onclick=()=>{tip.hidden=true;try{localStorage.setItem('home3d.dock.seen','1');}catch{}};
   help.querySelector('button').onclick=()=>help.close();
+  q('[data-immersive]').addEventListener('click',()=>help.close());
+  q('[data-tour]').onclick=()=>{help.close();document.querySelector('#replayQuickStart').click();};
   const tabs=[...dock.querySelectorAll('[data-group]')];
   function show(group){
     host.dataset.panel=group;
@@ -95,6 +100,8 @@ export function installControls(host,ownerCamera){
     q('[data-section="'+section+'"]').append(row);
   }
   host.classList.add('grouped');
+  installRest(host,dock);
+  installSettings(host,dock);
   dock.addEventListener('click',e=>{
     if(e.target.closest('[data-play],.window-lean button,#bfpv,.rooms button'))show('');
   });

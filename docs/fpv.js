@@ -110,7 +110,8 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   let driveX=0,driveY=0,travelled=0,routeSpeed=0;
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], guidePath = [], autoSeat = null, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkPhase = 0, footAudio = null, footOn = false;
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const reducedMotion={get matches(){return systemMotion.matches||host.hasAttribute('data-reduce');}};
   const mobileStageStyle = document.createElement('style');
   mobileStageStyle.textContent = touchCSS(`@media (any-pointer:coarse) {
     .fpv-stage-touch-fullscreen { position:fixed !important; inset:0 !important; width:100% !important; height:100vh !important; height:100dvh !important; z-index:60 !important; box-sizing:border-box !important; }
@@ -800,6 +801,20 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
       if(kind==='rest'&&workout.phase==='on')return toggleWorkout();
       if(kind==='rest'&&workout.phase==='walking')workoutTask?.cancel();
       return command('already-'+kind,kind==='tv'?'主人看電視':kind==='rest'?'主人休息':'主人健身',t=>t.done());
+    },
+    gesture(dx,dy,scale){
+      if(!active||cardboard?.isActive())return;
+      if(orbitEnabled()){
+        orbit.state.yaw+=dx*.01;
+        orbit.state.pitch=clamp(orbit.state.pitch+dy*.01,-.36,.73);
+        orbit.zoom(scale);
+      }else{
+        yaw+=dx*.004;pitch=clamp(pitch-dy*.004,-Math.PI*.42,Math.PI*.42);
+        if(scale!==1){
+          camera.fov=clamp(camera.fov/scale,38,90);
+          camera.updateProjectionMatrix();
+        }
+      }
     },
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},

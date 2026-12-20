@@ -1,0 +1,85 @@
+/* Indoor overlays share a centre rail, outside the map and joystick corners. */
+#stage{--rail:min(520px,calc(100% - 32px));--ink:#163942;--mint:#08645d}
+#stage .dock-tip,#stage[data-status]:not([data-status=""]) .fpv-hud .status,#stage[data-status] :is(.life-status,.fpv-hud .target,.fpv-input .instructions,.fpv-events .hint,.dog-play output),
+#stage[data-status]>small[role=status],body:has(#stage[data-status])>output[data-asset-load],
+#stage .command-stack [hidden],#stage .command-stack[hidden],#stage .home-status[hidden],
+html[data-home3d-ready] .home-boot,#stage:not([data-immersive]) .restore-ui{display:none!important}
+#stage :is(.home-boot,.home-status,.command-stack){position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);max-width:var(--rail);box-sizing:border-box;z-index:89;font:600 14px/1.45 system-ui}
+#stage :is(.home-boot,.home-status){color:white;background:#12353ef5;border:1px solid #ffffff42;padding:10px 16px;border-radius:15px;box-shadow:0 4px 18px #102b3533;overflow:hidden;pointer-events:none}
+#stage .command-stack{display:flex;align-items:center;gap:6px}
+#stage .command-stack>div{min-width:0;margin:0}
+#stage .command-stack [data-notice] span:after{display:block;content:attr(data-notice);color:#ffdf9f}
+#stage .command-stack .cycle{background:#12353e;color:white;padding:6px}
+#stage[data-status=loading] .home-status:after,#stage .home-boot:after{content:"";position:absolute;bottom:0;left:0;width:40%;height:3px;background:#67e6ca;animation:rail-sweep 1.2s ease-in-out infinite alternate}
+@keyframes rail-sweep{to{transform:translateX(150%)}}
+#stage:has(#selTools:not([hidden])) :is(.home-status,.command-stack){top:auto;bottom:90px}
+#stage.grouped .home-dock{width:min(456px,calc(100% - 20px));transition:opacity .22s}
+#stage.grouped .home-dock nav{padding:6px;gap:5px;border-radius:20px}
+#stage.grouped .home-dock .dock-sheet{padding:12px;max-height:min(54dvh,470px);box-sizing:border-box}
+#stage.grouped .home-dock :is(.tools,[data-section],.quick):not([hidden]){gap:8px}
+#stage.grouped .home-dock .tools button[aria-pressed=true]::before{position:static;align-self:center}
+#stage.grouped .home-dock .tools button[data-label]{flex:1 0 68px;max-width:108px;min-height:60px}
+#stage.grouped .home-dock .tools button[data-label]::after{font-size:13px}
+#stage.grouped .home-dock .tools button[data-label][aria-pressed=true]::before{content:none}
+#stage.grouped .home-dock .tools button[data-label][aria-pressed=true]::after{content:'✓ ' attr(data-label)}
+#stage .home-dock :is(dialog,.dock-sheet){color:var(--ink);overflow-y:auto;overscroll-behavior:contain}
+#stage .home-dock dialog{width:min(400px,84vw);max-height:78dvh;font-size:15px;box-sizing:border-box}
+#stage .home-dock dialog strong{font-size:19px}
+#stage .home-dock dialog footer{display:flex;gap:6px;flex-wrap:wrap}
+#stage .home-dock dialog footer button:first-child,#stage .restore-ui{color:#fff;background:var(--mint)}
+#stage .quick-start{bottom:auto;top:18px;right:18px;z-index:92;max-height:calc(100% - 125px)}
+#stage .quick-start :is(.quick-start__skip,.quick-start__eyebrow){color:#325369!important}
+#stage:has(.home-dock :is(dialog[open],.dock-sheet:not([hidden]))) .quick-start{visibility:hidden}
+#stage .restore-ui{position:absolute;bottom:18px;right:18px;z-index:95;border:1px solid white;border-radius:14px;padding:8px 14px;min-height:44px}
+#stage[data-rest]:not(:has(dialog[open],.dock-sheet:not([hidden]))) :is(.home-dock,.fpv-orbit,.fpv-gyro-toggle,.fpv-cardboard-toggle),
+#stage[data-rest] .command-stack:has([data-state=done]):not(:has([data-state=running])),
+#stage[data-immersive]>:not(canvas,.restore-ui,.command-stack,.home-status,.home-dock:has(dialog[open])),
+#stage[data-immersive] .command-stack:not(:has([data-state=running],[data-state=received],[data-state=fail])){opacity:0!important;pointer-events:none!important;visibility:hidden}
+#stage[data-immersive] .home-dock nav,#stage[data-immersive] .dock-sheet{display:none!important}
+#stage :is(.fpv-mini-map,.fpv-events,.seltools,.dog-guide,.fpv-hud,.fpv-orbit) button,
+#t3d :is(.ctrl,.frow,.home3d-wide-controls,.home3d-more-popup,#solarPanel) :is(button,summary,select),
+html body header :is(#siteReload,#homeInfo>summary,.tabs button,.infoAction){box-sizing:border-box;min-width:44px;min-height:44px}
+#stage .seltools{max-width:calc(100% - 24px);flex-wrap:wrap}
+#stage .seltools>button{width:auto;min-width:44px}
+#stage button:focus-visible{outline:3px solid #df8626;outline-offset:2px}
+html.home3d-wide #t3d .home3d-wide-controls{flex-wrap:wrap;flex-basis:auto}
+@media(max-width:900px){#stage{--rail:calc(100% - 24px)}#stage:has(.fpv-hud:not([hidden])) :is(.home-status,.command-stack){top:28%}#stage .quick-start{top:10px;max-height:calc(100% - 100px)}}
+@media(max-height:650px){#stage.grouped .home-dock .dock-sheet{max-height:40dvh}}
+@media(prefers-reduced-motion:reduce){#stage :is(.home-dock,.quick-start,.home-status:after,.home-boot:after){transition:none;animation:none}}
+#stage.grouped .home-dock nav{grid-template-columns:1fr 1fr 1.55fr 44px 44px}
+#stage .settings-key{font-size:22px}
+#stage .home-dock .settings-sheet label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-bottom:1px solid #cadbdb}
+#stage .settings-sheet input{width:24px;height:24px;accent-color:#08645d}
+#stage .settings-sheet footer{margin-top:14px}
+#stage .context-sheet[open]{display:grid;gap:9px}
+#stage[data-reduce] *,#stage[data-reduce] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+#stage #view3d{-webkit-touch-callout:none;user-select:none;touch-action:none}
+#stage .home-dock :is(#bfpv,.tools button){width:auto;white-space:normal}
+#stage .home-dock .tools #bar{width:auto!important}
+@media(max-width:420px){#stage.grouped .home-dock nav{gap:2px;padding:4px}#stage .home-dock nav small{display:none}}
+#stage .quick-start .quick-start__next{background:#08645d!important;border-color:#08645d!important}
+#stage[data-status=""] .fpv-hud .status{background:#12353ef5;color:#fff}
+#stage.grouped[data-rest] :is(.fpv-hud,.fpv-mini-map,.fpv-input,.fpv-events),
+#stage.grouped[data-rest] > div:has(>div>[role=status]):not(.command-stack,.home-dock){visibility:hidden;pointer-events:none}
+#stage.grouped .home-dock .quick button[data-ux-visible]{white-space:normal;justify-content:center}
+#stage.grouped .home-dock .quick-label{white-space:normal;overflow-wrap:anywhere}
+#stage.grouped .home-dock .dog-guide button{border-radius:12px}
+#stage.grouped.fpv-hud-sleep .home-dock .dog-play:not([hidden]){display:flex}
+#stage.grouped.fpv-hud-sleep .home-dock :is(.window-lean,.dog-guide):not([hidden]){display:block}
+#stage.grouped .home-dock .tools #bcompare{width:auto!important;max-width:150px}
+#stage .command-stack .cycle{pointer-events:auto}
+#stage[data-immersive] .command-stack{visibility:visible}
+#stage[data-status=loading] .home-boot{display:none}
+#t3d .home3d-furniture-heading,#t3d .home3d-more>summary,#t3d .home3d-more-popup summary{min-height:44px;box-sizing:border-box}
+#t3d .home3d-furniture-count{color:#465969}
+#t3d .home3d-wide-controls>label{display:inline-flex;align-items:center}
+#t3d .home3d-more-popup{overscroll-behavior:contain}
+#stage .home-dock .tools button[data-label]{height:auto!important}
+/* Legacy wide touch rules place this panel outside the dock. Keep it in flow. */
+#stage.grouped .home-dock .dog-play:has(#dogActions:not([hidden])){flex-basis:100%}
+#stage.grouped .home-dock .dog-play #dogActions{position:static;width:min(100%,360px);box-sizing:border-box;max-height:min(32dvh,340px)}
+#stage.grouped .home-dock .dog-guide .guide-body{color:white;width:100%;box-sizing:border-box;margin-top:6px;max-height:min(36dvh,370px)}
+#stage.grouped .home-dock .dog-guide .guide-body button:not([aria-pressed=true]){color:#193b44;background:#eef5f5}
+html.home3d-wide body>header:has(#homeInfo[open]){z-index:120}
+html.home3d-wide #homeInfo[open] .infoPanel{z-index:121}
+#homeInfo .docPreview>summary{min-height:44px;box-sizing:border-box}
