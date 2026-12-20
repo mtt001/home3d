@@ -94,6 +94,95 @@ function bake(T,M,cx,cy,glow,ray,gi){
   return {floor,draw};
 }
 
+// The FPV root is the stance origin, over a metre behind the hands
+// during a floor exercise. Read the final pose, never the requested pose.
+// Cache bones at avatar load. Nothing here moves a joint or skins a mesh.
+function ownerContacts(T, root, contact, segment) {
+  const bones = Object.create(null);
+  root?.traverse?.(o => { if(o.isBone) bones[o.name.toLowerCase()] = o; });
+  const {head} = bones;
+  const sides = ['l','r'].map(side => {
+    const b = {};
+    for(const key of ['upperarm','lowerarm','palm','upperleg','lowerleg','foot']) b[key] = bones[key + side];
+    return b;
+  });
+  if(!head || sides.some(b => Object.values(b).some(j => !j))) return null;
+
+  // Light-weight longitudinal samples on the rounded sneaker. +Y is
+  // heel to toe in bone space. During toe-off the back of the sole
+  // rises while only the toe spring should still darken the floor.
+  const sole = [];
+  for(let i=0; i<=14; i++) {
+    const u = .025 + i*.068;
+    sole.push(new T.Vector3(-.015, -.10 + .70*u, -.116 + .037 * Math.max(0,(u-.78)/.22)**2));
+  }
+  const points = sole.map(() => new T.Vector3());
+  const center = new T.Vector3(), dir = new T.Vector3();
+  const hip = new T.Vector3(), chest = new T.Vector3(), crown = new T.Vector3();
+  const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+  function touch(bone, hand) {
+    const m = bone.matrixWorld;
+    dir.setFromMatrixColumn(m,1).normalize();
+    let h, width, length;
+    if(hand) {
+      // Palm and extended fingertips share the footprint under load.
+      center.set(0,.35,-.052).applyMatrix4(m);
+      h = center.y; width = 23; length = 36;
+    } else {
+      h=Infinity;
+      for(let i=0; i<points.length; i++) {
+        points[i].copy(sole[i]).applyMatrix4(m);
+        h=Math.min(h,points[i].y);
+      }
+      center.set(0,0,0);
+      let support=0;
+      for(const point of points) {
+        const k=Math.max(0,1-(point.y-h)/1.5);
+        center.addScaledVector(point,k); support+=k;
+      }
+      center.multiplyScalar(1/support);
+      width = 30; length = 23+24*support/points.length;
+    }
+    if(h>=26) return;
+    const lift=Math.max(0,h-.65), spread=Math.min(1,lift/14);
+    const strength=(1-lift/26)**2/(1+.075*lift);
+    contact(center.x,center.z,width+14*spread,length+16*spread,Math.atan2(dir.x,dir.z),
+      (hand ? .57 : .66)*strength,spread);
+  }
+  function limb(upper,bend,end,diameter) {
+    a.setFromMatrixPosition(upper.matrixWorld);
+    b.setFromMatrixPosition(bend.matrixWorld);
+    c.setFromMatrixPosition(end.matrixWorld);
+    segment(a,b,diameter,diameter);
+    segment(b,c,diameter*.84,diameter*.84);
+  }
+  return () => {
+    head.updateWorldMatrix(true,false);
+    hip.set(0,0,0);chest.set(0,0,0);
+    for(const side of sides) {
+      side.foot.updateWorldMatrix(true,false);
+      side.palm.updateWorldMatrix(true,false);
+      touch(side.foot,false);
+      touch(side.palm,true);
+      limb(side.upperleg,side.lowerleg,side.foot,14);
+      hip.addScaledVector(a,.5);
+      limb(side.upperarm,side.lowerarm,side.palm,10);
+      chest.addScaledVector(a,.5);
+    }
+    // Use shoulders to set the actual transverse axis, even when the
+    // torso lies flat. This keeps the directional silhouette off the wall.
+    dir.setFromMatrixPosition(sides[0].upperarm.matrixWorld)
+      .sub(a.setFromMatrixPosition(sides[1].upperarm.matrixWorld)).normalize();
+    segment(hip,chest,36,22,dir);
+    crown.set(0,.42,0).applyMatrix4(head.matrixWorld);
+    segment(a.setFromMatrixPosition(head.matrixWorld),crown,19,20,dir);
+    const dx=chest.x-hip.x,dz=chest.z-hip.z;
+    const length=Math.hypot(dx,dz), low=Math.max(0,1-(hip.y+chest.y)/174);
+    contact((hip.x+chest.x)/2,(hip.z+chest.z)/2,76,76+length,Math.atan2(dx,dz),
+      .13+.24*low,1);
+  };
+}
+
 export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   const windows=apertures(M),shell=blockers(M,windows),rays=shafts(T,scene,M,windows,cx,cy);
   const ray={value:new T.Vector3()};
@@ -119,17 +208,33 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     if(!active||root!==scene||!shadow.enabled)return renderDepth(lights,root,camera);
     if(lights.includes(sun))renderDepth([sun],depthScene,camera);
   };
-  const soft=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+  const footprint = new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  // One transparent draw for both dogs and the owner. The default slot
+  // keeps the original two/four-pad fallback for actors without a rig.
+  const profiles = new T.InstancedBufferAttribute(new Float32Array(8*2),2);
+  footprint.setAttribute('contactProfile',profiles);
+  const soft=new T.InstancedMesh(footprint,
     new T.ShaderMaterial({transparent:true,depthWrite:false,
-      vertexShader:'varying vec2 v; varying float dog; void main(){dog=step(75.,length(instanceMatrix[0].xyz));v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
-      fragmentShader:`varying vec2 v; varying float dog;
+      vertexShader:`attribute vec2 contactProfile; varying vec2 v; varying vec2 style;
+        void main(){
+          style=contactProfile;
+          v=uv*2.-1.;
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`varying vec2 v; varying vec2 style;
       void main(){
-        vec2 p=abs(v);
-        vec2 feet=p-mix(vec2(.29,.0),vec2(.37,.30),dog);
-        float core=exp(-dot(feet*vec2(7.,4.),feet*vec2(7.,4.)));
-        float soft=pow(max(0.,1.-dot(v,v)),2.);
-        gl_FragColor=vec4(.025,.013,.008,min(.88,.68*soft+.48*core));
-      }`}),3);
+        float radius=dot(v,v);
+        float fade=pow(max(0.,1.-radius),2.);
+        float alpha;
+        if(style.x<0.) {
+          vec2 feet=abs(v)-mix(vec2(.29,.0),vec2(.37,.30),style.y);
+          float core=exp(-dot(feet*vec2(7.,4.),feet*vec2(7.,4.)));
+          alpha=min(.88,.68*fade+.48*core);
+        } else {
+          alpha=style.x*mix(exp(-radius*5.)*smoothstep(0.,.2,1.-radius), fade, style.y);
+        }
+        gl_FragColor=vec4(.025,.013,.008,alpha);
+      }`}),profiles.count);
   soft.name='Indoor foot contacts';soft.visible=false;soft.frustumCulled=false;
   soft.raycast=()=>{};scene.add(soft);
   const obj=new T.Object3D(),adjusted=new WeakMap();
@@ -138,6 +243,30 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     if(batch.count>=batch.instanceMatrix.count)return;
     obj.position.set(x,y,z);obj.rotation.y=yaw;obj.scale.set(w,h,d);obj.updateMatrix();
     batch.setMatrixAt(batch.count++,obj.matrix);
+  }
+  let track;
+  function contact(x,z,w,d,yaw,alpha,blur) {
+    if(soft.count>=profiles.count)return;
+    profiles.setXY(soft.count,alpha,blur);
+    put(soft,x,.13,z,w,1,d,yaw);
+  }
+  const cross=new T.Vector3(), along=new T.Vector3(), normal=new T.Vector3();
+  const vertical=new T.Vector3(0,1,0),basis=new T.Matrix4();
+  function segment(start,end,width,depth,across) {
+    if(shapes.count>=shapes.instanceMatrix.count)return;
+    along.copy(end).sub(start);
+    const length=along.length();
+    if(length<.01)return;
+    along.multiplyScalar(1/length);
+    obj.position.lerpVectors(start,end,.5);
+    obj.scale.set(width,length+5,depth);
+    if(across){
+      normal.crossVectors(across,along).normalize();
+      cross.crossVectors(along,normal);
+      obj.quaternion.setFromRotationMatrix(basis.makeBasis(cross,along,normal));
+    }else obj.quaternion.setFromUnitVectors(vertical,along);
+    obj.updateMatrix();
+    shapes.setMatrixAt(shapes.count++,obj.matrix);
   }
   function actor(g,dog){
     if(!g?.visible)return;
@@ -154,7 +283,11 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       adjusted.set(g,age+1);
     }
     const {x,y,z}=g.position,a=g.rotation.y;
-    if(!g.userData.airborne)put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?82:74,1,dog?53:58,a);
+    if(!dog && track){ track(); return; }
+    if(!g.userData.airborne && soft.count<profiles.count){
+      profiles.setXY(soft.count,-1,dog?1:0);
+      put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?82:74,1,dog?53:58,a);
+    }
     if(dog){
       put(shapes,x,y+21,z,35,17,14,a);
       put(shapes,x+17*Math.cos(a),y+31,z-17*Math.sin(a),14,15,15,a);
@@ -204,7 +337,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     }
     actor(owner,false);ao.draw(solids);
     soft.visible=soft.count>0;
-    shapes.instanceMatrix.needsUpdate=soft.instanceMatrix.needsUpdate=true;
+    profiles.needsUpdate=shapes.instanceMatrix.needsUpdate=soft.instanceMatrix.needsUpdate=true;
   }
   // Mirror the temporary RENDER dimmer without altering the eased probe
   // state. The frame finally block restores both on normal and error exits.
@@ -236,5 +369,5 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     };
 
   }
-  return {balance,dim,restoreBalance(){hemisphere.color.copy(white);gi.power.value.copy(unscaled);glow.value=savedGlow},wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;}};
+  return {balance,dim,restoreBalance(){hemisphere.color.copy(white);gi.power.value.copy(unscaled);glow.value=savedGlow},wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;track=ownerContacts(T,g,contact,segment);}};
 }
