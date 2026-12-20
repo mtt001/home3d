@@ -170,6 +170,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const extensor = .09*muscle(.766,.105)*Math.sin(angle+.55);
         const point = center.clone().addScaledVector(normal, radius * (1+extensor) * Math.cos(angle))
           .addScaledVector(binormal, radius * Math.sin(angle));
+        if (tailored && t < .55) {
+          // Taper the upper sleeve into the shoulder seam.
+          const dome = smooth(.10,.37,t) * (1-smooth(.37,.55,t));
+          const top = Math.max(0, point.y-center.y);
+          point.y -= dome * (0.037 + 0.16*top);
+        }
         // Flatten the wrist into the dorsal plane instead of ending in a bulb.
         if (tailored && t>.86) {
           const depth = point.dot(palmNormal)-center.dot(palmNormal);
@@ -210,7 +216,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     sleeve.frustumCulled = false;
     // A soft shoulder cap on the torso hides the crease where the sleeve root meets the shirt.
     const cap = add(torso, new THREE.SphereGeometry(1, 10, 7), sleeveMaterial, `shoulder-cap-${side}`);
-    if (cap) { cap.position.copy(shoulder).addScaledVector(inward, 0.12); cap.position.y -= .107; cap.scale.set(.213, .169, .196); }
+    if (cap) { cap.position.copy(shoulder).addScaledVector(inward, 0.12); cap.position.y -= .107; cap.scale.set(.213, tailored ? .149 : .169, tailored ? .155 : .196); }
   }
 
   // Hide the angular base shirt under one continuously tapered lathe shell.
@@ -278,8 +284,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       }
       return 0;
     };
-    (home ? [.17,.35,.53] : [-0.70, -0.45, -0.20, 0.05, 0.30, 0.55]).forEach((y, index) => {
-      const button = add(torso, new THREE.SphereGeometry(0.019, 8, 6), buttonMaterial, `shirt-button-${index}`);
+    (home ? [.17,.345,.52,.695] : [-0.70, -0.45, -0.20, 0.05, 0.30, 0.55]).forEach((y, index) => {
+      const button = add(torso, new THREE.SphereGeometry(home ? 0.015 : 0.019, 8, 6), buttonMaterial, `shirt-button-${index}`);
       if (button) button.position.set(0, y, 0.035 + radiusAt(y) * 0.72 + 0.008);
     });
     // Folded collar points and a small breast pocket sit just above the shirt.
@@ -302,7 +308,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         for(let i=0;i<index.count;i+=3){
           if(!ray.intersectTriangle(a.fromBufferAttribute(pos,index.getX(i)),
             b.fromBufferAttribute(pos,index.getX(i+1)),c.fromBufferAttribute(pos,index.getX(i+2)),true,hit)) continue;
-          vertices.push(hit.x,hit.y,.035+.72*hit.z+(pocket ? .008 : .019));
+          const lift = pocket ? .008 : home ? .015+.014*Math.sin(Math.PI*u) : .019;
+          vertices.push(hit.x,hit.y,.035+.72*hit.z+lift);
           break;
         }
         const k=row*(steps+1)+col, next=k+steps+1;
@@ -320,7 +327,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     };
     // A stand-up collar band around the neck, dipping at the front, so the neck blends into the shirt.
     {
-      const bandMaterial = sleeveMaterial.clone(); bandMaterial.side = THREE.DoubleSide; bandMaterial.color.set(home ? 0xa4cfc2 : 0xd2cab9);
+      const bandMaterial = sleeveMaterial.clone(); bandMaterial.side = THREE.DoubleSide; bandMaterial.color.set(home ? 0x83bcb5 : 0xd2cab9);
       // Turn back into the opening so the edge has thickness even from above.
       add(torso, loft(4, 28, (t, a) => {
         const front = Math.max(0,Math.sin(a));
@@ -332,10 +339,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     }
     if (home) {
       // Soft spread collar, pearl-button placket and ribbed waistband.
-      for (const side of [-1,1]) patch([[side*.025,.625,.431],[side*.18,.806,.259],
-        [side*.326,.66,.335],[side*.145,.455,.424]], 'collar', 0x98c5b8);
-      patch([[-.046,.62,.42],[.046,.62,.42],[.046,.078,.368],[-.046,.078,.368]], 'placket', 0x568f8f);
-      patch([[.16,.37,.393],[.34,.37,.331],[.32,.14,.302],[.17,.13,.37]], 'breast-pocket', 0x6ba29e);
+      for (const side of [-1,1]) patch([[side*.006,.763,.323],[side*.04,.906,.237],
+        [side*.222,.844,.233],[side*.140,.629,.425]], 'collar', 0x94c9c0);
+      patch([[-.034,.767,.32],[.034,.767,.32],[.034,.103,.368],[-.034,.103,.368]], 'placket', 0x6ea6a3);
+      patch([[.151,.40,.393],[.32,.40,.331],[.305,.214,.302],[.162,.209,.37]], 'breast-pocket', 0x78b0ad);
       const band = add(torso, new THREE.CylinderGeometry(.457,.449,.095,24,1,true),
         new THREE.MeshStandardMaterial({color:0x816046}), 'waistband');
       band.position.set(0,-.88,.035);
@@ -1225,7 +1232,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const x = p.getX(i), y = p.getY(i);
           const pull = .15 * THREE.MathUtils.smoothstep(Math.abs(x), .26, .53)
             * THREE.MathUtils.smoothstep(y, .07, .58);
-          const glide = yokes ? pull * 3.4 : 0;
+          const glide = yokes ? pull * 3.55 : 0;
           skinIndices.push(0,boneSlot(shoulders[Number(x>0)]),yokes ? yokes[Number(x>0)] : 0,0);
           skinWeights.push(1-pull-glide,pull,glide,0);
         } else if (mesh.name === 'outfit-neck') {

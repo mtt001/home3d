@@ -985,7 +985,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         const lift=(spec.shrug || 0)*w;
         exDir.y += .28*lift;
         const guide = shirtGuides[i];
-        if (guide) parts.torso.worldToLocal(arm.getWorldPosition(armAtRest));
+        if (guide) arm.getWorldPosition(armAtRest);
         clavicleRest[i].copy(clavicle.position);
         rolledShoulders = true;
         if (lift) {
@@ -996,7 +996,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         if (guide) {
           // Transfer the socket displacement in shirt space. Keeping this
           // independent of arm rotation avoids twisting the edge on a raise.
-          parts.torso.worldToLocal(arm.getWorldPosition(guide.position)).sub(armAtRest);
+          arm.getWorldPosition(guide.position);
+          // A loose sleeve glides forward with the arm but takes up slack
+          // vertically before the cuff and shoulder seam start to rise.
+          guide.position.y = THREE.MathUtils.lerp(armAtRest.y, guide.position.y, 0.83);
+          parts.torso.worldToLocal(guide.position).sub(parts.torso.worldToLocal(armAtRest));
           guide.updateMatrixWorld(true);
         }
       }

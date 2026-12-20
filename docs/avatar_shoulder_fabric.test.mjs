@@ -85,3 +85,34 @@ test('the actual sleeve fabric follows both shoulders in both directions, then r
   frame(exercise.standPose());
   for(const s of sleeves)assert.equal(s.guide.position.length(),0);
 });
+
+test('upper fabric stays below a padded shoulder silhouette without pinning the sleeve', {skip}, async t => {
+  const {avatar,bone,THREE:T}=await load();
+  avatar.hide(); t.after(()=>avatar.hide());
+  const mesh=avatar.root.getObjectByName('outfit-baked');
+  // Sample the outer skin, independent of the hidden joint and seam cover.
+  const sleeves=['l','r'].map(side=>({
+    first:mesh.userData.parts.find(p=>p.name==='outfit-continuous-sleeve-'+side).vertexStart+4*18,
+    hip:bone('upperleg'+side), crown:[]
+  }));
+  const p=new T.Vector3();
+  for (let i=-20;i<=180;i++) {
+    avatar.update({x:0,z:0,time:(i+21)/60,dt:1/60,visible:true,yaw:0,
+      exercise:{pose:at(Math.max(0,i/60))}});
+    if (i<0 || i%3) continue;
+    avatar.root.updateMatrixWorld(true);
+    for(const s of sleeves) {
+      const y=s.hip.getWorldPosition(p).y;
+      const heights=[];
+      for(let j=s.first;j<s.first+9*18;j++)
+        heights.push(mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld).y-y);
+      heights.sort((a,b)=>b-a);
+      s.crown.push(heights.slice(0,12).reduce((a,b)=>a+b,0)/12);
+    }
+  }
+  for(const {crown} of sleeves) {
+    const rise=heightRange(crown);
+    assert.ok(rise>1.25 && rise<2.96,'sleeve rise in cm '+rise);
+    assert.ok(Math.max(...crown)<64.7,'shoulder peak in cm '+Math.max(...crown));
+  }
+});
