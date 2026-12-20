@@ -1,7 +1,7 @@
 // Life applies this after the standard grip. Match the four pads to the
-// vessel profile, then oppose the thumb around the web of the fitted hand.
-export function vesselGrip(T, frame, curl, grip, oppose, roll = 0) {
-  const web = new T.Vector3(-0.045, 0.038, -0.002);
+// grip profile, then oppose the thumb around the web of the fitted hand.
+export function vesselGrip(T, frame, curl, grip, oppose, roll = 0, index = 1) {
+  const web = new T.Vector3(index ? -0.045 : 0.045, 0.038, -0.002);
   const axis = new T.Vector3(),
     rotation = new T.Quaternion(),
     anchor = new T.Vector3();
@@ -12,9 +12,19 @@ export function vesselGrip(T, frame, curl, grip, oppose, roll = 0) {
     joint = null;
   };
   frame.grasp = (arms, close, reach = close, spread = 0) => {
-    const { palm, fingers, thumb } = arms.sides.R;
-    if (!palm || !thumb || fingers.length !== 4 || !reach) return;
-    const hand = frame.hands[1];
+    const { palm, fingers, thumb } = arms.sides[index ? 'R' : 'L'];
+    if (
+      !palm ||
+      !thumb ||
+      fingers.length !== 4 ||
+      !fingers[0]?.[0] ||
+      !fingers[1]?.[0] ||
+      !fingers[2]?.[0] ||
+      !fingers[3]?.[0] ||
+      !reach
+    )
+      return;
+    const hand = frame.hands[index];
     axis.set(1, 0, 0).applyQuaternion(hand);
     for (let i = 0; i < 4; i++) {
       arms.turn(fingers[i][0], rotation.setFromAxisAngle(axis, (0.37 * spread - curl[i]) * close));
@@ -24,7 +34,7 @@ export function vesselGrip(T, frame, curl, grip, oppose, roll = 0) {
     joint = thumb;
     saved.copy(thumb.position);
     axis.set(0, 1, 0).applyQuaternion(hand);
-    arms.turn(thumb, rotation.setFromAxisAngle(axis, grip * 0.7 * close));
+    arms.turn(thumb, rotation.setFromAxisAngle(axis, grip * (index ? 0.7 : -0.7) * close));
     thumb.worldToLocal(palm.localToWorld(anchor.copy(web)));
     axis.set(-1, 0, 0).applyQuaternion(hand);
     arms.turn(thumb, rotation.setFromAxisAngle(axis, (oppose + 0.36 * spread) * reach));
