@@ -368,7 +368,7 @@ export function makeDogBrain(model, items) {
   function finishGoal(agent) {
     if(agent.life&&agent.nextAction==='life'){life?.arrive?.(agent);return;}
     agent.path = []; agent.pathIndex = 0;
-    if(agent.nextAction==='investigate'){
+    if(agent.nextAction==='investigate'||(agent.nextAction==='wander'&&agent.clock>12)){
       agent.state='sniff';agent.speed=agent.speedTarget=0;agent.until=agent.clock+(agent.index?1.3:2.5);
     }else if (agent.nextAction === 'rest') {
       const companionResting=agents.some(other=>other!==agent&&['sit','down','stretch'].includes(other.state));

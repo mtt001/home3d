@@ -91,7 +91,7 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     game.tick(Math.min(dt,.1),player,grip,mouth,pull);
     const {phase,carrier,toy,force}=game;
     if(!drag){
-      const text=(carrier?(carrier.endsWith('2')?'莎拉 · ':'瑪吉 · '):'')+
+      const text=(carrier?(carrier.endsWith('2')?'莎拉 ':'瑪吉 '):'')+
         (labels[phase]??(miss?'前方太窄，請轉向空地':'點擊向前拋，拖曳瞄準蓄力'))+(phase==='tug'?' '+Math.round(force/26*100)+'%':'');
       if(hint.textContent!==text)hint.textContent=text;
     }
