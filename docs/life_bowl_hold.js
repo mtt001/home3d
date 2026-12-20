@@ -54,3 +54,21 @@ export function bowlSupport(T, root) {
     return { aim, hand, grasp, offset, weight: k, hold: carry ? Math.max(motion.hold, contact?.hold ?? 0) : 1 };
   };
 }
+
+// Open the left thumb along the foot ring while the palm supports the base.
+// Fade back into the side grip as the wrist rounds the bowl.
+const cradle = new URLSearchParams(globalThis.location?.search).get('lifeBowlThumb') !== 'off';
+export function cradleThumb(arms, pose, contact, axis, q) {
+  const { palm, thumb } = arms.sides.L;
+  if (!cradle || !thumb || !palm) return;
+  const amount = pose.carryTime == null
+    ? pose.weight * (contact?.grip ?? 1)
+    : 1 - smooth((pose.carryTime - .1) / .19);
+  if (!amount) return;
+  // Preserve the seated curl through the first few frames of the transfer.
+  if (pose.carryTime != null) arms.grip('L', .18 * (1 - smooth(pose.carryTime / .115)));
+  axis.set(.17, 0, -.31);
+  const angle = axis.length() * amount;
+  axis.normalize().applyQuaternion(palm.getWorldQuaternion(q));
+  arms.turn(thumb, q.setFromAxisAngle(axis, angle));
+}

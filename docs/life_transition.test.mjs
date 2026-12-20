@@ -330,6 +330,11 @@ function checkBowlGrip(avatar, bone, T, bowl, frame, closed = true) {
   const [palm, thumb, fingers] = gaps;
   const message = `palm/thumb/fingers at ${frame} (cm): ${gaps}`;
   assert.ok(palm > 0 && thumb >= -.1 && fingers >= -.1, message);
+  // Include the last seated frame and the entire underhand-to-side change.
+  // Keep the thumb close to the foot ring until it starts to withdraw.
+  if (frame >= -1 && frame < 7) {
+    assert.ok(thumb > 0 && thumb < (frame < 6 ? .35 : .9), message);
+  }
   if (closed) assert.ok(palm < 1 && thumb < .35 && fingers < .35, message);
 }
 
@@ -364,7 +369,7 @@ test('the same empty bowl follows the left palm across 4C and passes under the t
     avatar.update({ visible: true, x: p.x, z: p.y, yaw, dt, seated: !!seat,
       seatOffset: seat?.seatOffset, walking: before !== point, life: life.pose });
     if (i === -1) bowl = avatar.root.getObjectByName('life-dinner-bowl');
-    if (i >= 8 && i < 70) checkBowlGrip(avatar, bone, T, bowl, i, false);
+    if (i >= -1 && i < 70) checkBowlGrip(avatar, bone, T, bowl, i, false);
     if (i < 70) continue;
     if (life.pose?.id === 'wash' && life.pose.t >= 13.6) break;
     assert.ok(bowl && bowl.parent.parent.visible && !bowl.children[0].visible);
