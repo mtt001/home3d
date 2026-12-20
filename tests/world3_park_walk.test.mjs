@@ -954,3 +954,40 @@ test('Folded wings stay bilateral and share one material across the diving head 
   for(let i=0;i<330;i++)family.update(true,1/60,false,false);
   assert.equal(young.geometry,mesh);
 });
+
+test('Ducklings glance in sequence without neck drift or detached bill reflections',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene();
+  const plane=new T.Mesh(new T.PlaneGeometry(),new T.MeshPhongMaterial());
+  plane.name='glance-water';scene.add(plane);
+  const family=lakeFamily(T,scene,{...lake,id:plane.name},onLake);
+  await import('../docs/walk3d/lake_surface.js');
+  const heads=scene.getObjectByName('Duckling glances'),bodies=scene.getObjectByName('Dahu ducklings');
+  assert.ok(heads.isInstancedMesh&&heads.count===3&&heads.material===bodies.material);
+  assert.ok((heads.geometry.attributes.position.count+bodies.geometry.attributes.position.count)/3<3000);
+  const shader={uniforms:{},vertexShader:T.ShaderLib.phong.vertexShader,fragmentShader:T.ShaderLib.phong.fragmentShader};
+  const h=new T.Matrix4(),b=new T.Matrix4(),axis=new T.Vector3(0,1,0);
+  const previous=[0,0,0],peaks=[0,0,0],times=[0,0,0];
+  for(let f=1;f<=26*60;f++){
+    family.update(true,1/60,false,false);
+    if(f===1)plane.material.onBeforeCompile(shader);
+    for(let i=0;i<3;i++){
+      heads.getMatrixAt(i,h);bodies.getMatrixAt(i,b);
+      const neck=new T.Vector3(0,.16,.144).applyMatrix4(b);
+      assert.ok(neck.distanceTo(new T.Vector3().setFromMatrixPosition(h))<.0001);
+      const q=swim(feeding(f/60).travel,i+1);
+      for(const [key,y,z] of [['chickHeads',.149,.05],['chickBills',.12,.195]]){
+        const reflected=shader.uniforms[key].value[i+1].clone().multiplyScalar(.56)
+          .applyAxisAngle(axis,q.yaw).add(new T.Vector3(q.x,q.bob,q.z));
+        assert.ok(reflected.distanceTo(new T.Vector3(0,y,z).applyMatrix4(h))<.0001);
+      }
+      const dir=new T.Vector3(0,0,1).transformDirection(h).applyAxisAngle(axis,-q.yaw);
+      const yaw=Math.atan2(dir.x,dir.z);
+      assert.ok(Math.abs(yaw-previous[i])<.055);
+      previous[i]=yaw;
+      if(f<=780&&Math.abs(yaw)>peaks[i]){peaks[i]=Math.abs(yaw);times[i]=f;}
+      if(f===780||f===1560)assert.ok(Math.abs(yaw)<.001);
+    }
+  }
+  assert.ok(peaks[0]>2&&peaks[1]>1.8&&peaks[2]>.5&&peaks[2]<.7);
+  assert.ok(times[0]<times[1]&&times[1]<times[2]);
+});
