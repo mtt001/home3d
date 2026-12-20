@@ -160,6 +160,7 @@ export function lifeRig(T,root,arms,model){
     const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root,head))(t,arms,weight);
     const cleaning=prop.brush&&prop.brush(t,points);
+    update?.watch?.(t,arms,weight);
     const milk=update?.prepare?.(t,points,arms,weight);
     const serving=update?.serve?.(t,points,arms,weight);
     const palms=serving||prop.bite||milk||cleaning||can||drink;
@@ -216,6 +217,7 @@ export function lifeRig(T,root,arms,model){
     }else base.scale.setScalar(counter?1:weight);
     for(const [i,side] of ['L','R'].entries()){
       const carrying=!i&&motion;
+      if(i)update?.guide?.(t,points);
       if(finish&&i)points[i]=finish.aim;
       const contact=i&&grip?grip:grasp(pose,i,points[i]);
       const [s,f,h]=carrying?.aim||contact?.aim||points[i],p=i?right:left;

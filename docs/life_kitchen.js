@@ -1,3 +1,5 @@
+import { stoveMotion } from './life_stove.js';
+import { watchStove } from './life_feed_gaze.js';
 import { makeServings, serving } from './life_feed.js';
 // Original temporary fixtures. Everything lives in the Life prop cache,
 // independent of the scanned boxes, static batches and plan serialization.
@@ -144,14 +146,14 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     cup(spatula, wood, 0, -6, 0, 1.25, 25);
     box(spatula, steel, 0, -20, 0, 7, 8, 1.3);
     const steam = drops(left, 0xffedcf, 3);
-    return (time) => {
+    const cook = (time) => {
       const a = action(id, time);
       drawer.position.z = 9 * a.drawer;
-      right.scale.multiplyScalar(1 - pulse(a.t, 0, 5.6, 0.7));
+      right.scale.multiplyScalar(1 - pulse(a.t, 0, cook.guide ? 6.04 : 5.6, cook.guide ? 0.99 : 0.7));
       const { tip, toss } = stir(time);
       left.rotation.x = tip;
       left.rotation.z = 0.035 * Math.sin(time * 2);
-      spatula.rotation.set(0.42 + 0.09 * Math.sin(time * 3), 0.38, -0.27 - 0.1 * Math.cos(time * 3));
+      if (!cook.guide) spatula.rotation.set(0.42 + 0.09 * Math.sin(time * 3), 0.38, -0.27 - 0.1 * Math.cos(time * 3));
       greens.forEach((veg, i) => {
         const phase = i * 2.4 + time * 0.7,
           r = 3 + i * 0.56;
@@ -161,6 +163,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
           -18 + r * Math.sin(phase) - 4 * toss,
         );
         veg.rotation.set(0.18 + toss * (1 + i * 0.19), phase, 0.2 + toss);
+        cook.scoop?.(veg);
       });
       steam.forEach((m, i) => {
         const k = (time * 0.63 + i / 3) % 1;
@@ -168,6 +171,8 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
         m.scale.setScalar(Math.sin(Math.PI * k));
       });
     };
+    if (watchStove) Object.assign(cook, stoveMotion(T,root,head,left,spatula));
+    return cook;
   }
   if (id === 'balcony') {
     box(base, wood, 0, 50, -39, 48, 4, 20);

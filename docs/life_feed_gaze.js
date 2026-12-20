@@ -4,6 +4,10 @@ const options = new URLSearchParams(globalThis.location?.search);
 export const watchBowls =
   extendedLife && options.get('lifeServe') !== 'off' && options.get('lifeFeedGaze') !== 'off';
 
+export const watchStove = extendedLife && options.get('lifeStove') !== 'off';
+export function stoveSide(t) {
+  return 0.5 + 0.22 * pulse(t % 14, 0, 5.9, 1.35);
+}
 export const watchPlants = extendedLife && options.get('lifePour') !== 'off' && options.get('lifeBloom') !== 'off';
 export function plantSide(time) {
   const t = time % 14;
@@ -20,6 +24,7 @@ export function watchSide(time) {
   return smooth((t - 5.65) / 1.72) - 0.5 * smooth((t - 10.85) / 1.03) - 0.5 * smooth((t - 12.75) / 1.25);
 }
 export function taskLook(life) {
+  if (watchStove && life?.id === 'cook' && Number.isFinite(life.t)) return life.weight ?? 1;
   if (watchPlants && life?.id === 'balcony' && Number.isFinite(life.t))
     return plantLook(life.t) * (life.weight ?? 1);
   return watchBowls && life?.id === 'feed' && Number.isFinite(life.t)

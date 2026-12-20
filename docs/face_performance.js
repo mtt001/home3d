@@ -1,4 +1,4 @@
-import { taskLook, watchSide, plantSide } from './life_feed_gaze.js';
+import { taskLook, watchSide, plantSide, stoveSide } from './life_feed_gaze.js';
 import {expressionClock} from './face_context.js';
 import {makePortrait} from './avatar_face.js';
 
@@ -41,7 +41,7 @@ export function facePerformance(T,mesh,fit,grain,surface){
     const parting=Math.min(1,yawn+.17*effortFace);
     const blink=state.blink, close=(1-blink)*Math.min(1,.15*smile+.25*focus+.93*yawn+.21*effortFace);
     const shut=blink+close;
-    const side=life?.id==='balcony' ? plantSide : watchSide;
+    const side=life?.id==='cook' ? stoveSide : life?.id==='balcony' ? plantSide : watchSide;
     const targetX=watching ? .008*(1-2*side(life.t+.12)) : 0;
     for(const p of cards){
       let dx=0,dy=0,dz=0;
