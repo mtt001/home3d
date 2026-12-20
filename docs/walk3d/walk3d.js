@@ -395,7 +395,7 @@ function setLake(on){
 }
 lakeButton.onclick=()=>setLake(watchLake!==true);
 lilyButton.onclick=()=>setLake(watchLake==='lilies'?false:'lilies');
-let updateFeet=null,updateClips=null,attachClip=null,updateCuffs=null;
+let updateFeet=null,updateClips=null,attachClip=null,updateCuffs=null,updateWeave=null;
 let neighbour=null,street=null,streetText=null,garden=null,gameTime=0,returning=false;
 let dark=params.has('night'),rain=params.has('rain');
 if(!game)$('night').disabled=$('rain').disabled=true;
@@ -431,6 +431,9 @@ function loadStreet(){
   import('./foot_shadows.js').then(({footShadows})=>{
     updateFeet=footShadows(T,scene,shadowMat.map,dogs);
   }).catch(error=>console.warn('Using body shadows only',error));
+  import('./leash_weave.js').then(({leashWeave})=>{
+    updateWeave=leashWeave(T,leashes);
+  }).catch(error=>console.warn('Using plain leads',error));
   import('./leash_cuffs.js').then(({leashCuffs})=>{
     updateCuffs=leashCuffs(T,scene);
   }).catch(error=>console.warn('Using bare leash handles',error));
@@ -740,6 +743,7 @@ function loop(){
     if(mode===2)leashes[0].visible=false;
     if(mode===4)leashes[1].visible=false;
   }else leashSystem.hide();
+  updateWeave?.(detailed);
   updateFeet?.(detailed,owner,dir);
   updateClips?.(detailed?leashes:null,dogs,tips);
   [man,...dogs].forEach((actor,i)=>{

@@ -1485,3 +1485,38 @@ test('Leash snap pivots around each D-ring, follows tension and keeps the rope s
     }
   }
 });
+
+test('Woven leads keep stitch pitch and clip phase while extending, sagging and changing tier',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),V=T.Vector3;
+  const {createWorldLeashes}=await import('../docs/avatar_leashes.js');
+  const {leashWeave}=await import('../docs/walk3d/leash_weave.js');
+  const ropes=createWorldLeashes({THREE:T,scene,scale:.01}),meshes=ropes.meshes;
+  const plain=meshes.map(m=>m.material),weave=leashWeave(T,meshes);
+  const hands=[new V(.3,.95,0),new V(-.3,.95,0)],tips=[new V(.65,.38,.6),new V(-.65,.38,.6)];
+  const maps=[];
+  for(let i=0;i<=180;i++){
+    for(const tip of tips)tip.z=.6+3.9*Math.sin(Math.PI*i/180);
+    ropes.update({hands,tips,body:new V(),taut:tips.map(t=>t.z>1.2)});
+    const previous=meshes.map(m=>m.geometry.attributes.position.version);
+    weave(true);
+    for(const [k,m] of meshes.entries()){
+      const {uv,position}=m.geometry.attributes,{sides,ringCount}=m.geometry.userData;
+      assert.equal(position.version,previous[k]);
+      if(!i)maps.push(m.material.map);
+      const map=maps[k];
+      assert.equal(m.material.map,map);
+      assert.equal(map.image.data.byteLength,16384);
+      assert.ok(map.generateMipmaps&&map.minFilter===T.LinearMipmapLinearFilter);
+      assert.equal(map.wrapT,T.RepeatWrapping);
+      const center=n=>new V().fromBufferAttribute(position,n).lerp(new V().fromBufferAttribute(position,n+sides/2),.5);
+      assert.equal(uv.getY((ringCount-1)*sides),0);
+      for(let n=0;n<position.count;n+=sides){
+        for(let s=0;s<sides;s++)assert.equal(uv.getX(n+s),s%2);
+        if(n)assert.ok(Math.abs((uv.getY(n-sides)-uv.getY(n))*.052-center(n).distanceTo(center(n-sides)))<1e-6);
+      }
+    }
+  }
+  assert.notDeepEqual(maps[0].image.data,maps[1].image.data);
+  weave(false);
+  meshes.forEach((m,k)=>assert.equal(m.material,plain[k]));
+});
