@@ -88,7 +88,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     }
   });
 
-  let povDogId=null;
+  let povDogId=null, lensDogId=null;
   const dogPicker=document.createElement('select');
   dogPicker.setAttribute('aria-label','選擇狗狗視角');
   Object.assign(dogPicker.style,{position:'absolute',right:'18px',top:'120px',zIndex:70});
@@ -612,6 +612,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const workoutLabel = workout.phase === 'walking' ? '前往空地' : (exState.active && !exState.ending ? exState.label : '');
     hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
     hud.update({workout:workoutLabel, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
+    lensDogId=null;
     let avatarState = null;
     if (orbitBar.hidden === orbitEnabled()) orbitBar.hidden = !orbitBar.hidden;
     if (events.avatarEnabled()) {
@@ -640,7 +641,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);
-      if(view){camera.position.set(view.x,view.y,view.z);camera.rotation.set(0,-view.yaw,0,'YXZ');}
+      if(view){lensDogId=pose.id;camera.position.set(view.x,view.y+(pose.elevation||0),view.z);camera.rotation.set(0,-view.yaw,0,'YXZ');}
       else camera.position.set(point.x - cx, cameraY, point.y - cy);
       restoreOcclusion();
     }
@@ -667,6 +668,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   return {
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
+    get lensDogId(){return active && events.dogViewEnabled() ? lensDogId : null;},
     get avatarRoot(){return avatar.root;},
     get seatItemId(){return active?events?.seatItemId?.():null;},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},

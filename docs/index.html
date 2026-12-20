@@ -679,6 +679,7 @@ import * as LabelOutdoor from './label_outdoor.js';
 import {installStreetView} from "./streetview_panel.js";
 import {installTouchParity} from './touch_parity.js';
 import {decodeLayout, makeShareUrl, MAX_FRAGMENT_LENGTH} from './layout_share.js';
+import { renderDogView } from './dog_view_camera.js';
 import { createFPV } from './fpv.js';
 import { createFPVCardboard } from './fpv_cardboard.js';
 import { makeR1WoodWardrobe } from './r1_wood.js';
@@ -2993,7 +2994,7 @@ function loop(now=0, frame=null) {
       for(const o of objects)if(o.visible){streetHidden.push(o);o.visible=false;}
     }
   }
-  try { renderFrame(xrPresenting); }
+  try { renderDogView(groups,fpv.lensDogId,()=>renderFrame(xrPresenting)); }
   finally {
     for(const o of streetHidden)o.visible=true;
     streetHidden.length=0;
