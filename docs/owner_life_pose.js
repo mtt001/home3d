@@ -1,4 +1,5 @@
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
 import {targets,extendedLife} from './life_story.js';
 import {expressive} from './motion_dynamics.js';
@@ -75,14 +76,16 @@ function build(T,id,extra){
   if(extra==='stool'){
     cup(base,wood,0,43,20,17,4);cup(base,ink,0,21,20,3,42);cup(base,ink,0,1,20,16,2);
   }
-  const update=extendedLife&&kitchen(T,id,{base,left,right,box,cup,mesh});
+  const parts={base,left,right,box,cup,mesh};
+  const update=extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
   return {group,left,right,base,update};
 }
 
-export function lifeRig(T,root,arms){
+export function lifeRig(T,root,arms,model){
+  const rest=recliner(T,model);
   const cache=new Map(),target=new T.Vector3();
   let previous;
-  return pose=>{
+  function animate(pose){
     if(previous)previous.visible=false;
     if(!pose)return;
     const {id,t,weight,extra}=pose,key=id+extra;
@@ -103,8 +106,17 @@ export function lifeRig(T,root,arms){
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
       p.scale.setScalar(weight);
     }
+    if(id==='sleep'||id==='wake'){
+      rest.apply(pose);
+      for(const side of ['L','R']){
+        const palm=arms.sides[side].palm;
+        if(palm)root.worldToLocal(palm.getWorldPosition((side==='L'?left:right).position));
+      }
+    }
     if(update)update(t,weight);
     if(id==='water')right.rotation.x=-.52-.32*Math.sin(t*2);
     if(id==='coffee')right.rotation.x=.55*(.5-.5*Math.cos(t*1.35))**3;
-  };
+  }
+  animate.restore=rest.restore;
+  return animate;
 }

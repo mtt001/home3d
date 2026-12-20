@@ -1054,6 +1054,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   };
 
   function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt } = {}) {
+    lifePose?.restore();
     const leashes = Boolean(leashesInput);
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, playback, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
     // External rope renderers opt in explicitly. An omitted flag means free hands.
@@ -1379,7 +1380,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       }
       root.updateMatrixWorld(true);
     }
-    if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms);
+    if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms,normalized);
     lifePose?.(life);
     blendHands?.(playPose?.arms,life,play,leashHeld);
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });

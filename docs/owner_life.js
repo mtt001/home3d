@@ -35,13 +35,14 @@ export function station(id,items,nav,start){
   const byId=name=>visible.find(i=>i.id===name);
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
-  const item=({fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),cook:byId('廚房-6'),desk:byId('書桌-1'),
+  const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
-    || (['read','tv','sleep'].includes(id)&&byId('客廳-2'));
+    || (['read','tv','sleep','wake'].includes(id)&&byId('客廳-2'));
   if(!item)return null;
   const local=(x,y)=>offset(item,x,-y,item.angle||0);
   let goals,seat,focus=item,extra;
   switch(id){
+    case 'brush': goals=[local(12,-48),local(0,-53)];break;
     case 'fridge': goals=[local(-39,item.d/2+43)];focus=local(-39,item.d/2);break;
     case 'wash': goals=[local(0,-item.d/2-23)];break;
     case 'feed': goals=[local(0,item.d/2+48)];break;

@@ -1,11 +1,14 @@
 // Optional extended Taipei schedule. Keep the original public day API available.
 export const extendedLife = new URLSearchParams(globalThis.location?.search).get('life') !== 'classic';
 export const additions = [
-  [7, 'fridge', '拿鮮奶 Milk from the fridge'],
-  [12, 'feed', '準備狗狗午餐 Fill the bowls'],
-  [14, 'balcony', '後陽台澆花 Water the plants'],
-  [18, 'feed', '狗狗晚餐 Dinner for two'],
-  [19.5, 'wash', '清洗餐具 Wash the dishes'],
+  [6, 'wake', '早安 · Wake up together'],
+  [6.5, 'coffee', '沖咖啡 · Making coffee'],
+  [22.5, 'brush', '睡前刷牙 · Brush teeth'],
+  [7, 'fridge', '拿鮮奶 · Milk from the fridge'],
+  [12, 'feed', '準備狗狗午餐 · Fill the bowls'],
+  [14, 'balcony', '後陽台澆花 · Water the plants'],
+  [18, 'feed', '狗狗晚餐 · Dinner for two'],
+  [19.5, 'wash', '清洗餐具 · Wash the dishes'],
 ];
 export const clamp01 = (x) => Math.max(0, Math.min(1, x));
 export function smooth(x) {
@@ -38,13 +41,31 @@ export function action(id, seconds) {
     t,
   };
 }
-export const frames = { fridge: [-1.66, 119], feed: [3.1, 32], balcony: [-1.53, 86], wash: [-1.25, 98] };
+export const frames = {
+  brush: [1.46, 145],
+  wake: [0.62, 76],
+  fridge: [-1.66, 119],
+  feed: [3.1, 32],
+  balcony: [-1.53, 86],
+  wash: [-1.25, 98],
+};
 
 // Wrist coordinates in cm in the standing owner's frame (right, forward, up).
 export function targets(id, time) {
   const { t, door, bottle, side, pour, drawer } = action(id, time);
   const wave = Math.sin(time * 3);
   const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+  if (id === 'brush') {
+    const scrub = pulse(t, 0.25, 13.75, 1.8);
+    return [
+      [-14, 26, 102],
+      mix([15, 31, 98], [5 + 1.8 * Math.sin(t * 11), 25, 146 + Math.sin(t * 5)], scrub),
+    ];
+  }
+  if (id === 'wake') {
+    const stretch = pulse(time, 3.1, 7.8, 2);
+    return [-1, 1].map((s) => mix([s * 10, 18, 68], [s * 39, 7, 139], stretch));
+  }
   if (id === 'fridge') {
     const grip = [38 - 24 * Math.cos(door * 1.34), 31 - 24 * Math.sin(door * 1.34), 119];
     const pick = mix([19, 38, 111], [10, 21, 136], bottle);

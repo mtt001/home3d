@@ -152,3 +152,5 @@ ODbL). Garden furniture and the secondary walking path are estimates.
 
 RENDER3 phase 2 uses original procedural timber normals, woven sheen, plaster and
 brushed sink shading. Reference photos remain local and supply no texture pixels.
+LIFE3 night props in life_night.js (toothbrush, rinse cup, cloth sleep mask, pillow and
+paired dog beds) and recline animation are original Home3D procedural work.

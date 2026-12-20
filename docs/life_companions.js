@@ -1,5 +1,6 @@
 // Use the ordinary dog grid for the approach. The lap arc is visual only:
 // the simulation keeps the free takeoff cell for the dog's return.
+import { rendezvous } from './life_night.js';
 import { extendedLife, smooth } from './life_story.js';
 export function companions(agents, move, end, bowlFor) {
   const slots = new Map();
@@ -8,7 +9,8 @@ export function companions(agents, move, end, bowlFor) {
     for (const a of agents) {
       const key = a.item.id;
       let slot = slots.get(key);
-      const requested = id === 'feed' || (id === 'read' && key === '狗-2');
+      const night = id === 'sleep' || id === 'wake';
+      const requested = night || id === 'feed' || (id === 'read' && key === '狗-2');
       if (slot && (!requested || id !== slot.id || slot.token !== a.play)) {
         end(slot.token);
         slots.delete(key);
@@ -16,12 +18,13 @@ export function companions(agents, move, end, bowlFor) {
       }
       if (!requested || a.visit || a.reserved || a.guidePaused || a.guideRoute || (a.play && !slot)) continue;
       if (!slot) {
-        const goal =
-          id === 'feed'
+        const goal = night
+          ? rendezvous(owner, a.index)
+          : id === 'feed'
             ? bowlFor(key)
             : {
                 point: { x: owner.x + 64 * Math.sin(owner.yaw), y: owner.y - 64 * Math.cos(owner.yaw) },
-                heading: owner.yaw + Math.PI / 2,
+                heading: owner.yaw - Math.PI / 2,
               };
         const token = {};
         if (!goal || !move(key, goal.point, 92, token)) continue;
@@ -32,7 +35,11 @@ export function companions(agents, move, end, bowlFor) {
       slot.age += dt;
       slot.token.heading = slot.goal.heading;
       a.until = Infinity;
-      if (id === 'feed') {
+      if (id === 'sleep') {
+        a.state = slot.age < 1.1 ? 'sit' : 'down';
+      } else if (id === 'wake') {
+        a.state = slot.age < 2 ? 'stand' : 'sit';
+      } else if (id === 'feed') {
         const time = owner.t % 14;
         a.state = slot.age < 1.45 ? 'stand' : slot.age > 1.6 && time > 10.9 ? 'eat' : 'sit';
       } else {
@@ -47,6 +54,15 @@ export function companions(agents, move, end, bowlFor) {
     }
   }
   function pose(a, p, dt) {
+    const task = slots.get(a.item.id);
+    if (task?.id === 'sleep' && task.age > 0) {
+      p.elevation = 4 * smooth(task.age / 0.7);
+      if (task.age > 1.3) p.sofa = 'sleep';
+    }
+    if (task?.id === 'wake' && task.age > 0) {
+      p.excitement = Math.max(p.excitement, 0.85);
+      p.focus = task.goal.owner;
+    }
     const target = a.lapTarget;
     if (!target) return;
     const slot = slots.get(a.item.id);

@@ -137,3 +137,68 @@ test('wok transfer follows wrist lift and settles before the next toss', () => {
   assert.ok(flights >= 2);
   assert.equal(last.tip, 0);
 });
+
+import { dim, rendezvous } from './life_night.js';
+test('bedtime dimming and sunrise ease in opposite directions', () => {
+  let dusk = 0,
+    dawn = 1;
+  for (let i = 0; i < 400; i++) {
+    const t = i / 60;
+    const dark = dim({ id: 'sleep', t, weight: Math.min(1, t) }),
+      light = dim({ id: 'wake', t, weight: 1 });
+    assert.ok(dark >= dusk && dark - dusk < 0.01);
+    assert.ok(light <= dawn && (i === 0 || dawn - light < 0.01));
+    dusk = dark;
+    dawn = light;
+  }
+  assert.ok(dusk > 0.85);
+  assert.equal(dawn, 0);
+  assert.equal(dim(null), 0);
+});
+test('both dogs navigate to separate mats, curl and return to greet at sunrise', () => {
+  const brain = makeDogBrain(M, structuredClone(M.furniture));
+  const room = { life: true, needs: true };
+  brain.setLivingRoom(room);
+  for (const id of ['sleep', 'wake']) {
+    const a = station(id, M.furniture, nav, nav.spawn());
+    const owner = (room.ownerActivity = { ...a.seat, id });
+    for (let i = 0; i < 340; i++) {
+      owner.t = i / 20;
+      brain.update(0.05);
+    }
+    brain.poses.forEach((p, j) => {
+      const target = rendezvous(owner, j).point;
+      assert.ok(Math.hypot(p.x - target.x, p.y - target.y) < 24, JSON.stringify({ id, p, target }));
+      if (id === 'sleep') {
+        assert.equal(p.sofa, 'sleep');
+        assert.equal(p.elevation, 4);
+        assert.equal(p.state, 'down');
+      } else {
+        assert.equal(p.state, 'sit');
+        assert.ok(p.excitement >= 0.85);
+        assert.equal(p.focus, owner);
+      }
+    });
+  }
+  room.ownerActivity = null;
+  brain.update(0.05);
+  for (const p of brain.poses) {
+    assert.equal(p.elevation, 0);
+    assert.ok(!brain.isPlaying(p.id));
+  }
+});
+test('sleep rolls the GLB onto the daybed and cancel restores the standing rig', { skip }, async () => {
+  const { avatar, bone, THREE: T } = await load();
+  const head = bone('head'),
+    v = new T.Vector3();
+  const frame = (life) =>
+    avatar.update({ visible: true, dt: 1 / 30, x: 0, z: 0, yaw: 0, seated: !!life, seatOffset: 1, life });
+  for (let i = 0; i < 180; i++) frame({ id: 'sleep', weight: 1, t: i / 30 });
+  assert.equal(avatar.root.getObjectByName('life-sleep-mask')?.visible, true);
+  head.getWorldPosition(v);
+  assert.ok(v.y > 50 && v.y < 85 && v.x < -35 && v.z > 20, JSON.stringify(v));
+  for (let i = 0; i < 80; i++) frame(null);
+  head.getWorldPosition(v);
+  assert.equal(avatar.root.getObjectByName('life-sleep-mask').visible, false);
+  assert.ok(Math.abs(v.x) < 10 && v.y > 130, JSON.stringify(v));
+});

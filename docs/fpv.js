@@ -1,3 +1,4 @@
+import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt} from './owner_life.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
@@ -851,8 +852,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     // What the dogs need to keep clear of the body and play around it: null when idle, otherwise the move, where he is
     // (plan cm, the same frame as playOwner) and the floor patch the exercise needs along his facing.
     get lightsOut(){
-      const a=life.pose;
-      return a?.id==='sleep'?a.weight*clamp((a.t-1)/3,0,1):0;
+      return dim(life.pose);
     },
     get ownerActivity(){
       const a=life.activity,p=a?.seat||point;
