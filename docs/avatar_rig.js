@@ -66,13 +66,15 @@ export function createArmReach({ THREE, root, parts }) {
     L: { arm: parts.armL, fore: parts.foreL, palm: parts.palmL, sign: -1 },
     R: { arm: parts.armR, fore: parts.foreR, palm: parts.palmR, sign: 1 }
   };
-  for (const s of Object.values(sides)) {
+  const hands = Object.values(sides);
+  for (const s of hands) {
     s.middle = s.palm?.children.find((b) => b.isBone && /^middlehand/i.test(b.name)) ?? null;
     // Finger segment bones fseg-<side>-<finger>-a|b|c from the outfit (none on older builds: the whole MiddleHand curls).
     s.fingers = [];
     s.palm?.traverse((b) => { const m = b.isBone && /^fseg-[lr]-(\d)-([abc])$/.exec(b.name); if (m) (s.fingers[+m[1]] ??= [])[m[2].charCodeAt(0) - 97] = b; });
     const thumb = (node) => node?.children.find((b) => b.isBone && /^thumb1/i.test(b.name));
     s.thumb = thumb(s.palm) ?? thumb(s.middle) ?? null;
+    if (s.thumb) s.thumbRest = new THREE.Vector3();
   }
   const saved = new Map(), touched = new Set();
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
@@ -90,6 +92,10 @@ export function createArmReach({ THREE, root, parts }) {
   }
   function restore() {
     for (const bone of touched) bone.quaternion.copy(saved.get(bone));
+    for (const s of hands) if (s.thumbMoved) {
+      s.thumb.position.copy(s.thumbRest);
+      s.thumbMoved = false;
+    }
     touched.clear();
   }
   // Apply a world-space rotation `q` to `bone` about its own joint, blended by weight.
@@ -176,7 +182,7 @@ export function createArmReach({ THREE, root, parts }) {
     return result;
   }
   /** Curl the mitten fingers (MiddleHand) towards the palm face and swing the thumb in. */
-  function grip(side, amount, curl = 2.5, roll = 0) {
+  function grip(side, amount, curl = 2.5, roll = 0, opposition = 0) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     if (!s.palm || !(amount > 0)) return;
     const k = clampNumber(amount, 0, 1);
@@ -200,7 +206,23 @@ export function createArmReach({ THREE, root, parts }) {
       turn(s.middle, qc.setFromAxisAngle(axis.set(1, 0, 0).applyQuaternion(qa), -curl * 0.5 * k));
     }
     if (s.thumb) {
-      turn(s.thumb, qc.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(qa), -s.sign * 0.7 * k));
+      turn(s.thumb, qc.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(qa), -s.sign * .7 * k * (1-opposition)));
+      if (opposition && s.fingers.length) {
+        // The GLB thumb origins differ between hands. Fold from the
+        // web of the fitted thumb, keeping that point planted in the palm.
+        if (!s.thumbMoved) s.thumbRest.copy(s.thumb.position);
+        s.thumbMoved = true;
+        s.palm.getWorldQuaternion(qa);
+        s.thumb.parent.getWorldQuaternion(qb);
+        qa.premultiply(qb.invert());
+        axis.set(-.87, 0, -s.sign*.49).normalize().applyQuaternion(qa);
+        qc.setFromAxisAngle(axis, .55*opposition);
+        va.set(-s.sign*.063, .016, -.007);
+        s.thumb.parent.worldToLocal(s.palm.localToWorld(va));
+        s.thumb.position.sub(va).applyQuaternion(qc).add(va);
+        s.thumb.quaternion.premultiply(qc);
+        s.thumb.updateMatrixWorld(true);
+      }
     }
   }
   // Solve both arms before guiding the opposite hand to the actual
@@ -1635,9 +1657,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const held=clampNumber(Number(Array.isArray(leashHeld) ? leashHeld[i] : leashHeld)||0,0,1);
         const sideSwing=i ? swing : -swing;
         const leading=i ? -pump : pump;
-        const loose=relaxed+.029*sideSwing+running*(.466+.044*leading);
-        const roll=(.056*sideSwing+running*(.16+.083*leading))*(1-held);
-        if (held || loose) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll);
+        const loose=relaxed+.029*sideSwing+running*(.516+.032*leading);
+        const roll=(.056*sideSwing+running*(-.269+.056*leading))*(1-held);
+        if (held || loose) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll, running*(.93+.065*leading)*(1-held));
       }
     }
     // Ground the animated feet after each moving or lowered pose.

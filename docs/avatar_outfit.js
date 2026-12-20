@@ -104,6 +104,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   // space, with a tapered root buried in the shirt and a smooth elbow bend.
   const torso = bone(/^torso$/i);
   const sleeveSides = 18;
+  // The bare wrist and the heel of the hand share a contour, normals,
+  // skin tone and palm bone. Match in palm space in every pose.
+  const wristEdge = (a) => [.071*Math.cos(a), .014, -.044*Math.sin(a)];
+  const wristNormal = (a) => new THREE.Vector3(Math.cos(a)/.071, 0, -Math.sin(a)/.044).normalize();
   for (const side of ['l', 'r']) {
     const joint = (name) => bone(new RegExp(`^${name}[._]?${side}$`, 'i'));
     const upper = joint('upperarm'), lower = joint('lowerarm'), palm = joint('palm');
@@ -125,6 +129,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     };
     const palmNormal = new THREE.Vector3(0,0,1).transformDirection(palm.matrixWorld)
       .transformDirection(torso.matrixWorld.clone().invert());
+    const palmToTorso = torso.matrixWorld.clone().invert().multiply(palm.matrixWorld);
     const clothRGB = sleeveMaterial.color.toArray();
     const skinTint = faceMaterial.color.toArray().map((v,k) => v / clothRGB[k]);
     let previousTangent, normal;
@@ -181,11 +186,19 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const depth = point.dot(palmNormal)-center.dot(palmNormal);
           point.addScaledVector(palmNormal,-depth*smooth(.86,1,t)*(.27+.26*cuffT));
         }
+        if (tailored && ring >= bodyRings-1) {
+          // Replace the buried end cap with a short taper. The last
+          // forearm section leads into the oval at the palm base.
+          const u = 1-cuffT;
+          const a = angle - (side==='l' ? .41 : -.325)*u;
+          const [x,y,z] = wristEdge(a);
+          point.set(x*(1+.118*u*u), y-.08*u, z*(1+.27*u*u)-.011*u*u).applyMatrix4(palmToTorso);
+        }
         positions.push(point.x, point.y, point.z);
         const crease = (0.07 * Math.exp(-(((t - 0.56) / 0.045) ** 2)) * (0.5 + 0.5 * Math.cos(angle)) + 0.035 * Math.max(0, Math.sin(angle * 4 + t * 20)) * smooth(0.5, 0.8, t));   // elbow crook and forearm wrinkles
         const tone = 1 - .19*muscle(.31,.014) - crease - 0.09 * cuffBand - 0.05 * Math.max(0, Math.cos(angle)) * smooth(0, 0.3, t) * (1 - smooth(0.3, 0.5, t));
         if (home && ring > 19) {
-          const skinTone = ring === 20 ? .76 : .98;
+          const skinTone = ring === 20 ? .76 : .98 + (tailored ? .02*cuffT : 0);
           shade.push(skinTint[0]*skinTone, skinTint[1]*skinTone, skinTint[2]*skinTone);
         } else {
           const fold = turn ? [.88,1.22,.76][ring-17] : roll ? (ring === 18 ? 1.38 : .85) : home ? 1 - 2 * crease : 1;
@@ -207,6 +220,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
     geometry.computeVertexNormals();
+    if (tailored) for (let j=0;j<sides;j++) {
+      const n = wristNormal(2*Math.PI*j/sides).transformDirection(palmToTorso);
+      geometry.attributes.normal.setXYZ((rings-1)*sides+j,n.x,n.y,n.z);
+    }
     const sleeve = new THREE.SkinnedMesh(geometry, sleeveShaded);
     sleeve.name = `outfit-continuous-sleeve-${side}`;
     sleeve.castShadow = sleeve.receiveShadow = true;
@@ -524,12 +541,18 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // in owner_play.js can close them round a ball or the leash) and a two-part thumb from Thumb1.
       const sign = side === 'l' ? 1 : -1, knuckleY = .241;
       const middle = palm.children.find((b) => b.isBone && /^middlehand/i.test(b.name));
-      const palmLoft = loft(9, 12, (t, a) => {
+      const palmLoft = loft(tailored ? 6 : 9, tailored ? sleeveSides : 12, (t, a) => {
+        if (tailored && t===0) return wristEdge(a);
+        if (tailored) t = .17+.83*t;
         const [u, v] = squircle(-a, 2.6), e = rounded(t, .12, .05);
         const smooth = Math.min(1, t / .65);
         const width = (.065 + .04 * smooth * smooth * (3 - 2 * smooth)) * e;
         return [width * u, -.035 + (.303-.023*u*u) * t, (.038 + .015 * Math.sin(Math.PI * t)-(tailored ? .017 : .01)*t**4) * e * v];
       });
+      if (tailored) for (let j=0;j<sleeveSides;j++) {
+        const n = wristNormal(2*Math.PI*j/sleeveSides);
+        palmLoft.attributes.normal.setXYZ(j,n.x,n.y,n.z);
+      }
       add(palm, palmLoft, faceMaterial, `smooth-hand-${side}`);
       // [x offset toward the thumb, length, radius, rest curl toward the palm]: index, middle, ring, little finger.
       // Each finger is three rigid segments on its own bones (fseg-<side>-<finger>-a|b|c, children of MiddleHand) so a

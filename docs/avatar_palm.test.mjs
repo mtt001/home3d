@@ -78,3 +78,41 @@ test('pausing freezes the hands and switching to pushups opens both support palm
   assert.ok(support.length>50);
   assert.ok(support.every(a=>a<28),'palms stay open for floor support');
 });
+
+test('jog faces relaxed palms inwards, tucks each thumb and gives control back on stop', {skip},async()=>{
+  const {avatar,bone,THREE:T}=await load(), mesh=avatar.root.getObjectByName('outfit-baked');
+  const coach=createExercise({routine:FITNESS,coached:true});
+  const probe=['l','r'].map((s,i)=>{
+    const palm=bone('palm'+s), thumb=bone('thumb1'+s), rest=thumb.position.clone();
+    const part=name=>mesh.userData.parts.find(p=>p.name==='outfit-'+name);
+    const nail=part('nail-'+s+'-thumb'), sleeve=part('continuous-sleeve-'+s), hand=part('smooth-hand-'+s);
+    const v=new T.Vector3(),normal=new T.Vector3(),q=new T.Quaternion(),mx=new T.Matrix4();
+    const pt=(n,out)=>mesh.getVertexPosition(n,out).applyMatrix4(mx);
+    return (inStride,stopped)=>{
+      palm.getWorldQuaternion(q);
+      mx.copy(palm.matrixWorld).invert().multiply(mesh.matrixWorld);
+      if (inStride) {
+        assert.ok(normal.set(0,0,-1).applyQuaternion(q).x*(i?-1:1)>.94,'socket facing in');
+        const center=new T.Vector3();
+        for(let j=0;j<nail.vertexCount;j++)center.add(pt(nail.vertexStart+j,v));
+        center.multiplyScalar(1/nail.vertexCount);
+        assert.ok(center.z<-.042 && center.z>-.10 && Math.abs(center.x)<.11,'thumb resting toward index');
+      }
+      // Independently skinned surfaces should meet even mid-transition.
+      for(let j=0;j<18;j++) {
+        const a=pt(sleeve.vertexStart+sleeve.vertexCount-18+j,v);
+        const b=pt(hand.vertexStart+j,normal);
+        assert.ok(a.distanceTo(b)<1e-5,'hole between palm and forearm');
+      }
+      if (stopped) assert.ok(thumb.position.distanceTo(rest)<1e-6,'unmodified bind position on exit');
+    };
+  });
+  coach.start();assert.ok(coach.goTo('jog-set'));
+  for(let frame=0;frame<180;frame++){
+    if(frame===128)coach.stop();
+    const state=coach.update(1/60);
+    avatar.update({x:0,z:0,time:frame/60,visible:true,yaw:0,dt:1/60,exercise:state.active?state:null});
+    avatar.root.updateMatrixWorld(true);
+    for (const read of probe)read(frame>=65&&frame<128,frame===179);
+  }
+});
