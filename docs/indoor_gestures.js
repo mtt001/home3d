@@ -1,3 +1,5 @@
+import {DRAG_THRESHOLD} from './furniture_nudge.js';
+
 export function transformPair([a,b],[c,d]){
   const len=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
   const scale=len(a,b)<8?1:len(c,d)/len(a,b);
@@ -80,7 +82,9 @@ export function installGestures(canvas,{pick,move,select,active}){
   window.addEventListener('pointermove',e=>{
     const p=points.get(e.pointerId);if(!p)return;
     if(!claimed){
-      if(Math.hypot(e.clientX-p.x,e.clientY-p.y)>8)clearTimeout(timer);
+      // Once the underlying input treats this as a drag it cannot also be a hold.
+      const distance=Math.hypot(e.clientX-p.x,e.clientY-p.y);
+      if (active?.() ? distance >= 8 : distance > DRAG_THRESHOLD) clearTimeout(timer);
       return;
     }
     block(e);

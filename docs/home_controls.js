@@ -29,8 +29,8 @@ export function installControls(host,ownerCamera){
       <button data-do="help" aria-label="操作說明">?</button>
     </nav>
     <dialog class="guide-sheet"><strong>室內操作　/　Controls</strong>
-      <p>雙指拖曳轉動，張合縮放。長按狗狗、主人或家具開啟操作。閒置後移動滑鼠或輕觸即可喚醒。</p>
-      <p>拖曳環視，雙指縮放。點「定位跟隨」找主人，再按一次切換遠近。走動中會切換成第三人稱。</p>
+      <p>總覽時，單指拖曳空白處旋轉，雙指拖曳平移，張合縮放。長按狗狗、主人或家具開啟操作。閒置後移動滑鼠或輕觸即可喚醒。</p>
+      <p>第一人稱拖曳轉頭，雙指張合調整視野。第三人稱拖曳環繞，張合調整距離。點「定位跟隨」找主人，再按一次切換遠近。走動中會切換成第三人稱。</p>
       <p>W A S D ／ 方向鍵　移動（室內走動時）<br>F　定位跟隨　　O　返回鳥瞰<br>Space　開始／停止健身<br>V　切換人稱　　C　蹲下／站起<br>+ ／ −　跟隨縮放　　Esc　退出走動<br>?　開啟／關閉本說明</p>
       <p>離電視太遠時，點「走過去」即可自動入座。切回第一人稱可選狗狗視角。</p>
       <footer><button>關閉</button><button data-tour>新手引導</button><button data-immersive aria-pressed="false">沉浸模式</button></footer>

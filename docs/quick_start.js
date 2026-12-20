@@ -2,7 +2,7 @@ const SEEN_KEY = 'home3d-ipad-quick-start-v1';
 export const STEPS = [
   {
     title: '先看看客廳',
-    text: '在地板空白處拖曳，換個角度看客廳。兩指張合可以縮放。',
+    text: '單指拖曳空白處旋轉。兩指一起拖曳平移，張合縮放。',
     icon: '<svg viewBox="0 0 96 72" aria-hidden="true"><path d="M24 42c-8-8-6-19 2-21 6-2 10 4 13 11V17c0-5 8-5 8 0v12-7c0-5 8-5 8 0v7-5c0-5 8-5 8 0v8-3c0-5 8-5 8 0v15c0 13-8 21-21 21H41c-8 0-12-8-17-13Z"/><path d="M14 27a34 34 0 0 1 12-14M13 27l1-9m-1 9 9-1M78 45a34 34 0 0 1-11 13m11-13-1 9m1-9-9 1"/><path d="M35 8h27" stroke-dasharray="3 4"/></svg>'
   },
   {

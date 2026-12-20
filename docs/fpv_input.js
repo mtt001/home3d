@@ -119,7 +119,7 @@ export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap,
       instructions.classList.remove('faded'); clearTimeout(hintTimer); hintTimer = setTimeout(() => instructions.classList.add('faded'), 5000);
       window.addEventListener('keydown', keydown, true); window.addEventListener('keyup', keyup, true); window.addEventListener('blur', resetInput, true);
       host.addEventListener('pointerdown', pointerdown, true); window.addEventListener('pointermove', pointermove, true); window.addEventListener('pointerup', pointerup, true); window.addEventListener('pointercancel', pointerup, true);
-      for (const type of ['wheel','contextmenu','dblclick']) host.addEventListener(type, block, true);
+      for (const type of ['wheel','contextmenu']) host.addEventListener(type, block, true);
       root.querySelector('.exit').addEventListener('click', exit);
     } else clear();
   }
@@ -130,7 +130,7 @@ export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap,
     active = false; clearTimeout(hintTimer); resetInput();
     window.removeEventListener('keydown', keydown, true); window.removeEventListener('keyup', keyup, true); window.removeEventListener('blur', resetInput, true);
     host.removeEventListener('pointerdown', pointerdown, true); window.removeEventListener('pointermove', pointermove, true); window.removeEventListener('pointerup', pointerup, true); window.removeEventListener('pointercancel', pointerup, true);
-    for (const type of ['wheel','contextmenu','dblclick']) host.removeEventListener(type, block, true);
+    for (const type of ['wheel','contextmenu']) host.removeEventListener(type, block, true);
     root.querySelector('.exit').removeEventListener('click', exit); root.remove(); host.style.position = oldPosition; host.style.touchAction = oldTouchAction;
   }
   function exit(e) { e?.stopPropagation?.(); onExit?.(); }
