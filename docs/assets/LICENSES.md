@@ -125,3 +125,11 @@ shop names, pavement details and planting. The shapes reuse Home3D street
 and lane modules. Positions follow the existing OpenStreetMap-derived data
 (© OpenStreetMap contributors, ODbL) and local written street observations.
 No street-view pixels, real logos or owner media are included.
+
+### WORLD3 · Lakeside garden
+
+Original Home3D procedural grass, slatted benches, path lamps, play ball,
+fetch motion and path edging. Walkers and their companion reuse the existing
+E1 pedestrian models. Rain uses the local weather module. The approach
+follows the existing OpenStreetMap footway (© OpenStreetMap contributors,
+ODbL). Garden furniture and the secondary walking path are estimates.

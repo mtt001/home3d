@@ -1,3 +1,4 @@
+import {meadowRoute,parkBeat,parkDog,PLAY_SECONDS,returnStep} from './park_game.js';
 import {lensFloor,outings,crossings,signalStep,formation,scentAhead} from './outing.js';
 import {measurePath} from '../world/mobility_paths.js';
 import {followFocus,fadeObstruction} from '../world/walk_fade.js';
@@ -270,7 +271,7 @@ const outdoorRoute=outdoorRoutes?.[0];
 label('家',...(core?outdoorRoute.home:[0,0]),13);
 for(const p of W.poi)label(p.n,...p.p,10);
 const walkSpace=createWalkSpace(W);
-const routes=[...W.routes,...outings(W)].map((original,id)=>{
+const routes=[...W.routes,...outings(W).map(r=>r.park&&params.get('life')!=='0'?meadowRoute(W,r):r)].map((original,id)=>{
   const selected=outdoorRoutes?.[id];
   const source=selected?{...original,p:selected.points,wps:selected.wps}:original;
   const repaired=repairWalkPath(source.p,W,walkSpace);
@@ -369,8 +370,28 @@ shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const audio=createJourneyAudio();
-let street=null,streetText=null;
+let street=null,streetText=null,garden=null,gameTime=0,returning=false;
+let dark=params.has('night'),rain=params.has('rain');
+function skyControls(){
+  $('night').textContent=dark?'夜晚・Night':'白天・Day';
+  $('rain').textContent=rain?'雨天・Rain':'晴天・Clear';
+  $('night').setAttribute('aria-pressed',String(dark));
+  $('rain').setAttribute('aria-pressed',String(rain));
+}
+skyControls();
+$('night').onclick=()=>{dark=!dark;skyControls();};
+$('rain').onclick=()=>{rain=!rain;skyControls();};
+function turnHome(){
+  returning=true;travelSign=-1;playing=true;pause=0;scent=null;
+}
+$('goHome').onclick=turnHome;
 const parkRoute=routes.find(r=>r.rt.park);
+if(parkRoute)import('./park_garden.js').then(({buildGarden})=>{
+  garden=buildGarden(T,scene,parkRoute,ground,floorAt,walkSpace);
+}).catch(error=>{
+  console.warn('Park details unavailable',error);
+  $('night').disabled=$('rain').disabled=true;
+});
 function loadStreet(){
   if(!parkRoute||street)return;
   street={};
@@ -422,6 +443,7 @@ let R=0,done=0,next=0,playing=false,pause=0,phase=0,speed=2,mode=0,snap=true;
 let manual=false,followRadius=6.3,travelSign=1,coreYaw=null;
 const held=new Map();
 function seek(distance){
+  returning=false;gameTime=0;travelSign=1;
   scent=null;lastSniff=-Infinity;playBlend=0;stride=distance;
   done=clamp(distance,0,routes[R].len);pause=phase=0;snap=true;
   next=routes[R].stops.findIndex(s=>s.d>done);
@@ -451,8 +473,9 @@ buttons.forEach(b=>b.onclick=()=>{
 });
 $('reset').onclick=()=>select(R);
 $('play').onclick=()=>{
-  if(done>=routes[R].len)seek(0);
-  if(core)travelSign=1;
+  if(returning&&done<=0)seek(0);
+  else if(done>=routes[R].len&&!(routes[R].rt.meadow&&live))seek(0);
+  if(core&&!returning)travelSign=1;
   playing=!playing;
 };
 $('seek').oninput=e=>seek(seekDistance(Number(e.target.value),routes[R].len));
@@ -521,16 +544,22 @@ function loop(){
   const before=done;
   const input=core&&held.size?Math.sign([...held.values()].reduce((a,b)=>a+b,0)):0;
   if(input){
-    playing=false;pause=0;travelSign=input;
+    returning=false;gameTime=0;playing=false;pause=0;travelSign=input;
     done=outdoor.advanceManual(done,input,dt,rt.len);
     next=rt.stops.findIndex(s=>s.d>done+.001);
     if(next<0)next=rt.stops.length-1;
   }else if(playing){
-    if(pause>0)pause=Math.max(0,pause-dt);
+    if(returning){
+      done=returnStep(done,dt,speed);
+      if(done<=0)playing=false;
+    }else if(rt.rt.meadow&&live&&done>=rt.len){
+      gameTime+=dt;
+      if(gameTime>=PLAY_SECONDS||!garden)turnHome();
+    }else if(pause>0)pause=Math.max(0,pause-dt);
     else{
       if(core)travelSign=1;
       done=Math.min(rt.len,done+dt*1.3*speed);
-      if(done>=rt.len)playing=false;
+      if(done>=rt.len)playing=!!(rt.rt.meadow&&live);
       else if(done>=rt.stops[next].d){
         done=rt.stops[next++].d;pause=2.4;
       }
@@ -548,7 +577,8 @@ function loop(){
   if(!pause||!live)scent=null;
   const moving=done!==before;
   if(moving)stride+=Math.abs(done-before);
-  const playingDogs=live&&rt.rt.park&&done>=rt.len;
+  const playingDogs=live&&rt.rt.park&&done>=rt.len&&!returning;
+  const beat=playingDogs&&rt.rt.meadow&&garden?parkBeat(gameTime):null;
   playBlend+=((playingDogs?1:0)-playBlend)*(1-Math.exp(-dt*2));
   audio.update({playing:true,moving,walkDistance:done*100,type:'outdoor-route'});
   phase=moving?phase+Math.abs(done-before)*5:phase*Math.exp(-dt*14);
@@ -572,20 +602,20 @@ function loop(){
   rt.updateChunks(done,mode===3);
   const ownerHands=owner.update({position:p,direction:dir,walking:moving,visible:mode!==1,dt,walkDistance:stride*100,playback:speed});
   dogTime+=dt;
-  const sign=core?travelSign:1,reverse=sign!==dogSign;
+  const sign=core||returning?travelSign:1,reverse=sign!==dogSign;
   dogSign=sign;
   const placements=[],previous=rt.sample(before);
   dogs.forEach((dog,k)=>{
     let placement;
     if(live){
-      const q=formation(p,dir,k,playingDogs?dogTime:stride,signal.heel,playBlend,scent);
+      const q=beat?parkDog(p,k,beat):formation(p,dir,k,playingDogs?dogTime:stride,signal.heel,playBlend,scent);
       const blend=snap?1:1-Math.exp(-dt*7);
       if(!snap&&dog.visible){
         q.x+=(dog.position.x+(p.x-previous.x)-q.x)*(1-blend);
         q.z+=(dog.position.z+(p.z-previous.z)-q.z)*(1-blend);
       }
       if(Math.hypot(q.x-p.x,q.z-p.z)>.38&&walkSpace.safe(q.x,q.z)&&
-        walkSpace.limitToPath(q.x,q.z,p.x,p.z)&&walkSpace.clearLine(p.x,p.z,q.x,q.z)&&
+        (beat||walkSpace.limitToPath(q.x,q.z,p.x,p.z))&&walkSpace.clearLine(p.x,p.z,q.x,q.z)&&
         (!placements[0]||Math.hypot(q.x-placements[0].x,q.z-placements[0].z)>.48))placement=q;
     }
     placement??=placeWalkDog({
@@ -608,7 +638,7 @@ function loop(){
     dog.rotation.y=snap||(!live&&reverse)||dog.userData.yaw===undefined?yaw:
       outdoor.approachAngle(dog.userData.yaw,yaw,dt);
     dog.userData.yaw=dog.rotation.y;
-    const sniff=!stepping&&!signal.heel&&(scent?scent.dog===k:pause>0||Math.sin(dogTime*.72+k*2)> .65);
+    const sniff=beat?beat.round===k&&(beat.sniff||beat.collect):!stepping&&!signal.heel&&(scent?scent.dog===k:pause>0||Math.sin(dogTime*.72+k*2)> .65);
     dog.userData.update(dt,{
       state:snap?'stand':stepping?(playingDogs?'chase':'walk'):sniff?'eat':'idle',
       standImmediate:snap,
@@ -618,6 +648,8 @@ function loop(){
     });
     dog.visible=!(mode===2&&k===0||mode===4&&k===1);
   });
+  garden?.update({enabled:live&&rt.rt.meadow,p,dt,beat,dogs,dark,rain,reduced:quality.reduced});
+  $('goHome').hidden=!rt.rt.meadow||returning||done<=0;
   if(ownerHands) { hands[0].copy(ownerHands[0]); hands[1].copy(ownerHands[1]); }
   dogs.forEach((dog,k)=>{
     if(!placements[k])return;
@@ -646,11 +678,18 @@ function loop(){
       cam.position.copy(p).addScaledVector(dir,detailed?-3.75:-5.6);cam.position.y+=detailed?2.46:2.8;
     }else{
       cam.position.add(aim.clone().sub(ctl.target));
-      if(moving&&!manual){
-        const radius=followRadius;
+      if((moving||beat||returning&&done>0)&&!manual){
+        const radius=followRadius+(beat?2.8*playBlend:0);
         const want=aim.clone().addScaledVector(dir,-radius*.943);
-        want.y+=radius*.333;
-        cam.position.lerp(want,1-Math.exp(-dt*4));
+        want.y+=radius*(.333+.15*playBlend);
+        if(returning){
+          // Orbit around the walker on a U-turn instead of cutting through the torso.
+          const cx=cam.position.x-aim.x,cz=cam.position.z-aim.z;
+          const theta=outdoor.approachAngle(Math.atan2(cx,cz),Math.atan2(-dir.x,-dir.z),dt*.6);
+          const radiusNow=Math.hypot(cx,cz),f=1-Math.exp(-dt*4);
+          const distance=radiusNow+(radius*.943-radiusNow)*f;
+          cam.position.set(aim.x+Math.sin(theta)*distance,cam.position.y+(want.y-cam.position.y)*f,aim.z+Math.cos(theta)*distance);
+        }else cam.position.lerp(want,1-Math.exp(-dt*4));
       }
     }
     // Keep the view above rising ground behind the walker on descents.
@@ -661,7 +700,9 @@ function loop(){
     }
     if(detailed&&!manual&&rt.zones.some(c=>done>c.at-18&&done<c.end+18)){
       const minY=lensFloor(cam.position,p,(x,z)=>Math.max(ground(x,z)+.13,pavement(x,z)));
-      cam.position.y=Math.max(cam.position.y,minY);
+      const edge=rt.zones.find(c=>done>c.at-18&&done<c.end+18);
+      const w=clamp(1-Math.max(edge.at-done,done-edge.end,0)/14,0,1);
+      cam.position.y=Math.max(cam.position.y,minY+1.25*w*w);
     }
     ctl.target.copy(aim);ctl.update();
   }else if(mode===3){
@@ -720,14 +761,15 @@ function loop(){
   // chunking use the sidewalk-adjusted polyline length.
   const displayTotal=core&&R<2?outdoor.hikeDistances[R]:rt.len;
   const displayDone=core&&R<2?done/rt.len*displayTotal:done;
-  const text=(detailed&&streetText?streetText(done)+'\n':'')+rt.rt.name.replace(/^路徑/,'路線')+'　'+(displayDone/1000).toFixed(2)+' / '+(displayTotal/1000).toFixed(2)+(R>=3?' km・':' 公里　')+'海拔 '+Math.round(p.y)+' 公尺\n'+
-    (done>=rt.len?(rt.rt.park?(playingDogs?'抵達公園・Play time!':'抵達公園・Arrived'):'已回家・Home'):
+  const text=(detailed&&streetText&&!returning?streetText(done)+'\n':'')+rt.rt.name.replace(/^路徑/,'路線')+'　'+(displayDone/1000).toFixed(2)+' / '+(displayTotal/1000).toFixed(2)+(R>=3?' km・':' 公里　')+'海拔 '+Math.round(p.y)+' 公尺\n'+
+    (returning?(done<=0?'已回家・Home':(signal.wait?'紅燈等候・Wait ':'回家・Home ')+Math.ceil(done)+' m'):
+    beat?(beat.round?'莎拉 ':'瑪吉 ')+beat.label:done>=rt.len?(rt.rt.park?(playingDogs?'抵達公園・Play time!':'抵達公園・Arrived'):'已回家・Home'):
     (signal.heel?(signal.green?'🟢 隨行・Heel ':'🔴 等候・Wait '):pause?'聞聞・Sniff ':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' m')+peakNote;
   if($('info').textContent!==text)$('info').textContent=text;
-  const playText=playing?'Ⅱ 暫停':done>=rt.len?'再走一次':'▶ 出發';
+  const playText=playing?'Ⅱ 暫停':returning?(done<=0?'再走一次':'繼續回家'):beat?'▶ 公園玩球':done>=rt.len?'再走一次':'▶ 出發';
   if($('play').textContent!==playText)$('play').textContent=playText;
   if(core){
-    const link=$('outdoor-return'),complete=done>=rt.len;
+    const link=$('outdoor-return'),complete=rt.rt.meadow?returning&&done<=0:done>=rt.len;
     if(link.classList.contains('complete')!==complete){
       link.classList.toggle('complete',complete);
       link.textContent=complete?'完成散步・返回大樓':'返回大樓';

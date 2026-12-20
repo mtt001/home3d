@@ -45,3 +45,59 @@ test('WORLD3 follow lens clears the crest even when the camera itself is over lo
   assert.ok(y>4.8&&y<7);
   assert.equal(lensFloor({x:0,z:5},{x:0,y:0,z:0},()=>0),1.9);
 });
+
+import {meadowRoute,parkBeat,parkDog,PLAY_SECONDS,returnStep} from '../docs/walk3d/park_game.js';
+const extended=meadowRoute(world,park),lawn=extended.p.at(-1);
+test('WORLD3 meadow extension stays on an existing footway and keeps all original points',()=>{
+  assert.deepEqual(extended.p.slice(0,park.p.length),park.p);
+  assert.deepEqual(lawn,[-66,-766.4]);
+  assert.ok(measurePath(extended.p).length-path.length>19);
+  assert.equal(meadowRoute({roads:[]},park),park);
+});
+test('WORLD3 alternating fetch arcs remain on land, separated and within a five metre lead',()=>{
+  const p={x:lawn[0],z:lawn[1]};
+  let last;
+  const participants=new Set();
+  for(let i=0;i<PLAY_SECONDS*60;i++){
+    const beat=parkBeat(i/60),pair=[0,1].map(k=>parkDog(p,k,beat));
+    if(beat.collect)participants.add(beat.round);
+    for(const [k,q] of pair.entries()){
+      assert.ok(space.safe(q.x,q.z)&&space.clearLine(p.x,p.z,q.x,q.z));
+      assert.ok(Math.hypot(q.x-p.x,q.z-p.z)<5);
+      if(last)assert.ok(Math.hypot(q.x-last[k].x,q.z-last[k].z)<.072);
+    }
+    assert.ok(pair[0].x-pair[1].x>1.2);
+    last=pair;
+  }
+  assert.equal(participants.size,2);
+});
+test('WORLD3 return travels the original route backwards and respects red lights',()=>{
+  let d=measurePath(extended.p).length,waited=false;
+  for(let i=0;i<10000&&d>0;i++){
+    const signal=signalStep(zones,d,returnStep(d,.05,16),waited?7:1);
+    if(signal.wait)waited=true;
+    assert.ok(signal.distance<=d);
+    d=signal.distance;
+  }
+  assert.ok(waited);assert.equal(d,0);
+});
+
+import {buildGarden} from '../docs/walk3d/park_garden.js';
+const threePath=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
+test('WORLD3 park builds two local walkers, companion, fetch ball and reversible weather',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),p=new T.Vector3(lawn[0],0,lawn[1]);
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color(0xcbe6ef);scene.fog=new T.Fog(scene.background,20,300);
+  const garden=buildGarden(T,scene,{sample:()=>p},()=>0,()=>0,space);
+  const dogs=[new T.Group(),new T.Group()];
+  const frame={enabled:true,p,dt:1/30,beat:parkBeat(3),dogs,dark:true,rain:true,reduced:false};
+  for(let i=0;i<120;i++)garden.update(frame);
+  assert.equal(scene.getObjectByName('Exterior rain').visible,true);
+  assert.notEqual(scene.background.getHex(),0xcbe6ef);
+  const actors=[];
+  scene.traverse(o=>{if(o.userData.mobility)actors.push(...o.userData.mobility.walkers);});
+  assert.equal(actors.length,2);assert.ok(actors.some(a=>a.dog));
+  for(let i=0;i<120;i++)garden.update({...frame,beat:null,rain:false,dark:false});
+  assert.equal(scene.getObjectByName('Exterior rain').visible,false);
+  assert.equal(scene.background.getHex(),0xcbe6ef);
+});
