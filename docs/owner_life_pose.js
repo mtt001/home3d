@@ -234,7 +234,7 @@ export function lifeRig(T,root,arms,model){
       if(i)update?.guide?.(t,points);
       if(finish&&i)points[i]=finish.aim;
       const contact=i&&grip?grip:grasp(pose,i,points[i]);
-      const tool=i?update?.spatulaGrip?.(t):update?.panGrip?.(t,contact);
+      const tool=i?(can?.handle?.(contact)??update?.spatulaGrip?.(t)):update?.panGrip?.(t,contact);
       const [s,f,h]=carrying?.aim||contact?.aim||points[i],p=i?right:left;
       if(extra==='dinner'&&i&&!prop.bite){
         // Rest the chopsticks flat across the plate until the grip closes.

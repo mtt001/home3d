@@ -363,3 +363,6 @@ Original procedural wet stone, sky tint and expanding drop rings in
 `walk3d/park_paving.js`. No external images or environment maps.
 ### LIFE3 refrigerator pull
 Original procedural handle, mounting posts and trim rings in `life_pull.js`. No external assets.
+
+### LIFE3 watering can side grip
+Original procedural shaft, curved mounts and collars in `life_pour.js`. No external assets.

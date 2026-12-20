@@ -1,8 +1,38 @@
+import { shaftGrip } from './life_tool_grip.js';
 import { downwardGaze, watchPlants, plantLook, plantSide } from './life_feed_gaze.js';
 // Coordinates are in centimetres in the balcony stand's local frame.
 import { gooseneck, longSpout } from './life_spout.js';
 import { extendedLife, pulse, smooth } from './life_story.js';
-export const watering = extendedLife && new URLSearchParams(globalThis.location?.search).get('lifePour') !== 'off';
+export const watering =
+  extendedLife && new URLSearchParams(globalThis.location?.search).get('lifePour') !== 'off';
+export const canHandle = new URLSearchParams(globalThis.location?.search).get('lifeCanHandle') !== 'off';
+const handleYaw = -1.28;
+
+function sideHandle(T, right, mesh, cup) {
+  // Fit the same 25 mm shaft as the spatula to the palm. Both returns
+  // meet the tapered wall on its right flank, clear of the supporting hand.
+  const at = new T.Vector3(-2.93, 0, -6.53).applyAxisAngle(new T.Vector3(0, 1, 0), handleYaw);
+  const bar = cup(right, 0xffc15c, at.x, 0, at.z, 1.25, 17);
+  bar.name = 'life-can-handle';
+  for (const sign of [-1, 1]) {
+    const points = [
+      at.clone().setY(sign * 8.4),
+      at.clone().setY(sign * 9.5),
+      new T.Vector3(3, sign * 10, -3.9),
+      new T.Vector3(-2, sign > 0 ? 9 : -10, sign > 0 ? -5.5 : -2.9),
+      new T.Vector3(sign > 0 ? -5 : -3, sign > 0 ? 1 : -10, sign > 0 ? -5 : -2.3),
+    ];
+    mesh(
+      right,
+      new T.TubeGeometry(new T.CatmullRomCurve3(points), 20, 1, 10, false),
+      0x177e78,
+      0,
+      0,
+      0,
+    ).name = 'life-can-return';
+    cup(right, 0x164b4b, at.x, sign * 8.3, at.z, 1.36, 1);
+  }
+}
 export const pots = [-12, 11];
 const starts = [2.6, 8];
 const tiltTime = 3.3,
@@ -16,7 +46,8 @@ function motion(time) {
   const t = time % 14;
   const side = smooth((t - 5.95) / 1.95);
   const aim = 1 + (pots[0] + (pots[1] - pots[0]) * side - 1) * pulse(t, 1.55, 13.8, 1);
-  const pour = pulse(t, starts[0], starts[0] + tiltTime, ramp) + pulse(t, starts[1], starts[1] + tiltTime, ramp);
+  const pour =
+    pulse(t, starts[0], starts[0] + tiltTime, ramp) + pulse(t, starts[1], starts[1] + tiltTime, ramp);
   return { t, side, aim, pour };
 }
 
@@ -50,7 +81,24 @@ export function wateringGrip(T, root, head) {
   );
   const axis = new T.Vector3(1, 0, 0),
     q = new T.Quaternion();
+  const wrap = canHandle && shaftGrip(T);
+  if (wrap) {
+    right.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), handleYaw));
+    wrap.frame.weight = 1;
+  }
   const grip = { hands: [new T.Quaternion(), new T.Quaternion()] };
+  if (wrap) grip.handle = (contact) => {
+    const frame = wrap.frame;
+    frame.close = contact?.grip ?? 1;
+    // Approach from beside the shaft. Keep the can parked until the
+    // opposing thumb clears the handle and all four fingers close.
+    if (frame.close < 1) {
+      contact.hold = 0;
+      contact.aim[0] -= 3.5 * (1 - frame.close);
+      contact.aim[1] -= 3 * (1 - frame.close);
+    }
+    return frame;
+  };
   return (time, arms, weight) => {
     const { t, pour } = motion(time);
     if (track) {
@@ -68,6 +116,7 @@ export function wateringGrip(T, root, head) {
     q.setFromAxisAngle(axis, -angleMax * pour).premultiply(root.quaternion);
     grip.hands[0].copy(q).multiply(left);
     grip.hands[1].copy(q).multiply(right);
+    if (wrap) wrap.frame.hands[1].copy(grip.hands[1]);
     grip.brace = pulse(t, 0.84, 13.98, 0.46);
     return grip;
   };
@@ -79,7 +128,14 @@ export function makePour(T, { right, base, mesh, cup, leaves }) {
   let mouth;
   if (longSpout) mouth = gooseneck(T, right, mesh, handleOffset, angleMax);
   else {
-    const nozzle = mesh(right, new T.CylinderGeometry(1.25, 1.9, 1.6, 16), 0xffc15c, -handleOffset, -1, -14.7);
+    const nozzle = mesh(
+      right,
+      new T.CylinderGeometry(1.25, 1.9, 1.6, 16),
+      0xffc15c,
+      -handleOffset,
+      -1,
+      -14.7,
+    );
     nozzle.rotation.x = -1.92;
     mouth = new T.Object3D();
     mouth.name = 'life-rose';
@@ -91,8 +147,11 @@ export function makePour(T, { right, base, mesh, cup, leaves }) {
   const body = cup(right, 0x177e78, -handleOffset, -6, 0, 7.7, 15, 8);
   body.material.roughness = 0.3;
   body.name = 'life-watering-can';
-  const bail = mesh(right, new T.TorusGeometry(6, 1, 8, 24, Math.PI), 0x177e78, -handleOffset, -6, 6.5);
-  bail.rotation.set(0, -Math.PI / 2, -Math.PI / 2);
+  if (canHandle) sideHandle(T, right, mesh, cup);
+  else {
+    const bail = mesh(right, new T.TorusGeometry(6, 1, 8, 24, Math.PI), 0x177e78, -handleOffset, -6, 6.5);
+    bail.rotation.set(0, -Math.PI / 2, -Math.PI / 2);
+  }
   cup(right, 0xffc15c, -handleOffset, 1.5, 0, 7.85, 0.9);
   cup(right, 0x214443, -handleOffset, 2, 0, 6.8, 0.3);
 

@@ -104,7 +104,10 @@ test('real 4C balcony sends two separate jets from the rose into the correct soi
         for (let j = 0; j < pad.vertexCount; j++) {
           right.worldToLocal(mesh.localToWorld(mesh.getVertexPosition(pad.vertexStart + j, v)));
           const radius = 7.85 - 0.02 * (v.y + 6);
-          clearance = Math.min(clearance, Math.max(Math.hypot(v.x + 9.7, v.z) - radius, Math.abs(v.y + 6) - 7.5));
+          clearance = Math.min(
+            clearance,
+            Math.max(Math.hypot(v.x + 9.7, v.z) - radius, Math.abs(v.y + 6) - 7.5),
+          );
         }
       }
     }
@@ -151,7 +154,14 @@ test('4C balcony: watch the receiving pot and keep beads on the wetted leaves', 
     drift = 0;
   for (let i = 0; i <= 840; i++) {
     const t = (pose.t = i / 60);
-    avatar.update({ visible: true, dt: 1 / 60, x: balcony.end.x, z: balcony.end.y, yaw: balcony.yaw, life: pose });
+    avatar.update({
+      visible: true,
+      dt: 1 / 60,
+      x: balcony.end.x,
+      z: balcony.end.y,
+      yaw: balcony.yaw,
+      life: pose,
+    });
     const drops = avatar.root.getObjectByName('life-leaf-drops');
     const base = drops.parent;
     const leaves = base.getObjectsByProperty('name', 'life-planter-leaf');
@@ -192,4 +202,67 @@ test('4C balcony: watch the receiving pot and keep beads on the wetted leaves', 
   console.log({ error, step, drift, hits });
   assert.ok(error < 2 && step < 2);
   assert.ok(hits.every((n) => n > 1000) && drift < 1e-5);
+});
+
+test('4C balcony: hold the side grip throughout both pours and the transfer', { skip }, async () => {
+  const { avatar, THREE: T, bone } = await load();
+  const opts = { visible: true, dt: 1 / 60, x: balcony.end.x, z: balcony.end.y, yaw: balcony.yaw };
+  const life = { ...balcony, choreography: true, weight: 1 };
+  avatar.update(opts);
+  const skin = avatar.root.getObjectByName('outfit-baked'),
+    wrist = bone('palmr'),
+    thumb = bone('thumb1r');
+  const saved = thumb.position.clone(),
+    v = new T.Vector3(),
+    prev = new T.Quaternion(),
+    matrix = new T.Matrix4();
+  const tips = ['thumb-r', ...[0, 1, 2, 3].map((i) => 'finger-r-' + i + '-c')];
+  const pads = skin.userData.parts
+    .filter((p) => /^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-r/.test(p.name))
+    .map((part) => ({ part, index: tips.indexOf(part.name.slice(7)) }));
+  assert.equal(pads.filter((p) => p.index >= 0).length, 5);
+  const gaps = tips.map(() => 0);
+  let min = Infinity,
+    railGap = Infinity,
+    step = 0;
+  for (let i = 0; i <= 840; i++) {
+    life.t = i / 60;
+    avatar.update({ ...opts, life });
+    const bar = avatar.root.getObjectByName('life-can-handle');
+    if (i) step = Math.max(step, (prev.angleTo(wrist.quaternion) * 180) / Math.PI);
+    prev.copy(wrist.quaternion);
+    matrix.copy(bar.matrixWorld).invert().multiply(skin.matrixWorld);
+    // Check the curved joints during pickup, at full tilt on each side and at level.
+    const rails = i < 47 || [240, 420, 570].includes(i)
+      ? bar.parent.children
+          .filter((o) => o.name === 'life-can-return')
+          .flatMap((o) => o.geometry.parameters.path.getPoints(60).map((p) => p.sub(bar.position)))
+      : null;
+    if (rails) assert.equal(rails.length, 122);
+    for (const { part, index } of pads) {
+      let gap = Infinity;
+      for (let j = 0; j < part.vertexCount; j++) {
+        skin.getVertexPosition(part.vertexStart + j, v).applyMatrix4(matrix);
+        gap = Math.min(gap, Math.max(Math.hypot(v.x, v.z) - 1.25, Math.abs(v.y) - 8.5));
+        if (rails) for (const p of rails) railGap = Math.min(railGap, v.distanceTo(p) - 1);
+      }
+      min = Math.min(min, gap);
+      if (i >= 47 && index >= 0) gaps[index] = Math.max(gaps[index], Math.abs(gap));
+    }
+  }
+  console.log({ gaps, min, railGap, step });
+  assert.ok(min >= 0 && railGap > 0 && gaps.every((d) => d < 0.1) && step < 9);
+  avatar.update(opts);
+  assert.ok(thumb.position.distanceTo(saved) < 1e-6);
+});
+
+test('lifeCanHandle=off preserves the original bail', async () => {
+  const location = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifeCanHandle=off' };
+    assert.equal((await import('./life_pour.js?bail')).canHandle, false);
+  } finally {
+    if (location === undefined) delete globalThis.location;
+    else globalThis.location = location;
+  }
 });
