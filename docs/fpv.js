@@ -961,7 +961,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const normal=smartCamera&&!seated&&!life.active&&!life.pose?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes):pose(0);
       const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
       const standard=direct(normal,anchor,cameraWalls,life.pose,reducedMotion.matches);
-      let view=standard, targets=guideTargets;
+      let view=standard, targets=life.streamTargets?.(avatarPosition,formTargets)??guideTargets;
       if(life.pose&&dogs.length){
         view=Company.frame?.(standard,life.pose,anchor,formClip,reducedMotion.matches)??standard;
         if(view!==standard){

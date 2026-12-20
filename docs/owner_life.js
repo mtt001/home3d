@@ -150,6 +150,7 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
   for(const name of ['pointerdown','pointermove','wheel','keydown','touchstart'])
     window.addEventListener(name,input,{capture:true,passive:true});
   return {
+    streamTargets(origin,targets){return streamTargets(this.pose,origin,targets);},
     replay(ms){
       const before=replay;
       replay=ms;
@@ -221,9 +222,24 @@ function clearance(walls,p,x,z){
   }
   return k;
 }
-const pourView=new URLSearchParams(globalThis.location?.search).get('lifePourView')!=='off';
+const feedOptions=new URLSearchParams(globalThis.location?.search);
+const pourView=feedOptions.get('lifePourView')!=='off';
+const showStreams=pourView&&extendedLife&&feedOptions.get('lifeServe')!=='off'&&feedOptions.get('lifeStreamView')!=='off';
+// Keep both lines of falling food clear through the handover. Fixed
+// targets avoid flicker as individual pellets pass behind the rail.
+export function streamTargets(pose,origin,targets){
+  if(!showStreams||pose?.id!=='feed'||!(pose.weight>=.99)||!Number.isFinite(pose.yaw))return null;
+  const t=pose.t%14;
+  if(!(t>=3&&t<10.5))return null;
+  const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
+  for(let i=0;i<2;i++){
+    const x=i?14:-13;
+    targets[i].set(origin.x+38*s+x*c,66,origin.z-38*c+x*s);
+  }
+  return targets;
+}
 const bowlDistance=46;
-const bowlView=new URLSearchParams(globalThis.location?.search).get('lifeBowlView')!=='off';
+const bowlView=feedOptions.get('lifeBowlView')!=='off';
 const framing={...frames,
   coffee:[-1.54,119],read:[-.7,94],desk:[1.6,82],water:[1.2,99],
   stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
