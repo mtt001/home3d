@@ -376,3 +376,6 @@ Original procedural pivot hubs, curved rails and grips in `life_feed_handles.js`
 
 ### LIFE3 measured portions
 Original procedural dispenser trim and interior pellet arrangement in `life_portions.js`, reusing the LIFE3 kibble mesh and material. No external assets.
+
+### LIFE3 feeding flap
+Original procedural hinged lid, pin and raised paw in `life_feed_lid.js`. No external assets.

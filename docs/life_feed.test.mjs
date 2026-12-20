@@ -198,11 +198,13 @@ test('4C feed: both hands clasp the pivot handles and release on cancel', { skip
     assert.ok(h.thumb.position.distanceTo(h.start) < 1e-6);
   }
 });
-test('lifeFeedHandles=off restores the plain jar', async () => {
+test('feeding handles and lid have independent opt-outs', async () => {
   const old = globalThis.location;
   try {
     globalThis.location = { search: '?lifeFeedHandles=off' };
     assert.equal((await import('./life_feed_handles.js?plain')).handled, false);
+    globalThis.location = { search: '?lifeFeedLid=off' };
+    assert.equal((await import('./life_feed_lid.js?plain')).lidEnabled, false);
   } finally {
     if (old === undefined) delete globalThis.location;
     else globalThis.location = old;
@@ -339,3 +341,40 @@ test(
     }
   },
 );
+
+test('4C feeding flap clears both streams, then seals between servings and at rest', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(model, () => model.furniture);
+  const life = { ...station('feed', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const { avatar, THREE: T } = await load();
+  const opts = { visible: true, dt: 1 / 60, x: life.end.x, z: life.end.y, yaw: life.yaw };
+  const p = new T.Vector3(), m = new T.Matrix4();
+  let last = 0;
+  const checked = [0, 0];
+  for (let frame = 0; frame < 840; frame++) {
+    life.t = frame / 60;
+    avatar.update({ ...opts, life });
+    const lid = avatar.root.getObjectByName('life-feed-lid');
+    const grains = avatar.root.getObjectByName('life-feed-grains');
+    const angle = lid.parent.rotation.x;
+    assert.ok(Math.abs(angle - last) < 0.16, 'continuous hinge motion');
+    last = angle;
+    const beat = life.t - (life.t >= 8 ? 5 : 0);
+    if (beat <= 3 || beat >= 6) {
+      assert.equal(angle, 0);
+      lid.parent.parent.worldToLocal(lid.getWorldPosition(p));
+      assert.ok(p.distanceTo(p.clone().set(0, 10.12, 0)) < 0.001);
+    }
+    if (beat < 3.6 || beat > 5.4) continue;
+    assert.ok(angle > Math.PI / 2);
+    for (let i = 0; i < grains.count; i++) {
+      grains.getMatrixAt(i, m);
+      grains.parent.localToWorld(p.setFromMatrixPosition(m));
+      lid.worldToLocal(p);
+      if (p.length() > 25) continue;
+      checked[Number(life.t >= 8)]++;
+      assert.ok(Math.hypot(p.x, p.z) > 5.6 || p.y < -1.04 || p.y > 2.42, 'pellet clears lid');
+    }
+  }
+  assert.ok(checked.every((n) => n > 100));
+});

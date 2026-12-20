@@ -1,3 +1,4 @@
+import { feedLid, lidEnabled } from './life_feed_lid.js';
 import {
   portions,
   showPortions,
@@ -61,6 +62,7 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
   badge(0, 0, 2.24);
   for (const x of [-2.45, 0, 2.45]) badge(x, 3.8 - 0.45 * Math.abs(x), 1.03);
   const handles = handled && feedHandles(T, root, right, jar, mesh);
+  const lid = handled && lidEnabled && feedLid(T, jar, mesh, lathe, shell.scale.x);
   const meals = [-13, 14].map((x, i) => {
     box(base, 0x83969c, x, 8, -43, 3, 13, 12);
     const bowl = lathe(
@@ -127,6 +129,7 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
         q.setFromAxisAngle(start.copy(axis).applyQuaternion(root.quaternion), -0.32 * weight * brace),
       );
     jar.rotation.x = -maxTip * pour;
+    if (lid) lid(-jar.rotation.x);
     for (let i = 0; i < 2; i++)
       frame.hands[i]
         .copy(root.quaternion)
