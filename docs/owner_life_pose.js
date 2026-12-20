@@ -53,7 +53,7 @@ function build(T,id,extra){
         leaf.scale.set(4,12,3);leaf.rotation.z=-.65*Math.cos(a);
       }
     }
-  }else if(id==='cook'){
+  }else if(id==='cook'&&!extendedLife){
     box(left,ink,6,-5,-8,3,3,22).rotation.y=-.65;
     cup(left,ink,16,-9,-16,15,7,12);cup(left,0xc65324,16,-5,-16,13,.5);
     cup(right,wood,0,-8,-4,.9,30).rotation.x=.48;
@@ -98,7 +98,7 @@ export function lifeRig(T,root,arms){
       const [s,f,h]=points[i],p=i?right:left;
       root.localToWorld(target.set(s,h-root.position.y,-f));
       arms.reachTo(target,side,{weight});
-      arms.grip(side,weight*(['desk','stretch','sleep'].includes(id)?.1:.64));
+      arms.grip(side,weight*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
       p.scale.setScalar(weight);

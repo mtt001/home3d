@@ -44,7 +44,7 @@ export function station(id,items,nav,start){
   switch(id){
     case 'fridge': goals=[local(-39,item.d/2+43)];focus=local(-39,item.d/2);break;
     case 'wash': goals=[local(0,-item.d/2-23)];break;
-    case 'feed': goals=[local(0,item.d/2+24)];break;
+    case 'feed': goals=[local(0,item.d/2+48)];break;
     case 'balcony': goals=[local(-70,-67)];focus=local(-70,-28);extra='plant';break;
     case 'coffee':
     case 'cook': goals=[local(0,-item.d/2-23)];break;
@@ -163,14 +163,15 @@ export function direct(view,p,walls,pose,still=false){
   const [side,h]=framing[id],wide=shot===0,detail=shot===2;
   const kitchen=id==='cook'||id==='coffee'||id in frames;
   const angle=yaw+side*(shot===3&&!kitchen?-1:1)+(u-.5)*(kitchen ? .1 : .2);
-  const radius=(wide?(kitchen?152:225):detail?62:113)*(1-.09*u);
+  const tight=extendedLife&&({fridge:83,feed:106,balcony:107,wash:105})[id];
+  const radius=tight?(detail?tight*.81:tight)*(1-.035*u):(wide?(kitchen?152:225):detail?62:113)*(1-.09*u);
   const start=Math.atan2(view.dx,-view.dz);
   const a=start+weight*Math.atan2(Math.sin(angle-start),Math.cos(angle-start));
   const r=Math.hypot(view.dx,view.dz)*(1-weight)+radius*weight;
   const x=r*Math.sin(a),z=-r*Math.cos(a),k=clearance(walls,p,x,z);
-  const y=wide?seat?158:192:detail?h+32:seat?128:155;
-  const focus=wide?seat?79:98:detail?h:seat?99:131;
-  const ahead=weight*(detail?21:wide?6:10);
+  const y=tight?(id==='feed'?(detail?91:118):detail?h+42:155):wide?seat?158:192:detail?h+32:seat?128:155;
+  const focus=tight?(id==='feed'?(detail?26:47):detail?h:115):wide?seat?79:98:detail?h:seat?99:131;
+  const ahead=weight*(tight?24:detail?21:wide?6:10);
   return {dx:x*k,dz:z*k,y:view.y+(y-view.y)*weight,targetX:Math.sin(yaw)*ahead,
     targetZ:-Math.cos(yaw)*ahead,targetY:view.targetY+(focus-view.targetY)*weight};
 }

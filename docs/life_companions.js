@@ -34,7 +34,7 @@ export function companions(agents, move, end, bowlFor) {
       a.until = Infinity;
       if (id === 'feed') {
         const time = owner.t % 14;
-        a.state = slot.age < 0.55 ? 'stand' : slot.age > 1.6 && time > 10.9 ? 'eat' : 'sit';
+        a.state = slot.age < 1.45 ? 'stand' : slot.age > 1.6 && time > 10.9 ? 'eat' : 'sit';
       } else {
         a.state = slot.age < 0.3 ? 'sit' : 'down';
         if (Math.hypot(a.item.x - owner.x, a.item.y - owner.y) < 105)

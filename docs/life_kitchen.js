@@ -1,6 +1,6 @@
 // Original temporary fixtures. Everything lives in the Life prop cache,
 // independent of the scanned boxes, static batches and plan serialization.
-import { action, pulse } from './life_story.js';
+import { action, pulse, stir } from './life_story.js';
 export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
   const enamel = 0xe7edef,
     steel = 0x83969c,
@@ -16,11 +16,13 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
   if (id === 'fridge') {
     const door = group(base);
     door.name = 'life-fridge-door';
-    door.position.set(38, 0, -42);
+    door.position.set(38, 0, -33);
     box(base, 0x284254, 24, 127, -43, 29, 84, 1);
     for (const y of [99, 136, 162]) box(base, enamel, 24, y, -40, 29, 1, 6);
     box(door, steel, -14, 127, 0, 28, 84, 2);
     box(door, enamel, -24, 119, 2, 1.6, 19, 2);
+    for (const x of [10, 38]) box(base, steel, x, 127, -38, 1, 84, 10);
+    box(door, blue, -11, 148, 1.1, 13, 6, 0.3);
     const milk = group(base);
     milk.name = 'life-milk';
     cup(milk, enamel, 0, 0, 0, 3.5, 16);
@@ -61,15 +63,44 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
     box(drawer, steel, 10, 74, -19, 11, 1, 2);
     box(drawer, wood, 10, 66, -27, 22, 1, 12);
     for (const x of [0, 20]) box(drawer, wood, x, 71, -27, 1, 10, 12);
+    // Handle runs through the palm and meets the near lip of the wok.
+    const iron = 0x293341;
+    const handle = box(left, wood, 2, 0, -2, 4, 4, 20);
+    handle.rotation.y = -0.78;
+    box(left, steel, 9, -2, -9, 3, 3, 11).rotation.y = -0.78;
+    cup(left, iron, 18, -7, -18, 17, 8, 11);
+    cup(left, steel, 18, -3, -18, 17.2, 0.7);
+    cup(left, iron, 18, -2.5, -18, 16.4, 0.6);
+    const greens = Array.from({ length: 15 }, (_, i) => {
+      const veg = box(left, [0xea7023, 0x669833, 0xd13c2b, 0xffce65, 0xb8cf65][i % 5], 0, 0, 0, 4, 2.6, 5);
+      veg.name = 'life-wok-' + i;
+      return veg;
+    });
+    const spatula = group(right);
+    cup(spatula, wood, 0, -6, 0, 1.25, 25);
+    box(spatula, steel, 0, -20, 0, 7, 8, 1.3);
     const steam = drops(left, 0xffedcf, 3);
     return (time) => {
       const a = action(id, time);
       drawer.position.z = 9 * a.drawer;
       right.scale.multiplyScalar(1 - pulse(a.t, 0, 5.6, 0.7));
-      left.rotation.z = 0.055 * Math.sin(time * 2);
+      const { tip, toss } = stir(time);
+      left.rotation.x = tip;
+      left.rotation.z = 0.035 * Math.sin(time * 2);
+      spatula.rotation.set(0.42 + 0.09 * Math.sin(time * 3), 0.38, -0.27 - 0.1 * Math.cos(time * 3));
+      greens.forEach((veg, i) => {
+        const phase = i * 2.4 + time * 0.7,
+          r = 3 + i * 0.56;
+        veg.position.set(
+          18 + r * Math.cos(phase),
+          -0.9 + toss * (9 + i * 0.86),
+          -18 + r * Math.sin(phase) - 4 * toss,
+        );
+        veg.rotation.set(0.18 + toss * (1 + i * 0.19), phase, 0.2 + toss);
+      });
       steam.forEach((m, i) => {
         const k = (time * 0.63 + i / 3) % 1;
-        m.position.set(16 + 4 * Math.sin(time + i), -4 + 15 * k, -16 + i);
+        m.position.set(18 + 6 * Math.sin(time + i), 2 + 18 * k, -18 + i);
         m.scale.setScalar(Math.sin(Math.PI * k));
       });
     };
@@ -108,10 +139,16 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
     box(bag, blue, 0, 2, 0, 11, 19, 7);
     box(bag, enamel, 0, 2, -3.6, 8, 7, 0.4);
     const grain = drops(base, 0xb07539, 9);
-    const meals = [-13, 14].map((x) => box(base, 0x995c31, x, 15.5, -38, 18, 3, 11));
+    // Removable feeding cups hook onto the dog-facing side of the mesh.
+    // Keep the scanned pair and the fence intact behind them.
+    const meals = [-13, 14].map((x) => {
+      box(base, steel, x, 8, -43, 3, 13, 12);
+      cup(base, enamel, x, 10, -38, 10, 8, 8);
+      return cup(base, 0x995c31, x, 14, -38, 9, 2);
+    });
     return (time) => {
       const { t, pour, side } = action(id, time);
-      bag.rotation.x = 1.9 * pour;
+      bag.rotation.x = -1.9 * pour;
       grain.forEach((m, i) => {
         const k = (time * 1.6 + i / 9) % 1;
         m.position.set(-13 + 27 * side + 2 * Math.sin(i * 5), 91 - 75 * k, -37 - (i % 3));

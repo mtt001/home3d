@@ -15,6 +15,17 @@ export function smooth(x) {
 export function pulse(t, start, end, ramp = 0.8) {
   return smooth((t - start) / ramp) * smooth((end - t) / ramp);
 }
+// Load the wrist before the flick. Food leaves the rim after the wrist
+// accelerates, with an independent flight arc and a slower return to rest.
+export function stir(seconds) {
+  const t = seconds % 14;
+  const u = (t + 0.45) % 2.5;
+  const active = pulse(t, 6, 13.95, 0.65);
+  const lift = active * pulse(u, 0.12, 1.16, 0.38);
+  const tip = active * (pulse(u, 0.16, 0.86, 0.29) * 0.38 - pulse(u, 0.86, 1.48, 0.3) * 0.09);
+  const flight = clamp01((u - 0.38) / 0.52);
+  return { lift, tip, toss: active * 4 * flight * (1 - flight) };
+}
 export function action(id, seconds) {
   const t = seconds % 14;
   return {
@@ -27,7 +38,7 @@ export function action(id, seconds) {
     t,
   };
 }
-export const frames = { fridge: [-1.25, 119], feed: [1.22, 64], balcony: [1.22, 86], wash: [-1.25, 98] };
+export const frames = { fridge: [-1.66, 119], feed: [3.1, 32], balcony: [-1.53, 86], wash: [-1.25, 98] };
 
 // Wrist coordinates in cm in the standing owner's frame (right, forward, up).
 export function targets(id, time) {
@@ -35,7 +46,7 @@ export function targets(id, time) {
   const wave = Math.sin(time * 3);
   const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
   if (id === 'fridge') {
-    const grip = [38 - 24 * Math.cos(door * 1.34), 41 - 24 * Math.sin(door * 1.34), 119];
+    const grip = [38 - 24 * Math.cos(door * 1.34), 31 - 24 * Math.sin(door * 1.34), 119];
     const pick = mix([19, 38, 111], [10, 21, 136], bottle);
     pick[2] += 4 * Math.sin(Math.PI * bottle);
     return [[-17, 12, 88], mix(grip, pick, pulse(t, 2.15, 10.3, 0.8))];
@@ -57,9 +68,15 @@ export function targets(id, time) {
       [-6, 24, 103],
       [10 + 3 * wave, 24, 107],
     ];
-  if (id === 'cook')
+  if (id === 'cook') {
+    const { lift, toss } = stir(time);
     return [
-      [-15, 26, 101],
-      mix([3 + 6 * wave, 38, 111 + 3 * Math.cos(time * 3)], [10, 22 - 9 * drawer, 76], pulse(t, 0, 6, 1)),
+      [-19, 23 + 3 * lift, 101 + 7 * lift],
+      mix(
+        [5 + 7 * wave + 10 * toss, 33 + 4 * Math.cos(time * 3), 114 + 4 * Math.cos(time * 3) + 15 * lift],
+        [10, 22 - 9 * drawer, 76],
+        pulse(t, 0, 6, 1),
+      ),
     ];
+  }
 }

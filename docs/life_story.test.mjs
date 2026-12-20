@@ -5,7 +5,7 @@ import { storyDay, storyAt, station, createLife, direct } from './owner_life.js'
 import { createNav } from './fpv_nav.js';
 import { makeDogBrain } from './dog_brain.js';
 import { load } from '../tools/motion_fixture.mjs';
-import { action } from './life_story.js';
+import { action, stir } from './life_story.js';
 const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
 const nav = createNav(M, () => M.furniture);
 const skip = !(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE);
@@ -76,7 +76,11 @@ test('real dog grid, lap jump, sit before eating and cancellation', () => {
       });
     }
     if (id === 'read') assert.equal(high, 56);
-    else for (const s of states) assert.ok(s.includes('sit') && s.indexOf('eat') > s.indexOf('sit'));
+    else
+      for (const s of states)
+        assert.ok(
+          s.includes('stand') && s.indexOf('sit') > s.indexOf('stand') && s.indexOf('eat') > s.indexOf('sit'),
+        );
   }
   room.ownerActivity = null;
   brain.update(0.05);
@@ -118,4 +122,18 @@ test('real GLB wrists carry props and release on cancel', { skip }, async () => 
   }
   avatar.update({ visible: true, dt: 0.05, x: 0, z: 0, yaw: 0 });
   assert.ok(!avatar.root.children.some((o) => o.visible && o.getObjectByName('life-R')));
+});
+
+test('wok transfer follows wrist lift and settles before the next toss', () => {
+  let last = stir(0),
+    flights = 0;
+  for (let i = 1; i <= 840; i++) {
+    const now = stir(i / 60);
+    if (now.toss && !last.toss) flights++;
+    if (now.toss > 0.5) assert.ok(now.lift > 0.55);
+    assert.ok(Math.abs(now.tip - last.tip) < 0.04);
+    last = now;
+  }
+  assert.ok(flights >= 2);
+  assert.equal(last.tip, 0);
 });
