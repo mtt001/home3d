@@ -1,3 +1,4 @@
+import {vehicleCycle} from './vehicle_signal.js';
 import {lensFloor,outings,crossings,signalStep,formation,scentAhead,streetAttention} from './outing.js';
 import {measurePath} from '../world/mobility_paths.js';
 import {followFocus,fadeObstruction} from '../world/walk_fade.js';
@@ -208,6 +209,7 @@ const types=[
   painted(c.translate(0,6.1,0),[0x4a8447,0x64974a,0x346d49][i])
 ]));
 const treeMat=fadeObstruction(lambert({vertexColors:true}));
+const junctionLights=new Set(),vehiclePhase=vehicleCycle();
 function buildScenery(data){
   const group=new T.Group();
   for(const obj of buildBuildings(data.buildings))group.add(obj);
@@ -232,6 +234,12 @@ function buildScenery(data){
     });
     grove.computeBoundingSphere();group.add(grove);
   });
+  const lamp=group.getObjectByName('vehicle_signal');
+  if(lamp){
+    const update=lamp.geometry.userData.setSignal;
+    junctionLights.add(update);
+    lamp.addEventListener('dispose',()=>junctionLights.delete(update));
+  }
   scene.add(group);
   return group;
 }
@@ -647,6 +655,8 @@ function loop(){
     }
   }
   const signal=signalStep(live?rt.zones:[],before,done,dogTime);
+  const lightPhase=vehiclePhase(dogTime,signal,detailed);
+  for(const update of junctionLights)update(lightPhase);
   if(signal.wait){
     done=signal.distance;
     next=Math.max(0,rt.stops.findIndex(s=>s.d>done));pause=0;

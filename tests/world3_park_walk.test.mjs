@@ -2063,3 +2063,40 @@ test('WORLD3 both signals face the opposite curb and share two batches even with
   light.update(signalStep(zones,0,1,2),route);
   assert.equal(light.root.visible,false);
 });
+
+import {vehicleCycle,vehicleLenses} from '../docs/walk3d/vehicle_signal.js';
+
+test('WORLD3 vehicle clearance gaps and overrun protection work in either direction',()=>{
+  const z=zones[0];
+  for(const sign of [1,-1]){
+    const edge=sign>0?z.at:z.end,phase=vehicleCycle();
+    const step=(t,d=edge)=>phase(t,signalStep(zones,d,d+.2*sign,t),true);
+    for(const [time,key] of [[0,'red'],[.6,'green'],[2.9,'green'],[3,'amber'],[4.4,'red'],[5,'red'],[11.9,'red']])
+      assert.equal(step(time),key);
+    assert.equal(step(12.8,edge+sign),'red');
+    assert.equal(step(13.5,edge+8*sign),'red');
+    assert.equal(step(25),'green');
+    assert.equal(phase(25,{},false),'red');
+    assert.equal(step(36.9,edge+sign),'red');
+    assert.equal(step(1),'green');
+  }
+});
+
+test('WORLD3 LED lenses keep the pole intact and upload only when the light changes',{skip:!threePath},async()=>{
+  const T=await import(threePath),parts=[new T.BoxGeometry()];
+  const put=g=>parts.push(g.toNonIndexed());
+  const set=vehicleLenses(T,put,parts);
+  const n=parts.reduce((sum,g)=>sum+g.attributes.position.count,0);
+  const colors=new T.Float32BufferAttribute(new Float32Array(n*3),3);
+  const offset=parts[0].attributes.position.count,width=(n-offset)/3;
+  for(const [i,phase] of ['green','amber','red'].entries()){
+    set(colors,phase);
+    set(colors,phase);
+    assert.equal(colors.version,i+1);
+    assert.equal(colors.getX(0),0);
+    for(let j=0;j<3;j++){
+      const k=offset+(j+1)*width-1;
+      assert.equal(Math.max(colors.getX(k),colors.getY(k))>1,j===2-i);
+    }
+  }
+});
