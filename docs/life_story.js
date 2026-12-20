@@ -1,14 +1,14 @@
 // Optional extended Taipei schedule. Keep the original public day API available.
 export const extendedLife = new URLSearchParams(globalThis.location?.search).get('life') !== 'classic';
 export const additions = [
-  [6, 'wake', '早安 · Wake up together'],
-  [6.5, 'coffee', '沖咖啡 · Making coffee'],
-  [22.5, 'brush', '睡前刷牙 · Brush teeth'],
-  [7, 'fridge', '拿鮮奶 · Milk from the fridge'],
-  [12, 'feed', '準備狗狗午餐 · Fill the bowls'],
-  [14, 'balcony', '後陽台澆花 · Water the plants'],
-  [18, 'feed', '狗狗晚餐 · Dinner for two'],
-  [19.5, 'wash', '清洗餐具 · Wash the dishes'],
+  [6, 'wake', '早安 Wake up together'],
+  [6.5, 'coffee', '沖咖啡 Making coffee'],
+  [22.5, 'brush', '睡前刷牙 Brush teeth'],
+  [7, 'fridge', '拿鮮奶 Milk from the fridge'],
+  [12, 'feed', '準備狗狗午餐 Fill the bowls'],
+  [14, 'balcony', '後陽台澆花 Water the plants'],
+  [18, 'feed', '狗狗晚餐 Dinner for two'],
+  [19.5, 'wash', '清洗餐具 Wash the dishes'],
 ];
 export const clamp01 = (x) => Math.max(0, Math.min(1, x));
 export function smooth(x) {
