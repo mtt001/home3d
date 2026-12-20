@@ -17,7 +17,7 @@ export function makePortrait(THREE, outfit, fit) {
       v.applyMatrix4(inverse);
       const u = Math.abs(v.x);
       points.push({i,x,y,z,iris,eye,side:Math.sign(v.x),
-        blink: eye ? .145-v.y : lid ? .145-v.y+.007*(u-.2)/.08 : 0,
+        blink: eye ? .145-v.y : lid ? -.032*Math.max(0,1-((u-.202)/.079)**2) : 0,
         joy: mouth ? .026*(u/.17)**2 : eye ? .004 : brow ? .008 : 0,
         strain: brow ? (u-.22)*.23 : mouth ? -.038*(u/.17)**2 : eye ? -.004 : 0});
     }
