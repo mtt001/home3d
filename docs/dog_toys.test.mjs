@@ -77,3 +77,17 @@ test('actual furnished lounge returns throws aimed in four directions',async()=>
     assert.ok(g.fetched,'return from heading '+yaw);
   }
 });
+
+test('a throw interrupted by a workout clears toy commands before the first exercise step',()=>{
+  const dogs=[{id:'狗-1',category:'dog',x:160,y:360},{id:'狗-2',category:'dog',x:440,y:360}];
+  const brain=makeDogBrain({walls,rooms:[{name:'客廳',points}]},dogs);
+  const g=game(brain);
+  g.start('ball',owner);
+  brain.update(.05);
+  g.stop();
+  brain.setLivingRoom({life:true,needs:true,workout:()=>({...owner,active:true,move:'pushup'})});
+  for(let i=0;i<100;i++)for(const d of brain.update(.05)){
+    assert.ok(d.workout&&!brain.isPlaying(d.id));
+    assert.ok(Math.abs(d.x-300)>65||d.y<260||d.y>510);
+  }
+});

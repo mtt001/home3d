@@ -152,6 +152,8 @@ export function game(brain,random=Math.random,cue=()=>{}){
     brain.playEnd();carrier=null;force=0;
     Object.assign(toy,{vx:0,vy:0,vh:0});enter('drop');
   }
-  return {start,tick,stop,get looseEnd(){return looseEnd;},get phase(){return phase;},get toy(){return toy;},
+  return {start,tick,stop,
+    get visibility(){return phase==='drop'?clamp((1.8-age)/.35,0,1):1;},
+    get looseEnd(){return looseEnd;},get phase(){return phase;},get toy(){return toy;},
     get carrier(){return carrier;},get force(){return force;},get fetched(){return won;}};
 }

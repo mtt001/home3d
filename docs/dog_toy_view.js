@@ -100,7 +100,9 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     if(!toy)return;
 
     ball.visible=toy.kind==='ball';rope.visible=!ball.visible;
+    const fade=game.visibility;
     if(ball.visible){
+      ball.scale.setScalar(fade);
       ball.position.set(toy.x-cx,toy.h,toy.y-cy);
       if(!carrier){ball.rotation.z-=toy.vx*dt/3.4;ball.rotation.x+=toy.vy*dt/3.4;}
       return;
@@ -112,9 +114,10 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     for(let i=0;i<12;i++){
       const m=rope.children[i];
       at(i/12,v);at((i+1)/12,delta).sub(v);
-      m.position.copy(v).addScaledVector(delta,.5);m.scale.y=delta.length()+.08;
+      m.position.copy(v).addScaledVector(delta,.5);m.scale.set(fade,delta.length()+.08,fade);
       m.quaternion.setFromUnitVectors(up,delta.normalize());
     }
+    for(let i=12;i<14;i++)rope.children[i].scale.setScalar(fade);
     at(0,rope.children[12].position);at(1,rope.children[13].position);
   }
   return {tick,pose:id=>game?.carrier===id&&game.phase==='tug'?{tug:.45+game.force/48}:null};
