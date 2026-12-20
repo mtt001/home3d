@@ -580,7 +580,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
   const minLegY=hip=>{
     hip.updateWorldMatrix(true,true);let min=Infinity;
-    hip.traverse(mesh=>{if(!mesh.isMesh||!mesh.layers.mask)return;
+    hip.traverse(mesh=>{if(!mesh.isMesh||!mesh.layers.mask||mesh.userData.dogDetail)return;
       const p=mesh.geometry.attributes.position.array,e=mesh.matrixWorld.elements;
       for(let i=0;i<p.length;i+=3)min=Math.min(min,p[i]*e[1]+p[i+1]*e[5]+p[i+2]*e[9]+e[13]);});
     return min;
@@ -1087,6 +1087,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     const ear=confidence+.45*excite-.6*yawnAmt+.32*body.rotation.x;
     head.userData.flex?.(ear,yawnAmt);
+    root.userData.furStep?.(dt,pose);
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
       flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch+gallop*14*Math.sin(gait-.7),(yaw-lastLook)/dt+turn,moving?clamp(speed/56,0,1.3)*moveBlend:0,(near&&calm?.6:0)+attention*.5+ear);
@@ -1149,6 +1150,9 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
     for (const [parent, holder] of parts) parent.add(holder);
     procMeshes.forEach(m => m.layers.disableAll());
     root.userData.sculpt = spec.url;
+    if(root.userData.softCoat)import('./dog_fur.js').then(({dress,furTier})=>{
+      root.userData.furStep=dress(THREE,root,furTier(globalThis.location?.search));
+    }).catch(()=>{});
     import('./asset_stream.js').then(m=>m.warm(root));
   }).catch(() => {});
 }

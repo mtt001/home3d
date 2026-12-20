@@ -3031,6 +3031,7 @@ function loop(now=0, frame=null) {
       rig.position.y=pose.elevation||0;
       rig.userData.airborne=!!pose.airborne;
       update(cinema?.posing?0:dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
+        cameraDistance:dogViewTarget.distanceTo(rig.position),
         sound:dogLife&&(performance.now()<dogListenUntil||performance.now()<entryCueUntil),
         ownerTalking:dogLife&&window.speechSynthesis?.speaking&&!window.speechSynthesis.paused,
         excitement:interaction?.excitement??pose.excitement,
