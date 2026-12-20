@@ -48,10 +48,14 @@ export function harnessNames(T,scene,dogs,map=nameMap(T)){
   const pos=local.clone().setUsage(T.DynamicDrawUsage),p=new T.Vector3();
   geometry.setAttribute('position',pos);geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geometry.setIndex(indices);
-  const mesh=new T.Mesh(geometry,new T.MeshLambertMaterial({map,flatShading:true}));
+  // Reuse the print itself: pale ink picks up more light than dark fabric.
+  const mesh=new T.Mesh(geometry,new T.MeshLambertMaterial({
+    map,flatShading:true,emissive:0xffffff,emissiveMap:map,emissiveIntensity:0
+  }));
   mesh.name='Harness names';mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh);
   const holders=[];
-  return enabled=>{
+  return (enabled,dusk=0)=>{
+    mesh.material.emissiveIntensity=.68*dusk;
     mesh.visible=false;
     if(!enabled)return;
     for(let k=0;k<2;k++){

@@ -99,7 +99,7 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,ro
   const launch=new T.Vector3();
   let releaseHeight=0;
   let released=-1,dusk=0,wet=0;
-  return {ball,update({enabled,p,dt,beat,dogs,dark,rain,reduced,palm}){
+  return {ball,get dusk(){return dusk;},update({enabled,p,dt,beat,dogs,dark,rain,reduced,palm}){
     root.visible=enabled&&Math.hypot(p.x-x,p.z-z)<105;
     const size=heldSize(beat,palm);
     if(!root.visible||!beat||beat.releasedFor<0||beat.size<=.001)released=-1;
