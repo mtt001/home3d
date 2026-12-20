@@ -236,3 +236,68 @@ test('4C dinner faces away from the backrest with hips over the seat and knees u
     }
   }
 });
+
+test('dinner to washing: set both props down at full size, let go, then stand', { skip }, async () => {
+  const { avatar, bone, THREE: T } = await load();
+  const meal = station('eat', M.furniture, nav, nav.spawn());
+  const life = runtime((id) => id === 'eat' ? { ...meal, path: [] } : { id, path: [{ x: 0, y: 0 }] });
+  const v = new T.Vector3();
+  for (const duration of [3, 5.25]) {
+    life.reset();
+    life.replay(localTime(19));
+    let placed = 0, released = 0;
+    for (let i = -Math.round(duration / dt); i < 122; i++) {
+      if (!i) life.replay(localTime(19.5));
+      life.tick(dt, true, i >= 0);
+      const seat = life.sitting?.seat, p = seat || meal.end;
+      avatar.update({ visible: true, dt, x: p.x, z: p.y, yaw: meal.yaw,
+        seated: !!seat, seatOffset: seat?.seatOffset, life: life.pose });
+      if (i < 0 || i >= 61) continue;
+      assert.ok(seat && life.holding, 'stood up before releasing dinner');
+      const tray = avatar.root.getObjectByName('life-dinner-top');
+      for (const side of ['L','R']) {
+        const prop = tray.parent.parent.getObjectByName('life-' + side);
+        assert.equal(prop.scale.x, 1, 'shrinking in hand');
+        if (i < 36) continue;
+        const hand = bone('palm' + side.toLowerCase()).getWorldPosition(v);
+        const gap = hand.distanceTo(prop.getWorldPosition(new T.Vector3()));
+        const part = prop.children[0];
+        const center = tray.worldToLocal(part.getWorldPosition(v));
+        const bottom = center.y - (side === 'L' ? 4.5 : .325);
+        assert.ok(Math.abs(bottom - (side === 'L' ? 1.5 : 2.5)) < .15, side + ' support ' + bottom);
+        assert.ok(Math.abs(center.x) < 20 && Math.abs(center.z) < 12);
+        if (gap < 2) placed++;
+        if (gap > 6) released++;
+      }
+    }
+    assert.ok(placed >= 2 && released >= 2);
+    assert.ok(!life.holding && !life.sitting);
+  }
+});
+
+test('dinner release survives a second time jump and never locks manual cancellation', () => {
+  const life = runtime((id) => id === 'eat'
+    ? { id, extra: 'dinner', seat: { x: 3, y: 4 }, path: [] }
+    : { id, path: [] });
+  for (const step of [1 / 60, .1]) {
+    life.reset();
+    life.replay(localTime(19));
+    for (let i = 0; i < Math.round(4 / step); i++) life.tick(step, true, false);
+    life.replay(localTime(19.5));
+    life.tick(step, true, false);
+    assert.equal(life.pose.weight, 1);
+    life.replay(localTime(20));
+    life.tick(step, true, false);
+    assert.equal(life.pose.setDown, 2 * step);
+    for (let i = 0; i < Math.round(3 / step); i++) life.tick(step, true, false);
+    assert.equal(life.pose.id, 'tv');
+    life.replay(localTime(19));
+    for (let i = 0; i < Math.round(4 / step); i++) life.tick(step, true, false);
+    life.replay(localTime(19.5));
+    life.tick(step, true, false);
+    life.replay(null);
+    assert.ok(!life.active && !life.holding && !life.sitting);
+    for (let i = 0; i < Math.round(1 / step); i++) life.tick(step, true, false);
+    assert.equal(life.pose, null);
+  }
+});

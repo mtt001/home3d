@@ -118,7 +118,7 @@ const supports = {
     [14, 34, 92],
   ],
   eat: [
-    [-12, 20, 81],
+    [-12, 20, 82],
     [12, 19, 82],
   ],
   cook: [[-19, 23, 99], null],
@@ -126,16 +126,22 @@ const supports = {
   balcony: [null, [10, 27, 90]],
   tv: [null, [22, 3, 62]],
 };
+// Reverse the lift from the current (possibly interrupted) bite. Keep the
+// actual eating clock fixed so the wrist never jumps to another bite.
+export const setDownTime = 0.58;
 export function grasp(pose, side, goal) {
   const start = pose.choreography && supports[pose.id]?.[side];
   if (!start) return null;
-  const t = pose.t - (pose.seat ? 0.72 : 0);
+  let t = pose.t - (pose.seat ? 0.72 : 0);
+  if (pose.setDown != null) {
+    t = Math.min(t, 1.55 - 0.93 * Math.min(1, pose.setDown / setDownTime));
+  }
   const reach = smooth(t / 0.62),
     hold = smooth((t - 0.62) / 0.21),
     lift = smooth((t - 0.83) / 0.72);
   const aim = start.map((v, i) => v + (goal[i] - v) * lift);
   aim[2] += 3.5 * Math.sin(Math.PI * lift);
-  return { start, aim, reach, hold, grip: smooth((t - 0.45) / 0.32) };
+  return { start, aim, reach, hold, lift, grip: smooth((t - 0.45) / 0.32) };
 }
 
 // A tap used to offer an immediate sit anywhere inside a 240 cm radius,

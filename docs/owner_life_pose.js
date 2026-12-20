@@ -71,7 +71,7 @@ function build(T,id,extra){
         box(base,wood,x,1,-14,2.5,2,26);
       }
       cup(base,ivory,10,78,-11,7,1);
-      for(const part of base.children)part.material.transparent=true;
+      for(const part of [...base.children,...left.children,...right.children])part.material.transparent=true;
     }else if(extra==='tray'){
       box(base,wood,0,72,-39,68,3,40);if(extendedLife){
         for(const x of [-29,29])for(const z of [-54,-24])box(base,wood,x,36,z,3,72,3);
@@ -121,9 +121,12 @@ export function lifeRig(T,root,arms,model){
       const [s,f,h]=contact?.aim||points[i],p=i?right:left;
       if(extra==='dinner'&&i){
         // Rest the chopsticks flat across the plate until the grip closes.
-        const rest=1-(contact?.hold??1);
-        right.rotation.x=.63*rest;
-        for(const stick of right.children)stick.position.y=-4-3.5*rest;
+        const rest=1-(contact?.lift??1);
+        for(const stick of right.children){
+          stick.rotation.x=-.63*(1-rest);
+          stick.position.y=-4+.825*rest;
+          stick.position.z=-5+11.25*rest;
+        }
       }
       root.localToWorld(target.set(s,h-root.position.y,-f));
       arms.reachTo(target,side,{weight:weight*(contact?.reach??1)});
@@ -136,7 +139,9 @@ export function lifeRig(T,root,arms,model){
         if(extra==='dinner')target.set(x,y,-z).applyQuaternion(base.quaternion).add(base.position);
         p.position.lerp(target,1-contact.hold);
       }
-      p.scale.setScalar(weight);
+      if(extra==='dinner'){
+        for(const part of p.children)part.material.opacity=weight;
+      }else p.scale.setScalar(weight);
     }
     if(id==='sleep'||id==='wake'){
       rest.apply(pose);

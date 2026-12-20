@@ -1,5 +1,5 @@
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
-import {approach,transitions} from './life_transition.js';
+import {approach,transitions,setDownTime} from './life_transition.js';
 import {additions,frames,extendedLife} from './life_story.js';
 import {findPath} from './fpv_path.js';
 import {seatPose} from './fpv_seats.js';
@@ -109,6 +109,12 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
       current.seat&&distance(last.seat,current.seat)<1&&fade>.99;
     if(continuous)depart=0;
+    // Only extend an automatic transition. Direct user input can still
+    // interrupt a meal without waiting for the table choreography.
+    if(choreograph&&depart>0&&last?.extra==='dinner'&&last.t>1.34&&last.setDown==null){
+      last.setDown=0;
+      depart+=setDownTime;
+    }
     align=choreograph&&!continuous?(current.seat ? .6 : .28):0;
     elapsed=check=0;host.dataset.fpvLife='1';
     chip.textContent=label;chip.hidden=false;
@@ -150,7 +156,13 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
         if(!elapsed)last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};
         elapsed+=dt;last.t=elapsed;
       }
-      fade=Math.max(0,Math.min(1,fade+(current&&elapsed>0?1:-1)*dt*1.6));
+      let blendDt=dt;
+      if(current&&depart>0&&last?.setDown!=null&&last.setDown<setDownTime){
+        const used=Math.min(dt,setDownTime-last.setDown);
+        last.setDown+=used;
+        blendDt-=used;
+      }
+      fade=Math.max(0,Math.min(1,fade+(current&&elapsed>0?1:-1)*blendDt*1.6));
       if(last)last.weight=ease(fade);
     }
   };
