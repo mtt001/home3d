@@ -33,7 +33,7 @@ export function makePortrait(THREE, outfit, fit) {
     // Units of head width, including the metre-scaled Walk3D parent.
     targetDetail = Math.min(1, Math.max(0,(32-v.length())/12));
   };
-  return (dt, play, effort, dogYaw, idle) => {
+  return (dt, play, effort, dogYaw, idle, turn = 0) => {
     if (!(dt > 0)) return state;
     clock += Math.min(.04,dt);
     const k = 1-Math.exp(-Math.min(dt,.05)*8);
@@ -42,8 +42,8 @@ export function makePortrait(THREE, outfit, fit) {
     state.blink = pulse*pulse*(3-2*pulse);
     state.joy += ((play ? 1 : 0)-state.joy)*k;
     state.strain += (effort-state.strain)*k;
-    const glance = dogYaw ?? cameraX*idle;
-    state.gaze += ((.011*glance+.003*Math.sin(4*Math.floor(clock/1.6)))-state.gaze)*k;
+    const glance = (dogYaw ?? cameraX*idle) + .85*turn;
+    state.gaze += ((.011*glance+.003*Math.sin(4*Math.floor(clock/1.6)))-state.gaze)*(turn ? 1-Math.exp(-dt*24) : k);
     state.down += ((dogYaw == null ? 0 : .006)-state.down)*k;
     if (!detail && !targetDetail) return state;
     detail += (targetDetail-detail)*k;

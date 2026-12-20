@@ -1,3 +1,4 @@
+import {expressive, followThrough} from './motion_dynamics.js';
 import {lifeRig} from './owner_life_pose.js';
 import {createPlayPose} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
@@ -391,6 +392,14 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
       if (eff > drop) drop = eff;
     }
     if (drop === -Infinity) drop = 0;
+    if (expressive && level>.05 && Number.isFinite(floor)) {
+      // Limit the rise before heel strike. Smooth maximum keeps the
+      // analytical arc below both leg reach limits at double support.
+      const hipsY=(leg[0].thigh.matrixWorld.elements[13]+leg[1].thigh.matrixWorld.elements[13])*.5;
+      const arc=hipsY-floor-(71.4+1.9*Math.cos(2*TAU*(phase-.025)));
+      const blend=smooth01((level-.05)/.75);
+      drop+=blend*.5*(arc-drop+Math.hypot(arc-drop,1.2));
+    }
     // The grounding pass only ever follows the feet, so a pelvis that has sunk (a leg out of reach for a moment) would stay
     // low. Whatever raise the clip pose cannot give is handed back slowly to the model's own height.
     if (level > 0.05 && drop < -PELVIS_RAISE * unit) model.position.y += clampNumber((-PELVIS_RAISE * unit - drop) * 0.25, 0, 0.6 * unit) / unit;
@@ -472,6 +481,9 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     const socketY = (hipW.setFromMatrixPosition(leg[0].thigh.matrixWorld).y + hipW.setFromMatrixPosition(leg[1].thigh.matrixWorld).y) * 0.5;
     for (const l of leg) l.clip.setFromMatrixPosition(l.foot.matrixWorld);
     const lower = Math.max(0, socketY - KNEEL_SOCKET * unit) * w;
+    // Initiate the fold at the hip sockets, then solve both legs
+    // against their world targets. Body is restored with the gait.
+    if (expressive) rotate(bodyBone, X, .17*w);
     bodyBone.position.y -= lower / unit; bodyBone.updateMatrixWorld(true);
     for (let i = 0; i < 2; i++) {
       const l = leg[i];
@@ -523,7 +535,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
    * @param {number} s.dt        frame time in seconds (drives the turning steps)
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, seatedWeight = 0 } = {}) {
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0 } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
   const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -535,16 +547,25 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     const level = walk * (1 - stairs);
     const lean = pitchBetween(parts.abdomen, parts.torso);
     if (lean !== null) rotate(parts.abdomen, X, Math.atan2(-Math.sin(lean), -Math.cos(lean)) * level);
-    const breath = Math.sin(clock * TAU / 4.3), shift = Math.sin(clock * TAU / 9.5);
+    const breath = Math.sin(clock * TAU / 4.3 + (expressive ? .25*Math.sin(clock*.51) : 0)), shift = Math.sin(clock * TAU / 9.5);
     // Pelvis and shoulders counter-rotate: the hips follow the leading leg, the chest swings the other way.
-    rotate(hipsBone, Y, -0.05 * legL * gain);
-    rotate(parts.abdomen, Y, 0.095 * legL * gain);
+    const brisk = expressive ? smooth01((speed-.72)/.58) : 0;
+    const transfer = expressive ? .036 * sway * level : 0;
+    rotate(bodyBone,Z,transfer);
+    rotate(parts.abdomen,Z,-transfer*.85);
+    // UpperLegs are siblings of Hips in the GLB. Turn their common
+    // Body parent to advance the swing hip, then unwind at the waist.
+    const pelvicYaw = expressive ? -.205*legL*level : 0;
+    rotate(bodyBone,Y,pelvicYaw);
+    rotate(hipsBone,Y,-pelvicYaw);
+    rotate(hipsBone, Y, -(0.05+.035*brisk) * legL * gain);
+    rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
     if (bodyBone) bodyBone.position.x += 0.04 * sway * gain + 0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * idle;
     rotate(parts.abdomen, Z, -0.037 * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -0.012 * sway * gain + 0.014 * shift * idle);
-    rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle);
+    rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level);
     rotate(parts.torso, X, 0.016 * breath * idle - 0.008 * shift * idle);
     // Standing weight shift: the hips settle over one leg and the other knee relaxes
     // (thigh forward, shin back, foot kept flat), swapping sides every few seconds.
@@ -585,7 +606,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
       }
       // toe up at heel strike (cycle ~0.22), toe down while pushing off (~0.62).
       // The foot lands at phase 0.25 (heel first, toe up) and rolls onto the toes as the heel lifts before leaving the ground.
-      const toeUp = 0.2 * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
+      const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
     plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight);
@@ -594,14 +615,17 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     const armWeight = Math.min(1, walk + idle);
     for (const left of [true, false]) {
       const grip = Array.isArray(hold) ? (hold[left ? 0 : 1] || 0) : hold;
+      // Elbows trail the shoulder at brisk pace. An occasional wrist
+      // adjustment is suppressed when gripping a leash or rising.
+      const fidget = expressive ? idle*(1-grip)*(1-seatedWeight)*Math.max(0,Math.sin(clock*.78+(left?0:3.1)))**12 : 0;
       const swing = (left ? -legL : legL) * gain;
       const upper = left ? parts.armL : parts.armR;
       const fore = left ? parts.foreL : parts.foreR;
       const palm = left ? parts.palmL : parts.palmR;
       const target = -.06 + .09 * grip + (.39 - .25 * grip) * swing + .02 * breath * idle;
-      const flex = .16 + .27 * grip + .13 * Math.max(0, swing);
+      const flex = .16 + .27 * grip + .13 * Math.max(0, swing) + .19*brisk*level + .12*fidget;
       aimPitch(upper, fore, target, armWeight);
-      aimPitch(fore, palm, target + flex, armWeight);
+      aimPitch(fore, palm, target + flex - .045*brisk*level*Math.sin(TAU*phase)*(left?1:-1), armWeight);
     }
     return { legL, sway };
   }
@@ -693,7 +717,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   scene.add(root);
 
   let loadPromise = null;
-  let portrait;
+  let portrait, secondary;
+  const launch = Motion.makeSpring();
   let mixer = null;
   let actions = {};
   let activeAction = null;
@@ -884,6 +909,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
           portrait = attachAvatarOutfit({ THREE, normalized, bones, home });
+          secondary = followThrough(normalized);
           gearMeshes = normalized.userData.gear ?? {};
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
@@ -983,7 +1009,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         } else {
           const travelled = Math.abs(walkDistance - gaitState.lastWalk);
           gaitState.cycle = (gaitState.cycle + travelled / cycleLength) % 1;
-          if (dtStep > 0) gaitState.speed += (Math.min(travelled / dtStep / 135, 1.6) - gaitState.speed) * 0.2;
+          if (dtStep > 0) gaitState.speed += (Math.min(travelled / dtStep / 135, 1.6) - gaitState.speed) * (expressive ? 1-Math.exp(-dtStep*10) : .2);
         }
         activeAction.time = gaitState.cycle * duration; mixer.update(0);
         cyclePhase = gaitState.cycle;
@@ -993,12 +1019,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const walkTarget = walkingNow ? 1 : 0;
     gaitState.walkW += (walkTarget - gaitState.walkW) * smoothing;
     // Seated (and for the 0.7 s of standing up): hips on the cushion, shoes on the floor, planted feet carried over.
+    // A fast weight transfer leads the first stride and reverses on braking.
+    const drive = expressive ? Motion.stepSpring(launch,walkTarget-gaitState.walkW,dtStep,20,.78) : 0;
     const seatedAnimation = Boolean(seated && actions.sit);
     const sitting = Boolean(gait && sitE > 0.001 && (seatedAnimation || (!seated && !crouched)));
     if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated));
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
-      gait.apply({ seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: Array.isArray(leashHeld) ? leashHeld : Number(leashHeld), speed: speedScale, clock: gaitState.clock,
         cycle: 92 + 106 * gaitState.stairsW, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
@@ -1088,7 +1116,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const pitch=({stretch:-.26,tv:0,sleep:.55,desk:.16})[life.id]??.38;
       targetPitch+=(pitch-targetPitch)*life.weight;
     }
-    portrait?.(dtStep, !!play, exK, closestDistance < 200 ? targetYaw : null, idleW);
+    portrait?.(dtStep, !!play, exK, closestDistance < 200 ? targetYaw : null, idleW, expressive ? lookAhead : 0);
+    // Append cloth ranges after portrait has refreshed its eye ranges.
+    secondary?.(dtStep,lookAhead,drive,Math.sin(TAU*gaitState.cycle)*gaitState.walkW);
     Motion.stepGaze(gaze, targetYaw, targetPitch, gazeDt);
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the torso leans into the move (weight transfer) before the hips follow.
@@ -1120,13 +1150,15 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     let playNow = play;
     if (!play && playPose && gait && sitE > 0.02 && !crouched && exK < 0.001) {
       // Hands rest on the thighs while seated; they let go early when he stands up.
-      const k = smoothStep((sitE - 0.3) / 0.7);
+      // Brace on thighs or arm rests before landing and hold through push-off.
+      const k = expressive ? smoothStep((sitE-.22)/.68) : smoothStep((sitE - 0.3) / 0.7);
       // A chair with arm rests (seatArms = { half, top } in cm): the hands move from the thighs onto the rests, elbows down.
       if (seatArms && Number.isFinite(seatArms.half) && Number.isFinite(seatArms.top)) { armRest.half = seatArms.half; armRest.top = seatArms.top; }
       armsT += ((seated && seatArms && Number.isFinite(seatArms.half) && Number.isFinite(seatArms.top) ? 1 : 0) - armsT) * (1 - Math.exp(-smoothDt * 6));
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         gait.thighTop(i, reach.target); reach.weight = k;
+        if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
           seatTmp.set((seatTmp.x < 0 ? -1 : 1) * armRest.half, 0, seatTmp.z - 4);
