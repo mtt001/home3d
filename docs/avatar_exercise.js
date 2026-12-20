@@ -743,6 +743,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   // Training controls freeze the exercise clock only. Keep camera controls,
   // companions and the room running. Never scale the 180 spm clock.
   const playback = state.playback = {paused:false, rate:1};
+  let jogRemainder=0;
   function resumeNormal(){
     playback.paused=false;
     playback.rate=1;
@@ -808,7 +809,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if (!running || ending || index < 0) return false;
     playback.paused=false;
     if (next!==routine) playback.rate=1;
-    routine=next; stage=index; t=0; prepare(routine[stage]);
+    routine=next; stage=index; t=0; jogRemainder=0; prepare(routine[stage]);
     return true;
   }
   function reset() { resumeNormal(); floor?.reset(); passage=null; running = false; ending = false; state.active = false; state.label = ''; state.move = null; state.ending = state.preparing = false; }
@@ -826,7 +827,14 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       if (trans >= 1) { reset(); state.moving = false; }
       return state;
     }
-    t += step;
+    // Unlike the other sets, jogging has no loop boundary to reset the
+    // clock. Carry rounding error into the next step so an exact minute,
+    // the displayed footfall and the audio beat stay on the same frame.
+    if (routine===JOG) {
+      const delta=step-jogRemainder, next=t+delta;
+      jogRemainder=(next-t)-delta;
+      t=next;
+    } else t+=step;
     let move = routine[stage];
     // Each move starts with the transition: the body eases across to its first pose, then the reps begin.
     const lengthOf = (m) => moveLength(m) + (passage?.duration??transition);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createExercise,FITNESS} from './avatar_exercise.js';
+import {createExercise,FITNESS,standPose} from './avatar_exercise.js';
 const tick=(player,n,hz=60)=>{for(let i=0;i<n;i++)player.update(1/hz);return player.state;};
 function start(id,hz=60){
   const player=createExercise({routine:FITNESS,coached:true});
@@ -77,4 +77,30 @@ test('a paused floor transition can exit through the normal walk-up with no abru
   }
   assert.ok(max<4&&max>0,'controlled lift '+max);
   assert.equal(ex.running,false);
+});
+
+test('the long-running jog keeps the counter and the support foot on the very same beat',()=>{
+  for(const hz of [30,60,120]){
+    const p=createExercise({routine:FITNESS,coached:true});
+    p.start();p.goTo('jog-set');
+    tick(p,7,10);
+    const atRest=standPose().feet[0].u;
+    let previous=0;
+    for(let n=1;n<=hz*60*20;n++){
+      if(n===hz*275){
+        p.coach('pause');
+        tick(p,hz*2,hz);
+        p.coach('pause');
+      }
+      const s=p.update(1/hz);
+      if(n%(hz/3))continue;
+      assert.equal(s.count,++previous);
+      assert.equal(s.direction,previous%2?'左':'右');
+      const planted=s.pose.feet[1-(previous%2)];
+      assert.equal(planted.toe,0);
+      assert.ok(Math.abs(planted.u-atRest)<1e-6);
+      if(n%(hz*60)===0)assert.ok(Math.abs(s.seconds-n/hz)<1e-9);
+    }
+    assert.equal(previous,3600);
+  }
 });
