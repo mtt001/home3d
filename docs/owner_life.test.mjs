@@ -84,3 +84,24 @@ test('GLB palm sockets and ankle clearance over all loops',{skip},async()=>{
   }
   console.log({low,max});assert.ok(low>=4.71);assert.ok(max<3);
 });
+import {direct} from './owner_life.js';
+import {followPose} from './fpv_orbit.js';
+test('camera clearance across cuts, dolly and blends',()=>{
+  const walls=[...M.walls,...M.openings.filter(o=>['pier','tvwall','window'].includes(o.type))];
+  let p=nav.spawn(),min=Infinity;
+  for(const [,id] of day){
+    const a=station(id,M.furniture,nav,p);p=a.end;
+    const point=a.seat||p;
+    const v=followPose({point,yaw:a.yaw,walls,orbit:{yaw:0,pitch:0,scale:1}});
+    for(let i=0;i<=900;i++){
+      const view=direct(v,point,walls,{...a,t:i/20,weight:Math.min(1,i/14,(900-i)/14)});
+      for(const w of walls){
+        const x=point.x+view.dx-w.x0,y=point.y+view.dz-w.y0,dx=w.x1-w.x0,dy=w.y1-w.y0;
+        const k=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy||1)));
+        const gap=Math.hypot(x-k*dx,y-k*dy)-(w.t||12)/2;
+        assert.ok(gap>=2,id+' '+gap);min=Math.min(min,gap);
+      }
+    }
+  }
+  console.log({min});
+});

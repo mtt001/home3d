@@ -11,7 +11,8 @@ export const day = [
 ];
 export function scheduled(ms=Date.now()){
   const hour=new Date(ms+8*3600000).getUTCHours();
-  return day.findLast(([start])=>start<=hour) ?? day.at(-1);
+  for(let i=day.length-1;i>=0;i--)if(hour>=day[i][0])return day[i];
+  return day.at(-1);
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
@@ -25,14 +26,14 @@ export function station(id,items,nav,start){
   const byId=name=>visible.find(i=>i.id===name);
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
-  const item=({coffee:byId('廚房-13'),cook:byId('廚房-6'),desk:byId('書桌-1'),
+  const item=({coffee:byId('廚房-7'),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','tv','sleep'].includes(id)&&byId('客廳-2'));
   if(!item)return null;
   const local=(x,y)=>offset(item,x,-y,item.angle||0);
   let goals,seat,focus=item,extra;
   switch(id){
-    case 'coffee': goals=[local(0,item.d/2+24)];break;
+    case 'coffee':
     case 'cook': goals=[local(0,-item.d/2-23)];break;
     case 'desk':
       goals=[local(item.w/2+16,-item.d/2-15)];
@@ -46,7 +47,7 @@ export function station(id,items,nav,start){
       else {goals=[local(56,0),local(0,-55)];seat=seatPose(item);extra='tray';}
       break;
     default:
-      goals=[local(-32,item.d/2+22),local(-item.w/2-23,0)];
+      goals=[local(-item.w/2-63,13),local(-32,item.d/2+22)];
       seat=seatPose(item,0,0,goals[0]);
   }
   for(const goal of goals){
@@ -80,7 +81,7 @@ export function createLife({host,begin,stop,clock=Date.now}){
     chip.textContent=label;chip.hidden=false;
   }
   function input(e){
-    if(e?.target?.closest?.('[data-action="life"]')){idle=0;return;}
+    if((e.type==='pointerdown'||e.type==='touchstart'||e.type==='keydown')&&e?.target?.closest?.('[data-action="life"]')){idle=0;return;}
     cancel();
   }
   for(const name of ['pointerdown','pointermove','wheel','keydown','touchstart'])
@@ -94,16 +95,60 @@ export function createLife({host,begin,stop,clock=Date.now}){
     tick(dt,available,walking){
       if(!current){
         idle=available?idle+dt:0;
-        if(idle>=60)start();
+        if(idle>=60){start();return;}
       }else if((check+=dt)>=1){
         check=0;
         if(scheduled(clock())[1]!==current.id){cancel();idle=59;}
       }
-      if(current&&!walking){
-        elapsed+=dt;last={...current,t:elapsed};
+      if(current&&!walking&&!current.path?.length){
+        if(!elapsed)last={...current};
+        elapsed+=dt;last.t=elapsed;
       }
       fade=Math.max(0,Math.min(1,fade+(current&&elapsed>0?1:-1)*dt*1.6));
       if(last)last.weight=ease(fade);
     }
   };
+}
+
+// One 44-second reel per scene. Only change the camera side on a cut.
+// Trim against both the follow camera wall faces and round wall endpoints.
+function clearance(walls,p,x,z){
+  let k=wallFraction(walls,p,x,z);
+  const d=x*x+z*z;
+  if(d<.01)return 0;
+  for(const w of walls){
+    for(let i=0;i<2;i++){
+      const a=(i?w.x1:w.x0)-p.x,b=(i?w.y1:w.y0)-p.y;
+      const t=(x*a+z*b)/d;
+      if(t<=0)continue;
+      const r=(w.t||12)/2+6;
+      const h=r*r-(a-t*x)**2-(b-t*z)**2;
+      if(h>0)k=Math.min(k,Math.max(0,t-Math.sqrt(h/d)));
+    }
+  }
+  return k;
+}
+const framing={
+  coffee:[-1.54,119],read:[-.7,94],desk:[1.6,82],water:[1.2,99],
+  stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
+};
+export function direct(view,p,walls,pose,still=false){
+  if(!pose)return view;
+  const {id,t,weight,yaw,seat}=pose;
+  const time=still?0:t%44;
+  const shot=time<12?0:time<23?1:time<32?2:3;
+  const u=ease((time-[0,12,23,32][shot])/[12,11,9,12][shot]);
+  const [side,h]=framing[id],wide=shot===0,detail=shot===2;
+  const kitchen=id==='cook'||id==='coffee';
+  const angle=yaw+side*(shot===3&&!kitchen?-1:1)+(u-.5)*(kitchen ? .1 : .2);
+  const radius=(wide?(kitchen?152:225):detail?62:113)*(1-.09*u);
+  const start=Math.atan2(view.dx,-view.dz);
+  const a=start+weight*Math.atan2(Math.sin(angle-start),Math.cos(angle-start));
+  const r=Math.hypot(view.dx,view.dz)*(1-weight)+radius*weight;
+  const x=r*Math.sin(a),z=-r*Math.cos(a),k=clearance(walls,p,x,z);
+  const y=wide?seat?158:192:detail?h+32:seat?128:155;
+  const focus=wide?seat?79:98:detail?h:seat?99:131;
+  const ahead=weight*(detail?21:wide?6:10);
+  return {dx:x*k,dz:z*k,y:view.y+(y-view.y)*weight,targetX:Math.sin(yaw)*ahead,
+    targetZ:-Math.cos(yaw)*ahead,targetY:view.targetY+(focus-view.targetY)*weight};
 }

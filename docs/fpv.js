@@ -1,4 +1,4 @@
-import {createLife,station} from './owner_life.js';
+import {createLife,station,direct} from './owner_life.js';
 import {createOrbit, followPose, orbitButtons, createSightline} from './fpv_orbit.js';
 import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
@@ -534,7 +534,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const startX = point.x, startY = point.y;
     const length = Math.hypot(forward, right);
     workoutGuard(length, !!turn);
-    if(length||turn||elevation)life.cancel();
+    if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel();
     life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&!route.length&&!autoNavigate&&
       !events.isSeated()&&!events.isCrouched()&&!events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!playActor?.gesture&&!cardboard?.isActive()&&!length&&!turn,route.length>0);
@@ -649,12 +649,14 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       if(key!==poseKey){
         poseKey=key; orbit.reset(); refreshOcclusionMeshes();
       }
-      const view=followPose({point,yaw,seated,safePoint,seatOffset:events.seatOffset(),orbit:orbit.state,walls:cameraWalls});
-      const x=point.x-cx,z=point.y-cy;
+      const normal=followPose({point,yaw,seated:events.isSeated(),safePoint,seatOffset:events.seatOffset(),orbit:orbit.state,walls:cameraWalls});
+      const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
+      const view=direct(normal,anchor,cameraWalls,life.pose,reducedMotion.matches);
+      const x=anchor.x-cx,z=anchor.y-cy;
       camera.position.set(x+view.dx,view.y,z+view.dz);
       camera.lookAt(x+view.targetX,view.targetY,z+view.targetZ);
       sightline.update(occlusionMeshes, avatarPosition, {
-        seated, seatOffset:events.seatOffset(), seatId:events.seatItemId()
+        seated, seatOffset:events.seatOffset(), seatId:resting?life.activity.itemId:events.seatItemId()
       });
     } else {
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
@@ -688,11 +690,15 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
     get avatarRoot(){return avatar.root;},
-    get seatItemId(){return active?events?.seatItemId?.():null;},
+    get seatItemId(){return active?(life.activity?.seat?life.activity.itemId:events?.seatItemId?.()):null;},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     // What the dogs need to keep clear of the body and play around it: null when idle, otherwise the move, where he is
     // (plan cm, the same frame as playOwner) and the floor patch the exercise needs along his facing.
+    get lightsOut(){
+      const a=life.pose;
+      return a?.id==='sleep'?a.weight*clamp((a.t-1)/3,0,1):0;
+    },
     get ownerActivity(){
       const a=life.activity,p=a?.seat||point;
       return active&&a?{id:a.id,x:p.x,y:p.y,yaw,itemId:a.itemId}:null;
