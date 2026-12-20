@@ -1,4 +1,3 @@
-import {meadowRoute,parkBeat,parkDog,PLAY_SECONDS,returnStep} from './park_game.js';
 import {lensFloor,outings,crossings,signalStep,formation,scentAhead} from './outing.js';
 import {measurePath} from '../world/mobility_paths.js';
 import {followFocus,fadeObstruction} from '../world/walk_fade.js';
@@ -271,7 +270,13 @@ const outdoorRoute=outdoorRoutes?.[0];
 label('家',...(core?outdoorRoute.home:[0,0]),13);
 for(const p of W.poi)label(p.n,...p.p,10);
 const walkSpace=createWalkSpace(W);
-const routes=[...W.routes,...outings(W).map(r=>r.park&&params.get('life')!=='0'?meadowRoute(W,r):r)].map((original,id)=>{
+// Failure of the optional park module must not prevent the base hike loading.
+const game=await import('./park_game.js').catch(error=>{
+  console.warn('Park game unavailable, using the bridge endpoint',error);
+  return null;
+});
+const {meadowRoute,parkBeat,parkDog,PLAY_SECONDS,returnStep}=game??{};
+const routes=[...W.routes,...outings(W).map(r=>r.park&&game&&params.get('life')!=='0'?meadowRoute(W,r):r)].map((original,id)=>{
   const selected=outdoorRoutes?.[id];
   const source=selected?{...original,p:selected.points,wps:selected.wps}:original;
   const repaired=repairWalkPath(source.p,W,walkSpace);
@@ -372,6 +377,7 @@ const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? 
 const audio=createJourneyAudio();
 let street=null,streetText=null,garden=null,gameTime=0,returning=false;
 let dark=params.has('night'),rain=params.has('rain');
+if(!game)$('night').disabled=$('rain').disabled=true;
 function skyControls(){
   $('night').textContent=dark?'夜晚・Night':'白天・Day';
   $('rain').textContent=rain?'雨天・Rain':'晴天・Clear';
@@ -386,7 +392,7 @@ function turnHome(){
 }
 $('goHome').onclick=turnHome;
 const parkRoute=routes.find(r=>r.rt.park);
-if(parkRoute)import('./park_garden.js').then(({buildGarden})=>{
+if(game&&parkRoute)import('./park_garden.js').then(({buildGarden})=>{
   garden=buildGarden(T,scene,parkRoute,ground,floorAt,walkSpace);
 }).catch(error=>{
   console.warn('Park details unavailable',error);

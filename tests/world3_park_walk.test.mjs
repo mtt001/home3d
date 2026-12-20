@@ -101,3 +101,19 @@ test('WORLD3 park builds two local walkers, companion, fetch ball and reversible
   assert.equal(scene.getObjectByName('Exterior rain').visible,false);
   assert.equal(scene.background.getHex(),0xcbe6ef);
 });
+
+import {runInNewContext} from 'node:vm';
+test('Walk startup distinguishes module/network failures from WebGL and exposes retry',()=>{
+  const html=readFileSync(new URL('../docs/walk3d/walk3d.html',import.meta.url),'utf8');
+  const nodes={'#ui':{style:{}},'#info':{},'#reload-walk':{hidden:true}};
+  const handlers={};
+  runInNewContext(html.match(/<script>\s*(function showError[\s\S]*?)<\/script>/)[1],{
+    document:{querySelector:key=>nodes[key]},addEventListener:(name,fn)=>handlers[name]=fn
+  });
+  handlers.unhandledrejection({reason:new Error('Failed to fetch dynamically imported module: street.js')});
+  assert.match(nodes['#info'].textContent,/模組.*street\.js/);
+  assert.doesNotMatch(nodes['#info'].textContent,/WebGL/);
+  assert.equal(nodes['#reload-walk'].hidden,false);
+  handlers.error({message:'Error creating WebGL context'});
+  assert.match(nodes['#info'].textContent,/無法啟動 WebGL 2/);
+});

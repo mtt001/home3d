@@ -57,13 +57,21 @@ button,input{font:inherit}body{color:#153d36;background:#c8e4ed}
 <div id="outdoor-controls"><button id="backward">◀ 後退</button><button id="forward">前進 ▶</button></div>
 <div id="seek-control"><div id="seek-track" aria-hidden="true"><div id="seek-fill"></div><div id="seek-thumb"></div></div>
 <input type="range" id="seek" aria-label="散步進度" min="0" max="10000" value="0"></div><div id="info">載入中…</div>
+<button hidden id="reload-walk" onclick="location.reload()">重新載入・Reload</button>
 <a id="outdoor-return" href="../world_core.html?entry=street">返回大樓</a></div>
 <canvas id="mini"></canvas><div id="cred">地圖 © OpenStreetMap contributors (ODbL)・DEM © AWS Terrain Tiles / Mapzen</div>
 <output id="stats" hidden></output>
 <script>
-function showError(e){document.querySelector('#info').textContent='載入失敗，請確認網路與 WebGL 2 支援。 '+(e.message||e)}
+function showError(e){
+  const detail=String(e?.message||e);
+  const title=/WebGL|context lost/i.test(detail)?'無法啟動 WebGL 2':
+    /module|import|fetch/i.test(detail)?'無法載入散步模組或地圖':'散步場景載入失敗';
+  document.querySelector('#ui').style.display='block';
+  document.querySelector('#info').textContent=title+'。'+detail;
+  document.querySelector('#reload-walk').hidden=false;
+}
 addEventListener('error',showError)
 addEventListener('unhandledrejection',e=>showError(e.reason))
 </script>
-<script type="module" src="./walk3d.js" onerror="showError('3D 模組無法載入')"></script><script>{const d=new URLSearchParams(location.search).get('device');if(d){const a=document.getElementById('home-link');a.href='../?device='+encodeURIComponent(d);}}</script>
+<script type="module" >import('./walk3d.js').catch(error=>{console.error('Walk3D startup',error);showError(error);});</script><script>{const d=new URLSearchParams(location.search).get('device');if(d){const a=document.getElementById('home-link');a.href='../?device='+encodeURIComponent(d);}}</script>
 </body></html>
