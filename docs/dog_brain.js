@@ -1,3 +1,4 @@
+import {companions} from './life_companions.js';
 import {expressive} from './motion_dynamics.js';
 import * as lifeModule from './dog_life.js';
 /*
@@ -683,6 +684,7 @@ export function makeDogBrain(model, items) {
     return false;
   }
 
+  const family=companions(agents,playMove,playEnd,bowlFor);
   function advance(dt) {
     const cue=room?.workout?.();
     const exercise=workout&&cue?.active&&[cue.x,cue.y,cue.yaw].every(Number.isFinite);
@@ -699,6 +701,7 @@ export function makeDogBrain(model, items) {
       if (!bout.follower.guidePaused && !bout.follower.guideTarget) bout.follower.chase = { x: bout.leader.item.x, y: bout.leader.item.y };
       if (bout.elapsed > 45 || (!bout.leader.path.length && Math.hypot(bout.follower.item.x - bout.leader.item.x, bout.follower.item.y - bout.leader.item.y) < 34)) endBout();
     }
+    family.step(!exercise&&!room?.busy?room?.ownerActivity:null,dt);
     const blocked=exercise||!room||room.busy||bout||routine?.phase==='meal'||
       agents.some(b=>b.play||b.guidePaused||b.guideTarget||b.guideRoute||b.chase);
     if(room?.needs)for(const a of agents){
@@ -791,6 +794,7 @@ export function makeDogBrain(model, items) {
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
       pose.speed = a.pathIndex < a.path.length ? a.speed : 0; pose.state = a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
+      family.pose(a,pose,dt);
     }
       return poses;
   }

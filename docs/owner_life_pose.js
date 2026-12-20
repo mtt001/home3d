@@ -1,6 +1,10 @@
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+import {kitchen} from './life_kitchen.js';
+import {targets,extendedLife} from './life_story.js';
 import {expressive} from './motion_dynamics.js';
 export function hands(id,t){
+  const custom=extendedLife&&targets(id,t);
+  if(custom)return custom;
   const wave=Math.sin(t*2),lift=(.5-.5*Math.cos(t*1.35))**3;
   const arc=expressive?4*lift*(1-lift):0;
   switch(id){
@@ -38,10 +42,10 @@ function build(T,id,extra){
       for(let i=0;i<6;i++)box(p,ink,7*s,7-i*2,1.2,11,i?.35:1.5,.1);
       p.rotation.x=-.45;
     }
-  }else if(id==='water'){
+  }else if(id==='water'||id==='balcony'){
     cup(right,green,-9,-6,0,8,15);loop(right,green,0,0,0,5);
     cup(right,green,-9,-4,-14,1,21,3).rotation.x=-1.12;
-    if(extra==='plant'){
+    if(id==='water'&&extra==='plant'){
       cup(base,0xb85632,0,60,-35,10,16,7);
       for(let i=0;i<8;i++){
         const a=i*2.4;
@@ -57,7 +61,10 @@ function build(T,id,extra){
     cup(left,ivory,5,0,0,8,9,4);cup(left,0xeac78d,5,4.6,0,7,.5);
     for(const x of [-1,1])box(right,wood,x,-4,-5,.65,.65,24).rotation.x=-.63;
     if(extra==='tray'){
-      box(base,wood,0,72,-39,68,3,40);cup(base,ink,0,36,-39,2,72);cup(base,ink,0,1,-39,17,2);
+      box(base,wood,0,72,-39,68,3,40);if(extendedLife){
+        for(const x of [-29,29])for(const z of [-54,-24])box(base,wood,x,36,z,3,72,3);
+        cup(base,ivory,0,74,-38,12,2);
+      }else{cup(base,ink,0,36,-39,2,72);cup(base,ink,0,1,-39,17,2);}
     }
   }else if(id==='tv'){
     box(right,ink,0,0,-4,5,2,17);box(right,0xff6843,0,1,-10,2,.5,2);
@@ -68,7 +75,8 @@ function build(T,id,extra){
   if(extra==='stool'){
     cup(base,wood,0,43,20,17,4);cup(base,ink,0,21,20,3,42);cup(base,ink,0,1,20,16,2);
   }
-  return {group,left,right,base};
+  const update=extendedLife&&kitchen(T,id,{base,left,right,box,cup,mesh});
+  return {group,left,right,base,update};
 }
 
 export function lifeRig(T,root,arms){
@@ -81,7 +89,7 @@ export function lifeRig(T,root,arms){
     if(!cache.has(key)){
       const prop=build(T,id,extra);cache.set(key,prop);root.add(prop.group);
     }
-    const {group,left,right,base}=cache.get(key);
+    const {group,left,right,base,update}=cache.get(key);
     previous=group;group.visible=true;
     const points=hands(id,t);
     base.position.y=-root.position.y;
@@ -95,6 +103,7 @@ export function lifeRig(T,root,arms){
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
       p.scale.setScalar(weight);
     }
+    if(update)update(t,weight);
     if(id==='water')right.rotation.x=-.52-.32*Math.sin(t*2);
     if(id==='coffee')right.rotation.x=.55*(.5-.5*Math.cos(t*1.35))**3;
   };

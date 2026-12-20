@@ -117,3 +117,9 @@ reuses the Home3D E1 pedestrian, scooter, street lamp, tree and synthesized
 audio modules. Route points derive from the existing OpenStreetMap road
 and walk data (© OpenStreetMap contributors, ODbL). No recorded audio,
 photographs or new external assets.
+
+### LIFE3 · Household routine
+Original procedural Home3D work in life_kitchen.js, life_story.js,
+life_companions.js and owner_life_pose.js. Includes the articulated door
+and drawer props, milk bottle, table, planters, water, dishes, feed bag,
+kibble and animation curves. No external models, textures or recordings.

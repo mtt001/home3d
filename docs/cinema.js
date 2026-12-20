@@ -3,7 +3,7 @@ import {createSightline} from './camera_occlusion.js';
 import {portrait,tour} from './cinema_camera.js';
 import {png,save,recorder} from './cinema_media.js';
 import {lens} from './cinema_lens.js';
-import {scheduled} from './owner_life.js';
+import {storyAt as scheduled} from './owner_life.js';
 
 export const dayTime=t=>Math.floor((360+t*2)%1440);
 export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize,solar,roots,dogs,reset,available,toast}){

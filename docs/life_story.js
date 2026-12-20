@@ -1,0 +1,65 @@
+// Optional extended Taipei schedule. Keep the original public day API available.
+export const extendedLife = new URLSearchParams(globalThis.location?.search).get('life') !== 'classic';
+export const additions = [
+  [7, 'fridge', '拿鮮奶 · Milk from the fridge'],
+  [12, 'feed', '準備狗狗午餐 · Fill the bowls'],
+  [14, 'balcony', '後陽台澆花 · Water the plants'],
+  [18, 'feed', '狗狗晚餐 · Dinner for two'],
+  [19.5, 'wash', '清洗餐具 · Wash the dishes'],
+];
+export const clamp01 = (x) => Math.max(0, Math.min(1, x));
+export function smooth(x) {
+  const k = clamp01(x);
+  return k * k * (3 - 2 * k);
+}
+export function pulse(t, start, end, ramp = 0.8) {
+  return smooth((t - start) / ramp) * smooth((end - t) / ramp);
+}
+export function action(id, seconds) {
+  const t = seconds % 14;
+  return {
+    door: pulse(t, 1, 11, 1.2),
+    bottle: pulse(t, 3, 9.5, 1.75),
+    drawer: pulse(t, 1, 5, 1),
+    pour: pulse(t, 3, 6) + pulse(t, 8, 11),
+    side: pulse(t, 6, 14, 2),
+    rinse: pulse(t, 4, 13),
+    t,
+  };
+}
+export const frames = { fridge: [-1.25, 119], feed: [1.22, 64], balcony: [1.22, 86], wash: [-1.25, 98] };
+
+// Wrist coordinates in cm in the standing owner's frame (right, forward, up).
+export function targets(id, time) {
+  const { t, door, bottle, side, pour, drawer } = action(id, time);
+  const wave = Math.sin(time * 3);
+  const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+  if (id === 'fridge') {
+    const grip = [38 - 24 * Math.cos(door * 0.64), 17 - 24 * Math.sin(door * 0.64), 119];
+    const pick = mix([19, 14, 111], [12, 28, 136], bottle);
+    pick[2] += 4 * Math.sin(Math.PI * bottle);
+    return [[-17, 12, 88], mix(grip, pick, pulse(t, 2.15, 10.3, 0.8))];
+  }
+  if (id === 'wash') {
+    const reach = pulse(t, 0.1, 3.3, 0.75);
+    return [
+      mix([-6, 39, 98], [-7, 21 - 12 * pulse(t, 1, 4, 0.85), 76], reach),
+      [5 + 5 * wave, 39 + 3 * Math.cos(time * 3), 100],
+    ];
+  }
+  if (id === 'feed')
+    return [
+      [-18, 14, 93],
+      [-13 + 27 * side, 28 + 3 * pour, 100 - 9 * pour],
+    ];
+  if (id === 'balcony')
+    return [
+      [-6, 24, 103],
+      [10 + 3 * wave, 24, 107],
+    ];
+  if (id === 'cook')
+    return [
+      [-15, 26, 101],
+      mix([3 + 6 * wave, 38, 111 + 3 * Math.cos(time * 3)], [10, 22 - 9 * drawer, 76], pulse(t, 0, 6, 1)),
+    ];
+}

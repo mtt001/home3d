@@ -1,4 +1,4 @@
-import {createLife,station,direct} from './owner_life.js';
+import {createLife,station,direct,storyAt} from './owner_life.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance} from './camera_occlusion.js';
@@ -375,7 +375,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     workoutGo:(id) => { if (workout.phase === 'on') exercise.goTo(id); },
     toon:() => document.getElementById('btoon')?.click()
   })});
-  const life=createLife({host,begin(id){
+  const life=createLife({host,select:storyAt,begin(id){
     if(!active||!point||cardboard?.isActive()||journey.phase!=='idle')return null;
     events.manual();events.setCrouched(false);nav.refresh();
     const next=station(id,getFurniture(),nav,point);
@@ -856,7 +856,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     },
     get ownerActivity(){
       const a=life.activity,p=a?.seat||point;
-      return active&&a?{id:a.id,x:p.x,y:p.y,yaw,itemId:a.itemId}:null;
+      return active&&a?{id:a.id,t:life.pose?.t||0,x:p.x,y:p.y,yaw,itemId:a.itemId}:null;
     },
     get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:WORKOUT_SPACE}:null;},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},
