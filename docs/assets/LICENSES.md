@@ -296,3 +296,4 @@ glints in `walk3d/lake_fireflies.js`. No texture, photo or external model.
 
 Original procedural waiting steps, head tilts and wag timing in
 `walk3d/park_game.js`. Uses the existing dog rig without new meshes or textures.
+Original procedural TV remote, keypad and status light in life_remote.js. No external assets.

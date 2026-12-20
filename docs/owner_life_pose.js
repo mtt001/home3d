@@ -1,3 +1,4 @@
+import {remoteEnabled,makeRemote} from './life_remote.js';
 import {readerGaze} from './life_reader.js';
 import {watchBook} from './life_feed_gaze.js';
 import {bites,dinnerBite} from './life_bite.js';
@@ -104,7 +105,7 @@ function build(T,id,extra,root,head){
         cup(base,ivory,0,74,-38,12,2);
       }else{cup(base,ink,0,36,-39,2,72);cup(base,ink,0,1,-39,17,2);}
     }
-  }else if(id==='tv'){
+  }else if(id==='tv'&&!remoteEnabled){
     box(right,ink,0,0,-4,5,2,17);box(right,0xff6843,0,1,-10,2,.5,2);
   }else if(id==='desk'){
     box(base,ink,0,77,-32,35,1,12);
@@ -118,7 +119,8 @@ function build(T,id,extra,root,head){
   const update=!brush&&extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
   const bite=dinner&&extendedLife&&bites&&head&&dinnerBite(T,parts);
   const reader=book&&watchBook&&head&&readerGaze(T,root,head,left);
-  return {reader,bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
+  const remote=id==='tv'&&remoteEnabled&&makeRemote(T,parts);
+  return {remote,reader,bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
 }
 
 export function lifeRig(T,root,arms,model){
@@ -166,7 +168,8 @@ export function lifeRig(T,root,arms,model){
     update?.watch?.(t,arms,weight);
     const milk=update?.prepare?.(t,points,arms,weight);
     const serving=update?.serve?.(t,points,arms,weight);
-    const palms=serving||prop.bite||milk||cleaning||can||drink;
+    const remote=prop.remote&&prop.remote(pose,points,arms);
+    const palms=remote||serving||prop.bite||milk||cleaning||can||drink;
     const page=prop.book&&reading(t);
     if(page)for(const hand of points){
       hand[1]+=11*page.lift;
@@ -244,17 +247,19 @@ export function lifeRig(T,root,arms,model){
       }
       if(page&&i)prop.book(page,target);
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(contact?.reach??1));
-      const palmWeight=prop.bite?(contact?.grip??1):palms&&!i?palms.brace:milk?.pick??1;
+      const palmWeight=prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.pick??1;
       arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight,weight:reach});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
-      if(serving)arms.grip(side,weight*.55*(i?(contact?.grip??1):serving.brace));
+      if(remote)arms.grip(side,weight*(i?.85:.14)*(contact?.grip??1));
+      else if(serving)arms.grip(side,weight*.55*(i?(contact?.grip??1):serving.brace));
       else if(milk)arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
       else if(prop.bite)arms.grip(side,weight*(i?.76:.18)*(contact?.grip??1));
       else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : .13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
+      if(remote&&i)remote.thumb(arms);
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
       if(contact&&contact.hold<1){
