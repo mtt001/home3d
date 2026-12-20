@@ -2366,3 +2366,41 @@ test('WORLD3 interrupting the curb glance eases back, while a camera cut release
   view(cam,true,dir,null,1/60,false);
   assert.ok(cam.quaternion.equals(base));
 });
+
+test('WORLD3 curb view keeps solid forearms and hands without shoes or torso',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE:T,avatar}=await load();
+  const mesh=avatar.root.getObjectByName('outfit-baked');
+  const {geometry,material}=mesh,draw=fetchArms(T,avatar.root);
+  draw(true,()=>{
+    assert.equal(mesh.material,material);
+    assert.equal(mesh.material.transparent,false);
+    assert.equal(mesh.geometry.attributes.color.itemSize,3);
+    const {skinIndex,skinWeight}=mesh.geometry.attributes;
+    const bones=new Set();
+    for(const i of mesh.geometry.index.array){
+      for(let j=0;j<4;j++){
+        if(skinWeight.getComponent(i,j)<.5)continue;
+        const name=mesh.skeleton.bones[skinIndex.getComponent(i,j)].name;
+        assert.doesNotMatch(name,/foot|leg|torso|abdomen|head/i);
+        bones.add(name);
+      }
+    }
+    for(const name of ['LowerArmL','LowerArmR','PalmL','PalmR'])assert.ok(bones.has(name),name);
+  },true);
+  assert.equal(mesh.geometry,geometry);
+  draw(true,()=>assert.equal(mesh.material.transparent,true));
+});
+
+test('WORLD3 first-person curb suppresses the two shoe shadows even with visible wrists',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),direction=new T.Vector3(0,0,-1);
+  const owner={root:new T.Group(),feet:[new T.Bone(),new T.Bone()]};
+  const draw=footShadows(T,scene,new T.Texture(),[]);
+  const mesh=scene.getObjectByName('Sole and paw contact');
+  draw(true,owner,direction,null,true);
+  assert.equal(owner.root.visible,true);
+  assert.equal(mesh.geometry.drawRange.count,0);
+  assert.equal(mesh.visible,false);
+  draw(true,owner,direction);
+  assert.equal(mesh.geometry.drawRange.count,12);
+});

@@ -818,10 +818,10 @@ function loop(){
       updateTracks=rainTracks(T,scene);
     }).catch(error=>console.warn('Using unmarked paving',error));
   }
-  updateFeet?.(detailed,owner,dir,updateTracks?.(stone,rain,dt,snap));
+  updateFeet?.(detailed,owner,dir,updateTracks?.(stone,rain,dt,snap),firstCurb);
   updateClips?.(detailed?leashes:null,dogs,tips);
   [man,...dogs].forEach((actor,i)=>{
-    shadows[i].visible=actor.visible;
+    shadows[i].visible=actor.visible&&(i!==0||!firstCurb);
     shadows[i].position.copy(actor.position);shadows[i].position.y+=.034;
     if(i){shadows[i].quaternion.copy(actor.quaternion);shadows[i].rotateY(Math.PI/2);}
     else{
@@ -953,7 +953,7 @@ function loop(){
   updateTrailMap({routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y});
   updateSpatialVisibility(roadMeshes,cam,scene.fog.far);
   const drawParty=()=>closeLens?closeLens.frame(cam,watchFetch,beat,dogs,dt,drawScene):drawScene();
-  if(showHands&&armsView)armsView(true,drawParty);
+  if(showHands&&armsView)armsView(true,drawParty,firstCurb);
   else if(lake)lake.frame(cam,watchLake,dt,drawParty);
   else drawParty();
   frames++;maxCalls=Math.max(maxCalls,r.info.render.calls);
