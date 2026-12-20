@@ -2815,7 +2815,8 @@ const performancePanel = createPerformancePanel({
   renderer,
   host:document.querySelector('#afterLibrary'),
   details:document.getElementById('homeInfo'),
-  isVisible3D:() => document.getElementById('t3d').classList.contains('on') && !fpv.active && !xrSession.isPresenting()
+  getTier:() => quality?.tier?.name,
+  isVisible3D:withHud => document.getElementById('t3d').classList.contains('on') && (withHud || !fpv.active) && !xrSession.isPresenting()
 });
 fpv.setCardboard(fpvCardboard);
 window.addEventListener('pageshow', e => {

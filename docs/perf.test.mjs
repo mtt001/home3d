@@ -85,3 +85,37 @@ safePanel.refresh();
 delete globalThis.localStorage;
 
 console.log('perf: div placement, throttled FPS, stale/hidden handling, first-render timing, XR DPR, and storage fallback passed');
+
+// The query-only HUD shares the FPS ring, including wrapped and stale samples.
+let hud,level='iPad';
+document.body={append(node){hud=node;}};
+globalThis.location={search:'?perf=1'};
+document.visibilityState='visible';
+renderer.info={render:{calls:8,triangles:32},memory:{geometries:5,textures:2}};
+const debugPanel=createPerformancePanel({renderer,host,details,storage,now:()=>now,
+  getTier:()=>level,isVisible3D:enabled=>enabled&&visible3D,setIntervalFn:()=>{}});
+visible3D=true;
+now=0;
+debugPanel.recordRender(now);
+for(let i=0;i<20;i++)debugPanel.recordRender(now+=i===9?90:i===14?28:16);
+assert.equal(hud.writes,0);
+debugPanel.refresh();
+assert.match(hud.textContent,/p95 28\.0 ms .*iPad/);
+assert.match(hud.textContent,/8 draws/);
+level='Low';
+for(let i=0;i<600;i++)debugPanel.recordRender(now+=5);
+debugPanel.refresh();
+assert.match(hud.textContent,/p95 5\.0 ms .*Low/);
+level=null;
+debugPanel.refresh();
+assert.match(hud.textContent,/未套用/);
+now+=1100;
+debugPanel.refresh();
+assert.match(hud.textContent,/p95 — .*畫質 —/);
+visible3D=false;
+debugPanel.refresh();
+assert.equal(hud.hidden,true);
+visible3D=true;
+debugPanel.recordRender(++now);
+debugPanel.refresh();
+assert.match(hud.textContent,/p95 —/);

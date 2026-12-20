@@ -72,3 +72,6 @@ html.home3d-wide :is(.home3d-more-popup,#homeInfo .infoPanel,.perfSection,#layou
 #t3d #stage.grouped .home-dock nav .settings-key{font-size:22px}
 #t3d #stage .home-dock dialog footer button:first-child{color:white;background:var(--panel-accent)}
 #t3d #stage .home-dock nav button{padding-inline:5px}
+
+#stage .perf-hud{position:absolute;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));max-width:calc(100% - 24px);box-sizing:border-box;z-index:58;background:#102e31f5;color:white;padding:8px 12px;font:600 14px/1.55 ui-monospace,monospace;pointer-events:none;white-space:pre-wrap;border-radius:12px;font-variant-numeric:tabular-nums}
+body.fpv-active #stage .perf-hud{left:auto;right:max(10px,env(safe-area-inset-right));top:calc(112px + var(--pad-t))}

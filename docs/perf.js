@@ -3,7 +3,7 @@ const WINDOW_MS = 2000;
 const STALE_MS = 1000;
 const FRAME_CAPACITY = 512;
 
-export function createPerformancePanel({ renderer, host, details, isVisible3D = () => true, now = () => globalThis.performance.now(), storage, navigationStart = globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.startTime, setIntervalFn = globalThis.setInterval }) {
+export function createPerformancePanel({ renderer, host, details, getTier = () => null, isVisible3D = () => true, now = () => globalThis.performance.now(), storage, navigationStart = globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.startTime, setIntervalFn = globalThis.setInterval }) {
   const panel = document.createElement('div');
   panel.className = 'perfSection';
   panel.setAttribute('aria-labelledby', 'perfTitle');
@@ -70,7 +70,7 @@ export function createPerformancePanel({ renderer, host, details, isVisible3D = 
       firstSubmitted = true;
       first.textContent = `${(Math.max(0, timestamp - startedAt) / 1000).toFixed(2)} 秒`;
     }
-    if (lastFrameAt && timestamp - lastFrameAt > STALE_MS) frameHead = frameCount = 0;
+    if (frameCount && (timestamp <= lastFrameAt || timestamp - lastFrameAt > STALE_MS)) frameHead = frameCount = 0;
     if (frameCount === FRAME_CAPACITY) {
       frameHead = (frameHead + 1) % FRAME_CAPACITY;
       frameCount--;
@@ -80,35 +80,47 @@ export function createPerformancePanel({ renderer, host, details, isVisible3D = 
     lastFrameAt = timestamp;
   }
 
-  let overlay;
+  let overlay, intervals;
   if(new URLSearchParams(globalThis.location?.search).get('perf')==='1'){
+    intervals=new Float64Array(FRAME_CAPACITY-1);
     overlay=document.createElement('output');
-    overlay.style.cssText='position:fixed;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);z-index:9999;background:#102236e6;color:white;padding:5px 9px;font:12px monospace;pointer-events:none;white-space:nowrap;border-radius:6px';
-    document.body.append(overlay);
+    overlay.setAttribute('aria-live','off');
+    overlay.className='perf-hud';
+    (document.getElementById?.('stage') ?? document.body).append(overlay);
   }
   function refresh() {
     const timestamp = now();
     let value = '—';
-    if (globalThis.document.visibilityState === 'visible' && isVisible3D()) {
-      if (lastFrameAt && timestamp - lastFrameAt <= STALE_MS) {
+    let p95='—';
+    const visible=globalThis.document.visibilityState==='visible' && isVisible3D(!!overlay);
+    if (visible) {
+      if (frameCount && timestamp - lastFrameAt <= STALE_MS) {
         let count = 0, firstAt = 0, lastAt = 0;
         for (let i = frameCount - 1; i >= 0; i--) {
           const frameAt = frameTimes[(frameHead + i) % FRAME_CAPACITY];
           if (timestamp - frameAt > WINDOW_MS) break;
           if (!count) lastAt = frameAt;
+          if (intervals && count) intervals[count-1] = firstAt-frameAt;
           firstAt = frameAt;
           count++;
         }
         if (count > 1 && lastAt > firstAt) value = String(Math.round((count - 1) * 1000 / (lastAt - firstAt)));
         else if (count) value = '量測中';
+        // Nearest rank over complete frame intervals. Never sort on the render path.
+        if (intervals && count>1) {
+          const sorted=intervals.subarray(0,count-1).sort();
+          p95=sorted[Math.ceil(sorted.length*.95)-1].toFixed(1)+' ms';
+        }
       }
     } else {
       frameHead = frameCount = 0;
       lastFrameAt = 0;
     }
     if(overlay){
+      overlay.hidden=!visible;
+      const tier=value==='—'?'—':getTier()??'未套用';
       const {render,memory}=renderer.info;
-      overlay.textContent=`${value} FPS · ${render.calls} draws · ${render.triangles} tris · GPU ${memory.geometries} geo / ${memory.textures} tex`;
+      overlay.textContent=`${value} FPS   p95 ${p95}   畫質 ${tier}\n${render.calls} draws · ${render.triangles} tris · GPU ${memory.geometries} geo / ${memory.textures} tex`;
     }
     if (details.open && value !== displayedFps) {
       displayedFps = value;
