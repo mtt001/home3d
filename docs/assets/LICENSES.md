@@ -235,3 +235,8 @@ walk3d/garden_shade.js. No external textures, models or photographs.
 
 Original toothbrush, bristle tufts, foam, rinse tumbler and liquid surface
 generated in life_brush.js. No imported textures, photos or models.
+
+### WORLD3 · Park fittings
+
+Original canvas wood grain, brass fasteners, armrests and lamp fittings in
+walk3d/park_craft.js. Generated in code without external textures or models.

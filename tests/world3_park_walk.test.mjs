@@ -788,3 +788,41 @@ test('Garden light fades between directional shade, rain and lamp pools and disa
     else globalThis.document=original;
   }
 });
+
+import {craftGeometry,timber,parkCraft} from '../docs/walk3d/park_craft.js';
+test('Bench grain is deterministic and leaves an untinted region for metalwork',()=>{
+  function sample(){
+    const points=[];
+    timber({fillRect(){},beginPath(){},stroke(){},ellipse(){},lineTo(x,y){
+      assert.ok(y>=0&&y<233);
+      if(points.length<40)points.push([x,y]);
+    }});
+    return points;
+  }
+  const points=sample();
+  assert.equal(points.length,40);
+  assert.deepEqual(points,sample());
+});
+test('Both park fittings share a mesh outside the fetch corridor and keep the seat span',{skip:!threePath},async()=>{
+  const T=await import(threePath),meadow={x:lawn[0],z:lawn[1]};
+  const geometry=craftGeometry(T,meadow,()=>0);
+  const {position,uv}=geometry.attributes;
+  assert.equal(position.count,uv.count);
+  assert.ok(position.count/3<2400);
+  for(let i=0;i<position.count;i++){
+    const x=Math.abs(position.getX(i)-meadow.x),z=position.getZ(i)-meadow.z;
+    assert.ok(x>4.4&&x<5.2&&z>1.7&&z<4.9);
+    if(i<16*6){
+      assert.ok(Math.abs(Math.abs(z-2.8)-1.05)<.0001);
+      assert.ok(uv.getY(i)<.88);
+    }else assert.ok(uv.getY(i)>.9);
+  }
+  const original=globalThis.document;
+  try{
+    globalThis.document={createElement:()=>({getContext:()=>null})};
+    assert.equal(parkCraft(T,meadow,()=>0),null);
+  }finally{
+    if(original===undefined)delete globalThis.document;
+    else globalThis.document=original;
+  }
+});

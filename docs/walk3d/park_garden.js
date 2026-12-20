@@ -8,7 +8,13 @@ import {releaseFlight,playFloor,parkDog,carryPoint,BALL_RADIUS} from './park_gam
 export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,roads=[]){
   const root=new T.Group(),meadow=route.sample(route.len),b=modelBuilder(T);
   const {x,z}=meadow;
-  let paving=null,pavingRequested=false,shade=null;
+  let paving=null,detailsRequested=false,shade=null,craft=null;
+  function fadeDetail(mesh,reduced,dt){
+    if(!mesh)return;
+    const mat=mesh.material;
+    mat.opacity+=((reduced?0:1)-mat.opacity)*-Math.expm1(-7*dt);
+    mesh.visible=mat.opacity>.001;
+  }
   // Two timber benches and brass path lamps, outside the ball retrieval arcs.
   for(const side of [-1,1]){
     const a=x+side*4.8,c=z+2.8,y=ground(a,c);
@@ -38,7 +44,8 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,ro
       b.round(X,h+1.27,Z,.38,1.28,.94,[0x6d9d46,0x88b355,0x9ac868][i%3]);
     }
   }
-  const bulbs=new T.InstancedMesh(new T.SphereGeometry(.225,10,7),new T.MeshBasicMaterial({color:0xffda86}),2);
+  // Fit the diffuser between the two rims so the old cone cannot cut through its glow.
+  const bulbs=new T.InstancedMesh(new T.CylinderGeometry(.233,.219,.354,24),new T.MeshBasicMaterial({color:0xffda86}),2);
   for(const [i,s] of [-1,1].entries()){
     const a=x+s*4.8,c=z+4.6;
     bulbs.setMatrixAt(i,new T.Matrix4().makeTranslation(a,ground(a,z+2.8)+3.23,c));
@@ -94,24 +101,24 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,ro
     if(!root.visible||!beat||beat.size<=.001)bite(null);
     if(root.visible){
       walkers.visible=turf.visible=!reduced;
-      if(!pavingRequested&&!reduced&&roads.length){
-        pavingRequested=true;
+      if(!detailsRequested&&!reduced&&roads.length){
+        detailsRequested=true;
         if(shadowMap)import('./garden_shade.js').then(({gardenShade})=>{
           shade=gardenShade(T,meadow,ground,trees);
           if(shade)root.add(shade.root);
         }).catch(error=>console.warn('Using ambient park lighting',error));
+        if(shadowMap)import('./park_craft.js').then(({parkCraft})=>{
+          craft=parkCraft(T,meadow,ground);
+          if(craft)root.add(craft);
+        }).catch(error=>console.warn('Using simple park fittings',error));
         import('./park_paving.js').then(({parkPaving})=>{
           paving=parkPaving(T,roads,meadow,ground);
-          shade?.update(dt,reduced,dusk,wet);
-      if(paving){paving.visible=false;root.add(paving);}
+          if(paving){paving.visible=false;root.add(paving);}
         }).catch(error=>console.warn('Using the original lakeside path',error));
       }
       shade?.update(dt,reduced,dusk,wet);
-      if(paving){
-        const mat=paving.material;
-        mat.opacity+=((reduced?0:1)-mat.opacity)*-Math.expm1(-7*dt);
-        paving.visible=mat.opacity>.001;
-      }
+      fadeDetail(craft,reduced,dt);
+      fadeDetail(paving,reduced,dt);
       if(!reduced)walkers.userData.animate(dt,{greet:true,people:[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z])});
       ball.visible=!!beat&&beat.size>.001;
       shadow.visible=ball.visible&&!reduced&&!!shadowMap;
