@@ -189,7 +189,9 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
       const start=hands[assignment[i]],end=tips[i];
       // A dog that sniffs or lags pulls the rope tight; otherwise it hangs in a soft curve.
       sags[i]+=((taut[i]?0:leashSag(start.distanceTo(end),(body?145:100)*scale,26*scale))-sags[i])*(1-Math.exp(-21*dt));
-      const centers=fillLeashCenters(centerSets[i],start,end,sags[i],amount);
+      // Keep the final tangent above the buckle, even when the hand is close.
+      const sag=body?Math.min(sags[i],Math.max(0,(start.y-end.y)*.19)):sags[i];
+      const centers=fillLeashCenters(centerSets[i],start,end,sag,amount);
       if(body&&amount===1)clearBodies(centers,body,tips[1-i],scale);
       updateTubeGeometry(mesh.geometry,centers,.74*scale);mesh.visible=true;
     });
@@ -211,7 +213,7 @@ export function clearBodies(nodes,body,other,u){
     }
     for(const dog of [tip,other]){
       const d=Math.hypot(p.x-dog.x,p.z-dog.z)/u;
-      if(d<46)p.y=Math.max(p.y,dog.y+u*Math.min(8,d*.65,(46-d)*.9));
+      if(d<46)p.y=Math.max(p.y,dog.y+u*Math.min(6,d*.34,(46-d)*.6));
     }
   }
   return nodes;

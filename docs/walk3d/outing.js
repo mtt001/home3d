@@ -1,0 +1,66 @@
+import {measurePath,projectPath,pathPoint} from '../world/mobility_paths.js';
+
+// Follow the existing 326 / 45 lane junctions and the recorded park approach.
+export function outings(world){
+  const home=world.routes[0].p[0],ait=world.routes[1];
+  const bridge=ait.wps.find(([name])=>name.includes('錦帶橋'));
+  const end=ait.p.findIndex(([x,z])=>x===bridge?.[1]&&z===bridge?.[2]);
+  if(end<1)return [];
+  return [
+    {name:'街廓一圈 · Block loop',color:'#ad5235',p:[home,[-38.4,-27.5],[-37.3,-72.1],[80.2,-68],
+      [91.5,-67.6],[88.4,-29.2],[84.8,-25.7],home],wps:[['成功路五段45巷 · Lane 45',-37.3,-72.1]]},
+    {name:'大湖公園 · Dahu Park',park:true,color:'#007760',p:ait.p.slice(end).reverse(),wps:[]}
+  ];
+}
+
+export function crossings(points,walks){
+  const path=measurePath(points),out=[];
+  for(const {p} of walks){
+    const a=projectPath(path,p[0]),b=projectPath(path,p[1]);
+    if(Math.max(a.distance,b.distance)>2||Math.abs(a.at-b.at)<3)continue;
+    out.push({at:Math.min(a.at,b.at)-1.4,end:Math.max(a.at,b.at)+1});
+  }
+  const merged=[];
+  for(const c of out.sort((a,b)=>a.at-b.at)){
+    if(merged.length&&merged.at(-1).end+3>c.at)merged.at(-1).end=Math.max(c.end,merged.at(-1).end);
+    else merged.push(c);
+  }
+  return merged;
+}
+export function signalStep(zones,before,next,time){
+  const zone=zones.find(c=>Math.max(before,next)>=c.at-4&&Math.min(before,next)<=c.end+4);
+  if(!zone)return {distance:next,heel:0};
+  const forward=next>=before,edge=forward?zone.at:zone.end;
+  const inside=before>zone.at&&before<zone.end;
+  const green=inside||time%12>=5;
+  const wait=!green&&(forward?before<=edge&&next>=edge:before>=edge&&next<=edge);
+  const distance=wait?edge:next;
+  return {distance,green,wait,heel:Math.max(0,1-Math.max(zone.at-distance,distance-zone.end,0)/4)};
+}
+
+// Blend forward pull, close heel and separate play arcs in the owner's frame.
+export function formation(p,dir,k,time,heel,play,scent){
+  const side=k?1:-1,beat=Math.sin(time*1.7+k*2.8);
+  const lead=(.73+.38*beat)*(1-heel)+play*(.22+.38*Math.sin(time*3+k));
+  const width=.58+.11*beat*(1-heel)+play*(.34+.26*Math.cos(time*3+k));
+  let x=p.x+dir.x*lead-dir.z*side*width,z=p.z+dir.z*lead+dir.x*side*width;
+  let dx=dir.x,dz=dir.z;
+  if(scent?.dog===k){
+    const vx=scent.x-p.x,vz=scent.z-p.z,l=Math.hypot(vx,vz)||1;
+    dx=vx/l;dz=vz/l;
+    const reach=Math.min(1.65,l-.38);
+    x=p.x+reach*dx;z=p.z+reach*dz;
+  }
+  return {x,z,dx,dz};
+}
+
+export function scentAhead(path,points){
+  const stops=[];
+  for(const p of points){
+    const hit=projectPath(path,p);
+    if(hit.distance<.94||hit.distance>2.1)continue;
+    const q=pathPoint(path,hit.at);
+    stops.push({at:hit.at,x:p[0],z:p[1],dog:(p[1]-q.z)*q.dx-(p[0]-q.x)*q.dz>0?1:0});
+  }
+  return stops;
+}
