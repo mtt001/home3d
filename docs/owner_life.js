@@ -238,6 +238,9 @@ export function streamTargets(pose,origin,targets){
   }
   return targets;
 }
+const exchangeView=['lifeAfterMealView','lifeAfterMeal','lifeFeedWatch','lifeFeedGaze','lifeServe','lifeGateView']
+  .every(key=>feedOptions.get(key)!=='off');
+const exchangeRadius=66;
 const bowlDistance=46;
 const bowlView=feedOptions.get('lifeBowlView')!=='off';
 const framing={...frames,
@@ -255,20 +258,31 @@ export function direct(view,p,walls,pose,still=false){
   // Keep the pour and both dogs in frame. Cut down to the cups only
   // after the second pour, independently of the timelapse camera speed.
   const meal=extendedLife&&id==='feed';
-  const bowls=meal&&!still&&t%14>=11;
+  const beat=t%14;
+  const bowls=meal&&!still&&beat>=11;
   // Stay just inside the wire gate, below the held jar. Use the feeding
   // clock for a single push-in, even when the replay reel changes shots.
   const overhead=bowls&&bowlView&&clearance(walls,p,bowlDistance*Math.sin(yaw),-bowlDistance*Math.cos(yaw))>.99;
+  // After a completed serving, hold the glance until both dogs sit.
+  // Return to the wide shot before the next pour.
+  const exchange=meal&&!still&&exchangeView&&t>=14&&beat<2.3&&
+    clearance(walls,p,exchangeRadius*Math.sin(yaw),-exchangeRadius*Math.cos(yaw))>=1;
   // Keep one sightline down the aisle for both pours. A reel cut or
   // moving sideways here would put the sliding screen across the lens.
   const pourAngle=yaw+.38, pourRadius=178;
-  const pouring=meal&&!bowls&&pourView&&
+  const pouring=meal&&!bowls&&!exchange&&pourView&&
     clearance(walls,p,pourRadius*Math.sin(pourAngle),-pourRadius*Math.cos(pourAngle))>=1;
   let angle,radius,y,focus,forward;
-  if(overhead){
+  if(exchange){
+    angle=yaw;
+    radius=exchangeRadius;
+    y=46;
+    focus=24+7*ease(beat/2.3);
+    forward=23;
+  }else if(overhead){
     angle=yaw;
     radius=bowlDistance;
-    y=69-4*ease((t%14-11)/3);
+    y=69-4*ease((beat-11)/3);
     focus=25;
     forward=28;
   }else if(pouring){

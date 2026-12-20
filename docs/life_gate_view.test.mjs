@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from '../tools/motion_fixture.mjs';
 import { createNav } from './fpv_nav.js';
-import { station } from './owner_life.js';
+import { direct, station } from './owner_life.js';
 import { gateView, trackMeal } from './life_gate_view.js';
 
 const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
@@ -77,5 +77,38 @@ test('lifeGateView=off leaves render callbacks untouched', async () => {
   } finally {
     if (old === undefined) delete globalThis.location;
     else globalThis.location = old;
+  }
+});
+
+test('a sightline through a grid opening cannot leave opaque bars across the two-shot', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(model, () => model.furniture);
+  const meal = station('feed', model.furniture, nav, nav.spawn());
+  const gate = meal.focus;
+  const { THREE: T } = await load();
+  const scene = new T.Scene(), owner = new T.Group(), base = new T.Group();
+  scene.add(owner);
+  owner.add(base);
+  trackMeal(owner, base);
+  const material = new T.MeshLambertMaterial();
+  const wire = gateView(new T.Mesh(new T.BoxGeometry(), material), gate.d / 2 - 4, gate.w / 2 - 4, gate.h);
+  wire.position.set(gate.x, 0, gate.y);
+  wire.rotation.y = -gate.angle;
+  scene.add(wire);
+  const camera = new T.PerspectiveCamera(73, 4 / 3, 2, 1000);
+  for (const t of [13.95, 14, 14.75, 15.45, 16.25, 16.35, 18]) {
+    const view = direct({ dx: 0, dz: 100, y: 150, targetY: 80 }, meal.end, model.walls,
+      { ...meal, t, weight: 1 });
+    const { x, y } = meal.end;
+    camera.position.set(x + view.dx, view.y, y + view.dz);
+    camera.lookAt(x + view.targetX, view.targetY, y + view.targetZ);
+    const args = [null, scene, camera, wire.geometry, material];
+    wire.onBeforeRender(...args);
+    const writes = t < 14 || t >= 16.3;
+    assert.equal(material.colorWrite, writes);
+    assert.equal(material.depthWrite, writes);
+    wire.onAfterRender(...args);
+    assert.ok(material.colorWrite && material.depthWrite);
+    assert.equal(material.opacity, 1);
   }
 });

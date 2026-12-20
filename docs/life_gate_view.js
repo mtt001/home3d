@@ -10,7 +10,7 @@ export function trackMeal(root, base) {
 export function gateView(wire, front, halfWidth, height) {
   if (!enabled) return wire;
   const eye = wire.position.clone(), direction = eye.clone();
-  let saved;
+  let saved, colorWrite, depthWrite;
   wire.onBeforeRender = (_, scene, camera, geometry, material) => {
     const meal = meals.get(scene);
     if (!meal || !camera.isPerspectiveCamera) return;
@@ -21,13 +21,24 @@ export function gateView(wire, front, halfWidth, height) {
     // Local +Z points from the camera through the grid towards the bowls.
     direction.set(0, 0, 1).transformDirection(wire.matrixWorld);
     if (direction.dot(camera.getWorldDirection(eye)) <= 0) return;
-    if (material.transparent && !material.depthWrite) {
+    if (gap <= 16 && (!material.transparent || material.depthWrite)) {
+      // A ray through a grid opening leaves the original opaque material
+      // active. Opacity alone cannot suppress its colour or depth writes.
+      colorWrite = material.colorWrite;
+      depthWrite = material.depthWrite;
+      material.colorWrite = material.depthWrite = false;
+    } else if (material.transparent && !material.depthWrite) {
       const u = Math.max(0, (gap - 16) / 8);
       saved = material.opacity;
       material.opacity *= u * u * (3 - 2 * u);
     }
   };
   wire.onAfterRender = (_, scene, camera, geometry, material) => {
+    if (colorWrite !== undefined) {
+      material.colorWrite = colorWrite;
+      material.depthWrite = depthWrite;
+      colorWrite = undefined;
+    }
     if (saved === undefined) return;
     material.opacity = saved;
     saved = undefined;
