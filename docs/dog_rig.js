@@ -818,6 +818,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       front:state==='stretch'?posed.front*stretchAmount:posed.front,
       rear:state==='stretch'?posed.rear*stretchAmount:posed.rear,
     };
+    if(state==='eat'&&pose.mealBite){
+      targets.headZ=pose.mealBite.pitch;
+      targets.headY-=pose.mealBite.drop;
+    }
     if(impact>0){targets.bodyY-=cushion*h*.065;targets.headY-=cushion*h*.045;}
     if(crouch){targets.bodyY=-h*.106*load;targets.headY-=h*.11*load;targets.headZ=.15*load;}
     if(flying){targets.bodyZ=.27*Math.cos(Math.PI*flight)-(pose.sofa==='downhill'?.15:0);
