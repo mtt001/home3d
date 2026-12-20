@@ -113,7 +113,7 @@ export function lakeFamily(T,scene,water,inside){
   const reflection={head:new T.Vector3(),bill:new T.Vector3(),body:new T.Vector3()};
   const tilt=new T.Quaternion(),yawAxis=new T.Vector3(0,1,0);
   let time=0,blend=0,surface=null;
-  let lilies=null;
+  let lilies=null,shower=null,rainRequested=false;
   if(globalThis.document)import('./lake_lilies.js').then(({lakeLilies})=>{
     lilies=lakeLilies(T,water,inside);
     if(lilies)group.add(lilies.mesh);
@@ -145,6 +145,14 @@ export function lakeFamily(T,scene,water,inside){
         tmp.updateMatrix();trail.setMatrixAt(3*i+j,tmp.matrix);
       }
     }
+    if(rain&&!rainRequested&&globalThis.document){
+      rainRequested=true;
+      import('./lake_rain.js').then(({coveRain})=>{
+        shower=coveRain(T,water,inside);
+        group.add(shower.mesh);
+      }).catch(error=>console.warn('Using wind ripples only',error));
+    }
+    shower?.update(dt,rain,night,poses);
     // Each disturbance expands about its own point of impact on the lake.
     rings.count=0;
     for(let i=0;i<3;i++){

@@ -893,3 +893,40 @@ test('Reflected head and bill follow the animated adult through feeding and a fu
   }
   assert.equal((shader.fragmentShader.match(/uniform sampler2D lake/g)||[]).length,1);
 });
+
+import {coveRain} from '../docs/walk3d/lake_rain.js';
+test('Rain impacts stay on the lake, expand at fixed centres and fade away on clearing',{skip:!threePath},async()=>{
+  const T=await import(threePath),{mesh,update}=coveRain(T,lake,onLake);
+  const frame=t=>[0,1,2,3].map(k=>swim(t,k));
+  const {position,color}=mesh.geometry.attributes;
+  const sample=i=>new T.Vector3().fromBufferAttribute(position,i);
+  assert.equal(mesh.material.map,null);
+  assert.equal(mesh.visible,false);
+  const poses=frame(0);
+  update(.01,true,false,poses);
+  const count=mesh.geometry.drawRange.count/114;
+  assert.ok(count>70&&count<=180);
+  let index=-1;
+  for(let i=0;i<count;i++){
+    const j=i*42;
+    for(let k=0;k<36;k++){
+      const p=sample(j+k);
+      assert.ok(onLake(p.x,p.z,lake.p));
+      assert.ok(color.getW(j+k)>=0&&color.getW(j+k)<=1);
+      for(const [x,z,s] of lilyBeds)assert.ok(Math.hypot(x-p.x,z-p.z)>.41*s);
+    }
+    if(color.getW(j+36)>.3)index=j;
+  }
+  assert.ok(index>=0);
+  const centre=()=>sample(index).lerp(sample(index+18),.5);
+  const start=centre(),radius=sample(index).distanceTo(start);
+  update(.02,true,false,frame(.02));
+  assert.ok(centre().distanceTo(start)<.0001);
+  assert.ok(sample(index).distanceTo(start)>radius);
+  for(let i=0;i<120;i++)update(1/60,true,false,frame(i/60));
+  const day=mesh.material.opacity;
+  for(let i=0;i<90;i++)update(1/60,true,true,frame(2+i/60));
+  assert.ok(mesh.material.opacity<day*.7);
+  for(let i=0;i<120;i++)update(1/60,false,true,frame(4+i/60));
+  assert.equal(mesh.visible,false);
+});
