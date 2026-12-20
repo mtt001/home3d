@@ -2,6 +2,11 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
+<link rel="preload" as="script" crossorigin href="https://unpkg.com/three@0.160.0/build/three.module.js">
+<script>
+  // Overlap plan transfer with the module graph. Attach the rejection handler immediately.
+  window.homePlan = fetch('model.json',{cache:'no-store'}).then(r=>r.json()).catch(()=>null);
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>if(new URLSearchParams(location.search).get('device')==='ipad13'||/Home3DMac/.test(navigator.userAgent))document.documentElement.classList.add('as-touch');</script>
 <title>3D Home - 內湖-金湖路4C</title>
@@ -765,7 +770,8 @@ installTouchParity();
 createVoiceTour({host: document.getElementById('voiceTour')});
 installResponsiveLayout();
 
-const M = await (await fetch('model.json', {cache:'no-store'})).json();
+const M = (await window.homePlan) ?? await (await fetch('model.json', {cache:'no-store'})).json();
+delete window.homePlan;
 if (M.calibrationNotes?.length) {
   const list = document.querySelector('#tdata .notes ul');
   const heading = document.createElement('li');

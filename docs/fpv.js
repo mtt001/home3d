@@ -251,6 +251,13 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   const footprints = createFootprints({THREE, scene, M, cx, cy, nav, getFurniture});
   const stride = createStride();
   let avatarLoaded = false;
+  // Only fetch the workout rig on intent. Ordinary FPV needs no avatar.
+  function prepareAvatar(event){
+    if(!avatarLoaded&&event.target?.closest?.('[data-action="avatar"],[data-action="workout"]')&&
+       new URLSearchParams(globalThis.location?.search).get('stream')!=='0')avatar.load().catch(()=>{});
+  }
+  host.addEventListener('pointerover',prepareAvatar,{passive:true});
+  host.addEventListener('focusin',prepareAvatar);
   let playActor=null;
   let displayAvatar = false, lastAvatarPoint = null;
   const occlusionMeshes = [];
@@ -547,11 +554,6 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       camera.position.set(point.x - cx, 160, point.y - cy);
       targetFurnitureSignature = null;   // re-collect the reticle targets: batched furniture may have changed meshes
       onActiveChange(true);
-      // Prepare the hidden rig before a workout, without enabling the avatar.
-      if(!avatarLoaded&&globalThis.requestIdleCallback&&!globalThis.navigator?.connection?.saveData&&
-         new URLSearchParams(globalThis.location?.search).get('stream')!=='0'){
-        requestIdleCallback(()=>{if(active&&!avatarLoaded)avatar.load().catch(()=>{});},{timeout:2000});
-      }
       cardboard?.refresh();
       return requestTouchFullscreen() && active;
     }

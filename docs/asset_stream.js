@@ -24,7 +24,7 @@ export async function loadCharacter(url,defer=false){
       document.body.append(chip);
     }
     chip.hidden=false;
-    chip.textContent='角色載入中 · '+(++pending);
+    chip.textContent='角色載入中 '+(++pending);
   }
   try{
     const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
@@ -37,6 +37,6 @@ export async function loadCharacter(url,defer=false){
     }catch{/* Older browsers and incomplete deploys use the original. */}
     return await new GLTFLoader().loadAsync(url);
   }finally{
-    if(chip){pending--;chip.hidden=pending===0;chip.textContent='角色載入中 · '+pending;}
+    if(chip){pending--;chip.hidden=pending===0;chip.textContent='角色載入中 '+pending;}
   }
 }

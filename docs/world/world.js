@@ -176,7 +176,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
   loading.hidden=true;document.getElementById('stage').append(loading);
   // Light progress pill (styled in ui_polish.css): a moving bar while the code and base data load, then a filling bar.
   function loadingProgress(fraction,preparing=false,stage=null){
-    const pct=Math.floor(Math.max(0,Math.min(1,fraction))*100),text=preparing?'大環境準備中…':stage?'大環境 · '+stage.done+'/'+stage.total+' 圖層':'大環境載入中 '+pct+'%';
+    const pct=Math.floor(Math.max(0,Math.min(1,fraction))*100),text=preparing?'大環境準備中…':stage?'大環境 '+stage.done+'/'+stage.total+' 圖層排程':'大環境載入中 '+pct+'%';
     if(loading.textContent===text&&loading.style.getPropertyValue('--p')===pct+'%')return;
     loading.textContent=text;loading.dataset.phase=preparing?'prepare':'load';loading.style.setProperty('--p',pct+'%');
   }
@@ -204,9 +204,10 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       {pedestriansLayer},{skyLayer},{shopfrontLayer},{lobbyGuardLayer}]=await modules;
     const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
     if(responsive){
-      if(enabled)loading.textContent='大環境 · 道路分區';
+      if(enabled)loading.textContent='大環境 道路分區';
       await planRoads(context);
     }
+    if(responsive)context.attachQueue=[];
     context.loadTile=loadTile;context.homeOverview=homeOverview;
     context.mobilitySignals=mobilitySignals;
     // lazy layers are detail that is not needed for the first view; they are
@@ -252,7 +253,18 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const interactive=responsive&&!world.context.journeyActive;
     const defer=interactive&&performance.now()<quietUntil;
     if(interactive)frameBudget=Math.min(frameBudget,4);
-    if(warming&&!defer){
+    // Network completions can queue dozens of mesh builders in one microtask.
+    // Drain one slice instead of combining it with another layer build.
+    const queue=world.context.attachQueue;
+    if(!defer&&queue?.length){
+      const end=performance.now()+frameBudget;
+      do{queue.shift()();}while(queue.length&&performance.now()<end);
+      if(!warming&&!world.context.journeyActive){
+        loading.hidden=false;
+        loading.textContent='大環境 待建分區 '+queue.length;
+        if(!queue.length)loading.hidden=true;
+      }
+    }else if(warming&&!defer){
       if(interactive){
         step??=warmStages(world,x,z);
         const stage=step(frameBudget);

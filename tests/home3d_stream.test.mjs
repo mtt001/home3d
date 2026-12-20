@@ -142,3 +142,13 @@ test('stream bootstrap imports only exported names',async()=>{
     for(const name of statement.match(/\{([^}]+)\}/)[1].split(','))assert.ok(name.trim() in api,name);
   }
 });
+
+test('resolved tiles yield to controls and stale queued work cannot reattach',async()=>{
+  const {streamedTile}=await import('../docs/world/layers/stream.js');
+  const context={attachQueue:[],THREE:{Group:class {add(){}}},loadTile:async()=>({})};
+  let created=0;
+  const group=streamedTile(context,{key:'tile'},()=>{created++;},()=>{});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(context.attachQueue.length,1);assert.equal(created,0);
+  group.release();context.attachQueue.shift()();assert.equal(created,0);
+});
