@@ -375,7 +375,7 @@ Original procedural water beads and landing trajectories in
 Original procedural pivot hubs, curved rails and grips in `life_feed_handles.js`. No external assets.
 
 ### LIFE3 wok vegetables
-Original procedural carrot, zucchini and bell pepper cuts in `life_vegetables.js`. No external assets.
+Original procedural carrot, zucchini and bell pepper cuts in `life_vegetables.js`, also served by `life_supper.js`. No external assets.
 
 ### LIFE3 wok steam
 Original procedural radial opacity map and vapour motion in `life_steam.js`. No external assets.
