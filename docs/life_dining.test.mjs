@@ -96,3 +96,72 @@ test('lifeDining=off leaves the original timeline in charge', async () => {
     else globalThis.location = old;
   }
 });
+
+test('a full bowl persists across missed meals and is eligible again after the dog returns', () => {
+  const pose = { ...meal };
+  const dogs = [{ id: '狗-1', x: 560, y: 500, playArrived: true, state: 'eat' }];
+  for (let i = 0; i < 4; i++) {
+    if (i === 2) dogs.push({ id: '狗-2', x: 560, y: 440, playArrived: true, state: 'eat' });
+    pose.t = 14 * i;
+    updateDining(pose, dogs);
+    assert.deepEqual(pose.dining.remaining, i === 0 ? null : [0, i < 3 ? 1 : 0]);
+    pose.t += 13.95;
+    updateDining(pose, dogs);
+  }
+  pose.t = 0;
+  updateDining(pose, dogs);
+  assert.equal(pose.dining.remaining, null);
+});
+
+test('4C: preserve the full bowl, skip its lid and stream, and top up only missing grains', { skip }, async () => {
+  const { avatar } = await load();
+  const pose = { ...meal, weight: 1, choreography: true };
+  const find = name => avatar.root.getObjectByName('life-' + name);
+  function sample(t) {
+    pose.t = t;
+    avatar.update({ life: pose, visible: true, dt: 0.05, x: meal.end.x, z: meal.end.y, yaw: meal.yaw });
+    return find('feed-stock').count;
+  }
+  for (const j of [0, 1]) {
+    const remaining = [0, 0];
+    remaining[j] = 1;
+    pose.dining = { eaten: remaining.map(n => 1 - n) };
+    sample(13.95);
+    const points = () => find('feed-grains').instanceMatrix.array.slice(0, 42 * 16);
+    const surface = points();
+    pose.dining = { remaining, eaten: [0, 0] };
+    sample(14);
+    assert.deepEqual(points(), surface);
+    for (const t of [3.6, 4.5, 5.5]) {
+      assert.equal(sample(14 + t + 5 * j), j ? 86 : 172);
+      assert.equal(find('feed-lid').parent.rotation.x, 0);
+      assert.equal(Math.abs(find('feed-vessel').rotation.x), 0);
+      assert.equal(find('feed-grains').count, 42 * (1 + j));
+    }
+    assert.equal(sample(24.95), 86);
+    assert.equal(find('feed-grains').count, 84);
+    remaining[j] = 2 / 3;
+    assert.equal(sample(24.95), 57);
+    assert.equal(find('feed-grains').count, 84);
+    sample(14 + 3.75 + 5 * j);
+    assert.ok(find('feed-lid').parent.rotation.x > Math.PI / 2);
+    sample(14 + 5.5 + 5 * j);
+    assert.equal(find('feed-lid').parent.rotation.x, 0);
+  }
+});
+
+test('lifeRefill=off resets both bowls at the next serving', async () => {
+  const old = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifeRefill=off' };
+    const legacy = await import('./life_dining.js?noRefill');
+    const pose = { ...meal, t: 13.95 };
+    legacy.updateDining(pose, []);
+    pose.t = 14.1;
+    legacy.updateDining(pose, []);
+    assert.equal(pose.dining.remaining, null);
+  } finally {
+    if (old === undefined) delete globalThis.location;
+    else globalThis.location = old;
+  }
+});

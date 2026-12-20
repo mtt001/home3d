@@ -171,7 +171,7 @@ export function lifeRig(T,root,arms,model){
     const cleaning=prop.brush&&prop.brush(t,points);
     update?.watch?.(t,arms,weight);
     const milk=update?.prepare?.(t,points,arms,weight);
-    const serving=update?.serve?.(t,points,arms,weight);
+    const serving=update?.serve?.(t,points,arms,weight,pose.dining);
     const remote=prop.remote&&prop.remote(pose,points,arms);
     if(prop.type&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-.09*weight));
     const keys=prop.type?.(pose,points,arms);

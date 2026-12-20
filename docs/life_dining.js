@@ -1,5 +1,6 @@
 import { eatenFraction } from './life_portions.js';
 
+const carry = new URLSearchParams(globalThis.location?.search).get('lifeRefill') !== 'off';
 const enabled = new URLSearchParams(globalThis.location?.search).get('lifeDining') !== 'off';
 
 // The director runs just before the dog brain. Consume only the increment
@@ -9,8 +10,10 @@ export function updateDining(pose, dogs) {
   const cycle = Math.floor(pose.t / 14), t = pose.t % 14;
   let meal = pose.dining;
   if (!meal || cycle !== meal.cycle || t < meal.time) {
-    const pair = meal?.cycle === cycle - 1 && meal.eaten.every(n => n > 0.99);
-    meal = pose.dining = { cycle, time: 0, eaten: [0, 0], pair };
+    const consecutive = meal?.cycle === cycle - 1 && meal.time >= 11;
+    const pair = consecutive && meal.eaten.every(n => n > 0.99);
+    const remaining = carry && consecutive ? meal.eaten.map(n => 1 - n) : null;
+    meal = pose.dining = { cycle, time: 0, eaten: [0, 0], pair, remaining };
   }
   // Positions are in plan centimetres. The 4C seated body centres are
   // about 21 cm from the bowls. Reject other play targets across the aisle.
