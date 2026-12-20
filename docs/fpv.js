@@ -28,6 +28,7 @@ import * as RouteMotion from './fpv_route.js';
 import * as ExerciseSets from './avatar_exercise.js';
 import { createExercise, SPACE as WORKOUT_SPACE } from './avatar_exercise.js';
 import { workoutSpots } from './fpv_workout.js';
+import * as WorkoutFloor from './fpv_workout.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 function routeProgress(point, path) {
@@ -160,6 +161,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   guide = createDogGuide({host, command, model:M, nav:passage.nav, planGuide, findMapPath, getPlayer:()=>point, getFurniture, getDogBrain,
     onRoute:(path, name, hold=false) => {
       if (!active || !point) return;
+      if (workout.phase !== 'off') stopWorkout();
       cancelMapNavigation(); route=[]; miniMap?.setRoute?.([]); miniMap?.setStops?.([]);
       route = path.map(p=>({x:p.x,y:p.y})); guidePath=route.map(p=>({...p})); guideHold=hold; autoSeat=null; autoNavigate=hold?null:{goal:path.at(-1),delay:0,guide:true};
       mapTarget=`前往 ${name}`; hud?.setTarget?.(mapTarget); miniMap?.setRoute?.([point,...route]);
@@ -184,6 +186,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   function cancelMapNavigation() { stops.clear(); miniMap?.setStops?.([]); autoNavigate = null; clearTimeout(arrivalTimer); arrivalTimer = 0; arrivalName = ''; mapTarget = ''; hud?.setTarget?.(''); }
   function tapScene(x, y) {
     if (cardboard?.isActive()) return;
+    if (workout.phase !== 'off') stopWorkout();
     guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; routeSpeed = 0;
     if (marker) marker.visible = false;
     miniMap.setRoute?.([]); events.manual(); moveToScreen(x, y);
@@ -220,6 +223,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   const miniMap = createMiniMap({host, M, onNavigate: target => {
     if (!active || !point || !target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
     if (guide.isGuiding) guide.cancel();
+    if (workout.phase !== 'off') stopWorkout();
     // Already walking a minimap route: append the tap as the next stop (multi-stop, owner 12/14).
     if (autoNavigate && route.length) {
       if (!stops.add(autoNavigate.goal, target)) { hud.setTarget?.('那裡走不到，已略過'); setTimeout(() => { if (autoNavigate) hud.setTarget?.(mapTarget); }, 1600); return; }
@@ -323,6 +327,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
       if(!active)return t.fail('請先進入室內走動');
       if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
+      if(workout.phase!=='off')stopWorkout();
       if(events.canWatchTV()){events.toggleTV();return t.done();}
       const screen=events.tvTarget();
       if(!screen)return t.fail('場景中找不到電視');
@@ -393,31 +398,45 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   let workoutTask;
   let workout = {phase:'off', spot:null}, lastWorkoutMove = null;
   function stopWorkout() {
-    if (workout.phase === 'on') exercise.stop(); else exercise.reset();
+    // An ordinary tap must never append a destination to the workout walk.
+    if (workout.phase === 'walking' && autoNavigate === workout.leg) {
+      cancelMapNavigation(); route=[]; miniMap.setRoute?.([]);
+      if (marker) marker.visible=false;
+    }
+    if (workout.phase === 'on') exercise.stop();
+    else if (workout.phase !== 'off') exercise.reset();
+    lastWorkoutMove = null;
     workout = {phase:'off', spot:null};
     host.dataset.fpvWorkout = '';
   }
   function startWorkout() {
     if (!active || !point) return;
+    life.cancel();
+    events.manual();
     if (!events.avatarEnabled()) events.setAvatarEnabled(true);   // third person, so he can watch himself
     if (events.isSeated() || events.isCrouched()) events.setCrouched(false);   // stand up first
     guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; if (marker) marker.visible = false; miniMap.setRoute?.([]);
     nav.refresh();
-    const spots = workoutSpots((x, y) => nav.free(x, y), point.x, point.y, yaw);
+    driveX = driveY = routeSpeed = 0;
+    const spots = workoutSpots(nav.free, point.x, point.y, yaw);
     for (const spot of spots) {
-      if (spot.distance < 1) { workout = {phase:'on', spot}; exercise.start(); host.dataset.fpvWorkout = '1'; return; }
-      const leg = stops.start(point, spot);
-      if (!leg) continue;
-      workout = {phase:'walking', spot}; host.dataset.fpvWorkout = '1'; beginMapLeg(leg, 0); return;
+      const nearby = spot.distance < 1;
+      const leg = nearby ? null : stops.start(point, spot);
+      if (!nearby && (!leg || Math.hypot(leg.goal.x-spot.x, leg.goal.y-spot.y) > 1)) continue;
+      if (leg) beginMapLeg(leg, 0);
+      workout = {phase:leg ? 'walking' : 'aligning', spot, leg:autoNavigate};
+      host.dataset.fpvWorkout = '1';
+      return;
     }
+    stops.clear();
     hud.setTarget?.('附近沒有足夠的空地可以運動'); setTimeout(() => hud.setTarget?.(''), 2200);
   }
   function toggleWorkout() {
-      const stop=workout.phase==='on';
+      const stop=workout.phase!=='off';
       return command(stop?'rest':'workout',stop?'主人 → 停止健身':'主人 → 健身',t=>{
         if(!active)return t.fail('請先進入第一人稱');
         workoutTask=t;
-        t.stop=()=>{stopWorkout();cancelMapNavigation();route=[];};
+        t.stop=stopWorkout;
         if(stop){stopWorkout();t.done();return;}
         if(workout.phase==='off')startWorkout();
         if(workout.phase==='off')t.fail('附近沒有足夠空地');
@@ -425,19 +444,36 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
       },'fitness');
     }
   // Called every frame: any walking or turning input, sitting, dog view or leaving third person ends the workout.
-  function workoutGuard(inputLength, turning) {
-    if(workoutTask?.state==='running'){
-      if(workout.phase==='on')workoutTask.done();
-      else if(workout.phase==='off')workoutTask.fail('前往空地途中被中斷');
-      else workoutTask.progress('走向空地 '+distance(point,workout.spot));
+  function workoutGuard(inputLength, turning, dt) {
+    const task = workoutTask?.state === 'running' ? workoutTask : null;
+    if (workout.phase === 'off') { task?.cancel(); return null; }
+    if (inputLength > 0 || turning || events.isSeated() || events.dogViewEnabled() || !events.avatarEnabled()) {
+      stopWorkout(); task?.cancel(); return null;
     }
-    if (workout.phase === 'off') return;
-    if (inputLength > 0 || turning || events.isSeated() || events.dogViewEnabled() || !events.avatarEnabled()) { stopWorkout(); return; }
-    if (workout.phase === 'walking' && !route.length && !autoNavigate) {
-      if (Math.hypot(point.x - workout.spot.x, point.y - workout.spot.y) < 12) {
-        yaw = workout.spot.yaw; workout.phase = 'on'; exercise.start();
-      } else stopWorkout();   // the walk was interrupted (a tap elsewhere, the map)
+    if (workout.phase === 'on') return null;
+    const spot = workout.spot;
+    if (workout.phase === 'walking') {
+      if (route.length && workout.leg === autoNavigate) {
+        task?.progress('走向空地 '+distance(point,spot)); return null;
+      }
+      if (Math.hypot(point.x-spot.x, point.y-spot.y) > 1) {
+        stopWorkout(); task?.cancel(); return null;
+      }
+      workout.phase='aligning';
     }
+    task?.progress('調整站姿');
+    const body = avatar.root.visible ? -avatar.root.rotation.y : yaw;
+    const turn = WorkoutFloor.alignWorkout?.(yaw, body, spot.yaw, dt);
+    yaw = turn?.yaw ?? spot.yaw;
+    if (turn && (!turn.ready || !avatar.root.visible)) return turn.bodyYaw;
+    // Revalidate at the real feet: furniture can move during the approach.
+    nav.refresh();
+    if (WorkoutFloor.areaClear?.(nav.free, point.x, point.y, spot.yaw) === false) {
+      stopWorkout(); task?.fail('運動空間已改變，請重新選位'); return null;
+    }
+    yaw = spot.yaw;
+    workout.phase='on'; exercise.start(); task?.done();
+    return yaw;
   }
   let mode2EyeOffset = 0;
   let cardboard = null;
@@ -632,14 +668,14 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     }
     const startX = point.x, startY = point.y;
     const length = Math.hypot(forward, right);
-    workoutGuard(length, !!turn);
+    const stepTime=Math.min(.1,Math.max(0,dt));
+    const workoutYaw = workoutGuard(length, !!turn, stepTime);
     if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel();
     life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&!route.length&&!autoNavigate&&
       !events.isSeated()&&!events.isCrouched()&&!events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!playActor?.gesture&&!cardboard?.isActive()&&!length&&!turn,route.length>0);
     if(life.activity)yaw+=Math.atan2(Math.sin(life.activity.yaw-yaw),Math.cos(life.activity.yaw-yaw))*(1-Math.exp(-dt*6));
     let walking = false;
-    const stepTime=Math.min(.1,Math.max(0,dt));
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
     if(!route.length||length)routeSpeed=0;
     if (length > 0 || Math.hypot(driveX,driveY)>.01) {
@@ -657,7 +693,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
       if (moved && nav.free(moved.x, moved.y) && Math.hypot(moved.x - point.x, moved.y - point.y) > 0.001) { point = moved; route = []; }
     }
     if (!length && autoNavigate?.delay > 0) autoNavigate.delay--;
-    let routeYaw = null;
+    let routeYaw = workoutYaw;
     if (!length && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
       const facing = events.avatarEnabled() && avatar.root.visible ? -avatar.root.rotation.y : yaw;
       const maxSpeed = autoNavigate?.guide ? 70 : 150;
@@ -733,7 +769,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     const exState = exercise.update(dt);
     if (workout.phase === 'on' && !exercise.running) { workout = {phase:'off', spot:null}; host.dataset.fpvWorkout = ''; }
     lastWorkoutMove = workout.phase === 'on' && exState.active && !exState.ending ? exState.move : null;
-    const workoutLabel = workout.phase === 'walking' ? '前往空地' : (exState.active && !exState.ending ? exState.label : '');
+    const workoutLabel = workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');
     hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
     hud.update({workout:workoutLabel, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     const leader=guide.isGuiding && dogs.find(d=>d.id===guide.guidedDogId);
@@ -806,9 +842,8 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   return {
     runOwnerCommand(kind){
       if(kind==='tv'&&!(events.isSeated()&&!events.isFurnitureSeated()))return watchTV();
-      if(kind==='workout'&&workout.phase!=='on')return toggleWorkout();
-      if(kind==='rest'&&workout.phase==='on')return toggleWorkout();
-      if(kind==='rest'&&workout.phase==='walking')workoutTask?.cancel();
+      if(kind==='workout'&&workout.phase==='off')return toggleWorkout();
+      if(kind==='rest'&&workout.phase!=='off')return toggleWorkout();
       return command('already-'+kind,kind==='tv'?'主人看電視':kind==='rest'?'主人休息':'主人健身',t=>t.done());
     },
     gesture(dx,dy,scale){
