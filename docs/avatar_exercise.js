@@ -84,7 +84,7 @@ function squat(o, p) {
   const hinge = p < .51 ? sm(p / .46) : 1 - sm((p - .55) / .43);
   o.pu = DIMS.hipU - 30.5 * d;
   o.pf = DIMS.hipF - 13.5 * hinge;
-  o.trunk = .55 * hinge; o.headUp = .26 * hinge;
+  o.trunk = .55 * hinge; o.headUp = .195 * hinge;
   o.kneeOut = .2;
   for (let i = 0; i < 2; i++) { o.feet[i].s = SIDE[i] * (DIMS.feetS + 4); }   // planted wide from the first frame: the shoes never slide
   shoulderOf(o, sh);

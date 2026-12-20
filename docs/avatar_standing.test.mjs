@@ -113,6 +113,11 @@ test('a passing dog can catch a glance without twisting the neck or dislodging a
       if (!reference) { reference = last = q; palms = hands.map(position); }
       delta = Math.max(delta, q.angleTo(reference));
       if (exercise) assert.ok(q.angleTo(last) < Math.PI / 90, move + ' head snap');
+      if (move === 'squat') {
+        const neck = position(bone('neck'));
+        const spine = neck.clone().sub(position(bone('torso')));
+        assert.ok(position(head).sub(neck).angleTo(spine) < .20, 'look with the eyes without craning the neck');
+      }
       if (move === 'pushup') hands.forEach((h, i) => assert.ok(position(h).distanceTo(palms[i]) < .4, 'hand moved'));
       last = q;
     }
