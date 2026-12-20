@@ -72,6 +72,25 @@ export function createNav(M, getFurniture = () => []) {
     }
     return true;
   }
+  // Point samples can straddle the corner of a rotated cabinet. Clip the
+  // entire shortcut to the same OPEN boxes as free(), in furniture space.
+  function clearsFurniture(a, b) {
+    for (const f of furniture) {
+      const ax = a.x - f.x, ay = a.y - f.y, bx = b.x - f.x, by = b.y - f.y;
+      const x = ax*f.c + ay*f.s, tx = bx*f.c + by*f.s;
+      if (Math.min(x, tx) >= f.hw || Math.max(x, tx) <= -f.hw) continue;
+      const y = -ax*f.s + ay*f.c, ty = -bx*f.s + by*f.c;
+      const bottom = -f.hd + (f.frontSide === -1 ? f.frontInset : 0);
+      const top = f.hd - (f.frontSide === 1 ? f.frontInset : 0);
+      if (Math.min(y, ty) >= top || Math.max(y, ty) <= bottom) continue;
+      if (x === tx || y === ty) return false;
+      const x0 = (-f.hw - x)/(tx-x), x1 = (f.hw - x)/(tx-x);
+      const y0 = (bottom - y)/(ty-y), y1 = (top - y)/(ty-y);
+      if (Math.max(0,Math.min(x0,x1),Math.min(y0,y1)) <
+          Math.min(1,Math.max(x0,x1),Math.max(y0,y1))) return false;
+    }
+    return true;
+  }
   function spawn() {
     const entry = openings.find(o => o.type === 'door' && /大門|玄關/.test(o.name || ''));
     const mx = entry ? 914 : (M.rooms[0].points[0][0]);
@@ -111,5 +130,5 @@ export function createNav(M, getFurniture = () => []) {
     return { x, y };
   }
   refresh();
-  return { spawn, move, free, refresh };
+  return { spawn, move, free, refresh, clearsFurniture };
 }

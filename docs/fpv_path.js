@@ -15,6 +15,7 @@ function snap(nav, point) {
   return best;
 }
 function lineClear(nav, a, b) {
+  if (nav.clearsFurniture?.(a, b) === false) return false;
   const length = dist(a, b), n = Math.max(1, Math.ceil(length / 2));
   for (let i = 0; i <= n; i++) {
     const t = i / n;
@@ -68,7 +69,9 @@ export function findPath(nav, start, goal) {
     if (!came.has(at)) return [];
   }
   raw.reverse();
-  const route = simplify(nav, raw);
+  // Simplify from the actual feet. Using the first grid node as the anchor
+  // leaves a sideways 1–8 cm step even on an entirely clear floor.
+  const route = simplify(nav, [start, ...raw]).slice(1);
   const sampled = [];
   let previous = start;
   for (const point of route) {

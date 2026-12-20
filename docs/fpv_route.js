@@ -8,3 +8,45 @@ export function consumeRoute(point, route, distance) {
   }
   return point;
 }
+
+// Plan yaw: +X is right, -Y is forward. Use the direction of the unobstructed
+// leg, not the final tap: a doorway can be behind the owner's shoulder.
+const difference = (to, from) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const limit = (v, n) => Math.max(-n, Math.min(n, v));
+
+/** Aim the controller and the visible torso independently. The rig already
+ * smooths yaw, so use its actual facing to decide when to lift the first foot.
+ * No animation timer: coasting into a straight segment needs no pause. */
+export function turnTo(yaw, facing, goal, dt) {
+  const delta = difference(goal, yaw);
+  const gap = difference(goal, facing);
+  const camera = yaw + limit(delta * (1 - Math.exp(-dt * 10)), dt * 4.5);
+  return { yaw: camera, bodyYaw: facing + limit(gap, .56), gap: Math.abs(gap) };
+}
+
+/** Plan the next stride without consuming the route. The caller can still
+ * shorten this stride to wait behind the guide dog. Distances in cm. */
+export function steerRoute(point, route, {yaw, facing = yaw, speed, maxSpeed = 150, dt}) {
+  let last = point, heading, straight = 0;
+  // Segments are sampled every 4 cm on floor paths, but map paths can have
+  // metre-long legs. Look ahead in centimetres, independent of sample count.
+  for (const next of route) {
+    const dx = next.x - last.x, dy = next.y - last.y, length = Math.hypot(dx, dy);
+    if (length < 1e-6) continue;
+    const angle = Math.atan2(dx, -dy);
+    if (heading === undefined) heading = angle;
+    if (Math.abs(difference(angle, heading)) > .29) break;
+    straight += length;
+    last = next;
+    if (straight >= 30) break;
+  }
+  // A tap at the current location, or a repeated waypoint, still has to be
+  // drained by consumeRoute. Never manufacture a northward turn for it.
+  if (heading === undefined) return {yaw, bodyYaw:facing, speed:0, distance:.001};
+  const turn = turnTo(yaw, facing, heading, dt);
+  // Decelerate into sharp corners and never spend the remainder on the next
+  // leg before turning. Keep a little tolerance for a gently winding path.
+  const ready = turn.gap <= (speed > 0 ? .31 : .17);
+  const nextSpeed = ready ? Math.min(speed + 950 * dt, maxSpeed, Math.sqrt(1800 * straight)) : 0;
+  return {...turn, speed: nextSpeed, distance: Math.min(straight, nextSpeed * dt)};
+}

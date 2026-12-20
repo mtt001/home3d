@@ -2755,7 +2755,7 @@ let fpvLabelVisibility = null;
 const cameraRoots=()=>[...wallMeshes,...openRoot.children.filter(o=>o!==xrYard&&o!==windowTrees),
   ...furnRoot.children.filter(o=>!o.userData.isDog),
   ...(homePerformance.batches?.children.filter(o=>o.userData.furniture&&o.userData.journeyOwner)||[])];
-const fpv = createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => travelBrain || dogBrain, beginDogTravel:(returning) => {
+const fpv = createFPV({THREE, cameraRoots, loadJogBeat:()=>loadOptional('./jog_beat.js'), M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => travelBrain || dogBrain, beginDogTravel:(returning) => {
   if ((!dogBrain && !travelBrain) || returning) {
     const defaults = items.filter(f => f.category === 'dog');
     const clones = defaults.map((f,i) => returning ? {...f,x:900-i*20,y:570+i*25} : {...f});

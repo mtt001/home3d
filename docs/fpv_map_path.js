@@ -18,6 +18,7 @@ function inside(x, y, polygon) {
 }
 function roomIndex(M, p) { return (M?.rooms || []).findIndex(r => inside(p.x, p.y, r.points || [])); }
 function clear(nav, a, b) {
+  if (nav.clearsFurniture?.(a, b) === false) return false;
   const n = Math.max(1, Math.ceil(distance(a, b) / 2));
   for (let i = 0; i <= n; i++) {
     const t = i / n;
