@@ -730,6 +730,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const cycleOut={x:0,lift:0};
   const tailRest=tail.position.y;
   const express=expression(isSara);
+  let streetLook=0;
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
     tail.position.y=tailRest;
@@ -859,7 +860,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const cycle=(stillTime+seed*11)%11, calmW=calm?smoothstep(1,2,stillTime):0;
     const lookAround=calmW*(cycle>1.2&&cycle<5.5?Math.sin((cycle-1.2)/4.3*Math.PI*2)*.5:0);
     const quickSniff=state==='sniff'?.85+.15*Math.sin(elapsed*8):!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
-    const sniffAmt=state==='sit'?0:Math.max(quickSniff,calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0));
+    const sniffAmt=state==='sit'||pose.activity&&pose.activity!=='sniff'?0:Math.max(quickSniff,calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0));
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
     const trotBounce=Math.abs(Math.sin(gait*2))*h*(.012+.05*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
@@ -885,6 +886,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const nod=game==='sniff'?-.16+.09*Math.sin(beat*13):game==='bark-hop'?.35*Math.sin(Math.min(Math.PI,beat*4)):0;
     head.rotation.x+=Motion.stepSpring(workoutTilt,tilt,dt,10,1);
     head.rotation.z+=Motion.stepSpring(workoutNod,nod,dt,16,1);
+    streetLook+=((pose.sofa==='street'?1:0)-streetLook)*(1-Math.exp(-dt*5));
+    head.position.y+=streetLook*h*.052;
+    head.rotation.z+=streetLook*.18;
     head.rotation.x+=listenTilt;
     if(pose.activity==='shake'){
       const wave=Math.sin(Math.PI*clamp(beat/1.6,0,1))**2;
@@ -935,7 +939,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const chest=Math.sin(breathPhase)*(.007+.01*yawnAmt)*(1-curl*.5);
     body.scale.set(1-.18*curl,1+chest,1+chest*.8);
     head.scale.set(1/body.scale.x,1/body.scale.y,1/body.scale.z);
-    head.position.x=length*(.235-.055*curl);
+    head.position.x=length*(.235-.055*curl)+streetLook*h*.087;
     head.position.z=-side*w*.32*curl;
     head.position.y-=h*.16*curl;
     head.rotation.z-=.29*curl;
@@ -960,9 +964,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const paw=legs[3].hip;
       head.position.x-=scratch*length*.104;
       head.position.y-=scratch*h*.095;
-      paw.rotation.z+=scratch*(.78+.10*tap);
+      paw.rotation.z+=scratch*(.51+.10*tap);
       paw.children[0].rotation.z*=1-scratch;
-      paw.children[0].scale.lerp(new THREE.Vector3(1,1,1),scratch);
+      const hockScale=paw.children[0].scale;
+      hockScale.x+=(1-hockScale.x)*scratch;
+      hockScale.y+=(1.22-hockScale.y)*scratch;
       paw.position.z+=scratch*w*.13;
       paw.position.y+=scratch*h*(.06+.025*tap);
     }
