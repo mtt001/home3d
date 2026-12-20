@@ -168,7 +168,7 @@ export function lifeRig(T,root,arms,model){
       hand[2]+=10*page.lift;
     }
     dinner??=prop.dinner;
-    if(prop.bite)prop.bite.plan(t,points,arms,weight);
+    if(prop.bite)prop.bite.plan(pose,points,arms);
     const plates=dinner&&plateMotion(pose,points);
     const motion=plates||(dinner?bowlMotion(pose,points):null);
     const finish=dinner&&sinkFinish(pose,points);
