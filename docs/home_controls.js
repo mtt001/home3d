@@ -8,7 +8,7 @@ export const groups={
 export const shortcuts={f:'follow',o:'overview',' ':'workout','?':'help',v:'avatar',c:'posture',
   w:'move',a:'move',s:'move',d:'move',arrowup:'move',arrowdown:'move',arrowleft:'move',arrowright:'move'};
 
-export function installControls(host){
+export function installControls(host,ownerCamera){
   if(new URLSearchParams(location.search).get('controls')==='classic')return;
   const dock=document.createElement('div');
   dock.className='home-dock';
@@ -27,7 +27,7 @@ export function installControls(host){
       <button data-do="help" aria-label="操作說明">?</button>
     </nav>
     <dialog><strong>室內操作</strong>
-      <p>拖曳環視，雙指縮放。點「定位跟隨」進入第三人稱。</p>
+      <p>拖曳環視，雙指縮放。點「定位跟隨」找主人，再按一次切換遠近。走動中會切換成第三人稱。</p>
       <p>W A S D ／ 方向鍵　移動（室內走動時）<br>F　定位跟隨　　O　返回鳥瞰<br>Space　開始／停止健身<br>V　切換人稱　　C　蹲下／站起<br>+ ／ −　跟隨縮放　　Esc　退出走動<br>?　開啟／關閉本說明</p>
       <p>靠近電視才能坐下觀看。切回第一人稱可選狗狗視角。</p>
       <button>關閉</button>
@@ -52,6 +52,9 @@ export function installControls(host){
   const find=s=>host.querySelector(s);
   function run(action){
     if(action==='help'){if(help.open)help.close();else help.showModal();return;}
+    if((action==='follow'||action==='overview') && ownerCamera?.run(action,command)){
+      show('');return;
+    }
     const active=()=>!!find('.fpv-hud:not([hidden])');
     if(action==='overview'){
       if(active())find('[data-action="exit"]')?.click();

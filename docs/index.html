@@ -3366,7 +3366,7 @@ document.getElementById('breset').onclick = () => { if (towerMode) aimBuilding('
 const bauto = document.getElementById('bauto');
 bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); bauto.setAttribute('aria-pressed',String(controls.autoRotate)); };
 const stage = document.getElementById('stage');
-installControls(stage);
+installControls(stage,ownerCamera);
 document.getElementById('bfs').onclick = async () => {
   if (stage.requestFullscreen && !document.fullscreenElement) { try { await stage.requestFullscreen(); return; } catch (e) {} }
   if (document.fullscreenElement) { document.exitFullscreen(); return; }

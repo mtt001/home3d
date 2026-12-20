@@ -23,19 +23,12 @@ export function createFlight(camera, controls) {
 
 export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,opening,dogs,roots,available,section,setSection}) {
   const flight=createFlight(camera,controls);
-  const panel=document.createElement('div'), tag=document.createElement('span');
-  panel.style.cssText='position:absolute;top:10px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:42';
+  const tag=document.createElement('span');
   tag.textContent='主人 ▾';
   tag.style.cssText='position:absolute;pointer-events:none;transform:translate(-50%,-100%);color:white;background:#16455cdc;border-radius:12px;padding:3px 9px;font:600 13px system-ui;z-index:3';
   tag.hidden=true;
-  host.append(panel,tag);
-  function button(text,run) {
-    const b=document.createElement('button');
-    b.type='button'; b.textContent=text; b.onclick=run;
-    b.style.cssText='min-height:44px;border:1px solid #16455c24;border-radius:13px;margin:1px;padding:0 clamp(4px,1vw,14px);font:600 clamp(11px,1vw,14px) system-ui;touch-action:manipulation;background:#fffffff2;color:#16455c';
-    panel.append(b);
-    return b;
-  }
+  host.append(tag);
+  let ticket=null;
   let saved=null, mode='', busy=false, last=flight.snapshot(), lastSection=section();
   const feet=new T.Vector3(), ndc=new T.Vector3();
   function subject() {
@@ -80,14 +73,29 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
     mode='return';
     flight.begin(()=>saved);
   }
-  button('找主人 Locate',()=>select('locate'));
-  const follow=button('跟隨 Follow',()=>{
-    if (tracking()) { mode='manual'; flight.cancel(); }
-    else select(saved?'close':'wide');
-  });
-  const overview=button('返回鳥瞰 Overview',back);
+  // The shared dock owns pointer and keyboard input. Its camera lane can
+  // interrupt a flight without cancelling an unrelated dog or workout command.
+  function run(action,command) {
+    const follow=action==='follow';
+    if (!follow && !saved) return false;
+    if (!fpv.active && !available()) return false;
+    const next=follow?(mode==='close'?'wide':'close'):'return';
+    command('owner-'+action,follow?'主人 → 定位跟隨':'鏡頭 → 返回鳥瞰',t=>{
+      if (fpv.active) {
+        if (!follow || !fpv.followOwner()) return t.fail('請先返回室內');
+        return t.done();
+      }
+      if (!available() || (!follow && !saved)) return t.fail('目前沒有可返回的視角');
+      ticket=t;
+      t.stop=()=>{ticket=null;flight.cancel();mode=saved?'manual':'';};
+      t.progress(follow?(next==='wide'?'拉遠跟隨':'靠近主人'):'還原鏡頭');
+      if (follow) select(next);
+      else back();
+    },'owner-camera');
+    return true;
+  }
   const tracking=()=>['wide','close','window'].includes(mode);
-  function manual(){flight.cancel();mode=saved?'manual':'';}
+  function manual(){ticket?.cancel();flight.cancel();mode=saved?'manual':'';}
   controls.addEventListener('start',manual);
   if (lean) lean.eyeView=false;
   const sight=createSightline(T,camera,o=>{
@@ -116,17 +124,17 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
   }
   function reset(){manual();saved=null;mode='';tag.hidden=true;sight.restore();meshes.length=0;refresh=0;}
   function update(dt) {
-    const hidden=!available();
-    if (panel.hidden!==hidden) panel.hidden=hidden;
-    if (panel.hidden || !fpv.displayAvatar) {
+    if (!available() || !fpv.displayAvatar) {
+      if (ticket && !fpv.displayAvatar) {ticket.fail('無法顯示主人');ticket=null;}
       if (mode || busy || !tag.hidden || meshes.length) reset();
       busy=false;
     } else {
-      if (lean?.busy && !busy) select('window',last);
+      if (lean?.busy && !busy) {ticket?.cancel();select('window',last);}
       if (busy && !lean?.busy && mode==='window') back();
       busy=!!lean?.busy;
       if (flight.moving) {
         flight.step(dt);
+        if (!flight.moving && ticket) {ticket.done();ticket=null;}
         if (!flight.moving && mode==='return') {
           setSection(saved.section); saved=null; mode='';
         }
@@ -136,15 +144,9 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
         controls.target.lerp(goal.aim,alpha);
       }
     }
-    if (follow.getAttribute('aria-pressed')!==String(tracking())) {
-      follow.setAttribute('aria-pressed',String(tracking()));
-      follow.style.background=tracking()?'#16455c':'#fffffff2';
-      follow.style.color=tracking()?'white':'#16455c';
-    }
-    if (overview.disabled!==!saved) overview.disabled=!saved;
   }
   function project(dt) {
-    if (panel.hidden) return;
+    if (!available()) return;
     last.eye.copy(camera.position); last.aim.copy(controls.target); lastSection=section();
     if (!fpv.displayAvatar) return;
     camera.updateMatrixWorld();
@@ -157,5 +159,5 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
       tag.style.top=(50-50*ndc.y)+'%';
     }
   }
-  return {update,project,reset,restore:sight.restore};
+  return {run,update,project,reset,restore:sight.restore};
 }

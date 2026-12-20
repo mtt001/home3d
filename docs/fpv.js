@@ -787,6 +787,14 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   return {
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
+    followOwner(){
+      if (!active || cardboard?.isActive() || journey.phase!=='idle') return false;
+      life.cancel();
+      if (!events.avatarEnabled()) events.setAvatarEnabled(true);
+      orbit.reset();
+      avoidance.reset();
+      return true;
+    },
     get lensDogId(){return active && events.dogViewEnabled() ? lensDogId : null;},
     get avatarRoot(){return avatar.root;},
     get seatItemId(){return active?(life.activity?.seat?life.activity.itemId:events?.seatItemId?.()):null;},
