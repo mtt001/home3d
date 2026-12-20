@@ -1,6 +1,9 @@
-import { eatenFraction } from './life_portions.js';
+import { eatenFraction, refill, serving } from './life_portions.js';
 
-const enabled = new URLSearchParams(globalThis.location?.search).get('lifeDining') !== 'off';
+const options = new URLSearchParams(globalThis.location?.search);
+const keepStock = options.get('lifeStock') !== 'off';
+const carry = options.get('lifeRefill') !== 'off';
+const enabled = options.get('lifeDining') !== 'off';
 
 // The director runs just before the dog brain. Consume only the increment
 // for this tick, so a late arrival cannot erase earlier, missed bites.
@@ -9,8 +12,18 @@ export function updateDining(pose, dogs) {
   const cycle = Math.floor(pose.t / 14), t = pose.t % 14;
   let meal = pose.dining;
   if (!meal || cycle !== meal.cycle || t < meal.time) {
-    const pair = meal?.cycle === cycle - 1 && meal.eaten.every(n => n > 0.99);
-    meal = pose.dining = { cycle, time: 0, eaten: [0, 0], pair };
+    const consecutive = meal?.cycle === cycle - 1 && meal.time >= 11;
+    const pair = consecutive && meal.eaten.every(n => n > 0.99);
+    const remaining = carry && consecutive ? meal.eaten.map(n => 1 - n) : null;
+    const previous = meal;
+    meal = pose.dining = { cycle, time: 0, eaten: [0, 0], pair, remaining };
+    if (keepStock && carry) {
+      // At the cut the previous pours have finished. Leave the jar alone
+      // when its contents can cover the next two actual portions.
+      const left = consecutive ? previous.loaded - refill(previous, 0) - refill(previous, 1) : 0;
+      meal.reloaded = !consecutive || left < refill(meal, 0) + refill(meal, 1);
+      meal.loaded = meal.reloaded ? 2 * serving : left;
+    }
   }
   // Positions are in plan centimetres. The 4C seated body centres are
   // about 21 cm from the bowls. Reject other play targets across the aisle.

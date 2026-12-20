@@ -57,21 +57,27 @@ export function grainPath(pellet, meal, ordinal, age, start, size) {
   pellet(x + r * cell.x, y, z + r * cell.z, (1.03 - 0.05 * roll) * size * cover);
 }
 
-export function settledGrains(pellet, meal, elapsed, fill) {
-  const time = elapsed - flight;
+export function settledGrains(pellet, meal, elapsed, fill, carried = 0) {
+  // New grains occupy the final ordinals. Keep the previous surface
+  // stationary until each reused cell is about to receive its new grain.
+  const time = elapsed - flight + carried * interval;
   const newest = Math.min(last, Math.floor(time / interval + 1e-9));
-  const eating = bitePortions && time > pourDuration && fill < 1;
-  const size = time < pourDuration ? 1 : smooth(fill * 8);
+  const eating = bitePortions && fill < 1;
+  const size = !carried && time < pourDuration ? 1 : smooth(fill * 8);
   for (let i = 0; i < cells; i++) {
-    if (i > newest) {
+    if (!carried && i > newest) {
       pellet(0, 0, 0, 0);
       continue;
     }
     const ordinal = i + cells * Math.floor((newest - i) / cells);
     // Stagger disappearance within each third, leaving whole grains between bites.
-    const portion = eating
+    const portion = eating && (ordinal < carried || time > pourDuration)
       ? smooth(2 * (fill * 3 - Math.floor(i / perBite)) - (i % perBite) / perBite)
       : size;
-    grainPath(pellet, meal, ordinal, Math.max(0, time - ordinal * interval), null, portion);
+    if (ordinal < carried) {
+      const next = i + cells * Math.ceil((carried - i) / cells);
+      const cover = next > last ? 1 : smooth((next * interval - time) / 0.17);
+      grainPath(pellet, meal, i + cells * 2, 3, null, portion * cover);
+    } else grainPath(pellet, meal, ordinal, Math.max(0, time - ordinal * interval), null, portion);
   }
 }

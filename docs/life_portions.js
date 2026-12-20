@@ -7,7 +7,7 @@ export const slots = 24,
   flight = 0.39,
   interval = flight / slots;
 export const pourDuration = 1.39;
-const serving = Math.floor(pourDuration / interval) + 1;
+export const serving = Math.floor(pourDuration / interval) + 1;
 const capacity = serving * 2;
 export const release = (side) => 3.61 + side * 5;
 
@@ -21,10 +21,19 @@ export function eatenFraction(time, index) {
   return (smooth((t - 11.45) / 0.39) + smooth((t - 12.33) / 0.4) + smooth((t - 13.2) / 0.55)) / 3;
 }
 
+export function refill(dining, side) {
+  return Math.round(serving * (1 - (dining?.remaining?.[side] ?? 0)));
+}
+
+function tip(start, count, t) {
+  // Keep the opening arc and shorten the hold by the omitted pellets.
+  return count ? pulse(t, start, start + 3 - (serving - count) * interval, 0.6) : 0;
+}
+
 // Owner-local centimetres shared by the hand targets and the dogs' gaze.
-export function dispenser(time) {
+export function dispenser(time, dining) {
   const { t, side } = action('feed', time);
-  const pour = pulse(t, 3, 6, 0.6) + pulse(t, 8, 11, 0.6);
+  const pour = tip(3, refill(dining, 0), t) + tip(8, refill(dining, 1), t);
   return { t, pour, x: -13 + 27 * side, depth: 28 + 3 * pour, height: 106 - 9 * pour };
 }
 
@@ -111,24 +120,34 @@ export function portions(T, jar, shell, grains, mouth, lathe) {
     throat = new T.Vector3();
   const countFor = (t, side) =>
     Math.max(0, Math.min(serving, Math.floor((t - release(side)) / interval + 1e-9) + 1));
-  let lastPose = -1;
-  return (t) => {
-    // Conceal the stock reset behind the original opaque finish at the loop seam.
-    const reveal = pulse(t, 0, 14, 1.1);
+  let lastPose, lastFirst, lastSecond, lastLoad;
+  return (t, dining) => {
+    // A carried portion stays visible instead of frosting over at the cut.
+    const load = dining?.loaded ?? capacity;
+    const reveal = dining?.loaded == null ? pulse(t, 0, 14, 1.1)
+      : dining.reloaded ? smooth(t / 1.1) : 1;
     shell.material.opacity = 1 - 0.86 * reveal;
 
-    const count = capacity - countFor(t, 0) - countFor(t, 1);
+    const first = refill(dining, 0), second = refill(dining, 1);
+    const count = load - Math.min(first, countFor(t, 0)) - Math.min(second, countFor(t, 1));
     stock.count = count;
-    // Skip all matrix writes while the loaded or half-full jar is upright.
-    const pose = t < release(0) - 0.32 ? 0 : count === serving && jar.rotation.x === 0 ? 6 : t;
-    if (!count || lastPose === pose) return;
+    // The first tilt can now start with half a jar. Only cache a static
+    // arrangement while the wrist is level, including after a skipped pour.
+    const pose = jar.rotation.x === 0 ? -count : t;
+    if (!count || (lastPose === pose && lastFirst === first && lastSecond === second && lastLoad === load)) return;
+    lastLoad = load;
+    lastFirst = first;
+    lastSecond = second;
     lastPose = pose;
     const tilt = smooth(-jar.rotation.x / maxTip);
     for (let i = 0; i < count; i++) {
-      const ordinal = capacity - 1 - i;
-      const until = release(ordinal < serving ? 0 : 1) + (ordinal % serving) * interval - t;
+      const ordinal = load - 1 - i;
+      const until = ordinal < first ? release(0) + ordinal * interval - t
+        : ordinal < first + second ? release(1) + (ordinal - first) * interval - t : Infinity;
       pos.copy(tilted[i]);
-      if (count <= serving) pos.lerp(upright[i], 1 - tilt);
+      // A partial top-up can leave more than half a jar. Settle its upper
+      // layers too, keeping the lower matched positions from the full pour.
+      if (count < capacity) pos.lerp(upright[i] ?? cells[i], 1 - tilt);
       if (until < 0.32) {
         // A short funnel draws pellets to the same lip as the airborne stream.
         throat.set(0.92 * Math.cos(i * 2.4) * width, 7.5, -1.75 + 0.77 * Math.sin(i * 2.4));

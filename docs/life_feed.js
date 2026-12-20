@@ -3,6 +3,8 @@ import { landings, growPile, settledGrains, grainPath } from './life_feed_landin
 import { feedLid, lidEnabled } from './life_feed_lid.js';
 import {
   dispenser,
+  refill,
+  serving as portionSize,
   eatenFraction,
   portions,
   showPortions,
@@ -118,8 +120,8 @@ export function makeServings(T, { base, right, mesh, root, head }) {
   );
   const look = head && watchBowls && bowlGaze(T, root, head);
   const frame = { hands: [new T.Quaternion(), new T.Quaternion()], brace: 0 };
-  function prepare(t, points, arms, weight) {
-    const { x: center, depth, height, pour } = dispenser(t);
+  function prepare(t, points, arms, weight, dining) {
+    const { x: center, depth, height, pour } = dispenser(t, dining);
     const brace = smooth((t - 1.45) / 0.92);
     const offset = handles ? handles.locate(pour) : null;
     const x = center + 7,
@@ -148,7 +150,7 @@ export function makeServings(T, { base, right, mesh, root, head }) {
   }
   function update(time, weight, motion, pose) {
     const t = time % 14;
-    if (stock) stock(t);
+    if (stock) stock(t, pose?.dining);
     base.worldToLocal(spout.getWorldPosition(start));
     let count = 0;
     function pellet(x, y, z, r) {
@@ -158,10 +160,14 @@ export function makeServings(T, { base, right, mesh, root, head }) {
       const meal = meals[j],
         x = meal.parent.position.x;
       const elapsed = t - release(j);
-      const fill = smooth((elapsed - flight) / pourDuration) * (1 - (pose?.dining?.eaten[j] ?? eatenFraction(t, j)));
+      const remaining = pose?.dining?.remaining?.[j] ?? 0;
+      const countToPour = refill(pose?.dining, j);
+      const duration = pourDuration - (portionSize - countToPour) * interval;
+      const loaded = countToPour ? remaining + (1 - remaining) * smooth((elapsed - flight) / duration) : 1;
+      const fill = loaded * (1 - (pose?.dining?.eaten[j] ?? eatenFraction(t, j)));
       meal.visible = fill > 0;
-      growPile(meal, elapsed, fill);
-      if (fill > 0 && landings) settledGrains(pellet, meal, elapsed, fill);
+      growPile(meal, remaining ? 3 : elapsed, fill);
+      if (fill > 0 && landings) settledGrains(pellet, meal, elapsed, fill, portionSize - countToPour);
       else if (fill > 0)
         for (let i = 0; i < 42; i++) {
           const a = i * 2.4,
@@ -178,9 +184,9 @@ export function makeServings(T, { base, right, mesh, root, head }) {
       for (let i = 0; i < slots; i++) {
         const age = elapsed - i * interval;
         const launch = elapsed - (age % flight);
-        if (age < 0 || launch > pourDuration) continue;
+        if (age < 0 || launch > duration) continue;
         if (landings) {
-          grainPath(pellet, meal, Math.round(launch / interval), (age % flight) - flight, start, 1);
+          grainPath(pellet, meal, portionSize - countToPour + Math.round(launch / interval), (age % flight) - flight, start, 1);
           continue;
         }
         const u = (age % flight) / flight;

@@ -1,9 +1,11 @@
+import {vehicleLenses} from './vehicle_signal.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 // All parts in a prototype share one vertex-colour material. Local +Z faces the street.
 export function streetPrototype(kind,painted){
   const parts=[];
+  let setSignal;
   function put(g,color,x,y,z,angle=0){
     g.rotateZ(angle).translate(x,y,z);
     parts.push(painted(g,color));
@@ -42,9 +44,10 @@ export function streetPrototype(kind,painted){
       for(let i=0;i<6;i++)pole(i%2?dark:amber,0,0,.094,.17,.17*i);
       box(steel,.69,4.4,0,1.42,.11,.11);
       box(dark,1.35,4.31,0,1.32,.55,.32);
+      if(kind==='vehicle_signal')setSignal=vehicleLenses(T,put,parts);
       for(let i=0;i<3;i++){
         const x=.94+.41*i;
-        put(new T.CylinderGeometry(.155,.155,.04,12).rotateX(Math.PI/2),[0xfa3b25,0x79572b,0x1b5746][i],x,4.31,.17);
+        if(!setSignal)put(new T.CylinderGeometry(.155,.155,.04,12).rotateX(Math.PI/2),[0xfa3b25,0x79572b,0x1b5746][i],x,4.31,.17);
         box(dark,x,4.5,.22,.34,.04,.24);
       }
       if(kind==='vehicle_signal')break;
@@ -138,7 +141,12 @@ export function streetPrototype(kind,painted){
       break;
     default:return null;
   }
-  return mergeGeometries(parts);
+  const geometry=mergeGeometries(parts);
+  if(setSignal){
+    geometry.userData.setSignal=phase=>setSignal(geometry.attributes.color,phase);
+    geometry.userData.setSignal('red');
+  }
+  return geometry;
 }
 
 // One atlas and one mesh for shop fascia, stop names and trail signage.

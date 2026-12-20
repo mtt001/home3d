@@ -383,3 +383,7 @@ Original procedural hinged lid, pin and raised paw in `life_feed_lid.js`. No ext
 ### WORLD3 · Pedestrian signals
 Original procedural signal housings, seven-segment digits, standing and
 walking figures in `walk3d/crossing_signal.js`. No external assets.
+
+### WORLD3 · Junction lights
+Original procedural LED lenses and bezels in `walk3d/vehicle_signal.js`.
+No external assets.
