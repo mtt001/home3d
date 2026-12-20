@@ -1,10 +1,14 @@
 import { smooth } from './life_story.js';
+import { setDownTime } from './life_transition.js';
 
 export const bites = new URLSearchParams(globalThis.location?.search).get('lifeBite') !== 'off';
 
 // Solve the grip before arm IK, then aim the two rigid sticks from the
 // resulting palm. All distances below are centimetres in the avatar frame.
 export function dinnerBite(T, { root, head, right, left, mesh }) {
+  const nod = new URLSearchParams(globalThis.location?.search).get('lifeNod') !== 'off';
+  const neck = nod && head.parent?.name === 'Neck' && head.parent;
+  const torso = neck && neck.parent?.name === 'Torso' && neck.parent;
   const sticks = right.children.slice();
   const food = mesh(right, new T.SphereGeometry(1.65, 12, 8), 0xffad40, 0, 0, 0);
   food.name = 'life-bite';
@@ -30,16 +34,22 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
     turn = new T.Quaternion();
   const vertical = new T.Vector3(0, 1, 0);
   let up, arc, pinch, size;
-  function plan(t, points, arms, weight) {
+  function plan({ t, weight, setDown = 0 }, points, arms) {
     const time = Math.max(0, t - 2.3) % 4.6;
     up = smooth((time - 0.68) / 1.32) - smooth((time - 2.55) / 1.45);
     arc = 4 * up * (1 - up);
     pinch = smooth((time - 0.23) / 0.4) - smooth((time - 2.29) / 0.35);
     size = smooth((time - 0.32) / 0.27) - smooth((time - 2.11) / 0.25);
-    arms.turn(
-      head,
-      turn.setFromAxisAngle(axis.set(1, 0, 0).applyQuaternion(root.quaternion), (-0.3 + 0.17 * up) * weight),
-    );
+    // Lead with the chest, then dip the chin as the chopsticks arrive.
+    // Dinner freezes its clock on interruption, so unwind on the release clock.
+    axis.set(1, 0, 0).applyQuaternion(root.quaternion);
+    const settle = weight * (1 - smooth(setDown / setDownTime));
+    const lean = (smooth((time - 1.16) / 0.86) - smooth((time - 2.42) / 0.93)) * settle;
+    const dip = (smooth((time - 1.44) / 0.65) - smooth((time - 2.32) / 0.72)) * settle;
+    if (torso && lean) arms.turn(torso, turn.setFromAxisAngle(axis, -0.14 * lean));
+    if (neck && dip) arms.turn(neck, turn.setFromAxisAngle(axis, -0.085 * dip));
+    const gaze = (-0.3 + 0.17 * up) * weight + (torso ? 0.055 * lean : 0);
+    arms.turn(head, turn.setFromAxisAngle(axis, gaze));
     root.worldToLocal(head.localToWorld(lip.set(0, 0.0103, 0.254)));
     hands[0].copy(root.quaternion).multiply(support);
     hands[1]
