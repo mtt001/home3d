@@ -832,12 +832,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const flat=TROT[i]+wrapAngle(WALK[i]-TROT[i])*(1-trot);
       const run=flat+(GALLOP[i]-flat)*gallop;
       const offset=run+wrapAngle(BOUND[i]-run)*stairsBlend, c=legCycle(gait+offset-Math.PI/2,cycleOut,duty);
+      // Flex only the free limb. A squared envelope has zero velocity at contact.
+      if(leg.skin?.swing)leg.skin.swing.value=c.lift*c.lift*moveBlend*(.38+.62*gallop);
       leg.planted=moving&&c.lift===0&&moveBlend>.75&&!flying&&!crouch;
       leg.hip.position.copy(baseHip[i]);
       leg.hip.rotation.x=0;
       const still=leg.front?poseBlend.front:poseBlend.rear;
       const theta=Math.asin(clamp(c.x*Math.min(reach,legLen[i]*.62)/legLen[i],-.9,.9));
       leg.hip.rotation.z=still+(theta-still)*moveBlend;
+      // Reach past the touchdown point during gallop suspension. Both extra
+      // reach and its derivative vanish before the stance solver takes over.
+      if(root.userData.furStep)leg.hip.rotation.z+=gallop*moveBlend*c.x*c.lift*c.lift*.98;
       // The planted leg stretches by 1/cos so the paw stays on the floor through the sweep;
       // the swinging leg shortens so the paw clears the ground.
       const lift=c.lift*(.16+.12*stairsBlend+.08*gallop);
@@ -965,7 +970,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)-side*1.34*curl-turn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
     body.rotation.y=-turn*.034*moveBlend+spineFlex;
     head.rotation.y+=turn*.109*moveBlend-spineFlex*.8;
-    root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h);
+    root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h,dt,pose);
     if(scratch){
       const tap=Math.sin(elapsed*19);
       head.rotation.x+=scratch*.32;
@@ -1149,7 +1154,7 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
       if(limb&&holder.children[0]?.geometry){
         const mesh=holder.children[0],geometry=mesh.geometry.clone();
         mesh.geometry=geometry;
-        limb.skin={geometry,rest:geometry.attributes.position.array.slice(),last:0};
+        limb.skin={geometry,swing:mesh.userData.swing={value:0},rest:geometry.attributes.position.array.slice(),last:0};
       }
       holder.scale.copy(s); parts.push([parent, holder]);
     }

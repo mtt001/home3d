@@ -3045,6 +3045,7 @@ function loop(now=0, frame=null) {
       rig.position.y=pose.elevation||0;
       rig.userData.airborne=!!pose.airborne;
       update(cinema?.posing?0:dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,reply:companion?.reply?.(pose.id),playMood:listening?'watch':interaction?.mood,
+        petHand:interaction?.mood==='pet'&&play.game.lead===pose.id?fpv.playHand:null,
         cameraDistance:dogViewTarget.distanceTo(rig.position),
         sound:listening||dogLife&&(performance.now()<dogListenUntil||performance.now()<entryCueUntil),
         ownerTalking:dogLife&&window.speechSynthesis?.speaking&&!window.speechSynthesis.paused,

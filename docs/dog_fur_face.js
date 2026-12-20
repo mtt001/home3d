@@ -26,7 +26,7 @@ function whiskers(T,head,sara){
 function shade(mesh,kind,uniforms){
   if(!mesh?.material?.vertexColors)return;
   const mat=mesh.material,base=mat.onBeforeCompile;
-  mat.customProgramCacheKey=()=> 'terrier-v4-'+kind;
+  mat.customProgramCacheKey=()=> 'terrier-v5-'+kind;
   mat.onBeforeCompile=function(s,...args){
     base.call(this,s,...args);
     Object.assign(s.uniforms,uniforms);
@@ -67,8 +67,14 @@ function shade(mesh,kind,uniforms){
     }else{
       // Weight spreads the pad laterally. Preserve the support plane and
       // stance solver's exact longitudinal contact.
-      s.vertexShader='uniform float pressure;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      s.vertexShader='uniform float pressure,swing,front;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
+        float elbow=smoothstep(5.,9.,-position.y);
+        float toe=smoothstep(11.,16.,-position.y);
+        float angle=mix(.54,-.50,front)*elbow*swing;
+        vec2 limb=position.xy+vec2(0.,7.);
+        transformed.xy=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*limb-vec2(0.,7.);
+        transformed.y+=toe*swing*.92;
         transformed.z*=1.+.074*pressure*smoothstep(12.,16.,-position.y);`);
     }
   };
@@ -83,14 +89,15 @@ export function expressionLayer(T,root,tier,sara,motion){
   shade(part('body'),'rib',{effort,beat,...motion});
   const pads=legs.map(name=>{
     const pressure={value:0};
-    shade(part(name),'pad',{pressure});
+    const mesh=part(name);
+    shade(mesh,'pad',{pressure,swing:mesh?.userData.swing??{value:0},front:{value:name.startsWith('front')?1:0}});
     return pressure;
   });
   let heat=0,age=0;
   return (dt,pose)=>{
     const speed=pose.speed||0,run=Math.min(1,speed/95);
     const playing=speed>65||pose.playMood==='fetch'||pose.playMood==='carry'||pose.tug>0;
-    const resting=pose.state==='down'||pose.state==='eat'||pose.activity==='yawn'||pose.sofa==='sleep';
+    const resting=pose.playMood==='pet'||pose.state==='down'||pose.state==='eat'||pose.activity==='yawn'||pose.sofa==='sleep';
     age+=dt;
     heat=Math.max(0,Math.min(1,heat+dt*(playing?.65:-.095)));
     const blend=1-Math.exp(-dt*9);

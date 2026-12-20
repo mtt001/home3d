@@ -1,3 +1,4 @@
+import {petContact} from './dog_fur_contact.js';
 import {bendCoat,posture} from './dog_fur_motion.js';
 import {expressionLayer} from './dog_fur_face.js';
 // Local centimetres. One instanced triangle per guard hair, two draws per dog.
@@ -106,6 +107,16 @@ export function dress(T,root,tier,sara=false){
       layer.visible=g.instanceCount>0;
     }
   };
-  step.posture=posture(sara,motion);
+  const stance=posture(sara,motion),contact=petContact(T,root,sara);
+  step.posture=(head,tail,gait,trot,travel,folded,curl,roll,h,dt,pose)=>{
+    stance(head,tail,gait,trot,travel,folded,curl,roll,h);
+    const {eyes,rub,lean}=contact(dt,pose);
+    motion.sleep.value=Math.max(motion.sleep.value,eyes);
+    head.rotation.x+=.29*rub+.14*lean;
+    head.rotation.y-=.17*rub+.15*lean;
+    head.rotation.z+=.16*eyes;
+    head.position.z+=1.42*rub+.86*lean;
+    head.position.y+=eyes*1.45+.45*rub;
+  };
   return step;
 }
