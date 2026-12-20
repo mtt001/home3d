@@ -570,6 +570,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
       targetFurnitureSignature = null;   // re-collect the reticle targets: batched furniture may have changed meshes
       onActiveChange(true);
       cardboard?.refresh();
+      if(options.cinema)return active;
       return requestTouchFullscreen() && active;
     }
     const wasFullscreen = fullscreenElement() === host;
@@ -804,6 +805,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
       return true;
     },
     get lensDogId(){return active && events.dogViewEnabled() ? lensDogId : null;},
+    replayLife(ms){life.replay(ms);},
     get avatarRoot(){return avatar.root;},
     get seatItemId(){return active?(life.activity?.seat?life.activity.itemId:events?.seatItemId?.()):null;},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
