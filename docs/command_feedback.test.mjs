@@ -73,3 +73,17 @@ test('TV approach skips obstacles, unreachable and snapped out-of-range destinat
   assert.equal(tvLeg(tv,()=>false,()=>assert.fail()),null);
   assert.equal(tvLeg(null),null);
 });
+
+import {afterReceipt} from './command_feedback.js';
+test('window planning yields a frame and cannot start after early cancellation',()=>{
+  let frame,later,starts=0;
+  const send=createBus();
+  const open=()=>send('open','主人 → 窗邊',t=>afterReceipt(t,()=>starts++,f=>frame=f,f=>later=f));
+  const first=open();
+  frame();
+  first.cancel();
+  later();
+  assert.equal(starts,0);
+  open();frame();later();
+  assert.equal(starts,1);
+});

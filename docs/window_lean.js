@@ -1,4 +1,4 @@
-import {command,distance} from './command_feedback.js';
+import {command,distance,afterReceipt} from './command_feedback.js';
 // Openable windows: a sliding-sash builder, a sash/lean sequencer and the "lean out and look" action.
 // Window data lives in WINDOW_SPECS (one row per opening name) so other windows can reuse it.
 // Plan coordinates are cm; `along` runs from the opening's (x0,y0) to (x1,y1), `inset` points into the room.
@@ -474,7 +474,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   }
   const press = () => seq.phase==='look'
     ? command('close','主人 → 關窗',t=>{task=t;t.stop=cancel;close();},'window')
-    : command('open','主人 → 窗邊',openWindow,'window');
+    : command('open','主人 → 窗邊',t=>afterReceipt(t,()=>openWindow(t)),'window');
   btn.addEventListener('pointerup', e => { if (e.pointerType === 'touch') { e.preventDefault(); last = performance.now(); press(); } });
   btn.addEventListener('click', e => { if (!e.detail || performance.now() - last > 600) press(); });
 

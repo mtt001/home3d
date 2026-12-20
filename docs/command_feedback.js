@@ -140,3 +140,12 @@ export function tvLeg(screen,free,plan){
   }
   return null;
 }
+
+// Yield a paint opportunity before expensive path searches. A cancelled or
+// superseded ticket must never start moving the owner on a later frame.
+export function afterReceipt(ticket, start, frame=requestAnimationFrame, later=setTimeout){
+  frame(()=>later(()=>{
+    if(ticket.state!=='running')return;
+    try{start();}catch(error){ticket.fail('無法規劃路線，請重試');console.error(error);}
+  },0));
+}
