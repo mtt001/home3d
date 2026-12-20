@@ -44,8 +44,15 @@ export function streamedTile(context,tile,create,destroy) {
     object=create(data);
     if(object)group.add(object);
   };
-  if(lease.ready)attach(lease.data);
-  else lease.promise.then(attach).catch(error=>{
+  const schedule=data=>{
+    if(!active)return;
+    if(!context.attachQueue||context.journeyActive)return attach(data);
+    context.attachQueue.push(()=>{
+      try{attach(data);}catch(error){console.error('Outdoor geometry unavailable',tile.key,error);}
+    });
+  };
+  if(lease.ready)schedule(lease.data);
+  else lease.promise.then(schedule).catch(error=>{
     if(active&&error?.name!=='AbortError')console.error('Outdoor tile unavailable',tile.key,error);
   });
   group.release=()=>{

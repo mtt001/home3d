@@ -718,6 +718,7 @@ export function parkLayer(){
   function regions(context){
     if(contextRef===context)return tiles;
     contextRef=context;
+    if(context.parkPlan){tiles=context.parkPlan;context.parkPlan=null;return tiles;}
     const groups=new Map();
     for(const f of parkFeatures(context.data)){
       const key=f.kind==='reflection'?'lake-water':

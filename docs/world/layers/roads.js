@@ -154,7 +154,8 @@ export function roadsLayer(){
   const pavement=pavementLayer();
   function regions(context){
     if(tiles)return tiles;
-    const local=prepareHomeRoads(context.data.roads,context.ground,context.transform.anchor,context.transform);
+    const local=context.roadPlan??prepareHomeRoads(context.data.roads,context.ground,context.transform.anchor,context.transform);
+    context.roadPlan=null;
     const map=new Map(roadTiles(local.far).map(t=>[t.key,t]));
     for(const [key,triangles] of local.tiles){
       let tile=map.get(key);

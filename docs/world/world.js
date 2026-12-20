@@ -4,7 +4,7 @@ export const HOME_FOOTPRINT = '480862188';
 export const TOWER_CENTER = [10.21, 7.55]; // shared plan metres, tower outline
 import {retryAsync} from './fetch_retry.js';
 import {readWorldPreference,writeWorldPreference} from './home_overview.js';
-import {terrainPriority} from './world_loading.js';
+import {terrainPriority,warmStages,planRoads} from './world_loading.js';
 import {gridHeight} from '../walk3d/terrain_minimap.js';
 
 // Stream indexes omit OSM IDs. This fingerprint identifies the footprint from
@@ -67,13 +67,14 @@ export class World {
   }
   // core:true skips layers marked lazy, so the first view is ready sooner;
   // a later update without it fills them in.
-  update(x,z,{budgetMs=Infinity,now=()=>performance.now(),core=false}={}) {
+  update(x,z,{budgetMs=Infinity,now=()=>performance.now(),core=false,only=null}={}) {
     if(!this.active)return true;
     const start=now();let built=false;
     const work=[];let total=0,ready=0;
     for(const layer of this.layers.values()){
       if(this.reduced&&layer.optionalQuality)continue;
       if(core&&layer.lazy)continue;
+      if(only!==null&&layer.id!==only)continue;
       const regions=typeof layer.region==='function'?layer.region(this.context):layer.region;
       const entries=Array.isArray(regions)&&typeof regions[0]==='number'?[{key:'all',bounds:regions}]:regions;
       const wanted=new Set(),missing=[];
@@ -174,9 +175,9 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
   loading.style.cssText='position:absolute;right:10px;bottom:10px;z-index:6;background:#17232dcc;color:white;padding:5px 9px;border-radius:6px;pointer-events:none';
   loading.hidden=true;document.getElementById('stage').append(loading);
   // Light progress pill (styled in ui_polish.css): a moving bar while the code and base data load, then a filling bar.
-  function loadingProgress(fraction,preparing=false){
-    const pct=Math.floor(Math.max(0,Math.min(1,fraction))*100),text=preparing?'大環境準備中…':'大環境載入中 '+pct+'%';
-    if(loading.textContent===text)return;
+  function loadingProgress(fraction,preparing=false,stage=null){
+    const pct=Math.floor(Math.max(0,Math.min(1,fraction))*100),text=preparing?'大環境準備中…':stage?'大環境 '+stage.done+'/'+stage.total+' 圖層排程':'大環境載入中 '+pct+'%';
+    if(loading.textContent===text&&loading.style.getPropertyValue('--p')===pct+'%')return;
     loading.textContent=text;loading.dataset.phase=preparing?'prepare':'load';loading.style.setProperty('--p',pct+'%');
   }
   async function prepare(){
@@ -202,6 +203,11 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       {courtyardLayer},{gateLayer},{parkLayer},{landmarksLayer},{streetscapeLayer},{streetscape},{trafficLayer},
       {pedestriansLayer},{skyLayer},{shopfrontLayer},{lobbyGuardLayer}]=await modules;
     const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
+    if(responsive){
+      if(enabled)loading.textContent='大環境 道路分區';
+      await planRoads(context);
+    }
+    if(responsive)context.attachQueue=[];
     context.loadTile=loadTile;context.homeOverview=homeOverview;
     context.mobilitySignals=mobilitySignals;
     // lazy layers are detail that is not needed for the first view; they are
@@ -216,7 +222,21 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       .addLayer(lazy(parkLayer())).addLayer(lazy(landmarksLayer(context))).addLayer(lazy(trafficLayer())).addLayer(lazy(pedestriansLayer()));
   }
   const pos=new THREE.Vector3();
+  let step=null,quietUntil=0;
+  const responsive=new URLSearchParams(location.search).get('stream')!=='0';
+  function yieldToInput(){quietUntil=performance.now()+120;}
+  if(responsive)for(const type of ['wheel','pointerdown','keydown','resize','touchmove'])
+    globalThis.addEventListener?.(type,yieldToInput,{passive:true,capture:true});
   function tick(now){
+    try{advance(now);}
+    catch(error){
+      // A failed optional layer must never strand the last progress label.
+      console.error('Outdoor stream stopped',error);
+      loading.hidden=true;button.title='大環境載入失敗，請再試一次';
+      setEnabled(false).catch(e=>console.warn('Outdoor cleanup',e));
+    }
+  }
+  function advance(now){
     if(!enabled||!world)return;
     const dt=tick.previous?Math.min(.1,(now-tick.previous)/1000):0;
     tick.previous=now;
@@ -230,16 +250,39 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     // on top, a throttled tab) spend more per frame so loading does not
     // stretch over hundreds of slow frames.
     frameBudget=dt>.04?Math.min(40,dt*500):STREAM_BUDGET_MS;
-    if(warming){
-      warming=!world.update(x,z,{budgetMs:frameBudget,core:true});
-      loadingProgress(world.progress??0);
+    const interactive=responsive&&!world.context.journeyActive;
+    const defer=interactive&&performance.now()<quietUntil;
+    if(interactive)frameBudget=Math.min(frameBudget,4);
+    // Network completions can queue dozens of mesh builders in one microtask.
+    // Drain one slice instead of combining it with another layer build.
+    const queue=world.context.attachQueue;
+    const consumed=warming||queue?.length;
+    if(!defer&&queue?.length){
+      const end=performance.now()+frameBudget;
+      do{queue.shift()();}while(queue.length&&performance.now()<end);
+      if(!warming&&!world.context.journeyActive){
+        loading.hidden=false;
+        loading.textContent='大環境 待建分區 '+queue.length;
+        if(!queue.length)loading.hidden=true;
+      }
+    }else if(warming&&!defer){
+      if(interactive){
+        step??=warmStages(world,x,z);
+        const stage=step(frameBudget);
+        warming=!stage.complete;
+        const count=stage.done+(warming&&stage.fraction<1?stage.fraction:0);
+        loadingProgress(count/Math.max(1,stage.total),false,stage);
+      }else{
+        warming=!world.update(x,z,{budgetMs:frameBudget,core:true});
+        loadingProgress(world.progress??0);
+      }
       // Lazy detail layers then fill in as a streaming backlog, label hidden.
       if(!warming){loading.hidden=true;streamX=x;streamZ=z;backlog=true;}
     }
     // A streaming backlog (lazy layers after warming, a seek or a big zoom) keeps building a few ms per frame.
-    else if(backlog&&!world.context.journeyActive&&now-last<200)refreshArea(x,z);   // the walk refreshes every frame itself
+    else if(!defer&&!warming&&backlog&&!world.context.journeyActive&&now-last<200)refreshArea(x,z);   // the walk refreshes every frame itself
     if(now-last>=200||!last){
-      if(!warming)refreshArea(x,z,true);
+      if(!consumed&&!warming&&!defer)refreshArea(x,z,true);
       const [px,pz]=world.context.transform.worldToPlan(x,z);
       const near=distanceToRegion(px/100,pz/100,[-1,-13.5,25.5,17.5])<40;
       const shell=world.layers.get('home-shell')?.loaded.get('home');
@@ -275,7 +318,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       if(!pending)pending=retryAsync(prepare).catch(error=>{pending=null;throw error;});
       await pending;
       if(!enabled)return;
-      world.setEnabled(true);warming=true;loadingProgress(world.progress??0);
+      world.setEnabled(true);step=null;warming=true;loadingProgress(0,true);
       onEnabledChange(true);
       if(overlay)overlay.hidden=false;
       last=0;frames=0;tick.sample=0;cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);

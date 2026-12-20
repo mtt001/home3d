@@ -138,7 +138,7 @@ export function streetGaps(context){
   try{segs=lanes.routeSegments?.(context)??[];}catch{segs=[];}
   let scooters=[];
   try{
-    const net=lanes.laneNetwork?.(data),lane=net?.lanes?.find(l=>l.id===GAPS.laneId);
+    const net=lanes.scheduledNetwork?.(context)??lanes.laneNetwork?.(data),lane=net?.lanes?.find(l=>l.id===GAPS.laneId);
     scooters=(lane&&lanes.laneScooters?.(net,lane,segs))??[];
   }catch{scooters=[];}
   const plan=planStreetGaps({data,segs,scooters});

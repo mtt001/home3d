@@ -2,6 +2,11 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
+<link rel="preload" as="script" crossorigin href="https://unpkg.com/three@0.160.0/build/three.module.js">
+<script>
+  // Overlap plan transfer with the module graph. Attach the rejection handler immediately.
+  window.homePlan = fetch('model.json',{cache:'no-store'}).then(r=>r.json()).catch(()=>null);
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>if(new URLSearchParams(location.search).get('device')==='ipad13'||/Home3DMac/.test(navigator.userAgent))document.documentElement.classList.add('as-touch');</script>
 <title>3D Home - 內湖-金湖路4C</title>
@@ -508,6 +513,7 @@
       buildVersionText = `v${sha.slice(0,7)}・${stamp} 台北時間`;
       document.getElementById('siteRelease').textContent = buildVersionText;
       document.getElementById('siteRelease').title = `完整 SHA：${sha}`;
+      globalThis.homeAssetSHA=sha;
       revision = '?v=' + sha.slice(0, 7);
       for (const link of info.querySelectorAll('a[href^="references/"]')) link.href += revision;
       // Version the tech-doc links so a cached old document (without ✕ 關閉) is never shown after a release.
@@ -688,6 +694,14 @@
                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
 </script>
 <script type="module" src="ar_entry.js"></script>
+
+<link rel="modulepreload" href="./room_weave.js">
+<link rel="modulepreload" href="./indoor_light.js">
+<link rel="modulepreload" href="./world/home_overview.js">
+<link rel="modulepreload" href="./world/world.js">
+<link rel="modulepreload" href="./world/frame_instances.js">
+<link rel="modulepreload" href="./world/home_performance.js">
+<link rel="modulepreload" href="./world/journey_player.js">
 <script type="module">
 import {installControls} from './home_controls.js';
 import {observeControls,installFeedback} from './command_feedback.js';
@@ -747,6 +761,8 @@ import { setupARExport } from './ar_export.js';
 import { createVoiceTour } from './voice_tour.js';
 import {joinsEntry,entryGlassOn,createEntryFade} from './entry_fade.js';
 import {installResponsiveLayout} from './responsive_layout.js?core=1';
+import {resizeBurst} from './input_schedule.js';
+import {installStream} from './asset_stream.js';
 import {createPerformancePanel} from './perf.js';
 import {installPlanMeasure} from './plan_measure.js';
 
@@ -754,7 +770,8 @@ installTouchParity();
 createVoiceTour({host: document.getElementById('voiceTour')});
 installResponsiveLayout();
 
-const M = await (await fetch('model.json', {cache:'no-store'})).json();
+const M = (await window.homePlan) ?? await (await fetch('model.json', {cache:'no-store'})).json();
+delete window.homePlan;
 if (M.calibrationNotes?.length) {
   const list = document.querySelector('#tdata .notes ul');
   const heading = document.createElement('li');
@@ -2852,14 +2869,19 @@ function view(kind) {
   else { camera.position.set(-120*k, 1350*k, 820*k); }
   controls.target.set(0,0,0); controls.update();
 }
+let lastWidth=0,lastHeight=0,lastRatio=0;
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+  const ratio=renderer.getPixelRatio();
+  if(w===lastWidth&&h===lastHeight&&ratio===lastRatio&&camera.aspect===w/h)return;
+  lastWidth=w;lastHeight=h;lastRatio=ratio;
   renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resizeBurst(resize)); resize();
 // ---------- E1 outdoor world hook ----------
 const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene);
 const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
+  rooms:new URLSearchParams(globalThis.location?.search).get('rooms')==='0'?null:M.rooms,cx,cy,
   homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight),
   isIdle:()=>!globalThis.__fpvActive&&!fpv.displayAvatar&&!!document.getElementById('selTools')?.hidden}) ?? {outside:false, furnitureMeshes:[], setJourney(){}};
 document.addEventListener('pointerdown',e=>homePerformance.beginEdit?.(e),true);
@@ -3079,15 +3101,17 @@ function renderFrame(xrPresenting){
       const before=scene.onBeforeRender;
       scene.onBeforeRender=function(...args){
         before?.apply(this,args);
+        homePerformance.roomPass?.begin(camera,renderer.shadowMap.enabled);
         frameBoxes.begin?.(camera,renderer.shadowMap.enabled && !indoorLight?.active);
       };
       try{if(indoorLight)quality.draw(scene,camera);else renderer.render(scene,camera);}
-      finally{scene.onBeforeRender=before;frameBoxes.end?.();}
+      finally{scene.onBeforeRender=before;frameBoxes.end?.();homePerformance.roomPass?.end();}
     }else if(!xrPresenting&&indoorLight)quality.draw(scene,camera);
     else renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
   }
 }
 renderer.setAnimationLoop(loop);
+installStream(renderer,camera,scene);
 homeWorld.startDefault?.();
 installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize,
   resetStreet:async valid=>{

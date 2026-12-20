@@ -668,7 +668,7 @@ export function makeDogRig(THREE, item = {}) {
   let nextBlink=(isSara?1.4:2.8)+seed,blink=0,attention=0;
   // Ears: the folded-ear vertices live inside the merged head mesh, so they flop by
   // rewriting those vertices in place (no extra meshes or draw calls).
-  const earFlop=[];
+  const earFlop=[],zero=[0,0,0],poseKeys=Object.keys(poseBlend);
   {
     const merged=head.children.find(child=>child.userData.mergedRanges?.['folded-ear-1']);
     if(merged) for(const side of [-1,1]) {
@@ -693,7 +693,7 @@ export function makeDogRig(THREE, item = {}) {
         const x2=x*cz-y1*sz, y2=x*sz+y1*cz;        // flick forward/back about the side axis
         out[i]=x2+offset[0]; out[i+1]=y2+offset[1]; out[i+2]=z1+offset[2];
       };
-      const zero=[0,0,0];
+
       for(let i=0;i<ear.restPos.length;i+=3) {
         rotate(ear.restPos[i],ear.restPos[i+1],ear.restPos[i+2],ear.pos.array,ear.a*3+i,ear.pivot);
         rotate(ear.restNor[i],ear.restNor[i+1],ear.restNor[i+2],ear.nor.array,ear.a*3+i,zero);
@@ -803,9 +803,9 @@ export function makeDogRig(THREE, item = {}) {
     if(crouch){targets.bodyY=-h*.106*load;targets.headY-=h*.11*load;targets.headZ=.15*load;}
     if(flying){targets.bodyZ=.27*Math.cos(Math.PI*flight)-(pose.sofa==='downhill'?.15:0);
       targets.headZ=-targets.bodyZ*.65;}
-    for(const key of Object.keys(poseBlend)) poseBlend[key]=Motion.stepSpring(poseSpring[key],targets[key],dt,8,1);
+    for(const key of poseKeys) poseBlend[key]=Motion.stepSpring(poseSpring[key],targets[key],dt,8,1);
     if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*F.headStand;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);
-      for(const key of Object.keys(poseBlend)){poseSpring[key].x=poseBlend[key];poseSpring[key].v=0;}}
+      for(const key of poseKeys){poseSpring[key].x=poseBlend[key];poseSpring[key].v=0;}}
     const floorState=state==='rest'?'down':state;
     const offsets=floorOffsets[floorState]||floorOffsets.stand;
     const sitAmt=clamp(poseBlend.bodyZ/poseTargets.sit.bodyZ,0,1)*(1-moveBlend);
@@ -1010,8 +1010,7 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
   const procMeshes = [];
   root.traverse(o => { if (o.isMesh) procMeshes.push(o); });
   const url = new URL(spec.url, import.meta.url).href;
-  if (!sculptCache.has(url)) sculptCache.set(url, import('three/addons/loaders/GLTFLoader.js')
-    .then(({GLTFLoader}) => new GLTFLoader().loadAsync(url)).catch(() => null));
+  if (!sculptCache.has(url)) sculptCache.set(url, import('./asset_stream.js').then(m=>m.loadCharacter(url,true)).catch(() => null));
   sculptCache.get(url).then(gltf => {
     if (!gltf || root.userData.sculpt) return;
     const s = new THREE.Vector3(length / spec.length, h / spec.h, w / spec.w);
@@ -1039,5 +1038,6 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
     for (const [parent, holder] of parts) parent.add(holder);
     procMeshes.forEach(m => m.layers.disableAll());
     root.userData.sculpt = spec.url;
+    import('./asset_stream.js').then(m=>m.warm(root));
   }).catch(() => {});
 }

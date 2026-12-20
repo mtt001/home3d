@@ -87,3 +87,11 @@ with Web Audio. No external meshes, textures or sound recordings are used.
 ### owner-wash.webp · Home3D original (2026-12-20)
 
 Original painted skin washes for the owner's avatar, approved for public display by the owner. No photo pixels, model weights or third-party artwork are distributed. Local measurements used MediaPipe Face Landmarker (MediaPipe SDK, Apache-2.0). Palette and washes were authored with NumPy and SciPy (BSD-3-Clause) and Pillow (HPND). No new runtime library.
+
+## Meshopt derivatives · 2026-12-20
+
+`avatar.opt.glb` derives from the CC0 avatar above. The four
+`dogs/{maji,sara}-sculpt-v{2,3}.opt.glb` files derive from the corresponding
+original Home3D dog sculptures. No new artwork or images. Rebuild with
+`npm ci --prefix tools/pack && node tools/pack/build.mjs` and verify with
+`node tools/pack/build.mjs --check` (byte equality and Three r160 decode).

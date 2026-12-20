@@ -1,8 +1,9 @@
+import {roomBatches} from './room_batches.js';
 // Temporary render batches leave the editable home objects intact.
 // isIdle() says whether the page is back in the plain bird view (no edit panel,
 // no FPV). After an edit, the batches return once the page has been idle for
 // idleMs with no further input.
-export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerFloors,furnitureRoot,isIdle=()=>true,idleMs=1500,timers={set:(f,ms)=>setTimeout(f,ms),clear:id=>clearTimeout(id)}}){
+export function createHomePerformance({THREE:T,scene,rooms,cx=0,cy=0,homeObjects,openRoot,lowerFloors,furnitureRoot,isIdle=()=>true,idleMs=1500,timers={set:(f,ms)=>setTimeout(f,ms),clear:id=>clearTimeout(id)}}){
   const batches=new T.Group();batches.name='Home render batches';scene.add(batches);
   let originals=[],hidden=[],worldEnabled=false,journey=null,editing=0,furnitureMeshes=[],fpv=false;
   let tower=false;
@@ -18,7 +19,9 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
       editing=0;rebuild();
     },idleMs);
   }
+  let roomPass;
   function clearBatches(){
+    roomPass=null;
     for(const m of originals)m.visible=true;
     originals=[];furnitureMeshes=[];
     for(const m of [...batches.children]){batches.remove(m);m.geometry.dispose();}
@@ -165,6 +168,7 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
       batches.add(mesh);
       for(const original of meshes){original.visible=false;originals.push(original);}
     }
+    if(fpv&&rooms?.length&&!journey)roomPass=roomBatches(T,batches,rooms,cx,cy);
     if(journey==='indoor'&&furnitureRoot){
       const byOwner=new Map(furnitureRoot.children.map(o=>[o,[]]));
       function collect(o,owner,visible=true){
@@ -208,6 +212,8 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
   // the fixed shell stays batched. Any other input restores everything.
   function beginEdit(event){beginEditNow(event);armRebatch();}
   function beginEditNow(event){
+    // Petting/calling only animates the unbatched dogs and owner.
+    if(event?.target?.closest?.('.dog-play [data-play="pet"],.dog-play [data-play="call"],.dog-play [aria-controls="dogActions"]'))return;
     if(fpv)return;   // first person keeps its own batches; setFpv restores them on exit
     if(!worldEnabled||journey||editing===2)return;
     if(event?.type==='pointerdown'&&event.target?.tagName==='CANVAS')return;
@@ -230,5 +236,5 @@ export function createHomePerformance({THREE:T,scene,homeObjects,openRoot,lowerF
     cancelRebatch();editing=0;tower=active;
     rebuild();
   }
-  return {setTower,batches,setJourney,setWorld,setFpv,beginEdit,get furnitureMeshes(){return furnitureMeshes;},get outside(){return journey==='outdoor';}};
+  return {get roomPass(){return roomPass;},setTower,batches,setJourney,setWorld,setFpv,beginEdit,get furnitureMeshes(){return furnitureMeshes;},get outside(){return journey==='outdoor';}};
 }

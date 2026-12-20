@@ -254,6 +254,13 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   const footprints = createFootprints({THREE, scene, M, cx, cy, nav, getFurniture});
   const stride = createStride();
   let avatarLoaded = false;
+  // Only fetch the workout rig on intent. Ordinary FPV needs no avatar.
+  function prepareAvatar(event){
+    if(!avatarLoaded&&event.target?.closest?.('[data-action="avatar"],[data-action="workout"]')&&
+       new URLSearchParams(globalThis.location?.search).get('stream')!=='0')avatar.load().catch(()=>{});
+  }
+  host.addEventListener('pointerover',prepareAvatar,{passive:true});
+  host.addEventListener('focusin',prepareAvatar);
   let playActor=null;
   let displayAvatar = false, lastAvatarPoint = null;
   const occlusionMeshes = [];
@@ -288,6 +295,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     });
   }
   function clearOcclusionMeshes() { occlusionMeshes.length = 0; }
+  const avatarPosition = new THREE.Vector3();
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const avoidance=createAvoidance(THREE,sightline);
   const smartCamera=new URLSearchParams(globalThis.location?.search).get('ownerCamera')!=='0';
@@ -725,7 +733,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
       const resting=life.activity?.seat, actor=resting||point;
       const seated = events.isSeated()||!!resting;
       const furnitureSeated = events.isFurnitureSeated();
-      const avatarPosition = new THREE.Vector3(actor.x - cx, 0, actor.y - cy);
+      avatarPosition.set(actor.x - cx, 0, actor.y - cy);
       const furniture = getFurniture?.() || [];
       const leashDogs = leashesEnabled ? dogs.map(pose => {
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
