@@ -3030,7 +3030,10 @@ function loop(now=0, frame=null) {
       light.intensity*=1-dark*(light.isPointLight?1:.94);
     }
   }
-  try { renderDogView(groups,fpv.lensDogId,()=>renderFrame(xrPresenting)); }
+  try {
+    if (fpv.lensDogId) renderDogView(groups,fpv.lensDogId,()=>renderFrame(xrPresenting));
+    else renderFrame(xrPresenting);
+  }
   finally {
     for(const [light,power] of nightRestore)light.intensity=power;
     nightRestore.length=0;
