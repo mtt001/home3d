@@ -118,5 +118,5 @@ export function createPerformancePanel({ renderer, host, details, isVisible3D = 
   setIntervalFn(refresh, 500);
   details.addEventListener('toggle', refresh);
   globalThis.document.addEventListener('visibilitychange', refresh);
-  return { setIndoorCap, recordRender, refresh, prepareForXR, onXRChange: setXRState, get enabled() { return enabled; } };
+  return { setIndoorCap, recordRender, refresh, prepareForXR, onXRChange: setXRState, get indoorLimit() { return smooth.indoorLimit; }, get enabled() { return enabled; } };
 }

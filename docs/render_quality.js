@@ -25,6 +25,12 @@ export function governor(initial=1,max=3){
     }
   };
 }
+// User limits can only lower the adaptive tier, including on WebGL1.
+export function limitTier(current,limit,smooth){
+  const ceiling=Number.isInteger(limit)&&limit>=0&&limit<tiers.length?limit:3;
+  return tiers[Math.min(tiers.indexOf(current),ceiling,smooth?1:3)];
+}
+
 export function createQuality(renderer,sun,initial){
   const touch=navigator.maxTouchPoints>1;
   const hdr=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
@@ -37,8 +43,7 @@ export function createQuality(renderer,sun,initial){
   }
   function update(inside,ms,panel){
     if(inside&&!document.hidden)control.sample(ms);
-    const cap=panel.enabled&&control.tier.samples>0;
-    const next=inside?(cap?tiers[1]:control.tier):null;
+    const next=inside?limitTier(control.tier,panel.indoorLimit,panel.enabled):null;
     if(current!==next){
       current=next;
       panel.setIndoorCap(next?.dpr??Infinity);

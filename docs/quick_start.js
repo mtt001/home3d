@@ -1,18 +1,18 @@
 const SEEN_KEY = 'home3d-ipad-quick-start-v1';
 export const STEPS = [
   {
-    title: '轉動與縮放',
-    text: '在空白處拖曳，轉動房間；兩指拖曳轉動，張合縮放。',
+    title: '先看看客廳',
+    text: '在地板空白處拖曳，換個角度看客廳。兩指張合可以縮放。',
     icon: '<svg viewBox="0 0 96 72" aria-hidden="true"><path d="M24 42c-8-8-6-19 2-21 6-2 10 4 13 11V17c0-5 8-5 8 0v12-7c0-5 8-5 8 0v7-5c0-5 8-5 8 0v8-3c0-5 8-5 8 0v15c0 13-8 21-21 21H41c-8 0-12-8-17-13Z"/><path d="M14 27a34 34 0 0 1 12-14M13 27l1-9m-1 9 9-1M78 45a34 34 0 0 1-11 13m11-13-1 9m1-9-9 1"/><path d="M35 8h27" stroke-dasharray="3 4"/></svg>'
   },
   {
     title: '微調家具',
-    text: '長按家具開啟操作，點選後微調位置；需要時可按「↶ 復原上一步」。',
+    text: '長按椅子，選「微調位置」。想放回原處就按「復原上一步」。',
     icon: '<svg viewBox="0 0 96 72" aria-hidden="true"><path d="M26 50V28h44v22M22 50h52M32 28v-9h32v9M31 50v8m34-8v8"/><path d="M48 10v7m-4-4 4 4 4-4M14 38h8m-4-4 4 4-4 4m64-4h8m-4-4-4 4 4 4"/><path d="M35 39h26" stroke-dasharray="3 4"/></svg>'
   },
   {
     title: '走進房間',
-    text: '進入第一人稱後，點平面圖移動；閒置時輕點可喚醒。',
+    text: '從「鏡頭」進入第一人稱，點平面圖移動。輕觸畫面可喚醒操作列。',
     icon: '<svg viewBox="0 0 96 72" aria-hidden="true"><path d="M48 58a28 28 0 1 1 28-28M48 48a18 18 0 1 1 18-18M48 38a8 8 0 1 1 8-8"/><path d="m48 30 24-18M68 12h5v5"/><circle cx="48" cy="30" r="2" fill="currentColor" stroke="none"/></svg>'
   }
 ];
@@ -74,10 +74,12 @@ function boot() {
   const storeSeen = () => { try { localStorage.setItem(SEEN_KEY, '1'); } catch {} };
   function render() {
     const data = STEPS[step];
+    root.querySelector('.quick-start__eyebrow').textContent='操作入門　'+(step+1)+' / '+STEPS.length;
+    title.setAttribute('aria-live','polite');
     title.textContent = data.title; text.textContent = data.text; art.innerHTML = data.icon;
     progress.style.width = `${((step + 1) / STEPS.length) * 100}%`;
     back.disabled = step === 0; back.hidden = step === 0;
-    next.textContent = step === STEPS.length - 1 ? '完成' : '下一步';
+    next.textContent = step === STEPS.length - 1 ? '開始探索' : '下一步';
     root.setAttribute('aria-label', `新手引導，第 ${step + 1} 步，共 ${STEPS.length} 步：${data.title}`);
   }
   function show() {
