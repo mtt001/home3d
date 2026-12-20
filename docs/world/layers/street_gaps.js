@@ -169,6 +169,7 @@ export function streetGaps(context){
       const mid=base+100*(y*Math.cos(pitch)+a*Math.sin(pitch));
       kit.rbox('front',x,z,mid-h*50,mid+h*50,len*100,w*100,yaw(c.tx,c.tz),tint);
       kit.items.at(-1).slope=pitch+tilt;
+      kit.items.at(-1).parkedCar=true;
     };
     panel(0,0,.38,4.2,1.61,.28,0x26292c);
     panel(0,0,.655,4.36,1.68,.47,paint);
