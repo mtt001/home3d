@@ -28,14 +28,17 @@ export function fadeObstruction(material){
 }
 
 // For close passing vehicles the two dogs can be well outside the owner's
-// aperture. Clip only the foreground pixels along each individual sightline.
+// aperture. Blend only the foreground pixels along each individual sightline.
 export function passingVehicleFade(material){
+  // Only the two moving scooters join the transparent pass. Keep depth
+  // testing and writes so the nearer surfaces still hide their far sides.
+  material.transparent=true;
   const dogs=[{value:[0,0,0,0]},{value:[0,0,0,0]}];
   const compile=material.onBeforeCompile;
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(!shader.vertexShader.includes('#include <project_vertex>')||
-       !shader.fragmentShader.includes('void main() {'))return;
+       !shader.fragmentShader.includes('#include <opaque_fragment>'))return;
     Object.assign(shader.uniforms,{walkFocus:focus,walkLeft:dogs[0],walkRight:dogs[1]});
     shader.vertexShader='varying vec3 passView;\n'+shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\npassView=mvPosition.xyz;');
@@ -47,14 +50,14 @@ export function passingVehicleFade(material){
         float r=length(passView-ray*t)/max(.001,target.w);
         return (1.-smoothstep(.54,1.,r))*(1.-smoothstep(.92,1.,t));
       }
-      `+shader.fragmentShader.replace('void main() {',`void main() {
+      `+shader.fragmentShader.replace('#include <opaque_fragment>',`
         if(walkFocus.w>0.){
           float aperture=sightline(walkFocus);
           if(walkLeft.w>0.)aperture=max(aperture,sightline(walkLeft));
           if(walkRight.w>0.)aperture=max(aperture,sightline(walkRight));
-          float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-          if(noise<.94*aperture)discard;
-        }`);
+          diffuseColor.a*=1.-.91*aperture;
+        }
+        #include <opaque_fragment>`);
   };
   return people=>{
     for(let i=0;i<2;i++){

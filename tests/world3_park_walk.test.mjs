@@ -222,8 +222,11 @@ test('Passing walkers slow down and glance without reversing direction',{skip:!t
 import {followFocus,passingVehicleFade} from '../docs/world/walk_fade.js';
 test('Passing scooter fade follows each visible dog, gated by follow view',()=>{
   const mat={onBeforeCompile(){}},update=passingVehicleFade(mat);
-  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'void main() {\n}'};
+  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'void main() {\n#include <opaque_fragment>\n}'};
   mat.onBeforeCompile(shader);
+  assert.equal(mat.transparent,true);
+  assert.match(shader.fragmentShader,/diffuseColor\.a\*=1\.-\.91\*aperture/);
+  assert.doesNotMatch(shader.fragmentShader,/discard|gl_FragCoord/);
   assert.match(shader.vertexShader,/passView=mvPosition/);
   assert.match(shader.fragmentShader,/smoothstep\(\.92,1\.,t\)/);
   assert.match(shader.fragmentShader,/if\(walkFocus.w>0/);
