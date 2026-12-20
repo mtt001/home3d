@@ -1,3 +1,4 @@
+import {bendCoat,posture} from './dog_fur_motion.js';
 import {expressionLayer} from './dog_fur_face.js';
 // Local centimetres. One instanced triangle per guard hair, two draws per dog.
 // Sample the actual sculpt, including pigment transitions, without copying maps.
@@ -43,10 +44,10 @@ function fins(T,source,tail,tier,uniforms){
   g.boundingSphere=source.geometry.boundingSphere?.clone()||new T.Sphere(new T.Vector3(),60);
   g.boundingSphere.radius+=3;
   const material=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.87});
-  material.customProgramCacheKey=()=> 'dog-fin-'+tail;
+  material.customProgramCacheKey=()=> 'dog-fin-v4-'+tail;
   material.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms);
-    s.vertexShader='attribute vec4 strand; attribute vec3 axis,tint; varying vec3 coatTint; uniform float flutter,wet,span;\n'+s.vertexShader
+    s.vertexShader=bendCoat+'attribute vec4 strand; attribute vec3 axis,tint; varying vec3 coatTint; uniform float flutter,wet,span;\n'+s.vertexShader
       .replace('#include <beginnormal_vertex>','vec3 objectNormal=axis;')
       .replace('#include <begin_vertex>',`
         float chest=smoothstep(5.,15.,strand.x);
@@ -56,6 +57,10 @@ function fins(T,source,tail,tier,uniforms){
         vec3 width=normalize(crossAxis+vec3(.02,.01,.03));
         vec3 lean=flow+axis*(.61-.32*wet)+vec3(0.,-.29*wet,flutter*(.6+strand.w));
         vec3 transformed=strand.xyz-axis*.065+span*(width*position.x*(1.-.35*wet)+position.y*len*lean);
+        ${tail?'transformed=mix(transformed,strand.xyz,settle*.4);':`
+          float press=settle*(1.-smoothstep(13.,23.,strand.y));
+          transformed=coatCurve(mix(transformed,strand.xyz,press*.94));
+        `}
         coatTint=tint*(.76+.24*position.y)*(1.-.24*wet);`);
     s.fragmentShader='varying vec3 coatTint;\n'+s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal*=faceDirection;').replace('#include <color_fragment>','diffuseColor.rgb*=coatTint;');
   };
@@ -68,7 +73,8 @@ function fins(T,source,tail,tier,uniforms){
 
 export function dress(T,root,tier,sara=false){
   if(!tier)return;
-  const uniforms={flutter:{value:0},wet:{value:0},span:{value:1}};
+  const motion={flexion:{value:0},settle:{value:0},sideCurl:{value:0},sleep:{value:0}};
+  const uniforms={...motion,flutter:{value:0},wet:{value:0},span:{value:1}};
   const layers=[],surfaces=[];
   for(const name of ['body','tail','head','front-near-hip','front-far-hip','rear-near-hip','rear-far-hip']){
     const part=root.getObjectByName('sculpt-'+name)?.children[0];
@@ -81,9 +87,9 @@ export function dress(T,root,tier,sara=false){
       mat.roughness=rough*(1-.58*wet);
     });
   }
-  const face=expressionLayer(T,root,tier,sara);
+  const face=expressionLayer(T,root,tier,sara,motion);
   let t=0,wet=0,flow=0;
-  return (dt,pose)=>{
+  const step=(dt,pose)=>{
     face?.(dt,pose);
     t+=dt;
     const shake=pose.activity==='shake';
@@ -100,4 +106,6 @@ export function dress(T,root,tier,sara=false){
       layer.visible=g.instanceCount>0;
     }
   };
+  step.posture=posture(sara,motion);
+  return step;
 }

@@ -965,6 +965,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)-side*1.34*curl-turn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
     body.rotation.y=-turn*.034*moveBlend+spineFlex;
     head.rotation.y+=turn*.109*moveBlend-spineFlex*.8;
+    root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h);
     if(scratch){
       const tap=Math.sin(elapsed*19);
       head.rotation.x+=scratch*.32;
@@ -1042,7 +1043,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const vertical=body.matrixWorld.elements[5];
       if(vertical>1e-6){
         const surface=root.matrixWorld.elements[13]+.08*vertical;
-        if(curl>.01)head.position.y+=Math.max(0,(surface-minLegY(head))/vertical);
+        if(curl>.01||root.userData.furStep&&folded>.01)head.position.y+=Math.max(0,(surface-minLegY(head))/vertical);
         for(const {hip,front} of legs){
           const gap=(surface-minLegY(hip))/vertical;
           // Reach forward first; rear paws stay tucked a little longer.

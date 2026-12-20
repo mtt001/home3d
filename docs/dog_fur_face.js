@@ -1,3 +1,4 @@
+import {bendCoat} from './dog_fur_motion.js';
 // All positions are GLB local cm. Keep the sculpt's own nose, eyes and
 // pink tongue. Deform only their existing vertices, never the cached model.
 const legs=['front-near-hip','front-far-hip','rear-near-hip','rear-far-hip'];
@@ -25,13 +26,18 @@ function whiskers(T,head,sara){
 function shade(mesh,kind,uniforms){
   if(!mesh?.material?.vertexColors)return;
   const mat=mesh.material,base=mat.onBeforeCompile;
-  mat.customProgramCacheKey=()=> 'terrier-v3-'+kind;
+  mat.customProgramCacheKey=()=> 'terrier-v4-'+kind;
   mat.onBeforeCompile=function(s,...args){
     base.call(this,s,...args);
     Object.assign(s.uniforms,uniforms);
     if(kind==='face'){
-      s.vertexShader='uniform float jaw,fold;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      s.vertexShader='uniform float jaw,fold,sleep,eyeY;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
+        // Sculpt eye shells include the iris, sclera and two glints.
+        float glint=1.-step(.022,min(distance(color.rgb,vec3(.965,.947,.888)),distance(color.rgb,vec3(.597,.651,.753))));
+        float lid=step(8.,position.x)*step(position.x,12.)*step(abs(position.y-eyeY),1.6)*max(glint,step(max(color.r,color.g),.14));
+        transformed.x-=sleep*lid*(.32+.7*glint);
+        transformed.y=mix(transformed.y,eyeY+.13*(abs(position.z)-4.),sleep*.96*lid);
         float pink=step(.28,color.r)*step(2.*color.g,color.r)*step(.8*color.g,color.b)*step(12.,position.x);
         float tip=smoothstep(15.45,17.95,position.x);
         transformed.xy+=pink*jaw*vec2(1.85*tip,-1.96*tip*tip);
@@ -49,6 +55,8 @@ function shade(mesh,kind,uniforms){
         outgoingLight+=vec3(.87,.94,1.)*(eye*pow(sheen,95.)*.86+nose*pow(sheen,24.)*.24);
         #include <opaque_fragment>`);
     }else if(kind==='rib'){
+      s.vertexShader=bendCoat+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\ntransformed=coatCurve(transformed);');
       s.fragmentShader='uniform float effort,beat;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
         float side=smoothstep(4.,8.,abs(dogLocal.z));
         float ribs=sin(2.4*dogLocal.x+.54*dogLocal.y+.28*sin(beat));
@@ -65,14 +73,14 @@ function shade(mesh,kind,uniforms){
     }
   };
 }
-export function expressionLayer(T,root,tier,sara){
+export function expressionLayer(T,root,tier,sara,motion){
   const part=name=>root.getObjectByName('sculpt-'+name)?.children[0];
   const head=part('head');
   if(!head)return;
   const whisk=tier===2?whiskers(T,head,sara):null;
   const jaw={value:0},fold={value:0},effort={value:0},beat={value:0};
-  shade(head,'face',{jaw,fold});
-  shade(part('body'),'rib',{effort,beat});
+  shade(head,'face',{jaw,fold,sleep:motion.sleep,eyeY:{value:sara?6.93:5.15}});
+  shade(part('body'),'rib',{effort,beat,...motion});
   const pads=legs.map(name=>{
     const pressure={value:0};
     shade(part(name),'pad',{pressure});
