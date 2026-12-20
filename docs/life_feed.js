@@ -1,3 +1,4 @@
+import { landings, growPile, settledGrains, grainPath } from './life_feed_landing.js';
 import { feedLid, lidEnabled } from './life_feed_lid.js';
 import {
   dispenser,
@@ -157,9 +158,9 @@ export function makeServings(T, { base, right, mesh, root, head }) {
       const elapsed = t - release(j);
       const fill = smooth((elapsed - flight) / pourDuration) * (1 - eatenFraction(t, j));
       meal.visible = fill > 0;
-      meal.position.y = 8.4 + 5.55 * fill;
-      meal.scale.set(0.8 + 0.17 * fill, 0.14 + 0.17 * fill, 0.8 + 0.17 * fill);
-      if (fill > 0)
+      growPile(meal, elapsed, fill);
+      if (fill > 0 && landings) settledGrains(pellet, meal, elapsed, fill);
+      else if (fill > 0)
         for (let i = 0; i < 42; i++) {
           const a = i * 2.4,
             u = Math.sqrt(i / 42),
@@ -176,6 +177,10 @@ export function makeServings(T, { base, right, mesh, root, head }) {
         const age = elapsed - i * interval;
         const launch = elapsed - (age % flight);
         if (age < 0 || launch > pourDuration) continue;
+        if (landings) {
+          grainPath(pellet, meal, Math.round(launch / interval), (age % flight) - flight, start, 1);
+          continue;
+        }
         const u = (age % flight) / flight;
         pellet(
           start.x + (x - start.x + 3 * Math.sin(i * 5)) * u,

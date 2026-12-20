@@ -1833,3 +1833,124 @@ test('WORLD3 the returned ball stays on the paving until the right hand closes a
     last=wrist;rotation=angle;previous=ball.position.clone();
   }
 });
+
+import {fetchArms,fetchEyes} from '../docs/walk3d/fetch_view.js';
+test('WORLD3 first-person fetch reuses the rig and restores the full body even on draw failure',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE:T,avatar}=await load();
+  const groups=[];
+  avatar.root.traverse(node=>{if(node.isMesh)groups.push([node,node.geometry,node.visible]);});
+  const draw=fetchArms(T,avatar.root);
+  const check=()=>{
+    let fingers=0,sleeve=0;
+    for(const [mesh,original] of groups)if(mesh.visible){
+      const {index,attributes}=mesh.geometry;
+      assert.equal(attributes.position,original.attributes.position);
+      assert.ok(index.count>0&&index.count<=original.index.count);
+      for(const i of index.array){
+        const name=mesh.skeleton.bones[attributes.skinIndex.getX(i)].name;
+        assert.notEqual(name,'Head');
+        if(name.startsWith('fseg'))fingers++;
+        if(mesh.material.visible)for(let j=0;j<4;j++){
+          const bone=mesh.skeleton.bones[attributes.skinIndex.getComponent(i,j)];
+          if(bone.name.startsWith('LowerArm')&&attributes.skinWeight.getComponent(i,j)>.5)sleeve++;
+        }
+      }
+    }
+    assert.ok(fingers>1000&&sleeve>100);
+  };
+  draw(true,check);
+  assert.throws(()=>draw(true,()=>{check();throw Error('lost context');}),/lost context/);
+  for(const [mesh,geometry,visible] of groups){
+    assert.equal(mesh.geometry,geometry);
+    assert.equal(mesh.visible,visible);
+  }
+});
+
+test('WORLD3 owner view keeps the real wrist, release and first bounce in frame for both hands',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {createWalkAvatar}=await import('../docs/walk3d/owner_avatar.js');
+  const {THREE:T,avatar}=await load();
+  const camera=new T.PerspectiveCamera(56,4/3,.1,820),eyes=fetchEyes(T);
+  const scene=new T.Scene(),p=new T.Vector3(lawn[0],15.57,lawn[1]);
+  const fallback=new T.Group();fallback.userData.pose=()=>{};
+  const owner=createWalkAvatar({THREE:T,scene,fallback,createRig:()=>({root:avatar.root,load:async()=>{},update:avatar.update})});
+  const frame={position:p,direction:new T.Vector3(.046,0,1).normalize(),visible:true,walking:false,dt:1/60,walkDistance:0,playback:1};
+  owner.update(frame);await Promise.resolve();
+  const toss=throwContact(T),ball=new T.Object3D();
+  for(const k of [0,1]){
+    let prev;
+    for(let i=0;i<=170;i++){
+      const beat=parkBeat(8*k+i/60);
+      owner.update({...frame,beat});
+      ball.scale.setScalar(heldSize(beat,owner.ballHand));ball.visible=ball.scale.x>.001;
+      ball.position.set(p.x+(k?-1:1)*(.25+2.685*beat.toss),p.y+BALL_RADIUS+beat.lift,p.z+3.795*beat.toss);
+      if(ball.visible)toss(ball.position,beat,owner.ballHand,p);
+      camera.position.set(p.x,p.y+1.63,p.z);camera.lookAt(p.x,p.y+1.35,p.z+5);
+      eyes(camera,p,beat,ball,frame.dt,i===0);
+      camera.updateMatrixWorld();
+      if(prev)assert.ok(camera.quaternion.angleTo(prev)<.09,'angle '+i);
+      prev=camera.quaternion.clone();
+      if(i>=72){
+        const q=ball.position.clone().project(camera);
+        assert.ok(Math.abs(q.x)<1&&Math.abs(q.y)<1&&q.z<1&&q.z>-1,'ball '+i);
+      }
+    }
+  }
+});
+
+test('WORLD3 a paused pickup stays steady and a manual return eases out of the low view',{skip:!threePath},async()=>{
+  const T=await import(threePath),eye=fetchEyes(T),camera=new T.PerspectiveCamera();
+  const p=new T.Vector3(),ball=new T.Object3D();
+  ball.position.set(.35,.06,.23);
+  const beat=pickupBeat(parkBeat(7.3),1.04,ball.position);
+  const step=(pose,snap=false)=>{
+    camera.position.set(0,1.63,0);camera.lookAt(0,1.35,5);
+    eye(camera,p,pose,ball,1/60,snap);
+  };
+  step(parkBeat(0));
+  assert.ok(camera.getWorldDirection(new T.Vector3()).z>.99);
+  step(beat,true);
+  const low=camera.position.clone(),angle=camera.quaternion.clone();
+  step(beat);
+  assert.ok(camera.position.distanceTo(low)<1e-8&&camera.quaternion.angleTo(angle)<1e-6);
+  for(let i=0;i<36;i++){
+    const last=camera.position.clone(),q=camera.quaternion.clone();
+    step(null);
+    assert.ok(last.distanceTo(camera.position)<.045&&q.angleTo(camera.quaternion)<.115);
+  }
+  assert.equal(camera.position.y,1.63);
+  step(beat,true);step(null,true);
+  assert.equal(camera.position.y,1.63);
+});
+
+test('WORLD3 fetch hides shoulders and torso, fades both elbows and restores shared materials',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE:T,avatar}=await load();
+  const body=avatar.root.getObjectByName('outfit-baked');
+  const geometry=body.geometry,material=body.material,draw=fetchArms(T,avatar.root);
+  const seen=new Set();
+  draw(true,()=>{
+    assert.notEqual(body.material,material);
+    assert.equal(body.material.transparent,true);
+    const {color,skinIndex,skinWeight}=body.geometry.attributes;
+    for(const i of body.geometry.index.array){
+      let weight=0;
+      for(let j=0;j<4;j++){
+        const name=body.skeleton.bones[skinIndex.getComponent(i,j)].name;
+        const w=skinWeight.getComponent(i,j);
+        if(/^(LowerArm|Palm|Thumb|MiddleHand|Fingers|fseg-)/i.test(name))weight+=w;
+        if(w>.5&&name.startsWith('LowerArm')&&color.getW(i)>0&&color.getW(i)<1)seen.add(name);
+        if(w>.5&&name.startsWith('Palm'))assert.equal(color.getW(i),1);
+      }
+      if(color.getW(i)>0)assert.ok(weight>.45);
+    }
+  });
+  assert.deepEqual(seen,new Set(['LowerArmL','LowerArmR']));
+  assert.equal(body.material,material);
+  assert.equal(body.geometry,geometry);
+  assert.equal(geometry.attributes.color.itemSize,3);
+  assert.throws(()=>draw(true,()=>{throw Error('draw interrupted');}),/draw interrupted/);
+  assert.equal(body.material,material);
+  assert.equal(body.geometry,geometry);
+});
