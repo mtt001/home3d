@@ -72,6 +72,14 @@ export function installStreetView({camera,homeWorld,cx,cy,origin,resize,resetStr
   const preset=panel.querySelector('select'),overlay=panel.querySelector('[data-overlay]');
   const alpha=panel.querySelector('[type=range]'),readout=panel.querySelector('output');
   const currentPoint=()=>document.body.dataset.streetPoint;
+  // Read the live walk layer. Do not create a second population for the window.
+  function gateNote(){
+    const world=homeWorld.world;
+    if(!world?.active)return ' ｜ 請開啟大環境以查看街道';
+    const walkers=world.layers.get('pedestrians')?.loaded.get('all')?.userData.mobility?.walkers;
+    const passing=walkers?.some(p=>Math.abs(p.x+10.55)<5&&Math.abs(p.z+4.65)<9);
+    return ' ｜ 四樓窗景，街景僅供地面方位參考'+(passing?' · 巷口有行人':'');
+  }
   function blend(){
     alpha.disabled=!overlay.checked;
     slot.style.opacity=overlay.checked?1-alpha.value/100:1;
@@ -114,13 +122,13 @@ export function installStreetView({camera,homeWorld,cx,cy,origin,resize,resetStr
     const angles=cameraPose(0,0,direction,origin);
     const fov=horizontalFov(camera.getEffectiveFOV(),camera.aspect);
     const info='朝向 '+Math.round(angles.heading)%360+'° · 俯仰 '+Math.round(angles.pitch)+'° · 水平視野 '+fov+'°'+
-      (point==='balcony'?' ｜ 四樓窗景，街景僅供地面方位參考':'');
+      (point==='balcony'?gateNote():'');
     if(readout.textContent!==info)readout.textContent=info;
     if(!sync)return;
     if(navigator.onLine===false){notice.textContent='離線・載入失敗，請連線後重試。';return;}
     const transform=homeWorld.world?.context.transform;
 
-    if(!transform||(!document.body.classList.contains('street-mode')&&point!=='balcony')){
+    if(!transform||homeWorld.world?.active===false||(!document.body.classList.contains('street-mode')&&point!=='balcony')){
       sync.clear();
       if(!notice.textContent.startsWith('無街景'))notice.textContent='無街景・請開啟「大環境」並選街角或店面，等候地形載入。';
       return;

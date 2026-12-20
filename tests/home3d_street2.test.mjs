@@ -22,3 +22,35 @@ test('preset centre lines and field of view survive plan offsets and tablet rota
     }
   }
 });
+
+import {jinhuLayout,addJinhuDetail} from '../docs/world/layers/jinhu_detail.js';
+import {DUSK,WET} from '../docs/world/layers/dusk.js';
+import {pathToFileURL} from 'node:url';
+const context={ground:()=>0,transform:{gradeCm:-1065,altitude:0,planToWorld:(x,z)=>[x/100-4.56,z/100+6.5],worldToPlan:(x,z)=>[100*x+456,100*z-650]}};
+test('touch tier keeps lens, gate clearance and fascia lettering with fewer triangles',()=>{
+  for(const fine of [false,true]){
+    const {items,blobs}=jinhuLayout(context,fine);
+    const triangles=items.length*12+blobs.length*80;
+    assert.ok(triangles<(fine?6000:4000));
+    assert.equal(items.filter(i=>i.finish==='lens').length,2);
+    for(const {c:[x,y,z],s:[w,h,d]} of items){
+      assert.ok([x,y,z,w,h,d].every(Number.isFinite));
+      assert.ok(z+d/2<=-1300||z-d/2>=-930||x+w/2 < -140);
+      if(z+d/2>=1788&&x>0)assert.ok(y-h/2>=-634||y+h/2<=-702);
+    }
+    console.log({fine,triangles});
+  }
+});
+test('three batches, wet trim and dusk lamps, far LOD empty',{skip:!process.env.THREE_MODULE},async()=>{
+  const T=await import(pathToFileURL(process.env.THREE_MODULE));
+  const group=new T.Group();
+  addJinhuDetail(group,{...context,THREE:T});
+  const lod=group.children[0],near=lod.levels[0].object;
+  assert.equal(near.children.length,3);
+  assert.equal(lod.getObjectForDistance(7000).children.length,0);
+  const lamp=near.getObjectByName('detail lens'),trim=near.getObjectByName('detail trim');
+  try{
+    WET.value=1;DUSK.value=1;lamp.onBeforeRender();trim.onBeforeRender();
+    assert.ok(lamp.material.emissiveIntensity>1&&trim.material.color.r<.8);
+  }finally{WET.value=DUSK.value=0;}
+});

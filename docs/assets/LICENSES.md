@@ -95,3 +95,9 @@ Original painted skin washes for the owner's avatar, approved for public display
 original Home3D dog sculptures. No new artwork or images. Rebuild with
 `npm ci --prefix tools/pack && node tools/pack/build.mjs` and verify with
 `node tools/pack/build.mjs --check` (byte equality and Three r160 decode).
+
+## HOME3D-ASTRA-STREET2 · 金湖路近景
+
+Original procedural geometry and materials in `world/layers/jinhu_detail.js` and
+`world/layers/street_life.js`, 2026-12-20. The fittings use existing project
+observations and model coordinates. No additional images, fonts or external assets.

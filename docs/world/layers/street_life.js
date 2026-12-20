@@ -201,6 +201,16 @@ export function buildStreetLifeMeshes(T,plan,ground,scooterGeometry){
     // Untinted tail lens, plate and mirror backs in the existing static draw.
     const at=(u,h,v)=>[p[0]+tx*u-tz*v,y(p)+.011+h,p[1]+tz*u+tx*v];
     const badge=(u,h,z,w,H,c)=>E.quad(at(u,h,z-w),at(u,h+H,z-w),at(u,h+H,z+w),at(u,h,z+w),c);
+    // Nearby parked rows: indicator lenses, chrome seat rail and contrasting tread.
+    // Use the same oriented footprint and paint batch as the existing bay.
+    if(Math.hypot(p[0],p[1])<55){
+      for(const side of [-1,1]){
+        badge(-.846,.55,.15*side,.032,.058,0xe28c31);
+        badge(.466,1.043,.18*side,.038,.05,0xffb44a);
+        E.wire(at(-.78,.76,.18*side),at(-.52,.82,.18*side),0xb1babd,.012);
+      }
+      badge(.569,1.015,0,.085,.079,0xffedc3);
+    }
     badge(-.847,.55,0,.135,.086,0xd64632);
     badge(-.81,.388,0,.102,.106,C.white);
     for(const side of [-1,1]){

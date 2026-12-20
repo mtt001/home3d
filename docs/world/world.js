@@ -2,6 +2,7 @@
 // up and south of model.worldOrigin. Anchor the tower to the mapped footprint.
 export const HOME_FOOTPRINT = '480862188';
 export const TOWER_CENTER = [10.21, 7.55]; // shared plan metres, tower outline
+import {WET} from './layers/dusk.js';
 import {retryAsync} from './fetch_retry.js';
 import {readWorldPreference,writeWorldPreference} from './home_overview.js';
 import {terrainPriority,warmStages,planRoads} from './world_loading.js';
@@ -227,6 +228,8 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
   function yieldToInput(){quietUntil=performance.now()+120;}
   if(responsive)for(const type of ['wheel','pointerdown','keydown','resize','touchmove'])
     globalThis.addEventListener?.(type,yieldToInput,{passive:true,capture:true});
+  // WEATHER mirrors its local rain state to the existing garden selector.
+  const streetRain=document.getElementById('weatherRain');
   function tick(now){
     try{advance(now);}
     catch(error){
@@ -293,6 +296,11 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
         overlay.textContent=Math.round(fps)+' fps\n'+renderer.info.render.calls+' total calls\n'+rows.join('\n');
       }
       last=now;
+    }
+    // Journey lighting owns the shared wetness while WALK is active.
+    if(!world.context.journeyActive&&streetRain){
+      const wet=Number(streetRain.value==='rain');
+      WET.value+=(wet-WET.value)*(1-Math.exp(-dt*2));
     }
     world.animate(dt);
     frames++;

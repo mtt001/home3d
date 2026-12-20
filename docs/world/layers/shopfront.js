@@ -1,3 +1,4 @@
+import {addJinhuDetail} from './jinhu_detail.js';
 import {CORE} from '../../building_core.js';
 import {makeKit,buildMeshes,detailGroup,disposeGroup} from './detail_kit.js';
 
@@ -112,9 +113,11 @@ export function shopfrontLayer() {
       const a = t.planToWorld(-60, 1500), b = t.planToWorld(2600, 2000);
       return [{key: 'shopfront', bounds: [a[0], a[1], b[0], b[1]]}];
     },
-    build({THREE: T, transform: t}) {
+    build(context) {
+      const {THREE:T,transform:t}=context;
       const group = detailGroup(T, t), layout = shopfrontLayout();
       buildMeshes(T, group, layout, palette);
+      addJinhuDetail(group,context);
       group.name = 'shopfront';
       return group;
     },
