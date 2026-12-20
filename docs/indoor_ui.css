@@ -75,3 +75,11 @@ html.home3d-wide #t3d .home3d-wide-controls{flex-wrap:wrap;flex-basis:auto}
 #t3d .home3d-wide-controls>label{display:inline-flex;align-items:center}
 #t3d .home3d-more-popup{overscroll-behavior:contain}
 #stage .home-dock .tools button[data-label]{height:auto!important}
+/* Legacy wide touch rules place this panel outside the dock. Keep it in flow. */
+#stage.grouped .home-dock .dog-play:has(#dogActions:not([hidden])){flex-basis:100%}
+#stage.grouped .home-dock .dog-play #dogActions{position:static;width:min(100%,360px);box-sizing:border-box;max-height:min(32dvh,340px)}
+#stage.grouped .home-dock .dog-guide .guide-body{color:white;width:100%;box-sizing:border-box;margin-top:6px;max-height:min(36dvh,370px)}
+#stage.grouped .home-dock .dog-guide .guide-body button:not([aria-pressed=true]){color:#193b44;background:#eef5f5}
+html.home3d-wide body>header:has(#homeInfo[open]){z-index:120}
+html.home3d-wide #homeInfo[open] .infoPanel{z-index:121}
+#homeInfo .docPreview>summary{min-height:44px;box-sizing:border-box}
