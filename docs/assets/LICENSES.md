@@ -154,3 +154,9 @@ RENDER3 phase 2 uses original procedural timber normals, woven sheen, plaster an
 brushed sink shading. Reference photos remain local and supply no texture pixels.
 LIFE3 night props in life_night.js (toothbrush, rinse cup, cloth sleep mask, pillow and
 paired dog beds) and recline animation are original Home3D procedural work.
+
+### WORLD3 · Lane greeting and street sounds
+
+Original Home3D procedural neighbour, cap, companion dog and lead in
+walk3d/neighbour.js. Collar tones, scooter pass and park calls are synthesized
+locally in world/journey_audio.js with Web Audio. No samples or external art.

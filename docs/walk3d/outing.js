@@ -80,3 +80,12 @@ export function lensFloor(camera,p,surface){
   }
   return y;
 }
+
+// Rig view targets are in centimetres relative to the metre-space root.
+// The sniff pose needs an explicit excitement value for breath and tail motion.
+export function streetAttention(dog,target,investigating,greeting){
+  return {
+    excitement:investigating?.38:greeting?.72:undefined,
+    viewTarget:{x:dog.x+(target.x-dog.x)*100,z:dog.z+(target.z-dog.z)*100}
+  };
+}

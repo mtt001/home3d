@@ -80,7 +80,7 @@ export function buildGarden(T,scene,route,ground,floorAt,space){
     root.visible=enabled&&Math.hypot(p.x-x,p.z-z)<105;
     if(root.visible){
       walkers.visible=turf.visible=!reduced;
-      if(!reduced)walkers.userData.animate(dt,{people:[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z])});
+      if(!reduced)walkers.userData.animate(dt,{greet:true,people:[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z])});
       ball.visible=!!beat&&beat.size>.001;
       if(ball.visible){
         const dog=dogs[beat.round],goal=parkDog(p,beat.round,{...beat,reach:1}),side=beat.round?-1:1;

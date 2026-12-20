@@ -117,3 +117,104 @@ test('Walk startup distinguishes module/network failures from WebGL and exposes 
   handlers.error({message:'Error creating WebGL context'});
   assert.match(nodes['#info'].textContent,/無法啟動 WebGL 2/);
 });
+
+import {makeNeighbour,greeting} from '../docs/walk3d/neighbour.js';
+import {streetAttention,formation,scentAhead} from '../docs/walk3d/outing.js';
+import {makeDogRig} from '../docs/dog_rig.js';
+import {worldDogTip,createWorldLeashes} from '../docs/avatar_leashes.js';
+import {createJourneyAudio} from '../docs/world/journey_audio.js';
+
+test('Lane greeting eases in and out with distance, independent of frame rate',()=>{
+  let a=0,b=0;
+  for(let i=0;i<60;i++){
+    const next=greeting(a,2,1/60);
+    assert.ok(next>=a&&next-a<.066);a=next;
+    if(i%2===0)b=greeting(b,2,1/30);
+  }
+  assert.ok(a>.98&&Math.abs(a-b)<1e-10);
+  for(let i=0;i<60;i++)a=greeting(a,12,1/60);
+  assert.ok(a<.02);
+});
+test('Lane companion faces the party, then culls at distance',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  const n=makeNeighbour(T,{sample:d=>pathPoint(path,d)},space,()=>0);
+  assert.ok(n);
+  const p=pathPoint(path,30.5);
+  for(let i=0;i<60;i++)n.update(p,1/60);
+  const target=n.update(p,1/60);
+  assert.ok(Math.hypot(p.x-target.x,p.z-target.z)>1.5);
+  assert.ok(n.root.children[2].rotation.z<-1.9);
+  assert.ok(n.root.children[3].children[0].rotation.y>.25);
+  assert.equal(n.update(pathPoint(path,160),1/60),null);
+  assert.equal(n.root.visible,false);
+});
+test('Both rigs keep finite harnesses and ropes through pole and tree stops',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene();
+  const items=[{id:'狗-1',name:'瑪吉',w:24,d:58,h:42},{id:'狗-2',name:'莎拉',w:23,d:55,h:40}];
+  const dogs=items.map(item=>makeDogRig(T,item).root);
+  const hands=[-1,1].map(side=>new T.Vector3(0,.95,.25*side));
+  const ropes=createWorldLeashes({THREE:T,scene,scale:.01});
+  const stops=scentAhead(path,[[10.77886,-28.82762],[56.71396,-24.07238]]);
+  assert.deepEqual(stops.map(s=>s.dog),[0,1]);
+  for(const stop of stops){
+    const p=pathPoint(path,stop.at);
+    for(const [i,h] of hands.entries())h.set(p.x,.95,p.z+(i?1:-1)*.25);
+    for(let frame=0;frame<90;frame++){
+      const tips=dogs.map((dog,i)=>{
+        const sniff=stop.dog===i&&frame<75;
+        const q=formation(p,{x:p.dx,z:p.dz},i,1,0,0,sniff?stop:null);
+        assert.ok(space.clearLine(p.x,p.z,q.x,q.z));
+        dog.position.set(q.x,0,q.z);dog.scale.setScalar(.01);dog.rotation.y=Math.atan2(-q.dz,q.dx);
+        dog.userData.update(1/30,{state:sniff?'sniff':'walk',...streetAttention(dog.position,sniff?stop:p,sniff,false)});
+        dog.updateMatrixWorld(true);
+        const tip=worldDogTip(T,dog,items[i]);
+        assert.ok(tip.toArray().every(Number.isFinite));return tip;
+      });
+      ropes.update({hands,tips,dt:1/30,body:p});
+      assert.ok(ropes.meshes.every(m=>m.visible));
+    }
+  }
+  ropes.dispose();
+});
+
+test('City sound is opt-in and a nearby scooter or collar triggers only once',async t=>{
+  let notes=0,contexts=0;
+  const knob={setTargetAtTime(){},setValueAtTime(){},exponentialRampToValueAtTime(){}};
+  const node=()=>({gain:knob,frequency:{...knob},Q:{},connect(){},disconnect(){},start(){notes++;},stop(){}});
+  const saved=globalThis.AudioContext;
+  t.after(()=>{if(saved)globalThis.AudioContext=saved;else delete globalThis.AudioContext;});
+  globalThis.AudioContext=class {
+    constructor(){contexts++;this.currentTime=1;this.sampleRate=8000;}
+    createGain=node;createBiquadFilter=node;createOscillator=node;createBufferSource=node;
+    createBuffer(){return {getChannelData:()=>new Float32Array(16000)};}
+    resume(){} close(){}
+  };
+  const a=createJourneyAudio(),s={playing:true,neighbourhood:true,type:'outdoor-route',walkDistance:0,friend:true,scooter:5};
+  a.update(s);assert.equal(contexts,0);
+  assert.ok(await a.toggle());assert.equal(notes,1);
+  a.update(s);assert.equal(notes,5);
+  for(let i=0;i<30;i++)a.update(s);
+  assert.equal(notes,5);
+  a.update({...s,friend:false,scooter:16,park:true});assert.equal(notes,7);
+  a.update({...s,friend:false,sniff:true,park:true});assert.equal(notes,11);
+  a.mute();a.update(s);assert.equal(notes,11);a.dispose();
+});
+
+import {pedestriansLayer} from '../docs/world/layers/pedestrians.js';
+test('Passing walkers slow down and glance without reversing direction',{skip:!threePath},async()=>{
+  const T=await import(threePath),p=[[0,0],[0,30]];
+  const layer=pedestriansLayer().build({THREE:T,ground:()=>0,transform:{anchor:[0,0]},data:{
+    roads:[{id:0,p}],routes:[{p}],sidewalks:[{p,road_id:0,rise:0,w:2,spans:[[0,0,1]]}]}});
+  const start=layer.userData.mobility.walkers[0],matrix=new T.Matrix4();
+  let previous=start;
+  for(let i=0;i<60;i++){
+    layer.userData.animate(1/60,{greet:true,people:[[1.5,start.z+.5]]});
+    const q=layer.userData.mobility.walkers[0];
+    assert.ok(q.z>=previous.z&&q.z-previous.z<.021);
+    previous=q;
+  }
+  assert.ok(previous.z-start.z<.5);
+  layer.children[0].getMatrixAt(0,matrix);
+  assert.ok(matrix.elements[8]>.25);
+  layer.userData.dispose();
+});

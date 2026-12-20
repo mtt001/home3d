@@ -1,4 +1,4 @@
-import {lensFloor,outings,crossings,signalStep,formation,scentAhead} from './outing.js';
+import {lensFloor,outings,crossings,signalStep,formation,scentAhead,streetAttention} from './outing.js';
 import {measurePath} from '../world/mobility_paths.js';
 import {followFocus,fadeObstruction} from '../world/walk_fade.js';
 import {createQualityGuard} from '../world/journey_quality.js';
@@ -375,7 +375,7 @@ shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const audio=createJourneyAudio();
-let street=null,streetText=null,garden=null,gameTime=0,returning=false;
+let neighbour=null,street=null,streetText=null,garden=null,gameTime=0,returning=false;
 let dark=params.has('night'),rain=params.has('rain');
 if(!game)$('night').disabled=$('rain').disabled=true;
 function skyControls(){
@@ -401,6 +401,10 @@ if(game&&parkRoute)import('./park_garden.js').then(({buildGarden})=>{
 function loadStreet(){
   if(!parkRoute||street)return;
   street={};
+  import('./neighbour.js').then(({makeNeighbour})=>{
+    neighbour=makeNeighbour(T,parkRoute,walkSpace,floorAt);
+    if(neighbour)scene.add(neighbour.root);
+  }).catch(error=>console.warn('Lane greeting unavailable',error));
   import('./park_street.js').then(({parkStreet,streetSequence,streetLabel})=>{
     const stages=streetSequence(parkRoute.path);
     streetText=d=>streetLabel(stages,d);
@@ -586,7 +590,6 @@ function loop(){
   const playingDogs=live&&rt.rt.park&&done>=rt.len&&!returning;
   const beat=playingDogs&&rt.rt.meadow&&garden?parkBeat(gameTime):null;
   playBlend+=((playingDogs?1:0)-playBlend)*(1-Math.exp(-dt*2));
-  audio.update({playing:true,moving,walkDistance:done*100,type:'outdoor-route'});
   phase=moving?phase+Math.abs(done-before)*5:phase*Math.exp(-dt*14);
   const p=rt.sample(done);
   let dir;
@@ -602,6 +605,11 @@ function loop(){
     dir.normalize();
   }
   p.y=floorAt(p.x,p.z);
+  if(neighbour)neighbour.root.visible=detailed;
+  const friend=detailed?neighbour?.update(p,dt):null;
+  audio.update({playing:true,moving,walkDistance:done*100,type:'outdoor-route',
+    neighbourhood:detailed,friend:!!friend,sniff:!!scent,park:rt.len-done<240,
+    scooter:life?.scooterGap??Infinity});
   reportProgress(performance.now(),{
     routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
   });
@@ -645,12 +653,14 @@ function loop(){
       outdoor.approachAngle(dog.userData.yaw,yaw,dt);
     dog.userData.yaw=dog.rotation.y;
     const sniff=beat?beat.round===k&&(beat.sniff||beat.collect):!stepping&&!signal.heel&&(scent?scent.dog===k:pause>0||Math.sin(dogTime*.72+k*2)> .65);
+    const investigating=sniff&&scent?.dog===k;
+    const target=investigating?scent:(!signal.heel&&friend)||p;
     dog.userData.update(dt,{
-      state:snap?'stand':stepping?(playingDogs?'chase':'walk'):sniff?'eat':'idle',
+      state:snap?'stand':stepping?(playingDogs?'chase':'walk'):investigating?'sniff':sniff?'eat':'idle',
       standImmediate:snap,
       speed:stepping?Math.min(400,pace*100):0,
       phase:(live?dog.userData.walkPhase:phase*1.6)+k*1.9,
-      viewTarget:{x:dog.position.x+(p.x-x)*100,z:dog.position.z+(p.z-z)*100}
+      ...streetAttention(dog.position,target,investigating,target===friend)
     });
     dog.visible=!(mode===2&&k===0||mode===4&&k===1);
   });
