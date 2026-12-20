@@ -11,11 +11,11 @@ export function install(ctx){
   trigger.setAttribute('aria-controls','nlPanel');
   trigger.setAttribute('aria-expanded','false');
   panel.id='nlPanel';panel.hidden=true;
-  panel.innerHTML=`<div><input aria-label="指令 Command" maxlength="200" placeholder="帶瑪吉去廚房　／　lights off" autocomplete="off">
+  panel.innerHTML=`<div><input aria-label="指令 Command" maxlength="200" placeholder="帶瑪吉去廚房・lights off" autocomplete="off">
     <button type="submit">執行</button><button type="button" aria-label="關閉指令">×</button></div>
     <output aria-live="polite"></output><div class="choices"></div>
-    <details hidden><summary>語音輸入　／　Voice（瀏覽器可能使用雲端辨識）</summary><div></div></details>
-    <details hidden><summary>最近指令　／　點選預覽重播</summary><div></div></details>`;
+    <details hidden><summary>語音輸入・Voice（瀏覽器可能使用雲端辨識）</summary><div></div></details>
+    <details hidden><summary>最近指令・點選預覽重播</summary><div></div></details>`;
   const [input,submit,close]=panel.elements;
   const output=panel.querySelector('output'),choices=panel.querySelector('.choices');
   const [voice,recent]=panel.querySelectorAll('details');
@@ -32,7 +32,7 @@ export function install(ctx){
   function preview(){
     const text=input.value.trim(),result=parse(text,choice);
     submit.disabled=!result.steps;
-    output.textContent=!text?'⌘K　／　中文或 English　／　用「再」或 then 串接':result.error||result.steps.map(s=>s.label).join('　›　');
+    output.textContent=!text?'⌘K・中文或 English・用「再」或 then 串接':result.error||result.steps.map(s=>s.label).join('　›　');
     choices.replaceChildren();
     if(result.ask){
       ['瑪吉 Maggie','莎拉 Sara','兩隻 Both'].forEach((name,i)=>button(choices,name,()=>fill(text,i)));
@@ -87,7 +87,7 @@ export function install(ctx){
           };
           r.onerror=()=>{if(recognizer===r)output.textContent='無法辨識，請檢查麥克風權限或改打字';};
           r.onend=()=>{if(recognizer===r){recognizer=null;if(output.textContent.startsWith('聆聽'))preview();}};
-          r.start();output.textContent='聆聽中　／　再按一次停止';
+          r.start();output.textContent='聆聽中・再按一次停止';
         }catch{recognizer=null;output.textContent='無法使用語音，請改打字';}
       });
     }
