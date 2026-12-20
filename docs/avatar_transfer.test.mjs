@@ -59,7 +59,7 @@ function checkFooting(e, next, dt) {
 test('change stance with a support step, never sliding two planted shoes together', () => {
   for (const hz of [30,60,120]) {
     const dt=1/hz;
-    for (const [id,seconds] of [['squat',1.3],['lunge',1.7],['lunge',5.1],['jacks',.50],['calf',6],['march',.8],['heelRaise',1.2],['jog-set',.17]]) {
+    for (const [id,seconds] of [['squat',1.3],['lunge',1.7],['lunge',5.1],['jacks',.50],['calf',6],['march',.8],['heelRaise',1.2],['jog-set',.17],['jog-set',.009],['jog-set',.313]]) {
       for (const dest of ['squat','jog-set','pushup','stop']) {
         if (dest===id) continue;
         const e=lesson(id,seconds,dt);
@@ -199,5 +199,35 @@ test('leaving overhead jacks lowers both arms without an elbow flip', {skip}, as
       }
       if (!e.running) break;
     }
+  }
+});
+
+
+test('the real idle clip blends in and out over multiple frames including the last update', {skip}, async () => {
+  const {avatar, feet, bone, THREE} = await load();
+  const watch = [...feet, bone('head'), bone('upperlegl'), bone('upperlegr')];
+  for (const hz of [30, 60, 120]) {
+    const dt = 1 / hz;
+    avatar.hide();
+    const e = createExercise({routine: FITNESS, coached: true});
+    let last, finished = 0;
+    for (let i = -hz; i <= 4*hz; i++) {
+      if (!i) { e.start(); e.goTo('jacks'); }
+      const frame = e.update(dt);
+      if (frame.active && !frame.ending && !frame.preparing && frame.seconds >= .23) e.stop();
+      if (i > 0 && !e.running) finished++;
+      // FPV drops the pose immediately once the controller signals 'inactive'.
+      avatar.update({visible: true, dt, x: 0, z: 0, yaw: 0, time: (i+hz)*dt, exercise: frame.active ? frame : null});
+      const positions = watch.map(b => b.getWorldPosition(new THREE.Vector3()));
+      if (i >= 0 && (i*dt <= .36 || finished)) {
+        for (const [j, point] of positions.entries()) {
+          const step = point.distanceTo(last[j]) * hz / 60;
+          assert.ok(step < 1.1, watch[j].name + ' popped on ' + (finished ? 'exit' : 'entry') + ' at ' + hz + ' Hz');
+        }
+      }
+      last = positions;
+      if (finished > .4*hz) break;
+    }
+    assert.ok(finished > .4*hz, 'sample the entire return to idle');
   }
 });

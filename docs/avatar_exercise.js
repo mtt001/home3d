@@ -561,8 +561,12 @@ function floorPassage() {
       // Preserve the width of a squat or lunge until each foot is lifted.
       for(let i=0;i<2;i++){
         const f=from.feet[i];
-        if (f.toe<.02 && f.u<5 && Math.abs(f.f-DIMS.feetF)<4 && Math.abs(f.s)<=20)
-          Object.assign(stance.feet[i],f);
+        if (f.toe < .001 && f.u <= footU(0)+.005 && Math.abs(f.f-DIMS.feetF)<4 && Math.abs(f.s)<=20) {
+          // Never copy an almost-landed jogging foot into the support
+          // stance. It must finish its step before the other foot lifts.
+          stance.feet[i].s = f.s;
+          stance.feet[i].f = f.f;
+        }
       }
     }
     const entry = start === 0 ? changeStance(from, stance, .55) : null;

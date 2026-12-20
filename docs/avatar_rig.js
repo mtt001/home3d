@@ -859,13 +859,21 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     solveLegs(1, 0, 0);
     root.updateMatrixWorld(true);
     if (!full) {
-      bodyBone.position.copy(exSnap.body).lerp(bodyBone.position, w);
-      bodyBone.quaternion.copy(exSnap.bodyQ).slerp(bodyBone.quaternion, w);
+      // The solved transforms already live on the bones. Interpolate
+      // towards their saved pre-exercise state without overwriting the
+      // destination first, including on the last frame of a stop.
+      const idle = 1 - w;
+      bodyBone.position.lerp(exSnap.body, idle);
+      bodyBone.quaternion.slerp(exSnap.bodyQ, idle);
       for (let i = 0; i < 2; i++) {
-        leg[i].thigh.quaternion.copy(exSnap.thigh[i]).slerp(leg[i].thigh.quaternion, w); leg[i].shin.quaternion.copy(exSnap.shin[i]).slerp(leg[i].shin.quaternion, w);
-        leg[i].foot.position.copy(exSnap.foot[i]).lerp(leg[i].foot.position, w); leg[i].foot.quaternion.copy(exSnap.footQ[i]).slerp(leg[i].foot.quaternion, w);
+        const l = leg[i];
+        l.thigh.quaternion.slerp(exSnap.thigh[i], idle);
+        l.shin.quaternion.slerp(exSnap.shin[i], idle);
+        l.foot.position.lerp(exSnap.foot[i], idle);
+        l.foot.quaternion.slerp(exSnap.footQ[i], idle);
       }
-      if (neckBone) neckBone.quaternion.copy(exSnap.neck).slerp(neckBone.quaternion, w); if (headBone) headBone.quaternion.copy(exSnap.head).slerp(headBone.quaternion, w);
+      if (neckBone) neckBone.quaternion.slerp(exSnap.neck, idle);
+      if (headBone) headBone.quaternion.slerp(exSnap.head, idle);
       root.updateMatrixWorld(true);
     }
     return true;
