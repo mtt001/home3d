@@ -1,3 +1,4 @@
+import { softenNape } from './face_nape.js';
 import { hairCards } from './face_strands.js';
 import { facePerformance } from './face_performance.js';
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
@@ -708,7 +709,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       neck.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
       neckSkin.vertexColors=true;
     }
-    add(head, neck, neckSkin, 'neck');
+    const neckMesh=add(head, neck, neckSkin, 'neck');
     const originalEyes = material('Eyes'); if (originalEyes) originalEyes.visible = false;
     // Adult, still stylised face: a broad brow and cheekbones that narrow to a firm round jaw (photo 03).
     const FACE = { cy: .07, cz: .045, rx: .443, ry: .58, rz: .413 };
@@ -911,7 +912,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       nape.set(positions[j],.62*(positions[j+1]-.07),positions[j+2]-.045).normalize();
       fringe.setXYZ(i,nape.x,nape.y,nape.z);
     }
-    add(hp,g,hairMaterial,'swept-side-part');
+    const scalpMesh=add(hp,g,hairMaterial,'swept-side-part');
+    if(detailed && !new URLSearchParams(globalThis.location?.search).has('legacyNape'))
+      softenNape(THREE,hp,faceMaterial.color,neckMesh,face,scalpMesh);
     const outerHair=hairMaterial.clone();
     outerHair.side=THREE.DoubleSide;
     hairCards(THREE,scalp,pigment,detailed,(card,k,outer)=>{
@@ -1089,7 +1092,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           tint.g*=.94; tint.b*=.92;
         }
         colors.push(tint.r, tint.g, tint.b);
-        rough.push(source.isMeshBasicMaterial ? 1 : source.roughness);
+        const nape=geometry.attributes.napeSkin?.getX(i) || 0;
+        rough.push(source.isMeshBasicMaterial ? 1 : THREE.MathUtils.lerp(source.roughness,faceMaterial.roughness,nape));
         glow.push(source.isMeshBasicMaterial ? 1 : 0);
         if (si) {
           const ix = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)], wx = [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)];
@@ -1258,7 +1262,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             vec3 fiber = normalize(vFiber-normal*dot(normal,vFiber)+vec3(0.00001));
             float along = dot(eyeDir,fiber);
             float sheen = pow(max(0.0,1.0-along*along),12.0);
-            outgoingLight += bodyDetail*sheen*(0.026+0.08*rim)*sqrt(max(outgoingLight,vec3(0.0)));
+            outgoingLight += bodyDetail*(1.-smoothstep(.64,.90,vRough))*sheen*(0.026+0.08*rim)*sqrt(max(outgoingLight,vec3(0.0)));
           } else if (vBody.w > 0.5) {
             outgoingLight += bodyDetail*0.095*rim*rim*diffuseColor.rgb;
           } else if (abs(vRough-0.9)<0.005 && diffuseColor.r>diffuseColor.g) {
@@ -1270,7 +1274,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         }
         #include <opaque_fragment>`);
     };
-    material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v6' : 'home3d-avatar-outfit-baked-v2';
+    material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v7' : 'home3d-avatar-outfit-baked-v2';
     const outfit = new THREE.SkinnedMesh(merged, material);
     outfit.name = 'outfit-baked';
     outfit.userData.parts = parts;
