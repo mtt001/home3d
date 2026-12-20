@@ -19,7 +19,9 @@ test(
     const meal = station('feed', M.furniture, nav, nav.spawn());
     const { avatar, THREE: T, bone } = await load();
     // Night idle yawns must not close the eyes during the first pour.
-    globalThis.document = { getElementById: (id) => (id === 'daylightToggle' ? { textContent: '夜晚' } : null) };
+    globalThis.document = {
+      getElementById: (id) => (id === 'daylightToggle' ? { textContent: '夜晚' } : null),
+    };
     const pose = { ...meal, weight: 1, choreography: true };
     const find = (n) => avatar.root.getObjectByName('life-' + n);
     const v = new T.Vector3(),
@@ -108,7 +110,10 @@ test(
       for (const [, y] of pair) assert.ok(y < -0.004, 'iris should sit below the eye centre');
     for (const j of [0, 1]) {
       const [first, second, eat] = samples.map((pair) => pair[j][0]);
-      assert.ok(first > eat + 0.002 && second < eat - 0.002, 'iris follows the two bowls and returns to centre');
+      assert.ok(
+        first > eat + 0.002 && second < eat - 0.002,
+        'iris follows the two bowls and returns to centre',
+      );
     }
     assert.ok(error < 2 && pitch > 52 && step < 2);
     assert.ok(worst < 0.5 && offset < 1);
@@ -118,3 +123,82 @@ test(
     assert.equal(find('feed-grains').parent.parent.visible, false);
   },
 );
+
+test('4C feed: both hands clasp the pivot handles and release on cancel', { skip }, async () => {
+  const m = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(m, () => m.furniture);
+  const life = { ...station('feed', m.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const { avatar, THREE: T, bone } = await load();
+  const opts = { visible: true, dt: 1 / 60, x: life.end.x, z: life.end.y, yaw: life.yaw };
+  avatar.update(opts);
+  const skin = avatar.root.getObjectByName('outfit-baked');
+  const v = new T.Vector3(),
+    matrix = new T.Matrix4(),
+    local = new T.Vector3();
+  const hands = ['l', 'r'].map((side, i) => {
+    const thumb = bone('thumb1' + side),
+      wrist = bone('palm' + side);
+    const tips = ['thumb-' + side, ...[0, 1, 2, 3].map((n) => 'finger-' + side + '-' + n + '-c')];
+    const match = new RegExp('^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-' + side);
+    const pads = skin.userData.parts
+      .filter((p) => match.test(p.name))
+      .map((part) => ({ part, index: tips.indexOf(part.name.slice(7)) }));
+    assert.equal(pads.filter((p) => p.index >= 0).length, 5);
+    return {
+      thumb,
+      wrist,
+      pads,
+      start: thumb.position.clone(),
+      from: i ? 47 : 143,
+      last: new T.Quaternion(),
+      gaps: tips.map(() => 0),
+      step: 0,
+      clear: Infinity,
+      rail: Infinity,
+    };
+  });
+  for (let i = 0; i <= 840; i++) {
+    life.t = i / 60;
+    avatar.update({ ...opts, life });
+    for (const [side, h] of hands.entries()) {
+      const bar = avatar.root.getObjectByName('life-feed-grip-' + side);
+      if (i) h.step = Math.max(h.step, (h.last.angleTo(h.wrist.quaternion) * 180) / Math.PI);
+      h.last.copy(h.wrist.quaternion);
+      matrix.copy(bar.parent.matrixWorld).invert().multiply(skin.matrixWorld);
+      const check = (i % 4 === 0 && i <= 144) || [240, 420, 570].includes(i);
+      const rails = check
+        ? bar.parent.children
+            .filter((c) => c.name === 'life-feed-rail')
+            .flatMap((c) => c.geometry.parameters.path.getPoints(40))
+        : null;
+      if (check) assert.equal(rails.length, 164);
+      for (const { part, index } of h.pads) {
+        let gap = Infinity;
+        for (let j = 0; j < part.vertexCount; j++) {
+          skin.getVertexPosition(part.vertexStart + j, v).applyMatrix4(matrix);
+          if (rails) for (const p of rails) h.rail = Math.min(h.rail, v.distanceTo(p) - 0.83);
+          local.copy(v).sub(bar.position);
+          gap = Math.min(gap, Math.max(Math.hypot(local.x, local.z) - 1.25, Math.abs(local.y) - 8.5));
+        }
+        h.clear = Math.min(h.clear, gap);
+        if (i >= h.from && index >= 0) h.gaps[index] = Math.max(h.gaps[index], Math.abs(gap));
+      }
+    }
+  }
+  avatar.update(opts);
+  console.log(hands.map(({ gaps, step, clear, rail }) => ({ gaps, step, clear, rail })));
+  for (const h of hands) {
+    assert.ok(h.clear >= 0 && h.rail >= 0 && h.gaps.every((g) => g < 0.1) && h.step < 9);
+    assert.ok(h.thumb.position.distanceTo(h.start) < 1e-6);
+  }
+});
+test('lifeFeedHandles=off restores the plain jar', async () => {
+  const old = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifeFeedHandles=off' };
+    assert.equal((await import('./life_feed_handles.js?plain')).handled, false);
+  } finally {
+    if (old === undefined) delete globalThis.location;
+    else globalThis.location = old;
+  }
+});

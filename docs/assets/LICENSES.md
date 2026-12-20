@@ -371,3 +371,5 @@ Original procedural shaft, curved mounts and collars in `life_pour.js`. No exter
 
 Original procedural water beads and landing trajectories in
 `walk3d/step_splash.js`. No external assets.
+### LIFE3 twin-grip kibble dispenser
+Original procedural pivot hubs, curved rails and grips in `life_feed_handles.js`. No external assets.
