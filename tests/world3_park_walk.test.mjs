@@ -1426,3 +1426,62 @@ test('Both park throws slide the leash to the matching cuff and clear the ball',
   cuff(null);
   assert.equal(mesh.visible,false);
 });
+
+test('Paw print repeats across the UV seam, shares one map and keeps the untextured fallback',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),p=new T.Vector3(lawn[0],0,lawn[1]);
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color();scene.fog=new T.Fog(0,20,300);
+  const garden=buildGarden(T,scene,{sample:()=>p},()=>0,()=>.125,space);
+  const frame={enabled:true,p,dt:1/60,dogs:[new T.Group(),new T.Group()],dark:false,rain:false};
+  const ball=garden.ball,plain=ball.material;
+  garden.update({...frame,beat:parkBeat(1.63),reduced:true});
+  assert.equal(ball.material,plain);
+  assert.equal(plain.map,null);
+  garden.update({...frame,beat:parkBeat(1.63),reduced:false});
+  const printed=ball.material,map=printed.map;
+  assert.equal(map.wrapS,T.RepeatWrapping);
+  assert.equal(map.generateMipmaps,true);
+  assert.equal(map.colorSpace,T.SRGBColorSpace);
+  const {width,height,data}=map.image;
+  assert.equal(data.byteLength,128*1024);
+  const rgb=(x,y)=>{const i=4*(x+y*width);return data[i]*65536+data[i+1]*256+data[i+2];};
+  for(let y=0;y<height;y++)for(let x=0;x<width/4;x++){
+    for(let k=1;k<4;k++)assert.equal(rgb(x,y),rgb(x+k*width/4,y));
+  }
+  assert.equal(rgb(114,60),0x174969);
+  assert.equal(rgb(114,74),0xffefbf);
+  assert.equal(rgb(84,64),0xff5621);
+  garden.update({...frame,beat:parkBeat(3.73),reduced:true});
+  assert.equal(ball.material,plain);
+  garden.update({...frame,beat:parkBeat(9.63),reduced:false});
+  assert.equal(ball.material,printed);
+});
+
+test('Leash snap pivots around each D-ring, follows tension and keeps the rope seated',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),update=leashClips(T,scene);
+  const clips=scene.getObjectByName('Leash swivels'),m=new T.Matrix4();
+  assert.ok(clips.geometry.attributes.position.count/3<500);
+  const dogs=[new T.Group(),new T.Group()],up=new T.Vector3(0,1,0);
+  const last=[up.clone(),up.clone()];
+  for(let i=0;i<300;i++){
+    const anchors=dogs.map((dog,k)=>{
+      dog.rotation.y=i*.04+k*Math.PI;
+      return new T.Vector3(k?-.8:.8,.34+.02*Math.sin(i*.09+k),0);
+    });
+    const tips=anchors.map(a=>a.clone().addScaledVector(up,SWIVEL_HEIGHT));
+    const hands=anchors.map(a=>a.clone().add(new T.Vector3(0,.65,i<100?4:i<200?-4:0)));
+    update.aim(hands,tips,1/60);
+    update(dogs,dogs,tips);
+    for(let k=0;k<2;k++){
+      clips.getMatrixAt(k,m);
+      assert.ok(new T.Vector3().setFromMatrixPosition(m).distanceTo(anchors[k])<1e-6);
+      assert.ok(new T.Vector3(0,SWIVEL_HEIGHT,0).applyMatrix4(m).distanceTo(tips[k])<1e-6);
+      const axis=up.clone().transformDirection(m);
+      assert.ok(axis.y>.47&&last[k].angleTo(axis)<.35);
+      if(i===99)assert.ok(axis.z>.85);
+      if(i===199)assert.ok(axis.z<-.85);
+      if(i===299)assert.ok(axis.y>.999);
+      last[k].copy(axis);
+    }
+  }
+});

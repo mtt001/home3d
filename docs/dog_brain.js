@@ -1,3 +1,4 @@
+import {deskResponse} from './life_desk_pause.js';
 import {watchTogether} from './life_watch.js';
 import {pairRoutine} from './dog_pair.js';
 import {companions} from './life_companions.js';
@@ -856,6 +857,7 @@ export function makeDogBrain(model, items) {
       pose.speed = a.pathIndex < a.path.length ? a.speed : 0; pose.state = a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
       family.pose(a,pose,dt);
       if(pose.activity==='tvSide')watchTV(room,pose);
+      if(pose.activity==='desk')deskResponse(room,pose);
     }
       return poses;
   }

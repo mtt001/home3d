@@ -1,3 +1,4 @@
+import {deskBreak} from './life_desk_pause.js';
 import {returnLook} from './life_watch.js';
 import {readerFocus} from './life_reader.js';
 import {balanceSquat,loweredPose} from './face_posture.js';
@@ -974,6 +975,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let activeAction = null;
   let bones = {};
   const focusReader=readerFocus(),focusTV=returnLook();
+  const pauseDesk=deskBreak();
   let playPose, lifePose, blendHands;
   let loaded = false;
   let lastPose = {};
@@ -1368,6 +1370,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const avatarPlanY = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
     life=focusReader(life,dogList,avatarPlanX,avatarPlanY,dtStep);
     life=focusTV(life,dogList,avatarPlanX,avatarPlanY,dtStep);
+    life=pauseDesk(life,dogList,avatarPlanX,avatarPlanY);
     let closestDog = null;
     let closestDistance = Infinity;
     for (const dog of dogList) {

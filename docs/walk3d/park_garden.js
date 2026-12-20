@@ -1,3 +1,4 @@
+import {fetchPrint} from './fetch_print.js';
 import {throwContact,heldSize} from './fetch_throw.js';
 import {fetchBite} from './fetch_bite.js';
 import {meadowGeometry} from './meadow.js';
@@ -79,6 +80,8 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,ro
   }
   shell.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   const ball=new T.Mesh(shell,new T.MeshStandardMaterial({vertexColors:true,emissive:0x421000}));
+  const plain=ball.material;
+  let printed;
   const shadow=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false}));
   shadow.name='Fetch contact';root.add(shadow);
@@ -125,6 +128,15 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,ro
       ball.visible=!!beat&&size>.001;
       shadow.visible=ball.visible&&!reduced&&!!shadowMap;
       if(ball.visible){
+        if(!reduced&&printed===undefined){
+          try{
+            printed=new T.MeshStandardMaterial({map:fetchPrint(T),roughness:.76,emissive:0x210500});
+          }catch(error){
+            printed=null;
+            console.warn('Using striped fetch ball',error);
+          }
+        }
+        ball.material=reduced||!printed?plain:printed;
         const dog=dogs[beat.round],goal=parkDog(p,beat.round,{...beat,reach:1}),side=beat.round?-1:1;
         const a=p.x+side*.25+(goal.x+side*.125-p.x-side*.25)*beat.toss,c=p.z+(goal.z+.175-p.z)*beat.toss;
         // Blend off the raised path onto the turf before the first impact.
