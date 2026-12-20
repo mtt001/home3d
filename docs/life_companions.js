@@ -3,8 +3,27 @@
 import { morningPets } from './life_morning.js';
 import { reading, pageTurns } from './life_read.js';
 import { rendezvous } from './life_night.js';
-import { extendedLife, smooth } from './life_story.js';
+import { watchBowls } from './life_feed_gaze.js';
+import { dispenser, release, flight } from './life_portions.js';
+import { extendedLife, smooth, pulse } from './life_story.js';
 const lapReading = pageTurns && new URLSearchParams(globalThis.location?.search).get('lifeLap') !== 'off';
+const followFood = watchBowls && new URLSearchParams(globalThis.location?.search).get('lifeFeedWatch') !== 'off';
+
+// Follow the jar until the stream reaches this dog's bowl. Look up again
+// between portions, then settle on the food before the eating pose takes over.
+function mealFocus(owner, index, target) {
+  const jar = dispenser(owner.t);
+  const { t } = jar;
+  const landing = release(index) + flight;
+  const down = Math.max(pulse(t, landing - 0.2, landing + 2.3, 0.68), smooth((t - 9.82) / 0.84));
+  const x = jar.x + (-13 + 27 * index - jar.x) * down;
+  const depth = jar.depth + (38 - jar.depth) * down;
+  const c = Math.cos(owner.yaw), s = Math.sin(owner.yaw);
+  target.x = owner.x + c * x + s * depth;
+  target.y = owner.y + s * x - c * depth;
+  target.height = jar.height + (14 - jar.height) * down;
+}
+
 export function companions(agents, move, end, bowlFor) {
   const slots = new Map();
   function step(owner, dt) {
@@ -45,6 +64,9 @@ export function companions(agents, move, end, bowlFor) {
         a.state = slot.age < 2 || greet ? 'stand' : 'sit';
       } else if (id === 'feed') {
         const time = owner.t % 14;
+        if (followFood && Number.isFinite(owner.x) && Number.isFinite(owner.y) && Number.isFinite(owner.yaw))
+          mealFocus(owner, a.index, (slot.food ??= {}));
+        else slot.food = null;
         a.state = slot.age < 1.45 ? 'stand' : slot.age > 1.6 && time > 10.9 ? 'eat' : 'sit';
       } else {
         slot.time = owner.t;
@@ -63,6 +85,7 @@ export function companions(agents, move, end, bowlFor) {
   }
   function pose(a, p, dt) {
     const task = slots.get(a.item.id);
+    if (task?.food && (p.state === 'stand' || p.state === 'sit')) p.focus = task.food;
     if (task?.id === 'sleep' && task.age > 0) {
       p.elevation = 4 * smooth(task.age / 0.7);
       if (task.age > 1.3) p.sofa = 'sleep';

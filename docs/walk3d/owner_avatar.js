@@ -1,5 +1,5 @@
 import {fetchFocus} from './fetch_focus.js';
-import {throwPose,throwingHand} from './fetch_throw.js';
+import {pickupPose,throwPose,throwingHand} from './fetch_throw.js';
 import {createAvatar} from '../avatar_rig.js';
 
 // Evaluate the shared rig in centimetres before mounting it in the metre scene.
@@ -27,6 +27,7 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }).catch(() => { failed = true; });
     return loading;
   }
+  let standingHeight=null;
   let hand=null,ballHand=null,focus=null,transfer=null;
   function watchFetch(beat,dogs,ball,dt){
     if(!ready||!root.visible||!palms.head||!palms.neck)return;
@@ -51,20 +52,31 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }
     // The shared rig computes foot grounding using world-space centimetres.
     rigScene.add(avatar.root);
-    const play=throwPose(THREE,beat);
-    avatar.update({play,x:0,z:0,yaw:-yaw,walking,walkDistance,playback,holdLeash:true,visible,dt});
+    // The shared grounding pass offsets the normalized model after a
+    // kneel. Never feed that offset back into the next leg solve.
+    if(standingHeight){
+      standingHeight.node.position.y=standingHeight.y;
+      if(!beat?.pickup)standingHeight=null;
+    }else if(beat?.pickup&&feet){
+      let node=feet[0];
+      while(node.parent&&node.parent!==avatar.root)node=node.parent;
+      if(node.parent===avatar.root)standingHeight={node,y:node.position.y};
+    }
+    const play=beat?.pickup?pickupPose(THREE,beat):throwPose(THREE,beat);
+    avatar.update({play,x:0,z:0,yaw:-yaw-(beat?.pickup?.bend||0),walking,walkDistance,playback,holdLeash:true,visible,dt});
     root.add(avatar.root);
     root.updateMatrixWorld(true);
     if (!visible || !palms?.palml || !palms?.palmr) return null;
     const hands=[palms.palml,palms.palmr].map(bone =>
       bone.localToWorld(new THREE.Vector3(0,.18,0)));
     if(play){
-      const palm=beat.round?palms.palmr:palms.palml;
+      const side=beat.pickup?1:beat.round;
+      const palm=side?palms.palmr:palms.palml;
       hand??=throwingHand(THREE);
       ballHand=hand.cup(palm,palms,beat,play.reaches[0]);
-      transfer={side:beat.round,weight:play.reaches[0].weight};
+      transfer={side,weight:play.reaches[0].weight};
       // Slip the handle back to the wrist while the fingers cup the ball.
-      hands[beat.round].lerp(palm.getWorldPosition(new THREE.Vector3()),play.reaches[0].weight);
+      hands[side].lerp(palm.getWorldPosition(new THREE.Vector3()),play.reaches[0].weight);
     }
     return hands;
   }
