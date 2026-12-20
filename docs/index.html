@@ -2836,7 +2836,7 @@ const [overviewModule, worldModule, frameModule, performanceModule, journeyModul
   './world/home_overview.js', './world/world.js', './world/frame_instances.js',
   './world/home_performance.js', './world/journey_player.js'
 ].map(path => loadOptional(path)));
-let ownerCamera,cinema;
+let ownerCamera,cinema,companion;
 let overviewSection=false,overviewFacade=[];
 function setOverviewSection(on){
   if(overviewSection===on)return;
@@ -3028,13 +3028,15 @@ function loop(now=0, frame=null) {
       const update = dogRigs.get(pose.id), rig = groups.get(pose.id);
       if (!update || !rig) continue;
       const interaction=play.game.pose(pose.id);
+      const listening=companion?.attention(pose.id);
+      const caller=listening&&(fpv.playOwner||fpv.displayPoint);
       rig.position.y=pose.elevation||0;
       rig.userData.airborne=!!pose.airborne;
-      update(cinema?.posing?0:dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
-        sound:dogLife&&(performance.now()<dogListenUntil||performance.now()<entryCueUntil),
+      update(cinema?.posing?0:dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,playMood:listening?'watch':interaction?.mood,
+        sound:listening||dogLife&&(performance.now()<dogListenUntil||performance.now()<entryCueUntil),
         ownerTalking:dogLife&&window.speechSynthesis?.speaking&&!window.speechSynthesis.paused,
         excitement:interaction?.excitement??pose.excitement,
-        viewTarget:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy}:viewTarget});
+        viewTarget:caller?{x:caller.x-cx,y:145,z:caller.y-cy}:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy}:viewTarget});
       if (updateDogPlan) {
         const dot = dogPlanDots.get(pose.id), label = dogPlanLabels.get(pose.id);
         if (dot) dot.setAttribute('transform', `translate(${pose.x} ${pose.y})`);
@@ -3116,7 +3118,7 @@ function loop(now=0, frame=null) {
       for(const o of objects)if(o.visible){streetHidden.push(o);o.visible=false;}
     }
   }
-  const dark=fpv.lightsOut;
+  const dark=Math.max(fpv.lightsOut,companion?.light(dt)||0);
   if(dark){
     for(const light of [sun,hemisphere,interiorFill,...interiorLights]){
       nightRestore.push([light,light.intensity]);
@@ -3451,7 +3453,7 @@ const bauto = document.getElementById('bauto');
 bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); bauto.setAttribute('aria-pressed',String(controls.autoRotate)); };
 const stage = document.getElementById('stage');
 installControls(stage,ownerCamera);
-loadOptional("./nl_command.js").then(m=>m?.install({stage,fpv,play,solar:runSolarCommand,rooms:M.rooms,
+loadOptional("./nl_command.js").then(m=>m?.install({stage,fpv,play,connect:c=>companion=c,walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
   visible:id=>!!groups.get(id)?.visible,
   brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain}));

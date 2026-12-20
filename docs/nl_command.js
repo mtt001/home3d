@@ -1,9 +1,12 @@
 import {parse,suggest} from './nl_grammar.js';
+import {understand,idea,speak,createCompanion} from './companion.js';
 import {runPlan} from './nl_actions.js';
 
 export function install(ctx){
   const dock=ctx.stage.querySelector('.home-dock');
   if(!dock||new URLSearchParams(location.search).get('commands')==='off')return;
+  const enabled=new URLSearchParams(location.search).get('companion')!=='off';
+  if(enabled){ctx.companion=createCompanion();ctx.connect?.(ctx.companion);}
   const trigger=document.createElement('button'),panel=document.createElement('form');
   trigger.innerHTML='指令<small>Command</small>';
   trigger.type='button';
@@ -20,22 +23,64 @@ export function install(ctx){
   const output=panel.querySelector('output'),choices=panel.querySelector('.choices');
   const [voice,recent]=panel.querySelectorAll('details');
   const history=[];
-  let choice,recognizer,cancel;
+  let choice,recognizer,cancel,last,replay,reading=false;
+  const chat=document.createElement('section');
+  chat.className='home-chat';chat.setAttribute('aria-live','polite');
+  const tools=document.createElement('div');
+  if(enabled){
+    panel.prepend(chat);
+    output.after(tools);
+    input.placeholder='瑪吉過來・今天做什麼運動？';
+  }
+  function interpret(text){
+    return replay?{steps:replay}:enabled?understand(text,choice,last):parse(text,choice);
+  }
+  function answer(text,steps,ticket){
+    const en=!/[一-鿿]/.test(text);
+    const turn=document.createElement('p'),user=document.createElement('b'),reply=document.createElement('span');
+    user.textContent=text;turn.append(user,reply);chat.append(turn);
+    if(chat.children.length>4)chat.firstChild.remove();
+    const paint=()=>{
+      const busy=ticket?.state==='running';
+      const message=busy?(en?'On it…':'好，正在進行。'):ticket?.state==='cancel'?(en?'Cancelled.':'已取消。'):
+        ticket?.state!=='done'?(ticket?.detail||'動作尚未就緒'):
+        steps.some(s=>s.kind==='idea')?idea(new Date().getDate(),en):
+        en?'Done.':steps.map(s=>s.label.replace(' → ','')).join('，')+'，完成了。';
+      reply.textContent=message;
+      chat.scrollTop=chat.scrollHeight;
+      if(busy)setTimeout(paint,350);
+      else if(reading&&!speak(window.speechSynthesis,window.SpeechSynthesisUtterance,message,en))
+        reply.textContent+='（無本機語音）';
+    };
+    paint();
+  }
   const button=(row,text,fn)=>{
     const el=document.createElement('button');
     el.type='button';el.textContent=text;el.onclick=fn;row.append(el);
     return el;
   };
-  function fill(text,dog){
+  if(enabled){
+    if(window.speechSynthesis&&window.SpeechSynthesisUtterance){
+      const read=button(tools,'朗讀回覆',()=>{reading=!reading;read.setAttribute('aria-pressed',String(reading));});
+      read.setAttribute('aria-pressed','false');
+    }
+    button(tools,'今日運動',()=>fill('今天做什麼運動'));
+    button(tools,'一起散步',()=>fill('大家去散步'));
+  }
+  function fill(text,dog,plan){
+    replay=plan;
     input.value=text;choice=dog;preview();input.focus();
   }
   function preview(){
-    const text=input.value.trim(),result=parse(text,choice);
+    const text=input.value.trim(),result=interpret(text);
     submit.disabled=!result.steps;
     output.textContent=!text?'⌘K・中文或 English・用「再」或 then 串接':result.error||result.steps.map(s=>s.label).join('　›　');
     choices.replaceChildren();
     if(result.ask){
       ['瑪吉 Maggie','莎拉 Sara','兩隻 Both'].forEach((name,i)=>button(choices,name,()=>fill(text,i)));
+    }else if(enabled&&!text){
+      for(const example of last?['再一次',...(last.at(-1).dog!=null?[last.at(-1).dog===1?'換瑪吉':'換莎拉']:[])]:['瑪吉過來','把燈調暗一點'])
+        button(choices,example,()=>fill(example));
     }else if(!result.steps){
       const prefix=text.match(/^.*(?:再|然後|\bthen\s+)/i)?.[0]||'';
       for(const example of suggest(text))button(choices,example,()=>fill(prefix+example));
@@ -58,28 +103,35 @@ export function install(ctx){
   }
   trigger.onclick=()=>show(panel.hidden);
   close.onclick=()=>show(false);
-  input.oninput=()=>{choice=undefined;preview();};
+  input.oninput=()=>{choice=replay=undefined;preview();};
   panel.onsubmit=e=>{
     e.preventDefault();
-    const text=input.value.trim(),{steps}=parse(text,choice);
+    const text=input.value.trim(),{steps}=interpret(text);
     if(!steps||recognizer)return;
     const label=steps.map(s=>s.label).join(' › ');
     const old=history.findIndex(h=>h.label===label);
     if(old>=0)history.splice(old,1);
-    history.unshift({text,choice,label});history.length=Math.min(5,history.length);
+    history.unshift({text,choice,label,steps});history.length=Math.min(5,history.length);
     recent.hidden=false;recent.open=false;
     const row=recent.querySelector('div');row.replaceChildren();
-    for(const h of history)button(row,'↻ '+h.label,()=>fill(h.text,h.choice));
-    show(false);cancel?.();cancel=runPlan(steps,ctx);
+    for(const h of history)button(row,'↻ '+h.label,()=>fill(h.text,h.choice,h.steps));
+    if(!enabled)show(false);
+    cancel?.();cancel=runPlan(steps,ctx);
+    if(enabled){
+      last=steps;
+      answer(text,steps,cancel.ticket);
+      input.value='';choice=replay=undefined;preview();input.blur();
+    }
   };
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(Speech){
+  if(Speech&&(!enabled||'processLocally' in Speech.prototype)){
+    if(enabled)voice.querySelector('summary').textContent='本機語音輸入・Voice';
     voice.hidden=false;
     for(const [lang,label] of [['zh-TW','說中文'],['en-US','Speak English']]){
       button(voice.querySelector('div'),label,()=>{
         if(recognizer){recognizer.stop();return;}
         try{
-          const r=recognizer=new Speech();r.lang=lang;r.maxAlternatives=1;
+          const r=recognizer=new Speech();if(enabled)r.processLocally=true;r.lang=lang;r.maxAlternatives=1;
           r.onresult=e=>{
             if(recognizer!==r)return;
             recognizer=null;

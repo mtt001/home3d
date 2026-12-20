@@ -7,3 +7,8 @@
 #nlPanel output{display:block;padding:10px 2px;overflow-wrap:anywhere}
 #nlPanel summary{cursor:pointer;line-height:44px}
 @media(max-width:440px){#stage .home-dock.with-command nav button{padding:3px;min-width:0;overflow-wrap:anywhere}}
+#nlPanel .home-chat{max-height:125px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+#nlPanel .home-chat p{margin:2px 0 9px}
+#nlPanel .home-chat b{display:block;text-align:right;color:#08645d;padding:2px 6px}
+#nlPanel .home-chat span{display:inline-block;padding:8px 12px;border-radius:14px 14px 14px 3px;background:#dcefe9}
+#nlPanel output+div{margin-bottom:6px}

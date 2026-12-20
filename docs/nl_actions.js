@@ -48,6 +48,8 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
+  const handled=ctx.companion?.handle(step,ctx);
+  if(handled)return handled;
   if(['room','sofa'].includes(kind))return command(label,label,t=>dogTrip(step,ctx,t),'dogTrip');
   if(['time','on','off'].includes(kind))return command(label,label,t=>{solar(step);t.done();});
   if(['tv','workout','rest'].includes(kind)){
@@ -67,7 +69,7 @@ export function runPlan(steps,ctx){
   const plan=command(steps.map(s=>s.label).join(' › '),'連續指令',t=>{
     t.stop=sequence(steps,run,setTimeout,t);
   },'nlPlan');
-  return ()=>plan.cancel();
+  return Object.assign(()=>plan.cancel(),{ticket:plan});
 }
 
 export function sequence(steps,run,later=setTimeout,parent){
@@ -85,5 +87,5 @@ export function sequence(steps,run,later=setTimeout,parent){
     if(parent||index<steps.length)later(next,550);
   }
   next();
-  return ()=>{index=steps.length;current?.cancel();};
+  return Object.assign(()=>{index=steps.length;current?.cancel();},{ticket:current});
 }
