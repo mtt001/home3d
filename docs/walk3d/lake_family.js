@@ -8,7 +8,27 @@ export function swim(t,i=0){
   return {x,z,yaw:Math.atan2(4*Math.sin(a),6*Math.cos(a)),bob:.012*Math.sin(3*t+i)};
 }
 
-function bird(T,chick){
+const clamp01=x=>Math.max(0,Math.min(1,x));
+function ease(x){
+  const u=clamp01(x);
+  return u*u*(3-2*u);
+}
+// Integral of the speed ramp. Advance the entire formation on one clock
+// so the ducklings keep their distance while the adult feeds.
+function ramp(x){
+  const u=clamp01(x);
+  return u*u*u*(1-u/2)+Math.max(0,x-1);
+}
+export function feeding(time){
+  const cycle=Math.floor(time/13),t=time-cycle*13;
+  const slow=ease(t-3.3)-ease(t-5.6);
+  const travel=time-.88*(cycle*2.3+ramp(t-3.3)-ramp(t-5.6));
+  const dip=ease((t-4)/.64)-ease((t-5.45)/.62);
+  const probe=dip*(.92+.038*Math.sin((t-4)*13));
+  return {travel,slow,dip,probe,t};
+}
+
+function bird(T,chick,neck=false){
   const parts=[],builder=modelBuilder(T);
   function oval(x,y,z,w,h,d,color){
     const shape=new T.SphereGeometry(1,10,6).scale(w,h,d).translate(x,y,z);
@@ -19,19 +39,25 @@ function bird(T,chick){
     parts.push(flat);shape.dispose();
   }
   const coat=chick?0xf6bf4e:0x97613e,head=chick?0xffda69:0x116354;
-  oval(0,.069,0,.17,.132,.308,coat);
-  oval(0,.068,.122,.15,.13,.19,chick?0xffda76:0xc48a5d);
-  oval(0,.212,.172,.101,.056,.099,chick?0xffdd98:0xfff1cd);
-  oval(0,.309,.194,.122,.122,.127,head);
-  oval(0,.28,.339,.081,.029,.097,0xffa128);
-  for(const s of [-1,1]){
-    oval(s*.129,.111,-.05,.056,.088,.208,chick?0xd99136:0x5f4938);
-    oval(s*.171,.122,-.09,.016,.035,.102,chick?0xfce289:0x466993);
-    oval(s*.107,.333,.246,.021,.022,.017,0x161e23);
-    oval(s*.123,.34,.249,.006,.006,.006,0xffffff);
+  if(!neck){
+    oval(0,.069,0,.17,.132,.308,coat);
+    oval(0,.068,.122,.15,.13,.19,chick?0xffda76:0xc48a5d);
+    for(const s of [-1,1]){
+      oval(s*.129,.111,-.05,.056,.088,.208,chick?0xd99136:0x5f4938);
+      oval(s*.171,.122,-.09,.016,.035,.102,chick?0xfce289:0x466993);
+    }
+    builder.box(0,.142,-.259,.16,.06,.14,coat,.42);
+    parts.push(builder.finish());
   }
-  builder.box(0,.142,-.259,.16,.06,.14,coat,.42);
-  parts.push(builder.finish());
+  if(neck||chick){
+    oval(0,.212,.172,.101,.056,.099,chick?0xffdd98:0xfff1cd);
+    oval(0,.309,.194,.122,.122,.127,head);
+    oval(0,.28,.339,.081,.029,.097,0xffa128);
+    for(const s of [-1,1]){
+      oval(s*.107,.333,.246,.021,.022,.017,0x161e23);
+      oval(s*.123,.34,.249,.006,.006,.006,0xffffff);
+    }
+  }
   const geometry=new T.BufferGeometry();
   for(const key of ['position','normal','color']){
     const length=parts.reduce((n,g)=>n+g.attributes[key].array.length,0);
@@ -48,6 +74,11 @@ export function lakeFamily(T,scene,water,inside){
   if(!water)return null;
   const group=new T.Group(),material=new T.MeshLambertMaterial({vertexColors:true});
   const adult=new T.Mesh(bird(T,false),material),young=new T.InstancedMesh(bird(T,true),material,3);
+  const head=new T.Mesh(bird(T,false,true).translate(0,-.16,-.144),material);
+  head.name='Dabbling head';head.position.set(0,.16,.144);adult.add(head);
+  const rings=new T.InstancedMesh(new T.RingGeometry(.964,1,44).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({color:0xe3fff5,transparent:true,opacity:.6,depthWrite:false}),3);
+  rings.name='Bill ripples';rings.frustumCulled=false;group.add(rings);
   const trail=new T.InstancedMesh(new T.RingGeometry(.93,1,36).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({color:0xd9fff6,transparent:true,opacity:.58,depthWrite:false}),12);
   const flashes=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
@@ -86,25 +117,41 @@ export function lakeFamily(T,scene,water,inside){
     group.visible=active;
     if(!active){surface?.(false,dt,night,rain);return;}
     time+=Math.min(.1,dt);
-    const lead=swim(time);
+    const {travel,slow,dip,probe,t}=feeding(time);
+    const lead=swim(travel);
+    head.rotation.x=probe;
+    head.rotation.y=.12*Math.sin(time*1.6)*(1-dip);
     for(let i=0;i<4;i++){
-      const q=i?swim(time,i):lead,scale=i ? .56:1;
+      const q=i?swim(travel,i):lead,scale=i ? .56:1;
       poses[i]=q;
       const o=i?tmp:adult;
-      o.position.set(q.x,q.bob,q.z);o.rotation.set(0,q.yaw,.036*Math.sin(time*2+i));
+      o.position.set(q.x,q.bob,q.z);o.rotation.set(i?0:.255*dip,q.yaw,.036*Math.sin(time*2+i),'YXZ');
       o.scale.setScalar(scale);
       if(i){o.updateMatrix();young.setMatrixAt(i-1,o.matrix);}
       for(let j=0;j<3;j++){
-        const s=swim(time-(.22+j*.36)*scale,i);
+        const s=swim(travel-(.22+j*.36)*scale*(1-.65*slow),i);
         tmp.position.set(s.x,.009+j*.002,s.z);tmp.rotation.set(0,s.yaw,0);
         tmp.scale.set((.21+j*.083)*scale,1,(.31+j*.068)*scale);
         tmp.updateMatrix();trail.setMatrixAt(3*i+j,tmp.matrix);
       }
     }
+    // Each disturbance expands about its own point of impact on the lake.
+    rings.count=0;
+    for(let i=0;i<3;i++){
+      const age=t-4.49-i*.32;
+      if(age<=0||age>1.9)continue;
+      const impact=swim(feeding(time-age).travel);
+      tmp.position.set(impact.x+.406*Math.sin(impact.yaw),.014,impact.z+.406*Math.cos(impact.yaw));
+      tmp.rotation.set(0,0,0);tmp.scale.setScalar(.025+.38*age);
+      tmp.updateMatrix();rings.setMatrixAt(rings.count++,tmp.matrix);
+    }
+    rings.visible=rings.count>0&&t<6.38;
+    rings.material.opacity=trail.material.opacity*ease((t-4.49)/.16)*(1-ease((t-5.5)/.88));
+    rings.instanceMatrix.needsUpdate=true;
     surface?.(true,dt,night,rain,poses);
     young.instanceMatrix.needsUpdate=trail.instanceMatrix.needsUpdate=true;
     flashes.material.opacity+=( (night ? .09:rain ? .22:.42)-flashes.material.opacity)*-Math.expm1(-dt*3);
-    trail.material.opacity+=((night ? .23:.58)-trail.material.opacity)*-Math.expm1(-dt*3);
+    trail.material.opacity+=((night ? .23:.58)*(1-.52*slow)-trail.material.opacity)*-Math.expm1(-dt*3);
     tmp.rotation.set(0,0,0);
     sparkles.forEach(([x,z,phase],i)=>{
       const wave=.55+.45*Math.sin(time*1.7+phase);
@@ -112,7 +159,7 @@ export function lakeFamily(T,scene,water,inside){
       tmp.updateMatrix();flashes.setMatrixAt(i,tmp.matrix);
     });
     flashes.instanceMatrix.needsUpdate=true;
-    const mid=swim(time-1.65);
+    const mid=swim(travel-1.65);
     eye.set(mid.x-3.05,16.98,mid.z+1.12);aim.set(mid.x,15.76,mid.z);
     lens.position.copy(eye);lens.lookAt(aim);
   },frame(camera,on,dt,draw){

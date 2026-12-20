@@ -415,3 +415,42 @@ test('Lake ripples share one deterministic mipmapped texture and restore the ori
   water.onBeforeCompile(fallback);assert.equal(fallback.fragmentShader,'unchanged');
   duplicate.dispose();lakeWind.value.dispose();water.dispose();original.dispose();plane.geometry.dispose();
 });
+
+import {feeding} from '../docs/walk3d/lake_family.js';
+test('Feeding slows the whole brood without reversing or jumping across repeated cycles',()=>{
+  let last=feeding(0);
+  for(let i=1;i<=60*75;i++){
+    const pose=feeding(i/60),step=pose.travel-last.travel;
+    assert.ok(step>.0019&&step<=1/60+1e-9);
+    assert.ok(Math.abs(pose.probe-last.probe)<.05);
+    const brood=[0,1,2,3].map(k=>swim(pose.travel,k));
+    for(let k=1;k<4;k++)assert.ok(Math.hypot(brood[k].x-brood[k-1].x,brood[k].z-brood[k-1].z)>.55);
+    last=pose;
+  }
+  assert.equal(feeding(5).slow,1);
+  assert.ok(Math.abs(feeding(13).travel-(13-.88*2.3))<1e-9);
+});
+test('The bill dips into the water and contact rings expand in place then disappear',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene();
+  const family=lakeFamily(T,scene,lake,onLake),head=scene.getObjectByName('Dabbling head');
+  const rings=scene.getObjectByName('Bill ripples'),m=new T.Matrix4();
+  const bill=()=>head.localToWorld(new T.Vector3(0,.12,.292));
+  const centre=new T.Vector3();
+  let radius=0;
+  for(let frame=1;frame<=420;frame++){
+    family.update(true,1/60,false,false);
+    if(frame===180||frame===420){
+      assert.ok(bill().y>15.82);assert.equal(rings.visible,false);
+    }
+    if(frame===300||frame===320){
+      const tip=bill();
+      assert.ok(tip.y<15.6);
+      rings.getMatrixAt(0,m);
+      const point=new T.Vector3().setFromMatrixPosition(m);
+      if(!radius)centre.copy(point);
+      assert.ok(point.distanceTo(centre)<.0001);
+      assert.ok(m.elements[0]>radius);radius=m.elements[0];
+      assert.ok(Math.hypot(tip.x-point.x,tip.z-point.z)<.15);
+    }
+  }
+});
