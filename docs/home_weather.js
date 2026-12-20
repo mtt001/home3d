@@ -80,8 +80,8 @@ function nightScene(T,scene,cx,cy){
     x+=width+3;
   }
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
-  const city=new T.Mesh(new T.PlaneGeometry(14400,3000),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
-  city.position.set(780-cx,425,-3700-cy);band.add(city);
+  const city=new T.Mesh(new T.PlaneGeometry(9600,1800),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
+  city.position.set(780-cx,-210,-3700-cy);band.add(city);
   const lamps=new T.MeshBasicMaterial({color:0xffedbc,transparent:true,depthWrite:false});
   const halo=document.createElement('canvas');halo.width=halo.height=64;
   const brush=halo.getContext('2d'),gradient=brush.createRadialGradient(32,32,0,32,32,32);
