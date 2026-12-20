@@ -5,9 +5,10 @@ import {pedestriansLayer} from '../world/layers/pedestrians.js';
 import {createWeather} from '../weather.js';
 import {releaseFlight,playFloor,parkDog,carryPoint,BALL_RADIUS} from './park_game.js';
 
-export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
+export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,roads=[]){
   const root=new T.Group(),meadow=route.sample(route.len),b=modelBuilder(T);
   const {x,z}=meadow;
+  let paving=null,pavingRequested=false;
   // Two timber benches and brass path lamps, outside the ball retrieval arcs.
   for(const side of [-1,1]){
     const a=x+side*4.8,c=z+2.8,y=ground(a,c);
@@ -91,6 +92,18 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
     if(!root.visible||!beat||beat.size<=.001)bite(null);
     if(root.visible){
       walkers.visible=turf.visible=!reduced;
+      if(!pavingRequested&&!reduced&&roads.length){
+        pavingRequested=true;
+        import('./park_paving.js').then(({parkPaving})=>{
+          paving=parkPaving(T,roads,meadow,ground);
+          if(paving){paving.visible=false;root.add(paving);}
+        }).catch(error=>console.warn('Using the original lakeside path',error));
+      }
+      if(paving){
+        const mat=paving.material;
+        mat.opacity+=((reduced?0:1)-mat.opacity)*-Math.expm1(-7*dt);
+        paving.visible=mat.opacity>.001;
+      }
       if(!reduced)walkers.userData.animate(dt,{greet:true,people:[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z])});
       ball.visible=!!beat&&beat.size>.001;
       shadow.visible=ball.visible&&!reduced&&!!shadowMap;

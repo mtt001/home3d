@@ -684,3 +684,67 @@ test('Shoe and paw contacts share one draw, soften on lift and hide with their a
   assert.equal(mesh.visible,false);
   assert.equal(g.drawRange.count,0);
 });
+
+import {stonePattern,pavingStrip,parkPaving} from '../docs/walk3d/park_paving.js';
+test('Stone courses alternate half tiles, with both border courses inside the canvas',()=>{
+  const strokes=[];
+  stonePattern({fillRect(x,y,w,h){
+    if(w<=2)return;
+    assert.ok(x>=0&&y>=0&&x+w<=512&&y+h<=512);
+    strokes.push([x,y,w,h]);
+  }});
+  assert.deepEqual(strokes.filter(a=>a[3]===62&&a[1]===1).map(a=>a[2]),[110,110,110,110]);
+  assert.deepEqual(strokes.filter(a=>a[3]===62&&a[1]===65).map(a=>a[2]),[54,110,110,110,54]);
+  assert.equal(strokes.filter(a=>a[3]===126).length,8);
+});
+test('Paving follows the mapped centre through bends with upward faces and continuous courses',{skip:!threePath},async()=>{
+  const T=await import(threePath),road=world.roads.find(r=>r.k==='footway'&&r.p.some(([x,z])=>x===lawn[0]&&z===lawn[1]));
+  const index=road.p.findIndex(([x,z])=>x===lawn[0]&&z===lawn[1]);
+  const ground=(x,z)=>16+x*.01-z*.002;
+  const g=pavingStrip(T,road,index,ground),{position,uv,normal}=g.attributes;
+  const knots=road.p.slice(index-2,index+5),line=measurePath(knots);
+  assert.equal(g.index.count,(position.count/2-1)*6);
+  assert.ok(g.index.count/3<180);
+  for(let i=0;i<position.count;i+=2){
+    const a=new T.Vector3().fromBufferAttribute(position,i),b=new T.Vector3().fromBufferAttribute(position,i+1);
+    assert.ok(Math.abs(a.y-ground(a.x,a.z)-.074)<1e-5);
+    assert.ok(Math.abs(Math.hypot(a.x-b.x,a.z-b.z)-road.w)<.025);
+    assert.ok(normal.getY(i)>.99&&normal.getY(i+1)>.99);
+    const distance=uv.getY(i)*road.w,q=pathPoint(line,distance);
+    assert.ok(Math.hypot((a.x+b.x)/2-q.x,(a.z+b.z)/2-q.z)<.0001);
+    assert.equal(uv.getY(i),uv.getY(i+1));
+    if(i)assert.ok(uv.getY(i)>uv.getY(i-2));
+  }
+  assert.equal(parkPaving(T,[],{x:0,z:0},ground),null);
+});
+
+test('Paving loads only near the park at full quality and fades back to the original path',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),p=new T.Vector3(lawn[0],0,lawn[1]);
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color();scene.fog=new T.Fog(0,20,300);
+  const garden=buildGarden(T,scene,{sample:()=>p},()=>0,()=>0,space,null,world.roads);
+  const frame={enabled:true,p,dt:1/60,beat:null,dogs:[],dark:false,rain:false,reduced:true};
+  const original=globalThis.document;
+  let canvases=0;
+  try{
+    globalThis.document={createElement(){canvases++;return {getContext:()=>({fillRect(){}})};}};
+    garden.update(frame);
+    garden.update({...frame,reduced:false,p:new T.Vector3()});
+    await import('../docs/walk3d/park_paving.js');
+    assert.equal(canvases,0);
+    garden.update({...frame,reduced:false});
+    await import('../docs/walk3d/park_paving.js');
+    const paving=scene.getObjectByName('Lakeside paving');
+    assert.ok(paving&&!paving.visible);
+    garden.update({...frame,reduced:false});
+    assert.ok(paving.visible&&paving.material.opacity<.15);
+    for(let i=0;i<75;i++)garden.update({...frame,reduced:false});
+    assert.ok(paving.material.opacity>.999);
+    for(let i=0;i<75;i++)garden.update(frame);
+    assert.equal(paving.visible,false);
+    assert.equal(canvases,1);
+  }finally{
+    if(original===undefined)delete globalThis.document;
+    else globalThis.document=original;
+  }
+});
