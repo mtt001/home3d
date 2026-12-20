@@ -667,7 +667,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
  * Load and pose the human avatar used by the home plan.
  * Coordinates are centimetres, +Y is up, and yaw zero faces local -Z.
  */
-export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
+export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}) {
   const root = new THREE.Group();
   root.name = 'avatar-rig';
   root.userData.isAvatar = true;
@@ -675,6 +675,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   scene.add(root);
 
   let loadPromise = null;
+  let portrait;
   let mixer = null;
   let actions = {};
   let activeAction = null;
@@ -856,7 +857,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
           model.traverse((node) => {
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
-          attachAvatarOutfit({ THREE, normalized, bones });
+          portrait = attachAvatarOutfit({ THREE, normalized, bones, home });
           gearMeshes = normalized.userData.gear ?? {};
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
@@ -1059,6 +1060,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
       const pitch=({stretch:-.26,tv:0,sleep:.55,desk:.16})[life.id]??.38;
       targetPitch+=(pitch-targetPitch)*life.weight;
     }
+    portrait?.(dtStep, !!play, exK, closestDistance < 200 ? targetYaw : null, idleW);
     Motion.stepGaze(gaze, targetYaw, targetPitch, gazeDt);
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the torso leans into the move (weight transfer) before the hips follow.
@@ -1078,6 +1080,8 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
         addGaze(neck, gaze.neck.x, gaze.neckP.x);
         addGaze(head, gaze.head.x, gaze.headP.x);
       } else addGaze(focusBone, gazeYaw, gazePitch);
+      changes.push([focusBone.rotation, 'z', focusBone.rotation.z]);
+      focusBone.rotation.z += (.033 + .018*Math.sin(gaitState.clock*.93))*idleW*(1-exK);
       if (bones.torso) addGaze(bones.torso, gaze.torso.x, seatLean * 0.6);
       if (bones.abdomen) addGaze(bones.abdomen, 0, seatLean * 0.4);
       clearGazePose = () => {

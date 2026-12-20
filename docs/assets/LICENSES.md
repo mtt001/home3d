@@ -83,3 +83,7 @@ stool and folding table use Three.js primitives without external assets.
 Original Home3D work. The tennis ball, seam, striped tug rope and knots are generated
 at runtime from Three.js primitives. Dog voices and squeaks are synthesized locally
 with Web Audio. No external meshes, textures or sound recordings are used.
+
+### owner-wash.webp · Home3D original (2026-12-20)
+
+Original painted skin washes for the owner's avatar, approved for public display by the owner. No photo pixels, model weights or third-party artwork are distributed. Local measurements used MediaPipe Face Landmarker (MediaPipe SDK, Apache-2.0). Palette and washes were authored with NumPy and SciPy (BSD-3-Clause) and Pillow (HPND). No new runtime library.
