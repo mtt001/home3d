@@ -1,3 +1,4 @@
+import {installSettings} from './indoor_settings.js';
 import {installRest} from './indoor_ui.js';
 import {command} from './command_feedback.js';
 
@@ -100,6 +101,7 @@ export function installControls(host,ownerCamera){
   }
   host.classList.add('grouped');
   installRest(host,dock);
+  installSettings(host,dock);
   dock.addEventListener('click',e=>{
     if(e.target.closest('[data-play],.window-lean button,#bfpv,.rooms button'))show('');
   });

@@ -17,3 +17,16 @@ test('a slow layer shows time without advancing the percentage',()=>{
   assert.equal(loadText('1%',0),'1%');
   assert.match(loadText('1%',21),/^1%.*21 秒.*等待/);
 });
+
+import {localLabel} from './indoor_settings.js';
+import {transformPair} from './indoor_gestures.js';
+test('dock language always has a local fallback',()=>{
+  assert.deepEqual(['zh','en','both'].map(lang=>localLabel('鏡頭','Camera',lang)),['鏡頭','Camera','鏡頭 / Camera']);
+});
+test('two contacts separate orbit displacement from pinch and bound discontinuities',()=>{
+  const a=[{x:0,y:0},{x:100,y:0}];
+  assert.deepEqual(transformPair(a,[{x:15,y:7},{x:115,y:7}]),{dx:15,dy:7,scale:1});
+  assert.deepEqual(transformPair(a,[{x:-10,y:0},{x:110,y:0}]),{dx:0,dy:0,scale:1.2});
+  assert.equal(transformPair(a,a.slice(0,1).concat(a[0])).scale,.8);
+  assert.equal(transformPair([a[0],a[0]],a).scale,1);
+});

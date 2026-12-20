@@ -120,7 +120,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
   function sleepPointerDown(event) {
     if (!active || !isCoarseQuery() || !host.contains(event.target)) return;
     // The Cardboard exit button lives outside the HUD and must work on its first tap.
-    if (event.target.closest?.('.command-stack,.home-dock')) { swallowWakeClick=false; wake(); return; }
+    if (event.target.closest?.('.command-stack,.home-dock,.restore-ui')) { swallowWakeClick=false; wake(); return; }
     if (event.target.closest?.('.fpv-cardboard-exit')) return;
     if (!host.classList.contains('fpv-hud-sleep')) {
       swallowWakeClick = false;

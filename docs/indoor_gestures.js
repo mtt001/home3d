@@ -1,0 +1,94 @@
+export function transformPair([a,b],[c,d]){
+  const len=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
+  const scale=len(a,b)<8?1:len(c,d)/len(a,b);
+  return {dx:(c.x+d.x-a.x-b.x)/2,dy:(c.y+d.y-a.y-b.y)/2,scale:Math.max(.8,Math.min(1.25,scale))};
+}
+export function installGestures(canvas,{pick,move,select,active}){
+  const stage=canvas.parentElement;
+  if(!stage.classList.contains('grouped'))return;
+  const menu=document.createElement('dialog');
+  menu.className='context-sheet';menu.setAttribute('aria-labelledby','contextTitle');
+  stage.querySelector('.home-dock').append(menu);
+  const q=s=>stage.querySelector(s);
+  const points=new Map();
+  let timer,claimed=false,cancelling=false;
+  const block=e=>{e.preventDefault();e.stopImmediatePropagation();};
+  // Release any pending furniture drag or FPV tap before the second contact moves.
+  function claim(){
+    clearTimeout(timer);claimed=true;cancelling=true;
+    try{
+      for(const [pointerId,p] of points){
+        canvas.dispatchEvent(new PointerEvent('pointercancel',{pointerId,pointerType:p.type,bubbles:true,clientX:p.x,clientY:p.y}));
+        try{canvas.setPointerCapture(pointerId);}catch{}
+      }
+    }finally{cancelling=false;}
+  }
+  function context(item){
+    const title=document.createElement('strong');title.id='contextTitle';title.textContent=item.name;
+    menu.replaceChildren(title);
+    function add(label,fn){
+      const b=document.createElement('button');b.textContent=label;b.onclick=()=>{menu.close();fn();};menu.append(b);
+    }
+    const click=s=>q(s)?.click();
+    if(item.owner){
+      add('定位跟隨',()=>click('[data-do=follow]'));
+      add('健身',()=>click('[data-do=workout]'));
+      add('開窗看外面',()=>click('.window-lean button'));
+    }else if(item.category==='dog'){
+      for(const [action,label] of [['call','叫過來'],['pet','摸摸頭'],['fetch','丟球']]){
+        add(label,()=>{
+          const who=q('#dogActions select'),b=q('[data-play='+action+']');
+          if(!who||!b||q('.dog-play')?.hidden)return stage.homeNotice('請先開啟狗狗活動並回到客廳');
+          who.value=item.id;
+          if(b.hidden){
+            const touch=q('[data-play=touch]');
+            if(touch&&!touch.hidden&&touch.dataset.id===item.id)return touch.click();
+            return stage.homeNotice('請靠近並面向狗狗');
+          }
+          b.click();
+        });
+      }
+    }else{
+      const edit=fn=>{if(active())click('[data-action=exit]');select(item.id);fn();};
+      add('選取家具',()=>edit(()=>{}));
+      add('微調位置',()=>edit(()=>{
+        const b=q('#selTools [data-a=nudgeToggle]');
+        if(b.disabled)stage.homeNotice('家具已鎖定');
+        else if(b.getAttribute('aria-expanded')!=='true')b.click();
+      }));
+      add('鎖定／解鎖',()=>edit(()=>click('#selTools [data-a=lock]')));
+    }
+    add('關閉',()=>{});menu.showModal();
+  }
+  window.addEventListener('pointerdown',e=>{
+    if(e.target!==canvas||e.button!==0||stage.classList.contains('fpv-hud-sleep'))return;
+    clearTimeout(timer);
+    const p={x:e.clientX,y:e.clientY,type:e.pointerType};
+    points.set(e.pointerId,p);
+    if(points.size>1||claimed){claim();block(e);return;}
+    timer=setTimeout(()=>{
+      const item=pick(e);
+      if(item&&!document.querySelector('dialog[open]')){claim();context(item);}
+    },550);
+  },true);
+  window.addEventListener('pointermove',e=>{
+    const p=points.get(e.pointerId);if(!p)return;
+    if(!claimed){
+      if(Math.hypot(e.clientX-p.x,e.clientY-p.y)>8)clearTimeout(timer);
+      return;
+    }
+    block(e);
+    const before=[...points.values()];
+    points.set(e.pointerId,{x:e.clientX,y:e.clientY,type:p.type});
+    if(points.size===2)move(transformPair(before,[...points.values()]));
+  },{capture:true,passive:false});
+  function end(e){
+    if(cancelling||!points.delete(e.pointerId))return;
+    clearTimeout(timer);
+    if(claimed)block(e);
+    if(!points.size)claimed=false;
+  }
+  for(const type of ['pointerup','pointercancel'])window.addEventListener(type,end,true);
+  window.addEventListener('blur',()=>{clearTimeout(timer);points.clear();claimed=false;});
+  canvas.addEventListener('contextmenu',e=>{if(points.size||menu.open)e.preventDefault();});
+}

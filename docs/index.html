@@ -705,6 +705,7 @@
 <link rel="modulepreload" href="./world/home_performance.js">
 <link rel="modulepreload" href="./world/journey_player.js">
 <script type="module">
+import {installGestures} from './indoor_gestures.js';
 import {installStatus} from './indoor_ui.js';
 import {installControls} from './home_controls.js';
 import {observeControls,installFeedback} from './command_feedback.js';
@@ -3402,6 +3403,26 @@ const bauto = document.getElementById('bauto');
 bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); bauto.setAttribute('aria-pressed',String(controls.autoRotate)); };
 const stage = document.getElementById('stage');
 installControls(stage,ownerCamera);
+installGestures(canvas,{
+  active:()=>fpv.active,select,
+  pick(e){
+    if(towerMode)return null;
+    const id=hitFurniture(e),item=items.find(f=>f.id===id);
+    const root=fpv.avatarRoot;
+    if(root?.visible&&root.parent){
+      const owner=ray.intersectObject(root,true)[0];
+      const other=id&&groups.get(id);
+      if(owner&&(!other||owner.distance<(ray.intersectObject(other,true)[0]?.distance??Infinity)))return {owner:true,name:'主人'};
+    }
+    return item;
+  },
+  move({dx,dy,scale}){
+    if(fpv.active)return fpv.gesture(dx,dy,scale);
+    if(!controls.enabled)return;
+    orbit(-dx*.005,-dy*.005);
+    if(controls.enableZoom&&scale!==1)zoom(1/scale);
+  }
+});
 document.getElementById('bfs').onclick = async () => {
   if (stage.requestFullscreen && !document.fullscreenElement) { try { await stage.requestFullscreen(); return; } catch (e) {} }
   if (document.fullscreenElement) { document.exitFullscreen(); return; }
