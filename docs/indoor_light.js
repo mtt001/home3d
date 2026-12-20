@@ -205,7 +205,17 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     soft.visible=soft.count>0;
     shapes.instanceMatrix.needsUpdate=soft.instanceMatrix.needsUpdate=true;
   }
+  // Mirror the temporary RENDER dimmer without altering the eased probe
+  // state. The frame finally block restores both on normal and error exits.
+  const unscaled=new T.Vector3();
+  let savedGlow=0;
+  function dim(dark){
+    gi.power.value.x=unscaled.x*(1-.94*dark);
+    gi.power.value.y=unscaled.y*(1-dark);
+    glow.value=savedGlow*(1-.94*dark);
+  }
   function balance(){
+    unscaled.copy(gi.power.value);savedGlow=glow.value;
     white.copy(hemisphere.color);
     if(active&&renderer.toneMappingExposure<.84){
       hemisphere.color.g*=.98;
@@ -225,5 +235,5 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     };
 
   }
-  return {balance,restoreBalance(){hemisphere.color.copy(white)},wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;}};
+  return {balance,dim,restoreBalance(){hemisphere.color.copy(white);gi.power.value.copy(unscaled);glow.value=savedGlow},wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;}};
 }

@@ -12,6 +12,11 @@ export function portraitLighting(T,gi,cx,cy){
     material.onBeforeCompile=function(shader,renderer){
       previous.call(this,shader,renderer);
       if(!shader.fragmentShader.includes('#include <opaque_fragment>'))return;
+      // The merged outfit carries a roughness channel per piece. Its cloth
+      // is often tan as well, so colour alone would light trousers like skin.
+      const skin=dog?'0.':shader.fragmentShader.includes('varying float vRough;')
+        ? 'step(abs(vRough-.9),.006)*smoothstep(.04,.19,diffuseColor.r-diffuseColor.b)'
+        : 'smoothstep(.04,.23,diffuseColor.r-diffuseColor.b)';
       Object.assign(shader.uniforms,{portraitOrigin:origin,portraitMap:{value:gi.map},portraitPower:gi.power});
       shader.fragmentShader='uniform vec2 portraitOrigin; uniform sampler2D portraitMap; uniform vec3 portraitPower;\n'+
         shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -20,7 +25,8 @@ export function portraitLighting(T,gi,cx,cy){
           vec3 n=normalize((vec4(normal,0.)*viewMatrix).xyz);
           vec2 plan=pos.xz+portraitOrigin;
           vec4 field=texture2D(portraitMap,plan/vec2(960.,700.));
-          float room=smoothstep(.08,.38,field.a);
+          vec2 bounds=min(plan,vec2(960.,700.)-plan);
+          float room=smoothstep(.08,.38,field.a)*smoothstep(0.,10.,min(bounds.x,bounds.y));
           float kitchen=1.-step(540.,plan.x);
           vec3 local=vec3(plan.x,pos.y,plan.y);
           vec3 windowPos=mix(vec3(783.,164.,-7.),vec3(59.,142.,582.),kitchen);
@@ -33,7 +39,7 @@ export function portraitLighting(T,gi,cx,cy){
           float wrap=max(.0,dot(n,sky)*.67+.33);
           float top=max(.0,dot(n,lamp)*.68+.32);
           float low=1.-smoothstep(2.,${dog?'19.':'36.'},pos.y);
-          float skin=${dog?'0.':'smoothstep(.04,.23,diffuseColor.r-diffuseColor.b)'};
+          float skin=${skin};
           float velvet=${dog?'smoothstep(.44,.82,roughnessFactor)':'mix(.34,.68,skin)'};
           vec3 warm=vec3(1.,.64,.37),cool=vec3(.85,.94,1.);
           vec3 bounce=warm*(.14+.21*max(0.,-n.y))*(day*field.r+bulb*field.g);

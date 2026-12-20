@@ -42,3 +42,25 @@ test('portrait light preserves authored fur hooks, idempotence and Low fallback'
   const eye=new T.MeshBasicMaterial();
   light.apply(eye,true);assert.equal(eye.version,0);
 });
+
+test('room dimmer follows companion lights-out and restores probe power without accumulating',{skip:!process.env.THREE_MODULE},async t=>{
+  const T=await import(process.env.THREE_MODULE);
+  const {createIndoorLight}=await import('./indoor_light.js');
+  const {readFileSync}=await import('node:fs');
+  const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const previous=globalThis.document;
+  globalThis.document={createElement:()=>({getContext:()=>new Proxy({},{get:()=>()=>{}})})};
+  t.after(()=>{if(previous===undefined)delete globalThis.document;else globalThis.document=previous});
+  const hemisphere=new T.HemisphereLight(),white=hemisphere.color.clone();
+  const light=createIndoorLight({T,M,cx:450,cy:340,scene:new T.Scene(),renderer:{shadowMap:{render(){}}},sun:new T.DirectionalLight(),hemisphere});
+  const shader={...T.ShaderLib.standard,uniforms:{}};
+  light.wall.onBeforeCompile(shader);
+  light.update({inside:true,furniture:false,day:.75,lamps:1,dt:.3,tier:{name:'iPad',samples:0}});
+  const p=shader.uniforms.probePower.value,base=p.clone();
+  assert.ok(base.x>0&&base.y>0);
+  light.balance();light.dim(1);
+  assert.ok(Math.abs(p.x-base.x*.06)<.00001);
+  assert.equal(p.y,0);
+  light.restoreBalance();
+  assert.ok(p.equals(base));assert.ok(hemisphere.color.equals(white));
+});

@@ -3135,6 +3135,7 @@ function loop(now=0, frame=null) {
   }
   indoorLight?.balance?.();
   const dark=Math.max(fpv.lightsOut,companion?.light(dt)||0);
+  indoorLight?.dim?.(dark);
   if(dark){
     for(const light of [sun,hemisphere,interiorFill,...interiorLights]){
       nightRestore.push([light,light.intensity]);
