@@ -154,3 +154,77 @@ test('wide feed view holds through reel cuts, preserves the bowl cut and yields 
   const args = [normal, { x: 0, y: 0 }, wall, { ...pose, yaw: 0, t: 4 }];
   assert.deepEqual(direct(...args), previous(...args));
 });
+
+test('the after-meal two-shot follows the feeding clock and yields to motion settings and walls', async () => {
+  const shot = (t, replaying = false, still = false) =>
+    direct(normal, meal.end, walls, { ...pose, t, replaying }, still);
+  const wide = shot(4);
+  for (const start of [14, 28, 42]) {
+    let last;
+    for (let frame = 0; frame < 138; frame++) {
+      const t = start + frame / 60;
+      const view = shot(t);
+      assert.deepEqual(view, shot(t, true));
+      assert.deepEqual(shot(t, true, true), wide);
+      assert.deepEqual(shot(frame / 60), wide);
+      assert.ok(Math.hypot(view.dx, view.dz) < 68);
+      if (last) {
+        assert.equal(view.y, last.y);
+        assert.ok(view.targetY >= last.targetY && view.targetY - last.targetY < 0.08);
+      }
+      last = view;
+    }
+    assert.deepEqual(shot(start + 2.31), wide);
+  }
+  const old = globalThis.location;
+  try {
+    for (const key of ['lifeAfterMealView', 'lifeAfterMeal', 'lifeGateView', 'lifeFeedWatch']) {
+      globalThis.location = { search: '?' + key + '=off' };
+      const legacy = (await import('./owner_life.js?' + key)).direct;
+      assert.deepEqual(legacy(normal, meal.end, walls, { ...pose, t: 15 }), wide);
+      const wall = [{ x0: -100, y0: -32, x1: 100, y1: -32, t: 12 }];
+      const args = [normal, { x: 0, y: 0 }, wall, { ...pose, yaw: 0, t: 15 }];
+      assert.deepEqual(direct(...args), legacy(...args));
+    }
+  } finally {
+    if (old === undefined) delete globalThis.location;
+    else globalThis.location = old;
+  }
+});
+
+test('4C iPad: both dogs’ eyes and noses stay framed through the staggered sit', { skip }, async () => {
+  const { THREE: T } = await load();
+  const brain = makeDogBrain(model, structuredClone(model.furniture));
+  const owner = { id: 'feed', ...meal.end, yaw: meal.yaw };
+  brain.setLivingRoom({ life: true, needs: true, ownerActivity: owner });
+  const dogs = model.furniture.filter(item => item.category === 'dog').map(item => makeDogRig(T, item));
+  const camera = new T.PerspectiveCamera(73, 1376 / 1032, 2, 1000);
+  const point = new T.Vector3();
+  let edge = 0;
+  for (let frame = 0; frame < 326; frame++) {
+    owner.t = frame / 20;
+    brain.update(0.05);
+    const view = direct(normal, meal.end, walls, { ...pose, t: owner.t });
+    camera.position.set(owner.x + view.dx, view.y, owner.y + view.dz);
+    camera.lookAt(owner.x + view.targetX, view.targetY, owner.y + view.targetZ);
+    camera.updateMatrixWorld();
+    dogs.forEach((dog, j) => {
+      const p = brain.poses[j], f = p.focus;
+      dog.update(0.05, { ...p, viewTarget: f ? { x: f.x, y: f.height, z: f.y } : camera.position });
+      if (frame < 280) return;
+      const head = dog.root.getObjectByName('head');
+      const mesh = head.children.find(o => o.userData.mergedRanges?.['glossy-eye-1']);
+      mesh.updateWorldMatrix(true, false);
+      for (const name of ['glossy-eye-1', 'glossy-eye--1', 'leather-nose']) {
+        const [start, end] = mesh.userData.mergedRanges[name];
+        for (let i = start; i < end; i++) {
+          point.fromBufferAttribute(mesh.geometry.attributes.position, i).applyMatrix4(mesh.matrixWorld).project(camera);
+          assert.ok(Math.abs(point.z) < 1);
+          edge = Math.max(edge, Math.abs(point.x), Math.abs(point.y));
+        }
+      }
+    });
+  }
+  console.log({ afterMealEdge: edge });
+  assert.ok(edge < 0.85);
+});

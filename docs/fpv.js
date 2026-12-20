@@ -461,7 +461,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     beatVolume:value => beat?.setVolume?.(value),
     toon:() => document.getElementById('btoon')?.click()
   })});
-  const life=createLife({host,select:storyAt,begin(id){
+  const life=createLife({host,select:storyAt,getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id){
     if(!active||!point||cardboard?.isActive()||journey.phase!=='idle')return null;
     events.manual();events.setCrouched(false);nav.refresh();
     const next=station(id,getFurniture(),nav,point);

@@ -1,3 +1,4 @@
+import {crossingSignal} from './crossing_signal.js';
 import {pedestriansLayer} from '../world/layers/pedestrians.js';
 import {vehicleModel,placeVehicle} from '../world/layers/traffic.js';
 import {measurePath,pathPoint} from '../world/mobility_paths.js';
@@ -39,23 +40,17 @@ export function streetLife(T,scene,data,ground,painted,space){
     obj.position.set(x,ground(x,z),z);obj.rotation.y=Math.atan2(side*q.dz,-side*q.dx);
     group.add(obj);points.push([x,z]);
   }
-  const lamp=new T.Mesh(new T.SphereGeometry(.145,10,7),new T.MeshBasicMaterial());
-  const housing=new T.Mesh(new T.BoxGeometry(.36,.48,.18),new T.MeshLambertMaterial({color:0x263734}));
-  const post=new T.Mesh(new T.CylinderGeometry(.04,.05,2,6),housing.material);
-  lamp.position.z=.12;post.position.y=-1;housing.add(lamp,post);group.add(housing);
+  let crossing;
   scene.add(group);
   return {points,focusDogs,update(enabled,p,dt,people,signal,route){
     this.scooterGap=Infinity;
     group.visible=enabled;
     if(!enabled)return;
-    housing.visible=!!signal.zone;
-    if(housing.visible){
-      const a=route.sample(signal.zone.at),b=route.sample(signal.zone.end);
-      const yaw=Math.atan2(a.x-b.x,a.z-b.z);
-      const x=b.x+Math.cos(yaw)*1.45,z=b.z-Math.sin(yaw)*1.45;
-      housing.position.set(x,ground(x,z)+2,z);housing.rotation.y=yaw;
-      lamp.material.color.setHex(signal.green?0x35ff98:0xff503c);
+    if(signal.zone&&!crossing){
+      crossing=crossingSignal(T,ground);
+      group.add(crossing.root);
     }
+    crossing?.update(signal,route);
     walkers.visible=Math.hypot(p.x-anchor[0],p.z-anchor[1])<410;
     if(walkers.visible)walkers.userData.animate(dt,{greet:true,people});
     scooters.visible=Math.hypot(p.x,p.z)<170;

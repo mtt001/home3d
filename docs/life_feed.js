@@ -1,3 +1,4 @@
+import { trackMeal } from './life_gate_view.js';
 import { landings, growPile, settledGrains, grainPath } from './life_feed_landing.js';
 import { feedLid, lidEnabled } from './life_feed_lid.js';
 import {
@@ -19,6 +20,7 @@ import { smooth } from './life_story.js';
 export const serving = new URLSearchParams(globalThis.location?.search).get('lifeServe') !== 'off';
 
 export function makeServings(T, { base, right, mesh, root, head }) {
+  trackMeal(root, base);
   const jar = new T.Group();
   right.add(jar);
   jar.name = handled ? 'life-feed-vessel' : 'life-feed-jar';
@@ -144,7 +146,7 @@ export function makeServings(T, { base, right, mesh, root, head }) {
     if (handles) handles.update(frame, points);
     return frame;
   }
-  function update(time) {
+  function update(time, weight, motion, pose) {
     const t = time % 14;
     if (stock) stock(t);
     base.worldToLocal(spout.getWorldPosition(start));
@@ -156,7 +158,7 @@ export function makeServings(T, { base, right, mesh, root, head }) {
       const meal = meals[j],
         x = meal.parent.position.x;
       const elapsed = t - release(j);
-      const fill = smooth((elapsed - flight) / pourDuration) * (1 - eatenFraction(t, j));
+      const fill = smooth((elapsed - flight) / pourDuration) * (1 - (pose?.dining?.eaten[j] ?? eatenFraction(t, j)));
       meal.visible = fill > 0;
       growPile(meal, elapsed, fill);
       if (fill > 0 && landings) settledGrains(pellet, meal, elapsed, fill);

@@ -2016,3 +2016,50 @@ test('WORLD3 real nose vertices stay just outside the lamp base and tree during 
     }
   }
 });
+
+import {crossingSignal,signalFrame} from '../docs/walk3d/crossing_signal.js';
+test('WORLD3 red counter, walk animation and crossing hold share the route clock in both directions',()=>{
+  const zone=zones[0];
+  for(const sign of [-1,1]){
+    const edge=sign>0?zone.at:zone.end;
+    for(let i=0;i<5;i++){
+      const red=signalStep(zones,edge,edge+sign*.2,12+i+.99);
+      assert.ok(red.wait&&!red.green);
+      assert.equal(red.distance,edge);
+      assert.equal(red.seconds,5-i);
+      assert.equal(signalFrame(red),4-i);
+    }
+    const frames=new Set();
+    for(let i=0;i<12;i++){
+      const green=signalStep(zones,edge,edge+sign*.2,17+(i+.5)/12);
+      assert.ok(!green.wait&&green.green&&green.seconds===0);
+      frames.add(signalFrame(green));
+    }
+    assert.equal(frames.size,12);
+    const inside=signalStep(zones,edge+sign,edge+2*sign,24.1);
+    assert.ok(inside.green&&signalFrame(inside)>=5);
+  }
+});
+
+test('WORLD3 both signals face the opposite curb and share two batches even without canvas',{skip:!threePath},async()=>{
+  const T=await import(threePath),route={sample:d=>pathPoint(path,d)};
+  const light=crossingSignal(T,()=>21),zone=zones[0];
+  light.update(signalStep(zones,zone.at,zone.at+.1,2),route);
+  const [posts,faces]=light.root.children;
+  assert.equal(light.root.children.length,2);
+  assert.equal(faces.material.color.getHex(),0xff503c);
+  for(const [i,d] of [zone.at,zone.end].entries()){
+    const q=route.sample(d),m=new T.Matrix4(),post=new T.Matrix4();
+    faces.getMatrixAt(i,m);posts.getMatrixAt(i,post);
+    assert.deepEqual(m.elements,post.elements);
+    const position=new T.Vector3().setFromMatrixPosition(m);
+    const towards=new T.Vector3(q.x,position.y,q.z).sub(position).normalize();
+    const normal=new T.Vector3(0,0,1).transformDirection(m);
+    assert.ok(normal.dot(towards)>.95);
+    assert.ok(projectPath(path,[position.x,position.z]).distance>1.4);
+  }
+  light.update(signalStep(zones,zone.end,zone.end-.1,6),route);
+  assert.equal(faces.material.color.getHex(),0x35ff98);
+  light.update(signalStep(zones,0,1,2),route);
+  assert.equal(light.root.visible,false);
+});

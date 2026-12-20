@@ -379,3 +379,7 @@ Original procedural dispenser trim and interior pellet arrangement in `life_port
 
 ### LIFE3 feeding flap
 Original procedural hinged lid, pin and raised paw in `life_feed_lid.js`. No external assets.
+
+### WORLD3 · Pedestrian signals
+Original procedural signal housings, seven-segment digits, standing and
+walking figures in `walk3d/crossing_signal.js`. No external assets.
