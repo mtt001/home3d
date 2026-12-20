@@ -1,4 +1,4 @@
-import {throwPose} from './fetch_throw.js';
+import {throwPose,throwingHand} from './fetch_throw.js';
 import {createAvatar} from '../avatar_rig.js';
 
 // Evaluate the shared rig in centimetres before mounting it in the metre scene.
@@ -26,8 +26,9 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }).catch(() => { failed = true; });
     return loading;
   }
-  let ballHand=null;
+  let hand=null,ballHand=null;
   function update({position, direction, walking, visible, dt, walkDistance, playback, beat}) {
+    hand?.restore();
     ballHand=null;
     if (visible && !loading) load();
     root.position.copy(position);
@@ -52,8 +53,8 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
       bone.localToWorld(new THREE.Vector3(0,.18,0)));
     if(play){
       const palm=beat.round?palms.palmr:palms.palml;
-      ballHand=palm.localToWorld(new THREE.Vector3(0,.24,0));
-      ballHand.z+=.051;ballHand.y+=.012;
+      hand??=throwingHand(THREE);
+      ballHand=hand.cup(palm,palms,beat,play.reaches[0]);
       // Slip the handle back to the wrist while the fingers cup the ball.
       hands[beat.round].lerp(palm.getWorldPosition(new THREE.Vector3()),play.reaches[0].weight);
     }

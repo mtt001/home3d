@@ -1278,3 +1278,58 @@ test('Throw departs from the active palm and ignores hand motion until the origi
     }
   }
 });
+
+test('Mirrored throws cup the ball at the real fingertips, lift above the chest and follow through',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {createWalkAvatar}=await import('../docs/walk3d/owner_avatar.js');
+  const {THREE:T,avatar,bone}=await load();
+  const fallback=new T.Group();
+  fallback.userData.pose=()=>{};
+  const owner=createWalkAvatar({THREE:T,scene:new T.Scene(),fallback,
+    createRig:()=>({root:avatar.root,load:async()=>{},update:avatar.update})});
+  const frame={position:new T.Vector3(),direction:new T.Vector3(.046,0,1).normalize(),
+    visible:true,walking:false,dt:1/60,walkDistance:0,playback:2};
+  owner.update(frame);
+  await Promise.resolve();
+  for(const k of [0,1]){
+    const side=k?'r':'l',palm=bone('palm'+side);
+    let previous,rotation,release;
+    for(let i=0;i<=165;i++){
+      const beat=parkBeat(8*k+i/60),hands=owner.update({...frame,beat});
+      const wrist=palm.getWorldPosition(new T.Vector3()),q=palm.getWorldQuaternion(new T.Quaternion());
+      if(previous){
+        assert.ok(wrist.distanceTo(previous)<.06);
+        assert.ok(rotation.angleTo(q)<.19);
+      }
+      previous=wrist;rotation=q;
+      if(i>=75&&i<=98){
+        assert.ok(hands[k].distanceTo(wrist)<1e-6);
+        assert.ok(owner.ballHand.y>wrist.y+.06);
+        for(const [j,length] of [.218,.244,.227,.18].entries()){
+          const tip=bone('fseg-'+side+'-'+j+'-c').localToWorld(new T.Vector3(0,length*.25,0));
+          const radius=tip.distanceTo(owner.ballHand);
+          assert.ok(Math.abs(radius-BALL_RADIUS)<.008,JSON.stringify({k,i,j,radius}));
+        }
+      }
+      if(i===99){
+        release=wrist;
+        assert.ok(wrist.y>1.36&&wrist.z>.26);
+      }
+      if(i===106)assert.ok(wrist.y>1.54&&wrist.z>release.z+.08);
+    }
+    assert.equal(owner.ballHand,null);
+  }
+});
+
+test('A slow frame crossing release does not launch the ball from the follow-through',{skip:!threePath},async()=>{
+  const T=await import(threePath),contact=throwContact(T),origin=new T.Vector3(-66,15,-766);
+  const ball=new T.Vector3(),hand=new T.Vector3();
+  for(const elapsed of [-.04,.06]){
+    const beat=parkBeat(THROW_AT+elapsed);
+    hand.copy(origin).add(new T.Vector3(.51,1.5+elapsed*1.8,.37+elapsed*1.2));
+    ball.set(.25+2.685*beat.toss,.055+beat.lift,3.795*beat.toss).add(origin);
+    const expected=ball.clone().addScaledVector(new T.Vector3(.26,.525,.37),1-elapsed/1.06);
+    contact(ball,beat,hand,origin);
+    assert.ok(ball.distanceTo(elapsed<0?hand:expected)<1e-6);
+  }
+});
