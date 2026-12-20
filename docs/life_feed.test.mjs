@@ -202,3 +202,83 @@ test('lifeFeedHandles=off restores the plain jar', async () => {
     else globalThis.location = old;
   }
 });
+
+test(
+  '4C feed: stock follows both pours, settles between bowls and replays after a seek',
+  { skip },
+  async () => {
+    const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+    const nav = createNav(model, () => model.furniture);
+    const life = { ...station('feed', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+    const { avatar, THREE: T } = await load();
+    const opts = { visible: true, dt: 1 / 60, x: life.end.x, z: life.end.y, yaw: life.yaw };
+    function at(t) {
+      life.t = t;
+      avatar.update({ ...opts, life });
+      return avatar.root.getObjectByName('life-feed-stock');
+    }
+    const stock = at(0);
+    const spout = avatar.root.getObjectByName('life-feed-spout');
+    const flying = avatar.root.getObjectByName('life-feed-grains');
+    const m = new T.Matrix4(),
+      v = new T.Vector3(),
+      mouth = new T.Vector3();
+    const last = Array.from({ length: 172 }, () => new T.Vector3());
+    const samples = new Map();
+    let count = 172,
+      step = 0,
+      gap = 0,
+      lipChecks = 0,
+      peak = -Infinity;
+    for (let i = 0; i < 840; i++) {
+      const t = i / 60;
+      at(t);
+      const released = [3.61, 8.61].reduce(
+        (n, start) => n + Math.min(86, Math.max(0, Math.floor(((t - start) * 24) / 0.39 + 1e-9) + 1)),
+        0,
+      );
+      assert.equal(stock.count, 172 - released);
+      for (let j = stock.count; j < count; j++) gap = Math.max(gap, last[j].distanceTo(spout.position));
+      count = stock.count;
+      for (let j = 0; j < count; j++) {
+        stock.getMatrixAt(j, m);
+        v.setFromMatrixPosition(m);
+        if (i) step = Math.max(step, v.distanceTo(last[j]));
+        if (i === 420) peak = Math.max(peak, v.y);
+        last[j].copy(v);
+      }
+      if (i === 240 || i === 540) {
+        flying.parent.worldToLocal(spout.getWorldPosition(mouth));
+        let nearest = Infinity;
+        for (let j = flying.count - 24; j < flying.count; j++) {
+          flying.getMatrixAt(j, m);
+          nearest = Math.min(nearest, v.setFromMatrixPosition(m).distanceTo(mouth));
+        }
+        assert.ok(nearest < 0.3);
+        lipChecks++;
+      }
+      if ([0, 253, 420, 558, 720].includes(i))
+        samples.set(t, stock.instanceMatrix.array.slice(0, count * 16));
+    }
+    console.log({ step, gap, peak });
+    assert.ok(lipChecks === 2 && count === 0 && step < 2 && gap < 0.5 && peak < 0);
+    for (const [t, sample] of [...samples].reverse()) {
+      at(t);
+      assert.deepEqual(stock.instanceMatrix.array.slice(0, stock.count * 16), sample);
+    }
+    at(14);
+    assert.equal(stock.count, 172);
+    avatar.update(opts);
+    assert.equal(stock.parent.parent.parent.visible, false);
+  },
+);
+test('lifePortions=off keeps the solid dispenser', async () => {
+  const old = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifePortions=off' };
+    assert.equal((await import('./life_portions.js?plain')).showPortions, false);
+  } finally {
+    if (old === undefined) delete globalThis.location;
+    else globalThis.location = old;
+  }
+});

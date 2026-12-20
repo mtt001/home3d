@@ -1,3 +1,13 @@
+import {
+  portions,
+  showPortions,
+  release,
+  interval,
+  slots,
+  flight,
+  pourDuration,
+  maxTip,
+} from './life_portions.js';
 import { feedHandles, handled } from './life_feed_handles.js';
 import { bowlGaze, watchBowls } from './life_feed_gaze.js';
 // Two servings in the existing 14-second wait / sit / eat sequence.
@@ -21,7 +31,7 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
       y,
       z,
     );
-  lathe(
+  const shell = lathe(
     jar,
     [
       [0, -10],
@@ -78,7 +88,7 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
   const grains = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 0),
     new T.MeshStandardMaterial({ roughness: 0.91 }),
-    108,
+    84 + slots,
   );
   grains.name = 'life-feed-grains';
   grains.frustumCulled = false;
@@ -87,7 +97,9 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
     start = new T.Vector3(),
     q = new T.Quaternion(),
     axis = new T.Vector3(1, 0, 0);
-  for (let i = 0; i < 108; i++) grains.setColorAt(i, new T.Color([0xe6a350, 0xb96426, 0x834320][i % 3]));
+  for (let i = 0; i < 84 + slots; i++)
+    grains.setColorAt(i, new T.Color([0xe6a350, 0xb96426, 0x834320][i % 3]));
+  const stock = showPortions && portions(T, jar, shell, grains, spout, lathe);
   const hands = [-1, 1].map((s) =>
     new T.Quaternion().setFromRotationMatrix(
       new T.Matrix4().makeBasis(new T.Vector3(0, -s, 0), new T.Vector3(0, 0, -1), new T.Vector3(s, 0, 0)),
@@ -113,7 +125,7 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
         head,
         q.setFromAxisAngle(start.copy(axis).applyQuaternion(root.quaternion), -0.32 * weight * brace),
       );
-    jar.rotation.x = -2.08 * pour;
+    jar.rotation.x = -maxTip * pour;
     for (let i = 0; i < 2; i++)
       frame.hands[i]
         .copy(root.quaternion)
@@ -124,6 +136,7 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
   }
   function update(time) {
     const t = time % 14;
+    if (stock) stock(t);
     base.worldToLocal(spout.getWorldPosition(start));
     let count = 0;
     function pellet(x, y, z, r) {
@@ -132,8 +145,8 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
     for (let j = 0; j < 2; j++) {
       const meal = meals[j],
         x = meal.parent.position.x;
-      const elapsed = t - 3.61 - j * 5;
-      const fill = smooth((elapsed - 0.39) / 1.39) * (1 - smooth((t - 11.12 - j * 0.15) / 2.63));
+      const elapsed = t - release(j);
+      const fill = smooth((elapsed - flight) / pourDuration) * (1 - smooth((t - 11.12 - j * 0.15) / 2.63));
       meal.visible = fill > 0;
       meal.position.y = 8.4 + 5.55 * fill;
       meal.scale.set(0.8 + 0.17 * fill, 0.14 + 0.17 * fill, 0.8 + 0.17 * fill);
@@ -150,11 +163,11 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
           );
         }
       // Stagger release and allow the last pellets to land after the flow stops.
-      for (let i = 0; i < 24; i++) {
-        const age = elapsed - (i * 0.39) / 24;
-        const launch = elapsed - (age % 0.39);
-        if (age < 0 || launch > 1.39) continue;
-        const u = (age % 0.39) / 0.39;
+      for (let i = 0; i < slots; i++) {
+        const age = elapsed - i * interval;
+        const launch = elapsed - (age % flight);
+        if (age < 0 || launch > pourDuration) continue;
+        const u = (age % flight) / flight;
         pellet(
           start.x + (x - start.x + 3 * Math.sin(i * 5)) * u,
           start.y + (meal.position.y + 2 - start.y) * u * u,
