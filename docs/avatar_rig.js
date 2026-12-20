@@ -949,6 +949,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       if (tilt) exDir.addScaledVector(vSide, Math.tan(tilt)).normalize();
       exTmp.setFromMatrixPosition(headBone.matrixWorld).sub(vTmp2.setFromMatrixPosition(neckBone.matrixWorld));
       reorient(neckBone, qAim.setFromUnitVectors(exTmp.normalize(), exDir));
+      // The dressed head looks slightly above the neck's perpendicular.
+      // Level its local +Z in the exercise plane, retaining side bend,
+      // axial rotation and the small attention cues added later.
+      exTmp.set(0, 0, 1).transformDirection(headBone.matrixWorld);
+      exShoulder.crossVectors(vSide, exDir).normalize();
+      const chin = Math.atan2(exTmp.dot(exDir), exTmp.dot(exShoulder));
+      tip.crossVectors(exDir, exShoulder).normalize();
+      reorient(headBone, qAim.setFromAxisAngle(tip, clampNumber(chin, -.4, .4)));
     }
     // legs
     kneeOut = spec.kneeOut;
@@ -1509,11 +1517,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       if (neck && head && neck !== head) {
         // Keep the cervical column stacked. Counter-rotate at its base so
         // a downward glance pivots near the ears, not down at the clavicle.
-        const upright = balanced && !crouched && !play ? (1-sitE)*(1-exK)*(1-gaitState.stairsW) : 0;
+        const upright = balanced && !crouched && !play ? (1-sitE)*(1-gaitState.stairsW) : 0;
         standing += (upright-standing)*(1-Math.exp(-9*gazeDt));
         const down = Math.max(0,gazePitch);
-        const base = standing*(.085+gaze.neckP.x-.04*down);
-        const level = standing*(.105-.07*gaitState.walkW-.40*down);
+        // The exercise blend already eases. Applying the idle spring to
+        // that blend again makes the chin bob up after the feet settle.
+        const carry = standing * (1 - exK);
+        const base = carry*(.085+gaze.neckP.x-.04*down);
+        const level = carry*(.105-.07*gaitState.walkW-.40*down);
         if (lower) loweredPose(support,sitE,smoothStep(crouchT),play?.phase==='pet' ? bendK : 0,gazePitch,gaze.neckP.x);
         addGaze(neck, gaze.neck.x, gaze.neckP.x-base-support.neck);
         addGaze(head, gaze.head.x, gaze.headP.x+base+level+support.neck+support.nod);

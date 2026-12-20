@@ -127,7 +127,9 @@ function lineAt(o, S) {
   const ankleF = PLANK_FOOT_F;
   o.trunk = Math.PI / 2 - alpha;
   o.pf = ankleF + DIMS.leg * Math.cos(alpha); o.pu = PLANK_ANKLE + DIMS.leg * Math.sin(alpha);
-  o.headUp = 0.38; o.kneeOut = 0;
+  // Once both palms support the body, keep the neck in the trunk
+  // line. Reserve a small forward glance without lifting the chin.
+  o.headUp = .055; o.kneeOut = 0;
   const toe = PLANK_TOE;
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
