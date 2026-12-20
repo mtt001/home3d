@@ -1,3 +1,4 @@
+import { hairCards } from './face_strands.js';
 import { facePerformance } from './face_performance.js';
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
 // Head sculpt fit (see the head block): uniform scale and lift of the face, hair and cap above the Head joint.
@@ -59,7 +60,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
   const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x342f2c, roughness: 0.64, vertexColors: true });
   const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xd9aa8b, roughness: 0.9 });
-  const earMaterial = new THREE.MeshStandardMaterial({ color: 0xc58f72, roughness: 0.9 });
+  const earMaterial = new THREE.MeshStandardMaterial({ color: 0xb67c64, roughness: 0.9 });
   const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x39251e, roughness: 0.19 });
   const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xfff8ee });
   const browMaterial = new THREE.MeshStandardMaterial({ color: 0x33261f, roughness: 0.9 });
@@ -153,7 +154,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
       // Keep the normal arm transfer but pin the inner yoke through full flexion.
-      const shoulderBlend = smooth(0.02, 0.39, t) * smooth(.10, .39, t);
+      const shoulderBlend = smooth(0.02, 0.39, t) * smooth(.10, .39, t)
+        * (tailored ? .64+.36*smooth(.30,.45,t) : 1);
       const elbowBlend = smooth(0.53, 0.80, t);
       const wristBlend = smooth(0.88, 1, t);
       for (let sideIndex = 0; sideIndex < sides; sideIndex++) {
@@ -665,6 +667,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   // Sculpt a gently tapered face and a swept, asymmetric scalp surface.
   let mouthSurface;
   const head = bone(/^head$/i);
+  const detailed = head && !new URLSearchParams(globalThis.location?.search).has('flatBody');
   if (head) {
     // The sole remaining stock Skin island is a broad, flat neck bridge.
     if (skin && torso) skin.visible = false;
@@ -687,7 +690,18 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         + (tailored ? .005*Math.sin(Math.PI*t)-.015*u : 0);
       return [r*x, -.414+.54*t, (tailored ? -.023 : -.045)+.077*t*t-.013*Math.sin(Math.PI*t)+r*z*(z<0 ? 1.08 : .94)];
     });
-    add(head, neck, faceMaterial, 'neck');
+    const neckSkin=faceMaterial.clone();
+    if (detailed) {
+      // Diffuse occlusion under the jaw and occiput, fading down to the collar.
+      const tones=[], p=neck.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const shade=THREE.MathUtils.smoothstep(p.getY(i),-.27,-.05);
+        tones.push(1-.28*shade,1-.34*shade,1-.37*shade);
+      }
+      neck.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
+      neckSkin.vertexColors=true;
+    }
+    add(head, neck, neckSkin, 'neck');
     const originalEyes = material('Eyes'); if (originalEyes) originalEyes.visible = false;
     // Adult, still stylised face: a broad brow and cheekbones that narrow to a firm round jaw (photo 03).
     const FACE = { cy: .07, cz: .045, rx: .443, ry: .58, rz: .413 };
@@ -855,21 +869,24 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         .07+.58*(v*volume+.17*Math.max(0,-z)*Math.max(0,-v-.24)),
         .045+.413*z*volume*(1+.105*Math.max(0,-z))];
     }
-    const rows=13, cols=88, positions=[], colors=[], indices=[];
+    const rows=12, cols=78, positions=[], colors=[], indices=[];
     const scalpSkin=faceMaterial.color.clone().multiplyScalar(.92);
     const base=hairMaterial.color, tint=new THREE.Color();
     const silver=new THREE.Color(0xd3d1c7), charcoal=new THREE.Color(0x2b2928);
-    for(let r=0;r<=rows;r++) for(let c=0;c<cols;c++){
-      // Spend the last three rings on the hairline roll, where the silhouette changes.
-      const az=2*Math.PI*c/cols, u=r<9 ? .8*r/9 : .8+.2*(r-9)/(rows-9);
+    function pigment(az,u){
       const a=Math.abs(Math.atan2(Math.sin(az),Math.cos(az)));
       const side=smooth01(.68,1.2,a)*(1-.94*smooth01(1.65,2.4,a));
       const grain=.5+.31*Math.sin(23*az+u*2)+.19*Math.sin(33*az-u);
       const grey=side*smooth01(.51,.81,u)*(.61+.06*grain);
       tint.copy(charcoal).lerp(silver,grey).multiplyScalar(.93+.14*grain);
-      const fade=smooth01(.69+.15*(1-side)-.115*smooth01(2,2.7,a),.946,u);
+      const fade=smooth01(.69+.15*(1-side)-.15*smooth01(2,2.7,a),.92,u);
       tint.lerp(scalpSkin,fade);
-      colors.push(tint.r/base.r,tint.g/base.g,tint.b/base.b);
+      return [tint.r/base.r,tint.g/base.g,tint.b/base.b];
+    }
+    for(let r=0;r<=rows;r++) for(let c=0;c<cols;c++){
+      // Spend the last three rings on the hairline roll, where the silhouette changes.
+      const az=2*Math.PI*c/cols, u=r<9 ? .8*r/9 : .8+.2*(r-9)/(rows-9);
+      colors.push(...pigment(az,u));
       positions.push(...scalp(az,u));
       if(r<rows){
         const i=r*cols+c, j=r*cols+(c+1)%cols;
@@ -888,23 +905,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       fringe.setXYZ(i,nape.x,nape.y,nape.z);
     }
     add(hp,g,hairMaterial,'swept-side-part');
-    // Low relief at the part only. A continuous vertex gradient carries the
-    // silver temples, without contrasting strips on top of the fade.
-    const lockMaterial = new THREE.MeshStandardMaterial({color:0x2e2c2b,roughness:.74,side:THREE.DoubleSide});
-    for(let k=0;k<9;k++){
-      const verts=[], tri=[];
-      for(let i=0;i<=6;i++){
-        const t=i/6, fan=Math.sin(Math.PI*t), az=-.74+.165*k+.39*(1-t);
-        for(const sign of [-1,1]) verts.push(...scalp(az+sign*.024*fan,.14+.48*t,-.006+.015*fan));
-        const q=i*2;
-        if(i<6)tri.push(q,q+2,q+1,q+1,q+2,q+3);
-      }
-      const lock=new THREE.BufferGeometry();
-      lock.setIndex(tri);
-      lock.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
-      lock.computeVertexNormals();
-      add(hp,lock,lockMaterial,'swept-lock-'+k);
-    }
+    const outerHair=hairMaterial.clone();
+    outerHair.side=THREE.DoubleSide;
+    hairCards(THREE,scalp,pigment,detailed,(card,k,outer)=>{
+      add(hp,card,outer ? outerHair : hairMaterial,'swept-lock-'+k);
+    });
     for (const sign of [-1, 1]) {
       // Ears: a rim, a darker inner bowl and a lobe, tucked against the temporal plane.
       // A curled helix returns into the concha. Wider upper rim, narrow lobule.
@@ -915,11 +920,20 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       });
       add(hp,ear,faceMaterial,'ear');
       const inner = add(hp, new THREE.SphereGeometry(1, 9, 6), earMaterial, 'ear-inner');
-      inner.scale.set(.014,.067,.037); inner.position.set(sign*.453,.063,.015);
+      inner.scale.set(.012,.055,.031); inner.position.set(sign*.455,.053,.018);
+      // A low antihelix folds around the darker ear canal, joining the rim
+      // at the top and sinking into the lobule below.
+      if (detailed) {
+        const path=new THREE.CatmullRomCurve3([
+          [.45,-.006,.015],[.466,.034,-.012],[.472,.1,-.022],
+          [.474,.134,.003],[.464,.114,.032]
+        ].map(([x,y,z])=>new THREE.Vector3(sign*x,y,z)));
+        add(hp,new THREE.TubeGeometry(path,12,.010,5,false),faceMaterial,'antihelix');
+      }
       const burn = add(hp, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({color:0xaca9a0}), 'sideburn');   // a little body to the sideburn
       burn.scale.set(.013, .066, .028); burn.position.set(sign * .413, .168, .112); burn.rotation.set(0, sign * .3, sign * -.13);
       const lobe = add(hp, new THREE.SphereGeometry(1, 8, 6), faceMaterial, 'ear-lobe');
-      lobe.scale.set(.037,.042,.04); lobe.position.set(sign*.429,-.051,.024);
+      lobe.scale.set(.036,.040,.038); lobe.position.set(sign*.429,-.039,.024);
     }
 
     // Grey baseball cap (photo 01): six-panel crown with a darker sweatband, a curved bill, a top button and a small
@@ -1161,16 +1175,17 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     // Body grain uses bind-space coordinates so it sticks to the cloth and scalp.
     // Reuse the portrait distance and one draw. No new texture or frame uploads.
     const grain = { value: 0 };
-    const detailed = head && !new URLSearchParams(globalThis.location?.search).has('flatBody');
     if (detailed) {
       const mask = new Uint8Array(positions.length/3);
       for (const part of parts) {
-        const kind = part.name === 'outfit-swept-side-part' || part.name.startsWith('outfit-swept-lock-') ? 2
+        const kind = part.name.startsWith('outfit-swept-lock-') ? 3 : part.name === 'outfit-swept-side-part' ? 2
           : part.name === 'outfit-smooth-shirt-torso' || part.name.startsWith('outfit-continuous-sleeve-') ? 1 : 0;
         if (!kind) continue;
         for (let i=part.vertexStart; i<part.vertexStart+part.vertexCount*(part.doubleSided?2:1); i++) {
           if (kind===1 && home && colors[3*i]>colors[3*i+1]) continue; // bare forearm
-          mask[i]=kind;
+          // Store the 2x6 ribbon coordinate in the existing byte. Decode
+          // before interpolation so the portrait UV and draw count stay intact.
+          mask[i]=kind===3 ? 3+(i-part.vertexStart)%part.vertexCount : kind;
         }
       }
       merged.setAttribute('bodyRegion',new THREE.BufferAttribute(mask,1));
@@ -1192,7 +1207,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       if (!detailed) return;
       shader.uniforms.bodyDetail = grain;
       shader.vertexShader = 'attribute float bodyRegion; varying vec4 vBody; varying vec3 vFiber;\n' + shader.vertexShader.replace(
-        '#include <begin_vertex>', '#include <begin_vertex>\nvBody = vec4(position,bodyRegion);');
+        '#include <begin_vertex>', `#include <begin_vertex>
+          vBody = vec4(position,bodyRegion);
+          if (bodyRegion > 2.5) {
+            float id = bodyRegion-3.0;
+            vBody = vec4(mod(id,2.0), floor(id*.5)*.2, 0., 3.);
+          }`);
       // Transport the comb direction with the head, including turns and nods.
       shader.vertexShader=shader.vertexShader.replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
         vec3 comb = vec3(0.23,-1.0,-0.14);
@@ -1204,12 +1224,17 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         '#include <color_fragment>', `#include <color_fragment>
         if (bodyDetail > 0.0 && vBody.w > 0.5) {
           float relief;
-          if (vBody.w > 1.5) {
+          if (vBody.w > 2.5) {
+            vec2 uv = vBody.xy;
+            float feather = smoothstep(0.,.25,min(uv.x,1.-uv.x))*sin(3.14159*uv.y);
+            float strand = 36.*uv.x+1.7*sin(4.*uv.y+uv.x);
+            relief = feather*(.32+.33*sin(strand)+.19*sin(strand*1.73));
+          } else if (vBody.w > 1.5) {
             vec2 radial = vBody.xz - vec2(0.0,0.05);
             float angle = atan(radial.x,radial.y+0.0001);
             float flow = angle + 0.47*vBody.y + 0.058*sin(5.0*angle+5.0*vBody.y);
             float lock = sin(37.0*flow+3.0*sin(angle*11.0));
-            relief = smoothstep(0.10,0.28,length(radial))*(0.10*sin(94.0*flow+lock)+0.065*sin(151.0*flow)+0.055*lock);
+            relief = (1.0-smoothstep(.05,.29,diffuseColor.g))*smoothstep(0.10,0.28,length(radial))*(0.10*sin(94.0*flow+lock)+0.065*sin(151.0*flow)+0.055*lock);
           } else {
             float warp = 149.0*(vBody.x+0.32*vBody.z);
             relief = 0.055*sin(warp)*sin(170.0*vBody.y+0.45*cos(warp));
@@ -1236,7 +1261,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         }
         #include <opaque_fragment>`);
     };
-    material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v5' : 'home3d-avatar-outfit-baked-v2';
+    material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v6' : 'home3d-avatar-outfit-baked-v2';
     const outfit = new THREE.SkinnedMesh(merged, material);
     outfit.name = 'outfit-baked';
     outfit.userData.parts = parts;
