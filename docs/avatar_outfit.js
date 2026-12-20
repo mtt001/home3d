@@ -1007,6 +1007,23 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
         image.src = new URL('./assets/owner-wash.webp', import.meta.url).href;
       }
     }
+    // Body grain uses bind-space coordinates so it sticks to the cloth and scalp.
+    // Reuse the portrait distance and one draw. No new texture or frame uploads.
+    const grain = { value: 0 };
+    const detailed = head && !new URLSearchParams(globalThis.location?.search).has('flatBody');
+    if (detailed) {
+      const mask = new Uint8Array(positions.length/3);
+      for (const part of parts) {
+        const kind = part.name === 'outfit-swept-side-part' || part.name.startsWith('outfit-swept-lock-') ? 2
+          : part.name === 'outfit-smooth-shirt-torso' || part.name.startsWith('outfit-continuous-sleeve-') ? 1 : 0;
+        if (!kind) continue;
+        for (let i=part.vertexStart; i<part.vertexStart+part.vertexCount*(part.doubleSided?2:1); i++) {
+          if (kind===1 && home && colors[3*i]>colors[3*i+1]) continue; // bare forearm
+          mask[i]=kind;
+        }
+      }
+      merged.setAttribute('bodyRegion',new THREE.BufferAttribute(mask,1));
+    }
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float aRough;\nattribute float aGlow;\nvarying float vRough;\nvarying float vGlow;')
@@ -1015,8 +1032,27 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
         .replace('#include <common>', '#include <common>\nvarying float vRough;\nvarying float vGlow;')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vRough, 0.04, 1.0);')
         .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, vGlow);\n#include <opaque_fragment>');
+      if (!detailed) return;
+      shader.uniforms.bodyDetail = grain;
+      shader.vertexShader = 'attribute float bodyRegion; varying vec4 vBody;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nvBody = vec4(position,bodyRegion);');
+      shader.fragmentShader = 'uniform float bodyDetail; varying vec4 vBody;\n' + shader.fragmentShader.replace(
+        '#include <color_fragment>', `#include <color_fragment>
+        if (bodyDetail > 0.0 && vBody.w > 0.5) {
+          float relief;
+          if (vBody.w > 1.5) {
+            vec2 radial = vBody.xz - vec2(0.0,0.05);
+            float angle = atan(radial.x,radial.y+0.0001);
+            float flow = angle + 0.16*vBody.y + 0.034*sin(5.0*angle+4.0*vBody.y);
+            relief = smoothstep(0.10,0.28,length(radial))*(0.082*sin(94.0*flow)+0.046*sin(151.0*flow));
+          } else {
+            float warp = 149.0*(vBody.x+0.32*vBody.z);
+            relief = 0.032*sin(warp)*sin(170.0*vBody.y+0.45*cos(warp));
+          }
+          diffuseColor.rgb *= 1.0 + bodyDetail*relief;
+        }`);
     };
-    material.customProgramCacheKey = () => 'home3d-avatar-outfit-baked-v1';
+    material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v2' : 'home3d-avatar-outfit-baked-v1';
     const outfit = new THREE.SkinnedMesh(merged, material);
     outfit.name = 'outfit-baked';
     outfit.userData.parts = parts;
@@ -1031,6 +1067,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
     merged.boundingSphere.radius = merged.boundingSphere.radius * 1.9 + 0.35;
     outfit.frustumCulled = true;
     const fit = head?.getObjectByName('head-fit');
-    if (fit) return makePortrait(THREE, outfit, fit);
+    if (fit) return makePortrait(THREE, outfit, fit, detailed ? grain : null);
   }
 }
