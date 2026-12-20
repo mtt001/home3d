@@ -201,3 +201,8 @@ No external models, images or fonts.
 
 Original procedural grass tufts and seven-petal wildflowers in walk3d/meadow.js.
 Vertex colours only, no external textures or models.
+
+### LIFE3 morning coffee
+
+Original procedural stoneware mug, glazed rim, liquid and steam curves
+in life_sip.js. No external artwork or textures.
