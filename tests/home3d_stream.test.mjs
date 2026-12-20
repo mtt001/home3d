@@ -114,3 +114,23 @@ test('outdoor warm-up yields after each layer and never rescans previous layers'
     assert.equal(scans,i);assert.equal(result.done,i);assert.equal(result.complete,i===3);
   }
 });
+
+test('road worker matches the synchronous clipping plan and releases resources',async()=>{
+  const {prepareHomeRoads}=await import('../docs/world/layers/roads.js');
+  const {planRoads}=await import('../docs/world/world_loading.js');
+  const saved=globalThis.self,worker=globalThis.Worker;
+  const roads=[{id:'p',n:'road',k:'residential',w:5,p:[[-5,0],[5,0]]}];
+  const context={grid:{x0:-10,z0:-10,nx:2,nz:2,step:20,h:[0,0,0,0]},data:{roads},transform:{anchor:[0,0]}};
+  let terminated=false;
+  try{
+    globalThis.self={};
+    await import('../docs/world/road_worker.js');
+    globalThis.Worker=class {
+      postMessage(data){self.postMessage=result=>this.onmessage({data:structuredClone(result)});self.onmessage({data});}
+      terminate(){terminated=true;}
+    };
+    await planRoads(context);
+    assert.ok(terminated);assert.ok(context.roadPlan.tiles.size);
+    assert.deepEqual(context.roadPlan,prepareHomeRoads(roads,()=>0,[0,0]));
+  }finally{globalThis.self=saved;globalThis.Worker=worker;}
+});

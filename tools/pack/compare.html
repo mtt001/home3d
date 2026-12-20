@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8">
-<style>body{background:#192638;color:white;font:15px system-ui;margin:8px}canvas{display:block}span{display:inline-block;width:250px;text-align:center}</style>
+<style>body{background:#192638;color:white;font:15px system-ui;margin:0;overflow:hidden}canvas{display:block;width:666px;height:145px}span{display:inline-block;width:235px;text-align:center}</style>
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 <span>Original</span><span>Meshopt</span><span>Absolute difference ×8</span>
 <script type="module">
@@ -21,7 +21,13 @@ for(const name of ['dogs/maji-sculpt-v3','dogs/sara-sculpt-v3','avatar']){
   cam.position.set(name==='avatar'?95:-100,40,400);cam.lookAt(0,0,0);
   let scale,center;
   for(const i of [0,1]){
-    const {scene:model}=await loader.loadAsync('/home3d/assets/'+name+(i?'.opt':'')+'.glb');
+    const {scene:model,animations}=await loader.loadAsync('/home3d/assets/'+name+(i?'.opt':'')+'.glb');
+    const idle=animations.find(clip=>/idle/i.test(clip.name));
+    if(idle){
+      const mixer=new T.AnimationMixer(model);
+      mixer.clipAction(idle).play();mixer.update(3.3);
+      model.updateMatrixWorld(true);
+    }
     const box=new T.Box3().setFromObject(model,true),size=box.getSize(new T.Vector3());
     scale??=Math.min(210/size.x,145/size.y);center??=box.getCenter(new T.Vector3());
     const holder=new T.Group();holder.add(model);holder.scale.setScalar(scale);

@@ -21,3 +21,21 @@ export function warmStages(world,x,z){
       id:layer.id,fraction:finished?1:world.progress};
   };
 }
+
+export async function planRoads(context){
+  if(!globalThis.Worker)return;
+  let worker,timer;
+  try{
+    worker=new Worker(new URL('./road_worker.js',import.meta.url),{type:'module'});
+    const result=await new Promise((resolve,reject)=>{
+      timer=setTimeout(()=>reject(Error('Road plan timeout')),5000);
+      worker.onmessage=e=>resolve(e.data);
+      worker.onerror=reject;
+      worker.onmessageerror=reject;
+      worker.postMessage({roads:context.data.roads,grid:context.grid,anchor:context.transform.anchor});
+    });
+    context.roadPlan=result.plan;
+    context.roadWorkerMs=result.ms;
+  }catch{/* No module worker or incomplete deploy: roadsLayer builds locally. */}
+  finally{clearTimeout(timer);worker?.terminate();}
+}

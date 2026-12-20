@@ -4,7 +4,7 @@ export const HOME_FOOTPRINT = '480862188';
 export const TOWER_CENTER = [10.21, 7.55]; // shared plan metres, tower outline
 import {retryAsync} from './fetch_retry.js';
 import {readWorldPreference,writeWorldPreference} from './home_overview.js';
-import {terrainPriority,warmStages} from './world_loading.js';
+import {terrainPriority,warmStages,planRoads} from './world_loading.js';
 import {gridHeight} from '../walk3d/terrain_minimap.js';
 
 // Stream indexes omit OSM IDs. This fingerprint identifies the footprint from
@@ -203,6 +203,10 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       {courtyardLayer},{gateLayer},{parkLayer},{landmarksLayer},{streetscapeLayer},{streetscape},{trafficLayer},
       {pedestriansLayer},{skyLayer},{shopfrontLayer},{lobbyGuardLayer}]=await modules;
     const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
+    if(responsive){
+      if(enabled)loading.textContent='大環境 · 道路分區';
+      await planRoads(context);
+    }
     context.loadTile=loadTile;context.homeOverview=homeOverview;
     context.mobilitySignals=mobilitySignals;
     // lazy layers are detail that is not needed for the first view; they are
