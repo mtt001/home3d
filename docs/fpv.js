@@ -30,6 +30,7 @@ import * as ExerciseSets from './avatar_exercise.js';
 import { createExercise, SPACE as WORKOUT_SPACE } from './avatar_exercise.js';
 import { workoutSpots } from './fpv_workout.js';
 import * as WorkoutFloor from './fpv_workout.js';
+import * as Company from './fpv_company.js';
 import * as OrbitGeometry from './fpv_orbit.js';
 
 // A raycast needs the meshes that are actually drawn. The world can finish
@@ -928,6 +929,16 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
       const standard=direct(normal,anchor,cameraWalls,life.pose,reducedMotion.matches);
       let view=standard, targets=guideTargets;
+      if(life.pose&&dogs.length){
+        view=Company.frame?.(standard,life.pose,anchor,formClip,reducedMotion.matches)??standard;
+        if(view!==standard){
+          for(let i=0;i<Math.min(dogs.length,formTargets.length);i++){
+            const d=dogs[i];
+            formTargets[i].set(d.x-cx,20+(d.elevation||0),d.y-cy);
+          }
+          targets=dogs.length>=formTargets.length?formTargets:[formTargets[0]];
+        }
+      }
       if (seated || life.pose) formView?.reset?.();
       else if (formView && OrbitGeometry.wallFraction) {
         view=formView.frame?.(standard,{state:exState,dt,point,yaw,orbit:orbit.state,

@@ -174,3 +174,26 @@ test('routes clear the owner and the other dog, including a full sofa handoff',(
     }
   }
 });
+
+test('the companion camera only changes the group shot, including at replay speed',async()=>{
+  const {frame}=await import('./fpv_company.js');
+  const v={dx:-68,dz:18,y:127,targetX:3,targetZ:1,targetY:110};
+  const open=()=>1,origin={x:10,y:10};
+  for(const id of ['cook','eat','desk']){
+    const p={id,yaw:0,weight:1,t:2.39,replaying:true};
+    const a=frame(v,p,origin,open);
+    assert.ok(a!==v&&Math.hypot(a.dx,a.dz)>165,id);
+    const b=frame(v,{...p,yaw:Math.PI/2},origin,open);
+    assert.ok(Math.abs(a.dx-b.dz)<1e-6&&Math.abs(a.dz+b.dx)<1e-6);
+    assert.equal(frame(v,p,origin,()=>.5),v);
+    for(const t of [12,18,24,35,43]){
+      assert.equal(frame(v,{...p,t,replaying:false},origin,open),v);
+      assert.equal(frame(v,{...p,t:t/5},origin,open),v);
+    }
+    assert.deepEqual(frame(v,p,origin,open,true),frame(v,{...p,t:35},origin,open,true));
+    assert.equal(frame(v,{...p,weight:0},origin,open),v);
+  }
+  for(const id of ['tv','feed','sleep','water']){
+    assert.equal(frame(v,{id,t:1,weight:1,yaw:.4},origin,open),v);
+  }
+});
