@@ -17,6 +17,7 @@ import {createSummitGrid} from './summit_grid.js';
 import {loadStreamWorld} from './world-stream-loader.js';
 import {WorldStreamCache} from './world-stream-cache.js';
 import {makeDogRig} from '../dog_rig.js';
+import {pickupBeat,PICKUP_TIME} from './fetch_throw.js';
 import {createWalkAvatar} from './owner_avatar.js';
 import {createWalker} from './walker_fallback.js';
 import {seekPosition,seekDistance,seekPercent} from './seek_progress.js';
@@ -408,9 +409,9 @@ function skyControls(){
 skyControls();
 $('night').onclick=()=>{dark=!dark;skyControls();};
 $('rain').onclick=()=>{rain=!rain;skyControls();};
-let pivot=null,pivotWalk=0;
+let pivot=null,pivotWalk=0,pickup=null;
 function turnHome(){
-  returning=true;travelSign=-1;playing=true;pause=0;scent=null;
+  pickup=null;returning=true;travelSign=-1;playing=true;pause=0;scent=null;
 }
 $('goHome').onclick=turnHome;
 const parkRoute=routes.find(r=>r.rt.park);
@@ -498,7 +499,7 @@ let manual=false,followRadius=6.3,travelSign=1,coreYaw=null;
 const held=new Map();
 function seek(distance){
   closeLens?.reset();if(watchFetch)setFetch(false);
-  pivot=null;pivotWalk=0;
+  pivot=null;pivotWalk=0;pickup=null;
   returning=false;gameTime=0;travelSign=1;
   scent=null;lastSniff=-Infinity;playBlend=0;stride=distance;
   done=clamp(distance,0,routes[R].len);pause=phase=0;snap=true;
@@ -601,7 +602,7 @@ function loop(){
   const before=done;
   const input=core&&held.size?Math.sign([...held.values()].reduce((a,b)=>a+b,0)):0;
   if(input){
-    pivot=null;pivotWalk=0;
+    pivot=null;pivotWalk=0;pickup=null;
     returning=false;gameTime=0;playing=false;pause=0;travelSign=input;
     done=outdoor.advanceManual(done,input,dt,rt.len);
     next=rt.stops.findIndex(s=>s.d>done+.001);
@@ -612,7 +613,15 @@ function loop(){
       else {pivot=null;done=returnStep(done,dt,speed);}
       if(done<=0)playing=false;
     }else if(rt.rt.meadow&&live&&done>=rt.len){
-      gameTime+=dt;
+      const pickupAt=7.3;
+      if(detailed&&owner.palms&&mode!==1&&gameTime<pickupAt&&gameTime+dt>=pickupAt&&garden?.ball.visible){
+        pickup={elapsed:gameTime-pickupAt,rest:garden.ball.position.clone().sub(man.position),spin:garden.ball.quaternion.clone()};
+      }
+      if(pickup){
+        pickup.elapsed+=dt;
+        gameTime=pickupAt+Math.max(0,pickup.elapsed-PICKUP_TIME);
+        if(pickup.elapsed>=PICKUP_TIME+1.9)pickup=null;
+      }else gameTime+=dt;
       if(gameTime>=PLAY_SECONDS||!garden){
         if(detailed&&garden&&coreYaw!==null){
           const end=rt.sample(done),back=rt.sample(done-1.6).sub(end);
@@ -647,7 +656,8 @@ function loop(){
   const moving=done!==before;
   if(moving)stride+=Math.abs(done-before);
   const playingDogs=live&&rt.rt.park&&done>=rt.len&&!returning;
-  const beat=playingDogs&&rt.rt.meadow&&garden?parkBeat(gameTime):null;
+  let beat=playingDogs&&rt.rt.meadow&&garden?parkBeat(gameTime):null;
+  if(beat&&pickup)beat=pickupBeat(beat,pickup.elapsed,pickup.rest,pickup.spin);
   playBlend+=((playingDogs?1:0)-playBlend)*(1-Math.exp(-dt*2));
   phase=moving?phase+Math.abs(done-before)*5:phase*Math.exp(-dt*14);
   const p=rt.sample(done);

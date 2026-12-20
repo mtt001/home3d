@@ -1,5 +1,5 @@
 import {fetchFocus} from './fetch_focus.js';
-import {throwPose,throwingHand} from './fetch_throw.js';
+import {pickupPose,throwPose,throwingHand} from './fetch_throw.js';
 import {createAvatar} from '../avatar_rig.js';
 
 // Evaluate the shared rig in centimetres before mounting it in the metre scene.
@@ -51,20 +51,21 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }
     // The shared rig computes foot grounding using world-space centimetres.
     rigScene.add(avatar.root);
-    const play=throwPose(THREE,beat);
-    avatar.update({play,x:0,z:0,yaw:-yaw,walking,walkDistance,playback,holdLeash:true,visible,dt});
+    const play=beat?.pickup?pickupPose(THREE,beat):throwPose(THREE,beat);
+    avatar.update({play,x:0,z:0,yaw:-yaw-(beat?.pickup?.bend||0),walking,walkDistance,playback,holdLeash:true,visible,dt});
     root.add(avatar.root);
     root.updateMatrixWorld(true);
     if (!visible || !palms?.palml || !palms?.palmr) return null;
     const hands=[palms.palml,palms.palmr].map(bone =>
       bone.localToWorld(new THREE.Vector3(0,.18,0)));
     if(play){
-      const palm=beat.round?palms.palmr:palms.palml;
+      const side=beat.pickup?1:beat.round;
+      const palm=side?palms.palmr:palms.palml;
       hand??=throwingHand(THREE);
       ballHand=hand.cup(palm,palms,beat,play.reaches[0]);
-      transfer={side:beat.round,weight:play.reaches[0].weight};
+      transfer={side,weight:play.reaches[0].weight};
       // Slip the handle back to the wrist while the fingers cup the ball.
-      hands[beat.round].lerp(palm.getWorldPosition(new THREE.Vector3()),play.reaches[0].weight);
+      hands[side].lerp(palm.getWorldPosition(new THREE.Vector3()),play.reaches[0].weight);
     }
     return hands;
   }

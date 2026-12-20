@@ -163,10 +163,18 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,ro
           ball.position.set(x,floorAt(x,z)+BALL_RADIUS+lift,z);
           distance-=travel;
         }
+        if(beat.pickup){
+          const {rest,hold}=beat.pickup;
+          ball.position.copy(p).add(rest);
+          if(palm)ball.position.lerp(palm,hold);
+          ball.position.y=Math.max(ball.position.y,floorAt(ball.position.x,ball.position.z)+BALL_RADIUS);
+          distance=0;
+        }
         ball.quaternion.setFromAxisAngle(spin,distance/BALL_RADIUS);
+        if(beat.pickup?.spin)ball.quaternion.slerp(beat.pickup.spin,1-beat.pickup.rise);
         ball.scale.setScalar(size);
         if(shadow.visible){
-          const y=beat.releasedFor>=0?floorAt(ball.position.x,ball.position.z):surface;
+          const y=beat.pickup||beat.releasedFor>=0?floorAt(ball.position.x,ball.position.z):surface;
           const height=Math.max(0,ball.position.y-y-BALL_RADIUS);
           shadow.position.set(ball.position.x,y+.009,ball.position.z);
           shadow.scale.setScalar(.21+.18*height);

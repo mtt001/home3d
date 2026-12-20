@@ -1779,3 +1779,53 @@ test('WORLD3 automatic return pivots on the meadow with both leads on their own 
   assert.ok(Math.abs(Math.cos(angle-bearing)-1)<1e-10);
   assert.deepEqual(homePivot(start,bearing,10),homePivot(start,bearing,TURN_SECONDS));
 });
+
+import {pickupBeat,PICKUP_TIME} from '../docs/walk3d/fetch_throw.js';
+test('WORLD3 the returned ball stays on the paving until the right hand closes and lifts it into throw two',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {createWalkAvatar}=await import('../docs/walk3d/owner_avatar.js');
+  const {THREE:T,avatar,bone}=await load();
+  const scene=new T.Scene(),p=new T.Vector3(lawn[0],15.57,lawn[1]);
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color();scene.fog=new T.Fog(0,20,300);
+  const garden=buildGarden(T,scene,{sample:()=>p},()=>p.y,()=>p.y,space,new T.Texture());
+  const dogs=[42,40].map((h,i)=>makeDogRig(T,{id:'狗-'+(i+1),h}).root);
+  const fallback=new T.Group();fallback.userData.pose=()=>{};
+  const owner=createWalkAvatar({THREE:T,scene,fallback,
+    createRig:()=>({root:avatar.root,load:async()=>{},update:avatar.update})});
+  const frame={position:p,direction:new T.Vector3(.046,0,1).normalize(),
+    visible:true,walking:false,dt:1/60,walkDistance:0,playback:1};
+  owner.update(frame);await Promise.resolve();
+  const {ball}=garden;
+  let rest,spin,last,rotation,previous;
+  for(let i=360;i<660;i++){
+    const elapsed=i/60-7.3;
+    if(elapsed>=0&&!rest){
+      rest=ball.position.clone().sub(p);spin=ball.quaternion.clone();
+    }
+    const beat=pickupBeat(parkBeat(i/60-Math.min(PICKUP_TIME,Math.max(0,elapsed))),elapsed,rest,spin);
+    owner.update({...frame,beat});
+    dogs.forEach((dog,k)=>{
+      dog.scale.setScalar(.01);
+      const q=parkDog(p,k,beat);
+      dog.position.set(q.x,p.y,q.z);dog.rotation.y=Math.atan2(-q.dz,q.dx);
+      dog.userData.update(frame.dt,{state:'stand'});
+    });
+    garden.update({enabled:true,p,dt:frame.dt,dogs,dark:false,rain:false,reduced:false,beat,palm:owner.ballHand});
+    if(elapsed<0)continue;
+    const wrist=bone('palmr').getWorldPosition(new T.Vector3());
+    const angle=bone('palmr').getWorldQuaternion(new T.Quaternion());
+    assert.ok(ball.visible&&ball.scale.x===1&&ball.position.y>=p.y+BALL_RADIUS-1e-6);
+    if(elapsed<=1){
+      assert.ok(ball.position.distanceTo(rest.clone().add(p))<1e-6);
+      assert.ok(ball.quaternion.angleTo(spin)<1e-6);
+    }
+    if(i===498)assert.ok(owner.ballHand.distanceTo(ball.position)<.035);
+    if(elapsed>1.2)assert.ok(ball.position.distanceTo(owner.ballHand)<.01);
+    if(last){
+      assert.ok(wrist.distanceTo(last)<.06&&angle.angleTo(rotation)<.12,'wrist '+i);
+      assert.ok(previous.distanceTo(ball.position)<.06,'ball '+i);
+    }
+    last=wrist;rotation=angle;previous=ball.position.clone();
+  }
+});
