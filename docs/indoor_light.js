@@ -1,3 +1,4 @@
+import {apertures,blockers,shafts} from './window_light.js';
 // Interior dimensions are in cm. Three r160 prefilters this linear panorama
 // into a cached PMREM. Broad, dim surfaces leave room for the daylight rig.
 function panorama(T) {
@@ -20,7 +21,7 @@ export function casts(f){
 }
 
 // Bake floor contacts only when the layout changes. No screen-space pass.
-function bake(T,M,cx,cy,glow){
+function bake(T,M,cx,cy,glow,ray){
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=384;
   const ctx=canvas.getContext('2d');
@@ -55,20 +56,24 @@ function bake(T,M,cx,cy,glow){
     const aperture=opening?new T.Vector4(opening.x0,opening.x1,opening.y0,opening.top):new T.Vector4();
 
     mat.onBeforeCompile=s=>{
+      s.uniforms.windowRay=ray;s.uniforms.sill={value:opening?.sill??0};
       s.uniforms.aperture={value:aperture};s.uniforms.sunlight=glow;
       s.uniforms.planAO={value:map};s.uniforms.planOrigin={value:uv};
       s.vertexShader='varying vec2 planUV;uniform vec2 planOrigin;\n'+s.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\nplanUV=((modelMatrix*vec4(transformed,1.)).xz+planOrigin)*.45/vec2(512.,384.);');
-      s.fragmentShader='varying vec2 planUV;uniform sampler2D planAO;uniform vec4 aperture;uniform float sunlight;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      s.fragmentShader='varying vec2 planUV;uniform sampler2D planAO;uniform vec3 windowRay;uniform float sill;uniform vec4 aperture;uniform float sunlight;\n'+s.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         float contact=texture2D(planAO,planUV).r;
         float bounce=.8;
         if(aperture.w>0.){
           vec2 p=planUV*vec2(512.,384.)/.45-vec2(64.,48.);
           float depth=max(0.,p.y-aperture.z);
-          float x=p.x-.26*depth;
+          float travel=depth/max(.001,-windowRay.z);
+          float x=p.x+windowRay.x*travel;
+          float height=windowRay.y*travel;
           float sides=smoothstep(-14.,14.,min(x-aperture.x,aperture.y-x));
-          float beam=smoothstep(45.,70.,depth)*(1.-smoothstep(.8*aperture.w,aperture.w,depth));
+          float beam=smoothstep(-9.,9.,min(height-sill,aperture.w-height))
+            *smoothstep(0.,.15,-windowRay.z);
           float mullion=smoothstep(0.,8.,abs(x-.5*(aperture.x+aperture.y)));
           bounce+=sunlight*(.46*(1.-smoothstep(0.,275.,depth))+1.4*sides*beam*(.68+.32*mullion));
         }
@@ -80,7 +85,9 @@ function bake(T,M,cx,cy,glow){
 }
 
 export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
-  const glow={value:0},ao=bake(T,M,cx,cy,glow),env=panorama(T);
+  const windows=apertures(M),shell=blockers(M,windows),rays=shafts(T,scene,M,windows,cx,cy);
+  const ray={value:new T.Vector3()};
+  const glow={value:0},ao=bake(T,M,cx,cy,glow,ray),env=panorama(T);
   const grain=new Uint8Array(64*64*4);
   for(let i=0;i<grain.length;i+=4)grain[i+1]=215+Math.floor(39*(.5+.5*Math.sin(i*i*.037)));
   const plaster=new T.DataTexture(grain,64,64);
@@ -91,7 +98,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   // One depth-only batch. Never toggle castShadow on shared assets or
   // render the outside neighbourhood into the interior directional map.
   const depthScene=new T.Scene();
-  const shapes=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),128);
+  const shapes=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),192);
   shapes.castShadow=true;shapes.frustumCulled=false;depthScene.add(shapes);
   const shadow=renderer.shadowMap,renderDepth=shadow.render.bind(shadow);
   const savedGround=new T.Color();
@@ -134,7 +141,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       for(const i of [-10,10])put(shapes,x+i*Math.cos(a),y+41,z-i*Math.sin(a),14,82,16,a);
     }
   }
-  function update({inside,items,groups,furniture,day}){
+  function update({inside,items,groups,furniture,day,solar=false,beams=true}){
     if(active!==inside){
       active=inside;
       if(active){
@@ -151,8 +158,11 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       }
     }
     glow.value=active?Math.min(1,day)*.64:0;
+    rays(active&&solar&&beams,sun);
     if(!active)return;
+    ray.value.copy(sun.position).normalize();
     shapes.count=soft.count=0;
+    if(solar)for(const b of shell)put(shapes,b[0]-cx,b[1],b[2]-cy,b[3],b[4],b[5],0);
     const solids=[];
     if(furniture)for(const f of items){
       const g=groups.get(f.id);

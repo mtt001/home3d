@@ -2932,7 +2932,8 @@ function loop(now=0, frame=null) {
     performancePanel.onXRChange(xrPresenting);
   }
   fpvCardboard.refresh();
-  const lampsOn=daylight.period==='night'||daylight.period==='dusk'||interiorLights[0]?.intensity>0;
+  const lampsOn=solarButton.getAttribute('aria-pressed')==='true'
+    ? (interiorLights[0]?.intensity??0)/58000 : Number(daylight.period==='night'||daylight.period==='dusk'||interiorLights[0]?.intensity>0);
   const cutaway=camera.position.y>M.wallHeight||wh.value<100||!furnAll.checked||!furnRoot.visible;
   for(const update of pendants)update?.(lampsOn,cutaway);
   groups.get('臥室1-2')?.userData.lampUpdate?.(lampsOn);
@@ -2982,7 +2983,7 @@ function loop(now=0, frame=null) {
       !homeWorld.world?.context.journeyActive&&(fpv.active||closeOrbit);
     if(inside!==indoorLight.active && !xrPresenting && !homeWorld.world?.context.journeyActive)
       setShadowsEnabled(inside?indoorShadows:outsideShadows);
-    indoorLight.update?.({inside,items,groups,furniture:furnRoot.visible,day:sun.intensity});
+    indoorLight.update?.({inside,items,groups,furniture:furnRoot.visible,day:sun.intensity,solar:solarButton.getAttribute('aria-pressed')==='true'});
   }
   if(streetShell){
     for(const objects of [interiorObjects,openRootInteriorObjects]){
@@ -3035,6 +3036,7 @@ function setShadowsEnabled(enabled) {
   });
   materials.forEach(material => { material.needsUpdate = true; });
 }
+const solarButton=document.getElementById("solarToggle");
 installSolar({T:THREE,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
 let indoorShadows=true, outsideShadows=false;
 shadowToggleButton.onclick = () => {

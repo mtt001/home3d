@@ -1,3 +1,4 @@
+import {apertures} from './window_light.js';
 import * as seasons from './season_clock.js';
 import * as nightClock from './world/layers/night_clock.js';
 import {loadHomeOrientation} from './home_orientation.js';
@@ -24,7 +25,7 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     <div class="solar-row"><label>季節<select data-season><option value="spring">春</option><option value="summer">夏</option><option value="autumn">秋</option><option value="winter">冬</option></select></label>
       <button data-play>▶ 快轉一天</button></div>
     <div class="solar-row"><label><input type="checkbox" data-auto checked>日落自動開燈</label></div>
-    <small></small><small></small><button data-solar-now>回到現在</button> <button data-solar-stop>結束預覽</button>`;
+    <small></small><small></small><button data-solar-now>真實時間</button> <button data-solar-stop>結束預覽</button>`;
   document.body.append(panel);panel.hidden=true;
   const $=s=>panel.querySelector(s),date=$('[type=date]'),time=$('[type=range]'),sky=$('select'),lamp=$('[type=checkbox]');
   let saved,feed,interval,live,reading,roof,panes=[];
@@ -63,7 +64,7 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
       date.value=value.date;time.value=value.minute;sky.value=value.sky;lamp.checked=value.lamp;
       update();
     });
-  const win=M.openings.find(o=>o.style==='living_street');
+  const win=apertures(M).find(o=>o.style==='living_street');
   // Estimate the visible sky fraction from glazing area and the room's floor area.
   const room=M.rooms.find(r=>r.name.startsWith('客廳'));
   const skyView=win&&room?Math.min(.9,Math.sqrt(Math.abs(win.x1-win.x0)*(win.top-win.sill)/(room.area*10000))):.5;
@@ -79,18 +80,22 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
       lastSeason=season.value=outside.value=name;
       weather.setSeason?.(name);
     }
-    const light=lighting(at,live?reading:record??sky.value,skyView,-(orientation?.northBearingDeg??0));
-    const normal=orientation?.windows.find(w=>w.name===win?.name)?.normalPlan??[0,-1];
+    const light=lighting(at,live?reading:record??sky.value,skyView,-(orientation?.northBearingDeg??0),M.worldOrigin);
+    const normal=[win?.nx??0,win?.nz??-1];
     const windowSun=light.direct>0&&normal[0]*light.vector[0]+normal[1]*light.vector[2]>0;
     const {elevation,azimuth,direct,ambient,day,vector}=light;
     sun.position.set(...vector.map(v=>v*1700));sun.intensity=direct;
-    sun.color.setHex(elevation<12?0xffbf86:0xfff5e4);
+    const warm=1-T.MathUtils.smoothstep(elevation,1,32);
+    const twilight=T.MathUtils.smoothstep(elevation,-12,-4)*(1-T.MathUtils.smoothstep(elevation,-4,8));
+    sun.color.setHex(0xfff5e4).lerp(new T.Color(0xff994c),warm);
+    hemisphere.color.setHex(0xffffff).lerp(new T.Color(0x91b8ff),1-day);
     hemisphere.intensity=ambient+.23+.55*day;
     interiorFill.intensity=.34-.15*day;
     const power=auto.checked?seasons.lampPower?.(elevation):Number(lamp.checked);
     lamp.checked=power>0;
-    interiorLights.forEach(l=>l.intensity=power*49000);
-    scene.background.setHex(0x111d35).lerp(new T.Color(sky.value==='sunny'?0xd5e9fa:0xcad2dc),day).lerp(new T.Color(seasons.profiles[name].sky),day*.23);
+    interiorLights.forEach(l=>{l.color.setHex(0xffa757);l.intensity=power*58000;});
+    scene.background.setHex(0x111d35).lerp(new T.Color(sky.value==='sunny'?0xd5e9fa:0xcad2dc),day).lerp(new T.Color(seasons.profiles[name].sky),day*.23)
+      .lerp(new T.Color(0x365897),twilight*.84);
     const wet=sky.value==='rain';
     weather.setRain(wet);rain.value=wet?'rain':'sunny';
     $('output').value=(live?'現在 ':'模擬 ')+hhmm;
@@ -106,6 +111,8 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     scene.remove(roof);roof.geometry.dispose();roof.material.dispose();
     panes.forEach(m=>m.castShadow=true);panes=[];
     weather.setRain(saved.rain==='rain');rain.value=saved.rain;
+    hemisphere.color.setHex(0xffffff);
+    interiorLights.forEach(l=>l.color.setHex(0xffc36b));
     daylight.setPeriod(saved.period);
 
     saved=null;button.setAttribute('aria-pressed','false');panel.hidden=true;

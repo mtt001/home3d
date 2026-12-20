@@ -88,10 +88,15 @@ export function lamp(T,parent,x,y,z,pendant=false){
   piece(pendant?9:5,pendant?19:10,12,center,shade);
   const glowGroup=new T.Group();g.add(glowGroup);
   glow(T,glowGroup,0,center-6.5,0,pendant?84:45);
+  const halo=glowGroup.children[0];
+  halo.material=halo.material.clone();
   // The cutaway has no ceiling. Hide suspended fixtures in overhead views.
   return (lit,overhead)=>{
     g.visible=!pendant||!overhead;
-    glowGroup.visible=lit;
-    shade.emissive.setHex(lit?0xffc378:0);
+    const power=Number(lit);
+    glowGroup.visible=power>0;
+    halo.material.opacity=power;
+    shade.emissive.setHex(0xffa757);
+    shade.emissiveIntensity=power*2.6;
   };
 }

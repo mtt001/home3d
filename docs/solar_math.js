@@ -20,8 +20,8 @@ export function taipei(date){
   const iso=new Date(+date+8*3600000).toISOString();
   return {day:iso.slice(0,10),minute:Number(iso.slice(11,13))*60+Number(iso.slice(14,16))};
 }
-export function lighting(date,weather,skyView=.65,north=0){
-  const {azimuth,elevation}=solarPosition(date);
+export function lighting(date,weather,skyView=.65,north=0,origin){
+  const {azimuth,elevation}=solarPosition(date,origin?.lat,origin?.lon);
   const a=(azimuth+north)*Math.PI/180,h=elevation*Math.PI/180;
   const height=Math.max(0,Math.sin(h)),day=Math.min(1,Math.max(0,(elevation+6)/16));
   const [dni,dhi]=({sunny:[860,108],cloudy:[400,205],overcast:[45,160],rain:[5,82]})[weather]??[weather?.dni??570,weather?.dhi??145];
