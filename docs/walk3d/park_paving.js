@@ -77,5 +77,62 @@ export function parkPaving(T,roads,meadow,ground){
   const mesh=new T.Mesh(pavingStrip(T,road,index,ground),new T.MeshLambertMaterial({map,transparent:true,opacity:0,depthWrite:false}));
   mesh.renderOrder=-1; // lay the stone down before transparent contact shadows
   mesh.name='Lakeside paving';
+  mesh.userData.rain=wetStone(T,mesh.material);
   return mesh;
+}
+
+// Coordinates follow the mapped strip, including bends. Keep the shallow
+// pools independent of the periodic drop field to avoid rows of identical marks.
+export function wetStone(T,material){
+  const state=new T.Vector3();
+  material.customProgramCacheKey=()=>'walk-lakeside-rain-1';
+  material.onBeforeCompile=shader=>{
+    const marker='#include <opaque_fragment>';
+    if(!shader.fragmentShader.includes(marker))return;
+    shader.uniforms.stoneRain={value:state};
+    shader.fragmentShader=`uniform vec3 stoneRain;
+    float rainRing(vec2 delta,float age,float pixel){
+      float radius=age*(.21-.045*age);
+      float d=length(delta)-radius;
+      float width=max(.004,pixel);
+      float rim=1.-smoothstep(0.,width,abs(d));
+      float echo=1.-smoothstep(0.,width,abs(d+.025));
+      return (rim+.45*echo)*smoothstep(0.,.09,age)*(1.-age)*(1.-smoothstep(.005,.018,pixel));
+    }
+    `+shader.fragmentShader.replace(marker,`
+    float wetStoneAmount=stoneRain.y;
+    if(wetStoneAmount>.001){
+      vec2 pathM=vMapUv*2.;
+      float lane=step(1.,pathM.x);
+      float station=pathM.y*.76+lane*.48;
+      float cell=floor(station)+lane*17.;
+      float seed=fract(cell*.618034+.21);
+      vec2 q=vec2(pathM.x-lane-.5-(seed-.5)*.23,(fract(station)-.5)/.76);
+      // Overlap long and short undulations across the strip. A shallow
+      // crown leaves more standing water along the edges of the path.
+      vec2 w=pathM;
+      float relief=.29*sin(dot(w,vec2(4.9,3.4)))+.23*cos(dot(w,vec2(9.1,-2.7)))
+                  +.17*sin(dot(w,vec2(6.2,-8.9)))+.085*sin(dot(w,vec2(17.3,15.2)))
+                  +.048*cos(dot(w,vec2(33.,-25.)))+.027*sin(dot(w,vec2(50.,59.)));
+      float fill=smoothstep(.08,.94,wetStoneAmount);
+      float basin=relief+.37*abs(w.x-1.)-.38;
+      float film=smoothstep(-.11,.13,basin+fill-1.)*smoothstep(0.,.09,min(w.x,2.-w.x));
+      float slope=1.-abs(dot(normal,normalize(vViewPosition)));
+      float pixel=length(fwidth(pathM));
+      vec3 cloud=mix(vec3(.34,.48,.56),vec3(.053,.095,.17),stoneRain.z);
+      vec3 damp=outgoingLight*vec3(.56,.62,.68);
+      damp+=cloud*(.04+.24*slope*slope);
+      float t=stoneRain.x;
+      float rings=rainRing(q-vec2(.063,-.085),fract(t*1.33+seed),pixel)
+        +rainRing(q+vec2(.071,.13),fract(t*1.07+seed*3.),pixel);
+      vec3 pool=mix(damp,cloud,.23+.34*slope);
+      pool+=vec3(.37,.46,.51)*rings*(1.-stoneRain.z*.57);
+      outgoingLight=mix(outgoingLight,mix(damp,pool,film),wetStoneAmount);
+    }
+    `+marker);
+  };
+  return (dt,wet,dusk)=>{
+    if(wet>.001)state.x+=dt;
+    state.y=wet;state.z=dusk;
+  };
 }

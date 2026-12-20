@@ -356,3 +356,8 @@ Original paw pads and chevron sole impressions drawn procedurally in
 `walk3d/rain_tracks.js`. No external assets.
 ### LIFE3 stove utensil crock
 Original procedural glazed ceramic vessel and bands in `life_crock.js`. No external assets.
+
+### WORLD3 · Rain on stone
+
+Original procedural wet stone, sky tint and expanding drop rings in
+`walk3d/park_paving.js`. No external images or environment maps.

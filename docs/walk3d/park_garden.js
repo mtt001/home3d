@@ -124,6 +124,7 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,ro
       shade?.update(dt,reduced,dusk,wet);
       fadeDetail(craft,reduced,dt);
       fadeDetail(paving,reduced,dt);
+      if(paving?.visible)paving.userData.rain(dt,wet,dusk);
       if(!reduced)walkers.userData.animate(dt,{greet:true,people:[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z])});
       ball.visible=!!beat&&size>.001;
       shadow.visible=ball.visible&&!reduced&&!!shadowMap;
