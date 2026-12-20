@@ -1,4 +1,5 @@
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+import {sideSleeper} from './life_rest.js';
 import {brushing,toothbrush} from './life_brush.js';
 import {watering,wateringHands,wateringGrip} from './life_pour.js';
 import {atCounter,coffeeBeat,makeSaucer} from './life_saucer.js';
@@ -115,7 +116,7 @@ function build(T,id,extra,root,head){
 }
 
 export function lifeRig(T,root,arms,model){
-  const rest=recliner(T,model);
+  const rest=recliner(T,model),sleeper=sideSleeper(T,root,model,arms);
   const cache=new Map(),target=new T.Vector3();
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
@@ -146,6 +147,7 @@ export function lifeRig(T,root,arms,model){
     const {group,left,right,base,update}=prop;
     previous=group;group.visible=true;
     const points=hands(id,t);
+    if(id==='sleep'||id==='wake')sleeper?.(pose,points);
     const counter=atCounter(pose);
     if(prop.saucer){
       prop.saucer.visible=!!counter;
@@ -233,6 +235,7 @@ export function lifeRig(T,root,arms,model){
       arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight:palms&&!i?palms.brace:1,weight:reach});
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
+      else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : .13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
       const palm=arms.sides[side].palm;
@@ -268,6 +271,6 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
-  animate.restore=rest.restore;
+  animate.restore=()=>{rest.restore();sleeper?.restore();};
   return animate;
 }

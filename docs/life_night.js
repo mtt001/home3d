@@ -1,5 +1,6 @@
 // Centimetres in the sofa frame. Shared by the bed meshes and dog navigation.
 import { extendedLife, smooth } from './life_story.js';
+import { makePillow, sideRest, reclineAmount } from './life_rest.js';
 export const mats = [
   [36, 107],
   [-64, 87],
@@ -36,6 +37,7 @@ export function nightProps(T, id, { base, right, left, cup, box, mesh }) {
     edge.rotation.x = Math.PI / 2;
     edge.scale.y = 0.86;
   }
+  if (sideRest) return makePillow(T, base, mesh);
   const pillow = mesh(base, new T.SphereGeometry(1, 16, 8), 0xffebda, -63, 47, 44);
   pillow.scale.set(19, 7, 27);
 }
@@ -82,7 +84,7 @@ export function recliner(T, model) {
   }
   function apply(p) {
     if (!extendedLife || !model || !['sleep', 'wake'].includes(p.id)) return;
-    const k = p.weight * (p.id === 'sleep' ? smooth((p.t - 2.5) / 2.6) : 1 - smooth((p.t - 0.7) / 3.1));
+    const k = reclineAmount(p);
     if (!k) return;
     if (k > 0.26) sleepMask(k);
     pos.copy(model.position);

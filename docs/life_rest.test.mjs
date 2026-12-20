@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { load } from '../tools/motion_fixture.mjs';
+import { station } from './owner_life.js';
+import { createNav } from './fpv_nav.js';
+import { reclineAmount } from './life_rest.js';
+
+test('sleep and morning share the same supported pose until the roll reverses', () => {
+  const amount = (id, t, weight = 1) => reclineAmount({ id, t, weight });
+  assert.equal(amount('sleep', 2.5), 0);
+  assert.equal(amount('sleep', 8), amount('wake', 0));
+  assert.equal(amount('wake', 0.7), 1);
+  assert.equal(amount('wake', 4), 0);
+  assert.equal(amount('sleep', 8, 0.5), 0.5);
+});
+
+test(
+  '4C side sleeper keeps both ankles attached, settles on the pillow and wakes without a jump',
+  { skip: !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE) },
+  async () => {
+    const m = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+    const nav = createNav(m, () => m.furniture);
+    const { seat } = station('sleep', m.furniture, nav, nav.spawn());
+    const { avatar, bone, THREE: T } = await load();
+    const { root } = avatar;
+    const frame = (life) =>
+      avatar.update({
+        visible: true,
+        dt: 1 / 60,
+        x: seat.x,
+        z: seat.y,
+        yaw: seat.yaw,
+        seated: !!life,
+        seatOffset: seat.seatOffset,
+        life,
+      });
+    const joint = (name) => root.worldToLocal(bone(name).getWorldPosition(new T.Vector3()));
+    const names = [
+      'head',
+      'palml',
+      'palmr',
+      'lowerlegl',
+      'lowerlegr',
+      'footl',
+      'footr',
+      'fseg-l-1-c',
+      'fseg-r-1-c',
+    ];
+    let last,
+      lengths,
+      step = 0,
+      drift = 0,
+      seam = 0;
+    for (const id of ['sleep', 'wake']) {
+      for (let i = 0; i <= 360; i++) {
+        const t = i / 60;
+        frame({ id, t, weight: 1 });
+        if (id === 'sleep' && t < 2.4) continue;
+        const now = names.map(joint);
+        const spans = [now[3].distanceTo(now[5]), now[4].distanceTo(now[6])];
+        lengths ??= spans;
+        drift = Math.max(drift, ...spans.map((n, j) => Math.abs(n - lengths[j])));
+        if (last) {
+          const delta = Math.max(...now.map((p, j) => p.distanceTo(last[j])));
+          step = Math.max(step, delta);
+          if (i === 0) seam = delta;
+        }
+        last = now;
+        if (id === 'sleep' && i === 360) {
+          const pillow = root.getObjectByName('life-rest-pillow');
+          assert.equal(pillow.morphTargetInfluences[0], 1);
+          // Sample the lowest skin vertex at the temple against the actual
+          // compressed pillow, not the unmodified geometry bounding box.
+          const skin = root.getObjectByName('Cylinder002');
+          const v = new T.Vector3(),
+            temple = new T.Vector3(0, Infinity, 0);
+          for (let j = 0; j < skin.geometry.attributes.position.count; j++) {
+            root.worldToLocal(skin.localToWorld(skin.getVertexPosition(j, v)));
+            if (v.x < -58 && v.z > 43 && v.z < 77 && v.y < temple.y) temple.copy(v);
+          }
+          const origin = root.localToWorld(temple).add(new T.Vector3(0, 20, 0));
+          const hit = new T.Raycaster(origin, new T.Vector3(0, -1, 0)).intersectObject(pillow, false)[0];
+          assert.ok(hit && Math.abs(hit.distance - 20) < 0.8, hit?.distance);
+          const local = pillow.worldToLocal(root.localToWorld(now[0].clone()));
+          assert.ok(Math.abs(local.x) < 15 && Math.abs(local.z) < 15);
+          assert.ok(now[1].x < -40 && now[2].x < -22);
+          assert.ok(now[5].x - now[6].x > 5 && now[3].x - now[4].x > 5);
+        }
+      }
+    }
+
+    assert.ok(drift < 0.2);
+    assert.ok(step < 2.5);
+    assert.ok(seam < 0.3);
+    for (let i = 0; i < 120; i++) frame({ id: 'sleep', t: 6, weight: 1 });
+    for (let i = 0; i < 120; i++) frame(null);
+    for (const side of ['l', 'r']) {
+      assert.ok(Math.abs(joint('foot' + side).x) < 24);
+      assert.ok(Math.abs(joint('foot' + side).z) < 25);
+    }
+    assert.equal(root.getObjectByName('life-rest-pillow').parent.parent.visible, false);
+  },
+);
+test('lifeRest=off retains the previous routine', async () => {
+  const location = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifeRest=off' };
+    const classic = await import('./life_rest.js?classic');
+    assert.equal(classic.sideRest, false);
+  } finally {
+    if (location === undefined) delete globalThis.location;
+    else globalThis.location = location;
+  }
+});

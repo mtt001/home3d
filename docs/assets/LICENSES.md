@@ -240,3 +240,8 @@ generated in life_brush.js. No imported textures, photos or models.
 
 Original canvas wood grain, brass fasteners, armrests and lamp fittings in
 walk3d/park_craft.js. Generated in code without external textures or models.
+
+### LIFE3 daybed pillow
+
+Original procedural cotton pillow, contrasting piping and compression morph
+in life_rest.js. No external textures, photos or models.
