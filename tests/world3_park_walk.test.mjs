@@ -1661,6 +1661,47 @@ test('Lakeside wet stone follows rain and night without another draw or texture,
   }
 });
 
+test('Only contacts inside a filled paving pool throw beads and reset cancels the flight',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene();
+  const {rainTracks}=await import('../docs/walk3d/rain_tracks.js');
+  const {poolDepth}=await import('../docs/walk3d/park_paving.js');
+  const update=rainTracks(T,scene,new T.Texture());
+  const floor=new T.Mesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),new T.MeshBasicMaterial());
+  const step=()=>update(floor,true,1/60,false);
+  let wet,dry;
+  for(let u=.1;u<.9;u+=.05)for(let v=.1;v<.9;v+=.05){
+    const uv={x:u,y:v},depth=poolDepth(uv,1);
+    assert.equal(poolDepth(uv,0),0);
+    if(depth>.99)wet=new T.Vector3(2*u-1,.08,1-2*v);
+    if(depth===0)dry=new T.Vector3(2*u-1,.08,1-2*v);
+  }
+  assert.ok(wet&&dry);
+  floor.userData.poolAt=uv=>poolDepth(uv,1);
+  function land(point,shoe){
+    const stamp=step(),key={};
+    stamp(key,new T.Vector3(2,0,2),0,1,1,shoe);
+    stamp(key,point,0,1,0,shoe);
+  }
+  land(dry,false);
+  assert.equal(scene.getObjectByName('Foot splashes'),undefined);
+  land(wet,true);
+  const splash=scene.getObjectByName('Foot splashes'),m=new T.Matrix4();
+  let peak=0;
+  for(let i=1;i<=25;i++){
+    step();
+    if(i===1)assert.equal(splash.count,16);
+    for(let k=0;k<splash.count;k++){
+      splash.getMatrixAt(k,m);
+      const p=new T.Vector3().setFromMatrixPosition(m);
+      assert.ok(p.y>0&&p.y<.13&&Math.hypot(p.x-wet.x,p.z-wet.z)<.36);
+      peak=Math.max(peak,p.y);
+    }
+  }
+  assert.ok(peak>.1&&!splash.visible);
+  land(wet,false);step();assert.equal(splash.count,12);
+  update(floor,true,0,true);assert.equal(splash.visible,false);
+});
+
 test('A dog can lead across the wet lakeside knot without falling back behind its owner',()=>{
   const space=createWalkSpace(world);
   const x=-66.3,z=-772.9;

@@ -366,3 +366,8 @@ Original procedural handle, mounting posts and trim rings in `life_pull.js`. No 
 
 ### LIFE3 watering can side grip
 Original procedural shaft, curved mounts and collars in `life_pour.js`. No external assets.
+
+### WORLD3 · Foot splashes
+
+Original procedural water beads and landing trajectories in
+`walk3d/step_splash.js`. No external assets.

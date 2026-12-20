@@ -78,6 +78,7 @@ export function parkPaving(T,roads,meadow,ground){
   mesh.renderOrder=-1; // lay the stone down before transparent contact shadows
   mesh.name='Lakeside paving';
   mesh.userData.rain=wetStone(T,mesh.material);
+  mesh.userData.poolAt=uv=>poolDepth(uv,mesh.userData.rain.wet);
   return mesh;
 }
 
@@ -111,9 +112,7 @@ export function wetStone(T,material){
       // Overlap long and short undulations across the strip. A shallow
       // crown leaves more standing water along the edges of the path.
       vec2 w=pathM;
-      float relief=.29*sin(dot(w,vec2(4.9,3.4)))+.23*cos(dot(w,vec2(9.1,-2.7)))
-                  +.17*sin(dot(w,vec2(6.2,-8.9)))+.085*sin(dot(w,vec2(17.3,15.2)))
-                  +.048*cos(dot(w,vec2(33.,-25.)))+.027*sin(dot(w,vec2(50.,59.)));
+      float relief=${reliefGLSL};
       float fill=smoothstep(.08,.94,wetStoneAmount);
       float basin=relief+.37*abs(w.x-1.)-.38;
       float film=smoothstep(-.11,.13,basin+fill-1.)*smoothstep(0.,.09,min(w.x,2.-w.x));
@@ -131,8 +130,27 @@ export function wetStone(T,material){
     }
     `+marker);
   };
-  return (dt,wet,dusk)=>{
+  function update(dt,wet,dusk){
     if(wet>.001)state.x+=dt;
-    state.y=wet;state.z=dusk;
-  };
+    state.y=update.wet=wet;state.z=dusk;
+  }
+  update.wet=0;return update;
+}
+
+// Share the surface harmonics with the CPU contact test. UVs are in
+// two-metre units and remain continuous across the strip's bends.
+const waves=[[.29,4.9,3.4],[.23,9.1,-2.7],[.17,6.2,-8.9],[.085,17.3,15.2],
+  [.048,33,-25],[.027,50,59]];
+const cosine=i=>i===1||i===4;
+const reliefGLSL=waves.map(([a,x,y],i)=>
+  `${a}*${cosine(i)?'cos':'sin'}(dot(w,vec2(${x.toFixed(1)},${y.toFixed(1)})))`).join('+');
+function smooth(lo,hi,v){
+  const t=Math.min(1,Math.max(0,(v-lo)/(hi-lo)));
+  return t*t*(3-2*t);
+}
+export function poolDepth(uv,wet){
+  const x=uv.x*2,y=uv.y*2;
+  let basin=.37*Math.abs(x-1)-.38;
+  for(const [i,[a,u,v]] of waves.entries())basin+=a*(cosine(i)?Math.cos:Math.sin)(u*x+v*y);
+  return smooth(-.11,.13,basin+smooth(.08,.94,wet)-1)*smooth(0,.09,Math.min(x,2-x))*wet;
 }
