@@ -449,13 +449,95 @@ function walkoutPose(o, t, stance) {
   return o;
 }
 
+// Plan once when a new move is selected. The toe is the contact point
+// for a raised heel. The ankle itself must move as that heel settles.
+const stanceToe = f => f.f + toeReach(f.toe);
+function changeStance(from, to, seconds) {
+  const steps = from.feet.map((foot, i) => {
+    const goal = to.feet[i];
+    const floor = footU(foot.toe);
+    const travel = Math.hypot(foot.s - goal.s, stanceToe(foot) - stanceToe(goal));
+    const lifted = Math.max(0, foot.u - floor);
+    const span = travel > .08 || lifted > .08
+      ? .21 + travel / 175 + lifted / 195 : 0;
+    return { i, travel, lifted, span };
+  });
+  // Finish an airborne step first. Otherwise return the extended leg
+  // while the nearer leg continues to carry the pelvis.
+  if (steps[1].lifted > steps[0].lifted + .08 ||
+      steps[0].lifted <= .08 && steps[1].travel > steps[0].travel) steps.reverse();
+  const total = steps[0].span + steps[1].span;
+  if (!total && !from.feet.some(f => f.toe > .01)) return null;
+  const duration = Math.max(seconds, total + .13);
+  function sample(out, time) {
+    const t = clamp(time / duration, 0, 1);
+    if (!t) return copyPose(out, from);
+    if (t === 1) return copyPose(out, to);
+    const k = sm(t);
+    lerpPose(out, from, to, k);
+    let start = 0;
+    for (const { i, span, travel, lifted } of steps) {
+      const a = from.feet[i], b = to.feet[i], f = out.feet[i];
+      const phase = span ? clamp((total*t - start) / span, 0, 1) : 0;
+      const arc = span ? Math.sin(Math.PI * sm(phase)) : 0;
+      const step = span ? sm((phase - .08) / .84) : k;
+      // Lift before travelling. While a shoe supports the body only its
+      // heel may move, with the toe tip pinned in both horizontal axes.
+      f.s = mix(a.s, b.s, step);
+      f.toe = mix(a.toe, b.toe, k);
+      f.f = mix(stanceToe(a), stanceToe(b), step) - toeReach(f.toe);
+      const rise = Math.min(11, 3.4 + travel * .125);
+      f.u = footU(f.toe) + mix(a.u - footU(a.toe), b.u - footU(b.toe), step) +
+        Math.max(0, rise - lifted * .7) * arc;
+      out.shift -= SIDE[i] * Math.min(6.5, 2.2 + .09 * travel) * arc;
+      out.pu -= 1.1 * arc;
+      start += span;
+    }
+    return out;
+  }
+  return {duration, sample};
+}
+
+// An airborne jumping jack cannot turn directly into a step. Play out
+// the same parabola and knee catch, also if another tap arrives in flight.
+function prepareSwitch(floor, from, move, ready, seconds, at) {
+  if (from.hop <= 0) return floor.begin(from, move, ready, seconds);
+  const end = at < .5 ? .5 : 1;
+  const land = jacks(makePose(), end % 1);
+  const after = floor.begin(land, move, ready, seconds);
+  const flight = end - at;
+  let clock = at;
+  return {
+    duration: flight + (after?.duration ?? seconds),
+    get jumpingAt() { return this.arrived ? undefined : clock; },
+    poseAt(out, t, target) {
+      if (t < flight) {
+        clock = at + t;
+        jacks(out, clock % 1);
+        return '先落地，屈膝緩衝';
+      }
+      if (after) return after.poseAt(out, t - flight, target);
+      lerpPose(out, land, target, sm((t - flight) / seconds));
+      return '調整站姿';
+    }
+  };
+}
+
 function floorPassage() {
   let position=0;
   const stance=standPose();
-  function begin(from, move) {
+  function begin(from, move, ready, seconds) {
     const down=move?.id==='pushup'||move?.id==='plank';
     const goal=down?OUT:0, start=position;
-    if (start===goal) return null;
+    if (start===goal) {
+      if (down) return null;
+      const transfer = changeStance(from, ready, seconds);
+      if (!transfer) return null;
+      return {duration:transfer.duration, poseAt(out,t) {
+        transfer.sample(out,t);
+        return '移重心，收穩腳步';
+      }};
+    }
     if (start===0) {
       stand(stance);
       // Preserve the width of a squat or lunge until each foot is lifted.
@@ -465,20 +547,24 @@ function floorPassage() {
           Object.assign(stance.feet[i],f);
       }
     }
-    const before = start === 0 ? .55 : start === OUT ? .50 : 0;
+    const entry = start === 0 ? changeStance(from, stance, .55) : null;
+    const exit = !down ? changeStance(stance, ready, .55) : null;
+    const before = start === 0 ? entry?.duration ?? .55 : start === OUT ? .50 : 0;
     const length=Math.abs(goal-start);
-    const duration=before+length+(down?0:.55);
+    const duration=before+length+(down?0:exit?.duration ?? .55);
     function poseAt(out, elapsed, target) {
       if(elapsed<before) {
         const amount=sm(elapsed/before);
-        if(start===0)lerpPose(out,from,stance,amount);
+        if(entry) entry.sample(out,elapsed);
+        else if(start===0)lerpPose(out,from,stance,amount);
         else lineAt(out,mix(from.pu+DIMS.torso*Math.cos(from.trunk),TOP_S,amount));
         return down?'站穩雙腳':'推起上身';
       }
       const walked=clamp(elapsed-before,0,length);
       position=walked>=length?goal:start+(down?walked:-walked);
       if(elapsed>before+length && !down){
-        lerpPose(out,stance,target,sm((elapsed-before-length)/.55));
+        if(exit)exit.sample(out,elapsed-before-length);
+        else lerpPose(out,stance,target,sm((elapsed-before-length)/.55));
         return '回到站姿';
       }
       walkoutPose(out,position,stance);
@@ -504,7 +590,10 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   const upright=standPose();
   function prepare(move) {
     copyPose(from,pose);
-    passage=floor?.begin(from,move);
+    if (floor) {
+      const ready = move ? movePose(makePose(), move, 0) : upright;
+      passage = prepareSwitch(floor, from, move, ready, transition, passage?.jumpingAt ?? state.seconds % 1);
+    }
     trans=0;
   }
   const stageLabel = (move, time) => {
