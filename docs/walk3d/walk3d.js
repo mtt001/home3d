@@ -375,6 +375,7 @@ shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const audio=createJourneyAudio();
+let updateClips=null,swivelHeight=0;
 let neighbour=null,street=null,streetText=null,garden=null,gameTime=0,returning=false;
 let dark=params.has('night'),rain=params.has('rain');
 if(!game)$('night').disabled=$('rain').disabled=true;
@@ -401,6 +402,10 @@ if(game&&parkRoute)import('./park_garden.js').then(({buildGarden})=>{
 function loadStreet(){
   if(!parkRoute||street)return;
   street={};
+  import('./leash_clips.js').then(({leashClips,SWIVEL_HEIGHT})=>{
+    updateClips=leashClips(T,scene);
+    swivelHeight=SWIVEL_HEIGHT;
+  }).catch(error=>console.warn('Using direct leash attachments',error));
   import('./neighbour.js').then(({makeNeighbour})=>{
     neighbour=makeNeighbour(T,parkRoute,walkSpace,floorAt);
     if(neighbour)scene.add(neighbour.root);
@@ -648,7 +653,7 @@ function loop(){
     dog.userData.walkPhase=snap?0:(dog.userData.walkPhase||0)+Math.min(.4,pace*dt)*8;
     const stepping=live?pace>.085:moving;
     dog.position.set(x,floorAt(x,z),z);
-    const yaw=stepping&&live?Math.atan2(-vz,vx):Math.atan2(-dz,dx);
+    const yaw=stepping&&live&&!beat?Math.atan2(-vz,vx):Math.atan2(-dz,dx);
     dog.rotation.y=snap||(!live&&reverse)||dog.userData.yaw===undefined?yaw:
       outdoor.approachAngle(dog.userData.yaw,yaw,dt);
     dog.userData.yaw=dog.rotation.y;
@@ -671,7 +676,10 @@ function loop(){
     if(!placements[k])return;
     dog.updateMatrixWorld(true);
     const tip=worldDogTip(T,dog,dogItems[k]);
-    if(tip)tips[k].copy(tip);
+    if(tip){
+      tips[k].copy(tip);
+      if(detailed)tips[k].y+=swivelHeight;
+    }
   });
   if(ownerHands&&placements.every(Boolean)){
     leashSystem.update({hands,tips,dt,body:live?p:null,taut:tips.map((tip,i)=>scent?.dog===i||tip.distanceTo(p)>1.2)});
@@ -682,6 +690,7 @@ function loop(){
     if(mode===2)leashes[0].visible=false;
     if(mode===4)leashes[1].visible=false;
   }else leashSystem.hide();
+  updateClips?.(detailed?leashes:null,dogs,tips);
   [man,...dogs].forEach((actor,i)=>{
     shadows[i].visible=actor.visible;
     shadows[i].position.copy(actor.position);shadows[i].position.y+=.034;

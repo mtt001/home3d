@@ -1,7 +1,7 @@
 import {modelBuilder} from '../world/mobility_geometry.js';
 import {pedestriansLayer} from '../world/layers/pedestrians.js';
 import {createWeather} from '../weather.js';
-import {parkDog} from './park_game.js';
+import {parkDog,carryPoint,BALL_RADIUS} from './park_game.js';
 
 export function buildGarden(T,scene,route,ground,floorAt,space){
   const root=new T.Group(),meadow=route.sample(route.len),b=modelBuilder(T);
@@ -67,7 +67,8 @@ export function buildGarden(T,scene,route,ground,floorAt,space){
     roads:tracks.map((p,id)=>({id,p})),routes:[{p:[path[0],tracks[1][0]]}],
     sidewalks:tracks.map((p,road_id)=>({p,road_id,rise:0,w:2,spans:p.slice(1).map((_,i)=>[i,0,1])}))}});
   root.add(walkers);
-  const ball=new T.Mesh(new T.SphereGeometry(.105,14,9),new T.MeshStandardMaterial({color:0xff5621,emissive:0x631800}));
+  const ball=new T.Mesh(new T.SphereGeometry(BALL_RADIUS,16,12),new T.MeshStandardMaterial({color:0xff5621,emissive:0x631800}));
+  ball.name='Fetch ball';
   root.add(ball);scene.add(root);
   const garden=new T.Group();garden.scale.setScalar(.01);scene.add(garden);
   const weather=createWeather(T,{garden,motionQuery:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')});
@@ -85,9 +86,12 @@ export function buildGarden(T,scene,route,ground,floorAt,space){
       if(ball.visible){
         const dog=dogs[beat.round],goal=parkDog(p,beat.round,{...beat,reach:1}),side=beat.round?-1:1;
         const a=p.x+side*.25+(goal.x+side*.18-p.x-side*.25)*beat.toss,c=p.z+(goal.z+.25-p.z)*beat.toss;
-        ball.position.set(a,floorAt(a,c)+.11+beat.lift,c);
-        if(beat.t>6.45)ball.position.set(p.x+side*.47,p.y+.12,p.z+.38);
-        dog.localToWorld(mouth.set(32,29,0));
+        ball.position.set(a,floorAt(a,c)+BALL_RADIUS+beat.lift,c);
+        if(beat.t>6.45){
+          const dropX=p.x+side*.47,dropZ=p.z+.38;
+          ball.position.set(dropX,floorAt(dropX,dropZ)+BALL_RADIUS,dropZ);
+        }
+        carryPoint(dog,mouth);
         ball.position.lerp(mouth,beat.carry);
         ball.scale.setScalar(beat.size);
       }

@@ -243,3 +243,51 @@ test('Passing scooter fade follows each visible dog, gated by follow view',()=>{
   const fallback={vertexShader:'unsupported',fragmentShader:'void main() {}'};
   mat.onBeforeCompile(fallback);assert.equal(fallback.vertexShader,'unsupported');
 });
+
+import {carryPoint,BALL_RADIUS} from '../docs/walk3d/park_game.js';
+import {leashClips,SWIVEL_HEIGHT} from '../docs/walk3d/leash_clips.js';
+test('Both fetchers pivot smoothly and keep facing home until release',()=>{
+  for(const k of [0,1]){
+    let previous;
+    for(let i=0;i<=480;i++){
+      const q=parkDog({x:0,z:0},k,parkBeat(8*k+i/60));
+      assert.ok(Math.abs(Math.hypot(q.dx,q.dz)-1)<1e-6);
+      if(previous)assert.ok(Math.hypot(q.dx-previous.dx,q.dz-previous.dz)<.12);
+      if(i>=285&&i<=420)assert.ok(q.dx*q.x+q.dz*q.z<-.9);
+      previous=q;
+    }
+    assert.ok(previous.dz>.8);
+  }
+});
+test('Fetch follows each muzzle, releases onto grass and keeps swivels on the harness',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),p=new T.Vector3(lawn[0],0,lawn[1]);
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color();scene.fog=new T.Fog(0,20,300);
+  const dogs=[1,2].map(i=>makeDogRig(T,{id:'狗-'+i}).root);
+  const garden=buildGarden(T,scene,{sample:()=>p},()=>0,()=>.03,space);
+  const ball=scene.getObjectByName('Fetch ball'),update=leashClips(T,scene);
+  const clips=scene.getObjectByName('Leash swivels');
+  const frame={enabled:true,p,dt:1/60,dogs,dark:false,rain:false,reduced:true};
+  for(const [k,dog] of dogs.entries()){
+    dog.scale.setScalar(.01);
+    const head=dog.getObjectByName('head');
+    for(const time of [5,5.5,6,7.05]){
+      const beat=parkBeat(8*k+time),q=parkDog(p,k,beat);
+      dog.position.set(q.x,0,q.z);dog.rotation.y=Math.atan2(-q.dz,q.dx);
+      dog.userData.update(1/60,{state:'chase',phase:time*4,speed:135});
+      head.rotation.y+=.23;
+      garden.update({...frame,beat});
+      if(time<7){
+        const local=head.worldToLocal(ball.position.clone());
+        assert.ok(local.distanceTo(new T.Vector3(14,-4.2,0))<1e-6);
+      }else assert.ok(Math.abs(ball.position.y-.03-BALL_RADIUS)<1e-6);
+      const anchor=worldDogTip(T,dog),tip=anchor.clone();tip.y+=SWIVEL_HEIGHT;
+      update(dogs.map((_,i)=>({visible:i===k})),dogs,[tip,tip]);
+      const m=new T.Matrix4();clips.getMatrixAt(0,m);
+      assert.equal(clips.count,1);
+      assert.ok(new T.Vector3().setFromMatrixPosition(m).distanceTo(anchor)<.0001);
+    }
+  }
+  update(null,dogs,[]);assert.equal(clips.visible,false);
+  assert.ok(carryPoint(new T.Group(),new T.Vector3()).toArray().every(Number.isFinite));
+});

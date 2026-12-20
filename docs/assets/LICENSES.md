@@ -163,3 +163,8 @@ RENDER3 phase 3 adds original real-time fur, skin and rim lighting in
 Original Home3D procedural neighbour, cap, companion dog and lead in
 walk3d/neighbour.js. Collar tones, scooter pass and park calls are synthesized
 locally in world/journey_audio.js with Web Audio. No samples or external art.
+
+### WORLD3 · Fetch close-up
+
+Original procedural brass leash swivels (walk3d/leash_clips.js) and updated
+fetch motion for the existing Home3D ball. No external textures or models.

@@ -7,6 +7,7 @@ export function meadowRoute(world,route){
 }
 
 const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
+export const BALL_RADIUS=.055;
 export const PLAY_SECONDS=16;
 export function parkBeat(seconds){
   const round=seconds<8?0:1,t=seconds-round*8;
@@ -26,7 +27,15 @@ export function parkDog(p,k,beat){
   const reach=active?beat.reach:0;
   const x=p.x+side*(.68+.57*sniff+2.13*reach);
   const z=p.z+.67+2.95*reach+.16*sniff;
-  return {x,z,dx:side*.58,dz:.81};
+  // Turn inward after pickup, hold the heading through release, then reset.
+  const turn=active?smooth((beat.t-4.05)/.66)-smooth((beat.t-7.02)/.98):0;
+  const angle=Math.atan2(2.13,2.95)-Math.PI*turn;
+  return {x,z,dx:side*Math.sin(angle),dz:Math.cos(angle)};
+}
+// Rig units are cm. Anchor just below the muzzle, including head tilt and bob.
+export function carryPoint(dog,out){
+  const head=dog.getObjectByName('head');
+  return head?head.localToWorld(out.set(14,-4.2,0)):dog.localToWorld(out.set(32,29,0));
 }
 export function returnStep(distance,dt,speed){
   return Math.max(0,distance-Math.min(.12,dt)*speed*1.3);
