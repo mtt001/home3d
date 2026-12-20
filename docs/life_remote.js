@@ -48,12 +48,18 @@ export function makeRemote(T, { right, root, head, box, cup }) {
     const press = pulse(beat, 4.85, 5.62, 0.24);
     const raise = smooth((t - 0.95) / 1.23);
     body.position.x = -4.45 + 0.55 * press;
-    const target = (points[1] = [15 - 3 * aim, 19 + 19 * aim + 4 * check, 76 + 20 * aim + 7 * check]);
     // The wall mesh can be rebuilt. Read its live centre without changing
     // the saved power state or the current programme.
     const tv = globalThis.__tvScreenMesh;
     if (tv?.getWorldPosition) root.worldToLocal(tv.getWorldPosition(screen));
     else screen.set(0, 90 - root.position.y, -225);
+    // Bring the wrist across the lap so the forearm follows the case
+    // toward the offset 4C screen. Keep the neutral reach without a TV.
+    const target = (points[1] = [
+      15 - (tv?.getWorldPosition ? 14 : 3) * aim,
+      19 + (tv?.getWorldPosition ? 17 : 19) * aim + 4 * check,
+      76 + 20 * aim + 7 * check,
+    ]);
     wrist.set(target[0], target[2] - root.position.y, -target[1]);
     // First aim from the wrist, then correct for the off-centre grip.
     dir.copy(screen).sub(wrist).normalize();
