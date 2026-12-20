@@ -365,12 +365,23 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       ]);
       const positions = [], indices = [], si = [], sw = [];
       const sides = 18, rings = 30, cloth = [];
+      // End the home trousers above the shoe, not past the ankle pivot.
+      // Reuse the final rings for a stitched turn-up and a matte sock so
+      // flexing the foot does not open a seam between shin and shoe.
+      // distance up the shin, radius, tint (local bind units)
+      const cuffProfile = [
+        [.430,.173,1], [.333,.166,.97], [.282,.158,.91], [.246,.161,1],
+        [.234,.162,.82], [.228,.165,1.08], [.200,.163,1], [.198,.137,.65],
+        [.198,.099,.54], [.106,.096,.8], [.029,.080,.69]
+      ];
+      const sock = home && new THREE.Color(0xcac5b6);
       for (let i = 0; i < rings; i++) {
-        const t = i / (rings - 1), center = curve.getPoint(t);
+        const t = i / (rings - 1);
+        const cuff = tailored && cuffProfile[i - (rings - cuffProfile.length)];
+        const center = cuff ? ankle.clone().addScaledVector(lowerDirection, -cuff[0]) : curve.getPoint(t);
         const endRound = Math.sqrt(Math.max(0, Math.min(1, t/.16, (1-t)/.12)));
-        // Straight, slightly loose hiking trousers rather than a taper.
-        const radius = (.196 * (1 - t) + .15 * t + .014 * Math.sin(Math.PI * t)) * endRound * (home && i === 25 ? 1.065 : 1);
-        const tangent = curve.getTangent(t).normalize();
+        const radius = cuff ? cuff[1] : (.196 * (1 - t) + .15 * t + .014 * Math.sin(Math.PI * t)) * endRound * (home && i === 25 ? 1.065 : 1);
+        const tangent = cuff ? lowerDirection : curve.getTangent(t).normalize();
         const right = new THREE.Vector3(1, 0, 0).projectOnPlane(tangent).normalize();
         const front = new THREE.Vector3().crossVectors(tangent, right).normalize();
         const u = Math.max(0, Math.min(1, (t - .37) / .26));
@@ -379,7 +390,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const angle = 2*Math.PI*j/sides;
           const p = center.clone().addScaledVector(right, radius*Math.cos(angle))
             .addScaledVector(front, radius*1.07*Math.sin(angle));
-          if (home) {
+          if (cuff) {
+            const rib = Math.sin(angle*3+.6)*.06 + Math.cos(angle*4)*.032;
+            const v = cuff[2] * (1 + rib);
+            if (i >= rings-3) {
+              const base = trouserMaterial.color;
+              cloth.push(v*sock.r/base.r, v*sock.g/base.g, v*sock.b/base.b);
+            } else cloth.push(v,v,v);
+          } else if (home) {
             const knee = Math.exp(-(((t-.52)/.1)**2));
             const light = .98 + .09*Math.sin(3*angle) + knee*.14*Math.sin(4*angle+i*2)
               + (i === 25 ? .16 : i === 24 || i === 26 ? -.24 : 0);
