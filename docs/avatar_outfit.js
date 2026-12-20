@@ -50,13 +50,13 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     return [Math.sign(c) * Math.abs(c) ** (2 / power), Math.sign(s) * Math.abs(s) ** (2 / power)];
   };
   const rounded = (t, front, back) => Math.sqrt(Math.max(0, Math.min(1, t / front, (1 - t) / back)));
-  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: home ? 0x73ada9 : 0xcdc5b4, roughness: 0.88 });
+  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: home ? 0x73ada9 : 0xcdc5b4, roughness: 0.74 });
   const sleeveShaded = sleeveMaterial.clone(); sleeveShaded.vertexColors = true;
   const trouserMaterial = new THREE.MeshStandardMaterial({ color: home ? 0xb59670 : 0x5f6468, roughness: 0.92 });
   const shoeMaterial = new THREE.MeshStandardMaterial({ color: home ? 0xede4ce : 0x303336, roughness: 0.76 });
   const shoeDetailMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true });
   const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
-  const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x342f2c, roughness: 0.78, vertexColors: true });
+  const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x342f2c, roughness: 0.64, vertexColors: true });
   const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xd9aa8b, roughness: 0.9 });
   const earMaterial = new THREE.MeshStandardMaterial({ color: 0xc58f72, roughness: 0.9 });
   const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x241a15, roughness: 0.3 });
@@ -126,7 +126,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const t = Math.min(1, ring / (bodyRings - 1));
       const cuffT = Math.max(0, (ring - bodyRings + 1) / cuffRings);
       const center = curve.getPoint(t);
-      center.y -= .072 * Math.exp(-(((t-.35)/.14)**2));
+      center.y -= .066 * Math.exp(-(((t-.35)/.14)**2));
       const tangent = curve.getTangent(t).normalize();
       // Continue into the palm with a rounded, closed end.
       center.addScaledVector(tangent, 0.13 * cuffT);
@@ -143,8 +143,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const roll = home && ring >= 17 && ring <= 19;
       // Deltoid, elbow constriction and the extensor mass below the elbow.
       const muscle = (mid, spread) => Math.exp(-(((t-mid)/spread)**2));
-      const contour = 1 + .12*muscle(.43,.10) - .09*muscle(.65,.055)
-        + .14*muscle(.77,.075) - .19*smooth(.8,.99,t);
+      const contour = 1 + .23*muscle(.415,.093) - .12*muscle(.65,.055)
+        + .19*muscle(.77,.075) - .21*smooth(.8,.99,t);
       const radius = contour * (roll ? .158 : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
@@ -154,7 +154,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const wristBlend = smooth(0.88, 1, t);
       for (let sideIndex = 0; sideIndex < sides; sideIndex++) {
         const angle = 2 * Math.PI * sideIndex / sides;
-        const point = center.clone().addScaledVector(normal, radius * Math.cos(angle))
+        const extensor = .09*muscle(.766,.105)*Math.sin(angle+.55);
+        const point = center.clone().addScaledVector(normal, radius * (1+extensor) * Math.cos(angle))
           .addScaledVector(binormal, radius * Math.sin(angle));
         positions.push(point.x, point.y, point.z);
         const crease = (0.07 * Math.exp(-(((t - 0.56) / 0.045) ** 2)) * (0.5 + 0.5 * Math.cos(angle)) + 0.035 * Math.max(0, Math.sin(angle * 4 + t * 20)) * smooth(0.5, 0.8, t));   // elbow crook and forearm wrinkles
@@ -218,10 +219,15 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const hem = Math.max(0, Math.min(1, (-.7 - y) / .16));
         const back = Math.max(0,-Math.cos(a));
         const blade = Math.exp(-(((Math.abs(x)-.245)/.146)**2 + ((y-.47)/.28)**2));
-        const drape = .016*belly + .008*chest + .026*back*blade;
+        const drape = .019*belly + .011*chest + .043*back*blade;
+        const yoke = THREE.MathUtils.smoothstep(y,.22,.65);
+        const waist = Math.exp(-(((y+.19)/.29)**2));
+        const trap = THREE.MathUtils.smoothstep(y,.67,.861);
+        const chestDepth = .032*blade*Math.max(0,Math.cos(a));
         const seam = back*Math.exp(-(((y-.754)/.006)**2)) + Math.exp(-(((y+.762)/.008)**2));
-        pos.setXYZ(i,x*(1+drape),y,pos.getZ(i)*(1+drape*3-.04*seam)
-          - .047*back*Math.exp(-(((y-.57)/.27)**2)));
+        pos.setXYZ(i,x*(1+drape+.117*yoke-.055*waist),y+trap*(.07-.126*Math.abs(x)),
+          pos.getZ(i)*(1+drape*2-.035*seam-.043*waist)+chestDepth
+          - .059*back*Math.exp(-(((y-.57)/.27)**2)));
         const t = home ? 1.08 - .29 * belly - .18 * chest - .23 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
         const tone = t*(1-.28*seam);
         cols.push(tone, tone, tone * 1.01);
@@ -251,17 +257,34 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     // Collars are seen from both sides. Pockets and flaps are one-sided and face forward: a
     // back copy lying on the shirt would cast striped self-shadow (acne) onto the pocket.
     const patch = (points, name, color) => {
-      // Float the lapel clear of the curved upper chest.
-      if (home && name === 'collar') {
-        points[1][2] += .074;
-        points[2][2] += .033;
+      // Fit a small fabric panel to the actual triangulated chest, including
+      // the chest relief. A flat quad cuts through when the shoulder widens.
+      const g = new THREE.BufferGeometry(), vertices = [], faces = [];
+      const pocket = name !== 'collar', steps = 4;
+      const corners = points.map(p=>new THREE.Vector3(...p));
+      const ray = new THREE.Ray(new THREE.Vector3(),new THREE.Vector3(0,0,-1));
+      const index = shirtGeometry.index, pos = shirtGeometry.attributes.position;
+      const a = new THREE.Vector3(), b = a.clone(), c = a.clone(), hit = a.clone();
+      const forward = b.subVectors(corners[1],corners[0]).cross(c.subVectors(corners[2],corners[0])).z>0;
+      for(let row=0; row<=steps; row++) for(let col=0; col<=steps; col++){
+        const u=col/steps, v=row/steps;
+        const p=new THREE.Vector3().lerpVectors(corners[0],corners[1],u).lerp(b.lerpVectors(corners[3],corners[2],u),v);
+        ray.origin.set(p.x,p.y,1);
+        for(let i=0;i<index.count;i+=3){
+          if(!ray.intersectTriangle(a.fromBufferAttribute(pos,index.getX(i)),
+            b.fromBufferAttribute(pos,index.getX(i+1)),c.fromBufferAttribute(pos,index.getX(i+2)),true,hit)) continue;
+          vertices.push(hit.x,hit.y,.035+.72*hit.z+(pocket ? .008 : .019));
+          break;
+        }
+        const k=row*(steps+1)+col, next=k+steps+1;
+        if(vertices.length===3*k) vertices.push(p.x,p.y,p.z);
+        if(row<steps && col<steps) {
+          if(forward) faces.push(k,k+1,next,next,k+1,next+1);
+          else faces.push(k,next,k+1,next,next+1,k+1);
+        }
       }
-      const g = new THREE.BufferGeometry();
-      const pocket = name !== 'collar';
-      const [a, b, c] = points.map(p => new THREE.Vector3(...p));
-      const facing = b.clone().sub(a).cross(c.clone().sub(a)).z;
-      g.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
-      g.setIndex(pocket && facing < 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      g.setIndex(faces); g.computeVertexNormals();
       const mat = sleeveMaterial.clone(); mat.side = pocket ? THREE.FrontSide : THREE.DoubleSide;
       if (color !== undefined) mat.color.set(color);
       return add(torso, g, mat, name);
@@ -272,7 +295,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // Turn back into the opening so the edge has thickness even from above.
       add(torso, loft(4, 28, (t, a) => {
         const front = Math.max(0,Math.sin(a));
-        const [r,y] = [[.263,.787],[.213,.882],[.217,.918],[.198,.921],[.19,.844]][4*t];
+        const [r,y] = [[.282,.8],[.219,.923],[.217,.959],[.194,.963],[.177,.878]][4*t];
         return [r*Math.cos(a), y-.086*front**3, .022+r*Math.sin(a)];
       }), bandMaterial, 'collar');
     }
@@ -403,8 +426,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const fingerGeometries = fingerSpec.map(([x, length, radius, curl]) => ({
         color: white,
         geometry: loft(8, 7, (t, a) => {
-          const r = radius * Math.sqrt(Math.min(1, (1 - t) / .13));
-          return [sign * x + sign * .006 * (x / .068) + r * Math.cos(a), knuckleY - .09 + (.09 + .02) * t, -r * Math.sin(a) * .95];
+          const r = radius * (1+.17*Math.exp(-(((t-.78)/.19)**2))) * Math.sqrt(Math.min(1, (1 - t) / .13));
+          return [sign * x + sign * .006 * (x / .068) + r * Math.cos(a), knuckleY - .09 + (.09 + .02) * t, .029*t - r * Math.sin(a)];
         })
       }));
       const thumbGeometry = loft(8, 8, (t, a) => {
@@ -428,10 +451,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             // a slight resting curl, more towards the tip (matches the old single curved finger)
             bone.rotateX(-Math.min(.5, curl * 1.65 * (k === 0 ? .6 : 1)));
             bone.updateMatrix();
-            const r = radius * (1 - .12 * (k / 2));
+            // Dorsal joint prominence narrows into the shaft of each phalanx.
+            const r = radius * (1 - .14 * (k / 2));
             add(bone, loft(4, 7, (t, a) => {
               const e = rounded(1-t, .16, k === 2 ? .3 : .16), rr = r * (.9 + .1 * t) * e;
-              return [rr * Math.cos(a), -.016 + (segment + .032) * (1-t), rr * Math.sin(a) * .95];
+              return [rr * Math.cos(a), -.016 + (segment + .032) * (1-t), rr * Math.sin(a) * (.94+.23*Math.exp(-(((t-.75)/.19)**2)))];
             }), faceMaterial, `finger-${side}-${finger}-${'abc'[k]}`);
             parentBone = bone;
           });
@@ -616,8 +640,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     const neck = loft(8, 24, (u,a) => {
       const t = 1-u, x = Math.cos(a), z = Math.sin(a);
       const tendon = Math.exp(-(((z-.83+.94*t)/.24)**2));
-      const r = .139 + .058*u**3 + .016*t**3 + .017*tendon;
-      return [r*x, -.414+.54*t, -.045+.077*t*t+r*z*(z<0 ? 1.08 : .94)];
+      const r = .131 + .066*u**2 + .024*t**3 + .019*tendon;
+      return [r*x, -.414+.54*t, -.045+.077*t*t-.013*Math.sin(Math.PI*t)+r*z*(z<0 ? 1.08 : .94)];
     });
     add(head, neck, faceMaterial, 'neck');
     const originalEyes = material('Eyes'); if (originalEyes) originalEyes.visible = false;
@@ -651,8 +675,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       faceGeometry.attributes.uv.setXY(i, .5 + Math.atan2(vx, Math.max(0, vz)) / Math.PI, vz < -.1 ? 0 : (vy+1)/2);
       const cheekPlane = G(Math.abs(px), py, .28, .055, .125, .055)
         - .75*G(Math.abs(px), py, .314, -.102, .085, .105);
+      const flush = G(Math.abs(px),py,.276,-.04,.117,.12)+.4*G(px,py,0,-.09,.065,.06);
       const light = w * (.16 + .12 * G(px, py, 0, .05, .34, .42) + .093*cheekPlane);
-      skinColors.push(1 + light, 1 + light * .92, 1 + light);
+      skinColors.push(1 + light + .053*w*flush, 1 + light * .92, 1 + light - .06*w*flush);
     }
     faceGeometry.setAttribute('color', new THREE.Float32BufferAttribute(skinColors, 3));
     faceGeometry.computeVertexNormals();
@@ -945,6 +970,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     };
     const positions = [], normals = [], colors = [], rough = [], glow = [], skinIndices = [], skinWeights = [], indices = [], parts = [];
     const tint = new THREE.Color(), portraitUV = [];
+    const shirtPanel = /^outfit-(smooth-shirt-torso|collar|breast-pocket.*|pocket-flap|placket)$/;
     const shoulders = [bone(/^upperarm[._]?r$/i), bone(/^upperarm[._]?l$/i)];
     const push = (geometry, mesh, lookup, flip) => {
       const source = mesh.material, base = positions.length / 3;
@@ -962,7 +988,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         if (si) {
           const ix = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)], wx = [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)];
           for (let k = 0; k < 4; k++) { skinIndices.push(wx[k] > 0 ? boneSlot(lookup[ix[k]]) : 0); skinWeights.push(wx[k]); }
-        } else if (mesh.name === 'outfit-smooth-shirt-torso' && shoulders.every(Boolean)) {
+        } else if (shirtPanel.test(mesh.name) && shoulders.every(Boolean)) {
           // A little sleeve tension lifts the outer yoke. Keep the collar and hem fixed.
           const x = p.getX(i), y = p.getY(i);
           const pull = .15 * THREE.MathUtils.smoothstep(Math.abs(x), .26, .53)
@@ -1062,9 +1088,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, vGlow);\n#include <opaque_fragment>');
       if (!detailed) return;
       shader.uniforms.bodyDetail = grain;
-      shader.vertexShader = 'attribute float bodyRegion; varying vec4 vBody;\n' + shader.vertexShader.replace(
+      shader.vertexShader = 'attribute float bodyRegion; varying vec4 vBody; varying vec3 vFiber;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\nvBody = vec4(position,bodyRegion);');
-      shader.fragmentShader = 'uniform float bodyDetail; varying vec4 vBody;\n' + shader.fragmentShader.replace(
+      // Transport the comb direction with the head, including turns and nods.
+      shader.vertexShader=shader.vertexShader.replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+        vec3 comb = vec3(0.23,-1.0,-0.14);
+        #ifdef USE_SKINNING
+          comb = mat3(skinMatrix)*comb;
+        #endif
+        vFiber = normalMatrix*comb;`);
+      shader.fragmentShader = 'uniform float bodyDetail; varying vec4 vBody; varying vec3 vFiber;\n' + shader.fragmentShader.replace(
         '#include <color_fragment>', `#include <color_fragment>
         if (bodyDetail > 0.0 && vBody.w > 0.5) {
           float relief;
@@ -1076,12 +1109,28 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             relief = smoothstep(0.10,0.28,length(radial))*(0.19*sin(94.0*flow+lock)+0.12*sin(151.0*flow)+0.09*lock);
           } else {
             float warp = 149.0*(vBody.x+0.32*vBody.z);
-            relief = 0.032*sin(warp)*sin(170.0*vBody.y+0.45*cos(warp));
+            relief = 0.055*sin(warp)*sin(170.0*vBody.y+0.45*cos(warp));
           }
           diffuseColor.rgb *= 1.0 + bodyDetail*relief;
         }`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
+        if (bodyDetail > 0.0) {
+          vec3 eyeDir = normalize(vViewPosition);
+          float rim = 1.0-clamp(dot(normal,eyeDir),0.0,1.0);
+          if (vBody.w > 1.5) {
+            vec3 fiber = normalize(vFiber-normal*dot(normal,vFiber)+vec3(0.00001));
+            float along = dot(eyeDir,fiber);
+            float sheen = pow(max(0.0,1.0-along*along),12.0);
+            outgoingLight += bodyDetail*sheen*(0.026+0.08*rim)*sqrt(max(outgoingLight,vec3(0.0)));
+          } else if (vBody.w > 0.5) {
+            outgoingLight += bodyDetail*0.095*rim*rim*diffuseColor.rgb;
+          } else if (abs(vRough-0.9)<0.005 && diffuseColor.r>diffuseColor.g) {
+            outgoingLight += vec3(0.073,0.021,0.009)*bodyDetail*rim*rim;
+          }
+        }
+        #include <opaque_fragment>`);
     };
-    material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v2' : 'home3d-avatar-outfit-baked-v1';
+    material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v3' : 'home3d-avatar-outfit-baked-v1';
     const outfit = new THREE.SkinnedMesh(merged, material);
     outfit.name = 'outfit-baked';
     outfit.userData.parts = parts;

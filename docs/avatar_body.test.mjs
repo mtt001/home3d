@@ -66,6 +66,8 @@ test('close grain fades continuously in head space and leaves FACE unmasked', {s
   const shader={...T.ShaderLib.standard,uniforms:{}};
   m.material.onBeforeCompile(shader);
   assert.match(shader.fragmentShader,/diffuseColor.rgb \*= 1.0 \+ bodyDetail/);
+  assert.match(shader.vertexShader,/mat3\(skinMatrix\)\*comb/);
+  assert.match(shader.fragmentShader,/dot\(eyeDir,fiber\)/);
   const camera=new T.PerspectiveCamera();
   for(const [distance,expected] of [[2,1],[6,.5],[10,0]]){
     camera.position.copy(fit.localToWorld(new T.Vector3(0,0,-distance)));
@@ -92,4 +94,12 @@ test('calibrated idle skull and hair occupy about one seventh and a half of stan
   assert.ok(height>21 && height<24, 'head cm '+height);
   assert.ok(box.max.x-box.min.x<18.5);
   assert.ok(Math.abs(box.max.y/height-7.5)<.4);
+  const torso=mesh.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso');
+  const pos=mesh.geometry.attributes.position;
+  let waist=0, chest=0;
+  for(let i=torso.vertexStart;i<torso.vertexStart+torso.vertexCount;i++){
+    if(Math.abs(pos.getY(i)+.10)<.01) waist=Math.max(waist,Math.abs(pos.getX(i)));
+    if(Math.abs(pos.getY(i)-.60)<.01) chest=Math.max(chest,Math.abs(pos.getX(i)));
+  }
+  assert.ok(waist>0 && chest>1.32*waist,'rib cage broadens above waist');
 });
