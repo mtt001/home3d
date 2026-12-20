@@ -349,3 +349,8 @@ Original procedural jars, fruit, shelf trims and cabinet lighting in life_cold.j
 
 Original stitch mask generated alongside the braid in `walk3d/leash_weave.js`.
 The harness print is reused for low-light contrast. No external assets.
+
+### WORLD3 · Wet tracks
+
+Original paw pads and chevron sole impressions drawn procedurally in
+`walk3d/rain_tracks.js`. No external assets.

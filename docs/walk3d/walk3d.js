@@ -395,7 +395,7 @@ function setLake(on){
 }
 lakeButton.onclick=()=>setLake(watchLake!==true);
 lilyButton.onclick=()=>setLake(watchLake==='lilies'?false:'lilies');
-let updateFeet=null,updateClips=null,attachClip=null,updateCuffs=null,updateWeave=null,updateNames=null;
+let updateTracks,updateFeet=null,updateClips=null,attachClip=null,updateCuffs=null,updateWeave=null,updateNames=null;
 let neighbour=null,street=null,streetText=null,garden=null,gameTime=0,returning=false;
 let dark=params.has('night'),rain=params.has('rain');
 if(!game)$('night').disabled=$('rain').disabled=true;
@@ -749,7 +749,14 @@ function loop(){
   const dusk=garden?.dusk??0;
   updateNames?.(detailed,dusk);
   updateWeave?.(detailed,dusk);
-  updateFeet?.(detailed,owner,dir);
+  const stone=detailed&&rt.rt.meadow&&rt.len-done<24?garden?.paving:null;
+  if(stone&&rain&&updateTracks===undefined){
+    updateTracks=null;
+    import('./rain_tracks.js').then(({rainTracks})=>{
+      updateTracks=rainTracks(T,scene);
+    }).catch(error=>console.warn('Using unmarked paving',error));
+  }
+  updateFeet?.(detailed,owner,dir,updateTracks?.(stone,rain,dt,snap));
   updateClips?.(detailed?leashes:null,dogs,tips);
   [man,...dogs].forEach((actor,i)=>{
     shadows[i].visible=actor.visible;

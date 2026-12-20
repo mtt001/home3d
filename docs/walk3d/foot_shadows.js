@@ -31,7 +31,8 @@ export function footShadows(T,scene,mask,dogs){
   });
   const point=new T.Vector3();
   let count=0;
-  function shade(y,dx,dz,length,width,lift){
+  function shade(y,dx,dz,length,width,lift,key,shoe=false){
+    onContact?.(key,point,dx,dz,lift,shoe);
     const w=Math.max(0,Math.min(1,1-lift));
     if(w===0)return;
     const opacity=w*w*(3-2*w);
@@ -41,7 +42,9 @@ export function footShadows(T,scene,mask,dogs){
       rgba.setW(count++,opacity);
     }
   }
-  return (enabled,owner,direction)=>{
+  let onContact;
+  return (enabled,owner,direction,contact)=>{
+    onContact=contact;
     count=0;
     if(enabled){
       if(owner.root.visible&&owner.feet){
@@ -49,14 +52,14 @@ export function footShadows(T,scene,mask,dogs){
           point.setFromMatrixPosition(foot.matrixWorld);
           point.addScaledVector(direction,.052);
           const y=owner.root.position.y;
-          shade(y,direction.x,direction.z,.235,.115,(point.y-y-.085)/.09);
+          shade(y,direction.x,direction.z,.235,.115,(point.y-y-.085)/.09,foot,true);
         }
       }
       for(const {dog,node,center} of pads){
         if(!dog.visible)continue;
         node.localToWorld(point.copy(center));
         const y=dog.position.y,yaw=dog.rotation.y;
-        shade(y,Math.cos(yaw),-Math.sin(yaw),.096,.076,(point.y-y-.005)/.046);
+        shade(y,Math.cos(yaw),-Math.sin(yaw),.096,.076,(point.y-y-.005)/.046,node);
       }
     }
     batch.visible=count>0;
