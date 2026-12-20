@@ -1,3 +1,4 @@
+import { wokSteam } from './life_steam.js';
 import { fridgePull, pullEnabled } from './life_pull.js';
 import { crockEnabled, utensilCrock } from './life_crock.js';
 import {toolGrip,panGrip} from './life_tool_grip.js';
@@ -154,9 +155,10 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     const spatula = group(right);
     cup(spatula, wood, 0, -6, 0, 1.25, 25);
     box(spatula, steel, 0, -20, 0, 7, 8, 1.3);
-    const steam = drops(left, 0xffedcf, 3);
+    const vapour = wokSteam(T, left);
+    const steam = vapour ? null : drops(left, 0xffedcf, 3);
     const crock = watchStove && toolGrip && crockEnabled && utensilCrock(T,root,base,spatula,mesh);
-    const cook = (time) => {
+    const cook = (time, weight) => {
       const a = action(id, time);
       drawer.position.z = 9 * a.drawer;
       if (crock) crock.settle(right,drawer);
@@ -176,7 +178,8 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
         veg.rotation.set(0.18 + toss * (1 + i * 0.19), phase, 0.2 + toss);
         cook.scoop?.(veg);
       });
-      steam.forEach((m, i) => {
+      vapour?.(time, weight);
+      steam?.forEach((m, i) => {
         const k = (time * 0.63 + i / 3) % 1;
         m.position.set(18 + 6 * Math.sin(time + i), 2 + 18 * k, -18 + i);
         m.scale.setScalar(Math.sin(Math.PI * k));

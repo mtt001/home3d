@@ -374,6 +374,9 @@ Original procedural water beads and landing trajectories in
 ### LIFE3 twin-grip kibble dispenser
 Original procedural pivot hubs, curved rails and grips in `life_feed_handles.js`. No external assets.
 
+### LIFE3 wok steam
+Original procedural radial opacity map and vapour motion in `life_steam.js`. No external assets.
+
 ### LIFE3 measured portions
 Original procedural dispenser trim and interior pellet arrangement in `life_portions.js`, reusing the LIFE3 kibble mesh and material. No external assets.
 
