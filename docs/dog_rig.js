@@ -4,8 +4,8 @@
  * The head faces local +X; pose.x/y are plan coordinates and heading is radians.
  * update(dt, pose) accepts an optional world-space viewTarget {x,z}.
  */
-import {expressive} from './motion_dynamics.js';
 import * as Motion from './motion_polish.js';
+const {expressive}=Motion;
 
 /**
  * Per-dog proportions, coat and motion parameters, measured from the owner's two home videos

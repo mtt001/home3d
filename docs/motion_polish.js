@@ -49,3 +49,6 @@ export function stepGaze(g, yaw, pitch, dt) {
 /** Slow, smooth pseudo-noise in [-1, 1] (sum of incommensurate sines). */
 export const drift = (t, seed = 0) =>
   (Math.sin(t * 0.91 + seed * 7.3) * 0.5 + Math.sin(t * 1.73 + seed * 3.1) * 0.3 + Math.sin(t * 0.37 + seed * 11.7) * 0.2);
+
+// Shared fallback for the owner and dog motion layers.
+export const expressive = new URLSearchParams(globalThis.location?.search).get('motion') !== 'basic';

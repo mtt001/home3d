@@ -1,6 +1,6 @@
 // Animation-only layer. ?motion=basic keeps the original timing for comparisons.
-import { makeSpring, stepSpring } from './motion_polish.js';
-export const expressive = new URLSearchParams(globalThis.location?.search).get('motion') !== 'basic';
+import { expressive, makeSpring, stepSpring } from './motion_polish.js';
+export { expressive };
 
 // BODY owns the bind mesh. Animate just the named cloth/hair ranges from
 // immutable rest coordinates, leaving face, skin weights and materials alone.
