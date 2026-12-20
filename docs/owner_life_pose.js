@@ -1,4 +1,5 @@
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+import {atCounter,coffeeBeat,makeSaucer} from './life_saucer.js';
 import {sipping,sipPose,coffeeMug} from './life_sip.js';
 import {makeBook,pageTurns,reading} from './life_read.js';
 import {sinkFinish} from './life_sink_finish.js';
@@ -29,7 +30,7 @@ export function hands(id,t){
 }
 
 function build(T,id,extra){
-  let dinner,book,mug;
+  let dinner,book,mug,saucer;
   const group=new T.Group(),left=new T.Group(),right=new T.Group(),base=new T.Group();
   group.add(left,right,base);
   left.name='life-L';right.name='life-R';
@@ -42,7 +43,10 @@ function build(T,id,extra){
   const cup=(p,c,x,y,z,r,h,b=r)=>mesh(p,new T.CylinderGeometry(r,b,h,20),c,x,y,z);
   const loop=(p,c,x,y,z,r)=>mesh(p,new T.TorusGeometry(r,.85,7,20),c,x,y,z);
   if(id==='coffee'){
-    if(sipping)mug=coffeeMug(T,right,mesh);
+    if(sipping){
+      mug=coffeeMug(T,right,mesh);
+      saucer=makeSaucer(T,base,mesh);
+    }
     else {
       loop(right,ivory,0,0,0,3);
       cup(right,ivory,-7,0,0,4.8,10,4);
@@ -103,7 +107,7 @@ function build(T,id,extra){
   }
   const parts={base,left,right,box,cup,mesh};
   const update=extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
-  return {group,left,right,base,update,dinner,book,mug};
+  return {group,left,right,base,update,dinner,book,mug,saucer};
 }
 
 export function lifeRig(T,root,arms,model){
@@ -112,9 +116,23 @@ export function lifeRig(T,root,arms,model){
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
-  let previous,dinner;
+  let previous,dinner,parked,departure;
+  const counterWorld=new T.Matrix4();
   function animate(pose,x,z,yaw){
     if(previous)previous.visible=false;
+    if(parked){
+      // Preserve the last counter frame while walking to the next station.
+      if(!pose&&departure.coffeeExit){
+        root.updateWorldMatrix(true,false);
+        parked.visible=true;
+        parked.matrixAutoUpdate=false;
+        parked.matrix.copy(root.matrixWorld).invert().multiply(counterWorld);
+        parked.matrixWorldNeedsUpdate=true;
+        return;
+      }
+      parked.matrixAutoUpdate=true;
+      parked=departure=null;
+    }
     if(!pose)return;
     const {id,t,weight,extra}=pose,key=id+extra;
     if(!cache.has(key)){
@@ -124,7 +142,12 @@ export function lifeRig(T,root,arms,model){
     const {group,left,right,base,update}=prop;
     previous=group;group.visible=true;
     const points=hands(id,t);
-    const drink=prop.mug&&sip?sip(t,points):null;
+    const counter=atCounter(pose);
+    if(prop.saucer){
+      prop.saucer.visible=!!counter;
+      if(counter)prop.saucer.position.y=pose.height;
+    }
+    const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
     const page=prop.book&&reading(t);
     if(page)for(const hand of points){
       hand[1]+=11*page.lift;
@@ -134,7 +157,8 @@ export function lifeRig(T,root,arms,model){
     const plates=dinner&&plateMotion(pose,points);
     const motion=plates||(dinner?bowlMotion(pose,points):null);
     const finish=dinner&&sinkFinish(pose,points);
-    const bend=finish?.lean??motion?.lean;
+    const grip=counter&&grasp(pose,1,points[1]);
+    const bend=grip ? .17*(1-grip.lift)*grip.reach : finish?.lean??motion?.lean;
     if(spine&&bend){
       target.set(1,0,0).applyQuaternion(root.quaternion);
       arms.turn(spine,lean.setFromAxisAngle(target,-bend*weight));
@@ -163,20 +187,21 @@ export function lifeRig(T,root,arms,model){
       if(motion?.sponge)points[1]=motion.sponge;
     }
     base.position.set(0,-root.position.y,0);
-    if(extra==='dinner'&&Number.isFinite(x)&&Number.isFinite(z)){
-      // Keep the table on the floor at the destination during the seat slide.
+    if((counter||extra==='dinner')&&Number.isFinite(x)&&Number.isFinite(z)){
+      // Furniture stays in the station frame as the body settles.
       root.worldToLocal(base.position.set(x,0,z));
       base.rotation.y=Number.isFinite(yaw)?-yaw-root.rotation.y:0;
     }
+    if(prop.saucer&&!counter)base.rotation.y=0;
     if(extra==='dinner'){
       base.visible=right.visible=weight>0;
       // Fade in at full height instead of growing through the knees.
       for(const part of base.children)part.material.opacity=weight;
-    }else base.scale.setScalar(weight);
+    }else base.scale.setScalar(counter?1:weight);
     for(const [i,side] of ['L','R'].entries()){
       const carrying=!i&&motion;
       if(finish&&i)points[i]=finish.aim;
-      const contact=grasp(pose,i,points[i]);
+      const contact=i&&grip?grip:grasp(pose,i,points[i]);
       const [s,f,h]=carrying?.aim||contact?.aim||points[i],p=i?right:left;
       if(extra==='dinner'&&i){
         // Rest the chopsticks flat across the plate until the grip closes.
@@ -188,6 +213,14 @@ export function lifeRig(T,root,arms,model){
         }
       }
       root.localToWorld(target.set(s,h-root.position.y,-f));
+      if(counter&&i&&contact.lift<1){
+        const [sx,sf,sh]=contact.start;
+        const delta=prop.delta??=new T.Vector3();
+        base.localToWorld(delta.set(sx,sh,-sf));
+        const raw=prop.raw??=new T.Vector3();
+        root.localToWorld(raw.set(sx,sh-root.position.y,-sf));
+        target.addScaledVector(delta.sub(raw),1-contact.lift);
+      }
       if(page&&i)prop.book(page,target);
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(contact?.reach??1));
       arms.reachTo(target,side,{hand:drink?.hands[i],palmWeight:drink&&!i?drink.brace:1,weight:reach});
@@ -199,10 +232,10 @@ export function lifeRig(T,root,arms,model){
       if(contact&&contact.hold<1){
         const [x,z,y]=contact.start;
         target.set(x,y-root.position.y,-z);
-        if(extra==='dinner')target.set(x,y,-z).applyQuaternion(base.quaternion).add(base.position);
+        if(counter||extra==='dinner')target.set(x,y,-z).applyQuaternion(base.quaternion).add(base.position);
         p.position.lerp(target,1-(carrying?.hold??contact.hold));
       }
-      if(carrying)p.scale.setScalar(1);
+      if(carrying||counter)p.scale.setScalar(1);
       else if(extra==='dinner'){
         for(const part of p.children)part.material.opacity=weight;
       }else p.scale.setScalar(weight);
@@ -217,8 +250,14 @@ export function lifeRig(T,root,arms,model){
     if(update)update(t,weight,motion,pose,plates,finish);
     if(id==='water')right.rotation.x=-.52-.32*Math.sin(t*2);
     if(id==='coffee'){
+      right.rotation.y=counter?base.rotation.y*(1-grip.lift):0;
       right.rotation.x=drink?.angle??.55*(.5-.5*Math.cos(t*1.35))**3;
       prop.mug?.(t,right.rotation.x,weight);
+      if(counter&&pose.coffeeExit?.remaining===0){
+        group.updateWorldMatrix(true,false);
+        counterWorld.copy(group.matrixWorld);
+        parked=group;departure=pose;
+      }
     }
   }
   animate.restore=rest.restore;

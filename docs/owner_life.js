@@ -1,4 +1,5 @@
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
+import {atCounter,finishCoffee} from './life_saucer.js';
 import {carryDinner} from './life_carry.js';
 import {approach,transitions,setDownTime} from './life_transition.js';
 import {additions,frames,extendedLife} from './life_story.js';
@@ -102,6 +103,7 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
     if(choreograph&&elapsed>0)depart=fade/1.6+(current.seat ? .72 : 0);
     if(last?.carryTime!=null)delete last.carryTime;
     if(last?.washBowl)last.releasing=true;
+    if(last?.coffeeExit)delete last.coffeeExit;
     current=null;chip.hidden=true;host.dataset.fpvLife='';stop();
   }
   function start(){
@@ -114,6 +116,10 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
     if(continuous)depart=0;
     // Only extend an automatic transition. Direct user input can still
     // interrupt a meal without waiting for the table choreography.
+    if(depart>0&&atCounter(last)&&!last.coffeeExit){
+      last.coffeeExit=finishCoffee(last);
+      depart+=last.coffeeExit.remaining;
+    }
     if(choreograph&&depart>0&&last?.extra==='dinner'&&last.t>1.34&&last.setDown==null){
       if(carryDinner&&id==='wash'){
         current.washBowl=true;
@@ -165,6 +171,12 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
         elapsed+=dt;last.t=elapsed;
       }
       let blendDt=dt;
+      if(current&&depart>0&&last?.coffeeExit?.remaining>0){
+        const exit=last.coffeeExit, used=Math.min(dt,exit.remaining);
+        exit.remaining-=used;
+        last.t=exit.end-exit.direction*exit.remaining;
+        blendDt-=used;
+      }
       if(current&&depart>0&&last?.setDown!=null&&last.setDown<setDownTime){
         const used=Math.min(dt,setDownTime-last.setDown);
         last.setDown+=used;

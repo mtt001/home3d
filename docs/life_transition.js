@@ -1,5 +1,6 @@
 // Only Life owns these queues. Manual navigation, dog guides and workouts
 // keep the FPV planner's original timing.
+import { atCounter, coffeeGrip, cupRest } from './life_saucer.js';
 import { findSeatPath } from './fpv_approach.js';
 import { seatPose } from './fpv_seats.js';
 import { extendedLife, smooth } from './life_story.js';
@@ -130,9 +131,10 @@ const supports = {
 // actual eating clock fixed so the wrist never jumps to another bite.
 export const setDownTime = 0.58;
 export function grasp(pose, side, goal) {
-  const start = pose.choreography && supports[pose.id]?.[side];
+  const coffee = side && atCounter(pose);
+  const start = coffee ? cupRest(pose) : pose.choreography && supports[pose.id]?.[side];
   if (!start) return null;
-  let t = pose.t - (pose.seat ? 0.72 : 0);
+  let t = coffee ? coffeeGrip(pose) : pose.t - (pose.seat ? 0.72 : 0);
   if (pose.setDown != null) {
     t = Math.min(t, 1.55 - 0.93 * Math.min(1, pose.setDown / setDownTime));
   }

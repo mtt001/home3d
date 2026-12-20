@@ -206,3 +206,8 @@ Vertex colours only, no external textures or models.
 
 Original procedural stoneware mug, glazed rim, liquid and steam curves
 in life_sip.js. No external artwork or textures.
+
+### LIFE3 coffee saucer
+
+Original turned ceramic saucer and matching glazed edge generated in
+life_saucer.js. No external assets or textures.
