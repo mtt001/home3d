@@ -1,3 +1,4 @@
+import { riceBite } from './life_rice_bite.js';
 import { riceScoops } from './life_rice.js';
 import { wokSlices } from './life_vegetables.js';
 import { smooth } from './life_story.js';
@@ -47,9 +48,7 @@ export function supper(T, rice, right, mesh) {
     const strip = shapes.indexOf(m.geometry) >= 2;
     return new T.Vector3(strip ? 1.35 * m.scale.x : 0, 0, 0).applyQuaternion(m.quaternion);
   });
-  const grain = new T.SphereGeometry(1, 10, 7).scale(1.32, 0.94, 1.15);
-  const uv = grain.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.45, uv.getY(i) * 0.22);
+  const grain = riceBite(T, rice.material?.map);
   const vegetables = food.material;
   const plain = (rice.material ?? vegetables).clone();
   const centre = serving.position;

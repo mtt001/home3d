@@ -143,7 +143,9 @@ test('4C rice: five pickups lower the surface under the tips, never the rim, and
   const tip = new T.Vector3(), other = new T.Vector3();
   const heights = attr => Array.from({ length: attr.count }, (_, i) => attr.getY(i));
   let initial, last, pos, pickup, first, version, maxStep = 0;
-  let originalMap, originalUV, originalNormals;
+  let originalMap, originalUV, originalNormals, biteMesh;
+  const nearest = new T.Vector3();
+  const tipGap = [0, 0];
   const depths = [];
   for (let frame = 0; frame <= 3800; frame++) {
     life.t = frame / 60;
@@ -171,6 +173,20 @@ test('4C rice: five pickups lower the surface under the tips, never the rim, and
       b.localToWorld(other.set(0, 0, -12));
       rice.worldToLocal(tip.lerp(other, 0.5));
       pickup = last;
+    }
+    if (tick >= 36 && tick <= 126) {
+      const bite = avatar.root.getObjectByName('life-bite');
+      biteMesh ??= bite.geometry;
+      assert.ok(bite.visible && bite.geometry === biteMesh && !bite.children.length);
+      const points = biteMesh.attributes.position;
+      for (const [j, stick] of bite.parent.children.slice(0, 2).entries()) {
+        bite.worldToLocal(stick.localToWorld(other.set(0, 0, -12)));
+        let gap = Infinity;
+        for (let k = 0; k < points.count; k++) {
+          gap = Math.min(gap, nearest.fromBufferAttribute(points, k).distanceTo(other));
+        }
+        tipGap[j] = Math.max(tipGap[j], gap);
+      }
     }
     if (pos.version !== version) {
       assert.ok(tick >= 32 && tick <= 53 && beat < 5 * 276);
@@ -205,7 +221,9 @@ test('4C rice: five pickups lower the surface under the tips, never the rim, and
   assert.ok(maxStep < 0.09);
   assert.equal(depths.length, 5);
   assert.ok(depths.every(d => d > 0.4));
-  console.log({ depths, maxStep });
+  // Each 6.5 mm square stick end has a 3.25 mm inscribed radius.
+  assert.ok(tipGap.every(gap => gap > 0 && gap < 0.325));
+  console.log({ depths, maxStep, tipGap });
   for (const [t, expected] of [[3600, last], [2, initial], [41, first], [62, last]]) {
     life.t = t;
     avatar.update(opts);

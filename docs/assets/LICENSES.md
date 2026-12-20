@@ -375,7 +375,7 @@ Original procedural water beads and landing trajectories in
 Original procedural pivot hubs, curved rails and grips in `life_feed_handles.js`. No external assets.
 
 ### LIFE3 steamed rice
-Original procedural grain texture and rice surface in `life_rice.js`. No external assets.
+Original procedural grain texture and rice surface in `life_rice.js`, with original procedural rice grains on the chopsticks in `life_rice_bite.js`. No external assets.
 
 ### LIFE3 wok vegetables
 Original procedural carrot, zucchini and bell pepper cuts in `life_vegetables.js`, also served by `life_supper.js`. No external assets.

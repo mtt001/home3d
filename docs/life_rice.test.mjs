@@ -54,3 +54,25 @@ test('the cylinder fallback and bowls without a grain map skip the scoop layer',
   assert.equal(riceScoops({}, { material: { map: {} }, geometry: { type: 'CylinderGeometry' } }), null);
   assert.equal(riceScoops({}, { material: {}, geometry: { type: 'PlaneGeometry' } }), null);
 });
+
+test('chopstick rice has a single bounded, repeatable grain mesh and a low-detail fallback',
+  { skip: !modulePath }, async () => {
+    const T = await import(modulePath);
+    const { riceBite } = await import('./life_rice_bite.js');
+    const map = new T.Texture();
+    const fallback = riceBite(T, null);
+    const bite = riceBite(T, map);
+    assert.equal(fallback.index.count / 3, 120);
+    assert.ok(bite.index.count > fallback.index.count && bite.index.count / 3 <= 2000);
+    assert.equal(bite.groups.length, 0);
+    const { position, normal, uv } = bite.attributes;
+    assert.deepEqual(position.array, riceBite(T, map).attributes.position.array);
+    assert.equal(position.count, uv.count);
+    const v = new T.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      assert.ok(v.fromBufferAttribute(position, i).length() < 1.85);
+      assert.ok(Math.abs(v.fromBufferAttribute(normal, i).length() - 1) < 1e-5);
+      assert.ok(uv.getX(i) >= 0 && uv.getX(i) <= 1 && uv.getY(i) >= 0 && uv.getY(i) <= 1);
+    }
+    for (const index of bite.index.array) assert.ok(index < position.count);
+  });
