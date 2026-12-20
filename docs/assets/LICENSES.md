@@ -316,3 +316,6 @@ Original procedural wrist webbing, piping and brass eyes in
 ### LIFE3 Desk typing
 
 Original procedural keyboard, key travel, cursor and abstract monitor document in life_typing.js. No external assets or user content.
+
+### LIFE3 Desk mouse
+Original procedural mouse, support pad, selection highlight and pointer in life_mouse.js. No external assets or user content.

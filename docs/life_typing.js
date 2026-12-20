@@ -1,3 +1,4 @@
+import { deskMouse } from './life_mouse.js';
 import { extendedLife, smooth, pulse } from './life_story.js';
 export const typing = extendedLife && new URLSearchParams(globalThis.location?.search).get('lifeTyping') !== 'off';
 
@@ -43,6 +44,7 @@ export function keyboard(T, base, root, head, box) {
   const fixed = count;
   for (let i = 0; i < strokes.length; i++) line(1.8 * i, -10, 1.28, 1.32, 0xd0e3e7);
   const cursor = box(page, 0xffbe71, 25, -10, 0, 0.32, 2, 0.05);
+  const mouse = deskMouse(T, base, page, box);
   const hand = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
   let fading = false;
   const frame = { hands: [new T.Quaternion(), new T.Quaternion()], brace: 1 };
@@ -67,7 +69,8 @@ export function keyboard(T, base, root, head, box) {
     axis.set(1, 0, 0).applyQuaternion(frame.hands[i]);
     for (let j = 0; j < 2; j++) {
       const finger = arms.sides[side].fingers[j]?.[0];
-      if (finger) arms.turn(finger, q.setFromAxisAngle(axis, -(j ? 0.09 : 0.33) * weight * press[2 * j + i]));
+      const bend = (j ? 0.09 : 0.33) * press[2 * j + i] + (i && !j && mouse ? mouse.bend : 0);
+      if (finger) arms.turn(finger, q.setFromAxisAngle(axis, -bend * weight));
     }
   };
   return (pose, points, arms) => {
@@ -113,6 +116,7 @@ export function keyboard(T, base, root, head, box) {
       frame.hands[i].copy(root.quaternion).multiply(hand);
       points[i] = [i ? 7.8 : -7.8, 31, 83.92];
     }
+    mouse?.update(t, beat, points[1], panel);
     return frame;
   };
 }
