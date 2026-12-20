@@ -3448,6 +3448,15 @@ function zoom(f) {
   const d = THREE.MathUtils.clamp(off.length() * f, controls.minDistance, controls.maxDistance);
   camera.position.copy(controls.target).add(off.setLength(d)); controls.update();
 }
+// Two-finger drag on iPad: slide the view across the screen plane, like OrbitControls' DOLLY_PAN.
+function pan(dx, dy) {
+  const d = camera.position.distanceTo(controls.target);
+  const k = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.max(1, canvas.clientHeight);
+  camera.updateMatrix();
+  const v = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0).multiplyScalar(-dx * k)
+    .add(new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1).multiplyScalar(dy * k));
+  camera.position.add(v); controls.target.add(v); controls.update();
+}
 function orbit(dTheta, dPhi) {
   const off = camera.position.clone().sub(controls.target);
   const sp = new THREE.Spherical().setFromVector3(off);
@@ -3493,7 +3502,7 @@ installGestures(canvas,{
   move({dx,dy,scale}){
     if(fpv.active)return fpv.gesture(dx,dy,scale);
     if(!controls.enabled)return;
-    orbit(-dx*.005,-dy*.005);
+    if(controls.enablePan!==false)pan(dx,dy);
     if(controls.enableZoom&&scale!==1)zoom(1/scale);
   }
 });
