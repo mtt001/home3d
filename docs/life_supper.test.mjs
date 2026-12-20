@@ -85,3 +85,50 @@ test('supper toppings overlap on one side without blocking the pickup or crossin
   assert.ok(layered / total > 0.05);
   assert.ok(left / covered > 0.6);
 });
+
+test('4C dinner: eight distinct pickups, then rice, with the same portions on seek', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(model, () => model.furniture);
+  const life = { ...station('eat', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const { avatar, THREE: T } = await load();
+  const p = life.seat;
+  const opts = { visible: true, dt: 1 / 60, x: p.x, z: p.y, yaw: life.yaw, seated: true, seatOffset: p.seatOffset, life };
+  const picked = new Set();
+  const tip = new T.Vector3(), other = new T.Vector3(), grip = new T.Vector3();
+  let source, worst = 0;
+  for (let frame = 0; frame <= 2410; frame++) {
+    life.t = frame / 60;
+    avatar.update(opts);
+    const beat = Math.max(0, frame - 138);
+    const cycle = Math.floor(beat / 276), tick = beat % 276;
+    const rice = avatar.root.getObjectByName('life-dinner-bowl').children[0];
+    const food = avatar.root.getObjectByName('life-bite');
+    const count = rice.children.filter(m => m.visible).length;
+    assert.equal(count, Math.max(0, 8 - cycle - Number(tick >= 20)));
+    if (tick === 19 && cycle < 8) {
+      source = rice.getObjectByName('life-supper-centre');
+      assert.ok(source.visible && !picked.has(source));
+      picked.add(source);
+    }
+    if (tick < 20 || tick > 126) continue;
+    assert.ok(food.visible);
+    if (cycle >= 8) {
+      assert.equal(food.material.map, rice.material.map);
+      continue;
+    }
+    assert.ok(!source.visible && food.geometry === source.geometry);
+    const [a, b] = food.parent.children;
+    a.localToWorld(tip.set(0, 0, -12));
+    b.localToWorld(other.set(0, 0, -12));
+    food.localToWorld(grip.set([2, 3, 5].includes(cycle) ? 1.35 : 0, 0, 0));
+    worst = Math.max(worst, tip.lerp(other, 0.5).distanceTo(grip));
+  }
+  assert.equal(picked.size, 8);
+  assert.ok(worst < 0.4, 'tip to grip distance in cm: ' + worst);
+  for (const [t, expected] of [[3.5, 7], [36, 0], [2.3 + 7 * 4.6, 1], [14, 5], [41, 0], [2, 8]]) {
+    life.t = t;
+    avatar.update(opts);
+    const rice = avatar.root.getObjectByName('life-dinner-bowl').children[0];
+    assert.equal(rice.children.filter(m => m.visible).length, expected);
+  }
+});
