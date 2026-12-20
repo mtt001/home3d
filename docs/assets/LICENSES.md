@@ -117,3 +117,10 @@ reuses the Home3D E1 pedestrian, scooter, street lamp, tree and synthesized
 audio modules. Route points derive from the existing OpenStreetMap road
 and walk data (© OpenStreetMap contributors, ODbL). No recorded audio,
 photographs or new external assets.
+
+## iPad transfer variants (2026-12-20)
+
+`assets/packed/*.bin` are lossless gzip wrappers of the three existing Meshopt
+models above (CC0 avatar and original 瑪吉 / 莎拉 v3). See `packed_models.js`
+for the exact source mapping. Regenerate with `node tools/pack_ipad.mjs`.
+No additional geometry, photos or textures.

@@ -5,6 +5,32 @@ export function idle(fn){
   if(globalThis.requestIdleCallback)requestIdleCallback(fn,{timeout:1500});
   else setTimeout(fn,80);
 }
+// Serialize expensive parses, but allow simultaneous transfers and immediate demand loads.
+export function decodeQueue(schedule){
+  let tail=Promise.resolve();
+  return task=>{
+    const result=tail.then(()=>new Promise(schedule)).then(task);
+    tail=result.catch(()=>{});
+    return result;
+  };
+}
+const enqueue=decodeQueue(idle);
+let painted;
+async function livingFirst(){
+  // Calls can originate in buildAll(), well before setAnimationLoop.
+  if(!painted)painted=new Promise(resolve=>{
+    const deadline=performance.now()+3500;
+    const wait=()=>!globalThis.homePlan||document.documentElement.dataset.home3dReady||performance.now()>deadline
+      ? requestAnimationFrame(()=>requestAnimationFrame(()=>idle(resolve)))
+      : requestAnimationFrame(wait);
+    wait();
+  });
+  await painted;
+}
+export async function unpack(response){
+  if(!response.ok||!response.body)throw Error('Packed transfer unavailable');
+  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
 let compile;
 export function installStream(renderer,camera,scene){
   if(!fast)return;
@@ -16,7 +42,7 @@ export function installStream(renderer,camera,scene){
 }
 export function warm(root){compile?.(root);}
 export async function loadCharacter(url,defer=false){
-  if(fast&&defer)await new Promise(resolve=>requestAnimationFrame(()=>idle(resolve)));
+  if(fast&&defer)await livingFirst();
   if(fast&&globalThis.document?.body?.append){
     if(!chip){
       chip=document.createElement('output');chip.setAttribute('data-asset-load','');
@@ -33,7 +59,21 @@ export async function loadCharacter(url,defer=false){
       const opt=new URL(url);
       opt.pathname=opt.pathname.replace(/\.glb$/,'.opt.glb');
       if(globalThis.homeAssetSHA)opt.searchParams.set('build',globalThis.homeAssetSHA);
-      return await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(opt.href);
+      const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      if(globalThis.DecompressionStream)try{
+        const {packed}=await import('./packed_models.js');
+        const root=new URL('./assets/',import.meta.url);
+        const path=packed[opt.href.split('?')[0].slice(root.href.length)];
+        if(path&&opt.href.startsWith(root.href)){
+          const file=new URL(path,root);
+          file.search=opt.search;
+          const bytes=await unpack(await fetch(file,{priority:defer?'low':'auto'}));
+          const parse=()=>loader.parseAsync(bytes,root.href);
+          return await (defer?enqueue(parse):parse());
+        }
+      }catch{/* Fall back to the normal Meshopt file on partial deploy or decode failure. */}
+      const load=()=>loader.loadAsync(opt.href);
+      return await (defer?enqueue(load):load());
     }catch{/* Older browsers and incomplete deploys use the original. */}
     return await new GLTFLoader().loadAsync(url);
   }finally{

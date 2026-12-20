@@ -4,7 +4,7 @@ self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{
   const request=event.request,url=new URL(request.url),sha=url.searchParams.get('build');
   if(request.method!=='GET'||request.headers.has('range')||!/^([a-f0-9]{40})$/i.test(sha)||
-     !url.href.startsWith(new URL('assets/',self.registration.scope).href)||!url.pathname.endsWith('.opt.glb'))return;
+     !url.href.startsWith(new URL('assets/',self.registration.scope).href)||!(url.pathname.endsWith('.opt.glb')||/\/packed\/[0-9a-f]{16}\.bin$/.test(url.pathname)))return;
   event.respondWith((async()=>{
     let cache;
     try{
