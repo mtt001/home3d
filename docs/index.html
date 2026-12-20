@@ -272,6 +272,7 @@
 <link rel="stylesheet" href="responsive_layout.css">
 <link rel="stylesheet" href="ui_polish.css">
 <link rel="stylesheet" href="streetview_panel.css">
+<link rel="stylesheet" href="command_feedback.css">
 </head>
 <body>
 <header>
@@ -674,6 +675,9 @@
                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
 </script>
 <script type="module">
+import {observeControls,installFeedback} from './command_feedback.js';
+installFeedback(document.getElementById('stage'));
+observeControls(document);
 import * as THREE from 'three';
 import * as LabelOutdoor from './label_outdoor.js';
 import {installStreetView} from "./streetview_panel.js";
@@ -3293,6 +3297,7 @@ function hold(el, fn) {
   let t = null;
   const start = e => { e.preventDefault(); fn(); clearInterval(t); t = setInterval(fn, 60); };
   const stop = () => { clearInterval(t); t = null; };
+  el.addEventListener('click', e => { if(!e.detail) fn(); });
   el.addEventListener('pointerdown', start); ['pointerup','pointerleave','pointercancel'].forEach(k => el.addEventListener(k, stop));
 }
 document.querySelectorAll('.pad button[data-m]').forEach(b => hold(b, acts[b.dataset.m]));

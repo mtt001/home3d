@@ -1,0 +1,5 @@
+#stage .command-stack{position:absolute;z-index:89;top:60px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);pointer-events:none}
+#stage .command-stack>div{display:flex;align-items:center;gap:5px;background:#142e38;color:white;border-radius:16px;box-shadow:0 3px 14px #10263338;margin:4px 0;padding:4px 5px 4px 14px;font:600 14px/1.5 system-ui;pointer-events:auto}
+#stage .command-stack [data-state=fail]{background:#752e25}
+#stage .command-stack button{min-width:44px;min-height:44px;white-space:nowrap;border:0;border-radius:12px;background:#d6f6ed;color:#123f3d;font:600 14px system-ui}
+#stage .command-stack button:last-child{background:transparent;color:white}

@@ -1,3 +1,4 @@
+import {command} from './command_feedback.js';
 // Warm, low-profile first-person HUD. Kept separate from scene and XR code.
 import { isCoarseQuery, touchCSS } from './touch_parity.js';
 
@@ -113,6 +114,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
   function sleepPointerDown(event) {
     if (!active || !isCoarseQuery() || !host.contains(event.target)) return;
     // The Cardboard exit button lives outside the HUD and must work on its first tap.
+    if (event.target.closest?.('.command-stack,.home-dock')) { swallowWakeClick=false; wake(); return; }
     if (event.target.closest?.('.fpv-cardboard-exit')) return;
     if (!host.classList.contains('fpv-hud-sleep')) {
       swallowWakeClick = false;
@@ -147,7 +149,14 @@ export function createHUD({ host, getActions = () => ({}) }) {
     e.stopPropagation();
     if (e.type === 'click' && performance.now() - lastTouchFire < 700) return;
     if (e.type === 'pointerup') { lastTouchFire = performance.now(); e.preventDefault(); }
-    try { getActions()?.[button.dataset.action]?.(button.dataset.move); } catch (error) { console.error('FPV HUD action failed', button.dataset.action, error); }
+    try {
+      const action=button.dataset.action, invoke=()=>getActions()?.[action]?.(button.dataset.move);
+      if (['workout','toon','posture','avatar','footstep'].includes(action)) invoke();
+      else command(action,(action==='dog'?'鏡頭':'主人')+' → '+(button.getAttribute?.('aria-label')||button.textContent),t=>{
+        if(root.isConnected===false||button.disabled)return t.fail('請先進入可操作的視角');
+        invoke();t.done();
+      });
+    } catch (error) { console.error('FPV HUD action failed', button.dataset.action, error); }
     syncQuick();
     wake();
   }

@@ -1,3 +1,4 @@
+import {command,distance} from './command_feedback.js';
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 function routeLength(route) { let n=0; for(let i=1;i<route.length;i++) n+=dist(route[i-1],route[i]); return n; }
 function pointAt(route, offset) {
@@ -12,9 +13,18 @@ export function createDogGuide({host,model,nav,planGuide,findMapPath,getPlayer,g
   const toggle=root.querySelector('.toggle'),body=root.querySelector('.guide-body'),dogsEl=root.querySelector('.dogs'),roomsEl=root.querySelector('.rooms'),status=root.querySelector('[data-status]');
   const dogs=()=> (getFurniture?.()||[]).filter(d=>d.category==='dog'&&d.visible!==false), brain=()=>getDogBrain?.();
   let selectedDog=null,activeRoute=null,roomName='',phase='idle',stall=0,lastDog=null,elapsed=0,dogRoute=null,personProgress=0,total=0,replans=0;
-  function draw(){dogsEl.replaceChildren();for(const d of dogs()){const b=document.createElement('button');b.type='button';b.textContent=d.name||'瑪吉';b.setAttribute('aria-pressed',String(selectedDog===d.id));b.addEventListener('click',()=>{if(activeRoute&&selectedDog!==d.id)cancel();selectedDog=d.id;draw();});dogsEl.append(b);}roomsEl.replaceChildren();for(const r of model.rooms||[]){const b=document.createElement('button');b.type='button';b.textContent=r.name||'房間';b.addEventListener('click',()=>start(r));roomsEl.append(b);}}
+  function draw(){dogsEl.replaceChildren();for(const d of dogs()){const b=document.createElement('button');b.type='button';b.textContent=d.name||'瑪吉';b.setAttribute('aria-pressed',String(selectedDog===d.id));b.addEventListener('click',()=>{if(activeRoute&&selectedDog!==d.id)cancel();selectedDog=d.id;draw();});dogsEl.append(b);}roomsEl.replaceChildren();for(const r of model.rooms||[]){const b=document.createElement('button');b.type='button';b.textContent=r.name||'房間';b.addEventListener('click',()=>guideTo(r));roomsEl.append(b);}}
+  let task;
+  function guideTo(room){
+    const id=selectedDog;
+    command(id+':'+room.name,(dogs().find(d=>d.id===id)?.name||'狗狗')+' → '+room.name,t=>{
+      task=t;selectedDog=id;t.stop=cancel;
+      start(room);
+      if(!activeRoute)t.fail(status.textContent);
+    },'guide');
+  }
   function clearDog(){brain()?.setGuideRoute?.(selectedDog,null);brain()?.resumeDog?.(selectedDog);}
-  function cancel(){if(selectedDog)clearDog();selectedDog=null;activeRoute=null;dogRoute=null;phase='idle';stall=elapsed=personProgress=total=0;lastDog=null;onCancel?.();status.textContent='選狗狗和目的房間';draw();}
+  function cancel(){task?.fail("帶路中斷，請確認通道");if(selectedDog)clearDog();selectedDog=null;activeRoute=null;dogRoute=null;phase='idle';stall=elapsed=personProgress=total=0;lastDog=null;onCancel?.();status.textContent='選狗狗和目的房間';draw();}
   function dogPath(from,to){
     const b=brain();
     // Prefer the dog brain's own obstacle grid when the dog's start is outside the FPV walkable set.
@@ -38,6 +48,7 @@ export function createDogGuide({host,model,nav,planGuide,findMapPath,getPlayer,g
     if(phase==='arrived')return phase;
     if(!activeRoute||!selectedDog||!player)return null;
     const dog=brain()?.poses?.find(p=>p.id===selectedDog);if(!dog||!dogs().some(d=>d.id===selectedDog)){cancel();return null;}
+    task?.progress(status.textContent+" "+((total-personProgress)/100).toFixed(1)+" m");
     const step=Math.min(.25,Math.max(0,dt));elapsed+=step;
     if(lastDog&&dist(lastDog,dog)>.15)stall=0;else stall+=step;lastDog={x:dog.x,y:dog.y};
     if(phase==='positioning'){
@@ -58,9 +69,9 @@ export function createDogGuide({host,model,nav,planGuide,findMapPath,getPlayer,g
       brain()?.setGuideProgress?.(selectedDog,dogProgress);
       if(dist(dog,dogTarget)>30&&stall>5){if(replans>=3){cancel();return null;}const p=dogPath(dog,dogTarget);if(!p.length){cancel();return null;}brain()?.setGuideRoute?.(selectedDog,p,routeLength(p));phase='rejoining';replans++;stall=0;}
     }
-    if(personProgress>=total-.5&&dist(player,activeRoute.at(-1))<1){phase='arrived';activeRoute=null;brain()?.setGuideRoute?.(selectedDog,null);brain()?.pauseDog?.(selectedDog);onArrive?.(roomName,dog);status.textContent=`已抵達${roomName}`;}
+    if(personProgress>=total-.5&&dist(player,activeRoute.at(-1))<1){task?.done();phase='arrived';activeRoute=null;brain()?.setGuideRoute?.(selectedDog,null);brain()?.pauseDog?.(selectedDog);onArrive?.(roomName,dog);status.textContent=`已抵達${roomName}`;}
     return phase;
   }
-  toggle.addEventListener('click',()=>{body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));});root.querySelector('.cancel').addEventListener('click',cancel);host.append(root);draw();root.hidden=true;
+  toggle.addEventListener('click',()=>{body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));});root.querySelector('.cancel').addEventListener('click',()=>task?.state==='running'?task.cancel():cancel());host.append(root);draw();root.hidden=true;
   return{setActive(value){root.hidden=!value;if(!value)cancel();else draw();},update,cancel,get guidedDogId(){return selectedDog;},get isGuiding(){return !!activeRoute;}};
 }

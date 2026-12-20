@@ -1,3 +1,4 @@
+import {command,distance} from './command_feedback.js';
 // Openable windows: a sliding-sash builder, a sash/lean sequencer and the "lean out and look" action.
 // Window data lives in WINDOW_SPECS (one row per opening name) so other windows can reuse it.
 // Plan coordinates are cm; `along` runs from the opening's (x0,y0) to (x1,y1), `inset` points into the room.
@@ -452,7 +453,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   function close() { if (seq.close()) sync(); }
   function cancel() {
     if (!seq.busy) return;
-    leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; fpv.setPlayActor(null); sync();
+    task?.fail("窗邊動作中斷"); reopen=false; leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; fpv.setPlayActor(null); sync();
   }
   function sync() {
     const busy = seq.busy;
@@ -463,7 +464,17 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     btn.disabled = busy && seq.closing;
   }
   let last = -Infinity;
-  const press = () => (seq.busy ? close() : start());
+  let task, reopen=false;
+  function openWindow(t) {
+    task=t;
+    t.stop=()=>{reopen=false;close();};
+    if(seq.busy){reopen=true;close();return;}
+    start();
+    if(!seq.busy)t.fail(chairShown?'家具復位中，請稍候':'主人走不到窗邊，請移開障礙物');
+  }
+  const press = () => seq.phase==='look'
+    ? command('close','主人 → 關窗',t=>{task=t;t.stop=cancel;close();},'window')
+    : command('open','主人 → 窗邊',openWindow,'window');
   btn.addEventListener('pointerup', e => { if (e.pointerType === 'touch') { e.preventDefault(); last = performance.now(); press(); } });
   btn.addEventListener('click', e => { if (!e.detail || performance.now() - last > 600) press(); });
 
@@ -479,7 +490,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
     ray.setFromCamera(ndc, camera);
     if (curtainApi?.covers?.(ray)) return; // the tap lands on the curtain (it toggles itself)
-    if (ray.intersectObjects(built.meshes.concat(built.sashes.flatMap(s => s.parts)), false).length) start();
+    if (ray.intersectObjects(built.meshes.concat(built.sashes.flatMap(s => s.parts)), false).length) press();
   });
   function nearWindow() {
     const p = fpv.playOwner; if (!p) return false;
@@ -514,7 +525,11 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     const blocked = document.body.classList.contains('journey-active');
     const hide = blocked || (fpv.active && !nearWindow());
     if (ui.hidden !== hide) ui.hidden = hide;
-    if (!seq.busy) { if (chairShown) chairStep(dt); return; }
+    if (!seq.busy) {
+      if (chairShown) chairStep(dt);
+      else if(reopen){reopen=false;openWindow(task);}
+      return;
+    }
     if (blocked) { cancel(); return; }
     if (fpv.active) { cancel(); return; }
     if (seq.phase === 'walk') {
@@ -532,6 +547,10 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     }
     chairStep(dt);
     const s = seq.tick(dt);
+    if(task?.state==='running'){
+      if(s.phase==='look'||(s.phase==='idle'&&!reopen))task.done();
+      else task.progress(s.phase==='walk'&&actor.path.length?'走向窗邊 '+distance(actor.position,actor.path.at(-1)):seq.closing?'關窗返回中':'拉開窗簾與窗扇');
+    }
     if (s.phase !== 'walk' && s.phase !== 'idle' && s.phase !== 'leave') {
       const p = planOf(s.along, s.inset);
       actor.position.x = p.x; actor.position.y = p.y;

@@ -1,3 +1,4 @@
+import {command,distance} from './command_feedback.js';
 import {createOrbit, followPose, orbitButtons, createSightline} from './fpv_orbit.js';
 import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
@@ -298,6 +299,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   })});
   // Bodyweight workout (R6): the HUD button walks to a clear patch of floor if needed, then loops the routine.
   const exercise = createExercise();
+  let workoutTask;
   let workout = {phase:'off', spot:null}, lastWorkoutMove = null;
   function stopWorkout() {
     if (workout.phase === 'on') exercise.stop(); else exercise.reset();
@@ -319,9 +321,25 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     }
     hud.setTarget?.('附近沒有足夠的空地可以運動'); setTimeout(() => hud.setTarget?.(''), 2200);
   }
-  function toggleWorkout() { if (workout.phase !== 'off') stopWorkout(); else startWorkout(); }
+  function toggleWorkout() {
+      const stop=workout.phase==='on';
+      command(stop?'rest':'workout',stop?'主人 → 停止健身':'主人 → 健身',t=>{
+        if(!active)return t.fail('請先進入第一人稱');
+        workoutTask=t;
+        t.stop=()=>{stopWorkout();cancelMapNavigation();route=[];};
+        if(stop){stopWorkout();t.done();return;}
+        if(workout.phase==='off')startWorkout();
+        if(workout.phase==='off')t.fail('附近沒有足夠空地');
+        if(workout.phase==='on')t.done();
+      },'fitness');
+    }
   // Called every frame: any walking or turning input, sitting, dog view or leaving third person ends the workout.
   function workoutGuard(inputLength, turning) {
+    if(workoutTask?.state==='running'){
+      if(workout.phase==='on')workoutTask.done();
+      else if(workout.phase==='off')workoutTask.fail('前往空地途中被中斷');
+      else workoutTask.progress('走向空地 '+distance(point,workout.spot));
+    }
     if (workout.phase === 'off') return;
     if (inputLength > 0 || turning || events.isSeated() || events.dogViewEnabled() || !events.avatarEnabled()) { stopWorkout(); return; }
     if (workout.phase === 'walking' && !route.length && !autoNavigate) {
@@ -480,6 +498,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
     safe('navigation', () => { cancelMapNavigation(); miniMap.setRoute([]); });
     safe('cardboard', () => cardboard?.setActive(false));
+    workoutTask?.cancel();
     safe('guide', () => guide.setActive(false)); safe('input', () => input.setActive(false)); safe('gyro', () => gyro.setActive(false));
     safe('workout', () => { stopWorkout(); exercise.reset(); });
     safe('events', () => events.setActive(false)); safe('miniMap', () => miniMap.setActive(false)); safe('hud', () => hud.setActive(false));
