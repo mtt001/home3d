@@ -1,5 +1,6 @@
 import { feedLid, lidEnabled } from './life_feed_lid.js';
 import {
+  dispenser,
   portions,
   showPortions,
   release,
@@ -12,7 +13,7 @@ import {
 import { feedHandles, handled } from './life_feed_handles.js';
 import { bowlGaze, watchBowls } from './life_feed_gaze.js';
 // Two servings in the existing 14-second wait / sit / eat sequence.
-import { action, smooth, pulse } from './life_story.js';
+import { smooth } from './life_story.js';
 export const serving = new URLSearchParams(globalThis.location?.search).get('lifeServe') !== 'off';
 
 export function makeServings(T, { base, right, mesh, box, root, head }) {
@@ -110,13 +111,12 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
   const look = head && watchBowls && bowlGaze(T, root, head);
   const frame = { hands: [new T.Quaternion(), new T.Quaternion()], brace: 0 };
   function prepare(t, points, arms, weight) {
-    const { t: beat, side } = action('feed', t);
-    const pour = pulse(beat, 3, 6, 0.6) + pulse(beat, 8, 11, 0.6);
+    const { x: center, depth, height, pour } = dispenser(t);
     const brace = smooth((t - 1.45) / 0.92);
     const offset = handles ? handles.locate(pour) : null;
-    const x = -6 + 27 * side,
-      f = 28 + 3 * pour + (offset?.z ?? 0),
-      h = 106 - 9 * pour - (offset?.y ?? 0);
+    const x = center + 7,
+      f = depth + (offset?.z ?? 0),
+      h = height - (offset?.y ?? 0);
     points[1] = [x, f, h];
     const support = [x - 14, f, h];
     for (let i = 0; i < 3; i++)

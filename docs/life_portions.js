@@ -1,4 +1,4 @@
-import { smooth, pulse } from './life_story.js';
+import { action, smooth, pulse } from './life_story.js';
 export const showPortions = new URLSearchParams(globalThis.location?.search).get('lifePortions') !== 'off';
 
 // The 24 airborne slots repeat every 390 ms during each 1.39 s pour.
@@ -10,6 +10,13 @@ export const pourDuration = 1.39;
 const serving = Math.floor(pourDuration / interval) + 1;
 const capacity = serving * 2;
 export const release = (side) => 3.61 + side * 5;
+
+// Owner-local centimetres shared by the hand targets and the dogs' gaze.
+export function dispenser(time) {
+  const { t, side } = action('feed', time);
+  const pour = pulse(t, 3, 6, 0.6) + pulse(t, 8, 11, 0.6);
+  return { t, pour, x: -13 + 27 * side, depth: 28 + 3 * pour, height: 106 - 9 * pour };
+}
 
 export function portions(T, jar, shell, grains, mouth, lathe) {
   const width = shell.scale.x;
