@@ -1,15 +1,17 @@
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+import {expressive} from './motion_dynamics.js';
 export function hands(id,t){
   const wave=Math.sin(t*2),lift=(.5-.5*Math.cos(t*1.35))**3;
+  const arc=expressive?4*lift*(1-lift):0;
   switch(id){
-    case 'coffee':return [[-13,23,106+2*wave],[11,29-12*lift,110+34*lift]];
+    case 'coffee':return [[-13,23,106+2*wave],[11+3*arc,29-12*lift+4*arc,110+34*lift]];
     case 'read':return [[-15,20,91+wave],[15,20,91+wave]];
     case 'desk':return [[-9,28,80+1.3*Math.sin(14*t)],[10,27,80+1.4*Math.sin(17*t)]];
     case 'water':return [[-6,26,108+wave],[12,24,110+3*wave]];
     case 'stretch':return [-1,1].map(s=>[s*(32+16*Math.cos(t)),8,174-14*Math.cos(t)]);
     case 'cook':return [[-16,24,101],[6+5*wave,30+5*Math.cos(t*2),112+wave]];
     case 'eat':return [[-10,19,85],[10,24-17*lift,93+25*lift]];
-    case 'tv':return [[-20,9,62],[13,23,76+7*lift]];
+    case 'tv':return [[-20,9,62],[13+2*arc,23+5*arc,76+7*lift]];
     case 'sleep':return [[-6,12,65+wave*.5],[5,11,67+wave*.5]];
   }
 }

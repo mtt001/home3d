@@ -1,3 +1,4 @@
+import {expressive} from './motion_dynamics.js';
 import {createArmReach} from './avatar_rig.js';
 
 // Plan coordinates in cm. Keep the normal-view actor on the same nav mesh as FPV.
@@ -60,7 +61,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if(bend>0&&kneel&&legs?.kneel){
       // One knee down: the free (left) knee goes to the floor, the other foot stays planted (see createAvatarGait.kneel).
       legs.kneel(bend,0);
-      pitch(parts.abdomen,-.42*bend-lean);
+      pitch(parts.abdomen,-(expressive?.25:.42)*bend-lean);
       pitch(parts.torso,-.08*bend);
       return;
     }
@@ -127,13 +128,18 @@ export function createPlayPose(T,root,parts,legs=null){
     const local=tc.set(24,109+12*Math.sin(age*9),-40);
     if(phase==='ready'||phase==='throw'){
       const t=phase==='ready'?Math.max(0,(age-.48)/.47):1;
-      local.set(23,84+39*t,22-76*t);
+      local.set(23,84+39*t-(expressive?7*Math.sin(Math.PI*t):0),22-76*t);
     }
     const goal=root.localToWorld(local);
     if(target&&bend){
       ta.copy(target);
       if(phase==='give')ta.y-=BALL_ABOVE;
       goal.lerp(ta,bend);
+      if(expressive){
+        const arc=4*bend*(1-bend);
+        goal.y+=arc*(phase==='give'?5:8);
+        goal.addScaledVector(right,arc*4);
+      }
     }
     floor(goal);
     const s=request('R',goal,play.weight);

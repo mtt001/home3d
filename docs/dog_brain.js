@@ -1,3 +1,4 @@
+import {expressive} from './motion_dynamics.js';
 import * as lifeModule from './dog_life.js';
 /*
  * Lightweight deterministic navigation and behavior for the model's dog items.
@@ -743,7 +744,13 @@ export function makeDogBrain(model, items) {
         if (!a.goal || dist2(a.goal, a.chase) > CELL * CELL * 4) setRoute(a, a.chase, 'chase');
       }
       if (a.pathIndex < a.path.length) {
-        a.speed += (a.speedTarget - a.speed) * Math.min(1, dt * 2.8);
+        // Ease into acceleration and round off the turn without changing
+        // waypoints or advancing phase independently of actual travel.
+        if(expressive){
+          const want=(a.speedTarget-a.speed)*3.2;
+          a.acceleration=((a.speed>0?a.acceleration:0)||0)*Math.exp(-dt*13)+want*(1-Math.exp(-dt*13));
+          a.speed=clamp(a.speed+a.acceleration*dt,0,Math.max(a.speed,a.speedTarget));
+        }else a.speed += (a.speedTarget - a.speed) * Math.min(1, dt * 2.8);
         // Pivot before a sharp reversal (especially after picking up the ball).
         const next=a.path[a.pathIndex];
         if(a.play&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
@@ -764,7 +771,7 @@ export function makeDogBrain(model, items) {
             const heading = Math.atan2(p.y - a.item.y, p.x - a.item.x);
             const turn = wrap(heading - (a.item.angle || 0));
             const turnRate = a.state === 'chase' ? 4.0 : 3.0;
-            a.item.angle = wrap((a.item.angle || 0) + clamp(turn, -turnRate * dt, turnRate * dt));
+            a.item.angle = wrap((a.item.angle || 0) + clamp(expressive?turn*(1-Math.exp(-dt*14)):turn, -turnRate * dt, turnRate * dt));
             a.item.x += (p.x - a.item.x) * step / d; a.item.y += (p.y - a.item.y) * step / d;
           }
           remaining -= step;
