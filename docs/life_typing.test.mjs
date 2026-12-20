@@ -66,3 +66,64 @@ test('4C desk: both index and middle fingertips meet their own moving keys and r
   console.log({ hits, gap, lowest, step, reread });
   assert.ok(hits.every(n => n >= 5) && gap < 0.07 && lowest > -0.06 && step < 2.5);
 });
+
+test('4C desk: land, hold the mouse button through two opposite drags and return to typing', { skip }, async () => {
+  const { avatar, THREE: T, bone } = await load();
+  const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(M, () => M.furniture);
+  const life = { ...station('desk', M.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const mesh = avatar.root.getObjectByName('outfit-baked');
+  const tip = mesh.userData.parts.find(p => p.name === 'outfit-finger-r-0-c');
+  const last = new T.Vector3(), v = new T.Vector3();
+  let previous, step = 0, gap = 0, travel = 0;
+  const hits = [0, 0];
+  for (let i = 0; i <= 840; i++) {
+    life.t = i / 60;
+    avatar.update({ x: life.seat.x, z: life.seat.y, yaw: life.yaw, life, visible: true, dt: 1 / 60,
+      seated: true, seatOffset: life.seat.seatOffset });
+    if (i < 245) continue;
+    const button = avatar.root.getObjectByName('life-mouse-button');
+    const selection = avatar.root.getObjectByName('life-selection');
+    if (i === 360) {
+      const desk = M.furniture.find(f => f.id === life.itemId);
+      const clamp = avatar.root.getObjectByName('life-mouse-clamp');
+      const bounds = new T.Box3().setFromObject(clamp);
+      const front = desk.y - desk.d / 2;
+      assert.ok(bounds.min.z < front && bounds.max.z > front && bounds.max.z < front + 2);
+      assert.ok(bounds.min.x > desk.x - desk.w / 2 && bounds.max.x < desk.x + desk.w / 2 - 5);
+      for (const side of ['l', 'r']) {
+        assert.ok(bounds.distanceToPoint(bone('lowerleg' + side).getWorldPosition(v)) > 12);
+      }
+    }
+    const mouse = button.parent;
+    const { x } = mouse.position;
+    const wrist = bone('palmr').getWorldPosition(v);
+    if (previous != null) {
+      step = Math.max(step, last.distanceTo(wrist));
+      travel = Math.max(travel, Math.abs(x - previous));
+      if (Math.abs(x - previous) > 0.001) assert.ok(button.position.y < 2.28);
+    }
+    previous = x;
+    last.copy(wrist);
+    if (button.position.y < 2.28) {
+      let nearest = Infinity;
+      for (let k = 0; k < tip.vertexCount; k++) {
+        button.worldToLocal(mesh.localToWorld(mesh.getVertexPosition(tip.vertexStart + k, v)));
+        nearest = Math.min(nearest, Math.hypot(v.y - 0.23, Math.max(0, Math.abs(v.x) - 1.45),
+          Math.max(0, Math.abs(v.z) - 2.05)));
+      }
+      gap = Math.max(gap, nearest);
+      hits[i < 500 ? 0 : 1]++;
+    }
+    if (i === 380 || i === 740) {
+      assert.ok(selection.visible && selection.scale.x > 21.9);
+      assert.ok(Math.abs(x - (i === 380 ? 24.8 : 20.2)) < 0.01);
+    }
+    if (i === 423 || i === 783) {
+      assert.ok(!selection.visible && button.position.y > 2.44);
+      assert.ok(avatar.root.worldToLocal(v.copy(wrist)).x < 8);
+    }
+  }
+  console.log({ hits, gap, travel, step });
+  assert.ok(hits.every(n => n > 35) && gap < 0.05 && step < 1.7 && travel < 0.22);
+});
