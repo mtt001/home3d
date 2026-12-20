@@ -410,31 +410,32 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // Low-poly hand in Palm-bone space (+Y to the fingertips, -Z out of the palm face, thumb on the +sign side):
       // a flat palm that narrows to the wrist, four slightly curled fingers that hang from MiddleHand (so a grip
       // in owner_play.js can close them round a ball or the leash) and a two-part thumb from Thumb1.
-      const sign = side === 'l' ? 1 : -1, knuckleY = .2;
+      const sign = side === 'l' ? 1 : -1, knuckleY = .241;
       const middle = palm.children.find((b) => b.isBone && /^middlehand/i.test(b.name));
       const palmLoft = loft(9, 12, (t, a) => {
         const [u, v] = squircle(-a, 2.6), e = rounded(t, .12, .05);
-        const smooth = Math.min(1, t / .55), width = (.064 + .036 * smooth * smooth * (3 - 2 * smooth)) * e;
-        return [width * u, -.04 + .26 * t, (.04 + .012 * Math.sin(Math.PI * t)) * e * v];
+        const smooth = Math.min(1, t / .65);
+        const width = (.065 + .04 * smooth * smooth * (3 - 2 * smooth)) * e;
+        return [width * u, -.035 + (.303-.023*u*u) * t, (.038 + .015 * Math.sin(Math.PI * t)-.01*t**4) * e * v];
       });
       add(palm, palmLoft, faceMaterial, `smooth-hand-${side}`);
       // [x offset toward the thumb, length, radius, rest curl toward the palm]: index, middle, ring, little finger.
       // Each finger is three rigid segments on its own bones (fseg-<side>-<finger>-a|b|c, children of MiddleHand) so a
       // grip can curl every finger on its own; `hand-fingers` is the short knuckle block that closes the palm's edge.
-      const fingerSpec = [[.068, .25, .024, .05], [.023, .28, .026, .065], [-.023, .26, .024, .08], [-.066, .2, .02, .1]];
+      const fingerSpec = [[.069, .218, .025, .065], [.024, .244, .026, .082], [-.023, .227, .024, .096], [-.067, .18, .021, .115]];
       const white = new THREE.Color(1, 1, 1);
       const fingerGeometries = fingerSpec.map(([x, length, radius, curl]) => ({
         color: white,
         geometry: loft(8, 7, (t, a) => {
-          const r = radius * (1+.17*Math.exp(-(((t-.78)/.19)**2))) * Math.sqrt(Math.min(1, (1 - t) / .13));
-          return [sign * x + sign * .006 * (x / .068) + r * Math.cos(a), knuckleY - .09 + (.09 + .02) * t, .029*t - r * Math.sin(a)];
+          const r = radius * (1+.055*Math.exp(-(((t-.78)/.19)**2))) * Math.sqrt(Math.min(1, (1 - t) / .13));
+          return [sign * x + sign * .006 * (x / .068) + r * Math.cos(a), knuckleY - .09 + (.09 + .02) * t, .011*Math.sin(Math.PI*t) - r * Math.sin(a)];
         })
       }));
       const nail = new THREE.MeshStandardMaterial({color:0xe5b8a2, roughness:.61});
       const thumbGeometry = loft(8, 8, (t, a) => {
         // Base on the palm's thumb side, angled out and forward, with a small bend at the knuckle.
-        const r = .028 * (1 - .22 * t) * rounded(t, .1, .14);
-        return [sign * (.07 + .09 * t) + r * Math.cos(a), .0 + .21 * t, -.012 - .04 * t * t * 1.5 - r * Math.sin(a)];
+        const r = .035 * (1 - .15 * t) * rounded(t, .1, .14);
+        return [sign * (.063 + .081 * t) + r * Math.cos(a), .0 + .21 * t, -.007 - .027 * t * t - r * Math.sin(a)];
       });
       const fingers = add(palm, mergeColored(fingerGeometries), faceMaterial, `hand-fingers-${side}`);
       const thumb = add(palm, thumbGeometry, faceMaterial, `thumb-${side}`);
@@ -453,15 +454,22 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             bone.rotateX(-Math.min(.5, curl * 1.92 * (k === 0 ? .6 : 1)));
             bone.updateMatrix();
             // Dorsal joint prominence narrows into the shaft of each phalanx.
-            const r = radius * (1 - .14 * (k / 2));
-            add(bone, loft(4, 7, (t, a) => {
-              const e = rounded(1-t, .16, k === 2 ? .3 : .16), rr = r * (.9 + .1 * t) * e;
-              return [rr * Math.cos(a), -.019 + (segment + .038) * (.5+.5*Math.sin(Math.PI*(.5-t))), rr * Math.sin(a) * (.94+.23*Math.exp(-(((t-.75)/.19)**2)))];
+            const r = .85*radius;
+            const rings = k===2 ? 7 : 4;
+            add(bone, loft(rings, 10, (t, a) => {
+              // A quarter circle revolves around the distal shaft. No conical tip.
+              const i = Math.round((1-t)*rings);
+              const theta = k===2 ? Math.max(0,i-4)*Math.PI/6 : 0;
+              const f = Math.min(1,i/4);
+              const y = k===2 ? (segment-r)*f+r*Math.sin(theta) : segment*f;
+              const u = (k===0 ? 0 : k===1 ? .42 : .75) + fraction*f;
+              const rr = radius*(1-.15*u)*Math.cos(theta);
+              return [rr*Math.cos(a),y,rr*Math.sin(a)*.95];
             }), faceMaterial, `finger-${side}-${finger}-${'abc'[k]}`);
             if (k===2) {
               const plate = add(bone,new THREE.SphereGeometry(1,7,4),nail,'nail-'+side+'-'+finger);
-              plate.scale.set(.72*r,.32*segment,.23*r);
-              plate.position.set(0,.62*segment,.91*r);
+              plate.scale.set(.66*r,.26*segment,.16*r);
+              plate.position.set(0,.51*segment,.897*r);
               plate.rotation.x=-.08;
             }
             parentBone = bone;
@@ -473,7 +481,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           thumbBone.attach(thumb);
           const plate = add(thumb, new THREE.SphereGeometry(1,7,4),nail,'nail-'+side+'-thumb');
           plate.scale.set(.018,.027,.005);
-          plate.position.set(sign*.142,.172,-.032);
+          plate.position.set(sign*.129,.172,.004);
           plate.rotation.set(-.46,0,-sign*.38);
           thumbBone.attach(plate);
         }
@@ -689,7 +697,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       faceGeometry.attributes.uv.setXY(i, .5 + Math.atan2(vx, Math.max(0, vz)) / Math.PI, vz < -.1 ? 0 : (vy+1)/2);
       const cheekPlane = G(Math.abs(px), py, .28, .055, .125, .055)
         - .75*G(Math.abs(px), py, .314, -.102, .085, .105);
-      const flush = G(Math.abs(px),py,.276,-.04,.117,.12)+.4*G(px,py,0,-.09,.065,.06);
+      const flush = .4*G(Math.abs(px),py,.276,-.04,.13,.13)+.4*G(px,py,0,-.09,.065,.06);
       const light = w * (.16 + .12 * G(px, py, 0, .05, .34, .42) + .093*cheekPlane);
       skinColors.push(1 + light + .053*w*flush, 1 + light * .92, 1 + light - .06*w*flush);
     }
@@ -782,9 +790,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       nostril.scale.set(.012,.006,.009);
       nostril.position.set(sign*.049,-.11,noseAt(.049,-.11));
     }
-    stroke([[-.156,-.201],[-.085,-.225],[-.035,-.226],[0,-.23],[.035,-.226],[.085,-.225],[.156,-.201]],.005,upperLipMaterial,'smile',.013);
+    stroke([[-.156,-.201],[-.085,-.225],[-.035,-.226],[0,-.23],[.035,-.226],[.085,-.225],[.156,-.201]],.005,upperLipMaterial,'smile',.001);
     const lip=add(hp,new THREE.SphereGeometry(1,12,8),lipMaterial,'lip');
-    lip.scale.set(.093,.012,.013); lip.position.set(0,-.248,surface(0,-.248)+.003);
+    lip.scale.set(.093,.016,.012); lip.position.set(0,-.24,surface(0,-.24)-.004);
     // ---- Hair (photos 02, 03): short, dark, greying at the temples, with a real hairline, sideburns, the ears free and
     // a tapered nape. One scalp shell whose edge follows the hairline, per-strand colour and clump relief (procedural,
     // no texture), plus a few tapered locks that break the silhouette.
@@ -805,7 +813,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const ridge = .49*Math.cos(17*flow) + .32*Math.sin(31*flow+1) + .19*Math.cos(43*flow);
       // Cut the crown against the grain. At the fade, approach the actual skull
       // surface (including jaw taper) instead of rolling an unrelated ball inward.
-      const crest = (1-smooth01(.3,.96,u))*(.081+.033*Math.sin(az+.7)*u+.036*ridge*u);
+      const crest = (1-smooth01(.3,.96,u))*(.081+.033*Math.sin(az+.7)*u+.016*ridge*u);
       const volume = 1.018+crest+lift-.054*smooth01(.935,1,u);
       const radial = Math.sin(theta), z = radial*Math.cos(az);
       return [.443*radial*Math.sin(az)*taper(v)*volume*(1-.24*Math.max(0,-z)*Math.max(0,-v)),
@@ -822,8 +830,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const a=Math.abs(Math.atan2(Math.sin(az),Math.cos(az)));
       const side=smooth01(.68,1.2,a)*(1-.94*smooth01(1.65,2.4,a));
       const grain=.5+.31*Math.sin(23*az+u*2)+.19*Math.sin(33*az-u);
-      const grey=side*smooth01(.31,.83,u)*(.18+.79*grain);
-      tint.copy(charcoal).lerp(silver,grey).multiplyScalar(.74+.52*grain);
+      const grey=side*smooth01(.51,.81,u)*(.61+.06*grain);
+      tint.copy(charcoal).lerp(silver,grey).multiplyScalar(.93+.14*grain);
       const fade=smooth01(.69+.15*(1-side)-.115*smooth01(2,2.7,a),.946,u);
       tint.lerp(scalpSkin,fade);
       colors.push(tint.r/base.r,tint.g/base.g,tint.b/base.b);
@@ -845,33 +853,22 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       fringe.setXYZ(i,nape.x,nape.y,nape.z);
     }
     add(hp,g,hairMaterial,'swept-side-part');
-    // Broad warm crown strokes and smaller, interleaved silver side strokes.
-    const palette=[0x494340,0x393432,0x625d57,0xaeadab,0x878984,0x5b5955]
-      .map(color=>new THREE.MeshStandardMaterial({color,roughness:.91,side:THREE.DoubleSide}));
-    for(let k=0;k<62;k++){
-      const side=k>=8 && k<44, sign=k%2 ? -1 : 1;
-      const end=k>=44 ? (k-44)*2.4 : k>=22 ? 1.95+(k-22)*.113 : side ? sign*(1.025+.133*Math.floor((k-8)/2)) : -.87+k*.25;
-      const start=k>=44 ? .055+.08*Math.sin(k)**2 : side ? .48+.06*(k%3) : .19+.04*(k%4);
+    // Low relief at the part only. A continuous vertex gradient carries the
+    // silver temples, without contrasting strips on top of the fade.
+    const lockMaterial = new THREE.MeshStandardMaterial({color:0x2e2c2b,roughness:.74,side:THREE.DoubleSide});
+    for(let k=0;k<9;k++){
       const verts=[], tri=[];
-      const rear=k>=22, segments=rear ? 5 : 6, lanes=2;
-      for(let i=0;i<=segments;i++){
-        const t=i/segments, fan=Math.sin(Math.PI*t);
-        const u=start+((k>=44 ? .55+.16*Math.sin(k*3) : rear ? .79+.077*Math.sin(k*17) : .86)-start)*t;
-        const az=end+(side ? sign*.19 : .41)*(1-t);
-        for(let j=0;j<lanes;j++){
-          const width=side ? .029+.014*(k%3) : .16;
-          verts.push(...scalp(az+(j-(lanes-1)/2)*width*fan,u,-.009+(k>=44 ? .024 : .014)*fan));
-          if(i<segments && j<lanes-1){
-            const q=i*lanes+j;
-            tri.push(q,q+lanes,q+1,q+1,q+lanes,q+lanes+1);
-          }
-        }
+      for(let i=0;i<=6;i++){
+        const t=i/6, fan=Math.sin(Math.PI*t), az=-.74+.165*k+.39*(1-t);
+        for(const sign of [-1,1]) verts.push(...scalp(az+sign*.024*fan,.14+.48*t,-.006+.015*fan));
+        const q=i*2;
+        if(i<6)tri.push(q,q+2,q+1,q+1,q+2,q+3);
       }
       const lock=new THREE.BufferGeometry();
       lock.setIndex(tri);
       lock.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
       lock.computeVertexNormals();
-      add(hp,lock,palette[k>=22 ? k%2 : side ? 3+k%3 : k%2],'swept-lock-'+k);
+      add(hp,lock,lockMaterial,'swept-lock-'+k);
     }
     for (const sign of [-1, 1]) {
       // Ears: a rim, a darker inner bowl and a lobe, tucked against the temporal plane.
@@ -1030,8 +1027,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         normals.push(flip ? -n.getX(i) : n.getX(i), flip ? -n.getY(i) : n.getY(i), flip ? -n.getZ(i) : n.getZ(i));
         if (source.vertexColors && c) tint.setRGB(c.getX(i), c.getY(i), c.getZ(i)).multiply(source.color); else tint.copy(source.color);
         // Shallow crease bands across the dorsal side of each moving joint.
-        if (mesh.name.startsWith('outfit-finger-') && i>=21 && i<28)
-          tint.multiplyScalar(.86);
+        if (mesh.name.startsWith('outfit-finger-') && i>=p.count-20 && i<p.count-10)
+          tint.multiplyScalar(.92);
         if (/^outfit-(ear|ear-lobe|nose)$/.test(mesh.name)) {
           tint.g*=.94; tint.b*=.92;
         }
@@ -1085,6 +1082,18 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       });
       geometry.dispose();
     }
+    // Stitch each two adjacent shafts to ONE indexed ring. This ring is carried
+    // by the distal joint, so it stays closed even at full knuckle flexion.
+    for (const p of parts) {
+      const finger=/^outfit-finger-([lr]-[0-3])-([ab])$/.exec(p.name);
+      if(!finger)continue;
+      const next=parts.find(q=>q.name==='outfit-finger-'+finger[1]+'-'+(finger[2]==='a'?'b':'c'));
+      const shared=next.vertexStart+next.vertexCount-10;
+      for(let i=p.indexStart;i<p.indexStart+p.indexCount;i++){
+        const offset=indices[i]-p.vertexStart;
+        if(offset<10)indices[i]=shared+offset;
+      }
+    }
     const merged = new THREE.BufferGeometry();
     merged.setAttribute('uv', new THREE.Float32BufferAttribute(portraitUV, 2));
     merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -1137,6 +1146,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough; vGlow = aGlow;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vRough;\nvarying float vGlow;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          #ifdef USE_MAP
+            vec2 cheek = (vec2(abs(vMapUv.x-.5),vMapUv.y)-vec2(.214,.414))/vec2(.18,.18);
+            float wash = 1.0-smoothstep(.35,1.25,length(cheek));
+            diffuseColor.rgb = mix(diffuseColor.rgb,vec3(1.0),.60*wash);
+          #endif`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vRough, 0.04, 1.0);')
         .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, vGlow);\n#include <opaque_fragment>');
       if (!detailed) return;
@@ -1159,7 +1174,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             float angle = atan(radial.x,radial.y+0.0001);
             float flow = angle + 0.47*vBody.y + 0.058*sin(5.0*angle+5.0*vBody.y);
             float lock = sin(37.0*flow+3.0*sin(angle*11.0));
-            relief = smoothstep(0.10,0.28,length(radial))*(0.19*sin(94.0*flow+lock)+0.12*sin(151.0*flow)+0.09*lock);
+            relief = smoothstep(0.10,0.28,length(radial))*(0.10*sin(94.0*flow+lock)+0.065*sin(151.0*flow)+0.055*lock);
           } else {
             float warp = 149.0*(vBody.x+0.32*vBody.z);
             relief = 0.055*sin(warp)*sin(170.0*vBody.y+0.45*cos(warp));
@@ -1186,7 +1201,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         }
         #include <opaque_fragment>`);
     };
-    material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v4' : 'home3d-avatar-outfit-baked-v1';
+    material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v5' : 'home3d-avatar-outfit-baked-v2';
     const outfit = new THREE.SkinnedMesh(merged, material);
     outfit.name = 'outfit-baked';
     outfit.userData.parts = parts;

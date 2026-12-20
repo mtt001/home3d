@@ -40,3 +40,31 @@ test('posed hand pads clear the cup, handle, ball, pat dome and leash socket', {
     assert.deepEqual(pos.array.slice(a,b),rest.slice(a,b));
   }
 });
+
+test('all finger joints share a full indexed ring and tips round off', {skip},async()=>{
+  const {avatar,THREE:T,bone}=await load();
+  avatar.update({visible:true,x:0,z:0,yaw:0,dt:1/60});
+  avatar.root.updateMatrixWorld(true);
+  const m=avatar.root.getObjectByName('outfit-baked');
+  const part=name=>m.userData.parts.find(p=>p.name==='outfit-'+name);
+  const used=p=>new Set(m.geometry.index.array.slice(p.indexStart,p.indexStart+p.indexCount));
+  const point=(p,j)=>m.getVertexPosition(p.vertexStart+j,new T.Vector3());
+  for(const side of ['l','r'])for(let f=0;f<4;f++){
+    const [a,b,c]=['a','b','c'].map(k=>part('finger-'+side+'-'+f+'-'+k));
+    for(const [left,right] of [[a,b],[b,c]]){
+      const next=used(right);
+      assert.equal([...used(left)].filter(i=>next.has(i)).length,10);
+    }
+    const width=(p,j)=>point(p,j).distanceTo(point(p,j+5));
+    const ratio=width(c,30)/width(a,40);
+    assert.ok(Math.abs(ratio-.85)<.01);
+    assert.ok(width(c,10)>.45*width(c,30) && width(c,0)<1e-5);
+    if(f===1){
+      const palm=bone('palm'+side);
+      const base=point(a,40).lerp(point(a,45),.5);
+      const length=base.distanceTo(point(c,0));
+      const hand=palm.worldToLocal(m.localToWorld(base)).y;
+      assert.ok(Math.abs(hand/length-1)<.12);
+    }
+  }
+});
