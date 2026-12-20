@@ -1,9 +1,9 @@
 // The render pipeline (including toon) owns the originals. Only temporary,
 // per-mesh copies participate in the alpha ramp.
-export function createSightline(T,camera,visible=o=>o.visible) {
+export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
   const ray=new T.Raycaster(), target=new T.Vector3(), hits=[];
   ray.camera=camera;
-  const faded=new Map(), blocked=new Set();
+  const blocked=new Set();
   let cooldown=0;
   function release(mesh,entry) {
     if (mesh.material===entry.temp) mesh.material=entry.original;

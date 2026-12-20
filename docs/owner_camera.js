@@ -85,7 +85,7 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
     if (tracking()) { mode='manual'; flight.cancel(); }
     else select(saved?'close':'wide');
   });
-  const overview=button('返回全景 Overview',back);
+  const overview=button('返回鳥瞰 Overview',back);
   const tracking=()=>['wide','close','window'].includes(mode);
   function manual(){flight.cancel();mode=saved?'manual':'';}
   controls.addEventListener('start',manual);

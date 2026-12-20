@@ -123,4 +123,10 @@ export function orbitButtons(host, orbit, enabled) {
   return bar;
 }
 
-export {createSightline} from './camera_occlusion.js';
+// FPV tap picking must pass through the same meshes as the camera.
+import {createSightline as createOcclusion} from './camera_occlusion.js';
+export function createSightline(T,camera,visible) {
+  const faded=new Map();
+  const {update,restore,obstructed}=createOcclusion(T,camera,visible,faded);
+  return {update,restore,obstructed,has:object=>faded.has(object)};
+}

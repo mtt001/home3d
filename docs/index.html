@@ -2698,9 +2698,9 @@ document.getElementById('openAll').onchange = e => { openRoot.visible = e.target
 let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null, coreFocused = false;
 const fpvLocked = [];
 let fpvLabelVisibility = null;
-let ownerCamera;
 const cameraRoots=()=>[...wallMeshes,...openRoot.children.filter(o=>o!==xrYard&&o!==windowTrees),
-  ...furnRoot.children.filter(o=>!o.userData.isDog)];
+  ...furnRoot.children.filter(o=>!o.userData.isDog),
+  ...(homePerformance.batches?.children.filter(o=>o.userData.furniture&&o.userData.journeyOwner)||[])];
 const fpv = createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => travelBrain || dogBrain, beginDogTravel:(returning) => {
   if ((!dogBrain && !travelBrain) || returning) {
     const defaults = items.filter(f => f.category === 'dog');
@@ -2736,6 +2736,7 @@ const fpv = createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, controls, c
     globalThis.__fpvActive = active;
     syncWalkWalls();
     homePerformance.setFpv?.(active);
+    if (!active && fpv.displayAvatar) homePerformance.beginEdit?.();
     document.getElementById('showAvatar').disabled = active;
     document.body.classList.toggle('fpv-active', active);
     if (active) {
@@ -2792,6 +2793,7 @@ const [overviewModule, worldModule, frameModule, performanceModule, journeyModul
   './world/home_overview.js', './world/world.js', './world/frame_instances.js',
   './world/home_performance.js', './world/journey_player.js'
 ].map(path => loadOptional(path)));
+let ownerCamera;
 let overviewSection=false,overviewFacade=[];
 function setOverviewSection(on){
   if(overviewSection===on)return;
@@ -2859,7 +2861,7 @@ addEventListener('resize', resize); resize();
 const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene);
 const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
   homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight),
-  isIdle:()=>!globalThis.__fpvActive&&!!document.getElementById('selTools')?.hidden}) ?? {outside:false, furnitureMeshes:[], setJourney(){}};
+  isIdle:()=>!globalThis.__fpvActive&&!fpv.displayAvatar&&!!document.getElementById('selTools')?.hidden}) ?? {outside:false, furnitureMeshes:[], setJourney(){}};
 document.addEventListener('pointerdown',e=>homePerformance.beginEdit?.(e),true);
 document.addEventListener('keydown',e=>homePerformance.beginEdit?.(e),true);
 const homeWorld = await worldModule?.installWorld?.({THREE,scene,camera,controls,renderer,model:M,cx,cy,
@@ -2867,6 +2869,7 @@ const homeWorld = await worldModule?.installWorld?.({THREE,scene,camera,controls
   onEnabledChange:enabled=>{
     xrYard?.userData.setWorldJunction?.(enabled);
     homePerformance.setWorld?.(enabled);
+    if(enabled && fpv.displayAvatar) homePerformance.beginEdit?.();
   },isTowerMode:()=>towerMode,isDoorGlass:()=>{try{return doorGlassOn();}catch{return false;}}}) ?? {};
 // The guided walk depends on world coordinates. The standalone hike map does not.
 const journeyPlayer = worldModule && journeyModule?.installJourney?.({THREE,scene,camera,controls,renderer,sun,daylight,setShadowsEnabled,homePerformance,world:homeWorld,model:M,cx,cy,labels,interiorView:()=> {
