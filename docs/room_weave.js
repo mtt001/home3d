@@ -100,3 +100,73 @@ export function lamp(T,parent,x,y,z,pendant=false){
     shade.emissiveIntensity=power*2.6;
   };
 }
+
+// The shared scalar fades detail out at Low and when leaving the apartment.
+export const detail={value:0};
+export function threadSheen(material){
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.fabricPower=detail;
+    shader.fragmentShader='uniform float fabricPower;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+      outgoingLight+=fabricPower*(.035+.26*rim)*sqrt(max(diffuseColor.rgb,vec3(0.)))
+        *min(vec3(1.),reflectedLight.indirectDiffuse+reflectedLight.directDiffuse);
+      #include <opaque_fragment>`);
+  };
+}
+
+// Height differences in the actual plank texture follow every knot and seam.
+export function normalPixels(rgba,n){
+  const pixels=new Uint8Array(n*n*4);
+  const height=(x,y)=>rgba[4*(((y+n)%n)*n+(x+n)%n)+1];
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const u=(height(x-1,y)-height(x+1,y))*.012;
+    const v=(height(x,y-1)-height(x,y+1))*.012;
+    const k=127/Math.hypot(u,v,1);
+    pixels.set([128+u*k,128+v*k,128+k,255],4*(y*n+x));
+  }
+  return pixels;
+}
+const normals=new WeakMap();
+export function grainNormal(T,material,across){
+  if(!T.DataTexture||!material.map?.image)return;
+  const n=256;
+  let pair=normals.get(T);
+  if(!pair){pair=[];normals.set(T,pair)}
+  const index=Number(across);
+  if(!pair[index]){
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=n;
+    const ctx=canvas.getContext('2d');
+    if(!ctx?.getImageData)return;
+    ctx.drawImage(material.map.image,0,0,n,n);
+    const data=ctx.getImageData(0,0,n,n)?.data;
+    if(!data)return;
+    const normal=new T.DataTexture(normalPixels(data,n),n,n);
+    normal.wrapS=normal.wrapT=T.RepeatWrapping;
+    normal.flipY=true;normal.repeat.copy(material.map.repeat);
+    normal.generateMipmaps=true;normal.magFilter=T.LinearFilter;normal.minFilter=T.LinearMipmapLinearFilter;
+    normal.needsUpdate=true;pair[index]=normal;
+  }
+  material.normalMap=pair[index];material.normalScale.setScalar(.36);
+  material.bumpMap=null;
+}
+
+// A rolled steel lip, dark inner edge and drain on the existing sink face.
+export function basin(material){
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.steelPower=detail;
+    shader.vertexShader='varying vec2 steelUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nsteelUV=uv;');
+    shader.fragmentShader='varying vec2 steelUV;uniform float steelPower;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 p=(steelUV-.5)*vec2(1.3,1.);
+      vec2 q=abs(p)-vec2(.51,.35);
+      float edge=length(max(q,0.))+min(max(q.x,q.y),0.)-.08;
+      float inset=1.-smoothstep(-.02,.004,edge);
+      float radius=length(p-vec2(.05,.14));
+      float drain=1.-smoothstep(.042,.055,radius);
+      float rim=exp(-abs(edge-.015)*96.)+.4*exp(-abs(radius-.059)*180.);
+      float brush=.96+.04*sin(steelUV.y*440.);
+      vec3 steel=outgoingLight*brush*mix(1.,.24+.42*smoothstep(.0,.20,-edge),inset)*(1.-drain*.82);
+      outgoingLight=mix(outgoingLight,steel+rim*.30,steelPower);
+      #include <opaque_fragment>`);
+  };
+}

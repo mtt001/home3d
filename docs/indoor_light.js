@@ -99,11 +99,11 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   const gi=probes(T,M,cx,cy);
   const glow={value:0},ao=bake(T,M,cx,cy,glow,ray,gi),env=panorama(T);
   const grain=new Uint8Array(64*64*4);
-  for(let i=0;i<grain.length;i+=4)grain[i+1]=215+Math.floor(39*(.5+.5*Math.sin(i*i*.037)));
+  for(let i=0;i<grain.length;i+=4)grain[i]=grain[i+1]=215+Math.floor(39*(.5+.5*Math.sin(i*i*.037)));
   const plaster=new T.DataTexture(grain,64,64);
   plaster.wrapS=plaster.wrapT=T.RepeatWrapping;plaster.repeat.set(4,4);
   plaster.minFilter=plaster.magFilter=T.LinearFilter;plaster.needsUpdate=true;
-  const wall=new T.MeshStandardMaterial({color:'#fbfaf7',roughness:.98,roughnessMap:plaster});
+  const wall=new T.MeshStandardMaterial({color:'#fbfaf7',roughness:.98,roughnessMap:plaster,bumpMap:plaster,bumpScale:.12});
   wall.userData.indoorPlaster=true;
   wall.onBeforeCompile=s=>gi.attach(s,false);
   // One depth-only batch. Never toggle castShadow on shared assets or
@@ -112,7 +112,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   const shapes=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),192);
   shapes.castShadow=true;shapes.frustumCulled=false;depthScene.add(shapes);
   const shadow=renderer.shadowMap,renderDepth=shadow.render.bind(shadow);
-  const savedGround=new T.Color();
+  const savedGround=new T.Color(),white=new T.Color();
   let active=false,owner,saved;
   shadow.render=(lights,root,camera)=>{
     if(!active||root!==scene||!shadow.enabled)return renderDepth(lights,root,camera);
@@ -176,7 +176,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       }
     }
     if(active){
-      const target=tier&&tier.name!=='Low' ? .72-.1*Math.min(1,day) : .84;
+      const target=tier&&tier.name!=='Low' ? .72-.15*Math.min(1,day) : .84;
       renderer.toneMappingExposure+=(target-renderer.toneMappingExposure)*(1-Math.exp(-dt*6));
     }
     glow.value=active?Math.min(1,day)*.64:0;
@@ -200,6 +200,13 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     soft.visible=soft.count>0;
     shapes.instanceMatrix.needsUpdate=soft.instanceMatrix.needsUpdate=true;
   }
+  function balance(){
+    white.copy(hemisphere.color);
+    if(active&&renderer.toneMappingExposure<.84){
+      hemisphere.color.g*=.98;
+      hemisphere.color.b*=.925;
+    }
+  }
   function pane(mat){
     if(mat.userData.windowGlow)return;
     mat.userData.windowGlow=true;
@@ -213,5 +220,5 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     };
 
   }
-  return {wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;}};
+  return {balance,restoreBalance(){hemisphere.color.copy(white)},wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;}};
 }

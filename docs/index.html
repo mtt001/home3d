@@ -1264,7 +1264,7 @@ function makeFurniture(f) {
       }
     }
     if (f.category === 'sink') {
-      g.add(box(w*0.65, 2, d*0.6, surface('metal','#b0bec5'), 0, h+0.5, -2));
+      g.add(box(w*0.65, 2, d*0.6, surface('basin','#b0bec5'), 0, h+0.5, -2));
       if (M.version === 'v11') {
         const basin = new THREE.Mesh(new THREE.BoxGeometry(w*0.4, 2, d*0.38), new THREE.MeshLambertMaterial({color:'#727d82'}));
         basin.position.set(0,h+1.8,-d*0.07); g.add(basin);
@@ -1272,11 +1272,11 @@ function makeFurniture(f) {
         const faucet = new THREE.Mesh(new THREE.TorusGeometry(7,1.4,8,18,Math.PI),new THREE.MeshLambertMaterial({color:'#cfd8dc'})); faucet.rotation.z=Math.PI; faucet.position.set(0,h+18,d*0.3); g.add(faucet);
         for (const sx of [-1,1]) { const handle=new THREE.Mesh(new THREE.SphereGeometry(2,10,8),new THREE.MeshLambertMaterial({color:'#9ba6ab'})); handle.position.set(sx*7,h+7,d*0.3); g.add(handle); }
       } else {
-        g.add(box(4, 22, 4, '#cfd8dc', 0, h+11, d/2-8)); g.add(box(4, 3, 16, '#cfd8dc', 0, h+21, d/2-15));
+        g.add(box(4, 22, 4, surface('metal','#cfd8dc'), 0, h+11, d/2-8)); g.add(box(4, 3, 16, surface('metal','#cfd8dc'), 0, h+21, d/2-15));
       }
     }
     if (f.category === 'stove') {
-      g.add(box(w*0.85, 3, d*0.7, '#212121', 0, h+1.5, -2));
+      g.add(box(w*0.85, 3, d*0.7, surface('cooktop','#191c20'), 0, h+1.5, -2));
       for (const bx of [-1, 1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 2, 16), new THREE.MeshLambertMaterial({color:'#616161'})); b.position.set(bx*w*0.22, h+3.5, -2); g.add(b); }
       if (M.version === 'v11') {
         for (const bx of [-1,1]) for (const zz of [-1,1]) { const grate=box(11,1,1,'#222',bx*w*0.22, h+5, -2+zz*5); grate.rotation.y=zz*0.15; g.add(grate); }
@@ -1285,7 +1285,7 @@ function makeFurniture(f) {
         const flare=box(w+4,7,d*0.8,'#d3d8da',0,137,d/2-23); flare.rotation.x=0.28; g.add(flare);
         for (const bx of [-1,1]) { const filter=new THREE.Mesh(new THREE.CylinderGeometry(10,12,2,20),new THREE.MeshLambertMaterial({color:'#656b6e'})); filter.position.set(bx*w*0.22,132,d/2-24); g.add(filter); }
       } else {
-        g.add(box(w, 12, 48, '#cfd8dc', 0, 142, d/2-24));                            // range hood
+        g.add(box(w, 12, 48, surface('metal','#cfd8dc'), 0, 142, d/2-24));                            // range hood
         g.add(box(16, 8, 16, '#b0bec5', 0, 152, d/2-12));
       }
     }
@@ -2442,7 +2442,7 @@ for (const o of OPEN) {
     const honey=livingBuiltIn?timber(THREE,'#bc793e'):cabMat;
     const walnut=livingBuiltIn?timber(THREE,'#995221'):shojiMat;
     const panelSet = (x0, len, n, y0, y1, style, depthOff, slid = [], kick = 0) => {   // n sliding panels on two tracks between heights y0..y1
-      const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? frostMat : style === 'wood' ? woodPanelMat : paperMat, wood = style === 'glass' ? leafMat : walnut;
+      const pw = len/n*1.04, ph = y1-y0, face = style === 'glass' ? surface('glass','#cedbdb') : style === 'wood' ? woodPanelMat : paperMat, wood = style === 'glass' ? leafMat : walnut;
       for (let i = 0; i < n; i++) {
         const movable=(o.name==='和室障子拉門' && i===1)||(o.name==='廚房拉門（一固定一活動）' && i===1);
         const closedX=x0+len/n*(i+0.5), openX=closedX-len/n*0.96;
@@ -3123,6 +3123,7 @@ function loop(now=0, frame=null) {
     if(inside!==indoorLight.active && !xrPresenting && !homeWorld.world?.context.journeyActive)
       setShadowsEnabled(inside?indoorShadows:outsideShadows);
     const beams=quality.update(inside,dt*1000,performancePanel);
+    if(weave?.detail)weave.detail.value+=((inside&&beams?1:0)-weave.detail.value)*(1-Math.exp(-dt*7));
     indoorLight.update?.({inside,beams,tier:quality.tier,dt,lamps:lampsOn,items,groups,furniture:furnRoot.visible,day:sun.intensity,solar:solarButton.getAttribute('aria-pressed')==='true'});
   }
   if(streetShell){
@@ -3130,6 +3131,7 @@ function loop(now=0, frame=null) {
       for(const o of objects)if(o.visible){streetHidden.push(o);o.visible=false;}
     }
   }
+  indoorLight?.balance?.();
   const dark=Math.max(fpv.lightsOut,companion?.light(dt)||0);
   if(dark){
     for(const light of [sun,hemisphere,interiorFill,...interiorLights]){
@@ -3146,6 +3148,7 @@ function loop(now=0, frame=null) {
     else renderFrame(xrPresenting);
   }
   finally {
+    indoorLight?.restoreBalance?.();
     localWeather?.end();
     for(const [light,power] of nightRestore.reverse())light.intensity=power;
     nightRestore.length=0;

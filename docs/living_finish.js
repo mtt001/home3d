@@ -10,7 +10,7 @@ export function indoorFinish(T,kind='wood',base='#98643a'){
     // World-aligned 11.4 cm boards. The same repeat and origin across doorways.
     const {map}=timber(T,base,false,true);
     map.repeat.set(1/182,1/182);
-    mat=new T.MeshStandardMaterial({map,roughness:.48,bumpMap:map,bumpScale:.072,side:T.DoubleSide});
+    mat=new T.MeshStandardMaterial({map,roughness:.61,envMapIntensity:.47,bumpMap:map,bumpScale:.072,side:T.DoubleSide});
   }else if(kind==='tile'||kind==='linen'){
     const map=weave.surfaceMap?.(T,kind);
     if(map){
@@ -26,8 +26,14 @@ export function indoorFinish(T,kind='wood',base='#98643a'){
       if(Math.max(dye.r,dye.g,dye.b)-Math.min(dye.r,dye.g,dye.b)>.12)
         dye.offsetHSL(0,.13,-.055);
     }
+  }else if(kind==='basin'){
+    mat=new T.MeshStandardMaterial({color:base,metalness:.54,roughness:.35});
+    weave.basin?.(mat);
+  }else if(kind==='cooktop'){
+    mat=new T.MeshStandardMaterial({color:base,metalness:.17,roughness:.14});
+    weave.satin?.(mat);
   }else if(kind==='metal'){
-    mat=new T.MeshStandardMaterial({color:base,roughness:.32,metalness:.34});
+    mat=new T.MeshStandardMaterial({color:base,roughness:.28,metalness:.58});
     weave.satin?.(mat);
   }else if(kind==='glass'){
     mat=new T.MeshStandardMaterial({color:base,roughness:.36,transparent:true,opacity:.56,depthWrite:false});
@@ -37,6 +43,8 @@ export function indoorFinish(T,kind='wood',base='#98643a'){
     const {map}=timber(T,base,true);
     mat=new T.MeshStandardMaterial({map,roughness:.54,bumpMap:map,bumpScale:.075});
   }
+  if(kind==='floor'||kind==='wood')weave.grainNormal?.(T,mat,kind==='wood');
+  if(kind==='linen')weave.threadSheen?.(mat);
   cache.set(key,mat);
   return mat;
 }

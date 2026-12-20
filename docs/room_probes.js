@@ -132,9 +132,13 @@ export function probes(T,model,cx,cy){
           vec2 ceiling=probeWorld.xz+probeOrigin+ray.xz*255./max(.05,-ray.y);
           vec2 delta=(ceiling-(uvP.x>.58?vec2(777.,190.):vec2(270.,600.)))/vec2(78.,45.);
           float frame=smoothstep(0.,19.,abs(hit.x-783.))*smoothstep(0.,16.,abs(hit.y-172.));
-          vec3 reflected=vec3(.48,.59,.71)*sky*probePower.x*(.35+.65*frame)+light*.18
+          float oak=step(.58,uvP.x);
+          vec3 varnish=mix(vec3(1.),vec3(1.,.74,.49),oak);
+          float grain=clamp(diffuseColor.r*2.8,.32,1.);
+          vec3 reflected=vec3(.49,.51,.53)*sky*probePower.x*(.35+.65*frame)+light*.18
             +vec3(1.,.81,.57)*probePower.y*exp(-dot(delta,delta));
-          outgoingLight+=probePower.z*fresnel*((1.-block)*reflected-.80*block*outgoingLight);
+          outgoingLight+=probePower.z*fresnel*((1.-block)*reflected*varnish*mix(1.,grain,oak)-.80*block*outgoingLight);
+          outgoingLight*=mix(vec3(1.),vec3(1.06,1.,.86),oak*probePower.z);
         }`:''}
       }
       #include <opaque_fragment>`);

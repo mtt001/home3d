@@ -149,3 +149,6 @@ fetch motion and path edging. Walkers and their companion reuse the existing
 E1 pedestrian models. Rain uses the local weather module. The approach
 follows the existing OpenStreetMap footway (© OpenStreetMap contributors,
 ODbL). Garden furniture and the secondary walking path are estimates.
+
+RENDER3 phase 2 uses original procedural timber normals, woven sheen, plaster and
+brushed sink shading. Reference photos remain local and supply no texture pixels.
