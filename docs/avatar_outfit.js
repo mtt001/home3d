@@ -374,7 +374,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         [.234,.162,.82], [.228,.165,1.08], [.200,.163,1], [.198,.137,.65],
         [.198,.099,.54], [.106,.096,.8], [.029,.080,.69]
       ];
-      const sock = home && new THREE.Color(0xcac5b6);
+      const sock = tailored && new THREE.Color(0xdbd5c5);
+      // Only the final two sock rings enter the heel. They must follow
+      // foot flexion, or the back of the ankle breaks through the shoe.
+      const toHip = tailored && torso.matrixWorld.clone().invert().multiply(foot.matrixWorld);
       for (let i = 0; i < rings; i++) {
         const t = i / (rings - 1);
         const cuff = tailored && cuffProfile[i - (rings - cuffProfile.length)];
@@ -390,7 +393,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const angle = 2*Math.PI*j/sides;
           const p = center.clone().addScaledVector(right, radius*Math.cos(angle))
             .addScaledVector(front, radius*1.07*Math.sin(angle));
+          let shoeWeight=0;
           if (cuff) {
+            if (i >= rings-2) {
+              const end = i === rings-1;
+              p.set(-.015-.082*Math.cos(angle), .036+.074*Math.sin(angle), end ? .064 : .132)
+                .applyMatrix4(toHip);
+              shoeWeight = end ? 1 : .82;
+            }
             const rib = Math.sin(angle*3+.6)*.06 + Math.cos(angle*4)*.032;
             const v = cuff[2] * (1 + rib);
             if (i >= rings-3) {
@@ -403,7 +413,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
               + (i === 25 ? .16 : i === 24 || i === 26 ? -.24 : 0);
             cloth.push(light,light,light);
           }
-          positions.push(p.x,p.y,p.z); si.push(0,1,0,0); sw.push(1-blend,blend,0,0);
+          positions.push(p.x,p.y,p.z);
+          si.push(0,1,shoeWeight?2:0,0);
+          sw.push(1-blend,blend-shoeWeight,shoeWeight,0);
           if (i < rings-1) {
             const a = i*sides+j, b = i*sides+(j+1)%sides;
             indices.push(a,b,a+sides,b,b+sides,a+sides);
@@ -422,7 +434,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const leg = new THREE.SkinnedMesh(g, chino);
       leg.name = `outfit-continuous-trouser-${side}`; torso.add(leg);
       leg.castShadow = leg.receiveShadow = true; leg.updateWorldMatrix(true,false);
-      leg.bind(new THREE.Skeleton([upper,lower]), leg.matrixWorld); leg.frustumCulled = false;
+      leg.bind(new THREE.Skeleton(tailored ? [upper,lower,foot] : [upper,lower]), leg.matrixWorld); leg.frustumCulled = false;
     }
     if (foot) {
       // Foot-bone space: +y runs heel to toe, -z is down. A flat outsole with a little toe spring, and a
@@ -440,12 +452,35 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       {
         const topAt = t => .145 - .105 * Math.min(1, Math.max(0, (t - .3) / .7)) ** .85;
         const lace = new THREE.Color(0xd9d6cc), tongue = new THREE.Color(home ? 0x849996 : 0x45484b), pieces = [];
-        for (let k = 0; k < 5; k++) {
-          const t = .32 + .06 * k, tilt = -.42 * (.145 - topAt(t + .02) - (.145 - topAt(t - .02))) / .04 * .04;
-          pieces.push({ geometry: new THREE.BoxGeometry(.13, .017, .013), color: lace, matrix: place(-.015, heel + .005 + (span - .01) * t, topAt(t) + .006, tilt, 0, 0) });
+        if (tailored) {
+          // Fit the tongue and laces to the slope of the upper at each
+          // end. The slight alternating angle gives the laces a weave.
+          const run = span - .01;
+          const instep = (t, width, len, thick, color, turn, height) => {
+            const g = new THREE.BoxGeometry(width, len, thick);
+            const pos = g.attributes.position;
+            for (let j=0; j<pos.count; j++) {
+              const x=pos.getX(j), s=t+(pos.getY(j)+turn*x)/run;
+              const fall = Math.pow(Math.abs(x)/(.93*footWidth(s)),3.2);
+              const z = topAt(s) - (topAt(s)+.075)*.5*(1-Math.pow(1-fall,1/3.2));
+              pos.setXYZ(j,x-.015,heel+.005+run*s,z+height+pos.getZ(j));
+            }
+            g.computeVertexNormals();
+            pieces.push({geometry:g, color});
+          };
+          instep(.451,.096,.225,.017,tongue,0,.003);
+          for (let k=0; k<5; k++)
+            instep(.345+.058*k,.149,.017,.016,lace,k%2 ? .105 : -.105,.014);
+          pieces.push({geometry:new THREE.BoxGeometry(.044,.03,.043),color:tongue,
+            matrix:place(-.015,heel+.056,.135,-.28)});
+        } else {
+          for (let k = 0; k < 5; k++) {
+            const t = .32 + .06 * k, tilt = -.42 * (.145 - topAt(t + .02) - (.145 - topAt(t - .02))) / .04 * .04;
+            pieces.push({ geometry: new THREE.BoxGeometry(.13, .017, .013), color: lace, matrix: place(-.015, heel + .005 + (span - .01) * t, topAt(t) + .006, tilt, 0, 0) });
+          }
+          pieces.push({ geometry: new THREE.BoxGeometry(.09, .2, .012), color: tongue, matrix: place(-.015, heel + .005 + (span - .01) * .42, topAt(.42) + .002, -.22, 0, 0) });
+          pieces.push({ geometry: new THREE.BoxGeometry(.04, .03, .05), color: lace, matrix: place(-.015, heel + .012, .12, 0, 0, 0) });
         }
-        pieces.push({ geometry: new THREE.BoxGeometry(.09, .2, .012), color: tongue, matrix: place(-.015, heel + .005 + (span - .01) * .42, topAt(.42) + .002, -.22, 0, 0) });
-        pieces.push({ geometry: new THREE.BoxGeometry(.04, .03, .05), color: lace, matrix: place(-.015, heel + .012, .12, 0, 0, 0) });
         add(foot, mergeColored(pieces), shoeDetailMaterial, `sneaker-laces-${side}`);
       }
       const sole = add(foot, loft(16, 16, (t, a) => {
