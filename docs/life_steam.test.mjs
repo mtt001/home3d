@@ -78,3 +78,59 @@ test('classic drops remain available without points support or with lifeSteam=of
     else globalThis.location = old;
   }
 });
+
+test('steam widens smoothly with the visible span and resets on a close camera or zoom', { skip }, async () => {
+  const { THREE: T } = await load();
+  const group = new T.Group(), pan = new T.Group();
+  group.add(pan);
+  const update = wokSteam(T, pan);
+  update(8.55, 0.7);
+  const cloud = group.getObjectByName('life-wok-steam');
+  const position = cloud.geometry.attributes.position;
+  const center = new T.Vector3().fromBufferAttribute(position, Math.floor(position.count / 2));
+  const camera = new T.PerspectiveCamera(90, 4 / 3, 2, 1000);
+  function draw(depth, zoom = 1) {
+    camera.position.copy(center);
+    camera.position.z += depth;
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    cloud.onBeforeRender(null, group, camera);
+    assert.equal(cloud.material.opacity, 0.7);
+    return cloud.material.size;
+  }
+  let previous = draw(30);
+  assert.equal(previous, 19);
+  for (let depth = 31; depth <= 130; depth++) {
+    const size = draw(depth);
+    assert.ok(size >= previous && size - previous < 0.21);
+    previous = size;
+  }
+  assert.equal(previous, 24.5);
+  assert.equal(draw(150, 3), 19);
+  assert.equal(draw(200), 24.5);
+  assert.equal(draw(50), 19);
+  cloud.onBeforeRender(null, group, new T.OrthographicCamera());
+  assert.equal(cloud.material.size, 19);
+});
+
+test('lifeWideSteam=off retains the original point size at a distance', { skip }, async () => {
+  const { THREE: T } = await load();
+  const old = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifeWideSteam=off' };
+    const legacy = await import('./life_steam.js?wideOff');
+    const group = new T.Group(), pan = new T.Group();
+    group.add(pan);
+    legacy.wokSteam(T, pan)(8.55);
+    const cloud = group.getObjectByName('life-wok-steam');
+    const camera = new T.PerspectiveCamera(90, 4 / 3, 2, 1000);
+    camera.position.z = 200;
+    camera.updateMatrixWorld();
+    cloud.onBeforeRender(null, group, camera);
+    assert.equal(cloud.material.size, 19);
+  } finally {
+    if (old === undefined) delete globalThis.location;
+    else globalThis.location = old;
+  }
+});

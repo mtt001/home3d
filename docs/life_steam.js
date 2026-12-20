@@ -1,6 +1,8 @@
 import { pulse, smooth, stir } from './life_story.js';
 
-const enabled = new URLSearchParams(globalThis.location?.search).get('lifeSteam') !== 'off';
+const options = new URLSearchParams(globalThis.location?.search);
+const wideSteam = options.get('lifeWideSteam') !== 'off';
+const enabled = options.get('lifeSteam') !== 'off';
 const levels = 31, strands = 3;
 
 // A shared soft edge keeps the wisps visible from the overhead camera too.
@@ -31,6 +33,20 @@ export function wokSteam(T, pan) {
   cloud.name = 'life-wok-steam';
   cloud.frustumCulled = false;
   pan.parent.add(cloud);
+
+  // Wider views leave gaps between neighbouring soft points. Increase
+  // their overlap based on the vertical span at the plume, not the clock.
+  if (wideSteam) {
+    const center = new T.Vector3();
+    cloud.onBeforeRender = (_, scene, camera) => {
+      material.size = 19;
+      if (!camera.isPerspectiveCamera) return;
+      center.fromBufferAttribute(position, Math.floor(position.count / 2))
+        .applyMatrix4(cloud.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+      const halfHeight = -center.z / camera.projectionMatrix.elements[5];
+      material.size += 5.5 * smooth((halfHeight - 52) / 40);
+    };
+  }
 
   return (time, weight = 1) => {
     const current = stir(time);
