@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {outings,crossings,signalStep} from '../docs/walk3d/outing.js';
 import {measurePath,pathPoint,projectPath} from '../docs/world/mobility_paths.js';
-import {createWalkSpace,repairWalkPath,placeWalkDog} from '../docs/walk3d/dog_walk.js';
+import {createWalkSpace,repairWalkPath,placeWalkDog,guideWalkDog} from '../docs/walk3d/dog_walk.js';
 import {streetSequence,vergePlan,streetLabel} from '../docs/walk3d/park_street.js';
 const world=JSON.parse(readFileSync(new URL('../docs/walk3d/stream250/base.json',import.meta.url)));
 const space=createWalkSpace(world),park=outings(world).find(r=>r.park);
@@ -1721,4 +1721,31 @@ test('A dog can lead across the wet lakeside knot without falling back behind it
   assert.equal(isolated.limitToPath(1.3,2,0,1.9),false);
   assert.equal(isolated.limitToPath(0,5.2,0,1.9),false);
   assert.equal(isolated.limitToPath(.92,2.9,0,1.9),false);
+});
+
+import {approachAngle} from '../docs/walk3d/outdoor.js';
+test('WORLD3 dogs keep formation across intersecting paths and bridge approaches both ways',()=>{
+  const route=measurePath(repairWalkPath(extended.p,world,space).points);
+  const sample=d=>pathPoint(route,d),dt=1/60;
+  for(const join of [705,1517,1689,1727])for(const sign of [1,-1]){
+    let last=[],previous,yaw;
+    for(let frame=0;frame<370;frame++){
+      const d=join+sign*(frame*1.3*dt-4),p=sample(d),a=sample(d+sign*1.6);
+      const target=Math.atan2(a.x-p.x,a.z-p.z);
+      yaw=approachAngle(yaw??target,target,dt);
+      const dir={x:Math.sin(yaw),z:Math.cos(yaw)},pair=[];
+      for(let k=0;k<2;k++){
+        const q=formation(p,dir,k,sign>0?d:2*route.length-d,signalStep(zones,d,d,6).heel,0,null);
+        const old=last[k];
+        if(old)for(const axis of ['x','z'])q[axis]+=(old[axis]+p[axis]-previous[axis]-q[axis])*Math.exp(-7*dt);
+        const dog=guideWalkDog(q,p,dir,sample,d,sign,space,pair[0]);
+        assert.ok(dog&&space.safe(dog.x,dog.z)&&space.clearLine(p.x,p.z,dog.x,dog.z),d+' unsafe');
+        assert.ok(Math.hypot(dog.x-p.x,dog.z-p.z)>.38);
+        if(k)assert.ok(Math.hypot(dog.x-pair[0].x,dog.z-pair[0].z)>.48);
+        if(old)assert.ok(Math.hypot(dog.x-old.x,dog.z-old.z)<.15,d+' jump');
+        pair.push(dog);
+      }
+      previous=p;last=pair;
+    }
+  }
 });
