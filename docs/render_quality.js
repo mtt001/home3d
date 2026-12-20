@@ -1,0 +1,80 @@
+export const tiers=[
+  {name:'Low',shadow:384,dpr:.8,samples:0},
+  {name:'iPad',shadow:512,dpr:1,samples:0},
+  {name:'High',shadow:640,dpr:1.25,samples:7},
+  {name:'Ultra',shadow:768,dpr:1.5,samples:11}
+];
+
+// Count elapsed frame time rather than frames so a struggling device can
+// recover quickly. Require sustained headroom after each change.
+export function governor(initial=1,max=3){
+  let level=Math.min(initial,max),avg=0,slow=0,fast=0,cool=1500;
+  return {
+    get tier(){return tiers[level];},
+    get ms(){return avg;},
+    sample(ms){
+      if(!(ms>0&&ms<450))return;
+      avg=avg?avg+(ms-avg)*(1-Math.exp(-ms/480)):ms;
+      if(cool>0){cool-=ms;return;}
+      slow=avg>29?slow+ms:0;
+      fast=avg<18?fast+ms:0;
+      if(slow>=1400&&level>0)level--;
+      else if(fast>=9500&&level<max)level++;
+      else return;
+      slow=fast=avg=0;cool=5000;
+    }
+  };
+}
+export function createQuality(renderer,sun,initial){
+  const touch=navigator.maxTouchPoints>1;
+  const hdr=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
+  const control=governor(initial??(touch?1:2),hdr?3:1);
+  let output,current,post,failed=false,loading=false,elapsed=0;
+  if(new URLSearchParams(location.search).get('debug')==='1'){
+    output=document.createElement('output');
+    output.style.cssText='position:fixed;bottom:54px;left:12px;background:#112338cb;color:white;padding:5px 9px;border-radius:8px;pointer-events:none;z-index:1400;font:12px monospace';
+    document.body.append(output);
+  }
+  function update(inside,ms,panel){
+    if(inside&&!document.hidden)control.sample(ms);
+    const cap=panel.enabled&&control.tier.samples>0;
+    const next=inside?(cap?tiers[1]:control.tier):null;
+    if(current!==next){
+      current=next;
+      panel.setIndoorCap(next?.dpr??Infinity);
+      const size=next?.shadow??768;
+      if(size!==sun.shadow.mapSize.x){
+        sun.shadow.map?.dispose();sun.shadow.map=null;
+        sun.shadow.mapSize.set(size,size);
+        sun.shadow.normalBias=.55*768/size;
+        sun.shadow.needsUpdate=true;
+      }
+      if(!next?.samples){post?.dispose();post=null;}
+      else if(!failed&&!loading&&!post){
+        loading=true;
+        import('./indoor_post.js').then(module=>{
+          if(current?.samples)post=module.createPost(renderer);
+        }).catch(disable).finally(()=>{loading=false;});
+      }
+    }
+    if(output){
+      output.hidden=!inside;
+      if(inside&&(elapsed+=ms)>500){
+        output.value=next.name+' · '+control.ms.toFixed(1)+' ms';elapsed=0;
+      }
+    }
+    return next!==tiers[0];
+  }
+  function disable(error){
+    console.warn('Indoor effects unavailable',error);
+    failed=true;post?.dispose();post=null;
+  }
+  function draw(scene,camera){
+    if(post&&current?.samples&&!renderer.getRenderTarget()){
+      try{return post.draw(scene,camera,current.samples);}
+      catch(error){renderer.setRenderTarget(null);disable(error);}
+    }
+    renderer.render(scene,camera);
+  }
+  return {update,draw,get tier(){return current;},get effects(){return !!post;}};
+}

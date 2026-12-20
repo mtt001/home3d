@@ -1,4 +1,6 @@
-import {apertures,blockers,shafts} from './window_light.js';
+import {apertures} from './solar_math.js';
+export {createQuality} from './render_quality.js';
+import {blockers,shafts} from './window_light.js';
 // Interior dimensions are in cm. Three r160 prefilters this linear panorama
 // into a cached PMREM. Broad, dim surfaces leave room for the daylight rig.
 function panorama(T) {

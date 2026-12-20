@@ -1,12 +1,11 @@
-import {apertures} from './window_light.js';
 import * as seasons from './season_clock.js';
 import * as nightClock from './world/layers/night_clock.js';
 import {loadHomeOrientation} from './home_orientation.js';
 import {captureLight,comparisonControls} from './solar_compare.js';
-import {lighting,taipei} from './solar_math.js';
+import {apertures,lighting,taipei} from './solar_math.js';
 import {createWeatherFeed} from './solar_weather.js';
 
-export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled}){
+export function installSolar({T,toon,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled}){
   const button=document.querySelector('#solarToggle'),rain=document.querySelector('#weatherRain');
   const panel=document.createElement('aside');
   panel.id='solarPanel';
@@ -94,8 +93,11 @@ export function installSolar({T,scene,renderer,sun,hemisphere,interiorFill,inter
     const power=auto.checked?seasons.lampPower?.(elevation):Number(lamp.checked);
     lamp.checked=power>0;
     interiorLights.forEach(l=>{l.color.setHex(0xffa757);l.intensity=power*58000;});
-    scene.background.setHex(0x111d35).lerp(new T.Color(sky.value==='sunny'?0xd5e9fa:0xcad2dc),day).lerp(new T.Color(seasons.profiles[name].sky),day*.23)
+    const background=new T.Color(0x111d35).lerp(new T.Color(sky.value==='sunny'?0xd5e9fa:0xcad2dc),day).lerp(new T.Color(seasons.profiles[name].sky),day*.23)
       .lerp(new T.Color(0x365897),twilight*.84);
+    const period=elevation<-5?'night':elevation<10?(azimuth<180?'morning':'dusk'):'day';
+    if(toon)toon.setDaylightPeriod(period,background);
+    else scene.background=background;
     const wet=sky.value==='rain';
     weather.setRain(wet);rain.value=wet?'rain':'sunny';
     $('output').value=(live?'現在 ':'模擬 ')+hhmm;

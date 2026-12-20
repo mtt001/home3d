@@ -25,9 +25,11 @@ export function createPerformancePanel({ renderer, host, details, isVisible3D = 
     enabled = preferenceStorage?.getItem(PREF_KEY) === '1';
   } catch {}
 
+  let indoorCap=Infinity;
+  function setIndoorCap(cap){indoorCap=cap;applyDpr();}
   function applyDpr() {
     if (xrActive || xrPrepared) return;
-    const desiredDpr = enabled ? Math.min(baseDpr, 1) : baseDpr;
+    const desiredDpr = Math.min(indoorCap, enabled ? Math.min(baseDpr, 1) : baseDpr);
     if (renderer.getPixelRatio() !== desiredDpr) renderer.setPixelRatio(desiredDpr);
   }
   function setXRState(active) {
@@ -106,5 +108,5 @@ export function createPerformancePanel({ renderer, host, details, isVisible3D = 
   setIntervalFn(refresh, 500);
   details.addEventListener('toggle', refresh);
   globalThis.document.addEventListener('visibilitychange', refresh);
-  return { recordRender, refresh, prepareForXR, onXRChange: setXRState, get enabled() { return enabled; } };
+  return { setIndoorCap, recordRender, refresh, prepareForXR, onXRChange: setXRState, get enabled() { return enabled; } };
 }

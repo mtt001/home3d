@@ -1,23 +1,3 @@
-// Axis-aligned exterior apertures. Use the adjacent room polygon to disambiguate
-// the return windows on the bay (both lie west of the apartment centre).
-function contains(points,x,z){
-  let inside=false;
-  for(let i=0,j=points.length-1;i<points.length;j=i++){
-    const [a,b]=points[i],[c,d]=points[j];
-    if((b>z)!==(d>z)&&x<a+(c-a)*(z-b)/(d-b))inside=!inside;
-  }
-  return inside;
-}
-export function apertures(model){
-  return model.openings.filter(o=>o.sill>0&&o.top>o.sill).map(o=>{
-    const x=(o.x0+o.x1)/2,z=(o.y0+o.y1)/2,vertical=o.x0===o.x1;
-    const dx=vertical?1:0,dz=1-dx;
-    const rooms=model.rooms.filter(r=>contains(r.points,x+dx*12,z+dz*12));
-    const sign=rooms.length?-1:1;
-    return {...o,x,z,nx:dx*sign,nz:dz*sign,width:Math.hypot(o.x1-o.x0,o.y1-o.y0)};
-  });
-}
-
 // Shadow proxies live only in the existing depth batch. The model's parapets
 // stop at the sill. Add the lintel, centre stile and a closed ceiling.
 export function blockers(M,windows){

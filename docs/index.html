@@ -784,11 +784,13 @@ const hemisphere = new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 2.25); scene.ad
 const sun = new THREE.DirectionalLight(0xffffff, 1.25); sun.position.set(-600, 1400, -900); sun.castShadow = true;
 Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:4000}); sun.shadow.mapSize.set(768,768); sun.shadow.normalBias=.55; sun.shadow.bias=-.00018;
 scene.add(sun);
+
 const interiorFill = new THREE.HemisphereLight(0xffe3c2, 0x504b63, 0); scene.add(interiorFill);
 const [weave,indoorModule]=await Promise.all([loadOptional('./room_weave.js'),loadOptional('./indoor_light.js')]);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 const indoorLight=indoorModule?.createIndoorLight?.({T:THREE,scene,renderer,sun,hemisphere,M,cx,cy});
 finishKit.setRoomSurfaces?.(weave);
+const quality=indoorModule?.createQuality(renderer,sun);
 const surface=(kind,color)=>indoorFinish?.(THREE,kind,color);
 const daylightRooms = ['客廳（含原臨街陽台）', '餐廳', '臥室1'];
 const interiorLights = daylightRooms.map(name => {
@@ -2983,7 +2985,8 @@ function loop(now=0, frame=null) {
       !homeWorld.world?.context.journeyActive&&(fpv.active||closeOrbit);
     if(inside!==indoorLight.active && !xrPresenting && !homeWorld.world?.context.journeyActive)
       setShadowsEnabled(inside?indoorShadows:outsideShadows);
-    indoorLight.update?.({inside,items,groups,furniture:furnRoot.visible,day:sun.intensity,solar:solarButton.getAttribute('aria-pressed')==='true'});
+    const beams=quality.update(inside,dt*1000,performancePanel);
+    indoorLight.update?.({inside,beams,items,groups,furniture:furnRoot.visible,day:sun.intensity,solar:solarButton.getAttribute('aria-pressed')==='true'});
   }
   if(streetShell){
     for(const objects of [interiorObjects,openRootInteriorObjects]){
@@ -3008,9 +3011,10 @@ function renderFrame(xrPresenting){
         before?.apply(this,args);
         frameBoxes.begin?.(camera,renderer.shadowMap.enabled && !indoorLight?.active);
       };
-      try{renderer.render(scene,camera);}
+      try{if(indoorLight)quality.draw(scene,camera);else renderer.render(scene,camera);}
       finally{scene.onBeforeRender=before;frameBoxes.end?.();}
-    }else renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
+    }else if(!xrPresenting&&indoorLight)quality.draw(scene,camera);
+    else renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
   }
 }
 renderer.setAnimationLoop(loop);
@@ -3037,7 +3041,7 @@ function setShadowsEnabled(enabled) {
   materials.forEach(material => { material.needsUpdate = true; });
 }
 const solarButton=document.getElementById("solarToggle");
-installSolar({T:THREE,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
+installSolar({T:THREE,toon:toonMode,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
 let indoorShadows=true, outsideShadows=false;
 shadowToggleButton.onclick = () => {
   setShadowsEnabled(!renderer.shadowMap.enabled);
