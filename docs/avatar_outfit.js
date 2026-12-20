@@ -192,7 +192,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const u = 1-cuffT;
           const a = angle - (side==='l' ? .41 : -.325)*u;
           const [x,y,z] = wristEdge(a);
-          point.set(x*(1+.118*u*u), y-.08*u, z*(1+.27*u*u)-.011*u*u).applyMatrix4(palmToTorso);
+          point.set(x*(1+.118*u*u), y-.08*u, z*(1+.25*u*u)).applyMatrix4(palmToTorso);
         }
         positions.push(point.x, point.y, point.z);
         const crease = (0.07 * Math.exp(-(((t - 0.56) / 0.045) ** 2)) * (0.5 + 0.5 * Math.cos(angle)) + 0.035 * Math.max(0, Math.sin(angle * 4 + t * 20)) * smooth(0.5, 0.8, t));   // elbow crook and forearm wrinkles

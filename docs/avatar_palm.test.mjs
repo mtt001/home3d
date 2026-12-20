@@ -116,3 +116,26 @@ test('jog faces relaxed palms inwards, tucks each thumb and gives control back o
     for (const read of probe)read(frame>=65&&frame<128,frame===179);
   }
 });
+
+test('the forearm taper stays above the floor from push-up entry through the final rep', {skip},async()=>{
+  const {avatar,THREE:T}=await load(),mesh=avatar.root.getObjectByName('outfit-baked');
+  const sides=['l','r'].map(side=>mesh.userData.parts.find(p=>p.name==='outfit-continuous-sleeve-'+side));
+  const coach=createExercise({routine:FITNESS}),v=new T.Vector3();
+  coach.start();assert.ok(coach.goTo('pushup'));
+  let supported=0;
+  for(let f=0;f<60*40;f++){
+    const state=coach.update(1/60);
+    if(!state.active || (!state.preparing && state.move!=='pushup'))break;
+    avatar.update({x:0,z:0,time:f/60,visible:true,yaw:0,dt:1/60,exercise:state});
+    avatar.root.updateMatrixWorld(true);
+    const loaded=state.pose.hands.every(h=>h.floor>=.999);
+    if(loaded)supported++;
+    for(const s of sides){
+      let y=Infinity;
+      for(let i=s.vertexStart+s.vertexCount-6*18;i<s.vertexStart+s.vertexCount;i++)
+        y=Math.min(y,mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).y);
+      assert.ok(y>=-.01 && (!loaded || y<.5),s.name+' support at '+y+' cm on frame '+f);
+    }
+  }
+  assert.ok(supported>600);
+});
