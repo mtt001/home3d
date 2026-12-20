@@ -37,18 +37,20 @@ test('the actual sleeve fabric follows both shoulders in both directions, then r
   const sleeves=['l','r'].map(side=>{
     const part=mesh.userData.parts.find(p=>p.name==='outfit-continuous-sleeve-'+side);
     const indices=Array.from({length:18},(_,j)=>part.vertexStart+8*18+j);
-    return {indices,hip:bone('upperleg'+side),side,guide:avatar.root.getObjectByName('shirt-yoke-'+side)};
+    const blend=mesh.userData.parts.find(p=>p.name==='outfit-shoulder-cap-'+side);
+    const cap=Array.from({length:blend.vertexCount},(_,j)=>blend.vertexStart+j);
+    return {indices,cap,hip:bone('upperleg'+side),side,guide:avatar.root.getObjectByName('shirt-yoke-'+side)};
   });
   const sum=new T.Vector3(),p=new T.Vector3();
-  function sample(s) {
+  function sample(s,indices=s.indices) {
     sum.set(0,0,0);
-    for (const i of s.indices) sum.add(mesh.getVertexPosition(i,p));
-    return sum.multiplyScalar(1/s.indices.length).applyMatrix4(mesh.matrixWorld)
+    for (const i of indices) sum.add(mesh.getVertexPosition(i,p));
+    return sum.multiplyScalar(1/indices.length).applyMatrix4(mesh.matrixWorld)
       .sub(s.hip.getWorldPosition(p)).clone();
   }
   let clock=0;
   for (let i=0;i<25;i++) frame(at(0));
-  const initial=sleeves.map(sample);
+  const initial=sleeves.map(s=>sample(s));
   for (const [i,s] of sleeves.entries()) {
     assert.ok(s.guide);
     assert.ok(initial[i].length()>45 && initial[i].length()<72,'shirt anchored before skeleton bind');
@@ -58,14 +60,20 @@ test('the actual sleeve fabric follows both shoulders in both directions, then r
   frame(at(0),0);
   for (const [i,s] of sleeves.entries()) assert.ok(sample(s).distanceTo(initial[i])<.0002);
   for (const start of [3,18]) {
-    const series=sleeves.map(()=>[]);
+    const series=sleeves.map(()=>[]), seams=sleeves.map(()=>[]);
     for(let i=0;i<=180;i++) {
       frame(at(start+i/60));
       for (const [j,s] of sleeves.entries()) {
         const v=sample(s), path=series[j];
         if (i) assert.ok(v.distanceTo(path.at(-1))<.86,'cloth jump at '+i);
         path.push(v);
+        seams[j].push(sample(s,s.cap).sub(v));
       }
+    }
+    for(const seam of seams) {
+      // The old static cap stuck out in front when the sleeve moved back.
+      assert.ok(heightRange(seam.map(v=>v.z))<2.15);
+      assert.ok(heightRange(seam.map(v=>v.y))<1.6);
     }
     for(const path of series) {
       const range=heightRange(path.map(v=>v.z));

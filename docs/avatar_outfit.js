@@ -1184,6 +1184,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     });
     const push = (geometry, mesh, lookup, flip) => {
       const sleeve = yokes && /^outfit-continuous-sleeve-([lr])$/.exec(mesh.name);
+      const cap = yokes && /^outfit-shoulder-cap-([lr])$/.exec(mesh.name);
       const source = mesh.material, base = positions.length / 3;
       const p = geometry.attributes.position, n = geometry.attributes.normal, c = geometry.attributes.color;
       const si = geometry.attributes.skinIndex, sw = geometry.attributes.skinWeight;
@@ -1213,6 +1214,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           } else {
             for (let k = 0; k < 4; k++) { skinIndices.push(wx[k] > 0 ? boneSlot(lookup[ix[k]]) : 0); skinWeights.push(wx[k]); }
           }
+        } else if (cap) {
+          // This small transition surface must follow the sleeve too. A
+          // torso-only cap peeks out as a second shoulder during retraction.
+          const guide = yokes[Number(cap[1]==='l')];
+          skinIndices.push(0,guide,0,0);
+          skinWeights.push(.22,.78,0,0);
         } else if (shirtPanel.test(mesh.name) && shoulders.every(Boolean)) {
           // A little sleeve tension lifts the outer yoke. Keep the collar and hem fixed.
           const x = p.getX(i), y = p.getY(i);
