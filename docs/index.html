@@ -290,6 +290,7 @@
 <link rel="stylesheet" href="streetview_panel.css">
 <link rel="stylesheet" href="command_feedback.css">
 <link rel="stylesheet" href="home_controls.css">
+<link rel="stylesheet" href="./home_weather.css">
 </head>
 <body>
 <header>
@@ -845,6 +846,7 @@ const interiorLights = daylightRooms.map(name => {
 }).filter(Boolean);
 const daylight = createDaylight({THREE, scene, hemisphere, sun, fill:interiorFill, interiorLights, toon:toonMode, button:document.getElementById('daylightToggle')});
 
+let weatherBalcony;
 // plan (x, y) -> world (x - cx, 0, y - cy): street side (y=0) is far from the default camera
 for (const r of M.rooms) {
   const s = new THREE.Shape(r.points.map(([x,y]) => new THREE.Vector2(x-cx, -(y-cy))));
@@ -852,6 +854,7 @@ for (const r of M.rooms) {
   const finish = woodRoom(r.name) ? indoorFinish(THREE,'floor','#894326').clone() :
     r.name==='廚房' ? surface('tile','#fffdf8').clone() :
     new THREE.MeshStandardMaterial({color:r.color, roughness:.77, side:THREE.DoubleSide});
+  if(r.name==='後陽台') weatherBalcony=finish;
   indoorLight?.floor?.(finish,r.name);
   const m = new THREE.Mesh(g,finish);
   m.receiveShadow = true; scene.add(m);
@@ -2928,6 +2931,11 @@ loadOptional('./dog_toy_view.js').then(m=>{
 const livingOpening=OPEN.find(o=>o.name==='客廳臨街窗');
 // Living room E: curtain, TV power, rain ambience (docs/living_curtain.js, living_tv.js, room_rain_audio.js).
 const livingTools=document.querySelector('.tools'), tvPauseButton=document.getElementById('btv');
+let localWeather;
+try{
+  const {installHomeWeather}=await import('./home_weather.js');
+  localWeather=installHomeWeather({T:THREE,scene,camera,cx,cy,slider:livingSlider,balcony:weatherBalcony,weather,daylight,sun,hemisphere});
+}catch(e){console.warn('Home weather',e)}
 let livingCurtain=null, livingTv=null, roomRain=null;
 try{if(typeof livingCurtainModule.installLivingCurtain==='function')livingCurtain=livingCurtainModule.installLivingCurtain({T:THREE,groups,sun,
   getItem:()=>items?.find(i=>i.id==='客廳-6'),closedLeftX:livingOpening?livingOpening.x0+24:null,
@@ -2939,7 +2947,7 @@ try{if(typeof livingTvModule.installLivingTv==='function')livingTv=livingTvModul
   isJourney:()=>document.body.classList.contains('journey-active')});}catch(e){console.warn('living tv',e);}
 try{if(typeof roomRainModule.installRoomRainAudio==='function'){
   const rainSelect=document.getElementById('weatherRain'), windowMid=livingOpening&&{x:(livingOpening.x0+livingOpening.x1)/2,y:(livingOpening.y0+livingOpening.y1)/2};
-  roomRain=roomRainModule.installRoomRainAudio({isRaining:()=>rainSelect?.value==='rain',getWindowOpen:()=>windowLean?.sequence?.sash?.fraction||0,
+  roomRain=roomRainModule.installRoomRainAudio({isRaining:()=>localWeather?.raining??(rainSelect?.value==='rain'),isMuted:localWeather?()=>!localWeather.audible:null,getWindowOpen:()=>windowLean?.sequence?.sash?.fraction||0,
     getListener:()=>{const lean=['lean','look'].includes(windowLean?.phase),p=fpv?.playOwner;
       return {walls:!lean&&p&&windowMid&&rainSelect?.value==='rain'?roomRainModule.wallCount?.(M.walls,p,windowMid):0,leaning:lean,yaw:p?.yaw,dx:windowMid?.x-p?.x,dy:windowMid?.y-p?.y,dist:p&&windowMid?Math.hypot(p.x-windowMid.x,p.y-windowMid.y):null};}});}}catch(e){console.warn('room rain',e);}
 globalThis.__livingE={curtain:livingCurtain,tv:livingTv,rain:roomRain};   // debug / screenshot hook
@@ -2971,6 +2979,7 @@ function loop(now=0, frame=null) {
     livingTv.state.setOn(lifePower);lifePower=null;
   }
   livingTv?.tick?.(dt);
+  localWeather?.tick(dt,roomRain);
   roomRain?.tick?.(dt);
   const runtimeBrain = travelBrain || dogBrain;
   if (runtimeBrain) {
@@ -3064,6 +3073,7 @@ function loop(now=0, frame=null) {
   }
   // Scope the cut to this render. UI changes and journey snapshots must
   // always see the user's original room, label and furniture visibility.
+  localWeather?.begin(!streetShell&&!towerMode&&!xrPresenting&&!homeWorld.world?.context.journeyActive,homeWorld.world?.active,nightRestore);
   if(indoorLight){
     const inside=!streetShell&&!towerMode&&!xrPresenting&&!toonMode.enabled&&
       !homeWorld.world?.context.journeyActive&&(fpv.active||closeOrbit);
@@ -3089,7 +3099,8 @@ function loop(now=0, frame=null) {
     else renderFrame(xrPresenting);
   }
   finally {
-    for(const [light,power] of nightRestore)light.intensity=power;
+    localWeather?.end();
+    for(const [light,power] of nightRestore.reverse())light.intensity=power;
     nightRestore.length=0;
     for(const o of streetHidden)o.visible=true;
     streetHidden.length=0;

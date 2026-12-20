@@ -95,3 +95,11 @@ Original painted skin washes for the owner's avatar, approved for public display
 original Home3D dog sculptures. No new artwork or images. Rebuild with
 `npm ci --prefix tools/pack && node tools/pack/build.mjs` and verify with
 `node tools/pack/build.mjs --check` (byte equality and Three r160 decode).
+
+## Home weather · 2026-12-20
+
+Original procedural artwork and audio by the Home3D project in `home_weather.js` and
+`room_rain_audio.js` include glass streaks, water beads, lunar shading, the simplified
+night skyline, headlight pools and filtered thunder. No external media files.
+Weather data from [Open-Meteo](https://open-meteo.com/) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), rounded and classified for the HUD.
