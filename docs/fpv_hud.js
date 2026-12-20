@@ -110,6 +110,12 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .wp-playback .wp-coach{flex:1;min-width:0;line-height:1.4;text-align:left;padding-left:4px;text-wrap:pretty}
     .fpv-hud :is(.wp-playback,.wp-review) button{font:600 14px system-ui;color:#fff;cursor:pointer;min-height:44px;min-width:52px;background:#ffffff14;padding:4px 7px;border:1px solid #ffffff40;border-radius:11px;touch-action:manipulation}
     .fpv-hud .wp-review button{flex:1}
+    /* The mini can fit a whole pose but only part of the exercise list.
+       Keep the progress cue and pause control above scrolling rows. */
+    @media(min-width:921px) and (min-height:611px) {
+      .fpv-hud .workout-panel{scroll-padding-top:108px}
+      .fpv-hud .workout-panel .wp-playback{position:sticky;top:45px;z-index:1;background:#332924;border-radius:10px}
+    }
     .fpv-hud .wp-playback button{background:#ffdcbd;color:#3d2516;white-space:nowrap}
     .fpv-hud .wp-review button[aria-pressed=true]{background:#ffe3c6;color:#432914}
     .fpv-hud .wp-playback button[aria-pressed=true]{background:#bef3db;color:#153932}
@@ -150,6 +156,9 @@ export function createHUD({ host, getActions = () => ({}) }) {
       .fpv-hud .workout-panel .wp-row{padding:3px 8px}
       .fpv-hud .wp-coach{font-size:13px;line-height:1.4}
     }
+    /* A transient command notice near the bottom of a phone can cover
+       Stop workout. Give only the open action sheet priority over it. */
+    #stage.grouped[data-fpv-workout="1"] .home-dock:has(.dock-sheet:not([hidden])){z-index:90}
     @media(max-width:920px),(max-height:610px){
       /* Keep the radar, zoom buttons and the completion notice off the
          instructor's face. Only the active workout changes these rails. */
@@ -249,7 +258,11 @@ export function createHUD({ host, getActions = () => ({}) }) {
       const action=button.dataset.action, invoke=()=>getActions()?.[action]?.(button.dataset.move);
       if(action==='workoutMenu') setWorkoutMenu(wpanel.dataset.expanded!=='true');
       else if(button.getAttribute?.('aria-disabled')==='true')getActions().explainAction?.(action);
-      else if (['tv','workout','coach','beatToggle','toon','posture','avatar','footstep'].includes(action)) invoke();
+      else if (action==='coach') {
+        invoke();
+        if(wpanel.dataset.expanded==='true')setWorkoutMenu(false);
+      }
+      else if (['tv','workout','beatToggle','toon','posture','avatar','footstep'].includes(action)) invoke();
       else command(action,(action==='dog'?'鏡頭':'主人')+' → '+(button.getAttribute?.('aria-label')||button.textContent),t=>{
         if(root.isConnected===false||button.disabled)return t.fail('請先進入可操作的視角');
         invoke();
@@ -448,7 +461,9 @@ export function createHUD({ host, getActions = () => ({}) }) {
       const current=wpRows.get(state.move);
       if(current && wpanel.clientHeight){
         const offset=current.offsetTop-wpanel.scrollTop;
-        if(offset<52||offset+current.offsetHeight>wpanel.clientHeight)wpanel.scrollTop=current.offsetTop-56;
+        const sticky=playback && !wpanel.querySelector('.wp-menu')?.offsetWidth;
+        const top=sticky ? 54+(wpanel.querySelector('.wp-playback')?.offsetHeight||0) : 52;
+        if(offset<top||offset+current.offsetHeight>wpanel.clientHeight)wpanel.scrollTop=current.offsetTop-top-4;
       }
       wpCurrent = state.move; wpCount = '';
     }

@@ -417,7 +417,7 @@ test('R7: the HUD workout list renders both names, highlights the running row, h
     const { createHUD } = await import('./fpv_hud.js?r7');
     const picked = [];
     root.querySelector = (sel) => (sel === '.workout-panel' ? panel : sel.startsWith('[data-action') ? button : sel === '.status' || sel === '.target' ? new Node() : button);
-    const hud = createHUD({ host, getActions: () => ({ workoutGo: (id) => picked.push(id) }) });
+    const hud = createHUD({ host, getActions: () => ({ workoutGo: (id) => picked.push(id), coach: (id) => picked.push(id) }) });
     const ex = createExercise(); ex.start(); run(ex, 2);
     hud.setWorkout(ex.state, ex.routine);
     assert.equal(panel.hidden, false, 'shown while the workout runs');
@@ -459,6 +459,20 @@ test('R7: the HUD workout list renders both names, highlights the running row, h
     assert.deepEqual(picked, ['jacks', 'jacks']);
     for (const fn of root.listeners.click) fn({ type: 'click', target: rows[2], detail: 0, stopPropagation() {}, preventDefault() {} });
     assert.deepEqual(picked, ['jacks', 'jacks', 'jacks']);
+    // The small-screen menu must not keep covering the demonstration
+    // after changing speed, repeating or resuming. No second action
+    // from the iOS click that follows the pointer-up.
+    const review = new Node();
+    review.dataset.action = 'coach';
+    for (const key of ['rate','repeat','pause']) {
+      touch(menu);
+      assert.equal(menu.getAttribute('aria-expanded'), 'true');
+      review.dataset.move = key;
+      touch(review);
+      assert.equal(menu.getAttribute('aria-expanded'), 'false');
+      for (const fn of root.listeners.click) fn({ type:'click',target:review,detail:1,stopPropagation() {},preventDefault() {} });
+    }
+    assert.deepEqual(picked.slice(3), ['rate','repeat','pause']);
     // idle or easing out: hidden
     ex.stop(); run(ex, 0.3); hud.setWorkout(ex.state, ex.routine);
     assert.equal(panel.hidden, true, 'hidden while easing out');
