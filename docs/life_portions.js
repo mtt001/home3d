@@ -1,0 +1,125 @@
+import { smooth, pulse } from './life_story.js';
+export const showPortions = new URLSearchParams(globalThis.location?.search).get('lifePortions') !== 'off';
+
+// The 24 airborne slots repeat every 390 ms during each 1.39 s pour.
+export const maxTip = 2.08;
+export const slots = 24,
+  flight = 0.39,
+  interval = flight / slots;
+export const pourDuration = 1.39;
+const serving = Math.floor(pourDuration / interval) + 1;
+const capacity = serving * 2;
+export const release = (side) => 3.61 + side * 5;
+
+export function portions(T, jar, shell, grains, mouth, lathe) {
+  const width = shell.scale.x;
+  shell.material.transparent = true;
+  shell.material.depthWrite = false;
+  shell.material.roughness = 0.24;
+  shell.material.color.setHex(0x50b9bb);
+  const band = (profile, color) => {
+    lathe(jar, profile, color, 0, 0, 0).scale.x = width;
+  };
+  band(
+    [
+      [0, -10.05],
+      [5.45, -10.05],
+      [6.57, -9],
+      [6.57, -7.7],
+      [0, -7.7],
+    ],
+    0x196777,
+  );
+  band(
+    [
+      [6.57, 5.25],
+      [6.57, 6],
+      [5, 8.05],
+      [4.05, 8.05],
+      [4.05, 9.5],
+      [3.46, 9.5],
+      [3.46, 8],
+      [5.7, 5.25],
+      [6.57, 5.25],
+    ],
+    0x196777,
+  );
+  for (const y of [-7.65, 5.22])
+    band(
+      [
+        [6.6, y - 0.18],
+        [6.6, y + 0.18],
+      ],
+      0xffc66b,
+    );
+
+  const stock = new T.InstancedMesh(grains.geometry, grains.material, capacity);
+  stock.name = 'life-feed-stock';
+  stock.frustumCulled = false;
+  stock.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  jar.add(stock);
+  const cells = [];
+  for (let i = 0; i < capacity; i++) {
+    const layer = Math.floor(i / 20),
+      j = i % 20;
+    const r = j === 0 ? 0 : j <= 6 ? 2.23 : 4.49;
+    const a = layer * 1.21 + (j * 2 * Math.PI) / (j <= 6 ? 6 : 13);
+    cells.push(new T.Vector3(Math.cos(a) * r * width, -6.93 + 1.465 * layer, Math.sin(a) * r));
+    stock.setColorAt(i, new T.Color([0xe79942, 0x995021, 0xffc56e, 0xbb682b][i % 4]));
+  }
+  // Rank cells by world height at maximum tilt. The bottom half settles
+  // against the downhill wall, then falls back to the base between bowls.
+  const cos = Math.cos(maxTip),
+    sin = Math.sin(maxTip);
+  const height = (p) => cos * p.y + sin * p.z;
+  const tilted = cells.slice().sort((a, b) => height(a) - height(b));
+  // A full jar occupies the same cells regardless of orientation. Only the
+  // remaining portion needs to resettle. Shorten crossing paths once at build.
+  const upright = cells.slice(0, serving);
+  for (let pass = 0; pass < 3; pass++)
+    for (let i = 0; i < serving; i++)
+      for (let j = 0; j < i; j++) {
+        const a = upright[i],
+          b = upright[j];
+        if (
+          a.distanceToSquared(tilted[i]) + b.distanceToSquared(tilted[j]) >
+          a.distanceToSquared(tilted[j]) + b.distanceToSquared(tilted[i])
+        ) {
+          upright[i] = b;
+          upright[j] = a;
+        }
+      }
+  const mat = new T.Matrix4(),
+    pos = new T.Vector3(),
+    throat = new T.Vector3();
+  const countFor = (t, side) =>
+    Math.max(0, Math.min(serving, Math.floor((t - release(side)) / interval + 1e-9) + 1));
+  let lastPose = -1;
+  return (t) => {
+    // Conceal the stock reset behind the original opaque finish at the loop seam.
+    const reveal = pulse(t, 0, 14, 1.1);
+    shell.material.opacity = 1 - 0.86 * reveal;
+
+    const count = capacity - countFor(t, 0) - countFor(t, 1);
+    stock.count = count;
+    // Skip all matrix writes while the loaded or half-full jar is upright.
+    const pose = t < release(0) - 0.32 ? 0 : count === serving && jar.rotation.x === 0 ? 6 : t;
+    if (!count || lastPose === pose) return;
+    lastPose = pose;
+    const tilt = smooth(-jar.rotation.x / maxTip);
+    for (let i = 0; i < count; i++) {
+      const ordinal = capacity - 1 - i;
+      const until = release(ordinal < serving ? 0 : 1) + (ordinal % serving) * interval - t;
+      pos.copy(tilted[i]);
+      if (count <= serving) pos.lerp(upright[i], 1 - tilt);
+      if (until < 0.32) {
+        // A short funnel draws pellets to the same lip as the airborne stream.
+        throat.set(0.92 * Math.cos(i * 2.4) * width, 7.5, -1.75 + 0.77 * Math.sin(i * 2.4));
+        pos.lerp(throat, smooth((0.32 - until) / 0.23));
+        pos.lerp(mouth.position, smooth((0.09 - until) / 0.09));
+      }
+      stock.setMatrixAt(i, mat.makeScale(1.15 * width, 0.93, 1.15).setPosition(pos));
+    }
+    stock.instanceMatrix.needsUpdate = true;
+  };
+}

@@ -178,7 +178,13 @@ test('4C feed: both hands clasp the pivot handles and release on cancel', { skip
           skin.getVertexPosition(part.vertexStart + j, v).applyMatrix4(matrix);
           if (rails) for (const p of rails) h.rail = Math.min(h.rail, v.distanceTo(p) - 0.83);
           local.copy(v).sub(bar.position);
-          gap = Math.min(gap, Math.max(Math.hypot(local.x, local.z) - 1.25, Math.abs(local.y) - 8.5));
+          gap = Math.min(
+            gap,
+            Math.max(
+              Math.hypot(local.x, local.z) - 1.25,
+              Math.abs(local.y) - bar.geometry.parameters.height / 2,
+            ),
+          );
         }
         h.clear = Math.min(h.clear, gap);
         if (i >= h.from && index >= 0) h.gaps[index] = Math.max(h.gaps[index], Math.abs(gap));
@@ -192,13 +198,183 @@ test('4C feed: both hands clasp the pivot handles and release on cancel', { skip
     assert.ok(h.thumb.position.distanceTo(h.start) < 1e-6);
   }
 });
-test('lifeFeedHandles=off restores the plain jar', async () => {
+test('feeding handles and lid have independent opt-outs', async () => {
   const old = globalThis.location;
   try {
     globalThis.location = { search: '?lifeFeedHandles=off' };
     assert.equal((await import('./life_feed_handles.js?plain')).handled, false);
+    globalThis.location = { search: '?lifeFeedLid=off' };
+    assert.equal((await import('./life_feed_lid.js?plain')).lidEnabled, false);
   } finally {
     if (old === undefined) delete globalThis.location;
     else globalThis.location = old;
   }
+});
+
+test(
+  '4C feed: stock follows both pours, settles between bowls and replays after a seek',
+  { skip },
+  async () => {
+    const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+    const nav = createNav(model, () => model.furniture);
+    const life = { ...station('feed', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+    const { avatar, THREE: T } = await load();
+    const opts = { visible: true, dt: 1 / 60, x: life.end.x, z: life.end.y, yaw: life.yaw };
+    function at(t) {
+      life.t = t;
+      avatar.update({ ...opts, life });
+      return avatar.root.getObjectByName('life-feed-stock');
+    }
+    const stock = at(0);
+    const spout = avatar.root.getObjectByName('life-feed-spout');
+    const flying = avatar.root.getObjectByName('life-feed-grains');
+    const m = new T.Matrix4(),
+      v = new T.Vector3(),
+      mouth = new T.Vector3();
+    const last = Array.from({ length: 172 }, () => new T.Vector3());
+    const samples = new Map();
+    let count = 172,
+      step = 0,
+      gap = 0,
+      lipChecks = 0,
+      peak = -Infinity;
+    for (let i = 0; i < 840; i++) {
+      const t = i / 60;
+      at(t);
+      const released = [3.61, 8.61].reduce(
+        (n, start) => n + Math.min(86, Math.max(0, Math.floor(((t - start) * 24) / 0.39 + 1e-9) + 1)),
+        0,
+      );
+      assert.equal(stock.count, 172 - released);
+      for (let j = stock.count; j < count; j++) gap = Math.max(gap, last[j].distanceTo(spout.position));
+      count = stock.count;
+      for (let j = 0; j < count; j++) {
+        stock.getMatrixAt(j, m);
+        v.setFromMatrixPosition(m);
+        if (i) step = Math.max(step, v.distanceTo(last[j]));
+        if (i === 420) peak = Math.max(peak, v.y);
+        last[j].copy(v);
+      }
+      if (i === 240 || i === 540) {
+        flying.parent.worldToLocal(spout.getWorldPosition(mouth));
+        let nearest = Infinity;
+        for (let j = flying.count - 24; j < flying.count; j++) {
+          flying.getMatrixAt(j, m);
+          nearest = Math.min(nearest, v.setFromMatrixPosition(m).distanceTo(mouth));
+        }
+        assert.ok(nearest < 0.3);
+        lipChecks++;
+      }
+      if ([0, 253, 420, 558, 720].includes(i))
+        samples.set(t, stock.instanceMatrix.array.slice(0, count * 16));
+    }
+    console.log({ step, gap, peak });
+    assert.ok(lipChecks === 2 && count === 0 && step < 2 && gap < 0.5 && peak < 0);
+    for (const [t, sample] of [...samples].reverse()) {
+      at(t);
+      assert.deepEqual(stock.instanceMatrix.array.slice(0, stock.count * 16), sample);
+    }
+    at(14);
+    assert.equal(stock.count, 172);
+    avatar.update(opts);
+    assert.equal(stock.parent.parent.parent.visible, false);
+  },
+);
+test('lifePortions=off keeps the solid dispenser', async () => {
+  const old = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifePortions=off' };
+    assert.equal((await import('./life_portions.js?plain')).showPortions, false);
+  } finally {
+    if (old === undefined) delete globalThis.location;
+    else globalThis.location = old;
+  }
+});
+
+test(
+  '4C feed review frames: full to shoulder, half, second pour and empty with compact handles',
+  { skip },
+  async () => {
+    const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+    const nav = createNav(model, () => model.furniture);
+    const life = { ...station('feed', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+    const { avatar, THREE: T, bone } = await load();
+    const opts = { visible: true, dt: 1 / 20, x: life.end.x, z: life.end.y, yaw: life.yaw };
+    const pos = new T.Vector3(),
+      other = new T.Vector3(),
+      m = new T.Matrix4();
+    const expected = new Map([
+      [56, 172],
+      [120, 86],
+      [182, 55],
+      [232, 0],
+    ]);
+    for (let frame = 0; frame <= 232; frame++) {
+      life.t = frame / 20;
+      avatar.update({ ...opts, life });
+      if (!expected.has(frame)) continue;
+      const stock = avatar.root.getObjectByName('life-feed-stock');
+      const shell = stock.parent.children[0];
+      assert.equal(stock.count, expected.get(frame));
+      assert.ok(shell.material.opacity < 0.2);
+      const radius = 6.5 * shell.scale.x;
+      let top = -Infinity;
+      for (let i = 0; i < stock.count; i++) {
+        stock.getMatrixAt(i, m);
+        top = Math.max(top, m.elements[13] + m.elements[5]);
+      }
+      if (frame === 56) assert.ok(top >= 5.25, 'fill the transparent shell to the shoulder band');
+      if (frame === 120) assert.ok(top < 0);
+      for (const side of [0, 1]) {
+        const bar = avatar.root.getObjectByName('life-feed-grip-' + side);
+        const extent = Math.abs(bar.position.x) + bar.geometry.parameters.radiusTop;
+        const ratio = (extent - radius) / (2 * radius);
+        assert.ok(ratio > 0.29 && ratio < 0.36);
+        const wrist = bone(side ? 'palmr' : 'palml');
+        bar.parent.worldToLocal(wrist.getWorldPosition(pos));
+        assert.ok(pos.distanceTo(other.set(side ? 7 : -7, 0, 0)) < 0.05);
+        stock.parent.getWorldPosition(pos);
+        bar.parent.worldToLocal(pos);
+        assert.ok(pos.distanceTo(other.set(0, -4, -9.5)) < 0.01);
+        if (side) console.log({ frame, count: stock.count, top, ratio });
+      }
+    }
+  },
+);
+
+test('4C feeding flap clears both streams, then seals between servings and at rest', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(model, () => model.furniture);
+  const life = { ...station('feed', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const { avatar, THREE: T } = await load();
+  const opts = { visible: true, dt: 1 / 60, x: life.end.x, z: life.end.y, yaw: life.yaw };
+  const p = new T.Vector3(), m = new T.Matrix4();
+  let last = 0;
+  const checked = [0, 0];
+  for (let frame = 0; frame < 840; frame++) {
+    life.t = frame / 60;
+    avatar.update({ ...opts, life });
+    const lid = avatar.root.getObjectByName('life-feed-lid');
+    const grains = avatar.root.getObjectByName('life-feed-grains');
+    const angle = lid.parent.rotation.x;
+    assert.ok(Math.abs(angle - last) < 0.16, 'continuous hinge motion');
+    last = angle;
+    const beat = life.t - (life.t >= 8 ? 5 : 0);
+    if (beat <= 3 || beat >= 6) {
+      assert.equal(angle, 0);
+      lid.parent.parent.worldToLocal(lid.getWorldPosition(p));
+      assert.ok(p.distanceTo(p.clone().set(0, 10.12, 0)) < 0.001);
+    }
+    if (beat < 3.6 || beat > 5.4) continue;
+    assert.ok(angle > Math.PI / 2);
+    for (let i = 0; i < grains.count; i++) {
+      grains.getMatrixAt(i, m);
+      grains.parent.localToWorld(p.setFromMatrixPosition(m));
+      lid.worldToLocal(p);
+      if (p.length() > 25) continue;
+      checked[Number(life.t >= 8)]++;
+      assert.ok(Math.hypot(p.x, p.z) > 5.6 || p.y < -1.04 || p.y > 2.42, 'pellet clears lid');
+    }
+  }
+  assert.ok(checked.every((n) => n > 100));
 });

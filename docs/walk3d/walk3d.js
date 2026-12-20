@@ -408,6 +408,7 @@ function skyControls(){
 skyControls();
 $('night').onclick=()=>{dark=!dark;skyControls();};
 $('rain').onclick=()=>{rain=!rain;skyControls();};
+let pivot=null,pivotWalk=0;
 function turnHome(){
   returning=true;travelSign=-1;playing=true;pause=0;scent=null;
 }
@@ -497,6 +498,7 @@ let manual=false,followRadius=6.3,travelSign=1,coreYaw=null;
 const held=new Map();
 function seek(distance){
   closeLens?.reset();if(watchFetch)setFetch(false);
+  pivot=null;pivotWalk=0;
   returning=false;gameTime=0;travelSign=1;
   scent=null;lastSniff=-Infinity;playBlend=0;stride=distance;
   done=clamp(distance,0,routes[R].len);pause=phase=0;snap=true;
@@ -599,17 +601,29 @@ function loop(){
   const before=done;
   const input=core&&held.size?Math.sign([...held.values()].reduce((a,b)=>a+b,0)):0;
   if(input){
+    pivot=null;pivotWalk=0;
     returning=false;gameTime=0;playing=false;pause=0;travelSign=input;
     done=outdoor.advanceManual(done,input,dt,rt.len);
     next=rt.stops.findIndex(s=>s.d>done+.001);
     if(next<0)next=rt.stops.length-1;
   }else if(playing){
     if(returning){
-      done=returnStep(done,dt,speed);
+      if(pivot&&pivot.elapsed<game.TURN_SECONDS)pivot.elapsed=Math.min(game.TURN_SECONDS,pivot.elapsed+dt);
+      else {pivot=null;done=returnStep(done,dt,speed);}
       if(done<=0)playing=false;
     }else if(rt.rt.meadow&&live&&done>=rt.len){
       gameTime+=dt;
-      if(gameTime>=PLAY_SECONDS||!garden)turnHome();
+      if(gameTime>=PLAY_SECONDS||!garden){
+        if(detailed&&garden&&coreYaw!==null){
+          const end=rt.sample(done),back=rt.sample(done-1.6).sub(end);
+          const from=dogs.map(({position})=>{
+            const x=position.x-end.x,z=position.z-end.z;
+            return {x:x*Math.cos(coreYaw)-z*Math.sin(coreYaw),z:z*Math.cos(coreYaw)+x*Math.sin(coreYaw)};
+          });
+          pivot={elapsed:0,start:coreYaw,bearing:Math.atan2(back.x,back.z),from};
+        }
+        turnHome();
+      }
     }else if(pause>0)pause=Math.max(0,pause-dt);
     else{
       if(core)travelSign=1;
@@ -638,7 +652,11 @@ function loop(){
   phase=moving?phase+Math.abs(done-before)*5:phase*Math.exp(-dt*14);
   const p=rt.sample(done);
   let dir;
-  if(core||live){
+  const turn=pivot&&game.homePivot(pivot.start,pivot.bearing,pivot.elapsed);
+  if(turn){
+    coreYaw=turn.yaw;pivotWalk=turn.walk;
+    dir=new V(Math.sin(coreYaw),0,Math.cos(coreYaw));
+  }else if(core||live){
     dir=rt.sample(done+travelSign*1.6).sub(p);
     if(dir.lengthSq()<.001)dir.copy(p).sub(rt.sample(done-travelSign*1.6));
     const yaw=Math.atan2(dir.x,dir.z);
@@ -659,7 +677,7 @@ function loop(){
     routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
   });
   rt.updateChunks(done,mode===3);
-  const ownerHands=owner.update({position:p,direction:dir,beat:detailed?beat:null,walking:moving,visible:mode!==1,dt,walkDistance:stride*100,playback:speed});
+  const ownerHands=owner.update({position:p,direction:dir,beat:detailed?beat:null,walking:moving||!!turn&&playing,visible:mode!==1,dt,walkDistance:(stride+pivotWalk)*100,playback:turn?1:speed});
   dogTime+=dt;
   const sign=core||returning?travelSign:1,reverse=sign!==dogSign;
   dogSign=sign;
@@ -667,15 +685,15 @@ function loop(){
   dogs.forEach((dog,k)=>{
     let placement;
     if(live){
-      const q=beat?parkDog(p,k,beat,detailed):formation(p,dir,k,playingDogs?dogTime:stride,signal.heel,playBlend,scent);
+      const q=turn?game.pivotDog(p,pivot.from[k],dir,k,turn.t):beat?parkDog(p,k,beat,detailed):formation(p,dir,k,playingDogs?dogTime:stride,signal.heel,playBlend,scent);
       const blend=snap?1:1-Math.exp(-dt*7);
-      if(!snap&&dog.visible){
+      if(!turn&&!snap&&dog.visible){
         q.x+=(dog.position.x+(p.x-previous.x)-q.x)*(1-blend);
         q.z+=(dog.position.z+(p.z-previous.z)-q.z)*(1-blend);
       }
-      if(detailed&&!beat)placement=guideWalkDog(q,p,dir,rt.sample,done,sign,walkSpace,placements[0]);
+      if(detailed&&!beat&&!turn)placement=guideWalkDog(q,p,dir,rt.sample,done,sign,walkSpace,placements[0]);
       else if(Math.hypot(q.x-p.x,q.z-p.z)>.38&&walkSpace.safe(q.x,q.z)&&
-        (beat||walkSpace.limitToPath(q.x,q.z,p.x,p.z))&&walkSpace.clearLine(p.x,p.z,q.x,q.z)&&
+        (beat||turn||walkSpace.limitToPath(q.x,q.z,p.x,p.z))&&walkSpace.clearLine(p.x,p.z,q.x,q.z)&&
         (!placements[0]||Math.hypot(q.x-placements[0].x,q.z-placements[0].z)>.48))placement=q;
     }
     placement??=placeWalkDog({
@@ -856,7 +874,7 @@ function loop(){
   const displayTotal=core&&R<2?outdoor.hikeDistances[R]:rt.len;
   const displayDone=core&&R<2?done/rt.len*displayTotal:done;
   const text=(detailed&&streetText&&!returning?streetText(done)+'\n':'')+rt.rt.name.replace(/^路徑/,'路線')+'　'+(displayDone/1000).toFixed(2)+' / '+(displayTotal/1000).toFixed(2)+(R>=3?' km・':' 公里　')+'海拔 '+Math.round(p.y)+' 公尺\n'+
-    (returning?(done<=0?'已回家・Home':(signal.wait?'紅燈等候・Wait ':'回家・Home ')+Math.ceil(done)+' m'):
+    (returning?(done<=0?'已回家・Home':turn?'轉身回家・Turning home':(signal.wait?'紅燈等候・Wait ':'回家・Home ')+Math.ceil(done)+' m'):
     beat?(beat.round?'莎拉 ':'瑪吉 ')+beat.label:done>=rt.len?(rt.rt.park?(playingDogs?'抵達公園・Play time!':'抵達公園・Arrived'):'已回家・Home'):
     (signal.heel?(signal.green?'🟢 隨行・Heel ':'🔴 等候・Wait '):pause?'聞聞・Sniff ':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' m')+peakNote;
   if($('info').textContent!==text)$('info').textContent=text;
