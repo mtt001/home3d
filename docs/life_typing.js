@@ -1,3 +1,4 @@
+import { deskWave } from './life_desk_pause.js';
 import { notes, pitch, walkNote } from './life_note.js';
 import { deskMouse } from './life_mouse.js';
 import { extendedLife, smooth, pulse } from './life_story.js';
@@ -50,6 +51,7 @@ export function keyboard(T, base, root, head, box) {
     notes ? 3.45 : 1.28, notes ? 0.19 : 1.32, notes ? 0x78b2bb : 0xd0e3e7);
   const cursor = box(page, 0xffbe71, 25, -10, 0, 0.32, 2, 0.05);
   const mouse = deskMouse(T, base, page, box);
+  const wave = deskWave(T, root, head);
   const hand = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
   let fading = false;
   const frame = { hands: [new T.Quaternion(), new T.Quaternion()], brace: 1 };
@@ -70,7 +72,7 @@ export function keyboard(T, base, root, head, box) {
     }
   };
   frame.tap = (arms, side, i, weight) => {
-    arms.grip(side, weight * 0.19);
+    arms.grip(side, weight * (0.19 - i * frame.wave * 0.16));
     axis.set(1, 0, 0).applyQuaternion(frame.hands[i]);
     for (let j = 0; j < 2; j++) {
       const finger = arms.sides[side].fingers[j]?.[0];
@@ -130,6 +132,8 @@ export function keyboard(T, base, root, head, box) {
       points[i] = [i ? 7.8 : -7.8, 31, 83.92];
     }
     mouse?.update(t, beat, points[1], panel, pose.yaw);
+    frame.wave = 0;
+    if (pose.pause) wave(pose, points, frame, arms);
     return frame;
   };
 }
