@@ -434,10 +434,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     life:()=>life.toggle(),
     workout:() => toggleWorkout(),
     coach:command => {
+      if (workout.phase==='on' && command==='finish' && exercise.state.course) return toggleWorkout();
       if (workout.phase !== 'on' || !exercise.coach?.(command)) return;
       const s=exercise.state;
       if (s.program==='jog') {
-        if (command==='repeat') beat?.suspend?.();
+        if (command==='repeat' || command==='next') beat?.suspend?.();
         else if (command==='pause') {
           if (s.playback?.paused) beat?.suspend?.();
           else { beat?.arm?.(); beat?.update?.(s); }
@@ -446,7 +447,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     workoutGo:(id) => {
       if (workout.phase !== 'on' || !exercise.goTo(id)) return;
-      wantsBeat = id === 'jog-set' || id === 'jog';
+      wantsBeat = id === 'jog-set' || id === 'jog' || !!exercise.state.course;
       if (wantsBeat) {
         // The context must be unlocked in the user gesture, even on a cold load.
         if (beat) beat.arm?.();
@@ -474,6 +475,19 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   },stop(){route=[];hud.wake();}});
   // Bodyweight workout (R6): the HUD button walks to a clear patch of floor if needed, then loops the routine.
   const exercise = createExercise({routine:ExerciseSets.FITNESS,coached:true});
+  let workoutNote='', workoutNoticeTime=0;
+  // Keep the top notice rail clear of the actor for the last standing
+  // blend and completion message on compact landscape screens.
+  function workoutNotice(message='') {
+    workoutNote=message;
+    workoutNoticeTime=5;
+    host.dataset.fpvRecap='1';
+    if (message) host.homeNotice?.(message);
+  }
+  function clearWorkoutNotice() {
+    workoutNoticeTime=0;
+    delete host.dataset.fpvRecap;
+  }
   let workoutTask, beat, wantsBeat = false, loadingBeat = false, appMuted = false, resumeFrame = false;
   async function prepareBeat() {
     if (beat || loadingBeat || !loadJogBeat) return;
@@ -512,6 +526,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       cancelMapNavigation(); route=[]; miniMap.setRoute?.([]);
       if (marker) marker.visible=false;
     }
+    if (workout.phase === 'on' && exercise.state.course) workoutNotice();
     if (workout.phase === 'on') exercise.stop();
     else if (workout.phase !== 'off') exercise.reset();
     wantsBeat = false; beat?.release?.();
@@ -520,6 +535,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     host.dataset.fpvWorkout = '';
   }
   function startWorkout() {
+    clearWorkoutNotice();
     if (!active || !point) return;
     if (exercise.rising) {
       // Restart in place, continuing from the exact current support phase.
@@ -760,7 +776,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     formView?.reset?.();
     workoutTask?.cancel();
     safe('guide', () => guide.setActive(false)); safe('input', () => input.setActive(false)); safe('gyro', () => gyro.setActive(false));
-    safe('workout', () => { stopWorkout(); exercise.reset(); });
+    safe('workout', () => { stopWorkout(); exercise.reset(); clearWorkoutNotice(); });
     safe('events', () => events.setActive(false)); safe('miniMap', () => miniMap.setActive(false)); safe('hud', () => hud.setActive(false));
     safe('doors', () => walkDoors?.reset());
     safe('footprints', () => footprints.clear());
@@ -927,12 +943,21 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     const exState = exercise.update(document.hidden || resumeFrame ? 0 : dt, !!leaving);
     resumeFrame = false;
     beat?.update?.(exState);
-    if (workout.phase === 'on' && !exercise.running) { workout = {phase:'off', spot:null}; host.dataset.fpvWorkout = ''; }
+    if (workout.phase === 'on' && !exercise.running) {
+      if (exState.summary) {
+        const {skipped,steps}=exState.summary;
+        workoutNotice((skipped?'跟練結束・略過 '+skipped+' 段':'全程完成')+'・慢跑示範 '+steps+' 步');
+        hud.wake?.();
+      }
+      wantsBeat=false;
+      workout = {phase:'off', spot:null}; host.dataset.fpvWorkout = '';
+    }
+    if (workoutNoticeTime>0 && (length || turn || route.length || (workoutNoticeTime-=dt)<=0)) clearWorkoutNotice();
     lastWorkoutMove = exercise.rising ? 'rest' : workout.phase === 'on' && exState.active ? exState.move : null;
     const workoutLabel = exercise.rising ? exState.tip : workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');
     exState.formMode=formView?.mode;
     hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
-    hud.update({workout:workoutLabel, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
+    hud.update({workout:workoutLabel || (workoutNoticeTime>0 ? workoutNote : ''), height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     const leader=guide.isGuiding && dogs.find(d=>d.id===guide.guidedDogId);
     const guideTargets=leader?[new THREE.Vector3(leader.x-cx,30+(leader.elevation||0),leader.y-cy)]:[];
     lensDogId=null;

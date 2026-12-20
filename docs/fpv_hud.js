@@ -146,6 +146,19 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .workout-panel .wp-row:active{background:rgba(230,132,62,.55)}
     .fpv-hud .workout-panel>*{flex-shrink:0}
     .fpv-hud .wp-menu,.fpv-hud .wp-current{display:none}
+    .fpv-hud .wp-course{padding:8px;background:#14111088;border-radius:12px;color:white;font:500 14px/1.45 system-ui}
+    .fpv-hud .wp-course small{display:block;color:#f0dbc9;font-size:13px;margin:3px 0 7px}
+    .fpv-hud .wp-course>div,.fpv-hud .wp-block{display:flex;gap:4px}
+    .fpv-hud :is(.wp-course,.wp-block) button{flex:1;min-height:44px;padding:3px;color:white;background:#fff1;border:1px solid #fff3;border-radius:9px;font:600 14px system-ui;white-space:nowrap;cursor:pointer}
+    .fpv-hud .wp-course button{background:#ffd8b0;color:#3d2516}
+    .fpv-hud .wp-course button span{display:block;font:500 12px system-ui;color:#67422a}
+    .fpv-hud .workout-panel :is(.wp-block,.wp-course,.wp-block button)[hidden]{display:none}
+    .fpv-hud .workout-panel[data-course=true] .wp-head .wp-menu{flex:0 0 58px}
+    .fpv-hud .wp-head .wp-stage{display:grid;flex:1;align-content:center;gap:6px;padding:4px 6px;font:650 14px system-ui;color:#fff;letter-spacing:0;font-variant-numeric:tabular-nums}
+    .fpv-hud .wp-stage progress{height:6px;width:100%;accent-color:#a3e9cf;border:0;border-radius:6px;overflow:hidden}
+    .fpv-hud .wp-stage progress::-webkit-progress-bar{background:#ffffff2e}
+    .fpv-hud .wp-stage progress::-webkit-progress-value{background:#a3e9cf}
+    .fpv-hud .workout-panel[data-course=true] .wp-current{display:block;color:#fff;font-weight:650}
     /* On small screens keep only the program selector and the current
        coaching cue open. The control rail to the right stays reachable. */
     @media(max-width:920px),(max-height:610px){
@@ -153,7 +166,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       .fpv-hud .wp-menu{display:block;color:#ffdbb8;background:#fff1}
       .fpv-hud .wp-head button{min-width:44px}
       .fpv-hud .wp-current:not(:empty){display:inline;color:#fff;font-weight:700;margin-right:6px;font-variant-numeric:tabular-nums}
-      .fpv-hud .workout-panel:not([data-expanded=true])>:is(.wp-series,.wp-review,.wp-view,.wp-sound,.wp-row){display:none}
+      .fpv-hud .workout-panel:not([data-expanded=true])>:is(.wp-series,.wp-review,.wp-view,.wp-sound,.wp-row,.wp-course){display:none}
       .fpv-hud .workout-panel .wp-row{padding:3px 8px}
       .fpv-hud .wp-coach{font-size:13px;line-height:1.4}
     }
@@ -165,6 +178,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
          instructor's face. Only the active workout changes these rails. */
       #stage[data-fpv-workout="1"] .fpv-hud{z-index:76}
       #stage[data-fpv-workout="1"] .workout-panel{top:max(9px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+      #stage[data-fpv-recap="1"]:has(.fpv-hud:not([hidden])) :is(.home-status,.command-stack),
       #stage[data-fpv-workout="1"]:has(.fpv-hud:not([hidden])) :is(.home-status,.command-stack){top:max(10px,env(safe-area-inset-top));max-width:calc(100% - 504px)}
     }
     @media(min-width:921px) and (orientation:landscape) and (min-height:611px){
@@ -178,17 +192,23 @@ export function createHUD({ host, getActions = () => ({}) }) {
          shoes clear of the dials and fit transient feedback between them. */
       #stage[data-fpv-workout="1"] .fpv-input :is(.joy-area,.look-joy){width:84px;height:84px;bottom:calc(96px + env(safe-area-inset-bottom))!important}
       #stage[data-fpv-workout="1"] .fpv-input .knob{width:44px;height:44px;margin:-22px}
+      #stage[data-fpv-recap="1"]:has(.fpv-hud:not([hidden])) :is(.home-status,.command-stack),
       #stage[data-fpv-workout="1"]:has(.fpv-hud:not([hidden])) :is(.home-status,.command-stack){top:auto;bottom:calc(88px + env(safe-area-inset-bottom));max-width:calc(100% - 206px)}
     }
     @media(orientation:landscape) and (max-height:610px){
       #stage[data-fpv-workout="1"] .workout-panel{max-height:calc(100% - 150px - env(safe-area-inset-bottom))}
       #stage[data-fpv-workout="1"] .fpv-orbit{display:flex;top:42%;transform:none;right:max(16px,env(safe-area-inset-right))}
       #stage[data-fpv-workout="1"] .fpv-orbit[hidden]{display:none}
+      #stage[data-fpv-recap="1"] .fpv-cardboard-toggle,
       #stage[data-fpv-workout="1"] .fpv-cardboard-toggle{transform:none;left:max(10px,env(safe-area-inset-left));top:34%;bottom:auto;min-height:44px}
     }
   </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-playback">
       <div class="wp-coach"><span class="wp-current"></span><span class="wp-tip"></span></div>
       <button type="button" data-action="coach" data-move="pause" aria-label="暫停示範" aria-pressed="false" hidden>暫停</button>
+    </div>
+    <div class="wp-block" role="group" aria-label="跟練控制" hidden>
+      <button type="button" data-action="coach" data-move="next">下一段</button>
+      <button type="button" data-action="coach" data-move="finish">結束跟練</button>
     </div>
     <div class="wp-review" role="group" aria-label="複習動作" hidden>
       <button type="button" data-action="coach" data-move="repeat" aria-label="從頭重做這個動作">本式重來</button>
@@ -201,6 +221,11 @@ export function createHUD({ host, getActions = () => ({}) }) {
     <div class="wp-view" role="group" aria-label="健身鏡頭" hidden>
       ${Object.entries({auto:'示範',side:'側面',front:'正面',follow:'跟隨'}).map(([id,title])=>
         `<button type="button" data-action="formView" data-move="${id}" aria-label="${title}視角">${title}</button>`).join('')}
+    </div>
+    <div class="wp-course" role="group" aria-label="定時跟練，選擇慢跑時間" hidden>
+      <strong>定時跟練</strong>
+      <small>暖身 6 分 → 超慢跑 → 緩和 5 分 → 拉筋 2 分</small>
+      <div>${[1,3,5].map(n=>`<button type="button" data-action="workoutGo" data-move="course-${n}" aria-label="慢跑 ${n} 分鐘，全程約 ${13+n} 分鐘">跑 ${n} 分<span>共 ${13+n} 分</span></button>`).join('')}</div>
     </div>
     <div class="wp-sound" hidden><div><button type="button" data-action="beatToggle" aria-label="超慢跑節拍聲" aria-pressed="true">節拍 開</button><span>180 BPM</span></div>
       <label>音量<input type="range" min="0" max="100" step="1" value="45" aria-label="節拍音量"><output>45%</output></label>
@@ -412,20 +437,30 @@ export function createHUD({ host, getActions = () => ({}) }) {
           b.setAttribute('aria-pressed',String(b.dataset.move===state.formMode));
       }
     }
-    const key = moves.map(m => m.id).join();
+    const c=state.course;
+    const key = (c ? 'course-' + c.minutes + '-' : '') + moves.map(m => m.id).join();
     if (key !== wpKey) {
       wpKey = key; wpRows.clear();
       const head=wpanel.querySelector('.wp-head');
       if(head && state.program){
-        head.innerHTML=Object.entries({fitness:'健身',stretch:'拉筋',jog:'超慢跑'}).map(([id,title])=>
+        head.innerHTML=(c ? '<div class="wp-stage"><span></span><progress aria-label="本段進度"></progress></div>'
+          : Object.entries({fitness:'健身',stretch:'拉筋',jog:'超慢跑'}).map(([id,title])=>
           `<button type="button" data-action="workoutGo" data-move="${id}-set" aria-label="${title}" aria-pressed="${state.program===id}">${title}</button>`
-        ).join('')+'<button type="button" class="wp-menu" aria-label="動作、鏡頭和節拍設定" data-action="workoutMenu"></button>';
+        ).join(''))+'<button type="button" class="wp-menu" aria-label="動作、鏡頭和節拍設定" data-action="workoutMenu"></button>';
         setWorkoutMenu(wpanel.dataset.expanded==='true');
+      }
+      const timed=wpanel.querySelector?.('.wp-course');
+      if(timed) {
+        wpanel.dataset.course=String(!!c);
+        timed.hidden=!!c || state.program!=='jog';
+        wpanel.querySelector('.wp-block').hidden=!c;
+        wpanel.querySelector('[data-move="next"]').hidden=c?.phase===3;
+        if(c) wpanel.scrollTop=0;
       }
       const series=wpanel.querySelector?.('.wp-series');
       if(series){
         const fitness=state.program==='fitness';
-        series.hidden=!fitness && state.program!=='stretch';
+        series.hidden=!!c || !fitness && state.program!=='stretch';
         series.setAttribute?.('aria-label',fitness?'健身課程':'拉筋課程');
         const choices=fitness ? [['warmup','暖身 5 式','暖身五式，約六分鐘'],['fitness','訓練 8 式','肌力和有氧八式']]
           : [['stretch','全身 6 式','全身拉筋，六式'],['mobility','肩髖 4 式','肩髖拉筋，四式']];
@@ -438,7 +473,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
         }
       }
       for (const old of wpanel.querySelectorAll('.wp-row')) old.remove();
-      for (const m of moves) {
+      if (!c) for (const m of moves) {
         const row = doc_createRow(m);
         wpanel.append(row); wpRows.set(m.id, row);
       }
@@ -446,7 +481,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     }
     const playback=state.playback;
     const paused=!!playback?.paused, slow=playback?.rate===.5;
-    const mode=playback ? state.program+'-'+paused+'-'+slow : 'off';
+    const mode=playback ? state.program+'-'+paused+'-'+slow+'-'+!!c : 'off';
     if (mode!==playbackKey) {
       playbackKey=mode;
       if (pauseKey) {
@@ -455,10 +490,24 @@ export function createHUD({ host, getActions = () => ({}) }) {
         pauseKey.setAttribute?.('aria-label',paused?'繼續示範':'暫停示範');
         pauseKey.setAttribute?.('aria-pressed',String(paused));
       }
-      if (reviewKeys) reviewKeys.hidden=!playback||state.program==='jog';
+      if (reviewKeys) reviewKeys.hidden=!!c||!playback||state.program==='jog';
       slowKey?.setAttribute?.('aria-pressed',String(slow));
     }
     const coach=wpanel.querySelector('.wp-tip');
+    if (c) {
+      const tick=[state.move,c.remaining,c.steps,state.tip,state.preparing,state.direction].join('|');
+      if (tick===wpCount) return;
+      wpCount=tick;
+      const clock=Math.floor(c.remaining/60)+':'+String(c.remaining%60).padStart(2,'0');
+      const stage=wpanel.querySelector('.wp-stage');
+      stage.querySelector('span').textContent=(c.phase+1)+'/4　'+c.name+' '+clock;
+      const progress=stage.querySelector('progress');
+      progress.max=c.duration; progress.value=c.duration-c.remaining;
+      wpanel.querySelector('.wp-current').textContent=c.phase===1 ? '示範 '+c.steps+' / '+c.target+' 步'
+        : c.moveName+(moves.length>1 ? ' '+c.index+'/'+moves.length : '');
+      coach.textContent=(c.phase===3&&state.direction&&!state.preparing ? state.direction+'・' : '')+(state.tip||'');
+      return;
+    }
     if(coach){
       const tip=state.program==='jog'?`${state.count} 步・${state.tip}`:(slow?'0.5×　':'')+(state.tip||'');
       if(coach.textContent!==tip)coach.textContent=tip;
