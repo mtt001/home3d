@@ -39,7 +39,7 @@ export function createWalkSpace(world){
     const width=rd.n==='錦帶橋'?3:rd.w;
     for(let i=1;i<rd.p.length;i++){
       const a=rd.p[i-1],b=rd.p[i];
-      add({kind:'road',a,b,width,bridge},[a,b],width/2+1);
+      add({kind:'road',a,b,width,bridge,footway:!bridge&&rd.k==='footway'?rd.p:null,i},[a,b],width/2+1);
     }
   }
   const nearby=(x,z)=>tiles.get(Math.floor(x/cell)+','+Math.floor(z/cell))||[];
@@ -60,7 +60,14 @@ export function createWalkSpace(world){
       const d=segment(cx,cz,f.a,f.b);
       if(d<best&&d<=f.width/2+.25){best=d;nearest=f;}
     }
-    return !nearest||segment(x,z,nearest.a,nearest.b)<=Math.max(0,nearest.width/2-r);
+    if(!nearest)return true;
+    const {a,b,width,footway,i}=nearest,margin=Math.max(0,width/2-r);
+    if(segment(x,z,a,b)<=margin)return true;
+    // A leading paw can cross a footway knot before the owner does.
+    // Only join immediate neighbours of this same non-bridge path.
+    if(!footway)return false;
+    return (i>1&&segment(x,z,footway[i-2],a)<=margin)||
+      (i+1<footway.length&&segment(x,z,b,footway[i+1])<=margin);
   }
   function clearLine(ax,az,bx,bz){
     const n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.16));

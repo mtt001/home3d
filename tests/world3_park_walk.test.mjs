@@ -1660,3 +1660,24 @@ test('Lakeside wet stone follows rain and night without another draw or texture,
     else globalThis.document=original;
   }
 });
+
+test('A dog can lead across the wet lakeside knot without falling back behind its owner',()=>{
+  const space=createWalkSpace(world);
+  const x=-66.3,z=-772.9;
+  for(let i=0;i<=100;i++){
+    const offset=i*.02-1;
+    for(const side of [-1,1]){
+      const dogX=x+side*.63,dogZ=z+offset+.97;
+      assert.ok(space.safe(dogX,dogZ)&&space.limitToPath(dogX,dogZ,x,z+offset));
+      assert.ok(space.clearLine(x,z+offset,dogX,dogZ));
+    }
+  }
+  const isolated=createWalkSpace({buildings:[],water:[],roads:[
+    {k:'footway',w:2,p:[[0,0],[0,2],[0,4],[0,6]]},
+    {k:'footway',w:2,p:[[0,2],[3,2]]}
+  ]});
+  assert.equal(isolated.limitToPath(0,2.9,0,1.9),true);
+  assert.equal(isolated.limitToPath(1.3,2,0,1.9),false);
+  assert.equal(isolated.limitToPath(0,5.2,0,1.9),false);
+  assert.equal(isolated.limitToPath(.92,2.9,0,1.9),false);
+});
