@@ -529,6 +529,7 @@ export function landmarksLayer(context){
   function regions(context){
     if(previous===context)return tiles;
     previous=context;
+    if(context.landmarkPlan){tiles=context.landmarkPlan;context.landmarkPlan=null;return tiles;}
     const groups=new Map();
     const features=landmarkFeatures(context.data);
     for(const original of features){

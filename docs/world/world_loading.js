@@ -40,6 +40,7 @@ export async function planRoads(context){
       context.laneRouteSegments=result.details.segments;
       context.lanePlan=result.details;
       context.parkPlan=result.details.park;
+      context.landmarkPlan=result.details.landmarks;
     }
   }catch{/* No module worker or incomplete deploy: roadsLayer builds locally. */}
   finally{clearTimeout(timer);worker?.terminate();}

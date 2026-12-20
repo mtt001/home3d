@@ -174,5 +174,7 @@ test('worker detail plans reproduce the shipped route, parking and park layout',
     for(const [i,lane] of net.lanes.entries())
       assert.deepEqual(laneScooters(net,lane,plan.segments),laneScooters(original,original.lanes[i],segs));
     assert.deepEqual(parkLayer().region(context),parkLayer().region({data}));
+    const {landmarksLayer}=await import('../docs/world/layers/landmarks.js');
+    assert.deepEqual(landmarksLayer().region({data,landmarkPlan:plan.landmarks}),landmarksLayer().region({data}));
   }finally{globalThis.self=saved;}
 });
