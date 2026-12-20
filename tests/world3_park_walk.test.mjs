@@ -1333,3 +1333,44 @@ test('A slow frame crossing release does not launch the ball from the follow-thr
     assert.ok(ball.distanceTo(elapsed<0?hand:expected)<1e-6);
   }
 });
+
+test('Fetch gaze switches sides, follows the ball and leaves both wrists and ball grip unchanged',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {createWalkAvatar}=await import('../docs/walk3d/owner_avatar.js');
+  const {THREE:T,avatar,bone}=await load(),scene=new T.Scene(),fallback=new T.Group();
+  fallback.userData.pose=()=>{};
+  const owner=createWalkAvatar({THREE:T,scene,fallback,
+    createRig:()=>({root:avatar.root,load:async()=>{},update:avatar.update})});
+  const frame={position:new T.Vector3(-66,15,-766),direction:new T.Vector3(.046,0,1).normalize(),
+    visible:true,walking:false,dt:1/60,walkDistance:0,playback:2};
+  const dogs=[new T.Group(),new T.Group()],ball=new T.Group();
+  scene.add(...dogs,ball);
+  owner.update(frame);await Promise.resolve();
+  const head=bone('head'),wrist=[bone('palml'),bone('palmr')];
+  const previous=new T.Quaternion(),q=new T.Quaternion(),dir=new T.Vector3();
+  for(let i=0;i<1080;i++){
+    const beat=i<960?parkBeat(i/60):null;
+    owner.update({...frame,beat});
+    const hands=wrist.map(w=>w.getWorldPosition(new T.Vector3()));
+    const grip=owner.ballHand?.clone(),neutral=head.getWorldQuaternion(q).clone();
+    if(beat){
+      const sign=beat.round?-1:1;
+      const pos=parkDog(frame.position,beat.round,beat);
+      dogs[beat.round].position.set(pos.x,frame.position.y,pos.z);
+      ball.visible=beat.t>1&&beat.t<4.3;
+      if(beat.t<=1.65&&grip)ball.position.copy(grip);
+      else ball.position.set(sign*(.25+2.685*beat.toss),.055+beat.lift,3.795*beat.toss).add(frame.position);
+    }
+    owner.watchFetch(beat,dogs,ball,frame.dt);
+    head.getWorldQuaternion(q);
+    if(i)assert.ok(previous.angleTo(q)<.17,'frame '+i+' angle '+previous.angleTo(q));
+    previous.copy(q);
+    for(const [k,w] of wrist.entries())assert.ok(w.getWorldPosition(new T.Vector3()).distanceTo(hands[k])<1e-7);
+    if(grip)assert.ok(grip.distanceTo(owner.ballHand)<1e-8);
+    dir.set(0,0,1).applyQuaternion(q);
+    if(i%480===81&&beat)assert.ok(dir.x*(beat.round?-1:1)>.4&&dir.y<-.25,JSON.stringify(dir));
+    if(i%480===130&&beat)assert.ok(dir.y>.06,JSON.stringify(dir));
+    if(i%480===383&&beat)assert.ok(dir.y<-.28,JSON.stringify(dir));
+    if(i===1079)assert.ok(q.angleTo(neutral)<.001);
+  }
+});

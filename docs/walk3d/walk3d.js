@@ -714,6 +714,7 @@ function loop(){
   closeButton.hidden=!(closeLens&&detailed&&beat&&mode===0&&dogs.every(d=>d.visible));
   if(watchFetch&&(closeButton.hidden||manual))setFetch(false);
   garden?.update({palm:owner.ballHand,enabled:live&&rt.rt.meadow,p,dt,beat,dogs,dark,rain,reduced:quality.reduced});
+  owner.watchFetch(detailed?beat:null,dogs,garden?.ball,dt);
   $('goHome').hidden=!rt.rt.meadow||returning||done<=0;
   if(ownerHands) { hands[0].copy(ownerHands[0]); hands[1].copy(ownerHands[1]); }
   dogs.forEach((dog,k)=>{

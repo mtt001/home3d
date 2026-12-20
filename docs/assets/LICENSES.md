@@ -303,3 +303,8 @@ Original procedural padded armrest, wooden tray and felt remote supports in life
 
 Original mirrored arm targets, grip timing and release interpolation in
 `walk3d/fetch_throw.js`. Reuses the existing avatar, ball and leash meshes.
+
+### WORLD3 · Fetch gaze
+
+Original procedural head and neck tracking in `walk3d/fetch_focus.js`.
+Reuses the existing skeleton and motion springs. No external assets.

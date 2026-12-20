@@ -1,3 +1,4 @@
+import {fetchFocus} from './fetch_focus.js';
 import {throwPose,throwingHand} from './fetch_throw.js';
 import {createAvatar} from '../avatar_rig.js';
 
@@ -26,8 +27,14 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }).catch(() => { failed = true; });
     return loading;
   }
-  let hand=null,ballHand=null;
+  let hand=null,ballHand=null,focus=null;
+  function watchFetch(beat,dogs,ball,dt){
+    if(!ready||!root.visible||!palms.head||!palms.neck)return;
+    if(beat&&!focus)focus=fetchFocus(THREE,palms.head,palms.neck);
+    focus?.update(beat,dogs,ball,dt);
+  }
   function update({position, direction, walking, visible, dt, walkDistance, playback, beat}) {
+    focus?.restore();
     hand?.restore();
     ballHand=null;
     if (visible && !loading) load();
@@ -60,5 +67,5 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }
     return hands;
   }
-  return {root, update, get ballHand(){return ballHand;}, get feet() { return feet; }, get failed() { return failed; }};
+  return {root, update, watchFetch, get ballHand(){return ballHand;}, get feet() { return feet; }, get failed() { return failed; }};
 }
