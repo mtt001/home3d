@@ -1,3 +1,4 @@
+import {lakeFireflies} from './lake_fireflies.js';
 import {padRunoff} from './lake_runoff.js';
 import {dragonflies} from './lake_dragonflies.js';
 
@@ -104,10 +105,17 @@ export function lakeLilies(T,water,inside){
   }
   const insects=dragonflies(T,beds);
   if(insects)mesh.add(insects.mesh);
-  let age=0,runoff=null;
-  return {mesh,hasCloseup:details.length>0,update(dt,night,rain){
+  let age=0,runoff=null,lights=null;
+  return {mesh,hasCloseup:details.length>0,frame(camera,level){
+    lights?.frame(camera,level,mesh.position.y);
+  },update(dt,night,rain){
     age+=Math.min(.1,dt);
     insects?.update(age,dt,night,rain);
+    if(night&&!rain&&beds.length&&!lights){
+      lights=lakeFireflies(T,beds);
+      mesh.add(lights.mesh);
+    }
+    lights?.update(age,dt,night&&!rain);
     mesh.position.y=.004*Math.sin(age*2.2);
     if(rain&&paths.length&&!runoff){
       runoff=padRunoff(T,paths);

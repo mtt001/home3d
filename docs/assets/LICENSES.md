@@ -286,3 +286,8 @@ Original procedural leaf droplets in life_pour.js, generated in place with no ex
 
 Original procedural droplets, splash crowns, runoff paths and impact rings
 in `walk3d/lake_runoff.js`. No external assets.
+
+### WORLD3 · Cove fireflies
+
+Original procedural flight curves, pulsing glows and view-dependent water
+glints in `walk3d/lake_fireflies.js`. No texture, photo or external model.

@@ -240,13 +240,20 @@ export function lakeFamily(T,scene,water,inside){
       macro=blend===0?target:macro+(target-macro)*step;
     }
     blend+=((on?1:0)-blend)*step;
-    if(blend<.001&&!on){blend=0;return draw();}
+    if(blend<.001&&!on){
+      blend=0;
+      if(group.visible)lilies?.frame(camera,group.position.y);
+      return draw();
+    }
     saved.copy(camera.position);rotation.copy(camera.quaternion);
     view.copy(eye).lerp(flowerLens.position,macro);
     view.y+=3*macro*(1-macro);
     orientation.copy(lens.quaternion).slerp(flowerLens.quaternion,macro);
     camera.position.lerp(view,blend);camera.position.y+=6*blend*(1-blend);
     camera.quaternion.slerp(orientation,blend);
-    try{return draw();}finally{camera.position.copy(saved);camera.quaternion.copy(rotation);camera.updateMatrixWorld();}
+    try{
+      if(group.visible)lilies?.frame(camera,group.position.y);
+      return draw();
+    }finally{camera.position.copy(saved);camera.quaternion.copy(rotation);camera.updateMatrixWorld();}
   }};
 }

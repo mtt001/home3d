@@ -1135,3 +1135,55 @@ test('Rain on the close-up pads uses one lazy batch and keeps ripple height inde
   }
   assert.ok(hits>1000);
 });
+
+import {fireflyPose,glintPoint} from '../docs/walk3d/lake_fireflies.js';
+test('Fireflies glide smoothly and project onto the water between the eye and mirrored light',()=>{
+  const bed={x:-53.76,z:-762.58,delay:0,scale:1};
+  for(let i=0;i<6;i++){
+    let p=fireflyPose({},0,bed,i),min=1,max=0;
+    for(let f=1;f<=1200;f++){
+      const next=fireflyPose({},f/60,bed,i);
+      assert.ok(Math.hypot(next.x-p.x,next.y-p.y,next.z-p.z)<.006);
+      assert.ok(Math.abs(next.light-p.light)<.04);
+      assert.ok(next.y>.06&&onLake(next.x,next.z,lake.p));
+      min=Math.min(min,next.light);max=Math.max(max,next.light);
+      const eye={x:-54+Math.sin(f/60),y:16.17,z:-762.18};
+      const point=glintPoint({},next,eye,15.6);
+      for(const axis of ['x','z']){
+        assert.ok(Math.abs((point[axis]-next[axis])*.57-(eye[axis]-point[axis])*next.y)<1e-9);
+      }
+      p=next;
+    }
+    assert.ok(min<.06&&max>.99);
+  }
+});
+
+test('Night glints share one batch, stay at lake height and disappear in rain, daylight or at distance',{skip:!threePath},async()=>{
+  const T=await import(threePath),flowers=lakeLilies(T,lake,onLake),cam=new T.PerspectiveCamera();
+  const find=()=>flowers.mesh.getObjectByName('Firefly lanterns');
+  flowers.update(.016,false,false);
+  flowers.update(.016,true,true);
+  assert.equal(find(),undefined);
+  cam.position.set(-54.36,16.17,-762.18);cam.lookAt(-53.87,15.69,-762.62);
+  flowers.update(.016,true,false);
+  const lights=find(),geo=lights.geometry,pos=geo.attributes.position;
+  assert.equal(lights.material.map,null);
+  assert.ok(lights.material.forceSinglePass&&geo.index.count/3<1600);
+  for(const [night,rain] of [[true,false],[true,true],[true,false],[false,false]]){
+    for(let f=0;f<130;f++){
+      const previous=lights.material.opacity;
+      flowers.update(1/60,night,rain);flowers.frame(cam,15.6);
+      assert.ok(Math.abs(lights.material.opacity-previous)<.05);
+      if(lights.visible){
+        assert.equal(geo.drawRange.count,geo.index.count);
+        assert.ok(Math.abs(pos.getY(48)+flowers.mesh.position.y-.009)<1e-6);
+        assert.ok(pos.getY(0)>.06);
+      }
+    }
+    assert.equal(lights.visible,night&&!rain);
+    assert.equal(find(),lights);
+  }
+  cam.position.x-=15;
+  flowers.update(.1,true,false);flowers.frame(cam,15.6);
+  assert.equal(geo.drawRange.count,0);
+});
