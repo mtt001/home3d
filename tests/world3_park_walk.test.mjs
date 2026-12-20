@@ -1954,3 +1954,65 @@ test('WORLD3 fetch hides shoulders and torso, fades both elbows and restores sha
   assert.equal(body.material,material);
   assert.equal(body.geometry,geometry);
 });
+
+import {scentView} from '../docs/walk3d/fetch_view.js';
+test('WORLD3 first-person scent stops centre the correct dog and return to the street before departure',{skip:!threePath},async()=>{
+  const T=await import(threePath),cam=new T.PerspectiveCamera(56,4/3,.1,820);
+  const stops=scentAhead(path,[[10.77886,-28.82762],[56.71396,-24.07238]]);
+  assert.deepEqual(stops.map(s=>s.dog),[0,1]);
+  for(const stop of stops){
+    const p=pathPoint(path,stop.at),glance=scentView(T),dir={x:p.dx,z:p.dz};
+    const dog=new T.Object3D(),at=formation(p,dir,stop.dog,stop.at,0,0,stop);
+    dog.position.set(at.x,0,at.z);
+    cam.position.set(p.x,1.63,p.z);
+    cam.lookAt(p.x+5*p.dx,1.35,p.z+5*p.dz);
+    const forward=cam.quaternion.clone();
+    let previous=forward;
+    for(let i=0;i<=156;i++){
+      cam.quaternion.copy(forward);
+      glance(cam,true,dog,2.6-i/60,1/60,false);
+      assert.ok(previous.angleTo(cam.quaternion)<.061);
+      previous=cam.quaternion.clone();
+      if(i===0||i===156)assert.ok(previous.angleTo(forward)<1e-6);
+      if(i===78){
+        cam.updateMatrixWorld();
+        const q=dog.position.clone().add(new T.Vector3(0,.23,0)).project(cam);
+        assert.ok(Math.hypot(q.x,q.y)<1e-6&&q.z<1&&q.z>-1);
+      }
+    }
+    glance(cam,true,dog,1.3,1/60,false);
+    for(let i=0;i<45;i++){
+      const prior=cam.quaternion.clone();
+      cam.quaternion.copy(forward);
+      glance(cam,true,null,0,1/60,false);
+      assert.ok(prior.angleTo(cam.quaternion)<.05);
+    }
+    assert.ok(cam.quaternion.angleTo(forward)<1e-6);
+    glance(cam,false,dog,1.3,1/60,false);
+    assert.ok(cam.quaternion.angleTo(forward)<1e-6);
+  }
+});
+
+test('WORLD3 real nose vertices stay just outside the lamp base and tree during a sniff',{skip:!threePath},async()=>{
+  const T=await import(threePath),v=new T.Vector3();
+  for(const s of scentAhead(path,[[10.77886,-28.82762],[56.71396,-24.07238]])){
+    const k=s.dog,p=pathPoint(path,s.at);
+    const dog=makeDogRig(T,{id:'狗-'+(k+1),w:k?23:24,d:k?55:58,h:k?40:42}).root;
+    const q=formation(p,{x:p.dx,z:p.dz},k,0,0,0,s);
+    dog.scale.setScalar(.01);dog.position.set(q.x,0,q.z);dog.rotation.y=Math.atan2(-q.dz,q.dx);
+    let mesh;
+    dog.traverse(n=>{if(n.userData.mergedRanges?.['leather-nose'])mesh=n;});
+    const [a,b]=mesh.userData.mergedRanges['leather-nose'];
+    for(let frame=0;frame<110;frame++){
+      dog.userData.update(1/60,{state:'sniff',...streetAttention(dog.position,s,true,false)});
+      dog.updateMatrixWorld(true);
+      let nearest=Infinity;
+      for(let j=a;j<b;j++){
+        v.fromBufferAttribute(mesh.geometry.attributes.position,j).applyMatrix4(mesh.matrixWorld);
+        nearest=Math.min(nearest,Math.hypot(v.x-s.x,v.z-s.z));
+      }
+      const clearance=nearest-(k?.155:.145);
+      assert.ok(clearance>.025&&clearance<.10);
+    }
+  }
+});
