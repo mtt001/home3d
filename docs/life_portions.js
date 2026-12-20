@@ -11,6 +11,8 @@ const serving = Math.floor(pourDuration / interval) + 1;
 const capacity = serving * 2;
 export const release = (side) => 3.61 + side * 5;
 
+export const eatenFraction = (time, index) => smooth((time - 11.12 - index * 0.15) / 2.63);
+
 // Owner-local centimetres shared by the hand targets and the dogs' gaze.
 export function dispenser(time) {
   const { t, side } = action('feed', time);

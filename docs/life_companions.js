@@ -4,10 +4,23 @@ import { morningPets } from './life_morning.js';
 import { reading, pageTurns } from './life_read.js';
 import { rendezvous } from './life_night.js';
 import { watchBowls } from './life_feed_gaze.js';
-import { dispenser, release, flight } from './life_portions.js';
+import { dispenser, release, flight, eatenFraction } from './life_portions.js';
 import { extendedLife, smooth, pulse } from './life_story.js';
 const lapReading = pageTurns && new URLSearchParams(globalThis.location?.search).get('lifeLap') !== 'off';
 const followFood = watchBowls && new URLSearchParams(globalThis.location?.search).get('lifeFeedWatch') !== 'off';
+
+const options = new URLSearchParams(globalThis.location?.search);
+const bites = options.get('lifeServe') !== 'off' && options.get('lifeFeedBites') !== 'off';
+
+// Lead the damped neck by a fraction of a beat. Keep the paws planted
+// while the dogs take turns lifting their muzzles between mouthfuls.
+function biteTarget(time, index, target) {
+  const t = time - index * 0.15;
+  const eaten = eatenFraction(time + 0.22, index);
+  const lift = pulse(t, 11.59, 12.09, 0.19) + pulse(t, 12.48, 12.98, 0.2) + 1.4 * smooth((t - 13.32) / 0.31);
+  target.pitch = -0.61 - 0.47 * eaten + 0.58 * lift;
+  target.drop = -0.76 - index * 1.28 + 4.62 * eaten - 3.7 * lift;
+}
 
 // Follow the jar until the stream reaches this dog's bowl. Look up again
 // between portions, then settle on the food before the eating pose takes over.
@@ -64,6 +77,7 @@ export function companions(agents, move, end, bowlFor) {
         a.state = slot.age < 2 || greet ? 'stand' : 'sit';
       } else if (id === 'feed') {
         const time = owner.t % 14;
+        slot.time = time;
         if (followFood && Number.isFinite(owner.x) && Number.isFinite(owner.y) && Number.isFinite(owner.yaw))
           mealFocus(owner, a.index, (slot.food ??= {}));
         else slot.food = null;
@@ -85,6 +99,9 @@ export function companions(agents, move, end, bowlFor) {
   }
   function pose(a, p, dt) {
     const task = slots.get(a.item.id);
+    p.mealBite = bites && task?.id === 'feed' && p.state === 'eat' && Number.isFinite(task.time)
+      ? (task.bite ??= {}) : null;
+    if (p.mealBite) biteTarget(task.time, a.index, p.mealBite);
     if (task?.food && (p.state === 'stand' || p.state === 'sit')) p.focus = task.food;
     if (task?.id === 'sleep' && task.age > 0) {
       p.elevation = 4 * smooth(task.age / 0.7);

@@ -1,6 +1,7 @@
 import { feedLid, lidEnabled } from './life_feed_lid.js';
 import {
   dispenser,
+  eatenFraction,
   portions,
   showPortions,
   release,
@@ -154,7 +155,7 @@ export function makeServings(T, { base, right, mesh, root, head }) {
       const meal = meals[j],
         x = meal.parent.position.x;
       const elapsed = t - release(j);
-      const fill = smooth((elapsed - flight) / pourDuration) * (1 - smooth((t - 11.12 - j * 0.15) / 2.63));
+      const fill = smooth((elapsed - flight) / pourDuration) * (1 - eatenFraction(t, j));
       meal.visible = fill > 0;
       meal.position.y = 8.4 + 5.55 * fill;
       meal.scale.set(0.8 + 0.17 * fill, 0.14 + 0.17 * fill, 0.8 + 0.17 * fill);
