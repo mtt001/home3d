@@ -17,6 +17,7 @@ import {createSummitGrid} from './summit_grid.js';
 import {loadStreamWorld} from './world-stream-loader.js';
 import {WorldStreamCache} from './world-stream-cache.js';
 import {makeDogRig} from '../dog_rig.js';
+import {fetchArms,fetchEyes} from './fetch_view.js';
 import {pickupBeat,PICKUP_TIME} from './fetch_throw.js';
 import {createWalkAvatar} from './owner_avatar.js';
 import {createWalker} from './walker_fallback.js';
@@ -352,6 +353,8 @@ const dogItems=[
   {id:'狗-2',name:'莎拉',w:23,d:55,h:40}
 ];
 const owner=createWalkAvatar({THREE:T,scene,fallback:createWalker(T)});
+const eyes=fetchEyes(T);
+let armsView;
 const man=owner.root,dogs=dogItems.map(item=>{
   const {root}=makeDogRig(T,item);
   root.scale.setScalar(.01);
@@ -614,7 +617,7 @@ function loop(){
       if(done<=0)playing=false;
     }else if(rt.rt.meadow&&live&&done>=rt.len){
       const pickupAt=7.3;
-      if(detailed&&owner.palms&&mode!==1&&gameTime<pickupAt&&gameTime+dt>=pickupAt&&garden?.ball.visible){
+      if(detailed&&owner.palms&&gameTime<pickupAt&&gameTime+dt>=pickupAt&&garden?.ball.visible){
         pickup={elapsed:gameTime-pickupAt,rest:garden.ball.position.clone().sub(man.position),spin:garden.ball.quaternion.clone()};
       }
       if(pickup){
@@ -687,7 +690,10 @@ function loop(){
     routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
   });
   rt.updateChunks(done,mode===3);
-  const ownerHands=owner.update({position:p,direction:dir,beat:detailed?beat:null,walking:moving||!!turn&&playing,visible:mode!==1,dt,walkDistance:(stride+pivotWalk)*100,playback:turn?1:speed});
+  const firstFetch=mode===1&&detailed&&!!beat;
+  const ownerHands=owner.update({position:p,direction:dir,beat:detailed?beat:null,walking:moving||!!turn&&playing,visible:mode!==1||firstFetch,dt,walkDistance:(stride+pivotWalk)*100,playback:turn?1:speed});
+  if(firstFetch&&!armsView&&owner.palms)armsView=fetchArms(T,man);
+  if(firstFetch&&!armsView)man.visible=false;
   dogTime+=dt;
   const sign=core||returning?travelSign:1,reverse=sign!==dogSign;
   dogSign=sign;
@@ -848,6 +854,7 @@ function loop(){
     aim.y+=.04;
     cam.lookAt(aim);
   }
+  eyes(cam,p,firstFetch?beat:null,garden?.ball,dt,snap||mode!==1);
   followFocus(live&&mode===0?ctl.target:null);
   if(live&&mode===0&&!quality.reduced)life?.focusDogs(dogs);
   life?.update(live&&!quality.reduced,p,dt,[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z]),signal,rt);
@@ -911,7 +918,8 @@ function loop(){
   updateTrailMap({routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y});
   updateSpatialVisibility(roadMeshes,cam,scene.fog.far);
   const drawParty=()=>closeLens?closeLens.frame(cam,watchFetch,beat,dogs,dt,drawScene):drawScene();
-  if(lake)lake.frame(cam,watchLake,dt,drawParty);
+  if(firstFetch&&armsView)armsView(true,drawParty);
+  else if(lake)lake.frame(cam,watchLake,dt,drawParty);
   else drawParty();
   frames++;maxCalls=Math.max(maxCalls,r.info.render.calls);
   const now=performance.now();
