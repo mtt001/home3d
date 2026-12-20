@@ -135,7 +135,10 @@ export function lakeFamily(T,scene,water,inside){
   // actual rotations, including the short head turn between feeding dips.
   const reflection={chicks,head:new T.Vector3(),bill:new T.Vector3(),body:new T.Vector3()};
   const tilt=new T.Quaternion(),yawAxis=new T.Vector3(0,1,0);
-  let time=0,blend=0,surface=null;
+  const flowerLens=new T.PerspectiveCamera(),view=new T.Vector3(),orientation=new T.Quaternion();
+  flowerLens.position.set(-54.36,16.17,-762.18);
+  flowerLens.lookAt(-53.87,15.69,-762.62);
+  let time=0,blend=0,macro=0,surface=null;
   let lilies=null,shower=null,rainRequested=false;
   if(globalThis.document)import('./lake_lilies.js').then(({lakeLilies})=>{
     lilies=lakeLilies(T,water,inside);
@@ -145,7 +148,7 @@ export function lakeFamily(T,scene,water,inside){
   if(plane)import('./lake_surface.js').then(({lakeSurface})=>{
     surface=lakeSurface(T,plane);
   }).catch(error=>console.warn('Using the original lake surface',error));
-  return {group,update(active,dt,night,rain){
+  return {group,get hasLilies(){return !!lilies?.hasCloseup;},update(active,dt,night,rain){
     group.visible=active;
     if(!active){surface?.(false,dt,night,rain);return;}
     lilies?.update(dt,night,rain);
@@ -229,11 +232,21 @@ export function lakeFamily(T,scene,water,inside){
     eye.set(mid.x-3.05,16.98,mid.z+1.12);aim.set(mid.x,15.76,mid.z);
     lens.position.copy(eye);lens.lookAt(aim);
   },frame(camera,on,dt,draw){
-    blend+=((on?1:0)-blend)*-Math.expm1(-dt*3);
+    // Hold the selected lens on the way out. A direct entry should never
+    // detour via the swimming loop, which can be across the cove.
+    const step=-Math.expm1(-dt*3);
+    if(on){
+      const target=Number(on==='lilies'&&this.hasLilies);
+      macro=blend===0?target:macro+(target-macro)*step;
+    }
+    blend+=((on?1:0)-blend)*step;
     if(blend<.001&&!on){blend=0;return draw();}
     saved.copy(camera.position);rotation.copy(camera.quaternion);
-    camera.position.lerp(eye,blend);camera.position.y+=6*blend*(1-blend);
-    camera.quaternion.slerp(lens.quaternion,blend);
+    view.copy(eye).lerp(flowerLens.position,macro);
+    view.y+=3*macro*(1-macro);
+    orientation.copy(lens.quaternion).slerp(flowerLens.quaternion,macro);
+    camera.position.lerp(view,blend);camera.position.y+=6*blend*(1-blend);
+    camera.quaternion.slerp(orientation,blend);
     try{return draw();}finally{camera.position.copy(saved);camera.quaternion.copy(rotation);camera.updateMatrixWorld();}
   }};
 }

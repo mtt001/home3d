@@ -1039,3 +1039,49 @@ test('Three skimmers and their shadows share one buffer and fade out in rain or 
     assert.equal(bugs.geometry.attributes.position,position);
   }
 });
+
+test('Lily close-up is available only for the featured bed and dew follows the leaf surface',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  const other=lakeLilies(T,lake,(x,z)=>z<-766);
+  assert.equal(other.hasCloseup,false);
+  const flower=lakeLilies(T,lake,onLake);
+  assert.ok(flower.hasCloseup);
+  const dew=flower.mesh.getObjectByName('Pad veins and dew');
+  const {position}=dew.geometry.attributes;
+  assert.equal(dew.parent,flower.mesh);
+  assert.ok(position.count/3<500);
+  for(let i=0;i<position.count;i++){
+    assert.ok(position.getY(i)>.017&&position.getY(i)<.045);
+    assert.ok(onLake(position.getX(i),position.getZ(i),lake.p));
+  }
+});
+
+test('Direct lily view and interrupted duck transitions preserve follow pose and ease above water',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  const original=globalThis.document;
+  let family;
+  try{
+    globalThis.document={};
+    family=lakeFamily(T,scene,lake,onLake);
+    await import('../docs/walk3d/lake_lilies.js');
+  }finally{globalThis.document=original;}
+  assert.ok(family.hasLilies);
+  camera.position.set(-67,18,-767);
+  const home=camera.position.clone(),rot=camera.quaternion.clone(),target=new T.Vector3(-54.36,16.17,-762.18);
+  let last=home.clone(),previous=rot.clone();
+  for(const [mode,count] of [['lilies',200],[true,170],['lilies',12],[true,9],['lilies',200],[false,200]]){
+    for(let i=0;i<count;i++){
+      family.update(true,1/60,false,false);
+      family.frame(camera,mode,1/60,()=>{
+        assert.ok(camera.position.y>15.9);
+        assert.ok(camera.position.distanceTo(last)<1);
+        assert.ok(camera.quaternion.angleTo(previous)<.16);
+        last.copy(camera.position);previous.copy(camera.quaternion);
+      });
+      assert.ok(camera.position.equals(home)&&camera.quaternion.equals(rot));
+    }
+    if(count===200)assert.ok(last.distanceTo(mode?target:home)<.003);
+  }
+  assert.throws(()=>family.frame(camera,'lilies',1/60,()=>{throw Error('draw');}),/draw/);
+  assert.ok(camera.position.equals(home)&&camera.quaternion.equals(rot));
+});

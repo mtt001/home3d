@@ -11,7 +11,34 @@ export const lilyBeds=[
 
 export function lakeLilies(T,water,inside){
   const positions=[],closed=[],colors=[],beds=[];
-  const tint=new T.Color();
+  const tint=new T.Color(),details=[],shades=[];
+  function detail(a,b,c,color){
+    details.push(...a,...b,...c);
+    tint.setHex(color);
+    for(let i=0;i<3;i++)shades.push(tint.r,tint.g,tint.b);
+  }
+  // Follow the actual sloping pad triangles, including the scalloped rim.
+  function closePad(mid,rim,angle,j){
+    const at=(k,f,h=0)=>{
+      const edge=rim(angle+.16+k*.298);
+      return mid.map((v,i)=>v+(edge[i]-v)*f+(i===1?h:0));
+    };
+    for(let k=1;k<20;k+=3){
+      for(const side of [-1,1]){
+        detail(at(k,.36,.0016),at(k,.44,.0016),at(k+side*.92,.75,.0016),0x97b764);
+      }
+    }
+    for(const [k,f,r] of [[4+j,.61,.014],[5+j,.77,.0065],[13+j,.52,.009],[16-j,.68,.005]]){
+      const [x,y,z]=at(k,f);
+      const point=(t,s,h)=>[x+Math.cos(t)*r*s,y+r*h,z+Math.sin(t)*r*s];
+      for(let i=0;i<9;i++){
+        const a=i*2*Math.PI/9,b=(i+1)*2*Math.PI/9;
+        const l=point(a,1,.05),m=point(b,1,.05),u=point(a,.65,.57),v=point(b,.65,.57);
+        detail(l,m,u,0x285e52);detail(u,m,v,i<4?0x71bf9e:0x4b9787);
+        detail(u,v,point(0,0,.77),i===3||i===4?0xf1fffb:0x94d8bf);
+      }
+    }
+  }
   function vertex(point,color){
     positions.push(point[0],point[1],point[2]);
     closed.push(...(point.length===6?point.slice(3):point));
@@ -29,6 +56,7 @@ export function lakeLilies(T,water,inside){
       const angle=theta+j*1.59,r=(.136+.026*Math.cos(j*2+i))*scale;
       const [a,,c]=at(.245,angle,0),mid=[a,.017,c];
       const rim=t=>[a+Math.cos(t)*r,.026+.004*Math.sin(3*t),c+Math.sin(t)*r*.92];
+      if(i===4)closePad(mid,rim,angle,j);
       for(let k=0;k<20;k++){
         const t=angle+.16+k*.298;
         tri(mid,rim(t+.298),rim(t),0x487339,[0x7da84a,0x5a9249,0x82ab56,0x6b9e45][(i+j)%4]);
@@ -64,10 +92,18 @@ export function lakeLilies(T,water,inside){
   geometry.computeVertexNormals();
   const mesh=new T.Mesh(geometry,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}));
   mesh.name='Dahu water lilies';
+  if(details.length){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(details,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(shades,3));
+    const dew=new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true}));
+    dew.name='Pad veins and dew';
+    mesh.add(dew);
+  }
   const insects=dragonflies(T,beds);
   if(insects)mesh.add(insects.mesh);
   let age=0;
-  return {mesh,update(dt,night,rain){
+  return {mesh,hasCloseup:details.length>0,update(dt,night,rain){
     age+=Math.min(.1,dt);
     insects?.update(age,dt,night,rain);
     mesh.position.y=.004*Math.sin(age*2.2);

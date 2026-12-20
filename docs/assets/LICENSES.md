@@ -275,3 +275,8 @@ water silhouettes in `walk3d/lake_surface.js`. Reuses the existing duckling mesh
 Original procedural dragonfly meshes, wing animation, projected shadows
 and flight paths in `walk3d/lake_dragonflies.js`. No external assets.
 Original procedural paw canister, two feeding cups and kibble in life_feed.js. No external assets.
+
+### WORLD3 · Lily close-up
+
+Original procedural leaf veins and faceted dew in `walk3d/lake_lilies.js`.
+No external models or textures.
