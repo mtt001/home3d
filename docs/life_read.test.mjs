@@ -124,3 +124,61 @@ test('Sara rests across both thighs and raises only her chin through two turns',
   for (let i = 0; i < 20; i++) brain.update(0.05);
   assert.equal(brain.poses.find((p) => p.id === '狗-2').elevation, 0);
 });
+
+test('reader follows the print, glances at Sara only on the lap and resumes reading', { skip }, async () => {
+  const { avatar, bone, THREE: T } = await load();
+  const brain = makeDogBrain(M, structuredClone(M.furniture));
+  const owner = { ...a.seat, yaw: a.yaw, id: 'read' };
+  const { makeDogRig } = await import('./dog_rig.js');
+  const sara = makeDogRig(
+    T,
+    M.furniture.find((d) => d.id === '狗-2'),
+  );
+  const dogHead = sara.root.getObjectByName('head');
+  let dogError = Infinity;
+  brain.setLivingRoom({ life: true, needs: true, ownerActivity: owner });
+  const head = bone('head'),
+    eye = new T.Vector3(),
+    ray = new T.Vector3(),
+    prev = new T.Vector3(),
+    goal = new T.Vector3();
+  const samples = [];
+  let step = 0;
+  for (let i = 0; i <= 30 * 60; i++) {
+    const t = (owner.t = i / 60);
+    brain.update(1 / 60);
+    const dog = brain.poses.find((d) => d.id === '狗-2');
+    sara.root.position.y = dog.elevation || 0;
+    const f = dog.focus;
+    sara.update(1 / 60, { ...dog, viewTarget: f && { x: f.x, z: f.y, y: f.height } });
+    avatar.update({
+      visible: true,
+      dt: 1 / 60,
+      x: owner.x,
+      z: owner.y,
+      yaw: a.yaw,
+      seated: true,
+      seatOffset: a.seat.seatOffset,
+      life: { ...a, choreography: true, t, weight: 1 },
+      dogs: t < 18 ? brain.poses : [],
+    });
+    const book = avatar.root.getObjectByName('life-leaf').parent;
+    head.localToWorld(eye.set(0, 0.211, 0.256));
+    ray.set(0, -Math.sin(0.37), Math.cos(0.37)).transformDirection(head.matrixWorld);
+    if (i > 180) step = Math.max(step, (prev.angleTo(ray) * 180) / Math.PI);
+    prev.copy(ray);
+    if ([690, 840, 1032, 1140, 1632].includes(i)) {
+      if (i === 1032) {
+        assert.equal(dog.state, 'down');
+        assert.ok(f.height > 84);
+        dogError = (ray.angleTo(dogHead.getWorldPosition(goal).sub(eye)) * 180) / Math.PI;
+        avatar.root.localToWorld(goal.set(14, 76, -15));
+      } else book.localToWorld(goal.set(i === 840 ? 7.3 : -7.3, i === 840 ? -1 : 4, 1.14));
+      samples.push((ray.angleTo(goal.sub(eye)) * 180) / Math.PI);
+    }
+  }
+  console.log({ samples, step, dogError });
+  assert.equal(samples.length, 5);
+  assert.ok(samples.every((n) => n < 2) && step < 1.6);
+  assert.ok(dogError < 6);
+});

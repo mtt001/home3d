@@ -1,3 +1,5 @@
+import {readerGaze} from './life_reader.js';
+import {watchBook} from './life_feed_gaze.js';
 import {bites,dinnerBite} from './life_bite.js';
 import {morningGreeting} from './life_morning.js';
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
@@ -115,7 +117,8 @@ function build(T,id,extra,root,head){
   const brush=brushing&&head&&id==='brush'&&toothbrush(T,parts,root,head);
   const update=!brush&&extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
   const bite=dinner&&extendedLife&&bites&&head&&dinnerBite(T,parts);
-  return {bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
+  const reader=book&&watchBook&&head&&readerGaze(T,root,head,left);
+  return {reader,bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
 }
 
 export function lifeRig(T,root,arms,model){
@@ -275,6 +278,7 @@ export function lifeRig(T,root,arms,model){
         if(palm)root.worldToLocal(palm.getWorldPosition((side==='L'?left:right).position));
       }
     }
+    if(prop.reader)prop.reader(pose,arms);
     if(update)update(t,weight,motion,pose,plates,finish);
     if(id==='water')right.rotation.x=-.52-.32*Math.sin(t*2);
     if(id==='coffee'){
