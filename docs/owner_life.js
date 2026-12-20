@@ -221,6 +221,7 @@ function clearance(walls,p,x,z){
   }
   return k;
 }
+const pourView=new URLSearchParams(globalThis.location?.search).get('lifePourView')!=='off';
 const bowlDistance=46;
 const bowlView=new URLSearchParams(globalThis.location?.search).get('lifeBowlView')!=='off';
 const framing={...frames,
@@ -242,17 +243,37 @@ export function direct(view,p,walls,pose,still=false){
   // Stay just inside the wire gate, below the held jar. Use the feeding
   // clock for a single push-in, even when the replay reel changes shots.
   const overhead=bowls&&bowlView&&clearance(walls,p,bowlDistance*Math.sin(yaw),-bowlDistance*Math.cos(yaw))>.99;
-  const push=overhead?ease((t%14-11)/3):0;
-  const angle=overhead?yaw:yaw+(meal?(bowls?3.1:2.59):side)*(shot===3&&!kitchen?-1:1)+(u-.5)*(kitchen ? .1 : .2);
-  const tight=extendedLife&&({fridge:83,feed:106,balcony:107,wash:105})[id];
-  const radius=overhead?bowlDistance:meal?(bowls?105:192):tight?(detail?tight*.81:tight)*(1-.035*u):(wide?(kitchen?152:225):detail?62:113)*(1-.09*u);
+  // Keep one sightline down the aisle for both pours. A reel cut or
+  // moving sideways here would put the sliding screen across the lens.
+  const pourAngle=yaw+.38, pourRadius=178;
+  const pouring=meal&&!bowls&&pourView&&
+    clearance(walls,p,pourRadius*Math.sin(pourAngle),-pourRadius*Math.cos(pourAngle))>=1;
+  let angle,radius,y,focus,forward;
+  if(overhead){
+    angle=yaw;
+    radius=bowlDistance;
+    y=69-4*ease((t%14-11)/3);
+    focus=25;
+    forward=28;
+  }else if(pouring){
+    angle=pourAngle;
+    radius=pourRadius;
+    y=212;
+    focus=80;
+    forward=20;
+  }else{
+    const tight=extendedLife&&({fridge:83,feed:106,balcony:107,wash:105})[id];
+    angle=yaw+(meal?(bowls?3.1:2.59):side)*(shot===3&&!kitchen?-1:1)+(u-.5)*(kitchen ? .1 : .2);
+    radius=meal?(bowls?105:192):tight?(detail?tight*.81:tight)*(1-.035*u):(wide?(kitchen?152:225):detail?62:113)*(1-.09*u);
+    y=meal?(bowls?90:150):tight?(detail?h+42:155):wide?seat?158:192:detail?h+32:seat?128:155;
+    focus=meal?(bowls?36:77):tight?(detail?h:115):wide?seat?79:98:detail?h:seat?99:131;
+    forward=meal?24:tight?24:detail?21:wide?6:10;
+  }
   const start=Math.atan2(view.dx,-view.dz);
   const a=start+weight*Math.atan2(Math.sin(angle-start),Math.cos(angle-start));
   const r=Math.hypot(view.dx,view.dz)*(1-weight)+radius*weight;
   const x=r*Math.sin(a),z=-r*Math.cos(a),k=clearance(walls,p,x,z);
-  const y=overhead?69-4*push:meal?(bowls?90:150):tight?(detail?h+42:155):wide?seat?158:192:detail?h+32:seat?128:155;
-  const focus=overhead?25:meal?(bowls?36:77):tight?(detail?h:115):wide?seat?79:98:detail?h:seat?99:131;
-  const ahead=weight*(overhead?28:meal?24:tight?24:detail?21:wide?6:10);
+  const ahead=weight*forward;
   return {dx:x*k,dz:z*k,y:view.y+(y-view.y)*weight,targetX:Math.sin(yaw)*ahead,
     targetZ:-Math.cos(yaw)*ahead,targetY:view.targetY+(focus-view.targetY)*weight};
 }
