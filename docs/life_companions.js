@@ -10,6 +10,7 @@ const lapReading = pageTurns && new URLSearchParams(globalThis.location?.search)
 const followFood = watchBowls && new URLSearchParams(globalThis.location?.search).get('lifeFeedWatch') !== 'off';
 
 const options = new URLSearchParams(globalThis.location?.search);
+const afterMeal = followFood && options.get('lifeAfterMeal') !== 'off';
 const bites = options.get('lifeServe') !== 'off' && options.get('lifeFeedBites') !== 'off';
 
 // Lead the damped neck by a fraction of a beat. Keep the paws planted
@@ -36,6 +37,27 @@ function mealFocus(owner, index, target) {
   target.x = owner.x + c * x + s * depth;
   target.y = owner.y + s * x - c * depth;
   target.height = jar.height + (14 - jar.height) * down;
+}
+
+// Keep the first arrival intact. Between servings, glance at the other
+// dog's muzzle before sitting and following the dispenser again.
+function exchange(a, other, slot, peer) {
+  const t = slot.time - a.index * 0.32;
+  const glance = pulse(t, 0, 1.93, 0.64);
+  if (t < 1.14) a.state = 'stand';
+  const { food } = slot;
+  // Start at the empty bowl, not the high jar at the loop boundary.
+  if (t < 0.64) {
+    const { x, y } = slot.goal.point;
+    food.x = x + 24 * Math.cos(slot.goal.heading);
+    food.y = y + 24 * Math.sin(slot.goal.heading);
+    food.height = 14;
+  }
+  const { x, y } = other.item;
+  const angle = peer.goal.heading;
+  food.x += (x + 15 * Math.cos(angle) - food.x) * glance;
+  food.y += (y + 15 * Math.sin(angle) - food.y) * glance;
+  food.height += (other.item.h * 0.7 - food.height) * glance;
 }
 
 export function companions(agents, move, end, bowlFor) {
@@ -83,6 +105,12 @@ export function companions(agents, move, end, bowlFor) {
           mealFocus(owner, a.index, (slot.food ??= {}));
         else slot.food = null;
         a.state = slot.age < 1.45 ? 'stand' : slot.age > 1.6 && time > 10.9 ? 'eat' : 'sit';
+        if (afterMeal && owner.t >= 14 && time < 2.3 && slot.food && slot.age > 3) {
+          const other = agents[1 - a.index];
+          const peer = other && slots.get(other.item.id);
+          if (peer?.id === 'feed' && peer.token === other.play && peer.age > 3 && Number.isFinite(other.item.h))
+            exchange(a, other, slot, peer);
+        }
       } else {
         slot.time = owner.t;
         a.state = slot.age < 0.3 ? 'sit' : 'down';
