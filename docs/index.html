@@ -508,6 +508,7 @@
       buildVersionText = `v${sha.slice(0,7)}・${stamp} 台北時間`;
       document.getElementById('siteRelease').textContent = buildVersionText;
       document.getElementById('siteRelease').title = `完整 SHA：${sha}`;
+      globalThis.homeAssetSHA=sha;
       revision = '?v=' + sha.slice(0, 7);
       for (const link of info.querySelectorAll('a[href^="references/"]')) link.href += revision;
       // Version the tech-doc links so a cached old document (without ✕ 關閉) is never shown after a release.
@@ -688,6 +689,14 @@
                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
 </script>
 <script type="module" src="ar_entry.js"></script>
+
+<link rel="modulepreload" href="./room_weave.js">
+<link rel="modulepreload" href="./indoor_light.js">
+<link rel="modulepreload" href="./world/home_overview.js">
+<link rel="modulepreload" href="./world/world.js">
+<link rel="modulepreload" href="./world/frame_instances.js">
+<link rel="modulepreload" href="./world/home_performance.js">
+<link rel="modulepreload" href="./world/journey_player.js">
 <script type="module">
 import {installControls} from './home_controls.js';
 import {observeControls,installFeedback} from './command_feedback.js';
@@ -747,6 +756,7 @@ import { setupARExport } from './ar_export.js';
 import { createVoiceTour } from './voice_tour.js';
 import {joinsEntry,entryGlassOn,createEntryFade} from './entry_fade.js';
 import {installResponsiveLayout} from './responsive_layout.js?core=1';
+import {installStream,setView} from './asset_stream.js';
 import {createPerformancePanel} from './perf.js';
 import {installPlanMeasure} from './plan_measure.js';
 
@@ -3069,6 +3079,7 @@ function renderFrame(xrPresenting){
   }
 }
 renderer.setAnimationLoop(loop);
+installStream(renderer,camera,scene);
 homeWorld.startDefault?.();
 installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize,
   resetStreet:async valid=>{

@@ -825,9 +825,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   const load = () => {
     if (loadPromise) return loadPromise;
-    loadPromise = import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new Promise((resolve, reject) => {
-      new GLTFLoader().load(new URL('./assets/avatar.glb', import.meta.url).href, (gltf) => {
-        try {
+    loadPromise = import('./asset_stream.js').then(async stream => {
+      const gltf=await stream.loadCharacter(new URL('./assets/avatar.glb',import.meta.url).href);
           const model = gltf.scene;
           // Evaluate the idle animation before measuring skinned vertices.
           const poseMixer = new THREE.AnimationMixer(model);
@@ -876,10 +875,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           }
           loaded = true;
           update(lastPose);
-          resolve(api);
-        } catch (error) { reject(error); }
-      }, undefined, reject);
-    })).catch((error) => { loadPromise = null; reportError(error); throw error; });
+          stream.warm(root);
+          return api;
+    }).catch((error) => { loadPromise = null; reportError(error); throw error; });
     return loadPromise;
   };
 

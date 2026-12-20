@@ -1010,8 +1010,7 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
   const procMeshes = [];
   root.traverse(o => { if (o.isMesh) procMeshes.push(o); });
   const url = new URL(spec.url, import.meta.url).href;
-  if (!sculptCache.has(url)) sculptCache.set(url, import('three/addons/loaders/GLTFLoader.js')
-    .then(({GLTFLoader}) => new GLTFLoader().loadAsync(url)).catch(() => null));
+  if (!sculptCache.has(url)) sculptCache.set(url, import('./asset_stream.js').then(m=>m.loadCharacter(url,true)).catch(() => null));
   sculptCache.get(url).then(gltf => {
     if (!gltf || root.userData.sculpt) return;
     const s = new THREE.Vector3(length / spec.length, h / spec.h, w / spec.w);
@@ -1039,5 +1038,6 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
     for (const [parent, holder] of parts) parent.add(holder);
     procMeshes.forEach(m => m.layers.disableAll());
     root.userData.sculpt = spec.url;
+    import('./asset_stream.js').then(m=>m.warm(root));
   }).catch(() => {});
 }
