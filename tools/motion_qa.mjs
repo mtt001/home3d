@@ -492,9 +492,14 @@ export async function audit() {
   }
   return { rows, shots, limits, stances: stances.filter((s) => s.n >= 7) };
 }
+export {naturalness} from './motion_natural.mjs';
 if (import.meta.main) {
   const result = await audit();
   console.table(result.rows);
+  const {naturalness}=await import('./motion_natural.mjs');
+  result.natural=await naturalness();
+  console.table(result.natural);
+  if(result.rows.some(r=>r.fail!=='PASS') || result.natural.some(r=>!r.pass)) process.exitCode=1;
   if (process.argv[2]) {
     writeFileSync(process.argv[2] + '.json', JSON.stringify(result));
     writeFileSync(process.argv[2] + '.svg', sheet(result.shots));
