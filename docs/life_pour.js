@@ -1,4 +1,5 @@
 // Coordinates are in centimetres in the balcony stand's local frame.
+import { gooseneck, longSpout } from './life_spout.js';
 import { extendedLife, pulse, smooth } from './life_story.js';
 export const watering = extendedLife && new URLSearchParams(globalThis.location?.search).get('lifePour') !== 'off';
 export const pots = [-12, 11];
@@ -7,9 +8,9 @@ const tiltTime = 3.3,
   ramp = 0.67,
   delay = 0.58;
 const handleOffset = 9.7,
-  angleMax = 0.84;
+  angleMax = longSpout ? 0.68 : 0.84;
 const soilHeight = 65.55;
-const flight = 0.24;
+const flight = longSpout ? 0.204 : 0.24;
 function motion(time) {
   const t = time % 14;
   const side = smooth((t - 5.95) / 1.95);
@@ -21,16 +22,17 @@ function motion(time) {
 export function wateringHands(time) {
   const { aim, pour, t } = motion(time);
   const hold = pulse(t, 1.32, 13.85, 0.9);
-  const f = 28 + 2 * pour,
+  const f = 28 + (longSpout ? -1 : 2) * pour,
     h = 108 + 4 * pour;
   // Rotate the supporting palm with the base rather than through the side wall.
   const a = angleMax * pour;
+  const forward = 4 + (longSpout ? 1.7 * pour : 0);
   const depth = 18 - 0.54 * pulse(t, 2.15, 13.05, 0.4);
   return [
     [
       -26 + (aim + 13) * hold,
-      16 + (f - depth * Math.sin(a) + 4 * Math.cos(a) - 16) * hold,
-      87 + (h - depth * Math.cos(a) - 4 * Math.sin(a) - 87) * hold,
+      16 + (f - depth * Math.sin(a) + forward * Math.cos(a) - 16) * hold,
+      87 + (h - depth * Math.cos(a) - forward * Math.sin(a) - 87) * hold,
     ],
     [aim + handleOffset, f, h],
   ];
@@ -60,19 +62,23 @@ export function wateringGrip(T, root) {
 // The spout and the stream use the same physical opening. Reuse a single
 // tapered tube, advancing the leading and trailing edges in flight time.
 export function makePour(T, { right, base, mesh, cup }) {
-  const nozzle = mesh(right, new T.CylinderGeometry(1.25, 1.9, 1.6, 16), 0xffc15c, -handleOffset, -1, -14.7);
-  nozzle.rotation.x = -1.92;
-  const mouth = new T.Object3D();
-  mouth.name = 'life-rose';
-  nozzle.add(mouth);
-  mouth.position.y = 0.8;
+  let mouth;
+  if (longSpout) mouth = gooseneck(T, right, mesh, handleOffset, angleMax);
+  else {
+    const nozzle = mesh(right, new T.CylinderGeometry(1.25, 1.9, 1.6, 16), 0xffc15c, -handleOffset, -1, -14.7);
+    nozzle.rotation.x = -1.92;
+    mouth = new T.Object3D();
+    mouth.name = 'life-rose';
+    nozzle.add(mouth);
+    mouth.position.y = 0.8;
+    const pipe = cup(right, 0x177e78, -handleOffset, -4, -10.35, 1.18, Math.hypot(6, 8.7), 2.5);
+    pipe.rotation.x = -Math.atan2(8.7, 6);
+  }
   const body = cup(right, 0x177e78, -handleOffset, -6, 0, 7.7, 15, 8);
   body.material.roughness = 0.3;
   body.name = 'life-watering-can';
   const bail = mesh(right, new T.TorusGeometry(6, 1, 8, 24, Math.PI), 0x177e78, -handleOffset, -6, 6.5);
   bail.rotation.set(0, -Math.PI / 2, -Math.PI / 2);
-  const pipe = cup(right, 0x177e78, -handleOffset, -4, -10.35, 1.18, Math.hypot(6, 8.7), 2.5);
-  pipe.rotation.x = -Math.atan2(8.7, 6);
   cup(right, 0xffc15c, -handleOffset, 1.5, 0, 7.85, 0.9);
   cup(right, 0x214443, -handleOffset, 2, 0, 6.8, 0.3);
 
@@ -93,6 +99,9 @@ export function makePour(T, { right, base, mesh, cup }) {
   ]);
   pos.setUsage(T.DynamicDrawUsage);
   const start = new T.Vector3();
+  const lip = new T.Quaternion(),
+    inverse = new T.Quaternion(),
+    ring = new T.Vector3();
   const spray = new T.InstancedMesh(new T.SphereGeometry(0.35, 6, 4), stream.material, 9);
   spray.name = 'life-splash';
   spray.frustumCulled = false;
@@ -116,6 +125,10 @@ export function makePour(T, { right, base, mesh, cup }) {
     spray.visible = stream.visible && last === 1;
     if (!stream.visible) return;
     base.worldToLocal(mouth.getWorldPosition(start));
+    if (longSpout) {
+      base.getWorldQuaternion(inverse).invert();
+      mouth.getWorldQuaternion(lip).premultiply(inverse);
+    }
     for (let j = 0; j <= segments; j++) {
       const u = first + ((last - first) * j) / segments;
       const radius = (0.81 - 0.31 * u) * (1 + 0.08 * Math.sin(20 * u - 27 * t));
@@ -123,7 +136,9 @@ export function makePour(T, { right, base, mesh, cup }) {
       const y = start.y + (soilHeight - start.y) * u + 490.5 * flight * flight * u * (1 - u);
       const z = start.z + (-39 - start.z) * u;
       for (let i = 0; i <= n; i++) {
-        pos.setXYZ(j * (n + 1) + i, x + radius * circle[i][0], y, z + radius * circle[i][1]);
+        ring.set(radius * circle[i][0], 0, radius * circle[i][1]);
+        if (longSpout && j === 0 && first === 0) ring.applyQuaternion(lip);
+        pos.setXYZ(j * (n + 1) + i, x + ring.x, y + ring.y, z + ring.z);
       }
     }
     pos.needsUpdate = true;

@@ -74,7 +74,23 @@ test('real 4C balcony sends two separate jets from the rose into the correct soi
     const age = t - (side ? 8.58 : 3.18);
     const top = ring(T, stream, 0);
     const bottom = ring(T, stream, stream.geometry.parameters.heightSegments);
-    if (age <= 1.96) source = Math.max(source, top.distanceTo(rose));
+    if (age <= 1.96) {
+      source = Math.max(source, top.distanceTo(rose));
+      // Check the mesh itself. A centred reference point alone cannot
+      // catch an angled nozzle cutting through a horizontal water ring.
+      const lip = root.getObjectByName('life-spout-lip');
+      const profile = lip.geometry.parameters.points;
+      const end = Math.min(...profile.map((p) => p.y));
+      const bore = Math.min(...profile.filter((p) => p.y === end).map((p) => p.x));
+      const vertices = stream.geometry.attributes.position;
+      for (let j = 0; j < stream.geometry.parameters.radialSegments; j++) {
+        lip.worldToLocal(stream.localToWorld(v.fromBufferAttribute(vertices, j)));
+        assert.ok(Math.abs(v.y - end) < 0.001, 'water ring detached from outlet plane');
+        assert.ok(Math.hypot(v.x, v.z) < bore, 'water passes through the metal lip');
+      }
+      const body = root.getObjectByName('life-watering-can').getWorldPosition(v);
+      assert.ok(rose.y < body.y - 5, 'tip is not visible below the can');
+    }
     assert.ok(top.y > bottom.y);
     if (splash.visible) {
       const target = wet[side].getWorldPosition(v);
