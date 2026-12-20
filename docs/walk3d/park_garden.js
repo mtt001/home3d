@@ -1,3 +1,4 @@
+import {meadowGeometry} from './meadow.js';
 import {modelBuilder} from '../world/mobility_geometry.js';
 import {pedestriansLayer} from '../world/layers/pedestrians.js';
 import {createWeather} from '../weather.js';
@@ -49,18 +50,8 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
   }
   const furniture=new T.Mesh(b.finish(),new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
   root.add(furniture);
-  const grass=modelBuilder(T);
-  let seed=19;
-  const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
-  for(let i=0;i<720;i++){
-    const a=x+(rnd()-.5)*24,c=z-8+rnd()*23;
-    if(Math.abs(a-x)<1.6||!space.safe(a,c,.2))continue;
-    const y=ground(a,c),h=.045+rnd()*.085;
-    if(i%9===0)grass.round(a,y+h,c,.045,.065,.055,i%2?0xffdf73:0xf5f2d8,0,0,0,5);
-    grass.quad([a-.045,y,c],[a+.04,y,c],[a+.08,y+h,c+.04],[a+.06,y+h,c+.04],i%3?0x659846:0x99b959);
-  }
-  const turf=new T.Mesh(grass.finish(),new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
-  root.add(turf);
+  const turf=new T.Mesh(meadowGeometry(T,x,z,ground,space),new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+  turf.name='Fetch meadow';root.add(turf);
   // Two separated footways for E1's walker and dog batches.
   const tracks=[path,[[ -66.4,-761.3],[-65.4,-746.6],[-61.1,-732.6]]];
   const walkers=pedestriansLayer().build({THREE:T,ground,transform:{anchor:[x,z]},data:{

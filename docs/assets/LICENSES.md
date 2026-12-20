@@ -197,3 +197,7 @@ procedural Dahu duck family. No additional external files.
 ### LIFE3 reading book
 Original procedural paw cover, bookmark and flexible paper in life_read.js.
 No external models, images or fonts.
+### WORLD3 · Fetch meadow
+
+Original procedural grass tufts and seven-petal wildflowers in walk3d/meadow.js.
+Vertex colours only, no external textures or models.

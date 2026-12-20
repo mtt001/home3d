@@ -496,3 +496,29 @@ test('Park close view keeps both throws in frame and clears dogs, owner and benc
   lens.reset();
   lens.frame(camera,false,null,dogs,1/60,()=>assert.ok(camera.position.equals(start)));
 });
+
+test('Fetch meadow keeps tall flowers out of both runs and respects reduced quality',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),p=new T.Vector3(lawn[0],0,lawn[1]);
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color();scene.fog=new T.Fog(0,20,300);
+  const garden=buildGarden(T,scene,{sample:()=>p},()=>0,()=>0,space);
+  const turf=scene.getObjectByName('Fetch meadow'),pos=turf.geometry.attributes.position;
+  assert.ok(pos.count/3<10000);
+  const flowers=[0,0];
+  const runs=[0,1].map(k=>{
+    const start=parkDog(p,k,parkBeat(k*8)),end=parkDog(p,k,parkBeat(k*8+4));
+    return measurePath([[start.x,start.z],[end.x,end.z]]);
+  });
+  for(let i=0;i<pos.count;i++){
+    const u=pos.getX(i)-p.x,v=pos.getZ(i)-p.z;
+    assert.ok(Math.abs(u)>1.46);
+    if(pos.getY(i)<.08)continue;
+    flowers[Number(u<0)]++;
+    for(const run of runs){
+      assert.ok(projectPath(run,[pos.getX(i),pos.getZ(i)]).distance>.35);
+    }
+  }
+  assert.ok(flowers.every(n=>n>100));
+  garden.update({enabled:true,p,dt:.016,beat:null,dogs:[],dark:false,rain:false,reduced:true});
+  assert.equal(turf.visible,false);
+});
