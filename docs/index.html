@@ -3014,7 +3014,8 @@ function loop(now=0, frame=null) {
   }
   performancePanel.recordRender(performance.now());
 }
-const streetHidden=[],nightRestore=[];
+const streetHidden=[];
+const nightRestore=[];
 function renderFrame(xrPresenting){
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.

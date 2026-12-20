@@ -73,7 +73,9 @@ export function createHUD({ host, getActions = () => ({}) }) {
     @media(any-pointer:coarse) and (min-width:900px){.fpv-hud .quick{gap:16px}}
     @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){.fpv-mini-map:not(.collapsed){width:clamp(76px,21vw,96px)}.fpv-hud .status{top:max(10px,env(safe-area-inset-top));max-width:calc(100% - 190px);overflow:hidden;text-overflow:ellipsis}}
     @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){
-      .fpv-hud .quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px 4px;width:min(100% - 12px,380px);bottom:max(4px,env(safe-area-inset-bottom));justify-items:center}
+      .fpv-hud .quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 4px;width:min(100% - 12px,380px);bottom:max(4px,env(safe-area-inset-bottom));justify-items:center}
+      .fpv-hud .quick [data-action="life"]{grid-column:1/-1;grid-row:1;flex-direction:row;min-height:44px}
+      .fpv-hud .quick [data-action="life"] .quick-icon{width:36px;height:36px}
       .fpv-hud .quick-icon{width:44px;height:44px}
       .fpv-hud .quick button{gap:1px}
       .fpv-input .joy-area,.fpv-input .look-joy{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 170px)!important}
