@@ -1374,3 +1374,45 @@ test('Fetch gaze switches sides, follows the ball and leaves both wrists and bal
     if(i===1079)assert.ok(q.angleTo(neutral)<.001);
   }
 });
+
+test('Both park throws slide the leash to the matching cuff and clear the ball',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {createWalkAvatar}=await import('../docs/walk3d/owner_avatar.js');
+  const {leashCuffs}=await import('../docs/walk3d/leash_cuffs.js');
+  const {matchLeashHands}=await import('../docs/avatar_leashes.js');
+  const {THREE:T,avatar}=await load(),scene=new T.Scene(),fallback=new T.Group();
+  fallback.userData.pose=()=>{};
+  const owner=createWalkAvatar({THREE:T,scene,fallback,
+    createRig:()=>({root:avatar.root,load:async()=>{},update:avatar.update})});
+  const frame={position:new T.Vector3(),direction:new T.Vector3(.046,0,1).normalize(),
+    visible:true,walking:false,dt:1/60,walkDistance:0,playback:2};
+  const cuff=leashCuffs(T,scene),mesh=scene.getObjectByName('Leash wrist loops');
+  assert.ok(mesh.geometry.index.count/3<1500);
+  owner.update(frame);await Promise.resolve();
+  let previous;
+  const checks=[0,0];
+  for(let i=0;i<=960;i++){
+    const beat=parkBeat(i/60),hands=owner.update({...frame,beat});
+    const tips=hands.map((_,k)=>{
+      const p=parkDog(frame.position,k,beat);
+      return new T.Vector3(p.x,.35,p.z);
+    });
+    const assignment=matchLeashHands(hands,tips),original=hands.map(p=>p.clone());
+    cuff(owner.palms,hands,tips,owner.transfer,frame.direction);
+    assert.deepEqual(matchLeashHands(hands,tips),assignment);
+    for(const [side,h] of hands.entries()){
+      if(previous)assert.ok(previous[side].distanceTo(h)<.06,'step '+i);
+      if(owner.transfer?.side!==side)assert.ok(original[side].equals(h));
+      else if(beat.t>1&&beat.t<=1.65){
+        const tip=tips[assignment.indexOf(side)];
+        const closest=new T.Line3(h,tip).closestPointToPoint(owner.ballHand,true,new T.Vector3());
+        assert.ok(closest.distanceTo(owner.ballHand)>.055+.0074,'rope '+i);
+        checks[side]++;
+      }
+    }
+    previous=hands;
+  }
+  assert.ok(mesh.visible&&checks.every(count=>count>=38));
+  cuff(null);
+  assert.equal(mesh.visible,false);
+});

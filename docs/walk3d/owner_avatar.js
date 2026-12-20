@@ -27,7 +27,7 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }).catch(() => { failed = true; });
     return loading;
   }
-  let hand=null,ballHand=null,focus=null;
+  let hand=null,ballHand=null,focus=null,transfer=null;
   function watchFetch(beat,dogs,ball,dt){
     if(!ready||!root.visible||!palms.head||!palms.neck)return;
     if(beat&&!focus)focus=fetchFocus(THREE,palms.head,palms.neck);
@@ -36,7 +36,7 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
   function update({position, direction, walking, visible, dt, walkDistance, playback, beat}) {
     focus?.restore();
     hand?.restore();
-    ballHand=null;
+    ballHand=transfer=null;
     if (visible && !loading) load();
     root.position.copy(position);
     root.visible = visible;
@@ -62,10 +62,14 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
       const palm=beat.round?palms.palmr:palms.palml;
       hand??=throwingHand(THREE);
       ballHand=hand.cup(palm,palms,beat,play.reaches[0]);
+      transfer={side:beat.round,weight:play.reaches[0].weight};
       // Slip the handle back to the wrist while the fingers cup the ball.
       hands[beat.round].lerp(palm.getWorldPosition(new THREE.Vector3()),play.reaches[0].weight);
     }
     return hands;
   }
-  return {root, update, watchFetch, get ballHand(){return ballHand;}, get feet() { return feet; }, get failed() { return failed; }};
+  return {root, update, watchFetch,
+    get palms(){return palms?.palml&&palms.palmr?[palms.palml,palms.palmr]:null;},
+    get transfer(){return transfer;},
+    get ballHand(){return ballHand;}, get feet() { return feet; }, get failed() { return failed; }};
 }
