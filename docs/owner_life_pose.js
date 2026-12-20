@@ -133,7 +133,7 @@ export function lifeRig(T,root,arms,model){
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
-  let handGrip;
+  let handGrip,panGrip;
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
   function animate(pose,x,z,yaw){
@@ -234,6 +234,7 @@ export function lifeRig(T,root,arms,model){
       if(i)update?.guide?.(t,points);
       if(finish&&i)points[i]=finish.aim;
       const contact=i&&grip?grip:grasp(pose,i,points[i]);
+      const tool=i?update?.spatulaGrip?.(t):update?.panGrip?.(t,contact);
       const [s,f,h]=carrying?.aim||contact?.aim||points[i],p=i?right:left;
       if(extra==='dinner'&&i&&!prop.bite){
         // Rest the chopsticks flat across the plate until the grip closes.
@@ -256,7 +257,7 @@ export function lifeRig(T,root,arms,model){
       if(page&&i)prop.book(page,target);
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(contact?.reach??1));
       const palmWeight=prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.pick??1;
-      arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight,weight:reach});
+      arms.reachTo(target,side,{hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,weight:reach});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
@@ -275,6 +276,11 @@ export function lifeRig(T,root,arms,model){
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : .13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
+      if(tool){
+        tool.grasp(arms,weight*tool.weight);
+        if(i)handGrip=tool;
+        else panGrip=tool;
+      }
       if(drink?.grasp&&i){
         drink.grasp(arms,weight*(contact?.grip??1),reach);
         handGrip=drink;
@@ -319,6 +325,6 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
-  animate.restore=()=>{handGrip?.restore();handGrip=null;rest.restore();sleeper?.restore();};
+  animate.restore=()=>{handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;rest.restore();sleeper?.restore();};
   return animate;
 }

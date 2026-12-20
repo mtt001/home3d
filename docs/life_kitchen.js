@@ -1,3 +1,4 @@
+import {toolGrip,panGrip} from './life_tool_grip.js';
 import { coldShelf, stocked } from './life_cold.js';
 import { stoveMotion } from './life_stove.js';
 import { watchStove } from './life_feed_gaze.js';
@@ -133,11 +134,12 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     box(drawer, steel, 10, 74, -19, 11, 1, 2);
     box(drawer, wood, 10, 66, -27, 22, 1, 12);
     for (const x of [0, 20]) box(drawer, wood, x, 71, -27, 1, 10, 12);
-    // Handle runs through the palm and meets the near lip of the wok.
+    // The optional grip layer fits the stock wood and metal to the hand.
     const iron = 0x293341;
     const handle = box(left, wood, 2, 0, -2, 4, 4, 20);
     handle.rotation.y = -0.78;
-    box(left, steel, 9, -2, -9, 3, 3, 11).rotation.y = -0.78;
+    const link = box(left, steel, 9, -2, -9, 3, 3, 11);
+    link.rotation.y = -0.78;
     cup(left, iron, 18, -7, -18, 17, 8, 11);
     cup(left, steel, 18, -3, -18, 17.2, 0.7);
     cup(left, iron, 18, -2.5, -18, 16.4, 0.6);
@@ -176,6 +178,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
       });
     };
     if (watchStove) Object.assign(cook, stoveMotion(T,root,head,left,spatula));
+    if (watchStove && toolGrip) cook.panGrip = panGrip(T,root,handle,link);
     return cook;
   }
   if (id === 'balcony') {

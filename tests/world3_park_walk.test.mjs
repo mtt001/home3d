@@ -1585,3 +1585,41 @@ test('Night names and stitched tracers ease with park dusk and return to dayligh
   }
   assert.equal(scene.children.length,count);
 });
+
+test('Wet prints require a landing on stone, keep a fixed pool, dry and reset on seek',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene();
+  const {rainTracks}=await import('../docs/walk3d/rain_tracks.js');
+  const update=rainTracks(T,scene,new T.Texture()),mesh=scene.getObjectByName('Rain tracks');
+  const floor=new T.Mesh(new T.PlaneGeometry(2,12).rotateX(-Math.PI/2),new T.MeshBasicMaterial());
+  const {position,uv,color}=mesh.geometry.attributes;
+  const step=(dt=1/60,rain=true,reset=false)=>update(floor,rain,dt,reset);
+  const stamp=step(),foot={},pad={},p=new T.Vector3(0,.08,0);
+  stamp(foot,p,0,1,0,true);
+  assert.equal(position.version,0);
+  stamp(foot,p,0,1,1,true);
+  p.z+=.65;
+  stamp(foot,p,0,1,.1,true);
+  stamp(foot,p,0,1,0,true);
+  assert.equal(position.version,1);
+  assert.equal(uv.getX(0),.5);
+  step(.1);assert.ok(mesh.visible);
+  const peak=color.getW(0);step(.5);
+  assert.ok(peak>.45&&color.getW(0)<peak);
+  stamp(pad,p,0,1,.6,false);
+  p.x=.98;stamp(pad,p,0,1,0,false);
+  assert.equal(position.version,1,'reject partial paw on verge');
+  for(let i=0;i<100;i++){
+    stamp(pad,p,0,1,.7,false);p.x=i%2?.2:-.2;p.z=-5+i*.1;stamp(pad,p,0,1,0,false);
+  }
+  const rear={};stamp(rear,new T.Vector3(),0,1,.7,false);
+  stamp(rear,p,0,1,0,false);
+  assert.equal(position.version,101,'hind pad crossing a fresh print does not double-stamp');
+  assert.equal(position.count,320);
+  assert.equal(uv.getX(0),0);
+  assert.equal(step(.1,false),null);
+  step(1,false);assert.equal(mesh.visible,false);
+  const again=step();again(foot,p,0,1,.8,true);p.z+=.8;again(foot,p,0,1,0,true);
+  step(.2);assert.ok(mesh.visible);
+  assert.equal(step(0,true,true),null);assert.equal(mesh.visible,false);
+  assert.equal(update(null,true,1/60,false),null);
+});

@@ -1,3 +1,4 @@
+import { toolGrip, spatulaGrip } from './life_tool_grip.js';
 // The existing handle and blade form one rigid tool. Solve the right palm
 // from the cutting edge, after the left-hand IK has placed the pan.
 import { pulse, stir, smooth } from './life_story.js';
@@ -36,7 +37,9 @@ export function stoveMotion(T, root, head, left, spatula) {
     const clear = pulse(u, 0, 1.43, 0.48) * pulse(t, 6, 13.95, 0.65);
     const sweep = time * 3.1;
     tilt.setFromEuler(euler.set(tip, 0, 0.035 * Math.sin(time * 2), 'XYZ'));
-    blade.setFromEuler(euler.set(0.78 + 0.25 * clear, 0.81 + 0.23 * Math.sin(sweep) + 0.31 * clear, 0, 'YXZ'));
+    blade.setFromEuler(
+      euler.set(0.78 + 0.25 * clear, 0.81 + 0.23 * Math.sin(sweep) + 0.31 * clear, 0, 'YXZ'),
+    );
     spatula.quaternion.copy(tilt).multiply(blade);
     grip.set(
       18 + 6 * Math.cos(sweep) * (1 - clear) + 18 * clear,
@@ -65,5 +68,5 @@ export function stoveMotion(T, root, head, left, spatula) {
     p.z -= 1.6 * amount;
     veg.rotation.z += 0.55 * amount;
   }
-  return { watch, guide, scoop };
+  return { watch, guide, scoop, spatulaGrip: toolGrip ? spatulaGrip(T, root, spatula) : null };
 }

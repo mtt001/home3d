@@ -71,3 +71,71 @@ test('4C stove: spatula sweeps the pan, clears the toss and follows the wrist', 
   assert.ok(lifted > 50 && away > 15, 'carry pieces, then clear the flight path');
   assert.ok(step < 2 && wrist < 0.1 && error < 2);
 });
+
+test('4C stove: both grips stay closed through the toss and release on cancel', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(model, () => model.furniture);
+  const life = { ...station('cook', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const { avatar, THREE: T, bone } = await load();
+  const skin = avatar.root.getObjectByName('outfit-baked');
+  const opts = { visible: true, dt: 1 / 60, x: life.end.x, z: life.end.y, yaw: life.yaw };
+  const v = new T.Vector3();
+  // Capture the neutral mixer pose, not the raw GLB bind pose.
+  avatar.update(opts);
+  const hands = ['l', 'r'].map((side) => {
+    const thumb = bone('thumb1' + side);
+    const tips = ['thumb-' + side, ...[0, 1, 2, 3].map((i) => 'finger-' + side + '-' + i + '-c')];
+    const match = new RegExp('^outfit-(finger|smooth-hand|thumb|hand-fingers|nail)-' + side);
+    const pads = skin.userData.parts
+      .filter((p) => match.test(p.name))
+      .map((part) => ({ part, index: tips.indexOf(part.name.slice(7)) }));
+    assert.equal(pads.filter((p) => p.index >= 0).length, 5);
+    return {
+      thumb,
+      palm: bone('palm' + side),
+      last: new T.Quaternion(),
+      step: 0,
+      start: thumb.position.clone(),
+      pads,
+      gaps: tips.map(() => 0),
+      min: Infinity,
+      frames: 0,
+    };
+  });
+  for (let i = 0; i <= 831; i++) {
+    life.t = i / 60;
+    avatar.update({ ...opts, life });
+    for (const h of hands) {
+      if (i) h.step = Math.max(h.step, (h.last.angleTo(h.palm.quaternion) * 180) / Math.PI);
+      h.last.copy(h.palm.quaternion);
+    }
+    if (i < 60) continue;
+    const pan = avatar.root.getObjectByName('life-wok-0').parent;
+    const tools = [pan.children[0], pan.parent.getObjectByName('life-R').children[0].children[0]];
+    for (const [side, h] of hands.entries()) {
+      if (side && i < 366) continue;
+      h.frames++;
+      const tool = tools[side];
+      const local = tool.matrixWorld.clone().invert().multiply(skin.matrixWorld);
+      for (const { part, index } of h.pads) {
+        let gap = Infinity;
+        for (let j = 0; j < part.vertexCount; j++) {
+          skin.getVertexPosition(part.vertexStart + j, v).applyMatrix4(local);
+          const d = side
+            ? Math.max(Math.hypot(v.x, v.z) - 1.25, Math.abs(v.y) - 12.5)
+            : Math.max(Math.abs(v.x) - 2, Math.abs(v.y) - 2, Math.abs(v.z) - 10);
+          gap = Math.min(gap, d);
+        }
+        h.min = Math.min(h.min, gap);
+        if (index >= 0) h.gaps[index] = Math.max(h.gaps[index], Math.abs(gap));
+      }
+    }
+  }
+  avatar.update(opts);
+  console.log(hands.map(({ min, gaps, frames, step }) => ({ min, gaps, frames, step })));
+  for (const h of hands) {
+    assert.ok(h.step < 9, 'wrist change in degrees per frame');
+    assert.ok(h.min >= 0 && h.frames > 450 && h.gaps.every((g) => g < 0.1));
+    assert.ok(h.thumb.position.distanceTo(h.start) < 1e-6);
+  }
+});
