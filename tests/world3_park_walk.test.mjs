@@ -1820,7 +1820,11 @@ test('WORLD3 the returned ball stays on the paving until the right hand closes a
       assert.ok(ball.position.distanceTo(rest.clone().add(p))<1e-6);
       assert.ok(ball.quaternion.angleTo(spin)<1e-6);
     }
-    if(i===498)assert.ok(owner.ballHand.distanceTo(ball.position)<.035);
+    if(i===498){
+      assert.ok(owner.ballHand.distanceTo(ball.position)<.035);
+      assert.ok(bone('palml').getWorldPosition(new T.Vector3()).y-p.y>.56);
+    }
+    if(elapsed>2.3)assert.ok(bone('head').getWorldPosition(new T.Vector3()).y-p.y>1.45);
     if(elapsed>1.2)assert.ok(ball.position.distanceTo(owner.ballHand)<.01);
     if(last){
       assert.ok(wrist.distanceTo(last)<.06&&angle.angleTo(rotation)<.12,'wrist '+i);

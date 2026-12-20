@@ -116,5 +116,7 @@ export function pickupPose(T,beat){
   // Sweep in front of the planted knee instead of lifting through it.
   target.z+=24*4*bend*(1-bend);
   return {underhand:true,bend,target:new T.Vector3(0,0,0),
-    reaches:[{side:'R',target,weight,style:'grip',grip:.24+.76*grip}]};
+    reaches:[{side:'R',target,weight,style:'grip',grip:.24+.76*grip},
+      // Carry the spare lead above the bent knee as the torso turns.
+      {side:'L',target:new T.Vector3(9,74,45),weight:bend,style:'grip',grip:.84}]};
 }

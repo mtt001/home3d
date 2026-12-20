@@ -27,6 +27,7 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }).catch(() => { failed = true; });
     return loading;
   }
+  let standingHeight=null;
   let hand=null,ballHand=null,focus=null,transfer=null;
   function watchFetch(beat,dogs,ball,dt){
     if(!ready||!root.visible||!palms.head||!palms.neck)return;
@@ -51,6 +52,16 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }
     // The shared rig computes foot grounding using world-space centimetres.
     rigScene.add(avatar.root);
+    // The shared grounding pass offsets the normalized model after a
+    // kneel. Never feed that offset back into the next leg solve.
+    if(standingHeight){
+      standingHeight.node.position.y=standingHeight.y;
+      if(!beat?.pickup)standingHeight=null;
+    }else if(beat?.pickup&&feet){
+      let node=feet[0];
+      while(node.parent&&node.parent!==avatar.root)node=node.parent;
+      if(node.parent===avatar.root)standingHeight={node,y:node.position.y};
+    }
     const play=beat?.pickup?pickupPose(THREE,beat):throwPose(THREE,beat);
     avatar.update({play,x:0,z:0,yaw:-yaw-(beat?.pickup?.bend||0),walking,walkDistance,playback,holdLeash:true,visible,dt});
     root.add(avatar.root);
