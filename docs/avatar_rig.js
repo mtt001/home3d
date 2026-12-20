@@ -1482,8 +1482,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           const hand=tap ? tapQ.multiplyQuaternions(exHandQ,tapOffset[i]) : h.floor>0 ? exHandQ : null;
           playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand, palmWeight: tap||h.floor,
             brace: h.floor, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc, cross: exLast.cross });
-          // A knee touch uses the fitted fingertip contact instead of a free fist.
-          if (exLast.kneeTap) playPose.arms.grip(i ? 'R' : 'L', .34 * exLast.run * exK);
         }
         if (exLast.armArc) playPose.arms.cupElbow?.(exLast.armArc, exK);
         if (exLast.cross) playPose.arms.supportSleeve?.(exLast.cross, exK);
@@ -1647,8 +1645,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // frame after exercise vanished. There is only one grip per free hand.
     const stroll=expressive && !seated && !crouched && !life ? (1-exK) : 0;
     const relaxed=stroll*(.24*gaitState.walkW + (balanced ? .18*standing*(1-gaitState.walkW) : 0));
-    const running=gait && exK>.001 && !exLast.kneeTap ? exLast.run*exK : 0;
-    if (playPose?.arms && (leashHeld || relaxed>.001 || running) && !play) {
+    // A change of programme can mix a knee tap straight into a jog.
+    // Follow the continuous contact weight right up to the last frame.
+    const armDrive=gait && exK>.001 ? exLast.run*exK : 0;
+    const tapContact=armDrive ? armDrive*Math.abs(exLast.kneeTap) : 0;
+    const running=armDrive-tapContact;
+    if (playPose?.arms && (leashHeld || relaxed>.001 || armDrive) && !play) {
       // Opposite hands follow the visible swing, not a second metronome.
       // On a pause both fingers and thumbs stay at the current phase.
       const swing=stroll*gaitState.walkW*Math.sin(TAU*walkCycle-.28);
@@ -1657,7 +1659,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const held=clampNumber(Number(Array.isArray(leashHeld) ? leashHeld[i] : leashHeld)||0,0,1);
         const sideSwing=i ? swing : -swing;
         const leading=i ? -pump : pump;
-        const loose=relaxed+.029*sideSwing+running*(.516+.032*leading);
+        const loose=relaxed+.029*sideSwing+running*(.516+.032*leading)+tapContact*(.34*2.5/LEASH_FIST);
         const roll=(.056*sideSwing+running*(-.269+.056*leading))*(1-held);
         if (held || loose) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll, running*(.93+.065*leading)*(1-held));
       }
