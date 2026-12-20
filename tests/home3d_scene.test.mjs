@@ -34,3 +34,29 @@ test('load, failure, retry, stale frame and timeout',async()=>{
   await new Promise(resolve=>setTimeout(resolve,20));
   assert.match(message,/逾時/);sync.clear();
 });
+
+import {readFileSync} from 'node:fs';
+import {breakdown} from '../docs/area_basis.js';
+import {detectAR,arHint} from '../docs/ar_export.js';
+test('area sum, model precision and discrepancy threshold',()=>{
+  const {rooms}=JSON.parse(readFileSync(new URL('../docs/model.json',import.meta.url)));
+  const rows=breakdown(rooms),total=rows.pop();
+  for(const r of rows)assert.equal(r.measured.toFixed(2),r.area.toFixed(2));
+  assert.equal(total.area.toFixed(2),'64.25');
+  assert.equal((total.area/3.305785).toFixed(2),'19.44');
+  assert.ok(!total.warning);
+  assert.ok(breakdown([{...rooms[0],area:9}])[0].warning);
+});
+test('AR checks Quick Look, immersive AR, unsupported, denied and timeout',async()=>{
+  const link={relList:{supports:t=>t==='ar'}};
+  assert.equal(await detectAR({userAgent:'iPhone'},link),'quicklook');
+  assert.equal(await detectAR({platform:'MacIntel',maxTouchPoints:5},link),'quicklook');
+  assert.equal(await detectAR({userAgent:'iPad'},{}),'none');
+  const xr=isSessionSupported=>detectAR({xr:{isSessionSupported}},link,5);
+  assert.equal(await xr(async t=>t==='immersive-ar'),'webxr');
+  assert.equal(await xr(async()=>false),'none');
+  assert.equal(await xr(async()=>{throw Error()}),'unknown');
+  assert.equal(await xr(()=>new Promise(()=>{})),'unknown');
+  assert.match(arHint('none'),/此裝置不支援 AR.*iPhone/);
+  assert.match(arHint('checking'),/載入中/);
+});

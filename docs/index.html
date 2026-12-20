@@ -249,6 +249,17 @@
     #furnBox { grid-column:2; grid-row:1 / span 2; max-height:calc(68vh + 76px); overflow:auto; }
   }
   @media (max-width:600px) { .tabs { gap:5px; padding-inline:10px; flex-wrap:wrap; } .tabs button,.tabs a.scanlink { padding:8px 10px; font-size:13px; } section { padding-inline:10px; } }
+  #areas {table-layout:fixed}
+  #areas caption {padding:12px;text-align:left}
+  #areas td:has(button) {padding:0}
+  #areas button {display:grid;grid-template-columns:46% 22% 16% 16%;width:100%;align-items:center;min-height:46px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer}
+  #areas button > span {padding:4px 6px}
+  #areas button > span:nth-last-child(-n+2) {text-align:right;font-variant-numeric:tabular-nums}
+  #areas button > span:first-child:before {content:'▸ '}
+  #areas button[aria-expanded=true] > span:first-child:before {content:'▾ '}
+  #areas tr[id], #areas button:hover {background:#eef5ff;line-height:1.7}
+  #areas tr.area-warning {background:#ffebbe;color:#713c00}
+  #areas tr:nth-last-child(2) {font-weight:bold}
   .ar-shade { position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:18px; background:#14203388; backdrop-filter:blur(8px); }
   .ar-shade[hidden] { display:none; }
   .ar-card { width:min(440px,100%); border:1px solid #fff9; border-radius:24px; padding:24px; color:#1f2937; background:linear-gradient(145deg,#fff,#f3f7ff); box-shadow:0 24px 80px #07142655; }
@@ -625,7 +636,7 @@
 <div id="arDialog" class="ar-shade" hidden>
   <div class="ar-card" role="dialog" aria-modal="true" aria-labelledby="arTitle">
     <h2 id="arTitle">把 4C 帶進現場</h2><p>匯出目前室內配置，家具試擺、移動與旋轉都會一併保留。</p>
-    <div class="ar-options"><button class="ar-option" data-ar-scale="0.02"><b>桌上縮小版</b><span>1/50 比例・約 18.9 × 13.7 公分模型</span></button><button class="ar-option" data-ar-scale="1"><b>1:1 實際大小</b><span>以公尺原尺寸放進空間</span></button></div>
+    <p id="arSupport" role="status"></p><div class="ar-options"><button class="ar-option" data-ar-scale="0.02"><b>桌上縮小版</b><span>1/50 比例・約 18.9 × 13.7 公分模型</span></button><button class="ar-option" data-ar-scale="1"><b>1:1 實際大小</b><span>以公尺原尺寸放進空間</span></button></div>
     <p id="arState" class="ar-state" aria-live="polite"></p><div class="ar-actions"><a id="arLink" rel="ar" hidden><img alt="" width="1" height="1" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">在 AR 中檢視</a><a id="arDownload" hidden>下載 USDZ</a><button id="arRetry" hidden>重試</button><button id="arClose" class="ar-close">關閉</button></div>
   </div>
 </div>
@@ -656,7 +667,7 @@
 
 <section id="tdata">
   <div class="card">
-    <table id="areas"><thead><tr><th>空間</th><th>來源</th><th class="n">m²</th><th class="n">坪</th></tr></thead><tbody></tbody></table>
+    <table id="areas"><caption>點選任一列查看面積依據與差異</caption><colgroup><col style="width:46%"><col style="width:22%"><col style="width:16%"><col style="width:16%"></colgroup><thead><tr><th>空間</th><th>來源</th><th class="n">m²</th><th class="n">坪</th></tr></thead><tbody></tbody></table>
     <div class="notes">
       <ul>
         <li><b>基地與道路依據</b>：基地界址取地籍圖第2圖、基地輪廓參照基地圖第3頁；建築與出入口依建築圖第7頁壹層、第8頁夾層、第10頁四樓及第6頁地下一層。路寬依提供尺寸採北/西側約800 cm、南側約2000 cm；西側圓角R481.4、東北缺角及車道口按所給座標重建。基地鋪面轉角、路面標線、人行穿越、護牆與截水均為模型推估；坡道依第22頁剖面標註（+45、+420、+300、+300）及第6頁地下層圖重建，淨寬約430 cm，未標示高程細節為示意；庭園植栽參照第17頁綠化圖。</li>
@@ -674,6 +685,7 @@
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
 </script>
+<script type="module" src="ar_entry.js"></script>
 <script type="module">
 import * as THREE from 'three';
 import * as LabelOutdoor from './label_outdoor.js';
@@ -723,6 +735,7 @@ import {migrateBedroom1Legacy, makeBedroom1Accessory, buildBedroom1Door} from '.
 import {createWalkDoors} from './fpv_doors.js';
 import { createXRSession } from './xr_session.js';
 import { createXRMovement } from './xr_move.js';
+import {renderAreas} from './area_basis.js';
 import { setupARExport } from './ar_export.js';
 import { createVoiceTour } from './voice_tour.js';
 import {joinsEntry,entryGlassOn,createEntryFade} from './entry_fade.js';
@@ -3415,13 +3428,7 @@ buildAll();
 installPlanMeasure({ planEl: document.getElementById('plan'), barEl: document.querySelector('#tplan .hint'), model: M });
 
 // ---------- area table ----------
-const tb = document.querySelector('#areas tbody'); let tot = 0;
-for (const r of M.rooms) {
-  tot += r.area;
-  tb.insertAdjacentHTML('beforeend', `<tr><td><span class="sw" style="background:${r.color}"></span>${r.name}</td>
-    <td>${SCANNED.has(r.name) ? '<span class="tag scan">LiDAR</span>' : '<span class="tag bp">建築圖</span>'}</td><td class="n">${r.area.toFixed(2)}</td><td class="n">${ping(r.area)}</td></tr>`);
-}
-tb.insertAdjacentHTML('beforeend', `<tr><td><b>合計（不含牆）</b></td><td></td><td class="n"><b>${tot.toFixed(2)}</b></td><td class="n"><b>${ping(tot)}</b></td></tr>`);
+renderAreas(document.querySelector('#areas tbody'),M.rooms,SCANNED,ping);
 setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, labels, getItems:() => items, floorY:0, center:{x:cx,z:cy}, button:document.getElementById('bar')});
 document.documentElement.dataset.home3dReady = 'true';
 </script>

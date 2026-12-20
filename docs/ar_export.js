@@ -72,9 +72,29 @@ function isTinyDetail(source, THREE) {
   return Math.max(size.x * Math.abs(source.scale.x), size.y * Math.abs(source.scale.y), size.z * Math.abs(source.scale.z)) <= 2.5;
 }
 
-function isAppleAR() {
-  return /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export async function detectAR(nav,link,timeout=3000){
+  const ios=/iPhone|iPad|iPod/.test(nav.userAgent) ||
+    (nav.platform==='MacIntel' && nav.maxTouchPoints>1);
+  try{
+    if(ios && link.relList?.supports?.('ar'))return 'quicklook';
+  }catch{/* Older WebKit may reject the token. */}
+  let timer;
+  try{
+    if(!nav.xr?.isSessionSupported)return 'none';
+    return await Promise.race([
+      nav.xr.isSessionSupported('immersive-ar').then(ok=>ok?'webxr':'none'),
+      new Promise(resolve=>{timer=setTimeout(()=>resolve('unknown'),timeout);})
+    ]);
+  }catch{return 'unknown';}
+  finally{clearTimeout(timer);}
+}
+
+export function arHint(mode){
+  if(mode==='checking')return '載入中・正在確認 AR 支援…';
+  if(mode==='quicklook')return '支援 Quick Look。選擇比例，封裝完成後點「在 AR 中檢視」。';
+  const reason=mode==='webxr'?'裝置支援 WebXR，但本頁僅提供 USDZ Quick Look。':
+    mode==='unknown'?'無法確認 AR 支援。':'此裝置不支援 AR。';
+  return reason+'請用 iPhone 或 iPad 的 Safari 開啟同一頁，或在此選比例下載 USDZ。';
 }
 
 function cloneMaterial(material, THREE) {
@@ -155,6 +175,31 @@ function releaseTree(root) {
   });
 }
 
+// Attach independently of the large scene module and its asynchronous imports.
+const entries=new WeakMap();
+export function prepareAREntry(button){
+  if(entries.has(button))return entries.get(button);
+  const dialog=document.getElementById('arDialog');
+  const support=document.getElementById('arSupport');
+  const state=document.getElementById('arState');
+  const entry={mode:'checking',hide:()=>{dialog.hidden=true;},loading:()=>{
+    dialog.hidden=false;
+    state.textContent='載入中・等待室內模型…';
+    clearTimeout(entry.timer);
+    entry.timer=setTimeout(()=>state.textContent='模型尚未就緒，請重新整理後再試。',15000);
+  }};
+  entries.set(button,entry);
+  button.addEventListener('click',entry.loading);
+  document.getElementById('arClose').addEventListener('click',entry.hide);
+  dialog.querySelectorAll('[data-ar-scale]').forEach(option=>option.disabled=true);
+  support.textContent=arHint(entry.mode);
+  detectAR(navigator,document.getElementById('arLink')).then(result=>{
+    entry.mode=result;
+    support.textContent=arHint(result);
+  });
+  return entry;
+}
+
 export function setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, labels, getItems, floorY = 0, center, button}) {
   const dialog = document.getElementById('arDialog');
   const state = document.getElementById('arState');
@@ -164,6 +209,11 @@ export function setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, la
   const options = [...dialog.querySelectorAll('[data-ar-scale]')];
   let busy = false, dismissed = false, blobUrl = null, lastScale = null;
 
+  const entry=prepareAREntry(button);
+  button.removeEventListener('click',entry.loading);
+  document.getElementById('arClose').removeEventListener('click',entry.hide);
+  clearTimeout(entry.timer);
+  if(!dialog.hidden)queueMicrotask(()=>button.click());
   function clearURL() {
     if (blobUrl) URL.revokeObjectURL(blobUrl);
     blobUrl = null; link.removeAttribute('href'); download.removeAttribute('href');
@@ -212,16 +262,19 @@ export function setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, la
     if (busy) return;
     busy = true; lastScale = scale; clearURL(); retry.hidden = true;
     options.forEach(option => option.disabled = true);
-    state.textContent = '正在整理室內模型…';
+    state.textContent = '載入中 1/3・準備匯出工具…';
     let exportScene;
     try {
       cloneMaterial.cache = new WeakMap();
       copyGeometry.cache = new WeakMap();
       copyGeometry.shared = new Map();
       const {USDZExporter} = await import('three/addons/exporters/USDZExporter.js');
+      state.textContent = '載入中 2/3・整理室內模型…';
+      await new Promise(resolve=>setTimeout(resolve,32));
       exportScene = makeExportScene(scale);
       exportScene.updateMatrixWorld(true);
-      state.textContent = '正在封裝 USDZ…';
+      state.textContent = '載入中 3/3・封裝 USDZ…';
+      await new Promise(resolve=>setTimeout(resolve,32));
       const data = await new USDZExporter().parse(exportScene, {quickLookCompatible:true});
       const blob = data instanceof Blob ? data : new Blob([data], {type:USDZ_MIME});
       if (!blob.size) throw new Error('產生的檔案是空的');
@@ -229,8 +282,8 @@ export function setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, la
       if (dismissed) { clearURL(); busy = false; options.forEach(option => option.disabled = false); return; }
       link.href = blobUrl; link.hidden = false;
       download.href = blobUrl; download.download = `home3d-4c-${scale === 0.02 ? '1-50' : '1-1'}.usdz`; download.hidden = false;
-      state.textContent = `完成・${(blob.size / 1024 / 1024).toFixed(1)} MB。${isAppleAR() ? '點「在 AR 中檢視」開啟 Quick Look。' : '可下載 USDZ 檔案。'}`;
-      if (!isAppleAR()) link.hidden = true;
+      state.textContent = `完成・${(blob.size / 1024 / 1024).toFixed(1)} MB。${entry.mode==='quicklook' ? '點「在 AR 中檢視」開啟 Quick Look。' : '可下載 USDZ 檔案。'}`;
+      if (entry.mode!=='quicklook') link.hidden = true;
       busy = false; options.forEach(option => option.disabled = false);
     } catch (error) {
       console.error('Home3D USDZ export failed', error);
@@ -241,7 +294,16 @@ export function setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, la
     }
   }
 
-  button.addEventListener('click', () => { if (!globalThis.__fpvActive && !document.body.classList.contains('tower-mode')) { dismissed = false; dialog.hidden = false; } });
+  button.addEventListener('click', () => {
+    dismissed=false;
+    dialog.hidden=false;
+    const outside=globalThis.__fpvActive || document.body.classList.contains('tower-mode');
+    if(!busy){
+      options.forEach(option=>option.disabled=!!outside);
+      state.textContent=outside?'請先退出第一人稱或返回室內，再匯出模型。':'請選擇模型比例。';
+    }else if(!state.textContent)state.textContent='載入中・正在匯出…';
+    document.getElementById('arClose').focus({preventScroll:true});
+  });
   options.forEach(option => option.addEventListener('click', () => exportAt(Number(option.dataset.arScale))));
   retry.addEventListener('click', () => { if (lastScale !== null) exportAt(lastScale); });
   document.getElementById('arClose').addEventListener('click', close);
