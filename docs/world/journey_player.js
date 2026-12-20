@@ -1,3 +1,4 @@
+import {followFocus} from './walk_fade.js';
 import * as walkSurface from './walk_surface.js';
 import * as steps from './journey_stairs.js';
 import {fetchJson} from './fetch_retry.js';
@@ -175,7 +176,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
   const foyerGlide=createFoyerGlide();let foyerSegment=-1,foyerTime=0;
-  let outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
+  let heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -233,7 +234,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     touch.disable();
     active=false;help.close();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
-    occlusion.reset();setFloor4(false);setCoreCull(false);homePerformance.setJourney('indoor');
+    followFocus(null);occlusion.reset();setFloor4(false);setCoreCull(false);homePerformance.setJourney('indoor');
     interior?.restore();interior=null;floor4=null;
     homePerformance.setJourney(null);
     tileLease?.release();tileLease=null;
@@ -482,6 +483,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const indoorOut=indoor&&s.type!=='outdoor-route'?indoor.step({segments:journey.segments,sample:s,trail:journey.trail,
       dt:wasPlaying?Math.min(dt,.1)*Number(speed.value):10}):null;
     rigs.forEach((rig,i)=>{
+      if(i===0)heel+=((s.crossing?1:0)-heel)*(seekView?1:1-Math.exp(-dt*3));
       const sniffing=s.sniff?.dog===i;
       let [dx,dy,dz]=journey.trail(sniffing?100:85);
       const prev=journey.trail(105);
@@ -494,7 +496,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         (Math.abs(x+94)<150&&Math.abs(z+1115)<220)||
         // The first 40 m outside the gate run beside a railing along the curb: the dogs walk in single file there.
         (s.type==='outdoor-route'&&Math.hypot(x+94,z+1115)<4000);
-      const side=(i?1:-1)*(sniffing?110:s.type==='stairs'?10:narrow?20:75);
+      const side=(i?1:-1)*(sniffing?110:s.type==='stairs'?10:narrow?20:75-heel*31);
       const pathSpot=[dx,dz];
       dx-=Math.sin(a)*side;dz+=Math.cos(a)*side;
       // On a steep bank beside the path the dogs fall into single file on the path, blended in
@@ -630,7 +632,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
     const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,ownerFloor+100,pz-Math.cos(heading)*k*22));
     umbrella?.update?.(hands[1],rainy&&!firstPerson);
-    leashes.update({hands,tips,amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
+    leashes.update({hands,tips,dt,body:outdoor?{x:px,z:pz}:null,amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
     mobility.crossing=s.crossing;
     mobility.owner=s.position.slice(0,3); // plan cm (journey space), read by the lobby guard
     mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
@@ -765,6 +767,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(!preloadOutdoor(world.world,preloadPhase(journey.segments,s),cameraX,cameraZ,world.preloadArea))world.refreshArea(cameraX,cameraZ);
     controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
     camera.lookAt(controls.target);
+    followFocus(outdoor&&mode.value==='follow'&&!quality.reduced?
+      {x:px,y:ownerFloor+85,z:pz}:null,100);
     const east=controls.target.x-camera.position.x,south=controls.target.z-camera.position.z;
     const overhead=Math.hypot(east,south)<1;
     streetView.update(viewMode==='outdoor'?sourceWorld:null,wx,wz,

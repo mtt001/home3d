@@ -141,7 +141,7 @@ export function mountTrailMap(world,{sharedRoutes=[]}={}){
   function rebuild(i){
     index=i;lastKey='';
     const route=world.routes[i];
-    const visible=sharedRoutes.length?sharedRoutes:[i];
+    const visible=sharedRoutes.includes(i)?sharedRoutes:[i];
     project=mapProjection(visible.flatMap(k=>world.routes[k].p),480,336,24);
     legend.textContent='';
     for(const k of visible){

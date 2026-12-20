@@ -109,3 +109,11 @@ Weather data from [Open-Meteo](https://open-meteo.com/) under
 Original procedural geometry and materials in `world/layers/jinhu_detail.js` and
 `world/layers/street_life.js`, 2026-12-20. The fittings use existing project
 observations and model coordinates. No additional images, fonts or external assets.
+
+### Walk3D neighbourhood outings
+
+Original Home3D procedural animation and camera effects. The neighbourhood
+reuses the Home3D E1 pedestrian, scooter, street lamp, tree and synthesized
+audio modules. Route points derive from the existing OpenStreetMap road
+and walk data (© OpenStreetMap contributors, ODbL). No recorded audio,
+photographs or new external assets.
