@@ -60,7 +60,7 @@ function bird(T,chick,neck=false){
     }
     oval(0,.158,-.254,.048,.029,.111,chick?0xffd572:0x60483c,.45,8);
   }
-  if(neck||chick){
+  if(neck){
     oval(0,.212,.172,.101,.056,.099,chick?0xffdd98:0xfff1cd);
     oval(0,.309,.194,.122,.122,.127,head);
     oval(0,.269,.339,.078,.016,.092,0xd97423);
@@ -91,6 +91,12 @@ export function lakeFamily(T,scene,water,inside){
   const group=new T.Group(),material=new T.MeshLambertMaterial({vertexColors:true});
   const adult=new T.Mesh(bird(T,false),material),young=new T.InstancedMesh(bird(T,true),material,3);
   const head=new T.Mesh(bird(T,false,true).translate(0,-.16,-.144),material);
+  const heads=new T.InstancedMesh(bird(T,true,true).translate(0,-.16,-.144),material,3);
+  heads.name='Duckling glances';
+  const turn=new T.Object3D();
+  turn.position.set(0,.16,.144);
+  const angles=[0,2.14,-1.96,.62];
+  const chicks=Array.from({length:3},()=>({head:new T.Vector3(),bill:new T.Vector3()}));
   young.name='Dahu ducklings';
   head.name='Dabbling head';head.position.set(0,.16,.144);adult.add(head);
   const rings=new T.InstancedMesh(new T.RingGeometry(.964,1,44).rotateX(-Math.PI/2),
@@ -119,15 +125,15 @@ export function lakeFamily(T,scene,water,inside){
     }
   }
   const reeds=new T.Mesh(bank.finish(),material);
-  for(const o of [young,trail,flashes])o.frustumCulled=false;
+  for(const o of [young,heads,trail,flashes])o.frustumCulled=false;
   group.name='Dahu cove';group.visible=false;group.position.y=15.6;
-  group.add(adult,young,trail,flashes,reeds);scene.add(group);
+  group.add(adult,young,heads,trail,flashes,reeds);scene.add(group);
   const eye=new T.Vector3(),aim=new T.Vector3(),lens=new T.PerspectiveCamera();
   const saved=new T.Vector3(),rotation=new T.Quaternion();
   const poses=[];
   // Offsets from the waterline, in the adult's yaw frame. Reuse the rig's
   // actual rotations, including the short head turn between feeding dips.
-  const reflection={head:new T.Vector3(),bill:new T.Vector3(),body:new T.Vector3()};
+  const reflection={chicks,head:new T.Vector3(),bill:new T.Vector3(),body:new T.Vector3()};
   const tilt=new T.Quaternion(),yawAxis=new T.Vector3(0,1,0);
   let time=0,blend=0,surface=null;
   let lilies=null,shower=null,rainRequested=false;
@@ -154,7 +160,26 @@ export function lakeFamily(T,scene,water,inside){
       const o=i?tmp:adult;
       o.position.set(q.x,q.bob,q.z);o.rotation.set(i?0:.255*dip,q.yaw,.036*Math.sin(time*2+i),'YXZ');
       o.scale.setScalar(scale);
-      if(i){o.updateMatrix();young.setMatrixAt(i-1,o.matrix);}
+      if(i){
+        o.updateMatrix();young.setMatrixAt(i-1,o.matrix);
+        // While the adult slows, the first two look back in turn. The
+        // last chick looks up the line. Alternate shoulders on the next lap.
+        const age=t-2.58-(i-1)*1.17;
+        const glance=ease(age/1.12)-ease((age-1.73)/1.04);
+        const side=Math.floor(time/13)%2?1:-1;
+        const angle=side*angles[i];
+        turn.rotation.set(-.14*glance,angle*glance,.12*glance,'YXZ');
+        turn.updateMatrix();
+        turn.matrix.premultiply(o.matrix);
+        heads.setMatrixAt(i-1,turn.matrix);
+        if(surface){
+          // Same pivot and body roll as the visible instance, before yaw.
+          tilt.setFromAxisAngle(yawAxis,-q.yaw).multiply(o.quaternion);
+          const chick=chicks[i-1];
+          chick.head.set(0,.149,.05).applyQuaternion(turn.quaternion).add(turn.position).applyQuaternion(tilt);
+          chick.bill.set(0,.12,.195).applyQuaternion(turn.quaternion).add(turn.position).applyQuaternion(tilt);
+        }
+      }
       for(let j=0;j<3;j++){
         const s=swim(travel-(.22+j*.36)*scale*(1-.65*slow),i);
         tmp.position.set(s.x,.009+j*.002,s.z);tmp.rotation.set(0,s.yaw,0);
@@ -190,7 +215,7 @@ export function lakeFamily(T,scene,water,inside){
       reflection.bill.set(0,.28-.16,.339-.144).applyQuaternion(head.quaternion).add(head.position).applyQuaternion(tilt);
       surface(true,dt,night,rain,poses,reflection);
     }
-    young.instanceMatrix.needsUpdate=trail.instanceMatrix.needsUpdate=true;
+    heads.instanceMatrix.needsUpdate=young.instanceMatrix.needsUpdate=trail.instanceMatrix.needsUpdate=true;
     flashes.material.opacity+=( (night ? .09:rain ? .22:.42)-flashes.material.opacity)*-Math.expm1(-dt*3);
     trail.material.opacity+=((night ? .23:.58)*(1-.52*slow)-trail.material.opacity)*-Math.expm1(-dt*3);
     tmp.rotation.set(0,0,0);

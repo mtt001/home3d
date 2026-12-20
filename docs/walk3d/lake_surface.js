@@ -29,10 +29,12 @@ export function lakeSurface(T,plane){
   const wind=windMap(T);
   const facing=birds.map(()=>new T.Vector3());
   const body=new T.Vector3(0,.069,0),head=new T.Vector3(0,.309,.194),bill=new T.Vector3(0,.28,.339);
+  const crowns=birds.map(()=>head.clone()),beaks=birds.map(()=>bill.clone());
   water.onBeforeCompile=shader=>{
     if(!shader.vertexShader.includes('#include <begin_vertex>')||
        !shader.fragmentShader.includes('#include <opaque_fragment>'))return;
     Object.assign(shader.uniforms,{lakeWind:{value:wind},lakeWeather:{value:weather},lakeBirds:{value:birds},
+      chickHeads:{value:crowns},chickBills:{value:beaks},
       lakeFacing:{value:facing},duckHead:{value:head},duckBody:{value:body},duckBill:{value:bill}});
     shader.vertexShader='varying vec3 lakePoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nlakePoint=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -40,7 +42,7 @@ export function lakeSurface(T,plane){
       uniform sampler2D lakeWind;
       uniform vec4 lakeWeather;
       uniform vec2 lakeBirds[4];
-      uniform vec3 lakeFacing[4],duckHead,duckBody,duckBill;
+      uniform vec3 chickHeads[4],chickBills[4],lakeFacing[4],duckHead,duckBody,duckBill;
       // Soft silhouette of a reflected ellipsoid. Measure the nearest
       // approach of the reflected viewing ray in unit-sphere coordinates.
       float duckShape(vec3 origin,vec3 ray,vec3 center,vec3 radii){
@@ -81,8 +83,8 @@ export function lakeSurface(T,plane){
             origin.xz+=vec2(chop*.33,chop*.48);
             ray.y+=chop;
             vec3 chest=i==0 ? duckBody : vec3(0.,.069,0.);
-            vec3 crown=i==0 ? duckHead : vec3(0.,.309,.194);
-            vec3 beak=i==0 ? duckBill : vec3(0.,.28,.339);
+            vec3 crown=i==0 ? duckHead : chickHeads[i];
+            vec3 beak=i==0 ? duckBill : chickBills[i];
             float plumage=duckShape(origin,ray,chest,vec3(.178,.134,.309));
             vec3 throat=mix(vec3(0.,.16,.144),crown,.36);
             float collar=duckShape(origin,ray,throat,vec3(.099,.071,.095));
@@ -111,6 +113,10 @@ export function lakeSurface(T,plane){
     if(poses)for(let i=0;i<4;i++){
       const q=poses[i];
       birds[i].set(q.x,q.z);
+      if(i&&reflection?.chicks){
+        crowns[i].copy(reflection.chicks[i-1].head);
+        beaks[i].copy(reflection.chicks[i-1].bill);
+      }
       facing[i].set(Math.sin(q.yaw),Math.cos(q.yaw),q.bob);
     }
     if(reflection){

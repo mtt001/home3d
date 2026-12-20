@@ -264,3 +264,8 @@ life_milk.js. No external textures, photos or models.
 Original procedural geometry and vertex colours in `walk3d/lake_family.js`.
 Wing coverts, blue speculum, tail fan, duckling eye stripes and bill details use no external assets.
 Original procedural dinner morsel and garnish in life_bite.js. No external assets.
+
+### WORLD3 · Duckling glances
+
+Original procedural neck animation in `walk3d/lake_family.js` and matching
+water silhouettes in `walk3d/lake_surface.js`. Reuses the existing duckling mesh and colours.
