@@ -76,14 +76,20 @@ export function lakeFamily(T,scene,water,inside){
   group.add(adult,young,trail,flashes,reeds);scene.add(group);
   const eye=new T.Vector3(),aim=new T.Vector3(),lens=new T.PerspectiveCamera();
   const saved=new T.Vector3(),rotation=new T.Quaternion();
-  let time=0,blend=0;
+  const poses=[];
+  let time=0,blend=0,surface=null;
+  const plane=water.id&&scene.getObjectByName(water.id);
+  if(plane)import('./lake_surface.js').then(({lakeSurface})=>{
+    surface=lakeSurface(T,plane);
+  }).catch(error=>console.warn('Using the original lake surface',error));
   return {group,update(active,dt,night,rain){
     group.visible=active;
-    if(!active)return;
+    if(!active){surface?.(false,dt,night,rain);return;}
     time+=Math.min(.1,dt);
     const lead=swim(time);
     for(let i=0;i<4;i++){
       const q=i?swim(time,i):lead,scale=i ? .56:1;
+      poses[i]=q;
       const o=i?tmp:adult;
       o.position.set(q.x,q.bob,q.z);o.rotation.set(0,q.yaw,.036*Math.sin(time*2+i));
       o.scale.setScalar(scale);
@@ -95,6 +101,7 @@ export function lakeFamily(T,scene,water,inside){
         tmp.updateMatrix();trail.setMatrixAt(3*i+j,tmp.matrix);
       }
     }
+    surface?.(true,dt,night,rain,poses);
     young.instanceMatrix.needsUpdate=trail.instanceMatrix.needsUpdate=true;
     flashes.material.opacity+=( (night ? .09:rain ? .22:.42)-flashes.material.opacity)*-Math.expm1(-dt*3);
     trail.material.opacity+=((night ? .23:.58)-trail.material.opacity)*-Math.expm1(-dt*3);

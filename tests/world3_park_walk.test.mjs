@@ -387,3 +387,31 @@ test('Lake view eases in and returns without moving the underlying follow camera
   family.update(false,.016,false,false);
   assert.equal(family.group.visible,false);
 });
+
+import {windMap,lakeSurface} from '../docs/walk3d/lake_surface.js';
+test('Lake ripples share one deterministic mipmapped texture and restore the original lake',{skip:!threePath},async()=>{
+  const T=await import(threePath),original=new T.MeshPhongMaterial(),plane=new T.Mesh(new T.PlaneGeometry(),original);
+  assert.equal(lakeSurface(T,null),null);
+  const update=lakeSurface(T,plane),poses=[0,1,2,3].map(k=>swim(4,k));
+  update(true,.016,false,false,poses);
+  const water=plane.material,shader={uniforms:{},vertexShader:T.ShaderLib.phong.vertexShader,fragmentShader:T.ShaderLib.phong.fragmentShader};
+  assert.notEqual(water,original);
+  water.onBeforeCompile(shader);
+  const {lakeWind,lakeWeather,lakeBirds}=shader.uniforms;
+  assert.ok(lakeWind.value.generateMipmaps);
+  assert.equal(lakeWind.value.image.data.length,128*128*4);
+  const duplicate=windMap(T);
+  assert.deepEqual(duplicate.image.data,lakeWind.value.image.data);
+  assert.equal(lakeWind.value.wrapS,T.RepeatWrapping);
+  assert.match(shader.fragmentShader,/outgoingLight=mix/);
+  assert.ok(lakeWeather.value.w>0&&lakeWeather.value.w<.1);
+  for(let i=0;i<180;i++)update(true,1/60,true,true,poses);
+  assert.ok(lakeWeather.value.y>.99&&lakeWeather.value.z>.99);
+  assert.equal(lakeBirds.value[2].y,poses[2].z);
+  for(let i=0;i<180;i++)update(false,1/60,false,false);
+  assert.equal(plane.material,original);
+  update(true,.016,false,false,poses);assert.equal(plane.material,water);
+  const fallback={vertexShader:'unchanged',fragmentShader:'unchanged'};
+  water.onBeforeCompile(fallback);assert.equal(fallback.fragmentShader,'unchanged');
+  duplicate.dispose();lakeWind.value.dispose();water.dispose();original.dispose();plane.geometry.dispose();
+});
