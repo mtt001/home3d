@@ -1,6 +1,7 @@
 import {outings,crossings,signalStep,formation,scentAhead} from './outing.js';
 import {measurePath} from '../world/mobility_paths.js';
 import {followFocus,fadeObstruction} from '../world/walk_fade.js';
+import {createQualityGuard} from '../world/journey_quality.js';
 import {createJourneyAudio} from '../world/journey_audio.js';
 import * as T from 'three';
 import {createJourneyStreetView} from '../world/journey_streetview.js';
@@ -368,6 +369,10 @@ shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const audio=createJourneyAudio();
+const quality=createQualityGuard(()=>{
+  r.setPixelRatio(Math.min(devicePixelRatio,1));
+  $('life').title='精簡街景 · Reduced detail';
+});
 let live=params.get('life')!=='0',life=null,scent=null,lastSniff=-Infinity,playBlend=0,stride=0;
 const switchLife=()=>{
   $('life').setAttribute('aria-pressed',String(live));
@@ -516,7 +521,7 @@ function loop(){
     done=signal.distance;
     next=Math.max(0,rt.stops.findIndex(s=>s.d>done));pause=0;
   }
-  if(live&&playing&&done>before&&before-lastSniff>24&&!signal.heel){
+  if(live&&!quality.reduced&&playing&&done>before&&before-lastSniff>24&&!signal.heel){
     const hit=rt.scents?.find(q=>q.at>=before&&q.at<done);
     if(hit){done=lastSniff=hit.at;scent=hit;pause=2.6;}
   }
@@ -657,7 +662,9 @@ function loop(){
     cam.lookAt(aim);
   }
   followFocus(live&&mode===0?ctl.target:null);
-  life?.update(live,p,dt,[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z]));
+  life?.update(live&&!quality.reduced,p,dt,[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z]),signal,rt);
+  if(moving)quality.sample(performance.now());
+  else quality.interrupt();
   snap=false;
   cam.updateMatrixWorld();
   cam.getWorldDirection(sightLine);

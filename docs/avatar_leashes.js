@@ -216,5 +216,10 @@ export function clearBodies(nodes,body,other,u){
       if(d<46)p.y=Math.max(p.y,dog.y+u*Math.min(6,d*.34,(46-d)*.6));
     }
   }
+  // Relax upward only, so smoothing never compromises clearance.
+  for(let pass=0;pass<3;pass++)for(let i=1;i<nodes.length-1;i++){
+    const p=nodes[i];
+    p.y=Math.max(p.y,(nodes[i-1].y+nodes[i+1].y)*.5);
+  }
   return nodes;
 }

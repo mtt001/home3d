@@ -35,7 +35,7 @@ export function signalStep(zones,before,next,time){
   const green=inside||time%12>=5;
   const wait=!green&&(forward?before<=edge&&next>=edge:before>=edge&&next<=edge);
   const distance=wait?edge:next;
-  return {distance,green,wait,heel:Math.max(0,1-Math.max(zone.at-distance,distance-zone.end,0)/4)};
+  return {distance,green,wait,zone,heel:Math.max(0,1-Math.max(zone.at-distance,distance-zone.end,0)/4)};
 }
 
 // Blend forward pull, close heel and separate play arcs in the owner's frame.
