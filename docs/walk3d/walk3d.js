@@ -1,3 +1,4 @@
+import {curbLook} from './fetch_focus.js';
 import {pawSlope} from './paw_slope.js';
 import {vehicleCycle} from './vehicle_signal.js';
 import {lensFloor,outings,crossings,signalStep,curbPose,formation,scentAhead,streetAttention} from './outing.js';
@@ -712,6 +713,7 @@ function loop(){
   const sign=core||returning?travelSign:1,reverse=sign!==dogSign;
   dogSign=sign;
   const placements=[],previous=rt.sample(before);
+  let sitting=0;
   dogs.forEach((dog,k)=>{
     let placement;
     if(live){
@@ -758,6 +760,7 @@ function loop(){
     if(!waiting)dog.userData.curbStart=undefined;
     else dog.userData.curbStart??=signal.clock;
     const seated=waiting?curbPose(k,signal.clock-dog.userData.curbStart,signal.clock):undefined;
+    if(seated)sitting|=1<<k;
     dog.rotation.set(0,dog.rotation.y,0);
     dog.userData.update(dt,{
       state:seated?'sit':snap?'stand':stepping?(playingDogs?'chase':'walk'):investigating?'sniff':sniff?'eat':'idle',
@@ -779,7 +782,8 @@ function loop(){
   closeButton.hidden=!(closeLens&&detailed&&beat&&mode===0&&dogs.every(d=>d.visible));
   if(watchFetch&&(closeButton.hidden||manual))setFetch(false);
   garden?.update({palm:owner.ballHand,enabled:live&&rt.rt.meadow,p,dt,beat,dogs,dark,rain,reduced:quality.reduced});
-  owner.watchFetch(detailed?beat:null,dogs,garden?.ball,dt);
+  const curb=sitting?curbLook(signal.clock,dogs[sitting&1?0:1].userData.curbStart,sitting):null;
+  owner.watchFetch(detailed?beat:null,dogs,garden?.ball,dt,curb);
   $('goHome').hidden=!rt.rt.meadow||returning||done<=0;
   if(ownerHands) { hands[0].copy(ownerHands[0]); hands[1].copy(ownerHands[1]); }
   dogs.forEach((dog,k)=>{

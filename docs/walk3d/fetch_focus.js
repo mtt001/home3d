@@ -1,8 +1,19 @@
-import {clampTo,makeGaze,stepGaze} from '../motion_polish.js';
+import {clampTo,makeGaze,stepGaze,expressive} from '../motion_polish.js';
 
 function smooth(t){
   const x=clampTo(t,0,1);
   return x*x*(3-2*x);
+}
+
+// Follow the staggered sits. Blend the two headings rather than aiming
+// midway between the dogs, where the horizontal bearing is undefined.
+export function curbLook(clock,start,mask){
+  if(!mask||!Number.isFinite(start)||clock>=4.16)return null;
+  const elapsed=clock-start;
+  const weight=smooth((elapsed-.42)/.55)*(1-smooth((clock-3.52)/.64));
+  if(!weight)return null;
+  const mix=mask===3?smooth((elapsed-1.49)/.72):mask===2?1:0;
+  return {mix,weight};
 }
 
 // Sample after the dog and ball have been posed, in the metre scene. The
@@ -30,13 +41,24 @@ export function fetchFocus(T,head,neck){
   }
   const qPitch=new T.Quaternion();
   let bearing=0;
-  return {restore,update(beat,dogs,ball,dt){
+  return {restore,update(beat,dogs,ball,dt,curb){
     const dog=beat&&dogs?.[beat.round];
     let yaw=0,pitch=0;
     head.getWorldQuaternion(q);
     forward.set(0,0,1).applyQuaternion(q);
     bearing=Math.atan2(forward.x,forward.z);
-    if(dog?.visible){
+    if(curb&&expressive&&!beat){
+      head.getWorldPosition(eye);eye.y+=.066;
+      for(let k=0;k<2;k++){
+        const w=curb.weight*(k?curb.mix:1-curb.mix);
+        const pet=dogs[k];
+        if(!w||!pet?.visible)continue;
+        (pet.getObjectByName('head')||pet).getWorldPosition(target).sub(eye);
+        const delta=Math.atan2(target.x,target.z)-bearing;
+        yaw+=w*clampTo(Math.atan2(Math.sin(delta),Math.cos(delta)),-.81,.81);
+        pitch+=w*clampTo(Math.atan2(-target.y,Math.hypot(target.x,target.z)),0,.66);
+      }
+    }else if(dog?.visible){
       const muzzle=dog.getObjectByName('head');
       (muzzle||dog).getWorldPosition(target);
       if(!muzzle)target.y+=.3;
