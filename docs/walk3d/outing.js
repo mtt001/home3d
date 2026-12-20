@@ -7,9 +7,9 @@ export function outings(world){
   const end=ait.p.findIndex(([x,z])=>x===bridge?.[1]&&z===bridge?.[2]);
   if(end<1)return [];
   return [
-    {name:'街廓一圈 · Block loop',color:'#ad5235',p:[home,[-38.4,-27.5],[-37.3,-72.1],[80.2,-68],
-      [91.5,-67.6],[88.4,-29.2],[84.8,-25.7],home],wps:[['成功路五段45巷 · Lane 45',-37.3,-72.1]]},
-    {name:'大湖公園 · Dahu Park',park:true,color:'#007760',p:ait.p.slice(end).reverse(),wps:[]}
+    {name:'街廓一圈・Block loop',color:'#ad5235',p:[home,[-38.4,-27.5],[-37.3,-72.1],[80.2,-68],
+      [91.5,-67.6],[88.4,-29.2],[84.8,-25.7],home],wps:[['成功路五段45巷・Lane 45',-37.3,-72.1]]},
+    {name:'大湖公園・Dahu Park',park:true,color:'#007760',p:ait.p.slice(end).reverse(),wps:[]}
   ];
 }
 

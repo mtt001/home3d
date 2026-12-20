@@ -292,7 +292,7 @@ const routes=[...W.routes,...outings(W)].map((original,id)=>{
     label(name,...rt.p[mapped],6,id);
     return {name,d:dist[mapped]};
   });
-  stops.push({name:rt.park?'大湖公園 · Park':'家 · Home',d:len});
+  stops.push({name:rt.park?'大湖公園・Park':'家・Home',d:len});
   function sample(d){
     d=clamp(d,0,len);
     let i=1,hi=dist.length-1;
@@ -371,12 +371,12 @@ const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? 
 const audio=createJourneyAudio();
 const quality=createQualityGuard(()=>{
   r.setPixelRatio(Math.min(devicePixelRatio,1));
-  $('life').title='精簡街景 · Reduced detail';
+  $('life').title='精簡街景・Reduced detail';
 });
 let live=params.get('life')!=='0',life=null,scent=null,lastSniff=-Infinity,playBlend=0,stride=0;
 const switchLife=()=>{
   $('life').setAttribute('aria-pressed',String(live));
-  $('life').textContent=live?'街景動態 · 開':'街景動態 · 關';
+  $('life').textContent=live?'街景動態・開':'街景動態・關';
   ctl.enableDamping=live;ctl.dampingFactor=.13;ctl.rotateSpeed=live?.64:1;
 };
 switchLife();
@@ -384,7 +384,7 @@ $('life').onclick=()=>{live=!live;switchLife();};
 $('city').onclick=async()=>{
   const enabled=await audio.toggle();
   $('city').setAttribute('aria-pressed',String(enabled));
-  $('city').textContent=enabled?'城市聲 · 開':'城市聲 · 關';
+  $('city').textContent=enabled?'城市聲・開':'城市聲・關';
 };
 addEventListener('pagehide',()=>audio.dispose());
 import('./stroll_life.js').then(({streetLife})=>{
@@ -695,9 +695,9 @@ function loop(){
   // chunking use the sidewalk-adjusted polyline length.
   const displayTotal=core&&R<2?outdoor.hikeDistances[R]:rt.len;
   const displayDone=core&&R<2?done/rt.len*displayTotal:done;
-  const text=rt.rt.name.replace(/^路徑/,'路線')+'　'+(displayDone/1000).toFixed(2)+' / '+(displayTotal/1000).toFixed(2)+(R>=3?' km · ':' 公里　')+'海拔 '+Math.round(p.y)+' 公尺\n'+
-    (done>=rt.len?(rt.rt.park?(playingDogs?'抵達公園 · Play time!':'抵達公園 · Arrived'):'已回家 · Home'):
-    (signal.heel?(signal.green?'🟢 隨行 · Heel ':'🔴 等候 · Wait '):pause?'聞聞 · Sniff ':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' m')+peakNote;
+  const text=rt.rt.name.replace(/^路徑/,'路線')+'　'+(displayDone/1000).toFixed(2)+' / '+(displayTotal/1000).toFixed(2)+(R>=3?' km・':' 公里　')+'海拔 '+Math.round(p.y)+' 公尺\n'+
+    (done>=rt.len?(rt.rt.park?(playingDogs?'抵達公園・Play time!':'抵達公園・Arrived'):'已回家・Home'):
+    (signal.heel?(signal.green?'🟢 隨行・Heel ':'🔴 等候・Wait '):pause?'聞聞・Sniff ':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' m')+peakNote;
   if($('info').textContent!==text)$('info').textContent=text;
   const playText=playing?'Ⅱ 暫停':done>=rt.len?'再走一次':'▶ 出發';
   if($('play').textContent!==playText)$('play').textContent=playText;
