@@ -66,10 +66,16 @@ export function installGestures(canvas,{pick,move,select,active}){
     const p={x:e.clientX,y:e.clientY,type:e.pointerType};
     points.set(e.pointerId,p);
     if(points.size>1||claimed){claim();block(e);return;}
+    // Dogs may have walked away by the time the hold threshold expires.
+    // Resolve just after the original selection handler unbatches the meshes.
+    const started=performance.now();
     timer=setTimeout(()=>{
       const item=pick(e);
-      if(item&&!document.querySelector('dialog[open]')){claim();context(item);}
-    },550);
+      if(!item)return;
+      timer=setTimeout(()=>{
+        if(!document.querySelector('dialog[open]')){claim();context(item);}
+      },Math.max(0,550-(performance.now()-started)));
+    },0);
   },true);
   window.addEventListener('pointermove',e=>{
     const p=points.get(e.pointerId);if(!p)return;

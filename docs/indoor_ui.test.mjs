@@ -61,3 +61,28 @@ test('a second touch cancels the original tap, moves both axes and releases clea
   assert.equal(touch('pointerdown',3,0,0),false);
   assert.equal(touch('pointerup',3,0,0),false);
 });
+test('a moving dog is resolved before the hold threshold and keeps its identity',t=>{
+  const events=new EventTarget(),canvas=new EventTarget(),timers=[];
+  let dog={name:'瑪吉',category:'dog',id:'狗-1'},opened=false;
+  function node(){
+    return {children:[],append(n){this.children.push(n);},replaceChildren(...a){this.children=a;},
+      setAttribute(){},showModal(){opened=true;}};
+  }
+  const dock=node();
+  canvas.parentElement={classList:{contains:c=>c==='grouped'},querySelector:()=>dock};
+  const old={window:globalThis.window,document:globalThis.document,PointerEvent:globalThis.PointerEvent,setTimeout,clearTimeout};
+  Object.assign(globalThis,{window:events,document:{createElement:node,querySelector:()=>null},PointerEvent:Event,
+    setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},clearTimeout:()=>{}});
+  t.after(()=>Object.assign(globalThis,old));
+  installGestures(canvas,{pick:()=>dog});
+  const down=Object.assign(new Event('pointerdown'),{pointerId:1,clientX:15,clientY:33,button:0});
+  Object.defineProperty(down,'target',{value:canvas});
+  events.dispatchEvent(down);
+  timers.shift().fn();
+  dog=null;
+  assert.equal(opened,false);
+  assert.ok(timers[0].ms>0);
+  timers.shift().fn();
+  assert.equal(opened,true);
+  assert.equal(dock.children[0].children[0].textContent,'瑪吉');
+});
