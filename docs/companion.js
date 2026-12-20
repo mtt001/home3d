@@ -1,3 +1,4 @@
+import {homeIntent,runDevice} from './companion_home.js';
 import {parse} from './nl_grammar.js';
 import {command} from './command_feedback.js';
 
@@ -13,7 +14,8 @@ export function understand(text,choice,last){
   if(input.length>200)return parse(input,choice);
   const steps=[];
   let subject=choice;
-  for(const raw of input.replace(/^(先|first )/,'').split(/然後|接著|再(?!(?:來)?一次)|\b(?:and )?then\b/)){
+  const parts=input.replace(/^(先|first )/,'').split(/然後|接著|再(?!(?:來)?一次)|\b(?:and )?then\b/);
+  for(const [index,raw] of parts.entries()){
     const s=raw.trim().replace(/^[,、 ]+|[,、 ]+$/g,'').replace(/^(請|please )/,'');
     const change=s.match(/^(?:換成?|改成|switch to |try )(瑪吉|莎拉|maggie|sarah?)$/);
     if(change||/^(再一次|再來一次|重來|again|repeat|one more time)$/.test(s)){
@@ -27,8 +29,14 @@ export function understand(text,choice,last){
         steps.push(...repeat);subject=prior.dog??subject;
       }
     }else{
+      const device=homeIntent(s,(steps.at(-1)??last?.at(-1))?.kind);
+      if(device?.options){
+        const join=/[一-鿿]/.test(input)?'然後':' then ';
+        return {...device,options:device.options.map(v=>parts.map((part,i)=>i===index?v:part.trim()).join(join))};
+      }
       const match=special.find(([re])=>re.test(s));
-      if(match)steps.push({kind:match[1],label:match[2]});
+      if(device)steps.push(device);
+      else if(match)steps.push({kind:match[1],label:match[2]});
       else{
         const name=/^(瑪吉|莎拉|maggie|sarah?)$/.test(s);
         const result=parse(name?s+' 過來':s,subject);
@@ -68,6 +76,7 @@ export function createCompanion(){
       const {kind,label,dog}=step;
       if(dog!=null){called=dog;until=performance.now()+2400;}
       if(['on','off','time'].includes(kind)){target=0;syncExposure();}
+      if(kind==='power'||kind==='curtain')return runDevice(step,ctx);
       if(kind==='walk')return command(kind,label,t=>{
         if(ctx.fpv.active||!ctx.walk)return t.fail('請先回到鳥瞰並確認散步功能已載入');
         t.progress('準備路線');

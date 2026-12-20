@@ -204,6 +204,7 @@ export function installLivingCurtain({T, groups, sun=null, id = '客廳-6', getI
 
   return {
     tick, toggle, covers, state,
+    setPosition(value) { if([0,.5,1].includes(value))choose(value); },
     setOpen(v) { return choose(v?1:0); },
     setLeanPull(k) { state.setLeanPull(k); },
     get open() { return state.open; },

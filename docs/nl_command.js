@@ -1,3 +1,4 @@
+import {homeHints} from './companion_home.js';
 import {parse,suggest} from './nl_grammar.js';
 import {understand,idea,speak,createCompanion} from './companion.js';
 import {runPlan} from './nl_actions.js';
@@ -79,16 +80,19 @@ export function install(ctx){
   function preview(){
     const text=input.value.trim(),result=interpret(text);
     submit.disabled=!result.steps;
-    output.textContent=!text?'⌘K・中文或 English・用「再」或 then 串接':result.error||result.steps.map(s=>s.label).join('　›　');
+    output.textContent=!text?'⌘K・中文或 English・用「再」或 then 串接':result.error||result.steps.map(s=>/[一-鿿]/.test(text)?s.label:s.english||s.label).join('　›　');
     choices.replaceChildren();
-    if(result.ask){
+    if(result.options){
+      for(const option of result.options)button(choices,option,()=>fill(option,choice));
+    }else if(result.ask){
       ['瑪吉 Maggie','莎拉 Sara','兩隻 Both'].forEach((name,i)=>button(choices,name,()=>fill(text,i)));
     }else if(enabled&&!text){
-      for(const example of last?['再一次',...(last.at(-1).dog!=null?[last.at(-1).dog===1?'換瑪吉':'換莎拉']:[])]:['瑪吉過來','把燈調暗一點'])
+      for(const example of last?['再一次',...(last.at(-1).dog!=null?[last.at(-1).dog===1?'換瑪吉':'換莎拉']:[])]:['瑪吉過來','打開電視','拉窗簾','開燈'])
         button(choices,example,()=>fill(example));
     }else if(!result.steps){
       const prefix=text.match(/^.*(?:再|然後|\bthen\s+)/i)?.[0]||'';
-      for(const example of suggest(text))button(choices,example,()=>fill(prefix+example));
+      const hints=enabled?homeHints(text.slice(prefix.length)):[];
+      for(const example of hints.length?hints:suggest(text))button(choices,example,()=>fill(prefix+example));
     }
   }
   function show(open){

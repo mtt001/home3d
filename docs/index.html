@@ -3482,6 +3482,7 @@ const stage = document.getElementById('stage');
 installControls(stage,ownerCamera);
 loadOptional("./nl_command.js").then(m=>m?.install({stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
+  tv:livingTv,curtain:livingCurtain,windowBusy:()=>windowLean?.busy,
   projectDog:id=>{const g=groups.get(id);if(!g)return;const v=g.getWorldPosition(new THREE.Vector3());v.y+=48;return v.project(camera);},
   visible:id=>!!groups.get(id)?.visible,
   brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain}));
