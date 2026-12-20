@@ -9,7 +9,7 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
   root.scale.setScalar(.01);
   scene.add(root);
   root.add(avatar.root);
-  let ready = false, failed = false, loading = null, palms = null;
+  let ready = false, failed = false, loading = null, palms = null, feet = null;
   const fallbackRoot = new THREE.Group();
   fallbackRoot.scale.setScalar(100);
   fallbackRoot.add(fallback);
@@ -20,6 +20,7 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
       avatar.root.traverse(node => {
         if (node.isBone) palms[node.name.toLowerCase()] = node;
       });
+      if (palms.footl && palms.footr) feet = [palms.footl, palms.footr];
       ready = true;
     }).catch(() => { failed = true; });
     return loading;
@@ -46,5 +47,5 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     return [palms.palml, palms.palmr].map(bone =>
       bone.localToWorld(new THREE.Vector3(0,.18,0)));
   }
-  return {root, update, get failed() { return failed; }};
+  return {root, update, get feet() { return feet; }, get failed() { return failed; }};
 }

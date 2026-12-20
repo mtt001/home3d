@@ -18,19 +18,21 @@ test('owner loads lazily, poses in centimetre space, and exposes animated palms'
   const scene=new Group(),fallback=new Group(),rigRoot=new Group();
   fallback.userData={pose(){}};
   const palms=['PalmL','PalmR'].map(name=>Object.assign(new Group(),{name,isBone:true}));
-  palms.forEach(p=>rigRoot.add(p));
+  const feet=['FootL','FootR'].map(name=>Object.assign(new Group(),{name,isBone:true}));
+  [...palms,...feet].forEach(p=>rigRoot.add(p));
   let loads=0,pose;
   const owner=createWalkAvatar({THREE:{Group,Vector3},scene,fallback,createRig:()=>({
     root:rigRoot,load:async()=>{loads++;},update:p=>{pose=p;}
   })});
   const frame={position:new Vector3(4,2,8),direction:new Vector3(1,0,0),walking:true,visible:false,dt:.02};
-  owner.update(frame);assert.equal(loads,0);
+  owner.update(frame);assert.equal(loads,0);assert.equal(owner.feet,null);
   owner.update({...frame,visible:true});await Promise.resolve();
   const hands=owner.update({...frame,visible:true});
   assert.equal(loads,1);assert.equal(owner.root.scale.x,.01);
   assert.deepEqual(owner.root.position,frame.position);
   assert.equal(pose.walking,true);assert.equal(pose.yaw,Math.PI/2);
   assert.equal(hands.length,2);
+  assert.deepEqual(owner.feet,feet);
   assert.equal(owner.update(frame),null);
 });
 test('failed loading retains the procedural fallback',async()=>{
@@ -40,5 +42,6 @@ test('failed loading retains the procedural fallback',async()=>{
   const frame={position:new Vector3(),direction:new Vector3(0,0,-1),visible:true};
   owner.update(frame);await Promise.resolve();await Promise.resolve();
   assert.equal(owner.failed,true);
+  assert.equal(owner.feet,null);
   assert.equal(owner.update(frame).length,2);
 });

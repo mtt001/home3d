@@ -392,7 +392,7 @@ function setLake(on){
   lakeButton.textContent=on?'跟隨・Follow':'賞鴨・Ducks';
 }
 lakeButton.onclick=()=>setLake(!watchLake);
-let updateClips=null,attachClip=null;
+let updateFeet=null,updateClips=null,attachClip=null;
 let neighbour=null,street=null,streetText=null,garden=null,gameTime=0,returning=false;
 let dark=params.has('night'),rain=params.has('rain');
 if(!game)$('night').disabled=$('rain').disabled=true;
@@ -425,6 +425,9 @@ function loadStreet(){
   import('./lake_family.js').then(({lakeFamily})=>{
     lake=lakeFamily(T,scene,W.water.find(w=>w.n==='大湖'),inside);
   }).catch(error=>console.warn('Lake wildlife unavailable',error));
+  import('./foot_shadows.js').then(({footShadows})=>{
+    updateFeet=footShadows(T,scene,shadowMat.map,dogs);
+  }).catch(error=>console.warn('Using body shadows only',error));
   import('./leash_clips.js').then(({leashClips,attachSwivel})=>{
     updateClips=leashClips(T,scene);
     attachClip=attachSwivel;
@@ -726,6 +729,7 @@ function loop(){
     if(mode===2)leashes[0].visible=false;
     if(mode===4)leashes[1].visible=false;
   }else leashSystem.hide();
+  updateFeet?.(detailed,owner,dir);
   updateClips?.(detailed?leashes:null,dogs,tips);
   [man,...dogs].forEach((actor,i)=>{
     shadows[i].visible=actor.visible;

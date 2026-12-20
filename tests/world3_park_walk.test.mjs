@@ -642,3 +642,45 @@ test('Both dogs release at the muzzle and the ball stays independent of the turn
     }
   }
 });
+
+import {footShadows} from '../docs/walk3d/foot_shadows.js';
+test('Shoe and paw contacts share one draw, soften on lift and hide with their actors',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),mask=new T.Texture();
+  const dogs=[42,40].map((h,i)=>{
+    const dog=makeDogRig(T,{id:'狗-'+(i+1),h}).root;
+    dog.position.set(i?-.7:.7,1.2,2);dog.scale.setScalar(.01);
+    dog.userData.update(1/60,{state:'stand',standImmediate:true});
+    return dog;
+  });
+  const owner={root:new T.Group(),feet:[new T.Bone(),new T.Bone()]};
+  owner.root.position.y=1.2;
+  owner.root.add(...owner.feet);
+  owner.feet.forEach((f,i)=>f.position.set(i?-.14:.14,.08,0));
+  owner.root.updateMatrixWorld(true);
+  const draw=footShadows(T,scene,mask,dogs),dir=new T.Vector3(0,0,-1);
+  draw(true,owner,dir);
+  const mesh=scene.getObjectByName('Sole and paw contact'),g=mesh.geometry;
+  assert.equal(scene.children.length,1);
+  assert.equal(mesh.material.map,mask);
+  assert.equal(g.drawRange.count,60);
+  const pos=g.attributes.position,alpha=g.attributes.color;
+  for(let i=0;i<40;i++)assert.ok(Math.abs(pos.getY(i)-1.206)<1e-5);
+  assert.ok(pos.getX(8)>.4&&pos.getX(24)<-.4);
+  for(let i=0;i<=10;i++){
+    owner.feet[0].position.y=.085+i*.008;
+    owner.root.updateMatrixWorld(true);
+    draw(true,owner,dir);
+    const t=1-i*.008/.09;
+    assert.ok(Math.abs(alpha.getW(0)-t*t*(3-2*t))<1e-5);
+  }
+  owner.root.visible=false;dogs[1].visible=false;
+  draw(true,owner,dir);
+  assert.equal(g.drawRange.count,24);
+  const hip=dogs[0].getObjectByName('front-near-hip');
+  hip.position.y+=10;
+  draw(true,owner,dir);
+  assert.equal(g.drawRange.count,18);
+  draw(false,owner,dir);
+  assert.equal(mesh.visible,false);
+  assert.equal(g.drawRange.count,0);
+});
