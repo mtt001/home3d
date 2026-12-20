@@ -245,3 +245,7 @@ walk3d/park_craft.js. Generated in code without external textures or models.
 
 Original procedural cotton pillow, contrasting piping and compression morph
 in life_rest.js. No external textures, photos or models.
+### WORLD3 · Cove flowers
+
+Original procedural notched lily pads, layered flowers and folding petal
+animation in walk3d/lake_lilies.js. No external imagery or meshes.

@@ -109,6 +109,11 @@ export function lakeFamily(T,scene,water,inside){
   const saved=new T.Vector3(),rotation=new T.Quaternion();
   const poses=[];
   let time=0,blend=0,surface=null;
+  let lilies=null;
+  if(globalThis.document)import('./lake_lilies.js').then(({lakeLilies})=>{
+    lilies=lakeLilies(T,water,inside);
+    if(lilies)group.add(lilies.mesh);
+  }).catch(error=>console.warn('Using the reed bank only',error));
   const plane=water.id&&scene.getObjectByName(water.id);
   if(plane)import('./lake_surface.js').then(({lakeSurface})=>{
     surface=lakeSurface(T,plane);
@@ -116,6 +121,7 @@ export function lakeFamily(T,scene,water,inside){
   return {group,update(active,dt,night,rain){
     group.visible=active;
     if(!active){surface?.(false,dt,night,rain);return;}
+    lilies?.update(dt,night,rain);
     time+=Math.min(.1,dt);
     const {travel,slow,dip,probe,t}=feeding(time);
     const lead=swim(travel);

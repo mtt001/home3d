@@ -826,3 +826,42 @@ test('Both park fittings share a mesh outside the fetch corridor and keep the se
     else globalThis.document=original;
   }
 });
+
+import {lakeLilies,lilyBeds} from '../docs/walk3d/lake_lilies.js';
+test('Water lilies leave room for the whole brood and the feeding rings throughout a lap',()=>{
+  for(const [x,z,s] of lilyBeds){
+    for(const dx of [-.47,.47])for(const dz of [-.47,.47])assert.ok(onLake(x+dx,z+dz,lake.p));
+    for(let i=0;i<560;i++){
+      for(let j=0;j<4;j++){
+        const q=swim(i/10,j);
+        assert.ok(Math.hypot(q.x-x,q.z-z)>.41*s+.77);
+        if(!j)assert.ok(Math.hypot(q.x+.406*Math.sin(q.yaw)-x,q.z+.406*Math.cos(q.yaw)-z)>.41*s+.75);
+      }
+    }
+  }
+});
+test('Cove flowers fold smoothly at night while the pads stay afloat and stationary',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  assert.equal(lakeLilies(T,lake,()=>false),null);
+  const {mesh,update}=lakeLilies(T,lake,onLake);
+  const {position}=mesh.geometry.attributes,fold=mesh.geometry.morphAttributes.position[0];
+  assert.equal(position.count,fold.count);
+  assert.ok(position.count/3<2300);
+  let moving=0;
+  for(let i=0;i<position.count;i++){
+    assert.ok(position.getY(i)>.005&&fold.getY(i)>.005);
+    assert.ok(onLake(position.getX(i),position.getZ(i),lake.p));
+    if(position.getY(i)<.03)assert.equal(position.getY(i),fold.getY(i));
+    if(fold.getY(i)>position.getY(i))moving++;
+  }
+  assert.ok(moving>1000);
+  for(const [night,rain,goal] of [[true,false,1],[false,true,.26],[false,false,0]]){
+    for(let i=0;i<240;i++){
+      const before=mesh.morphTargetInfluences[0];
+      update(1/60,night,rain);
+      assert.ok(Math.abs(mesh.morphTargetInfluences[0]-before)<.033);
+      assert.ok(Math.abs(mesh.position.y)<=.004);
+    }
+    assert.ok(Math.abs(mesh.morphTargetInfluences[0]-goal)<.001);
+  }
+});
