@@ -112,3 +112,49 @@ test(
     }
   },
 );
+
+test('coffee at the 4C counter: thumb opposes all four pads until the cup is down', { skip }, async () => {
+  const { avatar, bone, THREE: T } = await load();
+  const hand = avatar.root.getObjectByName('outfit-baked');
+  const parts = ['thumb-r', ...[0, 1, 2, 3].map((i) => 'finger-r-' + i + '-c')].map((name) =>
+    hand.userData.parts.find((p) => p.name === 'outfit-' + name),
+  );
+  const thumb = bone('thumb1r'),
+    rest = thumb.position.clone();
+  const life = { ...coffee, choreography: true, weight: 1 };
+  const opts = { x: coffee.end.x, z: coffee.end.y, yaw: coffee.yaw, visible: true, dt };
+  const v = new T.Vector3(),
+    gaps = parts.map(() => 0);
+  let held = 0,
+    min = Infinity;
+  for (let i = 0; i <= 510; i++) {
+    life.t = i * dt;
+    avatar.update({ ...opts, life });
+    const cup = avatar.root.getObjectByName('life-R');
+    const closed = coffeeGrip(life) >= 0.78;
+    if (closed) held++;
+    for (const [index, p] of parts.entries()) {
+      let gap = Infinity,
+        z;
+      for (let j = 0; j < p.vertexCount; j++) {
+        cup.worldToLocal(hand.localToWorld(hand.getVertexPosition(p.vertexStart + j, v)));
+        const radius = 4 + (0.8 * (v.y + 4.6)) / 9.4;
+        const distance = Math.max(Math.hypot(v.x + 7, v.z) - radius, Math.abs(v.y) - 5);
+        if (distance < gap) {
+          gap = distance;
+          z = v.z;
+        }
+      }
+      min = Math.min(min, gap);
+      if (!closed) continue;
+      assert.ok(index ? z < -3.5 : z > 2.5, 'opposite sides at frame ' + i);
+      gaps[index] = Math.max(gaps[index], Math.abs(gap));
+    }
+  }
+  console.log({ held, gaps, min });
+  assert.ok(held > 390 && min >= 0 && gaps.every((g) => g < 0.1));
+  avatar.update({ ...opts, life: { ...life, t: 3.5 } });
+  assert.ok(thumb.position.distanceTo(rest) > 0.01);
+  avatar.update(opts);
+  assert.ok(thumb.position.distanceTo(rest) < 1e-6);
+});
