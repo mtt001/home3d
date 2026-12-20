@@ -473,6 +473,16 @@ test('R7: the HUD workout list renders both names, highlights the running row, h
       for (const fn of root.listeners.click) fn({ type:'click',target:review,detail:1,stopPropagation() {},preventDefault() {} });
     }
     assert.deepEqual(picked.slice(3), ['rate','repeat','pause']);
+    // Selecting a whole series uses a plain button, not a move row.
+    // Its sheet should also close so it does not cover the avatar.
+    const series = new Node();
+    series.dataset.action = 'workoutGo';
+    series.dataset.move = 'warmup-set';
+    touch(menu);
+    assert.equal(menu.getAttribute('aria-expanded'), 'true');
+    touch(series);
+    assert.equal(menu.getAttribute('aria-expanded'), 'false');
+    assert.equal(picked.at(-1), 'warmup-set');
     // idle or easing out: hidden
     ex.stop(); run(ex, 0.3); hud.setWorkout(ex.state, ex.routine);
     assert.equal(panel.hidden, true, 'hidden while easing out');

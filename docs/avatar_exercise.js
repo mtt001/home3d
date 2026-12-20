@@ -32,7 +32,9 @@ export const DIMS = {
 };
 
 /** Ankle height at which a shoe pitched `toe` radians (toes down) just touches the floor with its toe tip (sole 6.3 cm below the ankle, tip 19 cm ahead). */
-export const footU = (toe) => 6.3 * Math.cos(toe) + 19 * Math.sin(toe) - 1.55;
+// Below zero the heel, not the forefoot, is the centre of support.
+// Fit to the rounded heel of the two in-game shoes up to 0.32 rad.
+export const footU = (toe) => toe < 0 ? 4.75 + 1.65 * toe * toe : 6.3 * Math.cos(toe) + 19 * Math.sin(toe) - 1.55;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const cosine = (p) => 0.5 - 0.5 * Math.cos(2 * Math.PI * p);   // 0 at the top of a rep, 1 at the bottom
@@ -40,12 +42,14 @@ const mix = (a, b, k) => a + (b - a) * k;
 
 export function makePose() {
   return {
-    armArc: 0, overhead: 0, run: 0, waist: 0, cross: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
+    kneeTap: 0, shrug: 0, protract: 0, armArc: 0, overhead: 0, run: 0, waist: 0, cross: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
     feet: [{ s: 0, f: 0, u: 0, toe: 0 }, { s: 0, f: 0, u: 0, toe: 0 }],
     hands: [{ s: 0, f: 0, u: 0, floor: 0 }, { s: 0, f: 0, u: 0, floor: 0 }]
   };
 }
 export function copyPose(to, from) {
+  to.kneeTap = from.kneeTap ?? 0;
+  to.shrug = from.shrug ?? 0; to.protract = from.protract ?? 0;
   to.waist = from.waist ?? 0;
   to.cross = from.cross ?? 0;
   to.armArc = from.armArc ?? 0;
@@ -56,6 +60,9 @@ export function copyPose(to, from) {
   return to;
 }
 export function lerpPose(out, a, b, k) {
+  out.kneeTap = mix(a.kneeTap ?? 0, b.kneeTap ?? 0, k);
+  out.shrug = mix(a.shrug ?? 0, b.shrug ?? 0, k);
+  out.protract = mix(a.protract ?? 0, b.protract ?? 0, k);
   out.waist = mix(a.waist ?? 0, b.waist ?? 0, k);
   out.cross = mix(a.cross ?? 0, b.cross ?? 0, k);
   out.armArc = mix(a.armArc ?? 0, b.armArc ?? 0, k);
@@ -72,6 +79,7 @@ export function lerpPose(out, a, b, k) {
 
 const SIDE = [1, -1];   // index 0 is his left (+s)
 function stand(o) {
+  o.kneeTap = o.shrug = o.protract = 0;
   o.waist = o.cross = o.armArc = o.overhead = o.run = 0;
   o.shift = 0; o.lean = 0; o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
   for (let i = 0; i < 2; i++) {
@@ -233,6 +241,17 @@ export const FITNESS = [
   {id:'heelRaise',name:'站姿提踵',en:'Heel raises',reps:10,repTime:2.4},
   ROUTINE.at(-1)
 ];
+// Optional six minutes of movement, independent of both the strength
+// circuit and the jog clock. Alternating reps count each contact once.
+// Sequence: NHS "How to warm up before exercising" (no external assets).
+// Space in the furnished room is limited, so the march stays in place.
+export const WARMUP = [
+  {id:'warmMarch',name:'輕鬆踏步',en:'Easy march',reps:270,repTime:2/3},
+  {id:'heelDig',name:'腳跟點地',en:'Heel digs',reps:60,repTime:1},
+  {id:'kneeTouch',name:'對側碰膝',en:'Knee taps',reps:30,repTime:1},
+  {id:'shoulderRoll',name:'肩膀繞環',en:'Shoulder rolls',reps:20,repTime:3},
+  {id:'kneeBend',name:'淺屈膝',en:'Knee bends',reps:10,repTime:3}
+];
 export const STRETCH = [
   {id:'reach',name:'向上伸展',en:'Overhead reach',seconds:12},
   {id:'sideReach',name:'體側伸展',en:'Side bend',seconds:24,paired:true},
@@ -254,7 +273,7 @@ const isStretch=plan=>plan===STRETCH||plan===MOBILITY;
 // stand-in transition the first swing is left, landing at t=1/3 s.
 const SPM=180;
 const JOG=[{id:'jog',name:'原地超慢跑',en:'180 steps/min',seconds:Infinity}];
-const programs=new Map([['fitness-set',FITNESS],['stretch-set',STRETCH],['mobility-set',MOBILITY],['jog-set',JOG]]);
+const programs=new Map([['fitness-set',FITNESS],['warmup-set',WARMUP],['stretch-set',STRETCH],['mobility-set',MOBILITY],['jog-set',JOG]]);
 const beatAt=t=>t*(SPM/60)+1e-9;
 function jog(o,t){
   stand(o);
@@ -474,6 +493,110 @@ function mobility(o,move,t){
   }
   return o;
 }
+// Warm-up cycles begin and finish with two soles planted. In the middle
+// of the march the arms carry through the beat rather than returning to
+// an idle stance on every footfall.
+function warmPose(o,move,t) {
+  stand(o);
+  const {id,repTime,reps}=move;
+  const duration=repTime*reps;
+  const rep=Math.min(reps-1,Math.floor(t/repTime)), p=t/repTime-rep;
+  const edge=Math.min(t,duration-t);
+  const fade=sm(edge/.64);
+  if(id==='kneeBend'){
+    const down=sm(p/.48)*sm((1-p)/.46);
+    o.pf-=5.6*down; o.pu-=8.75*down;
+    o.trunk=.15*down; o.headUp=.055*down;
+    shoulderOf(o,sh);
+    const lift=sm(edge/1.25), angle=1.48*lift;
+    for(let i=0;i<2;i++){
+      const h=o.hands[i];
+      h.f=mix(h.f,sh.f+50*Math.sin(angle),sm(lift*3));
+      h.s=mix(h.s,SIDE[i]*16.5,lift);
+      h.u=mix(h.u,sh.u-51*Math.cos(angle),sm(lift*3));
+    }
+    return o;
+  }
+  if(id==='shoulderRoll'){
+    // A step every 0.75 s under a much slower shoulder circle. Finish
+    // each group of five at the same neutral position before reversing.
+    const a=2*Math.PI*sm(p);
+    o.shrug=(1-Math.cos(a))*.94;
+    o.protract=(rep%10<5?-1:1)*2.8*Math.sin(a);
+  }
+  const rolls=id==='shoulderRoll', dig=id==='heelDig', tap=id==='kneeTouch';
+  const beat=rolls?t/.75:t/repTime, side=Math.floor(beat)%2;
+  const phase=beat%1, sign=SIDE[side], rising=Math.sin(phase*Math.PI)**2;
+  const drive=dig?sm(phase/.38)*sm((1-phase)/.38):rising;
+  const foot=o.feet[side];
+  o.shift=-sign*(tap?11:dig?8:7.2)*drive;
+  o.lean=sign*.024*drive; o.kneeOut=.073;
+  o.pu-=(dig?4.8:tap?1.05:.82)*drive;
+  o.trunk=(dig ? .065 : tap ? .073 : .022)*drive;
+  if (tap) o.kneeTap=sign*sm(drive/.78);
+  if(dig){
+    // The heel reaches forward before weight returns to centre. Hold a
+    // quiet contact while the toe remains up and the opposite arm extends.
+    foot.toe=-.32*drive;
+    foot.f+=27*drive;
+    foot.u=footU(foot.toe)+7*Math.sin(Math.PI*drive);
+  }else{
+    const amplitude=rolls?6:tap?34:8+5*sm(t/60);
+    foot.u+=amplitude*drive;
+    foot.f+=(tap?16:4.1)*drive;
+    foot.s-=(tap?2:1)*sign*drive;
+  }
+  shoulderOf(o,sh);
+  for(let i=0;i<2;i++){
+    const h=o.hands[i], limb=SIDE[i];
+    if(rolls){
+      h.u+=o.shrug-.8*drive;
+      h.s+=o.shift;
+      h.f+=o.protract-4*limb*Math.sin(Math.PI*beat)*fade;
+    }else if(tap){
+      const meet=i!==side;
+      h.s+=o.shift*.6;
+      h.s=mix(h.s,meet?-sign*6:limb*28,drive);
+      h.f=mix(h.f,meet?29:-10,drive);
+      h.u=mix(h.u,meet?96.14:86,drive);
+      if(meet)h.u+=7*Math.sin(drive*Math.PI);
+    }else if(dig){
+      const reach=i!==side;
+      h.s+=o.shift;
+      h.f=mix(h.f,sh.f+(reach?49:13),drive);
+      h.u=mix(h.u,sh.u-(reach?8:24),drive);
+    }else{
+      const arm=-limb*.39*Math.sin(Math.PI*beat-.16);
+      h.s=mix(h.s,limb*20+o.shift*.8,fade);
+      h.f=mix(h.f,sh.f+24*Math.sin(arm)+27*Math.cos(arm-.23),fade);
+      h.u=mix(h.u,sh.u-26*Math.cos(arm)+28*Math.sin(arm-.23),fade);
+    }
+  }
+  o.run = rolls ? 0 : tap ? .5*drive : fade*.88;
+  return o;
+}
+
+function warmLabel(move, t) {
+  const n=Math.min(move.reps-1,Math.floor(t/move.repTime));
+  const direction=n%2?'右':'左';
+  let label,tip,side='',count=n+1,total=move.reps;
+  if(move.id==='warmMarch'){
+    count=Math.max(1,180-Math.floor(t));total=180;
+    tip=['輕鬆踏步，腳步放小','抬左腳時擺右臂','腰背立直，肩膀放鬆','穩穩落地，左右交替'][Math.floor(t/12)%4];
+    label=move.name+'・還有 '+count+' 秒';
+  }else if(move.id==='shoulderRoll'){
+    count=n%5+1;total=5;side=n%10<5?'向前':'向後';
+    tip='第 '+(1+Math.floor(n/10))+' 組，雙臂放鬆';
+  }else if(move.id==='kneeBend'){
+    tip=t%3<1.5?'雙手前伸，輕屈雙膝':'回到站姿，手臂平舉';
+    if(t>28.8)tip='站直，放鬆雙臂';
+  }else {
+    side=direction;
+    tip=move.id==='heelDig'?'腳尖抬起，對側手前伸':'膝蓋迎向對側手掌';
+  }
+  return {label:label||move.name+'・'+side+' '+count+'/'+total,count,total,tip,direction:side};
+}
+
 function conditioning(o,id,p,side){
   stand(o);
   const k=cosine(p);
@@ -501,6 +624,8 @@ export function movePose(out, move, t) {
   const p = move.repTime ? (t / move.repTime) % 1 : 0;
   const rep = move.repTime ? Math.min(move.reps - 1, Math.floor(t / move.repTime)) : 0;
   switch (move.id) {
+    case 'warmMarch': case 'heelDig': case 'kneeTouch': case 'shoulderRoll': case 'kneeBend':
+      return warmPose(out,move,t);
     case 'jog': return jog(out,t);
     case 'march': case 'heelRaise': return conditioning(out,move.id,p,rep%2);
     case 'upperBack': case 'triceps': case 'adductor': case 'hipFront':
@@ -854,6 +979,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     trans=0;
   }
   const stageLabel = (move, time) => {
+    if (routine===WARMUP) return warmLabel(move,time);
     if(routine===JOG){
       const count=Math.floor(beatAt(time)),seconds=Math.floor(time+1e-9);
       const elapsed=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
@@ -874,7 +1000,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   };
   function start() {
     if (running && !ending) return;
-    if(isStretch(routine)||routine===JOG)routine=FITNESS;
+    if(isStretch(routine)||routine===JOG||routine===WARMUP)routine=FITNESS;
     if (!running) { floor?.reset(); copyPose(pose,upright); }
     resumeNormal();
     running = true; ending = false; stage = 0; t = 0; loops = 0;
@@ -889,7 +1015,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
    *  continues in order from there. Choosing the move already running restarts it. Returns false when idle or unknown. */
   function goTo(id) {
     // A programme switch shares the normal transition from the current pose.
-    const next=(routine===FITNESS||isStretch(routine)||routine===JOG)?programs.get(id)??routine:routine;
+    const next=(routine===FITNESS||routine===WARMUP||isStretch(routine)||routine===JOG)?programs.get(id)??routine:routine;
     if(programs.has(id)&&next===routine)return false;
     const index = next!==routine?0:routine.findIndex((m) => m.id === id);
     if (!running || ending || index < 0) return false;
@@ -958,8 +1084,8 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     state.preparing=!!passage && t<duration;
     state.tip=state.preparing?phase:t<duration?'準備':info.tip||coaching(move,tm);
     if(state.preparing){state.count=0;state.label=move.name+'・'+phase;}
-    state.series=routine===MOBILITY?'mobility':routine===STRETCH?'stretch':null;
-    state.program=routine===JOG?'jog':isStretch(routine)?'stretch':routine===FITNESS?'fitness':null;
+    state.series=routine===WARMUP?'warmup':routine===MOBILITY?'mobility':routine===STRETCH?'stretch':null;
+    state.program=routine===JOG?'jog':isStretch(routine)?'stretch':routine===FITNESS||routine===WARMUP?'fitness':null;
     state.direction=info.direction||'';
     state.seconds = tm; state.loops = loops; state.moving = true;
     return state;

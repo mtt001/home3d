@@ -266,6 +266,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     parts.palmL && parts.palmR && parts.thighL && parts.thighR && parts.shinL && parts.shinR && parts.footL && parts.footR);
   const saved = new Map();
   for (const bone of Object.values(parts)) if (bone) saved.set(bone, new THREE.Quaternion());
+  const shoulders = [side('shoulder','l'), side('shoulder','r')];
+  for (const bone of shoulders) if (bone) saved.set(bone, new THREE.Quaternion());
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
   const qDelta = new THREE.Quaternion(), qParent = new THREE.Quaternion(), qInverse = new THREE.Quaternion();
   const ankles = [new THREE.Vector3(), new THREE.Vector3()];
@@ -426,7 +428,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.foot.position.copy(l.foot.parent.worldToLocal(vTmp.copy(ankleW)));
       if (yawK > 0) rotate(l.foot, Y, (l.plantYaw - facing) * yawK);
       if (l.heel > 1e-4) rotate(l.foot, X, Math.asin(clampNumber(l.heel / (FOOT_ARM * unit), 0, 0.9)));
-      if (l.toe > 1e-4) rotate(l.foot, X, l.toe);
+      if (Math.abs(l.toe) > 1e-4) rotate(l.foot, X, l.toe);
     }
   }
 
@@ -958,6 +960,18 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       tip.crossVectors(exDir, exShoulder).normalize();
       reorient(headBone, qAim.setFromAxisAngle(tip, clampNumber(chin, -.4, .4)));
     }
+    // Rotate each collarbone about its own joint. The shoulder socket
+    // travels around an ellipse while the arm IK keeps the hands relaxed.
+    if (spec.protract || spec.shrug) {
+      for (let i = 0; i < 2; i++) {
+        const clavicle = shoulders[i], arm = i ? parts.armR : parts.armL;
+        if (!clavicle || arm.parent !== clavicle) continue;
+        exTmp.setFromMatrixPosition(arm.matrixWorld).sub(tip.setFromMatrixPosition(clavicle.matrixWorld));
+        exDir.copy(exTmp).addScaledVector(vForward, (spec.protract || 0) * w);
+        exDir.y += (spec.shrug || 0) * w;
+        reorient(clavicle, qAim.setFromUnitVectors(exTmp.normalize(),exDir.normalize()));
+      }
+    }
     // legs
     kneeOut = spec.kneeOut;
     for (let i = 0; i < 2; i++) {
@@ -1058,6 +1072,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const SIT_TIME = 0.7, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
   // Bodyweight exercise (R6): last pose asked for, and how much of it is applied (fades in and out over EXERCISE_FADE).
   const exLast = makePose(), exTarget = new THREE.Vector3(), exHandQ = new THREE.Quaternion(), exHandM = new THREE.Matrix4();
+  const tapQ = new THREE.Quaternion(), tapOffset = [1, -1].map(s =>
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(-.45,0,-s*.78,'ZXY')));
   const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
   let exW = 0;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
@@ -1400,7 +1416,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         for (let i = 0; i < 2; i++) {
           const h = exLast.hands[i];
           gait.place(h.s, h.f, h.u, exTarget);
-          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor, brace: h.floor, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc, cross: exLast.cross });
+          const tap=Math.max(0,(i ? 1 : -1)*exLast.kneeTap);
+          const hand=tap ? tapQ.multiplyQuaternions(exHandQ,tapOffset[i]) : h.floor>0 ? exHandQ : null;
+          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand, palmWeight: tap||h.floor,
+            brace: h.floor, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc, cross: exLast.cross });
           if (exLast.run) playPose.arms.grip(i ? 'R' : 'L', .34 * exLast.run * exK);
         }
         if (exLast.armArc) playPose.arms.cupElbow?.(exLast.armArc, exK);

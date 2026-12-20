@@ -266,7 +266,9 @@ export function createHUD({ host, getActions = () => ({}) }) {
       else command(action,(action==='dog'?'鏡頭':'主人')+' → '+(button.getAttribute?.('aria-label')||button.textContent),t=>{
         if(root.isConnected===false||button.disabled)return t.fail('請先進入可操作的視角');
         invoke();
-        if ((action==='formView' || button.classList?.contains('wp-row')) && wpanel?.dataset.expanded==='true')
+        // A set selection starts the demonstration just like a move row.
+        // Fold the compact sheet immediately so it cannot hide the owner.
+        if ((action==='formView' || action==='workoutGo') && wpanel?.dataset.expanded==='true')
           setWorkoutMenu(false);
         t.done();
       });
@@ -380,7 +382,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
   const reviewKeys=wpanel?.querySelector?.('.wp-review');
   const slowKey=reviewKeys?.querySelector?.('[data-move="rate"]');
   let playbackKey='';
-  const planned = (m) => m.id==='jog'?'180 步/分':m.paired ? `${m.seconds/2}s × 2` : m.seconds ? `${m.seconds} s` : m.perSide ? `×${m.perSide} 左右` : `×${m.reps}`;
+  const planned = (m) => m.id==='warmMarch'?'3 分鐘':m.id==='shoulderRoll'?'2 組 × 10':m.id==='jog'?'180 步/分':m.paired ? `${m.seconds/2}s × 2` : m.seconds ? `${m.seconds} s` : m.perSide ? `×${m.perSide} 左右` : `×${m.reps}`;
   function setWorkoutMenu(open) {
     wpanel.dataset.expanded=String(open);
     const key=wpanel.querySelector('.wp-menu');
@@ -421,9 +423,18 @@ export function createHUD({ host, getActions = () => ({}) }) {
       }
       const series=wpanel.querySelector?.('.wp-series');
       if(series){
-        series.hidden=state.program!=='stretch';
-        for(const btn of series.querySelectorAll('button'))
-          btn.setAttribute('aria-pressed',String(btn.dataset.move===state.series+'-set'));
+        const fitness=state.program==='fitness';
+        series.hidden=!fitness && state.program!=='stretch';
+        series.setAttribute?.('aria-label',fitness?'健身課程':'拉筋課程');
+        const choices=fitness ? [['warmup','暖身 5 式','暖身五式，約六分鐘'],['fitness','訓練 8 式','肌力和有氧八式']]
+          : [['stretch','全身 6 式','全身拉筋，六式'],['mobility','肩髖 4 式','肩髖拉筋，四式']];
+        let i=0;
+        for(const btn of series.querySelectorAll('button')){
+          const [id,caption,label]=choices[i++];
+          btn.dataset.move=id+'-set'; btn.textContent=caption;
+          btn.setAttribute('aria-label',label);
+          btn.setAttribute('aria-pressed',String(id===(state.series||state.program)));
+        }
       }
       for (const old of wpanel.querySelectorAll('.wp-row')) old.remove();
       for (const m of moves) {
@@ -451,7 +462,10 @@ export function createHUD({ host, getActions = () => ({}) }) {
       const tip=state.program==='jog'?`${state.count} 步・${state.tip}`:(slow?'0.5×　':'')+(state.tip||'');
       if(coach.textContent!==tip)coach.textContent=tip;
     }
-    const count = state.preparing ? '準備' : state.program==='jog' ? state.direction : state.program==='stretch' ? `${state.direction||''} ${state.count}s` : state.move === 'plank' || state.move === 'rest' ? `${state.count}/${state.total} s` : `${state.count}/${state.total}`;
+    const count = state.preparing ? '準備' : state.series==='warmup'
+      ? state.move==='warmMarch' ? Math.floor(state.count/60)+':'+String(state.count%60).padStart(2,'0')
+        : (state.direction||'')+' '+state.count+'/'+state.total
+      : state.program==='jog' ? state.direction : state.program==='stretch' ? `${state.direction||''} ${state.count}s` : state.move === 'plank' || state.move === 'rest' ? `${state.count}/${state.total} s` : `${state.count}/${state.total}`;
     if (state.move !== wpCurrent) {
       for (const [id, row] of wpRows) {
         const on = id === state.move;

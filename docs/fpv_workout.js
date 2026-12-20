@@ -73,8 +73,8 @@ const limit01=v=>Math.max(0,Math.min(1,v));
 const mix=(a,b,k)=>a+(b-a)*k;
 const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const ease=t=>t*t*(3-2*t);
-const profile=new Set(['pushup','plank','hinge','calf','lunge','jog','heelRaise','hipFront','upperBack']);
-const frontal=new Set(['jacks','reach','sideReach','chest','shoulder','triceps','adductor']);
+const profile=new Set(['pushup','plank','hinge','calf','lunge','jog','heelRaise','hipFront','upperBack','heelDig','kneeBend']);
+const frontal=new Set(['jacks','reach','sideReach','chest','shoulder','triceps','adductor','kneeTouch']);
 const offset=(a,r)=>({dx:Math.sin(a)*r,dz:Math.cos(a)*r});
 
 function framing(point,yaw,clip) {
@@ -123,7 +123,7 @@ export function createFormView() {
       // its toe above the action bar, even on short landscape viewports.
       // Keep the lens steady through the hold, breath and change of side.
       const longStep=state.move==='hipFront';
-      const room=longStep ? (mode==='front' ? 61 : 37) : state.move==='lunge' ? 29 : 8;
+      const room=longStep ? (mode==='front' ? 61 : 37) : state.move==='lunge' ? 29 : state.move==='heelDig' ? 20 : 8;
       const depth=mix(room,79,floor);
       split=mix(split,longStep&&mode==='front'?1:0,rise);
       ahead=mix(ahead,depth,rise);
