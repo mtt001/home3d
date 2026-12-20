@@ -78,7 +78,7 @@ export function installStreetView({camera,homeWorld,cx,cy,origin,resize,resetStr
     if(!world?.active)return ' ｜ 請開啟大環境以查看街道';
     const walkers=world.layers.get('pedestrians')?.loaded.get('all')?.userData.mobility?.walkers;
     const passing=walkers?.some(p=>Math.abs(p.x+10.55)<5&&Math.abs(p.z+4.65)<9);
-    return ' ｜ 四樓窗景，街景僅供地面方位參考'+(passing?' · 巷口有行人':'');
+    return ' ｜ 四樓窗景，街景僅供地面方位參考'+(passing?' ｜ 巷口有行人':'');
   }
   function blend(){
     alpha.disabled=!overlay.checked;
@@ -121,7 +121,7 @@ export function installStreetView({camera,homeWorld,cx,cy,origin,resize,resetStr
     camera.getWorldDirection(direction);
     const angles=cameraPose(0,0,direction,origin);
     const fov=horizontalFov(camera.getEffectiveFOV(),camera.aspect);
-    const info='朝向 '+Math.round(angles.heading)%360+'° · 俯仰 '+Math.round(angles.pitch)+'° · 水平視野 '+fov+'°'+
+    const info='朝向 '+Math.round(angles.heading)%360+'° ｜ 俯仰 '+Math.round(angles.pitch)+'° ｜ 水平視野 '+fov+'°'+
       (point==='balcony'?gateNote():'');
     if(readout.textContent!==info)readout.textContent=info;
     if(!sync)return;

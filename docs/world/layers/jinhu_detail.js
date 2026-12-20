@@ -71,7 +71,7 @@ export function addJinhuDetail(group,context){
   if(!ground||!t.worldToPlan||!T.LOD)return;
   const touch=globalThis.navigator?.maxTouchPoints>1;
   const lod=new T.LOD(),near=new T.Group();
-  lod.name='金湖路 · 近景';
+  lod.name='金湖路 ｜ 近景';
   lod.position.set(550,t.gradeCm+200,550);
   near.position.copy(lod.position).negate();
   const meshes=buildMeshes(T,near,jinhuLayout(context,!touch),{
