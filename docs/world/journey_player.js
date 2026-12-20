@@ -425,7 +425,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
   const fovFade=createSeamFade(),lightFade=createSeamFade(),seamSmoother=createSeamSmoother();
-  return {update(dt){
+  return {async walkTogether(ticket){
+    await loadRoutes();
+    if(ticket.state!=='running'||!data||active||starting)return false;
+    ticket.stop=()=>loadController?.abort();
+    await start.onclick();
+    return active;
+  },update(dt){
     if(!active)return;
     const wasPlaying=journey.playing;
     // Paused frames, seeks and scrubbing are not a slow device: only a playing, undisturbed walk is measured.
