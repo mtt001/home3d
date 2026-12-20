@@ -359,7 +359,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
       const heel = -.10, toe = .60, span = toe - heel;
       const footWidth = t => .118 + .062 * Math.sin(Math.PI * Math.min(1, t / .72)) ** .7 - .02 * Math.max(0, (t - .8) / .2);
       const spring = t => .032 * Math.max(0, (t - .78) / .22) ** 2;
-      const sneaker = add(foot, loft(22, 16, (t, a) => {
+      const sneaker = add(foot, loft(16, 16, (t, a) => {
         const [u, v] = squircle(a, 3.2), e = rounded(t, .06, .14);
         const bottom = -.075 + spring(t), top = .145 - .105 * Math.min(1, Math.max(0, (t - .3) / .7)) ** .85;
         const mid = (top + bottom) / 2, half = (top - bottom) / 2;
@@ -377,7 +377,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
         pieces.push({ geometry: new THREE.BoxGeometry(.04, .03, .05), color: lace, matrix: place(-.015, heel + .012, .12, 0, 0, 0) });
         add(foot, mergeColored(pieces), shoeDetailMaterial, `sneaker-laces-${side}`);
       }
-      const sole = add(foot, loft(22, 16, (t, a) => {
+      const sole = add(foot, loft(16, 16, (t, a) => {
         const [u, v] = squircle(a, 4), e = rounded(t, .05, .1);
         return [-.015 + footWidth(t) * e * u, heel + span * t, -.092 + spring(t) * 1.15 + .024 * v * Math.max(e, .4)];
       }), soleMaterial, `sneaker-sole-${side}`);
