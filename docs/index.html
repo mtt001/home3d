@@ -2899,6 +2899,7 @@ globalThis.__livingE={curtain:livingCurtain,tv:livingTv,rain:roomRain};   // deb
 globalThis.__windowLean=windowLean;   // debug / screenshot hook
 let lastFrame = 0;
 let xrWasPresenting = false;
+let lifePower=null;
 function loop(now=0, frame=null) {
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
   lastFrame = now;
@@ -2906,6 +2907,13 @@ function loop(now=0, frame=null) {
   play.tick(dt);
   windowLean?.tick(dt);
   livingCurtain?.tick?.(dt);
+  const routine=fpv.ownerActivity?.id;
+  if(livingTv && (routine==='tv'||routine==='sleep')){
+    lifePower ??= livingTv.on;
+    livingTv.state.setOn(routine==='tv');
+  }else if(livingTv && lifePower!==null){
+    livingTv.state.setOn(lifePower);lifePower=null;
+  }
   livingTv?.tick?.(dt);
   roomRain?.tick?.(dt);
   const runtimeBrain = travelBrain || dogBrain;
@@ -2914,6 +2922,7 @@ function loop(now=0, frame=null) {
       life:true,seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
       hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       workout:()=>fpv.workoutState,
+      ownerActivity:()=>fpv.ownerActivity,
       onWorkoutBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'invite'}})),
       owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
       busy:!!play.game.phase||document.body.classList.contains('journey-active')||towerMode
@@ -3008,14 +3017,24 @@ function loop(now=0, frame=null) {
       for(const o of objects)if(o.visible){streetHidden.push(o);o.visible=false;}
     }
   }
+  const dark=fpv.lightsOut;
+  if(dark){
+    for(const light of [sun,hemisphere,interiorFill,...interiorLights]){
+      nightRestore.push([light,light.intensity]);
+      light.intensity*=1-dark*(light.isPointLight?1:.94);
+    }
+  }
   try { renderDogView(groups,fpv.lensDogId,()=>renderFrame(xrPresenting)); }
   finally {
+    for(const [light,power] of nightRestore)light.intensity=power;
+    nightRestore.length=0;
     for(const o of streetHidden)o.visible=true;
     streetHidden.length=0;
   }
   performancePanel.recordRender(performance.now());
 }
 const streetHidden=[];
+const nightRestore=[];
 function renderFrame(xrPresenting){
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
