@@ -1229,3 +1229,52 @@ test('Waiting dogs lift their gaze at the apex, lower it at pickup and perk up f
     assert.ok(Math.abs(reaction(6.9).tilt)>.24);
   }
 });
+
+import {throwPose,throwContact,heldSize,THROW_AT} from '../docs/walk3d/fetch_throw.js';
+test('Outdoor throw swaps hands, releases smoothly and keeps fallback size and reach',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  assert.equal(throwPose(T,null),undefined);
+  for(const k of [0,1]){
+    let last;
+    for(let i=0;i<=180;i++){
+      const beat=parkBeat(8*k+i/60),pose=throwPose(T,beat),r=pose?.reaches[0];
+      assert.equal(heldSize(beat,null),beat.size);
+      if(i<=30||i>=153)assert.equal(pose,undefined);
+      if(!r)continue;
+      assert.equal(r.side,k?'R':'L');
+      assert.equal(Math.sign(r.target.x),k?-1:1);
+      if(last){
+        assert.ok(r.target.distanceTo(last.target)<4.1);
+        assert.ok(Math.abs(r.weight-last.weight)<.055);
+        assert.ok(Math.abs(r.grip-last.grip)<.16);
+      }
+      if(i===80)assert.ok(r.grip===1&&r.target.z<0&&heldSize(beat,true)===1);
+      if(i===108)assert.ok(r.grip<.2&&r.target.z>45);
+      last=r;
+    }
+  }
+});
+
+test('Throw departs from the active palm and ignores hand motion until the original first bounce',{skip:!threePath},async()=>{
+  const T=await import(threePath),apply=throwContact(T),origin=new T.Vector3(-66,15,-766);
+  const v=new T.Vector3();
+  for(const k of [0,1]){
+    const hand=origin.clone().add(new T.Vector3(k?-.42:.42,1.18,.36));
+    let previous;
+    for(let frame=-10;frame<=80;frame++){
+      const beat=parkBeat(k*8+THROW_AT+frame/60);
+      v.copy(origin).add(new T.Vector3((k?-1:1)*(.25+2.685*beat.toss),.055+beat.lift,3.795*beat.toss));
+      const raw=v.clone();
+      apply(v,beat,frame<=1?hand:origin,origin);
+      if(frame<=0)assert.ok(v.distanceTo(hand)<1e-6);
+      if(frame>0&&frame<64){
+        const factor=1-frame/60/1.06;
+        assert.ok(Math.abs(v.z-raw.z-.36*factor)<1e-6);
+        assert.ok(Math.abs(v.y-raw.y-.205*factor)<1e-6);
+      }
+      if(frame>=64)assert.ok(v.equals(raw));
+      if(previous)assert.ok(v.distanceTo(previous)<.14);
+      previous=v.clone();
+    }
+  }
+});

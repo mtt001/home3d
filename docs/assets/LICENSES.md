@@ -298,3 +298,8 @@ Original procedural waiting steps, head tilts and wag timing in
 `walk3d/park_game.js`. Uses the existing dog rig without new meshes or textures.
 Original procedural TV remote, keypad and status light in life_remote.js. No external assets.
 Original procedural padded armrest, wooden tray and felt remote supports in life_remote.js. No external assets.
+
+### WORLD3 · Underarm fetch throw
+
+Original mirrored arm targets, grip timing and release interpolation in
+`walk3d/fetch_throw.js`. Reuses the existing avatar, ball and leash meshes.
