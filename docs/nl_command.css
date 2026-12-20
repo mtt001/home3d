@@ -12,3 +12,5 @@
 #nlPanel .home-chat b{display:block;text-align:right;color:#08645d;padding:2px 6px}
 #nlPanel .home-chat span{display:inline-block;padding:8px 12px;border-radius:14px 14px 14px 3px;background:#dcefe9}
 #nlPanel output+div{margin-bottom:6px}
+/* Reading a reply on touch screens need not keep keyboard focus. */
+#stage.grouped[data-rest]:not([data-immersive]) .home-dock.with-command:has(#nlPanel:not([hidden])){opacity:1!important;visibility:visible;pointer-events:auto!important}
