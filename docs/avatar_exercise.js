@@ -178,7 +178,7 @@ function lunge(o, p, front) {
   F.f = DIMS.feetF + STEP * step; F.u = DIMS.ankle + 11 * lift;
   F.s = SIDE[front] * (DIMS.feetS - 4);
   R.s = SIDE[rear] * (DIMS.feetS - 4);
-  plantToe(R, .29 * stride);
+  plantToe(R, .225 * stride);
   shoulderOf(o, sh);
   const hold = sm(stride * 1.4);
   for (let i = 0; i < 2; i++) {
