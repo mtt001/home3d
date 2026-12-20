@@ -2698,7 +2698,10 @@ document.getElementById('openAll').onchange = e => { openRoot.visible = e.target
 let towerMode = false, towerRoot = null, towerLoading = null, towerReturnState = null, coreFocused = false;
 const fpvLocked = [];
 let fpvLabelVisibility = null;
-const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => travelBrain || dogBrain, beginDogTravel:(returning) => {
+let ownerCamera;
+const cameraRoots=()=>[...wallMeshes,...openRoot.children.filter(o=>o!==xrYard&&o!==windowTrees),
+  ...furnRoot.children.filter(o=>!o.userData.isDog)];
+const fpv = createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, controls, canvas, host:document.getElementById('stage'), getFurniture:() => items, getDogBrain:() => travelBrain || dogBrain, beginDogTravel:(returning) => {
   if ((!dogBrain && !travelBrain) || returning) {
     const defaults = items.filter(f => f.category === 'dog');
     const clones = defaults.map((f,i) => returning ? {...f,x:900-i*20,y:570+i*25} : {...f});
@@ -2729,6 +2732,7 @@ const fpv = createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, host:d
   onAvatarError() { document.getElementById('showAvatar').checked = false; },
   onAvatarLoaded(root) { indoorLight?.owner?.(root); toonMode.applyTree(root); },
   onActiveChange(active) {
+    if (active) ownerCamera?.reset();
     globalThis.__fpvActive = active;
     syncWalkWalls();
     homePerformance.setFpv?.(active);
@@ -2800,7 +2804,6 @@ function setOverviewSection(on){
   }
   homeWorld.setOverview?.(on);
 }
-let ownerCamera;
 function view(kind) {
   ownerCamera?.reset();
   if (fpv.active) return;
@@ -2914,8 +2917,7 @@ if(new URLSearchParams(location.search).get('ownerCamera')!=='0'){
   try {
     const {installOwnerCamera}=await import('./owner_camera.js');
     ownerCamera=installOwnerCamera({T:THREE,host:document.getElementById('stage'),camera,controls,fpv,cx,cy,
-      roots:()=>[...wallMeshes,...openRoot.children.filter(o=>o!==xrYard&&o!==windowTrees),
-        ...furnRoot.children.filter(o=>!o.userData.isDog)],
+      roots:cameraRoots,
       lean:windowLean,opening:livingOpening,dogs:()=>dogBrain?.poses,section:()=>overviewSection,setSection:setOverviewSection,
       available:()=>!fpv.active&&!towerMode&&!xrSession.isPresenting()&&!document.body.matches('.journey-active,.street-mode')});
   } catch(error){console.warn('Owner camera unavailable',error);}

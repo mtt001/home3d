@@ -28,7 +28,7 @@ export function createSightline(T,camera,visible=o=>o.visible) {
       cooldown=.1;
       blocked.clear();
       const head=seated?115+seatOffset:160;
-      for (const height of [head,seated?85:111,seated?45:16]) {
+      if (feet) for (const height of [head,seated?85:111,seated?45:16]) {
         target.copy(feet);target.y+=height;
         trace(meshes,camera.position,target,object=>{
           if (seatId && height!==head) {

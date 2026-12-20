@@ -114,11 +114,13 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
     }
     sight.update(meshes,feet,{dt,targets});
   }
-  function reset(){manual();saved=null;mode='';tag.hidden=true;sight.restore();refresh=0;}
+  function reset(){manual();saved=null;mode='';tag.hidden=true;sight.restore();meshes.length=0;refresh=0;}
   function update(dt) {
-    panel.hidden=!available();
+    const hidden=!available();
+    if (panel.hidden!==hidden) panel.hidden=hidden;
     if (panel.hidden || !fpv.displayAvatar) {
-      reset(); busy=false;
+      if (mode || busy || !tag.hidden || meshes.length) reset();
+      busy=false;
     } else {
       if (lean?.busy && !busy) select('window',last);
       if (busy && !lean?.busy && mode==='window') back();
@@ -139,7 +141,7 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
       follow.style.background=tracking()?'#16455c':'#fffffff2';
       follow.style.color=tracking()?'white':'#16455c';
     }
-    overview.disabled=!saved;
+    if (overview.disabled!==!saved) overview.disabled=!saved;
   }
   function project(dt) {
     if (panel.hidden) return;
@@ -148,7 +150,8 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
     camera.updateMatrixWorld();
     subject(); fade(dt);
     ndc.copy(feet); ndc.y=186; ndc.project(camera);
-    tag.hidden=ndc.z>1 || ndc.z< -1 || Math.abs(ndc.x)>1 || Math.abs(ndc.y)>1;
+    const hidden=ndc.z>1 || ndc.z< -1 || Math.abs(ndc.x)>1 || Math.abs(ndc.y)>1;
+    if (tag.hidden!==hidden) tag.hidden=hidden;
     if (!tag.hidden) {
       tag.style.left=(50+50*ndc.x)+'%';
       tag.style.top=(50-50*ndc.y)+'%';

@@ -75,18 +75,18 @@ export function wallFraction(walls, point, dx, dz) {
   return limit;
 }
 
-export function followPose({point,yaw,seated,safePoint,seatOffset=0,orbit,walls}) {
+export function followPose({point,yaw,seated,safePoint,seatOffset=0,orbit,walls,smartCamera=true}) {
   const tv = seated && !safePoint;
   // Beside the viewer, not through the lift lobby behind the sofa.
   const base = safePoint ? Math.atan2(safePoint.x-point.x, safePoint.y-point.y)
     : -yaw - (tv ? 1.29 : 0);
   const angle = base - orbit.yaw;
   const elevation = clamp((seated ? .40 : .32)+orbit.pitch, .04, 1.13);
-  const radius = (tv ? 213 : seated ? 180 : 328)/clamp(orbit.scale,.5,2.4);
+  const radius = (tv ? 213 : seated ? 180 : smartCamera ? 328 : 265)/clamp(orbit.scale,.5,2.4);
   const dx = radius*Math.cos(elevation)*Math.sin(angle);
   const dz = radius*Math.cos(elevation)*Math.cos(angle);
   const fraction = wallFraction(walls,point,dx,dz);
-  const height = seated ? 105+seatOffset : 99;
+  const height = seated ? 105+seatOffset : smartCamera ? 99 : 134;
   const y = Math.min(252,height+radius*Math.sin(elevation));
   const ahead = tv ? Math.min(100,radius*.5)*(.35+.65*fraction) : 0;
   return {dx:dx*fraction,dz:dz*fraction,y,
