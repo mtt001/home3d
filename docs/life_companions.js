@@ -3,6 +3,7 @@
 import { reading, pageTurns } from './life_read.js';
 import { rendezvous } from './life_night.js';
 import { extendedLife, smooth } from './life_story.js';
+const lapReading = pageTurns && new URLSearchParams(globalThis.location?.search).get('lifeLap') !== 'off';
 export function companions(agents, move, end, bowlFor) {
   const slots = new Map();
   function step(owner, dt) {
@@ -46,12 +47,15 @@ export function companions(agents, move, end, bowlFor) {
       } else {
         slot.time = owner.t;
         a.state = slot.age < 0.3 ? 'sit' : 'down';
-        if (Math.hypot(a.item.x - owner.x, a.item.y - owner.y) < 105)
+        if (Math.hypot(a.item.x - owner.x, a.item.y - owner.y) < 105) {
+          // Rest across the thighs, behind the gap between the kneecaps.
+          const depth = lapReading ? 15 : 20;
           a.lapTarget = {
-            x: owner.x + 20 * Math.sin(owner.yaw),
-            y: owner.y - 20 * Math.cos(owner.yaw),
+            x: owner.x + depth * Math.sin(owner.yaw),
+            y: owner.y - depth * Math.cos(owner.yaw),
             heading: owner.yaw,
           };
+        }
       }
     }
   }
@@ -76,15 +80,25 @@ export function companions(agents, move, end, bowlFor) {
     p.heading += Math.atan2(Math.sin(target.heading - p.heading), Math.cos(target.heading - p.heading)) * k;
     p.airborne = k > 0 && k < 1;
     if (pageTurns && slot?.id === 'read' && k === 1) {
-      const {listen, turn} = reading(slot.time);
-      if (listen > 0) {
+      const { listen, turn } = reading(slot.time);
+      if (lapReading) {
+        // The old gaze crossed the spine and saturated the neck yaw. Keep
+        // the nose aligned with the outer edge, only raising the chin.
+        const c = Math.cos(target.heading),
+          s = Math.sin(target.heading);
+        p.focus = {
+          x: p.x + 16 * c + 3 * s,
+          y: p.y + 16 * s - 3 * c,
+          height: listen > 0 ? 84 + 17 * listen : undefined,
+        };
+      } else if (listen > 0) {
         const side = 13 * Math.cos(Math.PI * turn);
         p.focus = {
           x: p.x + side * Math.cos(target.heading) + 11 * Math.sin(target.heading),
           y: p.y + side * Math.sin(target.heading) - 11 * Math.cos(target.heading),
           height: 73 + 28 * listen,
         };
-        p.excitement = Math.max(p.excitement, .55 * listen);
+        p.excitement = Math.max(p.excitement, 0.55 * listen);
       }
     }
     if (k === 0) a.lapTarget = null;

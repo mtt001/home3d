@@ -50,7 +50,7 @@ test('reader turns an unstretched sheet by its edge with the real right palm', {
   assert.ok(step < 1, 'palm step in cm ' + step);
 });
 
-test('lap dog follows the page, then releases focus before the next cycle', () => {
+test('lap dog raises her gaze, then lowers it before the next cycle', () => {
   const brain = makeDogBrain(M, structuredClone(M.furniture));
   const owner = { ...a.seat, yaw: a.yaw, id: 'read' };
   const room = { life: true, ownerActivity: owner };
@@ -80,4 +80,47 @@ test('lifeRead=off keeps the original reading pose available', async () => {
     if (location === undefined) delete globalThis.location;
     else globalThis.location = location;
   }
+});
+
+test('Sara rests across both thighs and raises only her chin through two turns', { skip }, async () => {
+  const { pathToFileURL } = await import('node:url');
+  const T = await import(pathToFileURL(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE));
+  const { makeDogRig } = await import('./dog_rig.js');
+  const { root, update } = makeDogRig(
+    T,
+    M.furniture.find((item) => item.id === '狗-2'),
+  );
+  const head = root.getObjectByName('head');
+  const brain = makeDogBrain(M, structuredClone(M.furniture));
+  const owner = { ...a.seat, yaw: a.yaw, id: 'read' };
+  const room = { life: true, needs: true, ownerActivity: owner };
+  brain.setLivingRoom(room);
+  const yaw = [],
+    pitch = [];
+  for (let i = 0; i <= 560; i++) {
+    owner.t = i / 20;
+    brain.update(0.05);
+    const p = brain.poses.find((p) => p.id === '狗-2');
+    const f = p.focus;
+    root.position.y = p.elevation || 0;
+    update(0.05, { ...p, viewTarget: f && { x: f.x, z: f.y, y: f.height } });
+    if (i < 280) continue;
+    assert.equal(p.state, 'down');
+    assert.equal(p.airborne, false);
+    assert.equal(p.elevation, 56);
+    assert.ok(Math.cos(p.heading - owner.yaw) > 0.99999);
+    const dx = p.x - owner.x,
+      dy = p.y - owner.y;
+    assert.ok(Math.abs(dx * Math.cos(owner.yaw) + dy * Math.sin(owner.yaw)) < 0.01);
+    assert.ok(Math.abs(dx * Math.sin(owner.yaw) - dy * Math.cos(owner.yaw) - 15) < 0.01);
+    yaw.push(head.rotation.y);
+    pitch.push(head.rotation.z);
+  }
+  const span = (values) => Math.max(...values) - Math.min(...values);
+  assert.ok(span(yaw) < 0.07);
+  assert.ok(pitch[46] - pitch[0] > 0.26);
+  assert.ok(pitch[246] - pitch[200] > 0.26);
+  room.ownerActivity = null;
+  for (let i = 0; i < 20; i++) brain.update(0.05);
+  assert.equal(brain.poses.find((p) => p.id === '狗-2').elevation, 0);
 });
