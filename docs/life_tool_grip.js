@@ -26,29 +26,34 @@ export function spatulaGrip(T, root, spatula) {
   };
 }
 
-// Shared right-hand wrap for vertical or tilted 25 mm shafts.
-export function shaftGrip(T, braced = false) {
+// Shared wrap for vertical or tilted 25 mm shafts.
+export function shaftGrip(T, braced = false, index = 1) {
+  const sign = index ? 1 : -1;
   const hand = new T.Quaternion().setFromRotationMatrix(
-    new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), new T.Vector3(0, 0, -1), new T.Vector3(1, 0, 0)),
+    new T.Matrix4().makeBasis(new T.Vector3(0, -sign, 0), new T.Vector3(0, 0, -1), new T.Vector3(sign, 0, 0)),
   );
-  const frame = { hands: [null, new T.Quaternion()] };
+  const frame = { hands: [new T.Quaternion(), new T.Quaternion()] };
   vesselGrip(
     T,
     frame,
     braced ? [0.33, 0.236, 0.22, -0.135] : [0.29, 0.18, 0.15, -0.21],
     0.94,
-    braced ? 0.784 : 0.793,
+    braced ? 0.784 : index ? 0.793 : 0.723,
+    0,
+    index,
   );
   const close = frame.grasp,
     axis = new T.Vector3(),
     q = new T.Quaternion();
   const bends = [0.267, 0.262, 0.044, 0];
   frame.grasp = (arms, k) => {
-    if (!k || arms.sides.R.fingers.length !== 4) return;
+    if (!k) return;
+    const { fingers } = arms.sides[index ? 'R' : 'L'];
+    if (fingers.length !== 4) return;
     close(arms, k);
-    axis.set(1, 0, 0).applyQuaternion(frame.hands[1]);
+    axis.set(1, 0, 0).applyQuaternion(frame.hands[index]);
     for (let i = 0; i < 3; i++) {
-      const joint = arms.sides.R.fingers[i]?.[1];
+      const joint = fingers[i]?.[1];
       if (joint) arms.turn(joint, q.setFromAxisAngle(axis, -bends[i] * k));
     }
   };

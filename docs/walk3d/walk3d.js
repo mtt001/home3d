@@ -21,7 +21,7 @@ import {createWalkAvatar} from './owner_avatar.js';
 import {createWalker} from './walker_fallback.js';
 import {seekPosition,seekDistance,seekPercent} from './seek_progress.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
-import {createWalkSpace,placeWalkDog,repairWalkPath} from './dog_walk.js';
+import {createWalkSpace,guideWalkDog,placeWalkDog,repairWalkPath} from './dog_walk.js';
 import {createFacade,createBuildingBuilder,featureHash} from './building-geometry.js';
 
 const params=new URLSearchParams(location.search),core=params.get('from')==='core';
@@ -673,7 +673,8 @@ function loop(){
         q.x+=(dog.position.x+(p.x-previous.x)-q.x)*(1-blend);
         q.z+=(dog.position.z+(p.z-previous.z)-q.z)*(1-blend);
       }
-      if(Math.hypot(q.x-p.x,q.z-p.z)>.38&&walkSpace.safe(q.x,q.z)&&
+      if(detailed&&!beat)placement=guideWalkDog(q,p,dir,rt.sample,done,sign,walkSpace,placements[0]);
+      else if(Math.hypot(q.x-p.x,q.z-p.z)>.38&&walkSpace.safe(q.x,q.z)&&
         (beat||walkSpace.limitToPath(q.x,q.z,p.x,p.z))&&walkSpace.clearLine(p.x,p.z,q.x,q.z)&&
         (!placements[0]||Math.hypot(q.x-placements[0].x,q.z-placements[0].z)>.48))placement=q;
     }

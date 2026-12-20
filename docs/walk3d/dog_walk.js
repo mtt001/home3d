@@ -39,7 +39,7 @@ export function createWalkSpace(world){
     const width=rd.n==='錦帶橋'?3:rd.w;
     for(let i=1;i<rd.p.length;i++){
       const a=rd.p[i-1],b=rd.p[i];
-      add({kind:'road',a,b,width,bridge},[a,b],width/2+1);
+      add({kind:'road',a,b,width,bridge,footway:!bridge&&rd.k==='footway'?rd.p:null,i},[a,b],width/2+1);
     }
   }
   const nearby=(x,z)=>tiles.get(Math.floor(x/cell)+','+Math.floor(z/cell))||[];
@@ -54,13 +54,22 @@ export function createWalkSpace(world){
       Math.abs(segment(x,z,f.a,f.b)-f.width/2)<r))return false;
     return true;
   }
-  function limitToPath(x,z,cx,cz,r=.17){
+  function limitToPath(x,z,cx,cz,r=.17,routeSample=false){
     let nearest=null,best=Infinity;
     for(const f of nearby(cx,cz))if(f.kind==='road'&&(f.bridge||f.width<3)){
       const d=segment(cx,cz,f.a,f.b);
       if(d<best&&d<=f.width/2+.25){best=d;nearest=f;}
     }
-    return !nearest||segment(x,z,nearest.a,nearest.b)<=Math.max(0,nearest.width/2-r);
+    // A street route can pass close to an unrelated footpath. Only use
+    // its width at a route sample if the mapped centre lines coincide.
+    if(!nearest||(routeSample&&!nearest.bridge&&best>.1))return true;
+    const {a,b,width,footway,i}=nearest,margin=Math.max(0,width/2-r);
+    if(segment(x,z,a,b)<=margin)return true;
+    // A leading paw can cross a footway knot before the owner does.
+    // Only join immediate neighbours of this same non-bridge path.
+    if(!footway)return false;
+    return (i>1&&segment(x,z,footway[i-2],a)<=margin)||
+      (i+1<footway.length&&segment(x,z,b,footway[i+1])<=margin);
   }
   function clearLine(ax,az,bx,bz){
     const n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.16));
@@ -71,6 +80,21 @@ export function createWalkSpace(world){
     return !nearby(x,z).some(f=>f.kind==='building'&&touches(x,z,f.p,r));
   }
   return {safe,limitToPath,clearLine,buildingClear};
+}
+
+// At junctions a leading dog can already be on the next path. Try
+// narrowing its stance there before moving it behind the walker.
+export function guideWalkDog(q,p,dir,sample,distance,sign,space,other){
+  const ahead=(q.x-p.x)*dir.x+(q.z-p.z)*dir.z;
+  const at=sample(distance+sign*ahead);
+  for(let i=0;i<=12;i++){
+    const x=q.x+(at.x-q.x)*i/12,z=q.z+(at.z-q.z)*i/12;
+    if(Math.hypot(x-p.x,z-p.z)<=.38||other&&Math.hypot(x-other.x,z-other.z)<=.48)continue;
+    if(!space.limitToPath(x,z,p.x,p.z)&&
+      (Math.hypot(x-at.x,z-at.z)>.74||!space.limitToPath(x,z,at.x,at.z,.17,true)))continue;
+    if(space.safe(x,z)&&space.clearLine(p.x,p.z,x,z))return {...q,x,z};
+  }
+  return null;
 }
 
 // Search side positions first, then stagger along the route on narrow sections.

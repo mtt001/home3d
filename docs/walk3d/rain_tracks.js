@@ -1,3 +1,5 @@
+import {stepSplash} from './step_splash.js';
+
 // Short-lived wet impressions on the actual lakeside paving. Both soles
 // and all eight paws share a fixed pool, one draw and a two-cell mask.
 function tread(T){
@@ -37,7 +39,7 @@ export function rainTracks(T,scene,map=tread(T)){
   const feet=new Map(),ray=new T.Raycaster(),hits=[];
   ray.ray.direction.set(0,-1,0);ray.far=1;
   const heights=new Float32Array(4);
-  let next=0,surface=null;
+  let next=0,surface=null,splash=null;
   function contact(key,p,dx,dz,lift,shoe){
     let foot=feet.get(key);
     if(!foot){foot={down:true,x:p.x,z:p.z};feet.set(key,foot);}
@@ -64,6 +66,17 @@ export function rainTracks(T,scene,map=tread(T)){
       pos.setXYZ(start+j,p.x+along*dx+across*dz,heights[j],p.z+along*dz-across*dx);
       uv.setXY(start+j,(shoe ? .5:0)+(across>0 ? .5:0),j<2?0:1);
     }
+    if(surface.userData.poolAt){
+      ray.ray.origin.set(p.x,p.y+.45,p.z);
+      hits.length=0;ray.intersectObject(surface,false,hits);
+      if(hits.length){
+        const depth=surface.userData.poolAt(hits[0].uv);
+        if(depth>=.45){
+          splash??=stepSplash(T,scene);
+          splash.land(hits[0],dx,dz,shoe,depth);
+        }
+      }
+    }
     const mark=pool[next];
     mark.age=0;mark.x=p.x;mark.z=p.z;mark.shoe=shoe;
     next=(next+1)%limit;
@@ -71,6 +84,7 @@ export function rainTracks(T,scene,map=tread(T)){
   }
   return (paving,rain,dt,reset)=>{
     surface=paving;
+    splash?.update(dt,reset||!surface);
     let active=false;
     for(let i=0;i<limit;i++){
       const mark=pool[i];

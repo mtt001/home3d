@@ -1,3 +1,4 @@
+import { feedHandles, handled } from './life_feed_handles.js';
 import { bowlGaze, watchBowls } from './life_feed_gaze.js';
 // Two servings in the existing 14-second wait / sit / eat sequence.
 import { action, smooth, pulse } from './life_story.js';
@@ -49,6 +50,7 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
   const badge = (x, y, r) => (mesh(jar, new T.SphereGeometry(r, 10, 7), 0xffebbd, x, y, 6.36).scale.z = 0.32);
   badge(0, 0, 2.24);
   for (const x of [-2.45, 0, 2.45]) badge(x, 3.8 - 0.45 * Math.abs(x), 1.03);
+  const handles = handled && feedHandles(T, root, right, jar, mesh);
   const meals = [-13, 14].map((x, i) => {
     box(base, 0x83969c, x, 8, -43, 3, 13, 12);
     const bowl = lathe(
@@ -102,7 +104,8 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
       h = 106 - 9 * pour;
     points[1] = [x, f, h];
     const support = [x - 14, f, h];
-    for (let i = 0; i < 3; i++) points[0][i] += (support[i] - points[0][i]) * brace;
+    for (let i = 0; i < 3; i++)
+      points[0][i] += (support[i] - points[0][i]) * (handles ? smooth(brace / 0.73) : brace);
     frame.brace = brace;
     if (look) look(t, arms, weight * brace);
     else if (head)
@@ -116,6 +119,7 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
         .copy(root.quaternion)
         .multiply(q.setFromAxisAngle(axis, 0.24 * pour))
         .multiply(hands[i]);
+    if (handles) handles(frame, points, pour);
     return frame;
   }
   function update(time) {
