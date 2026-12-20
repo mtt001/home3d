@@ -2793,6 +2793,9 @@ const fpv = createFPV({THREE, cameraRoots, loadJogBeat:()=>loadOptional('./jog_b
     if (!active && fpv.displayAvatar) homePerformance.beginEdit?.();
     document.getElementById('showAvatar').disabled = active;
     document.body.classList.toggle('fpv-active', active);
+    // The fixed touch stage also works without the native Fullscreen API.
+    // In that case no window resize or fullscreenchange event is emitted.
+    if (!renderer.xr?.isPresenting) resize();
     if (active) {
       fpvLabelVisibility = labels.map(label => label.visible);
       labels.forEach(label => { label.visible = false; });
@@ -2834,16 +2837,6 @@ document.getElementById('bvr').addEventListener('click', () => {
 });
 toonMode.setBeforeEnable(()=>{ownerCamera?.restore();fpv.restoreOcclusion();});
 document.getElementById('showAvatar').addEventListener('change', e => fpv.setDisplayAvatar(e.target.checked));
-if (new URLSearchParams(location.search).get('worldReturn') === '1') {
-  fpv.setActive(true, {worldReturn:true});
-  const url = new URL(location.href); url.searchParams.delete('worldReturn');
-  history.replaceState(null, '', url);
-}
-document.getElementById('bfpv').onclick = () => {
-  if (drag) { toast('請先完成家具拖曳'); return; }
-  if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
-  fpv.setActive(!fpv.active);
-};
 const [overviewModule, worldModule, frameModule, performanceModule, journeyModule] = await Promise.all([
   './world/home_overview.js', './world/world.js', './world/frame_instances.js',
   './world/home_performance.js', './world/journey_player.js'
@@ -3181,6 +3174,18 @@ function renderFrame(xrPresenting){
   }
 }
 renderer.setAnimationLoop(loop);
+// Both the return link and the button need the room camera, sizing cache
+// and performance layer initialised before they can enter the hall.
+if (new URLSearchParams(location.search).get('worldReturn') === '1') {
+  fpv.setActive(true, {worldReturn:true});
+  const url = new URL(location.href); url.searchParams.delete('worldReturn');
+  history.replaceState(null, '', url);
+}
+document.getElementById('bfpv').onclick = () => {
+  if (drag) { toast('請先完成家具拖曳'); return; }
+  if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
+  fpv.setActive(!fpv.active);
+};
 installStream(renderer,camera,scene);
 homeWorld.startDefault?.();
 installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize,
