@@ -157,3 +157,8 @@ paired dog beds) and recline animation are original Home3D procedural work.
 
 RENDER3 phase 3 adds original real-time fur, skin and rim lighting in
 `room_portrait.js` with no external media.
+### WORLD3 · Lane greeting and street sounds
+
+Original Home3D procedural neighbour, cap, companion dog and lead in
+walk3d/neighbour.js. Collar tones, scooter pass and park calls are synthesized
+locally in world/journey_audio.js with Web Audio. No samples or external art.

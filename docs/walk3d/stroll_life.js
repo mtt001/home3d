@@ -44,6 +44,7 @@ export function streetLife(T,scene,data,ground,painted,space){
   lamp.position.z=.12;post.position.y=-1;housing.add(lamp,post);group.add(housing);
   scene.add(group);
   return {points,update(enabled,p,dt,people,signal,route){
+    this.scooterGap=Infinity;
     group.visible=enabled;
     if(!enabled)return;
     housing.visible=!!signal.zone;
@@ -55,7 +56,7 @@ export function streetLife(T,scene,data,ground,painted,space){
       lamp.material.color.setHex(signal.green?0x35ff98:0xff503c);
     }
     walkers.visible=Math.hypot(p.x-anchor[0],p.z-anchor[1])<410;
-    if(walkers.visible)walkers.userData.animate(dt,{people});
+    if(walkers.visible)walkers.userData.animate(dt,{greet:true,people});
     scooters.visible=Math.hypot(p.x,p.z)<170;
     if(!scooters.visible)return;
     at.forEach((d,i)=>{
@@ -63,6 +64,7 @@ export function streetLife(T,scene,data,ground,painted,space){
       const yaw=Math.atan2(ahead.x-q.x,ahead.z-q.z);
       const x=q.x-Math.cos(yaw)*1.26,z=q.z+Math.sin(yaw)*1.26;
       const gap=Math.min(...people.map(([a,b])=>Math.hypot(a-x,b-z)));
+      this.scooterGap=Math.min(this.scooterGap,gap);
       at[i]=(d+dt*(4.2+i*.7)*Math.max(0,Math.min(1,(gap-1.7)/3)))%path.length;
       placeVehicle(dummy,'scooter',x,z,yaw,ground);
       dummy.updateMatrix();scooters.setMatrixAt(i,dummy.matrix);

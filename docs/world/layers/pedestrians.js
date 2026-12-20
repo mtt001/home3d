@@ -53,11 +53,22 @@ export function pedestriansLayer(){
         let dogIndex=0;
         const visibleWalkers=[];
         walkers.forEach((w,i)=>{
-          const people=state.people??[],step=Math.min(.1,Math.max(0,dt))*1.18;
+          const people=state.people??[],elapsed=Math.min(.1,Math.max(0,dt));
+          let step=elapsed*1.18;
           let q=pathPoint(w.path,w.at);
           const distance=(p)=>Math.hypot(p[0]-q.x,p[1]-q.z);
           const closest=people.reduce((a,p)=>!a||distance(p)<distance(a)?p:a,null);
-          if(closest&&distance(closest)<3.3){
+          if(state.greet){
+            // Ease the stride down while the family passes. Keep the lead
+            // anchored to the hand by rotating both instances together.
+            const gap=closest?distance(closest):Infinity;
+            const interest=Math.max(0,Math.min(1,(5-gap)/3));
+            const side=closest?((closest[0]-q.x)*q.dz-(closest[1]-q.z)*q.dx)*w.direction:0;
+            const ease=-Math.expm1(-5*elapsed);
+            w.pause=(w.pause??0)+(interest-(w.pause??0))*ease;
+            w.glance=(w.glance??0)+(Math.tanh(side)*interest*.48-(w.glance??0))*ease;
+            step*=1-.92*w.pause;
+          }else if(closest&&distance(closest)<3.3){
             const dot=(closest[0]-q.x)*q.dx+(closest[1]-q.z)*q.dz;
             if(Math.abs(dot)>.25)w.direction=dot>0?-1:1;
           }
@@ -65,8 +76,15 @@ export function pedestriansLayer(){
           if(w.at<1){w.at=1;w.direction=1;}
           if(w.at>w.path.length-1){w.at=w.path.length-1;w.direction=-1;}
           q=pathPoint(w.path,w.at);w.phase+=step*5;
-          const sign=w.direction,dx=q.dx*sign,dz=q.dz*sign,yaw=Math.atan2(dx,dz);
-          const {x,z}=avoidParty({...q,dx,dz},people,w.width,w.dog);
+          const sign=w.direction,dx=q.dx*sign,dz=q.dz*sign,yaw=Math.atan2(dx,dz)+(state.greet?w.glance:0);
+          const target=avoidParty({...q,dx,dz},people,w.width,w.dog);
+          let {x,z}=target;
+          if(state.greet){
+            const ease=-Math.expm1(-8*elapsed);
+            w.shiftX=(w.shiftX??0)+(x-q.x-(w.shiftX??0))*ease;
+            w.shiftZ=(w.shiftZ??0)+(z-q.z-(w.shiftZ??0))*ease;
+            x=q.x+w.shiftX;z=q.z+w.shiftZ;
+          }
           visibleWalkers.push({x,z,dog:w.dog});
           const y=c.ground(x,z)+.11+w.rise;
           function put(mesh,slot,px,py,pz,rx,scale=1){
@@ -75,7 +93,7 @@ export function pedestriansLayer(){
           }
           put(meshes[0],i,x,y,z,0);
           for(let j=0;j<2;j++){
-            const side=j?1:-1,swing=Math.sin(w.phase)*.45*side;
+            const side=j?1:-1,swing=Math.sin(w.phase)*.45*side*(state.greet?1-.92*w.pause:1);
             put(meshes[1],i*2+j,x+Math.cos(yaw)*side*.1,y+.79,z-Math.sin(yaw)*side*.1,swing);
           }
           if(w.dog)put(meshes[2],dogIndex++,x,y,z,0);

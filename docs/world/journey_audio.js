@@ -1,6 +1,7 @@
 // All sounds are synthesized locally. No audio context is created until enabled.
 export function createJourneyAudio(){
   let ctx=null,master=null,street=null,noise=null,enabled=false,lastStep=null,lastType=null,lastSound=-Infinity;
+  let bell=false,passing=false,nextBird=0;
   function prepare(){
     const Audio=globalThis.AudioContext??globalThis.webkitAudioContext;
     if(!Audio)return false;
@@ -33,6 +34,7 @@ export function createJourneyAudio(){
     }catch{return false;}
   }
   function mute(){
+    bell=passing=false;nextBird=0;
     enabled=false;lastStep=null;lastType=null;
     if(ctx){master.gain.setTargetAtTime(0,ctx.currentTime,.04);street.gain.setTargetAtTime(0,ctx.currentTime,.1);}
   }
@@ -40,6 +42,23 @@ export function createJourneyAudio(){
     if(!enabled||!ctx)return;
     const now=ctx.currentTime;
     street.gain.setTargetAtTime(s.playing&&s.type==='outdoor-route' ? .075 : 0,now,.25);
+    if(s.neighbourhood&&s.playing){
+      // Edge-trigger the collar and passing engine. Hysteresis keeps a
+      // stopped scooter from retriggering at the edge of earshot.
+      if((s.friend||s.sniff)&&!bell){
+        burst('tone',2430,.033,.16);burst('tone',3250,.023,.21);
+      }
+      bell=s.friend||s.sniff;
+      if(s.scooter<9&&!passing){
+        passing=true;
+        burst('noise',310,.14,1.65);burst('tone',98,.046,1.4);
+      }
+      if(s.scooter>14)passing=false;
+      if(s.park&&now>=nextBird){
+        nextBird=now+5.8;
+        burst('tone',2650,.024,.17);burst('tone',3190,.019,.27);
+      }
+    }else{bell=passing=false;}
     const step=Math.floor(s.walkDistance/65);
     // Match the skinned avatar's actual touchdown. With a hidden or
     // unloaded avatar the original distance-based sound still works.
