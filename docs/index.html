@@ -556,7 +556,12 @@
     <aside id="streetCompare" hidden aria-label="街景對照">
       <header><strong>街景對照</strong><button type="button">✕ 關閉</button></header>
       <div class="street-actions"><button type="button" data-reset>位置／朝向重設</button><button type="button" data-retry>重試</button></div>
-      <p role="status"></p><div class="street-slot"></div>
+      <div class="street-actions">
+        <select aria-label="街景視點"><option value="corner">街角</option><option value="entrance">大門口</option><option value="shops">店面</option><option value="across">馬路對面</option><option value="balcony">客廳窗俯瞰</option></select>
+        <label><input type="checkbox" data-overlay> 疊圖</label>
+        <label>街景透明度 <input type="range" min="0" max="100" value="45" disabled></label>
+      </div>
+      <output></output><p role="status"></p><div class="street-slot"></div>
     </aside>
     <div class="stage" id="stage">
       <canvas id="view3d"></canvas>
@@ -2824,6 +2829,7 @@ function setOverviewSection(on){
   homeWorld.setOverview?.(on);
 }
 function view(kind) {
+  document.body.dataset.streetPoint=kind==='window'?'balcony':'';
   ownerCamera?.reset();
   if (fpv.active) return;
   setOverviewSection(kind==='overview'||kind==='living');
@@ -2846,9 +2852,9 @@ function view(kind) {
   }
   if (kind === 'window') {
     controls.maxDistance=4000;
-    const o=OPEN.find(x=>x.name==='客廳臨街窗');
-    const x=(o.x0+o.x1)/2-cx, z=o.y0-cy, courtyardZ=globalThis.__windowViewTarget?.z??(z-1150);
-    camera.position.set(x+55,150,z+18); controls.target.set(x+65,-85,courtyardZ); controls.update(); return;
+    const pose=streetPose('balcony',camera.aspect,cx,cy,OPEN.find(x=>x.name==='客廳臨街窗'));
+    camera.position.set(...pose.camera);controls.target.set(...pose.target);
+    camera.fov=pose.fov;camera.updateProjectionMatrix();controls.update();return;
   }
   if (kind === 'garden') {
     controls.maxDistance=10000;
@@ -3119,8 +3125,9 @@ renderer.setAnimationLoop(loop);
 installStream(renderer,camera,scene);
 homeWorld.startDefault?.();
 installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize,
-  resetStreet:async valid=>{
-    await showTower('corner',valid);
+  resetStreet:async (valid,kind)=>{
+    if(kind==='balcony'){view('window');return !fpv.active;}
+    await showTower(kind,valid);
     return towerMode && document.body.classList.contains('street-mode');
   }});
 
@@ -3227,9 +3234,11 @@ function leaveTowerMode() {
   homePerformance.setTower?.(false);
 }
 function aimBuilding(kind='tower') {
+  if(document.body.dataset)delete document.body.dataset.streetPoint;
   controls.maxDistance = 18000;
   camera.fov = 45;
-  if (kind === 'corner' || kind === 'shops') {
+  if (['corner','shops','entrance','across'].includes(kind)) {
+    document.body.dataset.streetPoint=kind;
     document.body.classList.add('street-mode');
     const pose=streetPose(kind,camera.aspect,cx,cy);
     camera.fov=pose.fov;

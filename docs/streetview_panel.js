@@ -38,12 +38,10 @@ export function streetSync({mount,createFrame,makeURL,delay=550,status=()=>{},ti
     if(next===current)return;
     function show(){
       frame?.remove();
-      {
-        frame=createFrame();
-        frame.title='Google 街景';
-        frame.referrerPolicy='no-referrer-when-downgrade';
-        frame.allowFullscreen=true;
-      }
+      frame=createFrame();
+      frame.title='Google 街景';
+      frame.referrerPolicy='no-referrer-when-downgrade';
+      frame.allowFullscreen=true;
       clearTimeout(watchdog);
       const active=frame;
       function finish(message){
@@ -53,7 +51,8 @@ export function streetSync({mount,createFrame,makeURL,delay=550,status=()=>{},ti
       }
       status('街景載入中…');
       frame.onerror=()=>finish('載入失敗，請重試。');
-      frame.onload=()=>finish('跟隨 3D 鏡頭・若無街景或方向不符，請重設至街角。');
+      frame.onload=()=>finish(globalThis.navigator?.onLine===false?'離線・載入失敗，請連線後重試。':
+        '拖動 3D 可同步街景。若無街景或方向不符，請重設。');
       watchdog=setTimeout(()=>finish('載入失敗或逾時，請重試。'),timeout);
       frame.src=current=next;
       if(!frame.parentNode)mount.append(frame);
@@ -70,6 +69,18 @@ export function installStreetView({camera,homeWorld,cx,cy,origin,resize,resetStr
   const notice=panel.querySelector('p'),card=stage.parentElement;
   const live=isLive(location.href);
   const position=camera.position.clone(),direction=position.clone();
+  const preset=panel.querySelector('select'),overlay=panel.querySelector('[data-overlay]');
+  const alpha=panel.querySelector('[type=range]'),readout=panel.querySelector('output');
+  const currentPoint=()=>document.body.dataset.streetPoint;
+  function blend(){
+    alpha.disabled=!overlay.checked;
+    slot.style.opacity=overlay.checked?1-alpha.value/100:1;
+    if(overlay.checked)stage.append(slot);
+    else panel.append(slot);
+  }
+  alpha.oninput=()=>{slot.style.opacity=1-alpha.value/100;};
+  overlay.onchange=()=>{sync?.clear();blend();sample();};
+  preset.onchange=()=>open(preset.value);
   let sync,interval,session=0;
   function layout(){
     panel.style.setProperty('--stage-height',stage.offsetHeight+'px');
@@ -84,6 +95,7 @@ export function installStreetView({camera,homeWorld,cx,cy,origin,resize,resetStr
     observer.disconnect();
     sync?.clear();
     sync=null;
+    overlay.checked=false;blend();
     panel.hidden=true;
     card.classList.remove('compare-open');
     button.setAttribute('aria-expanded','false');
@@ -95,21 +107,33 @@ export function installStreetView({camera,homeWorld,cx,cy,origin,resize,resetStr
         document.fullscreenElement===stage||stage.classList.contains('fs')){
       close();return;
     }
-    if(!sync||document.hidden)return;
+    if(document.hidden)return;
+    const point=currentPoint();
+    if(preset.value!==(point||''))preset.value=point||'';
+    camera.getWorldDirection(direction);
+    const angles=cameraPose(0,0,direction,origin);
+    const fov=horizontalFov(camera.getEffectiveFOV(),camera.aspect);
+    const info='朝向 '+Math.round(angles.heading)%360+'° · 俯仰 '+Math.round(angles.pitch)+'° · 水平視野 '+fov+'°'+
+      (point==='balcony'?' ｜ 四樓窗景，街景僅供地面方位參考':'');
+    if(readout.textContent!==info)readout.textContent=info;
+    if(!sync)return;
+    if(navigator.onLine===false){notice.textContent='離線・載入失敗，請連線後重試。';return;}
     const transform=homeWorld.world?.context.transform;
 
-    if(!transform||!document.body.classList.contains('street-mode')){
+    if(!transform||(!document.body.classList.contains('street-mode')&&point!=='balcony')){
       sync.clear();
-      notice.textContent='無街景・請開啟「大環境」並選街角或店面，等候地形載入。';
+      if(!notice.textContent.startsWith('無街景'))notice.textContent='無街景・請開啟「大環境」並選街角或店面，等候地形載入。';
       return;
     }
     camera.getWorldPosition(position);
-    camera.getWorldDirection(direction);
-    const [x,,z]=transform.sceneToWorld(position.x,position.y,position.z,cx,cy);
+    // The street service has no fourth-floor capture. Sample the gate road at the sightline endpoint.
+    const [x,,z]=point==='balcony'
+      ?transform.sceneToWorld(-599-cx,-893,-1115-cy,cx,cy)
+      :transform.sceneToWorld(position.x,position.y,position.z,cx,cy);
     sync.update({...cameraPose(x,z,direction,origin),
-      fov:horizontalFov(camera.getEffectiveFOV(),camera.aspect)});
+      fov});
   }
-  async function open(reset=false){
+  async function open(requested){
     clearInterval(interval);
     sync?.clear();
     sync=null;
@@ -124,12 +148,13 @@ export function installStreetView({camera,homeWorld,cx,cy,origin,resize,resetStr
     layout();
     interval=setInterval(sample,200);
     try{
-      if(reset||!document.body.classList.contains('street-mode')){
-        const ready=await resetStreet(()=>token===session);
+      if(requested||(!document.body.classList.contains('street-mode')&&currentPoint()!=='balcony')){
+        const ready=await resetStreet(()=>token===session,requested||'corner');
         if(token!==session)return;
-        if(!ready){notice.textContent='街角模型載入失敗，請重試。';return;}
+        if(!ready){notice.textContent='視點載入失敗，請重試。';return;}
         layout();
       }
+      sample();
       if(!live)return;
       const {default:key}=await import('./streetview_config.js');
       if(token!==session)return;
@@ -140,17 +165,28 @@ export function installStreetView({camera,homeWorld,cx,cy,origin,resize,resetStr
       if(token===session)notice.textContent='街景載入失敗，請重試。';
     }
   }
-  panel.querySelector('[data-reset]').onclick=()=>open(true);
+  panel.querySelector('[data-reset]').onclick=()=>open('corner');
   panel.querySelector('[data-retry]').onclick=()=>open();
   button.onclick=()=>panel.hidden?open():close();
   panel.querySelector('button').onclick=()=>{close();button.focus({preventScroll:true});};
   document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
   for(const id of ['bfs','bfpv'])document.getElementById(id)?.addEventListener('click',close,true);
+  window.addEventListener('offline',()=>{
+    if(sync){sync.clear();notice.textContent='離線・載入失敗，請連線後重試。';}
+  });
   window.addEventListener('pagehide',close);
 }
 
 // Existing 1F survey presets in scene centimetres. Overview has no street-level equivalent.
-export function streetPose(kind,aspect,cx,cy){
+export function streetPose(kind,aspect,cx,cy,opening){
+  // Shared plan centimetres. Gate centre x=-94, z=-1115. Grade is -1065.
+  const pose=(x,y,z,u,v,w,fov)=>({camera:[x-cx,y,z-cy],target:[u-cx,v,w-cy],fov});
+  if(kind==='entrance')return pose(-640,-893,-1115,-94,-925,-1115,65);
+  if(kind==='across')return pose(1268,-893,3670,1268,-700,1743,57);
+  if(kind==='balcony'){
+    const mid=opening?(opening.x0+opening.x1)/2:783.3;
+    return pose(mid+52,156,(opening?.y0??-7.3)+16,-599,-1045,-1115,59);
+  }
   aspect=Math.max(.01,aspect);
   if(kind!=='shops'){
     const x=-Math.max(640,800/aspect);
