@@ -19,7 +19,7 @@ import { createFootprints } from './fpv_footprints.js';
 import { createStride } from './fpv_stride.js';
 import { createStopQueue } from './fpv_stops.js';
 import { consumeRoute } from './fpv_route.js';
-import { createExercise } from './avatar_exercise.js';
+import { createExercise, SPACE as WORKOUT_SPACE } from './avatar_exercise.js';
 import { workoutSpots } from './fpv_workout.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -293,11 +293,12 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     dog:() => events.toggleDogView(),
     tv:() => events.toggleTV(),
     workout:() => toggleWorkout(),
+    workoutGo:(id) => { if (workout.phase === 'on') exercise.goTo(id); },
     toon:() => document.getElementById('btoon')?.click()
   })});
   // Bodyweight workout (R6): the HUD button walks to a clear patch of floor if needed, then loops the routine.
   const exercise = createExercise();
-  let workout = {phase:'off', spot:null};
+  let workout = {phase:'off', spot:null}, lastWorkoutMove = null;
   function stopWorkout() {
     if (workout.phase === 'on') exercise.stop(); else exercise.reset();
     workout = {phase:'off', spot:null};
@@ -607,7 +608,9 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     }
     const exState = exercise.update(dt);
     if (workout.phase === 'on' && !exercise.running) { workout = {phase:'off', spot:null}; host.dataset.fpvWorkout = ''; }
+    lastWorkoutMove = workout.phase === 'on' && exState.active && !exState.ending ? exState.move : null;
     const workoutLabel = workout.phase === 'walking' ? '前往空地' : (exState.active && !exState.ending ? exState.label : '');
+    hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
     hud.update({workout:workoutLabel, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     let avatarState = null;
     if (orbitBar.hidden === orbitEnabled()) orbitBar.hidden = !orbitBar.hidden;
@@ -668,6 +671,9 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     get seatItemId(){return active?events?.seatItemId?.():null;},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
+    // What the dogs need to keep clear of the body and play around it: null when idle, otherwise the move, where he is
+    // (plan cm, the same frame as playOwner) and the floor patch the exercise needs along his facing.
+    get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:WORKOUT_SPACE}:null;},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},
     get playBlocked(){return active&&(guide.isGuiding||!!autoNavigate||!!route.length||cardboard?.isActive());},
     resumeWorldEntry() { enteringWorld = false; worldEntry.disabled = false; }, get active() { return active; }, setActive, update, refresh:() => nav.refresh(), restoreOcclusion, setDisplayAvatar, setCardboard(module) { cardboard = module; cardboard?.refresh(); }, get displayAvatar() { return displayAvatar; }};

@@ -2897,6 +2897,7 @@ function loop(now=0, frame=null) {
       life:true,seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
       hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
+      workout:()=>fpv.workoutState,
       busy:!!play.game.phase||document.body.classList.contains('journey-active')||towerMode
     }:null);
     runtimeBrain.update(dt);

@@ -8,12 +8,12 @@
 
 export const TRANSITION = 0.7;
 export const ROUTINE = [
-  { id: 'squat', name: '深蹲', reps: 10, repTime: 2.6 },
-  { id: 'pushup', name: '伏地挺身', reps: 8, repTime: 2.8 },
-  { id: 'jacks', name: '開合跳', reps: 12, repTime: 1.0 },
-  { id: 'lunge', name: '弓箭步', reps: 12, repTime: 3.4, perSide: 6 },
-  { id: 'plank', name: '平板支撐', seconds: 15 },
-  { id: 'rest', name: '伸展休息', seconds: 8 }
+  { id: 'squat', name: '深蹲', en: 'Squat', reps: 10, repTime: 2.6 },
+  { id: 'pushup', name: '伏地挺身', en: 'Push-up', reps: 8, repTime: 2.8 },
+  { id: 'jacks', name: '開合跳', en: 'Jumping Jacks', reps: 12, repTime: 1.0 },
+  { id: 'lunge', name: '弓箭步', en: 'Lunge', reps: 12, repTime: 3.4, perSide: 6 },
+  { id: 'plank', name: '平板支撐', en: 'Plank', seconds: 15 },
+  { id: 'rest', name: '伸展休息', en: 'Stretch & Rest', seconds: 8 }
 ];
 /** Floor the routine needs in front of and beside the avatar (cm): along the body for push-up and plank, across for jacks. */
 export const SPACE = { behind: 35, ahead: 185, half: 50 };
@@ -193,10 +193,10 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
   const pose = makePose(), from = standPose(), target = makePose(), snapshot = makePose();
   const state = { active: false, move: null, label: '', count: 0, total: 0, seconds: 0, loops: 0, pose, moving: false, ending: false };
   const stageLabel = (move, time) => {
-    if (move.seconds) return { label: `${move.name} ${Math.floor(time)} s`, count: Math.floor(time), total: move.seconds };
+    if (move.seconds) return { label: `${move.name} ${move.en} ${Math.floor(time)} s`, count: Math.floor(time), total: move.seconds };
     const rep = Math.min(move.reps - 1, Math.floor(time / move.repTime));
-    if (move.perSide) { const n = Math.floor(rep / 2) + 1; return { label: `${move.name} ${n}/${move.perSide}（${rep % 2 ? '右' : '左'}）`, count: n, total: move.perSide }; }
-    return { label: `${move.name} ${rep + 1}/${move.reps}`, count: rep + 1, total: move.reps };
+    if (move.perSide) { const n = Math.floor(rep / 2) + 1; return { label: `${move.name} ${move.en} ${n}/${move.perSide}（${rep % 2 ? '右' : '左'}）`, count: n, total: move.perSide }; }
+    return { label: `${move.name} ${move.en} ${rep + 1}/${move.reps}`, count: rep + 1, total: move.reps };
   };
   function start() {
     if (running && !ending) return;
@@ -206,6 +206,14 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
   function stop() {
     if (!running || ending) return;
     ending = true; copyPose(from, pose); trans = 0; t = 0;
+  }
+  /** Jump to the move `id`: the body eases over `transition` into its first pose and its count restarts at 1; the loop then
+   *  continues in order from there. Choosing the move already running restarts it. Returns false when idle or unknown. */
+  function goTo(id) {
+    const index = routine.findIndex((m) => m.id === id);
+    if (!running || ending || index < 0) return false;
+    copyPose(from, pose); stage = index; t = 0; trans = 0;
+    return true;
   }
   function reset() { running = false; ending = false; state.active = false; state.label = ''; state.move = null; }
   function update(dt) {
@@ -236,5 +244,5 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
     state.seconds = tm; state.loops = loops; state.moving = true;
     return state;
   }
-  return { start, stop, reset, update, get running() { return running; }, get state() { return state; }, snapshot: () => copyPose(snapshot, pose) };
+  return { start, stop, reset, goTo, update, routine, get running() { return running; }, get state() { return state; }, snapshot: () => copyPose(snapshot, pose) };
 }

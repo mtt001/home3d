@@ -36,18 +36,18 @@ test('the routine loops squat x10, push-up x8, jacks x12, lunge 6 a side, plank 
   assert.deepEqual(order.slice(0, 7), ['squat', 'pushup', 'jacks', 'lunge', 'plank', 'rest', 'squat']);
   assert.ok(loops >= 1, 'the routine loops');
   const labels = (id) => [...new Set(seen.get(id))];
-  assert.deepEqual(labels('squat').slice(0, 10), Array.from({ length: 10 }, (_, i) => `深蹲 ${i + 1}/10`));
+  assert.deepEqual(labels('squat').slice(0, 10), Array.from({ length: 10 }, (_, i) => `深蹲 Squat ${i + 1}/10`));
   assert.equal(labels('squat').length, 10);
-  assert.deepEqual(labels('pushup').slice(0, 8), Array.from({ length: 8 }, (_, i) => `伏地挺身 ${i + 1}/8`));
+  assert.deepEqual(labels('pushup').slice(0, 8), Array.from({ length: 8 }, (_, i) => `伏地挺身 Push-up ${i + 1}/8`));
   assert.equal(labels('jacks').length, 12);
-  assert.equal(labels('jacks').at(-1), '開合跳 12/12');
+  assert.equal(labels('jacks').at(-1), '開合跳 Jumping Jacks 12/12');
   // lunge: 6 a side, left and right alternate
   const lunge = labels('lunge').slice(0, 12);
   assert.equal(lunge.length, 12);
   assert.deepEqual(lunge.map((l) => l.match(/（(.)）/)[1] + l.match(/(\d)\//)[1]), ['左1', '右1', '左2', '右2', '左3', '右3', '左4', '右4', '左5', '右5', '左6', '右6']);
-  assert.deepEqual(labels('plank').slice(0, 15), Array.from({ length: 15 }, (_, i) => `平板支撐 ${i} s`));
+  assert.deepEqual(labels('plank').slice(0, 15), Array.from({ length: 15 }, (_, i) => `平板支撐 Plank ${i} s`));
   assert.equal(labels('plank').length, 15);
-  assert.equal(labels('rest')[0], '伸展休息 0 s');
+  assert.equal(labels('rest')[0], '伸展休息 Stretch & Rest 0 s');
 });
 
 test('every move change eases over 0.7 s: no snap, and the pose never jumps more than a few cm a frame', () => {
@@ -90,7 +90,7 @@ test('stop eases back to standing over 0.7 s, switches off, and a new start begi
   assert.equal(s.label, '');
   ex.start();
   const first = ex.update(DT);
-  assert.equal(first.label, '深蹲 1/10');
+  assert.equal(first.label, '深蹲 Squat 1/10');
   assert.ok(Math.abs(first.pose.pu - stand.pu) < 0.5 && Math.abs(first.pose.hands[0].u - stand.hands[0].u) < 0.5, 'resuming starts from standing');
   // a stop in the middle of a plank also ends cleanly
   const ex2 = createExercise({ routine: [ROUTINE[4]] }); ex2.start(); run(ex2, 4); ex2.stop();
@@ -140,6 +140,7 @@ test('wiring: the HUD has a 健身 / 停止健身 button with aria-pressed, fpv.
   assert.match(hud, /workout:\{ label:workout \? '停止健身' : '健身', pressed:workout \}/);
   assert.match(hud, /workout = ''/, 'the HUD status takes the move and count');
   assert.match(fpv, /workout:\(\) => toggleWorkout\(\)/);
+  assert.match(fpv, /workoutGo:\(id\)/);
   assert.match(fpv, /events\.setAvatarEnabled\(true\)/, 'first person switches to third person');
   assert.match(fpv, /events\.setCrouched\(false\)/, 'stands up first');
   assert.match(fpv, /workoutSpots\(/);
@@ -341,4 +342,110 @@ test('R7: the hands never touch the head in any move or transition (palms stay c
   }
   // The skull is about 9 cm in radius: a palm 14 cm from its centre is still about 5 cm clear of the hair.
   assert.ok(nearest > 14, `closest palm to the skull centre: ${nearest.toFixed(1)} cm during ${where}`);
+});
+
+// ---- R7: bilingual names, the side list, tap-to-jump, and the contract the dogs read ----
+test('R7: every move has a Chinese and an English name, and the HUD labels carry both', () => {
+  assert.deepEqual(ROUTINE.map((m) => `${m.name} ${m.en}`), ['深蹲 Squat', '伏地挺身 Push-up', '開合跳 Jumping Jacks', '弓箭步 Lunge', '平板支撐 Plank', '伸展休息 Stretch & Rest']);
+  const ex = createExercise({ routine: [ROUTINE[3]] }); ex.start();
+  let label = ''; run(ex, 1.5, (s) => { label = s.label; });
+  assert.equal(label, '弓箭步 Lunge 1/6（左）');
+  const plank = createExercise({ routine: [ROUTINE[4]] }); plank.start();
+  run(plank, 0.7 + 12.5, (s) => { label = s.label; });
+  assert.equal(label, '平板支撐 Plank 12 s');
+});
+
+test('R7: goTo eases over 0.7 s into the chosen move, restarts its count at 1, then the loop continues in order', () => {
+  const ex = createExercise(); ex.start();
+  run(ex, 8);   // somewhere in the squats / push-ups
+  assert.equal(ex.goTo('nope'), false);
+  const before = ex.snapshot();
+  assert.equal(ex.goTo('jacks'), true);
+  const flat = (p) => [p.pf, p.pu, p.trunk * 50, ...p.feet.flatMap((f) => [f.s, f.f, f.u]), ...p.hands.flatMap((h) => [h.s, h.f, h.u])];
+  let prev = flat(before), maxStep = 0, first = null, moves = [];
+  run(ex, TRANSITION + 0.05, (s) => {
+    first ??= s.label;
+    const now = flat(s.pose); maxStep = Math.max(maxStep, ...now.map((v, i) => Math.abs(v - prev[i]))); prev = now;
+  });
+  assert.equal(first, '開合跳 Jumping Jacks 1/12', 'the count restarts at 1');
+  assert.ok(maxStep < 3.5, `the jump eased in (largest frame step ${maxStep.toFixed(2)} cm)`);
+  // follows the routine order from there: jacks, lunge, plank, rest, squat
+  run(ex, TOTAL, (s) => { if (s.move && moves.at(-1) !== s.move) moves.push(s.move); });
+  assert.deepEqual(moves.slice(0, 5), ['jacks', 'lunge', 'plank', 'rest', 'squat']);
+  // tapping the current move restarts it
+  ex.goTo('lunge'); run(ex, 3); const mid = ex.state.label; assert.match(mid, /弓箭步 Lunge \d\/6/);
+  run(ex, 2.5); assert.notEqual(ex.state.label, '弓箭步 Lunge 1/6（左）');
+  ex.goTo('lunge'); const again = ex.update(DT); assert.equal(again.label, '弓箭步 Lunge 1/6（左）');
+  // idle: nothing to go to
+  const idle = createExercise(); assert.equal(idle.goTo('squat'), false);
+});
+
+test('R7: the HUD workout list renders both names, highlights the running row, hides when idle and calls workoutGo on tap', async () => {
+  // A very small DOM: enough for createHUD's panel code and its click handler.
+  class Node {
+    constructor() { this.children = []; this.dataset = {}; this.attrs = {}; this.hidden = false; this.className = ''; this.listeners = {}; this.parent = null; this.cells = {}; this.classList = { add() {}, remove() {}, contains: () => false }; this.style = {}; }
+    append(...c) { for (const x of c) { x.parent = this; this.children.push(x); } }
+    remove() { if (this.parent) this.parent.children = this.parent.children.filter((x) => x !== this); }
+    setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return this.attrs[k] ?? null; }
+    addEventListener(t, fn) { (this.listeners[t] ??= []).push(fn); } removeEventListener() {}
+    closest(sel) { return sel === '[data-action]' && this.dataset.action ? this : null; }
+    set innerHTML(html) {
+      this._html = html;
+      for (const m of html.matchAll(/<span class="(n|c)">([^<]*)(?:<small>([^<]*)<\/small>)?<\/span>/g)) this.cells[m[1]] = { textContent: m[1] === 'n' ? `${m[2]}|${m[3]}` : m[2] };
+    }
+    get innerHTML() { return this._html; }
+    get isConnected() { return true; }
+    querySelector(sel) {
+      if (sel === '.c' || sel === '.n') return this.cells[sel.slice(1)];
+      if (sel === '.workout-panel') return panel;
+      if (sel === '.status' || sel === '.target') return new Node();
+      return button;
+    }
+    querySelectorAll(sel) { return sel === '.wp-row' ? this.children.filter((x) => x.className === 'wp-row') : []; }
+  }
+  const panel = new Node(), button = new Node(); button.cells.n = { textContent: '' }; button.querySelector = () => ({ textContent: '' });
+  panel.className = 'workout-panel'; panel.hidden = true;
+  const root = new Node(), host = new Node();
+  const prior = { document: globalThis.document, window: globalThis.window, performance: globalThis.performance, matchMedia: globalThis.matchMedia };
+  globalThis.document = { createElement: (tag) => (tag === 'div' ? root : Object.assign(new Node(), { tag })), documentElement: { classList: { add() {}, remove() {}, contains: () => false } }, getElementById: () => null };
+  globalThis.window = { addEventListener() {}, removeEventListener() {} }; globalThis.matchMedia = () => ({ matches: false });
+  try {
+    const { createHUD } = await import('./fpv_hud.js?r7');
+    const picked = [];
+    root.querySelector = (sel) => (sel === '.workout-panel' ? panel : sel.startsWith('[data-action') ? button : sel === '.status' || sel === '.target' ? new Node() : button);
+    const hud = createHUD({ host, getActions: () => ({ workoutGo: (id) => picked.push(id) }) });
+    const ex = createExercise(); ex.start(); run(ex, 2);
+    hud.setWorkout(ex.state, ex.routine);
+    assert.equal(panel.hidden, false, 'shown while the workout runs');
+    const rows = panel.querySelectorAll('.wp-row');
+    assert.equal(rows.length, 6);
+    assert.deepEqual(rows.map((r) => r.querySelector('.n').textContent), ROUTINE.map((m) => `${m.name}|${m.en}`), 'Chinese and English on every row');
+    assert.deepEqual(rows.map((r) => r.getAttribute('aria-current')), ['true', 'false', 'false', 'false', 'false', 'false'], 'the running move is highlighted');
+    assert.match(rows[0].querySelector('.c').textContent, /^1\/10$/);
+    assert.equal(rows[1].querySelector('.c').textContent, '×8');
+    assert.equal(rows[3].querySelector('.c').textContent, '×6 左右');
+    assert.equal(rows[4].querySelector('.c').textContent, '15 s');
+    // the live count and the highlight follow the routine
+    ex.goTo('plank'); run(ex, 0.7 + 4.2); hud.setWorkout(ex.state, ex.routine);
+    assert.deepEqual(rows.map((r) => r.getAttribute('aria-current')), ['false', 'false', 'false', 'false', 'true', 'false']);
+    assert.equal(rows[4].querySelector('.c').textContent, '4/15 s');
+    assert.equal(rows[0].querySelector('.c').textContent, '×10', 'the row that stopped running shows its plan again');
+    // tapping a row asks for that move
+    for (const fn of root.listeners.click) fn({ type: 'click', target: rows[2], detail: 1, stopPropagation() {}, preventDefault() {} });
+    assert.deepEqual(picked, ['jacks']);
+    // idle or easing out: hidden
+    ex.stop(); run(ex, 0.3); hud.setWorkout(ex.state, ex.routine);
+    assert.equal(panel.hidden, true, 'hidden while easing out');
+    hud.setWorkout(null, ex.routine);
+    assert.equal(panel.hidden, true);
+  } finally { Object.assign(globalThis, prior); }
+});
+
+test('R7: fpv.workoutState is null when idle and {active, move, x, y, yaw, space} while working; index passes it to the dogs', () => {
+  const fpv = readFileSync(new URL('./fpv.js', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  assert.match(fpv, /get workoutState\(\)\{return active&&point&&lastWorkoutMove\?\{active:true,move:lastWorkoutMove,x:point\.x,y:point\.y,yaw,space:WORKOUT_SPACE\}:null;\}/);
+  assert.match(fpv, /hud\.setWorkout\(workout\.phase === 'on' \? exState : null, exercise\.routine\)/);
+  assert.match(index, /workout:\(\)=>fpv\.workoutState/);
+  assert.deepEqual(Object.keys(SPACE).sort(), ['ahead', 'behind', 'half']);
 });

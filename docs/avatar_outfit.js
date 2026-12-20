@@ -61,7 +61,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
   const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x241a15, roughness: 0.3 });
   const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xfff8ee });
   const browMaterial = new THREE.MeshStandardMaterial({ color: 0x33261f, roughness: 0.9 });
-  const creaseMaterial = new THREE.MeshStandardMaterial({ color: 0xa9755d, roughness: 0.95 });
+  const creaseMaterial = new THREE.MeshStandardMaterial({ color: 0xbb8569, roughness: 0.95 });
   const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x8a4f47, roughness: 0.9 });   // nostril shadows
   const upperLipMaterial = new THREE.MeshStandardMaterial({ color: 0xb98471, roughness: 0.85 });
 
@@ -614,8 +614,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       stroke([[sign*.092,.122],[sign*.13,.143],[sign*.2,.148],[sign*.246,.132]],.0085,browMaterial,'eyelid',.011);
       stroke([[sign*.085,.222],[sign*.16,.243],[sign*.235,.243],[sign*.29,.22]],.0145,browMaterial,'brow');
       // Soft under-eye bags and the nasolabial fold, as thin skin-shadow strokes (a mature face, photo 03).
-      stroke([[sign*.105,.075],[sign*.17,.064],[sign*.24,.078]],.0055,creaseMaterial,'eye-bag',.004);
-      stroke([[sign*.075,-.045],[sign*.108,-.12],[sign*.118,-.205]],.0055,creaseMaterial,'nasolabial',.004);
+      stroke([[sign*.105,.075],[sign*.17,.064],[sign*.24,.078]],.0042,creaseMaterial,'eye-bag',.004);
+      stroke([[sign*.075,-.045],[sign*.108,-.12],[sign*.118,-.205]],.0038,creaseMaterial,'nasolabial',.004);
     }
     // Nose: a bridge, a rounded tip and two wings in one piece; nostrils as two small shadows.
     const noseAt = (y, lift) => surface(0, y) + lift;
@@ -696,7 +696,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones }) {
       const inner = add(hp, new THREE.SphereGeometry(1, 10, 8), earMaterial, 'ear-inner');
       inner.scale.set(.028, .06, .035); inner.position.set(sign * .476, .04, .014);
       const burn = add(hp, new THREE.SphereGeometry(1, 8, 6), lockMats[1], 'sideburn');   // a little body to the sideburn
-      burn.scale.set(.022, .085, .045); burn.position.set(sign * .418, .09, .125); burn.rotation.set(0, sign * .25, 0);
+      burn.scale.set(.02, .06, .038); burn.position.set(sign * .432, .13, .115); burn.rotation.set(0, sign * .3, 0);
       const lobe = add(hp, new THREE.SphereGeometry(1, 8, 6), faceMaterial, 'ear-lobe');
       lobe.scale.set(.03, .03, .03); lobe.position.set(sign * .458, -.058, .01);
     }
