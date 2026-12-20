@@ -38,3 +38,10 @@ test('WORLD3 both dogs can reach the park and return along the mapped path',()=>
     }
   }
 });
+import {lensFloor} from '../docs/walk3d/outing.js';
+test('WORLD3 follow lens clears the crest even when the camera itself is over low ground',()=>{
+  const terrain=(x,z)=>z>2&&z<3?2.2+x*.2:0;
+  const y=lensFloor({x:0,z:5},{x:0,y:0,z:0},terrain);
+  assert.ok(y>4.8&&y<7);
+  assert.equal(lensFloor({x:0,z:5},{x:0,y:0,z:0},()=>0),1.9);
+});

@@ -36,6 +36,7 @@ export function streetPrototype(kind,painted){
         put(new T.CylinderGeometry(.087,.087,.043,8),amber,s*.225,.43,0,Math.PI/2);
       }
       break;
+    case 'vehicle_signal':
     case 'traffic_signals':
       pole(steel,0,0,.086,4.65,-.15);
       for(let i=0;i<6;i++)pole(i%2?dark:amber,0,0,.094,.17,.17*i);
@@ -46,6 +47,7 @@ export function streetPrototype(kind,painted){
         put(new T.CylinderGeometry(.155,.155,.04,12).rotateX(Math.PI/2),[0xfa3b25,0x79572b,0x1b5746][i],x,4.31,.17);
         box(dark,x,4.5,.22,.34,.04,.24);
       }
+      if(kind==='vehicle_signal')break;
       box(dark,0,2.23,.12,.32,.59,.19);ball(0xd62c27,0,2.36,.23,.1);
       break;
     case 'bus_stop':
@@ -205,7 +207,7 @@ export function streetscape(world,scene,painted,ground,floorAt,beam,nearest,pain
     const y=floorAt(...p);
     if(kind==='storefront'){
       const ref=names.get(o.ref);
-      if(!paintShops){
+      if(!paintShops||!/^shop=|^amenity=(restaurant|cafe|fast_food|bakery)$/.test(ref?.class??'')){
         const color=ref?.class==='amenity=bank'?'#126447':palette[(ref?.osm_id??0)%palette.length];
         panels.push({p,y:y+2.8+o.level*.94,face,width:o.width,height:.78,text:o.name,color});
         continue;
@@ -220,17 +222,29 @@ export function streetscape(world,scene,painted,ground,floorAt,beam,nearest,pain
         }
         beam(pt(-w,.84,2.21),pt(w,.84,2.21),.06,.16,0x245957);
         beam(pt(-w,.04,2.15),pt(w,.04,2.15),.06,2.1,0x36535a);
+        beam(pt(-w,.08,.2),pt(w,.08,.2),.32,.64,0x766456);
+        beam(pt(-w,.08,.24),pt(w,.08,.24),.42,.055,0xcabba2);
+        for(const x of [-w*.5,w*.5]){
+          beam(pt(x-.37,.1,1.58),pt(x+.37,.1,1.58),.055,.52,0xf1d7a3);
+          for(const h of [1.44,1.31,1.18])beam(pt(x-.25,.14,h),pt(x+.25,.14,h),.04,.037,0x8f5b42);
+        }
         for(const x of [-w,0,w])beam(pt(x-.045,.09,2.2),pt(x+.045,.09,2.2),.09,2.2,0xbcb196);
       }
 
       const slot=Math.abs(Math.round(p[0]*17+p[1]*7))%palette.length;
       const color=palette[slot];
-      const title=['日光烘焙','水岸茶屋','巷口花房','樹下書店','湖畔食堂','晨市蔬果'][slot];
+      const title=ref.class==='shop=beauty'?'晴光髮藝':ref.class.startsWith('shop=')?'湖畔小舖':
+        ['日光小館','水岸茶屋','湖畔食堂'][slot%3];
       panels.push({p,y:y+2.8+o.level*.94,face,width:o.width,height:.78,text:title,color,shop:true});
       continue;
     }
-    if(!groups.has(kind))groups.set(kind,[]);
-    groups.get(kind).push({p,y,face});
+
+    // At the park junction the mapped vehicle signal arm points over the
+    // footpath. Put the arm over the carriageway, retaining the mapped post.
+    const roadFacing=paintShops&&kind==='traffic_signals'&&Math.hypot(p[0]-278.852,p[1]+500.071)<.2;
+    const model=roadFacing?'vehicle_signal':kind;
+    if(!groups.has(model))groups.set(model,[]);
+    groups.get(model).push({p,y,face:roadFacing?[-face[0],-face[1]]:face});
     const panel=(text,dy,dz,width,height,color,map=false)=>{
       if(!text)return;
       panels.push({p:[p[0]+face[0]*dz,p[1]+face[1]*dz],y:y+dy,face,width,height,text,color,map});

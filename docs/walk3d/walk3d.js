@@ -1,4 +1,4 @@
-import {outings,crossings,signalStep,formation,scentAhead} from './outing.js';
+import {lensFloor,outings,crossings,signalStep,formation,scentAhead} from './outing.js';
 import {measurePath} from '../world/mobility_paths.js';
 import {followFocus,fadeObstruction} from '../world/walk_fade.js';
 import {createQualityGuard} from '../world/journey_quality.js';
@@ -642,7 +642,8 @@ function loop(){
   if(mode===0){
     const aim=p.clone().addScaledVector(dir,.4);aim.y+=.9;
     if(snap){
-      followRadius=6.3;cam.position.copy(p).addScaledVector(dir,-5.6);cam.position.y+=2.8;
+      followRadius=detailed?4.4:6.3;
+      cam.position.copy(p).addScaledVector(dir,detailed?-3.75:-5.6);cam.position.y+=detailed?2.46:2.8;
     }else{
       cam.position.add(aim.clone().sub(ctl.target));
       if(moving&&!manual){
@@ -657,6 +658,10 @@ function loop(){
       const test=aim.clone().lerp(cam.position,fraction);
       const clearance=ground(test.x,test.z)+.65-test.y;
       if(clearance>0)cam.position.y+=clearance/fraction;
+    }
+    if(detailed&&!manual&&rt.zones.some(c=>done>c.at-18&&done<c.end+18)){
+      const minY=lensFloor(cam.position,p,(x,z)=>Math.max(ground(x,z)+.13,pavement(x,z)));
+      cam.position.y=Math.max(cam.position.y,minY);
     }
     ctl.target.copy(aim);ctl.update();
   }else if(mode===3){
