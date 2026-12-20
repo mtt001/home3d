@@ -16,9 +16,9 @@ export function hairCards(T, scalp, pigment, detailed, emit) {
     for(let i=0;i<=5;i++){
       const t=i/5, u=start+(end-start)*t;
       const fan=i===5 ? 0 : Math.sin(Math.PI*t);
-      const az=angle+(1-t)**2*(outer ? .68 : .22)+.035*fan*Math.sin(7*k);
-      const halfWidth=(outer ? .108 : .093)*fan*(1.37-.75*t);
-      const lift=(outer ? .051 : .037)*fan-.013;
+      const az=angle+(1-t)**2*(outer ? .98 : .40)+.035*fan*Math.sin(7*k);
+      const halfWidth=(outer ? .139 : .118)*fan*(1.37-.75*t);
+      const lift=((outer ? .055 : .042)+.005*Math.sin(k*3.9))*fan-.013-.018*(1-t)**3;
       for(const side of [-1,1]){
         const a=az+side*halfWidth;
         const [x,y,z]=scalp(a,u,lift);

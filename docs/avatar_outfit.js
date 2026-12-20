@@ -1234,8 +1234,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           if (vBody.w > 2.5) {
             vec2 uv = vBody.xy;
             float feather = smoothstep(0.,.25,min(uv.x,1.-uv.x))*sin(3.14159*uv.y);
-            float strand = 36.*uv.x+1.7*sin(4.*uv.y+uv.x);
-            relief = feather*(.32+.33*sin(strand)+.19*sin(strand*1.73));
+            float strand = 20.*uv.x+1.7*sin(4.*uv.y+uv.x);
+            float ridge = sin(6.28*uv.x+1.2*uv.y);
+            float fine = 1.-smoothstep(1.2,3.1,fwidth(strand));
+            relief = feather*(.52+.63*ridge+fine*(.42*sin(strand)+.18*sin(strand*1.73)));
           } else if (vBody.w > 1.5) {
             vec2 radial = vBody.xz - vec2(0.0,0.05);
             float angle = atan(radial.x,radial.y+0.0001);
