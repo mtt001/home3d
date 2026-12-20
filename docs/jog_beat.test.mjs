@@ -150,3 +150,23 @@ test('manual pause cancels early scheduling; resume plays the next step once and
   for(let i=0;i<20;i++)tick(.1);
   assert.equal(notes.length,total+1);
 });
+
+test('a single tap arms the timed jog across the silent warm-up, including a complete final click',()=>{
+  const f=fixture(), ex=createExercise({routine:FITNESS,coached:true});
+  ex.start(); ex.goTo('course-1'); f.beat.arm();
+  const dt=1/60;
+  let finalStop;
+  for(let i=0;i<438*60;i++){
+    f.ctx.currentTime+=dt;
+    for(const sound of f.notes.slice(-3)) if (sound.stopAt<=f.ctx.currentTime) sound.onended?.();
+    const s=ex.update(dt);
+    f.beat.update(s);
+    if(s.course.phase===0)assert.equal(f.notes.length,0);
+    if(f.notes.length===180 && !finalStop) finalStop=f.notes.at(-1).stopAt;
+  }
+  assert.equal(f.requests,1);
+  assert.equal(f.notes.length,180);
+  assert.equal(f.notes.at(-1).stopAt,finalStop);
+  assert.ok(Math.abs(finalStop-f.notes.at(-1).startAt-.052)<1e-6);
+  for(let i=1;i<180;i++) assert.ok(Math.abs(f.notes[i].startAt-f.notes[i-1].startAt-1/3)<1e-6);
+});

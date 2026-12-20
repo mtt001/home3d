@@ -274,6 +274,10 @@ const isStretch=plan=>plan===STRETCH||plan===MOBILITY;
 const SPM=180;
 const JOG=[{id:'jog',name:'原地超慢跑',en:'180 steps/min',seconds:Infinity}];
 const programs=new Map([['fitness-set',FITNESS],['warmup-set',WARMUP],['stretch-set',STRETCH],['mobility-set',MOBILITY],['jog-set',JOG]]);
+// The timed option is independent of the open-ended jog and manual sets.
+const COOL=[{id:'easeMarch',name:'緩和踏步',en:'Cool down',reps:450,repTime:2/3}];
+const blocks=[WARMUP,JOG,COOL,STRETCH];
+const blockNames=['暖身','超慢跑','緩和','拉筋'];
 const beatAt=t=>t*(SPM/60)+1e-9;
 function jog(o,t){
   stand(o);
@@ -500,6 +504,11 @@ function warmPose(o,move,t) {
   stand(o);
   const {id,repTime,reps}=move;
   const duration=repTime*reps;
+  const cooling=id==='easeMarch';
+  // Integrate a linear slowdown from 114 to 66 steps/min. Both feet
+  // meet the floor on beat 450. The exercise timer stays in real seconds.
+  const ease=cooling ? sm(t/duration) : 0;
+  if (cooling) t*=1+4/15*(1-t/duration);
   const rep=Math.min(reps-1,Math.floor(t/repTime)), p=t/repTime-rep;
   const edge=Math.min(t,duration-t);
   const fade=sm(edge/.64);
@@ -548,7 +557,7 @@ function warmPose(o,move,t) {
     foot.f+=27*drive;
     foot.u=footU(foot.toe)+7*Math.sin(Math.PI*drive);
   }else{
-    const amplitude=rolls?6:tap?34:8+5*sm(t/60);
+    const amplitude=rolls?6:tap?34:cooling?mix(12,5,ease):8+5*sm(t/60);
     foot.u+=amplitude*drive;
     foot.f+=(tap?16:4.1)*drive;
     foot.s-=(tap?2:1)*sign*drive;
@@ -573,7 +582,7 @@ function warmPose(o,move,t) {
       h.f=mix(h.f,sh.f+(reach?49:13),drive);
       h.u=mix(h.u,sh.u-(reach?8:24),drive);
     }else{
-      const arm=-limb*.39*Math.sin(Math.PI*beat-.16);
+      const arm=-limb*(.39-.19*ease)*Math.sin(Math.PI*beat-.16);
       h.s=mix(h.s,limb*20+o.shift*.8,fade);
       h.f=mix(h.f,sh.f+24*Math.sin(arm)+27*Math.cos(arm-.23),fade);
       h.u=mix(h.u,sh.u-26*Math.cos(arm)+28*Math.sin(arm-.23),fade);
@@ -631,7 +640,7 @@ export function movePose(out, move, t) {
   const p = move.repTime ? (t / move.repTime) % 1 : 0;
   const rep = move.repTime ? Math.min(move.reps - 1, Math.floor(t / move.repTime)) : 0;
   switch (move.id) {
-    case 'warmMarch': case 'heelDig': case 'kneeTouch': case 'shoulderRoll': case 'kneeBend':
+    case 'warmMarch': case 'easeMarch': case 'heelDig': case 'kneeTouch': case 'shoulderRoll': case 'kneeBend':
       return warmPose(out,move,t);
     case 'jog': return jog(out,t);
     case 'march': case 'heelRaise': return conditioning(out,move.id,p,rep%2);
@@ -959,7 +968,18 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   // Training controls freeze the exercise clock only. Keep camera controls,
   // companions and the room running. Never scale the 180 spm clock.
   const playback = state.playback = {paused:false, rate:1};
-  let jogRemainder=0;
+  let jogRemainder=0, course=null;
+  const blockLength=block=>block===JOG ? course.minutes*60 : block.reduce((s,m)=>s+moveLength(m),0);
+  function advanceBlock(carry, skipped) {
+    if (skipped) course.skipped++;
+    course.phase++;
+    routine=blocks[course.phase];
+    stage=0; t=carry; jogRemainder=0;
+    course.name=blockNames[course.phase];
+    course.duration=course.remaining=blockLength(routine);
+    prepare(routine[stage]);
+    resumeNormal();
+  }
   function resumeNormal(){
     playback.paused=false;
     playback.rate=1;
@@ -967,6 +987,10 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   function coach(command){
     if (!running || ending || !state.active) return false;
     if (command==='pause') playback.paused=!playback.paused;
+    else if (course) {
+      if (command!=='next' || course.phase>=blocks.length-1) return false;
+      advanceBlock(0,true);
+    }
     else if (command==='repeat') return goTo(routine[stage].id);
     else if (command==='rate' && routine!==JOG) playback.rate=playback.rate===1 ? .5 : 1;
     else return false;
@@ -987,6 +1011,11 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   }
   const stageLabel = (move, time) => {
     if (routine===WARMUP) return warmLabel(move,time);
+    if (routine===COOL) {
+      const count=Math.ceil(moveLength(move)-time);
+      return {label:'緩和踏步・'+Math.floor(count/60)+':'+String(count%60).padStart(2,'0'),
+        count,total:moveLength(move),tip:time<90?'放鬆肩膀，輕輕踏步':time<210?'手臂擺幅隨腳步縮小':'慢慢放輕腳步，準備伸展'};
+    }
     if(routine===JOG){
       const count=Math.floor(beatAt(time)),seconds=Math.floor(time+1e-9);
       const elapsed=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
@@ -1007,7 +1036,9 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   };
   function start() {
     if (running && !ending) return;
-    if(isStretch(routine)||routine===JOG||routine===WARMUP)routine=FITNESS;
+    if(blocks.includes(routine)||isStretch(routine))routine=FITNESS;
+    course=state.course=null;
+    state.summary=null;
     if (!running) { floor?.reset(); copyPose(pose,upright); }
     resumeNormal();
     running = true; ending = false; stage = 0; t = 0; loops = 0;
@@ -1021,6 +1052,14 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   /** Jump to the move `id`: the body eases over `transition` into its first pose and its count restarts at 1; the loop then
    *  continues in order from there. Choosing the move already running restarts it. Returns false when idle or unknown. */
   function goTo(id) {
+    if (coached && running && !ending && !course && typeof id==='string' && /^course-(1|3|5)$/.test(id)
+        && (routine===FITNESS || blocks.includes(routine) || isStretch(routine))) {
+      const minutes=Number(id.slice(-1));
+      course=state.course={minutes, phase:-1, target:minutes*SPM, steps:0, skipped:0};
+      advanceBlock(0,false);
+      return true;
+    }
+    if (course) return false;
     // A programme switch shares the normal transition from the current pose.
     const next=(routine===FITNESS||routine===WARMUP||isStretch(routine)||routine===JOG)?programs.get(id)??routine:routine;
     if(programs.has(id)&&next===routine)return false;
@@ -1031,7 +1070,16 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     routine=next; stage=index; t=0; jogRemainder=0; prepare(routine[stage]);
     return true;
   }
-  function reset() { state.exitRemaining = null; recovery.source=null;resumeNormal(); floor?.reset(); passage=null; running = false; ending = false; state.active = false; state.label = ''; state.move = null; state.ending = state.preparing = false; }
+  function reset() {
+    course=state.course=state.summary=state.exitRemaining=null;
+    recovery.source=null;
+    resumeNormal();
+    floor?.reset();
+    passage=null;
+    running=ending=state.active=state.ending=state.preparing=false;
+    state.label='';
+    state.move=null;
+  }
   function update(dt, resumeWalk = false) {
     if (playback.paused) return state;
     // A direction held during recovery can hurry the return to standing.
@@ -1050,10 +1098,13 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       state.tip = passage ? passage.poseAt(pose,t,upright) : floor ? '回到站姿' : '';
       if (!passage) transferPose(pose,from,upright,sm(trans));
       state.ending = true; state.label = state.tip; state.moving = true; state.active = true;
-      if (trans >= 1) { reset(); state.moving = false; }
+      if (trans >= 1) {
+        const result=course?.finished ? {steps:course.steps, skipped:course.skipped} : null;
+        reset(); state.moving=false; state.summary=result;
+      }
       return state;
     }
-    // Unlike the other sets, jogging has no loop boundary to reset the
+    // Free jogging has no loop boundary to reset the
     // clock. Carry rounding error into the next step so an exact minute,
     // the displayed footfall and the audio beat stay on the same frame.
     if (routine===JOG) {
@@ -1063,11 +1114,29 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     } else t+=step;
     let move = routine[stage];
     // Each move starts with the transition: the body eases across to its first pose, then the reps begin.
-    const lengthOf = (m) => moveLength(m) + (passage?.duration??transition);
-    if (t >= lengthOf(move)) {
+    const lengthOf = (m) => (course && routine===JOG ? course.duration : moveLength(m)) + (passage?.duration??transition);
+    // Publish the last landing before changing blocks, even on a late frame.
+    // Preserve the excess time rather than drifting every time we cross a boundary.
+    if (course && routine===JOG && t>=lengthOf(move) && course.steps<course.target) {
+      course.extra=t-lengthOf(move);
+      t=lengthOf(move);
+    } else if (t >= lengthOf(move)) {
       // Next move: the pose it starts from is wherever the last one ended, and the whole body eases across.
-      t -= lengthOf(move); stage = (stage + 1) % routine.length; if (stage === 0) loops += 1; move = routine[stage];
-      prepare(move);
+      t -= lengthOf(move);
+      if (course && stage+1===routine.length) {
+        if (course.phase===blocks.length-1) {
+          course.finished=true;
+          stop();
+          return update(0);
+        }
+        advanceBlock(t+(course.extra||0),false);
+        course.extra=0;
+      } else {
+        stage = (stage+1)%routine.length;
+        if (stage===0) loops++;
+        prepare(routine[stage]);
+      }
+      move=routine[stage];
     }
     const duration=passage?.duration??transition;
     const tm = Math.max(0, t - duration);
@@ -1091,8 +1160,16 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     state.preparing=!!passage && t<duration;
     state.tip=state.preparing?phase:t<duration?'準備':info.tip||coaching(move,tm);
     if(state.preparing){state.count=0;state.label=move.name+'・'+phase;}
+    if (course) {
+      if (routine===JOG) course.steps=info.count;
+      let seconds=course.duration-tm;
+      for(let i=0;i<stage;i++) seconds-=moveLength(routine[i]);
+      course.remaining=Math.max(0,Math.ceil(seconds-1e-9));
+      course.moveName=move.name;
+      course.index=stage+1;
+    }
     state.series=routine===WARMUP?'warmup':routine===MOBILITY?'mobility':routine===STRETCH?'stretch':null;
-    state.program=routine===JOG?'jog':isStretch(routine)?'stretch':routine===FITNESS||routine===WARMUP?'fitness':null;
+    state.program=routine===JOG?'jog':isStretch(routine)?'stretch':routine===FITNESS||routine===WARMUP||routine===COOL?'fitness':null;
     state.direction=info.direction||'';
     state.seconds = tm; state.loops = loops; state.moving = true;
     return state;

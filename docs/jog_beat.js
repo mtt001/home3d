@@ -78,6 +78,15 @@ export function createJogBeat({unlock, changed, storage} = {}) {
   function update(state) {
     if (!armed) return;
     if (state?.playback?.paused) { if(last!==null) silence(); return; }
+    // iOS requires the original tap to prime the audio context. Keep it
+    // armed, but silent, during the optional six-minute warm-up.
+    if (state?.active && !state.ending && state.course?.phase===0) {
+      if(last!==null) silence();
+      return;
+    }
+    // Allow the last 52 ms tick to decay across the jog-to-walk blend.
+    if (state?.active && !state.ending && state.course?.phase===2 &&
+        state.course.steps===state.course.target && state.seconds===0) return;
     if (state?.program !== 'jog' || !state.active || state.ending) { release(); return; }
     if (!soundOn()) return;
     const suspended = ctx?.state !== 'running';
@@ -97,7 +106,7 @@ export function createJogBeat({unlock, changed, storage} = {}) {
         scheduled = count;
       }
       const next = count+1, lead = next*60/total - seconds;
-      if (lead >= 0 && lead <= .16 && next > scheduled) {
+      if (lead >= 0 && lead <= .16 && next > scheduled && next <= (state.course?.target ?? Infinity)) {
         click(next, ctx.currentTime + lead);
         scheduled = next;
       }
