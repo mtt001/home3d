@@ -2984,6 +2984,7 @@ function loop(now=0, frame=null) {
   const runtimeBrain = travelBrain || dogBrain;
   if (runtimeBrain) {
     runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
+      raining:localWeather?.raining,thunder:localWeather?.thunder,
       life:true,seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
       hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       needs:play.needs,ownerActivity:fpv.ownerActivity??null,

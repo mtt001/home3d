@@ -6,6 +6,7 @@ export function household(model,agents,free,route){
   const door=centre(model.openings?.find(o=>o.style==='entry'));
   const windowPoint=centre(model.openings?.find(o=>o.style==='living_street'));
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  let rainAt=0,lastThunder=0;
   let sound=false,near=false,next=8,turn=0;
   function clear(a){
     if(!a.life)return;
@@ -27,6 +28,7 @@ export function household(model,agents,free,route){
   }
   function arrive(a){
     const {kind,target}=a.life;
+    if(kind==='shelter'){rest(a,kind,'down',13,target);return}
     if(['desk','beg','company'].includes(kind)){
       rest(a,kind,kind==='desk'?'down':'sit',kind==='company'?8:16,target);
       return;
@@ -52,6 +54,27 @@ export function household(model,agents,free,route){
     for(const a of agents)if(a.life&&(blocked||!room?.life||a.nextAction!=='life'||(!a.life.walking&&a.clock>=a.until)))clear(a);
     if(blocked||!room?.life||!agents.length)return;
     const ready=a=>!a.visit&&!a.reserved&&a.state!=='eat'&&a.nextAction!=='eat';
+    if(!room.raining){rainAt=0;lastThunder=0}
+    if(room.thunder&&owner&&lastThunder!==room.thunder){
+      const sara=agents.find(a=>a.item.id==='狗-2');
+      if(sara&&ready(sara)){
+        lastThunder=room.thunder;
+        clear(sara);
+        const yaw=owner.yaw||0;
+        const behind={x:owner.x-46*Math.sin(yaw),y:owner.y+46*Math.cos(yaw)};
+        if(!go(sara,'shelter',behind,{...owner},90))rest(sara,'shelter','down',9,owner);
+      }
+    }
+    if(agents.some(a=>a.life?.kind==='shelter'))return;
+    if(room.raining&&!ring&&now>=rainAt&&!room.ownerActivity){
+      rainAt=now+38;
+      for(const a of agents)if(ready(a)&&!a.life){
+        if(a.item.id==='狗-1'&&windowPoint&&phase!=='sleep'&&
+           go(a,'window',{x:windowPoint.x,y:windowPoint.y+80},windowPoint,56))continue;
+        rest(a,'rain','down',16,windowPoint);
+      }
+      return;
+    }
     const activity=room.needs&&Traits.activity?.(room);
     const person=room.ownerActivity;
     if(activity==='beg'||activity==='desk'){
