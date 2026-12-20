@@ -172,6 +172,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     }
     /* A transient command notice near the bottom of a phone can cover
        Stop workout. Give only the open action sheet priority over it. */
+    #stage.grouped[data-fpv-recap="1"] .home-dock:has(.dock-sheet:not([hidden])),
     #stage.grouped[data-fpv-workout="1"] .home-dock:has(.dock-sheet:not([hidden])){z-index:90}
     @media(max-width:920px),(max-height:610px){
       /* Keep the radar, zoom buttons and the completion notice off the
