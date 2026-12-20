@@ -702,11 +702,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
       return [.462*radius*Math.sin(az), .1+.605*volume*Math.cos(theta),
         .045+.444*radius*Math.cos(az)];
     }
-    const rows=15, cols=80, positions=[], colors=[], indices=[];
+    const rows=12, cols=80, positions=[], colors=[], indices=[];
     const base=hairMaterial.color, tint=new THREE.Color();
     const silver=new THREE.Color(0xb7b6ad), charcoal=new THREE.Color(0x393533);
     for(let r=0;r<=rows;r++) for(let c=0;c<cols;c++){
-      const az=2*Math.PI*c/cols, u=r/rows;
+      // Spend the last three rings on the hairline roll, where the silhouette changes.
+      const az=2*Math.PI*c/cols, u=r<9 ? .8*r/9 : .8+.2*(r-9)/(rows-9);
       const a=Math.abs(Math.atan2(Math.sin(az),Math.cos(az)));
       const side=smooth01(.68,1.2,a)*(1-.66*smooth01(1.8,2.75,a));
       const grain=.5+.31*Math.sin(23*az+u*2)+.19*Math.sin(33*az-u);
@@ -732,14 +733,15 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
       const end=side ? sign*(1.025+.133*Math.floor((k-8)/2)) : -.87+k*.25;
       const start=side ? .48+.06*(k%3) : .19+.04*(k%4);
       const verts=[], tri=[];
-      for(let i=0;i<=7;i++){
-        const t=i/7, fan=Math.sin(Math.PI*t);
+      const segments=6;
+      for(let i=0;i<=segments;i++){
+        const t=i/segments, fan=Math.sin(Math.PI*t);
         const u=start+(.926-start)*t;
         const az=end+(side ? sign*.19 : .41)*(1-t);
         for(let j=0;j<3;j++){
           const width=side ? .024+.009*(k%3) : .105;
           verts.push(...scalp(az+(j-1)*width*fan,u,-.006+(j===1 ? .022 : .013)*fan));
-          if(i<7 && j<2){
+          if(i<segments && j<2){
             const q=i*3+j;
             tri.push(q,q+3,q+1,q+1,q+3,q+4);
           }

@@ -75,15 +75,17 @@ test('real outfit morphs ease through play, workout, blink and camera distance a
   assert.ok(span(vertices('nose'))>.168,'slightly wider nasal base');
   assert.equal(mesh.geometry.attributes.uv.count,pos.count);
   const rest=pos.array.slice();
-  let last=rest.slice(), peak=0, maxStep=0, triangles=0;
+  let last=rest.slice(), peak=0, maxStep=0, triangles=0, meshTriangles=0;
   normalized.traverseVisible(o=>{
     if(!o.isMesh)return;
     const g=o.geometry;
+    meshTriangles+=(g.index?.count??g.attributes.position.count)/3;
     if(Array.isArray(o.material))for(const group of g.groups){
       if(o.material[group.materialIndex].visible)triangles+=group.count/3;
     } else if(o.material.visible)triangles+=(g.index?.count??g.attributes.position.count)/3;
   });
   assert.ok(triangles<25000);
+  assert.ok(meshTriangles<25000,'budget includes hidden material groups on visible meshes');
   for(let frame=0;frame<280;frame++){
     const s=step(1/60,frame<80,frame>=150?1:0,frame<90 ? .6 : null,1);
     peak=Math.max(peak,s.blink);
@@ -108,5 +110,5 @@ test('real outfit morphs ease through play, workout, blink and camera distance a
   assert.equal(mesh.material.map,original.map);
   toon.setEnabled(false);
   assert.equal(mesh.material,original);
-  t.diagnostic(JSON.stringify({triangles,maxStep,peak}));
+  t.diagnostic(JSON.stringify({triangles,meshTriangles,maxStep,peak}));
 });
