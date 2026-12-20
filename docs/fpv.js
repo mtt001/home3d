@@ -1,4 +1,4 @@
-import {command,distance} from './command_feedback.js';
+import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {createOrbit, followPose, orbitButtons, createSightline} from './fpv_orbit.js';
 import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
@@ -286,13 +286,62 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   }});
+  let tvWalk;
+  function watchTV(){
+    const exiting=events.isSeated()&&!events.isFurnitureSeated();
+    command(exiting?'leaveTV':'watchTV',exiting?'主人 → 退出電視':'主人 → 坐下看電視',t=>{
+      if(!active)return t.fail('請先進入室內走動');
+      if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
+      if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
+      if(events.canWatchTV()){events.toggleTV();return t.done();}
+      const screen=events.tvTarget();
+      if(!screen)return t.fail('場景中找不到電視');
+      guide.cancel();events.manual();stopWorkout();autoSeat=null;nav.refresh();
+      const leg=tvLeg(screen,(x,y)=>nav.free(x,y),target=>stops.start(point,target));
+      if(!leg){stops.clear();return t.fail('電視前沒有可到達的空地');}
+      beginMapLeg(leg);
+      tvWalk={ticket:t,leg:autoNavigate};
+      t.stop=()=>{
+        if(autoNavigate===tvWalk?.leg){cancelMapNavigation();route=[];miniMap.setRoute([]);if(marker)marker.visible=false;}
+        tvWalk=null;
+      };
+    },'tv');
+  }
+  function explainAction(action){
+    if(action==='tv'){
+      if(tvWalk)return watchTV();
+      if(!events.tvTarget())return explain('tvHint','坐下看電視','場景中找不到電視');
+      return explain('tvHint','坐下看電視','離電視太遠','走過去',watchTV);
+    }
+    const dogs=getDogBrain()?.poses||[];
+    if(!dogs.length)return explain('dogHint','狗狗視角','目前沒有可用的狗狗');
+    explain('dogHint','狗狗視角',events.isSeated()?'請先起身':'請先切回第一人稱','切換視角',()=>{
+      command('dog','鏡頭 → 狗狗視角',t=>{
+        if(!active||!getDogBrain()?.poses?.length)return t.fail('目前沒有可用的狗狗');
+        events.manual();events.setAvatarEnabled(false);
+        if(!events.dogViewEnabled())events.toggleDogView();
+        if(events.dogViewEnabled())t.done();else t.fail('請先離開目前的視角');
+      });
+    });
+  }
+  function updateTVWalk(){
+    if(!tvWalk)return;
+    const {ticket,leg}=tvWalk;
+    if(autoNavigate===leg){ticket.progress('走向電視 '+distance(point,leg.goal));return;}
+    tvWalk=null;
+    if(!autoNavigate&&Math.hypot(point.x-leg.goal.x,point.y-leg.goal.y)<3&&events.canWatchTV()){
+      events.toggleTV();
+      if(events.isSeated()&&!events.isFurnitureSeated())return ticket.done();
+    }
+    ticket.fail('前往電視的路線已中斷');
+  }
   const hud = createHUD({host, getActions:() => ({
     posture:() => host.querySelector('.fpv-events .posture')?.click(),
     avatar:() => host.querySelector('.fpv-events .avatar')?.click(),
     footstep:() => host.querySelector('.fpv-input .footstep')?.click(),
     exit:() => setActive(false),
     dog:() => events.toggleDogView(),
-    tv:() => events.toggleTV(),
+    tv:watchTV, explainAction,
     workout:() => toggleWorkout(),
     workoutGo:(id) => { if (workout.phase === 'on') exercise.goTo(id); },
     toon:() => document.getElementById('btoon')?.click()
@@ -498,6 +547,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
     safe('navigation', () => { cancelMapNavigation(); miniMap.setRoute([]); });
     safe('cardboard', () => cardboard?.setActive(false));
+    tvWalk?.ticket.cancel();
     workoutTask?.cancel();
     safe('guide', () => guide.setActive(false)); safe('input', () => input.setActive(false)); safe('gyro', () => gyro.setActive(false));
     safe('workout', () => { stopWorkout(); exercise.reset(); });
@@ -597,6 +647,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     }
     const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
     if(journey.phase==='idle') events.update(point, yaw, dt);
+    updateTVWalk();
     updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
     if (!length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
@@ -630,7 +681,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     lastWorkoutMove = workout.phase === 'on' && exState.active && !exState.ending ? exState.move : null;
     const workoutLabel = workout.phase === 'walking' ? '前往空地' : (exState.active && !exState.ending ? exState.label : '');
     hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
-    hud.update({workout:workoutLabel, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView(), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
+    hud.update({workout:workoutLabel, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     let avatarState = null;
     if (orbitBar.hidden === orbitEnabled()) orbitBar.hidden = !orbitBar.hidden;
     if (events.avatarEnabled()) {

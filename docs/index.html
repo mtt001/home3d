@@ -273,6 +273,7 @@
 <link rel="stylesheet" href="ui_polish.css">
 <link rel="stylesheet" href="streetview_panel.css">
 <link rel="stylesheet" href="command_feedback.css">
+<link rel="stylesheet" href="home_controls.css">
 </head>
 <body>
 <header>
@@ -675,6 +676,7 @@
                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
 </script>
 <script type="module">
+import {installControls} from './home_controls.js';
 import {observeControls,installFeedback} from './command_feedback.js';
 installFeedback(document.getElementById('stage'));
 observeControls(document);
@@ -3304,8 +3306,9 @@ document.querySelectorAll('.pad button[data-m]').forEach(b => hold(b, acts[b.dat
 hold(document.getElementById('bz_in'), acts.bz_in); hold(document.getElementById('bz_out'), acts.bz_out);
 document.getElementById('breset').onclick = () => { if (towerMode) aimBuilding('tower'); else view('overview'); };
 const bauto = document.getElementById('bauto');
-bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); };
+bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); bauto.setAttribute('aria-pressed',String(controls.autoRotate)); };
 const stage = document.getElementById('stage');
+installControls(stage);
 document.getElementById('bfs').onclick = async () => {
   if (stage.requestFullscreen && !document.fullscreenElement) { try { await stage.requestFullscreen(); return; } catch (e) {} }
   if (document.fullscreenElement) { document.exitFullscreen(); return; }

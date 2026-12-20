@@ -1,4 +1,4 @@
-import {command,distance} from './command_feedback.js';
+import {command} from './command_feedback.js';
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 function routeLength(route) { let n=0; for(let i=1;i<route.length;i++) n+=dist(route[i-1],route[i]); return n; }
 function pointAt(route, offset) {
