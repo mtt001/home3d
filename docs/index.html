@@ -2899,7 +2899,6 @@ function loop(now=0, frame=null) {
       workout:()=>fpv.workoutState,
       onWorkoutBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'invite'}})),
       owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
-      workout:()=>fpv.workoutState,
       busy:!!play.game.phase||document.body.classList.contains('journey-active')||towerMode
     }:null);
     runtimeBrain.update(dt);
