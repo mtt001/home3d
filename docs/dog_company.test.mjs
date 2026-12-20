@@ -81,7 +81,7 @@ test('real kitchen, dining and desk reserve two separate spots, turn first and s
     end=s.end;
     const viewer={...(s.seat||end),id,itemId:s.itemId,yaw:s.yaw};
     brain.setLivingRoom({life:true,needs:true,dogPair:true,dogLife:true,owner:viewer,ownerActivity:viewer});
-    let last,count=0;
+    let last,count=0,glance=0,lowest=Infinity,highest=-Infinity;
     for(let frame=0;frame<60*40;frame++){
       const poses=brain.update(1/60),kind=id==='desk'?'desk':'beg';
       for(const d of poses){
@@ -92,6 +92,13 @@ test('real kitchen, dining and desk reserve two separate spots, turn first and s
       }
       if(poses.every(d=>d.activity===kind&&d.state===(id==='desk'?'down':'sit'))){
         count++;
+        if(count>2){
+          const [left,right]=poses.map(d=>d.focus?.height);
+          assert.ok(Number.isFinite(left)&&Number.isFinite(right));
+          lowest=Math.min(lowest,left);
+          highest=Math.max(highest,left);
+          glance=Math.max(glance,Math.abs(left-right));
+        }
         assert.ok(distance(...poses)>=58,id+' room for both dogs');
         for(const d of poses){
           assert.ok(distance(d,viewer)>=52&&distance(d,viewer)<=135);
@@ -110,6 +117,9 @@ test('real kitchen, dining and desk reserve two separate spots, turn first and s
       last=poses.map(d=>({...d}));
     }
     assert.ok(count>=20*60,id+' at least 20 seconds together');
+    assert.ok(glance>24,'independent glances');
+    if(id==='desk')assert.ok(highest<=61&&lowest<27,'quietly resting at the desk');
+    else assert.ok(highest>100&&lowest<48,'look up for food, then relax');
   }
 });
 

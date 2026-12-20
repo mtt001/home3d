@@ -131,6 +131,14 @@ export function household(model,agents,free,route,restingCell){
           task.facing=null;
           a.state=task.kind==='desk'?'down':'sit';
         }
+      }else if(!task.walking){
+        // The rig eases its glance to this point. Watch the food preparation
+        // with short pauses; a dog lying at the owner's feet looks up less.
+        const alert=task.kind==='beg';
+        const cycle=alert?6.8+a.index:12.4+2*a.index;
+        const phase=(a.clock-task.start)/cycle+a.index*.41;
+        const look=(.5+.5*Math.cos(phase*Math.PI*2))**(alert?2:6);
+        task.target.height=alert?42+66*look:24+36*look;
       }
     }
     if(activity==='tv'){
