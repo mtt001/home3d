@@ -5,6 +5,9 @@
 <link rel="preload" as="script" crossorigin href="https://unpkg.com/three@0.160.0/build/three.module.js">
 <script>
   // Overlap plan transfer with the module graph. Attach the rejection handler immediately.
+  if(new URLSearchParams(location.search).get('stream')!=='0'){
+    window.homeFloor = fetch('floor4_units.json').then(r=>r.json()).catch(()=>null);
+  }
   window.homePlan = fetch('model.json',{cache:'no-store'}).then(r=>r.json()).catch(()=>null);
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -702,6 +705,9 @@
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
 </script>
+<link rel="modulepreload" href="./home_weather.js">
+<link rel="modulepreload" href="./owner_camera.js">
+<link rel="modulepreload" href="./fpv.js">
 <script type="module" src="ar_entry.js"></script>
 
 <link rel="modulepreload" href="./room_weave.js">
@@ -972,7 +978,7 @@ for (const r of M.rooms) {
   sp.renderOrder = 10; scene.add(sp); labels.push(sp);
 }
 
-neighborUnits = buildFloor4Units(THREE, scene, await (await fetch('floor4_units.json')).json(), cx, cy, labels);
+neighborUnits = buildFloor4Units(THREE, scene, (await window.homeFloor) ?? await (await fetch('floor4_units.json')).json(), cx, cy, labels);
 neighborUnits.setWallScale(globalThis.__wallF ?? 1);
 globalThis.__roomLabels = labels;   // UI hook (ui_polish.js: neighbour label declutter)
 document.getElementById('neighborUnits').onchange = e => neighborUnits.setVisible(e.target.checked);
