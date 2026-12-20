@@ -1,4 +1,5 @@
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+import {watering,wateringHands,wateringGrip} from './life_pour.js';
 import {atCounter,coffeeBeat,makeSaucer} from './life_saucer.js';
 import {sipping,sipPose,coffeeMug} from './life_sip.js';
 import {makeBook,pageTurns,reading} from './life_read.js';
@@ -12,6 +13,7 @@ import {kitchen} from './life_kitchen.js';
 import {targets,extendedLife} from './life_story.js';
 import {expressive} from './motion_dynamics.js';
 export function hands(id,t){
+  if(id==='balcony'&&watering)return wateringHands(t);
   const custom=extendedLife&&targets(id,t);
   if(custom)return custom;
   const wave=Math.sin(t*2),lift=(.5-.5*Math.cos(t*1.35))**3;
@@ -61,7 +63,7 @@ function build(T,id,extra){
       for(let i=0;i<6;i++)box(p,ink,7*s,7-i*2,1.2,11,i?.35:1.5,.1);
       p.rotation.x=-.45;
     }
-  }else if(id==='water'||id==='balcony'){
+  }else if(id==='water'||(id==='balcony'&&!watering)){
     cup(right,green,-9,-6,0,8,15);loop(right,green,0,0,0,5);
     cup(right,green,-9,-4,-14,1,21,3).rotation.x=-1.12;
     if(id==='water'&&extra==='plant'){
@@ -116,7 +118,7 @@ export function lifeRig(T,root,arms,model){
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
-  let previous,dinner,parked,departure;
+  let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
   function animate(pose,x,z,yaw){
     if(previous)previous.visible=false;
@@ -148,6 +150,8 @@ export function lifeRig(T,root,arms,model){
       if(counter)prop.saucer.position.y=pose.height;
     }
     const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
+    const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root))(t);
+    const palms=can||drink;
     const page=prop.book&&reading(t);
     if(page)for(const hand of points){
       hand[1]+=11*page.lift;
@@ -223,9 +227,9 @@ export function lifeRig(T,root,arms,model){
       }
       if(page&&i)prop.book(page,target);
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(contact?.reach??1));
-      arms.reachTo(target,side,{hand:drink?.hands[i],palmWeight:drink&&!i?drink.brace:1,weight:reach});
+      arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight:palms&&!i?palms.brace:1,weight:reach});
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
-      if(drink)arms.grip(side,weight*(i?.82*(contact?.grip??1):.13));
+      if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : .13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));

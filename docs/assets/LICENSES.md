@@ -211,3 +211,8 @@ in life_sip.js. No external artwork or textures.
 
 Original turned ceramic saucer and matching glazed edge generated in
 life_saucer.js. No external assets or textures.
+
+### LIFE3 balcony watering
+
+Original procedural watering can, rose, blossoms, water stream, splash
+and damp soil created in life_pour.js. No external models or textures.

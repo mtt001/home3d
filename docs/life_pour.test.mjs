@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { load } from '../tools/motion_fixture.mjs';
+import { station } from './owner_life.js';
+import { createNav } from './fpv_nav.js';
+import { wateringHands } from './life_pour.js';
+
+const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
+const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+const nav = createNav(model, () => model.furniture);
+const balcony = station('balcony', model.furniture, nav, nav.spawn());
+
+test('watering crosses between planters with a level can and loops without a hand jump', () => {
+  const first = wateringHands(0);
+  assert.deepEqual(first, wateringHands(14));
+  for (let i = 0; i < 2; i++) {
+    assert.ok(Math.abs(first[i][0] - wateringHands(13.999)[i][0]) < 0.01);
+  }
+  assert.ok(wateringHands(4)[1][0] < 0);
+  assert.ok(wateringHands(9)[1][0] > 20);
+  assert.equal(wateringHands(7)[1][2], 108);
+});
+
+// Sample the actual rendered rings, including both endpoints, after all IK
+// and world transforms. The cylinder has a duplicate seam vertex per ring.
+function ring(T, stream, j) {
+  const p = stream.geometry.attributes.position;
+  const n = stream.geometry.parameters.radialSegments;
+  const center = new T.Vector3();
+  for (let i = 0; i < n; i++) center.add(new T.Vector3().fromBufferAttribute(p, j * (n + 1) + i));
+  return stream.localToWorld(center.divideScalar(n));
+}
+
+test('real 4C balcony sends two separate jets from the rose into the correct soil', { skip }, async () => {
+  const { avatar, THREE: T, bone } = await load();
+  const root = avatar.root;
+  const pos = { x: balcony.end.x, z: balcony.end.y, yaw: balcony.yaw, visible: true, dt: 1 / 60 };
+  const pose = { ...balcony, choreography: true, weight: 1 };
+  const mesh = root.getObjectByName('outfit-baked');
+  const pads = mesh.userData.parts.filter((p) =>
+    /^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-[lr]/.test(p.name),
+  );
+  const v = new T.Vector3();
+  let peak = 0,
+    prev,
+    source = 0,
+    landing = 0,
+    clearance = Infinity,
+    flow = false;
+  const starts = [],
+    hits = [0, 0];
+  for (let i = 0; i <= 870; i++) {
+    const t = (pose.t = i / 60);
+    avatar.update({ ...pos, life: pose });
+    const stream = root.getObjectByName('life-pour');
+    const right = root.getObjectByName('life-R');
+    const rose = root.getObjectByName('life-rose').getWorldPosition(new T.Vector3());
+    const splash = root.getObjectByName('life-splash');
+    const wet = root.getObjectsByProperty('name', 'life-wet-soil');
+    assert.equal(wet.length, 2);
+    if (prev) peak = Math.max(peak, prev.distanceTo(rose));
+    prev = rose;
+    if (t >= 1)
+      assert.ok(right.getWorldPosition(v).distanceTo(bone('palmr').getWorldPosition(new T.Vector3())) < 0.05);
+    if (t > 6 && t < 7.95) assert.ok(!stream.visible && !splash.visible);
+    if (stream.visible && !flow) starts.push(t);
+    flow = stream.visible;
+    if (!flow) {
+      assert.ok(!splash.visible);
+      continue;
+    }
+    const side = t < 7 ? 0 : 1;
+    const age = t - (side ? 8.58 : 3.18);
+    const top = ring(T, stream, 0);
+    const bottom = ring(T, stream, stream.geometry.parameters.heightSegments);
+    if (age <= 1.96) source = Math.max(source, top.distanceTo(rose));
+    assert.ok(top.y > bottom.y);
+    if (splash.visible) {
+      const target = wet[side].getWorldPosition(v);
+      target.y += 0.15;
+      landing = Math.max(landing, bottom.distanceTo(target));
+      assert.ok(wet[side].visible);
+      hits[side]++;
+    }
+    if (i % 6 === 0) {
+      for (const pad of pads) {
+        for (let j = 0; j < pad.vertexCount; j++) {
+          right.worldToLocal(mesh.localToWorld(mesh.getVertexPosition(pad.vertexStart + j, v)));
+          const radius = 7.85 - 0.02 * (v.y + 6);
+          clearance = Math.min(clearance, Math.max(Math.hypot(v.x + 9.7, v.z) - radius, Math.abs(v.y + 6) - 7.5));
+        }
+      }
+    }
+  }
+
+  assert.equal(starts.length, 2);
+  assert.ok(hits.every((n) => n > 100));
+  assert.ok(peak < 1.5, 'rose displacement cm/frame ' + peak);
+  assert.ok(pads.length > 10);
+  assert.ok(source < 0.05 && landing < 0.05);
+  assert.ok(clearance > -0.01 && clearance < 0.5);
+  avatar.update({ ...pos, life: { ...pose, t: 4, weight: 0.7 } });
+  assert.ok(!root.getObjectByName('life-pour').visible);
+  avatar.update({ ...pos, life: null });
+  assert.ok(!root.getObjectByName('life-R').parent.visible);
+});
+
+test('lifePour=off retains the previous balcony routine', async () => {
+  const location = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifePour=off' };
+    const classic = await import('./life_pour.js?classic');
+    assert.equal(classic.watering, false);
+  } finally {
+    if (location === undefined) delete globalThis.location;
+    else globalThis.location = location;
+  }
+});
