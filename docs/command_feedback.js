@@ -81,7 +81,7 @@ export function observeControls(root) {
   function acknowledge(e) {
     const b=e.target.closest?.('button,input,select');
     if(!b || b.disabled || !b.closest('#stage,.ctrl,.home3d-wide-controls,#furnBox') ||
-      b.closest('.command-stack,.home-dock nav,.dock-tip,dialog,[data-do],.window-lean,.rooms,.dog-guide .cancel,[data-play],[data-action],[aria-expanded]'))return;
+      b.closest('[data-ui],.quick-start,.command-stack,.home-dock nav,.dock-tip,dialog,[data-do],.window-lean,.rooms,.dog-guide .cancel,[data-play],[data-action],[aria-expanded]'))return;
     if((e.type==='change')!==b.matches('input,select')||b.matches('[type=file]'))return;
     const label=b.dataset.label||b.getAttribute('aria-label')||b.title||b.closest('label')?.innerText||b.textContent;
     const actor=b.closest('.fpv-events,.dog-play')?'主人':b.closest('.tools,.pad,.fpv-input')?'鏡頭':'場景';

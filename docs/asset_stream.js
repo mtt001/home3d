@@ -19,7 +19,7 @@ export async function loadCharacter(url,defer=false){
   if(fast&&defer)await new Promise(resolve=>requestAnimationFrame(()=>idle(resolve)));
   if(fast&&globalThis.document?.body?.append){
     if(!chip){
-      chip=document.createElement('output');
+      chip=document.createElement('output');chip.setAttribute('data-asset-load','');
       chip.style.cssText='position:fixed;bottom:5rem;right:1rem;background:#173247df;color:white;padding:4px 10px;border-radius:16px;font:12px system-ui;pointer-events:none;z-index:50';
       document.body.append(chip);
     }

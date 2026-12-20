@@ -290,6 +290,7 @@
 <link rel="stylesheet" href="streetview_panel.css">
 <link rel="stylesheet" href="command_feedback.css">
 <link rel="stylesheet" href="home_controls.css">
+<link rel="stylesheet" href="indoor_ui.css">
 </head>
 <body>
 <header>
@@ -560,6 +561,7 @@
     </aside>
     <div class="stage" id="stage">
       <canvas id="view3d"></canvas>
+      <div class="home-boot" role="status">正在準備室內場景…</div>
       <div class="tools">
         <button id="bz_in" title="放大">＋</button>
         <button id="bz_out" title="縮小">－</button>
@@ -703,10 +705,12 @@
 <link rel="modulepreload" href="./world/home_performance.js">
 <link rel="modulepreload" href="./world/journey_player.js">
 <script type="module">
+import {installStatus} from './indoor_ui.js';
 import {installControls} from './home_controls.js';
 import {observeControls,installFeedback} from './command_feedback.js';
 installFeedback(document.getElementById('stage'));
 observeControls(document);
+installStatus(document.getElementById('stage'));
 import * as THREE from 'three';
 import * as LabelOutdoor from './label_outdoor.js';
 import {installStreetView,streetPose} from "./streetview_panel.js";
@@ -2006,6 +2010,8 @@ async function loadOptional(path, importer = url => import(url), delay = ms => n
   }
 }
 function toast(msg) {
+  const host=document.querySelector('#t3d.on #stage');
+  if(host?.homeNotice&&!document.querySelector('dialog[open]'))return host.homeNotice(msg);
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;pointer-events:none;transition:opacity .3s'; document.body.appendChild(t); }
   t.textContent = msg; t.style.opacity = 1; clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = 0, 2500);
