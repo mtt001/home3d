@@ -256,15 +256,20 @@ export function lifeRig(T,root,arms,model){
       }
       if(page&&i)prop.book(page,target);
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(contact?.reach??1));
-      const palmWeight=prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.pick??1;
-      arms.reachTo(target,side,{hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,weight:reach});
+      const palmWeight=prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1;
+      arms.reachTo(target,side,{hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,weight:reach,brace:i?(milk?.elbow??0):0,elbowOut:i?(milk?.elbowOut??0):0});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
       else if(remote)arms.grip(side,weight*(i?.85:.14)*(contact?.grip??1));
       else if(serving)arms.grip(side,weight*.55*(i?(contact?.grip??1):serving.brace));
+      else if(i&&milk?.handle){
+        arms.grip(side,weight*milk.handle.curl);
+        milk.handle.grasp(arms,weight*milk.handle.close);
+        handGrip=milk.handle;
+      }
       else if(milk){
-        arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
+        arms.grip(side,weight*(i?(milk.curl??.592):.12+.51*milk.cap));
         if(i&&milk.grasp){
           const close=weight*milk.close;
           milk.grasp(arms,close,close,Math.sin(Math.PI*milk.pick));

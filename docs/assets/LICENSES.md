@@ -361,3 +361,5 @@ Original procedural glazed ceramic vessel and bands in `life_crock.js`. No exter
 
 Original procedural wet stone, sky tint and expanding drop rings in
 `walk3d/park_paving.js`. No external images or environment maps.
+### LIFE3 refrigerator pull
+Original procedural handle, mounting posts and trim rings in `life_pull.js`. No external assets.

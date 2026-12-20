@@ -14,11 +14,31 @@ export function spatulaGrip(T, root, spatula) {
   joint.y = -Math.sqrt(anchor.lengthSq() - offset.lengthSq());
   shaft.quaternion.setFromUnitVectors(joint.normalize(), anchor.clone().normalize()).premultiply(swivel);
   shaft.position.copy(anchor).add(new T.Vector3(0, 12.5, 0).applyQuaternion(shaft.quaternion));
+  const { frame, hand } = shaftGrip(T);
+  return (time) => {
+    frame.hands[1]
+      .copy(root.quaternion)
+      .multiply(spatula.quaternion)
+      .multiply(shaft.quaternion)
+      .multiply(hand);
+    frame.weight = 1 - pulse(time % 14, 0, 6.04, 0.99);
+    return frame;
+  };
+}
+
+// Shared right-hand wrap for vertical or tilted 25 mm shafts.
+export function shaftGrip(T, braced = false) {
   const hand = new T.Quaternion().setFromRotationMatrix(
     new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), new T.Vector3(0, 0, -1), new T.Vector3(1, 0, 0)),
   );
   const frame = { hands: [null, new T.Quaternion()] };
-  vesselGrip(T, frame, [0.29, 0.18, 0.15, -0.21], 0.94, 0.793);
+  vesselGrip(
+    T,
+    frame,
+    braced ? [0.33, 0.236, 0.22, -0.135] : [0.29, 0.18, 0.15, -0.21],
+    0.94,
+    braced ? 0.784 : 0.793,
+  );
   const close = frame.grasp,
     axis = new T.Vector3(),
     q = new T.Quaternion();
@@ -32,15 +52,7 @@ export function spatulaGrip(T, root, spatula) {
       if (joint) arms.turn(joint, q.setFromAxisAngle(axis, -bends[i] * k));
     }
   };
-  return (time) => {
-    frame.hands[1]
-      .copy(root.quaternion)
-      .multiply(spatula.quaternion)
-      .multiply(shaft.quaternion)
-      .multiply(hand);
-    frame.weight = 1 - pulse(time % 14, 0, 6.04, 0.99);
-    return frame;
-  };
+  return { frame, hand };
 }
 
 export function panGrip(T, root, handle, link) {

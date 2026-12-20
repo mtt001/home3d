@@ -1,3 +1,4 @@
+import { fridgePull, pullEnabled } from './life_pull.js';
 import { crockEnabled, utensilCrock } from './life_crock.js';
 import {toolGrip,panGrip} from './life_tool_grip.js';
 import { coldShelf, stocked } from './life_cold.js';
@@ -30,15 +31,16 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     const back = box(base, 0x284254, 24, 127, -43, 29, 84, 1);
     const shelves = [99, 136, 162].map(y => box(base, enamel, 24, y, -40, 29, 1, 6));
     box(door, steel, -14, 127, 0, 28, 84, 2);
-    box(door, enamel, -24, 119, 2, 1.6, 19, 2);
+    const pull = milkSip && head && root && pullEnabled && fridgePull(T,door,root,cup,box);
+    if (!pull) box(door, enamel, -24, 119, 2, 1.6, 19, 2);
     for (const x of [10, 38]) box(base, steel, x, 127, -38, 1, 84, 10);
     box(door, blue, -11, 148, 1.1, 13, 6, 0.3);
     if(milkSip&&head&&root){
-      const update=makeMilk(T,{base,left,right,mesh,cup},root,head);
+      const update=makeMilk(T,{base,left,right,mesh,cup},root,head,pull);
       const cold = stocked && coldShelf(T, base, back, shelves);
       const animate=t=>{
-        const open = action(id,t).door;
-        door.rotation.y=1.34*open;
+        const open = pull ? pull.open(t) : action(id,t).door;
+        door.rotation.y=(pull?.angle ?? 1.34)*open;
         update(t);
         if (cold) cold(open);
       };

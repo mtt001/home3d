@@ -5,7 +5,7 @@ import { extendedLife, pulse, smooth } from './life_story.js';
 export const milkSip =
   extendedLife && new URLSearchParams(globalThis.location?.search).get('lifeMilk') !== 'off';
 
-export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
+export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) {
   const group = (parent, name) => {
     const g = new T.Group();
     g.name = name;
@@ -71,7 +71,7 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
   if (wrap) vesselGrip(T, frame, [0.212, 0.123, -0.013, -0.19], 0.592, 1.268);
   function prepare(time, hands, arms, weight) {
     const t = time % 14;
-    const pick = pulse(t, 2.14, 10.35, 0.74),
+    const pick = pull ? pulse(t, 1.94, 10.64, 0.99) : pulse(t, 2.14, 10.35, 0.74),
       lift = pulse(t, 3.08, 9.54, 1.16);
     const reach = pulse(t, 3.32, 9.42, 0.94);
     const open = pulse(t, 4.7, 8.1, 0.62);
@@ -93,8 +93,9 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
       v.z += 5.2 * Math.sin(Math.PI * lift);
       v.y -= 2 * Math.sin(Math.PI * lift);
     }
+    if (pull) pull.aim(t, hands[1]);
     for (const [i, n] of [v.x, -v.z, v.y].entries()) hands[1][i] += (n - hands[1][i]) * pick;
-    if (wrap) hands[1][0] += 4.6 * Math.sin(Math.PI * pick);
+    if (wrap && !pull) hands[1][0] += 4.6 * Math.sin(Math.PI * pick);
     // Lift the released cap clear of the neck before moving it aside.
     offset.set(8, -3, 1.8).applyQuaternion(twist);
     v.set(
@@ -105,9 +106,10 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
     for (const [i, n] of [v.x, -v.z, v.y].entries()) hands[0][i] += (n - hands[0][i]) * reach;
     frame.hands[0].copy(root.quaternion).multiply(twist).multiply(leftGrip);
     frame.hands[1].copy(root.quaternion).multiply(tilt).multiply(rightGrip);
+    if (pull) pull.pose(t, frame, pick, hands[1]);
     frame.brace = reach;
     frame.pick = pick;
-    frame.close = pulse(t, 2.25, 10.25, 0.52);
+    frame.close = pull ? pulse(t, 2.55, 10.03, 0.33) : pulse(t, 2.25, 10.25, 0.52);
     frame.hold = pulse(t, 2.88, 9.78, 0.19);
     frame.cap = pulse(t, 4.26, 8.54, 0.22);
     return frame;

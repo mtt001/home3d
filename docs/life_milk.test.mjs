@@ -122,3 +122,85 @@ test('lifeMilk=off retains the previous routine', async () => {
     else globalThis.location = location;
   }
 });
+
+test(
+  '4C refrigerator: wrap the pull on both swings and clear the door en route to the bottle',
+  { skip },
+  async () => {
+    const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+    const nav = createNav(model, () => model.furniture);
+    const life = { ...station('fridge', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+    const { avatar, THREE: T, bone } = await load();
+    const opts = { visible: true, x: life.end.x, z: life.end.y, yaw: life.yaw, dt: 1 / 60 };
+    avatar.update(opts);
+    const skin = avatar.root.getObjectByName('outfit-baked'),
+      wrist = bone('palmr'),
+      thumb = bone('thumb1r');
+    const start = thumb.position.clone(),
+      prev = new T.Quaternion(),
+      v = new T.Vector3(),
+      matrix = new T.Matrix4();
+    const tips = ['thumb-r', ...[0, 1, 2, 3].map((i) => 'finger-r-' + i + '-c')];
+    const parts = skin.userData.parts
+      .filter((p) => /^outfit-(smooth-hand|thumb|finger|hand-fingers|nail)-r/.test(p.name))
+      .map((part) => ({ part, index: tips.indexOf(part.name.slice(7)) }));
+    assert.equal(parts.filter((p) => p.index >= 0).length, 5);
+    let step = 0,
+      elbowDrop = Infinity,
+      skinGap = Infinity,
+      doorGap = Infinity,
+      opening = 0,
+      closing = 0;
+    const gaps = tips.map(() => 0);
+    for (let i = 0; i <= 840; i++) {
+      life.t = i / 60;
+      avatar.update({ ...opts, life });
+      if (i) step = Math.max(step, (prev.angleTo(wrist.quaternion) * 180) / Math.PI);
+      prev.copy(wrist.quaternion);
+      const bar = avatar.root.getObjectByName('life-fridge-pull'),
+        door = bar.parent;
+      const held = door.rotation.y > 0 && door.rotation.y < 1.62;
+      if (held) {
+        if (life.t < 6) opening++;
+        else closing++;
+        const elbow = wrist.parent;
+        const shoulderHeight = elbow.parent.getWorldPosition(v).y;
+        elbowDrop = Math.min(elbowDrop, shoulderHeight - elbow.getWorldPosition(v).y);
+      }
+      matrix.copy(door.matrixWorld).invert().multiply(skin.matrixWorld);
+      for (const { part, index } of parts) {
+        let gap = Infinity;
+        for (let j = 0; j < part.vertexCount; j++) {
+          skin.getVertexPosition(part.vertexStart + j, v).applyMatrix4(matrix);
+          doorGap = Math.min(
+            doorGap,
+            Math.max(Math.abs(v.x + 14) - 14, Math.abs(v.y - 127) - 42, Math.abs(v.z) - 1),
+          );
+          v.sub(bar.position);
+          gap = Math.min(gap, Math.max(Math.hypot(v.x, v.z) - 1.25, Math.abs(v.y) - 11.5));
+        }
+        skinGap = Math.min(skinGap, gap);
+        if (held && index >= 0) gaps[index] = Math.max(gaps[index], Math.abs(gap));
+      }
+    }
+    console.log({ step, elbowDrop, skinGap, doorGap, gaps, opening, closing });
+    assert.ok(opening >= 59 && closing >= 59 && gaps.every((g) => g < 0.1));
+    assert.ok(elbowDrop > 2, "keep the elbow below the shoulder during the swing");
+    assert.ok(step < 9 && skinGap >= 0 && doorGap >= 0);
+    avatar.update({ ...opts, life: { ...life, t: 1.3 } });
+    assert.ok(thumb.position.distanceTo(start) > 0.01);
+    avatar.update(opts);
+    assert.ok(thumb.position.distanceTo(start) < 1e-6);
+  },
+);
+
+test('lifePull=off keeps the original door and wrist routine', async () => {
+  const location = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifePull=off' };
+    assert.equal((await import('./life_pull.js?classic')).pullEnabled, false);
+  } finally {
+    if (location === undefined) delete globalThis.location;
+    else globalThis.location = location;
+  }
+});
