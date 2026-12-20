@@ -17,7 +17,7 @@ export const serving = new URLSearchParams(globalThis.location?.search).get('lif
 export function makeServings(T, { base, right, mesh, box, root, head }) {
   const jar = new T.Group();
   right.add(jar);
-  jar.name = 'life-feed-jar';
+  jar.name = handled ? 'life-feed-vessel' : 'life-feed-jar';
   jar.position.set(-7, 0, 0);
   const lathe = (p, profile, color, x, y, z) =>
     mesh(
@@ -111,9 +111,10 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
     const { t: beat, side } = action('feed', t);
     const pour = pulse(beat, 3, 6, 0.6) + pulse(beat, 8, 11, 0.6);
     const brace = smooth((t - 1.45) / 0.92);
+    const offset = handles ? handles.locate(pour) : null;
     const x = -6 + 27 * side,
-      f = 28 + 3 * pour,
-      h = 106 - 9 * pour;
+      f = 28 + 3 * pour + (offset?.z ?? 0),
+      h = 106 - 9 * pour - (offset?.y ?? 0);
     points[1] = [x, f, h];
     const support = [x - 14, f, h];
     for (let i = 0; i < 3; i++)
@@ -131,7 +132,7 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
         .copy(root.quaternion)
         .multiply(q.setFromAxisAngle(axis, 0.24 * pour))
         .multiply(hands[i]);
-    if (handles) handles(frame, points, pour);
+    if (handles) handles.update(frame, points);
     return frame;
   }
   function update(time) {

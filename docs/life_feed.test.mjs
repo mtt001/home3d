@@ -178,7 +178,13 @@ test('4C feed: both hands clasp the pivot handles and release on cancel', { skip
           skin.getVertexPosition(part.vertexStart + j, v).applyMatrix4(matrix);
           if (rails) for (const p of rails) h.rail = Math.min(h.rail, v.distanceTo(p) - 0.83);
           local.copy(v).sub(bar.position);
-          gap = Math.min(gap, Math.max(Math.hypot(local.x, local.z) - 1.25, Math.abs(local.y) - 8.5));
+          gap = Math.min(
+            gap,
+            Math.max(
+              Math.hypot(local.x, local.z) - 1.25,
+              Math.abs(local.y) - bar.geometry.parameters.height / 2,
+            ),
+          );
         }
         h.clear = Math.min(h.clear, gap);
         if (i >= h.from && index >= 0) h.gaps[index] = Math.max(h.gaps[index], Math.abs(gap));
@@ -282,3 +288,54 @@ test('lifePortions=off keeps the solid dispenser', async () => {
     else globalThis.location = old;
   }
 });
+
+test(
+  '4C feed review frames: full to shoulder, half, second pour and empty with compact handles',
+  { skip },
+  async () => {
+    const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+    const nav = createNav(model, () => model.furniture);
+    const life = { ...station('feed', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+    const { avatar, THREE: T, bone } = await load();
+    const opts = { visible: true, dt: 1 / 20, x: life.end.x, z: life.end.y, yaw: life.yaw };
+    const pos = new T.Vector3(),
+      other = new T.Vector3(),
+      m = new T.Matrix4();
+    const expected = new Map([
+      [56, 172],
+      [120, 86],
+      [182, 55],
+      [232, 0],
+    ]);
+    for (let frame = 0; frame <= 232; frame++) {
+      life.t = frame / 20;
+      avatar.update({ ...opts, life });
+      if (!expected.has(frame)) continue;
+      const stock = avatar.root.getObjectByName('life-feed-stock');
+      const shell = stock.parent.children[0];
+      assert.equal(stock.count, expected.get(frame));
+      assert.ok(shell.material.opacity < 0.2);
+      const radius = 6.5 * shell.scale.x;
+      let top = -Infinity;
+      for (let i = 0; i < stock.count; i++) {
+        stock.getMatrixAt(i, m);
+        top = Math.max(top, m.elements[13] + m.elements[5]);
+      }
+      if (frame === 56) assert.ok(top >= 5.25, 'fill the transparent shell to the shoulder band');
+      if (frame === 120) assert.ok(top < 0);
+      for (const side of [0, 1]) {
+        const bar = avatar.root.getObjectByName('life-feed-grip-' + side);
+        const extent = Math.abs(bar.position.x) + bar.geometry.parameters.radiusTop;
+        const ratio = (extent - radius) / (2 * radius);
+        assert.ok(ratio > 0.29 && ratio < 0.36);
+        const wrist = bone(side ? 'palmr' : 'palml');
+        bar.parent.worldToLocal(wrist.getWorldPosition(pos));
+        assert.ok(pos.distanceTo(other.set(side ? 7 : -7, 0, 0)) < 0.05);
+        stock.parent.getWorldPosition(pos);
+        bar.parent.worldToLocal(pos);
+        assert.ok(pos.distanceTo(other.set(0, -4, -9.5)) < 0.01);
+        if (side) console.log({ frame, count: stock.count, top, ratio });
+      }
+    }
+  },
+);

@@ -3,13 +3,18 @@ import { shaftGrip } from './life_tool_grip.js';
 export const handled = new URLSearchParams(globalThis.location?.search).get('lifeFeedHandles') !== 'off';
 
 export function feedHandles(T, root, right, jar, mesh) {
-  // Keep the original palm sockets and outlet. Narrow the shell between the two hubs.
+  // Hands meet the back of the side grips. The jar pivots further forward
+  // between the two short brackets, leaving room for the thumbs.
+  const depth = 9.5,
+    drop = 4;
+  const offset = new T.Vector3();
   for (const part of jar.children) {
-    part.scale.x *= 0.69;
-    part.position.x *= 0.69;
+    part.scale.x *= 1.26;
+    part.position.x *= 1.26;
   }
   const pivot = new T.Group();
   pivot.position.copy(jar.position);
+  pivot.name = 'life-feed-jar';
   right.add(pivot);
   const grips = [-1, 1].map((sign, i) => {
     const wrap = shaftGrip(T, false, i);
@@ -17,17 +22,24 @@ export function feedHandles(T, root, right, jar, mesh) {
     wrap.hand.premultiply(yaw);
     const at = new T.Vector3(-2.93 * sign, 0, -6.53).applyQuaternion(yaw);
     at.x += sign * 7;
-    const bar = mesh(pivot, new T.CylinderGeometry(1.25, 1.25, 17, 20), 0xffba54, at.x, 0, at.z);
+    const bar = mesh(pivot, new T.CylinderGeometry(1.25, 1.25, 13.6, 20), 0x257680, at.x, 1.4, at.z);
     bar.name = 'life-feed-grip-' + i;
-    const axle = mesh(pivot, new T.CylinderGeometry(1.45, 1.45, 0.65, 16), 0xffba54, sign * 4.4, 0, 0);
+    const axle = mesh(
+      pivot,
+      new T.CylinderGeometry(1.45, 1.45, 0.65, 16),
+      0xffba54,
+      sign * 8.15,
+      -drop,
+      -depth,
+    );
     axle.rotation.z = Math.PI / 2;
     for (const j of [-1, 1]) {
       const points = [
-        at.clone().setY(j * 8.4),
-        new T.Vector3(sign * 11, j * 9.8, -4.6),
-        new T.Vector3(sign * 6, j * 8.7, -3.9),
-        new T.Vector3(sign * 4.7, j * 4, -2),
-        new T.Vector3(sign * 4.4, 0, 0),
+        at.clone().setY(j < 0 ? -5 : 7.6),
+        new T.Vector3(sign * 11.3, j < 0 ? -5.8 : 8.4, -7.6),
+        new T.Vector3(sign * 9.2, j < 0 ? -5 : 7, -9.2),
+        new T.Vector3(sign * 8.4, j * 2 - 3, -depth),
+        new T.Vector3(sign * 8.15, -drop, -depth),
       ];
       mesh(
         pivot,
@@ -56,9 +68,16 @@ export function feedHandles(T, root, right, jar, mesh) {
     point[0] += sign * 3.5 * free * reach;
     point[1] -= (3 + 7 * free) * free * reach;
   }
-  return (frame, points, pour) => {
-    // The jar tips on the axle, so the wrists follow only part of its pitch.
+  // Solve the grip frame from the original target for the centre of the
+  // vessel. The same offset places the pivot axle back at that centre.
+  function locate(pour) {
     pivot.rotation.x = -0.68 * pour;
+    offset.set(0, -drop, -depth).applyQuaternion(pivot.quaternion);
+    jar.position.copy(pivot.position).add(offset);
+    return offset;
+  }
+  const update = (frame, points) => {
+    // The jar tips on the axle, so the wrists follow only part of its pitch.
     for (let i = 0; i < 2; i++) {
       const g = grips[i];
       g.frame.hands[i].copy(root.quaternion).multiply(pivot.quaternion).multiply(g.hand);
@@ -70,4 +89,5 @@ export function feedHandles(T, root, right, jar, mesh) {
     approach(points[0], 1, 1 - left.close, smooth(frame.brace / 0.5));
     frame.handle = handle;
   };
+  return { locate, update };
 }

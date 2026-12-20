@@ -64,7 +64,7 @@ export function portions(T, jar, shell, grains, mouth, lathe) {
       j = i % 20;
     const r = j === 0 ? 0 : j <= 6 ? 2.23 : 4.49;
     const a = layer * 1.21 + (j * 2 * Math.PI) / (j <= 6 ? 6 : 13);
-    cells.push(new T.Vector3(Math.cos(a) * r * width, -6.93 + 1.42 * layer, Math.sin(a) * r));
+    cells.push(new T.Vector3(Math.cos(a) * r * width, -6.93 + 1.465 * layer, Math.sin(a) * r));
     stock.setColorAt(i, new T.Color([0xe79942, 0x995021, 0xffc56e, 0xbb682b][i % 4]));
   }
   // Rank cells by world height at maximum tilt. The bottom half settles
@@ -98,7 +98,7 @@ export function portions(T, jar, shell, grains, mouth, lathe) {
   return (t) => {
     // Conceal the stock reset behind the original opaque finish at the loop seam.
     const reveal = pulse(t, 0, 14, 1.1);
-    shell.material.opacity = 1 - 0.81 * reveal;
+    shell.material.opacity = 1 - 0.86 * reveal;
 
     const count = capacity - countFor(t, 0) - countFor(t, 1);
     stock.count = count;
@@ -118,7 +118,7 @@ export function portions(T, jar, shell, grains, mouth, lathe) {
         pos.lerp(throat, smooth((0.32 - until) / 0.23));
         pos.lerp(mouth.position, smooth((0.09 - until) / 0.09));
       }
-      stock.setMatrixAt(i, mat.makeScale(1.05 * width, 0.83, 1.05).setPosition(pos));
+      stock.setMatrixAt(i, mat.makeScale(1.15 * width, 0.93, 1.15).setPosition(pos));
     }
     stock.instanceMatrix.needsUpdate = true;
   };
