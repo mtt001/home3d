@@ -192,7 +192,31 @@ export function createArmReach({ THREE, root, parts }) {
       turn(s.thumb, qc.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(qa), -s.sign * 0.7 * k));
     }
   }
-  return { reachTo, grip, restore, turn, sides };
+  // Solve both arms before guiding the opposite hand to the actual
+  // elbow. Fade out before unfolding, even on a mid-stretch interruption.
+  function cupElbow(arc, weight) {
+    const t = clampNumber((Math.abs(arc) - 2.52) / .6, 0, 1);
+    const k = weight * t*t*(3-2*t);
+    const raised = arc > 0 ? sides.L : sides.R;
+    const other = arc > 0 ? sides.R : sides.L;
+    if (!k || !raised.fore || !raised.palm || !other.palm) return;
+    // The free hand relaxes down the back, instead of pointing away.
+    va.set(0, 1, 0).applyQuaternion(raised.palm.getWorldQuaternion(qa));
+    turn(raised.palm, qc.setFromUnitVectors(va, vb.set(0, -1, 0)), .43*k);
+    grip(arc > 0 ? 'L' : 'R', .1*k);
+
+    // Aim the open hand just over the sleeve, then curl its fingers.
+    // Limit the turn so a distant elbow never torques the wrist.
+    const scale = root.getWorldScale(scaleV).x;
+    at(raised.fore, goal).y += 5.2*scale;
+    goal.sub(at(other.palm, wrist));
+    if (goal.lengthSq() < 1e-10) return;
+    va.set(0, 1, 0).applyQuaternion(other.palm.getWorldQuaternion(qa));
+    qc.setFromUnitVectors(va, goal.normalize());
+    turn(other.palm, qc, k * (.5 / Math.max(.5, va.angleTo(goal))));
+    grip(arc > 0 ? 'R' : 'L', .34*k);
+  }
+  return { reachTo, grip, restore, turn, sides, cupElbow };
 }
 
 /**
@@ -1322,6 +1346,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor, brace: h.floor, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc });
           if (exLast.run) playPose.arms.grip(i ? 'R' : 'L', .34 * exLast.run * exK);
         }
+        if (exLast.armArc) playPose.arms.cupElbow?.(exLast.armArc, exK);
       }
     }
     // The home GLB has no squat clip. Ease the fallback on top of

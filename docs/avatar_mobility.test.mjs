@@ -110,6 +110,7 @@ test('loaded avatar plants the support foot and guides the raised arms smoothly 
  const rotation=b=>b.getWorldQuaternion(new THREE.Quaternion());
  const angle=(a,b,c)=>a.clone().sub(b).angleTo(c.clone().sub(b))*180/Math.PI;
  let drift=0,turn=0,reach=0,straight=180,loadKnee=0,clearance=Infinity;
+ let lateral=0,high=0,low=Infinity,wristBend=0,freeTilt=0;
  for(const m of MOBILITY)for(let side=0;side<(m.paired?2:1);side++){
    avatar.hide();
    const last=[];
@@ -142,6 +143,15 @@ test('loaded avatar plants the support foot and guides the raised arms smoothly 
        assert.ok(a[4].y>pos(bone('head')).y+6,'elbow is raised');
        assert.ok(a[3].clone().sub(a[4]).dot(F)<-12,'stretch hand is behind the shoulder');
        reach=Math.max(reach,a[4].distanceTo(b[3]));
+       // Palm Y points to the fingers. Use the knuckle area rather
+       // than wrist-to-elbow distance alone to measure actual support.
+       const palmDir=i=>new THREE.Vector3(0,1,0).applyQuaternion(rotation(joints[i][3]));
+       const dir=palmDir(1-side);
+       const offset=b[3].clone().addScaledVector(dir,8.6).sub(a[4]);
+       lateral=Math.max(lateral,Math.hypot(offset.x,offset.z));
+       high=Math.max(high,offset.y);low=Math.min(low,offset.y);
+       wristBend=Math.max(wristBend,dir.angleTo(b[3].clone().sub(b[4]))*180/Math.PI);
+       freeTilt=Math.max(freeTilt,palmDir(side).angleTo(new THREE.Vector3(0,-1,0))*180/Math.PI);
      }else if(m.id==='upperBack'){
        assert.ok(a[3].distanceTo(b[3])<11);
        assert.ok(pts.every(g=>g[3].clone().sub(g[5]).dot(F)>46));
@@ -151,7 +161,9 @@ test('loaded avatar plants the support foot and guides the raised arms smoothly 
      }
    }
  }
- t.diagnostic(JSON.stringify({drift,turn,reach,straight,loadKnee,clearance}));
+ t.diagnostic(JSON.stringify({drift,turn,reach,straight,loadKnee,clearance,lateral,high,low,wristBend,freeTilt}));
+ assert.ok(lateral<2.5&&low>3.25&&high<6.75,'palm rests over the raised sleeve on both sides');
+ assert.ok(wristBend<45&&freeTilt<42,'hands curve without pointing out behind the back');
  assert.ok(drift<.5,'stance shoe contacts its target');
  assert.ok(turn<20,'no wrist flip at the crown');
  assert.ok(clearance>12.5,'guide the sleeve around the face');

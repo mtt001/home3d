@@ -339,9 +339,9 @@ function tricepsArc(o,clock,breath) {
   const arc=bend*2.45;
   o.overhead=sm((edge-1.32)/.62);
   setHand(side,sign*(22.3+9*Math.sin(a)-10*bend),
-    z-22*Math.sin(arc)-6*bend,high+23*(Math.cos(arc)-1)+breath*bend);
+    z-22*Math.sin(arc)-6*bend,high+24.5*(Math.cos(arc)-1)+breath*bend);
   setHand(1-side,-sign*(22.3+10*Math.sin(a)-34*assist),
-    z+7*assist,high-19.1*assist+breath*assist);
+    z+5.7*assist,high-19.1*assist+breath*assist);
 }
 function mobility(o,move,t){
   stand(o);
