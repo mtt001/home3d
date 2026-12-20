@@ -95,9 +95,9 @@ function framing(point,yaw,clip) {
 
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, flat=0, ahead=0;
-  let arc=0, split=0;
+  let arc=0, split=0, high=0;
   function reset(){
-    side=blend=flat=ahead=split=0;
+    side=blend=flat=ahead=split=high=0;
   }
   function setMode(value) {
     if (['auto','side','front','follow'].includes(value)) mode=value;
@@ -122,6 +122,9 @@ export function createFormView() {
       // The long split stance advances one shoe 70 cm. Reserve space for
       // its toe above the action bar, even on short landscape viewports.
       // Keep the lens steady through the hold, breath and change of side.
+      // See the shoulder travel from near eye level. Never follow the
+      // individual roll up and down or override the free follow camera.
+      high=mix(high, state.move==='shoulderRoll' ? 1 : 0, still ? 1 : 1-Math.exp(-elapsed*2.7));
       const longStep=state.move==='hipFront';
       const room=longStep ? (mode==='front' ? 61 : 37) : state.move==='lunge' ? 29 : state.move==='heelDig' ? 20 : 8;
       const depth=mix(room,79,floor);
@@ -147,7 +150,7 @@ export function createFormView() {
     const tz=mix(normal.targetZ,f.y*ahead,weight);
     const targetY=mix(normal.targetY,mix(91-9*split,34,flat),weight);
     const radius=Math.max(mix(208,174,flat),mix(123,187,flat)/Math.max(.38,aspect))/orbit.scale;
-    const pitch=Math.max(.055,Math.min(1.1,mix(.17,.35,flat)+orbit.pitch));
+    const pitch=Math.max(.055,Math.min(1.1,mix(.17+.16*high,.35,flat)+orbit.pitch));
     const r=mix(Math.hypot(normal.dx-normal.targetX,normal.dz-normal.targetZ),radius*Math.cos(pitch),weight);
     const ray=offset(a,r), origin={x:point.x+tx,y:point.y+tz};
     const direct=clip(origin,ray.dx,ray.dz);

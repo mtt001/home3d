@@ -136,6 +136,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .wp-sound input{flex:1;width:0;min-width:46px;height:44px;margin:0;accent-color:#ffbc81;touch-action:none}
     .fpv-hud .wp-sound output{min-width:3em;text-align:right}
     .fpv-hud .workout-panel[hidden]{display:none}
+    .fpv-hud:has(.workout-panel:not([hidden])) .reticle{display:none}
     .fpv-hud .workout-panel .wp-head{padding:2px;font-size:11px;letter-spacing:.04em;color:#ffd9b8;text-transform:uppercase}
     .fpv-hud .workout-panel .wp-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;width:100%;padding:4px 10px;border:1px solid transparent;border-radius:12px;background:rgba(255,255,255,.06);color:#fff4e8;font:600 13px/1.2 system-ui,-apple-system,"PingFang TC",sans-serif;text-align:left;cursor:pointer}
     .fpv-hud .workout-panel .wp-row .n{display:flex;flex-direction:column;min-width:0}.fpv-hud .workout-panel .wp-row small{font-weight:500;font-size:11px;color:#ffd9b8cc}

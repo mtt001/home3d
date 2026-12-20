@@ -267,6 +267,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const saved = new Map();
   for (const bone of Object.values(parts)) if (bone) saved.set(bone, new THREE.Quaternion());
   const shoulders = [side('shoulder','l'), side('shoulder','r')];
+  const clavicleRest = shoulders.map(b => b ? b.position.clone() : null);
+  let rolledShoulders = false;
   for (const bone of shoulders) if (bone) saved.set(bone, new THREE.Quaternion());
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
   const qDelta = new THREE.Quaternion(), qParent = new THREE.Quaternion(), qInverse = new THREE.Quaternion();
@@ -749,6 +751,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     sitSaved = false; heelLift[0] = heelLift[1] = 0; kneeOut = 0.12; leg[0].toe = leg[1].toe = 0;
     if (exSaved) { neckBone?.quaternion.copy(exNeck); headBone?.quaternion.copy(exHead); exSaved = false; }
     if (!touched) return;
+    if (rolledShoulders) {
+      for(let i=0; i<2; i++) if(shoulders[i]) shoulders[i].position.copy(clavicleRest[i]);
+      rolledShoulders = false;
+    }
     parts.footL.position.copy(ankles[0]);
     parts.footR.position.copy(ankles[1]);
     for (const [bone, quaternion] of saved) bone.quaternion.copy(quaternion);
@@ -968,7 +974,17 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         if (!clavicle || arm.parent !== clavicle) continue;
         exTmp.setFromMatrixPosition(arm.matrixWorld).sub(tip.setFromMatrixPosition(clavicle.matrixWorld));
         exDir.copy(exTmp).addScaledVector(vForward, (spec.protract || 0) * w);
-        exDir.y += (spec.shrug || 0) * w;
+        // The bind-pose clavicle already rises ~8 cm over an 11 cm bone.
+        // Turning it further by itself pinches the shoulders into the neck.
+        // Let the shoulder blade glide up the ribcage as the collarbone arcs.
+        const lift=(spec.shrug || 0)*w;
+        exDir.y += .28*lift;
+        if (lift) {
+          clavicleRest[i].copy(clavicle.position);
+          rolledShoulders = true;
+          tip.y += lift*.72;
+          clavicle.position.copy(clavicle.parent.worldToLocal(tip));
+        }
         reorient(clavicle, qAim.setFromUnitVectors(exTmp.normalize(),exDir.normalize()));
       }
     }

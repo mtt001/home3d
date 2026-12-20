@@ -521,8 +521,10 @@ function warmPose(o,move,t) {
     // A step every 0.75 s under a much slower shoulder circle. Finish
     // each group of five at the same neutral position before reversing.
     const a=2*Math.PI*sm(p);
-    o.shrug=(1-Math.cos(a))*.94;
-    o.protract=(rep%10<5?-1:1)*2.8*Math.sin(a);
+    o.shrug=(1-Math.cos(a))*2.15;
+    o.protract=(rep%10<5?-1:1)*3.65*Math.sin(a);
+    // Keep a gentle chin tuck for the whole set, not a bob per step.
+    o.headUp=-.056*fade;
   }
   const rolls=id==='shoulderRoll', dig=id==='heelDig', tap=id==='kneeTouch';
   const beat=rolls?t/.75:t/repTime, side=Math.floor(beat)%2;
