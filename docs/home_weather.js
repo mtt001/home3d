@@ -157,7 +157,7 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
   const menu=document.createElement('details');
   menu.id='homeWeather';
   menu.innerHTML=`<summary aria-label="天氣 Weather"></summary>
-    <div><strong>內湖 · 天氣 Weather</strong>
+    <div><strong>內湖天氣 Weather</strong>
     <select aria-label="天氣預覽"><option value="real">即時</option><option value="clear">晴天</option>
     <option value="rain">下雨</option><option value="typhoon">颱風強風</option><option value="fog">濃霧</option></select>
     <label><input type="checkbox"> 雨聲與雷聲</label>
@@ -177,7 +177,7 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
     }
     const icon=storm?'⚡':wet?'☂':mist?'≋':cloud>.55?'☁':daylight.period==='night'?'☾':'☀';
     hud.textContent=icon+' '+(reading.temp??'—')+'°C';
-    menu.querySelector('small').textContent=(live?(simulation?'日照模擬':reading.temp==null?'無資料 · 晴天備援':'即時'):select.selectedOptions[0].textContent+'預覽')+' · 氣溫為實況';
+    menu.querySelector('small').textContent=(live?(simulation?'日照模擬':reading.temp==null?'無資料，晴天備援':'即時'):select.selectedOptions[0].textContent+'預覽')+'，氣溫為實況';
   }
   document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.open=false});
   menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;hud.focus()}});

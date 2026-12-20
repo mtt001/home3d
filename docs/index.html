@@ -2889,6 +2889,7 @@ function resize() {
 addEventListener('resize', resizeBurst(resize)); resize();
 // ---------- E1 outdoor world hook ----------
 const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene);
+let localWeather;
 const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
   rooms:new URLSearchParams(globalThis.location?.search).get('rooms')==='0'?null:M.rooms,cx,cy,
   homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight),
@@ -2931,7 +2932,6 @@ loadOptional('./dog_toy_view.js').then(m=>{
 const livingOpening=OPEN.find(o=>o.name==='客廳臨街窗');
 // Living room E: curtain, TV power, rain ambience (docs/living_curtain.js, living_tv.js, room_rain_audio.js).
 const livingTools=document.querySelector('.tools'), tvPauseButton=document.getElementById('btv');
-let localWeather;
 try{
   const {installHomeWeather}=await import('./home_weather.js');
   localWeather=installHomeWeather({T:THREE,scene,camera,cx,cy,slider:livingSlider,balcony:weatherBalcony,weather,daylight,sun,hemisphere});
