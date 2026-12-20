@@ -102,7 +102,11 @@ function squat(o, p) {
 // Straight line ankle - hip - shoulder at shoulder height `S`; hands planted on the floor under the top-of-rep shoulders.
 const LINE = DIMS.leg + DIMS.torso;
 const PLANK_TOE = 1.0, PLANK_ANKLE = 6.3 * Math.cos(PLANK_TOE) + 19 * Math.sin(PLANK_TOE) - 1.55;
-const TOP_S = DIMS.palmU + DIMS.arm * 0.995;
+// The loaded forearms sit under the shoulders. Allow the shoulders
+// to travel a little forward as the elbows fold back along the ribs.
+const TOP_S = DIMS.palmU + DIMS.arm * .97;
+const PALM_S = DIMS.shoulderS + 5.2;
+const PLANK_HAND_F = DIMS.feetF + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 3.5;
 function lineAt(o, S) {
   stand(o);
   const alpha = Math.asin(clamp((S - PLANK_ANKLE) / LINE, -0.3, 0.9));
@@ -110,16 +114,15 @@ function lineAt(o, S) {
   o.trunk = Math.PI / 2 - alpha;
   o.pf = ankleF + DIMS.leg * Math.cos(alpha); o.pu = PLANK_ANKLE + DIMS.leg * Math.sin(alpha);
   o.headUp = 0.38; o.kneeOut = 0;
-  const handF = ankleF + LINE * Math.cos(Math.asin((TOP_S - PLANK_ANKLE) / LINE));
   const toe = PLANK_TOE;
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
     f.s = SIDE[i] * 9; f.f = ankleF; f.u = PLANK_ANKLE; f.toe = toe;
-    h.s = SIDE[i] * DIMS.shoulderS; h.f = handF; h.u = DIMS.palmU; h.floor = 1;
+    h.s = SIDE[i] * PALM_S; h.f = PLANK_HAND_F; h.u = DIMS.palmU; h.floor = 1;
   }
   return o;
 }
-function pushup(o, p) { return lineAt(o, TOP_S - 33 * cosine(p)); }
+function pushup(o, p) { return lineAt(o, TOP_S - 22.5 * cosine(p)); }
 function plank(o, t) { return lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * Math.cos(t * 1.3))); }
 
 function jacks(o, p) {
@@ -376,8 +379,8 @@ const track = {
 };
 const reachF = topPlank.hands[0].f;
 const palms = [
-  {f:[48,72,72,115,115,reachF],s:[23,21,21,19,19,17]},
-  {f:[48,48,94,94,reachF,reachF],s:[23,23,20,20,17,17]}
+  {f:[48,72,72,115,115,reachF],s:[23,22,22,22,22,PALM_S]},
+  {f:[48,48,94,94,reachF,reachF],s:[23,23,22,22,PALM_S,PALM_S]}
 ];
 // Continuous velocities through each transfer; zero velocity at either end.
 function trackAt(v, i, k) {

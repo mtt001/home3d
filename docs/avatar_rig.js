@@ -109,15 +109,18 @@ export function createArmReach({ THREE, root, parts }) {
   /**
    * @param {THREE.Vector3} target world point
    * @param {'L'|'R'} side
-   * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space)
+   * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1 } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
     root.updateMatrixWorld(true);
     const rootScale = root.getWorldScale(scaleV).x || 1;
     goal.copy(target);
+    // Only the supporting palm carries weight through the heel of the
+    // hand. Compensate for the rounded, thinner palm of the outfit.
+    if (brace && s.fingers.length) goal.y -= .74 * rootScale * brace;
     if (hand && contact) {
       // Wrist = target minus the contact point carried by the requested hand orientation.
       const palmScale = s.palm.getWorldScale(scaleV).x;
@@ -127,8 +130,8 @@ export function createArmReach({ THREE, root, parts }) {
     const upper = shoulder.distanceTo(elbow), fore = elbow.distanceTo(wrist);
     // Elbow down, out to its own side and a little back (root +Z is behind the owner).
     root.getWorldQuaternion(qa);
-    pole.set(0.55 * s.sign, -1, 0.3).applyQuaternion(qa);
-    solveTwoBone(shoulder, upper, fore, goal, pole, solved);
+    pole.set((.55 + .04*brace) * s.sign, -1 + brace, .3 + .66*brace).applyQuaternion(qa);
+    solveTwoBone(shoulder, upper, fore, goal, pole, solved, .995 + .004 * brace);
     elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
     wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
     aim(s.arm, s.fore, elbow, weight);
@@ -138,6 +141,22 @@ export function createArmReach({ THREE, root, parts }) {
       s.palm.parent.getWorldQuaternion(qa);
       qb.copy(qa).invert().multiply(hand);
       s.palm.quaternion.slerp(qb, weight * clampNumber(palmWeight, 0, 1));
+      if (brace > 0) {
+        // Ease the resting fingertip curl and fan the digits for support.
+        // Use keep() so releasing a hand also restores the original grip.
+        for (let i = 0; i < s.fingers.length; i++) {
+          const chain = s.fingers[i];
+          if (!chain?.[0]) continue;
+          const rootJoint = chain[0];
+          keep(rootJoint);
+          rootJoint.rotateZ(-s.sign * (i - 1.5) * .066 * brace * weight);
+          rootJoint.rotateX((.042 + .015 * i) * brace * weight);
+          if (chain[2]) {
+            keep(chain[2]);
+            chain[2].rotateX(.054 * brace * weight);
+          }
+        }
+      }
       s.palm.updateMatrixWorld(true);
     }
     at(s.palm, result.wrist);
@@ -216,6 +235,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0, pivot: false, stepTime: 0, pivotLift: 0, stepRate: 0,
     target: new THREE.Vector3(), clip: new THREE.Vector3(), oldThigh: new THREE.Quaternion(), oldShin: new THREE.Quaternion()
   }));
+  let supportRoll = 0;
   let footZ = 0, legAxesReady = false, plantReady = false, lastClock = -9;
   const pivot = Pivot.createPivotSteps?.(THREE, leg);
   const hipW = new THREE.Vector3(), kneeW = new THREE.Vector3(), ankleW = new THREE.Vector3(), vForward = new THREE.Vector3(), vSide = new THREE.Vector3();
@@ -281,6 +301,16 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   function initLegAxes() {
     root.updateMatrixWorld(true);
     vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
+    // Preserve a small anatomical asymmetry in arm lengths. With two
+    // planted palms the shorter arm needs its shoulder slightly lower.
+    if (parts.palmL && parts.palmR) {
+      const distance = (a,b) => pointA.setFromMatrixPosition(a.matrixWorld)
+        .distanceTo(pointB.setFromMatrixPosition(b.matrixWorld));
+      const armLength = side => distance(parts['arm'+side], parts['fore'+side])
+        + distance(parts['fore'+side],parts['palm'+side]);
+      const span = Math.max(.01, distance(parts.armL,parts.armR));
+      supportRoll = clampNumber((armLength('L') - armLength('R'))/span, -.06, .06);
+    }
     inverseModel.copy(model.matrixWorld).invert();
     for (const l of leg) {
       l.sole = soleAngles(l.foot, l.sign > 0 ? 'l' : 'r');
@@ -808,10 +838,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const exSnap = { body: new THREE.Vector3(), bodyQ: new THREE.Quaternion(), thigh: [new THREE.Quaternion(), new THREE.Quaternion()], shin: [new THREE.Quaternion(), new THREE.Quaternion()],
     foot: [new THREE.Vector3(), new THREE.Vector3()], footQ: [new THREE.Quaternion(), new THREE.Quaternion()], neck: new THREE.Quaternion(), head: new THREE.Quaternion() };
   const placeW = (s, f, u, out) => { out.copy(exOrigin).addScaledVector(vForward, f).addScaledVector(vSide, s); out.y = exOrigin.y + u; return out; };
-  // Swing `bone` (about its own joint) so the vector `from` (world) becomes `to`.
-  function swingBone(bone, from, to) {
+  // Rotate the bone in world space around its own joint.
+  function reorient(bone, change) {
     bone.getWorldQuaternion(qWorld);
-    qAim.setFromUnitVectors(from, to).multiply(qWorld);
+    qAim.multiplyQuaternions(change, qWorld);
     bone.parent.getWorldQuaternion(qPar);
     bone.quaternion.copy(qPar).invert().multiply(qAim);
     bone.updateMatrixWorld(true);
@@ -835,7 +865,16 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     exDir.copy(vForward).multiplyScalar(Math.sin(spec.trunk)); exDir.y = Math.cos(spec.trunk);
     if(spec.lean) exDir.addScaledVector(vSide,Math.tan(spec.lean)).normalize();
     midOf(leg[0].thigh, leg[1].thigh, exHip); midOf(parts.armL, parts.armR, exShoulder);
-    swingBone(bodyBone, exTmp.copy(exShoulder).sub(exHip).normalize(), exDir);
+    reorient(bodyBone, qAim.setFromUnitVectors(exTmp.copy(exShoulder).sub(exHip).normalize(), exDir));
+    // The idle clip rolls the shoulders as weight shifts from one leg
+    // to the other. Replace only that roll while supporting the torso.
+    const support = Math.min(spec.hands?.[0]?.floor ?? 0, spec.hands?.[1]?.floor ?? 0);
+    if (support > 0) {
+      exTmp.setFromMatrixPosition(parts.armL.matrixWorld)
+        .sub(tip.setFromMatrixPosition(parts.armR.matrixWorld));
+      const roll = Math.atan2(exTmp.dot(tip.crossVectors(exDir,vSide)), exTmp.dot(vSide));
+      reorient(bodyBone, qAim.setFromAxisAngle(exDir, (supportRoll - roll) * support));
+    }
     midOf(leg[0].thigh, leg[1].thigh, exHip);
     placeW(spec.shift ?? 0, spec.pf, spec.pu, exShoulder).sub(exHip);
     bodyBone.getWorldPosition(exOrigin.set(0, 0, 0)).add(exShoulder);
@@ -846,7 +885,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const a = spec.trunk - spec.headUp;
       exDir.copy(vForward).multiplyScalar(Math.sin(a)); exDir.y = Math.cos(a);
       if(spec.lean) exDir.addScaledVector(vSide,Math.tan(spec.lean)).normalize();
-      swingBone(neckBone, exTmp.setFromMatrixPosition(headBone.matrixWorld).sub(vTmp2.setFromMatrixPosition(neckBone.matrixWorld)).normalize(), exDir);
+      exTmp.setFromMatrixPosition(headBone.matrixWorld).sub(vTmp2.setFromMatrixPosition(neckBone.matrixWorld));
+      reorient(neckBone, qAim.setFromUnitVectors(exTmp.normalize(), exDir));
     }
     // legs
     kneeOut = spec.kneeOut;
@@ -1272,7 +1312,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         for (let i = 0; i < 2; i++) {
           const h = exLast.hands[i];
           gait.place(h.s, h.f, h.u, exTarget);
-          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor });
+          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor, brace: h.floor });
         }
       }
     }
