@@ -883,7 +883,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           model.traverse((node) => {
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
-          portrait = attachAvatarOutfit({ THREE, normalized, bones, home });
+          portrait = attachAvatarOutfit({ THREE, normalized, bones, home, cmPerUnit: avatarScale });
           gearMeshes = normalized.userData.gear ?? {};
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);

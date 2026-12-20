@@ -76,3 +76,20 @@ test('close grain fades continuously in head space and leaves FACE unmasked', {s
   const face=m.userData.parts.find(p=>p.name==='outfit-oval-face');
   assert.ok(m.geometry.attributes.bodyRegion.array.slice(face.vertexStart,face.vertexStart+face.vertexCount).every(v=>v===0));
 });
+
+test('calibrated idle skull and hair occupy about one seventh and a half of standing height', {skip}, async()=>{
+  const {avatar,THREE:T}=await load();
+  for(let i=0;i<90;i++)avatar.update({x:0,z:0,yaw:0,dt:1/60,visible:true});
+  avatar.root.updateMatrixWorld(true);
+  const mesh=avatar.root.getObjectByName('outfit-baked');
+  const box=new T.Box3(), v=new T.Vector3();
+  for(const p of mesh.userData.parts){
+    if(!/^outfit-(oval-face|swept-)/.test(p.name))continue;
+    for(let i=0;i<p.vertexCount;i++)
+      box.expandByPoint(mesh.localToWorld(mesh.getVertexPosition(p.vertexStart+i,v)));
+  }
+  const height=box.max.y-box.min.y;
+  assert.ok(height>21 && height<24, 'head cm '+height);
+  assert.ok(box.max.x-box.min.x<18.5);
+  assert.ok(Math.abs(box.max.y/height-7.5)<.4);
+});
