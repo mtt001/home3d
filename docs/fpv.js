@@ -30,6 +30,7 @@ import * as ExerciseSets from './avatar_exercise.js';
 import { createExercise, SPACE as WORKOUT_SPACE } from './avatar_exercise.js';
 import { workoutSpots } from './fpv_workout.js';
 import * as WorkoutFloor from './fpv_workout.js';
+import * as OrbitGeometry from './fpv_orbit.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 function routeProgress(point, path) {
@@ -187,6 +188,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
   function cancelMapNavigation() { stops.clear(); miniMap?.setStops?.([]); autoNavigate = null; clearTimeout(arrivalTimer); arrivalTimer = 0; arrivalName = ''; mapTarget = ''; hud?.setTarget?.(''); }
   function tapScene(x, y) {
     if (cardboard?.isActive()) return;
+    pendingOffer=null;
     if (workout.phase !== 'off') stopWorkout();
     guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; routeSpeed = 0;
     if (marker) marker.visible = false;
@@ -306,9 +308,12 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
   }
   function clearOcclusionMeshes() { occlusionMeshes.length = 0; }
   const avatarPosition = new THREE.Vector3();
+  const smartCamera=new URLSearchParams(globalThis.location?.search).get('ownerCamera')!=='0';
+  const formView = smartCamera ? WorkoutFloor.createFormView?.() : null;
+  const formTargets=[new THREE.Vector3(),new THREE.Vector3()];
+  const formClip = (p,dx,dz,soft)=>OrbitGeometry.wallFraction?.(cameraWalls,p,dx,dz,soft)??1;
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const avoidance=createAvoidance(THREE,sightline);
-  const smartCamera=new URLSearchParams(globalThis.location?.search).get('ownerCamera')!=='0';
   const restoreOcclusion = sightline.restore;
   const faded = {has: object => sightline.has?.(object) ?? false};   // tap targeting skips meshes the sightline has faded
   let preAvatarPitch = 0;
@@ -332,7 +337,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   }});
-  let tvWalk;
+  let tvWalk, pendingOffer;
   function watchTV(){
     const exiting=events.isSeated()&&!events.isFurnitureSeated();
     return command(exiting?'leaveTV':'watchTV',exiting?'主人 → 退出電視':'主人 → 坐下看電視',t=>{
@@ -340,7 +345,14 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
       if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
       if(workout.phase!=='off')stopWorkout();
-      if(events.canWatchTV()){events.toggleTV();return t.done();}
+      if(events.canWatchTV()){
+        if (exercise.rising) {
+          tvWalk = {ticket:t,leg:{goal:{...point}}};
+          t.stop=()=>{if(tvWalk?.ticket===t)tvWalk=null;};
+          return;
+        }
+        events.toggleTV();return t.done();
+      }
       const screen=events.tvTarget();
       if(!screen)return t.fail('場景中找不到電視');
       guide.cancel();events.manual();stopWorkout();autoSeat=null;nav.refresh();
@@ -374,6 +386,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
   function updateTVWalk(){
     if(!tvWalk)return;
     const {ticket,leg}=tvWalk;
+    if(exercise.rising){ticket.progress('起身後看電視');return;}
     if(autoNavigate===leg){ticket.progress('走向電視 '+distance(point,leg.goal));return;}
     tvWalk=null;
     if(!autoNavigate&&Math.hypot(point.x-leg.goal.x,point.y-leg.goal.y)<3&&events.canWatchTV()){
@@ -400,6 +413,10 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
         else { if (!appMuted) unlockAudio(); prepareBeat(); }
       } else beat?.release?.();
     },
+    formView:value => {
+      if (!formView || workout.phase !== 'on') return;
+      formView.setMode?.(value); orbit.reset(); avoidance.reset();
+    },
     beatToggle:() => beat?.toggle?.(),
     beatVolume:value => beat?.setVolume?.(value),
     toon:() => document.getElementById('btoon')?.click()
@@ -416,7 +433,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     return next;
   },stop(){route=[];hud.wake();}});
   // Bodyweight workout (R6): the HUD button walks to a clear patch of floor if needed, then loops the routine.
-  const exercise = createExercise({routine:ExerciseSets.FITNESS});
+  const exercise = createExercise({routine:ExerciseSets.FITNESS,coached:true});
   let workoutTask, beat, wantsBeat = false, loadingBeat = false, appMuted = false, resumeFrame = false;
   async function prepareBeat() {
     if (beat || loadingBeat || !loadJogBeat) return;
@@ -458,12 +475,19 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     if (workout.phase === 'on') exercise.stop();
     else if (workout.phase !== 'off') exercise.reset();
     wantsBeat = false; beat?.release?.();
-    lastWorkoutMove = null;
+    if (!exercise.rising) lastWorkoutMove = null;
     workout = {phase:'off', spot:null};
     host.dataset.fpvWorkout = '';
   }
   function startWorkout() {
     if (!active || !point) return;
+    if (exercise.rising) {
+      // Restart in place, continuing from the exact current support phase.
+      guide.cancel(); cancelMapNavigation(); route=[]; autoSeat=null;
+      if (marker) marker.visible=false; miniMap.setRoute?.([]);
+      workout={phase:'on',spot:null}; host.dataset.fpvWorkout='1';
+      exercise.start(); return;
+    }
     prepareBeat();
     life.cancel();
     events.manual();
@@ -501,7 +525,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
   function workoutGuard(inputLength, turning, dt) {
     const task = workoutTask?.state === 'running' ? workoutTask : null;
     if (workout.phase === 'off') { task?.cancel(); return null; }
-    if (inputLength > 0 || turning || events.isSeated() || events.dogViewEnabled() || !events.avatarEnabled()) {
+    if (inputLength > 0 || turning || events.isSeated() || events.isCrouched() || events.dogViewEnabled() || !events.avatarEnabled()) {
       stopWorkout(); task?.cancel(); return null;
     }
     if (workout.phase === 'on') return null;
@@ -554,7 +578,10 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
       // Only the first visible indoor surface may offer a seat; never look through a wall.
       if (isSeatFurniture(furniture) && point) {
         clickedSeat = furniture;
-        if (Math.hypot(furniture.x-point.x, furniture.y-point.y) <= 240) events.offerSeat(furniture);
+        if (Math.hypot(furniture.x-point.x, furniture.y-point.y) <= 240) {
+          if (exercise.rising) pendingOffer = furniture;
+          else events.offerSeat(furniture);
+        }
       }
       break;
     }
@@ -687,6 +714,8 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     safe('navigation', () => { cancelMapNavigation(); miniMap.setRoute([]); });
     safe('cardboard', () => cardboard?.setActive(false));
     tvWalk?.ticket.cancel();
+    pendingOffer=null;
+    formView?.reset?.();
     workoutTask?.cancel();
     safe('guide', () => guide.setActive(false)); safe('input', () => input.setActive(false)); safe('gyro', () => gyro.setActive(false));
     safe('workout', () => { stopWorkout(); exercise.reset(); });
@@ -721,7 +750,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
   function update(dt) {
     if (!active) { updateDisplayAvatar(dt); return; }
     const {forward, right, turn, elevation} = input.read();
-    if (turn || elevation) {
+    if ((turn || elevation) && !exercise.rising && workout.phase!=='on') {
       yaw += turn * Math.max(0, dt) * 1.7;
       mode2EyeOffset = clamp(mode2EyeOffset + elevation * Math.max(0, dt) * 105, -85, 100);
     }
@@ -729,15 +758,23 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     const length = Math.hypot(forward, right);
     const stepTime=Math.min(.1,Math.max(0,dt));
     const workoutYaw = workoutGuard(length, !!turn, stepTime);
+    // Do not translate or swivel the planted hands. Preserve a new tap or
+    // route until he has walked his hands back, even when stop was manual.
+    const rising = exercise.rising;
+    if (pendingOffer) {
+      if (turn || length || route.length || tvWalk || workout.phase!=='off') pendingOffer = null;
+      else if (!rising) { events.offerSeat(pendingOffer); pendingOffer = null; }
+    }
+    if (rising) { driveX=driveY=routeSpeed=0; }
     if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel();
     life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&!route.length&&!autoNavigate&&
       !events.isSeated()&&!events.isCrouched()&&!events.dogViewEnabled()&&!guide.isGuiding&&
-      workout.phase==='off'&&!leashesEnabled&&!playActor?.gesture&&!cardboard?.isActive()&&!length&&!turn,route.length>0);
+      workout.phase==='off'&&!rising&&!leashesEnabled&&!playActor?.gesture&&!cardboard?.isActive()&&!length&&!turn,route.length>0);
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let walking = false;
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
     if(!route.length||length)routeSpeed=0;
-    if (length > 0 || Math.hypot(driveX,driveY)>.01) {
+    if (!rising && (length > 0 || Math.hypot(driveX,driveY)>.01)) {
       if(length>0){
         guide.cancel(); cancelMapNavigation();
         autoSeat = null; route = []; if (marker) marker.visible = false;
@@ -753,7 +790,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     }
     if (!length && autoNavigate?.delay > 0) autoNavigate.delay--;
     let routeYaw = workoutYaw;
-    if (!length && !life.holding && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
+    if (!rising && !length && !life.holding && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
       const facing = events.avatarEnabled() && avatar.root.visible ? -avatar.root.rotation.y : yaw;
       const maxSpeed = autoNavigate?.guide ? 70 :
         (life.active||autoSeat)&&transitions ? travelSpeed(routeSpeed,point,route,stepTime) : 150;
@@ -786,7 +823,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     updateTVWalk();
     updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
-    if (!length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
+    if (!rising && !length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
     miniMap.update(point, yaw, dogs);
     updateWorldEntry(dt);
     walkDoors?.update(point, dt);
@@ -826,12 +863,14 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
         isIgnored:object => object === marker || isAvatarObject(object) || isGardenRayObject(object) || !!object.userData?.label || !!object.userData?.isLabel
       });
     }
-    const exState = exercise.update(document.hidden || resumeFrame ? 0 : dt);
+    const leaving = rising && (length || turn || route.length);
+    const exState = exercise.update(document.hidden || resumeFrame ? 0 : dt * (leaving ? 1.65 : 1));
     resumeFrame = false;
     beat?.update?.(exState);
     if (workout.phase === 'on' && !exercise.running) { workout = {phase:'off', spot:null}; host.dataset.fpvWorkout = ''; }
-    lastWorkoutMove = workout.phase === 'on' && exState.active && !exState.ending ? exState.move : null;
-    const workoutLabel = workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');
+    lastWorkoutMove = exercise.rising ? 'rest' : workout.phase === 'on' && exState.active ? exState.move : null;
+    const workoutLabel = exercise.rising ? exState.tip : workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');
+    exState.formMode=formView?.mode;
     hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
     hud.update({workout:workoutLabel, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     const leader=guide.isGuiding && dogs.find(d=>d.id===guide.guidedDogId);
@@ -849,7 +888,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
+      avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       if(key!==poseKey){
@@ -859,12 +898,27 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
         orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:cameraWalls});
       const normal=smartCamera&&!seated&&!life.active&&!life.pose?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes):pose(0);
       const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
-      const view=direct(normal,anchor,cameraWalls,life.pose,reducedMotion.matches);
+      const standard=direct(normal,anchor,cameraWalls,life.pose,reducedMotion.matches);
+      let view=standard, targets=guideTargets;
+      if (seated || life.pose) formView?.reset?.();
+      else if (formView && OrbitGeometry.wallFraction) {
+        view=formView.frame?.(standard,{state:exState,dt,point,yaw,orbit:orbit.state,
+          clip:formClip,
+          aspect:camera.aspect,still:reducedMotion.matches}) ?? standard;
+        if (view!==standard && exState.active) {
+          const p=exState.pose, fwd=Math.sin(yaw), back=-Math.cos(yaw);
+          const contact=(v,f,u)=>v.set(avatarPosition.x+f*fwd,u,avatarPosition.z+f*back);
+          contact(formTargets[0],p.pf,p.pu);
+          const reach=p.hands[0].floor ? 20 : 0;
+          contact(formTargets[1],p.pf+59*Math.sin(p.trunk)+reach,p.pu+62*Math.cos(p.trunk));
+          targets=formTargets;
+        }
+      }
       const x=anchor.x-cx,z=anchor.y-cy;
       camera.position.set(x+view.dx,view.y,z+view.dz);
       camera.lookAt(x+view.targetX,view.targetY,z+view.targetZ);
       sightline.update(occlusionMeshes, avatarPosition, {
-        seated, targets:guideTargets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
+        seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
