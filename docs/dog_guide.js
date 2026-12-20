@@ -1,4 +1,3 @@
-import {command} from './command_feedback.js';
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 function routeLength(route) { let n=0; for(let i=1;i<route.length;i++) n+=dist(route[i-1],route[i]); return n; }
 function pointAt(route, offset) {
@@ -7,7 +6,7 @@ function pointAt(route, offset) {
   return {...route.at(-1)};
 }
 
-export function createDogGuide({host,model,nav,planGuide,findMapPath,getPlayer,getFurniture,getDogBrain,onRoute,onArrive,onCancel}) {
+export function createDogGuide({host,command,model,nav,planGuide,findMapPath,getPlayer,getFurniture,getDogBrain,onRoute,onArrive,onCancel}) {
   const root=document.createElement('div'); root.className='dog-guide'; root.setAttribute('aria-label','狗狗帶路');
   root.innerHTML=`<style>.dog-guide{position:absolute;z-index:44;right:14px;top:160px;max-width:min(330px,calc(100% - 28px));color:#fff;font:14px -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif;pointer-events:none}.dog-guide[hidden]{display:none}.dog-guide button{border:1px solid #ffffff55;border-radius:12px;padding:9px 12px;background:#102235ed;color:inherit;font:inherit;touch-action:manipulation;pointer-events:auto;box-shadow:0 5px 20px #0004}.dog-guide .toggle{border-radius:999px}.dog-guide .guide-body{position:absolute;right:0;top:48px;width:min(320px,calc(100vw - 28px));max-height:min(460px,calc(100dvh - 300px));overflow:auto;padding:12px;border-radius:14px;background:#102235ed;box-shadow:0 5px 20px #0004;pointer-events:auto}.dog-guide .guide-body[hidden]{display:none}.dog-guide .row{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}.dog-guide button[aria-pressed=true]{background:#38745f}.dog-guide [data-status]{margin-top:8px;color:#d5e5ef}.dog-guide .cancel{background:#713f43}@media(max-width:699px){.dog-guide{right:12px;top:12px;max-width:150px}.dog-guide .guide-body{top:48px;width:min(310px,calc(100vw - 28px))}.dog-guide button{padding:10px 11px;font-size:13px}}</style><button class="toggle" type="button" aria-expanded="false">🐕 帶路</button><div class="guide-body" hidden><strong>選狗狗和目的房間</strong><div class="row dogs"></div><div class="row rooms"></div><div class="row"><button class="cancel" type="button">取消帶路</button></div><div data-status role="status" aria-live="polite">選擇狗狗與房間</div></div>`;
   const toggle=root.querySelector('.toggle'),body=root.querySelector('.guide-body'),dogsEl=root.querySelector('.dogs'),roomsEl=root.querySelector('.rooms'),status=root.querySelector('[data-status]');
@@ -16,6 +15,7 @@ export function createDogGuide({host,model,nav,planGuide,findMapPath,getPlayer,g
   function draw(){dogsEl.replaceChildren();for(const d of dogs()){const b=document.createElement('button');b.type='button';b.textContent=d.name||'瑪吉';b.setAttribute('aria-pressed',String(selectedDog===d.id));b.addEventListener('click',()=>{if(activeRoute&&selectedDog!==d.id)cancel();selectedDog=d.id;draw();});dogsEl.append(b);}roomsEl.replaceChildren();for(const r of model.rooms||[]){const b=document.createElement('button');b.type='button';b.textContent=r.name||'房間';b.addEventListener('click',()=>guideTo(r));roomsEl.append(b);}}
   let task;
   function guideTo(room){
+    if(!command)return start(room);
     const id=selectedDog;
     command(id+':'+room.name,(dogs().find(d=>d.id===id)?.name||'狗狗')+' → '+room.name,t=>{
       task=t;selectedDog=id;t.stop=cancel;

@@ -149,7 +149,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   targetRaycaster.camera = camera;
   const rooms = M.rooms || [], tatami = rooms.find(room => /和室/.test(room.name || ''));
   let guide;
-  guide = createDogGuide({host, model:M, nav, planGuide, findMapPath, getPlayer:()=>point, getFurniture, getDogBrain,
+  guide = createDogGuide({host, command, model:M, nav, planGuide, findMapPath, getPlayer:()=>point, getFurniture, getDogBrain,
     onRoute:(path, name, hold=false) => {
       if (!active || !point) return;
       cancelMapNavigation(); route=[]; miniMap?.setRoute?.([]); miniMap?.setStops?.([]);
