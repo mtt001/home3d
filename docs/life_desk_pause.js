@@ -69,7 +69,9 @@ export function deskBreak() {
     last = elapsed;
     if (!turn) return life;
     const t = life.t - Math.min(elapsed, duration);
-    return elapsed >= duration ? { ...life, t } : { ...life, t, pause: { elapsed, turn, dx, dz } };
+    return elapsed >= duration
+      ? { ...life, t, trailTime: life.t }
+      : { ...life, t, trailTime: life.t, pause: { elapsed, turn, dx, dz } };
   };
 }
 

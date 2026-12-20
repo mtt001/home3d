@@ -330,3 +330,6 @@ Original procedural 5-by-7 lettering and sunrise and sunset landscape in life_no
 
 Original procedural brass snap, steel gate, thumb lever and swivel collars in
 `walk3d/leash_clips.js`. No external assets.
+
+### LIFE3 Trail
+Original procedural walker, two dogs and moving trail in life_trail.js. No external images or animation data.
