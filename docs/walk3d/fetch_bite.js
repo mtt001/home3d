@@ -60,6 +60,8 @@ export function fetchBite(T){
     if(!head)return;
     if(!bindings.has(head))bindings.set(head,jawBinding(head));
     bindings.get(head)(beat.jaw);
+    // The gaze follows the rebound, then rises before the pivot.
+    if(beat.watch)head.rotation.z+=(-.42-head.rotation.z)*beat.watch;
     if(!beat.dip)return;
     // Called after the rig writes its fresh pose. Solve in body space so the
     // grip coincides with the stationary ball before the dog starts turning.

@@ -3,7 +3,7 @@ import {meadowGeometry} from './meadow.js';
 import {modelBuilder} from '../world/mobility_geometry.js';
 import {pedestriansLayer} from '../world/layers/pedestrians.js';
 import {createWeather} from '../weather.js';
-import {playFloor,parkDog,carryPoint,BALL_RADIUS} from './park_game.js';
+import {releaseFlight,playFloor,parkDog,carryPoint,BALL_RADIUS} from './park_game.js';
 
 export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
   const root=new T.Group(),meadow=route.sample(route.len),b=modelBuilder(T);
@@ -82,9 +82,12 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
   const glow=new T.PointLight(0xffc975,0,18,1.3);scene.add(glow);
   const moon=new T.Color(0x90baff),mouth=new T.Vector3();
   const bite=fetchBite(T);
-  let dusk=0,wet=0;
+  const launch=new T.Vector3();
+  let releaseHeight=0;
+  let released=-1,dusk=0,wet=0;
   return {update({enabled,p,dt,beat,dogs,dark,rain,reduced}){
     root.visible=enabled&&Math.hypot(p.x-x,p.z-z)<105;
+    if(!root.visible||!beat||beat.releasedFor<0||beat.size<=.001)released=-1;
     if(!root.visible||!beat||beat.size<=.001)bite(null);
     if(root.visible){
       walkers.visible=turf.visible=!reduced;
@@ -98,17 +101,28 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
         const surface=playFloor(a,c,p.x,floorAt,ground);
         ball.position.set(a,surface+BALL_RADIUS+beat.lift,c);
         spin.set(3.795,0,-side*2.685).normalize();
-        ball.quaternion.setFromAxisAngle(spin,beat.toss*range/BALL_RADIUS);
-        if(beat.t>6.45){
-          const dropX=p.x+side*.47,dropZ=p.z+.38;
-          ball.position.set(dropX,floorAt(dropX,dropZ)+BALL_RADIUS,dropZ);
-        }
+        let distance=beat.toss*range;
         bite(dog,beat,ball.position);
         carryPoint(dog,mouth);
-        ball.position.lerp(mouth,beat.carry);
+        if(beat.releasedFor<0){
+          ball.position.lerp(mouth,beat.carry);
+        }else{
+          // Cache the release point once. A wag, breath or turn must never
+          // steer a ball that has already left the dog's mouth.
+          if(released!==beat.round){
+            launch.copy(mouth);
+            releaseHeight=launch.y-floorAt(launch.x,launch.z)-BALL_RADIUS;
+            released=beat.round;
+          }
+          const {lift,travel}=releaseFlight(beat.releasedFor,releaseHeight);
+          const x=launch.x-side*travel*.6,z=launch.z-travel*.8;
+          ball.position.set(x,floorAt(x,z)+BALL_RADIUS+lift,z);
+          distance-=travel;
+        }
+        ball.quaternion.setFromAxisAngle(spin,distance/BALL_RADIUS);
         ball.scale.setScalar(beat.size);
         if(shadow.visible){
-          const y=beat.t>6.45?floorAt(ball.position.x,ball.position.z):surface;
+          const y=beat.releasedFor>=0?floorAt(ball.position.x,ball.position.z):surface;
           const height=Math.max(0,ball.position.y-y-BALL_RADIUS);
           shadow.position.set(ball.position.x,y+.009,ball.position.z);
           shadow.scale.setScalar(.21+.18*height);

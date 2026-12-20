@@ -591,3 +591,54 @@ test('Streamed heads open their actual jaws without losing ear flex or changing 
     assert.deepEqual(shared.attributes.position.array,rest);
   }
 });
+
+import {RELEASE,releaseFlight} from '../docs/walk3d/park_game.js';
+test('Released ball falls under gravity, rebounds once, then rolls to rest',()=>{
+  for(const height of [.12,.2,.28]){
+    const hit=Math.sqrt(2*height/9.81),end=hit*1.84;
+    assert.equal(releaseFlight(0,height).lift,height);
+    assert.ok(Math.abs(releaseFlight(hit,height).lift)<1e-8);
+    assert.ok(Math.abs(releaseFlight(hit*1.42,height).lift-height*.42**2)<1e-8);
+    assert.ok(releaseFlight(end,height).lift<1e-8);
+    assert.deepEqual(releaseFlight(end+.28,height),releaseFlight(2,height));
+    let prev=releaseFlight(0,height);
+    for(let i=1;i<=120;i++){
+      const next=releaseFlight(i/120,height);
+      assert.ok(next.lift>=0&&Math.abs(next.lift-prev.lift)<.021);
+      assert.ok(next.travel>=prev.travel&&next.travel-prev.travel<.005);
+      prev=next;
+    }
+  }
+});
+test('Both dogs release at the muzzle and the ball stays independent of the turning head',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),p=new T.Vector3(lawn[0],0,lawn[1]);
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color();scene.fog=new T.Fog(0,20,300);
+  const garden=buildGarden(T,scene,{sample:()=>p},()=>0,()=>0,space,new T.Texture());
+  const dogs=[42,40].map((h,i)=>makeDogRig(T,{id:'狗-'+(i+1),h}).root);
+  const frame={enabled:true,p,dt:1/60,dogs,dark:false,rain:false,reduced:false};
+  const ball=scene.getObjectByName('Fetch ball'),shadow=scene.getObjectByName('Fetch contact');
+  for(const [k,dog] of dogs.entries()){
+    dog.scale.setScalar(.01);
+    let launch,rest;
+    for(let i=-2;i<=46;i++){
+      const beat=parkBeat(k*8+RELEASE+i/60),q=parkDog(p,k,beat);
+      dog.position.set(q.x,0,q.z);dog.rotation.y=Math.atan2(-q.dz,q.dx);
+      dog.userData.update(frame.dt,{state:'stand'});
+      if(i>1)dog.getObjectByName('head').rotation.y+=.6;
+      garden.update({...frame,beat});
+      if(i<=0){
+        launch=carryPoint(dog,new T.Vector3());
+        assert.ok(ball.position.distanceTo(launch)<1e-6&&beat.jaw>.85);
+        continue;
+      }
+      const {lift,travel}=releaseFlight(i/60,launch.y-BALL_RADIUS);
+      assert.ok(Math.abs(ball.position.y-BALL_RADIUS-lift)<1e-6,JSON.stringify({k,i,t:beat.t,lift,y:ball.position.y}));
+      assert.ok(Math.abs(ball.position.x-launch.x+(k?-1:1)*.6*travel)<1e-6);
+      assert.ok(ball.position.distanceTo(p)>.25);
+      assert.equal(shadow.position.x,ball.position.x);
+      if(i===44)rest=ball.position.clone();
+      if(i>44)assert.ok(rest.distanceTo(ball.position)<1e-6);
+    }
+  }
+});
