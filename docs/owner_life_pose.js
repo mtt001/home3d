@@ -1,3 +1,4 @@
+import {bites,dinnerBite} from './life_bite.js';
 import {morningGreeting} from './life_morning.js';
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
 import {sideSleeper} from './life_rest.js';
@@ -113,7 +114,8 @@ function build(T,id,extra,root,head){
   const parts={base,left,right,box,cup,mesh,root,head};
   const brush=brushing&&head&&id==='brush'&&toothbrush(T,parts,root,head);
   const update=!brush&&extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
-  return {group,left,right,base,update,dinner,book,mug,saucer,brush};
+  const bite=dinner&&extendedLife&&bites&&head&&dinnerBite(T,parts);
+  return {bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
 }
 
 export function lifeRig(T,root,arms,model){
@@ -159,13 +161,14 @@ export function lifeRig(T,root,arms,model){
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root))(t);
     const cleaning=prop.brush&&prop.brush(t,points);
     const milk=update?.prepare?.(t,points,arms,weight);
-    const palms=milk||cleaning||can||drink;
+    const palms=prop.bite||milk||cleaning||can||drink;
     const page=prop.book&&reading(t);
     if(page)for(const hand of points){
       hand[1]+=11*page.lift;
       hand[2]+=10*page.lift;
     }
     dinner??=prop.dinner;
+    if(prop.bite)prop.bite.plan(t,points,arms,weight);
     const plates=dinner&&plateMotion(pose,points);
     const motion=plates||(dinner?bowlMotion(pose,points):null);
     const finish=dinner&&sinkFinish(pose,points);
@@ -215,7 +218,7 @@ export function lifeRig(T,root,arms,model){
       if(finish&&i)points[i]=finish.aim;
       const contact=i&&grip?grip:grasp(pose,i,points[i]);
       const [s,f,h]=carrying?.aim||contact?.aim||points[i],p=i?right:left;
-      if(extra==='dinner'&&i){
+      if(extra==='dinner'&&i&&!prop.bite){
         // Rest the chopsticks flat across the plate until the grip closes.
         const rest=1-(contact?.lift??1);
         for(const stick of right.children){
@@ -235,10 +238,12 @@ export function lifeRig(T,root,arms,model){
       }
       if(page&&i)prop.book(page,target);
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(contact?.reach??1));
-      arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight:palms&&!i?palms.brace:milk?.pick??1,weight:reach});
+      const palmWeight=prop.bite?(contact?.grip??1):palms&&!i?palms.brace:milk?.pick??1;
+      arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight,weight:reach});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(milk)arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
+      else if(prop.bite)arms.grip(side,weight*(i?.76:.18)*(contact?.grip??1));
       else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : .13));
@@ -251,6 +256,7 @@ export function lifeRig(T,root,arms,model){
         if(counter||extra==='dinner')target.set(x,y,-z).applyQuaternion(base.quaternion).add(base.position);
         p.position.lerp(target,1-(carrying?.hold??contact.hold));
       }
+      if(i&&prop.bite)prop.bite.place(contact?.lift??1,weight,dinner.bowl);
       if(carrying||counter)p.scale.setScalar(1);
       else if(extra==='dinner'){
         for(const part of p.children)part.material.opacity=weight;
