@@ -176,10 +176,17 @@ export function createArmReach({ THREE, root, parts }) {
     return result;
   }
   /** Curl the mitten fingers (MiddleHand) towards the palm face and swing the thumb in. */
-  function grip(side, amount, curl = 2.5) {
+  function grip(side, amount, curl = 2.5, roll = 0) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     if (!s.palm || !(amount > 0)) return;
     const k = clampNumber(amount, 0, 1);
+    // Rotate about the long axis of a free hand. Leave the wrist point
+    // where the arm solver put it, including on the first and final beat.
+    if (roll) {
+      keep(s.palm);
+      s.palm.rotateY(-s.sign*roll);
+      s.palm.updateMatrixWorld(true);
+    }
     s.palm.getWorldQuaternion(qa);
     // Palm space: +Y runs to the fingertips, -Z is the palm face. `curl` is the angle summed over a finger's three
     // joints at k = 1; the little finger closes a little more than the index.
@@ -1453,7 +1460,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           const hand=tap ? tapQ.multiplyQuaternions(exHandQ,tapOffset[i]) : h.floor>0 ? exHandQ : null;
           playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand, palmWeight: tap||h.floor,
             brace: h.floor, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc, cross: exLast.cross });
-          if (exLast.run) playPose.arms.grip(i ? 'R' : 'L', .34 * exLast.run * exK);
+          // A knee touch uses the fitted fingertip contact instead of a free fist.
+          if (exLast.kneeTap) playPose.arms.grip(i ? 'R' : 'L', .34 * exLast.run * exK);
         }
         if (exLast.armArc) playPose.arms.cupElbow?.(exLast.armArc, exK);
         if (exLast.cross) playPose.arms.supportSleeve?.(exLast.cross, exK);
@@ -1612,13 +1620,24 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       playNow = seatPlay;
     }
     playPose?.apply(playNow);
-    // Hands holding a leash close round the handle (fingers and thumb curl in).
-    const relaxed = expressive && !seated && !exercise && !crouched && !life ? .24 * gaitState.walkW
-      + (balanced ? .18*standing*(1-gaitState.walkW) : 0) : 0;
-    if (playPose?.arms && (leashHeld || relaxed > .001) && !play) {
+    // Use the same support blend as the torso. The last 0.3 seconds
+    // used to uncurl the fingers fully, then snap to the idle grip one
+    // frame after exercise vanished. There is only one grip per free hand.
+    const stroll=expressive && !seated && !crouched && !life ? (1-exK) : 0;
+    const relaxed=stroll*(.24*gaitState.walkW + (balanced ? .18*standing*(1-gaitState.walkW) : 0));
+    const running=gait && exK>.001 && !exLast.kneeTap ? exLast.run*exK : 0;
+    if (playPose?.arms && (leashHeld || relaxed>.001 || running) && !play) {
+      // Opposite hands follow the visible swing, not a second metronome.
+      // On a pause both fingers and thumbs stay at the current phase.
+      const swing=stroll*gaitState.walkW*Math.sin(TAU*walkCycle-.28);
+      const pump=running ? clampNumber((exLast.hands[0].u-exLast.hands[1].u)/21,-1,1) : 0;
       for (const [i, side] of ['L', 'R'].entries()) {
-        const held = Number(Array.isArray(leashHeld) ? leashHeld[i] : leashHeld) || 0;
-        if (held > 0 || relaxed) playPose.arms.grip(side, relaxed + (1 - relaxed) * clampNumber(held, 0, 1), LEASH_FIST);
+        const held=clampNumber(Number(Array.isArray(leashHeld) ? leashHeld[i] : leashHeld)||0,0,1);
+        const sideSwing=i ? swing : -swing;
+        const leading=i ? -pump : pump;
+        const loose=relaxed+.029*sideSwing+running*(.466+.044*leading);
+        const roll=(.056*sideSwing+running*(.16+.083*leading))*(1-held);
+        if (held || loose) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll);
       }
     }
     // Ground the animated feet after each moving or lowered pose.
