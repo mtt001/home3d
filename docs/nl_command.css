@@ -14,3 +14,4 @@
 #nlPanel output+div{margin-bottom:6px}
 /* Reading a reply on touch screens need not keep keyboard focus. */
 #stage.grouped[data-rest]:not([data-immersive]) .home-dock.with-command:has(#nlPanel:not([hidden])){opacity:1!important;visibility:visible;pointer-events:auto!important}
+#stage #view3d{transition:filter .65s ease-in-out}

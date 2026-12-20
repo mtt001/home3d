@@ -61,9 +61,13 @@ export function createCompanion(){
     attention(id){return performance.now()<until&&(called===2||id==='狗-'+(called+1));},
     light(dt){shade+=(target-shade)*(1-Math.exp(-4*dt));if(Math.abs(target-shade)<.0005)shade=target;return shade;},
     handle(step,ctx){
+      const syncExposure=()=>{
+        const canvas=ctx?.stage?.querySelector('#view3d');
+        if(canvas)canvas.style.filter=target?'brightness('+(1-target*.75)+')':'';
+      };
       const {kind,label,dog}=step;
       if(dog!=null){called=dog;until=performance.now()+2400;}
-      if(['on','off','time'].includes(kind))target=0;
+      if(['on','off','time'].includes(kind)){target=0;syncExposure();}
       if(kind==='walk')return command(kind,label,t=>{
         if(ctx.fpv.active||!ctx.walk)return t.fail('請先回到鳥瞰並確認散步功能已載入');
         t.progress('準備路線');
@@ -71,7 +75,7 @@ export function createCompanion(){
       });
       if(kind==='idea')return command(kind,label,t=>t.done());
       if(kind==='dim'||kind==='bright')return command(kind,label,t=>{
-        target=Math.max(0,Math.min(.8,target+(kind==='dim'?.2:-.2)));t.done();
+        target=Math.max(0,Math.min(.8,target+(kind==='dim'?.2:-.2)));syncExposure();t.done();
       });
     }
   };
