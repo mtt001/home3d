@@ -14,11 +14,11 @@ export function leashCuffs(T,scene){
     g.dispose();
   }
   for(const color of [0x194b7a,0xa0b632]){
-    add(new T.CylinderGeometry(.041,.045,.036,20),color);
-    for(const sign of [-1,1])add(new T.TorusGeometry(sign>0 ? .041 : .045,.002,5,20)
-      .rotateX(Math.PI/2).translate(0,.016*sign,0),0xffdf98);
-    add(new T.BoxGeometry(.054,.022,.023).translate(.063,0,0),color);
-    add(new T.TorusGeometry(.012,.0034,6,14).translate(.098,0,0),0xf5bf69);
+    add(new T.CylinderGeometry(.0375,.0395,.016,20,1,true),color);
+    for(const sign of [-1,1])add(new T.TorusGeometry(sign>0 ? .0375 : .0395,.0011,5,20)
+      .rotateX(Math.PI/2).translate(0,.007*sign,0),0xffdf98);
+    add(new T.BoxGeometry(.013,.014,.015).translate(.041,0,0),color);
+    add(new T.TorusGeometry(.008,.0023,6,14).translate(.050,0,0),0xf5bf69);
     add(new T.CylinderGeometry(.006,.007,1,7).translate(0,.5,0),color,true);
   }
   const geo=new T.BufferGeometry(),src=new T.Float32BufferAttribute(points,3);
@@ -39,7 +39,7 @@ export function leashCuffs(T,scene){
       palm.getWorldPosition(wrist);
       palm.parent.getWorldPosition(axis);
       axis.subVectors(wrist,axis).normalize();
-      center.copy(wrist).addScaledVector(axis,-.088);
+      center.copy(wrist).addScaledVector(axis,-.021);
       // Keep the eye on the outside of the sleeve when the palm rolls.
       const sign=side?-1:1;
       // Bias towards the back of the sleeve to clear the cupped ball
@@ -49,7 +49,7 @@ export function leashCuffs(T,scene){
       x.addScaledVector(axis,-x.dot(axis)).normalize();
       z.crossVectors(x,axis).normalize();
       band.makeBasis(x,axis,z).setPosition(center);
-      socket.copy(center).addScaledVector(x,.110);
+      socket.copy(center).addScaledVector(x,.058);
       const hand=hands[side];
       if(transfer?.side===side)hand.lerp(socket,transfer.weight);
       delta.subVectors(hand,socket);

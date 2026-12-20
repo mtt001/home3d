@@ -1400,6 +1400,16 @@ test('Both park throws slide the leash to the matching cuff and clear the ball',
     const assignment=matchLeashHands(hands,tips),original=hands.map(p=>p.clone());
     cuff(owner.palms,hands,tips,owner.transfer,frame.direction);
     assert.deepEqual(matchLeashHands(hands,tips),assignment);
+    // Sample opposite vertices on both rims of the rendered 20-sided
+    // cylinder. A correct rope endpoint alone cannot detect an elbow band.
+    const pos=mesh.geometry.attributes.position;
+    for(const [dog,side] of assignment.entries()){
+      const at=i=>new T.Vector3().fromBufferAttribute(pos,dog*pos.count/2+i);
+      const inner=at(0).lerp(at(10),.5),outer=at(21).lerp(at(31),.5);
+      const wrist=owner.palms[side].getWorldPosition(new T.Vector3());
+      assert.ok(inner.distanceTo(wrist)<.015&&outer.distanceTo(wrist)<.031,'wrist '+i);
+      assert.ok(inner.distanceTo(outer)<.021&&inner.distanceTo(at(0))>.037&&outer.distanceTo(at(21))<.040,'band size '+i);
+    }
     for(const [side,h] of hands.entries()){
       if(previous)assert.ok(previous[side].distanceTo(h)<.06,'step '+i);
       if(owner.transfer?.side!==side)assert.ok(original[side].equals(h));
