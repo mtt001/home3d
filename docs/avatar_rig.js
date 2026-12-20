@@ -109,9 +109,9 @@ export function createArmReach({ THREE, root, parts }) {
   /**
    * @param {THREE.Vector3} target world point
    * @param {'L'|'R'} side
-   * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support)
+   * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0 } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
@@ -130,7 +130,7 @@ export function createArmReach({ THREE, root, parts }) {
     const upper = shoulder.distanceTo(elbow), fore = elbow.distanceTo(wrist);
     // Elbow down, out to its own side and a little back (root +Z is behind the owner).
     root.getWorldQuaternion(qa);
-    pole.set((.55 + .04*brace) * s.sign, -1 + brace, .3 + .66*brace).applyQuaternion(qa);
+    pole.set((.55 + .04*brace - .40*run) * s.sign, -1 + brace, .3 + .66*brace).applyQuaternion(qa);
     solveTwoBone(shoulder, upper, fore, goal, pole, solved, .995 + .004 * brace);
     elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
     wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
@@ -1312,7 +1312,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         for (let i = 0; i < 2; i++) {
           const h = exLast.hands[i];
           gait.place(h.s, h.f, h.u, exTarget);
-          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor, brace: h.floor });
+          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor, brace: h.floor, run: exLast.run });
+          if (exLast.run) playPose.arms.grip(i ? 'R' : 'L', .34 * exLast.run * exK);
         }
       }
     }

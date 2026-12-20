@@ -1,0 +1,90 @@
+// Motion quality on the actual owner rig, complementing the cadence and
+// metronome checks. A beat is a single footfall, not two steps.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createExercise, FITNESS, makePose, movePose, footU} from './avatar_exercise.js';
+import {load} from '../tools/motion_fixture.mjs';
+
+const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
+const jog={id:'jog'};
+
+test('jog transfers load to the planted shoe and brings the opposite arm forward',()=>{
+  const o=makePose();
+  for (let i=0;i<180;i++){
+    const swing=i%2, support=1-swing;
+    movePose(o,jog,(i+.5)/3);
+    assert.ok(o.feet[swing].u-footU(o.feet[swing].toe)>3);
+    assert.ok(o.feet[support].u<=footU(0));
+    assert.ok(o.shift*o.feet[support].s>0,'lean over stance leg');
+    assert.ok(o.hands[support].f-o.hands[swing].f>12,'opposite arm leads');
+    movePose(o,jog,(i+1)/3);
+    assert.ok(Math.abs(o.shift)<.001,'through centre at stance change');
+    assert.ok(o.feet.every(f=>f.u<=footU(0)+.001));
+  }
+  // A reused pose must release the jogging-only arm controls.
+  for (const m of FITNESS){
+    movePose(o,jog,.1);
+    movePose(o,m,.2);
+    assert.equal(o.run,0,m.id);
+  }
+});
+
+test('interrupted jog releases its loose fists and elbow guides gradually',()=>{
+  for(const hz of [30,60,120]){
+    const ex=createExercise({routine:FITNESS,coached:true});
+    ex.start();ex.goTo('jog-set');
+    for(let i=0;i<2.4*hz;i++)ex.update(1/hz);
+    assert.equal(ex.state.pose.run,1);
+    // The FPV movement list changes when the programme tab is tapped.
+    assert.ok(ex.goTo('fitness-set'));
+    ex.update(0);
+    assert.ok(ex.goTo('pushup'));
+    let weight=1;
+    for(let i=0;i<2*hz;i++){
+      const k=ex.update(1/hz).pose.run;
+      assert.ok(k>=0&&k<=weight&&weight-k<4/hz,'abrupt arm reset at '+hz+' Hz');
+      weight=k;
+    }
+    assert.equal(weight,0);
+  }
+});
+
+test('visible jog keeps elbows relaxed, follows the other knee and clears both sides of the torso', {skip},async t=>{
+  const {avatar,THREE,bone}=await load();
+  const at=b=>b.getWorldPosition(new THREE.Vector3());
+  const joints=['l','r'].map(s=>['upperarm','lowerarm','palm','upperleg','lowerleg','foot'].map(n=>bone(n+s)));
+  const p=makePose();
+  const deg=180/Math.PI;
+  for(const [yaw,hz] of [[.46,30],[-1.7,60],[2.75,120]]){
+    avatar.hide();
+    const F=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw));
+    const X=new THREE.Vector3(-F.z,0,F.x);
+    let active=0,opposite=0,lo=180,hi=0,clearance=Infinity,extension=180;
+    const last=[];
+    for(let i=-hz;i<hz*2;i++){
+      movePose(p,jog,Math.max(0,i)/hz);
+      avatar.update({x:-53,z:200,yaw,dt:1/hz,time:(i+hz)/hz,visible:true,exercise:{pose:p}});
+      if(i<0)continue;
+      const points=joints.map(side=>side.map(at));
+      for (const [j,[shoulder,elbow,hand,hip,knee,foot]] of points.entries()){
+        const angle=shoulder.clone().sub(elbow).angleTo(hand.clone().sub(elbow))*deg;
+        lo=Math.min(lo,angle);hi=Math.max(hi,angle);
+        const side=elbow.clone().sub(shoulder).dot(X)*(j?1:-1);
+        clearance=Math.min(clearance,side);
+        assert.ok(side>=1&&side<10,'tuck the elbows without clipping '+side);
+        if(i%(hz/3)===0)extension=Math.min(extension,hip.clone().sub(knee).angleTo(foot.clone().sub(knee))*deg);
+        if(last[j]) assert.ok(hand.distanceTo(last[j])<136/hz,'wrist discontinuity at '+hz);
+        last[j]=hand;
+      }
+      const delta=k=>points[0][k].clone().sub(points[1][k]).dot(F);
+      if(Math.abs(delta(4))>3){
+        active++;
+        if(delta(2)*delta(4)<0)opposite++;
+      }
+    }
+    t.diagnostic(JSON.stringify({hz,lo,hi,opposite,active,clearance,extension}));
+    assert.ok(lo>=78&&hi<=103,'elbows should stay near a right angle');
+    assert.ok(extension>155&&extension<173,'soft knees, not a squat');
+    assert.ok(active>hz && opposite>=.93*active,'check arm/leg phase');
+  }
+});

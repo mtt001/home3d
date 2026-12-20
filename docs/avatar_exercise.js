@@ -40,17 +40,19 @@ const mix = (a, b, k) => a + (b - a) * k;
 
 export function makePose() {
   return {
-    pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
+    run: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
     feet: [{ s: 0, f: 0, u: 0, toe: 0 }, { s: 0, f: 0, u: 0, toe: 0 }],
     hands: [{ s: 0, f: 0, u: 0, floor: 0 }, { s: 0, f: 0, u: 0, floor: 0 }]
   };
 }
 export function copyPose(to, from) {
+  to.run = from.run ?? 0;
   to.shift = from.shift ?? 0; to.lean = from.lean ?? 0; to.pf = from.pf; to.pu = from.pu; to.trunk = from.trunk; to.headUp = from.headUp; to.kneeOut = from.kneeOut; to.hop = from.hop;
   for (let i = 0; i < 2; i++) { Object.assign(to.feet[i], from.feet[i]); Object.assign(to.hands[i], from.hands[i]); }
   return to;
 }
 export function lerpPose(out, a, b, k) {
+  out.run = mix(a.run ?? 0, b.run ?? 0, k);
   out.shift = mix(a.shift ?? 0,b.shift ?? 0,k); out.lean = mix(a.lean ?? 0,b.lean ?? 0,k); out.pf = mix(a.pf, b.pf, k); out.pu = mix(a.pu, b.pu, k); out.trunk = mix(a.trunk, b.trunk, k); out.headUp = mix(a.headUp, b.headUp, k);
   out.kneeOut = mix(a.kneeOut, b.kneeOut, k); out.hop = mix(a.hop, b.hop, k);
   for (let i = 0; i < 2; i++) {
@@ -62,6 +64,7 @@ export function lerpPose(out, a, b, k) {
 
 const SIDE = [1, -1];   // index 0 is his left (+s)
 function stand(o) {
+  o.run = 0;
   o.shift = 0; o.lean = 0; o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
@@ -231,27 +234,37 @@ const programs=new Map([['fitness-set',FITNESS],['stretch-set',STRETCH],['jog-se
 const beatAt=t=>t*(SPM/60)+1e-9;
 function jog(o,t){
   stand(o);
-  const beat=beatAt(t),phase=beat%1;
+  // Keep the landing clock exact. Weight passes through centre on each
+  // beat, then follows a smooth arc over the opposite, supporting shoe.
+  const beat=beatAt(t), phase=beat%1, stride=Math.PI*beat;
   const swing=Math.floor(beat)%2;
   const rise=Math.sin(Math.PI*phase)**2;
-  const sway=Math.cos(Math.PI*beat);
-  o.pu-=.7+2.2*rise;
-  o.shift=-SIDE[swing]*2.2*rise;
-  o.trunk=.07;o.headUp=-.085;o.kneeOut=.045;
+  const breath=Math.sin(t*1.85);
+  const back=Math.sin(stride-.24);
+  o.run=1;
+  o.pu+=.52-1.93*rise;
+  o.shift=-2.35*Math.sin(stride);
+  o.trunk=.045+.005*rise;
+  o.headUp=-.022;
+  o.kneeOut=.035;
+  shoulderOf(o,sh);
   for(let i=0;i<2;i++){
     const foot=o.feet[i],hand=o.hands[i];
     foot.s=SIDE[i]*10;
     if(i===swing){
-      // Heel lifts first, ankle swings through under the hip and eases
-      // to a flat landing. The other foot stays at its planted target.
-      foot.toe=.16*rise*(1.2-phase);
-      foot.u=footU(foot.toe)+4.6*rise;
-      foot.f-=6*Math.sin(2*Math.PI*phase)*rise;
+      // Lift the heel first, pass under the hip and settle on the
+      // beat. Never move the grounded shoe to fake a faster cadence.
+      foot.toe=.125*rise*(1.13-phase);
+      foot.u=footU(foot.toe)+3.85*rise;
+      foot.f-=4*Math.sin(2*Math.PI*phase)*rise;
     }
-    const arm=SIDE[i]*sway;
-    hand.s=SIDE[i]*(21-2*arm);
-    hand.f=31+12*arm;
-    hand.u=111+7*arm-1.8*rise;
+    // Arc about the shoulder rather than pumping the wrists in a
+    // straight line. The leading knee and opposite arm travel together.
+    const arc=-SIDE[i]*(.326+.015*breath)*back;
+    const fore=arc+.045*SIDE[i]*Math.cos(stride-.24);
+    hand.s=SIDE[i]*(18.6-4.9*arc)+o.shift*.7;
+    hand.f=sh.f+25.5*Math.sin(arc)+28.1*Math.cos(fore);
+    hand.u=sh.u-25.5*Math.cos(arc)+28.1*Math.sin(fore)+.48*breath;
   }
   return o;
 }
