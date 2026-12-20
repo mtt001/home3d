@@ -1,10 +1,11 @@
 // Original temporary fixtures. Everything lives in the Life prop cache,
 // independent of the scanned boxes, static batches and plan serialization.
+import { makeMilk, milkSip } from './life_milk.js';
 import { makePour, pots, watering } from './life_pour.js';
 import { finishEnabled } from './life_sink_finish.js';
 import { movePlate } from './life_plates.js';
 import { action, pulse, stir, smooth } from './life_story.js';
-export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
+export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }) {
   const enamel = 0xe7edef,
     steel = 0x83969c,
     wood = 0xb47b48,
@@ -26,6 +27,15 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
     box(door, enamel, -24, 119, 2, 1.6, 19, 2);
     for (const x of [10, 38]) box(base, steel, x, 127, -38, 1, 84, 10);
     box(door, blue, -11, 148, 1.1, 13, 6, 0.3);
+    if(milkSip&&head&&root){
+      const update=makeMilk(T,{base,left,right,mesh,cup},root,head);
+      const animate=t=>{
+        door.rotation.y=1.34*action(id,t).door;
+        update(t);
+      };
+      animate.prepare=update.prepare;
+      return animate;
+    }
     const milk = group(base);
     milk.name = 'life-milk';
     cup(milk, enamel, 0, 0, 0, 3.5, 16);

@@ -110,7 +110,7 @@ function build(T,id,extra,root,head){
   if(extra==='stool'){
     cup(base,wood,0,43,20,17,4);cup(base,ink,0,21,20,3,42);cup(base,ink,0,1,20,16,2);
   }
-  const parts={base,left,right,box,cup,mesh};
+  const parts={base,left,right,box,cup,mesh,root,head};
   const brush=brushing&&head&&id==='brush'&&toothbrush(T,parts,root,head);
   const update=!brush&&extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
   return {group,left,right,base,update,dinner,book,mug,saucer,brush};
@@ -158,7 +158,8 @@ export function lifeRig(T,root,arms,model){
     const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root))(t);
     const cleaning=prop.brush&&prop.brush(t,points);
-    const palms=cleaning||can||drink;
+    const milk=update?.prepare?.(t,points,arms,weight);
+    const palms=milk||cleaning||can||drink;
     const page=prop.book&&reading(t);
     if(page)for(const hand of points){
       hand[1]+=11*page.lift;
@@ -234,10 +235,11 @@ export function lifeRig(T,root,arms,model){
       }
       if(page&&i)prop.book(page,target);
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(contact?.reach??1));
-      arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight:palms&&!i?palms.brace:1,weight:reach});
+      arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight:palms&&!i?palms.brace:milk?.pick??1,weight:reach});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
-      if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
+      if(milk)arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
+      else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : .13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));

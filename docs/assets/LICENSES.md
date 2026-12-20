@@ -254,3 +254,7 @@ animation in walk3d/lake_lilies.js. No external imagery or meshes.
 
 Original procedural raindrop impact rings and splash animation in
 walk3d/lake_rain.js. No imported artwork or texture files.
+### LIFE3 morning milk
+
+Original procedural milk bottle, label, open rim and marked screw cap in
+life_milk.js. No external textures, photos or models.
