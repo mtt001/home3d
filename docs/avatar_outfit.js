@@ -148,7 +148,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
       const radius = contour * (roll ? .158 : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
-      const shoulderBlend = smooth(0.02, 0.39, t);
+      const shoulderBlend = smooth(0.13, 0.415, t);
       const elbowBlend = smooth(0.53, 0.80, t);
       const wristBlend = smooth(0.88, 1, t);
       for (let sideIndex = 0; sideIndex < sides; sideIndex++) {
@@ -190,7 +190,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
     sleeve.frustumCulled = false;
     // A soft shoulder cap on the torso hides the crease where the sleeve root meets the shirt.
     const cap = add(torso, new THREE.SphereGeometry(1, 10, 7), sleeveMaterial, `shoulder-cap-${side}`);
-    if (cap) { cap.position.copy(shoulder).addScaledVector(inward, 0.12); cap.position.y -= .12; cap.scale.set(.184, .15, .17); }
+    if (cap) { cap.position.copy(shoulder).addScaledVector(inward, 0.12); cap.position.y -= .107; cap.scale.set(.213, .169, .196); }
   }
 
   // Hide the angular base shirt under one continuously tapered lathe shell.

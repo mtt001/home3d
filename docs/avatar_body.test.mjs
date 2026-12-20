@@ -33,9 +33,13 @@ test('dressed owner keeps neck and sleeve roots buried through exercise, desk, p
       assert.ok(Math.hypot(root.x,(root.z-.035)/.72)<.4 && root.y<.79,label+' detached sleeve');
       const cap=part('shoulder-cap-'+side);
       const center=new T.Box3().setFromPoints(Array.from({length:cap.vertexCount},(_,i)=>point(cap,i))).getCenter(new T.Vector3());
-      let closest=Infinity;
-      for(let i=0;i<sleeve.vertexCount/2;i++)closest=Math.min(closest,center.distanceTo(point(sleeve,i)));
-      assert.ok(closest<.14,label+' shoulder gap '+closest);
+      // Check the deltoid ring where the sleeve exits the shirt, not its buried tip.
+      let overlap=0;
+      for(let i=0;i<18;i++){
+        const v=point(sleeve,8*18+i).sub(center);
+        if(Math.hypot(v.x/.213,v.y/.169,v.z/.196)<1)overlap++;
+      }
+      assert.ok(overlap>=3,label+' shoulder overlap '+overlap);
     }
   }
   const head=bone('head'), rest=head.quaternion.clone();
