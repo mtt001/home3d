@@ -165,3 +165,87 @@ test('lifeRefill=off resets both bowls at the next serving', async () => {
     else globalThis.location = old;
   }
 });
+
+test('use leftover stock first, including partial meals, and never reload for two full bowls', () => {
+  const pose = { ...meal, t: 13.95 };
+  updateDining(pose, []);
+  assert.equal(pose.dining.loaded, 172);
+  pose.t = 14;
+  updateDining(pose, []);
+  assert.equal(pose.dining.loaded, 0);
+  assert.equal(pose.dining.reloaded, false);
+  pose.t = 27.95;
+  updateDining(pose, []);
+  pose.dining.eaten = [1 / 3, 0];
+  pose.t = 28;
+  updateDining(pose, []);
+  assert.equal(pose.dining.loaded, 172);
+  assert.equal(pose.dining.reloaded, true);
+  pose.t = 41.95;
+  updateDining(pose, []);
+  pose.dining.eaten = [1, 1 / 3];
+  pose.t = 42;
+  updateDining(pose, []);
+  assert.equal(pose.dining.loaded, 143);
+  assert.equal(pose.dining.reloaded, false);
+  pose.t = 55.95;
+  updateDining(pose, []);
+  pose.dining.eaten = [1 / 3, 0];
+  pose.t = 56;
+  updateDining(pose, []);
+  assert.equal(pose.dining.loaded, 172);
+  assert.equal(pose.dining.reloaded, true);
+});
+
+test('a carried half jar stays visible, settles smoothly and empties at the active spout', { skip }, async () => {
+  const { avatar, THREE: T } = await load();
+  const matrix = new T.Matrix4(), pos = new T.Vector3();
+  const last = Array.from({ length: 86 }, () => new T.Vector3());
+  for (const j of [0, 1]) {
+    const pose = { ...meal, weight: 1, choreography: true };
+    const dog = { id: j ? '狗-2' : '狗-1', x: 560, y: j ? 440 : 500, playArrived: true, state: 'eat' };
+    // The first round fills both empty bowls. The second fills just one,
+    // leaving half a jar for the third.
+    pose.t = 13.95;
+    updateDining(pose, [dog]);
+    let count = 86, step = 0, gap = 0;
+    for (let i = 1679; i <= 2340; i++) {
+      pose.t = i / 60;
+      updateDining(pose, [dog]);
+      avatar.update({ life: pose, visible: true, dt: 1 / 60, x: meal.end.x, z: meal.end.y, yaw: meal.yaw });
+      const stock = avatar.root.getObjectByName('life-feed-stock');
+      const spout = avatar.root.getObjectByName('life-feed-spout');
+      const released = Math.max(0, Math.min(86, Math.floor((pose.t - 28 - 3.61 - 5 * j) / 0.01625 + 1e-9) + 1));
+      assert.equal(stock.count, 86 - released);
+      assert.ok(stock.parent.children[0].material.opacity < 0.2);
+      for (let k = stock.count; k < count; k++) gap = Math.max(gap, last[k].distanceTo(spout.position));
+      count = stock.count;
+      for (let k = 0; k < count; k++) {
+        stock.getMatrixAt(k, matrix);
+        pos.setFromMatrixPosition(matrix);
+        if (i > 1679) step = Math.max(step, pos.distanceTo(last[k]));
+        last[k].copy(pos);
+      }
+    }
+    console.log({ carriedSide: j, step, gap });
+    assert.ok(step < 2 && gap < 0.5);
+    assert.equal(count, 0);
+  }
+});
+
+test('lifeStock=off still remembers bowls while restoring the full-jar reset', async () => {
+  const old = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifeStock=off' };
+    const legacy = await import('./life_dining.js?stockOff');
+    const pose = { ...meal, t: 13.95 };
+    legacy.updateDining(pose, []);
+    pose.t = 14;
+    legacy.updateDining(pose, []);
+    assert.deepEqual(pose.dining.remaining, [1, 1]);
+    assert.equal(pose.dining.loaded, undefined);
+  } finally {
+    if (old === undefined) delete globalThis.location;
+    else globalThis.location = old;
+  }
+});

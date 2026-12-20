@@ -120,28 +120,34 @@ export function portions(T, jar, shell, grains, mouth, lathe) {
     throat = new T.Vector3();
   const countFor = (t, side) =>
     Math.max(0, Math.min(serving, Math.floor((t - release(side)) / interval + 1e-9) + 1));
-  let lastPose = -1, lastFirst, lastSecond;
+  let lastPose, lastFirst, lastSecond, lastLoad;
   return (t, dining) => {
-    // Conceal the stock reset behind the original opaque finish at the loop seam.
-    const reveal = pulse(t, 0, 14, 1.1);
+    // A carried portion stays visible instead of frosting over at the cut.
+    const load = dining?.loaded ?? capacity;
+    const reveal = dining?.loaded == null ? pulse(t, 0, 14, 1.1)
+      : dining.reloaded ? smooth(t / 1.1) : 1;
     shell.material.opacity = 1 - 0.86 * reveal;
 
     const first = refill(dining, 0), second = refill(dining, 1);
-    const count = capacity - Math.min(first, countFor(t, 0)) - Math.min(second, countFor(t, 1));
+    const count = load - Math.min(first, countFor(t, 0)) - Math.min(second, countFor(t, 1));
     stock.count = count;
-    // Skip all matrix writes while the loaded or half-full jar is upright.
-    const pose = t < release(0) - 0.32 ? 0 : count === serving && jar.rotation.x === 0 ? 6 : t;
-    if (!count || (lastPose === pose && lastFirst === first && lastSecond === second)) return;
+    // The first tilt can now start with half a jar. Only cache a static
+    // arrangement while the wrist is level, including after a skipped pour.
+    const pose = jar.rotation.x === 0 ? -count : t;
+    if (!count || (lastPose === pose && lastFirst === first && lastSecond === second && lastLoad === load)) return;
+    lastLoad = load;
     lastFirst = first;
     lastSecond = second;
     lastPose = pose;
     const tilt = smooth(-jar.rotation.x / maxTip);
     for (let i = 0; i < count; i++) {
-      const ordinal = capacity - 1 - i;
+      const ordinal = load - 1 - i;
       const until = ordinal < first ? release(0) + ordinal * interval - t
         : ordinal < first + second ? release(1) + (ordinal - first) * interval - t : Infinity;
       pos.copy(tilted[i]);
-      if (count <= serving) pos.lerp(upright[i], 1 - tilt);
+      // A partial top-up can leave more than half a jar. Settle its upper
+      // layers too, keeping the lower matched positions from the full pour.
+      if (count < capacity) pos.lerp(upright[i] ?? cells[i], 1 - tilt);
       if (until < 0.32) {
         // A short funnel draws pellets to the same lip as the airborne stream.
         throat.set(0.92 * Math.cos(i * 2.4) * width, 7.5, -1.75 + 0.77 * Math.sin(i * 2.4));
