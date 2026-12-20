@@ -756,6 +756,7 @@ import { setupARExport } from './ar_export.js';
 import { createVoiceTour } from './voice_tour.js';
 import {joinsEntry,entryGlassOn,createEntryFade} from './entry_fade.js';
 import {installResponsiveLayout} from './responsive_layout.js?core=1';
+import {resizeBurst} from './input_schedule.js';
 import {installStream,setView} from './asset_stream.js';
 import {createPerformancePanel} from './perf.js';
 import {installPlanMeasure} from './plan_measure.js';
@@ -2855,11 +2856,15 @@ function view(kind) {
   else { camera.position.set(-120*k, 1350*k, 820*k); }
   controls.target.set(0,0,0); controls.update();
 }
+let lastWidth=0,lastHeight=0,lastRatio=0;
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+  const ratio=renderer.getPixelRatio();
+  if(w===lastWidth&&h===lastHeight&&ratio===lastRatio&&camera.aspect===w/h)return;
+  lastWidth=w;lastHeight=h;lastRatio=ratio;
   renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resizeBurst(resize)); resize();
 // ---------- E1 outdoor world hook ----------
 const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene);
 const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,

@@ -212,6 +212,8 @@ export function createHomePerformance({THREE:T,scene,rooms,cx=0,cy=0,homeObjects
   // the fixed shell stays batched. Any other input restores everything.
   function beginEdit(event){beginEditNow(event);armRebatch();}
   function beginEditNow(event){
+    // Petting/calling only animates the unbatched dogs and owner.
+    if(event?.target?.closest?.('.dog-play [data-play="pet"],.dog-play [data-play="call"],.dog-play [aria-controls="dogActions"]'))return;
     if(fpv)return;   // first person keeps its own batches; setFpv restores them on exit
     if(!worldEnabled||journey||editing===2)return;
     if(event?.type==='pointerdown'&&event.target?.tagName==='CANVAS')return;

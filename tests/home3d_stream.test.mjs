@@ -92,3 +92,25 @@ test('compressed avatar walks and climbs without allocating Three math objects',
     assert.equal(count,0);
   }finally{globalThis.fetch=saved;globalThis.ProgressEvent=progress;}
 });
+
+import {World} from '../docs/world/world.js';
+import {warmStages} from '../docs/world/world_loading.js';
+import {resizeBurst} from '../docs/input_schedule.js';
+test('a resize storm coalesces, including its max-wait timer',()=>{
+  const callbacks=new Map();let calls=0,id=0;
+  const resize=resizeBurst(()=>calls++,{setTimeout(f){callbacks.set(++id,f);return id;},clearTimeout(k){callbacks.delete(k);}});
+  for(let i=0;i<20;i++)resize();
+  assert.equal(calls,0);assert.equal(callbacks.size,2);
+  callbacks.get(id)();assert.equal(calls,1);assert.equal(callbacks.size,0);
+});
+test('outdoor warm-up yields after each layer and never rescans previous layers',()=>{
+  const world=new World({root:{add(){},remove(){}},context:{}});
+  let scans=0;
+  for(let i=0;i<3;i++)world.addLayer({id:String(i),region(){scans++;return [0,0,100,100];},build(){return {};},dispose(){}});
+  world.setEnabled(true);
+  const step=warmStages(world,0,0);
+  for(let i=1;i<=3;i++){
+    const result=step(4);
+    assert.equal(scans,i);assert.equal(result.done,i);assert.equal(result.complete,i===3);
+  }
+});
