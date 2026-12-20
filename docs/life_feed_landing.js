@@ -1,10 +1,11 @@
 // The 42 visible surface cells are reused as earlier grains are buried.
 // Evaluate by release ordinal, not frame history, so seeking also works.
 import { smooth } from './life_story.js';
-import { flight, interval, pourDuration } from './life_portions.js';
+import { bitePortions, flight, interval, pourDuration } from './life_portions.js';
 
 export const landings = new URLSearchParams(globalThis.location?.search).get('lifeLandings') !== 'off';
 const cells = 42;
+const perBite = cells / 3;
 const last = Math.floor(pourDuration / interval);
 const ring = Array.from({ length: cells }, (_, i) => ({
   x: Math.cos(i * 2.4),
@@ -14,7 +15,9 @@ const ring = Array.from({ length: cells }, (_, i) => ({
 
 export function growPile(meal, elapsed, fill) {
   // Start at the floor of the bowl, then meet the existing full serving.
-  const spread = landings ? smooth((elapsed - flight) / 0.64) : 1;
+  const spread = bitePortions && elapsed > flight + pourDuration
+    ? (0.4 + 0.6 * fill) * smooth(3 * fill)
+    : landings ? smooth((elapsed - flight) / 0.64) : 1;
   const width = 0.8 * Math.sqrt(spread) + 0.17 * fill;
   meal.position.y = 7 + 1.4 * spread + 5.55 * fill;
   meal.scale.set(width, 0.14 * spread + 0.17 * fill, width);
@@ -47,7 +50,8 @@ export function grainPath(pellet, meal, ordinal, age, start, size) {
   const duration = 0.11 + 0.04 * cell.radius;
   const bounce = hop(age, duration) + hop(age - duration, duration * 0.43);
   const roll = smooth(age / (duration * 1.8));
-  const r = radius + Math.max(0, 7.7 * meal.scale.x * cell.radius - radius) * roll;
+  const resting = 7.7 * meal.scale.x * cell.radius;
+  const r = age >= 0.64 ? resting : radius + Math.max(0, resting - radius) * roll;
   const cover = ordinal + cells <= last ? smooth((cells * interval - age) / 0.17) : 1;
   const y = surface(meal, r) + bounce + 0.76 * (1 - roll * smooth((meal.position.y - 7) / 1.4));
   pellet(x + r * cell.x, y, z + r * cell.z, (1.03 - 0.05 * roll) * size * cover);
@@ -56,6 +60,7 @@ export function grainPath(pellet, meal, ordinal, age, start, size) {
 export function settledGrains(pellet, meal, elapsed, fill) {
   const time = elapsed - flight;
   const newest = Math.min(last, Math.floor(time / interval + 1e-9));
+  const eating = bitePortions && time > pourDuration && fill < 1;
   const size = time < pourDuration ? 1 : smooth(fill * 8);
   for (let i = 0; i < cells; i++) {
     if (i > newest) {
@@ -63,6 +68,10 @@ export function settledGrains(pellet, meal, elapsed, fill) {
       continue;
     }
     const ordinal = i + cells * Math.floor((newest - i) / cells);
-    grainPath(pellet, meal, ordinal, Math.max(0, time - ordinal * interval), null, size);
+    // Stagger disappearance within each third, leaving whole grains between bites.
+    const portion = eating
+      ? smooth(2 * (fill * 3 - Math.floor(i / perBite)) - (i % perBite) / perBite)
+      : size;
+    grainPath(pellet, meal, ordinal, Math.max(0, time - ordinal * interval), null, portion);
   }
 }

@@ -4,7 +4,7 @@ import { morningPets } from './life_morning.js';
 import { reading, pageTurns } from './life_read.js';
 import { rendezvous } from './life_night.js';
 import { watchBowls } from './life_feed_gaze.js';
-import { dispenser, release, flight, eatenFraction } from './life_portions.js';
+import { dispenser, release, flight, eatenFraction, bitePortions } from './life_portions.js';
 import { extendedLife, smooth, pulse } from './life_story.js';
 const lapReading = pageTurns && new URLSearchParams(globalThis.location?.search).get('lifeLap') !== 'off';
 const followFood = watchBowls && new URLSearchParams(globalThis.location?.search).get('lifeFeedWatch') !== 'off';
@@ -19,7 +19,8 @@ function biteTarget(time, index, target) {
   const eaten = eatenFraction(time + 0.22, index);
   const lift = pulse(t, 11.59, 12.09, 0.19) + pulse(t, 12.48, 12.98, 0.2) + 1.4 * smooth((t - 13.32) / 0.31);
   target.pitch = -0.61 - 0.47 * eaten + 0.58 * lift;
-  target.drop = -0.76 - index * 1.28 + 4.62 * eaten - 3.7 * lift;
+  const reach = bitePortions ? 1.1 * smooth((t - 11.84) / 1.12) : 0;
+  target.drop = reach - 0.76 - index * 1.28 + 4.62 * eaten - 3.7 * lift;
 }
 
 // Follow the jar until the stream reaches this dog's bowl. Look up again

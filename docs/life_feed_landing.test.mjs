@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { flight, interval, pourDuration } from './life_portions.js';
+import { eatenFraction, flight, interval, pourDuration, release } from './life_portions.js';
 import { smooth } from './life_story.js';
 import { grainPath, growPile, settledGrains } from './life_feed_landing.js';
 
@@ -64,6 +64,49 @@ test('lifeLandings=off keeps the previous pile animation', async () => {
   try {
     globalThis.location = { search: '?lifeLandings=off' };
     assert.equal((await import('./life_feed_landing.js?off')).landings, false);
+  } finally {
+    if (old === undefined) delete globalThis.location;
+    else globalThis.location = old;
+  }
+});
+
+test('three mouthfuls leave intact grains and a stationary pile between dips for each dog', () => {
+  function bowl(t, index) {
+    const elapsed = t - release(index);
+    const { meal } = pile(elapsed - flight, index ? 14 : -13);
+    const fill = 1 - eatenFraction(t, index);
+    growPile(meal, elapsed, fill);
+    const grains = [];
+    settledGrains((...p) => { if (p[3] > 0) grains.push(p); }, meal, elapsed, fill);
+    return { grains, height: meal.position.y, width: meal.scale.x };
+  }
+  for (const index of [0, 1]) {
+    const at = t => bowl(t + index * 0.15, index);
+    const frames = [11.4, 11.95, 12.86, 13.8].map(at);
+    assert.deepEqual(frames.map(f => f.grains.length), [42, 28, 14, 0]);
+    assert.deepEqual(at(12.25), frames[1]);
+    assert.deepEqual(at(13.17), frames[2]);
+    assert.deepEqual(frames[3], { grains: [], width: 0, height: 7 });
+    let previous = frames[0];
+    for (let n = 1; n <= 144; n++) {
+      const next = at(11.4 + n / 60);
+      assert.ok(next.height <= previous.height && previous.height - next.height < 0.25);
+      assert.ok(next.width <= previous.width && previous.width - next.width < 0.05);
+      assert.ok(next.grains.length <= previous.grains.length);
+      previous = next;
+    }
+  }
+  assert.ok(eatenFraction(11.55, 0) > 0);
+  assert.equal(eatenFraction(11.55, 1), 0);
+});
+
+test('opting out of bite portions restores continuous depletion', async () => {
+  const old = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifeBitePortions=off' };
+    const portions = await import('./life_portions.js?continuous');
+    assert.equal(portions.bitePortions, false);
+    assert.equal(portions.eatenFraction(12, 0), smooth((12 - 11.12) / 2.63));
   } finally {
     if (old === undefined) delete globalThis.location;
     else globalThis.location = old;

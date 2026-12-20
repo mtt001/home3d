@@ -11,7 +11,15 @@ const serving = Math.floor(pourDuration / interval) + 1;
 const capacity = serving * 2;
 export const release = (side) => 3.61 + side * 5;
 
-export const eatenFraction = (time, index) => smooth((time - 11.12 - index * 0.15) / 2.63);
+const options = new URLSearchParams(globalThis.location?.search);
+export const bitePortions = ['lifeFeedBites', 'lifeLandings', 'lifeBitePortions'].every(key => options.get(key) !== 'off');
+
+// Pause depletion while the muzzle lifts between mouthfuls.
+export function eatenFraction(time, index) {
+  const t = time - index * 0.15;
+  if (!bitePortions) return smooth((t - 11.12) / 2.63);
+  return (smooth((t - 11.45) / 0.39) + smooth((t - 12.33) / 0.4) + smooth((t - 13.2) / 0.55)) / 3;
+}
 
 // Owner-local centimetres shared by the hand targets and the dogs' gaze.
 export function dispenser(time) {
