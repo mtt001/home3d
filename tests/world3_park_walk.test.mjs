@@ -1520,3 +1520,38 @@ test('Woven leads keep stitch pitch and clip phase while extending, sagging and 
   weave(false);
   meshes.forEach((m,k)=>assert.equal(m.material,plain[k]));
 });
+
+test('Bilateral harness labels follow scaled v3 bodies without mirroring or appearing on missing dogs',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),dogs=[new T.Group(),new T.Group()];
+  const {harnessNames}=await import('../docs/walk3d/harness_names.js');
+  const update=harnessNames(T,scene,dogs,new T.Texture()),mesh=scene.getObjectByName('Harness names');
+  update(true);assert.equal(mesh.visible,false);
+  const {position,uv}=mesh.geometry.attributes;
+  assert.equal(mesh.geometry.index.count/3,64);
+  for(const [k,d] of dogs.entries()){
+    d.userData.sculpt='assets/dogs/'+(k?'sara':'maji')+'-sculpt-v3.glb';
+    d.scale.setScalar(.01);
+    const holder=new T.Group();holder.name='sculpt-body';holder.scale.y=k?40/42:1;
+    d.add(holder);
+  }
+  const local=i=>new T.Vector3().fromBufferAttribute(position,i);
+  for(let f=0;f<120;f++){
+    dogs.forEach((d,k)=>{
+      d.position.set(-66+k,16,-766+f*.025);d.rotation.y=f*.04;
+      d.children[0].rotation.z=.15*Math.sin(f*.2+k);
+    });
+    update(true);assert.ok(mesh.visible);
+    for(const [k,d] of dogs.entries())for(const side of [-1,1]){
+      const start=k*30+(side>0?15:0),h=d.children[0];
+      const a=h.worldToLocal(local(start)),b=h.worldToLocal(local(start+4));
+      assert.ok(Math.abs(a.x-.85)<.005&&Math.abs(b.x-10.85)<.005);
+      assert.ok(a.z*side>9.8&&b.z*side>11);
+      assert.equal(uv.getX(start+4)-uv.getX(start),side);
+      assert.ok(uv.getY(start+10)>uv.getY(start));
+      assert.ok(k?uv.getY(start+10)<.5:uv.getY(start)>.5);
+    }
+  }
+  dogs[0].visible=false;update(true);
+  assert.ok(mesh.visible&&local(0).length()===0&&local(30).length()>0);
+  update(false);assert.equal(mesh.visible,false);
+});
