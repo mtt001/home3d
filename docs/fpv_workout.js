@@ -73,8 +73,8 @@ const limit01=v=>Math.max(0,Math.min(1,v));
 const mix=(a,b,k)=>a+(b-a)*k;
 const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const ease=t=>t*t*(3-2*t);
-const profile=new Set(['pushup','plank','hinge','calf','lunge','jog','heelRaise']);
-const frontal=new Set(['jacks','reach','sideReach','chest','shoulder']);
+const profile=new Set(['pushup','plank','hinge','calf','lunge','jog','heelRaise','hipFront','upperBack']);
+const frontal=new Set(['jacks','reach','sideReach','chest','shoulder','triceps','adductor']);
 const offset=(a,r)=>({dx:Math.sin(a)*r,dz:Math.cos(a)*r});
 
 function framing(point,yaw,clip) {
@@ -95,9 +95,9 @@ function framing(point,yaw,clip) {
 
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, flat=0, ahead=0;
-  let arc=0;
+  let arc=0, split=0;
   function reset(){
-    side=blend=flat=ahead=0;
+    side=blend=flat=ahead=split=0;
   }
   function setMode(value) {
     if (['auto','side','front','follow'].includes(value)) mode=value;
@@ -119,7 +119,13 @@ export function createFormView() {
       // repeated bends of the knees never pump the lens up and down.
       const floor=pose.hands.some(h=>h.floor>0) ? limit01((pose.pf+11)/82) : 0;
       flat=mix(flat,floor,rise);
-      const depth=mix(state.move==='lunge'?29:8,79,floor);
+      // The long split stance advances one shoe 70 cm. Reserve space for
+      // its toe above the action bar, even on short landscape viewports.
+      // Keep the lens steady through the hold, breath and change of side.
+      const longStep=state.move==='hipFront';
+      const room=longStep ? (mode==='front' ? 61 : 37) : state.move==='lunge' ? 29 : 8;
+      const depth=mix(room,79,floor);
+      split=mix(split,longStep&&mode==='front'?1:0,rise);
       ahead=mix(ahead,depth,rise);
       const profileAngle=profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10;
       const want=mode==='side'?Math.PI/2:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
@@ -139,7 +145,7 @@ export function createFormView() {
     const a=original+arc*weight;
     const tx=mix(normal.targetX,f.x*ahead,weight);
     const tz=mix(normal.targetZ,f.y*ahead,weight);
-    const targetY=mix(normal.targetY,mix(91,34,flat),weight);
+    const targetY=mix(normal.targetY,mix(91-9*split,34,flat),weight);
     const radius=Math.max(mix(208,174,flat),mix(123,187,flat)/Math.max(.38,aspect))/orbit.scale;
     const pitch=Math.max(.055,Math.min(1.1,mix(.17,.35,flat)+orbit.pitch));
     const r=mix(Math.hypot(normal.dx-normal.targetX,normal.dz-normal.targetZ),radius*Math.cos(pitch),weight);

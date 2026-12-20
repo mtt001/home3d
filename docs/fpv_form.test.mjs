@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createFormView } from './fpv_workout.js';
 import { followPose, wallFraction } from './fpv_orbit.js';
-import { FITNESS, STRETCH, movePose, makePose } from './avatar_exercise.js';
+import { FITNESS, STRETCH, MOBILITY, movePose, makePose } from './avatar_exercise.js';
 
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const walls=[...model.walls,...model.openings.filter(o=>['pier','tvwall','window'].includes(o.type))];
@@ -12,7 +12,7 @@ const clip=(o,x,z,soft)=>wallFraction(walls,o,x,z,soft);
 const orbit={yaw:0,pitch:0,scale:1};
 const baseline=followPose({point,yaw,walls,orbit});
 function frameFor(view, move='pushup', opts={}) {
-  const item=[...FITNESS,...STRETCH].find(m=>m.id===move);
+  const item=[...FITNESS,...STRETCH,...MOBILITY].find(m=>m.id===move);
   const pose=movePose(makePose(),item,opts.time??0);
   return view.frame(baseline,{state:{active:true,move,pose},dt:1/60,point,yaw,clip,aspect:4/3,orbit,...opts});
 }
@@ -100,4 +100,24 @@ test('a nearly opposite front camera keeps its turn direction while the normal f
     if(last)assert.ok(gap(last,v)<17,'rapid orbit change at frame '+k);
     last=v;
   }
+});
+
+test('frontal hip stretch gives both advancing shoes clearance above the short landscape dock',()=>{
+  const view=createFormView();
+  view.setMode('front');
+  const opts={clip:()=>1,aspect:844/390};
+  for(let i=0;i<250;i++)frameFor(view,'upperBack',opts);
+  // Project the front of the sole on a 390 px high, 73 degree vertical field.
+  // The bottom toolbar occupies the last 68 px in this landscape layout.
+  let lowest=0;
+  for(let i=0;i<32*60;i+=1){
+    const v=frameFor(view,'hipFront',{...opts,time:i/60});
+    const pose=movePose(makePose(),MOBILITY[3],i/60);
+    const toe=Math.max(...pose.feet.map(f=>f.f))+19;
+    const angle=Math.atan2(v.y,v.dz-toe)-Math.atan2(v.y-v.targetY,v.dz-v.targetZ);
+    lowest=Math.max(lowest,195*(1+Math.tan(angle)/Math.tan(73*Math.PI/360)));
+  }
+  assert.ok(lowest<322,'toe at '+lowest+' pixels');
+  view.reset();
+  assert.equal(view.frame(baseline,{state:null}),baseline);
 });

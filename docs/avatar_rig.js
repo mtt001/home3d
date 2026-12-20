@@ -111,7 +111,7 @@ export function createArmReach({ THREE, root, parts }) {
    * @param {'L'|'R'} side
    * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0 } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
@@ -130,7 +130,14 @@ export function createArmReach({ THREE, root, parts }) {
     const upper = shoulder.distanceTo(elbow), fore = elbow.distanceTo(wrist);
     // Elbow down, out to its own side and a little back (root +Z is behind the owner).
     root.getWorldQuaternion(qa);
-    pole.set((.55 + .04*brace - .40*run) * s.sign, -1 + brace, .3 + .66*brace).applyQuaternion(qa);
+    // Pull the raised elbow inward only as the arm folds. At full reach
+    // the pole and the forearm would otherwise coincide over the crown.
+    const folded=overhead ? overhead*clampNumber(2.2*(1-shoulder.distanceTo(goal)/(upper+fore)),0,1) : 0;
+    // Lead the supporting elbow in front of the face before reaching
+    // across. Only the opposite arm comes forward, never the raised arm.
+    const reach=clampNumber((s.sign*armArc-1.9)/.98,0,1);
+    const assist=reach*reach*(3-2*reach);
+    pole.set((.55 + .04*brace - .40*run - .46*folded) * s.sign, -1 + brace + 2*overhead, .3 + .66*brace - .46*overhead - 1.35*assist).applyQuaternion(qa);
     solveTwoBone(shoulder, upper, fore, goal, pole, solved, .995 + .004 * brace);
     elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
     wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
@@ -1312,7 +1319,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         for (let i = 0; i < 2; i++) {
           const h = exLast.hands[i];
           gait.place(h.s, h.f, h.u, exTarget);
-          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor, brace: h.floor, run: exLast.run });
+          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor, brace: h.floor, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc });
           if (exLast.run) playPose.arms.grip(i ? 'R' : 'L', .34 * exLast.run * exK);
         }
       }
