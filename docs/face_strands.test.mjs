@@ -83,3 +83,35 @@ test('collar and both shoulder caps remain seated through a full arm raise and r
     }
   }
 });
+
+test('the rolled sleeve closes onto bare skin through desk, jog, pet and squat flexion',{skip},async()=>{
+  const {avatar,THREE:T}=await load();
+  const mesh=avatar.root.getObjectByName('outfit-baked');
+  const sleeves=mesh.userData.parts.filter(p=>p.name.startsWith('outfit-continuous-sleeve-'));
+  const {skinWeight,position}=mesh.geometry.attributes;
+  assert.equal(sleeves.length,2);
+  const edge=[];
+  for(const sleeve of sleeves)for(let i=0;i<18;i++){
+    const lip=sleeve.vertexStart+19*18+i, skin=lip+18;
+    assert.equal(skinWeight.getZ(lip),skinWeight.getZ(skin));
+    const width=new T.Vector3().fromBufferAttribute(position,lip)
+      .distanceTo(new T.Vector3().fromBufferAttribute(position,skin));
+    assert.ok(width>.024 && width<.06,'fold width '+width);
+    edge.push({lip,skin,width});
+  }
+  const poses=[
+    {seated:true,life:{id:'desk',t:2,weight:1}},
+    {exercise:{pose:movePose(makePose(),{id:'jog'},.2)}},
+    {play:{phase:'pet',age:1,weight:1,bend:1,target:new T.Vector3(0,40.4,-38)}},
+    {exercise:{pose:movePose(makePose(),ROUTINE[0],1.3)}}
+  ];
+  const a=new T.Vector3(),b=new T.Vector3();
+  for(const pose of poses)for(let f=0;f<60;f++){
+    avatar.update({x:0,z:0,yaw:0,dt:1/60,visible:true,...pose});
+    avatar.root.updateMatrixWorld(true);
+    for(const {lip,skin,width} of edge){
+      const relative=mesh.getVertexPosition(lip,a).distanceTo(mesh.getVertexPosition(skin,b))/width;
+      assert.ok(relative>.60 && relative<1.01,'cuff stretch '+relative);
+    }
+  }
+});

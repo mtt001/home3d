@@ -127,7 +127,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     const skinTint = faceMaterial.color.toArray().map((v,k) => v / clothRGB[k]);
     let previousTangent, normal;
     for (let ring = 0; ring < rings; ring++) {
-      const t = Math.min(1, ring / (bodyRings - 1));
+      // Pack the last cloth and first skin rings together on the forearm.
+      // The fold and its underside share an elbow weight, even at full flexion.
+      const turn = tailored && ring>=17 && ring<=20;
+      const t = turn ? [.657,.700,.717,.720][ring-17] : Math.min(1, ring / (bodyRings - 1));
       const cuffT = Math.max(0, (ring - bodyRings + 1) / cuffRings);
       const center = curve.getPoint(t);
       center.y -= .066 * Math.exp(-(((t-.35)/.14)**2));
@@ -150,13 +153,15 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const muscle = (mid, spread) => Math.exp(-(((t-mid)/spread)**2));
       const contour = 1 + .23*muscle(.415,.093) - .12*muscle(.65,.055)
         + .19*muscle(.77,.075) - .21*smooth(.8,.99,t);
-      const radius = contour * (roll ? .158 : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
+      const rollRadius = tailored ? [.146,.149,.142][ring-17] : .158;
+      const radius = contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
       // Keep the normal arm transfer but pin the inner yoke through full flexion.
       const shoulderBlend = smooth(0.02, 0.39, t) * smooth(.10, .39, t)
         * (tailored ? .64+.36*smooth(.30,.45,t) : 1);
-      const elbowBlend = smooth(0.53, 0.80, t);
+      let elbowBlend = smooth(0.53, 0.80, t);
+      if (turn && ring===20) elbowBlend = smooth(.53, .80, .717);
       const wristBlend = smooth(0.88, 1, t);
       for (let sideIndex = 0; sideIndex < sides; sideIndex++) {
         const angle = 2 * Math.PI * sideIndex / sides;
@@ -175,7 +180,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const skinTone = ring === 20 ? .76 : .98;
           shade.push(skinTint[0]*skinTone, skinTint[1]*skinTone, skinTint[2]*skinTone);
         } else {
-          const fold = roll ? (ring === 18 ? 1.38 : .85) : home ? 1 - 2 * crease : 1;
+          const fold = turn ? [.88,1.22,.76][ring-17] : roll ? (ring === 18 ? 1.38 : .85) : home ? 1 - 2 * crease : 1;
           shade.push(tone * fold, tone * fold, tone * fold);
         }
         skinIndices.push(0, 1, 2, 3);
@@ -318,7 +323,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       add(torso, loft(4, 28, (t, a) => {
         const front = Math.max(0,Math.sin(a));
         const [r,y] = [[.282,.8],[.219,.923],[.217,.959],[.194,.963],[.177,.878]][4*t];
-        return [r*Math.cos(a), y-.086*front**3+(tailored ? .052*(1-.65*front**2) : 0), .022+r*Math.sin(a)];
+        // An oval opening hugs the sides while keeping room for the nape.
+        const inset=tailored ? [0,.011,.018,.018,.012][4*t] : 0;
+        return [(r-inset)*Math.cos(a), y-.086*front**3+(tailored ? .052*(1-.65*front**2) : 0), .022+r*Math.sin(a)];
       }), bandMaterial, 'collar');
     }
     if (home) {
