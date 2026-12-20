@@ -1,3 +1,4 @@
+import {pawSlope} from './paw_slope.js';
 import {vehicleCycle} from './vehicle_signal.js';
 import {lensFloor,outings,crossings,signalStep,curbPose,formation,scentAhead,streetAttention} from './outing.js';
 import {measurePath} from '../world/mobility_paths.js';
@@ -756,6 +757,7 @@ function loop(){
     if(!waiting)dog.userData.curbStart=undefined;
     else dog.userData.curbStart??=signal.clock;
     const seated=waiting?curbPose(k,signal.clock-dog.userData.curbStart,signal.clock):undefined;
+    dog.rotation.set(0,dog.rotation.y,0);
     dog.userData.update(dt,{
       state:seated?'sit':snap?'stand':stepping?(playingDogs?'chase':'walk'):investigating?'sniff':sniff?'eat':'idle',
       standImmediate:snap,
@@ -764,6 +766,8 @@ function loop(){
       reply:beat&&detailed?game.fetchReply(k,beat):seated,
       ...streetAttention(dog.position,target,investigating,target===friend)
     });
+    pawSlope(dog,pavement,detailed?signal.heel:0,dt,snap);
+    dog.position.y-=dog.userData.pawPlane.drop;
     dog.visible=!(mode===2&&k===0||mode===4&&k===1);
   });
   const nearLake=!!lake&&detailed&&rt.rt.meadow&&rt.len-done<80;
@@ -812,7 +816,8 @@ function loop(){
   [man,...dogs].forEach((actor,i)=>{
     shadows[i].visible=actor.visible;
     shadows[i].position.copy(actor.position);shadows[i].position.y+=.034;
-    shadows[i].rotation.y=actor.rotation.y+(i?Math.PI/2:0);
+    if(i){shadows[i].quaternion.copy(actor.quaternion);shadows[i].rotateY(Math.PI/2);}
+    else shadows[i].rotation.y=actor.rotation.y;
   });
   if(mode===0){
     const aim=p.clone().addScaledVector(dir,.4);aim.y+=.9;

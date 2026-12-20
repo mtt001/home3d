@@ -2145,3 +2145,63 @@ test('WORLD3 both dog rigs smoothly sit and lift the leash clip without a jump a
     assert.ok(delta<.035,`${item.name} clip step ${delta}`);
   }
 });
+
+import {pawSlope} from '../docs/walk3d/paw_slope.js';
+
+test('WORLD3 all four paw supports follow uphill, downhill and crossfall without changing dog heading',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  for(const [gx,gz] of [[.056,.43],[.02,.815],[-.4,.08]]){
+    const pavement=(x,z)=>23+gx*x+gz*z;
+    for(const yaw of [0,.54,1.605,-1.595,Math.PI]){
+      const dog=new T.Group();
+      dog.position.y=23.009;dog.rotation.y=yaw;
+      pawSlope(dog,pavement,1,1/60,true);
+      assert.equal(dog.rotation.y,yaw);
+      for(const x of [-.16,.105])for(const z of [-.05,.05]){
+        const v=dog.localToWorld(new T.Vector3(x,0,z));
+        assert.ok(Math.abs(v.y-pavement(v.x,v.z)-.009)<1e-6);
+      }
+    }
+  }
+});
+
+test('WORLD3 curb support rejects deck edges and eases back to flat walking',{skip:!threePath},async()=>{
+  const T=await import(threePath),dog=new T.Group();
+  const edge=(x,z)=>x>0?-Infinity:z<0?7:.42*z;
+  pawSlope(dog,edge,1,1/60,true);
+  assert.ok(Math.abs(dog.userData.pawPlane.z-.42)<1e-6);
+  for(let i=0;i<60;i++){
+    const q=dog.quaternion.clone();
+    pawSlope(dog,edge,0,1/60,false);
+    assert.ok(q.angleTo(dog.quaternion)<.09);
+  }
+  assert.ok(dog.quaternion.angleTo(new T.Quaternion())<1e-6);
+});
+
+test('WORLD3 both standing rigs keep pad soles within a centimetre of the sloped curb',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  const pavement=(x,z)=>23+.056*x+.43*z;
+  for(const item of [{id:'狗-1',name:'瑪吉',w:24,d:58,h:42},{id:'狗-2',name:'莎拉',w:23,d:55,h:40}]){
+    const dog=makeDogRig(T,item).root;
+    dog.scale.setScalar(.01);
+    dog.position.y=23.009;
+    dog.rotation.y=1.605;
+    dog.userData.update(1/60,{state:'stand',standImmediate:true});
+    pawSlope(dog,pavement,1,1/60,true);
+    dog.position.y-=dog.userData.pawPlane.drop;
+    const gaps=[],v=new T.Vector3();
+    dog.traverse(node=>{
+      for(const [name,[first,end]] of Object.entries(node.userData.mergedRanges||{})){
+        if(!name.endsWith('-dark-paw-pad'))continue;
+        let gap=Infinity;
+        for(let i=first;i<end;i++){
+          node.localToWorld(v.fromBufferAttribute(node.geometry.attributes.position,i));
+          gap=Math.min(gap,v.y-pavement(v.x,v.z));
+        }
+        gaps.push(gap);
+      }
+    });
+    assert.equal(gaps.length,4);
+    assert.ok(gaps.every(g=>Math.abs(g)<.01),gaps.join(','));
+  }
+});
