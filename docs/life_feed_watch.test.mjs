@@ -108,7 +108,7 @@ for (const hz of [20, 60]) {
       });
       rigs.forEach((rig, j) => {
         const pose = brain.poses[j], f = pose.focus;
-        rig.update(dt, { ...pose, viewTarget: f && { x: f.x, z: f.y, y: f.height } });
+        rig.update(dt, { ...pose, viewTarget: f ? { x: f.x, z: f.y, y: f.height } : { x: 640, z: 470, y: 100 } });
         if (owner.t < 11.3) return;
         const head = rig.root.getObjectByName('head');
         const mound = avatar.root.getObjectByName('life-serving-' + j);

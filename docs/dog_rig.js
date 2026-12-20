@@ -927,7 +927,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }else if(pose.activity==='window'||pose.activity==='welcome'){
       head.rotation.z+=weight*.16;head.rotation.x+=weight*.12*Math.sin(beat*2);
     }
-    const target=pose.viewTarget;
+    const target=state==='eat'&&pose.mealBite?null:pose.viewTarget;
     let desired=0;
     if(target && Number.isFinite(target.x) && Number.isFinite(target.z)) {
       const dx=target.x-root.position.x, dz=target.z-root.position.z;
