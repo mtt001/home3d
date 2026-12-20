@@ -1,4 +1,5 @@
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
+import {carryDinner} from './life_carry.js';
 import {approach,transitions,setDownTime} from './life_transition.js';
 import {additions,frames,extendedLife} from './life_story.js';
 import {findPath} from './fpv_path.js';
@@ -99,6 +100,8 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
     idle=0;
     if(!current)return;
     if(choreograph&&elapsed>0)depart=fade/1.6+(current.seat ? .72 : 0);
+    if(last?.carryTime!=null)delete last.carryTime;
+    if(last?.washBowl)last.releasing=true;
     current=null;chip.hidden=true;host.dataset.fpvLife='';stop();
   }
   function start(){
@@ -112,6 +115,10 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
     // Only extend an automatic transition. Direct user input can still
     // interrupt a meal without waiting for the table choreography.
     if(choreograph&&depart>0&&last?.extra==='dinner'&&last.t>1.34&&last.setDown==null){
+      if(carryDinner&&id==='wash'){
+        current.washBowl=true;
+        last.carryTime=0;
+      }
       last.setDown=0;
       depart+=setDownTime;
     }
@@ -139,7 +146,7 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
     get sitting(){return current?.seat&&elapsed>0?current:current&&depart>.72&&fade>0&&last?.seat?last:null;},
     get facing(){return current&&!current.path?.length&&!depart?current.yaw:null;},
     get active(){return !!current;},
-    get pose(){return fade>0?last:null;},
+    get pose(){return fade>0||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
     tick(dt,available,walking){
       depart=Math.max(0,depart-dt);
@@ -150,6 +157,7 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
         check=0;
         if(select(time())[1]!==current.id){cancel();if(choreograph)start();else idle=59;}
       }
+      if(last?.carryTime!=null)last.carryTime+=dt;
       const arrived=current&&!walking&&!current.path?.length&&!depart;
       if(arrived&&align>0)align=Math.max(0,align-dt);
       if(arrived&&!align){
@@ -191,7 +199,7 @@ const framing={...frames,
   stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
 };
 export function direct(view,p,walls,pose,still=false){
-  if(!pose)return view;
+  if(!pose||!pose.weight)return view;
   const {id,t,weight,yaw,seat}=pose;
   const time=still?0:(t*(pose.replaying?5:1))%44;
   const shot=time<12?0:time<23?1:time<32?2:3;

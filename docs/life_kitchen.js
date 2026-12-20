@@ -48,10 +48,23 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
     cup(plate, blue, 7, 1, 0, 8, 0.4);
     box(right, 0xe4bb54, 0, -2, 0, 8, 4, 5);
     const tap = cup(base, 0x7cbedd, 0, 97, -50, 0.7, 24);
-    return (time) => {
+    tap.name='life-rinse-stream';
+    return (time, weight, washingBowl, pose) => {
+      plate.visible=!washingBowl;
       const { t, rinse } = action(id, time);
-      door.rotation.y = -0.46 * pulse(t, 1, 4, 0.85);
-      tap.scale.y = rinse;
+      door.rotation.y = washingBowl ? 0 : -0.46 * pulse(t, 1, 4, 0.85);
+      if (washingBowl && pose.focus && pose.end) {
+        // v13 spout underside at h+19.5, 2 cm behind its front edge.
+        const {focus, end, yaw}=pose, angle=focus.angle||0;
+        const x=focus.x-end.x-9*Math.sin(angle), z=focus.y-end.y+9*Math.cos(angle);
+        const top=focus.h+19.5+(focus.elev||0);
+        const length=Math.max(0,top-washingBowl.aim[2])*rinse;
+        tap.position.set(x*Math.cos(yaw)+z*Math.sin(yaw),top-length/2,z*Math.cos(yaw)-x*Math.sin(yaw));
+        tap.scale.y=length/24;
+      } else {
+        tap.position.set(0,97,-50);
+        tap.scale.y=rinse;
+      }
       plate.scale.setScalar(pulse(t, 2.4, 13.6, 0.9));
       plate.rotation.z = 0.28 * Math.sin(time * 2);
     };

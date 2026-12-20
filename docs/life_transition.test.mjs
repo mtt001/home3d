@@ -301,3 +301,82 @@ test('dinner release survives a second time jump and never locks manual cancella
     assert.equal(life.pose, null);
   }
 });
+
+test('the same empty bowl follows the left palm across 4C and passes under the tap', { skip }, async () => {
+  const { avatar, bone, THREE: T } = await load();
+  const { steerRoute } = await import('./fpv_route.js');
+  const meal = station('eat', M.furniture, nav, nav.spawn());
+  let point = meal.end, route = [], yaw = meal.yaw, speed = 0;
+  const life = runtime((id) => {
+    const a = id === 'eat' ? { ...meal, path: [] } : station(id, M.furniture, nav, point);
+    route = a.path;
+    return a;
+  });
+  const v = new T.Vector3(), prev = v.clone(), hand = v.clone();
+  life.replay(localTime(19));
+  let bowl, steps = 0, rinsed = 0, peak = 0;
+  for (let i = -210; i < 1800; i++) {
+    if (i === 0) life.replay(localTime(19.5));
+    life.tick(dt, true, !!route.length);
+    const before = point;
+    if (route.length && !life.holding) {
+      const plan = steerRoute(point, route, { yaw, facing: -avatar.root.rotation.y, speed,
+        maxSpeed: travelSpeed(speed, point, route, dt), dt });
+      speed = plan.speed;
+      point = consumeRoute(point, route, plan.distance);
+      yaw = plan.bodyYaw;
+    } else if (life.facing != null) {
+      const delta = life.facing - yaw;
+      yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-6 * dt));
+    }
+    const seat = life.sitting?.seat, p = seat || point;
+    avatar.update({ visible: true, x: p.x, z: p.y, yaw, dt, seated: !!seat,
+      seatOffset: seat?.seatOffset, walking: before !== point, life: life.pose });
+    if (i === -1) bowl = avatar.root.getObjectByName('life-dinner-bowl');
+    if (i < 70) continue;
+    if (life.pose?.id === 'wash' && life.pose.t >= 13.6) break;
+    assert.ok(bowl && bowl.parent.parent.visible && !bowl.children[0].visible);
+    assert.equal(bowl.parent.scale.x, 1);
+    bowl.parent.getWorldPosition(v);
+    assert.ok(v.distanceTo(bone('palml').getWorldPosition(hand)) < .1);
+    if (i > 70) peak = Math.max(peak, v.distanceTo(prev));
+    prev.copy(v);
+    if (before !== point) {
+      assert.ok(v.y > 100 && v.y < 123);
+      steps++;
+    }
+    if (life.pose?.id === 'wash' && life.pose.t > 5 && life.pose.t < 11) {
+      const stream = avatar.root.getObjectByName('life-rinse-stream');
+      const top = stream.localToWorld(new T.Vector3(0,12,0));
+      const outlet = M.furniture.find(f => f.id === '廚房-8');
+      assert.ok(top.distanceTo(new T.Vector3(outlet.x, outlet.h + 19.5, outlet.y + 9)) < .2);
+      const water = bowl.worldToLocal(stream.localToWorld(new T.Vector3(0,-12,0)));
+      assert.ok(Math.hypot(water.x, water.z) < 5 && Math.abs(water.y)<3, water.toArray().join());
+      rinsed++;
+    }
+  }
+  console.log('dinner carry', { steps, rinsed, peak });
+  assert.ok(steps > 200 && rinsed > 350 && peak < 6);
+  assert.ok(!bowl.parent.parent.visible);
+  life.reset();
+  avatar.update({ visible: true, dt, x: point.x, z: point.y, yaw, life: life.pose });
+  assert.ok(!avatar.root.children.some(o => o.visible && o.getObjectByName('life-R')));
+});
+
+test('skipping the walk drops the carry state and a direct wash keeps its original dish', () => {
+  const life = runtime((id) => id === 'eat'
+    ? { id, extra: 'dinner', seat: { x: 3, y: 4 }, path: [] }
+    : { id, path: [{ x: 5, y: 5 }] });
+  life.replay(localTime(19));
+  for (let i = 0; i < 210; i++) life.tick(dt, true, false);
+  life.replay(localTime(19.5));
+  for (let i = 0; i < 150; i++) life.tick(dt, true, true);
+  assert.ok(life.pose.carryTime > 2 && !life.holding && !life.sitting);
+  life.replay(null);
+  assert.ok(!life.pose && !life.active);
+  const directWash = runtime((id) => ({ id, path: [] }));
+  directWash.replay(localTime(19.5));
+  for (let i = 0; i < 180; i++) directWash.tick(dt, true, false);
+  assert.equal(directWash.pose.id, 'wash');
+  assert.ok(!directWash.pose.washBowl);
+});
