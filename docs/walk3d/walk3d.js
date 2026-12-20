@@ -1,11 +1,11 @@
-import {outings,crossings,signalStep,formation,scentAhead} from './outing.js';
+import {lensFloor,outings,crossings,signalStep,formation,scentAhead} from './outing.js';
 import {measurePath} from '../world/mobility_paths.js';
 import {followFocus,fadeObstruction} from '../world/walk_fade.js';
 import {createQualityGuard} from '../world/journey_quality.js';
 import {createJourneyAudio} from '../world/journey_audio.js';
 import * as T from 'three';
 import {createJourneyStreetView} from '../world/journey_streetview.js';
-import {streetscape} from './streetscape.js';
+import {streetscape,streetPrototype} from './streetscape.js';
 import {buildPavement} from './pedestrian.js';
 import {SpatialBatch,updateSpatialVisibility} from './spatial-batch.js';
 import {buildRoadGeometry,emitBeam} from './road-geometry.js';
@@ -214,7 +214,7 @@ function buildScenery(data){
   try{
     const {points,lines,derived}=data.details;
     streetscape({...W,details:{points:[...points,...data.refs],lines,derived}},
-      group,painted,ground,floorAt,beam,nearest);
+      group,painted,ground,floorAt,beam,nearest,params.get("life")!=="0");
     if(details.pos.length)group.add(details.finish());
   }finally{details=savedDetails;}
   const byType=[[],[],[]];
@@ -369,6 +369,23 @@ shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const audio=createJourneyAudio();
+let street=null,streetText=null;
+const parkRoute=routes.find(r=>r.rt.park);
+function loadStreet(){
+  if(!parkRoute||street)return;
+  street={};
+  import('./park_street.js').then(({parkStreet,streetSequence,streetLabel})=>{
+    const stages=streetSequence(parkRoute.path);
+    streetText=d=>streetLabel(stages,d);
+    street=parkStreet(T,W,parkRoute,walkSpace,ground,floorAt,painted,streetPrototype);
+    street.group.visible=false;scene.add(street.group);
+    refreshScents();
+  }).catch(error=>console.warn('Neighbourhood detail unavailable',error));
+}
+function refreshScents(){
+  for(const route of routes)route.scents=scentAhead(route.path,
+    [...(life?.points??[]),...(route.rt.park?street?.trees??[]:[])]).sort((a,b)=>a.at-b.at);
+}
 const quality=createQualityGuard(()=>{
   r.setPixelRatio(Math.min(devicePixelRatio,1));
   $('life').title='精簡街景・Reduced detail';
@@ -389,7 +406,7 @@ $('city').onclick=async()=>{
 addEventListener('pagehide',()=>audio.dispose());
 import('./stroll_life.js').then(({streetLife})=>{
   life=streetLife(T,scene,W,ground,painted,walkSpace);
-  for(const route of routes)route.scents=scentAhead(route.path,life.points);
+  refreshScents();
 }).catch(error=>console.warn('Street extras unavailable',error));
 const choices=document.createElement('div');
 choices.id='outings';
@@ -498,6 +515,9 @@ let frames=0,last=performance.now(),fps=0,maxCalls=0;
 const clock=new T.Clock();
 function loop(){
   const dt=Math.min(.12,clock.getDelta()),rt=routes[R];
+  const detailed=!!rt.rt.park&&live&&!quality.reduced;
+  if(detailed)loadStreet();
+  street?.update?.(detailed,done);
   const before=done;
   const input=core&&held.size?Math.sign([...held.values()].reduce((a,b)=>a+b,0)):0;
   if(input){
@@ -622,7 +642,8 @@ function loop(){
   if(mode===0){
     const aim=p.clone().addScaledVector(dir,.4);aim.y+=.9;
     if(snap){
-      followRadius=6.3;cam.position.copy(p).addScaledVector(dir,-5.6);cam.position.y+=2.8;
+      followRadius=detailed?4.4:6.3;
+      cam.position.copy(p).addScaledVector(dir,detailed?-3.75:-5.6);cam.position.y+=detailed?2.46:2.8;
     }else{
       cam.position.add(aim.clone().sub(ctl.target));
       if(moving&&!manual){
@@ -637,6 +658,10 @@ function loop(){
       const test=aim.clone().lerp(cam.position,fraction);
       const clearance=ground(test.x,test.z)+.65-test.y;
       if(clearance>0)cam.position.y+=clearance/fraction;
+    }
+    if(detailed&&!manual&&rt.zones.some(c=>done>c.at-18&&done<c.end+18)){
+      const minY=lensFloor(cam.position,p,(x,z)=>Math.max(ground(x,z)+.13,pavement(x,z)));
+      cam.position.y=Math.max(cam.position.y,minY);
     }
     ctl.target.copy(aim);ctl.update();
   }else if(mode===3){
@@ -695,7 +720,7 @@ function loop(){
   // chunking use the sidewalk-adjusted polyline length.
   const displayTotal=core&&R<2?outdoor.hikeDistances[R]:rt.len;
   const displayDone=core&&R<2?done/rt.len*displayTotal:done;
-  const text=rt.rt.name.replace(/^路徑/,'路線')+'　'+(displayDone/1000).toFixed(2)+' / '+(displayTotal/1000).toFixed(2)+(R>=3?' km・':' 公里　')+'海拔 '+Math.round(p.y)+' 公尺\n'+
+  const text=(detailed&&streetText?streetText(done)+'\n':'')+rt.rt.name.replace(/^路徑/,'路線')+'　'+(displayDone/1000).toFixed(2)+' / '+(displayTotal/1000).toFixed(2)+(R>=3?' km・':' 公里　')+'海拔 '+Math.round(p.y)+' 公尺\n'+
     (done>=rt.len?(rt.rt.park?(playingDogs?'抵達公園・Play time!':'抵達公園・Arrived'):'已回家・Home'):
     (signal.heel?(signal.green?'🟢 隨行・Heel ':'🔴 等候・Wait '):pause?'聞聞・Sniff ':'')+'下一站 '+stop.name+'　'+Math.ceil(stop.d-done)+' m')+peakNote;
   if($('info').textContent!==text)$('info').textContent=text;

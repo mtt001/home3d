@@ -64,3 +64,19 @@ export function scentAhead(path,points){
   }
   return stops;
 }
+
+// Raise the lens until the entire sightline to paw height is clear of the
+// triangulated sidewalk. Sample the edges too, as the pavement has crossfall.
+export function lensFloor(camera,p,surface){
+  const vx=camera.x-p.x,vz=camera.z-p.z,length=Math.hypot(vx,vz)||1;
+  const n=Math.min(30,Math.ceil(length/.32));
+  let y=p.y+1.9;
+  for(let i=1;i<=n;i++){
+    const f=i/n,x=p.x+vx*f,z=p.z+vz*f;
+    for(const offset of [-.34,0,.34]){
+      const ground=surface(x-offset*vz/length,z+offset*vx/length);
+      y=Math.max(y,p.y+.32+(ground+.09+f*.68-p.y-.32)/f);
+    }
+  }
+  return y;
+}

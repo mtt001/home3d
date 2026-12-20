@@ -124,3 +124,10 @@ photographs or new external assets.
 models above (CC0 avatar and original 瑪吉 / 莎拉 v3). See `packed_models.js`
 for the exact source mapping. Regenerate with `node tools/pack_ipad.mjs`.
 No additional geometry, photos or textures.
+### WORLD3 · Walk3D park approach
+
+Original procedural awnings, painted sun and ripple shop plaques, fictional
+shop names, pavement details and planting. The shapes reuse Home3D street
+and lane modules. Positions follow the existing OpenStreetMap-derived data
+(© OpenStreetMap contributors, ODbL) and local written street observations.
+No street-view pixels, real logos or owner media are included.
