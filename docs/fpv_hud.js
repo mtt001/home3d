@@ -142,18 +142,19 @@ export function createHUD({ host, getActions = () => ({}) }) {
          instructor's face. Only the active workout changes these rails. */
       #stage[data-fpv-workout="1"] .fpv-hud{z-index:76}
       #stage[data-fpv-workout="1"] .workout-panel{top:max(9px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
-      #stage[data-fpv-workout="1"] :is(.home-status,.command-stack){top:max(10px,env(safe-area-inset-top));max-width:calc(100% - 504px)}
+      #stage[data-fpv-workout="1"]:has(.fpv-hud:not([hidden])) :is(.home-status,.command-stack){top:max(10px,env(safe-area-inset-top));max-width:calc(100% - 504px)}
     }
     @media(max-width:700px) and (orientation:portrait){
       #stage[data-fpv-workout="1"] .workout-panel{width:clamp(210px,59vw,254px);max-height:calc(100% - 245px - env(safe-area-inset-top))}
-      #stage[data-fpv-workout="1"] .fpv-mini-map.radar:not(.collapsed){width:clamp(74px,calc(100vw - 252px),128px)!important}
-      #stage[data-fpv-workout="1"] :is(.home-status,.command-stack){top:auto;bottom:calc(82px + env(safe-area-inset-bottom));max-width:calc(100% - 32px)}
+      #stage[data-fpv-workout="1"] .fpv-mini-map.radar:not(.collapsed){width:clamp(74px,calc(100vw - 263px),112px)!important}
+      #stage[data-fpv-workout="1"] .fpv-mini-map.radar:not(.collapsed) .head button{left:calc(100% - 5px);top:90px;transform:none}
+      #stage[data-fpv-workout="1"]:has(.fpv-hud:not([hidden])) :is(.home-status,.command-stack){top:auto;bottom:calc(82px + env(safe-area-inset-bottom));max-width:calc(100% - 32px)}
     }
     @media(orientation:landscape) and (max-height:610px){
       #stage[data-fpv-workout="1"] .workout-panel{max-height:calc(100% - 150px - env(safe-area-inset-bottom))}
       #stage[data-fpv-workout="1"] .fpv-orbit{display:flex;top:42%;transform:none;right:max(16px,env(safe-area-inset-right))}
       #stage[data-fpv-workout="1"] .fpv-orbit[hidden]{display:none}
-      #stage[data-fpv-workout="1"] .fpv-cardboard-toggle{transform:none;left:max(10px,env(safe-area-inset-left));top:34%;bottom:auto}
+      #stage[data-fpv-workout="1"] .fpv-cardboard-toggle{transform:none;left:max(10px,env(safe-area-inset-left));top:34%;bottom:auto;min-height:44px}
     }
   </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-coach"><span class="wp-current"></span><span class="wp-tip"></span></div>
     <div class="wp-view" role="group" aria-label="健身鏡頭" hidden>
