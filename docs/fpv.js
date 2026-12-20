@@ -42,7 +42,7 @@ function routeProgress(point, path) {
 }
 function routeLength(path) { let length=0;for(let i=1;i<path.length;i++)length+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return length; }
 
-export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, beginDogTravel = () => {}, endDogTravel = () => {}, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
+export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, beginDogTravel = () => {}, endDogTravel = () => {}, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
   const nav = createNav(M, getFurniture);
   const worldEntry = document.createElement('button');
   worldEntry.className = 'world-entry-action';
@@ -379,7 +379,17 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     tv:watchTV, explainAction,
     life:()=>life.toggle(),
     workout:() => toggleWorkout(),
-    workoutGo:(id) => { if (workout.phase === 'on') exercise.goTo(id); },
+    workoutGo:(id) => {
+      if (workout.phase !== 'on' || !exercise.goTo(id)) return;
+      wantsBeat = id === 'jog-set' || id === 'jog';
+      if (wantsBeat) {
+        // The context must be unlocked in the user gesture, even on a cold load.
+        if (beat) beat.arm?.();
+        else { if (!appMuted) unlockAudio(); prepareBeat(); }
+      } else beat?.release?.();
+    },
+    beatToggle:() => beat?.toggle?.(),
+    beatVolume:value => beat?.setVolume?.(value),
     toon:() => document.getElementById('btoon')?.click()
   })});
   const life=createLife({host,select:storyAt,begin(id){
@@ -395,7 +405,37 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   },stop(){route=[];hud.wake();}});
   // Bodyweight workout (R6): the HUD button walks to a clear patch of floor if needed, then loops the routine.
   const exercise = createExercise({routine:ExerciseSets.FITNESS});
-  let workoutTask;
+  let workoutTask, beat, wantsBeat = false, loadingBeat = false, appMuted = false, resumeFrame = false;
+  async function prepareBeat() {
+    if (beat || loadingBeat || !loadJogBeat) return;
+    loadingBeat = true;
+    try {
+      const module = await loadJogBeat();
+      beat = module?.createJogBeat?.({unlock:unlockAudio, changed:view => hud.setBeat?.(view)});
+      beat?.mute?.(appMuted);
+      beat?.visibility?.(document.hidden);
+      if (workout.phase === 'on' && wantsBeat) beat?.arm?.();
+    } catch {
+      // Sound is optional. A blocked module or audio API cannot stop the exercise.
+      beat = null;
+    } finally {
+      loadingBeat = false;
+      if (!beat) hud.setBeat?.({unavailable:true});
+    }
+  }
+  function muteBeat(value) {
+    appMuted = value;
+    beat?.mute?.(value);
+  }
+  window.addEventListener('mute', () => muteBeat(true));
+  window.addEventListener('unmute', () => muteBeat(false));
+  document.addEventListener('change', event => {
+    if (event.target?.matches?.('.settings-sheet input[name="sound"]')) muteBeat(!event.target.checked);
+  });
+  document.addEventListener('visibilitychange', () => {
+    resumeFrame = true;
+    beat?.visibility?.(document.hidden);
+  });
   let workout = {phase:'off', spot:null}, lastWorkoutMove = null;
   function stopWorkout() {
     // An ordinary tap must never append a destination to the workout walk.
@@ -405,12 +445,14 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     }
     if (workout.phase === 'on') exercise.stop();
     else if (workout.phase !== 'off') exercise.reset();
+    wantsBeat = false; beat?.release?.();
     lastWorkoutMove = null;
     workout = {phase:'off', spot:null};
     host.dataset.fpvWorkout = '';
   }
   function startWorkout() {
     if (!active || !point) return;
+    prepareBeat();
     life.cancel();
     events.manual();
     if (!events.avatarEnabled()) events.setAvatarEnabled(true);   // third person, so he can watch himself
@@ -542,8 +584,12 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     marker.position.set(x, height, z); marker.visible = true;
   }
   function unlockAudio() {
-    if (footAudio) { if (footAudio.ctx.state === 'suspended') footAudio.ctx.resume(); return; }
-    try { const ctx = new AudioContext(); footAudio = {ctx}; if (ctx.state === 'suspended') ctx.resume(); } catch { footOn = false; input.setFootstepEnabled(false); }
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!footAudio || footAudio.ctx.state === 'closed') footAudio = {ctx:new Audio()};
+      if (footAudio.ctx.state !== 'running') footAudio.ctx.resume()?.catch?.(() => {});
+      return footAudio.ctx;
+    } catch { footOn = false; input.setFootstepEnabled(false); return null; }
   }
   function footstep() {
     if (!footOn || !footAudio || footAudio.ctx.state !== 'running') return;
@@ -766,7 +812,9 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
         isIgnored:object => object === marker || isAvatarObject(object) || isGardenRayObject(object) || !!object.userData?.label || !!object.userData?.isLabel
       });
     }
-    const exState = exercise.update(dt);
+    const exState = exercise.update(document.hidden || resumeFrame ? 0 : dt);
+    resumeFrame = false;
+    beat?.update?.(exState);
     if (workout.phase === 'on' && !exercise.running) { workout = {phase:'off', spot:null}; host.dataset.fpvWorkout = ''; }
     lastWorkoutMove = workout.phase === 'on' && exState.active && !exState.ending ? exState.move : null;
     const workoutLabel = workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');

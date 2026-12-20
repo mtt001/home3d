@@ -1,0 +1,110 @@
+// One footfall per beat. Exercise time is the only clock: do not use an
+// independent interval which can drift from the 180-step animation.
+const VOLUME = 'home3d.jog.volume', ENABLED = 'home3d.jog.beat';
+const clampVolume = n => Math.max(0, Math.min(100, Math.round(n)));
+
+export function createJogBeat({unlock, changed, storage} = {}) {
+  const read = key => { try { return (storage ?? globalThis.localStorage)?.getItem(key); } catch { return null; } };
+  const write = (key,v) => { try { (storage ?? globalThis.localStorage)?.setItem(key,String(v)); } catch {} };
+  const saved = read(VOLUME);
+  let volume = saved != null && saved !== '' && Number.isFinite(+saved) ? clampVolume(+saved) : 45;
+  let enabled = read(ENABLED) !== '0', muted = false, hidden = false;
+  let ctx = null, last = null, scheduled = 0, armed = false, blocked = false;
+  const active = new Set();
+  const soundOn = () => enabled && volume > 0 && !muted && !hidden;
+  const notify = () => changed?.({enabled, volume, muted, blocked});
+  function silence() {
+    last = null; scheduled = 0;
+    for (const osc of active) { try { osc.stop(); } catch {} }
+    active.clear();
+  }
+  function release() {
+    silence();
+    ctx = null; armed = false; blocked = false;
+  }
+  // Called synchronously by the tap handler. The audio context is shared
+  // with FPV footsteps and owned (and closed) by FPV.
+  function arm() {
+    armed = true;
+    if (soundOn()) {
+      try { ctx = unlock?.() || null; } catch { ctx = null; }
+      blocked = !ctx || ctx.state === 'closed';
+    }
+    notify();
+  }
+  function toggle() {
+    if (blocked && enabled && !muted) { arm(); return; }
+    enabled = !enabled;
+    write(ENABLED, enabled ? 1 : 0);
+    if (enabled) arm();
+    else { silence(); notify(); }
+  }
+  function setVolume(value) {
+    if (!Number.isFinite(value)) return;
+    const wasSilent = volume === 0;
+    volume = clampVolume(value);
+    write(VOLUME, volume);
+    if (!volume) silence();
+    if (wasSilent && volume && enabled) arm();
+    else notify();
+  }
+  function mute(value) {
+    muted = !!value;
+    if (muted) silence();
+    if (!muted && armed) arm();
+    else notify();
+  }
+  function visibility(value) {
+    hidden = !!value; silence();
+    if (!hidden && soundOn() && ctx && ctx.state !== 'running') {
+      try { ctx.resume?.()?.catch?.(() => {}); } catch {}
+    }
+  }
+  function click(number, at) {
+    // A soft, quick wooden tick, slightly higher on the left.
+    const pitch = number % 2 ? 1160 : 980;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(pitch, at);
+    osc.frequency.exponentialRampToValueAtTime(pitch*.58, at+.038);
+    gain.gain.setValueAtTime(.00001, at);
+    gain.gain.exponentialRampToValueAtTime(.12 * volume / 100, at+.003);
+    gain.gain.exponentialRampToValueAtTime(.00001, at+.049);
+    osc.connect(gain).connect(ctx.destination);
+    active.add(osc);
+    osc.onended = () => { active.delete(osc); osc.disconnect?.(); gain.disconnect?.(); };
+    osc.start(at); osc.stop(at+.052);
+  }
+  function update(state) {
+    if (!armed) return;
+    if (state?.program !== 'jog' || !state.active || state.ending) { release(); return; }
+    if (!soundOn()) return;
+    const suspended = ctx?.state !== 'running';
+    if (blocked !== suspended) { blocked = suspended; notify(); }
+    if (suspended) { if (last !== null) silence(); return; }
+    const {seconds, count, total} = state;
+    if (!(total>0) || !Number.isFinite(seconds) || !Number.isFinite(count)) return;
+    // Discontinuity, restart, or return from a hidden tab: only the NEXT
+    // landing is eligible. Never replay a backlog of missed beats.
+    if (last === null || seconds < last || seconds-last > .20) {
+      silence(); scheduled = count;
+    }
+    last = seconds;
+    try {
+      if (count > scheduled) {
+        click(count, ctx.currentTime);
+        scheduled = count;
+      }
+      const next = count+1, lead = next*60/total - seconds;
+      if (lead >= 0 && lead <= .16 && next > scheduled) {
+        click(next, ctx.currentTime + lead);
+        scheduled = next;
+      }
+    } catch {
+      // Missing Web Audio support must not stop the motion.
+      silence(); ctx = null; blocked = true; notify();
+    }
+  }
+  notify();
+  return {arm, release, toggle, setVolume, mute, visibility, update};
+}

@@ -106,6 +106,13 @@ export function createHUD({ host, getActions = () => ({}) }) {
     @media(max-height:530px){.fpv-hud .workout-panel{top:54px;bottom:124px;max-height:none;right:12px}}
     .fpv-hud .wp-coach{font-size:14px;line-height:1.6;text-align:center;color:#ffe3cc}
     .fpv-hud .wp-coach:empty{display:none}
+    .fpv-hud .wp-sound{padding:4px 8px;border-block:1px solid #ffffff35;font:500 14px system-ui;color:#fff1df;font-variant-numeric:tabular-nums}
+    .fpv-hud .wp-sound[hidden]{display:none}
+    .fpv-hud .wp-sound>div,.fpv-hud .wp-sound label{display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:nowrap}
+    .fpv-hud .wp-sound button{background:#ffffff10;border:1px solid #ffd2aa70;border-radius:10px;color:#fff8ed;font:650 15px system-ui;min-width:76px;min-height:44px;cursor:pointer}
+    .fpv-hud .wp-sound button[aria-pressed=true]{color:#352216;background:#ffd2aa}
+    .fpv-hud .wp-sound input{flex:1;width:0;min-width:46px;height:44px;margin:0;accent-color:#ffbc81;touch-action:none}
+    .fpv-hud .wp-sound output{min-width:3em;text-align:right}
     .fpv-hud .workout-panel[hidden]{display:none}
     .fpv-hud .workout-panel .wp-head{padding:2px;font-size:11px;letter-spacing:.04em;color:#ffd9b8;text-transform:uppercase}
     .fpv-hud .workout-panel .wp-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;width:100%;padding:4px 10px;border:1px solid transparent;border-radius:12px;background:rgba(255,255,255,.06);color:#fff4e8;font:600 13px/1.2 system-ui,-apple-system,"PingFang TC",sans-serif;text-align:left;cursor:pointer}
@@ -115,7 +122,10 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .workout-panel .wp-row[aria-current="true"] .c{font-size:15px;font-weight:700;color:#fff}
     .fpv-hud .workout-panel .wp-row:active{background:rgba(230,132,62,.55)}
     @media(max-width:700px){.fpv-hud .workout-panel{right:max(70px,calc(env(safe-area-inset-right) + 64px));bottom:max(190px,calc(env(safe-area-inset-bottom) + 176px));width:clamp(150px,40vw,190px);padding:6px;gap:4px}.fpv-hud .workout-panel .wp-row{padding:3px 8px;font-size:12px}}
-  </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-coach"></div></div>`);
+  </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-coach"></div>
+    <div class="wp-sound" hidden><div><button type="button" data-action="beatToggle" aria-label="超慢跑節拍聲" aria-pressed="true">節拍 開</button><span>180 BPM</span></div>
+      <label>音量<input type="range" min="0" max="100" step="1" value="45" aria-label="節拍音量"><output>45%</output></label>
+    </div></div>`);
   const quick=root.querySelector('.quick');
   const status = root.querySelector('.status');
   const target = root.querySelector('.target');
@@ -169,7 +179,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     try {
       const action=button.dataset.action, invoke=()=>getActions()?.[action]?.(button.dataset.move);
       if(button.getAttribute?.('aria-disabled')==='true')getActions().explainAction?.(action);
-      else if (['tv','workout','toon','posture','avatar','footstep'].includes(action)) invoke();
+      else if (['tv','workout','beatToggle','toon','posture','avatar','footstep'].includes(action)) invoke();
       else command(action,(action==='dog'?'鏡頭':'主人')+' → '+(button.getAttribute?.('aria-label')||button.textContent),t=>{
         if(root.isConnected===false||button.disabled)return t.fail('請先進入可操作的視角');
         invoke();t.done();
@@ -258,6 +268,25 @@ export function createHUD({ host, getActions = () => ({}) }) {
   // Workout list: one row per move (Chinese and English name, reps or seconds). The running move is highlighted with its live
   // count; tapping a row calls the `workoutGo` action with the move id. `state` is the exercise state (or null to hide).
   const wpanel = root.querySelector('.workout-panel');
+  const soundPanel = wpanel?.querySelector?.('.wp-sound');
+  const level = soundPanel?.querySelector?.('input');
+  level?.addEventListener?.('input', () => {
+    getActions()?.beatVolume?.(Number(level.value));
+    wake();
+  });
+  function setBeat({enabled, volume, muted, blocked, unavailable}) {
+    const key = soundPanel?.querySelector?.('button');
+    if (!key || !level) return;
+    key.disabled = !!unavailable || !!muted;
+    level.disabled = !!unavailable;
+    key.textContent = unavailable ? '無音訊' : muted ? '已靜音' : !enabled ? '節拍 關' :
+      blocked ? '點按出聲' : '節拍 開';
+    key.setAttribute('aria-pressed',String(!!enabled && !muted && !unavailable));
+    if (Number.isFinite(volume)) {
+      level.value = String(volume);
+      soundPanel.querySelector('output').textContent = volume + '%';
+    }
+  }
   let workoutVisible = false;
   let wpKey = '', wpCurrent = '', wpCount = '';
   const wpRows = new Map();
@@ -266,6 +295,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     const show = !!(state?.active && !state.ending && moves.length);
     if(workoutVisible!==show){workoutVisible=show;wake();}
     wpanel.hidden = !show;
+    if (soundPanel) soundPanel.hidden = !show || state.program !== 'jog';
     if (!show) { wpCurrent = ''; wpCount = ''; return; }
     const key = moves.map(m => m.id).join();
     if (key !== wpKey) {
@@ -314,5 +344,5 @@ export function createHUD({ host, getActions = () => ({}) }) {
   }
   function setTarget(name = '') { target.textContent = name; target.hidden = !name; if (name) wake(); }
   host.append(root); root.hidden = true;
-  return { setActive, update, wake, setTarget, setWorkout };
+  return { setActive, update, wake, setTarget, setWorkout, setBeat };
 }
