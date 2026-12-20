@@ -218,3 +218,25 @@ test('Passing walkers slow down and glance without reversing direction',{skip:!t
   assert.ok(matrix.elements[8]>.25);
   layer.userData.dispose();
 });
+
+import {followFocus,passingVehicleFade} from '../docs/world/walk_fade.js';
+test('Passing scooter fade follows each visible dog, gated by follow view',()=>{
+  const mat={onBeforeCompile(){}},update=passingVehicleFade(mat);
+  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'void main() {\n}'};
+  mat.onBeforeCompile(shader);
+  assert.match(shader.vertexShader,/passView=mvPosition/);
+  assert.match(shader.fragmentShader,/smoothstep\(\.92,1\.,t\)/);
+  assert.match(shader.fragmentShader,/if\(walkFocus.w>0/);
+  const {walkLeft,walkRight,walkFocus}=shader.uniforms;
+  const a={visible:true,position:{x:1,y:3,z:5}},b={visible:true,position:{x:-1,y:0,z:2}};
+  followFocus(a.position);update([a,b]);
+  assert.deepEqual(walkLeft.value,[1,3.24,5,.67]);
+  assert.deepEqual(walkRight.value,[-1,.24,2,.67]);
+  const identity=walkLeft.value;
+  a.visible=false;b.position.x=3;update([a,b]);
+  assert.equal(walkLeft.value,identity);
+  assert.equal(walkLeft.value[3],0);assert.equal(walkRight.value[0],3);
+  followFocus(null);assert.equal(walkFocus.value[3],0);
+  const fallback={vertexShader:'unsupported',fragmentShader:'void main() {}'};
+  mat.onBeforeCompile(fallback);assert.equal(fallback.vertexShader,'unsupported');
+});

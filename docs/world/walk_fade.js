@@ -26,3 +26,41 @@ export function fadeObstruction(material){
   };
   return material;
 }
+
+// For close passing vehicles the two dogs can be well outside the owner's
+// aperture. Clip only the foreground pixels along each individual sightline.
+export function passingVehicleFade(material){
+  const dogs=[{value:[0,0,0,0]},{value:[0,0,0,0]}];
+  const compile=material.onBeforeCompile;
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    if(!shader.vertexShader.includes('#include <project_vertex>')||
+       !shader.fragmentShader.includes('void main() {'))return;
+    Object.assign(shader.uniforms,{walkFocus:focus,walkLeft:dogs[0],walkRight:dogs[1]});
+    shader.vertexShader='varying vec3 passView;\n'+shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\npassView=mvPosition.xyz;');
+    shader.fragmentShader=`varying vec3 passView;
+      uniform vec4 walkFocus,walkLeft,walkRight;
+      float sightline(vec4 target){
+        vec3 ray=(viewMatrix*vec4(target.xyz,1.)).xyz;
+        float t=dot(passView,ray)/max(.001,dot(ray,ray));
+        float r=length(passView-ray*t)/max(.001,target.w);
+        return (1.-smoothstep(.54,1.,r))*(1.-smoothstep(.92,1.,t));
+      }
+      `+shader.fragmentShader.replace('void main() {',`void main() {
+        if(walkFocus.w>0.){
+          float aperture=sightline(walkFocus);
+          if(walkLeft.w>0.)aperture=max(aperture,sightline(walkLeft));
+          if(walkRight.w>0.)aperture=max(aperture,sightline(walkRight));
+          float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+          if(noise<.94*aperture)discard;
+        }`);
+  };
+  return people=>{
+    for(let i=0;i<2;i++){
+      const a=dogs[i].value,p=people[i];
+      a[3]=p?.visible ? .67 : 0;
+      if(a[3]){a[0]=p.position.x;a[1]=p.position.y+.24;a[2]=p.position.z;}
+    }
+  };
+}

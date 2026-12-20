@@ -2,7 +2,7 @@ import {pedestriansLayer} from '../world/layers/pedestrians.js';
 import {vehicleModel,placeVehicle} from '../world/layers/traffic.js';
 import {measurePath,pathPoint} from '../world/mobility_paths.js';
 import {streetPrototype} from './streetscape.js';
-import {fadeObstruction} from '../world/walk_fade.js';
+import {fadeObstruction,passingVehicleFade} from '../world/walk_fade.js';
 
 // Reuse E1 models. Keep one fixed set of actors in the neighbourhood.
 export function streetLife(T,scene,data,ground,painted,space){
@@ -25,6 +25,7 @@ export function streetLife(T,scene,data,ground,painted,space){
   const path=measurePath([anchor,[-38.4,-27.5],[-37.3,-72.1],[80.2,-68],
     [91.5,-67.6],[88.4,-29.2],[84.8,-25.7],anchor]);
   const scooters=new T.InstancedMesh(vehicleModel(T,'scooter'),new T.MeshLambertMaterial({vertexColors:true}),2);
+  const focusDogs=passingVehicleFade(scooters.material);
   scooters.frustumCulled=false;
   const dummy=new T.Object3D(),at=[18,path.length-26];
   scooters.setColorAt(0,new T.Color(0xe8a65a));scooters.setColorAt(1,new T.Color(0x70a3b8));
@@ -43,7 +44,7 @@ export function streetLife(T,scene,data,ground,painted,space){
   const post=new T.Mesh(new T.CylinderGeometry(.04,.05,2,6),housing.material);
   lamp.position.z=.12;post.position.y=-1;housing.add(lamp,post);group.add(housing);
   scene.add(group);
-  return {points,update(enabled,p,dt,people,signal,route){
+  return {points,focusDogs,update(enabled,p,dt,people,signal,route){
     this.scooterGap=Infinity;
     group.visible=enabled;
     if(!enabled)return;

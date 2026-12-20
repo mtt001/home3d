@@ -744,6 +744,7 @@ function loop(){
     cam.lookAt(aim);
   }
   followFocus(live&&mode===0?ctl.target:null);
+  if(live&&mode===0&&!quality.reduced)life?.focusDogs(dogs);
   life?.update(live&&!quality.reduced,p,dt,[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z]),signal,rt);
   if(moving)quality.sample(performance.now());
   else quality.interrupt();
