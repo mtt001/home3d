@@ -87,3 +87,52 @@ test('real rig keeps wrists outside head and soles near floor in every new move'
     assert.ok(lowest>2 && highest<(move.id==='heelRaise'?14:8),move.id+' support '+lowest+'..'+highest);
   }
 });
+
+test('180 alternating landings per active minute, independent of frame rate',()=>{
+  for(const hz of [8,30,60,120]){
+    const ex=createExercise({routine:FITNESS});ex.start();ex.goTo('jog-set');
+    for(let i=0;i<7;i++)ex.update(.1);
+    const raised=[false,false],landings=[0,0];
+    for(let i=0;i<hz*60;i++){
+      const s=ex.update(1/hz);
+      s.pose.feet.forEach((f,k)=>{
+        if(f.u>5.2)raised[k]=true;
+        if(raised[k]&&f.u<4.8){raised[k]=false;landings[k]++;}
+      });
+      assert.equal(s.count,Math.floor((i+1)*3/hz+1e-8));
+    }
+    assert.equal(ex.state.count,180);
+    if(hz>=30)assert.deepEqual(landings,[90,90]);
+    assert.ok(ex.goTo('stretch-set'));
+    ex.update(.01);assert.equal(ex.state.move,'reach');
+  }
+});
+
+test('jog actual rig plants alternate feet without sliding and limits pelvic bounce',{skip:!three},async t=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE,avatar,bone,feet}=await load();
+  const pos=b=>b.getWorldPosition(new THREE.Vector3());
+  const ex=createExercise({routine:FITNESS});ex.start();ex.goTo('jog-set');
+  let slip=0,low=Infinity,high=-Infinity;
+  const planted=[null,null],landings=[0,0],air=[false,false];
+  for(let i=0;i<42+60*60;i++){
+    const s=ex.update(1/60);
+    avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/60,exercise:s});
+    avatar.root.updateMatrixWorld(true);
+    if(i<42)continue;
+    const hip=pos(bone('upperlegl')).add(pos(bone('upperlegr'))).multiplyScalar(.5);
+    low=Math.min(low,hip.y);high=Math.max(high,hip.y);
+    for(let k=0;k<2;k++){
+      const p=pos(feet[k]);
+      if(p.y>6)air[k]=true;
+      if(air[k]&&p.y<4.9){air[k]=false;landings[k]++;}
+      if(s.pose.feet[k].u>4.8){planted[k]=null;continue;}
+      if(!planted[k])planted[k]=p;
+      slip=Math.max(slip,p.distanceTo(planted[k]));
+    }
+  }
+  t.diagnostic(JSON.stringify({landings,slip,hipTravel:high-low}));
+  assert.deepEqual(landings,[90,90]);
+  assert.ok(slip<.5);
+  assert.ok(high-low>=1.5&&high-low<=3);
+});

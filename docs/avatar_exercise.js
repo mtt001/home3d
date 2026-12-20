@@ -40,18 +40,18 @@ const mix = (a, b, k) => a + (b - a) * k;
 
 export function makePose() {
   return {
-    pf: 0, pu: 0, lean: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
+    pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
     feet: [{ s: 0, f: 0, u: 0, toe: 0 }, { s: 0, f: 0, u: 0, toe: 0 }],
     hands: [{ s: 0, f: 0, u: 0, floor: 0 }, { s: 0, f: 0, u: 0, floor: 0 }]
   };
 }
 export function copyPose(to, from) {
-  to.lean = from.lean ?? 0; to.pf = from.pf; to.pu = from.pu; to.trunk = from.trunk; to.headUp = from.headUp; to.kneeOut = from.kneeOut; to.hop = from.hop;
+  to.shift = from.shift ?? 0; to.lean = from.lean ?? 0; to.pf = from.pf; to.pu = from.pu; to.trunk = from.trunk; to.headUp = from.headUp; to.kneeOut = from.kneeOut; to.hop = from.hop;
   for (let i = 0; i < 2; i++) { Object.assign(to.feet[i], from.feet[i]); Object.assign(to.hands[i], from.hands[i]); }
   return to;
 }
 export function lerpPose(out, a, b, k) {
-  out.lean = mix(a.lean ?? 0,b.lean ?? 0,k); out.pf = mix(a.pf, b.pf, k); out.pu = mix(a.pu, b.pu, k); out.trunk = mix(a.trunk, b.trunk, k); out.headUp = mix(a.headUp, b.headUp, k);
+  out.shift = mix(a.shift ?? 0,b.shift ?? 0,k); out.lean = mix(a.lean ?? 0,b.lean ?? 0,k); out.pf = mix(a.pf, b.pf, k); out.pu = mix(a.pu, b.pu, k); out.trunk = mix(a.trunk, b.trunk, k); out.headUp = mix(a.headUp, b.headUp, k);
   out.kneeOut = mix(a.kneeOut, b.kneeOut, k); out.hop = mix(a.hop, b.hop, k);
   for (let i = 0; i < 2; i++) {
     for (const key of ['s', 'f', 'u', 'toe']) out.feet[i][key] = mix(a.feet[i][key], b.feet[i][key], k);
@@ -62,7 +62,7 @@ export function lerpPose(out, a, b, k) {
 
 const SIDE = [1, -1];   // index 0 is his left (+s)
 function stand(o) {
-  o.lean = 0; o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
+  o.shift = 0; o.lean = 0; o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
     f.s = SIDE[i] * DIMS.feetS; f.f = DIMS.feetF; f.u = DIMS.ankle; f.toe = 0;
@@ -189,6 +189,60 @@ export const STRETCH = [
   {id:'hinge',name:'腿後側伸展',en:'Hip hinge',seconds:18},
   {id:'calf',name:'小腿伸展',en:'Calf stretch',seconds:28,paired:true}
 ];
+// One beat is one footfall, not a complete left/right stride. After the
+// stand-in transition the first swing is left, landing at t=1/3 s.
+const SPM=180;
+const JOG=[{id:'jog',name:'原地超慢跑',en:'180 steps/min',seconds:Infinity}];
+const programs=new Map([['fitness-set',FITNESS],['stretch-set',STRETCH],['jog-set',JOG]]);
+const beatAt=t=>t*(SPM/60)+1e-9;
+function jog(o,t){
+  stand(o);
+  const beat=beatAt(t),phase=beat%1;
+  const swing=Math.floor(beat)%2;
+  const rise=Math.sin(Math.PI*phase)**2;
+  const sway=Math.cos(Math.PI*beat);
+  o.pu-=.7+2.2*rise;
+  o.shift=-SIDE[swing]*2.2*rise;
+  o.trunk=.07;o.headUp=-.085;o.kneeOut=.045;
+  for(let i=0;i<2;i++){
+    const foot=o.feet[i],hand=o.hands[i];
+    foot.s=SIDE[i]*10;
+    if(i===swing){
+      // Heel lifts first, ankle swings through under the hip and eases
+      // to a flat landing. The other foot stays at its planted target.
+      foot.toe=.16*rise*(1.2-phase);
+      foot.u=footU(foot.toe)+4.6*rise;
+      foot.f-=6*Math.sin(2*Math.PI*phase)*rise;
+    }
+    const arm=SIDE[i]*sway;
+    hand.s=SIDE[i]*(21-2*arm);
+    hand.f=31+12*arm;
+    hand.u=111+7*arm-1.8*rise;
+  }
+  return o;
+}
+const cuePairs={
+  squat:['髖部向後坐','穩穩站起'],
+  pushup:['屈肘下降','推地撐起'],
+  jacks:['雙腳打開','雙腳併回'],
+  lunge:['跨步下沉','推回站姿'],
+  plank:['保持軀幹穩定','自然呼吸'],
+  march:['抬膝，對側擺臂','輕輕落腳'],
+  heelRaise:['腳跟提起','慢慢放下'],
+  rest:['向上延伸','放鬆肩膀'],
+};
+const stretchTips={reach:'雙手向上延伸',sideReach:'手臂越過頭頂',shoulder:'手臂橫過胸前',
+  chest:'肩膀向後打開',hinge:'從髖部前傾',calf:'後腳跟貼地'};
+function coaching(move,t){
+  if(stretchTips[move.id]){
+    const {edge,left}=stretchPhase(move,t);
+    return left<=2?'慢慢回正':edge<3?stretchTips[move.id]:'保持姿勢，自然呼吸';
+  }
+  const cycle=move.repTime||move.seconds;
+  return cuePairs[move.id]?.[t%cycle<cycle/2?0:1]||'';
+}
+const jogTips=['肩膀放鬆','小步輕落地','手臂前後擺','視線看前方'];
+
 function stretchPhase(move,t){
   const duration=move.seconds/(move.paired?2:1);
   const side=move.paired&&t>=duration?1:0;
@@ -264,6 +318,7 @@ export function movePose(out, move, t) {
   const p = move.repTime ? (t / move.repTime) % 1 : 0;
   const rep = move.repTime ? Math.min(move.reps - 1, Math.floor(t / move.repTime)) : 0;
   switch (move.id) {
+    case 'jog': return jog(out,t);
     case 'march': case 'heelRaise': return conditioning(out,move.id,p,rep%2);
     case 'reach': case 'sideReach': case 'shoulder': case 'chest': case 'hinge': case 'calf':
       return mobility(out,move,t);
@@ -287,6 +342,12 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
   const pose = makePose(), from = standPose(), target = makePose(), snapshot = makePose();
   const state = { active: false, move: null, label: '', count: 0, total: 0, seconds: 0, loops: 0, pose, moving: false, ending: false };
   const stageLabel = (move, time) => {
+    if(routine===JOG){
+      const count=Math.floor(beatAt(time)),seconds=Math.floor(time+1e-9);
+      const elapsed=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+      return {label:`原地超慢跑 · ${elapsed} · ${count} 步`,count,total:SPM,
+        direction:count?(count%2?'左':'右'):'預備',tip:jogTips[Math.floor(seconds/8)%jogTips.length]};
+    }
     if(routine===STRETCH){
       const {side,left,edge}=stretchPhase(move,time);
       const direction=move.paired?(side?'右側':'左側'):'';
@@ -300,7 +361,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
   };
   function start() {
     if (running && !ending) return;
-    if(routine===STRETCH)routine=FITNESS;
+    if(routine===STRETCH||routine===JOG)routine=FITNESS;
     running = true; ending = false; stage = 0; t = 0; trans = 0; loops = 0;
     copyPose(from, standPose());
   }
@@ -312,8 +373,8 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
    *  continues in order from there. Choosing the move already running restarts it. Returns false when idle or unknown. */
   function goTo(id) {
     // A programme switch shares the normal transition from the current pose.
-    const next = routine===FITNESS&&id==='stretch-set'?STRETCH:
-      routine===STRETCH&&id==='fitness-set'?FITNESS:routine;
+    const next=[FITNESS,STRETCH,JOG].includes(routine)?programs.get(id)??routine:routine;
+    if(programs.has(id)&&next===routine)return false;
     const index = next!==routine?0:routine.findIndex((m) => m.id === id);
     if (!running || ending || index < 0) return false;
     routine=next; copyPose(from, pose); stage = index; t = 0; trans = 0;
@@ -321,7 +382,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
   }
   function reset() { running = false; ending = false; state.active = false; state.label = ''; state.move = null; }
   function update(dt) {
-    const step = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
+    const step = Math.max(0, Math.min(routine===JOG&&!ending ? .5 : .1, Number.isFinite(dt) ? dt : 0));
     if (!running) { state.active = false; state.label = ''; state.move = null; state.moving = false; return state; }
     if (ending) {
       trans = Math.min(1, trans + step / transition);
@@ -345,7 +406,8 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
     if (trans < 1) lerpPose(pose, from, target, sm(trans)); else copyPose(pose, target);
     const info = stageLabel(move, tm);
     state.active = true; state.ending = false; state.move = move.id; state.label = info.label; state.count = info.count; state.total = info.total;
-    state.program=routine===STRETCH?'stretch':routine===FITNESS?'fitness':null;
+    state.tip=t<transition?'準備':info.tip||coaching(move,tm);
+    state.program=routine===JOG?'jog':routine===STRETCH?'stretch':routine===FITNESS?'fitness':null;
     state.direction=info.direction||'';
     state.seconds = tm; state.loops = loops; state.moving = true;
     return state;

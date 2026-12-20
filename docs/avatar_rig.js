@@ -671,7 +671,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     midOf(leg[0].thigh, leg[1].thigh, exHip); midOf(parts.armL, parts.armR, exShoulder);
     swingBone(bodyBone, exTmp.copy(exShoulder).sub(exHip).normalize(), exDir);
     midOf(leg[0].thigh, leg[1].thigh, exHip);
-    placeW(0, spec.pf, spec.pu, exShoulder).sub(exHip);
+    placeW(spec.shift ?? 0, spec.pf, spec.pu, exShoulder).sub(exHip);
     bodyBone.getWorldPosition(exOrigin.set(0, 0, 0)).add(exShoulder);
     bodyBone.position.copy(bodyBone.parent.worldToLocal(exOrigin)); bodyBone.updateMatrixWorld(true);
     exOrigin.setFromMatrixPosition(root.matrixWorld);
