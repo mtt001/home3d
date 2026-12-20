@@ -6,6 +6,7 @@ import {createPlayPose} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
 import * as Motion from './motion_polish.js';
+import * as Pivot from './avatar_pivot.js';
 import * as Stride from './fpv_stride.js';
 import { makePose, copyPose } from './avatar_exercise.js';
 
@@ -212,10 +213,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     thigh: i ? parts.thighR : parts.thighL, shin: i ? parts.shinR : parts.shinL, foot: i ? parts.footR : parts.footL,
     sign: i ? -1 : 1, thighAxis: new THREE.Vector3(), shinAxis: new THREE.Vector3(), restX: 0, thighLen: 1, shinLen: 1,
     contact: 1, heel: 0, toe: 0, roll: 0, stepLift: 0, lastPhase: -1, strike: new THREE.Vector3(),
-    plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0,
+    plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0, pivot: false, stepTime: 0, pivotLift: 0, stepRate: 0,
     target: new THREE.Vector3(), clip: new THREE.Vector3(), oldThigh: new THREE.Quaternion(), oldShin: new THREE.Quaternion()
   }));
   let footZ = 0, legAxesReady = false, plantReady = false, lastClock = -9;
+  const pivot = Pivot.createPivotSteps?.(THREE, leg);
   const hipW = new THREE.Vector3(), kneeW = new THREE.Vector3(), ankleW = new THREE.Vector3(), vForward = new THREE.Vector3(), vSide = new THREE.Vector3();
   const vDir = new THREE.Vector3(), vOrigin = new THREE.Vector3(), poleW = new THREE.Vector3(), vTmp = new THREE.Vector3(), vTmp2 = new THREE.Vector3();
   const qWorld = new THREE.Quaternion(), qPar = new THREE.Quaternion(), qAim = new THREE.Quaternion();
@@ -323,11 +325,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const lift = LIFT * unit, stepAt = STEP_AT * unit, cycleW = cycle > 0 ? cycle : NOMINAL_CYCLE * unit;
     const floorY = Number.isFinite(floor) ? floor : Math.min(leg[0].foot.matrixWorld.elements[13], leg[1].foot.matrixWorld.elements[13]);
     for (const l of leg) l.clip.setFromMatrixPosition(l.foot.matrixWorld);
-    if (!plantReady || clock - lastClock > 0.2 || clock < lastClock || travel?.cut) {
+    const reset = !plantReady || clock - lastClock > 0.2 || clock < lastClock || travel?.cut;
+    if (reset) {
       for (const l of leg) {
         l.plant.copy(l.clip); l.plantYaw = facing;
         l.lastPhase = l.swing = -1;
-        l.roll = l.stepLift = 0;
+        l.roll = l.stepLift = l.pivotLift = 0;
       }
       plantReady = true;
     }
@@ -340,6 +343,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const support = flat && moving && travel?.onGround;
     // Finish the step in flight first, before the other shoe can gather.
     const leading = leg[0].stepLift >= leg[1].stepLift ? 0 : 1;
+    pivot?.update?.(root, dt, settle && level < .05 && idle > .95, reset);
 
     for (let i = 0; i < 2; i++) {
       const l = leg[i], other = leg[1 - i];
@@ -351,22 +355,27 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         const dx = l.plant.x - vOrigin.x, dz = l.plant.z - vOrigin.z;
         const airborne = settle && l.stepLift > .3;
         const mayStart = !settle || i === leading || other.stepLift <= .3;
-        if (mayStart && l.swing < 0 && other.swing < 0 && (airborne || Math.hypot(dx, dz) > stepAt)) {
+        const turnStep = pivot?.wants?.(i);
+        if (mayStart && l.swing < 0 && other.swing < 0 && (airborne || turnStep || Math.hypot(dx, dz) > stepAt)) {
+          pivot?.start?.(l, airborne);
           l.swing = 0;
           l.from.copy(l.plant);
           l.fromYaw = l.plantYaw;
         }
         if (l.swing >= 0) {
-          l.swing += dt / (settle && level > .05 ? .25 : STEP_TIME);
-          const s = smooth01(l.swing);
-          l.plant.x = l.from.x + (vOrigin.x - l.from.x) * s; l.plant.z = l.from.z + (vOrigin.z - l.from.z) * s;
-          l.plantYaw = l.fromYaw + (facing - l.fromYaw) * s;
-          idleY = lift * Math.sin(Math.PI * s);
+          let s = pivot?.swing?.(l, vOrigin, dt);
+          if (s == null) {
+            l.swing += dt / (settle && level > .05 ? .25 : STEP_TIME);
+            s = smooth01(l.swing);
+            l.plant.lerpVectors(l.from, vOrigin, s);
+            l.plantYaw = l.fromYaw + (facing - l.fromYaw) * s;
+          }
+          idleY = lift * (l.pivot ? .71 : 1) * Math.sin(Math.PI * s);
           if (settle) {
             idleY = Math.max(idleY, l.stepLift * (1 - s));
             if (l.swing >= 1) l.stepLift = 0;
           }
-          if (l.swing >= 1) { l.swing = -1; l.plant.x = vOrigin.x; l.plant.z = vOrigin.z; l.plantYaw = facing; }
+          if (l.swing >= 1) l.swing = -1;
         }
       }
       // Walking: on the ground the foot slides back at the travel speed; then it swings to one stride ahead.
@@ -440,7 +449,16 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       } else if (!support) {
         l.lastPhase = -1;
       }
-      if (!settle) l.stepLift = flat ? walkY * level / total : 0;
+      // Let the shoe already in the air start the walk. Preserve its
+      // clearance through the idle-to-walk blend instead of stamping it
+      // down for a frame and immediately lifting the other shoe.
+      if (settle) {
+        l.pivotLift = l.pivot ? idleY : 0;
+      } else {
+        if (!flat || idle < .01) l.pivotLift = 0;
+        idleY = l.pivotLift;
+        l.stepLift = flat ? (walkY * level + idleY * idle) / total : 0;
+      }
       l.heel = heel * level / total;   // ankle height gained by rolling over the toes (the foot pitches down to keep them on the floor)
       heelLift[i] = l.heel;
       l.target.set((level * walkX + idle * l.plant.x) / total, floorY + (level * walkY + idle * idleY) / total, (level * walkZ + idle * l.plant.z) / total);
@@ -555,7 +573,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       leg[i].target.y += heelLift[i];
     }
     solveLegs(w, 0, 0);
-    for (const l of leg) { l.plant.copy(l.target); l.plantYaw = root.rotation.y; l.swing = -1; }
+    for (const l of leg) { l.plant.copy(l.target); l.plantYaw = root.rotation.y; l.swing = -1; l.pivotLift = 0; }
     plantReady = true; lastClock = clock;
     root.updateMatrixWorld(true);
     return true;
@@ -815,7 +833,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
     return true;
   }
-  return { apply, restore, ready, parts, sit, thighTop, kneel, heelLift, exercise, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
+  const firstPhase = clock => leg[0].pivotLift > .01 && clock - lastClock < .12 ? 0 : .5;
+  return { apply, restore, ready, firstPhase, parts, sit, thighTop, kneel, heelLift, exercise, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }
 
 /**
@@ -859,6 +878,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let leashRig = null;
   let gait = null;
   let facing=null,seatHeight=0;
+  const turnHips = Pivot.createHipTurn?.();
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
   const corrected={left:null,right:null};
   function releaseAnkles(){
@@ -1059,7 +1079,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, playback, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
     // External rope renderers opt in explicitly. An omitted flag means free hands.
     const leashHeld = holdLeash ?? leashes;
-    const rootYBefore = root.position.y;
+    const rootYBefore = root.position.y, wasVisible = root.visible;
     const dx = (x ?? root.position.x) - root.position.x, dz = (z ?? root.position.z) - root.position.z;
     const displacement = Math.hypot(dx, dz);
     const smoothDt=Math.min(.1,Math.max(0,dt||0));
@@ -1090,7 +1110,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if(Number.isFinite(yaw)){
       if(facing===null||!root.visible||!visible||play)facing=-yaw;
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
-      facing+=delta*(1-Math.exp(-smoothDt*9));
+      const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
+        !life && !play && !stairAt && displacement < .1 && playback === 1;
+      facing += turnHips?.(delta, smoothDt, onFeet) ?? delta * (1 - Math.exp(-smoothDt * 9));
       lookAhead=clampNumber(delta,-.62,.62);
       root.rotation.y=facing;
     }
@@ -1114,7 +1136,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       gaitState.climb += ((Math.abs(rate) < 160 ? Math.abs(rate) : 0) - gaitState.climb) * 0.35;
     }
     if (dtStep > 0) { gaitState.lastRootY = rootYBefore; gaitState.lastDt = dtStep * Math.max(1, playback || 1); }
-    travel.cut = displacement > 90;
+    travel.cut = !wasVisible || displacement > 90;
     const walkingNow = poseName === 'walk' && activeAction === actions.walk;
     const stairsTarget = walkingNow ? clampNumber((gaitState.climb - 18) / 14, 0, 1) : 0;
     const motionRate = expressive ? clampNumber(playback || 1, 1, 5) : 1;
@@ -1150,7 +1172,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           gaitState.speed = 1;
         } else {
           const starting = expressive && gaitState.walkW < .01;
-          if (starting) gaitState.cycle = .5;
+          if (starting) gaitState.cycle = gait?.firstPhase?.(gaitState.clock) ?? .5;
           if (dtStep > 0) {
             const speed = Math.min(travelled / dtStep / rate / 135, 1.6);
             const blend = expressive ? (starting ? 1 : 1 - Math.exp(-dtStep * 10 * motionRate)) : .2;
