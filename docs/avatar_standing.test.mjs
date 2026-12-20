@@ -93,3 +93,29 @@ test('rendered skeleton: front shin stays nearly vertical and stance toe stays p
     assert.ok(v('lowerleg' + trail).y < 24);
   }
 });
+
+test('a passing dog can catch a glance without twisting the neck or dislodging a push-up hand', { skip }, async () => {
+  const { avatar, bone, THREE } = await load();
+  const head = bone('head'), hands = ['palml','palmr'].map(name => bone(name));
+  const rotation = () => head.getWorldQuaternion(new THREE.Quaternion());
+  const position = hand => hand.getWorldPosition(new THREE.Vector3());
+  for (const move of ['idle','squat','pushup','lunge']) {
+    avatar.hide();
+    const exercise = move === 'idle' ? null : { pose: sample(move, .5) };
+    let reference, last, palms, delta = 0;
+    for (let n = 0; n < 280; n++) {
+      const dogs = n < 100 ? [] : [{ x: n < 190 ? 98 : -98, y: 10 }];
+      avatar.update({ x: 0, z: 0, yaw: 0, visible: true, dt: 1 / 60, time: n / 60, exercise, dogs });
+      if (n < 99) continue;
+      avatar.root.updateMatrixWorld(true);
+      const q = rotation();
+      if (!reference) { reference = last = q; palms = hands.map(position); }
+      delta = Math.max(delta, q.angleTo(reference));
+      if (exercise) assert.ok(q.angleTo(last) < Math.PI / 90, move + ' head snap');
+      if (move === 'pushup') hands.forEach((h, i) => assert.ok(position(h).distanceTo(palms[i]) < .4, 'hand moved'));
+      last = q;
+    }
+    if (exercise) assert.ok(delta < Math.PI / 30, move + ' head turn');
+    else assert.ok(delta > .5, 'attention to dogs should return at rest');
+  }
+});

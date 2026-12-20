@@ -1305,6 +1305,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const pitch=({stretch:-.26,tv:0,sleep:.55,desk:.16})[life.id]??.38;
       targetPitch+=(pitch-targetPitch)*life.weight;
     }
+    // Let the dogs catch a small glance, not pull the head and supporting
+    // shoulder round. The exercise envelope also eases attention back out.
+    if (exK > 0) {
+      const support = Math.max(exLast.hands[0].floor, exLast.hands[1].floor);
+      const glance = 1 - exK * (.94 + .06 * support);
+      targetYaw *= glance;
+      targetPitch *= glance;
+    }
     const expression=portrait?.(dtStep, !!play, exK, closestDistance < 200 ? targetYaw : null,
       idleW, expressive ? lookAhead : 0, life, closestDistance, exPose)?.context;
     if(expression && expressive){targetYaw+=expression.turn; targetPitch+=expression.nod;}
