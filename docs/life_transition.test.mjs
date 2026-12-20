@@ -168,6 +168,11 @@ test(
             assert.ok(object.distanceTo(v.set(x, y, -z)) < 0.01, id);
           }
           if (g.reach === 1 && g.hold < 1) {
+            // life-L is the dish anchor. The wrist now closes around its side.
+            if (id === 'eat' && side === 0) {
+              checkBowlGrip(avatar, bone, T, group.getObjectByName('life-dinner-bowl'), i);
+              continue;
+            }
             const palm = bone(side ? 'palmr' : 'palml').getWorldPosition(v);
             assert.ok(palm.distanceTo(object) < 2, id + ' ' + side + ' gap ' + palm.distanceTo(object));
           }
@@ -304,7 +309,7 @@ test('dinner release survives a second time jump and never locks manual cancella
 
 // The palm bone sits at the wrist. Check the skinned surface against the
 // turned outer wall, treating the open interior as off limits as well.
-function checkBowlGrip(avatar, bone, T, bowl, frame, closed = true) {
+function checkBowlGrip(avatar, bone, T, bowl, frame, closed = true, tray = null) {
   avatar.root.updateMatrixWorld(true);
   const skin = avatar.root.getObjectByName('outfit-baked');
   const local = new T.Matrix4().copy(bowl.matrixWorld).invert().multiply(skin.matrixWorld);
@@ -313,6 +318,9 @@ function checkBowlGrip(avatar, bone, T, bowl, frame, closed = true) {
   assert.ok(wrist > 8.5 && (!closed || wrist < 12.5), `wrist at ${frame}: ${wrist}`);
   const wall = bowl.geometry.parameters.points.slice(4, 14);
   const gaps = [Infinity, Infinity, Infinity];
+  const toTray = tray && tray.matrixWorld.clone().invert().multiply(bowl.matrixWorld);
+  if (tray && !tray.geometry.boundingBox) tray.geometry.computeBoundingBox();
+  let trayGap = Infinity;
   for (const part of skin.userData.parts) {
     if (!/^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-l/.test(part.name)) continue;
     const group = part.name.includes('thumb') ? 1 : part.name.includes('smooth') ? 0 : 2;
@@ -325,8 +333,10 @@ function checkBowlGrip(avatar, bone, T, bowl, frame, closed = true) {
       const radius = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
       const gap = Math.max(Math.abs(v.y) - 4.5, Math.hypot(v.x, v.z) - radius);
       gaps[group] = Math.min(gaps[group], gap);
+      if (tray) trayGap = Math.min(trayGap, tray.geometry.boundingBox.distanceToPoint(v.applyMatrix4(toTray)));
     }
   }
+  assert.ok(trayGap > 0, `hand inside tray at ${frame}`);
   const [palm, thumb, fingers] = gaps;
   const message = `palm/thumb/fingers at ${frame} (cm): ${gaps}`;
   assert.ok(palm > 0 && thumb >= -.1 && fingers >= -.1, message);
@@ -368,7 +378,13 @@ test('the same empty bowl follows the left palm across 4C and passes under the t
     const seat = life.sitting?.seat, p = seat || point;
     avatar.update({ visible: true, x: p.x, z: p.y, yaw, dt, seated: !!seat,
       seatOffset: seat?.seatOffset, walking: before !== point, life: life.pose });
-    if (i === -1) bowl = avatar.root.getObjectByName('life-dinner-bowl');
+    if (i === -150) bowl = avatar.root.getObjectByName('life-dinner-bowl');
+    if (i >= -150 && i < -1) {
+      const tray = avatar.root.getObjectByName('life-dinner-top');
+      const t = life.pose.t;
+      checkBowlGrip(avatar, bone, T, bowl, i, t >= 1.34 && t <= 1.77, tray);
+      if (t <= 1.55) assert.ok(Math.abs(bowl.getWorldPosition(v).y - 82) < .01);
+    }
     if (i >= -1 && i < 70) checkBowlGrip(avatar, bone, T, bowl, i, false);
     if (i < 70) continue;
     if (life.pose?.id === 'wash' && life.pose.t >= 13.6) break;
