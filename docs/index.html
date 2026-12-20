@@ -2173,7 +2173,7 @@ function hitFurniture(e) {
   if (!hit) return null; let o = hit.object; while (o && !o.userData.id) o = o.parent; return o?.userData.id || null;
 }
 canvas.addEventListener('pointerdown', e => {
-  if (globalThis.__fpvActive || towerMode || e.button !== 0 || drag) return;
+  if (cinema?.active || globalThis.__fpvActive || towerMode || e.button !== 0 || drag) return;
   const id = hitFurniture(e);
   if (!id) return;                       // empty space: let OrbitControls rotate/zoom
   homePerformance.beginEdit?.({type:'furniture'});   // batched copies of furniture give way to the editable meshes
@@ -2827,7 +2827,7 @@ const [overviewModule, worldModule, frameModule, performanceModule, journeyModul
   './world/home_overview.js', './world/world.js', './world/frame_instances.js',
   './world/home_performance.js', './world/journey_player.js'
 ].map(path => loadOptional(path)));
-let ownerCamera;
+let ownerCamera,cinema;
 let overviewSection=false,overviewFacade=[];
 function setOverviewSection(on){
   if(overviewSection===on)return;
@@ -2936,7 +2936,7 @@ const initialView = overviewModule?.openingView?.(location.search,items) ?? 'ove
 view(initialView);
 controls.addEventListener('start',()=>setOverviewSection(false));
 const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,toast,
-  context:()=>({brain:dogBrain,enabled:!document.getElementById('stage').dataset.dogToys&&!fpv.workoutState&&!fpv.ownerActivity&&!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
+  context:()=>({brain:dogBrain,enabled:!cinema?.posing&&!document.getElementById('stage').dataset.dogToys&&!fpv.workoutState&&!fpv.ownerActivity&&!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
     !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&!windowLean?.busy&&
     document.getElementById('stage').clientWidth>0})});
 let toys;
@@ -2982,6 +2982,7 @@ let lifePower=null;
 function loop(now=0, frame=null) {
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
   lastFrame = now;
+  cinema?.tick(dt);
   tvProgram.update(now / 1000);
   play.tick(dt);
   windowLean?.tick(dt);
@@ -3001,7 +3002,7 @@ function loop(now=0, frame=null) {
     runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
       raining:localWeather?.raining,thunder:localWeather?.thunder,
       life:true,dogLife,seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
-      hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
+      hour:cinema?.hour??(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       needs:play.needs,ownerActivity:fpv.ownerActivity??null,
       onStreetBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'chase'}})),
       onPant:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'pant'}})),
@@ -3010,7 +3011,7 @@ function loop(now=0, frame=null) {
       owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
       busy:!!play.game.phase||document.body.classList.contains('journey-active')||towerMode
     }:null);
-    runtimeBrain.update(dt);
+    if(!cinema?.posing)runtimeBrain.update(dt);
     camera.getWorldPosition(dogViewTarget);
     const viewTarget = {x:dogViewTarget.x, z:dogViewTarget.z, y:dogViewTarget.y};
     const updateDogPlan = document.getElementById('tplan').classList.contains('on');
@@ -3020,7 +3021,7 @@ function loop(now=0, frame=null) {
       const interaction=play.game.pose(pose.id);
       rig.position.y=pose.elevation||0;
       rig.userData.airborne=!!pose.airborne;
-      update(dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
+      update(cinema?.posing?0:dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
         sound:dogLife&&(performance.now()<dogListenUntil||performance.now()<entryCueUntil),
         ownerTalking:dogLife&&window.speechSynthesis?.speaking&&!window.speechSynthesis.paused,
         excitement:interaction?.excitement??pose.excitement,
@@ -3056,15 +3057,15 @@ function loop(now=0, frame=null) {
     roomCeiling.visible=homeNear && Number(wh.value)===100 && camera.position.y>0 && camera.position.y<M.wallHeight;
   }
   syncEntryGlass();
-  ownerCamera?.update(dt);
+  if(!cinema?.active)ownerCamera?.update(dt);
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
-  ownerCamera?.project(dt);
+  if(cinema?.active)cinema.frame(dt);else ownerCamera?.project(dt);
   // Programmatic camera moves do not fire OrbitControls.start. Keep the
   // opening 4F orbit a cutaway even after a small drag or pinch.
   const eyeX=camera.position.x+cx, eyeZ=camera.position.z+cy;
   const overviewRadius=2400*Math.max(1,1.25/Math.max(.35,camera.aspect));
   const closeOrbit=camera.position.y>=300 && Math.hypot(eyeX-650,eyeZ-350)<overviewRadius;
-  if(overviewSection && homeWorld.world?.active && !fpv.active && !xrPresenting && !closeOrbit)
+  if(!cinema?.active && overviewSection && homeWorld.world?.active && !fpv.active && !xrPresenting && !closeOrbit)
     setOverviewSection(false);
   lowerFloors.userData.setView?.({xr:xrPresenting, near:homeNear, tower:towerMode, overview:overviewSection,
     world:homeWorld.world?.active && !closeOrbit, street:document.body.classList.contains('street-mode'), coreFocus:coreFocused, journeyInterior:homeWorld.world?.context.journeyInterior,
@@ -3114,7 +3115,11 @@ function loop(now=0, frame=null) {
     }
   }
   try {
-    if (fpv.lensDogId) renderDogView(groups,fpv.lensDogId,()=>renderFrame(xrPresenting));
+    if (cinema?.active) {
+      for(const label of labels)label.material.opacity=0;
+      cinema.draw(()=>renderFrame(false));
+    }
+    else if (fpv.lensDogId) renderDogView(groups,fpv.lensDogId,()=>renderFrame(xrPresenting));
     else renderFrame(xrPresenting);
   }
   finally {
@@ -3176,6 +3181,14 @@ function setShadowsEnabled(enabled) {
 }
 const solarButton=document.getElementById("solarToggle");
 const runSolarCommand=installSolar({T:THREE,toon:toonMode,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
+const cinemaSun=runSolarCommand;
+import('./cinema.js').then(({installCinema})=>{
+  cinema=installCinema({T:THREE,camera,controls,renderer,scene,fpv,cx,cy,resize,toast,
+    solar:cinemaSun,roots:cameraRoots,dogs:()=>dogBrain?.poses,reset:()=>ownerCamera?.reset(),
+    available:()=>!towerMode&&!drag&&!xrSession.isPresenting()&&!fpvCardboard.isActive()&&!travelBrain&&
+      !windowLean?.busy&&!play.game.phase&&!document.body.matches('.journey-active,.street-mode')});
+}).catch(error=>console.warn('Cinema unavailable',error));
+
 let indoorShadows=true, outsideShadows=false;
 shadowToggleButton.onclick = () => {
   setShadowsEnabled(!renderer.shadowMap.enabled);

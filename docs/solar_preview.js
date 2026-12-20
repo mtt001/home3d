@@ -162,9 +162,26 @@ export function installSolar({T,toon,scene,renderer,sun,hemisphere,interiorFill,
   document.querySelector('#daylightToggle').addEventListener('click',stop,true);
   window.addEventListener('home3d:daylight',stop,true);
   rain.addEventListener('change',()=>{if(saved){pause();live=false;record=null;sky.value=rain.value;update()}});
-  return ({kind,minute})=>{
+  const command=({kind,minute})=>{
     if(!saved){start();panel.hidden=true;}
     if(kind==='time'){time.value=minute;time.oninput();}
     else {lamp.checked=kind==='on';lamp.onchange();}
   };
+
+  let prior;
+  command.replay=function(minute){
+    if(minute===null){
+      if(!prior)return;
+      live=prior.live;time.value=prior.time;auto.checked=prior.auto;lamp.checked=prior.lamp;
+      if(prior.enabled)update();else stop();
+      prior=null;return;
+    }
+    if(!prior){
+      prior={enabled:!!saved,live,time:time.value,auto:auto.checked,lamp:lamp.checked};
+      if(!saved){start();panel.hidden=true;}
+      pause();live=false;auto.checked=true;
+    }
+    time.value=minute;update();
+  };
+  return command;
 }

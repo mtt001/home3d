@@ -63,6 +63,8 @@ export function station(id,items,nav,start){
 }
 
 export function createLife({host,begin,stop,clock=Date.now}){
+  let replay=null;
+  const time=()=>replay??clock();
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
   const chip=document.createElement('div');
   chip.style.cssText='position:absolute;bottom:24%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:71;background:#211d19b8;color:#fff6e5;border-radius:24px;padding:7px 16px;font:500 15px system-ui;white-space:nowrap';
@@ -74,21 +76,28 @@ export function createLife({host,begin,stop,clock=Date.now}){
   }
   function start(){
     idle=0;
-    const [,id,label]=scheduled(clock());
+    const [,id,label]=scheduled(time());
     current=begin(id);
     if(!current)return;
     elapsed=check=0;host.dataset.fpvLife='1';
     chip.textContent=label;chip.hidden=false;
   }
   function input(e){
+    if(replay!==null)return;
     if((e.type==='pointerdown'||e.type==='touchstart'||e.type==='keydown')&&e?.target?.closest?.('[data-action="life"]')){idle=0;return;}
     cancel();
   }
   for(const name of ['pointerdown','pointermove','wheel','keydown','touchstart'])
     window.addEventListener(name,input,{capture:true,passive:true});
   return {
+    replay(ms){
+      const before=replay;
+      replay=ms;
+      if(ms===null){cancel();return;}
+      if(before===null||scheduled(before)[1]!==scheduled(ms)[1]){cancel();start();}
+    },
     toggle(){if(current)cancel();else start();},cancel,
-    reset(){cancel();fade=0;last=null;},
+    reset(){replay=null;cancel();fade=0;last=null;},
     get active(){return !!current;},
     get pose(){return fade>0?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
@@ -98,7 +107,7 @@ export function createLife({host,begin,stop,clock=Date.now}){
         if(idle>=60){start();return;}
       }else if((check+=dt)>=1){
         check=0;
-        if(scheduled(clock())[1]!==current.id){cancel();idle=59;}
+        if(scheduled(time())[1]!==current.id){cancel();idle=59;}
       }
       if(current&&!walking&&!current.path?.length){
         if(!elapsed)last={...current};
