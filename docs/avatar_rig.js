@@ -307,7 +307,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
   // ground, `idle` the standing weight; their sum is how much of the clip's own leg pose this replaces.
   const heelLift = [0, 0];
   let kneeOut = 0.12;
-  function plantLegs(level, idle, phase, cycle, dt, clock, floor) {
+  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -394,7 +394,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     // The grounding pass only ever follows the feet, so a pelvis that has sunk (a leg out of reach for a moment) would stay
     // low. Whatever raise the clip pose cannot give is handed back slowly to the model's own height.
     if (level > 0.05 && drop < -PELVIS_RAISE * unit) model.position.y += clampNumber((-PELVIS_RAISE * unit - drop) * 0.25, 0, 0.6 * unit) / unit;
-    drop = clampNumber(drop, -PELVIS_RAISE * unit, 1e3);
+    drop = clampNumber(drop, -PELVIS_RAISE * unit * (1 - seatedWeight), 1e3);
     if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
     solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
     // The GLB already pitches the shoe at push-off. Limit the combined
@@ -523,7 +523,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
    * @param {number} s.dt        frame time in seconds (drives the turning steps)
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor } = {}) {
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, seatedWeight = 0 } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
   const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -588,7 +588,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
       const toeUp = 0.2 * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -731,7 +731,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const exLast = makePose(), exTarget = new THREE.Vector3(), exHandQ = new THREE.Quaternion(), exHandM = new THREE.Matrix4();
   const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
   let exW = 0;
-  let sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
+  let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const seatPlay = { reaches: [
@@ -810,7 +810,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return null;
   };
 
-  const applyFallbackPose = ({ crouched, seated }) => {
+  const applyFallbackPose = ({ crouched, seated, weight }) => {
     clearFallbackPose();
     const hips = findBone([/hips|pelvis|root/i]);
     const spine = findBone([/abdomen|spine/i]);
@@ -828,7 +828,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       if (!bone) return;
       const target = property === 'position' ? bone.position : bone.rotation;
       changes.push([target, axis, target[axis]]);
-      target[axis] += delta;
+      target[axis] += delta * weight;
     };
     // Lower the shared body frame so both hip and upper-leg joints descend.
     // The normalized group uses centimetres for its position.
@@ -996,9 +996,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const seatedAnimation = Boolean(seated && actions.sit);
     const sitting = Boolean(gait && sitE > 0.001 && (seatedAnimation || (!seated && !crouched)));
     if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated));
-    if (gait && !crouched && !seated && (poseName === 'walk' || poseName === 'idle')) {
+    if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
-      gait.apply({ phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: Array.isArray(leashHeld) ? leashHeld : Number(leashHeld), speed: speedScale, clock: gaitState.clock,
         cycle: 92 + 106 * gaitState.stairsW, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
@@ -1022,8 +1022,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         }
       }
     }
-    if ((crouched || seated) && !seatedAnimation) {
-      applyFallbackPose({ seated: Boolean(seated), crouched: Boolean(crouched && !seated) });
+    // The home GLB has no squat clip. Ease the fallback on top of
+    // the same planted idle stance on both sides of the transition.
+    crouchT = seated ? 0 : clampNumber(crouchT + (crouched && !actions.crouch ? 1 : -1) * smoothDt / .45, 0, 1);
+    if ((crouchT > 0 || seated) && !seatedAnimation) {
+      applyFallbackPose({ seated: Boolean(seated), crouched: crouchT > 0, weight: seated ? 1 : smoothStep(crouchT) });
     }
     const neck = findBone([/^neck$/i, /neck/i]);
     const head = findBone([/^head$/i, /head/i]);

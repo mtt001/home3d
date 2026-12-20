@@ -119,11 +119,15 @@ function plank(o, t) { return lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * Math.cos(t *
 function jacks(o, p) {
   stand(o);
   const open = cosine(p);   // 0 closed, 1 open at half time
-  const hop = 5 * Math.sin(2 * Math.PI * p) ** 2;   // two small hops per rep, one at each end
+  // The feet travel only in the air. Reserve 0.14 s per landing
+  // while the arms keep their original continuous swing.
+  const flight = Math.max(0, Math.min(1, (p % .5 - .07) / .36));
+  const spread = p < .5 ? sm(flight) : 1 - sm(flight);
+  const hop = flight === 1 ? 0 : 5 * Math.sin(Math.PI * flight) ** 2;
   o.pu = DIMS.hipU + hop - 6.5 * open; o.pf = DIMS.hipF; o.hop = Math.max(0, hop);   // the hips sink a little as the legs open: the legs are only so long
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
-    f.s = SIDE[i] * mix(10, 36, open); f.u = DIMS.ankle + Math.max(0, hop);
+    f.s = SIDE[i] * mix(10, 36, spread); f.u = DIMS.ankle + Math.max(0, hop);
     // the arm swings through the frontal plane from hanging to overhead
     const a = open * Math.PI * 0.97, r = DIMS.arm * 0.97;
     h.s = SIDE[i] * (DIMS.shoulderS + r * Math.sin(a)); h.u = (DIMS.hipU + DIMS.torso + hop - 6.5 * open) - r * Math.cos(a); h.f = DIMS.hipF + 1;
