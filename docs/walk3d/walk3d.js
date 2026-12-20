@@ -375,9 +375,18 @@ shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const audio=createJourneyAudio();
-let lake=null,watchLake=false;
+let lake=null,watchLake=false,closeLens=null,watchFetch=false;
+const closeButton=$('closeFetch');
+function setFetch(on){
+  if(on&&watchLake)setLake(false);
+  watchFetch=on;
+  closeButton.setAttribute('aria-pressed',String(on));
+  closeButton.textContent=on?'跟隨・Follow':'玩球近景・Close';
+}
+closeButton.onclick=()=>setFetch(!watchFetch);
 const lakeButton=$('lake');
 function setLake(on){
+  if(on&&watchFetch)setFetch(false);
   watchLake=on;
   lakeButton.setAttribute('aria-pressed',String(on));
   lakeButton.textContent=on?'跟隨・Follow':'賞鴨・Ducks';
@@ -410,6 +419,9 @@ if(game&&parkRoute)import('./park_garden.js').then(({buildGarden})=>{
 function loadStreet(){
   if(!parkRoute||street)return;
   street={};
+  import('./fetch_camera.js').then(({fetchCamera})=>{
+    closeLens=fetchCamera(T);
+  }).catch(error=>console.warn('Using the standard park camera',error));
   import('./lake_family.js').then(({lakeFamily})=>{
     lake=lakeFamily(T,scene,W.water.find(w=>w.n==='大湖'),inside);
   }).catch(error=>console.warn('Lake wildlife unavailable',error));
@@ -469,6 +481,7 @@ let R=0,done=0,next=0,playing=false,pause=0,phase=0,speed=2,mode=0,snap=true;
 let manual=false,followRadius=6.3,travelSign=1,coreYaw=null;
 const held=new Map();
 function seek(distance){
+  closeLens?.reset();if(watchFetch)setFetch(false);
   returning=false;gameTime=0;travelSign=1;
   scent=null;lastSniff=-Infinity;playBlend=0;stride=distance;
   done=clamp(distance,0,routes[R].len);pause=phase=0;snap=true;
@@ -562,6 +575,7 @@ if(params.has('metres'))seek(clamp(Number(params.get('metres'))||0,0,routes[R].l
 if(!core&&params.has('air'))for(let i=0;i<3;i++)$('cam').click();
 let frames=0,last=performance.now(),fps=0,maxCalls=0;
 const clock=new T.Clock();
+function drawScene(){r.render(scene,cam);}
 function loop(){
   const dt=Math.min(.12,clock.getDelta()),rt=routes[R];
   const detailed=!!rt.rt.park&&live&&!quality.reduced;
@@ -684,6 +698,8 @@ function loop(){
   lake?.update(nearLake,dt,dark,rain);
   lakeButton.hidden=!(nearLake&&mode===0&&!returning&&rt.len-done<25);
   if(watchLake&&(lakeButton.hidden||manual))setLake(false);
+  closeButton.hidden=!(closeLens&&detailed&&beat&&mode===0&&dogs.every(d=>d.visible));
+  if(watchFetch&&(closeButton.hidden||manual))setFetch(false);
   garden?.update({enabled:live&&rt.rt.meadow,p,dt,beat,dogs,dark,rain,reduced:quality.reduced});
   $('goHome').hidden=!rt.rt.meadow||returning||done<=0;
   if(ownerHands) { hands[0].copy(ownerHands[0]); hands[1].copy(ownerHands[1]); }
@@ -829,8 +845,9 @@ function loop(){
   }
   updateTrailMap({routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y});
   updateSpatialVisibility(roadMeshes,cam,scene.fog.far);
-  if(lake)lake.frame(cam,watchLake,dt,()=>r.render(scene,cam));
-  else r.render(scene,cam);
+  const drawParty=()=>closeLens?closeLens.frame(cam,watchFetch,beat,dogs,dt,drawScene):drawScene();
+  if(lake)lake.frame(cam,watchLake,dt,drawParty);
+  else drawParty();
   frames++;maxCalls=Math.max(maxCalls,r.info.render.calls);
   const now=performance.now();
   if(!stats.hidden&&!stats.textContent)stats.textContent=r.info.render.calls+' 次繪製';

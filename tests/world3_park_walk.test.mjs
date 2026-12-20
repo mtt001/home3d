@@ -454,3 +454,45 @@ test('The bill dips into the water and contact rings expand in place then disapp
     }
   }
 });
+
+import {fetchCamera} from '../docs/walk3d/fetch_camera.js';
+test('Park close view keeps both throws in frame and clears dogs, owner and benches',{skip:!threePath},async()=>{
+  const T=await import(threePath),p=new T.Vector3(-66,16,-766.4);
+  const camera=new T.PerspectiveCamera(56,1376/1032,.1,820),lens=fetchCamera(T);
+  const dogs=[new T.Group(),new T.Group()];
+  camera.position.copy(p).add(new T.Vector3(0,3,-6));camera.lookAt(p);
+  const start=camera.position.clone(),base=camera.quaternion.clone();
+  let last,rotation;
+  for(let i=0;i<PLAY_SECONDS*60;i++){
+    const beat=parkBeat(i/60);
+    dogs.forEach((dog,k)=>{
+      const q=parkDog(p,k,beat);
+      dog.position.lerp(new T.Vector3(q.x,p.y,q.z),i?-Math.expm1(-7/60):1);
+    });
+    lens.frame(camera,true,beat,dogs,1/60,()=>{
+      camera.updateMatrixWorld();
+      const v=camera.position;
+      if(i>75){
+        assert.ok(Math.hypot(v.x-p.x,v.z-p.z)>1.35);
+        assert.ok(Math.hypot(Math.abs(v.x-p.x)-4.8,Math.max(0,Math.abs(v.z-p.z-2.8)-.85))>.45);
+        for(const {position:q} of dogs)assert.ok(Math.hypot(q.x-v.x,q.z-v.z)>.56);
+        assert.ok(last.distanceTo(v)<.15);
+        assert.ok(rotation.angleTo(camera.quaternion)<.11);
+        const dog=dogs[beat.round].position.clone();
+        dog.y+=.24;dog.project(camera);
+        assert.ok(Math.max(Math.abs(dog.x),Math.abs(dog.y))<.65);
+        if(beat.t>=1.5&&beat.t<=3.8){
+          const ball=new T.Vector3(p.x+(beat.round?-1:1)*(.25+2.74*beat.toss),
+            p.y+beat.lift+BALL_RADIUS,p.z+3.87*beat.toss).project(camera);
+          assert.ok(Math.max(Math.abs(ball.x),Math.abs(ball.y))<.91&&ball.z<1);
+        }
+      }
+      last=v.clone();rotation=camera.quaternion.clone();
+    });
+    assert.ok(camera.position.equals(start)&&camera.quaternion.equals(base));
+  }
+  for(let i=0;i<120;i++)lens.frame(camera,false,null,dogs,1/60,()=>{last=camera.position.clone();});
+  assert.ok(last.equals(start));
+  lens.reset();
+  lens.frame(camera,false,null,dogs,1/60,()=>assert.ok(camera.position.equals(start)));
+});
