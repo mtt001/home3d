@@ -319,3 +319,26 @@ test('the avatar keeps its budget: no new meshes, still under 25k triangles', { 
   rig.avatar.root.traverse((n) => { if (n.isMesh && n.visible) triangles += (n.geometry.index ? n.geometry.index.count : n.geometry.attributes.position.count) / 3; });
   assert.ok(triangles < 25000, `${triangles} triangles`);
 });
+
+test('R7: the hands never touch the head in any move or transition (palms stay clear of the head sphere)', { skip }, async () => {
+  const rig = await make();
+  const ex = createExercise(); ex.start();
+  const centre = new rig.THREE.Vector3(), up = new rig.THREE.Vector3();
+  let nearest = Infinity, where = '';
+  const frames = Math.round((TOTAL * 1.02) / DT);
+  for (let i = 0; i < frames; i++) {
+    const s = ex.update(DT);
+    rig.avatar.update({ x: 0, z: 0, yaw: 0, visible: true, dt: DT, exercise: s.active ? { pose: s.pose } : null });
+    if (i % 3) continue;
+    rig.avatar.root.updateMatrixWorld(true);
+    const headBone = rig.bone('head');
+    up.set(0, 1, 0).transformDirection(headBone.matrixWorld);   // the head's own up
+    centre.copy(rig.at('head')).addScaledVector(up, 9);          // middle of the skull, a little above the head joint
+    for (const side of ['l', 'r']) {
+      const palm = rig.at('palm' + side), d = palm.distanceTo(centre);
+      if (d < nearest) { nearest = d; where = `${s.label || 'idle'} ${side}`; }
+    }
+  }
+  // The skull is about 9 cm in radius: a palm 14 cm from its centre is still about 5 cm clear of the hair.
+  assert.ok(nearest > 14, `closest palm to the skull centre: ${nearest.toFixed(1)} cm during ${where}`);
+});

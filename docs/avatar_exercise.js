@@ -85,9 +85,10 @@ function squat(o, p) {
   const reach = sm(d * 1.4);   // arms swing up in front of the chest as he sinks
   for (let i = 0; i < 2; i++) {
     const h = o.hands[i], hang = DIMS.handHang;
-    h.s = mix(SIDE[i] * hang.s, SIDE[i] * 7, reach);
-    h.f = mix(hang.f, sh.f + 42, reach);
-    h.u = mix(hang.u, sh.u - 6, reach);
+    // Counter-balance: arms reach straight out at chest height, shoulder width apart, well clear of the face.
+    h.s = mix(SIDE[i] * hang.s, SIDE[i] * 14, reach);
+    h.f = mix(hang.f, sh.f + 38, reach);
+    h.u = mix(hang.u, sh.u - 17, reach);
   }
   return o;
 }
