@@ -46,3 +46,37 @@ test('TV companion curls on a free cushion, never in the owner seat',()=>{
   }
   assert.ok(slept);
 });
+
+test('LIFE hands one activity value to the brain and suspends proximity chase only while responding',async()=>{
+  const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+  const room=html.split('runtimeBrain.setLivingRoom?.(')[1].split('}:null);')[0];
+  assert.equal(room.match(/ownerActivity\s*:/g)?.length,1);
+  assert.match(room,/ownerActivity:\s*fpv\.ownerActivity/);
+  const {station}=await import('./owner_life.js');
+  const {createNav}=await import('./fpv_nav.js');
+  const m=load(),nav=createNav(m,()=>m.furniture),brain=makeDogBrain(m,m.furniture);
+  let last=nav.spawn();
+  for(const id of ['cook','eat','desk','tv']){
+    const a=station(id,m.furniture,nav,last);
+    last=a.end;
+    const ownerActivity={...(a.seat||last),id,yaw:a.yaw,itemId:a.itemId};
+    const context={life:true,owner:last,ownerActivity,seatItemId:a.seat?.itemId,tv:id==='tv'};
+    brain.setLivingRoom({...context,needs:false});
+    assert.equal(brain.respondingToOwner,false);
+    brain.setLivingRoom({...context,needs:true});
+    assert.equal(brain.respondingToOwner,true);
+    const seen=new Set();
+    for(let i=0;i<600;i++)for(const d of brain.update(.1)){
+      const distance=Math.hypot(d.x-ownerActivity.x,d.y-ownerActivity.y);
+      if(id==='tv'){
+        if(d.sofa==='sleep'){
+          assert.ok(distance>=54);
+          seen.add(d.id);
+        }
+      }else if(distance<145&&d.activity===(id==='desk'?'desk':'beg')&&d.state===(id==='desk'?'down':'sit'))seen.add(d.id);
+    }
+    assert.ok(seen.size>=(id==='tv'?1:2),id);
+  }
+  brain.setLivingRoom(null);
+  assert.equal(brain.respondingToOwner,false);
+});

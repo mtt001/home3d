@@ -735,6 +735,7 @@ export function makeDogBrain(model, items) {
   }
 
   return { get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
+    get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
     get guiding(){return agents.some(a=>a.guidePaused||a.guideTarget||a.guideRoute);}, setRoutine,bowlFor,playPoint,playMove,playHold,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

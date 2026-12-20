@@ -207,7 +207,7 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     const nearby = new Set();
     const guidedDogId = getDogGuideId?.();
     for (const dog of dogs) if (distance(point, dog) < 210) {
-      if (dog.id === guidedDogId || brain.isPlaying?.(dog.id)) continue;
+      if (brain.respondingToOwner || dog.id === guidedDogId || brain.isPlaying?.(dog.id)) continue;
       // In the living room the greeting and fetch controller handles settling.
       // A rotating chase target would immediately pull them away again.
       if(point.x>=640&&point.x<=920&&point.y>=75&&point.y<=370)continue;
