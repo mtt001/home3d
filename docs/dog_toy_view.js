@@ -108,9 +108,10 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
       return;
     }
     const start=game.looseEnd??grip;
-    const at=(t,out)=>out.set(start.x+(toy.x-start.x)*t-cx,
-      Math.max(3.7,start.h+(toy.h-start.h)*t-Math.sin(Math.PI*t)*14*(1-force/26)),
-      start.y+(toy.y-start.y)*t-cy);
+    const at=(t,out)=>{
+      Toys.ropePoint(start,toy,force,t,out);
+      out.x-=cx;out.z-=cy;return out;
+    };
     for(let i=0;i<12;i++){
       const m=rope.children[i];
       at(i/12,v);at((i+1)/12,delta).sub(v);

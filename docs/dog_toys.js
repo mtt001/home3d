@@ -44,9 +44,16 @@ export function advanceToy(p,boxes,dt){
     }
   }
 }
+// Joint positions shared by the renderer and the 12-link collision audit.
+export function ropePoint(start,end,force,t,out){
+  return out.set(start.x+(end.x-start.x)*t,
+    Math.max(3.7,start.h+(end.h-start.h)*t-Math.sin(Math.PI*t)*14*(1-force/26)),
+    start.y+(end.y-start.y)*t);
+}
 export function game(brain,random=Math.random,cue=()=>{}){
   const boxes=obstacles(brain.toyGrid);
   let phase='',age=0,time=0,next=0,carrier,stolen=false,force=0,last=85;
+  let flank;
   let toy=null,looseEnd=null,won=false;
   const enter=s=>{phase=s;age=0;next=0;};
   const stop=()=>{
@@ -79,9 +86,27 @@ export function game(brain,random=Math.random,cue=()=>{}){
     const speed=110+clamp(power,0,1)*370;
     toy=kind==='ball'?aim(owner,yaw,speed):{kind,x:owner.x,y:owner.y,h:103,vx:0,vy:0,vh:0};
     if(!toy)return false;
+    // Give the outside runner a parallel approach instead of sending both
+    // dogs down the same grid line. Keep the inside runner on the ball.
+    flank=null;
+    if(kind==='ball'&&brain.poses.length===2){
+      const x=Math.cos(yaw),y=Math.sin(yaw);
+      const side=d=>(d.x-owner.x)*x+(d.y-owner.y)*y;
+      const [a,b]=brain.poses;
+      const outer=Math.abs(side(a))>Math.abs(side(b))?a:b;
+      const sign=Math.sign(side(outer));
+      if(side(a)*side(b)>0)flank={id:outer.id,x:x*sign,y:y*sign};
+    }
     enter(kind==='rope'?'invite':'race');
     for(const d of brain.poses)brain.playHold(d.id,angle(d,owner));
     return true;
+  }
+  function lane(target,d,width){
+    if(!flank)return target;
+    const k=d.id===flank.id?width:-width;
+    const p={x:target.x+k*flank.x,y:target.y+k*flank.y};
+    const slot=brain.playPoint(p);
+    return slot&&dist(p,slot)<20?slot:target;
   }
   function tick(dt,owner,hand,mouth,pull=0){
     if(!phase)return;
@@ -104,7 +129,11 @@ export function game(brain,random=Math.random,cue=()=>{}){
         toy.x+=(slot.x-toy.x)*k;toy.y+=(slot.y-toy.y)*k;toy.h+=(30-toy.h)*k;
       }else advanceToy(toy,boxes,dt);
       if(next<=0){
-        for(const d of dogs)brain.playMove(d.id,toy,115+Traits.personality?.(d.id).energy*52);
+        for(const d of dogs){
+          const outside=d.id===flank?.id&&dogs.length===2&&time<4;
+          const goal=outside?lane(toy,d,60):toy;
+          brain.playMove(d.id,goal,115+Traits.personality?.(d.id).energy*52);
+        }
         next=.36;
       }
       const winner=dogs.sort((a,b)=>dist(a,toy)-dist(b,toy))[0];
@@ -131,7 +160,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
     if(phase==='return'){
       if(next<=0){
         brain.playMove(carrier,owner,128);
-        if(mate&&!stolen)brain.playMove(mate.id,dog,145);
+        if(mate&&!stolen)brain.playMove(mate.id,lane(dog,mate,36),145);
         next=.45;
       }
       if(mate&&!stolen&&age>.4&&dist(mate,dog)<42){
