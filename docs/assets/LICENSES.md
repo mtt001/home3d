@@ -291,3 +291,8 @@ in `walk3d/lake_runoff.js`. No external assets.
 
 Original procedural flight curves, pulsing glows and view-dependent water
 glints in `walk3d/lake_fireflies.js`. No texture, photo or external model.
+
+### WORLD3 · Fetch reactions
+
+Original procedural waiting steps, head tilts and wag timing in
+`walk3d/park_game.js`. Uses the existing dog rig without new meshes or textures.
