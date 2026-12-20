@@ -24,6 +24,35 @@ export function turnTo(yaw, facing, goal, dt) {
   return { yaw: camera, bodyYaw: facing + limit(gap, .56), gap: Math.abs(gap) };
 }
 
+/**
+ * Third person only. Preserve a camera-relative stick, but give the visible
+ * feet time to turn. Read the legal direction before beginning a step: a
+ * diagonal stick can slide straight along the side of a cabinet. The caller
+ * still resolves collisions on the actual, eased displacement.
+ */
+export function steerManual(nav, point, {x,y,driveX,driveY,facing,dt}) {
+  const reach=Math.max(1,150*dt);
+  const next=nav.move?.(point,x*reach,y*reach);
+  if(!next)return null;
+  const dx=next.x-point.x, dy=next.y-point.y;
+  const blocked=Math.hypot(dx,dy)<.001;
+  const heading=blocked?Math.atan2(x,-y):Math.atan2(dx,-dy);
+  const gap=difference(heading,facing);
+  const pace=Math.hypot(driveX,driveY);
+  // Finish the old stride while braking, even on an immediate reversal.
+  if(Math.abs(gap)>.40&&pace>0) {
+    const brake=Math.max(0,1-13*dt/pace);
+    return {x:driveX*brake,y:driveY*brake,bodyYaw:facing};
+  }
+  // The rig's planted turn owns the feet. Ease forward only after the
+  // hips catch up; small corrections keep full speed through an arc.
+  const ramp=Math.max(0,Math.min(1,(.40-Math.abs(gap))/.22));
+  const ease=1-Math.exp(-12*dt);
+  const weight=ramp*ramp*(3-2*ramp)/reach;
+  return { x:driveX+(dx*weight-driveX)*ease, y:driveY+(dy*weight-driveY)*ease,
+    bodyYaw:facing+limit(gap,.48) };
+}
+
 /** Plan the next stride without consuming the route. The caller can still
  * shorten this stride to wait behind the guide dog. Distances in cm. */
 export function steerRoute(point, route, {yaw, facing = yaw, speed, maxSpeed = 150, dt}) {
