@@ -7,7 +7,7 @@
 #nlPanel output{display:block;padding:10px 2px;overflow-wrap:anywhere}
 #nlPanel summary{cursor:pointer;line-height:44px}
 @media(max-width:440px){#stage .home-dock.with-command nav button{padding:3px;min-width:0;overflow-wrap:anywhere}}
-#nlPanel .home-chat{max-height:125px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+#nlPanel .home-chat{display:block;padding:0;max-height:125px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
 #nlPanel .home-chat p{margin:2px 0 9px}
 #nlPanel .home-chat b{display:block;text-align:right;color:#08645d;padding:2px 6px}
 #nlPanel .home-chat span{display:inline-block;padding:8px 12px;border-radius:14px 14px 14px 3px;background:#dcefe9}
@@ -15,3 +15,19 @@
 /* Reading a reply on touch screens need not keep keyboard focus. */
 #stage.grouped[data-rest]:not([data-immersive]) .home-dock.with-command:has(#nlPanel:not([hidden])){opacity:1!important;visibility:visible;pointer-events:auto!important}
 #stage #view3d{transition:filter .65s ease-in-out}
+#companionBook{box-sizing:border-box;width:min(730px,94vw);max-height:88dvh;border:1px solid #ecd9b5;border-radius:22px;color:#29453e;background:#fff9eb;padding:clamp(16px,3vw,30px);font:16px/1.6 system-ui;box-shadow:0 20px 60px #17211d44}
+#companionBook::backdrop{background:#102c2b70}
+#companionBook :is(header,footer){display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:static;background:none;padding:0;border:none}
+#companionBook :is(header div,footer span){flex:1}
+#companionBook h2{font:700 30px/1.4 serif;margin:0}
+#companionBook :is(small,footer){font:600 13px system-ui;color:#755038}
+#companionBook button{padding:6px 12px;min-height:44px;min-width:44px;border:1px solid #dbccac;background:white;color:#28584a;border-radius:12px;font:600 15px system-ui}
+#companionBook .totals{background:#24594d;color:white;border-radius:12px;padding:10px 14px}
+#companionBook article{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;margin:20px 0}
+#companionBook ol{margin:0;padding:0;max-height:40dvh;overflow:auto;background:repeating-linear-gradient(transparent 0 39px,#dfd9c7 39px 40px);line-height:40px;list-style:none}
+#companionBook time{font:600 14px monospace;color:#986335;margin-right:12px}
+#companionBook section{display:block;max-height:40dvh;overflow:auto;padding:9px;color:#735237;background:#f2e8d4;border-radius:8px}
+#companionBook figure{background:white;padding:8px;margin:5px 4px 18px;transform:rotate(-2deg);box-shadow:1px 3px 8px #44332333;font:14px/2 serif;text-align:center}
+#companionBook figure:nth-child(even){transform:rotate(2deg)}
+#companionBook img{width:100%;display:block}
+@media(max-width:580px){#companionBook article{grid-template-columns:1fr}}

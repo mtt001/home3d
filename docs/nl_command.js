@@ -66,6 +66,9 @@ export function install(ctx){
     }
     button(tools,'今日運動',()=>fill('今天做什麼運動'));
     button(tools,'一起散步',()=>fill('大家去散步'));
+    if(new URLSearchParams(location.search).get('journal')!=='off')import('./companion_journal.js').then(({installJournal})=>{
+      const open=button(tools,'今日手帳',()=>{});open.dataset.journal='';installJournal(ctx,open);
+    }).catch(()=>{});
   }
   function fill(text,dog,plan){
     replay=plan;

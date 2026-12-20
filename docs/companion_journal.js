@@ -1,0 +1,113 @@
+const key='home3d.companion.today.v1';
+const pad=n=>String(n).padStart(2,'0');
+const dateKey=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-');
+const time=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const photoOK=s=>typeof s==='string'&&s.length<180000&&/^data:image\/jpeg;base64,[\w+/=]+$/.test(s);
+const kinds={fitness:'運動',walk:'散步',play:'玩耍',nap:'小睡'};
+export function dailyBook(storage=()=>localStorage,now=()=>new Date()){
+  let day=dateKey(now()),entries=[],photos=[],active=new Set(),enabled=true,persistent=true;
+  try{
+    const old=JSON.parse(storage().getItem(key)||'null');
+    enabled=old?.enabled!==false;
+    if(old?.day===day){
+      entries=old.entries.filter(e=>Object.hasOwn(kinds,e?.kind)&&typeof e.text==='string'&&typeof e.time==='string').slice(-80);
+      photos=old.photos.filter(p=>photoOK(p?.src)&&typeof p.time==='string').slice(-4);
+    }else if(old)save();
+  }catch{persistent=false;}
+  function save(){
+    try{storage().setItem(key,JSON.stringify({day,entries,photos,enabled}));persistent=true;}
+    catch{persistent=false;}
+  }
+  function roll(){
+    const next=dateKey(now());
+    if(day!==next){day=next;active.clear();entries=[];photos=[];save();}
+  }
+  return {
+    read(){roll();return {day,entries,photos,enabled,persistent};},
+    toggle(){enabled=!enabled;active.clear();save();},
+    clear(){entries=[];photos=[];save();},
+    record(rows){
+      roll();
+      if(!enabled)return;
+      const next=new Set();
+      let changed=false;
+      for(const [id,kind,text] of rows){
+        if(!Object.hasOwn(kinds,kind))continue;
+        if(!active.has(id)&&!next.has(id)){entries.push({time:time(now()),kind,text});changed=true;}
+        next.add(id);
+      }
+      active=next;
+      if(changed){entries=entries.slice(-80);save();}
+    },
+    photo(src){
+      roll();
+      if(!enabled||!photoOK(src))return;
+      photos=[...photos,{src,time:time(now())}].slice(-4);save();
+    }
+  };
+}
+const who=id=>id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗';
+export function activities({walking,move,owner,phase,lead,poses=[],toy}){
+  if(walking)return [['walk','walk','主人帶瑪吉、莎拉出門散步']];
+  const rows=[];
+  if(move)rows.push(['exercise','fitness',move==='jog'?'主人開始原地超慢跑':'主人開始運動']);
+  if(owner==='sleep')rows.push(['sleep','nap','主人躺下休息']);
+  if(toy)rows.push(['toy','play','狗狗在玩玩具']);
+  if(['throw','pick','carry','give','invite','search','find','pet'].includes(phase))
+    rows.push(['play','play',who(lead)+(['search','find'].includes(phase)?'在找玩具':phase==='pet'?'享受摸摸':'在玩球')]);
+  for(const p of poses){
+    if(p.sofa==='sleep'||p.activity==='nest'||p.state==='down'&&!p.activity)
+      rows.push([p.id,'nap',who(p.id)+(p.sofa==='sleep'?'在沙發上小睡':'趴下休息')]);
+  }
+  return rows;
+}
+export function installJournal(ctx,openButton){
+  const book=dailyBook();
+  const page=document.createElement('dialog');
+  page.id='companionBook';page.setAttribute('aria-label','今日手帳');
+  page.innerHTML=`<header><div><small></small><h2>我們的一天</h2></div><button aria-label="關閉手帳">×</button></header>
+    <p class="totals"></p><article><ol></ol><section></section></article>
+    <footer><span></span><button></button><button>清除今天</button></footer>`;
+  ctx.stage.append(page);
+  const q=s=>page.querySelector(s),[close,toggle,clear]=page.querySelectorAll('button');
+  const render=()=>{
+    const {day,entries,photos,enabled,persistent}=book.read();
+    q('small').textContent=day.replaceAll('-',' . ')+'　／　瑪吉與莎拉';
+    q('.totals').textContent=Object.entries(kinds).map(([k,v])=>v+' '+entries.filter(e=>e.kind===k).length).join('　');
+    q('ol').replaceChildren();q('section').replaceChildren();
+    if(!entries.length)q('ol').textContent='今天的第一筆回憶，從運動、散步或陪狗狗玩開始。';
+    for(const e of [...entries].reverse()){
+      const li=document.createElement('li'),stamp=document.createElement('time');
+      stamp.textContent=e.time;li.append(stamp,e.text);q('ol').append(li);
+    }
+    if(!photos.length)q('section').textContent='到「鏡頭」開啟攝影，按拍照把這一刻留在這裡。';
+    for(const p of [...photos].reverse()){
+      const frame=document.createElement('figure'),img=document.createElement('img');
+      img.src=p.src;img.alt='家中留影';frame.append(img,'家中留影　'+p.time);q('section').append(frame);
+    }
+    q('footer span').textContent=persistent?'只存本機・今日活動與最近四張縮圖':'儲存空間不足或不可用・變更僅留本頁';
+    toggle.textContent=enabled?'暫停記錄':'繼續記錄';
+    clear.disabled=!entries.length&&!photos.length;
+  };
+  close.onclick=()=>page.close();
+  toggle.onclick=()=>{book.toggle();render();};
+  clear.onclick=()=>{if(confirm('清除今日手帳和縮圖？')){book.clear();render();}};
+  openButton.onclick=()=>{render();page.showModal();};
+  ctx.stage.addEventListener('home3d:cinema-shot',e=>{
+    if(!book.read().enabled)return;
+    try{
+      const canvas=e.detail,small=document.createElement('canvas');
+      small.width=360;small.height=Math.max(1,Math.round(360*canvas.height/canvas.width));
+      small.getContext('2d').drawImage(canvas,0,0,small.width,small.height);
+      book.photo(small.toDataURL('image/jpeg',.76));
+    }catch{/* A failed thumbnail must not interrupt the original photograph. */}
+  });
+  setInterval(()=>{
+    if(document.hidden||!book.read().enabled||ctx.stage.classList.contains('cinema'))return;
+    const before=book.read().entries.at(-1);
+    book.record(activities({walking:document.body.classList.contains('journey-active'),
+      move:ctx.fpv.workoutState?.move,owner:ctx.fpv.ownerActivity?.id,phase:ctx.play.game.phase,
+      lead:ctx.play.game.lead,poses:ctx.dogs?.().filter(p=>ctx.visible(p.id)),toy:ctx.tug?.()}));
+    if(page.open&&before!==book.read().entries.at(-1))render();
+  },1000);
+}

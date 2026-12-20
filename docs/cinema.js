@@ -224,6 +224,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
       }else normal();
       if(capture){
         encoding=true;
+        host.dispatchEvent(new CustomEvent("home3d:cinema-shot",{detail:canvas}));
         png(canvas).then(blob=>save(blob,'Home3D.png')).catch(()=>hint('無法儲存照片')).finally(()=>encoding=false);
       }
       if(film){
