@@ -225,3 +225,8 @@ No external assets or textures.
 
 Original procedural staggered paving, stone grain and edging in walk3d/park_paving.js.
 Generated locally on canvas, using the existing footway alignment. No external image.
+
+### WORLD3 · Garden lighting
+
+Original procedural canopy, bench and lantern shadow mask, and lamp falloff in
+walk3d/garden_shade.js. No external textures, models or photographs.

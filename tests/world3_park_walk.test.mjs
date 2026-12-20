@@ -748,3 +748,43 @@ test('Paving loads only near the park at full quality and fades back to the orig
     else globalThis.document=original;
   }
 });
+
+import {gardenShade} from '../docs/walk3d/garden_shade.js';
+test('Garden light fades between directional shade, rain and lamp pools and disables on low quality',{skip:!threePath},async()=>{
+  const T=await import(threePath),meadow={x:lawn[0],z:lawn[1]},ground=(x,z)=>15+x*.02-z*.01;
+  const original=globalThis.document;
+  const poles=[];
+  const ctx={setTransform(){},beginPath(){},fill(){},moveTo(){},lineTo(){},stroke(){},
+    ellipse(x,z,w){if(w===.19)poles.push([x,z]);}};
+  try{
+    globalThis.document={createElement:()=>({getContext:()=>null})};
+    assert.equal(gardenShade(T,meadow,ground,[]),null);
+    globalThis.document={createElement:()=>({getContext:()=>ctx})};
+    const {root,update}=gardenShade(T,meadow,ground,[[-4,10],[5,11],[-8,14],[10,9]]);
+    const shade=root.getObjectByName('Canopy and bench shadows'),lights=root.getObjectByName('Lantern pools');
+    assert.deepEqual(poles,[[-4.8,4.6],[4.8,4.6]]);
+    assert.equal(root.visible,false);
+    update(1/60,false,0,0);
+    assert.ok(shade.material.opacity>0&&shade.material.opacity<.06);
+    for(let i=0;i<90;i++)update(1/60,false,0,0);
+    assert.equal(lights.visible,false);
+    const sunny=shade.material.opacity;
+    update(1/60,false,0,1);
+    assert.ok(shade.material.opacity<sunny*.5);
+    update(1/60,false,1,0);
+    assert.ok(lights.visible&&lights.material.opacity>.45&&!shade.visible);
+    assert.ok(lights.geometry.index.count<shade.geometry.index.count*.25);
+    const {position,uv,color}=shade.geometry.attributes;
+    for(let i=0;i<position.count;i++){
+      const x=position.getX(i),z=position.getZ(i),rise=position.getY(i)-ground(x,z);
+      assert.ok(rise>0&&rise<.09);
+      assert.ok(Math.abs(uv.getY(i)*16+meadow.z-z)<.0001);
+      if(color.getX(i)>.1)assert.ok(Math.hypot(Math.abs(x-meadow.x)-4.8,z-meadow.z-4.6)<2.4);
+    }
+    for(let i=0;i<90;i++)update(1/60,true,1,0);
+    assert.equal(root.visible,false);
+  }finally{
+    if(original===undefined)delete globalThis.document;
+    else globalThis.document=original;
+  }
+});

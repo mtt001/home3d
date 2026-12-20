@@ -8,7 +8,7 @@ import {releaseFlight,playFloor,parkDog,carryPoint,BALL_RADIUS} from './park_gam
 export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,roads=[]){
   const root=new T.Group(),meadow=route.sample(route.len),b=modelBuilder(T);
   const {x,z}=meadow;
-  let paving=null,pavingRequested=false;
+  let paving=null,pavingRequested=false,shade=null;
   // Two timber benches and brass path lamps, outside the ball retrieval arcs.
   for(const side of [-1,1]){
     const a=x+side*4.8,c=z+2.8,y=ground(a,c);
@@ -26,7 +26,9 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,ro
   }
   const path=[[-75,-775],[-74,-771],[-73,-766],[-72,-761],[-69,-756],[-66,-753]];
   // Clustered crowns leave the central sightline along the path open.
-  for(const [a,c] of [[x-4,z+10],[x+5,z+11],[x-8,z+14],[x+10,z+9]]){
+  const trees=[[-4,10],[5,11],[-8,14],[10,9]];
+  for(const [dx,dz] of trees){
+    const a=x+dx,c=z+dz;
     const y=ground(a,c);
     b.round(a,y+1.7,c,.11,.24,3.6,0x79523d);
     for(let i=0;i<7;i++){
@@ -94,11 +96,17 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null,ro
       walkers.visible=turf.visible=!reduced;
       if(!pavingRequested&&!reduced&&roads.length){
         pavingRequested=true;
+        if(shadowMap)import('./garden_shade.js').then(({gardenShade})=>{
+          shade=gardenShade(T,meadow,ground,trees);
+          if(shade)root.add(shade.root);
+        }).catch(error=>console.warn('Using ambient park lighting',error));
         import('./park_paving.js').then(({parkPaving})=>{
           paving=parkPaving(T,roads,meadow,ground);
-          if(paving){paving.visible=false;root.add(paving);}
+          shade?.update(dt,reduced,dusk,wet);
+      if(paving){paving.visible=false;root.add(paving);}
         }).catch(error=>console.warn('Using the original lakeside path',error));
       }
+      shade?.update(dt,reduced,dusk,wet);
       if(paving){
         const mat=paving.material;
         mat.opacity+=((reduced?0:1)-mat.opacity)*-Math.expm1(-7*dt);
