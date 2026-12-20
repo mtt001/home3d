@@ -133,6 +133,7 @@ export function lifeRig(T,root,arms,model){
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
+  let milkGrip;
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
   function animate(pose,x,z,yaw){
@@ -259,7 +260,10 @@ export function lifeRig(T,root,arms,model){
       if(keys)keys.tap(arms,side,i,weight);
       else if(remote)arms.grip(side,weight*(i?.85:.14)*(contact?.grip??1));
       else if(serving)arms.grip(side,weight*.55*(i?(contact?.grip??1):serving.brace));
-      else if(milk)arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
+      else if(milk){
+        arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
+        if(i&&milk.grasp){milk.grasp(arms,weight);milkGrip=milk;}
+      }
       else if(prop.bite)arms.grip(side,weight*(i?.76:.18)*(contact?.grip??1));
       else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
@@ -305,6 +309,6 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
-  animate.restore=()=>{rest.restore();sleeper?.restore();};
+  animate.restore=()=>{milkGrip?.restore();milkGrip=null;rest.restore();sleeper?.restore();};
   return animate;
 }

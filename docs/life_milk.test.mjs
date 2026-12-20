@@ -32,6 +32,14 @@ test('4C milk: separate cap, tip to lower lip, reseal and return before door clo
     }
     return d;
   };
+  const digits = ['thumb-r', ...[0, 1, 2, 3].map((i) => 'finger-r-' + i + '-c')].map((name) =>
+    pads.find((p) => p.name === 'outfit-' + name),
+  );
+  const gaps = digits.map(() => 0);
+  const wrist = new T.Vector3(),
+    web = bone('thumb1r').position.clone();
+  let slip = 0,
+    held = 0;
   let last,
     step = 0,
     gap = 0,
@@ -61,16 +69,46 @@ test('4C milk: separate cap, tip to lower lip, reseal and return before door clo
       lipFrames++;
     }
     if (t >= 4.7 && t <= 8.1 && i % 6 === 0) {
-      grip = Math.max(grip, Math.abs(distance(bottle, 'r', 3.6, 7)), Math.abs(distance(cap, 'l', 2.13, 1.075)));
+      grip = Math.max(
+        grip,
+        Math.abs(distance(bottle, 'r', 3.6, 7)),
+        Math.abs(distance(cap, 'l', 2.13, 1.075)),
+      );
+    }
+    // Check each pad independently in bottle space. A single touching
+    // pinky cannot stand in for a cylindrical grasp.
+    if (i >= 177 && i <= 576) {
+      bottle.worldToLocal(v.copy(now[3]));
+      if (!held++) wrist.copy(v);
+      slip = Math.max(slip, wrist.distanceTo(v));
+      for (const [index, part] of digits.entries()) {
+        let gap = Infinity,
+          z;
+        for (let j = 0; j < part.vertexCount; j++) {
+          bottle.worldToLocal(outfit.localToWorld(outfit.getVertexPosition(part.vertexStart + j, v)));
+          const radius = v.y >= -3.5 && v.y <= 1.78 ? 3.6 : 3.55;
+          const d = Math.hypot(v.x, v.z) - radius;
+          if (d < gap) {
+            gap = d;
+            z = v.z;
+          }
+        }
+        gaps[index] = Math.max(gaps[index], Math.abs(gap));
+        assert.ok(index ? z < -2.5 : z > 2.5, 'thumb must oppose all four fingers');
+      }
     }
     if (t >= 9.8) {
       const center = root.worldToLocal(now[0].clone());
       assert.ok(center.distanceTo(v.set(19, 107.5 - root.position.y, -38)) < 0.01);
     }
   }
-  console.log({ step, gap, lipFrames, grip });
+  console.log({ step, gap, lipFrames, grip, gaps, held, slip });
+  assert.ok(held === 400 && gaps.every((g) => g < 0.1) && slip < 0.01);
   assert.ok(step < 2 && lipFrames >= 33 && gap < 0.01 && grip < 0.15);
+  avatar.update({ ...opts, life: { ...pose, t: 4.5 } });
+  assert.ok(bone('thumb1r').position.distanceTo(web) > 0.01);
   avatar.update(opts);
+  assert.ok(bone('thumb1r').position.distanceTo(web) < 1e-6);
   assert.equal(find('').parent.parent.visible, false);
 });
 test('lifeMilk=off retains the previous routine', async () => {
