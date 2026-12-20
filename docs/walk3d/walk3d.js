@@ -1,3 +1,4 @@
+import {curbReply} from './curb_reply.js';
 import {expressive} from '../motion_polish.js';
 import {curbLook} from './fetch_focus.js';
 import {pawSlope} from './paw_slope.js';
@@ -373,6 +374,7 @@ const man=owner.root,dogs=dogItems.map(item=>{
   return root;
 });
 scene.add(...dogs);
+const replies=dogs.map(dog=>curbReply(T,dog));
 const leashSystem=createWorldLeashes({THREE:T,scene,scale:.01});
 const leashes=leashSystem.meshes;
 const hands=[new V(-.26,.94,0),new V(.26,.94,0)];
@@ -774,6 +776,7 @@ function loop(){
     });
     pawSlope(dog,pavement,detailed?signal.heel:0,dt,snap);
     dog.position.y-=dog.userData.pawPlane.drop;
+    replies[k](p,dir,expressive?seated?.weight:0,dt,snap);
     dog.visible=!(mode===2&&k===0||mode===4&&k===1);
   });
   const nearLake=!!lake&&detailed&&rt.rt.meadow&&rt.len-done<80;
