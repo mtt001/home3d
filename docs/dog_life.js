@@ -23,9 +23,9 @@ export function household(model,agents,free,route,restingCell){
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
   }
   const accompanying=kind=>kind==='beg'||kind==='desk'||kind==='tvSide';
-  function go(a,kind,destination,target,speed){
+  function go(a,kind,destination,target,speed,planned){
     const point=free(destination);
-    if(!point||dist(point,destination)>88||!route(a,point,'walk',accompanying(kind)?null:Math.atan2(target.y-point.y,target.x-point.x)))return false;
+    if(!point||dist(point,destination)>88||!route(a,point,'walk',accompanying(kind)?null:Math.atan2(target.y-point.y,target.x-point.x),planned))return false;
     a.nextAction='life';a.life={kind,target,walking:true};a.speedTarget=speed;return true;
   }
   function arrive(a){
@@ -57,16 +57,26 @@ export function household(model,agents,free,route,restingCell){
     if(a.clock<(a.ownerRetry??0))return;
     a.ownerRetry=a.clock+1;
     const yaw=owner.yaw||0,s=Math.sin(yaw),c=Math.cos(yaw);
+    const readyToFollow=b=>b.item.visible!==false&&!b.visit&&!b.reserved;
     const other=agents.find(b=>a!==b&&b.life?.kind===activity);
     const reserved=other?.goal??other?.item;
-    const forward=visit?74:-29;
+    const forward=visit?40:activity==='beg'?-5:-29;
     const side=visit?((visit.seat.x-owner.x)*c+(visit.seat.y-owner.y)*s>0?-1:1):(a.index?1:-1);
-    const ideal={x:owner.x+s*forward+c*side*67,y:owner.y-c*forward+s*side*67};
-    const exclude=visit?[visit.seat,visit.from]:reserved?[reserved]:[];
-    const point=restingCell?restingCell(owner,ideal,exclude):free(ideal);
-    if(point){
+    const offset=side*(visit?105:67);
+    const ideal={x:owner.x+s*forward+c*offset,y:owner.y-c*forward+s*offset};
+    const exclude=visit?[visit.seat,visit.from]:[];
+    if(reserved)exclude.push(reserved);
+    const changing=visit&&visit===a.leaveSeat;
+    // The second dog waits outside the narrow run-up until the first
+    // has stepped off the landing into a free bay on the living-room floor.
+    const plan=restingCell?restingCell(owner,ideal,exclude,a,changing):{goal:free(ideal)};
+    if(plan?.goal){
       clear(a);
-      go(a,activity,point,{...owner},activity==='beg'?102:76);
+      if(go(a,activity,plan.goal,{...owner},activity==='beg'?102:76,plan.path)&&
+         !visit&&agents.some(b=>b!==a&&readyToFollow(b)&&dist(b.item,a.item)<130&&dist(b.item,owner)<dist(a.item,owner))){
+        a.life.wait=a.clock+.6;
+        a.speed=0;
+      }
     }
   }
   function tick(room,blocked,phase){
@@ -77,6 +87,8 @@ export function household(model,agents,free,route,restingCell){
     for(const a of agents)if(a.life&&(blocked||!room?.life||a.nextAction!=='life'||(!a.life.walking&&a.clock>=a.until)))clear(a);
     if(blocked||!room?.life||!agents.length)return;
     const activity=room.needs&&Traits.activity?.(room);
+    for(const a of agents)if(a.leaveSeat&&(activity!=='tv'||a.leaveSeat.until<=a.clock||
+      a.leaveSeat.itemId!==room.ownerActivity?.itemId))a.leaveSeat=null;
     const ready=a=>!a.visit&&!a.reserved&&a.item.visible!==false&&a.state!=='eat'&&
       (a.nextAction!=='eat'||activity&&!a.mealSlot&&(!a.needs||Traits.desire?.(a.item.id,a.needs)!=='food'));
     if(!room.raining){rainAt=0;lastThunder=0}
@@ -124,17 +136,23 @@ export function household(model,agents,free,route,restingCell){
     if(activity==='tv'){
       const mate=agents.find(a=>a.visit&&!a.visit.chair&&
         a.visit.itemId===person.itemId&&dist(person,a.visit.seat)<=155);
+      const exiting=!mate&&agents.find(a=>a.leaveSeat?.itemId===person.itemId&&a.leaveSeat.until>a.clock);
+      if(exiting&&ready(exiting)&&exiting.life?.kind!=='tvSide')join(exiting,person,'tvSide',exiting.leaveSeat);
       for(const a of agents){
-        if(a===mate||a.item.visible===false||!ready(a))continue;
+        if(a===mate||!ready(a))continue;
         if(a.life?.kind==='tvSide'){
-          if(!mate)clear(a);
+          const wait=exiting&&(a===exiting||exiting.life?.walking||dist(exiting.item,exiting.leaveSeat.from)<58);
+          if(!mate&&!wait)clear(a);
           else if(a.state==='sit'&&a.clock-a.life.start>3.4+a.index*.8)a.state='down';
         }else if(mate)join(a,person,'tvSide',mate.visit);
       }
       return;
     }
     if(activity==='beg'||activity==='desk'){
-      for(const a of agents){
+      // The nearest dog chooses its approach first. Skip sorting every
+      // frame once both companions are on their way or settled.
+      if(agents.every(a=>a.life?.kind===activity||!ready(a)))return;
+      for(const a of agents.slice().sort((a,b)=>dist(a.item,person)-dist(b.item,person))){
         if(!ready(a)||a.life?.kind===activity&&dist(person,a.life.target)<42)continue;
         join(a,person,activity);
       }

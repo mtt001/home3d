@@ -125,3 +125,42 @@ test('scheduled feeding preempts the floor and sofa, then reaches both bowls',()
   }
   assert.equal(fed.size,2);
 });
+
+test('routes clear the owner and the other dog, including a full sofa handoff',()=>{
+  const range=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,(a.elevation||0)-(b.elevation||0));
+  for(const continuous of [false,true]){
+    let model,brain,nav,end;
+    for(const id of ['cook','eat','desk','tv']){
+      if(!continuous||!brain){
+        model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+        nav=createNav(model,()=>model.furniture);
+        brain=makeDogBrain(model,model.furniture);
+        brain.exploreLounge();
+        end=nav.spawn();
+      }
+      const s=station(id,model.furniture,nav,end);
+      const owner={...(s.seat||s.end),id,itemId:s.itemId,yaw:s.yaw};
+      end=s.end;
+      brain.setLivingRoom({life:true,needs:true,owner,ownerActivity:owner,
+        seatItemId:s.seat?.itemId,hour:20,tv:id==='tv'});
+      const rate=continuous?60:30,sofa=new Set();
+      let nearest=Infinity,pair=Infinity,sideSeconds=0;
+      for(let j=0;j<rate*(id==='tv'?180:70);j++){
+        const poses=brain.update(1/rate);
+        pair=Math.min(pair,range(...poses));
+        for(const d of poses){
+          nearest=Math.min(nearest,range(owner,d));
+          if(d.activity==='tvSide'&&d.state==='down')sideSeconds+=1/rate;
+          if(d.sofa==='sleep'||d.sofa==='watch')sofa.add(d.id);
+        }
+      }
+      const key=id+' at '+rate+' Hz';
+      assert.ok(pair>=36,key+' dogs '+pair+' cm apart');
+      assert.ok(nearest>=40,key+' owner clearance '+nearest+' cm');
+      if(id==='tv'){
+        assert.equal(sofa.size,2,key+' each dog gets a turn on the free cushion');
+        assert.ok(sideSeconds>130,key+' floor companion stayed nearby');
+      }
+    }
+  }
+});
