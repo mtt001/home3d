@@ -117,3 +117,11 @@ reuses the Home3D E1 pedestrian, scooter, street lamp, tree and synthesized
 audio modules. Route points derive from the existing OpenStreetMap road
 and walk data (© OpenStreetMap contributors, ODbL). No recorded audio,
 photographs or new external assets.
+
+### WORLD3 · Walk3D park approach
+
+Original procedural awnings, painted sun and ripple shop plaques, fictional
+shop names, pavement details and planting. The shapes reuse Home3D street
+and lane modules. Positions follow the existing OpenStreetMap-derived data
+(© OpenStreetMap contributors, ODbL) and local written street observations.
+No street-view pixels, real logos or owner media are included.
