@@ -1,0 +1,164 @@
+// Two servings in the existing 14-second wait / sit / eat sequence.
+import { action, smooth, pulse } from './life_story.js';
+export const serving = new URLSearchParams(globalThis.location?.search).get('lifeServe') !== 'off';
+
+export function makeServings(T, { base, right, mesh, box, root, head }) {
+  const jar = new T.Group();
+  right.add(jar);
+  jar.name = 'life-feed-jar';
+  jar.position.set(-7, 0, 0);
+  const lathe = (p, profile, color, x, y, z) =>
+    mesh(
+      p,
+      new T.LatheGeometry(
+        profile.map(([r, h]) => new T.Vector2(r, h)),
+        24,
+      ),
+      color,
+      x,
+      y,
+      z,
+    );
+  lathe(
+    jar,
+    [
+      [0, -10],
+      [5.4, -10],
+      [6.5, -9],
+      [6.5, 6],
+      [5, 8],
+      [4, 8],
+      [4, 10],
+      [3.5, 10],
+      [3.5, 8],
+      [5.7, 5],
+      [5.7, -8],
+      [0, -8],
+    ],
+    0x227888,
+    0,
+    0,
+    0,
+  );
+  mesh(jar, new T.TorusGeometry(3.94, 0.48, 7, 24), 0xffce76, 0, 9.6, 0).rotation.x = Math.PI / 2;
+  const spout = new T.Group();
+  jar.add(spout);
+  spout.position.set(0, 10, -3.45);
+  spout.name = 'life-feed-spout';
+  const badge = (x, y, r) => (mesh(jar, new T.SphereGeometry(r, 10, 7), 0xffebbd, x, y, 6.36).scale.z = 0.32);
+  badge(0, 0, 2.24);
+  for (const x of [-2.45, 0, 2.45]) badge(x, 3.8 - 0.45 * Math.abs(x), 1.03);
+  const meals = [-13, 14].map((x, i) => {
+    box(base, 0x83969c, x, 8, -43, 3, 13, 12);
+    const bowl = lathe(
+      base,
+      [
+        [0, 6],
+        [8, 6],
+        [10, 13.6],
+        [9.8, 14],
+        [9, 14],
+        [7, 7],
+        [0, 7],
+      ],
+      i ? 0x55bcb7 : 0xec9d5c,
+      x,
+      0,
+      -38,
+    );
+    mesh(bowl, new T.TorusGeometry(9.5, 0.62, 7, 24), 0xfff3dd, 0, 14, 0).rotation.x = Math.PI / 2;
+    const mound = mesh(bowl, new T.SphereGeometry(8.6, 18, 9), 0x9c5221, 0, 8, 0);
+    mound.name = 'life-serving-' + i;
+    return mound;
+  });
+  // One instanced mesh for both textured piles and the falling pellets.
+  const grains = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 0),
+    new T.MeshStandardMaterial({ roughness: 0.91 }),
+    108,
+  );
+  grains.name = 'life-feed-grains';
+  grains.frustumCulled = false;
+  base.add(grains);
+  const m = new T.Matrix4(),
+    start = new T.Vector3(),
+    q = new T.Quaternion(),
+    axis = new T.Vector3(1, 0, 0);
+  for (let i = 0; i < 108; i++) grains.setColorAt(i, new T.Color([0xe6a350, 0xb96426, 0x834320][i % 3]));
+  const hands = [-1, 1].map((s) =>
+    new T.Quaternion().setFromRotationMatrix(
+      new T.Matrix4().makeBasis(new T.Vector3(0, -s, 0), new T.Vector3(0, 0, -1), new T.Vector3(s, 0, 0)),
+    ),
+  );
+  const frame = { hands: [new T.Quaternion(), new T.Quaternion()], brace: 0 };
+  function prepare(t, points, arms, weight) {
+    const { t: beat, side } = action('feed', t);
+    const pour = pulse(beat, 3, 6, 0.6) + pulse(beat, 8, 11, 0.6);
+    const brace = smooth((t - 1.45) / 0.92);
+    const x = -6 + 27 * side,
+      f = 28 + 3 * pour,
+      h = 106 - 9 * pour;
+    points[1] = [x, f, h];
+    const support = [x - 14, f, h];
+    for (let i = 0; i < 3; i++) points[0][i] += (support[i] - points[0][i]) * brace;
+    frame.brace = brace;
+    if (head)
+      arms.turn(
+        head,
+        q.setFromAxisAngle(start.copy(axis).applyQuaternion(root.quaternion), -0.32 * weight * brace),
+      );
+    jar.rotation.x = -2.08 * pour;
+    for (let i = 0; i < 2; i++)
+      frame.hands[i]
+        .copy(root.quaternion)
+        .multiply(q.setFromAxisAngle(axis, 0.24 * pour))
+        .multiply(hands[i]);
+    return frame;
+  }
+  function update(time) {
+    const t = time % 14;
+    base.worldToLocal(spout.getWorldPosition(start));
+    let count = 0;
+    function pellet(x, y, z, r) {
+      grains.setMatrixAt(count++, m.makeScale(r, 0.78 * r, r).setPosition(x, y, z));
+    }
+    for (let j = 0; j < 2; j++) {
+      const meal = meals[j],
+        x = meal.parent.position.x;
+      const elapsed = t - 3.61 - j * 5;
+      const fill = smooth((elapsed - 0.39) / 1.39) * (1 - smooth((t - 11.12 - j * 0.15) / 2.63));
+      meal.visible = fill > 0;
+      meal.position.y = 8.4 + 5.55 * fill;
+      meal.scale.set(0.8 + 0.17 * fill, 0.14 + 0.17 * fill, 0.8 + 0.17 * fill);
+      if (fill > 0)
+        for (let i = 0; i < 42; i++) {
+          const a = i * 2.4,
+            u = Math.sqrt(i / 42),
+            r = 7.7 * u * meal.scale.x;
+          pellet(
+            x + r * Math.cos(a),
+            meal.position.y + meal.scale.y * 8.6 * Math.sqrt(1 - u * u),
+            -38 + r * Math.sin(a),
+            0.98 * smooth(fill * 8),
+          );
+        }
+      // Stagger release and allow the last pellets to land after the flow stops.
+      for (let i = 0; i < 24; i++) {
+        const age = elapsed - (i * 0.39) / 24;
+        const launch = elapsed - (age % 0.39);
+        if (age < 0 || launch > 1.39) continue;
+        const u = (age % 0.39) / 0.39;
+        pellet(
+          start.x + (x - start.x + 3 * Math.sin(i * 5)) * u,
+          start.y + (meal.position.y + 2 - start.y) * u * u,
+          start.z + (-38 - start.z + 3 * Math.cos(i * 3)) * u,
+          1.03,
+        );
+      }
+    }
+    grains.count = count;
+    grains.instanceMatrix.needsUpdate = true;
+  }
+  update.serve = prepare;
+  return update;
+}

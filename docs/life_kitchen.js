@@ -1,3 +1,4 @@
+import { makeServings, serving } from './life_feed.js';
 // Original temporary fixtures. Everything lives in the Life prop cache,
 // independent of the scanned boxes, static batches and plan serialization.
 import { makeMilk, milkSip } from './life_milk.js';
@@ -209,6 +210,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     };
   }
   if (id === 'feed') {
+    if (serving && T.InstancedMesh) return makeServings(T, { base, right, mesh, box, root, head });
     const bag = group(right);
     box(bag, blue, 0, 2, 0, 11, 19, 7);
     box(bag, enamel, 0, 2, -3.6, 8, 7, 0.4);

@@ -161,7 +161,8 @@ export function lifeRig(T,root,arms,model){
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root))(t);
     const cleaning=prop.brush&&prop.brush(t,points);
     const milk=update?.prepare?.(t,points,arms,weight);
-    const palms=prop.bite||milk||cleaning||can||drink;
+    const serving=update?.serve?.(t,points,arms,weight);
+    const palms=serving||prop.bite||milk||cleaning||can||drink;
     const page=prop.book&&reading(t);
     if(page)for(const hand of points){
       hand[1]+=11*page.lift;
@@ -242,7 +243,8 @@ export function lifeRig(T,root,arms,model){
       arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight,weight:reach});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
-      if(milk)arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
+      if(serving)arms.grip(side,weight*.55*(i?(contact?.grip??1):serving.brace));
+      else if(milk)arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
       else if(prop.bite)arms.grip(side,weight*(i?.76:.18)*(contact?.grip??1));
       else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
