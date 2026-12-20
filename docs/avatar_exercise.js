@@ -78,11 +78,17 @@ const sh = { f: 0, u: 0 };
 
 function squat(o, p) {
   stand(o);
-  const d = cosine(p);
-  o.pu = DIMS.hipU - 30.5 * d; o.pf = DIMS.hipF - 7.7 * d; o.trunk = 0.66 * d; o.headUp = -0.2 * d; o.kneeOut = 0.2;
+  // Set the hips back before the descent. Decelerate into a brief bottom
+  // hold, stand up a little faster, then finish the rep upright.
+  const d = p < .51 ? sm(p / .51) : 1 - sm((p - .55) / .415);
+  const hinge = p < .51 ? sm(p / .46) : 1 - sm((p - .55) / .43);
+  o.pu = DIMS.hipU - 30.5 * d;
+  o.pf = DIMS.hipF - 13.5 * hinge;
+  o.trunk = .55 * hinge; o.headUp = .26 * hinge;
+  o.kneeOut = .2;
   for (let i = 0; i < 2; i++) { o.feet[i].s = SIDE[i] * (DIMS.feetS + 4); }   // planted wide from the first frame: the shoes never slide
   shoulderOf(o, sh);
-  const reach = sm(d * 1.4);   // arms swing up in front of the chest as he sinks
+  const reach = sm(hinge * 1.25);   // arms swing up in front of the chest as he sinks
   for (let i = 0; i < 2; i++) {
     const h = o.hands[i], hang = DIMS.handHang;
     // Counter-balance: arms reach straight out at chest height, shoulder width apart, well clear of the face.
@@ -119,40 +125,62 @@ function plank(o, t) { return lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * Math.cos(t *
 function jacks(o, p) {
   stand(o);
   const open = cosine(p);   // 0 closed, 1 open at half time
-  // The feet travel only in the air. Reserve 0.14 s per landing
-  // while the arms keep their original continuous swing.
-  const flight = Math.max(0, Math.min(1, (p % .5 - .07) / .36));
+  // Each half second has a gathering bend, a 220 ms ballistic hop
+  // and a soft catch. The feet open / close only during flight.
+  const t = p % .5, air = .22, start = (.5 - air) * .5;
+  const flight = clamp((t - start) / air, 0, 1);
   const spread = p < .5 ? sm(flight) : 1 - sm(flight);
-  const hop = flight === 1 ? 0 : 5 * Math.sin(Math.PI * flight) ** 2;
-  o.pu = DIMS.hipU + hop - 6.5 * open; o.pf = DIMS.hipF; o.hop = Math.max(0, hop);   // the hips sink a little as the legs open: the legs are only so long
+  const hop = .5 * 981 * air * air * flight * (1 - flight);
+  // Match the pelvis velocity on both sides of take-off / touchdown.
+  // The shoe stops on contact while knees and hips continue to flex.
+  const support = clamp(Math.min(t, .5 - t) / start, 0, 1);
+  const load = 1 - sm(support);
+  const catchDepth = 5.6 * load + .5 * 981 * air * start * support ** 2 * (1 - support);
+  o.pu = DIMS.hipU + hop - 5.8 * spread - catchDepth;
+  o.pf = DIMS.hipF - 2.2 * load;
+  o.trunk = .095 * load; o.headUp = .06 * load;
+  o.hop = hop;
+  shoulderOf(o, sh);
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
-    f.s = SIDE[i] * mix(10, 36, spread); f.u = DIMS.ankle + Math.max(0, hop);
+    f.s = SIDE[i] * mix(10, 36, spread); f.u = DIMS.ankle + hop;
     // the arm swings through the frontal plane from hanging to overhead
     const a = open * Math.PI * 0.97, r = DIMS.arm * 0.97;
-    h.s = SIDE[i] * (DIMS.shoulderS + r * Math.sin(a)); h.u = (DIMS.hipU + DIMS.torso + hop - 6.5 * open) - r * Math.cos(a); h.f = DIMS.hipF + 1;
+    h.s = SIDE[i] * (DIMS.shoulderS + r * Math.sin(a)); h.u = sh.u - r * Math.cos(a); h.f = sh.f + 1;
   }
   return o;
 }
 
-const STEP = 62, FRONT_HIP = 25;
+// Roll over a fixed toe, including the offset from ankle to the shoe
+// sole. Moving just the ankle up would drag the toe back during lift.
+function plantToe(foot, toe) {
+  foot.toe = toe;
+  foot.u = footU(toe);
+  foot.f = DIMS.feetF + 19 * (1 - Math.cos(toe)) + 6.3 * Math.sin(toe);
+}
+
+const STEP = 73, FRONT_HIP = 28;
 function lunge(o, p, front) {
   stand(o);
   const rear = 1 - front;
-  // The front foot steps into the drop (p 0-.3), the shoes then stay put until the foot comes back in the last third.
-  const step = p < 0.3 ? sm(p / 0.3) : p < 0.7 ? 1 : 1 - sm((p - 0.7) / 0.3);
-  const swinging = p < 0.3 || p >= 0.7;
-  const lift = swinging ? 14 * Math.sin(Math.PI * step) : 0;
-  const dd = p < 0.05 ? 0 : p < 0.5 ? sm((p - 0.05) / 0.45) : p < 0.55 ? 1 : 1 - sm((p - 0.55) / 0.45);
-  const ff = DIMS.feetF + STEP * step;
-  o.pf = DIMS.hipF + (DIMS.feetF + STEP - FRONT_HIP - DIMS.hipF) * dd;
-  o.pu = DIMS.hipU - 21.7 * dd; o.trunk = 0.08 * dd; o.kneeOut = 0.1;
-  const toe = 0.85 * dd;
+  // Transfer onto the trail leg before stepping out. Settle over the
+  // planted front foot, then reverse that sequence to step back.
+  const clock = Math.min(p, 1 - p);
+  const step = sm((clock - .035) / .245);
+  const lift = Math.sin(Math.PI * step);
+  const depth = sm((clock - .25) / .22);
+  const stride = .68 * step + .32 * depth;
+  o.pf = DIMS.hipF + (STEP - FRONT_HIP) * stride;
+  o.pu = DIMS.hipU - 13 * step - 13 * depth;
+  o.shift = SIDE[rear] * 5 * sm(clock / .1) * (1 - sm((clock - .17) / .18));
+  o.trunk = .065 * stride; o.headUp = .04 * stride; o.kneeOut = .08;
   const F = o.feet[front], R = o.feet[rear];
-  F.f = ff; F.u = DIMS.ankle + lift; F.s = SIDE[front] * (DIMS.feetS - 4);
-  R.f = DIMS.feetF; R.s = SIDE[rear] * (DIMS.feetS - 4); R.toe = toe; R.u = Math.max(DIMS.ankle, footU(toe));
+  F.f = DIMS.feetF + STEP * step; F.u = DIMS.ankle + 11 * lift;
+  F.s = SIDE[front] * (DIMS.feetS - 4);
+  R.s = SIDE[rear] * (DIMS.feetS - 4);
+  plantToe(R, .29 * stride);
   shoulderOf(o, sh);
-  const hold = sm(dd * 1.5);   // hands come up to the chest while he is low
+  const hold = sm(stride * 1.4);
   for (let i = 0; i < 2; i++) {
     const h = o.hands[i], hang = DIMS.handHang;
     h.s = mix(SIDE[i] * hang.s, SIDE[i] * 9, hold); h.f = mix(hang.f, sh.f + 18, hold); h.u = mix(hang.u, sh.u - 22, hold);
@@ -295,17 +323,16 @@ function conditioning(o,id,p,side){
   const k=cosine(p);
   if(id==='march'){
     o.feet[side].u+=31*k;o.feet[side].f+=18*k;
-    o.pu-=1.5*k;
+    o.pu-=.75*k;
+    o.shift=-SIDE[side]*9.5*k;
+    o.lean=SIDE[side]*.04*k;
     for(let i=0;i<2;i++){
       o.hands[i].f+=(i===side?-16:35)*k;
       o.hands[i].u+=(i===side?4:32)*k;
     }
   }else{
     const toe=.39*k;
-    for(const foot of o.feet){
-      foot.toe=toe;foot.u=footU(toe);
-      foot.f+=19*(1-Math.cos(toe))+6.3*Math.sin(toe);
-    }
+    for(const foot of o.feet)plantToe(foot,toe);
     const rise=o.feet[0].u-footU(0);
     o.pu+=rise;o.pf+=4*k;
     for(const h of o.hands)h.u+=rise;
