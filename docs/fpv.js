@@ -32,6 +32,26 @@ import { workoutSpots } from './fpv_workout.js';
 import * as WorkoutFloor from './fpv_workout.js';
 import * as OrbitGeometry from './fpv_orbit.js';
 
+// A raycast needs the meshes that are actually drawn. The world can finish
+// loading after FPV starts, batching furniture without changing the owner's
+// pose or any item id. Re-index once per generation, never once per frame.
+export function createViewMeshIndex({roots,revision,accept,onReplace}) {
+  const meshes=[];
+  let last,ready=false;
+  const visit=object=>{if(object.isMesh && accept(object)) meshes.push(object);};
+  function sync(force=false) {
+    const current=revision?.();
+    if (ready && current===last && !force) return;
+    if (ready && current!==last) onReplace();
+    meshes.length=0;
+    for (const root of roots()) root.traverseVisible(visit);
+    last=current;
+    ready=true;
+  }
+  function clear() {meshes.length=0;ready=false;}
+  return {meshes,sync,clear};
+}
+
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 function routeProgress(point, path) {
   let offset=0,best=Infinity,progress=0;
@@ -44,7 +64,7 @@ function routeProgress(point, path) {
 }
 function routeLength(path) { let length=0;for(let i=1;i<path.length;i++)length+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return length; }
 
-export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, beginDogTravel = () => {}, endDogTravel = () => {}, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
+export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, beginDogTravel = () => {}, endDogTravel = () => {}, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
   const nav = createNav(M, getFurniture);
   const worldEntry = document.createElement('button');
   worldEntry.className = 'world-entry-action';
@@ -275,7 +295,6 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
   host.addEventListener('focusin',prepareAvatar);
   let playActor=null;
   let displayAvatar = false, lastAvatarPoint = null;
-  const occlusionMeshes = [];
   let targetRefresh = 0, targetName = '', mapTarget = '';
   const isAvatarObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent === avatar.root || parent.userData?.isAvatar) return true; return false; };
   const isVisibleObject = object => { for (let parent = object; parent; parent = parent.parent) if (!parent.visible || parent.isSprite) return false; return true; };
@@ -299,14 +318,6 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     for(let p=object;p;p=p.parent) if(p.userData?.isDog) return true;
     return false;
   }
-  function refreshOcclusionMeshes() {
-    occlusionMeshes.length=0;
-    for (const root of cameraRoots?.() || [scene]) root.traverseVisible(object=>{
-      if (object.isMesh && !isDogPart(object) && !isAvatarObject(object) &&
-          !isExteriorObject(object) && !isGardenRayObject(object)) occlusionMeshes.push(object);
-    });
-  }
-  function clearOcclusionMeshes() { occlusionMeshes.length = 0; }
   const avatarPosition = new THREE.Vector3();
   const smartCamera=new URLSearchParams(globalThis.location?.search).get('ownerCamera')!=='0';
   const formView = smartCamera ? WorkoutFloor.createFormView?.() : null;
@@ -315,6 +326,10 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const avoidance=createAvoidance(THREE,sightline);
   const restoreOcclusion = sightline.restore;
+  const {meshes:occlusionMeshes,sync:syncOccluders,clear:clearOcclusionMeshes}=createViewMeshIndex({
+    roots:()=>cameraRoots?.()||[scene], revision:cameraRevision, onReplace:restoreOcclusion,
+    accept:o=>!isDogPart(o) && !isAvatarObject(o) && !isExteriorObject(o) && !isGardenRayObject(o)
+  });
   const faded = {has: object => sightline.has?.(object) ?? false};   // tap targeting skips meshes the sightline has faded
   let preAvatarPitch = 0;
   let events;
@@ -891,9 +906,11 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
       avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
-      if(key!==poseKey){
-        poseKey=key; orbit.reset(); avoidance.reset(); refreshOcclusionMeshes();
+      const poseChanged=key!==poseKey;
+      if(poseChanged){
+        poseKey=key; orbit.reset(); avoidance.reset();
       }
+      syncOccluders(poseChanged);
       const pose=offset=>followPose({point,yaw,seated:events.isSeated(),safePoint,smartCamera,seatOffset:events.seatOffset(),
         orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:cameraWalls});
       const normal=smartCamera&&!seated&&!life.active&&!life.pose?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes):pose(0);
@@ -918,6 +935,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
       camera.position.set(x+view.dx,view.y,z+view.dz);
       camera.lookAt(x+view.targetX,view.targetY,z+view.targetZ);
       sightline.update(occlusionMeshes, avatarPosition, {
+        demonstrating:exState.active && view!==standard,
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
@@ -932,7 +950,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
         if (focus) camera.rotation.set(focus.pitch,-focus.yaw,0,'YXZ');
       }
       if (leader && !view) {
-        if (!occlusionMeshes.length) refreshOcclusionMeshes();
+        syncOccluders();
         sightline.update(occlusionMeshes,null,{dt,targets:guideTargets});
       } else restoreOcclusion();
     }

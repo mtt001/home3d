@@ -3,7 +3,7 @@
 export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
   const ray=new T.Raycaster(), target=new T.Vector3(), hits=[];
   ray.camera=camera;
-  const blocked=new Set();
+  const blocked=new Map();
   let cooldown=0;
   function release(mesh,entry) {
     if (mesh.material===entry.temp) mesh.material=entry.original;
@@ -19,28 +19,36 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
     ray.set(origin,target.subVectors(end,origin).normalize());
     hits.length=0;
     ray.intersectObjects(meshes,false,hits);
-    for (const {object} of hits) if (visible(object)) visit(object);
+    for (const {object,distance} of hits) if (visible(object)) visit(object,distance);
   }
-  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt}={}) {
+  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false}={}) {
     const instant=dt===undefined;
     cooldown-=dt||0;
     if (instant || cooldown<=0) {
       cooldown=.1;
       blocked.clear();
+      // In low exercise views a nearby chair back can fill the entire lens.
+      // Retain only a trace in front of the hands, graduating to the normal
+      // tint at one metre. The nearest hit wins across body and hand rays.
+      function mark(o,d) {
+        const u=Math.max(0,Math.min(1,(d-32)/68));
+        const opacity=demonstrating ? .035+.215*u*u*(3-2*u) : instant ? .16 : .25;
+        if(!blocked.has(o) || opacity<blocked.get(o))blocked.set(o,opacity);
+      }
       const head=seated?115+seatOffset:160;
       if (feet) for (const height of [head,seated?85:111,seated?45:16]) {
         target.copy(feet);target.y+=height;
-        trace(meshes,camera.position,target,object=>{
+        trace(meshes,camera.position,target,(object,distance)=>{
           if (seatId && height!==head) {
             for (let p=object;p;p=p.parent) if (p.userData?.id===seatId) return;
           }
-          blocked.add(object);
+          mark(object,distance);
         });
       }
-      for (const end of targets) trace(meshes,camera.position,end,o=>blocked.add(o));
+      for (const end of targets) trace(meshes,camera.position,end,mark);
     }
     for (const [mesh,entry] of faded) if (mesh.material!==entry.temp) release(mesh,entry);
-    for (const mesh of blocked) {
+    for (const [mesh,limit] of blocked) {
       if (faded.has(mesh)) continue;
       const original=mesh.material, pairs=[];
       function clone(m) {
@@ -52,14 +60,16 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
       }
       const temp=Array.isArray(original)?original.map(clone):clone(original);
       mesh.material=temp;
-      faded.set(mesh,{original,temp,pairs,amount:0});
+      faded.set(mesh,{original,temp,pairs,limit,amount:0});
     }
+    const k=instant?1:1-Math.exp(-13*dt);
     for (const [mesh,entry] of faded) {
       const goal=blocked.has(mesh)?1:0;
-      entry.amount+=(goal-entry.amount)*(instant?1:1-Math.exp(-13*dt));
+      entry.amount+=(goal-entry.amount)*k;
+      if(goal) entry.limit+=(blocked.get(mesh)-entry.limit)*k;
       if (!goal && entry.amount<.01) { release(mesh,entry);continue; }
       for (const [copy,m] of entry.pairs) {
-        copy.opacity=m.opacity+(Math.min(m.opacity,instant?.16:.25)-m.opacity)*entry.amount;
+        copy.opacity=m.opacity+(Math.min(m.opacity,entry.limit)-m.opacity)*entry.amount;
       }
     }
   }

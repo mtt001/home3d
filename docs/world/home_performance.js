@@ -19,8 +19,11 @@ export function createHomePerformance({THREE:T,scene,rooms,cx=0,cy=0,homeObjects
       editing=0;rebuild();
     },idleMs);
   }
-  let roomPass;
+  // Later async loads can replace the visible chair/wall meshes without
+  // changing any furniture id. Raycasting clients need the new mesh identities.
+  let roomPass, visibilityRevision=0;
   function clearBatches(){
+    visibilityRevision++;
     roomPass=null;
     for(const m of originals)m.visible=true;
     originals=[];furnitureMeshes=[];
@@ -236,5 +239,5 @@ export function createHomePerformance({THREE:T,scene,rooms,cx=0,cy=0,homeObjects
     cancelRebatch();editing=0;tower=active;
     rebuild();
   }
-  return {get roomPass(){return roomPass;},setTower,batches,setJourney,setWorld,setFpv,beginEdit,get furnitureMeshes(){return furnitureMeshes;},get outside(){return journey==='outdoor';}};
+  return {get visibilityRevision(){return visibilityRevision;},get roomPass(){return roomPass;},setTower,batches,setJourney,setWorld,setFpv,beginEdit,get furnitureMeshes(){return furnitureMeshes;},get outside(){return journey==='outdoor';}};
 }
