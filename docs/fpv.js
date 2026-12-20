@@ -1,5 +1,6 @@
 import {createLife,station,direct} from './owner_life.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
+import {createAvoidance} from './camera_occlusion.js';
 import {createOrbit, followPose, orbitButtons, createSightline} from './fpv_orbit.js';
 import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
@@ -273,9 +274,15 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
     });
     targetDoorRoots = [...doorRoots];
   }
-  function refreshOcclusionMeshes() { occlusionMeshes.length = 0; scene.traverse(object => { if (object.isMesh && !isAvatarObject(object) && !isExteriorObject(object) && !isGardenRayObject(object) && isVisibleObject(object)) occlusionMeshes.push(object); }); }
+  function isDogPart(object) {
+    for(let p=object;p;p=p.parent) if(p.userData?.isDog) return true;
+    return false;
+  }
+  function refreshOcclusionMeshes() { occlusionMeshes.length = 0; scene.traverse(object => { if (object.isMesh && !isDogPart(object) && !isAvatarObject(object) && !isExteriorObject(object) && !isGardenRayObject(object) && isVisibleObject(object)) occlusionMeshes.push(object); }); }
   function clearOcclusionMeshes() { occlusionMeshes.length = 0; }
   const sightline = createSightline(THREE, camera, isVisibleObject);
+  const avoidance=createAvoidance(THREE,sightline);
+  const smartCamera=new URLSearchParams(globalThis.location?.search).get('ownerCamera')!=='0';
   const restoreOcclusion = sightline.restore;
   const faded = {has: object => sightline.has?.(object) ?? false};   // tap targeting skips meshes the sightline has faded
   let preAvatarPitch = 0;
@@ -718,16 +725,18 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       if(key!==poseKey){
-        poseKey=key; orbit.reset(); refreshOcclusionMeshes();
+        poseKey=key; orbit.reset(); avoidance.reset(); refreshOcclusionMeshes();
       }
-      const normal=followPose({point,yaw,seated:events.isSeated(),safePoint,seatOffset:events.seatOffset(),orbit:orbit.state,walls:cameraWalls});
+      const pose=offset=>followPose({point,yaw,seated:events.isSeated(),safePoint,seatOffset:events.seatOffset(),
+        orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:cameraWalls});
+      const normal=smartCamera&&!seated&&!life.active&&!life.pose?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes):pose(0);
       const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
       const view=direct(normal,anchor,cameraWalls,life.pose,reducedMotion.matches);
       const x=anchor.x-cx,z=anchor.y-cy;
       camera.position.set(x+view.dx,view.y,z+view.dz);
       camera.lookAt(x+view.targetX,view.targetY,z+view.targetZ);
       sightline.update(occlusionMeshes, avatarPosition, {
-        seated, seatOffset:events.seatOffset(), seatId:resting?life.activity.itemId:events.seatItemId()
+        seated, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.activity.itemId:events.seatItemId()
       });
     } else {
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);

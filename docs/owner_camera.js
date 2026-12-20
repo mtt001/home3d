@@ -1,3 +1,4 @@
+import {createSightline} from './camera_occlusion.js';
 // Plan coordinates are centimetres. Keep the overview boom above the cutaway
 // even during a flight across rooms. Look at chest height, not the floor.
 export function createFlight(camera, controls) {
@@ -20,7 +21,7 @@ export function createFlight(camera, controls) {
   return {begin,step,snapshot,cancel(){destination=null;},get moving(){return !!destination;}};
 }
 
-export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,opening,dogs,available,section,setSection}) {
+export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,opening,dogs,roots,available,section,setSection}) {
   const flight=createFlight(camera,controls);
   const panel=document.createElement('div'), tag=document.createElement('span');
   panel.style.cssText='position:absolute;top:10px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:42';
@@ -89,7 +90,31 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
   function manual(){flight.cancel();mode=saved?'manual':'';}
   controls.addEventListener('start',manual);
   if (lean) lean.eyeView=false;
-  function reset(){manual();saved=null;mode='';tag.hidden=true;}
+  const sight=createSightline(T,camera,o=>{
+    for(let p=o;p;p=p.parent) if(!p.visible||p.userData?.isDog) return false;
+    return true;
+  });
+  let refresh=0;
+  const meshes=[];
+  function fade(dt) {
+    if (!roots) return;
+    refresh-=dt;
+    if (refresh<=0) {
+      refresh=.25;
+      meshes.length=0;
+      for (const root of roots()) {
+        root.traverseVisible(o=>{if(o.isMesh) meshes.push(o);});
+      }
+    }
+    const targets=[];
+    if (busy) targets.push(new T.Vector3(opening.x0+150-cx,120,opening.y0+14-cy));
+    for (const dog of dogs()||[]) {
+      const p=new T.Vector3(dog.x-cx,34+(dog.elevation||0),dog.y-cy);
+      if (p.distanceTo(feet)<180) targets.push(p);
+    }
+    sight.update(meshes,feet,{dt,targets});
+  }
+  function reset(){manual();saved=null;mode='';tag.hidden=true;sight.restore();refresh=0;}
   function update(dt) {
     panel.hidden=!available();
     if (panel.hidden || !fpv.displayAvatar) {
@@ -116,17 +141,18 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
     }
     overview.disabled=!saved;
   }
-  function project() {
+  function project(dt) {
     if (panel.hidden) return;
     last.eye.copy(camera.position); last.aim.copy(controls.target); lastSection=section();
     if (!fpv.displayAvatar) return;
     camera.updateMatrixWorld();
-    ndc.copy(subject()); ndc.y=186; ndc.project(camera);
+    subject(); fade(dt);
+    ndc.copy(feet); ndc.y=186; ndc.project(camera);
     tag.hidden=ndc.z>1 || ndc.z< -1 || Math.abs(ndc.x)>1 || Math.abs(ndc.y)>1;
     if (!tag.hidden) {
       tag.style.left=(50+50*ndc.x)+'%';
       tag.style.top=(50-50*ndc.y)+'%';
     }
   }
-  return {update,project,reset};
+  return {update,project,reset,restore:sight.restore};
 }

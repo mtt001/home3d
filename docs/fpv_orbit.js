@@ -82,11 +82,11 @@ export function followPose({point,yaw,seated,safePoint,seatOffset=0,orbit,walls}
     : -yaw - (tv ? 1.29 : 0);
   const angle = base - orbit.yaw;
   const elevation = clamp((seated ? .40 : .32)+orbit.pitch, .04, 1.13);
-  const radius = (tv ? 213 : seated ? 180 : 265)/clamp(orbit.scale,.5,2.4);
+  const radius = (tv ? 213 : seated ? 180 : 328)/clamp(orbit.scale,.5,2.4);
   const dx = radius*Math.cos(elevation)*Math.sin(angle);
   const dz = radius*Math.cos(elevation)*Math.cos(angle);
   const fraction = wallFraction(walls,point,dx,dz);
-  const height = seated ? 105+seatOffset : 134;
+  const height = seated ? 105+seatOffset : 99;
   const y = Math.min(252,height+radius*Math.sin(elevation));
   const ahead = tv ? Math.min(100,radius*.5)*(.35+.65*fraction) : 0;
   return {dx:dx*fraction,dz:dz*fraction,y,
@@ -123,58 +123,4 @@ export function orbitButtons(host, orbit, enabled) {
   return bar;
 }
 
-// Fade only the intersected meshes. Never mutate a material shared with the rest of the room.
-export function createSightline(T, camera, visible = object => object.visible) {
-  const ray = new T.Raycaster(), target = new T.Vector3(), hits = [];
-  ray.camera = camera;
-  const faded = new Map(), blocked = new Set();
-  function release(object, entry) {
-    if (object.material === entry.temp) object.material = entry.original;
-    for (const copy of entry.copies) copy.dispose();
-    faded.delete(object);
-  }
-  function restore() {
-    for (const [object, entry] of faded) release(object, entry);
-  }
-  function update(meshes, feet, {seated, seatOffset=0, seatId}) {
-    blocked.clear();
-    const head = seated ? 115 + seatOffset : 160;
-    for (const height of [head, seated ? 85 : 115, seated ? 45 : 12]) {
-      target.copy(feet); target.y += height;
-      // Cast from the lens so single-sided decorative wall panels facing it are included.
-      ray.far = target.distanceTo(camera.position);
-      ray.set(camera.position, target.sub(camera.position).normalize());
-      hits.length = 0;
-      ray.intersectObjects(meshes, false, hits);
-      for (const {object} of hits) {
-        if (!visible(object)) continue;
-        if (seatId && height !== head) {
-          let parent = object;
-          while (parent && parent.userData?.id !== seatId) parent = parent.parent;
-          if (parent) continue;
-        }
-        blocked.add(object);
-      }
-    }
-    for (const [object, entry] of faded) {
-      if (!blocked.has(object) || object.material !== entry.temp) release(object, entry);
-    }
-    for (const object of blocked) {
-      if (faded.has(object)) continue;
-      const original = object.material, copies = [];
-      function fade(material) {
-        if (!material) return material;
-        const copy = material.clone();
-        copy.transparent = true;
-        copy.opacity = Math.min(copy.opacity, .16);
-        copy.depthWrite = false;
-        copies.push(copy);
-        return copy;
-      }
-      const temp = Array.isArray(original) ? original.map(fade) : fade(original);
-      object.material = temp;
-      faded.set(object, {original, temp, copies});
-    }
-  }
-  return {update,restore,has:object=>faded.has(object)};
-}
+export {createSightline} from './camera_occlusion.js';

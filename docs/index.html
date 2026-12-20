@@ -2772,7 +2772,7 @@ document.getElementById('bvr').addEventListener('click', () => {
     performancePanel.onXRChange(xrSession.isPresenting());
   });
 });
-toonMode.setBeforeEnable(fpv.restoreOcclusion);
+toonMode.setBeforeEnable(()=>{ownerCamera?.restore();fpv.restoreOcclusion();});
 document.getElementById('showAvatar').addEventListener('change', e => fpv.setDisplayAvatar(e.target.checked));
 if (new URLSearchParams(location.search).get('worldReturn') === '1') {
   fpv.setActive(true, {worldReturn:true});
@@ -2914,6 +2914,8 @@ if(new URLSearchParams(location.search).get('ownerCamera')!=='0'){
   try {
     const {installOwnerCamera}=await import('./owner_camera.js');
     ownerCamera=installOwnerCamera({T:THREE,host:document.getElementById('stage'),camera,controls,fpv,cx,cy,
+      roots:()=>[...wallMeshes,...openRoot.children.filter(o=>o!==xrYard&&o!==windowTrees),
+        ...furnRoot.children.filter(o=>!o.userData.isDog)],
       lean:windowLean,opening:livingOpening,dogs:()=>dogBrain?.poses,section:()=>overviewSection,setSection:setOverviewSection,
       available:()=>!fpv.active&&!towerMode&&!xrSession.isPresenting()&&!document.body.matches('.journey-active,.street-mode')});
   } catch(error){console.warn('Owner camera unavailable',error);}
@@ -2996,7 +2998,7 @@ function loop(now=0, frame=null) {
   syncEntryGlass();
   ownerCamera?.update(dt);
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
-  ownerCamera?.project();
+  ownerCamera?.project(dt);
   // Programmatic camera moves do not fire OrbitControls.start. Keep the
   // opening 4F orbit a cutaway even after a small drag or pinch.
   const eyeX=camera.position.x+cx, eyeZ=camera.position.z+cy;
