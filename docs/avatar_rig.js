@@ -1384,7 +1384,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       root.updateMatrixWorld(true);
     }
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms,normalized);
-    lifePose?.(life);
+    lifePose?.(life,x,z,yaw);
     blendHands?.(playPose?.arms,life,play,leashHeld);
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // Contact comes from the real Man_Walk foot joints after mixer and

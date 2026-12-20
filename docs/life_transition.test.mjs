@@ -201,3 +201,38 @@ test('reversing a sit immediately cannot replay the previous slide offset', { sk
   frame(0, false);
   assert.ok(Math.abs(avatar.root.position.x) < 1);
 });
+
+test('4C dinner faces away from the backrest with hips over the seat and knees under the tray', { skip }, async () => {
+  const { avatar, bone, THREE: T } = await load();
+  const a = station('eat', M.furniture, nav, nav.spawn());
+  const chair = M.furniture.find((f) => f.id === a.itemId);
+  assert.equal(chair.id, '客廳掃描-5');
+  const up = new T.Vector3(0, 1, 0);
+  const center = new T.Vector3(chair.x, 0, chair.y);
+  const local = (name) => bone(name).getWorldPosition(new T.Vector3()).sub(center).applyAxisAngle(up, chair.angle);
+  const top = Math.min(46, chair.h / 2) + 3;
+  const back = -chair.d / 2 + 5;
+  const { yaw, seatOffset } = a.seat;
+  for (let i = -60; i <= 180; i++) {
+    const p = i < 0 ? a.end : a.seat;
+    avatar.update({
+      visible: true, x: p.x, z: p.y, yaw, dt, seated: i >= 0, seatOffset,
+      life: i < 0 ? null : { ...a, weight: Math.min(1, i / 38), choreography: true, t: i * dt },
+    });
+    if (i < 0 || i % 6) continue;
+    for (const name of ['body', 'lowerarml', 'lowerarmr', 'upperlegl', 'upperlegr']) {
+      assert.ok(local(name).z > back + 7, name + ' crosses the backrest');
+    }
+    if (i < 45) continue;
+    const hips = local('upperlegl').lerp(local('upperlegr'), 0.5);
+    assert.ok(Math.hypot(hips.x, hips.z) < 5 && Math.abs(hips.y - top - 8.4) < 1);
+    const group = avatar.root.children.find((o) => o.visible && o.getObjectByName('life-R'));
+    const tray = group.getObjectByName('life-dinner-top');
+    const { width, depth, height } = tray.geometry.parameters;
+    for (const side of ['l', 'r']) {
+      const knee = tray.worldToLocal(bone('lowerleg' + side).getWorldPosition(new T.Vector3()));
+      assert.ok(Math.abs(knee.x) < width / 2 - 5 && Math.abs(knee.z) < depth / 2);
+      assert.ok(knee.y < -height / 2 - 7);
+    }
+  }
+});

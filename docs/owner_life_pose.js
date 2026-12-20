@@ -62,7 +62,17 @@ function build(T,id,extra){
   }else if(id==='eat'){
     cup(left,ivory,5,0,0,8,9,4);cup(left,0xeac78d,5,4.6,0,7,.5);
     for(const x of [-1,1])box(right,wood,x,-4,-5,.65,.65,24).rotation.x=-.63;
-    if(extra==='tray'){
+    if(extra==='dinner'){
+      // A cantilever tray spans the knees. Its feet remain outside the
+      // seat and its far edge stops short of the existing work desk.
+      box(base,wood,0,76,-15,61,3,30).name='life-dinner-top';
+      for(const x of [-29,29]){
+        box(base,wood,x,37.5,-24,2.5,75,3);
+        box(base,wood,x,1,-14,2.5,2,26);
+      }
+      cup(base,ivory,10,78,-11,7,1);
+      for(const part of base.children)part.material.transparent=true;
+    }else if(extra==='tray'){
       box(base,wood,0,72,-39,68,3,40);if(extendedLife){
         for(const x of [-29,29])for(const z of [-54,-24])box(base,wood,x,36,z,3,72,3);
         cup(base,ivory,0,74,-38,12,2);
@@ -86,7 +96,7 @@ export function lifeRig(T,root,arms,model){
   const rest=recliner(T,model);
   const cache=new Map(),target=new T.Vector3();
   let previous;
-  function animate(pose){
+  function animate(pose,x,z,yaw){
     if(previous)previous.visible=false;
     if(!pose)return;
     const {id,t,weight,extra}=pose,key=id+extra;
@@ -96,11 +106,25 @@ export function lifeRig(T,root,arms,model){
     const {group,left,right,base,update}=cache.get(key);
     previous=group;group.visible=true;
     const points=hands(id,t);
-    base.position.y=-root.position.y;
-    base.scale.setScalar(weight);
+    base.position.set(0,-root.position.y,0);
+    if(extra==='dinner'&&Number.isFinite(x)&&Number.isFinite(z)){
+      // Keep the table on the floor at the destination during the seat slide.
+      root.worldToLocal(base.position.set(x,0,z));
+      base.rotation.y=Number.isFinite(yaw)?-yaw-root.rotation.y:0;
+    }
+    if(extra==='dinner'){
+      // Fade in at full height instead of growing through the knees.
+      for(const part of base.children)part.material.opacity=weight;
+    }else base.scale.setScalar(weight);
     for(const [i,side] of ['L','R'].entries()){
       const contact=grasp(pose,i,points[i]);
       const [s,f,h]=contact?.aim||points[i],p=i?right:left;
+      if(extra==='dinner'&&i){
+        // Rest the chopsticks flat across the plate until the grip closes.
+        const rest=1-(contact?.hold??1);
+        right.rotation.x=.63*rest;
+        for(const stick of right.children)stick.position.y=-4-3.5*rest;
+      }
       root.localToWorld(target.set(s,h-root.position.y,-f));
       arms.reachTo(target,side,{weight:weight*(contact?.reach??1)});
       arms.grip(side,weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
@@ -108,7 +132,9 @@ export function lifeRig(T,root,arms,model){
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
       if(contact&&contact.hold<1){
         const [x,z,y]=contact.start;
-        p.position.lerp(target.set(x,y-root.position.y,-z),1-contact.hold);
+        target.set(x,y-root.position.y,-z);
+        if(extra==='dinner')target.set(x,y,-z).applyQuaternion(base.quaternion).add(base.position);
+        p.position.lerp(target,1-contact.hold);
       }
       p.scale.setScalar(weight);
     }
