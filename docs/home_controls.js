@@ -3,7 +3,7 @@ import {command} from './command_feedback.js';
 export const groups={
   camera:['avatar','dog','exit'],
   scene:['toon','footstep'],
-  people:['posture','tv','workout','workoutGo']
+  people:['posture','tv','life','workout','workoutGo']
 };
 export const shortcuts={f:'follow',o:'overview',' ':'workout','?':'help',v:'avatar',c:'posture',
   w:'move',a:'move',s:'move',d:'move',arrowup:'move',arrowdown:'move',arrowleft:'move',arrowright:'move'};

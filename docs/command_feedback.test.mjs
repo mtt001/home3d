@@ -34,7 +34,7 @@ import {tvLeg} from './command_feedback.js';
 const source=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 
 test('every original HUD action appears once, including the workout list',()=>{
-  const original=['avatar','dog','exit','footstep','posture','toon','tv','workout','workoutGo'];
+  const original=['avatar','dog','exit','footstep','life','posture','toon','tv','workout','workoutGo'];
   const hud=source('fpv_hud.js');
   const markup=[...hud.match(/const quickLabels = \{([^}]+)\}/)[1].matchAll(/(\w+):/g)].map(m=>m[1]);
   markup.push(hud.match(/row.dataset.action = '(\w+)'/)[1]);
