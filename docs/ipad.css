@@ -20,17 +20,55 @@ body {padding:var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l)}
 #stage .install-guide summary{cursor:pointer;padding:12px 0;min-height:48px;color:#075e57}
 #stage .install-guide ol{padding-left:22px;margin:0;font-weight:400;line-height:1.55}
 #stage .install-guide p{margin:0;padding:10px 0 14px}
-html[data-large] #stage.grouped .home-dock{width:min(560px,calc(100% - 16px))}
-html[data-large] #stage :is(.home-dock,.quick-start,.home-status,.command-stack) :is(button,select,summary,label,li,p,input,output),
-html[data-large] #stage :is(.home-status,.command-stack span,.home-dock dialog){font-size:18px;line-height:1.4;overflow-wrap:anywhere}
-html[data-large] #stage .home-dock dialog{width:min(490px,92vw)}
-html[data-large] #stage .home-dock small{font-size:13px}
-html[data-large] #stage .settings-sheet label{flex-wrap:wrap;padding-block:6px}
-html[data-large] #stage .settings-sheet select{max-width:100%}
-html[data-large] #stage .home-dock nav button{height:auto;min-width:0;white-space:normal}
+html[data-large] #t3d #stage.grouped .home-dock{width:min(560px,calc(100% - 16px))}
+html[data-large] #t3d #stage :is(.home-dock,.quick-start,.home-status,.command-stack) :is(button,select,summary,label,li,p,input,output),
+html[data-large] #t3d #stage :is(.home-status,.command-stack span,.home-dock dialog){font-size:18px;line-height:1.4;overflow-wrap:anywhere}
+html[data-large] #t3d #stage .home-dock dialog{width:min(490px,92vw)}
+html[data-large] #t3d #stage .home-dock small{font-size:13px}
+html[data-large] #t3d #stage .settings-sheet label{flex-wrap:wrap;padding-block:6px}
+html[data-large] #t3d #stage .settings-sheet select{max-width:100%}
+html[data-large] #t3d #stage .home-dock nav button{height:auto;min-width:0;white-space:normal}
 @media(max-width:540px){
-  html[data-large] #stage.grouped .home-dock nav{grid-template-columns:repeat(3,minmax(0,1fr))}
-  html[data-large] #stage .home-dock nav small{display:none}
+  html[data-large] #t3d #stage.grouped .home-dock nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+  html[data-large] #t3d #stage .home-dock nav small{display:none}
 }
 #stage[data-reduce] :is(.home-boot,.home-status)::after{animation:none}
 @media(max-width:1099px){html.home3d-wide #stage{--stage-room:210px}}
+
+/* Indoor surfaces. Plain controls retain their native keyboard and touch behavior. */
+:root{--panel-ink:#153e40;--panel-accent:#08645d;--panel-edge:#bed4cf;--panel-paper:#f6fbf9;--panel-shadow:0 10px 32px #12353130}
+html.home3d-wide body>header .tabs button.on{background:var(--panel-accent);border-color:var(--panel-accent)}
+html.home3d-wide body>header .tabs :is(button,a){min-height:44px;display:inline-flex;align-items:center}
+#stage.grouped .home-dock :is(.dock-sheet,dialog,#nlPanel),#stage .quick-start,
+html.home3d-wide :is(.home3d-more-popup,#homeInfo .infoPanel,.perfSection,#layoutSlotsDialog,#solarPanel,#selTools){
+  background:var(--panel-paper);color:var(--panel-ink);border:1px solid var(--panel-edge);
+  border-radius:20px;box-shadow:var(--panel-shadow)
+}
+#stage.grouped .home-dock nav{
+  background:#12383a;border:1px solid #ffffff70;box-shadow:var(--panel-shadow);
+  gap:4px;padding:6px;border-radius:22px
+}
+#t3d #stage.grouped .home-dock nav button{background:transparent;border-color:transparent;color:white;border-radius:16px}
+#t3d #stage.grouped .home-dock nav button[aria-expanded=true]{background:#08645d!important;border-color:#84d8bf}
+#stage.grouped .home-dock nav small{color:#c2eae2;letter-spacing:normal}
+#t3d #stage.grouped .home-dock nav button:focus-visible{outline:3px solid #ffdf90;outline-offset:-2px}
+#stage.grouped .home-dock dialog{padding:20px;line-height:1.5}
+#stage.grouped .home-dock dialog strong{display:block;margin-bottom:12px;font-size:21px}
+#stage.grouped .home-dock .settings-sheet{width:min(480px,92vw)}
+#stage .settings-sheet fieldset{margin:14px 0 0;min-width:0;padding:4px 12px;border:1px solid var(--panel-edge);border-radius:16px;background:white}
+#stage .settings-sheet legend{font-size:14px;font-weight:700;color:var(--panel-accent);padding:0 6px}
+#t3d #stage .settings-sheet fieldset label{background:white!important;color:var(--panel-ink)!important;flex-wrap:wrap;gap:6px;padding:6px 0}
+#stage .settings-sheet fieldset label:last-child{border-bottom:none}
+#stage .settings-sheet fieldset select{max-width:100%;border:1px solid var(--panel-edge)}
+#stage .settings-sheet input[type=checkbox]{width:26px;height:26px;margin:0 8px;cursor:pointer}
+#stage .quick-start{padding:16px;width:min(320px,calc(100% - 28px))}
+#stage .quick-start :is(h2,.quick-start__art,.quick-start__eyebrow){color:var(--panel-accent)}
+#stage .quick-start__eyebrow{font-size:14px}
+#stage .quick-start p{color:var(--panel-ink);font-size:15px;margin-block:8px 16px}
+#stage .quick-start button{min-height:44px;border-radius:12px;color:var(--panel-accent)}
+#stage .quick-start__progress span,#stage .quick-start__next{background:var(--panel-accent)!important;border-color:var(--panel-accent)!important}
+@media(max-width:420px){#stage.grouped .home-dock nav{padding:4px;gap:2px}}
+#t3d #stage.grouped .home-dock nav button[aria-pressed=true]{background:#08645d!important}
+#t3d #stage.grouped .home-dock nav .settings-key{font-size:22px}
+#t3d #stage .home-dock dialog footer button:first-child{color:white;background:var(--panel-accent)}
+#t3d #stage .home-dock nav button{padding-inline:5px}

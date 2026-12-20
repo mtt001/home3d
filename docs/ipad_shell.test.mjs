@@ -32,3 +32,14 @@ test('offline document only takes over failed home navigations and never stores 
   assert.equal(get('','cors'),undefined);
   online=true;assert.equal(await (await get('')).text(),'live');
 });
+
+import {limitTier,tiers} from './render_quality.js';
+test('quality limits never raise an adaptive or device cap',()=>{
+  for(const tier of tiers){
+    assert.equal(limitTier(tier,NaN,false),tier);
+    assert.equal(limitTier(tier,3,false),tier);
+    assert.equal(limitTier(tier,0,false),tiers[0]);
+    assert.ok(limitTier(tier,3,true).dpr<=1);
+  }
+  assert.equal(limitTier(tiers[3],2,false),tiers[2]);
+});
