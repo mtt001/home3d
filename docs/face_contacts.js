@@ -44,8 +44,7 @@ export function handContacts(T,root,mesh) {
           const mug=root.children.find(g=>g.visible && g.children[1]?.name==='life-R')?.children[1];
           if(!mug)weight=0;
           else {
-            // lifeRig resets the handle to the wrist every frame.
-            mug.position.x-=2.2*weight;
+            // Life IK owns the handle transform. Only move the hand pads.
             mug.updateWorldMatrix(true,false);
             frame.copy(mug.matrixWorld).invert();
             center.set(-7,0,0);
@@ -82,7 +81,14 @@ export function handContacts(T,root,mesh) {
             const d2=x*x+y*y+z*z;
             if(d2<radius*radius && d2>1e-10){
               const delta=radius/Math.sqrt(d2)-1;
-              point.x+=delta*x;point.y+=delta*y;point.z+=delta*z;
+              // At the handle joint, a radial push can put a pad back
+              // inside the cup. Clear the tube along Z instead at that seam.
+              if(cup && Math.abs(point.y+delta*y)<5.04 &&
+                  (point.x+delta*x+7)**2+(point.z+delta*z)**2<(4.45+.08*(point.y+delta*y))**2){
+                point.z=(z<0?-1:1)*Math.sqrt(radius*radius-x*x-y*y);
+              }else{
+                point.x+=delta*x;point.y+=delta*y;point.z+=delta*z;
+              }
             }else if(!touched)continue;
             point.applyMatrix4(back);
             for(let j=0;j<3;j++)position.array[start+i+j]=rest[i+j]+weight*(point.getComponent(j)-rest[i+j]);
