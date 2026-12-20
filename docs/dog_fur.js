@@ -1,3 +1,4 @@
+import {expressionLayer} from './dog_fur_face.js';
 // Local centimetres. One instanced triangle per guard hair, two draws per dog.
 // Sample the actual sculpt, including pigment transitions, without copying maps.
 export function furTier(query){
@@ -65,7 +66,7 @@ function fins(T,source,tail,tier,uniforms){
   return mesh;
 }
 
-export function dress(T,root,tier){
+export function dress(T,root,tier,sara=false){
   if(!tier)return;
   const uniforms={flutter:{value:0},wet:{value:0},span:{value:1}};
   const layers=[],surfaces=[];
@@ -80,8 +81,10 @@ export function dress(T,root,tier){
       mat.roughness=rough*(1-.58*wet);
     });
   }
+  const face=expressionLayer(T,root,tier,sara);
   let t=0,wet=0,flow=0;
   return (dt,pose)=>{
+    face?.(dt,pose);
     t+=dt;
     const shake=pose.activity==='shake';
     wet=shake?Math.min(1,wet+dt*1.4):Math.max(0,wet-dt/15);

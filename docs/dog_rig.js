@@ -1151,7 +1151,7 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
     procMeshes.forEach(m => m.layers.disableAll());
     root.userData.sculpt = spec.url;
     if(root.userData.softCoat)import('./dog_fur.js').then(({dress,furTier})=>{
-      root.userData.furStep=dress(THREE,root,furTier(globalThis.location?.search));
+      root.userData.furStep=dress(THREE,root,furTier(globalThis.location?.search),isSara);
     }).catch(()=>{});
     import('./asset_stream.js').then(m=>m.warm(root));
   }).catch(() => {});

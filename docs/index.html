@@ -1854,6 +1854,10 @@ const dogOptions=new URLSearchParams(location.search);
 const dogLife=dogOptions.get('dogLife')!=='0';
 const softCoat=dogLife&&dogOptions.get('dogFur')!=='0'&&renderer.capabilities.isWebGL2&&
   (navigator.hardwareConcurrency||2)>=6&&(navigator.deviceMemory??4)>=4;
+let dogMeter;
+if(dogOptions.get('dogMeter')==='1')import('./dog_fur_meter.js').then(({frameMeter})=>{
+  dogMeter=frameMeter(softCoat?(dogOptions.get('dogFur')||'high'):'off',document);
+}).catch(()=>{});
 let dogListenUntil=0;
 window.addEventListener('home3d:dog-cue',({detail})=>{
   if(['call','squeak','invite','chase'].includes(detail?.action))dogListenUntil=performance.now()+180;
@@ -3140,6 +3144,7 @@ function loop(now=0, frame=null) {
     streetHidden.length=0;
   }
   performancePanel.recordRender(performance.now());
+  dogMeter?.(performance.now());
 }
 const streetHidden=[];
 const nightRestore=[];
