@@ -54,6 +54,16 @@ export function solve(model,items){
     }
     for(const i of cells)data[i*4+channel]=Math.round(255*a[i]);
   }
+  // Store clearance in the mask as well. Avoid filtering across doorway edges.
+  for(const i of cells){
+    let near=0,weight=0;
+    for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){
+      const j=i+x+y*W,w=Math.max(0,4.5-Math.hypot(x,y));
+      near+=w*(!data[j*4+3]?1:Math.min(1,data[j*4+2]/64));
+      weight+=w;
+    }
+    data[i*4+3]=Math.round(255-145*near/weight);
+  }
   return data;
 }
 export function cached(model,items,storage,key=layoutKey(items)){
@@ -84,8 +94,8 @@ export function probes(T,model,cx,cy){
       }
     }
     const k=1-Math.exp(-dt*7);
-    power.x+=(Math.min(1,day)*.32-power.x)*k;
-    power.y+=(Math.min(1,lamps)*.39-power.y)*k;
+    power.x+=(Math.min(1,day)*.88-power.x)*k;
+    power.y+=(Math.min(1,lamps)*.68-power.y)*k;
     power.z+=((tier.samples?.85:0)-power.z)*k;
   }
   function attach(shader,floor){
@@ -98,6 +108,11 @@ export function probes(T,model,cx,cy){
         vec2 uvP=(probeWorld.xz+probeOrigin)/vec2(960.,700.);
         vec4 field=texture2D(probeMap,uvP);
         vec3 light=field.r*probePower.x*vec3(1.,.91,.81)+field.g*probePower.y*vec3(1.,.73,.45);
+        float roomMask=smoothstep(.01,.39,field.a);
+        float clearance=smoothstep(.35,1.,field.a);
+        float daylightWeight=clamp(probePower.x+probePower.y,0.,1.);
+        float baseShade=mix(.40,.88,clearance);
+        outgoingLight*=mix(1.,baseShade,roomMask*daylightWeight);
         outgoingLight+=diffuseColor.rgb*light*field.a*(1.-.58*smoothstep(0.,270.,probeWorld.y));
         ${floor?`
         if(probePower.z>.005&&field.a>.5){
@@ -109,15 +124,16 @@ export function probes(T,model,cx,cy){
             float h=texture2D(probeMap,uvP+dir*d).b*255.;
             block=max(block,smoothstep(0.,20.,h+ray.y*d)*(1.-d/140.));
           }
-          float fresnel=.09+.91*pow(1.-clamp(-ray.y,0.,1.),3.);
+          float fresnel=.22+.78*pow(1.-clamp(-ray.y,0.,1.),2.);
           float depth=(probeWorld.z+probeOrigin.y+7.)/max(.01,-ray.z);
           vec2 hit=vec2(probeWorld.x+probeOrigin.x+ray.x*depth,-ray.y*depth);
           float sky=smoothstep(-20.,20.,min(124.-abs(hit.x-783.),65.-abs(hit.y-155.)))*step(ray.z,0.);
           vec2 ceiling=probeWorld.xz+probeOrigin+ray.xz*255./max(.05,-ray.y);
           vec2 delta=(ceiling-(uvP.x>.58?vec2(777.,190.):vec2(270.,600.)))/vec2(78.,45.);
-          vec3 reflected=vec3(.78,.88,1.)*sky*probePower.x+light*.24
+          float frame=smoothstep(0.,19.,abs(hit.x-783.))*smoothstep(0.,16.,abs(hit.y-172.));
+          vec3 reflected=vec3(.63,.78,1.)*sky*probePower.x*(.35+.65*frame)+light*.18
             +vec3(1.,.81,.57)*probePower.y*exp(-dot(delta,delta));
-          outgoingLight+=probePower.z*fresnel*((1.-block)*reflected-.35*block*outgoingLight);
+          outgoingLight+=probePower.z*fresnel*((1.-block)*reflected-.80*block*outgoingLight);
         }`:''}
       }
       #include <opaque_fragment>`);

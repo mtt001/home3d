@@ -39,7 +39,7 @@ function bake(T,M,cx,cy,glow,ray,gi){
     last=key;
     ctx.fillStyle='white';ctx.fillRect(0,0,512,384);
     ctx.save();ctx.scale(.45,.45);ctx.translate(64,48);
-    ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=14;
+    ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=19;
     ctx.fillStyle='#777';ctx.strokeStyle='#888';
     for(const w of M.walls){
       ctx.lineWidth=w.t;
@@ -49,10 +49,10 @@ function bake(T,M,cx,cy,glow,ray,gi){
       ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
       ctx.fillRect(-f.w*.46,-f.d*.46,f.w*.92,f.d*.92);ctx.restore();
     }
-    ctx.shadowBlur=3;ctx.fillStyle='rgba(22,15,9,.45)';
+    ctx.shadowBlur=6;ctx.fillStyle='rgba(22,15,9,.45)';
     for(const f of list){
       ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
-      ctx.fillRect(-f.w*.47,-f.d*.47,f.w*.94,f.d*.94);ctx.restore();
+      ctx.fillRect(-f.w*.5,-f.d*.5,f.w,f.d);ctx.restore();
     }
     ctx.restore();map.needsUpdate=true;
   }
@@ -120,8 +120,15 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   };
   const soft=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
     new T.ShaderMaterial({transparent:true,depthWrite:false,
-      vertexShader:'varying vec2 v; void main(){v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
-      fragmentShader:'varying vec2 v; void main(){float a=max(0.,1.-dot(v,v));gl_FragColor=vec4(.085,.045,.025,a*a*(.47+.32*a*a*a));}'}),3);
+      vertexShader:'varying vec2 v; varying float dog; void main(){dog=step(75.,length(instanceMatrix[0].xyz));v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
+      fragmentShader:`varying vec2 v; varying float dog;
+      void main(){
+        vec2 p=abs(v);
+        vec2 feet=p-mix(vec2(.29,.0),vec2(.37,.30),dog);
+        float core=exp(-dot(feet*vec2(7.,4.),feet*vec2(7.,4.)));
+        float soft=pow(max(0.,1.-dot(v,v)),2.);
+        gl_FragColor=vec4(.025,.013,.008,min(.88,.68*soft+.48*core));
+      }`}),3);
   soft.name='Indoor foot contacts';soft.visible=false;soft.frustumCulled=false;
   soft.raycast=()=>{};scene.add(soft);
   const obj=new T.Object3D(),adjusted=new WeakSet();
@@ -143,7 +150,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       adjusted.add(g);
     }
     const {x,y,z}=g.position,a=g.rotation.y;
-    if(!g.userData.airborne)put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?68:74,1,dog?44:58,a);
+    if(!g.userData.airborne)put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?82:74,1,dog?53:58,a);
     if(dog){
       put(shapes,x,y+21,z,35,17,14,a);
       put(shapes,x+17*Math.cos(a),y+31,z-17*Math.sin(a),14,15,15,a);
@@ -167,6 +174,10 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
         hemisphere.groundColor.copy(savedGround);
         soft.visible=false;
       }
+    }
+    if(active){
+      const target=tier&&tier.name!=='Low'?.84-.22*Math.min(1,day):.84;
+      renderer.toneMappingExposure+=(target-renderer.toneMappingExposure)*(1-Math.exp(-dt*6));
     }
     glow.value=active?Math.min(1,day)*.64:0;
     rays(active&&solar&&beams,sun);
