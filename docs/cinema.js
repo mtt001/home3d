@@ -127,7 +127,10 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
     // Prefer an interior eye or a high cutaway over shooting through exterior walls.
     const goal=portrait(T,camera,points,eye=>{
       const x=eye.x+cx,z=eye.z+cy;
-      return eye.y<300&&(x<80||x>915||z<85||z>650)?1:0;
+      const below=eye.y<300;
+      if(below&&(x<80||x>915||z<85||z>650))return 1;
+      if(below&&x<610&&points.every(p=>p.x+cx>610))return .85;
+      return below?.18:0;
     });
     flight.begin(()=>goal);hint('一家三口 · 拖曳可微調');
   }
