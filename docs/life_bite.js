@@ -1,0 +1,88 @@
+import { smooth } from './life_story.js';
+
+export const bites = new URLSearchParams(globalThis.location?.search).get('lifeBite') !== 'off';
+
+// Solve the grip before arm IK, then aim the two rigid sticks from the
+// resulting palm. All distances below are centimetres in the avatar frame.
+export function dinnerBite(T, { root, head, right, left, mesh }) {
+  const sticks = right.children.slice();
+  const food = mesh(right, new T.SphereGeometry(1.65, 12, 8), 0xffad40, 0, 0, 0);
+  food.name = 'life-bite';
+  food.material.transparent = true;
+  const leaf = mesh(food, new T.SphereGeometry(1, 10, 6), 0x478429, 0, 0.92, 0);
+  leaf.scale.set(1.25, 0.74, 1.4);
+  leaf.material.transparent = true;
+  const lip = new T.Vector3(),
+    aim = new T.Vector3(),
+    axis = new T.Vector3(),
+    gap = new T.Vector3(),
+    rest = new T.Vector3();
+  const forward = new T.Vector3(0, 0, -1),
+    flat = new T.Quaternion();
+  const hands = [new T.Quaternion(), new T.Quaternion()];
+  const support = new T.Quaternion().setFromRotationMatrix(
+    new T.Matrix4().makeBasis(forward, new T.Vector3(1, 0, 0), new T.Vector3(0, -1, 0)),
+  );
+  const grip = new T.Quaternion().setFromRotationMatrix(
+    new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), forward, new T.Vector3(1, 0, 0)),
+  );
+  const offset = new T.Vector3(-3, 2, -3),
+    turn = new T.Quaternion();
+  const vertical = new T.Vector3(0, 1, 0);
+  let up, arc, pinch, size;
+  function plan(t, points, arms, weight) {
+    const time = Math.max(0, t - 2.3) % 4.6;
+    up = smooth((time - 0.68) / 1.32) - smooth((time - 2.55) / 1.45);
+    arc = 4 * up * (1 - up);
+    pinch = smooth((time - 0.23) / 0.4) - smooth((time - 2.29) / 0.35);
+    size = smooth((time - 0.32) / 0.27) - smooth((time - 2.11) / 0.25);
+    arms.turn(
+      head,
+      turn.setFromAxisAngle(axis.set(1, 0, 0).applyQuaternion(root.quaternion), (-0.3 + 0.17 * up) * weight),
+    );
+    root.worldToLocal(head.localToWorld(lip.set(0, 0.0103, 0.254)));
+    hands[0].copy(root.quaternion).multiply(support);
+    hands[1]
+      .copy(root.quaternion)
+      .multiply(turn.setFromAxisAngle(vertical, 0.62 + 0.45 * up))
+      .multiply(grip);
+    points[0] = [-11, 23, 84 + 6 * up];
+    points[1] = [
+      11 + 4 * up + 3 * arc,
+      20 + (-lip.z - 11) * up + 5 * arc,
+      102 + (lip.y + root.position.y - 104) * up + 4 * arc,
+    ];
+  }
+  function place(lift, weight, bowl) {
+    bowl.position.y = 7 * lift;
+    aim.copy(left.position).add(bowl.position);
+    aim.y += 5.6;
+    aim.lerp(lip, up);
+    aim.z -= 1.5 * up + 5 * arc;
+    aim.y += 3 * arc;
+    axis.subVectors(aim, right.position).sub(offset).normalize();
+    gap.set(-axis.z, 0, axis.x).normalize();
+    // At table height interpolate back to the existing plate supports.
+    // Advance rotation near the lip and slow it during peak wrist travel.
+    const flatten = (1 - lift) * (1 + 1.8 * lift * (lift - 0.5));
+    for (const [i, s] of sticks.entries()) {
+      const sign = i ? 1 : -1;
+      s.position
+        .copy(axis)
+        .multiplyScalar(5)
+        .add(offset)
+        .addScaledVector(gap, sign * 1.45);
+      s.position.lerp(rest.set(sign, -3.175, 6.25), 1 - lift);
+      rest
+        .copy(axis)
+        .addScaledVector(gap, (sign * (1.25 - 1.48 * pinch)) / 12)
+        .normalize();
+      s.quaternion.setFromUnitVectors(forward, rest).slerp(flat, flatten);
+    }
+    food.position.copy(axis).multiplyScalar(16.8).add(offset);
+    food.visible = size > 0 && lift > 0.8;
+    food.scale.setScalar(size * smooth((lift - 0.8) / 0.2));
+    food.material.opacity = leaf.material.opacity = weight;
+  }
+  return { plan, place, hands };
+}
