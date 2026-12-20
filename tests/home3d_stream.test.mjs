@@ -134,3 +134,11 @@ test('road worker matches the synchronous clipping plan and releases resources',
     assert.deepEqual(context.roadPlan,prepareHomeRoads(roads,()=>0,[0,0]));
   }finally{globalThis.self=saved;globalThis.Worker=worker;}
 });
+
+test('stream bootstrap imports only exported names',async()=>{
+  for(const file of ['asset_stream','input_schedule']){
+    const api=await import('../docs/'+file+'.js');
+    const statement=read('index.html').split('\n').find(s=>s.endsWith("from './"+file+".js';"));
+    for(const name of statement.match(/\{([^}]+)\}/)[1].split(','))assert.ok(name.trim() in api,name);
+  }
+});
