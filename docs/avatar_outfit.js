@@ -759,6 +759,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         new THREE.Vector3(x,y,surface(x,y)+lift)));
       add(hp,new THREE.TubeGeometry(curve,12,radius,5,false),mat,name);
     };
+    const lidDetail=detailed && !new URLSearchParams(globalThis.location?.search).has('legacyLids');
     // Tapered, face-conforming cards. The lower edge is the lash line;
     // the upper band is the warm fold that follows it during a blink.
     function ribbon(sign, name, span, profile, widths, shades) {
@@ -768,7 +769,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const falloff=.09+.91*Math.sin(Math.PI*t)**.62;
         for(let j=0;j<stride;j++){
           const y=profile(t)+widths[j]*falloff;
-          const z=surface(x,y)+.006+(.025-.004*j)*falloff;
+          const z=surface(x,y)+(name==='lower-lid'
+            ? .002+[-.009,.015,.027,.031][j]*falloff
+            : .006+(.025-.004*j)*falloff);
           pos.push(x,y,z);
           rgb.push(...new THREE.Color(shades[j]).toArray());
           if(i<n && j+1<stride){
@@ -782,6 +785,15 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
       g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
       g.setIndex(tris); g.computeVertexNormals();
+      if(name==='lower-lid'){
+        // Follow the cheek lighting across the short folded edge. Its
+        // geometric normals alone would cast a dark crescent under the eye.
+        const normal=new THREE.Vector3();
+        for(let i=0;i<pos.length;i+=3){
+          normal.set(pos[i],.58*(pos[i+1]-.07),pos[i+2]-.045).normalize();
+          g.attributes.normal.setXYZ(i/3,normal.x,normal.y,normal.z);
+        }
+      }
       add(hp,g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96}),name);
     }
     const scleraMaterial = new THREE.MeshStandardMaterial({ color: 0xe8e1d6, roughness: .5 });
@@ -805,7 +817,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         [-.003,.004,.009,.023],[0x422c25,0x35231b,0xb78066,0xe3b394]);
       ribbon(sign,'brow',[.104,.309],t=>.229+.023*Math.sin(Math.PI*t)-.011*t,
         [-.009,.002,.012],[0x573c30,0x332722,0x6a5041]);
-      stroke([[sign*.263,.134],[sign*.278,.14],[sign*.29,.148]],.003,creaseMaterial,'smile-crinkle',.008);
+      // A tapered wet margin, rolling into the cheek under the iris.
+      if(lidDetail)ribbon(sign,'lower-lid',[.124,.283],t=>.141+.01*t-.017*Math.sin(Math.PI*t),
+        [-.020,-.007,-.002,0],[0xeec09e,0xf0c19f,0xe1a185,0xb37a62]);
+      else stroke([[sign*.263,.134],[sign*.278,.14],[sign*.29,.148]],.003,creaseMaterial,'smile-crinkle',.008);
     }
     // A continuous bridge with a soft triangular tip. Sink the perimeter into the cheek.
     const nose = new THREE.PlaneGeometry(.171,.326,12,16);

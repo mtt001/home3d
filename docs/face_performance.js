@@ -11,6 +11,7 @@ export function facePerformance(T,mesh,fit,grain,surface){
   const inv=matrix.clone().invert(), m=matrix.elements, point=new T.Vector3();
   const cards=[], advance=expressionClock();
   const enabled=!new URLSearchParams(globalThis.location?.search).has('stillFace');
+  const lids=mesh.userData.parts.some(p=>p.name==='outfit-lower-lid');
   let previous=0;
   for(const part of mesh.userData.parts){
     const name=part.name.slice(7);
@@ -20,7 +21,9 @@ export function facePerformance(T,mesh,fit,grain,surface){
       point.fromBufferAttribute(pos,i).applyMatrix4(inv);
       const x=Math.abs(point.x);
       const rest=name==='mouth-opening' ? [pos.getX(i),pos.getY(i),pos.getZ(i)] : null;
-      cards.push({i,name,rest,x,signed:point.x,y:point.y,v:Math.floor(j/19)/4,edge:Math.max(0,1-((x-.202)/.079)**2),row:j%4});
+      cards.push({i,name,rest,x,signed:point.x,y:point.y,v:Math.floor(j/19)/4,
+        arc:name==='eyelid' ? Math.sin(Math.PI*Math.floor(j/4)/(part.vertexCount/4-1)) : 0,
+        edge:Math.max(0,1-((x-.202)/.079)**2),row:j%4});
     }
   }
   return (dt,play,effort,dogYaw,idle,turn,life,distance,pose,night)=>{
@@ -35,6 +38,7 @@ export function facePerformance(T,mesh,fit,grain,surface){
     const effortFace=context ? state.strain : 0;
     const parting=Math.min(1,yawn+.17*effortFace);
     const blink=state.blink, close=(1-blink)*Math.min(1,.15*smile+.25*focus+.93*yawn+.21*effortFace);
+    const shut=blink+close;
     for(const p of cards){
       let dx=0,dy=0,dz=0;
       if(p.name==='mouth-opening'){
@@ -47,12 +51,24 @@ export function facePerformance(T,mesh,fit,grain,surface){
       }
       if(p.name==='eyelid'){
         dy=p.edge*(blink*(p.row===3 ? .032 : -.009)-(p.row===3 ? 0 : .041*close));
-        dz=.007*p.edge*(blink+close);
+        dz=.007*p.edge*shut;
+        if(lids){
+          // Align both arcs at closure, including the inner and outer corners.
+          if(p.row!==3)dy+=.041*(p.edge-p.arc)*shut;
+          dz-=.007*p.edge*shut;
+        }
       }else if(p.name==='eye-glint'||p.name==='almond-eye'||p.name==='eye-white'){
         const iris=p.name!=='eye-white';
         dx=iris ? (context?.look||0)*(1-blink-close) : 0;
         dy=(.145-p.y)*close-(iris ? .006*focus*(1-blink-close) : 0);
-        dz=-.024*(blink+close)**2-dx*Math.sign(p.signed)*.49;
+        dz=-.024*shut**2-dx*Math.sign(p.signed)*.49;
+        if(lids){
+          // The upper lid travels down, the lower margin stays put. Preserve
+          // globe volume until the lash covers it, then recess the catchlight.
+          dy+=-.016*shut+(p.y-.129)*shut*(1-shut)*.65;
+          dz+=.022*blink-.016*shut**2;
+          if(p.name==='eye-glint')dz-=.015*shut;
+        }
       }else if(p.name==='brow'){
         dy=.01*smile-.018*focus+.022*yawn-.023*effortFace*Math.max(0,1-p.x/.27);
       }else{
