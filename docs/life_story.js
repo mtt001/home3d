@@ -35,8 +35,8 @@ export function targets(id, time) {
   const wave = Math.sin(time * 3);
   const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
   if (id === 'fridge') {
-    const grip = [38 - 24 * Math.cos(door * 0.64), 17 - 24 * Math.sin(door * 0.64), 119];
-    const pick = mix([19, 14, 111], [12, 28, 136], bottle);
+    const grip = [38 - 24 * Math.cos(door * 1.34), 41 - 24 * Math.sin(door * 1.34), 119];
+    const pick = mix([19, 38, 111], [10, 21, 136], bottle);
     pick[2] += 4 * Math.sin(Math.PI * bottle);
     return [[-17, 12, 88], mix(grip, pick, pulse(t, 2.15, 10.3, 0.8))];
   }

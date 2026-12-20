@@ -42,7 +42,7 @@ export function station(id,items,nav,start){
   const local=(x,y)=>offset(item,x,-y,item.angle||0);
   let goals,seat,focus=item,extra;
   switch(id){
-    case 'fridge': goals=[local(-39,item.d/2+19)];focus=local(-39,item.d/2);break;
+    case 'fridge': goals=[local(-39,item.d/2+43)];focus=local(-39,item.d/2);break;
     case 'wash': goals=[local(0,-item.d/2-23)];break;
     case 'feed': goals=[local(0,item.d/2+24)];break;
     case 'balcony': goals=[local(-70,-67)];focus=local(-70,-28);extra='plant';break;

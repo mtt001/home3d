@@ -16,9 +16,9 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
   if (id === 'fridge') {
     const door = group(base);
     door.name = 'life-fridge-door';
-    door.position.set(38, 0, -18);
-    box(base, 0x284254, 24, 127, -19, 29, 84, 1);
-    for (const y of [99, 136, 162]) box(base, enamel, 24, y, -16, 29, 1, 6);
+    door.position.set(38, 0, -42);
+    box(base, 0x284254, 24, 127, -43, 29, 84, 1);
+    for (const y of [99, 136, 162]) box(base, enamel, 24, y, -40, 29, 1, 6);
     box(door, steel, -14, 127, 0, 28, 84, 2);
     box(door, enamel, -24, 119, 2, 1.6, 19, 2);
     const milk = group(base);
@@ -29,9 +29,9 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
     cup(milk, blue, 0, 1, 0, 3.6, 5);
     return (t, w) => {
       const a = action(id, t);
-      door.rotation.y = 0.64 * a.door;
+      door.rotation.y = 1.34 * a.door;
       const grip = pulse(a.t, 2.8, 9.9, 0.25);
-      milk.position.set(19, 108, -14).lerp(right.position, grip);
+      milk.position.set(19, 108, -38).lerp(right.position, grip);
       milk.rotation.x = -0.28 * a.bottle;
     };
   }
