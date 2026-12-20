@@ -2157,6 +2157,7 @@ previewSharedLayout();
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floor = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
 let drag = null;
 function setNdc(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX-r.left)/r.width*2-1, -(e.clientY-r.top)/r.height*2+1); ray.setFromCamera(ndc, camera); }
+const pressHits = new WeakMap();
 function hitFurniture(e) {
   setNdc(e);
   const hit = ray.intersectObjects([...groups.values()].filter(g => g.visible), true)[0];
@@ -2165,6 +2166,7 @@ function hitFurniture(e) {
 canvas.addEventListener('pointerdown', e => {
   if (globalThis.__fpvActive || towerMode || e.button !== 0 || drag) return;
   const id = hitFurniture(e);
+  pressHits.set(e,id); // Reuse the original pick even if the dog moves before the next frame.
   if (!id) return;                       // empty space: let OrbitControls rotate/zoom
   homePerformance.beginEdit?.({type:'furniture'});   // batched copies of furniture give way to the editable meshes
   if (furnitureLocks.isLocked(id)) { if (selected !== id) select(id); return; }
@@ -3407,9 +3409,10 @@ installGestures(canvas,{
   active:()=>fpv.active,select,
   pick(e){
     if(towerMode)return null;
-    const id=hitFurniture(e),item=items.find(f=>f.id===id);
+    const id=pressHits.get(e)??hitFurniture(e),item=items.find(f=>f.id===id);
     const root=fpv.avatarRoot;
     if(root?.visible&&root.parent){
+      setNdc(e);
       const owner=ray.intersectObject(root,true)[0];
       const other=id&&groups.get(id);
       if(owner&&(!other||owner.distance<(ray.intersectObject(other,true)[0]?.distance??Infinity)))return {owner:true,name:'主人'};
