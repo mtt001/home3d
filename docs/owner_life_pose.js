@@ -233,6 +233,7 @@ export function lifeRig(T,root,arms,model){
       if(page&&i)prop.book(page,target);
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(contact?.reach??1));
       arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight:palms&&!i?palms.brace:1,weight:reach});
+      if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);

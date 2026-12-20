@@ -36,6 +36,10 @@ test(
         life,
       });
     const joint = (name) => root.worldToLocal(bone(name).getWorldPosition(new T.Vector3()));
+    const outfit = root.getObjectByName('outfit-baked');
+    const soles = outfit.userData.parts.filter((p) => p.name.startsWith('outfit-sneaker-sole-'));
+    assert.equal(soles.length, 2);
+    const sample = new T.Vector3();
     const names = [
       'head',
       'palml',
@@ -58,6 +62,20 @@ test(
         frame({ id, t, weight: 1 });
         if (id === 'sleep' && t < 2.4) continue;
         const now = names.map(joint);
+        // The daybed extends behind the seated origin. The ankle must be
+        // above the cushion before it sweeps back across the leading edge.
+        for (const foot of now.slice(5, 7)) {
+          if (foot.z > 3) assert.ok(foot.y + root.position.y > seat.height + 6, JSON.stringify({ id, t, foot }));
+        }
+        assert.ok(now[5].distanceTo(now[6]) > 13);
+        for (const { vertexStart, vertexCount } of soles) {
+          for (let j = 0; j < vertexCount; j++) {
+            outfit.localToWorld(outfit.getVertexPosition(vertexStart + j, sample));
+            const height = sample.y;
+            if (root.worldToLocal(sample).z > 3)
+              assert.ok(height >= seat.height, JSON.stringify({ id, t, height }));
+          }
+        }
         const spans = [now[3].distanceTo(now[5]), now[4].distanceTo(now[6])];
         lengths ??= spans;
         drift = Math.max(drift, ...spans.map((n, j) => Math.abs(n - lengths[j])));
