@@ -1,3 +1,4 @@
+import {balanceSquat,loweredPose} from './face_posture.js';
 import {handContacts} from './face_contacts.js';
 import {expressive, followThrough} from './motion_dynamics.js';
 import {lifeRig} from './owner_life_pose.js';
@@ -846,6 +847,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let gazePitch = 0;
   const balanced = home && !new URLSearchParams(globalThis.location?.search).has('legacyStance');
   let standing = 0;
+  const lower = balanced && !new URLSearchParams(globalThis.location?.search).has('legacyBend');
+  const support = {hips:0,chest:0,neck:0,nod:0};
   const gaze = Motion.makeGaze();
   let seatedBefore = null, seatLeanT = 9;
   const footState = { left: null, right: null };
@@ -1181,7 +1184,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Bodyweight exercise: the pose comes from avatar_exercise.js; legs, trunk and head here, the arms right after.
     const exPose = exercise?.pose && !seated ? exercise.pose : null;
-    if (exPose) copyPose(exLast, exPose);
+    if (exPose) {
+      copyPose(exLast, exPose);
+      if (lower) balanceSquat(exLast);
+    }
     exW = clampNumber(exW + (exPose ? 1 : -1) * dtStep / EXERCISE_FADE, 0, 1);
     const exK = smoothStep(exW);
     if (gait && exK > 0.001) {
@@ -1301,13 +1307,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const down = Math.max(0,gazePitch);
         const base = standing*(.085+gaze.neckP.x-.04*down);
         const level = standing*(.105-.07*gaitState.walkW-.40*down);
-        addGaze(neck, gaze.neck.x, gaze.neckP.x-base);
-        addGaze(head, gaze.head.x, gaze.headP.x+base+level);
+        if (lower) loweredPose(support,sitE,smoothStep(crouchT),play?.phase==='pet' ? bendK : 0,gazePitch,gaze.neckP.x);
+        addGaze(neck, gaze.neck.x, gaze.neckP.x-base-support.neck);
+        addGaze(head, gaze.head.x, gaze.headP.x+base+level+support.neck+support.nod);
       } else addGaze(focusBone, gazeYaw, gazePitch);
       changes.push([focusBone.rotation, 'z', focusBone.rotation.z]);
       focusBone.rotation.z += (.033 + .018*Math.sin(gaitState.clock*.93))*idleW*(1-exK);
-      if (bones.torso) addGaze(bones.torso, gaze.torso.x, seatLean * 0.6);
-      if (bones.abdomen) addGaze(bones.abdomen, 0, seatLean * 0.4);
+      if (bones.torso) addGaze(bones.torso, gaze.torso.x, seatLean * 0.6+support.chest);
+      if (bones.abdomen) addGaze(bones.abdomen, 0, seatLean * 0.4+support.hips);
       clearGazePose = () => {
         changes.forEach(([rotation, axis, value]) => { rotation[axis] = value; });
         clearGazePose = () => {};
