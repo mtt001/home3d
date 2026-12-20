@@ -1,3 +1,4 @@
+import { notes, pitch } from './life_note.js';
 import { smooth, pulse } from './life_story.js';
 
 const enabled = new URLSearchParams(globalThis.location?.search).get('lifeMouse') !== 'off';
@@ -38,7 +39,7 @@ export function deskMouse(T, base, page, box) {
   box(mouse, 0x9fb8bc, 1.52, 2.45, -2.9, 2.9, 0.46, 4.1);
   box(mouse, 0x213742, 0, 2.72, -2.9, 0.45, 0.68, 1.62);
 
-  const selection = new T.Mesh(new T.BoxGeometry(1, 2.6, 0.05), new T.MeshBasicMaterial({ color: 0x287497 }));
+  const selection = new T.Mesh(new T.BoxGeometry(1, notes ? 5.7 : 2.6, 0.05), new T.MeshBasicMaterial({ color: 0x287497 }));
   selection.position.set(0, -10, 0.065);
   page.add(selection);
   selection.name = 'life-selection';
@@ -48,6 +49,7 @@ export function deskMouse(T, base, page, box) {
   for (const s of [-1, 1]) box(pointer, 0xffb448, 0, 1.5 * s, 0, 1.35, 0.29, 0.05);
 
   const up = new T.Vector3(0, 1, 0);
+  const span = notes ? 12 * pitch + 0.4 : 22;
   const frame = { bend: 0 };
   frame.update = (time, beat, wrist, panel, yaw) => {
     support.visible = !!panel;
@@ -72,10 +74,10 @@ export function deskMouse(T, base, page, box) {
     wrist[1] += (-mouse.position.z - 10 - wrist[1]) * hold;
     wrist[2] += 1.55 * hold + 4.4 * Math.sin(Math.PI * hold);
     selection.visible = active && drag > 0;
-    selection.scale.x = 22 * drag;
-    selection.position.x = reverse ? 3.6 + 11 * drag : 25.6 - 11 * drag;
+    selection.scale.x = span * drag;
+    selection.position.x = 25.6 - span * (reverse ? 1 - drag / 2 : drag / 2);
     pointer.visible = active && hold > 0.95;
-    pointer.position.set(25.6 - 22 * move, -10, -0.13);
+    pointer.position.set(25.6 - span * move, -10, -0.13);
   };
   return frame;
 }

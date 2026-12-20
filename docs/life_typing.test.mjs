@@ -127,3 +127,43 @@ test('4C desk: land, hold the mouse button through two opposite drags and return
   console.log({ hits, gap, travel, step });
   assert.ok(hits.every(n => n > 35) && gap < 0.05 && step < 1.7 && travel < 0.22);
 });
+
+test('4C desk: replace the selected caption on key contact and change the scene once per phrase', { skip }, async () => {
+  const { avatar, THREE: T } = await load();
+  const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(M, () => M.furniture);
+  const life = { ...station('desk', M.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const matrix = new T.Matrix4();
+  const snapshot = t => {
+    life.t = t;
+    avatar.update({ x: life.seat.x, z: life.seat.y, yaw: life.yaw, life, visible: true, dt: 1 / 60,
+      seated: true, seatOffset: life.seat.seatOffset });
+    const page = avatar.root.getObjectByName('life-typing-page');
+    const ink = page.getObjectByName('life-walk-note');
+    const selection = page.getObjectByName('life-selection');
+    assert.ok(ink.count <= ink.instanceMatrix.count);
+    const strokes = [];
+    for (let i = 0; i < ink.count; i++) {
+      ink.getMatrixAt(i, matrix);
+      if (matrix.elements[13] < -6) strokes.push(matrix.elements.slice());
+    }
+    return { strokes, typed: page.children[0].count, sky: page.children.find(o =>
+      o.geometry?.type === 'PlaneGeometry').material.color.getHex(), selected: selection.visible && selection.scale.x };
+  };
+  assert.equal(snapshot(0.5).typed, 0);
+  const morning = snapshot(5.2);
+  assert.equal(morning.typed, 12);
+  assert.ok(morning.strokes.length > 90);
+  assert.ok(snapshot(6.4).selected > 49);
+  assert.deepEqual(snapshot(7.1).strokes, morning.strokes);
+  const first = snapshot(7.13);
+  assert.equal(first.typed, 1);
+  assert.equal(first.selected, false);
+  assert.equal(first.sky, morning.sky);
+  const evening = snapshot(11.2);
+  assert.equal(evening.typed, 12);
+  assert.notEqual(evening.sky, morning.sky);
+  assert.notDeepEqual(evening.strokes, morning.strokes);
+  assert.ok(snapshot(12.4).selected > 49);
+  assert.deepEqual(snapshot(17.2), morning);
+});

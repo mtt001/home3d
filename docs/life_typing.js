@@ -1,3 +1,4 @@
+import { notes, pitch, walkNote } from './life_note.js';
 import { deskMouse } from './life_mouse.js';
 import { extendedLife, smooth, pulse } from './life_story.js';
 export const typing = extendedLife && new URLSearchParams(globalThis.location?.search).get('lifeTyping') !== 'off';
@@ -34,15 +35,19 @@ export function keyboard(T, base, root, head, box) {
     glyphs.setMatrixAt(count, matrix.makeScale(w, h, 0.04).setPosition(25 - x - w / 2, y, 0));
     glyphs.setColorAt(count++, color.setHex(ink));
   }
-  line(0, 13, 15, 1.55, 0x7ad7cf);
-  line(0, 10, 49, 0.18, 0x7296af);
-  for (let row = 0; row < 5; row++) {
-    for (let i = 0; i < 6 - row % 3; i++) {
-      line(i * 8, 6.7 - row * 3, 4 + (i + row) % 4, 0.87, row === 3 ? 0xe8b27a : 0xd0e3e7);
+  if (!notes) {
+    line(0, 13, 15, 1.55, 0x7ad7cf);
+    line(0, 10, 49, 0.18, 0x7296af);
+    for (let row = 0; row < 5; row++) {
+      for (let i = 0; i < 6 - row % 3; i++) {
+        line(i * 8, 6.7 - row * 3, 4 + (i + row) % 4, 0.87, row === 3 ? 0xe8b27a : 0xd0e3e7);
+      }
     }
   }
+  const note = notes && walkNote(T, page);
   const fixed = count;
-  for (let i = 0; i < strokes.length; i++) line(1.8 * i, -10, 1.28, 1.32, 0xd0e3e7);
+  for (let i = 0; i < strokes.length; i++) line(pitch * i, notes ? -14 : -10,
+    notes ? 3.45 : 1.28, notes ? 0.19 : 1.32, notes ? 0x78b2bb : 0xd0e3e7);
   const cursor = box(page, 0xffbe71, 25, -10, 0, 0.32, 2, 0.05);
   const mouse = deskMouse(T, base, page, box);
   const hand = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
@@ -83,8 +88,16 @@ export function keyboard(T, base, root, head, box) {
       page.rotation.y = pose.yaw - panel.angle;
       let typed = 0;
       while (typed < strokes.length && beat >= strokes[typed][0] + 0.12) typed++;
+      if (note) {
+        if (t < 1) typed = 0;
+        // Keep the previous line until the first replacement key bottoms.
+        if (t >= 7 && !typed) {
+          typed = strokes.length;
+          note(t - 0.13, typed);
+        } else note(t, typed);
+      }
       glyphs.count = fixed + typed;
-      cursor.position.x = 25 - 1.8 * typed;
+      cursor.position.x = 25 - pitch * typed;
       cursor.visible = beat < 4.2 || beat % 0.9 < 0.54;
     }
     press.fill(0);
