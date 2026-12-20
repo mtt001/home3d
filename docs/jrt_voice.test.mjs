@@ -33,7 +33,7 @@ test('no autoplay, individual bark bursts and visibility cut-off',async()=>{
     createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
   }};
   try{
-    for(const [action,hz,count] of [['invite',235,4],['chase',265,2]]){
+    for(const [action,hz,count] of [['invite',235,4],['chase',265,2],['squeak',810,2],['pant',95,4]]){
       const dispose=installVoice({append(){}});
       document.hidden=false;await events.click();
       events['home3d:dog-cue']({detail:{id:'狗-1',action}});

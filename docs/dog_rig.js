@@ -631,6 +631,7 @@ export function makeDogRig(THREE, item = {}) {
   const poseSpring={};for(const key of Object.keys(poseBlend))poseSpring[key]=Motion.makeSpring(poseBlend[key]);
   // Secondary motion: tail follow-through, chest breathing, acceleration lean, yawn, head look pitch.
   const tailY=Motion.makeSpring(),tailZ=Motion.makeSpring(),tailX=Motion.makeSpring();
+  const tugShake=Motion.makeSpring();
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
   let prevSpeed=0,accel=0,breathPhase=0,yawnAt=16+seed*30,yawnT=-1;
@@ -909,6 +910,10 @@ export function makeDogRig(THREE, item = {}) {
     const side=isSara?-1:1;
     head.rotation.y=watching?.17*Math.sin(elapsed*1.1+seed)+.06*Math.sin(elapsed*2.1):
       yaw*(1-curl)+side*1.92*curl;
+    const tug=Motion.stepSpring(tugShake,pose.tug||0,dt,14,1);
+    head.rotation.y+=tug*.38*Math.sin(elapsed*16);
+    head.rotation.z+=tug*(.19+.10*Math.sin(elapsed*10));
+    body.position.x-=tug*(2+Math.sin(elapsed*10));
     // Chest breathing: the rate rises with excitement, effort and a yawn; the ribcage widens a touch.
     breathPhase+=dt*(1.6+2.4*excite+1.6*moveBlend+2.2*yawnAmt)*Math.PI*2*.5;
     const chest=Math.sin(breathPhase)*(.007+.01*yawnAmt)*(1-curl*.5);

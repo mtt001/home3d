@@ -1,4 +1,4 @@
-const CUES = new Set(['call', 'ready', 'pick', 'pet', 'find', 'bow', 'invite', 'chase']);
+const CUES = new Set(['call', 'ready', 'pick', 'pet', 'find', 'bow', 'invite', 'chase', 'pant', 'squeak']);
 
 export function installVoice(ui) {
   if (!ui || typeof ui.append !== 'function') throw new TypeError('A dog-play menu element is required');
@@ -29,21 +29,22 @@ export function installVoice(ui) {
     if (!enabled || document.hidden || !CUES.has(action) || !/[12]$/.test(String(id)) || !context || context.state !== 'running') return;
     const now = performance.now(); if (now - last < 420) return; last = now;
     const second = /2$/.test(String(id));
-    const huff = action === 'bow' || action === 'pet';
-    const bursts = action==='invite' ? 2 : action==='chase' ? 1 : second && !huff ? 2 : 1;
-    const pitch = action==='invite' ? 235 : action==='chase' ? 265 : action==='call' ? 210 : 165;
+    const squeak=action==='squeak', pant=action==='pant';
+    const huff = pant || action === 'bow' || action === 'pet';
+    const bursts = squeak?1:pant?2:action==='invite' ? 2 : action==='chase' ? 1 : second && !huff ? 2 : 1;
+    const pitch = squeak?810:action==='invite' ? 235 : action==='chase' ? 265 : action==='call' ? 210 : 165;
     for (let i = 0; i < bursts; i++) {
       const start = context.currentTime + i * (action==='invite' ? .19 : .13);
       const osc = context.createOscillator(), gain = context.createGain(), filter = context.createBiquadFilter();
       const noise = context.createBufferSource(), noiseGain = context.createGain();
       const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.09), context.sampleRate);
       const data = buffer.getChannelData(0); for (let n = 0; n < data.length; n++) data[n] = Math.random() * 2 - 1;
-      noise.buffer = buffer; filter.type = 'lowpass'; filter.frequency.value = huff ? 750 : 1500;
-      osc.type = huff?'sine':'sawtooth'; osc.frequency.setValueAtTime((huff ? 95 : pitch*(1-.12*i)) * (second ? 1.32 : 1), start);
-      osc.frequency.exponentialRampToValueAtTime((second?430:320)*(huff?.45:1),start+.022);
-      osc.frequency.exponentialRampToValueAtTime(second?155:110, start + 0.095);
-      gain.gain.setValueAtTime(0.0001, start); gain.gain.exponentialRampToValueAtTime(huff ? 0.025 : 0.065, start + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.1);
-      noiseGain.gain.value = huff ? 1.7 : 0.52;
+      noise.buffer = buffer; filter.type = 'lowpass'; filter.frequency.value = squeak?2900:pant?1080:huff?750:1500;
+      osc.type = squeak?'sine':huff?'sine':'sawtooth'; osc.frequency.setValueAtTime((huff ? 95 : pitch*(1-.12*i)) * (second ? 1.32 : 1), start);
+      osc.frequency.exponentialRampToValueAtTime(squeak?1560:(second?430:320)*(huff?.45:.94+Math.random()*.12),start+.022);
+      osc.frequency.exponentialRampToValueAtTime(squeak?640:second?155:110, start + 0.095);
+      gain.gain.setValueAtTime(0.0001, start); gain.gain.exponentialRampToValueAtTime(pant?.009:squeak?.026:huff?.025:.065, start + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.1);
+      noiseGain.gain.value = squeak?.04:pant?2.6:huff?1.7:.52;
       osc.connect(filter).connect(gain).connect(context.destination); noise.connect(noiseGain).connect(filter);
       active.add(osc); active.add(noise); osc.onended = () => active.delete(osc); noise.onended = () => active.delete(noise);
       osc.start(start); osc.stop(start + 0.105); noise.start(start); noise.stop(start + 0.085);

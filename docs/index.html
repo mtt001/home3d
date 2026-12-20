@@ -2881,9 +2881,14 @@ const initialView = new URLSearchParams(location.search).get('view') === 'plante
 view(initialView);
 controls.addEventListener('start',()=>setOverviewSection(false));
 const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,toast,
-  context:()=>({brain:dogBrain,enabled:!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
+  context:()=>({brain:dogBrain,enabled:!document.getElementById('stage').dataset.dogToys&&!fpv.workoutState&&!fpv.ownerActivity&&!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
     !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&!windowLean?.busy&&
     document.getElementById('stage').clientWidth>0})});
+let toys;
+loadOptional('./dog_toy_view.js').then(m=>{
+  toys=m?.install?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,
+    context:()=>!travelBrain&&!towerMode&&!play.game.phase&&furnRoot.visible&&!xrSession.isPresenting()&&dogBrain});
+}).catch(()=>{});
 const livingOpening=OPEN.find(o=>o.name==='客廳臨街窗');
 // Living room E: curtain, TV power, rain ambience (docs/living_curtain.js, living_tv.js, room_rain_audio.js).
 const livingTools=document.querySelector('.tools'), tvPauseButton=document.getElementById('btv');
@@ -2927,6 +2932,8 @@ function loop(now=0, frame=null) {
     runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
       life:true,seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
       hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
+      needs:play.needs,ownerActivity:fpv.ownerActivity??null,
+      onPant:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'pant'}})),
       workout:()=>fpv.workoutState,
       ownerActivity:()=>fpv.ownerActivity,
       onWorkoutBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'invite'}})),
@@ -2943,7 +2950,7 @@ function loop(now=0, frame=null) {
       const interaction=play.game.pose(pose.id);
       rig.position.y=pose.elevation||0;
       rig.userData.airborne=!!pose.airborne;
-      update(dt, {...pose, x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
+      update(dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,playMood:interaction?.mood,
         excitement:interaction?.excitement??pose.excitement,
         viewTarget:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy}:viewTarget});
       if (updateDogPlan) {
@@ -2954,6 +2961,7 @@ function loop(now=0, frame=null) {
     }
   }
   fpv?.update(dt);
+  toys?.tick?.(dt);
   play.render(dt);
   windowLean?.render(dt);
   weather.update(dt);

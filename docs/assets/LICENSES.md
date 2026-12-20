@@ -78,3 +78,8 @@ Round 1 of the avatar work (2026-12-19) adds a grey baseball cap, a black hiking
 Home3D original procedural geometry and HUD icon in owner_life_pose.js and fpv_hud.js.
 Mug, newspaper, plant, watering can, cookware, chopsticks, bowl, remote, keyboard,
 stool and folding table use Three.js primitives without external assets.
+
+### FPV toys and dog voices
+Original Home3D work. The tennis ball, seam, striped tug rope and knots are generated
+at runtime from Three.js primitives. Dog voices and squeaks are synthesized locally
+with Web Audio. No external meshes, textures or sound recordings are used.
