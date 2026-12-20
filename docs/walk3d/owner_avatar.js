@@ -1,3 +1,4 @@
+import {shoeSlope} from './shoe_slope.js';
 import {fetchFocus} from './fetch_focus.js';
 import {pickupPose,throwPose,throwingHand} from './fetch_throw.js';
 import {createAvatar} from '../avatar_rig.js';
@@ -27,14 +28,15 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }).catch(() => { failed = true; });
     return loading;
   }
-  let standingHeight=null;
+  let standingHeight=null,slope=null;
   let hand=null,ballHand=null,focus=null,transfer=null;
   function watchFetch(beat,dogs,ball,dt){
     if(!ready||!root.visible||!palms.head||!palms.neck)return;
     if(beat&&!focus)focus=fetchFocus(THREE,palms.head,palms.neck);
     focus?.update(beat,dogs,ball,dt);
   }
-  function update({position, direction, walking, visible, dt, walkDistance, playback, beat}) {
+  function update({position, direction, walking, visible, dt, walkDistance, playback, beat, pavement, heel=0, snap=false}) {
+    slope?.restore();
     focus?.restore();
     hand?.restore();
     ballHand=transfer=null;
@@ -67,6 +69,10 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     root.add(avatar.root);
     root.updateMatrixWorld(true);
     if (!visible || !palms?.palml || !palms?.palmr) return null;
+    if(feet&&pavement){
+      if(heel>0)slope??=shoeSlope(THREE,feet,[palms.lowerlegl,palms.lowerlegr]);
+      slope?.update(root,pavement,heel,dt,snap);
+    }
     const hands=[palms.palml,palms.palmr].map(bone =>
       bone.localToWorld(new THREE.Vector3(0,.18,0)));
     if(play){

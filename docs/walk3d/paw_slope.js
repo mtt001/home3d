@@ -1,6 +1,6 @@
 // Sample only the indexed pavement triangles. Reject missing edges and
 // disconnected decks instead of tipping the dog toward an adjacent road.
-function grade(a,b,y,r){
+export function grade(a,b,y,r){
   const left=Math.abs(a-y)<r*1.15,right=Math.abs(b-y)<r*1.15;
   if(left&&right)return (b-a)/(2*r);
   return left?(y-a)/r:right?(b-y)/r:0;
