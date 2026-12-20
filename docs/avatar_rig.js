@@ -674,6 +674,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   scene.add(root);
 
   let loadPromise = null;
+  let portrait;
   let mixer = null;
   let actions = {};
   let activeAction = null;
@@ -855,7 +856,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           model.traverse((node) => {
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
-          attachAvatarOutfit({ THREE, normalized, bones, home });
+          portrait = attachAvatarOutfit({ THREE, normalized, bones, home });
           gearMeshes = normalized.userData.gear ?? {};
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
@@ -1053,6 +1054,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const walkCycle = cyclePhase ?? gaitState.cycle;
     targetPitch += -0.028 * Math.sin(TAU * 2 * walkCycle + 0.6) * gaitState.walkW;
     // Head leads, neck follows a beat later, the torso joins only for big turns.
+    portrait?.(dtStep, !!play, exK, closestDistance < 200 ? targetYaw : null, idleW);
     Motion.stepGaze(gaze, targetYaw, targetPitch, gazeDt);
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the torso leans into the move (weight transfer) before the hips follow.
@@ -1072,6 +1074,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         addGaze(neck, gaze.neck.x, gaze.neckP.x);
         addGaze(head, gaze.head.x, gaze.headP.x);
       } else addGaze(focusBone, gazeYaw, gazePitch);
+      changes.push([focusBone.rotation, 'z', focusBone.rotation.z]);
+      focusBone.rotation.z += (.033 + .018*Math.sin(gaitState.clock*.93))*idleW*(1-exK);
       if (bones.torso) addGaze(bones.torso, gaze.torso.x, seatLean * 0.6);
       if (bones.abdomen) addGaze(bones.abdomen, 0, seatLean * 0.4);
       clearGazePose = () => {

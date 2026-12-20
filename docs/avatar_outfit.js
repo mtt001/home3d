@@ -1,6 +1,7 @@
+import { makePortrait } from './avatar_face.js';
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
 // Head sculpt fit (see the head block): uniform scale and lift of the face, hair and cap above the Head joint.
-const HEAD_FIT = 0.78, HEAD_LIFT = 0.06;
+const HEAD_FIT = 0.78, HEAD_LIFT = 0.105;
 
 export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
   const bone = (pattern) => Object.entries(bones).find(([name]) => pattern.test(name))?.[1];
@@ -55,7 +56,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
   const shoeMaterial = new THREE.MeshStandardMaterial({ color: home ? 0xede4ce : 0x303336, roughness: 0.76 });
   const shoeDetailMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true });
   const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
-  const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2d24, roughness: 0.78, vertexColors: true });
+  const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x342f2c, roughness: 0.78, vertexColors: true });
   const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xd9aa8b, roughness: 0.9 });
   const earMaterial = new THREE.MeshStandardMaterial({ color: 0xc58f72, roughness: 0.9 });
   const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x241a15, roughness: 0.3 });
@@ -118,8 +119,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
       const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
       return u * u * (3 - 2 * u);
     };
-    const forearm = new THREE.Color(0xd9aa8b);
-    const skinTint = forearm.toArray().map((v,k) => v / sleeveMaterial.color.toArray()[k]);
+    const clothRGB = sleeveMaterial.color.toArray();
+    const skinTint = faceMaterial.color.toArray().map((v,k) => v / clothRGB[k]);
     let previousTangent, normal;
     for (let ring = 0; ring < rings; ring++) {
       const t = Math.min(1, ring / (bodyRings - 1));
@@ -254,8 +255,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
       add(torso, loft(3, 36, (t, a) => {
         const front = Math.exp(-(((a - Math.PI / 2) / .8) ** 2)) + Math.exp(-(((a - Math.PI / 2 - Math.PI * 2) / .8) ** 2));
         // Hugs the neck (a soft, slightly flared stand collar that rolls outward at the top edge), dips at the front.
-        const r = .168 + .05 * t * t;
-        return [neckAt.x + r * Math.cos(a), neckAt.y + .06 + .115 * t - .075 * front * t, neckAt.z + r * Math.sin(a) * .9];
+        const r = home ? .167 + .012*t : .168 + .05 * t * t;
+        return [neckAt.x + r * Math.cos(a), neckAt.y + (home ? .018 + .065*t - .055*front*t : .06 + .115*t - .075*front*t), neckAt.z + r * Math.sin(a) * .9];
       }), bandMaterial, 'collar');
     }
     if (home) {
@@ -581,6 +582,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
   // Sculpt a gently tapered face and a swept, asymmetric scalp surface.
   const head = bone(/^head$/i);
   if (head) {
+    // Front landmark medians (four portraits), relative to cheek width: iris .47,
+    // jaw .77, mouth .38. Compress the nose wings for the painted treatment.
     // Fit the stock sculpt to a 170 cm adult: the old head was about 1.6x the GLB's own, which read as a big-head toy.
     // A fitting group scales the whole head (face, hair, cap) together and sets it on a visible neck.
     const hp = new THREE.Group(); hp.name = 'head-fit'; hp.scale.setScalar(HEAD_FIT); hp.position.y = HEAD_LIFT; head.add(hp);
@@ -598,7 +601,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
     const relief = (x, y) => .03 * (G(x, y, -.27, -.01, .11, .1) + G(x, y, .27, -.01, .11, .1))   // cheekbones
       - .005 * (G(x, y, -.25, -.19, .1, .07) + G(x, y, .25, -.19, .1, .07))                         // cheek hollows
       + .018 * G(x, y, 0, .237, .36, .05)                                                              // brow ridge
-      - .016 * (G(x, y, -.18, .15, .08, .05) + G(x, y, .18, .15, .08, .05))                       // eye sockets
+      - .016 * (G(x, y, -.204, .15, .08, .05) + G(x, y, .204, .15, .08, .05))                       // eye sockets
       + .046 * G(x, y, 0, -.4, .18, .105) - .012 * G(x, y, 0, -.31, .13, .03)                         // chin and the groove above it
       + .014 * G(x, y, 0, -.43, .22, .06);                                                           // jaw line
     const skinColors = [];
@@ -608,7 +611,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
       const px = vx * FACE.rx, py = FACE.cy + vy * FACE.ry, w = Math.max(0, Math.min(1, vz / .3));
       fp.setZ(i, vz + relief(px, py) * w * w * (3 - 2 * w) / FACE.rz);
       // Front hemisphere only. The rear and all clothing sample the white margin.
-      faceGeometry.attributes.uv.setXY(i, .5 + Math.atan2(vx, Math.max(0, vz)) / Math.PI, (vy+1)/2);
+      faceGeometry.attributes.uv.setXY(i, .5 + Math.atan2(vx, Math.max(0, vz)) / Math.PI, vz < -.1 ? 0 : (vy+1)/2);
       const light = w * (.16 + .12 * G(px, py, 0, .05, .34, .42));
       skinColors.push(1 + light, 1 + light * .92, 1 + light);
     }
@@ -630,40 +633,54 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
     const lipMaterial = new THREE.MeshStandardMaterial({ color: 0xc58f7c, roughness: .7 })   // muted skin-toned rose, barely darker than the face;
     for (const sign of [-1,1]) {
       // Narrow almond eyes: a pale sclera, a dark iris that the lids slightly cover, and a tiny catch-light.
-      const x=sign*.18, y=.15, base=surface(x,y), yaw=sign*.44, nx=Math.sin(yaw), nz=Math.cos(yaw);
+      const x=sign*.204, y=.15, base=surface(x,y), yaw=sign*.49, nx=Math.sin(yaw), nz=Math.cos(yaw);
       const white=add(hp,new THREE.SphereGeometry(1,14,8),scleraMaterial,'eye-white');
       white.scale.set(.079,.027,.017); white.position.set(x,y,base+.004*nz); white.rotation.set(0,yaw,sign*.08);
       const eye=add(hp,new THREE.SphereGeometry(1,12,8),eyeMaterial,'almond-eye');
       eye.scale.set(.033,.028,.014); eye.position.set(x+nx*.011,y-.002,base+.011*nz); eye.rotation.set(0,yaw,0);
       const glint=add(hp,new THREE.SphereGeometry(.008,8,6),glintMaterial,'eye-glint');
       glint.position.set(x-.009+nx*.024,y+.009,base+.025*nz);
-      stroke([[sign*.103,.146],[sign*.15,.176],[sign*.215,.176],[sign*.258,.158]],.007,browMaterial,'eyelid',.012);
-      stroke([[sign*.09,.232],[sign*.161,.253],[sign*.234,.254],[sign*.284,.231]],.012,browMaterial,'brow',.012);
-      stroke([[sign*.24,.135],[sign*.26,.14],[sign*.275,.151]],.003,creaseMaterial,'smile-crinkle',.008);
+      stroke([[sign*.125,.146],[sign*.174,.176],[sign*.233,.176],[sign*.277,.16]],.007,browMaterial,'eyelid',.012);
+      stroke([[sign*.112,.236],[sign*.18,.254],[sign*.244,.252],[sign*.3,.228]],.011,browMaterial,'brow',.012);
+      stroke([[sign*.263,.134],[sign*.278,.14],[sign*.29,.148]],.003,creaseMaterial,'smile-crinkle',.008);
     }
-    // Nose: a bridge, a rounded tip and two wings in one piece; nostrils as two small shadows.
-    const noseAt = (y, lift) => surface(0, y) + lift;
-    add(hp, mergeColored([
-      { geometry: new THREE.SphereGeometry(1,10,8), color: new THREE.Color(1,1,1), matrix: place(0, .04, noseAt(.04,-.012), 0,0,0, .038,.14,.043) },
-      { geometry: new THREE.SphereGeometry(1,10,8), color: new THREE.Color(1,1,1), matrix: place(0, -.04, noseAt(-.04,.008), 0,0,0, .05,.047,.055) },
-      { geometry: new THREE.SphereGeometry(1,8,6), color: new THREE.Color(1,1,1), matrix: place(-.05, -.05, noseAt(-.05,-.004), 0,0,0, .03,.03,.028) },
-      { geometry: new THREE.SphereGeometry(1,8,6), color: new THREE.Color(1,1,1), matrix: place(.05, -.05, noseAt(-.05,-.004), 0,0,0, .03,.03,.028) }
-    ]), faceMaterial, 'nose');
+    // A continuous bridge with a soft triangular tip. Sink the perimeter into the cheek.
+    const nose = new THREE.PlaneGeometry(.164,.326,12,16);
+    const np = nose.attributes.position;
+    const noseAt = (x,y) => surface(x,y) - .014
+      + .044*G(x,y,0,.028,.043,.105) + .073*G(x,y,0,-.08,.052,.048)
+      + .033*G(Math.abs(x),y,.054,-.09,.027,.027);
+    for (let i=0;i<np.count;i++) {
+      const x=np.getX(i), y=np.getY(i)+.018;
+      np.setXYZ(i,x,y,noseAt(x,y));
+    }
+    nose.computeVertexNormals();
+    // Match the wash on the surrounding skin and feather the highlight into the bridge.
+    const noseSkin = faceMaterial.clone();
+    noseSkin.color.multiplyScalar(1.24);
+    const normal = new THREE.Vector3();
+    for (let i=0;i<np.count;i++) {
+      const x=np.getX(i), y=np.getY(i);
+      normal.fromBufferAttribute(nose.attributes.normal,i)
+        .lerp(new THREE.Vector3(x*2,y-.07,1), .33+.48*G(x,y,0,.11,.1,.09)).normalize();
+      nose.attributes.normal.setXYZ(i,normal.x,normal.y,normal.z);
+    }
+    add(hp,nose,noseSkin,'nose');
     for (const sign of [-1,1]) {
       const nostril=add(hp,new THREE.SphereGeometry(1,8,6),smileMaterial,'nostril');
-      nostril.scale.set(.011,.008,.01); nostril.position.set(sign*.036,-.078,noseAt(-.072,.03));
+      nostril.scale.set(.012,.006,.009);
+      nostril.position.set(sign*.04,-.11,noseAt(.04,-.11));
     }
-    // A thin upper lip with soft corners and a fuller lower lip (kept subtle; no big smile).
-    stroke([[-.147,-.188],[-.08,-.211],[0,-.216],[.08,-.211],[.147,-.188]],.008,upperLipMaterial,'smile',.012);
+    stroke([[-.165,-.19],[-.085,-.226],[0,-.232],[.085,-.226],[.165,-.19]],.009,upperLipMaterial,'smile',.013);
     const lip=add(hp,new THREE.SphereGeometry(1,12,8),lipMaterial,'lip');
-    lip.scale.set(.087,.014,.015); lip.position.set(0,-.235,surface(0,-.235)+.001);
+    lip.scale.set(.087,.014,.015); lip.position.set(0,-.248,surface(0,-.248)+.003);
     // ---- Hair (photos 02, 03): short, dark, greying at the temples, with a real hairline, sideburns, the ears free and
     // a tapered nape. One scalp shell whose edge follows the hairline, per-strand colour and clump relief (procedural,
     // no texture), plus a few tapered locks that break the silhouette.
     const smooth01 = (e0, e1, x) => { const u = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return u * u * (3 - 2 * u); };
     const hairEdge = (az) => {   // polar angle (from the crown) where the hair ends, by azimuth (0 = straight ahead)
       const a = Math.abs(Math.atan2(Math.sin(az), Math.cos(az)));
-      return .93 - .04 * Math.exp(-(((a - .5) / .25) ** 2)) + .46 * smooth01(.7, 1.45, a) + .62 * smooth01(1.5, 2.8, a)
+      return .78 - .04 * Math.exp(-(((a - .5) / .25) ** 2)) + .65 * smooth01(.62, 1.45, a) + .62 * smooth01(1.5, 2.8, a)
         + .22 * Math.exp(-(((a - 1.18) / .13) ** 2));   // the sideburn in front of the ear
     };
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -675,7 +692,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
       const az = 2 * Math.PI * c / cols, front = Math.cos(az), u = r / rows;
       const theta = hairEdge(az) * u;
       const strand = smoothNoise(clump, c * 1.0) * .6 + smoothNoise(tone, c * 2.3 + r * .15) * .4;   // growth-direction stripes
-      const body = 1 + .035 * Math.exp(-(((theta - .55) / .55) ** 2)) + .012 * (strand - .5) * Math.min(1, u * 3)
+      const body = 1 - .152 * smooth01(.82, 1, u) + .035 * Math.exp(-(((theta - .55) / .55) ** 2)) + .012 * (strand - .5) * Math.min(1, u * 3)
         + .02 * smooth01(.55, 1, u) * Math.max(0, front) * .5;   // lifted over the forehead
       const x = .462 * body * Math.sin(theta) * Math.sin(az);
       let y = .10 + .605 * body * Math.cos(theta);
@@ -701,7 +718,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
       const az0 = (k / 10) * 2 * Math.PI + (rnd() - .5) * .3, drift = (rnd() - .5) * .5, th0 = .35 + rnd() * .25;
       const verts = [], tri = [];
       for (let i = 0; i <= 8; i++) {
-        const t = i / 8, az = az0 + drift * t, th = th0 + (hairEdge(az) * .93 - th0) * t - .1 * Math.sin(Math.PI * t);
+        const t = i / 8, az = az0 + drift * t, th = th0 + (hairEdge(az) * .78 - th0) * t - .1 * Math.sin(Math.PI * t);
         for (let j = 0; j < 3; j++) {
           const a = az + (j - 1) * .09 * Math.sin(Math.PI * t), h = th + (j - 1) * .03 * Math.sin(Math.PI * t);
           const lift = .008 + (j === 1 ? .008 : 0) * Math.sin(Math.PI * t);
@@ -719,8 +736,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
       ear.scale.set(.05, .1, .064); ear.position.set(sign * .445, .044, .015); ear.rotation.set(0, 0, sign * -.12);
       const inner = add(hp, new THREE.SphereGeometry(1, 10, 8), earMaterial, 'ear-inner');
       inner.scale.set(.028, .06, .035); inner.position.set(sign * .476, .04, .014);
-      const burn = add(hp, new THREE.SphereGeometry(1, 8, 6), lockMats[1], 'sideburn');   // a little body to the sideburn
-      burn.scale.set(.02, .06, .038); burn.position.set(sign * .432, .13, .115); burn.rotation.set(0, sign * .3, 0);
+      const burn = add(hp, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({color:0x585453}), 'sideburn');   // a little body to the sideburn
+      burn.scale.set(.025, .083, .046); burn.position.set(sign * .427, .195, .113); burn.rotation.set(0, sign * .3, sign * -.13);
       const lobe = add(hp, new THREE.SphereGeometry(1, 8, 6), faceMaterial, 'ear-lobe');
       lobe.scale.set(.03, .03, .03); lobe.position.set(sign * .458, -.058, .01);
     }
@@ -914,7 +931,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
     const material = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1 });
     // A shared white texel survives failed loads and early toon material creation.
     // Trilinear mip selection fades the wash to flat vertex colour at distance.
-    if (head && typeof Image !== 'undefined' && !new URLSearchParams(location.search).has('flatFace')) {
+    if (head && typeof Image !== 'undefined' && typeof document !== 'undefined' && !new URLSearchParams(globalThis.location?.search).has('flatFace')) {
       const white = document.createElement('canvas');
       white.width = white.height = 1;
       const ctx = white.getContext('2d');
@@ -951,5 +968,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
     merged.computeBoundingSphere();
     merged.boundingSphere.radius = merged.boundingSphere.radius * 1.9 + 0.35;
     outfit.frustumCulled = true;
+    const fit = head?.getObjectByName('head-fit');
+    if (fit) return makePortrait(THREE, outfit, fit);
   }
 }
