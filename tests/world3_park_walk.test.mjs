@@ -2270,3 +2270,48 @@ test('WORLD3 planted shoe keeps contact as the owner descends past it',{skip:!th
     assert.ok(Math.abs(toe.y-pavement(toe.x,toe.z))<.004);
   }
 });
+
+import {curbLook} from '../docs/walk3d/fetch_focus.js';
+
+test('WORLD3 curb attention follows actual sits and clears before green',()=>{
+  assert.equal(curbLook(1,.8,3),null);
+  assert.equal(curbLook(2,.5,0),null);
+  assert.equal(curbLook(2,undefined,1),null);
+  assert.equal(curbLook(1.7,.5,3).mix,0);
+  assert.equal(curbLook(3,.5,3).mix,1);
+  assert.equal(curbLook(3,.5,1).mix,0);
+  assert.equal(curbLook(1.7,.5,2).mix,1);
+  assert.equal(curbLook(4.2,.5,3),null);
+});
+
+test('WORLD3 owner checks both seated dogs smoothly and faces forward before walking',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {createWalkAvatar}=await import('../docs/walk3d/owner_avatar.js');
+  const {THREE:T,avatar,bone}=await load(),scene=new T.Scene(),fallback=new T.Group();
+  fallback.userData.pose=()=>{};
+  const owner=createWalkAvatar({THREE:T,scene,fallback,
+    createRig:()=>({root:avatar.root,load:async()=>{},update:avatar.update})});
+  const frame={position:new T.Vector3(277,23,-492),direction:new T.Vector3(0,0,-1),
+    visible:true,walking:false,dt:1/60,walkDistance:69200,playback:1};
+  const dogs=[new T.Group(),new T.Group()];
+  dogs.forEach((dog,k)=>dog.position.copy(frame.position).add(new T.Vector3(k?.58:-.58,0,-.04)));
+  owner.update(frame);await Promise.resolve();
+  const head=bone('head'),last=new T.Quaternion(),q=new T.Quaternion(),dir=new T.Vector3();
+  // Let the shared avatar settle into the route heading before the red light.
+  for(let i=0;i<90;i++)owner.update(frame);
+  for(let i=0;i<=300;i++){
+    const t=i/60;
+    owner.update(frame);
+    const wrists=owner.palms.map(w=>w.getWorldPosition(new T.Vector3()));
+    const neutral=head.getWorldQuaternion(q).clone();
+    const mask=dogs.reduce((n,_,k)=>curbPose(k,t-.5,t)?n|(1<<k):n,0);
+    owner.watchFetch(null,dogs,null,frame.dt,curbLook(t,.5,mask));
+    head.getWorldQuaternion(q);
+    if(i)assert.ok(last.angleTo(q)<.09,'frame '+i+' angle '+last.angleTo(q));
+    last.copy(q);
+    for(const [k,w] of owner.palms.entries())assert.ok(w.getWorldPosition(new T.Vector3()).distanceTo(wrists[k])<1e-7);
+    dir.set(0,0,1).applyQuaternion(q);
+    if(i===101||i===188)assert.ok(dir.x*(i===101?-1:1)>.25&&dir.y<-.22,JSON.stringify(dir));
+    if(i===287)assert.ok(q.angleTo(neutral)<.012);
+  }
+});

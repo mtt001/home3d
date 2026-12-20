@@ -30,10 +30,10 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
   }
   let standingHeight=null,slope=null;
   let hand=null,ballHand=null,focus=null,transfer=null;
-  function watchFetch(beat,dogs,ball,dt){
+  function watchFetch(beat,dogs,ball,dt,curb){
     if(!ready||!root.visible||!palms.head||!palms.neck)return;
-    if(beat&&!focus)focus=fetchFocus(THREE,palms.head,palms.neck);
-    focus?.update(beat,dogs,ball,dt);
+    if((beat||curb)&&!focus)focus=fetchFocus(THREE,palms.head,palms.neck);
+    focus?.update(beat,dogs,ball,dt,curb);
   }
   function update({position, direction, walking, visible, dt, walkDistance, playback, beat, pavement, heel=0, snap=false}) {
     slope?.restore();
