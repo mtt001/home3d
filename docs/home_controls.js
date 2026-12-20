@@ -15,9 +15,9 @@ export function installControls(host){
   dock.innerHTML=`
     <div class="dock-tip">點選分類展開操作，再點一次收合。按 ? 查快捷鍵。<button>知道了</button></div>
     <div class="dock-sheet" id="homeSheet" hidden>
-      <div data-section="camera"><button data-do="follow">定位跟隨 · F</button><button data-do="overview">全景 · O</button></div>
+      <div data-section="camera"><button data-do="follow">定位跟隨　F</button><button data-do="overview">鳥瞰　O</button></div>
       <div data-section="scene"><span class="scene-note">光線與家具設定在模型下方</span></div>
-      <div data-section="people"><button data-do="workout">健身 · Space</button></div>
+      <div data-section="people"><button data-do="workout">健身　Space</button></div>
       <div class="dock-quick"></div>
     </div>
     <nav aria-label="室內操作">
@@ -28,7 +28,7 @@ export function installControls(host){
     </nav>
     <dialog><strong>室內操作</strong>
       <p>拖曳環視，雙指縮放。點「定位跟隨」進入第三人稱。</p>
-      <p>W A S D ／ 方向鍵　移動（室內走動時）<br>F　定位跟隨　　O　返回全景<br>Space　開始／停止健身<br>V　切換人稱　　C　蹲下／站起<br>+ ／ −　跟隨縮放　　Esc　退出走動<br>?　開啟／關閉本說明</p>
+      <p>W A S D ／ 方向鍵　移動（室內走動時）<br>F　定位跟隨　　O　返回鳥瞰<br>Space　開始／停止健身<br>V　切換人稱　　C　蹲下／站起<br>+ ／ −　跟隨縮放　　Esc　退出走動<br>?　開啟／關閉本說明</p>
       <p>靠近電視才能坐下觀看。切回第一人稱可選狗狗視角。</p>
       <button>關閉</button>
     </dialog>`;
