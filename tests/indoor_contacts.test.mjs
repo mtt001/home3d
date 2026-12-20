@@ -34,6 +34,13 @@ async function setup(t) {
       const m=new T.Matrix4();
       mesh.getMatrixAt(i,m);
       assert.ok(m.elements.every(Number.isFinite));
+      if(mesh===quad) {
+        // Projected contact patches must stay on the floor. Limb
+        // orientation from a prior instance may not tip the next patch.
+        assert.ok(Math.abs(m.elements[1])+Math.abs(m.elements[9])<1e-5,
+          'contact is not horizontal at '+i);
+        assert.ok(m.elements[5]>.99,'contact is upside down at '+i);
+      }
       const p=new T.Vector3().setFromMatrixPosition(m);
       p.alpha=mesh.geometry.getAttribute('contactProfile')?.getX(i);
       p.height=p.y+.5*(Math.abs(m.elements[1])+Math.abs(m.elements[5])+Math.abs(m.elements[9]));

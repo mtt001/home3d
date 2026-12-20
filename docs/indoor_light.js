@@ -241,7 +241,8 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   let age=0;
   function put(batch,x,y,z,w,h,d,yaw){
     if(batch.count>=batch.instanceMatrix.count)return;
-    obj.position.set(x,y,z);obj.rotation.y=yaw;obj.scale.set(w,h,d);obj.updateMatrix();
+    // The previous limb caster can leave pitch and roll on this helper.
+    obj.position.set(x,y,z);obj.rotation.set(0,yaw,0);obj.scale.set(w,h,d);obj.updateMatrix();
     batch.setMatrixAt(batch.count++,obj.matrix);
   }
   let track;
