@@ -24,6 +24,7 @@ import { createFootprints } from './fpv_footprints.js';
 import { createStride } from './fpv_stride.js';
 import { createStopQueue } from './fpv_stops.js';
 import { consumeRoute } from './fpv_route.js';
+import * as RouteMotion from './fpv_route.js';
 import * as ExerciseSets from './avatar_exercise.js';
 import { createExercise, SPACE as WORKOUT_SPACE } from './avatar_exercise.js';
 import { workoutSpots } from './fpv_workout.js';
@@ -183,7 +184,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   function cancelMapNavigation() { stops.clear(); miniMap?.setStops?.([]); autoNavigate = null; clearTimeout(arrivalTimer); arrivalTimer = 0; arrivalName = ''; mapTarget = ''; hud?.setTarget?.(''); }
   function tapScene(x, y) {
     if (cardboard?.isActive()) return;
-    guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null;
+    guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; routeSpeed = 0;
     if (marker) marker.visible = false;
     miniMap.setRoute?.([]); events.manual(); moveToScreen(x, y);
   }
@@ -656,16 +657,18 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
       if (moved && nav.free(moved.x, moved.y) && Math.hypot(moved.x - point.x, moved.y - point.y) > 0.001) { point = moved; route = []; }
     }
     if (!length && autoNavigate?.delay > 0) autoNavigate.delay--;
-    if (!length && (life.active || (autoNavigate && autoNavigate.delay <= 0)) && route.length) {
-      const next = route[0], targetYaw = Math.atan2(next.x - point.x, point.y - next.y);
-      const yawDelta = Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw));
-      yaw += yawDelta * (1 - Math.exp(-Math.max(0, dt) * 8));
-    }
+    let routeYaw = null;
     if (!length && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
-      const last=route[0];
-      const braking=route.length===1?Math.max(5,Math.sqrt(1800*Math.hypot(last.x-point.x,last.y-point.y))):150;
-      routeSpeed=Math.min(routeSpeed+950*stepTime,autoNavigate?.guide?70:150,braking);
-      let remaining=routeSpeed*stepTime;
+      const facing = events.avatarEnabled() && avatar.root.visible ? -avatar.root.rotation.y : yaw;
+      const maxSpeed = autoNavigate?.guide ? 70 : 150;
+      const stridePlan = RouteMotion.steerRoute?.(point, route, {
+        yaw, facing, speed:routeSpeed, maxSpeed, dt:stepTime
+      });
+      // Older cached route modules still support plain walking.
+      yaw = stridePlan?.yaw ?? yaw;
+      routeYaw = stridePlan?.bodyYaw ?? null;
+      routeSpeed = stridePlan?.speed ?? Math.min(routeSpeed + 950 * stepTime, maxSpeed);
+      let remaining = stridePlan?.distance ?? routeSpeed * stepTime;
       if(autoNavigate?.guide&&guidePath.length>1){
         const dogId=guide.guidedDogId,dog=getDogBrain?.()?.poses?.find(p=>p.id===dogId),total=routeLength(guidePath);
         if(dog){const humanAt=routeProgress(point,guidePath),dogAt=routeProgress(dog,guidePath),limit=dogAt>=total-40?total:Math.max(0,dogAt-38);remaining=Math.min(remaining,Math.max(0,limit-humanAt));}
@@ -681,17 +684,6 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
         arrivalName = roomAt(arrived.x, arrived.y) + (many ? '・全程完成' : ''); mapTarget = ''; hud.setTarget?.('');
         clearTimeout(arrivalTimer); arrivalTimer = setTimeout(() => { arrivalName = ''; hud.wake(); }, 3200);
       }
-    }
-    if (!length && autoSeat && route.length) {
-      let lookX = point.x, lookY = point.y, lookAhead = 24;
-      for (const next of route) {
-        const dx = next.x - lookX, dy = next.y - lookY, distance = Math.hypot(dx, dy);
-        if (distance >= lookAhead) { lookX += dx / distance * lookAhead; lookY += dy / distance * lookAhead; break; }
-        lookX = next.x; lookY = next.y; lookAhead -= distance;
-      }
-      const targetYaw = Math.atan2(lookX - point.x, point.y - lookY);
-      const yawDelta = Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw));
-      yaw += yawDelta * (1 - Math.exp(-Math.max(0, dt) * 8));
     }
     const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
     if(journey.phase==='idle') events.update(point, yaw, dt);
@@ -714,7 +706,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     if (!events.avatarEnabled() || !upright || life.active || workout.phase !== 'off' ||
         journey.phase !== 'idle' || (!walking && (turn || playActor?.gesture))) stopHeading = null;
     else if (walking) stopHeading = travelYaw;
-    const bodyYaw = travelYaw ?? stopHeading ?? yaw;
+    const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : travelYaw ?? stopHeading ?? yaw;
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
       stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw:bodyYaw, dt:stepTime}) : null;
@@ -759,7 +751,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
+      avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       if(key!==poseKey){
