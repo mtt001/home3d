@@ -1,5 +1,5 @@
 // Fit head, feet and both dogs in perspective, scoring projected separation and thirds.
-export function portrait(T,camera,people){
+export function portrait(T,camera,people,penalty=()=>0){
   const aim=new T.Box3().setFromPoints(people).getCenter(new T.Vector3());
   const probe=camera.clone(), tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
   let best;
@@ -18,7 +18,9 @@ export function portrait(T,camera,people){
     const line=new T.Line3(feet.setZ(0),head.setZ(0));
     const gap=Math.min(dogs[0].setZ(0).distanceTo(dogs[1].setZ(0)),
       ...dogs.map(p=>line.closestPointToPoint(p,true,new T.Vector3()).distanceTo(p)));
-    const score=Math.min(.48,gap)*4-Math.abs(Math.abs(head.x)-1/3)-pitch*.32-distance/2500;
+    const margin=Math.max(...dogs.map(p=>Math.max(0,-p.y-.46)));
+    const score=Math.min(.48,gap)*4-Math.abs(Math.abs(head.x)-1/3)-pitch*.32-distance/2500
+      -margin*1.7-penalty(eye);
     if(!best||score>best.score)best={eye,aim,score};
   }
   return best;

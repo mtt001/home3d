@@ -28,6 +28,10 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
     #cinema [hidden],#cinema.clean nav,#cinema.clean output,#cinema.busy nav>:not([data-stop]){display:none!important}
     #cinema.busy nav{background:#902f28}
     #cinema i{position:absolute;width:38px;height:38px;transform:translate(-50%,-50%);border:2px solid #ffe4ae;border-radius:50%}
+    @media(max-height:650px){
+      #cinema nav{flex-wrap:nowrap;justify-content:flex-start;overflow:auto;bottom:4px}
+      #cinema nav>*{white-space:nowrap;flex:none}
+    }
     #cinema .caption{position:absolute;bottom:14%;width:100%;text-align:center;text-shadow:0 2px 5px black;font-size:21px}
   </style>
   <output></output><i hidden></i><div class="caption"></div>
@@ -41,7 +45,8 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
   </nav>`;
   host.append(ui);
   const q=s=>ui.querySelector(s),[ratio,grade]=ui.querySelectorAll('select');
-  const flight=createFlight(camera,controls),sight=createSightline(T,camera);
+  const faded=new Map();
+  const flight=createFlight(camera,controls),sight=createSightline(T,camera,undefined,faded);
   let prior,fx,focus,group,film,ready,start,shot=false,encoding=false,refresh=0,meshes=[];
   const hint=text=>q('output').textContent=text;
   const snapshot=()=>({...flight.snapshot(),fov:camera.fov,near:camera.near,enabled:controls.enabled,auto:controls.autoRotate});
@@ -119,7 +124,11 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
     const points=subjects();
     if(!points){hint('請先開啟雙犬活動');return;}
     fpv.setDisplayAvatar(true);focus=null;group=true;
-    const goal=portrait(T,camera,points);
+    // Prefer an interior eye or a high cutaway over shooting through exterior walls.
+    const goal=portrait(T,camera,points,eye=>{
+      const x=eye.x+cx,z=eye.z+cy;
+      return eye.y<300&&(x<80||x>915||z<85||z>650)?1:0;
+    });
     flight.begin(()=>goal);hint('一家三口 · 拖曳可微調');
   }
   q('[data-family]').onclick=family;
@@ -192,7 +201,13 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
         meshes=[];refresh=.35;
         for(const root of roots())root.traverseVisible(o=>{if(o.isMesh)meshes.push(o);});
       }
-      sight.update(meshes,points[1],{targets:points.slice(2),dt});
+      const targets=points.slice(2).flatMap(p=>[p,p.clone().setY(p.y-21),
+        p.clone().addScaledVector(camera.up,10),p.clone().setX(p.x-23),p.clone().setX(p.x+23)]);
+      sight.update(meshes,points[1],{targets,dt});
+      // Fade the final quarter of each blocker too. Only the helper's temporary copies change.
+      for(const {pairs,amount} of faded.values()){
+        for(const [copy,original] of pairs)copy.opacity=original.opacity*(1-amount);
+      }
     }
   }
   function draw(normal){
