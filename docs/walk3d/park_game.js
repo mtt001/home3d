@@ -100,3 +100,20 @@ export function playFloor(x,z,center,floorAt,ground){
   const edge=smooth((Math.abs(x-center)-1.25)/.8);
   return floorAt(x,z)*(1-edge)+(ground(x,z)+.024)*edge;
 }
+
+// Turn as a group after the second drop. Keep a fixed winding direction
+// even when the return bearing is exactly opposite the arrival bearing.
+export const TURN_SECONDS=1.8;
+export function homePivot(start,bearing,elapsed){
+  const arc=Math.PI+Math.atan2(Math.sin(bearing-start-Math.PI),Math.cos(bearing-start-Math.PI));
+  const t=smooth(elapsed/TURN_SECONDS);
+  return {yaw:start+arc*t,walk:1.45*t,t};
+}
+export function pivotDog(p,from,dir,k,t){
+  // The dogs finish fetch facing +Z. Rotate their offsets, not the
+  // world coordinates, so neither leash cuts across the owner's legs.
+  const side=k?-1:1;
+  const across=from.x*(1-t)+side*.58*t,forward=from.z*(1-t)+.73*t;
+  return {x:p.x+dir.x*forward+dir.z*across,z:p.z+dir.z*forward-dir.x*across,
+    dx:dir.x,dz:dir.z};
+}

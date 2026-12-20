@@ -1749,3 +1749,33 @@ test('WORLD3 dogs keep formation across intersecting paths and bridge approaches
     }
   }
 });
+
+import {homePivot,pivotDog,TURN_SECONDS} from '../docs/walk3d/park_game.js';
+test('WORLD3 automatic return pivots on the meadow with both leads on their own side',()=>{
+  const route=measurePath(extended.p),p=pathPoint(route,route.length),back=pathPoint(route,route.length-1.6);
+  const bearing=Math.atan2(back.x-p.x,back.z-p.z),start=bearing+Math.PI;
+  const from=[0,1].map(k=>{
+    const q=parkDog({x:0,z:0},k,parkBeat(PLAY_SECONDS));
+    return {x:q.x*Math.cos(start)-q.z*Math.sin(start),z:q.z*Math.cos(start)+q.x*Math.sin(start)};
+  });
+  let prev=[],angle=start,walk=0;
+  for(let frame=0;frame<=TURN_SECONDS*60;frame++){
+    const pivot=homePivot(start,bearing,frame/60),dir={x:Math.sin(pivot.yaw),z:Math.cos(pivot.yaw)};
+    assert.ok(pivot.yaw>=angle&&pivot.yaw-angle<.045);
+    assert.ok(pivot.walk>=walk&&pivot.walk-walk<.021);
+    const pair=[];
+    for(let k=0;k<2;k++){
+      const q=pivotDog(p,from[k],dir,k,pivot.t);
+      assert.ok(space.safe(q.x,q.z)&&space.clearLine(p.x,p.z,q.x,q.z));
+      if(k)assert.ok(Math.hypot(q.x-pair[0].x,q.z-pair[0].z)>1.1);
+      const x=q.x-p.x,z=q.z-p.z;
+      assert.ok((x*dir.z-z*dir.x)*(k?-1:1)>.55&&x*dir.x+z*dir.z>.62);
+      if(prev[k])assert.ok(Math.hypot(q.x-prev[k].x,q.z-prev[k].z)<.045);
+      else assert.ok(Math.hypot(x-(k?-.68:.68),z-.67)<1e-8);
+      pair.push(q);
+    }
+    prev=pair;angle=pivot.yaw;walk=pivot.walk;
+  }
+  assert.ok(Math.abs(Math.cos(angle-bearing)-1)<1e-10);
+  assert.deepEqual(homePivot(start,bearing,10),homePivot(start,bearing,TURN_SECONDS));
+});
