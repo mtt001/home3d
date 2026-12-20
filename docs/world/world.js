@@ -256,6 +256,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     // Network completions can queue dozens of mesh builders in one microtask.
     // Drain one slice instead of combining it with another layer build.
     const queue=world.context.attachQueue;
+    const consumed=warming||queue?.length;
     if(!defer&&queue?.length){
       const end=performance.now()+frameBudget;
       do{queue.shift()();}while(queue.length&&performance.now()<end);
@@ -281,7 +282,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     // A streaming backlog (lazy layers after warming, a seek or a big zoom) keeps building a few ms per frame.
     else if(!defer&&!warming&&backlog&&!world.context.journeyActive&&now-last<200)refreshArea(x,z);   // the walk refreshes every frame itself
     if(now-last>=200||!last){
-      if(!warming&&!defer)refreshArea(x,z,true);
+      if(!consumed&&!warming&&!defer)refreshArea(x,z,true);
       const [px,pz]=world.context.transform.worldToPlan(x,z);
       const near=distanceToRegion(px/100,pz/100,[-1,-13.5,25.5,17.5])<40;
       const shell=world.layers.get('home-shell')?.loaded.get('home');

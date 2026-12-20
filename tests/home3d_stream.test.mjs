@@ -152,3 +152,27 @@ test('resolved tiles yield to controls and stale queued work cannot reattach',as
   assert.equal(context.attachQueue.length,1);assert.equal(created,0);
   group.release();context.attachQueue.shift()();assert.equal(created,0);
 });
+
+test('worker detail plans reproduce the shipped route, parking and park layout',async()=>{
+  const data=JSON.parse(read('walk3d/stream250/base.json'));
+  const {createTransform,homeFootprint}=await import('../docs/world/world.js');
+  const {laneNetwork,scheduledNetwork,routeSegments,laneScooters,laneMirrors}=await import('../docs/world/layers/lanes.js');
+  const {parkLayer}=await import('../docs/world/layers/park.js');
+  const {createSidewalkPaths}=await import('../docs/world/layers/streetscape.js');
+  const saved=globalThis.self;
+  try{
+    let result;
+    globalThis.self={postMessage:value=>{result=structuredClone(value);}};
+    await import('../docs/world/road_worker.js?detail');
+    self.onmessage({data:{data,grid:data.grid,anchor:createTransform(homeFootprint(data),data.grid,0).anchor}});
+    const plan=result.details;
+    const context={data,lanePlan:plan,parkPlan:plan.park,laneRouteSegments:plan.segments};
+    const net=scheduledNetwork(context),original=laneNetwork(data);
+    const segs=routeSegments({data,sidewalkPath:createSidewalkPaths(data,()=>0)});
+    assert.deepEqual(plan.segments,segs);
+    assert.deepEqual(laneMirrors(net,plan.segments),laneMirrors(original,segs));
+    for(const [i,lane] of net.lanes.entries())
+      assert.deepEqual(laneScooters(net,lane,plan.segments),laneScooters(original,original.lanes[i],segs));
+    assert.deepEqual(parkLayer().region(context),parkLayer().region({data}));
+  }finally{globalThis.self=saved;}
+});

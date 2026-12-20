@@ -32,10 +32,15 @@ export async function planRoads(context){
       worker.onmessage=e=>resolve(e.data);
       worker.onerror=reject;
       worker.onmessageerror=reject;
-      worker.postMessage({roads:context.data.roads,grid:context.grid,anchor:context.transform.anchor});
+      worker.postMessage({data:context.data,grid:context.grid,anchor:context.transform.anchor});
     });
     context.roadPlan=result.plan;
     context.roadWorkerMs=result.ms;
+    if(result.details){
+      context.laneRouteSegments=result.details.segments;
+      context.lanePlan=result.details;
+      context.parkPlan=result.details.park;
+    }
   }catch{/* No module worker or incomplete deploy: roadsLayer builds locally. */}
   finally{clearTimeout(timer);worker?.terminate();}
 }

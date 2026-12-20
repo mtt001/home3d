@@ -766,9 +766,26 @@ export function warmLanes(net,context){
   nearSegments(segs,0,0);laneMirrors(net,segs);
   for(const lane of net.lanes){sideTypes(net,lane);laneScooters(net,lane,segs);}
 }
+// Rebind worker results to this context's lane identities. A different
+// network (e.g. a mixed-version deploy) must use the ordinary planner.
+export function scheduledNetwork(context){
+  if(context.preparedNetwork)return context.preparedNetwork;
+  const net=laneNetwork(context.data),plan=context.lanePlan;
+  if(plan&&plan.lanes.length===net.lanes.length&&net.lanes.every((l,i)=>l.id===plan.lanes[i].id)){
+    const segs=context.laneRouteSegments,parking=new Map();
+    net.lanes.forEach((lane,i)=>{
+      lane.types=plan.lanes[i].types;
+      parking.set(lane,plan.lanes[i].scooters);
+    });
+    SCOOTER_CACHE.set(segs,new WeakMap([[net.lanes,parking]]));
+    MIRROR_CACHE.set(segs,new WeakMap([[net,plan.mirrors]]));
+    context.lanePlan=null;
+  }
+  return context.preparedNetwork=net;
+}
 export function lanesLayer(){
   let net=null;
-  const network=context=>net??(net=laneNetwork(context.data));
+  const network=context=>net??(net=scheduledNetwork(context));
   return {
     // Region lookup runs at load time: also build the route-segment index, the mirror list and every lane's side classification there,
     // so no tile build pays for them on the walk path.
