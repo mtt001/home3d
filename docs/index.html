@@ -3453,7 +3453,7 @@ const bauto = document.getElementById('bauto');
 bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); bauto.setAttribute('aria-pressed',String(controls.autoRotate)); };
 const stage = document.getElementById('stage');
 installControls(stage,ownerCamera);
-loadOptional("./nl_command.js").then(m=>m?.install({stage,fpv,play,connect:c=>companion=c,walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
+loadOptional("./nl_command.js").then(m=>m?.install({stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
   visible:id=>!!groups.get(id)?.visible,
   brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain}));
