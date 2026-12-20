@@ -1,7 +1,8 @@
 // One 14 s fridge cycle. The bottle pivots at the right wrist. A separate
 // left-hand grip carries the cap while the rim follows the fitted lower lip.
 import { extendedLife, pulse, smooth } from './life_story.js';
-export const milkSip = extendedLife && new URLSearchParams(globalThis.location?.search).get('lifeMilk') !== 'off';
+export const milkSip =
+  extendedLife && new URLSearchParams(globalThis.location?.search).get('lifeMilk') !== 'off';
 
 export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
   const group = (parent, name) => {
@@ -12,7 +13,10 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
   };
   const pivot = group(base, 'life-milk');
   const bottle = group(pivot, 'life-milk-body');
-  bottle.position.set(-5.6, 0, -6);
+  const wrap = new URLSearchParams(globalThis.location?.search).get('lifeMilkGrip') !== 'off';
+  const swivel = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -0.35);
+  if (wrap) bottle.position.set(-5.27, 1.2, -6.65).applyQuaternion(swivel);
+  else bottle.position.set(-5.6, 0, -6);
   const profile = [
     [0, -8],
     [3.1, -8],
@@ -60,8 +64,45 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
   const rightGrip = new T.Quaternion().setFromRotationMatrix(
     new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), new T.Vector3(0, 0, -1), x),
   );
-  rightGrip.premultiply(new T.Quaternion().setFromAxisAngle(x, 0.24));
+  if (wrap) rightGrip.premultiply(swivel);
+  else rightGrip.premultiply(new T.Quaternion().setFromAxisAngle(x, 0.24));
   const frame = { hands: [new T.Quaternion(), new T.Quaternion()] };
+  const curl = [0.212, 0.123, -0.013, -0.19];
+  const web = new T.Vector3(-0.045, 0.038, -0.002);
+  const axis = new T.Vector3(),
+    rotation = new T.Quaternion(),
+    anchor = new T.Vector3();
+  const saved = new T.Vector3();
+  let joint;
+  frame.restore = () => {
+    if (joint) joint.position.copy(saved);
+    joint = null;
+  };
+  if (wrap)
+    frame.grasp = (arms, weight) => {
+      const { palm, fingers, thumb } = arms.sides.R;
+      const k = weight * frame.close;
+      if (!palm || !thumb || fingers.length !== 4 || !k) return;
+      const hand = frame.hands[1];
+      const spread = Math.sin(Math.PI * frame.pick);
+      axis.set(1, 0, 0).applyQuaternion(hand);
+      for (let i = 0; i < 4; i++) {
+        arms.turn(fingers[i][0], rotation.setFromAxisAngle(axis, (0.37 * spread - curl[i]) * k));
+      }
+      // The GLB thumb joint is distal to the web. Oppose around the base of
+      // the fitted thumb, keeping the web on the palm during the rotation.
+      joint = thumb;
+      axis.set(0, 1, 0).applyQuaternion(hand);
+      arms.turn(thumb, rotation.setFromAxisAngle(axis, 0.592 * 0.7 * k));
+      saved.copy(thumb.position);
+      palm.localToWorld(anchor.copy(web));
+      thumb.worldToLocal(anchor);
+      axis.set(-1, 0, 0).applyQuaternion(hand);
+      arms.turn(thumb, rotation.setFromAxisAngle(axis, (1.268 + 0.36 * spread) * k));
+      thumb.parent.worldToLocal(thumb.localToWorld(anchor));
+      thumb.position.add(thumb.parent.worldToLocal(palm.localToWorld(axis.copy(web))).sub(anchor));
+      thumb.updateMatrixWorld(true);
+    };
   function prepare(time, hands, arms, weight) {
     const t = time % 14;
     const pick = pulse(t, 2.14, 10.35, 0.74),
@@ -76,11 +117,18 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
     root.worldToLocal(head.localToWorld(lip.set(0, 0.0103, 0.254)));
     lip.y += root.position.y;
     lip.sub(v.copy(bottle.position).add(rim.position).applyQuaternion(tilt));
-    v.set(9, 116, -24).lerp(lip, sip);
+    v.set(3.4, 116, -30).sub(bottle.position).lerp(lip, sip);
     v.z -= 5 * Math.sin(Math.PI * sip);
     v.lerp(rest, 1 - lift);
     v.y += 3 * Math.sin(Math.PI * lift);
+    // Clear the fridge jamb before sweeping the bottle towards the chest.
+    if (wrap) {
+      v.x += 15.6 * (lift - lift ** 2.4);
+      v.z += 5.2 * Math.sin(Math.PI * lift);
+      v.y -= 2 * Math.sin(Math.PI * lift);
+    }
     for (const [i, n] of [v.x, -v.z, v.y].entries()) hands[1][i] += (n - hands[1][i]) * pick;
+    if (wrap) hands[1][0] += 4.6 * Math.sin(Math.PI * pick);
     // Lift the released cap clear of the neck before moving it aside.
     offset.set(8, -3, 1.8).applyQuaternion(twist);
     v.set(
@@ -93,6 +141,7 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
     frame.hands[1].copy(root.quaternion).multiply(tilt).multiply(rightGrip);
     frame.brace = reach;
     frame.pick = pick;
+    frame.close = pulse(t, 2.25, 10.25, 0.52);
     frame.hold = pulse(t, 2.88, 9.78, 0.19);
     frame.cap = pulse(t, 4.26, 8.54, 0.22);
     return frame;
@@ -101,7 +150,11 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
     const t = time % 14;
     pivot.position.copy(rest).lerp(right.position, frame.hold);
     pivot.quaternion.copy(tilt);
-    cap.position.set(-5.6, 11.25, -6).applyQuaternion(tilt).add(pivot.position);
+    cap.position
+      .copy(bottle.position)
+      .add(v.set(0, 11.25, 0))
+      .applyQuaternion(tilt)
+      .add(pivot.position);
     cap.position.lerp(v.copy(left.position).add(offset), frame.cap);
     cap.quaternion.copy(twist);
   }

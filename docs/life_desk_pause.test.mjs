@@ -26,6 +26,7 @@ test(
       eye = new T.Vector3(),
       forward = new T.Vector3(),
       prev = new T.Vector3();
+    let trailStart;
     let step = 0,
       angle = 0,
       gaze = 0,
@@ -54,7 +55,10 @@ test(
       }
       prev.copy(forward);
       last.copy(v);
+      if (i === 780) trailStart = avatar.root.getObjectByName('life-trail').instanceMatrix.version;
       if (i === 840) {
+        const trail = avatar.root.getObjectByName('life-trail');
+        assert.ok(trail.instanceMatrix.version - trailStart >= 29);
         assert.equal(avatar.root.getObjectByName('life-selection').visible, false);
         const keys = avatar.root.getObjectByName('life-keyboard').children.find((o) => o.isInstancedMesh);
         const matrix = new T.Matrix4();

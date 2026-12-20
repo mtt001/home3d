@@ -1,3 +1,4 @@
+import { coldShelf, stocked } from './life_cold.js';
 import { stoveMotion } from './life_stove.js';
 import { watchStove } from './life_feed_gaze.js';
 import { makeServings, serving } from './life_feed.js';
@@ -24,17 +25,20 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     const door = group(base);
     door.name = 'life-fridge-door';
     door.position.set(38, 0, -33);
-    box(base, 0x284254, 24, 127, -43, 29, 84, 1);
-    for (const y of [99, 136, 162]) box(base, enamel, 24, y, -40, 29, 1, 6);
+    const back = box(base, 0x284254, 24, 127, -43, 29, 84, 1);
+    const shelves = [99, 136, 162].map(y => box(base, enamel, 24, y, -40, 29, 1, 6));
     box(door, steel, -14, 127, 0, 28, 84, 2);
     box(door, enamel, -24, 119, 2, 1.6, 19, 2);
     for (const x of [10, 38]) box(base, steel, x, 127, -38, 1, 84, 10);
     box(door, blue, -11, 148, 1.1, 13, 6, 0.3);
     if(milkSip&&head&&root){
       const update=makeMilk(T,{base,left,right,mesh,cup},root,head);
+      const cold = stocked && coldShelf(T, base, back, shelves);
       const animate=t=>{
-        door.rotation.y=1.34*action(id,t).door;
+        const open = action(id,t).door;
+        door.rotation.y=1.34*open;
         update(t);
+        if (cold) cold(open);
       };
       animate.prepare=update.prepare;
       return animate;

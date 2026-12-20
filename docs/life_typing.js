@@ -1,3 +1,4 @@
+import { walkTrail } from './life_trail.js';
 import { deskWave } from './life_desk_pause.js';
 import { notes, pitch, walkNote } from './life_note.js';
 import { deskMouse } from './life_mouse.js';
@@ -46,6 +47,7 @@ export function keyboard(T, base, root, head, box) {
     }
   }
   const note = notes && walkNote(T, page);
+  const trail = notes ? walkTrail(T, page) : null;
   const fixed = count;
   for (let i = 0; i < strokes.length; i++) line(pitch * i, notes ? -14 : -10,
     notes ? 3.45 : 1.28, notes ? 0.19 : 1.32, notes ? 0x78b2bb : 0xd0e3e7);
@@ -91,6 +93,7 @@ export function keyboard(T, base, root, head, box) {
       let typed = 0;
       while (typed < strokes.length && beat >= strokes[typed][0] + 0.12) typed++;
       if (note) {
+        trail?.(pose.trailTime ?? t);
         if (t < 1) typed = 0;
         // Keep the previous line until the first replacement key bottoms.
         if (t >= 7 && !typed) {
