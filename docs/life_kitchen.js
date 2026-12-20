@@ -1,3 +1,4 @@
+import { wokSlices } from './life_vegetables.js';
 import { wokSteam } from './life_steam.js';
 import { fridgePull, pullEnabled } from './life_pull.js';
 import { crockEnabled, utensilCrock } from './life_crock.js';
@@ -147,8 +148,11 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     cup(left, iron, 18, -7, -18, 17, 8, 11);
     cup(left, steel, 18, -3, -18, 17.2, 0.7);
     cup(left, iron, 18, -2.5, -18, 16.4, 0.6);
+    const slices = wokSlices(T);
     const greens = Array.from({ length: 15 }, (_, i) => {
-      const veg = box(left, [0xea7023, 0x669833, 0xd13c2b, 0xffce65, 0xb8cf65][i % 5], 0, 0, 0, 4, 2.6, 5);
+      const veg = slices ? mesh(left, slices[i % slices.length], 0xffffff, 0, 0, 0)
+        : box(left, [0xea7023, 0x669833, 0xd13c2b, 0xffce65, 0xb8cf65][i % 5], 0, 0, 0, 4, 2.6, 5);
+      if (slices) veg.material.vertexColors = true;
       veg.name = 'life-wok-' + i;
       return veg;
     });
