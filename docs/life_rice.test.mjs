@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { steamedRice } from './life_rice.js';
+import { steamedRice, riceScoops } from './life_rice.js';
 import { dinnerBowl } from './life_carry.js';
 
 const modulePath = process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE;
@@ -49,3 +49,8 @@ test('rice texture stays registered to the bowl and the pickup height survives t
     }
     assert.ok(outer >= 60);
   });
+
+test('the cylinder fallback and bowls without a grain map skip the scoop layer', () => {
+  assert.equal(riceScoops({}, { material: { map: {} }, geometry: { type: 'CylinderGeometry' } }), null);
+  assert.equal(riceScoops({}, { material: {}, geometry: { type: 'PlaneGeometry' } }), null);
+});

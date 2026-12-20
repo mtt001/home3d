@@ -1,3 +1,4 @@
+import { riceScoops } from './life_rice.js';
 import { wokSlices } from './life_vegetables.js';
 import { smooth } from './life_story.js';
 
@@ -52,14 +53,21 @@ export function supper(T, rice, right, mesh) {
   const vegetables = food.material;
   const plain = (rice.material ?? vegetables).clone();
   const centre = serving.position;
+  const scoops = riceScoops(T, rice, centre);
   function reach(cycle, time, hand, settle) {
     const index = cycle + Number(time > 2.55);
     shift.set(0, 0, 0);
-    if (!order[index]) return;
-    // Begin aiming on the return stroke. Draw the selected piece inward
-    // while closing the sticks, then rejoin the original lift to the lip.
-    const amount = time > 2.55 ? smooth((time - 2.85) / 1.17) : 1 - smooth((time - 0.32) / 0.27);
-    shift.subVectors(order[index].position, centre).add(grips[index]).multiplyScalar(amount * settle);
+    if (!order[index]) {
+      if (!scoops) return;
+      scoops.aim(index - order.length, shift);
+      const follow = time > 2.55 ? smooth((time - 2.85) / 1.17) : 1 - smooth((time - 0.61) / 0.49);
+      shift.multiplyScalar(follow * settle);
+    } else {
+      // Begin aiming on the return stroke. Draw the selected piece inward
+      // while closing the sticks, then rejoin the original lift to the lip.
+      const amount = time > 2.55 ? smooth((time - 2.85) / 1.17) : 1 - smooth((time - 0.32) / 0.27);
+      shift.subVectors(order[index].position, centre).add(grips[index]).multiplyScalar(amount * settle);
+    }
     hand[0] += shift.x;
     hand[1] -= shift.z;
     hand[2] += shift.y;
@@ -68,6 +76,7 @@ export function supper(T, rice, right, mesh) {
   function place(cycle, time, up, lift, size, weight) {
     const transfer = smooth((time - 0.32) / 0.27);
     const source = order[cycle];
+    scoops?.dig(cycle - order.length + smooth((time - 0.52) / 0.36));
     // Keep the existing pickup marker on the current vegetable.
     if (selected !== source) {
       if (selected) selected.name = '';

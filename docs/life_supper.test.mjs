@@ -132,3 +132,66 @@ test('4C dinner: eight distinct pickups, then rice, with the same portions on se
     assert.equal(rice.children.filter(m => m.visible).length, expected);
   }
 });
+
+test('4C rice: five pickups lower the surface under the tips, never the rim, and rewind exactly', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(model, () => model.furniture);
+  const life = { ...station('eat', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const { avatar, THREE: T } = await load();
+  const p = life.seat;
+  const opts = { visible: true, dt: 1 / 60, x: p.x, z: p.y, yaw: life.yaw, seated: true, seatOffset: p.seatOffset, life };
+  const tip = new T.Vector3(), other = new T.Vector3();
+  const heights = attr => Array.from({ length: attr.count }, (_, i) => attr.getY(i));
+  let initial, last, pos, pickup, first, version, maxStep = 0;
+  const depths = [];
+  for (let frame = 0; frame <= 3800; frame++) {
+    life.t = frame / 60;
+    avatar.update(opts);
+    const rice = avatar.root.getObjectByName('life-dinner-bowl').children[0];
+    if (!frame) {
+      pos = rice.geometry.attributes.position;
+      initial = last = heights(pos);
+      version = pos.version;
+    }
+    const beat = frame - 138 - 8 * 276;
+    if (beat <= 31) {
+      assert.equal(pos.version, version);
+      continue;
+    }
+    const tick = beat % 276;
+    if (tick === 32) {
+      const [a, b] = avatar.root.getObjectByName('life-bite').parent.children;
+      a.localToWorld(tip.set(0, 0, -12));
+      b.localToWorld(other.set(0, 0, -12));
+      rice.worldToLocal(tip.lerp(other, 0.5));
+      pickup = last;
+    }
+    if (pos.version !== version) {
+      assert.ok(tick >= 32 && tick <= 53 && beat < 5 * 276);
+      version = pos.version;
+      const now = heights(pos);
+      for (let i = 0; i < now.length; i++) {
+        assert.ok(now[i] <= last[i] && now[i] > -1.9);
+        if (Math.hypot(pos.getX(i), pos.getZ(i)) > 5) assert.equal(now[i], initial[i]);
+        maxStep = Math.max(maxStep, last[i] - now[i]);
+      }
+      last = now;
+    }
+    if (tick === 54 && beat < 5 * 276) {
+      const drops = last.map((y, i) => pickup[i] - y);
+      const peak = drops.indexOf(Math.max(...drops));
+      assert.ok(Math.hypot(pos.getX(peak) - tip.x, pos.getZ(peak) - tip.z) < 1);
+      depths.push(drops[peak]);
+      if (beat < 276) first = last;
+    }
+  }
+  assert.ok(maxStep < 0.09);
+  assert.equal(depths.length, 5);
+  assert.ok(depths.every(d => d > 0.4));
+  console.log({ depths, maxStep });
+  for (const [t, expected] of [[3600, last], [2, initial], [41, first], [62, last]]) {
+    life.t = t;
+    avatar.update(opts);
+    assert.deepEqual(heights(pos), expected);
+  }
+});

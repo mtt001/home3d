@@ -66,3 +66,55 @@ export function steamedRice(T, bowl, mesh) {
   rice.material.roughness = 0.88;
   return rice;
 }
+
+// Each bite takes a little from the edge of the last scoop. Use the same
+// profile for the tip height and the rice surface, even after a time jump.
+const scoops = [[0, 0], [1.46, 0.42], [-0.46, 1.5], [-0.95, -1.28], [1.25, -1.12]];
+const dents = new URLSearchParams(globalThis.location?.search).get('lifeScoops') !== 'off';
+
+export function riceScoops(T, rice, centre) {
+  if (!dents || !rice.material?.map || rice.geometry?.type !== 'PlaneGeometry') return null;
+  const geo = rice.geometry, pos = geo.attributes.position;
+  const color = new T.BufferAttribute(new Float32Array(3 * pos.count).fill(1), 3);
+  geo.setAttribute('color', color);
+  rice.material.vertexColors = true;
+  function depth(x, z, count) {
+    let sum = 0;
+    for (let i = 0; i < count; i++) {
+      const dx = (x - scoops[i][0]) / 2.42, dz = (z - scoops[i][1]) / 2.05;
+      const falloff = Math.max(0, 1 - dx * dx - dz * dz);
+      sum += falloff * falloff;
+    }
+    return 1.88 * (1 - Math.exp(-0.8 * sum));
+  }
+  // Cache only affected vertices. Interpolate absolute depths so repeated
+  // updates, paused playback and reverse seeks cannot accumulate drift.
+  const patch = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) - centre.x, z = pos.getZ(i) - centre.z;
+    if (depth(x, z, scoops.length) === 0) continue;
+    const levels = Array.from({ length: scoops.length + 1 }, (_, n) => depth(x, z, n));
+    patch.push({ i, y: pos.getY(i), levels });
+  }
+  let previous = 0;
+  function dig(portion) {
+    const amount = Math.max(0, Math.min(scoops.length, portion));
+    if (amount === previous) return;
+    previous = amount;
+    const n = Math.min(Math.floor(amount), scoops.length - 1);
+    for (const { i, y, levels } of patch) {
+      const d = levels[n] + (levels[n + 1] - levels[n]) * (amount - n);
+      pos.setY(i, y - d);
+      const shade = 1 - 0.34 * d;
+      color.setXYZ(i, shade, shade, shade);
+    }
+    pos.needsUpdate = color.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+  function aim(index, shift) {
+    const n = Math.min(index, scoops.length);
+    const [x, z] = scoops[n] ?? scoops[0];
+    shift.set(x, -depth(x, z, n), z);
+  }
+  return { dig, aim };
+}
