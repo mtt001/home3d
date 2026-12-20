@@ -378,3 +378,38 @@ test('4C feeding flap clears both streams, then seals between servings and at re
   }
   assert.ok(checked.every((n) => n > 100));
 });
+
+test('both LIFE bowls rest on the floor with an unobstructed interior before either pour', { skip }, async () => {
+  const m = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(m, () => m.furniture);
+  const meal = station('feed', m.furniture, nav, nav.spawn());
+  const { avatar, THREE: T } = await load();
+  const life = { ...meal, weight: 1, choreography: true };
+  for (let frame = 0; frame <= 56; frame++) {
+    life.t = frame / 20;
+    avatar.update({ visible: true, dt: 1 / 20, x: meal.end.x, z: meal.end.y, yaw: meal.yaw, life });
+  }
+  const ray = new T.Raycaster();
+  for (const i of [0, 1]) {
+    const food = avatar.root.getObjectByName('life-serving-' + i);
+    assert.equal(food.visible, false);
+    const bowl = food.parent;
+    const base = bowl.parent;
+    base.updateWorldMatrix(true, true);
+    const solids = base.children.filter((part) => part.isMesh && !part.isInstancedMesh);
+    const down = new T.Vector3(0, -1, 0).transformDirection(bowl.matrixWorld);
+    for (const r of [1, 3, 6.5]) {
+      for (let j = 0; j < 16; j++) {
+        const a = j * Math.PI / 8;
+        const origin = bowl.localToWorld(new T.Vector3(r * Math.cos(a), 16, r * Math.sin(a)));
+        ray.set(origin, down);
+        const hit = ray.intersectObjects(solids, false)[0];
+        assert.ok(hit?.object === bowl, 'no support should cross the food cavity');
+        assert.ok(Math.abs(bowl.worldToLocal(hit.point).y - 7) < 0.001);
+      }
+    }
+    bowl.geometry.computeBoundingBox();
+    assert.equal(bowl.geometry.boundingBox.min.y + bowl.position.y, 0);
+    assert.equal(bowl.geometry.boundingBox.max.y + bowl.position.y, 14);
+  }
+});

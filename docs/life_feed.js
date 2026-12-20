@@ -16,7 +16,7 @@ import { bowlGaze, watchBowls } from './life_feed_gaze.js';
 import { smooth } from './life_story.js';
 export const serving = new URLSearchParams(globalThis.location?.search).get('lifeServe') !== 'off';
 
-export function makeServings(T, { base, right, mesh, box, root, head }) {
+export function makeServings(T, { base, right, mesh, root, head }) {
   const jar = new T.Group();
   right.add(jar);
   jar.name = handled ? 'life-feed-vessel' : 'life-feed-jar';
@@ -65,11 +65,15 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
   const handles = handled && feedHandles(T, root, right, jar, mesh);
   const lid = handled && lidEnabled && feedLid(T, jar, mesh, lathe, shell.scale.x);
   const meals = [-13, 14].map((x, i) => {
-    box(base, 0x83969c, x, 8, -43, 3, 13, 12);
+    // Flare the foot below the 6 cm underside. Keep the interior and rim fixed.
     const bowl = lathe(
       base,
       [
-        [0, 6],
+        [0, 0],
+        [7.8, 0],
+        [7.8, 0.8],
+        [5.8, 5.4],
+        [6.4, 6],
         [8, 6],
         [10, 13.6],
         [9.8, 14],
