@@ -47,6 +47,7 @@ html.home3d-wide #t3d .home3d-wide-controls{flex-wrap:wrap;flex-basis:auto}
 @media(max-height:650px){#stage.grouped .home-dock .dock-sheet{max-height:40dvh}}
 @media(prefers-reduced-motion:reduce){#stage :is(.home-dock,.quick-start,.home-status:after,.home-boot:after){transition:none;animation:none}}
 #stage.grouped .home-dock nav{grid-template-columns:1fr 1fr 1.55fr 44px 44px}
+#stage.grouped .home-dock.with-command nav{grid-template-columns:1fr 1fr 1.55fr 44px 1.1fr 44px}
 #stage .settings-key{font-size:22px}
 #stage .home-dock .settings-sheet label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-bottom:1px solid #cadbdb}
 #stage .settings-sheet input{width:24px;height:24px;accent-color:#08645d}
