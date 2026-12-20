@@ -974,7 +974,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     const workoutLabel = exercise.rising ? exState.tip : workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');
     exState.formMode=formView?.mode;
     hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
-    hud.update({recap:workoutRecap, workout:workoutLabel || (workoutNoticeTime>0 ? workoutNote : ''), height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
+    hud.update({workout:workoutLabel || (workoutNoticeTime>0 ? workoutNote : ''), recap:workoutRecap, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     const leader=guide.isGuiding && dogs.find(d=>d.id===guide.guidedDogId);
     const guideTargets=leader?[new THREE.Vector3(leader.x-cx,30+(leader.elevation||0),leader.y-cy)]:[];
     lensDogId=null;
