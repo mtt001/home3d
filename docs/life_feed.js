@@ -1,3 +1,4 @@
+import { trackMeal } from './life_gate_view.js';
 import { landings, growPile, settledGrains, grainPath } from './life_feed_landing.js';
 import { feedLid, lidEnabled } from './life_feed_lid.js';
 import {
@@ -19,6 +20,7 @@ import { smooth } from './life_story.js';
 export const serving = new URLSearchParams(globalThis.location?.search).get('lifeServe') !== 'off';
 
 export function makeServings(T, { base, right, mesh, root, head }) {
+  trackMeal(root, base);
   const jar = new T.Group();
   right.add(jar);
   jar.name = handled ? 'life-feed-vessel' : 'life-feed-jar';

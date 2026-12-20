@@ -732,6 +732,7 @@ import {installStreetView,streetPose} from "./streetview_panel.js";
 import {installTouchParity} from './touch_parity.js';
 import {decodeLayout, makeShareUrl, MAX_FRAGMENT_LENGTH} from './layout_share.js';
 import { renderDogView } from './dog_view_camera.js';
+import { gateView } from './life_gate_view.js';
 import { createFPV } from './fpv.js';
 import { createFPVCardboard } from './fpv_cardboard.js';
 import { makeR1WoodWardrobe } from './r1_wood.js';
@@ -1203,7 +1204,7 @@ function makeFurniture(f) {
     for(let z=zBack+5;z<zTip-2;z+=5) cuboid(xLeft,frameY/2,z,bar,frameY-2,bar);
     for(let y=7;y<frameY-2;y+=5) cuboid(xLeft,y,(zBack+zTip)/2,bar,bar,zTip-zBack);
     const wireGeo=new THREE.BufferGeometry(); wireGeo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3)); wireGeo.computeVertexNormals();
-    g.add(new THREE.Mesh(wireGeo,new THREE.MeshLambertMaterial({color:'#f7f8f7'})));
+    g.add(gateView(new THREE.Mesh(wireGeo,new THREE.MeshLambertMaterial({color:'#f7f8f7'})),zTip,xSide,h));
     // Five rubber feet support the U-shaped 5 cm wire panels.
     for(const [x,z] of [[-w/2+5,zTip],[w/2-5,zTip],[xSide,zBack],[xLeft,zTip],[xLeft,zBack]]) g.add(box(6,3,6,'#b6b9b9',x,1.5,z));
     // Wire hanging basket carries two rectangular enamel bowls with end handles.
