@@ -48,8 +48,13 @@ export function formation(p,dir,k,time,heel,play,scent){
   if(scent?.dog===k){
     const vx=scent.x-p.x,vz=scent.z-p.z,l=Math.hypot(vx,vz)||1;
     dx=vx/l;dz=vz/l;
-    const reach=Math.min(1.65,l-.38);
-    x=p.x+reach*dx;z=p.z+reach*dz;
+    // Approach on the forward side of the post. Leave room for the
+    // muzzle plus the 15 cm trunk instead of burying the nose in it.
+    const sideStep=(dir.x*dz-dir.z*dx>0?1:-1)*.34;
+    const reach=Math.min(1.70,l-.34);
+    x=p.x+reach*dx+sideStep*dz;z=p.z+reach*dz-sideStep*dx;
+    const gap=Math.hypot(scent.x-x,scent.z-z)||1;
+    dx=(scent.x-x)/gap;dz=(scent.z-z)/gap;
   }
   return {x,z,dx,dz};
 }

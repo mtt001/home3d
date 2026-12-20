@@ -109,3 +109,23 @@ export function fetchEyes(T){
     tracking=mix>0;
   };
 }
+
+// Follow a real scent stop, never the side of a passing tree. Blend back
+// to the route bearing before the next step or after an early return.
+export function scentView(T){
+  const gaze=new T.Quaternion(),straight=new T.Quaternion(),target=new T.Vector3();
+  let weight=0;
+  return (cam,enabled,dog,remaining,dt,snap)=>{
+    if(!enabled||snap)weight=0;
+    if(!enabled)return;
+    if(dog){
+      target.copy(dog.position);target.y+=.23;
+      straight.copy(cam.quaternion);
+      cam.lookAt(target);
+      gaze.copy(cam.quaternion);
+      cam.quaternion.copy(straight);
+      weight=smooth((2.6-remaining)/.88)*smooth(remaining/.82);
+    }else weight=Math.max(0,weight-dt/.72);
+    if(weight)cam.quaternion.slerp(gaze,weight);
+  };
+}

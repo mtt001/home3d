@@ -143,3 +143,75 @@ for (const hz of [20, 60]) {
     assert.ok(brain.poses.every((p) => !p.mealBite));
   });
 }
+
+test('after the last bite the dogs meet each other’s gaze, sit in turn and recover the jar', { skip }, async () => {
+  const m = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(m, () => m.furniture);
+  const meal = station('feed', m.furniture, nav, nav.spawn());
+  const owner = { id: 'feed', ...meal.end, yaw: meal.yaw };
+  const room = { life: true, needs: true, ownerActivity: owner };
+  const brain = makeDogBrain(m, structuredClone(m.furniture));
+  brain.setLivingRoom(room);
+  const { THREE: T } = await load();
+  const rigs = m.furniture.filter(item => item.category === 'dog').map(item => makeDogRig(T, item));
+  const last = [], feet = [];
+  for (let tick = 0; tick <= 330; tick++) {
+    owner.t = tick / 20;
+    brain.update(0.05);
+    const heads = rigs.map((rig, j) => {
+      const p = brain.poses[j], f = p.focus;
+      rig.update(0.05, { ...p, viewTarget: f && { x: f.x, z: f.y, y: f.height } });
+      const head = rig.root.getObjectByName('head');
+      const pos = head.getWorldPosition(new T.Vector3());
+      const dir = head.localToWorld(new T.Vector3(1, 0, 0)).sub(pos).normalize();
+      if (tick === 279) feet[j] = [p.x, p.y, p.heading];
+      if (tick >= 280) {
+        assert.deepEqual([p.x, p.y, p.heading], feet[j]);
+        assert.ok(dir.angleTo(last[j]) < 0.2, 'no head snap at meal rollover');
+        assert.ok(!p.mealBite);
+      }
+      last[j] = dir;
+      return { pos, dir };
+    });
+    const states = brain.poses.map(p => p.state);
+    if (tick === 288) assert.ok(heads[0].dir.y > heads[1].dir.y + 0.03);
+    if (tick === 300) {
+      assert.deepEqual(states, ['stand', 'stand']);
+      heads.forEach(({ pos, dir }, j) => {
+        const toward = heads[1 - j].pos.clone().sub(pos);
+        assert.ok(dir.angleTo(toward) < 0.38, 'both heads face their companion');
+      });
+    }
+    if (tick === 307) assert.deepEqual(states, ['sit', 'stand']);
+    if (tick === 330) {
+      assert.deepEqual(states, ['sit', 'sit']);
+      assert.ok(brain.poses.every(p => p.focus.height === 106));
+    }
+  }
+  room.ownerActivity = null;
+  brain.update(0.05);
+  assert.ok(brain.poses.every(p => !p.focus && !brain.isPlaying(p.id)));
+});
+
+test('lifeAfterMeal=off keeps the simultaneous sit and jar focus on repeat servings', async () => {
+  const old = globalThis.location;
+  try {
+    globalThis.location = { search: '?lifeAfterMeal=off' };
+    const { companions } = await import('./life_companions.js?noAfterMeal');
+    const dogs = [0, 1].map(index => ({
+      index, item: { id: index, x: 0, y: index * 60, h: 40 }, path: [], pathIndex: 0,
+    }));
+    const family = companions(dogs, (i, _, speed, token) => (dogs[i].play = token),
+      () => {}, () => ({ point: { x: 0, y: 0 }, heading: 0 }));
+    for (const t of [5, 10, 13, 15]) family.step({ id: 'feed', t, x: 0, y: 0, yaw: 0 }, 2);
+    for (const dog of dogs) {
+      const pose = { state: dog.state };
+      family.pose(dog, pose, 0.05);
+      assert.equal(pose.state, 'sit');
+      assert.equal(pose.focus.height, 106);
+    }
+  } finally {
+    if (old === undefined) delete globalThis.location;
+    else globalThis.location = old;
+  }
+});
