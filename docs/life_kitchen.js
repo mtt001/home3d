@@ -1,3 +1,4 @@
+import { crockEnabled, utensilCrock } from './life_crock.js';
 import {toolGrip,panGrip} from './life_tool_grip.js';
 import { coldShelf, stocked } from './life_cold.js';
 import { stoveMotion } from './life_stove.js';
@@ -152,10 +153,12 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     cup(spatula, wood, 0, -6, 0, 1.25, 25);
     box(spatula, steel, 0, -20, 0, 7, 8, 1.3);
     const steam = drops(left, 0xffedcf, 3);
+    const crock = watchStove && toolGrip && crockEnabled && utensilCrock(T,root,base,spatula,mesh);
     const cook = (time) => {
       const a = action(id, time);
       drawer.position.z = 9 * a.drawer;
-      right.scale.multiplyScalar(1 - pulse(a.t, 0, cook.guide ? 6.04 : 5.6, cook.guide ? 0.99 : 0.7));
+      if (crock) crock.settle(right,drawer);
+      else right.scale.multiplyScalar(1 - pulse(a.t, 0, cook.guide ? 6.04 : 5.6, cook.guide ? 0.99 : 0.7));
       const { tip, toss } = stir(time);
       left.rotation.x = tip;
       left.rotation.z = 0.035 * Math.sin(time * 2);
@@ -177,7 +180,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
         m.scale.setScalar(Math.sin(Math.PI * k));
       });
     };
-    if (watchStove) Object.assign(cook, stoveMotion(T,root,head,left,spatula));
+    if (watchStove) Object.assign(cook, stoveMotion(T,root,head,left,spatula,crock));
     if (watchStove && toolGrip) cook.panGrip = panGrip(T,root,handle,link);
     return cook;
   }

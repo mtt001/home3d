@@ -139,3 +139,60 @@ test('4C stove: both grips stay closed through the toss and release on cancel', 
     assert.ok(h.thumb.position.distanceTo(h.start) < 1e-6);
   }
 });
+
+test('4C stove: grasp before lifting, clear the crock and dock before releasing', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(model, () => model.furniture);
+  const life = { ...station('cook', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const { avatar, THREE: T, bone } = await load();
+  const opts = { visible: true, dt: 1 / 60, x: life.end.x, z: life.end.y, yaw: life.yaw };
+  const v = new T.Vector3(),
+    last = new T.Vector3(),
+    rest = new T.Vector3(),
+    palm = bone('palmr');
+  const q = new T.Quaternion(),
+    lastPalm = new T.Vector3();
+  let wrist = 0,
+    step = 0,
+    drift = 0,
+    gap = 0,
+    radius = 0,
+    floor = Infinity,
+    clear = 0;
+  for (let i = 0; i <= 1200; i++) {
+    const t = (life.t = i / 60);
+    avatar.update({ ...opts, life });
+    const crock = avatar.root.getObjectByName('life-crock');
+    const tool = crock.parent.parent.getObjectByName('life-R').children[0];
+    assert.equal(tool.parent.scale.x, 1);
+    if (i) wrist = Math.max(wrist, (q.angleTo(palm.quaternion) * 180) / Math.PI);
+    q.copy(palm.quaternion);
+    crock.worldToLocal(tool.localToWorld(v.set(0, -24, 0)));
+    if (!i) rest.copy(v);
+    else step = Math.max(step, last.distanceTo(v));
+    last.copy(v);
+    if (t <= 4.65 || (t >= 15.4 && t <= 18.65)) drift = Math.max(drift, rest.distanceTo(v));
+    if (i === 312 || i === 891) clear += Number(v.y > 19);
+    if ((t >= 4.53 && t <= 15.5) || t >= 18.53)
+      gap = Math.max(gap, tool.getWorldPosition(v).distanceTo(palm.getWorldPosition(lastPalm)));
+    // Test cross-sections along the wooden shaft as it passes through the lip.
+    for (let h = -12.5; h <= 12.5; h += 0.5) {
+      crock.worldToLocal(tool.children[0].localToWorld(v.set(0, h, 0)));
+      if (v.y <= 13.75 && Math.hypot(v.x, v.z) < 15) radius = Math.max(radius, Math.hypot(v.x, v.z) + 1.25);
+    }
+    for (const x of [-3.5, 3.5])
+      for (const y of [-24, -16])
+        for (const z of [-0.65, 0.65]) {
+          crock.worldToLocal(tool.localToWorld(v.set(x, y, z)));
+          const r = Math.hypot(v.x, v.z);
+          if (r < 7.5) floor = Math.min(floor, v.y);
+          if (v.y <= 12.5 && r < 15) radius = Math.max(radius, r);
+        }
+  }
+  console.log({ wrist, step, drift, gap, radius, floor, clear });
+  assert.ok(wrist < 9 && step < 3);
+  assert.ok(drift < 0.1 && gap < 0.1);
+  assert.ok(floor >= 1 && radius < 6.45 && clear === 2);
+  avatar.update(opts);
+  assert.ok(!avatar.root.getObjectByName('life-crock')?.parent.parent.visible);
+});

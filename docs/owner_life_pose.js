@@ -274,10 +274,11 @@ export function lifeRig(T,root,arms,model){
       else if(prop.bite)arms.grip(side,weight*(i?.76:.18)*(contact?.grip??1));
       else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
+      else if(tool?.close!=null)arms.grip(side,weight*(.94*tool.close+.18*(1-tool.weight)));
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : .13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
       if(tool){
-        tool.grasp(arms,weight*tool.weight);
+        tool.grasp(arms,weight*(tool.close??tool.weight));
         if(i)handGrip=tool;
         else panGrip=tool;
       }

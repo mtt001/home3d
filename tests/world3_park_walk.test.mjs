@@ -1623,3 +1623,40 @@ test('Wet prints require a landing on stone, keep a fixed pool, dry and reset on
   assert.equal(step(0,true,true),null);assert.equal(mesh.visible,false);
   assert.equal(update(null,true,1/60,false),null);
 });
+
+test('Lakeside wet stone follows rain and night without another draw or texture, then dries',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),p=new T.Vector3(lawn[0],0,lawn[1]);
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color();scene.fog=new T.Fog(0,20,300);
+  const garden=buildGarden(T,scene,{sample:()=>p},()=>0,()=>0,space,null,world.roads);
+  const frame={enabled:true,p,dt:1/60,beat:null,dogs:[],dark:false,rain:false,reduced:false};
+  const original=globalThis.document;
+  try{
+    globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+    garden.update(frame);await import('../docs/walk3d/park_paving.js');
+    garden.update(frame);
+    const paving=garden.paving,mat=paving.material,texture=mat.map,count=paving.parent.children.length;
+    const shader={uniforms:{},fragmentShader:T.ShaderLib.lambert.fragmentShader};
+    mat.onBeforeCompile(shader);
+    assert.deepEqual(Object.keys(shader.uniforms),['stoneRain']);
+    const state=shader.uniforms.stoneRain.value;
+    assert.deepEqual(state.toArray(),[0,0,0]);
+    for(let i=0;i<480;i++){
+      const before=state.clone();
+      garden.update({...frame,dark:i>=90,rain:i<240});
+      assert.ok(Math.abs(before.y-state.y)<.034&&Math.abs(before.z-state.z)<.034);
+      assert.ok(state.x>=before.x&&state.x-before.x<.017);
+      if(i===239)assert.ok(state.y>.99&&state.z>.99);
+    }
+    assert.ok(state.y<.001&&state.z>.99);
+    const end=state.x;
+    garden.update(frame);assert.equal(state.x,end);
+    assert.equal(paving.parent.children.length,count);
+    assert.equal(mat.map,texture);
+    const fallback={fragmentShader:'void main(){}',uniforms:{}};
+    mat.onBeforeCompile(fallback);assert.deepEqual(fallback.uniforms,{});
+  }finally{
+    if(original===undefined)delete globalThis.document;
+    else globalThis.document=original;
+  }
+});
