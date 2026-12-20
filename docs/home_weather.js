@@ -175,7 +175,7 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
     if(!simulation||!live){
       old.value=wet?'rain':'sunny';weather.setRain(wet);
     }
-    const icon=storm?'⚡':wet?'☂':mist?'≋':cloud>.55?'☁':'☀';
+    const icon=storm?'⚡':wet?'☂':mist?'≋':cloud>.55?'☁':daylight.period==='night'?'☾':'☀';
     hud.textContent=icon+' '+(reading.temp??'—')+'°C';
     menu.querySelector('small').textContent=(live?(simulation?'日照模擬':reading.temp==null?'無資料 · 晴天備援':'即時'):select.selectedOptions[0].textContent+'預覽')+' · 氣溫為實況';
   }
@@ -185,12 +185,14 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
   old.addEventListener('change',()=>{select.value=old.value==='rain'?'rain':'clear';apply()});
   addEventListener('home3d:solar',e=>{simulation=e.detail;apply()});
   apply();districtFeed(v=>{reading=v;apply()});
+  let period=daylight.period;
   let time=0,rain=0,wind=0,shade=0,fog=0,dark=0,countdown=2,thunder=0;
   const haze=new T.Fog(0xbac8d1,240,1900),sky=new T.Color(),grey=new T.Color(0xbac8d1);
   let priorFog,background,solarActive;
   return {
     get raining(){return wet},get audible(){return sound.checked},get thunder(){return thunder},
     tick(dt,audio){
+      if(daylight.period!==period){period=daylight.period;apply()}
       if(!motion.matches)time+=dt;
       const k=1-Math.exp(-dt*2);
       rain+=(Number(wet)-rain)*k;wind+=(Number(storm)-wind)*k;
@@ -204,7 +206,7 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
       }
     },
     begin(active,world,restore){
-      glass(time,active?rain:0,wind);
+      glass(time,active?rain:0,wind*(.84+.16*Math.sin(time*1.9)));
       night(camera,active?dark:0,time,world,shade);
       if(balcony){
         balcony.color.copy(dry).multiplyScalar(1-.48*rain);
@@ -216,6 +218,8 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
         restore.push([sun,sun.intensity],[hemisphere,hemisphere.intensity]);
         sun.intensity*=1-.82*shade;hemisphere.intensity*=1-.21*shade;
       }
+      if(background?.isColor&&shade>.001)
+        scene.background=sky.copy(background).lerp(grey,shade*.45*(1-dark));
       if(fog>.002){
         haze.far=1900/fog;scene.fog=haze;
         if(background?.isColor)scene.background=sky.copy(background).lerp(grey,fog);
