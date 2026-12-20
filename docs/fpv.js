@@ -434,6 +434,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     life:()=>life.toggle(),
     workout:() => toggleWorkout(),
     coach:command => {
+      if ((command==='again'||command==='dismiss') && workoutRecap) {
+        const {minutes}=workoutRecap;
+        clearWorkoutNotice();
+        if (command==='again' && workout.phase==='off') toggleWorkout(minutes);
+        return;
+      }
       if (workout.phase==='on' && command==='finish' && exercise.state.course) return toggleWorkout();
       if (workout.phase !== 'on' || !exercise.coach?.(command)) return;
       const s=exercise.state;
@@ -475,17 +481,17 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   },stop(){route=[];hud.wake();}});
   // Bodyweight workout (R6): the HUD button walks to a clear patch of floor if needed, then loops the routine.
   const exercise = createExercise({routine:ExerciseSets.FITNESS,coached:true});
-  let workoutNote='', workoutNoticeTime=0;
+  let workoutNote='', workoutNoticeTime=0, workoutRecap=null;
   // Keep the top notice rail clear of the actor for the last standing
   // blend and completion message on compact landscape screens.
-  function workoutNotice(message='') {
+  function workoutNotice(message='', summary=null) {
     workoutNote=message;
-    workoutNoticeTime=5;
+    workoutRecap=summary;
+    workoutNoticeTime=summary ? 12 : 5;
     host.dataset.fpvRecap='1';
-    if (message) host.homeNotice?.(message);
   }
   function clearWorkoutNotice() {
-    workoutNoticeTime=0;
+    workoutNoticeTime=0; workoutRecap=null;
     delete host.dataset.fpvRecap;
   }
   let workoutTask, beat, wantsBeat = false, loadingBeat = false, appMuted = false, resumeFrame = false;
@@ -565,7 +571,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     stops.clear();
     hud.setTarget?.('附近沒有足夠的空地可以運動'); setTimeout(() => hud.setTarget?.(''), 2200);
   }
-  function toggleWorkout() {
+  function toggleWorkout(replayMinutes=0) {
       const stop=workout.phase!=='off';
       return command(stop?'rest':'workout',stop?'主人 → 停止健身':'主人 → 健身',t=>{
         if(!active)return t.fail('請先進入第一人稱');
@@ -574,6 +580,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         if(stop){stopWorkout();t.done();return;}
         if(workout.phase==='off')startWorkout();
         if(workout.phase==='off')t.fail('附近沒有足夠空地');
+        else if ([1,3,5].includes(replayMinutes)) {
+          // Recheck the floor as for a fresh workout. The request belongs
+          // to this approach only and vanishes if the owner cancels it.
+          workout.replay=replayMinutes;
+          if(!appMuted) unlockAudio();
+        }
         if(workout.phase==='on')t.done();
       },'fitness');
     }
@@ -940,13 +952,18 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       });
     }
     const leaving = rising && (length || turn || route.length);
+    if (workout.phase==='on' && workout.replay) {
+      const replay=workout.replay;
+      workout.replay=0;
+      if (exercise.goTo('course-'+replay)) { wantsBeat=true; beat?.arm?.(); }
+    }
     const exState = exercise.update(document.hidden || resumeFrame ? 0 : dt, !!leaving);
     resumeFrame = false;
     beat?.update?.(exState);
     if (workout.phase === 'on' && !exercise.running) {
       if (exState.summary) {
         const {skipped,steps}=exState.summary;
-        workoutNotice((skipped?'跟練結束・略過 '+skipped+' 段':'全程完成')+'・慢跑示範 '+steps+' 步');
+        workoutNotice((skipped?'跟練結束・略過 '+skipped+' 段':'全程完成')+'・慢跑示範 '+steps+' 步',exState.summary);
         hud.wake?.();
       }
       wantsBeat=false;
@@ -957,7 +974,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     const workoutLabel = exercise.rising ? exState.tip : workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');
     exState.formMode=formView?.mode;
     hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
-    hud.update({workout:workoutLabel || (workoutNoticeTime>0 ? workoutNote : ''), height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
+    hud.update({recap:workoutRecap, workout:workoutLabel || (workoutNoticeTime>0 ? workoutNote : ''), height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     const leader=guide.isGuiding && dogs.find(d=>d.id===guide.guidedDogId);
     const guideTargets=leader?[new THREE.Vector3(leader.x-cx,30+(leader.elevation||0),leader.y-cy)]:[];
     lensDogId=null;

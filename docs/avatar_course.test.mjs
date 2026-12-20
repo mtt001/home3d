@@ -34,7 +34,7 @@ test('the optional run is one pass with no phantom steps, including the last lan
     assert.deepEqual(phases,[0,1,2,3]);
     assert.deepEqual(moves,[...M.WARMUP.map(m=>m.id),'jog','easeMarch',...M.STRETCH.map(m=>m.id)]);
     assert.deepEqual(counts, Array.from({length:minutes*180},(_,i)=>i+1));
-    assert.deepEqual(ex.state.summary,{steps:minutes*180,skipped:0});
+    assert.deepEqual(ex.state.summary,{steps:minutes*180,skipped:0,minutes,seconds:(13+minutes)*60});
     assert.ok(!ex.running && n/fps>(minutes+13)*60 && n/fps<(minutes+13)*60+16);
     ex.start(); assert.equal(ex.update(0).summary,null);
     assert.equal(ex.routine,M.FITNESS);
@@ -64,7 +64,11 @@ test('pause freezes progress and manual exits never claim an unperformed run',()
       assert.equal(ex.coach('next'),false);
       for(let n=0;n<1600 && ex.running;n++) ex.update(.1);
       assert.ok(jog>0 && jog<20);
-      assert.deepEqual(ex.state.summary,{steps:jog,skipped:3});
+      const {seconds,...summary}=ex.state.summary;
+      assert.deepEqual(summary,{steps:jog,skipped:3,minutes:3});
+      // Three partial sections of six seconds each, less preparation, plus
+      // two minutes of stretching. Time spent paused must not be included.
+      assert.ok(seconds>132 && seconds<138, 'demonstrated seconds '+seconds);
     } else {
       ex.coach('pause');ex.stop();
       for(let n=0;n<100;n++) ex.update(.1);

@@ -151,10 +151,22 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .wp-course>div,.fpv-hud .wp-block{display:flex;gap:4px}
     .fpv-hud :is(.wp-course,.wp-block) button{flex:1;min-height:44px;padding:3px;color:white;background:#fff1;border:1px solid #fff3;border-radius:9px;font:600 14px system-ui;white-space:nowrap;cursor:pointer}
     .fpv-hud .wp-course button{background:#ffd8b0;color:#3d2516}
-    .fpv-hud .wp-course button span{display:block;font:500 12px system-ui;color:#67422a}
+    .fpv-hud .wp-course button span{display:block;font:650 14px system-ui;color:#67422a}
     .fpv-hud .workout-panel :is(.wp-block,.wp-course,.wp-block button)[hidden]{display:none}
     .fpv-hud .workout-panel[data-course=true] .wp-head .wp-menu{flex:0 0 58px}
     .fpv-hud .wp-head .wp-stage{display:grid;flex:1;align-content:center;gap:6px;padding:4px 6px;font:650 14px system-ui;color:#fff;letter-spacing:0;font-variant-numeric:tabular-nums}
+    .fpv-hud .wp-stage small{justify-self:start;border-radius:5px;padding:1px 6px;background:#a3e9cf;color:#19342d;font-size:13px}
+    .fpv-hud .wp-recap{position:absolute;left:50%;transform:translateX(-50%);top:max(82px,11%);width:294px;padding:15px;box-sizing:border-box;pointer-events:auto;touch-action:manipulation;border-radius:18px;background:#21353bf7;color:#fff;text-align:center;box-shadow:0 5px 18px #17202633;font:500 16px/1.5 system-ui}
+    .fpv-hud .wp-recap strong{display:block;color:#adefd3;font-size:20px}
+    .fpv-hud .wp-recap p{margin:4px 0 12px;font-variant-numeric:tabular-nums}
+    .fpv-hud .wp-recap div{display:flex;gap:8px}
+    .fpv-hud .wp-recap button{min-height:44px;flex:1;border-radius:10px;padding:3px 6px;border:1px solid #fff4;font:650 16px system-ui;cursor:pointer;color:#fff;background:#ffffff10}
+    .fpv-hud .wp-recap button:first-child{flex:1.5;background:#a3e9cf;color:#133930}
+    @media(max-height:540px),(max-width:700px) and (orientation:portrait){
+      .fpv-hud .wp-recap{width:min(220px,57vw);padding:10px;top:max(10px,env(safe-area-inset-top));left:auto;right:max(10px,env(safe-area-inset-right));transform:none;font-size:14px}
+      .fpv-hud .wp-recap p{margin:4px 0 8px}
+      .fpv-hud .wp-recap strong{font-size:17px}
+    }
     .fpv-hud .wp-stage progress{height:6px;width:100%;accent-color:#a3e9cf;border:0;border-radius:6px;overflow:hidden}
     .fpv-hud .wp-stage progress::-webkit-progress-bar{background:#ffffff2e}
     .fpv-hud .wp-stage progress::-webkit-progress-value{background:#a3e9cf}
@@ -203,7 +215,11 @@ export function createHUD({ host, getActions = () => ({}) }) {
       #stage[data-fpv-recap="1"] .fpv-cardboard-toggle,
       #stage[data-fpv-workout="1"] .fpv-cardboard-toggle{transform:none;left:max(10px,env(safe-area-inset-left));top:34%;bottom:auto;min-height:44px}
     }
-  </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-playback">
+  </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="wp-recap" hidden>
+    <strong></strong><p aria-live="polite"></p>
+    <div><button type="button" data-action="coach" data-move="again">再來一次</button>
+    <button type="button" data-action="coach" data-move="dismiss">結束</button></div>
+  </div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-playback">
       <div class="wp-coach"><span class="wp-current"></span><span class="wp-tip"></span></div>
       <button type="button" data-action="coach" data-move="pause" aria-label="暫停示範" aria-pressed="false" hidden>暫停</button>
     </div>
@@ -369,10 +385,22 @@ export function createHUD({ host, getActions = () => ({}) }) {
       }
     }
   }
-  function update({height = 160, seated = false, watching = false, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = '', workout = ''} = {}) {
+  const recapPanel=root.querySelector('.wp-recap');
+  let previousRecap=null;
+  function update({recap=null, height = 160, seated = false, watching = false, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = '', workout = ''} = {}) {
     syncQuick(watching);
     status.textContent = workout ? `${roomName || '室內'}・${workout}` : seated ? (roomName || '室內') + (watching?'・坐著看電視':'・坐下') : arrived ? `抵達 ${arrived}` : `${roomName || '室內'}・${crouched ? '蹲下' : Math.round(height) + 'cm'}・${walking || navigating ? '移動' : '待命'}`;
-    if (navigating || arrived) holdAwake();
+    if (recapPanel && recap!==previousRecap) {
+      previousRecap=recap;
+      recapPanel.hidden=!recap;
+      if (recap) {
+        const {seconds,steps,skipped}=recap;
+        const time=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+        recapPanel.querySelector('strong').textContent=skipped?'跟練結束・略過 '+skipped+' 段':'全程完成';
+        recapPanel.querySelector('p').textContent='動作時間 '+time+'・慢跑示範 '+steps+' 步';
+      } else wake();
+    }
+    if (navigating || arrived || recap) holdAwake();
     if(target.textContent!==targetName)target.textContent = targetName;
     if(target.hidden!==!targetName)target.hidden = !targetName;
     for(const [action,ok] of [['dog',dogAvailable],['tv',tvAvailable]]){
@@ -444,7 +472,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       wpKey = key; wpRows.clear();
       const head=wpanel.querySelector('.wp-head');
       if(head && state.program){
-        head.innerHTML=(c ? '<div class="wp-stage"><span></span><progress aria-label="本段進度"></progress></div>'
+        head.innerHTML=(c ? '<div class="wp-stage"><small>慢跑 '+c.minutes+' 分</small><span></span><progress aria-label="本段進度"></progress></div>'
           : Object.entries({fitness:'健身',stretch:'拉筋',jog:'超慢跑'}).map(([id,title])=>
           `<button type="button" data-action="workoutGo" data-move="${id}-set" aria-label="${title}" aria-pressed="${state.program===id}">${title}</button>`
         ).join(''))+'<button type="button" class="wp-menu" aria-label="動作、鏡頭和節拍設定" data-action="workoutMenu"></button>';

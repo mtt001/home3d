@@ -971,6 +971,10 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   let jogRemainder=0, course=null;
   const blockLength=block=>block===JOG ? course.minutes*60 : block.reduce((s,m)=>s+moveLength(m),0);
   function advanceBlock(carry, skipped) {
+    // Only count demonstrated movement. Transitions, pauses and the unused
+    // tail of a skipped section are excluded from the end card.
+    if (course.phase>=0) course.past += skipped ? course.played : course.duration;
+    course.played=0;
     if (skipped) course.skipped++;
     course.phase++;
     routine=blocks[course.phase];
@@ -1055,7 +1059,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if (coached && running && !ending && !course && typeof id==='string' && /^course-(1|3|5)$/.test(id)
         && (routine===FITNESS || blocks.includes(routine) || isStretch(routine))) {
       const minutes=Number(id.slice(-1));
-      course=state.course={minutes, phase:-1, target:minutes*SPM, steps:0, skipped:0};
+      course=state.course={minutes, phase:-1, past:0, target:minutes*SPM, steps:0, skipped:0};
       advanceBlock(0,false);
       return true;
     }
@@ -1099,7 +1103,10 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       if (!passage) transferPose(pose,from,upright,sm(trans));
       state.ending = true; state.label = state.tip; state.moving = true; state.active = true;
       if (trans >= 1) {
-        const result=course?.finished ? {steps:course.steps, skipped:course.skipped} : null;
+        const result=course?.finished ? {
+          steps:course.steps, skipped:course.skipped, minutes:course.minutes,
+          seconds:Math.round(course.past+course.duration)
+        } : null;
         reset(); state.moving=false; state.summary=result;
       }
       return state;
@@ -1164,6 +1171,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       if (routine===JOG) course.steps=info.count;
       let seconds=course.duration-tm;
       for(let i=0;i<stage;i++) seconds-=moveLength(routine[i]);
+      course.played=Math.max(0, Math.min(course.duration, course.duration-seconds));
       course.remaining=Math.max(0,Math.ceil(seconds-1e-9));
       course.moveName=move.name;
       course.index=stage+1;
