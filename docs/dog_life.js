@@ -1,5 +1,6 @@
 // One low-frequency household cue at a time. The brain owns pathfinding,
 // reservations and the right to preempt; this layer never teleports a dog.
+import * as Traits from './dog_traits.js';
 export function household(model,agents,free,route){
   const centre=o=>o&&({x:(o.x0+o.x1)/2,y:(o.y0+o.y1)/2});
   const door=centre(model.openings?.find(o=>o.style==='entry'));
@@ -26,6 +27,10 @@ export function household(model,agents,free,route){
   }
   function arrive(a){
     const {kind,target}=a.life;
+    if(['desk','beg','company'].includes(kind)){
+      rest(a,kind,kind==='desk'?'down':'sit',kind==='company'?8:16,target);
+      return;
+    }
     if(kind==='meet'){
       const mate=agents.find(b=>b.life?.kind==='waitMate');
       if(mate&&dist(a.item,mate.item)<74){
@@ -47,6 +52,20 @@ export function household(model,agents,free,route){
     for(const a of agents)if(a.life&&(blocked||!room?.life||a.nextAction!=='life'||(!a.life.walking&&a.clock>=a.until)))clear(a);
     if(blocked||!room?.life||!agents.length)return;
     const ready=a=>!a.visit&&!a.reserved&&a.state!=='eat'&&a.nextAction!=='eat';
+    const activity=room.needs&&Traits.activity?.(room);
+    const person=room.ownerActivity;
+    if(activity==='beg'||activity==='desk'){
+      for(const a of agents){
+        if(!ready(a)||a.life?.kind===activity&&dist(person,a.life.target)<42)continue;
+        if(a.clock<(a.ownerRetry??0))continue;
+        a.ownerRetry=a.clock+1;
+        const yaw=person.yaw||0,side=a.index?53:-53;
+        const point={x:person.x+side*Math.cos(yaw)-38*Math.sin(yaw),y:person.y+side*Math.sin(yaw)+38*Math.cos(yaw)};
+        clear(a);go(a,activity,point,{...person},activity==='beg'?102:76);
+      }
+      return;
+    }
+    if(activity==='tv')return;
     if(ring&&door){
       for(const a of agents)if(ready(a)){
         clear(a);
@@ -60,13 +79,17 @@ export function household(model,agents,free,route){
         go(a,'follow',{x:owner.x-62,y:owner.y+26},{...owner},65);
       }
     }
+    if(room.needs&&owner&&now>=next){
+      const dog=agents.find(a=>ready(a)&&!a.life&&a.needs&&Traits.desire?.(a.item.id,a.needs)==='attention');
+      if(dog&&go(dog,'company',{x:owner.x+(dog.index?55:-55),y:owner.y+30},{...owner},79)){next=now+15;return;}
+    }
     if(now<next||agents.some(a=>a.life)||phase==='sleep'||phase==='nap')return;
     next=now+13+agents[0].random()*13;
     const candidates=agents.filter(a=>ready(a)&&!a.path.length);
     if(!candidates.length){next=now+2;return;}
     const a=candidates[turn++%candidates.length],b=candidates.find(o=>o!==a);
     const hour=room.hour,pick=a.random();
-    if(owner&&hour>=20&&hour<23&&dist(owner,a.item)>100&&pick<.68){
+    if(owner&&hour>=20&&hour<23&&(turn===1||pick<.68)){
       if(go(a,'follow',{x:owner.x-62,y:owner.y+26},{...owner},65))return;
     }
     if(b&&pick<.21&&dist(a.item,b.item)>=64){
@@ -83,7 +106,7 @@ export function household(model,agents,free,route){
       }
       return;
     }
-    if(windowPoint&&hour>=6&&hour<19&&pick<.45&&
+    if(windowPoint&&hour>=6&&hour<19&&pick<(room.needs?Traits.personality?.(a.item.id).curiosity*.55:.45)&&
       go(a,'window',{x:windowPoint.x+(a.index?40:-40),y:windowPoint.y+115},windowPoint,56))return;
     if(pick<.64)rest(a,'stretch','stretch',2.4);
     else if(pick<.83)rest(a,'scratch','sit',3.1);

@@ -265,6 +265,16 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const toggle=ui.querySelector('button'),menu=ui.querySelector('section'),status=ui.querySelector('output');
   const who=menu.querySelector('select'),touch=ui.querySelector('[data-play=touch]');
   installVoice(menu);
+  let needs=true;
+  const individual=document.createElement('button');
+  individual.type='button';
+  function setNeeds(value){
+    needs=value;individual.setAttribute('aria-pressed',String(value));
+    individual.textContent=value?'個性開':'個性關';
+  }
+  setNeeds(true);
+  individual.onclick=()=>setNeeds(!needs);
+  menu.append(individual);
   const routine=document.createElement('button');
   routine.type='button';routine.textContent='作息關';
   routine.setAttribute('aria-pressed','false');
@@ -402,5 +412,5 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     }
     ball.rotation.y+=dt*(b?.weight?1:7);ball.rotation.x+=dt*2;
   }
-  return {tick,render,game};
+  return {tick,render,game,get needs(){return needs;}};
 }
