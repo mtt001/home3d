@@ -154,3 +154,6 @@ RENDER3 phase 2 uses original procedural timber normals, woven sheen, plaster an
 brushed sink shading. Reference photos remain local and supply no texture pixels.
 LIFE3 night props in life_night.js (toothbrush, rinse cup, cloth sleep mask, pillow and
 paired dog beds) and recline animation are original Home3D procedural work.
+
+RENDER3 phase 3 adds original real-time fur, skin and rim lighting in
+`room_portrait.js` with no external media.

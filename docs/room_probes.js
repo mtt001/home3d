@@ -143,5 +143,5 @@ export function probes(T,model,cx,cy){
       }
       #include <opaque_fragment>`);
   }
-  return {attach,update,disable(){power.set(0,0,0)},map};
+  return {attach,update,power:{value:power},disable(){power.set(0,0,0)},map};
 }

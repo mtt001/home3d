@@ -17,3 +17,28 @@ test('steel and cloth share tier control and preserve final output conversion',(
     assert.match(shader.fragmentShader,/#include <opaque_fragment>/);
   }
 });
+
+import {portraitLighting} from './room_portrait.js';
+test('portrait light preserves authored fur hooks, idempotence and Low fallback',{skip:!process.env.THREE_MODULE},async()=>{
+  const T=await import(process.env.THREE_MODULE);
+  const gi={map:new T.Texture(),power:{value:new T.Vector3()}};
+  const light=portraitLighting(T,gi,450,340);
+  const fur=new T.MeshStandardMaterial(),skin=new T.MeshStandardMaterial();
+  fur.onBeforeCompile=s=>s.uniforms.existing={value:1};
+  fur.customProgramCacheKey=()=> 'coat';
+  light.apply(fur,true);light.apply(skin,false);
+  const version=fur.version;
+  light.apply(fur,true);
+  assert.equal(fur.version,version);
+  assert.match(fur.customProgramCacheKey(),/^coat\/room-fur/);
+  assert.notEqual(fur.customProgramCacheKey(),skin.customProgramCacheKey());
+  for(const mat of [skin,fur]){
+    const s={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+    mat.onBeforeCompile(s);
+    assert.equal(s.uniforms.portraitPower,gi.power);
+    assert.match(s.fragmentShader,/vec3 transmission/);
+    if(mat===fur)assert.equal(s.uniforms.existing.value,1);
+  }
+  const eye=new T.MeshBasicMaterial();
+  light.apply(eye,true);assert.equal(eye.version,0);
+});

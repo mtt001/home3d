@@ -1,3 +1,4 @@
+import {portraitLighting} from './room_portrait.js';
 import {probes} from './room_probes.js';
 import {apertures} from './solar_math.js';
 export {createQuality} from './render_quality.js';
@@ -96,7 +97,7 @@ function bake(T,M,cx,cy,glow,ray,gi){
 export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   const windows=apertures(M),shell=blockers(M,windows),rays=shafts(T,scene,M,windows,cx,cy);
   const ray={value:new T.Vector3()};
-  const gi=probes(T,M,cx,cy);
+  const gi=probes(T,M,cx,cy),portrait=portraitLighting(T,gi,cx,cy);
   const glow={value:0},ao=bake(T,M,cx,cy,glow,ray,gi),env=panorama(T);
   const grain=new Uint8Array(64*64*4);
   for(let i=0;i<grain.length;i+=4)grain[i]=grain[i+1]=215+Math.floor(39*(.5+.5*Math.sin(i*i*.037)));
@@ -131,7 +132,8 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       }`}),3);
   soft.name='Indoor foot contacts';soft.visible=false;soft.frustumCulled=false;
   soft.raycast=()=>{};scene.add(soft);
-  const obj=new T.Object3D(),adjusted=new WeakSet();
+  const obj=new T.Object3D(),adjusted=new WeakMap();
+  let age=0;
   function put(batch,x,y,z,w,h,d,yaw){
     if(batch.count>=batch.instanceMatrix.count)return;
     obj.position.set(x,y,z);obj.rotation.y=yaw;obj.scale.set(w,h,d);obj.updateMatrix();
@@ -139,15 +141,17 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   }
   function actor(g,dog){
     if(!g?.visible)return;
-    if(!adjusted.has(g)){
+    if(age>=(adjusted.get(g)??0)){
       g.traverse(o=>{
         const m=o.material;
+        if(Array.isArray(m))m.forEach(mat=>portrait.apply(mat,dog));
+        else portrait.apply(m,dog);
         if(m?.isMeshStandardMaterial&&!m.metalness&&m.roughness>=.7){
           m.roughness=dog ? Math.min(.89,m.roughness) : m.name==='Skin' ? .72 : Math.min(.86,m.roughness);
           m.envMapIntensity=dog ? .32 : .55;
         }
       });
-      adjusted.add(g);
+      adjusted.set(g,age+1);
     }
     const {x,y,z}=g.position,a=g.rotation.y;
     if(!g.userData.airborne)put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?82:74,1,dog?53:58,a);
@@ -184,6 +188,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     if(active&&tier&&tier.name!=='Low')gi.update(furniture?items:[],day,lamps,tier,dt);
     else gi.disable();
     if(!active)return;
+    age+=dt;
     ray.value.copy(sun.position).normalize();
     shapes.count=soft.count=0;
     if(solar)for(const b of shell)put(shapes,b[0]-cx,b[1],b[2]-cy,b[3],b[4],b[5],0);
