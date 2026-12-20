@@ -707,6 +707,9 @@ export function makeDogRig(THREE, item = {}) {
   // after its partner, so a stride has four distinct footfalls. On stairs the
   // legs switch to a bounding hop: forelegs together, then hind legs together.
   const WALK=[0,Math.PI,Math.PI*1.5,Math.PI*.5];
+  // A pivot can exhaust the paw lock before the normal swing. Take
+  // a short recovery step instead of teleporting the planted pad.
+  const recovery=legs.map(()=>({t:0,offset:new THREE.Vector3()}));
   const contacts=root.userData.pawContacts=[false,false,false,false];
   const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
@@ -941,15 +944,26 @@ export function makeDogRig(THREE, item = {}) {
     toPlan.multiplyMatrices(root.matrix,body.matrix);toBody.copy(toPlan).invert();
     for(let i=0;i<4;i++){
       const {hip,front,planted}=legs[i];
-      if(!planted){contacts[i]=false;continue;}
+      const step=recovery[i];
+      if(!planted){contacts[i]=false;step.t=0;continue;}
       hip.updateMatrix();
       paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
       const lock=locks[i];
-      if(!contacts[i]||lock.distanceToSquared(paw)>36)lock.copy(paw);
+      if(contacts[i]&&lock.distanceToSquared(paw)>16)step.t=.1;
+      if(step.t>0){
+        contacts[i]=false;
+        const t=1-step.t/.1;
+        hip.position.addScaledVector(step.offset,1-smoothstep(0,1,t));
+        hip.position.y+=1.8*Math.sin(t*Math.PI);
+        step.t=Math.max(0,step.t-dt);
+        continue;
+      }
+      if(!contacts[i])lock.copy(paw);
       contacts[i]=true;
       lock.y=root.position.y+.42;
       targetPaw.copy(lock).applyMatrix4(toBody);
-      hip.position.add(targetPaw.sub(paw.applyMatrix4(toBody)).clampLength(0,3.5));
+      step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,3.5);
+      hip.position.add(step.offset);
     }
     // The seat elevation is already on root. Keep the pads still as the
     // sleeping torso breathes and curls. Use world Y to include parent scaling.

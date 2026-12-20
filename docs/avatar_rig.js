@@ -222,7 +222,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const STEP_AT = 0.256;       // a standing foot steps once it is this far (about 9 cm) from where it should be
   const NOMINAL_CYCLE = 2.62;  // one walk cycle (two steps), about 92 cm
   const PELVIS_RAISE = 0.4;
-const FOOT_ARM = 0.42;   // ankle to the ball of the foot (model units)
+const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
 const IDLE_SOFT = 0.985;
 const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HEEL_STRIKE_AT = 0.3, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;   // the pelvis may rise this far above the clip's height to straighten the support leg (about 5 cm)
   const STEP_TIME = 0.3;       // seconds a turning step takes
@@ -355,7 +355,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
           heel = unit * (HEEL_OFF * e * e * (3 - 2 * e) + HEEL_STRIKE * h * h * (3 - 2 * h));
           walkY = heel;
         }
-        else { const s = (q - STANCE) / (1 - STANCE); rel = cycleW * STANCE * (-0.5 + smooth01(s)); heel = HEEL_OFF * unit * (1 - smooth01(clampNumber(s * 3, 0, 1))); walkY = lift * SWING_LIFT * Math.sin(Math.PI * s) + heel; }
+        else { const s = (q - STANCE) / (1 - STANCE); rel = cycleW * STANCE * (-0.5 + smooth01(s)); heel = HEEL_OFF * unit * (1 - smooth01(clampNumber(s * 3, 0, 1))); walkY = lift * SWING_LIFT * Math.sin(Math.PI * s) ** 1.3 + heel; }
         walkX = vOrigin.x + vForward.x * rel; walkZ = vOrigin.z + vForward.z * rel;
         l.contact = q < STANCE ? 1 : 1 - 0.9 * Math.sin(Math.PI * (q - STANCE) / (1 - STANCE));
       }
@@ -397,6 +397,15 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     drop = clampNumber(drop, -PELVIS_RAISE * unit, 1e3);
     if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
     solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
+    // The GLB already pitches the shoe at push-off. Limit the combined
+    // clip and IK pitch to what the actual ankle clearance permits.
+    if (level > 0 && Number.isFinite(floor)) for (const l of leg) {
+      l.foot.updateMatrixWorld(true);
+      const e = l.foot.matrixWorld.elements;
+      const down = -e[5] / unit;
+      const allowed = clampNumber((e[13] - floor + 0.7) / (0.56 * unit), 0, 0.95);
+      if (down > allowed) rotate(l.foot, X, Math.asin(allowed) - Math.atan2(down, e[9] / unit));
+    }
     root.updateMatrixWorld(true);
   }
 
@@ -434,6 +443,13 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
       l.target.copy(hipW).addScaledVector(vForward, SIT_REACH * unit); l.target.y = floorY;
     }
+    // Lift the shoes slightly as they reposition onto the seated stance.
+    // Compensate in the final grounding pass, which otherwise cancels the lift.
+    for (let i = 0; i < 2; i++) {
+      heelLift[i] = 1.65 * Math.sin(Math.PI * w) ** 0.45;
+      leg[i].clip.y += heelLift[i];
+      leg[i].target.y += heelLift[i];
+    }
     solveLegs(w, 0, 0);
     for (const l of leg) { l.plant.copy(l.target); l.plantYaw = root.rotation.y; l.swing = -1; }
     plantReady = true; lastClock = clock;
@@ -443,7 +459,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
   // ---- One knee down (R5). For a low target (a dog's head) the pelvis settles to about 34 cm, the front foot stays where
   // it is planted and the other knee comes to the floor with its shin trailing behind. Both legs are solved with the
   // same two-bone IK; `weight` eases the pose in and out, and everything is undone by restore() on the next frame.
-  const KNEEL_SOCKET = 0.97, KNEEL_BACK = 1.08, KNEEL_ANKLE = 0.23, KNEEL_STEP = 0.4;
+  const KNEEL_SOCKET = 0.97, KNEEL_BACK = 1.08, KNEEL_ANKLE = 0.23;
   function kneel(weight, side = 0) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
@@ -460,16 +476,18 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     for (let i = 0; i < 2; i++) {
       const l = leg[i];
       l.target.copy(l.clip);
-      if (i !== side) { vTmp.copy(l.clip).addScaledVector(vForward, KNEEL_STEP * unit); vTmp.y = l.clip.y; l.target.lerp(vTmp, w); }
       if (i === side) {
         hipW.setFromMatrixPosition(l.thigh.matrixWorld);
         vTmp.copy(hipW).addScaledVector(vForward, -KNEEL_BACK * unit); vTmp.y = KNEEL_ANKLE * unit;
         l.target.lerp(vTmp, w);
+        l.target.y += 1.5 * Math.sin(Math.PI * w);
       }
     }
     solveLegs(1, 0, 0);
     // the trailing foot points its toes down
-    rotate(leg[side].foot, X, 1.0 * w);
+    // The rear ankle rises only ~3.4 cm. Match toe roll to that rise
+    // over the 19 cm sole instead of rotating the shoe through the floor.
+    rotate(leg[side].foot, X, 0.18 * w);
     root.updateMatrixWorld(true);
     return true;
   }

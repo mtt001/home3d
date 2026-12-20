@@ -119,7 +119,7 @@ function plank(o, t) { return lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * Math.cos(t *
 function jacks(o, p) {
   stand(o);
   const open = cosine(p);   // 0 closed, 1 open at half time
-  const hop = 5 * Math.sin(4 * Math.PI * p);   // two small hops per rep, one at each end
+  const hop = 5 * Math.sin(2 * Math.PI * p) ** 2;   // two small hops per rep, one at each end
   o.pu = DIMS.hipU + hop - 6.5 * open; o.pf = DIMS.hipF; o.hop = Math.max(0, hop);   // the hips sink a little as the legs open: the legs are only so long
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
