@@ -1,4 +1,4 @@
-import {curbReply} from './curb_reply.js';
+import {curbReply,curbExpression} from './curb_reply.js';
 import {expressive} from '../motion_polish.js';
 import {curbLook} from './fetch_focus.js';
 import {pawSlope} from './paw_slope.js';
@@ -755,16 +755,17 @@ function loop(){
     const sniff=beat?beat.round===k&&(beat.sniff||beat.collect):!stepping&&!signal.heel&&(scent?scent.dog===k:pause>0||Math.sin(dogTime*.72+k*2)> .65);
     const investigating=sniff&&scent?.dog===k;
     const target=investigating?scent:(!signal.heel&&friend)||p;
-    if(game&&(beat||dog.userData.fetchJaw)){
-      const amount=beat?.round===k?beat.jaw:0;
-      game.prepareBite(dog.getObjectByName('head'),amount);
-      dog.userData.fetchJaw=amount;
-    }
     const waiting=detailed&&signal.wait&&!moving&&!stepping&&!snap;
     if(!waiting)dog.userData.curbStart=undefined;
     else dog.userData.curbStart??=signal.clock;
     const seated=waiting?curbPose(k,signal.clock-dog.userData.curbStart,signal.clock):undefined;
     if(seated)sitting|=1<<k;
+    const reaction=expressive&&seated?curbExpression(k,signal.clock-dog.userData.curbStart,seated.weight):null;
+    if(game&&(beat||reaction||dog.userData.fetchJaw)){
+      const amount=beat?.round===k?beat.jaw:reaction?.jaw||0;
+      game.prepareBite(dog.getObjectByName('head'),amount);
+      dog.userData.fetchJaw=amount;
+    }
     dog.rotation.set(0,dog.rotation.y,0);
     dog.userData.update(dt,{
       state:seated?'sit':snap?'stand':stepping?(playingDogs?'chase':'walk'):investigating?'sniff':sniff?'eat':'idle',
@@ -776,7 +777,7 @@ function loop(){
     });
     pawSlope(dog,pavement,detailed?signal.heel:0,dt,snap);
     dog.position.y-=dog.userData.pawPlane.drop;
-    replies[k](p,dir,expressive?seated?.weight:0,dt,snap);
+    replies[k](p,dir,expressive?seated?.weight:0,dt,snap,reaction);
     dog.visible=!(mode===2&&k===0||mode===4&&k===1);
   });
   const nearLake=!!lake&&detailed&&rt.rt.meadow&&rt.len-done<80;

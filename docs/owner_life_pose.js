@@ -1,4 +1,4 @@
-import {bowlHold,bowlSupport} from './life_bowl_hold.js';
+import {bowlHold,bowlPickup,bowlSupport,cradleThumb} from './life_bowl_hold.js';
 import {typing,keyboard} from './life_typing.js';
 import {remoteEnabled,makeRemote} from './life_remote.js';
 import {readerGaze} from './life_reader.js';
@@ -186,8 +186,9 @@ export function lifeRig(T,root,arms,model){
     if(prop.bite)prop.bite.plan(pose,points,arms);
     const plates=dinner&&plateMotion(pose,points);
     const motion=plates||(dinner?bowlMotion(pose,points):null);
-    const bowlContact=motion&&!plates&&grasp(pose,0,points[0]);
-    const support=bowlHold&&motion&&!plates&&
+    const bowlContact=(motion||prop.bite)&&!plates&&grasp(pose,0,points[0]);
+    const pickup=bowlPickup&&dinner&&prop.bite&&bowlContact&&bowlContact.lift<1&&!motion;
+    const support=bowlHold&&(motion||pickup)&&!plates&&
       (dinner.support??=bowlSupport(T,root))(pose,motion,prop.bite?.hands[0],bowlContact);
     const finish=dinner&&sinkFinish(pose,points);
     const grip=counter&&grasp(pose,1,points[1]);
@@ -259,7 +260,8 @@ export function lifeRig(T,root,arms,model){
         target.addScaledVector(delta.sub(raw),1-contact.lift);
       }
       if(page&&i)prop.book(page,target);
-      const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(contact?.reach??1));
+      const handReach=(!i&&support?.reach!=null)?support.reach:contact?.reach;
+      const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(handReach??1));
       const holding=!i&&support&&support.weight>0;
       const palmWeight=holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1;
       arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,weight:reach,brace:i?(milk?.elbow??0):0,elbowOut:i?(milk?.elbowOut??0):0});
@@ -281,13 +283,14 @@ export function lifeRig(T,root,arms,model){
           handGrip=milk;
         }
       }
-      else if(holding)support.grasp(arms,carrying.grip);
+      else if(holding)support.grasp(arms,support.grip);
       else if(prop.bite)arms.grip(side,weight*(i?.76:.18)*(contact?.grip??1));
       else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
       else if(tool?.close!=null)arms.grip(side,weight*(.94*tool.close+.18*(1-tool.weight)));
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : .13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
+      if(!i&&prop.bite&&bowlHold)cradleThumb(arms,pose,contact,target,lean,support?.transfer);
       if(tool){
         tool.grasp(arms,weight*(tool.close??tool.weight));
         if(i)handGrip=tool;
@@ -300,6 +303,7 @@ export function lifeRig(T,root,arms,model){
       if(remote&&i)remote.thumb(arms);
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
+      if(holding&&support.shift)p.position.add(support.shift);
       if(contact&&contact.hold<1){
         const [x,z,y]=contact.start;
         target.set(x,y-root.position.y,-z);
@@ -321,7 +325,7 @@ export function lifeRig(T,root,arms,model){
         if(palm)root.worldToLocal(palm.getWorldPosition((side==='L'?left:right).position));
       }
     }
-    if(support&&dinner.bowl.parent===left)dinner.bowl.position.lerp(support.offset,support.hold);
+    if(support&&!pickup&&dinner.bowl.parent===left)dinner.bowl.position.lerp(support.offset,support.hold);
     if(keys)keys.anchor(pose,x,z,yaw);
     if(remote)remote.settle(pose,x,z,yaw);
     if(prop.reader)prop.reader(pose,arms);
