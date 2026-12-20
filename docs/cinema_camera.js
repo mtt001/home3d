@@ -33,7 +33,7 @@ export function tour(T,cx,cy){
     [404,134,335],[454,121,262],[508,137,342],[546,155,418],[678,150,412],[755,122,323],[739,107,233]]);
   const aim=curve([[696,114,441],[558,123,477],[414,99,443],[303,116,421],[421,85,262],
     [480,77,114],[540,81,181],[669,106,336],[768,95,349],[799,78,212],[804,64,114],[776,91,13]]);
-  const titles=['回家 · Coming home','餐廳 · Dining room','走道 · The hall','和室 · Tatami room','午後 · Afternoon light','客廳 · Living room'];
+  const titles=['回家　Coming home','餐廳　Dining room','走道　The hall','和室　Tatami room','午後　Afternoon light','客廳　Living room'];
   return seconds=>{
     const t=Math.min(1,Math.max(0,seconds/45)),u=t-Math.sin(2*Math.PI*t)*.065;
     const phase=t*titles.length;

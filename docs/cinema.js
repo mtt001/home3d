@@ -73,7 +73,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
     fx=lens(T,renderer);
     grade.disabled=q('[data-focus]').disabled=!fx;
     q('[data-family]').hidden=q('[data-day]').hidden=q('[data-tour]').hidden=fpv.active;
-    hint(fx?'拖曳取景 · 點一下對焦 · 僅存於本機':'基本相機 · 此裝置未啟用景深與色調');
+    hint(fx?'拖曳取景　點一下對焦　僅存於本機':'基本相機　此裝置未啟用景深與色調');
   };
   function manual(){
     flight.cancel();group=false;sight.restore();meshes=[];refresh=0;
@@ -97,7 +97,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
     if(e.key==='Escape'){e.stopImmediatePropagation();close();}
     else if(film||['f','o','?',' '].includes(e.key.toLowerCase()))e.stopImmediatePropagation();
   },true);
-  q('[data-focus]').onclick=()=>{focus=null;hint('全景清晰');};
+  q('[data-focus]').onclick=()=>{focus=null;hint('已取消景深');};
   canvas.addEventListener('pointerdown',e=>{
     if(prior&&!film)start=e.isPrimary?[e.clientX,e.clientY]:null;
   });
@@ -110,7 +110,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
     ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},camera);
     const hit=ray.intersectObjects(visible,false)[0];
     if(!hit)return;
-    focus=hit.point;hint('已對焦 · 點「全清晰」取消景深');
+    focus=hit.point;hint('已對焦　點「全清晰」取消景深');
     const ring=q('i');ring.hidden=false;ring.style.left=e.clientX+'px';ring.style.top=e.clientY+'px';
     setTimeout(()=>ring.hidden=true,650);
   });
@@ -132,7 +132,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
       if(below&&x<610&&points.every(p=>p.x+cx>610))return .85;
       return below?.18:0;
     });
-    flight.begin(()=>goal);hint('一家三口 · 拖曳可微調');
+    flight.begin(()=>goal);hint('一家三口　拖曳可微調');
   }
   q('[data-family]').onclick=family;
   q('[data-photo]').onclick=()=>{
@@ -170,7 +170,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
       ready=await f.writer.stop();
       q('[data-save]').hidden=!ready;
       q('[data-save]').textContent='儲存 '+f.writer.format;
-      hint(ready?(early?'已達容量上限 · 可儲存片段':'完成 · 點儲存保留影片，離開即清除'):'未取得影格');
+      hint(ready?(early?'已達容量上限　可儲存片段':'完成　點儲存保留影片，離開即清除'):'未取得影格');
     }catch{hint('編碼失敗，請縮短片段');}
     finally{encoding=false;}
   }
@@ -189,7 +189,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
       }
     }
     const sec=Math.floor(film.t);
-    if(film.sec!==sec){film.sec=sec;hint(film.writer.format+' · '+sec+' / '+film.duration+' s');}
+    if(film.sec!==sec){film.sec=sec;hint(film.writer.format+'　'+sec+' / '+film.duration+' s');}
   }
   function frame(dt){
     if(film&&!film.day){

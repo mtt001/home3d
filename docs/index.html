@@ -3060,7 +3060,7 @@ function loop(now=0, frame=null) {
       const base=label.userData.fullOpacity??=label.material.opacity;
       const t=THREE.MathUtils.clamp((eye.distanceTo(label.position)-260)/220,0,1);
       const opacity=label.userData.neighborLabel ? (label.userData.overviewOpacity??base)*neighbourFade : base;
-      label.material.opacity=cinema?.active?0:opacity*t*t*(3-2*t)*outdoorFade;
+      label.material.opacity=opacity*t*t*(3-2*t)*outdoorFade;
     }
   }
   // Scope the cut to this render. UI changes and journey snapshots must
@@ -3086,7 +3086,10 @@ function loop(now=0, frame=null) {
     }
   }
   try {
-    if (cinema?.active) cinema.draw(()=>renderFrame(false));
+    if (cinema?.active) {
+      for(const label of labels)label.material.opacity=0;
+      cinema.draw(()=>renderFrame(false));
+    }
     else if (fpv.lensDogId) renderDogView(groups,fpv.lensDogId,()=>renderFrame(xrPresenting));
     else renderFrame(xrPresenting);
   }
