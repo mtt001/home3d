@@ -27,7 +27,7 @@ export function createDogPlay(){
   const set=s=>{
     phase=s;age=0;
     if(s&&s!=='call'&&globalThis.dispatchEvent&&globalThis.CustomEvent)
-      globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s}}));
+      globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s,recall:s==='come'&&mode==='call'?pack.map(p=>p.id):null}}));
   };
   function stop(){
     if(phase)brain.playEnd();
@@ -111,8 +111,8 @@ export function createDogPlay(){
       if(!brain.playMove(dog().id,goal,110)){pack=[];return false;}
       turn++;set('invite');return true;
     }
-    set('come');
     for(const [j,p] of pack.entries())if(!brain.playMove(p.id,seats[j],95)){stop();return false;}
+    set('come');
     if(mode==='fetch')turn++;
     if(mode==='pet')petTurn++;
     return true;

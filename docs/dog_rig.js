@@ -1086,7 +1086,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const low=minLegY(body),axis=root.matrixWorld.elements[5];
       if(axis>0&&Number.isFinite(low))body.position.y+=(root.matrixWorld.elements[13]+.08-low)/axis;
     }
-    const ear=confidence+.45*excite-.6*yawnAmt+.32*body.rotation.x;
+    if(pose.reply){
+      head.rotation.z+=pose.reply.nod;
+      head.rotation.x+=pose.reply.tilt;
+      tail.rotation.y+=pose.reply.wag;
+    }
+    const ear=(pose.reply?.weight||0)*.35+confidence+.45*excite-.6*yawnAmt+.32*body.rotation.x;
     head.userData.flex?.(ear,yawnAmt);
     root.userData.furStep?.(dt,pose);
     if(dt>0) {

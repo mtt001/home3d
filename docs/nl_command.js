@@ -64,6 +64,8 @@ export function install(ctx){
       const read=button(tools,'朗讀回覆',()=>{reading=!reading;read.setAttribute('aria-pressed',String(reading));});
       read.setAttribute('aria-pressed','false');
     }
+    if(new URLSearchParams(location.search).get('replies')!=='off')
+      import('./companion_dogs.js').then(m=>m.installDogs(ctx,panel,tools,button)).catch(()=>{});
     button(tools,'今日運動',()=>fill('今天做什麼運動'));
     button(tools,'一起散步',()=>fill('大家去散步'));
     if(new URLSearchParams(location.search).get('journal')!=='off')import('./companion_journal.js').then(({installJournal})=>{

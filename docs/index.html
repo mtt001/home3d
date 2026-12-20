@@ -3043,7 +3043,7 @@ function loop(now=0, frame=null) {
       const caller=listening&&(fpv.playOwner||fpv.displayPoint);
       rig.position.y=pose.elevation||0;
       rig.userData.airborne=!!pose.airborne;
-      update(cinema?.posing?0:dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,playMood:listening?'watch':interaction?.mood,
+      update(cinema?.posing?0:dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,reply:companion?.reply?.(pose.id),playMood:listening?'watch':interaction?.mood,
         cameraDistance:dogViewTarget.distanceTo(rig.position),
         sound:listening||dogLife&&(performance.now()<dogListenUntil||performance.now()<entryCueUntil),
         ownerTalking:dogLife&&window.speechSynthesis?.speaking&&!window.speechSynthesis.paused,
@@ -3468,6 +3468,7 @@ const stage = document.getElementById('stage');
 installControls(stage,ownerCamera);
 loadOptional("./nl_command.js").then(m=>m?.install({stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
+  projectDog:id=>{const g=groups.get(id);if(!g)return;const v=g.getWorldPosition(new THREE.Vector3());v.y+=48;return v.project(camera);},
   visible:id=>!!groups.get(id)?.visible,
   brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain}));
 installGestures(canvas,{
