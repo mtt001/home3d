@@ -115,3 +115,34 @@ test('4C TV: lift from cushion, point at screen, press and lower', { skip }, asy
   });
   assert.ok(Number.isFinite(avatar.root.getObjectByName('life-remote').getWorldPosition(v).x));
 });
+
+test('TV handset rests level on both saddles before pickup and after release', { skip }, async () => {
+  const { returnTime } = await import('./life_remote.js');
+  const { avatar, THREE: T, bone } = await load();
+  for (let i = 0; i < 90; i++) avatar.update({ visible: true, yaw: 0, x: 0, z: 78, dt: 1 / 60 });
+  const pose = { id: 'tv', weight: 1, seat: {}, choreography: true };
+  const v = new T.Vector3();
+  const previous = new T.Vector3();
+  let step = 0;
+  for (let i = 0; i <= 420; i++) {
+    pose.t = Math.min(5.2, i / 60);
+    pose.weight = Math.min(1, i / 37);
+    if (i >= 312) pose.remoteReturn = Math.min(returnTime, (i - 312) / 60);
+    avatar.update({ visible: true, seated: true, yaw: 0, x: 0, z: 0, life: pose, dt: 1 / 60 });
+    const body = avatar.root.getObjectByName('life-remote');
+    const tray = avatar.root.getObjectByName('life-remote-tray');
+    const center = body.getWorldPosition(v);
+    if (i) step = Math.max(step, center.distanceTo(previous));
+    previous.copy(center);
+    if (i <= 92 || i >= 361) {
+      for (const z of [-7, 7]) {
+        tray.worldToLocal(body.localToWorld(v.set(0, -0.9, z)));
+        assert.ok(v.distanceTo(new T.Vector3(0, 0, z)) < 0.05, i + ' ' + v.toArray());
+      }
+    }
+    if (i === 312) assert.ok(center.y > 90);
+    if (i === 420) assert.ok(bone('palmr').getWorldPosition(v).distanceTo(previous) > 10);
+  }
+  console.log({ step });
+  assert.ok(step < 2);
+});

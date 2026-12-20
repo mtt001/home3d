@@ -283,6 +283,7 @@ export function lifeRig(T,root,arms,model){
         if(palm)root.worldToLocal(palm.getWorldPosition((side==='L'?left:right).position));
       }
     }
+    if(remote)remote.settle(pose,x,z,yaw);
     if(prop.reader)prop.reader(pose,arms);
     if(update)update(t,weight,motion,pose,plates,finish);
     if(id==='water')right.rotation.x=-.52-.32*Math.sin(t*2);

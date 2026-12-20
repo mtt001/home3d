@@ -1,3 +1,4 @@
+import { onSofa, remoteRest, remoteClock } from './life_remote.js';
 // Only Life owns these queues. Manual navigation, dog guides and workouts
 // keep the FPV planner's original timing.
 import { atCounter, coffeeGrip, cupRest } from './life_saucer.js';
@@ -132,9 +133,10 @@ const supports = {
 export const setDownTime = 0.58;
 export function grasp(pose, side, goal) {
   const coffee = side && atCounter(pose);
-  const start = coffee ? cupRest(pose) : pose.choreography && supports[pose.id]?.[side];
+  const remote = side && onSofa(pose);
+  const start = remote ? remoteRest : coffee ? cupRest(pose) : pose.choreography && supports[pose.id]?.[side];
   if (!start) return null;
-  let t = coffee ? coffeeGrip(pose) : pose.t - (pose.seat ? 0.72 : 0);
+  let t = remote ? remoteClock(pose) : coffee ? coffeeGrip(pose) : pose.t - (pose.seat ? 0.72 : 0);
   if (pose.setDown != null) {
     t = Math.min(t, 1.55 - 0.93 * Math.min(1, pose.setDown / setDownTime));
   }

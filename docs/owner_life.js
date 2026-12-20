@@ -1,3 +1,4 @@
+import {onSofa,returnTime} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
 import {carryDinner} from './life_carry.js';
@@ -120,6 +121,10 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
       last.coffeeExit=finishCoffee(last);
       depart+=last.coffeeExit.remaining;
     }
+    if(depart>0&&onSofa(last)&&last.t>1.34&&last.remoteReturn==null){
+      last.remoteReturn=0;
+      depart+=returnTime;
+    }
     if(choreograph&&depart>0&&last?.extra==='dinner'&&last.t>1.34&&last.setDown==null){
       if(carryDinner&&id==='wash'){
         current.washBowl=true;
@@ -175,6 +180,11 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
         const exit=last.coffeeExit, used=Math.min(dt,exit.remaining);
         exit.remaining-=used;
         last.t=exit.end-exit.direction*exit.remaining;
+        blendDt-=used;
+      }
+      if(current&&depart>0&&last?.remoteReturn!=null&&last.remoteReturn<returnTime){
+        const used=Math.min(dt,returnTime-last.remoteReturn);
+        last.remoteReturn+=used;
         blendDt-=used;
       }
       if(current&&depart>0&&last?.setDown!=null&&last.setDown<setDownTime){
