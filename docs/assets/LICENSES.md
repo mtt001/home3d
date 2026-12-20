@@ -280,3 +280,4 @@ Original procedural paw canister, two feeding cups and kibble in life_feed.js. N
 
 Original procedural leaf veins and faceted dew in `walk3d/lake_lilies.js`.
 No external models or textures.
+Original procedural leaf droplets in life_pour.js, generated in place with no external assets.

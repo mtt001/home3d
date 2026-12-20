@@ -1,4 +1,4 @@
-import { mealLook, watchSide } from './life_feed_gaze.js';
+import { taskLook, watchSide, plantSide } from './life_feed_gaze.js';
 import {expressionClock} from './face_context.js';
 import {makePortrait} from './avatar_face.js';
 
@@ -28,8 +28,8 @@ export function facePerformance(T,mesh,fit,grain,surface){
     }
   }
   return (dt,play,effort,dogYaw,idle,turn,life,distance,pose,night)=>{
-    const meal=enabled && mealLook(life);
-    const context=enabled ? advance(dt,life,distance,effort,pose,meal ? 0 : idle,play,night) : null;
+    const watching=enabled && taskLook(life);
+    const context=enabled ? advance(dt,life,distance,effort,pose,watching ? 0 : idle,play,night) : null;
     const state=step(dt,play,pose && context ? context.effort : effort,dogYaw,idle,turn);
     if(!(dt>0))return state;
     const w=grain.value;
@@ -41,7 +41,8 @@ export function facePerformance(T,mesh,fit,grain,surface){
     const parting=Math.min(1,yawn+.17*effortFace);
     const blink=state.blink, close=(1-blink)*Math.min(1,.15*smile+.25*focus+.93*yawn+.21*effortFace);
     const shut=blink+close;
-    const bowlX=meal ? .008*(1-2*watchSide(life.t+.12)) : 0;
+    const side=life?.id==='balcony' ? plantSide : watchSide;
+    const targetX=watching ? .008*(1-2*side(life.t+.12)) : 0;
     for(const p of cards){
       let dx=0,dy=0,dz=0;
       if(p.name==='mouth-opening'){
@@ -64,9 +65,9 @@ export function facePerformance(T,mesh,fit,grain,surface){
         const iris=p.name!=='eye-white';
         dx=iris ? (context?.look||0)*(1-blink-close) : 0;
         dy=(.145-p.y)*close-(iris ? .006*focus*(1-blink-close) : 0);
-        if(iris && meal){
-          dx+=(bowlX-state.gaze-(context?.look||0))*meal*(1-shut);
-          dy-=(.011-state.down)*meal*(1-shut);
+        if(iris && watching){
+          dx+=(targetX-state.gaze-(context?.look||0))*watching*(1-shut);
+          dy-=(.011-state.down)*watching*(1-shut);
         }
         dz=-.024*shut**2-dx*Math.sign(p.signed)*.49;
         if(lids){

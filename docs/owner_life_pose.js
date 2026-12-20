@@ -158,7 +158,7 @@ export function lifeRig(T,root,arms,model){
       if(counter)prop.saucer.position.y=pose.height;
     }
     const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
-    const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root))(t);
+    const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root,head))(t,arms,weight);
     const cleaning=prop.brush&&prop.brush(t,points);
     const milk=update?.prepare?.(t,points,arms,weight);
     const serving=update?.serve?.(t,points,arms,weight);

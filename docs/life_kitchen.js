@@ -172,6 +172,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
   if (id === 'balcony') {
     box(base, wood, 0, 50, -39, 48, 4, 20);
     for (const x of [-19, 19]) box(base, wood, x, 25, -39, 3, 50, 15);
+    const leaves=[];
     for (const x of pots) {
       cup(base, 0xba5935, x, 58, -39, 9, 13, 6);
       cup(base, 0x493425, x, 65, -39, 8, 0.7);
@@ -185,6 +186,8 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
           -39 + 4 * Math.sin(i * 2.4),
         );
         if (watering) {
+          leaf.name='life-planter-leaf';
+          leaves.push(leaf);
           // Leave the soil centre open for the stream.
           const a = i * Math.PI / 3;
           leaf.position.set(x+6.3*Math.cos(a),71+(i%3),-39+6.3*Math.sin(a));
@@ -198,7 +201,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
         }
       }
     }
-    if (watering) return makePour(T,{base,right,cup,mesh});
+    if (watering) return makePour(T,{base,right,cup,mesh,leaves});
     const water = drops(base, 0x6fbeda);
     return (time) => {
       right.rotation.x = -0.45 - 0.3 * Math.sin(time * 2);

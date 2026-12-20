@@ -133,3 +133,63 @@ test('lifePour=off retains the previous balcony routine', async () => {
     else globalThis.location = location;
   }
 });
+
+test('4C balcony: watch the receiving pot and keep beads on the wetted leaves', { skip }, async () => {
+  const { avatar, THREE: T, bone } = await load();
+  const pose = { ...balcony, choreography: true, weight: 1 };
+  const m = new T.Matrix4(),
+    p = new T.Vector3(),
+    v = new T.Vector3(),
+    eye = new T.Vector3(),
+    ray = new T.Vector3(),
+    prev = new T.Vector3();
+  const hits = [0, 0],
+    surface = new T.Vector3(),
+    gradient = new T.Vector3();
+  let error = 0,
+    step = 0,
+    drift = 0;
+  for (let i = 0; i <= 840; i++) {
+    const t = (pose.t = i / 60);
+    avatar.update({ visible: true, dt: 1 / 60, x: balcony.end.x, z: balcony.end.y, yaw: balcony.yaw, life: pose });
+    const drops = avatar.root.getObjectByName('life-leaf-drops');
+    const base = drops.parent;
+    const leaves = base.getObjectsByProperty('name', 'life-planter-leaf');
+    const soil = base.getObjectsByProperty('name', 'life-wet-soil');
+    const head = bone('head');
+    head.localToWorld(eye.set(0, 0.211, 0.256));
+    ray.set(0, -Math.sin(0.37), Math.cos(0.37)).transformDirection(head.matrixWorld);
+    if (i > 60) step = Math.max(step, (prev.angleTo(ray) * 180) / Math.PI);
+    prev.copy(ray);
+    if (base.getObjectByName('life-splash').visible) {
+      const goal = soil[t < 7 ? 0 : 1].getWorldPosition(v);
+      error = Math.max(error, (ray.angleTo(goal.sub(eye)) * 180) / Math.PI);
+    }
+    if (t < 3.38 || t === 14) assert.ok(!drops.visible);
+    if (!drops.visible) continue;
+    for (let j = 0; j < drops.count; j++) {
+      drops.getMatrixAt(j, m);
+      p.setFromMatrixPosition(m);
+      const side = p.x < 0 ? 0 : 1;
+      assert.ok(soil[side].visible);
+      let min = Infinity;
+      for (const leaf of leaves.slice(side * 6, side * 6 + 6)) {
+        v.copy(p).sub(leaf.position).applyQuaternion(leaf.quaternion.clone().invert());
+        // Project the bead centre onto the leaf's implicit ellipsoid,
+        // independently of the placement angles used by the animation.
+        surface.copy(v);
+        for (let n = 0; n < 6; n++) {
+          gradient.copy(surface).divide(leaf.scale).divide(leaf.scale);
+          const residual = surface.dot(gradient) - 1;
+          surface.addScaledVector(gradient, -residual / (2 * gradient.lengthSq()));
+        }
+        min = Math.min(min, surface.distanceTo(v) - m.elements[0]);
+      }
+      drift = Math.max(drift, min);
+      hits[side]++;
+    }
+  }
+  console.log({ error, step, drift, hits });
+  assert.ok(error < 2 && step < 2);
+  assert.ok(hits.every((n) => n > 1000) && drift < 1e-5);
+});

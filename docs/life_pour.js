@@ -1,3 +1,4 @@
+import { downwardGaze, watchPlants, plantLook, plantSide } from './life_feed_gaze.js';
 // Coordinates are in centimetres in the balcony stand's local frame.
 import { gooseneck, longSpout } from './life_spout.js';
 import { extendedLife, pulse, smooth } from './life_story.js';
@@ -38,7 +39,8 @@ export function wateringHands(time) {
   ];
 }
 
-export function wateringGrip(T, root) {
+export function wateringGrip(T, root, head) {
+  const track = watchPlants && head && downwardGaze(T, root, head);
   // Hand bind coordinates: +Y runs along the fingers, -Z is the palm.
   const left = new T.Quaternion().setFromRotationMatrix(
     new T.Matrix4().makeBasis(new T.Vector3(0, 0, -1), new T.Vector3(1, 0, 0), new T.Vector3(0, -1, 0)),
@@ -49,8 +51,20 @@ export function wateringGrip(T, root) {
   const axis = new T.Vector3(1, 0, 0),
     q = new T.Quaternion();
   const grip = { hands: [new T.Quaternion(), new T.Quaternion()] };
-  return (time) => {
+  return (time, arms, weight) => {
     const { t, pour } = motion(time);
+    if (track) {
+      const side = plantSide(t);
+      track(
+        arms,
+        weight * plantLook(t),
+        side,
+        0.085 + 0.05 * pour,
+        pots[0] + (pots[1] - pots[0]) * side,
+        soilHeight,
+        -39,
+      );
+    }
     q.setFromAxisAngle(axis, -angleMax * pour).premultiply(root.quaternion);
     grip.hands[0].copy(q).multiply(left);
     grip.hands[1].copy(q).multiply(right);
@@ -61,7 +75,7 @@ export function wateringGrip(T, root) {
 
 // The spout and the stream use the same physical opening. Reuse a single
 // tapered tube, advancing the leading and trailing edges in flight time.
-export function makePour(T, { right, base, mesh, cup }) {
+export function makePour(T, { right, base, mesh, cup, leaves }) {
   let mouth;
   if (longSpout) mouth = gooseneck(T, right, mesh, handleOffset, angleMax);
   else {
@@ -85,6 +99,7 @@ export function makePour(T, { right, base, mesh, cup }) {
   const wet = pots.map((x) => cup(base, 0x271b18, x, 65.4, -39, 1, 0.12));
   for (const soil of wet) soil.name = 'life-wet-soil';
   blossoms(T, base);
+  const dew = watchPlants && leaves && leafDrops(T, base, leaves);
   const segments = 14,
     n = 8;
   const geo = new T.CylinderGeometry(1, 1, 1, n, segments, true);
@@ -121,6 +136,7 @@ export function makePour(T, { right, base, mesh, cup }) {
       wet[i].visible = k > 0;
       wet[i].scale.set(7.5 * k, 1, 7.5 * k);
     }
+    if (dew) dew(t, weight);
     stream.visible = weight > 0.99 && last > first;
     spray.visible = stream.visible && last === 1;
     if (!stream.visible) return;
@@ -184,4 +200,47 @@ function blossoms(T, base) {
     }
   }
   base.add(flower);
+}
+
+// Place beads on the inward face of each ellipsoid. The surface normal
+// offsets each centre so the lower edge keeps touching the curved leaf.
+function leafDrops(T, base, leaves) {
+  const drops = new T.InstancedMesh(
+    new T.SphereGeometry(1, 8, 6),
+    new T.MeshStandardMaterial({ color: 0x8fe2fa, emissive: 0x164959, metalness: 0.15, roughness: 0.15 }),
+    leaves.length * 2,
+  );
+  drops.name = 'life-leaf-drops';
+  drops.frustumCulled = false;
+  drops.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  base.add(drops);
+  const point = new T.Vector3(),
+    normal = new T.Vector3(),
+    m = new T.Matrix4();
+  return (t, weight) => {
+    let count = 0;
+    for (let i = 0; i < leaves.length; i++) {
+      const leaf = leaves[i],
+        age = t - starts[Math.floor(i / 6)] - delay - flight;
+      if (age <= 0 || age > 4.95 || weight <= 0) continue;
+      leaf.updateMatrix();
+      for (let j = 0; j < 2; j++) {
+        const phase = Math.sin(i * 17.1 + j * 2.7);
+        const u = age - 0.28 - 0.23 * phase - 0.85 * j;
+        const growth = pulse(u, 0, 3.45, 0.48);
+        if (!growth) continue;
+        const y = 0.19 + 0.21 * phase - 0.83 * smooth((u - 0.65) / 2.8),
+          z = (j ? 0.32 : -0.28) + 0.11 * phase;
+        const x = -Math.sqrt(1 - y * y - z * z);
+        const r = (j ? 0.44 : 0.64) * growth * (1 + 0.18 * phase) * weight;
+        point.set(x, y, z).applyMatrix4(leaf.matrix);
+        normal.set(x, y, z).divide(leaf.scale).normalize().applyQuaternion(leaf.quaternion);
+        point.addScaledVector(normal, r * 0.74);
+        drops.setMatrixAt(count++, m.makeScale(r, r * 1.12, r).setPosition(point));
+      }
+    }
+    drops.count = count;
+    drops.visible = count > 0;
+    if (count) drops.instanceMatrix.needsUpdate = true;
+  };
 }
