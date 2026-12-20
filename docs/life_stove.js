@@ -4,7 +4,7 @@ import { toolGrip, spatulaGrip } from './life_tool_grip.js';
 import { pulse, stir, smooth } from './life_story.js';
 import { downwardGaze, stoveSide } from './life_feed_gaze.js';
 
-export function stoveMotion(T, root, head, left, spatula) {
+export function stoveMotion(T, root, head, left, spatula, crock) {
   const gaze = head && downwardGaze(T, root, head);
   const grip = new T.Vector3(),
     offset = new T.Vector3(),
@@ -15,15 +15,16 @@ export function stoveMotion(T, root, head, left, spatula) {
     const t = time % 14;
     const { lift } = stir(time);
     const pan = 1 - pulse(t, 0, 5.9, 1.35);
+    const focus = crock ? pulse(t, 3.12, 5.88, 0.85) + (time >= 14 ? pulse(t, 0, 2.32, 0.8) : 0) : 0;
     if (gaze)
       gaze(
         arms,
         weight,
-        stoveSide(t),
+        stoveSide(t) * (1 - focus) + focus,
         0.08 + 0.03 * pan,
-        10 - 11 * pan,
-        76 + 24 * pan + 19 * lift,
-        -21 - 20 * pan,
+        (10 - 11 * pan) * (1 - focus) + 38 * focus,
+        (76 + 24 * pan + 19 * lift) * (1 - focus) + 106 * focus,
+        (-21 - 20 * pan) * (1 - focus) - 30 * focus,
       );
   }
   const edge = new T.Vector3();
@@ -52,6 +53,10 @@ export function stoveMotion(T, root, head, left, spatula) {
       .add(offset.set(0, 24, 0).applyQuaternion(blade))
       .applyQuaternion(tilt)
       .add(left.position);
+    if (crock) {
+      strength = crock.plan(time, points, grip) * (1 - clear);
+      return;
+    }
     const target = points[1];
     const arc = Math.sin(Math.PI * blend);
     target[0] += (grip.x - target[0]) * blend + 14 * arc;
@@ -68,5 +73,6 @@ export function stoveMotion(T, root, head, left, spatula) {
     p.z -= 1.6 * amount;
     veg.rotation.z += 0.55 * amount;
   }
-  return { watch, guide, scoop, spatulaGrip: toolGrip ? spatulaGrip(T, root, spatula) : null };
+  const hold = toolGrip && spatulaGrip(T, root, spatula);
+  return { watch, guide, scoop, spatulaGrip: crock ? (time) => crock.hold(hold(time)) : hold || null };
 }

@@ -354,3 +354,5 @@ The harness print is reused for low-light contrast. No external assets.
 
 Original paw pads and chevron sole impressions drawn procedurally in
 `walk3d/rain_tracks.js`. No external assets.
+### LIFE3 stove utensil crock
+Original procedural glazed ceramic vessel and bands in `life_crock.js`. No external assets.
