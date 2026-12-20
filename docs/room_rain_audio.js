@@ -131,6 +131,19 @@ export function installRoomRainAudio({isRaining = () => false, getWindowOpen = (
   }
   return {
     tick,
+    rumble(){
+      if(!ctx||!source||compute().gain<=0)return;
+      // Reuse the rain noise at low speed through a low-pass envelope.
+      const noise=ctx.createBufferSource(),low=ctx.createBiquadFilter(),env=ctx.createGain();
+      noise.buffer=source.buffer;noise.playbackRate.value=.26;
+      low.type='lowpass';low.frequency.value=135;
+      const t=ctx.currentTime;
+      env.gain.setValueAtTime(0,t);
+      env.gain.linearRampToValueAtTime(2.8,t+.22);
+      env.gain.exponentialRampToValueAtTime(.001,t+3.6);
+      noise.connect(low).connect(env).connect(gainNode);
+      noise.start(t);noise.stop(t+3.7);
+    },
     get target() { return {...target}; },
     get running() { return ctx?.state === 'running'; },
     get level() { return gainNode ? gainNode.gain.value : 0; },
