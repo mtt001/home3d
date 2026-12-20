@@ -140,6 +140,7 @@ Original procedural Home3D work in life_kitchen.js, life_story.js,
 life_companions.js and owner_life_pose.js. Includes the articulated door
 and drawer props, milk bottle, table, planters, water, dishes, feed bag,
 kibble and animation curves. No external models, textures or recordings.
+The plate dividers and dish placement in life_plates.js are original procedural Home3D work.
 The roll-up draining mat in life_drain.js is original procedural Home3D geometry.
 The hollow ceramic bowl and rice insert in life_carry.js are original procedural Home3D geometry.
 The stir-fry wok, turner, vegetables and clip-on feeding cups are original procedural Home3D props.

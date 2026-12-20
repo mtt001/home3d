@@ -1,5 +1,6 @@
 // Original temporary fixtures. Everything lives in the Life prop cache,
 // independent of the scanned boxes, static batches and plan serialization.
+import { movePlate } from './life_plates.js';
 import { action, pulse, stir } from './life_story.js';
 export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
   const enamel = 0xe7edef,
@@ -44,15 +45,16 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
     box(door, wood, 15, 44, 0, 30, 65, 2);
     box(door, steel, 25, 74, 1, 9, 2, 2);
     const plate = group(left);
+    plate.name='life-wash-plate';
     cup(plate, enamel, 7, 0, 0, 11, 2, 9);
     cup(plate, blue, 7, 1, 0, 8, 0.4);
     box(right, 0xe4bb54, 0, -2, 0, 8, 4, 5);
     const tap = cup(base, 0x7cbedd, 0, 97, -50, 0.7, 24);
     tap.name='life-rinse-stream';
-    return (time, weight, washingBowl, pose) => {
+    return (time, weight, washingBowl, pose, plates) => {
       plate.visible=!washingBowl;
       const { t, rinse } = action(id, time);
-      door.rotation.y = washingBowl ? 0 : -0.46 * pulse(t, 1, 4, 0.85);
+      door.rotation.y = washingBowl && !plates ? 0 : -0.46 * pulse(t, 1, 4, 0.85);
       if (washingBowl && pose.focus && pose.end) {
         // v13 spout underside at h+19.5, 2 cm behind its front edge.
         const {focus, end, yaw}=pose, angle=focus.angle||0;
@@ -66,7 +68,8 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
         tap.scale.y=rinse;
       }
       plate.scale.setScalar(pulse(t, 2.4, 13.6, 0.9));
-      plate.rotation.z = 0.28 * Math.sin(time * 2);
+      plate.rotation.set(0,0,0.28 * Math.sin(time * 2));
+      movePlate(plate,plates);
     };
   }
   if (id === 'cook') {

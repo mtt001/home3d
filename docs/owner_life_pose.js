@@ -1,4 +1,5 @@
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+import {plateGrip,plateMotion,plateSlots,loadPlates} from './life_plates.js';
 import {dryDishes,makeDrain,releaseAt} from './life_drain.js';
 import {bowlMotion,dinnerBowl,carryDinner} from './life_carry.js';
 import {grasp} from './life_transition.js';
@@ -113,7 +114,8 @@ export function lifeRig(T,root,arms,model){
     previous=group;group.visible=true;
     const points=hands(id,t);
     dinner??=prop.dinner;
-    const motion=dinner?bowlMotion(pose,points):null;
+    const plates=dinner&&plateMotion(pose,points);
+    const motion=plates||(dinner?bowlMotion(pose,points):null);
     if(spine&&motion?.lean){
       target.set(1,0,0).applyQuaternion(root.quaternion);
       arms.turn(spine,lean.setFromAxisAngle(target,-motion.lean*weight));
@@ -122,6 +124,10 @@ export function lifeRig(T,root,arms,model){
       const {bowl,rice}=dinner;
       const drying=dryDishes&&pose.washBowl;
       if(drying)prop.rack??=makeDrain(T,group);
+      if(drying&&loadPlates){
+        prop.drainPlates??=plateSlots(T,prop.rack,left.getObjectByName('life-wash-plate'));
+        prop.drainPlates(t,weight);
+      }
       if(prop.rack){
         prop.rack.visible=!!drying;
         prop.rack.children[0].material.opacity=weight;
@@ -163,6 +169,7 @@ export function lifeRig(T,root,arms,model){
       }
       root.localToWorld(target.set(s,h-root.position.y,-f));
       arms.reachTo(target,side,{weight:carrying?.reach??weight*(contact?.reach??1)});
+      if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       arms.grip(side,carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
@@ -184,7 +191,7 @@ export function lifeRig(T,root,arms,model){
         if(palm)root.worldToLocal(palm.getWorldPosition((side==='L'?left:right).position));
       }
     }
-    if(update)update(t,weight,motion,pose);
+    if(update)update(t,weight,motion,pose,plates);
     if(id==='water')right.rotation.x=-.52-.32*Math.sin(t*2);
     if(id==='coffee')right.rotation.x=.55*(.5-.5*Math.cos(t*1.35))**3;
   }

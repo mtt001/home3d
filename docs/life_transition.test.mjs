@@ -446,3 +446,79 @@ test('the inverted rim rests on the draining mat while the hands resume washing 
   assert.equal(bowl.rotation.z,0);
   assert.ok(bowl.children[0].visible);
 });
+
+test('two rinsed plates enter separate slots without clipping the inverted bowl', { skip }, async () => {
+  const { avatar, bone, THREE: T } = await load();
+  const meal = station('eat', M.furniture, nav, nav.spawn());
+  const wash = station('wash', M.furniture, nav, meal.end);
+  const frame = (a, t, washBowl = false) => avatar.update({
+    visible: true, dt, x: wash.end.x, z: wash.end.y, yaw: wash.yaw,
+    life: { ...a, t, weight: 1, washBowl },
+  });
+  frame(meal, 3);
+  frame(wash, 14, true);
+  const get = name => avatar.root.getObjectByName(name);
+  const rack = get('life-drain'), moving = get('life-wash-plate');
+  const slots = [get('life-dry-plate-0'),get('life-dry-plate-1')];
+  const center = obj => rack.worldToLocal(obj.getWorldPosition(new T.Vector3()));
+  const hand=bone('palml');
+  const skin = get('outfit-baked');
+  const pads = skin.userData.parts.filter(p=>/^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-l/.test(p.name));
+  const v = new T.Vector3(), frameToPlate = new T.Matrix4();
+  let last, peak=0, handoff=0, clearance=Infinity, contacts=0;
+  for(let i=841; i<=2700; i++){
+    const t=i*dt;
+    frame(wash,t,true);
+    const palm=center(hand);
+    if(last && t>16)peak=Math.max(peak,palm.distanceTo(last));
+    last=palm;
+    for(const [j,dish] of slots.entries()){
+      const age=t-(27.45+14*j);
+      assert.equal(dish.visible,age>=0);
+      if(!dish.visible)continue;
+      const pos=center(dish.children[0]);
+      assert.ok(pos.distanceTo(new T.Vector3(0,11,-20+8*j))<.01);
+      if(age<dt){
+        const gap=pos.distanceTo(center(moving.children[0]));
+        handoff=Math.max(handoff,gap);
+        assert.ok(!moving.visible && gap<.1);
+      }
+    }
+    if(!moving.visible || moving.scale.x<.99)continue;
+    if(t<42.55 && i%12===0 && moving.scale.x===1){
+      avatar.root.updateMatrixWorld(true);
+      frameToPlate.copy(moving.children[0].matrixWorld).invert().multiply(skin.matrixWorld);
+      let gap=Infinity;
+      for(const p of pads) for(let j=0; j<p.vertexCount; j++){
+        skin.getVertexPosition(p.vertexStart+j,v).applyMatrix4(frameToPlate);
+        gap=Math.min(gap,Math.max(Math.abs(v.y)-1,Math.hypot(v.x,v.z)-11));
+      }
+      assert.ok(gap>=0 && gap<.35,'supporting finger gap '+gap+' at '+t);
+      contacts++;
+    }
+    // The dish fits inside an 11 cm radius, 2.4 cm deep cylinder. Check
+    // projections against a conservative box enclosing the inverted bowl.
+    const c=center(moving.children[0]);
+    const axis=new T.Vector3(0,1,0).applyQuaternion(moving.quaternion);
+    const span=n=>11*Math.sqrt(Math.max(0,1-n*n))+1.2*Math.abs(n);
+    if(t<42.55){
+      const spout=Math.max(Math.abs(c.x-24)-2.5-span(axis.x),Math.abs(c.z+22)-8.2-span(axis.z),
+        Math.abs(c.y-15)-1.5-span(axis.y));
+      assert.ok(spout>0,'spout clearance '+spout+' at '+t);
+    }
+    const gap=Math.max(Math.abs(c.x)-8-span(axis.x),Math.abs(c.z)-8-span(axis.z),c.y-9-span(axis.y));
+    clearance=Math.min(clearance,gap);
+    assert.ok(gap>0, 'bowl clearance '+gap+' at '+t);
+    if(slots[0].visible){
+      const sep=Math.max(Math.abs(c.x)-11-span(axis.x), Math.abs(c.z+20)-1.2-span(axis.z),c.y-22-span(axis.y));
+      assert.ok(sep>0,'first plate clearance '+sep+' at '+t);
+    }
+  }
+  console.log('plate slots', { peak, handoff, clearance, contacts });
+  assert.ok(contacts>=100);
+  assert.ok(peak<4 && slots.every(o=>o.visible));
+  frame(wash,6);
+  assert.ok(!rack.visible && moving.visible);
+  frame(wash,5,true);
+  assert.ok(slots.every(o=>!o.visible));
+});
