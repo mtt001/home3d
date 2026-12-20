@@ -2315,3 +2315,92 @@ test('WORLD3 owner checks both seated dogs smoothly and faces forward before wal
     if(i===287)assert.ok(q.angleTo(neutral)<.012);
   }
 });
+
+import {curbView} from '../docs/walk3d/fetch_view.js';
+
+test('WORLD3 first-person curb glance keeps the horizon and returns to the signal both ways',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  for(const sign of [-1,1])for(const hz of [24,60,120]){
+    const view=curbView(T),cam=new T.PerspectiveCamera(55,4/3,.03,780);
+    const dir=new T.Vector3(0,0,sign),eye=new T.Vector3(0,1.63,0);
+    cam.position.copy(eye);cam.lookAt(0,eye.y+sign*3.6,sign*5);
+    const base=cam.quaternion.clone(),prev=base.clone(),right=new T.Vector3(),lastEye=eye.clone();
+    for(let i=0;i<=5*hz;i++){
+      const t=i/hz,mask=(curbPose(0,t-.5,t)?1:0)|(curbPose(1,t-.5,t)?2:0);
+      cam.position.copy(eye);cam.quaternion.copy(base);
+      view(cam,true,dir,curbLook(t,.5,mask),1/hz,false);
+      assert.ok(cam.position.distanceTo(lastEye)<=.861/hz);
+      assert.ok(cam.position.distanceTo(eye)<=.421);
+      if(t>=4.8)assert.ok(cam.position.equals(eye));
+      lastEye.copy(cam.position);
+      assert.ok(prev.angleTo(cam.quaternion)<2.56/hz);
+      prev.copy(cam.quaternion);
+      right.set(1,0,0).applyQuaternion(prev);
+      assert.ok(right.x*sign<-.95);
+      if(i===Math.round(1.93*hz)||i===3*hz){
+        cam.updateMatrixWorld();
+        const a=new T.Vector3(sign*.58,.32,0).project(cam);
+        const b=new T.Vector3(-sign*.58,.32,0).project(cam);
+        assert.ok([a,b].every(v=>Math.max(Math.abs(v.x),Math.abs(v.y))<.98));
+        assert.equal(Math.abs(a.x)<Math.abs(b.x),t<2);
+      }
+      if(t>=4.8)assert.ok(base.angleTo(prev)<1e-5);
+    }
+  }
+});
+
+test('WORLD3 interrupting the curb glance eases back, while a camera cut releases it immediately',{skip:!threePath},async()=>{
+  const T=await import(threePath),cam=new T.PerspectiveCamera(),view=curbView(T);
+  const dir=new T.Vector3(0,0,-1),base=cam.quaternion.clone();
+  for(let i=0;i<60;i++){
+    cam.position.set(0,0,0);cam.quaternion.copy(base);
+    view(cam,true,dir,{mix:0,weight:1},1/60,false);
+  }
+  const last=cam.quaternion.clone();
+  cam.quaternion.copy(base);
+  view(cam,true,dir,null,1/60,false);
+  assert.ok(last.angleTo(cam.quaternion)<.044);
+  assert.ok(cam.quaternion.angleTo(base)>1);
+  cam.quaternion.copy(base);
+  view(cam,false,dir,null,1/60,false);
+  view(cam,true,dir,null,1/60,false);
+  assert.ok(cam.quaternion.equals(base));
+});
+
+test('WORLD3 curb view keeps solid forearms and hands without shoes or torso',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE:T,avatar}=await load();
+  const mesh=avatar.root.getObjectByName('outfit-baked');
+  const {geometry,material}=mesh,draw=fetchArms(T,avatar.root);
+  draw(true,()=>{
+    assert.equal(mesh.material,material);
+    assert.equal(mesh.material.transparent,false);
+    assert.equal(mesh.geometry.attributes.color.itemSize,3);
+    const {skinIndex,skinWeight}=mesh.geometry.attributes;
+    const bones=new Set();
+    for(const i of mesh.geometry.index.array){
+      for(let j=0;j<4;j++){
+        if(skinWeight.getComponent(i,j)<.5)continue;
+        const name=mesh.skeleton.bones[skinIndex.getComponent(i,j)].name;
+        assert.doesNotMatch(name,/foot|leg|torso|abdomen|head/i);
+        bones.add(name);
+      }
+    }
+    for(const name of ['LowerArmL','LowerArmR','PalmL','PalmR'])assert.ok(bones.has(name),name);
+  },true);
+  assert.equal(mesh.geometry,geometry);
+  draw(true,()=>assert.equal(mesh.material.transparent,true));
+});
+
+test('WORLD3 first-person curb suppresses the two shoe shadows even with visible wrists',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),direction=new T.Vector3(0,0,-1);
+  const owner={root:new T.Group(),feet:[new T.Bone(),new T.Bone()]};
+  const draw=footShadows(T,scene,new T.Texture(),[]);
+  const mesh=scene.getObjectByName('Sole and paw contact');
+  draw(true,owner,direction,null,true);
+  assert.equal(owner.root.visible,true);
+  assert.equal(mesh.geometry.drawRange.count,0);
+  assert.equal(mesh.visible,false);
+  draw(true,owner,direction);
+  assert.equal(mesh.geometry.drawRange.count,12);
+});

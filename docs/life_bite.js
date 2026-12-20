@@ -1,3 +1,4 @@
+import { chopstickGeometry } from './life_chopsticks.js';
 import { supper } from './life_supper.js';
 import { smooth } from './life_story.js';
 import { setDownTime } from './life_transition.js';
@@ -11,6 +12,12 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
   const neck = nod && head.parent?.name === 'Neck' && head.parent;
   const torso = neck && neck.parent?.name === 'Torso' && neck.parent;
   const sticks = right.children.slice();
+  const shaft = chopstickGeometry(T);
+  if (shaft) for (const stick of sticks) {
+    stick.geometry = shaft;
+    stick.material.color.setHex(0xffffff);
+    stick.material.vertexColors = true;
+  }
   const plate = supper(T, left.getObjectByName('life-dinner-bowl')?.children[0], right, mesh);
   const food = plate?.food ?? mesh(right, new T.SphereGeometry(1.65, 12, 8), 0xffad40, 0, 0, 0);
   food.name = 'life-bite';
@@ -85,6 +92,8 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
     // At table height interpolate back to the existing plate supports.
     // Advance rotation near the lip and slow it during peak wrist travel.
     const flatten = (1 - lift) * (1 + 1.8 * lift * (lift - 0.5));
+    // Turn a broad slice edge-on without leaving the tips at their initial span.
+    const squeeze = shaft && plate ? plate.squeeze(cycle, up) : 0;
     for (const [i, s] of sticks.entries()) {
       const sign = i ? 1 : -1;
       s.position
@@ -95,7 +104,7 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
       s.position.lerp(rest.set(sign, -3.175, 6.25), 1 - lift);
       rest
         .copy(axis)
-        .addScaledVector(gap, (sign * (1.25 - 1.48 * pinch)) / 12)
+        .addScaledVector(gap, (sign * (1.25 - (1.48 + squeeze) * pinch)) / 12)
         .normalize();
       s.quaternion.setFromUnitVectors(forward, rest).slerp(flat, flatten);
     }

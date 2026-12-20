@@ -108,5 +108,10 @@ export function supper(T, rice, right, mesh) {
     target.set(grips[cycle].length(), 0, 0).applyQuaternion(food.quaternion);
     food.position.addScaledVector(target, -food.scale.x / source.scale.x);
   }
-  return { food, place, reach, shift };
+  function squeeze(cycle, up) {
+    if (!order[cycle]) return 0.14;
+    const width = grips[cycle].lengthSq() ? 0.13 : -(order[cycle].scale.x - 0.66) * (0.5 + 0.7 * up);
+    return width + 0.61 * up + 0.32 * up * (1 - up);
+  }
+  return { food, place, reach, shift, squeeze };
 }

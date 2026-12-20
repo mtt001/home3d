@@ -221,8 +221,8 @@ test('4C rice: five pickups lower the surface under the tips, never the rim, and
   assert.ok(maxStep < 0.09);
   assert.equal(depths.length, 5);
   assert.ok(depths.every(d => d > 0.4));
-  // Each 6.5 mm square stick end has a 3.25 mm inscribed radius.
-  assert.ok(tipGap.every(gap => gap > 0 && gap < 0.325));
+  // The tapered end face has a 1.7 mm radius and 12 sides.
+  assert.ok(tipGap.every(gap => gap > 0 && gap < 0.17 * Math.cos(Math.PI / 12)));
   console.log({ depths, maxStep, tipGap });
   for (const [t, expected] of [[3600, last], [2, initial], [41, first], [62, last]]) {
     life.t = t;

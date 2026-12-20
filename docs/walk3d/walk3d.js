@@ -1,3 +1,4 @@
+import {expressive} from '../motion_polish.js';
 import {curbLook} from './fetch_focus.js';
 import {pawSlope} from './paw_slope.js';
 import {vehicleCycle} from './vehicle_signal.js';
@@ -20,7 +21,7 @@ import {createSummitGrid} from './summit_grid.js';
 import {loadStreamWorld} from './world-stream-loader.js';
 import {WorldStreamCache} from './world-stream-cache.js';
 import {makeDogRig} from '../dog_rig.js';
-import {fetchArms,fetchEyes,scentView} from './fetch_view.js';
+import {fetchArms,fetchEyes,scentView,curbView} from './fetch_view.js';
 import {pickupBeat,PICKUP_TIME} from './fetch_throw.js';
 import {createWalkAvatar} from './owner_avatar.js';
 import {createWalker} from './walker_fallback.js';
@@ -363,7 +364,7 @@ const dogItems=[
   {id:'狗-2',name:'莎拉',w:23,d:55,h:40}
 ];
 const owner=createWalkAvatar({THREE:T,scene,fallback:createWalker(T)});
-const eyes=fetchEyes(T),glance=scentView(T);
+const eyes=fetchEyes(T),glance=scentView(T),checkDogs=curbView(T);
 let armsView;
 const man=owner.root,dogs=dogItems.map(item=>{
   const {root}=makeDogRig(T,item);
@@ -705,7 +706,8 @@ function loop(){
   rt.updateChunks(done,mode===3);
   const firstFetch=mode===1&&detailed&&!!beat;
   const firstStop=mode===1&&detailed&&!!scent;
-  const showHands=firstFetch||firstStop;
+  const firstCurb=mode===1&&detailed&&expressive&&!beat&&!scent;
+  const showHands=firstFetch||firstStop||(firstCurb&&signal.heel>0);
   const ownerHands=owner.update({position:p,direction:dir,pavement,heel:detailed?signal.heel:0,snap,beat:detailed?beat:null,walking:moving||!!turn&&playing,visible:mode!==1||showHands,dt,walkDistance:(stride+pivotWalk)*100,playback:turn?1:speed});
   if(showHands&&!armsView&&owner.palms)armsView=fetchArms(T,man);
   if(showHands&&!armsView)man.visible=false;
@@ -816,10 +818,10 @@ function loop(){
       updateTracks=rainTracks(T,scene);
     }).catch(error=>console.warn('Using unmarked paving',error));
   }
-  updateFeet?.(detailed,owner,dir,updateTracks?.(stone,rain,dt,snap));
+  updateFeet?.(detailed,owner,dir,updateTracks?.(stone,rain,dt,snap),firstCurb);
   updateClips?.(detailed?leashes:null,dogs,tips);
   [man,...dogs].forEach((actor,i)=>{
-    shadows[i].visible=actor.visible;
+    shadows[i].visible=actor.visible&&(i!==0||!firstCurb);
     shadows[i].position.copy(actor.position);shadows[i].position.y+=.034;
     if(i){shadows[i].quaternion.copy(actor.quaternion);shadows[i].rotateY(Math.PI/2);}
     else{
@@ -887,6 +889,7 @@ function loop(){
   }
   eyes(cam,p,firstFetch?beat:null,garden?.ball,dt,snap||mode!==1);
   glance(cam,mode===1&&detailed&&!beat,firstStop?dogs[scent.dog]:null,pause,dt,snap);
+  checkDogs(cam,firstCurb,dir,curb,dt,snap);
   followFocus(live&&mode===0?ctl.target:null);
   if(live&&mode===0&&!quality.reduced)life?.focusDogs(dogs);
   life?.update(live&&!quality.reduced,p,dt,[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z]),signal,rt);
@@ -950,7 +953,7 @@ function loop(){
   updateTrailMap({routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y});
   updateSpatialVisibility(roadMeshes,cam,scene.fog.far);
   const drawParty=()=>closeLens?closeLens.frame(cam,watchFetch,beat,dogs,dt,drawScene):drawScene();
-  if(showHands&&armsView)armsView(true,drawParty);
+  if(showHands&&armsView)armsView(true,drawParty,firstCurb);
   else if(lake)lake.frame(cam,watchLake,dt,drawParty);
   else drawParty();
   frames++;maxCalls=Math.max(maxCalls,r.info.render.calls);

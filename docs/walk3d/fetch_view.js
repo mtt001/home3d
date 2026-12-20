@@ -28,7 +28,12 @@ function forearmView(T,mesh){
   material.alphaTest=.001;
   material.onBeforeCompile=mesh.material.onBeforeCompile;
   material.customProgramCacheKey=mesh.material.customProgramCacheKey;
-  return {geometry,material};
+  // At the curb the elbows are outside the frame. Reuse the same
+  // triangle selection with the original opaque sleeve colours.
+  const solid=new T.BufferGeometry();
+  for(const [key,value] of Object.entries(source.attributes))solid.setAttribute(key,value);
+  solid.setIndex(geometry.index);
+  return {geometry,material,solid};
 }
 
 export function fetchArms(T,root){
@@ -36,7 +41,7 @@ export function fetchArms(T,root){
   root.traverse(mesh=>{
     if(mesh.isMesh)views.push({mesh,arms:forearmView(T,mesh)});
   });
-  return (active,draw)=>{
+  return (active,draw,curb=false)=>{
     if(!active)return draw();
     try{
       for(const view of views){
@@ -45,8 +50,8 @@ export function fetchArms(T,root){
         view.source=mesh.geometry;
         view.material=mesh.material;
         if(arms){
-          mesh.geometry=arms.geometry;
-          mesh.material=arms.material;
+          mesh.geometry=curb?arms.solid:arms.geometry;
+          if(!curb)mesh.material=arms.material;
         }else mesh.visible=false;
       }
       return draw();
@@ -127,5 +132,37 @@ export function scentView(T){
       weight=smooth((2.6-remaining)/.88)*smooth(remaining/.82);
     }else weight=Math.max(0,weight-dt/.72);
     if(weight)cam.quaternion.slerp(gaze,weight);
+  };
+}
+
+// Keep the horizon tied to the street even when the dogs are directly
+// below the eye. Pan in camera space instead of rolling through vertical.
+export function curbView(T){
+  const previous=new T.Quaternion(),base=new T.Quaternion(),aim=new T.Vector3();
+  let following=false,lean=0;
+  return (cam,enabled,dir,look,dt,snap)=>{
+    if(!enabled||snap){following=false;lean=0;return;}
+    if(!following&&!look)return;
+    base.copy(cam.quaternion);
+    if(!following)previous.copy(base);
+    if(look){
+      aim.copy(cam.position).addScaledVector(dir,.23);
+      aim.y-=1.34;
+      cam.lookAt(aim);
+      // Lean over the grips. Continue through vertical with local pitch,
+      // rather than letting lookAt turn the camera upside down.
+      cam.rotateX(-.155);
+      cam.rotateY((1-2*look.mix)*.087);
+      cam.quaternion.slerp(base,1-look.weight);
+    }
+    // Also ease back after a manual departure, including uphill returns.
+    const distance=previous.angleTo(cam.quaternion);
+    const limit=2.55*Math.min(dt,.1);
+    if(distance>limit)cam.quaternion.slerp(previous,1-limit/distance);
+    const travel=.86*Math.min(dt,.1);
+    lean+=Math.max(-travel,Math.min(travel,.42*(look?.weight??0)-lean));
+    cam.position.addScaledVector(dir,lean);
+    following=!!look||distance>limit||lean>0;
+    previous.copy(cam.quaternion);
   };
 }

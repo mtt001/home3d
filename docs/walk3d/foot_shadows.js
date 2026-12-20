@@ -44,11 +44,11 @@ export function footShadows(T,scene,mask,dogs){
     }
   }
   let onContact;
-  return (enabled,owner,direction,contact)=>{
+  return (enabled,owner,direction,contact,hideShoes=false)=>{
     onContact=contact;
     count=0;
     if(enabled){
-      if(owner.root.visible&&owner.feet){
+      if(!hideShoes&&owner.root.visible&&owner.feet){
         for(const foot of owner.feet){
           point.setFromMatrixPosition(foot.matrixWorld);
           point.addScaledVector(direction,.052);

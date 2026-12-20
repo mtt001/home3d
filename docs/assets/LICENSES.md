@@ -374,6 +374,9 @@ Original procedural water beads and landing trajectories in
 ### LIFE3 twin-grip kibble dispenser
 Original procedural pivot hubs, curved rails and grips in `life_feed_handles.js`. No external assets.
 
+### LIFE3 dinner chopsticks
+Original procedural tapered wood and lacquer geometry in `life_chopsticks.js`. No external assets.
+
 ### LIFE3 steamed rice
 Original procedural grain texture and rice surface in `life_rice.js`, with original procedural rice grains on the chopsticks in `life_rice_bite.js`. No external assets.
 
