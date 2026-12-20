@@ -11,7 +11,7 @@ import { createAvatarLeashes } from './avatar_leashes.js';
 import * as Motion from './motion_polish.js';
 import * as Pivot from './avatar_pivot.js';
 import * as Stride from './fpv_stride.js';
-import { makePose, copyPose, footU } from './avatar_exercise.js';
+import { makePose, copyPose, footU, DIMS } from './avatar_exercise.js';
 
 
 const TAU = Math.PI * 2;
@@ -900,7 +900,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     bone.updateMatrixWorld(true);
   }
   const midOf = (a, b, out) => out.setFromMatrixPosition(a.matrixWorld).add(tip.setFromMatrixPosition(b.matrixWorld)).multiplyScalar(0.5);
-  function exercise(spec, w) {
+  function exercise(spec, w, exiting) {
     if (!ready || !legAxesReady || !bodyBone || !spec || w <= 0.001) return false;
     if (!touched) saveRest();
     if (!exSaved) { if (neckBone) exNeck.copy(neckBone.quaternion); if (headBone) exHead.copy(headBone.quaternion); exSaved = true; }
@@ -956,7 +956,17 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const f = spec.feet[i], l = leg[i];
       const fu = Math.max(f.u, footU(f.toe));   // the toe tip never dips below the floor
       placeW(f.s, f.f, fu, l.target); l.toe = shoePitch(l, f.toe); l.heel = 0;
-      heelLift[i] = Math.max(0, fu - 4.72);
+      if (full && exiting) {
+        // The last walking footprints may still be several centimetres
+        // behind the workout. Resume from its final standing targets.
+        placeW(i ? -DIMS.feetS : DIMS.feetS, DIMS.feetF, DIMS.ankle, l.plant);
+        l.plantYaw = root.rotation.y;
+        l.swing = -1;
+        l.stepLift = l.pivotLift = 0;
+      }
+      // Ground the blended shoe, not the invisible exercise target: during
+      // the hand-off one leg may already have landed in the walking pose.
+      heelLift[i] += w * (Math.max(0, fu - 4.72) - heelLift[i]);
     }
     solveLegs(1, 0, 0);
     root.updateMatrixWorld(true);
@@ -1364,9 +1374,15 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       if (lower) balanceSquat(exLast);
     }
     exW = clampNumber(exW + (exPose ? 1 : -1) * dtStep / EXERCISE_FADE, 0, 1);
+    // Return support to the gait solver before the first travelling step.
+    // A raw pose caller without a coached exit still gets the normal fade.
+    const exiting = exPose && Number.isFinite(exercise.exitRemaining);
+    if (exiting) {
+      exW = Math.min(exW, Math.max(0, exercise.exitRemaining / EXERCISE_FADE));
+    }
     const exK = smoothStep(exW);
     if (gait && exK > 0.001) {
-      gait.exercise(exLast, exK);
+      gait.exercise(exLast, exK, exiting);
       if (playPose?.arms) {
         gait.place(0, 0, 0, exTarget);
         exY.set(0, 0, 0).sub(exTarget);   // placeholder, replaced below
