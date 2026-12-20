@@ -114,7 +114,7 @@ export function createArmReach({ THREE, root, parts }) {
    * @param {'L'|'R'} side
    * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0 } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
@@ -140,7 +140,8 @@ export function createArmReach({ THREE, root, parts }) {
     // across. Only the opposite arm comes forward, never the raised arm.
     const reach=clampNumber((s.sign*armArc-1.9)/.98,0,1);
     const assist=reach*reach*(3-2*reach);
-    pole.set((.55 + .04*brace - .40*run - .46*folded) * s.sign, -1 + brace + 2*overhead, .3 + .66*brace - .46*overhead - 1.35*assist).applyQuaternion(qa);
+    const cradle = Math.max(0, s.sign * cross);
+    pole.set((.55 + .04*brace - .40*run - .46*folded) * s.sign, -1 + brace + 2*overhead, .3 + .66*brace - .46*overhead - 1.35*assist - .94*cradle).applyQuaternion(qa);
     solveTwoBone(shoulder, upper, fore, goal, pole, solved, .995 + .004 * brace);
     elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
     wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
@@ -219,7 +220,25 @@ export function createArmReach({ THREE, root, parts }) {
     turn(other.palm, qc, k * (.5 / Math.max(.5, va.angleTo(goal))));
     grip(arc > 0 ? 'R' : 'L', .34*k);
   }
-  return { reachTo, grip, restore, turn, sides, cupElbow };
+  // Support a cross-body stretch on the sleeve, just above the
+  // elbow. Both arms have been solved, including the idle clip's sway.
+  function supportSleeve(cross, weight) {
+    const arm = cross > 0 ? sides.L : sides.R;
+    const support = cross > 0 ? sides.R : sides.L;
+    if (!arm.fore || !arm.arm || !support.palm) return;
+    const k = Math.abs(cross) * weight;
+    const scale = root.getWorldScale(scaleV).x;
+    at(arm.fore, goal).lerp(at(arm.arm, shoulder), .21);
+    // Bring the fingers up under the sleeve, allowing for its radius.
+    goal.addScaledVector(vb.set(0, -3.4, -4.2).applyQuaternion(root.getWorldQuaternion(qa)), scale);
+    goal.sub(at(support.palm, wrist));
+    if (goal.lengthSq() < 1e-10) return;
+    va.set(0, 1, 0).applyQuaternion(support.palm.getWorldQuaternion(qa));
+    qc.setFromUnitVectors(va, goal.normalize());
+    turn(support.palm, qc, k * (.66 / Math.max(.66, va.angleTo(goal))));
+    grip(cross > 0 ? 'R' : 'L', .3 * k);
+  }
+  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve };
 }
 
 /**
@@ -900,6 +919,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if(spec.lean) exDir.addScaledVector(vSide,Math.tan(spec.lean)).normalize();
     midOf(leg[0].thigh, leg[1].thigh, exHip); midOf(parts.armL, parts.armR, exShoulder);
     reorient(bodyBone, qAim.setFromUnitVectors(exTmp.copy(exShoulder).sub(exHip).normalize(), exDir));
+    // Bend above the pelvis so a lateral stretch does not lift the
+    // extended-side foot. Both spine bones are restored by restore().
+    if (spec.waist) {
+      const lateral = spec.waist * w;
+      tip.crossVectors(Y, vSide).normalize();
+      reorient(parts.abdomen, qAim.setFromAxisAngle(tip, .58 * lateral));
+      reorient(parts.torso, qAim.setFromAxisAngle(tip, .42 * lateral));
+    }
     // The idle clip rolls the shoulders as weight shifts from one leg
     // to the other. Replace only that roll while supporting the torso.
     const support = Math.min(spec.hands?.[0]?.floor ?? 0, spec.hands?.[1]?.floor ?? 0);
@@ -918,7 +945,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (neckBone && headBone) {
       const a = spec.trunk - spec.headUp;
       exDir.copy(vForward).multiplyScalar(Math.sin(a)); exDir.y = Math.cos(a);
-      if(spec.lean) exDir.addScaledVector(vSide,Math.tan(spec.lean)).normalize();
+      const tilt = (spec.lean || 0) + .92 * (spec.waist || 0);
+      if (tilt) exDir.addScaledVector(vSide, Math.tan(tilt)).normalize();
       exTmp.setFromMatrixPosition(headBone.matrixWorld).sub(vTmp2.setFromMatrixPosition(neckBone.matrixWorld));
       reorient(neckBone, qAim.setFromUnitVectors(exTmp.normalize(), exDir));
     }
@@ -1348,10 +1376,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         for (let i = 0; i < 2; i++) {
           const h = exLast.hands[i];
           gait.place(h.s, h.f, h.u, exTarget);
-          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor, brace: h.floor, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc });
+          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor, brace: h.floor, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc, cross: exLast.cross });
           if (exLast.run) playPose.arms.grip(i ? 'R' : 'L', .34 * exLast.run * exK);
         }
         if (exLast.armArc) playPose.arms.cupElbow?.(exLast.armArc, exK);
+        if (exLast.cross) playPose.arms.supportSleeve?.(exLast.cross, exK);
       }
     }
     // The home GLB has no squat clip. Ease the fallback on top of

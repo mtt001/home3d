@@ -40,12 +40,14 @@ const mix = (a, b, k) => a + (b - a) * k;
 
 export function makePose() {
   return {
-    armArc: 0, overhead: 0, run: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
+    armArc: 0, overhead: 0, run: 0, waist: 0, cross: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
     feet: [{ s: 0, f: 0, u: 0, toe: 0 }, { s: 0, f: 0, u: 0, toe: 0 }],
     hands: [{ s: 0, f: 0, u: 0, floor: 0 }, { s: 0, f: 0, u: 0, floor: 0 }]
   };
 }
 export function copyPose(to, from) {
+  to.waist = from.waist ?? 0;
+  to.cross = from.cross ?? 0;
   to.armArc = from.armArc ?? 0;
   to.overhead = from.overhead ?? 0;
   to.run = from.run ?? 0;
@@ -54,6 +56,8 @@ export function copyPose(to, from) {
   return to;
 }
 export function lerpPose(out, a, b, k) {
+  out.waist = mix(a.waist ?? 0, b.waist ?? 0, k);
+  out.cross = mix(a.cross ?? 0, b.cross ?? 0, k);
   out.armArc = mix(a.armArc ?? 0, b.armArc ?? 0, k);
   out.overhead = mix(a.overhead ?? 0, b.overhead ?? 0, k);
   out.run = mix(a.run ?? 0, b.run ?? 0, k);
@@ -68,7 +72,7 @@ export function lerpPose(out, a, b, k) {
 
 const SIDE = [1, -1];   // index 0 is his left (+s)
 function stand(o) {
-  o.armArc = o.overhead = o.run = 0;
+  o.waist = o.cross = o.armArc = o.overhead = o.run = 0;
   o.shift = 0; o.lean = 0; o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
@@ -353,23 +357,33 @@ function mobility(o,move,t){
   };
   const breath=.72*Math.sin((t-side*move.seconds/2)*1.55);
   if(move.id==='reach'||move.id==='sideReach'){
-    const bend=move.paired?sm((edge-1.25)/1.35):0;
-    o.lean=bend?-sign*.23*bend:0;
-    o.headUp=.08*k;
+    // Raise the arms before bending from the waist. Move the hips
+    // slightly away from the bend, keeping both hip sockets level.
+    const bend=move.paired?sm((edge-1.62)/1.12):0;
+    const angle=3.02*k;
+    o.waist=-sign*.32*bend;
+    o.shift=sign*3.25*bend;
+    o.pu+=1.08*k-.33*bend;
+    o.headUp=.045*k;
     for(let i=0;i<2;i++){
-      if(move.paired&&side!==i){hand(i,SIDE[i]*27,11,84);continue;}
-      // Lift forward in an arc so the wrist clears the face and stays inside the patch.
-      const angle=2.97*k;
-      const spread=SIDE[i]*(22+11*Math.sin(angle)-9*k);
-      hand(i,spread-23*sign*bend,10+46*Math.sin(angle),82.8+51*(1-Math.cos(angle))+breath*k,1);
+      if(move.paired&&side!==i){
+        hand(i,-sign*(22.3+4*bend),10,84-5.5*bend);
+        continue;
+      }
+      // The extended hand follows the trunk and lengthens away from
+      // the shoulders, not towards a fixed point above the head.
+      const spread=SIDE[i]*(22.3+10*Math.sin(angle)-4*k);
+      const high=82.8+54*(1-Math.cos(angle))+.3*breath*k;
+      hand(i,spread-33*sign*bend,10+51*Math.sin(angle),high-1.85*bend,1);
     }
   }else if(move.id==='upperBack'){
     // Bring the hands together in front of the sternum before reaching.
     const reach=sm((edge-1.18)/1.28);
+    o.pu+=1.05*sm(edge/1.35);
     o.trunk=.16*reach;
     o.headUp=-.12*reach;
     shoulderOf(o,sh);
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*4,sh.f+28+22.5*reach,sh.u-17+17*reach+breath,sm(edge/1.35));
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*4,sh.f+28+24.4*reach,sh.u-17+17*reach+breath,sm(edge/1.35));
   }else if(move.id==='triceps'){
     tricepsArc(o,sign*Math.min(3.12,edge),breath);
   }else if(move.id==='adductor'){
@@ -402,23 +416,37 @@ function mobility(o,move,t){
     o.trunk=.04*step-.035*settle;o.headUp=.02*step;
     for(let i=0;i<2;i++) hand(i,SIDE[i]*18,o.pf+6,o.pu+13+breath*.4,sm(edge/1.25));
   }else if(move.id==='shoulder'){
-    const across=sm((edge-1)/1.25);
-    hand(side,sign*(23-49*across),45-21*across,137+breath);
-    hand(1-side,-sign*(19-16*across),34+4*across,119+14*across);
+    // Raise the stretching arm in front before bringing it across.
+    // The free hand arrives underneath the upper arm, above the elbow.
+    const raise=sm(edge/1.46), across=sm((edge-1.25)/1.26);
+    const assist=sm((edge-1.12)/1.49);
+    o.pu+=1.05*raise;
+    o.cross=sign*assist;
+    hand(side,sign*(22-52*across),59-24*across,138+.45*breath,raise);
+    hand(1-side,-sign*(22-17*assist),31-7.6*assist,109+16.8*assist,sm((edge-.36)/1.65));
   }else if(move.id==='chest'){
+    o.pu+=1.05*k;
     o.trunk=-.07*k;o.headUp=.04*k;
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*37,-17,97+breath);
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*38,-24,95+breath);
   }else if(move.id==='hinge'){
-    o.trunk=1.05*k;o.headUp=.18*k;o.pf-=12*k;o.pu-=6*k;
+    // Rotate from the hips, preserving the slight knee bend rather
+    // than lowering into a squat. Let gravity take the hands down.
+    o.trunk=1.02*k;o.headUp=.095*k;o.pf-=15*k;
+    o.pu=Math.sqrt((DIMS.hipU-DIMS.ankle+.55*k)**2-(15*k)**2)+DIMS.ankle;
     shoulderOf(o,sh);
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*17,17+8*k,sh.u-42+breath);
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*19,sh.f-8,sh.u-53+breath*.35,k);
   }else if(move.id==='calf'){
-    // The stretched leg stays behind, heel grounded. Step out before transferring weight.
-    const step=sm(edge/.95),shift=sm((edge-.95)/1.25);
+    // Split the stance first. Transfer weight only after the front
+    // heel lands. Keep a soft extension on the back leg throughout.
+    const step=sm(edge/1.24),shift=sm((edge-1.24)/1.38);
     const foot=o.feet[1-side];
-    foot.f+=43*step;foot.u+=13*Math.sin(Math.PI*step);
-    o.pf+=11*step+12*shift;o.pu-=7*step+4*shift;o.trunk=.28*shift;o.headUp=.12*shift;
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*14,52,90+breath);
+    foot.f+=52*step;foot.u+=11*Math.sin(Math.PI*step);
+    const travel=26*step+9*shift;
+    o.shift=sign*3.5*Math.sin(Math.PI*step);
+    o.pf+=travel;
+    o.pu=DIMS.ankle+Math.sqrt((DIMS.hipU-DIMS.ankle+1.08*step)**2-travel**2);
+    o.trunk=.26*shift;o.headUp=.12*shift;
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*18,o.pf+8,o.pu+13+breath*.4,sm(edge/1.24));
   }
   return o;
 }
