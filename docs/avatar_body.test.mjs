@@ -1,0 +1,78 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {load} from '../tools/motion_fixture.mjs';
+import {ROUTINE,makePose,movePose} from './avatar_exercise.js';
+
+const skip = !process.env.THREE_MODULE && !process.env.HOME3D_THREE_MODULE;
+
+test('dressed owner keeps neck and sleeve roots buried through exercise, desk, pet and head turns', {skip}, async () => {
+  const {avatar, THREE:T, bone} = await load();
+  const mesh = avatar.root.getObjectByName('outfit-baked');
+  const part = name => mesh.userData.parts.find(p=>p.name==='outfit-'+name);
+  const point = (p,i) => mesh.getVertexPosition(p.vertexStart+i,new T.Vector3());
+  const fit = bone('head').getObjectByName('head-fit');
+  avatar.root.traverse(n=>{if(n.material?.name==='Skin') assert.equal(n.material.visible,false)});
+  function inspect(label) {
+    avatar.root.updateMatrixWorld(true);
+    const neck = part('neck');
+    for(let i=0;i<24;i++){
+      const top = fit.worldToLocal(mesh.localToWorld(point(neck,i)));
+      assert.ok(Math.hypot(top.x/.443,(top.y-.07)/.58,(top.z-.045)/.413)<1,label+' skull gap');
+      const root = point(neck,192+i);
+      assert.ok(root.y<.82 && Math.hypot(root.x,root.z-.035)<.25,label+' exposed root');
+      for(let j=1;j<=8;j++){
+        const a=point(neck,j*24+i);
+        assert.ok(a.distanceTo(point(neck,(j-1)*24+i))<.19,label+' neck stretch');
+        if(a.y>.845 && a.y<.92)
+          assert.ok(Math.hypot(a.x,a.z-.022)<.215,label+' through collar');
+      }
+    }
+    for(const side of ['l','r']){
+      const sleeve=part('continuous-sleeve-'+side);
+      const root=point(sleeve,0);
+      assert.ok(Math.hypot(root.x,(root.z-.035)/.72)<.4 && root.y<.79,label+' detached sleeve');
+      const cap=part('shoulder-cap-'+side);
+      const center=new T.Box3().setFromPoints(Array.from({length:cap.vertexCount},(_,i)=>point(cap,i))).getCenter(new T.Vector3());
+      // Check the deltoid ring where the sleeve exits the shirt, not its buried tip.
+      let overlap=0;
+      for(let i=0;i<18;i++){
+        const v=point(sleeve,8*18+i).sub(center);
+        if(Math.hypot(v.x/.213,v.y/.169,v.z/.196)<1)overlap++;
+      }
+      assert.ok(overlap>=3,label+' shoulder overlap '+overlap);
+    }
+  }
+  const head=bone('head'), rest=head.quaternion.clone();
+  for(const yaw of [-70,0,70]){
+    head.quaternion.copy(rest); head.rotateY(yaw*Math.PI/180); inspect('yaw '+yaw);
+  }
+  head.quaternion.copy(rest);
+  const poses = {desk:{seated:true,lookAt:{x:0,y:72,z:-40}},pet:{play:{phase:'pet',weight:1,bend:1,age:1,target:new T.Vector3(35,41,0)}},
+    leash:{holdLeash:true},walk:{walking:true,walkDistance:65}};
+  for(const id of ['coffee','read'])poses[id]={life:{id,t:1,weight:1}};
+  for(const move of ROUTINE)for(const f of [0,.25,.5,.75])
+    poses[move.id+f]={exercise:{pose:movePose(makePose(),move,f*(move.repTime||move.seconds))}};
+  for(const [label,pose] of Object.entries(poses)){
+    for(let i=0;i<15;i++){
+      avatar.update({x:0,z:0,yaw:0,dt:1/15,visible:true,...pose});
+      if(i%7===0)inspect(label);
+    }
+  }
+});
+
+test('close grain fades continuously in head space and leaves FACE unmasked', {skip}, async()=>{
+  const {THREE:T,avatar,bone}=await load();
+  const m=avatar.root.getObjectByName('outfit-baked'), fit=bone('head').getObjectByName('head-fit');
+  const shader={...T.ShaderLib.standard,uniforms:{}};
+  m.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/diffuseColor.rgb \*= 1.0 \+ bodyDetail/);
+  const camera=new T.PerspectiveCamera();
+  for(const [distance,expected] of [[2,1],[6,.5],[10,0]]){
+    camera.position.copy(fit.localToWorld(new T.Vector3(0,0,-distance)));
+    camera.updateMatrixWorld();
+    m.onBeforeRender(null,null,camera);
+    assert.ok(Math.abs(shader.uniforms.bodyDetail.value-expected)<1e-5);
+  }
+  const face=m.userData.parts.find(p=>p.name==='outfit-oval-face');
+  assert.ok(m.geometry.attributes.bodyRegion.array.slice(face.vertexStart,face.vertexStart+face.vertexCount).every(v=>v===0));
+});

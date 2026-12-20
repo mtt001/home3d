@@ -1,6 +1,6 @@
 // Sparse bind-space morphs. Only the contiguous eye-to-mouth range is uploaded.
 // Absolute offsets from rest avoid drift and preserve the shared skinning draw.
-export function makePortrait(THREE, outfit, fit) {
+export function makePortrait(THREE, outfit, fit, grain = null) {
   const pos = outfit.geometry.attributes.position;
   const matrix = new THREE.Matrix4().copy(outfit.matrixWorld).invert().multiply(fit.matrixWorld);
   const inverse = matrix.clone().invert(), m = matrix.elements;
@@ -31,6 +31,7 @@ export function makePortrait(THREE, outfit, fit) {
     fit.worldToLocal(v);
     cameraX = v.z > 0 ? Math.max(-1,Math.min(1,v.x/v.z)) : 0;
     // Units of head width, including the metre-scaled Walk3D parent.
+    if (grain) grain.value = 1 - THREE.MathUtils.smoothstep(v.length(), 3, 9);
     targetDetail = Math.min(1, Math.max(0,(32-v.length())/12));
   };
   return (dt, play, effort, dogYaw, idle) => {
