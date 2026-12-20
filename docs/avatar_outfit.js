@@ -4,6 +4,7 @@ import { facePerformance } from './face_performance.js';
 const HEAD_FIT = 0.78, HEAD_LIFT = 0.16;
 
 export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmPerUnit = 0 }) {
+  const tailored = home && !new URLSearchParams(globalThis.location?.search).has('legacyStance');
   const bone = (pattern) => Object.entries(bones).find(([name]) => pattern.test(name))?.[1];
   const material = (name) => {
     let found;
@@ -119,6 +120,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
       return u * u * (3 - 2 * u);
     };
+    const palmNormal = new THREE.Vector3(0,0,1).transformDirection(palm.matrixWorld)
+      .transformDirection(torso.matrixWorld.clone().invert());
     const clothRGB = sleeveMaterial.color.toArray();
     const skinTint = faceMaterial.color.toArray().map((v,k) => v / clothRGB[k]);
     let previousTangent, normal;
@@ -129,7 +132,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       center.y -= .066 * Math.exp(-(((t-.35)/.14)**2));
       const tangent = curve.getTangent(t).normalize();
       // Continue into the palm with a rounded, closed end.
-      center.addScaledVector(tangent, 0.13 * cuffT);
+      if (tailored) center.addScaledVector(tangent, .077 * cuffT);
+      else center.addScaledVector(tangent, 0.13 * cuffT);
       if (!normal) {
         const axis = Math.abs(tangent.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
         normal = new THREE.Vector3().crossVectors(tangent, axis).normalize();
@@ -157,6 +161,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const extensor = .09*muscle(.766,.105)*Math.sin(angle+.55);
         const point = center.clone().addScaledVector(normal, radius * (1+extensor) * Math.cos(angle))
           .addScaledVector(binormal, radius * Math.sin(angle));
+        // Flatten the wrist into the dorsal plane instead of ending in a bulb.
+        if (tailored && t>.86) {
+          const depth = point.dot(palmNormal)-center.dot(palmNormal);
+          point.addScaledVector(palmNormal,-depth*smooth(.86,1,t)*(.27+.26*cuffT));
+        }
         positions.push(point.x, point.y, point.z);
         const crease = (0.07 * Math.exp(-(((t - 0.56) / 0.045) ** 2)) * (0.5 + 0.5 * Math.cos(angle)) + 0.035 * Math.max(0, Math.sin(angle * 4 + t * 20)) * smooth(0.5, 0.8, t));   // elbow crook and forearm wrinkles
         const tone = 1 - .19*muscle(.31,.014) - crease - 0.09 * cuffBand - 0.05 * Math.max(0, Math.cos(angle)) * smooth(0, 0.3, t) * (1 - smooth(0.3, 0.5, t));
@@ -220,16 +229,24 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const back = Math.max(0,-Math.cos(a));
         const blade = Math.exp(-(((Math.abs(x)-.245)/.146)**2 + ((y-.47)/.28)**2));
         const drape = .019*belly + .011*chest + .043*back*blade;
+        // Thoracic convexity above a recessed lumbar spine. Leave the hem
+        // on the waistband and blend the upper back into the trapezius.
+        const lumbar = Math.exp(-(((y+.17)/.36)**2));
+        const rib = Math.exp(-(((y-.34)/.26)**2));
+        const fold = Math.sin(7*a+4*y+.65*Math.sin(3*a))*lumbar;
+        const shape = tailored ? .016*fold+.070*back*lumbar-.025*back*rib
+          + .038*Math.max(0,Math.cos(a))*rib : 0;
         const yoke = THREE.MathUtils.smoothstep(y,.22,.65);
         const waist = Math.exp(-(((y+.19)/.29)**2));
         const trap = THREE.MathUtils.smoothstep(y,.67,.861);
         const chestDepth = .032*blade*Math.max(0,Math.cos(a));
         const seam = back*Math.exp(-(((y-.754)/.006)**2)) + Math.exp(-(((y+.762)/.008)**2));
-        pos.setXYZ(i,x*(1+drape+.117*yoke-.055*waist),y+trap*(.07-.126*Math.abs(x)),
+        pos.setXYZ(i,x*(1+drape+.117*yoke-(tailored ? .094 : .055)*waist),
+          y+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0),
           pos.getZ(i)*(1+drape*2-.035*seam-.043*waist)+chestDepth
-          - .059*back*Math.exp(-(((y-.57)/.27)**2)));
+          - .059*back*Math.exp(-(((y-.57)/.27)**2))+shape);
         const t = home ? 1.08 - .29 * belly - .18 * chest - .23 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
-        const tone = t*(1-.28*seam);
+        const tone = t*(1-.28*seam)*(tailored ? 1+.092*fold-.065*back*lumbar : 1);
         cols.push(tone, tone, tone * 1.01);
       }
       shirtGeometry.computeVertexNormals();
@@ -245,7 +262,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     const radiusAt = (y) => {
       for (let i = 1; i < shirtProfile.length; i += 1) {
         const a = shirtProfile[i - 1], b = shirtProfile[i];
-        if (y >= a.y && y <= b.y) return a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+        if (y >= a.y && y <= b.y) {
+          const z = j => tailored ? shirtGeometry.attributes.position.getZ(j) : shirtProfile[j].x;
+          return z(i-1)+(z(i)-z(i-1))*(y-a.y)/(b.y-a.y);
+        }
       }
       return 0;
     };
@@ -296,7 +316,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       add(torso, loft(4, 28, (t, a) => {
         const front = Math.max(0,Math.sin(a));
         const [r,y] = [[.282,.8],[.219,.923],[.217,.959],[.194,.963],[.177,.878]][4*t];
-        return [r*Math.cos(a), y-.086*front**3, .022+r*Math.sin(a)];
+        return [r*Math.cos(a), y-.086*front**3+(tailored ? .052*(1-.65*front**2) : 0), .022+r*Math.sin(a)];
       }), bandMaterial, 'collar');
     }
     if (home) {
@@ -416,7 +436,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const [u, v] = squircle(-a, 2.6), e = rounded(t, .12, .05);
         const smooth = Math.min(1, t / .65);
         const width = (.065 + .04 * smooth * smooth * (3 - 2 * smooth)) * e;
-        return [width * u, -.035 + (.303-.023*u*u) * t, (.038 + .015 * Math.sin(Math.PI * t)-.01*t**4) * e * v];
+        return [width * u, -.035 + (.303-.023*u*u) * t, (.038 + .015 * Math.sin(Math.PI * t)-(tailored ? .017 : .01)*t**4) * e * v];
       });
       add(palm, palmLoft, faceMaterial, `smooth-hand-${side}`);
       // [x offset toward the thumb, length, radius, rest curl toward the palm]: index, middle, ring, little finger.
@@ -428,7 +448,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         color: white,
         geometry: loft(8, 7, (t, a) => {
           const r = radius * (1+.055*Math.exp(-(((t-.78)/.19)**2))) * Math.sqrt(Math.min(1, (1 - t) / .13));
-          return [sign * x + sign * .006 * (x / .068) + r * Math.cos(a), knuckleY - .09 + (.09 + .02) * t, .011*Math.sin(Math.PI*t) - r * Math.sin(a)];
+          return [sign * x + sign * .006 * (x / .068) + r * Math.cos(a), knuckleY - .09 + (.09 + .02) * t, (tailored ? .003 : .011)*Math.sin(Math.PI*t) - r * Math.sin(a)];
         })
       }));
       const nail = new THREE.MeshStandardMaterial({color:0xe5b8a2, roughness:.61});
@@ -468,8 +488,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             }), faceMaterial, `finger-${side}-${finger}-${'abc'[k]}`);
             if (k===2) {
               const plate = add(bone,new THREE.SphereGeometry(1,7,4),nail,'nail-'+side+'-'+finger);
-              plate.scale.set(.66*r,.26*segment,.16*r);
-              plate.position.set(0,.51*segment,.897*r);
+              plate.scale.set(.66*r,.26*segment,(tailored ? .08 : .16)*r);
+              plate.position.set(0,(tailored ? .39 : .51)*segment,(tailored ? .985 : .897)*r);
               plate.rotation.x=-.08;
             }
             parentBone = bone;
@@ -657,14 +677,15 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     // The live rig supplies its measured scale. Include the crest in the 1.23 unit span.
     const fitScale = cmPerUnit > 0 ? 22.3 / (1.23 * cmPerUnit) : HEAD_FIT;
     hp.scale.set(fitScale, fitScale, fitScale*1.09);
-    hp.position.set(0, HEAD_LIFT, .03); head.add(hp);
+    hp.position.set(0, HEAD_LIFT-(tailored ? .026 : 0), .03); head.add(hp);
     // Flared clavicular insertion, paired sternomastoid ridges and deeper nape.
     // Rings run downwards for outward winding. Weights are baked below.
     const neck = loft(8, 24, (u,a) => {
       const t = 1-u, x = Math.cos(a), z = Math.sin(a);
       const tendon = Math.exp(-(((z-.83+.94*t)/.24)**2));
-      const r = .131 + .066*u**2 + .024*t**3 + .019*tendon;
-      return [r*x, -.414+.54*t, -.045+.077*t*t-.013*Math.sin(Math.PI*t)+r*z*(z<0 ? 1.08 : .94)];
+      const r = .131 + .066*u**2 + .024*t**3 + .019*tendon
+        + (tailored ? .005*Math.sin(Math.PI*t)-.015*u : 0);
+      return [r*x, -.414+.54*t, (tailored ? -.023 : -.045)+.077*t*t-.013*Math.sin(Math.PI*t)+r*z*(z<0 ? 1.08 : .94)];
     });
     add(head, neck, faceMaterial, 'neck');
     const originalEyes = material('Eyes'); if (originalEyes) originalEyes.visible = false;
@@ -1042,7 +1063,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         if (source.vertexColors && c) tint.setRGB(c.getX(i), c.getY(i), c.getZ(i)).multiply(source.color); else tint.copy(source.color);
         // Shallow crease bands across the dorsal side of each moving joint.
         if (mesh.name.startsWith('outfit-finger-') && i>=p.count-20 && i<p.count-10)
-          tint.multiplyScalar(.92);
+          tint.multiplyScalar(tailored ? .982 : .92);
         if (/^outfit-(ear|ear-lobe|nose)$/.test(mesh.name)) {
           tint.g*=.94; tint.b*=.92;
         }
@@ -1060,7 +1081,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           skinIndices.push(0,boneSlot(shoulders[Number(x>0)]),0,0);
           skinWeights.push(1-pull,pull,0,0);
         } else if (mesh.name === 'outfit-neck') {
-          const w = THREE.MathUtils.smoothstep(p.getY(i), .85, 1.11);
+          const w = THREE.MathUtils.smoothstep(p.getY(i), tailored ? .93 : .85, tailored ? 1.23 : 1.11);
           skinIndices.push(0,boneSlot(lookup),0,0);
           skinWeights.push(1-w,w,0,0);
         } else {

@@ -844,6 +844,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let clearGazePose = () => {};
   let gazeYaw = 0;
   let gazePitch = 0;
+  const balanced = home && !new URLSearchParams(globalThis.location?.search).has('legacyStance');
+  let standing = 0;
   const gaze = Motion.makeGaze();
   let seatedBefore = null, seatLeanT = 9;
   const footState = { left: null, right: null };
@@ -1292,8 +1294,15 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         bone.rotation.x += pitchPart;
       };
       if (neck && head && neck !== head) {
-        addGaze(neck, gaze.neck.x, gaze.neckP.x);
-        addGaze(head, gaze.head.x, gaze.headP.x);
+        // Keep the cervical column stacked. Counter-rotate at its base so
+        // a downward glance pivots near the ears, not down at the clavicle.
+        const upright = balanced && !crouched && !play ? (1-sitE)*(1-exK)*(1-gaitState.stairsW) : 0;
+        standing += (upright-standing)*(1-Math.exp(-9*gazeDt));
+        const down = Math.max(0,gazePitch);
+        const base = standing*(.085+gaze.neckP.x-.04*down);
+        const level = standing*(.105-.07*gaitState.walkW-.40*down);
+        addGaze(neck, gaze.neck.x, gaze.neckP.x-base);
+        addGaze(head, gaze.head.x, gaze.headP.x+base+level);
       } else addGaze(focusBone, gazeYaw, gazePitch);
       changes.push([focusBone.rotation, 'z', focusBone.rotation.z]);
       focusBone.rotation.z += (.033 + .018*Math.sin(gaitState.clock*.93))*idleW*(1-exK);
@@ -1327,7 +1336,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     playPose?.apply(playNow);
     // Hands holding a leash close round the handle (fingers and thumb curl in).
-    const relaxed = expressive && !seated && !exercise && !crouched && !life ? .24 * gaitState.walkW : 0;
+    const relaxed = expressive && !seated && !exercise && !crouched && !life ? .24 * gaitState.walkW
+      + (balanced ? .18*standing*(1-gaitState.walkW) : 0) : 0;
     if (playPose?.arms && (leashHeld || relaxed > .001) && !play) {
       for (const [i, side] of ['L', 'R'].entries()) {
         const held = Number(Array.isArray(leashHeld) ? leashHeld[i] : leashHeld) || 0;
