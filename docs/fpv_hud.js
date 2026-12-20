@@ -98,12 +98,11 @@ export function createHUD({ host, getActions = () => ({}) }) {
     @media(max-width:1000px){.fpv-hud .quick [data-action="life"] .quick-label{font-size:12px;white-space:normal}}
     /* Workout list: bottom-right, above the look joystick, clear of the quick bar (bottom centre), the minimap (top left)
        and the orbit / dog buttons (top right and 43%). Rows are at least 44 px tall. */
-    .fpv-hud .workout-panel{position:absolute;right:max(76px,calc(env(safe-area-inset-right) + 72px));bottom:max(190px,calc(env(safe-area-inset-bottom) + 176px));width:clamp(168px,17vw,232px);max-height:calc(100% - 340px);overflow:auto;display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--edge,rgba(255,190,140,.5));border-radius:16px;background:rgba(36,26,21,.62);backdrop-filter:blur(14px);box-shadow:0 8px 26px #0005;pointer-events:auto;touch-action:manipulation}
+    .fpv-hud .workout-panel{position:absolute;right:max(76px,calc(env(safe-area-inset-right) + 72px));bottom:max(190px,calc(env(safe-area-inset-bottom) + 176px));width:clamp(212px,17vw,232px);max-height:calc(100% - 340px);overflow:auto;overscroll-behavior:contain;scroll-padding-top:55px;display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--edge,rgba(255,190,140,.5));border-radius:16px;background:rgba(36,26,21,.62);backdrop-filter:blur(14px);box-shadow:0 8px 26px #0005;pointer-events:auto;touch-action:manipulation}
     .fpv-hud .workout-panel .wp-head{position:sticky;top:0;z-index:1;display:flex;gap:2px;background:#332924;border-radius:12px}
     .fpv-hud .wp-head button{flex:1;min-height:44px;color:white;font:600 13px system-ui;padding:2px;white-space:nowrap;background:transparent;border:0;border-radius:9px;cursor:pointer}
     .fpv-hud .wp-head button[aria-pressed=true]{color:#382314;background:#ffd2aa}
     .fpv-hud .workout-panel .wp-row[aria-current=true] .n small{color:#fff}
-    @media(max-height:530px){.fpv-hud .workout-panel{top:54px;bottom:124px;max-height:none;right:12px}}
     .fpv-hud .wp-coach{font-size:14px;line-height:1.6;text-align:center;color:#ffe3cc}
     .fpv-hud .wp-coach:empty{display:none}
     .fpv-hud .wp-view{display:grid;grid-template-columns:repeat(4,1fr);padding:2px;gap:2px;border-radius:12px;background:#211c1ac4}
@@ -125,8 +124,26 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .workout-panel .wp-row[aria-current="true"]{border-color:#ffbd87;background:linear-gradient(135deg,rgba(230,132,62,.92),rgba(192,99,43,.82));box-shadow:0 0 14px #f08a4c88}
     .fpv-hud .workout-panel .wp-row[aria-current="true"] .c{font-size:15px;font-weight:700;color:#fff}
     .fpv-hud .workout-panel .wp-row:active{background:rgba(230,132,62,.55)}
-    @media(max-width:700px){.fpv-hud .workout-panel{right:max(70px,calc(env(safe-area-inset-right) + 64px));bottom:max(190px,calc(env(safe-area-inset-bottom) + 176px));width:clamp(150px,40vw,190px);padding:6px;gap:4px}.fpv-hud .workout-panel .wp-row{padding:3px 8px;font-size:12px}}
-  </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-coach"></div>
+    .fpv-hud .workout-panel>*{flex-shrink:0}
+    .fpv-hud .wp-menu,.fpv-hud .wp-current{display:none}
+    /* On small screens keep only the program selector and the current
+       coaching cue open. The control rail to the right stays reachable. */
+    @media(max-width:920px),(max-height:610px){
+      .fpv-hud .workout-panel{width:228px;max-height:calc(100% - 226px);right:max(68px,calc(env(safe-area-inset-right) + 58px));top:max(70px,calc(env(safe-area-inset-top) + 52px));bottom:auto;padding:6px;gap:4px}
+      .fpv-hud .wp-menu{display:block;color:#ffdbb8;background:#fff1}
+      .fpv-hud .wp-head button{min-width:44px}
+      .fpv-hud .wp-current:not(:empty){display:inline;color:#fff;font-weight:700;margin-right:6px;font-variant-numeric:tabular-nums}
+      .fpv-hud .workout-panel:not([data-expanded=true])>:is(.wp-view,.wp-sound,.wp-row){display:none}
+      .fpv-hud .workout-panel .wp-row{padding:3px 8px}
+      .fpv-hud .wp-coach{font-size:13px;line-height:1.4}
+    }
+    @media(max-width:700px) and (orientation:portrait){
+      .fpv-hud .workout-panel{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));margin:auto;width:auto;max-width:330px;top:calc(max(12px,env(safe-area-inset-top)) + 92px);max-height:calc(100% - 305px - env(safe-area-inset-top))}
+    }
+    @media(orientation:landscape) and (max-height:610px){
+      .fpv-hud .workout-panel{top:max(54px,calc(env(safe-area-inset-top) + 46px));max-height:calc(100% - 192px - env(safe-area-inset-bottom))}
+    }
+  </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-coach"><span class="wp-current"></span><span class="wp-tip"></span></div>
     <div class="wp-view" role="group" aria-label="健身鏡頭" hidden>
       ${Object.entries({auto:'示範',side:'側面',front:'正面',follow:'跟隨'}).map(([id,title])=>
         `<button type="button" data-action="formView" data-move="${id}" aria-label="${title}視角">${title}</button>`).join('')}
@@ -186,11 +203,15 @@ export function createHUD({ host, getActions = () => ({}) }) {
     if (e.type === 'pointerup') { lastTouchFire = performance.now(); e.preventDefault(); }
     try {
       const action=button.dataset.action, invoke=()=>getActions()?.[action]?.(button.dataset.move);
-      if(button.getAttribute?.('aria-disabled')==='true')getActions().explainAction?.(action);
+      if(action==='workoutMenu') setWorkoutMenu(wpanel.dataset.expanded!=='true');
+      else if(button.getAttribute?.('aria-disabled')==='true')getActions().explainAction?.(action);
       else if (['tv','workout','beatToggle','toon','posture','avatar','footstep'].includes(action)) invoke();
       else command(action,(action==='dog'?'鏡頭':'主人')+' → '+(button.getAttribute?.('aria-label')||button.textContent),t=>{
         if(root.isConnected===false||button.disabled)return t.fail('請先進入可操作的視角');
-        invoke();t.done();
+        invoke();
+        if ((action==='formView' || button.classList?.contains('wp-row')) && wpanel?.dataset.expanded==='true')
+          setWorkoutMenu(false);
+        t.done();
       });
     } catch (error) { console.error('FPV HUD action failed', button.dataset.action, error); }
     if(button.closest?.('.dock-quick') && button.getAttribute?.('aria-disabled')!=='true')
@@ -299,9 +320,22 @@ export function createHUD({ host, getActions = () => ({}) }) {
   let wpKey = '', wpCurrent = '', wpCount = '';
   const wpRows = new Map();
   const planned = (m) => m.id==='jog'?'180 步/分':m.paired ? `${m.seconds/2}s × 2` : m.seconds ? `${m.seconds} s` : m.perSide ? `×${m.perSide} 左右` : `×${m.reps}`;
+  function setWorkoutMenu(open) {
+    wpanel.dataset.expanded=String(open);
+    const key=wpanel.querySelector('.wp-menu');
+    if(key){
+      key.setAttribute('aria-expanded',String(open));
+      key.textContent=open?'收起':'選單 ▾';
+    }
+    wpanel.scrollTop=0;
+  }
   function setWorkout(state, moves = []) {
     const show = !!(state?.active && !state.ending && moves.length);
-    if(workoutVisible!==show){workoutVisible=show;wake();}
+    if(workoutVisible!==show){
+      workoutVisible=show;
+      if(show)setWorkoutMenu(false);
+      wake();
+    }
     wpanel.hidden = !show;
     if (soundPanel) soundPanel.hidden = !show || state.program !== 'jog';
     if (!show) { wpCurrent = ''; wpCount = ''; return; }
@@ -321,8 +355,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
       if(head && state.program){
         head.innerHTML=Object.entries({fitness:'健身',stretch:'拉筋',jog:'超慢跑'}).map(([id,title])=>
           `<button type="button" data-action="workoutGo" data-move="${id}-set" aria-label="${title}" aria-pressed="${state.program===id}">${title}</button>`
-        ).join('');
-        wpanel.scrollTop=0;
+        ).join('')+'<button type="button" class="wp-menu" aria-label="動作、鏡頭和節拍設定" data-action="workoutMenu"></button>';
+        setWorkoutMenu(wpanel.dataset.expanded==='true');
       }
       for (const old of wpanel.querySelectorAll('.wp-row')) old.remove();
       for (const m of moves) {
@@ -331,7 +365,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       }
       wpCurrent = ''; wpCount = '';
     }
-    const coach=wpanel.querySelector('.wp-coach');
+    const coach=wpanel.querySelector('.wp-tip');
     if(coach){
       const tip=state.program==='jog'?`${state.count} 步・${state.tip}`:state.tip||'';
       if(coach.textContent!==tip)coach.textContent=tip;
@@ -350,7 +384,12 @@ export function createHUD({ host, getActions = () => ({}) }) {
       }
       wpCurrent = state.move; wpCount = '';
     }
-    if (count !== wpCount) { wpRows.get(state.move).querySelector('.c').textContent = count; wpCount = count; }
+    if (count !== wpCount) {
+      wpRows.get(state.move).querySelector('.c').textContent = count;
+      const current=wpanel.querySelector('.wp-current');
+      if(current)current.textContent=state.program==='jog'?'180 BPM':(moves.find(m=>m.id===state.move)?.name||'')+' '+count;
+      wpCount = count;
+    }
   }
   function doc_createRow(m) {
     const row = document.createElement('button');

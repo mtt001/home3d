@@ -397,6 +397,8 @@ test('R7: the HUD workout list renders both names, highlights the running row, h
     get isConnected() { return true; }
     querySelector(sel) {
       if (sel === '.c' || sel === '.n') return this.cells[sel.slice(1)];
+      if (sel === '.wp-menu') return menu;
+      if (sel === '.wp-current') return compactCount;
       if (sel === '.workout-panel') return panel;
       if (sel === '.status' || sel === '.target') return new Node();
       return button;
@@ -404,6 +406,8 @@ test('R7: the HUD workout list renders both names, highlights the running row, h
     querySelectorAll(sel) { return sel === '.wp-row' ? this.children.filter((x) => x.className === 'wp-row') : []; }
   }
   const panel = new Node(), button = new Node(); button.cells.n = { textContent: '' }; button.querySelector = () => ({ textContent: '' });
+  const menu = new Node(), compactCount = new Node();
+  menu.dataset.action = 'workoutMenu';
   panel.className = 'workout-panel'; panel.hidden = true;
   const root = new Node(), host = new Node();
   const prior = { document: globalThis.document, window: globalThis.window, performance: globalThis.performance, matchMedia: globalThis.matchMedia };
@@ -433,6 +437,28 @@ test('R7: the HUD workout list renders both names, highlights the running row, h
     // tapping a row asks for that move
     for (const fn of root.listeners.click) fn({ type: 'click', target: rows[2], detail: 1, stopPropagation() {}, preventDefault() {} });
     assert.deepEqual(picked, ['jacks']);
+    // On a narrow device the program tabs and count remain, while the
+    // separate settings sheet opens on touch and closes after a choice.
+    assert.equal(menu.getAttribute('aria-expanded'), 'false');
+    assert.match(compactCount.textContent, /平板支撐 4\/15 s/);
+    const touch = target => {
+      for (const fn of root.listeners.pointerup) fn({ type: 'pointerup', pointerType: 'touch', target,
+        stopPropagation() {}, preventDefault() {} });
+    };
+    touch(menu);
+    assert.equal(menu.getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(picked, ['jacks']);
+    touch(menu);
+    assert.equal(menu.getAttribute('aria-expanded'), 'false');
+    touch(menu);
+    rows[2].classList.contains = token => token === 'wp-row';
+    touch(rows[2]);
+    assert.equal(menu.getAttribute('aria-expanded'), 'false');
+    // A touch is followed by a synthetic click on some devices.
+    for (const fn of root.listeners.click) fn({ type: 'click', target: rows[2], detail: 1, stopPropagation() {}, preventDefault() {} });
+    assert.deepEqual(picked, ['jacks', 'jacks']);
+    for (const fn of root.listeners.click) fn({ type: 'click', target: rows[2], detail: 0, stopPropagation() {}, preventDefault() {} });
+    assert.deepEqual(picked, ['jacks', 'jacks', 'jacks']);
     // idle or easing out: hidden
     ex.stop(); run(ex, 0.3); hud.setWorkout(ex.state, ex.routine);
     assert.equal(panel.hidden, true, 'hidden while easing out');
