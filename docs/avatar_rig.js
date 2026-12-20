@@ -108,9 +108,9 @@ export function createArmReach({ THREE, root, parts }) {
   /**
    * @param {THREE.Vector3} target world point
    * @param {'L'|'R'} side
-   * @param {object} [o] weight 0..1, hand (world quaternion for the palm), contact (Palm-space point)
+   * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
@@ -136,7 +136,7 @@ export function createArmReach({ THREE, root, parts }) {
       keep(s.palm);
       s.palm.parent.getWorldQuaternion(qa);
       qb.copy(qa).invert().multiply(hand);
-      s.palm.quaternion.slerp(qb, weight);
+      s.palm.quaternion.slerp(qb, weight * clampNumber(palmWeight, 0, 1));
       s.palm.updateMatrixWorld(true);
     }
     at(s.palm, result.wrist);
@@ -1205,7 +1205,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         for (let i = 0; i < 2; i++) {
           const h = exLast.hands[i];
           gait.place(h.s, h.f, h.u, exTarget);
-          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0.5 ? exHandQ : null });
+          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand: h.floor > 0 ? exHandQ : null, palmWeight: h.floor });
         }
       }
     }
