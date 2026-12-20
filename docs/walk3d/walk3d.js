@@ -731,6 +731,7 @@ function loop(){
   });
   updateCuffs?.(detailed&&ownerHands&&placements.every(Boolean)?owner.palms:null,hands,tips,owner.transfer,dir);
   if(ownerHands&&placements.every(Boolean)){
+    if(detailed)updateClips?.aim(hands,tips,dt);
     leashSystem.update({hands,tips,dt,body:live?p:null,taut:tips.map((tip,i)=>scent?.dog===i||tip.distanceTo(p)>1.2)});
     placements.forEach((q,k)=>{
       if(!walkSpace.clearLine(p.x,p.z,q.x,q.z))leashes[k].visible=false;

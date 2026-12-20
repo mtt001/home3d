@@ -1456,3 +1456,32 @@ test('Paw print repeats across the UV seam, shares one map and keeps the untextu
   garden.update({...frame,beat:parkBeat(9.63),reduced:false});
   assert.equal(ball.material,printed);
 });
+
+test('Leash snap pivots around each D-ring, follows tension and keeps the rope seated',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),update=leashClips(T,scene);
+  const clips=scene.getObjectByName('Leash swivels'),m=new T.Matrix4();
+  assert.ok(clips.geometry.attributes.position.count/3<500);
+  const dogs=[new T.Group(),new T.Group()],up=new T.Vector3(0,1,0);
+  const last=[up.clone(),up.clone()];
+  for(let i=0;i<300;i++){
+    const anchors=dogs.map((dog,k)=>{
+      dog.rotation.y=i*.04+k*Math.PI;
+      return new T.Vector3(k?-.8:.8,.34+.02*Math.sin(i*.09+k),0);
+    });
+    const tips=anchors.map(a=>a.clone().addScaledVector(up,SWIVEL_HEIGHT));
+    const hands=anchors.map(a=>a.clone().add(new T.Vector3(0,.65,i<100?4:i<200?-4:0)));
+    update.aim(hands,tips,1/60);
+    update(dogs,dogs,tips);
+    for(let k=0;k<2;k++){
+      clips.getMatrixAt(k,m);
+      assert.ok(new T.Vector3().setFromMatrixPosition(m).distanceTo(anchors[k])<1e-6);
+      assert.ok(new T.Vector3(0,SWIVEL_HEIGHT,0).applyMatrix4(m).distanceTo(tips[k])<1e-6);
+      const axis=up.clone().transformDirection(m);
+      assert.ok(axis.y>.47&&last[k].angleTo(axis)<.35);
+      if(i===99)assert.ok(axis.z>.85);
+      if(i===199)assert.ok(axis.z<-.85);
+      if(i===299)assert.ok(axis.y>.999);
+      last[k].copy(axis);
+    }
+  }
+});
