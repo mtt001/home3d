@@ -2800,7 +2800,9 @@ function setOverviewSection(on){
   }
   homeWorld.setOverview?.(on);
 }
+let ownerCamera;
 function view(kind) {
+  ownerCamera?.reset();
   if (fpv.active) return;
   setOverviewSection(kind==='overview');
   if (coreFocused && (kind==='top'||kind==='iso')) { aimCore(kind); return; }
@@ -2908,6 +2910,14 @@ try{if(typeof roomRainModule.installRoomRainAudio==='function'){
       return {walls:!lean&&p&&windowMid&&rainSelect?.value==='rain'?roomRainModule.wallCount?.(M.walls,p,windowMid):0,leaning:lean,yaw:p?.yaw,dx:windowMid?.x-p?.x,dy:windowMid?.y-p?.y,dist:p&&windowMid?Math.hypot(p.x-windowMid.x,p.y-windowMid.y):null};}});}}catch(e){console.warn('room rain',e);}
 globalThis.__livingE={curtain:livingCurtain,tv:livingTv,rain:roomRain};   // debug / screenshot hook
 globalThis.__windowLean=windowLean;   // debug / screenshot hook
+if(new URLSearchParams(location.search).get('ownerCamera')!=='0'){
+  try {
+    const {installOwnerCamera}=await import('./owner_camera.js');
+    ownerCamera=installOwnerCamera({T:THREE,host:document.getElementById('stage'),camera,controls,fpv,cx,cy,
+      lean:windowLean,opening:livingOpening,dogs:()=>dogBrain?.poses,section:()=>overviewSection,setSection:setOverviewSection,
+      available:()=>!fpv.active&&!towerMode&&!xrSession.isPresenting()&&!document.body.matches('.journey-active,.street-mode')});
+  } catch(error){console.warn('Owner camera unavailable',error);}
+}
 let lastFrame = 0;
 let xrWasPresenting = false;
 let lifePower=null;
@@ -2984,7 +2994,9 @@ function loop(now=0, frame=null) {
     roomCeiling.visible=homeNear && Number(wh.value)===100 && camera.position.y>0 && camera.position.y<M.wallHeight;
   }
   syncEntryGlass();
+  ownerCamera?.update(dt);
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
+  ownerCamera?.project();
   // Programmatic camera moves do not fire OrbitControls.start. Keep the
   // opening 4F orbit a cutaway even after a small drag or pinch.
   const eyeX=camera.position.x+cx, eyeZ=camera.position.z+cy;
