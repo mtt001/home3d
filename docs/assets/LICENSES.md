@@ -95,3 +95,11 @@ Original painted skin washes for the owner's avatar, approved for public display
 original Home3D dog sculptures. No new artwork or images. Rebuild with
 `npm ci --prefix tools/pack && node tools/pack/build.mjs` and verify with
 `node tools/pack/build.mjs --check` (byte equality and Three r160 decode).
+
+### Walk3D neighbourhood outings
+
+Original Home3D procedural animation and camera effects. The neighbourhood
+reuses the Home3D E1 pedestrian, scooter, street lamp, tree and synthesized
+audio modules. Route points derive from the existing OpenStreetMap road
+and walk data (© OpenStreetMap contributors, ODbL). No recorded audio,
+photographs or new external assets.

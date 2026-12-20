@@ -1,3 +1,4 @@
+import {fadeObstruction} from "../walk_fade.js";
 // Shared helpers for the 1F detail plug-ins (courtyard, gate). Plan centimetres,
 // X east, Z south, Y up. Items are plain data so layouts can be tested without
 // Three.js; build() merges them into one InstancedMesh per finish.
@@ -103,6 +104,7 @@ export function buildMeshes(T, group, {items, blobs}, palette) {
   function mesh(geometry, list, finish, rotated) {
     const m = new T.InstancedMesh(geometry, material(finish), list.length);
     m.name = 'detail ' + finish;
+    if(finish==='front'&&rotated)fadeObstruction(m.material);
     list.forEach((it, i) => {
       dummy.position.set(...it.c);
       dummy.rotation.set(0, rotated ? it.yaw : 0, it.slope ?? 0);

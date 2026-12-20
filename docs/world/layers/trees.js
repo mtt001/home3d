@@ -1,3 +1,4 @@
+import {fadeObstruction} from "../walk_fade.js";
 import * as seasons from '../../weather.js';
 import {streamRegions,streamedTile,disposeStreamedTile} from './stream.js';
 import {paintedGeometry,inPolygon,randomAt,polygonDistance,segmentDistance} from './vegetation.js';
@@ -179,7 +180,7 @@ function acquireTrees(context){
       far:paintedGeometry(T,[
         [new T.CylinderGeometry(.18,.3,5,5).translate(0,2,0),0x77593d],
         [new T.IcosahedronGeometry(3,0).scale(1,1.1,1).translate(0,5.8,0),0x638747]
-      ]),canopy:canopyGeometry(T),material:new T.MeshLambertMaterial({vertexColors:true}),refs:0};
+      ]),canopy:canopyGeometry(T),material:fadeObstruction(new T.MeshLambertMaterial({vertexColors:true})),refs:0};
     r.stopSeason=seasonalCrowns(r);
     resources.set(context,r);
   }

@@ -180,7 +180,7 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
   const hide=()=>meshes.forEach(mesh=>{mesh.visible=false;});
   const centerSets=meshes.map(()=>Array.from({length:LEASH_RINGS},()=>new THREE.Vector3()));
   const sags=[0,0];
-  function update({hands,tips,taut=[],amounts=[]}={}) {
+  function update({hands,tips,taut=[],amounts=[],body=null,dt=1/60}={}) {
     if(!hands||!tips||[...hands,...tips].length!==4||[...hands,...tips].some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite))){hide();return;}
     const assignment=matchLeashHands(hands,tips);
     meshes.forEach((mesh,i)=>{
@@ -188,11 +188,31 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
       if(amount<=0){mesh.visible=false;return;}
       const start=hands[assignment[i]],end=tips[i];
       // A dog that sniffs or lags pulls the rope tight; otherwise it hangs in a soft curve.
-      sags[i]+=((taut[i]?0:leashSag(start.distanceTo(end),100*scale,26*scale))-sags[i])*.3;
+      sags[i]+=((taut[i]?0:leashSag(start.distanceTo(end),(body?145:100)*scale,26*scale))-sags[i])*(1-Math.exp(-21*dt));
       const centers=fillLeashCenters(centerSets[i],start,end,sags[i],amount);
+      if(body&&amount===1)clearBodies(centers,body,tips[1-i],scale);
       updateTubeGeometry(mesh.geometry,centers,.74*scale);mesh.visible=true;
     });
   }
   function dispose(){hide();meshes.forEach(mesh=>{scene.remove(mesh);mesh.geometry.dispose();});materials.forEach(m=>m.dispose());}
   return {update,hide,meshes,dispose};
+}
+
+// Project free rope nodes outside the torso cylinder. Lift the rope over
+// both backs, keeping the two attachment points fixed even on slopes.
+export function clearBodies(nodes,body,other,u){
+  const start=nodes[0],tip=nodes.at(-1);
+  for(let i=1;i<nodes.length-1;i++){
+    const p=nodes[i],x=p.x-body.x,z=p.z-body.z,r=Math.hypot(x,z);
+    if(r<21*u){
+      const a=Math.atan2(start.z-body.z,start.x-body.x);
+      const dx=r>.01*u?x/r:Math.cos(a),dz=r>.01*u?z/r:Math.sin(a);
+      p.x=body.x+dx*21*u;p.z=body.z+dz*21*u;
+    }
+    for(const dog of [tip,other]){
+      const d=Math.hypot(p.x-dog.x,p.z-dog.z)/u;
+      if(d<46)p.y=Math.max(p.y,dog.y+u*Math.min(8,d*.65,(46-d)*.9));
+    }
+  }
+  return nodes;
 }
