@@ -2897,6 +2897,7 @@ function loop(now=0, frame=null) {
       life:true,seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
       hour:(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       workout:()=>fpv.workoutState,
+      ownerActivity:()=>fpv.ownerActivity,
       onWorkoutBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'invite'}})),
       owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
       busy:!!play.game.phase||document.body.classList.contains('journey-active')||towerMode

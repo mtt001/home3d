@@ -7,11 +7,12 @@ const quickIcons = {
   footstep: '<path d="M7 17c-3-5-2-12 2-13s6 4 6 9l-2 5Zm1 3 5 1-1 6-5-1Zm12-5c-2-5 0-11 4-11s5 6 3 11l-3 5Zm0 3 5 3-3 6-5-3Z"/>',
   exit: '<path d="M14 5H6v22h8m5-17 7 6-7 6m-9-6h16"/>',
   dog: '<path d="m8 11-4-5-1 11 5 3m16-9 4-5 1 11-5 3M8 13c0-10 16-10 16 0v7c0 9-16 9-16 0Z"/><path d="m13 20 3 3 3-3m-7-6h1m6 0h1"/>',
+  life: '<path d="M3 15 16 4l13 11M7 13v15h18V13M12 17q0-4 4-1 4-3 4 1 0 3-4 6-4-3-4-6Z"/>',
   workout: '<path d="M4 12v8m4-11v14m16-14v14m4-11v8M8 16h16"/>',
   tv: '<rect x="3" y="8" width="26" height="17" rx="3"/><path d="m11 3 5 5 5-5m-9 26h8"/>',
   toon: '<path d="M16 3C8 3 3 9 3 17s7 12 12 12c4 0 5-3 3-5s0-4 3-4h3c8 0 7-17-8-17Z"/><circle cx="10" cy="13" r="1"/><circle cx="16" cy="9" r="1"/><circle cx="22" cy="13" r="1"/>'
 };
-const quickLabels = { posture:'蹲下', avatar:'第三人稱', footstep:'腳步聲', exit:'退出', dog:'狗狗視角', tv:'坐下看電視', workout:'健身', toon:'動畫風' };
+const quickLabels = { posture:'蹲下', avatar:'第三人稱', footstep:'腳步聲', exit:'退出', dog:'狗狗視角', tv:'坐下看電視', life:'生活模式 Life', workout:'健身', toon:'動畫風' };
 
 // Read the same controls that the actions invoke, including changes from keyboard shortcuts.
 export function quickPresentation(host, doc = document) {
@@ -28,6 +29,7 @@ export function quickPresentation(host, doc = document) {
     footstep:{ label:footstep ? '腳步聲開' : '腳步聲關', pressed:footstep },
     dog:{ label:dog ? '退出狗狗視角' : '狗狗視角', pressed:dog },
     toon:{ label:toon ? '動畫風開' : '動畫風關', pressed:toon },
+    life:{label:host.dataset?.fpvLife==='1'?'停止生活':'生活模式 Life',pressed:host.dataset?.fpvLife==='1'},
     workout:{ label:workout ? '停止健身' : '健身', pressed:workout },
     exit:{ label:'退出' }, tv:{ label:'坐下看電視' }
   };
@@ -71,7 +73,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     @media(any-pointer:coarse) and (min-width:900px){.fpv-hud .quick{gap:16px}}
     @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){.fpv-mini-map:not(.collapsed){width:clamp(76px,21vw,96px)}.fpv-hud .status{top:max(10px,env(safe-area-inset-top));max-width:calc(100% - 190px);overflow:hidden;text-overflow:ellipsis}}
     @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){
-      .fpv-hud .quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 4px;width:min(100% - 12px,380px);bottom:max(4px,env(safe-area-inset-bottom));justify-items:center}
+      .fpv-hud .quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px 4px;width:min(100% - 12px,380px);bottom:max(4px,env(safe-area-inset-bottom));justify-items:center}
       .fpv-hud .quick-icon{width:44px;height:44px}
       .fpv-hud .quick button{gap:1px}
       .fpv-input .joy-area,.fpv-input .look-joy{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 170px)!important}
@@ -86,6 +88,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     @media(any-pointer:coarse){.fpv-hud .reticle{width:12px;height:12px;border-color:#ff9a59}.fpv-hud .reticle:before{left:5px;top:-7px;height:24px;background:#ff9a59}.fpv-hud .reticle:after{left:-7px;top:5px;width:24px;background:#ff9a59}.fpv-mini-map:not(.collapsed){width:clamp(112px,22vw,190px);aspect-ratio:1;overflow:hidden;border:1px solid #f0b17e99;border-radius:50%;background:rgba(113,62,38,.48);backdrop-filter:blur(7px)}.fpv-mini-map .map-card{height:100%;border:0;border-radius:50%;background:transparent;box-shadow:none}.fpv-mini-map .head{height:22px;padding:0 7px;gap:3px}.fpv-mini-map .title{font-size:9px}.fpv-mini-map .live,.fpv-mini-map .sub,.fpv-mini-map .legend{display:none}.fpv-mini-map button{width:24px;height:22px;border:0;background:transparent;font-size:11px}.fpv-mini-map .map-body{height:calc(100% - 22px);overflow:hidden}.fpv-mini-map svg{height:100%;padding:1px 9px 9px}.fpv-mini-map.collapsed{width:42px;height:42px;border-radius:50%;background:var(--hud)}}
     @media(max-height:430px) and (orientation:landscape) and (any-pointer:coarse){.fpv-mini-map:not(.collapsed){width:clamp(92px,18vh,142px)}}
     @media(any-pointer:coarse) and (max-width:600px) and (orientation:portrait){.fpv-mini-map:not(.collapsed){width:clamp(76px,21vw,96px)}}
+    @media(max-width:1000px){.fpv-hud .quick [data-action="life"] .quick-label{font-size:12px;white-space:normal}}
     /* Workout list: bottom-right, above the look joystick, clear of the quick bar (bottom centre), the minimap (top left)
        and the orbit / dog buttons (top right and 43%). Rows are at least 44 px tall. */
     .fpv-hud .workout-panel{position:absolute;right:max(76px,calc(env(safe-area-inset-right) + 72px));bottom:max(190px,calc(env(safe-area-inset-bottom) + 176px));width:clamp(168px,17vw,232px);max-height:calc(100% - 340px);overflow:auto;display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--edge,rgba(255,190,140,.5));border-radius:16px;background:rgba(36,26,21,.62);backdrop-filter:blur(14px);box-shadow:0 8px 26px #0005;pointer-events:auto;touch-action:manipulation}

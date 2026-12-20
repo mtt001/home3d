@@ -72,3 +72,9 @@ Round 1 of the avatar work (2026-12-19) adds a grey baseball cap, a black hiking
 | SHA-256 | `9d1d295238b5647ae5964f71df513f7e1847652bc1f291eb2becb5a091886c14` |
 | File size | 906488 bytes |
 | Budget | 13,481 triangles, one vertex-colour material, seven rigid parts |
+
+## Living home · 2026-12-20
+
+Home3D original procedural geometry and HUD icon in owner_life_pose.js and fpv_hud.js.
+Mug, newspaper, plant, watering can, cookware, chopsticks, bowl, remote, keyboard,
+stool and folding table use Three.js primitives without external assets.

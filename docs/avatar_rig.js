@@ -1,3 +1,4 @@
+import {lifeRig} from './owner_life_pose.js';
 import {createPlayPose} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
@@ -678,7 +679,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
   let actions = {};
   let activeAction = null;
   let bones = {};
-  let playPose;
+  let playPose, lifePose;
   let loaded = false;
   let lastPose = {};
   let clearFallbackPose = () => {};
@@ -881,7 +882,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     return loadPromise;
   };
 
-  function update({ x, z, yaw, stairAt, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt } = {}) {
+  function update({ life, x, z, yaw, stairAt, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt } = {}) {
     const leashes = Boolean(leashesInput);
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
     // External rope renderers opt in explicitly. An omitted flag means free hands.
@@ -1053,6 +1054,11 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
     const walkCycle = cyclePhase ?? gaitState.cycle;
     targetPitch += -0.028 * Math.sin(TAU * 2 * walkCycle + 0.6) * gaitState.walkW;
     // Head leads, neck follows a beat later, the torso joins only for big turns.
+    if(life){
+      targetYaw *= 1-life.weight;
+      const pitch=({stretch:-.26,tv:0,sleep:.55,desk:.16})[life.id]??.38;
+      targetPitch+=(pitch-targetPitch)*life.weight;
+    }
     Motion.stepGaze(gaze, targetYaw, targetPitch, gazeDt);
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the torso leans into the move (weight transfer) before the hips follow.
@@ -1136,6 +1142,8 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
       releaseAnkles=()=>{for(const [bone,pos] of restores)bone.position.copy(pos);releaseAnkles=()=>{};};
       root.updateMatrixWorld(true);
     }
+    if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms);
+    lifePose?.(life);
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a

@@ -1,0 +1,99 @@
+// Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+export function hands(id,t){
+  const wave=Math.sin(t*2),lift=(.5-.5*Math.cos(t*1.35))**3;
+  switch(id){
+    case 'coffee':return [[-13,23,106+2*wave],[11,29-12*lift,110+34*lift]];
+    case 'read':return [[-15,20,91+wave],[15,20,91+wave]];
+    case 'desk':return [[-9,28,80+1.3*Math.sin(14*t)],[10,27,80+1.4*Math.sin(17*t)]];
+    case 'water':return [[-6,26,108+wave],[12,24,110+3*wave]];
+    case 'stretch':return [-1,1].map(s=>[s*(32+16*Math.cos(t)),8,174-14*Math.cos(t)]);
+    case 'cook':return [[-16,24,101],[6+5*wave,30+5*Math.cos(t*2),112+wave]];
+    case 'eat':return [[-10,19,85],[10,24-17*lift,93+25*lift]];
+    case 'tv':return [[-20,9,62],[13,23,76+7*lift]];
+    case 'sleep':return [[-6,12,65+wave*.5],[5,11,67+wave*.5]];
+  }
+}
+
+function build(T,id,extra){
+  const group=new T.Group(),left=new T.Group(),right=new T.Group(),base=new T.Group();
+  group.add(left,right,base);
+  left.name='life-L';right.name='life-R';
+  const wood=0xb57842,ivory=0xfff3dc,ink=0x253341,green=0x429890;
+  function mesh(parent,geo,color,x,y,z){
+    const m=new T.Mesh(geo,new T.MeshStandardMaterial({color,roughness:.65}));
+    m.position.set(x,y,z);parent.add(m);return m;
+  }
+  const box=(p,c,x,y,z,w,h,d)=>mesh(p,new T.BoxGeometry(w,h,d),c,x,y,z);
+  const cup=(p,c,x,y,z,r,h,b=r)=>mesh(p,new T.CylinderGeometry(r,b,h,20),c,x,y,z);
+  const loop=(p,c,x,y,z,r)=>mesh(p,new T.TorusGeometry(r,.85,7,20),c,x,y,z);
+  if(id==='coffee'){
+    loop(right,ivory,0,0,0,3);cup(right,ivory,-7,0,0,4.8,10,4);
+    cup(right,0x492813,-7,5,0,4,.3);
+  }else if(id==='read'){
+    for(const [p,s] of [[left,1],[right,-1]]){
+      box(p,0x155060,7.5*s,0,0,15.2,22,1);
+      box(p,ivory,7.5*s,0,.7,14.7,21,.8);
+      for(let i=0;i<6;i++)box(p,ink,7*s,7-i*2,1.2,11,i?.35:1.5,.1);
+      p.rotation.x=-.45;
+    }
+  }else if(id==='water'){
+    cup(right,green,-9,-6,0,8,15);loop(right,green,0,0,0,5);
+    cup(right,green,-9,-4,-14,1,21,3).rotation.x=-1.12;
+    if(extra==='plant'){
+      cup(base,0xb85632,0,60,-35,10,16,7);
+      for(let i=0;i<8;i++){
+        const a=i*2.4;
+        const leaf=mesh(base,new T.SphereGeometry(1,8,6),i%2?0x507834:0x89ae51,6*Math.cos(a),75+i,-35+6*Math.sin(a));
+        leaf.scale.set(4,12,3);leaf.rotation.z=-.65*Math.cos(a);
+      }
+    }
+  }else if(id==='cook'){
+    box(left,ink,6,-5,-8,3,3,22).rotation.y=-.65;
+    cup(left,ink,16,-9,-16,15,7,12);cup(left,0xc65324,16,-5,-16,13,.5);
+    cup(right,wood,0,-8,-4,.9,30).rotation.x=.48;
+  }else if(id==='eat'){
+    cup(left,ivory,5,0,0,8,9,4);cup(left,0xeac78d,5,4.6,0,7,.5);
+    for(const x of [-1,1])box(right,wood,x,-4,-5,.65,.65,24).rotation.x=-.63;
+    if(extra==='tray'){
+      box(base,wood,0,72,-39,68,3,40);cup(base,ink,0,36,-39,2,72);cup(base,ink,0,1,-39,17,2);
+    }
+  }else if(id==='tv'){
+    box(right,ink,0,0,-4,5,2,17);box(right,0xff6843,0,1,-10,2,.5,2);
+  }else if(id==='desk'){
+    box(base,ink,0,77,-32,35,1,12);
+    for(let i=0;i<4;i++)box(base,0x98acba,0,77.6,-36+i*2.7,31,.4,1.9);
+  }
+  if(extra==='stool'){
+    cup(base,wood,0,43,20,17,4);cup(base,ink,0,21,20,3,42);cup(base,ink,0,1,20,16,2);
+  }
+  return {group,left,right,base};
+}
+
+export function lifeRig(T,root,arms){
+  const cache=new Map(),target=new T.Vector3();
+  let previous;
+  return pose=>{
+    if(previous)previous.visible=false;
+    if(!pose)return;
+    const {id,t,weight,extra}=pose,key=id+extra;
+    if(!cache.has(key)){
+      const prop=build(T,id,extra);cache.set(key,prop);root.add(prop.group);
+    }
+    const {group,left,right,base}=cache.get(key);
+    previous=group;group.visible=true;
+    const points=hands(id,t);
+    base.position.y=-root.position.y;
+    base.scale.setScalar(weight);
+    for(const [i,side] of ['L','R'].entries()){
+      const [s,f,h]=points[i],p=i?right:left;
+      root.localToWorld(target.set(s,h-root.position.y,-f));
+      arms.reachTo(target,side,{weight});
+      arms.grip(side,weight*(['desk','stretch','sleep'].includes(id)?.1:.64));
+      const palm=arms.sides[side].palm;
+      if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
+      p.scale.setScalar(weight);
+    }
+    if(id==='water')right.rotation.x=-.52-.32*Math.sin(t*2);
+    if(id==='coffee')right.rotation.x=.55*(.5-.5*Math.cos(t*1.35))**3;
+  };
+}
