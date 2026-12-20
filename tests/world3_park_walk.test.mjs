@@ -930,3 +930,27 @@ test('Rain impacts stay on the lake, expand at fixed centres and fade away on cl
   for(let i=0;i<120;i++)update(1/60,false,true,frame(4+i/60));
   assert.equal(mesh.visible,false);
 });
+
+test('Folded wings stay bilateral and share one material across the diving head and brood',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene();
+  const family=lakeFamily(T,scene,lake,onLake);
+  const young=scene.getObjectByName('Dahu ducklings'),head=scene.getObjectByName('Dabbling head');
+  const adult=head.parent;
+  assert.ok(young.isInstancedMesh&&young.count===3);
+  assert.equal(young.material,adult.material);
+  assert.equal(head.material,adult.material);
+  assert.equal(young.material.map,null);
+  const triangles=m=>m.geometry.attributes.position.count/3;
+  assert.ok(triangles(adult)+triangles(head)<3000&&triangles(young)<3000);
+  const {position,color}=adult.geometry.attributes,blue=new T.Color(0x3055ae);
+  const sides=new Set();
+  for(let i=0;i<position.count;i++){
+    if(new T.Color().fromBufferAttribute(color,i).getHex()!==blue.getHex())continue;
+    assert.ok(position.getY(i)>0&&position.getZ(i)<0);
+    sides.add(Math.sign(position.getX(i)));
+  }
+  assert.deepEqual(sides,new Set([-1,1]));
+  const mesh=young.geometry;
+  for(let i=0;i<330;i++)family.update(true,1/60,false,false);
+  assert.equal(young.geometry,mesh);
+});

@@ -29,9 +29,9 @@ export function feeding(time){
 }
 
 function bird(T,chick,neck=false){
-  const parts=[],builder=modelBuilder(T);
-  function oval(x,y,z,w,h,d,color){
-    const shape=new T.SphereGeometry(1,10,6).scale(w,h,d).translate(x,y,z);
+  const parts=[];
+  function oval(x,y,z,w,h,d,color,pitch=0,segments=10){
+    const shape=new T.SphereGeometry(1,segments,segments===10?6:4).scale(w,h,d).rotateX(pitch).translate(x,y,z);
     const flat=shape.toNonIndexed(),c=new T.Color(color);
     const rgb=new Float32Array(flat.attributes.position.count*3);
     for(let i=0;i<rgb.length;i+=3)c.toArray(rgb,i);
@@ -44,16 +44,32 @@ function bird(T,chick,neck=false){
     oval(0,.068,.122,.15,.13,.19,chick?0xffda76:0xc48a5d);
     for(const s of [-1,1]){
       oval(s*.129,.111,-.05,.056,.088,.208,chick?0xd99136:0x5f4938);
-      oval(s*.171,.122,-.09,.016,.035,.102,chick?0xfce289:0x466993);
+      // Lay the folded flight feathers along the convex flank. Their tips
+      // sweep up towards the tail, with the coverts overlapping the roots.
+      const feather=(x,y,z,h,d,c,pitch=.18)=>oval(s*x,y,z,.016,h,d,c,pitch,8);
+      feather(.158,.097,-.144,.033,.132,chick?0xbb7031:0x362e31);
+      feather(.172,.12,-.11,.042,.113,chick?0xffdf81:0xffedc4);
+      feather(.178,.12,-.11,.028,.108,chick?0xf6b64b:0x3055ae);
+      for(let j=0;j<3;j++){
+        const y=.088+j*.029,z=.019-j*.012;
+        const x=j===2?.171:.18;
+        feather(x,y,z,.026,.083,chick?0xffdf81:0xc58d59,.28);
+        feather(x+.003,y+.004,z+.009,.021,.074,chick?0xef9f3c:0x805338,.28);
+      }
+      oval(s*.049,.148,-.252,.044,.024,.11,chick?0xe3a244:0x433535,.41,8);
     }
-    builder.box(0,.142,-.259,.16,.06,.14,coat,.42);
-    parts.push(builder.finish());
+    oval(0,.158,-.254,.048,.029,.111,chick?0xffd572:0x60483c,.45,8);
   }
   if(neck||chick){
     oval(0,.212,.172,.101,.056,.099,chick?0xffdd98:0xfff1cd);
     oval(0,.309,.194,.122,.122,.127,head);
-    oval(0,.28,.339,.081,.029,.097,0xffa128);
+    oval(0,.269,.339,.078,.016,.092,0xd97423);
+    oval(0,.276,.34,.081,.009,.094,0x753a23);
+    oval(0,.287,.339,.081,.021,.097,0xffac2e);
+    oval(0,.284,.427,.022,.008,.009,0x643d2e,0,8);
     for(const s of [-1,1]){
+      oval(s*.041,.301,.36,.007,.004,.013,0x683a21,0,8);
+      if(chick)oval(s*.102,.332,.173,.021,.018,.082,0x97522c,-.04,8);
       oval(s*.107,.333,.246,.021,.022,.017,0x161e23);
       oval(s*.123,.34,.249,.006,.006,.006,0xffffff);
     }
@@ -75,6 +91,7 @@ export function lakeFamily(T,scene,water,inside){
   const group=new T.Group(),material=new T.MeshLambertMaterial({vertexColors:true});
   const adult=new T.Mesh(bird(T,false),material),young=new T.InstancedMesh(bird(T,true),material,3);
   const head=new T.Mesh(bird(T,false,true).translate(0,-.16,-.144),material);
+  young.name='Dahu ducklings';
   head.name='Dabbling head';head.position.set(0,.16,.144);adult.add(head);
   const rings=new T.InstancedMesh(new T.RingGeometry(.964,1,44).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({color:0xe3fff5,transparent:true,opacity:.6,depthWrite:false}),3);
