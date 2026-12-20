@@ -357,7 +357,9 @@ test('the same empty bowl follows the left palm across 4C and passes under the t
   }
   console.log('dinner carry', { steps, rinsed, peak });
   assert.ok(steps > 200 && rinsed > 350 && peak < 6);
-  assert.ok(!bowl.parent.parent.visible);
+  // The first dish now leaves the palm for the rack instead of disappearing.
+  assert.equal(bowl.parent.name, 'life-drain');
+  assert.ok(bowl.parent.parent.visible && bowl.material.opacity === 1);
   life.reset();
   avatar.update({ visible: true, dt, x: point.x, z: point.y, yaw, life: life.pose });
   assert.ok(!avatar.root.children.some(o => o.visible && o.getObjectByName('life-R')));
@@ -379,4 +381,68 @@ test('skipping the walk drops the carry state and a direct wash keeps its origin
   for (let i = 0; i < 180; i++) directWash.tick(dt, true, false);
   assert.equal(directWash.pose.id, 'wash');
   assert.ok(!directWash.pose.washBowl);
+});
+
+test('the inverted rim rests on the draining mat while the hands resume washing plates', { skip }, async () => {
+  const { avatar, bone, THREE: T } = await load();
+  const meal = station('eat', M.furniture, nav, nav.spawn());
+  const wash = station('wash', M.furniture, nav, meal.end);
+  const step = (a,t,extra={}) => avatar.update({
+    visible:true, dt, x:wash.end.x, z:wash.end.y, yaw:wash.yaw,
+    life:{...a, t, weight:1, ...extra},
+  });
+  step(meal,3);
+  const bowl = avatar.root.getObjectByName('life-dinner-bowl');
+  const v = new T.Vector3(), previous = v.clone(), anchor = v.clone(), hand = v.clone();
+  let peak=0, wristPeak=0, plateSeen=false;
+  for(let i=0; i<=1200; i++){
+    const t=i/60;
+    step(wash,t,{washBowl:true});
+    const rack = avatar.root.getObjectByName('life-drain');
+    assert.ok(rack.visible && rack.parent.visible);
+    bowl.getWorldPosition(v);
+    const palm = bone('palml').getWorldPosition(new T.Vector3());
+    if(t>12.3){
+      peak=Math.max(peak,v.distanceTo(previous));
+      wristPeak=Math.max(wristPeak,palm.distanceTo(hand));
+    }
+    previous.copy(v);
+    hand.copy(palm);
+    if(i<816)continue;
+    if(i===816){
+      assert.ok(v.distanceTo(palm)<5.1);
+      anchor.copy(v);
+      // Check both feet of the mat against the v13 counter lips, not the basin.
+      const sink = wash.focus;
+      const slats = rack.children[0], matrix = new T.Matrix4();
+      assert.ok(slats.isInstancedMesh && slats.count === 11);
+      for (const support of [0, 1]) {
+        slats.getMatrixAt(support, matrix);
+        for (const x of [-.5,.5]) for (const z of [-.5,.5]) {
+          const foot=slats.localToWorld(new T.Vector3(x,-.5,z).applyMatrix4(matrix));
+          assert.ok(Math.abs(foot.y-sink.h)<.01);
+          assert.ok(Math.abs(foot.x-sink.x)<sink.w/2 && Math.abs(foot.z-sink.y)<sink.d/2);
+          assert.ok(Math.abs(foot.z-sink.y+2)>sink.d*.3 || Math.abs(foot.x-sink.x)>sink.w*.325);
+        }
+      }
+    }
+    assert.equal(bowl.parent,rack);
+    assert.ok(v.distanceTo(anchor)<.01 && bowl.material.opacity===1);
+    const rim = bowl.localToWorld(new T.Vector3(0,4.5,7.6));
+    assert.ok(Math.abs(rack.worldToLocal(rim).y)<.01);
+    assert.ok(Math.abs(bowl.rotation.z-Math.PI)<1e-5);
+    if(t>15){
+      assert.ok(hand.distanceTo(v)>14);
+      const plate=rack.parent.getObjectByName('life-L').children[0];
+      if(plate.visible && plate.scale.x>.99)plateSeen=true;
+    }
+  }
+  console.log('draining mat', {peak,wristPeak,plateSeen});
+  assert.ok(peak<1.5 && wristPeak<4 && plateSeen);
+  step(wash,6);
+  assert.ok(!avatar.root.getObjectByName('life-drain').visible);
+  step(meal,4);
+  assert.equal(bowl.parent.name,'life-L');
+  assert.equal(bowl.rotation.z,0);
+  assert.ok(bowl.children[0].visible);
 });

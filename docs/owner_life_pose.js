@@ -1,4 +1,5 @@
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+import {dryDishes,makeDrain,releaseAt} from './life_drain.js';
 import {bowlMotion,dinnerBowl,carryDinner} from './life_carry.js';
 import {grasp} from './life_transition.js';
 import {nightProps,recliner} from './life_night.js';
@@ -119,12 +120,21 @@ export function lifeRig(T,root,arms,model){
     }
     if(dinner){
       const {bowl,rice}=dinner;
-      const parent=motion?left:dinner.left;
+      const drying=dryDishes&&pose.washBowl;
+      if(drying)prop.rack??=makeDrain(T,group);
+      if(prop.rack){
+        prop.rack.visible=!!drying;
+        prop.rack.children[0].material.opacity=weight;
+      }
+      const parked=drying&&t>=releaseAt;
+      const parent=parked?prop.rack:motion?left:dinner.left;
       if(bowl.parent!==parent)parent.add(bowl);
-      bowl.rotation.z=motion?.tilt??0;
+      if(parked)bowl.position.set(0,4.5,0);
+      else bowl.position.set(5,0,0);
+      bowl.rotation.z=parked?Math.PI:motion?.tilt??0;
       bowl.material.opacity=motion?.opacity??weight;
       rice.material.opacity=(motion?.food??1)*weight;
-      rice.visible=rice.material.opacity>0;
+      rice.visible=!parked&&rice.material.opacity>0;
       if(motion?.sponge)points[1]=motion.sponge;
     }
     base.position.set(0,-root.position.y,0);
