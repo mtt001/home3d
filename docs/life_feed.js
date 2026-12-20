@@ -1,3 +1,4 @@
+import { bowlGaze, watchBowls } from './life_feed_gaze.js';
 // Two servings in the existing 14-second wait / sit / eat sequence.
 import { action, smooth, pulse } from './life_story.js';
 export const serving = new URLSearchParams(globalThis.location?.search).get('lifeServe') !== 'off';
@@ -90,6 +91,7 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
       new T.Matrix4().makeBasis(new T.Vector3(0, -s, 0), new T.Vector3(0, 0, -1), new T.Vector3(s, 0, 0)),
     ),
   );
+  const look = head && watchBowls && bowlGaze(T, root, head);
   const frame = { hands: [new T.Quaternion(), new T.Quaternion()], brace: 0 };
   function prepare(t, points, arms, weight) {
     const { t: beat, side } = action('feed', t);
@@ -102,7 +104,8 @@ export function makeServings(T, { base, right, mesh, box, root, head }) {
     const support = [x - 14, f, h];
     for (let i = 0; i < 3; i++) points[0][i] += (support[i] - points[0][i]) * brace;
     frame.brace = brace;
-    if (head)
+    if (look) look(t, arms, weight * brace);
+    else if (head)
       arms.turn(
         head,
         q.setFromAxisAngle(start.copy(axis).applyQuaternion(root.quaternion), -0.32 * weight * brace),
