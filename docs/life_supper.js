@@ -3,6 +3,20 @@ import { smooth } from './life_story.js';
 
 const enabled = new URLSearchParams(globalThis.location?.search).get('lifeSupper') !== 'off';
 
+// A spoonful settles on the far side of the chopsticks. Lay the peppers
+// across pairs of rounds, leaving a clear path from the centre to the lip.
+// Shape, x/y/z in rice-local cm, yaw, pitch, roll, scale. Fixed offsets
+// keep time jumps and repeat visits stable without a per-frame simulation.
+const pile = [
+  [0, -4.43, 0.61, -0.85,  0.45,  0.04,  0.01, 0.75],
+  [1, -2.96, 0.62,  2.78, -0.27, -0.03,  0.04, 0.79],
+  [0,  1.02, 0.60,  3.45,  1.73,  0.01, -0.06, 0.76],
+  [1, -1.40, 0.63, -3.72, -0.83,  0.04,  0.03, 0.82],
+  [3, -2.31, 1.67, -3.52, -0.43,  0.06, -0.05, 0.80],
+  [2, -3.96, 1.65,  1.23,  0.42, -0.03,  0.06, 0.77],
+  [4,  3.47, 0.62, -0.64,  0.56,  0.06,  0.03, 0.74],
+];
+
 // The rice owns the garnish so it follows the bowl to the table and fades
 // with the last of the rice on the way to the sink.
 export function supper(T, rice, right, mesh) {
@@ -14,10 +28,10 @@ export function supper(T, rice, right, mesh) {
     m.scale.setScalar(0.66);
     return m;
   }
-  const garnish = [2, 1, 3, 4, 0, 2, 1].map((shape, i) => {
-    const a = (i + 0.5) * 2 * Math.PI / 7;
-    const m = piece(rice, shape, 4.6 * Math.cos(a), 0.57, 4.6 * Math.sin(a));
-    m.rotation.set(0.12 * Math.sin(a), -a + 0.4, 0.08);
+  const garnish = pile.map(([shape, x, y, z, yaw, pitch, roll, scale]) => {
+    const m = piece(rice, shape, x, y, z);
+    m.rotation.set(pitch, yaw, roll, 'YXZ');
+    m.scale.setScalar(scale);
     return m;
   });
   const serving = piece(rice, 0, -0.88, 0.58, 0);

@@ -44,3 +44,44 @@ test('4C supper: the centre slice transfers once at full size and alternates on 
   }
   assert.equal(count, 2);
 });
+
+test('supper toppings overlap on one side without blocking the pickup or crossing the rim', { skip }, async () => {
+  const T = await import(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
+  const { supper } = await import('./life_supper.js');
+  const rice = new T.Group();
+  supper(T, rice, new T.Group(), (parent, geo, color, x, y, z) => {
+    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color }));
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  });
+  rice.updateMatrixWorld(true);
+  const centre = rice.getObjectByName('life-supper-centre');
+  const side = rice.children.filter(m => m !== centre);
+  const v = new T.Vector3();
+  for (const m of side) {
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrix);
+      assert.ok(Math.hypot(v.x, v.z) < 7);
+    }
+  }
+  // Sample the actual silhouettes, including the open centres of the strips.
+  const ray = new T.Raycaster();
+  ray.ray.direction.set(0, -1, 0);
+  let total = 0, covered = 0, layered = 0, left = 0;
+  for (let x = -7; x <= 7; x += 0.25) for (let z = -7; z <= 7; z += 0.25) {
+    if (Math.hypot(x, z) > 7) continue;
+    total++;
+    ray.ray.origin.set(x, 5, z);
+    const hits = ray.intersectObjects(side, false);
+    if (!hits.length) continue;
+    assert.ok(Math.hypot(x - centre.position.x, z - centre.position.z) >= 1.55);
+    covered++;
+    if (x < 0) left++;
+    if (hits.length > 1 && hits[0].object !== hits[1].object) layered++;
+  }
+  assert.ok(covered / total > 0.25 && covered / total < 0.60);
+  assert.ok(layered / total > 0.05);
+  assert.ok(left / covered > 0.6);
+});
