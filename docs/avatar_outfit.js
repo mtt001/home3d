@@ -1003,7 +1003,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false }) {
         const map = material.map = new THREE.CanvasTexture(white);
         map.colorSpace = THREE.SRGBColorSpace;
         const image = new Image();
-        image.onload = () => { map.image = image; map.needsUpdate = true; };
+        // WebGL2 allocates immutable storage for the 1x1 fallback on first draw.
+        // Release it before uploading the larger wash, preserving shared map identity.
+        image.onload = () => { map.dispose(); map.image = image; map.needsUpdate = true; };
         image.src = new URL('./assets/owner-wash.webp', import.meta.url).href;
       }
     }
