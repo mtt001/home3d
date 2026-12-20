@@ -98,3 +98,12 @@ test('changing your mind mid-turn bends the current step instead of snapping bac
     assert.ok(gap(frames.at(-1).q,0) < .001);
   }
 });
+
+test('after turning to a counter the last bit of facing drift cannot displace props', {skip}, async () => {
+  for (const hz of [30, 60, 120]) {
+    const frames = await sample({ hz, target: Math.PI, tap: false });
+    const atCounter = frames[Math.ceil(hz * 1.25) + 1];
+    // A prop 50 cm from the torso should stay on its mark to 0.1 mm.
+    assert.ok(50 * gap(atCounter.q, Math.PI) < .01, hz + ' Hz: ' + atCounter.q);
+  }
+});

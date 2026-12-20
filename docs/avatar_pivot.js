@@ -6,13 +6,18 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 export function createHipTurn() {
   let speed = 0;
   return (delta, dt, onFeet) => {
-    const response = 1 - Math.exp(-dt * 9);
     if (!onFeet || dt <= 0) {
       speed = 0;
-      return delta * response;
+      return delta * (1 - Math.exp(-dt * 9));
     }
     // Let the head anticipate a sharp turn. Brake before changing direction.
-    const requested = clamp(delta, -.48, .48) * response / dt;
+    // Settle the last ten degrees before reaching for a fixed prop.
+    // An exponential tail at the walking rate can still drag a cup or
+    // tray sideways after the feet have stopped. Keep angular velocity
+    // continuous, including when the owner reverses direction.
+    const settle = 1 - clamp(Math.abs(delta) / .175, 0, 1);
+    const aim = 1 - Math.exp(-dt * (9 + 13 * settle * settle));
+    const requested = clamp(delta, -.48, .48) * aim / dt;
     const limit = 48 * dt;
     speed += clamp(requested - speed, -limit, limit);
     return speed * dt;
