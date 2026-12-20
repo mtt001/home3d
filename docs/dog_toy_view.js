@@ -40,16 +40,23 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     return {x:p.x+24*Math.cos(p.yaw)+27*Math.sin(p.yaw),y:p.y+24*Math.sin(p.yaw)-27*Math.cos(p.yaw),h:95};
   }
   function close(){
+    delete host.dataset.dogToys;
     game?.stop();game=null;drag=null;pull=0;panel.hidden=true;
     toggle.textContent='🐾 玩具';
     if(model)model.group.visible=false;
   }
-  toggle.onclick=()=>{
+  const switchPanel=()=>{
     if(!panel.hidden){close();return;}
     model??=build();model.group.visible=false;
     miss=false;game=Toys.game?.(brain,Math.random,cue);
+    host.dataset.dogToys='open';
     panel.hidden=false;toggle.textContent='✕ 收玩具';
   };
+  let touchAt=-Infinity;
+  toggle.onpointerup=e=>{
+    if(e.pointerType==='touch'){e.preventDefault();touchAt=performance.now();switchPanel();}
+  };
+  toggle.onclick=e=>{if(!e.detail||performance.now()-touchAt>600)switchPanel();};
   function launch(kind,x=0,y=0){
     const len=Math.hypot(x,y);
     miss=!game?.start(kind,fpv.playOwner,len<7?0:Math.atan2(x,-y),len<7?.48:Math.min(1,len/155));
@@ -91,6 +98,7 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     const {ball,group,rope}=model;
     group.visible=!!toy;
     if(!toy)return;
+
     ball.visible=toy.kind==='ball';rope.visible=!ball.visible;
     if(ball.visible){
       ball.position.set(toy.x-cx,toy.h,toy.y-cy);

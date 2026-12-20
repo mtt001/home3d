@@ -33,6 +33,7 @@ test('both dogs route to food activities then settle at the desk',()=>{
       if(d.activity===kind&&d.state===state&&Math.hypot(d.x-x,d.y-y)<145)seen.add(d.id);
     }
     assert.equal(seen.size,2,id);
+    if(id==='cook')assert.ok(brain.poses.every(p=>p.y>528),'through the open slider into the kitchen');
   }
 });
 test('TV companion curls on a free cushion, never in the owner seat',()=>{

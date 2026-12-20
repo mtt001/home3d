@@ -2858,7 +2858,7 @@ const initialView = new URLSearchParams(location.search).get('view') === 'plante
 view(initialView);
 controls.addEventListener('start',()=>setOverviewSection(false));
 const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,toast,
-  context:()=>({brain:dogBrain,enabled:!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
+  context:()=>({brain:dogBrain,enabled:!document.getElementById('stage').dataset.dogToys&&!fpv.workoutState&&!fpv.ownerActivity&&!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
     !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&!windowLean?.busy&&
     document.getElementById('stage').clientWidth>0})});
 let toys;
