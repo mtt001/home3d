@@ -1,0 +1,28 @@
+import { eatenFraction } from './life_portions.js';
+
+const enabled = new URLSearchParams(globalThis.location?.search).get('lifeDining') !== 'off';
+
+// The director runs just before the dog brain. Consume only the increment
+// for this tick, so a late arrival cannot erase earlier, missed bites.
+export function updateDining(pose, dogs) {
+  if (!enabled || pose.id !== 'feed' || !pose.end || !Number.isFinite(pose.yaw)) return;
+  const cycle = Math.floor(pose.t / 14), t = pose.t % 14;
+  let meal = pose.dining;
+  if (!meal || cycle !== meal.cycle || t < meal.time) {
+    const pair = meal?.cycle === cycle - 1 && meal.eaten.every(n => n > 0.99);
+    meal = pose.dining = { cycle, time: 0, eaten: [0, 0], pair };
+  }
+  // Positions are in plan centimetres. The 4C seated body centres are
+  // about 21 cm from the bowls. Reject other play targets across the aisle.
+  const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw);
+  for (let j = 0; j < 2; j++) {
+    const dog = dogs.find(d => d.id === (j ? '狗-2' : '狗-1'));
+    const side = j ? 14 : -13;
+    const x = pose.end.x + 38 * s + side * c, y = pose.end.y - 38 * c + side * s;
+    const present = dog?.playArrived && !dog.airborne && !dog.speed && Math.hypot(dog.x - x, dog.y - y) < 32;
+    if (!present) meal.pair = false;
+    if (present && dog.state === 'eat')
+      meal.eaten[j] = Math.min(1, meal.eaten[j] + (eatenFraction(t, j) - eatenFraction(meal.time, j)));
+  }
+  meal.time = t;
+}

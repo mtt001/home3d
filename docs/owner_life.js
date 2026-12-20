@@ -1,3 +1,4 @@
+import {updateDining} from './life_dining.js';
 import {onSofa,returnTime} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
@@ -94,7 +95,7 @@ export function station(id,items,nav,start){
   return null;
 }
 
-export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
+export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled}){
   let replay=null;
   const time=()=>replay??clock();
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
@@ -180,6 +181,7 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
       if(arrived&&!align){
         if(!elapsed)last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};
         elapsed+=dt;last.t=elapsed;
+        if(last.id==='feed'&&getMealDogs)updateDining(last,getMealDogs());
       }
       let blendDt=dt;
       if(current&&depart>0&&last?.coffeeExit?.remaining>0){
@@ -265,7 +267,7 @@ export function direct(view,p,walls,pose,still=false){
   const overhead=bowls&&bowlView&&clearance(walls,p,bowlDistance*Math.sin(yaw),-bowlDistance*Math.cos(yaw))>.99;
   // After a completed serving, hold the glance until both dogs sit.
   // Return to the wide shot before the next pour.
-  const exchange=meal&&!still&&exchangeView&&t>=14&&beat<2.3&&
+  const exchange=meal&&!still&&exchangeView&&pose.dining?.pair!==false&&t>=14&&beat<2.3&&
     clearance(walls,p,exchangeRadius*Math.sin(yaw),-exchangeRadius*Math.cos(yaw))>=1;
   // Keep one sightline down the aisle for both pours. A reel cut or
   // moving sideways here would put the sliding screen across the lens.
