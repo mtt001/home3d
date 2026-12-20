@@ -735,7 +735,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const cycleOut={x:0,lift:0};
   const tailRest=tail.position.y;
   const express=expression(isSara);
-  let streetLook=0;
+  let streetLook=0,pairLean=0,pairYaw=0,pairPitch=0,pivotWeight=0,pivotAngle=0;
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
     tail.position.y=tailRest;
@@ -756,7 +756,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     curl+=((sleeping?1:0)-curl)*(1-Math.exp(-dt*(flying?18:4)));
     // Close both lids about the eye centre. Upload vertices only during a blink.
     // Idle variety: now and then a calm dog yawns (head back, eyes shut, deep breath).
-    const calmNow=(asked==='stand'||asked==='idle'||asked==='sit')&&!pose.sofa;
+    const paired=typeof pose.activity==='string'&&pose.activity.startsWith('pair');
+    const calmNow=!paired&&(asked==='stand'||asked==='idle'||asked==='sit')&&!pose.sofa;
     if(yawnT<0&&calmNow&&elapsed>=yawnAt&&dt>0)yawnT=0;
     if(yawnT>=0){yawnT+=dt;if(yawnT>2.4||!calmNow){yawnT=-1;yawnAt=elapsed+24+((Math.sin(elapsed*12.9+seed*40)+1)*.5)*30;}}
     const yawnAmt=pose.activity==='yawn'?Math.sin(Math.PI*clamp(pose.actionTime/2.4,0,1))**2:yawnT>=0?Math.pow(Math.sin(Math.PI*clamp(yawnT/2.4,0,1)),.7):0;
@@ -872,7 +873,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const calm=state==='stand'||state==='idle'||state==='sit';
     stillTime=calm?stillTime+dt:0;
     const cycle=(stillTime+seed*11)%11, calmW=calm?smoothstep(1,2,stillTime):0;
-    const lookAround=calmW*(cycle>1.2&&cycle<5.5?Math.sin((cycle-1.2)/4.3*Math.PI*2)*.5:0);
+    const lookAround=paired?0:calmW*(cycle>1.2&&cycle<5.5?Math.sin((cycle-1.2)/4.3*Math.PI*2)*.5:0);
     const quickSniff=state==='sniff'?.85+.15*Math.sin(elapsed*8):!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
     const sniffAmt=state==='sit'||pose.activity&&pose.activity!=='sniff'?0:Math.max(quickSniff,calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0));
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
@@ -987,18 +988,35 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       paw.position.z+=scratch*w*.13;
       paw.position.y+=scratch*h*(.06+.025*tap);
     }
-    if(nest&&beat<6){
+    // 瑪吉 reaches first. 莎拉 samples the other cheek on the second breath.
+    const greeting=pose.activity==='pairSniff';
+    const restTogether=pose.activity==='pairRest';
+    const sample=beat-(isSara?1.65:.32);
+    const reachNose=greeting?Math.sin(Math.PI*clamp(sample/1.6,0,1))**2:0;
+    const inhale=greeting?.5+.5*Math.sin(beat*15+seed):0;
+    const blendPair=1-Math.exp(-dt*9);
+    pairLean+=((1.94*reachNose+.3*inhale)-pairLean)*blendPair;
+    pairYaw+=((restTogether?-.27*side*smoothstep(3.5,5,beat):greeting?.12*Math.sin(beat*3):0)-pairYaw)*blendPair;
+    pairPitch+=((greeting?-.14+.068*inhale+.13*reachNose:restTogether?-.08:0)-pairPitch)*blendPair;
+    head.position.x+=pairLean;
+    head.rotation.y+=pairYaw;
+    head.rotation.z+=pairPitch;
+    const pivoting=paired&&Number.isFinite(pose.pivot);
+    if(pivoting)pivotAngle=pose.pivot;
+    pivotWeight+=((pivoting?1:0)-pivotWeight)*(1-Math.exp(-dt*16));
+    if((nest&&beat<6)||pivotWeight>.001){
       // Alternate diagonal pairs. Counter-rotate around the plan anchor
       // through stance, then return the raised paw to its next footprint.
-      const angle=nesting(beat),stride=Math.PI/8;
+      const angle=nest?nesting(beat):pivotAngle,stride=Math.PI/8;
+      const strength=nest?1:pivotWeight;
       for(const [i,{hip}] of legs.entries()){
-        const u=(angle/stride+(i===0||i===3?0:.5))%1;
+        const u=((angle/stride+(i===0||i===3?0:.5))%1+1)%1;
         const swing=Math.max(0,(u-.5)*2);
-        const yaw=stride*(u-.25-swing*swing*(3-2*swing));
+        const yaw=strength*stride*(u-.25-swing*swing*(3-2*swing));
         const x=hip.position.x,z=hip.position.z;
         hip.position.x=x*Math.cos(yaw)+z*Math.sin(yaw);
         hip.position.z=z*Math.cos(yaw)-x*Math.sin(yaw);
-        hip.position.y+=3*Math.sin(swing*Math.PI);
+        hip.position.y+=strength*3*Math.sin(swing*Math.PI);
       }
     }
     // Keep the pad at touchdown in plan coordinates. Solve the small residual

@@ -121,6 +121,7 @@ export function createDogPlay(){
   function tick(dt,b,player,enabled,visible=()=>true){
     if(!enabled||!b||b.guiding||b!==brain&&phase||player&&!inside(player)){if(phase)stop();idle=0;return;}
     if(!phase){
+      if(b.pairing){idle=0;return;}
       idle+=dt;
       if(auto&&!b.onSofa&&idle>(player?3:16)){
         start(b,player,player&&greet?'call':'invite',visible);
@@ -374,7 +375,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(!ok){if(actor||game.phase||placing)cancel();else game.tick(dt,brain,null,false);wait=0;}
     else if(placing){status.hidden=false;status.textContent='點地板藏玩具';return;}
     else if(shown&&!actor){
-      if(!brain.onSofa&&game.automatic&&menu.hidden&&(wait+=dt)>3)run('invite');
+      if(!brain.pairing&&!brain.onSofa&&game.automatic&&menu.hidden&&(wait+=dt)>3)run('invite');
     }else if(actor?.action){
       actor.walking=advanceOwner(actor.position,actor.path,dt,home)>0;
       if(!actor.path.length&&fpv.playHand){

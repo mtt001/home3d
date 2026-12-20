@@ -1,3 +1,4 @@
+import {pairRoutine} from './dog_pair.js';
 import {companions} from './life_companions.js';
 import {expressive} from './motion_dynamics.js';
 import * as lifeModule from './dog_life.js';
@@ -438,6 +439,7 @@ export function makeDogBrain(model, items) {
     a.play={heading};a.state=state;a.until=Infinity;return true;
   }
   function rebuild(nextItems) {
+    duet.cancel();
     workout?.stop?.(poses);
     playEnd();
     for(const a of agents)a.visit=a.reserved=null;
@@ -568,6 +570,7 @@ export function makeDogBrain(model, items) {
   // An explicit request bypasses only the spontaneous nap lottery.
   function requestSofa(id){
     const a=agents.find(d=>d.item.id===id);
+    if(a?.nextAction==='pair')duet.cancel();
     if(!a||!room||room.busy||a.life||bout||agents.some(d=>d.play||d.guidePaused||d.guideTarget||d.guideRoute||d.chase))return;
     if(a.visit?.chair||a.reserved?.chair||a.visit?.leaving)return;
     if(!a.visit&&!a.reserved)sofaStep(a,{},0,false,true);
@@ -684,6 +687,14 @@ export function makeDogBrain(model, items) {
     return false;
   }
 
+  const duet=pairRoutine(agents,poses,()=>{
+    if(!lounge)return false;
+    for(let x=660;x<=900;x+=20)for(let y=280;y<=360;y+=20){
+      const p=playPoint({x,y});
+      if(!p||p.x!==x||p.y!==y||!pointInPolygon(x,y,lounge.points))return false;
+    }
+    return true;
+  });
   const family=companions(agents,playMove,playEnd,bowlFor);
   function advance(dt) {
     const cue=room?.workout?.();
@@ -692,7 +703,8 @@ export function makeDogBrain(model, items) {
       if(bout)endBout();
       workout.begin?.(nav,cue);
     }else workout?.stop?.(poses);
-    if (!exercise && (!routine||routine.phase==='active') && !bout && agents.length >= 2 && agents.every(a => !a.life&&!a.visit&&!a.reserved&&!a.play && !a.guidePaused && !a.guideTarget && !a.guideRoute) && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
+
+    if (!exercise && (!routine||routine.phase==='active') && !bout && agents.length >= 2 && agents.every(a => a.nextAction!=='pair'&&!a.life&&!a.visit&&!a.reserved&&!a.play && !a.guidePaused && !a.guideTarget && !a.guideRoute) && Math.min(...agents.map(a => a.clock)) >= nextBoutAt &&
       agents.every(a => !a.path.length && ['idle', 'rest', 'eat'].includes(a.state))) startBout();
     if (bout) {
       bout.elapsed += dt;
@@ -713,6 +725,10 @@ export function makeDogBrain(model, items) {
         a.pantAt=a.clock+12+a.index*3;
         room.onPant?.(a.item.id);
       }
+    }
+    if(duet.step(room,dt,blocked||routine&&routine.phase!=='active')){
+      nextBoutAt=Math.max(nextBoutAt,agents[0].clock+15);
+      return;
     }
     life?.tick?.(room,blocked,routine?.phase);
     for (let i = 0; i < agents.length; i++) {
@@ -811,6 +827,7 @@ export function makeDogBrain(model, items) {
 
   return { get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
+    get pairing(){return agents.some(a=>a.nextAction==='pair');},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
     get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,requestSofa,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,playPoint,playMove,playHold,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

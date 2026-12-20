@@ -113,6 +113,7 @@ export function household(model,agents,free,route){
       if(dog&&go(dog,'company',{x:owner.x+(dog.index?55:-55),y:owner.y+30},{...owner},79)){next=now+15;return;}
     }
     if(now<next||agents.some(a=>a.life)||phase==='sleep'||phase==='nap')return;
+    if(agents.some(a=>a.clock<a.pairWake))return;
     next=now+13+agents[0].random()*13;
     const candidates=agents.filter(a=>ready(a)&&!a.path.length);
     if(!candidates.length){next=now+2;return;}
