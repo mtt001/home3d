@@ -38,10 +38,12 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
   const offset = new T.Vector3(-3, 2, -3),
     turn = new T.Quaternion();
   const vertical = new T.Vector3(0, 1, 0);
-  let elapsed, up, arc, pinch, size;
+  let cycle, time, up, arc, pinch, size;
   function plan({ t, weight, setDown = 0 }, points, arms) {
-    elapsed = Math.max(0, t - 2.3);
-    const time = elapsed % 4.6;
+    const elapsed = Math.max(0, t - 2.3);
+    // Use the same quotient for the wrist and the plate at exact cycle boundaries.
+    cycle = Math.floor(elapsed / 4.6);
+    time = elapsed - cycle * 4.6;
     up = smooth((time - 0.68) / 1.32) - smooth((time - 2.55) / 1.45);
     arc = 4 * up * (1 - up);
     pinch = smooth((time - 0.23) / 0.4) - smooth((time - 2.29) / 0.35);
@@ -68,11 +70,13 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
       20 + (-lip.z - 11) * up + 5 * arc,
       102 + (lip.y + root.position.y - 104) * up + 4 * arc,
     ];
+    plate?.reach(cycle, time, points[1], settle);
   }
   function place(lift, weight, bowl) {
     bowl.position.y = 7 * lift;
     aim.copy(left.position).add(bowl.position);
     aim.y += 5.6;
+    if (plate) aim.add(plate.shift);
     aim.lerp(lip, up);
     aim.z -= 1.5 * up + 5 * arc;
     aim.y += 3 * arc;
@@ -97,7 +101,7 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
     }
     food.position.copy(axis).multiplyScalar(16.8).add(offset);
     food.visible = size > 0 && lift > 0.8;
-    if (plate) return plate.place(elapsed, up, lift, size, weight);
+    if (plate) return plate.place(cycle, time, up, lift, size, weight);
     food.scale.setScalar(size * smooth((lift - 0.8) / 0.2));
     food.material.opacity = leaf.material.opacity = weight;
   }

@@ -2205,3 +2205,68 @@ test('WORLD3 both standing rigs keep pad soles within a centimetre of the sloped
     assert.ok(gaps.every(g=>Math.abs(g)<.01),gaps.join(','));
   }
 });
+
+import {shoeSlope} from '../docs/walk3d/shoe_slope.js';
+
+test('WORLD3 slope aligns soles and cuffs without accumulating a shift in the shared walk',{skip:!threePath},async()=>{
+  const T=await import(threePath),root=new T.Group(),model=new T.Group();
+  root.add(model);model.scale.setScalar(.01);model.rotation.y=.48;
+  root.position.set(277,23,-492);
+  const feet=[],shins=[];
+  for(const x of [-10,10]){
+    const shin=new T.Bone(),foot=new T.Bone();
+    model.add(shin,foot);
+    shin.position.set(x,44,0);foot.position.set(x,4.72,-4);
+    shins.push(shin);feet.push(foot);
+  }
+  root.updateMatrixWorld(true);
+  const cuff=feet.map((f,i)=>shins[i].worldToLocal(f.getWorldPosition(new T.Vector3())));
+  const slope=shoeSlope(T,feet,shins);
+  const pavement=(x,z)=>22.991+.055*(x-277)+.43*(z+492);
+  for(let i=0;i<90;i++){
+    root.updateMatrixWorld(true);
+    slope.update(root,pavement,1,1/60,i===0);
+    for(const [k,foot] of feet.entries()){
+      for(const z of [-14,3]){
+        const v=foot.localToWorld(new T.Vector3(0,-4.72,z));
+        assert.ok(Math.abs(v.y-pavement(v.x,v.z))<1e-6);
+      }
+      const end=shins[k].localToWorld(cuff[k].clone());
+      assert.ok(end.distanceTo(foot.getWorldPosition(new T.Vector3()))<1e-6);
+    }
+    slope.restore();
+    for(const foot of feet){
+      assert.equal(foot.position.y,4.72);
+      assert.equal(foot.quaternion.w,1);
+      assert.equal(foot.userData.shoePlane,undefined);
+    }
+  }
+});
+
+test('WORLD3 shoes preserve swing clearance and ignore missing pavement after seek',{skip:!threePath},async()=>{
+  const T=await import(threePath),root=new T.Group(),foot=new T.Bone();
+  root.add(foot);foot.position.y=.1022;root.updateMatrixWorld(true);
+  const slope=shoeSlope(T,[foot]);
+  slope.update(root,(x,z)=>.4*z,1,1/60,true);
+  const v=foot.localToWorld(new T.Vector3(0,-.0472,0));
+  assert.ok(Math.abs(v.y-.4*v.z-.055)<1e-6);
+  slope.restore();root.updateMatrixWorld(true);
+  slope.update(root,()=>-Infinity,1,1/60,true);
+  assert.equal(foot.position.y,.1022);
+  assert.equal(foot.userData.shoePlane,undefined);
+});
+
+test('WORLD3 planted shoe keeps contact as the owner descends past it',{skip:!threePath},async()=>{
+  const T=await import(threePath),root=new T.Group(),foot=new T.Bone();
+  root.add(foot);
+  const slope=shoeSlope(T,[foot]),pavement=(x,z)=>.43*z;
+  for(let frame=0;frame<11;frame++){
+    slope.restore();
+    root.position.y=.009-.43*frame*1.3/60;
+    foot.position.y=.0472;
+    root.updateMatrixWorld(true);
+    slope.update(root,pavement,1,1/60,frame===0);
+    const toe=foot.localToWorld(new T.Vector3(0,-.0472,-.16));
+    assert.ok(Math.abs(toe.y-pavement(toe.x,toe.z))<.004);
+  }
+});

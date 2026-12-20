@@ -44,3 +44,91 @@ test('4C supper: the centre slice transfers once at full size and alternates on 
   }
   assert.equal(count, 2);
 });
+
+test('supper toppings overlap on one side without blocking the pickup or crossing the rim', { skip }, async () => {
+  const T = await import(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
+  const { supper } = await import('./life_supper.js');
+  const rice = new T.Group();
+  supper(T, rice, new T.Group(), (parent, geo, color, x, y, z) => {
+    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color }));
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  });
+  rice.updateMatrixWorld(true);
+  const centre = rice.getObjectByName('life-supper-centre');
+  const side = rice.children.filter(m => m !== centre);
+  const v = new T.Vector3();
+  for (const m of side) {
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrix);
+      assert.ok(Math.hypot(v.x, v.z) < 7);
+    }
+  }
+  // Sample the actual silhouettes, including the open centres of the strips.
+  const ray = new T.Raycaster();
+  ray.ray.direction.set(0, -1, 0);
+  let total = 0, covered = 0, layered = 0, left = 0;
+  for (let x = -7; x <= 7; x += 0.25) for (let z = -7; z <= 7; z += 0.25) {
+    if (Math.hypot(x, z) > 7) continue;
+    total++;
+    ray.ray.origin.set(x, 5, z);
+    const hits = ray.intersectObjects(side, false);
+    if (!hits.length) continue;
+    assert.ok(Math.hypot(x - centre.position.x, z - centre.position.z) >= 1.55);
+    covered++;
+    if (x < 0) left++;
+    if (hits.length > 1 && hits[0].object !== hits[1].object) layered++;
+  }
+  assert.ok(covered / total > 0.25 && covered / total < 0.60);
+  assert.ok(layered / total > 0.05);
+  assert.ok(left / covered > 0.6);
+});
+
+test('4C dinner: eight distinct pickups, then rice, with the same portions on seek', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(model, () => model.furniture);
+  const life = { ...station('eat', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const { avatar, THREE: T } = await load();
+  const p = life.seat;
+  const opts = { visible: true, dt: 1 / 60, x: p.x, z: p.y, yaw: life.yaw, seated: true, seatOffset: p.seatOffset, life };
+  const picked = new Set();
+  const tip = new T.Vector3(), other = new T.Vector3(), grip = new T.Vector3();
+  let source, worst = 0;
+  for (let frame = 0; frame <= 2410; frame++) {
+    life.t = frame / 60;
+    avatar.update(opts);
+    const beat = Math.max(0, frame - 138);
+    const cycle = Math.floor(beat / 276), tick = beat % 276;
+    const rice = avatar.root.getObjectByName('life-dinner-bowl').children[0];
+    const food = avatar.root.getObjectByName('life-bite');
+    const count = rice.children.filter(m => m.visible).length;
+    assert.equal(count, Math.max(0, 8 - cycle - Number(tick >= 20)));
+    if (tick === 19 && cycle < 8) {
+      source = rice.getObjectByName('life-supper-centre');
+      assert.ok(source.visible && !picked.has(source));
+      picked.add(source);
+    }
+    if (tick < 20 || tick > 126) continue;
+    assert.ok(food.visible);
+    if (cycle >= 8) {
+      assert.equal(food.material.map, rice.material.map);
+      continue;
+    }
+    assert.ok(!source.visible && food.geometry === source.geometry);
+    const [a, b] = food.parent.children;
+    a.localToWorld(tip.set(0, 0, -12));
+    b.localToWorld(other.set(0, 0, -12));
+    food.localToWorld(grip.set([2, 3, 5].includes(cycle) ? 1.35 : 0, 0, 0));
+    worst = Math.max(worst, tip.lerp(other, 0.5).distanceTo(grip));
+  }
+  assert.equal(picked.size, 8);
+  assert.ok(worst < 0.4, 'tip to grip distance in cm: ' + worst);
+  for (const [t, expected] of [[3.5, 7], [36, 0], [2.3 + 7 * 4.6, 1], [14, 5], [41, 0], [2, 8]]) {
+    life.t = t;
+    avatar.update(opts);
+    const rice = avatar.root.getObjectByName('life-dinner-bowl').children[0];
+    assert.equal(rice.children.filter(m => m.visible).length, expected);
+  }
+});

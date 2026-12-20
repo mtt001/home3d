@@ -386,6 +386,7 @@ const shadowCtx=shadowCanvas.getContext('2d'),grad=shadowCtx.createRadialGradien
 grad.addColorStop(0,'#10201688');grad.addColorStop(1,'#10201600');
 shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
+const shadowUp=new V(0,1,0),shadowNormal=new V();
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const audio=createJourneyAudio();
 let lake=null,watchLake=false,closeLens=null,watchFetch=false;
@@ -704,7 +705,7 @@ function loop(){
   const firstFetch=mode===1&&detailed&&!!beat;
   const firstStop=mode===1&&detailed&&!!scent;
   const showHands=firstFetch||firstStop;
-  const ownerHands=owner.update({position:p,direction:dir,beat:detailed?beat:null,walking:moving||!!turn&&playing,visible:mode!==1||showHands,dt,walkDistance:(stride+pivotWalk)*100,playback:turn?1:speed});
+  const ownerHands=owner.update({position:p,direction:dir,pavement,heel:detailed?signal.heel:0,snap,beat:detailed?beat:null,walking:moving||!!turn&&playing,visible:mode!==1||showHands,dt,walkDistance:(stride+pivotWalk)*100,playback:turn?1:speed});
   if(showHands&&!armsView&&owner.palms)armsView=fetchArms(T,man);
   if(showHands&&!armsView)man.visible=false;
   dogTime+=dt;
@@ -817,7 +818,12 @@ function loop(){
     shadows[i].visible=actor.visible;
     shadows[i].position.copy(actor.position);shadows[i].position.y+=.034;
     if(i){shadows[i].quaternion.copy(actor.quaternion);shadows[i].rotateY(Math.PI/2);}
-    else shadows[i].rotation.y=actor.rotation.y;
+    else{
+      const slope=owner.feet?.[0].userData.shoePlane;
+      shadowNormal.set(-(slope?.x||0),1,-(slope?.z||0)).normalize();
+      shadows[i].quaternion.setFromUnitVectors(shadowUp,shadowNormal);
+      shadows[i].rotateY(actor.rotation.y);
+    }
   });
   if(mode===0){
     const aim=p.clone().addScaledVector(dir,.4);aim.y+=.9;

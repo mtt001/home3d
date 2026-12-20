@@ -52,8 +52,10 @@ export function footShadows(T,scene,mask,dogs){
         for(const foot of owner.feet){
           point.setFromMatrixPosition(foot.matrixWorld);
           point.addScaledVector(direction,.052);
-          const y=owner.root.position.y;
-          shade(y,direction.x,direction.z,.235,.115,(point.y-y-.085)/.09,foot,true);
+          const slope=foot.userData.shoePlane;
+          const base=slope?.floor??owner.root.position.y;
+          const y=base+(slope ? .052*(direction.x*slope.x+direction.z*slope.z):0);
+          shade(y,direction.x,direction.z,.235,.115,(point.y-base-.085)/.09,foot,true,slope);
         }
       }
       for(const {dog,node,center} of pads){
