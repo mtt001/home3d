@@ -1,0 +1,63 @@
+// Use the ordinary dog grid for the approach. The lap arc is visual only:
+// the simulation keeps the free takeoff cell for the dog's return.
+import { extendedLife, smooth } from './life_story.js';
+export function companions(agents, move, end, bowlFor) {
+  const slots = new Map();
+  function step(owner, dt) {
+    const id = extendedLife && Number.isFinite(owner?.t) ? owner.id : null;
+    for (const a of agents) {
+      const key = a.item.id;
+      let slot = slots.get(key);
+      const requested = id === 'feed' || (id === 'read' && key === '狗-2');
+      if (slot && (!requested || id !== slot.id || slot.token !== a.play)) {
+        end(slot.token);
+        slots.delete(key);
+        slot = null;
+      }
+      if (!requested || a.visit || a.reserved || a.guidePaused || a.guideRoute || (a.play && !slot)) continue;
+      if (!slot) {
+        const goal =
+          id === 'feed'
+            ? bowlFor(key)
+            : {
+                point: { x: owner.x + 64 * Math.sin(owner.yaw), y: owner.y - 64 * Math.cos(owner.yaw) },
+                heading: owner.yaw + Math.PI / 2,
+              };
+        const token = {};
+        if (!goal || !move(key, goal.point, 92, token)) continue;
+        slot = { id, goal, token, age: 0 };
+        slots.set(key, slot);
+      }
+      if (a.pathIndex < a.path.length) continue;
+      slot.age += dt;
+      slot.token.heading = slot.goal.heading;
+      a.until = Infinity;
+      if (id === 'feed') {
+        const time = owner.t % 14;
+        a.state = slot.age < 1.45 ? 'stand' : slot.age > 1.6 && time > 10.9 ? 'eat' : 'sit';
+      } else {
+        a.state = slot.age < 0.3 ? 'sit' : 'down';
+        if (Math.hypot(a.item.x - owner.x, a.item.y - owner.y) < 105)
+          a.lapTarget = {
+            x: owner.x + 20 * Math.sin(owner.yaw),
+            y: owner.y - 20 * Math.cos(owner.yaw),
+            heading: owner.yaw,
+          };
+      }
+    }
+  }
+  function pose(a, p, dt) {
+    const target = a.lapTarget;
+    if (!target) return;
+    const slot = slots.get(a.item.id);
+    a.lap = Math.max(0, Math.min(1, (a.lap || 0) + ((slot?.id === 'read' ? 1 : -1) * dt) / 0.72));
+    const k = smooth(a.lap);
+    p.x += (target.x - p.x) * k;
+    p.y += (target.y - p.y) * k;
+    p.elevation = 56 * k + 17 * Math.sin(Math.PI * k);
+    p.heading += Math.atan2(Math.sin(target.heading - p.heading), Math.cos(target.heading - p.heading)) * k;
+    p.airborne = k > 0 && k < 1;
+    if (k === 0) a.lapTarget = null;
+  }
+  return { step, pose };
+}

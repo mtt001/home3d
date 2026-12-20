@@ -135,3 +135,9 @@ No street-view pixels, real logos or owner media are included.
 
 Original Home3D procedural light probes, contact gradients and height-field reflections in
 `room_probes.js` and `indoor_light.js`. Generated locally without external imagery.
+### LIFE3 · Household routine
+Original procedural Home3D work in life_kitchen.js, life_story.js,
+life_companions.js and owner_life_pose.js. Includes the articulated door
+and drawer props, milk bottle, table, planters, water, dishes, feed bag,
+kibble and animation curves. No external models, textures or recordings.
+The stir-fry wok, turner, vegetables and clip-on feeding cups are original procedural Home3D props.

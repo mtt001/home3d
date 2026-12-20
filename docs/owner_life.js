@@ -1,4 +1,5 @@
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
+import {additions,frames,extendedLife} from './life_story.js';
 import {findPath} from './fpv_path.js';
 import {seatPose} from './fpv_seats.js';
 import {wallFraction} from './fpv_orbit.js';
@@ -14,6 +15,14 @@ export function scheduled(ms=Date.now()){
   for(let i=day.length-1;i>=0;i--)if(hour>=day[i][0])return day[i];
   return day.at(-1);
 }
+export const storyDay=[...additions,...day.filter(row=>!additions.some(a=>a[0]===row[0]))].sort((a,b)=>a[0]-b[0]);
+export function storyAt(ms=Date.now()){
+ if(!extendedLife)return scheduled(ms);
+ const preview=new URLSearchParams(globalThis.location?.search).get('lifeScene');
+ if(preview){const choice=storyDay.find(row=>row[1]===preview);if(choice)return choice;}
+ const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
+ return storyDay.findLast(row=>hour>=row[0])||storyDay.at(-1);
+}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
 const offset=(p,s,f,yaw=p.yaw)=>({x:p.x+s*Math.cos(yaw)+f*Math.sin(yaw),y:p.y+s*Math.sin(yaw)-f*Math.cos(yaw)});
@@ -26,13 +35,17 @@ export function station(id,items,nav,start){
   const byId=name=>visible.find(i=>i.id===name);
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
-  const item=({coffee:byId('廚房-7'),cook:byId('廚房-6'),desk:byId('書桌-1'),
+  const item=({fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','tv','sleep'].includes(id)&&byId('客廳-2'));
   if(!item)return null;
   const local=(x,y)=>offset(item,x,-y,item.angle||0);
   let goals,seat,focus=item,extra;
   switch(id){
+    case 'fridge': goals=[local(-39,item.d/2+43)];focus=local(-39,item.d/2);break;
+    case 'wash': goals=[local(0,-item.d/2-23)];break;
+    case 'feed': goals=[local(0,item.d/2+48)];break;
+    case 'balcony': goals=[local(-70,-67)];focus=local(-70,-28);extra='plant';break;
     case 'coffee':
     case 'cook': goals=[local(0,-item.d/2-23)];break;
     case 'desk':
@@ -62,7 +75,7 @@ export function station(id,items,nav,start){
   return null;
 }
 
-export function createLife({host,begin,stop,clock=Date.now}){
+export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
   let replay=null;
   const time=()=>replay??clock();
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
@@ -76,7 +89,7 @@ export function createLife({host,begin,stop,clock=Date.now}){
   }
   function start(){
     idle=0;
-    const [,id,label]=scheduled(time());
+    const [,id,label]=select(time());
     current=begin(id);
     if(!current)return;
     elapsed=check=0;host.dataset.fpvLife='1';
@@ -94,7 +107,7 @@ export function createLife({host,begin,stop,clock=Date.now}){
       const before=replay;
       replay=ms;
       if(ms===null){cancel();return;}
-      if(before===null||scheduled(before)[1]!==scheduled(ms)[1]){cancel();start();}
+      if(before===null||select(before)[1]!==select(ms)[1]){cancel();start();}
     },
     toggle(){if(current)cancel();else start();},cancel,
     reset(){replay=null;cancel();fade=0;last=null;},
@@ -107,10 +120,10 @@ export function createLife({host,begin,stop,clock=Date.now}){
         if(idle>=60){start();return;}
       }else if((check+=dt)>=1){
         check=0;
-        if(scheduled(time())[1]!==current.id){cancel();idle=59;}
+        if(select(time())[1]!==current.id){cancel();idle=59;}
       }
       if(current&&!walking&&!current.path?.length){
-        if(!elapsed)last={...current};
+        if(!elapsed)last={...current,replaying:extendedLife&&replay!==null};
         elapsed+=dt;last.t=elapsed;
       }
       fade=Math.max(0,Math.min(1,fade+(current&&elapsed>0?1:-1)*dt*1.6));
@@ -137,27 +150,28 @@ function clearance(walls,p,x,z){
   }
   return k;
 }
-const framing={
+const framing={...frames,
   coffee:[-1.54,119],read:[-.7,94],desk:[1.6,82],water:[1.2,99],
   stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
 };
 export function direct(view,p,walls,pose,still=false){
   if(!pose)return view;
   const {id,t,weight,yaw,seat}=pose;
-  const time=still?0:t%44;
+  const time=still?0:(t*(pose.replaying?5:1))%44;
   const shot=time<12?0:time<23?1:time<32?2:3;
   const u=ease((time-[0,12,23,32][shot])/[12,11,9,12][shot]);
   const [side,h]=framing[id],wide=shot===0,detail=shot===2;
-  const kitchen=id==='cook'||id==='coffee';
+  const kitchen=id==='cook'||id==='coffee'||id in frames;
   const angle=yaw+side*(shot===3&&!kitchen?-1:1)+(u-.5)*(kitchen ? .1 : .2);
-  const radius=(wide?(kitchen?152:225):detail?62:113)*(1-.09*u);
+  const tight=extendedLife&&({fridge:83,feed:106,balcony:107,wash:105})[id];
+  const radius=tight?(detail?tight*.81:tight)*(1-.035*u):(wide?(kitchen?152:225):detail?62:113)*(1-.09*u);
   const start=Math.atan2(view.dx,-view.dz);
   const a=start+weight*Math.atan2(Math.sin(angle-start),Math.cos(angle-start));
   const r=Math.hypot(view.dx,view.dz)*(1-weight)+radius*weight;
   const x=r*Math.sin(a),z=-r*Math.cos(a),k=clearance(walls,p,x,z);
-  const y=wide?seat?158:192:detail?h+32:seat?128:155;
-  const focus=wide?seat?79:98:detail?h:seat?99:131;
-  const ahead=weight*(detail?21:wide?6:10);
+  const y=tight?(id==='feed'?(detail?91:118):detail?h+42:155):wide?seat?158:192:detail?h+32:seat?128:155;
+  const focus=tight?(id==='feed'?(detail?26:47):detail?h:115):wide?seat?79:98:detail?h:seat?99:131;
+  const ahead=weight*(tight?24:detail?21:wide?6:10);
   return {dx:x*k,dz:z*k,y:view.y+(y-view.y)*weight,targetX:Math.sin(yaw)*ahead,
     targetZ:-Math.cos(yaw)*ahead,targetY:view.targetY+(focus-view.targetY)*weight};
 }
