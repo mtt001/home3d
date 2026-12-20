@@ -2826,12 +2826,18 @@ function setOverviewSection(on){
 function view(kind) {
   ownerCamera?.reset();
   if (fpv.active) return;
-  setOverviewSection(kind==='overview');
+  setOverviewSection(kind==='overview'||kind==='living');
   if (coreFocused && (kind==='top'||kind==='iso')) { aimCore(kind); return; }
   if (towerMode) leaveTowerMode();
   camera.fov = 45; camera.updateProjectionMatrix();
   // fit the whole unit: narrow (portrait phone) screens need the camera further back
   const k = Math.max(1, 1.05 / Math.max(camera.aspect, 0.3));
+  if(kind==='living' && overviewModule?.livingPose){
+    const pose=overviewModule.livingPose?.({cx,cy,aspect:camera.aspect});
+    camera.fov=pose.fov;camera.updateProjectionMatrix();
+    camera.position.set(...pose.camera);controls.target.set(...pose.target);
+    controls.update();return;
+  }
   if(kind==='overview' && overviewModule?.overviewPose){
     const pose=overviewModule.overviewPose?.({cx,cy,aspect:camera.aspect});
     camera.fov=pose.fov;camera.updateProjectionMatrix();
@@ -2907,7 +2913,7 @@ const journeyPlayer = worldModule && journeyModule?.installJourney?.({THREE,scen
 },getHomeDogs:()=>[...groups.values()].filter(g=>g.userData.isDog),officeGate:amount=>xrYard?.userData.setOfficeGateOpen?.(amount),entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
 if(new URLSearchParams(location.search).get('journey')==='1')document.getElementById('hikeToggle').click();
 // ---------- end E1 outdoor world hook ----------
-const initialView = new URLSearchParams(location.search).get('view') === 'planter' ? 'planter' : 'overview';
+const initialView = overviewModule?.openingView?.(location.search,items) ?? 'overview';
 view(initialView);
 controls.addEventListener('start',()=>setOverviewSection(false));
 const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,toast,
@@ -3512,6 +3518,7 @@ dogPlanLabels = new Map([...document.querySelectorAll('[data-dog-label]')].map(n
 document.getElementById('furnPlan').onchange = drawPlan;
 document.getElementById('openPlan').onchange = drawPlan;
 buildAll();
+if(initialView==='living') dogBrain?.exploreLounge?.();
 installPlanMeasure({ planEl: document.getElementById('plan'), barEl: document.querySelector('#tplan .hint'), model: M });
 
 // ---------- area table ----------

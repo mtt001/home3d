@@ -22,3 +22,34 @@ test('world defaults on and remembers only explicit choices',()=>{
  writeWorldPreference(true,storage);assert.equal(readWorldPreference(storage),true);
  assert.equal(readWorldPreference(()=>{throw Error();}),true);
 });
+
+test('reload frames both active living-room dogs without intercepting special views',async()=>{
+ const {openingView,livingPose}=await import('./home_overview.js');
+ const {makeDogBrain}=await import('../dog_brain.js');
+ const m=JSON.parse(readFileSync(new URL('../model.json',import.meta.url)));
+ const items=structuredClone(m.furniture);
+ for(const query of ['','?device=ipad13','?v=cache-bust'])assert.equal(openingView(query,items),'living');
+ assert.equal(openingView('?view=planter',items),'planter');
+ for(const q of ['?journey=1','?view=overview'])assert.equal(openingView(q,items),'overview');
+ assert.equal(openingView('',items.filter(f=>f.category!=='dog')),'overview');
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(html,/\nbuildAll\(\);\s*if\(initialView==='living'\) dogBrain\?\.exploreLounge/);
+ const brain=makeDogBrain(m,items);
+ brain.exploreLounge();
+ brain.setLivingRoom({life:true,needs:true,hour:13});
+ const moved=new Set(),sniffed=new Set();
+ for(let i=0;i<120;i++){
+   for(const p of brain.update(1/30)){
+     if(p.state==='walk')moved.add(p.id);
+     if(p.state==='sniff')sniffed.add(p.id);
+     for(const aspect of [1376/860,1133/600,390/844]){
+       const {target:[tx,ty,tz],camera:[x,y,z],fov}=livingPose({cx:0,cy:0,aspect});
+       const length=Math.hypot(y-ty,z-tz),cos=(z-tz)/length,sin=(y-ty)/length;
+       const depth=(y-22)*sin+(z-p.y)*cos;
+       const half=depth*Math.tan(fov*Math.PI/360);
+       assert.ok(Math.abs(p.x-tx)+36<half*aspect&&Math.abs((22-y)*cos-(p.y-z)*sin)+36<half);
+     }
+   }
+ }
+ assert.equal(moved.size,2);assert.equal(sniffed.size,2);
+});

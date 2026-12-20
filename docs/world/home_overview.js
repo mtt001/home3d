@@ -16,3 +16,17 @@ export function readWorldPreference(storage=()=>globalThis.localStorage){
 export function writeWorldPreference(enabled,storage=()=>globalThis.localStorage){
   try{storage().setItem(KEY,String(!!enabled));}catch{}
 }
+
+// Keep the full-building overview available through reset and deep links.
+export function openingView(search,items){
+  const params=new URLSearchParams(search);
+  if(params.get('view')==='planter')return 'planter';
+  if(params.get('view')==='overview'||params.get('journey')==='1')return 'overview';
+  return items.some(f=>f.category==='dog'&&f.visible!==false&&f.x>=608&&f.x<=945&&f.y<=380)
+    ?'living':'overview';
+}
+export function livingPose({cx,cy,aspect=1}){
+  const fit=Math.max(1,.91/Math.max(.35,aspect));
+  const target=[762-cx,24,249-cy];
+  return {fov:49,target,camera:[target[0],24+300*fit,target[2]+248*fit]};
+}
