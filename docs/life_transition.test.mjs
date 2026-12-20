@@ -465,12 +465,15 @@ test('two rinsed plates enter separate slots without clipping the inverted bowl'
   const skin = get('outfit-baked');
   const pads = skin.userData.parts.filter(p=>/^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-l/.test(p.name));
   const v = new T.Vector3(), frameToPlate = new T.Matrix4();
-  let last, peak=0, handoff=0, clearance=Infinity, contacts=0;
+  let last, peak=0, handoff=0, clearance=Infinity, contacts=0, handGap=Infinity;
   for(let i=841; i<=2700; i++){
     const t=i*dt;
     frame(wash,t,true);
     const palm=center(hand);
-    if(last && t>16)peak=Math.max(peak,palm.distanceTo(last));
+    if(last && t>16){
+      peak=Math.max(peak,palm.distanceTo(last));
+      handGap=Math.min(handGap,palm.distanceTo(center(get('life-dinner-bowl'))));
+    }
     last=palm;
     for(const [j,dish] of slots.entries()){
       const age=t-(27.45+14*j);
@@ -514,7 +517,8 @@ test('two rinsed plates enter separate slots without clipping the inverted bowl'
       assert.ok(sep>0,'first plate clearance '+sep+' at '+t);
     }
   }
-  console.log('plate slots', { peak, handoff, clearance, contacts });
+  console.log('plate slots', { peak, handoff, clearance, contacts, handGap });
+  assert.ok(handGap>14);
   assert.ok(contacts>=100);
   assert.ok(peak<4 && slots.every(o=>o.visible));
   frame(wash,6);

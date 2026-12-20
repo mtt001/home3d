@@ -30,7 +30,8 @@ export function plateMotion(pose, hands) {
   const place = mix(lift,[-31,slots[index],111],slide);
   place[2] += 5*Math.sin(Math.PI*slide)-12*lower;
   const wrist = mix(hands[0],place,rinse);
-  wrist[0]-=offset[0];
+  // Sweep around the parked bowl on the way in and on the way out.
+  wrist[0]+=4*pulse(t,1.9,3.25,.45)+7*pulse(t,10.28,11.95,.5)-offset[0];
   wrist[1]+=offset[2];
   wrist[2]-=offset[1];
   const aim = mix(wrist,hands[0],back);
