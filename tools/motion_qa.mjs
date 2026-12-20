@@ -1,4 +1,5 @@
 import { sheet } from './motion_sheet.mjs'; // Offline, fixed-step 4C motion audit. No browser or network assets.
+import { game as toyGame, obstacles, ropePoint } from '../docs/dog_toys.js';
 import { load } from './motion_fixture.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createNav } from '../docs/fpv_nav.js';
@@ -33,6 +34,8 @@ const limits = {
   dog: 0,
   paw: 2,
   pawSlide: 2,
+  ball: 0,
+  rope: 0,
 };
 function clearance(p, r, boxes, record, key) {
   for (const f of boxes) {
@@ -59,6 +62,18 @@ function clearance(p, r, boxes, record, key) {
       Math.max(0, r - Math.hypot(Math.max(u, 0), Math.max(v, 0)) - Math.min(0, Math.max(u, v))),
       f.id,
     );
+  }
+}
+// Signed distance from a sphere to the floor and each rotated solid, in cm.
+export function penetration(p, radius, boxes, record, key) {
+  record(key, Math.max(0, radius - p.y), 'floor');
+  for (const b of boxes) {
+    const x = p.x - b.x, z = p.z - b.y;
+    const u = Math.abs(x * b.c + z * b.s) - b.w / 2;
+    const v = Math.abs(z * b.c - x * b.s) - b.d / 2;
+    const h = Math.max(b.base - p.y, p.y - b.top);
+    const distance = Math.hypot(Math.max(u,0), Math.max(v,0), Math.max(h,0)) + Math.min(0, Math.max(u,v,h));
+    if (distance < radius) record(key, radius - distance, b.id || 'wall');
   }
 }
 export async function audit() {
@@ -288,6 +303,16 @@ export async function audit() {
       if (i >= 45) snap();
     }
   }
+  function paws(item, rig) {
+    rig.root.userData.pawContacts.forEach((down, j) => {
+      const hip = rig.root.getObjectByName(
+        (j < 2 ? 'front' : 'rear') + '-' + (j % 2 ? 'far' : 'near') + '-hip',
+      );
+      const v = new V(item.w * (j < 2 ? 0.045 : -0.023), -item.h * 0.401, 0).applyMatrix4(hip.matrixWorld);
+      stance('paw' + item.id + j, v, down, 'pawSlide');
+      if (down) record('paw', Math.abs(v.y - 0.42));
+    });
+  }
   for (const item of items.filter((f) => f.category === 'dog')) {
     begin(item.id);
     const brain = makeDogBrain(M, structuredClone(items)),
@@ -311,14 +336,7 @@ export async function audit() {
       });
       rig.root.updateMatrixWorld(true);
       clearance(d, item.w / 2, items, record, 'dog');
-      rig.root.userData.pawContacts.forEach((down, j) => {
-        const hip = rig.root.getObjectByName(
-          (j < 2 ? 'front' : 'rear') + '-' + (j % 2 ? 'far' : 'near') + '-hip',
-        );
-        const v = new V(item.w * (j < 2 ? 0.045 : -0.023), -item.h * 0.401, 0).applyMatrix4(hip.matrixWorld);
-        stance('paw' + j, v, down, 'pawSlide');
-        if (down) record('paw', Math.abs(v.y - 0.42));
-      });
+      paws(item, rig);
       advanceOwner(q, [], dt, d);
       const { phase, age } = game,
         bend = phase === 'pet' ? ease(age / 0.52) * ease((3.6 - age) / 0.5) : 0;
@@ -337,6 +355,63 @@ export async function audit() {
       }
       snap(target, hand, rig.root);
     }
+  }
+  for (const name of ['fetch', 'tug']) {
+    begin(name);
+    const q = { x: 845, y: 347, yaw: -Math.PI / 2 };
+    const brain = makeDogBrain(M, structuredClone(items));
+    brain.setLivingRoom({ life: true, needs: true, owner: q, hour: 11 });
+    const boxes = obstacles(brain.toyGrid);
+    const walls = obstacles({ walls: brain.toyGrid.walls, openings: brain.toyGrid.openings });
+    const dogs = items.filter(f => f.category === 'dog').map(item => ({item, rig: makeDogRig(T, item)}));
+    const game = toyGame(brain, () => .99);
+    const rope = name === 'tug';
+    warm(q);
+    if (!game.start(rope ? 'rope' : 'ball', q, 0, .08)) throw Error(name + ' unavailable');
+    const plan = v => ({ x: v.x, y: v.z, h: v.y });
+    const mouth = id => plan(pos(dogs.find(d => d.item.id === id).rig.root.userData.fetchSocket));
+    const phases = new Set();
+    for (let i = 0; i < 1200 && game.phase; i++) {
+      phases.add(game.phase);
+      brain.update(dt);
+      tick(q);
+      clearance(q, 13, items, record, 'owner');
+      for (const {item,rig} of dogs) {
+        const d = brain.poses.find(p => p.id === item.id);
+        const tug = game.phase === 'tug' && game.carrier === d.id ? .45 + game.force / 48 : 0;
+        rig.update(dt, {...d, tug});
+        rig.root.updateMatrixWorld(true);
+        clearance(d, item.w / 2, items, record, 'dog');
+        penetration(new V(d.x, item.w / 2, d.y), item.w / 2, walls, record, 'dog');
+        paws(item, rig);
+      }
+      const [a, b] = brain.poses;
+      const separation = Math.hypot(a.x - b.x, a.y - b.y);
+      row.minGap = Math.min(row.minGap ?? Infinity, separation - (dogs[0].item.w + dogs[1].item.w) / 2);
+      const hand = pos(avatar.playHand);
+      game.tick(dt, q, plan(hand), mouth, Number(i % 120 > 50));
+      const toy = game.toy;
+      if (!toy) break;
+      const target = new V(toy.x, toy.h, toy.y);
+      if (rope) {
+        const start = game.looseEnd ?? plan(hand);
+        let a = ropePoint(start, toy, game.force, 0, new V());
+        penetration(a, 3.7, boxes, record, 'rope');
+        for (let j = 1; j <= 12; j++) {
+          const b = ropePoint(start, toy, game.force, j / 12, new V());
+          const n = Math.ceil(a.distanceTo(b)) || 1;
+          for (let k = 0; k <= n; k++)
+            penetration(a.clone().lerp(b, k / n), 1.35, boxes, record, 'rope');
+          a = b;
+        }
+        penetration(a, 3.7, boxes, record, 'rope');
+        row.force = Math.max(row.force || 0, game.force);
+      } else penetration(target, 3.4, boxes, record, 'ball');
+      snap(target, hand, dogs.find(d => d.item.id === game.carrier)?.rig.root);
+    }
+    if (row.minGap < 0) throw Error(name + ' dogs overlap by ' + -row.minGap + ' cm');
+    row.phases = [...phases].join('/');
+    if (game.phase || (!rope && !game.fetched)) throw Error(name + ' incomplete');
   }
   begin('window');
   const spec = WINDOW_SPECS['客廳臨街窗'],
