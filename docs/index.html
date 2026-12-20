@@ -536,7 +536,8 @@
   <div class="card">
     <aside id="streetCompare" hidden aria-label="街景對照">
       <header><strong>街景對照</strong><button type="button">✕ 關閉</button></header>
-      <div class="street-slot"><p role="status"></p></div>
+      <div class="street-actions"><button type="button" data-reset>位置／朝向重設</button><button type="button" data-retry>重試</button></div>
+      <p role="status"></p><div class="street-slot"></div>
     </aside>
     <div class="stage" id="stage">
       <canvas id="view3d"></canvas>
@@ -676,7 +677,7 @@
 <script type="module">
 import * as THREE from 'three';
 import * as LabelOutdoor from './label_outdoor.js';
-import {installStreetView} from "./streetview_panel.js";
+import {installStreetView,streetPose} from "./streetview_panel.js";
 import {installTouchParity} from './touch_parity.js';
 import {decodeLayout, makeShareUrl, MAX_FRAGMENT_LENGTH} from './layout_share.js';
 import { createFPV } from './fpv.js';
@@ -3014,7 +3015,11 @@ function renderFrame(xrPresenting){
 }
 renderer.setAnimationLoop(loop);
 homeWorld.startDefault?.();
-installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize});
+installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize,
+  resetStreet:async valid=>{
+    await showTower('corner',valid);
+    return towerMode && document.body.classList.contains('street-mode');
+  }});
 
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
 wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100); };
@@ -3122,26 +3127,10 @@ function aimBuilding(kind='tower') {
   camera.fov = 45;
   if (kind === 'corner' || kind === 'shops') {
     document.body.classList.add('street-mode');
-    const target = kind === 'corner'
-      ? new THREE.Vector3(0-cx, -829, 1110-cy)
-      : new THREE.Vector3(1130-cx, -750, 1714-cy);
-    const aspect = Math.max(camera.aspect, 0.01);
-    if (kind === 'corner') {
-      // Face the west/south corner at surveyed street coordinates; move west on wide screens.
-      camera.fov = 71;
-      const x = -Math.max(640, 800 / aspect);
-      camera.position.set(x-cx, -770, 1110 + x*0.42-cy);
-    } else {
-      // Four complete shop bays fit within a minimum 2900-unit horizontal field.
-      camera.fov = 45;
-      const desiredWidth = 2900;
-      const distance = desiredWidth / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect);
-      const start = new THREE.Vector3(100-cx, -750, 3670-cy);
-      const direction = start.sub(target).normalize();
-      const requiredDistance = Math.max(distance, 2100);
-      camera.position.copy(target).add(direction.multiplyScalar(requiredDistance));
-    }
-    controls.target.copy(target);
+    const pose=streetPose(kind,camera.aspect,cx,cy);
+    camera.fov=pose.fov;
+    camera.position.set(...pose.camera);
+    controls.target.set(...pose.target);
     camera.updateProjectionMatrix(); controls.update(); return;
   }
   document.body.classList.remove('street-mode');
@@ -3166,7 +3155,7 @@ function aimBuilding(kind='tower') {
   controls.target.copy(target); camera.position.copy(target).add(direction.multiplyScalar(distance));
   camera.updateProjectionMatrix(); controls.update();
 }
-async function showTower(kind='tower') {
+async function showTower(kind='tower',valid=()=>true) {
   if (towerMode) { if(coreFocused)clearCoreFocus(); aimBuilding(kind); return; }
   if (!towerRoot) {
     if (!towerLoading) towerLoading = loadOptional('./tower.js').then(module => {
@@ -3178,7 +3167,7 @@ async function showTower(kind='tower') {
     }).finally(() => { towerLoading = null; });
     try { if (!await towerLoading) return; } catch (error) { console.error('大樓模型載入失敗', error); toast('大樓模型載入失敗，請稍後再試'); return; }
   }
-  if (towerMode) return;
+  if (!valid() || towerMode) return;
   setOverviewSection(false);
   homePerformance.setTower?.(true);
   towerReturnState = {
