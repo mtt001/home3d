@@ -1,3 +1,5 @@
+import { wokSlices } from './life_vegetables.js';
+import { wokSteam } from './life_steam.js';
 import { fridgePull, pullEnabled } from './life_pull.js';
 import { crockEnabled, utensilCrock } from './life_crock.js';
 import {toolGrip,panGrip} from './life_tool_grip.js';
@@ -146,17 +148,21 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     cup(left, iron, 18, -7, -18, 17, 8, 11);
     cup(left, steel, 18, -3, -18, 17.2, 0.7);
     cup(left, iron, 18, -2.5, -18, 16.4, 0.6);
+    const slices = wokSlices(T);
     const greens = Array.from({ length: 15 }, (_, i) => {
-      const veg = box(left, [0xea7023, 0x669833, 0xd13c2b, 0xffce65, 0xb8cf65][i % 5], 0, 0, 0, 4, 2.6, 5);
+      const veg = slices ? mesh(left, slices[i % slices.length], 0xffffff, 0, 0, 0)
+        : box(left, [0xea7023, 0x669833, 0xd13c2b, 0xffce65, 0xb8cf65][i % 5], 0, 0, 0, 4, 2.6, 5);
+      if (slices) veg.material.vertexColors = true;
       veg.name = 'life-wok-' + i;
       return veg;
     });
     const spatula = group(right);
     cup(spatula, wood, 0, -6, 0, 1.25, 25);
     box(spatula, steel, 0, -20, 0, 7, 8, 1.3);
-    const steam = drops(left, 0xffedcf, 3);
+    const vapour = wokSteam(T, left);
+    const steam = vapour ? null : drops(left, 0xffedcf, 3);
     const crock = watchStove && toolGrip && crockEnabled && utensilCrock(T,root,base,spatula,mesh);
-    const cook = (time) => {
+    const cook = (time, weight) => {
       const a = action(id, time);
       drawer.position.z = 9 * a.drawer;
       if (crock) crock.settle(right,drawer);
@@ -176,7 +182,8 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
         veg.rotation.set(0.18 + toss * (1 + i * 0.19), phase, 0.2 + toss);
         cook.scoop?.(veg);
       });
-      steam.forEach((m, i) => {
+      vapour?.(time, weight);
+      steam?.forEach((m, i) => {
         const k = (time * 0.63 + i / 3) % 1;
         m.position.set(18 + 6 * Math.sin(time + i), 2 + 18 * k, -18 + i);
         m.scale.setScalar(Math.sin(Math.PI * k));

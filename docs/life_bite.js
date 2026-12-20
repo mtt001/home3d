@@ -1,3 +1,4 @@
+import { supper } from './life_supper.js';
 import { smooth } from './life_story.js';
 import { setDownTime } from './life_transition.js';
 
@@ -10,12 +11,16 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
   const neck = nod && head.parent?.name === 'Neck' && head.parent;
   const torso = neck && neck.parent?.name === 'Torso' && neck.parent;
   const sticks = right.children.slice();
-  const food = mesh(right, new T.SphereGeometry(1.65, 12, 8), 0xffad40, 0, 0, 0);
+  const plate = supper(T, left.getObjectByName('life-dinner-bowl')?.children[0], right, mesh);
+  const food = plate?.food ?? mesh(right, new T.SphereGeometry(1.65, 12, 8), 0xffad40, 0, 0, 0);
   food.name = 'life-bite';
   food.material.transparent = true;
-  const leaf = mesh(food, new T.SphereGeometry(1, 10, 6), 0x478429, 0, 0.92, 0);
-  leaf.scale.set(1.25, 0.74, 1.4);
-  leaf.material.transparent = true;
+  let leaf;
+  if (!plate) {
+    leaf = mesh(food, new T.SphereGeometry(1, 10, 6), 0x478429, 0, 0.92, 0);
+    leaf.scale.set(1.25, 0.74, 1.4);
+    leaf.material.transparent = true;
+  }
   const lip = new T.Vector3(),
     aim = new T.Vector3(),
     axis = new T.Vector3(),
@@ -33,9 +38,10 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
   const offset = new T.Vector3(-3, 2, -3),
     turn = new T.Quaternion();
   const vertical = new T.Vector3(0, 1, 0);
-  let up, arc, pinch, size;
+  let elapsed, up, arc, pinch, size;
   function plan({ t, weight, setDown = 0 }, points, arms) {
-    const time = Math.max(0, t - 2.3) % 4.6;
+    elapsed = Math.max(0, t - 2.3);
+    const time = elapsed % 4.6;
     up = smooth((time - 0.68) / 1.32) - smooth((time - 2.55) / 1.45);
     arc = 4 * up * (1 - up);
     pinch = smooth((time - 0.23) / 0.4) - smooth((time - 2.29) / 0.35);
@@ -91,6 +97,7 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
     }
     food.position.copy(axis).multiplyScalar(16.8).add(offset);
     food.visible = size > 0 && lift > 0.8;
+    if (plate) return plate.place(elapsed, up, lift, size, weight);
     food.scale.setScalar(size * smooth((lift - 0.8) / 0.2));
     food.material.opacity = leaf.material.opacity = weight;
   }

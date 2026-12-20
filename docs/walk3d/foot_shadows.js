@@ -31,14 +31,15 @@ export function footShadows(T,scene,mask,dogs){
   });
   const point=new T.Vector3();
   let count=0;
-  function shade(y,dx,dz,length,width,lift,key,shoe=false){
+  function shade(y,dx,dz,length,width,lift,key,shoe=false,plane){
     onContact?.(key,point,dx,dz,lift,shoe);
     const w=Math.max(0,Math.min(1,1-lift));
     if(w===0)return;
     const opacity=w*w*(3-2*w);
     for(let i=0;i<4;i++){
       const along=(i===0||i===3?-1:1)*length,across=(i<2?-1:1)*width;
-      xyz.setXYZ(count,point.x+along*dx+across*dz,y+.006,point.z+along*dz-across*dx);
+      const x=along*dx+across*dz,z=along*dz-across*dx;
+      xyz.setXYZ(count,point.x+x,y+.006+(plane?plane.x*x+plane.z*z:0),point.z+z);
       rgba.setW(count++,opacity);
     }
   }
@@ -58,8 +59,9 @@ export function footShadows(T,scene,mask,dogs){
       for(const {dog,node,center} of pads){
         if(!dog.visible)continue;
         node.localToWorld(point.copy(center));
-        const y=dog.position.y,yaw=dog.rotation.y;
-        shade(y,Math.cos(yaw),-Math.sin(yaw),.096,.076,(point.y-y-.005)/.046,node);
+        const plane=dog.userData.pawPlane,yaw=dog.rotation.y;
+        const y=dog.position.y+Math.min(.006,plane?.drop??0)+(plane?plane.x*(point.x-dog.position.x)+plane.z*(point.z-dog.position.z):0);
+        shade(y,Math.cos(yaw),-Math.sin(yaw),.096,.076,(point.y-y-.005)/.046,node,false,plane);
       }
     }
     batch.visible=count>0;
