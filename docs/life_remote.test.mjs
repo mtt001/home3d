@@ -36,6 +36,7 @@ test('4C TV: lift from cushion, point at screen, press and lower', { skip }, asy
   let step = 0,
     gap = 0,
     aim = 0,
+    forearm = 0,
     frames = 0,
     lowest = Infinity,
     angle = 0,
@@ -68,6 +69,10 @@ test('4C TV: lift from cushion, point at screen, press and lower', { skip }, asy
     if (t > 4.9 && t < 5.6) {
       head.localToWorld(eye.set(0, 0.211, 0.256));
       look = Math.max(look, (forward.angleTo(v.copy(screen.position).sub(eye)) * 180) / Math.PI);
+      const elbow = bone('lowerarmr').getWorldPosition(v);
+      const palm = bone('palmr').getWorldPosition(eye);
+      forward.subVectors(palm, elbow);
+      forearm = Math.max(forearm, (forward.angleTo(v.subVectors(screen.position, palm)) * 180) / Math.PI);
       aim = Math.max(
         aim,
         (forward.set(0, 0, -1).transformDirection(remote.matrixWorld).angleTo(v.copy(screen.position).sub(tip)) *
@@ -93,8 +98,9 @@ test('4C TV: lift from cushion, point at screen, press and lower', { skip }, asy
     }
     if (t < 4.84 || t > 5.63) assert.ok(hit > 0.45 && key.position.y > 1.3 && !led.material.emissive.g);
   }
-  console.log({ frames, step, gap, aim, look, lowest, angle });
+  console.log({ frames, step, gap, aim, forearm, look, lowest, angle });
   assert.ok(frames >= 14 && gap < 0.08 && lowest > -0.01);
+  assert.ok(forearm < 2, 'elbow to wrist should point at the screen throughout the press');
   assert.ok(aim < 0.3 && look < 2 && step < 1.8 && angle < 2.5);
   delete globalThis.__tvScreenMesh;
   avatar.update({
