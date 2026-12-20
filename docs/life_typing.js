@@ -116,7 +116,7 @@ export function keyboard(T, base, root, head, box) {
       frame.hands[i].copy(root.quaternion).multiply(hand);
       points[i] = [i ? 7.8 : -7.8, 31, 83.92];
     }
-    mouse?.update(t, beat, points[1], panel);
+    mouse?.update(t, beat, points[1], panel, pose.yaw);
     return frame;
   };
 }

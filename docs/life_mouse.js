@@ -11,6 +11,15 @@ export function deskMouse(T, base, page, box) {
   const pad = box(support, 0x253943, 22.5, 76.58, -42, 14, 1.06, 21);
   pad.name = 'life-mouse-pad';
   box(support, 0x477574, 22.5, 77.16, -42, 13.6, 0.12, 20.6);
+  // Clamp at the front lip of the 4C desk. The lower jaw stays
+  // under the 3 cm top and stops short of the recessed apron.
+  const clamp = new T.Group();
+  support.add(clamp);
+  clamp.name = 'life-mouse-clamp';
+  const steel = 0x354454;
+  box(clamp, steel, 0, 73.8, -0.94, 5, 4.5, 1.7);
+  box(clamp, steel, 0, 72.35, -0.02, 5, 1.2, 3.5);
+  box(clamp, steel, 0, 75.47, -5.5, 4.8, 1.14, 9.4);
   const mouse = new T.Group();
   mouse.name = 'life-mouse';
   support.add(mouse);
@@ -38,13 +47,16 @@ export function deskMouse(T, base, page, box) {
   box(pointer, 0xffb448, 0, 0, 0, 0.39, 3, 0.05);
   for (const s of [-1, 1]) box(pointer, 0xffb448, 0, 1.5 * s, 0, 1.35, 0.29, 0.05);
 
+  const up = new T.Vector3(0, 1, 0);
   const frame = { bend: 0 };
-  frame.update = (time, beat, wrist, panel) => {
+  frame.update = (time, beat, wrist, panel, yaw) => {
     support.visible = !!panel;
     if (!panel) {
       frame.bend = 0;
       return;
     }
+    clamp.rotation.y = yaw - panel.angle;
+    clamp.position.set(-49, 0, 15).applyAxisAngle(up, clamp.rotation.y);
     const active = time >= 4.9 && beat >= 3.98;
     const hold = active ? pulse(beat, 3.98, 5.98, 0.46) : 0;
     const click = active ? pulse(beat, 4.51, 5.47, 0.14) : 0;
