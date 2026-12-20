@@ -117,3 +117,8 @@ reuses the Home3D E1 pedestrian, scooter, street lamp, tree and synthesized
 audio modules. Route points derive from the existing OpenStreetMap road
 and walk data (© OpenStreetMap contributors, ODbL). No recorded audio,
 photographs or new external assets.
+
+## RENDER3 · 2026-12-20
+
+Original Home3D procedural light probes, contact gradients and height-field reflections in
+`room_probes.js` and `indoor_light.js`. Generated locally without external imagery.
