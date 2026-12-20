@@ -1923,3 +1923,34 @@ test('WORLD3 a paused pickup stays steady and a manual return eases out of the l
   step(beat,true);step(null,true);
   assert.equal(camera.position.y,1.63);
 });
+
+test('WORLD3 fetch hides shoulders and torso, fades both elbows and restores shared materials',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE:T,avatar}=await load();
+  const body=avatar.root.getObjectByName('outfit-baked');
+  const geometry=body.geometry,material=body.material,draw=fetchArms(T,avatar.root);
+  const seen=new Set();
+  draw(true,()=>{
+    assert.notEqual(body.material,material);
+    assert.equal(body.material.transparent,true);
+    const {color,skinIndex,skinWeight}=body.geometry.attributes;
+    for(const i of body.geometry.index.array){
+      let weight=0;
+      for(let j=0;j<4;j++){
+        const name=body.skeleton.bones[skinIndex.getComponent(i,j)].name;
+        const w=skinWeight.getComponent(i,j);
+        if(/^(LowerArm|Palm|Thumb|MiddleHand|Fingers|fseg-)/i.test(name))weight+=w;
+        if(w>.5&&name.startsWith('LowerArm')&&color.getW(i)>0&&color.getW(i)<1)seen.add(name);
+        if(w>.5&&name.startsWith('Palm'))assert.equal(color.getW(i),1);
+      }
+      if(color.getW(i)>0)assert.ok(weight>.45);
+    }
+  });
+  assert.deepEqual(seen,new Set(['LowerArmL','LowerArmR']));
+  assert.equal(body.material,material);
+  assert.equal(body.geometry,geometry);
+  assert.equal(geometry.attributes.color.itemSize,3);
+  assert.throws(()=>draw(true,()=>{throw Error('draw interrupted');}),/draw interrupted/);
+  assert.equal(body.material,material);
+  assert.equal(body.geometry,geometry);
+});

@@ -1,32 +1,40 @@
-// Keep the original skinning, finger poses and materials. Only the triangle
-// list changes while looking out through the owner's eyes.
+// First-person fetch only. Keep the rig and finger animation intact and
+// fade the sleeve towards the elbow without changing the shared outfit.
+function forearmView(T,mesh){
+  const source=mesh.geometry,{skinIndex:skin,skinWeight:weights,color}=source.attributes;
+  if(!mesh.isSkinnedMesh||!skin||!weights||!source.index||!mesh.material.visible)return null;
+  const distal=mesh.skeleton.bones.map(b=>/^(lowerarm|palm|thumb|middlehand|fingers|fseg-)/i.test(b.name));
+  const rgba=new T.Float32BufferAttribute(new Float32Array(skin.count*4),4);
+  for(let i=0;i<skin.count;i++){
+    // The sleeve stores torso first even when its influence is zero.
+    let weight=0;
+    for(let j=0;j<4;j++)if(distal[skin.getComponent(i,j)])weight+=weights.getComponent(i,j);
+    const alpha=smooth((weight-.45)/.55);
+    rgba.setXYZW(i,color?.getX(i)??1,color?.getY(i)??1,color?.getZ(i)??1,alpha);
+  }
+  const indices=source.index.array,keep=[];
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i],b=indices[i+1],c=indices[i+2];
+    if(rgba.getW(a)||rgba.getW(b)||rgba.getW(c))keep.push(a,b,c);
+  }
+  if(!keep.length)return null;
+  const geometry=new T.BufferGeometry();
+  for(const [key,value] of Object.entries(source.attributes))geometry.setAttribute(key,value);
+  geometry.setAttribute('color',rgba);
+  geometry.setIndex(keep);
+  const material=mesh.material.clone();
+  material.vertexColors=true;
+  material.transparent=true;
+  material.alphaTest=.001;
+  material.onBeforeCompile=mesh.material.onBeforeCompile;
+  material.customProgramCacheKey=mesh.material.customProgramCacheKey;
+  return {geometry,material};
+}
+
 export function fetchArms(T,root){
   const views=[];
   root.traverse(mesh=>{
-    if(!mesh.isMesh)return;
-    const source=mesh.geometry,skin=source.attributes.skinIndex;
-    let arms=null;
-    if(mesh.isSkinnedMesh&&skin&&source.index){
-      // Keep the whole shirt attached to the sleeves. The head and
-      // its accessories are the only surfaces around the lens.
-      const head=mesh.skeleton.bones.map(b=>/^(head|neck)/i.test(b.name));
-      const weights=source.attributes.skinWeight,hide=new Uint8Array(skin.count);
-      for(let i=0;i<skin.count;i++)for(let j=0;j<4;j++){
-        if(head[skin.getComponent(i,j)]&&weights.getComponent(i,j)>.35)hide[i]=1;
-      }
-      const indices=source.index.array,keep=[];
-      for(let i=0;i<indices.length;i+=3){
-        const a=indices[i],b=indices[i+1],c=indices[i+2];
-        if(!hide[a]&&!hide[b]&&!hide[c])keep.push(a,b,c);
-      }
-      if(keep.length===indices.length)arms=source;
-      else if(keep.length){
-        arms=new T.BufferGeometry();
-        for(const [key,value] of Object.entries(source.attributes))arms.setAttribute(key,value);
-        arms.setIndex(keep);
-      }
-    }
-    views.push({mesh,source,arms});
+    if(mesh.isMesh)views.push({mesh,arms:forearmView(T,mesh)});
   });
   return (active,draw)=>{
     if(!active)return draw();
@@ -34,13 +42,17 @@ export function fetchArms(T,root){
       for(const view of views){
         const {mesh,arms}=view;
         view.visible=mesh.visible;
-        if(arms)mesh.geometry=arms;
-        else mesh.visible=false;
+        view.source=mesh.geometry;
+        view.material=mesh.material;
+        if(arms){
+          mesh.geometry=arms.geometry;
+          mesh.material=arms.material;
+        }else mesh.visible=false;
       }
-      draw();
+      return draw();
     }finally{
-      for(const {mesh,source,visible} of views){
-        mesh.geometry=source;mesh.visible=visible;
+      for(const {mesh,source,material,visible} of views){
+        mesh.geometry=source;mesh.material=material;mesh.visible=visible;
       }
     }
   };
