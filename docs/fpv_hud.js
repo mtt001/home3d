@@ -141,7 +141,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
   function pointerStart(event) { heldPointers.add(event.pointerId); wake(); }
   function pointerEnd(event) { heldPointers.delete(event.pointerId); if (!heldPointers.size) wake(); }
   root.addEventListener('pointerdown', e => { e.stopPropagation(); wake(); });
-  let lastTouchFire = 0;
+  let lastTouchFire = -Infinity;
   function fire(e) {
     const button = e.target.closest?.('[data-action]'); if (!button || button.disabled) return;
     e.stopPropagation();
