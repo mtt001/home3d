@@ -286,7 +286,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     }
     const coach=wpanel.querySelector('.wp-coach');
     if(coach){
-      const tip=state.program==='jog'?`${state.count} 步 · ${state.tip}`:state.tip||'';
+      const tip=state.program==='jog'?`${state.count} 步・${state.tip}`:state.tip||'';
       if(coach.textContent!==tip)coach.textContent=tip;
     }
     const count = state.program==='jog' ? state.direction : state.program==='stretch' ? `${state.direction||''} ${state.count}s` : state.move === 'plank' || state.move === 'rest' ? `${state.count}/${state.total} s` : `${state.count}/${state.total}`;

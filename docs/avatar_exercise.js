@@ -345,14 +345,14 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION } = 
     if(routine===JOG){
       const count=Math.floor(beatAt(time)),seconds=Math.floor(time+1e-9);
       const elapsed=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
-      return {label:`原地超慢跑 · ${elapsed} · ${count} 步`,count,total:SPM,
+      return {label:`原地超慢跑・${elapsed}・${count} 步`,count,total:SPM,
         direction:count?(count%2?'左':'右'):'預備',tip:jogTips[Math.floor(seconds/8)%jogTips.length]};
     }
     if(routine===STRETCH){
       const {side,left,edge}=stretchPhase(move,time);
       const direction=move.paired?(side?'右側':'左側'):'';
       const cue=left<=2?'回正':edge<2?'伸展':'保持';
-      return {label:[move.name,direction,cue,left+' 秒'].filter(Boolean).join(' · '),count:left,total:move.seconds/(move.paired?2:1),direction};
+      return {label:[move.name,direction,cue,left+' 秒'].filter(Boolean).join('・'),count:left,total:move.seconds/(move.paired?2:1),direction};
     }
     if (move.seconds) return { label: `${move.name} ${move.en} ${Math.floor(time)} s`, count: Math.floor(time), total: move.seconds };
     const rep = Math.min(move.reps - 1, Math.floor(time / move.repTime));
