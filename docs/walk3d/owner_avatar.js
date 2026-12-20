@@ -24,7 +24,7 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }).catch(() => { failed = true; });
     return loading;
   }
-  function update({position, direction, walking, visible, dt}) {
+  function update({position, direction, walking, visible, dt, walkDistance, playback}) {
     if (visible && !loading) load();
     root.position.copy(position);
     root.visible = visible;
@@ -39,7 +39,7 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }
     // The shared rig computes foot grounding using world-space centimetres.
     rigScene.add(avatar.root);
-    avatar.update({x:0,z:0,yaw:-yaw,walking,holdLeash:true,visible,dt});
+    avatar.update({x:0,z:0,yaw:-yaw,walking,walkDistance,playback,holdLeash:true,visible,dt});
     root.add(avatar.root);
     root.updateMatrixWorld(true);
     if (!visible || !palms?.palml || !palms?.palmr) return null;

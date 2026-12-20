@@ -110,7 +110,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   const stops = createStopQueue({plan:(from, to) => findMapPath(nav, from, to, M)});
   let driveX=0,driveY=0,travelled=0,routeSpeed=0;
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
-  let route = [], guidePath = [], autoSeat = null, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkPhase = 0, footAudio = null, footOn = false;
+  let route = [], guidePath = [], autoSeat = null, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reducedMotion={get matches(){return systemMotion.matches||host.hasAttribute('data-reduce');}};
   const mobileStageStyle = document.createElement('style');
@@ -546,7 +546,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
         journey.start(d=>defaults.find(f=>f.id===d.id),true);
       }
       yaw = point.yaw || 0; pitch = 0;
-      route = []; autoSeat = null; walkPhase = 0; stride.reset(); footprints.clear(); avatar.hide(); restoreOcclusion();
+      route = []; autoSeat = null; walkBob = 0; stride.reset(); footprints.clear(); avatar.hide(); restoreOcclusion();
       cancelMapNavigation(); miniMap.setRoute?.([]);
       if (!marker) {
         marker = new THREE.Mesh(new THREE.RingGeometry(9, 13, 32), new THREE.MeshBasicMaterial({color:0x7ce8ff, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false}));
@@ -703,8 +703,16 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
     travelled+=Math.hypot(point.x-startX,point.y-startY);
     aim();
-    const bob = walking && !reducedMotion.matches ? Math.sin((walkPhase += dt * 10)) * 1.5 : 0;
-    const cameraY = events.height() + mode2EyeOffset + bob;
+    // First-person sway, footprints and audio share one distance clock.
+    // A sideways joystick input changes the travel heading independently of the camera.
+    const bodyYaw = walking && !events.isSeated() && !events.isCrouched()
+      ? Math.atan2(point.x - startX, startY - point.y) : yaw;
+    const steps = walking && !events.isSeated() ?
+      stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw:bodyYaw, dt:stepTime}) : null;
+    if (!steps) stride.reset();
+    const targetBob = steps && !reducedMotion.matches ? -Math.cos(stride.phase * 2 * Math.PI) * 1.25 : 0;
+    walkBob += (targetBob - walkBob) * (1 - Math.exp(-stepTime * 22));
+    const cameraY = events.height() + mode2EyeOffset + walkBob;
     const roomName = roomAt(point.x, point.y);
     targetRefresh += Math.max(0, dt);
     if (events.isSeated()) targetName = '';
@@ -742,7 +750,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw,walking,crouched:events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
+      avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       if(key!==poseKey){
@@ -776,12 +784,11 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
       } else restoreOcclusion();
     }
     if (events.avatarEnabled() && avatarState?.tracked === true) {
-      stride.reset();
       const contact = walking && !events.isSeated() ? avatarState.contact : null;
-      if (contact && (contact.side === 'left' || contact.side === 'right') && Number.isFinite(contact.x) && Number.isFinite(contact.z)) land({x:contact.x + cx, y:contact.z + cy, yaw, side:contact.side});
-    } else if (walking && !events.isSeated()) {
-      for (const step of stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw})) land(step);
-    } else stride.reset();
+      if (contact && (contact.side === 'left' || contact.side === 'right') && Number.isFinite(contact.x) && Number.isFinite(contact.z)) land({x:contact.x + cx, y:contact.z + cy, yaw:-avatar.root.rotation.y, side:contact.side});
+    } else if (steps) {
+      for (const step of steps) land(step);
+    }
     footprints.update(Math.max(0, dt));
     if (marker?.visible && !reducedMotion.matches) { const pulse = 1 + Math.sin(performance.now() / 180) * .08; marker.scale.setScalar(pulse); }
   }

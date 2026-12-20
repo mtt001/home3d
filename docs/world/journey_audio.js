@@ -36,12 +36,15 @@ export function createJourneyAudio(){
     enabled=false;lastStep=null;lastType=null;
     if(ctx){master.gain.setTargetAtTime(0,ctx.currentTime,.04);street.gain.setTargetAtTime(0,ctx.currentTime,.1);}
   }
-  function update(s){
+  function update(s, gait){
     if(!enabled||!ctx)return;
     const now=ctx.currentTime;
     street.gain.setTargetAtTime(s.playing&&s.type==='outdoor-route' ? .075 : 0,now,.25);
     const step=Math.floor(s.walkDistance/65);
-    if(s.playing&&s.moving&&lastStep!==null&&step!==lastStep&&Math.abs(step-lastStep)<=5&&now-lastSound>.12){
+    // Match the skinned avatar's actual touchdown. With a hidden or
+    // unloaded avatar the original distance-based sound still works.
+    const touchdown = gait?.tracked ? Boolean(gait.contact) : step !== lastStep;
+    if(s.playing&&s.moving&&lastStep!==null&&touchdown&&Math.abs(step-lastStep)<=5&&now-lastSound>.12){
       burst('noise',180,.22,.095);lastSound=now;
       if(s.type==='outdoor-route'){
         burst('tone',1900+(step%2)*260,.045,.085);

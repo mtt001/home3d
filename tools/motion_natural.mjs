@@ -39,8 +39,11 @@ export async function naturalness(render) {
   };
   const rows = [];
   let distance = 0;
-  for (const period of [60, 36]) {
-    const speed = (92 * 60) / period,
+  // Same physical test speeds as before. Sample five complete cycles
+  // at the new cadence, independently of the contacts being measured.
+  for (const baseline of [60, 36]) {
+    const speed = (92 * 60) / baseline,
+      period = 60 * Math.sqrt(120 / speed),
       hips = [],
       chest = [],
       height = [],
@@ -59,7 +62,7 @@ export async function naturalness(render) {
         if (contact && !down[j] && i) touch[j].push(i);
         down[j] = contact;
       });
-      if (i < period * 2) render?.('owner' + period, avatar.root, i);
+      if (i < baseline * 2) render?.('owner' + baseline, avatar.root, i);
     }
     const a = harmonic(hips, 5),
       b = harmonic(chest, 5);
@@ -68,7 +71,7 @@ export async function naturalness(render) {
     const timing = Math.max(...strikes.slice(1).map((x, i) => Math.abs(x - strikes[i] - period / 2)));
     const peak = jerk(height);
     rows.push({
-      name: 'owner' + period,
+      name: 'owner' + baseline,
       speed: round(speed),
       phase: round(phase),
       hipDeg: round((a.magnitude * 180) / Math.PI),

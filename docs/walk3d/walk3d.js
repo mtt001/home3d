@@ -550,7 +550,7 @@ function loop(){
     routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
   });
   rt.updateChunks(done,mode===3);
-  const ownerHands=owner.update({position:p,direction:dir,walking:moving,visible:mode!==1,dt});
+  const ownerHands=owner.update({position:p,direction:dir,walking:moving,visible:mode!==1,dt,walkDistance:stride*100,playback:speed});
   dogTime+=dt;
   const sign=core?travelSign:1,reverse=sign!==dogSign;
   dogSign=sign;

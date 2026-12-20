@@ -4,6 +4,7 @@ import {createPlayPose} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
 import * as Motion from './motion_polish.js';
+import * as Stride from './fpv_stride.js';
 import { makePose, copyPose } from './avatar_exercise.js';
 
 
@@ -208,7 +209,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const leg = [0, 1].map((i) => ({
     thigh: i ? parts.thighR : parts.thighL, shin: i ? parts.shinR : parts.shinL, foot: i ? parts.footR : parts.footL,
     sign: i ? -1 : 1, thighAxis: new THREE.Vector3(), shinAxis: new THREE.Vector3(), restX: 0, thighLen: 1, shinLen: 1,
-    contact: 1, heel: 0, toe: 0, plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0,
+    contact: 1, heel: 0, toe: 0, roll: 0, stepLift: 0, lastPhase: -1, strike: new THREE.Vector3(),
+    plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0,
     target: new THREE.Vector3(), clip: new THREE.Vector3(), oldThigh: new THREE.Quaternion(), oldShin: new THREE.Quaternion()
   }));
   let footZ = 0, legAxesReady = false, plantReady = false, lastClock = -9;
@@ -223,9 +225,9 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const STEP_AT = 0.256;       // a standing foot steps once it is this far (about 9 cm) from where it should be
   const NOMINAL_CYCLE = 2.62;  // one walk cycle (two steps), about 92 cm
   const PELVIS_RAISE = 0.4;
-const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
-const IDLE_SOFT = 0.985;
-const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HEEL_STRIKE_AT = 0.3, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;   // the pelvis may rise this far above the clip's height to straighten the support leg (about 5 cm)
+  const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
+  const IDLE_SOFT = 0.985;
+  const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;
   const STEP_TIME = 0.3;       // seconds a turning step takes
 
   // Swing `bone` so that its local `axis` points along world direction `dir`.
@@ -308,7 +310,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
   // ground, `idle` the standing weight; their sum is how much of the clip's own leg pose this replaces.
   const heelLift = [0, 0];
   let kneeOut = 0.12;
-  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight) {
+  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -319,56 +321,139 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     const lift = LIFT * unit, stepAt = STEP_AT * unit, cycleW = cycle > 0 ? cycle : NOMINAL_CYCLE * unit;
     const floorY = Number.isFinite(floor) ? floor : Math.min(leg[0].foot.matrixWorld.elements[13], leg[1].foot.matrixWorld.elements[13]);
     for (const l of leg) l.clip.setFromMatrixPosition(l.foot.matrixWorld);
-    if (!plantReady || clock - lastClock > 0.2 || clock < lastClock) {
-      for (const l of leg) { l.plant.copy(l.clip); l.plantYaw = facing; l.swing = -1; }
+    if (!plantReady || clock - lastClock > 0.2 || clock < lastClock || travel?.cut) {
+      for (const l of leg) {
+        l.plant.copy(l.clip); l.plantYaw = facing;
+        l.lastPhase = l.swing = -1;
+        l.roll = l.stepLift = 0;
+      }
       plantReady = true;
     }
     lastClock = clock;
     const total = Math.max(1e-6, level + idle);
+    const flat = expressive && Number.isFinite(floor);
+    const stepGain = clampNumber(cycleW / 128, .5, 1.15);
+    const walkingBlend = smooth01(level / total);
+    const settle = flat && !moving;
+    const support = flat && moving && travel?.onGround;
+    // Finish the step in flight first, before the other shoe can gather.
+    const leading = leg[0].stepLift >= leg[1].stepLift ? 0 : 1;
+
     for (let i = 0; i < 2; i++) {
       const l = leg[i], other = leg[1 - i];
       // Rest column under the hip, in the world.
       vOrigin.set(l.restX, 0, footZ).applyMatrix4(model.matrixWorld);
       // Standing: stay planted; step to the rest column once the body has turned or drifted away from it.
       let idleY = 0;
-      if (idle > 0.001) {
+      if (idle > 0.001 && (!flat || settle)) {
         const dx = l.plant.x - vOrigin.x, dz = l.plant.z - vOrigin.z;
-        if (l.swing < 0 && other.swing < 0 && Math.hypot(dx, dz) > stepAt) { l.swing = 0; l.from.copy(l.plant); l.fromYaw = l.plantYaw; }
+        const airborne = settle && l.stepLift > .3;
+        const mayStart = !settle || i === leading || other.stepLift <= .3;
+        if (mayStart && l.swing < 0 && other.swing < 0 && (airborne || Math.hypot(dx, dz) > stepAt)) {
+          l.swing = 0;
+          l.from.copy(l.plant);
+          l.fromYaw = l.plantYaw;
+        }
         if (l.swing >= 0) {
-          l.swing += dt / STEP_TIME;
+          l.swing += dt / (settle && level > .05 ? .25 : STEP_TIME);
           const s = smooth01(l.swing);
           l.plant.x = l.from.x + (vOrigin.x - l.from.x) * s; l.plant.z = l.from.z + (vOrigin.z - l.from.z) * s;
           l.plantYaw = l.fromYaw + (facing - l.fromYaw) * s;
           idleY = lift * Math.sin(Math.PI * s);
+          if (settle) {
+            idleY = Math.max(idleY, l.stepLift * (1 - s));
+            if (l.swing >= 1) l.stepLift = 0;
+          }
           if (l.swing >= 1) { l.swing = -1; l.plant.x = vOrigin.x; l.plant.z = vOrigin.z; l.plantYaw = facing; }
         }
       }
       // Walking: on the ground the foot slides back at the travel speed; then it swings to one stride ahead.
       let walkX = 0, walkZ = 0, walkY = 0, heel = 0;
-      if (level > 0.001) {
+      let push = 0, pass = 0;
+      if (level > 0.001 && !settle) {
         const q = (((phase - 0.25 + (i ? 0.5 : 0)) % 1) + 1) % 1;
         let rel;
-        if (q < STANCE) {
+        if (flat) {
+          // Keep the foot under the hip instead of walking on the wide
+          // bind-pose tracks. Push through the trailing toes before lift-off.
+          const swing = clampNumber((q - STANCE) / (1 - STANCE), 0, 1);
+          const roll = smooth01((q - .365) / .20) * (1 - smooth01(swing / .61));
+          const clearance = Math.sin(Math.PI * swing) ** 1.5;
+          heel = (5 + 4.9 * stepGain) * roll;
+          walkY = heel + lift * (.89 + .28 * stepGain) * clearance;
+          // Carry ground velocity through both ends of the swing (C1).
+          const swingArc = swing + .054 * Math.sin(Math.PI * swing) ** 2;
+          pass = smooth01(swingArc);
+          rel = cycleW * (.21 - q + pass);
+          vOrigin.addScaledVector(vSide, -l.restX * unit * (.54 - .04 * clearance));
+          const strike = smooth01((q - .82) / .16) + (1 - smooth01(q / .11));
+          l.roll = Math.asin(heel / (FOOT_ARM * unit)) - .135 * strike;
+          // The ankle rolls forward around a stationary toe at push-off.
+          push = roll * (3.4 + 1.4 * stepGain);
+          rel += push;
+        } else if (q < STANCE) {
           rel = cycleW * (STANCE / 2 - q);
           // Heel-off: the trailing ankle rises while the toes stay down, so the pelvis need not sink to keep it planted.
           const e = clampNumber((q / STANCE - HEEL_OFF_AT) / (1 - HEEL_OFF_AT), 0, 1);
-          const h = clampNumber(1 - q / (STANCE * HEEL_STRIKE_AT), 0, 1);   // heel strike: the leading ankle is a little high
-          heel = unit * (HEEL_OFF * e * e * (3 - 2 * e) + HEEL_STRIKE * h * h * (3 - 2 * h));
+          heel = unit * HEEL_OFF * e * e * (3 - 2 * e);
           walkY = heel;
         }
         else { const s = (q - STANCE) / (1 - STANCE); rel = cycleW * STANCE * (-0.5 + smooth01(s)); heel = HEEL_OFF * unit * (1 - smooth01(clampNumber(s * 3, 0, 1))); walkY = lift * SWING_LIFT * Math.sin(Math.PI * s) ** 1.3 + heel; }
-        walkX = vOrigin.x + vForward.x * rel; walkZ = vOrigin.z + vForward.z * rel;
+        if (support) {
+          // Strike is a WORLD point. Keep it through the entire support
+          // interval, then interpolate to the predicted next landing. With
+          // constant velocity this reduces to the in-place stride below.
+          const { ux, uz } = travel;
+          const fromX = vOrigin.x + ux * (rel - push - pass * cycleW);
+          const fromZ = vOrigin.z + uz * (rel - push - pass * cycleW);
+          if (l.lastPhase < 0 || q < l.lastPhase) l.strike.set(fromX, floorY, fromZ);
+          l.lastPhase = q;
+          walkX = l.strike.x + pass * (fromX + ux * cycleW - l.strike.x) + ux * push;
+          walkZ = l.strike.z + pass * (fromZ + uz * cycleW - l.strike.z) + uz * push;
+          // A hard U-turn can consume the leg's entire reach before
+          // toe-off. Yield progressively near the limit instead of yanking
+          // the hips down, or dropping the lock in a single frame.
+          const rx = walkX - vOrigin.x, rz = walkZ - vOrigin.z;
+          const reach = Math.hypot(rx, rz);
+          const limit = 31 + 1.17 * walkY;
+          if (reach > limit) {
+            walkX = vOrigin.x + rx * limit / reach;
+            walkZ = vOrigin.z + rz * limit / reach;
+          }
+        } else {
+          walkX = vOrigin.x + vForward.x * rel;
+          walkZ = vOrigin.z + vForward.z * rel;
+        }
         l.contact = q < STANCE ? 1 : 1 - 0.9 * Math.sin(Math.PI * (q - STANCE) / (1 - STANCE));
       }
       if (level <= 0.001) l.contact = 1;
+      if (settle) {
+        // Keep supporting feet fixed, then take a settling step, rather
+        // than sliding both feet outward as the walking clip fades.
+        walkX = l.plant.x; walkZ = l.plant.z; walkY = idleY;
+        l.contact = 1;
+        l.roll *= Math.exp(-dt * 14);
+        l.strike.copy(l.plant);
+        l.lastPhase = 0;
+      } else if (!support) {
+        l.lastPhase = -1;
+      }
+      if (!settle) l.stepLift = flat ? walkY * level / total : 0;
       l.heel = heel * level / total;   // ankle height gained by rolling over the toes (the foot pitches down to keep them on the floor)
       heelLift[i] = l.heel;
       l.target.set((level * walkX + idle * l.plant.x) / total, floorY + (level * walkY + idle * idleY) / total, (level * walkZ + idle * l.plant.z) / total);
-      if (level > 0.05) { l.plant.x = l.target.x; l.plant.z = l.target.z; l.plantYaw = facing; l.swing = -1; }
+      if (level > 0.05 && !settle) { l.plant.x = l.target.x; l.plant.z = l.target.z; l.plantYaw = facing; l.swing = -1; }
     }
     // Walking: the pelvis stays between the feet it stands on (weighted towards the support foot), so a leading or
     // trailing leg is not asked to stretch while the other one folds.
-    if (level > 0.05 && bodyBone) {
+    if (flat && level > 0.001 && bodyBone) {
+      // Waist travels with the root. Tracking an average of both ankles
+      // would jerk the torso backwards twice per stride, especially at toe-off.
+      const mid = vTmp.setFromMatrixPosition(leg[0].thigh.matrixWorld)
+        .lerp(vTmp2.setFromMatrixPosition(leg[1].thigh.matrixWorld), .5);
+      bodyBone.position.z += vOrigin.sub(mid).dot(vForward) * walkingBlend / unit;
+      bodyBone.updateMatrixWorld(true);
+    } else if (level > 0.05 && bodyBone) {
       let sum = 0, along = 0;
       for (const l of leg) {
         hipW.setFromMatrixPosition(l.thigh.matrixWorld);
@@ -396,9 +481,11 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
       // Limit the rise before heel strike. Smooth maximum keeps the
       // analytical arc below both leg reach limits at double support.
       const hipsY=(leg[0].thigh.matrixWorld.elements[13]+leg[1].thigh.matrixWorld.elements[13])*.5;
-      const arc=hipsY-floor-(71.4+1.9*Math.cos(2*TAU*(phase-.025)));
+      const legLength = (leg[0].thighLen + leg[0].shinLen) * unit;
+      const dip = (1 - Math.cos(2 * TAU * (phase + .013))) * .5;
+      const arc = hipsY - floor - (legLength + .33 - (.76 + 3.78 * stepGain ** 2) * dip);
       const blend=smooth01((level-.05)/.75);
-      drop+=blend*.5*(arc-drop+Math.hypot(arc-drop,1.2));
+      drop+=blend*.5*(arc-drop+Math.hypot(arc-drop,.77));
     }
     // The grounding pass only ever follows the feet, so a pelvis that has sunk (a leg out of reach for a moment) would stay
     // low. Whatever raise the clip pose cannot give is handed back slowly to the model's own height.
@@ -412,6 +499,12 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
       l.foot.updateMatrixWorld(true);
       const e = l.foot.matrixWorld.elements;
       const down = -e[5] / unit;
+      if (flat) {
+        // Set one resulting pitch instead of stacking GLB, toe and IK
+        // rotations. The heel leads the landing, then the sole settles.
+        rotate(l.foot, X, (l.roll - Math.atan2(down, e[9] / unit)) * walkingBlend);
+        continue;
+      }
       const allowed = clampNumber((e[13] - floor + 0.7) / (0.56 * unit), 0, 0.95);
       if (down > allowed) rotate(l.foot, X, Math.asin(allowed) - Math.atan2(down, e[9] / unit));
     }
@@ -533,14 +626,17 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
    * @param {number} s.clock     seconds, drives breathing and weight shift
    * @param {number} s.cycle     travel per full walk cycle (two steps) in world units, so planted feet match the speed
    * @param {number} s.dt        frame time in seconds (drives the turning steps)
+   * @param {boolean} [s.moving] true until the root stops, before fading the clip
+   * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0 } = {}) {
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
-  const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
+    const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
     const sway = Math.cos(TAU * (phase - 0.43));      // + while the weight is over the left leg
-    const gain = walk * clampNumber(speed, 0.55, 1.35);
+    const flat = expressive && Number.isFinite(floor);
+    const gain = walk * (flat ? .46 + .44 * speed : clampNumber(speed, 0.55, 1.35));
     // Keep the spine upright on level ground. Preserve the climbing clip on stairs.
     root.updateMatrixWorld(true);
     inverseModel.copy(model.matrixWorld).invert();
@@ -550,12 +646,12 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     const breath = Math.sin(clock * TAU / 4.3 + (expressive ? .25*Math.sin(clock*.51) : 0)), shift = Math.sin(clock * TAU / 9.5);
     // Pelvis and shoulders counter-rotate: the hips follow the leading leg, the chest swings the other way.
     const brisk = expressive ? smooth01((speed-.72)/.58) : 0;
-    const transfer = expressive ? .036 * sway * level : 0;
+    const transfer = expressive ? (flat ? .023 : .036) * sway * level : 0;
     rotate(bodyBone,Z,transfer);
     rotate(parts.abdomen,Z,-transfer*.85);
     // UpperLegs are siblings of Hips in the GLB. Turn their common
     // Body parent to advance the swing hip, then unwind at the waist.
-    const pelvicYaw = expressive ? -.205*legL*level : 0;
+    const pelvicYaw = expressive ? -(flat ? .225 : .205) * legL * level : 0;
     rotate(bodyBone,Y,pelvicYaw);
     rotate(hipsBone,Y,-pelvicYaw);
     rotate(hipsBone, Y, -(0.05+.035*brisk) * legL * gain);
@@ -563,8 +659,8 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
     if (bodyBone) bodyBone.position.x += 0.04 * sway * gain + 0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * idle;
-    rotate(parts.abdomen, Z, -0.037 * sway * gain + 0.016 * shift * idle);
-    rotate(parts.torso, Z, -0.012 * sway * gain + 0.014 * shift * idle);
+    rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
+    rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level);
     rotate(parts.torso, X, 0.016 * breath * idle - 0.008 * shift * idle);
     // Standing weight shift: the hips settle over one leg and the other knee relaxes
@@ -609,7 +705,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
       const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -622,10 +718,23 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
       const upper = left ? parts.armL : parts.armR;
       const fore = left ? parts.foreL : parts.foreR;
       const palm = left ? parts.palmL : parts.palmR;
-      const target = -.06 + .09 * grip + (.39 - .25 * grip) * swing + .02 * breath * idle;
-      const flex = .16 + .27 * grip + .13 * Math.max(0, swing) + .19*brisk*level + .12*fidget;
+      // Loose elbows follow the shoulder with a small delay. The grip and
+      // swing offsets fade back to the exact same standing pose at rest.
+      const side = left ? 1 : -1;
+      const target = -.06 + .09 * grip + .02 * breath * idle + (flat
+        ? (.30 - .23 * grip) * swing - .045 * (1 - grip) * level
+        : (.39 - .25 * grip) * swing);
+      const flex = .16 + .27 * grip + .12 * fidget + (flat
+        ? .11 * Math.max(0, swing) + (.06 + .065 * brisk) * level
+        : .13 * Math.max(0, swing) + .19 * brisk * level);
+      const lag = .045 * side * (flat
+        ? Math.cos(TAU * phase) * gain : -brisk * level * Math.sin(TAU * phase));
+      if (flat && level > .001) {
+        rotate(upper, Z, -side * .064 * level);
+        upper.updateMatrixWorld(true);
+      }
       aimPitch(upper, fore, target, armWeight);
-      aimPitch(fore, palm, target + flex - .045*brisk*level*Math.sin(TAU*phase)*(left?1:-1), armWeight);
+      aimPitch(fore, palm, target + flex + lag, armWeight);
     }
     return { legL, sway };
   }
@@ -766,7 +875,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest' }
   ] };
   const smoothStep = (v) => { const u = clampNumber(v, 0, 1); return u * u * (3 - 2 * u); };
-  const gaitState = { cycle: 0, lastWalk: null, speed: 1, walkW: 0, stairsW: 0, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
+  const travel = { ux: 0, uz: 0, turn: 0, onGround: false, cut: false };
+  const gaitState = { cycle: 0, lastWalk: null, stride: 92, speed: 1, walkW: 0, stairsW: 0, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
 
   const resetFootTracking = () => {
     footState.left = footState.right = null;
@@ -936,12 +1046,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ life, x, z, yaw, stairAt, walking, walkDistance, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt } = {}) {
+  function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt } = {}) {
     const leashes = Boolean(leashesInput);
-    lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
+    lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, playback, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
     // External rope renderers opt in explicitly. An omitted flag means free hands.
     const leashHeld = holdLeash ?? leashes;
     const rootYBefore = root.position.y;
+    const dx = (x ?? root.position.x) - root.position.x, dz = (z ?? root.position.z) - root.position.z;
+    const displacement = Math.hypot(dx, dz);
     const smoothDt=Math.min(.1,Math.max(0,dt||0));
     // Sit down / stand up: a jump of the host's position (onto the seat, back off it) slides in over SIT_TIME.
     if (Boolean(seated) !== seatFlag) {
@@ -990,10 +1102,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const rate = (rootYBefore - gaitState.lastRootY) / gaitState.lastDt;
       gaitState.climb += ((Math.abs(rate) < 160 ? Math.abs(rate) : 0) - gaitState.climb) * 0.35;
     }
-    if (dtStep > 0) { gaitState.lastRootY = rootYBefore; gaitState.lastDt = dtStep; }
+    if (dtStep > 0) { gaitState.lastRootY = rootYBefore; gaitState.lastDt = dtStep * Math.max(1, playback || 1); }
+    travel.cut = displacement > 90;
     const walkingNow = poseName === 'walk' && activeAction === actions.walk;
     const stairsTarget = walkingNow ? clampNumber((gaitState.climb - 18) / 14, 0, 1) : 0;
-    const smoothing = dtStep > 0 ? 1 - Math.exp(-dtStep * 6) : 0;
+    const motionRate = expressive ? clampNumber(playback || 1, 1, 5) : 1;
+    const smoothing = dtStep > 0 ? 1 - Math.exp(-dtStep * 6 * motionRate) : 0;
     gaitState.stairsW += (stairsTarget - gaitState.stairsW) * smoothing;
     // One full walk cycle spans two steps. Drive the clip from travelled
     // distance so speed changes and seeking keep the feet in phase. Stairs use a
@@ -1001,23 +1115,52 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     let cyclePhase = null;
     if (mixer && activeAction === actions.walk) {
       const duration = activeAction.getClip().duration;
-      if (Number.isFinite(walkDistance) && duration > 0) {
-        // The upright stance sweeps about 46 cm per step. Keep the original
-        // climb cadence when blending into stairs.
-        const cycleLength = 92 + 106 * gaitState.stairsW;
-        if (gaitState.lastWalk === null || Math.abs(walkDistance - gaitState.lastWalk) > 400) {
-          gaitState.cycle = ((walkDistance / cycleLength) % 1 + 1) % 1;
+      const measured = Number.isFinite(walkDistance);
+      const rate = Math.max(1, playback || 1);
+      // Free play and the core preview supply only world positions. A
+      // centred avatar (walk3d) instead receives route metres as cm.
+      const travelled = measured && gaitState.lastWalk !== null ?
+        Math.abs(walkDistance - gaitState.lastWalk) : displacement;
+      travel.onGround = expressive && displacement > .001 && displacement <= 26 && rate <= 5 &&
+        Math.abs(travelled - displacement) < 1.5;
+      if (travel.onGround) {
+        const ux = dx / displacement, uz = dz / displacement;
+        const a = gaitState.walkW < .01 ? 1 : 1 - Math.exp(-dtStep * 16 * motionRate);
+        // Take shorter steps into a tight corner, before the shoe at
+        // the outside of the bend would drag the support leg sideways.
+        const bend = a === 1 ? 0 : smoothStep((Math.hypot(ux - travel.ux, uz - travel.uz) - .07) / .21);
+        travel.turn += (bend - travel.turn) * a;
+        travel.ux += (ux - travel.ux) * a;
+        travel.uz += (uz - travel.uz) * a;
+      } else travel.turn = 0;
+      if (duration > 0 && (measured || (expressive && travelled > .001))) {
+        if (!Number.isFinite(travelled) || travelled > 400 || (measured && gaitState.lastWalk === null)) {
+          gaitState.cycle = measured ? ((walkDistance / gaitState.stride) % 1 + 1) % 1 : .5;
           gaitState.speed = 1;
         } else {
-          const travelled = Math.abs(walkDistance - gaitState.lastWalk);
-          gaitState.cycle = (gaitState.cycle + travelled / cycleLength) % 1;
-          if (dtStep > 0) gaitState.speed += (Math.min(travelled / dtStep / 135, 1.6) - gaitState.speed) * (expressive ? 1-Math.exp(-dtStep*10) : .2);
+          const starting = expressive && gaitState.walkW < .01;
+          if (starting) gaitState.cycle = .5;
+          if (dtStep > 0) {
+            const speed = Math.min(travelled / dtStep / rate / 135, 1.6);
+            const blend = expressive ? (starting ? 1 : 1 - Math.exp(-dtStep * 10 * motionRate)) : .2;
+            gaitState.speed += (speed - gaitState.speed) * blend;
+          }
+          // Share changes in speed between stride length and cadence.
+          // Integrate distance so changing pace never resets the leading leg.
+          const flatStride = expressive
+            ? (Stride.walkingCycle?.(135 * gaitState.speed) ?? 92) * (1 - .36 * travel.turn)
+            : 92;
+          gaitState.stride = flatStride + (198 - flatStride) * gaitState.stairsW;
+          // Match each footfall to ground travel through 5×. Cap only the
+          // high-speed route previews so a step is still visible.
+          const playbackGain = expressive ? motionRate / rate : 1;
+          gaitState.cycle = (gaitState.cycle + travelled * playbackGain / gaitState.stride) % 1;
         }
         activeAction.time = gaitState.cycle * duration; mixer.update(0);
         cyclePhase = gaitState.cycle;
       } else if (duration > 0) cyclePhase = ((activeAction.time / duration) % 1 + 1) % 1;
     }
-    if (Number.isFinite(walkDistance)) gaitState.lastWalk = walkDistance;
+    gaitState.lastWalk = Number.isFinite(walkDistance) ? walkDistance : null;
     const walkTarget = walkingNow ? 1 : 0;
     gaitState.walkW += (walkTarget - gaitState.walkW) * smoothing;
     // Seated (and for the 0.7 s of standing up): hips on the cushion, shoes on the floor, planted feet carried over.
@@ -1030,7 +1173,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       gait.apply({ drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: Array.isArray(leashHeld) ? leashHeld : Number(leashHeld), speed: speedScale, clock: gaitState.clock,
-        cycle: 92 + 106 * gaitState.stairsW, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
+        cycle: gaitState.stride, moving: walkingNow, travel, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
     // Bodyweight exercise: the pose comes from avatar_exercise.js; legs, trunk and head here, the arms right after.
     const exPose = exercise?.pose && !seated ? exercise.pose : null;
@@ -1084,6 +1227,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       targetYaw = Math.max(-0.75, Math.min(0.75, -Math.atan2(localX, localForward))) * proximity;
       const downAngle = Math.atan2(125, Math.max(1, closestDistance));
       targetPitch = Math.min(0.62, downAngle) * proximity;
+      // Look ahead between occasional, brief checks on a dog. Otherwise a
+      // companion beside the owner pins his neck down for the whole walk.
+      if (expressive && !play) {
+        const glance = Math.max(0, Math.sin(gaitState.clock * 1.36)) ** 6;
+        const attention = 1 - gaitState.walkW * (.89 - .55 * glance);
+        targetPitch *= attention;
+        targetYaw *= attention;
+      }
     }
     // No dog close by: glance at a point of interest (e.g. the TV) given in plan coordinates.
     if (!closestDog || closestDistance >= 200) {
@@ -1172,10 +1323,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     playPose?.apply(playNow);
     // Hands holding a leash close round the handle (fingers and thumb curl in).
-    if (playPose?.arms && leashHeld && !play) {
+    const relaxed = expressive && !seated && !exercise && !crouched && !life ? .24 * gaitState.walkW : 0;
+    if (playPose?.arms && (leashHeld || relaxed > .001) && !play) {
       for (const [i, side] of ['L', 'R'].entries()) {
-        const held = Array.isArray(leashHeld) ? leashHeld[i] : Number(leashHeld);
-        if (held > 0) playPose.arms.grip(side, clampNumber(held, 0, 1), LEASH_FIST);
+        const held = Number(Array.isArray(leashHeld) ? leashHeld[i] : leashHeld) || 0;
+        if (held > 0 || relaxed) playPose.arms.grip(side, relaxed + (1 - relaxed) * clampNumber(held, 0, 1), LEASH_FIST);
       }
     }
     // Ground the animated feet after each moving or lowered pose.
