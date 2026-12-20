@@ -1,3 +1,5 @@
+import {readerGaze} from './life_reader.js';
+import {watchBook} from './life_feed_gaze.js';
 import {bites,dinnerBite} from './life_bite.js';
 import {morningGreeting} from './life_morning.js';
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
@@ -115,7 +117,8 @@ function build(T,id,extra,root,head){
   const brush=brushing&&head&&id==='brush'&&toothbrush(T,parts,root,head);
   const update=!brush&&extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
   const bite=dinner&&extendedLife&&bites&&head&&dinnerBite(T,parts);
-  return {bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
+  const reader=book&&watchBook&&head&&readerGaze(T,root,head,left);
+  return {reader,bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
 }
 
 export function lifeRig(T,root,arms,model){
@@ -158,10 +161,12 @@ export function lifeRig(T,root,arms,model){
       if(counter)prop.saucer.position.y=pose.height;
     }
     const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
-    const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root))(t);
+    const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root,head))(t,arms,weight);
     const cleaning=prop.brush&&prop.brush(t,points);
+    update?.watch?.(t,arms,weight);
     const milk=update?.prepare?.(t,points,arms,weight);
-    const palms=prop.bite||milk||cleaning||can||drink;
+    const serving=update?.serve?.(t,points,arms,weight);
+    const palms=serving||prop.bite||milk||cleaning||can||drink;
     const page=prop.book&&reading(t);
     if(page)for(const hand of points){
       hand[1]+=11*page.lift;
@@ -215,6 +220,7 @@ export function lifeRig(T,root,arms,model){
     }else base.scale.setScalar(counter?1:weight);
     for(const [i,side] of ['L','R'].entries()){
       const carrying=!i&&motion;
+      if(i)update?.guide?.(t,points);
       if(finish&&i)points[i]=finish.aim;
       const contact=i&&grip?grip:grasp(pose,i,points[i]);
       const [s,f,h]=carrying?.aim||contact?.aim||points[i],p=i?right:left;
@@ -242,7 +248,8 @@ export function lifeRig(T,root,arms,model){
       arms.reachTo(target,side,{hand:palms?.hands[i],palmWeight,weight:reach});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
-      if(milk)arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
+      if(serving)arms.grip(side,weight*.55*(i?(contact?.grip??1):serving.brace));
+      else if(milk)arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
       else if(prop.bite)arms.grip(side,weight*(i?.76:.18)*(contact?.grip??1));
       else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
@@ -271,6 +278,7 @@ export function lifeRig(T,root,arms,model){
         if(palm)root.worldToLocal(palm.getWorldPosition((side==='L'?left:right).position));
       }
     }
+    if(prop.reader)prop.reader(pose,arms);
     if(update)update(t,weight,motion,pose,plates,finish);
     if(id==='water')right.rotation.x=-.52-.32*Math.sin(t*2);
     if(id==='coffee'){

@@ -991,3 +991,199 @@ test('Ducklings glance in sequence without neck drift or detached bill reflectio
   assert.ok(peaks[0]>2&&peaks[1]>1.8&&peaks[2]>.5&&peaks[2]<.7);
   assert.ok(times[0]<times[1]&&times[1]<times[2]);
 });
+
+import {skimmerPose} from '../docs/walk3d/lake_dragonflies.js';
+test('Skimmers settle on pad centres, fly clear of petals and loop without a jump',()=>{
+  for(const index of [4,6,9]){
+    const [x,z,scale]=lilyBeds[index],angle=index*2.4;
+    const bed={x,z,scale,angle};
+    let previous=skimmerPose({},0,bed);
+    for(let frame=1;frame<=1200;frame++){
+      const p=skimmerPose({},frame/60,bed);
+      const gap=Math.hypot(p.x-previous.x,p.z-previous.z,p.y-previous.y);
+      assert.ok(gap<.013);
+      assert.ok(Math.abs(p.flap-previous.flap)<.45);
+      assert.ok(onLake(p.x,p.z,lake.p));
+      assert.ok(Math.hypot(p.x-x,p.z-z)>=.245*scale-1e-6);
+      if(frame%600<=120){
+        assert.ok(Math.abs(p.y-.021-.018)<1e-6);
+        assert.ok(Math.hypot(p.x-x-.245*scale*Math.cos(angle),p.z-z-.245*scale*Math.sin(angle))<1e-6);
+      }
+      previous=p;
+    }
+  }
+});
+
+test('Three skimmers and their shadows share one buffer and fade out in rain or at night',{skip:!threePath},async()=>{
+  const T=await import(threePath),flowers=lakeLilies(T,lake,onLake);
+  const bugs=flowers.mesh.getObjectByName('Lily skimmers');
+  assert.ok(bugs.material.forceSinglePass&&bugs.material.transparent);
+  assert.equal(bugs.material.map,null);
+  const {position}=bugs.geometry.attributes,n=position.count/2;
+  assert.ok(position.count/3<=600);
+  for(let frame=0;frame<600;frame++){
+    flowers.update(1/60,false,false);
+    for(let i=0;i<n;i+=7){
+      assert.ok(Math.abs(position.getY(i)-.011)<1e-6);
+      assert.ok(position.getY(i+n)>.012);
+      assert.ok(Math.hypot(position.getX(i)-position.getX(i+n),position.getZ(i)-position.getZ(i+n))<.09);
+    }
+  }
+  for(const [night,rain] of [[true,false],[false,false],[false,true],[false,false]]){
+    for(let frame=0;frame<150;frame++){
+      const opacity=bugs.material.opacity;
+      flowers.update(1/60,night,rain);
+      assert.ok(Math.abs(opacity-bugs.material.opacity)<.05);
+    }
+    assert.equal(bugs.visible,!night&&!rain);
+    assert.equal(bugs.geometry.attributes.position,position);
+  }
+});
+
+test('Lily close-up is available only for the featured bed and dew follows the leaf surface',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  const other=lakeLilies(T,lake,(x,z)=>z<-766);
+  assert.equal(other.hasCloseup,false);
+  const flower=lakeLilies(T,lake,onLake);
+  assert.ok(flower.hasCloseup);
+  const dew=flower.mesh.getObjectByName('Pad veins and dew');
+  const {position}=dew.geometry.attributes;
+  assert.equal(dew.parent,flower.mesh);
+  assert.ok(position.count/3<500);
+  for(let i=0;i<position.count;i++){
+    assert.ok(position.getY(i)>.017&&position.getY(i)<.045);
+    assert.ok(onLake(position.getX(i),position.getZ(i),lake.p));
+  }
+});
+
+test('Direct lily view and interrupted duck transitions preserve follow pose and ease above water',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  const original=globalThis.document;
+  let family;
+  try{
+    globalThis.document={};
+    family=lakeFamily(T,scene,lake,onLake);
+    await import('../docs/walk3d/lake_lilies.js');
+  }finally{globalThis.document=original;}
+  assert.ok(family.hasLilies);
+  camera.position.set(-67,18,-767);
+  const home=camera.position.clone(),rot=camera.quaternion.clone(),target=new T.Vector3(-54.36,16.17,-762.18);
+  let last=home.clone(),previous=rot.clone();
+  for(const [mode,count] of [['lilies',200],[true,170],['lilies',12],[true,9],['lilies',200],[false,200]]){
+    for(let i=0;i<count;i++){
+      family.update(true,1/60,false,false);
+      family.frame(camera,mode,1/60,()=>{
+        assert.ok(camera.position.y>15.9);
+        assert.ok(camera.position.distanceTo(last)<1);
+        assert.ok(camera.quaternion.angleTo(previous)<.16);
+        last.copy(camera.position);previous.copy(camera.quaternion);
+      });
+      assert.ok(camera.position.equals(home)&&camera.quaternion.equals(rot));
+    }
+    if(count===200)assert.ok(last.distanceTo(mode?target:home)<.003);
+  }
+  assert.throws(()=>family.frame(camera,'lilies',1/60,()=>{throw Error('draw');}),/draw/);
+  assert.ok(camera.position.equals(home)&&camera.quaternion.equals(rot));
+});
+
+import {runoffPose} from '../docs/walk3d/lake_runoff.js';
+test('Lily rain strikes the sloping leaf, rolls over its rim and leaves a fixed impact',()=>{
+  const path={mid:[0,.017,0],edge:[.12,.029,-.04]};
+  let prev=runoffPose({},0,path);
+  const impact=runoffPose({},1.146,path);
+  assert.ok(impact.x>path.edge[0]&&impact.y<1e-6);
+  for(let f=1;f<2400;f++){
+    const t=f/1000,p=runoffPose({},t,path);
+    assert.ok(Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)<.0025);
+    if(t>=.24&&t<=1.05)assert.ok(Math.abs(p.y-(.017+.012*p.x/.12))<1e-6);
+    if(t>=1.146){
+      assert.ok(Math.hypot(p.x-impact.x,p.z-impact.z)<1e-6);
+      assert.ok(p.ring>=prev.ring);
+    }
+    prev=p;
+  }
+});
+
+test('Rain on the close-up pads uses one lazy batch and keeps ripple height independent of leaf bob',{skip:!threePath},async()=>{
+  const T=await import(threePath),flowers=lakeLilies(T,lake,onLake);
+  const find=()=>flowers.mesh.getObjectByName('Lily rain and runoff');
+  flowers.update(.016,false,false);
+  assert.equal(find(),undefined);
+  flowers.update(.016,false,true);
+  const rain=find(),geo=rain.geometry,pos=geo.attributes.position;
+  assert.ok(rain.material.forceSinglePass&&rain.material.map===null);
+  let hits=0;
+  for(const [night,wet,target] of [[false,true,1],[true,true,.45],[false,false,0],[false,true,1]]){
+    for(let frame=0;frame<160;frame++){
+      const prior=rain.material.opacity;
+      flowers.update(1/60,night,wet);
+      assert.ok(Math.abs(rain.material.opacity-prior)<.066);
+      if(!rain.visible)continue;
+      assert.ok(geo.drawRange.count<=pos.count&&geo.drawRange.count%3===0);
+      for(let k=0;k<geo.drawRange.count;k+=3){
+        const y=pos.getY(k);
+        assert.ok(Number.isFinite(y)&&y>0&&y<.35);
+        if(y===pos.getY(k+1)&&y===pos.getY(k+2)&&y<.015){
+          assert.ok(Math.abs(y+flowers.mesh.position.y-.009)<1e-6);
+          hits++;
+        }
+      }
+    }
+    assert.equal(find(),rain);
+    assert.equal(rain.visible,wet);
+    assert.ok(Math.abs(rain.material.opacity-target)<.001);
+  }
+  assert.ok(hits>1000);
+});
+
+import {fireflyPose,glintPoint} from '../docs/walk3d/lake_fireflies.js';
+test('Fireflies glide smoothly and project onto the water between the eye and mirrored light',()=>{
+  const bed={x:-53.76,z:-762.58,delay:0,scale:1};
+  for(let i=0;i<6;i++){
+    let p=fireflyPose({},0,bed,i),min=1,max=0;
+    for(let f=1;f<=1200;f++){
+      const next=fireflyPose({},f/60,bed,i);
+      assert.ok(Math.hypot(next.x-p.x,next.y-p.y,next.z-p.z)<.006);
+      assert.ok(Math.abs(next.light-p.light)<.04);
+      assert.ok(next.y>.06&&onLake(next.x,next.z,lake.p));
+      min=Math.min(min,next.light);max=Math.max(max,next.light);
+      const eye={x:-54+Math.sin(f/60),y:16.17,z:-762.18};
+      const point=glintPoint({},next,eye,15.6);
+      for(const axis of ['x','z']){
+        assert.ok(Math.abs((point[axis]-next[axis])*.57-(eye[axis]-point[axis])*next.y)<1e-9);
+      }
+      p=next;
+    }
+    assert.ok(min<.06&&max>.99);
+  }
+});
+
+test('Night glints share one batch, stay at lake height and disappear in rain, daylight or at distance',{skip:!threePath},async()=>{
+  const T=await import(threePath),flowers=lakeLilies(T,lake,onLake),cam=new T.PerspectiveCamera();
+  const find=()=>flowers.mesh.getObjectByName('Firefly lanterns');
+  flowers.update(.016,false,false);
+  flowers.update(.016,true,true);
+  assert.equal(find(),undefined);
+  cam.position.set(-54.36,16.17,-762.18);cam.lookAt(-53.87,15.69,-762.62);
+  flowers.update(.016,true,false);
+  const lights=find(),geo=lights.geometry,pos=geo.attributes.position;
+  assert.equal(lights.material.map,null);
+  assert.ok(lights.material.forceSinglePass&&geo.index.count/3<1600);
+  for(const [night,rain] of [[true,false],[true,true],[true,false],[false,false]]){
+    for(let f=0;f<130;f++){
+      const previous=lights.material.opacity;
+      flowers.update(1/60,night,rain);flowers.frame(cam,15.6);
+      assert.ok(Math.abs(lights.material.opacity-previous)<.05);
+      if(lights.visible){
+        assert.equal(geo.drawRange.count,geo.index.count);
+        assert.ok(Math.abs(pos.getY(48)+flowers.mesh.position.y-.009)<1e-6);
+        assert.ok(pos.getY(0)>.06);
+      }
+    }
+    assert.equal(lights.visible,night&&!rain);
+    assert.equal(find(),lights);
+  }
+  cam.position.x-=15;
+  flowers.update(.1,true,false);flowers.frame(cam,15.6);
+  assert.equal(geo.drawRange.count,0);
+});

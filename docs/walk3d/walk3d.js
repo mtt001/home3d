@@ -384,14 +384,17 @@ function setFetch(on){
   closeButton.textContent=on?'跟隨・Follow':'玩球近景・Close';
 }
 closeButton.onclick=()=>setFetch(!watchFetch);
-const lakeButton=$('lake');
+const lakeButton=$('lake'),lilyButton=$('lilies');
 function setLake(on){
   if(on&&watchFetch)setFetch(false);
   watchLake=on;
-  lakeButton.setAttribute('aria-pressed',String(on));
-  lakeButton.textContent=on?'跟隨・Follow':'賞鴨・Ducks';
+  lakeButton.setAttribute('aria-pressed',String(on===true));
+  lilyButton.setAttribute('aria-pressed',String(on==='lilies'));
+  lakeButton.textContent=on===true?'跟隨・Follow':'賞鴨・Ducks';
+  lilyButton.textContent=on==='lilies'?'跟隨・Follow':'睡蓮・Lilies';
 }
-lakeButton.onclick=()=>setLake(!watchLake);
+lakeButton.onclick=()=>setLake(watchLake!==true);
+lilyButton.onclick=()=>setLake(watchLake==='lilies'?false:'lilies');
 let updateFeet=null,updateClips=null,attachClip=null;
 let neighbour=null,street=null,streetText=null,garden=null,gameTime=0,returning=false;
 let dark=params.has('night'),rain=params.has('rain');
@@ -705,6 +708,7 @@ function loop(){
   const nearLake=!!lake&&detailed&&rt.rt.meadow&&rt.len-done<80;
   lake?.update(nearLake,dt,dark,rain);
   lakeButton.hidden=!(nearLake&&mode===0&&!returning&&rt.len-done<25);
+  lilyButton.hidden=lakeButton.hidden||!lake?.hasLilies;
   if(watchLake&&(lakeButton.hidden||manual))setLake(false);
   closeButton.hidden=!(closeLens&&detailed&&beat&&mode===0&&dogs.every(d=>d.visible));
   if(watchFetch&&(closeButton.hidden||manual))setFetch(false);
