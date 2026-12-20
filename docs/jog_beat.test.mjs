@@ -127,3 +127,26 @@ test('denied audio or private storage keeps jogging silent and recoverable',()=>
   assert.equal(f.notes.length,1);
   assert.equal(f.views.at(-1).blocked,false);
 });
+
+test('manual pause cancels early scheduling; resume plays the next step once and respects mute',()=>{
+  const {start,tick,notes,ctx,ex,beat}=fixture();
+  start();
+  for(let i=0;i<60&&!notes.some(q=>q.startAt>ctx.currentTime);i++)tick(.01);
+  const pending=notes.find(q=>q.startAt>ctx.currentTime);
+  assert.ok(pending);
+  const total=notes.length,n=ex.state.count;
+  ex.coach('pause');beat.suspend();
+  assert.ok(pending.stopAt<pending.startAt);
+  for(let i=0;i<80;i++)tick(.1);
+  assert.equal(ex.state.count,n);
+  assert.equal(notes.length,total);
+  ex.coach('pause');beat.arm();beat.update(ex.state);
+  for(let i=0;i<60&&ex.state.count===n;i++)tick(.01);
+  assert.equal(ex.state.count,n+1);
+  assert.equal(notes.length,total+1);
+  assert.ok(Math.abs(notes.at(-1).startAt-ctx.currentTime)<.011);
+  ex.coach('pause');beat.update(ex.state);beat.mute(true);
+  ex.coach('pause');beat.arm();beat.update(ex.state);
+  for(let i=0;i<20;i++)tick(.1);
+  assert.equal(notes.length,total+1);
+});

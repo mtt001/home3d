@@ -419,6 +419,17 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     tv:watchTV, explainAction,
     life:()=>life.toggle(),
     workout:() => toggleWorkout(),
+    coach:command => {
+      if (workout.phase !== 'on' || !exercise.coach?.(command)) return;
+      const s=exercise.state;
+      if (s.program==='jog') {
+        if (command==='repeat') beat?.suspend?.();
+        else if (command==='pause') {
+          if (s.playback?.paused) beat?.suspend?.();
+          else { beat?.arm?.(); beat?.update?.(s); }
+        }
+      }
+    },
     workoutGo:(id) => {
       if (workout.phase !== 'on' || !exercise.goTo(id)) return;
       wantsBeat = id === 'jog-set' || id === 'jog';

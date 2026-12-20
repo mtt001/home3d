@@ -105,6 +105,15 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .workout-panel .wp-row[aria-current=true] .n small{color:#fff}
     .fpv-hud .wp-coach{font-size:14px;line-height:1.6;text-align:center;color:#ffe3cc}
     .fpv-hud .wp-coach:empty{display:none}
+    .fpv-hud .wp-playback,.fpv-hud .wp-review{display:flex;align-items:center;gap:5px}
+    .fpv-hud .wp-review[hidden],.fpv-hud .wp-playback [hidden]{display:none}
+    .fpv-hud .wp-playback .wp-coach{flex:1;min-width:0;line-height:1.4;text-align:left;padding-left:4px;text-wrap:pretty}
+    .fpv-hud :is(.wp-playback,.wp-review) button{font:600 14px system-ui;color:#fff;cursor:pointer;min-height:44px;min-width:52px;background:#ffffff14;padding:4px 7px;border:1px solid #ffffff40;border-radius:11px;touch-action:manipulation}
+    .fpv-hud .wp-review button{flex:1}
+    .fpv-hud .wp-playback button{background:#ffdcbd;color:#3d2516;white-space:nowrap}
+    .fpv-hud .wp-review button[aria-pressed=true]{background:#ffe3c6;color:#432914}
+    .fpv-hud .wp-playback button[aria-pressed=true]{background:#bef3db;color:#153932}
+    .fpv-hud :is(.wp-playback,.wp-review) button:focus-visible{outline:2px solid #fff;outline-offset:1px}
     .fpv-hud .wp-series{display:flex;gap:3px;background:#211c1ac4;border-radius:12px;padding:2px}
     .fpv-hud .wp-series[hidden]{display:none}
     .fpv-hud .wp-series button{flex:1;border:0;border-radius:10px;background:none;color:white;cursor:pointer;font:600 14px system-ui;min-height:44px;padding:1px}
@@ -137,7 +146,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       .fpv-hud .wp-menu{display:block;color:#ffdbb8;background:#fff1}
       .fpv-hud .wp-head button{min-width:44px}
       .fpv-hud .wp-current:not(:empty){display:inline;color:#fff;font-weight:700;margin-right:6px;font-variant-numeric:tabular-nums}
-      .fpv-hud .workout-panel:not([data-expanded=true])>:is(.wp-series,.wp-view,.wp-sound,.wp-row){display:none}
+      .fpv-hud .workout-panel:not([data-expanded=true])>:is(.wp-series,.wp-review,.wp-view,.wp-sound,.wp-row){display:none}
       .fpv-hud .workout-panel .wp-row{padding:3px 8px}
       .fpv-hud .wp-coach{font-size:13px;line-height:1.4}
     }
@@ -167,7 +176,14 @@ export function createHUD({ host, getActions = () => ({}) }) {
       #stage[data-fpv-workout="1"] .fpv-orbit[hidden]{display:none}
       #stage[data-fpv-workout="1"] .fpv-cardboard-toggle{transform:none;left:max(10px,env(safe-area-inset-left));top:34%;bottom:auto;min-height:44px}
     }
-  </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-coach"><span class="wp-current"></span><span class="wp-tip"></span></div>
+  </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-playback">
+      <div class="wp-coach"><span class="wp-current"></span><span class="wp-tip"></span></div>
+      <button type="button" data-action="coach" data-move="pause" aria-label="暫停示範" aria-pressed="false" hidden>暫停</button>
+    </div>
+    <div class="wp-review" role="group" aria-label="複習動作" hidden>
+      <button type="button" data-action="coach" data-move="repeat" aria-label="從頭重做這個動作">本式重來</button>
+      <button type="button" data-action="coach" data-move="rate" aria-label="半速示範" aria-pressed="false">慢放 0.5×</button>
+    </div>
     <div class="wp-series" role="group" aria-label="拉筋課程" hidden>
       <button type="button" data-action="workoutGo" data-move="stretch-set" aria-label="全身拉筋，六式">全身 6 式</button>
       <button type="button" data-action="workoutGo" data-move="mobility-set" aria-label="肩髖拉筋，四式">肩髖 4 式</button>
@@ -233,7 +249,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       const action=button.dataset.action, invoke=()=>getActions()?.[action]?.(button.dataset.move);
       if(action==='workoutMenu') setWorkoutMenu(wpanel.dataset.expanded!=='true');
       else if(button.getAttribute?.('aria-disabled')==='true')getActions().explainAction?.(action);
-      else if (['tv','workout','beatToggle','toon','posture','avatar','footstep'].includes(action)) invoke();
+      else if (['tv','workout','coach','beatToggle','toon','posture','avatar','footstep'].includes(action)) invoke();
       else command(action,(action==='dog'?'鏡頭':'主人')+' → '+(button.getAttribute?.('aria-label')||button.textContent),t=>{
         if(root.isConnected===false||button.disabled)return t.fail('請先進入可操作的視角');
         invoke();
@@ -347,6 +363,10 @@ export function createHUD({ host, getActions = () => ({}) }) {
   let workoutVisible = false;
   let wpKey = '', wpCurrent = '', wpCount = '';
   const wpRows = new Map();
+  const pauseKey=wpanel?.querySelector?.('[data-move="pause"]');
+  const reviewKeys=wpanel?.querySelector?.('.wp-review');
+  const slowKey=reviewKeys?.querySelector?.('[data-move="rate"]');
+  let playbackKey='';
   const planned = (m) => m.id==='jog'?'180 步/分':m.paired ? `${m.seconds/2}s × 2` : m.seconds ? `${m.seconds} s` : m.perSide ? `×${m.perSide} 左右` : `×${m.reps}`;
   function setWorkoutMenu(open) {
     wpanel.dataset.expanded=String(open);
@@ -399,9 +419,23 @@ export function createHUD({ host, getActions = () => ({}) }) {
       }
       wpCurrent = ''; wpCount = '';
     }
+    const playback=state.playback;
+    const paused=!!playback?.paused, slow=playback?.rate===.5;
+    const mode=playback ? state.program+'-'+paused+'-'+slow : 'off';
+    if (mode!==playbackKey) {
+      playbackKey=mode;
+      if (pauseKey) {
+        pauseKey.hidden=!playback;
+        pauseKey.textContent=paused?'繼續':'暫停';
+        pauseKey.setAttribute?.('aria-label',paused?'繼續示範':'暫停示範');
+        pauseKey.setAttribute?.('aria-pressed',String(paused));
+      }
+      if (reviewKeys) reviewKeys.hidden=!playback||state.program==='jog';
+      slowKey?.setAttribute?.('aria-pressed',String(slow));
+    }
     const coach=wpanel.querySelector('.wp-tip');
     if(coach){
-      const tip=state.program==='jog'?`${state.count} 步・${state.tip}`:state.tip||'';
+      const tip=state.program==='jog'?`${state.count} 步・${state.tip}`:(slow?'0.5×　':'')+(state.tip||'');
       if(coach.textContent!==tip)coach.textContent=tip;
     }
     const count = state.preparing ? '準備' : state.program==='jog' ? state.direction : state.program==='stretch' ? `${state.direction||''} ${state.count}s` : state.move === 'plank' || state.move === 'rest' ? `${state.count}/${state.total} s` : `${state.count}/${state.total}`;

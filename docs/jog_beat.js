@@ -77,6 +77,7 @@ export function createJogBeat({unlock, changed, storage} = {}) {
   }
   function update(state) {
     if (!armed) return;
+    if (state?.playback?.paused) { if(last!==null) silence(); return; }
     if (state?.program !== 'jog' || !state.active || state.ending) { release(); return; }
     if (!soundOn()) return;
     const suspended = ctx?.state !== 'running';
@@ -106,5 +107,5 @@ export function createJogBeat({unlock, changed, storage} = {}) {
     }
   }
   notify();
-  return {arm, release, toggle, setVolume, mute, visibility, update};
+  return {arm, release, suspend:silence, toggle, setVolume, mute, visibility, update};
 }

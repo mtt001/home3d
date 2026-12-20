@@ -740,6 +740,21 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   const pose = makePose(), from = standPose(), target = makePose(), snapshot = makePose();
   const state = { active: false, move: null, label: '', count: 0, total: 0, seconds: 0, loops: 0, pose, moving: false, ending: false };
   const floor = coached ? floorPassage() : null;
+  // Training controls freeze the exercise clock only. Keep camera controls,
+  // companions and the room running. Never scale the 180 spm clock.
+  const playback = state.playback = {paused:false, rate:1};
+  function resumeNormal(){
+    playback.paused=false;
+    playback.rate=1;
+  }
+  function coach(command){
+    if (!running || ending || !state.active) return false;
+    if (command==='pause') playback.paused=!playback.paused;
+    else if (command==='repeat') return goTo(routine[stage].id);
+    else if (command==='rate' && routine!==JOG) playback.rate=playback.rate===1 ? .5 : 1;
+    else return false;
+    return true;
+  }
   let passage=null;
   const upright=standPose();
   function prepare(move) {
@@ -774,11 +789,13 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if (running && !ending) return;
     if(isStretch(routine)||routine===JOG)routine=FITNESS;
     if (!running) { floor?.reset(); copyPose(pose,upright); }
+    resumeNormal();
     running = true; ending = false; stage = 0; t = 0; loops = 0;
     prepare(routine[stage]);
   }
   function stop() {
     if (!running || ending) return;
+    resumeNormal();
     ending = true; prepare(null); t = 0;
   }
   /** Jump to the move `id`: the body eases over `transition` into its first pose and its count restarts at 1; the loop then
@@ -789,12 +806,15 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if(programs.has(id)&&next===routine)return false;
     const index = next!==routine?0:routine.findIndex((m) => m.id === id);
     if (!running || ending || index < 0) return false;
+    playback.paused=false;
+    if (next!==routine) playback.rate=1;
     routine=next; stage=index; t=0; prepare(routine[stage]);
     return true;
   }
-  function reset() { floor?.reset(); passage=null; running = false; ending = false; state.active = false; state.label = ''; state.move = null; state.ending = state.preparing = false; }
+  function reset() { resumeNormal(); floor?.reset(); passage=null; running = false; ending = false; state.active = false; state.label = ''; state.move = null; state.ending = state.preparing = false; }
   function update(dt) {
-    const step = Math.max(0, Math.min(routine===JOG&&!ending&&(!passage||passage.arrived) ? .5 : .1, Number.isFinite(dt) ? dt : 0));
+    if (playback.paused) return state;
+    const step = playback.rate * Math.max(0, Math.min(routine===JOG&&!ending&&(!passage||passage.arrived) ? .5 : .1, Number.isFinite(dt) ? dt : 0));
     if (!running) { state.active = false; state.label = ''; state.move = null; state.moving = false; return state; }
     if (ending) {
       t+=step;
@@ -835,5 +855,5 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     state.seconds = tm; state.loops = loops; state.moving = true;
     return state;
   }
-  return { start, stop, reset, goTo, update, get routine(){return routine;}, get running() { return running; }, get rising() { return ending && !!passage; }, get state() { return state; }, snapshot: () => copyPose(snapshot, pose) };
+  return { start, stop, reset, goTo, update, coach, get routine(){return routine;}, get running() { return running; }, get rising() { return ending && !!passage; }, get state() { return state; }, snapshot: () => copyPose(snapshot, pose) };
 }
