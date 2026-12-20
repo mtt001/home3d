@@ -2,7 +2,8 @@
 // RGB24 to ffmpeg at 15 fps for quarter speed. No browser or GPU required.
 import { naturalness } from './motion_natural.mjs';
 import { load } from './motion_fixture.mjs';
-import { writeSync } from 'node:fs';
+import { readFileSync, writeSync } from 'node:fs';
+import { makeDogRig } from '../docs/dog_rig.js';
 const { THREE: T } = await load();
 const width = 480,
   height = 480,
@@ -93,7 +94,7 @@ function label(text, x, y) {
 function draw(name, root) {
   const owner = !name.startsWith('狗'),
     scale = owner ? 2.24 : 4.65;
-  const angle = owner ? -2.15 : 0.25;
+  const angle = name === 'pet' ? 2.15 : owner ? -2.15 : 0.25;
   const cs = Math.cos(angle),
     sn = Math.sin(angle);
   root.getWorldPosition(world);
@@ -150,7 +151,7 @@ function draw(name, root) {
           : name === 'seat'
             ? 'SIT AND RISE'
             : name.endsWith('16')
-              ? 'GALLOP'
+              ? 'SPRINT'
               : 'TROT',
     185,
     20,
@@ -160,10 +161,35 @@ function draw(name, root) {
 }
 await naturalness(draw);
 const { avatar } = await load();
+const scene = new T.Group();
+scene.add(avatar.root);
+const dog = makeDogRig(
+  T,
+  JSON.parse(readFileSync(new URL('../docs/model.json', import.meta.url))).furniture.find(
+    (f) => f.id === '狗-1',
+  ),
+);
+scene.add(dog.root);
+const chair = new T.Group();
+scene.add(chair);
+function support(x, y, z, w, h, d) {
+  const part = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshLambertMaterial({ color: 0x567b84 }));
+  part.position.set(x, y, z);
+  chair.add(part);
+}
+support(0, 43, 24, 54, 6, 48);
+support(0, 67, 47, 54, 52, 5);
+for (const x of [-23, 23]) for (const z of [4, 43]) support(x, 20, z, 4, 40, 4);
 for (const name of ['seat', 'pet']) {
+  chair.visible = name === 'seat';
+  dog.root.visible = name === 'pet';
   for (let i = -100; i < 132; i++) {
     const bend = Math.max(0, Math.min(1, i / 36, (132 - i) / 36));
     const w = bend * bend * (3 - 2 * bend);
+    dog.update(1 / 60, { x: 24, y: -56, heading: Math.PI / 2, state: 'sit', playMood: 'pet' });
+    const target = dog.root.getObjectByName('head').getWorldPosition(new T.Vector3());
+    target.y += 11;
+    target.x += 4 * Math.sin(i * 0.15);
     avatar.update({
       visible: true,
       x: 0,
@@ -173,12 +199,9 @@ for (const name of ['seat', 'pet']) {
       dt: 1 / 60,
       seated: name === 'seat' && i >= 0 && i < 78,
       seatOffset: 6,
-      play:
-        name === 'pet' && w
-          ? { phase: 'pet', age: i / 60, bend: w, weight: w, target: new T.Vector3(18, 42, -37) }
-          : null,
+      play: name === 'pet' && w ? { phase: 'pet', age: i / 60, bend: w, weight: w, target } : null,
     });
-    avatar.root.updateMatrixWorld(true);
-    if (i >= 0) draw(name, avatar.root);
+    scene.updateMatrixWorld(true);
+    if (i >= 0) draw(name, scene);
   }
 }
