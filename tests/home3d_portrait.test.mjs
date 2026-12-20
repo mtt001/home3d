@@ -52,6 +52,27 @@ test('real outfit morphs ease through play, workout, blink and camera distance a
   const part=name=>mesh.userData.parts.find(p=>p.name==='outfit-'+name);
   assert.ok(part('placket')&&part('waistband'));
   const pos=mesh.geometry.attributes.position;
+  // Measure the baked portrait in head-local units, independent of bind pose.
+  const toHead=new THREE.Matrix4().copy(normalized.getObjectByName('head-fit').matrixWorld)
+    .invert().multiply(mesh.matrixWorld);
+  const vertices=name=>{
+    const {vertexStart,vertexCount}=part(name);
+    return Array.from({length:vertexCount},(_,n)=>{
+      const i=vertexStart+n;
+      const point=new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(toHead);
+      return {...point,green:mesh.geometry.attributes.color.getY(i)};
+    });
+  };
+  const hair=vertices('swept-side-part'), face=vertices('oval-face');
+  for(const sign of [-1,1]){
+    const temple=hair.filter(v=>sign*v.x>.3 && v.y<.46 && v.z>0);
+    assert.ok(temple.some(v=>v.green>.28) && temple.some(v=>v.green<.16),
+      'each temple mixes grey with dark hair');
+  }
+  const span=points=>Math.max(...points.map(v=>v.x))-Math.min(...points.map(v=>v.x));
+  const jaw=span(face.filter(v=>Math.abs(v.y+.30)<.032))/span(face);
+  assert.ok(jaw>.77 && jaw<.87,'full lower jaw still tapers below cheekbones');
+  assert.ok(span(vertices('nose'))>.168,'slightly wider nasal base');
   assert.equal(mesh.geometry.attributes.uv.count,pos.count);
   const rest=pos.array.slice();
   let last=rest.slice(), peak=0, maxStep=0, triangles=0;
