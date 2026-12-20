@@ -291,3 +291,18 @@ test('Fetch follows each muzzle, releases onto grass and keeps swivels on the ha
   update(null,dogs,[]);assert.equal(clips.visible,false);
   assert.ok(carryPoint(new T.Group(),new T.Vector3()).toArray().every(Number.isFinite));
 });
+
+import {attachSwivel} from '../docs/walk3d/leash_clips.js';
+test('Sculpted dogs use their own scaled D-ring, procedural dogs retain rig anchors',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  for(const name of ['maji','sara']){
+    const holder=new T.Group(),dog=new T.Group(),tip=new T.Vector3(2,3,4);
+    holder.name='sculpt-body';holder.scale.y=name==='sara'?40/42:1;
+    dog.add(holder);dog.position.set(-66,16,-766);dog.scale.setScalar(.01);dog.rotation.y=.7;
+    attachSwivel(dog,tip);assert.equal(tip.y,3+SWIVEL_HEIGHT);
+    dog.userData.sculpt='assets/dogs/'+name+'-sculpt-v3.glb';
+    attachSwivel(dog,tip);tip.y-=SWIVEL_HEIGHT;holder.worldToLocal(tip);
+    assert.ok(Math.abs(tip.x-4.6)<.001&&Math.abs(tip.z)<.001);
+    assert.ok(Math.abs(tip.y-(name==='sara'?33.5:33.7))<.001);
+  }
+});

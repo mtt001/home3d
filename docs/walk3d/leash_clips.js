@@ -1,6 +1,17 @@
 // Two spring hooks in one draw. Each eye sits on the rig's published buckle
 // and the webbing starts at the swivel, 4.6 cm above the eye.
 export const SWIVEL_HEIGHT=.046;
+// The v3 sculpt has its own baked D-ring. Use the holder transform so
+// Sara's 40/42 height scale is applied only once. Keep the rig tip for
+// procedural dogs and unknown replacement assets.
+export function attachSwivel(dog,tip){
+  const url=dog.userData.sculpt;
+  if(url==='assets/dogs/maji-sculpt-v3.glb'||url==='assets/dogs/sara-sculpt-v3.glb'){
+    const body=dog.getObjectByName('sculpt-body');
+    if(body)body.localToWorld(tip.set(4.6,url.includes('sara')?33.5:33.7,0));
+  }
+  tip.y+=SWIVEL_HEIGHT;
+}
 export function leashClips(T,scene){
   const geometry=new T.TorusGeometry(.011,.0034,5,12);
   geometry.scale(.84,2.12,1);

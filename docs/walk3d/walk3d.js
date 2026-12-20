@@ -375,7 +375,7 @@ shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const audio=createJourneyAudio();
-let updateClips=null,swivelHeight=0;
+let updateClips=null,attachClip=null;
 let neighbour=null,street=null,streetText=null,garden=null,gameTime=0,returning=false;
 let dark=params.has('night'),rain=params.has('rain');
 if(!game)$('night').disabled=$('rain').disabled=true;
@@ -402,9 +402,9 @@ if(game&&parkRoute)import('./park_garden.js').then(({buildGarden})=>{
 function loadStreet(){
   if(!parkRoute||street)return;
   street={};
-  import('./leash_clips.js').then(({leashClips,SWIVEL_HEIGHT})=>{
+  import('./leash_clips.js').then(({leashClips,attachSwivel})=>{
     updateClips=leashClips(T,scene);
-    swivelHeight=SWIVEL_HEIGHT;
+    attachClip=attachSwivel;
   }).catch(error=>console.warn('Using direct leash attachments',error));
   import('./neighbour.js').then(({makeNeighbour})=>{
     neighbour=makeNeighbour(T,parkRoute,walkSpace,floorAt);
@@ -678,7 +678,7 @@ function loop(){
     const tip=worldDogTip(T,dog,dogItems[k]);
     if(tip){
       tips[k].copy(tip);
-      if(detailed)tips[k].y+=swivelHeight;
+      if(detailed)attachClip?.(dog,tips[k]);
     }
   });
   if(ownerHands&&placements.every(Boolean)){
