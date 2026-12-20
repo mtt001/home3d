@@ -1,3 +1,4 @@
+import { porcelainBowl } from './life_porcelain.js';
 import { steamedRice } from './life_rice.js';
 // One bowl, shared by the dinner and sink prop groups. Coordinates are in
 // the avatar frame (right, forward, height), centimetres.
@@ -9,7 +10,7 @@ export const carryDinner = new URLSearchParams(globalThis.location?.search).get(
 export function dinnerBowl(T, left, mesh, cup) {
   const profile = [[0,-4.5],[4,-4.5],[4.2,-4],[6.5,-1],[7.9,3],[8,4.3],[7.8,4.5],
     [7.4,4.5],[7.2,3],[5.9,-.6],[3.6,-3.5],[0,-3.5]];
-  const bowl = mesh(left,new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),24),0xfff3dc,5,0,0);
+  const bowl = porcelainBowl(T, left, mesh) || mesh(left,new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),24),0xfff3dc,5,0,0);
   bowl.name='life-dinner-bowl';
   const rice=steamedRice(T,bowl,mesh) || cup(bowl,0xeac78d,0,4.2,0,7,.3);
   rice.material.transparent=true;

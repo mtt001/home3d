@@ -2404,3 +2404,38 @@ test('WORLD3 first-person curb suppresses the two shoe shadows even with visible
   draw(true,owner,direction);
   assert.equal(mesh.geometry.drawRange.count,12);
 });
+
+import {curbReply} from '../docs/walk3d/curb_reply.js';
+
+test('WORLD3 seated dogs look up on either curb without moving their harnesses',{skip:!threePath},async()=>{
+  const T=await import(threePath),p=new T.Vector3(277,23,-492);
+  const items=[{id:'狗-1',name:'瑪吉',w:24,d:58,h:42},{id:'狗-2',name:'莎拉',w:23,d:55,h:40}];
+  for(const sign of [-1,1])for(const [k,item] of items.entries()){
+    const dog=makeDogRig(T,item).root,reply=curbReply(T,dog),head=dog.getObjectByName('head');
+    const dir=new T.Vector3(0,0,sign),eye=p.clone().addScaledVector(dir,.42);eye.y+=1.63;
+    const pavement=(x,z)=>p.y+(z-p.z)*(sign<0?.43:.81);
+    dog.scale.setScalar(.01);
+    const prev=new T.Quaternion(),q=new T.Quaternion();
+    for(let i=0;i<=300;i++){
+      const t=i/60,sit=curbPose(k,t-.5,t);
+      dog.position.copy(p);dog.position.x+=sign*(k?-.58:.58);
+      dog.rotation.set(0,-sign*Math.PI/2,0);
+      dog.userData.update(1/60,{state:sit?'sit':'idle',reply:sit,standImmediate:i===0,
+        ...streetAttention(dog.position,p,false,false)});
+      pawSlope(dog,pavement,1,1/60,true);
+      dog.updateMatrixWorld(true);
+      const anchor=worldDogTip(T,dog,item).clone(),neutral=head.quaternion.clone();
+      reply(p,dir,sit?.weight,1/60,i===0);
+      dog.updateMatrixWorld(true);
+      assert.ok(worldDogTip(T,dog,item).distanceTo(anchor)<1e-7);
+      if(i===188){
+        const ray=new T.Vector3(1,0,0).transformDirection(head.matrixWorld);
+        assert.ok(ray.angleTo(eye.clone().sub(head.getWorldPosition(new T.Vector3())))<.22);
+      }
+      head.getWorldQuaternion(q);
+      if(i>45)assert.ok(prev.angleTo(q)<.16,'frame '+i+' angle '+prev.angleTo(q));
+      prev.copy(q);
+      if(i===300)assert.ok(head.quaternion.angleTo(neutral)<.001);
+    }
+  }
+});
