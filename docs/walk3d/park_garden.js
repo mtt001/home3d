@@ -3,7 +3,7 @@ import {pedestriansLayer} from '../world/layers/pedestrians.js';
 import {createWeather} from '../weather.js';
 import {parkDog,carryPoint,BALL_RADIUS} from './park_game.js';
 
-export function buildGarden(T,scene,route,ground,floorAt,space){
+export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
   const root=new T.Group(),meadow=route.sample(route.len),b=modelBuilder(T);
   const {x,z}=meadow;
   // Two timber benches and brass path lamps, outside the ball retrieval arcs.
@@ -67,7 +67,20 @@ export function buildGarden(T,scene,route,ground,floorAt,space){
     roads:tracks.map((p,id)=>({id,p})),routes:[{p:[path[0],tracks[1][0]]}],
     sidewalks:tracks.map((p,road_id)=>({p,road_id,rise:0,w:2,spans:p.slice(1).map((_,i)=>[i,0,1])}))}});
   root.add(walkers);
-  const ball=new T.Mesh(new T.SphereGeometry(BALL_RADIUS,16,12),new T.MeshStandardMaterial({color:0xff5621,emissive:0x631800}));
+  // Two ivory bands baked into the vertex colours make the roll legible.
+  const shell=new T.SphereGeometry(BALL_RADIUS,20,24);
+  const colors=[],orange=new T.Color(0xff5621),ivory=new T.Color(0xffefbf);
+  for(let i=0;i<shell.attributes.position.count;i++){
+    const y=Math.abs(shell.attributes.position.getY(i))/BALL_RADIUS;
+    colors.push(...(y>.24&&y<.41?ivory:orange).toArray());
+  }
+  shell.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  const ball=new T.Mesh(shell,new T.MeshStandardMaterial({vertexColors:true,emissive:0x421000}));
+  const shadow=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false}));
+  shadow.name='Fetch contact';root.add(shadow);
+  const spin=new T.Vector3();
+  const range=Math.hypot(2.74,3.87);
   ball.name='Fetch ball';
   root.add(ball);scene.add(root);
   const garden=new T.Group();garden.scale.setScalar(.01);scene.add(garden);
@@ -83,10 +96,16 @@ export function buildGarden(T,scene,route,ground,floorAt,space){
       walkers.visible=turf.visible=!reduced;
       if(!reduced)walkers.userData.animate(dt,{greet:true,people:[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z])});
       ball.visible=!!beat&&beat.size>.001;
+      shadow.visible=ball.visible&&!reduced&&!!shadowMap;
       if(ball.visible){
         const dog=dogs[beat.round],goal=parkDog(p,beat.round,{...beat,reach:1}),side=beat.round?-1:1;
         const a=p.x+side*.25+(goal.x+side*.18-p.x-side*.25)*beat.toss,c=p.z+(goal.z+.25-p.z)*beat.toss;
-        ball.position.set(a,floorAt(a,c)+BALL_RADIUS+beat.lift,c);
+        // Blend off the raised path onto the turf before the first impact.
+        const edge=Math.max(0,Math.min(1,(Math.abs(a-p.x)-1.25)/.8));
+        const surface=floorAt(a,c)*(1-edge)+(ground(a,c)+.024)*edge;
+        ball.position.set(a,surface+BALL_RADIUS+beat.lift,c);
+        spin.set(3.87,0,-side*2.74).normalize();
+        ball.quaternion.setFromAxisAngle(spin,beat.toss*range/BALL_RADIUS);
         if(beat.t>6.45){
           const dropX=p.x+side*.47,dropZ=p.z+.38;
           ball.position.set(dropX,floorAt(dropX,dropZ)+BALL_RADIUS,dropZ);
@@ -94,6 +113,13 @@ export function buildGarden(T,scene,route,ground,floorAt,space){
         carryPoint(dog,mouth);
         ball.position.lerp(mouth,beat.carry);
         ball.scale.setScalar(beat.size);
+        if(shadow.visible){
+          const y=beat.t>6.45?floorAt(ball.position.x,ball.position.z):surface;
+          const height=Math.max(0,ball.position.y-y-BALL_RADIUS);
+          shadow.position.set(ball.position.x,y+.009,ball.position.z);
+          shadow.scale.setScalar(.21+.18*height);
+          shadow.material.opacity=beat.size*(1-beat.carry)/(1+height*3);
+        }
       }
     }
     const f=1-Math.exp(-dt*2);

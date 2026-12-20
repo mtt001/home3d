@@ -168,3 +168,8 @@ locally in world/journey_audio.js with Web Audio. No samples or external art.
 
 Original procedural brass leash swivels (walk3d/leash_clips.js) and updated
 fetch motion for the existing Home3D ball. No external textures or models.
+
+### WORLD3 · Meadow ball motion
+
+Original procedural ivory bands on the fetch ball, rebound and rolling motion.
+The ball reuses Walk3D’s existing radial contact shadow. No new image files.

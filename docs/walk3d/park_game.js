@@ -9,15 +9,30 @@ export function meadowRoute(world,route){
 const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
 export const BALL_RADIUS=.055;
 export const PLAY_SECONDS=16;
+// Seconds since release. Two progressively shorter flights, then rolling
+// resistance brings the ball to the original pickup mark before the dog.
+export function fetchFlight(elapsed){
+  const t=Math.max(0,elapsed),g=9.81;
+  if(t<1.06){
+    const u=t/1.06;
+    return {toss:.79*u,lift:(1-u)*(.92+.5*g*t*1.06)};
+  }
+  const bounce=t-1.06;
+  if(bounce<.4)return {toss:.79+.14*bounce/.4,lift:.5*g*bounce*(.4-bounce)};
+  const skip=bounce-.4;
+  if(skip<.16)return {toss:.93+.035*skip/.16,lift:.5*g*skip*(.16-skip)};
+  const roll=Math.min(1,(skip-.16)/.32);
+  return {toss:1-.035*(1-roll)**2,lift:0};
+}
 export function parkBeat(seconds){
   const round=seconds<8?0:1,t=seconds-round*8;
   const out=smooth((t-1.9)/1.85),back=smooth((t-4.35)/2.1);
-  const toss=Math.min(1,Math.max(0,(t-1.65)/1.22));
+  const {toss,lift}=fetchFlight(t-1.65);
   const reach=out-back;
   const sniff=t<1.5,collect=t>=3.75&&t<4.35;
   return {round,t,sniff,collect,reach,toss,
     label:sniff?'嗅聞草地・Sniff':t<4.35?'追球・Fetch':'叼球回來・Bring back',
-    lift:4*toss*(1-toss)*1.36+.92*(1-toss),
+    lift,
     carry:smooth((t-3.8)/.45)*(1-smooth((t-6.45)/.55)),
     size:smooth((t-1.42)/.23)*(1-smooth((t-7.1)/.4))};
 }

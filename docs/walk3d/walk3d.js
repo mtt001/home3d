@@ -394,7 +394,7 @@ function turnHome(){
 $('goHome').onclick=turnHome;
 const parkRoute=routes.find(r=>r.rt.park);
 if(game&&parkRoute)import('./park_garden.js').then(({buildGarden})=>{
-  garden=buildGarden(T,scene,parkRoute,ground,floorAt,walkSpace);
+  garden=buildGarden(T,scene,parkRoute,ground,floorAt,walkSpace,shadowMat.map);
 }).catch(error=>{
   console.warn('Park details unavailable',error);
   $('night').disabled=$('rain').disabled=true;

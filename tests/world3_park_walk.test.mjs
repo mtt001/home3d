@@ -306,3 +306,41 @@ test('Sculpted dogs use their own scaled D-ring, procedural dogs retain rig anch
     assert.ok(Math.abs(tip.y-(name==='sara'?33.5:33.7))<.001);
   }
 });
+
+import {fetchFlight} from '../docs/walk3d/park_game.js';
+test('Fetch bounces lose height and settle at the same pickup mark before either dog arrives',()=>{
+  let last=fetchFlight(0);
+  for(let i=1;i<=240;i++){
+    const sample=fetchFlight(i/120);
+    assert.ok(sample.toss>=last.toss&&sample.toss<=1&&sample.lift>=0);
+    assert.ok(sample.toss-last.toss<.007&&Math.abs(sample.lift-last.lift)<.052);
+    last=sample;
+  }
+  for(const impact of [1.06,1.46,1.62])assert.ok(fetchFlight(impact).lift<1e-8);
+  assert.ok(Math.abs(fetchFlight(1.26).lift-.1962)<1e-6);
+  assert.ok(Math.abs(fetchFlight(1.54).lift-.031392)<1e-6);
+  for(const t of [3.74,11.74]){
+    assert.equal(parkBeat(t).toss,1);
+    assert.equal(parkBeat(t).lift,0);
+  }
+});
+
+test('Ball shadow tracks turf, softens in flight and switches off in reduced detail',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),p=new T.Vector3(lawn[0],0,lawn[1]);
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color();scene.fog=new T.Fog(0,20,300);
+  const texture=new T.Texture(),garden=buildGarden(T,scene,{sample:()=>p},()=>0,()=>.125,space,texture);
+  const frame={enabled:true,p,dt:1/60,dogs:[new T.Group(),new T.Group()],dark:false,rain:false,reduced:false};
+  const ball=scene.getObjectByName('Fetch ball'),shadow=scene.getObjectByName('Fetch contact');
+  garden.update({...frame,beat:parkBeat(2.91)});
+  assert.equal(shadow.material.map,texture);assert.ok(shadow.visible);
+  assert.equal(shadow.position.x,ball.position.x);
+  const airborne=shadow.material.opacity,rotation=ball.quaternion.clone();
+  garden.update({...frame,beat:parkBeat(3.42)});
+  assert.ok(shadow.material.opacity>airborne);
+  assert.ok(Math.abs(ball.position.y-BALL_RADIUS-.024)<1e-6);
+  assert.ok(rotation.angleTo(ball.quaternion)>.1);
+  garden.update({...frame,beat:parkBeat(3.5),reduced:true});
+  assert.equal(shadow.visible,false);
+  garden.update({...frame,beat:null});assert.equal(ball.visible,false);
+});
