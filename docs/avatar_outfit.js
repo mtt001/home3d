@@ -295,7 +295,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // Fit a small fabric panel to the actual triangulated chest, including
       // the chest relief. A flat quad cuts through when the shoulder widens.
       const g = new THREE.BufferGeometry(), vertices = [], faces = [];
-      const pocket = name !== 'collar', steps = 4;
+      const pocket = name !== 'collar';
+      const chestPocket = home && name === 'breast-pocket';
+      const steps=chestPocket ? 10 : 4, shading=[];
       const corners = points.map(p=>new THREE.Vector3(...p));
       const ray = new THREE.Ray(new THREE.Vector3(),new THREE.Vector3(0,0,-1));
       const index = shirtGeometry.index, pos = shirtGeometry.attributes.position;
@@ -304,11 +306,21 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       for(let row=0; row<=steps; row++) for(let col=0; col<=steps; col++){
         const u=col/steps, v=row/steps;
         const p=new THREE.Vector3().lerpVectors(corners[0],corners[1],u).lerp(b.lerpVectors(corners[3],corners[2],u),v);
+        // A curved lower corner, folded welt and stitched edge, all in
+        // the existing cloth batch so the pocket follows the moving shirt.
+        if (chestPocket) {
+          const edge = Math.abs(2*u-1);
+          p.y+=.027*edge**5*v**8;
+          const tone = row===0 ? 1.29 : row===1 ? .63 :
+            col===0 || col===steps || row===steps ? .70 : 1-.09*edge;
+          shading.push(tone,tone,tone);
+        }
         ray.origin.set(p.x,p.y,1);
         for(let i=0;i<index.count;i+=3){
           if(!ray.intersectTriangle(a.fromBufferAttribute(pos,index.getX(i)),
             b.fromBufferAttribute(pos,index.getX(i+1)),c.fromBufferAttribute(pos,index.getX(i+2)),true,hit)) continue;
-          const lift = pocket ? .008 : home ? .015+.014*Math.sin(Math.PI*u) : .019;
+          const lift = chestPocket ? .010+.005*Math.sin(Math.PI*u)*(1-v)**3
+            : pocket ? .008 : home ? .015+.014*Math.sin(Math.PI*u) : .019;
           vertices.push(hit.x,hit.y,.035+.72*hit.z+lift);
           break;
         }
@@ -322,6 +334,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
       g.setIndex(faces); g.computeVertexNormals();
       const mat = sleeveMaterial.clone(); mat.side = pocket ? THREE.FrontSide : THREE.DoubleSide;
+      if (chestPocket) {
+        g.setAttribute('color', new THREE.Float32BufferAttribute(shading,3));
+        mat.vertexColors=true;
+      }
       if (color !== undefined) mat.color.set(color);
       return add(torso, g, mat, name);
     };
@@ -342,7 +358,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       for (const side of [-1,1]) patch([[side*.006,.763,.323],[side*.04,.906,.237],
         [side*.222,.844,.233],[side*.140,.629,.425]], 'collar', 0x94c9c0);
       patch([[-.034,.767,.32],[.034,.767,.32],[.034,.103,.368],[-.034,.103,.368]], 'placket', 0x6ea6a3);
-      patch([[.151,.40,.393],[.32,.40,.331],[.305,.214,.302],[.162,.209,.37]], 'breast-pocket', 0x78b0ad);
+      patch([[.151,.40,.393],[.32,.40,.331],[.305,.214,.302],[.162,.209,.37]], 'breast-pocket', 0x70a7a3);
       const band = add(torso, new THREE.CylinderGeometry(.457,.449,.095,24,1,true),
         new THREE.MeshStandardMaterial({color:0x816046}), 'waistband');
       band.position.set(0,-.88,.035);
