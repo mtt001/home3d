@@ -84,6 +84,11 @@ export function station(id,items,nav,start){
     if(distance(end,goal)>7)continue;
     const yaw=seat?.yaw??toward(end,focus);
     if(extra==='stool')seat={...end,yaw,seatOffset:5};
+    if(id==='desk'&&item.category==='workdesk'){
+      // Front surface of the 32-inch panel in the workdesk builder.
+      const panel=local(item.w*.18,item.d*.2-1.7);
+      seat.panel={x:panel.x-end.x,z:panel.y-end.y,y:item.h+38,angle:item.angle||0};
+    }
     return {id,itemId:item.id,path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
   }
   return null;
