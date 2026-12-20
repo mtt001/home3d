@@ -40,14 +40,20 @@ export function portraitLighting(T,gi,cx,cy){
           float top=max(.0,dot(n,lamp)*.68+.32);
           float low=1.-smoothstep(2.,${dog?'19.':'36.'},pos.y);
           float skin=${skin};
-          float velvet=${dog?'smoothstep(.44,.82,roughnessFactor)':'mix(.34,.68,skin)'};
+          float velvet=${dog?'smoothstep(.44,.82,roughnessFactor)':'mix(.71,.89,skin)'};
           vec3 warm=vec3(1.,.64,.37),cool=vec3(.85,.94,1.);
           vec3 bounce=warm*(.14+.21*max(0.,-n.y))*(day*field.r+bulb*field.g);
           vec3 key=cool*wrap*day+warm*top*bulb;
-          vec3 rim=key*edge*edge*velvet;
-          vec3 transmission=vec3(1.,.29,.12)*skin*.17*edge*(day+bulb);
-          vec3 shade=outgoingLight*(1.-strength*(.46+.44*low));
-          vec3 response=diffuseColor.rgb*(key*.49+bounce+transmission);
+          // A broad window behind the subject still lights grazing fibres
+          // when its centre lies just beyond the normal's hemisphere.
+          vec3 toEye=normalize(cameraPosition-pos);
+          float back=smoothstep(.05,.9,-dot(toEye,sky));
+          float upper=smoothstep(-.62,.4,n.y);
+          vec3 fringe=cool*day*back*(.40+.65*upper)+warm*bulb*upper;
+          vec3 rim=(key+fringe)*edge*edge*velvet;
+          vec3 transmission=vec3(1.,.29,.12)*skin*.21*edge*(day+bulb);
+          vec3 shade=outgoingLight*(1.-strength*(.42+.31*low));
+          vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission);
           outgoingLight=shade+room*(1.-.68*low)*(response+rim*(.36+.54*diffuseColor.rgb));
         }
         #include <opaque_fragment>`);
