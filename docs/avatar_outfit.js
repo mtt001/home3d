@@ -643,6 +643,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   });
 
   // Sculpt a gently tapered face and a swept, asymmetric scalp surface.
+  let mouthSurface;
   const head = bone(/^head$/i);
   if (head) {
     // The sole remaining stock Skin island is a broad, flat neck bridge.
@@ -791,6 +792,19 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       nostril.position.set(sign*.049,-.11,noseAt(.049,-.11));
     }
     stroke([[-.156,-.201],[-.085,-.225],[-.035,-.226],[0,-.23],[.035,-.226],[.085,-.225],[.156,-.201]],.005,upperLipMaterial,'smile',.001);
+    // Collapsed at rest. The two edges separate only during a close yawn.
+    // Keep it inside the existing sparse eye-to-lip upload interval.
+    const opening=new THREE.PlaneGeometry(.182,1,18,4);
+    const mouthPoints=opening.attributes.position, tones=[];
+    const palette=[0x814d40,0x432123,0x522627,0x8d4941,0xad6955];
+    for(let i=0;i<mouthPoints.count;i++){
+      const x=mouthPoints.getX(i);
+      tones.push(...new THREE.Color(palette[Math.floor(i/19)]).toArray());
+      mouthPoints.setXYZ(i,x,-.229,surface(x,-.229)-.018);
+    }
+    opening.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
+    add(hp,opening,new THREE.MeshBasicMaterial({vertexColors:true}),'mouth-opening');
+    mouthSurface=surface;
     const lip=add(hp,new THREE.SphereGeometry(1,12,8),lipMaterial,'lip');
     lip.scale.set(.093,.016,.012); lip.position.set(0,-.24,surface(0,-.24)-.004);
     // ---- Hair (photos 02, 03): short, dark, greying at the temples, with a real hairline, sideburns, the ears free and
@@ -1216,6 +1230,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     merged.boundingSphere.radius = merged.boundingSphere.radius * 1.9 + 0.35;
     outfit.frustumCulled = true;
     const fit = head?.getObjectByName('head-fit');
-    if (fit) return facePerformance(THREE, outfit, fit, detailed ? grain : null);
+    if (fit) return facePerformance(THREE, outfit, fit, detailed ? grain : null, mouthSurface);
   }
 }
