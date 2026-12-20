@@ -1,0 +1,9 @@
+#stage .home-dock.with-command{width:min(466px,calc(100% - 12px))}
+#stage .home-dock.with-command nav{grid-template-columns:1fr 1fr 1.55fr 1.1fr 44px}
+#stage #nlPanel{padding:12px;border-radius:18px;background:#f7fbfa;box-shadow:0 4px 18px #132f3a30;margin-bottom:8px;max-height:min(46dvh,390px);overflow:auto;overscroll-behavior:contain}
+#nlPanel div{display:flex;gap:6px;flex-wrap:wrap}
+#nlPanel input{flex:1;min-width:0;border:1px solid #789c99;border-radius:12px;padding:8px;font:16px system-ui}
+#stage #nlPanel button[type=submit]:enabled{background:#08645d;color:white}
+#nlPanel output{display:block;padding:10px 2px;overflow-wrap:anywhere}
+#nlPanel summary{cursor:pointer;line-height:44px}
+@media(max-width:440px){#stage .home-dock.with-command nav button{padding:3px;min-width:0;overflow-wrap:anywhere}}

@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {parse,suggest} from './nl_grammar.js';
+import {sequence,dogTrip} from './nl_actions.js';
+import {makeDogBrain} from './dog_brain.js';
+import {createBus} from './command_feedback.js';
+
+const cases={
+  tv:'主人去看電視|看電視|請看電視|看TV|watch TV|watch television|please watch the TV|owner watch tv',
+  workout:'開始健身|主人運動|開始運動|健身|workout|work out|start workout|start a workout|start exercising|exercise',
+  rest:'停止健身|停止運動|stop workout|stop exercising',
+  on:'開燈|打開燈|開啟室內燈|lights on|light on|switch on the lights|turn the light on',
+  off:'關燈|關掉燈|關閉室內燈|lights off|turn off the lights|switch the light off|LIGHT OFF!',
+  fetch:'丟球|玩球|瑪吉撿球|莎拉扔球|fetch|play fetch|throw the ball|throw a ball',
+  call:'瑪吉過來|莎拉來這裡|叫過來|Maggie come here|call Sara|call both dogs',
+  meal:'開飯|兩隻狗吃飯|餵瑪吉|莎拉吃飯|feed the dogs|feed Sarah|dinner',
+  pet:'摸摸瑪吉|莎拉摸摸頭|pet Maggie|pet both dogs',
+  room:'帶瑪吉去廚房|莎拉去臥室|馬吉去廚坊|兩隻狗去客廳|瑪吉去走道|帶莎拉去浴室|瑪吉去和室|莎拉去陽台|walk the dogs to the bedroom|Maggie to the kitchen|take Sara to the lounge|walk both dogs to the dining room|Magie to the kichen|Sarah to the bedrom|bring Maggie to the bathroom',
+  sofa:'莎拉上沙發|瑪吉跳上沙發|沙拉上沙發|兩隻上沙發|Maggie jump on the sofa|Sara on the couch|Sarah hop onto the sofa|dogs get on the couch',
+  time:'晚上八點|下午三點半|上午十一點|早上七點|２０：００|8 pm|8:30 am|set time to 17:00|12am|12pm'
+};
+for(const [kind,phrases] of Object.entries(cases))for(const s of phrases.split('|')){
+  test(s,()=>assert.equal(parse(s).steps?.[0].kind,kind));
+}
+test('clarification and inherited subjects',()=>{
+  for(const s of ['狗狗去廚房','walk the dog to the bedroom','上沙發','先去廚房再上沙發'])assert.ok(parse(s).ask);
+  assert.deepEqual(parse('先去廚房再上沙發',1).steps.map(s=>s.dog),[1,1]);
+  assert.deepEqual(parse('Maggie to the kitchen then jump on the sofa then lights off').steps.map(s=>s.dog),[0,0,undefined]);
+  assert.equal(parse('walk the dogs to the bedroom').steps[0].dog,2);
+  assert.equal(parse('晚上八點').steps[0].minute,1200);
+  assert.equal(parse('12am').steps[0].minute,0);
+  assert.ok(suggest('帶瑪').includes('帶瑪吉去廚房'));
+  assert.ok(suggest('lig').includes('lights off'));
+});
+test('reject unsafe partial, negated or malformed input',()=>{
+  for(const s of ['','不要丟球','do not turn lights off','lights off then','丟球再拆掉房子','24:00','13pm','8:60','Maggie or Sara jump on sofa','<script>'])assert.ok(!parse(s).steps,s);
+});
+test('sequences gate on completion and stop on failure or cancel',()=>{
+  for(const end of ['done','fail','cancel']){
+    let ticket;const queue=[],seen=[];
+    const stop=sequence([1,2],s=>{seen.push(s);return ticket=createBus()(s,'',()=>{});},fn=>queue.push(fn));
+    queue.shift()();assert.deepEqual(seen,[1]);
+    if(end==='cancel')stop();else ticket[end]();
+    queue.shift()();assert.equal(seen.length,end==='done'?2:1);
+  }
+});
+for(const phrase of ['帶瑪吉去廚房','walk the dogs to the bedroom','莎拉上沙發','先去廚房再上沙發','兩隻狗上沙發']){
+  test('real model '+phrase,t=>{
+    t.mock.timers.enable({apis:['setTimeout']});
+    const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+    const b=makeDogBrain(model,model.furniture);
+    b.setLivingRoom({hour:10});b.exploreLounge();
+    for(const step of parse(phrase,1).steps){
+      const ticket=createBus()('test',phrase,x=>dogTrip(step,{brain:()=>b,rooms:model.rooms},x));
+      for(let i=0;i<600&&ticket.state==='running';i++){b.update(.1);t.mock.timers.tick(100);}
+      assert.equal(ticket.state,'done',ticket.detail);
+      if(step.kind==='sofa')assert.equal(b.poses[1].sofa,'sleep');
+      if(step.dog===2)assert.ok(Math.hypot(b.poses[0].x-b.poses[1].x,b.poses[0].y-b.poses[1].y)>40);
+    }
+  });
+}

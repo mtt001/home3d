@@ -290,6 +290,7 @@
 <link rel="stylesheet" href="streetview_panel.css">
 <link rel="stylesheet" href="command_feedback.css">
 <link rel="stylesheet" href="home_controls.css">
+<link rel="stylesheet" href="nl_command.css">
 </head>
 <body>
 <header>
@@ -3144,7 +3145,7 @@ function setShadowsEnabled(enabled) {
   materials.forEach(material => { material.needsUpdate = true; });
 }
 const solarButton=document.getElementById("solarToggle");
-installSolar({T:THREE,toon:toonMode,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
+const runSolarCommand=installSolar({T:THREE,toon:toonMode,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
 let indoorShadows=true, outsideShadows=false;
 shadowToggleButton.onclick = () => {
   setShadowsEnabled(!renderer.shadowMap.enabled);
@@ -3396,6 +3397,9 @@ const bauto = document.getElementById('bauto');
 bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); bauto.setAttribute('aria-pressed',String(controls.autoRotate)); };
 const stage = document.getElementById('stage');
 installControls(stage,ownerCamera);
+loadOptional("./nl_command.js").then(m=>m?.install({stage,fpv,play,solar:runSolarCommand,rooms:M.rooms,
+  allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
+  brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain}));
 document.getElementById('bfs').onclick = async () => {
   if (stage.requestFullscreen && !document.fullscreenElement) { try { await stage.requestFullscreen(); return; } catch (e) {} }
   if (document.fullscreenElement) { document.exitFullscreen(); return; }
