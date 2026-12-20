@@ -1,5 +1,6 @@
 // Use the ordinary dog grid for the approach. The lap arc is visual only:
 // the simulation keeps the free takeoff cell for the dog's return.
+import { reading, pageTurns } from './life_read.js';
 import { rendezvous } from './life_night.js';
 import { extendedLife, smooth } from './life_story.js';
 export function companions(agents, move, end, bowlFor) {
@@ -43,6 +44,7 @@ export function companions(agents, move, end, bowlFor) {
         const time = owner.t % 14;
         a.state = slot.age < 1.45 ? 'stand' : slot.age > 1.6 && time > 10.9 ? 'eat' : 'sit';
       } else {
+        slot.time = owner.t;
         a.state = slot.age < 0.3 ? 'sit' : 'down';
         if (Math.hypot(a.item.x - owner.x, a.item.y - owner.y) < 105)
           a.lapTarget = {
@@ -73,6 +75,18 @@ export function companions(agents, move, end, bowlFor) {
     p.elevation = 56 * k + 17 * Math.sin(Math.PI * k);
     p.heading += Math.atan2(Math.sin(target.heading - p.heading), Math.cos(target.heading - p.heading)) * k;
     p.airborne = k > 0 && k < 1;
+    if (pageTurns && slot?.id === 'read' && k === 1) {
+      const {listen, turn} = reading(slot.time);
+      if (listen > 0) {
+        const side = 13 * Math.cos(Math.PI * turn);
+        p.focus = {
+          x: p.x + side * Math.cos(target.heading) + 11 * Math.sin(target.heading),
+          y: p.y + side * Math.sin(target.heading) - 11 * Math.cos(target.heading),
+          height: 73 + 28 * listen,
+        };
+        p.excitement = Math.max(p.excitement, .55 * listen);
+      }
+    }
     if (k === 0) a.lapTarget = null;
   }
   return { step, pose };

@@ -3043,7 +3043,7 @@ function loop(now=0, frame=null) {
         sound:listening||dogLife&&(performance.now()<dogListenUntil||performance.now()<entryCueUntil),
         ownerTalking:dogLife&&window.speechSynthesis?.speaking&&!window.speechSynthesis.paused,
         excitement:interaction?.excitement??pose.excitement,
-        viewTarget:caller?{x:caller.x-cx,y:145,z:caller.y-cy}:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy}:viewTarget});
+        viewTarget:caller?{x:caller.x-cx,y:145,z:caller.y-cy}:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy,y:pose.focus.height}:viewTarget});
       if (updateDogPlan) {
         const dot = dogPlanDots.get(pose.id), label = dogPlanLabels.get(pose.id);
         if (dot) dot.setAttribute('transform', `translate(${pose.x} ${pose.y})`);

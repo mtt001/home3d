@@ -1,4 +1,5 @@
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+import {makeBook,pageTurns,reading} from './life_read.js';
 import {sinkFinish} from './life_sink_finish.js';
 import {plateGrip,plateMotion,plateSlots,loadPlates} from './life_plates.js';
 import {dryDishes,makeDrain,releaseAt} from './life_drain.js';
@@ -27,7 +28,7 @@ export function hands(id,t){
 }
 
 function build(T,id,extra){
-  let dinner;
+  let dinner,book;
   const group=new T.Group(),left=new T.Group(),right=new T.Group(),base=new T.Group();
   group.add(left,right,base);
   left.name='life-L';right.name='life-R';
@@ -42,6 +43,8 @@ function build(T,id,extra){
   if(id==='coffee'){
     loop(right,ivory,0,0,0,3);cup(right,ivory,-7,0,0,4.8,10,4);
     cup(right,0x492813,-7,5,0,4,.3);
+  }else if(id==='read'&&pageTurns){
+    book=makeBook(T,left,box);
   }else if(id==='read'){
     for(const [p,s] of [[left,1],[right,-1]]){
       box(p,0x155060,7.5*s,0,0,15.2,22,1);
@@ -95,7 +98,7 @@ function build(T,id,extra){
   }
   const parts={base,left,right,box,cup,mesh};
   const update=extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
-  return {group,left,right,base,update,dinner};
+  return {group,left,right,base,update,dinner,book};
 }
 
 export function lifeRig(T,root,arms,model){
@@ -114,6 +117,11 @@ export function lifeRig(T,root,arms,model){
     const {group,left,right,base,update}=prop;
     previous=group;group.visible=true;
     const points=hands(id,t);
+    const page=prop.book&&reading(t);
+    if(page)for(const hand of points){
+      hand[1]+=11*page.lift;
+      hand[2]+=10*page.lift;
+    }
     dinner??=prop.dinner;
     const plates=dinner&&plateMotion(pose,points);
     const motion=plates||(dinner?bowlMotion(pose,points):null);
@@ -172,6 +180,7 @@ export function lifeRig(T,root,arms,model){
         }
       }
       root.localToWorld(target.set(s,h-root.position.y,-f));
+      if(page&&i)prop.book(page,target);
       arms.reachTo(target,side,{weight:carrying?.reach??weight*(finish?(i?finish.right:finish.left):(contact?.reach??1))});
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));

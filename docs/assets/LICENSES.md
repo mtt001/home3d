@@ -193,3 +193,7 @@ seed and uses no external images.
 
 Original articulated neck, feeding animation and water-contact rings for the
 procedural Dahu duck family. No additional external files.
+
+### LIFE3 reading book
+Original procedural paw cover, bookmark and flexible paper in life_read.js.
+No external models, images or fonts.
