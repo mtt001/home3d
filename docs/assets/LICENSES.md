@@ -313,3 +313,6 @@ Reuses the existing skeleton and motion springs. No external assets.
 
 Original procedural wrist webbing, piping and brass eyes in
 `walk3d/leash_cuffs.js`. No external assets.
+### LIFE3 Desk typing
+
+Original procedural keyboard, key travel, cursor and abstract monitor document in life_typing.js. No external assets or user content.
