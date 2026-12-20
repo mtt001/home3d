@@ -8,7 +8,7 @@ const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 // No resize, ResizeObserver or native fullscreenchange is fired by the test.
 function fixture(w, h) {
   const bindings = html.slice(html.indexOf('  onActiveChange(active) {'), html.indexOf('  }});\nconst xrSession')) + '  }';
-  const size = html.slice(html.indexOf('let lastWidth=0'), html.indexOf("addEventListener('resize', resizeBurst"));
+  const size = html.slice(html.indexOf('let lastWidth=0', 'let exteriorWallsTransparent =', 'buildAll();'), html.indexOf("addEventListener('resize', resizeBurst"));
   const canvas = {clientWidth: w - 16, clientHeight: h - 150};
   const camera = { updateProjectionMatrix() { this.changed = (this.changed || 0) + 1; } };
   const changes = [];
@@ -54,6 +54,6 @@ test('an immersive XR frame retains its own viewport', () => {
 
 test('returning from a walk enters after the initial camera and room layer are ready', () => {
   const entry=html.indexOf('fpv.setActive(true, {worldReturn:true})');
-  for (const prerequisite of ['const homePerformance =', 'view(initialView);','let lastWidth=0'])
-    assert.ok(entry>html.indexOf(prerequisite) && html.includes(prerequisite), prerequisite);
+  for (const prerequisite of ['const homePerformance =', 'view(initialView);','let lastWidth=0', 'let exteriorWallsTransparent =', 'buildAll();'])
+    assert.ok(entry>html.lastIndexOf(prerequisite) && html.includes(prerequisite), prerequisite);
 });

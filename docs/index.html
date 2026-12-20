@@ -3174,18 +3174,6 @@ function renderFrame(xrPresenting){
   }
 }
 renderer.setAnimationLoop(loop);
-// Both the return link and the button need the room camera, sizing cache
-// and performance layer initialised before they can enter the hall.
-if (new URLSearchParams(location.search).get('worldReturn') === '1') {
-  fpv.setActive(true, {worldReturn:true});
-  const url = new URL(location.href); url.searchParams.delete('worldReturn');
-  history.replaceState(null, '', url);
-}
-document.getElementById('bfpv').onclick = () => {
-  if (drag) { toast('請先完成家具拖曳'); return; }
-  if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
-  fpv.setActive(!fpv.active);
-};
 installStream(renderer,camera,scene);
 homeWorld.startDefault?.();
 installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize,
@@ -3641,6 +3629,18 @@ installPlanMeasure({ planEl: document.getElementById('plan'), barEl: document.qu
 // ---------- area table ----------
 renderAreas(document.querySelector('#areas tbody'),M.rooms,SCANNED,ping);
 setupARExport({THREE, scene, lowerFloors, openRoot, furnRoot, labels, getItems:() => items, floorY:0, center:{x:cx,z:cy}, button:document.getElementById('bar')});
+// Both the return link and the button need the room camera, exterior materials
+// and furniture initialised before they can enter the hall.
+if (new URLSearchParams(location.search).get('worldReturn') === '1') {
+  fpv.setActive(true, {worldReturn:true});
+  const url = new URL(location.href); url.searchParams.delete('worldReturn');
+  history.replaceState(null, '', url);
+}
+document.getElementById('bfpv').onclick = () => {
+  if (drag) { toast('請先完成家具拖曳'); return; }
+  if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }
+  fpv.setActive(!fpv.active);
+};
 document.documentElement.dataset.home3dReady = 'true';
 </script>
 <script type="module" src="site_reload.js"></script>
