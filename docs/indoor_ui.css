@@ -1,6 +1,6 @@
 /* Indoor overlays share a centre rail, outside the map and joystick corners. */
 #stage{--rail:min(520px,calc(100% - 32px));--ink:#163942;--mint:#08645d}
-#stage .dock-tip,#stage[data-status] :is(.fpv-hud .status,.fpv-hud .target,.fpv-input .instructions,.fpv-events .hint,.dog-play output),
+#stage .dock-tip,#stage[data-status]:not([data-status=""]) .fpv-hud .status,#stage[data-status] :is(.life-status,.fpv-hud .target,.fpv-input .instructions,.fpv-events .hint,.dog-play output),
 #stage[data-status]>small[role=status],body:has(#stage[data-status])>output[data-asset-load],
 #stage .command-stack [hidden],#stage .command-stack[hidden],#stage .home-status[hidden],
 html[data-home3d-ready] .home-boot,#stage:not([data-immersive]) .restore-ui{display:none!important}
@@ -27,7 +27,7 @@ html[data-home3d-ready] .home-boot,#stage:not([data-immersive]) .restore-ui{disp
 #stage .home-dock dialog strong{font-size:19px}
 #stage .home-dock dialog footer{display:flex;gap:6px;flex-wrap:wrap}
 #stage .home-dock dialog footer button:first-child,#stage .restore-ui{color:#fff;background:var(--mint)}
-#stage .quick-start{top:18px;right:18px;z-index:92;max-height:calc(100% - 125px)}
+#stage .quick-start{bottom:auto;top:18px;right:18px;z-index:92;max-height:calc(100% - 125px)}
 #stage .quick-start :is(.quick-start__skip,.quick-start__eyebrow){color:#325369!important}
 #stage:has(.home-dock :is(dialog[open],.dock-sheet:not([hidden]))) .quick-start{visibility:hidden}
 #stage .restore-ui{position:absolute;bottom:18px;right:18px;z-index:95;border:1px solid white;border-radius:14px;padding:8px 14px;min-height:44px}
@@ -57,3 +57,16 @@ html.home3d-wide #t3d .home3d-wide-controls{flex-wrap:wrap;flex-basis:auto}
 #stage .home-dock :is(#bfpv,.tools button){width:auto;white-space:normal}
 #stage .home-dock .tools #bar{width:auto!important}
 @media(max-width:420px){#stage.grouped .home-dock nav{gap:2px;padding:4px}#stage .home-dock nav small{display:none}}
+#stage .quick-start .quick-start__next{background:#08645d!important;border-color:#08645d!important}
+#stage[data-status=""] .fpv-hud .status{background:#12353ef5;color:#fff}
+#stage.grouped[data-rest] :is(.fpv-hud,.fpv-mini-map,.fpv-input,.fpv-events),
+#stage.grouped[data-rest] > div:has(>div>[role=status]):not(.command-stack,.home-dock){visibility:hidden;pointer-events:none}
+#stage.grouped .home-dock .quick button[data-ux-visible]{white-space:normal;justify-content:center}
+#stage.grouped .home-dock .quick-label{white-space:normal;overflow-wrap:anywhere}
+#stage.grouped .home-dock .dog-guide button{border-radius:12px}
+#stage.grouped.fpv-hud-sleep .home-dock .dog-play:not([hidden]){display:flex}
+#stage.grouped.fpv-hud-sleep .home-dock :is(.window-lean,.dog-guide):not([hidden]){display:block}
+#stage.grouped .home-dock .tools #bcompare{width:auto!important;max-width:150px}
+#stage .command-stack .cycle{pointer-events:auto}
+#stage[data-immersive] .command-stack{visibility:visible}
+#stage[data-status=loading] .home-boot{display:none}

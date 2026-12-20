@@ -31,14 +31,14 @@ export function installStatus(stage){
     const loading=stage.querySelector(':scope > small[role=status]:not([hidden])')||document.querySelector('body > output[data-asset-load]:not([hidden])');
     if(loading&&!tick){started=Date.now();tick=setInterval(schedule,1000);}
     if(!loading&&tick){clearInterval(tick);tick=null;}
-    const hint=stage.querySelector('.fpv-events .hint:not([hidden]),.fpv-hud:not([hidden]) .target:not([hidden]),.dog-play output:not([hidden])');
+    const hint=stage.querySelector('.life-status:not([hidden]),.fpv-events .hint:not([hidden]),.fpv-hud:not([hidden]) .target:not([hidden]),.dog-play output:not([hidden])');
     const mode=priority({notice,active:busy.length||row?.dataset.state==='fail',loading,command:row,hint:hint?.textContent});
     const text=mode==='notice'?notice:mode==='loading'?loadText(loading.textContent,Math.floor((Date.now()-started)/1000)):mode==='hint'?hint.textContent:'';
     if(line.textContent!==text)line.textContent=text;
     line.hidden=!text;
     if(stage.dataset.status!==mode)stage.dataset.status=mode;
     stack.hidden=mode!=='command';
-    if(busy.length&&notice)row.dataset.notice=notice;
+    if(row&&mode==='command'&&notice)row.dataset.notice=notice;
     else if(row)delete row.dataset.notice;
   }
   cycle.onclick=()=>{
@@ -49,7 +49,7 @@ export function installStatus(stage){
   const sources=new MutationObserver(schedule);
   const observed=new WeakSet();
   function connect(){
-    for(const n of document.querySelectorAll('#stage > small[role=status],body > output[data-asset-load],#stage .fpv-events .hint,#stage .fpv-hud .target,#stage .dog-play output')){
+    for(const n of document.querySelectorAll('#stage > small[role=status],body > output[data-asset-load],#stage .life-status,#stage .fpv-events .hint,#stage .fpv-hud .target,#stage .dog-play output')){
       if(observed.has(n))continue;
       observed.add(n);
       sources.observe(n,{childList:true,attributes:true,attributeFilter:['hidden']});
@@ -77,6 +77,16 @@ export function installRest(stage,dock){
         editing:stage.querySelector('#selTools:not([hidden])')}))stage.dataset.rest='';
     },4800);
   };
+  // A sleeping sheet must not turn the first touch into a furniture edit.
+  window.addEventListener('pointerdown',e=>{
+    if(stage.hasAttribute('data-rest')&&stage.contains(e.target)){
+      wake();
+      if(e.pointerType==='touch'&&e.target.id==='view3d'){
+        e.preventDefault();e.stopImmediatePropagation();
+        stage.classList.remove('fpv-hud-sleep');
+      }
+    }
+  },{capture:true,passive:false});
   stage.addEventListener('pointerdown',e=>{keyboard=false;held.add(e.pointerId);wake();},true);
   for(const type of ['pointerup','pointercancel'])window.addEventListener(type,e=>{if(held.delete(e.pointerId))wake();},true);
   stage.addEventListener('pointermove',wake,{passive:true});

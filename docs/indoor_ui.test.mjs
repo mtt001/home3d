@@ -30,3 +30,34 @@ test('two contacts separate orbit displacement from pinch and bound discontinuit
   assert.equal(transformPair(a,a.slice(0,1).concat(a[0])).scale,.8);
   assert.equal(transformPair([a[0],a[0]],a).scale,1);
 });
+
+import {installGestures} from './indoor_gestures.js';
+test('a second touch cancels the original tap, moves both axes and releases cleanly',t=>{
+  const events=new EventTarget(),moves=[],cancelled=[];
+  const canvas=new EventTarget();
+  canvas.parentElement={classList:{contains:c=>c==='grouped'},querySelector:()=>({append(){}})};
+  const old={window:globalThis.window,document:globalThis.document,PointerEvent:globalThis.PointerEvent};
+  Object.assign(globalThis,{window:events,document:{createElement:()=>({setAttribute(){}})},PointerEvent:class extends Event{
+    constructor(type,options){super(type,{cancelable:true});this.pointerId=options.pointerId;}
+  }});
+  t.after(()=>Object.assign(globalThis,old));
+  canvas.addEventListener('pointercancel',e=>cancelled.push(e.pointerId));
+  installGestures(canvas,{pick:()=>null,move:m=>moves.push(m)});
+  function touch(type,id,x,y){
+    const e=Object.assign(new Event(type,{cancelable:true}),{pointerId:id,clientX:x,clientY:y,pointerType:'touch',button:0});
+    Object.defineProperty(e,'target',{value:canvas});
+    events.dispatchEvent(e);
+    return e.defaultPrevented;
+  }
+  assert.equal(touch('pointerdown',1,0,0),false);
+  assert.equal(touch('pointerdown',2,100,0),true);
+  assert.deepEqual(cancelled,[1,2]);
+  touch('pointermove',2,120,10);
+  assert.equal(moves[0].dy,5);
+  assert.equal(moves[0].dx,10);
+  assert.ok(moves[0].scale>1);
+  assert.equal(touch('pointercancel',2,120,10),true);
+  assert.equal(touch('pointerup',1,0,0),true);
+  assert.equal(touch('pointerdown',3,0,0),false);
+  assert.equal(touch('pointerup',3,0,0),false);
+});

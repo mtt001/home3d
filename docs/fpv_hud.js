@@ -13,6 +13,10 @@ const quickIcons = {
   tv: '<rect x="3" y="8" width="26" height="17" rx="3"/><path d="m11 3 5 5 5-5m-9 26h8"/>',
   toon: '<path d="M16 3C8 3 3 9 3 17s7 12 12 12c4 0 5-3 3-5s0-4 3-4h3c8 0 7-17-8-17Z"/><circle cx="10" cy="13" r="1"/><circle cx="16" cy="9" r="1"/><circle cx="22" cy="13" r="1"/>'
 };
+const english={蹲下:'Crouch',站起:'Stand',第三人稱:'Third person',第一人稱:'First person',
+  腳步聲開:'Steps on',腳步聲關:'Steps off',退出:'Exit',狗狗視角:'Dog view',退出狗狗視角:'Exit dog view',
+  坐下看電視:'Watch TV',退出電視:'Leave TV',健身:'Workout',停止健身:'Stop workout',停止生活:'Stop life',
+  '生活模式 Life':'Life',動畫風開:'Toon on',動畫風關:'Toon off'};
 const quickLabels = { posture:'蹲下', avatar:'第三人稱', footstep:'腳步聲', exit:'退出', dog:'狗狗視角', tv:'坐下看電視', life:'生活模式 Life', workout:'健身', toon:'動畫風' };
 
 // Read the same controls that the actions invoke, including changes from keyboard shortcuts.
@@ -222,12 +226,14 @@ export function createHUD({ host, getActions = () => ({}) }) {
     if(watching) presentation.tv.label='退出電視';
     for (const [action, item] of Object.entries(presentation)) {
       const button = (quick?.querySelector?.(`[data-action="${action}"]`) || root.querySelector(`[data-action="${action}"]`));
+      const en=english[item.label],lang=host.dataset?.language;
+      if(en&&lang)item.label=lang==='en'?en:item.label.replace(' Life','')+(lang==='both'?' / '+en:'');
       const label = button.querySelector?.('.quick-label');
       if (label && label.textContent !== item.label) label.textContent = item.label;
       if (button.setAttribute) {
-        button.setAttribute('aria-label', item.label);
-        button.title = item.label;
-        if (item.pressed !== undefined) button.setAttribute('aria-pressed', String(item.pressed));
+        if(button.getAttribute?.('aria-label')!==item.label)button.setAttribute('aria-label', item.label);
+        if(button.title!==item.label)button.title = item.label;
+        if (item.pressed !== undefined&&button.getAttribute?.('aria-pressed')!==String(item.pressed)) button.setAttribute('aria-pressed', String(item.pressed));
       }
     }
   }
@@ -235,8 +241,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
     syncQuick(watching);
     status.textContent = workout ? `${roomName || '室內'}・${workout}` : seated ? (roomName || '室內') + (watching?'・坐著看電視':'・坐下') : arrived ? `抵達 ${arrived}` : `${roomName || '室內'}・${crouched ? '蹲下' : Math.round(height) + 'cm'}・${walking || navigating ? '移動' : '待命'}`;
     if (navigating || arrived) holdAwake();
-    target.textContent = targetName;
-    target.hidden = !targetName;
+    if(target.textContent!==targetName)target.textContent = targetName;
+    if(target.hidden!==!targetName)target.hidden = !targetName;
     for(const [action,ok] of [['dog',dogAvailable],['tv',tvAvailable]]){
       const b=quick?.querySelector?.(`[data-action="${action}"]`)||root.querySelector(`[data-action="${action}"]`);
       if(b.getAttribute?.('aria-disabled')!==String(!ok))b.setAttribute?.('aria-disabled',String(!ok));

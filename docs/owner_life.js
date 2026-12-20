@@ -64,7 +64,7 @@ export function station(id,items,nav,start){
 
 export function createLife({host,begin,stop,clock=Date.now}){
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
-  const chip=document.createElement('div');
+  const chip=document.createElement('div');chip.className='life-status';
   chip.style.cssText='position:absolute;bottom:24%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:71;background:#211d19b8;color:#fff6e5;border-radius:24px;padding:7px 16px;font:500 15px system-ui;white-space:nowrap';
   chip.hidden=true;host.append(chip);
   function cancel(){
