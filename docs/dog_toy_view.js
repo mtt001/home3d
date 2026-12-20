@@ -1,7 +1,9 @@
+import * as ToyCamera from './dog_toy_camera.js';
 import * as Toys from './dog_toys.js';
 
 // World coordinates differ from the floor plan by the centre offset and Y/Z swap.
 export function install({T,host,scene,groups,cx,cy,fpv,context}){
+  const director=ToyCamera.createView?.();
   const ui=document.createElement('div');
   ui.hidden=true;
   ui.style.cssText='position:absolute;left:max(12px,env(safe-area-inset-left));top:46%;transform:translateY(-50%);z-index:48;color:white;max-width:45%;font:600 14px system-ui';
@@ -13,7 +15,7 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
   host.append(ui);
   const v=new T.Vector3(),up=new T.Vector3(0,1,0),delta=new T.Vector3();
   let game,brain,model,palm,drag,pull=0,miss=false;
-  const target=new T.Vector3(),look=new T.Vector3();
+  const target=new T.Vector3(),look={x:0,y:0,z:0,playing:true};
   const cue=(id,action)=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action}}));
   function build(){
     const group=new T.Group(),rope=new T.Group(),lime=new T.MeshStandardMaterial({color:0xc9e934});
@@ -89,9 +91,9 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     ropeBtn.setPointerCapture(e.pointerId);pull=1;
     if(!['invite','tug'].includes(game?.phase))launch('rope');
   };
-  ropeBtn.onlostpointercapture=()=>{pull=0;};
+  ropeBtn.onpointerup=ropeBtn.onpointercancel=ropeBtn.onlostpointercapture=()=>{pull=0;};
   ropeBtn.onclick=e=>{if(e.detail===0)launch('rope');};
-  const labels={windup:'準備拋球',receive:'接回來了',race:'追球',keep:'不給你！',return:'叼回來',drop:'鬆口',invite:'來拔河',tug:'按住拔河'};
+  const labels={windup:'準備拋球',receive:'伸手接球',race:'追球',keep:'不給你！',return:'叼回來',drop:'鬆口',invite:'來拔河',tug:'按住拔河'};
   function tick(dt){
     const player=fpv.playOwner,current=player&&context();
     const visible=!!current&&!fpv.playBlocked&&!fpv.workoutState&&!host.dataset.fpvWorkout;
@@ -103,17 +105,26 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     game.tick(Math.min(dt,.1),player,grip,mouth,pull);
     const {phase,carrier,toy,force}=game;
     if(game.missed)miss=true;
-    const gesture=fpv.toyReady?Toys.gesture?.(game.motion,player,toy):null;
+    const motion=game.motion;
+    const gesture=fpv.toyReady?Toys.gesture?.(motion,player,toy):null;
     if(gesture?.reach){
       const p=gesture.reach;
       target.set(p.x-cx,p.h,p.y-cy);
       if(gesture.phase==='give')gesture.target=target;
       else gesture.reaches=[{side:'R',target,style:'grip',weight:gesture.weight}];
     }
-    fpv.setToyPose?.(gesture,toy?look.set(toy.x-cx,toy.h,toy.y-cy):null);
+    // The arm solver takes world space, while avatar gaze and throw
+    // direction use the floor plan. Look downrange before the release.
+    if(toy){
+      if(phase==='windup'){
+        const yaw=player.yaw+motion.turn;
+        look.x=player.x+150*Math.sin(yaw);look.y=90;look.z=player.y-150*Math.cos(yaw);
+      }else{look.x=toy.x;look.y=toy.h;look.z=toy.y;}
+    }
+    fpv.setToyPose?.(gesture,toy?look:null,motion?.face,director);
     if(!drag){
       const text=(carrier?(carrier.endsWith('2')?'莎拉 ':'瑪吉 '):'')+
-        (labels[phase]??(miss?'前方太窄，請轉向空地':'點擊向前拋，拖曳瞄準蓄力'))+(phase==='tug'?' '+Math.round(force/26*100)+'%':'');
+        (motion?.reach?.taken?'接回來了':labels[phase]??(miss?'前方太窄，請轉向空地':'點擊向前拋，拖曳瞄準蓄力'))+(phase==='tug'?' '+Math.round(force/26*100)+'%':'');
       if(hint.textContent!==text)hint.textContent=text;
     }
     const {ball,group,rope}=model;

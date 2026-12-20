@@ -136,3 +136,111 @@ test('rope pull has a bounded shoulder target, no arm after release',()=>{
   assert.ok(tugs>150);
   assert.equal(Toys.gesture?.(game.motion,owner,game.toy),null);
 });
+
+test('changing carrier and opening the hand keep the toy and the wrist continuous',()=>{
+  for(const [kind,roll] of [['rope',.8],['ball',0]]){
+    const {brain,game,mouth}=scene(roll);
+    let relax=0,previous=null,lastPhase='',last=null,stolen=0,lastId='';
+    game.start(kind,owner,0,.52,start);
+    for(let j=0;game.phase&&j<60*28;j++){
+      brain.update(1/60);
+      game.tick(1/60,owner,start,mouth,j%90<42?1:0);
+      const {phase,carrier}=game,p=Toys.gesture?.(game.motion,owner,game.toy);
+      if(carrier&&lastId&&carrier!==lastId)stolen++;
+      if(carrier)lastId=carrier;
+      if(game.toy&&last&&['tug','return','keep','receive'].includes(phase)){
+        assert.ok(space(last,game.toy)<5.68,phase);
+      }
+      if(phase==='drop'&&p){
+        relax++;
+        if(previous){
+          assert.ok(p.weight<=previous.weight+1e-6);
+          assert.ok(Math.abs(p.weight-previous.weight)<.1);
+          assert.ok(Math.abs(p.bend-previous.bend)<.1);
+        }
+      }
+      previous=p;lastPhase=phase;last=game.toy&&{...game.toy};
+    }
+    assert.ok(!lastPhase&&relax>=20);
+    if(kind==='ball')assert.ok(stolen);
+  }
+});
+
+const three=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
+test('actual owner rig reaches a terrier muzzle, rises without a wrist jump, and returns to neutral',{skip:!three},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE,avatar,bone}=await load();
+  const target=new THREE.Vector3(),head=bone('head');
+  const dt=1/60;
+  for(const [x,y,h] of [[5,-28,28],[-6,-36,27],[12,-30,33]]){
+    let last,reach=Infinity,headLow=Infinity,high=0,peak=0;
+    const mouth={x,y,h};
+    for(let i=-36;i<140;i++){
+      const age=i*dt;
+      const motion=age<0||age>2.16?null:{phase:'receive',age,reach:mouth};
+      const play=Toys.gesture?.(motion,{x:0,y:0,yaw:0},{});
+      if(play)play.target=target.set(x,h,y);
+      avatar.update({visible:true,x:0,z:0,yaw:0,walking:false,dt,play,walkDistance:0});
+      avatar.root.updateMatrixWorld(true);
+      const hand=avatar.playHand.localToWorld(new THREE.Vector3(0,.24,0));
+      hand.y+=5.5;
+      const top=head.getWorldPosition(new THREE.Vector3()).y;
+      if(age>=0){
+        peak=Math.max(peak,hand.distanceTo(last));
+        if(age>=.45&&age<=.94)reach=Math.min(reach,hand.distanceTo(target));
+        headLow=Math.min(top,headLow);
+        if(age>=1.76)high=Math.max(top,high);
+      }
+      last=hand;
+    }
+    assert.ok(reach<12,'must actually reach the muzzle: '+reach);
+    assert.ok(headLow<100&&high>140);
+    assert.ok(peak<4.8,'wrist jump: '+peak);
+  }
+});
+
+test('rig watches the low ball in plan space rather than a closer bystander',{skip:!three},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE,avatar,bone}=await load(),head=bone('head');
+  const forward=new THREE.Vector3(),q=new THREE.Quaternion();
+  for(const h of [160,35,200,35]){
+    for(let i=0;i<90;i++){
+      avatar.update({x:80,z:-47,cx:625,cy:224,yaw:0,visible:true,dt:1/60,walking:false,
+        dogs:[{x:598,y:180}],lookAt:{x:705,y:h,z:65,playing:true}});
+    }
+    forward.set(0,0,1).applyQuaternion(head.getWorldQuaternion(q));
+    assert.ok(Math.abs(forward.x)<.18,'must face the ball');
+    if(h===35)assert.ok(forward.y<-.17,'low target should lower the chin');
+    if(h===200)assert.ok(forward.y>.12,'high target should lift the chin');
+  }
+});
+
+test('rope invitation, alternating pulls and release stay continuous on the actual rig',{skip:!three},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE,avatar}=await load(),p=new THREE.Vector3();
+  const {brain,game,mouth}=scene();
+  const dt=1/60;
+  let held=0,letGo=0,peak=0,last;
+  for(let i=-45;i<1200;i++){
+    if(i===0)game.start('rope',owner,0,.5,{...owner,h:80});
+    const play=Toys.gesture?.(game.motion,owner,game.toy);
+    if(play){
+      const {x,y,h}=play.reach;
+      play.reaches=[{side:'R',target:p.set(x,h,y),style:'grip',weight:play.weight}];
+    }
+    avatar.update({x:owner.x,z:owner.y,yaw:0,visible:true,dt,walking:false,play});
+    avatar.root.updateMatrixWorld(true);
+    const g=avatar.playHand.localToWorld(new THREE.Vector3(0,.24,0));
+    if(i>=0){
+      peak=Math.max(peak,g.distanceTo(last));
+      brain.update(dt);
+      game.tick(dt,owner,{x:g.x,y:g.z,h:g.y},mouth,i%60<30?1:0);
+      if(game.phase==='tug')held++;
+      if(game.phase==='drop')letGo++;
+      if(!game.phase)break;
+    }
+    last=g;
+  }
+  assert.ok(held>480&&letGo>80);
+  assert.ok(peak<6,'tug hand jump: '+peak);
+});

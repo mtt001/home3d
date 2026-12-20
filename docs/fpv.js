@@ -297,7 +297,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   let playActor=null;
   // The room's directed pet game and the FPV physics toys update on
   // either side of the avatar step. Never overwrite each other's poses.
-  let toyGesture=null,toyLook=null,toyReady=false;
+  let toyGesture=null,toyLook=null,toyFacing=null,toyReady=false,toyView=null;
   let displayAvatar = false, lastAvatarPoint = null;
   let targetRefresh = 0, targetName = '', mapTarget = '';
   const isAvatarObject = object => { for (let parent = object; parent; parent = parent.parent) if (parent === avatar.root || parent.userData?.isAvatar) return true; return false; };
@@ -326,9 +326,19 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const smartCamera=new URLSearchParams(globalThis.location?.search).get('ownerCamera')!=='0';
   const formView = smartCamera ? WorkoutFloor.createFormView?.() : null;
   const formTargets=[new THREE.Vector3(),new THREE.Vector3()];
+  function frameDogs(dogs){
+    for(let i=0;i<Math.min(dogs.length,formTargets.length);i++){
+      const d=dogs[i];
+      formTargets[i].set(d.x-cx,20+(d.elevation||0),d.y-cy);
+    }
+    return dogs.length>=formTargets.length?formTargets:[formTargets[0]];
+  }
   const formClip = (p,dx,dz,soft)=>OrbitGeometry.wallFraction?.(cameraWalls,p,dx,dz,soft)??1;
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const avoidance=createAvoidance(THREE,sightline);
+  const toyEye=new THREE.Vector3();
+  const toyBlocked=(dx,h,dz)=>sightline.obstructed(occlusionMeshes,
+    toyEye.set(avatarPosition.x+dx,h,avatarPosition.z+dz),avatarPosition);
   const restoreOcclusion = sightline.restore;
   const {meshes:occlusionMeshes,sync:syncOccluders,clear:clearOcclusionMeshes}=createViewMeshIndex({
     roots:()=>cameraRoots?.()||[scene], revision:cameraRevision, onReplace:restoreOcclusion,
@@ -738,7 +748,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     fullscreenRequested = fullscreenEntered = false;
     worldEntry.hidden = true; dogPicker.hidden=true; cancelButton.hidden=true; cancelJourney();
     life.reset();
-    toyGesture=toyLook=null;toyReady=false;
+    toyGesture=toyLook=toyFacing=null;toyReady=false;
+    toyView?.reset?.();toyView=null;
     active = false; targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
     // Each teardown step is isolated: one failing module must never trap the user in FPV.
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
@@ -873,10 +884,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     toyReady=events.avatarEnabled()&&upright&&!walking&&!rising&&!life.active&&
       !life.pose&&!leashesEnabled&&!route.length&&!playActor?.gesture&&
       workout.phase==='off'&&journey.phase==='idle'&&!guide.isGuiding;
-    if(toyReady&&toyGesture&&stopHeading!=null){
-      const turnToView=Math.atan2(Math.sin(yaw-stopHeading),Math.cos(yaw-stopHeading));
-      if(Math.abs(turnToView)<4*dt)stopHeading=null;
-      else stopHeading+=Math.sign(turnToView)*4*dt;
+    if(toyReady&&(Number.isFinite(toyFacing)||toyGesture&&stopHeading!=null)){
+      // Turn to the returning dog without dragging the viewer's camera.
+      const desired=toyFacing??yaw, heading=stopHeading??yaw;
+      const turnToDog=Math.atan2(Math.sin(desired-heading),Math.cos(desired-heading));
+      stopHeading=heading+clamp(turnToDog*(1-Math.exp(-10*dt)),-3.8*dt,3.8*dt);
     }
     const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : travelYaw ?? stopHeading ?? yaw;
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
@@ -944,11 +956,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(life.pose&&dogs.length){
         view=Company.frame?.(standard,life.pose,anchor,formClip,reducedMotion.matches)??standard;
         if(view!==standard){
-          for(let i=0;i<Math.min(dogs.length,formTargets.length);i++){
-            const d=dogs[i];
-            formTargets[i].set(d.x-cx,20+(d.elevation||0),d.y-cy);
-          }
-          targets=dogs.length>=formTargets.length?formTargets:[formTargets[0]];
+          targets=frameDogs(dogs);
         }
       }
       if (seated || life.pose) formView?.reset?.();
@@ -965,11 +973,27 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
           targets=formTargets;
         }
       }
+      let showingToys=false;
+      if(toyView){
+        if(view!==standard||life.pose||exState.active||seated||guide.isGuiding){
+          toyView.reset?.();
+        }else{
+          const enabled=toyReady&&!!host.dataset.dogToys;
+          view=toyView.frame?.(standard,{enabled,point,yaw,orbit:orbit.state,dt,
+            clip:formClip,blocked:toyBlocked,aspect:camera.aspect,still:reducedMotion.matches,
+            ball:toyLook?{x:toyLook.x,y:toyLook.z}:null})??standard;
+          showingToys=view!==standard;
+          if(showingToys&&dogs.length){
+            targets=frameDogs(dogs);
+          }
+          if(!showingToys&&!host.dataset.dogToys)toyView=null;
+        }
+      }
       const x=anchor.x-cx,z=anchor.y-cy;
       camera.position.set(x+view.dx,view.y,z+view.dz);
       camera.lookAt(x+view.targetX,view.targetY,z+view.targetZ);
       sightline.update(occlusionMeshes, avatarPosition, {
-        demonstrating:exState.active && view!==standard,
+        demonstrating:showingToys || exState.active && view!==standard,
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
@@ -1031,7 +1055,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
     get toyReady(){return active&&toyReady&&!!avatar.playHand;},
-    setToyPose(gesture,look){
+    setToyPose(gesture,look,face,director){
+      if(smartCamera&&director)toyView=director;
+      toyFacing=toyReady&&Number.isFinite(face)?face:null;
       toyGesture=toyReady?gesture:null;
       toyLook=toyReady?look:null;
     },

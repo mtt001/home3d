@@ -1375,7 +1375,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const distance = Math.hypot(dx, dy);
       if (distance < closestDistance) { closestDistance = distance; closestDog = { dx, dy }; }
     }
-    if (closestDog && closestDistance < 200 && focusBone) {
+    const watchingToy=lookAt?.playing===true;
+    if (!watchingToy && closestDog && closestDistance < 200 && focusBone) {
       // root yaw is -yaw; transform plan/world XZ into the avatar's local frame.
       const heading = Number.isFinite(yaw) ? yaw : -root.rotation.y;
       const localX = Math.cos(heading) * closestDog.dx + Math.sin(heading) * closestDog.dy;
@@ -1393,13 +1394,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         targetYaw *= attention;
       }
     }
-    // No dog close by: glance at a point of interest (e.g. the TV) given in plan coordinates.
-    if (!closestDog || closestDistance >= 200) {
+    // During a throw follow the ball even if the other dog is closer.
+    // The rig's pitch is positive downward. Height is measured from the floor.
+    if (watchingToy || !closestDog || closestDistance >= 200) {
       if (lookAt && Number.isFinite(lookAt.x) && Number.isFinite(lookAt.z) && focusBone) {
         const heading = Number.isFinite(yaw) ? yaw : -root.rotation.y;
         const dx = lookAt.x - avatarPlanX, dy = lookAt.z - avatarPlanY;
         const a = Motion.lookAngles(Math.sin(heading) * dx - Math.cos(heading) * dy, -(Math.cos(heading) * dx + Math.sin(heading) * dy),
-          Number.isFinite(lookAt.y) ? lookAt.y - 160 : 0, 0.75, 0.35);
+          Number.isFinite(lookAt.y) ? 160 - lookAt.y : 0, 0.75, watchingToy ? .55 : .35);
         targetYaw += a.yaw; targetPitch += a.pitch;
       }
     }
@@ -1408,7 +1410,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (bendK > 0) targetPitch += (0.12 - targetPitch) * bendK;
     if(greet)targetPitch+=Math.max(0,Math.sin(time*7))*.22;
     // Waiting (e.g. at a crossing): now and then glance up the road and back.
-    if (!walking && !crouched && !seated) {
+    if (!watchingToy && !walking && !crouched && !seated) {
       const c = gaitState.clock;
       targetYaw += 0.42 * Math.sin(c * 0.37) * Math.max(0, Math.sin(c * 0.13 + 1.1)) * (1 - gaitState.walkW);
     }

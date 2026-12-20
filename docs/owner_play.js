@@ -57,10 +57,11 @@ export function createPlayPose(T,root,parts,legs=null){
   const pitch=(bone,a)=>{if(bone&&a)arms.turn(bone,q.setFromAxisAngle(right,a));};
   // Squat with both shoes planted (this GLB has independent foot controls): lower Body
   // by the ankle displacement the bent legs cause, then lean the trunk forward.
-  function crouch(bend,lean=0,kneel=true){
+  function crouch(bend,lean=0,kneel=true,side=0){
     if(bend>0&&kneel&&legs?.kneel){
-      // One knee down: the free (left) knee goes to the floor, the other foot stays planted (see createAvatarGait.kneel).
-      legs.kneel(bend,0);
+      // Lower the catching-side knee for a low pass so the ball clears it.
+      // Other interactions keep their established left-knee stance.
+      legs.kneel(bend,side);
       pitch(parts.abdomen,-(expressive?.25:.42)*bend-lean);
       pitch(parts.torso,-.08*bend);
       return;
@@ -131,6 +132,10 @@ export function createPlayPose(T,root,parts,legs=null){
       const side=play.aim??0;
       local.set(23+side*24*t,84+39*t-(expressive?7*Math.sin(Math.PI*t):0),22-(76-9*side*side)*t);
     }
+    if(play.underhand){
+      const lift=ramp((age-.98)/.68);
+      local.set(23,82+18*lift,-18-16*lift);
+    }
     const goal=root.localToWorld(local);
     if(target&&bend){
       ta.copy(target);
@@ -158,7 +163,8 @@ export function createPlayPose(T,root,parts,legs=null){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
       handFrame(s.hand,toward(ta,target,.15),up);
       s.contact=contacts.ball;s.oriented=true;
-      s.grip=.85*ramp((age-.32)/.26)*ramp((1.15-age)/.4);
+      s.grip=play.underhand?.85*ramp((age-.56)/.26)*ramp((2.08-age)/.35)
+        :.85*ramp((age-.32)/.26)*ramp((1.15-age)/.4);
     }else if(phase==='ready'||phase==='throw'){
       // Underarm: palm up and a little forward, fingers wrapped round the ball until release.
       ta.copy(forward);ta.y=-.15;
@@ -201,12 +207,18 @@ export function createPlayPose(T,root,parts,legs=null){
       const c=calibrate();
       let low=Infinity;
       for(let i=0;i<count;i++)if(!slots[i].rest)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
+      // A ball returned at nose height needs a continuous knee bend.
+      // Measuring the moving wrist instead delays the descent half a beat.
+      if(play.underhand&&play.target)low=root.worldToLocal(ta.copy(play.target)).y-BALL_ABOVE;
       const depth=Math.max(.2,Math.min(1,(c.y0-(low+.72*c.len))/Math.max(1,c.y0-c.y1)));
-      crouch(bend*depth);
+      // Move the shoulder in sync with the hips on a low hand-off.
+      // A late corrective bend at the reach limit bobs the head abruptly.
+      const receive=play.underhand&&!!legs?.kneel;
+      crouch(bend*depth,receive?.56*bend:0,true,receive?1:0);
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
       let short=0;for(let i=0;i<count;i++)if(!slots[i].rest)short=Math.max(short,slots[i].error);
-      if(short>1.5){pitch(parts.abdomen,-Math.min(.45,short/c.len*1.4)*bend);solve();}
+      if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(.45,short/c.len*1.4)*bend);solve();}
     }else solve();
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
   }

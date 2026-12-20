@@ -81,6 +81,14 @@ const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
 const windTime=.58;
 const handPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.h);
 function copyPoint(to,from){to.x=from.x;to.y=from.y;to.h=from.h;}
+// A muzzle can change (the other dog steals) or pivot close to 180°.
+// Follow quickly, but never transfer the ball across the room in one frame.
+function follow(p,q,dt,rate,speed){
+  const length=Math.hypot(p.x-q.x,p.y-q.y,p.h-q.h);
+  if(length<1e-8)return;
+  const k=Math.min(1-Math.exp(-rate*dt),speed*dt/length);
+  p.x+=(q.x-p.x)*k;p.y+=(q.y-p.y)*k;p.h+=(q.h-p.h)*k;
+}
 export function game(brain,random=Math.random,cue=()=>{}){
   const boxes=obstacles(brain.toyGrid);
   let phase='',age=0,time=0,next=0,carrier,stolen=false,force=0,last=85;
@@ -119,7 +127,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
     missed=false;
     // A hidden or still-loading avatar uses the original immediate serve.
     const inHand=handPoint(grip);
-    if(inHand)cast={turn,speed,released:null};
+    if(inHand)cast={turn,speed,released:null,focus:null,relax:null};
     toy=kind==='ball'&&!inHand?aim(owner,yaw,speed):{kind,x:owner.x,y:owner.y,h:103,vx:0,vy:0,vh:0};
     if(inHand)copyPoint(toy,grip);
     if(!toy)return false;
@@ -164,18 +172,27 @@ export function game(brain,random=Math.random,cue=()=>{}){
       Object.assign(toy,shot);
       enter('race');return;
     }
+    // Anticipate a side approach using the dog's centre. The muzzle shakes
+    // as it carries the ball, and tracking the ball in the palm feeds back.
+    if(cast&&carrier&&!delivery?.taken&&['return','receive','tug'].includes(phase)){
+      const d=dogs.find(p=>p.id===carrier);
+      if(d&&dist(owner,d)>30){
+        cast.focus=Math.atan2(d.x-owner.x,owner.y-d.y)-.13;
+      }
+    }
     if(phase==='receive'){
-      if(!handPoint(hand)||dist(owner,delivery.owner)>26){drop();return;}
+      if(!handPoint(hand)||dist(owner,delivery.owner)>26){drop(owner);return;}
       if(!delivery.taken){
         const muzzle=mouth(carrier);
-        if(!handPoint(muzzle)){drop();return;}
+        if(!handPoint(muzzle)){drop(owner);return;}
         copyPoint(delivery,muzzle);
-        if(age>=.45&&Math.hypot(dist(hand,muzzle),hand.h-muzzle.h)<15)delivery.taken=age;
-        if(age>.73&&!delivery.taken){drop();return;}
+        if(age>=.45&&Math.hypot(dist(hand,muzzle),hand.h-muzzle.h)<9)delivery.taken=age;
+        if(age>.94&&!delivery.taken){drop(owner);return;}
       }
       const u=delivery.taken?smooth((age-delivery.taken)/.12):0;
-      for(const axis of ['x','y','h'])toy[axis]=delivery[axis]+(hand[axis]-delivery[axis])*u;
-      if(age>1.53)stop();
+      if(!delivery.taken)follow(toy,delivery,dt,38,340);
+      else for(const axis of ['x','y','h'])toy[axis]=delivery[axis]+(hand[axis]-delivery[axis])*u;
+      if(age>2.16)stop();
       return;
     }
     if(phase==='drop'){
@@ -188,8 +205,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
       if(rope){
         const slot=brain.playPoint(target);
         if(!slot||dist(slot,owner)>145){stop();return;}
-        const k=1-Math.exp(-dt*12);
-        toy.x+=(slot.x-toy.x)*k;toy.y+=(slot.y-toy.y)*k;toy.h+=(30-toy.h)*k;
+        follow(toy,{x:slot.x,y:slot.y,h:30},dt,12,280);
       }else advanceToy(toy,boxes,dt);
       if(next<=0){
         for(const d of dogs){
@@ -205,15 +221,19 @@ export function game(brain,random=Math.random,cue=()=>{}){
       for(const d of dogs)brain.playHold(d.id,angle(d,owner),d===winner?'stand':'sit');
       cue(carrier,rope?'invite':'squeak');
       enter(rope?'tug':random()<Traits.keepChance?.(carrier)?'keep':'return');
+      // This step already integrated the loose toy. Spend the next one
+      // bringing it to the muzzle rather than moving it twice this frame.
+      return;
     }
     const dog=dogs.find(d=>d.id===carrier);
     if(!dog){stop();return;}
     const mate=dogs.find(d=>d!==dog);
     if(phase==='tug'){
       const length=Math.hypot(dist(hand,toy),hand.h-toy.h);
-      force=tension(length+pull*40,(length-last)/Math.max(dt,.01));last=length;
+      const tensionNow=tension(length+pull*40,(length-last)/Math.max(dt,.01));
+      force+=(tensionNow-force)*(1-Math.exp(-14*dt));last=length;
       if(age>9||dist(owner,dog)>170){
-        looseEnd={...hand,kind:'rope',vx:0,vy:0,vh:0};drop();return;
+        looseEnd={...hand,kind:'rope',vx:0,vy:0,vh:0};drop(owner);return;
       }
     }
     if(phase==='keep'){
@@ -240,29 +260,31 @@ export function game(brain,random=Math.random,cue=()=>{}){
           delivery={...p,owner:{x:owner.x,y:owner.y},taken:0};
           for(const d of dogs)brain.playHold(d.id,angle(d,owner),d===dog?'stand':'sit');
           enter('receive');
-        }else drop();
+        }else drop(owner);
         return;
       }
     }
     const anchor=mouth(carrier);
-    if(anchor){
-      for(const k of ['x','y','h'])toy[k]+=(anchor[k]-toy[k])*(1-Math.exp(-24*dt));
-    }
+    if(anchor)follow(toy,anchor,dt,32,340);
   }
-  function drop(){
+  function drop(owner){
+    // Releasing the rope and losing a catch are both physical actions.
+    // Preserve the final reach, never chase the falling toy with the arm.
+    if(cast)cast.relax=gesture(motion(),owner,toy);
     brain.playEnd();carrier=null;force=0;
     Object.assign(toy,{vx:0,vy:0,vh:0});enter('drop');
   }
+  function motion(){
+    if(!cast||!toy)return null;
+    return {phase,age,turn:cast.turn,released:cast.released==null?null:time-cast.released,
+      wind:clamp(age/windTime,0,1),reach:delivery,force,face:cast.focus,relax:cast.relax};
+  }
   return {start,tick,stop,
-    get motion(){
-      if(!cast||!toy)return null;
-      return {phase,age,turn:cast.turn,released:cast.released==null?null:time-cast.released,
-        wind:clamp(age/windTime,0,1),reach:delivery,force};
-    },
+    get motion(){return motion();},
     get missed(){return missed;},
     get visibility(){
       if(phase==='windup')return smooth(age/.13);
-      if(phase==='receive')return smooth((1.53-age)/.25);
+      if(phase==='receive')return smooth((2.16-age)/.25);
       return phase==='drop'?clamp((1.8-age)/.35,0,1):1;
     },
     get looseEnd(){return looseEnd;},get phase(){return phase;},get toy(){return toy;},
@@ -279,15 +301,24 @@ export function gesture(m,owner,toy){
       swing:.83*smooth((wind-.24)/.83),aim:Math.sin(turn)};
   }
   if(phase==='receive'&&reach){
-    const bend=smooth(age/.53)*smooth((1.19-age)/.49);
-    return {phase:'give',age,bend,weight:smooth(age/.26)*smooth((1.39-age)/.35),reach};
+    // Reach down, take the ball, then rise before releasing the elbow.
+    const bend=smooth(age/.68)*smooth((1.67-age)/.70);
+    return {phase:'give',age,bend,underhand:true,weight:smooth(age/.34)*smooth((2.07-age)/.39),reach};
+  }
+  if(phase==='drop'&&m.relax){
+    const g=m.relax;
+    const t=g.phase==='give'?1.04:.43;
+    if(age>=t)return null;
+    const k=smooth(1-age/t);
+    return {...g,bend:g.bend*(g.phase==='give'?smooth(1-age/.66):k),
+      weight:g.weight*(g.phase==='give'?smooth((t-age)/.35):k)};
   }
   if(released!=null&&released<.57){
     return {phase:'throw',age:released,weight:smooth((.57-released)/.45),
       swing:.82+.18*smooth(released/.14),aim:Math.sin(turn)};
   }
   if(phase==='invite'||phase==='tug'){
-    const at=phase==='invite'?smooth(age/.31):1;
+    const at=phase==='invite'?smooth(age/.42):1;
     const strain=phase==='tug'?smooth(age/.4)*force/26:0;
     const f=43-strain*(9+4*Math.sin(age*10.3)),r=18+strain*3*Math.sin(age*9);
     const s=Math.sin(owner.yaw),c=Math.cos(owner.yaw);
