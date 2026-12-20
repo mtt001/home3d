@@ -71,10 +71,10 @@ test('loaded elbows track back, palms and fingers support the owner on both side
         const desc=id+' side '+j+' at '+i;
         start[j]??=wrist.clone();
         assert.ok(wrist.distanceTo(start[j])<.65, 'planted wrist moved at '+desc);
-        assert.ok(tilt<36, 'forearm angled by '+tilt+' at '+desc);
+        assert.ok(tilt<23, 'forearm angled by '+tilt+' at '+desc);
         if (!i) assert.ok(bend>155 && tilt<10,'stack arms at '+desc);
         if (id==='pushup' && i===84) {
-          assert.ok(bend>=68 && bend<=98,'elbow angle '+bend+' at '+desc);
+          assert.ok(bend>=74 && bend<=95,'elbow angle '+bend+' at '+desc);
           assert.ok(upper.dot(forward)>16,'elbow did not travel back at '+desc);
         }
         const {heel,tips,low}=side.pads();

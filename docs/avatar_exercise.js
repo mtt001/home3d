@@ -104,13 +104,16 @@ const LINE = DIMS.leg + DIMS.torso;
 const PLANK_TOE = 1.0, PLANK_ANKLE = 6.3 * Math.cos(PLANK_TOE) + 19 * Math.sin(PLANK_TOE) - 1.55;
 // The loaded forearms sit under the shoulders. Allow the shoulders
 // to travel a little forward as the elbows fold back along the ribs.
-const TOP_S = DIMS.palmU + DIMS.arm * .97;
-const PALM_S = DIMS.shoulderS + 5.2;
-const PLANK_HAND_F = DIMS.feetF + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 3.5;
+const TOP_S = DIMS.palmU + DIMS.arm * .954;
+const PALM_S = DIMS.shoulderS + 6.4;
+// Rock forward from the toes as the upper arms move behind the palms.
+// Set the toe anchor at entry so neither endpoint slides during a rep.
+const PLANK_FOOT_F = DIMS.feetF + 7.5;
+const PLANK_HAND_F = PLANK_FOOT_F + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 11;
 function lineAt(o, S) {
   stand(o);
   const alpha = Math.asin(clamp((S - PLANK_ANKLE) / LINE, -0.3, 0.9));
-  const ankleF = DIMS.feetF;
+  const ankleF = PLANK_FOOT_F;
   o.trunk = Math.PI / 2 - alpha;
   o.pf = ankleF + DIMS.leg * Math.cos(alpha); o.pu = PLANK_ANKLE + DIMS.leg * Math.sin(alpha);
   o.headUp = 0.38; o.kneeOut = 0;
@@ -122,7 +125,7 @@ function lineAt(o, S) {
   }
   return o;
 }
-function pushup(o, p) { return lineAt(o, TOP_S - 22.5 * cosine(p)); }
+function pushup(o, p) { return lineAt(o, TOP_S - 22 * cosine(p)); }
 function plank(o, t) { return lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * Math.cos(t * 1.3))); }
 
 function jacks(o, p) {
@@ -369,7 +372,7 @@ export const moveLength = (move) => move.seconds ?? move.reps * move.repTime;
 const READY = .84, FOLD = 1.98, PLANT = .44, OUT = FOLD + 5 * PLANT;
 const topPlank = lineAt(makePose(), TOP_S);
 const toeReach = toe => 19*Math.cos(toe) - 6.3*Math.sin(toe);
-const toeAnchor = DIMS.feetF + toeReach(PLANK_TOE);
+const toeAnchor = PLANK_FOOT_F + toeReach(PLANK_TOE);
 const narrowF = toeAnchor - toeReach(0);
 const track = {
   forward:[-10.5, 2, 24, 46, 66, topPlank.pf],
