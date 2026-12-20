@@ -583,3 +583,29 @@ test('full rack: squeeze and park the sponge before pressing the mixer, then sta
   assert.ok(!get('life-mixer-lever').parent.visible && get('life-wash-plate').visible);
   assert.ok(get('life-sponge').getWorldPosition(v).distanceTo(bone('palmr').getWorldPosition(palm))<2.1);
 });
+
+test('TV to brushing: finish returning the handset before leaving, allow manual interruption', () => {
+  const life = runtime(id => ({ id, seat: id === 'tv' ? { x: 867, y: 176 } : null, path: [] }));
+  for (const step of [dt, 0.1]) {
+    life.reset();
+    life.replay(localTime(20));
+    for (let i = 0; i < Math.round(6 / step); i++) life.tick(step, true, false);
+    life.replay(localTime(22.5));
+    for (let i = 0; i < Math.round(1.4 / step); i++) {
+      life.tick(step, true, false);
+      assert.equal(life.sitting.id, 'tv');
+      assert.equal(life.pose.weight, 1);
+      assert.ok(life.holding);
+    }
+    const grip = grasp(life.pose, 1, [1, 36, 96]);
+    assert.equal(grip.lift, 0);
+    assert.equal(grip.grip, 0);
+    if (step === dt) {
+      for (let i = 0; i < 180; i++) life.tick(step, true, false);
+      assert.equal(life.pose.id, 'brush');
+    } else {
+      life.replay(null);
+      assert.ok(!life.holding && !life.sitting);
+    }
+  }
+});

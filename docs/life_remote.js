@@ -1,7 +1,42 @@
 import { extendedLife, pulse, smooth } from './life_story.js';
 export const remoteEnabled =
   extendedLife && new URLSearchParams(globalThis.location?.search).get('lifeRemote') !== 'off';
-export function makeRemote(T, { right, root, head, box, cup }) {
+// The long remote on the coffee table is out of seated reach. Rest
+// this smaller handset on a lap tray over the pink daybed blanket.
+export const remoteRest = [34.45, -4, 62];
+export const returnTime = 1.7;
+export const onSofa = pose => remoteEnabled && pose?.id === 'tv' && pose.choreography && !!pose.seat;
+export function remoteClock(pose) {
+  const elapsed = pose.t - 0.72;
+  // Reverse the pickup from the current height, including a cut mid-lift.
+  return Math.min(elapsed, 1.55) * (1 - (pose.remoteReturn ?? 0) / returnTime);
+}
+
+function armrest(T, base, mesh, box) {
+  const tray = new T.Group();
+  tray.name = 'life-remote-tray';
+  base.add(tray);
+  tray.position.set(remoteRest[0] - 4.45, remoteRest[2] - 0.8, -remoteRest[1] - 6);
+  const pad = mesh(tray, new T.SphereGeometry(1, 20, 14), 0x54777a, 0, -11.7, 0);
+  // Flatten the beanbag where it meets the blanket and the wooden top.
+  const vertices = pad.geometry.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const y = vertices.getY(i);
+    vertices.setY(i, Math.sign(y) * Math.sqrt(Math.abs(y)));
+  }
+  pad.geometry.computeVertexNormals();
+  pad.scale.set(9, 8.1, 14);
+  box(tray, 0x9d663f, 0, -4.4, 0, 14, 1.6, 23);
+  // Two short saddles leave room for the fingers under the case.
+  for (const z of [-7, 7]) {
+    box(tray, 0xbe8655, 0, -2, z, 7, 3.2, 2.5);
+    box(tray, 0x33494f, 0, -0.2, z, 7, 0.4, 2.5);
+  }
+  return tray;
+}
+
+export function makeRemote(T, { right, root, head, box, cup, mesh, base }) {
+  let tray;
   const body = new T.Group();
   right.add(body);
   body.name = 'life-remote';
@@ -16,6 +51,7 @@ export function makeRemote(T, { right, root, head, box, cup }) {
   led.name = 'life-remote-led';
   for (const z of [-4.1, -6.1, 2.55, 4.7])
     for (const x of [-0.97, 0.97]) box(body, z < 0 ? 0xe2eadf : 0x627988, x, 1, z, 1.36, 0.38, 1.05);
+  const identity = new T.Quaternion();
   const axis = new T.Vector3(1, 0, 0),
     q = new T.Quaternion(),
     dir = new T.Vector3(),
@@ -28,6 +64,34 @@ export function makeRemote(T, { right, root, head, box, cup }) {
     new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), new T.Vector3(0, 0, -1), axis),
   );
   const frame = { hands: [null, new T.Quaternion()], brace: 0 };
+  // Keep the tray in the seat frame as the root slides into the seat.
+  // Fade both pieces in place instead of scaling them about different origins.
+  let fading = false;
+  frame.settle = (pose, x, z, yaw) => {
+    if (!tray) return;
+    const alpha = onSofa(pose) ? pose.weight : 1;
+    if (alpha < 1 || fading) {
+      const fade = part => {
+        if (!part.material) return;
+        part.material.transparent = alpha < 1;
+        part.material.opacity = alpha;
+      };
+      tray.traverse(fade);
+      body.traverse(fade);
+      fading = alpha < 1;
+    }
+    if (!onSofa(pose)) return;
+    base.scale.setScalar(1);
+    right.scale.setScalar(1);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    root.worldToLocal(base.position.set(x, 0, z));
+    base.rotation.y = Number.isFinite(yaw) ? -yaw - root.rotation.y : 0;
+    if (remoteClock(pose) <= 0.62) {
+      right.quaternion.copy(base.quaternion);
+      right.position.set(remoteRest[0], remoteRest[2], -remoteRest[1])
+        .applyQuaternion(base.quaternion).add(base.position);
+    }
+  };
   const front = new T.Vector3(0, 0, -1);
   const around = new T.Vector3();
   frame.thumb = (arms) => {
@@ -45,8 +109,14 @@ export function makeRemote(T, { right, root, head, box, cup }) {
       beat = t % 10;
     const aim = pulse(beat, 3.2, 7.14, 1.17),
       check = pulse(beat, 1.23, 4.72, 1.04);
-    const press = pulse(beat, 4.85, 5.62, 0.24);
-    const raise = smooth((t - 0.95) / 1.23);
+    const parked = onSofa(pose);
+    const clock = parked ? remoteClock(pose) : 1.55;
+    const lifted = smooth((clock - 0.83) / 0.72);
+    const press = pulse(beat, 4.85, 5.62, 0.24) * smooth((clock - 1.3) / 0.25);
+    if (parked && !tray) tray = armrest(T, base, mesh, box);
+    if (tray) tray.visible = !!parked;
+
+    const raise = parked ? smooth((t - 0.44) / 0.91) : smooth((t - 0.95) / 1.23);
     body.position.x = -4.45 + 0.55 * press;
     // The wall mesh can be rebuilt. Read its live centre without changing
     // the saved power state or the current programme.
@@ -67,24 +137,47 @@ export function makeRemote(T, { right, root, head, box, cup }) {
     dir.copy(screen).sub(wrist).sub(around.copy(body.position).applyQuaternion(right.quaternion)).normalize();
     right.quaternion
       .setFromUnitVectors(front, dir)
-      .slerp(q.setFromAxisAngle(axis, 0.37 * check - 0.12 * (1 - check)), 1 - aim);
+      .slerp(q.setFromAxisAngle(axis, 0.37 * check - 0.12 * (1 - check)), 1 - aim)
+      .slerp(identity, 1 - lifted);
     frame.hands[1]
       .copy(root.quaternion)
       .multiply(right.quaternion)
       .multiply(q.setFromAxisAngle(axis, -0.47))
       .multiply(hand);
-    frame.pick = raise * weight;
+    frame.pick = (parked ? smooth(clock / 0.6) : raise) * weight;
     frame.press = press;
     key.position.y = 1.34 - 0.27 * press;
     led.material.emissive.setHex(0x31ffb4).multiplyScalar(press * 2);
     if (head) {
+      const companion = pose.companion;
+      if (companion && head.parent?.name === 'Neck') {
+        // Share the turn with the neck before aiming from the new eye position.
+        around.set(companion.dx, 0, companion.dz).applyQuaternion(q.copy(root.quaternion).invert());
+        const yaw = Math.atan2(-around.x, -around.z);
+        arms.turn(head.parent, q.setFromAxisAngle(face.set(0, 1, 0), yaw * 0.46 * companion.glance * weight));
+      }
       head.localToWorld(dir.set(0, 0.211, 0.256));
       root.localToWorld(eye.copy(screen)).sub(dir).normalize();
       around.copy(body.position).add(key.position).applyQuaternion(right.quaternion).add(wrist);
+      if (parked) around.lerp(wrist.set(remoteRest[0] - 4.45, remoteRest[2] - root.position.y, -2), 1 - lifted);
       root.localToWorld(around).sub(dir).normalize();
-      eye.lerp(around, check).normalize();
-      face.set(0, -0.31 * check, 1).transformDirection(head.matrixWorld);
+      // The handset is beside the hip. Let the eyes finish the downward
+      // glance rather than forcing the neck through the full angle.
+      const glance = check * lifted + 0.82 * (1 - lifted);
+      eye.lerp(around, glance).normalize();
+      if (companion) {
+        around.set(root.position.x + companion.dx, 37, root.position.z + companion.dz).sub(dir).normalize();
+        eye.lerp(around, companion.glance).normalize();
+      }
+      face.set(0, -0.31 * glance - 0.15 * (companion?.glance ?? 0), 1).transformDirection(head.matrixWorld);
       arms.turn(head, q.setFromUnitVectors(face, eye), weight * raise);
+      if (companion) {
+        // Leave just a small friendly tilt rather than rolling with the yaw.
+        face.set(0, 0, 1).transformDirection(head.matrixWorld);
+        around.set(1, 0, 0).transformDirection(head.matrixWorld);
+        dir.set(face.z, 0, -face.x).normalize();
+        arms.turn(head, q.setFromUnitVectors(around, dir), 0.82 * companion.glance * weight);
+      }
     }
     return frame;
   };

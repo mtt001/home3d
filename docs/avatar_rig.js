@@ -1,3 +1,4 @@
+import {returnLook} from './life_watch.js';
 import {readerFocus} from './life_reader.js';
 import {balanceSquat,loweredPose} from './face_posture.js';
 import {handContacts} from './face_contacts.js';
@@ -972,7 +973,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let actions = {};
   let activeAction = null;
   let bones = {};
-  const focusReader=readerFocus();
+  const focusReader=readerFocus(),focusTV=returnLook();
   let playPose, lifePose, blendHands;
   let loaded = false;
   let lastPose = {};
@@ -1366,6 +1367,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const avatarPlanX = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
     const avatarPlanY = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
     life=focusReader(life,dogList,avatarPlanX,avatarPlanY,dtStep);
+    life=focusTV(life,dogList,avatarPlanX,avatarPlanY,dtStep);
     let closestDog = null;
     let closestDistance = Infinity;
     for (const dog of dogList) {

@@ -650,7 +650,7 @@ function loop(){
     routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y
   });
   rt.updateChunks(done,mode===3);
-  const ownerHands=owner.update({position:p,direction:dir,walking:moving,visible:mode!==1,dt,walkDistance:stride*100,playback:speed});
+  const ownerHands=owner.update({position:p,direction:dir,beat:detailed?beat:null,walking:moving,visible:mode!==1,dt,walkDistance:stride*100,playback:speed});
   dogTime+=dt;
   const sign=core||returning?travelSign:1,reverse=sign!==dogSign;
   dogSign=sign;
@@ -713,7 +713,8 @@ function loop(){
   if(watchLake&&(lakeButton.hidden||manual))setLake(false);
   closeButton.hidden=!(closeLens&&detailed&&beat&&mode===0&&dogs.every(d=>d.visible));
   if(watchFetch&&(closeButton.hidden||manual))setFetch(false);
-  garden?.update({enabled:live&&rt.rt.meadow,p,dt,beat,dogs,dark,rain,reduced:quality.reduced});
+  garden?.update({palm:owner.ballHand,enabled:live&&rt.rt.meadow,p,dt,beat,dogs,dark,rain,reduced:quality.reduced});
+  owner.watchFetch(detailed?beat:null,dogs,garden?.ball,dt);
   $('goHome').hidden=!rt.rt.meadow||returning||done<=0;
   if(ownerHands) { hands[0].copy(ownerHands[0]); hands[1].copy(ownerHands[1]); }
   dogs.forEach((dog,k)=>{

@@ -115,3 +115,71 @@ test('4C TV: lift from cushion, point at screen, press and lower', { skip }, asy
   });
   assert.ok(Number.isFinite(avatar.root.getObjectByName('life-remote').getWorldPosition(v).x));
 });
+
+test('TV handset rests level on both saddles before pickup and after release', { skip }, async () => {
+  const { returnTime } = await import('./life_remote.js');
+  const { avatar, THREE: T, bone } = await load();
+  for (let i = 0; i < 90; i++) avatar.update({ visible: true, yaw: 0, x: 0, z: 78, dt: 1 / 60 });
+  const pose = { id: 'tv', weight: 1, seat: {}, choreography: true };
+  const v = new T.Vector3();
+  const previous = new T.Vector3();
+  let step = 0;
+  for (let i = 0; i <= 420; i++) {
+    pose.t = Math.min(5.2, i / 60);
+    pose.weight = Math.min(1, i / 37);
+    if (i >= 312) pose.remoteReturn = Math.min(returnTime, (i - 312) / 60);
+    avatar.update({ visible: true, seated: true, yaw: 0, x: 0, z: 0, life: pose, dt: 1 / 60 });
+    const body = avatar.root.getObjectByName('life-remote');
+    const tray = avatar.root.getObjectByName('life-remote-tray');
+    const center = body.getWorldPosition(v);
+    if (i) step = Math.max(step, center.distanceTo(previous));
+    previous.copy(center);
+    if (i <= 92 || i >= 361) {
+      for (const z of [-7, 7]) {
+        tray.worldToLocal(body.localToWorld(v.set(0, -0.9, z)));
+        assert.ok(v.distanceTo(new T.Vector3(0, 0, z)) < 0.05, i + ' ' + v.toArray());
+      }
+    }
+    if (i === 312) assert.ok(center.y > 90);
+    if (i === 420) assert.ok(bone('palmr').getWorldPosition(v).distanceTo(previous) > 10);
+  }
+  console.log({ step });
+  assert.ok(step < 2);
+});
+
+test('4C TV: acknowledge the seated companion and turn back smoothly', { skip }, async (ctx) => {
+  const { avatar, THREE: T, bone } = await load();
+  const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(M, () => M.furniture);
+  const a = station('tv', M.furniture, nav, nav.spawn());
+  const cx = 500, cy = 350;
+  const screen = new T.Object3D(), old = globalThis.__tvScreenMesh;
+  screen.position.set(621.2 - cx, 87, 249.8 - cy);
+  globalThis.__tvScreenMesh = screen;
+  ctx.after(() => {
+    if (old) globalThis.__tvScreenMesh = old;
+    else delete globalThis.__tvScreenMesh;
+  });
+  const dog = { id: '狗-2', activity: 'tvSide', heading: -1.146, x: 800, y: 280, speed: 0,
+    state: 'down', focus: { height: 113 } };
+  const muzzle = new T.Vector3(dog.x - cx + 13 * Math.cos(dog.heading), 37, dog.y - cy + 13 * Math.sin(dog.heading));
+  const life = { ...a, weight: 1, choreography: true };
+  const head = bone('head'), dir = new T.Vector3(), prev = new T.Vector3(), eye = new T.Vector3();
+  let maxStep = 0, toward, back, tilt;
+  for (let i = 0; i < 600; i++) {
+    life.t = 10 + i / 60;
+    dog.state = i >= 348 && i < 478 ? 'sit' : 'down';
+    avatar.update({ visible: true, x: a.seat.x - cx, z: a.seat.y - cy, cx, cy, yaw: a.yaw,
+      seated: true, seatOffset: a.seat.seatOffset, dogs: [dog], life, dt: 1 / 60 });
+    head.localToWorld(eye.set(0, 0.211, 0.256));
+    dir.set(0, 0, 1).transformDirection(head.matrixWorld);
+    if (i > 330) maxStep = Math.max(maxStep, dir.angleTo(prev) * 180 / Math.PI);
+    if (i === 420) tilt = Math.abs(Math.asin(new T.Vector3(1, 0, 0).transformDirection(head.matrixWorld).y)) * 180 / Math.PI;
+    if (i === 420) toward = dir.angleTo(muzzle.clone().sub(eye)) * 180 / Math.PI;
+    if (i === 555) back = dir.angleTo(screen.position.clone().sub(eye)) * 180 / Math.PI;
+    prev.copy(dir);
+  }
+  console.log({ toward, back, maxStep, tilt });
+  assert.ok(tilt < 6 && toward < 12 && back < 2 && maxStep < 2.5);
+  assert.equal(life.companion, undefined);
+});

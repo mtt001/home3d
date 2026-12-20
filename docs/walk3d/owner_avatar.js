@@ -1,3 +1,5 @@
+import {fetchFocus} from './fetch_focus.js';
+import {throwPose,throwingHand} from './fetch_throw.js';
 import {createAvatar} from '../avatar_rig.js';
 
 // Evaluate the shared rig in centimetres before mounting it in the metre scene.
@@ -25,7 +27,16 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }).catch(() => { failed = true; });
     return loading;
   }
-  function update({position, direction, walking, visible, dt, walkDistance, playback}) {
+  let hand=null,ballHand=null,focus=null;
+  function watchFetch(beat,dogs,ball,dt){
+    if(!ready||!root.visible||!palms.head||!palms.neck)return;
+    if(beat&&!focus)focus=fetchFocus(THREE,palms.head,palms.neck);
+    focus?.update(beat,dogs,ball,dt);
+  }
+  function update({position, direction, walking, visible, dt, walkDistance, playback, beat}) {
+    focus?.restore();
+    hand?.restore();
+    ballHand=null;
     if (visible && !loading) load();
     root.position.copy(position);
     root.visible = visible;
@@ -40,12 +51,21 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
     }
     // The shared rig computes foot grounding using world-space centimetres.
     rigScene.add(avatar.root);
-    avatar.update({x:0,z:0,yaw:-yaw,walking,walkDistance,playback,holdLeash:true,visible,dt});
+    const play=throwPose(THREE,beat);
+    avatar.update({play,x:0,z:0,yaw:-yaw,walking,walkDistance,playback,holdLeash:true,visible,dt});
     root.add(avatar.root);
     root.updateMatrixWorld(true);
     if (!visible || !palms?.palml || !palms?.palmr) return null;
-    return [palms.palml, palms.palmr].map(bone =>
+    const hands=[palms.palml,palms.palmr].map(bone =>
       bone.localToWorld(new THREE.Vector3(0,.18,0)));
+    if(play){
+      const palm=beat.round?palms.palmr:palms.palml;
+      hand??=throwingHand(THREE);
+      ballHand=hand.cup(palm,palms,beat,play.reaches[0]);
+      // Slip the handle back to the wrist while the fingers cup the ball.
+      hands[beat.round].lerp(palm.getWorldPosition(new THREE.Vector3()),play.reaches[0].weight);
+    }
+    return hands;
   }
-  return {root, update, get feet() { return feet; }, get failed() { return failed; }};
+  return {root, update, watchFetch, get ballHand(){return ballHand;}, get feet() { return feet; }, get failed() { return failed; }};
 }

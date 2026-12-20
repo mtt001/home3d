@@ -1229,3 +1229,148 @@ test('Waiting dogs lift their gaze at the apex, lower it at pickup and perk up f
     assert.ok(Math.abs(reaction(6.9).tilt)>.24);
   }
 });
+
+import {throwPose,throwContact,heldSize,THROW_AT} from '../docs/walk3d/fetch_throw.js';
+test('Outdoor throw swaps hands, releases smoothly and keeps fallback size and reach',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  assert.equal(throwPose(T,null),undefined);
+  for(const k of [0,1]){
+    let last;
+    for(let i=0;i<=180;i++){
+      const beat=parkBeat(8*k+i/60),pose=throwPose(T,beat),r=pose?.reaches[0];
+      assert.equal(heldSize(beat,null),beat.size);
+      if(i<=30||i>=153)assert.equal(pose,undefined);
+      if(!r)continue;
+      assert.equal(r.side,k?'R':'L');
+      assert.equal(Math.sign(r.target.x),k?-1:1);
+      if(last){
+        assert.ok(r.target.distanceTo(last.target)<4.1);
+        assert.ok(Math.abs(r.weight-last.weight)<.055);
+        assert.ok(Math.abs(r.grip-last.grip)<.16);
+      }
+      if(i===80)assert.ok(r.grip===1&&r.target.z<0&&heldSize(beat,true)===1);
+      if(i===108)assert.ok(r.grip<.2&&r.target.z>45);
+      last=r;
+    }
+  }
+});
+
+test('Throw departs from the active palm and ignores hand motion until the original first bounce',{skip:!threePath},async()=>{
+  const T=await import(threePath),apply=throwContact(T),origin=new T.Vector3(-66,15,-766);
+  const v=new T.Vector3();
+  for(const k of [0,1]){
+    const hand=origin.clone().add(new T.Vector3(k?-.42:.42,1.18,.36));
+    let previous;
+    for(let frame=-10;frame<=80;frame++){
+      const beat=parkBeat(k*8+THROW_AT+frame/60);
+      v.copy(origin).add(new T.Vector3((k?-1:1)*(.25+2.685*beat.toss),.055+beat.lift,3.795*beat.toss));
+      const raw=v.clone();
+      apply(v,beat,frame<=1?hand:origin,origin);
+      if(frame<=0)assert.ok(v.distanceTo(hand)<1e-6);
+      if(frame>0&&frame<64){
+        const factor=1-frame/60/1.06;
+        assert.ok(Math.abs(v.z-raw.z-.36*factor)<1e-6);
+        assert.ok(Math.abs(v.y-raw.y-.205*factor)<1e-6);
+      }
+      if(frame>=64)assert.ok(v.equals(raw));
+      if(previous)assert.ok(v.distanceTo(previous)<.14);
+      previous=v.clone();
+    }
+  }
+});
+
+test('Mirrored throws cup the ball at the real fingertips, lift above the chest and follow through',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {createWalkAvatar}=await import('../docs/walk3d/owner_avatar.js');
+  const {THREE:T,avatar,bone}=await load();
+  const fallback=new T.Group();
+  fallback.userData.pose=()=>{};
+  const owner=createWalkAvatar({THREE:T,scene:new T.Scene(),fallback,
+    createRig:()=>({root:avatar.root,load:async()=>{},update:avatar.update})});
+  const frame={position:new T.Vector3(),direction:new T.Vector3(.046,0,1).normalize(),
+    visible:true,walking:false,dt:1/60,walkDistance:0,playback:2};
+  owner.update(frame);
+  await Promise.resolve();
+  for(const k of [0,1]){
+    const side=k?'r':'l',palm=bone('palm'+side);
+    let previous,rotation,release;
+    for(let i=0;i<=165;i++){
+      const beat=parkBeat(8*k+i/60),hands=owner.update({...frame,beat});
+      const wrist=palm.getWorldPosition(new T.Vector3()),q=palm.getWorldQuaternion(new T.Quaternion());
+      if(previous){
+        assert.ok(wrist.distanceTo(previous)<.06);
+        assert.ok(rotation.angleTo(q)<.19);
+      }
+      previous=wrist;rotation=q;
+      if(i>=75&&i<=98){
+        assert.ok(hands[k].distanceTo(wrist)<1e-6);
+        assert.ok(owner.ballHand.y>wrist.y+.06);
+        for(const [j,length] of [.218,.244,.227,.18].entries()){
+          const tip=bone('fseg-'+side+'-'+j+'-c').localToWorld(new T.Vector3(0,length*.25,0));
+          const radius=tip.distanceTo(owner.ballHand);
+          assert.ok(Math.abs(radius-BALL_RADIUS)<.008,JSON.stringify({k,i,j,radius}));
+        }
+      }
+      if(i===99){
+        release=wrist;
+        assert.ok(wrist.y>1.36&&wrist.z>.26);
+      }
+      if(i===106)assert.ok(wrist.y>1.54&&wrist.z>release.z+.08);
+    }
+    assert.equal(owner.ballHand,null);
+  }
+});
+
+test('A slow frame crossing release does not launch the ball from the follow-through',{skip:!threePath},async()=>{
+  const T=await import(threePath),contact=throwContact(T),origin=new T.Vector3(-66,15,-766);
+  const ball=new T.Vector3(),hand=new T.Vector3();
+  for(const elapsed of [-.04,.06]){
+    const beat=parkBeat(THROW_AT+elapsed);
+    hand.copy(origin).add(new T.Vector3(.51,1.5+elapsed*1.8,.37+elapsed*1.2));
+    ball.set(.25+2.685*beat.toss,.055+beat.lift,3.795*beat.toss).add(origin);
+    const expected=ball.clone().addScaledVector(new T.Vector3(.26,.525,.37),1-elapsed/1.06);
+    contact(ball,beat,hand,origin);
+    assert.ok(ball.distanceTo(elapsed<0?hand:expected)<1e-6);
+  }
+});
+
+test('Fetch gaze switches sides, follows the ball and leaves both wrists and ball grip unchanged',{skip:!threePath},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {createWalkAvatar}=await import('../docs/walk3d/owner_avatar.js');
+  const {THREE:T,avatar,bone}=await load(),scene=new T.Scene(),fallback=new T.Group();
+  fallback.userData.pose=()=>{};
+  const owner=createWalkAvatar({THREE:T,scene,fallback,
+    createRig:()=>({root:avatar.root,load:async()=>{},update:avatar.update})});
+  const frame={position:new T.Vector3(-66,15,-766),direction:new T.Vector3(.046,0,1).normalize(),
+    visible:true,walking:false,dt:1/60,walkDistance:0,playback:2};
+  const dogs=[new T.Group(),new T.Group()],ball=new T.Group();
+  scene.add(...dogs,ball);
+  owner.update(frame);await Promise.resolve();
+  const head=bone('head'),wrist=[bone('palml'),bone('palmr')];
+  const previous=new T.Quaternion(),q=new T.Quaternion(),dir=new T.Vector3();
+  for(let i=0;i<1080;i++){
+    const beat=i<960?parkBeat(i/60):null;
+    owner.update({...frame,beat});
+    const hands=wrist.map(w=>w.getWorldPosition(new T.Vector3()));
+    const grip=owner.ballHand?.clone(),neutral=head.getWorldQuaternion(q).clone();
+    if(beat){
+      const sign=beat.round?-1:1;
+      const pos=parkDog(frame.position,beat.round,beat);
+      dogs[beat.round].position.set(pos.x,frame.position.y,pos.z);
+      ball.visible=beat.t>1&&beat.t<4.3;
+      if(beat.t<=1.65&&grip)ball.position.copy(grip);
+      else ball.position.set(sign*(.25+2.685*beat.toss),.055+beat.lift,3.795*beat.toss).add(frame.position);
+    }
+    owner.watchFetch(beat,dogs,ball,frame.dt);
+    head.getWorldQuaternion(q);
+    if(i)assert.ok(previous.angleTo(q)<.17,'frame '+i+' angle '+previous.angleTo(q));
+    previous.copy(q);
+    for(const [k,w] of wrist.entries())assert.ok(w.getWorldPosition(new T.Vector3()).distanceTo(hands[k])<1e-7);
+    if(grip)assert.ok(grip.distanceTo(owner.ballHand)<1e-8);
+    dir.set(0,0,1).applyQuaternion(q);
+    if(i%480===81&&beat)assert.ok(dir.x*(beat.round?-1:1)>.4&&dir.y<-.25,JSON.stringify(dir));
+    if(i%480===130&&beat)assert.ok(dir.y>.06,JSON.stringify(dir));
+    if(i%480===383&&beat)assert.ok(dir.y<-.28,JSON.stringify(dir));
+    if(i===1079)assert.ok(q.angleTo(neutral)<.001);
+  }
+});

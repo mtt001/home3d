@@ -1,3 +1,4 @@
+import {watchTogether} from './life_watch.js';
 import {pairRoutine} from './dog_pair.js';
 import {companions} from './life_companions.js';
 import {expressive} from './motion_dynamics.js';
@@ -594,6 +595,7 @@ export function makeDogBrain(model, items) {
   // Keep virtual couch positions separate from the pathfinding grid. Only the
   // indoor renderer enables visits; travel and guide brains stay ground-based.
   const tvWall=model.openings?.find(o=>o.type==='tvwall');
+  const watchTV=watchTogether(tvWall);
   const screen=tvWall&&{x:(tvWall.x0+tvWall.x1)/2,y:(tvWall.y0+tvWall.y1)/2};
   const lounge=model.rooms?.find(r=>r.name?.startsWith('客廳'));
   // An explicit request bypasses only the spontaneous nap lottery.
@@ -638,6 +640,7 @@ export function makeDogBrain(model, items) {
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,inFlight);
       if(next){
         Object.assign(pose,next);
+        if(next.sofa==='sleep')watchTV(room,pose,a.visit);
         if(next.sofa==='street'){
           pose.activity='street';pose.focus=outlook;
           if(a.visit.age>=a.visit.barkAt){
@@ -852,6 +855,7 @@ export function makeDogBrain(model, items) {
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
       pose.speed = a.pathIndex < a.path.length ? a.speed : 0; pose.state = a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
       family.pose(a,pose,dt);
+      if(pose.activity==='tvSide')watchTV(room,pose);
     }
       return poses;
   }
