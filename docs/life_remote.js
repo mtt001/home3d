@@ -149,6 +149,13 @@ export function makeRemote(T, { right, root, head, box, cup, mesh, base }) {
     key.position.y = 1.34 - 0.27 * press;
     led.material.emissive.setHex(0x31ffb4).multiplyScalar(press * 2);
     if (head) {
+      const companion = pose.companion;
+      if (companion && head.parent?.name === 'Neck') {
+        // Share the turn with the neck before aiming from the new eye position.
+        around.set(companion.dx, 0, companion.dz).applyQuaternion(q.copy(root.quaternion).invert());
+        const yaw = Math.atan2(-around.x, -around.z);
+        arms.turn(head.parent, q.setFromAxisAngle(face.set(0, 1, 0), yaw * 0.46 * companion.glance * weight));
+      }
       head.localToWorld(dir.set(0, 0.211, 0.256));
       root.localToWorld(eye.copy(screen)).sub(dir).normalize();
       around.copy(body.position).add(key.position).applyQuaternion(right.quaternion).add(wrist);
@@ -158,8 +165,19 @@ export function makeRemote(T, { right, root, head, box, cup, mesh, base }) {
       // glance rather than forcing the neck through the full angle.
       const glance = check * lifted + 0.82 * (1 - lifted);
       eye.lerp(around, glance).normalize();
-      face.set(0, -0.31 * glance, 1).transformDirection(head.matrixWorld);
+      if (companion) {
+        around.set(root.position.x + companion.dx, 37, root.position.z + companion.dz).sub(dir).normalize();
+        eye.lerp(around, companion.glance).normalize();
+      }
+      face.set(0, -0.31 * glance - 0.15 * (companion?.glance ?? 0), 1).transformDirection(head.matrixWorld);
       arms.turn(head, q.setFromUnitVectors(face, eye), weight * raise);
+      if (companion) {
+        // Leave just a small friendly tilt rather than rolling with the yaw.
+        face.set(0, 0, 1).transformDirection(head.matrixWorld);
+        around.set(1, 0, 0).transformDirection(head.matrixWorld);
+        dir.set(face.z, 0, -face.x).normalize();
+        arms.turn(head, q.setFromUnitVectors(around, dir), 0.82 * companion.glance * weight);
+      }
     }
     return frame;
   };

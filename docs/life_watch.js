@@ -61,3 +61,27 @@ export function watchTogether(wall) {
     pose.excitement = 0.08 + 0.36 * pulse(since, -0.15, 2.9, 0.68);
   };
 }
+
+// The floor companion sits up after the click. Keep the last point during
+// a recall so the avatar can ease back without tracking a departing dog.
+export function returnLook() {
+  let amount = 0, dx = 0, dz = 0;
+  return (life, dogs, x, z, dt) => {
+    if (!enabled || life?.id !== 'tv' || !life.choreography || !life.seat) {
+      amount = 0;
+      return life;
+    }
+    const beat = life.t % 10;
+    const dog = life.remoteReturn == null && beat > 5.96 && beat < 7.64 && dogs.find(
+      d => d?.activity === 'tvSide' && d.state === 'sit' && !d.speed && !d.airborne && Number.isFinite(d.heading) &&
+        d.focus?.height > 85 && Math.hypot(d.x - x, d.y - z) < 145
+    );
+    if (dog) {
+      // Aim at the raised muzzle, slightly ahead of the torso centre.
+      dx = dog.x - x + 13 * Math.cos(dog.heading);
+      dz = dog.y - z + 13 * Math.sin(dog.heading);
+    }
+    amount = Math.max(0, Math.min(1, amount + dt * (dog ? 1 / 0.82 : -1 / 0.94)));
+    return amount ? { ...life, companion: { dx, dz, glance: smooth(amount) } } : life;
+  };
+}

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { makeDogBrain } from './dog_brain.js';
 import { createNav } from './fpv_nav.js';
 import { station } from './owner_life.js';
-import { watchTogether } from './life_watch.js';
+import { watchTogether, returnLook } from './life_watch.js';
 
 const load = () => JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -74,5 +74,28 @@ test('floor dog waits for a click after settling and responds only once without 
     assert.equal(pose.state, t === 16.7 ? 'sit' : 'down');
     assert.equal(focus.height, 24);
     assert.equal(pose.focus.height, t === 16.7 ? 113 : 24);
+  }
+});
+
+test('return look requires a nearby dog looking up and releases on recall or departure', () => {
+  const life = { id: 'tv', seat: {}, choreography: true, t: 7 };
+  const dog = { x: 800, y: 280, heading: -1.146, state: 'sit', activity: 'tvSide', focus: { height: 113 } };
+  const focus = returnLook();
+  for (const change of [{ state: 'down' }, { speed: 8 }, { airborne: true }, { activity: 'desk' },
+    { x: 450 }, { focus: { height: 40 } }, { heading: NaN }]) {
+    assert.equal(focus(life, [{ ...dog, ...change }], 867, 176, 0.1), life);
+  }
+  for (const leaving of [false, true]) {
+    let pose;
+    for (let i = 0; i < 10; i++) pose = focus(life, [dog], 867, 176, 0.1);
+    assert.equal(pose.companion.glance, 1);
+    const exit = leaving ? { ...life, remoteReturn: 0.1 } : life;
+    const dogs = leaving ? [dog] : [];
+    for (let i = 0; i < 10; i++) {
+      const next = focus(exit, dogs, 867, 176, 0.1);
+      assert.ok((next.companion?.glance ?? 0) <= (pose.companion?.glance ?? 0));
+      pose = next;
+    }
+    assert.equal(pose, exit);
   }
 });
