@@ -158,14 +158,21 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .wp-stage small{justify-self:start;border-radius:5px;padding:1px 6px;background:#a3e9cf;color:#19342d;font-size:13px}
     .fpv-hud .wp-recap{position:absolute;left:50%;transform:translateX(-50%);top:max(82px,11%);width:294px;padding:15px;box-sizing:border-box;pointer-events:auto;touch-action:manipulation;border-radius:18px;background:#21353bf7;color:#fff;text-align:center;box-shadow:0 5px 18px #17202633;font:500 16px/1.5 system-ui}
     .fpv-hud .wp-recap strong{display:block;color:#adefd3;font-size:20px}
-    .fpv-hud .wp-recap p{margin:4px 0 12px;font-variant-numeric:tabular-nums}
+    .fpv-hud .wp-recap p{display:flex;justify-content:space-evenly;flex-wrap:wrap;gap:3px 9px;margin:4px 0 12px;font-variant-numeric:tabular-nums}
+    .fpv-hud .wp-recap p span{white-space:nowrap}
     .fpv-hud .wp-recap div{display:flex;gap:8px}
     .fpv-hud .wp-recap button{min-height:44px;flex:1;border-radius:10px;padding:3px 6px;border:1px solid #fff4;font:650 16px system-ui;cursor:pointer;color:#fff;background:#ffffff10}
     .fpv-hud .wp-recap button:first-child{flex:1.5;background:#a3e9cf;color:#133930}
-    @media(max-height:540px),(max-width:700px) and (orientation:portrait){
-      .fpv-hud .wp-recap{width:min(220px,57vw);padding:10px;top:max(10px,env(safe-area-inset-top));left:auto;right:max(10px,env(safe-area-inset-right));transform:none;font-size:14px}
+    @media(max-height:610px),(max-width:700px) and (orientation:portrait){
+      .fpv-hud .wp-recap{width:min(224px,54vw);padding:9px;top:max(10px,env(safe-area-inset-top));left:auto;right:max(10px,env(safe-area-inset-right));transform:none;font-size:14px}
       .fpv-hud .wp-recap p{margin:4px 0 8px}
       .fpv-hud .wp-recap strong{font-size:17px}
+      #stage[data-fpv-recap="1"]:has(.wp-recap:not([hidden])) .fpv-events{top:max(162px,calc(env(safe-area-inset-top) + 152px))!important}
+    }
+    @media(max-height:610px) and (orientation:landscape){
+      #stage[data-fpv-recap="1"]:has(.wp-recap:not([hidden])) .fpv-orbit{top:42%;right:max(16px,env(safe-area-inset-right));transform:none}
+      #stage[data-fpv-recap="1"]:has(.wp-recap:not([hidden])) .fpv-events{top:42%!important;right:max(179px,calc(163px + env(safe-area-inset-right)))}
+      #stage[data-fpv-recap="1"] .fpv-events .leashes{font-size:14px;padding-inline:9px}
     }
     .fpv-hud .wp-stage progress{height:6px;width:100%;accent-color:#a3e9cf;border:0;border-radius:6px;overflow:hidden}
     .fpv-hud .wp-stage progress::-webkit-progress-bar{background:#ffffff2e}
@@ -216,7 +223,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       #stage[data-fpv-workout="1"] .fpv-cardboard-toggle{transform:none;left:max(10px,env(safe-area-inset-left));top:34%;bottom:auto;min-height:44px}
     }
   </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="wp-recap" hidden>
-    <strong></strong><p aria-live="polite"></p>
+    <strong></strong><p aria-live="polite"><span></span> <span></span></p>
     <div><button type="button" data-action="coach" data-move="again">再來一次</button>
     <button type="button" data-action="coach" data-move="dismiss">結束</button></div>
   </div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-playback">
@@ -397,7 +404,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
         const {seconds,steps,skipped}=recap;
         const time=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
         recapPanel.querySelector('strong').textContent=skipped?'跟練結束・略過 '+skipped+' 段':'全程完成';
-        recapPanel.querySelector('p').textContent='動作時間 '+time+'・慢跑示範 '+steps+' 步';
+        recapPanel.querySelector('p span:first-child').textContent='動作時間 '+time;
+        recapPanel.querySelector('p span:last-child').textContent='慢跑示範 '+steps+' 步';
       } else wake();
     }
     if (navigating || arrived || recap) holdAwake();
