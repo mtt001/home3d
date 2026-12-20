@@ -303,6 +303,23 @@ function coaching(move,t){
   if(stretchTips[move.id]){
     const {edge,left,side,elapsed,remaining}=stretchPhase(move,t);
     const free=side?'左':'右';
+    if(move.id==='calf') {
+      if(remaining<2.62) return remaining>1.24?'重心移回兩腳間':'慢慢收回前腳';
+      if(elapsed<1.24) return free+'腳往前踏穩';
+      if(elapsed<3) return '前膝微彎，後腳跟貼地';
+      if(elapsed<6) return (side?'右':'左')+'腿向後延伸';
+    }
+    if(move.id==='shoulder') {
+      if(remaining<2.61) return '鬆開手，慢慢放下';
+      if(elapsed<1.25) return (side?'右':'左')+'手向前抬';
+      if(elapsed<4.5) return free+'手輕托上臂';
+    }
+    if(move.id==='sideReach') {
+      if(remaining<2.74) return remaining>1.62?'上身慢慢回正':'慢慢放下手臂';
+      if(elapsed<1.62) return (side?'右':'左')+'手向上舉';
+      if(elapsed<4.5) return '向'+free+'側彎，雙腳踩穩';
+    }
+    if(move.id==='hinge' && elapsed>=3 && elapsed<7) return '雙膝微彎，背部伸長';
     if(move.id==='triceps') {
       if(remaining<3.12) return remaining>1.58?'先伸直手臂':'慢慢放下手臂';
       if(elapsed<1.62) return '雙手向上舉';
@@ -361,7 +378,7 @@ function mobility(o,move,t){
     // slightly away from the bend, keeping both hip sockets level.
     const bend=move.paired?sm((edge-1.62)/1.12):0;
     const angle=3.02*k;
-    o.waist=-sign*.32*bend;
+    o.waist=bend?-sign*.32*bend:0;
     o.shift=sign*3.25*bend;
     o.pu+=1.08*k-.33*bend;
     o.headUp=.045*k;
@@ -421,7 +438,7 @@ function mobility(o,move,t){
     const raise=sm(edge/1.46), across=sm((edge-1.25)/1.26);
     const assist=sm((edge-1.12)/1.49);
     o.pu+=1.05*raise;
-    o.cross=sign*assist;
+    o.cross=assist?sign*assist:0;
     hand(side,sign*(22-52*across),59-24*across,138+.45*breath,raise);
     hand(1-side,-sign*(22-17*assist),31-7.6*assist,109+16.8*assist,sm((edge-.36)/1.65));
   }else if(move.id==='chest'){
@@ -676,6 +693,38 @@ function lowerArms(floor,from,move,ready,seconds){
   };
 }
 
+// For an interrupted upper-body stretch, retrace only the part already
+// performed. A direct blend to running passes through the shoulder and
+// can flip the elbow. The cursor belongs to the player, not the rig.
+const releaseAt = new Map([
+  ['reach',2], ['sideReach',2.74], ['chest',2], ['shoulder',2.61], ['upperBack',2.46]
+]);
+function releaseStretch(cursor, floor, from, move, ready, seconds) {
+  const {source, side, edge} = cursor;
+  const start = side * source.seconds / 2;
+  const duration = Math.max(.15, .68 * edge);
+  const sample = mobility(makePose(), source, start + edge);
+  const breath = from.hands.map((h,i)=>h.u-sample.hands[i].u);
+  const centre = standPose();
+  const after = floor?.begin(centre,move,ready,seconds);
+  return {
+    duration:duration+(after?.duration??(move?seconds:0)),
+    poseAt(out,elapsed,target) {
+      if(elapsed<duration) {
+        const left=1-elapsed/duration;
+        cursor.edge=edge*left;
+        mobility(out,source,start+cursor.edge);
+        for(let i=0;i<2;i++) out.hands[i].u+=breath[i]*sm(left);
+        return '放鬆手臂，回正身體';
+      }
+      cursor.source=null;
+      if(after) return after.poseAt(out,elapsed-duration,target);
+      transferPose(out,centre,target,move?sm((elapsed-duration)/seconds):1);
+      return '調整站姿';
+    }
+  };
+}
+
 // An airborne jumping jack cannot turn directly into a step. Play out
 // the same parabola and knee catch, also if another tap arrives in flight.
 function prepareSwitch(floor, from, move, ready, seconds, at) {
@@ -785,12 +834,14 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     return true;
   }
   let passage=null;
+  const recovery={source:null,side:0,edge:0};
   const upright=standPose();
   function prepare(move) {
     copyPose(from,pose);
-    if (floor || from.armArc) {
+    if (floor || from.armArc || recovery.source) {
       const ready = move ? movePose(makePose(), move, 0) : upright;
-      passage = from.armArc ? lowerArms(floor,from,move,ready,transition)
+      passage = recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
+        : from.armArc ? lowerArms(floor,from,move,ready,transition)
         : prepareSwitch(floor, from, move, ready, transition, passage?.jumpingAt ?? state.seconds % 1);
     } else passage=null;
     trans=0;
@@ -840,7 +891,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     routine=next; stage=index; t=0; jogRemainder=0; prepare(routine[stage]);
     return true;
   }
-  function reset() { resumeNormal(); floor?.reset(); passage=null; running = false; ending = false; state.active = false; state.label = ''; state.move = null; state.ending = state.preparing = false; }
+  function reset() { recovery.source=null;resumeNormal(); floor?.reset(); passage=null; running = false; ending = false; state.active = false; state.label = ''; state.move = null; state.ending = state.preparing = false; }
   function update(dt) {
     if (playback.paused) return state;
     const step = playback.rate * Math.max(0, Math.min(routine===JOG&&!ending&&(!passage||passage.arrived) ? .5 : .1, Number.isFinite(dt) ? dt : 0));
@@ -878,8 +929,16 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     // Visit the endpoint once, so the next instruction knows which support is planted.
     const phase = passage && !passage.arrived ? passage.poseAt(pose, t, target) : '';
     if (passage && trans >= 1) passage.arrived = true;
-    if (trans >= 1) copyPose(pose,target);
-    else if (!passage) transferPose(pose,from,target,sm(trans));
+    if (trans >= 1) {
+      copyPose(pose,target);
+      const limit = isStretch(routine) && releaseAt.get(move.id);
+      if(limit) {
+        const {side,edge}=stretchPhase(move,tm);
+        recovery.source=edge>.08?move:null;
+        recovery.side=side;
+        recovery.edge=Math.min(edge,limit);
+      } else recovery.source=null;
+    } else if (!passage) transferPose(pose,from,target,sm(trans));
     const info = stageLabel(move, tm);
     state.active = true; state.ending = false; state.move = move.id; state.label = info.label; state.count = info.count; state.total = info.total;
     state.preparing=!!passage && t<duration;
