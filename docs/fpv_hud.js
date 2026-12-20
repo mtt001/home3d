@@ -137,11 +137,23 @@ export function createHUD({ host, getActions = () => ({}) }) {
       .fpv-hud .workout-panel .wp-row{padding:3px 8px}
       .fpv-hud .wp-coach{font-size:13px;line-height:1.4}
     }
+    @media(max-width:920px),(max-height:610px){
+      /* Keep the radar, zoom buttons and the completion notice off the
+         instructor's face. Only the active workout changes these rails. */
+      #stage[data-fpv-workout="1"] .fpv-hud{z-index:76}
+      #stage[data-fpv-workout="1"] .workout-panel{top:max(9px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+      #stage[data-fpv-workout="1"] :is(.home-status,.command-stack){top:max(10px,env(safe-area-inset-top));max-width:calc(100% - 504px)}
+    }
     @media(max-width:700px) and (orientation:portrait){
-      .fpv-hud .workout-panel{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));margin:auto;width:auto;max-width:330px;top:calc(max(12px,env(safe-area-inset-top)) + 92px);max-height:calc(100% - 305px - env(safe-area-inset-top))}
+      #stage[data-fpv-workout="1"] .workout-panel{width:clamp(210px,59vw,254px);max-height:calc(100% - 245px - env(safe-area-inset-top))}
+      #stage[data-fpv-workout="1"] .fpv-mini-map.radar:not(.collapsed){width:clamp(74px,calc(100vw - 252px),128px)!important}
+      #stage[data-fpv-workout="1"] :is(.home-status,.command-stack){top:auto;bottom:calc(82px + env(safe-area-inset-bottom));max-width:calc(100% - 32px)}
     }
     @media(orientation:landscape) and (max-height:610px){
-      .fpv-hud .workout-panel{top:max(54px,calc(env(safe-area-inset-top) + 46px));max-height:calc(100% - 192px - env(safe-area-inset-bottom))}
+      #stage[data-fpv-workout="1"] .workout-panel{max-height:calc(100% - 150px - env(safe-area-inset-bottom))}
+      #stage[data-fpv-workout="1"] .fpv-orbit{display:flex;top:42%;transform:none;right:max(16px,env(safe-area-inset-right))}
+      #stage[data-fpv-workout="1"] .fpv-orbit[hidden]{display:none}
+      #stage[data-fpv-workout="1"] .fpv-cardboard-toggle{transform:none;left:max(10px,env(safe-area-inset-left));top:34%;bottom:auto}
     }
   </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-coach"><span class="wp-current"></span><span class="wp-tip"></span></div>
     <div class="wp-view" role="group" aria-label="健身鏡頭" hidden>
