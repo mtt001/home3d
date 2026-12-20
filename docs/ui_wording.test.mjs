@@ -12,11 +12,13 @@ const glossary = readFileSync(join(DOCS, 'ui_glossary.md'), 'utf8');
 const config = JSON.parse(glossary.match(/```json\n([\s\S]*?)\n```/)[1]);
 const CJK = /[一-鿿]/;
 
+// owner-v*: standalone owner comparison pages with multi-MB inlined bundles, not app UI.
 const SKIP_DIRS = new Set(['references', 'assets', 'icons', 'node_modules']);
+const SKIP_DIR_RE = /^owner-v\d+$/;
 function collect(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) { if (!SKIP_DIRS.has(name)) collect(path, out); continue; }
+    if (statSync(path).isDirectory()) { if (!SKIP_DIRS.has(name) && !SKIP_DIR_RE.test(name)) collect(path, out); continue; }
     if (/\.test\.mjs$/.test(name) || /^Home3D-/.test(name)) continue;
     if (/\.(js|html)$/.test(name)) out.push(path);
   }
@@ -28,6 +30,7 @@ assert.ok(files.length > 50, 'UI source files found');
 // Source lines without comments. Trailing // comments need a leading space and are cut off.
 function codeLines(text) {
   return text.split('\n').map((line, i) => {
+    if (line.length > 4000) return null; // minified or inlined bundle line, not a UI label
     const t = line.trim();
     if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*') || t.startsWith('<!--')) return null;
     return { n: i + 1, text: line.replace(/\s\/\/\s.*$/, '').replace(/<!--.*?-->/g, '') };
