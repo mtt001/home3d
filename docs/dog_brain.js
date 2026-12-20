@@ -362,7 +362,9 @@ export function makeDogBrain(model, items) {
       const spot = chooseRestSpot(agent);
       if (spot && setRoute(agent, spot, 'walk')) { agent.restSpot = spot; agent.nextAction = 'rest'; return; }
     }
-    if (!routine && pick < 0.82) {
+    // Don't repeatedly divert a companion to the bowl for a random snack.
+    // Scheduled meals and actual hunger are handled first, above.
+    if (!routine && pick < 0.82 && !(room?.life && room.needs && Traits.activity?.(room))) {
       const food = chooseBowlApproach(agent);
       if (food?.point && setRoute(agent, food.point, 'walk', food.face)) { agent.nextAction = 'eat'; return; }
     }
@@ -370,7 +372,25 @@ export function makeDogBrain(model, items) {
     if (wander && setRoute(agent, wander, 'walk')) { agent.nextAction = 'wander'; return; }
     agent.state = 'idle'; agent.speed = 0; agent.speedTarget = 0; agent.until = agent.clock + 3;
   }
-  const life=lifeModule.household?.(model,agents,playPoint,setRoute);
+  // Called when a household cue changes, not on every frame. A valid centre
+  // cell alone can leave a dog's muzzle inside a cabinet when it lies down.
+  function restingCell(owner,ideal,exclude){
+    let best=null,score=Infinity;
+    for(const id of nav.components[0]??[]){
+      const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL};
+      const cost=dist2(ideal,p);
+      if(cost>=score||dist2(p,owner)<52**2||dist2(p,owner)>135**2||
+         exclude.some(q=>dist2(q,p)<58**2))continue;
+      const a=Math.atan2(owner.y-p.y,owner.x-p.x);
+      const fits=offset=>{
+        const x=p.x+offset*Math.cos(a),y=p.y+offset*Math.sin(a);
+        return free(cellOf({x,y}))&&!nav.active.some(f=>pointInItem(x,y,f,11));
+      };
+      if(fits(-14)&&fits(20)){best=p;score=cost;}
+    }
+    return best;
+  }
+  const life=lifeModule.household?.(model,agents,playPoint,setRoute,restingCell);
   function finishGoal(agent) {
     if(agent.life&&agent.nextAction==='life'){life?.arrive?.(agent);return;}
     agent.path = []; agent.pathIndex = 0;
@@ -783,14 +803,18 @@ export function makeDogBrain(model, items) {
           a.speed=Math.min(a.speed,Math.max(23,distance*4));
         }
         let remaining = a.speed * dt;
+        // Crossing two cells during one tick still gets one steering budget.
+        let steering=a.life?3*dt:Infinity;
         while (remaining > 0 && a.pathIndex < a.path.length) {
           const p = a.path[a.pathIndex], d = Math.hypot(p.x - a.item.x, p.y - a.item.y);
           const step = Math.min(d, remaining);
           if (d > 0) {
             const heading = Math.atan2(p.y - a.item.y, p.x - a.item.x);
             const turn = wrap(heading - (a.item.angle || 0));
-            const turnRate = a.state === 'chase' ? 4.0 : 3.0;
-            a.item.angle = wrap((a.item.angle || 0) + clamp(expressive?turn*(1-Math.exp(-dt*14)):turn, -turnRate * dt, turnRate * dt));
+            const limit=Math.min(steering,(a.state==='chase'?4:3)*dt);
+            const delta=clamp(expressive?turn*(1-Math.exp(-dt*14)):turn,-limit,limit);
+            steering-=Math.abs(delta);
+            a.item.angle=wrap((a.item.angle||0)+delta);
             a.item.x += (p.x - a.item.x) * step / d; a.item.y += (p.y - a.item.y) * step / d;
           }
           remaining -= step;

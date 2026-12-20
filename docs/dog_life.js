@@ -2,7 +2,7 @@
 // reservations and the right to preempt; this layer never teleports a dog.
 import {idleClips,chooseIdle,nesting} from './dog_naturals.js';
 import * as Traits from './dog_traits.js';
-export function household(model,agents,free,route){
+export function household(model,agents,free,route,restingCell){
   const centre=o=>o&&({x:(o.x0+o.x1)/2,y:(o.y0+o.y1)/2});
   const door=centre(model.openings?.find(o=>o.style==='entry'));
   const windowPoint=centre(model.openings?.find(o=>o.style==='living_street'));
@@ -22,18 +22,21 @@ export function household(model,agents,free,route){
     a.life={kind,target,start:a.clock};a.nextAction='life';a.state=state;a.until=a.clock+seconds;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
   }
+  const accompanying=kind=>kind==='beg'||kind==='desk'||kind==='tvSide';
   function go(a,kind,destination,target,speed){
     const point=free(destination);
-    if(!point||dist(point,destination)>88||!route(a,point,'walk',Math.atan2(target.y-point.y,target.x-point.x)))return false;
+    if(!point||dist(point,destination)>88||!route(a,point,'walk',accompanying(kind)?null:Math.atan2(target.y-point.y,target.x-point.x)))return false;
     a.nextAction='life';a.life={kind,target,walking:true};a.speedTarget=speed;return true;
   }
   function arrive(a){
     const {kind,target}=a.life;
-    if(kind==='shelter'){rest(a,kind,'down',13,target);return}
-    if(['desk','beg','company'].includes(kind)){
-      rest(a,kind,kind==='desk'?'down':'sit',kind==='company'?8:16,target);
+    if(accompanying(kind)){
+      rest(a,kind,'stand',Infinity,target);
+      a.life.facing=Math.atan2(target.y-a.item.y,target.x-a.item.x);
       return;
     }
+    if(kind==='shelter'){rest(a,kind,'down',13,target);return}
+    if(kind==='company'){rest(a,kind,'sit',8,target);return}
     if(kind==='meet'){
       const mate=agents.find(b=>b.life?.kind==='waitMate');
       if(mate&&dist(a.item,mate.item)<74){
@@ -47,6 +50,25 @@ export function household(model,agents,free,route){
     }
     rest(a,kind,kind==='follow'?'down':'sit',kind==='window'?11:6,target);
   }
+  // The sofa companion gets the spare cushion. The other lies opposite,
+  // leaving the cushion and the landing clear. At a desk or meal, favour
+  // different sides and reserve the first dog's destination while en route.
+  function join(a,owner,activity,visit){
+    if(a.clock<(a.ownerRetry??0))return;
+    a.ownerRetry=a.clock+1;
+    const yaw=owner.yaw||0,s=Math.sin(yaw),c=Math.cos(yaw);
+    const other=agents.find(b=>a!==b&&b.life?.kind===activity);
+    const reserved=other?.goal??other?.item;
+    const forward=visit?74:-29;
+    const side=visit?((visit.seat.x-owner.x)*c+(visit.seat.y-owner.y)*s>0?-1:1):(a.index?1:-1);
+    const ideal={x:owner.x+s*forward+c*side*67,y:owner.y-c*forward+s*side*67};
+    const exclude=visit?[visit.seat,visit.from]:reserved?[reserved]:[];
+    const point=restingCell?restingCell(owner,ideal,exclude):free(ideal);
+    if(point){
+      clear(a);
+      go(a,activity,point,{...owner},activity==='beg'?102:76);
+    }
+  }
   function tick(room,blocked,phase){
     const owner=room?.owner,atDoor=!!(owner&&door&&dist(owner,door)<75);
     const signal=!!room?.doorSound,ring=signal&&!sound||atDoor&&!near;
@@ -54,7 +76,9 @@ export function household(model,agents,free,route){
     const now=agents[0]?.clock??0;
     for(const a of agents)if(a.life&&(blocked||!room?.life||a.nextAction!=='life'||(!a.life.walking&&a.clock>=a.until)))clear(a);
     if(blocked||!room?.life||!agents.length)return;
-    const ready=a=>!a.visit&&!a.reserved&&a.state!=='eat'&&a.nextAction!=='eat';
+    const activity=room.needs&&Traits.activity?.(room);
+    const ready=a=>!a.visit&&!a.reserved&&a.item.visible!==false&&a.state!=='eat'&&
+      (a.nextAction!=='eat'||activity&&!a.mealSlot&&(!a.needs||Traits.desire?.(a.item.id,a.needs)!=='food'));
     if(!room.raining){rainAt=0;lastThunder=0}
     if(room.thunder&&owner&&lastThunder!==room.thunder){
       const sara=agents.find(a=>a.item.id==='狗-2');
@@ -76,16 +100,43 @@ export function household(model,agents,free,route){
       }
       return;
     }
-    const activity=room.needs&&Traits.activity?.(room);
     const person=room.ownerActivity;
+    for(const a of agents){
+      const task=a.life;
+      if(!task||!accompanying(task.kind))continue;
+      if(activity!==(task.kind==='tvSide'?'tv':task.kind)||
+         person.itemId!==task.target.itemId||dist(person,task.target)>=42){
+        clear(a);
+      }else if(task.facing!=null){
+        // A last waypoint may face away from the owner. Turn on all fours
+        // before folding the legs instead of spinning a seated dog.
+        const angle=a.item.angle||0,delta=task.facing-angle;
+        const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
+        const amount=Math.min(.4,4*(a.clock-task.start));
+        a.item.angle=angle+Math.sign(turn)*Math.min(Math.abs(turn),amount);
+        task.start=a.clock;
+        if(Math.abs(turn)<=amount+1e-8){
+          task.facing=null;
+          a.state=task.kind==='desk'?'down':'sit';
+        }
+      }
+    }
+    if(activity==='tv'){
+      const mate=agents.find(a=>a.visit&&!a.visit.chair&&
+        a.visit.itemId===person.itemId&&dist(person,a.visit.seat)<=155);
+      for(const a of agents){
+        if(a===mate||a.item.visible===false||!ready(a))continue;
+        if(a.life?.kind==='tvSide'){
+          if(!mate)clear(a);
+          else if(a.state==='sit'&&a.clock-a.life.start>3.4+a.index*.8)a.state='down';
+        }else if(mate)join(a,person,'tvSide',mate.visit);
+      }
+      return;
+    }
     if(activity==='beg'||activity==='desk'){
       for(const a of agents){
         if(!ready(a)||a.life?.kind===activity&&dist(person,a.life.target)<42)continue;
-        if(a.clock<(a.ownerRetry??0))continue;
-        a.ownerRetry=a.clock+1;
-        const yaw=person.yaw||0,side=a.index?53:-53;
-        const point={x:person.x+side*Math.cos(yaw)-38*Math.sin(yaw),y:person.y+side*Math.sin(yaw)+38*Math.cos(yaw)};
-        clear(a);go(a,activity,point,{...person},activity==='beg'?102:76);
+        join(a,person,activity);
       }
       return;
     }
@@ -94,7 +145,6 @@ export function household(model,agents,free,route){
       a.item.angle=a.life.heading+nesting(t);
       a.state=t>=6?'down':'stand';
     }
-    if(activity==='tv')return;
     if(ring&&door){
       for(const a of agents)if(ready(a)){
         clear(a);

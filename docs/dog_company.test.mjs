@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {makeDogBrain} from './dog_brain.js';
+import {station} from './owner_life.js';
+import {createNav} from './fpv_nav.js';
+
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function setup(){
+  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const nav=createNav(model,()=>model.furniture);
+  const brain=makeDogBrain(model,model.furniture);
+  const tv=station('tv',model.furniture,nav,nav.spawn());
+  const owner={...tv.seat,id:'tv',itemId:tv.itemId,yaw:tv.yaw};
+  const room={life:true,dogLife:true,dogPair:true,needs:true,owner,ownerActivity:owner,
+    seatItemId:owner.itemId,tv:true,hour:20};
+  brain.exploreLounge();
+  brain.setLivingRoom(room);
+  return {brain,owner,room};
+}
+const atFeet=p=>p.activity==='tvSide';
+const settled=p=>atFeet(p)&&['sit','down'].includes(p.state);
+const onBed=p=>['sleep','watch'].includes(p.sofa);
+
+test('TV from the living room gives the second dog a clear mat, never the occupied cushion',()=>{
+  const {brain,owner}=setup();
+  let paired=0,chewing=0,previous,landing;
+  const floorStates=new Set();
+  for(let i=0;i<900;i++){
+    const all=brain.update(.1);
+    const side=all.find(atFeet),mate=all.find(onBed);
+    if(i>200&&all.some(p=>p.state==='eat'))chewing++;
+    if(side&&previous){
+      const last=previous.find(p=>p.id===side.id);
+      assert.ok(distance(last,side)<14,'no jump from the bowl');
+    }
+    if(side&&settled(side)&&mate){
+      paired++;
+      floorStates.add(side.state);
+      assert.notEqual(side.id,mate.id);
+      assert.ok(!side.sofa);
+      assert.ok(distance(mate,owner)>=54);
+      assert.ok(distance(side,owner)>=56&&distance(side,owner)<=135);
+      assert.ok(distance(side,mate)>60);
+      assert.ok(distance(side,brain.playPoint(side))<.01);
+      if(landing&&landing.id===side.id)assert.ok(distance(side,landing)<.1);
+      landing={...side};
+    }
+    previous=all.map(p=>({...p}));
+  }
+  assert.ok(paired>=600,'expected a shared minute, got '+paired/10+' seconds');
+  assert.deepEqual([...floorStates],['sit','down']);
+  assert.equal(chewing,0);
+});
+
+test('the companion yields to a guide, owner departure, needs switch, workout or dinner',()=>{
+  for(const interrupt of ['guide','leave','needs','workout','meal','move']){
+    const {room,owner,brain}=setup();
+    for(let i=0;i<480&&!brain.poses.some(settled);i++)brain.update(.1);
+    const side=brain.poses.find(settled);
+    assert.ok(side,interrupt);
+    const start={...side};
+    if(interrupt==='guide')brain.pauseDog(side.id);
+    if(interrupt==='leave')room.ownerActivity=null;
+    if(interrupt==='move')room.ownerActivity={...owner,id:'desk'};
+    if(interrupt==='needs')room.needs=false;
+    if(interrupt==='workout')room.workout=()=>({active:true,x:725,y:350,yaw:0,move:'squat',space:{behind:35,ahead:185,half:50}});
+    if(interrupt==='meal')brain.setRoutine(new Date('2026-12-20T18:00:00+08:00'));
+    const poses=brain.update(.1);
+    assert.ok(!poses.some(atFeet),interrupt);
+    assert.ok(distance(start,poses.find(p=>p.id===start.id))<20,interrupt);
+  }
+});
+
+test('real kitchen, dining and desk reserve two separate spots, turn first and settle without retries',()=>{
+  const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const nav=createNav(m,()=>m.furniture),brain=makeDogBrain(m,m.furniture);
+  let end=nav.spawn();
+  for(const id of ['cook','eat','desk']){
+    const s=station(id,m.furniture,nav,end);
+    end=s.end;
+    const viewer={...(s.seat||end),id,itemId:s.itemId,yaw:s.yaw};
+    brain.setLivingRoom({life:true,needs:true,dogPair:true,dogLife:true,owner:viewer,ownerActivity:viewer});
+    let last,count=0;
+    for(let frame=0;frame<60*40;frame++){
+      const poses=brain.update(1/60),kind=id==='desk'?'desk':'beg';
+      for(const d of poses){
+        const prev=last?.find(p=>p.id===d.id);
+        if(prev?.activity!==kind||d.activity!==kind)continue;
+        const angle=d.heading-prev.heading;
+        assert.ok(Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<.074,id+' smooth arrival');
+      }
+      if(poses.every(d=>d.activity===kind&&d.state===(id==='desk'?'down':'sit'))){
+        count++;
+        assert.ok(distance(...poses)>=58,id+' room for both dogs');
+        for(const d of poses){
+          assert.ok(distance(d,viewer)>=52&&distance(d,viewer)<=135);
+          const heading=Math.atan2(viewer.y-d.y,viewer.x-d.x);
+          assert.ok(Math.cos(heading-d.heading)>.999);
+          for(const offset of [-14,20]){
+            const x=d.x+Math.cos(heading)*offset,y=d.y+Math.sin(heading)*offset;
+            for(const f of brain.toyGrid.active){
+              const a=f.angle||0,dx=x-f.x,dy=y-f.y;
+              assert.ok(Math.abs(dx*Math.cos(a)+dy*Math.sin(a))>=f.w/2+11||
+                Math.abs(dy*Math.cos(a)-dx*Math.sin(a))>=f.d/2+11,f.id+' clearance');
+            }
+          }
+        }
+      }else if(count)assert.fail(id+' was restarted once settled');
+      last=poses.map(d=>({...d}));
+    }
+    assert.ok(count>=20*60,id+' at least 20 seconds together');
+  }
+});
+
+test('scheduled feeding preempts the floor and sofa, then reaches both bowls',()=>{
+  const {brain}=setup();
+  for(let i=0;i<500&&!brain.poses.some(settled);i++)brain.update(.1);
+  assert.ok(brain.poses.some(settled));
+  brain.setRoutine(new Date('2026-12-20T18:05:00+08:00'));
+  const fed=new Set();
+  for(let i=0;i<500;i++)for(const p of brain.update(.1)){
+    if(p.state==='eat')fed.add(p.id);
+    assert.ok(!atFeet(p));
+  }
+  assert.equal(fed.size,2);
+});

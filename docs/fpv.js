@@ -1027,6 +1027,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       return dim(life.pose);
     },
     get ownerActivity(){
+      // Manual TV uses the same seat and power/companion lifecycle as LIFE.
+      // An ordinary furniture seat (even the same sofa) is not a TV request.
+      if(active&&point&&!life.active&&events?.isSeated?.()&&!events.isFurnitureSeated?.()){
+        const itemId=events.seatItemId?.();
+        if(itemId)return {id:'tv',x:point.x,y:point.y,yaw,itemId};
+      }
       const a=life.activity,p=a?.seat||point;
       return active&&a?{id:a.id,t:life.pose?.t||0,x:p.x,y:p.y,yaw,itemId:a.itemId}:null;
     },
