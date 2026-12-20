@@ -1,5 +1,5 @@
 import {vehicleCycle} from './vehicle_signal.js';
-import {lensFloor,outings,crossings,signalStep,formation,scentAhead,streetAttention} from './outing.js';
+import {lensFloor,outings,crossings,signalStep,curbPose,formation,scentAhead,streetAttention} from './outing.js';
 import {measurePath} from '../world/mobility_paths.js';
 import {followFocus,fadeObstruction} from '../world/walk_fade.js';
 import {createQualityGuard} from '../world/journey_quality.js';
@@ -752,12 +752,16 @@ function loop(){
       game.prepareBite(dog.getObjectByName('head'),amount);
       dog.userData.fetchJaw=amount;
     }
+    const waiting=detailed&&signal.wait&&!moving&&!stepping&&!snap;
+    if(!waiting)dog.userData.curbStart=undefined;
+    else dog.userData.curbStart??=signal.clock;
+    const seated=waiting?curbPose(k,signal.clock-dog.userData.curbStart,signal.clock):undefined;
     dog.userData.update(dt,{
-      state:snap?'stand':stepping?(playingDogs?'chase':'walk'):investigating?'sniff':sniff?'eat':'idle',
+      state:seated?'sit':snap?'stand':stepping?(playingDogs?'chase':'walk'):investigating?'sniff':sniff?'eat':'idle',
       standImmediate:snap,
       speed:stepping?Math.min(400,pace*100):0,
       phase:(live?dog.userData.walkPhase:phase*1.6)+k*1.9,
-      reply:beat&&detailed?game.fetchReply(k,beat):undefined,
+      reply:beat&&detailed?game.fetchReply(k,beat):seated,
       ...streetAttention(dog.position,target,investigating,target===friend)
     });
     dog.visible=!(mode===2&&k===0||mode===4&&k===1);

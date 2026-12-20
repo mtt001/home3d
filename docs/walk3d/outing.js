@@ -94,3 +94,15 @@ export function streetAttention(dog,target,investigating,greeting){
     viewTarget:{x:dog.x+(target.x-dog.x)*100,z:dog.z+(target.z-dog.z)*100}
   };
 }
+
+// Keep the last part of red free for the rig's spring-driven rise. A late
+// arrival skips the sit, and each dog waits for her own feet to settle.
+export function curbPose(k,elapsed,clock){
+  const seatedAt=k ? .82 : .34,riseAt=k ? 4.03 : 4.19;
+  const t=elapsed-seatedAt;
+  if(!(t>=0&&clock<riseAt&&clock-t<=riseAt-1.1+1e-8))return;
+  const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+  const weight=ease((t-.14)/.58)*ease((riseAt-clock)/.5);
+  return {weight,nod:weight*(.31+.045*Math.sin(t*4)),
+    tilt:weight*(k?-.19:.14),wag:weight*.22*Math.sin(t*(k?10:12))};
+}

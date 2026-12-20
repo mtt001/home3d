@@ -2100,3 +2100,48 @@ test('WORLD3 LED lenses keep the pole intact and upload only when the light chan
     }
   }
 });
+
+import {curbPose} from '../docs/walk3d/outing.js';
+
+test('WORLD3 dogs stagger their curb sits, skip short waits and stand before green',()=>{
+  for(const k of [0,1]){
+    assert.equal(curbPose(k,0,.8),undefined);
+    assert.equal(curbPose(k,.95,3.95),undefined);
+    assert.equal(curbPose(k,4,4.5),undefined);
+    assert.equal(curbPose(k,2,2.6).weight,1);
+    for(const hz of [24,60,120]){
+      let last=0,starts=0,active=false;
+      for(let i=0;i<5*hz;i++){
+        const t=i/hz,r=curbPose(k,t,t+.55);
+        if(r&&!active)starts++;
+        active=!!r;
+        assert.ok(Math.abs((r?.weight??0)-last)<3.1/hz);
+        last=r?.weight??0;
+      }
+      assert.equal(starts,1);
+    }
+  }
+  assert.ok(curbPose(0,.6,1.1));
+  assert.equal(curbPose(1,.6,1.1),undefined);
+});
+
+test('WORLD3 both dog rigs smoothly sit and lift the leash clip without a jump at green',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  const items=[{id:'狗-1',name:'瑪吉',w:24,d:58,h:42},{id:'狗-2',name:'莎拉',w:23,d:55,h:40}];
+  for(const [k,item] of items.entries()){
+    const dog=makeDogRig(T,item).root,body=dog.getObjectByName('body');
+    dog.scale.setScalar(.01);
+    let prev,peak=0,delta=0;
+    for(let frame=0;frame<=300;frame++){
+      const t=frame/60,reply=curbPose(k,t-.55,t);
+      dog.userData.update(1/60,{state:reply?'sit':'idle',reply,standImmediate:frame===0});
+      dog.updateMatrixWorld(true);
+      const clip=worldDogTip(T,dog,item);
+      if(prev)delta=Math.max(delta,prev.distanceTo(clip));
+      prev=clip.clone();
+      peak=Math.max(peak,body.rotation.z);
+    }
+    assert.ok(peak>.78&&Math.abs(body.rotation.z)<.055);
+    assert.ok(delta<.035,`${item.name} clip step ${delta}`);
+  }
+});
