@@ -28,3 +28,6 @@ body.street-mode .tools #bcompare {position:static}
 @media(max-width:699px) {
   body:not(.street-mode) .tools #bcompare {order:-1}
 }
+.street-actions { display:flex; gap:8px; padding:6px 12px 0; flex-wrap:wrap; }
+#streetCompare p { margin:6px 12px; color:#425970; font-size:14px; }
+.street-slot { grid-template-rows:minmax(0,1fr); overflow:auto; }
