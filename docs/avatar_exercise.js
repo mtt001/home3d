@@ -40,12 +40,14 @@ const mix = (a, b, k) => a + (b - a) * k;
 
 export function makePose() {
   return {
-    armArc: 0, overhead: 0, run: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
+    armArc: 0, overhead: 0, run: 0, waist: 0, cross: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
     feet: [{ s: 0, f: 0, u: 0, toe: 0 }, { s: 0, f: 0, u: 0, toe: 0 }],
     hands: [{ s: 0, f: 0, u: 0, floor: 0 }, { s: 0, f: 0, u: 0, floor: 0 }]
   };
 }
 export function copyPose(to, from) {
+  to.waist = from.waist ?? 0;
+  to.cross = from.cross ?? 0;
   to.armArc = from.armArc ?? 0;
   to.overhead = from.overhead ?? 0;
   to.run = from.run ?? 0;
@@ -54,6 +56,8 @@ export function copyPose(to, from) {
   return to;
 }
 export function lerpPose(out, a, b, k) {
+  out.waist = mix(a.waist ?? 0, b.waist ?? 0, k);
+  out.cross = mix(a.cross ?? 0, b.cross ?? 0, k);
   out.armArc = mix(a.armArc ?? 0, b.armArc ?? 0, k);
   out.overhead = mix(a.overhead ?? 0, b.overhead ?? 0, k);
   out.run = mix(a.run ?? 0, b.run ?? 0, k);
@@ -68,7 +72,7 @@ export function lerpPose(out, a, b, k) {
 
 const SIDE = [1, -1];   // index 0 is his left (+s)
 function stand(o) {
-  o.armArc = o.overhead = o.run = 0;
+  o.waist = o.cross = o.armArc = o.overhead = o.run = 0;
   o.shift = 0; o.lean = 0; o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
@@ -203,12 +207,17 @@ function lunge(o, p, front) {
 
 function rest(o, t, total) {
   stand(o);
-  const up = sm(t / 1.6) * (1 - sm((t - (total - 1.8)) / 1.6));
-  const lean = Math.sin(t * 0.9) * up;
-  o.pu = DIMS.hipU + 1.2 * up; o.trunk = -0.1 * up; o.headUp = 0.15 * up;
+  // Raise the arms around the shoulders. The straight chord from hip
+  // to overhead passed directly through the shoulder joint at mid-lift.
+  const up = sm(Math.min(t, total - t) / 1.6);
+  const angle = 2.98 * up, reach = Math.sin(angle);
+  o.pu += 1.1 * up; o.trunk = -.045 * up; o.headUp = .055 * up;
+  shoulderOf(o, sh);
   for (let i = 0; i < 2; i++) {
-    const h = o.hands[i], hang = DIMS.handHang;
-    h.s = mix(SIDE[i] * hang.s, SIDE[i] * (10 + 3 * lean * SIDE[i]), up); h.f = mix(hang.f, DIMS.hipF - 4, up); h.u = mix(hang.u, 183, up);
+    const h = o.hands[i];
+    h.s += SIDE[i] * (7 * reach - 4.1 * up);
+    h.f = sh.f + 49.5 * reach + (DIMS.handHang.f - DIMS.hipF) * (1 - up);
+    h.u = sh.u - 51.2 * Math.cos(angle) - 2.3 * (1 - up) + 2.7 * reach + .6 * Math.sin(t * 1.55) * up;
   }
   return o;
 }
@@ -299,6 +308,23 @@ function coaching(move,t){
   if(stretchTips[move.id]){
     const {edge,left,side,elapsed,remaining}=stretchPhase(move,t);
     const free=side?'左':'右';
+    if(move.id==='calf') {
+      if(remaining<2.62) return remaining>1.24?'重心移回兩腳間':'慢慢收回前腳';
+      if(elapsed<1.24) return free+'腳往前踏穩';
+      if(elapsed<3) return '前膝微彎，後腳跟貼地';
+      if(elapsed<6) return (side?'右':'左')+'腿向後延伸';
+    }
+    if(move.id==='shoulder') {
+      if(remaining<2.61) return '鬆開手，慢慢放下';
+      if(elapsed<1.25) return (side?'右':'左')+'手向前抬';
+      if(elapsed<4.5) return free+'手輕托上臂';
+    }
+    if(move.id==='sideReach') {
+      if(remaining<2.74) return remaining>1.62?'上身慢慢回正':'慢慢放下手臂';
+      if(elapsed<1.62) return (side?'右':'左')+'手向上舉';
+      if(elapsed<4.5) return '向'+free+'側彎，雙腳踩穩';
+    }
+    if(move.id==='hinge' && elapsed>=3 && elapsed<7) return '雙膝微彎，背部伸長';
     if(move.id==='triceps') {
       if(remaining<3.12) return remaining>1.58?'先伸直手臂':'慢慢放下手臂';
       if(elapsed<1.62) return '雙手向上舉';
@@ -353,23 +379,33 @@ function mobility(o,move,t){
   };
   const breath=.72*Math.sin((t-side*move.seconds/2)*1.55);
   if(move.id==='reach'||move.id==='sideReach'){
-    const bend=move.paired?sm((edge-1.25)/1.35):0;
-    o.lean=bend?-sign*.23*bend:0;
-    o.headUp=.08*k;
+    // Raise the arms before bending from the waist. Move the hips
+    // slightly away from the bend, keeping both hip sockets level.
+    const bend=move.paired?sm((edge-1.62)/1.12):0;
+    const angle=3.02*k;
+    o.waist=bend?-sign*.32*bend:0;
+    o.shift=sign*3.25*bend;
+    o.pu+=1.08*k-.33*bend;
+    o.headUp=.045*k;
     for(let i=0;i<2;i++){
-      if(move.paired&&side!==i){hand(i,SIDE[i]*27,11,84);continue;}
-      // Lift forward in an arc so the wrist clears the face and stays inside the patch.
-      const angle=2.97*k;
-      const spread=SIDE[i]*(22+11*Math.sin(angle)-9*k);
-      hand(i,spread-23*sign*bend,10+46*Math.sin(angle),82.8+51*(1-Math.cos(angle))+breath*k,1);
+      if(move.paired&&side!==i){
+        hand(i,-sign*(22.3+4*bend),10,84-5.5*bend);
+        continue;
+      }
+      // The extended hand follows the trunk and lengthens away from
+      // the shoulders, not towards a fixed point above the head.
+      const spread=SIDE[i]*(22.3+10*Math.sin(angle)-4*k);
+      const high=82.8+54*(1-Math.cos(angle))+.3*breath*k;
+      hand(i,spread-33*sign*bend,10+51*Math.sin(angle),high-1.85*bend,1);
     }
   }else if(move.id==='upperBack'){
     // Bring the hands together in front of the sternum before reaching.
     const reach=sm((edge-1.18)/1.28);
+    o.pu+=1.05*sm(edge/1.35);
     o.trunk=.16*reach;
     o.headUp=-.12*reach;
     shoulderOf(o,sh);
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*4,sh.f+28+22.5*reach,sh.u-17+17*reach+breath,sm(edge/1.35));
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*4,sh.f+28+24.4*reach,sh.u-17+17*reach+breath,sm(edge/1.35));
   }else if(move.id==='triceps'){
     tricepsArc(o,sign*Math.min(3.12,edge),breath);
   }else if(move.id==='adductor'){
@@ -402,23 +438,37 @@ function mobility(o,move,t){
     o.trunk=.04*step-.035*settle;o.headUp=.02*step;
     for(let i=0;i<2;i++) hand(i,SIDE[i]*18,o.pf+6,o.pu+13+breath*.4,sm(edge/1.25));
   }else if(move.id==='shoulder'){
-    const across=sm((edge-1)/1.25);
-    hand(side,sign*(23-49*across),45-21*across,137+breath);
-    hand(1-side,-sign*(19-16*across),34+4*across,119+14*across);
+    // Raise the stretching arm in front before bringing it across.
+    // The free hand arrives underneath the upper arm, above the elbow.
+    const raise=sm(edge/1.46), across=sm((edge-1.25)/1.26);
+    const assist=sm((edge-1.12)/1.49);
+    o.pu+=1.05*raise;
+    o.cross=assist?sign*assist:0;
+    hand(side,sign*(22-52*across),59-24*across,138+.45*breath,raise);
+    hand(1-side,-sign*(22-17*assist),31-7.6*assist,109+16.8*assist,sm((edge-.36)/1.65));
   }else if(move.id==='chest'){
+    o.pu+=1.05*k;
     o.trunk=-.07*k;o.headUp=.04*k;
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*37,-17,97+breath);
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*38,-24,95+breath);
   }else if(move.id==='hinge'){
-    o.trunk=1.05*k;o.headUp=.18*k;o.pf-=12*k;o.pu-=6*k;
+    // Rotate from the hips, preserving the slight knee bend rather
+    // than lowering into a squat. Let gravity take the hands down.
+    o.trunk=1.02*k;o.headUp=.095*k;o.pf-=15*k;
+    o.pu=Math.sqrt((DIMS.hipU-DIMS.ankle+.55*k)**2-(15*k)**2)+DIMS.ankle;
     shoulderOf(o,sh);
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*17,17+8*k,sh.u-42+breath);
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*19,sh.f-8,sh.u-53+breath*.35,k);
   }else if(move.id==='calf'){
-    // The stretched leg stays behind, heel grounded. Step out before transferring weight.
-    const step=sm(edge/.95),shift=sm((edge-.95)/1.25);
+    // Split the stance first. Transfer weight only after the front
+    // heel lands. Keep a soft extension on the back leg throughout.
+    const step=sm(edge/1.24),shift=sm((edge-1.24)/1.38);
     const foot=o.feet[1-side];
-    foot.f+=43*step;foot.u+=13*Math.sin(Math.PI*step);
-    o.pf+=11*step+12*shift;o.pu-=7*step+4*shift;o.trunk=.28*shift;o.headUp=.12*shift;
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*14,52,90+breath);
+    foot.f+=52*step;foot.u+=11*Math.sin(Math.PI*step);
+    const travel=26*step+9*shift;
+    o.shift=sign*3.5*Math.sin(Math.PI*step);
+    o.pf+=travel;
+    o.pu=DIMS.ankle+Math.sqrt((DIMS.hipU-DIMS.ankle+1.08*step)**2-travel**2);
+    o.trunk=.26*shift;o.headUp=.12*shift;
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*18,o.pf+8,o.pu+13+breath*.4,sm(edge/1.24));
   }
   return o;
 }
@@ -648,6 +698,38 @@ function lowerArms(floor,from,move,ready,seconds){
   };
 }
 
+// For an interrupted upper-body stretch, retrace only the part already
+// performed. A direct blend to running passes through the shoulder and
+// can flip the elbow. The cursor belongs to the player, not the rig.
+const releaseAt = new Map([
+  ['rest',1.6], ['reach',2], ['sideReach',2.74], ['chest',2], ['shoulder',2.61], ['upperBack',2.46]
+]);
+function releaseStretch(cursor, floor, from, move, ready, seconds) {
+  const {source, side, edge} = cursor;
+  const start = side * source.seconds / 2;
+  const duration = Math.max(.15, .68 * edge);
+  const sample = movePose(makePose(), source, start + edge);
+  const breath = from.hands.map((h,i)=>h.u-sample.hands[i].u);
+  const centre = standPose();
+  const after = floor?.begin(centre,move,ready,seconds);
+  return {
+    duration:duration+(after?.duration??(move?seconds:0)),
+    poseAt(out,elapsed,target) {
+      if(elapsed<duration) {
+        const left=1-elapsed/duration;
+        cursor.edge=edge*left;
+        movePose(out,source,start+cursor.edge);
+        for(let i=0;i<2;i++) out.hands[i].u+=breath[i]*sm(left);
+        return '放鬆手臂，回正身體';
+      }
+      cursor.source=null;
+      if(after) return after.poseAt(out,elapsed-duration,target);
+      transferPose(out,centre,target,move?sm((elapsed-duration)/seconds):1);
+      return '調整站姿';
+    }
+  };
+}
+
 // An airborne jumping jack cannot turn directly into a step. Play out
 // the same parabola and knee catch, also if another tap arrives in flight.
 function prepareSwitch(floor, from, move, ready, seconds, at) {
@@ -658,7 +740,7 @@ function prepareSwitch(floor, from, move, ready, seconds, at) {
   const flight = end - at;
   let clock = at;
   return {
-    duration: flight + (after?.duration ?? seconds),
+    duration: flight + (after?.duration ?? seconds), catchTime: flight,
     get jumpingAt() { return this.arrived ? undefined : clock; },
     poseAt(out, t, target) {
       if (t < flight) {
@@ -738,7 +820,7 @@ function floorPassage() {
 export function createExercise({ routine = ROUTINE, transition = TRANSITION, coached = false } = {}) {
   let running = false, ending = false, stage = 0, t = 0, trans = 1, loops = 0;
   const pose = makePose(), from = standPose(), target = makePose(), snapshot = makePose();
-  const state = { active: false, move: null, label: '', count: 0, total: 0, seconds: 0, loops: 0, pose, moving: false, ending: false };
+  const state = { active: false, move: null, label: '', count: 0, total: 0, seconds: 0, loops: 0, pose, moving: false, ending: false, exitRemaining: null };
   const floor = coached ? floorPassage() : null;
   // Training controls freeze the exercise clock only. Keep camera controls,
   // companions and the room running. Never scale the 180 spm clock.
@@ -757,12 +839,14 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     return true;
   }
   let passage=null;
+  const recovery={source:null,side:0,edge:0};
   const upright=standPose();
   function prepare(move) {
     copyPose(from,pose);
-    if (floor || from.armArc) {
+    if (floor || from.armArc || recovery.source) {
       const ready = move ? movePose(makePose(), move, 0) : upright;
-      passage = from.armArc ? lowerArms(floor,from,move,ready,transition)
+      passage = recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
+        : from.armArc ? lowerArms(floor,from,move,ready,transition)
         : prepareSwitch(floor, from, move, ready, transition, passage?.jumpingAt ?? state.seconds % 1);
     } else passage=null;
     trans=0;
@@ -812,16 +896,23 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     routine=next; stage=index; t=0; jogRemainder=0; prepare(routine[stage]);
     return true;
   }
-  function reset() { resumeNormal(); floor?.reset(); passage=null; running = false; ending = false; state.active = false; state.label = ''; state.move = null; state.ending = state.preparing = false; }
-  function update(dt) {
+  function reset() { state.exitRemaining = null; recovery.source=null;resumeNormal(); floor?.reset(); passage=null; running = false; ending = false; state.active = false; state.label = ''; state.move = null; state.ending = state.preparing = false; }
+  function update(dt, resumeWalk = false) {
     if (playback.paused) return state;
+    // A direction held during recovery can hurry the return to standing.
+    // Never change a jump's gravity or its landing/catch in mid-air.
+    if (ending && resumeWalk) dt *= 1 + .65 * sm((t - (passage?.catchTime ?? 0)) / .34);
     const step = playback.rate * Math.max(0, Math.min(routine===JOG&&!ending&&(!passage||passage.arrived) ? .5 : .1, Number.isFinite(dt) ? dt : 0));
     if (!running) { state.active = false; state.label = ''; state.move = null; state.moving = false; return state; }
     if (ending) {
       t+=step;
-      trans = Math.min(1,t/(passage?.duration??transition));
+      const duration = passage?.duration ?? transition;
+      trans = Math.min(1, t / duration);
+      // Finish the rig blend while the root is still planted. A movement
+      // command can accelerate this clock independently of wall time.
+      if (floor) state.exitRemaining = Math.max(0, duration - t);
       state.preparing = !!passage;
-      state.tip = passage ? passage.poseAt(pose,t,upright) : '';
+      state.tip = passage ? passage.poseAt(pose,t,upright) : floor ? '回到站姿' : '';
       if (!passage) transferPose(pose,from,upright,sm(trans));
       state.ending = true; state.label = state.tip; state.moving = true; state.active = true;
       if (trans >= 1) { reset(); state.moving = false; }
@@ -850,10 +941,18 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     // Visit the endpoint once, so the next instruction knows which support is planted.
     const phase = passage && !passage.arrived ? passage.poseAt(pose, t, target) : '';
     if (passage && trans >= 1) passage.arrived = true;
-    if (trans >= 1) copyPose(pose,target);
-    else if (!passage) transferPose(pose,from,target,sm(trans));
+    if (trans >= 1) {
+      copyPose(pose,target);
+      const limit = (isStretch(routine) || (floor && move.id === 'rest')) && releaseAt.get(move.id);
+      if(limit) {
+        const {side,edge}=stretchPhase(move,tm);
+        recovery.source=edge>.08?move:null;
+        recovery.side=side;
+        recovery.edge=Math.min(edge,limit);
+      } else recovery.source=null;
+    } else if (!passage) transferPose(pose,from,target,sm(trans));
     const info = stageLabel(move, tm);
-    state.active = true; state.ending = false; state.move = move.id; state.label = info.label; state.count = info.count; state.total = info.total;
+    state.exitRemaining = null; state.active = true; state.ending = false; state.move = move.id; state.label = info.label; state.count = info.count; state.total = info.total;
     state.preparing=!!passage && t<duration;
     state.tip=state.preparing?phase:t<duration?'準備':info.tip||coaching(move,tm);
     if(state.preparing){state.count=0;state.label=move.name+'・'+phase;}
@@ -863,5 +962,12 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     state.seconds = tm; state.loops = loops; state.moving = true;
     return state;
   }
-  return { start, stop, reset, goTo, update, coach, get routine(){return routine;}, get running() { return running; }, get rising() { return ending && !!passage; }, get state() { return state; }, snapshot: () => copyPose(snapshot, pose) };
+  return {
+    start, stop, reset, goTo, update, coach,
+    get routine() { return routine; }, get running() { return running; },
+    // A planted recovery without a step plan still owns the body until
+    // upright. Keep the FPV movement lock and dog clearance for that time.
+    get rising() { return ending && (coached || !!passage); },
+    get state() { return state; }, snapshot: () => copyPose(snapshot, pose)
+  };
 }

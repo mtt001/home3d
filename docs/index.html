@@ -3102,10 +3102,14 @@ function loop(now=0, frame=null) {
     const inside4C=planX>=0 && planX<=945 && planY>=0 && planY<=683;
     const neighbourFade=inside4C ? THREE.MathUtils.clamp((eye.y-300)/180,0,1) : 1;
     const outdoorFade=(LabelOutdoor.labelOutdoorFactor?.(eye.y)??1);
+    const detailFade=camera.isPerspectiveCamera ? (LabelOutdoor.roomDetailFactor?.(camera,controls.target)??1) : 1;
     for(const label of labels){
       const base=label.userData.fullOpacity??=label.material.opacity;
       const t=THREE.MathUtils.clamp((eye.distanceTo(label.position)-260)/220,0,1);
-      const opacity=label.userData.neighborLabel ? (label.userData.overviewOpacity??base)*neighbourFade : base;
+      // If the user re-enables names at close range, respect that until zoomed back out.
+      if(detailFade===1 && label.userData.showDetail)label.userData.showDetail=false;
+      const opacity=label.userData.neighborLabel ? (label.userData.overviewOpacity??base)*neighbourFade
+        : base*(label.userData.showDetail?1:detailFade);
       label.material.opacity=opacity*t*t*(3-2*t)*outdoorFade;
     }
   }
@@ -3185,7 +3189,10 @@ installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize,
 
 const wh = document.getElementById('wh'), whv = document.getElementById('whv');
 wh.oninput = () => { whv.textContent = wh.value + '%'; setWallScale(wh.value/100); };
-document.getElementById('lbl').onchange = e => labels.forEach(s => s.visible = e.target.checked);
+document.getElementById('lbl').onchange = e => labels.forEach(s => {
+  s.visible=e.target.checked;
+  if(!s.userData.neighborLabel)s.userData.showDetail=s.visible;
+});
 const shadowToggleButton = document.getElementById('shadowToggle');
 function setShadowsEnabled(enabled) {
   renderer.shadowMap.enabled = enabled;

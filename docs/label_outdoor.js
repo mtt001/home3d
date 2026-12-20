@@ -9,3 +9,18 @@ export function labelOutdoorFactor(eyeY,{floorY=LABEL_OUTDOOR.floorY,fadeCm=LABE
   const t=Math.min(1,Math.max(0,(eyeY-(floorY-fadeCm))/fadeCm));
   return t*t*(3-2*t);
 }
+
+// A 230 × 72 cm room card on the orbit focus plane. Use both dimensions:
+// the label covers most of a portrait phone's width but very little of a
+// landscape phone's width. Fading the group keeps the tiny bay-window label
+// from hanging over the edge on its own when the room fills the view.
+export function roomDetailFactor(camera,target){
+  const p=camera?.projectionMatrix?.elements;
+  if(!camera?.isPerspectiveCamera||!target||!p)return 1;
+  const depth=camera.position.distanceTo(target);
+  if(!Number.isFinite(depth)||!Number.isFinite(p[0]+p[5]))return 1;
+  if(depth<=0)return 0;
+  const coverage=Math.max(230*p[0]/(.32*2*depth),72*p[5]/(.15*2*depth));
+  const t=Math.min(1,Math.max(0,(1-coverage)/.37));
+  return t*t*(3-2*t);
+}
