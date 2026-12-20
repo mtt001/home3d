@@ -1,0 +1,33 @@
+// The last 20 m after the bridge follow the mapped lakeside footway.
+export function meadowRoute(world,route){
+  const [x,z]=route.p.at(-1);
+  const road=world.roads.find(r=>r.k==='footway'&&!r.br&&r.p.at(-1)[0]===x&&r.p.at(-1)[1]===z);
+  if(!road||road.p.length<5)return route;
+  return {...route,meadow:true,p:[...route.p,...road.p.slice(-5,-1).reverse()]};
+}
+
+const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
+export const PLAY_SECONDS=16;
+export function parkBeat(seconds){
+  const round=seconds<8?0:1,t=seconds-round*8;
+  const out=smooth((t-1.9)/1.85),back=smooth((t-4.35)/2.1);
+  const toss=Math.min(1,Math.max(0,(t-1.65)/1.22));
+  const reach=out-back;
+  const sniff=t<1.5,collect=t>=3.75&&t<4.35;
+  return {round,t,sniff,collect,reach,toss,
+    label:sniff?'嗅聞草地・Sniff':t<4.35?'追球・Fetch':'叼球回來・Bring back',
+    lift:4*toss*(1-toss)*1.36+.92*(1-toss),
+    carry:smooth((t-3.8)/.45)*(1-smooth((t-6.45)/.55)),
+    size:smooth((t-1.42)/.23)*(1-smooth((t-7.1)/.4))};
+}
+export function parkDog(p,k,beat){
+  const side=k?-1:1,active=k===beat.round;
+  const sniff=active?smooth(beat.t/.65)*(1-smooth((beat.t-1.25)/.65)):0;
+  const reach=active?beat.reach:0;
+  const x=p.x+side*(.68+.57*sniff+2.13*reach);
+  const z=p.z+.67+2.95*reach+.16*sniff;
+  return {x,z,dx:side*.58,dz:.81};
+}
+export function returnStep(distance,dt,speed){
+  return Math.max(0,distance-Math.min(.12,dt)*speed*1.3);
+}

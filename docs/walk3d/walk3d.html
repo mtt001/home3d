@@ -53,16 +53,25 @@ button,input{font:inherit}body{color:#153d36;background:#c8e4ed}
 <div id="route-buttons" aria-label="選擇散步路線"><button data-r="0">① 白鷺鷥山 <small>4.1 公里</small></button><button data-r="1" title="來源路線長度 3684 公尺">② AIT・大湖街 <small>3.7 公里</small></button><button data-r="2">③ 金湖路・成功路</button></div>
 <div><button id="play">▶ 出發</button><button id="spd">速度 ×2</button><button id="cam">視角：跟隨</button><button id="reset">回到起點</button></div>
 <div><button id="life" aria-pressed="true">街景動態・開</button><button id="city" aria-pressed="false">城市聲・關</button></div>
+<div><button id="night">白天・Day</button><button id="rain">晴天・Clear</button><button id="goHome" hidden>走回家・Home</button></div>
 <div id="outdoor-controls"><button id="backward">◀ 後退</button><button id="forward">前進 ▶</button></div>
 <div id="seek-control"><div id="seek-track" aria-hidden="true"><div id="seek-fill"></div><div id="seek-thumb"></div></div>
 <input type="range" id="seek" aria-label="散步進度" min="0" max="10000" value="0"></div><div id="info">載入中…</div>
+<button hidden id="reload-walk" onclick="location.reload()">重新載入・Reload</button>
 <a id="outdoor-return" href="../world_core.html?entry=street">返回大樓</a></div>
 <canvas id="mini"></canvas><div id="cred">地圖 © OpenStreetMap contributors (ODbL)・DEM © AWS Terrain Tiles / Mapzen</div>
 <output id="stats" hidden></output>
 <script>
-function showError(e){document.querySelector('#info').textContent='載入失敗，請確認網路與 WebGL 2 支援。 '+(e.message||e)}
+function showError(e){
+  const detail=String(e?.message||e);
+  const title=/WebGL|context lost/i.test(detail)?'無法啟動 WebGL 2':
+    /module|import|fetch/i.test(detail)?'無法載入散步模組或地圖':'散步場景載入失敗';
+  document.querySelector('#ui').style.display='block';
+  document.querySelector('#info').textContent=title+'。'+detail;
+  document.querySelector('#reload-walk').hidden=false;
+}
 addEventListener('error',showError)
 addEventListener('unhandledrejection',e=>showError(e.reason))
 </script>
-<script type="module" src="./walk3d.js" onerror="showError('3D 模組無法載入')"></script><script>{const d=new URLSearchParams(location.search).get('device');if(d){const a=document.getElementById('home-link');a.href='../?device='+encodeURIComponent(d);}}</script>
+<script type="module" >import('./walk3d.js').catch(error=>{console.error('Walk3D startup',error);showError(error);});</script><script>{const d=new URLSearchParams(location.search).get('device');if(d){const a=document.getElementById('home-link');a.href='../?device='+encodeURIComponent(d);}}</script>
 </body></html>

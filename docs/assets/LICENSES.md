@@ -141,3 +141,11 @@ life_companions.js and owner_life_pose.js. Includes the articulated door
 and drawer props, milk bottle, table, planters, water, dishes, feed bag,
 kibble and animation curves. No external models, textures or recordings.
 The stir-fry wok, turner, vegetables and clip-on feeding cups are original procedural Home3D props.
+
+### WORLD3 · Lakeside garden
+
+Original Home3D procedural grass, slatted benches, path lamps, play ball,
+fetch motion and path edging. Walkers and their companion reuse the existing
+E1 pedestrian models. Rain uses the local weather module. The approach
+follows the existing OpenStreetMap footway (© OpenStreetMap contributors,
+ODbL). Garden furniture and the secondary walking path are estimates.
