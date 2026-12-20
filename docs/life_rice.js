@@ -66,3 +66,66 @@ export function steamedRice(T, bowl, mesh) {
   rice.material.roughness = 0.88;
   return rice;
 }
+
+// Each bite takes a little from the edge of the last scoop. Use the same
+// profile for the tip height and the rice surface, even after a time jump.
+const scoops = [[0, 0], [1.46, 0.42], [-0.46, 1.5], [-0.95, -1.28], [1.25, -1.12]];
+const dents = new URLSearchParams(globalThis.location?.search).get('lifeScoops') !== 'off';
+
+export function riceScoops(T, rice, centre) {
+  if (!dents || !rice.material?.map || rice.geometry?.type !== 'PlaneGeometry') return null;
+  const geo = rice.geometry, pos = geo.attributes.position;
+  function depth(x, z, count) {
+    let sum = 0, nearest = Infinity;
+    for (let i = 0; i < count; i++) {
+      const dx = (x - scoops[i][0]) / 2.42, dz = (z - scoops[i][1]) / 2.05;
+      const distance2 = dx * dx + dz * dz;
+      nearest = Math.min(nearest, distance2);
+      const falloff = Math.max(0, 1 - distance2);
+      sum += falloff * falloff;
+    }
+    // Displaced grains gather along the outside lip of the combined cuts.
+    // Leave the grain colours untouched. Light falls across the new normals.
+    const edge = Math.max(0, 1 - ((Math.sqrt(nearest) - 0.96) / 0.34) ** 2);
+    const taper = Math.max(0, Math.min(1, (5 - Math.hypot(x + centre.x, z + centre.z)) / 0.7));
+    return 1.88 * (1 - Math.exp(-0.8 * sum)) - 0.32 * edge * edge * taper;
+  }
+  // Cache only affected vertices. Interpolate absolute depths so repeated
+  // updates, paused playback and reverse seeks cannot accumulate drift.
+  const patch = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) - centre.x, z = pos.getZ(i) - centre.z;
+    if (Math.hypot(pos.getX(i), pos.getZ(i)) >= 5) continue;
+    const levels = Array.from({ length: scoops.length + 1 }, (_, n) => depth(x, z, n));
+    patch.push({ i, y: pos.getY(i), levels });
+  }
+  const normal = geo.attributes.normal;
+  const uncut = normal.clone();
+  const slope = new T.Vector3(), base = new T.Vector3();
+  let previous = 0;
+  function dig(portion) {
+    const amount = Math.max(0, Math.min(scoops.length, portion));
+    if (amount === previous) return;
+    previous = amount;
+    const n = Math.min(Math.floor(amount), scoops.length - 1);
+    for (const { i, y, levels } of patch) {
+      const d = levels[n] + (levels[n + 1] - levels[n]) * (amount - n);
+      pos.setY(i, y - d);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    // Diffuse the steep inner wall like a loose pile of grains. Keep the
+    // silhouette and UVs intact, including at a low camera angle.
+    if (amount > 0) for (const { i } of patch) {
+      base.fromBufferAttribute(uncut, i);
+      slope.fromBufferAttribute(normal, i).lerp(base, 0.40).normalize();
+      normal.setXYZ(i, slope.x, slope.y, slope.z);
+    }
+  }
+  function aim(index, shift) {
+    const n = Math.min(index, scoops.length);
+    const [x, z] = scoops[n] ?? scoops[0];
+    shift.set(x, -depth(x, z, n), z);
+  }
+  return { dig, aim };
+}
