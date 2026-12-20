@@ -70,3 +70,8 @@ html.home3d-wide #t3d .home3d-wide-controls{flex-wrap:wrap;flex-basis:auto}
 #stage .command-stack .cycle{pointer-events:auto}
 #stage[data-immersive] .command-stack{visibility:visible}
 #stage[data-status=loading] .home-boot{display:none}
+#t3d .home3d-furniture-heading,#t3d .home3d-more>summary,#t3d .home3d-more-popup summary{min-height:44px;box-sizing:border-box}
+#t3d .home3d-furniture-count{color:#465969}
+#t3d .home3d-wide-controls>label{display:inline-flex;align-items:center}
+#t3d .home3d-more-popup{overscroll-behavior:contain}
+#stage .home-dock .tools button[data-label]{height:auto!important}
