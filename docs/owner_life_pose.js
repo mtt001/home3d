@@ -1,4 +1,5 @@
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
+import {grasp} from './life_transition.js';
 import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
 import {targets,extendedLife} from './life_story.js';
@@ -98,12 +99,17 @@ export function lifeRig(T,root,arms,model){
     base.position.y=-root.position.y;
     base.scale.setScalar(weight);
     for(const [i,side] of ['L','R'].entries()){
-      const [s,f,h]=points[i],p=i?right:left;
+      const contact=grasp(pose,i,points[i]);
+      const [s,f,h]=contact?.aim||points[i],p=i?right:left;
       root.localToWorld(target.set(s,h-root.position.y,-f));
-      arms.reachTo(target,side,{weight});
-      arms.grip(side,weight*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
+      arms.reachTo(target,side,{weight:weight*(contact?.reach??1)});
+      arms.grip(side,weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
+      if(contact&&contact.hold<1){
+        const [x,z,y]=contact.start;
+        p.position.lerp(target.set(x,y-root.position.y,-z),1-contact.hold);
+      }
       p.scale.setScalar(weight);
     }
     if(id==='sleep'||id==='wake'){

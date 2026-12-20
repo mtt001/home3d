@@ -46,7 +46,7 @@ export function walkingCompanions() {
   return { reset, update, target };
 }
 
-export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null, getTVScreen, getFurniture, originX = 0, originY = 0, onPose, onManual, onAvatarToggle, onLeashesToggle, nav }) {
+export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null, getTVScreen, getFurniture, originX = 0, originY = 0, onPose, onManual, onAvatarToggle, onLeashesToggle, nav, onSeatApproach }) {
   let active = false, crouched = false, dogView = false, mode = null, seated = null, targetYaw = 0, targetPitch = 0, previousPose = null, previousCrouched = false;
   let yaw = 0, pitch = 0, chased = new Set();
   const root = document.createElement('div');
@@ -150,7 +150,11 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     hint.textContent = message; hint.hidden = false;
     clearTimeout(hintTimer); hintTimer = setTimeout(() => { hint.hidden = true; }, 1800);
   }
-  seatButton.addEventListener('click', () => seated ? standUp() : sit());
+  seatButton.addEventListener('click', () => {
+    if(seated)standUp();
+    else if(seatCandidate&&onSeatApproach?.(seatCandidate)){seatCandidate=null;seatButton.hidden=true;}
+    else sit();
+  });
   posture.addEventListener('click', () => { if (seated) { standUp(); return; } seatCandidate=null; seatButton.hidden=true; restoreMode(); crouched = !crouched; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; });
   function setMode(name, point) {
     if (mode === name) {

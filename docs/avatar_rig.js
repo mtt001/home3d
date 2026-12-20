@@ -1066,6 +1066,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Sit down / stand up: a jump of the host's position (onto the seat, back off it) slides in over SIT_TIME.
     if (Boolean(seated) !== seatFlag) {
       if (seatFlag !== null && Number.isFinite(x) && Number.isFinite(z)) {
+        // A rapid reversal can already be back within 1 cm. Never reuse
+        // the previous seat's residual offset on that new standing frame.
+        slideT = 1;
         const jx = root.position.x - x, jz = root.position.z - z;
         if (Math.hypot(jx, jz) > 1 && Math.hypot(jx, jz) < 150) { slide.x = jx; slide.z = jz; slideT = 0; }
       }

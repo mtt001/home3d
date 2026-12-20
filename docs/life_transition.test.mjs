@@ -1,0 +1,203 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { load } from '../tools/motion_fixture.mjs';
+import { seatPose } from './fpv_seats.js';
+import { approach, grasp, travelSpeed, seatApproach } from './life_transition.js';
+import { createLife, station, storyAt, storyDay } from './owner_life.js';
+import { consumeRoute } from './fpv_route.js';
+import { createNav } from './fpv_nav.js';
+const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+const nav = createNav(M, () => M.furniture);
+const skip = !(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE);
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const dt = 1 / 60;
+test('rounded corner keeps both endpoints, refuses shortcuts through a blocked inner corner', () => {
+  const start = { x: 0, y: 0 },
+    path = [];
+  for (let i = 1; i <= 20; i++) path.push({ x: 4 * i, y: 0 });
+  for (let i = 1; i <= 20; i++) path.push({ x: 80, y: 4 * i });
+  const open = approach({ free: () => true }, start, path, Math.PI, false);
+  assert.deepEqual(open.at(-1), path.at(-1));
+  assert.ok(open.some((p) => p.x < 79 && p.y > 1));
+  const narrow = { free: (x, y) => x >= 79.99 || y <= 0.01 };
+  const safe = approach(narrow, start, path, Math.PI, false);
+  assert.ok(safe.every((p) => narrow.free(p.x, p.y)));
+});
+test('4C all routes decelerate through the last metre and preserve walkable points', () => {
+  let point = nav.spawn();
+  for (const [, id] of storyDay) {
+    const a = station(id, M.furniture, nav, point);
+    let speed = 0,
+      frames = 0;
+    while (a.path.length) {
+      speed = travelSpeed(speed, point, a.path, dt);
+      const q = consumeRoute(point, a.path, speed * dt);
+      assert.ok(++frames < 1800, id);
+      assert.ok(distance(point, q) < 2.36, id);
+      assert.ok(nav.free(q.x, q.y), id + JSON.stringify(q));
+      point = q;
+    }
+    assert.ok(speed <= 8, id + speed);
+    assert.ok(distance(point, a.end) < 0.01);
+  }
+});
+test('counter grip precedes lift and both release and acquisition have zero velocity endpoints', () => {
+  const sample = (t) => grasp({ choreography: true, id: 'coffee', t }, 1, [11, 29, 110]);
+  assert.deepEqual(sample(0.01).aim, [12, 41, 95]);
+  assert.equal(sample(0.62).hold, 0);
+  assert.ok(sample(0.62).grip > 0);
+  assert.ok(sample(0.83).hold > 0.999);
+  assert.deepEqual(sample(2).aim, [11, 29, 110]);
+  for (const t of [0.62, 0.83]) assert.ok(Math.abs(sample(t + 0.001).hold - sample(t - 0.001).hold) < 0.0001);
+  assert.equal(grasp({ id: 'coffee', t: 1 }, 1, []), null);
+});
+function runtime(begin) {
+  const win = globalThis.window,
+    doc = globalThis.document;
+  try {
+    globalThis.window = { addEventListener() {} };
+    globalThis.document = { createElement: () => ({ style: {} }) };
+    return createLife({ host: { append() {}, dataset: {} }, begin, stop() {}, select: storyAt });
+  } finally {
+    globalThis.window = win;
+    globalThis.document = doc;
+  }
+}
+const localTime = (h) => (h - 8) * 3600000;
+test('wake on the same daybed skips stand and walk, then releases before leaving', () => {
+  const life = runtime((id) => ({ id, seat: id === 'coffee' ? null : { x: 847, y: 176 }, path: [] }));
+  life.replay(localTime(23));
+  for (let i = 0; i < 480; i++) life.tick(dt, true, false);
+  assert.equal(life.pose.id, 'sleep');
+  life.replay(localTime(6));
+  life.tick(dt, true, false);
+  assert.equal(life.sitting.id, 'wake');
+  assert.equal(life.pose.weight, 1);
+  assert.ok(!life.holding);
+  life.replay(localTime(6.5));
+  life.tick(dt, true, false);
+  assert.equal(life.sitting.id, 'wake');
+  assert.ok(life.holding);
+  for (let i = 0; i < 45; i++) life.tick(dt, true, false);
+  assert.ok(!life.sitting && life.holding);
+  for (let i = 0; i < 90; i++) life.tick(dt, true, false);
+  assert.equal(life.pose.id, 'coffee');
+  life.reset();
+  assert.ok(!life.active && !life.holding && !life.pose);
+});
+test('real GLB sits, releases both hands and gets up before travel without hip jumps', { skip }, async () => {
+  const { avatar, bone, THREE: T } = await load();
+  const hip = bone('hips') || bone('body');
+  assert.ok(hip);
+  const v = new T.Vector3(),
+    previous = v.clone();
+  for (const [hour, next] of [
+    [8, 10],
+    [19, 19.5],
+    [23, 6.5],
+    [10, 12],
+  ]) {
+    const a = station(storyAt(localTime(hour))[1], M.furniture, nav, nav.spawn());
+    const life = runtime((id) => (id === a.id ? { ...a, path: [] } : { id, path: [{ x: 0, y: 0 }] }));
+    let peak = 0,
+      rootPeak = 0,
+      last = null;
+    for (let i = -60; i < 530; i++) {
+      if (i === 0) life.replay(localTime(hour));
+      if (i === 410) life.replay(localTime(next));
+      life.tick(dt, true, i >= 410);
+      const seat = life.sitting?.seat,
+        q = seat || a.end;
+      avatar.update({
+        x: q.x,
+        z: q.y,
+        visible: true,
+        dt,
+        yaw: a.yaw,
+        seated: !!seat,
+        seatOffset: seat?.seatOffset,
+        life: life.pose,
+      });
+      hip.getWorldPosition(v);
+      if (i >= 0) {
+        peak = Math.max(peak, v.distanceTo(previous));
+        rootPeak = Math.max(rootPeak, avatar.root.position.distanceTo(last));
+      }
+      previous.copy(v);
+      last = avatar.root.position.clone();
+    }
+    console.log(a.id, { peak, rootPeak });
+    assert.ok(peak < 6, a.id + ' hip delta ' + peak);
+    assert.ok(rootPeak < 3.6, a.id + ' root delta ' + rootPeak);
+    assert.ok(!life.holding && !life.sitting);
+  }
+});
+
+test(
+  'GLB reaches both supported objects before lifting, including real 4C seat heights',
+  { skip },
+  async () => {
+    const { avatar, bone, THREE: T } = await load();
+    const { hands } = await import('./owner_life_pose.js');
+    const v = new T.Vector3(),
+      q = new T.Vector3();
+    for (const id of ['coffee', 'read', 'brush', 'eat', 'cook', 'feed', 'balcony', 'tv']) {
+      const a = station(id, M.furniture, nav, nav.spawn());
+      for (let i = 0; i < 75; i++) avatar.update({ x: 0, z: 0, yaw: 0, visible: true, dt });
+      const pose = { ...a, weight: 1, choreography: true };
+      for (let i = 0; i <= 96; i++) {
+        pose.t = i / 60;
+        avatar.update({
+          x: 0,
+          z: 0,
+          yaw: 0,
+          visible: true,
+          seated: !!a.seat,
+          seatOffset: a.seat?.seatOffset,
+          dt,
+          life: pose,
+        });
+        const group = avatar.root.children.find((o) => o.visible && o.getObjectByName('life-R'));
+        for (const side of [0, 1]) {
+          const g = grasp(pose, side, hands(id, pose.t)[side]);
+          if (!g) continue;
+          const object = group.getObjectByName(side ? 'life-R' : 'life-L').getWorldPosition(q);
+          if (g.hold === 0) {
+            const [x, z, y] = g.start;
+            assert.ok(object.distanceTo(v.set(x, y, -z)) < 0.01, id);
+          }
+          if (g.reach === 1 && g.hold < 1) {
+            const palm = bone(side ? 'palmr' : 'palml').getWorldPosition(v);
+            assert.ok(palm.distanceTo(object) < 2, id + ' ' + side + ' gap ' + palm.distanceTo(object));
+          }
+        }
+      }
+    }
+  },
+);
+
+test('explicit sit routes distant taps to all 4C chairs, futon and daybed', () => {
+  const items = M.furniture.filter((f) => seatPose(f));
+  assert.ok(items.some((i) => i.category === 'futon'));
+  assert.ok(items.some((i) => i.category === 'daybed'));
+  for (const item of items) {
+    const path = seatApproach(nav, nav.spawn(), item, M);
+    if (path === null) {
+      assert.ok(distance(nav.spawn(), seatPose(item, 0, 0, nav.spawn())) <= 72);
+      continue;
+    }
+    assert.ok(path.length, item.id);
+    assert.ok(path.every((p) => nav.free(p.x, p.y)));
+    assert.ok(distance(path.at(-1), seatPose(item, 0, 0, path.at(-1))) <= 115);
+  }
+});
+test('reversing a sit immediately cannot replay the previous slide offset', { skip }, async () => {
+  const { avatar } = await load();
+  const frame = (x, seated) => avatar.update({ x, z: 0, visible: true, dt, yaw: 0, seated });
+  for (let i = 0; i < 60; i++) frame(0, false);
+  frame(65, true);
+  assert.ok(Math.abs(avatar.root.position.x) < 1);
+  frame(0, false);
+  assert.ok(Math.abs(avatar.root.position.x) < 1);
+});

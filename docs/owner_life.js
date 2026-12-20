@@ -1,4 +1,5 @@
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
+import {approach,transitions} from './life_transition.js';
 import {additions,frames,extendedLife} from './life_story.js';
 import {findPath} from './fpv_path.js';
 import {seatPose} from './fpv_seats.js';
@@ -58,7 +59,7 @@ export function station(id,items,nav,start){
     case 'stretch':goals=[local(-186,65)];break;
     case 'eat':
       if(table){goals=[local(0,item.d/2+27),local(0,-item.d/2-27)];extra='stool';}
-      else {goals=[local(56,0),local(0,-55)];seat=seatPose(item);extra='tray';}
+      else {goals=[local(56,0),local(0,-55)];seat=seatPose(item);if(transitions&&seat)goals.unshift(offset(seat,0,32));extra='tray';}
       break;
     default:
       goals=[local(-item.w/2-63,13),local(-32,item.d/2+22)];
@@ -71,7 +72,7 @@ export function station(id,items,nav,start){
     if(distance(end,goal)>7)continue;
     const yaw=seat?.yaw??toward(end,focus);
     if(extra==='stool')seat={...end,yaw,seatOffset:5};
-    return {id,itemId:item.id,path,seat,extra,yaw,end,focus,height:item.h};
+    return {id,itemId:item.id,path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
   }
   return null;
 }
@@ -80,12 +81,15 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
   let replay=null;
   const time=()=>replay??clock();
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
+  const choreograph=transitions&&select===storyAt;
+  let depart=0,align=0;
   const chip=document.createElement('div');chip.className='life-status';
   chip.style.cssText='position:absolute;bottom:24%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:71;background:#211d19b8;color:#fff6e5;border-radius:24px;padding:7px 16px;font:500 15px system-ui;white-space:nowrap';
   chip.hidden=true;host.append(chip);
   function cancel(){
     idle=0;
     if(!current)return;
+    if(choreograph&&elapsed>0)depart=fade/1.6+(current.seat ? .72 : 0);
     current=null;chip.hidden=true;host.dataset.fpvLife='';stop();
   }
   function start(){
@@ -93,6 +97,10 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
     const [,id,label]=select(time());
     current=begin(id);
     if(!current)return;
+    const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
+      current.seat&&distance(last.seat,current.seat)<1&&fade>.99;
+    if(continuous)depart=0;
+    align=choreograph&&!continuous?(current.seat ? .6 : .28):0;
     elapsed=check=0;host.dataset.fpvLife='1';
     chip.textContent=label;chip.hidden=false;
   }
@@ -111,20 +119,26 @@ export function createLife({host,begin,stop,clock=Date.now,select=scheduled}){
       if(before===null||select(before)[1]!==select(ms)[1]){cancel();start();}
     },
     toggle(){if(current)cancel();else start();},cancel,
-    reset(){replay=null;cancel();fade=0;last=null;},
+    reset(){replay=null;cancel();depart=align=fade=0;last=null;},
+    get holding(){return !!current&&depart>0;},
+    get sitting(){return current?.seat&&elapsed>0?current:current&&depart>.72&&fade>0&&last?.seat?last:null;},
+    get facing(){return current&&!current.path?.length&&!depart?current.yaw:null;},
     get active(){return !!current;},
     get pose(){return fade>0?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
     tick(dt,available,walking){
+      depart=Math.max(0,depart-dt);
       if(!current){
         idle=available?idle+dt:0;
         if(idle>=60){start();return;}
       }else if((check+=dt)>=1){
         check=0;
-        if(select(time())[1]!==current.id){cancel();idle=59;}
+        if(select(time())[1]!==current.id){cancel();if(choreograph)start();else idle=59;}
       }
-      if(current&&!walking&&!current.path?.length){
-        if(!elapsed)last={...current,replaying:extendedLife&&replay!==null};
+      const arrived=current&&!walking&&!current.path?.length&&!depart;
+      if(arrived&&align>0)align=Math.max(0,align-dt);
+      if(arrived&&!align){
+        if(!elapsed)last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};
         elapsed+=dt;last.t=elapsed;
       }
       fade=Math.max(0,Math.min(1,fade+(current&&elapsed>0?1:-1)*dt*1.6));

@@ -1,3 +1,4 @@
+import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt} from './owner_life.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
@@ -314,7 +315,18 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
   let events;
   function handleAvatarLoadFailure(error) { life.reset(); avatarLoaded = false; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); displayAvatar = false; events?.setAvatarEnabled(false); onAvatarError(error); console.warn('FPV avatar load failed', error); }
   function loadAvatar() { if (avatarLoaded) return; avatarLoaded = true; avatar.load().then(() => onAvatarLoaded(avatar.root)).catch(handleAvatarLoadFailure); }
-  events = createEvents({host, M, getFurniture, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
+  function approachSeat(item){
+    if(!point||!transitions)return false;
+    nav.refresh();
+    const path=seatApproach(nav,point,item,M);
+    if(!path)return false;
+    if(!path.length){events.showHint('這個座位目前走不到');return true;}
+    route=path;autoSeat=item;
+    const dest=path.at(-1);
+    showMarker(dest.x-cx,dest.y-cy,inRoom(dest.x,dest.y,tatami)?19.5:1.5);
+    return true;
+  }
+  events = createEvents({host, M, getFurniture, onSeatApproach:approachSeat, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
     stopHeading = null;
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
@@ -547,6 +559,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
       break;
     }
     if (clickedSeat && Math.hypot(clickedSeat.x-point.x, clickedSeat.y-point.y) > 240) {
+      if(approachSeat(clickedSeat))return;
       const path = findSeatPath(nav, point, clickedSeat, M);
       if (!path.length) { events.showHint('這個座位目前走不到'); return; }
       route = path; autoSeat = clickedSeat;
@@ -720,7 +733,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&!route.length&&!autoNavigate&&
       !events.isSeated()&&!events.isCrouched()&&!events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!playActor?.gesture&&!cardboard?.isActive()&&!length&&!turn,route.length>0);
-    if(life.activity)yaw+=Math.atan2(Math.sin(life.activity.yaw-yaw),Math.cos(life.activity.yaw-yaw))*(1-Math.exp(-dt*6));
+    if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let walking = false;
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
     if(!route.length||length)routeSpeed=0;
@@ -740,9 +753,10 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     }
     if (!length && autoNavigate?.delay > 0) autoNavigate.delay--;
     let routeYaw = workoutYaw;
-    if (!length && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
+    if (!length && !life.holding && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
       const facing = events.avatarEnabled() && avatar.root.visible ? -avatar.root.rotation.y : yaw;
-      const maxSpeed = autoNavigate?.guide ? 70 : 150;
+      const maxSpeed = autoNavigate?.guide ? 70 :
+        (life.active||autoSeat)&&transitions ? travelSpeed(routeSpeed,point,route,stepTime) : 150;
       const stridePlan = RouteMotion.steerRoute?.(point, route, {
         yaw, facing, speed:routeSpeed, maxSpeed, dt:stepTime
       });
@@ -826,7 +840,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     let avatarState = null;
     if (orbitBar.hidden === orbitEnabled()) orbitBar.hidden = !orbitBar.hidden;
     if (events.avatarEnabled()) {
-      const resting=life.activity?.seat, actor=resting||point;
+      const resting=life.sitting?.seat, actor=resting||point;
       const seated = events.isSeated()||!!resting;
       const furnitureSeated = events.isFurnitureSeated();
       avatarPosition.set(actor.x - cx, 0, actor.y - cy);
@@ -835,7 +849,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
+      avatarState = avatar.update({life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?playActor?.gesture:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? {pose:exState.pose} : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       if(key!==poseKey){
@@ -850,7 +864,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
       camera.position.set(x+view.dx,view.y,z+view.dz);
       camera.lookAt(x+view.targetX,view.targetY,z+view.targetZ);
       sightline.update(occlusionMeshes, avatarPosition, {
-        seated, targets:guideTargets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.activity.itemId:events.seatItemId()
+        seated, targets:guideTargets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
@@ -921,7 +935,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     get lensDogId(){return active && events.dogViewEnabled() ? lensDogId : null;},
     replayLife(ms){life.replay(ms);},
     get avatarRoot(){return avatar.root;},
-    get seatItemId(){return active?(life.activity?.seat?life.activity.itemId:events?.seatItemId?.()):null;},
+    get seatItemId(){return active?(life.sitting?life.sitting.itemId:events?.seatItemId?.()):null;},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     // What the dogs need to keep clear of the body and play around it: null when idle, otherwise the move, where he is

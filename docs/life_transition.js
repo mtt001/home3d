@@ -1,0 +1,152 @@
+// Only Life owns these queues. Manual navigation, dog guides and workouts
+// keep the FPV planner's original timing.
+import { findSeatPath } from './fpv_approach.js';
+import { seatPose } from './fpv_seats.js';
+import { extendedLife, smooth } from './life_story.js';
+export const transitions =
+  extendedLife && new URLSearchParams(globalThis.location?.search).get('lifeBlend') !== 'classic';
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const mix = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+
+// Test both the chord and its endpoints against the same swept footprint as
+// FPV. Never trim a corner across a chair, doorway or a turn around a pier.
+function free(nav, a, b, step = 1.5) {
+  const n = Math.max(1, Math.ceil(distance(a, b) / step));
+  for (let i = 1; i <= n; i++) {
+    const p = mix(a, b, i / n);
+    if (!nav.free(p.x, p.y)) return false;
+  }
+  return true;
+}
+
+export function approach(nav, start, path, yaw, seated) {
+  if (!transitions || path.length < 3) return path;
+  const pts = [start, ...path];
+  // The route is already sampled every 4 cm. A tapered window produces a
+  // tangent through each turn without shifting either navigation endpoint.
+  const out = [start];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const width = Math.min(i, pts.length - 1 - i, 6);
+    const p = { x: 0, y: 0 };
+    for (let j = -width; j <= width; j++) {
+      const k = (width + 1 - Math.abs(j)) / (width + 1) ** 2;
+      p.x += k * pts[i + j].x;
+      p.y += k * pts[i + j].y;
+    }
+    // Keep a safe exit to the next unmodified sample even if we have to
+    // fall back at the very next corner.
+    out.push(
+      distance(pts[i], p) > 0.025 && free(nav, out.at(-1), p) && free(nav, p, pts[i + 1]) ? p : pts[i],
+    );
+  }
+  out.push(path.at(-1));
+  // Align the last 40 cm of an approach with the counter. At a seat the
+  // arrival tangent points toward the cushion, then the owner turns to sit.
+  const n = out.length - 1,
+    first = Math.max(0, n - 11),
+    p = out[first],
+    end = out[n],
+    span = distance(p, end);
+  if (span > 15) {
+    const forward = seated ? -1 : 1;
+    const control = {
+      x: end.x - forward * Math.sin(yaw) * span * 0.4,
+      y: end.y + forward * Math.cos(yaw) * span * 0.4,
+    };
+    const dot =
+      ((end.x - p.x) * (end.x - control.x) + (end.y - p.y) * (end.y - control.y)) / (span * span * 0.4);
+    if (dot > 0 && dot < 0.998) {
+      const arc = [p];
+      for (let i = first + 1; i < n; i++) {
+        const u = (i - first) / (n - first);
+        arc.push(mix(mix(p, control, u), mix(control, end, u), u));
+      }
+      arc.push(end);
+      if (arc.slice(1).every((b, i) => free(nav, arc[i], b))) out.splice(first, arc.length, ...arc);
+    }
+  }
+  const sampled = [];
+  for (let i = 1; i < out.length; i++) {
+    const a = out[i - 1],
+      b = out[i],
+      steps = Math.max(1, Math.ceil(distance(a, b) / 4));
+    // A straight chord from the underlying 4 cm queue can just graze a
+    // rotated furniture corner between samples. Try a tiny side step,
+    // accepting only a pair of individually clear segments.
+    if (distance(a, b) > 0.001 && !free(nav, a, b, 0.32)) {
+      const d = distance(a, b),
+        mid = mix(a, b, 0.5);
+      const via = [0.55, -0.55, 1, -1, 1.8, -1.8]
+        .map((k) => ({
+          x: mid.x + ((b.y - a.y) * k) / d,
+          y: mid.y - ((b.x - a.x) * k) / d,
+        }))
+        .find((q) => free(nav, a, q, 0.15) && free(nav, q, b, 0.15));
+      if (via) {
+        sampled.push(via, b);
+        continue;
+      }
+    }
+    for (let j = 1; j < steps; j++) sampled.push(mix(a, b, j / steps));
+    sampled.push(b);
+  }
+  return sampled;
+}
+
+// Terminal braking must look past the 4 cm queue samples. Braking only on
+// the final sample previously left the host moving at cruise speed to the seat.
+export function travelSpeed(speed, p, path, dt) {
+  let remaining = 0;
+  for (const q of path) {
+    remaining += distance(p, q);
+    if (remaining >= 65) break;
+    p = q;
+  }
+  return Math.min(139, speed + dt * 340, Math.max(4, Math.sqrt(2 * 215 * remaining)));
+}
+
+// Counter and tabletop grasp points in the avatar's frame (cm). The object
+// stays at its support until the wrist gets there, then follows the palm.
+const supports = {
+  coffee: [null, [12, 41, 95]],
+  read: [
+    [-15, 17, 73],
+    [15, 17, 73],
+  ],
+  brush: [
+    [-14, 35, 90],
+    [14, 34, 92],
+  ],
+  eat: [
+    [-12, 20, 81],
+    [12, 19, 82],
+  ],
+  cook: [[-19, 23, 99], null],
+  feed: [null, [17, 19, 85]],
+  balcony: [null, [10, 27, 90]],
+  tv: [null, [22, 3, 62]],
+};
+export function grasp(pose, side, goal) {
+  const start = pose.choreography && supports[pose.id]?.[side];
+  if (!start) return null;
+  const t = pose.t - (pose.seat ? 0.72 : 0);
+  const reach = smooth(t / 0.62),
+    hold = smooth((t - 0.62) / 0.21),
+    lift = smooth((t - 0.83) / 0.72);
+  const aim = start.map((v, i) => v + (goal[i] - v) * lift);
+  aim[2] += 3.5 * Math.sin(Math.PI * lift);
+  return { start, aim, reach, hold, grip: smooth((t - 0.45) / 0.32) };
+}
+
+// A tap used to offer an immediate sit anywhere inside a 240 cm radius,
+// even beyond the rig's seated slide range. Preserve the explicit sit button
+// while routing the last metres through the same planner as distant taps.
+export function seatApproach(nav, start, item, model) {
+  const aim = seatPose(item, 0, 0, start);
+  if (!transitions || !aim || distance(start, aim) <= 72) return null;
+  const route = findSeatPath(nav, start, item, model);
+  if (!route.length) return [];
+  const seat = seatPose(item, 0, 0, route.at(-1));
+  if (!seat || distance(route.at(-1), seat) > 115) return [];
+  return approach(nav, start, route, seat.yaw, true);
+}
