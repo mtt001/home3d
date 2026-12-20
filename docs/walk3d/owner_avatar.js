@@ -5,7 +5,7 @@ import {createAvatar} from '../avatar_rig.js';
 export function createWalkAvatar({THREE, scene, fallback, createRig = createAvatar}) {
   const root = new THREE.Group();
   const rigScene = new THREE.Group();
-  const avatar = createRig({THREE, scene:rigScene});
+  const avatar = createRig({THREE, scene:rigScene, home:false});
   root.scale.setScalar(.01);
   scene.add(root);
   root.add(avatar.root);

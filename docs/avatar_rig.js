@@ -666,7 +666,7 @@ const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, HEEL_STRIKE = 0, HE
  * Load and pose the human avatar used by the home plan.
  * Coordinates are centimetres, +Y is up, and yaw zero faces local -Z.
  */
-export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
+export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}) {
   const root = new THREE.Group();
   root.name = 'avatar-rig';
   root.userData.isAvatar = true;
@@ -855,7 +855,7 @@ export function createAvatar({ THREE, scene, M = {}, onError } = {}) {
           model.traverse((node) => {
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
-          attachAvatarOutfit({ THREE, normalized, bones });
+          attachAvatarOutfit({ THREE, normalized, bones, home });
           gearMeshes = normalized.userData.gear ?? {};
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
