@@ -133,7 +133,7 @@ export function lifeRig(T,root,arms,model){
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
-  let milkGrip;
+  let handGrip;
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
   function animate(pose,x,z,yaw){
@@ -187,6 +187,8 @@ export function lifeRig(T,root,arms,model){
     const motion=plates||(dinner?bowlMotion(pose,points):null);
     const finish=dinner&&sinkFinish(pose,points);
     const grip=counter&&grasp(pose,1,points[1]);
+    // Approach from the side so the thumb clears the rim before closing.
+    if(grip&&drink?.grasp)grip.aim[0]+=3.5*Math.sin(Math.PI*grip.reach);
     const bend=grip ? .17*(1-grip.lift)*grip.reach : finish?.lean??motion?.lean;
     if(spine&&bend){
       target.set(1,0,0).applyQuaternion(root.quaternion);
@@ -262,13 +264,21 @@ export function lifeRig(T,root,arms,model){
       else if(serving)arms.grip(side,weight*.55*(i?(contact?.grip??1):serving.brace));
       else if(milk){
         arms.grip(side,weight*(i?.592:.12+.51*milk.cap));
-        if(i&&milk.grasp){milk.grasp(arms,weight);milkGrip=milk;}
+        if(i&&milk.grasp){
+          const close=weight*milk.close;
+          milk.grasp(arms,close,close,Math.sin(Math.PI*milk.pick));
+          handGrip=milk;
+        }
       }
       else if(prop.bite)arms.grip(side,weight*(i?.76:.18)*(contact?.grip??1));
       else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : .13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
+      if(drink?.grasp&&i){
+        drink.grasp(arms,weight*(contact?.grip??1),reach);
+        handGrip=drink;
+      }
       if(remote&&i)remote.thumb(arms);
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
@@ -309,6 +319,6 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
-  animate.restore=()=>{milkGrip?.restore();milkGrip=null;rest.restore();sleeper?.restore();};
+  animate.restore=()=>{handGrip?.restore();handGrip=null;rest.restore();sleeper?.restore();};
   return animate;
 }

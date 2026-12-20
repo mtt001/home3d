@@ -746,8 +746,9 @@ function loop(){
     if(mode===2)leashes[0].visible=false;
     if(mode===4)leashes[1].visible=false;
   }else leashSystem.hide();
-  updateNames?.(detailed);
-  updateWeave?.(detailed);
+  const dusk=garden?.dusk??0;
+  updateNames?.(detailed,dusk);
+  updateWeave?.(detailed,dusk);
   updateFeet?.(detailed,owner,dir);
   updateClips?.(detailed?leashes:null,dogs,tips);
   [man,...dogs].forEach((actor,i)=>{

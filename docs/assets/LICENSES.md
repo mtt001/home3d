@@ -345,3 +345,7 @@ Original fitted panels, stitched borders and paw motifs generated in
 
 ### LIFE3 Cold shelf
 Original procedural jars, fruit, shelf trims and cabinet lighting in life_cold.js. No external assets.
+### WORLD3 · Night stitching
+
+Original stitch mask generated alongside the braid in `walk3d/leash_weave.js`.
+The harness print is reused for low-light contrast. No external assets.

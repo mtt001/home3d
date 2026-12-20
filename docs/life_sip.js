@@ -1,3 +1,4 @@
+import { vesselGrip } from './life_grip.js';
 import { extendedLife, pulse, smooth } from './life_story.js';
 
 export const sipping = extendedLife && new URLSearchParams(globalThis.location?.search).get('lifeSip') !== 'off';
@@ -22,6 +23,8 @@ export function sipPose(T, root, head) {
   // Angle the fingers around the far wall of the handleless cup.
   rest[1].premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), .40));
   const frame = { hands: handsFrame };
+  if (new URLSearchParams(globalThis.location?.search).get('lifeCupGrip') !== 'off')
+    vesselGrip(T, frame, [0.346, 0.181, 0.13, 0.266], 0.82, 2.455, -0.75);
   return (t, hands) => {
     const beat = t % 7;
     const lift = pulse(beat, 1.55, 5.55, 1.35);

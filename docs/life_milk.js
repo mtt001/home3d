@@ -1,3 +1,4 @@
+import { vesselGrip } from './life_grip.js';
 // One 14 s fridge cycle. The bottle pivots at the right wrist. A separate
 // left-hand grip carries the cap while the rim follows the fitted lower lip.
 import { extendedLife, pulse, smooth } from './life_story.js';
@@ -67,42 +68,7 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head) {
   if (wrap) rightGrip.premultiply(swivel);
   else rightGrip.premultiply(new T.Quaternion().setFromAxisAngle(x, 0.24));
   const frame = { hands: [new T.Quaternion(), new T.Quaternion()] };
-  const curl = [0.212, 0.123, -0.013, -0.19];
-  const web = new T.Vector3(-0.045, 0.038, -0.002);
-  const axis = new T.Vector3(),
-    rotation = new T.Quaternion(),
-    anchor = new T.Vector3();
-  const saved = new T.Vector3();
-  let joint;
-  frame.restore = () => {
-    if (joint) joint.position.copy(saved);
-    joint = null;
-  };
-  if (wrap)
-    frame.grasp = (arms, weight) => {
-      const { palm, fingers, thumb } = arms.sides.R;
-      const k = weight * frame.close;
-      if (!palm || !thumb || fingers.length !== 4 || !k) return;
-      const hand = frame.hands[1];
-      const spread = Math.sin(Math.PI * frame.pick);
-      axis.set(1, 0, 0).applyQuaternion(hand);
-      for (let i = 0; i < 4; i++) {
-        arms.turn(fingers[i][0], rotation.setFromAxisAngle(axis, (0.37 * spread - curl[i]) * k));
-      }
-      // The GLB thumb joint is distal to the web. Oppose around the base of
-      // the fitted thumb, keeping the web on the palm during the rotation.
-      joint = thumb;
-      axis.set(0, 1, 0).applyQuaternion(hand);
-      arms.turn(thumb, rotation.setFromAxisAngle(axis, 0.592 * 0.7 * k));
-      saved.copy(thumb.position);
-      palm.localToWorld(anchor.copy(web));
-      thumb.worldToLocal(anchor);
-      axis.set(-1, 0, 0).applyQuaternion(hand);
-      arms.turn(thumb, rotation.setFromAxisAngle(axis, (1.268 + 0.36 * spread) * k));
-      thumb.parent.worldToLocal(thumb.localToWorld(anchor));
-      thumb.position.add(thumb.parent.worldToLocal(palm.localToWorld(axis.copy(web))).sub(anchor));
-      thumb.updateMatrixWorld(true);
-    };
+  if (wrap) vesselGrip(T, frame, [0.212, 0.123, -0.013, -0.19], 0.592, 1.268);
   function prepare(time, hands, arms, weight) {
     const t = time % 14;
     const pick = pulse(t, 2.14, 10.35, 0.74),

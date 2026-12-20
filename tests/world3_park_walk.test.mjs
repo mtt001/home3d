@@ -1555,3 +1555,33 @@ test('Bilateral harness labels follow scaled v3 bodies without mirroring or appe
   assert.ok(mesh.visible&&local(0).length()===0&&local(30).length()>0);
   update(false);assert.equal(mesh.visible,false);
 });
+
+test('Night names and stitched tracers ease with park dusk and return to daylight without new meshes',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),p=new T.Vector3(lawn[0],0,lawn[1]);
+  const {harnessNames}=await import('../docs/walk3d/harness_names.js');
+  const {createWorldLeashes}=await import('../docs/avatar_leashes.js');
+  const {leashWeave}=await import('../docs/walk3d/leash_weave.js');
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color();scene.fog=new T.Fog(0,20,300);
+  const dogs=[new T.Group(),new T.Group()],garden=buildGarden(T,scene,{sample:()=>p},()=>0,()=>.125,space);
+  const names=harnessNames(T,scene,dogs,new T.Texture()),labels=scene.getObjectByName('Harness names').material;
+  const ropes=createWorldLeashes({THREE:T,scene,scale:.01}),weave=leashWeave(T,ropes.meshes);
+  const count=scene.children.length;
+  assert.equal(labels.emissiveMap,labels.map);
+  for(let step=0;step<420;step++){
+    const dark=step>=10&&step<210,last=garden.dusk;
+    garden.update({enabled:true,p,dt:1/60,dogs,dark,rain:step>110,reduced:false});
+    names(true,garden.dusk);weave(true,garden.dusk);
+    const [a,b]=ropes.meshes.map(m=>m.material);
+    assert.equal(a.emissiveMap,b.emissiveMap);
+    assert.equal(a.emissiveMap.image.data.byteLength,16384);
+    assert.ok(a.emissiveMap.image.data.includes(0)&&a.emissiveMap.image.data.includes(255));
+    assert.ok(Math.abs(garden.dusk-last)<.034);
+    assert.ok(dark?garden.dusk>=last:garden.dusk<=last);
+    assert.equal(a.emissiveIntensity,b.emissiveIntensity);
+    assert.equal(labels.emissiveIntensity,garden.dusk*.68);
+    if(step===209)assert.ok(a.emissiveIntensity>.94&&labels.emissiveIntensity>.67);
+    if(step===419||step===0)assert.ok(a.emissiveIntensity<.001&&labels.emissiveIntensity<.001);
+  }
+  assert.equal(scene.children.length,count);
+});
