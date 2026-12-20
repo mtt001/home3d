@@ -15,6 +15,11 @@ export function installSettings(host,dock){
     <label><span data-en="Dog & rain audio">狗叫與雨聲</span><input name="sound" type="checkbox"></label>
     <label><span data-en="Dock language">操作列語言</span><select name="language"><option value="zh">中文</option><option value="en">English</option><option value="both">中文 / EN</option></select></label>
     <label><span data-en="Reduce motion">減少動態效果</span><input name="motion" type="checkbox"></label>
+    <label><span data-en="Larger text">放大文字</span><input name="large" type="checkbox"></label>
+    <details class="install-guide"><summary data-en="Add to Home Screen">加入主畫面</summary>
+      <ol><li data-en="Open this page in Safari and tap Share.">在 Safari 開啟本頁，點「分享」。</li>
+      <li data-en="Choose Add to Home Screen, then Add.">選「加入主畫面」，再點「新增」。</li></ol>
+      <p data-en="The 3D scene needs a connection.">開啟 3D 場景需要網路。</p></details>
     <footer><button data-en="Done">完成</button><button data-en="Immersive">沉浸模式</button></footer>`;
   panel.setAttribute('aria-labelledby','prefsTitle');
   dock.append(panel);
@@ -47,9 +52,22 @@ export function installSettings(host,dock){
     sound.disabled=!voice;sound.checked=voice?.getAttribute('aria-pressed')==='true';
     quality.disabled=!smooth||smooth.disabled;quality.value=smooth?.checked?'smooth':'auto';
   }
-  motion.checked=read('reduce')==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches;
-  host.toggleAttribute('data-reduce',motion.checked);
-  motion.onchange=()=>{host.toggleAttribute('data-reduce',motion.checked);write('reduce',motion.checked?'1':'0');};
+  const large=field('large'),systemMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  large.checked=read('large')==='1';
+  const setSize=()=>document.documentElement.toggleAttribute('data-large',large.checked);
+  setSize();
+  large.onchange=()=>{setSize();write('large',large.checked?'1':'0');};
+  let reduce=read('reduce')==='1';
+  function setMotion(){
+    motion.checked=reduce||systemMotion.matches;
+    motion.disabled=systemMotion.matches;
+    host.toggleAttribute('data-reduce',motion.checked);
+  }
+  setMotion();
+  systemMotion.addEventListener?.('change',setMotion);
+  motion.onchange=()=>{reduce=motion.checked;write('reduce',reduce?'1':'0');setMotion();};
+  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)
+    panel.querySelector('.install-guide').hidden=true;
   language.value=['en','zh'].includes(read('language'))?read('language'):'both';
   language.onchange=()=>{translate();write('language',language.value);};translate();
   quality.onchange=()=>{if(smooth&&!smooth.disabled&&smooth.checked!==(quality.value==='smooth'))smooth.click();sync();};

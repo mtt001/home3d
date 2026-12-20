@@ -1,0 +1,36 @@
+:root {
+  --pad-t:env(safe-area-inset-top,0px);
+  --pad-b:env(safe-area-inset-bottom,0px);
+  --pad-l:env(safe-area-inset-left,0px);
+  --pad-r:env(safe-area-inset-right,0px);
+}
+body {padding:var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l)}
+/* Keep one CSS layout throughout the iPad rotation. The canvas observer follows it. */
+@supports (height:100svh){
+  html.home3d-wide #stage:not(.fs):not(:fullscreen){
+    height:calc(100svh - var(--stage-room,160px) - var(--pad-t) - var(--pad-b));
+    overflow-anchor:none;
+  }
+}
+#stage .home-dock dialog {
+  max-height:calc(90svh - var(--pad-t) - var(--pad-b));
+  max-width:calc(100vw - 24px - var(--pad-l) - var(--pad-r));
+}
+#stage .install-guide{margin-top:10px;border-radius:14px;background:#e4f1ee;padding:0 14px}
+#stage .install-guide summary{cursor:pointer;padding:12px 0;min-height:48px;color:#075e57}
+#stage .install-guide ol{padding-left:22px;margin:0;font-weight:400;line-height:1.55}
+#stage .install-guide p{margin:0;padding:10px 0 14px}
+html[data-large] #stage.grouped .home-dock{width:min(560px,calc(100% - 16px))}
+html[data-large] #stage :is(.home-dock,.quick-start,.home-status,.command-stack) :is(button,select,summary,label,li,p,input,output),
+html[data-large] #stage :is(.home-status,.command-stack span,.home-dock dialog){font-size:18px;line-height:1.4;overflow-wrap:anywhere}
+html[data-large] #stage .home-dock dialog{width:min(490px,92vw)}
+html[data-large] #stage .home-dock small{font-size:13px}
+html[data-large] #stage .settings-sheet label{flex-wrap:wrap;padding-block:6px}
+html[data-large] #stage .settings-sheet select{max-width:100%}
+html[data-large] #stage .home-dock nav button{height:auto;min-width:0;white-space:normal}
+@media(max-width:540px){
+  html[data-large] #stage.grouped .home-dock nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+  html[data-large] #stage .home-dock nav small{display:none}
+}
+#stage[data-reduce] :is(.home-boot,.home-status)::after{animation:none}
+@media(max-width:1099px){html.home3d-wide #stage{--stage-room:210px}}
