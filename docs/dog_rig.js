@@ -631,6 +631,7 @@ export function makeDogRig(THREE, item = {}) {
   const poseSpring={};for(const key of Object.keys(poseBlend))poseSpring[key]=Motion.makeSpring(poseBlend[key]);
   // Secondary motion: tail follow-through, chest breathing, acceleration lean, yawn, head look pitch.
   const tailY=Motion.makeSpring(),tailZ=Motion.makeSpring(),tailX=Motion.makeSpring();
+  const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
   let prevSpeed=0,accel=0,breathPhase=0,yawnAt=16+seed*30,yawnT=-1;
   const footOffsets=legs.map(()=>0);
@@ -868,6 +869,11 @@ export function makeDogRig(THREE, item = {}) {
     head.rotation.z+=(.36-(state==='sit'?F.sitHeadZ:0))*yawnAmt;head.position.y+=h*.028*yawnAmt;
     const beat=pose.actionTime||0;
     const weight=Math.min(1,beat*4);
+    const game=pose.workout&&pose.activity;
+    const tilt=game==='watch'?.27*Math.sin(beat*2.6):0;
+    const nod=game==='sniff'?-.16+.09*Math.sin(beat*13):game==='bark-hop'?.35*Math.sin(Math.min(Math.PI,beat*4)):0;
+    head.rotation.x+=Motion.stepSpring(workoutTilt,tilt,dt,10,1);
+    head.rotation.z+=Motion.stepSpring(workoutNod,nod,dt,16,1);
     if(pose.activity==='shake'){
       const wobble=Math.sin(beat*29)*Math.sin(Math.PI*clamp(beat/1.6,0,1));
       body.rotation.x+=wobble*.14;head.rotation.x+=wobble*.48;
