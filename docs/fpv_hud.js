@@ -1,3 +1,4 @@
+import {command} from './command_feedback.js';
 // Warm, low-profile first-person HUD. Kept separate from scene and XR code.
 import { isCoarseQuery, touchCSS } from './touch_parity.js';
 
@@ -104,6 +105,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .workout-panel .wp-row:active{background:rgba(230,132,62,.55)}
     @media(max-width:700px){.fpv-hud .workout-panel{right:max(70px,calc(env(safe-area-inset-right) + 64px));bottom:max(190px,calc(env(safe-area-inset-bottom) + 176px));width:clamp(150px,40vw,190px);padding:6px;gap:4px}.fpv-hud .workout-panel .wp-row{padding:3px 8px;font-size:12px}}
   </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div></div>`);
+  const quick=root.querySelector('.quick');
   const status = root.querySelector('.status');
   const target = root.querySelector('.target');
   let active = false, timer = 0;
@@ -118,6 +120,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
   function sleepPointerDown(event) {
     if (!active || !isCoarseQuery() || !host.contains(event.target)) return;
     // The Cardboard exit button lives outside the HUD and must work on its first tap.
+    if (event.target.closest?.('.command-stack,.home-dock')) { swallowWakeClick=false; wake(); return; }
     if (event.target.closest?.('.fpv-cardboard-exit')) return;
     if (!host.classList.contains('fpv-hud-sleep')) {
       swallowWakeClick = false;
@@ -150,19 +153,40 @@ export function createHUD({ host, getActions = () => ({}) }) {
   function fire(e) {
     const button = e.target.closest?.('[data-action]'); if (!button || button.disabled) return;
     e.stopPropagation();
-    if (e.type === 'click' && performance.now() - lastTouchFire < 700) return;
+    if (e.type === 'click' && e.detail && performance.now() - lastTouchFire < 700) return;
     if (e.type === 'pointerup') { lastTouchFire = performance.now(); e.preventDefault(); }
-    try { getActions()?.[button.dataset.action]?.(button.dataset.move); } catch (error) { console.error('FPV HUD action failed', button.dataset.action, error); }
+    try {
+      const action=button.dataset.action, invoke=()=>getActions()?.[action]?.(button.dataset.move);
+      if(button.getAttribute?.('aria-disabled')==='true')getActions().explainAction?.(action);
+      else if (['tv','workout','toon','posture','avatar','footstep'].includes(action)) invoke();
+      else command(action,(action==='dog'?'鏡頭':'主人')+' → '+(button.getAttribute?.('aria-label')||button.textContent),t=>{
+        if(root.isConnected===false||button.disabled)return t.fail('請先進入可操作的視角');
+        invoke();t.done();
+      });
+    } catch (error) { console.error('FPV HUD action failed', button.dataset.action, error); }
+    if(button.closest?.('.dock-quick') && button.getAttribute?.('aria-disabled')!=='true')
+      host.querySelector('.home-dock [aria-expanded=true][data-group]')?.click();
     syncQuick();
     wake();
   }
   // iPad: fire on touch release so a swallowed synthetic click can never block 退出.
   root.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') fire(e); });
   root.addEventListener('click', fire);
+  quick?.addEventListener?.('pointerover',e=>{
+    const b=e.target.closest?.('[aria-disabled=true]');
+    if(b&&e.pointerType==='mouse'&&!b.contains(e.relatedTarget))getActions().explainAction?.(b.dataset.action);
+  });
+  function quickRelease(e){if(e.pointerType!=='mouse')fire(e);}
   function setActive(value) {
     active = !!value; root.hidden = !active; clearTimeout(timer);
     if (active) {
       if (!root.isConnected) host.append(root);
+      const mount=host.querySelector?.('.dock-quick');
+      if(mount?.append && quick?.addEventListener){
+        mount.append(quick);
+        quick.addEventListener('pointerup',quickRelease);
+        quick.addEventListener('click',fire);
+      }
       root.classList.remove('sleep'); host.classList.remove('fpv-hud-sleep');
       heldPointers.clear(); sleepingPointers.clear(); wake();
       window.addEventListener('pointerdown', sleepPointerDown, true);
@@ -175,6 +199,11 @@ export function createHUD({ host, getActions = () => ({}) }) {
       host.addEventListener('pointercancel', pointerEnd, true);
       host.addEventListener('keydown', wake, true);
     } else {
+      if(quick?.parentElement?.classList.contains('dock-quick')){
+        quick.removeEventListener('pointerup',quickRelease);
+        quick.removeEventListener('click',fire);
+        root.append(quick);
+      }
       window.removeEventListener('pointerdown', sleepPointerDown, true);
       window.removeEventListener('pointermove', sleepPointerContinuation, true);
       window.removeEventListener('pointerup', sleepPointerContinuation, true);
@@ -192,7 +221,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     const presentation = quickPresentation(host);
     if(watching) presentation.tv.label='退出電視';
     for (const [action, item] of Object.entries(presentation)) {
-      const button = root.querySelector(`[data-action="${action}"]`);
+      const button = (quick?.querySelector?.(`[data-action="${action}"]`) || root.querySelector(`[data-action="${action}"]`));
       const label = button.querySelector?.('.quick-label');
       if (label && label.textContent !== item.label) label.textContent = item.label;
       if (button.setAttribute) {
@@ -208,8 +237,10 @@ export function createHUD({ host, getActions = () => ({}) }) {
     if (navigating || arrived) holdAwake();
     target.textContent = targetName;
     target.hidden = !targetName;
-    root.querySelector('[data-action="dog"]').disabled = !dogAvailable;
-    root.querySelector('[data-action="tv"]').disabled = !tvAvailable;
+    for(const [action,ok] of [['dog',dogAvailable],['tv',tvAvailable]]){
+      const b=quick?.querySelector?.(`[data-action="${action}"]`)||root.querySelector(`[data-action="${action}"]`);
+      if(b.getAttribute?.('aria-disabled')!==String(!ok))b.setAttribute?.('aria-disabled',String(!ok));
+    }
   }
   // Workout list: one row per move (Chinese and English name, reps or seconds). The running move is highlighted with its live
   // count; tapping a row calls the `workoutGo` action with the move id. `state` is the exercise state (or null to hide).

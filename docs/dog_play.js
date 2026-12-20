@@ -1,3 +1,4 @@
+import {command,distance} from './command_feedback.js';
 import {scentTrail,placeToy} from './dog_search.js';
 import {installVoice} from './jrt_voice.js';
 import {advanceOwner} from './owner_play.js';
@@ -284,11 +285,12 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const player=()=>fpv.active?fpv.playOwner:actor?.position??null;
   const displayed=()=>!fpv.active&&fpv.displayAvatar;
   let placing=null,requested=null;
+  let task;
   function cancel(){placing?.();placing=null;game.stop();actor=null;fpv.setPlayActor(null);wait=0;}
   function begin(brain,action){
     const origin=actor?{...actor.position,yaw:home.yaw}:player();
     if(!game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value,requested)){
-      cancel();wait=-18;toast(action==='meal'?'請確認飯碗與通道有足夠空間':action==='search'?'玩具放不到那裡，請選空地':'請先到客廳，並留出一段空地');
+      task?.fail(action==="meal"?"飯碗或通道空間不足":"狗狗無法靠近，請在客廳留出空地");cancel();wait=-18;toast(action==='meal'?'請確認飯碗與通道有足夠空間':action==='search'?'玩具放不到那裡，請選空地':'請先到客廳，並留出一段空地');
     }
   }
   function run(action,point=null){
@@ -313,7 +315,21 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   }
   // Use a real pointer release on iPad; suppress only its synthetic follow-up click.
   for(const btn of ui.querySelectorAll('button[data-play],button[aria-controls]')){
-    const press=()=>btn===toggle?show(menu.hidden):run(btn.dataset.play);
+    const press=()=>{
+      if(btn===toggle){show(menu.hidden);return;}
+      const action=btn.dataset.play,id=action==='touch'?touch.dataset.id:who.value;
+      command(action+':'+id,(id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗')+' → '+btn.textContent,t=>{
+        task=t;
+        t.stop=()=>{game.automatic=false;cancel();};
+        if(!context().enabled||id&&!visible(id))return t.fail('狗狗目前不在場');
+        if(action==='touch'&&touch.dataset.id!==id)return t.fail('請先靠近狗狗');
+        if(action!=='touch')who.value=id;
+        run(action);
+        if(action==='stop')t.done();
+        else if(placing)t.progress('點地板藏玩具');
+        else if(!actor&&!game.phase)t.fail('主人走不到客廳，請移開障礙物');
+      },'play');
+    };
     let last=-Infinity;
     btn.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();last=performance.now();press();}});
     btn.addEventListener('click',e=>{if(!e.detail||performance.now()-last>600)press();});
@@ -354,8 +370,18 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         begin(brain,action);
       }
     }else{
+      const before=game.phase;
       game.tick(dt,brain,player(),ok,visible);
+      if(before&&!game.phase&&task?.state==='running'){
+        if(['pet','call','full','find'].includes(before))task.done();
+        else task.fail('狗狗無法繼續，請靠近或清出通道');
+      }
       if(actor&&!game.phase){cancel();wait=-18;}
+    }
+    if(task?.state==='running'){
+      if(actor?.action)task.progress('走向客廳 '+distance(actor.position,home));
+      else if(game.phase)task.progress(verbs[game.phase]);
+      else if(!placing)task.fail('互動中斷，請回到客廳');
     }
     const target=ok&&fpv.active&&(!game.phase||game.phase==='call')&&brain.poses.find(d=>visible(d.id)&&(!who.value||who.value===d.id)&&withinReach(player(),d,brain));
     touch.hidden=!target||!menu.hidden;

@@ -1,0 +1,99 @@
+import {command} from './command_feedback.js';
+
+export const groups={
+  camera:['avatar','dog','exit'],
+  scene:['toon','footstep'],
+  people:['posture','tv','workout','workoutGo']
+};
+export const shortcuts={f:'follow',o:'overview',' ':'workout','?':'help',v:'avatar',c:'posture',
+  w:'move',a:'move',s:'move',d:'move',arrowup:'move',arrowdown:'move',arrowleft:'move',arrowright:'move'};
+
+export function installControls(host){
+  if(new URLSearchParams(location.search).get('controls')==='classic')return;
+  const dock=document.createElement('div');
+  dock.className='home-dock';
+  dock.innerHTML=`
+    <div class="dock-tip">點選分類展開操作，再點一次收合。按 ? 查快捷鍵。<button>知道了</button></div>
+    <div class="dock-sheet" id="homeSheet" hidden>
+      <div data-section="camera"><button data-do="follow">定位跟隨　F</button><button data-do="overview">鳥瞰　O</button></div>
+      <div data-section="scene"><span class="scene-note">光線與家具設定在模型下方</span></div>
+      <div data-section="people"><button data-do="workout">健身　Space</button></div>
+      <div class="dock-quick"></div>
+    </div>
+    <nav aria-label="室內操作">
+      <button data-group="camera">鏡頭<small>Camera</small></button>
+      <button data-group="scene">場景<small>Scene</small></button>
+      <button data-group="people">人物／活動<small>Avatar &amp; Activities</small></button>
+      <button data-do="help" aria-label="操作說明">?</button>
+    </nav>
+    <dialog><strong>室內操作</strong>
+      <p>拖曳環視，雙指縮放。點「定位跟隨」進入第三人稱。</p>
+      <p>W A S D ／ 方向鍵　移動（室內走動時）<br>F　定位跟隨　　O　返回鳥瞰<br>Space　開始／停止健身<br>V　切換人稱　　C　蹲下／站起<br>+ ／ −　跟隨縮放　　Esc　退出走動<br>?　開啟／關閉本說明</p>
+      <p>靠近電視才能坐下觀看。切回第一人稱可選狗狗視角。</p>
+      <button>關閉</button>
+    </dialog>`;
+  const q=s=>dock.querySelector(s), sheet=q('.dock-sheet'), help=q('dialog'),tip=q('.dock-tip');
+  try{tip.hidden=localStorage.getItem('home3d.dock.seen')==='1';}catch{}
+  tip.querySelector('button').onclick=()=>{tip.hidden=true;try{localStorage.setItem('home3d.dock.seen','1');}catch{}};
+  help.querySelector('button').onclick=()=>help.close();
+  const tabs=[...dock.querySelectorAll('[data-group]')];
+  function show(group){
+    host.dataset.panel=group;
+    sheet.hidden=!group;
+    for(const tab of tabs)tab.setAttribute('aria-expanded',String(tab.dataset.group===group));
+    for(const section of sheet.querySelectorAll('[data-section]'))section.hidden=section.dataset.section!==group;
+    for(const button of sheet.querySelectorAll('[data-action]'))button.toggleAttribute('data-ux-visible',!!groups[group]?.includes(button.dataset.action));
+    sheet.scrollTop=0;
+  }
+  for(const tab of tabs){
+    tab.setAttribute('aria-controls','homeSheet');
+    tab.onclick=()=>{tip.hidden=true;show(host.dataset.panel===tab.dataset.group?'':tab.dataset.group);};
+  }
+  const find=s=>host.querySelector(s);
+  function run(action){
+    if(action==='help'){if(help.open)help.close();else help.showModal();return;}
+    const active=()=>!!find('.fpv-hud:not([hidden])');
+    if(action==='overview'){
+      if(active())find('[data-action="exit"]')?.click();
+      find('#breset').click();show('');return;
+    }
+    if(!active())find('#bfpv').click();
+    if(!active()){command(action,'主人 → 走動',t=>t.fail('請先返回室內並結束拖曳'));return;}
+    if(action==='follow'){
+      if(find('.fpv-events .avatar')?.getAttribute('aria-pressed')!=='true')find('.fpv-events .avatar').click();
+      else find('.fpv-orbit button:last-child')?.click();
+    }else find('[data-action="'+action+'"]')?.click();
+    show('');
+  }
+  for(const button of dock.querySelectorAll('[data-do]'))button.onclick=()=>run(button.dataset.do);
+  window.addEventListener('keydown',e=>{
+    if(e.metaKey||e.ctrlKey||e.altKey||!document.querySelector('#t3d.on'))return;
+    if(help.open){e.stopImmediatePropagation();if(e.key==='?'&&!e.repeat)help.close();return;}
+    if(e.target.closest?.('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]')){
+      if(shortcuts[e.key.toLowerCase()]||e.key.toLowerCase()==='e')e.stopImmediatePropagation();
+      return;
+    }
+    if(e.key==='Escape'&&!sheet.hidden){e.stopImmediatePropagation();show('');return;}
+    const action=shortcuts[e.key.toLowerCase()];
+    if(!action||['move','posture','avatar'].includes(action)||e.key===' '&&e.target.matches?.('button,a,summary'))return;
+    e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)run(action);
+  },true);
+  show('');
+  host.append(dock);
+  new MutationObserver(()=>show(host.dataset.panel)).observe(q('.dock-quick'),{childList:true});
+  for(const [section,selector] of Object.entries({camera:'.tools,.pad,#bfpv',scene:'.window-lean',people:'#showAvatarControl,.dog-play,.dog-guide'})){
+    for(const node of host.querySelectorAll(selector))q('[data-section="'+section+'"]').append(node);
+  }
+  // Preserve .tools ancestry for FPV locking and the existing labelled icons.
+  for(const [section,ids] of [['people',['bdogs']],['scene',['btvpower','btv','bcurtain']]]){
+    const row=document.createElement('div');
+    row.className='tools';
+    for(const id of ids){const button=find('#'+id);if(button)row.append(button);}
+    q('[data-section="'+section+'"]').append(row);
+  }
+  host.classList.add('grouped');
+  dock.addEventListener('click',e=>{
+    if(e.target.closest('[data-play],.window-lean button,#bfpv,.rooms button'))show('');
+  });
+  host.addEventListener('pointerdown',e=>{if(e.target.matches('canvas'))show('');},true);
+}
