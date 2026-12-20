@@ -20,7 +20,8 @@ globalThis.document = {createElement:() => new Element()};
 globalThis.window = {addEventListener() {}, removeEventListener() {}};
 const host = {append(element) { element.isConnected = true; this.root = element; }};
 const leashChanges = [];
-const events = createEvents({host, M:{}, getDogBrain:() => null, onLeashesToggle:enabled => leashChanges.push(enabled)});
+let brain = null, guidedDog = null;
+const events = createEvents({host, M:{}, getDogBrain:() => brain, getDogGuideId:() => guidedDog, onLeashesToggle:enabled => leashChanges.push(enabled)});
 events.setActive(true);
 events.update({x:0,y:0}, 0, 0);
 assert.equal(events.canDogView(), true, 'dog view should be exposed to the HUD while available');
@@ -65,4 +66,26 @@ events.setActive(false);
 assert.equal(events.height(), 160, 'exiting FPV resets dog-view and crouch');
 events.setActive(true);
 assert.equal(events.height(), 160, 're-entering FPV starts at the normal height');
+const targets = new Map();
+brain = {
+  poses: [{id:'dog-1', x:705, y:275}, {id:'dog-2', x:690, y:350}],
+  setChaseTarget(id, target) { targets.set(id, target); },
+  clearChaseTarget(id) { return targets.delete(id); }
+};
+const walk = () => events.update({x:720, y:310}, Math.PI / 2, 1/60);
+events.setAvatarEnabled(true);
+walk();
+assert.equal(targets.size, 0, 'normal living room greetings are left alone');
+leashButton.click();
+walk();
+assert.equal(targets.size, 2, 'both companions follow on leashes in the living room');
+leashButton.click();
+walk();
+assert.equal(targets.size, 0, 'return control to the greeting routine on release');
+guidedDog = 'dog-1';
+brain.isPlaying = id => id === 'dog-2';
+leashButton.click();
+walk();
+assert.equal(targets.size, 0, 'leashes never override guidance or play');
+events.setActive(false);
 console.log('FPV dog-view unit checks passed');

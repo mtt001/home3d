@@ -5,6 +5,47 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 import * as seats from './fpv_seats.js';
 import { seatPose } from './fpv_seats.js';
 
+// Keep approaching dogs on their own side of the walking line. The previous
+// pair of fixed ±Y targets could lead a dog directly across the next step.
+// Choose destinations only. The brain still owns all movement and collisions.
+export function walkingCompanions() {
+  let x, y, forwardX, forwardY, walking = 0;
+  const lanes = new Map();
+  function reset() { x = y = undefined; walking = 0; lanes.clear(); }
+  function update(p, yaw, dt) {
+    const dx = p.x - x, dy = p.y - y, movement = Math.hypot(dx, dy);
+    if (!Number.isFinite(movement) || movement > 36) {
+      reset();
+      forwardX = Math.sin(yaw); forwardY = -Math.cos(yaw);
+    } else if (movement > .1) {
+      forwardX = dx / movement; forwardY = dy / movement;
+      walking = .3;
+    } else walking = Math.max(0, walking - dt);
+    x = p.x; y = p.y;
+  }
+  function target(dog, dogs, brain) {
+    const cross = d => (d.y - y) * forwardX - (d.x - x) * forwardY;
+    const along = (dog.x - x) * forwardX + (dog.y - y) * forwardY;
+    const offset = cross(dog);
+    // A little hysteresis stops a dog directly ahead flipping sides.
+    const index = dogs.indexOf(dog);
+    const side = Math.abs(offset) > 8 ? Math.sign(offset) : lanes.get(dog.id) || (index ? 1 : -1);
+    lanes.set(dog.id, side);
+    const paired = dogs.some(d => d !== dog && distance(d, dog) < 180 && side * cross(d) > 0);
+    const stagger = paired ? (index ? 34 : -34) : 0;
+    let ahead = (walking ? -39 : 0) + stagger;
+    // If caught in front, move out of the stride first, before following.
+    if (walking && along > -15 && along < 135 && Math.abs(offset) < 43) ahead = along + 15;
+    const at = (f, r) => ({ x: x + forwardX * f - forwardY * r, y: y + forwardY * f + forwardX * r });
+    const flank = at(ahead, side * 61);
+    const free = brain.playPoint?.(flank);
+    if (!free || side * cross(free) >= 39) return flank;
+    // A narrow corridor may not have space abreast. Fall in single file.
+    return at(-68 - index * 58, side * 16);
+  }
+  return { reset, update, target };
+}
+
 export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null, getTVScreen, getFurniture, originX = 0, originY = 0, onPose, onManual, onAvatarToggle, onLeashesToggle, nav }) {
   let active = false, crouched = false, dogView = false, mode = null, seated = null, targetYaw = 0, targetPitch = 0, previousPose = null, previousCrouched = false;
   let yaw = 0, pitch = 0, chased = new Set();
@@ -147,6 +188,7 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     const brain = getDogBrain?.();
     for (const id of chased) brain?.clearChaseTarget?.(id) ?? brain?.setChaseTarget?.(id, null);
     chased.clear();
+    companions.reset();
   }
   function syncDogViewButton() { dogViewButton.hidden = !active || avatarButton.getAttribute('aria-pressed') === 'true' || !!mode || !!seated; }
   function setDogView(enabled) {
@@ -181,6 +223,7 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
   avatarButton.addEventListener('click', () => setAvatarEnabled(avatarButton.getAttribute('aria-pressed') !== 'true'));
   tvButton.addEventListener('click', () => { if (lastPoint) setMode('tv', lastPoint); });
   windowButton.addEventListener('click', () => { if (lastPoint) setMode('window', lastPoint); });
+  const companions = walkingCompanions();
   let lastPoint = null;
   function keydown(e) { if (!active || e.repeat || e.target.closest?.('input,textarea,select')) return; if (e.key.toLowerCase() === 'c') { e.preventDefault(); posture.click(); } else if (e.key.toLowerCase() === 'v') { e.preventDefault(); avatarButton.click(); } }
   window.addEventListener('keydown', keydown, true);
@@ -203,17 +246,17 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     else yaw = playerYaw;
     syncButtons(point);
     const brain = getDogBrain?.(), dogs = brain?.poses || [];
-    if (!brain) { chased.clear(); return; }
+    if (!brain) { chased.clear(); companions.reset(); return; }
+    companions.update(point, playerYaw, dt);
     const nearby = new Set();
     const guidedDogId = getDogGuideId?.();
     for (const dog of dogs) if (distance(point, dog) < 210) {
       if (brain.respondingToOwner || dog.id === guidedDogId || brain.isPlaying?.(dog.id)) continue;
       // In the living room the greeting and fetch controller handles settling.
-      // A rotating chase target would immediately pull them away again.
-      if(point.x>=640&&point.x<=920&&point.y>=75&&point.y<=370)continue;
+      // Explicit leashes opt into following here as well.
+      if(!leashesEnabled&&point.x>=640&&point.x<=920&&point.y>=75&&point.y<=370)continue;
       nearby.add(dog.id);
-      const a = -Math.PI/2 + (dogs.indexOf(dog) * Math.PI * 2 / Math.max(1,dogs.length));
-      brain.setChaseTarget?.(dog.id, { x:point.x + Math.cos(a)*58, y:point.y + Math.sin(a)*58 });
+      brain.setChaseTarget?.(dog.id, companions.target(dog, dogs, brain));
     }
     for (const id of chased) if (id !== guidedDogId && !nearby.has(id)) brain.clearChaseTarget?.(id) ?? brain.setChaseTarget?.(id,null);
     chased = nearby;
