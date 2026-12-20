@@ -375,6 +375,14 @@ shadowCtx.fillStyle=grad;shadowCtx.fillRect(0,0,64,64);
 const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
 const shadows=[man,...dogs].map((o,i)=>mesh(new T.PlaneGeometry(i ? .57:.85,i ? .95:.7).rotateX(-Math.PI/2),shadowMat));
 const audio=createJourneyAudio();
+let lake=null,watchLake=false;
+const lakeButton=$('lake');
+function setLake(on){
+  watchLake=on;
+  lakeButton.setAttribute('aria-pressed',String(on));
+  lakeButton.textContent=on?'跟隨・Follow':'賞鴨・Ducks';
+}
+lakeButton.onclick=()=>setLake(!watchLake);
 let updateClips=null,attachClip=null;
 let neighbour=null,street=null,streetText=null,garden=null,gameTime=0,returning=false;
 let dark=params.has('night'),rain=params.has('rain');
@@ -402,6 +410,9 @@ if(game&&parkRoute)import('./park_garden.js').then(({buildGarden})=>{
 function loadStreet(){
   if(!parkRoute||street)return;
   street={};
+  import('./lake_family.js').then(({lakeFamily})=>{
+    lake=lakeFamily(T,scene,W.water.find(w=>w.n==='大湖'),inside);
+  }).catch(error=>console.warn('Lake wildlife unavailable',error));
   import('./leash_clips.js').then(({leashClips,attachSwivel})=>{
     updateClips=leashClips(T,scene);
     attachClip=attachSwivel;
@@ -669,6 +680,10 @@ function loop(){
     });
     dog.visible=!(mode===2&&k===0||mode===4&&k===1);
   });
+  const nearLake=!!lake&&detailed&&rt.rt.meadow&&rt.len-done<80;
+  lake?.update(nearLake,dt,dark,rain);
+  lakeButton.hidden=!(nearLake&&mode===0&&!returning&&rt.len-done<25);
+  if(watchLake&&(lakeButton.hidden||manual))setLake(false);
   garden?.update({enabled:live&&rt.rt.meadow,p,dt,beat,dogs,dark,rain,reduced:quality.reduced});
   $('goHome').hidden=!rt.rt.meadow||returning||done<=0;
   if(ownerHands) { hands[0].copy(ownerHands[0]); hands[1].copy(ownerHands[1]); }
@@ -814,7 +829,8 @@ function loop(){
   }
   updateTrailMap({routeIndex:R,distance:done,total:rt.len,x:p.x,z:p.z,elevation:p.y});
   updateSpatialVisibility(roadMeshes,cam,scene.fog.far);
-  r.render(scene,cam);
+  if(lake)lake.frame(cam,watchLake,dt,()=>r.render(scene,cam));
+  else r.render(scene,cam);
   frames++;maxCalls=Math.max(maxCalls,r.info.render.calls);
   const now=performance.now();
   if(!stats.hidden&&!stats.textContent)stats.textContent=r.info.render.calls+' 次繪製';

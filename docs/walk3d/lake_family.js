@@ -1,0 +1,119 @@
+import {modelBuilder} from '../world/mobility_geometry.js';
+
+// A small loop in the mapped cove east of the end of the park footway.
+// Following the same track at a delay keeps the brood together at turns.
+export function swim(t,i=0){
+  const a=(t-i*1.34)*.115,side=i ? .16*Math.sin(i*3.7):0;
+  const x=-49-(4+side)*Math.cos(a),z=-766+(6+side)*Math.sin(a);
+  return {x,z,yaw:Math.atan2(4*Math.sin(a),6*Math.cos(a)),bob:.012*Math.sin(3*t+i)};
+}
+
+function bird(T,chick){
+  const parts=[],builder=modelBuilder(T);
+  function oval(x,y,z,w,h,d,color){
+    const shape=new T.SphereGeometry(1,10,6).scale(w,h,d).translate(x,y,z);
+    const flat=shape.toNonIndexed(),c=new T.Color(color);
+    const rgb=new Float32Array(flat.attributes.position.count*3);
+    for(let i=0;i<rgb.length;i+=3)c.toArray(rgb,i);
+    flat.setAttribute('color',new T.BufferAttribute(rgb,3));
+    parts.push(flat);shape.dispose();
+  }
+  const coat=chick?0xf6bf4e:0x97613e,head=chick?0xffda69:0x116354;
+  oval(0,.069,0,.17,.132,.308,coat);
+  oval(0,.068,.122,.15,.13,.19,chick?0xffda76:0xc48a5d);
+  oval(0,.212,.172,.101,.056,.099,chick?0xffdd98:0xfff1cd);
+  oval(0,.309,.194,.122,.122,.127,head);
+  oval(0,.28,.339,.081,.029,.097,0xffa128);
+  for(const s of [-1,1]){
+    oval(s*.129,.111,-.05,.056,.088,.208,chick?0xd99136:0x5f4938);
+    oval(s*.171,.122,-.09,.016,.035,.102,chick?0xfce289:0x466993);
+    oval(s*.107,.333,.246,.021,.022,.017,0x161e23);
+    oval(s*.123,.34,.249,.006,.006,.006,0xffffff);
+  }
+  builder.box(0,.142,-.259,.16,.06,.14,coat,.42);
+  parts.push(builder.finish());
+  const geometry=new T.BufferGeometry();
+  for(const key of ['position','normal','color']){
+    const length=parts.reduce((n,g)=>n+g.attributes[key].array.length,0);
+    const data=new Float32Array(length);
+    let offset=0;
+    for(const g of parts){const a=g.attributes[key].array;data.set(a,offset);offset+=a.length;}
+    geometry.setAttribute(key,new T.BufferAttribute(data,3));
+  }
+  parts.forEach(g=>g.dispose());
+  return geometry;
+}
+
+export function lakeFamily(T,scene,water,inside){
+  if(!water)return null;
+  const group=new T.Group(),material=new T.MeshLambertMaterial({vertexColors:true});
+  const adult=new T.Mesh(bird(T,false),material),young=new T.InstancedMesh(bird(T,true),material,3);
+  const trail=new T.InstancedMesh(new T.RingGeometry(.93,1,36).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({color:0xd9fff6,transparent:true,opacity:.58,depthWrite:false}),12);
+  const flashes=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({color:0xcaeee5,transparent:true,opacity:.42,depthWrite:false}),220);
+  const tmp=new T.Object3D(),bank=modelBuilder(T),sparkles=[];
+  let seed=42;
+  const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+  for(let i=0;i<220;i++){
+    const x=-56+29*rnd(),z=-783+32*rnd();
+    if(inside(x,z,water.p))sparkles.push([x,z,rnd()*6.28]);
+  }
+  flashes.count=sparkles.length;
+  for(const center of [-772,-769,-763,-760]){
+    for(let i=0;i<28;i++){
+      const z=center+rnd()*1.6,x=-55.2+(z+765.6)*.066+rnd()*.59;
+      if(!inside(x,z,water.p))continue;
+      const h=.25+.48*rnd();
+      bank.round(x,h/2,z,.003,.017,h,i%2?0x779448:0x546e3a,0,0,.24-rnd()*.5,4);
+      if(i%5===0)bank.round(x,.32,z,.008,.012,.65,0x577435);
+      if(i%5===0)bank.round(x,.68,z,.025,.029,.16,0x965530);
+    }
+  }
+  const reeds=new T.Mesh(bank.finish(),material);
+  for(const o of [young,trail,flashes])o.frustumCulled=false;
+  group.name='Dahu cove';group.visible=false;group.position.y=15.6;
+  group.add(adult,young,trail,flashes,reeds);scene.add(group);
+  const eye=new T.Vector3(),aim=new T.Vector3(),lens=new T.PerspectiveCamera();
+  const saved=new T.Vector3(),rotation=new T.Quaternion();
+  let time=0,blend=0;
+  return {group,update(active,dt,night,rain){
+    group.visible=active;
+    if(!active)return;
+    time+=Math.min(.1,dt);
+    const lead=swim(time);
+    for(let i=0;i<4;i++){
+      const q=i?swim(time,i):lead,scale=i ? .56:1;
+      const o=i?tmp:adult;
+      o.position.set(q.x,q.bob,q.z);o.rotation.set(0,q.yaw,.036*Math.sin(time*2+i));
+      o.scale.setScalar(scale);
+      if(i){o.updateMatrix();young.setMatrixAt(i-1,o.matrix);}
+      for(let j=0;j<3;j++){
+        const s=swim(time-(.22+j*.36)*scale,i);
+        tmp.position.set(s.x,.009+j*.002,s.z);tmp.rotation.set(0,s.yaw,0);
+        tmp.scale.set((.21+j*.083)*scale,1,(.31+j*.068)*scale);
+        tmp.updateMatrix();trail.setMatrixAt(3*i+j,tmp.matrix);
+      }
+    }
+    young.instanceMatrix.needsUpdate=trail.instanceMatrix.needsUpdate=true;
+    flashes.material.opacity+=( (night ? .09:rain ? .22:.42)-flashes.material.opacity)*-Math.expm1(-dt*3);
+    trail.material.opacity+=((night ? .23:.58)-trail.material.opacity)*-Math.expm1(-dt*3);
+    tmp.rotation.set(0,0,0);
+    sparkles.forEach(([x,z,phase],i)=>{
+      const wave=.55+.45*Math.sin(time*1.7+phase);
+      tmp.position.set(x,.006,z+.08*Math.sin(time+phase));tmp.scale.set(.036*wave,1,.62*wave);
+      tmp.updateMatrix();flashes.setMatrixAt(i,tmp.matrix);
+    });
+    flashes.instanceMatrix.needsUpdate=true;
+    const mid=swim(time-1.65);
+    eye.set(mid.x-3.05,16.98,mid.z+1.12);aim.set(mid.x,15.76,mid.z);
+    lens.position.copy(eye);lens.lookAt(aim);
+  },frame(camera,on,dt,draw){
+    blend+=((on?1:0)-blend)*-Math.expm1(-dt*3);
+    if(blend<.001&&!on){blend=0;return draw();}
+    saved.copy(camera.position);rotation.copy(camera.quaternion);
+    camera.position.lerp(eye,blend);camera.position.y+=6*blend*(1-blend);
+    camera.quaternion.slerp(lens.quaternion,blend);
+    try{return draw();}finally{camera.position.copy(saved);camera.quaternion.copy(rotation);camera.updateMatrixWorld();}
+  }};
+}

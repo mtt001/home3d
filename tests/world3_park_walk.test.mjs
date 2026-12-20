@@ -344,3 +344,46 @@ test('Ball shadow tracks turf, softens in flight and switches off in reduced det
   assert.equal(shadow.visible,false);
   garden.update({...frame,beat:null});assert.equal(ball.visible,false);
 });
+
+import {swim,lakeFamily} from '../docs/walk3d/lake_family.js';
+const lake=world.water.find(w=>w.n==='大湖');
+function onLake(x,z,poly){
+  let hit=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const [a,b]=poly[i],[c,d]=poly[j];
+    if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit;
+  }
+  return hit;
+}
+test('Dahu brood and ripples stay offshore and separated through a complete lap',()=>{
+  for(let i=0;i<560;i++){
+    const t=i/10;
+    const ducks=[0,1,2,3].map(k=>swim(t,k));
+    ducks.forEach((q,k)=>{
+      for(const dx of [-.7,.7])for(const dz of [-.7,.7])assert.ok(onLake(q.x+dx,q.z+dz,lake.p));
+      const prev=swim(t-.1,k);
+      assert.ok(Math.hypot(prev.x-q.x,prev.z-q.z)<.075);
+      for(const other of ducks.slice(0,k))assert.ok(Math.hypot(q.x-other.x,q.z-other.z)>.55);
+    });
+  }
+});
+test('Lake view eases in and returns without moving the underlying follow camera',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),cam=new T.PerspectiveCamera();
+  const family=lakeFamily(T,scene,lake,onLake);
+  assert.equal(lakeFamily(T,scene,null,onLake),null);
+  cam.position.set(-69,18,-767);
+  const start=cam.position.clone(),rotation=cam.quaternion.clone();
+  let previous=start.clone();
+  for(let i=0;i<350;i++){
+    family.update(true,1/60,i>90,false);
+    family.frame(cam,i<180,1/60,()=>{
+      assert.ok(previous.distanceTo(cam.position)<1.4);
+      previous.copy(cam.position);
+      if(i===179)assert.ok(cam.position.distanceTo(start)>10);
+    });
+    assert.ok(cam.position.equals(start)&&cam.quaternion.equals(rotation));
+  }
+  assert.ok(previous.distanceTo(start)<.02);
+  family.update(false,.016,false,false);
+  assert.equal(family.group.visible,false);
+});

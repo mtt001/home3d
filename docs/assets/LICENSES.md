@@ -174,3 +174,9 @@ fetch motion for the existing Home3D ball. No external textures or models.
 
 Original procedural ivory bands on the fetch ball, rebound and rolling motion.
 The ball reuses Walk3D’s existing radial contact shadow. No new image files.
+
+### WORLD3 · Dahu cove
+
+Original procedural duck family, wakes, reeds and glints in walk3d/lake_family.js.
+The swimming path and wildlife are illustrative. The existing lake outline
+comes from OpenStreetMap contributors (ODbL). No external images or recordings.
