@@ -109,3 +109,23 @@ test('home cuff and sock clear the floor while the shoe contains the ankle, even
     }
   }
 });
+
+test('floor probes see the tailored hands, not unreferenced stock fingers', {skip}, async()=>{
+  const {avatar}=await load();
+  const stock=avatar.root.getObjectByName('Cylinder002');
+  const g=stock.geometry, {position,skinIndex,skinWeight,normal}=g.attributes;
+  const visible=new Set(g.index.array);
+  assert.ok(visible.size && Math.max(...visible)<position.count);
+  for(const a of Object.values(g.attributes))assert.equal(a.count,position.count);
+  assert.ok(normal.normalized && normal.array instanceof Int16Array);
+  for(let i=0;i<position.count;i++){
+    assert.ok(Math.abs(Math.hypot(normal.getX(i),normal.getY(i),normal.getZ(i))-1)<.01);
+    if(visible.has(i))continue;
+    let w=0;
+    for(let j=0;j<4;j++){
+      const bone=stock.skeleton.bones[skinIndex.array[4*i+j]];
+      if(/^(palm|middlehand|fingers|thumb[12])[._]?[lr]$/i.test(bone.name))w+=skinWeight.array[4*i+j];
+    }
+    assert.ok(w<.55,'a discarded hand would bias the floor measurement');
+  }
+});

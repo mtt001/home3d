@@ -434,7 +434,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const leg = new THREE.SkinnedMesh(g, chino);
       leg.name = `outfit-continuous-trouser-${side}`; torso.add(leg);
       leg.castShadow = leg.receiveShadow = true; leg.updateWorldMatrix(true,false);
-      leg.bind(new THREE.Skeleton(tailored ? [upper,lower,foot] : [upper,lower]), leg.matrixWorld); leg.frustumCulled = false;
+      const legBones = tailored ? new THREE.Skeleton([upper, lower, foot]) : new THREE.Skeleton([upper,lower]);
+      leg.bind(legBones, leg.matrixWorld);
+      leg.frustumCulled = false;
     }
     if (foot) {
       // Foot-bone space: +y runs heel to toe, -z is down. A flat outsole with a little toe spring, and a
@@ -586,8 +588,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     const surfaces = Array.isArray(node.material) ? node.material : [node.material];
     if (!surfaces.some((surface) => surface?.name === 'Skin')) return;
 
-    // Remove the underlying upper/lower arm triangles so the animated skin
-    // cannot cut through the replacement sleeves. Keep the hands and torso.
+    // Strip the stock faces that the tailored outfit replaces.
     const source = node.geometry;
     const sourceIndex = source.getIndex();
     if (sourceIndex && node.skeleton) {
@@ -614,6 +615,33 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             if ((coverage(a) + coverage(b) + coverage(c)) / 3 < 0.55) kept.push(a, b, c);
           }
           groups.push({ start, count: kept.length - start, materialIndex: group.materialIndex });
+        }
+        // Skin bounds and contact probes inspect every vertex, even when no
+        // triangle draws it. Discard the unused stock limbs (including the old
+        // glove). Keep the skull as a contact proxy for pillows during sleep.
+        if (tailored && !Object.keys(geometry.morphAttributes).length) {
+          covered.delete(node.skeleton.bones.findIndex(b => /^head$/i.test(b.name)));
+          const referenced = new Set(kept);
+          const remap = new Uint32Array(si.count), retained = [];
+          for (let v = 0; v < si.count; ++v) {
+            if (!referenced.has(v) && coverage(v) >= .55) continue;
+            remap[v] = retained.length;
+            retained.push(v);
+          }
+          if (retained.length < si.count) {
+            for (const [name, attr] of Object.entries(geometry.attributes)) {
+              // Preserve integer skin indices and packed, interleaved normals.
+              const n = attr.itemSize, stride = attr.data?.stride ?? n;
+              const data = new attr.array.constructor(retained.length * n);
+              for (let j = 0; j < retained.length; j++) {
+                const from = retained[j] * stride + (attr.offset ?? 0);
+                for (let k = 0; k < n; k++) data[n*j+k] = attr.array[from+k];
+              }
+              geometry.setAttribute(name, new THREE.BufferAttribute(data, n, attr.normalized));
+            }
+            for (let j = 0; j < kept.length; j++) kept[j] = remap[kept[j]];
+            geometry.boundingBox = geometry.boundingSphere = null;
+          }
         }
         geometry.setIndex(kept);
         geometry.clearGroups();
