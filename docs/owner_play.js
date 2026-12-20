@@ -218,5 +218,13 @@ export function createPlayPose(T,root,parts,legs=null){
       s.error=arms.reachTo(s.goal,s.side,opts).error;
     }
   }
+  // Measure reach once in the standing bind pose. The first pet or
+  // leash clip may arrive mid-squat, before the training pose fades.
+  // Its shoulder height must never become the reference for later pets.
+  if(palm && parts.armR && parts.foreR){
+    root.updateMatrixWorld(true);
+    right.set(1,0,0).applyQuaternion(root.getWorldQuaternion(rootQ));
+    calibrate();
+  }
   return {restore,apply,palm,arms};
 }

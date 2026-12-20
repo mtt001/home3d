@@ -231,3 +231,22 @@ test('the real idle clip blends in and out over multiple frames including the la
     assert.ok(finished > .4*hz, 'sample the entire return to idle');
   }
 });
+
+test('petting reach is calibrated standing even on the first frame out of a workout', {skip}, async()=>{
+  const dt=1/60;
+  for(const move of ['squat','plank','lunge']){
+    const {avatar, bone, THREE} = await load();
+    const target=new THREE.Vector3(0,40.4,-38);
+    const common={x:0,z:0,yaw:0,dt,visible:true};
+    const workout=lesson(move,1.3,dt);
+    for(let i=0;i<60;i++) avatar.update({...common,exercise:workout.state});
+    // No intervening standing frame. Later interactions must work too.
+    for(let repetition=0;repetition<2;repetition++){
+      for(let i=0;i<66;i++)
+        avatar.update({...common,dogs:[{x:0,y:-52}],play:{phase:'pet',age:i*dt,weight:1,bend:1,target}});
+      const wrist=bone('palmr').getWorldPosition(new THREE.Vector3());
+      assert.ok(wrist.distanceTo(target)<10, move+' pet '+repetition+' wrist offset '+wrist.distanceTo(target));
+      for(let i=0;i<42;i++)avatar.update(common);
+    }
+  }
+});
