@@ -230,3 +230,8 @@ Generated locally on canvas, using the existing footway alignment. No external i
 
 Original procedural canopy, bench and lantern shadow mask, and lamp falloff in
 walk3d/garden_shade.js. No external textures, models or photographs.
+
+### LIFE3 bedtime brushing
+
+Original toothbrush, bristle tufts, foam, rinse tumbler and liquid surface
+generated in life_brush.js. No imported textures, photos or models.
