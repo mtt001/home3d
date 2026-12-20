@@ -1187,3 +1187,45 @@ test('Night glints share one batch, stay at lake height and disappear in rain, d
   flowers.update(.1,true,false);flowers.frame(cam,15.6);
   assert.equal(geo.drawRange.count,0);
 });
+
+import {fetchReply} from '../docs/walk3d/park_game.js';
+test('Both dogs respond after release, with no reward pose during pickup or carry',()=>{
+  const p={x:0,z:0};
+  for(const k of [0,1]){
+    let last;
+    for(let frame=0;frame<=960;frame++){
+      const beat=parkBeat(frame/60),pose=fetchReply(k,beat);
+      const q=parkDog(p,k,beat),base=parkDog(p,k,beat,false);
+      if(k===beat.round){
+        assert.deepEqual(q,base);
+        if(beat.t<=7.08)assert.ok(Object.values(pose).every(x=>x===0));
+        if(beat.t>7.34&&beat.t<7.44){
+          assert.ok(pose.nod>.38&&Math.abs(pose.tilt)>.21);
+          assert.ok(beat.carry===0&&beat.jaw===0);
+        }
+      }else if(beat.t>1.6&&beat.t<6.8){
+        assert.ok(q.z-base.z>.2&&q.x*q.dx<0);
+        assert.ok(base.dx*base.x>0);
+      }
+      if(last){
+        // The active pickup pivot is covered separately. Only the waiting
+        // dog gets a new shoulder turn, including its handoff at 8 seconds.
+        if(k!==beat.round||beat.t===0)assert.ok(Math.hypot(q.dx-last.q.dx,q.dz-last.q.dz)<.05);
+        for(const key of ['nod','tilt','wag','weight']){
+          assert.ok(Math.abs(last.pose[key]-pose[key])<.11,key);
+        }
+      }
+      last={pose,q};
+    }
+    assert.equal(last.pose.weight,0);
+  }
+});
+test('Waiting dogs lift their gaze at the apex, lower it at pickup and perk up for the handoff',()=>{
+  for(const k of [0,1]){
+    const reaction=t=>fetchReply(k,parkBeat((1-k)*8+t));
+    assert.ok(reaction(2.1).nod>.45);
+    assert.ok(reaction(3.85).nod<0);
+    assert.ok(reaction(6.9).nod>.29);
+    assert.ok(Math.abs(reaction(6.9).tilt)>.24);
+  }
+});

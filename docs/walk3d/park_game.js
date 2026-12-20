@@ -53,15 +53,37 @@ export function parkBeat(seconds){
     carry:smooth((t-3.95)/.09)*(1-smooth(releasedFor/.11)),
     size:smooth((t-1.42)/.23)*(1-smooth((t-7.32)/.38))};
 }
-export function parkDog(p,k,beat){
+// The waiting dog steps forward and turns a shoulder towards the throw.
+// Leave the remaining angle to the neck. Finish before the leads swap sides.
+function waiting(t){
+  return smooth((t-.38)/1.14)*(1-smooth((t-6.88)/1.12));
+}
+export function fetchReply(k,beat){
+  const {t,round,lift,reach}=beat;
+  const side=k?-1:1;
+  if(k===round){
+    // Keep the pickup, grip and drop completely independent of the reward.
+    const w=smooth((t-7.08)/.28)*(1-smooth((t-7.43)/.48));
+    return {weight:w,nod:w*(k ? .39 : .47),tilt:side*w*(k ? .33 : .23),
+      wag:w*.31*Math.sin((t-7.08)*(k?18:15))};
+  }
+  const w=waiting(t);
+  const flight=smooth((t-1.4)/.36)*(1-smooth((t-3.55)/.34));
+  const expect=smooth((t-5.94)/.82);
+  return {weight:w,nod:w*(.14+.26*lift*flight-.22*reach+.19*expect),
+    tilt:side*w*(.08+.21*expect),wag:w*(.14+.15*expect)*Math.sin(t*(k?14:11))};
+}
+export function parkDog(p,k,beat,react=true){
   const side=k?-1:1,active=k===beat.round;
   const sniff=active?smooth(beat.t/.65)*(1-smooth((beat.t-1.25)/.65)):0;
   const reach=active?beat.reach:0;
-  const x=p.x+side*(.68+.57*sniff+2.13*reach);
-  const z=p.z+.67+2.95*reach+.16*sniff;
+  const wait=active||!react?0:waiting(beat.t);
+  const x=p.x+side*(.68+.57*sniff+2.13*reach+.075*wait);
+  const z=p.z+.67+2.95*reach+.16*sniff+.22*wait;
   // Turn inward after pickup, hold the heading through release, then reset.
   const turn=active?smooth((beat.t-4.19)/.66)-smooth((beat.t-7.02)/.98):0;
-  const angle=Math.atan2(2.13,2.95)-Math.PI*turn;
+  const angle=Math.atan2(2.13,2.95)-Math.PI*turn
+    -wait*(1.96-.82*beat.reach);
   return {x,z,dx:side*Math.sin(angle),dz:Math.cos(angle)};
 }
 // Rig units are cm. Anchor just below the muzzle, including head tilt and bob.

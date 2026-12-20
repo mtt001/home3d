@@ -658,7 +658,7 @@ function loop(){
   dogs.forEach((dog,k)=>{
     let placement;
     if(live){
-      const q=beat?parkDog(p,k,beat):formation(p,dir,k,playingDogs?dogTime:stride,signal.heel,playBlend,scent);
+      const q=beat?parkDog(p,k,beat,detailed):formation(p,dir,k,playingDogs?dogTime:stride,signal.heel,playBlend,scent);
       const blend=snap?1:1-Math.exp(-dt*7);
       if(!snap&&dog.visible){
         q.x+=(dog.position.x+(p.x-previous.x)-q.x)*(1-blend);
@@ -701,6 +701,7 @@ function loop(){
       standImmediate:snap,
       speed:stepping?Math.min(400,pace*100):0,
       phase:(live?dog.userData.walkPhase:phase*1.6)+k*1.9,
+      reply:beat&&detailed?game.fetchReply(k,beat):undefined,
       ...streetAttention(dog.position,target,investigating,target===friend)
     });
     dog.visible=!(mode===2&&k===0||mode===4&&k===1);
