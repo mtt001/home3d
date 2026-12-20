@@ -677,7 +677,7 @@ function loop(){
     const pace=snap?0:Math.hypot(vx,vz)/Math.max(dt,.001);
     dog.userData.walkPhase=snap?0:(dog.userData.walkPhase||0)+Math.min(.4,pace*dt)*8;
     const stepping=live?pace>.085:moving;
-    dog.position.set(x,floorAt(x,z),z);
+    dog.position.set(x,beat?game.playFloor(x,z,p.x,floorAt,ground):floorAt(x,z),z);
     const yaw=stepping&&live&&!beat?Math.atan2(-vz,vx):Math.atan2(-dz,dx);
     dog.rotation.y=snap||(!live&&reverse)||dog.userData.yaw===undefined?yaw:
       outdoor.approachAngle(dog.userData.yaw,yaw,dt);
@@ -685,6 +685,11 @@ function loop(){
     const sniff=beat?beat.round===k&&(beat.sniff||beat.collect):!stepping&&!signal.heel&&(scent?scent.dog===k:pause>0||Math.sin(dogTime*.72+k*2)> .65);
     const investigating=sniff&&scent?.dog===k;
     const target=investigating?scent:(!signal.heel&&friend)||p;
+    if(game&&(beat||dog.userData.fetchJaw)){
+      const amount=beat?.round===k?beat.jaw:0;
+      game.prepareBite(dog.getObjectByName('head'),amount);
+      dog.userData.fetchJaw=amount;
+    }
     dog.userData.update(dt,{
       state:snap?'stand':stepping?(playingDogs?'chase':'walk'):investigating?'sniff':sniff?'eat':'idle',
       standImmediate:snap,

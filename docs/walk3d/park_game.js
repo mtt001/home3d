@@ -1,3 +1,4 @@
+export {prepareBite} from './fetch_bite.js';
 // The last 20 m after the bridge follow the mapped lakeside footway.
 export function meadowRoute(world,route){
   const [x,z]=route.p.at(-1);
@@ -33,7 +34,9 @@ export function parkBeat(seconds){
   return {round,t,sniff,collect,reach,toss,
     label:sniff?'嗅聞草地・Sniff':t<4.35?'追球・Fetch':'叼球回來・Bring back',
     lift,
-    carry:smooth((t-3.8)/.45)*(1-smooth((t-6.45)/.55)),
+    dip:smooth((t-3.58)/.36)*(1-smooth((t-4.05)/.36)),
+    jaw:smooth((t-3.49)/.29)*(1-.42*smooth((t-3.94)/.15))*(1-smooth((t-6.45)/.35)),
+    carry:smooth((t-3.95)/.09)*(1-smooth((t-6.45)/.55)),
     size:smooth((t-1.42)/.23)*(1-smooth((t-7.1)/.4))};
 }
 export function parkDog(p,k,beat){
@@ -43,7 +46,7 @@ export function parkDog(p,k,beat){
   const x=p.x+side*(.68+.57*sniff+2.13*reach);
   const z=p.z+.67+2.95*reach+.16*sniff;
   // Turn inward after pickup, hold the heading through release, then reset.
-  const turn=active?smooth((beat.t-4.05)/.66)-smooth((beat.t-7.02)/.98):0;
+  const turn=active?smooth((beat.t-4.19)/.66)-smooth((beat.t-7.02)/.98):0;
   const angle=Math.atan2(2.13,2.95)-Math.PI*turn;
   return {x,z,dx:side*Math.sin(angle),dz:Math.cos(angle)};
 }
@@ -54,4 +57,10 @@ export function carryPoint(dog,out){
 }
 export function returnStep(distance,dt,speed){
   return Math.max(0,distance-Math.min(.12,dt)*speed*1.3);
+}
+
+// Share the transition from the raised path to the grass for paws and ball.
+export function playFloor(x,z,center,floorAt,ground){
+  const edge=smooth((Math.abs(x-center)-1.25)/.8);
+  return floorAt(x,z)*(1-edge)+(ground(x,z)+.024)*edge;
 }

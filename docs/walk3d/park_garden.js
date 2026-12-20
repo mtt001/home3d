@@ -1,8 +1,9 @@
+import {fetchBite} from './fetch_bite.js';
 import {meadowGeometry} from './meadow.js';
 import {modelBuilder} from '../world/mobility_geometry.js';
 import {pedestriansLayer} from '../world/layers/pedestrians.js';
 import {createWeather} from '../weather.js';
-import {parkDog,carryPoint,BALL_RADIUS} from './park_game.js';
+import {playFloor,parkDog,carryPoint,BALL_RADIUS} from './park_game.js';
 
 export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
   const root=new T.Group(),meadow=route.sample(route.len),b=modelBuilder(T);
@@ -71,7 +72,7 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
     new T.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false}));
   shadow.name='Fetch contact';root.add(shadow);
   const spin=new T.Vector3();
-  const range=Math.hypot(2.74,3.87);
+  const range=Math.hypot(2.685,3.795);
   ball.name='Fetch ball';
   root.add(ball);scene.add(root);
   const garden=new T.Group();garden.scale.setScalar(.01);scene.add(garden);
@@ -80,9 +81,11 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
   const hemi=scene.children.find(m=>m.isHemisphereLight),sun=scene.children.find(m=>m.isDirectionalLight);
   const glow=new T.PointLight(0xffc975,0,18,1.3);scene.add(glow);
   const moon=new T.Color(0x90baff),mouth=new T.Vector3();
+  const bite=fetchBite(T);
   let dusk=0,wet=0;
   return {update({enabled,p,dt,beat,dogs,dark,rain,reduced}){
     root.visible=enabled&&Math.hypot(p.x-x,p.z-z)<105;
+    if(!root.visible||!beat||beat.size<=.001)bite(null);
     if(root.visible){
       walkers.visible=turf.visible=!reduced;
       if(!reduced)walkers.userData.animate(dt,{greet:true,people:[p,...dogs.map(d=>d.position)].map(q=>[q.x,q.z])});
@@ -90,17 +93,17 @@ export function buildGarden(T,scene,route,ground,floorAt,space,shadowMap=null){
       shadow.visible=ball.visible&&!reduced&&!!shadowMap;
       if(ball.visible){
         const dog=dogs[beat.round],goal=parkDog(p,beat.round,{...beat,reach:1}),side=beat.round?-1:1;
-        const a=p.x+side*.25+(goal.x+side*.18-p.x-side*.25)*beat.toss,c=p.z+(goal.z+.25-p.z)*beat.toss;
+        const a=p.x+side*.25+(goal.x+side*.125-p.x-side*.25)*beat.toss,c=p.z+(goal.z+.175-p.z)*beat.toss;
         // Blend off the raised path onto the turf before the first impact.
-        const edge=Math.max(0,Math.min(1,(Math.abs(a-p.x)-1.25)/.8));
-        const surface=floorAt(a,c)*(1-edge)+(ground(a,c)+.024)*edge;
+        const surface=playFloor(a,c,p.x,floorAt,ground);
         ball.position.set(a,surface+BALL_RADIUS+beat.lift,c);
-        spin.set(3.87,0,-side*2.74).normalize();
+        spin.set(3.795,0,-side*2.685).normalize();
         ball.quaternion.setFromAxisAngle(spin,beat.toss*range/BALL_RADIUS);
         if(beat.t>6.45){
           const dropX=p.x+side*.47,dropZ=p.z+.38;
           ball.position.set(dropX,floorAt(dropX,dropZ)+BALL_RADIUS,dropZ);
         }
+        bite(dog,beat,ball.position);
         carryPoint(dog,mouth);
         ball.position.lerp(mouth,beat.carry);
         ball.scale.setScalar(beat.size);

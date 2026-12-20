@@ -522,3 +522,72 @@ test('Fetch meadow keeps tall flowers out of both runs and respects reduced qual
   garden.update({enabled:true,p,dt:.016,beat:null,dogs:[],dark:false,rain:false,reduced:true});
   assert.equal(turf.visible,false);
 });
+
+import {playFloor} from '../docs/walk3d/park_game.js';
+test('Both jaws open ahead of pickup, meet the grounded ball, lift it and reset on interruption',{skip:!threePath},async()=>{
+  const T=await import(threePath),scene=new T.Scene(),p=new T.Vector3(lawn[0],0,lawn[1]);
+  scene.add(new T.DirectionalLight(),new T.HemisphereLight());
+  scene.background=new T.Color();scene.fog=new T.Fog(0,20,300);
+  const ground=()=>0,pathFloor=()=>.125;
+  const garden=buildGarden(T,scene,{sample:()=>p},ground,pathFloor,space);
+  const dogs=[42,40].map((h,i)=>makeDogRig(T,{id:'狗-'+(i+1),h}).root);
+  const ball=scene.getObjectByName('Fetch ball'),mouth=new T.Vector3();
+  const frame={enabled:true,p,dt:1/60,dogs,dark:false,rain:false,reduced:true};
+  for(const [k,dog] of dogs.entries()){
+    dog.scale.setScalar(.01);
+    const head=dog.getObjectByName('head'),mesh=head.children.find(m=>m.userData.mergedRanges?.['lower-jaw']);
+    const [start,end]=mesh.userData.mergedRanges['lower-jaw'];
+    const chin=()=>mesh.geometry.attributes.position.array.slice(start*3,end*3);
+    const rest=chin();
+    let last;
+    const smooth=parkDog(p,k,parkBeat(8*k+2.4));
+    for(let i=144;i<=275;i++){
+      const beat=parkBeat(8*k+i/60),q=parkDog(p,k,beat);
+      const blend=1-Math.exp(-frame.dt*7);
+      smooth.x+=(q.x-smooth.x)*blend;smooth.z+=(q.z-smooth.z)*blend;
+      dog.position.set(smooth.x,playFloor(smooth.x,smooth.z,p.x,pathFloor,ground),smooth.z);
+      dog.rotation.y=Math.atan2(-q.dz,q.dx);
+      dog.userData.update(frame.dt,{state:beat.collect?'eat':'chase',speed:beat.collect?0:100,phase:i/12});
+      garden.update({...frame,beat});
+      if(i===225){
+        assert.ok(beat.jaw>.95&&beat.carry===0);
+        const open=chin();assert.ok(rest.some((v,j)=>j%3===1&&v-open[j]>3));
+      }
+      if(i>=237)assert.ok(ball.position.distanceTo(carryPoint(dog,mouth))<1e-5,JSON.stringify({k,i,mouth,ball:ball.position,head:head.position}));
+      if(i>=222&&i<=243)assert.ok(Math.abs(ball.position.y-BALL_RADIUS-.024)<1e-6);
+      if(last&&i>=209)assert.ok(last.distanceTo(ball.position)<.055);
+      last=ball.position.clone();
+    }
+    assert.ok(ball.position.y>.16);
+    garden.update({...frame,beat:null});
+    assert.deepEqual(chin(),rest);
+  }
+});
+
+import {prepareBite} from '../docs/walk3d/park_game.js';
+import {sculptFace} from '../docs/dog_naturals.js';
+test('Streamed heads open their actual jaws without losing ear flex or changing the shared geometry',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  for(const id of ['maji','sara']){
+    const bytes=readFileSync(new URL('../docs/assets/dogs/'+id+'-sculpt-v3.glb',import.meta.url));
+    const end=20+bytes.readUInt32LE(12),data=JSON.parse(bytes.toString('utf8',20,end));
+    const head=new T.Group(),mesh=new T.Mesh(),node=data.nodes.find(n=>n.name==='head');
+    const attr=data.accessors[data.meshes[node.mesh].primitives[0].attributes.POSITION];
+    const start=end+8+data.bufferViews[attr.bufferView].byteOffset+(attr.byteOffset||0);
+    const rest=new Float32Array(bytes.buffer,bytes.byteOffset+start,attr.count*3);
+    mesh.geometry.setAttribute('position',new T.Float32BufferAttribute(rest,3));
+    const shared=mesh.geometry;
+    prepareBite(head,1); // model is still loading
+    const flex=head.userData.flex=sculptFace(mesh);
+    const pos=mesh.geometry.attributes.position.array;
+    prepareBite(head,1);
+    head.userData.flex(.5,0);
+    assert.ok(pos.some((v,i)=>i%3===1&&rest[i]-v>2));
+    assert.ok(pos.some((v,i)=>i%3===0&&v-rest[i]>.1));
+    prepareBite(head,0);
+    assert.equal(head.userData.flex,flex);
+    flex(0,0);
+    assert.deepEqual(pos,rest);
+    assert.deepEqual(shared.attributes.position.array,rest);
+  }
+});
