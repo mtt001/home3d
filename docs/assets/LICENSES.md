@@ -258,3 +258,8 @@ walk3d/lake_rain.js. No imported artwork or texture files.
 
 Original procedural milk bottle, label, open rim and marked screw cap in
 life_milk.js. No external textures, photos or models.
+
+### WORLD3 · Folded plumage and bills
+
+Original procedural geometry and vertex colours in `walk3d/lake_family.js`.
+Wing coverts, blue speculum, tail fan, duckling eye stripes and bill details use no external assets.
