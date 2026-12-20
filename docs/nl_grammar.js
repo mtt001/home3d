@@ -1,0 +1,84 @@
+// Closed vocabulary. Never dispatch a recognised substring of an unknown clause.
+const names=['瑪吉','莎拉','兩隻狗'];
+const actors=[
+  /瑪吉|馬吉|magg?ie|maggey|maggy/,
+  /莎拉|沙拉|sarah?|sarra/,
+  /兩隻狗狗?|兩隻|狗狗們|both(?: the)? dogs|both|dogs/,
+  /一隻狗|狗狗?|dog/
+];
+const rooms=[
+  ['廚房','厨房','廚坊','kitchen','kichen','kitcen'],
+  ['臥室1','臥室','房間','主臥','bedroom','bed room','bedrom'],
+  ['客廳','living room','lounge'],['餐廳','dining room'],
+  ['和室','tatami room'],['走道','hallway','hall'],
+  ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
+];
+const actions=[
+  ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:看電視|看tv|watch (?:the )?(?:tv|television))$/],
+  ['workout','主人開始健身',/^(?:主人|owner)?\s*(?:(?:開始)?(?:健身|運動)|(?:start )?(?:a )?(?:work ?out|exercis(?:e|ing)))$/],
+  ['rest','主人停止健身',/^(?:主人)?(?:停止(?:健身|運動)|stop (?:work ?out|exercising))$/],
+  ['off','關閉室內燈',/^(?:關(?:掉|閉)?(?:室內)?燈|lights? off|(?:turn|switch) (?:off (?:the )?lights?|(?:the )?lights? off))$/],
+  ['on','開啟室內燈',/^(?:開(?:啟)?(?:室內)?燈|打開燈|lights? on|(?:turn|switch) (?:on (?:the )?lights?|(?:the )?lights? on))$/],
+  ['fetch','丟球',/^(?:丟球|扔球|玩球|撿球|(?:play )?fetch|throw (?:a |the )?ball)$/],
+  ['meal','開飯',/^(?:開飯|吃飯|餵食|餵|feed|dinner)$/],
+  ['call','叫過來',/^(?:過來|叫過來|來這裡|come(?: here)?|call)$/],
+  ['pet','摸摸頭',/^(?:摸摸頭?|pet)$/],
+  ['sofa','上沙發',/^(?:跳?上沙發|去沙發|(?:jump |get |hop )?on(?:to)? (?:the )?(?:sofa|couch))$/]
+];
+function clock(s){
+  const m=s.match(/^(?:時間|set (?:the )?time to )?(凌晨|早上|上午|下午|晚上|中午)?(\d{1,2}|[一二兩三四五六七八九十]{1,3})(?:(?:點|時)(半|\d{1,2}分?)?|:(\d\d))?\s*(am|pm)?$/);
+  if(!m||(!m[1]&&!m[3]&&!m[4]&&!m[5]&&!/[點時]/.test(s))||m[1]&&m[5])return;
+  const number=m[2].replace('兩','二');
+  let h=Number(number);
+  if(Number.isNaN(h)){
+    if(!/^(?:[一二]?十)?[一二三四五六七八九]?$/.test(number))return;
+    const [a,b]=number.split('十'),digit=x=>'一二三四五六七八九'.indexOf(x)+1;
+    h=b===undefined?digit(a):(digit(a)||1)*10+(b?digit(b):0);
+  }
+  const min=m[3]==='半'?30:parseInt(m[3]||m[4]||0,10);
+  if(h>23||min>59)return;
+  if(m[1]||m[5]){
+    if(h<1||h>12)return;
+    h=h%12+(/下午|晚上|中午|pm/.test(m[1]||m[5])?12:0);
+  }
+  return {kind:'time',minute:h*60+min,label:'台北時間 '+[h,min].map(n=>String(n).padStart(2,'0')).join(':')};
+}
+const clean=s=>s.normalize('NFKC').toLowerCase().trim().replace(/[。!.,，、]+$/,'').replace(/\s+/g,' ').replace(/^(?:請|幫我|please )/,'').trim();
+export function parse(text,choice){
+  if(text.length>200)return {error:'指令過長，請分次輸入'};
+  const parts=clean(text).replace(/^(?:先|first )/,'').split(/然後|接著|再|\b(?:and )?then\b/);
+  if(parts.length>6)return {error:'一次最多六步'};
+  let previous=choice;
+  const steps=[];
+  for(const [i,raw] of parts.entries()){
+    let s=clean(raw.replace(/^[,，、 ]+/,''));
+    const time=clock(s);
+    if(time){steps.push(time);continue;}
+    const matches=actors.map((r,j)=>[r,j]).find(([r])=>r.test(s));
+    let dog=matches?.[1];
+    if(matches)s=s.replace(matches[0],'').replace(/\bthe\s*$/,'').replace(/\s+/g,' ').trim();
+    const room=rooms.find(row=>row.includes(s.replace(/^(?:帶著?|讓|請)?(?:走到|前往|去|到)|^(?:(?:walk|take|bring|go|head) )?(?:the )?to (?:the )?/,'').trim()));
+    const action=actions.find(([, ,r])=>r.test(s));
+    if(!room&&!action)
+      return {error:'第 '+(i+1)+' 步還沒看懂，試試下方例句'};
+    const [kind,verb]=room?['room','去'+room[0].replace('1','')]:action;
+    if(['tv','workout','rest','off','on'].includes(kind)){
+      if(matches)return {error:'這個動作不適用於狗狗'};
+      steps.push({kind,label:verb});continue;
+    }
+    dog=dog===3?choice:dog??previous??(['room','sofa','pet'].includes(kind)?undefined:2);
+    if(dog==null)return {error:'哪一隻狗？ Which dog?',ask:true};
+    previous=dog;
+    steps.push({kind,dog,room:room?.[0],label:names[dog]+' → '+verb});
+  }
+  return {steps};
+}
+const examples=['帶瑪吉去廚房','莎拉上沙發','主人去看電視','開始健身','丟球','晚上八點','先去廚房再上沙發','關燈',
+  'walk the dogs to the bedroom','Sara on the sofa','watch TV','lights off','play fetch','feed the dogs','lights on then start workout',
+  ...names.flatMap(n=>rooms.map(([r])=>n+'去'+r.replace('1',''))),
+  ...['Maggie','Sarah'].flatMap(n=>rooms.map(r=>n+' to the '+r.find(v=>/[a-z]/.test(v))))];
+export function suggest(text){
+  const s=clean(text).split(/再|然後|\bthen\b/).pop().trim();
+  const hits=examples.filter(v=>clean(v).includes(s));
+  return (hits.length?hits:examples).slice(0,4);
+}

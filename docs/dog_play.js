@@ -324,11 +324,12 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     }else begin(brain,action);
   }
   // Use a real pointer release on iPad; suppress only its synthetic follow-up click.
+  const commands=new Map();
   for(const btn of ui.querySelectorAll('button[data-play],button[aria-controls]')){
     const press=()=>{
       if(btn===toggle){show(menu.hidden);return;}
       const action=btn.dataset.play,id=action==='touch'?touch.dataset.id:who.value;
-      command(action+':'+id,(id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗')+' → '+btn.textContent,t=>{
+      return command(action+':'+id,(id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗')+' → '+btn.textContent,t=>{
         task=t;
         t.stop=()=>{game.automatic=false;cancel();};
         if(!context().enabled||id&&!visible(id))return t.fail('狗狗目前不在場');
@@ -340,6 +341,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         else if(!actor&&!game.phase)t.fail('主人走不到客廳，請移開障礙物');
       },'play');
     };
+    commands.set(btn.dataset.play,press);
     let last=-Infinity;
     btn.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();last=performance.now();press();}});
     btn.addEventListener('click',e=>{if(!e.detail||performance.now()-last>600)press();});
@@ -438,5 +440,5 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     }
     ball.rotation.y+=dt*(b?.weight?1:7);ball.rotation.x+=dt*2;
   }
-  return {tick,render,game,get needs(){return needs;}};
+  return {tick,render,game,runCommand(action,id){who.value=id;return commands.get(action)?.();},get needs(){return needs;}};
 }

@@ -162,4 +162,9 @@ export function installSolar({T,toon,scene,renderer,sun,hemisphere,interiorFill,
   document.querySelector('#daylightToggle').addEventListener('click',stop,true);
   window.addEventListener('home3d:daylight',stop,true);
   rain.addEventListener('change',()=>{if(saved){pause();live=false;record=null;sky.value=rain.value;update()}});
+  return ({kind,minute})=>{
+    if(!saved){start();panel.hidden=true;}
+    if(kind==='time'){time.value=minute;time.oninput();}
+    else {lamp.checked=kind==='on';lamp.onchange();}
+  };
 }

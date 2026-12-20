@@ -313,7 +313,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   let tvWalk;
   function watchTV(){
     const exiting=events.isSeated()&&!events.isFurnitureSeated();
-    command(exiting?'leaveTV':'watchTV',exiting?'主人 → 退出電視':'主人 → 坐下看電視',t=>{
+    return command(exiting?'leaveTV':'watchTV',exiting?'主人 → 退出電視':'主人 → 坐下看電視',t=>{
       if(!active)return t.fail('請先進入室內走動');
       if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
@@ -408,7 +408,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   }
   function toggleWorkout() {
       const stop=workout.phase==='on';
-      command(stop?'rest':'workout',stop?'主人 → 停止健身':'主人 → 健身',t=>{
+      return command(stop?'rest':'workout',stop?'主人 → 停止健身':'主人 → 健身',t=>{
         if(!active)return t.fail('請先進入第一人稱');
         workoutTask=t;
         t.stop=()=>{stopWorkout();cancelMapNavigation();route=[];};
@@ -793,6 +793,13 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:!!playActor?.walking,play:playActor?.gesture,holdLeash:false,crouched:false,seated:false,seatOffset:0,dogs,cx,cy,visible:true,dt});
   }
   return {
+    runOwnerCommand(kind){
+      if(kind==='tv'&&!(events.isSeated()&&!events.isFurnitureSeated()))return watchTV();
+      if(kind==='workout'&&workout.phase!=='on')return toggleWorkout();
+      if(kind==='rest'&&workout.phase==='on')return toggleWorkout();
+      if(kind==='rest'&&workout.phase==='walking')workoutTask?.cancel();
+      return command('already-'+kind,kind==='tv'?'主人看電視':kind==='rest'?'主人休息':'主人健身',t=>t.done());
+    },
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
     followOwner(){

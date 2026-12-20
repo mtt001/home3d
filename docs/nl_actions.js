@@ -1,0 +1,76 @@
+import {command,explain} from './command_feedback.js';
+
+const ids=['狗-1','狗-2'];
+export function dogTrip(step,{brain,rooms},ticket){
+  const b=brain(), dogs=step.dog===2?ids:[ids[step.dog]];
+  if(!b||b.guiding||dogs.some(id=>!b.poses.some(p=>p.id===id)||b.isPlaying(id))){
+    ticket.fail('狗狗不在場或正在互動');return;
+  }
+  const jobs=[];
+  let timer;
+  const stop=()=>{clearTimeout(timer);for(const job of jobs)job.cancel();};
+  const fail=reason=>{stop();ticket.fail(reason);};
+  ticket.stop=stop;
+  if(step.kind==='room'){
+    const room=rooms.find(r=>r.name.startsWith(step.room));
+    for(const id of dogs){
+      const goal=b.tripGoal(id,room?.points,jobs[0]?.goal),token={trip:true};
+      if(!goal||!b.playMove(id,goal,95,token))return fail('找不到安全路線，請確認通道');
+      const pose=b.poses.find(p=>p.id===id);
+      jobs.push({goal,cancel:()=>b.playEnd(token),get state(){
+        if(!b.ownsMove(token))return 'fail';
+        return pose.playArrived&&Math.hypot(pose.x-goal.x,pose.y-goal.y)<15?'done':'running';
+      }});
+    }
+  }
+  const deadline=Date.now()+60000;
+  function check(){
+    if(ticket.state!=='running')return stop();
+    if(brain()!==b||jobs.some(j=>j.state==='fail'))return fail('動作中斷，請確認狗狗與家具位置');
+    if(Date.now()>deadline)return fail('等待逾時，請清出通道');
+    const count=jobs.filter(j=>j.state==='done').length;
+    if(count===dogs.length){
+      if(step.kind==='room')stop();
+      ticket.done();return;
+    }
+    // The landing zone can only serve one jump at a time.
+    if(step.kind==='sofa'&&count===jobs.length){
+      const job=b.requestSofa(dogs[count]);
+      if(!job)return fail('沙發或起跳處忙碌，請稍後再試');
+      jobs.push(job);
+    }
+    ticket.progress((step.kind==='sofa'?'前往沙發':'走向房間')+' '+count+'/'+dogs.length);
+    timer=setTimeout(check,100);
+  }
+  check();
+}
+
+export function dispatch(step,ctx){
+  const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
+  if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
+  if(['room','sofa'].includes(kind))return command(label,label,t=>dogTrip(step,ctx,t),'dogTrip');
+  if(['time','on','off'].includes(kind))return command(label,label,t=>{solar(step);t.done();});
+  if(['tv','workout','rest'].includes(kind)){
+    if(!fpv.active&&kind!=='rest')fpv.setActive(true);
+    if(!fpv.active)return explain(kind,label,'請先進入走動模式');
+    return fpv.runOwnerCommand(kind);
+  }
+  if(kind==='pet'&&fpv.active)return explain(kind,label,'請先退出走動，或走近狗狗按摸摸');
+  return play.runCommand(kind,ids[dog]||'');
+}
+
+// Each child keeps its native feedback and cancellation. No fixed-duration
+// guesses about when an animation, route or interaction has finished.
+export function sequence(steps,run,later=setTimeout){
+  let current,index=0;
+  function next(){
+    if(current?.state==='running')return later(next,100);
+    if(current&&current.state!=='done'||index===steps.length)return;
+    const step=steps[index++];
+    try{current=run(step);}catch{current=null;}
+    if(!current)return explain('nl-error',step.label,'動作尚未就緒，請重試');
+    if(index<steps.length)later(next,550);
+  }
+  next();
+  return ()=>{index=steps.length;current?.cancel();};
+}
