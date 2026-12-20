@@ -268,6 +268,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   for (const bone of Object.values(parts)) if (bone) saved.set(bone, new THREE.Quaternion());
   const shoulders = [side('shoulder','l'), side('shoulder','r')];
   const clavicleRest = shoulders.map(b => b ? b.position.clone() : null);
+  const shirtGuides = ['l','r'].map(s => parts.torso?.getObjectByName?.('shirt-yoke-'+s));
+  const armAtRest = new THREE.Vector3();
   let rolledShoulders = false;
   for (const bone of shoulders) if (bone) saved.set(bone, new THREE.Quaternion());
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -752,7 +754,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (exSaved) { neckBone?.quaternion.copy(exNeck); headBone?.quaternion.copy(exHead); exSaved = false; }
     if (!touched) return;
     if (rolledShoulders) {
-      for(let i=0; i<2; i++) if(shoulders[i]) shoulders[i].position.copy(clavicleRest[i]);
+      for (let i = 0; i < 2; i++) {
+        if (shoulders[i]) shoulders[i].position.copy(clavicleRest[i]);
+        shirtGuides[i]?.position.set(0,0,0);
+      }
       rolledShoulders = false;
     }
     parts.footL.position.copy(ankles[0]);
@@ -979,13 +984,21 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         // Let the shoulder blade glide up the ribcage as the collarbone arcs.
         const lift=(spec.shrug || 0)*w;
         exDir.y += .28*lift;
+        const guide = shirtGuides[i];
+        if (guide) parts.torso.worldToLocal(arm.getWorldPosition(armAtRest));
+        clavicleRest[i].copy(clavicle.position);
+        rolledShoulders = true;
         if (lift) {
-          clavicleRest[i].copy(clavicle.position);
-          rolledShoulders = true;
           tip.y += lift*.72;
           clavicle.position.copy(clavicle.parent.worldToLocal(tip));
         }
         reorient(clavicle, qAim.setFromUnitVectors(exTmp.normalize(),exDir.normalize()));
+        if (guide) {
+          // Transfer the socket displacement in shirt space. Keeping this
+          // independent of arm rotation avoids twisting the edge on a raise.
+          parts.torso.worldToLocal(arm.getWorldPosition(guide.position)).sub(armAtRest);
+          guide.updateMatrixWorld(true);
+        }
       }
     }
     // legs

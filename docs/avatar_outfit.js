@@ -103,6 +103,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   // A single indexed surface per sleeve. Its bind pose is measured in torso
   // space, with a tapered root buried in the shirt and a smooth elbow bend.
   const torso = bone(/^torso$/i);
+  const sleeveSides = 18;
   for (const side of ['l', 'r']) {
     const joint = (name) => bone(new RegExp(`^${name}[._]?${side}$`, 'i'));
     const upper = joint('upperarm'), lower = joint('lowerarm'), palm = joint('palm');
@@ -116,7 +117,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     inward.normalize();
     const root = shoulder.clone().addScaledVector(inward, 0.4);
     const curve = new THREE.CatmullRomCurve3([root, shoulder, elbow, wrist]);
-    const bodyRings = 27, cuffRings = 5, rings = bodyRings + cuffRings, sides = 18;
+    const bodyRings = 27, cuffRings = 5, rings = bodyRings + cuffRings, sides = sleeveSides;
     const positions = [], indices = [], skinIndices = [], weights = [], shade = [];
     const smooth = (a, b, x) => {
       const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -1171,7 +1172,18 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     const tint = new THREE.Color(), portraitUV = [];
     const shirtPanel = /^outfit-(smooth-shirt-torso|collar|breast-pocket.*|pocket-flap|placket)$/;
     const shoulders = [bone(/^upperarm[._]?r$/i), bone(/^upperarm[._]?l$/i)];
+    // A shoulder blade translates the fabric before the upper arm rotates.
+    // Give only the outer yoke that translation, without twisting the collar.
+    // These two anchors stay identical to the torso outside shoulder rolls.
+    const yokes = tailored && shoulders.every(Boolean) && ['r','l'].map(side => {
+      const anchor = new THREE.Bone();
+      anchor.name = 'shirt-yoke-' + side;
+      torso.add(anchor);
+      anchor.updateWorldMatrix(true, false); // take the same bind transform as the torso
+      return boneSlot(anchor);
+    });
     const push = (geometry, mesh, lookup, flip) => {
+      const sleeve = yokes && /^outfit-continuous-sleeve-([lr])$/.exec(mesh.name);
       const source = mesh.material, base = positions.length / 3;
       const p = geometry.attributes.position, n = geometry.attributes.normal, c = geometry.attributes.color;
       const si = geometry.attributes.skinIndex, sw = geometry.attributes.skinWeight;
@@ -1193,14 +1205,22 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         glow.push(source.isMeshBasicMaterial ? 1 : 0);
         if (si) {
           const ix = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)], wx = [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)];
-          for (let k = 0; k < 4; k++) { skinIndices.push(wx[k] > 0 ? boneSlot(lookup[ix[k]]) : 0); skinWeights.push(wx[k]); }
+          if (sleeve && wx[0] && !wx[3]) {
+            const guide = yokes[Number(sleeve[1]==='l')];
+            const share = wx[0] * THREE.MathUtils.smoothstep(Math.floor(i/sleeveSides), 1, 9);
+            skinIndices.push(0, boneSlot(lookup[ix[1]]), boneSlot(lookup[ix[2]]), guide);
+            skinWeights.push(wx[0]-share, wx[1], wx[2], share);
+          } else {
+            for (let k = 0; k < 4; k++) { skinIndices.push(wx[k] > 0 ? boneSlot(lookup[ix[k]]) : 0); skinWeights.push(wx[k]); }
+          }
         } else if (shirtPanel.test(mesh.name) && shoulders.every(Boolean)) {
           // A little sleeve tension lifts the outer yoke. Keep the collar and hem fixed.
           const x = p.getX(i), y = p.getY(i);
           const pull = .15 * THREE.MathUtils.smoothstep(Math.abs(x), .26, .53)
             * THREE.MathUtils.smoothstep(y, .07, .58);
-          skinIndices.push(0,boneSlot(shoulders[Number(x>0)]),0,0);
-          skinWeights.push(1-pull,pull,0,0);
+          const glide = yokes ? pull * 3.4 : 0;
+          skinIndices.push(0,boneSlot(shoulders[Number(x>0)]),yokes ? yokes[Number(x>0)] : 0,0);
+          skinWeights.push(1-pull-glide,pull,glide,0);
         } else if (mesh.name === 'outfit-neck') {
           const w = THREE.MathUtils.smoothstep(p.getY(i), tailored ? .93 : .85, tailored ? 1.23 : 1.11);
           skinIndices.push(0,boneSlot(lookup),0,0);

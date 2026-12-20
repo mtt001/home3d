@@ -520,9 +520,14 @@ function warmPose(o,move,t) {
   if(id==='shoulderRoll'){
     // A step every 0.75 s under a much slower shoulder circle. Finish
     // each group of five at the same neutral position before reversing.
-    const a=2*Math.PI*sm(p);
-    o.shrug=(1-Math.cos(a))*2.15;
-    o.protract=(rep%10<5?-1:1)*3.65*Math.sin(a);
+    // Let the shoulder travel through the low point between circles.
+    // Ease in only at the beginning of a set and out at its reversal.
+    const first = rep%5 === 0, last = rep%5 === 4;
+    const turn = first && p < .5 ? p - p*(1-2*p)**3
+      : last && p > .5 ? p + (1-p)*(2*p-1)**3 : p;
+    const angle = 2*Math.PI*turn;
+    o.shrug=(1-Math.cos(angle))*2.24;
+    o.protract=(rep%10<5?-1:1)*4.45*Math.sin(angle);
     // Keep a gentle chin tuck for the whole set, not a bob per step.
     o.headUp=-.056*fade;
   }
