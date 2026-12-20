@@ -1,3 +1,5 @@
+import {dragonflies} from './lake_dragonflies.js';
+
 // Small pockets on either side of the swimming loop. The centre of each
 // flower sits beside a notched pad, leaving the birds' feeding lane open.
 export const lilyBeds=[
@@ -8,7 +10,7 @@ export const lilyBeds=[
 ];
 
 export function lakeLilies(T,water,inside){
-  const positions=[],closed=[],colors=[];
+  const positions=[],closed=[],colors=[],beds=[];
   const tint=new T.Color();
   function vertex(point,color){
     positions.push(point[0],point[1],point[2]);
@@ -21,6 +23,7 @@ export function lakeLilies(T,water,inside){
   for(const [i,[x,z,scale]] of lilyBeds.entries()){
     if(![-.47,.47].every(dx=>[-.47,.47].every(dz=>inside(x+dx,z+dz,water.p))))continue;
     const theta=i*2.4;
+    if(i===4||i===6||i===9)beds.push({x,z,scale,angle:theta,delay:beds.length*3.3,blue:i!==6});
     const at=(r,t,h)=>[x+r*scale*Math.cos(t),h,z+r*scale*Math.sin(t)];
     for(let j=0;j<4;j++){
       const angle=theta+j*1.59,r=(.136+.026*Math.cos(j*2+i))*scale;
@@ -61,9 +64,12 @@ export function lakeLilies(T,water,inside){
   geometry.computeVertexNormals();
   const mesh=new T.Mesh(geometry,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}));
   mesh.name='Dahu water lilies';
+  const insects=dragonflies(T,beds);
+  if(insects)mesh.add(insects.mesh);
   let age=0;
   return {mesh,update(dt,night,rain){
     age+=Math.min(.1,dt);
+    insects?.update(age,dt,night,rain);
     mesh.position.y=.004*Math.sin(age*2.2);
     const weights=mesh.morphTargetInfluences;
     weights[0]+=((night?1:rain ? .26 : 0)-weights[0])*-Math.expm1(-dt*1.9);

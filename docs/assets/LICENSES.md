@@ -269,3 +269,8 @@ Original procedural dinner morsel and garnish in life_bite.js. No external asset
 
 Original procedural neck animation in `walk3d/lake_family.js` and matching
 water silhouettes in `walk3d/lake_surface.js`. Reuses the existing duckling mesh and colours.
+
+### WORLD3 · Lily skimmers
+
+Original procedural dragonfly meshes, wing animation, projected shadows
+and flight paths in `walk3d/lake_dragonflies.js`. No external assets.
