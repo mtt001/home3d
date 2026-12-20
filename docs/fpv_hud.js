@@ -206,8 +206,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
     }
     @media(max-width:700px) and (orientation:portrait){
       #stage[data-fpv-workout="1"] .workout-panel{width:clamp(210px,59vw,254px);max-height:calc(100% - 245px - env(safe-area-inset-top))}
-      #stage[data-fpv-workout="1"] .fpv-mini-map.radar:not(.collapsed){width:clamp(74px,calc(100vw - 263px),112px)!important}
-      #stage[data-fpv-workout="1"] .fpv-mini-map.radar:not(.collapsed) .head button{left:0;top:116px;transform:none}
+      #stage:is([data-fpv-recap="1"],[data-fpv-workout="1"]) .fpv-mini-map.radar:not(.collapsed){width:clamp(74px,calc(100vw - 263px),112px)!important}
+      #stage:is([data-fpv-recap="1"],[data-fpv-workout="1"]) .fpv-mini-map.radar:not(.collapsed) .head button{left:0;top:116px;transform:none}
       /* During a demo both sticks remain available to walk away. Keep the
          shoes clear of the dials and fit transient feedback between them. */
       #stage[data-fpv-workout="1"] .fpv-input :is(.joy-area,.look-joy){width:84px;height:84px;bottom:calc(96px + env(safe-area-inset-bottom))!important}
@@ -220,7 +220,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       #stage[data-fpv-workout="1"] .fpv-orbit{display:flex;top:42%;transform:none;right:max(16px,env(safe-area-inset-right))}
       #stage[data-fpv-workout="1"] .fpv-orbit[hidden]{display:none}
       #stage[data-fpv-recap="1"] .fpv-cardboard-toggle,
-      #stage[data-fpv-workout="1"] .fpv-cardboard-toggle{transform:none;left:max(10px,env(safe-area-inset-left));top:34%;bottom:auto;min-height:44px}
+      #stage[data-fpv-workout="1"] .fpv-cardboard-toggle{transform:none;left:max(134px,calc(130px + env(safe-area-inset-left)));top:25%;bottom:auto;min-height:44px}
     }
   </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="wp-recap" hidden>
     <strong></strong><p aria-live="polite"><span></span> <span></span></p>
