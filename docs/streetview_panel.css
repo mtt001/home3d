@@ -31,3 +31,13 @@ body.street-mode .tools #bcompare {position:static}
 .street-actions { display:flex; gap:8px; padding:6px 12px 0; flex-wrap:wrap; }
 #streetCompare p { margin:6px 12px; color:#425970; font-size:14px; }
 .street-slot { grid-template-rows:minmax(0,1fr); overflow:auto; }
+.street-actions { align-items:center; font-size:14px; }
+.street-actions select,.street-actions label { min-height:44px; display:flex; align-items:center; gap:5px; }
+.street-actions select { font:inherit; border:1px solid #c4d2e1; border-radius:9px; padding:0 8px; color:#244976; background:white; }
+.street-actions input[type=range] { width:105px; accent-color:#265a84; }
+.street-actions input[type=checkbox] { width:20px; height:20px; }
+#streetCompare output { margin:6px 12px 0; font-size:14px; font-variant-numeric:tabular-nums; color:#244976; }
+#stage > .street-slot { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:1; }
+#stage > .street-slot iframe { pointer-events:none; }
+#streetCompare:not([hidden]) { overflow:auto; }
+#streetCompare .street-slot { min-height:200px; }

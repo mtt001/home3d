@@ -103,3 +103,9 @@ Original procedural artwork and audio by the Home3D project in `home_weather.js`
 night skyline, headlight pools and filtered thunder. No external media files.
 Weather data from [Open-Meteo](https://open-meteo.com/) under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), rounded and classified for the HUD.
+
+## HOME3D-ASTRA-STREET2 · 金湖路近景
+
+Original procedural geometry and materials in `world/layers/jinhu_detail.js` and
+`world/layers/street_life.js`, 2026-12-20. The fittings use existing project
+observations and model coordinates. No additional images, fonts or external assets.

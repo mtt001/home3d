@@ -105,7 +105,8 @@ export function buildStorefronts(THREE, parent, cx, cy) {
     draw(g);
     if(panels&&!baked.length) cornerTex.lightboxFinish?.(g,panels,h,signCanvases+1);
     signCanvases++; signBytes+=Math.round(c.width*c.height*4*4/3);
-    const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
+    const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=globalThis.navigator?.maxTouchPoints>1?4:8;
+    tex.minFilter=THREE.LinearMipmapLinearFilter;
     const m=signMat(tex,opaque), mesh=plane(w,h,m,...place);
     mesh.renderOrder=2;
     dusk.duskDrive?.(mesh,e=>{m.emissiveIntensity=.18+.62*e*(clock.signPower?.value??1);});
