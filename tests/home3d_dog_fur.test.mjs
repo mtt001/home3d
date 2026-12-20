@@ -40,6 +40,12 @@ for(const dog of ['maji','sara'])test(dog+' sculpt instances preserve pigments a
   assert.match(face.fragmentShader,/catchlight/);
   assert.match(face.vertexShader,/pinna/);
   assert.match(rib.fragmentShader,/flank/);
+  assert.match(rib.vertexShader,/transformed=coatCurve/);
+  const fin={...T.ShaderLib.standard,uniforms:{}};
+  layers[0].material.onBeforeCompile(fin);
+  assert.match(fin.vertexShader,/coatCurve\(mix/);
+  assert.equal(fin.uniforms.flexion,rib.uniforms.flexion);
+  assert.equal(fin.uniforms.settle,rib.uniforms.settle);
   const whisk=root.getObjectByName('dog-whiskers');
   step(1,{speed:98,phase:2,cameraDistance:85});
   step(.1,{cameraDistance:85});
@@ -65,4 +71,25 @@ test('render meter discards warmup and hidden frames',()=>{
   for(let i=1;i<=300;i++)tick(16*i);
   assert.match(output.textContent,/medium.*p50 16.00.*p95 16.00/);
   doc.hidden=true;tick(4820);assert.match(output.textContent,/暖機/);
+});
+
+import {posture} from '../docs/dog_fur_motion.js';
+test('counterbalance follows the stride, sleep settles the coat, rolling releases it',()=>{
+  for(const sara of [true,false]){
+    const motion={settle:{},sleep:{},flexion:{},sideCurl:{}};
+    const pose=posture(sara,motion);
+    const sample=(gait,travel,rest,roll)=>{
+      const head={position:{y:0,z:0},rotation:{x:0,y:0,z:0}},tail={rotation:{y:0,z:0}};
+      pose(head,tail,gait,1,travel,rest,rest,roll,42);
+      return {head,tail};
+    };
+    const a=sample(1.5,1,0,0);
+    assert.ok(motion.flexion.value>0&&a.tail.rotation.y<0);
+    const b=sample(1.5+Math.PI,1,0,0);
+    assert.ok(motion.flexion.value<0&&b.tail.rotation.y>0);
+    const asleep=sample(0,0,1,0);
+    assert.ok(asleep.head.position.y<0&&motion.settle.value===1&&motion.sleep.value===1);
+    sample(0,0,1,1);
+    assert.equal(motion.settle.value,0);
+  }
 });
