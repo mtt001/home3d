@@ -22,6 +22,7 @@ test('extended Taipei schedule and film replay visit reachable 4C stations', () 
         const a = station(id, M.furniture, nav, start);
         assert.ok(a, id);
         assert.ok(a.path.every((p) => nav.free(p.x, p.y)));
+        if (id === 'fridge') assert.ok(a.focus.x - a.end.x >= 42, 'room for the door sweep');
         if (id === 'balcony') assert.ok(a.end.x < 52);
         const camera = direct({ dx: 100, dz: 50, y: 150, targetY: 80 }, a.end, M.walls, {
           ...a,
