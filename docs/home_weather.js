@@ -40,6 +40,15 @@ export function districtFeed(show){
   document.addEventListener('visibilitychange',refresh);
   refresh();
 }
+// Solar starts automatically. Only an explicitly simulated clock owns precipitation.
+export function conditions(mode,reading,simulation){
+  const manual=mode==='real'&&simulation?.live===false;
+  const storm=mode==='typhoon',live=mode==='real'&&!manual;
+  const wet=manual?simulation.wet:live?reading.wet:storm||mode==='rain';
+  const mist=live?reading.mist:mode==='fog';
+  const cloud=manual?0:wet?.94:mist?.78:live?reading.cloud:0;
+  return {storm,wet,mist,cloud,manual};
+}
 export function lunarPhase(ms){
   const cycles=(ms-Date.UTC(2000,0,6,18,14))/(29.530588853*86400000);
   return cycles-Math.floor(cycles);
@@ -168,16 +177,14 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
   let reading=clear,wet=false,cloud=0,mist=false,storm=false,simulation=null;
   function apply(){
     const mode=select.value,live=mode==='real';
-    storm=mode==='typhoon';
-    wet=live?(simulation?.wet??reading.wet):storm||mode==='rain';
-    mist=live?!simulation&&reading.mist:mode==='fog';
-    cloud=live&&simulation?0:wet?.94:mist?.78:live?reading.cloud:0;
-    if(!simulation||!live){
+    const state=conditions(mode,reading,simulation);
+    ({storm,wet,mist,cloud}=state);
+    if(!state.manual){
       old.value=wet?'rain':'sunny';weather.setRain(wet);
     }
     const icon=storm?'⚡':wet?'☂':mist?'≋':cloud>.55?'☁':daylight.period==='night'?'☾':'☀';
     hud.textContent=icon+' '+(reading.temp??'—')+'°C';
-    menu.querySelector('small').textContent=(live?(simulation?'日照模擬':reading.temp==null?'無資料，晴天備援':'即時'):select.selectedOptions[0].textContent+'預覽')+'，氣溫為實況';
+    menu.querySelector('small').textContent=(live?(state.manual?'日照模擬':reading.temp==null?'無資料，晴天備援':'即時'):select.selectedOptions[0].textContent+'預覽')+'，氣溫為實況';
   }
   document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.open=false});
   menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;hud.focus()}});

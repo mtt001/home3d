@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeDogBrain} from './dog_brain.js';
-import {observation,lunarPhase,districtFeed} from './home_weather.js';
+import {observation,lunarPhase,districtFeed,conditions} from './home_weather.js';
 const data={temperature_2m:18.7,cloud_cover:91,precipitation:0,weather_code:61};
 test('district feed rejects malformed values and recognises fog / showers',()=>{
   assert.deepEqual(observation(data),{temp:19,cloud:.91,wet:true,mist:false});
@@ -56,4 +56,14 @@ test('rain, thunder shelter and busy preemption use normal dog routes',()=>{
   assert.ok(near);
   room.busy=true;
   assert.ok(b.update(.05).every(p=>!p.activity));
+});
+
+test('automatic solar clock preserves district weather and manual simulation owns its rain',()=>{
+  const rain=observation(data),clock={live:true,wet:false};
+  assert.equal(conditions('real',rain,clock).wet,true);
+  assert.ok(conditions('real',rain,clock).cloud>.8);
+  assert.equal(conditions('real',rain,{...clock,live:false}).wet,false);
+  assert.equal(conditions('clear',rain,clock).wet,false);
+  assert.equal(conditions('typhoon',rain,clock).storm,true);
+  assert.equal(conditions('fog',rain,clock).mist,true);
 });
