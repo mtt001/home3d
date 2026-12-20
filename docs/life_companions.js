@@ -1,5 +1,6 @@
 // Use the ordinary dog grid for the approach. The lap arc is visual only:
 // the simulation keeps the free takeoff cell for the dog's return.
+import { morningPets } from './life_morning.js';
 import { reading, pageTurns } from './life_read.js';
 import { rendezvous } from './life_night.js';
 import { extendedLife, smooth } from './life_story.js';
@@ -40,7 +41,8 @@ export function companions(agents, move, end, bowlFor) {
       if (id === 'sleep') {
         a.state = slot.age < 1.1 ? 'sit' : 'down';
       } else if (id === 'wake') {
-        a.state = slot.age < 2 ? 'stand' : 'sit';
+        const greet = morningPets && owner.t >= 7.4 && owner.t < 15.5;
+        a.state = slot.age < 2 || greet ? 'stand' : 'sit';
       } else if (id === 'feed') {
         const time = owner.t % 14;
         a.state = slot.age < 1.45 ? 'stand' : slot.age > 1.6 && time > 10.9 ? 'eat' : 'sit';
