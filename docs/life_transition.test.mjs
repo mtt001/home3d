@@ -526,3 +526,60 @@ test('two rinsed plates enter separate slots without clipping the inverted bowl'
   frame(wash,5,true);
   assert.ok(slots.every(o=>!o.visible));
 });
+
+test('full rack: squeeze and park the sponge before pressing the mixer, then stay off', { skip }, async () => {
+  const { avatar, bone, THREE: T } = await load();
+  const meal = station('eat', M.furniture, nav, nav.spawn());
+  const wash = station('wash', M.furniture, nav, meal.end);
+  const frame = (a,t,washBowl=false) => avatar.update({
+    visible:true, dt, x:wash.end.x, z:wash.end.y, yaw:wash.yaw,
+    life:a ? {...a,t,weight:1,washBowl} : null,
+  });
+  frame(meal,3);
+  const get = name => avatar.root.getObjectByName(name);
+  const v=new T.Vector3(), palm=v.clone(), prev=v.clone(), anchor=v.clone();
+  let peak=0, contact=0, gap=0, flow=Infinity, minScale=1;
+  for(let i=2400;i<=3120;i++){
+    const t=i/60;
+    frame(wash,t,true);
+    const sponge=get('life-sponge'), tap=get('life-rinse-stream');
+    bone('palmr').getWorldPosition(palm);
+    if(t>42.5)peak=Math.max(peak,palm.distanceTo(prev));
+    prev.copy(palm);
+    if(t<42.55)continue;
+    assert.ok(!get('life-wash-plate').visible);
+    assert.ok(get('life-dry-plate-0').visible && get('life-dry-plate-1').visible);
+    if(t>=43.5 && t<=44.5){
+      minScale=Math.min(minScale,sponge.scale.y);
+      const end=tap.localToWorld(v.set(0,-12,0));
+      sponge.worldToLocal(end);
+      assert.ok(Math.abs(end.x)<4 && Math.abs(end.z)<2.5 && Math.abs(end.y)<2);
+    }
+    if(t<46.2)continue;
+    sponge.getWorldPosition(v);
+    if(i===2772)anchor.copy(v);
+    assert.ok(v.distanceTo(anchor)<.01 && Math.abs(v.y-2-wash.focus.h)<.01);
+    assert.ok(Math.abs(v.x-wash.focus.x)>wash.focus.w*.325+4);
+    if(t>=47.55 && t<=48.1){
+      const tip=get('life-mixer-lever').localToWorld(v.set(0,6,6));
+      gap=Math.max(gap,tip.distanceTo(palm));
+      assert.ok(tap.scale.y<=flow);
+      flow=tap.scale.y;
+      contact++;
+    }
+    if(t>=48.11)assert.equal(tap.scale.y,0);
+  }
+  console.log('sink finish',{peak,contact,gap,minScale});
+  assert.ok(peak<3 && contact>=32 && gap<.25 && minScale<.6);
+  for(const t of [60,106,1680]){
+    frame(wash,t,true);
+    assert.equal(get('life-rinse-stream').scale.y,0);
+    assert.ok(!get('life-wash-plate').visible);
+    assert.ok(get('life-sponge').getWorldPosition(v).distanceTo(anchor)<.01);
+  }
+  frame(null,0);
+  assert.ok(!avatar.root.children.some(o=>o.visible && o.getObjectByName('life-sponge')));
+  frame(wash,7);
+  assert.ok(!get('life-mixer-lever').parent.visible && get('life-wash-plate').visible);
+  assert.ok(get('life-sponge').getWorldPosition(v).distanceTo(bone('palmr').getWorldPosition(palm))<2.1);
+});

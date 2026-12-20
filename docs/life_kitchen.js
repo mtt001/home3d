@@ -1,7 +1,8 @@
 // Original temporary fixtures. Everything lives in the Life prop cache,
 // independent of the scanned boxes, static batches and plan serialization.
+import { finishEnabled } from './life_sink_finish.js';
 import { movePlate } from './life_plates.js';
-import { action, pulse, stir } from './life_story.js';
+import { action, pulse, stir, smooth } from './life_story.js';
 export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
   const enamel = 0xe7edef,
     steel = 0x83969c,
@@ -48,10 +49,45 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh }) {
     plate.name='life-wash-plate';
     cup(plate, enamel, 7, 0, 0, 11, 2, 9);
     cup(plate, blue, 7, 1, 0, 8, 0.4);
-    box(right, 0xe4bb54, 0, -2, 0, 8, 4, 5);
+    const sponge=box(right, 0xe4bb54, 0, -2, 0, 8, 4, 5);
+    sponge.name='life-sponge';
+    sponge.material.transparent=true;
+    let mixer,handle;
     const tap = cup(base, 0x7cbedd, 0, 97, -50, 0.7, 24);
     tap.name='life-rinse-stream';
-    return (time, weight, washingBowl, pose, plates) => {
+    return (time, weight, washingBowl, pose, plates, finish) => {
+      const equipped=finishEnabled&&pose?.washBowl;
+      if(mixer)mixer.visible=!!equipped;
+      sponge.material.opacity=1;
+      sponge.scale.set(1,1,1);
+      sponge.position.set(0,-2,0);
+      if(equipped){
+        if(!mixer){
+          mixer=group(base);
+          cup(mixer,steel,29,87,-60,2.5,10);
+          handle=group(mixer);
+          handle.name='life-mixer-lever';
+          handle.position.set(29,93,-60);
+          box(handle,steel,0,3,3,2.6,2.5,10).rotation.x=-Math.PI/4;
+        }
+        handle.rotation.x=(finish?.off??0)*Math.PI/4;
+      }
+      if(finish){
+        const [x,z,y]=finish.rest;
+        sponge.scale.y=1-.45*finish.squeeze;
+        // Rack and sponge fade in place when the next activity takes over.
+        right.scale.setScalar(1);
+        sponge.material.opacity=weight;
+        sponge.position.x=(x-right.position.x)*finish.release;
+        sponge.position.z=(-z-right.position.z)*finish.release;
+        sponge.position.y=-2+(y-right.position.y+base.position.y)*finish.release;
+        plate.visible=false;
+        door.rotation.y=0;
+        const length=finish.flow*(7.5+8*smooth((time-44.6)/1.1));
+        tap.scale.y=length/24;
+        tap.position.set(0,101.5-length/2,-62);
+        return;
+      }
       plate.visible=!washingBowl;
       const { t, rinse } = action(id, time);
       door.rotation.y = washingBowl && !plates ? 0 : -0.46 * pulse(t, 1, 4, 0.85);
