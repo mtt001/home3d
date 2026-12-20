@@ -120,10 +120,11 @@ export function probes(T,model,cx,cy){
           vec2 dir=ray.xz/vec2(960.,700.);
           float block=0.;
           for(int i=1;i<=8;i++){
-            float d=float(i)*14.;
+            float d=float(i)*10.;
             float h=texture2D(probeMap,uvP+dir*d).b*255.;
-            block=max(block,smoothstep(0.,20.,h+ray.y*d)*(1.-d/140.));
+            block+=smoothstep(0.,42.,h+ray.y*d)*(1.-d/110.);
           }
+          block=1.-exp(-block*.93);
           float fresnel=.22+.78*pow(1.-clamp(-ray.y,0.,1.),2.);
           float depth=(probeWorld.z+probeOrigin.y+7.)/max(.01,-ray.z);
           vec2 hit=vec2(probeWorld.x+probeOrigin.x+ray.x*depth,-ray.y*depth);
@@ -131,7 +132,7 @@ export function probes(T,model,cx,cy){
           vec2 ceiling=probeWorld.xz+probeOrigin+ray.xz*255./max(.05,-ray.y);
           vec2 delta=(ceiling-(uvP.x>.58?vec2(777.,190.):vec2(270.,600.)))/vec2(78.,45.);
           float frame=smoothstep(0.,19.,abs(hit.x-783.))*smoothstep(0.,16.,abs(hit.y-172.));
-          vec3 reflected=vec3(.63,.78,1.)*sky*probePower.x*(.35+.65*frame)+light*.18
+          vec3 reflected=vec3(.48,.59,.71)*sky*probePower.x*(.35+.65*frame)+light*.18
             +vec3(1.,.81,.57)*probePower.y*exp(-dot(delta,delta));
           outgoingLight+=probePower.z*fresnel*((1.-block)*reflected-.80*block*outgoingLight);
         }`:''}

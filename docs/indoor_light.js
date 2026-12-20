@@ -176,7 +176,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       }
     }
     if(active){
-      const target=tier&&tier.name!=='Low'?.84-.22*Math.min(1,day):.84;
+      const target=tier&&tier.name!=='Low' ? .72-.1*Math.min(1,day) : .84;
       renderer.toneMappingExposure+=(target-renderer.toneMappingExposure)*(1-Math.exp(-dt*6));
     }
     glow.value=active?Math.min(1,day)*.64:0;
