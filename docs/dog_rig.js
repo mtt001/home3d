@@ -4,6 +4,7 @@
  * The head faces local +X; pose.x/y are plan coordinates and heading is radians.
  * update(dt, pose) accepts an optional world-space viewTarget {x,z}.
  */
+import {expressive} from './motion_dynamics.js';
 import * as Motion from './motion_polish.js';
 
 /**
@@ -713,17 +714,21 @@ export function makeDogRig(THREE, item = {}) {
   const contacts=root.userData.pawContacts=[false,false,false,false];
   const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
-  let trot=0,turn=0,previousYaw=null,wasFlying=false,impact=0;
+  let gallop=0,trot=0,turn=0,previousYaw=null,wasFlying=false,impact=0;
+  // Transverse gallop: hind pair, suspension, fore pair, suspension.
+  // Same lead side front and rear. Interpolate unwrapped offsets so
+  // changing speed cannot swap a leg by a full revolution.
+  const GALLOP=[0,2*Math.PI-.82,Math.PI,Math.PI-.82];
   const TROT=[0,Math.PI,Math.PI+.32,.32], BOUND=[0,.28,Math.PI*.92,Math.PI*.92+.28];
   // One gait cycle (2 pi of phase) covers STRIDE_CM of travel: the journey's gait feed and the
   // speed fallback below both advance the phase by distance. A trotting leg spends half the
   // cycle on the ground; during that half the paw sweeps back exactly as far as the body moves
   // forward, so it never slides. In the other half it swings forward on a raised arc.
   const STRIDE_CM=F.strideCm, DUTY=.5;
-  const legCycle=(angle,out)=>{
+  const legCycle=(angle,out,duty)=>{
     const u=((angle/(Math.PI*2))%1+1)%1;
-    if(u<DUTY){out.x=1-2*u/DUTY;out.lift=0;}
-    else{const v=(u-DUTY)/(1-DUTY);out.x=-Math.cos(Math.PI*v);out.lift=Math.sin(Math.PI*v);}
+    if(u<duty){out.x=1-2*u/duty;out.lift=0;}
+    else{const v=(u-duty)/(1-duty);out.x=-Math.cos(Math.PI*v);out.lift=Math.sin(Math.PI*v);}
     return out;
   };
   const cycleOut={x:0,lift:0};
@@ -779,7 +784,10 @@ export function makeDogRig(THREE, item = {}) {
     } else { lastPoseGait=null; gaitAcc+=dt*(speed>0?speed*Math.PI*2/F.strideCm:1.45)*rate; }
     const gait=gaitAcc;
     trot+=(smoothstep(50,56,speed)-trot)*(1-Math.exp(-dt*9));
-    root.userData.gait=moving?(trot>.5?'trot':'walk'):'idle';
+    const sprint=expressive && state==='chase' ? smoothstep(86,128,speed)*(1-stairsBlend) : 0;
+    gallop+=(sprint-gallop)*(1-Math.exp(-dt*8));
+    const duty=DUTY-.21*gallop;
+    root.userData.gait=moving?(gallop>.5?'gallop':trot>.5?'trot':'walk'):'idle';
     const turnRate=previousYaw===null||dt<=0?0:wrapAngle(root.rotation.y-previousYaw)/dt;
     previousYaw=root.rotation.y;
     turn+=(clamp(turnRate,-3,3)-turn)*(1-Math.exp(-dt*7));
@@ -791,7 +799,7 @@ export function makeDogRig(THREE, item = {}) {
     if(pose.standImmediate) moveBlend=stairsBlend=0;
     // At fast playback the journey draws a longer stride (pose.stride, cm per cycle) so the cadence stays readable.
     const strideCm=Number.isFinite(pose.stride)&&pose.stride>0?pose.stride:STRIDE_CM;
-    const reach=strideCm*DUTY/2*(1+.25*stairsBlend);
+    const reach=strideCm*duty/2*(1+.25*stairsBlend);
     const stretchAmount=state==='stretch'?1:0;
     const posed=poseTargets[state==='rest'?'down':state]||poseTargets.stand;
     const targets={
@@ -815,7 +823,8 @@ export function makeDogRig(THREE, item = {}) {
     legs.forEach((leg,i)=>{
       // Phase pi/2 is the forward-most paw (touch-down), as with the old sine swing.
       const flat=TROT[i]+wrapAngle(WALK[i]-TROT[i])*(1-trot);
-      const offset=flat+wrapAngle(BOUND[i]-flat)*stairsBlend, c=legCycle(gait+offset-Math.PI/2,cycleOut);
+      const run=flat+(GALLOP[i]-flat)*gallop;
+      const offset=run+wrapAngle(BOUND[i]-run)*stairsBlend, c=legCycle(gait+offset-Math.PI/2,cycleOut,duty);
       leg.planted=moving&&c.lift===0&&moveBlend>.75&&!flying&&!crouch;
       leg.hip.position.copy(baseHip[i]);
       const still=leg.front?poseBlend.front:poseBlend.rear;
@@ -823,7 +832,7 @@ export function makeDogRig(THREE, item = {}) {
       leg.hip.rotation.z=still+(theta-still)*moveBlend;
       // The planted leg stretches by 1/cos so the paw stays on the floor through the sweep;
       // the swinging leg shortens so the paw clears the ground.
-      const lift=c.lift*(.16+.12*stairsBlend);
+      const lift=c.lift*(.16+.12*stairsBlend+.08*gallop);
       foldHock(leg,poseBlend.bodyZ,1-moveBlend);
       leg.hip.scale.y=1+((1-lift)/Math.cos(theta)-1)*moveBlend;
       // Tuck paws beneath the chest as the spine curls.
@@ -859,7 +868,7 @@ export function makeDogRig(THREE, item = {}) {
     // Weight transfer: nose dips as the dog pushes off, rear squats and chest lifts as it brakes.
     if(dt>0){accel+=(clamp((speed*(moving?1:0)-prevSpeed)/dt,-400,400)-accel)*(1-Math.exp(-dt*6));prevSpeed=speed*(moving?1:0);}
     const lean=Motion.stepSpring(leanSpring,clamp(-accel*.00018,-.07,.07)*(1-curl),dt,10,.8);
-    const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022-poseBlend.bodyZ)*moveBlend+climbPitch+lean;
+    const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022+.068*gallop*Math.sin(gait-.4)-poseBlend.bodyZ)*moveBlend+climbPitch+lean;
     setBodyPose(poseBlend.bodyY-.95*curl+Math.sin(elapsed*1.65)*h*(.004+curl*.01)+trotBounce,bodyZ);
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
     const spineFlex=Math.sin(gait+.9)*(.03+.025*trot)*moveBlend;   // lateral spine flex: shoulders and pelvis counter-rotate in a trot
@@ -935,7 +944,7 @@ export function makeDogRig(THREE, item = {}) {
     // Spring-damped follow-through: the tail lags the body, overshoots a little on a stop and settles.
     tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,20,.5);
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
-    tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)-side*1.34*curl-turn*.12-spineFlex*1.5,dt,58,.5);
+    tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)-side*1.34*curl-turn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
     body.rotation.y=-turn*.034*moveBlend+spineFlex;
     head.rotation.y+=turn*.109*moveBlend-spineFlex*.8;
     // Keep the pad at touchdown in plan coordinates. Solve the small residual
@@ -996,7 +1005,7 @@ export function makeDogRig(THREE, item = {}) {
     }
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
-      flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch,(yaw-lastLook)/dt+turn,moving?clamp(speed/56,0,1.3)*moveBlend:0,(near&&calm?.6:0)+attention*.5+yawnAmt*-.8);
+      flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch+gallop*14*Math.sin(gait-.7),(yaw-lastLook)/dt+turn,moving?clamp(speed/56,0,1.3)*moveBlend:0,(near&&calm?.6:0)+attention*.5+yawnAmt*-.8);
       lastBob=bob+trotBounce; lastLook=yaw;
     }
   };
