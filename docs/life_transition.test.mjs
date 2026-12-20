@@ -302,6 +302,37 @@ test('dinner release survives a second time jump and never locks manual cancella
   }
 });
 
+// The palm bone sits at the wrist. Check the skinned surface against the
+// turned outer wall, treating the open interior as off limits as well.
+function checkBowlGrip(avatar, bone, T, bowl, frame, closed = true) {
+  avatar.root.updateMatrixWorld(true);
+  const skin = avatar.root.getObjectByName('outfit-baked');
+  const local = new T.Matrix4().copy(bowl.matrixWorld).invert().multiply(skin.matrixWorld);
+  const v = new T.Vector3();
+  const wrist = bowl.worldToLocal(bone('palml').getWorldPosition(v)).length();
+  assert.ok(wrist > 8.5 && (!closed || wrist < 12.5), `wrist at ${frame}: ${wrist}`);
+  const wall = bowl.geometry.parameters.points.slice(4, 14);
+  const gaps = [Infinity, Infinity, Infinity];
+  for (const part of skin.userData.parts) {
+    if (!/^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-l/.test(part.name)) continue;
+    const group = part.name.includes('thumb') ? 1 : part.name.includes('smooth') ? 0 : 2;
+    for (let j = 0; j < part.vertexCount; j++) {
+      skin.getVertexPosition(part.vertexStart + j, v).applyMatrix4(local);
+      const y = Math.max(-4.5, Math.min(4.5, v.y));
+      let k = 1;
+      while (y > wall[k].y) k++;
+      const a = wall[k - 1], b = wall[k];
+      const radius = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+      const gap = Math.max(Math.abs(v.y) - 4.5, Math.hypot(v.x, v.z) - radius);
+      gaps[group] = Math.min(gaps[group], gap);
+    }
+  }
+  const [palm, thumb, fingers] = gaps;
+  const message = `palm/thumb/fingers at ${frame} (cm): ${gaps}`;
+  assert.ok(palm > 0 && thumb >= -.1 && fingers >= -.1, message);
+  if (closed) assert.ok(palm < 1 && thumb < .35 && fingers < .35, message);
+}
+
 test('the same empty bowl follows the left palm across 4C and passes under the tap', { skip }, async () => {
   const { avatar, bone, THREE: T } = await load();
   const { steerRoute } = await import('./fpv_route.js');
@@ -333,9 +364,11 @@ test('the same empty bowl follows the left palm across 4C and passes under the t
     avatar.update({ visible: true, x: p.x, z: p.y, yaw, dt, seated: !!seat,
       seatOffset: seat?.seatOffset, walking: before !== point, life: life.pose });
     if (i === -1) bowl = avatar.root.getObjectByName('life-dinner-bowl');
+    if (i >= 8 && i < 70) checkBowlGrip(avatar, bone, T, bowl, i, false);
     if (i < 70) continue;
     if (life.pose?.id === 'wash' && life.pose.t >= 13.6) break;
     assert.ok(bowl && bowl.parent.parent.visible && !bowl.children[0].visible);
+    if (i % 6 === 0) checkBowlGrip(avatar, bone, T, bowl, i);
     assert.equal(bowl.parent.scale.x, 1);
     bowl.parent.getWorldPosition(v);
     assert.ok(v.distanceTo(bone('palml').getWorldPosition(hand)) < .1);
@@ -410,7 +443,7 @@ test('the inverted rim rests on the draining mat while the hands resume washing 
     hand.copy(palm);
     if(i<816)continue;
     if(i===816){
-      assert.ok(v.distanceTo(palm)<5.1);
+      checkBowlGrip(avatar, bone, T, bowl, i);
       anchor.copy(v);
       // Check both feet of the mat against the v13 counter lips, not the basin.
       const sink = wash.focus;
