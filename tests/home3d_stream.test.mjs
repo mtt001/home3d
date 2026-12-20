@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {packed} from '../docs/packed_models.js';
 import {readFileSync} from 'node:fs';
 const read=file=>readFileSync(new URL('../docs/'+file,import.meta.url),'utf8');
 test('Pages worker only caches models keyed by full build SHA',async()=>{
@@ -75,7 +76,12 @@ test('compressed avatar walks and climbs without allocating Three math objects',
   }`));
   const saved=globalThis.fetch,progress=globalThis.ProgressEvent,urls=[];
   globalThis.ProgressEvent??=class extends Event {};
-  globalThis.fetch=async r=>{urls.push(r.url);return new Response(readFileSync(new URL(r.url)));};
+  // Packed fetch passes a URL; Three's FileLoader passes a Request.
+  globalThis.fetch=async input=>{
+    const {url}=new Request(input);
+    urls.push(url);
+    return new Response(readFileSync(new URL(url)));
+  };
   try{
     let count=0;
     const tracked={...T};
@@ -85,7 +91,8 @@ test('compressed avatar walks and climbs without allocating Three math objects',
     const {createAvatar}=await import('../docs/avatar_rig.js');
     const rig=createAvatar({THREE:tracked,scene:new T.Scene()});
     await rig.load();
-    assert.equal(urls.length,1);assert.match(urls[0],/avatar\.opt\.glb$/);
+    const expected=globalThis.DecompressionStream?packed['avatar.opt.glb']:'avatar.opt.glb';
+    assert.deepEqual(urls,[new URL('../docs/assets/'+expected,import.meta.url).href]);
     const pose={visible:true,x:0,z:0,yaw:0,walking:true,walkDistance:0,dt:1/60,stairAt:()=>2};
     rig.update(pose);assert.ok(count>0);count=0;
     for(let i=1;i<=120;i++){pose.walkDistance=i;pose.z=-i;rig.update(pose);}
