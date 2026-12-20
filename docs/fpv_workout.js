@@ -66,3 +66,93 @@ export function workoutSpots(free, x, y, yaw, { maxRadius = 420, ring = 30, limi
   }
   return out;
 }
+
+// Keep the demonstrator and all contact points in frame without moving the
+// actor or changing the user's orbit. All distances below are plan cm.
+const limit01=v=>Math.max(0,Math.min(1,v));
+const mix=(a,b,k)=>a+(b-a)*k;
+const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const ease=t=>t*t*(3-2*t);
+const profile=new Set(['pushup','plank','hinge','calf','lunge','jog','heelRaise']);
+const frontal=new Set(['jacks','reach','sideReach','chest','shoulder']);
+const offset=(a,r)=>({dx:Math.sin(a)*r,dz:Math.cos(a)*r});
+
+function framing(point,yaw,clip) {
+  // Pick a side once for the whole set. Check the open side of the mat
+  // at standing and plank depths, rather than spinning as limbs move.
+  const forward=forwardOf(yaw);
+  function score(side) {
+    let total=0;
+    for (const [depth,angle] of [[8,.7],[8,1.2],[8,1.65],[8,2.10],[13,2.64],[45,1.58],[77,1.66]]) {
+      const p={x:point.x+forward.x*depth,y:point.y+forward.y*depth};
+      const {dx,dz}=offset(side*angle-yaw,212);
+      total+=clip(p,dx,dz);
+    }
+    return total;
+  }
+  return score(1)>=score(-1)?1:-1;
+}
+
+export function createFormView() {
+  let mode='auto', side=0, blend=0, angle=0, flat=0, ahead=0;
+  let arc=0;
+  function reset(){
+    side=blend=flat=ahead=0;
+  }
+  function setMode(value) {
+    if (['auto','side','front','follow'].includes(value)) mode=value;
+  }
+  function frame(normal, {state,dt,point,yaw,orbit,clip,aspect=4/3,still=false}) {
+    const active=!!state?.active && mode!=='follow';
+    if (!active && !blend) return normal;
+    const elapsed=Math.max(0,Math.min(.1,dt));
+    const pose=state?.pose, f=forwardOf(yaw);
+    const original=Math.atan2(normal.dx,normal.dz);
+    if (!side && active) {
+      side=framing(point,yaw,clip);
+      arc=shortest(side*2.08-yaw-orbit.yaw-original);
+      angle=side*2.08;
+    }
+    const rise=still?1:1-Math.exp(-elapsed*4);
+    if (active) {
+      // Use the hands' support, not the rep phase, so breathing and
+      // repeated bends of the knees never pump the lens up and down.
+      const floor=pose.hands.some(h=>h.floor>0) ? limit01((pose.pf+11)/82) : 0;
+      flat=mix(flat,floor,rise);
+      const depth=mix(state.move==='lunge'?29:8,79,floor);
+      ahead=mix(ahead,depth,rise);
+      const profileAngle=profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10;
+      const want=mode==='side'?Math.PI/2:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
+      angle=mix(angle,side*want,still?1:1-Math.exp(-elapsed*2.3));
+    }
+    blend=still?Number(active):limit01(blend+elapsed*(active?1/1.55:-1/1.55));
+    if (!blend) {reset();return normal;}
+    const weight=ease(blend);
+    // Orbit along the arc. Linearly interpolating camera positions can
+    // fly the lens straight through the head when the two views oppose.
+    const bearing=angle-yaw-orbit.yaw;
+    // Retain the direction across the ±π boundary during a transition.
+    // At full weight, pick the shortest path for the next return.
+    const difference=bearing-original;
+    if (blend===1) arc=shortest(difference);
+    else arc+=shortest(difference-arc);
+    const a=original+arc*weight;
+    const tx=mix(normal.targetX,f.x*ahead,weight);
+    const tz=mix(normal.targetZ,f.y*ahead,weight);
+    const targetY=mix(normal.targetY,mix(91,34,flat),weight);
+    const radius=Math.max(mix(208,174,flat),mix(123,187,flat)/Math.max(.38,aspect))/orbit.scale;
+    const pitch=Math.max(.055,Math.min(1.1,mix(.17,.35,flat)+orbit.pitch));
+    const r=mix(Math.hypot(normal.dx-normal.targetX,normal.dz-normal.targetZ),radius*Math.cos(pitch),weight);
+    const ray=offset(a,r), origin={x:point.x+tx,y:point.y+tz};
+    const direct=clip(origin,ray.dx,ray.dz);
+    const margin=clip(origin,ray.dx,ray.dz,true);
+    const fraction=mix(direct,margin,ease(limit01(weight*6)));
+    const dx=tx+ray.dx*fraction, dz=tz+ray.dz*fraction;
+    // In a tight corner gain a little height rather than cutting the
+    // owner's shoes out of the view or sending the camera through plaster.
+    const lift=Math.min(105,(1-fraction)*radius*.85);
+    const y=mix(normal.y,Math.min(246,targetY+radius*Math.sin(pitch)+lift),weight);
+    return {dx,dz,y,targetX:tx,targetY,targetZ:tz};
+  }
+  return {frame,reset,setMode,get mode(){return mode;}};
+}

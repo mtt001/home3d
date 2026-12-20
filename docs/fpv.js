@@ -30,6 +30,7 @@ import * as ExerciseSets from './avatar_exercise.js';
 import { createExercise, SPACE as WORKOUT_SPACE } from './avatar_exercise.js';
 import { workoutSpots } from './fpv_workout.js';
 import * as WorkoutFloor from './fpv_workout.js';
+import * as OrbitGeometry from './fpv_orbit.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 function routeProgress(point, path) {
@@ -307,9 +308,12 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
   }
   function clearOcclusionMeshes() { occlusionMeshes.length = 0; }
   const avatarPosition = new THREE.Vector3();
+  const smartCamera=new URLSearchParams(globalThis.location?.search).get('ownerCamera')!=='0';
+  const formView = smartCamera ? WorkoutFloor.createFormView?.() : null;
+  const formTargets=[new THREE.Vector3(),new THREE.Vector3()];
+  const formClip = (p,dx,dz,soft)=>OrbitGeometry.wallFraction?.(cameraWalls,p,dx,dz,soft)??1;
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const avoidance=createAvoidance(THREE,sightline);
-  const smartCamera=new URLSearchParams(globalThis.location?.search).get('ownerCamera')!=='0';
   const restoreOcclusion = sightline.restore;
   const faded = {has: object => sightline.has?.(object) ?? false};   // tap targeting skips meshes the sightline has faded
   let preAvatarPitch = 0;
@@ -408,6 +412,10 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
         if (beat) beat.arm?.();
         else { if (!appMuted) unlockAudio(); prepareBeat(); }
       } else beat?.release?.();
+    },
+    formView:value => {
+      if (!formView || workout.phase !== 'on') return;
+      formView.setMode?.(value); orbit.reset(); avoidance.reset();
     },
     beatToggle:() => beat?.toggle?.(),
     beatVolume:value => beat?.setVolume?.(value),
@@ -707,6 +715,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     safe('cardboard', () => cardboard?.setActive(false));
     tvWalk?.ticket.cancel();
     pendingOffer=null;
+    formView?.reset?.();
     workoutTask?.cancel();
     safe('guide', () => guide.setActive(false)); safe('input', () => input.setActive(false)); safe('gyro', () => gyro.setActive(false));
     safe('workout', () => { stopWorkout(); exercise.reset(); });
@@ -861,6 +870,7 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
     if (workout.phase === 'on' && !exercise.running) { workout = {phase:'off', spot:null}; host.dataset.fpvWorkout = ''; }
     lastWorkoutMove = exercise.rising ? 'rest' : workout.phase === 'on' && exState.active ? exState.move : null;
     const workoutLabel = exercise.rising ? exState.tip : workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');
+    exState.formMode=formView?.mode;
     hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
     hud.update({workout:workoutLabel, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     const leader=guide.isGuiding && dogs.find(d=>d.id===guide.guidedDogId);
@@ -888,12 +898,27 @@ export function createFPV({THREE, cameraRoots, loadJogBeat, M, cx, cy, scene, ca
         orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:cameraWalls});
       const normal=smartCamera&&!seated&&!life.active&&!life.pose?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes):pose(0);
       const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
-      const view=direct(normal,anchor,cameraWalls,life.pose,reducedMotion.matches);
+      const standard=direct(normal,anchor,cameraWalls,life.pose,reducedMotion.matches);
+      let view=standard, targets=guideTargets;
+      if (seated || life.pose) formView?.reset?.();
+      else if (formView && OrbitGeometry.wallFraction) {
+        view=formView.frame?.(standard,{state:exState,dt,point,yaw,orbit:orbit.state,
+          clip:formClip,
+          aspect:camera.aspect,still:reducedMotion.matches}) ?? standard;
+        if (view!==standard && exState.active) {
+          const p=exState.pose, fwd=Math.sin(yaw), back=-Math.cos(yaw);
+          const contact=(v,f,u)=>v.set(avatarPosition.x+f*fwd,u,avatarPosition.z+f*back);
+          contact(formTargets[0],p.pf,p.pu);
+          const reach=p.hands[0].floor ? 20 : 0;
+          contact(formTargets[1],p.pf+59*Math.sin(p.trunk)+reach,p.pu+62*Math.cos(p.trunk));
+          targets=formTargets;
+        }
+      }
       const x=anchor.x-cx,z=anchor.y-cy;
       camera.position.set(x+view.dx,view.y,z+view.dz);
       camera.lookAt(x+view.targetX,view.targetY,z+view.targetZ);
       sightline.update(occlusionMeshes, avatarPosition, {
-        seated, targets:guideTargets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
+        seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);

@@ -58,7 +58,7 @@ export function createOrbit({canvas, enabled = () => true, onTap}) {
 
 // Plan centimetres. Trim the boom at the near face, including a near-plane allowance.
 // Work in each wall's tangent/normal basis so diagonal segments work too.
-export function wallFraction(walls, point, dx, dz) {
+export function wallFraction(walls, point, dx, dz, softenEnds = false) {
   let limit = 1;
   for (const wall of walls) {
     const x = wall.x1-wall.x0, z = wall.y1-wall.y0, len = Math.hypot(x,z);
@@ -71,6 +71,12 @@ export function wallFraction(walls, point, dx, dz) {
     if (t >= limit) continue;
     const along = (a+dx*t)*u+(b+dz*t)*v;
     if (along >= -5 && along <= len+5) limit=t;
+    else if (softenEnds && t>0) {
+      // A soft extension of each jamb. The distance grows continuously
+      // outside the solid wall so an orbit can pass an opening smoothly.
+      const over=Math.max(-along-5,along-len-5);
+      limit=Math.min(limit,t+over/Math.max(70,Math.abs(velocity)));
+    }
   }
   return limit;
 }

@@ -106,6 +106,10 @@ export function createHUD({ host, getActions = () => ({}) }) {
     @media(max-height:530px){.fpv-hud .workout-panel{top:54px;bottom:124px;max-height:none;right:12px}}
     .fpv-hud .wp-coach{font-size:14px;line-height:1.6;text-align:center;color:#ffe3cc}
     .fpv-hud .wp-coach:empty{display:none}
+    .fpv-hud .wp-view{display:grid;grid-template-columns:repeat(4,1fr);padding:2px;gap:2px;border-radius:12px;background:#211c1ac4}
+    .fpv-hud .wp-view[hidden]{display:none}
+    .fpv-hud .wp-view button{min-width:0;min-height:44px;background:none;color:white;border:0;font:600 14px system-ui;cursor:pointer;border-radius:10px;padding:1px}
+    .fpv-hud .wp-view button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #ffd8ab99;background:#964d29;color:#fff4e3}
     .fpv-hud .wp-sound{padding:4px 8px;border-block:1px solid #ffffff35;font:500 14px system-ui;color:#fff1df;font-variant-numeric:tabular-nums}
     .fpv-hud .wp-sound[hidden]{display:none}
     .fpv-hud .wp-sound>div,.fpv-hud .wp-sound label{display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:nowrap}
@@ -123,6 +127,10 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .workout-panel .wp-row:active{background:rgba(230,132,62,.55)}
     @media(max-width:700px){.fpv-hud .workout-panel{right:max(70px,calc(env(safe-area-inset-right) + 64px));bottom:max(190px,calc(env(safe-area-inset-bottom) + 176px));width:clamp(150px,40vw,190px);padding:6px;gap:4px}.fpv-hud .workout-panel .wp-row{padding:3px 8px;font-size:12px}}
   </style><div class="status" role="status">第一人稱　・　觸控待命</div><div class="reticle" aria-hidden="true"></div><div class="target" role="status" hidden></div><div class="quick" aria-label="快速操作">${quickMarkup()}</div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-coach"></div>
+    <div class="wp-view" role="group" aria-label="健身鏡頭" hidden>
+      ${Object.entries({auto:'示範',side:'側面',front:'正面',follow:'跟隨'}).map(([id,title])=>
+        `<button type="button" data-action="formView" data-move="${id}" aria-label="${title}視角">${title}</button>`).join('')}
+    </div>
     <div class="wp-sound" hidden><div><button type="button" data-action="beatToggle" aria-label="超慢跑節拍聲" aria-pressed="true">節拍 開</button><span>180 BPM</span></div>
       <label>音量<input type="range" min="0" max="100" step="1" value="45" aria-label="節拍音量"><output>45%</output></label>
     </div></div>`);
@@ -297,6 +305,15 @@ export function createHUD({ host, getActions = () => ({}) }) {
     wpanel.hidden = !show;
     if (soundPanel) soundPanel.hidden = !show || state.program !== 'jog';
     if (!show) { wpCurrent = ''; wpCount = ''; return; }
+    const viewPanel=wpanel.querySelector?.('.wp-view');
+    if (viewPanel) {
+      viewPanel.hidden=!state.formMode;
+      if (state.formMode && viewPanel.dataset.choice!==state.formMode) {
+        viewPanel.dataset.choice=state.formMode;
+        for (const b of viewPanel.querySelectorAll('button'))
+          b.setAttribute('aria-pressed',String(b.dataset.move===state.formMode));
+      }
+    }
     const key = moves.map(m => m.id).join();
     if (key !== wpKey) {
       wpKey = key; wpRows.clear();
