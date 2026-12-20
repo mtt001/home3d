@@ -1,5 +1,5 @@
 import {parse,suggest} from './nl_grammar.js';
-import {dispatch,sequence} from './nl_actions.js';
+import {runPlan} from './nl_actions.js';
 
 export function install(ctx){
   const dock=ctx.stage.querySelector('.home-dock');
@@ -70,7 +70,7 @@ export function install(ctx){
     recent.hidden=false;recent.open=false;
     const row=recent.querySelector('div');row.replaceChildren();
     for(const h of history)button(row,'↻ '+h.label,()=>fill(h.text,h.choice));
-    show(false);cancel?.();cancel=sequence(steps,s=>dispatch(s,ctx));
+    show(false);cancel?.();cancel=runPlan(steps,ctx);
   };
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(Speech){

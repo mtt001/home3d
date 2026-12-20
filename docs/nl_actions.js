@@ -1,9 +1,9 @@
 import {command,explain} from './command_feedback.js';
 
 const ids=['狗-1','狗-2'];
-export function dogTrip(step,{brain,rooms},ticket){
+export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
   const b=brain(), dogs=step.dog===2?ids:[ids[step.dog]];
-  if(!b||b.guiding||dogs.some(id=>!b.poses.some(p=>p.id===id)||b.isPlaying(id))){
+  if(!b||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)||b.isPlaying(id))){
     ticket.fail('狗狗不在場或正在互動');return;
   }
   const jobs=[];
@@ -26,7 +26,7 @@ export function dogTrip(step,{brain,rooms},ticket){
   const deadline=Date.now()+60000;
   function check(){
     if(ticket.state!=='running')return stop();
-    if(brain()!==b||jobs.some(j=>j.state==='fail'))return fail('動作中斷，請確認狗狗與家具位置');
+    if(brain()!==b||dogs.some(id=>!visible(id))||jobs.some(j=>j.state==='fail'))return fail('動作中斷，請確認狗狗與家具位置');
     if(Date.now()>deadline)return fail('等待逾時，請清出通道');
     const count=jobs.filter(j=>j.state==='done').length;
     if(count===dogs.length){
@@ -61,15 +61,28 @@ export function dispatch(step,ctx){
 
 // Each child keeps its native feedback and cancellation. No fixed-duration
 // guesses about when an animation, route or interaction has finished.
-export function sequence(steps,run,later=setTimeout){
+export function runPlan(steps,ctx){
+  const run=step=>dispatch(step,ctx);
+  if(steps.length===1)return sequence(steps,run);
+  const plan=command(steps.map(s=>s.label).join(' › '),'連續指令',t=>{
+    t.stop=sequence(steps,run,setTimeout,t);
+  },'nlPlan');
+  return ()=>plan.cancel();
+}
+
+export function sequence(steps,run,later=setTimeout,parent){
   let current,index=0;
   function next(){
     if(current?.state==='running')return later(next,100);
-    if(current&&current.state!=='done'||index===steps.length)return;
+    if(parent&&parent.state!=='running')return;
+    if(current?.state==='cancel')return parent?.cancel();
+    if(current?.state==='fail')return parent?.fail(current.detail);
+    if(index===steps.length)return parent?.done();
     const step=steps[index++];
+    parent?.progress(index+'/'+steps.length+' '+step.label);
     try{current=run(step);}catch{current=null;}
-    if(!current)return explain('nl-error',step.label,'動作尚未就緒，請重試');
-    if(index<steps.length)later(next,550);
+    if(!current)current=explain('nl-error',step.label,'動作尚未就緒，請重試');
+    if(parent||index<steps.length)later(next,550);
   }
   next();
   return ()=>{index=steps.length;current?.cancel();};

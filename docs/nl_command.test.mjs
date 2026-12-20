@@ -60,3 +60,16 @@ for(const phrase of ['帶瑪吉去廚房','walk the dogs to the bedroom','莎拉
     }
   });
 }
+test('parent cancellation between two immediate actions prevents the second',()=>{
+  const queue=[],seen=[],send=createBus();
+  const parent=send('chain','chain',p=>{
+    p.stop=sequence([1,2],s=>{seen.push(s);return send(s,'',t=>t.done());},fn=>queue.push(fn),p);
+  });
+  parent.cancel();queue.shift()();
+  assert.deepEqual(seen,[1]);assert.equal(parent.state,'cancel');
+});
+test('hidden dog is rejected before navigation',()=>{
+  const step=parse('莎拉去臥室').steps[0];
+  const ticket=createBus()('test','',t=>dogTrip(step,{brain:()=>({}),visible:()=>false},t));
+  assert.equal(ticket.state,'fail');assert.match(ticket.detail,/不在場/);
+});
