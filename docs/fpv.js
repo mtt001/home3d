@@ -275,6 +275,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
   }
   function refreshOcclusionMeshes() { occlusionMeshes.length = 0; scene.traverse(object => { if (object.isMesh && !isAvatarObject(object) && !isExteriorObject(object) && !isGardenRayObject(object) && isVisibleObject(object)) occlusionMeshes.push(object); }); }
   function clearOcclusionMeshes() { occlusionMeshes.length = 0; }
+  const avatarPosition = new THREE.Vector3();
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const restoreOcclusion = sightline.restore;
   const faded = {has: object => sightline.has?.(object) ?? false};   // tap targeting skips meshes the sightline has faded
@@ -546,6 +547,11 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       camera.position.set(point.x - cx, 160, point.y - cy);
       targetFurnitureSignature = null;   // re-collect the reticle targets: batched furniture may have changed meshes
       onActiveChange(true);
+      // Prepare the hidden rig before a workout, without enabling the avatar.
+      if(!avatarLoaded&&globalThis.requestIdleCallback&&!globalThis.navigator?.connection?.saveData&&
+         new URLSearchParams(globalThis.location?.search).get('stream')!=='0'){
+        requestIdleCallback(()=>{if(active&&!avatarLoaded)avatar.load().catch(()=>{});},{timeout:2000});
+      }
       cardboard?.refresh();
       return requestTouchFullscreen() && active;
     }
@@ -708,7 +714,7 @@ export function createFPV({THREE, M, cx, cy, scene, camera, controls, canvas, ho
       const resting=life.activity?.seat, actor=resting||point;
       const seated = events.isSeated()||!!resting;
       const furnitureSeated = events.isFurnitureSeated();
-      const avatarPosition = new THREE.Vector3(actor.x - cx, 0, actor.y - cy);
+      avatarPosition.set(actor.x - cx, 0, actor.y - cy);
       const furniture = getFurniture?.() || [];
       const leashDogs = leashesEnabled ? dogs.map(pose => {
         const item = furniture.find(candidate => candidate.id === pose.id) || {};

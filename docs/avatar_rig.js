@@ -698,7 +698,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let gearMeshes = {};
   let leashRig = null;
   let gait = null;
-  let facing=null,seatHeight=0,releaseAnkles=()=>{};
+  let facing=null,seatHeight=0;
+  const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
+  const corrected={left:null,right:null};
+  function releaseAnkles(){
+    for(const side of sides)if(corrected[side]){
+      corrected[side].position.copy(ankleRest[side]);corrected[side]=null;
+    }
+  }
   // Sitting down and standing up ease over SIT_TIME seconds: the hips, the clip crossfade, the leg and hand
   // poses and the slide from where he stood onto the seat all follow the same eased 0..1 weight.
   const SIT_TIME = 0.7, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
@@ -754,11 +761,13 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     });
   };
 
+  const positions={left:new THREE.Vector3(),right:new THREE.Vector3()};
+  const centers={left:new THREE.Vector3(),right:new THREE.Vector3()},localFoot=new THREE.Vector3();
   const footCenter = (side) => {
     const vertices = footVertices[side];
     if (!vertices.length) return null;
-    const point = new THREE.Vector3();
-    const local = new THREE.Vector3();
+    const point = centers[side].set(0,0,0);
+    const local = localFoot;
     let total = 0;
     for (const { mesh, vertex, weight } of vertices) {
       local.fromBufferAttribute(mesh.geometry.getAttribute('position'), vertex);
@@ -1117,10 +1126,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Ground the animated feet after each moving or lowered pose.
     if (normalized) {
       root.updateMatrixWorld(true);
-      const feet = [footBone('left'), footBone('right')].filter(Boolean);
-      if (feet.length === 2) {
-        // A heel that rolls up while the toes stay down does not count as the foot leaving the floor.
-        const lowestFoot = Math.min(...feet.map((bone, i) => bone.getWorldPosition(new THREE.Vector3()).y - (gait.heelLift?.[i] ?? 0)));
+      const left=footBone('left'),right=footBone('right');
+      if (left&&right) {
+        const lowestFoot=Math.min(left.getWorldPosition(positions.left).y-(gait.heelLift?.[0]??0),
+          right.getWorldPosition(positions.right).y-(gait.heelLift?.[1]??0));
         // Keep the ankle joint 4.72 cm above the floor so the added sneaker
         // shells, whose soles sit below the ankle, make ground contact.
         normalized.position.y += ANKLE_Y - lowestFoot;
@@ -1130,18 +1139,16 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // Apply in the ankle parent frame (the source GLB uses metres).
       // Restore before the next mixer pass so a correction cannot accumulate.
       root.updateMatrixWorld(true);
-      const restores=[];
-      for(const side of ['left','right']){
+      for(const side of sides){
         const foot=footBone(side);if(!foot)continue;
-        const p=foot.getWorldPosition(new THREE.Vector3());
+        const p=foot.getWorldPosition(positions[side]);
         const top=stairAt?.(p.x,p.z);if(top==null)continue;
         const lift=Math.max(0,p.y-4.72);
         const desired=top+4.72+Math.max(0,lift-2);
-        restores.push([foot,foot.position.clone()]);
+        corrected[side]=foot;ankleRest[side].copy(foot.position);
         p.y=desired;
         foot.position.copy(foot.parent.worldToLocal(p));
       }
-      releaseAnkles=()=>{for(const [bone,pos] of restores)bone.position.copy(pos);releaseAnkles=()=>{};};
       root.updateMatrixWorld(true);
     }
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms);
@@ -1153,24 +1160,20 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const canTrackWalk = poseName === 'walk' && activeAction === actions.walk && footBone('left') && footBone('right');
     if (!canTrackWalk) { resetFootTracking(); return { tracked: false, contact: null }; }
     root.updateMatrixWorld(true);
-    const positions = {
-      left: footBone('left').getWorldPosition(new THREE.Vector3()),
-      right: footBone('right').getWorldPosition(new THREE.Vector3())
-    };
+    footBone('left').getWorldPosition(positions.left);
+    footBone('right').getWorldPosition(positions.right);
     const lowest = Math.min(positions.left.y, positions.right.y);
-    const contacts = [];
-    for (const side of ['left', 'right']) {
+    let contact=null,bestHeight=Infinity;
+    for (const side of sides) {
       const state = footState[side];
       const height = positions[side].y - lowest;
       const planted = height <= 0.35;
-      if (planted && state && !state.planted) {
+      if (planted && state === false) {
         const center = footCenter(side);
-        if (center) contacts.push({ side, height, center });
+        if(center&&height<bestHeight){bestHeight=height;contact={side,x:center.x,z:center.z};}
       }
-      footState[side] = { planted };
+      footState[side] = planted;
     }
-    const touchdown = contacts.sort((a, b) => a.height - b.height)[0];
-    const contact = touchdown ? { side: touchdown.side, x: touchdown.center.x, z: touchdown.center.z } : null;
     return { tracked: true, contact };
   }
 

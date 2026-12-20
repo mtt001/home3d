@@ -80,6 +80,12 @@ export function createPerformancePanel({ renderer, host, details, isVisible3D = 
     lastFrameAt = timestamp;
   }
 
+  let overlay;
+  if(new URLSearchParams(globalThis.location?.search).get('perf')==='1'){
+    overlay=document.createElement('output');
+    overlay.style.cssText='position:fixed;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);z-index:9999;background:#102236e6;color:white;padding:5px 9px;font:12px monospace;pointer-events:none;white-space:nowrap;border-radius:6px';
+    document.body.append(overlay);
+  }
   function refresh() {
     const timestamp = now();
     let value = '—';
@@ -99,6 +105,10 @@ export function createPerformancePanel({ renderer, host, details, isVisible3D = 
     } else {
       frameHead = frameCount = 0;
       lastFrameAt = 0;
+    }
+    if(overlay){
+      const {render,memory}=renderer.info;
+      overlay.textContent=`${value} FPS · ${render.calls} draws · ${render.triangles} tris · GPU ${memory.geometries} geo / ${memory.textures} tex`;
     }
     if (details.open && value !== displayedFps) {
       displayedFps = value;

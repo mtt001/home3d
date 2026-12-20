@@ -8,7 +8,7 @@ export function idle(fn){
 let compile;
 export function installStream(renderer,camera,scene){
   if(!fast)return;
-  if(navigator.serviceWorker)navigator.serviceWorker.register(new URL('./asset_sw.js',import.meta.url),{updateViaCache:'none'}).catch(()=>{});
+  if(navigator.serviceWorker?.register)navigator.serviceWorker.register(new URL('./asset_sw.js',import.meta.url),{updateViaCache:'none'}).catch(()=>{});
   compile=root=>idle(()=>{
     if(!root.parent||renderer.xr?.isPresenting)return;
     try{renderer.compileAsync?.(root,camera,scene)?.catch(()=>{});}catch{}
@@ -37,6 +37,6 @@ export async function loadCharacter(url,defer=false){
     }catch{/* Older browsers and incomplete deploys use the original. */}
     return await new GLTFLoader().loadAsync(url);
   }finally{
-    if(chip){chip.hidden=!--pending;chip.textContent='角色載入中 · '+pending;}
+    if(chip){pending--;chip.hidden=pending===0;chip.textContent='角色載入中 · '+pending;}
   }
 }

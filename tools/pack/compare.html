@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8">
+<style>body{background:#192638;color:white;font:15px system-ui;margin:8px}canvas{display:block}span{display:inline-block;width:250px;text-align:center}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<span>Original</span><span>Meshopt</span><span>Absolute difference ×8</span>
+<script type="module">
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+r.setSize(250,168);
+const scene=new T.Scene(),cam=new T.OrthographicCamera(-125,125,84,-84,1,1000);
+scene.background=new T.Color(0x8996a6);
+const light=new T.DirectionalLight(0xffffff,2);
+light.position.set(-3,6,5);
+scene.add(light,new T.HemisphereLight(0xffffff,0xb5bfda,1.6));
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const stats={};
+for(const name of ['dogs/maji-sculpt-v3','dogs/sara-sculpt-v3','avatar']){
+  const canvas=document.createElement('canvas');canvas.width=750;canvas.height=168;
+  const ctx=canvas.getContext('2d');document.body.append(canvas);
+  cam.position.set(name==='avatar'?95:-100,40,400);cam.lookAt(0,0,0);
+  let scale,center;
+  for(const i of [0,1]){
+    const {scene:model}=await loader.loadAsync('/home3d/assets/'+name+(i?'.opt':'')+'.glb');
+    const box=new T.Box3().setFromObject(model,true),size=box.getSize(new T.Vector3());
+    scale??=Math.min(210/size.x,145/size.y);center??=box.getCenter(new T.Vector3());
+    const holder=new T.Group();holder.add(model);holder.scale.setScalar(scale);
+    holder.position.copy(center).multiplyScalar(-scale);
+    scene.add(holder);r.render(scene,cam);ctx.drawImage(r.domElement,i*250,0);scene.remove(holder);
+  }
+  const a=ctx.getImageData(0,0,250,168),b=ctx.getImageData(250,0,250,168);
+  let sum=0;
+  for(let i=0;i<a.data.length;i++)if(i%4!==3){
+    const d=Math.abs(a.data[i]-b.data[i]);sum+=d;a.data[i]=8*d;
+  }
+  ctx.putImageData(a,500,0);stats[name]=sum/(250*168*3);
+}
+await fetch('/result',{method:'POST',body:JSON.stringify(stats)});
+</script>

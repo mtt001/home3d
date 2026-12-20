@@ -26,3 +26,69 @@ test('Pages worker only caches models keyed by full build SHA',async()=>{
   assert.equal(loads,2);
   assert.equal(stores.size,1);
 });
+
+import {pathToFileURL} from 'node:url';
+import {roomBatches} from '../docs/world/room_batches.js';
+import {makeDogRig} from '../docs/dog_rig.js';
+const path=process.env.HOME3D_THREE_MODULE;
+const T=path?await import(pathToFileURL(path)):null;
+test('room pass merges then restores exact seat picks and respects split fades',{skip:!T},()=>{
+  const parent=new T.Group(),material=new T.MeshLambertMaterial();
+  const items=[-2,2].map(x=>{
+    const mesh=new T.Mesh(new T.BoxGeometry().toNonIndexed().translate(x,0,0),material);
+    Object.assign(mesh.userData,{furniture:true,journeyOwner:{},id:x});
+    parent.add(mesh);return mesh;
+  });
+  const pass=roomBatches(T,parent,[{points:[[-5,-5],[5,-5],[5,5],[-5,5]]}],0,0);
+  const camera=new T.PerspectiveCamera(60,1,.1,100);
+  camera.position.z=10;camera.updateMatrixWorld();
+  const visible=()=>parent.children.filter(m=>m.visible).length;
+  pass.begin(camera,false);assert.equal(visible(),1);pass.end();
+  for(const x of [-2,2]){
+    const ray=new T.Raycaster(new T.Vector3(x,0,10),new T.Vector3(0,0,-1));
+    assert.equal(ray.intersectObjects(parent.children)[0].object.userData.id,x);
+  }
+  camera.rotation.y=Math.PI;camera.updateMatrixWorld();
+  pass.begin(camera,false);assert.equal(visible(),0);pass.end();
+  items[0].visible=false;pass.begin(camera,false);assert.equal(items[1].visible,true);pass.end();
+  assert.equal(items[0].visible,false);
+});
+test('dog gait allocates no Three vectors, quaternions or matrices over 120 frames',{skip:!T},()=>{
+  let count=0;
+  const tracked={...T};
+  for(const name of ['Vector2','Vector3','Matrix4','Quaternion'])tracked[name]=class extends T[name]{
+    constructor(...args){super(...args);count++;}
+  };
+  const rig=makeDogRig(tracked,{id:'狗-1',name:'瑪吉',w:24,d:58,h:42});
+  assert.ok(count>0);count=0;
+  const pose={state:'walk',speed:55};
+  for(let i=0;i<120;i++)rig.update(1/60,pose);
+  assert.equal(count,0);
+});
+
+test('compressed avatar walks and climbs without allocating Three math objects',{skip:!T},async()=>{
+  const {register}=await import('node:module');
+  const base=new URL('../examples/jsm/',pathToFileURL(path)).href;
+  register('data:text/javascript,'+encodeURIComponent(`export async function resolve(s,c,n){
+    if(s.startsWith('three/addons/'))return {url:${JSON.stringify(base)}+s.slice(13),shortCircuit:true};
+    return n(s,c);
+  }`));
+  const saved=globalThis.fetch,progress=globalThis.ProgressEvent,urls=[];
+  globalThis.ProgressEvent??=class extends Event {};
+  globalThis.fetch=async r=>{urls.push(r.url);return new Response(readFileSync(new URL(r.url)));};
+  try{
+    let count=0;
+    const tracked={...T};
+    for(const name of ['Vector2','Vector3','Matrix4','Quaternion'])tracked[name]=class extends T[name]{
+      constructor(...args){super(...args);count++;}
+    };
+    const {createAvatar}=await import('../docs/avatar_rig.js');
+    const rig=createAvatar({THREE:tracked,scene:new T.Scene()});
+    await rig.load();
+    assert.equal(urls.length,1);assert.match(urls[0],/avatar\.opt\.glb$/);
+    const pose={visible:true,x:0,z:0,yaw:0,walking:true,walkDistance:0,dt:1/60,stairAt:()=>2};
+    rig.update(pose);assert.ok(count>0);count=0;
+    for(let i=1;i<=120;i++){pose.walkDistance=i;pose.z=-i;rig.update(pose);}
+    assert.equal(count,0);
+  }finally{globalThis.fetch=saved;globalThis.ProgressEvent=progress;}
+});

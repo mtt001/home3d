@@ -2863,6 +2863,7 @@ addEventListener('resize', resize); resize();
 // ---------- E1 outdoor world hook ----------
 const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene);
 const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
+  rooms:new URLSearchParams(globalThis.location?.search).get('rooms')==='0'?null:M.rooms,cx,cy,
   homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight),
   isIdle:()=>!globalThis.__fpvActive&&!!document.getElementById('selTools')?.hidden}) ?? {outside:false, furnitureMeshes:[], setJourney(){}};
 document.addEventListener('pointerdown',e=>homePerformance.beginEdit?.(e),true);
@@ -3070,10 +3071,11 @@ function renderFrame(xrPresenting){
       const before=scene.onBeforeRender;
       scene.onBeforeRender=function(...args){
         before?.apply(this,args);
+        homePerformance.roomPass?.begin(camera,renderer.shadowMap.enabled);
         frameBoxes.begin?.(camera,renderer.shadowMap.enabled && !indoorLight?.active);
       };
       try{if(indoorLight)quality.draw(scene,camera);else renderer.render(scene,camera);}
-      finally{scene.onBeforeRender=before;frameBoxes.end?.();}
+      finally{scene.onBeforeRender=before;frameBoxes.end?.();homePerformance.roomPass?.end();}
     }else if(!xrPresenting&&indoorLight)quality.draw(scene,camera);
     else renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
   }
