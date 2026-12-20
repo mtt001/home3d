@@ -255,6 +255,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   let leashesEnabled = false;
   const footprints = createFootprints({THREE, scene, M, cx, cy, nav, getFurniture});
   const stride = createStride();
+  let stopHeading = null;
   let avatarLoaded = false;
   // Only fetch the workout rig on intent. Ordinary FPV needs no avatar.
   function prepareAvatar(event){
@@ -308,6 +309,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
   function handleAvatarLoadFailure(error) { life.reset(); avatarLoaded = false; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); displayAvatar = false; events?.setAvatarEnabled(false); onAvatarError(error); console.warn('FPV avatar load failed', error); }
   function loadAvatar() { if (avatarLoaded) return; avatarLoaded = true; avatar.load().then(() => onAvatarLoaded(avatar.root)).catch(handleAvatarLoadFailure); }
   events = createEvents({host, M, getFurniture, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
+    stopHeading = null;
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
@@ -546,7 +548,7 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
         journey.start(d=>defaults.find(f=>f.id===d.id),true);
       }
       yaw = point.yaw || 0; pitch = 0;
-      route = []; autoSeat = null; walkBob = 0; stride.reset(); footprints.clear(); avatar.hide(); restoreOcclusion();
+      route = []; autoSeat = null; walkBob = 0; stopHeading = null; stride.reset(); footprints.clear(); avatar.hide(); restoreOcclusion();
       cancelMapNavigation(); miniMap.setRoute?.([]);
       if (!marker) {
         marker = new THREE.Mesh(new THREE.RingGeometry(9, 13, 32), new THREE.MeshBasicMaterial({color:0x7ce8ff, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false}));
@@ -696,7 +698,6 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
     if (!length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
-    lastAvatarPoint = {...point, yaw};
     miniMap.update(point, yaw, dogs);
     updateWorldEntry(dt);
     walkDoors?.update(point, dt);
@@ -705,8 +706,15 @@ export function createFPV({THREE, cameraRoots, M, cx, cy, scene, camera, control
     aim();
     // First-person sway, footprints and audio share one distance clock.
     // A sideways joystick input changes the travel heading independently of the camera.
-    const bodyYaw = walking && !events.isSeated() && !events.isCrouched()
-      ? Math.atan2(point.x - startX, startY - point.y) : yaw;
+    // Releasing a sideways or backwards stick must not turn the body
+    // back to the camera. A deliberate turn or interaction takes over.
+    const upright = !events.isSeated() && !events.isCrouched();
+    const travelYaw = walking && upright ? Math.atan2(point.x - startX, startY - point.y) : null;
+    if (!events.avatarEnabled() || !upright || life.active || workout.phase !== 'off' ||
+        journey.phase !== 'idle' || (!walking && (turn || playActor?.gesture))) stopHeading = null;
+    else if (walking) stopHeading = travelYaw;
+    const bodyYaw = travelYaw ?? stopHeading ?? yaw;
+    lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
       stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw:bodyYaw, dt:stepTime}) : null;
     if (!steps) stride.reset();
