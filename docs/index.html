@@ -3123,7 +3123,7 @@ function loop(now=0, frame=null) {
     if(inside!==indoorLight.active && !xrPresenting && !homeWorld.world?.context.journeyActive)
       setShadowsEnabled(inside?indoorShadows:outsideShadows);
     const beams=quality.update(inside,dt*1000,performancePanel);
-    indoorLight.update?.({inside,beams,items,groups,furniture:furnRoot.visible,day:sun.intensity,solar:solarButton.getAttribute('aria-pressed')==='true'});
+    indoorLight.update?.({inside,beams,tier:quality.tier,dt,lamps:lampsOn,items,groups,furniture:furnRoot.visible,day:sun.intensity,solar:solarButton.getAttribute('aria-pressed')==='true'});
   }
   if(streetShell){
     for(const objects of [interiorObjects,openRootInteriorObjects]){

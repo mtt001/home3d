@@ -1,3 +1,4 @@
+import {probes} from './room_probes.js';
 import {apertures} from './solar_math.js';
 export {createQuality} from './render_quality.js';
 import {blockers,shafts} from './window_light.js';
@@ -23,7 +24,7 @@ export function casts(f){
 }
 
 // Bake floor contacts only when the layout changes. No screen-space pass.
-function bake(T,M,cx,cy,glow,ray){
+function bake(T,M,cx,cy,glow,ray,gi){
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=384;
   const ctx=canvas.getContext('2d');
@@ -33,12 +34,12 @@ function bake(T,M,cx,cy,glow,ray){
   const uv=new T.Vector2(cx+64,cy+48);
   let last;
   function draw(list){
-    const key=list.map(f=>[f.x,f.y,f.angle,f.w,f.d].join(',')).join('|');
+    const key=list.map(f=>[f.x,f.y,f.angle,f.w,f.d,f.h].join(',')).join('|');
     if(key===last)return;
     last=key;
     ctx.fillStyle='white';ctx.fillRect(0,0,512,384);
     ctx.save();ctx.scale(.45,.45);ctx.translate(64,48);
-    ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=14;
+    ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=19;
     ctx.fillStyle='#777';ctx.strokeStyle='#888';
     for(const w of M.walls){
       ctx.lineWidth=w.t;
@@ -47,6 +48,11 @@ function bake(T,M,cx,cy,glow,ray){
     for(const f of list){
       ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
       ctx.fillRect(-f.w*.46,-f.d*.46,f.w*.92,f.d*.92);ctx.restore();
+    }
+    ctx.shadowBlur=6;ctx.fillStyle='rgba(22,15,9,.45)';
+    for(const f of list){
+      ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
+      ctx.fillRect(-f.w*.5,-f.d*.5,f.w,f.d);ctx.restore();
     }
     ctx.restore();map.needsUpdate=true;
   }
@@ -81,6 +87,7 @@ function bake(T,M,cx,cy,glow,ray){
         }
         diffuseColor.rgb*=max(.24,contact*contact)*bounce;
       `);
+      gi.attach(s,true);
     };
   }
   return {floor,draw};
@@ -89,7 +96,8 @@ function bake(T,M,cx,cy,glow,ray){
 export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   const windows=apertures(M),shell=blockers(M,windows),rays=shafts(T,scene,M,windows,cx,cy);
   const ray={value:new T.Vector3()};
-  const glow={value:0},ao=bake(T,M,cx,cy,glow,ray),env=panorama(T);
+  const gi=probes(T,M,cx,cy);
+  const glow={value:0},ao=bake(T,M,cx,cy,glow,ray,gi),env=panorama(T);
   const grain=new Uint8Array(64*64*4);
   for(let i=0;i<grain.length;i+=4)grain[i+1]=215+Math.floor(39*(.5+.5*Math.sin(i*i*.037)));
   const plaster=new T.DataTexture(grain,64,64);
@@ -97,6 +105,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   plaster.minFilter=plaster.magFilter=T.LinearFilter;plaster.needsUpdate=true;
   const wall=new T.MeshStandardMaterial({color:'#fbfaf7',roughness:.98,roughnessMap:plaster});
   wall.userData.indoorPlaster=true;
+  wall.onBeforeCompile=s=>gi.attach(s,false);
   // One depth-only batch. Never toggle castShadow on shared assets or
   // render the outside neighbourhood into the interior directional map.
   const depthScene=new T.Scene();
@@ -111,8 +120,15 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   };
   const soft=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
     new T.ShaderMaterial({transparent:true,depthWrite:false,
-      vertexShader:'varying vec2 v; void main(){v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
-      fragmentShader:'varying vec2 v; void main(){float a=max(0.,1.-dot(v,v));gl_FragColor=vec4(.085,.045,.025,.58*a*a);}'}),3);
+      vertexShader:'varying vec2 v; varying float dog; void main(){dog=step(75.,length(instanceMatrix[0].xyz));v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
+      fragmentShader:`varying vec2 v; varying float dog;
+      void main(){
+        vec2 p=abs(v);
+        vec2 feet=p-mix(vec2(.29,.0),vec2(.37,.30),dog);
+        float core=exp(-dot(feet*vec2(7.,4.),feet*vec2(7.,4.)));
+        float soft=pow(max(0.,1.-dot(v,v)),2.);
+        gl_FragColor=vec4(.025,.013,.008,min(.88,.68*soft+.48*core));
+      }`}),3);
   soft.name='Indoor foot contacts';soft.visible=false;soft.frustumCulled=false;
   soft.raycast=()=>{};scene.add(soft);
   const obj=new T.Object3D(),adjusted=new WeakSet();
@@ -134,7 +150,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       adjusted.add(g);
     }
     const {x,y,z}=g.position,a=g.rotation.y;
-    if(!g.userData.airborne)put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?68:74,1,dog?44:58,a);
+    if(!g.userData.airborne)put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?82:74,1,dog?53:58,a);
     if(dog){
       put(shapes,x,y+21,z,35,17,14,a);
       put(shapes,x+17*Math.cos(a),y+31,z-17*Math.sin(a),14,15,15,a);
@@ -143,7 +159,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       for(const i of [-10,10])put(shapes,x+i*Math.cos(a),y+41,z-i*Math.sin(a),14,82,16,a);
     }
   }
-  function update({inside,items,groups,furniture,day,solar=false,beams=true}){
+  function update({inside,items,groups,furniture,day,solar=false,beams=true,tier,dt=.016,lamps=0}){
     if(active!==inside){
       active=inside;
       if(active){
@@ -159,8 +175,14 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
         soft.visible=false;
       }
     }
+    if(active){
+      const target=tier&&tier.name!=='Low' ? .72-.1*Math.min(1,day) : .84;
+      renderer.toneMappingExposure+=(target-renderer.toneMappingExposure)*(1-Math.exp(-dt*6));
+    }
     glow.value=active?Math.min(1,day)*.64:0;
     rays(active&&solar&&beams,sun);
+    if(active&&tier&&tier.name!=='Low')gi.update(furniture?items:[],day,lamps,tier,dt);
+    else gi.disable();
     if(!active)return;
     ray.value.copy(sun.position).normalize();
     shapes.count=soft.count=0;

@@ -131,3 +131,7 @@ shop names, pavement details and planting. The shapes reuse Home3D street
 and lane modules. Positions follow the existing OpenStreetMap-derived data
 (© OpenStreetMap contributors, ODbL) and local written street observations.
 No street-view pixels, real logos or owner media are included.
+## RENDER3 · 2026-12-20
+
+Original Home3D procedural light probes, contact gradients and height-field reflections in
+`room_probes.js` and `indoor_light.js`. Generated locally without external imagery.
