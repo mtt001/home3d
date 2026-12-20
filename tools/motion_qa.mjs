@@ -500,3 +500,44 @@ if (import.meta.main) {
     writeFileSync(process.argv[2] + '.svg', sheet(result.shots));
   }
 }
+
+// Independent clip replay preserves the 24 owner-route scenarios in audit().
+// Sample visible surfaces, including the back during an inverted belly rub.
+export function auditDogClips(T, clips, turnAngle){
+  const results=[];
+  for(const item of items.filter(f=>f.category==='dog')){
+    for(const [activity,[state,seconds]] of Object.entries(clips)){
+      const {root,update}=makeDogRig(T,item);
+      const head=root.getObjectByName('head'),last=new T.Quaternion();
+      const hips=['front-near','front-far','rear-near','rear-far'].map(n=>root.getObjectByName(n+'-hip'));
+      let penetration=0,pop=0,slide=0,samples=0;
+      const anchors=[];
+      for(let i=-30;i<=seconds*60;i++){
+        const t=i*dt, nest=activity==='nest';
+        update(dt,i<0?{state:'stand'}:{activity,actionTime:t,state:nest&&t>=6?'down':state,heading:nest?turnAngle(t):0});
+        root.updateMatrixWorld(true);
+        const q=head.getWorldQuaternion(new T.Quaternion());
+        if(i>-30)pop=Math.max(pop,q.angleTo(last)/dt*180/Math.PI);
+        last.copy(q);
+        root.traverse(m=>{
+          if(!m.isMesh||!m.layers.mask)return;
+          const a=m.geometry.attributes.position.array,e=m.matrixWorld.elements;
+          for(let j=0;j<a.length;j+=3)
+            penetration=Math.max(penetration,-(a[j]*e[1]+a[j+1]*e[5]+a[j+2]*e[9]+e[13]));
+        });
+        hips.forEach((hip,j)=>{
+          const pad=new T.Vector3(item.w*(j<2?.045:-.023),-item.h*.401,0).applyMatrix4(hip.matrixWorld);
+          if(pad.y>1){anchors[j]=null;return;}
+          const a=anchors[j]??={pad,i};
+          if(i-a.i>=6){
+            samples++;
+            slide=Math.max(slide,Math.hypot(a.pad.x-pad.x,a.pad.z-pad.z));
+            anchors[j]={pad,i};
+          }
+        });
+      }
+      results.push({id:item.id,activity,penetration,slide,pop,samples});
+    }
+  }
+  return results;
+}

@@ -42,6 +42,11 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export function beginVisit(slot,from,random,tv,screen){
   const watch=!!(!slot.chair&&tv&&screen&&random()<.42);
   const landing=angle(from,slot.seat);
+  if(slot.street){
+    const spin=wrap(angle(slot.seat,slot.street)-landing);
+    return {...slot,from:{x:from.x,y:from.y},landing,spin,phase:'crouch',age:0,
+      duration:14+random()*12,heading:landing,watch:false};
+  }
   const facing=watch?angle(slot.seat,screen):landing+Math.PI+(slot.key.endsWith(':0')?-.65:.65);
   return {...slot,from:{x:from.x,y:from.y},landing,watch,phase:'crouch',age:0,
     duration:slot.chair?15+random()*25:60+random()*120,spin:slot.chair?Math.PI:Math.PI*2+((facing-landing)%(2*Math.PI)+2*Math.PI)%(2*Math.PI),heading:landing};
@@ -57,7 +62,8 @@ export function visitPose(v,dt,wake,tv,busy=false){
     if(!busy&&v.age>=.44)enter('jump');
   }
   if(v.phase==='jump'&&v.age>=.62)enter('turn');
-  if(v.phase==='turn'&&v.age>=(v.chair?Math.PI/2:v.spin)/3.4)enter(v.chair?'perch':v.watch?'watch':'sleep');
+  if(v.street&&v.phase==='turn'&&v.age>=.85)enter('street');
+  if(!v.street&&v.phase==='turn'&&v.age>=(v.chair?Math.PI/2:v.spin)/3.4)enter(v.chair?'perch':v.watch?'watch':'sleep');
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
     v.exit=v.heading;enter('downhill');v.waiting=busy;
   }
@@ -68,10 +74,14 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(downhill&&v.age>=descent)return null;
   const t=v.phase==='crouch'?0:v.phase==='jump'?v.age/.62:downhill?1-v.age/descent:1;
   // Turn across a narrow chair on approach, keeping the nose clear of the slats.
-  const quarter=v.chair?Math.PI/2:0;
+  const quarter=v.chair&&!v.street?Math.PI/2:0;
   if(v.chair&&v.phase==='jump')v.heading=v.landing+quarter*t*t;
   if(v.phase==='turn')v.heading=v.landing+quarter+v.age*3.4;
-  if(v.phase==='sleep'||v.phase==='watch'||v.phase==='perch')v.heading=v.landing+v.spin;
+  if(v.street&&v.phase==='turn'){
+    const u=v.age/.85;
+    v.heading=v.landing+v.spin*u*u*(3-2*u);
+  }
+  if(v.phase==='street'||v.phase==='sleep'||v.phase==='watch'||v.phase==='perch')v.heading=v.landing+v.spin;
   if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*Math.min(1,v.age*7);
   const flight=v.phase==='jump'||downhill;
   const progress=flight?v.age/(downhill?descent:.62):0;
@@ -80,6 +90,6 @@ export function visitPose(v,dt,wake,tv,busy=false){
   return {seatKey:v.key,airborne:flight&&!v.waiting,flight:progress,load:v.phase==='crouch'?Math.sin(Math.min(1,v.age/.44)*Math.PI*.62):0,
     x:v.from.x+(v.seat.x-v.from.x)*travel,y:v.from.y+(v.seat.y-v.from.y)*travel,
     elevation:v.height*t+4*42*t*(1-t),sofa:v.phase,heading:v.heading,
-    state:v.phase==='sleep'?'down':(v.phase==='watch'||v.phase==='perch')?'sit':'stand',
+    state:v.phase==='street'?'sit':v.phase==='sleep'?'down':(v.phase==='watch'||v.phase==='perch')?'sit':'stand',
     speed:0,standImmediate:false,playArrived:false,excitement:v.watch?.26:.04,role:null};
 }

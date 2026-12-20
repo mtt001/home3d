@@ -551,6 +551,8 @@ export function makeDogBrain(model, items) {
   const tvWall=model.openings?.find(o=>o.type==='tvwall');
   const screen=tvWall&&{x:(tvWall.x0+tvWall.x1)/2,y:(tvWall.y0+tvWall.y1)/2};
   const lounge=model.rooms?.find(r=>r.name?.startsWith('客廳'));
+  const street=model.openings?.find(o=>o.style==='living_street');
+  const outlook=street&&{x:(street.x0+street.x1)/2,y:(street.y0+street.y1)/2};
   function sofaStep(a,pose,dt,blocked){
     pose.sofa=null;pose.elevation=0;pose.airborne=false;pose.seatKey=null;
     const inFlight=agents.some(b=>b!==a&&b.visit&&!b.visit.waiting&&['jump','downhill'].includes(b.visit.phase));
@@ -569,7 +571,17 @@ export function makeDogBrain(model, items) {
     if(a.visit){
       if(blocked&&agents.some(b=>b!==a&&b.visit))a.visit.quickExit=true;
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,inFlight);
-      if(next){Object.assign(pose,next);return true;}
+      if(next){
+        Object.assign(pose,next);
+        if(next.sofa==='street'){
+          pose.activity='street';pose.focus=outlook;
+          if(a.visit.age>=a.visit.barkAt){
+            a.visit.barkAt=Infinity;
+            room?.onStreetBark?.(a.item.id);
+          }
+        }
+        return true;
+      }
       a.item.angle=a.visit.landing+Math.PI;
       // Let the second dog clear the landing zone before resuming a recall.
       if(a.visit.quickExit)a.settleUntil=a.clock+.42;
@@ -602,7 +614,13 @@ export function makeDogBrain(model, items) {
     const options=nav.active.flatMap(f=>sofaSeats(f,model.version).map(slot=>({slot,f})));
     const preferChair=a.preferChair??(!quiet&&a.index===1);
     options.sort((a,b)=>Number(!!b.slot.chair===preferChair)-Number(!!a.slot.chair===preferChair));
+    const observe=room.dogLife&&outlook&&!tvOwner&&!room.tv&&hour>=6&&hour<19;
+    if(observe)options.sort((a,b)=>dist2(a.slot.seat,outlook)-dist2(b.slot.seat,outlook));
     for(const {slot,f} of options){
+        if(observe&&slot.chair&&dist2(slot.seat,outlook)<145**2){
+          slot.street=outlook;
+          slot.barkAt=a.random()<(a.index?.24:.65)?4+a.random()*7:Infinity;
+        }
         if(tvOwner&&!beside(slot))continue;
         if(!slot.chair&&!pointInPolygon(f.x,f.y,lounge.points))continue;
         if(occupied(slot))continue;

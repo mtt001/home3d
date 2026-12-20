@@ -728,15 +728,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     return out;
   };
   const cycleOut={x:0,lift:0};
+  const tailRest=tail.position.y;
   const express=expression(isSara);
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
+    tail.position.y=tailRest;
     const {confidence,tilt:listenTilt,roll,reach:scratch}=express(dt,pose);
     const nest=pose.activity==='nest';
     const asked=['walk','rest','sit','down','stretch','eat','chase','idle','stand','sniff'].includes(pose.state)?pose.state:'stand';
     // A long wait standing (e.g. at a crossing) ends with the dog sitting down; Sara settles first.
     standTime=asked==='stand'&&!pose.standImmediate?standTime+dt:0;
-    const state=!nest&&!pose.sofa&&asked==='stand'&&standTime>sitAfter?'sit':asked;
+    const state=!pose.activity&&!pose.sofa&&asked==='stand'&&standTime>sitAfter?'sit':asked;
     const speed=Number.isFinite(pose.speed)?Math.max(0,pose.speed):0;
     elapsed+=dt;
     const mood=['watch','fetch','carry','pet'].includes(pose.playMood)?pose.playMood:'';
@@ -822,6 +824,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const offset=flat+wrapAngle(BOUND[i]-flat)*stairsBlend, c=legCycle(gait+offset-Math.PI/2,cycleOut);
       leg.planted=moving&&c.lift===0&&moveBlend>.75&&!flying&&!crouch;
       leg.hip.position.copy(baseHip[i]);
+      leg.hip.rotation.x=0;
       const still=leg.front?poseBlend.front:poseBlend.rear;
       const theta=Math.asin(clamp(c.x*Math.min(reach,legLen[i]*.62)/legLen[i],-.9,.9));
       leg.hip.rotation.z=still+(theta-still)*moveBlend;
@@ -888,7 +891,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const amp=isSara?.78:1;
       body.rotation.x+=wave*.15*amp*Math.sin(beat*23-.9);
       head.rotation.x+=wave*.38*amp*Math.sin(beat*23);
-      body.position.z+=wave*2.6*amp*Math.sin(beat*23-.9);
+      body.position.z-=h*.405*body.rotation.x;
+      for(const {hip} of legs)hip.rotation.x=-body.rotation.x;
     }else if(pose.activity==='backStretch'){
       const arch=Math.sin(Math.PI*clamp(beat/3,0,1))**2;
       body.rotation.z+=.17*arch;
@@ -954,16 +958,26 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       head.rotation.y-=scratch*.58;
       head.rotation.z-=scratch*.38;
       const paw=legs[3].hip;
-      paw.rotation.z+=scratch*(1.15+.13*tap);
-      paw.position.z+=scratch*w*.24;
-      paw.position.y+=scratch*h*(.16+.035*tap);
+      head.position.x-=scratch*length*.104;
+      head.position.y-=scratch*h*.095;
+      paw.rotation.z+=scratch*(.78+.10*tap);
+      paw.children[0].rotation.z*=1-scratch;
+      paw.children[0].scale.lerp(new THREE.Vector3(1,1,1),scratch);
+      paw.position.z+=scratch*w*.13;
+      paw.position.y+=scratch*h*(.06+.025*tap);
     }
     if(nest&&beat<6){
-      const angle=nesting(beat);
+      // Alternate diagonal pairs. Counter-rotate around the plan anchor
+      // through stance, then return the raised paw to its next footprint.
+      const angle=nesting(beat),stride=Math.PI/8;
       for(const [i,{hip}] of legs.entries()){
-        const phase=angle*4+(i===0||i===3?0:Math.PI);
-        hip.position.y+=2.6*Math.max(0,Math.sin(phase));
-        hip.position.z+=Math.sin(phase)*1.4;
+        const u=(angle/stride+(i===0||i===3?0:.5))%1;
+        const swing=Math.max(0,(u-.5)*2);
+        const yaw=stride*(u-.25-swing*swing*(3-2*swing));
+        const x=hip.position.x,z=hip.position.z;
+        hip.position.x=x*Math.cos(yaw)+z*Math.sin(yaw);
+        hip.position.z=z*Math.cos(yaw)-x*Math.sin(yaw);
+        hip.position.y+=3*Math.sin(swing*Math.PI);
       }
     }
     // Keep the pad at touchdown in plan coordinates. Solve the small residual
@@ -1021,6 +1035,30 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           hip.position.y+=gap*contact*(hip===legs[3].hip?1-scratch:1);
         }
       }
+    }
+    if(!moving&&['stretch','belly','scratch','nest'].includes(pose.activity)){
+      // Lift pads during the transfer of weight into a sit or bow.
+      const age=beat-(nest?6:0);
+      if(age>=0){
+        const clearance=age<.8?3.6*Math.sin(Math.PI*Math.sqrt(age/.8)):0;
+        for(const {hip,front} of legs){
+          if(pose.activity==='stretch'&&!front){
+            hip.position.x-=legLen[2]*Math.sin(hip.rotation.z)*(1-smoothstep(.5,1.1,age));
+          }else if(!front||pose.activity!=='scratch')hip.position.y+=clearance;
+        }
+      }
+      if(pose.activity==='scratch'){
+        const gap=root.matrixWorld.elements[13]-minLegY(body);
+        if(gap>0){
+          body.position.y+=gap;
+          for(const {hip,front} of legs)if(front){
+            hip.position.y-=gap*Math.cos(body.rotation.z);
+            hip.position.x-=gap*Math.sin(body.rotation.z);
+          }
+        }
+      }
+      const low=minLegY(tail),axis=root.matrixWorld.elements[5];
+      if(axis>0&&Number.isFinite(low))tail.position.y+=Math.max(0,(root.matrixWorld.elements[13]-low)/axis);
     }
     if(roll>0){
       // Rotate around the spine instead of the floor origin. Solve support
