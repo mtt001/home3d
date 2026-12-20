@@ -82,7 +82,7 @@ export function recliner(T, model) {
   }
   function apply(p) {
     if (!extendedLife || !model || !['sleep', 'wake'].includes(p.id)) return;
-    const k = p.weight * (p.id === 'sleep' ? smooth((p.t - 0.65) / 2.6) : 1 - smooth((p.t - 0.7) / 3.1));
+    const k = p.weight * (p.id === 'sleep' ? smooth((p.t - 2.5) / 2.6) : 1 - smooth((p.t - 0.7) / 3.1));
     if (!k) return;
     if (k > 0.26) sleepMask(k);
     pos.copy(model.position);
@@ -91,7 +91,7 @@ export function recliner(T, model) {
     roll.setFromAxisAngle(axis, k * 1.53);
     model.position.y -= 52;
     model.position.applyQuaternion(roll);
-    model.position.y += 52 + 12 * k;
+    model.position.y += 52 + 12 * k + 3 * Math.sin(Math.PI * k);
     model.position.z += 45 * k;
     model.position.x += 10 * k;
     model.quaternion.premultiply(roll);

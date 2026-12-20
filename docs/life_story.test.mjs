@@ -202,3 +202,14 @@ test('sleep rolls the GLB onto the daybed and cancel restores the standing rig',
   assert.equal(avatar.root.getObjectByName('life-sleep-mask').visible, false);
   assert.ok(Math.abs(v.x) < 10 && v.y > 130, JSON.stringify(v));
 });
+
+test('feeding stays wide through both pours, with a bowl cut only after release',()=>{
+ const a=station('feed',M.furniture,nav,nav.spawn());
+ const view=t=>direct({dx:0,dz:100,y:150,targetY:80},a.end,M.walls,{...a,t,replaying:true,weight:1});
+ for(const t of [4,5,8.6,10.7,18,23]){
+  const shot=view(t);
+  assert.ok(Math.hypot(shot.dx,shot.dz)>175);
+  assert.ok(shot.targetY>=75&&shot.y>=140);
+ }
+ assert.ok(view(12).targetY<40);
+});
