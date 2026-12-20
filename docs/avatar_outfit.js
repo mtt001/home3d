@@ -285,7 +285,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       return 0;
     };
     (home ? [.17,.345,.52,.695] : [-0.70, -0.45, -0.20, 0.05, 0.30, 0.55]).forEach((y, index) => {
-      const button = add(torso, new THREE.SphereGeometry(home ? 0.015 : 0.019, 8, 6), buttonMaterial, `shirt-button-${index}`);
+      const button = add(torso, new THREE.SphereGeometry(home ? .015 : .019, home ? 7 : 8, home ? 5 : 6), buttonMaterial, `shirt-button-${index}`);
       if (button) button.position.set(0, y, 0.035 + radiusAt(y) * 0.72 + 0.008);
     });
     // Folded collar points and a small breast pocket sit just above the shirt.
@@ -297,14 +297,17 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const g = new THREE.BufferGeometry(), vertices = [], faces = [];
       const pocket = name !== 'collar';
       const chestPocket = home && name === 'breast-pocket';
-      const steps=chestPocket ? 10 : 4, shading=[];
+      // Concentrate samples along the edges. The flat centre needs
+      // only two spans to follow the curve of the chest.
+      const panel=chestPocket ? [0,.08,.23,.5,.77,.92,1] : null;
+      const steps=panel ? panel.length-1 : 4, shading=[];
       const corners = points.map(p=>new THREE.Vector3(...p));
       const ray = new THREE.Ray(new THREE.Vector3(),new THREE.Vector3(0,0,-1));
       const index = shirtGeometry.index, pos = shirtGeometry.attributes.position;
       const a = new THREE.Vector3(), b = a.clone(), c = a.clone(), hit = a.clone();
       const forward = b.subVectors(corners[1],corners[0]).cross(c.subVectors(corners[2],corners[0])).z>0;
       for(let row=0; row<=steps; row++) for(let col=0; col<=steps; col++){
-        const u=col/steps, v=row/steps;
+        const u=panel ? panel[col] : col/steps, v=panel ? panel[row] : row/steps;
         const p=new THREE.Vector3().lerpVectors(corners[0],corners[1],u).lerp(b.lerpVectors(corners[3],corners[2],u),v);
         // A curved lower corner, folded welt and stitched edge, all in
         // the existing cloth batch so the pocket follows the moving shirt.
