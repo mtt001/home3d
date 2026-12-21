@@ -30,7 +30,7 @@ test('foldchair feet reach floor and rotated chair clears daybed',{skip:!T},()=>
   assert.ok(data[0].b[3]<data[1].b[0]);
   assert.deepEqual(audit(data).raised,[]);
 });
-test('both dogs keep four contacts on bedding during breathing',{skip:!T},()=>{
+test('both dogs rest on the bedding while breathing: four paws sitting, the lower pair asleep on their side',{skip:!T},()=>{
   const seats=sofaSeats(items.find(i=>i.category==='daybed'));
   for(const [i,dog] of items.filter(i=>i.category==='dog').entries()){
     const {root,update}=makeDogRig(T,dog);
@@ -40,10 +40,20 @@ test('both dogs keep four contacts on bedding during breathing',{skip:!T},()=>{
         update(.06,{sofa,state,speed:0});
         if(n<30||n%5)continue;
         root.updateMatrixWorld(true);
+        // Sitting keeps all four paws on the cushion. Asleep on her side (owner 12/21) the legs
+        // lie sideways above it and the flank rests on it; no leg may sink below it.
+        let touching=0;
         for(const name of ['front-near','front-far','rear-near','rear-far']){
           const min=new T.Box3().setFromObject(root.getObjectByName(name+'-hip'),true).min.y;
-          assert.ok(Math.abs(min-root.position.y)<.15,name+' '+min);
+          assert.ok(min-root.position.y>-.15,name+' sinks '+min);
+          if(Math.abs(min-root.position.y)<.15)touching++;
+          else assert.equal(sofa,'sleep',name+' '+min);
         }
+        if(sofa==='sleep'){
+          // Lying on her side the flank carries her: the dog's lowest point sits on the cushion.
+          const low=new T.Box3().setFromObject(root,true).min.y-root.position.y;
+          assert.ok(Math.abs(low)<1,'asleep body rests on the cushion '+low);
+        }else assert.equal(touching,4,sofa+' contacts '+touching);
       }
     }
   }
