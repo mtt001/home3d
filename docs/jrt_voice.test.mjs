@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installVoice } from './jrt_voice.js';
+import { installVoice, setClock, quietHours } from './jrt_voice.js';
+
+// Daytime unless a test says otherwise: barks are silent 21:00–06:00 (owner 12/21).
+setClock(() => new Date(2026, 11, 21, 12, 0));
 
 test('adds a default-on toggle and dispose removes it and listeners', () => {
   const listeners = new Map();
@@ -110,4 +113,35 @@ test('a loaded CC0 recording plays as separate barks, pitched up for 莎拉 (own
     assert.ok(plays[0].rate > 1.1, '莎拉 is higher');
     dispose();
   } finally { globalThis.fetch = realFetch; delete globalThis.window; delete globalThis.document; }
+});
+
+test('quiet hours 21:00–06:00: cues stay silent with a reason, the test button still plays (owner 12/21)', async () => {
+  assert.equal(quietHours(new Date(2026, 11, 21, 20, 59)), false);
+  assert.equal(quietHours(new Date(2026, 11, 21, 21, 0)), true);
+  assert.equal(quietHours(new Date(2026, 11, 22, 3, 0)), true);
+  assert.equal(quietHours(new Date(2026, 11, 22, 6, 0)), false);
+  const events = {}, starts = [];
+  const button = { setAttribute(){}, addEventListener:(k,v)=>events['b:'+k]=v, removeEventListener(){}, remove(){}, textContent:'' };
+  const target = { addEventListener:(k,v)=>events[k]=v, removeEventListener(){} };
+  const param = { value:1, setValueAtTime(){}, exponentialRampToValueAtTime(){}, linearRampToValueAtTime(){} };
+  const node = () => ({ frequency:param, gain:{...param}, Q:param, playbackRate:{value:1}, connect:d=>d, start:t=>starts.push(t), stop(){} });
+  globalThis.document = { ...target, hidden:false, createElement:()=>({...button}) };
+  globalThis.window = { ...target, AudioContext:class {
+    constructor(){ this.state='running'; this.sampleRate=44100; this.currentTime=0; this.destination={}; }
+    resume(){} close(){} createGain(){return node()} createBiquadFilter(){return node()} createOscillator(){return node()}
+    createBufferSource(){return node()} createWaveShaper(){return node()} createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
+  } };
+  setClock(() => new Date(2026, 11, 21, 22, 30));
+  try {
+    const dispose = installVoice({ append(){} });
+    await events.click();
+    const detail = { id:'狗-1', action:'bark', result:{} };
+    events['home3d:dog-cue']({ detail });
+    assert.equal(detail.result.played, false); assert.match(detail.result.reason, /安靜時間/);
+    assert.equal(starts.length, 0);
+    const manual = { id:'狗-1', action:'bark', manual:true, result:{} };
+    events['home3d:dog-cue']({ detail:manual });
+    assert.equal(manual.result.played, true); assert.ok(starts.length > 0);
+    dispose();
+  } finally { setClock(() => new Date(2026, 11, 21, 12, 0)); delete globalThis.window; delete globalThis.document; }
 });
