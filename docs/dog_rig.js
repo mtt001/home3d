@@ -660,7 +660,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const a=(leg.front?.32:-1.12)*smoothstep(joint-2,joint+2,-y)*amount;
       const c=Math.cos(a),s=Math.sin(a);
       // Counter-rotate the toes so the pads, not the knuckles, meet the floor.
-      const toe=leg.front?-1.42*amount*smoothstep(11,14,-y):0;
+      const toe=leg.front?-1.42*Math.min(amount,1.2)*smoothstep(11,14,-y):0;
       const u=Math.cos(toe)*x-Math.sin(toe)*(y+13);
       const v=Math.sin(toe)*x+Math.cos(toe)*(y+13)-13;
       p.setXY(i,c*u-s*(v+joint),s*u+c*(v+joint)-joint);
@@ -858,7 +858,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       leg.hip.scale.y=1+((1-lift)/Math.cos(theta)-1)*moveBlend;
       // Tuck paws beneath the chest as the spine curls.
       leg.hip.scale.y*=1+(sitStretch[i]-1)*sitAmt;
-      bend(leg,folded);
+      // Belly-up: bend the elbows (paws curled toward the chest) and the hind knees/hocks instead of stiff straight legs.
+      bend(leg,folded+roll*(leg.front?1.9:1.3));
       if(crouch)leg.hip.scale.y-=h*.106*load/legLen[i];
       if(flying){
         const tuck=smoothstep(.04,.39,flight)*(1-smoothstep(leg.front?.52:.73,leg.front?.86:1,flight));
@@ -1154,13 +1155,22 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       tail.rotation.y=best*lie;tail.updateWorldMatrix(false,true);
       settle(tail);
     }
+    if(state==='sit'||state==='down'||state==='rest'){
+      // The tail laid on the floor beside a seated or lying dog must not sink into it.
+      body.updateWorldMatrix(true,true);
+      const low=minLegY(tail),axis=root.matrixWorld.elements[5];
+      if(axis>0&&Number.isFinite(low))tail.position.y+=Math.max(0,(root.matrixWorld.elements[13]+.1-low)/axis);
+    }
     if(roll>0){
       // Rotate around the spine instead of the floor origin. Solve support
       // from the lowest visible vertex even when the spine is upside down.
       const angle=roll*(isSara?-2.58:2.88);
       body.rotation.x+=angle;
       body.position.z-=Math.sin(angle)*pivotY;
-      for(const [i,{hip}] of legs.entries())hip.rotation.z+=roll*(-.64+.16*Math.sin(elapsed*5+i));
+      for(const [i,{hip,front}] of legs.entries()){
+        hip.rotation.z+=roll*(-.64+.16*Math.sin(elapsed*5+i));
+        if(!front)hip.rotation.x+=roll*Math.sign(baseHip[i].z)*(isSara?-.55:.55);   // hind legs splay out slightly, frog-like
+      }
       const low=minLegY(body),axis=root.matrixWorld.elements[5];
       if(axis>0&&Number.isFinite(low))body.position.y+=(root.matrixWorld.elements[13]+.08-low)/axis;
     }
