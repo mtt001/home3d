@@ -197,8 +197,8 @@ test('real THREE attaches skinned clothing and a sculpted head', { skip:!process
   assert.equal(part('round-sneaker-l').bone,'FootL');
   assert.equal(part('oval-face').bone,'Head');
   assert.equal(part('smooth-hand-l').bone,'PalmL');
-  assert.equal(part('smooth-shirt-torso').color,0xcdc5b4);
-  assert.equal(part('round-trouser-pelvis').color,0x5f6468);
+  assert.equal(part('smooth-shirt-torso').color,0xc2b59d);
+  assert.equal(part('round-trouser-pelvis').color,0x63666b);
   assert.equal(part('round-sneaker-l').color,0x303336);
   assert.equal(part('oval-face').color,0xd9aa8b);
   assert.ok(part('eye-glint').unlit, 'eye glints stay unlit');

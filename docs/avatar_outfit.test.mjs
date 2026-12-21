@@ -99,8 +99,8 @@ test('photo outfit: grey cap on the head, black day pack on the back, belt and s
   assert.ok(fit && Math.abs(fit.scale.x - 0.78) < 1e-9, 'head scaled to an adult proportion');
   // The cap is a lighter grey than the trousers; shirt and trousers keep the photo's beige and charcoal.
   const part = name => baked.userData.parts.find(entry => entry.name === `outfit-${name}`);
-  assert.equal(part('smooth-shirt-torso').color, 0xcdc5b4);
-  assert.equal(part('round-trouser-pelvis').color, 0x5f6468);
+  assert.equal(part('smooth-shirt-torso').color, 0xc2b59d);
+  assert.equal(part('round-trouser-pelvis').color, 0x63666b);
 });
 
 test('the rig exposes setGear and hides the pack while seated', async () => {

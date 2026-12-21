@@ -20,10 +20,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   };
 
   // Keep the GLB's modeled clothing; only adjust its existing materials.
-  material('Shirt')?.color.set(home ? 0x73ada9 : 0xcdc5b4);
+  material('Shirt')?.color.set(0xc2b59d);
   const skin = material('Skin');
   if (skin) { skin.color.set(0xd9aa8b); skin.roughness = 0.98; }
-  material('Pants')?.color.set(home ? 0xb59670 : 0x5f6468);
+  material('Pants')?.color.set(0x63666b);
 
   const add = (parent, geometry, surface, name) => {
     if (!parent) return null;
@@ -53,9 +53,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     return [Math.sign(c) * Math.abs(c) ** (2 / power), Math.sign(s) * Math.abs(s) ** (2 / power)];
   };
   const rounded = (t, front, back) => Math.sqrt(Math.max(0, Math.min(1, t / front, (1 - t) / back)));
-  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: home ? 0x73ada9 : 0xcdc5b4, roughness: 0.74 });
+  const sleeveMaterial = new THREE.MeshStandardMaterial({ color: 0xc2b59d, roughness: 0.74 });
   const sleeveShaded = sleeveMaterial.clone(); sleeveShaded.vertexColors = true;
-  const trouserMaterial = new THREE.MeshStandardMaterial({ color: home ? 0xb59670 : 0x5f6468, roughness: 0.92 });
+  const trouserMaterial = new THREE.MeshStandardMaterial({ color: 0x63666b, roughness: 0.92 });
   const shoeMaterial = new THREE.MeshStandardMaterial({ color: home ? 0xede4ce : 0x303336, roughness: 0.76 });
   const shoeDetailMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true });
   const soleMaterial = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.9 });
@@ -290,7 +290,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     if (originalPants) originalPants.visible = false;
     const pelvis = add(torso, new THREE.SphereGeometry(1, 12, 8), trouserMaterial, 'round-trouser-pelvis');
     if (pelvis) { if (tailored) pelvis.scale.set(.34,.148,.20); else pelvis.scale.set(.43,.33,.30); pelvis.position.set(0, -0.76, 0.035); }
-    const buttonMaterial = new THREE.MeshStandardMaterial({ color: home ? 0xfff2cf : 0x667276, roughness: 0.74 });
+    const buttonMaterial = new THREE.MeshStandardMaterial({ color: 0x8a7458, roughness: 0.74 });
     const radiusAt = (y) => {
       for (let i = 1; i < shirtProfile.length; i += 1) {
         const a = shirtProfile[i - 1], b = shirtProfile[i];
@@ -363,7 +363,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     };
     // A stand-up collar band around the neck, dipping at the front, so the neck blends into the shirt.
     {
-      const bandMaterial = sleeveMaterial.clone(); bandMaterial.side = THREE.DoubleSide; bandMaterial.color.set(home ? 0x83bcb5 : 0xd2cab9);
+      const bandMaterial = sleeveMaterial.clone(); bandMaterial.side = THREE.DoubleSide; bandMaterial.color.set(0xc9bda7);
       // Turn back into the opening so the edge has thickness even from above.
       add(torso, loft(4, 28, (t, a) => {
         const front = Math.max(0,Math.sin(a));
@@ -376,9 +376,13 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     if (home) {
       // Soft spread collar, pearl-button placket and ribbed waistband.
       for (const side of [-1,1]) patch([[side*.006,.763,.323],[side*.04,.906,.237],
-        [side*.222,.844,.233],[side*.140,.629,.425]], 'collar', 0x94c9c0);
-      patch([[-.034,.767,.32],[.034,.767,.32],[.034,.103,.368],[-.034,.103,.368]], 'placket', 0x6ea6a3);
-      patch([[.151,.40,.393],[.32,.40,.331],[.305,.214,.302],[.162,.209,.37]], 'breast-pocket', 0x70a7a3);
+        [side*.222,.844,.233],[side*.140,.629,.425]], 'collar', 0xcbbfa8);
+      patch([[-.034,.767,.32],[.034,.767,.32],[.034,.103,.368],[-.034,.103,.368]], 'placket', 0xb8ab92);
+      // Wildland travel shirt: two flapped chest pockets.
+      patch([[.151,.40,.393],[.32,.40,.331],[.305,.214,.302],[.162,.209,.37]], 'breast-pocket', 0xbbae95);
+      patch([[-.151,.40,.393],[-.162,.209,.37],[-.305,.214,.302],[-.32,.40,.331]], 'breast-pocket-left', 0xbbae95);
+      for (const sign of [-1, 1]) patch([[sign*.145,.432,.395],[sign*.33,.432,.33],[sign*.325,.372,.332],[sign*.15,.372,.392]],
+        'pocket-flap', 0xb1a389);
       // The home waistband is part of the trouser mesh.
       const band = !tailored && add(torso, new THREE.CylinderGeometry(.457,.449,.095,24,1,true),
         new THREE.MeshStandardMaterial({color:0x816046}), 'waistband');
@@ -388,7 +392,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       patch([[.18,.40,.365],[.36,.40,.285],[.34,.19,.29],[.19,.18,.35]], 'breast-pocket');
       patch([[-.18,.40,.365],[-.19,.18,.35],[-.34,.19,.29],[-.36,.40,.285]], 'breast-pocket-left');
       for (const sign of [-1, 1]) patch([[sign*.17,.43,.376],[sign*.37,.43,.294],[sign*.365,.37,.296],[sign*.175,.37,.374]],
-        'pocket-flap', 0xc4bba8);
+        'pocket-flap', 0xb1a389);
     }
 
   }
@@ -457,7 +461,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const cuff = tailored && cuffProfile[i - (rings - cuffProfile.length)];
         const center = cuff ? ankle.clone().addScaledVector(lowerDirection, -cuff[0]) : curve.getPoint(t);
         const endRound = Math.sqrt(Math.max(0, Math.min(1, t/.16, (1-t)/.12)));
-        const radius = cuff ? cuff[1] : (.196 * (1 - t) + .15 * t + .014 * Math.sin(Math.PI * t)) * endRound * (home && i === 25 ? 1.065 : 1);
+        const radius = cuff ? cuff[1] : (.196 * (1 - t) + .15 * t + .014 * Math.sin(Math.PI * t)) * endRound * (home && i === 25 ? 1.065 : 1) * (home ? 1 + Math.min(1, Math.max(0, (i-8)/4))*(.09 - .06*Math.exp(-(((i-15.5)/1.6)**2))) : 1);
         const tangent = cuff ? lowerDirection : curve.getTangent(t).normalize();
         const right = new THREE.Vector3(1, 0, 0).projectOnPlane(tangent).normalize();
         const front = new THREE.Vector3().crossVectors(tangent, right).normalize();
@@ -491,7 +495,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
               + (i === 25 ? .16 : i === 24 || i === 26 ? -.24 : 0);
             const crease = .98+.06*Math.cos(2.2*k) - .12*(Math.abs(k)===6);
             const tint = tailored && i<8 ? rise[i][3]*crease : light;
-            cloth.push(tint,tint,tint);
+            // Wildland hiking trousers: cargo pocket on the left outer
+            // thigh and a zipped slash pocket on the right front thigh.
+            let detail = 1;
+            const outer = side==='l' ? Math.min(j, sides-j) : Math.abs(j-9);
+            if (side==='l' && i>=10 && i<=14 && outer<=2) detail = i===10 ? .7 : (i===14||outer===2) ? .8 : 1.05;
+            if (side==='r' && i>=9 && i<=11 && Math.abs(j-13)<=0) detail = .62;
+
+            cloth.push(tint*detail,tint*detail,tint*detail);
           }
           positions.push(p.x,p.y,p.z);
           si.push(0,1,shoeWeight?2:0,hipWeight?3:0);
@@ -676,8 +687,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
 
   // Recolor the real GLB skin surface from its skinning weights, so trousers
   // and shoes follow the animated legs without covering the feet with tubes.
-  const trouserColor = new THREE.Color(home ? 0xb59670 : 0x5f6468);
-  const shirtColor = new THREE.Color(home ? 0x73ada9 : 0xcdc5b4);
+  const trouserColor = new THREE.Color(0x63666b);
+  const shirtColor = new THREE.Color(0xc2b59d);
   const shoeColor = new THREE.Color(home ? 0xe6dcc5 : 0x262727);
   const white = new THREE.Color(0xffffff);
   const outsoleColor = new THREE.Color(0x3b3d3f), laceColor = new THREE.Color(0x9a9b98);

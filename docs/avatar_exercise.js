@@ -574,7 +574,7 @@ function warmPose(o,move,t) {
       h.s+=o.shift*.6;
       h.s=mix(h.s,meet?-sign*6:limb*28,drive);
       h.f=mix(h.f,meet?29:-10,drive);
-      h.u=mix(h.u,meet?96.14:86,drive);
+      h.u=mix(h.u,meet?96.9:86,drive);
       if(meet)h.u+=7*Math.sin(drive*Math.PI);
     }else if(dig){
       const reach=i!==side;
