@@ -733,12 +733,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     return out;
   };
   const cycleOut={x:0,lift:0};
-  const tailRest=tail.position.y;
+  const tailRest=tail.position.y,tailHome=tail.position.clone();
   const express=expression(isSara);
   let streetLook=0,pairLean=0,pairYaw=0,pairPitch=0,pivotWeight=0,pivotAngle=0;
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
-    tail.position.y=tailRest;
+    tail.position.copy(tailHome);tail.position.y=tailRest;
     const {confidence,tilt:listenTilt,roll,reach:scratch}=express(dt,pose);
     const nest=pose.activity==='nest';
     const asked=['walk','rest','sit','down','stretch','eat','chase','idle','stand','sniff'].includes(pose.state)?pose.state:'stand';
@@ -970,13 +970,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       state==='sit'?F.tailSit+Math.sin(elapsed*2.0)*.04:
       moving?F.tailWalk+Math.sin(gait)*.1+.08*excite-F.tailCurl*alertCurl:F.tailStand+Math.sin(elapsed*2.0)*.24-F.tailCurl*alertCurl;
     tailLift-=.38*confidence;
-    tail.position.y-=h*.14*curl;   // sleeping: the tail base sinks with the lowered rump
-    // A sleeping dog lays the tail low along the floor, curled to one side, never standing up like a pole.
-    tailLift+=curl*(-1.25-tailLift)-lean*1.6-yawnAmt*.12;
+    // Side-lying sleep: the tail extends straight back along the cushion.
+    tailLift+=curl*(1.5-tailLift)-lean*1.6-yawnAmt*.12;
     // Spring-damped follow-through: the tail lags the body, overshoots a little on a stop and settles.
     tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,20,.5);
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
-    tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)-side*.8*curl-turn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
+    tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)-turn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
     body.rotation.y=-turn*.034*moveBlend+spineFlex;
     head.rotation.y+=turn*.109*moveBlend-spineFlex*.8;
     root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h,dt,pose);
@@ -1108,9 +1107,52 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(axis>0&&Number.isFinite(low))tail.position.y+=Math.max(0,(root.matrixWorld.elements[13]-low)/axis);
     }
     if(curl>.01){
-      // Keep a lowered sleeping tail on the cushion instead of sinking into it.
-      const low=minLegY(tail),axis=root.matrixWorld.elements[5];
-      if(axis>0&&Number.isFinite(low))tail.position.y+=Math.max(0,(root.matrixWorld.elements[13]-low)/axis);
+      // Side-lying sleep (lateral recumbency). Roll the whole dog about the spine, swing the four limbs out sideways
+      // on the belly side, lay the head cheek-down in line with the spine and the tail back along the cushion.
+      // Maji lies on her left, Sara on her right. All contact is solved from the visible meshes, so nothing floats or sinks.
+      const lie=smoothstep(0,1,curl),angle=-side*1.5*lie,sin=Math.sin(angle),cos=Math.cos(angle);
+      body.rotation.x+=angle;
+      body.position.y+=pivotY*(1-cos);body.position.z-=sin*pivotY;
+      // The hips ride the body, so the roll already points every leg sideways on the belly side. Relax them
+      // loosely forward (paws beside the belly) from the unraised hip position.
+      for(const [i,{hip,front}] of legs.entries()){
+        hip.position.lerp(baseHip[i],lie);
+        hip.rotation.z=(front?.3:.2)*lie+hip.rotation.z*(1-lie);
+        // The upper pair drapes down over the lower one toward the cushion instead of hovering beside the flank.
+        hip.rotation.x=(baseHip[i].z*Math.sin(angle)<0?.7*Math.sign(-angle):0)*lie;
+        hip.scale.y=1;
+      }
+      head.position.y+=(pivotY*.92-head.position.y)*lie;head.position.z*=1-lie;
+      head.rotation.z*=1-lie;head.rotation.y*=1-lie;
+      tail.rotation.y*=1-lie;
+      const floor=()=>root.matrixWorld.elements[13]+.1,axis=root.matrixWorld.elements[5];
+      const down=new THREE.Vector3(),inv=new THREE.Matrix4();
+      const settle=part=>{
+        const gap=minLegY(part)-floor();
+        if(!(axis>1e-6&&Number.isFinite(gap)&&gap>0))return;
+        inv.copy(body.matrixWorld).invert();
+        part.position.addScaledVector(down.set(0,-1,0).transformDirection(inv),gap/axis);
+        part.updateWorldMatrix(false,true);
+      };
+      root.updateMatrixWorld(true);
+      const low=minLegY(body);
+      if(axis>1e-6&&Number.isFinite(low)){
+        const lift=(floor()-low)/axis;
+        body.position.y+=lift;
+        root.updateMatrixWorld(true);
+      }
+      settle(head);settle(head);
+      // Tail: droop about the sideways axis until it rests on the cushion, then keep it from sinking.
+      let best=0,bestTop=Infinity;
+      for(let a=-.9;a<=.91;a+=.15){
+        tail.rotation.y=a*lie;tail.updateWorldMatrix(false,true);
+        const lo=minLegY(tail);if(lo<floor()-.3)continue;
+        let hi=-Infinity;tail.traverse(m=>{if(!m.isMesh||!m.layers.mask)return;const p=m.geometry.attributes.position.array,e=m.matrixWorld.elements;
+          for(let k=0;k<p.length;k+=3)hi=Math.max(hi,p[k]*e[1]+p[k+1]*e[5]+p[k+2]*e[9]+e[13]);});
+        if(hi<bestTop){bestTop=hi;best=a;}
+      }
+      tail.rotation.y=best*lie;tail.updateWorldMatrix(false,true);
+      settle(tail);
     }
     if(roll>0){
       // Rotate around the spine instead of the floor origin. Solve support
