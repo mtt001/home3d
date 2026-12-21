@@ -3,7 +3,7 @@ const CUES = new Set(['bark', 'call', 'ready', 'pick', 'pet', 'find', 'bow', 'in
 // iPad Safari only treats touchend / pointerup / click as a user activation, not a touch's pointerdown.
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
 // Quiet hours (owner 12/21): no barks from 21:00 to 06:00 on the viewer's clock, so nobody is
-// woken up. Only the explicit 🐶 測試叫聲 button, a deliberate tap, still plays.
+// woken up. No exception, not even the 🐶 測試叫聲 button (owner 12/21: 「先停止狗叫」).
 let clock = () => new Date();
 export const setClock = (fn) => { clock = fn || (() => new Date()); };
 export const quietHours = (d = clock()) => { const h = d.getHours(); return h >= 21 || h < 6; };
@@ -119,9 +119,9 @@ export function installVoice(ui) {
     wanted = enabled = true; paint(); remember();
   };
   const cue = (event) => {
-    const { id, action, result, manual } = event.detail || {};
+    const { id, action, result } = event.detail || {};
     const answer = (played, reason = '') => { if (result) Object.assign(result, { played, reason }); };
-    if (!manual && quietHours()) return answer(false, '🌙 21:00–06:00 安靜時間，狗狗不叫');
+    if (quietHours()) return answer(false, '🌙 21:00–06:00 安靜時間，狗狗不叫');
     if (!wanted) return answer(false, '叫聲已關閉：到「狗狗互動」打開 🔊 叫聲');
     if (!enabled || !context) return answer(false, '聲音還沒開：先點一下畫面，再說一次');
     if (context.state !== 'running') { context.resume?.().catch(() => {}); return answer(false, '聲音被系統暫停：點一下畫面後再試'); }

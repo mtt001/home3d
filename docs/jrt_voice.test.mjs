@@ -115,7 +115,7 @@ test('a loaded CC0 recording plays as separate barks, pitched up for 莎拉 (own
   } finally { globalThis.fetch = realFetch; delete globalThis.window; delete globalThis.document; }
 });
 
-test('quiet hours 21:00–06:00: cues stay silent with a reason, the test button still plays (owner 12/21)', async () => {
+test('quiet hours 21:00–06:00: every bark stays silent with a reason, test button included (owner 12/21)', async () => {
   assert.equal(quietHours(new Date(2026, 11, 21, 20, 59)), false);
   assert.equal(quietHours(new Date(2026, 11, 21, 21, 0)), true);
   assert.equal(quietHours(new Date(2026, 11, 22, 3, 0)), true);
@@ -141,7 +141,7 @@ test('quiet hours 21:00–06:00: cues stay silent with a reason, the test button
     assert.equal(starts.length, 0);
     const manual = { id:'狗-1', action:'bark', manual:true, result:{} };
     events['home3d:dog-cue']({ detail:manual });
-    assert.equal(manual.result.played, true); assert.ok(starts.length > 0);
+    assert.equal(manual.result.played, false, 'even the test button stays quiet'); assert.equal(starts.length, 0);
     dispose();
   } finally { setClock(() => new Date(2026, 11, 21, 12, 0)); delete globalThis.window; delete globalThis.document; }
 });
