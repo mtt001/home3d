@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const three=process.env.HOME3D_THREE_MODULE;
+const skip=!three&&'Set HOME3D_THREE_MODULE to a Three.js module path';
 const DOGS=[{id:'狗-1',name:'瑪吉',w:24,d:58,h:42},{id:'狗-2',name:'莎拉',w:23,d:55,h:40}];
 const SLEEPS={
   // Sofa nap (brain pose from dog_sofa.js) and the floor nest after the 6.4 s turning ritual (clip state stays 'stand').
@@ -38,7 +39,7 @@ async function sleeper(item,kind){
 }
 
 for(const kind of Object.keys(SLEEPS))for(const item of DOGS)
-test(`4C sleep · ${item.name} lies down naturally (${kind}): paws below the back, resting on the cushion`,async()=>{
+test(`4C sleep · ${item.name} lies down naturally (${kind}): paws below the back, resting on the cushion`,{skip},async()=>{
   const s=await sleeper(item,kind);
   // The old pose squashed a standing frame (nest) or stood the tail straight up (sofa): a leg or the tail poked up above the back like a pole (the tail may arch a few cm).
   for(const [i,leg] of s.legs.entries())assert.ok(leg.max.y<=s.torso.max.y+.5,`leg ${i} top ${leg.max.y.toFixed(1)} above back ${s.torso.max.y.toFixed(1)}`);
@@ -64,7 +65,7 @@ test(`4C sleep · ${item.name} lies down naturally (${kind}): paws below the bac
   for(const b of [s.torso,s.head,...s.legs,s.tail])assert.ok(Number.isFinite(b.min.x+b.max.y+b.min.z));
 });
 
-test('4C sniff · a sniffing dog without an explicit excitement stays finite',async()=>{
+test('4C sniff · a sniffing dog without an explicit excitement stays finite',{skip},async()=>{
   const T=await import(three),{makeDogRig}=await import('../docs/dog_rig.js');
   for(const item of DOGS){
     const {root,update}=makeDogRig(T,item);
