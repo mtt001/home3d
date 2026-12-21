@@ -55,6 +55,10 @@
   .pad button, .tools button { width:44px; height:44px; border-radius:12px; border:1px solid #0001; background:#ffffffe6;
     font-size:20px; line-height:1; color:#1f2328; box-shadow:0 1px 4px #0002; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .pad button:active, .tools button:active { background:#dbe6fb; }
+  #layoutGuard { position:absolute; left:10px; bottom:10px; z-index:4; display:flex; gap:6px; }
+  #layoutGuard button { min-height:44px; padding:0 12px; border-radius:12px; border:1px solid #0001; background:#ffffffe6; font-size:14px; white-space:nowrap; color:#1f2328; box-shadow:0 1px 4px #0002; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  #layoutGuard button:disabled { opacity:.45; cursor:default; }
+  #layoutLock[aria-pressed="false"] { background:#fff4d6; border-color:#e0a82e; }
   .tools { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
   .tools #bdogs { width:68px; font-size:14px; white-space:nowrap; }
   #bfpv { position:absolute; z-index:4; right:10px; top:10px; width:92px; min-height:44px; border:1px solid #0001; border-radius:12px; background:#ffffffe6; font-size:14px; white-space:nowrap; box-shadow:0 1px 4px #0002; }
@@ -588,6 +592,11 @@
         <button id="bfs" title="全螢幕">⛶</button>
         <button id="bar" type="button" title="匯出室內模型並以 AR 檢視">📱 AR 檢視</button>
       </div>
+      <div id="layoutGuard" role="group" aria-label="家具配置">
+        <button id="layoutLock" type="button" aria-pressed="true">🔒 配置鎖定</button>
+        <button id="layoutUndo" type="button" title="復原上一步家具變更" disabled>↶ 復原</button>
+        <button id="layoutReset" type="button" title="清除所有試擺，還原預設配置（可按「↶ 復原」反悔）">⟲ 還原預設</button>
+      </div>
       <button id="bfpv" title="從入口進入第一人稱走動">👁 第一人稱</button>
       <label id="showAvatarControl" style="position:absolute;right:10px;top:62px;z-index:4;padding:8px 10px;border-radius:10px;background:#ffffffe6;font-size:13px;box-shadow:0 1px 4px #0002"><input id="showAvatar" type="checkbox"> 顯示人物</label>
       <div class="seltools" id="selTools" hidden>
@@ -640,7 +649,7 @@
     <div class="furn" id="furnBox">
       <div class="frow"><button id="fUndo" class="history-button" aria-label="復原上一步" title="復原上一步">↶ 復原</button><button id="fRedo" class="history-button" aria-label="重做上一步" title="重做上一步">↷ 重做</button><button id="fReset" title="清除所有試擺，還原預設配置">⟲ 還原預設</button><button id="fClear">全部移除</button><button id="fExport">匯出版面 JSON</button><button id="fShare">分享版面</button>
         <label class="btn">匯入<input id="fImport" type="file" accept="application/json" hidden></label><button id="fLayoutSlots" type="button">試擺方案</button></div>
-      <div class="hint" style="margin:2px 0 8px">手機／iPad：拖曳家具＝移動，拖曳空白處＝旋轉，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
+      <div class="hint" style="margin:2px 0 8px">手機／iPad：預設「🔒 配置鎖定」，拖曳任何地方都只旋轉視角；按「🔓 編輯配置」後拖曳家具＝移動，兩指捏合縮放、兩指拖曳平移；或用畫面上的按鈕（＋－縮放、◀▶旋轉、▲▼俯仰、⌂重設、⟳自動旋轉、⛶全螢幕）。滑鼠：左鍵旋轉、滾輪縮放、右鍵平移。上方＝臨街面，下方＝分戶牆。</div>
       <div class="frow"><b>家具</b><span class="dim">點一下選取，拖曳移動；選取後可旋轉、複製、移除。版面自動存在這台裝置。</span></div>
       <div class="catalog-search">
         <input id="catalogSearch" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="搜尋可加入的家具" placeholder="搜尋要加入的家具">
@@ -721,6 +730,7 @@
 <script type="module">
 import {installGestures} from './indoor_gestures.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
+import {createLayoutLock,lockLabel} from './layout_lock.js';
 import {installStatus} from './indoor_ui.js';
 import {installControls} from './home_controls.js';
 import {observeControls,installFeedback} from './command_feedback.js';
@@ -1116,6 +1126,7 @@ try {
 migrateBedroom1Legacy(items, M.furniture || []);
 const lockStorage = {getItem:key => window.localStorage.getItem(key), setItem:(key, value) => window.localStorage.setItem(key, value)};
 const furnitureLocks = createFurnitureLocks(lockStorage);
+const layoutLock = createLayoutLock();   // 配置鎖定 on by default (owner 12/21)
 diningPlacement.placeDining?.(items,id=>furnitureLocks.isLocked(id));
 furnitureLocks.reconcile(items.map(f => f.id));
 const allocateFurnitureId = createFurnitureIdAllocator(lockStorage, 1 + items.reduce((m, f) => Math.max(m, +(String(f.id).match(/(\d+)$/)||[0,0])[1]), 0));
@@ -1933,6 +1944,7 @@ function refresh() {
   const snap = JSON.stringify(items);
   furnitureHistory.observe(snap);
   document.getElementById('fUndo').disabled = !furnitureHistory.canUndo;
+  document.getElementById('layoutUndo').disabled = !furnitureHistory.canUndo;
   document.getElementById('fRedo').disabled = !furnitureHistory.canRedo;
   const vis = items.filter(f => f.visible).length;
   furnAll.checked = vis > 0; furnAll.indeterminate = vis > 0 && vis < items.length;
@@ -1949,6 +1961,7 @@ function refresh() {
 }
 function select(id) { selected = id; refresh(); }
 function addItem(tpl) {
+  if (layoutLock.locked) { layoutLock.set(false); toast('已切換為編輯配置，可拖動新家具'); }
   // drop new pieces in the middle of the largest room, nudged so they do not stack
   const big = M.rooms.reduce((a, r) => r.area > a.area ? r : a);
   const xs = big.points.map(p => p[0]), ys = big.points.map(p => p[1]);
@@ -2135,6 +2148,15 @@ layoutSlotsList.addEventListener('click', event => {
 });
 // no confirm(): some browsers / in-app panes block dialogs, which silently cancelled the reset. 「復原上一步」 undoes it.
 document.getElementById('fReset').onclick = () => applyWholeLayout(scanItems(), '已還原預設配置（按「↶ 復原上一步」可反悔）');
+document.getElementById('layoutReset').onclick = () => document.getElementById('fReset').click();
+document.getElementById('layoutUndo').onclick = () => document.getElementById('fUndo').click();
+{
+  const button = document.getElementById('layoutLock');
+  const show = locked => { const l = lockLabel(locked); button.textContent = l.text; button.title = l.title; button.setAttribute('aria-pressed', String(locked)); };
+  show(layoutLock.locked);
+  layoutLock.onChange(show);
+  button.onclick = () => toast(layoutLock.toggle() ? '已鎖定配置：拖曳只轉動視角' : '編輯配置：現在可以拖動家具');
+}
 document.getElementById('fClear').onclick = () => applyWholeLayout([], '已移除全部家具（按「↶ 復原上一步」或「還原預設」找回）');
 document.getElementById('fExport').onclick = () => {
   const blob = new Blob([JSON.stringify({version:M.version, furniture:items}, null, 1)], {type:'application/json'});
@@ -2198,7 +2220,7 @@ canvas.addEventListener('pointerdown', e => {
   if (cinema?.active || globalThis.__fpvActive || towerMode || e.button !== 0 || drag) return;
   const id = hitFurniture(e);
   pressHits.set(e,id); // Reuse the original pick even if the dog moves before the next frame.
-  if (!id) return;                       // empty space: let OrbitControls rotate/zoom
+  if (!id || layoutLock.locked) return;  // empty space, or 配置鎖定: let OrbitControls rotate/zoom
   homePerformance.beginEdit?.({type:'furniture'});   // batched copies of furniture give way to the editable meshes
   if (furnitureLocks.isLocked(id)) { if (selected !== id) select(id); return; }
   e.stopImmediatePropagation(); e.preventDefault();
@@ -2250,7 +2272,11 @@ let downAt = null;
 canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', e => {
   if (globalThis.__fpvActive) { downAt = null; return; }
-  if (downAt && Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]) < 5 && selected && !hitFurniture(e)) select(null);
+  if (downAt && Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]) < 5) {
+    const tapped = hitFurniture(e);
+    if (tapped && layoutLock.locked && !drag && selected !== tapped) select(tapped);   // locked: a tap still picks for the panel
+    else if (!tapped && selected) select(null);
+  }
   downAt = null;
 });
 
