@@ -1116,7 +1116,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
-  const gearWanted = { cap: true, pack: true };
+  const gearWanted = { cap: false, pack: true };
   let gearMeshes = {};
   let leashRig = null;
   let gait = null;
@@ -1261,6 +1261,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const load = () => {
     if (loadPromise) return loadPromise;
     loadPromise = import('./asset_stream.js').then(async stream => {
+      const face = typeof window !== 'undefined' && globalThis.DecompressionStream
+        ? import('./owner_portrait.js').then(async mod=>[mod,await mod.loadPortrait(THREE)])
+          .catch(error=>{console.warn('V7 portrait unavailable',error);return null})
+        : null;
       const gltf=await stream.loadCharacter(new URL('./assets/avatar.glb',import.meta.url).href);
           const model = gltf.scene;
           // Evaluate the idle animation before measuring skinned vertices.
@@ -1292,6 +1296,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
           portrait = attachAvatarOutfit({ THREE, normalized, bones, home, cmPerUnit: avatarScale });
+          const portraitAsset=await face;
+          if(portraitAsset){
+            const [mod,geometry]=portraitAsset;
+            portrait=mod.mountPortrait(THREE,normalized,geometry,portrait);
+          }
           secondary = followThrough(normalized);
           blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
           gearMeshes = normalized.userData.gear ?? {};

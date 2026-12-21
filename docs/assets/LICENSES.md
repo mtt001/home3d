@@ -402,3 +402,7 @@ walking figures in `walk3d/crossing_signal.js`. No external assets.
 ### WORLD3 · Junction lights
 Original procedural LED lenses and bezels in `walk3d/vehicle_signal.js`.
 No external assets.
+
+### V7 owner portrait · fifth hair pass
+
+[owner-v7-r5.bin](owner-v7-r5.bin) contains a modified, subdivided [MediaPipe canonical face mesh](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj) © The MediaPipe Authors, under [Apache 2.0](owner-v7-Apache-2.0.txt). The head shape, skull, vertex colours, eyelid and smile morphs were modified for this avatar. Hair and shading are procedural. The binary contains no photographs.

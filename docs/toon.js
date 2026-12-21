@@ -40,6 +40,8 @@ export function createToonMode(THREE, scene, button) {
   let beforeEnable = () => {};
 
   function stylize(material, outlined) {
+    // The iris, pupils and highlights are generated in the portrait shader.
+    if (material?.userData?.portraitShader) return material;
     if (!material?.isMaterial || !(
       material.isMeshStandardMaterial || material.isMeshPhysicalMaterial ||
       material.isMeshLambertMaterial || material.isMeshPhongMaterial

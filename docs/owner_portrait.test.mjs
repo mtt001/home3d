@@ -1,0 +1,39 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {load} from '../tools/motion_fixture.mjs';
+import {decodePortrait} from './owner_portrait.js';
+const skip=!process.env.THREE_MODULE&&!process.env.HOME3D_THREE_MODULE;
+
+test('R5 binds to the live head, removes only former facial triangles and tracks movement',{skip},async t=>{
+  const old=globalThis.window;
+  globalThis.window=globalThis;
+  t.after(()=>{if(old===undefined)delete globalThis.window;else globalThis.window=old});
+  const {avatar,THREE:T,bone}=await load();
+  const head=avatar.root.getObjectByName('owner-v7-r5');
+  assert.equal(head.parent,bone('head').getObjectByName('head-fit'));
+  const body=avatar.root.getObjectByName('outfit-baked');
+  for(const p of body.userData.parts){
+    const tri=body.geometry.index.array.subarray(p.indexStart,p.indexStart+p.indexCount);
+    if(!tri.length)continue;
+    assert.equal(tri.some(i=>i!==0),!/^head$/i.test(p.bone)||p.name==='outfit-neck',p.name);
+  }
+  const shader={...T.ShaderLib.standard,uniforms:{}};
+  head.material.onBeforeCompile(shader);
+  const cam=new T.PerspectiveCamera();
+  const blinks=[];
+  for(let i=0;i<130;i++){
+    avatar.update({visible:true,walking:i>50,walkDistance:i*.04,dt:1/30,x:i,z:0,yaw:i/100});
+    avatar.root.updateMatrixWorld(true);
+    cam.position.copy(head.localToWorld(new T.Vector3(0,0,i>100?30:4)));
+    cam.updateMatrixWorld(true);
+    head.onBeforeRender(null,null,cam);
+    assert.equal(head.geometry.drawRange.count,i>100?497754:998538);
+    assert.ok(head.matrixWorld.elements.every(Number.isFinite));
+    blinks.push(shader.uniforms.life.value.y);
+  }
+  assert.ok(Math.max(...blinks)>.6);
+  const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-r5.bin',import.meta.url)));
+  assert.throws(()=>decodePortrait(T,Uint8Array.from(bytes.subarray(0,-3)).buffer));
+});
