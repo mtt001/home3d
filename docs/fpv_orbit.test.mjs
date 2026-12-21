@@ -24,9 +24,9 @@ test('pinch and wheel zoom clamp, reset restores defaults, disabled input is ign
   canvas.fire('pointermove', pointer(2, 20, 0)); assert.equal(orbit.state.scale, 2);
   canvas.fire('wheel', {deltaY:-100000, preventDefault(){}}); assert.equal(orbit.state.scale, 2.4);
   orbit.zoom(0.001); assert.equal(orbit.state.scale, 0.5);
-  orbit.reset(); assert.deepEqual(orbit.state, {yaw:0,pitch:0,scale:1});
+  orbit.reset(); assert.deepEqual(orbit.state, {yaw:0,pitch:0,scale:1,panX:0,panY:0});
   enabled = false; canvas.fire('pointerdown', pointer(3, 0, 0)); canvas.fire('pointermove', pointer(3, 100, 100));
-  assert.deepEqual(orbit.state, {yaw:0,pitch:0,scale:1}); assert.equal(canvas.captures.length, 2);
+  assert.deepEqual(orbit.state, {yaw:0,pitch:0,scale:1,panX:0,panY:0}); assert.equal(canvas.captures.length, 2);
 });
 
 import {readFileSync} from 'node:fs';
@@ -90,4 +90,14 @@ test('seated head sightline fades walls and furniture locally and restores mater
   sight.restore();
   assert.equal(cabinet.material,shared);
   assert.equal(wall.material,shared);
+});
+
+test('two-finger pan moves within limits and reset clears it (owner 12/21)', () => {
+  const canvas = {addEventListener(){}, setPointerCapture(){}};
+  const orbit = createOrbit({canvas});
+  orbit.pan(-100, 50);
+  assert.equal(orbit.state.panX, 90); assert.equal(orbit.state.panY, 45);
+  orbit.pan(-10000, 10000);
+  assert.equal(orbit.state.panX, 300); assert.equal(orbit.state.panY, 220);
+  orbit.reset(); assert.equal(orbit.state.panX, 0); assert.equal(orbit.state.panY, 0);
 });

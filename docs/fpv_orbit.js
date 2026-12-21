@@ -4,7 +4,8 @@ const MAX_SCALE = 2.4;
 const MAX_PITCH = .73;
 
 export function createOrbit({canvas, enabled = () => true, onTap}) {
-  const state = {yaw: 0, pitch: 0, scale: 1};
+  // panX / panY: two-finger pan in cm (camera-right, world-up), owner 12/21.
+  const state = {yaw: 0, pitch: 0, scale: 1, panX: 0, panY: 0};
   const pointers = new Map();
   let drag = null;
   let pinchDistance = 0;
@@ -54,7 +55,7 @@ export function createOrbit({canvas, enabled = () => true, onTap}) {
   canvas.addEventListener('pointerup', up, true); canvas.addEventListener('pointercancel', up, true);
   canvas.addEventListener('lostpointercapture', up, true);
   canvas.addEventListener('wheel', wheel, {capture:true, passive:false});
-  const orbit = {state, reset() { pointers.clear(); drag=null; pinchDistance=0; state.yaw = 0; state.pitch = 0; state.scale = 1; }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
+  const orbit = {state, reset() { pointers.clear(); drag=null; pinchDistance=0; state.yaw = 0; state.pitch = 0; state.scale = 1; state.panX = 0; state.panY = 0; }, pan(dx, dy) { const k = 0.9 / state.scale; state.panX = clamp(state.panX - dx * k, -300, 300); state.panY = clamp(state.panY + dy * k, -80, 220); }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
   return orbit;
 }
 

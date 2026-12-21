@@ -19,6 +19,40 @@ export function installVoice(ui) {
   let active = new Set();
   let last = -Infinity;
   const cancel = () => { for (const node of active) { try { node.stop(); } catch {} } active.clear(); };
+  let roughCurve = null;
+  const yap = (start, tone = 1, loud = 1) => {
+    const ctx = context, dur = .15 + Math.random() * .03;
+    roughCurve ||= (() => { const c = new Float32Array(1024); for (let n = 0; n < 1024; n++) { const x = n / 511.5 - 1; c[n] = Math.tanh(3.2 * x); } return c; })();
+    const voice = ctx.createOscillator(), sub = ctx.createOscillator(), subGain = ctx.createGain();
+    const shaper = ctx.createWaveShaper(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), f1g = ctx.createGain(), f2g = ctx.createGain();
+    const air = ctx.createBufferSource(), airGain = ctx.createGain(), airBand = ctx.createBiquadFilter(), out = ctx.createGain(), low = ctx.createBiquadFilter();
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * .2), ctx.sampleRate), data = buffer.getChannelData(0);
+    for (let n = 0; n < data.length; n++) data[n] = Math.random() * 2 - 1;
+    const base = 560 * tone * (.95 + Math.random() * .1);
+    voice.type = 'sawtooth'; sub.type = 'square';
+    // 「ar-f」: quick rise, short hold, then a falling tail.
+    voice.frequency.setValueAtTime(base * .78, start);
+    voice.frequency.exponentialRampToValueAtTime(base * 1.28, start + .035);
+    voice.frequency.exponentialRampToValueAtTime(base * .72, start + dur);
+    sub.frequency.setValueAtTime(base * .39, start);
+    sub.frequency.exponentialRampToValueAtTime(base * .64, start + .035);
+    sub.frequency.exponentialRampToValueAtTime(base * .36, start + dur);
+    subGain.gain.value = .35;
+    shaper.curve = roughCurve;
+    f1.type = 'bandpass'; f1.frequency.value = 1050 * tone; f1.Q.value = 2.2; f1g.gain.value = 1;
+    f2.type = 'bandpass'; f2.frequency.value = 2500 * tone; f2.Q.value = 3; f2g.gain.value = .55;
+    low.type = 'lowpass'; low.frequency.value = 5200;
+    air.buffer = buffer; airBand.type = 'bandpass'; airBand.frequency.value = 1800; airBand.Q.value = .9; airGain.gain.value = .22;
+    out.gain.setValueAtTime(.0001, start);
+    out.gain.exponentialRampToValueAtTime(.55 * loud, start + .008);
+    out.gain.setValueAtTime(.55 * loud, start + .05);
+    out.gain.exponentialRampToValueAtTime(.0001, start + dur);
+    voice.connect(shaper); sub.connect(subGain).connect(shaper);
+    shaper.connect(f1).connect(f1g).connect(low); shaper.connect(f2).connect(f2g).connect(low);
+    air.connect(airBand).connect(airGain).connect(low);
+    low.connect(out).connect(ctx.destination);
+    for (const node of [voice, sub, air]) { active.add(node); node.onended = () => active.delete(node); node.start(start); node.stop(start + dur + .02); }
+  };
   const paint = () => {
     button.textContent = wanted ? '🔊 叫聲開' : '🔇 叫聲關';
     button.setAttribute('aria-pressed', String(wanted));
@@ -70,6 +104,16 @@ export function installVoice(ui) {
     const huff = pant || action === 'bow' || action === 'pet';
     const bursts = action==='bark'?3:squeak?1:pant?2:action==='invite' ? 2 : action==='chase' ? 1 : second && !huff ? 2 : 1;
     const pitch = action==='bark'?225:squeak?810:action==='invite' ? 235 : action==='chase' ? 265 : action==='call' ? 210 : 165;
+    // Real barks: a Jack Russell 「汪」 is a short, bright, rough burst around 550–750 Hz with
+    // vocal formants near 1 and 2.4 kHz (owner 12/21: the old low sawtooth sounded strange).
+    if (!huff && !squeak) {
+      const count = action === 'bark' ? 3 : bursts;
+      for (let i = 0; i < count; i++) {
+        const gap = action === 'bark' ? .3 : action === 'invite' ? .2 : .16;
+        yap(context.currentTime + .01 + i * (gap + Math.random() * .04), (second ? 1.18 : 1) * (1 - .04 * i), action === 'bark' ? 1 : .8);
+      }
+      return;
+    }
     for (let i = 0; i < bursts; i++) {
       const start = context.currentTime + i * (action==='invite' ? .19 : action==='bark' ? .24 : .13);
       const osc = context.createOscillator(), gain = context.createGain(), filter = context.createBiquadFilter();

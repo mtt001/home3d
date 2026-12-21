@@ -1043,6 +1043,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const x=anchor.x-cx,z=anchor.y-cy;
       camera.position.set(x+view.dx,view.y,z+view.dz);
       camera.lookAt(x+view.targetX,view.targetY,z+view.targetZ);
+      // Two-finger pan slides the camera sideways / up without turning it.
+      const {panX=0,panY=0}=orbit.state;
+      if(panX||panY){
+        const fx=view.targetX-view.dx,fz=view.targetZ-view.dz,len=Math.hypot(fx,fz)||1;
+        camera.position.x+=-fz/len*panX;camera.position.z+=fx/len*panX;camera.position.y+=panY;
+      }
       sightline.update(occlusionMeshes, avatarPosition, {
         demonstrating:showingToys || exState.active && view!==standard,
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
@@ -1092,8 +1098,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     gesture(dx,dy,scale){
       if(!active||cardboard?.isActive())return;
       if(orbitEnabled()){
-        orbit.state.yaw+=dx*.01;
-        orbit.state.pitch=clamp(orbit.state.pitch+dy*.01,-.36,.73);
+        // One finger orbits around the owner; two fingers pan and pinch (owner 12/21).
+        orbit.pan(dx,dy);
         orbit.zoom(scale);
       }else{
         yaw+=dx*.004;pitch=clamp(pitch-dy*.004,-Math.PI*.42,Math.PI*.42);
