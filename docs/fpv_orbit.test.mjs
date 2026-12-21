@@ -101,3 +101,28 @@ test('two-finger pan moves within limits and reset clears it (owner 12/21)', () 
   assert.equal(orbit.state.panX, 300); assert.equal(orbit.state.panY, 220);
   orbit.reset(); assert.equal(orbit.state.panX, 0); assert.equal(orbit.state.panY, 0);
 });
+test('two fingers on the canvas pan by their midpoint while the HUD sleeps (owner 12/21)', () => {
+  const canvas = new Canvas(); const orbit = createOrbit({canvas});
+  canvas.fire('pointerdown', pointer(1, 100, 100, {isPrimary:true}));
+  canvas.fire('pointerdown', pointer(2, 200, 100));
+  canvas.fire('pointermove', pointer(1, 60, 140)); canvas.fire('pointermove', pointer(2, 160, 140));
+  assert.equal(orbit.state.yaw, 0); assert.equal(orbit.state.pitch, 0);
+  // the second move pans at the zoom the first move left, so allow that difference
+  assert.ok(orbit.state.panX > 25 && orbit.state.panX < 40, String(orbit.state.panX));
+  assert.ok(orbit.state.panY > 25 && orbit.state.panY < 40, String(orbit.state.panY));
+  assert.ok(Math.abs(orbit.state.scale - 1) < 1e-9);
+});
+test('right-drag and shift-drag pan the follow view without orbiting or tapping (owner 12/21)', () => {
+  const canvas = new Canvas(); const taps = []; const orbit = createOrbit({canvas, onTap:(x,y)=>taps.push([x,y])});
+  canvas.fire('pointerdown', pointer(1, 100, 100, {button:2, isPrimary:true, pointerType:'mouse'}));
+  canvas.fire('pointermove', pointer(1, 80, 120)); canvas.fire('pointerup', pointer(1, 80, 120));
+  assert.equal(orbit.state.yaw, 0); assert.equal(orbit.state.pitch, 0);
+  assert.ok(orbit.state.panX > 0 && orbit.state.panY > 0);
+  orbit.reset();
+  canvas.fire('pointerdown', pointer(2, 100, 100, {shiftKey:true, isPrimary:true, pointerType:'mouse'}));
+  canvas.fire('pointermove', pointer(2, 130, 100));
+  assert.equal(orbit.state.yaw, 0); assert.ok(orbit.state.panX < 0);
+  canvas.fire('pointerdown', pointer(3, 10, 10, {button:2, isPrimary:true}));
+  canvas.fire('pointerup', pointer(3, 10, 10, {button:2}));
+  assert.deepEqual(taps, []);
+});

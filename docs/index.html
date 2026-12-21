@@ -3497,6 +3497,22 @@ function orbit(dTheta, dPhi) {
   sp.phi = THREE.MathUtils.clamp(sp.phi + dPhi, 0.05, controls.maxPolarAngle);
   camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sp)); controls.update();
 }
+// Mouse pan in the overview (owner 12/21, MacBook + mouse): right or middle drag, or Shift + left drag.
+// Own handler so it does not depend on OrbitControls' button mapping or modifier state.
+let mousePan=null;
+canvas.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch'||globalThis.__fpvActive||cinema?.active||!controls.enabled||controls.enablePan===false)return;
+  if(!(e.button===2||e.button===1||(e.button===0&&e.shiftKey)))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  mousePan={id:e.pointerId,x:e.clientX,y:e.clientY};
+  try{canvas.setPointerCapture(e.pointerId);}catch{}
+},true);
+window.addEventListener('pointermove',e=>{
+  if(!mousePan||e.pointerId!==mousePan.id)return;
+  pan(e.clientX-mousePan.x,e.clientY-mousePan.y);mousePan.x=e.clientX;mousePan.y=e.clientY;
+},true);
+for(const k of ['pointerup','pointercancel'])window.addEventListener(k,e=>{if(mousePan&&e.pointerId===mousePan.id)mousePan=null;},true);
+canvas.addEventListener('contextmenu',e=>{if(!globalThis.__fpvActive)e.preventDefault();});
 const acts = { up:() => orbit(0,-0.06), down:() => orbit(0,0.06), left:() => orbit(0.08,0), right:() => orbit(-0.08,0),
                bz_in:() => zoom(0.9), bz_out:() => zoom(1/0.9) };
 function hold(el, fn) {

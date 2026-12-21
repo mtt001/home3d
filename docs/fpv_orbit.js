@@ -18,14 +18,16 @@ export function createOrbit({canvas, enabled = () => true, onTap}) {
     return points.length < 2 ? 0 : Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
   };
   const down = event => {
-    if (!active() || event.button > 0) return;
+    // Right button, or Shift with the left, pans like the overview's OrbitControls (owner 12/21).
+    const panDrag = event.button === 2 || (event.button === 0 && event.shiftKey && event.pointerType !== 'touch');
+    if (!active() || (event.button > 0 && !panDrag)) return;
     event.preventDefault?.();
     event.stopPropagation?.();
     // A primary pointer means no other finger is down: forget lifts the browser never sent.
     if (event.isPrimary) { pointers.clear(); drag = null; }
     pointers.set(event.pointerId, {x:event.clientX, y:event.clientY});
     capture(event);
-    if (pointers.size === 1) drag = {id:event.pointerId, x:event.clientX, y:event.clientY};
+    if (pointers.size === 1) drag = {id:event.pointerId, x:event.clientX, y:event.clientY, pan:panDrag};
     else { drag = null; pinchDistance = distance(); }
   };
   const move = event => {
@@ -36,16 +38,20 @@ export function createOrbit({canvas, enabled = () => true, onTap}) {
       const next = distance();
       if (pinchDistance > 0 && next > 0) orbit.zoom(next / pinchDistance);
       pinchDistance = next;
+      // Two fingers also pan by their midpoint. The indoor gesture layer ignores touches
+      // while the HUD sleeps (as during a workout), so the orbit handles it here (owner 12/21).
+      orbit.pan((event.clientX - prev.x) / pointers.size, (event.clientY - prev.y) / pointers.size);
     } else if (drag?.id === event.pointerId) {
       if (!drag.moved && Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<8) return;
       drag.moved=true;
+      if (drag.pan) { orbit.pan(event.clientX - prev.x, event.clientY - prev.y); return; }
       state.yaw = (state.yaw + (event.clientX - prev.x) * 0.01) % (2 * Math.PI);
       state.pitch = clamp(state.pitch + (event.clientY - prev.y) * 0.01, -.36, MAX_PITCH);
     }
   };
   const up = event => {
     if (!pointers.has(event.pointerId)) return;
-    const tap = active() && event.type==='pointerup' && drag?.id===event.pointerId && !drag.moved &&
+    const tap = active() && event.type==='pointerup' && drag?.id===event.pointerId && !drag.moved && !drag.pan &&
       Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<8;
     pointers.delete(event.pointerId); drag = null; pinchDistance = distance();
     if (tap) onTap?.(event.clientX,event.clientY);
@@ -55,6 +61,7 @@ export function createOrbit({canvas, enabled = () => true, onTap}) {
   canvas.addEventListener('pointerup', up, true); canvas.addEventListener('pointercancel', up, true);
   canvas.addEventListener('lostpointercapture', up, true);
   canvas.addEventListener('wheel', wheel, {capture:true, passive:false});
+  canvas.addEventListener('contextmenu', event => { if (active()) event.preventDefault?.(); }, true);
   const orbit = {state, reset() { pointers.clear(); drag=null; pinchDistance=0; state.yaw = 0; state.pitch = 0; state.scale = 1; state.panX = 0; state.panY = 0; }, pan(dx, dy) { const k = 0.9 / state.scale; state.panX = clamp(state.panX - dx * k, -300, 300); state.panY = clamp(state.panY + dy * k, -80, 220); }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
   return orbit;
 }
