@@ -191,6 +191,8 @@ export function household(model,agents,free,route,restingCell){
     if(now<next||agents.some(a=>a.life)||phase==='sleep'||phase==='nap')return;
     if(agents.some(a=>a.clock<a.pairWake))return;
     next=now+13+agents[0].random()*13;
+    // Bedtime 21:00–06:00 (owner 12/21): no new games or errands; the brain sends them to the sofa.
+    if(room.hour>=21||room.hour<6){next=now+5;return;}
     const candidates=agents.filter(a=>ready(a)&&!a.path.length);
     if(!candidates.length){next=now+2;return;}
     const a=candidates[turn++%candidates.length],b=candidates.find(o=>o!==a);

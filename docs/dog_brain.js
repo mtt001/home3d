@@ -653,8 +653,11 @@ export function makeDogBrain(model, items) {
       Object.assign(pose,{state:'stand',x:a.item.x,y:a.item.y,speed:0,heading:a.item.angle});
       return true;
     }
+    // Bedtime 21:00–06:00 (owner 12/21): the dogs go to the sofa and sleep there until morning.
+    const bedtime=!!room&&(room.hour>=21||room.hour<6);
     if(a.visit){
       if(blocked&&agents.some(b=>b!==a&&b.visit))a.visit.quickExit=true;
+      if(bedtime&&!a.visit.chair&&a.visit.phase==='sleep')a.visit.duration=Math.max(a.visit.duration,a.visit.age+60);
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,inFlight);
       if(next){
         Object.assign(pose,next);
@@ -694,11 +697,11 @@ export function makeDogBrain(model, items) {
       }
       return false;
     }
-    if(blocked||!lounge||a.item.visible===false||(!requested&&a.clock<(a.retry??(5+6*a.index)))||
+    if(blocked||!lounge||a.item.visible===false||(!requested&&!bedtime&&a.clock<(a.retry??(5+6*a.index)))||
        (!requested&&(a.nextAction==='eat'||a.state==='eat'))||agents.some(b=>b.reserved||b.visit&&['crouch','jump','downhill'].includes(b.visit.phase)))return false;
-    a.retry=a.clock+18+a.random()*18;
+    a.retry=a.clock+(bedtime?4:18+a.random()*18);
     const hour=room.hour,quiet=hour>=19||hour<6||hour>=13&&hour<15;
-    if(!requested&&!tvOwner&&a.random()>=(room.needs&&a.needs?.rest>.58?.89:quiet?.68:.21))return false;
+    if(!requested&&!bedtime&&!tvOwner&&a.random()>=(room.needs&&a.needs?.rest>.58?.89:quiet?.68:.21))return false;
     // Rotate options after a visit. Start on the familiar sofa during naps.
     const options=nav.active.flatMap(f=>sofaSeats(f,model.version).map(slot=>({slot,f})));
     const preferChair=a.preferChair??(!quiet&&a.index===1);
@@ -706,7 +709,7 @@ export function makeDogBrain(model, items) {
     const observe=room.dogLife&&outlook&&!tvOwner&&!room.tv&&hour>=6&&hour<19;
     if(observe)options.sort((a,b)=>dist2(a.slot.seat,outlook)-dist2(b.slot.seat,outlook));
     for(const {slot,f} of options){
-        if(requested&&slot.chair)continue;
+        if((requested||bedtime)&&slot.chair)continue;
         if(observe&&slot.chair&&dist2(slot.seat,outlook)<145**2){
           slot.street=outlook;
           slot.barkAt=a.random()<(a.index?.24:.65)?4+a.random()*7:Infinity;

@@ -166,3 +166,13 @@ test('simultaneous recall sequences the two flights',()=>{
   }
   assert.equal(jumped.size,2);
 });
+test('bedtime 21:00–06:00: both dogs go to the sofa soon and stay asleep until morning (owner 12/21)',()=>{
+  const {b,room}=setup();room.hour=22;room.dogLife=true;
+  let t=0;
+  for(;t<90*20;t++)if(asleep(b.update(.05)))break;
+  assert.ok(t<90*20,'both dogs asleep on the sofa within 90 s of bedtime');
+  // Daytime visits end after 60–180 s; at night they keep sleeping.
+  for(let i=0;i<400*20;i++)assert.ok(asleep(b.update(.05)),'still asleep at '+(i/20).toFixed(1)+' s');
+  room.hour=6;
+  until(b,ps=>ps.every(p=>!p.sofa),400);
+});

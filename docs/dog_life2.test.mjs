@@ -55,7 +55,7 @@ test('guide path takes precedence over welcome',()=>{
 });
 test('before bedtime a free dog settles near its owner',()=>{
   const b=setup(),owner={x:470,y:530};
-  b.setLivingRoom({life:true,hour:21,owner});
+  b.setLivingRoom({life:true,hour:20,owner}); // 21:00 is bedtime on the sofa (owner 12/21)
   for(let i=0;i<1200;i++){
     if(b.update(.1).some(p=>p.activity==='follow'&&p.state==='down'&&Math.hypot(p.x-owner.x,p.y-owner.y)<125))return;
   }
