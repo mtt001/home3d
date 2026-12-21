@@ -104,7 +104,7 @@ export function installGestures(canvas,{pick,move,select,active}){
   for(const type of ['pointerup','pointercancel'])window.addEventListener(type,end,true);
   const reset=()=>{clearTimeout(timer);points.clear();claimed=false;};
   window.addEventListener('blur',reset);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
+  globalThis.document?.addEventListener?.('visibilitychange',()=>{if(document.hidden)reset();});
   for(const type of ['touchend','touchcancel'])window.addEventListener(type,e=>{if(!e.touches?.length&&points.size)reset();},{capture:true,passive:true});
   canvas.addEventListener('contextmenu',e=>{if(points.size||menu.open)e.preventDefault();});
 }
