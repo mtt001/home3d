@@ -65,6 +65,9 @@ export function installGestures(canvas,{pick,move,select,active}){
   window.addEventListener('pointerdown',e=>{
     if(e.target!==canvas||e.button!==0||stage.classList.contains('fpv-hud-sleep'))return;
     clearTimeout(timer);
+    // A primary pointer starts a fresh contact: no other finger is down. Drop entries whose
+    // pointerup never arrived (iPad 12/21: one lost lift froze every later touch).
+    if(e.isPrimary&&points.size){points.clear();claimed=false;}
     const p={x:e.clientX,y:e.clientY,type:e.pointerType};
     points.set(e.pointerId,p);
     if(points.size>1||claimed){claim();block(e);return;}
@@ -99,6 +102,9 @@ export function installGestures(canvas,{pick,move,select,active}){
     if(!points.size)claimed=false;
   }
   for(const type of ['pointerup','pointercancel'])window.addEventListener(type,end,true);
-  window.addEventListener('blur',()=>{clearTimeout(timer);points.clear();claimed=false;});
+  const reset=()=>{clearTimeout(timer);points.clear();claimed=false;};
+  window.addEventListener('blur',reset);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
+  for(const type of ['touchend','touchcancel'])window.addEventListener(type,e=>{if(!e.touches?.length&&points.size)reset();},{capture:true,passive:true});
   canvas.addEventListener('contextmenu',e=>{if(points.size||menu.open)e.preventDefault();});
 }

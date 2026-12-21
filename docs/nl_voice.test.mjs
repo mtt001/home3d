@@ -21,3 +21,12 @@ test('trailing connectors still fail closed',()=>{
   assert.ok(!parse('瑪吉過來再').steps);
   assert.ok(!parse('瑪吉不要坐下').steps);
 });
+
+test('bark test command and spoken fetch variants (owner 12/21)', () => {
+  for (const [text, kind, dog] of [['瑪吉叫','bark',0],['瑪吉 叫','bark',0],['莎拉叫一聲','bark',1],['瑪吉汪汪','bark',0],['瑪吉去撿球球','fetch',0],['撿球','fetch',2]]) {
+    const r = parse(text);
+    assert.equal(r.steps?.[0]?.kind, kind, text);
+    assert.equal(r.steps[0].dog, dog, text);
+  }
+  assert.equal(parse('瑪吉叫過來').steps[0].kind, 'call');
+});

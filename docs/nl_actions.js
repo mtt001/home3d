@@ -72,6 +72,23 @@ export function dogTrick(step,ctx,ticket){
   })();
 }
 
+// 「瑪吉叫」: a bark test the owner can trust (12/21). The bark module answers in the
+// event detail whether it really played, so a silent iPad says why instead of failing quietly.
+export function dogBark(step,ctx,ticket){
+  const {visible=()=>true}=ctx,dogs=step.dog===2?ids:[ids[step.dog]];
+  if(dogs.some(id=>!visible(id)))return ticket.fail('狗狗不在場');
+  const results=dogs.map((id,i)=>{
+    const detail={id,action:'bark',result:{played:false,reason:'叫聲功能沒有載入'}};
+    const fire=()=>globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail}));
+    if(i===0)fire();else setTimeout(fire,700);
+    return detail.result;
+  });
+  const first=results[0];
+  if(!first.played)return ticket.fail(first.reason);
+  ticket.progress('汪！');
+  setTimeout(()=>{if(ticket.state==='running')ticket.done();},dogs.length>1?1300:700);
+}
+
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
@@ -85,6 +102,7 @@ export function dispatch(step,ctx){
     return fpv.runOwnerCommand(kind);
   }
   if(['sit','down','spin'].includes(kind))return command(label,label,t=>dogTrick(step,ctx,t),'dogTrick');
+  if(kind==='bark')return command(label,label,t=>dogBark(step,ctx,t),'dogBark');
   if(kind==='pet'&&fpv.active)return explain(kind,label,'請先退出走動，或走近狗狗按摸摸');
   return play.runCommand(kind,ids[dog]||'');
 }

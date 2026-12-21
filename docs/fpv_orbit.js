@@ -20,6 +20,8 @@ export function createOrbit({canvas, enabled = () => true, onTap}) {
     if (!active() || event.button > 0) return;
     event.preventDefault?.();
     event.stopPropagation?.();
+    // A primary pointer means no other finger is down: forget lifts the browser never sent.
+    if (event.isPrimary) { pointers.clear(); drag = null; }
     pointers.set(event.pointerId, {x:event.clientX, y:event.clientY});
     capture(event);
     if (pointers.size === 1) drag = {id:event.pointerId, x:event.clientX, y:event.clientY};

@@ -40,6 +40,30 @@
 #stage .home-dock.with-command.with-mic nav{grid-template-columns:1fr 1fr 1.4fr 1fr 1fr 44px}
 #stage .home-dock .mic-toggle.on{background:#b3261e;color:white;animation:mic-pulse 1.6s ease-in-out infinite}
 @keyframes mic-pulse{0%,100%{box-shadow:0 0 0 0 #b3261e66}50%{box-shadow:0 0 0 7px #b3261e00}}
-#stage .home-dock .mic-heard{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);max-width:min(420px,92vw);padding:8px 14px;border-radius:14px;background:#10312ee8;color:white;font:600 15px/1.4 system-ui;pointer-events:none;white-space:normal;text-align:center}
 @media(prefers-reduced-motion:reduce){#stage .home-dock .mic-toggle.on{animation:none}}
 #stage.grouped .home-dock.with-command.with-mic nav{grid-template-columns:1fr 1fr 1.45fr 40px 1.05fr 1.05fr 40px}
+
+/* Voice HUD (owner 12/21): always visible while the mic listens, shows what was heard and the action's progress. */
+#stage .voice-hud{position:absolute;top:82px;left:50%;transform:translateX(-50%);z-index:72;display:flex;align-items:center;gap:12px;
+  min-width:min(340px,90vw);max-width:min(560px,94vw);padding:10px 12px 10px 16px;border-radius:18px;background:#14201ff0;color:#fff;
+  box-shadow:0 6px 24px #0006;font:600 16px/1.35 system-ui,-apple-system,sans-serif;border:2px solid #e5484d}
+#stage .voice-hud[hidden]{display:none}
+#stage .voice-hud .vh-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+#stage .voice-hud .vh-text b{font-size:17px}
+#stage .voice-hud .vh-plan{color:#ffe9a8;font-size:15px}
+#stage .voice-hud .vh-state{color:#c9f2d5;font-size:14px}
+#stage .voice-hud .vh-plan[hidden],#stage .voice-hud .vh-state[hidden]{display:none}
+#stage .voice-hud .vh-stop{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:#ffffff22;color:#fff;font-size:18px;pointer-events:auto}
+#stage .voice-hud .vh-wave{display:flex;align-items:center;gap:3px;height:28px;flex:none}
+#stage .voice-hud .vh-wave i{display:block;width:4px;height:8px;border-radius:2px;background:#ff6b6b;animation:vh-bar 1s ease-in-out infinite}
+#stage .voice-hud .vh-wave i:nth-child(2){animation-delay:.15s}#stage .voice-hud .vh-wave i:nth-child(3){animation-delay:.3s}
+#stage .voice-hud .vh-wave i:nth-child(4){animation-delay:.45s}#stage .voice-hud .vh-wave i:nth-child(5){animation-delay:.6s}
+@keyframes vh-bar{0%,100%{height:6px}50%{height:26px}}
+#stage .voice-hud[data-mode=listen]{animation:vh-glow 1.6s ease-in-out infinite}
+@keyframes vh-glow{0%,100%{box-shadow:0 0 0 0 #e5484d88,0 6px 24px #0006}50%{box-shadow:0 0 0 10px #e5484d00,0 6px 24px #0006}}
+#stage .voice-hud[data-mode=hear] .vh-wave i{animation-duration:.45s}
+#stage .voice-hud[data-mode=got]{border-color:#f5b83d}#stage .voice-hud[data-mode=got] .vh-wave i{background:#f5b83d;animation-duration:.7s}
+#stage .voice-hud[data-mode=done]{border-color:#3fb950}#stage .voice-hud[data-mode=done] .vh-wave i{background:#3fb950;animation:none;height:14px}
+#stage .voice-hud[data-mode=miss]{border-color:#f0883e}#stage .voice-hud[data-mode=miss] .vh-wave i{background:#f0883e;animation:none;height:10px}
+#stage .voice-hud[data-mode=note]{border-color:#8b949e}#stage .voice-hud[data-mode=note] .vh-wave{display:none}
+@media(prefers-reduced-motion:reduce){#stage .voice-hud,#stage .voice-hud .vh-wave i{animation:none!important}}

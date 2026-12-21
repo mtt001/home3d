@@ -1,10 +1,15 @@
-const CUES = new Set(['call', 'ready', 'pick', 'pet', 'find', 'bow', 'invite', 'chase', 'pant', 'squeak']);
+const CUES = new Set(['bark', 'call', 'ready', 'pick', 'pet', 'find', 'bow', 'invite', 'chase', 'pant', 'squeak']);
+
+// iPad Safari only treats touchend / pointerup / click as a user activation, not a touch's pointerdown.
+const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
 
 export function installVoice(ui) {
   if (!ui || typeof ui.append !== 'function') throw new TypeError('A dog-play menu element is required');
   const button = document.createElement('button');
   button.type = 'button';
-  ui.append(button);
+  const test = document.createElement('button');
+  test.type = 'button'; test.textContent = '🐶 測試叫聲'; test.className = 'bark-test';
+  ui.append(button, test);
   // On by default (owner 12/21). Browsers only allow sound after a tap, so the
   // first tap anywhere on the page unlocks audio; nothing plays before that.
   let wanted = true;
@@ -26,13 +31,23 @@ export function installVoice(ui) {
   const unlock = async () => {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
-    try { if (globalThis.navigator?.audioSession) globalThis.navigator.audioSession.type = 'playback'; } catch {}
+    // Keep the mic's play-and-record session while voice commands listen.
+    try { const session = globalThis.navigator?.audioSession; if (session && session.type !== 'play-and-record') session.type = 'playback'; } catch {}
     try { context ||= new AC(); await context.resume(); } catch { return false; }
     return true;
   };
   const onGesture = async () => {
-    if (!wanted || enabled) return;
-    if (await unlock() && wanted) enabled = true;
+    if (!wanted || enabled && context?.state === 'running') return;
+    if (await unlock() && wanted && context?.state === 'running') enabled = true;
+  };
+  // A tap is a user activation, so this always unlocks audio first, then barks.
+  const onTest = async () => {
+    if (!wanted) { wanted = true; paint(); remember(); }
+    if (await unlock() && context?.state === 'running') enabled = true;
+    const detail = { id: '狗-1', action: 'bark', result: { played: false, reason: '' } };
+    cue({ detail });
+    test.textContent = detail.result.played ? '🐶 汪汪汪！' : '🔇 ' + (detail.result.reason || '沒有聲音');
+    clearTimeout(test.timer); test.timer = setTimeout(() => { test.textContent = '🐶 測試叫聲'; }, 2500);
   };
   const onVisibility = () => { if (document.hidden) cancel(); };
   const onMute = () => { if (enabled) cancel(); };
@@ -42,16 +57,21 @@ export function installVoice(ui) {
     wanted = enabled = true; paint(); remember();
   };
   const cue = (event) => {
-    const { id, action } = event.detail || {};
-    if (!enabled || document.hidden || !CUES.has(action) || !/[12]$/.test(String(id)) || !context || context.state !== 'running') return;
-    const now = performance.now(); if (now - last < 420) return; last = now;
+    const { id, action, result } = event.detail || {};
+    const answer = (played, reason = '') => { if (result) Object.assign(result, { played, reason }); };
+    if (!wanted) return answer(false, '叫聲已關閉：到「狗狗互動」打開 🔊 叫聲');
+    if (!enabled || !context) return answer(false, '聲音還沒開：先點一下畫面，再說一次');
+    if (context.state !== 'running') { context.resume?.().catch(() => {}); return answer(false, '聲音被系統暫停：點一下畫面後再試'); }
+    if (document.hidden || !CUES.has(action) || !/[12]$/.test(String(id))) return answer(false, '這個動作沒有叫聲');
+    const now = performance.now(); if (action !== 'bark' && now - last < 420) return answer(false, '剛叫過'); last = now;
+    answer(true);
     const second = /2$/.test(String(id));
     const squeak=action==='squeak', pant=action==='pant';
     const huff = pant || action === 'bow' || action === 'pet';
-    const bursts = squeak?1:pant?2:action==='invite' ? 2 : action==='chase' ? 1 : second && !huff ? 2 : 1;
-    const pitch = squeak?810:action==='invite' ? 235 : action==='chase' ? 265 : action==='call' ? 210 : 165;
+    const bursts = action==='bark'?3:squeak?1:pant?2:action==='invite' ? 2 : action==='chase' ? 1 : second && !huff ? 2 : 1;
+    const pitch = action==='bark'?225:squeak?810:action==='invite' ? 235 : action==='chase' ? 265 : action==='call' ? 210 : 165;
     for (let i = 0; i < bursts; i++) {
-      const start = context.currentTime + i * (action==='invite' ? .19 : .13);
+      const start = context.currentTime + i * (action==='invite' ? .19 : action==='bark' ? .24 : .13);
       const osc = context.createOscillator(), gain = context.createGain(), filter = context.createBiquadFilter();
       const noise = context.createBufferSource(), noiseGain = context.createGain();
       const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.15), context.sampleRate);
@@ -68,7 +88,7 @@ export function installVoice(ui) {
       osc.start(start); osc.stop(start + 0.165); noise.start(start); noise.stop(start + 0.14);
     }
   };
-  button.addEventListener('click', onClick); window.addEventListener('home3d:dog-cue', cue);
-  document.addEventListener('pointerdown', onGesture, true); document.addEventListener('keydown', onGesture, true); document.addEventListener('visibilitychange', onVisibility); window.addEventListener('mute', onMute);
-  return () => { enabled = false; cancel(); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); document.removeEventListener('pointerdown', onGesture, true); document.removeEventListener('keydown', onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); button.remove(); context?.close(); };
+  button.addEventListener('click', onClick); test.addEventListener('click', onTest); window.addEventListener('home3d:dog-cue', cue);
+  for (const type of GESTURES) document.addEventListener(type, onGesture, true); document.addEventListener('visibilitychange', onVisibility); window.addEventListener('mute', onMute);
+  return () => { enabled = false; cancel(); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); button.remove(); context?.close(); };
 }

@@ -157,51 +157,97 @@ export function install(ctx){
   // Always-on 🎤: keeps listening for short Chinese commands to the dogs
   // (「瑪吉過來坐下」「瑪吉蹦蹦轉一圈」) without opening the panel. Owner asked for it 12/21.
   const mic=Speech&&new URLSearchParams(location.search).get('mic')!=='off'?document.createElement('button'):null;
-  let listening=false,listener=null,bubbleTimer;
-  const bubble=document.createElement('div');
-  bubble.className='mic-heard';bubble.hidden=true;bubble.setAttribute('aria-live','polite');
-  const say=(text,ms=3200)=>{bubble.textContent=text;bubble.hidden=false;clearTimeout(bubbleTimer);bubbleTimer=setTimeout(()=>bubble.hidden=true,ms);};
+  let listening=false,listener=null,hudTimer,watch,shortRuns=0;
+  // Voice status lives on the stage, not the dock: on iPad the dock fades out at rest,
+  // so the owner never saw what was heard (12/21). Stays visible while listening.
+  const hud=document.createElement('div');
+  hud.className='voice-hud';hud.hidden=true;hud.setAttribute('role','status');hud.setAttribute('aria-live','polite');
+  hud.innerHTML='<span class="vh-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>'+
+    '<span class="vh-text"><b></b><span class="vh-plan"></span><span class="vh-state"></span></span>'+
+    '<button type="button" class="vh-stop" aria-label="關閉語音">✕</button>';
+  const [hudTitle,hudPlan,hudState]=hud.querySelectorAll('b,.vh-plan,.vh-state');
+  const IDLE_HINT='說：「瑪吉過來」「瑪吉叫」「坐下」';
+  const hudShow=(mode,title,plan='',state='')=>{
+    hud.hidden=false;hud.dataset.mode=mode;
+    hudTitle.textContent=title;hudPlan.textContent=plan;hudState.textContent=state;
+    hudPlan.hidden=!plan;hudState.hidden=!state;
+  };
+  const idle=()=>{clearTimeout(hudTimer);clearInterval(watch);if(listening)hudShow('listen','🎙️ 聆聽中…',IDLE_HINT);else hud.hidden=true;};
+  const later=(ms)=>{clearTimeout(hudTimer);hudTimer=setTimeout(idle,ms);};
+  const say=(text,ms=3200,mode='note')=>{hudShow(mode,text);later(ms);};
   const paintMic=()=>{
     if(!mic)return;
     mic.innerHTML=listening?'🎙️ 聆聽中<small>Listening</small>':'🎤 語音<small>Voice</small>';
     mic.setAttribute('aria-pressed',String(listening));
     mic.classList.toggle('on',listening);
+    ctx.stage.classList.toggle('voice-listening',listening);
   };
+  const STATE={received:'收到，準備中…',running:'執行中…',done:'✓ 完成',fail:'✕ 沒有完成',cancel:'已取消'};
   function heard(text){
-    const result=interpret(text.trim());
-    if(!result.steps){say('沒聽懂：「'+text+'」');return;}
-    say('聽到：'+result.steps.map(s=>s.label).join(' › '));
+    text=text.trim();if(!text)return;
+    const result=interpret(text);
+    clearInterval(watch);
+    if(!result.steps){hudShow('miss','沒聽懂「'+text+'」','試試：瑪吉過來・瑪吉叫・瑪吉坐下・丟球');later(6000);return;}
+    const plan='→ '+result.steps.map(s=>s.label).join(' › ');
+    hudShow('got','聽到「'+text+'」',plan,STATE.running);
     cancel?.();cancel=runPlan(result.steps,ctx);
     if(enabled)last=result.steps;
+    const ticket=cancel?.ticket;
+    const started=performance.now();
+    // Follow the action until it finishes, so the owner sees it was carried out.
+    watch=setInterval(()=>{
+      const st=ticket?.state;
+      const detail=ticket?.detail&&st!=='done'?'　'+ticket.detail:'';
+      hudState.textContent=(STATE[st]||STATE.running)+detail;hudState.hidden=false;
+      hud.dataset.mode=st==='fail'?'miss':st==='done'?'done':'got';
+      if(!ticket||['done','fail','cancel'].includes(st)||performance.now()-started>30000){clearInterval(watch);later(st==='fail'?7000:4000);}
+    },250);
   }
+  globalThis.__heard=t=>heard(t);
   function listen(){
     if(!listening)return;
     try{
-      const r=listener=new Speech();
-      r.lang='zh-TW';r.continuous=true;r.interimResults=false;r.maxAlternatives=1;
+      const r=listener=new Speech(),began=performance.now();
+      r.lang='zh-TW';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
       if('processLocally' in r)r.processLocally=true;
+      try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';}catch{}
       r.onresult=e=>{
-        for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)heard(e.results[i][0].transcript);
+        for(let i=e.resultIndex;i<e.results.length;i++){
+          const t=e.results[i][0].transcript;
+          if(e.results[i].isFinal){shortRuns=0;heard(t);}
+          else if(hud.dataset.mode==='listen'||hud.dataset.mode==='hear')hudShow('hear','🎤 '+t+'…',IDLE_HINT);
+        }
       };
       r.onerror=e=>{
         if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){
-          listening=false;paintMic();say('請允許麥克風權限後再按 🎤',5000);
+          stopListening();say('請允許麥克風權限後再按 🎤',6000,'miss');
         }
       };
-      // Safari ends a session after a pause; restart while the user wants to listen.
-      r.onend=()=>{if(listener===r){listener=null;if(listening)setTimeout(listen,250);}};
+      // Safari ends a session after a pause; restart while the user wants to listen,
+      // backing off when sessions end at once so a failing mic cannot spin the page.
+      r.onend=()=>{
+        if(listener!==r)return;listener=null;if(!listening)return;
+        shortRuns=performance.now()-began<1500?shortRuns+1:0;
+        if(shortRuns>8){stopListening();say('語音一直中斷，已暫停；再按 🎤 重試',6000,'miss');return;}
+        setTimeout(listen,Math.min(4000,250*2**shortRuns));
+      };
       r.start();
-    }catch{listening=false;paintMic();say('這個瀏覽器無法使用語音，請改用指令打字');}
+    }catch{stopListening();say('這個瀏覽器無法使用語音，請改用指令打字',5000,'miss');}
   }
+  function stopListening(){
+    listening=false;const r=listener;listener=null;r?.abort();paintMic();
+    try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}
+    idle();
+  }
+  hud.querySelector('.vh-stop').onclick=()=>{stopListening();say('語音已關閉',1500);};
   if(mic){
     mic.type='button';mic.className='mic-toggle';
-    mic.title='語音指令（由瀏覽器辨識）：瑪吉過來・坐下・蹦蹦轉一圈';
+    mic.title='語音指令（由瀏覽器辨識）：瑪吉過來・瑪吉叫・坐下・蹦蹦轉一圈';
     mic.onclick=()=>{
-      listening=!listening;paintMic();
-      if(listening){say('說：「瑪吉過來」「坐下」「蹦蹦轉一圈」',4000);listen();}
-      else{const r=listener;listener=null;r?.abort();say('語音已關閉',1500);}
+      if(listening){stopListening();say('語音已關閉',1500);return;}
+      listening=true;shortRuns=0;paintMic();idle();listen();
     };
-    document.addEventListener('visibilitychange',()=>{if(document.hidden&&listening){listening=false;const r=listener;listener=null;r?.abort();paintMic();}});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden&&listening)stopListening();});
     paintMic();
   }
   window.addEventListener('keydown',e=>{
@@ -215,7 +261,7 @@ export function install(ctx){
   dock.querySelector('nav').addEventListener('click',e=>{if(!trigger.contains(e.target))show(false);},true);
   ctx.stage.addEventListener('pointerdown',e=>{if(!panel.hidden&&!dock.contains(e.target))show(false);},true);
   dock.querySelector('nav').lastElementChild.before(trigger);
-  if(mic){trigger.after(mic);dock.append(bubble);dock.classList.add('with-mic');}
+  if(mic){trigger.after(mic);ctx.stage.append(hud);dock.classList.add('with-mic');}
   dock.prepend(panel);
   dock.classList.add('with-command');
 }
