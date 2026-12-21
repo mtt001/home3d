@@ -51,23 +51,25 @@ test('tilted camera and target translate together in screen space without changi
   assert.ok(Math.abs(-projected.y*1032/2-10)<1e-8);
 });
 
-test('FPV uses look and FOV or follow orbit and distance, even with overview controls disabled',()=>{
+test('FPV uses look and FOV, or follow-view pan (owner 12/21) and distance, even with overview controls disabled',()=>{
   const src=read('fpv.js'),start=src.indexOf('gesture(dx,dy,scale){');
   const state={active:true,cardboard:{isActive:()=>false},yaw:0,pitch:0,
     camera:{fov:60,updateProjectionMatrix(){}},clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),
-    orbitEnabled:()=>false,orbit:{state:{yaw:0,pitch:0},zoom(f){this.factor=f;}}};
+    orbitEnabled:()=>false,orbit:{state:{yaw:0,pitch:0},pans:[],pan(dx,dy){this.pans.push([dx,dy]);},zoom(f){this.factor=f;}}};
   const gesture=vm.runInNewContext('({'+src.slice(start,src.indexOf('setPlayActor(',start))+'}).gesture',state);
   const move=adapter({controls:{enabled:false},fpv:{active:true,gesture}});
   move(drag);move(pinch);
   assert.deepEqual([state.yaw,state.pitch,state.camera.fov],[.08,-.04,50]);
   state.orbitEnabled=()=>true;
   move(drag);move(pinch);
-  assert.deepEqual(state.orbit.state,{yaw:.2,pitch:.1});
+  // Two fingers pan the follow view; one finger (fpv_orbit) still orbits.
+  assert.deepEqual(state.orbit.state,{yaw:0,pitch:0});
+  assert.deepEqual(state.orbit.pans.filter(([x,y])=>x||y).length>0,true);
   assert.equal(state.orbit.factor,1.2);
   assert.equal(state.camera.fov,50);
   state.cardboard.isActive=()=>true;
-  move(drag);
-  assert.equal(state.orbit.state.yaw,.2);
+  const before=state.orbit.pans.length;move(drag);
+  assert.equal(state.orbit.pans.length,before);
 });
 
 function fixture(t){
