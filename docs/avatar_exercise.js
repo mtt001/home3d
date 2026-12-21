@@ -186,7 +186,9 @@ function plantToe(foot, toe) {
   foot.f = DIMS.feetF + 19 * (1 - Math.cos(toe)) + 6.3 * Math.sin(toe);
 }
 
-const STEP = 73, FRONT_HIP = 28;
+// A real split stance (owner 12/21): ~82 cm stride, the rear heel high on the
+// toes, the rear thigh near vertical and its knee a hand's width off the floor.
+const STEP = 82, FRONT_HIP = 28, REAR_TOE = 1;
 function lunge(o, p, front) {
   stand(o);
   const rear = 1 - front;
@@ -198,14 +200,14 @@ function lunge(o, p, front) {
   const depth = sm((clock - .25) / .22);
   const stride = .68 * step + .32 * depth;
   o.pf = DIMS.hipF + (STEP - FRONT_HIP) * stride;
-  o.pu = DIMS.hipU - 13 * step - 13 * depth;
+  o.pu = DIMS.hipU - 14 * step - 14 * depth;
   o.shift = SIDE[rear] * 5 * sm(clock / .1) * (1 - sm((clock - .17) / .18));
   o.trunk = .065 * stride; o.headUp = .04 * stride; o.kneeOut = .08;
   const F = o.feet[front], R = o.feet[rear];
   F.f = DIMS.feetF + STEP * step; F.u = DIMS.ankle + 11 * lift;
   F.s = SIDE[front] * (DIMS.feetS - 4);
   R.s = SIDE[rear] * (DIMS.feetS - 4);
-  plantToe(R, .225 * stride);
+  plantToe(R, REAR_TOE * stride);
   shoulderOf(o, sh);
   const hold = sm(stride * 1.4);
   for (let i = 0; i < 2; i++) {

@@ -244,7 +244,14 @@ test('lunge feet planted: split into reps, each planted stretch moves less than 
   });
   const keys = Object.keys(stretch);
   assert.ok(keys.length >= 6);
-  for (const key of keys) assert.ok(drift(stretch[key]) < 2, `${key} drifts ${drift(stretch[key]).toFixed(2)} cm`);
+  for (const key of keys) {
+    if (key[0] === 'f') { assert.ok(drift(stretch[key]) < 2, `${key} drifts ${drift(stretch[key]).toFixed(2)} cm`); continue; }
+    // The rear heel rises onto the toes (owner 12/21): the ankle rolls forward over the
+    // pinned toe tip (pinned in avatar_standing), so only its sideways drift must stay small.
+    const xs = stretch[key].map((p) => p.x), zs = stretch[key].map((p) => p.z);
+    assert.ok(Math.max(...xs) - Math.min(...xs) < 2, `${key} slides sideways`);
+    assert.ok(Math.max(...zs) - Math.min(...zs) < 16, `${key} rolls ${(Math.max(...zs) - Math.min(...zs)).toFixed(1)} cm`);
+  }
 });
 
 test('push-up and plank: palms on the floor (< 2 cm), straight line shoulder-hip-ankle (< 8 deg)', { skip }, async () => {

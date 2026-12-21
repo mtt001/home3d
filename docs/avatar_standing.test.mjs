@@ -26,8 +26,10 @@ test('lunges pin the rear toe while rocking the heel, settle on two supports and
       }
       if (n >= 94 && n <= 106) near(q.pu, bottom.pu);
     }
-    assert.ok(bottom.feet[1 - i].u - DIMS.ankle > 4);
-    assert.ok(Math.abs(bottom.feet[1 - i].f - begin.feet[1 - i].f) < 2, "keep the heel over the support");
+    // A real split stance (owner 12/21): the rear heel rides high on the toes and the
+    // ankle stays behind the pinned toe tip.
+    assert.ok(bottom.feet[1 - i].u - DIMS.ankle > 10, "rear heel up on the toes");
+    assert.ok(bottom.feet[1 - i].f < toeF(begin.feet[1 - i]) - 4, "rear ankle behind the toe tip");
     assert.ok(bottom.feet[i].f - bottom.feet[1 - i].f > 65);
     assert.ok(sample('lunge', i + .14).shift * (2 * i - 1) > 3);
   }
