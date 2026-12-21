@@ -116,7 +116,7 @@ test('smooth outfit overlays bind to GLB body joints and preserve animated shoes
   assert.match(outfit,/new THREE\.LatheGeometry\(shirtProfile, 24\)/);
   assert.match(outfit,/shirt\.scale\.z = 0\.72/);
   assert.match(outfit,/round-trouser-pelvis/);
-  assert.match(outfit,/pelvis\.scale\.set\(0\.43, 0\.33, 0\.30\)/);
+  assert.match(outfit,/pelvis\.scale\.set\(0?\.43, ?0?\.33, ?0?\.30\)/);   // legacy stance keeps the round pelvis
   assert.match(outfit,/radiusAt\(y\) \* 0\.72 \+ 0\.008/);
   assert.match(outfit,/originalShirt\.visible = false/);
   assert.match(outfit,/originalPants\.visible = false/);

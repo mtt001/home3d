@@ -50,7 +50,8 @@ test('real outfit morphs ease through play, workout, blink and camera distance a
   const step=attachAvatarOutfit({THREE,normalized,bones,home:true});
   const mesh=normalized.getObjectByName('outfit-baked');
   const part=name=>mesh.userData.parts.find(p=>p.name==='outfit-'+name);
-  assert.ok(part('placket')&&part('waistband'));
+  // Home trousers carry the waistband in their own hip panels (owner WAIST, 6adcf7a): no separate ring.
+  assert.ok(part('placket')&&!part('waistband'));
   const pos=mesh.geometry.attributes.position;
   // Measure the baked portrait in head-local units, independent of bind pose.
   const toHead=new THREE.Matrix4().copy(normalized.getObjectByName('head-fit').matrixWorld)
