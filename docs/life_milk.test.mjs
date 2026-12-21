@@ -1,3 +1,4 @@
+import { applyKitchenPhoto } from './kitchen_photo.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from '../tools/motion_fixture.mjs';
@@ -8,6 +9,7 @@ const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
 
 test('4C milk: separate cap, tip to lower lip, reseal and return before door closes', { skip }, async () => {
   const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  applyKitchenPhoto(model.furniture);
   const nav = createNav(model, () => model.furniture);
   const a = station('fridge', model.furniture, nav, nav.spawn());
   const { avatar, THREE: T, bone } = await load();
@@ -128,6 +130,7 @@ test(
   { skip },
   async () => {
     const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+    applyKitchenPhoto(model.furniture);
     const nav = createNav(model, () => model.furniture);
     const life = { ...station('fridge', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
     const { avatar, THREE: T, bone } = await load();

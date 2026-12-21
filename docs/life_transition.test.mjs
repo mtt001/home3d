@@ -1,3 +1,4 @@
+import { applyKitchenPhoto } from './kitchen_photo.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,6 +9,7 @@ import { createLife, station, storyAt, storyDay } from './owner_life.js';
 import { consumeRoute } from './fpv_route.js';
 import { createNav } from './fpv_nav.js';
 const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+applyKitchenPhoto(M.furniture);   // same photo-checked kitchen as index.html
 const nav = createNav(M, () => M.furniture);
 const skip = !(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
