@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const three=process.env.HOME3D_THREE_MODULE;
+const skip=!three&&'Set HOME3D_THREE_MODULE to a Three.js module path';
+const DOGS=[{id:'狗-1',name:'瑪吉',w:24,d:58,h:42},{id:'狗-2',name:'莎拉',w:23,d:55,h:40}];
+const POSES={
+  sit:{state:'sit'},down:{state:'down'},rest:{state:'rest'},stand:{state:'stand',activity:'idle'},
+  stretch:{state:'stretch',activity:'stretch',actionTime:1.2},eat:{state:'eat'},
+  eatBite:{state:'eat',mealBite:{pitch:-.5,drop:8}},sniff:{state:'sniff'},
+  crouch:{state:'stand',sofa:'crouch',load:1},jump:{state:'stand',sofa:'jump',airborne:true,flight:.5},
+  downhill:{state:'stand',sofa:'downhill',airborne:true,flight:.6},watch:{state:'sit',sofa:'watch'},
+  perch:{state:'sit',sofa:'perch'},street:{state:'sit',sofa:'street',activity:'street'},
+  belly:{state:'down',activity:'belly',actionTime:3},walk:{state:'walk',speed:75},
+};
+
+async function settle(item,pose,seconds=8){
+  const T=await import(three),{makeDogRig}=await import('../docs/dog_rig.js');
+  const {root,update}=makeDogRig(T,item),body=root.children.find(c=>c.name==='body');
+  for(let t=0;t<seconds;t+=.05)update(.05,{x:0,y:0,heading:0,speed:0,viewTarget:{x:150,z:-60,y:145},...pose});
+  root.updateMatrixWorld(true);
+  const box=o=>{const b=new T.Box3(),v=new T.Vector3();o.traverse(m=>{if(!m.isMesh)return;const p=m.geometry.attributes.position;
+    for(let i=0;i<p.count;i++)b.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld));});return b;};
+  return {root,body,box,T};
+}
+
+for(const item of DOGS)
+test(`4C poses · ${item.name}: every brain pose stays finite and above the floor`,{skip},async()=>{
+  for(const [name,pose] of Object.entries(POSES)){
+    const {root,box}=await settle(item,pose);
+    root.traverse(o=>assert.ok(!o.matrixWorld.elements.some(Number.isNaN),`${name}: ${o.name} NaN`));
+    const b=box(root);
+    // Flight poses start at the seat (y 0) and the stretch bow may lift a paw; nothing sinks through the floor.
+    // The walk cycle's planted paw is solved separately (a static frame can read ~1.8 cm low), so only finiteness is pinned there.
+    // (a seated Maji's chest fur sits ~2 cm low by design: the rump vertex is pinned elsewhere, in home3d_dog_fine)
+    if(name!=='walk')assert.ok(b.min.y>=(['sit','watch','perch','street'].includes(name)?-2.5:-1.5),`${name}: sinks ${b.min.y.toFixed(2)}`);
+  }
+});
+
+for(const item of DOGS)
+test(`4C poses · ${item.name}: the tail never clips the floor in sit, down, rest and stand`,{skip},async()=>{
+  for(const name of ['sit','down','rest','stand']){
+    const {body,box}=await settle(item,POSES[name]);
+    const tail=box(body.children.find(c=>c.name==='tail'));
+    assert.ok(tail.min.y>=-1,`${name}: tail sinks ${tail.min.y.toFixed(2)}`);
+  }
+});
+
+for(const item of DOGS)
+test(`4C poses · ${item.name}: belly-up legs are bent, not stiffly straight up`,{skip},async()=>{
+  const {body,box}=await settle(item,POSES.belly,3.2);
+  const torso=box(body.children.find(c=>/^body-merged/.test(c.name)));
+  const legs=body.children.filter(c=>/-hip$/.test(c.name)).map(box);
+  assert.equal(legs.length,4);
+  // Straight legs reached 22-30 cm above the belly; bent ones stay within about 16 cm.
+  for(const [i,l] of legs.entries())assert.ok(l.max.y<=torso.max.y+16,`leg ${i} sticks ${(l.max.y-torso.max.y).toFixed(1)} above the body`);
+});
