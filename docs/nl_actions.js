@@ -45,6 +45,33 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
   check();
 }
 
+export function dogTrick(step,ctx,ticket){
+  const {visible=()=>true}=ctx,dogs=step.dog===2?ids:[ids[step.dog]];
+  // 「過來」 ends in the play game's hold; a voice 坐下 / 轉圈 right after it takes over.
+  if(!ctx.brain()&&ctx.play?.game?.phase)ctx.play.game.stop();
+  const b=ctx.brain();
+  if(!b?.playTrick||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)))return ticket.fail('狗狗不在場或正在互動');
+  const tokens=dogs.map(id=>b.playTrick(id,step.kind));
+  if(tokens.some(t=>!t)){for(const t of tokens)if(t)b.playEnd(t);return ticket.fail('狗狗正在忙，請稍後再試');}
+  for(const id of dogs)globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:step.kind==='spin'?'invite':'ready'}}));
+  const release=()=>{for(const t of tokens)b.playEnd(t);};
+  let timer;
+  ticket.stop=()=>{clearTimeout(timer);release();};
+  const start=Date.now();
+  (function check(){
+    if(ticket.state!=='running')return;
+    if(!tokens.every(t=>b.ownsMove(t)))return ticket.fail('動作被打斷了');
+    if(step.kind==='spin'?tokens.every(t=>t.done):Date.now()-start>900){
+      ticket.stop=()=>{};ticket.done();
+      // Spin hands the dogs back right away; sit / down stay a while like a real 「等」.
+      if(step.kind==='spin')release();else setTimeout(release,9000);
+      return;
+    }
+    ticket.progress(step.label);
+    timer=setTimeout(check,100);
+  })();
+}
+
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
@@ -57,6 +84,7 @@ export function dispatch(step,ctx){
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     return fpv.runOwnerCommand(kind);
   }
+  if(['sit','down','spin'].includes(kind))return command(label,label,t=>dogTrick(step,ctx,t),'dogTrick');
   if(kind==='pet'&&fpv.active)return explain(kind,label,'請先退出走動，或走近狗狗按摸摸');
   return play.runCommand(kind,ids[dog]||'');
 }

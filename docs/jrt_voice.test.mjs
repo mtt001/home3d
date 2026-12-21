@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installVoice } from './jrt_voice.js';
 
-test('adds opt-in toggle and dispose removes it and listeners', () => {
+test('adds a default-on toggle and dispose removes it and listeners', () => {
   const listeners = new Map();
   const buttonListeners = new Map();
   const button = { attrs: {}, setAttribute(k,v){this.attrs[k]=v}, addEventListener(k,v){buttonListeners.set(k,v)}, removeEventListener(){} , remove(){this.removed=true} };
@@ -11,7 +11,7 @@ test('adds opt-in toggle and dispose removes it and listeners', () => {
   const menu = { append(el){this.child=el} };
   const dispose = installVoice(menu);
   assert.equal(menu.child, button);
-  assert.equal(button.attrs['aria-pressed'], 'false');
+  assert.equal(button.attrs['aria-pressed'], 'true');
   assert.ok(listeners.has('home3d:dog-cue'));
   dispose();
   assert.equal(button.removed, true);

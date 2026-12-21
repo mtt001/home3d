@@ -37,3 +37,9 @@
 #stage .dog-answer{position:absolute;z-index:66;pointer-events:none;transform:translate(-50%,-110%);background:#fffaf0;border-radius:19px;padding:9px 15px;box-shadow:0 3px 15px #35200755;color:#54320f;white-space:nowrap;font:700 17px system-ui;animation:dog-answer 2.4s ease both}
 #stage .dog-answer::after{content:'';position:absolute;left:46%;bottom:-7px;border:8px solid transparent;border-top:10px solid #fffaf0;border-bottom:0}
 @keyframes dog-answer{0%,100%{opacity:0}12%,78%{opacity:1}}
+#stage .home-dock.with-command.with-mic nav{grid-template-columns:1fr 1fr 1.4fr 1fr 1fr 44px}
+#stage .home-dock .mic-toggle.on{background:#b3261e;color:white;animation:mic-pulse 1.6s ease-in-out infinite}
+@keyframes mic-pulse{0%,100%{box-shadow:0 0 0 0 #b3261e66}50%{box-shadow:0 0 0 7px #b3261e00}}
+#stage .home-dock .mic-heard{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);max-width:min(420px,92vw);padding:8px 14px;border-radius:14px;background:#10312ee8;color:white;font:600 15px/1.4 system-ui;pointer-events:none;white-space:normal;text-align:center}
+@media(prefers-reduced-motion:reduce){#stage .home-dock .mic-toggle.on{animation:none}}
+#stage.grouped .home-dock.with-command.with-mic nav{grid-template-columns:1fr 1fr 1.45fr 40px 1.05fr 1.05fr 40px}

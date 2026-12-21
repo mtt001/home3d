@@ -469,6 +469,23 @@ export function makeDogBrain(model, items) {
     if(state==='eat'&&routine?.phase==='meal')a.lastMeal=routine.slot;
     a.play={heading};a.state=state;a.until=Infinity;return true;
   }
+  // Voice tricks: sit / down hold in place, spin = two little hops 「蹦蹦」 while turning one full circle.
+  function playTrick(id,kind){
+    const a=playCommand(id);if(!a)return null;
+    a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
+    const from=a.item.angle||0,token={heading:from,trick:kind,start:a.clock,from,done:false};
+    a.play=token;a.state=kind==='spin'?'stand':kind;a.until=Infinity;
+    return token;
+  }
+  function trickStep(a,pose){
+    const t=a.play,age=a.clock-t.start,SPIN=1.6;
+    const f=Math.min(1,age/SPIN),turn=f*f*(3-2*f);
+    a.item.angle=wrap(t.from+TAU*turn);t.heading=a.item.angle;
+    const u=(age%(SPIN/2))/(SPIN/2),air=f<1&&u<.6;
+    pose.elevation=air?6.5*Math.sin(Math.PI*u/.6):0;
+    pose.airborne=air;pose.flight=air?u/.6:0;
+    if(f>=1&&!t.done){t.done=true;pose.flight=0;}
+  }
   function rebuild(nextItems) {
     duet.cancel();
     workout?.stop?.(poses);
@@ -776,7 +793,8 @@ export function makeDogBrain(model, items) {
       if(!exercise&&workout?.land?.(pose,dt))continue;
       if(!a.life&&sofaStep(a,pose,dt,blocked))continue;
       if(exercise){workout.update?.(a,pose,cue,dt,room.onWorkoutBark);continue;}
-      if(Number.isFinite(a.play?.heading)){
+      if(a.play?.trick==='spin'&&!a.play.done)trickStep(a,pose);
+      else if(Number.isFinite(a.play?.heading)){
         a.item.angle=wrap((a.item.angle||0)+clamp(wrap(a.play.heading-(a.item.angle||0)),-dt*5,dt*5));
       }
       if(a.life?.wait>a.clock){
@@ -876,5 +894,5 @@ export function makeDogBrain(model, items) {
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return agents.some(a=>a.nextAction==='pair');},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
-    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,requestSofa,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,playPoint,playMove,playHold,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,requestSofa,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,playPoint,playMove,playHold,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

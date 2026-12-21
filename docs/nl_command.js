@@ -5,6 +5,7 @@ import {runPlan} from './nl_actions.js';
 
 export function install(ctx){
   const dock=ctx.stage.querySelector('.home-dock');
+  globalThis.__dogPoses=ctx.dogs;   // debug / screenshot hook
   if(!dock||new URLSearchParams(location.search).get('commands')==='off')return;
   const enabled=new URLSearchParams(location.search).get('companion')!=='off';
   if(enabled){ctx.companion=createCompanion();ctx.connect?.(ctx.companion);}
@@ -153,6 +154,56 @@ export function install(ctx){
       });
     }
   }
+  // Always-on 🎤: keeps listening for short Chinese commands to the dogs
+  // (「瑪吉過來坐下」「瑪吉蹦蹦轉一圈」) without opening the panel. Owner asked for it 12/21.
+  const mic=Speech&&new URLSearchParams(location.search).get('mic')!=='off'?document.createElement('button'):null;
+  let listening=false,listener=null,bubbleTimer;
+  const bubble=document.createElement('div');
+  bubble.className='mic-heard';bubble.hidden=true;bubble.setAttribute('aria-live','polite');
+  const say=(text,ms=3200)=>{bubble.textContent=text;bubble.hidden=false;clearTimeout(bubbleTimer);bubbleTimer=setTimeout(()=>bubble.hidden=true,ms);};
+  const paintMic=()=>{
+    if(!mic)return;
+    mic.innerHTML=listening?'🎙️ 聆聽中<small>Listening</small>':'🎤 語音<small>Voice</small>';
+    mic.setAttribute('aria-pressed',String(listening));
+    mic.classList.toggle('on',listening);
+  };
+  function heard(text){
+    const result=interpret(text.trim());
+    if(!result.steps){say('沒聽懂：「'+text+'」');return;}
+    say('聽到：'+result.steps.map(s=>s.label).join(' › '));
+    cancel?.();cancel=runPlan(result.steps,ctx);
+    if(enabled)last=result.steps;
+  }
+  function listen(){
+    if(!listening)return;
+    try{
+      const r=listener=new Speech();
+      r.lang='zh-TW';r.continuous=true;r.interimResults=false;r.maxAlternatives=1;
+      if('processLocally' in r)r.processLocally=true;
+      r.onresult=e=>{
+        for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)heard(e.results[i][0].transcript);
+      };
+      r.onerror=e=>{
+        if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){
+          listening=false;paintMic();say('請允許麥克風權限後再按 🎤',5000);
+        }
+      };
+      // Safari ends a session after a pause; restart while the user wants to listen.
+      r.onend=()=>{if(listener===r){listener=null;if(listening)setTimeout(listen,250);}};
+      r.start();
+    }catch{listening=false;paintMic();say('這個瀏覽器無法使用語音，請改用指令打字');}
+  }
+  if(mic){
+    mic.type='button';mic.className='mic-toggle';
+    mic.title='語音指令（由瀏覽器辨識）：瑪吉過來・坐下・蹦蹦轉一圈';
+    mic.onclick=()=>{
+      listening=!listening;paintMic();
+      if(listening){say('說：「瑪吉過來」「坐下」「蹦蹦轉一圈」',4000);listen();}
+      else{const r=listener;listener=null;r?.abort();say('語音已關閉',1500);}
+    };
+    document.addEventListener('visibilitychange',()=>{if(document.hidden&&listening){listening=false;const r=listener;listener=null;r?.abort();paintMic();}});
+    paintMic();
+  }
   window.addEventListener('keydown',e=>{
     if(!document.querySelector('#t3d.on')||document.querySelector('dialog[open]'))return;
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){
@@ -164,6 +215,7 @@ export function install(ctx){
   dock.querySelector('nav').addEventListener('click',e=>{if(!trigger.contains(e.target))show(false);},true);
   ctx.stage.addEventListener('pointerdown',e=>{if(!panel.hidden&&!dock.contains(e.target))show(false);},true);
   dock.querySelector('nav').lastElementChild.before(trigger);
+  if(mic){trigger.after(mic);dock.append(bubble);dock.classList.add('with-mic');}
   dock.prepend(panel);
   dock.classList.add('with-command');
 }
