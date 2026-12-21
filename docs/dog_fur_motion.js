@@ -26,9 +26,9 @@ export function posture(sara,uniforms){
     head.position.y+=h*(.028*stride*Math.sin(2*gait-.4)-.19*rest+.045*sleep);
     head.rotation.z+=.061*stride*Math.sin(2*gait-1.2)-.22*rest+.14*sleep;
     head.rotation.x+=sign*.26*sleep;
-    head.rotation.y+=sign*.56*sleep;
-    head.position.z-=sign*3.2*sleep;
-    tail.rotation.y-=.41*stride*Math.sin(gait-.54)+sign*.42*sleep;
+    head.rotation.y+=sign*.2*sleep;
+    head.position.z-=sign*1.8*sleep;
+    tail.rotation.y-=.41*stride*Math.sin(gait-.54)+sign*.2*sleep;
     tail.rotation.z+=.24*stride*Math.cos(gait-.46)+.27*rest;
   };
 }
