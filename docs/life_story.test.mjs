@@ -1,3 +1,4 @@
+import { applyKitchenPhoto } from './kitchen_photo.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,6 +8,7 @@ import { makeDogBrain } from './dog_brain.js';
 import { load } from '../tools/motion_fixture.mjs';
 import { action, stir } from './life_story.js';
 const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+applyKitchenPhoto(M.furniture);   // same photo-checked kitchen as index.html
 const nav = createNav(M, () => M.furniture);
 const skip = !(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE);
 test('extended Taipei schedule and film replay visit reachable 4C stations', () => {
@@ -22,7 +24,7 @@ test('extended Taipei schedule and film replay visit reachable 4C stations', () 
         const a = station(id, M.furniture, nav, start);
         assert.ok(a, id);
         assert.ok(a.path.every((p) => nav.free(p.x, p.y)));
-        if (id === 'fridge') assert.ok(a.focus.x - a.end.x >= 42, 'room for the door sweep');
+        if (id === 'fridge') assert.ok(Math.hypot(a.focus.x - a.end.x, a.focus.y - a.end.y) >= 42, 'room for the door sweep');
         if (id === 'balcony') assert.ok(a.end.x < 52);
         const camera = direct({ dx: 100, dz: 50, y: 150, targetY: 80 }, a.end, M.walls, {
           ...a,

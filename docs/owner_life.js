@@ -48,7 +48,12 @@ export function station(id,items,nav,start){
   let goals,seat,focus=item,extra;
   switch(id){
     case 'brush': goals=[local(12,-48),local(0,-53)];break;
-    case 'fridge': goals=[local(-39,item.d/2+43)];focus=local(-39,item.d/2);break;
+    case 'fridge':{
+      // Face the doors at any fridge angle (front = -z, drawn with rotation -angle), standing
+      // so the prop door's hinge (38 cm to the owner's right) meets the right door's outer edge.
+      const a=item.angle||0,fx=-Math.sin(a),fy=-Math.cos(a),rx=fy,ry=-fx,side=item.w/2-38;
+      const at=k=>({x:item.x+fx*k+rx*side,y:item.y+fy*k+ry*side});
+      goals=[at(item.d/2+43)];focus=at(item.d/2);break;}
     case 'wash': goals=[local(0,-item.d/2-23)];break;
     case 'feed': goals=[local(0,item.d/2+48)];break;
     case 'balcony': goals=[local(-70,-67)];focus=local(-70,-28);extra='plant';break;

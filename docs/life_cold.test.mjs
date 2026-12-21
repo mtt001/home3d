@@ -1,3 +1,4 @@
+import { applyKitchenPhoto } from './kitchen_photo.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,6 +12,7 @@ test(
   { skip },
   async () => {
     const m = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+    applyKitchenPhoto(m.furniture);
     const nav = createNav(m, () => m.furniture);
     const life = { ...station('fridge', m.furniture, nav, nav.spawn()), weight: 1, choreography: true };
     const { avatar, THREE: T } = await load();

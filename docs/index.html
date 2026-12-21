@@ -720,6 +720,7 @@
 <link rel="modulepreload" href="./world/journey_player.js">
 <script type="module">
 import {installGestures} from './indoor_gestures.js';
+import {applyKitchenPhoto} from './kitchen_photo.js';
 import {installStatus} from './indoor_ui.js';
 import {installControls} from './home_controls.js';
 import {observeControls,installFeedback} from './command_feedback.js';
@@ -1064,6 +1065,7 @@ try {
     if (!old || !next || Math.abs(item.x-old[0])>0.01 || Math.abs(item.y-old[1])>0.01 || Math.abs((item.angle||0)-old[2])>0.01) continue;
     for (const key of ['x','y','w','d','h','elev','angle','name','load','style']) if (key in next) item[key] = next[key];
   }
+  applyKitchenPhoto(items);   // photo-checked kitchen (kitchen_photo.js); untouched defaults only
   // Restore the canonical 瑪吉 name in saved layouts with the brief legacy typo.
   for (const item of items) if (typeof item.name === 'string' && item.name.includes('麻吉')) item.name = item.name.replaceAll('麻吉', '瑪吉');
   const gateDefault = calibrated.get('狗食-1');
