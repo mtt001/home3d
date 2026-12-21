@@ -19,16 +19,13 @@ export function posture(sara,uniforms){
     const sleep=curl*(1-roll);
     uniforms.flexion.value=1.35*stride*Math.sin(gait+.28);
     uniforms.settle.value=rest;
-    uniforms.sideCurl.value=-sign*sleep;
+    uniforms.sideCurl.value=0;   // the side-lying sleep rolls the whole dog; no C-curl
     uniforms.sleep.value=sleep;
     // The head lags the shoulders by a fraction of a stride. Counterbalance
     // with the tail, then lay the muzzle across the tucked paws at rest.
-    head.position.y+=h*(.028*stride*Math.sin(2*gait-.4)-.19*rest+.045*sleep);
-    head.rotation.z+=.061*stride*Math.sin(2*gait-1.2)-.22*rest+.14*sleep;
-    head.rotation.x+=sign*.08*sleep;
-    head.rotation.y+=sign*.04*sleep;
-    head.position.z-=sign*.4*sleep;
-    tail.rotation.y-=.41*stride*Math.sin(gait-.54)+sign*.2*sleep;
+    head.position.y+=h*(.028*stride*Math.sin(2*gait-.4)-.19*rest+0*sleep);
+    head.rotation.z+=.061*stride*Math.sin(2*gait-1.2)-.22*rest;
+    tail.rotation.y-=.41*stride*Math.sin(gait-.54);
     tail.rotation.z+=.24*stride*Math.cos(gait-.46)+.27*rest;
   };
 }
