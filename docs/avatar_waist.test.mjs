@@ -6,6 +6,24 @@ import {load} from '../tools/motion_fixture.mjs';
 import {FITNESS,WARMUP,makePose,movePose} from './avatar_exercise.js';
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 
+test('tailored trouser rise and mirrored center fly use visible vertex tints',{skip},async()=>{
+  const {avatar}=await load();
+  const mesh=avatar.root.getObjectByName('outfit-baked');
+  const parts=['l','r'].map(s=>mesh.userData.parts.find(p=>p.name==='outfit-continuous-trouser-'+s));
+  const color=mesh.geometry.attributes.color;
+  const at=(side,i,j)=>{
+    const p=parts[side],v=p.vertexStart+18*i+j;
+    return [color.getX(v),color.getY(v),color.getZ(v)];
+  };
+  const luminance=c=>c[0]+c[1]+c[2];
+  for(let side=0;side<2;side++){
+    const center=side===0?6:3;
+    assert.ok(luminance(at(side,4,center))<luminance(at(side,3,center)),'waistband row is darker than highlight');
+    assert.ok(luminance(at(side,4,center))<luminance(at(side,5,center)),'waistband row is darker than lower highlight');
+    assert.ok(luminance(at(side,6,center))<luminance(at(side,6,center===6?5:4)),'fly center is darker than adjacent fabric');
+  }
+});
+
 test('both trouser panels meet during gait, seated transfer and leg flexion',{skip},async()=>{
   const {avatar,bone,THREE:T}=await load();
   const mesh=avatar.root.getObjectByName('outfit-baked'),pose=makePose();

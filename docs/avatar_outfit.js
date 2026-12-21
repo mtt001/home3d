@@ -502,6 +502,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             if (side==='l' && i>=10 && i<=14 && outer<=2) detail = i===10 ? .7 : (i===14||outer===2) ? .8 : 1.05;
             if (side==='r' && i>=9 && i<=11 && Math.abs(j-13)<=0) detail = .62;
 
+            // Subtle stitched finish on the visible front rise, encoded only
+            // in existing vertices. k=6 is mirrored to the center front.
+            if (tailored) {
+              if (i===4) detail *= .785;
+              else if (i===3 || i===5) detail *= 1.035;
+              if (k===6 && i>=4 && i<=7) detail *= .90;
+            }
+
             cloth.push(tint*detail,tint*detail,tint*detail);
           }
           positions.push(p.x,p.y,p.z);
