@@ -156,9 +156,15 @@ export async function audit() {
       let low = Infinity;
       for (const v of soles[i]) low = Math.min(low, e[1] * v.x + e[5] * v.y + e[9] * v.z + e[13]);
       const a = pos(f);
+      // A foot on its toes (rear foot of a lunge, owner 12/21) rolls its ankle forward over
+      // the pinned toe tip, as plantToe() in avatar_exercise.js does: undo that roll.
+      const toe = opts.exercise?.pose.feet[i].toe || 0;
+      const onToe = toe > 0 && low < 2;
+      const roll = onToe ? 19 * (1 - Math.cos(toe)) + 6.3 * Math.sin(toe) : 0;
+      const pin = onToe ? { x: a.x - Math.sin(p.yaw) * roll, y: a.y, z: a.z + Math.cos(p.yaw) * roll } : a;
       stance(
         f.name,
-        a,
+        pin,
         (a.y < 5.02 || (opts.exercise?.pose.feet[i].toe > 0 && low < 2)) && !opts.exercise?.pose.hop,
         'slide',
       );
