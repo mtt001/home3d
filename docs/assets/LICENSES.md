@@ -406,3 +406,8 @@ No external assets.
 ### V7 owner portrait · fifth hair pass
 
 [owner-v7-r5.bin](owner-v7-r5.bin) contains a modified, subdivided [MediaPipe canonical face mesh](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj) © The MediaPipe Authors, under [Apache 2.0](owner-v7-Apache-2.0.txt). The head shape, skull, vertex colours, eyelid and smile morphs were modified for this avatar. Hair and shading are procedural. The binary contains no photographs.
+
+## `docs/assets/dog_bark.mp3` (dog barks) · 2026-12-21
+- Source: "dog barking mono" by Brandon Morris (submitted by HaelDB), OpenGameArt, https://opengameart.org/content/dog-barking-mono
+- License: CC0 (dual-listed OGA-BY 3.0 / CC0; used under CC0). Downloaded 2026-12-21 with the owner's approval.
+- Changes: 180 Hz high-pass, loudness normalised to -16 LUFS, mono 64 kbps MP3 (2.0 s, four barks). `jrt_voice.js` plays each bark by offset; 莎拉 plays at a higher rate.

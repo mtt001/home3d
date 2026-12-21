@@ -79,3 +79,35 @@ test('瑪吉叫 plays three yaps and reports why when it cannot', async () => {
     dispose();
   } finally { delete globalThis.window; delete globalThis.document; }
 });
+
+test('a loaded CC0 recording plays as separate barks, pitched up for 莎拉 (owner 12/21)', async () => {
+  const events = {}, plays = [], fetched = [];
+  const button = { setAttribute(){}, addEventListener:(k,v)=>events['b:'+k]=v, removeEventListener(){}, remove(){} };
+  const target = { addEventListener:(k,v)=>events[k]=v, removeEventListener(){} };
+  const param = { value:1, setValueAtTime(){}, exponentialRampToValueAtTime(){}, linearRampToValueAtTime(){} };
+  const node = () => ({ frequency:param, gain:{...param}, Q:param, playbackRate:{ value:1 }, connect:d=>d, start(t, at, len){ plays.push({ t, at, len, rate:this.playbackRate.value, buffer:this.buffer }); }, stop(){} });
+  const decoded = { duration:2.04 };
+  globalThis.document = { ...target, hidden:false, createElement:()=>button };
+  globalThis.window = { ...target, AudioContext:class {
+    constructor(){ this.state='running'; this.sampleRate=44100; this.currentTime=0; this.destination={}; }
+    resume(){} close(){} createGain(){return node()} createBiquadFilter(){return node()} createOscillator(){return node()}
+    createBufferSource(){return node()} createWaveShaper(){return node()} createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
+    decodeAudioData(data, ok){ ok(decoded); }
+  } };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => { fetched.push(String(url)); return { ok:true, arrayBuffer: async () => new ArrayBuffer(8) }; };
+  try {
+    const dispose = installVoice({ append(){} });
+    await events.pointerup?.(); await events.click?.();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.match(fetched[0], /assets\/dog_bark\.mp3$/);
+    events['home3d:dog-cue']({ detail:{ id:'狗-1', action:'bark' } });
+    assert.equal(plays.length, 3);
+    assert.ok(plays.every((p) => p.buffer === decoded && p.len > .15 && p.len < .3 && p.rate <= 1 && p.rate > .85));
+    assert.equal(new Set(plays.map((p) => p.at)).size, 3, 'three different barks');
+    plays.length = 0;
+    events['home3d:dog-cue']({ detail:{ id:'狗-2', action:'bark' } });
+    assert.ok(plays[0].rate > 1.1, '莎拉 is higher');
+    dispose();
+  } finally { globalThis.fetch = realFetch; delete globalThis.window; delete globalThis.document; }
+});

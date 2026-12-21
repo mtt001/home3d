@@ -20,8 +20,30 @@ export function installVoice(ui) {
   let last = -Infinity;
   const cancel = () => { for (const node of active) { try { node.stop(); } catch {} } active.clear(); };
   let roughCurve = null;
+  // A real recording (owner 12/21: the synthesised bark sounded strange). CC0 "dog barking mono"
+  // by Brandon Morris, OpenGameArt; four separate barks, trimmed by offset. Synth is the fallback.
+  const BARKS = [[0, .215], [.505, .235], [1.105, .19], [1.67, .27]];
+  let sample = null, loading = false, take = 0;
+  const loadSample = () => {
+    if (sample || loading || !context?.decodeAudioData || typeof fetch !== 'function') return;
+    loading = true;
+    let url = './assets/dog_bark.mp3';
+    try { url = new URL('./assets/dog_bark.mp3', import.meta.url).href; } catch {}
+    fetch(url).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+      .then((data) => new Promise((ok, no) => { const p = context.decodeAudioData(data, ok, no); p?.then?.(ok, no); }))
+      .then((buffer) => { sample = buffer; }, () => { loading = false; });
+  };
   const yap = (start, tone = 1, loud = 1) => {
     const ctx = context, dur = .15 + Math.random() * .03;
+    if (sample) {
+      const [at, length] = BARKS[take++ % BARKS.length];
+      const src = ctx.createBufferSource(), gain = ctx.createGain();
+      src.buffer = sample; src.playbackRate.value = tone; gain.gain.value = .95 * loud;
+      src.connect(gain); gain.connect(ctx.destination);
+      src.onended = () => active.delete(src); active.add(src);
+      src.start(start, at, length);
+      return;
+    }
     roughCurve ||= (() => { const c = new Float32Array(1024); for (let n = 0; n < 1024; n++) { const x = n / 511.5 - 1; c[n] = Math.tanh(3.2 * x); } return c; })();
     const voice = ctx.createOscillator(), sub = ctx.createOscillator(), subGain = ctx.createGain();
     const shaper = ctx.createWaveShaper(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), f1g = ctx.createGain(), f2g = ctx.createGain();
@@ -68,6 +90,7 @@ export function installVoice(ui) {
     // Keep the mic's play-and-record session while voice commands listen.
     try { const session = globalThis.navigator?.audioSession; if (session && session.type !== 'play-and-record') session.type = 'playback'; } catch {}
     try { context ||= new AC(); await context.resume(); } catch { return false; }
+    loadSample();
     return true;
   };
   const onGesture = async () => {
