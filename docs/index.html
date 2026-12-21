@@ -58,6 +58,7 @@
   #layoutGuard { position:absolute; left:10px; bottom:10px; z-index:4; display:flex; gap:6px; }
   #layoutGuard button { min-height:44px; padding:0 12px; border-radius:12px; border:1px solid #0001; background:#ffffffe6; font-size:14px; white-space:nowrap; color:#1f2328; box-shadow:0 1px 4px #0002; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   #layoutGuard button:disabled { opacity:.45; cursor:default; }
+  body.fpv-active #layoutGuard { display:none; }   /* FPV has no furniture dragging; keep the joystick corner clear */
   #layoutLock[aria-pressed="false"] { background:#fff4d6; border-color:#e0a82e; }
   .tools { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
   .tools #bdogs { width:68px; font-size:14px; white-space:nowrap; }
@@ -731,6 +732,7 @@
 import {installGestures} from './indoor_gestures.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
 import {createLayoutLock,lockLabel} from './layout_lock.js';
+import {coffeeCorner,CORNER_ID} from './kitchen_coffee.js';
 import {installStatus} from './indoor_ui.js';
 import {installControls} from './home_controls.js';
 import {observeControls,installFeedback} from './command_feedback.js';
@@ -1260,6 +1262,7 @@ function makeFurniture(f) {
     g.add(box(w, 70, 35, c, 0, h+65+35, d/2-17.5));
     g.add(box(70, 15, 45, '#cfd8dc', -w*0.36, h+60, d/2-22));
   } else if (['basecab', 'sink', 'stove'].includes(f.category)) {     // front = -z, back (+z) against the wall
+    if (f.id === CORNER_ID && f.category === 'basecab') { const corner = coffeeCorner(THREE, d); corner.position.y = h; g.add(corner); }   // owner's coffee corner (kitchen_coffee.js)
     g.add(box(w-1, h-14, d-4, surface('wood',c), 0, 10+(h-14)/2, 2));
     g.add(box(w-1, 10, d-10, '#3e2723', 0, 5, 5));                                 // plinth
     g.add(box(w, 4, d, '#2b2b2b', 0, h-2, 0));                                     // dark worktop

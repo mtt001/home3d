@@ -40,3 +40,21 @@ test('edited layouts keep their own kitchen placement', () => {
   applyKitchenPhoto(moved);
   assert.equal(moved.find(f => f.id === '廚房-14').x, 300);
 });
+
+test('coffee corner scenes: pour-over at 06:15, coffee at 06:30, dog bowls at 11:30, all at the east counter', async () => {
+  const { additions } = await import('./life_story.js');
+  const { coffeeTargets, SPOT, spotBase, CORNER_ID } = await import('./kitchen_coffee.js');
+  const row = (id) => additions.find((r) => r[1] === id);
+  assert.equal(row('brew')[0], 6.25); assert.equal(row('coffee')[0], 6.5); assert.equal(row('bowls')[0], 11.5);
+  assert.ok(byId(CORNER_ID));
+  for (const id of ['brew', 'bowls']) for (let i = 0; i < 140; i++) {
+    for (const hand of coffeeTargets(id, i / 10)) {
+      assert.ok(hand.every(Number.isFinite));
+      assert.ok(Math.hypot(hand[0], hand[1]) < 50 && hand[2] > 86, `${id} wrist stays reachable and above the worktop`);
+    }
+  }
+  // Base-frame spots for an owner on the nominal stand line facing the cabinet (south).
+  const c = byId(CORNER_ID), pose = { anchor: { x: c.x, y: c.y, angle: 0 }, end: { x: c.x, y: c.y - c.d / 2 - 15 }, yaw: Math.PI, height: c.h };
+  const [x, , z] = spotBase(pose, 'grinder');
+  assert.ok(Math.abs(x + SPOT.grinder[0]) < 1e-6 && Math.abs(-z - (SPOT.grinder[2] + 45)) < 1e-6, 'grinder sits on the owner left, ahead');
+});

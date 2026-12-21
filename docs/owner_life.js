@@ -6,6 +6,7 @@ import {carryDinner} from './life_carry.js';
 import {approach,transitions,setDownTime} from './life_transition.js';
 import {additions,frames,extendedLife} from './life_story.js';
 import {findPath} from './fpv_path.js';
+import {CORNER_ID,STAND} from './kitchen_coffee.js';
 import {seatPose} from './fpv_seats.js';
 import {wallFraction} from './fpv_orbit.js';
 
@@ -40,7 +41,7 @@ export function station(id,items,nav,start){
   const byId=name=>visible.find(i=>i.id===name);
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
-  const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),cook:byId('廚房-6'),desk:byId('書桌-1'),
+  const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),brew:byId(CORNER_ID),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','tv','sleep','wake'].includes(id)&&byId('客廳-2'));
   if(!item)return null;
@@ -55,6 +56,8 @@ export function station(id,items,nav,start){
       const at=k=>({x:item.x+fx*k+rx*side,y:item.y+fy*k+ry*side});
       goals=[at(item.d/2+43)];focus=at(item.d/2);break;}
     case 'wash': goals=[local(0,-item.d/2-23)];break;
+    case 'brew':
+    case 'bowls': goals=[0,6,12].map(k=>local(0,-item.d/2-STAND-k));break;
     case 'feed': goals=[local(0,item.d/2+48)];break;
     case 'balcony': goals=[local(-70,-67)];focus=local(-70,-28);extra='plant';break;
     case 'coffee':
@@ -95,7 +98,7 @@ export function station(id,items,nav,start){
       const panel=local(item.w*.18,item.d*.2-1.7);
       seat.panel={x:panel.x-end.x,z:panel.y-end.y,y:item.h+38,angle:item.angle||0};
     }
-    return {id,itemId:item.id,path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
+    return {id,itemId:item.id,anchor:{x:item.x,y:item.y,angle:item.angle||0},path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
   }
   return null;
 }

@@ -1,10 +1,13 @@
 // Optional extended Taipei schedule. Keep the original public day API available.
+import { coffeeTargets } from './kitchen_coffee.js';
 export const extendedLife = new URLSearchParams(globalThis.location?.search).get('life') !== 'classic';
 export const additions = [
   [6, 'wake', '早安 Wake up together'],
-  [6.5, 'coffee', '沖咖啡 Making coffee'],
+  [6.25, 'brew', '手沖咖啡 Pour-over'],
+  [6.5, 'coffee', '喝咖啡 Coffee time'],
   [22.5, 'brush', '睡前刷牙 Brush teeth'],
   [7, 'fridge', '拿鮮奶 Milk from the fridge'],
+  [11.5, 'bowls', '拌狗狗鮮食 Mix the dog bowls'],
   [12, 'feed', '準備狗狗午餐 Fill the bowls'],
   [14, 'balcony', '後陽台澆花 Water the plants'],
   [18, 'feed', '狗狗晚餐 Dinner for two'],
@@ -48,10 +51,14 @@ export const frames = {
   feed: [3.1, 32],
   balcony: [-1.53, 86],
   wash: [-1.25, 98],
+  brew: [1.45, 112],
+  bowls: [1.4, 104],
 };
 
 // Wrist coordinates in cm in the standing owner's frame (right, forward, up).
 export function targets(id, time) {
+  const coffee = coffeeTargets(id, time);
+  if (coffee) return coffee;
   const { t, door, bottle, side, pour, drawer } = action(id, time);
   const wave = Math.sin(time * 3);
   const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
