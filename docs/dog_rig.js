@@ -950,7 +950,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const yaw=lookYaw+Math.sin(elapsed*.43)*.025+lookAround*(desired?.4:1);
     const side=isSara?-1:1;
     head.rotation.y=watching?.17*Math.sin(elapsed*1.1+seed)+.06*Math.sin(elapsed*2.1):
-      yaw*(1-curl)+side*.7*curl;
+      yaw*(1-curl)+side*.08*curl;
     const tug=Motion.stepSpring(tugShake,pose.tug||0,dt,14,1);
     head.rotation.y+=tug*.38*Math.sin(elapsed*16);
     head.rotation.z+=tug*(.19+.10*Math.sin(elapsed*10));
@@ -961,7 +961,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     body.scale.set(1-.05*curl,1+chest,1+chest*.8);
     head.scale.set(1/body.scale.x,1/body.scale.y,1/body.scale.z);
     head.position.x=length*(.235-.055*curl)+streetLook*h*.087;
-    head.position.z=-side*w*.2*curl;
+    head.position.z=-side*w*.03*curl;
     head.position.y-=h*.16*curl;
     head.rotation.z-=.29*curl;
     const alertCurl=smoothstep(.45,.75,excite);   // an alert dog (莎拉) carries her tail curled forward over her back
@@ -970,8 +970,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       state==='sit'?F.tailSit+Math.sin(elapsed*2.0)*.04:
       moving?F.tailWalk+Math.sin(gait)*.1+.08*excite-F.tailCurl*alertCurl:F.tailStand+Math.sin(elapsed*2.0)*.24-F.tailCurl*alertCurl;
     tailLift-=.38*confidence;
+    tail.position.y-=h*.14*curl;   // sleeping: the tail base sinks with the lowered rump
     // A sleeping dog lays the tail low along the floor, curled to one side, never standing up like a pole.
-    tailLift+=curl*(-.95-tailLift)-lean*1.6-yawnAmt*.12;
+    tailLift+=curl*(-1.25-tailLift)-lean*1.6-yawnAmt*.12;
     // Spring-damped follow-through: the tail lags the body, overshoots a little on a stop and settles.
     tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,20,.5);
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
