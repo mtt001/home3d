@@ -657,6 +657,8 @@ export function makeDogBrain(model, items) {
     const bedtime=!!room&&(room.hour>=21||room.hour<6);
     if(a.visit){
       if(blocked&&agents.some(b=>b!==a&&b.visit))a.visit.quickExit=true;
+      // No sitting up for TV at bedtime: a watcher lies down where it is.
+      if(bedtime&&a.visit.watch){a.visit.watch=false;if(a.visit.phase==='watch'){a.visit.phase='sleep';a.visit.age=0;}}
       if(bedtime&&!a.visit.chair&&a.visit.phase==='sleep')a.visit.duration=Math.max(a.visit.duration,a.visit.age+60);
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,inFlight);
       if(next){
@@ -691,7 +693,7 @@ export function makeDogBrain(model, items) {
           a.path=[];a.goal=null;a.nextAction=null;a.state='idle';a.until=a.clock;
         }
       }else if(!a.path.length){
-        a.visit=beginVisit(a.reserved,a.item,a.random,!tvOwner&&room.tv,screen);
+        a.visit=beginVisit(a.reserved,a.item,a.random,!bedtime&&!tvOwner&&room.tv,screen);
         a.reserved=null;
         return sofaStep(a,pose,0,false);
       }
@@ -782,7 +784,8 @@ export function makeDogBrain(model, items) {
         room.onPant?.(a.item.id);
       }
     }
-    if(duet.step(room,dt,blocked||routine&&routine.phase!=='active')){
+    // No new laps or a running one at bedtime either: the dogs go to sleep.
+    if(duet.step(room,dt,blocked||room&&(room.hour>=21||room.hour<6)||routine&&routine.phase!=='active')){
       nextBoutAt=Math.max(nextBoutAt,agents[0].clock+15);
       return;
     }
