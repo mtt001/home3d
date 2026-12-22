@@ -7,6 +7,9 @@ export const VIEW_CLEAR=25;        // the owner->camera line stays this far abov
 export const POLE_CLEAR=45;        // camera at least this far from the surface of a pole or trunk
 export const POLE_TOP=900;         // poles/trunks are taller than any camera we use (cm above their ground)
 const SHRINKS=[1,.85,.7,.55,.42,.3,.2];
+// A building never pulls the lens both below this share of the view and nearer than SIGHT_NEAR (cm): a metre behind his
+// back the dogs are out of the picture, which is worse than a wall corner crossing the sight line for a moment.
+export const SIGHT_MIN_SHRINK=.55,SIGHT_NEAR=200;
 const LIFTS=[0,60,120,200,320,480];
 const SAMPLES=24;
 const RELEASE_SHRINK=.7,RELEASE_LIFT=160; // per second (real time): the guard lets go slowly, never snaps back
@@ -39,6 +42,7 @@ export function createOutdoorCameraGuard({groundY,poles=null,clearance=null,near
   // Where no candidate sees past the buildings, fall back to the terrain rules alone.
   function solve(view,buildings=!!blocked){
     for(const s of SHRINKS){
+      if(buildings&&s<SIGHT_MIN_SHRINK&&s*Math.hypot(view.camera[0]-view.target[0],view.camera[2]-view.target[2])<SIGHT_NEAR)break;
       const [x,,z]=build(view,s,0);
       if(nearFacade?.(x,z)&&s>.55)continue;
       for(const l of LIFTS)if(valid(view,s,l,buildings))return {s,l};

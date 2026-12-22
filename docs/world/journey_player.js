@@ -9,7 +9,7 @@ import {createJourney} from './journey.js';
 import {CORE,CORE_WAYPOINTS} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
 import * as journeyView from './journey_view.js';
-import {journeyCamera,inJourneyCabin,frameEntryParty,setLiftDoors,pullFromSolids} from './journey_view.js';
+import {journeyCamera,createCrossingBlend,inJourneyCabin,frameEntryParty,setLiftDoors,pullFromSolids} from './journey_view.js';
 import {CORE_HIDDEN_LAYERS,inUpperCore} from './journey_cull.js';
 import {createJourneyOcclusion} from './journey_occlusion.js';
 import {captureJourneyFog} from './journey_environment.js';
@@ -469,7 +469,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5}),ownerTurn=createHeadingSmoother({rate:14});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
-  const overheadHold=createOverheadHold(),clipAim=createClipAim();
+  const overheadHold=createOverheadHold(),clipAim=createClipAim(),crossingBlend=createCrossingBlend();
   const fovFade=createSeamFade(),lightFade=createSeamFade(),seamSmoother=createSeamSmoother();
   // onEnd runs once, when the walk that did set out is ended or stopped.
   const api={async walkTogether(ticket,{onEnd}={}){
@@ -741,9 +741,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const trail=s.type==='stairs'?stairCameraPoint(journey,s):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):lobbyReturnPoint(journey,s);
     let view=journeyCamera(s.position,viewHeading,mode.value,s.type,trail,
-      s.crossing?.waiting?signals?.focus(s.crossing.signal):null,s.homeward);
+      null,s.homeward);
     if(section)view={camera:section.camera,target:section.target};
-    if(outdoor && mode.value==='follow' && !s.crossing?.waiting){
+    if(outdoor && mode.value==='follow'){
       // A little more headroom on descents and enough room for the trailing dog.
       const c=view.camera;
       const fx=Math.cos(viewHeading),fz=Math.sin(viewHeading);
@@ -754,6 +754,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       c[1]=Math.max(ownerFloor+221,sceneHeight(c[0],c[2])+155);
       view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov,share:.90,bottomInset:.11});
     }
+    // At a signal the view eases over to the signal and back (never a one-frame swing).
+    if(s.type==='outdoor-route'&&mode.value!=='first'){
+      const focus=s.crossing?.waiting?signals?.focus(s.crossing.signal):null;
+      view=crossingBlend.step(view,focus?journeyCamera(s.position,viewHeading,mode.value,s.type,null,focus):null,s.position,
+        {dt:wasPlaying?Math.min(dt,.1)*Math.min(3,Number(speed.value)):0,snap:seekView||guardSegment!==s.segment});
+    }else crossingBlend.reset();
     if(mode.value==='follow'&&['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value==='follow'&&s.type==='management'){
@@ -808,7 +814,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }else{overheadHold.reset();clipAim.reset();}
     // Waiting at a signal the aim stays on the party. Checked last: a wall can pull the lens to half the planned distance,
     // where an aim worked out for the far spot leaves him outside the picture.
-    if(outdoor&&mode.value==='follow'&&!orbited&&s.crossing?.waiting)
+    if(outdoor&&mode.value==='follow'&&!orbited&&crossingBlend.weight>0)
       eased.target=journeyView.keepInFrame(eased.camera,eased.target,s.position);
     // The grey lobby-door slab is drawn only while the lens is not right beside it (a leaf a hand's width from the lens fills the screen).
     if(core){

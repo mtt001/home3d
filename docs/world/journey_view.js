@@ -281,6 +281,27 @@ export function keepInFrame(camera,target,owner){
   const far=Math.max(want.far,him.far);
   return [camera[0]+Math.cos(yaw)*far,camera[1]+Math.tan(pitch)*far,camera[2]+Math.sin(yaw)*far];
 }
+// Waiting at a signal the camera moves to the signal view. Switching the two views in one frame whipped the picture
+// at 450-770 deg/s on the way in and out, so the change is eased over `seconds`. The signal view is kept relative to the
+// owner, who walks on while the camera comes back.
+export function createCrossingBlend({seconds=1.6}={}){
+  let weight=0,offset=null;
+  return {
+    reset(){weight=0;offset=null;},
+    get weight(){return weight;},
+    // view: the walking view; signal: the signal view while waiting, else null. dt: seconds; snap: seeks and cuts.
+    step(view,signal,position,{dt=0,snap=false}={}){
+      const rel=p=>p.map((v,i)=>v-position[i]);
+      if(signal)offset={camera:rel(signal.camera),target:rel(signal.target)};
+      const goal=signal?1:0,max=Math.max(0,dt)/seconds;
+      weight=snap?goal:weight+Math.max(-max,Math.min(max,goal-weight));
+      if(!offset||weight<=0){if(!signal)offset=null;return view;}
+      // The camera stands back first and tilts up to the signal after, so the dogs stay in the picture on the way.
+      const e=weight*weight*(3-2*weight),mix=(a,o,k)=>a.map((v,i)=>v+(position[i]+o[i]-v)*k);
+      return {...view,camera:mix(view.camera,offset.camera,e),target:mix(view.target,offset.target,e*e)};
+    }
+  };
+}
 export function journeyCamera(position,heading,mode,type,trailPosition,signalPosition,homeward=false){
   const [x,y,z]=position,dx=Math.cos(heading),dz=Math.sin(heading);
   const target=[x,y+75,z];
