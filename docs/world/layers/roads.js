@@ -130,7 +130,7 @@ export function flattenDeckNormals(geo,keep=.2){
 // Away from home, crossing carriageways are not clipped against each other: a side street (4-9 m) lay at the same
 // height as the main road and the two colours flickered through each other at junctions. Sink the narrower kinds a
 // little so the wider road always wins.
-export const ROAD_SINK=Object.freeze({0x858989:.015,0xc1ab86:.025});
+export const ROAD_SINK=Object.freeze({0x858989:.04,0xc1ab86:.025});
 export function layered(batch){
   const low=(p,d)=>d?[p[0],p[1]-d,p[2]]:p;
   return {
@@ -183,7 +183,7 @@ export function isFlatSteps(road,ground){
 }
 
 // Partition contiguous road segments into spatial batches before generating meshes.
-function roadTiles(roads){
+export function roadTiles(roads){
   const tiles=new Map(), size=250;
   for(const road of roads){
     let part=null,previous='';
@@ -191,7 +191,8 @@ function roadTiles(roads){
       const a=road.p[i-1],b=road.p[i],key=Math.floor((a[0]+b[0])/2/size)+','+Math.floor((a[1]+b[1])/2/size);
       if(key!==previous){
         if(!tiles.has(key))tiles.set(key,{key,roads:[],bounds:[Infinity,Infinity,-Infinity,-Infinity]});
-        part={...road,p:[a]};tiles.get(key).roads.push(part);previous=key;
+        // A road cut at a tile border keeps its corner disc there (joint), or a bend leaves a wedge-shaped crack.
+        part={...road,p:[a],joint:i>1};tiles.get(key).roads.push(part);previous=key;
       }
       part.p.push(b);
       const bounds=tiles.get(key).bounds,pad=road.w/2+1;

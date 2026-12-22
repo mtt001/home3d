@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {layered,ROAD_SINK,trailStrip,isDirtTrail,TRAIL_SPREAD,isFlatSteps,FLAT_STEPS_TONE} from './layers/roads.js';
+import {roadTiles,layered,ROAD_SINK,trailStrip,isDirtTrail,TRAIL_SPREAD,isFlatSteps,FLAT_STEPS_TONE} from './layers/roads.js';
 import {clipZebra,trimOverlaps} from './layers/pavement.js';
 import {stairsIndex} from './journey_avoid.js';
 import {buildRoadGeometry} from '../walk3d/road-geometry.js';
@@ -29,7 +29,22 @@ test('at an unclipped junction the wider road lies above the narrower one',()=>{
     {streets:batch,paths:batch,surfaces:[],ground:()=>0,beam:()=>{}});
   assert.ok(Math.min(...ys[0x63686c])-Math.max(...ys[0x858989])>=.009,'minor road still shares the major road height');
   assert.ok(Math.min(...ys[0x858989])>.05,'the sunk road stays well above the ground');
+  // The two ribbons sample the slope at different points and differ by up to ~3 cm: a 1.5 cm sink let slivers through.
+  assert.ok(ROAD_SINK[0x858989]>=.035,'lighter slivers show through the major road on a slope');
   assert.equal(ROAD_SINK[0x63686c],undefined);
+});
+
+test('a bend on a tile border is not left open',()=>{
+  // 11 m road turning at z=-500 (a 250 m tile border): the outer side of the bend needs the corner disc.
+  const tiles=roadTiles([{w:11,k:'secondary',p:[[0,-512],[0,-500],[1.2,-488]]}]);
+  assert.equal(tiles.length,2);
+  const tris=[],sink={tri(a,b,c){tris.push([a,b,c]);},quad(a,b,c,d){tris.push([a,b,c],[a,c,d]);}};
+  buildRoadGeometry({roads:tiles.flatMap(t=>t.roads)},{streets:sink,paths:sink,surfaces:[],ground:()=>0,beam:()=>{}});
+  const side=(p,a,b)=>(b[0]-a[0])*(p[1]-a[2])-(b[2]-a[2])*(p[0]-a[0]);
+  const covered=p=>tris.some(([a,b,c])=>{const s=[side(p,a,b),side(p,b,c),side(p,c,a)];
+    return s.every(v=>v>=0)||s.every(v=>v<=0);});
+  const half=Math.atan2(1.2,12)/2;
+  assert.ok(covered([-5*Math.cos(half),-500+5*Math.sin(half)]),'wedge-shaped crack at the tile border');
 });
 
 test('the hillside ground gets world-space mottling on the same material, ramp opening kept',()=>{

@@ -31,7 +31,7 @@ export function buildRoadGeometry(world,{streets,paths,surfaces,ground,beam}){
         return [x,y??ground(x,z)+(rd.w<4 ? .065:.11),z];
       };
       // Cover the wedge between adjacent ribbon segments at a street corner.
-      if(!bridge&&!steps && i>1){
+      if(!bridge&&!steps && (i>1||rd.joint)){
         const center=point(0,0);
         for(let j=0;j<12;j++){
           const rim=f=>{
