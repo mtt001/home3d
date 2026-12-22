@@ -6,6 +6,7 @@ import { register } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import {createJourney} from './journey.js';
+import * as lift from './journey_lift.js';
 import {liftSectionView,liftOwnerPose,SECTION_CUT_Z} from './journey_lift.js';
 import {inJourneyCabin} from './journey_view.js';
 import {onScreen} from './journey_aspect.js';
@@ -63,10 +64,25 @@ test('round both rides one still side view: it only rides up and down, and cuts 
   assert.equal(liftSectionView(j.segments,j.seek(40),4/3),null);
 });
 
-test('the player takes the side view only when following, and not over a dragged view',()=>{
+test('a drag during the ride nudges the side view: he stays in the picture, the lens stays outside the car',()=>{
+  const j=journey(),s=j.seek(j.segments[rides(j)[0]].start+3),v=liftSectionView(j.segments,s,4/3);
+  for(const drag of [{yaw:3,pitch:1.4},{yaw:-3,pitch:-1.4},{yaw:.1,pitch:0}]){
+    const d=lift.liftSectionDrag(v,drag);
+    assert.notDeepEqual(d.camera,v.camera);
+    assert.ok(d.camera[2]>SECTION_CUT_Z+100,'outside, south of the car');
+    for(const h of [0,185])assert.ok(onScreen(d.camera,d.target,[s.position[0],s.position[1]+h,342],{fov:v.fov,aspect:4/3}));
+    // Shifted only: the same direction of view, so the near plane stays flat with the car's south side.
+    assert.equal(d.camera[2],v.camera[2]);assert.equal(d.target[2],v.target[2]);
+    for(const i of [0,1])assert.ok(Math.abs((d.camera[i]-d.target[i])-(v.camera[i]-v.target[i]))<1e-9);
+  }
+});
+
+test('the player takes the side view only when following, and keeps it over a drag',()=>{
   const player=fs.readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
-  assert.match(player,/const section=mode\.value==='follow'&&!touch\.orbited\?liftSectionView\(/);
+  assert.match(player,/const section=mode\.value==='follow'\?liftSectionView\(/);
   assert.match(player,/walking:pose\.walking,/);
+  assert.match(player,/view=section\?liftSectionDrag\(view,touch\.offset\):touch\.apply\(/);
+  assert.match(player,/const orbited=[^;]*&&!section;/);
 });
 
 test('walking into the car and out again no foot jumps: under 20 cm a frame',{skip},async()=>{

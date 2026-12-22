@@ -180,7 +180,7 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
   const hide=()=>meshes.forEach(mesh=>{mesh.visible=false;});
   const centerSets=meshes.map(()=>Array.from({length:LEASH_RINGS},()=>new THREE.Vector3()));
   const sags=[0,0];
-  function update({hands,tips,taut=[],amounts=[],body=null,dt=1/60}={}) {
+  function update({hands,tips,taut=[],amounts=[],body=null,limbs=null,dt=1/60}={}) {
     if(!hands||!tips||[...hands,...tips].length!==4||[...hands,...tips].some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite))){hide();return;}
     const assignment=matchLeashHands(hands,tips);
     meshes.forEach((mesh,i)=>{
@@ -193,6 +193,7 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
       const sag=body?Math.min(sags[i],Math.max(0,(start.y-end.y)*.19)):sags[i];
       const centers=fillLeashCenters(centerSets[i],start,end,sag,amount);
       if(body&&amount===1)clearBodies(centers,body,tips[1-i],scale);
+      if(limbs&&amount===1)clearLimbs(centers,limbs);
       updateTubeGeometry(mesh.geometry,centers,.74*scale);mesh.visible=true;
     });
   }
@@ -220,6 +221,54 @@ export function clearBodies(nodes,body,other,u){
   for(let pass=0;pass<3;pass++)for(let i=1;i<nodes.length-1;i++){
     const p=nodes[i];
     p.y=Math.max(p.y,(nodes[i-1].y+nodes[i+1].y)*.5);
+  }
+  return nodes;
+}
+
+// His trunk and legs as capsules (bone to bone, radius in cm), read from the posed skeleton. The list is made once and
+// refreshed in place.
+const LIMBS=[['Hips','Torso',13],['Torso','Neck',14],['UpperLegL','LowerLegL',8],['UpperLegR','LowerLegR',8],
+  ['LowerLegL','FootL',5.5],['LowerLegR','FootR',5.5]];
+export function createLimbCapsules(THREE,root,scale=1){
+  let bones=null;
+  const list=LIMBS.map(([,,r])=>({a:new THREE.Vector3(),b:new THREE.Vector3(),r:r*scale}));
+  return ()=>{
+    if(!bones){
+      const found={};root.traverse(o=>{if(o.isBone)found[o.name]=o;});
+      if(!LIMBS.every(([a,b])=>found[a]&&found[b]))return null;
+      bones=LIMBS.map(([a,b])=>[found[a],found[b]]);
+    }
+    bones.forEach(([a,b],i)=>{a.getWorldPosition(list[i].a);b.getWorldPosition(list[i].b);});
+    return list;
+  };
+}
+
+// Carry free rope nodes out of those capsules, all to the side of the hand that holds the rope, so it runs round his
+// hips and legs instead of through them. The two attachment points stay.
+export function clearLimbs(nodes,limbs,margin=2.5){
+  const start=nodes[0],hips=limbs[0].a,last=nodes.length-1;
+  let sx=start.x-hips.x,sz=start.z-hips.z;
+  const sl=Math.hypot(sx,sz);if(!(sl>0))return nodes;
+  sx/=sl;sz/=sl;
+  // How far sideways a point must go to leave a capsule.
+  const out=(px,py,pz,{a,b,r})=>{
+    const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,len=x*x+y*y+z*z;
+    const t=len?Math.max(0,Math.min(1,((px-a.x)*x+(py-a.y)*y+(pz-a.z)*z)/len)):0;
+    const vx=px-a.x-x*t,vy=py-a.y-y*t,vz=pz-a.z-z*t,R=r+margin,c=vx*vx+vy*vy+vz*vz-R*R;
+    if(c>=0)return 0;
+    const along=vx*sx+vz*sz;
+    return -along+Math.sqrt(along*along-c);
+  };
+  const push=(i,move)=>{if(i>0&&i<last){nodes[i].x+=sx*move;nodes[i].z+=sz*move;}};
+  for(let pass=0;pass<4;pass++){
+    for(let i=1;i<last;i++)for(const limb of limbs)push(i,out(nodes[i].x,nodes[i].y,nodes[i].z,limb));
+    // The straight piece between two nodes can still cross a leg: move both of its ends.
+    for(let i=0;i<last;i++)for(const limb of limbs){
+      const p=nodes[i],q=nodes[i+1],move=out((p.x+q.x)/2,(p.y+q.y)/2,(p.z+q.z)/2,limb);
+      if(!move)continue;
+      const both=i>0&&i+1<last?1:2;
+      push(i,move*both);push(i+1,move*both);
+    }
   }
   return nodes;
 }

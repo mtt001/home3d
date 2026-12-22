@@ -189,3 +189,10 @@ test('curved garden stones keep the same pitch across the bends',()=>{
     assert.ok(Math.abs(Math.hypot(a[0]-b[0],a[2]-b[2])-pitch)<3);
   }
 });
+
+test('no stone facing lies in the same plane as the lower-floor wall face behind it (blocky patches)',()=>{
+  const source=readFileSync(new URL('./layers/lobby.js',import.meta.url),'utf8');
+  const stones=source.match(/trim\('stone',[^;]*north\+8\);/g)??[];
+  assert.deepEqual(stones,[]);
+  assert.match(source,/const facing=north\+8\.[1-4];/);
+});

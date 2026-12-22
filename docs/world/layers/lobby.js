@@ -78,15 +78,18 @@ export function lobbyLayout(){
   const trim=(key,x0,x1,h0,h1,z0,z1)=>box(key,x0,x1,floor+h0,floor+h1,z0,z1);
   // Close the exposed gap above and beside the leaf. Nothing crosses the swing.
   const west=CORE.west, ceiling=CORE.plan1F.ceilingH;
-  trim('stone',west,left-13,0,254,north,north+8);
-  trim('stone',west,right,270,ceiling,north,north+8);
-  trim('stone',west,left-20,254,270,north,north+8);
+  // The stone facing stands just proud of the lower-floor wall behind it (face at north+8): in the same plane the two
+  // fought for depth and showed blocky patches inside the lobby.
+  const facing=north+8.2;
+  trim('stone',west,left-13,0,254,north,facing);
+  trim('stone',west,right,270,ceiling,north,facing);
+  trim('stone',west,left-20,254,270,north,facing);
   for(const h of [9,96])trim('metal',west,left-13,h,h+6,north+8,north+9);
   for(let h=270;h<ceiling;h+=46)
     trim('border',west,right,h,h+.65,north+8,north+8.4);
   for(const x of [west+56,left,right-44])
     trim('border',x,x+.6,270,ceiling,north+8,north+8.3);
-  trim('stone',left-20,right+20,254,266,north-110,north+8);
+  trim('stone',left-20,right+20,254,266,north-110,facing);
   trim('metal',left-24,right+24,266,270,north-114,north+8);
   boxes.at(-1).entryRoof=true;
   trim('slat',left-21,right+21,257,260,north-111,north-110);
@@ -96,7 +99,7 @@ export function lobbyLayout(){
     trim('lamp',x-7,x+7,251,252,north-70,north-56);
   }
   for(const x of [left-13,right]){
-    trim('stone',x,x+13,0,254,north-5,north+8);
+    trim('stone',x,x+13,0,254,north-5,facing);
     trim('metal',x,x+13,0,14,north-6,north+9);
     trim('metal',x+3,x+10,230,254,north-95,north-5);
     for(const h of [65,130,195])trim('border',x,x+13,h,h+.8,north-5.5,north-5);

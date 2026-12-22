@@ -76,6 +76,7 @@ export function installJourneyTouch(canvas,isActive,toggle,onPinch=null){
     apply(view,now){const g=gestures.view(now);
       return touchFollowView(view,onPinch?{yaw:g.yaw,pitch:g.pitch,zoom:1}:g);},
     resetOrbit(){gestures.resetOrbit();},
+    get offset(){return gestures.view();},
     get orbited(){return gestures.orbited;}
   };
 }

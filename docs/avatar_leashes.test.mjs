@@ -381,3 +381,17 @@ test('mitten hands, soled shoes with toe spring, shoulder caps and one-sided poc
   for (const name of ['breast-pocket','breast-pocket-left','pocket-flap']) assert.equal(part(name).doubleSided, false, `${name} is one-sided (no shadow acne)`);
   assert.ok(part('collar').doubleSided);
 });
+
+test('a rope from the hand to a dog behind runs round his leg, not through it',async()=>{
+  const {clearLimbs,fillLeashCenters,LEASH_RINGS}=await import('./avatar_leashes.js');
+  const leg={a:{x:0,y:90,z:0},b:{x:0,y:45,z:0},r:8};
+  const nodes=fillLeashCenters(Array.from({length:LEASH_RINGS},()=>({})),{x:12,y:82,z:14},{x:-24,y:40,z:-40},0);
+  const depth=()=>{let worst=0;for(let i=0;i<nodes.length-1;i++)for(let k=0;k<=8;k++){
+    const p=['x','y','z'].map(c=>nodes[i][c]+(nodes[i+1][c]-nodes[i][c])*k/8);
+    if(p[1]>=45&&p[1]<=90)worst=Math.max(worst,leg.r-Math.hypot(p[0],p[2]));}return worst;};
+  assert.ok(depth()>5,'the straight rope goes through');
+  const ends=JSON.stringify([nodes[0],nodes.at(-1)]);
+  clearLimbs(nodes,[leg]);
+  assert.ok(depth()<3,`still ${depth()} cm deep`);
+  assert.equal(JSON.stringify([nodes[0],nodes.at(-1)]),ends);
+});

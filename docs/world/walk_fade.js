@@ -8,7 +8,11 @@ export function followFocus(target,units=1,cutBefore=0){
   a[3]=target?units:0;
   if(target){a[0]=target.x;a[1]=target.y;a[2]=target.z;}
 }
-export function fadeObstruction(material){
+// smooth: blend the aperture instead of screen-dooring it. Large plain walls close to the lens showed the discard
+// noise as a fine diagonal hatch. Depth is still written; the party is opaque, so it is already drawn when a wall
+// blends over it. A material someone later turns opaque again falls back to the screen door.
+export function fadeObstruction(material,{smooth=false}={}){
+  if(smooth)material.transparent=true;
   const compile=material.onBeforeCompile,key=material.customProgramCacheKey?.()??'';
   material.customProgramCacheKey=()=>key+'|walkfade';
   material.onBeforeCompile=function(shader,renderer){
@@ -18,15 +22,20 @@ export function fadeObstruction(material){
     shader.vertexShader='varying vec3 walkView;\n'+shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nwalkView=mvPosition.xyz;');
     shader.fragmentShader='varying vec3 walkView; uniform vec4 walkFocus; uniform float walkCut;\n'+shader.fragmentShader.replace('void main() {',`void main() {
+      float walkKeep=1.;
       if(walkFocus.w>0.0){
         if(-walkView.z<walkCut)discard;
         vec3 axis=(viewMatrix*vec4(walkFocus.xyz,1.)).xyz;
         float t=dot(walkView,axis)/max(.001,dot(axis,axis));
         float r=length(walkView-t*axis)/walkFocus.w;
         float fade=(1.-smoothstep(.68,1.36,r))*(1.-smoothstep(.88,1.,t));
+        #ifdef OPAQUE
         float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         if(noise<.82*fade)discard;
-      }`);
+        #else
+        walkKeep=1.-.82*fade;
+        #endif
+      }`).replace('#include <opaque_fragment>','#include <opaque_fragment>\n      gl_FragColor.a*=walkKeep;');
   };
   return material;
 }

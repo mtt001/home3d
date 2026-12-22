@@ -53,5 +53,15 @@ export function liftSectionView(segments,sample,aspect=4/3){
   const y=sample.position[1],aim=y-10+height*(.5-(aspect<.7?.3:.16));
   return {camera:[SECTION_X,aim+28,342+reach],target:[SECTION_X,aim,342],fov:SECTION_FOV};
 }
+// A drag during the ride slides this view along the car, never enough to lose him. It does not turn: turned, the flat cut
+// through the car's south side left slabs of that side across him. The whole drag stays in the gesture and takes effect on
+// the follow camera once he is out.
+export const SECTION_SHIFT={side:60,up:35};
+export function liftSectionDrag(view,{yaw=0,pitch=0}={}){
+  const x=Math.max(-SECTION_SHIFT.side,Math.min(SECTION_SHIFT.side,-yaw*150));
+  const y=Math.max(-SECTION_SHIFT.up,Math.min(SECTION_SHIFT.up,pitch*100));
+  const shift=([a,b,c])=>[a+x,b+y,c];
+  return {camera:shift(view.camera),target:shift(view.target)};
+}
 // Walking into or out of the car he keeps walking (his feet follow him); he turns to face the door once he has stopped.
 export const liftOwnerPose=(insideCabin,moving)=>({walking:!!moving,faceDoor:!!insideCabin&&!moving});

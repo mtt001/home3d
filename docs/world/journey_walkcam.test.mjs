@@ -27,6 +27,18 @@ test('wrapped materials keep their own program key and can cut a section',()=>{
   assert.equal(shader.uniforms.walkCut.value,0,'off with the focus');
 });
 
+test('the lobby walls blend their see-through aperture; no screen-door hatch on them',()=>{
+  const material={onBeforeCompile(){}};
+  fadeObstruction(material,{smooth:true});
+  assert.equal(material.transparent,true);
+  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'void main() {\n#include <opaque_fragment>\n}'};
+  material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/#ifdef OPAQUE[\s\S]*discard;\s*#else\s*walkKeep=1\.-\.82\*fade;/,'dithers only if it is opaque again');
+  assert.match(shader.fragmentShader,/#include <opaque_fragment>\n\s*gl_FragColor\.a\*=walkKeep;/);
+  const player=fs.readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
+  assert.match(player,/fadeObstruction\(o\.material,\{smooth:true\}\)/);
+});
+
 test('the player cuts on the stairs and on the way out, and restores the near plane',()=>{
   const player=fs.readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
   assert.match(player,/const near=onStairs\|\|atDoor\?stairCutNear\(/);

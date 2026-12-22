@@ -17,7 +17,7 @@ import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
 import {createJourneyTransition,createOverheadHold,createClipAim} from './journey_transition.js';
 import {onGroundFloor,outdoorAmount,createSeamFade,createSeamSmoother,preloadPhase,preloadOutdoor} from './journey_seam.js';
 import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
-import {journeyLiftState,liftSectionView,liftOwnerPose,SECTION_CUT_Z} from './journey_lift.js';
+import {journeyLiftState,liftSectionView,liftSectionDrag,liftOwnerPose,SECTION_CUT_Z} from './journey_lift.js';
 import {createJourneyStreetView} from './journey_streetview.js';
 import {createJourneyMap} from './journey_map.js';
 import {createJourneyShadows} from './journey_shadows.js';
@@ -48,7 +48,7 @@ import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
-import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
+import {createWorldLeashes,worldDogTip,createLimbCapsules} from '../avatar_leashes.js';
 const OWNER_TURN=5,DOG_TURN=6;   // rad/s: the fastest either turns round on the spot
 const DOG_TROT=220;              // cm/s: the fastest a dog goes on the street
 const smoothRamp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
@@ -181,7 +181,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
   const foyerGlide=createFoyerGlide();let foyerSegment=-1,foyerTime=0;
-  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
+  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,limbs=null,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -514,8 +514,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
     const firstPerson=mode.value==='first';
     const insideCabin=inJourneyCabin(s.position,s.type);
-    // Round the lift ride one still side view takes over (not in first person or a user-orbited view).
-    const section=mode.value==='follow'&&!touch.orbited?liftSectionView(journey.segments,s,camera.aspect||1):null;
+    // Round the lift ride one still side view takes over (not in first person). A drag only nudges it (liftSectionDrag).
+    const section=mode.value==='follow'?liftSectionView(journey.segments,s,camera.aspect||1):null;
     const sectionCut=!!section!==inSection;inSection=!!section;
     // Into and out of it is a clean cut: nothing eases from the other lens.
     if(sectionCut){transition=createJourneyTransition();lastCamera=null;seamSmoother.reset();overheadHold.reset();clipAim.reset();}
@@ -700,7 +700,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
     const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,ownerFloor+100,pz-Math.cos(heading)*k*22));
     umbrella?.update?.(hands[1],rainy&&!firstPerson);
-    leashes.update({hands,tips,dt,body:outdoor?{x:px,z:pz}:null,amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
+    leashes.update({hands,tips,dt,body:outdoor?{x:px,z:pz}:null,limbs:firstPerson?null:(limbs??=createLimbCapsules(T,avatar.root))(),amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
     mobility.crossing=s.crossing;
     mobility.owner=s.position.slice(0,3); // plan cm (journey space), read by the lobby guard
     mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
@@ -761,7 +761,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       view={...view,camera:[a,b+150,c-105]};
     }
     if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
-    if(mode.value!=='first')view=touch.apply(view,performance.now());
+    if(mode.value!=='first')view=section?liftSectionDrag(view,touch.offset):touch.apply(view,performance.now());
     // A saved zoom-out scales the indoor stage camera up to 2x: it stops at the flat's walls (the first walk's help sheet
     // showed the façade from outside).
     zoom.setMode(mode.value);{const unzoomed=view;view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');if(viewMode==='indoor'&&y===0&&!section)view=keepZoomInFlat(view,unzoomed);}
@@ -782,7 +782,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Real lens and window aspect: stand back far enough for the head and a dog, stay clear of the walls.
     const lens={aspect:camera.aspect||1,fov:camera.fov};
     // A user-orbited camera keeps the user's angle: it is only pulled in front of walls, posts and doors (never through them).
-    const orbited=mode.value!=='first'&&touch.orbited;
+    const orbited=mode.value!=='first'&&touch.orbited&&!section;
     if(orbited)view=pullFromSolids(view,14,90,false);
     if(mode.value==='follow'&&viewMode==='indoor'&&!orbited&&!section)view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView,homeward:!!s.homeward});
     const ground1F=onGroundFloor(s.position,s.type);
@@ -879,7 +879,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       // Rails, treads and the lower-floor walls and doors right beside the party go see-through near the sight line.
       const shell=core.parent??core;
       shell.traverse(o=>{if(o.isMesh&&!Array.isArray(o.material)&&(o.parent===shell||/^Core detail|樓梯 (tread|slab)/.test(o.name+' '+(o.parent?.name??'')))&&!o.material.userData.walkFade){
-        o.material.userData.walkFade=true;fadeObstruction(o.material);o.material.needsUpdate=true;}});
+        o.material.userData.walkFade=true;fadeObstruction(o.material,{smooth:true});o.material.needsUpdate=true;}});
       renderer.compileAsync?.(shell,camera,scene)?.catch(()=>{});
     }
     // Back in from the courtyard the rails at the foot of the stairs cross the owner's chest: soften them too.
