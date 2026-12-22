@@ -47,6 +47,9 @@ export function hands(id,t){
   }
 }
 
+// Hands working close to the chest: without a tuck the elbows drift up behind the back.
+const HANDWORK=new Set(['balcony','brew','coffee','bowls']);   // not feed: its side grips fix the wrists
+
 function build(T,id,extra,root,head){
   let dinner,book,mug,saucer,type;
   const group=new T.Group(),left=new T.Group(),right=new T.Group(),base=new T.Group();
@@ -276,7 +279,7 @@ export function lifeRig(T,root,arms,model){
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(handReach??1));
       const holding=!i&&support&&support.weight>0;
       const palmWeight=holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1;
-      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,weight:reach,brace:i?(milk?.elbow??0):0,elbowOut:i?(milk?.outR??0):0,relax:i?0:(milk?.relaxL??0)});
+      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,weight:reach,tuck:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:i?(milk?.outR??0):0,relax:i?0:(milk?.relaxL??0)});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);

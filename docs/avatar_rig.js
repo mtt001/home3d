@@ -118,9 +118,9 @@ export function createArmReach({ THREE, root, parts }) {
   /**
    * @param {THREE.Vector3} target world point
    * @param {'L'|'R'} side
-   * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide), elbowOut (lateral pole bias), relax (0..1 swivel the elbow round the shoulder–wrist line until the forearm meets the hand; the hand stays put)
+   * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide), elbowOut (lateral pole bias), relax (0..1 swivel the elbow round the shoulder–wrist line until the forearm meets the hand; the hand stays put), tuck (0..1 let the elbows hang by the ribs, not behind the back, for handwork close to the chest)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0 } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
@@ -151,8 +151,8 @@ export function createArmReach({ THREE, root, parts }) {
     // The triceps helper reaches behind the head: its elbow stays out and
     // high and its forearm passes behind the skull, never across the face.
     const over=Math.sin(Math.PI*assist); // only while the helper travels
-    pole.set((.55 + elbowOut + .04*brace - .40*run - .46*folded - 2.2*assist + 1.34*over + .31*raised) * s.sign,
-      -1 + brace + 2*overhead + 2*assist + 2.05*over + .85*across, .3 + .66*brace - .46*overhead + 3.2*assist - .96*raised - .94*cradle - 2.3*across).applyQuaternion(qa);
+    pole.set((.55 - .2*tuck + elbowOut + .04*brace - .40*run - .46*folded - 2.2*assist + 1.34*over + .31*raised) * s.sign,
+      -1 + brace + 2*overhead + 2*assist + 2.05*over + .85*across, .3 + .66*brace - .46*overhead + 3.2*assist - .96*raised - .94*cradle - 2.3*across - .5*tuck).applyQuaternion(qa);
     solveTwoBone(shoulder, upper, fore, goal, pole, solved, .995 + .004 * brace);
     elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
     wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
