@@ -291,7 +291,8 @@ export function makeDogBrain(model, items) {
       const d=dist2(p,mover.item);
       if(d>=score||d<40**2||dist2(p,walker.item)<50**2||way.some(q=>dist2(p,q)<(backOff?26:44)**2))continue;
       const path=findPath(mover.item,p);
-      if(!path.length||path.some(q=>dist2(q,walker.item)<SOLID**2))continue;
+      // Already standing in the other one, the first steps out are allowed to be close.
+      if(!path.length||path.some(q=>dist2(q,walker.item)<SOLID**2&&dist2(q,mover.item)>=(CELL*2)**2))continue;
       best={p,path};score=d;
     }
     if(!best||!setRoute(mover,best.p,'walk',null,best.path))return false;
@@ -356,6 +357,21 @@ export function makeDogBrain(model, items) {
       if(!best||score<best.score)best={score,list:[lead,follow].map(i=>({id:ids[i],goal:g[i],behind:i===follow?ids[lead]:null}))};
     }
     return best.list;
+  }
+  // Two dogs left standing in one another (a jump down, a walk given up): the
+  // one that can spare the move gets up and finds its own place. Friendly
+  // nose-to-nose moments are meant to touch.
+  let crowded=0;
+  function makeRoom(dt){
+    const settled=a=>a.pathIndex>=a.path.length&&!a.play&&!a.visit&&!a.reserved&&!a.chase&&!a.guidePaused&&!a.guideRoute&&
+      a.item.visible!==false&&a.nextAction!=='pair'&&!['meet','waitMate','groom','relax','nest','shelter'].includes(a.life?.kind);
+    const [a,b]=agents;
+    if(agents.length!==2||!settled(a)||!settled(b)||bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)>=18){crowded=0;return;}
+    if((crowded+=dt)<.8)return;
+    crowded=-2;
+    const keen=d=>d.state==='eat'?3:d.life?2:d.state==='down'?1:0;
+    for(const mover of [...agents].sort((x,y)=>keen(x)-keen(y)))
+      if(stepAside(mover===a?b:a,mover,true)){mover.nextAction=null;return;}
   }
   // Returns the share of its stride the dog may take now.
   function giveWay(a,dt){
@@ -440,8 +456,22 @@ export function makeDogBrain(model, items) {
     if(Math.hypot(p.x-bowl.x,p.y-bowl.y)>85)return null;
     return {point:p,heading:Math.atan2(bowl.y-p.y,bowl.x-p.x)};
   }
+  // Nobody picks a place to stop on top of the other dog, or of where it is going.
+  function apart(agent,point){
+    const taken=agents.filter(b=>b!==agent&&b.item.visible!==false&&!b.visit)
+      .map(b=>b.pathIndex<b.path.length&&b.goal||b.item);
+    const clear=p=>taken.every(q=>Math.hypot(p.x-q.x,p.y-q.y)>=50);
+    if(clear(point))return point;
+    let best=null,score=45;
+    for(const id of nav.cells){
+      const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL},d=Math.hypot(p.x-point.x,p.y-point.y);
+      if(d<score&&clear(p)&&findPath(agent.item,p).length){best=p;score=d;}
+    }
+    return best||point;
+  }
   function setRoute(agent, point, state = 'walk', face = null, planned) {
     if (!point) return false;
+    if(state==='walk'&&!planned)point=apart(agent,point);
     let path = planned??findPath(agent.item, point);
     if (!path.length && Math.hypot(point.x - agent.item.x, point.y - agent.item.y) > CELL) return false;
     // A goal in the same grid cell still needs a one-cell waypoint so its
@@ -1042,6 +1072,7 @@ export function makeDogBrain(model, items) {
       if(pose.activity==='tvSide')watchTV(room,pose);
       if(pose.activity==='desk')deskResponse(room,pose);
     }
+    if(!exercise)makeRoom(dt);
       return poses;
   }
 

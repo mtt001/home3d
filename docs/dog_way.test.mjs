@@ -141,3 +141,21 @@ test('tug dogs do not end up inside each other',()=>{
   assert.equal(r.got,16);
   assert.ok(r.share<.03,`rope overlap ${r.share.toFixed(3)}`);
 });
+
+// Left to themselves all morning, the two do not settle on top of each other
+// (a shared window seat or bowl side, a groom with one head inside the other).
+test('dogs left to themselves do not rest inside one another',()=>{
+  let stacked=0,samples=0;
+  for(let k=0;k<6;k++){
+    const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+    const b=makeDogBrain(m,m.furniture);
+    b.setLivingRoom({hour:[8,10,14,16,19,20][k],tv:k%3===0,dogLife:true,life:true,dogPair:true,
+      owner:{x:[560,450,500,800,300,700][k],y:[540,540,450,500,600,200][k]},needs:{}});
+    for(let i=0;i<k*137;i++)b.update(.1);
+    for(let t=0;t<6000;t++){
+      const [p,q]=b.update(.1);
+      if([p,q].every(o=>!o.sofa)){samples++;if(gap(p,q)<15)stacked++;}
+    }
+  }
+  assert.ok(stacked/samples<.03,`stacked ${(stacked/samples).toFixed(3)}`);
+});

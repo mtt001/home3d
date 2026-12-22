@@ -200,13 +200,14 @@ export function household(model,agents,free,route,restingCell){
     if(owner&&hour>=20&&hour<23&&(turn===1||pick<.68)){
       if(go(a,'follow',{x:owner.x-62,y:owner.y+26},{...owner},65))return;
     }
-    if(b&&pick<.21&&dist(a.item,b.item)>=64){
-      const target=free({x:b.item.x-48,y:b.item.y});
-      if(target&&dist(target,b.item)>35&&dist(target,b.item)<67&&go(a,'meet',target,b.item,62)){
+    if(b&&pick<.21&&dist(a.item,b.item)>=72){
+      const target=free({x:b.item.x-60,y:b.item.y});
+      if(target&&dist(target,b.item)>=54&&dist(target,b.item)<72&&go(a,'meet',target,b.item,62)){
         rest(b,'waitMate','sit',12,a.item);return;
       }
     }
-    if(b&&dist(a.item,b.item)<64&&pick<.55){
+    // Face to face needs room for two heads: not when they already stand in each other.
+    if(b&&dist(a.item,b.item)>=52&&dist(a.item,b.item)<72&&pick<.55){
       for(const [first,other] of [[a,b],[b,a]]){
         const t=other.item;
         rest(first,first===a?'groom':'relax','sit',5,t);
