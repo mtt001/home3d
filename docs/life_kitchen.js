@@ -20,7 +20,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     steel = 0x83969c,
     wood = 0xb47b48,
     blue = 0x397a99;
-  const coffee = coffeeProps(T, id, { base, left, right, box, cup, mesh });
+  const coffee = coffeeProps(T, id, { base, left, right, box, cup, mesh, root });
   if (coffee) return coffee;
   const group = (parent) => {
     const g = new T.Group();

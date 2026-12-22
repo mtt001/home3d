@@ -5,6 +5,7 @@
 //
 // Cabinet-local coordinates in cm: x along the cabinet front (+ = east, the owner's left when facing it),
 // z into the counter (+ = toward the back wall), y above the worktop.
+import { shaftGrip } from './life_tool_grip.js';
 export const CORNER_ID = '廚房-9';
 export const STAND = 15;                 // the owner stands this far in front of the worktop edge
 export const SPOT = {
@@ -88,6 +89,11 @@ export function spotBase(pose, key, lift = 0) {
 // Wrist targets assume the nominal stand (owner on the cabinet centre line, STAND cm out): [right, forward, up].
 const at = (key, dy = 0, top = 85) => { const [x, y, z] = SPOT[key]; return [-x, z + 30 + STAND, top + y + dy]; };
 
+// Gooseneck kettle in the right hand: a vertical D-handle that the fingers wrap, turned so the
+// spout points forward and across the body. Kettle-local cm from the right wrist.
+export const KETTLE = { yaw: 0.45, handle: [-2.93, 0, -6.53], tip: [-2.93, -6, -23] };
+const turned = ([x, y, z]) => [x * Math.cos(KETTLE.yaw) + z * Math.sin(KETTLE.yaw), y, z * Math.cos(KETTLE.yaw) - x * Math.sin(KETTLE.yaw)];
+
 // ---------- timelines (14 s loops like the other kitchen scenes) ----------
 export function brewBeat(time) {
   const t = time % 14;
@@ -103,8 +109,8 @@ export function coffeeTargets(id, time) {
     const under = at('spout', -2); under[0] -= cup;
     const over = at('dripperTop', 6.5); over[0] -= cup;
     const left = mix(mix([-17, 20, 93], under, b.grind), over, b.carry);
-    const tip = at('dripperTop', 8);     // kettle spout tip: 1 cm right, 16 cm ahead, 8 cm below the wrist
-    const pour = [tip[0] - 1 + 2.2 * Math.cos(time * 3), tip[1] - 16 + 2.2 * Math.sin(time * 3), tip[2] + 8];
+    const tip = at('dripperTop', 8), [kx, , kz] = turned(KETTLE.tip);     // the spout tip sits over the paper filter
+    const pour = [tip[0] - kx + 2.2 * Math.cos(time * 3), tip[1] + kz + 2.2 * Math.sin(time * 3), tip[2]];
     return [left, mix([16, 21, 101], pour, b.pour)];
   }
   if (id === 'bowls') {
@@ -119,7 +125,7 @@ export function coffeeTargets(id, time) {
 }
 
 // ---------- Life props (owner base frame; positions solved from pose each frame) ----------
-export function coffeeProps(T, id, { base, left, right, box, cup, mesh }) {
+export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) {
   const v = new T.Vector3();
   const tube = (parent, color, r = 0.35) => { const m = cup(parent, color, 0, 0, 0, r, 1); m.visible = false; return m; };
   const span = (m, a, b) => {   // stretch a unit cylinder from a to b (base frame)
@@ -132,13 +138,17 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh }) {
   const crumbs = (color, n) => Array.from({ length: n }, () => { const m = cup(base, color, 0, 0, 0, 0.45, 0.9); m.visible = false; return m; });
   if (id === 'brew') {
     // Gooseneck kettle (handle in the right hand) and the grinder's dosing cup in the left.
-    const kettle = new T.Group(); right.add(kettle);
-    cup(kettle, 0x2a2b2d, 0, -6, -5, 4.6, 10, 5.4);
-    cup(kettle, 0x2a2b2d, 0, -0.6, -5, 2.4, 1);
-    const neck = new T.CatmullRomCurve3([[0, -9, -9.5], [0, -2, -11.5], [0.4, 1, -14], [0.8, -3, -16], [1, -8, -16]].map((p) => new T.Vector3(...p)));
+    const kettle = new T.Group(); right.add(kettle); kettle.rotation.y = KETTLE.yaw;
+    const [hx, , hz] = KETTLE.handle, bz = hz - 7.4;
+    cup(kettle, 0x2a2b2d, hx, -2.5, bz, 4.6, 10, 5.4);
+    cup(kettle, 0x2a2b2d, hx, 3, bz, 2.4, 1);
+    const [tx, ty, tz] = KETTLE.tip;
+    const neck = new T.CatmullRomCurve3([[hx, -6, bz - 4.8], [hx, -1, bz - 7], [tx, 0.6, tz + 3], [tx, -1.6, tz + 0.8], [tx, ty, tz]].map((p) => new T.Vector3(...p)));
     mesh(kettle, new T.TubeGeometry(neck, 18, 0.55, 6, false), 0x2a2b2d, 0, 0, 0);
-    const handle = mesh(kettle, new T.TorusGeometry(3.6, 0.6, 6, 14, Math.PI), 0x1a1a1a, 0, -5.5, -0.6);
-    handle.rotation.y = Math.PI / 2;
+    const bar = cup(kettle, 0x1a1a1a, hx, -0.8, hz, 1.25, 10.4); bar.name = 'life-kettle-handle';
+    for (const y of [4, -5.6]) box(kettle, 0x1a1a1a, hx, y, hz - 1.6, 1.6, 1.2, 3.8);
+    const grip = root && shaftGrip(T), wrapHand = grip && new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), KETTLE.yaw).multiply(grip.hand);
+    if (grip) { grip.frame.weight = 1; grip.frame.close = 1; }
     const dose = new T.Group(); left.add(dose); dose.position.set(6, 0, 0);
     const doseCup = cup(dose, 0x55595e, 0, 0, 0, 2.7, 5.5, 2.5);
     doseCup.name = 'life-dose-cup';
@@ -148,7 +158,7 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh }) {
     const brewed = cup(base, 0x3b1a0b, 0, 0, 0, 4.2, 1);
     const drips = crumbs(0x3b1a0b, 3);
     kettle.name = 'life-kettle';
-    return (time, weight, _m, pose) => {
+    const update = (time, weight, _m, pose) => {
       if (!pose?.anchor) return;
       const b = brewBeat(time);
       const spout = spotBase(pose, 'spout'), top = spotBase(pose, 'dripperTop'), carafe = spotBase(pose, 'dripper', 0.6);
@@ -163,7 +173,7 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh }) {
         const from = grinding ? spout : mouth, to = grinding ? mouth : top;
         m.position.set(from[0] + (to[0] - from[0]) * k + 0.6 * Math.sin(i * 7), from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k);
       });
-      const tip = local(kettle, [1, -8.4, -16]);
+      const tip = local(kettle, KETTLE.tip);
       water.visible = b.pour > 0.55;
       if (water.visible) span(water, tip, [top[0], top[1] - 2, top[2]]);
       const level = 8.5 * clamp01((b.t - 7.6) / 6);
@@ -176,6 +186,8 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh }) {
         m.position.set(carafe[0], top[1] - 7.5 - (11 - level) * k, carafe[2]);
       });
     };
+    if (grip) update.spatulaGrip = () => { grip.frame.hands[1].copy(root.quaternion).multiply(wrapHand); return grip.frame; };
+    return update;
   }
   if (id === 'bowls') {
     const jar = new T.Group(); left.add(jar); jar.position.set(5, 0, 0);
