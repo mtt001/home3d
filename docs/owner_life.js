@@ -338,8 +338,16 @@ export function direct(view,p,walls,pose,still=false){
     y=212;
     focus=80;
     forward=20;
+  }else if(id==='fridge'&&extendedLife){
+    // From his left, inside the kitchen: face, hands, milk and the lit shelves all show. On the right
+    // the lens sat behind the sliding door and its top rail crossed his head (he stands further back).
+    angle=yaw-1.66+.16*u;
+    radius=wide?104:detail?90:98;
+    y=detail?152:158;
+    focus=112;
+    forward=24;
   }else{
-    const tight=extendedLife&&({fridge:83,feed:106,balcony:107,wash:105})[id];
+    const tight=extendedLife&&({feed:106,balcony:107,wash:105})[id];
     angle=yaw+(meal?(bowls?3.1:2.59):side)*(shot===3&&!kitchen?-1:1)+(u-.5)*(kitchen ? .1 : .2);
     radius=meal?(bowls?105:192):tight?(detail?tight*.81:tight)*(1-.035*u):(wide?(kitchen?152:225):detail?62:113)*(1-.09*u);
     y=meal?(bowls?90:150):tight?(detail?h+42:155):wide?seat?158:192:detail?h+32:seat?128:155;

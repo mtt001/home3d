@@ -182,12 +182,13 @@ test('launch places him at the scene at once, in full directed view',()=>{
   assert.match(readFileSync(new URL('./fpv.js',import.meta.url),'utf8'),/openLife\(\)\{[\s\S]{0,200}life\.settle\(\)/);
   delete globalThis.window;delete globalThis.document;
 });
-test('the fridge is filmed from behind him, not through the sliding screen',()=>{
+test('the fridge is filmed from his left, away from the sliding screen on his right',()=>{
   const pose={id:'fridge',yaw:.4,weight:1}, v={dx:0,dz:100,y:150,targetY:100};
   for(const t of [6,17,27,38]){
     const view=direct(v,{x:0,y:0},[],{...pose,t});
     const off=Math.atan2(view.dx,-view.dz)-pose.yaw;
-    assert.ok(Math.cos(off)<-.6,t+' '+off);
+    // Level with him or a little behind: his face, hands and the open shelves all show.
+    assert.ok(Math.sin(off)<-.9&&Math.cos(off)<.1,t+' '+off);
   }
 });
 
