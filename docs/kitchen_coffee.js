@@ -100,7 +100,9 @@ export const KETTLE = { grip: GRIP, yaw: YAW, handle: HANDLE, tip: [HANDLE[0], -
 const turned = (p) => rotY(p, KETTLE.yaw);
 
 // Wooden mixing spoon: the right hand wraps its shaft here (cm from the wrist).
-export const SPOON = [-2.93, 0, -6.53];
+// The hand turns about the upright shaft (radians), so the wrist stays nearly straight over the bowls (12/22).
+const SPOON_TURN = 1;
+export const SPOON = rotY([-2.93, 0, -6.53], SPOON_TURN);
 
 // ---------- timelines (14 s loops like the other kitchen scenes) ----------
 export function brewBeat(time) {
@@ -241,7 +243,7 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
         meal.beans.scale.set(4.6 + 2.6 * stirred, 1.8, 3.6 + 0.8 * stirred);
       });
     };
-    if (grip) update.spatulaGrip = () => { grip.frame.hands[1].copy(root.quaternion).multiply(grip.hand); return grip.frame; };
+    if (grip) update.spatulaGrip = () => { grip.frame.hands[1].copy(root.quaternion).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), SPOON_TURN)).multiply(grip.hand); return grip.frame; };
     return update;
   }
   return null;

@@ -37,3 +37,21 @@ test('real 4C dog bowls: fingers wrap the wooden spoon and it stirs inside the b
   }
   avatar.update({ ...pos, life: null });
 });
+
+test('real 4C dog bowls: the stirring wrist stays under 60 degrees', { skip }, async () => {
+  const { avatar, THREE: T, bone } = await load();
+  const root = avatar.root;
+  const at = (name) => bone(name).getWorldPosition(new T.Vector3());
+  const opts = { x: mixing.end.x, z: mixing.end.y, yaw: mixing.yaw, visible: true, dt: 1 / 20 };
+  let worst = 0;
+  for (let i = 0; i <= 280; i++) {
+    avatar.update({ ...opts, life: { ...mixing, choreography: true, t: i / 20, weight: 1 } });
+    if (i < 30) continue;
+    root.updateMatrixWorld(true);
+    const palm = at('palmr');
+    const fore = palm.clone().sub(at('lowerarmr'));
+    worst = Math.max(worst, (fore.angleTo(at('middlehandr').sub(palm)) * 180) / Math.PI);
+  }
+  avatar.update({ ...opts, life: null });
+  assert.ok(worst < 60, `right wrist bent ${Math.round(worst)} degrees`);
+});
