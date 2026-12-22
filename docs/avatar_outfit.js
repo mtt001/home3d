@@ -917,10 +917,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // keeping the profile (and ears over shoulders) as it was.
       return [1.14*r*x, -.414+.54*t, (tailored ? -.023 : -.045)+.077*t*t-.013*Math.sin(Math.PI*t)+r*z*(z<0 ? 1.08 : .94)];
     });
-    // The portrait face is browner than the plain skin used for arms: left at that, the neck read as
-    // a paler, separate tube between the jaw and the collar. Linear-light tint.
+    // Match the portrait face (owner_portrait.js, `complexion`), a touch deeper than the arms, so the
+    // neck does not read as a separate tube between the jaw and the collar. Linear-light tint.
     const neckSkin=faceMaterial.clone();
-    neckSkin.color.multiply(new THREE.Color().setRGB(.8,.78,.79));
+    neckSkin.color.multiply(new THREE.Color().setRGB(.92,.97,1.06));
     const napeTone=neckSkin.color.clone();
     if (detailed) {
       // Diffuse occlusion under the jaw and occiput, fading down to the collar.

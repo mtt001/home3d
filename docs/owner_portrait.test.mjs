@@ -44,3 +44,23 @@ test('he rests with a slight smile and keeps most of it through a hard stretch',
   assert.ok(portraitExpression(1, 0, 0) > portraitExpression(), 'play brightens him');
   assert.ok(portraitExpression(1, 1, 0) <= 1);
 });
+
+test('his skin follows the light of the room and is no darker than his hands (owner 12/22)',{skip},async t=>{
+  const old=globalThis.window;
+  globalThis.window=globalThis;
+  t.after(()=>{if(old===undefined)delete globalThis.window;else globalThis.window=old});
+  const {avatar,THREE:T}=await load();
+  const shader={...T.ShaderLib.standard,uniforms:{}};
+  avatar.root.getObjectByName('owner-v7-r5').material.onBeforeCompile(shader);
+  const code=shader.fragmentShader;
+  // Every painted highlight, the eyes included, is scaled by the light that reaches it.
+  assert.match(code,/vec3 bare=outgoingLight\/exposure/);
+  assert.match(code,/outgoingLight=soften\(bare,done\)\*exposure/);
+  assert.match(code,/wetEye\(\)\*clamp\(exposure/);
+  assert.ok(code.indexOf('vec3 exposure=')<code.indexOf('#include <opaque_fragment>'));
+  // Average scanned skin (linear) after the lift, against the hands (#d9aa8b).
+  const [r,g,b]=code.match(/healthy=vec3\(([^)]+)\)/)[1].split(',').map(Number),hand=new T.Color(0xd9aa8b);
+  const lum=(r,g,b)=>.3*r+.6*g+.1*b,scan=[.434,.231,.168],face=scan.map((v,i)=>.32*1.42*v+.68*[r,g,b][i]);
+  const ratio=lum(...face)/lum(hand.r,hand.g,hand.b);
+  assert.ok(ratio>.85&&ratio<1.1,`face against hands ${ratio.toFixed(2)}`);
+});

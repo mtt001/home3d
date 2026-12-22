@@ -65,7 +65,7 @@ export function mountPortrait(T,root,source,perform){
   g.boundingSphere=source.boundingSphere.clone();
   const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5';
+  material.customProgramCacheKey=()=> 'owner-v7-r5-light';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression});
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
@@ -83,7 +83,8 @@ export function mountPortrait(T,root,source,perform){
       transformed+=aSmile*expression+aBlink*life.y;
       if(detail.w< -1.5) detail.y=mix(detail.y,.113,life.y);`);
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n'+skin)
+      .replace('#include <common>', '#include <common>\n'+skin+beauty)
+      .replace('#include <color_fragment>',complexion)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vRough,0.04,1.);')
       .replace('#include <normal_fragment_maps>',pores)
       .replace('#include <opaque_fragment>',lighting+'\n#include <opaque_fragment>');
@@ -497,8 +498,37 @@ const pores=`
           normal=normalize(normal+vec3((ridge*.078+pore*.043)*skinDetail,0.));
         }
 `;
+// The portrait was painted for one studio light: its highlights and shadows are fixed amounts. Paint at that
+// brightness, then give the result the light of the room, or a dim room leaves a dark, blotchy face with
+// glowing eyes and ears (owner 12/22: 「臉黑黑的很難看」).
+const beauty=`
+// Freckles, stubble and small shadows fade; brows, lashes, nostrils and lips keep their strength.
+vec3 soften(vec3 bare,vec3 done){
+  vec3 r=done/max(bare,vec3(.002));
+  float level=dot(r,vec3(.3,.6,.1)), lip=smoothstep(1.16,1.34,r.r/max(r.g,.01));
+  vec3 even=mix(vec3(1.),r,level<1. ? .42 : .72);
+  return bare*mix(r,even,smoothstep(.40,.74,level)*(1.-lip));
+}
+`;
+const complexion=`#include <color_fragment>
+if(detail.w>.25&&detail.w<1.5){
+  // The scan's skin is much darker than his hands and neck. Lift it, the shaded sides most.
+  float level=dot(diffuseColor.rgb,vec3(.3,.6,.1));
+  vec3 healthy=vec3(.640,.392,.276)*pow(clamp(level/.27,.35,1.5),.45);
+  diffuseColor.rgb=mix(diffuseColor.rgb*1.42,healthy,.68);
+}`;
 const lighting=`
-if(detail.w>.5 && detail.w<1.5 && detail.z>-.086)outgoingLight=mix(outgoingLight,portrait(outgoingLight),smoothstep(-.080,.197,detail.z)); if(detail.w>.25&&detail.w<.5)outgoingLight=secondarySkin(outgoingLight); if(detail.w< -1.5)outgoingLight=wetEye();else if(detail.w<-.5) {
+// Strength and colour of the light on this spot, relative to the studio's.
+vec3 exposure=clamp((reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.01))/.85,vec3(.04),vec3(1.6));
+float bright=dot(exposure,vec3(.3,.6,.1));
+if(detail.w>.25&&detail.w<1.5){
+  vec3 bare=outgoingLight/exposure,done=bare;
+  if(detail.w>.5){if(detail.z>-.086)done=mix(bare,portrait(bare),smoothstep(-.080,.197,detail.z));}
+  else done=secondarySkin(bare);
+  // In a dim room his face catches a little more light than the walls do, as a photographer would light it.
+  outgoingLight=soften(bare,done)*exposure*mix(1.38,1.,smoothstep(.12,.85,bright));
+}
+if(detail.w< -1.5)outgoingLight=wetEye()*clamp(exposure*1.15,vec3(.12),vec3(1.1));else if(detail.w<-.5) {
        outgoingLight=hairLight(outgoingLight);
        float root=clamp((detail.w+1.)*2.36,0.,1.);
        float ridge=grain(vec2(detail.x*6.,detail.y*74.));
