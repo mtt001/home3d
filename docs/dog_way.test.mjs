@@ -77,3 +77,33 @@ test('calling 莎拉 after 瑪吉 does not seat her on top of 瑪吉',()=>{
   assert.equal(phase,'call','莎拉 arrives');
   assert.ok(end>=20,'莎拉 sits clear of 瑪吉, gap '+end.toFixed(1));
 });
+
+// Seconds of overlap when both dogs are sent to the same room, over several
+// starting situations. One leads and the other follows.
+function trips(seeds){
+  let overlapping=0,arrived=0;
+  for(const k of seeds){
+    const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+    const b=makeDogBrain(m,m.furniture);
+    b.setLivingRoom({hour:14,life:true,dogLife:true,dogPair:true});
+    for(let i=0;i<(20+k*17)*10;i++)b.update(.1);
+    const room=m.rooms[[0,2,3,4,5,7][k%6]];
+    const plan=b.tripPlan(['狗-1','狗-2'],room.points);
+    if(!plan){continue;}
+    for(const {id,goal,behind} of plan)assert.ok(b.playMove(id,goal,95,{trip:true,behind}));
+    let bad=false,i=0;
+    for(;i<600;i++){
+      const [p,q]=b.update(.1);
+      if([p,q].every(o=>!o.sofa)&&gap(p,q)<20)bad=true;
+      if(plan.every(j=>{const o=b.poses.find(o=>o.id===j.id);return o.playArrived&&Math.hypot(o.x-j.goal.x,o.y-j.goal.y)<15;}))break;
+    }
+    assert.ok(i<600,`trip ${k} never finished`);
+    arrived++;overlapping+=bad?1:0;
+  }
+  return {overlapping,arrived};
+}
+test('both dogs sent to a room arrive without passing through each other',()=>{
+  const r=trips([...Array(18).keys()]);
+  assert.ok(r.arrived>=12,`only ${r.arrived} trips`);
+  assert.ok(r.overlapping<=2,`${r.overlapping} of ${r.arrived} trips overlapped`);
+});
