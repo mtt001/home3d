@@ -8,7 +8,7 @@ const HEAD_FIT = 0.78, HEAD_LIFT = 0.16;
 
 // Knee of the trousers: how far round it the helper bone reaches (in leg-curve units, a ring is .034)
 // and how far the kneecap stands out, as a share of the thigh.
-const KNEE_SPAN = .07, KNEE_CAP = .14;
+const KNEE_SPAN = .055, KNEE_CAP = .16;
 export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmPerUnit = 0 }) {
   const tailored = home && !new URLSearchParams(globalThis.location?.search).has('legacyStance');
   const bone = (pattern) => Object.entries(bones).find(([name]) => pattern.test(name))?.[1];
@@ -521,8 +521,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const blend = tailored ? (t < .5 ? 0 : 1 - kneeShare) : u*u*(3-2*u);
         for (let j = 0; j < sides; j++) {
           const angle = 2*Math.PI*j/sides;
-          const p = center.clone().addScaledVector(right, radius*Math.cos(angle))
-            .addScaledVector(front, radius*1.07*Math.sin(angle));
+          // Cut to the leg even when it is straight: drawn in just under the knee, so the joint and
+          // the shin below it show as two forms. (A raised kneecap was tried: fingers caught in it.)
+          const waist = tailored && !cuff ? .09 * Math.exp(-(((t-.575)/.04)**2)) : 0;
+          const p = center.clone().addScaledVector(right, radius*(1-waist)*Math.cos(angle))
+            .addScaledVector(front, radius*(1-waist)*1.07*Math.sin(angle));
           // Both sides index the centre seam from back (-6) to front
           // (+6). Mirror the angular index for the right leg.
           const k = side==='l' ? (j<=9 ? j : j-sides) : 9-j;

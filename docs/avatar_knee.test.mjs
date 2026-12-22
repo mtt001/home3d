@@ -32,3 +32,17 @@ test('seen from the side a deep knee bend has a kneecap: cloth stands well out p
     assert.ok(front > FRONT, `${side}: the knee stands ${front.toFixed(2)} cm past the joint`);
   }
 });
+
+test('even straight, the trousers are cut to a knee: drawn in just under the joint', {skip}, async () => {
+  const {avatar} = await load();
+  const mesh = avatar.root.getObjectByName('outfit-baked'), bind = mesh.geometry.attributes.position;
+  for (const side of ['l', 'r']) {
+    const part = mesh.userData.parts.find(p => p.name === `outfit-continuous-trouser-${side}`);
+    const depth = Array.from({length: 22}, (_, i) => {
+      const z = Array.from({length: 18}, (_, j) => bind.getZ(part.vertexStart + i * 18 + j));
+      return Math.max(...z) - Math.min(...z);
+    });
+    const knee = depth[14], under = Math.min(depth[16], depth[17], depth[18]);
+    assert.ok(under / knee < .88, `${side}: ${(under / knee).toFixed(3)}`);
+  }
+});
