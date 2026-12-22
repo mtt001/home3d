@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {DOG_RING_COLORS,createDogRing,RING,DOG_RING_HEIGHT,ringNormal,RING_TILT} from './journey_rings.js';
+import {DOG_RING_COLORS,createDogRing,RING,DOG_RING_HEIGHT,ringNormal,RING_TILT,createViewHeight} from './journey_rings.js';
 
 test('ring colours are the Sidekick ones: 瑪吉 #234b83, 莎拉 #5d3b7e',()=>{
   assert.deepEqual(DOG_RING_COLORS.map(c=>'#'+c.toString(16).padStart(6,'0')),['#234b83','#5d3b7e']);
@@ -59,4 +59,21 @@ test('far zoom: the owner beam is absent up close and solid beyond about 40 m',a
 test('the journey player scales the markers and hides them in first person',()=>{
   const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
   assert.match(src,/markerScale\(/);assert.match(src,/createOwnerBeam\(T\)/);assert.match(src,/markers\.visible=mode\.value!=='first'/);
+});
+
+test('the canvas height is read once and again only after a resize: a read in every walk frame forced a layout',()=>{
+  let reads=0,height=1032,resized,observed;
+  const element={get clientHeight(){reads++;return height;}};
+  const Observer=class{constructor(f){observed=f;}observe(e){assert.equal(e,element);}};
+  const view=createViewHeight(element,{Observer,target:{addEventListener:(type,f)=>{assert.equal(type,'resize');resized=f;}}});
+  for(let i=0;i<300;i++)assert.equal(view(),1032);
+  assert.equal(reads,1);
+  height=900;resized();assert.equal(view(),900);
+  height=800;observed();assert.equal(view(),800);
+  assert.equal(reads,3);
+  // Not laid out yet, or no element: the old 800 px stands in, and the next frame asks again.
+  height=0;resized();assert.equal(view(),800);height=700;assert.equal(view(),700);
+  assert.equal(createViewHeight(undefined,{Observer,target:undefined})(),800);
+  const player=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
+  assert.doesNotMatch(player,/clientHeight|getBoundingClientRect|offsetHeight/);
 });

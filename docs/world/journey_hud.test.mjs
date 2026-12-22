@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {HUD_HTML,HUD_CSS,HUD_MIN_TOUCH,HELP_HTML,HELP_ITEMS,createJourneyHelp,formatDistance,formatClock,formatReadout,walkedMetres,stageTicks,renderTicks} from './journey_hud.js';
+import {HUD_HTML,HUD_CSS,HUD_MIN_TOUCH,HELP_HTML,HELP_ITEMS,createJourneyHelp,formatDistance,formatClock,formatReadout,walkedMetres,stageTicks,renderTicks,setText} from './journey_hud.js';
 import {journeyHelpSeen,markJourneyHelpSeen} from './journey_preferences.js';
 
 test('distance and time readout formats',()=>{
@@ -62,7 +62,7 @@ test('the player wires the HUD module',()=>{
   const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
   assert.match(src,/hud\.innerHTML=HUD_HTML/);
   assert.match(src,/renderTicks\(ticks,journey\.segments,journey\.total\)/);
-  assert.match(src,/readout\.textContent=formatReadout\(/);
+  assert.match(src,/setText\(readout,formatReadout\(/);
 });
 test('home controls under the HUD leave during a walk, and the walk tells its starter when it ends',()=>{
   const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
@@ -121,4 +121,14 @@ test('help-seen flag is stored per device and tolerates blocked storage',()=>{
   markJourneyHelpSeen(storage);assert.equal(journeyHelpSeen(storage),true);
   const blocked={getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}};
   assert.equal(journeyHelpSeen(blocked),true);markJourneyHelpSeen(blocked);
+});
+
+test('a walk frame with the same words does not rewrite the bar text (a rewrite lays the bar out again)',()=>{
+  let writes=0,value='';
+  const element={get textContent(){return value;},set textContent(v){writes++;value=v;}};
+  for(let i=0;i<60;i++)setText(element,'戶外路線');
+  setText(element,'回程');
+  assert.equal(writes,2);assert.equal(value,'回程');
+  const player=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
+  assert.doesNotMatch(player,/(?:label|readout)\.textContent=/);
 });
