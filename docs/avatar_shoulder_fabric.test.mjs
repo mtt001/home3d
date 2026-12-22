@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as exercise from './avatar_exercise.js';
 import {load} from '../tools/motion_fixture.mjs';
+import {shirtProbe} from '../tools/shirt_probe.mjs';
 
 const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
 const roll = exercise.WARMUP.find(m => m.id === 'shoulderRoll');
@@ -27,9 +28,9 @@ test('a set of shoulder rolls slows at the two ends, not under every circle', ()
 });
 
 test('the actual sleeve fabric follows both shoulders in both directions, then releases', {skip}, async t => {
-  const {avatar,bone,THREE:T}=await load();
+  const rig=await load(), {avatar,bone,THREE:T}=rig;
   avatar.hide(); t.after(()=>avatar.hide());
-  const mesh=avatar.root.getObjectByName('outfit-baked');
+  const mesh=avatar.root.getObjectByName('outfit-baked'), probe=shirtProbe(rig);
   const frame = (p,dt=1/60) => {
     avatar.update({x:0,z:0,time:clock+=dt,dt,visible:true,yaw:0,exercise:{pose:p}});
     avatar.root.updateMatrixWorld(true);
@@ -37,9 +38,7 @@ test('the actual sleeve fabric follows both shoulders in both directions, then r
   const sleeves=['l','r'].map(side=>{
     const part=mesh.userData.parts.find(p=>p.name==='outfit-continuous-sleeve-'+side);
     const indices=Array.from({length:18},(_,j)=>part.vertexStart+8*18+j);
-    const blend=mesh.userData.parts.find(p=>p.name==='outfit-shoulder-cap-'+side);
-    const cap=Array.from({length:blend.vertexCount},(_,j)=>blend.vertexStart+j);
-    return {indices,cap,hip:bone('upperleg'+side),side,guide:avatar.root.getObjectByName('shirt-yoke-'+side)};
+    return {indices,hip:bone('upperleg'+side),side,guide:avatar.root.getObjectByName('shirt-yoke-'+side)};
   });
   const sum=new T.Vector3(),p=new T.Vector3();
   function sample(s,indices=s.indices) {
@@ -60,20 +59,19 @@ test('the actual sleeve fabric follows both shoulders in both directions, then r
   frame(at(0),0);
   for (const [i,s] of sleeves.entries()) assert.ok(sample(s).distanceTo(initial[i])<.0002);
   for (const start of [3,18]) {
-    const series=sleeves.map(()=>[]), seams=sleeves.map(()=>[]);
+    const series=sleeves.map(()=>[]);
     for(let i=0;i<=180;i++) {
       frame(at(start+i/60));
       for (const [j,s] of sleeves.entries()) {
         const v=sample(s), path=series[j];
         if (i) assert.ok(v.distanceTo(path.at(-1))<.86,'cloth jump at '+i);
         path.push(v);
-        seams[j].push(sample(s,s.cap).sub(v));
       }
-    }
-    for(const seam of seams) {
-      // The old static cap stuck out in front when the sleeve moved back.
-      assert.ok(heightRange(seam.map(v=>v.z))<2.15);
-      assert.ok(heightRange(seam.map(v=>v.y))<1.6);
+      // The sleeve is sewn to the armhole: it cannot lag behind or tear while the shoulders circle.
+      if (i%9===0) {
+        const cloth=probe.measure();
+        assert.ok(cloth.gap<1e-4 && cloth.worst<2.25,'armhole '+i+' gap '+cloth.gap+' stretch '+cloth.worst);
+      }
     }
     for(const path of series) {
       const range=heightRange(path.map(v=>v.z));

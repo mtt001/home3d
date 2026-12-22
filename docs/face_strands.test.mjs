@@ -49,7 +49,7 @@ test('close cards and paired ear folds bake into the opaque owner mesh',{skip},a
   assert.match(shader.fragmentShader,/feather\*\(/);
 });
 
-test('collar and both shoulder caps remain seated through a full arm raise and return',{skip},async()=>{
+test('collar stays seated and both sleeves stay sewn on through a full arm raise and return',{skip},async()=>{
   const {avatar,THREE:T}=await load();
   const mesh=avatar.root.getObjectByName('outfit-baked');
   const part=name=>mesh.userData.parts.find(p=>p.name==='outfit-'+name);
@@ -72,14 +72,14 @@ test('collar and both shoulder caps remain seated through a full arm raise and r
       }
     }
     for(const side of ['l','r']){
-      const cap=part('shoulder-cap-'+side),sleeve=part('continuous-sleeve-'+side);
-      const box=new T.Box3();
-      for(let i=0;i<cap.vertexCount;i++)box.expandByPoint(point(cap,i));
-      const center=box.getCenter(new T.Vector3()),radius=box.getSize(new T.Vector3()).multiplyScalar(.5);
-      let inside=0;
-      for(let i=0;i<18;i++)
-        if(point(sleeve,8*18+i).sub(center).divide(radius).length()<1)inside++;
-      assert.ok(inside>=3,side+' shoulder gap at frame '+f);
+      // No cap to hide a join any more: the sleeve's first ring is the armhole edge itself.
+      const sleeve=part('continuous-sleeve-'+side),shirt=part('smooth-shirt-torso');
+      for(let i=0;i<18;i++){
+        const edge=point(sleeve,i);
+        let near=Infinity;
+        for(let s=0;s<shirt.vertexCount;s++)near=Math.min(near,point(shirt,s).distanceTo(edge));
+        assert.ok(near<1e-4,side+' shoulder gap at frame '+f);
+      }
     }
   }
 });
