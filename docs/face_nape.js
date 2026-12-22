@@ -29,9 +29,9 @@ export function softenNape(T, fit, skin, neck, skull, scalp) {
       n.setXYZ(i,normal.x,normal.y,normal.z);
       const skinWeight=mesh===scalp ? mix*smooth(-y,.13,.235) : mix;
       const shade=1-smooth(-y,.30,.72);
-      pigment.copy(skin).multiplyScalar(1-.26*shade);
-      pigment.g*=1-.06*shade;
-      pigment.b*=1-.09*shade;
+      pigment.copy(skin).multiplyScalar(1-.14*shade);
+      pigment.g*=1-.03*shade;
+      pigment.b*=1-.05*shade;
       const base=mesh.material.color;
       color.setXYZ(i,T.MathUtils.lerp(color.getX(i),pigment.r/base.r,skinWeight),
         T.MathUtils.lerp(color.getY(i),pigment.g/base.g,skinWeight),

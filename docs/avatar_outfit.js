@@ -144,9 +144,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const t = turn ? [.657,.700,.717,.720][ring-17] : Math.min(1, ring / (bodyRings - 1));
       const cuffT = Math.max(0, (ring - bodyRings + 1) / cuffRings);
       const center = curve.getPoint(t);
-      center.y -= .066 * Math.exp(-(((t-.35)/.14)**2));
-      // The cap of the sleeve lies close over the joint: a fit man's shoulder, not a pad.
-      center.addScaledVector(inward, .09 * Math.exp(-(((t-.36)/.15)**2)));
+      center.y -= .045 * Math.exp(-(((t-.35)/.14)**2));
+      // The cap of the sleeve sits on the joint, so the shoulder has a corner and is his widest point.
+      // Drawn further in and down (.09/.066) the shirt sloped like a bottle neck to the elbows.
+      center.addScaledVector(inward, .04 * Math.exp(-(((t-.36)/.15)**2)));
       const tangent = curve.getTangent(t).normalize();
       // Continue into the palm with a rounded, closed end.
       if (tailored) center.addScaledVector(tangent, .077 * cuffT);
@@ -284,7 +285,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const chestDepth = .032*blade*Math.max(0,Math.cos(a));
         const seam = back*Math.exp(-(((y-.754)/.006)**2)) + Math.exp(-(((y+.824)/.007)**2));
         pos.setXYZ(i,x*(1+drape+.05*yoke-(tailored ? .094 : .055)*waist),
-          y+tail+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0),
+          // The last term lifts the outer yoke to meet the sleeve cap without a dip.
+          y+tail+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0)+(tailored ? .05*THREE.MathUtils.smoothstep(y,.58,.73)*Math.exp(-(((Math.abs(x)-.40)/.12)**2)) : 0),
           pos.getZ(i)*(1+drape*2-.035*seam-.043*waist)+chestDepth
           - .059*back*Math.exp(-(((y-.57)/.27)**2))+shape);
         const t = home ? 1.08 - .29 * belly - .18 * chest - .07 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
@@ -329,7 +331,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // the chest relief. A flat quad cuts through when the shoulder widens.
       const g = new THREE.BufferGeometry(), vertices = [], faces = [];
       const pocket = name !== 'collar';
-      const chestPocket = home && name === 'breast-pocket';
+      const chestPocket = home && /^breast-pocket/.test(name);
       // Concentrate samples along the edges. The flat centre needs
       // only two spans to follow the curve of the chest.
       const fold = home && name === 'collar';
@@ -397,12 +399,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     }
     if (home) {
       // Soft spread collar, pearl-button placket and ribbed waistband.
-      for (const side of [-1,1]) patch([[side*.012,.752,.33],[side*.045,.906,.237],
-        [side*.222,.848,.233],[side*.158,.668,.42]], 'collar', 0xc2b59d);
+      for (const side of [-1,1]) patch([[side*.014,.838,.30],[side*.040,.912,.237],
+        [side*.222,.852,.233],[side*.122,.676,.41]], 'collar', 0xc2b59d);
       patch([[-.034,.767,.32],[.034,.767,.32],[.034,.103,.368],[-.034,.103,.368]], 'placket', 0xb8ab92);
       // Wildland travel shirt: two flapped chest pockets.
       patch([[.151,.40,.393],[.32,.40,.331],[.305,.214,.302],[.162,.209,.37]], 'breast-pocket', 0xbbae95);
-      patch([[-.151,.40,.393],[-.162,.209,.37],[-.305,.214,.302],[-.32,.40,.331]], 'breast-pocket-left', 0xbbae95);
+      patch([[-.32,.40,.331],[-.151,.40,.393],[-.162,.209,.37],[-.305,.214,.302]], 'breast-pocket-left', 0xbbae95);
       for (const sign of [-1, 1]) patch([[sign*.145,.432,.395],[sign*.33,.432,.33],[sign*.325,.372,.332],[sign*.15,.372,.392]],
         'pocket-flap', 0xb1a389);
       // The home waistband is part of the trouser mesh.
@@ -958,14 +960,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     // Match the portrait face (owner_portrait.js, `complexion`), a touch deeper than the arms, so the
     // neck does not read as a separate tube between the jaw and the collar. Linear-light tint.
     const neckSkin=faceMaterial.clone();
-    neckSkin.color.multiply(new THREE.Color().setRGB(.92,.97,1.06));
+    neckSkin.color.multiply(new THREE.Color().setRGB(1.0,1.07,1.18));
     const napeTone=neckSkin.color.clone();
     if (detailed) {
       // Diffuse occlusion under the jaw and occiput, fading down to the collar.
       const tones=[], p=neck.attributes.position;
       for(let i=0;i<p.count;i++){
         const shade=THREE.MathUtils.smoothstep(p.getY(i),-.27,-.05);
-        tones.push(1-.12*shade,1-.17*shade,1-.2*shade);
+        tones.push(1-.10*shade,1-.13*shade,1-.15*shade);
       }
       neck.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
       neckSkin.vertexColors=true;
