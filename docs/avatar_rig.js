@@ -9,6 +9,7 @@ import {createPlayPose} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
 import * as Motion from './motion_polish.js';
+import {createAlive} from './life_alive.js';
 import * as Pivot from './avatar_pivot.js';
 import * as Stride from './fpv_stride.js';
 import { makePose, copyPose, footU, DIMS } from './avatar_exercise.js';
@@ -1250,7 +1251,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let bones = {};
   const focusReader=readerFocus(),focusTV=returnLook();
   const pauseDesk=deskBreak();
-  let playPose, lifePose, blendHands;
+  let playPose, lifePose, blendHands, alive;
   let loaded = false;
   let lastPose = {};
   let clearFallbackPose = () => {};
@@ -1876,6 +1877,16 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms,normalized);
     lifePose?.(life,x,z,yaw);
     blendHands?.(playPose?.arms,life,play,leashHeld);
+    if(home && life && playPose?.arms){
+      alive??=createAlive(THREE,root,playPose.arms,gait.parts);
+      let dogYaw=null;
+      if(closestDog && closestDistance<200){
+        const heading=Number.isFinite(yaw) ? yaw : -root.rotation.y;
+        dogYaw=-Math.atan2(Math.cos(heading)*closestDog.dx+Math.sin(heading)*closestDog.dy,
+          Math.sin(heading)*closestDog.dx-Math.cos(heading)*closestDog.dy);
+      }
+      alive?.(dtStep,life,dogYaw);
+    }
     steady(wasVisible, smoothDt);
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // Contact comes from the real Man_Walk foot joints after mixer and
