@@ -20,7 +20,9 @@ export function fridgePull(T, door, root, cup, box) {
   function aim(t, point) {
     const k = open(t);
     turn.setFromAxisAngle(axis, angle * k);
-    swivel.setFromAxisAngle(axis, -1.44 - 0.51 * k);
+    // A handshake grip on the upright bar: fingers point away from him and
+    // follow the forearm, so the wrist stays straight as the door swings.
+    swivel.setFromAxisAngle(axis, -(angle + 0.65) * k);
     p.set(2.93, 0, 6.53).applyQuaternion(swivel).add(bar.position).applyQuaternion(turn).add(door.position);
     const reach = pulse(t, 0.02, 12.56, 0.58);
     point[0] = 24 + (p.x - 24) * reach;
@@ -28,10 +30,11 @@ export function fridgePull(T, door, root, cup, box) {
     point[2] = 87 + (p.y - 87) * reach;
   }
   function pose(t, milk, pick, point) {
-    // Steer the elbow out of the folded reach. Cancel the support-palm
+    // The elbow leaves his side to start the reach and tucks in behind the
+    // hand as the door comes round. Cancel the support-palm
     // height correction from reachTo so the shaft stays between the pads.
     milk.elbow = 0.85 * (1 - pick);
-    milk.elbowOut = 1.6 * (1 - pick) * (1 - smooth(open(t) / 0.7));
+    milk.elbowOut = (0.3 - 1.2 * smooth(open(t) / 0.7)) * (1 - pick);
     point[2] += 0.74 * milk.elbow;
     point[1] -= 11 * Math.sin(Math.PI * pick) * (1.6 - 1.2 * pick);
     point[0] -= 7 * Math.sin(Math.PI * pick);
@@ -39,15 +42,15 @@ export function fridgePull(T, door, root, cup, box) {
     frame.hands[1].copy(root.quaternion).multiply(turn).multiply(swivel).multiply(hand);
     milk.hands[1].slerp(frame.hands[1], 1 - pick);
     milk.wrist = pulse(t, 0, 12.65, 0.45);
-    frame.close = pulse(t, 0.53, 2.04, 0.24) + pulse(t, 10.54, 12.05, 0.24);
+    frame.close = pulse(t, 0.47, 2.04, 0.24) + pulse(t, 10.54, 12.05, 0.24);
     // Uncurl first, clear the shaft sideways and pass around the free
     // edge of the open door. Reverse this path after replacing the milk.
     const free = 1 - frame.close;
     const spread = Math.sin(Math.PI * free);
     const k = open(t);
-    frame.curl = 0.38 + 0.56 * frame.close - 0.14 * k * spread;
-    point[0] -= ((3 - 4 * k + 4 * k * (1 - free) ** 6) * free - 9 * k * free ** 1.65 * spread) * (1 - pick);
-    point[1] -= (2 + 8 * k * free) * free * (1 - pick);
+    frame.curl = 0.38 + 0.56 * frame.close - (0.1 + 0.24 * k) * spread;
+    point[0] -= ((-4.6 + 4 * k + 4 * k * (1 - free) ** 6) * free + k * free ** 1.65 * spread) * (1 - pick);
+    point[1] -= ((2.2 + 8 * k * free) * free + 0.65 * spread) * (1 - pick);
     milk.handle = t < 2.05 || t > 10.53 ? frame : null;
   }
   return { open, aim, pose, angle };
