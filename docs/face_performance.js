@@ -41,7 +41,7 @@ export function facePerformance(T,mesh,fit,grain,surface){
     const parting=Math.min(1,yawn+.17*effortFace);
     const blink=state.blink, close=(1-blink)*Math.min(1,.15*smile+.25*focus+.93*yawn+.21*effortFace);
     const shut=blink+close;
-    const side=life?.id==='read' ? readerSide : life?.id==='cook' ? stoveSide : life?.id==='balcony' ? plantSide : watchSide;
+    const side=life?.id==='read' ? readerSide : life?.id==='pad' ? ()=>.5 : life?.id==='cook' ? stoveSide : life?.id==='balcony' ? plantSide : watchSide;
     const glance=life?.readerGlance??0;
     const horizontal=watching ? side(life.t+.12) : 0;
     const targetX=.008*(1-2*(horizontal+(1-horizontal)*glance));

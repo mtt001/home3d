@@ -1,0 +1,87 @@
+// Left alone, he finds things to do by himself (owner 12/23: 「超過3分鐘，就進入生活模式，自己找事情做，
+// 看電視看iPad喝咖啡做運動跟狗玩…」). The daily timetable still leads: its item comes first and again whenever
+// the clock reaches a new one. In between he picks something else every few minutes, never the same twice running.
+export const IDLE_START=180;
+const quiet=h=>h>=21||h<6;            // no workout and no ball games while the neighbours sleep
+const inBed=h=>h>=22.5||h<6.25;       // teeth, lights out and waking up keep their fixed times
+const FREE=[
+  {id:'tv',label:'看電視 Watching TV',time:200},
+  {id:'pad',label:'看 iPad Browsing the iPad',time:180},
+  {id:'coffee',label:'喝咖啡 Coffee time',time:120,from:6,to:18},
+  {id:'read',label:'看書 Reading',time:180},
+  {kind:'workout',id:'workout',time:180,from:7,to:21},
+  {kind:'play',id:'play',time:120,from:7,to:21}
+];
+const SCHEDULED=240;
+export function choices(hour){
+  if(inBed(hour))return [];
+  return FREE.filter(c=>hour>=(c.from??0)&&hour<(c.to??24)&&!(c.kind&&quiet(hour)));
+}
+
+// `select(ms)` is the timetable. `run` starts and watches what is not a household scene:
+// {workout:{start,busy,stop}, play:{start,busy,stop}}; start() returns false when it cannot be done now.
+export function createWander({select,clock=()=>Date.now(),random=()=>Math.random(),run={}}){
+  let on=false,item=null,left=0,timetable=null,bag=[],waiting=0,failed=0;
+  const hour=()=>{const d=new Date(clock()+8*3600000);return d.getUTCHours()+d.getUTCMinutes()/60;};
+  const fixed=()=>{const row=select(clock());timetable=row[1];return {id:row[1],label:row[2],row,time:SCHEDULED};};
+  function next(avoid=item?.id){
+    const row=select(clock());
+    if(row[1]!==timetable)return fixed();
+    const list=choices(hour()).filter(c=>c.kind?run[c.kind]:true);
+    if(!list.length)return fixed();
+    bag=bag.filter(c=>list.includes(c));
+    if(!bag.some(c=>c.id!==avoid))bag=list.filter(c=>c.id!==avoid);
+    const open=bag.filter(c=>c.id!==avoid),c=open[Math.min(open.length-1,Math.floor(random()*open.length))];
+    bag=bag.filter(b=>b!==c);
+    return c;
+  }
+  const take=c=>{item=c;left=c.time;waiting=0;};
+  return {
+    get on(){return on;},
+    get item(){return on?item:null;},
+    /** The household scene he should be doing, as a timetable row; null while he works out or plays. */
+    get row(){return on&&item&&!item.kind?item.row??[0,item.id,item.label]:null;},
+    /** After a scene asked for by name (`after`) he goes on with something else, not back to the timetable. */
+    begin(after){if(on)return;on=true;failed=0;timetable=null;take(fixed());if(after)take(next(after));},
+    stop(){on=false;item=null;},
+    /** The scene could not be reached: try another, but not for ever. */
+    refused(){if(!on)return;if(++failed>4){on=false;item=null;return;}take(next());},
+    /** ready: he stands free and may start; doing: the household scene is under way. */
+    tick(dt,{ready,doing}){
+      if(!on||!item)return;
+      if(!item.kind){
+        if(doing)failed=0;
+        if((left-=dt)<=0||select(clock())[1]!==timetable){
+          const c=next();
+          // Nothing else to do (asleep, or a single choice): carry on with the same thing.
+          if(c.id===item.id&&!c.kind){item={...c};left=c.time;}else take(c);
+        }
+        return;
+      }
+      const job=run[item.kind];
+      if(!waiting){
+        if(!ready)return;
+        waiting=1;
+        if(!job.start()){failed++;take(next());}
+        return;
+      }
+      left-=dt;
+      if(!job.busy()){take(next());return;}
+      if(left<=0&&waiting===1){waiting=2;job.stop();}
+    }
+  };
+}
+
+// From the overview of the flat: three minutes without a touch, key or command and life mode opens by itself.
+export function installIdleLife({ready,open,seconds=IDLE_START,target=window,every=setInterval,now=()=>performance.now()}){
+  let last=now();
+  const touched=()=>{last=now();};
+  for(const name of ['pointerdown','pointermove','wheel','keydown','touchstart','home3d:command'])
+    target.addEventListener(name,touched,{capture:true,passive:true});
+  return every(()=>{
+    if(!ready()){last=now();return;}
+    if(now()-last<seconds*1000)return;
+    last=now();
+    open();
+  },1000);
+}

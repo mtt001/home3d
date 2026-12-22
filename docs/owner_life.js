@@ -10,6 +10,7 @@ import {POUR_BACK} from './life_pour.js';
 import {CORNER_ID,STAND} from './kitchen_coffee.js';
 import {seatPose} from './fpv_seats.js';
 import {wallFraction} from './fpv_orbit.js';
+import {IDLE_START} from './owner_wander.js';
 
 export const day = [
   [6,'coffee','沖咖啡 Making coffee'], [8,'read','讀早報 Morning news'],
@@ -44,7 +45,7 @@ export function station(id,items,nav,start){
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
   const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),brew:byId(CORNER_ID),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
-    || (['read','tv','sleep','wake'].includes(id)&&byId('客廳-2'));
+    || (['read','pad','tv','sleep','wake'].includes(id)&&byId('客廳-2'));
   if(!item)return null;
   const local=(x,y)=>offset(item,x,-y,item.angle||0);
   let goals,seat,focus=item,extra;
@@ -128,12 +129,12 @@ export function opensInLife(search='',hash=''){
   return !['view','camera','fpv','tower','street'].some(key=>query.has(key));
 }
 
-export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled}){
+export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled,wander=null}){
   let replay=null;
   const time=()=>replay??clock();
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
-  const pick=()=>asked??select(time());
+  const pick=()=>asked??(replay===null&&wander?.row||select(time()));
   const choreograph=transitions&&select===storyAt;
   let depart=0,align=0;
   // His body offset from the walking point: stepping back to a seat, or what is left of
@@ -160,7 +161,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   const chip=document.createElement('div');chip.className='life-status';
   chip.style.cssText='position:absolute;bottom:24%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:71;background:#211d19b8;color:#fff6e5;border-radius:24px;padding:7px 16px;font:500 15px system-ui;white-space:nowrap';
   chip.hidden=true;host.append(chip);
-  function cancel(){
+  // A command, a tap or another mode: he is no longer on his own.
+  function cancel(){wander?.stop();halt();}
+  function halt(){
     idle=0;asked=null;
     if(!current)return;
     if(choreograph&&elapsed>0)depart=fade/fadeOut(current)+(current.seat ? .72 : 0);
@@ -174,9 +177,11 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     // Only someone still on a seat stays on it while the last thing is put down.
     keep=!!on;
     idle=0;
+    if(!asked&&replay===null)wander?.begin();
+    if(wander?.item?.kind)return;
     const [,id,label]=pick();
     current=begin(id);
-    if(!current)return;
+    if(!current){if(!asked)wander?.refused();return;}
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
       current.seat&&distance(last.seat,current.seat)<1&&fade>.99;
     if(continuous)depart=0;
@@ -229,7 +234,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(ms===null){cancel();return;}
       if(before===null||select(before)[1]!==select(ms)[1]){const on=seatedOn();cancel();start(on);}
     },
-    toggle(){if(current)cancel();else start();},cancel,
+    toggle(){if(current||wander?.item)cancel();else start();},cancel,
     ask(id){
       const rows=storyDay.filter(row=>row[1]===id);
       if(!rows.length)return false;
@@ -262,12 +267,15 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(left){const k=Math.max(0,1-DRIFT*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
       depart=Math.max(0,depart-dt);
       if(!current){
+        // Between two things of his own he does not wait; left alone he starts after three minutes.
+        // 'wait': the clock runs on, but he finishes his steps or a dog's invitation first.
         idle=available?idle+dt:0;
-        if(idle>=60){start();return;}
+        if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START)){start();return;}
       }else if((check+=dt)>=1){
         check=0;
-        if(asked&&elapsed>180)asked=null;
-        if(pick()[1]!==current.id){const on=seatedOn();cancel();if(choreograph)start(on);else idle=59;}
+        if(asked&&elapsed>180){wander?.begin(asked[1]);asked=null;}
+        if(!asked&&wander?.item?.kind){halt();return;}   // he gets up to work out or play
+        if(pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
       }
       if(last?.carryTime!=null)last.carryTime+=dt;
       const arrived=current&&!walking&&!current.path?.length&&!depart;
@@ -341,7 +349,7 @@ const bowlDistance=46;
 const bowlView=feedOptions.get('lifeBowlView')!=='off';
 const framing={...frames,
   coffee:[-1.54,119],read:[-.7,94],desk:[1.6,82],water:[1.2,99],
-  stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
+  pad:[-.7,94],stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
 };
 // The indoor camera is 73° tall; keep the top of his head within 33° of the aim.
 const headAngle=33*Math.PI/180, headTop=seated=>seated?146:174;

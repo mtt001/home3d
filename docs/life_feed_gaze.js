@@ -29,7 +29,7 @@ export function watchSide(time) {
   return smooth((t - 5.65) / 1.72) - 0.5 * smooth((t - 10.85) / 1.03) - 0.5 * smooth((t - 12.75) / 1.25);
 }
 export function taskLook(life) {
-  if (watchBook && life?.id === 'read' && Number.isFinite(life.t))
+  if (watchBook && (life?.id === 'read' || life?.id === 'pad') && Number.isFinite(life.t))
     return smooth((life.t - 0.72) / 1.1) * (life.weight ?? 1);
   if (watchStove && life?.id === 'cook' && Number.isFinite(life.t)) return life.weight ?? 1;
   if (watchPlants && life?.id === 'balcony' && Number.isFinite(life.t))

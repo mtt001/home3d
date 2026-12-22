@@ -799,6 +799,8 @@
 <link rel="modulepreload" href="./life_transition.js">
 <link rel="modulepreload" href="./life_night.js">
 <link rel="modulepreload" href="./owner_life.js">
+<link rel="modulepreload" href="./owner_wander.js">
+<link rel="modulepreload" href="./life_pad.js">
 <link rel="modulepreload" href="./guide_camera.js">
 <link rel="modulepreload" href="./camera_occlusion.js">
 <link rel="modulepreload" href="./fpv_orbit.js">
@@ -1019,6 +1021,7 @@ import { renderDogView } from './dog_view_camera.js';
 import { gateView } from './life_gate_view.js';
 import { createFPV } from './fpv.js';
 import { opensInLife } from './owner_life.js';
+import { installIdleLife } from './owner_wander.js';
 import { createFPVCardboard } from './fpv_cardboard.js';
 import { makeR1WoodWardrobe } from './r1_wood.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -4006,6 +4009,15 @@ if (new URLSearchParams(location.search).get('worldReturn') === '1') {
 else if (opensInLife(location.search, location.hash)) {
   try { fpv.openLife(); } catch (error) { console.warn('Life mode start', error); }
 }
+// Three minutes in the overview without a touch or command: the owner starts his day by himself (owner 12/23).
+if (new URLSearchParams(location.search).get('wander') !== 'off') installIdleLife({
+  ready:() => !fpv.active && !towerMode && !drag && !cinema?.active && !travelBrain && !xrSession.isPresenting() && !document.hidden &&
+    !!document.documentElement.dataset.home3dDrawn && canvas.clientWidth > 0 && furnRoot.visible &&
+    !matchMedia('(prefers-reduced-motion:reduce)').matches &&
+    !document.body.classList.contains('journey-active') && !document.body.classList.contains('street-mode') &&
+    !document.querySelector('dialog[open],.quick-start:not([hidden])'),
+  open:() => { try { fpv.openLife(); } catch (error) { console.warn('Life mode start', error); } }
+});
 document.getElementById('bfpv').onclick = () => {
   if (drag) { toast('請先完成家具拖曳'); return; }
   if (towerMode) { toast('請先返回室內，再進入第一人稱'); return; }

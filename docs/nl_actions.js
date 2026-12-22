@@ -247,6 +247,26 @@ export function fetchAfterWalk(step,ctx,ticket){
   })();
 }
 
+// He throws the ball by himself while nobody gives a command (owner_wander.js). One throw per start().
+export function wanderPlay(ctx,random=Math.random){
+  let ticket=null,throws=0;
+  const playing=()=>!!ctx.play?.game?.phase||ticket?.state==='running';
+  const again=()=>{
+    const at=ctx.fpv.playOwner,step={kind:'fetch',dog:random()<.5?0:1};
+    if(!at||!ctx.allowed()||!ctx.play)return false;
+    ticket=Math.hypot(at.x-840,at.y-340)<60&&!ctx.fpv.playBlocked&&!ctx.fpv.ownerActivity
+      ?ctx.play.runCommand('fetch',ids[step.dog])
+      :command('wander-play','主人 → 跟狗玩',t=>fetchAfterWalk(step,ctx,t),'fetchWalk');
+    throws++;
+    return !!ticket&&ticket.state!=='fail';
+  };
+  return {
+    start(){throws=0;return again();},
+    busy(){return playing()||throws>0&&throws<3&&ticket?.state!=='fail'&&ticket?.state!=='cancel'&&again();},
+    stop(){throws=3;}   // the throw in the air is finished first
+  };
+}
+
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
@@ -289,6 +309,7 @@ export function sceneLoading(ctx){
 // Each child keeps its native feedback and cancellation. No fixed-duration
 // guesses about when an animation, route or interaction has finished.
 export function runPlan(steps,ctx){
+  globalThis.dispatchEvent?.(new Event('home3d:command'));   // counts as being here (owner_wander.js)
   // One bark says 「聽到了」 (owner 12/22). The bark module keeps the quiet hours.
   const dog=steps.find(s=>s.dog!=null);
   if(dog&&dog.kind!=='bark'&&steps[0]===dog&&globalThis.CustomEvent)

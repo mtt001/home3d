@@ -92,9 +92,10 @@ export function observeControls(root) {
     if((e.type==='change')!==b.matches('input,select')||b.matches('[type=file]'))return;
     const label=b.dataset.label||b.getAttribute('aria-label')||b.title||b.closest('label')?.innerText||b.textContent;
     const actor=b.closest('.fpv-events,.dog-play')?'主人':b.closest('.tools,.pad,.fpv-input')?'鏡頭':'場景';
+    const leaving=b.id==='bfpv'&&!!globalThis.__fpvActive;   // stepping out has no HUD afterwards, and that is right
     const t=command(b,actor+' → '+label.trim(),ticket=>{
       setTimeout(()=>{
-        if(b.id==='bfpv'&&!document.querySelector('.fpv-hud:not([hidden])'))ticket.fail('請先返回室內並結束家具拖曳');
+        if(b.id==='bfpv'&&!leaving&&!document.querySelector('.fpv-hud:not([hidden])'))ticket.fail('請先返回室內並結束家具拖曳');
         else ticket.done();
       },0);
     });

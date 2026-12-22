@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['sleep','desk','cook','eat','brush','stretch'];
+export const scenes=['pad','read','sleep','desk','cook','eat','brush','stretch'];
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:看電視|看tv|watch (?:the )?(?:tv|television))$/],
   ['workout','主人開始健身',/^(?:主人|owner)?\s*(?:(?:開始)?(?:健身|運動)|(?:start )?(?:a )?(?:work ?out|exercis(?:e|ing)))$/],
@@ -22,6 +22,8 @@ const actions=[
   ['brew','泡咖啡',/^(?:主人)?(?:去)?(?:(?:手沖|泡|沖|煮)(?:一?杯)?咖啡|make (?:some )?coffee|brew (?:some )?coffee)$/],
   ['wash','洗碗',/^(?:主人)?(?:去)?(?:洗(?:碗|盤子|餐具)|wash (?:the )?dishes)$/],
   ['balcony','澆花',/^(?:主人)?(?:去)?(?:澆花|澆水|給植物澆水|water (?:the )?plants)$/],
+  ['pad','看 iPad',/^(?:主人)?(?:去)?(?:(?:看|滑|玩|用)\s?(?:ipad|平板(?:電腦)?)|(?:use|read) (?:the )?(?:ipad|tablet))$/],
+  ['read','看書',/^(?:主人)?(?:去)?(?:看書|讀書|看報紙?|讀報|read(?: a book)?)$/],
   // His other daily scenes (12/23). 「吃飯」 alone still feeds the dogs; 「主人吃飯」 is his own dinner.
   ['sleep','睡覺',/^(?:主人)?(?:去|上床)?(?:睡覺|睡|休息|(?:go to )?(?:bed|sleep))$/],
   ['desk','用電腦',/^(?:主人)?(?:去)?(?:用電腦|打電腦|工作|上班|打字|work at (?:the )?(?:desk|computer))$/],

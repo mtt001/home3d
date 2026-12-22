@@ -13,6 +13,7 @@ import {watering,wateringHands,wateringGrip} from './life_pour.js';
 import {atCounter,coffeeBeat,makeSaucer} from './life_saucer.js';
 import {sipping,sipPose,coffeeMug} from './life_sip.js';
 import {makeBook,pageTurns,reading} from './life_read.js';
+import {makePad,padGaze} from './life_pad.js';
 import {sinkFinish} from './life_sink_finish.js';
 import {plateGrip,plateMotion,plateSlots,loadPlates} from './life_plates.js';
 import {dryDishes,makeDrain,releaseAt} from './life_drain.js';
@@ -36,6 +37,7 @@ export function hands(id,t){
   const arc=expressive?4*lift*(1-lift):0;
   switch(id){
     case 'coffee':return [[-13,23,106+2*wave],[11+3*arc,29-12*lift+4*arc,110+34*lift]];
+    case 'pad':
     case 'read':return [[-15,20,91+wave],[15,20,91+wave]];
     case 'desk':return [[-9,28,80+1.3*Math.sin(14*t)],[10,27,80+1.4*Math.sin(17*t)]];
     case 'water':return [[-6,26,108+wave],[12,24,110+3*wave]];
@@ -51,7 +53,7 @@ export function hands(id,t){
 const HANDWORK=new Set(['balcony','brew','coffee','bowls']);   // not feed: its side grips fix the wrists
 
 function build(T,id,extra,root,head){
-  let dinner,book,mug,saucer,type;
+  let dinner,book,mug,saucer,type,pad;
   const group=new T.Group(),left=new T.Group(),right=new T.Group(),base=new T.Group();
   group.add(left,right,base);
   left.name='life-L';right.name='life-R';
@@ -73,6 +75,8 @@ function build(T,id,extra,root,head){
       cup(right,ivory,-7,0,0,4.8,10,4);
       cup(right,0x492813,-7,5,0,4,.3);
     }
+  }else if(id==='pad'){
+    pad=makePad(T,left,box);
   }else if(id==='read'&&pageTurns){
     book=makeBook(T,left,box);
   }else if(id==='read'){
@@ -132,9 +136,9 @@ function build(T,id,extra,root,head){
   const brush=brushing&&head&&id==='brush'&&toothbrush(T,parts,root,head);
   const update=!brush&&extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
   const bite=dinner&&extendedLife&&bites&&head&&dinnerBite(T,parts);
-  const reader=book&&watchBook&&head&&readerGaze(T,root,head,left);
+  const reader=pad?head&&padGaze(T,root,head,left):book&&watchBook&&head&&readerGaze(T,root,head,left);
   const remote=id==='tv'&&remoteEnabled&&makeRemote(T,parts);
-  return {type,remote,reader,bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
+  return {type,remote,reader,pad,bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
 }
 
 export function lifeRig(T,root,arms,model){
@@ -275,6 +279,7 @@ export function lifeRig(T,root,arms,model){
         target.addScaledVector(delta.sub(raw),1-contact.lift);
       }
       if(page&&i)prop.book(page,target);
+      if(prop.pad&&i)prop.pad(t,target);
       const handReach=(!i&&support?.reach!=null)?support.reach:contact?.reach;
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(handReach??1));
       const holding=!i&&support&&support.weight>0;

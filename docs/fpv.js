@@ -1,6 +1,7 @@
 import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt} from './owner_life.js';
+import {createWander} from './owner_wander.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance,createLensGuard} from './camera_occlusion.js';
@@ -496,8 +497,29 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     beatVolume:value => beat?.setVolume?.(value),
     toon:() => document.getElementById('btoon')?.click()
   })});
-  const life=createLife({host,select:storyAt,getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id){
+  // Left alone he alternates the timetable with TV, iPad, coffee, a workout and the dogs (owner 12/23).
+  // `handing`: starting one of those himself is not a command that ends it.
+  let handing=false, wanderPlay=null;
+  const byHimself=start=>{handing=true;try{return start();}finally{handing=false;}};
+  const query=new URLSearchParams(globalThis.location?.search);
+  const wander=query.has('lifeScene')||query.get('life')==='classic'||query.get('wander')==='off'?null:createWander({select:storyAt,run:{
+    workout:{
+      start:()=>byHimself(()=>{startWorkout();return workout.phase!=='off';}),
+      busy:()=>workout.phase!=='off'||!!exercise.rising,
+      stop:()=>byHimself(stopWorkout)
+    },
+    play:{
+      start:()=>!!wanderPlay&&byHimself(()=>wanderPlay.start()),
+      busy:()=>byHimself(()=>!!wanderPlay?.busy()),
+      stop:()=>wanderPlay?.stop()
+    }
+  }});
+  const life=createLife({host,select:storyAt,wander:wander&&{
+    get row(){return wander.row;},get item(){return wander.item;},
+    begin:after=>wander.begin(after),refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
+  },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id){
     if(!active||!point||cardboard?.isActive()||journey.phase!=='idle')return null;
+    if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();   // up from the TV seat first
     events.manual();events.setCrouched(false);nav.refresh();
     const next=station(id,getFurniture(),nav,point);
     if(!next){events.showHint('目前沒有可抵達的生活區域');return null;}
@@ -868,9 +890,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     }
     if (rising) { driveX=driveY=routeSpeed=0; }
     if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel();
-    life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&!route.length&&!autoNavigate&&
-      !events.isSeated()&&!events.isCrouched()&&!events.dogViewEnabled()&&!guide.isGuiding&&
-      workout.phase==='off'&&!rising&&!leashesEnabled&&!playActor?.gesture&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn,route.length>0);
+    // Seated or crouched counts as left alone too.
+    wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.holding&&!life.pose&&!route.length&&!rising});
+    life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&
+      !events.dogViewEnabled()&&!guide.isGuiding&&
+      workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
+      (route.length||autoNavigate||rising||playActor?.gesture?'wait':true),route.length>0);
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let walking = false, manualYaw = null;
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
@@ -1204,6 +1229,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     /** Both dogs are on the indoor leash (their harness is on). */
     get leashed(){return active&&leashesEnabled;},
     get lensDogId(){return active && events.dogViewEnabled() ? lensDogId : null;},
+    /** The dog games, from the command module: {start,busy,stop}. */
+    setWanderPlay(play){wanderPlay=play;},
+    get wandering(){return wander?.item?.id??null;},
     replayLife(ms){life.replay(ms);},
     get avatarRoot(){return avatar.root;},
     get seatItemId(){return active?(life.sitting?life.sitting.itemId:events?.seatItemId?.()):null;},

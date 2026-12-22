@@ -10,6 +10,7 @@ export const additions = [
   [11.5, 'bowls', '拌狗狗鮮食 Mix the dog bowls'],
   [12, 'feed', '準備狗狗午餐 Fill the bowls'],
   [14, 'balcony', '後陽台澆花 Water the plants'],
+  [15, 'pad', '看 iPad Browsing the iPad'],
   [18, 'feed', '狗狗晚餐 Dinner for two'],
   [19.5, 'wash', '清洗餐具 Wash the dishes'],
 ];

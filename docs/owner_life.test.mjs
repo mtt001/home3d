@@ -57,7 +57,7 @@ test('idle activation and interruption during walking and seated activity',()=>{
   globalThis.document={createElement:()=>({style:{}})};
   let stops=0;
   const life=createLife({host:{append(){},dataset:{}},begin:id=>({id}),stop:()=>stops++});
-  life.tick(59,true,false);assert.equal(life.active,false);
+  life.tick(179,true,false);assert.equal(life.active,false);
   life.tick(1,true,false);assert.ok(life.active);
   handlers.wheel({});assert.equal(life.active,false);
   life.toggle();life.tick(.7,true,false);assert.ok(life.activity);
@@ -125,7 +125,7 @@ test('looking around keeps the routine running, a button or key still stops it',
   assert.ok(life.active);
   handlers.pointerdown({type:'pointerdown',target:other});assert.equal(life.active,false);
   life.toggle();handlers.keydown({type:'keydown',target:other});assert.equal(life.active,false);
-  life.tick(40,true,false);handlers.pointermove({type:'pointermove',target:other});life.tick(40,true,false);
+  life.tick(120,true,false);handlers.pointermove({type:'pointermove',target:other});life.tick(120,true,false);
   assert.equal(life.active,false,'hovering restarts the idle clock');
   assert.equal(looking(null),false);
   delete globalThis.window;delete globalThis.document;

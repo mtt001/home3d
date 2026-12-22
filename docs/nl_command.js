@@ -1,9 +1,10 @@
 import {homeHints} from './companion_home.js';
 import {parse,suggest} from './nl_grammar.js';
 import {understand,idea,speak,createCompanion} from './companion.js';
-import {runPlan} from './nl_actions.js';
+import {runPlan,wanderPlay} from './nl_actions.js';
 
 export function install(ctx){
+  ctx.fpv.setWanderPlay?.(wanderPlay(ctx));
   const dock=ctx.stage.querySelector('.home-dock');
   globalThis.__dogPoses=ctx.dogs;   // debug / screenshot hook
   if(!dock||new URLSearchParams(location.search).get('commands')==='off')return;
