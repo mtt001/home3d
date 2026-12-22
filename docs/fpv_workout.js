@@ -94,7 +94,7 @@ function framing(point,yaw,clip,dislike) {
 }
 
 export function createFormView() {
-  let mode='auto', side=0, blend=0, angle=0, flat=0, ahead=0;
+  let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
   let arc=0, split=0, high=0;
   function reset(){
     side=blend=flat=ahead=split=high=0;
@@ -111,7 +111,7 @@ export function createFormView() {
     if (!side && active) {
       side=framing(point,yaw,clip,dislike);
       arc=shortest(side*2.08-yaw-orbit.yaw-original);
-      angle=side*2.08;
+      angle=turning=side*2.08;
     }
     const rise=still?1:1-Math.exp(-elapsed*4);
     if (active) {
@@ -132,7 +132,10 @@ export function createFormView() {
       ahead=mix(ahead,depth,rise);
       const profileAngle=profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10;
       const want=mode==='side'?Math.PI/2:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
-      angle=mix(angle,side*want,still?1:1-Math.exp(-elapsed*2.3));
+      // Eased twice: a new move never starts the lens at full speed.
+      const sweep=still?1:1-Math.exp(-elapsed*3.5);
+      turning=mix(turning,side*want,sweep);
+      angle=mix(angle,turning,sweep);
     }
     blend=still?Number(active):limit01(blend+elapsed*(active?1/1.55:-1/1.55));
     if (!blend) {reset();return normal;}
