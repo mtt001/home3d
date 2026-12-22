@@ -78,9 +78,13 @@ export function createCompanion(){
       if(['on','off','time'].includes(kind)){target=0;syncExposure();}
       if(kind==='power'||kind==='curtain')return runDevice(step,ctx);
       if(kind==='walk')return command(kind,label,t=>{
-        if(ctx.fpv.active||!ctx.walk)return t.fail('請先回到鳥瞰並確認散步功能已載入');
+        if(!ctx.walk)return t.fail('散步功能還沒載入，請稍後再試');
         t.progress('準備路線');
-        Promise.resolve(ctx.walk(t)).then(ok=>ok?t.done():t.fail('無法出發，請檢查散步路線')).catch(()=>t.fail('路線載入失敗'));
+        // The page opens indoors (生活模式): leave that view first, and go back to it if the walk cannot start.
+        const inside=ctx.fpv.active;
+        if(inside)ctx.fpv.setActive(false);
+        const stay=text=>{if(inside)ctx.fpv.openLife?.();t.fail(text);};
+        Promise.resolve(ctx.walk(t)).then(ok=>ok?t.done():stay('無法出發，請檢查散步路線')).catch(()=>stay('路線載入失敗'));
       });
       if(kind==='idea')return command(kind,label,t=>t.done());
       if(kind==='dim'||kind==='bright')return command(kind,label,t=>{
