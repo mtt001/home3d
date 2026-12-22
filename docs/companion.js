@@ -3,7 +3,7 @@ import {parse} from './nl_grammar.js';
 import {command} from './command_feedback.js';
 
 const special=[
-  [/^(大家去散步|一起去散步|去散步|帶狗狗散步|walk the dogs|let['’]?s (go for a walk|walk)|everyone go for a walk)$/,'walk','全家出門散步'],
+  [/^((?:我們|大家|主人|全家)?(?:一起)?(?:開始|出去|出門|去)?(?:散步|遛狗)(?:吧|囉|了)?|(?:帶|跟|和)(?:著)?(?:狗狗?|兩隻狗|瑪吉[、和跟]?莎拉|牠們|他們)(?:一起)?(?:出去|出門|去)?散步(?:吧)?|(?:go for a )?walk|walk the dogs|let['’]?s (go for a walk|walk)|everyone go for a walk)$/,'walk','全家出門散步'],
   [/^(今天做什麼運動|今天練什麼|今天做什麼運動好|what(?:'s| is) today['’]s workout|what exercise today|what workout today)$/,'idea','今日運動建議'],
   [/^((?:把)?燈(?:光)?調暗(?:一點)?|暗一點|dim (?:the )?lights(?: a little)?)$/,'dim','調暗室內光線'],
   [/^((?:把)?燈(?:光)?調亮(?:一點)?|亮一點|brighten (?:the )?lights(?: a little)?)$/,'bright','調亮室內光線']

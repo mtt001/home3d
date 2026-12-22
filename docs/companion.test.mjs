@@ -12,7 +12,8 @@ test('bilingual followups and chains retain subject and original intent',()=>{
   assert.deepEqual(understand('先把燈調暗一點再大家去散步').steps.map(s=>s.kind),['dim','walk']);
   assert.equal(understand('今天做什麼運動？').steps[0].kind,'idea');
   assert.equal(understand("what's today's workout?").steps[0].kind,'idea');
-  for(const s of ['again','換莎拉','不要散步','walk the dogs then lights off','dim lights then'])assert.ok(understand(s).error);
+  for(const s of ['散步','去散步吧','出門散步','一起散步','遛狗','帶狗去散步','帶瑪吉和莎拉去散步','我們去散步','go for a walk'])assert.deepEqual(understand(s).steps?.map(x=>x.kind),['walk'],s);
+  for(const s of ['again','換莎拉','不要散步','別去散步','散步路線在哪','walk the dogs then lights off','dim lights then'])assert.ok(understand(s).error);
   assert.notEqual(idea(1,true),idea(2,true));
 });
 test('speak never submits to remote or missing voices',()=>{
