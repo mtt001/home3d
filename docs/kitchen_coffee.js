@@ -94,6 +94,9 @@ const at = (key, dy = 0, top = 85) => { const [x, y, z] = SPOT[key]; return [-x,
 export const KETTLE = { yaw: 0.45, handle: [-2.93, 0, -6.53], tip: [-2.93, -6, -23] };
 const turned = ([x, y, z]) => [x * Math.cos(KETTLE.yaw) + z * Math.sin(KETTLE.yaw), y, z * Math.cos(KETTLE.yaw) - x * Math.sin(KETTLE.yaw)];
 
+// Wooden mixing spoon: the right hand wraps its shaft here (cm from the wrist).
+export const SPOON = [-2.93, 0, -6.53];
+
 // ---------- timelines (14 s loops like the other kitchen scenes) ----------
 export function brewBeat(time) {
   const t = time % 14;
@@ -118,8 +121,9 @@ export function coffeeTargets(id, time) {
     const over = (key) => at(key, 16);
     const left = mix(mix(mix(mix([-17, 18, 93], over('bowlA'), b.dustA), over('bowlB'), b.dustB),
       [-19, at('bowlA')[1], 90], b.stirA), [at('bowlB')[0] - 9, at('bowlB')[1], 90], b.stirB);
-    const swirl = (key) => { const p = at(key, 9); return [p[0] + 2.5 * Math.cos(time * 5), p[1] + 2.5 * Math.sin(time * 5), p[2]]; };
-    return [left, mix(mix([15, 18, 96], swirl('bowlA'), b.stirA), swirl('bowlB'), b.stirB)];
+    const [sx, , sz] = SPOON;   // the wrist sits behind and beside the spoon it holds
+    const swirl = (key) => { const p = at(key, 14); return [p[0] - sx + 2.5 * Math.cos(time * 5), p[1] + sz + 2.5 * Math.sin(time * 5), p[2]]; };
+    return [left, mix(mix([15, 18, 100], swirl('bowlA'), b.stirA), swirl('bowlB'), b.stirB)];
   }
   return null;
 }
@@ -194,10 +198,12 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
     cup(jar, 0xd8a35a, 0, 0, 0, 3, 7);
     cup(jar, 0xf4f0e6, 0, 4.1, 0, 3.1, 1.3);
     jar.name = 'life-powder-jar';
-    const spoon = new T.Group(); right.add(spoon);
-    const stem = box(spoon, 0xc9cdd0, 0, -5, -1, 0.7, 11, 0.4); stem.rotation.x = 0.25;
-    const bowlOfSpoon = mesh(spoon, new T.SphereGeometry(1.5, 10, 6), 0xc9cdd0, 0, -10.4, -2.4);
-    bowlOfSpoon.scale.set(1, 0.4, 1.4);
+    const spoon = new T.Group(); right.add(spoon); spoon.position.set(...SPOON);
+    cup(spoon, 0xb47b48, 0, -3, 0, 1.25, 13).name = 'life-spoon-shaft';
+    const bowlOfSpoon = mesh(spoon, new T.SphereGeometry(2, 10, 6), 0xb47b48, 0, -10.5, 0);
+    bowlOfSpoon.scale.set(1, 1.1, 0.45);
+    const grip = root && shaftGrip(T);
+    if (grip) { grip.frame.weight = 1; grip.frame.close = 1; }
     spoon.name = 'life-spoon';
     const dust = crumbs(0xd9b98a, 10);
     const meals = ['bowlA', 'bowlB'].map(() => {
@@ -208,7 +214,7 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
       return { g, tofu, beans, topping };
     });
     const plain = new T.Color(0x6e4a5c), mixed = new T.Color(0x9b7a5e);
-    return (time, weight, _m, pose) => {
+    const update = (time, weight, _m, pose) => {
       if (!pose?.anchor) return;
       const b = bowlBeat(time), keys = ['bowlA', 'bowlB'];
       jar.rotation.z = -2 * Math.max(b.dustA, b.dustB);
@@ -229,8 +235,9 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
         meal.tofu.scale.set(5 - 1.5 * stirred, 2 - 0.6 * stirred, 3.8);
         meal.beans.scale.set(4.6 + 2.6 * stirred, 1.8, 3.6 + 0.8 * stirred);
       });
-      spoon.rotation.y = Math.max(b.stirA, b.stirB) * time * 5;
     };
+    if (grip) update.spatulaGrip = () => { grip.frame.hands[1].copy(root.quaternion).multiply(grip.hand); return grip.frame; };
+    return update;
   }
   return null;
 }
