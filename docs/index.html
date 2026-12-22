@@ -1505,10 +1505,10 @@ function makeFurniture(f) {
     const bowls=[{x:-13,w:23,d:15,color:'#f8f8f5'},{x:14,w:23,d:15,color:'#e9e2d2'}];
     for(const b of bowls) {
       const z=basketZ;
-      g.add(box(b.w,2,b.d,b.color,b.x,11,z));
+      g.add(box(b.w-.6,2,b.d-.6,b.color,b.x,11,z));
       for(const side of [-1,1]) g.add(box(2,4,b.d,b.color,b.x+side*(b.w/2-1),13,z));
       for(const side of [-1,1]) g.add(box(b.w-2,4,2,b.color,b.x,13,z+side*(b.d/2-1)));
-      g.add(box(b.w,1.2,b.d,'#fbfbf8',b.x,14.4,z));
+      g.add(box(b.w,1.2,b.d,'#fbfbf8',b.x,14.8,z));
       for(const side of [-1,1]) { const handle=new THREE.Mesh(new THREE.TorusGeometry(3.2,0.65,6,16,Math.PI),new THREE.MeshLambertMaterial({color:'#c5c9ca'})); handle.position.set(b.x+side*(b.w/2+1),13,z); handle.rotation.z=side*Math.PI/2; g.add(handle); }
     }
     // Beige towel folded over the front rail and perforated aluminum clip lamp on left wing.
