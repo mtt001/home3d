@@ -286,15 +286,21 @@ export function makeDogBrain(model, items) {
     if(mover.play||mover.visit||mover.reserved||mover.guidePaused||mover.guideRoute||mover.nextAction==='pair'||
        !backOff&&(mover.pathIndex<mover.path.length||mover.life))return false;
     const way=walker.path.slice(walker.pathIndex,walker.pathIndex+8);
-    let best=null,score=Infinity;
+    // Nearest places first, so only one or two need a path search (one for every cell took 40-60 ms).
+    const spots=[];
     for(const id of nav.components[0]||[]){
       const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL};
       const d=dist2(p,mover.item);
-      if(d>=score||d<40**2||dist2(p,walker.item)<50**2||way.some(q=>dist2(p,q)<(backOff?26:44)**2))continue;
-      const path=findPath(mover.item,p);
+      if(d<40**2||dist2(p,walker.item)<50**2||way.some(q=>dist2(p,q)<(backOff?26:44)**2))continue;
+      spots.push({p,d});
+    }
+    spots.sort((x,y)=>x.d-y.d);
+    let best=null;
+    for(let i=0;i<spots.length&&i<24;i++){
+      const {p}=spots[i],path=findPath(mover.item,p);
       // Already standing in the other one, the first steps out are allowed to be close.
       if(!path.length||path.some(q=>dist2(q,walker.item)<SOLID**2&&dist2(q,mover.item)>=(CELL*2)**2))continue;
-      best={p,path};score=d;
+      best={p,path};break;
     }
     if(!best||!setRoute(mover,best.p,'walk',null,best.path))return false;
     mover.chaseRetryAt=mover.clock+3;
@@ -369,7 +375,7 @@ export function makeDogBrain(model, items) {
     const settled=a=>a.pathIndex>=a.path.length&&!a.play&&!a.visit&&!a.reserved&&!a.chase&&!a.guidePaused&&!a.guideRoute&&
       a.item.visible!==false&&a.nextAction!=='pair'&&!['meet','waitMate','groom','relax','nest','shelter'].includes(a.life?.kind);
     const [a,b]=agents;
-    if(agents.length!==2||!settled(a)||!settled(b)||bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)>=15){crowded=0;return;}
+    if(agents.length!==2||!settled(a)||!settled(b)||bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)>=20){crowded=0;return;}
     if((crowded+=dt)<1)return;
     crowded=-6;   // one nudge, then leave them be for a while
     const keen=d=>d.state==='eat'?3:d.life?2:d.state==='down'?1:0;
@@ -386,8 +392,10 @@ export function makeDogBrain(model, items) {
     if(!(a.clock-a.wayAt<.3)||Math.abs(a.item.x-a.stillX)+Math.abs(a.item.y-a.stillY)>30){a.stillX=a.item.x;a.stillY=a.item.y;a.stillAt=a.clock;}
     a.wayAt=a.clock;
     if(a.play&&a.clock-a.stillAt>3&&agents.some(b=>b!==a&&bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)<12)){if(a.clock-a.stillAt>5)a.stillAt=a.clock;a.blocked=0;return 1;}
+    // Once it has decided to squeeze past, it goes all the way through.
+    if(a.clock<a.squeezeUntil){a.blocked=0;return 1;}
     const solid=keep(a);
-    const other=(!a.play||a.play.polite)&&!a.life&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
+    const other=(!a.play||a.play.polite)&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
     if(!other||other.gap>=solid){
       a.blocked=Math.max(0,(a.blocked||0)-dt);
       // A wait left over from strolling does not hold back a game or a command.
@@ -414,7 +422,7 @@ export function makeDogBrain(model, items) {
     // squeezes past, sooner when a game is waiting for it. A follower just
     // waits, the owner's next step moves it on.
     const last=a.play?LAST_RESORT/2:LAST_RESORT;
-    if(!a.chase&&a.blocked>last){if(a.blocked>last+1.5)a.blocked=0;return 1;}
+    if(!a.chase&&a.blocked>last){a.squeezeUntil=a.clock+1.5;return 1;}
     if(a.goal&&a.blocked>.4+a.index*.3&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1;detour(a,other.dog);}
     return 0;
   }

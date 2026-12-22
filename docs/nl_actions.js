@@ -114,10 +114,14 @@ export function dogCome(step,ctx,ticket){
   if(!owner||!b?.playMove||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)))return ticket.fail('狗狗不在場或正在互動');
   // fpv yaw 0 faces -y, so the spot 55 cm ahead of the owner is at yaw - 90°; two dogs stand side by side.
   const ahead=owner.yaw-Math.PI/2;
+  const goals=dogs.map((id,i)=>{
+    const side=dogs.length>1?(i?40:-40):0;
+    return {x:owner.x+Math.cos(ahead)*55-Math.sin(ahead)*side,y:owner.y+Math.sin(ahead)*55+Math.cos(ahead)*side};
+  });
+  if(goals.length>1&&b.playPoint)goals[1]=beside(b,goals[0],goals[1]);
   const jobs=dogs.map((id,i)=>{
-    const side=dogs.length>1?(i?40:-40):0,token={};
-    const goal={x:owner.x+Math.cos(ahead)*55-Math.sin(ahead)*side,y:owner.y+Math.sin(ahead)*55+Math.cos(ahead)*side};
-    return b.playMove(id,goal,95,token)?{id,token,sat:null}:null;
+    const token={};
+    return b.playMove(id,goals[i],95,token)?{id,token,sat:null}:null;
   });
   let timer;
   const release=()=>{for(const j of jobs)if(j)b.playEnd(j.sat||j.token);};
@@ -148,6 +152,24 @@ export function dogCome(step,ctx,ticket){
   // Wait for a frame: pose.playArrived may still describe the previous move.
   ticket.progress('走向主人');
   timer=setTimeout(check,250);
+}
+
+// With him out of reach (a room behind a door) both spots snap to the same free cell and one dog
+// sat inside the other. Give the second dog the nearest free place a body length from the first.
+function beside(b,first,second){
+  const a=b.playPoint(first),apart=p=>p&&a&&Math.hypot(p.x-a.x,p.y-a.y)>=60;
+  let p=b.playPoint(second);
+  if(!a||apart(p))return second;
+  for(const reach of [70,90,120,160]){
+    let best=null,score=Infinity;
+    for(let i=0;i<12;i++){
+      p=b.playPoint({x:a.x+reach*Math.cos(i*Math.PI/6),y:a.y+reach*Math.sin(i*Math.PI/6)});
+      const d=p&&Math.hypot(p.x-second.x,p.y-second.y);
+      if(apart(p)&&d<score){best=p;score=d;}
+    }
+    if(best)return best;
+  }
+  return second;
 }
 
 // 「去玩玩」: a short run about wherever the dogs are, two hops with a turn, and they are free again.
