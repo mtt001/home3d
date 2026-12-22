@@ -93,6 +93,51 @@ export function dogBark(step,ctx,ticket){
   setTimeout(()=>{if(ticket.state==='running')ticket.done();},dogs.length>1?1300:700);
 }
 
+// The toy play's 「叫過來」 only works with the owner inside the living room (dog_play.js
+// `inside`), but life mode starts in the dining room. Elsewhere the dogs walk up to him and sit.
+const inLiving=p=>p.x>=640&&p.x<=920&&p.y>=75&&p.y<=370;
+export function dogCome(step,ctx,ticket){
+  const {visible=()=>true}=ctx,dogs=step.dog===2?ids:[ids[step.dog]];
+  if(ctx.play?.game?.phase)ctx.play.game.stop();
+  const b=ctx.brain(),owner=ctx.fpv.playOwner;
+  if(!owner||!b?.playMove||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)))return ticket.fail('狗狗不在場或正在互動');
+  // fpv yaw 0 faces -y, so the spot 55 cm ahead of the owner is at yaw - 90°; two dogs stand side by side.
+  const ahead=owner.yaw-Math.PI/2;
+  const jobs=dogs.map((id,i)=>{
+    const side=dogs.length>1?(i?40:-40):0,token={};
+    const goal={x:owner.x+Math.cos(ahead)*55-Math.sin(ahead)*side,y:owner.y+Math.sin(ahead)*55+Math.cos(ahead)*side};
+    return b.playMove(id,goal,95,token)?{id,token,sat:null}:null;
+  });
+  let timer;
+  const release=()=>{for(const j of jobs)if(j)b.playEnd(j.sat||j.token);};
+  ticket.stop=()=>{clearTimeout(timer);release();};
+  const fail=reason=>{ticket.stop();ticket.fail(reason);};
+  if(jobs.some(j=>!j))return fail('找不到安全路線，請確認通道');
+  const deadline=Date.now()+30000;
+  function check(){
+    if(ticket.state!=='running')return;
+    for(const j of jobs){
+      if(j.sat)continue;
+      if(!b.ownsMove(j.token))return fail('動作被打斷了');
+      if(b.poses.find(p=>p.id===j.id).playArrived){
+        j.sat=b.playTrick(j.id,'sit');
+        if(!j.sat)return fail('動作被打斷了');
+      }
+    }
+    if(jobs.every(j=>j.sat)){
+      ticket.stop=()=>{};ticket.done();
+      setTimeout(release,9000);
+      return;
+    }
+    if(Date.now()>deadline)return fail('等待逾時，請清出通道');
+    ticket.progress('走向主人');
+    timer=setTimeout(check,100);
+  }
+  // Wait for a frame: pose.playArrived may still describe the previous move.
+  ticket.progress('走向主人');
+  timer=setTimeout(check,250);
+}
+
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
@@ -108,6 +153,8 @@ export function dispatch(step,ctx){
   if(['sit','down','spin'].includes(kind))return command(label,label,t=>dogTrick(step,ctx,t),'dogTrick');
   if(kind==='bark')return command(label,label,t=>dogBark(step,ctx,t),'dogBark');
   if(kind==='pet'&&fpv.active)return explain(kind,label,'請先退出走動，或走近狗狗按摸摸');
+  if(kind==='call'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)&&ctx.brain)
+    return command(label,label,t=>dogCome(step,ctx,t),'dogTrick');
   return play.runCommand(kind,ids[dog]||'');
 }
 

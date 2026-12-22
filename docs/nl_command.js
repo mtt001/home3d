@@ -131,6 +131,9 @@ export function install(ctx){
       last=steps;
       answer(text,steps,cancel.ticket);
       input.value='';choice=replay=undefined;preview();input.blur();
+      // The panel covers the owner and dogs; the banner at the top reports the result.
+      // An exercise idea is only text in this panel, so it stays open.
+      if(!steps.some(s=>s.kind==='idea'))show(false);
     }
   };
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
