@@ -6,6 +6,9 @@ import { facePerformance } from './face_performance.js';
 // Head sculpt fit (see the head block): uniform scale and lift of the face, hair and cap above the Head joint.
 const HEAD_FIT = 0.78, HEAD_LIFT = 0.16;
 
+// Knee of the trousers: how far round it the helper bone reaches (in leg-curve units, a ring is .034)
+// and how far the kneecap stands out, as a share of the thigh.
+const KNEE_SPAN = .07, KNEE_CAP = .14;
 export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmPerUnit = 0 }) {
   const tailored = home && !new URLSearchParams(globalThis.location?.search).has('legacyStance');
   const bone = (pattern) => Object.entries(bones).find(([name]) => pattern.test(name))?.[1];
@@ -444,6 +447,31 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       z+(point.z-z)*u);
     return (1-a1)*(1-a0);
   }
+  // A knee that reads as a knee: a helper bone at the joint turns half as far as the shin and moves
+  // out towards the kneecap as the leg folds. Thigh and shin cloth then stay straight up to it, the
+  // front comes to a point and the back folds tightly, where one wide blend bent like a hose.
+  const kneeBone = (upper, lower, foot, name) => {
+    const helper = new THREE.Bone(); helper.name = name;
+    lower.updateWorldMatrix(true, false);
+    const rest = lower.quaternion.clone(), undo = rest.clone().invert();
+    const along = lower.worldToLocal(foot.getWorldPosition(new THREE.Vector3())).normalize();
+    const thigh = new THREE.Vector3(), shin = new THREE.Vector3(), out = new THREE.Vector3(), turn = new THREE.Quaternion();
+    const angle = () => shin.copy(along).applyQuaternion(lower.quaternion).angleTo(thigh.copy(lower.position).normalize());
+    const straight = angle();
+    const update = () => {
+      const bend = Math.max(0, angle() - straight);
+      // Away from the shin and on past the thigh: the way the kneecap points.
+      out.copy(thigh).sub(shin).normalize();
+      helper.position.copy(lower.position).addScaledVector(out, lower.position.length() * KNEE_CAP * Math.sin(bend / 2));
+      helper.quaternion.identity().slerp(turn.copy(lower.quaternion).multiply(undo), .5);
+    };
+    update();
+    upper.add(helper);
+    const carry = helper.updateMatrixWorld;
+    helper.updateMatrixWorld = function (force) { update(); carry.call(this, force); };
+    helper.updateWorldMatrix(true, false);
+    return helper;
+  };
   // One tapered trouser surface per leg, skinned across the knee.
   for (const side of ['l', 'r']) {
     const joint = (name) => bone(new RegExp(`^${name}[._]?${side}$`, 'i'));
@@ -473,8 +501,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // Only the final two sock rings enter the heel. They must follow
       // foot flexion, or the back of the ankle breaks through the shoe.
       const toHip = tailored && torso.matrixWorld.clone().invert().multiply(foot.matrixWorld);
+      const kneecap = tailored && kneeBone(upper, lower, foot, `trouser-knee-${side}`);
       for (let i = 0; i < rings; i++) {
-        const t = i / (rings - 1);
+        // The same rings, drawn in towards the knee (t = .5) where the cloth has to fold.
+        const even = i / (rings - 1), off = Math.abs(even - .5);
+        const t = tailored && off < .12 ? .5 + Math.sign(even - .5) * off * (.6 + .4 * off / .12) : even;
         const cuff = tailored && cuffProfile[i - (rings - cuffProfile.length)];
         const center = cuff ? ankle.clone().addScaledVector(lowerDirection, -cuff[0]) : curve.getPoint(t);
         const endRound = Math.sqrt(Math.max(0, Math.min(1, t/.16, (1-t)/.12)));
@@ -483,7 +514,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const right = new THREE.Vector3(1, 0, 0).projectOnPlane(tangent).normalize();
         const front = new THREE.Vector3().crossVectors(tangent, right).normalize();
         const u = Math.max(0, Math.min(1, (t - .37) / .26));
-        const blend = u*u*(3-2*u);
+        // Ring by ring round the knee: thigh, then the knee helper at the joint (t = .5), then shin.
+        const kneeShare = tailored ? Math.max(0, 1 - Math.abs(t - .5) / KNEE_SPAN) : 0;
+        const blend = tailored ? (t < .5 ? 0 : 1 - kneeShare) : u*u*(3-2*u);
         for (let j = 0; j < sides; j++) {
           const angle = 2*Math.PI*j/sides;
           const p = center.clone().addScaledVector(right, radius*Math.cos(angle))
@@ -507,8 +540,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
               cloth.push(v*sock.r/base.r, v*sock.g/base.g, v*sock.b/base.b);
             } else cloth.push(v,v,v);
           } else if (home) {
-            const knee = Math.exp(-(((t-.52)/.1)**2));
-            const light = .98 + .09*Math.sin(3*angle) + knee*.14*Math.sin(4*angle+i*2)
+            const fold = Math.exp(-(((t-.52)/.1)**2));
+            const light = .98 + .09*Math.sin(3*angle) + fold*.14*Math.sin(4*angle+i*2)
               + (i === 25 ? .16 : i === 24 || i === 26 ? -.24 : 0);
             const crease = .98+.06*Math.cos(2.2*k) - .12*(Math.abs(k)===6);
             const tint = tailored && i<8 ? rise[i][3]*crease : light;
@@ -530,8 +563,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             cloth.push(tint*detail,tint*detail,tint*detail);
           }
           positions.push(p.x,p.y,p.z);
-          si.push(0,1,shoeWeight?2:0,hipWeight?3:0);
-          sw.push(1-blend-hipWeight,blend-shoeWeight,shoeWeight,hipWeight);
+          si.push(0,1,shoeWeight?2:kneeShare?4:0,hipWeight?3:0);
+          sw.push(1-blend-kneeShare-hipWeight,blend-shoeWeight,shoeWeight||kneeShare,hipWeight);
           const inner = side==='l' ? j>=6 && j<12 : j<3 || j>=15;
           if (i < rings-1 && !(tailored && i<7 && inner)) {
             const a = i*sides+j, b = i*sides+(j+1)%sides;
@@ -564,7 +597,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const leg = new THREE.SkinnedMesh(g, chino);
       leg.name = `outfit-continuous-trouser-${side}`; torso.add(leg);
       leg.castShadow = leg.receiveShadow = true; leg.updateWorldMatrix(true,false);
-      const legBones = tailored ? new THREE.Skeleton([upper, lower, foot, torso]) : new THREE.Skeleton([upper,lower]);
+      const legBones = tailored ? new THREE.Skeleton([upper, lower, foot, torso, kneecap]) : new THREE.Skeleton([upper,lower]);
       leg.bind(legBones, leg.matrixWorld);
       leg.frustumCulled = false;
     }
