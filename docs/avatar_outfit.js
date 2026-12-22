@@ -1226,6 +1226,32 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       }
       return r;
     };
+    // The yoke and the shoulder sit outside the lathe profile the straps were routed on, so the
+    // webbing sank through the shirt and showed as black slivers. Lift each cross-section to the
+    // cloth that is really there.
+    torso.updateWorldMatrix(true, true);
+    const cloth = [], intoTorso = torso.matrixWorld.clone().invert();
+    for (const node of torso.children) {
+      if (!/smooth-shirt-torso|continuous-sleeve|shoulder-cap/.test(node.name)) continue;
+      const local = intoTorso.clone().multiply(node.matrixWorld);
+      const p = node.geometry.attributes.position, index = node.geometry.index;
+      for (let i = 0; i < index.count; i += 3) {
+        const tri = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, index.getX(i + k)).applyMatrix4(local));
+        // Shoulder cloth only: a ray from the chest must not find the hanging forearm.
+        if (/sleeve/.test(node.name) && !tri.every((v) => v.y > .35 && Math.abs(v.x) < .56)) continue;
+        cloth.push(tri);
+      }
+    }
+    const ray = new THREE.Ray(), hit = new THREE.Vector3();
+    const clothLift = (point) => {   // how far, and which way, `point` must move to clear the cloth
+      ray.origin.set(0, Math.min(point.y, .5), .035);
+      ray.direction.copy(point).sub(ray.origin);
+      const reach = ray.direction.length();
+      ray.direction.divideScalar(reach);
+      let far = 0;
+      for (const [a, b, c] of cloth) if (ray.intersectTriangle(a, b, c, false, hit)) far = Math.max(far, hit.distanceTo(ray.origin));
+      return { lift: far ? Math.max(0, far + .008 - reach) : 0, direction: ray.direction.clone() };
+    };
     const ribbon = (points, width, thick, n = 24) => {
       const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
       const positions = [], indices = [], T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), M = new THREE.Vector3();
@@ -1235,6 +1261,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         N.set(c.x / r, Math.max(0, c.y - .62) * 3.2, (c.z - .035) / (r * .72)).normalize();
         B.crossVectors(T, N).normalize(); M.crossVectors(B, T).normalize();
         c.addScaledVector(M, thick / 2);
+        // Lift until all four corners clear; each has its own direction out of the body.
+        for (let pass = 0; pass < 3; pass++) {
+          let worst = { lift: 0 };
+          for (const [wb, wm] of [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, -1]]) {
+            const need = clothLift(c.clone().addScaledVector(B, wb * width / 2).addScaledVector(M, wm * thick / 2));
+            if (need.lift > worst.lift) worst = need;
+          }
+          if (!worst.lift) break;
+          c.addScaledVector(worst.direction, worst.lift);
+        }
         for (const [wb, wm] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
           positions.push(c.x + B.x * wb * width / 2 + M.x * wm * thick / 2, c.y + B.y * wb * width / 2 + M.y * wm * thick / 2, c.z + B.z * wb * width / 2 + M.z * wm * thick / 2);
         }
@@ -1255,12 +1291,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       pieces.push({ geometry: ribbon([
         [sign * .2, .56, -.33], [sign * .24, .76, -.2], [sign * .27, .85, .0], [sign * .285, .72, .25], [sign * .3, .42, .335],
         [sign * .32, .08, .325], [sign * .41, -.27, .17], [sign * .45, -.48, -.1], [sign * .37, -.5, -.4]
-      ], .085, .032, 30), color: webbing });
+      ], .085, .032, 40), color: webbing });
     }
     const chest = [-.29, -.15, 0, .15, .29].map((x) => [x, .38, .035 + surface(x, .38) * .72 * Math.sqrt(Math.max(0, 1 - (x / surface(x, .38)) ** 2)) + .02]);
     pieces.push({ geometry: ribbon(chest, .04, .02, 10), color: webbing });
     pieces.push({ geometry: new THREE.BoxGeometry(.07, .06, .03), color: plastic, matrix: place(0, .38, chest[2][2] + .02) });
-    pieces.push({ geometry: new THREE.BoxGeometry(.045, .09, .03), color: orange, matrix: place(.285, .6, .3, -.5, 0, 0) });
+    const clip = new THREE.Vector3(.285, .6, .3), up = clothLift(clip);
+    clip.addScaledVector(up.direction, up.lift + .05);
+    pieces.push({ geometry: new THREE.BoxGeometry(.045, .09, .03), color: orange, matrix: place(clip.x, clip.y, clip.z, -.5, 0, 0) });
     // Waist belt around the shirt with a front buckle.
     const beltY = -.6, beltR = surface(0, beltY) + .012;
     pieces.push({ geometry: new THREE.LatheGeometry([[beltR, -.045], [beltR + .016, -.045], [beltR + .016, .045], [beltR, .045]].map(([r, y]) => new THREE.Vector2(r, y)), 24),
