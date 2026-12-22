@@ -1673,7 +1673,7 @@ function makeFurniture(f) {
   } else if (f.category === 'suitcase') {        // two hard-shell suitcases side by side
     for (const [x, hh, cc] of [[-w*0.25, h, '#2b2b2e'], [w*0.27, h*0.85, '#4a3b36']]) {
       g.add(box(w*0.48, hh, d, cc, x, hh/2+3, 0));
-      for (let k = 1; k < 4; k++) g.add(box(w*0.48, 0.8, d+0.4, '#111', x, 3+hh*k/4, 0));
+      for (let k = 1; k < 4; k++) g.add(box(w*0.48+0.4, 0.8, d+0.4, '#111', x, 3+hh*k/4, 0));
       g.add(box(w*0.2, 2, 2, '#888', x, hh+8, 0)); g.add(box(1.5, 5, 1.5, '#888', x-w*0.08, hh+5, 0)); g.add(box(1.5, 5, 1.5, '#888', x+w*0.08, hh+5, 0));
       for (const sx2 of [-1, 1]) for (const sz of [-1, 1]) g.add(box(3, 3, 3, '#111', x+sx2*w*0.2, 1.5, sz*(d/2-2)));
     }
