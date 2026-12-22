@@ -205,5 +205,16 @@ test('a dog sent to the sofa walks round the other one and still gets there',()=
     assert.equal(job.state,'done','start '+k+' reaches the sofa');
   }
   assert.ok(runs>15,'enough starts tried: '+runs);
-  assert.ok(overlapping<5,'seconds inside each other: '+overlapping.toFixed(1));
+  // Per start: more starts are accepted now than the 27 the limit of 5 s was set on.
+  assert.ok(overlapping<runs*5/27,'seconds inside each other: '+overlapping.toFixed(1)+' over '+runs);
+});
+
+test('with him watching TV on the daybed both dogs can be sent up beside him, also one on its way down',()=>{
+  const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const b=makeDogBrain(m,m.furniture);
+  b.setLivingRoom({hour:14,needs:true,seatItemId:'客廳-2',ownerActivity:{id:'tv',x:847,y:176,yaw:0},owner:{x:784,y:176},tv:true});
+  const settle=job=>{let s;for(let i=0;i<400&&(s=job.state)==='running';i++)b.update(.1);return s;};
+  const first=b.requestSofa('狗-1');assert.equal(settle(first),'done');
+  const second=b.requestSofa('狗-2');assert.ok(second);assert.equal(settle(second),'done','the second place is beside him');
+  first.cancel();assert.equal(first.state,'done','a settled dog stays up');
 });

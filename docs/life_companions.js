@@ -74,7 +74,7 @@ export function companions(agents, move, end, bowlFor) {
         slots.delete(key);
         slot = null;
       }
-      if (!requested || a.visit || a.reserved || a.guidePaused || a.guideRoute || (a.play && !slot)) continue;
+      if (!requested || a.asked || a.visit || a.reserved || a.guidePaused || a.guideRoute || (a.play && !slot)) continue;
       if (!slot) {
         const goal = night
           ? rendezvous(owner, a.index)

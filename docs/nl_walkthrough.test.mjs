@@ -105,3 +105,14 @@ test('the stacked-banner button says what it does in words',()=>{
   assert.match(source,/'看下一則（共 '\+rows\.length\+' 則）'/);
   assert.doesNotMatch(source,/↻/);
 });
+
+test('a busy owner can still call the dogs and throw: no 不在場 while they are there',async()=>{
+  const moved=[],walked=[];
+  const fpv={active:true,playOwner:{x:840,y:180,yaw:0},ownerActivity:{id:'tv'},walkOwner:()=>(walked.push(1),()=>{}),playBlocked:false};
+  const brain={playMove:(id,goal,speed,token)=>moved.push(id),ownsMove:()=>true,poses:[{id:'狗-1'}],playEnd(){}};
+  const ctx={fpv,play:{runCommand:()=>assert.fail('the toy play is off while he is busy'),game:{}},brain:()=>brain,allowed:()=>true};
+  const call=dispatch({kind:'call',dog:0,label:'瑪吉過來'},ctx);
+  assert.deepEqual(moved,['狗-1']);call.ticket?.cancel?.();call.cancel?.();
+  const fetch=dispatch({kind:'fetch',dog:2,label:'丟球'},ctx);
+  assert.equal(walked.length,1,'he gets up first');fetch.cancel?.();
+});

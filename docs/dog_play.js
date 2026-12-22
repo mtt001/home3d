@@ -336,7 +336,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       return command(action+':'+id,(id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗')+' → '+btn.textContent,t=>{
         task=t;
         t.stop=()=>{game.automatic=false;cancel();};
-        if(!context().enabled||id&&!visible(id))return t.fail('狗狗目前不在場');
+        if(id&&!visible(id))return t.fail('狗狗目前不在場');
+        if(!context().enabled)return t.fail('現在不能玩：主人正在忙或畫面不在室內，請等一下再試');
         if(action==='touch'&&touch.dataset.id!==id)return t.fail('請先靠近狗狗');
         if(action!=='touch')who.value=id;
         run(action);

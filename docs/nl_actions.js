@@ -30,7 +30,8 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
   const deadline=Date.now()+60000;
   function check(){
     if(ticket.state!=='running')return stop();
-    if(brain()!==b||dogs.some(id=>!visible(id))||jobs.some(j=>j.state==='fail'))return fail('動作中斷，請確認狗狗與家具位置');
+    const lost=jobs.find(j=>j.state==='fail');
+    if(brain()!==b||dogs.some(id=>!visible(id))||lost)return fail(lost?.reason||'動作中斷，請確認狗狗與家具位置');
     if(Date.now()>deadline)return fail('等待逾時，請清出通道');
     const count=jobs.filter(j=>j.state==='done').length;
     if(count===dogs.length){
@@ -40,7 +41,7 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
     // The landing zone can only serve one jump at a time.
     if(step.kind==='sofa'&&count===jobs.length){
       const job=b.requestSofa(dogs[count]);
-      if(!job)return fail('沙發上不了：起跳處有人或另一隻狗擋著，請等一下再試');
+      if(!job)return fail('狗狗正在玩、聽指令或帶路，請先停止再叫牠上沙發');
       jobs.push(job);
     }
     ticket.progress((step.kind==='sofa'?'前往沙發':'走向房間')+' '+count+'/'+dogs.length);
@@ -151,7 +152,7 @@ export function fetchAfterWalk(step,ctx,ticket){
     if(ticket.state!=='running')return;
     const at=fpv.playOwner;
     if(!at)return ticket.fail('已離開室內，沒有丟球');
-    if(inLiving(at)&&!fpv.playBlocked){
+    if(inLiving(at)&&!fpv.playBlocked&&!fpv.ownerActivity){
       const game=play.runCommand('fetch',ids[step.dog]||'');
       return game?.state==='fail'?ticket.fail(game.detail):ticket.done();
     }
@@ -181,9 +182,10 @@ export function dispatch(step,ctx){
   }
   if(kind==='bark')return command(label,label,t=>dogBark(step,ctx,t),'dogBark');
   if(kind==='pet'&&fpv.active)return explain(kind,label,'請先退出走動，或走近狗狗按摸摸');
-  if(kind==='call'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)&&ctx.brain)
+  const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
+  if(kind==='call'&&fpv.active&&fpv.playOwner&&ctx.brain&&(!inLiving(fpv.playOwner)||busy()))
     return command(label,label,t=>dogCome(step,ctx,t),'dogTrick');
-  if(kind==='fetch'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)&&fpv.walkOwner)
+  if(kind==='fetch'&&fpv.active&&fpv.playOwner&&fpv.walkOwner&&(!inLiving(fpv.playOwner)||busy()))
     return command(label,label,t=>fetchAfterWalk(step,ctx,t),'fetchWalk');
   return play.runCommand(kind,ids[dog]||'');
 }

@@ -89,7 +89,7 @@ export function household(model,agents,free,route,restingCell){
     const activity=room.needs&&Traits.activity?.(room);
     for(const a of agents)if(a.leaveSeat&&(activity!=='tv'||a.leaveSeat.until<=a.clock||
       a.leaveSeat.itemId!==room.ownerActivity?.itemId))a.leaveSeat=null;
-    const ready=a=>!a.visit&&!a.reserved&&a.item.visible!==false&&a.state!=='eat'&&
+    const ready=a=>!a.asked&&!a.visit&&!a.reserved&&a.item.visible!==false&&a.state!=='eat'&&
       (a.nextAction!=='eat'||activity&&!a.mealSlot&&(!a.needs||Traits.desire?.(a.item.id,a.needs)!=='food'));
     if(!room.raining){rainAt=0;lastThunder=0}
     if(room.thunder&&owner&&lastThunder!==room.thunder){

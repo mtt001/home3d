@@ -381,6 +381,11 @@ export function makeDogBrain(model, items) {
     const lead=a.play?.behind&&a.pathIndex<a.path.length&&agents.find(b=>b!==a&&b.item.id===a.play.behind);
     if(lead)return trail(a,lead,dt);
     a.ease=undefined;
+    // Two dogs landed in one another can hold each other for ever: after three
+    // seconds on the same spot a walking dog pushes through for two.
+    if(!(a.clock-a.wayAt<.3)||Math.abs(a.item.x-a.stillX)+Math.abs(a.item.y-a.stillY)>30){a.stillX=a.item.x;a.stillY=a.item.y;a.stillAt=a.clock;}
+    a.wayAt=a.clock;
+    if(a.play&&a.clock-a.stillAt>3&&agents.some(b=>b!==a&&bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)<12)){if(a.clock-a.stillAt>5)a.stillAt=a.clock;a.blocked=0;return 1;}
     const solid=keep(a);
     const other=(!a.play||a.play.polite)&&!a.life&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
     if(!other||other.gap>=solid){
@@ -648,6 +653,7 @@ export function makeDogBrain(model, items) {
     if(!a||a.guidePaused||a.guideTarget||a.guideRoute)return null;
     if(bout)endBout();
     a.chase=null;a.nextAction=null;a.role=null;
+    a.asked=false;a.want=0;   // the newer command replaces a sofa request
     return a;
   }
   function playMove(id,point,speed=110,token={}){
@@ -815,23 +821,33 @@ export function makeDogBrain(model, items) {
     const a=agents.find(d=>d.item.id===id);
     if(a?.nextAction==='pair')duet.cancel();
     if(!a||!room||room.busy||a.life?.kind==='shelter'||agents.some(d=>held(d)||d.guidePaused||d.guideTarget||d.guideRoute))return;
-    if(a.visit?.chair||a.reserved?.chair||a.visit?.leaving)return;
     if(a.life)life?.release?.(a);   // he asked: stop keeping him company at the desk, or grooming
     if(bout)endBout();   // a request also ends their own game
     a.chase=null;
     if(a.play){a.play=null;a.path=[];a.pathIndex=0;a.goal=null;}
-    if(!a.visit&&!a.reserved)sofaStep(a,{},0,false,true);
-    const slot=a.visit||a.reserved;
-    if(!slot)return;
     a.asked=true;
+    // Off a chair first; on its way down but not yet off, turn back.
+    if(a.reserved?.chair){a.reserved=null;a.path=[];a.goal=a.nextAction=null;a.state='idle';a.until=a.clock;}
+    if(a.visit?.chair)a.visit.leaving=true;
+    else if(a.visit?.leaving&&a.visit.phase!=='downhill'){a.visit.leaving=a.visit.quickExit=false;a.visit.duration+=60;}
+    // A place may only come free in a moment (a dog landing, him shifting): keep trying.
+    a.want=a.clock+25;
+    const seek=()=>{if(!a.visit&&!a.reserved)sofaStep(a,{},0,false,true);};
+    seek();
+    const up=()=>a.visit&&!a.visit.chair&&!a.visit.leaving,settled=()=>up()&&['sleep','watch'].includes(a.visit.phase);
     return {
+      reason:'沙發上的位置都被佔住了，請等主人起身再試',
       get state(){
-        if(a.visit?.key===slot.key&&!a.visit.leaving)return ['sleep','watch'].includes(a.visit.phase)?'done':'running';
-        return a.reserved===slot?'running':'fail';
+        if(settled()){a.want=0;return 'done';}
+        if(up()||a.reserved)return 'running';
+        if(!(a.clock<a.want)){a.want=0;return 'fail';}
+        seek();return 'running';
       },
       cancel(){
-        if(a.reserved===slot){a.reserved=null;a.path=[];a.goal=a.nextAction=null;a.state='idle';a.until=a.clock;}
-        else if(a.visit?.key===slot.key)a.visit.leaving=true;
+        a.want=0;
+        // A dog already settled up there stays.
+        if(a.reserved){a.reserved=null;a.path=[];a.goal=a.nextAction=null;a.state='idle';a.until=a.clock;}
+        else if(a.visit&&!settled())a.visit.leaving=true;
       }
     };
   }
@@ -841,13 +857,16 @@ export function makeDogBrain(model, items) {
     pose.sofa=null;pose.elevation=0;pose.airborne=false;pose.seatKey=null;
     const inFlight=agents.some(b=>b!==a&&b.visit&&!b.visit.waiting&&['jump','downhill'].includes(b.visit.phase));
     const tvOwner=room?.needs&&Traits.activity?.(room)==='tv'?room.ownerActivity:null;
+    // Told to come up, a dog may sit closer to him than it would choose to by itself.
+    const asked=requested||a.asked,him=asked&&(room?.ownerActivity||room?.owner);
+    const squeeze=slot=>!slot.chair&&him&&dist2(him,slot.seat)>=40**2;
     const beside=slot=>tvOwner&&!slot.chair&&dist2(tvOwner,slot.seat)>=54**2&&dist2(tvOwner,slot.seat)<=155**2;
-    const occupied=slot=>(slot.itemId===room?.seatItemId&&!beside(slot))||slot.chair&&items.some(o=>
+    const occupied=slot=>(slot.itemId===room?.seatItemId&&!beside(slot)&&!squeeze(slot))||slot.chair&&items.some(o=>
       o.id!==slot.itemId&&o.visible!==false&&o.category!=='dog'&&
       (o.elev||0)<slot.height+45&&(o.elev||0)+o.h>slot.height-1&&
       pointInItem(slot.seat.x,slot.seat.y,o,13));
     if(!room&&!a.visit&&!a.reserved)return false;
-    const near=seat=>tvOwner?dist2(tvOwner,seat)<54**2:room?.owner&&dist2(room.owner,seat)<95**2;
+    const near=seat=>him?dist2(him,seat)<40**2:tvOwner?dist2(tvOwner,seat)<54**2:room?.owner&&dist2(room.owner,seat)<95**2;
     if(a.settleUntil>a.clock){
       Object.assign(pose,{state:'stand',x:a.item.x,y:a.item.y,speed:0,heading:a.item.angle});
       return true;
@@ -915,7 +934,7 @@ export function makeDogBrain(model, items) {
           slot.street=outlook;
           slot.barkAt=a.random()<(a.index?.24:.65)?4+a.random()*7:Infinity;
         }
-        if(tvOwner&&!beside(slot))continue;
+        if(tvOwner&&!beside(slot)&&!(asked&&squeeze(slot)))continue;
         if(!slot.chair&&!pointInPolygon(f.x,f.y,lounge.points))continue;
         if(occupied(slot))continue;
         if(near(slot.seat)||agents.some(b=>b.visit?.key===slot.key))continue;
@@ -996,7 +1015,7 @@ export function makeDogBrain(model, items) {
       pose.focus=a.life?.target;
       pose.actionTime=a.life?.start==null?0:a.clock-a.life.start;
       if(!exercise&&workout?.land?.(pose,dt))continue;
-      if(a.asked&&!a.visit&&!a.reserved)a.asked=false;
+      if(a.asked&&!(a.clock<a.want)&&!a.visit&&!a.reserved)a.asked=false;
       const sofaBlocked=a.asked?exercise||!room||room.busy||bout||agents.some(b=>held(b)||b.guidePaused||b.guideTarget||b.guideRoute):blocked;
       if(!a.life&&sofaStep(a,pose,dt,sofaBlocked))continue;
       if(exercise){workout.update?.(a,pose,cue,dt,room.onWorkoutBark);continue;}
