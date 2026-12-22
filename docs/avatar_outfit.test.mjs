@@ -233,3 +233,21 @@ test('the pack straps lie on the shirt instead of sinking through the shoulders'
   assert.ok(checked > 40, `checked ${checked}`);
   assert.equal(sunk, 0, `${sunk} of ${checked} strap vertices are under the cloth`);
 });
+
+test('the shoulder yoke slopes from the neck without a ledge', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const info = baked.userData.parts.find(part => part.name === 'outfit-smooth-shirt-torso');
+  const position = baked.geometry.attributes.position;
+  // The widest meridian of the 24-sided shirt, from the deltoid up to the neck hole.
+  const rings = info.vertexCount / 25, side = [];
+  for (let j = 0; j < rings; j++) side.push(new THREE.Vector3().fromBufferAttribute(position, info.vertexStart + 6 * rings + j));
+  const slope = [];
+  for (let j = 1; j < side.length - 1; j++) {
+    if (side[j - 1].y < .55) continue;
+    slope.push(Math.atan2(side[j].y - side[j - 1].y, side[j - 1].x - side[j].x) * 180 / Math.PI);
+  }
+  assert.ok(slope.length >= 5, `segments ${slope.length}`);
+  for (let j = 1; j < slope.length; j++) assert.ok(slope[j] < slope[j - 1] + 6,
+    `ledge: ${slope.map(Math.round).join(' ')}`);
+});

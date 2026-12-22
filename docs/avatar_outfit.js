@@ -245,7 +245,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // A lean, untucked hiking shirt: the tail hangs over the hips, the waist is slim.
       [0,-0.86],[0.41,-0.86],[0.48,-0.83],[0.482,-0.775],[0.47,-0.762],[0.49,-0.734],[0.47,-0.55],[0.44,-0.32],
       [0.42,-0.10],[0.465,0.16],[0.506,0.44],[0.522,0.60],[0.488,0.69],
-      [.43,.746],[.424,.754],[.419,.765],[.305,.808],[.213,.858],[0,.867]
+      [.446,.736],[.418,.755],[.383,.776],[.29,.821],[.213,.858],[0,.867]
     ].map(([radius,y]) => new THREE.Vector2(radius,y));
     shirtProfileRef = shirtProfile;
     // Cloth folds in relief and colour: diagonal drag creases across the belly from the hip, soft
