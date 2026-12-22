@@ -2101,7 +2101,7 @@ function makeFurniture(f) {
     glass.position.set(0, h*0.4, -d/2-2.2); glass.rotation.y = Math.PI; g.add(glass);
     if (!items.some(o=>o.category==='washerboard') && !['v10','v11'].includes(M.version)) g.add(box(w*0.8, 2.5, d*0.7, '#8d4a24', 0, h+1.25, 4)); // older versions used an attached board
   } else if (f.category === 'washerboard') {
-    g.add(box(w,h,d,'#8b4e27',0,h/2,0));
+    g.add(box(w,h-0.8,d,'#8b4e27',0,(h-0.8)/2,0));
     g.add(box(w,0.8,d,'#bd8150',0,h-0.4,0));
   } else if (f.category === 'toilet') {          // back (+z) against the wall
     g.add(box(w*0.75, 40, d*0.62, '#fafafa', 0, 20, -d*0.12));
