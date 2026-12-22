@@ -73,3 +73,40 @@ test('hidden dog is rejected before navigation',()=>{
   const ticket=createBus()('test','',t=>dogTrip(step,{brain:()=>({}),visible:()=>false},t));
   assert.equal(ticket.state,'fail');assert.match(ticket.detail,/不在場/);
 });
+
+test('a command before the first picture waits, runs once ready, and only the newest counts',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const {runPlan,WAITING}=await import('./nl_actions.js');
+  const data={};globalThis.document={documentElement:{dataset:data}};
+  t.after(()=>{delete globalThis.document;});
+  const ran=[];
+  const ctx={allowed:()=>true,fpv:{},play:{},solar:s=>ran.push(s.kind+s.minute)};
+  const first=runPlan(parse('早上七點').steps,ctx).ticket;
+  const second=runPlan(parse('晚上八點').steps,ctx).ticket;
+  assert.equal(first.state,'cancel');
+  assert.equal(second.detail,WAITING);
+  t.mock.timers.tick(3000);
+  assert.deepEqual(ran,[]);assert.equal(second.state,'running');
+  data.home3dDrawn='true';
+  for(let i=0;i<20;i++)t.mock.timers.tick(100);
+  assert.deepEqual(ran,['time1200']);assert.equal(second.state,'done');
+});
+test('the waiting command can be cancelled and gives up after 20 s',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const {runPlan}=await import('./nl_actions.js');
+  const data={};globalThis.document={documentElement:{dataset:data}};
+  t.after(()=>{delete globalThis.document;});
+  const ran=[],ctx={allowed:()=>true,fpv:{},play:{},solar:()=>ran.push(1)};
+  const cancelled=runPlan(parse('早上七點').steps,ctx);
+  cancelled();assert.equal(cancelled.ticket.state,'cancel');
+  const late=runPlan(parse('晚上八點').steps,ctx).ticket;
+  for(let i=0;i<210;i++)t.mock.timers.tick(100);
+  assert.equal(late.state,'fail');assert.match(late.detail,/還沒準備好/);
+  data.home3dDrawn='true';t.mock.timers.tick(1000);
+  assert.deepEqual(ran,[]);
+});
+test('a refusal after loading still fails at once',async()=>{
+  const {runPlan}=await import('./nl_actions.js');
+  const {ticket}=runPlan(parse('瑪吉去廚房').steps,{allowed:()=>true,fpv:{},play:{},brain:()=>null,rooms:[]});
+  assert.equal(ticket.state,'fail');assert.match(ticket.detail,/不在場/);
+});

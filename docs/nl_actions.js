@@ -234,15 +234,51 @@ export function dispatch(step,ctx){
   return play.runCommand(kind,ids[dog]||'');
 }
 
+// Only the first seconds count as loading: the first picture is not on screen yet.
+// Anything refused after that is a real refusal and fails at once.
+export const WAITING='準備中，畫面好了就執行';
+const LOAD_LIMIT=20000;
+export function sceneLoading(ctx){
+  const data=globalThis.document?.documentElement?.dataset;
+  if(data&&!data.home3dDrawn)return true;
+  return !!ctx.loading?.();
+}
+
 // Each child keeps its native feedback and cancellation. No fixed-duration
 // guesses about when an animation, route or interaction has finished.
 export function runPlan(steps,ctx){
   const run=step=>dispatch(step,ctx);
+  waiting?.cancel();   // only the newest command counts
+  waiting=null;
+  if(sceneLoading(ctx))return runWhenReady(steps,ctx,run);
   if(steps.length===1)return sequence(steps,run);
   const plan=command(steps.map(s=>s.label).join(' › '),'連續指令',t=>{
     t.stop=sequence(steps,run,setTimeout,t);
   },'nlPlan');
   return Object.assign(()=>plan.cancel(),{ticket:plan});
+}
+
+let waiting=null;
+function runWhenReady(steps,ctx,run){
+  const label=steps.map(s=>s.label).join(' › ');
+  const ticket=command(label,label,t=>{
+    const until=Date.now()+LOAD_LIMIT;
+    let timer;
+    t.waiting=true;
+    t.stop=()=>clearTimeout(timer);
+    t.progress(WAITING);
+    timer=setTimeout(function check(){
+      if(t.state!=='running')return;
+      if(!sceneLoading(ctx)){
+        t.waiting=false;
+        t.stop=sequence(steps,run,setTimeout,t);
+      }else if(Date.now()>=until){
+        t.waiting=false;t.fail('畫面還沒準備好，請稍後再說一次');
+      }else timer=setTimeout(check,100);
+    },100);
+  },'nlWait');
+  waiting=ticket;
+  return Object.assign(()=>ticket.cancel(),{ticket});
 }
 
 export function sequence(steps,run,later=setTimeout,parent){
