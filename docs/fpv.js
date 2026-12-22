@@ -1154,6 +1154,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get seatItemId(){return active?(life.sitting?life.sitting.itemId:events?.seatItemId?.()):null;},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
+    // A spoken command walks him somewhere first (丟球 needs the living room).
+    walkOwner(goal){
+      if(!active||!point)return false;
+      life.cancel();events.manual();cancelMapNavigation();autoSeat=null;route=[];nav.refresh();
+      const path=findMapPath(nav,point,goal,M);
+      if(!path?.length)return false;
+      route=path;return true;
+    },
     // What the dogs need to keep clear of the body and play around it: null when idle, otherwise the move, where he is
     // (plan cm, the same frame as playOwner) and the floor patch the exercise needs along his facing.
     get lightsOut(){

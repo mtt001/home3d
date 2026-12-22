@@ -138,6 +138,27 @@ export function dogCome(step,ctx,ticket){
   timer=setTimeout(check,250);
 }
 
+// 丟球 is a living-room game, so from anywhere else he walks there first.
+export function fetchAfterWalk(step,ctx,ticket){
+  const {fpv,play}=ctx;
+  if(!fpv.walkOwner?.({x:840,y:340}))return ticket.fail('丟球要在客廳玩，主人走不過去，請先移開通道上的東西');
+  let timer;
+  ticket.stop=()=>clearTimeout(timer);
+  const deadline=Date.now()+30000;
+  ticket.progress('主人先走到客廳');
+  (function check(){
+    if(ticket.state!=='running')return;
+    const at=fpv.playOwner;
+    if(!at)return ticket.fail('已離開室內，沒有丟球');
+    if(inLiving(at)&&!fpv.playBlocked){
+      const game=play.runCommand('fetch',ids[step.dog]||'');
+      return game?.state==='fail'?ticket.fail(game.detail):ticket.done();
+    }
+    if(Date.now()>deadline)return ticket.fail('主人走不到客廳，請先移開通道上的東西');
+    timer=setTimeout(check,200);
+  })();
+}
+
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
@@ -155,6 +176,8 @@ export function dispatch(step,ctx){
   if(kind==='pet'&&fpv.active)return explain(kind,label,'請先退出走動，或走近狗狗按摸摸');
   if(kind==='call'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)&&ctx.brain)
     return command(label,label,t=>dogCome(step,ctx,t),'dogTrick');
+  if(kind==='fetch'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)&&fpv.walkOwner)
+    return command(label,label,t=>fetchAfterWalk(step,ctx,t),'fetchWalk');
   return play.runCommand(kind,ids[dog]||'');
 }
 
