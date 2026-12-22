@@ -41,8 +41,11 @@ export function createVeil({roots,piece,skip=()=>false}){
     }
     for(const root of held)if(!shares.has(root))held.delete(root);
     for(const [root,sum] of shares){
-      const share=sum/(COLS*ROWS), near=piece(root).box.distanceToPoint(eye)<45;
-      if(share>(held.has(root)?.035:near?.04:.06)){held.add(root);for(const mesh of piece(root).meshes)found.push(mesh);}
+      const share=sum/(COLS*ROWS), away=piece(root).box.distanceToPoint(eye);
+      // A window or door frame is many thin bars, each a small part of the picture: one across the
+      // middle or right at the lens is enough.
+      const least=root.isMesh?.01:away<70?.02:.06;
+      if(share>(held.has(root)?least*.55:least)){held.add(root);for(const mesh of piece(root).meshes)found.push(mesh);}
       else held.delete(root);
     }
     return found;
