@@ -13,7 +13,7 @@ function setup(){
     MutationObserver:class{constructor(f){changed=f;}observe(){}},
     setTimeout:f=>timers.push(f),clearTimeout(){},
     addEventListener:(type,f)=>{listeners[type]=f;}});
-  return {note,root,window,fail:target=>listeners.error({target}),
+  return {note,root,window,fail:(target,message)=>listeners.error({target,message}),
     ready(){root.dataset.home3dReady='true';changed();},slow:()=>timers.forEach(f=>f())};
 }
 
@@ -33,6 +33,8 @@ test('a module that cannot load or a script error is said plainly and stays',()=
 
 test('a broken picture and errors after the first frame do not claim failure',()=>{
   const s=setup();s.fail({tagName:'IMG'});assert.equal(s.note.textContent,'正在載入房間…');
+  s.fail(s.window,'ResizeObserver loop completed with undelivered notifications.');
+  assert.equal(s.note.textContent,'正在載入房間…');
   s.root.dataset.home3dDrawn='true';s.fail(s.window);
   assert.equal(s.note.textContent,'正在載入房間…');
 });

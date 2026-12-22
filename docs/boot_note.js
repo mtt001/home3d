@@ -10,6 +10,8 @@
   const slow=setTimeout(()=>say(note.textContent+'（仍在準備，請稍候）'),20000);
   // Uncaught errors target window; a module that cannot be fetched targets its script.
   addEventListener('error',event=>{
+    // Browsers report a harmless late resize the same way.
+    if(/^ResizeObserver loop/.test(event.message||''))return;
     if(root.dataset.home3dDrawn||(event.target!==window&&event.target?.tagName!=='SCRIPT'))return;
     say('室內場景載入失敗，請檢查網路後重新整理頁面。');
     failed=true;clearTimeout(slow);note.dataset.failed='';
