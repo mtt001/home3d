@@ -121,13 +121,15 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   let replay=null;
   const time=()=>replay??clock();
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
+  let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
+  const pick=()=>asked??select(time());
   const choreograph=transitions&&select===storyAt;
   let depart=0,align=0;
   const chip=document.createElement('div');chip.className='life-status';
   chip.style.cssText='position:absolute;bottom:24%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:71;background:#211d19b8;color:#fff6e5;border-radius:24px;padding:7px 16px;font:500 15px system-ui;white-space:nowrap';
   chip.hidden=true;host.append(chip);
   function cancel(){
-    idle=0;
+    idle=0;asked=null;
     if(!current)return;
     if(choreograph&&elapsed>0)depart=fade/1.6+(current.seat ? .72 : 0);
     if(last?.carryTime!=null)delete last.carryTime;
@@ -137,7 +139,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   }
   function start(){
     idle=0;
-    const [,id,label]=select(time());
+    const [,id,label]=pick();
     current=begin(id);
     if(!current)return;
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
@@ -184,6 +186,15 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(before===null||select(before)[1]!==select(ms)[1]){cancel();start();}
     },
     toggle(){if(current)cancel();else start();},cancel,
+    ask(id){
+      const rows=storyDay.filter(row=>row[1]===id);
+      if(!rows.length)return false;
+      replay=null;cancel();
+      asked=rows.findLast(row=>row[0]<=new Date(time()+8*3600000).getUTCHours())??rows[0];
+      start();
+      if(!current)asked=null;
+      return !!current;
+    },
     // At launch he is already in place: no walk from the door with the camera over his head.
     settle(){
       if(!current)return null;
@@ -204,7 +215,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(idle>=60){start();return;}
       }else if((check+=dt)>=1){
         check=0;
-        if(select(time())[1]!==current.id){cancel();if(choreograph)start();else idle=59;}
+        if(asked&&elapsed>180)asked=null;
+        if(pick()[1]!==current.id){cancel();if(choreograph)start();else idle=59;}
       }
       if(last?.carryTime!=null)last.carryTime+=dt;
       const arrived=current&&!walking&&!current.path?.length&&!depart;

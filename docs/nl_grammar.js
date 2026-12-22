@@ -18,10 +18,13 @@ const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:看電視|看tv|watch (?:the )?(?:tv|television))$/],
   ['workout','主人開始健身',/^(?:主人|owner)?\s*(?:(?:開始)?(?:健身|運動)|(?:start )?(?:a )?(?:work ?out|exercis(?:e|ing)))$/],
   ['rest','主人停止健身',/^(?:主人)?(?:停止(?:健身|運動)|stop (?:work ?out|exercising))$/],
+  ['brew','泡咖啡',/^(?:主人)?(?:去)?(?:(?:手沖|泡|沖|煮)(?:一?杯)?咖啡|make (?:some )?coffee|brew (?:some )?coffee)$/],
+  ['wash','洗碗',/^(?:主人)?(?:去)?(?:洗(?:碗|盤子|餐具)|wash (?:the )?dishes)$/],
+  ['balcony','澆花',/^(?:主人)?(?:去)?(?:澆花|澆水|給植物澆水|water (?:the )?plants)$/],
   ['off','關閉室內燈',/^(?:關(?:掉|閉)?(?:室內)?燈|lights? off|(?:turn|switch) (?:off (?:the )?lights?|(?:the )?lights? off))$/],
   ['on','開啟室內燈',/^(?:開(?:啟)?(?:室內)?燈|打開燈|lights? on|(?:turn|switch) (?:on (?:the )?lights?|(?:the )?lights? on))$/],
   ['fetch','丟球',/^(?:去)?(?:丟球|扔球|玩球|撿球)球?$|^(?:play )?fetch$|^throw (?:a |the )?ball$/],
-  ['meal','開飯',/^(?:開飯|吃飯|餵食|餵|feed|dinner)$/],
+  ['meal','開飯',/^(?:開飯|吃飯|餵食|餵飯|餵|準備(?:食|飯)|feed|dinner)$/],
   ['call','叫過來',/^(?:過來|叫過來|來這裡|come(?: here)?|call)$/],
   ['pet','摸摸頭',/^(?:摸摸頭?|pet)$/],
   ['bark','叫一聲',/^(?:叫|叫一?[聲下]|叫[兩二三]聲|叫叫|汪+|吠|bark|speak)$/],
@@ -68,10 +71,11 @@ export function parse(text,choice){
     if(!room&&!action)
       return {error:'第 '+(i+1)+' 步還沒看懂，試試下方例句'};
     const [kind,verb]=room?['room','去'+room[0].replace('1','')]:action;
-    if(['tv','workout','rest','off','on'].includes(kind)){
+    if(['tv','workout','rest','off','on','brew','wash','balcony'].includes(kind)){
       if(matches)return {error:'這個動作不適用於狗狗'};
       steps.push({kind,label:verb});continue;
     }
+    if(dog===3&&kind==='meal')dog=2;   // 「餵狗」 means both
     dog=dog===3?choice:dog??previous??(['room','sofa','pet'].includes(kind)?undefined:2);
     if(dog==null)return {error:'哪一隻狗？ Which dog?',ask:true};
     previous=dog;
@@ -79,7 +83,7 @@ export function parse(text,choice){
   }
   return {steps};
 }
-const examples=['瑪吉叫','瑪吉過來坐下','瑪吉蹦蹦轉一圈','莎拉趴下','帶瑪吉去廚房','莎拉上沙發','主人去看電視','開始健身','丟球','晚上八點','先去廚房再上沙發','關燈',
+const examples=['瑪吉叫','瑪吉過來坐下','瑪吉蹦蹦轉一圈','莎拉趴下','帶瑪吉去廚房','莎拉上沙發','主人去看電視','開始健身','泡咖啡','洗碗','澆花','丟球','晚上八點','先去廚房再上沙發','關燈',
   'walk the dogs to the bedroom','Sara on the sofa','watch TV','lights off','play fetch','feed the dogs','lights on then start workout',
   ...names.flatMap(n=>rooms.map(([r])=>n+'去'+r.replace('1',''))),
   ...['Maggie','Sarah'].flatMap(n=>rooms.map(r=>n+' to the '+r.find(v=>/[a-z]/.test(v))))];

@@ -122,7 +122,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   let povDogId=null, lensDogId=null;
   const dogPicker=document.createElement('select');
   dogPicker.setAttribute('aria-label','選擇狗狗視角');
-  Object.assign(dogPicker.style,{position:'absolute',right:'18px',top:'120px',zIndex:70});
+  // Below the 轉動看四周 button (ends about 153 px down), and a full touch target.
+  Object.assign(dogPicker.style,{position:'absolute',right:'12px',top:'168px',zIndex:70,minHeight:'44px',minWidth:'104px',fontSize:'16px',borderRadius:'12px',padding:'0 10px'});
   dogPicker.hidden=true;host.append(dogPicker);
   dogPicker.onchange=()=>{povDogId=dogPicker.value;};
   function updateDogPicker(enabled,dogs){
@@ -1100,6 +1101,16 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:!!playActor?.walking,play:playActor?.gesture,holdLeash:false,crouched:false,seated:false,seatOffset:0,dogs,cx,cy,visible:true,dt});
   }
   return {
+    // 「泡咖啡」「洗碗」… start the matching household scene.
+    startScene(id,label){
+      return command('scene-'+id,'主人 → '+label,t=>{
+        if(!active)return t.fail('請先進入室內走動');
+        if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();
+        if(workout.phase!=='off')stopWorkout();
+        if(!life.ask(id))return t.fail('主人走不到那裡，請先移開通道上的東西');
+        t.done();
+      });
+    },
     runOwnerCommand(kind){
       if(kind==='tv'&&!(events.isSeated()&&!events.isFurnitureSeated()))return watchTV();
       if(kind==='workout'&&workout.phase==='off')return toggleWorkout();

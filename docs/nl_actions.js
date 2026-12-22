@@ -172,6 +172,11 @@ export function dispatch(step,ctx){
     return fpv.runOwnerCommand(kind);
   }
   if(['sit','down','spin'].includes(kind))return command(label,label,t=>dogTrick(step,ctx,t),'dogTrick');
+  if(['brew','wash','balcony'].includes(kind)||kind==='meal'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)){
+    if(!fpv.active)fpv.setActive(true);
+    if(!fpv.active)return explain(kind,label,'請先進入走動模式');
+    return fpv.startScene(kind==='meal'?'feed':kind,kind==='meal'?'準備狗狗的飯':label);
+  }
   if(kind==='bark')return command(label,label,t=>dogBark(step,ctx,t),'dogBark');
   if(kind==='pet'&&fpv.active)return explain(kind,label,'請先退出走動，或走近狗狗按摸摸');
   if(kind==='call'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)&&ctx.brain)
