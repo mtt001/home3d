@@ -153,7 +153,11 @@ test(
       skinGap = Infinity,
       doorGap = Infinity,
       opening = 0,
-      closing = 0;
+      closing = 0,
+      wristBend = 0;
+    const forearm = new T.Vector3(),
+      fingers = new T.Vector3(),
+      turned = new T.Quaternion();
     const gaps = tips.map(() => 0);
     for (let i = 0; i <= 840; i++) {
       life.t = i / 60;
@@ -169,6 +173,12 @@ test(
         const elbow = wrist.parent;
         const shoulderHeight = elbow.parent.getWorldPosition(v).y;
         elbowDrop = Math.min(elbowDrop, shoulderHeight - elbow.getWorldPosition(v).y);
+      }
+      // On the handle the hand carries on from the forearm: no folded wrist.
+      if (held || (life.t >= 0.6 && life.t <= 1.95) || (life.t >= 10.6 && life.t <= 12.05)) {
+        wrist.getWorldPosition(forearm).sub(wrist.parent.getWorldPosition(v));
+        fingers.set(0, 1, 0).applyQuaternion(wrist.getWorldQuaternion(turned));
+        wristBend = Math.max(wristBend, (forearm.angleTo(fingers) * 180) / Math.PI);
       }
       matrix.copy(door.matrixWorld).invert().multiply(skin.matrixWorld);
       for (const { part, index } of parts) {
@@ -186,7 +196,8 @@ test(
         if (held && index >= 0) gaps[index] = Math.max(gaps[index], Math.abs(gap));
       }
     }
-    console.log({ step, elbowDrop, skinGap, doorGap, gaps, opening, closing });
+    console.log({ step, elbowDrop, skinGap, doorGap, gaps, opening, closing, wristBend });
+    assert.ok(wristBend < 65, `wrist folded ${wristBend.toFixed(0)} degrees on the handle`);
     assert.ok(opening >= 59 && closing >= 59 && gaps.every((g) => g < 0.1));
     assert.ok(elbowDrop > 2, "keep the elbow below the shoulder during the swing");
     assert.ok(step < 9 && skinGap >= 0 && doorGap >= 0);

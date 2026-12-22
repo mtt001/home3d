@@ -1,3 +1,4 @@
+import { canShift } from './life_pour.js';
 import { onSofa, remoteRest, remoteClock } from './life_remote.js';
 // Only Life owns these queues. Manual navigation, dog guides and workouts
 // keep the FPV planner's original timing.
@@ -125,7 +126,8 @@ const supports = {
   ],
   cook: [[-19, 23, 99], null],
   feed: [null, [17, 19, 85]],
-  balcony: [null, [10, 27, 90]],
+  // The wrist waits beside the parked can, on the side it grips from.
+  balcony: [null, [10 + canShift[0], 27 - canShift[1], 90]],
   tv: [null, [22, 3, 62]],
 };
 // Reverse the lift from the current (possibly interrupted) bite. Keep the
