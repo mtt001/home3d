@@ -316,7 +316,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const chestPocket = home && name === 'breast-pocket';
       // Concentrate samples along the edges. The flat centre needs
       // only two spans to follow the curve of the chest.
-      const panel=chestPocket ? [0,.08,.23,.5,.77,.92,1] : null;
+      const fold = home && name === 'collar';
+      const panel=chestPocket ? [0,.08,.23,.5,.77,.92,1] : fold ? [0,.1,.35,.65,.9,1] : null;
       const steps=panel ? panel.length-1 : 4, shading=[];
       const corners = points.map(p=>new THREE.Vector3(...p));
       const ray = new THREE.Ray(new THREE.Vector3(),new THREE.Vector3(0,0,-1));
@@ -333,6 +334,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           p.y+=.027*edge**5*v**8;
           const tone = row===0 ? 1.29 : row===1 ? .63 :
             col===0 || col===steps || row===steps ? .70 : 1-.09*edge;
+          shading.push(tone,tone,tone);
+        }
+        // The free edges of a turned-down collar: a shaded fold and hem, or it reads as a bib.
+        if (fold) {
+          const tone = col===0 || row===steps ? .66 : col===1 || row===steps-1 ? .93 : col===steps ? 1.1 : 1;
           shading.push(tone,tone,tone);
         }
         ray.origin.set(p.x,p.y,1);
@@ -354,7 +360,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
       g.setIndex(faces); g.computeVertexNormals();
       const mat = sleeveMaterial.clone(); mat.side = pocket ? THREE.FrontSide : THREE.DoubleSide;
-      if (chestPocket) {
+      if (chestPocket || fold) {
         g.setAttribute('color', new THREE.Float32BufferAttribute(shading,3));
         mat.vertexColors=true;
       }
@@ -375,8 +381,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     }
     if (home) {
       // Soft spread collar, pearl-button placket and ribbed waistband.
-      for (const side of [-1,1]) patch([[side*.006,.763,.323],[side*.04,.906,.237],
-        [side*.222,.844,.233],[side*.140,.629,.425]], 'collar', 0xcbbfa8);
+      for (const side of [-1,1]) patch([[side*.012,.752,.33],[side*.045,.906,.237],
+        [side*.222,.848,.233],[side*.158,.668,.42]], 'collar', 0xc2b59d);
       patch([[-.034,.767,.32],[.034,.767,.32],[.034,.103,.368],[-.034,.103,.368]], 'placket', 0xb8ab92);
       // Wildland travel shirt: two flapped chest pockets.
       patch([[.151,.40,.393],[.32,.40,.331],[.305,.214,.302],[.162,.209,.37]], 'breast-pocket', 0xbbae95);

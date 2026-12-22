@@ -251,3 +251,19 @@ test('the shoulder yoke slopes from the neck without a ledge', { skip: !process.
   for (let j = 1; j < slope.length; j++) assert.ok(slope[j] < slope[j - 1] + 6,
     `ledge: ${slope.map(Math.round).join(' ')}`);
 });
+
+test('the turned-down collar has a shaded fold and hem instead of a flat bib', { skip: !process.env.THREE_MODULE }, async () => {
+  const { bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  // The two collar points (the stand-up band is the first part with this name).
+  const points = baked.userData.parts.filter(part => /^outfit-collar/.test(part.name) && part.vertexCount === 36);
+  assert.ok(points.length >= 2, 'both points: ' + points.length);
+  const color = baked.geometry.attributes.color;
+  for (const info of points) {
+    let low = Infinity, high = 0;
+    for (let i = info.vertexStart; i < info.vertexStart + info.vertexCount; i++) {
+      low = Math.min(low, color.getX(i)); high = Math.max(high, color.getX(i));
+    }
+    assert.ok(low < high * .75, `edge ${low.toFixed(3)} against face ${high.toFixed(3)}`);
+  }
+});
