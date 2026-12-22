@@ -176,3 +176,12 @@ test('bedtime 21:00–06:00: both dogs go to the sofa soon and stay asleep until
   room.hour=6;
   until(b,ps=>ps.every(p=>!p.sofa),400);
 });
+test('bedtime with the TV on: nobody sits up to watch, and a watcher lies down',()=>{
+  const {b,room}=setup(true);room.hour=22;
+  until(b,asleep,120);
+  for(let i=0;i<600*20;i++)for(const p of b.update(.05))assert.equal(p.sofa,'sleep');
+  const late=setup(true);
+  until(late.b,ps=>ps.some(p=>p.sofa==='watch'),900);
+  late.room.hour=21;
+  assert.ok(late.b.update(.05).every(p=>p.sofa!=='watch'));
+});
