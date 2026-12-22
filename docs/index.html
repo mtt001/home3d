@@ -3323,7 +3323,8 @@ function loop(now=0, frame=null) {
   localWeather?.tick(dt,roomRain);
   roomRain?.tick?.(dt);
   const runtimeBrain = travelBrain || dogBrain;
-  if (runtimeBrain) {
+  // During the street walk the dogs at home are hidden: rest their minds and rigs too.
+  if (runtimeBrain && (travelBrain || !document.body.classList.contains('journey-active'))) {
     runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
       raining:localWeather?.raining,thunder:localWeather?.thunder,
       life:true,dogLife,dogPair:dogLife&&dogOptions.get('dogPair')!=='0',seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
