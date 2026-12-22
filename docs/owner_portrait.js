@@ -2,6 +2,7 @@
 // Compressed columns: JSON header, per-component delta bytes (low plane first),
 // then four little-endian planes of signed index deltas. No image textures.
 import {unpack} from './asset_stream.js';
+import {buildLevels,levelAt} from './portrait_lod.js';
 
 // The scan folds the cheek sharply beside each mouth corner. Under a warm light from one side the
 // fold read as a dirty smudge, so its normals are eased towards their neighbourhood. Positions,
@@ -68,9 +69,9 @@ export function decodePortrait(T, buffer) {
     index[i]=v;
   }
   g.setIndex(new T.BufferAttribute(index,1));
-  g.userData.coarse=base;
   easeMouthFolds(g);
   g.computeBoundingSphere();
+  buildLevels(T,g,base);
   return g;
 }
 
@@ -133,7 +134,7 @@ export function mountPortrait(T,root,source,perform){
   const eye=new T.Vector3();
   mesh.onBeforeRender=(_,scene,camera)=>{
     mesh.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
-    g.setDrawRange(0,eye.lengthSq()>22*22?source.userData.coarse:g.index.count);
+    g.setDrawRange(...source.userData.levels[levelAt(eye.length())]);
   };
   // Retain bind-pose offsets used for clothing, hands and foot tracking.
   // Suppress just the former head triangles after the full asset is ready.

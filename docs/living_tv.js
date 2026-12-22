@@ -67,8 +67,6 @@ export function installLivingTv({T, scene, getScreen, program, isProgramPlaying 
   for (const m of [floor, halo]) { m.visible = false; m.renderOrder = 2; m.userData.excludeFromAR = true; scene.add(m); }
   const p = new T.Vector3(), n = new T.Vector3(), s = new T.Vector3(), q = new T.Quaternion();
   const lastMatrix = new Float32Array(16), back = new T.Vector3(), probeRay = new T.Raycaster();
-  const probe = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-  if (probe) probe.width = probe.height = 1;
 
   function place() {
     screen.updateWorldMatrix(true, false);
@@ -99,13 +97,10 @@ export function installLivingTv({T, scene, getScreen, program, isProgramPlaying 
     face = mats.find(x => x?.map) || null;
   }
   function sampleColour() {
-    if (!probe || !program?.canvas) return;
-    try {
-      const g = probe.getContext('2d', {willReadFrequently: true});
-      g.drawImage(program.canvas, 0, 0, 1, 1);
-      const d = g.getImageData(0, 0, 1, 1).data;
-      sampled.setRGB(d[0] / 255, d[1] / 255, d[2] / 255, T.SRGBColorSpace);
-    } catch {}
+    // Never read the picture back: getImageData made the whole page wait for the
+    // GPU, 30-140 ms twice a second (owner 12/22: the iPad lagged).
+    const d = program?.colour?.();
+    if (d) sampled.setRGB(d[0] / 255, d[1] / 255, d[2] / 255, T.SRGBColorSpace);
   }
   let button = null;
   if (toolbar && typeof document !== 'undefined') {

@@ -5,6 +5,7 @@ export const MAX_HOLD_MS=10000;      // before anything is on screen; the boot n
 export const MAX_FREEZE_MS=1500;     // later a still picture soon looks like a crash
 export const REST_MS=5000;           // after a freeze ran out, draw freely for a while
 const MAX_STATES=8;
+export const BATCH=8;               // out-of-view meshes linked per frame; all at once took 100-200 ms
 
 export function createCompileGate(T,renderer,{now=()=>performance.now(),onHold=()=>{}}={}){
   const supported=renderer.extensions.has('KHR_parallel_shader_compile');
@@ -58,7 +59,7 @@ export function createCompileGate(T,renderer,{now=()=>performance.now(),onHold=(
     for(const program of waiting)if(program.isReady())waiting.delete(program);
     if(!waiting.size){
       since=null;
-      if(unseen.length)link(unseen);
+      if(unseen.length)link(unseen.length>BATCH?unseen.slice(0,BATCH):unseen);
       return hold(false);
     }
     since??=now();

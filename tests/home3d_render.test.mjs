@@ -32,9 +32,15 @@ test('governor rejects pauses and bursts, steps once then requires sustained hea
   run(65,40);assert.equal(g.tier.name,'iPad');
   run(80,40);assert.equal(g.tier.name,'iPad');
   run(300,16);assert.equal(g.tier.name,'iPad');
-  run(600,16);assert.equal(g.tier.name,'High');
-  run(1100,16);assert.equal(g.tier.name,'Ultra');
+  // A tier it once lost needs twice the proof (owner 12/22: switching back and forth stutters).
+  run(600,16);assert.equal(g.tier.name,'iPad');
+  run(700,16);assert.equal(g.tier.name,'High');
+  run(1600,16);assert.equal(g.tier.name,'Ultra');
   run(1200,50);assert.equal(g.tier.name,'Low');
+  // Low Power Mode: 30 pictures a second at any tier. The picture is given back.
+  const saver=governor(1,1);
+  for(let i=0;i<2000;i++)saver.sample(33.3);
+  assert.equal(saver.tier.name,'iPad');
   const fallback=governor(3,1);
   for(let i=0;i<1000;i++)fallback.sample(16);
   assert.equal(fallback.tier.name,'iPad');

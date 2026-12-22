@@ -1,0 +1,53 @@
+// Spend only what the moment needs (owner 12/22: the iPad lagged; "an adaptive way to
+// reduce CPU/GPU loading"). Two parts, both driven by measured frame times:
+//   strain  0 easy, 1 tight, 2 behind. Modules shed detail nobody misses first
+//           (head mesh, TV picture rate); the resolution tier drops only after that.
+//   pacing  While a finger, mouse or key is active every frame runs. When he only
+//           watches, a steady 30 pictures a second keep the device cool. A tight
+//           device rests soon, one with room to spare only after a while.
+export const load={strain:0};
+const EVENTS=['pointerdown','pointermove','pointerup','pointercancel','wheel','keydown','touchstart','touchmove'];
+
+export function createPacer({touch=false,target=null,clock=()=>performance.now()}={}){
+  let input=clock(),last=0,paced=false,settle=false,avg=0,over=0,under=0,cool=2500,falls=0;
+  const down=new Set();
+  load.strain=0;
+  function note(event){
+    // A mouse merely passing over the page is not a request; a drag is.
+    if(event?.type==='pointermove'&&event.pointerType==='mouse'&&!event.buttons)return;
+    if(event?.type==='pointerdown')down.add(event.pointerId);
+    if(event?.type==='pointerup'||event?.type==='pointercancel')down.delete(event.pointerId);
+    input=clock();
+  }
+  for(const type of EVENTS)target?.addEventListener(type,note,{capture:true,passive:true});
+  return {
+    note,
+    get paced(){return paced;},
+    /** True: leave the last picture up and do no work this time. */
+    skip(now,allowed=true){
+      const quiet=down.size?0:clock()-input;
+      const rest=allowed&&quiet>(load.strain?1500:touch?20000:Infinity);
+      if(rest!==paced){paced=rest;settle=true;}
+      if(paced&&now-last<29)return true;
+      last=now;
+      return false;
+    },
+    /** Feed drawn frames. False: this one says nothing about the device. */
+    sample(ms){
+      if(paced)return false;
+      if(settle){settle=false;return false;}
+      if(!(ms>0&&ms<450))return false;
+      avg=avg?avg+(ms-avg)*(1-Math.exp(-ms/480)):ms;
+      if(cool>0){cool-=ms;return true;}
+      over=avg>(load.strain?24:20)?over+ms:0;
+      under=avg<17.5?under+ms:0;
+      if(over>700&&load.strain<2){load.strain++;falls++;}
+      // Each fall doubles the proof needed before trying full detail again.
+      else if(under>8000*2**Math.min(5,falls)&&load.strain>0)load.strain--;
+      else return true;
+      over=under=0;cool=1500;
+      return true;
+    },
+    dispose(){for(const type of EVENTS)target?.removeEventListener(type,note,{capture:true});}
+  };
+}

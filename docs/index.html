@@ -852,6 +852,8 @@
 <link rel="modulepreload" href="./room_portrait.js">
 <link rel="modulepreload" href="./room_probes.js">
 <link rel="modulepreload" href="./render_quality.js">
+<link rel="modulepreload" href="./adaptive_load.js">
+<link rel="modulepreload" href="./portrait_lod.js">
 <link rel="modulepreload" href="./window_light.js">
 <link rel="modulepreload" href="./world/layers/dusk.js">
 <link rel="modulepreload" href="./world/fetch_retry.js">
@@ -1065,6 +1067,7 @@ import {installStream} from './asset_stream.js';
 import {createCompileGate} from './compile_gate.js';
 import {createIndoorPortals} from './world/indoor_portals.js';
 import {createPerformancePanel,watchStage} from './perf.js';
+import {createPacer} from './adaptive_load.js';
 import {installPlanMeasure} from './plan_measure.js';
 
 installTouchParity();
@@ -1107,6 +1110,8 @@ const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
 const canvas = document.getElementById('view3d');
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Reading every shader log back waits for the GPU. Keep it for debugging only.
+renderer.debug.checkShaderErrors=new URLSearchParams(location.search).get("debug")==="1";
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.enabled = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#c8d7e4');
@@ -3295,7 +3300,10 @@ if(new URLSearchParams(location.search).get('ownerCamera')!=='0'){
 let lastFrame = 0;
 let xrWasPresenting = false;
 let lifePower=null;
+// Full rate while he touches the page, a steady 30 pictures while he only watches.
+const pacer=createPacer({touch:navigator.maxTouchPoints>1,target:window});
 function loop(now=0, frame=null) {
+  if(pacer.skip(now,!!quality?.tier&&!cinema?.active&&!xrSession.isPresenting()&&!!document.documentElement.dataset.home3dDrawn))return;
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
   lastFrame = now;
   cinema?.tick(dt);
@@ -3427,7 +3435,8 @@ function loop(now=0, frame=null) {
       !homeWorld.world?.context.journeyActive&&(fpv.active||closeOrbit);
     if(inside!==indoorLight.active && !xrPresenting && !homeWorld.world?.context.journeyActive)
       setShadowsEnabled(inside?indoorShadows:outsideShadows);
-    const beams=quality.update(inside,dt*1000,performancePanel,drawing);
+    const telling=inside&&drawing&&!compileHeld&&pacer.sample(dt*1000);
+    const beams=quality.update(inside,dt*1000,performancePanel,telling);
     if(weave?.detail)weave.detail.value+=((inside&&beams?1:0)-weave.detail.value)*(1-Math.exp(-dt*7));
     indoorLight.update?.({inside,beams,tier:quality.tier,dt,lamps:lampsOn,items,groups,furniture:furnRoot.visible,day:sun.intensity,solar:solarButton.getAttribute('aria-pressed')==='true'});
   }

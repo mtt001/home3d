@@ -26,10 +26,13 @@ test('R5 binds to the live head, removes only former facial triangles and tracks
   for(let i=0;i<130;i++){
     avatar.update({visible:true,walking:i>50,walkDistance:i*.04,dt:1/30,x:i,z:0,yaw:i/100});
     avatar.root.updateMatrixWorld(true);
-    cam.position.copy(head.localToWorld(new T.Vector3(0,0,i>100?30:4)));
+    cam.position.copy(head.localToWorld(new T.Vector3(0,0,i>100?30:i>80?6:2)));
     cam.updateMatrixWorld(true);
     head.onBeforeRender(null,null,cam);
-    assert.equal(head.geometry.drawRange.count,i>100?497754:998538);
+    // Less hair up close, a lighter mesh from about 70 cm, lighter still past 1.5 m (owner 12/22).
+    const drawn=head.geometry.drawRange.count/3;
+    assert.ok(drawn>0&&drawn<(i>100?20000:i>80?60000:260000),`${drawn} triangles`);
+    assert.ok(head.geometry.drawRange.start+drawn*3<=head.geometry.index.count);
     assert.ok(head.matrixWorld.elements.every(Number.isFinite));
     blinks.push(shader.uniforms.life.value.y);
   }

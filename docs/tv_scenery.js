@@ -4,6 +4,8 @@
 //         in the render loop: tv.update(performance.now() / 1000);   tv.setPlaying(false) to pause.
 // Three scenes cross-fade every ~18 s: mountain lake at sunrise, sea with a sailing boat, moonlit hills.
 
+import { load } from './adaptive_load.js';
+
 export function makeTVScenery(THREE, { width = 512, height = 288, sceneSeconds = 18 } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = width; canvas.height = height;
@@ -101,6 +103,8 @@ export function makeTVScenery(THREE, { width = 512, height = 288, sceneSeconds =
   }
 
   const scenes = [lake, sea, night];
+  // The light each scene throws into the room, measured once from its own picture.
+  const colours = [[255, 229, 186], [180, 224, 252], [29, 43, 82]];
 
   function draw(t) {
     const cycle = t / sceneSeconds, idx = Math.floor(cycle) % scenes.length, frac = cycle - Math.floor(cycle);
@@ -119,10 +123,10 @@ export function makeTVScenery(THREE, { width = 512, height = 288, sceneSeconds =
   function update(seconds) {
     const t = playing ? seconds : frozenT;
     if (playing) frozenT = seconds;
-    if (t - lastDraw < 1 / 30) return;   // cap at 30 fps to keep it cheap
+    if (t - lastDraw < 1 / (load.strain ? 8 : 15)) return;   // slow scenery: few pictures a second keep the upload cheap
     lastDraw = t; draw(t);
   }
 
   draw(0);
-  return { texture, canvas, update, setPlaying(v) { playing = !!v; }, isPlaying: () => playing };
+  return { texture, canvas, update, colour: () => colours[Math.floor(Math.max(0, frozenT) / sceneSeconds) % scenes.length], setPlaying(v) { playing = !!v; }, isPlaying: () => playing };
 }

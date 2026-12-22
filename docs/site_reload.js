@@ -1,6 +1,19 @@
 // Reload button: fetches the latest build and reloads bypassing caches.
 // Also lights a dot on the button when a newer build is live.
 const button = document.getElementById('siteReload');
+// Full screen hides the page header and its reload button (owner 12/22, iPad), so
+// the stage carries its own. CSS shows it only while the stage fills the screen.
+const stage = document.getElementById('stage');
+const inside = stage && document.createElement('button');
+if (inside) {
+  inside.type = 'button'; inside.id = 'stageReload'; inside.className = 'siteReload'; inside.textContent = '⟳';
+  inside.title = '重新載入最新版'; inside.setAttribute('aria-label', '重新載入最新版');
+  stage.append(inside);
+  // Also when the header is simply scrolled out of sight.
+  if (button && globalThis.IntersectionObserver) new IntersectionObserver(entries =>
+    stage.toggleAttribute('data-headerless', !entries[entries.length - 1].isIntersecting)).observe(button);
+}
+const buttons = [button, inside].filter(Boolean);
 const readSha = () => fetch(`build.json?t=${Date.now()}`, { cache: 'no-store' })
   .then(r => (r.ok ? r.json() : null)).then(b => String(b?.sha || '').trim()).catch(() => '');
 let loadedSha = '';
@@ -9,13 +22,15 @@ readSha().then(sha => { loadedSha = sha; });
 async function checkForUpdate() {
   const sha = await readSha();
   const newer = !!(sha && loadedSha && sha !== loadedSha);
-  button?.classList.toggle('has-update', newer);
-  if (button) button.title = newer ? `有新版 v${sha.slice(0, 7)}，點一下更新` : '重新載入最新版';
+  for (const b of buttons) {
+    b.classList.toggle('has-update', newer);
+    b.title = newer ? `有新版 v${sha.slice(0, 7)}，點一下更新` : '重新載入最新版';
+  }
   return sha;
 }
 
 async function reloadLatest() {
-  button?.classList.add('spinning');
+  for (const b of buttons) b.classList.add('spinning');
   const sha = await readSha();
   const url = new URL(location.href);
   url.searchParams.set('v', sha ? sha.slice(0, 7) : String(Date.now()));
@@ -27,6 +42,6 @@ async function reloadLatest() {
   location.replace(url.toString());
 }
 
-button?.addEventListener('click', reloadLatest);
+for (const b of buttons) b.addEventListener('click', reloadLatest);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
 setInterval(() => { if (!document.hidden) checkForUpdate(); }, 5 * 60 * 1000);

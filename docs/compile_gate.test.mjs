@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {createCompileGate,MAX_HOLD_MS,MAX_FREEZE_MS,REST_MS} from './compile_gate.js';
+import {createCompileGate,BATCH,MAX_HOLD_MS,MAX_FREEZE_MS,REST_MS} from './compile_gate.js';
 
 const path=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const skip=!path;
@@ -61,6 +61,15 @@ test('meshes outside the view are linked afterwards and never hold the frame',{s
   s.link(false);
   assert.deepEqual(s.compiled,['front','behind']);
   assert.equal(s.gate(s.scene,s.camera),true);
+});
+
+test('many meshes out of view are linked a few per frame, never in one stall (owner 12/22)',{skip},()=>{
+  const s=setup();s.link();
+  for(let i=0;i<BATCH*3+2;i++)s.add('m'+i,50);
+  for(let i=1;i<=4;i++){
+    assert.equal(s.gate(s.scene,s.camera),true);
+    assert.equal(s.compiled.length,Math.min(BATCH*3+2,BATCH*i));
+  }
 });
 
 test('a shader that never links cannot freeze the view, and old browsers are untouched',{skip},()=>{
