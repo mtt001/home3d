@@ -780,7 +780,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Diagonal pairs move together (trot). The hind foot of each pair lands a touch
   // after its partner, so a stride has four distinct footfalls. On stairs the
   // legs switch to a bounding hop: forelegs together, then hind legs together.
-  const WALK=[0,Math.PI,Math.PI*1.5,Math.PI*.5];
+  // A walk is a lateral sequence: each hind paw lands, then the fore paw of the same side.
+  const WALK=[0,Math.PI,Math.PI*.5,Math.PI*1.5];
   // A pivot can exhaust the paw lock before the normal swing. Take
   // a short recovery step instead of teleporting the planted pad.
   const recovery=legs.map(()=>({t:0,offset:new THREE.Vector3()}));
