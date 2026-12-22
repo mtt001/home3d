@@ -49,6 +49,15 @@ export function seatPose(item, originX = 0, originY = 0, from = null) {
   return { x:rootX, y:rootY, yaw, height, seatOffset:height - 40, arms: arms && { half: arms.half, top: (Number(item.elev) || 0) + arms.top }, worldX:rootX-originX, worldZ:rootY-originY };
 }
 
+// The nearest open floor in front of a seat at `x,y`, or null. Never behind it: there may be a wall.
+export function standBeside(free,{x,y,yaw}){
+  for(let r=0;r<=140;r+=10)for(const turn of [0,.4,-.4,.8,-.8,1.2,-1.2,1.6,-1.6]){
+    const p={x:x+Math.sin(yaw+turn)*r,y:y-Math.cos(yaw+turn)*r};
+    if(free(p.x,p.y))return p;
+  }
+  return null;
+}
+
 // Pick the sofa facing this screen, keeping the hips inside the cushion.
 export function tvSeat(items,screen){
   let best=null,score=Infinity;

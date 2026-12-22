@@ -71,6 +71,11 @@ test('actual owner rig reaches, keeps both shoes fixed and restores mixer transf
   pose.apply({phase:'ready',age:.9,weight:1,bend:0});const held=middle.quaternion.angleTo(rest);pose.restore();
   pose.apply({phase:'throw',age:.2,weight:.6,bend:0});const thrown=middle.quaternion.angleTo(rest);pose.restore();
   assert.ok(held>.8&&thrown<.05,`grip ${held} -> ${thrown}`);
+  // Come -> ready: the beckoning hand travels back to the swing instead of jumping there.
+  const hand=play=>{pose.apply(play);const p=pose.palm.getWorldPosition(new T.Vector3());pose.restore();return p;};
+  let last=hand({phase:'come',age:.35,weight:1,bend:0}),far=0;
+  for(let age=0;age<=.6;age+=1/30){const p=hand({phase:'ready',age,weight:1,bend:0});far=Math.max(far,p.distanceTo(last));last=p;}
+  assert.ok(far<14,'hand step per frame '+far);
   // Leash clip: both hands crouch to the two harness buckles at once.
   const buckles=[new T.Vector3(-25,28,-50),new T.Vector3(25,30,-46)];
   pose.apply({bend:1,reaches:[{side:'L',target:buckles[0],weight:1,style:'clip'},{side:'R',target:buckles[1],weight:1,style:'clip'}]});

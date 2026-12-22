@@ -83,3 +83,43 @@ test('the overview opens life mode after three quiet minutes, not while somethin
   on['home3d:command']();run(100);ready=false;run(100);ready=true;run(170);assert.equal(opened,0);
   run(15);assert.equal(opened,1);
 });
+
+// A wander stand-in: a sofa scene first, then whatever `kind` or `id` is set to.
+function sofaLife(){
+  dom();
+  const item={id:'tv'};
+  const seat={x:400,y:100,yaw:0};
+  const wander={get item(){return item;},get row(){return item.kind?null:[0,item.id,item.id];},begin(){},refused(){},stop(){}};
+  const life=createLife({host:{append(){},dataset:{}},select:storyAt,clock:()=>at(10),wander,stop(){},
+    begin:id=>({id,seat,end:{x:340,y:100},yaw:0,path:[]})});
+  life.toggle();
+  for(let i=0;i<90;i++)life.tick(1/30,true,false);
+  assert.ok(life.sitting&&life.pose.weight>.99,'on the sofa');
+  return {life,item};
+}
+test('off the sofa to a workout or the dogs he gets up with the pose, not in one frame',()=>{
+  const {life,item}=sofaLife();
+  item.kind=item.id='workout';
+  let n=0;for(;n<90&&life.active;n++)life.tick(1/30,true,false);
+  assert.ok(life.sitting,'still on the seat as he starts to get up');
+  let up=0;for(;up<90&&life.sitting;up++)life.tick(1/30,true,false);
+  assert.ok(up>12&&up<30,'frames on the seat while the pose goes: '+up);
+});
+test('a tap still takes him off the seat at once',()=>{
+  const {life}=sofaLife();
+  life.cancel();assert.equal(life.sitting,null);
+});
+test('staying on the seat for the next thing, the pose is never missing for a frame',()=>{
+  const {life,item}=sofaLife();
+  item.id='pad';
+  for(let i=0;i<150;i++){life.tick(1/30,true,false);assert.ok(life.pose,'frame '+i);}
+  assert.equal(life.pose.id,'pad');
+});
+test('beside a seat means open floor in front of it, never behind',async()=>{
+  const {standBeside}=await import('./fpv_seats.js');
+  const seat={x:0,y:0,yaw:0};   // faces -y
+  assert.deepEqual(standBeside(()=>true,seat),{x:0,y:0});
+  const front=standBeside((x,y)=>y<-45||y>5,seat);
+  assert.ok(front.y<-45&&Math.hypot(front.x,front.y)<80,JSON.stringify(front));
+  assert.equal(standBeside((x,y)=>y>5,seat),null);
+});
