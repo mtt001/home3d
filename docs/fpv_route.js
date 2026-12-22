@@ -9,6 +9,49 @@ export function consumeRoute(point, route, distance) {
   return point;
 }
 
+// A dog that will not get up (eating, nowhere to go): take the way round it.
+// Edits the live queue in place, once per dog; the last point never moves, and
+// if no clean bend clears the dog the way is left as it was.
+export function goRound(point, route, dog, free) {
+  if(!dog||!route.length||(route.round??=new Set()).has(dog.id))return false;
+  route.round.add(dog.id);
+  const c=Math.cos(dog.heading),s=Math.sin(dog.heading);
+  const gap=p=>{const t=limit((p.x-dog.x)*c+(p.y-dog.y)*s,19);return Math.hypot(p.x-dog.x-t*c,p.y-dog.y-t*s);};
+  const dense=[point];
+  for(const next of route){
+    const last=dense.at(-1),n=Math.max(1,Math.ceil(Math.hypot(next.x-last.x,next.y-last.y)/4));
+    for(let i=1;i<n;i++)dense.push({x:last.x+(next.x-last.x)*i/n,y:last.y+(next.y-last.y)*i/n});
+    dense.push(next);
+  }
+  const first=dense.findIndex(p=>gap(p)<30);
+  if(first<0)return false;
+  const last=dense.findLastIndex(p=>gap(p)<30),mid=dense[(first+last)>>1];
+  const line=(a,b,clear)=>{
+    const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/4)),out=[];
+    for(let i=1;i<=n;i++){
+      const p={x:a.x+(b.x-a.x)*i/n,y:a.y+(b.y-a.y)*i/n};
+      // Leaving a spot that is already close is fine, closing in on the dog is not.
+      if(!free(p.x,p.y)||gap(p)<Math.min(clear,gap(a)+i*.5,gap(b)+(n-i)*4))return null;
+      out.push(p);
+    }
+    return out;
+  };
+  // Widest first: room to spare, else just clear of the fur.
+  for(const clear of [30,23])for(const run of [40,64,24]){
+    const i0=Math.max(0,first-run/4),i1=Math.min(dense.length-1,last+run/4),a=dense[i0],b=dense[i1];
+    const l=Math.hypot(b.x-a.x,b.y-a.y)||1,nx=(a.y-b.y)/l,ny=(b.x-a.x)/l;
+    const lean=(mid.x-dog.x)*nx+(mid.y-dog.y)*ny>=0?1:-1;
+    for(const side of [lean,-lean])for(let out=clear;out<=clear+36;out+=6){
+      const via={x:dog.x+nx*side*out,y:dog.y+ny*side*out};
+      const one=line(a,via,clear),two=one&&line(via,b,clear);
+      if(!two)continue;
+      route.splice(0,route.length,...dense.slice(1,i0+1),...one,...two,...dense.slice(i1+1));
+      return true;
+    }
+  }
+  return false;
+}
+
 // Plan yaw: +X is right, -Y is forward. Use the direction of the unobstructed
 // leg, not the final tap: a doorway can be behind the owner's shoulder.
 const difference = (to, from) => Math.atan2(Math.sin(to - from), Math.cos(to - from));

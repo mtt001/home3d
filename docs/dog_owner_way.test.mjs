@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {makeDogBrain} from './dog_brain.js';
+import {createNav} from './fpv_nav.js';
+import * as R from './fpv_route.js';
+const {consumeRoute}=R,goRound=(...a)=>R.goRound(...a);
+
+const model=()=>JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+// Legs and feet (-10 to 16 cm along his way, 12 cm half width) against a dog's body line.
+function overlap(o,yaw,d){
+  let best=Infinity;
+  for(let u=-10;u<=16;u+=1)for(let v=-19;v<=19;v+=1)best=Math.min(best,
+    Math.hypot(o.x+u*Math.sin(yaw)-d.x-v*Math.cos(d.heading),o.y-u*Math.cos(yaw)-d.y-v*Math.sin(d.heading)));
+  return 23-best;
+}
+// 瑪吉 is sent to lie on the straight line he is about to walk, then he walks it.
+function walkThrough(dogAt){
+  const m=model(),brain=makeDogBrain(m,m.furniture),nav=createNav(m,()=>m.furniture),owner={x:640,y:320,yaw:Math.PI/2};
+  brain.setLivingRoom({hour:14});
+  assert.ok(brain.playMove(brain.poses[0].id,dogAt,95,{}));
+  assert.ok(brain.playMove(brain.poses[1].id,{x:240,y:600},95,{}));
+  for(let i=0;i<300;i++)brain.update(.1);
+  const dog=brain.poses[0],start={x:dog.x,y:dog.y};
+  assert.ok(Math.hypot(start.x-dogAt.x,start.y-dogAt.y)<25,'she is on his way');
+  const route=[];for(let x=644;x<=900;x+=4)route.push({x,y:320});
+  brain.setLivingRoom({hour:14,owner,ownerPath:route});
+  let point={x:640,y:320},deepest=0,jump=0,last={...start},t=0;
+  while(route.length&&t<6){
+    Object.assign(owner,point);
+    const d=brain.update(1/30)[0];
+    point=consumeRoute(point,route,139/30*(brain.ownerStride??1));t+=1/30;
+    deepest=Math.max(deepest,overlap(point,owner.yaw,d));
+    jump=Math.max(jump,Math.hypot(d.x-last.x,d.y-last.y));last={x:d.x,y:d.y};
+    assert.ok(nav.free(d.x,d.y),'she stays on open floor at '+d.x.toFixed()+','+d.y.toFixed());
+  }
+  return {deepest,jump,t,moved:Math.hypot(last.x-start.x,last.y-start.y),arrived:!route.length};
+}
+test('a dog on his way gets up and steps aside, and he is at most a second later',()=>{
+  const r=walkThrough({x:780,y:320});
+  assert.ok(r.arrived,'he gets there');
+  assert.ok(r.t<=260/139+1,'arrival '+r.t.toFixed(2)+' s');
+  assert.ok(r.moved>20,'she stepped '+r.moved.toFixed()+' cm');
+  assert.ok(r.deepest<2,'deepest overlap '+r.deepest.toFixed(1)+' cm');
+  assert.ok(r.jump<=85/30+.1,'steps, no slide: '+r.jump.toFixed(1)+' cm in a frame');
+});
+test('a dog at his feet: he waits a moment, never longer than a second',()=>{
+  const r=walkThrough({x:680,y:320});
+  assert.ok(r.arrived&&r.t<=260/139+1,'arrival '+r.t.toFixed(2)+' s');
+});
+test('he walks round a dog that is eating, in one smooth bend',()=>{
+  const point={x:640,y:320},route=[];for(let x=644;x<=900;x+=4)route.push({x,y:320});
+  const dog={id:'d',x:780,y:322,heading:Math.PI/2},gap=p=>Math.hypot(p.x-dog.x,p.y-dog.y-Math.max(-19,Math.min(19,p.y-dog.y)));
+  assert.ok(goRound(point,route,dog,()=>true));
+  assert.ok(route.every(p=>gap(p)>=22.9),'clear of her');
+  assert.deepEqual(route.at(-1),{x:900,y:320});
+  assert.equal(goRound(point,route,dog,()=>true),false,'once per dog');
+});

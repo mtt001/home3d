@@ -308,14 +308,14 @@ export function makeDogBrain(model, items) {
     return true;
   }
   // Where the dog will be after `k` more centimetres of its route.
-  function ahead(a,k){
+  function ahead(a,k,out={}){
     let x=a.item.x,y=a.item.y,h=a.item.angle||0;
     for(let i=a.pathIndex;i<a.path.length&&k>0;i++){
       const n=a.path[i],d=Math.hypot(n.x-x,n.y-y);
       if(d<.01)continue;
       const s=Math.min(1,k/d);h=Math.atan2(n.y-y,n.x-x);x+=(n.x-x)*s;y+=(n.y-y)*s;k-=d;
     }
-    return {x,y,h};
+    out.x=x;out.y=y;out.h=h;return out;
   }
   // Follow-the-leader for two dogs sent the same way (`play.behind`): one sets
   // off first and the other keeps its distance, easing off and on again instead
@@ -381,6 +381,135 @@ export function makeDogBrain(model, items) {
     const keen=d=>d.state==='eat'?3:d.life?2:d.state==='down'?1:0;
     for(const mover of [...agents].sort((x,y)=>keen(x)-keen(y)))
       if(stepAside(mover===a?b:a,mover,true)){mover.nextAction=null;return;}
+  }
+  // Making way for him (owner 12/22: the dogs must not be walked through).
+  // His next stretch of floor is sampled once a step; a dog on it gets up and
+  // steps to the side, one about to cross it waits, and he slows for at most a second.
+  const REACH=200,STEP_CM=10,AHEAD=30,SPOTS=[30,40,50,60,72,84,96];
+  const way=new Float64Array((REACH/STEP_CM+2)*3);
+  let wayN=0,stuck=null,stride=1,waited=0,lastX=NaN,lastY=NaN,velX=0,velY=0,idle=0;
+  const addWay=(x,y,d)=>{way[wayN*3]=x;way[wayN*3+1]=y;way[wayN*3+2]=d;wayN++;};
+  const soon={x:0,y:0,h:0};
+  function traceWay(owner,path,dt){
+    const moved=Number.isFinite(lastX)?Math.hypot(owner.x-lastX,owner.y-lastY):0;
+    if(moved>.3&&moved<30){velX=(owner.x-lastX)/moved;velY=(owner.y-lastY)/moved;idle=0;}else idle+=dt;
+    lastX=owner.x;lastY=owner.y;wayN=0;
+    if(path?.length){
+      let x=owner.x,y=owner.y,done=0,next=0;
+      addWay(x,y,0);next=STEP_CM;
+      for(let i=0;i<path.length&&next<=REACH;i++){
+        const q=path[i],d=Math.hypot(q.x-x,q.y-y);
+        while(next<=done+d&&next<=REACH){const k=(next-done)/d;addWay(x+(q.x-x)*k,y+(q.y-y)*k,next);next+=STEP_CM;}
+        done+=d;x=q.x;y=q.y;
+      }
+      if(next<=REACH&&done>0)addWay(x,y,done);
+    }else if(idle<.15&&(velX||velY))   // steered by hand: straight on for a second
+      for(let d=0;d<=120;d+=STEP_CM)addWay(owner.x+velX*d,owner.y+velY*d,d);
+  }
+  // Distance along his way to where a dog lying at (x,y,h) would be in it, or -1.
+  function onWay(x,y,h,clear=AHEAD){
+    const c=Math.cos(h),n=Math.sin(h);
+    for(let i=0;i<wayN;i++){
+      const dx=way[i*3]-x,dy=way[i*3+1]-y,t=clamp(dx*c+dy*n,-BODY,BODY);
+      if((dx-t*c)**2+(dy-t*n)**2<clear*clear)return way[i*3+2];
+    }
+    return -1;
+  }
+  const yields=a=>!a.visit&&!(a.reserved&&a.pathIndex>=a.path.length&&!a.dodge)&&!a.guidePaused&&!a.guideRoute&&!a.guideTarget&&a.item.visible!==false&&
+    a.nextAction!=='pair'&&a.state!=='eat'&&!a.lapTarget&&!a.play?.life&&!a.play?.trip&&!(a.play&&a.pathIndex<a.path.length);
+  function clearFloor(x,y){
+    return free(cellOf({x,y}))&&!nav.active.some(f=>pointInItem(x,y,f,2));
+  }
+  // A free place off his way, reached in a straight line: the shortest walk
+  // first, and rather out to the side than back towards him.
+  function asideSpot(a){
+    let best=null,score=Infinity;
+    const ox=way[0],oy=way[1];
+    for(const out of SPOTS)for(let n=0;n<16;n++){
+      const h=n*Math.PI/8,c=Math.cos(h),sn=Math.sin(h),x=a.item.x+c*out,y=a.item.y+sn*out;
+      const cost=out+Math.max(0,45-Math.hypot(x-ox,y-oy))*3+Math.abs(wrap(h-(a.item.angle||0)))*4;
+      if(cost>=score||onWay(x,y,h)>=0||!clearFloor(x,y))continue;
+      if(agents.some(b=>b!==a&&(bodyGap({x,y},h,b.item,b.item.angle||0)<SOLID||b.dodge&&Math.hypot(b.dodge.x-x,b.dodge.y-y)<40)))continue;
+      let open=true;
+      for(let d=CELL/2;d<out&&open;d+=CELL/2)open=d<CELL||clearFloor(a.item.x+c*d,a.item.y+sn*d);
+      if(open){score=cost;best={x,y};}
+    }
+    return best;
+  }
+  function standFor(a,pose,state='stand'){
+    pose.id=a.item.id;pose.x=a.item.x;pose.y=a.item.y;pose.heading=a.item.angle||0;pose.speed=a.speed;
+    pose.state=state;pose.phase=a.phase;pose.role=null;pose.excitement=excitementOf(a,a.speed);pose.standImmediate=false;
+    pose.activity=undefined;pose.focus=null;
+  }
+  // True while this dog is busy getting out of the way.
+  function yieldStep(a,pose,dt){
+    let d=a.dodge;
+    if(!d){
+      if(!wayN||!yields(a))return false;
+      const walking=a.pathIndex<a.path.length,here=onWay(a.item.x,a.item.y,a.item.angle||0);
+      if(here<0){
+        // Not in it yet: a dog about to cross in front of his feet lets him by.
+        if(!walking)return false;
+        for(let k=18;k<=40;k+=22){
+          const p=ahead(a,k,soon),s=onWay(p.x,p.y,p.h);
+          if(s>=0&&s<150){a.speed=0;a.stride=0;standFor(a,pose);return true;}
+        }
+        return false;
+      }
+      if(a.clock<a.spotAt)return false;
+      const spot=asideSpot(a);
+      if(!spot){a.spotAt=a.clock+.3;return false;}
+      // Up from the floor first, then the steps.
+      d=a.dodge={x:spot.x,y:spot.y,up:['down','rest','sit','stretch'].includes(pose.state)?.3:0,state:a.state,walking,still:0,h:a.item.angle||0};
+      a.speed=0;
+    }
+    if(!yields(a)){a.dodge=null;return false;}
+    const dx=d.x-a.item.x,dy=d.y-a.item.y,far=Math.hypot(dx,dy);
+    if(d.up>0){d.up-=dt;standFor(a,pose);return true;}
+    if(far>1){
+      // Its own heading: a resting dog's routine would otherwise turn it back.
+      const turn=wrap(Math.atan2(dy,dx)-d.h);
+      d.h=a.item.angle=wrap(d.h+clamp(turn,-dt*7,dt*7));
+      // Paws go where the nose points: turn first, then walk, easing in and out.
+      const want=Math.abs(turn)<.5?Math.min(85,Math.max(25,far*4)):0;
+      a.speed=clamp(want,a.speed-dt*400,a.speed+dt*260);
+      const step=Math.min(far,a.speed*dt);
+      a.item.x+=Math.cos(d.h)*step;a.item.y+=Math.sin(d.h)*step;
+      a.phase=(a.phase+dt*a.speed*.18)%TAU;
+      if((d.still+=dt)>3)d.x=a.item.x,d.y=a.item.y;
+      standFor(a,pose,'walk');return true;
+    }
+    a.speed=0;a.item.angle=d.h;
+    if(onWay(a.item.x,a.item.y,d.h)>=0){
+      // He changed course, or it stopped short: look again.
+      a.dodge=null;standFor(a,pose);return true;
+    }
+    if(wayN&&onWay(a.item.x,a.item.y,a.item.angle||0,AHEAD+25)>=0){standFor(a,pose);return true;}
+    a.dodge=null;
+    if(d.walking&&a.goal){
+      const path=findPath(a.item,a.goal);
+      if(path.length){a.path=path;a.pathIndex=0;}
+    }else{a.path=[];a.pathIndex=0;a.until=Math.max(a.until,a.clock+2);}
+    return false;
+  }
+  // The share of his stride he takes: less behind a dog still in the way, for a second at most.
+  function ownerPace(owner,dt){
+    let want=1;stuck=null;
+    // One that stays where it is, for him to walk round.
+    for(let i=0;i<agents.length;i++){
+      const a=agents[i];
+      if(!a.dodge&&a.item.visible!==false&&!a.visit&&(a.state==='eat'&&a.pathIndex>=a.path.length||a.spotAt>a.clock)&&
+        onWay(a.item.x,a.item.y,a.item.angle||0,28)>=0)stuck=poses[i];
+    }
+    if(wayN>1)for(const a of agents){
+      if(a.item.visible===false||a.visit&&a.visit.phase!=='crouch'||a.lapTarget||a.play?.trip||a.state==='eat'&&!a.dodge)continue;   // waiting for a meal to end helps nobody
+      const s=onWay(a.item.x,a.item.y,a.item.angle||0,25);
+      if(s<0||s>60||(a.item.x-owner.x)*(way[3]-way[0])+(a.item.y-owner.y)*(way[4]-way[1])<0)continue;
+      want=Math.min(want,clamp((s-10)/40,0,1));
+    }
+    if(want===1)waited=Math.max(0,waited-dt*.5);
+    else if((waited+=(1-want)*dt)>.8)want=1;
+    stride=clamp(want,stride-dt*8,stride+dt*5);
   }
   // Returns the share of its stride the dog may take now.
   function giveWay(a,dt){
@@ -1029,6 +1158,8 @@ export function makeDogBrain(model, items) {
       return;
     }
     life?.tick?.(room,blocked,routine?.phase);
+    const walker=!exercise&&room?.owner;
+    if(walker){traceWay(walker,room.ownerPath,dt);ownerPace(walker,dt);}else{wayN=0;stride=1;lastX=NaN;}
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
       pose.playArrived=false;
@@ -1039,7 +1170,8 @@ export function makeDogBrain(model, items) {
       if(a.asked&&!(a.clock<a.want)&&!a.visit&&!a.reserved)a.asked=false;
       const sofaBlocked=a.asked?exercise||!room||room.busy||bout||agents.some(b=>held(b)||b.guidePaused||b.guideTarget||b.guideRoute):blocked;
       if(!a.life&&sofaStep(a,pose,dt,sofaBlocked))continue;
-      if(exercise){workout.update?.(a,pose,cue,dt,room.onWorkoutBark);continue;}
+      if(exercise){a.dodge=null;workout.update?.(a,pose,cue,dt,room.onWorkoutBark);continue;}
+      if(yieldStep(a,pose,dt))continue;
       if(a.play?.trick==='spin'&&!a.play.done)trickStep(a,pose);
       else if(Number.isFinite(a.play?.heading)){
         a.item.angle=wrap((a.item.angle||0)+clamp(wrap(a.play.heading-(a.item.angle||0)),-dt*5,dt*5));
@@ -1142,7 +1274,7 @@ export function makeDogBrain(model, items) {
     return poses;
   }
 
-  return { get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
+  return { get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return agents.some(a=>a.nextAction==='pair');},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},

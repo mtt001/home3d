@@ -881,7 +881,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         autoSeat = null; route = []; if (marker) marker.visible = false;
       }
       const f = forward / Math.max(1, length), r = right / Math.max(1, length);
-      const distance = 150 * Math.min(0.1, Math.max(0, dt));
+      const distance = 150 * Math.min(0.1, Math.max(0, dt)) * (getDogBrain?.()?.ownerStride??1);
       const ease=1-Math.exp(-stepTime*(length?12:22));
       const x=Math.sin(yaw)*f+Math.cos(yaw)*r,y=-Math.cos(yaw)*f+Math.sin(yaw)*r;
       const onFoot=length>0 && events.avatarEnabled() && avatar.root.visible &&
@@ -915,6 +915,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         const dogId=guide.guidedDogId,dog=getDogBrain?.()?.poses?.find(p=>p.id===dogId),total=routeLength(guidePath);
         if(dog){const humanAt=routeProgress(point,guidePath),dogAt=routeProgress(dog,guidePath),limit=dogAt>=total-40?total:Math.max(0,dogAt-38);remaining=Math.min(remaining,Math.max(0,limit-humanAt));}
       }
+      if(!autoNavigate?.guide)RouteMotion.goRound?.(point,route,getDogBrain?.()?.ownerBlock,nav.free);
+      // Behind a dog that is still getting out of the way he eases off (dog_brain.js).
+      const pace=autoNavigate?.guide?1:getDogBrain?.()?.ownerStride??1;
+      remaining*=pace; routeSpeed*=pace;
       point=consumeRoute(point,route,remaining);
       if (autoNavigate && autoNavigate.guide) miniMap.setRoute?.(route.length ? [point, ...route] : []);
       else if (autoNavigate && route.length) drawMapRoute();
@@ -1232,6 +1236,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:WORKOUT_SPACE}:null;},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},
+    // Where he is walking to, for the dogs to keep out of; the live queue, never a copy.
+    get walkPath(){return active&&route.length&&!autoNavigate?.guide?route:null;},
     get playBlocked(){return active&&(life.active||guide.isGuiding||!!autoNavigate||!!route.length||cardboard?.isActive());},
     resumeWorldEntry() { enteringWorld = false; worldEntry.disabled = false; }, get active() { return active; }, setActive, update, refresh:() => nav.refresh(), restoreOcclusion, setDisplayAvatar, setCardboard(module) { cardboard = module; cardboard?.refresh(); }, get displayAvatar() { return displayAvatar; }};
 }
