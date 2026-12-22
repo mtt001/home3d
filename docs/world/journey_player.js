@@ -686,32 +686,6 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
       const [a,,b]=transform.sceneToWorld(p[0]-cx,p[1],p[2]-cy,cx,cy);return [a,b];
     }):[];
-    markers.visible=mode.value!=='first';
-    if(markers.visible){
-      const positions=[s.position,...dogPositions];
-      ownerRing.visible=true;
-      ownerRing.position.set(positions[0][0]-cx,positions[0][1]+205,positions[0][2]-cy);
-      // Far zoom: the markers grow with the lens distance (about 22 px on screen) and the owner gets a soft beam, so the party
-      // stays findable at 50-150 m. Below 8 m they keep their small size and the beam is off.
-      const vh=renderer.domElement?.clientHeight||800,cam=camera.position;
-      const ownerDistance=Math.hypot(ownerRing.position.x-cam.x,ownerRing.position.y-cam.y,ownerRing.position.z-cam.z);
-      const ownerScale=markerScale(ownerDistance,camera.fov,vh,70);
-      ownerRing.scale.set(ownerScale,ownerScale,ownerScale);
-      const beam=beamOpacity(ownerDistance),px=pixelCm(ownerDistance,camera.fov,vh);
-      ownerBeam.group.visible=beam>.01;
-      if(ownerBeam.group.visible){
-        ownerBeam.group.position.copy(ownerRing.position);
-        ownerBeam.shaft.scale.set(px*5,px*110,px*5);ownerBeam.pin.scale.set(px*7,px*7,px*7);ownerBeam.pin.position.y=px*114;
-        ownerBeam.shaft.material.opacity=.35*beam;ownerBeam.pin.material.opacity=.95*beam;
-      }
-      dogRings.forEach((g,i)=>{
-        const [a,b,c]=positions[i+1];g.position.set(a-cx,b+DOG_RING_HEIGHT,c-cy);
-        const dogScale=markerScale(Math.hypot(g.position.x-cam.x,g.position.y-cam.y,g.position.z-cam.z),camera.fov,vh);
-        g.scale.set(dogScale,dogScale,dogScale);
-        const n=ringNormal([g.position.x,g.position.y,g.position.z],[camera.position.x,camera.position.y,camera.position.z]);
-        g.quaternion.setFromUnitVectors(ringUp.set(0,0,1),ringAxis.set(n[0],n[1],n[2]));
-      });
-    }
     const smooth=(d,r)=>{const t=Math.max(0,Math.min(1,1-d/r));return t*t*(3-2*t);};
     const partyPositions=[s.position,...dogPositions];
     const proximity=(tx,ty,tz,r)=>Math.max(...partyPositions.map(([a,b,c])=>smooth(Math.hypot(a-tx,b-ty,c-tz),r)));
@@ -805,6 +779,35 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
+    // Everything sized or centred by the lens comes after the lens is placed: the home page's life scenes write the
+    // camera before every walk frame, and reading it earlier made giant rings and a beam at signal stops.
+    lighting?.followCamera?.();
+    markers.visible=mode.value!=='first';
+    if(markers.visible){
+      const positions=[s.position,...dogPositions];
+      ownerRing.visible=true;
+      ownerRing.position.set(positions[0][0]-cx,positions[0][1]+205,positions[0][2]-cy);
+      // Far zoom: the markers grow with the lens distance (about 22 px on screen) and the owner gets a soft beam, so the party
+      // stays findable at 50-150 m. Below 8 m they keep their small size and the beam is off.
+      const vh=renderer.domElement?.clientHeight||800,cam=camera.position;
+      const ownerDistance=Math.hypot(ownerRing.position.x-cam.x,ownerRing.position.y-cam.y,ownerRing.position.z-cam.z);
+      const ownerScale=markerScale(ownerDistance,camera.fov,vh,70);
+      ownerRing.scale.set(ownerScale,ownerScale,ownerScale);
+      const beam=beamOpacity(ownerDistance),px=pixelCm(ownerDistance,camera.fov,vh);
+      ownerBeam.group.visible=beam>.01;
+      if(ownerBeam.group.visible){
+        ownerBeam.group.position.copy(ownerRing.position);
+        ownerBeam.shaft.scale.set(px*5,px*110,px*5);ownerBeam.pin.scale.set(px*7,px*7,px*7);ownerBeam.pin.position.y=px*114;
+        ownerBeam.shaft.material.opacity=.35*beam;ownerBeam.pin.material.opacity=.95*beam;
+      }
+      dogRings.forEach((g,i)=>{
+        const [a,b,c]=positions[i+1];g.position.set(a-cx,b+DOG_RING_HEIGHT,c-cy);
+        const dogScale=markerScale(Math.hypot(g.position.x-cam.x,g.position.y-cam.y,g.position.z-cam.z),camera.fov,vh);
+        g.scale.set(dogScale,dogScale,dogScale);
+        const n=ringNormal([g.position.x,g.position.y,g.position.z],[camera.position.x,camera.position.y,camera.position.z]);
+        g.quaternion.setFromUnitVectors(ringUp.set(0,0,1),ringAxis.set(n[0],n[1],n[2]));
+      });
+    }
     // A locator seen edge-on above the head can fill the whole lift on close approaches.
     // Keep the distant locators; up close the bright rings cover faces and leashes.
     if(markers.visible && mode.value==='follow' && camera.position.distanceTo(avatar.root.position)<620)

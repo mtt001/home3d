@@ -128,7 +128,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
     syncShelters();
     rain?.update?.(position,raining?(outdoor??1):0,Math.min(.1,dt));
     if(duskLights.WET)duskLights.WET.value=raining?(outdoor??1):0;
-    sky.position.copy(camera.position);
+    followCamera();
     direction.copy(sun.position).sub(sun.target.position).normalize();
     skyMaterial.uniforms.sunDir.value.copy(direction);
     const [x,y,z]=position,[wx,,wz]=context.transform.sceneToWorld(x,y,z,cx,cy);
@@ -201,7 +201,9 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
     }
   }
   setTime('morning');
-  return {setTime,update,dispose(){
+  // The sky dome stays centred on the lens that draws the frame (journey_player.js calls this after placing it).
+  const followCamera=()=>sky.position.copy(camera.position);
+  return {setTime,update,followCamera,dispose(){
     rain?.dispose?.();puddles?.dispose?.();unregisterFar?.();scene.remove(sky,root);skyGeometry.dispose();skyMaterial.dispose();lampGeometry.dispose();
     lampBody.dispose();carLight.dispose();lit.dispose();unlit.dispose();bulbGeometry.dispose();fixtureGeometry.dispose();
     nightClock.setWalkPeriod?.(null);daylight.setPeriod(previous);if(duskLights.WET)duskLights.WET.value=0;
