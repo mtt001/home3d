@@ -214,3 +214,18 @@ test('R4 rig wiring: eased sit, seated pass, resting hands, fist and bend gaze a
   assert.match(rig, /bendK/);
   assert.match(rig, /gearWanted\.pack && !seated && sitE < 0\.25/);
 });
+
+test('seated, his elbows rest by his sides with the hands towards the knees, not akimbo (12/22)', { skip }, async () => {
+  for (const seat of [41, 45, 53.5]) {
+    const { avatar, at, stand, sit } = await make();
+    stand(); sit(seat);
+    for (const side of ['l', 'r']) {
+      const shoulder = at('upperarm' + side), elbow = at('lowerarm' + side), palm = at('palm' + side);
+      const knee = at('lowerleg' + side), spread = Math.abs(elbow.x) - Math.abs(shoulder.x);
+      // Hands half way up the thigh left 20-21 cm to the knee and pushed the elbows 2-10 cm wider.
+      assert.ok(Math.hypot(palm.x - knee.x, palm.z - knee.z) < 16, `${seat} cm ${side}: hand towards the knee`);
+      assert.ok(spread < (seat < 45 ? 8.7 : 6.2), `${seat} cm ${side}: elbow ${spread.toFixed(1)} cm outside the shoulder`);
+    }
+    avatar.hide();
+  }
+});

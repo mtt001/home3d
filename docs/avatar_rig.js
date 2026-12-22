@@ -808,10 +808,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     return true;
   }
   // The top of a seated thigh, where a resting hand lies (world point, `lift` cm above the thigh's centre line).
-  function thighTop(i, out, lift = 6.8) {
+  function thighTop(i, out, lift = 6.8, along = .5) {
     const l = leg[i];
     hipW.setFromMatrixPosition(l.thigh.matrixWorld); kneeW.setFromMatrixPosition(l.shin.matrixWorld);
-    return out.copy(hipW).lerp(kneeW, 0.5).addScaledVector(Y, lift);
+    return out.copy(hipW).lerp(kneeW, along).addScaledVector(Y, lift);
   }
 
   function restore() {
@@ -1177,6 +1177,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
+  const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
   const seatPlay = { reaches: [
     { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest' },
     { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest' }
@@ -1674,7 +1675,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       armsT += ((seated && seatArms && Number.isFinite(seatArms.half) && Number.isFinite(seatArms.top) ? 1 : 0) - armsT) * (1 - Math.exp(-smoothDt * 6));
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
-        gait.thighTop(i, reach.target); reach.weight = k;
+        // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
+        gait.thighTop(i, reach.target, 6.8, SEAT_HAND); reach.weight = k;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
