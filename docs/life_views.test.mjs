@@ -26,15 +26,21 @@ const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 applyKitchenPhoto(M.furniture);   // same kitchen as index.html
 const nav=createNav(M,()=>M.furniture);
 
-// Kitchen and balcony: the lens stands ahead of his shoulder line, so his face and both
-// hands show. Both sat at or behind profile, filming the back of his head and shoulder.
-for(const id of ['cook','balcony'])test(`${id} close shots look back at his face and hands`,()=>{
-  const a=station(id,M.furniture,nav,nav.spawn());
+const shot=(a,t)=>direct({dx:0,dz:100,y:150,targetY:80},a.end,M.walls,{...a,t,weight:1});
+const ahead=(a,v)=>(v.dx*Math.sin(a.yaw)-v.dz*Math.cos(a.yaw))/Math.hypot(v.dx,v.dz);
+
+// Balcony: the lens stands ahead of his shoulder line, so face, hands, can and plant show.
+test('balcony close shots look back at his face and hands',()=>{
+  const a=station('balcony',M.furniture,nav,nav.spawn());
   for(const t of [13,20,27,35,41]){
-    const v=direct({dx:0,dz:100,y:150,targetY:80},a.end,M.walls,{...a,t,weight:1});
-    const r=Math.hypot(v.dx,v.dz);
-    const ahead=(v.dx*Math.sin(a.yaw)-v.dz*Math.cos(a.yaw))/r;
-    assert.ok(ahead>.25,`t=${t} ahead=${ahead.toFixed(2)}`);
-    assert.ok(r>55,`t=${t} radius=${r.toFixed(0)}`);
+    const v=shot(a,t);
+    assert.ok(ahead(a,v)>.25,`t=${t} ahead=${ahead(a,v).toFixed(2)}`);
+    assert.ok(Math.hypot(v.dx,v.dz)>55,`t=${t}`);
   }
+});
+
+// Cook: a clean side view. Further round to the front the range hood covers his head.
+test('cook close shots stay at his side, clear of the range hood',()=>{
+  const a=station('cook',M.furniture,nav,nav.spawn());
+  for(const t of [13,16,27,30,35]) assert.ok(Math.abs(ahead(a,shot(a,t)))<.25,`t=${t} ahead=${ahead(a,shot(a,t)).toFixed(2)}`);
 });
