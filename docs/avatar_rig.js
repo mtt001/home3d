@@ -1016,6 +1016,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     bone.updateMatrixWorld(true);
   }
   const midOf = (a, b, out) => out.setFromMatrixPosition(a.matrixWorld).add(tip.setFromMatrixPosition(b.matrixWorld)).multiplyScalar(0.5);
+  const RAISE = 4.5;   // cm, shoulder blade with the arm straight up
+  const climbs = [0, 0];   // the hands go up by the same amount, or the elbows would bend
   function exercise(spec, w, exiting) {
     if (!ready || !legAxesReady || !bodyBone || !spec || w <= 0.001) return false;
     if (!touched) saveRest();
@@ -1076,7 +1078,17 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
     // Rotate each collarbone about its own joint. The shoulder socket
     // travels around an ellipse while the arm IK keeps the hands relaxed.
-    if (spec.protract || spec.shrug) {
+    // A raised arm takes its shoulder blade along: past shoulder height the socket climbs a few
+    // centimetres. With the socket left behind, the shirt folded into a hook in the armpit.
+    const climb = i => {
+      const arm = i ? parts.armR : parts.armL, h = spec.hands[i];
+      if (!arm || h.floor) return 0;
+      const above = h.u - (exTmp.setFromMatrixPosition(arm.matrixWorld).y - root.position.y);
+      // In the triceps stretch the other hand holds this elbow: leave the socket where that grip expects it.
+      return RAISE * THREE.MathUtils.smoothstep(above, 2, 58) * (1 - (spec.overhead || 0));
+    };
+    climbs[0] = climb(0); climbs[1] = climb(1);
+    if (spec.protract || spec.shrug || climbs[0] || climbs[1]) {
       for (let i = 0; i < 2; i++) {
         const clavicle = shoulders[i], arm = i ? parts.armR : parts.armL;
         if (!clavicle || arm.parent !== clavicle) continue;
@@ -1085,7 +1097,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         // The bind-pose clavicle already rises ~8 cm over an 11 cm bone.
         // Turning it further by itself pinches the shoulders into the neck.
         // Let the shoulder blade glide up the ribcage as the collarbone arcs.
-        const lift=(spec.shrug || 0)*w;
+        const lift=((spec.shrug || 0)+climbs[i])*w;
         exDir.y += .28*lift;
         const guide = shirtGuides[i];
         if (guide) arm.getWorldPosition(armAtRest);
@@ -1149,7 +1161,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     return true;
   }
   const firstPhase = clock => leg[0].pivotLift > .01 && clock - lastClock < .12 ? 0 : .5;
-  return { apply, restore, ready, firstPhase, parts, sit, thighTop, kneel, heelLift, exercise, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
+  return { apply, restore, ready, firstPhase, parts, sit, thighTop, kneel, heelLift, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }
 
 /**
@@ -1564,7 +1576,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         exHandM.makeBasis(exX, exY, exZ); exHandQ.setFromRotationMatrix(exHandM);
         for (let i = 0; i < 2; i++) {
           const h = exLast.hands[i];
-          gait.place(h.s, h.f, h.u, exTarget);
+          gait.place(h.s, h.f, h.u + (gait.climbs?.[i] || 0), exTarget);
           const tap=Math.max(0,(i ? 1 : -1)*exLast.kneeTap);
           const hand=tap ? tapQ.multiplyQuaternions(exHandQ,tapOffset[i]) : h.floor>0 ? exHandQ : null;
           playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand, palmWeight: tap||h.floor,

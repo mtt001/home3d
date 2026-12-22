@@ -101,7 +101,7 @@ export function mountPortrait(T,root,source,perform){
   g.boundingSphere=source.boundingSphere.clone();
   const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()},capOn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-silver-cap';
+  material.customProgramCacheKey=()=> 'owner-v7-r5-silver-cap-scalp';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression,capOn});
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
@@ -597,6 +597,9 @@ if(detail.w>.25&&detail.w<1.5){
   else done=secondarySkin(bare);
   // In a dim room his face catches a little more light than the walls do, as a photographer would light it.
   outgoingLight=soften(bare,done)*exposure*mix(1.38,1.,smoothstep(.12,.85,bright));
+  // Scalp under the hair at the back: hair-coloured, so gaps between the locks don't show as pale holes.
+  float scalp=(1.-smoothstep(-.20,-.12,place.z))*smoothstep(-.15,-.09,place.y);
+  outgoingLight=mix(outgoingLight,vec3(.0125,.0108,.0112)*exposure,scalp);
 }
 if(detail.w< -1.5)outgoingLight=wetEye()*clamp(exposure*1.15,vec3(.12),vec3(1.1));else if(detail.w<-.5) {
        outgoingLight=whiten(hairLight(outgoingLight),exposure);
