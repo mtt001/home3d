@@ -31,7 +31,7 @@ async function load() {
   return rig;
 }
 
-import {day,scheduled,station,createLife} from './owner_life.js';
+import {day,scheduled,station,createLife,looking,opensInLife} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const nav=createNav(M,()=>M.furniture);
@@ -104,4 +104,29 @@ test('camera clearance across cuts, dolly and blends',()=>{
     }
   }
   console.log({min});
+});
+test('launch and reload open in life mode unless the link asks for another view',()=>{
+  assert.ok(opensInLife('',''));
+  assert.ok(opensInLife('?v=5470b42&device=ipad13','#area'));
+  for(const q of ['?start=overview','?view=living','?camera=1','?fpv=1','?tower=1','?street=1','?journey=1','?worldReturn=1'])
+    assert.equal(opensInLife(q,''),false,q);
+  assert.equal(opensInLife('','#layout=abc'),false);
+});
+test('looking around keeps the routine running, a button or key still stops it',()=>{
+  const handlers={};
+  globalThis.window={addEventListener:(k,f)=>handlers[k]=f};
+  globalThis.document={createElement:()=>({style:{}})};
+  const life=createLife({host:{append(){},dataset:{}},begin:id=>({id}),stop(){}});
+  const canvas={id:'view3d',closest:()=>null}, zoom={closest:s=>s==='.fpv-orbit'?{}:null}, other={closest:()=>null};
+  life.toggle();
+  for(const type of ['pointerdown','touchstart','wheel'])handlers[type]({type,target:canvas});
+  handlers.pointerdown({type:'pointerdown',target:zoom});
+  handlers.pointermove({type:'pointermove',target:other});
+  assert.ok(life.active);
+  handlers.pointerdown({type:'pointerdown',target:other});assert.equal(life.active,false);
+  life.toggle();handlers.keydown({type:'keydown',target:other});assert.equal(life.active,false);
+  life.tick(40,true,false);handlers.pointermove({type:'pointermove',target:other});life.tick(40,true,false);
+  assert.equal(life.active,false,'hovering restarts the idle clock');
+  assert.equal(looking(null),false);
+  delete globalThis.window;delete globalThis.document;
 });

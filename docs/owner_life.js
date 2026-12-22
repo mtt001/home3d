@@ -103,6 +103,18 @@ export function station(id,items,nav,start){
   return null;
 }
 
+// The 3D canvas and its zoom / auto-view buttons only move the camera.
+export const looking=target=>target?.id==='view3d'||!!target?.closest?.('.fpv-orbit');
+
+// Launch and reload open on the household routine (owner 12/22). Links that ask for a
+// particular place or layout keep their own view; ?start=overview opts out.
+export function opensInLife(search='',hash=''){
+  if(/^#layout=/.test(hash))return false;
+  const query=new URLSearchParams(search);
+  if(query.get('start')==='overview'||query.get('journey')==='1'||query.get('worldReturn')==='1')return false;
+  return !['view','camera','fpv','tower','street'].some(key=>query.has(key));
+}
+
 export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled}){
   let replay=null;
   const time=()=>replay??clock();
@@ -153,6 +165,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   }
   function input(e){
     if(replay!==null)return;
+    // Looking around is not an interruption (owner 12/22): hovering, orbiting, panning and
+    // zooming only restart the idle clock. A tap on the scene moves him and cancels in fpv.js.
+    if(e?.type==='pointermove'||looking(e?.target)){idle=0;return;}
     if((e.type==='pointerdown'||e.type==='touchstart'||e.type==='keydown')&&e?.target?.closest?.('[data-action="life"]')){idle=0;return;}
     cancel();
   }

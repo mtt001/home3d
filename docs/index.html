@@ -1007,6 +1007,7 @@ import {decodeLayout, makeShareUrl, MAX_FRAGMENT_LENGTH} from './layout_share.js
 import { renderDogView } from './dog_view_camera.js';
 import { gateView } from './life_gate_view.js';
 import { createFPV } from './fpv.js';
+import { opensInLife } from './owner_life.js';
 import { createFPVCardboard } from './fpv_cardboard.js';
 import { makeR1WoodWardrobe } from './r1_wood.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -3950,6 +3951,10 @@ if (new URLSearchParams(location.search).get('worldReturn') === '1') {
   fpv.setActive(true, {worldReturn:true});
   const url = new URL(location.href); url.searchParams.delete('worldReturn');
   history.replaceState(null, '', url);
+}
+// Launch and reload start indoors in 生活模式, with the owner and both dogs busy (owner 12/22).
+else if (opensInLife(location.search, location.hash)) {
+  try { fpv.openLife(); } catch (error) { console.warn('Life mode start', error); }
 }
 document.getElementById('bfpv').onclick = () => {
   if (drag) { toast('請先完成家具拖曳'); return; }
