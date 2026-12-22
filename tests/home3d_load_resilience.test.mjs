@@ -50,7 +50,7 @@ for (const fail of ['journey_player.js','world.js','frame_instances.js','home_pe
   test('4F still renders when offline: '+fail,async()=>{
     const scene={children:[]}, camera={position:{x:0,y:800,z:1500},aspect:4/3}, draws=[], notices=[];
     const context={
-      scene,camera,document:{baseURI,addEventListener(){}},console:{warn(){}},
+      scene,camera,document:{baseURI,addEventListener(){},documentElement:{dataset:{}}},console:{warn(){}},
       renderer:{render:(...args)=>draws.push(args)},toast:msg=>notices.push(msg),
       setTimeout:fn=>fn(),xrSession:{isPresenting:()=>false},fpvCardboard:{render:()=>false},
       xrPresenting:false,dt:.016,controls:{enabled:false},fpv:{active:false},
@@ -74,5 +74,6 @@ for (const fail of ['journey_player.js','world.js','frame_instances.js','home_pe
     await run(...Object.values(context));
     assert.ok(notices.includes(message));
     assert.deepEqual(draws,[[scene,camera]]);
+    assert.equal(context.document.documentElement.dataset.home3dDrawn,'true','the loading note leaves offline too');
   });
 }
