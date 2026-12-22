@@ -32,6 +32,7 @@ export function createTransform(footprint, grid, gradeCm) {
 }
 
 export const STREAM_BUDGET_MS=6;
+export const SLOW_FRAME_S=.1;
 export function distanceToRegion(x,z,[l,t,r,b]) {
   return Math.hypot(Math.max(l-x,0,x-r),Math.max(t-z,0,z-b));
 }
@@ -255,7 +256,9 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     frameBudget=dt>.04?Math.min(40,dt*500):STREAM_BUDGET_MS;
     const interactive=responsive&&!world.context.journeyActive;
     const defer=interactive&&performance.now()<quietUntil;
-    if(interactive)frameBudget=Math.min(frameBudget,4);
+    // Below ~10 fps (a throttled tab, a very slow device) a 4 ms slice leaves the
+    // load stuck near 1 % for minutes; the longer frameBudget adds little delay there.
+    if(interactive&&dt<SLOW_FRAME_S)frameBudget=Math.min(frameBudget,4);
     // Network completions can queue dozens of mesh builders in one microtask.
     // Drain one slice instead of combining it with another layer build.
     const queue=world.context.attachQueue;
