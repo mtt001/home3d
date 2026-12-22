@@ -139,6 +139,36 @@ export function layered(batch){
   };
 }
 
+// Dirt footways (under 4 m, not steps or bridges) are one mitred strip instead of per-segment ribbons with a disc at
+// every vertex, which made hard wedges at the bends. The strip runs a little wide; the road shader (terrain.js) cuts it
+// back along a ragged line and darkens the worn centre. trailUV = (signed offset -1..1, 1); other vertices read (0,0).
+export const TRAIL_SPREAD=1.2;
+export const isDirtTrail=r=>r.w<4&&r.k!=='steps'&&!r.br&&!['錦帶橋','九曲橋'].includes(r.n);
+export function trailStrip(road,ground,vertex){
+  const half=road.w/2*TRAIL_SPREAD,pts=[road.p[0]];
+  for(let i=1;i<road.p.length;i++){
+    const a=road.p[i-1],b=road.p[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(L/1.25);
+    for(let k=1;k<=n;k++)pts.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
+  }
+  if(pts.length<2)return;
+  const dir=(a,b)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/L,(b[1]-a[1])/L];};
+  const rows=pts.map((p,i)=>{
+    const d0=dir(pts[i-1]??p,pts[i]??p),d1=dir(p,pts[i+1]??p);
+    const d=i===0?d1:i===pts.length-1?d0:[d0[0]+d1[0],d0[1]+d1[1]],L=Math.hypot(...d);
+    const [tx,tz]=L>1e-6?[d[0]/L,d[1]/L]:d1;
+    // Mitre: both neighbouring segments keep their width; very sharp switchbacks are clamped.
+    const reach=half*Math.min(1.4,1/Math.max(.1,tx*d1[0]+tz*d1[1]));
+    return [-1,-.5,0,.5,1].map(u=>{
+      const x=p[0]-tz*reach*u,z=p[1]+tx*reach*u;
+      return {p:[x,ground(x,z)+.065,z],u};
+    });
+  });
+  for(let i=1;i<rows.length;i++)for(let j=0;j<4;j++){
+    const a=rows[i-1][j],b=rows[i][j],c=rows[i][j+1],d=rows[i-1][j+1];
+    for(const v of [a,b,c,a,c,d])vertex(v.p,v.u);
+  }
+}
+
 // Partition contiguous road segments into spatial batches before generating meshes.
 function roadTiles(roads){
   const tiles=new Map(), size=250;
@@ -201,13 +231,22 @@ export function roadsLayer(){
         quad(a,b,c,d,col){for(const p of [a,b,c,a,c,d])vertex(p,col);}
       };
       for(const [tri,col] of tile.triangles??[])batch.tri(...tri,col);
-      buildRoadGeometry({roads:tile.roads},{streets:layered(batch),paths:layered(batch),surfaces:[],ground,
+      const trailUV=[];
+      for(const road of tile.roads)if(isDirtTrail(road))trailStrip(road,ground,(p,u)=>{
+        const at=positions.length/3;vertex(p,0xc1ab86);trailUV[at*2]=u;trailUV[at*2+1]=1;
+      });
+      buildRoadGeometry({roads:tile.roads.filter(r=>!isDirtTrail(r))},{streets:layered(batch),paths:layered(batch),surfaces:[],ground,
         beam:(a,b,w,h,c)=>emitBeam(batch,a,b,w,h,c)});
       const walk=tile.pavement?pavement.build(context,tile.pavement,positions):null;
       if(!positions.length)return walk;
       const geo=new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
       geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+      if(trailUV.length){
+        const uv=new Float32Array(positions.length/3*2);
+        for(let i=0;i<trailUV.length;i++)uv[i]=trailUV[i]||0;
+        geo.setAttribute('trailUV',new T.Float32BufferAttribute(uv,2));
+      }
       geo.computeVertexNormals();
       flattenDeckNormals(geo);
       const road=new T.Mesh(geo,roadMaterial);

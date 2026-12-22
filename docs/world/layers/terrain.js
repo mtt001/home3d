@@ -1,6 +1,7 @@
 import * as weather from '../../weather.js';
 import {gridHeight} from '../../walk3d/terrain_minimap.js';
 import {disposeGeometry} from '../world.js';
+import {TRAIL_SPREAD} from './roads.js';
 
 export function createTerrainContext(THREE,data,transform) {
   const source=data.grid, h=source.h.slice(), g={...source,h};
@@ -37,6 +38,22 @@ export function createTerrainContext(THREE,data,transform) {
     }
   };
   const roadMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  // Dirt trails (roads.js trailUV.y = 1): a ragged border that shows the ground through, and a darker worn centre.
+  roadMaterial.customProgramCacheKey=()=>'road-trail-v1';
+  roadMaterial.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec2 trailUV;varying vec2 vTrail;varying vec2 trailXZ;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n vTrail=trailUV;trailXZ=position.xz;');
+    shader.fragmentShader='varying vec2 vTrail;varying vec2 trailXZ;\n'+GROUND_NOISE+shader.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+      if(vTrail.y>.5){
+        vec3 mottle=groundMottle(trailXZ);
+        float side=abs(vTrail.x)*${TRAIL_SPREAD.toFixed(2)};
+        float rag=side+groundValue(trailXZ*1.7)*.5+groundValue(trailXZ*6.0)*.3;
+        if(rag>1.0)discard;
+        diffuseColor.rgb*=mottle*mix(.84,1.0,smoothstep(0.0,.6,side));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.21,.09)*mottle,smoothstep(.55,1.0,rag));
+      }`);
+  };
   return {THREE,data,transform,grid:g,tiles,material,roadMaterial,ground:(x,z)=>gridHeight(g,x,z)};
 }
 
