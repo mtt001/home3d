@@ -97,6 +97,26 @@ export function sideSleeper(T, root, model, arms) {
     arms.turn(arm, turn.setFromAxisAngle(axis, angle));
     arms.turn(palm, turn.invert());
   }
+  // The supporting hand lies palm down with the fingers carrying on from the
+  // forearm, never turned back under the wrist. Seated, with the forearm
+  // steep, the fingers dip with it so the wrist stays within 55 degrees.
+  const along = new T.Vector3(), flatDir = new T.Vector3(), up = new T.Vector3(), across = new T.Vector3(),
+    basis = new T.Matrix4(), WRIST = (55 * Math.PI) / 180;
+  function layHand(weight) {
+    const { fore, palm } = arms.sides.L;
+    along.subVectors(palm.getWorldPosition(wrist), fore.getWorldPosition(direction)).normalize();
+    up.set(0, 1, 0);
+    // A little bias forward keeps the fingers steady under a vertical forearm.
+    flatDir.set(0, 0, -0.35).applyQuaternion(root.quaternion).add(along).setY(0).normalize();
+    const over = flatDir.angleTo(along) - WRIST;
+    if (over > 0) flatDir.applyAxisAngle(across.crossVectors(flatDir, along).normalize(), over);
+    up.addScaledVector(flatDir, -up.dot(flatDir)).normalize();
+    basis.makeBasis(across.crossVectors(flatDir, up), flatDir, up);
+    palm.getWorldQuaternion(palmQ);
+    palmQ.slerp(hand.setFromRotationMatrix(basis), weight);
+    palm.quaternion.copy(palm.parent.getWorldQuaternion(hand).invert().multiply(palmQ));
+    palm.updateMatrixWorld(true);
+  }
   const elbow = new T.Vector3(),
     original = new T.Vector3(),
     cross = new T.Vector3();
@@ -106,13 +126,15 @@ export function sideSleeper(T, root, model, arms) {
     if (brace > 0) {
       target.set(
         -44 + 12 * smooth((0.32 - u) / 0.22),
-        46.4 + 4.5 * smooth((0.34 - u) / 0.1) - root.position.y,
+        46.4 + 6.8 * smooth((0.34 - u) / 0.1) - root.position.y,
         10,
       );
       root.localToWorld(target);
       hand.copy(root.quaternion).multiply(flat);
-      arms.reachTo(target, 'L', { weight: brace, hand, brace: 1 });
+      // The hand only takes its flat finger spread here; it is turned below.
+      arms.reachTo(target, 'L', { weight: brace, hand, palmWeight: 0, brace: 1 });
       swivel('L', 1.06 * brace * smooth((u - 0.43) / 0.25));
+      layHand(brace);
     }
     if (pose.id !== 'wake') return;
     const time = pose.t;

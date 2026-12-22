@@ -156,3 +156,25 @@ test('lifeRest=off retains the previous routine', async () => {
     else globalThis.location = location;
   }
 });
+test(
+  'the left wrist is never folded on the way into bed',
+  { skip: !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE) },
+  async () => {
+    const m = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+    const nav = createNav(m, () => m.furniture);
+    const { seat } = station('sleep', m.furniture, nav, nav.spawn());
+    const { avatar, bone, THREE: T } = await load();
+    let worst = 0, at = 0;
+    for (let i = 1; i <= 270; i++) {
+      avatar.update({ visible: true, dt: 1 / 30, x: seat.x, z: seat.y, yaw: seat.yaw, seated: true,
+        seatOffset: seat.seatOffset, life: { id: 'sleep', t: i / 30, weight: Math.min(1, i / 19) } });
+      if (i < 30) continue; // the arm is still coming off his lap
+      const hand = new T.Vector3(0, 1, 0).applyQuaternion(bone('palml').getWorldQuaternion(new T.Quaternion()));
+      const forearm = bone('palml').getWorldPosition(new T.Vector3())
+        .sub(bone('lowerarml').getWorldPosition(new T.Vector3()));
+      const bend = (hand.angleTo(forearm) * 180) / Math.PI;
+      if (bend > worst) (worst = bend), (at = i / 30);
+    }
+    assert.ok(worst < 60, `wrist bend ${worst} at ${at}`);
+  },
+);

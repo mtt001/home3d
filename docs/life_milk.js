@@ -73,6 +73,12 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
   else rightGrip.premultiply(new T.Quaternion().setFromAxisAngle(x, 0.24));
   const frame = { hands: [new T.Quaternion(), new T.Quaternion()] };
   if (wrap) vesselGrip(T, frame, [0.212, 0.123, -0.013, -0.19], 0.592, 1.268);
+  // While he drinks, the cap hand hangs by his side and takes the cap with it.
+  // Where the cap sits in that hand (cm and turn in palm space) stays as it was held.
+  const capInHand = new T.Vector3(8, -3, 1.8).applyQuaternion(leftGrip.clone().invert()),
+    capTurnInHand = leftGrip.clone().invert().multiply(tilt.clone().setFromAxisAngle(y, -0.3 * wrap)),
+    palmAt = new T.Vector3(), palmQ = new T.Quaternion(), baseQ = new T.Quaternion();
+  let capPalm, down = 0;
   function prepare(time, hands, arms, weight) {
     const t = time % 14;
     const pick = pull ? pulse(t, 1.86, 10.72, 1.07) : pulse(t, 2.14, 10.35, 0.74),
@@ -122,14 +128,17 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
       127.25 + 6 * Math.sin(Math.PI * open) - 18 * open,
       -30 + 6 * open - 7 * Math.sin(Math.PI * reach),
     ).sub(offset);
-    for (const [i, n] of [v.x, -v.z, v.y].entries()) hands[0][i] += (n - hands[0][i]) * reach;
+    down = pulse(t, 4.95, 7.95, 0.95);
+    const holding = reach * (1 - down);
+    for (const [i, n] of [v.x, -v.z, v.y].entries()) hands[0][i] += (n - hands[0][i]) * holding;
+    capPalm = arms.sides.L.palm;
     frame.hands[0].copy(root.quaternion).multiply(tilt.clone().setFromAxisAngle(y, capTurn)).multiply(twist).multiply(leftGrip);
     frame.hands[1].copy(root.quaternion).multiply(tilt).multiply(rightGrip);
     if (pull) pull.pose(t, frame, pick, hands[1]);
-    frame.brace = reach;
+    frame.brace = holding;
     // Swivel the cap arm's elbow until the forearm meets the hand, and keep
     // the bottle arm's elbow in beside him.
-    frame.relaxL = 0.3 * reach;
+    frame.relaxL = 0.3 * holding;
     frame.outR = -0.3 * pick;
     frame.pick = pick;
     frame.close = pull ? pulse(t, 2.55, 10.03, 0.33) : pulse(t, 2.25, 10.25, 0.52);
@@ -148,6 +157,12 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
       .add(pivot.position);
     cap.position.lerp(v.copy(left.position).add(offset), frame.cap);
     cap.quaternion.copy(twist);
+    if (down > 0 && capPalm) {
+      const k = smooth(down * 3) * frame.cap, scale = root.getWorldScale(v).x;
+      capPalm.getWorldPosition(palmAt).add(v.copy(capInHand).multiplyScalar(scale).applyQuaternion(capPalm.getWorldQuaternion(palmQ)));
+      cap.position.lerp(base.worldToLocal(palmAt), k);
+      cap.quaternion.slerp(base.getWorldQuaternion(baseQ).invert().multiply(palmQ).multiply(capTurnInHand), k);
+    }
   }
   update.prepare = prepare;
   return update;

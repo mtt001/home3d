@@ -73,8 +73,15 @@ test('4C milk: separate cap, tip to lower lip, reseal and return before door clo
       assert.ok(seated < 0.01);
       assert.ok(Math.abs(cap.rotation.y - 0.94) < 0.001);
     }
-    if (t >= 4.7 && t <= 8.1) assert.ok(Math.abs(cap.rotation.y - 0.18) < 0.001);
+    // Unscrewed and still in front of him; in between it rides the lowered hand.
+    if ((t >= 4.7 && t <= 4.95) || (t >= 7.95 && t <= 8.1)) assert.ok(Math.abs(cap.rotation.y - 0.18) < 0.001);
     if (t > 5.32 && t < 7.48) assert.ok(seated > 14);
+    if (t >= 6.05 && t <= 6.9) {
+      // While he drinks, the other hand hangs by his side and still has the cap.
+      const hand = leftWrist.getWorldPosition(new T.Vector3());
+      assert.ok(cap.getWorldPosition(v).distanceTo(hand) < 9.5);
+      assert.ok(root.worldToLocal(hand).y + root.position.y < 95);
+    }
     if (t >= 6.15 && t <= 6.7) {
       const lip = bone('head').localToWorld(new T.Vector3(0, 0.0103, 0.254));
       gap = Math.max(gap, lip.distanceTo(rim.getWorldPosition(v)));
