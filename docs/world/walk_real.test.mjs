@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {layered,ROAD_SINK,trailStrip,isDirtTrail,TRAIL_SPREAD} from './layers/roads.js';
+import {layered,ROAD_SINK,trailStrip,isDirtTrail,TRAIL_SPREAD,isFlatSteps,FLAT_STEPS_TONE} from './layers/roads.js';
 import {clipZebra} from './layers/pavement.js';
 import {stairsIndex} from './journey_avoid.js';
 import {buildRoadGeometry} from '../walk3d/road-geometry.js';
@@ -95,5 +95,14 @@ test('signal wait: the aim never leaves the party, even from a lens pulled close
   const near=[100,90,0];
   assert.equal(keepInFrame([-650,300,160],near,owner),near,'a shot already on him is unchanged');
   assert.match(readFileSync(new URL('./journey_player.js',import.meta.url),'utf8'),/eased\.target=journeyView\.keepInFrame\(eased\.camera,eased\.target,s\.position\)/);
+});
+
+test('mapped steps on level ground are one paving tone, sloped flights keep their stripes',()=>{
+  const road={k:'steps',w:2,p:[[0,0],[20,0]]};
+  assert.equal(isFlatSteps(road,()=>3),true);
+  assert.equal(isFlatSteps(road,x=>x*.2),false);
+  assert.equal(isFlatSteps({...road,k:'footway'},()=>3),false);
+  assert.ok(FLAT_STEPS_TONE>0);
+  assert.match(readFileSync(new URL('./layers/roads.js',import.meta.url),'utf8'),/emitBeam\(batch,a,b,w,h,tone\?\?c\)/);
 });
 

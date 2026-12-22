@@ -169,6 +169,19 @@ export function trailStrip(road,ground,vertex){
   }
 }
 
+// A mapped flight where the terrain hardly rises has nothing to step up: its alternating tread tones read as a striped
+// strip lying on the grass, so it is painted as one plain paving. Geometry and paw heights stay as they are.
+export const FLAT_STEPS_GRADE=.04,FLAT_STEPS_TONE=0xbcaa90;
+export function isFlatSteps(road,ground){
+  if(road.k!=='steps')return false;
+  let rise=0,length=0;
+  for(let i=1;i<road.p.length;i++){
+    const a=road.p[i-1],b=road.p[i];
+    rise+=Math.abs(ground(...b)-ground(...a));length+=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  }
+  return length>0&&rise<length*FLAT_STEPS_GRADE;
+}
+
 // Partition contiguous road segments into spatial batches before generating meshes.
 function roadTiles(roads){
   const tiles=new Map(), size=250;
@@ -235,8 +248,10 @@ export function roadsLayer(){
       for(const road of tile.roads)if(isDirtTrail(road))trailStrip(road,ground,(p,u)=>{
         const at=positions.length/3;vertex(p,0xc1ab86);trailUV[at*2]=u;trailUV[at*2+1]=1;
       });
-      buildRoadGeometry({roads:tile.roads.filter(r=>!isDirtTrail(r))},{streets:layered(batch),paths:layered(batch),surfaces:[],ground,
-        beam:(a,b,w,h,c)=>emitBeam(batch,a,b,w,h,c)});
+      const flat=tile.roads.filter(r=>isFlatSteps(r,ground));
+      for(const [roads,tone] of [[tile.roads.filter(r=>!isDirtTrail(r)&&!flat.includes(r))],[flat,FLAT_STEPS_TONE]])
+        buildRoadGeometry({roads},{streets:layered(batch),paths:layered(batch),surfaces:[],ground,
+          beam:(a,b,w,h,c)=>emitBeam(batch,a,b,w,h,tone??c)});
       const walk=tile.pavement?pavement.build(context,tile.pavement,positions):null;
       if(!positions.length)return walk;
       const geo=new T.BufferGeometry();
