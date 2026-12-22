@@ -2,7 +2,7 @@
 // the simulation keeps the free takeoff cell for the dog's return.
 import { morningPets } from './life_morning.js';
 import { reading, pageTurns } from './life_read.js';
-import { rendezvous, bedPlace, SETTLED } from './life_night.js';
+import { rendezvous, wakeAside, MAKE_WAY, bedPlace, SETTLED } from './life_night.js';
 import { beginBedVisit } from './dog_sofa.js';
 import { watchBowls } from './life_feed_gaze.js';
 import { dispenser, release, flight, eatenFraction, bitePortions } from './life_portions.js';
@@ -87,6 +87,8 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       }
       // Asked onto the sofa while he sleeps there, a dog goes to its own place on the bed.
       if (!requested || (a.asked && !bed) || a.visit || a.reserved || a.guidePaused || a.guideRoute || (a.play && !slot)) continue;
+      // Straight into the morning both set off from the floor: 瑪吉 goes first, so they do not meet.
+      if (!slot && id === 'wake' && a.index === 1 && owner.t < 1.2) continue;
       if (!slot) {
         const goal = night
           ? rendezvous(owner, a.index)
@@ -102,6 +104,13 @@ export function companions(agents, move, end, bowlFor, bedOf) {
         a.want = want;
         slot = { id, goal, token, age: 0, waits: !!bed };
         slots.set(key, slot);
+      }
+      if (id === 'wake' && a.index === 1 && owner.t >= MAKE_WAY && !slot.aside) {
+        const goal = wakeAside(owner);
+        const { want } = a;
+        delete slot.token.heading;
+        if (move(key, goal.point, 60, slot.token)) Object.assign(slot, { goal, aside: true });
+        a.want = want;
       }
       if (a.pathIndex < a.path.length) continue;
       if (bed && owner.t >= SETTLED) {
@@ -169,6 +178,15 @@ export function companions(agents, move, end, bowlFor, bedOf) {
     if (task?.id === 'sleep' && task.age > 0 && !task.waits && !a.visit?.bed) {
       p.elevation = 4 * smooth(task.age / 0.7);
       if (task.age > 1.3) p.sofa = 'sleep';
+    }
+    const stand = task?.id === 'wake' && task.goal.stand;
+    if (stand && task.age > 0) task.from = stand;
+    if (task?.from) {
+      // Eased in on arrival, and out again when she makes way.
+      task.shift = Math.max(0, Math.min(1, (task.shift || 0) + ((stand ? 1 : -1) * dt) / 0.6));
+      const k = smooth(task.shift);
+      p.x += (task.from.x - p.x) * k;
+      p.y += (task.from.y - p.y) * k;
     }
     if (task?.id === 'wake' && task.age > 0) {
       p.excitement = Math.max(p.excitement, 0.85);

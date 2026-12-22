@@ -26,12 +26,25 @@ export function bedPlace(bed, index) {
     facing: (bed.angle || 0) + Math.PI / 2,
   };
 }
+// Waking, both stand where his hands reach them: one each side of his knees, the second clear of the
+// folding chair (客廳-3).
 export function rendezvous(owner, index) {
-  const [side, forward] = owner.id === 'sleep' ? mats[index % 2] : index ? [-24, 67] : [16, 87];
+  if (owner.id === 'sleep') return spot(owner, ...mats[index % 2]);
+  if (!index) return spot(owner, 16, 87);
+  // The walking grid puts 莎拉 either out of his reach or nose-first into the chair, so from the floor
+  // cell she shifts the last 8 cm to where she greets him.
+  const { point } = spot(owner, -24, 87);
+  const greet = spot(owner, -20, 76);
+  return { ...greet, point, stand: greet.point };
+}
+// After the petting 莎拉 is on the side he leaves by: she moves out of his way, lying along his route.
+export const MAKE_WAY = 17.5;
+export const wakeAside = (owner) => spot(owner, -78, 70, owner.yaw + 0.63);
+function spot(owner, side, forward, heading) {
   const c = Math.cos(owner.yaw),
     s = Math.sin(owner.yaw);
   const point = { x: owner.x + side * c + forward * s, y: owner.y + side * s - forward * c };
-  return { point, owner, heading: Math.atan2(owner.y - point.y, owner.x - point.x) };
+  return { point, owner, heading: heading ?? Math.atan2(owner.y - point.y, owner.x - point.x) };
 }
 export function dim(p) {
   if (!p) return 0;
