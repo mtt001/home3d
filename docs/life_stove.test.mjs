@@ -196,3 +196,24 @@ test('4C stove: grasp before lifting, clear the crock and dock before releasing'
   avatar.update(opts);
   assert.ok(!avatar.root.getObjectByName('life-crock')?.parent.parent.visible);
 });
+
+test('4C stove: the spatula wrist stays under 60 degrees', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(model, () => model.furniture);
+  const place = station('cook', model.furniture, nav, nav.spawn());
+  const { avatar, THREE: T, bone } = await load();
+  const root = avatar.root;
+  const at = (name) => bone(name).getWorldPosition(new T.Vector3());
+  const opts = { visible: true, dt: 1 / 20, x: place.end.x, z: place.end.y, yaw: place.yaw };
+  let worst = 0;
+  for (let i = 0; i <= 560; i++) {
+    avatar.update({ ...opts, life: { ...place, weight: 1, choreography: true, t: i / 20 } });
+    if (i < 30) continue;
+    root.updateMatrixWorld(true);
+    const palm = at('palmr');
+    const fore = palm.clone().sub(at('lowerarmr'));
+    worst = Math.max(worst, (fore.angleTo(at('middlehandr').sub(palm)) * 180) / Math.PI);
+  }
+  avatar.update({ ...opts, life: null });
+  assert.ok(worst < 60, `right wrist bent ${Math.round(worst)} degrees`);
+});

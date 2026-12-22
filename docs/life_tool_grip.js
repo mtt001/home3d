@@ -9,7 +9,7 @@ export function spatulaGrip(T, root, spatula) {
   const shaft = spatula.children[0];
   const offset = new T.Vector3(-2.93, 0, -6.53);
   const anchor = new T.Vector3(0, -18.5, 0);
-  const swivel = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 0.32);
+  const swivel = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -0.9);   // spin about the blade's axis that keeps the wrist straightest
   const joint = offset.clone();
   joint.y = -Math.sqrt(anchor.lengthSq() - offset.lengthSq());
   shaft.quaternion.setFromUnitVectors(joint.normalize(), anchor.clone().normalize()).premultiply(swivel);
