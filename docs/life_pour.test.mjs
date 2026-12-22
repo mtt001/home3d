@@ -102,11 +102,12 @@ test('real 4C balcony sends two separate jets from the rose into the correct soi
     if (i % 6 === 0) {
       for (const pad of pads) {
         for (let j = 0; j < pad.vertexCount; j++) {
-          right.worldToLocal(mesh.localToWorld(mesh.getVertexPosition(pad.vertexStart + j, v)));
-          const radius = 7.85 - 0.02 * (v.y + 6);
+          // Measure from the can body itself, wherever the grip puts it.
+          root.getObjectByName('life-watering-can').worldToLocal(mesh.localToWorld(mesh.getVertexPosition(pad.vertexStart + j, v)));
+          const radius = 7.85 - 0.02 * v.y;
           clearance = Math.min(
             clearance,
-            Math.max(Math.hypot(v.x + 9.7, v.z) - radius, Math.abs(v.y + 6) - 7.5),
+            Math.max(Math.hypot(v.x, v.z) - radius, Math.abs(v.y) - 7.5),
           );
         }
       }
@@ -265,4 +266,24 @@ test('lifeCanHandle=off preserves the original bail', async () => {
     if (location === undefined) delete globalThis.location;
     else globalThis.location = location;
   }
+});
+
+test('4C balcony: the watering hand carries on from the forearm, not from a folded wrist', { skip }, async () => {
+  const { avatar, THREE: T, bone } = await load();
+  const opts = { visible: true, dt: 1 / 60, x: balcony.end.x, z: balcony.end.y, yaw: balcony.yaw };
+  const life = { ...balcony, choreography: true, weight: 1 };
+  avatar.update(opts);
+  const wrist = bone('palmr');
+  const forearm = new T.Vector3(), elbow = new T.Vector3(), fingers = new T.Vector3(), turned = new T.Quaternion();
+  let bend = 0;
+  for (let i = 0; i <= 840; i++) {
+    life.t = i / 60;
+    avatar.update({ ...opts, life });
+    if (life.t < 0.62) continue; // still reaching for the parked can
+    wrist.getWorldPosition(forearm).sub(wrist.parent.getWorldPosition(elbow));
+    fingers.set(0, 1, 0).applyQuaternion(wrist.getWorldQuaternion(turned));
+    bend = Math.max(bend, (forearm.angleTo(fingers) * 180) / Math.PI);
+  }
+  console.log({ bend });
+  assert.ok(bend < 65, `watering wrist folded ${bend.toFixed(0)} degrees`);
 });

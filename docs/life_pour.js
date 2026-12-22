@@ -7,6 +7,15 @@ export const watering =
   extendedLife && new URLSearchParams(globalThis.location?.search).get('lifePour') !== 'off';
 export const canHandle = new URLSearchParams(globalThis.location?.search).get('lifeCanHandle') !== 'off';
 const handleYaw = -1.28;
+// The bar stays where it is on the can's right flank. The hand meets it from
+// behind, fingers forward in line with the forearm, so the can rides left of
+// the wrist by the difference between the two grips.
+const handYaw = 0.15;
+const offGrip = (yaw) => [
+  -2.93 * Math.cos(yaw) - 6.53 * Math.sin(yaw),
+  2.93 * Math.sin(yaw) - 6.53 * Math.cos(yaw),
+];
+export const canShift = watering && canHandle ? offGrip(handleYaw).map((v, i) => v - offGrip(handYaw)[i]) : [0, 0];
 
 function sideHandle(T, right, mesh, cup) {
   // Fit the same 25 mm shaft as the spatula to the palm. Both returns
@@ -83,7 +92,7 @@ export function wateringGrip(T, root, head) {
     q = new T.Quaternion();
   const wrap = canHandle && shaftGrip(T);
   if (wrap) {
-    right.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), handleYaw));
+    right.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), handYaw));
     wrap.frame.weight = 1;
   }
   const grip = { hands: [new T.Quaternion(), new T.Quaternion()] };
@@ -94,13 +103,19 @@ export function wateringGrip(T, root, head) {
     // opposing thumb clears the handle and all four fingers close.
     if (frame.close < 1) {
       contact.hold = 0;
-      contact.aim[0] -= 3.5 * (1 - frame.close);
+      contact.aim[0] += 3.5 * (1 - frame.close);
       contact.aim[1] -= 3 * (1 - frame.close);
     }
     return frame;
   };
-  return (time, arms, weight) => {
+  return (time, arms, weight, points) => {
     const { t, pour } = motion(time);
+    if (points) {
+      const a = angleMax * pour;
+      points[1][0] += canShift[0];
+      points[1][1] -= canShift[1] * Math.cos(a);
+      points[1][2] += canShift[1] * Math.sin(a);
+    }
     if (track) {
       const side = plantSide(t);
       track(
@@ -125,11 +140,14 @@ export function wateringGrip(T, root, head) {
 // The spout and the stream use the same physical opening. Reuse a single
 // tapered tube, advancing the leading and trailing edges in flight time.
 export function makePour(T, { right, base, mesh, cup, leaves }) {
+  const can = new T.Group();
+  can.position.set(-canShift[0], 0, -canShift[1]);
+  right.add(can);
   let mouth;
-  if (longSpout) mouth = gooseneck(T, right, mesh, handleOffset, angleMax);
+  if (longSpout) mouth = gooseneck(T, can, mesh, handleOffset, angleMax);
   else {
     const nozzle = mesh(
-      right,
+      can,
       new T.CylinderGeometry(1.25, 1.9, 1.6, 16),
       0xffc15c,
       -handleOffset,
@@ -141,19 +159,19 @@ export function makePour(T, { right, base, mesh, cup, leaves }) {
     mouth.name = 'life-rose';
     nozzle.add(mouth);
     mouth.position.y = 0.8;
-    const pipe = cup(right, 0x177e78, -handleOffset, -4, -10.35, 1.18, Math.hypot(6, 8.7), 2.5);
+    const pipe = cup(can, 0x177e78, -handleOffset, -4, -10.35, 1.18, Math.hypot(6, 8.7), 2.5);
     pipe.rotation.x = -Math.atan2(8.7, 6);
   }
-  const body = cup(right, 0x177e78, -handleOffset, -6, 0, 7.7, 15, 8);
+  const body = cup(can, 0x177e78, -handleOffset, -6, 0, 7.7, 15, 8);
   body.material.roughness = 0.3;
   body.name = 'life-watering-can';
-  if (canHandle) sideHandle(T, right, mesh, cup);
+  if (canHandle) sideHandle(T, can, mesh, cup);
   else {
-    const bail = mesh(right, new T.TorusGeometry(6, 1, 8, 24, Math.PI), 0x177e78, -handleOffset, -6, 6.5);
+    const bail = mesh(can, new T.TorusGeometry(6, 1, 8, 24, Math.PI), 0x177e78, -handleOffset, -6, 6.5);
     bail.rotation.set(0, -Math.PI / 2, -Math.PI / 2);
   }
-  cup(right, 0xffc15c, -handleOffset, 1.5, 0, 7.85, 0.9);
-  cup(right, 0x214443, -handleOffset, 2, 0, 6.8, 0.3);
+  cup(can, 0xffc15c, -handleOffset, 1.5, 0, 7.85, 0.9);
+  cup(can, 0x214443, -handleOffset, 2, 0, 6.8, 0.3);
 
   const wet = pots.map((x) => cup(base, 0x271b18, x, 65.4, -39, 1, 0.12));
   for (const soil of wet) soil.name = 'life-wet-soil';
