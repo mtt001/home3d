@@ -33,28 +33,47 @@ export function createHipTurn() {
 }
 
 // The neck's own pace: however a pose, a glance or a scene change asks for it, the head
-// turns against the chest no faster than a person's. Small movements pass untouched.
-const NECK_SPEED = 4.2, NECK_GRIP = 40;
+// turns against the chest no faster than a person's. What is seen is limited too: while the
+// body is turning the neck only gets what is left of the head's speed in the room (it is free
+// to turn against the body), and that speed builds up over a few frames.
+const NECK_SPEED = 4.2, NECK_GRIP = 40, HEAD_SPEED = 5.2, HEAD_GRIP = 36;
 
 export function createNeckEase(THREE, head, chest) {
   if (!head?.parent || !chest) return null;
   const clip = new THREE.Quaternion(), shown = new THREE.Quaternion(), want = new THREE.Quaternion();
   const chestWorld = new THREE.Quaternion(), parentWorld = new THREE.Quaternion();
-  let speed = 0, tracked = false, changed = false;
+  const last = new THREE.Quaternion(), next = new THREE.Quaternion(), rel = new THREE.Quaternion(), world = new THREE.Quaternion();
+  let speed = 0, seen = 0, tracked = false, changed = false;
+  // How far the head would move in the room with the neck a share `f` of the way to `next`.
+  const moved = f => last.angleTo(world.copy(chestWorld).multiply(rel.copy(shown).slerp(next, f)));
   return {
     restore() { if (changed) { head.quaternion.copy(clip); changed = false; } },
     apply(dt, cut, rate = 1) {
       head.updateWorldMatrix(true, false);
       chest.getWorldQuaternion(chestWorld);
-      head.getWorldQuaternion(want).premultiply(chestWorld.clone().invert());
-      const angle = tracked && !cut && dt > 0 ? shown.angleTo(want) : 0;
-      if (angle < 1e-4) { shown.copy(want); tracked = true; speed = 0; return; }
+      head.getWorldQuaternion(want).premultiply(parentWorld.copy(chestWorld).invert());
+      if (!tracked || cut || !(dt > 0)) {
+        shown.copy(want); last.copy(chestWorld).multiply(want); tracked = true; speed = seen = 0; return;
+      }
+      const angle = shown.angleTo(want);
       speed = Math.min(NECK_SPEED * rate, speed + NECK_GRIP * rate * dt, Math.sqrt(2 * NECK_GRIP * rate * angle));
-      if (speed * dt >= angle) { shown.copy(want); return; }
-      shown.rotateTowards(want, speed * dt);
+      next.copy(shown).rotateTowards(want, speed * dt);
+      // The chest alone may already use up the budget; the neck must then not add to it.
+      const budget = Math.max(moved(0), Math.min(HEAD_SPEED * rate, seen + HEAD_GRIP * rate * dt) * dt);
+      let share = 1;
+      if (moved(1) > budget) {
+        let low = 0, high = 1;
+        for (let i = 0; i < 12; i++) { const mid = (low + high) / 2; if (moved(mid) > budget) high = mid; else low = mid; }
+        share = low;
+      }
+      shown.slerp(next, share);
+      world.copy(chestWorld).multiply(shown);
+      seen = last.angleTo(world) / dt;
+      last.copy(world);
+      if (shown.angleTo(want) < 1e-4) return;
       clip.copy(head.quaternion); changed = true;
       head.parent.getWorldQuaternion(parentWorld);
-      head.quaternion.copy(parentWorld.invert().multiply(chestWorld).multiply(shown));
+      head.quaternion.copy(parentWorld.invert().multiply(world));
       head.updateWorldMatrix(false, true);
     },
   };
@@ -85,11 +104,11 @@ export function createPivotSteps(THREE, legs) {
     l.stepTime = duration();
   }
 
-  function swing(l, to, dt) {
+  function swing(l, to, dt, trim = 0) {
     if (!l.pivot) return;
     l.stepTime = Math.min(l.stepTime, duration());
     l.swing = Math.min(1, l.swing + dt / l.stepTime);
-    const s = l.swing * l.swing * (3 - 2 * l.swing);
+    const u = clamp((l.swing - trim) / (1 - 2 * trim), 0, 1), s = u * u * (3 - 2 * u);
     // A second tap can reverse a turn mid-step. Ease the predicted landing
     // heading, then follow a circular arc around the pelvis rather than a
     // chord through the other shoe. Land slightly ahead of the current yaw.

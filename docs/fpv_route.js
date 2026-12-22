@@ -53,6 +53,18 @@ export function steerManual(nav, point, {x,y,driveX,driveY,facing,dt}) {
     bodyYaw:facing+limit(gap,.48) };
 }
 
+/** Heading of the path `reach` cm further on, so the eyes can go round a corner first. */
+export function headingAhead(point, route, reach = 45) {
+  let last = point, gone = 0;
+  for (const next of route) {
+    const dx = next.x - last.x, dy = next.y - last.y, length = Math.hypot(dx, dy);
+    if (length < 1e-6) continue;
+    gone += length; last = next;
+    if (gone >= reach) return Math.atan2(dx, -dy);
+  }
+  return null;
+}
+
 /** Plan the next stride without consuming the route. The caller can still
  * shorten this stride to wait behind the guide dog. Distances in cm. */
 export function steerRoute(point, route, {yaw, facing = yaw, speed, maxSpeed = 150, dt}) {

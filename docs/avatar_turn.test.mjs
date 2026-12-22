@@ -32,6 +32,45 @@ test('a sharp new heading turns the body and the head at a human speed, and star
   }
 });
 
+test('turning out of a scene, a shoe on the floor stays where it is', {skip}, async () => {
+  const {load} = await import('../tools/motion_fixture.mjs');
+  const {avatar, THREE, feet} = await load();
+  for (const to of [1.6, 3, -2.4]) {
+    avatar.hide();
+    let last, slid = 0;
+    for (let i = 0; i < 105; i++) {
+      avatar.update({x: 0, z: 0, yaw: i < 60 ? 0 : to, life: {id: 'wash', weight: .02, t: 9}, visible: true, dt: DT});
+      avatar.root.updateMatrixWorld(true);
+      const now = feet.map((f) => f.getWorldPosition(new THREE.Vector3()));
+      if (i > 60) for (let k = 0; k < 2; k++)
+        if (now[k].y <= 5.2 && last[k].y <= 5.2) slid += Math.hypot(now[k].x - last[k].x, now[k].z - last[k].z);
+      last = now;
+    }
+    assert.ok(slid < 1, `${slid.toFixed(1)} cm of sliding turning to ${to}`);
+  }
+});
+
+test('the head turns in the room at most 300 degrees a second, neck and body together', {skip}, async () => {
+  const THREE = await import(modulePath);
+  const {createNeckEase} = await import('./avatar_pivot.js');
+  const chest = new THREE.Group(), head = new THREE.Group();
+  chest.add(head);
+  const ease = createNeckEase(THREE, head, chest);
+  let body = 0, neck = 0, world = 0, speed = 0;
+  for (let i = 0; i < 40; i++) {
+    ease.restore();
+    chest.rotation.y = body; head.rotation.y = neck;
+    ease.apply(DT, false);
+    const now = (body + head.rotation.y) * 180 / Math.PI, step = now - world;
+    assert.ok(step <= 10.1, `${step.toFixed(1)} deg in frame ${i}`);
+    assert.ok(step <= Math.max(speed, i < 12 ? 6.7 : 0) + 2.8, `jumps from ${speed.toFixed(1)} to ${step.toFixed(1)} deg`);
+    speed = step; world = now;
+    // The body turns 6.7 degrees a frame while the pose asks the neck for a sharp look the same way.
+    if (i >= 1 && i < 12) body += .117;
+    neck = i >= 1 ? 1.2 : 0;
+  }
+});
+
 test('the neck eases a snapped head pose and leaves small movements alone', {skip}, async () => {
   const THREE = await import(modulePath);
   const {createNeckEase} = await import('./avatar_pivot.js');

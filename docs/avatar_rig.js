@@ -552,7 +552,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
     if (k >= 1) holdSpots();
   }
-  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand) {
+  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -605,14 +605,16 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           l.fromYaw = l.plantYaw;
         }
         if (l.swing >= 0) {
-          let s = pivot?.swing?.(l, vOrigin, dt);
+          // Coming out of a scene the shoe is well clear of the floor before it travels.
+          const trim = scene ? .12 : 0;
+          let s = pivot?.swing?.(l, vOrigin, dt, trim);
           if (s == null) {
             l.swing += dt / (settle && level > .05 ? .25 : STEP_TIME);
-            s = smooth01(l.swing);
+            s = smooth01((l.swing - trim) / (1 - 2 * trim));
             l.plant.lerpVectors(l.from, vOrigin, s);
             l.plantYaw = l.fromYaw + (facing - l.fromYaw) * s;
           }
-          idleY = lift * (l.pivot ? .71 : 1) * Math.sin(Math.PI * s);
+          idleY = lift * (l.pivot ? .71 : 1) * Math.sin(Math.PI * smooth01(l.swing)) ** (scene ? .25 : 1);
           if (settle) {
             idleY = Math.max(idleY, l.stepLift * (1 - s));
             if (l.swing >= 1) l.stepLift = 0;
@@ -938,7 +940,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, mayStand = true } = {}) {
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, mayStand = true, scene = false } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -1013,7 +1015,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -1484,7 +1486,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing } = {}) {
+  function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.position.sub(carry);
@@ -1538,7 +1540,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         turned = clampNumber(turned, -most, most);
       }
       facing += turned;
-      lookAhead=clampNumber(delta,-.62,.62);
+      // Walking towards a corner, the head goes round it before the body does.
+      const next = walking && Number.isFinite(ahead) ? Math.atan2(Math.sin(-ahead-facing),Math.cos(-ahead-facing)) : 0;
+      lookAhead=clampNumber(Math.abs(next)>Math.abs(delta) ? next : delta,-.62,.62);
       root.rotation.y=facing;
     }
     if (typeof visible === 'boolean') root.visible = visible && loaded;
@@ -1632,7 +1636,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
-      gait.apply({ mayStand: life?.id !== 'feed', drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: Array.isArray(leashHeld) ? leashHeld : Number(leashHeld), speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
