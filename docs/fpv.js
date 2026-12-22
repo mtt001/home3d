@@ -339,6 +339,30 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const avoidance=createAvoidance(THREE,sightline);
   const lensGuard=createLensGuard(THREE,camera,()=>cameraRoots?.()||scene.children);
+  const seenDogs=[], dogMarks=[0,1].map(()=>({x:0,y:0,z:0,heading:0}));
+  // The dogs in scene coordinates, reused every frame.
+  function markDogs(dogs){
+    seenDogs.length=0;
+    for(let i=0;i<Math.min(dogs.length,dogMarks.length);i++){
+      const d=dogs[i], m=dogMarks[i];
+      m.x=d.x-cx;m.y=d.elevation||0;m.z=d.y-cy;m.heading=d.heading??d.angle??0;
+      seenDogs.push(m);
+    }
+    return seenDogs;
+  }
+  // Sliding screens seen on the left of a workout shot from that side of the mat.
+  const screens=M.openings.filter(o=>o.type==='slide'||o.type==='tvwall');
+  function screenOnLeft(side){
+    const a=side*2.08-yaw, dx=-Math.sin(a), dz=-Math.cos(a);
+    const ex=point.x-dx*190, ey=point.y-dz*190;
+    let n=0;
+    for(const o of screens) for(let t=.1;t<1;t+=.2){
+      const x=o.x0+(o.x1-o.x0)*t-ex, y=o.y0+(o.y1-o.y0)*t-ey;
+      const ahead=x*dx+y*dz, across=(y*dx-x*dz)/ahead;
+      if(ahead>40&&ahead<420&&across<-.1&&across>-.7) n++;
+    }
+    return n*.5;
+  }
   const toyEye=new THREE.Vector3();
   const toyBlocked=(dx,h,dz)=>sightline.obstructed(occlusionMeshes,
     toyEye.set(avatarPosition.x+dx,h,avatarPosition.z+dz),avatarPosition);
@@ -1008,7 +1032,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const lifeSeat=resting&&life.pose?{x:anchor.x+Math.sin(yaw)*60,y:anchor.y-Math.cos(yaw)*60}:null;
       const pose=offset=>followPose({point:anchor,yaw,seated:events.isSeated()||!!lifeSeat,safePoint:lifeSeat||safePoint,smartCamera,seatOffset:events.seatOffset(),
         orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:cameraWalls});
-      const normal=smartCamera&&!seated&&!life.active&&!life.pose?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes):pose(0);
+      markDogs(dogs);
+      const {yaw:turned,pitch:raised,scale:zoomed,panX:slid=0,panY:lifted=0}=orbit.state;
+      const hold=!!(turned||raised||slid||lifted)||zoomed!==1;
+      // A directed life shot eases the correction out rather than dropping it.
+      const normal=smartCamera&&!seated
+        ?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes,{boxes:lensGuard.boxes(),dogs:seenDogs,hold,off:!!life.pose}):pose(0);
       // Once the viewer orbits, pans or zooms, ease from the directed shots to a plain
       // follow camera; ⟲ hands the camera back to the director (owner 12/22).
       const {yaw:lookYaw,pitch:lookPitch,scale:lookScale,panX:lookX=0,panY:lookY=0}=orbit.state;
@@ -1026,7 +1055,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if (seated || life.pose) formView?.reset?.();
       else if (formView && OrbitGeometry.wallFraction) {
         view=formView.frame?.(standard,{state:exState,dt,point,yaw,orbit:orbit.state,
-          clip:formClip,
+          clip:formClip, dislike:hold?undefined:screenOnLeft,
           aspect:camera.aspect,still:reducedMotion.matches}) ?? standard;
         if (view!==standard && exState.active) {
           const p=exState.pose, fwd=Math.sin(yaw), back=-Math.cos(yaw);
@@ -1065,6 +1094,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       sightline.update(occlusionMeshes, avatarPosition, {
         demonstrating:showingToys || exState.active && view!==standard,
         lens:smartCamera?lensGuard:undefined,working:!!life.pose,
+        dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {

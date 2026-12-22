@@ -1,7 +1,9 @@
 // The render pipeline (including toon) owns the originals. Only temporary,
 // per-mesh copies participate in the alpha ramp.
+// Muzzle, back, rump and legs: cm along her heading and above the floor.
+const DOG=[[24,36],[0,30],[-18,24],[10,9]];
 export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
-  const ray=new T.Raycaster(), target=new T.Vector3(), hits=[];
+  const ray=new T.Raycaster(), target=new T.Vector3(), near=new T.Vector3(), hits=[];
   ray.camera=camera;
   const blocked=new Map();
   let cooldown=0;
@@ -21,7 +23,7 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
     ray.intersectObjects(meshes,false,hits);
     for (const {object,distance} of hits) if (visible(object)) visit(object,distance);
   }
-  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false,lens,working=false}={}) {
+  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false,lens,working=false,dogs,whole}={}) {
     const instant=dt===undefined;
     cooldown-=dt||0;
     if (instant || cooldown<=0) {
@@ -49,6 +51,22 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
         });
       }
       for (const end of targets) trace(meshes,camera.position,end,mark);
+      // Several points of each dog: one ray slips between the slats of a chair
+      // that hides most of her. The whole piece goes, except what he works at.
+      if (dogs && feet) for (const dog of dogs) {
+        if (Math.hypot(dog.x-feet.x,dog.z-feet.z)>500) continue;
+        const c=Math.cos(dog.heading||0), n=Math.sin(dog.heading||0);
+        for (const [along,up] of DOG) {
+          target.set(dog.x+along*c,dog.y+up,dog.z+along*n);
+          trace(meshes,camera.position,target,(object,distance)=>{
+            if (working) {
+              ray.ray.at(distance,near);
+              if (Math.hypot(near.x-feet.x,near.z-feet.z)<75) return;
+            }
+            for (const mesh of whole?.(object)||[object]) if (visible(mesh)) mark(mesh,distance);
+          });
+        }
+      }
       if (lens) for (const mesh of lens()) if (visible(mesh)) blocked.set(mesh,.08);
     }
     for (const [mesh,entry] of faded) if (mesh.material!==entry.temp) release(mesh,entry);
@@ -110,7 +128,7 @@ export function createLensGuard(T,camera,roots) {
     cache.set(root,e);
     return e;
   }
-  return function pick() {
+  function pick() {
     found.length=0;
     const eye=camera.position;
     for (const root of roots()) {
@@ -129,32 +147,105 @@ export function createLensGuard(T,camera,roots) {
       if (e.held) for (const mesh of e.meshes) found.push(mesh);
     }
     return found;
+  }
+  const boxes=[];
+  // Boxes of the furniture standing in the room, for choosing a clear spot.
+  pick.boxes=()=>{
+    boxes.length=0;
+    for (const root of roots()) {
+      const data=root.userData;
+      if (!root.visible || data.isDog || !(data.id || data.furniture)) continue;
+      const {box}=piece(root);
+      if (!box.isEmpty() && box.max.y>40) boxes.push(box);
+    }
+    return boxes;
   };
+  pick.whole=object=>{
+    for (let o=object;o;o=o.parent) if (o.userData.id || o.userData.furniture) return piece(o).meshes;
+    return null;
+  };
+  return pick;
 }
 
 // Probe from the requested boom, never from the last corrected angle. This
-// avoids hunting between the two sides of the same bookcase.
+// avoids hunting between the two sides of the same bookcase. Given the
+// furniture boxes it may also come closer: a clear spot is better than fading
+// more things (owner 12/22).
 export function createAvoidance(T,sight) {
-  const eye=new T.Vector3();
-  let elapsed=0, angle=0, goal=0;
-  function reset(){elapsed=angle=goal=0;}
-  function choose(dt,pose,feet,meshes) {
+  const eye=new T.Vector3(), point=new T.Vector3(), hit=new T.Vector3(), ray=new T.Ray();
+  let elapsed=0, angle=0, goal=0, reach=1, want=1;
+  function reset(){elapsed=angle=goal=0;reach=want=1;}
+  // Does a box stand between the eye and `point`? One that holds the point
+  // (a dog under the table) does not count unless asked for.
+  function hidden(boxes,holding) {
+    const far=eye.distanceTo(point);
+    ray.origin.copy(eye);ray.direction.subVectors(point,eye).normalize();
+    for (const box of boxes) {
+      if (!holding && box.containsPoint(point)) continue;
+      if (ray.intersectBox(box,hit) && hit.distanceTo(eye)<far-4) return true;
+    }
+    return false;
+  }
+  function score(v,feet,boxes,dogs) {
+    eye.set(feet.x+v.dx,v.y,feet.z+v.dz);
+    let cost=Math.max(0,170-Math.hypot(v.dx,v.dz));
+    for (const box of boxes) if (eye.y<box.max.y+20 && box.distanceToPoint(eye)<35) {cost+=400;break;}
+    for (const h of [104,155]) {
+      point.set(feet.x,h,feet.z);
+      if (hidden(boxes)) cost+=120;
+    }
+    if (dogs) for (const dog of dogs) {
+      if (Math.hypot(dog.x-feet.x,dog.z-feet.z)>500) continue;
+      point.set(dog.x,dog.y+28,dog.z);
+      if (hidden(boxes)) cost+=150;
+    }
+    // Furniture across the bottom corners of the picture.
+    const len=Math.hypot(v.dx,v.dz)||1;
+    for (let side=-1;side<=1;side+=2) {
+      point.set(feet.x+v.dx*.45-side*v.dz/len*85,25,feet.z+v.dz*.45+side*v.dx/len*85);
+      if (hidden(boxes,true)) cost+=45;
+    }
+    return cost;
+  }
+  // `pose` returns a new object each time, so it is changed in place.
+  function closer(v,k) {
+    if (k!==1) {v.dx*=k;v.dz*=k;v.y=v.targetY+(v.y-v.targetY)*(.5+.5*k);}
+    return v;
+  }
+  function choose(dt,pose,feet,meshes,{boxes,dogs,hold=false,off=false}={}) {
     elapsed-=dt;
-    if (elapsed<=0) {
+    // While the viewer steers, nothing new is chosen: their view is the view.
+    if (off) {elapsed=goal=0;want=1;}
+    else if (elapsed<=0 && !hold) {
       elapsed=.2;
-      let best=Infinity;
-      for (const degrees of [0,10,-10,20,-20,30,-30,40,-40]) {
-        const offset=degrees*Math.PI/180, v=pose(offset);
-        eye.set(feet.x+v.dx,v.y,feet.z+v.dz);
-        const penalty=Math.max(0,265-Math.hypot(v.dx,v.dz))+Math.abs(degrees)*.5;
-        if (penalty>=best) continue;
-        const cost=penalty+(sight.obstructed(meshes,eye,feet)?300:0);
-        if (cost<best) {goal=offset;best=cost;}
-        if (best===0) break;
+      if (boxes) {
+        const keep=score(closer(pose(goal),want),feet,boxes,dogs)+Math.abs(goal)*34+(1-want)*120;
+        let best=keep-40, a=goal, r=want;
+        for (const k of [1,.8,.62]) for (const degrees of [0,20,-20,40,-40]) {
+          const offset=degrees*Math.PI/180;
+          const extra=Math.abs(degrees)*.6+(1-k)*120;
+          if (extra>=best) continue;
+          const cost=extra+score(closer(pose(offset),k),feet,boxes,dogs);
+          if (cost<best) {best=cost;a=offset;r=k;}
+        }
+        goal=a;want=r;
+      } else {
+        let best=Infinity;
+        for (const degrees of [0,10,-10,20,-20,30,-30,40,-40]) {
+          const offset=degrees*Math.PI/180, v=pose(offset);
+          eye.set(feet.x+v.dx,v.y,feet.z+v.dz);
+          const penalty=Math.max(0,265-Math.hypot(v.dx,v.dz))+Math.abs(degrees)*.5;
+          if (penalty>=best) continue;
+          const cost=penalty+(sight.obstructed(meshes,eye,feet)?300:0);
+          if (cost<best) {goal=offset;best=cost;}
+          if (best===0) break;
+        }
       }
     }
-    angle+=(goal-angle)*(1-Math.exp(-7*dt));
-    return pose(angle);
+    const ease=1-Math.exp(-(boxes?3:7)*dt);
+    angle+=(goal-angle)*ease;
+    reach+=(want-reach)*ease;
+    return closer(pose(angle),reach);
   }
   return {choose,reset};
 }

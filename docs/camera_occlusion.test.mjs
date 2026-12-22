@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {windowShelf} from './living_finish.js';
 import {followPose,wallFraction} from './fpv_orbit.js';
+import {createFormView} from './fpv_workout.js';
 import {createSightline,createAvoidance,createLensGuard} from './camera_occlusion.js';
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const walls=model.walls.concat(model.openings.filter(o=>['pier','window','tvwall'].includes(o.type)));
@@ -104,4 +105,51 @@ test('while he works, what hides only his legs stays solid; what hides his chest
   assert.ok(sight.has(post));
   sight.restore();sight.update([counter],feet);
   assert.ok(sight.has(counter),'walking, his feet still count');
+});
+
+test('a dog behind a chair shows: the whole chair fades; the counter he works at stays',{skip:!three},async()=>{
+  const T=await import(pathToFileURL(three).href);
+  const camera=new T.PerspectiveCamera(), sight=createSightline(T,camera), feet=new T.Vector3(0,0,-200);
+  camera.position.set(0,150,200);
+  const material=new T.MeshBasicMaterial();
+  const box=(w,h,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,6),material);m.position.set(0,y,z);m.updateMatrixWorld();return m;};
+  const slat=box(60,30,55,60), seat=box(8,4,4,70), chair=[slat,seat];
+  const dogs=[{x:0,y:0,z:0,heading:0}], whole=o=>chair.includes(o)?chair:null;
+  sight.update(chair,feet,{dogs,whole,working:true});
+  assert.ok(chair.every(m=>sight.has(m)),'the part no ray touched goes too');
+  sight.restore();
+  sight.update(chair,feet,{dogs:[{x:0,y:0,z:-150,heading:0}],whole});
+  sight.restore();
+  const counter=box(80,90,45,-160);
+  sight.update([counter],feet,{dogs:[{x:0,y:0,z:-170,heading:0}],working:true});
+  assert.equal(counter.material,material);
+});
+
+test('a standing shot comes closer past a chair in front of a dog, eases, and never moves while steered',()=>{
+  const clear={containsPoint:()=>false,distanceToPoint:()=>999,max:{y:80}};
+  class V{constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;}set(x,y,z){this.x=x;this.y=y;this.z=z;return this;}
+    copy(v){return this.set(v.x,v.y,v.z);}subVectors(a,b){return this.set(a.x-b.x,a.y-b.y,a.z-b.z);}
+    normalize(){const n=Math.hypot(this.x,this.y,this.z)||1;return this.set(this.x/n,this.y/n,this.z/n);}
+    distanceTo(v){return Math.hypot(this.x-v.x,this.y-v.y,this.z-v.z);}}
+  // Stand-in ray: anything further back than z=230 looks through the chair.
+  const T={Vector3:V,Ray:class{constructor(){this.origin=new V();this.direction=new V();}
+    intersectBox(box,out){if(this.origin.z<230)return null;return out.copy(this.origin);}}};
+  const pose=yaw=>({dx:300*Math.sin(yaw),dz:300*Math.cos(yaw),y:200,targetX:0,targetY:90,targetZ:0});
+  const feet=new V(), extra={boxes:[clear],dogs:[{x:0,y:0,z:100}]};
+  const steer=createAvoidance(T,{});
+  const held=steer.choose(.1,pose,feet,[],{...extra,hold:true});
+  assert.deepEqual([held.dx,held.dz],[0,300]);
+  let last=300,v;
+  for(let i=0;i<150;i++){
+    v=steer.choose(.033,pose,feet,[],extra);
+    const r=Math.hypot(v.dx,v.dz);assert.ok(Math.abs(r-last)<20,'no jump');last=r;
+  }
+  assert.ok(v.dz<230,'clear of the chair');
+});
+
+test('the workout view starts on the side that does not have the screens on the left',()=>{
+  const state={active:true,move:'march',pose:{pf:0,hands:[{floor:0},{floor:0}]}};
+  const normal={dx:0,dz:260,y:160,targetX:0,targetY:90,targetZ:0};
+  const at=dislike=>createFormView().frame(normal,{state,dt:.1,point:{x:0,y:0},yaw:0,orbit:{yaw:0,pitch:0,scale:1},clip:()=>1,dislike,still:true}).dx;
+  assert.ok(at(side=>side>0?3:0)*at(side=>side<0?3:0)<0);
 });
