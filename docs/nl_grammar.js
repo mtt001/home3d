@@ -14,6 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
+export const scenes=['sleep','desk','cook','eat','brush','stretch'];
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:看電視|看tv|watch (?:the )?(?:tv|television))$/],
   ['workout','主人開始健身',/^(?:主人|owner)?\s*(?:(?:開始)?(?:健身|運動)|(?:start )?(?:a )?(?:work ?out|exercis(?:e|ing)))$/],
@@ -21,6 +22,13 @@ const actions=[
   ['brew','泡咖啡',/^(?:主人)?(?:去)?(?:(?:手沖|泡|沖|煮)(?:一?杯)?咖啡|make (?:some )?coffee|brew (?:some )?coffee)$/],
   ['wash','洗碗',/^(?:主人)?(?:去)?(?:洗(?:碗|盤子|餐具)|wash (?:the )?dishes)$/],
   ['balcony','澆花',/^(?:主人)?(?:去)?(?:澆花|澆水|給植物澆水|water (?:the )?plants)$/],
+  // His other daily scenes (12/23). 「吃飯」 alone still feeds the dogs; 「主人吃飯」 is his own dinner.
+  ['sleep','睡覺',/^(?:主人)?(?:去|上床)?(?:睡覺|睡|休息|(?:go to )?(?:bed|sleep))$/],
+  ['desk','用電腦',/^(?:主人)?(?:去)?(?:用電腦|打電腦|工作|上班|打字|work at (?:the )?(?:desk|computer))$/],
+  ['cook','煮飯',/^(?:主人)?(?:去)?(?:煮飯|做飯|做菜|炒菜|煮菜|下廚|cook(?:ing)?)$/],
+  ['eat','主人吃飯',/^(?:主人(?:去)?(?:吃飯|吃晚餐|用餐)|(?:去)?(?:吃晚餐|吃晚飯|用餐)|have dinner)$/],
+  ['brush','刷牙',/^(?:主人)?(?:去)?(?:刷牙|brush (?:your |his )?teeth)$/],
+  ['stretch','伸展',/^(?:主人)?(?:去)?(?:伸展|拉筋|stretch(?:ing)?)$/],
   ['off','關閉室內燈',/^(?:關(?:掉|閉)?(?:室內)?燈|lights? off|(?:turn|switch) (?:off (?:the )?lights?|(?:the )?lights? off))$/],
   ['on','開啟室內燈',/^(?:開(?:啟)?(?:室內)?燈|打開燈|lights? on|(?:turn|switch) (?:on (?:the )?lights?|(?:the )?lights? on))$/],
   ['search','找球球',/^(?:去)?(?:找|尋找)(?:一?找)?(?:球|球球|玩具)$|^(?:go )?find (?:the |a |your )?(?:ball|toy)$/],
@@ -73,7 +81,7 @@ export function parse(text,choice){
     if(!room&&!action)
       return {error:'第 '+(i+1)+' 步還沒看懂，試試下方例句'};
     const [kind,verb]=room?['room','去'+room[0].replace('1','')]:action;
-    if(['tv','workout','rest','off','on','brew','wash','balcony'].includes(kind)){
+    if(['tv','workout','rest','off','on','brew','wash','balcony',...scenes].includes(kind)){
       if(matches)return {error:'這個動作不適用於狗狗'};
       steps.push({kind,label:verb});continue;
     }
@@ -85,7 +93,7 @@ export function parse(text,choice){
   }
   return {steps};
 }
-const examples=['瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉過來坐下','瑪吉蹦蹦轉一圈','莎拉趴下','帶瑪吉去廚房','莎拉上沙發','主人去看電視','開始健身','泡咖啡','洗碗','澆花','丟球','晚上八點','先去廚房再上沙發','關燈',
+const examples=['瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉過來坐下','瑪吉蹦蹦轉一圈','莎拉趴下','帶瑪吉去廚房','莎拉上沙發','主人去看電視','開始健身','泡咖啡','煮飯','主人吃飯','用電腦','睡覺','洗碗','澆花','丟球','晚上八點','先去廚房再上沙發','關燈',
   'walk the dogs to the bedroom','Sara on the sofa','watch TV','lights off','play fetch','feed the dogs','lights on then start workout',
   ...names.flatMap(n=>rooms.map(([r])=>n+'去'+r.replace('1',''))),
   ...['Maggie','Sarah'].flatMap(n=>rooms.map(r=>n+' to the '+r.find(v=>/[a-z]/.test(v))))];

@@ -78,6 +78,14 @@ test('household scenes have spoken commands',()=>{
     assert.equal(got(text),kind,text);
 });
 
+test('his other daily scenes have spoken commands, and 「吃飯」 alone still feeds the dogs',()=>{
+  const got=t=>understand(t).steps?.map(s=>s.kind).join();
+  for(const [text,kind] of [['睡覺','sleep'],['主人去睡覺','sleep'],['用電腦','desk'],['煮飯','cook'],['去做菜','cook'],['主人吃飯','eat'],
+    ['主人去吃飯','eat'],['吃晚餐','eat'],['刷牙','brush'],['伸展','stretch'],['吃飯','meal'],['開飯','meal'],['餵飯','meal'],['瑪吉坐下','sit'],['瑪吉過來','call']])
+    assert.equal(got(text),kind,text);
+  assert.ok(understand('瑪吉刷牙').error);
+});
+
 test('banner text has no icons or key letters, and only a finished one expires',()=>{
   assert.equal(plain('主人 → 👤 第一人稱　V'),'主人 → 第一人稱');
   assert.equal(plain('鏡頭 → 鳥瞰　O / Overview O'),'鏡頭 → 鳥瞰 / Overview');

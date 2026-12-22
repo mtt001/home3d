@@ -1,3 +1,4 @@
+import {scenes} from './nl_grammar.js';
 import {command,explain} from './command_feedback.js';
 
 const ids=['狗-1','狗-2'];
@@ -259,7 +260,7 @@ export function dispatch(step,ctx){
     return fpv.runOwnerCommand(kind);
   }
   if(['sit','down','spin'].includes(kind))return command(label,label,t=>dogTrick(step,ctx,t),'dogTrick');
-  if(['brew','wash','balcony'].includes(kind)||kind==='meal'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)){
+  if(['brew','wash','balcony',...scenes].includes(kind)||kind==='meal'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)){
     if(!fpv.active)fpv.setActive(true);
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     return fpv.startScene(kind==='meal'?'feed':kind,kind==='meal'?'準備狗狗的飯':label);
