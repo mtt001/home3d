@@ -115,3 +115,16 @@ test('two crossing lines running past each other are painted once',()=>{
   const trimmed=trimOverlaps(world.crosswalks);
   assert.ok(trimmed.filter((c,i)=>c&&c!==world.crosswalks[i]).length>=5);
 });
+
+const three=process.env.HOME3D_THREE_MODULE;
+test('shrubs and shore stones are irregular at no extra triangles',{skip:three?false:'needs HOME3D_THREE_MODULE'},async()=>{
+  const T=await import(three);
+  const {shrubGeometry,lumpy,paintedGeometry}=await import('./layers/vegetation.js');
+  const shrub=shrubGeometry(T);
+  assert.ok(shrub.attributes.position.count/3<=40);
+  const rock=lumpy(paintedGeometry(T,[[new T.IcosahedronGeometry(1,0),0x8a857a]]),.28,.35);
+  const p=rock.attributes.position,radius=i=>Math.hypot(p.getX(i),p.getY(i),p.getZ(i)),all=[...Array(p.count).keys()].map(radius);
+  assert.equal(p.count,60);assert.ok(Math.max(...all)-Math.min(...all)>.2);
+  const corners=new Set([...Array(p.count).keys()].map(i=>[p.getX(i),p.getY(i),p.getZ(i)].map(v=>v.toFixed(3)).join()));
+  assert.equal(corners.size,12,'shared corners move together, so the stone stays closed');
+});

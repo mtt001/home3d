@@ -17,6 +17,49 @@ export function paintedGeometry(T,parts){
   return result;
 }
 
+// A regular 20-face solid reads as a faceted blob up close. Push its corners in and out (the same corner the same way,
+// so it stays closed) and lean the shading normals toward round. No extra triangles.
+export function lumpy(geometry,amount,round=.5){
+  const p=geometry.attributes.position,n=geometry.attributes.normal;
+  geometry.computeBoundingBox();
+  const {min,max}=geometry.boundingBox,mid=[(min.x+max.x)/2,(min.y+max.y)/2,(min.z+max.z)/2];
+  for(let i=0;i<p.count;i++){
+    const v=[p.getX(i),p.getY(i),p.getZ(i)],seed=Math.sin(v[0]*127.1+v[1]*311.7+v[2]*74.7)*43758.5453;
+    const k=1+amount*(2*(seed-Math.floor(seed))-1);
+    p.setXYZ(i,...v.map((x,j)=>mid[j]+(x-mid[j])*k));
+  }
+  geometry.computeVertexNormals();
+  for(let i=0;i<p.count;i++){
+    const d=[p.getX(i)-mid[0],p.getY(i)-mid[1],p.getZ(i)-mid[2]],l=Math.hypot(...d)||1;
+    const f=[n.getX(i),n.getY(i),n.getZ(i)],m=f.map((x,j)=>x*(1-round)+d[j]/l*round),L=Math.hypot(...m)||1;
+    n.setXYZ(i,...m.map(x=>x/L));
+  }
+  return geometry;
+}
+
+// A shrub is one small core inside a shell of loose leaf triangles, so its outline is ragged. 40 triangles.
+export function shrubGeometry(T){
+  const core=paintedGeometry(T,[[new T.IcosahedronGeometry(.56,0).scale(1,.8,1).translate(0,.38,0),0x4c7639]]);
+  lumpy(core,.2,.7);
+  const positions=[...core.attributes.position.array],normals=[...core.attributes.normal.array],colors=[...core.attributes.color.array];
+  const tones=[new T.Color(0x588443),new T.Color(0x70964c),new T.Color(0x638c3f)];
+  for(let i=0;i<20;i++){
+    const y=1-(i+.5)/20*1.5,r=Math.sqrt(1-y*y),a=i*2.39996,d=[Math.cos(a)*r,y,Math.sin(a)*r];
+    const reach=.48+(i*7%5)*.022,at=[d[0]*reach,.4+d[1]*reach*.8,d[2]*reach],tone=tones[i%3];
+    const u=[-Math.sin(a),0,Math.cos(a)],v=[-d[1]*Math.cos(a),r,-d[1]*Math.sin(a)];
+    for(const [s,t] of [[-.17,-.07],[.17,-.07],[0,.16]]){
+      positions.push(...at.map((x,j)=>x+u[j]*s+v[j]*t+d[j]*t*.5));
+      normals.push(...d);colors.push(tone.r,tone.g,tone.b);
+    }
+  }
+  core.dispose();
+  const out=new T.BufferGeometry();
+  out.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  out.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  out.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  return out;
+}
+
 export function inPolygon([x,z],poly){
   let hit=false;
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){
@@ -132,10 +175,7 @@ export function groundCoverMeshes(T,ground,items){
   const grass=new T.BufferGeometry();
   grass.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   grass.setAttribute('color',new T.Float32BufferAttribute(rgb,3));grass.computeVertexNormals();
-  const shrub=paintedGeometry(T,[
-    [new T.IcosahedronGeometry(.65,0).scale(1,.8,1).translate(0,.42,0),0x588443],
-    [new T.IcosahedronGeometry(.43,0).translate(.45,.36,.15),0x70964c]
-  ]);
+  const shrub=shrubGeometry(T);
   const dummy=new T.Object3D();
   for(const [kind,geometry] of [['grass',grass],['shrub',shrub]]){
     const list=items.filter(o=>o.kind===kind);

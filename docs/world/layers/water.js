@@ -1,4 +1,4 @@
-import {inPolygon,polygonDistance,segmentDistance,paintedGeometry,randomAt} from './vegetation.js';
+import {inPolygon,polygonDistance,segmentDistance,paintedGeometry,randomAt,lumpy} from './vegetation.js';
 import {SKY_TINT} from './dusk.js';
 
 // The walking scene uses a fixed lake level and a small offset for other water.
@@ -126,7 +126,7 @@ export function shoreDressing(poly,blocked=[]){
       const at=d=>[q[0]+nx*d,q[1]+nz*d];
       const rock=at(.25+k*.6);
       if(inPolygon(rock,poly)&&open(rock)&&randomAt(q[0],q[1],62)<.62)
-        rocks.push({p:rock,s:.35+randomAt(q[0],q[1],63)*.55,a:k*6.283,c:.78+randomAt(q[0],q[1],64)*.3});
+        rocks.push({p:rock,s:.2+randomAt(q[0],q[1],63)*.45,a:k*6.283,c:.78+randomAt(q[0],q[1],64)*.3});
       // Reeds grow in patches roughly 10-30 m long.
       const patch=randomAt(Math.floor(along/22),7,65);
       if(patch<.42)for(const d of [1.1+k*1.4,2.4+randomAt(q[0],q[1],66)*1.6]){
@@ -145,7 +145,7 @@ export function shoreDressing(poly,blocked=[]){
   return {rocks,reeds,egrets};
 }
 function rockGeometry(T){
-  return paintedGeometry(T,[[new T.IcosahedronGeometry(1,0).scale(1,.55,.8),0x8a857a]]);
+  return lumpy(paintedGeometry(T,[[new T.IcosahedronGeometry(1,0).scale(1,.55,.8),0x8a857a]]),.28,.35);
 }
 function reedGeometry(T){
   const pos=[],rgb=[],base=new T.Color(0x4f6f34),tip=new T.Color(0x9fae5c),head=new T.Color(0x6b4a2c);
@@ -248,7 +248,7 @@ export function waterLayer(){
         const blocked=data.roads.filter(r=>r.br||r.n==='錦帶橋').flatMap(r=>r.p.slice(1).map((q,i)=>[r.p[i],q,r.n==='錦帶橋'?14:7]));
         const {rocks,reeds,egrets}=shoreDressing(w.p,blocked),level=waterLevel(w);
         const plain=new T.MeshLambertMaterial({vertexColors:true});
-        if(rocks.length)dressing.push(instances(T,rockGeometry(T),plain,rocks,level-.12));
+        if(rocks.length)dressing.push(instances(T,rockGeometry(T),plain,rocks,level-.07));
         if(reeds.length)dressing.push(instances(T,reedGeometry(T),swayMaterial(T,lake.clock),reeds,level-.05));
         if(egrets.length)dressing.push(instances(T,egretGeometry(T),new T.MeshLambertMaterial({vertexColors:true}),egrets,level-.22));
         for(const mesh of dressing)group.add(mesh);
