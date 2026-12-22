@@ -164,3 +164,37 @@ export function createJourneyTransition(){
     }
   };
 }
+
+// A lens passing straight over its aim turns the whole picture upside down in one frame (the aim's bearing jumps by 180
+// degrees). Near overhead the bearing turns at a limited rate instead; the aim moves by at most twice that small offset.
+export const OVERHEAD_CM=80;
+export function createOverheadHold({rate=2.5,glide=300}={}){
+  let held=null,catching=false,reach=0,height=0;
+  return {step(camera,target,dt,reset=false){
+    const x=target[0]-camera[0],z=target[2]-camera[2],h=Math.hypot(x,z),yaw=Math.atan2(z,x);
+    if(held===null||reset||!(dt>0)){held=yaw;catching=false;reach=h;height=target[1];return target;}
+    let d=yaw-held;d-=2*Math.PI*Math.round(d/(2*Math.PI));
+    const limit=rate*dt,over=h<OVERHEAD_CM;
+    catching=(over||catching)&&Math.abs(d)>limit;
+    held=catching?held+Math.sign(d)*limit:yaw;
+    // So close under the lens, a small jump of the aim is a big jump of the picture: reach and height glide too.
+    const near=(from,to)=>over?from+Math.max(-glide*dt,Math.min(glide*dt,to-from)):to;
+    reach=near(reach,h);height=near(height,target[1]);
+    if(!catching&&reach===h&&height===target[1])return target;
+    return [camera[0]+Math.cos(held)*reach,height,camera[2]+Math.sin(held)*reach];
+  },reset(){held=null;catching=false;}};
+}
+
+// While he clips the leashes his crown bobs across the frame's edge, and the aim flipped between the raised one and the
+// plain one several times. Once raised it stays raised for that clip, and it gets there as a short glide.
+export function createClipAim({speed=120}={}){
+  let segment=null,raised=null,shown=null;
+  return {step(target,{segment:s,active,floor,dt,reset=false}){
+    if(!active||reset||s!==segment){segment=active?s:null;raised=null;shown=active?target.slice():null;}
+    if(!active)return target;
+    if(target[1]-floor>=90)raised=target.slice();
+    const want=raised??target,d=want.map((v,i)=>v-shown[i]),len=Math.hypot(...d),step=speed*Math.max(0,dt);
+    shown=!(dt>0)||len<=step?want.slice():shown.map((v,i)=>v+d[i]*step/len);
+    return shown;
+  },reset(){segment=null;raised=null;shown=null;}};
+}

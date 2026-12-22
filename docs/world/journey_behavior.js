@@ -24,10 +24,12 @@ export function sniffStops(segment,attractions=[]){
   }
   return stops;
 }
+export const SNIFF_REACH_CM=360;
 export function sniffApproach(stops,distance){
-  const stop=stops?.find(s=>s.point&&Math.abs(s.distance-distance)<180);
+  // The dog sets off early enough to get there and back at a trot (the stop itself is as long as before).
+  const stop=stops?.find(s=>s.point&&Math.abs(s.distance-distance)<SNIFF_REACH_CM);
   if(!stop)return null;
-  return {...stop,weight:smooth(1-Math.abs(stop.distance-distance)/180)};
+  return {...stop,weight:smooth(1-Math.abs(stop.distance-distance)/SNIFF_REACH_CM)};
 }
 export function dogAttention(index,positions,time){
   const here=positions[index],mate=positions[1-index];

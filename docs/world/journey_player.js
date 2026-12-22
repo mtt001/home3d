@@ -14,7 +14,7 @@ import {CORE_HIDDEN_LAYERS,inUpperCore} from './journey_cull.js';
 import {createJourneyOcclusion} from './journey_occlusion.js';
 import {captureJourneyFog} from './journey_environment.js';
 import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
-import {createJourneyTransition} from './journey_transition.js';
+import {createJourneyTransition,createOverheadHold,createClipAim} from './journey_transition.js';
 import {onGroundFloor,outdoorAmount,createSeamFade,createSeamSmoother,preloadPhase,preloadOutdoor} from './journey_seam.js';
 import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
 import {journeyLiftState} from './journey_lift.js';
@@ -50,6 +50,7 @@ import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
 const OWNER_TURN=5,DOG_TURN=6;   // rad/s: the fastest either turns round on the spot
+const DOG_TROT=220;              // cm/s: the fastest a dog goes on the street
 const smoothRamp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,interiorView=()=>null,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
   const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
@@ -467,6 +468,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5}),ownerTurn=createHeadingSmoother({rate:14});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
+  const overheadHold=createOverheadHold(),clipAim=createClipAim();
   const fovFade=createSeamFade(),lightFade=createSeamFade(),seamSmoother=createSeamSmoother();
   // onEnd runs once, when the walk that did set out is ended or stopped.
   const api={async walkTogether(ticket,{onEnd}={}){
@@ -612,7 +614,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     previousTime=s.time;
     dogPositions.forEach((p,i)=>{
       const blend=(s.homeward&&s.type==='courtyard')||s.type==='outdoor-route'||s.type==='leash-release';
-      const next=blend ? continuity.followStep?.(previousDogs[i],p,elapsed,420)??p : p;
+      // Outdoors a dog trots at most: going to sniff it does not dash (it lags a little and catches up).
+      const next=blend ? continuity.followStep?.(previousDogs[i],p,elapsed,s.type==='outdoor-route'?DOG_TROT:420)??p : p;
       previousDogs[i]=dogPositions[i]=next;
     });
     // Lateral avoidance can step onto a different tread from the centre line.
@@ -789,6 +792,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(mode.value==='follow'&&!orbited)
       eased.camera=continuity.followStep?.(lastCamera,eased.camera,elapsed,950)??eased.camera;
     lastCamera=eased.camera.slice();
+    if(mode.value==='follow'&&viewMode==='indoor'&&!orbited){
+      const storyDt=wasPlaying?Math.min(dt,.1)*Number(speed.value):0;
+      eased.target=clipAim.step(eased.target,{segment:s.segment,active:s.type==='leash-attach',floor:y,dt:storyDt,reset:seekView});
+      eased.target=overheadHold.step(eased.camera,eased.target,storyDt,seekView);
+    }else{overheadHold.reset();clipAim.reset();}
     // Waiting at a signal the aim stays on the party. Checked last: a wall can pull the lens to half the planned distance,
     // where an aim worked out for the far spot leaves him outside the picture.
     if(outdoor&&mode.value==='follow'&&!orbited&&s.crossing?.waiting)

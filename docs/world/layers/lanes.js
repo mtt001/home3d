@@ -232,6 +232,21 @@ export function nearSegments(segs,x,z){
 }
 const NO_SEGS=[];
 // A footprint (centre, heading, half extents) keeps `clear` metres from the route.
+// The hedges and pipe rails here are our own planting (chosen at random per 12 m): one the walking route goes straight
+// through is left open instead, so he and the dogs do not walk through it. `off` is its distance from the lane centre.
+export function routeCuts(lane,i,side,off,segs){
+  const A=lane.pts[i],B=lane.pts[i+1],len=Math.hypot(B.x-A.x,B.z-A.z)||1,ux=(B.x-A.x)/len,uz=(B.z-A.z)/len,pad=.4;
+  const px=A.x+A.nx*side*off*(A.m??1)-ux*pad,pz=A.z+A.nz*side*off*(A.m??1)-uz*pad;
+  const rx=B.x+B.nx*side*off*(B.m??1)+ux*pad-px,rz=B.z+B.nz*side*off*(B.m??1)+uz*pad-pz;
+  for(const [a,b] of nearSegments(segs,px+rx/2,pz+rz/2)){
+    const sx=b[0]-a[0],sz=b[1]-a[1],d=rx*sz-rz*sx;
+    if(Math.abs(d)<1e-9)continue;
+    const t=((a[0]-px)*sz-(a[1]-pz)*sx)/d,u=((a[0]-px)*rz-(a[1]-pz)*rx)/d;
+    if(t>=0&&t<=1&&u>=0&&u<=1)return true;
+  }
+  return false;
+}
+
 export function footprintClear(x,z,tx,tz,hl,hw,segs,clear=LANE.routeClear){
   const pts=[[0,0]];
   for(let u=-hl;u<=hl+1e-6;u+=hl/2)for(const v of [-hw,hw])pts.push([u,v]);
@@ -413,7 +428,8 @@ export function laneObstacles(net,segs,reach=12){
     const len=Math.hypot(B.x-A.x,B.z-A.z);
     for(const side of [-1,1]){
       const t=types[side][i],o0=w/2;
-      if(t.type==='wall'||t.type==='hedge'||t.type==='rail'){
+      const cut=(t.type==='hedge'||t.type==='rail')&&routeCuts(lane,i,side,o0+(t.type==='hedge'?.35:.12),segs);
+      if(!cut&&(t.type==='wall'||t.type==='hedge'||t.type==='rail')){
         const [off,r,step]=t.type==='wall'?[o0+.175,.2,.5]:t.type==='hedge'?[o0+.35,.35,.7]:[o0+.12,.08,.7];
         const n=Math.max(1,Math.ceil(len/step));
         // Include the interval's end when the next interval has no such edge: the drawn bar runs to B, so without it the last 0.7 m
@@ -633,10 +649,10 @@ export function laneTileContent(net,ground,tile,segs){
           bar(0,1,t.height-.08,t.height,COL.rail);
           for(let k=0;k<6;k++)bar(k/6,k/6+.03,base,t.height-.08,COL.rail);
         }else E.box(a0,a1,b1,b0,t.height,col,COL.wallTop,capA,capB);
-      }else if(t.type==='hedge'){
+      }else if(t.type==='hedge'&&!routeCuts(lane,i,side,o0+.35,segs)){
         const hh=.65+rnd(lane.h,t.block,side,14)*.2;
         E.box(G(A,sg*(o0+.05),-.05),G(A,sg*(o0+.65),-.05),G(B,sg*(o0+.65),-.05),G(B,sg*(o0+.05),-.05),hh+.05,shade(COL.hedge,f),COL.hedgeTop,capA,capB);
-      }else if(t.type==='rail'){
+      }else if(t.type==='rail'&&!routeCuts(lane,i,side,o0+.12,segs)){
         const oo=sg*(o0+.12);
         for(const [y0,y1] of [[.92,.98],[.42,.47]])
           E.box(G(A,oo-.025,y0),G(A,oo+.025,y0),G(B,oo+.025,y0),G(B,oo-.025,y0),y1-y0,COL.rail,COL.rail,false,false);

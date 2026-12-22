@@ -21,10 +21,10 @@ export function entryParty(segments,sample,homes){
   const {time,type,t}=sample;
   const finishStart=last.start;
   return homes.map((home,i)=>{
-    const sign=i?1:-1,near=[foyer[0]+sign*25,foyer[1],foyer[2]-55+sign*10];
+    // Each dog has its own way through the living room: through one shared point they ran into each other.
+    const sign=i?1:-1,via=[860,0,450+sign*30],near=[foyer[0]+sign*25,foyer[1],foyer[2]-55+sign*10];
     if(time<attach.start){
       const u=smooth(clamp(time/first.duration));
-      const via=[800,0,425];
       const position=u<.5?mix(home,via,u*2):mix(via,near,(u-.5)*2);
       return {position,leash:0,excited:false,free:true,moving:true};
     }
@@ -36,7 +36,6 @@ export function entryParty(segments,sample,homes){
     if(type==='leash-release')return {position:near,leash:1-smooth(t),free:true,moving:false};
     if(time>=finishStart){
       const u=smooth(clamp((time-finishStart)/last.duration));
-      const via=[800,0,425];
       const position=u<.5?mix(near,via,u*2):mix(via,home,(u-.5)*2);
       return {position,leash:0,free:true,moving:u<1};
     }
