@@ -127,6 +127,18 @@ export function flattenDeckNormals(geo,keep=.2){
   return geo;
 }
 
+// Away from home, crossing carriageways are not clipped against each other: a side street (4-9 m) lay at the same
+// height as the main road and the two colours flickered through each other at junctions. Sink the narrower kinds a
+// little so the wider road always wins.
+export const ROAD_SINK=Object.freeze({0x858989:.015,0xc1ab86:.025});
+export function layered(batch){
+  const low=(p,d)=>d?[p[0],p[1]-d,p[2]]:p;
+  return {
+    tri(a,b,c,col){const d=ROAD_SINK[col];batch.tri(low(a,d),low(b,d),low(c,d),col);},
+    quad(a,b,c,d,col){const s=ROAD_SINK[col];batch.quad(low(a,s),low(b,s),low(c,s),low(d,s),col);}
+  };
+}
+
 // Partition contiguous road segments into spatial batches before generating meshes.
 function roadTiles(roads){
   const tiles=new Map(), size=250;
@@ -189,7 +201,7 @@ export function roadsLayer(){
         quad(a,b,c,d,col){for(const p of [a,b,c,a,c,d])vertex(p,col);}
       };
       for(const [tri,col] of tile.triangles??[])batch.tri(...tri,col);
-      buildRoadGeometry({roads:tile.roads},{streets:batch,paths:batch,surfaces:[],ground,
+      buildRoadGeometry({roads:tile.roads},{streets:layered(batch),paths:layered(batch),surfaces:[],ground,
         beam:(a,b,w,h,c)=>emitBeam(batch,a,b,w,h,c)});
       const walk=tile.pavement?pavement.build(context,tile.pavement,positions):null;
       if(!positions.length)return walk;
