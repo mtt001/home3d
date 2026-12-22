@@ -899,7 +899,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     }
     if (!length && autoNavigate?.delay > 0) autoNavigate.delay--;
     let routeYaw = workoutYaw;
-    if (!rising && !length && !life.holding && !life.walkingOff && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
+    if (!rising && !length && !life.holding && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
       const facing = events.avatarEnabled() && avatar.root.visible ? -avatar.root.rotation.y : yaw;
       const maxSpeed = autoNavigate?.guide ? 70 :
         (life.active||autoSeat)&&transitions ? travelSpeed(routeSpeed,point,route,stepTime) : 150;
@@ -958,11 +958,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const turnToDog=Math.atan2(Math.sin(desired-heading),Math.cos(desired-heading));
       stopHeading=heading+clamp(turnToDog*(1-Math.exp(-10*dt)),-3.8*dt,3.8*dt);
     }
-    // Getting up from a seat he first walks from where he stood back to the walking point.
-    const seatStance = life.stance, offSeat = !length && seatStance?.yaw != null ? seatStance : null;
-    if (offSeat) travelled += offSeat.step;
-    const bodyYaw = offSeat ? offSeat.yaw :
-      !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? stopHeading ?? yaw;
+    const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? stopHeading ?? yaw;
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
       stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw:bodyYaw, dt:stepTime}) : null;
@@ -1016,7 +1012,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     let avatarState = null;
     if (orbitBar.hidden === orbitEnabled()) orbitBar.hidden = !orbitBar.hidden;
     if (events.avatarEnabled()) {
-      const resting=life.sitting?.seat, stance=seatStance;
+      const resting=life.sitting?.seat, stance=life.stance;
       const actor=resting||(stance?{x:point.x+stance.dx,y:point.y+stance.dy}:point);
       const footing=stance?.feet&&{...stance.feet,x:stance.feet.x-cx,z:stance.feet.y-cy};
       const seated = events.isSeated()||!!resting;
@@ -1027,7 +1023,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatarState = avatar.update({footing,life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking:walking||!!offSeat,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
+      avatarState = avatar.update({footing,life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;

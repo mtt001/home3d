@@ -105,14 +105,13 @@ export function station(id,items,nav,start){
 }
 
 // Sitting down: he turns his back to the seat, steps back onto the spot where his feet rest
-// when seated, then lowers. Getting up, he stays on that spot and walks off from it.
-// `STAND_F` is the spot ahead of the seat (cm).
+// when seated, then lowers. `STAND_F` is that spot ahead of the seat (cm).
 export const STAND_F=6.5;
 // Seconds⁻¹ the activity blends in and out. From the stove the hands come down slower.
 const fadeOut=pose=>pose?.id==='cook'?1.1:1.6;
 const ENTER={turn:.2,back:.7,settle:.1};
-// Walking off a seat (cm/s). Nearer than `SHUFFLE` cm, as at the desk stool, needs no walk.
-const OFF_SPEED=100,SHUFFLE=15;
+// An unfinished step-in is closed at this pace (cm/s), never in one frame.
+const DRIFT=100;
 const clamp01=t=>Math.max(0,Math.min(1,t));
 
 // The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
@@ -137,29 +136,26 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   const pick=()=>asked??select(time());
   const choreograph=transitions&&select===storyAt;
   let depart=0,align=0;
-  // His body offset from the walking point while he is at, or stepping back to, a seat.
-  let entry=null,leaving=null,entries=0;
+  // His body offset from the walking point: stepping back to a seat, or what is left of
+  // that step after something else took over. `stay`: same seat, so he does not get up.
+  let entry=null,entries=0,drift={dx:0,dy:0},stay=false,keep=false;
   const standing=(seat,yaw)=>({x:seat.x+Math.sin(yaw)*STAND_F,y:seat.y-Math.cos(yaw)*STAND_F});
-  // How far the feet have got, and where they are going.
   function entering(){
     const k=clamp01((entry.total-align-ENTER.turn)/ENTER.back),stand=standing(entry.seat,entry.yaw),e=ease(k);
     return {dx:(stand.x-entry.end.x)*e,dy:(stand.y-entry.end.y)*e,
       feet:{x:stand.x,y:stand.y,yaw:entry.yaw,k,key:entry.key}};
   }
-  const walkingOff=()=>!!leaving&&!depart&&leaving.far>=SHUFFLE;
   function stance(){
-    if(!leaving)return entry?entering():null;
-    const offset={dx:leaving.dx*leaving.left,dy:leaving.dy*leaving.left,feet:leaving.feet};
-    // Heading and distance of this tick's strides, for the gait.
-    if(walkingOff())Object.assign(offset,{feet:null,yaw:Math.atan2(-leaving.dx,leaving.dy),step:leaving.step});
-    return offset;
+    const now=entry&&entering();
+    if(!now&&!drift.dx&&!drift.dy)return null;
+    return {dx:drift.dx+(now?.dx??0),dy:drift.dy+(now?.dy??0),feet:now?.feet??null};
   }
-  // Remember where he is; he walks off from there once he is up.
+  // The seat he is on, or has not yet left.
+  const seatedOn=()=>current?.seat&&elapsed>0?current:current&&keep&&(stay||depart>.72&&fade>0)&&last?.seat?last:null;
+  // Once down, the body belongs to the seat; only a step still in progress is left to close.
   function leave(){
-    if(!entry)return;
-    const now=entering();
-    if(now.feet.k>0)leaving={dx:now.dx,dy:now.dy,far:Math.hypot(now.dx,now.dy),left:1,step:0,speed:0,feet:now.feet.k>=1?now.feet:null};
-    entry=null;
+    if(entry&&!(elapsed>0)&&!stay){const now=entering();drift={dx:drift.dx+now.dx,dy:drift.dy+now.dy};}
+    entry=null;stay=false;
   }
   const chip=document.createElement('div');chip.className='life-status';
   chip.style.cssText='position:absolute;bottom:24%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:71;background:#211d19b8;color:#fff6e5;border-radius:24px;padding:7px 16px;font:500 15px system-ui;white-space:nowrap';
@@ -174,14 +170,20 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     if(last?.coffeeExit)delete last.coffeeExit;
     current=null;chip.hidden=true;host.dataset.fpvLife='';stop();
   }
-  function start(){
+  function start(on){
+    // Only someone still on a seat stays on it while the last thing is put down.
+    keep=!!on;
     idle=0;
     const [,id,label]=pick();
     current=begin(id);
     if(!current)return;
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
       current.seat&&distance(last.seat,current.seat)<1&&fade>.99;
-    if(continuous){depart=0;leaving=null;}
+    if(continuous)depart=0;
+    // Already on this seat: put the last thing down and carry on without getting up.
+    stay=!continuous&&choreograph&&!!on&&on.id!=='sleep'&&!!current.seat&&!current.path?.length&&
+      distance(on.seat,current.seat)<1;
+    if(stay)depart=Math.max(0,depart-.72);
     // Only extend an automatic transition. Direct user input can still
     // interrupt a meal without waiting for the table choreography.
     if(depart>0&&atCounter(last)&&!last.coffeeExit){
@@ -200,11 +202,11 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       last.setDown=0;
       depart+=setDownTime;
     }
-    align=choreograph&&!continuous?(current.seat ? ENTER.turn+ENTER.back+ENTER.settle : .28):0;
+    align=choreograph&&!continuous&&!stay?(current.seat ? ENTER.turn+ENTER.back+ENTER.settle : .28):0;
     if(choreograph&&current.seat){
       const end=current.end??current.seat;
       entry={seat:current.seat,end,yaw:current.yaw??current.seat.yaw??0,total:ENTER.turn+ENTER.back+ENTER.settle,key:'in'+ ++entries};
-      if(continuous)align=0;
+      if(continuous||stay)align=0;
     }else entry=null;
     elapsed=check=0;host.dataset.fpvLife='1';
     chip.textContent=label;chip.hidden=false;
@@ -225,15 +227,19 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       const before=replay;
       replay=ms;
       if(ms===null){cancel();return;}
-      if(before===null||select(before)[1]!==select(ms)[1]){cancel();start();}
+      if(before===null||select(before)[1]!==select(ms)[1]){const on=seatedOn();cancel();start(on);}
     },
     toggle(){if(current)cancel();else start();},cancel,
     ask(id){
       const rows=storyDay.filter(row=>row[1]===id);
       if(!rows.length)return false;
+      const row=rows.findLast(row=>row[0]<=new Date(time()+8*3600000).getUTCHours())??rows[0];
+      // Asked for what he is already doing: he carries on.
+      if(choreograph&&current?.id===id){replay=null;asked=row;return true;}
+      const on=seatedOn();
       replay=null;cancel();
-      asked=rows.findLast(row=>row[0]<=new Date(time()+8*3600000).getUTCHours())??rows[0];
-      start();
+      asked=row;
+      start(on);
       if(!current)asked=null;
       return !!current;
     },
@@ -243,24 +249,17 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       current.path?.splice(0);depart=align=0;fade=1;
       return {...current.end,yaw:current.yaw};
     },
-    reset(){replay=null;cancel();depart=align=fade=0;last=entry=leaving=null;},
+    reset(){replay=null;cancel();depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;},
     get stance(){return stance();},
-    get walkingOff(){return walkingOff();},
     get holding(){return !!current&&depart>0;},
-    get sitting(){return current?.seat&&elapsed>0?current:current&&depart>.72&&fade>0&&last?.seat?last:null;},
+    get sitting(){return seatedOn();},
     get facing(){return current&&!current.path?.length&&!depart?current.yaw:null;},
     get active(){return !!current;},
     get pose(){return fade>0||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
     tick(dt,available,walking){
-      if(leaving&&!depart){
-        const was=leaving.left;
-        // Ease into the walk and brake into the old arrival point, like a route.
-        leaving.speed=Math.min(OFF_SPEED,leaving.speed+dt*340,Math.max(4,Math.sqrt(2*215*was*leaving.far)));
-        leaving.left=Math.max(0,was-(leaving.far<SHUFFLE?dt*2:dt*leaving.speed/leaving.far));
-        leaving.step=(was-leaving.left)*leaving.far;
-        if(!was)leaving=null;
-      }
+      const left=Math.hypot(drift.dx,drift.dy);
+      if(left){const k=Math.max(0,1-DRIFT*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
       depart=Math.max(0,depart-dt);
       if(!current){
         idle=available?idle+dt:0;
@@ -268,14 +267,14 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       }else if((check+=dt)>=1){
         check=0;
         if(asked&&elapsed>180)asked=null;
-        if(pick()[1]!==current.id){cancel();if(choreograph)start();else idle=59;}
+        if(pick()[1]!==current.id){const on=seatedOn();cancel();if(choreograph)start(on);else idle=59;}
       }
       if(last?.carryTime!=null)last.carryTime+=dt;
-      const arrived=current&&!walking&&!current.path?.length&&!depart&&!walkingOff();
+      const arrived=current&&!walking&&!current.path?.length&&!depart;
       if(arrived&&align>0)align=Math.max(0,align-dt);
       if(arrived&&!align){
         if(!elapsed)last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};
-        elapsed+=dt;last.t=elapsed;
+        elapsed+=dt;last.t=elapsed;stay=false;
         if(last.id==='feed'&&getMealDogs)updateDining(last,getMealDogs());
       }
       let blendDt=dt;

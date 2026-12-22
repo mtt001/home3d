@@ -515,7 +515,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // Feet placed on purpose around a seat (see owner_life STAND_F): three small steps,
   // the leading shoe, then the other, then the leading shoe closes. Nothing else moves them.
   const step = { key: null, footing: null, lead: 0, from: [new THREE.Vector3(), new THREE.Vector3()], to: [new THREE.Vector3(), new THREE.Vector3()] };
-  const held = { on: false, at: [new THREE.Vector3(), new THREE.Vector3()] };
+  const held = { on: false, w: 0, at: [new THREE.Vector3(), new THREE.Vector3()] };
   const mid = new THREE.Vector3(), spotSide = new THREE.Vector3();
   function findSpots(footing, floorY) {
     step.key = footing.key;
@@ -530,7 +530,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     step.lead = step.from[0].distanceTo(step.to[0]) > step.from[1].distanceTo(step.to[1]) ? 0 : 1;
   }
   function holdSpots() {
-    held.on = true; held.at[0].copy(step.to[0]); held.at[1].copy(step.to[1]);
+    held.on = true; held.w = 1; held.at[0].copy(step.to[0]); held.at[1].copy(step.to[1]);
   }
   function placeFeet(footing, unit, floorY) {
     if (step.key !== footing.key) findSpots(footing, floorY);
@@ -682,6 +682,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       }
       if (level <= 0.001) l.contact = 1;
       if (settle) {
+        // A shoe left farther than the leg reaches would drag the body down: bring it back under him.
+        if (Math.hypot(l.plant.x - vOrigin.x, l.plant.z - vOrigin.z) > 1.3 * unit) { l.plant.copy(vOrigin).setY(floorY); l.swing = -1; }
         // Keep supporting feet fixed, then take a settling step, rather
         // than sliding both feet outward as the walking clip fades.
         walkX = l.plant.x; walkZ = l.plant.z; walkY = idleY;
@@ -834,22 +836,22 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.target.copy(hipW).addScaledVector(vForward, SIT_REACH * unit); l.target.y = floorY;
     }
     if (down) for (let i = 0; i < 2; i++) leg[i].clip.lerp(root.localToWorld(vTmp.copy(stood[i])), 1 - w);
-    // Feet he stepped into place stay exactly there, going down, sitting and getting up.
-    if (held.on) for (let i = 0; i < 2; i++) {
-      const l = leg[i];
-      l.target.copy(held.at[i]).setY(floorY); l.clip.copy(l.target);
-    }
-    // Lift the shoes slightly as they reposition onto the seated stance.
-    // Compensate in the final grounding pass, which otherwise cancels the lift.
-    else for (let i = 0; i < 2; i++) {
-      heelLift[i] = 1.65 * Math.sin(Math.PI * w) ** 0.45;
+    // Feet he stepped into place stay there going down and sitting. Let go of one the leg cannot reach.
+    if (held.w > 0 && leg.some((l, i) => Math.hypot(held.at[i].x - hipW.setFromMatrixPosition(l.thigh.matrixWorld).x,
+      held.at[i].z - hipW.z) > 1.3 * unit)) { held.on = false; held.w = 0; }
+    for (let i = 0; i < 2; i++) {
+      heelLift[i] = 1.65 * Math.sin(Math.PI * w) ** 0.45 * (1 - held.w);
       leg[i].clip.y += heelLift[i];
       leg[i].target.y += heelLift[i];
     }
-    solveLegs(held.on ? 1 : w, 0, 0);
-    if (down && !held.on) leg.forEach((l, i) => {
-      l.thigh.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][0], 1 - w));
-      l.shin.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][1], 1 - w));
+    if (held.w > 0) for (let i = 0; i < 2; i++) {
+      const l = leg[i];
+      l.target.lerp(vTmp.copy(held.at[i]).setY(floorY), held.w); l.clip.lerp(vTmp, held.w);
+    }
+    solveLegs(w + (1 - w) * held.w, 0, 0);
+    if (down) leg.forEach((l, i) => {
+      l.thigh.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][0], (1 - w) * (1 - held.w)));
+      l.shin.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][1], (1 - w) * (1 - held.w)));
     });
     for (const l of leg) { l.plant.copy(l.target); l.plantYaw = root.rotation.y; l.swing = -1; l.pivotLift = 0; }
     plantReady = true; lastClock = clock;
@@ -1210,7 +1212,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     return true;
   }
   const firstPhase = clock => leg[0].pivotLift > .01 && clock - lastClock < .12 ? 0 : .5;
-  function footing(next, seatedWeight, floorY) {
+  function footing(next, seatedWeight, floorY, dt = 0) {
     step.footing = next ?? null;
     if (!next) step.key = null;
     // Already at the seat when the page opens: the shoes still belong on their spots.
@@ -1219,7 +1221,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       findSpots(next, floorY);
       holdSpots();
     }
-    if (seatedWeight <= 0.001 && !(next?.k >= 1)) held.on = false;
+    // Anything else taking him over: let the shoes go at once, over a few frames.
+    if (next?.k >= 1) return;
+    held.on = false;
+    held.w = seatedWeight > 0.001 ? Math.max(0, held.w - dt * 5) : 0;
   }
 
   return { apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, heelLift, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
@@ -1478,6 +1483,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   };
 
   function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing } = {}) {
+    // Before the pose restores: some of them put the whole body back where they found it.
+    normalized?.position.sub(carry);
+    carry.set(0, 0, 0);
     lifePose?.restore();
     const leashes = Boolean(leashesInput);
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, playback, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
@@ -1616,7 +1624,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const drive = expressive ? Motion.stepSpring(launch,walkTarget-gaitState.walkW,dtStep,20,.78) : 0;
     const seatedAnimation = Boolean(seated && actions.sit);
     const sitting = Boolean(gait && sitE > 0.001 && (seatedAnimation || (!seated && !crouched)));
-    gait?.footing?.(footing, sitE, ANKLE_Y);
+    gait?.footing?.(footing, sitE, ANKLE_Y, smoothDt);
     if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated));
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
@@ -1868,6 +1876,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms,normalized);
     lifePose?.(life,x,z,yaw);
     blendHands?.(playPose?.arms,life,play,leashHeld);
+    steady(wasVisible, smoothDt);
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
@@ -1890,6 +1899,28 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       footState[side] = planted;
     }
     return { tracked: true, contact };
+  }
+
+  // Around a seat, whatever takes him over mid-move: the hips never leap. The body follows
+  // the new pose at up to `HIP_SPEED` cm/s and the difference melts away.
+  const HIP_SPEED = 360, carry = new THREE.Vector3(), lag = new THREE.Vector3(), shown = new THREE.Vector3();
+  const hipsNow = new THREE.Vector3(), otherHip = new THREE.Vector3(), upAxis = new THREE.Vector3(0, 1, 0);
+  let sinceSeat = 9, tracked = false;
+  function steady(continuous, dt) {
+    carry.set(0, 0, 0);
+    const thighs = [gait?.parts.thighL, gait?.parts.thighR];
+    if (!normalized || !thighs[0] || !thighs[1]) return;
+    sinceSeat = sitT > 0 ? 0 : sinceSeat + dt;
+    root.updateMatrixWorld(true);
+    hipsNow.setFromMatrixPosition(thighs[0].matrixWorld).add(otherHip.setFromMatrixPosition(thighs[1].matrixWorld)).multiplyScalar(.5);
+    // Farther than a seat is deep is a change of place, not a move.
+    if (!continuous || !tracked || sinceSeat > 2 || !dt || hipsNow.distanceTo(shown) > 150) { lag.set(0, 0, 0); shown.copy(hipsNow); tracked = true; return; }
+    lag.multiplyScalar(Math.max(0, 1 - dt * 8)).add(hipsNow);
+    const far = lag.distanceTo(shown), most = HIP_SPEED * dt;
+    if (far > most) lag.lerp(shown, 1 - most / far);
+    shown.copy(lag);
+    lag.sub(hipsNow);
+    normalized.position.add(carry.copy(lag).applyAxisAngle(upAxis, -root.rotation.y));
   }
 
   function hide() {
