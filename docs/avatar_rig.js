@@ -77,7 +77,7 @@ export function createArmReach({ THREE, root, parts }) {
     if (s.thumb) s.thumbRest = new THREE.Vector3();
   }
   const saved = new Map(), touched = new Set();
-  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), qd = new THREE.Quaternion();
   const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), vd = new THREE.Vector3();
   const shoulder = new THREE.Vector3(), elbow = new THREE.Vector3(), wrist = new THREE.Vector3(), goal = new THREE.Vector3();
   const pole = new THREE.Vector3(), scaleV = new THREE.Vector3(), axis = new THREE.Vector3();
@@ -118,9 +118,9 @@ export function createArmReach({ THREE, root, parts }) {
   /**
    * @param {THREE.Vector3} target world point
    * @param {'L'|'R'} side
-   * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide), elbowOut (lateral pole bias)
+   * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide), elbowOut (lateral pole bias), relax (0..1 swivel the elbow round the shoulder–wrist line until the forearm meets the hand; the hand stays put)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0 } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
@@ -178,11 +178,28 @@ export function createArmReach({ THREE, root, parts }) {
         }
       }
       s.palm.updateMatrixWorld(true);
+      if (relax > 0) straightenWrist(s, weight * clampNumber(relax, 0, 1));
     }
     at(s.palm, result.wrist);
     result.reachable = !solved.clamped;
     result.error = result.wrist.distanceTo(goal) / rootScale;
     return result;
+  }
+  // A wrist folds when the elbow sits on the wrong side of the hand. The elbow is free to
+  // circle the shoulder–wrist line, so pick the point on it that lines the forearm up best.
+  function straightenWrist(s, weight) {
+    at(s.arm, shoulder); at(s.fore, elbow); at(s.palm, wrist);
+    s.palm.getWorldQuaternion(qd);
+    const fingers = vd.set(0, 1, 0).applyQuaternion(qd);
+    const axis = va.copy(wrist).sub(shoulder).normalize();
+    const out = vb.copy(elbow).sub(shoulder);
+    out.addScaledVector(axis, -out.dot(axis)).normalize();
+    const side = vc.crossVectors(axis, out);
+    const angle = Math.atan2(-side.dot(fingers), -out.dot(fingers));
+    turn(s.arm, qc.setFromAxisAngle(axis, clampNumber(angle, -1.4, 1.4) * weight));
+    s.palm.parent.getWorldQuaternion(qa);
+    s.palm.quaternion.copy(qa.invert().multiply(qd));
+    s.palm.updateMatrixWorld(true);
   }
   /** Curl the mitten fingers (MiddleHand) towards the palm face and swing the thumb in. */
   function grip(side, amount, curl = 2.5, roll = 0, opposition = 0) {

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { load } from '../tools/motion_fixture.mjs';
 import { readFileSync } from 'node:fs';
 import { station } from './owner_life.js';
+import { pulse, FRIDGE_STAND } from './life_story.js';
 import { createNav } from './fpv_nav.js';
 const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
 
@@ -89,7 +90,9 @@ test('4C milk: separate cap, tip to lower lip, reseal and return before door clo
     // Check each pad independently in bottle space. A single touching
     // pinky cannot stand in for a cylindrical grasp.
     if (i >= 177 && i <= 576) {
-      bottle.worldToLocal(v.copy(now[3]));
+      // The hand comes round the bottle by 0.95 rad once it is off the shelf.
+      const round = -0.95 * pulse(t, 3.08, 9.54, 1.16), up = new T.Vector3(0, 1, 0);
+      bottle.worldToLocal(v.copy(now[3])).applyAxisAngle(up, round);
       if (!held++) wrist.copy(v);
       slip = Math.max(slip, wrist.distanceTo(v));
       for (const [index, part] of digits.entries()) {
@@ -101,7 +104,7 @@ test('4C milk: separate cap, tip to lower lip, reseal and return before door clo
           const d = Math.hypot(v.x, v.z) - radius;
           if (d < gap) {
             gap = d;
-            z = v.z;
+            z = v.applyAxisAngle(up, round).z;
           }
         }
         gaps[index] = Math.max(gaps[index], Math.abs(gap));
@@ -110,7 +113,7 @@ test('4C milk: separate cap, tip to lower lip, reseal and return before door clo
     }
     if (t >= 9.8) {
       const center = root.worldToLocal(now[0].clone());
-      assert.ok(center.distanceTo(v.set(19, 107.5 - root.position.y, -38)) < 0.01);
+      assert.ok(center.distanceTo(v.set(19 + FRIDGE_STAND.x, 107.5 - root.position.y, -37.2 + FRIDGE_STAND.z)) < 0.01);
     }
   }
   console.log({ step, gap, lipFrames, grip, gaps, held, slip, capBend });
@@ -227,4 +230,68 @@ test('lifePull=off keeps the original door and wrist routine', async () => {
     if (location === undefined) delete globalThis.location;
     else globalThis.location = location;
   }
+});
+
+// Owner, 12/22: 「開冰箱時的手部姿態很不自然」. Every frame of the scene, both arms.
+test('4C refrigerator: elbows stay beside the body, wrists stay easy and feet stay put', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  applyKitchenPhoto(model.furniture);
+  const nav = createNav(model, () => model.furniture);
+  const life = { ...station('fridge', model.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const { avatar, THREE: T, bone } = await load();
+  const opts = { visible: true, x: life.end.x, z: life.end.y, yaw: life.yaw, dt: 1 / 60 };
+  // The chest's rest frame, facing forward at the origin.
+  avatar.hide();
+  avatar.update({ ...opts, x: 0, z: 0, yaw: 0 });
+  avatar.root.updateMatrixWorld(true);
+  const torso = bone('torso'),
+    rest = torso.matrixWorld.clone(),
+    chest = new T.Vector3().setFromMatrixPosition(rest),
+    skin = avatar.root.getObjectByName('outfit-baked'),
+    sleeves = skin.userData.parts.filter((p) => /sleeve|shirt-torso/.test(p.name)),
+    at = (name) => bone(name).getWorldPosition(new T.Vector3()),
+    v = new T.Vector3(),
+    feet = {},
+    last = {};
+  // Arrive at the station afresh, so no walking or turning is left over.
+  avatar.hide();
+  avatar.update({ ...opts, life: { ...life, t: 0 } });
+  const worst = { back: 0, across: 0, wrist: 0, speed: 0, slide: 0, door: Infinity };
+  for (let i = 0; i <= 840; i++) {
+    life.t = i / 60;
+    avatar.update({ ...opts, life });
+    avatar.root.updateMatrixWorld(true);
+    const unlean = rest.clone().multiply(torso.matrixWorld.clone().invert());
+    for (const [s, side] of [['l', -1], ['r', 1]]) {
+      const elbow = at('lowerarm' + s),
+        local = elbow.clone().applyMatrix4(unlean).sub(chest);
+      // +z is behind him.
+      worst.back = Math.max(worst.back, local.z);
+      if (local.z > 0) worst.across = Math.max(worst.across, -side * local.x);
+      const fingers = new T.Vector3(0, 1, 0).applyQuaternion(bone('palm' + s).getWorldQuaternion(new T.Quaternion()));
+      worst.wrist = Math.max(worst.wrist, (at('palm' + s).sub(elbow).angleTo(fingers) * 180) / Math.PI);
+      for (const name of ['upperarm', 'lowerarm', 'palm']) {
+        const q = bone(name + s).quaternion;
+        if (last[name + s] && i > 1) worst.speed = Math.max(worst.speed, (last[name + s].angleTo(q) * 180 * 60) / Math.PI);
+        last[name + s] = q.clone();
+      }
+      const foot = at('foot' + s);
+      feet[s] ??= foot.clone();
+      worst.slide = Math.max(worst.slide, foot.distanceTo(feet[s]));
+    }
+    if (i % 3) continue;
+    const bar = avatar.root.getObjectByName('life-fridge-pull'),
+      door = bar.parent,
+      toDoor = door.matrixWorld.clone().invert().multiply(skin.matrixWorld);
+    for (const part of sleeves)
+      for (let j = 0; j < part.vertexCount; j += 3) {
+        skin.getVertexPosition(part.vertexStart + j, v).applyMatrix4(toDoor);
+        worst.door = Math.min(worst.door, Math.max(Math.abs(v.x + 14) - 14, Math.abs(v.y - 127) - 42, Math.abs(v.z) - 1));
+      }
+  }
+  console.log(worst);
+  // The back of the shirt is 13 cm behind the chest; the elbow may trail it by a little
+  // while the hand lets go (it was 21 cm before).
+  assert.ok(worst.back < 19 && worst.across === 0, 'elbow behind his back');
+  assert.ok(worst.wrist < 46 && worst.speed < 460 && worst.slide < 0.1 && worst.door > 0);
 });

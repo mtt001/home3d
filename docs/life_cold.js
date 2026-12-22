@@ -71,14 +71,15 @@ export function coldShelf(T, base, back, shelves) {
   map.needsUpdate = true;
   wall.emissiveMap = map;
   const light = new T.Color(0xb5e1ea);
-  const milk = base.getObjectByName('life-milk-body');
+  // The bottle hangs beside the cabinet group, not inside it.
+  const milk = (base.parent ?? base).getObjectByName('life-milk-body');
   const center = new T.Vector3();
   let previous;
   return (open) => {
     const level = smooth((open - 0.03) / 0.51);
     inside.visible = open > 0;
     // The bottle loses the cabinet reflection as it clears the door.
-    center.copy(milk.position).applyQuaternion(milk.parent.quaternion).add(milk.parent.position);
+    center.copy(milk.position).applyQuaternion(milk.parent.quaternion).add(milk.parent.position).sub(base.position);
     const reflected = smooth((-center.z - 30) / 8) * smooth((center.x - 9) / 8);
     milk.children[0].material.emissive.copy(light).multiplyScalar(0.32 * level * reflected);
     if (previous === level) return;

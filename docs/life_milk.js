@@ -1,9 +1,12 @@
 import { vesselGrip } from './life_grip.js';
 // One 14 s fridge cycle. The bottle pivots at the right wrist. A separate
 // left-hand grip carries the cap while the rim follows the fitted lower lip.
-import { extendedLife, pulse, smooth } from './life_story.js';
+import { extendedLife, pulse, smooth, FRIDGE_STAND } from './life_story.js';
 export const milkSip =
   extendedLife && new URLSearchParams(globalThis.location?.search).get('lifeMilk') !== 'off';
+
+// Station points [right, forward, height] the pull hand passes on its way in.
+const CLEAR = [44, 0, 106], ENTER = [24, 4, 108];
 
 export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) {
   const group = (parent, name) => {
@@ -58,25 +61,33 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
     y = new T.Vector3(0, 1, 0);
   const rim = group(bottle, 'life-milk-rim');
   rim.position.set(0, 11.8, 1.68);
-  const rest = new T.Vector3(19, 107.5, -38).sub(bottle.position);
+  const rest = new T.Vector3(19 + FRIDGE_STAND.x, 107.5, -37.2 + FRIDGE_STAND.z).sub(bottle.position);
   const leftGrip = new T.Quaternion().setFromRotationMatrix(
     new T.Matrix4().makeBasis(new T.Vector3(0, 0, 1), x, y),
   );
   const rightGrip = new T.Quaternion().setFromRotationMatrix(
     new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), new T.Vector3(0, 0, -1), x),
   );
+  const rightBase = rightGrip.clone(), y0 = new T.Vector3(0, 1, 0);
   if (wrap) rightGrip.premultiply(swivel);
   else rightGrip.premultiply(new T.Quaternion().setFromAxisAngle(x, 0.24));
   const frame = { hands: [new T.Quaternion(), new T.Quaternion()] };
   if (wrap) vesselGrip(T, frame, [0.212, 0.123, -0.013, -0.19], 0.592, 1.268);
   function prepare(time, hands, arms, weight) {
     const t = time % 14;
-    const pick = pull ? pulse(t, 1.94, 10.64, 0.99) : pulse(t, 2.14, 10.35, 0.74),
+    const pick = pull ? pulse(t, 1.86, 10.72, 1.07) : pulse(t, 2.14, 10.35, 0.74),
       lift = pulse(t, 3.08, 9.54, 1.16);
     const reach = pulse(t, 3.32, 9.42, 0.94);
     const open = pulse(t, 4.7, 8.1, 0.62);
     const sip = pulse(t, 5.27, 7.58, 0.88);
     const angle = 1.42 * sip + 0.42 * pulse(t, 6.15, 6.7, 0.23);
+    // Off the shelf the hand comes round the bottle to line up with the forearm (12/22).
+    if (wrap) {
+      swivel.setFromAxisAngle(y0, -0.35 + (pull ? 0.95 * lift : 0));
+      bottle.position.set(-5.27, 1.2, -6.65).applyQuaternion(swivel);
+      rest.set(19 + FRIDGE_STAND.x, 107.5, -37.2 + FRIDGE_STAND.z).sub(bottle.position);
+      rightGrip.copy(rightBase).premultiply(swivel);
+    }
     arms.turn(head, tilt.setFromAxisAngle(v.copy(x).applyQuaternion(root.quaternion), 0.26 * sip * weight));
     tilt.setFromAxisAngle(x, angle);
     twist.setFromAxisAngle(y, 0.94 - 0.76 * pulse(t, 4.26, 8.54, 0.44));
@@ -94,16 +105,21 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
       v.y -= 2 * Math.sin(Math.PI * lift);
     }
     if (pull) pull.aim(t, hands[1]);
-    for (const [i, n] of [v.x, -v.z, v.y].entries()) hands[1][i] += (n - hands[1][i]) * pick;
+    for (const [i, n] of [v.x, -v.z, v.y].entries()) {
+      const h = hands[1][i], u = 1 - pick;
+      // With the door open the hand draws back beside him first, then goes in
+      // past the door's free edge, instead of cutting through the panel.
+      hands[1][i] = pull ? u ** 3 * h + 3 * u * pick * (u * CLEAR[i] + pick * ENTER[i]) + pick ** 3 * n : h + (n - h) * pick;
+    }
     if (wrap && !pull) hands[1][0] += 4.6 * Math.sin(Math.PI * pick);
-    // Lift the released cap clear of the neck before moving it aside.
+    // Lift the released cap clear of the neck, then hold it low and close.
     // The cap hand may sit anywhere round the cap: turn it in line with the
     // forearm, about the cap, without turning the cap itself.
     const capTurn = wrap ? 0.3 : 0;
     offset.set(8, -3, 1.8).applyQuaternion(twist).applyAxisAngle(y, capTurn);
     v.set(
-      3.4 - 18 * smooth(open),
-      127.25 + 6 * Math.sin(Math.PI * open) - 6 * open,
+      3.4 - 11 * smooth(open),
+      127.25 + 6 * Math.sin(Math.PI * open) - 18 * open,
       -30 + 6 * open - 7 * Math.sin(Math.PI * reach),
     ).sub(offset);
     for (const [i, n] of [v.x, -v.z, v.y].entries()) hands[0][i] += (n - hands[0][i]) * reach;
@@ -111,6 +127,10 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
     frame.hands[1].copy(root.quaternion).multiply(tilt).multiply(rightGrip);
     if (pull) pull.pose(t, frame, pick, hands[1]);
     frame.brace = reach;
+    // Swivel the cap arm's elbow until the forearm meets the hand, and keep
+    // the bottle arm's elbow in beside him.
+    frame.relaxL = 0.3 * reach;
+    frame.outR = -0.3 * pick;
     frame.pick = pick;
     frame.close = pull ? pulse(t, 2.55, 10.03, 0.33) : pulse(t, 2.25, 10.25, 0.52);
     frame.hold = pulse(t, 2.88, 9.78, 0.19);

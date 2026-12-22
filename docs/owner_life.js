@@ -4,7 +4,7 @@ import {onSofa,returnTime} from './life_remote.js';
 import {atCounter,finishCoffee} from './life_saucer.js';
 import {carryDinner} from './life_carry.js';
 import {approach,transitions,setDownTime} from './life_transition.js';
-import {additions,frames,extendedLife} from './life_story.js';
+import {additions,frames,extendedLife,FRIDGE_STAND} from './life_story.js';
 import {findPath} from './fpv_path.js';
 import {CORNER_ID,STAND} from './kitchen_coffee.js';
 import {seatPose} from './fpv_seats.js';
@@ -52,9 +52,9 @@ export function station(id,items,nav,start){
     case 'fridge':{
       // Face the doors at any fridge angle (front = -z, drawn with rotation -angle), standing
       // so the prop door's hinge (38 cm to the owner's right) meets the right door's outer edge.
-      const a=item.angle||0,fx=-Math.sin(a),fy=-Math.cos(a),rx=fy,ry=-fx,side=item.w/2-38;
+      const a=item.angle||0,fx=-Math.sin(a),fy=-Math.cos(a),rx=fy,ry=-fx,side=item.w/2-38-FRIDGE_STAND.x;
       const at=k=>({x:item.x+fx*k+rx*side,y:item.y+fy*k+ry*side});
-      goals=[at(item.d/2+43)];focus=at(item.d/2);break;}
+      goals=[at(item.d/2+43-FRIDGE_STAND.z)];focus=at(item.d/2);break;}
     case 'wash': goals=[local(0,-item.d/2-23)];break;
     case 'brew':
     case 'bowls': goals=[0,6,12].map(k=>local(0,-item.d/2-STAND-k));break;
