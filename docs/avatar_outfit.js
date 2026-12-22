@@ -902,7 +902,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const tendon = Math.exp(-(((z-.83+.94*t)/.24)**2));
       const r = .131 + .066*u**2 + .024*t**3 + .019*tendon
         + (tailored ? .005*Math.sin(Math.PI*t)-.015*u : 0);
-      return [r*x, -.414+.54*t, (tailored ? -.023 : -.045)+.077*t*t-.013*Math.sin(Math.PI*t)+r*z*(z<0 ? 1.08 : .94)];
+      // An XL man's neck is nearly as wide as the jaw: broaden it side to side only,
+      // keeping the profile (and ears over shoulders) as it was.
+      return [1.14*r*x, -.414+.54*t, (tailored ? -.023 : -.045)+.077*t*t-.013*Math.sin(Math.PI*t)+r*z*(z<0 ? 1.08 : .94)];
     });
     // The portrait face is browner than the plain skin used for arms: left at that, the neck read as
     // a paler, separate tube between the jaw and the collar. Linear-light tint.

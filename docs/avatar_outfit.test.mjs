@@ -277,3 +277,22 @@ test('the neck is as brown as the face, not a paler tube under the jaw', { skip:
   for (let i = info.vertexStart; i < info.vertexStart + info.vertexCount; i++) brightest = Math.max(brightest, color.getX(i) / plain.r);
   assert.ok(brightest > .7 && brightest < .86, `lightest neck tone ${brightest.toFixed(2)} of the arm skin`);
 });
+
+test('the neck is broad enough for the jaw, without clearing the collar', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const fit = bones.head.children.find(child => child.name === 'head-fit');
+  const toFit = fit.matrixWorld.clone().invert().multiply(baked.matrixWorld);
+  const width = name => {
+    const info = baked.userData.parts.find(part => part.name === `outfit-${name}`);
+    const points = [];
+    for (let i = info.vertexStart; i < info.vertexStart + info.vertexCount; i++)
+      points.push(new THREE.Vector3().fromBufferAttribute(baked.geometry.attributes.position, i).applyMatrix4(toFit));
+    return points;
+  };
+  const mid = width('neck').filter(p => p.y > -.3 && p.y < -.1);
+  const across = Math.max(...mid.map(p => p.x)) - Math.min(...mid.map(p => p.x));
+  const face = width('oval-face').filter(p => p.y > -.35 && p.y < -.2);
+  const jaw = Math.max(...face.map(p => p.x)) - Math.min(...face.map(p => p.x));
+  assert.ok(across / jaw > .93 && across / jaw < 1.05, `neck ${across.toFixed(3)} against jaw ${jaw.toFixed(3)}`);
+});
