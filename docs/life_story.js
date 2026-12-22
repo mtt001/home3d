@@ -18,6 +18,11 @@ export function smooth(x) {
   const k = clamp01(x);
   return k * k * (3 - 2 * k);
 }
+// Where he stands for the fridge (12/22): further back from the door and a little to the handle
+// side, so the door and its pull stay in front of him. The prop cabinet moves by the same amount
+// in his own frame, so it stays on the real fridge. x: to his right, z: behind him (cm).
+export const FRIDGE_STAND = {x: -6, z: -20};
+
 export function pulse(t, start, end, ramp = 0.8) {
   return smooth((t - start) / ramp) * smooth((end - t) / ramp);
 }
@@ -74,10 +79,11 @@ export function targets(id, time) {
     return [-1, 1].map((s) => mix([s * 10, 18, 68], [s * 39, 7, 139], stretch));
   }
   if (id === 'fridge') {
-    const grip = [38 - 24 * Math.cos(door * 1.34), 31 - 24 * Math.sin(door * 1.34), 119];
-    const pick = mix([19, 38, 111], [10, 21, 136], bottle);
+    const {x, z} = FRIDGE_STAND;
+    const grip = [38 + x - 24 * Math.cos(door * 1.34), 31 - z - 24 * Math.sin(door * 1.34), 119];
+    const pick = mix([19 + x, 38 - z, 111], [10, 21, 136], bottle);
     pick[2] += 4 * Math.sin(Math.PI * bottle);
-    return [[-17, 12, 88], mix(grip, pick, pulse(t, 2.15, 10.3, 0.8))];
+    return [[-21, 7, 86], mix(grip, pick, pulse(t, 2.15, 10.3, 0.8))];
   }
   if (id === 'wash') {
     const reach = pulse(t, 0.1, 3.3, 0.75);

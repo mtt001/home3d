@@ -13,7 +13,7 @@ import { makeMilk, milkSip } from './life_milk.js';
 import { makePour, pots, watering } from './life_pour.js';
 import { finishEnabled } from './life_sink_finish.js';
 import { movePlate } from './life_plates.js';
-import { action, pulse, stir, smooth } from './life_story.js';
+import { action, pulse, stir, smooth,FRIDGE_STAND} from './life_story.js';
 import { coffeeProps } from './kitchen_coffee.js';
 export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }) {
   const enamel = 0xe7edef,
@@ -30,19 +30,22 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
   const drops = (parent, color, count = 6) =>
     Array.from({ length: count }, () => cup(parent, color, 0, 0, 0, 0.75, 2));
   if (id === 'fridge') {
-    const door = group(base);
+    // The prop cabinet stays on the real fridge wherever he stands (FRIDGE_STAND).
+    const cabinet = group(base);
+    cabinet.position.set(FRIDGE_STAND.x, 0, FRIDGE_STAND.z);
+    const door = group(cabinet);
     door.name = 'life-fridge-door';
     door.position.set(38, 0, -33);
-    const back = box(base, 0x284254, 24, 127, -43, 29, 84, 1);
-    const shelves = [99, 136, 162].map(y => box(base, enamel, 24, y, -40, 29, 1, 6));
+    const back = box(cabinet, 0x284254, 24, 127, -43, 29, 84, 1);
+    const shelves = [99, 136, 162].map(y => box(cabinet, enamel, 24, y, -40, 29, 1, 6));
     box(door, steel, -14, 127, 0, 28, 84, 2);
     const pull = milkSip && head && root && pullEnabled && fridgePull(T,door,root,cup,box);
     if (!pull) box(door, enamel, -24, 119, 2, 1.6, 19, 2);
-    for (const x of [10, 38]) box(base, steel, x, 127, -38, 1, 84, 10);
+    for (const x of [10, 38]) box(cabinet, steel, x, 127, -38, 1, 84, 10);
     box(door, blue, -11, 148, 1.1, 13, 6, 0.3);
     if(milkSip&&head&&root){
       const update=makeMilk(T,{base,left,right,mesh,cup},root,head,pull);
-      const cold = stocked && coldShelf(T, base, back, shelves);
+      const cold = stocked && coldShelf(T, cabinet, back, shelves);
       const animate=t=>{
         const open = pull ? pull.open(t) : action(id,t).door;
         door.rotation.y=(pull?.angle ?? 1.34)*open;
@@ -52,7 +55,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
       animate.prepare=update.prepare;
       return animate;
     }
-    const milk = group(base);
+    const milk = group(cabinet);
     milk.name = 'life-milk';
     cup(milk, enamel, 0, 0, 0, 3.5, 16);
     cup(milk, enamel, 0, 9, 0, 2, 3, 3.5);

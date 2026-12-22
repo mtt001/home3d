@@ -58,7 +58,7 @@ test(
     console.log({ peak, step });
     assert.ok(peak > 0.15 && step < 0.04);
     avatar.update(frame);
-    assert.equal(avatar.root.getObjectByName('life-cold-shelf').parent.parent.visible, false);
+    assert.equal(avatar.root.getObjectByName('life-cold-shelf').parent.parent.parent.visible, false);
   },
 );
 
