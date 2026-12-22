@@ -397,6 +397,14 @@ export function direct(view,p,walls,pose,still=false){
     y=200;
     focus=45;
     forward=-39;
+  }else if(id==='wake'&&extendedLife){
+    // The dogs greet him on the floor beside his knees. One raised view from a step back holds his
+    // face, both hands and both dogs; the closer reel shots cut the dogs off at the bottom.
+    angle=yaw+side+.08*Math.sin(time/44*Math.PI*2);
+    radius=165;
+    y=178;
+    focus=62;
+    forward=12;
   }else if(id==='fridge'&&extendedLife){
     // From his left, inside the kitchen: face, hands, milk and the lit shelves all show. On the right
     // the lens sat behind the sliding door and its top rail crossed his head (he stands further back).
