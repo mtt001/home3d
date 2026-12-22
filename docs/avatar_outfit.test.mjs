@@ -325,3 +325,28 @@ test('the stand-up collar rises high enough at the nape that the neck is not a s
     top = Math.max(top, point.fromBufferAttribute(baked.geometry.attributes.position, i).y);
   assert.ok(top > 1.03 && top < 1.055, `collar top ${top.toFixed(3)} in torso units`);
 });
+
+test('his body is drawn in this frame\'s pose and is never culled by the first one', { skip: !process.env.THREE_MODULE }, async () => {
+  const THREE = await import(pathToFileURL(process.env.THREE_MODULE).href);
+  const normalized = new THREE.Group(), bones = {};
+  const make = (name, parent, x, y, z) => {
+    const b = new THREE.Bone();
+    b.name = name; b.position.set(x, y, z); parent.add(b); bones[name.toLowerCase()] = b;
+    return b;
+  };
+  const torso = make('Torso', normalized, 0, 0, 0);
+  for (const [side, sign] of [['L', 1], ['R', -1]]) {
+    const upper = make('UpperArm.' + side, torso, sign * 0.48, 0.55, 0);
+    make('Palm.' + side, make('LowerArm.' + side, upper, sign * 0.12, -0.7, 0), 0, -0.75, 0);
+  }
+  normalized.updateMatrixWorld(true);
+  attachAvatarOutfit({ THREE, normalized, bones });
+  const baked = torso.children.find(x => x.name === 'outfit-baked');
+  // three.js reads the mesh's own sphere for a skinned mesh, not the geometry's.
+  assert.ok(baked.boundingSphere.radius >= baked.geometry.boundingSphere.radius);
+  baked.skeleton.update();
+  const before = [...baked.skeleton.boneMatrices];
+  normalized.position.x = 5; normalized.updateMatrixWorld(true);
+  baked.onBeforeRender();
+  assert.notDeepEqual([...baked.skeleton.boneMatrices], before);
+});

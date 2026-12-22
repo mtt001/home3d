@@ -404,3 +404,14 @@ test('a rope to a dog on his other side goes round him in one bend, without flyi
   for(const p of nodes)assert.ok(p.x>=-23&&p.x<=73&&Math.abs(p.z)<30,`node at ${p.x},${p.z}`);
   for(const p of nodes.slice(1,-1))if(p.y>=90&&p.y<=120)assert.ok(Math.hypot(p.x,p.z)>=13);
 });
+
+test('a rope cleared past his thigh leaves his hand in one line, without a kink back towards him',async()=>{
+  const {clearLimbs,fillLeashCenters,LEASH_RINGS}=await import('./avatar_leashes.js');
+  const thigh={a:{x:-9,y:95,z:0},b:{x:-9,y:50,z:6},r:8};
+  const from={x:-12,y:88,z:4},to={x:-9,y:32,z:110};
+  const free=fillLeashCenters(Array.from({length:LEASH_RINGS},()=>({})),from,to,0),nodes=free.map(p=>({...p}));
+  clearLimbs(nodes,[thigh]);
+  const aside=nodes.map((p,i)=>Math.hypot(p.x-free[i].x,p.z-free[i].z));
+  assert.ok(Math.max(...aside)>1,'the rope had to move');
+  for(let i=1;i<nodes.length-1;i++)assert.ok(aside[i]>=(aside[i-1]+aside[i+1])/2-.3,`kink at node ${i}: ${aside.map(v=>v.toFixed(1))}`);
+});

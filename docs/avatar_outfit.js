@@ -1662,7 +1662,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     // outfit (about 22k triangles) is skipped when the walker is outside the view; the old unconditional draw never was.
     merged.computeBoundingSphere();
     merged.boundingSphere.radius = merged.boundingSphere.radius * 1.9 + 0.35;
+    // three.js culls a skinned mesh by the mesh's own sphere, which it computes once, in whatever pose the first frame
+    // has; left to that, his body dropped out of the picture in later poses and only the cap and backpack stayed.
+    outfit.boundingSphere = merged.boundingSphere.clone();
     outfit.frustumCulled = true;
+    // three.js refreshes a skeleton once per frame number, which it raises between listing the scene and the shadow pass.
+    // After a frame that redrew the shadows, a frame that does not draws the body in the previous pose: one frame behind
+    // the cap and backpack, or somewhere else entirely after a jump in time.
+    outfit.onBeforeRender = () => outfit.skeleton.update();
     const fit = head?.getObjectByName('head-fit');
     if (fit) return facePerformance(THREE, outfit, fit, detailed ? grain : null, mouthSurface);
   }

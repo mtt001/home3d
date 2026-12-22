@@ -26,7 +26,9 @@ export function makePortrait(THREE, outfit, fit, grain = null) {
   const start = points[0].i, count = points.at(-1).i-start+1;
   const state = {blink:0, joy:0, strain:0, gaze:0, down:0};
   let clock = 0, cameraX = 0, detail = 1, targetDetail = 1;
+  const refreshPose = outfit.onBeforeRender;
   outfit.onBeforeRender = (_,scene,camera) => {
+    refreshPose.call(outfit,_,scene,camera);
     v.setFromMatrixPosition(camera.matrixWorld);
     fit.worldToLocal(v);
     cameraX = v.z > 0 ? Math.max(-1,Math.min(1,v.x/v.z)) : 0;

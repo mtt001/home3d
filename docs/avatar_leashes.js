@@ -263,7 +263,8 @@ export function clearLimbs(nodes,limbs,margin=2.5){
     const along=vx*sx+vz*sz;
     return -along+Math.sqrt(along*along-c);
   };
-  const push=(i,move)=>{if(i>0&&i<last){nodes[i].x+=sx*move;nodes[i].z+=sz*move;}};
+  const aside=new Float64Array(last+1);
+  const push=(i,move)=>{if(i>0&&i<last){nodes[i].x+=sx*move;nodes[i].z+=sz*move;aside[i]+=move;}};
   for(let pass=0;pass<4;pass++){
     for(let i=1;i<last;i++)for(const limb of limbs)push(i,out(nodes[i].x,nodes[i].y,nodes[i].z,limb));
     // The straight piece between two nodes can still cross a leg: move both of its ends.
@@ -273,6 +274,13 @@ export function clearLimbs(nodes,limbs,margin=2.5){
       const both=i>0&&i+1<last?1:2;
       push(i,move*both);push(i+1,move*both);
     }
+  }
+  // Pushed alone, those nodes make a sharp kink beside his hand. A rope under tension leaves in one line: no node lies
+  // nearer than the straight line between its neighbours (this only ever moves nodes further out).
+  if(aside.some(v=>v>.01))for(let pass=0;pass<60;pass++){
+    let most=0;
+    for(let i=1;i<last;i++){const more=(aside[i-1]+aside[i+1])/2-aside[i];if(more>0){push(i,more);most=Math.max(most,more);}}
+    if(most<.05)break;
   }
   return nodes;
 }
