@@ -363,7 +363,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     }
     return n*.5;
   }
-  const toyEye=new THREE.Vector3();
+  const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
   const toyBlocked=(dx,h,dz)=>sightline.obstructed(occlusionMeshes,
     toyEye.set(avatarPosition.x+dx,h,avatarPosition.z+dz),avatarPosition);
   const restoreOcclusion = sightline.restore;
@@ -1097,7 +1097,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       sightline.update(occlusionMeshes, avatarPosition, {
         demonstrating:showingToys || exState.active && view!==standard,
-        lens:smartCamera?lensGuard:undefined,working:!!life.pose,
+        lens:!smartCamera?undefined:exState.active&&view!==standard
+          ?()=>[...lensGuard(),...lensGuard.crowding(chest.copy(avatarPosition).setY(90))]:lensGuard,
+        working:!!life.pose,
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });

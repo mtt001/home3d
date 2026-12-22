@@ -61,3 +61,16 @@ test('the frame the chooser checks covers raised hands and the planted shoes',()
   assert.equal(plank.floor,1);
   assert.ok(Math.max(...plank.points.map(p=>p.f))-Math.min(...plank.points.map(p=>p.f))>130);
 });
+
+const lib=process.env.HOME3D_THREE_MODULE;
+test('a cabinet the lens passes behind is handed to the fade, then released',{skip:!lib&&'needs Three'},async()=>{
+  const T=await import(lib), {createLensGuard}=await import('./camera_occlusion.js');
+  const camera=new T.PerspectiveCamera(73,aspect,1,2000);
+  camera.position.set(0,130,300);
+  const cabinet=new T.Group(), panel=new T.Mesh(new T.BoxGeometry(70,150,10));
+  panel.position.set(-60,75,230);cabinet.add(panel);
+  const guard=createLensGuard(T,camera,()=>[cabinet]), chest=new T.Vector3(0,90,0);
+  assert.deepEqual(guard.crowding(chest),[panel]);
+  cabinet.position.x=-400;
+  assert.deepEqual(guard.crowding(chest),[]);
+});

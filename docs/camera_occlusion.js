@@ -1,3 +1,4 @@
+import {nearShare} from './fpv_workout_view.js';
 // The render pipeline (including toon) owns the originals. Only temporary,
 // per-mesh copies participate in the alpha ramp.
 // Muzzle, back, rump and legs: cm along her heading and above the floor.
@@ -169,6 +170,27 @@ export function createLensGuard(T,camera,roots) {
       for (const part of piece(root).parts) if (part.max.y>20) solids.push(part);
     }
     return solids;
+  };
+  // The way from one workout shot to the next can pass behind a cabinet. While
+  // near furniture fills more than a tenth of the picture, hand it to the fade.
+  const crowd=[], solid=[], owners=new Map(), forward=new T.Vector3();
+  let crowded=false;
+  pick.crowding=target=>{
+    crowd.length=solid.length=0;owners.clear();
+    for (const root of roots()) {
+      if (!root.visible || root.isMesh || root.userData.isDog) continue;
+      const {parts,meshes}=piece(root);
+      parts.forEach((part,i)=>{if (part.max.y>20) {solid.push(part);owners.set(part,meshes[i]);}});
+    }
+    forward.copy(target).sub(camera.position);
+    const limit=forward.length()-40;
+    forward.normalize();
+    const hit=new Set();
+    const {near}=nearShare({eye:camera.position,forward,limit,boxes:solid,seen:box=>hit.add(box),
+      tan:Math.tan(camera.fov*Math.PI/360)/camera.zoom,aspect:camera.aspect});
+    crowded=near>(crowded?.08:.1);
+    if (crowded) for (const part of hit) crowd.push(owners.get(part));
+    return crowd;
   };
   pick.whole=object=>{
     for (let o=object;o;o=o.parent) if (o.userData.id || o.userData.furniture) return piece(o).meshes;
