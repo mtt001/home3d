@@ -1,21 +1,25 @@
 // A soft screen-door aperture along the lens-to-party segment. No duplicate
 // geometry, transparent sorting, CPU raycasts or per-instance buffer uploads.
-const focus={value:[0,0,0,0]};
-export function followFocus(target,units=1){
+const focus={value:[0,0,0,0]},cut={value:0};
+// cutBefore: view depth up to which the wrapped materials are not drawn at all (0 = off), a section view.
+export function followFocus(target,units=1,cutBefore=0){
   const a=focus.value;
+  cut.value=target?cutBefore:0;
   a[3]=target?units:0;
   if(target){a[0]=target.x;a[1]=target.y;a[2]=target.z;}
 }
 export function fadeObstruction(material){
-  const compile=material.onBeforeCompile;
+  const compile=material.onBeforeCompile,key=material.customProgramCacheKey?.()??'';
+  material.customProgramCacheKey=()=>key+'|walkfade';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(!shader.vertexShader.includes('#include <project_vertex>'))return;
-    shader.uniforms.walkFocus=focus;
+    shader.uniforms.walkFocus=focus;shader.uniforms.walkCut=cut;
     shader.vertexShader='varying vec3 walkView;\n'+shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nwalkView=mvPosition.xyz;');
-    shader.fragmentShader='varying vec3 walkView; uniform vec4 walkFocus;\n'+shader.fragmentShader.replace('void main() {',`void main() {
+    shader.fragmentShader='varying vec3 walkView; uniform vec4 walkFocus; uniform float walkCut;\n'+shader.fragmentShader.replace('void main() {',`void main() {
       if(walkFocus.w>0.0){
+        if(-walkView.z<walkCut)discard;
         vec3 axis=(viewMatrix*vec4(walkFocus.xyz,1.)).xyz;
         float t=dot(walkView,axis)/max(.001,dot(axis,axis));
         float r=length(walkView-t*axis)/walkFocus.w;

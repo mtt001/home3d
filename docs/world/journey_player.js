@@ -1,4 +1,4 @@
-import {followFocus} from './walk_fade.js';
+import {followFocus,fadeObstruction} from './walk_fade.js';
 import * as walkSurface from './walk_surface.js';
 import * as steps from './journey_stairs.js';
 import {fetchJson} from './fetch_retry.js';
@@ -35,7 +35,7 @@ import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
 import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,extraObstacles} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
-import {STAIR_TRAIL,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
+import {STAIR_TRAIL,stairCutNear,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createGaitFeed} from './journey_gait.js';
 import {createDisplayAvatarGuard} from './journey_owner_guard.js';
 import * as continuity from './journey_continuity.js';
@@ -176,7 +176,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
   const foyerGlide=createFoyerGlide();let foyerSegment=-1,foyerTime=0;
-  let heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,dogVisibility,homeDogs=[],shaftVisible=true;
+  let heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -257,7 +257,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(worldEnabled()!==previous.worldEnabled)world.setEnabled(previous.worldEnabled);
       previous.restoreFog();
       camera.position.copy(previous.p);controls.target.copy(previous.t);
-      camera.fov=previous.fov;camera.zoom=previous.zoom;camera.updateProjectionMatrix();
+      camera.fov=previous.fov;camera.zoom=previous.zoom;camera.near=baseNear;camera.updateProjectionMatrix();
       controls.enabled=previous.controlsEnabled;controls.update();previous=null;
     }
   }
@@ -381,7 +381,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     lighting.setTime(timeOfDay.value);
     previous=snapshot;recorded=false;departureFloor=parkedFloor;interior=interiorView();setFloor4(true);shadows.reset();resetQuality();
     homePerformance.setJourney('indoor');
-    originalFov=camera.fov;document.body.classList.add('journey-active');
+    originalFov=camera.fov;baseNear=camera.near;document.body.classList.add('journey-active');
     // The home stage is a grid item. Move it out of the grid while the
     // journey fills the viewport, then restore it to its original position.
     stageHome=document.createComment('home stage');stage.before(stageHome);document.body.append(stage);
@@ -775,8 +775,23 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(!preloadOutdoor(world.world,preloadPhase(journey.segments,s),cameraX,cameraZ,world.preloadArea))world.refreshArea(cameraX,cameraZ);
     controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
     camera.lookAt(controls.target);
-    followFocus(outdoor&&mode.value==='follow'&&!quality.reduced?
-      {x:px,y:ownerFloor+85,z:pz}:null,100);
+    // Stairs: the near plane cuts away what stands between the lens and the party; rails and treads right beside them
+    // soften. On the way out only the building is cut (shader), so the courtyard ground in the foreground stays.
+    const onStairs=mode.value==='follow'&&s.type==='stairs';
+    // Leaving by the stairs, the lens is still inside the building while the party is already through the 1F door.
+    const leaving=mode.value==='follow'&&access.value==='stairs'&&!s.homeward&&y<-900&&(s.type==='courtyard'||s.type==='indoor-walk')&&eased.camera[2]>CORE.entrance.north;
+    const near=onStairs?stairCutNear(eased.camera,eased.target,partyPositions,baseNear):baseNear;
+    if(Math.abs(camera.near-near)>.5){camera.near=near;camera.updateProjectionMatrix();}
+    if((onStairs||leaving)&&!stairSoft&&core){
+      stairSoft=true;
+      // Rails, treads and the lower-floor walls and doors right beside the party go see-through near the sight line.
+      const shell=core.parent??core;
+      shell.traverse(o=>{if(o.isMesh&&!Array.isArray(o.material)&&(o.parent===shell||/^Core detail|樓梯 (tread|slab)/.test(o.name+' '+(o.parent?.name??'')))&&!o.material.userData.walkFade){
+        o.material.userData.walkFade=true;fadeObstruction(o.material);o.material.needsUpdate=true;}});
+    }
+    followFocus(onStairs||leaving?{x:px,y:ownerFloor+95,z:pz}:outdoor&&mode.value==='follow'&&!quality.reduced?
+      {x:px,y:ownerFloor+85,z:pz}:null,onStairs?80:leaving?130:100,
+      leaving?stairCutNear(eased.camera,eased.target,partyPositions,0):0);
     const east=controls.target.x-camera.position.x,south=controls.target.z-camera.position.z;
     const overhead=Math.hypot(east,south)<1;
     streetView.update(viewMode==='outdoor'?sourceWorld:null,wx,wz,
