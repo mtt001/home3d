@@ -237,7 +237,8 @@ export function makeDogBrain(model, items) {
 
   // Walking right of way (owner: the dogs must not pass through each other).
   // A dog is a capsule along its heading. Games and commands keep their own
-  // choreography, and dogs up on the sofa are out of the way.
+  // choreography unless their move says `polite` (called over, sent to the
+  // bowls), and dogs up on the sofa are out of the way.
   // Lengths in cm. A walk keeps 22 between the body lines, a chase 21.
   const BODY=19,SOLID=22,SLOW_BAND=14,HOLD=.4,PATIENCE=1.5,LAST_RESORT=8;
   const keep=a=>a.chase?SOLID-1:SOLID;
@@ -257,7 +258,9 @@ export function makeDogBrain(model, items) {
     for(const b of agents){
       if(b===a||b.item.visible===false||b.visit&&b.visit.phase!=='crouch')continue;
       const here=bodyGap(a.item,now,b.item,b.item.angle||0);
-      for(const k of [8,16]){
+      for(const far of [8,16]){
+        // A dog called to a spot stops there: do not look past its last step.
+        const k=a.play&&a.pathIndex===a.path.length-1?Math.min(far,d):far;
         // It turns while it walks, so try the heading it has part-way round too.
         const p={x:a.item.x+dx/d*k,y:a.item.y+dy/d*k};
         const gap=Math.min(...[h,now+clamp(wrap(h-now),-k*.05,k*.05)].map(j=>bodyGap(p,j,b.item,b.item.angle||0)));
@@ -299,7 +302,7 @@ export function makeDogBrain(model, items) {
   // Returns the share of its stride the dog may take now.
   function giveWay(a,dt){
     const solid=keep(a);
-    const other=!a.play&&!a.life&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
+    const other=(!a.play||a.play.polite)&&!a.life&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
     if(!other||other.gap>=solid){
       a.blocked=Math.max(0,(a.blocked||0)-dt);
       if(a.clock<a.holdUntil)return 0;
@@ -313,9 +316,16 @@ export function makeDogBrain(model, items) {
       if(b.pathIndex>=b.path.length)stepAside(a,b,false);
       else if(b.blocked>0&&(a.index>b.index||a.blocked>PATIENCE+2.5)&&!a.life&&!a.reserved&&stepAside(b,a,true))return 0;
     }
+    // A roaming dog held up by one that was told to stay there goes elsewhere.
+    if(a.blocked>PATIENCE+1.5&&b.play&&b.pathIndex>=b.path.length&&!a.play&&!a.chase&&!a.life&&!a.reserved){
+      a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;a.speed=a.speedTarget=0;
+      a.state='idle';a.until=a.clock+3;a.blocked=0;return 0;
+    }
     // Never a deadlock: when nothing else has worked for long, a walking dog
-    // squeezes past. A follower just waits, the owner's next step moves it on.
-    if(!a.chase&&a.blocked>LAST_RESORT){if(a.blocked>LAST_RESORT+1.5)a.blocked=0;return 1;}
+    // squeezes past, sooner when a game is waiting for it. A follower just
+    // waits, the owner's next step moves it on.
+    const last=a.play?LAST_RESORT/2:LAST_RESORT;
+    if(!a.chase&&a.blocked>last){if(a.blocked>last+1.5)a.blocked=0;return 1;}
     if(a.goal&&a.blocked>.4+a.index*.3&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1;detour(a,other.dog);}
     return 0;
   }

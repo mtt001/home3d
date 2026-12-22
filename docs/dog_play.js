@@ -61,14 +61,17 @@ export function createDogPlay(){
     }
     return best>-Infinity;
   }
-  function spots(){
+  // `waiting` are dogs not called this time: nobody is sent to sit on them.
+  function spots(waiting){
     const slots=[],dir=mode==='fetch'?aim(from,landing):owner.yaw-Math.PI/2;
     for(const side of [-1,1]){
       let pick,best=-Infinity;
-      for(let i=0;i<24;i++){
-        const a=dir+side*(.62+i*Math.PI/12),p=brain.playPoint(along(owner,a,mode==='pet'?47:62));
-        if(!inside(p)||dist(p,owner)<36||dist(p,owner)>79||slots.some(q=>dist(q,p)<53))continue;
-        const score=60*Math.cos(a-dir-side*.72)-(mode==='fetch'?Math.max(0,75-dist(p,goal)):0);
+      // With a dog already waiting, a second wider ring is there for tight corners.
+      for(let i=0;i<(waiting.length?48:24);i++){
+        const far=i>=24,a=dir+side*(.62+i*Math.PI/12),p=brain.playPoint(along(owner,a,far?100:mode==='pet'?47:62));
+        if(!inside(p)||dist(p,owner)<36||dist(p,owner)>(far?108:79)||slots.some(q=>dist(q,p)<53))continue;
+        const score=60*Math.cos(a-dir-side*.72)-(mode==='fetch'?Math.max(0,75-dist(p,goal)):0)
+          -(far?130:0)-(waiting.some(d=>dist(d,p)<60)?300:0);
         if(score>best){pick=p;best=score;}
       }
       if(pick)slots.push(pick);
@@ -85,7 +88,7 @@ export function createDogPlay(){
       if(bowls.some(b=>!b)||bowls.length>1&&dist(bowls[0].point,bowls[1].point)<32)return false;
       pack=dogs;set('supper');
       for(const [i,d] of dogs.entries()){
-        if(!brain.playMove(d.id,bowls[i].point,94)){stop();return false}
+        if(!brain.playMove(d.id,bowls[i].point,94,{polite:true})){stop();return false}
       }
       return true;
     }
@@ -100,7 +103,7 @@ export function createDogPlay(){
       if(!target||!brain.playHold(target.id,aim(target,owner),'sit'))return false;
       pack=[target];set('pet');return true;
     }
-    const seats=spots();if(!seats.length)return false;
+    const seats=spots(brain.poses.filter(p=>visible(p.id)&&!dogs.includes(p)));if(!seats.length)return false;
     const i=(mode==='pet'?petTurn:turn)%dogs.length;
     pack=[dogs[i],dogs[(i+1)%dogs.length]].slice(0,Math.min(dogs.length,seats.length));
     if(pack.length===2&&dist(pack[0],seats[1])+dist(pack[1],seats[0])<dist(pack[0],seats[0])+dist(pack[1],seats[1]))seats.reverse();
@@ -111,7 +114,7 @@ export function createDogPlay(){
       if(!brain.playMove(dog().id,goal,110)){pack=[];return false;}
       turn++;set('invite');return true;
     }
-    for(const [j,p] of pack.entries())if(!brain.playMove(p.id,seats[j],95)){stop();return false;}
+    for(const [j,p] of pack.entries())if(!brain.playMove(p.id,seats[j],95,{polite:true})){stop();return false;}
     set('come');
     if(mode==='fetch')turn++;
     if(mode==='pet')petTurn++;

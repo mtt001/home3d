@@ -35,7 +35,7 @@ test('dogs take turns fetching and bringing the ball to the player on clear floo
 });
 test('a greeting settles both dogs, the player can pet them and walk away',()=>{
   const {game,brain,advance}=setup(),p={x:840,y:340,yaw:0};
-  advance(160,p);assert.equal(game.phase,'call');
+  advance(200,p);assert.equal(game.phase,'call');
   assert.ok(game.start(brain,p,'pet'));advance(65,p);
   assert.equal(game.phase,'pet');
   for(const dog of brain.poses){assert.equal(dog.speed,0);assert.equal(game.pose(dog.id).mood,'pet');}
