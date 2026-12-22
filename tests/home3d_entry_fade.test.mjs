@@ -28,6 +28,8 @@ test('actual entry leaf, handle, header, jambs and landing cladding fade without
   const {meshes}=buildBuildingCore(THREE,new THREE.Group()).userData.detail;
   const entry=meshes.filter(m=>m.userData.entryFacade);
   assert.deepEqual(entry.map(m=>m.name).sort(),['Core entry dark','Core entry solid','Core entry wall']);
+  // The home's own wall ends on the same plane; the cladding stands clear of it, on the corridor side.
+  for(const m of entry)assert.ok(m.position.x>=.4&&m.position.x<=1,m.name);
   const html=read('index.html');
   // Exercise the actual opening builder with only the entrance in the plan.
   const start=html.indexOf('const leafMat =');

@@ -360,6 +360,7 @@ export function buildCoreDetail(T,root,cx,cz,{carGroup=null,materials=createDeta
   for(const [key,batch] of Object.entries(entry)){
     const mesh=batch.build(materials[matKey[key]||key],'Core entry '+key);
     mesh.userData.entryFacade=true;
+    mesh.position.x=.6;   // cm into the corridor: the home's own wall ends on this same plane and flickered through
     group.add(mesh);meshes.push(mesh);
   }
   for(const key of ['solid','steel','glow','signs','wall','dark','ceil','floor','decal']){
