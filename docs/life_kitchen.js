@@ -20,7 +20,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     steel = 0x83969c,
     wood = 0xb47b48,
     blue = 0x397a99;
-  const coffee = coffeeProps(T, id, { base, left, right, box, cup, mesh });
+  const coffee = coffeeProps(T, id, { base, left, right, box, cup, mesh, root });
   if (coffee) return coffee;
   const group = (parent) => {
     const g = new T.Group();
@@ -80,14 +80,35 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     sponge.name='life-sponge';
     sponge.material.transparent=true;
     let mixer,handle;
+    // Scrubbing a plate: palm down on the sponge, fingers reaching forward and across.
+    const finger=[-.6,0,-.8];
+    const palmDown=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(
+      new T.Vector3(-finger[2],0,finger[0]),new T.Vector3(...finger),new T.Vector3(0,1,0)));
+    const scrubHand={hands:[null,new T.Quaternion()],weight:1,close:.3,grasp(){},restore(){}};
+    // Held for scrubbing, the sponge starts at the heel of the hand and runs out under the palm
+    // and fingers, never back under the forearm. Parked on the rack it is centred as before.
+    const parked=sponge.geometry, held=new T.BoxGeometry(8,3.2,6).translate(5,-1.2,0);
+    const under=[finger[0]*5,-3.1,finger[2]*5];   // held sponge centre from the right wrist
+    // The other hand carries the plate from underneath: palm up, fingers reaching in.
+    const carry=[.7,0,-.7];
+    const palmUp=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(
+      new T.Vector3(-.7,0,-.7),new T.Vector3(...carry),new T.Vector3(0,-1,0)));
+    const plateHand={hands:[new T.Quaternion()],weight:1,close:.2,grasp(){},restore(){}};
+    const placePlate=(time,plates)=>{
+      plate.scale.setScalar(1);
+      plate.rotation.set(0,0,0.12 * Math.sin(time * 2));
+      movePlate(plate,plates);
+    };
     const tap = cup(base, 0x7cbedd, 0, 97, -50, 0.7, 24);
     tap.name='life-rinse-stream';
-    return (time, weight, washingBowl, pose, plates, finish) => {
+    const wash = (time, weight, washingBowl, pose, plates, finish) => {
       const equipped=finishEnabled&&pose?.washBowl;
       if(mixer)mixer.visible=!!equipped;
       sponge.material.opacity=1;
       sponge.scale.set(1,1,1);
-      sponge.position.set(0,-2,0);
+      sponge.geometry=pose?.washBowl?parked:held;
+      sponge.position.set(0,pose?.washBowl?-2:-1.9,0);
+      sponge.rotation.y=pose?.washBowl?0:Math.atan2(-finger[2],finger[0]);
       if(equipped){
         if(!mixer){
           mixer=group(base);
@@ -117,7 +138,8 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
       }
       plate.visible=!washingBowl;
       const { t, rinse } = action(id, time);
-      door.rotation.y = washingBowl && !plates ? 0 : -0.46 * pulse(t, 1, 4, 0.85);
+      // With a plate in the left hand there is no free hand for the cabinet door.
+      door.rotation.y = !pose?.washBowl || (washingBowl && !plates) ? 0 : -0.46 * pulse(t, 1, 4, 0.85);
       if (washingBowl && pose.focus && pose.end) {
         // v13 spout underside at h+19.5, 2 cm behind its front edge.
         const {focus, end, yaw}=pose, angle=focus.angle||0;
@@ -126,14 +148,52 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
         const length=Math.max(0,top-washingBowl.aim[2])*rinse;
         tap.position.set(x*Math.cos(yaw)+z*Math.sin(yaw),top-length/2,z*Math.cos(yaw)-x*Math.sin(yaw));
         tap.scale.y=length/24;
+      } else if (pose?.focus && pose.end) {
+        // Plate washing: the water leaves the same spout and falls into the basin.
+        const {focus, end, yaw}=pose, angle=focus.angle||0;
+        const x=focus.x-end.x-9*Math.sin(angle), z=focus.y-end.y+9*Math.cos(angle);
+        const top=focus.h+19.5+(focus.elev||0), length=21*rinse;
+        tap.position.set(x*Math.cos(yaw)+z*Math.sin(yaw),top-length/2,z*Math.cos(yaw)-x*Math.sin(yaw));
+        tap.scale.y=length/24;
       } else {
         tap.position.set(0,97,-50);
         tap.scale.y=rinse;
       }
-      plate.scale.setScalar(pulse(t, 2.4, 13.6, 0.9));
-      plate.rotation.set(0,0,0.28 * Math.sin(time * 2));
-      movePlate(plate,plates);
+      if(pose?.washBowl){
+        plate.scale.setScalar(pulse(t, 2.4, 13.6, 0.9));
+        plate.rotation.set(0,0,0.28 * Math.sin(time * 2));
+        movePlate(plate,plates);
+      }else{
+        placePlate(time,plates);
+        plate.position.set(0,4.5,-3);
+      }
     };
+    wash.prepare = (_time, points, _arms, _weight, pose) => {
+      if (pose && !pose.washBowl) points[0] = [-7, 34, 96];
+    };
+    wash.panGrip = (_time, _contact, pose) => {
+      if (pose?.washBowl) return undefined;
+      plateHand.hands[0].copy(root.quaternion).multiply(palmUp);
+      return plateHand;
+    };
+    // The scrubbing hand circles on the plate the other hand is actually holding.
+    const centre = new T.Vector3();
+    wash.guide = (time, points, pose) => {
+      if (!pose || pose.washBowl) return;
+      placePlate(time);
+      plate.position.set(0,4.5,-3);
+      const disc = plate.children[0];
+      disc.updateWorldMatrix(true, false);
+      // Circle on the face: the disc is 2 cm thick and the sponge 3.2 cm.
+      root.worldToLocal(disc.localToWorld(centre.set(2 * Math.cos(time * 3), 2.4, 2 * Math.sin(time * 3))));
+      points[1] = [centre.x - under[0], -(centre.z - under[2]), centre.y - under[1] + root.position.y];
+    };
+    wash.spatulaGrip = (_time, pose) => {
+      if (pose?.washBowl) return undefined;
+      scrubHand.hands[1].copy(root.quaternion).multiply(palmDown);
+      return scrubHand;
+    };
+    return wash;
   }
   if (id === 'cook') {
     const drawer = group(base);

@@ -48,6 +48,11 @@ export function loadPortrait(T){
   return pending;
 }
 
+// Weight of the scanned smile (mouth corners and cheeks). He rests with a slight one: the owner
+// asked for a kind, relaxed face, so effort takes only a little of it away.
+export const portraitExpression=(joy=0,smile=0,strain=0)=>
+  Math.max(0,Math.min(1,.66+.2*joy+.2*smile-.14*strain));
+
 export function mountPortrait(T,root,source,perform){
   const fit=root.getObjectByName('head-fit'), body=root.getObjectByName('outfit-baked');
   if(!fit || !body || !perform)return perform;
@@ -58,7 +63,7 @@ export function mountPortrait(T,root,source,perform){
   for(const [name,attr] of Object.entries(source.attributes))g.setAttribute(name,attr);
   g.setIndex(source.index);
   g.boundingSphere=source.boundingSphere.clone();
-  const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:.34};
+  const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
   material.customProgramCacheKey=()=> 'owner-v7-r5';
   material.onBeforeCompile=shader=>{
@@ -106,7 +111,7 @@ export function mountPortrait(T,root,source,perform){
     const ctx=state.context;
     life.value.set(t,Math.min(1,state.blink+.88*(ctx?.yawn||0)),.001*Math.sin(2*t),.001*Math.cos(t));
     glance.value.set(state.gaze+(ctx?.look||0),-state.down);
-    expression.value=.34+.32*state.joy+.28*(ctx?.smile||0)-.26*state.strain;
+    expression.value=portraitExpression(state.joy,ctx?.smile,state.strain);
     return state;
   };
 }

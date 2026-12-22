@@ -165,6 +165,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
       // Keep the normal arm transfer but pin the inner yoke through full flexion.
+      // Keep the normal arm transfer but pin the inner yoke through full flexion.
       const shoulderBlend = smooth(0.02, 0.39, t) * smooth(.10, .39, t)
         * (tailored ? .64+.36*smooth(.30,.45,t) : 1);
       let elbowBlend = smooth(0.53, 0.80, t);
@@ -243,7 +244,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     if (originalShirt) originalShirt.visible = false;
     const shirtProfile = [
       // A lean, untucked hiking shirt: the tail hangs over the hips, the waist is slim.
-      [0,-0.86],[0.41,-0.86],[0.48,-0.83],[0.482,-0.775],[0.47,-0.762],[0.49,-0.734],[0.47,-0.55],[0.44,-0.32],
+      // One thin turned edge, hanging just clear of the waist: no ribbing.
+      [0,-0.86],[0.462,-0.836],[0.491,-0.852],[0.488,-0.824],[0.485,-0.79],[0.481,-0.72],[0.47,-0.55],[0.44,-0.32],
       [0.42,-0.10],[0.465,0.16],[0.506,0.44],[0.522,0.60],[0.488,0.69],
       [.446,.736],[.418,.755],[.383,.776],[.29,.821],[.213,.858],[0,.867]
     ].map(([radius,y]) => new THREE.Vector2(radius,y));
@@ -258,6 +260,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const belly = Math.max(0, Math.sin(a * 4 + y * 7 + 1.2)) * Math.max(0, Math.min(1, (.25 - y) / .5)) * Math.max(0, Math.min(1, (y + .75) / .3));
         const chest = Math.pow(Math.max(0, Math.sin(a * 6 - 1)), 2) * Math.max(0, Math.min(1, (y - .1) / .25)) * Math.max(0, Math.min(1, (.62 - y) / .25));
         const hem = Math.max(0, Math.min(1, (-.7 - y) / .16));
+        // A shirt tail curves: longest front and back, a little shorter over the hips.
+        const tail = Math.max(0, Math.min(1, (-.72 - y) / .1)) * (.062*Math.sin(a)**2 - .012);
         const back = Math.max(0,-Math.cos(a));
         const blade = Math.exp(-(((Math.abs(x)-.245)/.146)**2 + ((y-.47)/.28)**2));
         const drape = .019*belly + .011*chest + .043*back*blade;
@@ -272,12 +276,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const waist = Math.exp(-(((y+.19)/.29)**2));
         const trap = THREE.MathUtils.smoothstep(y,.67,.861);
         const chestDepth = .032*blade*Math.max(0,Math.cos(a));
-        const seam = back*Math.exp(-(((y-.754)/.006)**2)) + Math.exp(-(((y+.762)/.008)**2));
+        const seam = back*Math.exp(-(((y-.754)/.006)**2)) + Math.exp(-(((y+.824)/.007)**2));
         pos.setXYZ(i,x*(1+drape+.117*yoke-(tailored ? .094 : .055)*waist),
-          y+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0),
+          y+tail+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0),
           pos.getZ(i)*(1+drape*2-.035*seam-.043*waist)+chestDepth
           - .059*back*Math.exp(-(((y-.57)/.27)**2))+shape);
-        const t = home ? 1.08 - .29 * belly - .18 * chest - .23 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
+        const t = home ? 1.08 - .29 * belly - .18 * chest - .07 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
         const tone = t*(1-.28*seam)*(tailored ? 1+.092*fold-.065*back*lumbar : 1);
         cols.push(tone, tone, tone * 1.01);
       }

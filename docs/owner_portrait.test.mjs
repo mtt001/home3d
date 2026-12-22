@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {load} from '../tools/motion_fixture.mjs';
-import {decodePortrait} from './owner_portrait.js';
+import {decodePortrait, portraitExpression} from './owner_portrait.js';
 const skip=!process.env.THREE_MODULE&&!process.env.HOME3D_THREE_MODULE;
 
 test('R5 binds to the live head, removes only former facial triangles and tracks movement',{skip},async t=>{
@@ -36,4 +36,11 @@ test('R5 binds to the live head, removes only former facial triangles and tracks
   assert.ok(Math.max(...blinks)>.6);
   const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-r5.bin',import.meta.url)));
   assert.throws(()=>decodePortrait(T,Uint8Array.from(bytes.subarray(0,-3)).buffer));
+});
+
+test('he rests with a slight smile and keeps most of it through a hard stretch', () => {
+  assert.ok(portraitExpression() > .6 && portraitExpression() < .75, 'resting, not a grin');
+  assert.ok(portraitExpression(0, 0, 1) > .5, 'effort does not turn him stern');
+  assert.ok(portraitExpression(1, 0, 0) > portraitExpression(), 'play brightens him');
+  assert.ok(portraitExpression(1, 1, 0) <= 1);
 });

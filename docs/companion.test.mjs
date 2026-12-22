@@ -42,3 +42,14 @@ test('walk waits for real departure, fails closed and supports cancellation',asy
   const b=go();b();await Promise.resolve();assert.equal(b.ticket.state,'cancel');
   ctx.walk=async()=>false;const c=go();await Promise.resolve();assert.equal(c.ticket.state,'fail');
 });
+
+test('a family walk starts from inside the home, and he goes back in if it cannot start',async()=>{
+  const calls=[],fpv={active:true,setActive(on){this.active=on;calls.push('active '+on);},openLife(){this.active=true;calls.push('life');}};
+  const ctx={companion:createCompanion(),allowed:()=>true,fpv,walk:async()=>{calls.push('walk '+fpv.active);return true;}};
+  const go=()=>runPlan(understand('大家去散步').steps,ctx),settle=()=>new Promise(r=>setTimeout(r));
+  const a=go();await settle();
+  assert.equal(a.ticket.state,'done');assert.deepEqual(calls,['active false','walk false']);
+  fpv.active=true;calls.length=0;ctx.walk=async()=>false;
+  const b=go();await settle();
+  assert.equal(b.ticket.state,'fail');assert.deepEqual(calls,['active false','life']);
+});
