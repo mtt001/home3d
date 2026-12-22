@@ -4,9 +4,9 @@ import { pulse, smooth } from './life_story.js';
 export const pullEnabled = new URLSearchParams(globalThis.location?.search).get('lifePull') !== 'off';
 
 export function fridgePull(T, door, root, cup, box) {
-  const bar = cup(door, 0x22647a, -26, 104, 7, 1.25, 23);
+  const bar = cup(door, 0x22647a, -26, 114, 7, 1.25, 23);
   bar.name = 'life-fridge-pull';
-  for (const y of [94, 114]) {
+  for (const y of [104, 124]) {
     box(door, 0xd1dbe1, -26, y, 4, 3, 2.5, 6);
     cup(door, 0xf2ac45, -26, y, 7, 1.43, 2.6);
   }
@@ -22,7 +22,7 @@ export function fridgePull(T, door, root, cup, box) {
     turn.setFromAxisAngle(axis, angle * k);
     // A handshake grip on the upright bar: fingers point away from him and
     // follow the forearm, so the wrist stays straight as the door swings.
-    swivel.setFromAxisAngle(axis, -(angle + 0.65) * k);
+    swivel.setFromAxisAngle(axis, -(angle + 0.75) * k - 0.1);
     p.set(2.93, 0, 6.53).applyQuaternion(swivel).add(bar.position).applyQuaternion(turn).add(door.position);
     const reach = pulse(t, 0.02, 12.56, 0.58);
     point[0] = 24 + (p.x - 24) * reach;
