@@ -1,11 +1,26 @@
 // All positions in this module use the journey's plan centimetres.
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=t=>t*t*(3-2*t);
+// Only an attraction within 3.5 m of the path counts, so each one is tested against the path pieces near it, not all
+// of them (thousands of trees x thousands of pieces froze the first frame of a walk). Pieces stay in path order.
+const NEAR_CM=350,CELL_CM=1000;
+function nearbyPieces({points}){
+  const cells=new Map(),cell=v=>Math.floor(v/CELL_CM);
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i];
+    for(let x=cell(Math.min(a[0],b[0])-NEAR_CM);x<=cell(Math.max(a[0],b[0])+NEAR_CM);x++)
+      for(let z=cell(Math.min(a[2],b[2])-NEAR_CM);z<=cell(Math.max(a[2],b[2])+NEAR_CM);z++){
+        const key=x+','+z,list=cells.get(key);
+        if(list)list.push(i);else cells.set(key,[i]);
+      }
+  }
+  return p=>cells.get(cell(p[0])+','+cell(p[2]))??[];
+}
 export function sniffStops(segment,attractions=[]){
-  const candidates=[];
+  const candidates=[],near=nearbyPieces(segment);
   for(const point of attractions){
     let best=null;
-    for(let i=1;i<segment.points.length;i++){
+    for(const i of near(point)){
       const a=segment.points[i-1],b=segment.points[i],dx=b[0]-a[0],dz=b[2]-a[2];
       const t=clamp(((point[0]-a[0])*dx+(point[2]-a[2])*dz)/(dx*dx+dz*dz||1),0,1);
       const d=Math.hypot(point[0]-a[0]-dx*t,point[2]-a[2]-dz*t);

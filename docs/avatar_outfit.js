@@ -1302,7 +1302,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const tri = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, index.getX(i + k)).applyMatrix4(local));
         // Shoulder cloth only: a ray from the chest must not find the hanging forearm.
         if (/sleeve/.test(node.name) && !tri.every((v) => v.y > .35 && Math.abs(v.x) < .56)) continue;
-        cloth.push(tri);
+        // With its bounding sphere: a ray that misses the sphere cannot hit the triangle.
+        const centre = tri[0].clone().add(tri[1]).add(tri[2]).divideScalar(3);
+        cloth.push([...tri, centre, Math.max(...tri.map((v) => v.distanceToSquared(centre))) * 1.01 + 1e-9]);
       }
     }
     const ray = new THREE.Ray(), hit = new THREE.Vector3();
@@ -1312,7 +1314,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const reach = ray.direction.length();
       ray.direction.divideScalar(reach);
       let far = 0;
-      for (const [a, b, c] of cloth) if (ray.intersectTriangle(a, b, c, false, hit)) far = Math.max(far, hit.distanceTo(ray.origin));
+      for (const [a, b, c, centre, radiusSq] of cloth) if (ray.distanceSqToPoint(centre) <= radiusSq && ray.intersectTriangle(a, b, c, false, hit)) far = Math.max(far, hit.distanceTo(ray.origin));
       return { lift: far ? Math.max(0, far + .008 - reach) : 0, direction: ray.direction.clone() };
     };
     const ribbon = (points, width, thick, n = 24) => {
