@@ -3,12 +3,20 @@
 // Keep the camera responsive even while the person is transferring weight.
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
+// Walking off, sitting down or changing task he turns at about 200 degrees a second at most,
+// easing in and out. (The route and stick tests in tests/ need this much to set off in time.)
+const TURN_SPEED = 3.5, TURN_GRIP = 36;
+
 export function createHipTurn() {
   let speed = 0;
-  return (delta, dt, onFeet) => {
-    if (!onFeet || dt <= 0) {
-      speed = 0;
-      return delta * (1 - Math.exp(-dt * 9));
+  return (delta, dt, onFeet, rate = 1) => {
+    if (dt <= 0) { speed = 0; return 0; }
+    if (!onFeet) {
+      const want = clamp(delta * 16, -TURN_SPEED, TURN_SPEED) * rate;
+      speed += clamp(want - speed, -TURN_GRIP * rate * dt, TURN_GRIP * rate * dt);
+      // Never swing past where he is going.
+      if (speed * delta > 0 && Math.abs(speed * dt) > Math.abs(delta)) { speed = 0; return delta; }
+      return speed * dt;
     }
     // Let the head anticipate a sharp turn. Brake before changing direction.
     // Settle the last ten degrees before reaching for a fixed prop.
@@ -21,6 +29,34 @@ export function createHipTurn() {
     const limit = 48 * dt;
     speed += clamp(requested - speed, -limit, limit);
     return speed * dt;
+  };
+}
+
+// The neck's own pace: however a pose, a glance or a scene change asks for it, the head
+// turns against the chest no faster than a person's. Small movements pass untouched.
+const NECK_SPEED = 4.2, NECK_GRIP = 40;
+
+export function createNeckEase(THREE, head, chest) {
+  if (!head?.parent || !chest) return null;
+  const clip = new THREE.Quaternion(), shown = new THREE.Quaternion(), want = new THREE.Quaternion();
+  const chestWorld = new THREE.Quaternion(), parentWorld = new THREE.Quaternion();
+  let speed = 0, tracked = false, changed = false;
+  return {
+    restore() { if (changed) { head.quaternion.copy(clip); changed = false; } },
+    apply(dt, cut, rate = 1) {
+      head.updateWorldMatrix(true, false);
+      chest.getWorldQuaternion(chestWorld);
+      head.getWorldQuaternion(want).premultiply(chestWorld.clone().invert());
+      const angle = tracked && !cut && dt > 0 ? shown.angleTo(want) : 0;
+      if (angle < 1e-4) { shown.copy(want); tracked = true; speed = 0; return; }
+      speed = Math.min(NECK_SPEED * rate, speed + NECK_GRIP * rate * dt, Math.sqrt(2 * NECK_GRIP * rate * angle));
+      if (speed * dt >= angle) { shown.copy(want); return; }
+      shown.rotateTowards(want, speed * dt);
+      clip.copy(head.quaternion); changed = true;
+      head.parent.getWorldQuaternion(parentWorld);
+      head.quaternion.copy(parentWorld.invert().multiply(chestWorld).multiply(shown));
+      head.updateWorldMatrix(false, true);
+    },
   };
 }
 

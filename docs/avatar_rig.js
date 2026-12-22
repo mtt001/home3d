@@ -1275,6 +1275,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let gait = null;
   let facing=null,seatHeight=0;
   const turnHips = Pivot.createHipTurn?.();
+  let neckEase;
   let lifeOn = false, satDown = false, offTask = 9;
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
   const corrected={left:null,right:null};
@@ -1485,6 +1486,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
+    neckEase?.restore();
     normalized?.position.sub(carry);
     carry.set(0, 0, 0);
     lifePose?.restore();
@@ -1525,7 +1527,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
         !life && !play && !stairAt && displacement < .1 && playback === 1;
-      let turned = turnHips?.(delta, smoothDt, onFeet) ?? delta * (1 - Math.exp(-smoothDt * 9));
+      let turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1)) ?? delta * (1 - Math.exp(-smoothDt * 9));
       // The first turn after a task or a seat: hands are still out in front, so come round gently.
       if ((lifeOn && !life) || (satDown && !sitT)) offTask = 0;
       lifeOn = Boolean(life);
@@ -1888,6 +1890,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       alive?.(dtStep,life,dogYaw);
     }
     steady(wasVisible, smoothDt);
+    neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
+    neckEase?.apply(smoothDt, !wasVisible || displacement > 90, Math.max(1, playback || 1));
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
