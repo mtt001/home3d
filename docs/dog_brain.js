@@ -811,8 +811,9 @@ export function makeDogBrain(model, items) {
   function requestSofa(id){
     const a=agents.find(d=>d.item.id===id);
     if(a?.nextAction==='pair')duet.cancel();
-    if(!a||!room||room.busy||a.life||bout||agents.some(d=>d.play||d.guidePaused||d.guideTarget||d.guideRoute||d.chase))return;
+    if(!a||!room||room.busy||a.life?.kind==='shelter'||bout||agents.some(d=>d.play||d.guidePaused||d.guideTarget||d.guideRoute||d.chase))return;
     if(a.visit?.chair||a.reserved?.chair||a.visit?.leaving)return;
+    if(a.life)life?.release?.(a);   // he asked: stop keeping him company at the desk, or grooming
     if(!a.visit&&!a.reserved)sofaStep(a,{},0,false,true);
     const slot=a.visit||a.reserved;
     if(!slot)return;

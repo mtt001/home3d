@@ -374,6 +374,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(!active)return t.fail('請先進入室內走動');
       if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
+      life.cancel();   // he leaves his desk or meal first
       if(workout.phase!=='off')stopWorkout();
       if(events.canWatchTV()){
         if (exercise.rising) {

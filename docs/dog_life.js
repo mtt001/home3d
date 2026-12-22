@@ -113,9 +113,12 @@ export function household(model,agents,free,route,restingCell){
       return;
     }
     const person=room.ownerActivity;
+    // Bedtime 21:00–06:00 (owner 12/21): they go to the sofa, also while he is still at his desk.
+    const bedtime=room.hour>=21||room.hour<6;
     for(const a of agents){
       const task=a.life;
       if(!task||!accompanying(task.kind))continue;
+      if(bedtime&&task.kind!=='tvSide'){clear(a);continue;}
       if(activity!==(task.kind==='tvSide'?'tv':task.kind)||
          person.itemId!==task.target.itemId||dist(person,task.target)>=42){
         clear(a);
@@ -156,7 +159,7 @@ export function household(model,agents,free,route,restingCell){
       }
       return;
     }
-    if(activity==='beg'||activity==='desk'){
+    if((activity==='beg'||activity==='desk')&&!bedtime){
       // The nearest dog chooses its approach first. Skip sorting every
       // frame once both companions are on their way or settled.
       if(agents.every(a=>a.life?.kind===activity||!ready(a)))return;
@@ -184,7 +187,7 @@ export function household(model,agents,free,route,restingCell){
         go(a,'follow',{x:owner.x-62,y:owner.y+26},{...owner},65);
       }
     }
-    if(room.needs&&owner&&now>=next){
+    if(room.needs&&owner&&!bedtime&&now>=next){
       const dog=agents.find(a=>ready(a)&&!a.life&&a.needs&&Traits.desire?.(a.item.id,a.needs)==='attention');
       if(dog&&go(dog,'company',{x:owner.x+(dog.index?55:-55),y:owner.y+30},{...owner},79)){next=now+15;return;}
     }
@@ -192,7 +195,7 @@ export function household(model,agents,free,route,restingCell){
     if(agents.some(a=>a.clock<a.pairWake))return;
     next=now+13+agents[0].random()*13;
     // Bedtime 21:00–06:00 (owner 12/21): no new games or errands; the brain sends them to the sofa.
-    if(room.hour>=21||room.hour<6){next=now+5;return;}
+    if(bedtime){next=now+5;return;}
     const candidates=agents.filter(a=>ready(a)&&!a.path.length);
     if(!candidates.length){next=now+2;return;}
     const a=candidates[turn++%candidates.length],b=candidates.find(o=>o!==a);
@@ -227,5 +230,5 @@ export function household(model,agents,free,route,restingCell){
     else if(pick<.83)rest(a,'scratch','sit',3.1);
     else rest(a,'shake','stand',1.6);
   }
-  return {tick,arrive};
+  return {tick,arrive,release:clear};
 }
