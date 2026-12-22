@@ -43,6 +43,10 @@ function sideHandle(T, right, mesh, cup) {
   }
 }
 export const pots = [-12, 11];
+// He stands this much further back and holds the can this much further out, so the
+// pouring elbow stays beside his ribs. The planter does not move in the room.
+export const POUR_BACK = watering ? 5 : 0;
+export const PLANTER_Z = -39 - POUR_BACK;
 const starts = [2.6, 8];
 const tiltTime = 3.3,
   ramp = 0.67,
@@ -68,7 +72,7 @@ function motion(time) {
 export function wateringHands(time) {
   const { aim, pour, t } = motion(time);
   const hold = pulse(t, 1.32, 13.85, 0.9);
-  const f = 28 + (longSpout ? -1 : 2) * pour,
+  const f = 28 + POUR_BACK + (longSpout ? -1 : 2) * pour,
     h = 108 + 4 * pour;
   // Rotate the supporting palm with the base rather than through the side wall.
   const a = angleMax * pour;
@@ -131,7 +135,7 @@ export function wateringGrip(T, root, head) {
         0.085 + 0.05 * pour,
         pots[0] + (pots[1] - pots[0]) * side,
         soilHeight,
-        -39,
+        PLANTER_Z,
       );
     }
     q.setFromAxisAngle(axis, -angleMax * pour).premultiply(root.quaternion);
@@ -179,7 +183,7 @@ export function makePour(T, { right, base, mesh, cup, leaves }) {
   cup(can, 0xffc15c, -handleOffset, 1.5, 0, 7.85, 0.9);
   cup(can, 0x214443, -handleOffset, 2, 0, 6.8, 0.3);
 
-  const wet = pots.map((x) => cup(base, 0x271b18, x, 65.4, -39, 1, 0.12));
+  const wet = pots.map((x) => cup(base, 0x271b18, x, 65.4, PLANTER_Z, 1, 0.12));
   for (const soil of wet) soil.name = 'life-wet-soil';
   blossoms(T, base);
   const dew = watchPlants && leaves && leafDrops(T, base, leaves);
@@ -233,7 +237,7 @@ export function makePour(T, { right, base, mesh, cup, leaves }) {
       const radius = (0.81 - 0.31 * u) * (1 + 0.08 * Math.sin(20 * u - 27 * t));
       const x = start.x + (pots[pot] - start.x) * u;
       const y = start.y + (soilHeight - start.y) * u + 490.5 * flight * flight * u * (1 - u);
-      const z = start.z + (-39 - start.z) * u;
+      const z = start.z + (PLANTER_Z - start.z) * u;
       for (let i = 0; i <= n; i++) {
         ring.set(radius * circle[i][0], 0, radius * circle[i][1]);
         if (longSpout && j === 0 && first === 0) ring.applyQuaternion(lip);
@@ -248,7 +252,7 @@ export function makePour(T, { right, base, mesh, cup, leaves }) {
       dot.setPosition(
         pots[pot] + 5 * k * Math.sin(i * 2.4),
         65.6 + 13 * k * (1 - k),
-        -39 + 5 * k * Math.cos(i * 2.4),
+        PLANTER_Z + 5 * k * Math.cos(i * 2.4),
       );
       spray.setMatrixAt(i, dot);
     }
@@ -272,7 +276,7 @@ function blossoms(T, base) {
         part.position.set(
           x + 9 * Math.cos(a) + radius * Math.cos(angle),
           77 + (i % 3) + (j === 5 ? 0.5 : 0),
-          -39 + 9 * Math.sin(a) + radius * Math.sin(angle),
+          PLANTER_Z + 9 * Math.sin(a) + radius * Math.sin(angle),
         );
         part.rotation.y = -angle;
         part.scale.set(j === 5 ? 1.1 : 1.65, 0.8, 1.03);

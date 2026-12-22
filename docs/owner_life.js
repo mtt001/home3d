@@ -6,6 +6,7 @@ import {carryDinner} from './life_carry.js';
 import {approach,transitions,setDownTime} from './life_transition.js';
 import {additions,frames,extendedLife,FRIDGE_STAND} from './life_story.js';
 import {findPath} from './fpv_path.js';
+import {POUR_BACK} from './life_pour.js';
 import {CORNER_ID,STAND} from './kitchen_coffee.js';
 import {seatPose} from './fpv_seats.js';
 import {wallFraction} from './fpv_orbit.js';
@@ -59,7 +60,7 @@ export function station(id,items,nav,start){
     case 'brew':
     case 'bowls': goals=[0,6,12].map(k=>local(0,-item.d/2-STAND-k));break;
     case 'feed': goals=[local(0,item.d/2+48)];break;
-    case 'balcony': goals=[local(-70,-67)];focus=local(-70,-28);extra='plant';break;
+    case 'balcony': goals=[local(-70,-67-POUR_BACK)];focus=local(-70,-28);extra='plant';break;
     case 'coffee':
     case 'cook': goals=[local(0,-item.d/2-23)];break;
     case 'desk':

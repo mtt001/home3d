@@ -320,3 +320,15 @@ test('4C balcony: the supporting hand stays under the can with a straight wrist'
   assert.ok(bend < 65, `supporting wrist folded ${bend.toFixed(0)} degrees`);
   assert.ok(sunk > -0.1 && apart < 0.7, `supporting hand ${sunk.toFixed(2)}..${apart.toFixed(2)} cm from the can`);
 });
+
+test('4C balcony: the pouring elbow stays beside the ribs, not behind the back', { skip }, async () => {
+  const { avatar, THREE: T, bone } = await load();
+  const opts = { visible: true, dt: 1 / 20, x: balcony.end.x, z: balcony.end.y, yaw: balcony.yaw };
+  const z = (name) => avatar.root.worldToLocal(bone(name).getWorldPosition(new T.Vector3())).z;   // +z is behind him
+  let back = -Infinity;
+  for (let i = 0; i <= 600; i++) {
+    avatar.update({ ...opts, life: { ...balcony, choreography: true, t: i / 20, weight: 1 } });
+    if (i >= 40) back = Math.max(back, z('lowerarmr') - z('torso'));
+  }
+  assert.ok(back < 4.5, `elbow ${back.toFixed(1)} cm behind the chest`);
+});

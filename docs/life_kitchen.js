@@ -10,7 +10,7 @@ import { makeServings, serving } from './life_feed.js';
 // Original temporary fixtures. Everything lives in the Life prop cache,
 // independent of the scanned boxes, static batches and plan serialization.
 import { makeMilk, milkSip } from './life_milk.js';
-import { makePour, pots, watering } from './life_pour.js';
+import { makePour, pots, watering, PLANTER_Z } from './life_pour.js';
 import { finishEnabled } from './life_sink_finish.js';
 import { movePlate } from './life_plates.js';
 import { action, pulse, stir, smooth,FRIDGE_STAND} from './life_story.js';
@@ -260,12 +260,12 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     return cook;
   }
   if (id === 'balcony') {
-    box(base, wood, 0, 50, -39, 48, 4, 20);
-    for (const x of [-19, 19]) box(base, wood, x, 25, -39, 3, 50, 15);
+    box(base, wood, 0, 50, PLANTER_Z, 48, 4, 20);
+    for (const x of [-19, 19]) box(base, wood, x, 25, PLANTER_Z, 3, 50, 15);
     const leaves=[];
     for (const x of pots) {
-      cup(base, 0xba5935, x, 58, -39, 9, 13, 6);
-      cup(base, 0x493425, x, 65, -39, 8, 0.7);
+      cup(base, 0xba5935, x, 58, PLANTER_Z, 9, 13, 6);
+      cup(base, 0x493425, x, 65, PLANTER_Z, 8, 0.7);
       for (let i = 0; i < 6; i++) {
         const leaf = mesh(
           base,
@@ -273,14 +273,14 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
           i % 2 ? 0x477c44 : 0x8cb960,
           x + 4 * Math.cos(i * 2.4),
           70 + i,
-          -39 + 4 * Math.sin(i * 2.4),
+          PLANTER_Z + 4 * Math.sin(i * 2.4),
         );
         if (watering) {
           leaf.name='life-planter-leaf';
           leaves.push(leaf);
           // Leave the soil centre open for the stream.
           const a = i * Math.PI / 3;
-          leaf.position.set(x+6.3*Math.cos(a),71+(i%3),-39+6.3*Math.sin(a));
+          leaf.position.set(x+6.3*Math.cos(a),71+(i%3),PLANTER_Z+6.3*Math.sin(a));
           leaf.scale.set(2.5,8,1.8);
           leaf.rotation.order='YXZ';
           leaf.rotation.y=-a;
