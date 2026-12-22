@@ -65,7 +65,7 @@ export function mountPortrait(T,root,source,perform){
   g.boundingSphere=source.boundingSphere.clone();
   const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-light';
+  material.customProgramCacheKey=()=> 'owner-v7-r5-silver';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression});
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
@@ -76,14 +76,16 @@ export function mountPortrait(T,root,source,perform){
       attribute float aRough;
       varying float vRough;
       varying vec4 detail;
-      varying vec3 zone;`).replace('#include <begin_vertex>',`#include <begin_vertex>
+      varying vec3 zone;
+      varying vec3 place;`).replace('#include <begin_vertex>',`#include <begin_vertex>
       vRough=aRough;
       zone=aZone;
+      place=position;
       detail=aDetail;
       transformed+=aSmile*expression+aBlink*life.y;
       if(detail.w< -1.5) detail.y=mix(detail.y,.113,life.y);`);
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n'+skin+beauty)
+      .replace('#include <common>', '#include <common>\n'+skin+silver+beauty)
       .replace('#include <color_fragment>',complexion)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vRough,0.04,1.);')
       .replace('#include <normal_fragment_maps>',pores)
@@ -487,6 +489,30 @@ vec3 secondarySkin(vec3 light){
  return light;
 }
 `;
+// Some white hair (owner 12/22: 「可以有些白髮」): single white hairs, many at the temples and
+// sideburns, a few on top. `exposure` is the light of the room on this spot.
+const silver=`
+varying vec3 place;
+vec3 whiten(vec3 dark,vec3 exposure){
+  float side=smoothstep(.27,.37,abs(place.x))*(1.-smoothstep(.34,.54,place.y))*smoothstep(-.24,-.06,place.z);
+  float share=mix(.05,.34,side);
+  float white,shade;
+  if(detail.z<0.){                       // a loose lock: white or not, as a whole
+    float id=lattice(vec2(floor(-detail.z*8192.),17.));
+    white=step(1.-share,id);
+    shade=.8+.3*lattice(vec2(floor(-detail.z*8192.),41.));
+  }else{                                 // painted strands; far away they blend to their average
+    float sweep=detail.y+.0019*sin(13.*detail.x+42.*detail.y)+.0034*sin(6.*detail.x+17.*detail.y);
+    float row=sweep*210.,n=lattice(vec2(floor(row),23.)),across=fract(row)-.5;
+    float near=1.-smoothstep(.35,1.1,fwidth(row));
+    float line=step(1.-share,n)*(1.-smoothstep(.22,.5,abs(across)));
+    white=mix(share*.62,line,near);
+    white*=1.-.8*smoothstep(.2,.36,place.y)*smoothstep(.0,-.12,place.z);  // broad rows behind the crown
+    shade=.86+.22*grain(vec2(detail.x*7.,floor(row)));
+  }
+  return mix(dark,vec3(.47,.455,.43)*exposure*shade,.82*white);
+}
+`;
 const pores=`
         if(detail.w>.5&&detail.w<1.5){
           float q=detail.z;
@@ -529,7 +555,7 @@ if(detail.w>.25&&detail.w<1.5){
   outgoingLight=soften(bare,done)*exposure*mix(1.38,1.,smoothstep(.12,.85,bright));
 }
 if(detail.w< -1.5)outgoingLight=wetEye()*clamp(exposure*1.15,vec3(.12),vec3(1.1));else if(detail.w<-.5) {
-       outgoingLight=hairLight(outgoingLight);
+       outgoingLight=whiten(hairLight(outgoingLight),exposure);
        float root=clamp((detail.w+1.)*2.36,0.,1.);
        float ridge=grain(vec2(detail.x*6.,detail.y*74.));
        float through=pow(root,1.65)*(.81+.35*ridge);

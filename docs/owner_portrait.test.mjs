@@ -64,3 +64,17 @@ test('his skin follows the light of the room and is no darker than his hands (ow
   const ratio=lum(...face)/lum(hand.r,hand.g,hand.b);
   assert.ok(ratio>.85&&ratio<1.1,`face against hands ${ratio.toFixed(2)}`);
 });
+
+test('some of his hair is white, most of it at the temples (owner 12/22)',{skip},async t=>{
+  const old=globalThis.window;
+  globalThis.window=globalThis;
+  t.after(()=>{if(old===undefined)delete globalThis.window;else globalThis.window=old});
+  const {avatar,THREE:T}=await load();
+  const shader={...T.ShaderLib.standard,uniforms:{}};
+  avatar.root.getObjectByName('owner-v7-r5').material.onBeforeCompile(shader);
+  const [top,temple]=shader.fragmentShader.match(/share=mix\(([.\d]+),([.\d]+),side\)/).slice(1).map(Number);
+  assert.ok(top>0&&top<.12,'only a few on top');
+  assert.ok(temple>.2&&temple<.5,'greying, not white');
+  assert.match(shader.fragmentShader,/whiten\(hairLight\(outgoingLight\),exposure\)/);
+  assert.match(shader.vertexShader,/place=position;/);
+});
