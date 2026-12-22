@@ -999,10 +999,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         poseKey=key; orbit.reset(); avoidance.reset();
       }
       syncOccluders(poseChanged);
-      const pose=offset=>followPose({point,yaw,seated:events.isSeated(),safePoint,smartCamera,seatOffset:events.seatOffset(),
+      const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
+      // In life mode clip the boom from where he really is: on the sofa he sits past his
+      // walking point, and a boom from there ended outside the wall. Look at him from the front.
+      const lifeSeat=resting&&life.pose?{x:anchor.x+Math.sin(yaw)*60,y:anchor.y-Math.cos(yaw)*60}:null;
+      const pose=offset=>followPose({point:anchor,yaw,seated:events.isSeated()||!!lifeSeat,safePoint:lifeSeat||safePoint,smartCamera,seatOffset:events.seatOffset(),
         orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:cameraWalls});
       const normal=smartCamera&&!seated&&!life.active&&!life.pose?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes):pose(0);
-      const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
       // Once the viewer orbits, pans or zooms, ease from the directed shots to a plain
       // follow camera; ⟲ hands the camera back to the director (owner 12/22).
       const {yaw:lookYaw,pitch:lookPitch,scale:lookScale,panX:lookX=0,panY:lookY=0}=orbit.state;

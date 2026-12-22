@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {createCompileGate,MAX_HOLD_MS} from './compile_gate.js';
+import {createCompileGate,MAX_HOLD_MS,MAX_FREEZE_MS,REST_MS} from './compile_gate.js';
 
 const path=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const skip=!path;
@@ -71,6 +71,19 @@ test('a shader that never links cannot freeze the view, and old browsers are unt
   const old=setup({parallel:false});old.add('sofa');
   assert.equal(old.gate(old.scene,old.camera),true);
   assert.equal(old.compiled.length,0);
+});
+
+test('once a picture is up, a freeze is short and is followed by a rest',{skip},()=>{
+  const s=setup();s.add('sofa');s.link();
+  assert.equal(s.gate(s.scene,s.camera),true);
+  s.link(false);s.add('tile1');
+  assert.equal(s.gate(s.scene,s.camera),false);
+  s.tick(MAX_FREEZE_MS);
+  assert.equal(s.gate(s.scene,s.camera),true);
+  s.add('tile2');s.tick(REST_MS-1);
+  assert.equal(s.gate(s.scene,s.camera),true,'a stream of tiles cannot chain freezes');
+  s.add('tile3');s.tick(1);
+  assert.equal(s.gate(s.scene,s.camera),false);
 });
 
 test('the page gates the draw, keeps the boot note up and warms the post pass',()=>{

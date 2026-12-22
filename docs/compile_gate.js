@@ -1,7 +1,9 @@
 // Link new shader programs off the main thread (KHR_parallel_shader_compile)
 // before the first draw that needs them. While they link, the caller draws
 // nothing, so the canvas keeps its previous frame and input stays responsive.
-export const MAX_HOLD_MS=10000;
+export const MAX_HOLD_MS=10000;      // before anything is on screen; the boot note covers it
+export const MAX_FREEZE_MS=1500;     // later a still picture soon looks like a crash
+export const REST_MS=5000;           // after a freeze ran out, draw freely for a while
 const MAX_STATES=8;
 
 export function createCompileGate(T,renderer,{now=()=>performance.now(),onHold=()=>{}}={}){
@@ -10,7 +12,7 @@ export function createCompileGate(T,renderer,{now=()=>performance.now(),onHold=(
   const linear=supported?new T.WebGLRenderTarget(1,1):null;
   const states=new Map(),waiting=new Set(),meshes=[],fresh=[],unseen=[];
   const frustum=new T.Frustum(),matrix=new T.Matrix4();
-  let lights='',since=null,held=false;
+  let lights='',since=null,held=false,drawn=false,restUntil=-Infinity;
   const collect=o=>{
     if(o.isLight)lights+=o.type+(o.castShadow?'*':'')+',';
     else if(o.material)meshes.push(o);
@@ -18,7 +20,7 @@ export function createCompileGate(T,renderer,{now=()=>performance.now(),onHold=(
   const version=m=>Array.isArray(m)?m.reduce((n,x)=>n+x.version,0):m.version;
   let batch=fresh;
   const proxy={traverse:visit=>batch.forEach(visit),traverseVisible(){}};
-  function hold(value){if(held!==value){held=value;onHold(value);}return !value;}
+  function hold(value){if(held!==value){held=value;onHold(value);}drawn||=!value;return !value;}
 
   return function ready(scene,camera,offscreen=false){
     if(!supported)return true;
@@ -61,7 +63,9 @@ export function createCompileGate(T,renderer,{now=()=>performance.now(),onHold=(
     }
     since??=now();
     // A lost context or a stream of new tiles must not freeze the view.
-    if(now()-since<MAX_HOLD_MS)return hold(true);
+    const time=now();
+    if(time>=restUntil&&time-since<(drawn?MAX_FREEZE_MS:MAX_HOLD_MS))return hold(true);
+    if(time>=restUntil)restUntil=time+REST_MS;
     waiting.clear();since=null;return hold(false);
   };
 }
