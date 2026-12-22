@@ -768,6 +768,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(mode.value==='follow'&&!orbited)
       eased.camera=continuity.followStep?.(lastCamera,eased.camera,elapsed,950)??eased.camera;
     lastCamera=eased.camera.slice();
+    // Waiting at a signal the aim stays on the party. Checked last: a wall can pull the lens to half the planned distance,
+    // where an aim worked out for the far spot leaves him outside the picture.
+    if(outdoor&&mode.value==='follow'&&!orbited&&s.crossing?.waiting)
+      eased.target=journeyView.keepInFrame(eased.camera,eased.target,s.position);
     // The grey lobby-door slab is drawn only while the lens is not right beside it (a leaf a hand's width from the lens fills the screen).
     if(core){
       lobbyLeaf??=(()=>{let f=null;core.traverse(o=>{if(!f&&o.isMesh&&o.geometry?.type==='BoxGeometry'&&Math.abs(o.geometry.parameters.width-140)<1&&Math.abs(o.geometry.parameters.height-230)<1)f=o;});return f;})();

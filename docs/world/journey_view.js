@@ -267,14 +267,28 @@ export function courtyardCamera(position,trail,accept=null,memory=null){
 }
 export const HOME_MEMORY={pos:null,a:0,distance:330};
 const HOME_TYPES=['indoor-walk','leash-attach','leash-release','entry-open','entry-close'];
+// Looking toward a signal must not turn the lens off the party: a signal far to the side, or one he has already passed,
+// swung the aim so far that he and the dogs left the picture. The aim stays within WAIT_AIM of the line to him.
+export const WAIT_AIM=Object.freeze({yaw:.3,up:.2,down:.3});
+export function keepInFrame(camera,target,owner){
+  const angles=p=>{const x=p[0]-camera[0],y=p[1]-camera[1],z=p[2]-camera[2];
+    return {yaw:Math.atan2(z,x),pitch:Math.atan2(y,Math.hypot(x,z)),far:Math.hypot(x,z)};};
+  const want=angles(target),him=angles([owner[0],owner[1]+85,owner[2]]);
+  const turn=Math.atan2(Math.sin(want.yaw-him.yaw),Math.cos(want.yaw-him.yaw));
+  const yaw=him.yaw+Math.max(-WAIT_AIM.yaw,Math.min(WAIT_AIM.yaw,turn));
+  const pitch=Math.max(him.pitch-WAIT_AIM.down,Math.min(him.pitch+WAIT_AIM.up,want.pitch));
+  if(yaw===him.yaw+turn&&pitch===want.pitch)return target;
+  const far=Math.max(want.far,him.far);
+  return [camera[0]+Math.cos(yaw)*far,camera[1]+Math.tan(pitch)*far,camera[2]+Math.sin(yaw)*far];
+}
 export function journeyCamera(position,heading,mode,type,trailPosition,signalPosition,homeward=false){
   const [x,y,z]=position,dx=Math.cos(heading),dz=Math.sin(heading);
   const target=[x,y+75,z];
   if(mode==='first')return {camera:[x+dx*8,y+160,z+dz*8],target:[x+dx*100,y+160,z+dz*100]};
   if(type==='outdoor-route'&&signalPosition){
     const [sx,sy,sz]=signalPosition;
-    return {camera:[x-dx*650-dz*160,y+300,z-dz*650+dx*160],
-      target:[x+(sx-x)*.3,y+150+(sy-y-150)*.3,z+(sz-z)*.3]};
+    const camera=[x-dx*650-dz*160,y+300,z-dz*650+dx*160];
+    return {camera,target:[x+(sx-x)*.3,y+150+(sy-y-150)*.3,z+(sz-z)*.3]};
   }
   // Coming home: out in the corridor the corner camera sees the owner and both dogs at the open door (below); once in
   // the 玄關 the camera stands in the foyer's north part, high, looking south at the owner with the open door beside
