@@ -114,15 +114,17 @@ export function deskWave(T, root, head) {
     arms.turn(head, q.setFromUnitVectors(side, target), 0.9 * look);
     const arc = Math.sin(Math.PI * reach);
     points[0] = [-7.8 + 6 * reach, 31 - 14 * reach, 83.92 - 15 * reach + 7 * arc];
-    // Blend from the existing mouse approach, after all keys have sprung up.
+    // Blend from the existing mouse approach, after all keys have sprung up. A relaxed wave:
+    // elbow low, forearm up, the open palm towards her, a small sway from side to side.
     const wrist = points[1];
-    wrist[0] += (47.8 - wrist[0]) * reach + 6 * arc;
-    wrist[1] += (-17 - wrist[1]) * reach + 4 * wave;
-    wrist[2] += (108 - wrist[2]) * reach + 12 * arc;
+    wrist[0] += (46 - wrist[0]) * reach + 6 * arc + 3 * wave;
+    wrist[1] += (-17 - wrist[1]) * reach;
+    wrist[2] += (114 - wrist[2]) * reach + 5 * arc;
     hand
       .copy(root.quaternion)
-      .multiply(q.setFromAxisAngle(up, -turn * 0.72 + 0.19 * wave))
-      .multiply(q.setFromAxisAngle(side.set(1, 0, 0), -0.5 + 0.09 * wave));
+      .multiply(q.setFromAxisAngle(up, -turn * 0.85))
+      .multiply(q.setFromAxisAngle(side.set(0, 0, 1), 0.3 - 0.24 * wave))
+      .multiply(q.setFromAxisAngle(side.set(1, 0, 0), -0.32));
     frame.hands[1].slerp(hand, reach);
   };
 }
