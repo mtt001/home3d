@@ -103,11 +103,13 @@ export function frameStairParty(view,party,{fov=68,aspect=1376/1032,share=.8,bot
 export function createHeadingSmoother({rate=16}={}){
   let held=null;
   return {
-    step(heading,dt,reset=false,turnRate=rate){
+    // maxSpeed (rad/s) keeps a sudden new heading (a sniff, the lift, a finished leash clip) a turn, not a flip.
+    step(heading,dt,reset=false,turnRate=rate,maxSpeed=Infinity){
       if(!Number.isFinite(heading))return held??0;
       if(held===null||reset||!(dt>0)){held=heading;return held;}
       let d=heading-held;d-=2*Math.PI*Math.round(d/(2*Math.PI));
-      held+=d*(1-Math.exp(-dt*turnRate));
+      const turn=d*(1-Math.exp(-dt*turnRate)),limit=maxSpeed*dt;
+      held+=Math.max(-limit,Math.min(limit,turn));
       return held;
     },
     reset(){held=null;}

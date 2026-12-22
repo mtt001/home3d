@@ -49,6 +49,7 @@ import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip} from '../avatar_leashes.js';
+const OWNER_TURN=5,DOG_TURN=6;   // rad/s: the fastest either turns round on the spot
 const smoothRamp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,interiorView=()=>null,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
   const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
@@ -464,7 +465,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const gaitFeeds=[createGaitFeed(),createGaitFeed()],dogTurns=[createHeadingSmoother({rate:9}),createHeadingSmoother({rate:9})];
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
-  const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5});let turnTime=null;
+  const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5}),ownerTurn=createHeadingSmoother({rate:14});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
   const fovFade=createSeamFade(),lightFade=createSeamFade(),seamSmoother=createSeamSmoother();
   // onEnd runs once, when the walk that did set out is ended or stopped.
@@ -627,15 +628,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       // A moving dog faces where it goes (its own smoothed ground velocity); standing dogs keep the path direction. (It used to
       // face from the owner's trail point to its own side-offset spot, i.e. sideways.)
       const rawA=indoorOut?indoorOut[i].heading:s.type==='outdoor-route'?(gait.moving&&gait.heading!==null?gait.heading:heading):Math.atan2(dz-prev[2],dx-prev[0])||heading;
-      const a=s.type==='outdoor-route'&&!indoorOut?dogTurns[i].step(rawA,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,seekView,9):rawA;
       let focus=dogAttention(i,dogPositions,lookTime);
       if(greet){
         const [gx,,gz]=transform.worldToScene(greet.x,0,greet.z,cx,cy);
         focus=[gx+cx,y,gz+cy];
       }
       if(approach?.weight>.5)focus=approach.point;
-      const faceYaw=sniffing&&approach?Math.atan2(approach.point[2]-dz,approach.point[0]-dx):
-        insideCabin?Math.PI:Number.isFinite(a)?a:heading;
+      // Every change of facing goes through the turn limit, the sniff and the lift included.
+      const faceYaw=dogTurns[i].step(sniffing&&approach?Math.atan2(approach.point[2]-dz,approach.point[0]-dx):
+        insideCabin?Math.PI:Number.isFinite(rawA)?rawA:heading,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,seekView,9,DOG_TURN);
       // Outdoors each dog stands on the terrain under its own paws (not on the owner's trail
       // height) and tilts with the slope; indoors and in lifts the level stays flat.
       const onGround=groundAt&&s.type==='outdoor-route'&&!indoorOut&&!free.free;
@@ -672,6 +673,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const turn=Math.atan2(mx,-mz)-ownerYaw;
       ownerYaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*smoothRamp(clipW*1.6);
     }
+    // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
+    ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
     const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play,holdLeash:entryDogs.map(d=>d.leash),
       stairAt:s.type==='stairs'?(sx,sz)=>{
         const top=steps.shoeSurface?.(sx+cx,sz+cy,y);
@@ -845,8 +848,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Stairs: the near plane cuts away what stands between the lens and the party; rails and treads right beside them
     // soften. On the way out only the building is cut (shader), so the courtyard ground in the foreground stays.
     const onStairs=mode.value==='follow'&&s.type==='stairs';
-    // Leaving by the stairs, the lens is still inside the building while the party is already through the 1F door.
-    const leaving=mode.value==='follow'&&access.value==='stairs'&&!s.homeward&&y<-900&&(s.type==='courtyard'||s.type==='indoor-walk')&&eased.camera[2]>CORE.entrance.north;
+    // Leaving (lift or stairs), the lens is still inside the building while the party is already through the 1F door.
+    const leaving=mode.value==='follow'&&!s.homeward&&y<-900&&(s.type==='courtyard'||s.type==='indoor-walk')&&eased.camera[2]>CORE.entrance.north;
     // Coming home, the door wall stands between the lens on the landing side and the owner in the doorway.
     const atDoor=mode.value==='follow'&&!!s.homeward&&y===0&&(s.type==='entry-open'||s.type==='indoor-walk'&&x>945);
     const near=onStairs||atDoor?stairCutNear(eased.camera,eased.target,partyPositions,baseNear):baseNear;
