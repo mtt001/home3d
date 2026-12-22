@@ -420,7 +420,7 @@ export function makeDogBrain(model, items) {
     return -1;
   }
   const yields=a=>!a.visit&&!(a.reserved&&a.pathIndex>=a.path.length&&!a.dodge)&&!a.guidePaused&&!a.guideRoute&&!a.guideTarget&&a.item.visible!==false&&
-    a.nextAction!=='pair'&&a.state!=='eat'&&!a.lapTarget&&!a.play?.life&&!a.play?.trip&&!(a.play&&a.pathIndex<a.path.length);
+    a.nextAction!=='pair'&&a.state!=='eat'&&!a.lapTarget&&!a.play?.life&&!a.play?.trip&&!a.play?.polite&&!a.play?.come&&!(a.play&&a.pathIndex<a.path.length);
   function clearFloor(x,y){
     return free(cellOf({x,y}))&&!nav.active.some(f=>pointInItem(x,y,f,2));
   }

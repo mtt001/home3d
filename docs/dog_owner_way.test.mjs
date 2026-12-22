@@ -79,6 +79,17 @@ function makeFirst(at){
   brain.update(1/30);
   return brain.ownerStride;
 }
+test('a dog called to him stays put, even with him walking at her',()=>{
+  const m=model(),brain=makeDogBrain(m,m.furniture),owner={x:640,y:320,yaw:Math.PI/2};
+  brain.setLivingRoom({hour:14});
+  assert.ok(brain.playMove(brain.poses[0].id,{x:720,y:320},95,{come:true}));
+  for(let i=0;i<300;i++)brain.update(.1);
+  const start={x:brain.poses[0].x,y:brain.poses[0].y},route=[];
+  for(let x=644;x<=880;x+=4)route.push({x,y:320});
+  brain.setLivingRoom({hour:14,owner,ownerPath:route});
+  for(let i=0;i<30;i++)brain.update(1/30);
+  assert.ok(Math.hypot(brain.poses[0].x-start.x,brain.poses[0].y-start.y)<1);
+});
 test('he walks round a dog that is eating, in one smooth bend',()=>{
   const point={x:640,y:320},route=[];for(let x=644;x<=900;x+=4)route.push({x,y:320});
   const dog={id:'d',x:780,y:322,heading:Math.PI/2},gap=p=>Math.hypot(p.x-dog.x,p.y-dog.y-Math.max(-19,Math.min(19,p.y-dog.y)));

@@ -121,7 +121,7 @@ export function dogCome(step,ctx,ticket){
   });
   if(goals.length>1&&b.playPoint)goals[1]=beside(b,goals[0],goals[1]);
   const jobs=dogs.map((id,i)=>{
-    const token={};
+    const token={come:true};   // called to him: she stays, also in his way
     return b.playMove(id,goals[i],95,token)?{id,token,sat:null}:null;
   });
   let timer;
