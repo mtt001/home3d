@@ -339,7 +339,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const leg = [0, 1].map((i) => ({
     thigh: i ? parts.thighR : parts.thighL, shin: i ? parts.shinR : parts.shinL, foot: i ? parts.footR : parts.footL,
     sign: i ? -1 : 1, thighAxis: new THREE.Vector3(), shinAxis: new THREE.Vector3(), restX: 0, thighLen: 1, shinLen: 1,
-    contact: 1, heel: 0, toe: 0, roll: 0, stepLift: 0, lastPhase: -1, strike: new THREE.Vector3(),
+    contact: 1, heel: 0, toe: 0, roll: 0, stepLift: 0, lastPhase: -1, q: -1, strike: new THREE.Vector3(),
     plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0, pivot: false, stepTime: 0, pivotLift: 0, stepRate: 0,
     target: new THREE.Vector3(), clip: new THREE.Vector3(), oldThigh: new THREE.Quaternion(), oldShin: new THREE.Quaternion()
   }));
@@ -488,6 +488,24 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
   }
 
+  // From toe-off to mid-swing the ankle passes under the hip and the knee used to straighten
+  // again (42 -> 25 -> 62 degrees at walking pace). Keep it folding: raise that ankle, only ever
+  // upwards and after the pelvis is set, so the standing foot and the floor are not touched.
+  const SWING_KNEE = 52 * Math.PI / 180;
+  const SWING_ANKLE = .44;   // highest the ankle goes over its planted height (model units, about 15.5 cm)
+  function foldSwingKnee(l, unit, share, floorY) {
+    const bend = SWING_KNEE * smooth01((l.q - .39) / .2) * (1 - smooth01((l.q - .72) / .16)) * share;
+    if (bend <= 0) return;
+    hipW.setFromMatrixPosition(l.thigh.matrixWorld);
+    const upper = l.thighLen * unit, fore = l.shinLen * unit;
+    const dx = l.target.x - hipW.x, dz = l.target.z - hipW.z;
+    const drop = upper * upper + fore * fore + 2 * upper * fore * Math.cos(bend) - dx * dx - dz * dz;
+    const raise = Math.min(hipW.y - Math.sqrt(Math.max(0, drop)), floorY + SWING_ANKLE * unit) - l.target.y;
+    if (drop <= 0 || raise <= 0) return;
+    l.target.y += raise;
+    l.stepLift += raise;
+  }
+
   // Put both feet where the plant model says and solve the legs through them. `level` is the walk weight on level
   // ground, `idle` the standing weight; their sum is how much of the clip's own leg pose this replaces.
   const heelLift = [0, 0];
@@ -560,8 +578,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       // Walking: on the ground the foot slides back at the travel speed; then it swings to one stride ahead.
       let walkX = 0, walkZ = 0, walkY = 0, heel = 0;
       let push = 0, pass = 0;
+      l.q = -1;
       if (level > 0.001 && !settle) {
         const q = (((phase - 0.25 + (i ? 0.5 : 0)) % 1) + 1) % 1;
+        if (flat) l.q = q;
         let rel;
         if (flat) {
           // Keep the foot under the hip instead of walking on the wide
@@ -698,6 +718,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (level > 0.05 && drop < -raise) model.position.y += clampNumber((-raise - drop) * 0.25, 0, 0.6 * unit) / unit;
     drop = clampNumber(drop, -raise * (1 - seatedWeight), 1e3);
     if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
+    for (const l of leg) if (l.q >= 0) foldSwingKnee(l, unit, level / total, floorY);
     solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
     // Remember this stance (pelvis correction, feet beside the root): sitting down starts from it.
     if (bodyBone && seatedWeight <= 0.001) {
