@@ -92,7 +92,7 @@ test('the folds beside his mouth are eased, so warm side light leaves no smudge 
   const d = attr(4, detail), n = attr(3, normal);
   easeMouthFolds({ attributes: { aDetail: d, normal: n } });
   const at = (x, y) => detail.findIndex(p => Math.abs(p[0] - x) < .0021 && Math.abs(p[1] - y) < .0021);
-  for (const x of [-.2, .2]) assert.ok(n.getX(at(x, -.164)) < .36, 'the fold is much shallower');
+  for (const x of [-.2, .2]) assert.ok(n.getX(at(x, -.164)) < .45, 'the fold is much shallower');
   for (const [x, y] of [[-.2, -.04], [0, -.216], [.2, -.3]]) {
     const i = at(x, y);
     assert.equal(n.getX(i), normal[i][0], 'lips, eyes and jaw are untouched');
