@@ -184,3 +184,115 @@ test('hands have four fingers and a thumb that hang from the hand joints, and ke
     assert.ok(box.max.y < 0.6, 'hand is not stretched');
   }
 });
+
+// The rig dresses him with home=true; measure that outfit, not the legacy one.
+async function dressHomeOwner() {
+  const moduleUrl = pathToFileURL(process.env.THREE_MODULE);
+  const THREE = await import(moduleUrl.href);
+  const { GLTFLoader } = await import(new URL('../examples/jsm/loaders/GLTFLoader.js', moduleUrl).href);
+  const { readFile } = await import('node:fs/promises');
+  const bytes = await readFile(new URL('./assets/avatar.glb', import.meta.url));
+  const gltf = await new Promise((resolve, reject) => new GLTFLoader().parse(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '', resolve, reject));
+  const normalized = new THREE.Group(), bones = {};
+  normalized.add(gltf.scene);
+  gltf.scene.traverse(node => { if (node.isBone) bones[node.name.toLowerCase()] = node; });
+  attachAvatarOutfit({ THREE, normalized, bones, home: true, cmPerUnit: 37 });
+  normalized.updateMatrixWorld(true);
+  return { THREE, normalized, bones };
+}
+
+// Triangles of one baked part, in torso space.
+const partTriangles = (THREE, baked, name) => {
+  const info = baked.userData.parts.find(part => part.name === `outfit-${name}`);
+  const position = baked.geometry.attributes.position, index = baked.geometry.index, out = [];
+  const inside = v => v >= info.vertexStart && v < info.vertexStart + info.vertexCount;
+  for (let i = 0; i < index.count; i += 3) {
+    const tri = [0, 1, 2].map(k => index.getX(i + k));
+    if (tri.every(inside)) out.push(tri.map(v => new THREE.Vector3().fromBufferAttribute(position, v)));
+  }
+  return out;
+};
+
+test('the pack straps lie on the shirt instead of sinking through the shoulders', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, normalized, bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const shirt = partTriangles(THREE, baked, 'smooth-shirt-torso');
+  assert.ok(shirt.length > 500);
+  const { pack } = normalized.userData.gear, position = pack.geometry.attributes.position;
+  const ray = new THREE.Ray(), hit = new THREE.Vector3(), v = new THREE.Vector3();
+  let checked = 0, sunk = 0;
+  for (let i = 0; i < position.count; i++) {
+    v.fromBufferAttribute(position, i);
+    if (v.y < .6 || v.z < -.3) continue;   // over the shoulders and upper chest
+    ray.origin.set(0, .5, .035); ray.direction.copy(v).sub(ray.origin);
+    const reach = ray.direction.length(); ray.direction.divideScalar(reach);
+    for (const [a, b, c] of shirt) if (ray.intersectTriangle(a, b, c, false, hit) && hit.distanceTo(ray.origin) > reach) { sunk++; break; }
+    checked++;
+  }
+  assert.ok(checked > 40, `checked ${checked}`);
+  assert.equal(sunk, 0, `${sunk} of ${checked} strap vertices are under the cloth`);
+});
+
+test('the shoulder yoke slopes from the neck without a ledge', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const info = baked.userData.parts.find(part => part.name === 'outfit-smooth-shirt-torso');
+  const position = baked.geometry.attributes.position;
+  // The widest meridian of the 24-sided shirt, from the deltoid up to the neck hole.
+  const rings = info.vertexCount / 25, side = [];
+  for (let j = 0; j < rings; j++) side.push(new THREE.Vector3().fromBufferAttribute(position, info.vertexStart + 6 * rings + j));
+  const slope = [];
+  for (let j = 1; j < side.length - 1; j++) {
+    if (side[j - 1].y < .55) continue;
+    slope.push(Math.atan2(side[j].y - side[j - 1].y, side[j - 1].x - side[j].x) * 180 / Math.PI);
+  }
+  assert.ok(slope.length >= 5, `segments ${slope.length}`);
+  for (let j = 1; j < slope.length; j++) assert.ok(slope[j] < slope[j - 1] + 6,
+    `ledge: ${slope.map(Math.round).join(' ')}`);
+});
+
+test('the turned-down collar has a shaded fold and hem instead of a flat bib', { skip: !process.env.THREE_MODULE }, async () => {
+  const { bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  // The two collar points (the stand-up band is the first part with this name).
+  const points = baked.userData.parts.filter(part => /^outfit-collar/.test(part.name) && part.vertexCount === 36);
+  assert.ok(points.length >= 2, 'both points: ' + points.length);
+  const color = baked.geometry.attributes.color;
+  for (const info of points) {
+    let low = Infinity, high = 0;
+    for (let i = info.vertexStart; i < info.vertexStart + info.vertexCount; i++) {
+      low = Math.min(low, color.getX(i)); high = Math.max(high, color.getX(i));
+    }
+    assert.ok(low < high * .75, `edge ${low.toFixed(3)} against face ${high.toFixed(3)}`);
+  }
+});
+
+test('the neck is as brown as the face, not a paler tube under the jaw', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const info = baked.userData.parts.find(part => part.name === 'outfit-neck');
+  const color = baked.geometry.attributes.color, plain = new THREE.Color(0xd9aa8b);
+  let brightest = 0;
+  for (let i = info.vertexStart; i < info.vertexStart + info.vertexCount; i++) brightest = Math.max(brightest, color.getX(i) / plain.r);
+  assert.ok(brightest > .7 && brightest < .86, `lightest neck tone ${brightest.toFixed(2)} of the arm skin`);
+});
+
+test('the neck is broad enough for the jaw, without clearing the collar', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const fit = bones.head.children.find(child => child.name === 'head-fit');
+  const toFit = fit.matrixWorld.clone().invert().multiply(baked.matrixWorld);
+  const width = name => {
+    const info = baked.userData.parts.find(part => part.name === `outfit-${name}`);
+    const points = [];
+    for (let i = info.vertexStart; i < info.vertexStart + info.vertexCount; i++)
+      points.push(new THREE.Vector3().fromBufferAttribute(baked.geometry.attributes.position, i).applyMatrix4(toFit));
+    return points;
+  };
+  const mid = width('neck').filter(p => p.y > -.3 && p.y < -.1);
+  const across = Math.max(...mid.map(p => p.x)) - Math.min(...mid.map(p => p.x));
+  const face = width('oval-face').filter(p => p.y > -.35 && p.y < -.2);
+  const jaw = Math.max(...face.map(p => p.x)) - Math.min(...face.map(p => p.x));
+  assert.ok(across / jaw > .93 && across / jaw < 1.05, `neck ${across.toFixed(3)} against jaw ${jaw.toFixed(3)}`);
+});

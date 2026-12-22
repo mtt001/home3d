@@ -5,6 +5,7 @@
  * update(dt, pose) accepts an optional world-space viewTarget {x,z}.
  */
 import {expression,sculptFace,coat,nesting} from './dog_naturals.js';
+import {harnessMesh,wearable} from './dog_harness.js';
 import * as Motion from './motion_polish.js';
 const {expressive}=Motion;
 
@@ -561,6 +562,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   }
   const bakeTree=group=>{ for(const child of [...group.children]) if(child.isGroup) bakeTree(child); bakeSegment(group); };
   bakeTree(root);
+  // Off by default: the page puts the harness on with the leash.
+  wearable(root,body.children.find(child=>child.userData.parts?.some(p=>p.group==='harness')));
 
   let elapsed=0, gaitAcc=0, lastPoseGait=null, lookYaw=0, moveBlend=0, stairsBlend=0, climbRate=0, lastRootY=null;
   let excite=.2, wagPhase=0, stillTime=0, lastLook=0, lastBob=0, standTime=0;
@@ -1251,6 +1254,7 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
       const mesh=holder.children[0];
       if(mesh?.isMesh&&name==='head')head.userData.flex=sculptFace(mesh);
       if(mesh?.isMesh&&root.userData.softCoat)coat(mesh);
+      if(mesh?.isMesh&&name==='body'){const harness=harnessMesh(THREE,mesh);if(harness){holder.add(harness);root.userData.harness=harness;}}
       const limb=legs.find(l=>l.hip.name===name);
       if(limb&&holder.children[0]?.geometry){
         const mesh=holder.children[0],geometry=mesh.geometry.clone();
@@ -1262,6 +1266,7 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
     for (const [parent, holder] of parts) parent.add(holder);
     procMeshes.forEach(m => m.layers.disableAll());
     root.userData.sculpt = spec.url;
+    root.userData.refreshHarness?.();
     if(root.userData.softCoat)import('./dog_fur.js').then(({dress,furTier})=>{
       root.userData.furStep=dress(THREE,root,furTier(globalThis.location?.search),isSara);
     }).catch(()=>{});

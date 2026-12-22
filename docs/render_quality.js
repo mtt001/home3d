@@ -41,8 +41,9 @@ export function createQuality(renderer,sun,initial){
     output.style.cssText='position:fixed;bottom:54px;left:12px;background:#112338cb;color:white;padding:5px 9px;border-radius:8px;pointer-events:none;z-index:1400;font:12px monospace';
     document.body.append(output);
   }
-  function update(inside,ms,panel){
-    if(inside&&!document.hidden)control.sample(ms);
+  function update(inside,ms,panel,drawing=true){
+    // Frames that draw nothing are free; sampling them would raise the tier.
+    if(inside&&drawing&&!document.hidden)control.sample(ms);
     const next=inside?limitTier(control.tier,panel.indoorLimit,panel.enabled):null;
     if(current!==next){
       current=next;

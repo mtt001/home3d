@@ -167,7 +167,7 @@ async function start(){
   const avatar=createAvatar({THREE:T,scene,onError:console.error});
   avatar.load().catch(console.error);
   const dogs=(model.furniture||[]).filter(f=>f.category==='dog').slice(0,2).map(f=>{
-    const rig=makeDogRig(T,f);scene.add(rig.root);return {rig,item:f,point:null,heading:Math.PI/2};
+    const rig=makeDogRig(T,f);rig.root.userData.setHarness(true);scene.add(rig.root);return {rig,item:f,point:null,heading:Math.PI/2};
   });
   const leashes=createWorldLeashes({THREE:T,scene});
   let viewMode=0,dogLook=0;

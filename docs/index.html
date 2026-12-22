@@ -824,6 +824,7 @@
 <link rel="modulepreload" href="./fpv_workout.js">
 <link rel="modulepreload" href="./fpv_company.js">
 <link rel="modulepreload" href="./dog_naturals.js">
+<link rel="modulepreload" href="./dog_harness.js">
 <link rel="modulepreload" href="./motion_polish.js">
 <link rel="modulepreload" href="./life_desk_pause.js">
 <link rel="modulepreload" href="./life_watch.js">
@@ -1060,7 +1061,7 @@ import {installResponsiveLayout} from './responsive_layout.js?core=1';
 import {resizeBurst} from './input_schedule.js';
 import {installStream} from './asset_stream.js';
 import {createCompileGate} from './compile_gate.js';
-import {createPerformancePanel} from './perf.js';
+import {createPerformancePanel,watchStage} from './perf.js';
 import {installPlanMeasure} from './plan_measure.js';
 
 installTouchParity();
@@ -3118,6 +3119,7 @@ const performancePanel = createPerformancePanel({
   isVisible3D:withHud => document.getElementById('t3d').classList.contains('on') && (withHud || !fpv.active) && !xrSession.isPresenting()
 });
 fpv.setCardboard(fpvCardboard);
+const stageSeen=watchStage(canvas,{cover:document.getElementById('hikePanel')});
 window.addEventListener('pageshow', e => {
   if (e.persisted) { openRoot.userData.closeEntry?.(); fpv.resumeWorldEntry(); }
 });
@@ -3333,6 +3335,7 @@ function loop(now=0, frame=null) {
       const caller=listening&&(fpv.playOwner||fpv.displayPoint);
       rig.position.y=pose.elevation||0;
       rig.userData.airborne=!!pose.airborne;
+      rig.userData.setHarness?.(fpv.leashed);
       update(cinema?.posing?0:dt, {...pose,...toys?.pose?.(pose.id), x:pose.x-cx, y:pose.y-cy,reply:companion?.reply?.(pose.id),playMood:listening?'watch':interaction?.mood,
         petHand:interaction?.mood==='pet'&&play.game.lead===pose.id?fpv.playHand:null,
         cameraDistance:dogViewTarget.distanceTo(rig.position),
@@ -3411,13 +3414,16 @@ function loop(now=0, frame=null) {
   }
   // Scope the cut to this render. UI changes and journey snapshots must
   // always see the user's original room, label and furniture visibility.
+  // Life goes on behind another tab or panel; only the GPU work stops. The first
+  // picture always draws, and XR and filming never depend on the page layout.
+  const drawing=stageSeen()||xrPresenting||!!cinema?.active||!document.documentElement.dataset.home3dDrawn;
   localWeather?.begin(!streetShell&&!towerMode&&!xrPresenting&&!homeWorld.world?.context.journeyActive,homeWorld.world?.active,nightRestore);
   if(indoorLight){
     const inside=!streetShell&&!towerMode&&!xrPresenting&&!toonMode.enabled&&
       !homeWorld.world?.context.journeyActive&&(fpv.active||closeOrbit);
     if(inside!==indoorLight.active && !xrPresenting && !homeWorld.world?.context.journeyActive)
       setShadowsEnabled(inside?indoorShadows:outsideShadows);
-    const beams=quality.update(inside,dt*1000,performancePanel);
+    const beams=quality.update(inside,dt*1000,performancePanel,drawing);
     if(weave?.detail)weave.detail.value+=((inside&&beams?1:0)-weave.detail.value)*(1-Math.exp(-dt*7));
     indoorLight.update?.({inside,beams,tier:quality.tier,dt,lamps:lampsOn,items,groups,furniture:furnRoot.visible,day:sun.intensity,solar:solarButton.getAttribute('aria-pressed')==='true'});
   }
@@ -3440,6 +3446,7 @@ function loop(now=0, frame=null) {
       for(const label of labels)label.material.opacity=0;
       cinema.draw(()=>renderFrame(false));
     }
+    else if (!drawing) { /* nobody can see the canvas */ }
     else if (fpv.lensDogId) renderDogView(groups,fpv.lensDogId,()=>renderFrame(xrPresenting));
     else renderFrame(xrPresenting);
   }
@@ -3451,7 +3458,7 @@ function loop(now=0, frame=null) {
     for(const o of streetHidden)o.visible=true;
     streetHidden.length=0;
   }
-  performancePanel.recordRender(performance.now(),compileHeld);
+  performancePanel.recordRender(performance.now(),compileHeld||!drawing);
   dogMeter?.(performance.now());
 }
 const streetHidden=[];
