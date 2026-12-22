@@ -64,7 +64,7 @@ export function household(model,agents,free,route,restingCell){
     const side=visit?((visit.seat.x-owner.x)*c+(visit.seat.y-owner.y)*s>0?-1:1):(a.index?1:-1);
     const offset=side*(visit?105:67);
     const ideal={x:owner.x+s*forward+c*offset,y:owner.y-c*forward+s*offset};
-    const exclude=visit?[visit.seat,visit.from]:[];
+    const exclude=visit?[visit.seat,visit.from].filter(Boolean):[];
     if(reserved)exclude.push(reserved);
     const changing=visit&&visit===a.leaveSeat;
     // The second dog waits outside the narrow run-up until the first
@@ -145,14 +145,15 @@ export function household(model,agents,free,route,restingCell){
       }
     }
     if(activity==='tv'){
-      const mate=agents.find(a=>a.visit&&!a.visit.chair&&
+      // A visit or a remembered seat without its `seat` cannot be joined.
+      const mate=agents.find(a=>a.visit?.seat&&!a.visit.chair&&
         a.visit.itemId===person.itemId&&dist(person,a.visit.seat)<=155);
-      const exiting=!mate&&agents.find(a=>a.leaveSeat?.itemId===person.itemId&&a.leaveSeat.until>a.clock);
+      const exiting=!mate&&agents.find(a=>a.leaveSeat?.seat&&a.leaveSeat.itemId===person.itemId&&a.leaveSeat.until>a.clock);
       if(exiting&&ready(exiting)&&exiting.life?.kind!=='tvSide')join(exiting,person,'tvSide',exiting.leaveSeat);
       for(const a of agents){
         if(a===mate||!ready(a))continue;
         if(a.life?.kind==='tvSide'){
-          const wait=exiting&&(a===exiting||exiting.life?.walking||dist(exiting.item,exiting.leaveSeat.from)<58);
+          const wait=exiting&&(a===exiting||exiting.life?.walking||exiting.leaveSeat.from&&dist(exiting.item,exiting.leaveSeat.from)<58);
           if(!mate&&!wait)clear(a);
           else if(a.state==='sit'&&a.clock-a.life.start>3.4+a.index*.8)a.state='down';
         }else if(mate)join(a,person,'tvSide',mate.visit);
