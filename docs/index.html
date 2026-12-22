@@ -1071,6 +1071,7 @@ installResponsiveLayout();
 
 const M = (await window.homePlan) ?? await (await fetch('model.json', {cache:'no-store'})).json();
 delete window.homePlan;
+window.homeModel = M;   // read-only; later modules reuse it instead of fetching again
 if (M.calibrationNotes?.length) {
   const list = document.querySelector('#tdata .notes ul');
   const heading = document.createElement('li');
