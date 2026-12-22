@@ -512,6 +512,45 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // ground, `idle` the standing weight; their sum is how much of the clip's own leg pose this replaces.
   const heelLift = [0, 0];
   let kneeOut = 0.12;
+  // Feet placed on purpose around a seat (see owner_life STAND_F): three small steps,
+  // the leading shoe, then the other, then the leading shoe closes. Nothing else moves them.
+  const step = { key: null, footing: null, lead: 0, from: [new THREE.Vector3(), new THREE.Vector3()], to: [new THREE.Vector3(), new THREE.Vector3()] };
+  const held = { on: false, at: [new THREE.Vector3(), new THREE.Vector3()] };
+  const mid = new THREE.Vector3(), spotSide = new THREE.Vector3();
+  function findSpots(footing, floorY) {
+    step.key = footing.key;
+    spotSide.set(-Math.cos(footing.yaw), 0, -Math.sin(footing.yaw));
+    for (let i = 0; i < 2; i++) {
+      const l = leg[i];
+      step.from[i].copy(l.plant);
+      // Under the hips, whichever way he happens to be facing as the first step starts.
+      const side = -root.worldToLocal(hipW.setFromMatrixPosition(l.thigh.matrixWorld)).x;
+      step.to[i].set(footing.x, floorY, footing.z).addScaledVector(spotSide, side);
+    }
+    step.lead = step.from[0].distanceTo(step.to[0]) > step.from[1].distanceTo(step.to[1]) ? 0 : 1;
+  }
+  function holdSpots() {
+    held.on = true; held.at[0].copy(step.to[0]); held.at[1].copy(step.to[1]);
+  }
+  function placeFeet(footing, unit, floorY) {
+    if (step.key !== footing.key) findSpots(footing, floorY);
+    const k = clampNumber(footing.k, 0, 1), lift = LIFT * unit;
+    for (let i = 0; i < 2; i++) {
+      const l = leg[i], first = i === step.lead;
+      mid.copy(step.from[i]).lerp(step.to[i], .5);
+      let a = step.from[i], b = step.to[i], s = k * 3 - 1;
+      if (first) {
+        if (k < 2 / 3) { b = mid; s = k * 3; } else { a = mid; s = k * 3 - 2; }
+      }
+      s = clampNumber(s, 0, 1);
+      l.plant.lerpVectors(a, b, smooth01(s));
+      l.stepArc = lift * Math.sin(Math.PI * s) * clampNumber(a.distanceTo(b) / (4 * unit / 4.84), 0, 1);
+      l.plantYaw = root.rotation.y;
+      l.swing = -1;
+      l.pivotLift = l.stepLift = 0;
+    }
+    if (k >= 1) holdSpots();
+  }
   function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
@@ -537,6 +576,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const total = Math.max(1e-6, level + idle);
     const flat = expressive && Number.isFinite(floor);
     const stepGain = clampNumber(cycleW / 128, .5, 1.15);
+    const footing = !moving && step.footing?.k > 0 ? step.footing : null;
+    if (footing) placeFeet(footing, unit, Number.isFinite(floor) ? floor : floorY);
     const walkingBlend = smooth01(level / total);
     const settle = flat && !moving;
     const support = flat && moving && travel?.onGround;
@@ -550,7 +591,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       vOrigin.set(l.restX, 0, footZ).applyMatrix4(model.matrixWorld);
       // Standing: stay planted; step to the rest column once the body has turned or drifted away from it.
       let idleY = 0;
-      if (idle > 0.001 && (!flat || settle)) {
+      if (footing) idleY = l.stepArc;
+      else if (idle > 0.001 && (!flat || settle)) {
         const dx = l.plant.x - vOrigin.x, dz = l.plant.z - vOrigin.z;
         const airborne = settle && l.stepLift > .3;
         const mayStart = !settle || i === leading || other.stepLift <= .3;
@@ -792,15 +834,20 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.target.copy(hipW).addScaledVector(vForward, SIT_REACH * unit); l.target.y = floorY;
     }
     if (down) for (let i = 0; i < 2; i++) leg[i].clip.lerp(root.localToWorld(vTmp.copy(stood[i])), 1 - w);
+    // Feet he stepped into place stay exactly there, going down, sitting and getting up.
+    if (held.on) for (let i = 0; i < 2; i++) {
+      const l = leg[i];
+      l.target.copy(held.at[i]).setY(floorY); l.clip.copy(l.target);
+    }
     // Lift the shoes slightly as they reposition onto the seated stance.
     // Compensate in the final grounding pass, which otherwise cancels the lift.
-    for (let i = 0; i < 2; i++) {
+    else for (let i = 0; i < 2; i++) {
       heelLift[i] = 1.65 * Math.sin(Math.PI * w) ** 0.45;
       leg[i].clip.y += heelLift[i];
       leg[i].target.y += heelLift[i];
     }
-    solveLegs(w, 0, 0);
-    if (down) leg.forEach((l, i) => {
+    solveLegs(held.on ? 1 : w, 0, 0);
+    if (down && !held.on) leg.forEach((l, i) => {
       l.thigh.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][0], 1 - w));
       l.shin.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][1], 1 - w));
     });
@@ -1163,7 +1210,19 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     return true;
   }
   const firstPhase = clock => leg[0].pivotLift > .01 && clock - lastClock < .12 ? 0 : .5;
-  return { apply, restore, ready, firstPhase, parts, sit, thighTop, kneel, heelLift, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
+  function footing(next, seatedWeight, floorY) {
+    step.footing = next ?? null;
+    if (!next) step.key = null;
+    // Already at the seat when the page opens: the shoes still belong on their spots.
+    else if (next.k >= 1 && !held.on && step.key !== next.key && ready && legAxesReady) {
+      root.updateMatrixWorld(true);
+      findSpots(next, floorY);
+      holdSpots();
+    }
+    if (seatedWeight <= 0.001 && !(next?.k >= 1)) held.on = false;
+  }
+
+  return { apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, heelLift, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }
 
 /**
@@ -1417,7 +1476,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt } = {}) {
+  function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing } = {}) {
     lifePose?.restore();
     const leashes = Boolean(leashesInput);
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, playback, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
@@ -1546,6 +1605,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const drive = expressive ? Motion.stepSpring(launch,walkTarget-gaitState.walkW,dtStep,20,.78) : 0;
     const seatedAnimation = Boolean(seated && actions.sit);
     const sitting = Boolean(gait && sitE > 0.001 && (seatedAnimation || (!seated && !crouched)));
+    gait?.footing?.(footing, sitE, ANKLE_Y);
     if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated));
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));

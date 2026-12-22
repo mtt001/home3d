@@ -104,6 +104,15 @@ export function station(id,items,nav,start){
   return null;
 }
 
+// Sitting down: he turns his back to the seat, steps back onto the spot where his feet rest
+// when seated, then lowers. Getting up, he stays on that spot and walks off from it.
+// `STAND_F` is the spot ahead of the seat (cm).
+export const STAND_F=6.5;
+const ENTER={turn:.2,back:.7,settle:.1};
+// Walking off a seat (cm/s). Nearer than `SHUFFLE` cm, as at the desk stool, needs no walk.
+const OFF_SPEED=100,SHUFFLE=15;
+const clamp01=t=>Math.max(0,Math.min(1,t));
+
 // The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
 // a panel, the map header or a sheet only changes what is on screen: none of these stops him.
 const chrome='.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
@@ -126,6 +135,30 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   const pick=()=>asked??select(time());
   const choreograph=transitions&&select===storyAt;
   let depart=0,align=0;
+  // His body offset from the walking point while he is at, or stepping back to, a seat.
+  let entry=null,leaving=null,entries=0;
+  const standing=(seat,yaw)=>({x:seat.x+Math.sin(yaw)*STAND_F,y:seat.y-Math.cos(yaw)*STAND_F});
+  // How far the feet have got, and where they are going.
+  function entering(){
+    const k=clamp01((entry.total-align-ENTER.turn)/ENTER.back),stand=standing(entry.seat,entry.yaw),e=ease(k);
+    return {dx:(stand.x-entry.end.x)*e,dy:(stand.y-entry.end.y)*e,
+      feet:{x:stand.x,y:stand.y,yaw:entry.yaw,k,key:entry.key}};
+  }
+  const walkingOff=()=>!!leaving&&!depart&&leaving.far>=SHUFFLE;
+  function stance(){
+    if(!leaving)return entry?entering():null;
+    const offset={dx:leaving.dx*leaving.left,dy:leaving.dy*leaving.left,feet:leaving.feet};
+    // Heading and distance of this tick's strides, for the gait.
+    if(walkingOff())Object.assign(offset,{feet:null,yaw:Math.atan2(-leaving.dx,leaving.dy),step:leaving.step});
+    return offset;
+  }
+  // Remember where he is; he walks off from there once he is up.
+  function leave(){
+    if(!entry)return;
+    const now=entering();
+    if(now.feet.k>0)leaving={dx:now.dx,dy:now.dy,far:Math.hypot(now.dx,now.dy),left:1,step:0,speed:0,feet:now.feet.k>=1?now.feet:null};
+    entry=null;
+  }
   const chip=document.createElement('div');chip.className='life-status';
   chip.style.cssText='position:absolute;bottom:24%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:71;background:#211d19b8;color:#fff6e5;border-radius:24px;padding:7px 16px;font:500 15px system-ui;white-space:nowrap';
   chip.hidden=true;host.append(chip);
@@ -133,6 +166,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     idle=0;asked=null;
     if(!current)return;
     if(choreograph&&elapsed>0)depart=fade/1.6+(current.seat ? .72 : 0);
+    if(choreograph)leave();
     if(last?.carryTime!=null)delete last.carryTime;
     if(last?.washBowl)last.releasing=true;
     if(last?.coffeeExit)delete last.coffeeExit;
@@ -145,7 +179,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     if(!current)return;
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
       current.seat&&distance(last.seat,current.seat)<1&&fade>.99;
-    if(continuous)depart=0;
+    if(continuous){depart=0;leaving=null;}
     // Only extend an automatic transition. Direct user input can still
     // interrupt a meal without waiting for the table choreography.
     if(depart>0&&atCounter(last)&&!last.coffeeExit){
@@ -164,7 +198,12 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       last.setDown=0;
       depart+=setDownTime;
     }
-    align=choreograph&&!continuous?(current.seat ? .6 : .28):0;
+    align=choreograph&&!continuous?(current.seat ? ENTER.turn+ENTER.back+ENTER.settle : .28):0;
+    if(choreograph&&current.seat){
+      const end=current.end??current.seat;
+      entry={seat:current.seat,end,yaw:current.yaw??current.seat.yaw??0,total:ENTER.turn+ENTER.back+ENTER.settle,key:'in'+ ++entries};
+      if(continuous)align=0;
+    }else entry=null;
     elapsed=check=0;host.dataset.fpvLife='1';
     chip.textContent=label;chip.hidden=false;
   }
@@ -202,7 +241,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       current.path?.splice(0);depart=align=0;fade=1;
       return {...current.end,yaw:current.yaw};
     },
-    reset(){replay=null;cancel();depart=align=fade=0;last=null;},
+    reset(){replay=null;cancel();depart=align=fade=0;last=entry=leaving=null;},
+    get stance(){return stance();},
+    get walkingOff(){return walkingOff();},
     get holding(){return !!current&&depart>0;},
     get sitting(){return current?.seat&&elapsed>0?current:current&&depart>.72&&fade>0&&last?.seat?last:null;},
     get facing(){return current&&!current.path?.length&&!depart?current.yaw:null;},
@@ -210,6 +251,14 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     get pose(){return fade>0||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
     tick(dt,available,walking){
+      if(leaving&&!depart){
+        const was=leaving.left;
+        // Ease into the walk and brake into the old arrival point, like a route.
+        leaving.speed=Math.min(OFF_SPEED,leaving.speed+dt*340,Math.max(4,Math.sqrt(2*215*was*leaving.far)));
+        leaving.left=Math.max(0,was-(leaving.far<SHUFFLE?dt*2:dt*leaving.speed/leaving.far));
+        leaving.step=(was-leaving.left)*leaving.far;
+        if(!was)leaving=null;
+      }
       depart=Math.max(0,depart-dt);
       if(!current){
         idle=available?idle+dt:0;
@@ -220,7 +269,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(pick()[1]!==current.id){cancel();if(choreograph)start();else idle=59;}
       }
       if(last?.carryTime!=null)last.carryTime+=dt;
-      const arrived=current&&!walking&&!current.path?.length&&!depart;
+      const arrived=current&&!walking&&!current.path?.length&&!depart&&!walkingOff();
       if(arrived&&align>0)align=Math.max(0,align-dt);
       if(arrived&&!align){
         if(!elapsed)last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};
