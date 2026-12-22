@@ -1753,7 +1753,7 @@ function makeFurniture(f) {
       g.position.z+cy>=entryOpening.y0 && g.position.z+cy<=entryOpening.y1));
   } else if (f.category === 'hutch') {          // built-in: base cabinet (wood doors), frosted sliding glass, upper wood doors to the beam; front = -z
     const wd = '#c98a48', ln = '#8d6e63', B = 80, G = 165;          // photo 48: base 80, frosted sliders 80-165, upper doors to the beam
-    g.add(box(w, B, d, wd, 0, B/2, 0)); g.add(box(w, 3, d+1, '#b9803f', 0, B, 0.5));
+    g.add(box(w, B-1.5, d, wd, 0, (B-1.5)/2, 0)); g.add(box(w, 3, d+1, '#b9803f', 0, B, 0.5));
     for (let k = 1; k < 4; k++) g.add(box(0.8, B-8, 0.8, ln, -w/2+w*k/4, B/2, -d/2-0.4));
     for (let k = 0; k < 4; k++) g.add(box(2, 2, 2, '#ccc', -w/2+w*(k+0.5)/4+(k%2 ? -w/8+5 : w/8-5), B-12, -d/2-1));
     const gd = d*0.7, gz = d/2-gd/2;
@@ -1764,8 +1764,8 @@ function makeFurniture(f) {
       for (const y of [B+2, G-2]) g.add(box(w/4, 3, 2, wd, x, y, z));
       g.add(box(w/4-6, G-B-7, 1, '#d6dfdc', x, (B+G)/2, z, {opacity:0.85}));
     }
-    g.add(box(w, 3, gd+2, wd, 0, G, gz)); g.add(box(w, 4, d, wd, 0, G+2, 0));
-    g.add(box(w, h-G-4, d*0.75, wd, 0, G+4+(h-G-4)/2, d*0.125)); 
+    g.add(box(w, 1.5, gd+2, wd, 0, G-0.75, gz)); g.add(box(w, 4, d, wd, 0, G+2, 0));
+    g.add(box(w, h-G-4.4, d*0.75, wd, 0, G+4+(h-G-4.4)/2, d*0.125)); 
     for (let k = 1; k < 4; k++) g.add(box(0.8, h-G-10, 0.8, ln, -w/2+w*k/4, G+4+(h-G-4)/2, -d*0.25-0.4));
     for (const sx of [-1, 1]) g.add(box(2, 2, 2, '#ccc', -w/4+sx*3, G+12, -d*0.25-1));
     g.add(box(w+4, 4, d*0.8, '#b9803f', 0, h-2, d*0.1));
