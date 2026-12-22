@@ -20,6 +20,9 @@ export function createFrameInstances(T,scene){
       },
       send(attribute){
         if(!to)return;
+        // Ranges wait until the batch is drawn: keep one, or a batch out of view collects them forever.
+        for(const r of attribute.updateRanges){from=Math.min(from,r.start);to=Math.max(to,r.start+r.count);}
+        attribute.clearUpdateRanges();
         attribute.addUpdateRange(from,to-from);attribute.needsUpdate=true;
       }
     };
