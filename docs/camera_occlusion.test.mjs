@@ -55,32 +55,53 @@ test('bounded steering clears tall furniture without crossing a 4C wall',{skip:!
   assert.ok(!sight.obstructed([shelf],new T.Vector3(point.x+v.dx,v.y,point.y+v.dz),feet));
 });
 
-test('a piece on the lens or across the picture fades; his own seat and pieces out of view stay',{skip:!three},async()=>{
+test('only a piece the lens is in or nearly touching fades; a counter seen from above stays',{skip:!three},async()=>{
   const T=await import(pathToFileURL(three).href);
-  const camera=new T.PerspectiveCamera(45,4/3), feet=new T.Vector3(0,0,0);
-  camera.position.set(0,200,300);camera.lookAt(0,100,0);
+  const camera=new T.PerspectiveCamera(45,4/3);
   const material=new T.MeshBasicMaterial();
   function piece(id,w,h,d,x,z) {
     const g=new T.Group(), m=new T.Mesh(new T.BoxGeometry(w,h,d),material);
     m.position.y=h/2;g.add(m);g.position.set(x,0,z);g.userData.id=id;
     return g;
   }
-  // A rack the boom ended inside, a tall back beside the line to him, his seat,
-  // a cabinet behind the lens, one far behind him and a rug.
-  const rack=piece('rack',70,210,40,0,300), back=piece('back',90,150,20,-75,170),
-    seat=piece('seat',60,90,60,0,0), behind=piece('behind',200,240,40,0,460),
-    far=piece('far',300,240,40,0,-250), rug=piece('rug',400,3,400,0,150);
-  const roots=[rack,back,seat,behind,far,rug];
+  // The 12/22 rack the boom ended inside (lens just under its top), a counter and
+  // tap below the lens, a tall back that only covers the picture, and a rug.
+  const rack=piece('rack',70,222,40,0,300), counter=piece('counter',60,143,60,0,340),
+    back=piece('back',90,240,20,-75,170), rug=piece('rug',400,3,400,0,150);
+  // A desk under a tall screen: the lens is inside its box, but touches nothing.
+  const desk=piece('desk',120,75,60,0,300), screen=new T.Mesh(new T.BoxGeometry(50,40,4),material);
+  screen.position.set(40,115,-28);desk.add(screen);
+  const roots=[rack,counter,back,rug,desk], meshes=roots.map(g=>g.children[0]);
   const lens=createLensGuard(T,camera,()=>roots), sight=createSightline(T,camera);
-  const meshes=roots.map(g=>g.children[0]);
-  const step=()=>sight.update(meshes.slice(3),feet,{dt:.05,lens,seatId:'seat'});
+  const step=()=>sight.update([],null,{dt:.05,lens});
+  camera.position.set(0,202,310);
   step();
-  assert.ok(sight.has(meshes[0]) && sight.has(meshes[1]));
+  assert.ok(sight.has(meshes[0]));
   assert.ok(meshes[0].material.opacity>.3,'no pop');
   for(let i=0;i<20;i++)step();
-  assert.ok(meshes[0].material.opacity<.1 && meshes[1].material.opacity<.1);
-  for(const m of meshes.slice(2))assert.equal(m.material,material);
-  rack.position.x=600;back.position.x=-600;
+  assert.ok(meshes[0].material.opacity<.1);
+  for(const m of meshes.slice(1))assert.equal(m.material,material);
+  rack.position.x=600;
+  camera.position.set(0,151,300);
   for(let i=0;i<20;i++)step();
-  assert.ok(meshes.every(m=>m.material===material));
+  assert.ok(meshes.every(m=>m.material===material),'counter below the lens stays solid');
+  counter.position.x=-600;
+  camera.position.set(-20,128,310);
+  for(let i=0;i<20;i++)step();
+  assert.ok(meshes.every(m=>m.material===material),'a box of mostly air does not count');
+});
+
+test('while he works, what hides only his legs stays solid; what hides his chest still fades',{skip:!three},async()=>{
+  const T=await import(pathToFileURL(three).href);
+  const camera=new T.PerspectiveCamera(), sight=createSightline(T,camera), feet=new T.Vector3();
+  camera.position.set(0,150,200);
+  const material=new T.MeshBasicMaterial();
+  const box=(h,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(60,h,10),material);m.position.set(0,y,z);m.updateMatrixWorld();return m;};
+  const counter=box(70,35,60), post=box(20,125,40);
+  sight.update([counter],feet,{working:true});
+  assert.equal(counter.material,material);
+  sight.update([counter,post],feet,{working:true});
+  assert.ok(sight.has(post));
+  sight.restore();sight.update([counter],feet);
+  assert.ok(sight.has(counter),'walking, his feet still count');
 });

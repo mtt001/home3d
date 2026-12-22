@@ -1064,7 +1064,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       sightline.update(occlusionMeshes, avatarPosition, {
         demonstrating:showingToys || exState.active && view!==standard,
-        lens:smartCamera?lensGuard:undefined,
+        lens:smartCamera?lensGuard:undefined,working:!!life.pose,
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
