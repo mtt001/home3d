@@ -1583,7 +1583,7 @@ function makeFurniture(f) {
       }
     }
   } else if (f.category === 'wallcab') {         // hung at f.elev
-    g.add(box(w, h, d, surface('wood',c), 0, h/2, 0));
+    g.add(box(w, h-1.5, d, surface('wood',c), 0, 1.5+(h-1.5)/2, 0));                  // carcass stops on the bottom board: no shared faces
     const nd = Math.max(1, Math.round(w/50));                                      // doors, paired brass knobs
     for (let k = 1; k < nd; k++) g.add(box(1, h-4, 1, '#8d6e63', -w/2 + w*k/nd, h/2, -d/2-0.3));
     for (let k = 0; k < nd; k++) {
