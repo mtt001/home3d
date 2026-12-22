@@ -3,7 +3,7 @@
 #stage .dock-tip,#stage[data-status]:not([data-status=""]) .fpv-hud .status,#stage[data-status] :is(.life-status,.fpv-hud .target,.fpv-input .instructions,.fpv-events .hint,.dog-play output),
 #stage[data-status]>small[role=status],body:has(#stage[data-status])>output[data-asset-load],
 #stage .command-stack [hidden],#stage .command-stack[hidden],#stage .home-status[hidden],
-html[data-home3d-ready] .home-boot,#stage:not([data-immersive]) .restore-ui{display:none!important}
+html[data-home3d-drawn] .home-boot,#stage:not([data-immersive]) .restore-ui{display:none!important}
 #stage :is(.home-boot,.home-status,.command-stack){position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);max-width:var(--rail);box-sizing:border-box;z-index:89;font:600 14px/1.45 system-ui}
 #stage :is(.home-boot,.home-status){color:white;background:#12353ef5;border:1px solid #ffffff42;padding:10px 16px;border-radius:15px;box-shadow:0 4px 18px #102b3533;overflow:hidden;pointer-events:none}
 #stage .command-stack{display:flex;align-items:center;gap:6px}
@@ -70,7 +70,9 @@ html.home3d-wide #t3d .home3d-wide-controls{flex-wrap:wrap;flex-basis:auto}
 #stage.grouped .home-dock .tools #bcompare{width:auto!important;max-width:150px}
 #stage .command-stack .cycle{pointer-events:auto}
 #stage[data-immersive] .command-stack{visibility:visible}
-#stage[data-status=loading] .home-boot{display:none}
+/* Before the first picture only the boot note speaks: the status pill shares its place. */
+html:not([data-home3d-drawn]) #stage .home-status{display:none}
+#stage .home-boot[data-failed]:after{display:none}
 #t3d .home3d-furniture-heading,#t3d .home3d-more>summary,#t3d .home3d-more-popup summary{min-height:44px;box-sizing:border-box}
 #t3d .home3d-furniture-count{color:#465969}
 #t3d .home3d-wide-controls>label{display:inline-flex;align-items:center}
@@ -84,5 +86,3 @@ html.home3d-wide #t3d .home3d-wide-controls{flex-wrap:wrap;flex-basis:auto}
 html.home3d-wide body>header:has(#homeInfo[open]){z-index:120}
 html.home3d-wide #homeInfo[open] .infoPanel{z-index:121}
 #homeInfo .docPreview>summary{min-height:44px;box-sizing:border-box}
-/* compile_gate.js: the canvas is still empty while the first shaders link. */
-html[data-home3d-compiling] #stage .home-boot{display:block!important}

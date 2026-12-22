@@ -577,7 +577,8 @@
     </aside>
     <div class="stage" id="stage">
       <canvas id="view3d"></canvas>
-      <div class="home-boot" role="status">正在準備室內場景…</div>
+      <div class="home-boot" role="status">正在載入房間…</div>
+      <script src="boot_note.js"></script>
       <div class="tools">
         <button id="bz_in" title="放大">＋</button>
         <button id="bz_out" title="縮小">－</button>
@@ -3472,15 +3473,16 @@ function renderFrame(xrPresenting){
     }else if(!xrPresenting&&indoorLight)quality.draw(scene,camera);
     else renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
   }
+  firstPicture();
+}
+// The boot note leaves with the first drawn frame.
+function firstPicture(){
+  if(!document.documentElement.dataset.home3dDrawn)document.documentElement.dataset.home3dDrawn='true';
 }
 renderer.setAnimationLoop(loop);
-// The boot note stays up until the first frame's shaders are linked.
-let drawnOnce=false,compileHeld=false;
-renderer.compileGate=createCompileGate(THREE,renderer,{onHold:held=>{
-  compileHeld=held;
-  document.documentElement.toggleAttribute('data-home3d-compiling',held&&!drawnOnce);
-  drawnOnce||=!held;
-}});
+// While shaders link nothing is drawn and the boot note stays up.
+let compileHeld=false;
+renderer.compileGate=createCompileGate(THREE,renderer,{onHold:held=>{compileHeld=held;}});
 installStream(renderer,camera,scene);
 homeWorld.startDefault?.();
 installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize,

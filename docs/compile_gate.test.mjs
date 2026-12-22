@@ -89,6 +89,6 @@ test('once a picture is up, a freeze is short and is followed by a rest',{skip},
 test('the page gates the draw, keeps the boot note up and warms the post pass',()=>{
   const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
   assert.match(read('./index.html'),/!renderer\.compileGate\(scene,camera,!!\(indoorLight&&quality\.effects\)\)\)return;/);
-  assert.match(read('./indoor_ui.css'),/html\[data-home3d-compiling\] #stage \.home-boot\{display:block!important\}/);
+  assert.match(read('./indoor_ui.css'),/html\[data-home3d-drawn\] \.home-boot,/);
   assert.match(read('./render_quality.js'),/await next\.warm\(current\.samples\)/);
 });
