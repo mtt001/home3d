@@ -496,17 +496,18 @@ varying vec3 place;
 vec3 whiten(vec3 dark,vec3 exposure){
   float side=smoothstep(.27,.37,abs(place.x))*(1.-smoothstep(.34,.54,place.y))*smoothstep(-.24,-.06,place.z);
   float share=mix(.05,.34,side);
-  float white,shade;
+  float white,shade,grey=share*mix(.6,1.25,side);   // grey: the same hair seen from across the room
   if(detail.z<0.){                       // a loose lock: white or not, as a whole
     float id=lattice(vec2(floor(-detail.z*8192.),17.));
-    white=step(1.-share,id);
+    // Thinner than a pixel from across the room, where single white hairs would sparkle.
+    white=mix(step(1.-share,id),grey,smoothstep(.006,.016,length(fwidth(place))));
     shade=.8+.3*lattice(vec2(floor(-detail.z*8192.),41.));
   }else{                                 // painted strands; far away they blend to their average
     float sweep=detail.y+.0019*sin(13.*detail.x+42.*detail.y)+.0034*sin(6.*detail.x+17.*detail.y);
     float row=sweep*210.,n=lattice(vec2(floor(row),23.)),across=fract(row)-.5;
     float near=1.-smoothstep(.35,1.1,fwidth(row));
     float line=step(1.-share,n)*(1.-smoothstep(.22,.5,abs(across)));
-    white=mix(share*.62,line,near);
+    white=mix(grey,line,near);
     white*=1.-.8*smoothstep(.2,.36,place.y)*smoothstep(.0,-.12,place.z);  // broad rows behind the crown
     shade=.86+.22*grain(vec2(detail.x*7.,floor(row)));
   }
