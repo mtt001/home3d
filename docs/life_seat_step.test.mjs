@@ -1,4 +1,4 @@
-// Sitting down and getting up, driven as fpv.js drives the real rig.
+// Sitting down, getting up and leaving the stove, driven as fpv.js drives the real rig.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -40,7 +40,8 @@ async function home(){
     avatar.update({footing:stance?.feet&&{...stance.feet,z:stance.feet.y},life:life.pose,walkDistance:travelled,x:actor.x,z:actor.y,
       yaw:routeYaw??yaw,walking,seated,seatOffset:resting?.seatOffset??0,seatArms:resting?.arms,visible:true,dt:DT});
     avatar.root.updateMatrixWorld(true);
-    return {seated,walking,feet:[at('footl'),at('footr')],hips:at('upperlegl').add(at('upperlegr')).multiplyScalar(.5)};
+    return {seated,walking,feet:[at('footl'),at('footr')],hips:at('upperlegl').add(at('upperlegr')).multiplyScalar(.5),
+      hand:at('palmr').sub(avatar.root.position)};
   }
   function go(id){
     life.reset();route=[];point=nav.spawn();yaw=0;avatar.hide();
@@ -119,4 +120,21 @@ test('interrupted while stepping back, he steps out again instead of jumping', {
     before=now;
   }
   assert.equal(life.stance,null);
+});
+
+test('leaving the stove the right hand comes down and round without a snap', {skip}, async()=>{
+  const {life,frame,go}=await home();
+  for(const next of ['eat',null]){
+    go('cook');
+    while(!(life.pose?.t>8))frame();
+    if(next)life.ask(next);else life.cancel();
+    let before=frame().hand,peak=0;
+    for(let i=0;i<36;i++){
+      const f=frame(),speed=f.hand.distanceTo(before)/DT;
+      before=f.hand;
+      // Up to the first strides; after that the arms swing with the walk.
+      if(i<32)peak=Math.max(peak,speed);
+    }
+    assert.ok(peak<125,`right hand ${peak.toFixed(0)} cm/s (${next??'stop'})`);
+  }
 });

@@ -108,6 +108,8 @@ export function station(id,items,nav,start){
 // when seated, then lowers. Getting up, he stays on that spot and walks off from it.
 // `STAND_F` is the spot ahead of the seat (cm).
 export const STAND_F=6.5;
+// Seconds⁻¹ the activity blends in and out. From the stove the hands come down slower.
+const fadeOut=pose=>pose?.id==='cook'?1.1:1.6;
 const ENTER={turn:.2,back:.7,settle:.1};
 // Walking off a seat (cm/s). Nearer than `SHUFFLE` cm, as at the desk stool, needs no walk.
 const OFF_SPEED=100,SHUFFLE=15;
@@ -165,7 +167,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   function cancel(){
     idle=0;asked=null;
     if(!current)return;
-    if(choreograph&&elapsed>0)depart=fade/1.6+(current.seat ? .72 : 0);
+    if(choreograph&&elapsed>0)depart=fade/fadeOut(current)+(current.seat ? .72 : 0);
     if(choreograph)leave();
     if(last?.carryTime!=null)delete last.carryTime;
     if(last?.washBowl)last.releasing=true;
@@ -293,7 +295,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         last.setDown+=used;
         blendDt-=used;
       }
-      fade=Math.max(0,Math.min(1,fade+(current&&elapsed>0?1:-1)*blendDt*1.6));
+      fade=Math.max(0,Math.min(1,fade+(current&&elapsed>0?blendDt*1.6:-blendDt*fadeOut(last))));
       if(last)last.weight=ease(fade);
     }
   };

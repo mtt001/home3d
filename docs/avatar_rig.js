@@ -1269,6 +1269,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let gait = null;
   let facing=null,seatHeight=0;
   const turnHips = Pivot.createHipTurn?.();
+  let lifeOn = false, satDown = false, offTask = 9;
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
   const corrected={left:null,right:null};
   function releaseAnkles(){
@@ -1515,7 +1516,17 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
         !life && !play && !stairAt && displacement < .1 && playback === 1;
-      facing += turnHips?.(delta, smoothDt, onFeet) ?? delta * (1 - Math.exp(-smoothDt * 9));
+      let turned = turnHips?.(delta, smoothDt, onFeet) ?? delta * (1 - Math.exp(-smoothDt * 9));
+      // The first turn after a task or a seat: hands are still out in front, so come round gently.
+      if ((lifeOn && !life) || (satDown && !sitT)) offTask = 0;
+      lifeOn = Boolean(life);
+      satDown = sitT > 0;
+      if (Math.abs(delta) > .2) offTask += smoothDt;
+      if (offTask < .8) {
+        const most = (3.8 + 10 * (offTask / .8) ** 2) * smoothDt;
+        turned = clampNumber(turned, -most, most);
+      }
+      facing += turned;
       lookAhead=clampNumber(delta,-.62,.62);
       root.rotation.y=facing;
     }
