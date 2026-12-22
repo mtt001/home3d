@@ -112,8 +112,9 @@ function squat(o, p) {
     const h = o.hands[i], hang = DIMS.handHang;
     // Counter-balance: arms reach straight out at chest height, shoulder width apart, well clear of the face.
     h.s = mix(SIDE[i] * hang.s, SIDE[i] * 14, reach);
-    h.f = mix(hang.f, sh.f + 38, reach);
-    h.u = mix(hang.u, sh.u - 17, reach);
+    // Nearly straight (about 40 deg at the elbow), not folded in front of the belly.
+    h.f = mix(hang.f, sh.f + 49, reach);
+    h.u = mix(hang.u, sh.u - 13, reach);
   }
   return o;
 }
@@ -493,7 +494,9 @@ function mobility(o,move,t){
     const travel=26*step+9*shift;
     o.shift=sign*3.5*Math.sin(Math.PI*step);
     o.pf+=travel;
-    o.pu=DIMS.ankle+Math.sqrt((DIMS.hipU-DIMS.ankle+1.08*step)**2-travel**2);
+    // 1.5 cm of extra length lets the back knee open: a calf stretch
+    // needs that leg straight, with its heel down.
+    o.pu=DIMS.ankle+Math.sqrt((DIMS.hipU-DIMS.ankle+1.5*step)**2-travel**2);
     o.trunk=.26*shift;o.headUp=.12*shift;
     for(let i=0;i<2;i++)hand(i,SIDE[i]*18,o.pf+8,o.pu+13+breath*.4,sm(edge/1.24));
   }
@@ -615,7 +618,7 @@ function warmLabel(move, t) {
   return {label:label||move.name+'・'+side+' '+count+'/'+total,count,total,tip,direction:side};
 }
 
-function conditioning(o,id,p,side){
+function conditioning(o,id,p,side,edge){
   stand(o);
   const k=cosine(p);
   if(id==='march'){
@@ -623,9 +626,16 @@ function conditioning(o,id,p,side){
     o.pu-=.75*k;
     o.shift=-SIDE[side]*9.5*k;
     o.lean=SIDE[side]*.04*k;
+    // Runner's arms: elbows stay folded near 90 deg and swing from the
+    // shoulders, opposite to the raised knee. They fold in and out only
+    // at the start and end of the set.
+    const fade=sm(edge/.64);
+    shoulderOf(o,sh);
     for(let i=0;i<2;i++){
-      o.hands[i].f+=(i===side?-16:35)*k;
-      o.hands[i].u+=(i===side?4:32)*k;
+      const h=o.hands[i],arc=(i===side?-.4:.55)*k;
+      h.s=mix(h.s,SIDE[i]*19+o.shift*.7,fade);
+      h.f=mix(h.f,sh.f+25.5*Math.sin(arc)+28.1*Math.cos(arc),fade);
+      h.u=mix(h.u,sh.u-25.5*Math.cos(arc)+28.1*Math.sin(arc),fade);
     }
   }else{
     const toe=.39*k;
@@ -645,7 +655,7 @@ export function movePose(out, move, t) {
     case 'warmMarch': case 'easeMarch': case 'heelDig': case 'kneeTouch': case 'shoulderRoll': case 'kneeBend':
       return warmPose(out,move,t);
     case 'jog': return jog(out,t);
-    case 'march': case 'heelRaise': return conditioning(out,move.id,p,rep%2);
+    case 'march': case 'heelRaise': return conditioning(out,move.id,p,rep%2,Math.max(0,Math.min(t,move.reps*move.repTime-t)));
     case 'upperBack': case 'triceps': case 'adductor': case 'hipFront':
     case 'reach': case 'sideReach': case 'shoulder': case 'chest': case 'hinge': case 'calf':
       return mobility(out,move,t);
