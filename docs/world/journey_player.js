@@ -123,7 +123,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     .journey-active #view3d{width:100%!important;height:100%!important}
     .journey-active #stage .tools,.journey-active #stage .pad,
     .journey-active #stage .seltools,.journey-active #bfpv,
-    .journey-active #showAvatarControl{display:none!important}
+    .journey-active #showAvatarControl,.journey-active #stage #layoutGuard,
+    .journey-active #stage .home-dock,.journey-active #stage .restore-ui{display:none!important}
     @media(max-width:600px){
       .journey-map{width:120px!important;right:max(8px,env(safe-area-inset-right))!important;
         top:max(8px,env(safe-area-inset-top))!important;padding:4px!important}
@@ -203,7 +204,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     quality.reset();qualityBadge.hidden=true;qualityNote.hidden=true;qualityBadge.setAttribute('aria-expanded','false');world.world?.setReduced(false);
     if(savedShadows!==null){setShadowsEnabled(savedShadows);savedShadows=null;}
   }
-  let routesLoading=null;
+  let routesLoading=null,whenEnded=null;
   start.disabled=true;
   function loadRoutes(){
     if(routesLoading)return routesLoading;
@@ -261,6 +262,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       camera.fov=previous.fov;camera.zoom=previous.zoom;camera.near=baseNear;camera.updateProjectionMatrix();
       controls.enabled=previous.controlsEnabled;controls.update();previous=null;
     }
+    // Last, on top of the restored view: whoever started this walk may take the page somewhere else.
+    const ended=whenEnded;whenEnded=null;ended?.();
   }
   // The departure's synchronous steps each get their own task, so none of them adds up to a visible stall.
   const nextTask=()=>new Promise(resolve=>setTimeout(resolve));
@@ -455,11 +458,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
   const fovFade=createSeamFade(),lightFade=createSeamFade(),seamSmoother=createSeamSmoother();
-  const api={async walkTogether(ticket){
+  // onEnd runs once, when the walk that did set out is ended or stopped.
+  const api={async walkTogether(ticket,{onEnd}={}){
     await loadRoutes();
     if(ticket.state!=='running'||!data||active||starting)return false;
     ticket.stop=()=>loadController?.abort();
     await start.onclick();
+    if(active)whenEnded=onEnd??null;
     return active;
   },update(dt){
     if(!active)return;

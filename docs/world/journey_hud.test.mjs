@@ -64,6 +64,14 @@ test('the player wires the HUD module',()=>{
   assert.match(src,/renderTicks\(ticks,journey\.segments,journey\.total\)/);
   assert.match(src,/readout\.textContent=formatReadout\(/);
 });
+test('home controls under the HUD leave during a walk, and the walk tells its starter when it ends',()=>{
+  const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
+  for(const sel of ['#layoutGuard','.home-dock','.restore-ui'])
+    assert.ok(src.includes('.journey-active #stage '+sel),sel);
+  const stop=src.slice(src.indexOf('function stopJourney'),src.indexOf('const nextTask'));
+  assert.match(stop,/controls\.update\(\);previous=null;[\s\S]*whenEnded=null;ended\?\.\(\);/);
+  assert.match(src,/if\(active\)whenEnded=onEnd\?\?null;/);
+});
 test('the HUD has a help button and a 時段 select; the help sheet lists every gesture',()=>{
   const end=HUD_HTML.slice(HUD_HTML.indexOf('journey-end'));
   assert.match(end,/data-help[^>]*aria-label="操作說明"/);

@@ -53,3 +53,14 @@ test('a family walk starts from inside the home, and he goes back in if it canno
   const b=go();await settle();
   assert.equal(b.ticket.state,'fail');assert.deepEqual(calls,['active false','life']);
 });
+
+test('a walk begun indoors ends back in life mode, unless the owner has chosen a view since',async()=>{
+  const calls=[],fpv={active:true,setActive(on){this.active=on;},openLife(){if(this.active)return false;this.active=true;calls.push('life');return true;}};
+  let ended;
+  const ctx={companion:createCompanion(),allowed:()=>true,fpv,walk:async(t,{onEnd})=>{ended=onEnd;return true;}};
+  const go=async()=>{runPlan(understand('大家去散步').steps,ctx);await new Promise(r=>setTimeout(r));};
+  await go();assert.deepEqual(calls,[],'the walk itself stays outdoors');
+  ended();assert.deepEqual(calls,['life']);assert.equal(fpv.active,true);
+  calls.length=0;await go();fpv.active=true;ended();assert.deepEqual(calls,[],'already indoors again: left as he chose');
+  fpv.active=false;await go();ended();assert.deepEqual(calls,[]);assert.equal(fpv.active,false,'an overview start returns to the overview');
+});
