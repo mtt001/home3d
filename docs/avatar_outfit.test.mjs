@@ -296,3 +296,19 @@ test('the neck is broad enough for the jaw, without clearing the collar', { skip
   const jaw = Math.max(...face.map(p => p.x)) - Math.min(...face.map(p => p.x));
   assert.ok(across / jaw > .93 && across / jaw < 1.05, `neck ${across.toFixed(3)} against jaw ${jaw.toFixed(3)}`);
 });
+
+test('the shirt ends in one thin curved hem, not a ribbed band', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const info = baked.userData.parts.find(part => part.name === 'outfit-smooth-shirt-torso');
+  const rings = info.vertexCount / 25;
+  const meridian = i => Array.from({ length: rings }, (_, j) =>
+    new THREE.Vector3().fromBufferAttribute(baked.geometry.attributes.position, info.vertexStart + i * rings + j));
+  // Lower body of the shirt: at most one turn outward, the hem edge itself.
+  const low = meridian(6).filter(p => p.y < -.6);
+  let turns = 0;
+  for (let j = 2; j < low.length; j++) if (Math.sign(low[j].x - low[j - 1].x) !== Math.sign(low[j - 1].x - low[j - 2].x)) turns++;
+  assert.ok(turns <= 2, `ribs: ${low.map(p => p.x.toFixed(3)).join(' ')}`);
+  const bottom = i => Math.min(...meridian(i).filter(p => Math.hypot(p.x, p.z - .035) > .3).map(p => p.y));
+  assert.ok(bottom(6) - bottom(0) > .03 && bottom(6) - bottom(12) > .03, 'shirt tail longer front and back than at the hips');
+});
