@@ -17,7 +17,7 @@ import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
 import {createJourneyTransition,createOverheadHold,createClipAim} from './journey_transition.js';
 import {onGroundFloor,outdoorAmount,createSeamFade,createSeamSmoother,preloadPhase,preloadOutdoor} from './journey_seam.js';
 import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
-import {journeyLiftState} from './journey_lift.js';
+import {journeyLiftState,liftSectionView,liftOwnerPose,SECTION_CUT_Z} from './journey_lift.js';
 import {createJourneyStreetView} from './journey_streetview.js';
 import {createJourneyMap} from './journey_map.js';
 import {createJourneyShadows} from './journey_shadows.js';
@@ -428,7 +428,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     dispatchEvent(new Event('resize'));
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
-    controls.enabled=false;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
+    controls.enabled=false;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();inSection=false;seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
     // The party is posed in a task of its own and the walk goes live with it, so no drawn frame also sets everything up.
     await nextTask();
@@ -463,6 +463,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   let previousTime=-1, previousDogs=[];
   const openLeaf=solids.lobbyDoorLeaf?.(true);
   let lobbyOpen=false,lobbyAmount=0,lastDogs=[],lastCamera=null,lobbyLeaf=null;
+  let inSection=false;
   const gaitFeeds=[createGaitFeed(),createGaitFeed()],dogTurns=[createHeadingSmoother({rate:9}),createHeadingSmoother({rate:9})];
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
@@ -512,7 +513,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(!quality.reduced)shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
       actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
     const firstPerson=mode.value==='first';
-    const insideCabin=inJourneyCabin(s.position,s.type),cabinView=mode.value==='follow'&&insideCabin;
+    const insideCabin=inJourneyCabin(s.position,s.type);
+    // Round the lift ride one still side view takes over (not in first person or a user-orbited view).
+    const section=mode.value==='follow'&&!touch.orbited?liftSectionView(journey.segments,s,camera.aspect||1):null;
+    const sectionCut=!!section!==inSection;inSection=!!section;
+    // Into and out of it is a clean cut: nothing eases from the other lens.
+    if(sectionCut){transition=createJourneyTransition();lastCamera=null;seamSmoother.reset();overheadHold.reset();clipAim.reset();}
+    const cabinView=mode.value==='follow'&&insideCabin&&!section;
     if(shaftVisible===cabinView){
       shaftVisible=!cabinView;core?.userData.setShaftVisible(shaftVisible);
     }
@@ -670,7 +677,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const play=clipW>0?{bend:clipW,reaches:tips.map((tip,i)=>tip&&{side:i?'R':'L',weight:clipW,style:'clip',
       target:new T.Vector3(tip.x,tip.y-y,tip.z)}).filter(Boolean)}:undefined;
     // Face the two dogs while clipping (their buckles are in front of the owner, not behind).
-    let ownerYaw=(insideCabin?Math.PI:bodyHeading)+Math.PI/2;
+    const pose=liftOwnerPose(insideCabin,s.moving);
+    let ownerYaw=(pose.faceDoor?Math.PI:bodyHeading)+Math.PI/2;
     if(play?.reaches.length){
       const mx=play.reaches.reduce((a,r)=>a+r.target.x,0)/play.reaches.length-px,mz=play.reaches.reduce((a,r)=>a+r.target.z,0)/play.reaches.length-pz;
       const turn=Math.atan2(mx,-mz)-ownerYaw;
@@ -683,7 +691,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         const top=steps.shoeSurface?.(sx+cx,sz+cy,y);
         return top==null?null:top-y;
       }:null,
-      walking:s.moving&&!insideCabin,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
+      walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
     avatar.root.position.y=ownerFloor;
@@ -727,13 +735,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(s.type==='lift-open'&&lift.open>.98)parkedFloor=lift.floor;
     core?.userData.setLiftState(lift);
     core?.userData.setDusk?.(DUSK.value);
-    const fov=cabinView?100:mode.value==='follow'&&s.crossing?.waiting?68:
+    const fov=section?section.fov:cabinView?100:mode.value==='follow'&&s.crossing?.waiting?68:
       mode.value==='first'||s.type==='outdoor-route'?originalFov:68;
-    {const lensFov=fovFade.step(fov,dt,seekView);if(camera.fov!==lensFov){camera.fov=lensFov;camera.updateProjectionMatrix();}}
+    {const lensFov=fovFade.step(fov,dt,seekView||sectionCut);if(camera.fov!==lensFov){camera.fov=lensFov;camera.updateProjectionMatrix();}}
     const trail=s.type==='stairs'?stairCameraPoint(journey,s):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):lobbyReturnPoint(journey,s);
     let view=journeyCamera(s.position,viewHeading,mode.value,s.type,trail,
       s.crossing?.waiting?signals?.focus(s.crossing.signal):null,s.homeward);
+    if(section)view={camera:section.camera,target:section.target};
     if(outdoor && mode.value==='follow' && !s.crossing?.waiting){
       // A little more headroom on descents and enough room for the trailing dog.
       const c=view.camera;
@@ -755,7 +764,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(mode.value!=='first')view=touch.apply(view,performance.now());
     // A saved zoom-out scales the indoor stage camera up to 2x: it stops at the flat's walls (the first walk's help sheet
     // showed the façade from outside).
-    zoom.setMode(mode.value);{const unzoomed=view;view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');if(viewMode==='indoor'&&y===0)view=keepZoomInFlat(view,unzoomed);}
+    zoom.setMode(mode.value);{const unzoomed=view;view=zoom.apply(view,mode.value,dt,s.type==='outdoor-route');if(viewMode==='indoor'&&y===0&&!section)view=keepZoomInFlat(view,unzoomed);}
     // Outdoors keep the camera above the terrain, the terrain off the owner and the lens off poles and trunks.
     if(s.type==='outdoor-route'&&mode.value!=='first'&&outdoorGuard){
       // The gate-side sign stands at the inside of the bend. Track on
@@ -769,30 +778,30 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       view=outdoorGuard.apply(view,{dt:Math.min(dt,.1),snap:seekView||guardSegment!==s.segment});guardSegment=s.segment;
     }else if(s.type!=='outdoor-route'){outdoorGuard?.reset();guardSegment=-1;}
     // Keep the follow camera inside the lobby/lift walls (no flat wall-coloured frames).
-    if(mode.value==='follow'&&viewMode==='indoor'&&s.type!=='stairs')view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
+    if(mode.value==='follow'&&viewMode==='indoor'&&s.type!=='stairs'&&!section)view=clampTowerCamera(liftLobbyCamera(view,s.position,s.type),s.position);
     // Real lens and window aspect: stand back far enough for the head and a dog, stay clear of the walls.
     const lens={aspect:camera.aspect||1,fov:camera.fov};
     // A user-orbited camera keeps the user's angle: it is only pulled in front of walls, posts and doors (never through them).
     const orbited=mode.value!=='first'&&touch.orbited;
     if(orbited)view=pullFromSolids(view,14,90,false);
-    if(mode.value==='follow'&&viewMode==='indoor'&&!orbited)view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView,homeward:!!s.homeward});
+    if(mode.value==='follow'&&viewMode==='indoor'&&!orbited&&!section)view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView,homeward:!!s.homeward});
     const ground1F=onGroundFloor(s.position,s.type);
-    const eased=transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView,lobby:lens.aspect>=.7,restage:ground1F,pace:Number(speed.value)});
-    if(mode.value==='follow'&&viewMode==='indoor'&&!orbited){
+    const eased=section?{camera:view.camera.slice(),target:view.target.slice(),opacity:0}:transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView,lobby:lens.aspect>=.7,restage:ground1F,pace:Number(speed.value)});
+    if(mode.value==='follow'&&viewMode==='indoor'&&!orbited&&!section){
       const v=settleView(eased,partyPositions,{...lens,cabin:cabinView,desired:view,type:s.type,homeward:!!s.homeward});eased.camera=v.camera;eased.target=v.target;
       // In the 玄關 the clear-sight camera may move a long way between two frames: glide in story time (any speed), snap on seek.
       const jdt=s.time-foyerTime,snap=seekView||foyerSegment!==s.segment||jdt<0;
       eased.camera=glideFoyerCamera(foyerGlide,eased.camera,jdt,{snap,engaged:inFoyer(s.position),owner:s.position,target:eased.target,fov:lens.fov,aspect:lens.aspect});
       foyerSegment=s.segment;foyerTime=s.time;
     }else{foyerGlide.reset();foyerSegment=-1;}
-    eased.camera=seamSmoother.step(eased.camera,s.position,dt,{active:ground1F&&mode.value!=='first',snap:seekView,pace:Number(speed.value)});
+    eased.camera=seamSmoother.step(eased.camera,s.position,dt,{active:ground1F&&mode.value!=='first'&&!section,snap:seekView,pace:Number(speed.value)});
     if(orbited){const o=pullFromSolids({target:eased.target,camera:eased.camera},14,90,false);eased.camera=o.camera;}
     if(!orbited&&mode.value==='follow'&&s.homeward&&s.type==='management')
       eased.camera=journeyView.guardStopCamera?.(eased.camera,s.position)??eased.camera;
-    if(mode.value==='follow'&&!orbited)
+    if(mode.value==='follow'&&!orbited&&!section)
       eased.camera=continuity.followStep?.(lastCamera,eased.camera,elapsed,950)??eased.camera;
-    lastCamera=eased.camera.slice();
-    if(mode.value==='follow'&&viewMode==='indoor'&&!orbited){
+    lastCamera=section?null:eased.camera.slice();
+    if(mode.value==='follow'&&viewMode==='indoor'&&!orbited&&!section){
       const storyDt=wasPlaying?Math.min(dt,.1)*Number(speed.value):0;
       eased.target=clipAim.step(eased.target,{segment:s.segment,active:s.type==='leash-attach',floor:y,dt:storyDt,reset:seekView});
       eased.target=overheadHold.step(eased.camera,eased.target,storyDt,seekView);
@@ -817,7 +826,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Everything sized or centred by the lens comes after the lens is placed: the home page's life scenes write the
     // camera before every walk frame, and reading it earlier made giant rings and a beam at signal stops.
     lighting?.followCamera?.();
-    markers.visible=mode.value!=='first';
+    markers.visible=mode.value!=='first'&&!section;
     if(markers.visible){
       const positions=[s.position,...dogPositions];
       ownerRing.visible=true;
@@ -859,8 +868,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Leaving (lift or stairs), the lens is still inside the building while the party is already through the 1F door.
     const leaving=mode.value==='follow'&&!s.homeward&&y<-900&&(s.type==='courtyard'||s.type==='indoor-walk')&&eased.camera[2]>CORE.entrance.north;
     // Coming home, the door wall stands between the lens on the landing side and the owner in the doorway.
-    const atDoor=mode.value==='follow'&&!!s.homeward&&y===0&&(s.type==='entry-open'||s.type==='indoor-walk'&&x>945);
-    const near=onStairs||atDoor?stairCutNear(eased.camera,eased.target,partyPositions,baseNear):baseNear;
+    const atDoor=mode.value==='follow'&&!section&&!!s.homeward&&y===0&&(s.type==='entry-open'||s.type==='indoor-walk'&&x>945);
+    // The side view's near plane is the cut through the car's south side.
+    const near=onStairs||atDoor?stairCutNear(eased.camera,eased.target,partyPositions,baseNear):section?Math.max(baseNear,eased.camera[2]-SECTION_CUT_Z):baseNear;
     if(Math.abs(camera.near-near)>.5){camera.near=near;camera.updateProjectionMatrix();}
     // Prepare the see-through shaders on the first frame of a walk, in the background: compiled on the first stair they
     // stalled a frame.

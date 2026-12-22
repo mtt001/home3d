@@ -36,3 +36,22 @@ export function journeyLiftState(segments,sample,parkedFloor=0){
   });
   return {height,floor,open,moving:moving||waiting,callFloor};
 }
+
+// The lift stretch of a walk is three story segments either side of a ride (call door, walk in, shut, ride, open, walk out, shut).
+// The lens then stands still outside the car's south side and looks straight across it: the near plane takes away whatever is
+// south of the car's inner face, so he is seen from head to feet with the dogs, and nothing sweeps. It only rides up and down
+// with the car. One cut in, one cut out.
+export const SECTION_FOV=50,SECTION_X=1190,SECTION_CUT_Z=377,SECTION_AFTER=1.4;
+export function liftSectionView(segments,sample,aspect=4/3){
+  const i=sample.segment,ride=segments.findIndex((s,k)=>s.type==='lift'&&Math.abs(k-i)<=4);
+  if(ride<0||segments[i].type==='lift-call')return null;
+  // Out into the 1F lobby he walks straight away from this lens: it holds on for a moment, while the lobby camera would still be swinging.
+  if(Math.abs(ride-i)===4&&!(i>ride&&sample.position[1]<-900&&sample.time-segments[i].start<SECTION_AFTER))return null;
+  const half=Math.tan(SECTION_FOV*Math.PI/360);
+  // Far enough for his height and, on a narrow window, for the car and the dogs side by side.
+  const reach=Math.max(300,340/(aspect||1))/(2*half),height=2*reach*half;
+  const y=sample.position[1],aim=y-10+height*(.5-(aspect<.7?.3:.16));
+  return {camera:[SECTION_X,aim+28,342+reach],target:[SECTION_X,aim,342],fov:SECTION_FOV};
+}
+// Walking into or out of the car he keeps walking (his feet follow him); he turns to face the door once he has stopped.
+export const liftOwnerPose=(insideCabin,moving)=>({walking:!!moving,faceDoor:!!insideCabin&&!moving});
