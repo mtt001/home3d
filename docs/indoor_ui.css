@@ -84,3 +84,5 @@ html.home3d-wide #t3d .home3d-wide-controls{flex-wrap:wrap;flex-basis:auto}
 html.home3d-wide body>header:has(#homeInfo[open]){z-index:120}
 html.home3d-wide #homeInfo[open] .infoPanel{z-index:121}
 #homeInfo .docPreview>summary{min-height:44px;box-sizing:border-box}
+/* compile_gate.js: the canvas is still empty while the first shaders link. */
+html[data-home3d-compiling] #stage .home-boot{display:block!important}

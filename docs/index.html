@@ -790,6 +790,7 @@
 <link rel="modulepreload" href="./responsive_layout.js?core=1">
 <link rel="modulepreload" href="./input_schedule.js">
 <link rel="modulepreload" href="./asset_stream.js">
+<link rel="modulepreload" href="./compile_gate.js">
 <link rel="modulepreload" href="./perf.js">
 <link rel="modulepreload" href="./plan_measure.js">
 <link rel="modulepreload" href="./indoor_settings.js">
@@ -1056,6 +1057,7 @@ import {joinsEntry,entryGlassOn,createEntryFade} from './entry_fade.js';
 import {installResponsiveLayout} from './responsive_layout.js?core=1';
 import {resizeBurst} from './input_schedule.js';
 import {installStream} from './asset_stream.js';
+import {createCompileGate} from './compile_gate.js';
 import {createPerformancePanel} from './perf.js';
 import {installPlanMeasure} from './plan_measure.js';
 
@@ -3447,7 +3449,7 @@ function loop(now=0, frame=null) {
     for(const o of streetHidden)o.visible=true;
     streetHidden.length=0;
   }
-  performancePanel.recordRender(performance.now());
+  performancePanel.recordRender(performance.now(),compileHeld);
   dogMeter?.(performance.now());
 }
 const streetHidden=[];
@@ -3456,6 +3458,7 @@ function renderFrame(xrPresenting){
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
   } else {
+    if(!xrPresenting&&renderer.compileGate&&!renderer.compileGate(scene,camera,!!(indoorLight&&quality.effects)))return;
     if(!xrPresenting&&frameBoxes){
       const before=scene.onBeforeRender;
       scene.onBeforeRender=function(...args){
@@ -3470,6 +3473,13 @@ function renderFrame(xrPresenting){
   }
 }
 renderer.setAnimationLoop(loop);
+// The boot note stays up until the first frame's shaders are linked.
+let drawnOnce=false,compileHeld=false;
+renderer.compileGate=createCompileGate(THREE,renderer,{onHold:held=>{
+  compileHeld=held;
+  document.documentElement.toggleAttribute('data-home3d-compiling',held&&!drawnOnce);
+  drawnOnce||=!held;
+}});
 installStream(renderer,camera,scene);
 homeWorld.startDefault?.();
 installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize,

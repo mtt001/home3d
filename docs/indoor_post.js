@@ -67,8 +67,21 @@ export function createPost(renderer){
     finally{renderer.setClearColor(clear,alpha);}
     pass(bright,extract);pass(null,combine);
   }
+  // Link the three pass shaders in the background, so the first draw does not wait.
+  function warm(samples){
+    sao.defines.NUM_SAMPLES=samples;
+    const camera=new T.OrthographicCamera(-1,1,1,-1,0,1),current=renderer.getRenderTarget(),jobs=[];
+    try{
+      for(const [target,material] of [[ao,sao],[bright,extract],[null,combine]]){
+        quad.material=material;renderer.setRenderTarget(target);
+        // compile() runs inside the call; only the wait is asynchronous.
+        jobs.push(renderer.compileAsync?.(quad._mesh,camera));
+      }
+    }finally{renderer.setRenderTarget(current);}
+    return Promise.all(jobs);
+  }
   function dispose(){
     for(const resource of [hdr,ao,bright,sao,extract,combine,quad])resource.dispose();
   }
-  return {draw,dispose};
+  return {draw,warm,dispose};
 }
