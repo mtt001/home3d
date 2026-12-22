@@ -167,8 +167,10 @@ export function basin(material){
       float drain=1.-smoothstep(.042,.055,radius);
       float rim=exp(-abs(edge-.015)*96.)+.4*exp(-abs(radius-.059)*180.);
       float brush=.96+.04*sin(steelUV.y*440.);
-      vec3 steel=outgoingLight*brush*mix(1.,.24+.42*smoothstep(.0,.20,-edge),inset)*(1.-drain*.82);
-      outgoingLight=mix(outgoingLight,steel+rim*.30,steelPower);
+      // The bowl and drain are the sink itself, so they stay when detail fades
+      // out; otherwise the face reads as a flat grey lid. Only the sheen fades.
+      vec3 bowl=outgoingLight*mix(1.,.24+.42*smoothstep(.0,.20,-edge),inset)*(1.-drain*.82);
+      outgoingLight=mix(bowl,bowl*brush+rim*.30,steelPower);
       #include <opaque_fragment>`);
   };
 }
