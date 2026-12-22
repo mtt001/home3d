@@ -355,6 +355,11 @@ export function direct(view,p,walls,pose,still=false){
     forward=meal?24:tight?24:detail?21:wide?6:10;
     // A close-up at 62 cm cut his head off; step back far enough to hold face and hands.
     if(detail&&!meal)radius=Math.max(radius,105);
+    // His arms reach wide and well over his head: keep both hands in frame.
+    if(id==='stretch'){
+      if(wide)focus+=10;
+      else{radius=Math.max(radius,190);focus=116;forward=6;y=168;}
+    }
   }
   const start=Math.atan2(view.dx,-view.dz);
   const a=start+weight*Math.atan2(Math.sin(angle-start),Math.cos(angle-start));
