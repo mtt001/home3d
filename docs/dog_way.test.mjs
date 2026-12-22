@@ -184,3 +184,26 @@ test('dogs left to themselves do not keep starting and stopping',()=>{
   }
   assert.ok(jitters<=98,`${jitters} quick stop-go changes`);
 });
+
+test('a dog sent to the sofa walks round the other one and still gets there',()=>{
+  let overlapping=0,runs=0;
+  // Before the fix these starts had 14 s of walking through each other.
+  for(let k=90;k<130;k++){
+    const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+    const b=makeDogBrain(m,m.furniture);
+    b.setLivingRoom({hour:14,life:true,dogLife:true,dogPair:true});
+    for(let i=0;i<(20+k*7)*10;i++)b.update(.1);
+    const who=k%2;
+    if(b.poses[who].sofa)continue;
+    const job=b.requestSofa(b.poses[who].id);
+    if(!job)continue;
+    runs++;
+    for(let i=0;i<400&&job.state==='running';i++){
+      const [p,q]=b.update(.1);
+      if(!p.sofa&&!q.sofa&&(who?q:p).speed>1&&gap(p,q)<12)overlapping+=.1;
+    }
+    assert.equal(job.state,'done','start '+k+' reaches the sofa');
+  }
+  assert.ok(runs>15,'enough starts tried: '+runs);
+  assert.ok(overlapping<5,'seconds inside each other: '+overlapping.toFixed(1));
+});

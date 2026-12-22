@@ -282,8 +282,9 @@ export function makeDogBrain(model, items) {
   // Make room: `mover` leaves the way of `walker`, when it is only standing
   // about, or (backing off) when the two have walked into each other head-on.
   function stepAside(walker,mover,backOff){
-    if(mover.play||mover.visit||mover.guidePaused||mover.guideRoute||mover.nextAction==='pair'||
-       !backOff&&(mover.pathIndex<mover.path.length||mover.reserved||mover.life))return false;
+    // A dog on its way up to the sofa keeps its run-up: moved off it, it would leap from the wrong spot.
+    if(mover.play||mover.visit||mover.reserved||mover.guidePaused||mover.guideRoute||mover.nextAction==='pair'||
+       !backOff&&(mover.pathIndex<mover.path.length||mover.life))return false;
     const way=walker.path.slice(walker.pathIndex,walker.pathIndex+8);
     let best=null,score=Infinity;
     for(const id of nav.components[0]||[]){
@@ -381,7 +382,7 @@ export function makeDogBrain(model, items) {
     if(lead)return trail(a,lead,dt);
     a.ease=undefined;
     const solid=keep(a);
-    const other=(!a.play||a.play.polite)&&!a.asked&&!a.life&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
+    const other=(!a.play||a.play.polite)&&!a.life&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
     if(!other||other.gap>=solid){
       a.blocked=Math.max(0,(a.blocked||0)-dt);
       // A wait left over from strolling does not hold back a game or a command.
