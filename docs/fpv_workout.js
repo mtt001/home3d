@@ -77,7 +77,7 @@ const profile=new Set(['pushup','plank','hinge','calf','lunge','jog','heelRaise'
 const frontal=new Set(['jacks','reach','sideReach','chest','shoulder','triceps','adductor','kneeTouch']);
 const offset=(a,r)=>({dx:Math.sin(a)*r,dz:Math.cos(a)*r});
 
-function framing(point,yaw,clip) {
+function framing(point,yaw,clip,dislike) {
   // Pick a side once for the whole set. Check the open side of the mat
   // at standing and plank depths, rather than spinning as limbs move.
   const forward=forwardOf(yaw);
@@ -88,7 +88,7 @@ function framing(point,yaw,clip) {
       const {dx,dz}=offset(side*angle-yaw,212);
       total+=clip(p,dx,dz);
     }
-    return total;
+    return total-(dislike?.(side)||0);
   }
   return score(1)>=score(-1)?1:-1;
 }
@@ -102,14 +102,14 @@ export function createFormView() {
   function setMode(value) {
     if (['auto','side','front','follow'].includes(value)) mode=value;
   }
-  function frame(normal, {state,dt,point,yaw,orbit,clip,aspect=4/3,still=false}) {
+  function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false}) {
     const active=!!state?.active && mode!=='follow';
     if (!active && !blend) return normal;
     const elapsed=Math.max(0,Math.min(.1,dt));
     const pose=state?.pose, f=forwardOf(yaw);
     const original=Math.atan2(normal.dx,normal.dz);
     if (!side && active) {
-      side=framing(point,yaw,clip);
+      side=framing(point,yaw,clip,dislike);
       arc=shortest(side*2.08-yaw-orbit.yaw-original);
       angle=side*2.08;
     }
