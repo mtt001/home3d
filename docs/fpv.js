@@ -3,6 +3,7 @@ import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt} from './owner_life.js';
 import {createWander} from './owner_wander.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
+import {createGlide} from './camera_glide.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance,createLensGuard} from './camera_occlusion.js';
@@ -376,7 +377,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     }
     return n;
   };
-  const outerWalls=cameraWalls.filter(w=>w.type||beside(w,1)<7||beside(w,-1)<7);
+  const outerWalls=cameraWalls.filter(w=>w.type==='window'||beside(w,1)<7||beside(w,-1)<7);
   const quiet=createQuiet();
   const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
   const dogShots=createDogShots({rate(eye,dog){
@@ -395,6 +396,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return cost-30*(ex*Math.cos(gaze)+ey*Math.sin(gaze))/r+20*(ex*(point.x-dog.x)+ey*(point.y-dog.y))/r/200;
   }});
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
+  const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
+  const lensRoom=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
+  const lensState={weight:0,cut:false,clip:lensRoom};
+  let lensOrbit='';
   const toyBlocked=(dx,h,dz)=>sightline.obstructed(occlusionMeshes,
     toyEye.set(avatarPosition.x+dx,h,avatarPosition.z+dz),avatarPosition);
   const restoreOcclusion = sightline.restore;
@@ -1165,18 +1170,28 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         }
       }
       const x=anchor.x-cx,z=anchor.y-cy;
-      camera.position.set(x+view.dx,view.y,z+view.dz);
-      camera.lookAt(x+view.targetX,view.targetY,z+view.targetZ);
+      lensEye.set(x+view.dx,view.y,z+view.dz);
+      lensAim.set(x+view.targetX,view.targetY,z+view.targetZ);
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
         const fx=view.targetX-view.dx,fz=view.targetZ-view.dz,len=Math.hypot(fx,fz)||1;
-        camera.position.x+=-fz/len*panX;camera.position.z+=fx/len*panX;camera.position.y+=panY;
+        const sx=-fz/len*panX,sz=fx/len*panX;
+        lensEye.x+=sx;lensEye.z+=sz;lensEye.y+=panY;lensAim.x+=sx;lensAim.z+=sz;lensAim.y+=panY;
       }
+      // While the viewer's hand is on the view it follows at once; so do the workout and toy cameras.
+      const orbitNow=turned+' '+raised+' '+zoomed+' '+slid+' '+lifted;
+      lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||reducedMotion.matches;
+      lensOrbit=orbitNow;
+      lensState.weight=life.pose&&!steering?life.pose.weight:0;
+      glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
+      camera.position.copy(lensEye);
+      camera.lookAt(lensAim);
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
       const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&!hold&&!steering&&!walking&&!route.length&&
         !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
       if(shot){
+        glide.reset();   // the cut back to him is clean too
         camera.position.set(shot.eye.x-cx,shot.eye.z,shot.eye.y-cy);
         camera.lookAt(dogAim.set(shot.aim.x-cx,shot.aim.z,shot.aim.y-cy));
         dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
@@ -1195,6 +1210,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
+      glide.reset();
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);
