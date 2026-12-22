@@ -335,7 +335,7 @@ export function direct(view,p,walls,pose,still=false){
   }else if(pouring){
     angle=pourAngle;
     radius=pourRadius;
-    y=212;
+    y=145;   // about chest height: from 212 the lens saw the top of his bowed head, not his face
     focus=80;
     forward=20;
   }else if(id==='fridge'&&extendedLife){

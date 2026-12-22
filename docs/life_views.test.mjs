@@ -44,3 +44,13 @@ test('cook close shots stay at his side, clear of the range hood',()=>{
   const a=station('cook',M.furniture,nav,nav.spawn());
   for(const t of [13,16,27,30,35]) assert.ok(Math.abs(ahead(a,shot(a,t)))<.25,`t=${t} ahead=${ahead(a,shot(a,t)).toFixed(2)}`);
 });
+
+// Feeding: the pour is watched from about his chest height, so his bowed face, the jar,
+// both bowls and the dogs read in one picture.
+test('the feeding pour is filmed low enough to see his face',()=>{
+  const a=station('feed',M.furniture,nav,nav.spawn());
+  for(const t of [4,8,19,23,35]){
+    const v=shot(a,t);
+    assert.ok(v.y<=150&&v.targetY>=75,`t=${t} eye=${v.y.toFixed(0)}`);
+  }
+});
