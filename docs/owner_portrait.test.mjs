@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {load} from '../tools/motion_fixture.mjs';
-import {decodePortrait, portraitExpression} from './owner_portrait.js';
+import {decodePortrait, portraitExpression, easeMouthFolds} from './owner_portrait.js';
 const skip=!process.env.THREE_MODULE&&!process.env.HOME3D_THREE_MODULE;
 
 test('R5 binds to the live head, removes only former facial triangles and tracks movement',{skip},async t=>{
@@ -77,4 +77,25 @@ test('some of his hair is white, most of it at the temples (owner 12/22)',{skip}
   assert.ok(temple>.2&&temple<.5,'greying, not white');
   assert.match(shader.fragmentShader,/whiten\(hairLight\(outgoingLight\),exposure\)/);
   assert.match(shader.vertexShader,/place=position;/);
+});
+
+test('the folds beside his mouth are eased, so warm side light leaves no smudge (owner 12/22)', () => {
+  const attr = (size, rows) => { const a = rows.map(r => r.slice()); return { count: a.length,
+    getX: i => a[i][0], getY: i => a[i][1], getZ: i => a[i][2], getW: i => a[i][3], setXYZ: (i, ...v) => { a[i] = v; } }; };
+  // A sheet of skin whose normals tip sharply one way beside the fold, the other way past it.
+  const detail = [], normal = [];
+  for (let x = -.34; x <= .34; x += .004) for (let y = -.3; y <= -.04; y += .004) {
+    detail.push([x, y, .42, 1]);
+    const lean = Math.abs(Math.abs(x) - .2) < .015 ? .6 : 0;
+    normal.push([lean, 0, Math.sqrt(1 - lean * lean)]);
+  }
+  const d = attr(4, detail), n = attr(3, normal);
+  easeMouthFolds({ attributes: { aDetail: d, normal: n } });
+  const at = (x, y) => detail.findIndex(p => Math.abs(p[0] - x) < .0021 && Math.abs(p[1] - y) < .0021);
+  for (const x of [-.2, .2]) assert.ok(n.getX(at(x, -.164)) < .36, 'the fold is much shallower');
+  for (const [x, y] of [[-.2, -.04], [0, -.216], [.2, -.3]]) {
+    const i = at(x, y);
+    assert.equal(n.getX(i), normal[i][0], 'lips, eyes and jaw are untouched');
+  }
+  for (let i = 0; i < detail.length; i += 97) assert.ok(Math.abs(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) - 1) < 1e-6);
 });

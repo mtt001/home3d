@@ -3,6 +3,40 @@
 // then four little-endian planes of signed index deltas. No image textures.
 import {unpack} from './asset_stream.js';
 
+// The scan folds the cheek sharply beside each mouth corner. Under a warm light from one side the
+// fold read as a dirty smudge, so its normals are eased towards their neighbourhood. Positions,
+// triangles and colour are untouched. Painted coordinates: the mouth corner is at about (.155,-.216).
+export const MOUTH_FOLD={x:.2,y:-.165,rx:.095,ry:.085,cell:.03,ease:.8};
+export function easeMouthFolds(g){
+  const d=g.attributes.aDetail,n=g.attributes.normal,{x,y,rx,ry,cell,ease}=MOUTH_FOLD;
+  const cells=new Map(),near=[];
+  for(let i=0;i<n.count;i++){
+    const u=d.getX(i),v=d.getY(i);
+    // Front skin only, a little wider than what is changed so the rim has neighbours to average.
+    if(d.getW(i)<.5||d.getW(i)>1.5||d.getZ(i)<.3||Math.abs(Math.abs(u)-x)>rx+2*cell||Math.abs(v-y)>ry+2*cell)continue;
+    near.push(i);
+    const a=Math.floor(u/cell),b=Math.floor(v/cell),fa=u/cell-a,fb=v/cell-b;
+    for(let p=0;p<2;p++)for(let q=0;q<2;q++){
+      const w=(p?fa:1-fa)*(q?fb:1-fb),key=(a+p)*1000+b+q;
+      const sum=cells.get(key)||cells.set(key,[0,0,0,0]).get(key);
+      sum[0]+=w*n.getX(i);sum[1]+=w*n.getY(i);sum[2]+=w*n.getZ(i);sum[3]+=w;
+    }
+  }
+  const out=near.map(i=>{
+    const u=d.getX(i),v=d.getY(i),far=Math.hypot((Math.abs(u)-x)/rx,(v-y)/ry);
+    if(far>=1)return null;
+    const a=Math.floor(u/cell),b=Math.floor(v/cell),fa=u/cell-a,fb=v/cell-b,mean=[0,0,0];
+    for(let p=0;p<2;p++)for(let q=0;q<2;q++){
+      const w=(p?fa:1-fa)*(q?fb:1-fb),sum=cells.get((a+p)*1000+b+q);
+      for(let k=0;k<3;k++)mean[k]+=w*sum[k]/(sum[3]||1);
+    }
+    const t=ease*(1-far*far*(3-2*far)),len=Math.hypot(...mean)||1;
+    const m=[n.getX(i),n.getY(i),n.getZ(i)].map((c,k)=>c+(mean[k]/len-c)*t),l=Math.hypot(...m)||1;
+    return [i,m[0]/l,m[1]/l,m[2]/l];
+  });
+  for(const e of out)if(e)n.setXYZ(...e);
+}
+
 export function decodePortrait(T, buffer) {
   const bytes=new Uint8Array(buffer);
   const end=bytes.indexOf(10);
@@ -35,6 +69,7 @@ export function decodePortrait(T, buffer) {
   }
   g.setIndex(new T.BufferAttribute(index,1));
   g.userData.coarse=base;
+  easeMouthFolds(g);
   g.computeBoundingSphere();
   return g;
 }
