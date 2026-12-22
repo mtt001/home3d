@@ -136,3 +136,14 @@ test('jog actual rig plants alternate feet without sliding and limits pelvic bou
   assert.ok(slip<.5);
   assert.ok(high-low>=1.5&&high-low<=3);
 });
+
+test('chest opener draws both long arms wide and behind a lifted chest',()=>{
+  const p=movePose(makePose(),STRETCH.find(m=>m.id==='chest'),7);
+  const shoulder=p.pf+58.6*Math.sin(p.trunk);
+  assert.ok(p.trunk<0&&p.protract<-3);
+  for(const h of p.hands){
+    assert.ok(Math.abs(h.s)>58,'arms open');
+    assert.ok(h.f<shoulder-18,'hands drawn back');
+    assert.ok(h.u>115&&h.u<130,'a little below the shoulders');
+  }
+});

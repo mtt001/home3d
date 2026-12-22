@@ -481,8 +481,10 @@ function mobility(o,move,t){
     hand(side,sign*(22-52*across),59-24*across,138+DIMS.rise+.45*breath,raise);
     hand(1-side,-sign*(22-17*assist),31-7.6*assist,109+DIMS.rise+16.8*assist,sm((edge-.36)/1.65));
   }else if(move.id==='chest'){
-    o.trunk=-.07*k;o.headUp=.04*k;
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*38,-24,95+DIMS.rise+breath);
+    // Lift the chest and draw the shoulder blades together while both
+    // long arms open wide and back, a little below shoulder height.
+    o.trunk=-.07*k;o.headUp=.07*k;o.protract=-3.5*k;
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*64,-19,119+DIMS.rise+breath);
   }else if(move.id==='hinge'){
     // Rotate from the hips, preserving the slight knee bend rather
     // than lowering into a squat. Let gravity take the hands down.
