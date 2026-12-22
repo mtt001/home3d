@@ -160,6 +160,16 @@ export function createLensGuard(T,camera,roots) {
     }
     return boxes;
   };
+  // Every solid part standing above the floor, built-in cabinets included, for
+  // the workout camera. Walls are bare meshes: the boom is already clipped there.
+  pick.solids=()=>{
+    const solids=[];
+    for (const root of roots()) {
+      if (!root.visible || root.isMesh || root.userData.isDog) continue;
+      for (const part of piece(root).parts) if (part.max.y>20) solids.push(part);
+    }
+    return solids;
+  };
   pick.whole=object=>{
     for (let o=object;o;o=o.parent) if (o.userData.id || o.userData.furniture) return piece(o).meshes;
     return null;

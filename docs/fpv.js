@@ -1059,7 +1059,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       else if (formView && OrbitGeometry.wallFraction) {
         view=formView.frame?.(standard,{state:exState,dt,point,yaw,orbit:orbit.state,
           clip:formClip, dislike:hold?undefined:screenOnLeft,
-          aspect:camera.aspect,still:reducedMotion.matches}) ?? standard;
+          boxes:smartCamera?lensGuard.solids:undefined,origin:avatarPosition,dogs:seenDogs.map(d=>({x:d.x,y:d.y+28,z:d.z})),
+          tan:Math.tan(camera.fov*Math.PI/360)/camera.zoom,aspect:camera.aspect,still:reducedMotion.matches}) ?? standard;
         if (view!==standard && exState.active) {
           const p=exState.pose, fwd=Math.sin(yaw), back=-Math.cos(yaw);
           const contact=(v,f,u)=>v.set(avatarPosition.x+f*fwd,u,avatarPosition.z+f*back);

@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createFormView } from './fpv_workout.js';
+import { envelope, rateView } from './fpv_workout_view.js';
+import { FITNESS, movePose, makePose } from './avatar_exercise.js';
+
+const point={x:0,y:0}, origin={x:0,z:0}, yaw=Math.PI, tan=Math.tan(73*Math.PI/360), aspect=4/3;
+const normal={dx:0,dz:-300,y:200,targetX:0,targetY:90,targetZ:0};
+const still={yaw:0,pitch:0,scale:1};
+const move=(id,time=0)=>({active:true,move:id,pose:movePose(makePose(),FITNESS.find(m=>m.id===id),time)});
+const shoot=(view,id,extra={})=>view.frame(normal,{state:move(id),dt:1/60,point,origin,yaw,aspect,tan,
+  orbit:still,clip:()=>1,...extra});
+const settle=(view,id,extra,frames=300)=>{let v;for(let i=0;i<frames;i++)v=shoot(view,id,extra);return v;};
+const rate=(v,id,boxes)=>{
+  const body=envelope(id).points.map(p=>({x:-p.s*Math.cos(yaw)+p.f*Math.sin(yaw),y:p.u,z:-p.s*Math.sin(yaw)-p.f*Math.cos(yaw)}));
+  return rateView({eye:{x:v.dx,y:v.y,z:v.dz},target:{x:v.targetX,y:v.targetY,z:v.targetZ},tan,aspect,boxes,body});
+};
+// A cabinet panel between the usual workout camera and him, to one side.
+function cabinet(id) {
+  const v=settle(createFormView(),id);
+  const x=v.dx*.62+v.targetX*.38, z=v.dz*.62+v.targetZ*.38, across=Math.hypot(v.dx-v.targetX,v.dz-v.targetZ);
+  const sx=-(v.dz-v.targetZ)/across*55, sz=(v.dx-v.targetX)/across*55;
+  return [{min:{x:x+sx-28,y:0,z:z+sz-28},max:{x:x+sx+28,y:130,z:z+sz+28}}];
+}
+
+test('furniture close to the workout lens moves the shot instead of filling the picture',()=>{
+  for (const id of ['squat','pushup','lunge']) {
+    const boxes=cabinet(id);
+    const before=rate(settle(createFormView(),id),id,boxes);
+    assert.ok(before.near>.1,id+' fixture covers '+before.near);
+    const after=rate(settle(createFormView(),id,{boxes:()=>boxes}),id,boxes);
+    assert.ok(after.near<=.1,id+' near '+after.near);
+    assert.equal(after.out,0,id+' out of frame');
+    assert.equal(after.covered,0,id+' hidden');
+  }
+});
+
+test('the furniture choice is made at move changes, eases in, and leaves a steered camera alone',()=>{
+  let reads=0;
+  const squat=cabinet('squat'), boxes=()=>{reads++;return squat;};
+  const view=createFormView();
+  settle(view,'squat',{boxes},120);
+  assert.equal(reads,1);
+  let last=shoot(view,'squat',{boxes}), worst=0;
+  for (const id of ['lunge','pushup','squat']) for (let i=0;i<200;i++) {
+    const v=shoot(view,id,{boxes});
+    worst=Math.max(worst,Math.hypot(v.dx-last.dx,v.dz-last.dz,v.y-last.y));last=v;
+  }
+  assert.equal(reads,4);
+  assert.ok(worst<14,'largest 60Hz movement '+worst);
+  // Two fingers or a drag: the same view as with no furniture at all.
+  const orbit={yaw:.4,pitch:0,scale:1,panX:0,panY:0};
+  assert.deepEqual(settle(createFormView(),'squat',{boxes,orbit}),settle(createFormView(),'squat',{orbit}));
+  assert.equal(reads,4);
+});
+
+test('the frame the chooser checks covers raised hands and the planted shoes',()=>{
+  const reach=envelope('reach').points, plank=envelope('plank');
+  assert.ok(Math.max(...reach.map(p=>p.u))>195);
+  assert.ok(Math.min(...reach.map(p=>p.u))<=2);
+  assert.equal(plank.floor,1);
+  assert.ok(Math.max(...plank.points.map(p=>p.f))-Math.min(...plank.points.map(p=>p.f))>130);
+});

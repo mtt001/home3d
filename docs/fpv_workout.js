@@ -3,6 +3,7 @@
 import { SPACE } from './avatar_exercise.js';
 import * as Exercises from './avatar_exercise.js';
 import * as RouteMotion from './fpv_route.js';
+import * as ViewChoice from './fpv_workout_view.js';
 
 const forwardOf = (yaw) => ({ x: Math.sin(yaw), y: -Math.cos(yaw) });
 const rightOf = (yaw) => ({ x: Math.cos(yaw), y: Math.sin(yaw) });
@@ -95,24 +96,87 @@ function framing(point,yaw,clip,dislike) {
 
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
-  let arc=0, split=0, high=0;
+  let arc=0, split=0, high=0, chosen='';
+  // The furniture correction: chosen, then eased twice so it starts and ends gently.
+  const none=()=>({turn:0,reach:1,rise:0});
+  let goal=none(), mid=none(), now=none();
   function reset(){
     side=blend=flat=ahead=split=high=0;
+    chosen=''; goal=none(); mid=none(); now=none();
   }
   function setMode(value) {
     if (['auto','side','front','follow'].includes(value)) mode=value;
   }
-  function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false}) {
+  // Where the eye and the point it looks at end up, `lens` being the settled
+  // values or the ones on the way there.
+  function boom({point,yaw,orbit,clip,aspect},{a,tx,tz,targetY,flat,high,reach,rise,normal,weight}) {
+    const radius=Math.max(mix(208,174,flat),mix(123,187,flat)/Math.max(.38,aspect))*reach/orbit.scale;
+    const pitch=Math.max(.055,Math.min(1.1,mix(.17+.16*high,.35,flat)+orbit.pitch));
+    const r=normal?mix(Math.hypot(normal.dx-normal.targetX,normal.dz-normal.targetZ),radius*Math.cos(pitch),weight):radius*Math.cos(pitch);
+    const ray=offset(a,r), origin={x:point.x+tx,y:point.y+tz};
+    const direct=clip(origin,ray.dx,ray.dz);
+    const margin=clip(origin,ray.dx,ray.dz,true);
+    const fraction=mix(direct,margin,ease(limit01(weight*6)));
+    // In a tight corner gain a little height rather than cutting the
+    // owner's shoes out of the view or sending the camera through plaster.
+    const lift=Math.min(105,(1-fraction)*radius*.85);
+    return {dx:tx+ray.dx*fraction, dz:tz+ray.dz*fraction, y:Math.min(246,targetY+radius*Math.sin(pitch)+lift+rise)};
+  }
+  // Pick the furniture correction for this move from where the shot will settle.
+  function choose(input,move,sides) {
+    const {point,yaw,orbit,origin,boxes,dogs,tan,aspect}=input;
+    const {points,floor}=ViewChoice.envelope(move);
+    const fwd=forwardOf(yaw);
+    const world=p=>({x:origin.x+p.f*fwd.x+p.s*fwd.y, y:p.u, z:origin.z+p.f*fwd.y-p.s*fwd.x});
+    const scene={tan,aspect,boxes,dogs,body:points.map(world)};
+    const longStep=move==='hipFront';
+    const room=longStep ? (mode==='front' ? 61 : 37) : move==='lunge' ? 29 : move==='heelDig' ? 20 : 8;
+    const depth=mix(room,79,floor), splits=longStep&&mode==='front'?1:0;
+    const profileAngle=profile.has(move)?1.69:frontal.has(move)?2.70:2.10;
+    const want=mode==='side'?Math.PI/2:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
+    const tx=fwd.x*depth, tz=fwd.y*depth, targetY=mix(91-9*splits,34,floor);
+    let best=null;
+    for (const candidate of sides) {
+      const place=(turn,reach,rise)=>{
+        const v=boom(input,{a:candidate*want-yaw-orbit.yaw+candidate*turn,tx,tz,targetY,flat:floor,
+          high:move==='shoulderRoll'?1:0,reach,rise,weight:1});
+        return {eye:{x:origin.x+v.dx,y:v.y,z:origin.z+v.dz},target:{x:origin.x+tx,y:targetY,z:origin.z+tz}};
+      };
+      // An explicit side or front view only gets a small correction.
+      const found=ViewChoice.chooseView(place,scene,{turns:mode==='auto'?undefined:[0,-20,20],
+        from:sides.length>1?null:goal});
+      // The side chosen for the open floor keeps a small preference.
+      const cost=found.cost+(candidate===sides[0]?0:12);
+      if (!best || cost<best.cost) best={...found,cost,side:candidate};
+    }
+    return best;
+  }
+  function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false,
+      boxes,origin,dogs,tan=Math.tan(73*Math.PI/360)}) {
     const active=!!state?.active && mode!=='follow';
     if (!active && !blend) return normal;
     const elapsed=Math.max(0,Math.min(.1,dt));
     const pose=state?.pose, f=forwardOf(yaw);
     const original=Math.atan2(normal.dx,normal.dz);
-    if (!side && active) {
-      side=framing(point,yaw,clip,dislike);
+    const fresh=!side && active;
+    if (fresh) side=framing(point,yaw,clip,dislike);
+    // Choose again only when the move or view changes, and never while the
+    // viewer has moved the camera: their adjustment stays on the same shot.
+    const steered=orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1;
+    const key=state?.move+':'+mode;
+    if (active && boxes && state.move && key!==chosen && !steered) {
+      const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:boxes(),dogs,tan},state.move,
+        fresh?[side,-side]:[side]);
+      chosen=key; side=found.side; goal={turn:found.turn,reach:found.reach,rise:found.rise};
+      // Nothing is on screen yet: the way in eases by itself.
+      if (fresh) { mid={...goal}; now={...goal}; }
+    }
+    if (fresh) {
       arc=shortest(side*2.08-yaw-orbit.yaw-original);
       angle=turning=side*2.08;
     }
+    const follow=still?1:1-Math.exp(-elapsed*3.5);
+    for (const k of ['turn','reach','rise']) { mid[k]=mix(mid[k],goal[k],follow); now[k]=mix(now[k],mid[k],follow); }
     const rise=still?1:1-Math.exp(-elapsed*4);
     if (active) {
       // Use the hands' support, not the rep phase, so breathing and
@@ -148,22 +212,13 @@ export function createFormView() {
     const difference=bearing-original;
     if (blend===1) arc=shortest(difference);
     else arc+=shortest(difference-arc);
-    const a=original+arc*weight;
+    const a=original+arc*weight+side*now.turn*weight;
     const tx=mix(normal.targetX,f.x*ahead,weight);
     const tz=mix(normal.targetZ,f.y*ahead,weight);
     const targetY=mix(normal.targetY,mix(91-9*split,34,flat),weight);
-    const radius=Math.max(mix(208,174,flat),mix(123,187,flat)/Math.max(.38,aspect))/orbit.scale;
-    const pitch=Math.max(.055,Math.min(1.1,mix(.17+.16*high,.35,flat)+orbit.pitch));
-    const r=mix(Math.hypot(normal.dx-normal.targetX,normal.dz-normal.targetZ),radius*Math.cos(pitch),weight);
-    const ray=offset(a,r), origin={x:point.x+tx,y:point.y+tz};
-    const direct=clip(origin,ray.dx,ray.dz);
-    const margin=clip(origin,ray.dx,ray.dz,true);
-    const fraction=mix(direct,margin,ease(limit01(weight*6)));
-    const dx=tx+ray.dx*fraction, dz=tz+ray.dz*fraction;
-    // In a tight corner gain a little height rather than cutting the
-    // owner's shoes out of the view or sending the camera through plaster.
-    const lift=Math.min(105,(1-fraction)*radius*.85);
-    const y=mix(normal.y,Math.min(246,targetY+radius*Math.sin(pitch)+lift),weight);
+    const eye=boom({point,yaw,orbit,clip,aspect},{a,tx,tz,targetY,flat,high,
+      reach:mix(1,now.reach,weight),rise:now.rise,normal,weight});
+    const {dx,dz}=eye, y=mix(normal.y,eye.y,weight);
     return {dx,dz,y,targetX:tx,targetY,targetZ:tz};
   }
   return {frame,reset,setMode,get mode(){return mode;}};
