@@ -263,7 +263,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(worldEnabled()!==previous.worldEnabled)world.setEnabled(previous.worldEnabled);
       previous.restoreFog();
       camera.position.copy(previous.p);controls.target.copy(previous.t);
-      camera.fov=previous.fov;camera.zoom=previous.zoom;camera.near=baseNear;camera.far=baseFar;camera.updateProjectionMatrix();
+      camera.fov=previous.fov;camera.zoom=previous.zoom;camera.near=baseNear;camera.far=baseFar;clearDoor(false);camera.updateProjectionMatrix();
       controls.enabled=previous.controlsEnabled;controls.update();previous=null;
     }
     // Last, on top of the restored view: whoever started this walk may take the page somewhere else.
@@ -462,6 +462,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   // The 1F lobby door: opens early and stays open while the party or the lens is near (never half-swung across the lens).
   let previousTime=-1, previousDogs=[];
   const openLeaf=solids.lobbyDoorLeaf?.(true);
+  // The 1F door pane is solid on a walk. In the lobby view he goes out behind it, so there it is glass again.
+  let doorPane=null,paneWas=null;
+  function clearDoor(on){
+    if(on===!!paneWas)return;
+    doorPane??=scene.children.find(o=>o.name==='4C lower floors')?.children.find(o=>o.material?.color?.getHex()===0x415356)?.material;
+    if(!doorPane)return;
+    const set=([opacity,transparent,depthWrite])=>{Object.assign(doorPane,{opacity,transparent,depthWrite});doorPane.needsUpdate=true;};
+    if(on){paneWas=[doorPane.opacity,doorPane.transparent,doorPane.depthWrite];set([.22,true,false]);}else{set(paneWas);paneWas=null;}
+  }
   let lobbyOpen=false,lobbyAmount=0,lastDogs=[],lastCamera=null,lobbyLeaf=null;
   let inSection=false;
   const gaitFeeds=[createGaitFeed(),createGaitFeed()],dogTurns=[createHeadingSmoother({rate:9}),createHeadingSmoother({rate:9})];
@@ -517,6 +526,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Round the lift ride one still side view takes over (not in first person). A drag only nudges it (liftSectionDrag).
     const liftSide=mode.value==='follow'?liftSectionView(journey.segments,s,camera.aspect||1):null;
     const section=liftSide??(mode.value==='follow'?stairSectionView(journey,s,camera.aspect||1):null);
+    clearDoor(!!section?.clearDoor);
     const sectionCut=!!section!==inSection;inSection=!!section;
     // Into and out of it is a clean cut: nothing eases from the other lens.
     if(sectionCut){transition=createJourneyTransition();lastCamera=null;seamSmoother.reset();overheadHold.reset();clipAim.reset();}
@@ -878,7 +888,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Coming home, the door wall stands between the lens on the landing side and the owner in the doorway.
     const atDoor=mode.value==='follow'&&!section&&!!s.homeward&&y===0&&(s.type==='entry-open'||s.type==='indoor-walk'&&x>945);
     // The side view's near plane is the cut through the car's south side.
-    const near=onStairs||atDoor?stairCutNear(eased.camera,eased.target,partyPositions,baseNear):section?Math.max(baseNear,eased.camera[2]-(section.cutZ??SECTION_CUT_Z)):baseNear;
+    const near=onStairs||atDoor?stairCutNear(eased.camera,eased.target,partyPositions,baseNear):
+      section?section.nearCm??(liftSide||section.cutZ?Math.max(baseNear,eased.camera[2]-(section.cutZ??SECTION_CUT_Z)):baseNear):baseNear;
     const far=section?.farZ!=null?eased.camera[2]-section.farZ:baseFar;
     if(Math.abs(camera.near-near)>.5||Math.abs(camera.far-far)>.5){camera.near=near;camera.far=far;camera.updateProjectionMatrix();}
     // Prepare the see-through shaders on the first frame of a walk, in the background: compiled on the first stair they

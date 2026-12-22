@@ -17,22 +17,33 @@ function walk(access,visit){
     }
   }
 }
-test('stairs: a still side view that never turns, with one cut in and one out each way',()=>{
-  let cuts=0,frames=0,worst=0;
+const kind=v=>!v?'walk':v.cutZ!=null?'side':v.clearDoor?'lobby':'landing';
+const unit=v=>{const d=v.target.map((n,k)=>n-v.camera[k]),l=Math.hypot(...d);return d.map(n=>n/l);};
+// Share of the picture height a 170 cm man at `p` takes through view `v`.
+const share=(v,p)=>{const f=unit(v),d=[p[0],p[1]+85,p[2]].reduce((a,n,k)=>a+(n-v.camera[k])*f[k],0);return 170/(2*d*Math.tan(v.fov*Math.PI/360));};
+test('stairs: a still landing view, a still side view and the lobby view, two cuts between them each way',()=>{
+  const seen=[];let frames=0,worst=0,turn=0,small=1;
   walk('stairs',({j,s,prev})=>{
-    const v=stairSectionView(j,s);
-    if(s.type==='stairs')assert.ok(v,'the stairs are watched by the side view');
-    if(prev&&!!v!==!!prev.view)cuts++;
+    const v=stairSectionView(j,s),k=kind(v);
+    if(s.type==='stairs')assert.ok(v,'the stairs are watched by a section view');
+    if(seen.at(-1)!==k)seen.push(k);
     if(!v)return;
     frames++;
-    assert.equal(v.camera[0],v.target[0]);          // looking straight north, so the lens never yaws
-    assert.ok(v.camera[2]>v.cutZ&&v.cutZ>s.position[2],'he is beyond the cut');
-    if(prev?.view&&Math.abs(s.time-prev.s.time-DT)<1e-6){
-      worst=Math.max(worst,Math.hypot(...v.camera.map((n,k)=>n-prev.view.camera[k]))/DT);
+    if(k==='side'){
+      assert.equal(v.camera[0],v.target[0]);          // looking straight north, so the lens never yaws
+      assert.ok(v.camera[2]>v.cutZ&&v.cutZ>s.position[2],'he is beyond the cut');
+    }else small=Math.min(small,share(v,s.position));
+    if(prev?.view&&kind(prev.view)===k&&Math.abs(s.time-prev.s.time-DT)<1e-6){
+      worst=Math.max(worst,Math.hypot(...v.camera.map((n,i)=>n-prev.view.camera[i]))/DT);
+      const dot=unit(v).reduce((a,n,i)=>a+n*unit(prev.view)[i],0);
+      turn=Math.max(turn,Math.acos(Math.min(1,dot))*180/Math.PI/DT);
     }
   });
-  assert.equal(cuts,4);assert.ok(frames>1000);
+  assert.deepEqual(seen,['walk','landing','side','lobby','walk','lobby','side','landing','walk']);
+  assert.ok(frames>1000);
   assert.ok(worst<300,`the view slides at ${worst.toFixed(0)} cm/s`);
+  assert.ok(turn<150,`the view turns at ${turn.toFixed(0)} deg/s`);
+  assert.ok(small>=.3,`off the flights he is only ${(100*small).toFixed(0)}% of the picture height`);
 });
 test('stairs: the lift walk has no stair view',()=>{
   walk('lift',({j,s})=>assert.equal(stairSectionView(j,s),null));

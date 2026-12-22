@@ -1,4 +1,4 @@
-import {coreFlights,coreLanding,flightTreadTop} from '../building_core.js';
+import {CORE,coreFlights,coreLanding,flightTreadTop} from '../building_core.js';
 // Stair helpers for the walking journey (pure functions of plan-cm positions).
 
 // How far behind the owner (path cm) the follow camera stands on the stairs. Far enough that the
@@ -135,21 +135,50 @@ export function stairCutNear(camera,target,party,base=10){
 // view from the south, looking straight north through the stairwell, with the near plane taking away whatever stands south
 // of the party. The lens never turns; it sinks or rises with them, and only backs off south when they are south of the
 // stairwell (the 4F landing). One cut in, one cut out.
-export const STAIR_VIEW_FOV=50,STAIR_VIEW_X=1142,STAIR_VIEW_Z=143,STAIR_CUT_Z=197,STAIR_CUT_CLEAR=40,STAIR_VIEW_AFTER=1.4;
-// Beyond the stairwell's north wall nothing is drawn: the neighbourhood behind would add draw calls and noise.
-export const STAIR_FAR_Z=-420,STAIR_FAR_CLEAR=80;
+export const STAIR_VIEW_FOV=50,STAIR_VIEW_X=1142,STAIR_VIEW_Z=143,STAIR_CUT_Z=197,STAIR_CUT_CLEAR=40;
+// Far behind the stairwell nothing is drawn. It reaches past the 1F door, or the open door shows as a patch of sky.
+export const STAIR_FAR_Z=-1400,STAIR_FAR_CLEAR=80;
+// Off the flights the side view would show the house cut open (the flat beside the 4F landing, sky under the 1F floor), so
+// the walk to and from the stairs has its own still view: on the 4F landing from just inside the stairwell looking south at
+// him, and in the 1F lobby from further south looking north to the door. One clean cut where it meets the side view.
+export const LANDING_EDGE_Z=300,LANDING_NEAR=245,LOBBY_TAIL=1.4;
+function landingView(){
+  // The near plane takes the stair door and its lattice away, so nothing stands in the foreground.
+  return {camera:[1095,215,40],target:[1080,65,470],fov:STAIR_VIEW_FOV,nearCm:LANDING_NEAR};
+}
+// In the 1F lobby the lens stands by the west wall, level with the flight, and turns gently with him and the dogs, from the
+// moment he is on the ground flight (which runs away from the side view, behind the half landing) to the door.
+const LOBBY_EYE=[958,250,-40];
+function lobbyView(journey,s){
+  const floor=CORE.floorHeights[0],p=s.position,back=journey.trail(105);
+  const aim=p.map((v,i)=>(v+back[i])/2);
+  // Up the flight it rises with them and looks a little down: above the one-storey hall there is only sky.
+  const height=Math.max(floor+LOBBY_EYE[1],Math.min(floor+350,aim[1]+190));
+  return {camera:[LOBBY_EYE[0],height,LOBBY_EYE[2]],target:[aim[0],aim[1]+60,aim[2]],fov:STAIR_VIEW_FOV,clearDoor:true};
+}
+// On the ground flight: east of the lobby, north of the half landing and below it.
+export const onGroundFlight=([x,y,z])=>x>=CORE.stair1F.x0&&z<CORE.stair1F.landingZ0&&y<coreLanding(0).y-1;
 export function stairSectionView(journey,s,aspect=4/3){
-  const {segments}=journey,i=s.segment;
-  // Out of the 1F door he walks straight away from this lens: it holds on for a moment (as the lift view does).
-  const leaving=s.type==='courtyard'&&segments[i-1]?.type==='indoor-walk'&&segments[i-2]?.type==='stairs'&&s.time-segments[i].start<STAIR_VIEW_AFTER;
-  if(!(s.type==='stairs'||leaving||s.type==='indoor-walk'&&(segments[i-1]?.type==='stairs'||segments[i+1]?.type==='stairs')))return null;
+  const {segments}=journey,i=s.segment,[,y,z]=s.position;
+  const beside=s.type==='indoor-walk'&&(segments[i-1]?.type==='stairs'||segments[i+1]?.type==='stairs');
+  // Shutting the flat's door before the stairs, and opening it after them, he is on the landing too.
+  const atDoor=s.type==='entry-close'&&segments[i+2]?.type==='stairs'||s.type==='entry-open'&&segments[i-2]?.type==='stairs';
+  // Out of the 1F door the lobby view holds a moment longer: the follow camera would swing round him in the doorway.
+  const leaving=s.type==='courtyard'&&segments[i-2]?.type==='stairs'&&s.time-segments[i].start<LOBBY_TAIL;
+  if(leaving||beside&&y<CORE.floorHeights[1]||s.type==='stairs'&&onGroundFlight(s.position))return lobbyView(journey,s);
+  if((beside||atDoor)&&z>=LANDING_EDGE_Z)return landingView();
+  if(!(s.type==='stairs'||beside))return null;
   // The dogs trail him along the path: framing from the path keeps the view a smooth function of story time.
   const back=[70,105,140].map(d=>journey.trail(d));
-  const [x,y,z]=s.position,half=Math.tan(STAIR_VIEW_FOV*Math.PI/360);
-  const reach=Math.max(420,520/(aspect||1))/(2*half);
+  const half=Math.tan(STAIR_VIEW_FOV*Math.PI/360);
+  // Only as wide as the stairwell, whose side walls then close the picture: no flat beside it and no sky.
+  const reach=Math.max(300,400/(aspect||1))/(2*half);
   const aim=(y+back[1][1])/2+90;
-  const south=Math.max(z,back[0][2],back[2][2]);
-  return {camera:[STAIR_VIEW_X,aim+28,Math.max(STAIR_VIEW_Z,south)+reach],target:[STAIR_VIEW_X,aim,Math.max(STAIR_VIEW_Z,south)],
+  // On the 4F landing the cut stays at the stair door, whichever way they walk, so no half-cut corridor fittings hang in the
+  // air; it eases off over the first metre and a half of the flight.
+  const top=Math.max(0,Math.min(1,(y-CORE.floorHeights[3])/150+1));
+  const south=Math.max(STAIR_VIEW_Z,z,back[0][2],back[2][2],STAIR_VIEW_Z+(LANDING_EDGE_Z-STAIR_VIEW_Z)*top);
+  return {camera:[STAIR_VIEW_X,aim+110,south+reach],target:[STAIR_VIEW_X,aim,south],
     fov:STAIR_VIEW_FOV,cutZ:Math.max(STAIR_CUT_Z,south+STAIR_CUT_CLEAR),
     farZ:Math.min(STAIR_FAR_Z,Math.min(z,back[0][2],back[2][2])-STAIR_FAR_CLEAR)};
 }
