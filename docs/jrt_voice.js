@@ -130,7 +130,7 @@ export function installVoice(ui) {
     wanted = enabled = true; paint(); remember();
   };
   const cue = (event) => {
-    const { id, action, result } = event.detail || {};
+    const { id, action, result, times = 3 } = event.detail || {};
     const answer = (played, reason = '') => { if (result) Object.assign(result, { played, reason }); };
     if (quietHours()) return answer(false, '🌙 21:00–06:00 安靜時間，狗狗不叫');
     if (!wanted) return answer(false, '叫聲已關閉：到「狗狗互動」打開 🔊 叫聲');
@@ -152,7 +152,7 @@ export function installVoice(ui) {
     // Real barks: a Jack Russell 「汪」 is a short, bright, rough burst around 550–750 Hz with
     // vocal formants near 1 and 2.4 kHz (owner 12/21: the old low sawtooth sounded strange).
     if (!huff && !squeak) {
-      const count = action === 'bark' ? 3 : bursts;
+      const count = action === 'bark' ? times : bursts;
       for (let i = 0; i < count; i++) {
         const gap = action === 'bark' ? .3 : action === 'invite' ? .2 : .16;
         yap(context.currentTime + .01 + i * (gap + Math.random() * .04), (second ? 1.18 : 1) * (1 - .04 * i), action === 'bark' ? 1 : .8);

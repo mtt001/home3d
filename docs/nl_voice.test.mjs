@@ -50,3 +50,18 @@ test('去玩玩 runs, hops and frees the dogs in the real home (owner 12/22)', a
     for (const i of dog === 2 ? [0, 1] : [dog]) { assert.ok(far[i] > 50, 'ran ' + far[i]); assert.ok(!b.isPlaying(b.poses[i].id)); }
   }
 });
+
+test('a dog command is answered with one bark; owner commands and 「瑪吉叫」 are not', async () => {
+  const {runPlan} = await import('./nl_actions.js');
+  const old = [globalThis.dispatchEvent, globalThis.CustomEvent], barks = [];
+  globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o.detail; } };
+  globalThis.dispatchEvent = e => { if (e.detail?.action === 'bark') barks.push([e.detail.id, e.detail.times]); return true; };
+  try {
+    const run = t => { barks.length = 0; try { runPlan(parse(t).steps, {allowed: () => false}); } catch {} return barks.slice(); };
+    assert.deepEqual(run('瑪吉找球球'), [['狗-1', 1]]);
+    assert.deepEqual(run('莎拉坐下'), [['狗-2', 1]]);
+    assert.deepEqual(run('去玩玩'), [['狗-1', 1]]);
+    assert.deepEqual(run('關燈'), []);
+    assert.deepEqual(run('瑪吉叫'), []);
+  } finally { [globalThis.dispatchEvent, globalThis.CustomEvent] = old; }
+});

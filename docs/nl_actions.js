@@ -197,7 +197,15 @@ export function fetchAfterWalk(step,ctx,ticket){
     if(!at)return ticket.fail('已離開室內，沒有玩球');
     if(inLiving(at)&&!fpv.playBlocked&&!fpv.ownerActivity){
       const game=play.runCommand(step.kind,ids[step.dog]||'');
-      return game?.state==='fail'?ticket.fail(game.detail):ticket.done();
+      if(step.kind!=='search'||!game)return game?.state==='fail'?ticket.fail(game.detail):ticket.done();
+      // Finished only when the ball lies at his feet, not when she sets off.
+      ticket.stop=()=>{clearTimeout(timer);if(game.state==='running')game.cancel();};
+      return (function follow(){
+        if(ticket.state!=='running')return;
+        if(game.state==='running'){ticket.progress(game.detail||'在找球');timer=setTimeout(follow,200);return;}
+        ticket.stop=()=>{};
+        if(game.state==='done')ticket.done();else ticket.fail(game.detail||'找球中斷了');
+      })();
     }
     if(Date.now()>deadline)halt();
     if(Date.now()>deadline)return ticket.fail('主人走不到客廳，請先移開通道上的東西');
@@ -237,6 +245,10 @@ export function dispatch(step,ctx){
 // Each child keeps its native feedback and cancellation. No fixed-duration
 // guesses about when an animation, route or interaction has finished.
 export function runPlan(steps,ctx){
+  // One bark says 「聽到了」 (owner 12/22). The bark module keeps the quiet hours.
+  const dog=steps.find(s=>s.dog!=null);
+  if(dog&&dog.kind!=='bark'&&steps[0]===dog&&globalThis.CustomEvent)
+    globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id:ids[dog.dog]||ids[0],action:'bark',times:1}}));
   const run=step=>dispatch(step,ctx);
   if(steps.length===1)return sequence(steps,run);
   const plan=command(steps.map(s=>s.label).join(' › '),'連續指令',t=>{

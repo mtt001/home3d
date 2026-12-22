@@ -139,7 +139,10 @@ export function install(ctx){
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
   // A browser without the Chinese speech pack refuses on-device recognition. It used to fail in
   // silence and look as if it were listening (owner's MacBook 12/22); now it goes online and says so.
-  let onDevice=true;
+  let onDevice=true,checked;
+  const ONLINE='改用線上語音辨識（這個瀏覽器沒有中文語音包）';
+  const checkPack=()=>checked||=Promise.resolve().then(()=>Speech.available?.({langs:['zh-TW'],processLocally:true}))
+    .then(state=>{if(state&&state!=='available')onDevice=false;}).catch(()=>{});
   // Comparing by sound needs a 20 KB table, so it loads only once someone speaks.
   let matcher;
   const loadMatcher=()=>import('./voice_match.js').then(m=>matcher=m.match).catch(()=>{});
@@ -209,9 +212,13 @@ export function install(ctx){
     ctx.stage.classList.toggle('voice-listening',listening);
   };
   const STATE={received:'收到，準備中…',running:'執行中…',done:'✓ 完成',fail:'✕ 沒有完成',cancel:'已取消'};
+  // The microphone also hears the dogs. Their bark must not come back as the command 「汪汪」.
+  let barkedAt=-Infinity;
+  globalThis.addEventListener?.('home3d:dog-cue',e=>{if(e.detail?.action==='bark')barkedAt=performance.now();});
+  const echo=t=>performance.now()-barkedAt<4000&&/^[汪旺王嗚喔哦歐\s。！!]+$/.test(t);
   function heard(said){
     said=[said].flat().map(t=>t.trim()).filter(Boolean);
-    const text=said[0];if(!text)return;
+    const text=said[0];if(!text||echo(text))return;
     const {result,choices:near,why}=resolve(said);
     clearInterval(watch);
     if(!result){
@@ -238,16 +245,21 @@ export function install(ctx){
   }
   globalThis.__heard=t=>heard(t);
   function listen(){
-    if(!listening)return;
+    if(!listening||listener)return;
     try{
       const r=listener=new Speech();let began=performance.now();
       r.lang='zh-TW';r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
       if('processLocally' in r)r.processLocally=onDevice;
-      let sound=false,problem='';
+      let sound=false,problem='',deaf;
       const silent=setTimeout(()=>{if(listener===r&&!sound&&hud.dataset.mode==='listen')hudShow('listen','🎙️ 還沒收到聲音','請檢查麥克風是否靜音，或瀏覽器選到別的麥克風');},8000);
-      r.onsoundstart=r.onspeechstart=()=>{if(!sound){sound=true;if(hud.dataset.mode==='listen')idle();}};
+      r.onsoundstart=r.onspeechstart=()=>{
+        if(!sound){sound=true;if(hud.dataset.mode==='listen')idle();}
+        // Hears speech but writes nothing down: the local recogniser is not working.
+        if(r.processLocally&&!deaf)deaf=setTimeout(()=>{if(listener===r&&onDevice){onDevice=false;shortRuns=0;began=-Infinity;say('本機語音沒有反應，改用線上辨識，請再說一次',3500);r.abort();}},7000);
+      };
       try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';}catch{}
       r.onresult=e=>{
+        clearTimeout(deaf);sound=deaf=true;
         for(let i=e.resultIndex;i<e.results.length;i++){
           const t=e.results[i][0].transcript;
           if(e.results[i].isFinal){shortRuns=0;heard(texts(e.results[i]));}
@@ -258,14 +270,14 @@ export function install(ctx){
         if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){
           stopListening();say(e.error==='audio-capture'?'找不到麥克風，請檢查系統的聲音輸入':'請允許麥克風權限後再按 🎤',6000,'miss');
         }else if(e.error==='language-not-supported'){
-          if(onDevice&&'processLocally' in r){onDevice=false;shortRuns=0;began=-Infinity;say('改用線上語音辨識（這個瀏覽器沒有中文語音包）',3500);}
+          if(onDevice&&'processLocally' in r){onDevice=false;shortRuns=0;began=-Infinity;say(ONLINE,3500);}
           else{stopListening();say('這個瀏覽器不支援中文語音，請改用指令打字',6000,'miss');}
         }else if(e.error==='network')problem='線上語音辨識連不上，請檢查網路或 VPN，或改用 Safari';
       };
       // Safari ends a session after a pause; restart while the user wants to listen,
       // backing off when sessions end at once so a failing mic cannot spin the page.
       r.onend=()=>{
-        clearTimeout(silent);
+        clearTimeout(silent);clearTimeout(deaf);
         if(listener!==r)return;listener=null;if(!listening)return;
         if(problem){stopListening();say(problem,8000,'miss');return;}
         shortRuns=performance.now()-began<1500?shortRuns+1:0;
@@ -286,7 +298,7 @@ export function install(ctx){
     mic.title='語音指令（由瀏覽器辨識）：瑪吉過來・瑪吉叫・坐下・蹦蹦轉一圈';
     mic.onclick=()=>{
       if(listening){stopListening();say('語音已關閉',1500);return;}
-      listening=true;shortRuns=0;loadMatcher();paintMic();idle();listen();
+      listening=true;shortRuns=0;loadMatcher();paintMic();idle();checkPack().then(listen);
     };
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&listening)stopListening();});
     paintMic();

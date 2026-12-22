@@ -22,7 +22,8 @@ export function withinReach(player,dog,brain){
 }
 export function createDogPlay(){
   let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
-  let trail=[],bowls=[];
+  let trail=[],bowls=[],barked=false;
+  const bark=(id,times)=>globalThis.CustomEvent&&globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bark',times}}));
   const dog=()=>pack[0];
   const set=s=>{
     phase=s;age=0;
@@ -167,8 +168,22 @@ export function createDogPlay(){
         }
         break;
       case 'find':
+        // Found: pick it up and take it to him (owner 12/22). With no room beside him she just sits by it.
         if(age>6)stop();
-        else if(age>1.15&&p.state!=='sit')hold(p,owner,'sit');
+        else if(age>1.15&&p.state!=='sit'){
+          const spot=ball();
+          if(player)owner={...player};
+          back=spots(brain.poses.filter(d=>visible(d.id)&&d.id!==p.id)).sort((a,b)=>dist(p,a)-dist(p,b))[0];
+          if(back&&brain.findDogPath(p.id,back).length){landing={x:spot.x,y:spot.y};hold(p,landing,'eat');set('pick');}
+          else hold(p,owner,'sit');
+        }
+        break;
+      case 'drop':
+        if(age>.85){hold(p,owner,'sit');set('proud');barked=false;}
+        break;
+      case 'proud':
+        if(!barked&&age>.7){barked=true;bark(p.id,2);}
+        if(age>4){stop();idle=-22;}
         break;
       case 'come':
         if(arrived&&(!other||other.playArrived)){
@@ -198,7 +213,7 @@ export function createDogPlay(){
         }
         break;
       case 'carry':
-        if(arrived){hold(p,owner,'stand');set('give');}
+        if(arrived){hold(p,owner,'stand');set(mode==='search'?'drop':'give');}
         break;
       case 'give':
         if(age>1.15){
@@ -230,6 +245,9 @@ export function createDogPlay(){
       return {...mix(from,landing,1-(1-t)**1.45),height:4.3+h,weight:0};
     }
     if(phase==='pick'||phase==='carry')return {...landing,height:4.3,weight:phase==='carry'?1:ease(Math.min(1,Math.max(0,(age-.35)/.49)))};
+    // On the floor at his feet, where her mouth is when she stops.
+    if(phase==='drop')return {...mix(back,owner,.52),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-.15)/.5)))};
+    if(phase==='proud')return {...mix(back,owner,.52),height:4.3,weight:0};
     if(phase==='give')return {...mix(back,owner,.63),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-.6)/.55)))};
     if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:4.3,weight:0};
     return null;
@@ -333,7 +351,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     const press=()=>{
       if(btn===toggle){show(menu.hidden);return;}
       const action=btn.dataset.play,id=action==='touch'?touch.dataset.id:who.value;
-      return command(action+':'+id,(id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗')+' → '+btn.textContent,t=>{
+      return command(action+':'+id,(id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗')+' → '+(action==='search'?'找球球':btn.textContent),t=>{
         task=t;
         t.stop=()=>{game.automatic=false;cancel();};
         if(id&&!visible(id))return t.fail('狗狗目前不在場');
@@ -351,7 +369,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     btn.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){e.preventDefault();last=performance.now();press();}});
     btn.addEventListener('click',e=>{if(!e.detail||performance.now()-last>600)press();});
   }
-  const verbs={invite:'主動找球邀你玩',supper:'跑向飯碗',meal:'吃飯中',full:'吃飽了',search:'在找玩具',scent:'聞到味道了',find:'找到玩具了！',come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
+  const verbs={invite:'主動找球邀你玩',supper:'跑向飯碗',meal:'吃飯中',full:'吃飽了',search:'在找玩具',scent:'聞到味道了',find:'找到玩具了！',drop:'把球放在主人腳邊',proud:'坐好等你稱讚',come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
   let wasFPV=false,wasShown=false;
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
   const release=new T.Vector3(),grip=new T.Vector3();
@@ -390,7 +408,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       const before=game.phase;
       game.tick(dt,brain,player(),ok,visible);
       if(before&&!game.phase&&task?.state==='running'){
-        if(['pet','call','full','find'].includes(before))task.done();
+        if(['pet','call','full','find','proud'].includes(before))task.done();
         else task.fail('狗狗無法繼續，請靠近或清出通道');
       }
       if(actor&&!game.phase){cancel();wait=-18;}
