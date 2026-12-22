@@ -116,12 +116,13 @@ export function swingBone(THREE, torso, upper, lower, share, name, lift = 0) {
   rest.copy(read());
   const home = joint.clone();
   lateral.set(Math.sign(joint.x) || 1, 0, 0);
+  const outward = lateral.clone().cross(rest).negate();
   const update = () => {
     read();
     axis.crossVectors(rest, now);
     const sine = axis.length(), angle = Math.atan2(sine, rest.dot(now));
     // Straight up has no single way round: settle it by going out to the side, as a shoulder does.
-    axis.addScaledVector(lateral.clone().cross(rest).negate(), .02).normalize();
+    axis.addScaledVector(outward, .02).normalize();
     if (lateral.x * axis.z < 0 && angle > 3.1) axis.negate();
     // A shrug moves the joint: the cloth takes up the same share of that as of the swing.
     bone.position.copy(home).lerp(joint, share);
