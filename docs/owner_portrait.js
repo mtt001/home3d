@@ -99,13 +99,13 @@ export function mountPortrait(T,root,source,perform){
   for(const [name,attr] of Object.entries(source.attributes))g.setAttribute(name,attr);
   g.setIndex(source.index);
   g.boundingSphere=source.boundingSphere.clone();
-  const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()};
+  const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()},capOn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-silver';
+  material.customProgramCacheKey=()=> 'owner-v7-r5-silver-cap';
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{life,glance,expression});
+    Object.assign(shader.uniforms,{life,glance,expression,capOn});
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
-      uniform float expression;
+      uniform float expression, capOn;
       uniform vec4 life;
       attribute vec3 aBlink, aZone, aSmile;
       attribute vec4 aDetail;
@@ -119,7 +119,13 @@ export function mountPortrait(T,root,source,perform){
       place=position;
       detail=aDetail;
       transformed+=aSmile*expression+aBlink*life.y;
-      if(detail.w< -1.5) detail.y=mix(detail.y,.113,life.y);`);
+      if(detail.w< -1.5) detail.y=mix(detail.y,.113,life.y);
+      if(capOn>.5){   // press the hair flat under the crown of the cap (ellipsoid and rim: avatar_outfit.js)
+        vec3 q=(transformed-vec3(0.,.10,.045))/vec3(.4967,.575,.4773);
+        float r=length(q),rim=1.36-.13*q.z/max(.001,length(q.xz));
+        float under=1.-smoothstep(rim-.16,rim+.02,acos(clamp(q.y/max(r,.001),-1.,1.)));
+        transformed=mix(transformed,vec3(0.,.10,.045)+(transformed-vec3(0.,.10,.045))*min(1.,.965/max(r,.001)),under);
+      }`);
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>', '#include <common>\n'+skin+silver+beauty)
       .replace('#include <color_fragment>',complexion)
@@ -129,6 +135,7 @@ export function mountPortrait(T,root,source,perform){
   };
   const mesh=new T.Mesh(g,material);
   mesh.name='owner-v7-r5';
+  mesh.userData.capOn=capOn;
   material.userData.portraitShader=true;
   mesh.castShadow=mesh.receiveShadow=true;
   const eye=new T.Vector3();

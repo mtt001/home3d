@@ -165,6 +165,7 @@ async function start(){
   const lobbyLeaf=meshBox(b.doorX1-b.doorX0,230,4,0x668783,lobbyPivot);
   lobbyLeaf.position.set((b.doorX1-b.doorX0)/2,115,0);
   const avatar=createAvatar({THREE:T,scene,onError:console.error});
+  avatar.setGear?.({cap:true});
   avatar.load().catch(console.error);
   const dogs=(model.furniture||[]).filter(f=>f.category==='dog').slice(0,2).map(f=>{
     const rig=makeDogRig(T,f);rig.root.userData.setHarness(true);scene.add(rig.root);return {rig,item:f,point:null,heading:Math.PI/2};

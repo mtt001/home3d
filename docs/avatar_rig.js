@@ -1362,6 +1362,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           secondary = followThrough(normalized);
           blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
           gearMeshes = normalized.userData.gear ?? {};
+          gearMeshes.hair = normalized.getObjectByName('owner-v7-r5')?.userData.capOn;
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
           gait = createAvatarGait({ THREE, model, bones, root });
@@ -1435,6 +1436,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     setAction(poseName);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;
     if (gearMeshes.cap) gearMeshes.cap.visible = gearWanted.cap;
+    if (gearMeshes.hair) gearMeshes.hair.value = gearWanted.cap ? 1 : 0;
     playPose?.restore();
     clearGazePose();
     clearFallbackPose();

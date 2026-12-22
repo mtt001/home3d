@@ -1222,15 +1222,15 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       lobe.scale.set(.036,.040,.038); lobe.position.set(sign*.429,-.039,.024);
     }
 
-    // Grey baseball cap (photo 01): six-panel crown with a darker sweatband, a curved bill, a top button and a small
+    // White baseball cap for walks outside (owner 12/22: 「出門散步時要帶白色帽子」; shape from photo 01): six-panel crown with a darker sweatband, a curved bill, a top button and a small
     // badge. It is its own mesh (not baked into the outfit) so avatar.setGear({ cap: false }) can take it off.
     {
-      const k = 1.075, edge = (az) => 1.36 - 0.13 * Math.cos(az);   // low at the back, up over the brow at the front
+      const k = 1.075, tall = .575, full = (t) => Math.sin(t) ** .78, edge = (az) => 1.36 - 0.13 * Math.cos(az);   // low at the back, up over the brow at the front
       const crownRows = 12, crownCols = 36, cpos = [], ccol = [], cidx = [];
       for (let r = 0; r <= crownRows; r++) for (let c = 0; c < crownCols; c++) {
         const az = 2 * Math.PI * c / crownCols, theta = edge(az) * r / crownRows;
-        cpos.push(.462 * k * Math.sin(theta) * Math.sin(az), .10 + .605 * k * Math.cos(theta), .045 + .444 * k * Math.sin(theta) * Math.cos(az));
-        const seam = c % 6 === 0 && r > 1 ? 0.86 : 1, band = r > crownRows - 2 ? 0.8 : 1;
+        cpos.push(.462 * k * full(theta) * Math.sin(az), .10 + tall * Math.cos(theta), .045 + .444 * k * full(theta) * Math.cos(az));
+        const seam = c % 6 === 0 && r > 1 ? 0.93 : 1, band = r > crownRows - 2 ? 0.93 : 1;
         ccol.push(seam * band, seam * band, seam * band);
         if (r < crownRows) {
           const a = r * crownCols + c, b = r * crownCols + (c + 1) % crownCols;
@@ -1242,27 +1242,27 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       crown.setAttribute('color', new THREE.Float32BufferAttribute(ccol, 3));
       crown.setIndex(cidx); crown.computeVertexNormals();
       // Bill: a curved visor fanned out from the front rim, drooping at the sides.
-      const billCols = 16, billRows = 4, bpos = [], bidx = [];
+      const billCols = 24, billRows = 4, bpos = [], bidx = [];
       for (let i = 0; i <= billCols; i++) {
         const u = -1 + 2 * i / billCols, az = u * 0.78, theta = edge(az);
-        const bx = .462 * k * Math.sin(theta) * Math.sin(az), by = .10 + .605 * k * Math.cos(theta), bz = .045 + .444 * k * Math.sin(theta) * Math.cos(az);
+        const bx = .462 * k * full(theta) * Math.sin(az), by = .10 + tall * Math.cos(theta), bz = .045 + .444 * k * full(theta) * Math.cos(az);
         for (let j = 0; j <= billRows; j++) {
-          const v = j / billRows, length = .31 * (1 - 0.4 * u * u);
-          bpos.push(bx + Math.sin(az) * length * v, by - .03 * v - .07 * v * v * (0.3 + 0.6 * u * u), bz + Math.cos(az) * length * v);
+          const v = j / billRows, length = .38 * Math.sqrt(1 - u * u);
+          bpos.push(bx + Math.sin(az) * length * v, by - .015 * v - .055 * v * v * (0.3 + 1.0 * u * u), bz + Math.cos(az) * length * v);
           if (i < billCols && j < billRows) { const a = i * (billRows + 1) + j; bidx.push(a, a + 1, a + billRows + 1, a + 1, a + billRows + 2, a + billRows + 1); }
         }
       }
       const bill = new THREE.BufferGeometry();
       bill.setAttribute('position', new THREE.Float32BufferAttribute(bpos, 3));
       bill.setIndex(bidx); bill.computeVertexNormals();
-      const capGrey = new THREE.Color(0x777b82), badgeColor = new THREE.Color(0xe6e0d2), buttonColor = new THREE.Color(0x676b72);
-      const badgeTheta = .86, badgeAt = (t) => [.462 * k * Math.sin(t) * 0, .10 + .605 * k * Math.cos(t), .045 + .444 * k * Math.sin(t)];
+      const capWhite = new THREE.Color(0xf3f1eb), badgeColor = new THREE.Color(0xb23a34), buttonColor = new THREE.Color(0xe4e1d9);
+      const badgeTheta = .86, badgeAt = (t) => [.462 * k * Math.sin(t) * 0, .10 + tall * Math.cos(t), .045 + .444 * k * full(t)];
       const [, badgeY, badgeZ] = badgeAt(badgeTheta);
       const capGeometry = mergeColored([
-        { geometry: crown, color: capGrey },
-        { geometry: bill, color: capGrey.clone().multiplyScalar(1.06) },
-        { geometry: new THREE.SphereGeometry(1, 8, 6), color: buttonColor, matrix: place(0, .10 + .605 * k + .004, .045, 0, 0, 0, .04, .028, .04) },
-        { geometry: new THREE.SphereGeometry(1, 10, 6), color: badgeColor, matrix: place(0, badgeY + .004, badgeZ + .004, badgeTheta - Math.PI / 2, 0, 0, .075, .05, .014) }
+        { geometry: crown, color: capWhite },
+        { geometry: bill, color: capWhite.clone().multiplyScalar(.97) },
+        { geometry: new THREE.SphereGeometry(1, 8, 6), color: buttonColor, matrix: place(0, .10 + tall + .004, .045, 0, 0, 0, .04, .028, .04) },
+        { geometry: new THREE.SphereGeometry(1, 10, 6), color: badgeColor, matrix: place(0, badgeY + .004, badgeZ + .004, badgeTheta - Math.PI / 2, 0, 0, .055, .03, .012) }
       ]);
       const capMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .92, side: THREE.DoubleSide });
       const capMesh = new THREE.Mesh(capGeometry, capMaterial);

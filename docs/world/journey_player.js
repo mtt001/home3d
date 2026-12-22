@@ -296,6 +296,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(!party){
         party=new T.Group();party.visible=false;scene.add(party);umbrella=createUmbrella?.(T,party);
         avatar=createAvatar({THREE:T,scene:party,M:model});
+        avatar.setGear?.({cap:true});   // his white cap goes out with him (owner 12/22)
         rigs=['狗-1','狗-2'].map(id=>{
           const item=model.furniture?.find(x=>x.id===id)??{id};
           const rig=makeDogRig(T,item);party.add(rig.root);return rig;

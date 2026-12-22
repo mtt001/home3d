@@ -102,3 +102,15 @@ test('the folds beside his mouth are eased, so warm side light leaves no smudge 
   }
   for (let i = 0; i < detail.length; i += 97) assert.ok(Math.abs(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) - 1) < 1e-6);
 });
+
+test('the white cap is worn on walks only, and the hair is pressed under it (owner 12/22)', () => {
+  const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.match(read('./world/journey_player.js'), /avatar\.setGear\?\.\(\{cap:true\}\)/);
+  assert.match(read('./world_core.js'), /avatar\.setGear\?\.\(\{cap:true\}\)/);
+  assert.match(read('./fpv.js'), /avatar\.setGear\?\.\(\{cap:false, pack:false\}\)/);
+  assert.match(read('./avatar_rig.js'), /gearMeshes\.hair\.value = gearWanted\.cap \? 1 : 0/);
+  // The crown and the press-down in the shader are the same ellipsoid.
+  const [, k, tall] = read('./avatar_outfit.js').match(/const k = ([\d.]+), tall = ([\d.]+)/);
+  const [, x, y, z] = read('./owner_portrait.js').match(/vec3\(0\.,\.10,\.045\)\)\/vec3\(([\d.]+),([\d.]+),([\d.]+)\)/);
+  assert.ok(Math.abs(x - .462 * k) < .001 && Math.abs(y - tall) < .001 && Math.abs(z - .444 * k) < .001);
+});
