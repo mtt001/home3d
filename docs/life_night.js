@@ -1,10 +1,31 @@
 // Centimetres in the sofa frame. Shared by the bed meshes and dog navigation.
 import { extendedLife, smooth } from './life_story.js';
 import { makePillow, sideRest, bedMotion, reclineAmount } from './life_rest.js';
+import { sofaPoint } from './dog_sofa.js';
 export const mats = [
   [36, 107],
   [-64, 87],
 ];
+// Where each dog sleeps on the daybed beside him (item frame), found against his sleeping body: 瑪吉 dozes
+// on her chest along the free front edge at his feet, 莎拉 curls up in front of his belly. `from` is the
+// floor cell each one jumps from, on the open room side and out of his way.
+const bedSpots = [
+  { at: [-36, -47], from: [-136, -23], height: 41, loaf: true },
+  { at: [-30, 17], from: [-116, 17], height: 40 },
+];
+// He lies still on the pillow from this many seconds into the scene.
+export const SETTLED = 5.6;
+export function bedPlace(bed, index) {
+  const spot = bedSpots[index % 2];
+  return {
+    seat: sofaPoint(bed, ...spot.at),
+    takeoff: sofaPoint(bed, ...spot.from),
+    height: spot.height + (bed.elev || 0),
+    loaf: !!spot.loaf,
+    // Both lie with their noses towards his head.
+    facing: (bed.angle || 0) + Math.PI / 2,
+  };
+}
 export function rendezvous(owner, index) {
   const [side, forward] = owner.id === 'sleep' ? mats[index % 2] : index ? [-24, 67] : [16, 87];
   const c = Math.cos(owner.yaw),

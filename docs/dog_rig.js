@@ -653,7 +653,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   }
   root.userData.fetchSocket=fetchSocket;
   const foldSpring=Motion.makeSpring(0);
-  let curl=0,folded=0;
+  let curl=0,folded=0,doze=0;
   // Soft hinge at the elbow / hock. Each instance owns its leg buffer, so
   // a second dog using the cached GLB can remain upright independently.
   // `sit` folds a hind leg into a seat (knee up, paw flat on the floor in front of the rump);
@@ -825,12 +825,14 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const speed=Number.isFinite(pose.speed)?Math.max(0,pose.speed):0;
     elapsed+=dt;
     const mood=['watch','fetch','carry','pet'].includes(pose.playMood)?pose.playMood:'';
-    const sleeping=pose.sofa==='sleep'||nest&&pose.actionTime>6.4,watching=pose.sofa==='watch';
+    // A dog on a narrow strip of bed dozes on its chest with its chin down, without rolling onto its side.
+    const loaf=pose.sofa==='sleep'&&!!pose.loaf,sleeping=pose.sofa==='sleep'&&!loaf||nest&&pose.actionTime>6.4,watching=pose.sofa==='watch';
     const crouch=pose.sofa==='crouch',flying=pose.airborne??(pose.sofa==='jump'||pose.sofa==='downhill');
     const flight=clamp(pose.flight||0,0,1),load=pose.load??1;
     if(pose.standImmediate)foldSpring.x=foldSpring.v=0;
     folded=Motion.stepSpring(foldSpring,pose.standImmediate?0:(state==='down'||state==='rest'?1:0),dt,flying?18:8,1);
     curl+=((sleeping?1:0)-curl)*(1-Math.exp(-dt*(flying?18:4)));
+    doze+=((loaf?1:0)-doze)*(1-Math.exp(-dt*(flying?18:4)));
     // Close both lids about the eye centre. Upload vertices only during a blink.
     // Idle variety: now and then a calm dog yawns (head back, eyes shut, deep breath).
     const paired=typeof pose.activity==='string'&&pose.activity.startsWith('pair');
@@ -838,10 +840,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(yawnT<0&&calmNow&&elapsed>=yawnAt&&dt>0)yawnT=0;
     if(yawnT>=0){yawnT+=dt;if(yawnT>2.4||!calmNow){yawnT=-1;yawnAt=elapsed+24+((Math.sin(elapsed*12.9+seed*40)+1)*.5)*30;}}
     const yawnAmt=pose.activity==='yawn'?Math.sin(Math.PI*clamp(pose.actionTime/2.4,0,1))**2:yawnT>=0?Math.pow(Math.sin(Math.PI*clamp(yawnT/2.4,0,1)),.7):0;
-    if(dt>0&&(blink>0||elapsed>=nextBlink||curl>.001||yawnAmt>.5)){
+    if(dt>0&&(blink>0||elapsed>=nextBlink||curl>.001||doze>.001||yawnAmt>.5)){
       if(!blink&&elapsed>=nextBlink){blink=.18;nextBlink=elapsed+3.1+(1+Math.sin(elapsed*7+seed*9))*1.9;}
       blink=Math.max(0,blink-dt);if(yawnAmt>.5)blink=.09;
-      const squint=1-.94*Math.max(curl,Math.sin(blink*Math.PI/.18)),pivot=h*.126;
+      const squint=1-.94*Math.max(curl,doze,Math.sin(blink*Math.PI/.18)),pivot=h*.126;
       for(const range of blinkRanges) for(let i=range.a;i<range.b;i++){
         const y=range.rest[(i-range.a)*3+1];
         range.pos.array[i*3+1]=pivot+(y-pivot)*squint;
@@ -903,6 +905,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(crouch){targets.bodyY=-h*.106*load;targets.headY-=h*.11*load;targets.headZ=.15*load;}
     if(flying){targets.bodyZ=.27*Math.cos(Math.PI*flight)-(pose.sofa==='downhill'?.15:0);
       targets.headZ=-targets.bodyZ*.65;}
+    if(loaf){targets.headY-=h*.2;targets.headZ-=.22;}
     for(const key of poseKeys) poseBlend[key]=Motion.stepSpring(poseSpring[key],targets[key],dt,8,1);
     if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*F.headStand;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);
       for(const key of poseKeys){poseSpring[key].x=poseBlend[key];poseSpring[key].v=0;}}

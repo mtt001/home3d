@@ -389,6 +389,14 @@ export function direct(view,p,walls,pose,still=false){
     y=145;   // about chest height: from 212 the lens saw the top of his bowed head, not his face
     focus=80;
     forward=20;
+  }else if(id==='sleep'){
+    // High from the room, past the foot of the bed: him, both dogs and nothing in between. The
+    // folding chair by the pillow (客廳-3) stood across every view from that end. No reel cuts.
+    angle=yaw+.69+.08*Math.sin(time/44*Math.PI*2);
+    radius=142;
+    y=200;
+    focus=45;
+    forward=-39;
   }else if(id==='fridge'&&extendedLife){
     // From his left, inside the kitchen: face, hands, milk and the lit shelves all show. On the right
     // the lens sat behind the sliding door and its top rail crossed his head (he stands further back).

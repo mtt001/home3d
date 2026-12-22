@@ -863,7 +863,7 @@ export function makeDogBrain(model, items) {
   const street=model.openings?.find(o=>o.style==='living_street');
   const outlook=street&&{x:(street.x0+street.x1)/2,y:(street.y0+street.y1)/2};
   function sofaStep(a,pose,dt,blocked,requested=false){
-    pose.sofa=null;pose.elevation=0;pose.airborne=false;pose.seatKey=null;
+    pose.sofa=null;pose.loaf=false;pose.elevation=0;pose.airborne=false;pose.seatKey=null;
     const inFlight=agents.some(b=>b!==a&&b.visit&&!b.visit.waiting&&['jump','downhill'].includes(b.visit.phase));
     const tvOwner=room?.needs&&Traits.activity?.(room)==='tv'?room.ownerActivity:null;
     // Told to come up, a dog may sit closer to him than it would choose to by itself.
@@ -882,6 +882,15 @@ export function makeDogBrain(model, items) {
     }
     // Bedtime 21:00–06:00 (owner 12/21): the dogs go to the sofa and sleep there until morning.
     const bedtime=!!room&&(room.hour>=21||room.hour<6);
+    if(a.visit?.bed){
+      // companions decides when this one gets up; both may get down at once, each to its own cell.
+      const next=visitPose(a.visit,dt,false,false,a.visit.phase==='crouch'&&inFlight);
+      if(next){Object.assign(pose,next);return true;}
+      a.item.angle=a.visit.landing+Math.PI;
+      a.visit=null;a.retry=a.clock+45;
+      if(!a.play){a.state='idle';a.until=a.clock;}
+      return false;
+    }
     if(a.visit){
       if(blocked&&agents.some(b=>b!==a&&b.visit))a.visit.quickExit=true;
       // No sitting up for TV at bedtime: a watcher lies down where it is.
@@ -939,6 +948,8 @@ export function makeDogBrain(model, items) {
     if(observe)options.sort((a,b)=>dist2(a.slot.seat,outlook)-dist2(b.slot.seat,outlook));
     for(const {slot,f} of options){
         if((requested||bedtime)&&slot.chair)continue;
+        // He is lying on it: the only places there are the two beside him (life_night.js).
+        if(room.ownerActivity?.id==='sleep'&&slot.itemId===room.ownerActivity.itemId)continue;
         if(observe&&slot.chair&&dist2(slot.seat,outlook)<145**2){
           slot.street=outlook;
           slot.barkAt=a.random()<(a.index?.24:.65)?4+a.random()*7:Infinity;
@@ -980,7 +991,8 @@ export function makeDogBrain(model, items) {
     }
     return true;
   });
-  const family=companions(agents,playMove,playEnd,bowlFor);
+  const family=companions(agents,playMove,playEnd,bowlFor,
+    id=>items.find(f=>f.id===id&&f.category==='daybed'&&f.visible!==false&&f.w>=90&&f.d>=180));
   function advance(dt) {
     const cue=room?.workout?.();
     const exercise=workout&&cue?.active&&[cue.x,cue.y,cue.yaw].every(Number.isFinite);

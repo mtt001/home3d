@@ -2,7 +2,8 @@
 // the simulation keeps the free takeoff cell for the dog's return.
 import { morningPets } from './life_morning.js';
 import { reading, pageTurns } from './life_read.js';
-import { rendezvous } from './life_night.js';
+import { rendezvous, bedPlace, SETTLED } from './life_night.js';
+import { beginBedVisit } from './dog_sofa.js';
 import { watchBowls } from './life_feed_gaze.js';
 import { dispenser, release, flight, eatenFraction, bitePortions } from './life_portions.js';
 import { extendedLife, smooth, pulse } from './life_story.js';
@@ -60,12 +61,22 @@ function exchange(a, other, slot, peer) {
   food.height += (other.item.h * 0.7 - food.height) * glance;
 }
 
-export function companions(agents, move, end, bowlFor) {
+export function companions(agents, move, end, bowlFor, bedOf) {
   const slots = new Map();
   function step(owner, dt) {
     const id = extendedLife && Number.isFinite(owner?.t) ? owner.id : null;
+    const bed = id === 'sleep' ? bedOf?.(owner.itemId) : null;
     for (const a of agents) {
       const key = a.item.id;
+      // Off the bed when he gets up, and for a newer spoken command.
+      if (a.visit?.bed && (!bed || (a.play && a.play !== a.visit.token))) a.visit.leaving = true;
+      // Anyone else up there, or on the way, makes room before he lies down.
+      if (bed && a.visit && !a.visit.bed) a.visit.leaving = true;
+      if (bed && a.reserved) {
+        a.reserved = a.goal = a.nextAction = null;
+        a.path = [];
+        a.state = 'idle';
+      }
       let slot = slots.get(key);
       const night = id === 'sleep' || id === 'wake';
       const requested = night || id === 'feed' || (id === 'read' && key === '狗-2');
@@ -74,7 +85,8 @@ export function companions(agents, move, end, bowlFor) {
         slots.delete(key);
         slot = null;
       }
-      if (!requested || a.asked || a.visit || a.reserved || a.guidePaused || a.guideRoute || (a.play && !slot)) continue;
+      // Asked onto the sofa while he sleeps there, a dog goes to its own place on the bed.
+      if (!requested || (a.asked && !bed) || a.visit || a.reserved || a.guidePaused || a.guideRoute || (a.play && !slot)) continue;
       if (!slot) {
         const goal = night
           ? rendezvous(owner, a.index)
@@ -85,16 +97,38 @@ export function companions(agents, move, end, bowlFor) {
                 heading: owner.yaw - Math.PI / 2,
               };
         const token = { life: true }; // a spoken command may take the dog from the household scene
+        const { want } = a; // a sofa request made in his sleep stays open until the dog is up
         if (!goal || !move(key, goal.point, 92, token)) continue;
-        slot = { id, goal, token, age: 0 };
+        a.want = want;
+        slot = { id, goal, token, age: 0, waits: !!bed };
         slots.set(key, slot);
       }
       if (a.pathIndex < a.path.length) continue;
+      if (bed && owner.t >= SETTLED) {
+        const place = bedPlace(bed, a.index);
+        if (!slot.atBed) {
+          delete slot.token.heading; // left over from waiting: it would fight the walk
+          const { want } = a;
+          slot.atBed = !!move(key, place.takeoff, 92, slot.token);
+          a.want = want;
+          continue;
+        }
+        // Square up to the jump before crouching.
+        const face = Math.atan2(place.seat.y - a.item.y, place.seat.x - a.item.x);
+        slot.token.heading = face;
+        a.state = 'stand';
+        if (Math.cos(face - (a.item.angle || 0)) < 0.995) continue;
+        // One jumps at a time.
+        if (agents.some((b) => b !== a && b.visit && ['crouch', 'jump'].includes(b.visit.phase))) continue;
+        a.visit = beginBedVisit(place, a.item, { token: slot.token, key: 'bed:' + a.index, itemId: bed.id });
+        continue;
+      }
       slot.age += dt;
       slot.token.heading = slot.goal.heading;
       a.until = Infinity;
       if (id === 'sleep') {
-        a.state = slot.age < 1.1 ? 'sit' : 'down';
+        // On the floor beside the bed, waiting for him to settle; without a daybed, the night's sleep.
+        a.state = bed || slot.age < 1.1 ? 'sit' : 'down';
       } else if (id === 'wake') {
         const greet = morningPets && owner.t >= 7.4 && owner.t < 15.5;
         a.state = slot.age < 2 || greet ? 'stand' : 'sit';
@@ -132,7 +166,7 @@ export function companions(agents, move, end, bowlFor) {
       ? (task.bite ??= {}) : null;
     if (p.mealBite) biteTarget(task.time, a.index, p.mealBite);
     if (task?.food && (p.state === 'stand' || p.state === 'sit')) p.focus = task.food;
-    if (task?.id === 'sleep' && task.age > 0) {
+    if (task?.id === 'sleep' && task.age > 0 && !task.waits && !a.visit?.bed) {
       p.elevation = 4 * smooth(task.age / 0.7);
       if (task.age > 1.3) p.sofa = 'sleep';
     }

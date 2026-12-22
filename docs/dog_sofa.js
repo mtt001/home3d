@@ -39,6 +39,14 @@ export function sofaSeats(f,version){
 }
 const angle=(p,q)=>Math.atan2(q.y-p.y,q.x-p.x);
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
+// A dog's own place on the bed beside him (life_night.js). It twists in the air to land already facing
+// the way it will lie, so nothing turns on the spot next to him.
+export function beginBedVisit(place,from,extra){
+  const landing=angle(from,place.seat);
+  return {...extra,bed:true,seat:place.seat,height:place.height,loaf:place.loaf,from:{x:from.x,y:from.y},landing,
+    spin:wrap(place.facing-landing),phase:'crouch',age:0,duration:Infinity,heading:landing,watch:false};
+}
 export function beginVisit(slot,from,random,tv,screen){
   const watch=!!(!slot.chair&&tv&&screen&&random()<.42);
   const landing=angle(from,slot.seat);
@@ -61,7 +69,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
     if(v.leaving)return null;
     if(!busy&&v.age>=.44)enter('jump');
   }
-  if(v.phase==='jump'&&v.age>=.62)enter('turn');
+  if(v.phase==='jump'&&v.age>=.62)enter(v.bed?'sleep':'turn');
   if(v.street&&v.phase==='turn'&&v.age>=.85)enter('street');
   if(!v.street&&v.phase==='turn'&&v.age>=(v.chair?Math.PI/2:v.spin)/3.4)enter(v.chair?'perch':v.watch?'watch':'sleep');
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
@@ -70,26 +78,27 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const downhill=v.phase==='downhill';
   // A second dog can prepare to leave, but stays planted until the runway clears.
   if(downhill&&v.waiting){v.age=0;v.waiting=busy;}
-  const descent=v.quickExit?.30:.48;
+  const descent=v.quickExit?.30:v.bed?.62:.48;
   if(downhill&&v.age>=descent)return null;
   const t=v.phase==='crouch'?0:v.phase==='jump'?v.age/.62:downhill?1-v.age/descent:1;
   // Turn across a narrow chair on approach, keeping the nose clear of the slats.
   const quarter=v.chair&&!v.street?Math.PI/2:0;
   if(v.chair&&v.phase==='jump')v.heading=v.landing+quarter*t*t;
+  if(v.bed&&v.phase==='jump')v.heading=v.landing+v.spin*smooth(t);
   if(v.phase==='turn')v.heading=v.landing+quarter+v.age*3.4;
   if(v.street&&v.phase==='turn'){
     const u=v.age/.85;
     v.heading=v.landing+v.spin*u*u*(3-2*u);
   }
   if(v.phase==='street'||v.phase==='sleep'||v.phase==='watch'||v.phase==='perch')v.heading=v.landing+v.spin;
-  if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*Math.min(1,v.age*7);
+  if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*(v.bed?smooth(v.age/descent*1.25):Math.min(1,v.age*7));
   const flight=v.phase==='jump'||downhill;
   const progress=flight?v.age/(downhill?descent:.62):0;
   // The hind legs extend while the dog is still close to the edge on descent.
   const travel=t*t*(3-2*t);
   return {seatKey:v.key,airborne:flight&&!v.waiting,flight:progress,load:v.phase==='crouch'?Math.sin(Math.min(1,v.age/.44)*Math.PI*.62):0,
     x:v.from.x+(v.seat.x-v.from.x)*travel,y:v.from.y+(v.seat.y-v.from.y)*travel,
-    elevation:v.height*t+4*42*t*(1-t),sofa:v.phase,heading:v.heading,
+    elevation:v.height*t+4*42*t*(1-t),sofa:v.phase,loaf:!!v.loaf,heading:v.heading,
     state:v.phase==='street'?'sit':v.phase==='sleep'?'down':(v.phase==='watch'||v.phase==='perch')?'sit':'stand',
     speed:0,standImmediate:false,playArrived:false,excitement:v.watch?.26:.04,role:null};
 }
