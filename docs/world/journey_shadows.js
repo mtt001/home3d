@@ -67,5 +67,5 @@ export function createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabl
     }
   }
   let count=0;
-  return {update,stop,reset(){stop();disabled=false;count=0;}};
+  return {update,stop,get running(){return saved!==null;},reset(){stop();disabled=false;count=0;}};
 }

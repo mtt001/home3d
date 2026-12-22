@@ -228,7 +228,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   setTime('morning');
   // The sky dome stays centred on the lens that draws the frame (journey_player.js calls this after placing it).
   const followCamera=()=>sky.position.copy(camera.position);
-  return {setTime,update,followCamera,dispose(){
+  return {setTime,update,followCamera,get clearSun(){return amount;},dispose(){
     clearMorning(0);
     rain?.dispose?.();puddles?.dispose?.();unregisterFar?.();scene.remove(sky,root);skyGeometry.dispose();skyMaterial.dispose();lampGeometry.dispose();
     lampBody.dispose();carLight.dispose();lit.dispose();unlit.dispose();bulbGeometry.dispose();fixtureGeometry.dispose();

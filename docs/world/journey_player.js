@@ -21,6 +21,7 @@ import {journeyLiftState} from './journey_lift.js';
 import {createJourneyStreetView} from './journey_streetview.js';
 import {createJourneyMap} from './journey_map.js';
 import {createJourneyShadows} from './journey_shadows.js';
+import {createContactShadows} from './journey_contact_shadows.js';
 import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createUmbrella} from './journey_umbrella.js';
@@ -178,7 +179,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
   const foyerGlide=createFoyerGlide();let foyerSegment=-1,foyerTime=0;
-  let onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
+  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -245,6 +246,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(world.world?.context.mobility){world.world.context.mobility.people=[];world.world.context.mobility.crossing=null;world.world.context.mobility.owner=null;}
     signals?.dispose();signals=null;
     lighting?.dispose();lighting=null;
+    contact?.dispose();contact=null;
     avoidDebug?.dispose();avoidDebug=null;avoid=null;indoor=null;
     document.body.classList.remove('journey-active');
     if(stageHome){stageHome.replaceWith(stage);stageHome=null;}
@@ -411,6 +413,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     catch(error){console.error('Indoor navigation unavailable',error);indoor=createIndoorDogs({blockers:dogBlockers});}
     await nextTask();
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
+    contact?.dispose();contact=createContactShadows({THREE:T,scene});
     lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy,
       resetShadows:()=>shadows.stop()});
     lighting.setTime(timeOfDay.value);
@@ -689,6 +692,20 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
       const [a,,b]=transform.sceneToWorld(p[0]-cx,p[1],p[2]-cy,cx,cy);return [a,b];
     }):[];
+    // Soft contact shadows stand in while the real shadow pass is not running (journey_contact_shadows.js).
+    if(contact){
+      const c=contact.input,onSteps=p=>!!p&&!!onStairsAt?.(p[0],p[1]);
+      c.show=s.type==='outdoor-route'&&!indoorOut&&!shadows.running;
+      if(c.show){
+        c.avatar=avatar.root;c.rigs=rigs;c.heading=bodyHeading;c.ownerFloor=ownerFloor;c.ownerVisible=!firstPerson;
+        c.ownerStairs=onSteps(mobility.people[0]);c.dogStairs[0]=onSteps(mobility.people[1]);c.dogStairs[1]=onSteps(mobility.people[2]);
+        c.time=timeOfDay.value;c.rain=rainy;
+        // Clear mornings only: the low warm sun draws them out a little, away from itself.
+        const away=sun.position,to=sun.target.position,x=to.x-away.x,z=to.z-away.z,len=Math.hypot(x,z);
+        c.sun.amount=len?lighting?.clearSun??0:0;c.sun.x=len?x/len:0;c.sun.z=len?z/len:0;
+      }
+      contact.update();
+    }
     const smooth=(d,r)=>{const t=Math.max(0,Math.min(1,1-d/r));return t*t*(3-2*t);};
     const partyPositions=[s.position,...dogPositions];
     const proximity=(tx,ty,tz,r)=>Math.max(...partyPositions.map(([a,b,c])=>smooth(Math.hypot(a-tx,b-ty,c-tz),r)));
