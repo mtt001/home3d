@@ -7,7 +7,13 @@ import * as shelterLib from './shelter.js';
 import * as puddleLib from './journey_puddles.js';
 import {createCarLight} from './journey_car_light.js';
 
-export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context,source,cx,cy}){
+// Clear Taipei morning, outdoors only: a low warm sun over a cooler, blue-ish sky light. Rain, mist and overcast
+// (cloud above the HUD's cloud icon threshold), dusk and night keep the shared daylight presets.
+export const CLEAR_MORNING={sun:2.6,sunColor:0xffe2bc,sunPosition:[-850,520,-540],hemisphere:1.2,sky:0xcfe0ff,ground:0xb4a67e,maxCloud:.55};
+
+export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context,source,cx,cy,resetShadows}){
+  // The page's main sky light is the first one added to the scene (the indoor fill comes after it).
+  const hemisphere=scene.children.find(o=>o.isHemisphereLight);
   const previous=daylight.period;
   const registry=duskLights.lampRegistry?.(context);
   // Use the actual heads of the two frontage lamps, including the terrain offset.
@@ -105,8 +111,26 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   }
   const direction=new T.Vector3(),party=new T.Vector3();
   let period='morning',lastX=Infinity,lastZ=Infinity;
+  // The daylight preset (plus whatever tint the hemisphere light already had) is the base; "amount" blends from it.
+  let base=null,amount=0;
+  const warm=new T.Color(CLEAR_MORNING.sunColor),sky_=new T.Color(CLEAR_MORNING.sky),earth=new T.Color(CLEAR_MORNING.ground);
+  function clearMorning(next){
+    if(!base||next===amount)return;
+    const crossing=(next>0)!==(amount>0);
+    // The party shadows keep their own copy of the sun offset: drop them before the sun moves, they restart from it.
+    if(crossing)resetShadows?.();
+    amount=next;
+    const mix=(a,b)=>a+(b-a)*next;
+    sun.intensity=mix(base.sun,CLEAR_MORNING.sun);sun.color.copy(base.sunColor).lerp(warm,next);
+    hemisphere.intensity=mix(base.hemisphere,CLEAR_MORNING.hemisphere);
+    hemisphere.color.copy(base.sky).lerp(sky_,next);hemisphere.groundColor.copy(base.ground).lerp(earth,next);
+    if(crossing){if(next>0)sun.position.set(...CLEAR_MORNING.sunPosition);else sun.position.copy(base.position);}
+  }
   function setTime(next){
+    clearMorning(0);base=null;
     period=['night','dusk'].includes(next)?next:'morning';daylight.setPeriod(period);nightClock.setWalkPeriod?.(period);
+    if(period==='morning'&&hemisphere)base={sun:sun.intensity,sunColor:sun.color.clone(),position:sun.position.clone(),
+      hemisphere:hemisphere.intensity,sky:hemisphere.color.clone(),ground:hemisphere.groundColor.clone()};
     const dusk=period!=='morning',u=skyMaterial.uniforms;
     u.zenith.value.setHex(dusk?0x685d91:0x6cace0);
     u.horizon.value.setHex(dusk?0xf5ac78:0xd6e7ef);
@@ -124,7 +148,8 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   }
   // outdoor: 0 inside the building .. 1 outside, eased by the player over the seam (journey_seam.js), so the
   // lobby light hands over to the street lamps in a cross-fade instead of switching in one frame.
-  function update(position,outdoor=null,raining=false,dt=0,type){
+  function update(position,outdoor=null,raining=false,dt=0,type,cloud=0){
+    clearMorning(!raining&&cloud<=CLEAR_MORNING.maxCloud&&type!=='lift'?(outdoor??0):0);
     syncShelters();
     rain?.update?.(position,raining?(outdoor??1):0,Math.min(.1,dt));
     if(duskLights.WET)duskLights.WET.value=raining?(outdoor??1):0;
@@ -204,6 +229,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   // The sky dome stays centred on the lens that draws the frame (journey_player.js calls this after placing it).
   const followCamera=()=>sky.position.copy(camera.position);
   return {setTime,update,followCamera,dispose(){
+    clearMorning(0);
     rain?.dispose?.();puddles?.dispose?.();unregisterFar?.();scene.remove(sky,root);skyGeometry.dispose();skyMaterial.dispose();lampGeometry.dispose();
     lampBody.dispose();carLight.dispose();lit.dispose();unlit.dispose();bulbGeometry.dispose();fixtureGeometry.dispose();
     nightClock.setWalkPeriod?.(null);daylight.setPeriod(previous);if(duskLights.WET)duskLights.WET.value=0;

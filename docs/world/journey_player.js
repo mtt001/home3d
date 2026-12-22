@@ -411,7 +411,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     catch(error){console.error('Indoor navigation unavailable',error);indoor=createIndoorDogs({blockers:dogBlockers});}
     await nextTask();
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
-    lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
+    lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy,
+      resetShadows:()=>shadows.stop()});
     lighting.setTime(timeOfDay.value);
     previous=snapshot;recorded=false;departureFloor=parkedFloor;interior=interiorView();setFloor4(true);shadows.reset();resetQuality();
     homePerformance.setJourney('indoor');
@@ -499,11 +500,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(hint.textContent!==name)hint.textContent=name;
     hint.hidden=!name;
     signals?.update([px,y,pz],s.crossing);
-    if(!quality.reduced)shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
-      actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
     const exterior=outdoorAmount(s.position,s.type);
     const rainy=weather?.value==='rain' && exterior>0;
-    lighting?.update?.([px,y,pz],lightFade.step(exterior,dt,seekView),rainy,dt,s.type);
+    lighting?.update?.([px,y,pz],lightFade.step(exterior,dt,seekView),rainy,dt,s.type,Number(weather?.dataset?.cloud)||0);
+    if(!quality.reduced)shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
+      actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
     const firstPerson=mode.value==='first';
     const insideCabin=inJourneyCabin(s.position,s.type),cabinView=mode.value==='follow'&&insideCabin;
     if(shaftVisible===cabinView){

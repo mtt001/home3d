@@ -179,6 +179,7 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
     const mode=select.value,live=mode==='real';
     const state=conditions(mode,reading,simulation);
     ({storm,wet,mist,cloud}=state);
+    if(old.dataset)old.dataset.cloud=cloud; // the walk keeps its clear-morning light for clear skies only
     if(!state.manual){
       old.value=wet?'rain':'sunny';weather.setRain(wet);
     }
