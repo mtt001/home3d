@@ -7,6 +7,7 @@ import {bites,dinnerBite} from './life_bite.js';
 import {morningGreeting} from './life_morning.js';
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
 import {sideSleeper} from './life_rest.js';
+import {makeSocks} from './life_socks.js';
 import {brushing,toothbrush} from './life_brush.js';
 import {watering,wateringHands,wateringGrip} from './life_pour.js';
 import {atCounter,coffeeBeat,makeSaucer} from './life_saucer.js';
@@ -143,7 +144,9 @@ export function lifeRig(T,root,arms,model){
   let handGrip,panGrip;
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
+  const socks=makeSocks(root);
   function animate(pose,x,z,yaw){
+    socks((pose?.id==='sleep'||pose?.id==='wake')&&pose.weight>.5);
     if(previous)previous.visible=false;
     if(parked){
       // Preserve the last counter frame while walking to the next station.
