@@ -20,3 +20,16 @@ test('dogs glance at each other and detect a nearby dog walker',()=>{
  assert.equal(nearbyDogWalker([0,0],[{x:2,z:1,dog:false},{x:3,z:0,dog:true}]).x,3);
  assert.equal(nearbyDogWalker([0,0],[{x:10,z:0,dog:true}]),null);
 });
+
+test('a sniff only looks at the path pieces near each attraction, and finds the same nearest one',async()=>{
+  const {sniffStops}=await import('./journey_behavior.js');
+  // A long zig-zag path with negative coordinates, and a tree at a known offset from one piece of it.
+  const points=[],lengths=[0];
+  for(let i=0;i<400;i++)points.push([i*200-30000,0,i%2*120-5000]);
+  for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+Math.hypot(200,120));
+  const segment={points,lengths,length:lengths.at(-1)};
+  const near=[-12000,0,-4700],far=[-12000,0,-3000];
+  const stops=sniffStops(segment,[near,far]);
+  assert.ok(stops.some(s=>s.point===near));
+  assert.ok(!stops.some(s=>s.point===far));
+});
