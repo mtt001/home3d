@@ -109,3 +109,11 @@ test('standing idle and the exercise standing pose have a nearly straight suppor
   assert.ok(r.floor[0]>4.4&&r.floor[1]<5.1,`${name} ankles ${r.floor}`);
  }
 });
+
+test('jumping jacks: legs extend in the air and land with soft knees, not in a half squat', {skip}, async()=>{
+ const {bend,show}=await skeleton();
+ const jacks=FITNESS.find(m=>m.id==='jacks');
+ const knee=t=>{show(movePose(makePose(),jacks,t));return Math.max(...['l','r'].map(s=>bend('upperleg'+s,'lowerleg'+s,'foot'+s)));};
+ for(const t of [.25,.75]) assert.ok(knee(2+t)<22,`mid-flight knee ${knee(2+t)}`);
+ for(let t=0;t<1;t+=1/30) assert.ok(knee(2+t)<47,`t=${t.toFixed(2)} knee ${knee(2+t)}`);
+});

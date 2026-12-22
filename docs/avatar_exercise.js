@@ -157,7 +157,9 @@ function jacks(o, p) {
   stand(o);
   const open = cosine(p);   // 0 closed, 1 open at half time
   // Each half second has a gathering bend, a 220 ms ballistic hop
-  // and a soft catch. The feet open / close only during flight.
+  // and a soft catch. The feet open / close only during flight. Land
+  // with soft knees, not in a half squat, and let them lengthen in the
+  // air (the extra lift has no velocity at take-off or touchdown).
   const t = p % .5, air = .22, start = (.5 - air) * .5;
   const flight = clamp((t - start) / air, 0, 1);
   const spread = p < .5 ? sm(flight) : 1 - sm(flight);
@@ -166,8 +168,9 @@ function jacks(o, p) {
   // The shoe stops on contact while knees and hips continue to flex.
   const support = clamp(Math.min(t, .5 - t) / start, 0, 1);
   const load = 1 - sm(support);
-  const catchDepth = 5.6 * load + .5 * 981 * air * start * support ** 2 * (1 - support);
-  o.pu = DIMS.hipU - DIMS.rise + hop - 5.8 * spread - catchDepth;
+  const catchDepth = 4.2 * load + .5 * 981 * air * start * support ** 2 * (1 - support);
+  const stretch = 1.5 * Math.sin(Math.PI * flight) ** 2;
+  o.pu = DIMS.hipU - .6 + hop + stretch - 4.2 * spread - catchDepth;
   o.pf = DIMS.hipF - 2.2 * load;
   o.trunk = .095 * load; o.headUp = .06 * load;
   o.hop = hop;
