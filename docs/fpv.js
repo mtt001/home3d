@@ -1171,7 +1171,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       life.cancel();events.manual();cancelMapNavigation();autoSeat=null;route=[];nav.refresh();
       const path=findMapPath(nav,point,goal,M);
       if(!path?.length)return false;
-      route=path;return true;
+      route=path;
+      // Cancelling the command stops this walk, not one he has started since.
+      return ()=>{if(route===path)route=[];};
     },
     // What the dogs need to keep clear of the body and play around it: null when idle, otherwise the move, where he is
     // (plan cm, the same frame as playOwner) and the floor patch the exercise needs along his facing.

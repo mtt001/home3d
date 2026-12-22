@@ -87,8 +87,15 @@ test('banner text has no icons or key letters, and only a finished one expires',
 
 test('丟球 from the dining room walks him to the living room first',async()=>{
   let at={x:600,y:470,yaw:0};const used=[];
-  const ticket=createBus()('fetch','丟球',t=>fetchAfterWalk({kind:'fetch',dog:2},{fpv:{walkOwner:()=>true,get playOwner(){return at;}},play:{runCommand:k=>used.push(k)}},t));
+  const ticket=createBus()('fetch','丟球',t=>fetchAfterWalk({kind:'fetch',dog:2},{fpv:{walkOwner:()=>()=>{},get playOwner(){return at;}},play:{runCommand:k=>used.push(k)}},t));
   await wait(300);assert.deepEqual(used,[]);
   at={x:840,y:340,yaw:0};await wait(300);
   assert.deepEqual(used,['fetch']);assert.equal(ticket.state,'done');
+});
+
+test('cancelling 丟球 while he is walking stops the walk and throws nothing',async()=>{
+  let halted=0;const used=[];
+  const ticket=createBus()('fetch','丟球',t=>fetchAfterWalk({kind:'fetch',dog:2},{fpv:{walkOwner:()=>()=>halted++,playOwner:{x:600,y:470,yaw:0}},play:{runCommand:k=>used.push(k)}},t));
+  ticket.cancel();await wait(300);
+  assert.equal(halted,1);assert.deepEqual(used,[]);assert.equal(ticket.state,'cancel');
 });

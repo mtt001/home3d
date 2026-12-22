@@ -141,9 +141,10 @@ export function dogCome(step,ctx,ticket){
 // 丟球 is a living-room game, so from anywhere else he walks there first.
 export function fetchAfterWalk(step,ctx,ticket){
   const {fpv,play}=ctx;
-  if(!fpv.walkOwner?.({x:840,y:340}))return ticket.fail('丟球要在客廳玩，主人走不過去，請先移開通道上的東西');
+  const halt=fpv.walkOwner?.({x:840,y:340});
+  if(!halt)return ticket.fail('丟球要在客廳玩，主人走不過去，請先移開通道上的東西');
   let timer;
-  ticket.stop=()=>clearTimeout(timer);
+  ticket.stop=()=>{clearTimeout(timer);halt();};
   const deadline=Date.now()+30000;
   ticket.progress('主人先走到客廳');
   (function check(){
@@ -154,6 +155,7 @@ export function fetchAfterWalk(step,ctx,ticket){
       const game=play.runCommand('fetch',ids[step.dog]||'');
       return game?.state==='fail'?ticket.fail(game.detail):ticket.done();
     }
+    if(Date.now()>deadline)halt();
     if(Date.now()>deadline)return ticket.fail('主人走不到客廳，請先移開通道上的東西');
     timer=setTimeout(check,200);
   })();
