@@ -159,3 +159,28 @@ test('dogs left to themselves do not rest inside one another',()=>{
   }
   assert.ok(stacked/samples<.03,`stacked ${(stacked/samples).toFixed(3)}`);
 });
+
+// A dog that sets off, stops and sets off again within 0.3 s looks nervous.
+// Count those over six fixed half-hours of the dogs' own day (2 x 6 x 6000 ticks).
+test('dogs left to themselves do not keep starting and stopping',()=>{
+  let jitters=0;
+  for(let k=0;k<12;k++){
+    const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+    const b=makeDogBrain(m,m.furniture);
+    b.setLivingRoom({hour:[8,10,14,16,19,20][k%6],tv:k%3===0,dogLife:true,life:true,dogPair:true,
+      owner:{x:[560,450,500,800,300,700][k%6],y:[540,540,450,500,600,200][k%6]},needs:{}});
+    for(let i=0;i<k*137;i++)b.update(.1);
+    const was=[];
+    for(let t=0;t<6000;t++){
+      const ps=b.update(.1);
+      if(!ps.every(p=>!p.sofa||p.sofa==='crouch'))continue;
+      ps.forEach((p,i)=>{
+        const w=was[i]??={x:p.x,y:p.y,go:false,n:0,last:-99},go=Math.hypot(p.x-w.x,p.y-w.y)>.5;
+        w.n++;
+        if(go!==w.go){if(w.n-w.last<=3)jitters++;w.last=w.n;}
+        w.go=go;w.x=p.x;w.y=p.y;
+      });
+    }
+  }
+  assert.ok(jitters<=98,`${jitters} quick stop-go changes`);
+});

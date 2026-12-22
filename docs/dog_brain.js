@@ -315,7 +315,9 @@ export function makeDogBrain(model, items) {
   // of stopping and starting like a polite stranger.
   function trail(a,lead,dt){
     let want=1;
-    if(a.play.trip&&a.clock-(a.play.since??=a.clock)<.9)want=0;
+    // The follower also waits for a leader that is slow to set off (just down from the sofa).
+    if(lead.speed>1||lead.pathIndex>=lead.path.length)a.play.off=true;
+    if(a.play.trip&&(a.clock-(a.play.since??=a.clock)<.9||!a.play.off&&a.clock-a.play.since<6))want=0;
     else{
       const here=bodyGap(a.item,a.item.angle||0,lead.item,lead.item.angle||0);
       let near=Infinity;
@@ -335,7 +337,7 @@ export function makeDogBrain(model, items) {
     a.ease=0;a.blocked=(a.blocked||0)+dt;
     // Parked in the way: walk round it. Never a deadlock.
     if(lead.pathIndex>=lead.path.length&&a.blocked>1.2&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1.5;detour(a,lead);}
-    if(a.blocked>4.5){if(a.blocked>6)a.blocked=0;return 1;}
+    if(a.blocked>(a.play.trip&&!a.play.off?6.5:4.5)){if(a.blocked>6)a.blocked=0;return 1;}
     return 0;
   }
   // Both dogs to one room: who leads, and which of two parking places each
@@ -350,7 +352,7 @@ export function makeDogBrain(model, items) {
       const g=swap?[goals[1],goals[0]]:goals,follow=1-lead;
       const paths=dogs.map((d,i)=>findPath(d.item,g[i]));
       const length=(path,from)=>path.reduce((n,p,i)=>n+Math.hypot(p.x-(i?path[i-1].x:from.x),p.y-(i?path[i-1].y:from.y)),0);
-      const crosses=(path,at)=>path.some(p=>Math.hypot(p.x-at.x,p.y-at.y)<SOLID+6);
+      const crosses=(path,at)=>path.some(p=>Math.hypot(p.x-at.x,p.y-at.y)<SOLID+12);
       const score=length(paths[lead],dogs[lead].item)+
         (crosses(paths[follow],g[lead])?600:0)+(crosses(paths[lead],dogs[follow].item)?300:0)+
         .2*length(paths[follow],dogs[follow].item);
@@ -366,9 +368,9 @@ export function makeDogBrain(model, items) {
     const settled=a=>a.pathIndex>=a.path.length&&!a.play&&!a.visit&&!a.reserved&&!a.chase&&!a.guidePaused&&!a.guideRoute&&
       a.item.visible!==false&&a.nextAction!=='pair'&&!['meet','waitMate','groom','relax','nest','shelter'].includes(a.life?.kind);
     const [a,b]=agents;
-    if(agents.length!==2||!settled(a)||!settled(b)||bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)>=18){crowded=0;return;}
-    if((crowded+=dt)<.8)return;
-    crowded=-2;
+    if(agents.length!==2||!settled(a)||!settled(b)||bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)>=15){crowded=0;return;}
+    if((crowded+=dt)<1)return;
+    crowded=-6;   // one nudge, then leave them be for a while
     const keen=d=>d.state==='eat'?3:d.life?2:d.state==='down'?1:0;
     for(const mover of [...agents].sort((x,y)=>keen(x)-keen(y)))
       if(stepAside(mover===a?b:a,mover,true)){mover.nextAction=null;return;}
@@ -382,11 +384,15 @@ export function makeDogBrain(model, items) {
     const other=(!a.play||a.play.polite)&&!a.life&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
     if(!other||other.gap>=solid){
       a.blocked=Math.max(0,(a.blocked||0)-dt);
-      if(a.clock<a.holdUntil)return 0;
+      // A wait left over from strolling does not hold back a game or a command.
+      if(a.clock<a.holdUntil&&(!a.play||a.play.polite))return 0;
+      if(a.stride===0)a.resumed=a.clock;
       return other?.gap<solid+SLOW_BAND?Math.max(a.chase?.15:.55,(other.gap-solid)/SLOW_BAND):1;
     }
     a.blocked=(a.blocked||0)+dt;
-    a.holdUntil=a.clock+HOLD;
+    // Stopped again right after setting off: wait longer each time, not creep and stop.
+    if(a.stride!==0)a.hold=a.clock-(a.resumed??-9)<1.5?Math.min(3,(a.hold||HOLD)*2):HOLD;
+    a.holdUntil=a.clock+a.hold;
     const b=other.dog;
     if(a.blocked>PATIENCE&&a.clock>(a.asideAt||0)){
       a.asideAt=a.clock+2;
