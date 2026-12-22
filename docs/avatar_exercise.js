@@ -21,12 +21,14 @@ export const SPACE = { behind: 35, ahead: 185, half: 50 };
 // Measured on the Quaternius "Male Casual" at 170 cm (cm).
 export const DIMS = {
   ankle: 4.72,      // ankle joint above the floor with the shoe flat
-  leg: 74.65,       // hip socket to ankle, leg straight
+  leg: 74.8,       // hip socket to ankle, leg straight
   torso: 58.6,      // hip sockets to shoulder joints
   arm: 54.0,        // shoulder to palm bone, arm straight
   shoulderS: 17,    // half the shoulder width
-  hipU: 77.7, hipF: 6.7, feetS: 15, feetF: 6.6,
-  handHang: { s: 22.3, f: 10, u: 82.8 },
+  // Standing tall: hips high enough for a relaxed knee (about 6 deg). `rise` is what the
+  // older, bent-kneed stance (77.7) lacked; moving drills give it back once under way.
+  rise: 1.55, hipU: 79.25, hipF: 6.7, feetS: 15, feetF: 6.6,
+  handHang: { s: 22.3, f: 10, u: 84.4 },
   foot: 12,         // ankle to ball of the foot, for the heel roll
   palmU: 2.8          // palm bone above the floor with the hand flat
 };
@@ -101,7 +103,8 @@ function squat(o, p) {
   // hold, stand up a little faster, then finish the rep upright.
   const d = p < .51 ? sm(p / .51) : 1 - sm((p - .55) / .415);
   const hinge = p < .51 ? sm(p / .46) : 1 - sm((p - .55) / .43);
-  o.pu = DIMS.hipU - 30.5 * d;
+  // The wide squat stance starts a touch lower than standing tall.
+  o.pu = DIMS.hipU - .6 - (30.5 + DIMS.rise - .6) * d;
   o.pf = DIMS.hipF - 13.5 * hinge;
   o.trunk = .55 * hinge; o.headUp = .195 * hinge;
   o.kneeOut = .2;
@@ -164,7 +167,7 @@ function jacks(o, p) {
   const support = clamp(Math.min(t, .5 - t) / start, 0, 1);
   const load = 1 - sm(support);
   const catchDepth = 5.6 * load + .5 * 981 * air * start * support ** 2 * (1 - support);
-  o.pu = DIMS.hipU + hop - 5.8 * spread - catchDepth;
+  o.pu = DIMS.hipU - DIMS.rise + hop - 5.8 * spread - catchDepth;
   o.pf = DIMS.hipF - 2.2 * load;
   o.trunk = .095 * load; o.headUp = .06 * load;
   o.hop = hop;
@@ -201,7 +204,7 @@ function lunge(o, p, front) {
   const depth = sm((clock - .25) / .22);
   const stride = .68 * step + .32 * depth;
   o.pf = DIMS.hipF + (STEP - FRONT_HIP) * stride;
-  o.pu = DIMS.hipU - 14 * step - 14 * depth;
+  o.pu = DIMS.hipU - (14 + DIMS.rise) * step - 14 * depth;
   o.shift = SIDE[rear] * 5 * sm(clock / .1) * (1 - sm((clock - .17) / .18));
   o.trunk = .065 * stride; o.headUp = .04 * stride; o.kneeOut = .08;
   const F = o.feet[front], R = o.feet[rear];
@@ -224,7 +227,7 @@ function rest(o, t, total) {
   // to overhead passed directly through the shoulder joint at mid-lift.
   const up = sm(Math.min(t, total - t) / 1.6);
   const angle = 2.98 * up, reach = Math.sin(angle);
-  o.pu += 1.1 * up; o.trunk = -.045 * up; o.headUp = .055 * up;
+  o.trunk = -.045 * up; o.headUp = .055 * up;
   shoulderOf(o, sh);
   for (let i = 0; i < 2; i++) {
     const h = o.hands[i];
@@ -292,7 +295,7 @@ function jog(o,t){
   const breath=Math.sin(t*1.85);
   const back=Math.sin(stride-.24);
   o.run=1;
-  o.pu+=.52-1.93*rise;
+  o.pu+=.52-DIMS.rise-1.93*rise;
   o.shift=-2.35*Math.sin(stride);
   o.trunk=.045+.005*rise;
   o.headUp=-.022;
@@ -389,7 +392,7 @@ function tricepsArc(o,clock,breath) {
   const lift=sm(edge/1.62), bend=sm((edge-1.56)/1.32);
   const assist=sm((edge-1.68)/1.44);
   const a=lift*Math.PI;
-  const z=10+48*Math.sin(a), high=82.8+51*(1-Math.cos(a));
+  const z=10+48*Math.sin(a), high=DIMS.handHang.u+51*(1-Math.cos(a));
   const arc=bend*2.45;
   o.overhead=sm((edge-1.32)/.62);
   setHand(side,sign*(22.3+9*Math.sin(a)-10*bend),
@@ -415,23 +418,22 @@ function mobility(o,move,t){
     const angle=3.02*k;
     o.waist=bend?-sign*.32*bend:0;
     o.shift=sign*3.25*bend;
-    o.pu+=1.08*k-.33*bend;
+    o.pu-=.33*bend;
     o.headUp=.045*k;
     for(let i=0;i<2;i++){
       if(move.paired&&side!==i){
-        hand(i,-sign*(22.3+4*bend),10,84-5.5*bend);
+        hand(i,-sign*(22.3+4*bend),10,84+DIMS.rise-5.5*bend);
         continue;
       }
       // The extended hand follows the trunk and lengthens away from
       // the shoulders, not towards a fixed point above the head.
       const spread=SIDE[i]*(22.3+10*Math.sin(angle)-4*k);
-      const high=82.8+54*(1-Math.cos(angle))+.3*breath*k;
+      const high=DIMS.handHang.u+54*(1-Math.cos(angle))+.3*breath*k;
       hand(i,spread-33*sign*bend,10+51*Math.sin(angle),high-1.85*bend,1);
     }
   }else if(move.id==='upperBack'){
     // Bring the hands together in front of the sternum before reaching.
     const reach=sm((edge-1.18)/1.28);
-    o.pu+=1.05*sm(edge/1.35);
     o.trunk=.16*reach;
     o.headUp=-.12*reach;
     shoulderOf(o,sh);
@@ -450,7 +452,7 @@ function mobility(o,move,t){
       o.feet[i].u+=10.5*Math.sin(Math.PI*step);
     }
     o.shift=sign*(-4*Math.sin(Math.PI*first)+5*Math.sin(Math.PI*second)-14*sink);
-    o.pu-=3.8*wide+5.6*sink;
+    o.pu-=DIMS.rise*first+3.8*wide+5.6*sink;
     o.pf-=7*sink;
     o.trunk=.22*sink;o.headUp=.14*sink;o.kneeOut=.41;
     shoulderOf(o,sh);
@@ -464,7 +466,7 @@ function mobility(o,move,t){
     plantToe(o.feet[side],.275*step+.225*settle);
     o.shift=sign*5*Math.sin(Math.PI*step);
     o.pf+=35*step+15.5*settle;
-    o.pu-=7*step+.35*settle;
+    o.pu-=(7+DIMS.rise)*step+.35*settle;
     o.trunk=.04*step-.035*settle;o.headUp=.02*step;
     for(let i=0;i<2;i++) hand(i,SIDE[i]*18,o.pf+6,o.pu+13+breath*.4,sm(edge/1.25));
   }else if(move.id==='shoulder'){
@@ -472,19 +474,17 @@ function mobility(o,move,t){
     // The free hand arrives underneath the upper arm, above the elbow.
     const raise=sm(edge/1.46), across=sm((edge-1.25)/1.26);
     const assist=sm((edge-1.12)/1.49);
-    o.pu+=1.05*raise;
     o.cross=assist?sign*assist:0;
-    hand(side,sign*(22-52*across),59-24*across,138+.45*breath,raise);
-    hand(1-side,-sign*(22-17*assist),31-7.6*assist,109+16.8*assist,sm((edge-.36)/1.65));
+    hand(side,sign*(22-52*across),59-24*across,138+DIMS.rise+.45*breath,raise);
+    hand(1-side,-sign*(22-17*assist),31-7.6*assist,109+DIMS.rise+16.8*assist,sm((edge-.36)/1.65));
   }else if(move.id==='chest'){
-    o.pu+=1.05*k;
     o.trunk=-.07*k;o.headUp=.04*k;
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*38,-24,95+breath);
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*38,-24,95+DIMS.rise+breath);
   }else if(move.id==='hinge'){
     // Rotate from the hips, preserving the slight knee bend rather
     // than lowering into a squat. Let gravity take the hands down.
     o.trunk=1.02*k;o.headUp=.095*k;o.pf-=15*k;
-    o.pu=Math.sqrt((DIMS.hipU-DIMS.ankle+.55*k)**2-(15*k)**2)+DIMS.ankle;
+    o.pu=Math.sqrt((DIMS.hipU-DIMS.ankle-(DIMS.rise-.55)*k)**2-(15*k)**2)+DIMS.ankle;
     shoulderOf(o,sh);
     for(let i=0;i<2;i++)hand(i,SIDE[i]*19,sh.f-8,sh.u-53+breath*.35,k);
   }else if(move.id==='calf'){
@@ -498,7 +498,7 @@ function mobility(o,move,t){
     o.pf+=travel;
     // 1.5 cm of extra length lets the back knee open: a calf stretch
     // needs that leg straight, with its heel down.
-    o.pu=DIMS.ankle+Math.sqrt((DIMS.hipU-DIMS.ankle+1.5*step)**2-travel**2);
+    o.pu=DIMS.ankle+Math.sqrt((DIMS.hipU-DIMS.ankle+(1.5-DIMS.rise)*step)**2-travel**2);
     o.trunk=.26*shift;o.headUp=.12*shift;
     for(let i=0;i<2;i++)hand(i,SIDE[i]*18,o.pf+8,o.pu+13+breath*.4,sm(edge/1.24));
   }
@@ -521,7 +521,7 @@ function warmPose(o,move,t) {
   const fade=sm(edge/.64);
   if(id==='kneeBend'){
     const down=sm(p/.48)*sm((1-p)/.46);
-    o.pf-=5.6*down; o.pu-=8.75*down;
+    o.pf-=5.6*down; o.pu-=(8.75+DIMS.rise)*down;
     o.trunk=.15*down; o.headUp=.055*down;
     shoulderOf(o,sh);
     const lift=sm(edge/1.25), angle=1.48*lift;
@@ -554,7 +554,7 @@ function warmPose(o,move,t) {
   const foot=o.feet[side];
   o.shift=-sign*(tap?11:dig?8:7.2)*drive;
   o.lean=sign*.024*drive; o.kneeOut=.073;
-  o.pu-=(dig?4.8:tap?1.05:.82)*drive;
+  o.pu-=(dig?4.8:tap?1.05:.82)*drive+(rolls?0:DIMS.rise*fade);
   o.trunk=(dig ? .065 : tap ? .073 : .022)*drive;
   if (tap) o.kneeTap=sign*sm(drive/.78);
   if(dig){
@@ -625,7 +625,7 @@ function conditioning(o,id,p,side,edge){
   const k=cosine(p);
   if(id==='march'){
     o.feet[side].u+=31*k;o.feet[side].f+=18*k;
-    o.pu-=.75*k;
+    o.pu-=(DIMS.rise+.75)*k;
     o.shift=-SIDE[side]*9.5*k;
     o.lean=SIDE[side]*.04*k;
     // Runner's arms: elbows stay folded near 90 deg and swing from the
@@ -721,7 +721,7 @@ function walkoutPose(o, t, stance) {
   if (t < FOLD) {
     const k = sm((t-READY)/(FOLD-READY));
     o.pf = mix(narrowF,track.forward[0],k);
-    o.pu = mix(DIMS.hipU-3,track.height[0],k);
+    o.pu = mix(DIMS.hipU-DIMS.rise-3,track.height[0],k);
     o.trunk = mix(.09,track.tilt[0],k);
     o.headUp = .32*k;
     shoulderOf(o,sh);

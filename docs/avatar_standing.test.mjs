@@ -65,7 +65,7 @@ test('squat shifts back and settles, march puts weight onto the planted leg', ()
   const s = sample('squat', .52);
   assert.ok(DIMS.hipF - s.pf > 12 && DIMS.hipU - s.pu > 28);
   near(s.pu, sample('squat', .55).pu);
-  near(sample('squat', .99).pu, DIMS.hipU);
+  near(sample('squat', .99).pu, DIMS.hipU - .6);
   for (let i = 0; i < 2; i++) {
     const high = sample('march', i + .5);
     assert.ok(Math.abs(high.shift - high.feet[1 - i].s) < 7);

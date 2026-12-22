@@ -56,7 +56,7 @@ test('an opposite hand follows the lifted leg, and the other shoe bears weight',
       assert.ok(p.feet.some(v=>v.u===DIMS.ankle&&!v.toe&&v.f===DIMS.feetF&&Math.abs(v.s)===DIMS.feetS));
       assert.ok(!p.hop);
       for(const v of p.feet)assert.ok(v.u>=height(v.toe)-.001);
-      if(id==='kneeBend')assert.ok(p.pu>DIMS.hipU-10);
+      if(id==='kneeBend')assert.ok(p.pu>DIMS.hipU-DIMS.rise-10);
     }
   }
   for(const i of [0,1]){

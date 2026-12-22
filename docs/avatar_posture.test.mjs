@@ -51,7 +51,7 @@ test('support knees stay nearly straight through midstance', { skip }, async () 
   }
 });
 
-test('the pelvis stays up in the walk: mean height over the cycle is within 3.5 cm of standing', { skip }, async () => {
+test('the pelvis stays up in the walk: mean height over the cycle is within 4.5 cm of standing', { skip }, async () => {
   const { pose, world } = await rig();
   const unit = 35.17;   // cm per model unit
   const socket = () => (world('upperlegl').y + world('upperlegr').y) / 2;
@@ -60,7 +60,8 @@ test('the pelvis stays up in the walk: mean height over the cycle is within 3.5 
   let sum = 0, low = Infinity; const n = 48;
   for (let i = 0; i < n; i++) { pose('Man_Walk', i / n, walking); const y = socket(); sum += y; low = Math.min(low, y); }
   const gap = (idleY - sum / n) * unit, dip = (idleY - low) * unit;
-  assert.ok(gap < 3.5 && gap > -2, `walking pelvis is ${gap.toFixed(1)} cm below standing on average (R4 was 6.7 cm)`);
+  // Standing tall is about 1.5 cm higher than the old bent-kneed idle; the walk itself is as before.
+  assert.ok(gap < 4.5 && gap > -.5, `walking pelvis is ${gap.toFixed(1)} cm below standing on average (R4 was 6.7 cm)`);
   assert.ok(dip < 10.5, `the deepest double-support dip is ${dip.toFixed(1)} cm`);
 });
 

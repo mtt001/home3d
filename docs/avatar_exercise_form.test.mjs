@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FITNESS,STRETCH,MOBILITY,makePose,movePose} from './avatar_exercise.js';
+import {FITNESS,STRETCH,MOBILITY,DIMS,makePose,movePose,standPose} from './avatar_exercise.js';
 import {load} from '../tools/motion_fixture.mjs';
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 const move=id=>[...FITNESS,...STRETCH].find(m=>m.id===id);
@@ -31,7 +31,7 @@ test('high knees keep both elbows folded and the hands never punch out straight'
 
 test('high-knee arms start and end hanging, and move without a jump between reps', ()=>{
  const end=16*1.6;
- for(const t of [0,end])for(const h of at('march',t).hands)assert.ok(h.u<84&&h.f<11);
+ for(const t of [0,end])for(const h of at('march',t).hands)assert.ok(h.u<DIMS.handHang.u+.1&&h.f<11);
  let last=at('march',0);
  for(let t=1/60;t<end;t+=1/60){
   const p=at('march',t);
@@ -85,4 +85,27 @@ test('triceps: the helping forearm passes behind the head, on both sides and thr
  }
  t.diagnostic(JSON.stringify({front,worst,held}));
  assert.ok(front>0,`forearm crosses the face: ${front.toFixed(1)} cm, ${worst}`);
+});
+
+// A relaxed stance: the supporting leg nearly straight but not locked, both
+// soles on the floor. Idle still relaxes one knee as the weight shifts.
+test('standing idle and the exercise standing pose have a nearly straight supporting leg', {skip}, async t=>{
+ const {avatar,bone}=await load();
+ const v=n=>bone(n).getWorldPosition(bone(n).position.clone());
+ const knee=s=>180-v('upperleg'+s).sub(v('lowerleg'+s)).angleTo(v('foot'+s).sub(v('lowerleg'+s)))*180/Math.PI;
+ for(const [name,exercise,relaxed] of [['idle',undefined,23],['exercise',{pose:standPose()},13]]){
+  const low=[],high=[],ankles=[];
+  for(let n=0;n<600;n++){
+   avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/30,exercise});
+   if(n<150)continue;
+   avatar.root.updateMatrixWorld(true);
+   const k=[knee('l'),knee('r')];
+   low.push(Math.min(...k));high.push(Math.max(...k));ankles.push(v('footl').y,v('footr').y);
+  }
+  const r={straighter:Math.max(...low),locked:Math.min(...low),other:Math.max(...high),floor:[Math.min(...ankles),Math.max(...ankles)]};
+  t.diagnostic(name+' '+JSON.stringify(r));
+  assert.ok(r.straighter<8.5&&r.locked>3,`${name} supporting knee ${r.locked.toFixed(1)}..${r.straighter.toFixed(1)}`);
+  assert.ok(r.other<relaxed,`${name} relaxed knee ${r.other.toFixed(1)}`);
+  assert.ok(r.floor[0]>4.4&&r.floor[1]<5.1,`${name} ankles ${r.floor}`);
+ }
 });

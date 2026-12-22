@@ -341,7 +341,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const NOMINAL_CYCLE = 2.62;  // one walk cycle (two steps), about 92 cm
   const PELVIS_RAISE = 0.4;
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
-  const IDLE_SOFT = 0.985;
+  // Standing still the knees are only just soft (about 6 deg), so the pelvis may sit this far above the clip's
+  // slouched idle. The allowance fades out with the walk, whose own limits are unchanged.
+  const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
+  let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
   const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;
   const STEP_TIME = 0.3;       // seconds a turning step takes
 
@@ -472,7 +475,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // ground, `idle` the standing weight; their sum is how much of the clip's own leg pose this replaces.
   const heelLift = [0, 0];
   let kneeOut = 0.12;
-  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel) {
+  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -642,7 +645,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     // Pelvis: the height at which the more demanding leg is just short of straight (a soft knee standing, a nearly
     // straight support knee walking), so both legs reach their feet. The hips dip at double support and rise over the
     // support leg; the clip's own height only matters when the legs have more slack than that.
-    const soft = IDLE_SOFT + (WALK_SOFT - IDLE_SOFT) * clampNumber(level / total, 0, 1);
+    // Getting out of a seat keeps the softer stance until he is nearly up, so the hips do not leap.
+    tall = seatedWeight > 0.001 ? 0 : clampNumber(tall + (mayStand ? dt : -dt) / TALL_TIME, 0, 1);
+    const stand = smooth01(tall);
+    const still = SEAT_SOFT + (IDLE_SOFT - SEAT_SOFT) * stand;
+    const soft = still + (WALK_SOFT - still) * clampNumber(level / total, 0, 1);
     let drop = -Infinity;
     for (const l of leg) {
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
@@ -667,8 +674,9 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
     // The grounding pass only ever follows the feet, so a pelvis that has sunk (a leg out of reach for a moment) would stay
     // low. Whatever raise the clip pose cannot give is handed back slowly to the model's own height.
-    if (level > 0.05 && drop < -PELVIS_RAISE * unit) model.position.y += clampNumber((-PELVIS_RAISE * unit - drop) * 0.25, 0, 0.6 * unit) / unit;
-    drop = clampNumber(drop, -PELVIS_RAISE * unit * (1 - seatedWeight), 1e3);
+    const raise = (PELVIS_RAISE + STAND_RAISE * stand * smooth01(clampNumber(idle, 0, 1))) * unit;
+    if (level > 0.05 && drop < -raise) model.position.y += clampNumber((-raise - drop) * 0.25, 0, 0.6 * unit) / unit;
+    drop = clampNumber(drop, -raise * (1 - seatedWeight), 1e3);
     if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
     solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
     // The GLB already pitches the shoe at push-off. Limit the combined
@@ -815,7 +823,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel } = {}) {
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, mayStand = true } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -890,7 +898,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -1461,7 +1469,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated));
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
-      gait.apply({ drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
+      gait.apply({ mayStand: life?.id !== 'feed', drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: Array.isArray(leashHeld) ? leashHeld : Number(leashHeld), speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
