@@ -33,7 +33,7 @@ import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
 import {createBuildingSight} from './journey_building_sight.js';
-import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,createWalkPlanner,whenIdleAndReady} from './journey_avoid.js';
+import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,createWalkPlanner,whenIdleAndReady,stairsIndex} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
 import {STAIR_TRAIL,stairCutNear,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
@@ -178,7 +178,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
   const foyerGlide=createFoyerGlide();let foyerSegment=-1,foyerTime=0;
-  let heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
+  let onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -347,7 +347,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     route=withSidewalkPath(data[routeIndex],routeIndex,w.context);
     if(!route.path3d)route=prepareJourneyRoutes(sourceWorld)[routeIndex];
     await nextTask();
-    const coords=journeyCoordinates(tr,cx,cy),ground=createJourneyGround(w.context.data,w.context.ground);groundAt=ground;
+    const coords=journeyCoordinates(tr,cx,cy),ground=createJourneyGround(w.context.data,w.context.ground);groundAt=ground;onStairsAt=stairsIndex(w.context.data.roads);
     const attractions=[...(sourceWorld.details?.points??[]).filter(p=>p.class==='natural=tree'),
       ...(sourceWorld.details?.derived??[]).filter(p=>p.class==='street_lamp')]
       .map(p=>coords.toScene(p.p[0],ground(...p.p),p.p[1]));
@@ -551,7 +551,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         const narrowWalk=(wx>-9&&wx<-6&&wz<-6&&wz>-24)||
           (wx<-14&&wx>-38&&wz<-28&&wz>-31);
         let target=0;
-        if(groundAt&&s.type==='outdoor-route'&&!indoorOut&&!sniffing){
+        const onFlight=s.type==='outdoor-route'&&!indoorOut&&!!onStairsAt?.(wx,wz);
+        if(onFlight)target=1;   // single file on the flights, sniffing or not
+        else if(groundAt&&s.type==='outdoor-route'&&!indoorOut&&!sniffing){
           target=narrowWalk?1:dogSqueeze((a,b)=>sceneHeight(a,b,false),pathSpot,[dx,dz],side);
         }
         squeeze[i]+=(target-squeeze[i])*(wasPlaying?1-Math.exp(-Math.min(dt,.1)*Number(speed.value)*4):1);

@@ -425,6 +425,11 @@ export function dogSqueeze(height,pathPoint,dog,side,unit=1){
   const slope=Math.atan2(dh,Math.abs(side)/unit||1);
   return Math.max(smooth(8,15,dh),smooth(15*Math.PI/180,20*Math.PI/180,slope));
 }
+// Mapped stairs are too narrow for the dogs beside him: true within `margin` metres of a flight's tread edge.
+export function stairsIndex(roads,margin=1){
+  const segs=(roads??[]).filter(r=>r.k==='steps').flatMap(r=>r.p.slice(1).map((b,i)=>[r.p[i],b,r.w/2+margin]));
+  return (x,z)=>segs.some(([a,b,reach])=>segmentDistance(x,z,a[0],a[1],b[0],b[1])<reach);
+}
 // Single file: dog 0 (瑪吉) just ahead of the owner on the left, dog 1 (莎拉) just behind on the
 // right, both close to the centreline. `back` is the dog's usual trail point; `dir` the unit
 // walking direction [x,z]; distances in the caller's units.
