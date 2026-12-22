@@ -94,6 +94,9 @@ export function seamPath(a,b,target,list){
 }
 // A stage camera that changes its spot by more than this (cm, relative to the look-at point) in one frame is a restage.
 export const RESTAGE_CM=120;
+// A scrub / chapter jump that moves the look-at point further than this (cm) is a cut: easing there would fly the lens
+// across the neighbourhood, through walls and tree crowns, with nobody in the picture.
+export const SEEK_CUT_CM=300;
 export function createJourneyTransition(){
   let segment=null,region=null,from=null,offset=null,current=null,elapsed=0,fade=1,held=null,path=null,goal0=null;
   const lastGoal=[0,0,0];let haveGoal=false;
@@ -113,6 +116,9 @@ export function createJourneyTransition(){
       if(current===null){
         current={camera:[...view.camera],target:[...view.target]};
         segment=next;region=area;elapsed=.6;held=null;cut=true;
+      }else if(seek&&Math.hypot(view.target[0]-current.target[0],view.target[1]-current.target[1],view.target[2]-current.target[2])>SEEK_CUT_CM){
+        current={camera:[...view.camera],target:[...view.target]};
+        segment=next;from=null;path=null;held=null;elapsed=.6;cut=true;
       }else if(next!==segment||seek||jumped){
         from={camera:[...current.camera],target:[...current.target]};
         elapsed=0;segment=next;

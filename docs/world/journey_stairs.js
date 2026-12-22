@@ -113,3 +113,18 @@ export function createHeadingSmoother({rate=16}={}){
     reset(){held=null;}
   };
 }
+
+// Stairwell cutaway: the follow camera often stands behind a wall, a slab or the tower above the flight. Raise the near
+// plane to just in front of the nearest of owner and dogs, so whatever lies between is not drawn. Returns the near
+// distance (cm) for a camera at `camera` looking at `target`; never below `base`. Plan cm, no allocations.
+export const CUT_MARGIN=90;
+export function stairCutNear(camera,target,party,base=10){
+  const x=target[0]-camera[0],y=target[1]-camera[1],z=target[2]-camera[2],len=Math.hypot(x,y,z);
+  if(!(len>0))return base;
+  let depth=Infinity;
+  for(let i=0;i<party.length;i++){
+    const p=party[i];
+    depth=Math.min(depth,((p[0]-camera[0])*x+(p[1]+(i?30:100)-camera[1])*y+(p[2]-camera[2])*z)/len);
+  }
+  return Number.isFinite(depth)?Math.max(base,depth-CUT_MARGIN):base;
+}
