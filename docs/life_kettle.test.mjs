@@ -52,3 +52,19 @@ test('real 4C pour-over: the right hand wraps the kettle handle', { skip }, asyn
   }
   avatar.update({ ...pos, life: null });
 });
+
+test('real 4C pour-over: the pouring elbow stays beside the ribs, not behind the back', { skip }, async () => {
+  const { avatar, THREE: T } = await load();
+  const root = avatar.root, bones = {};
+  root.traverse((n) => { if (n.isBone) bones[n.name.toLowerCase()] = n; });
+  const z = (name) => root.worldToLocal(bones[name].getWorldPosition(new T.Vector3())).z;   // +z is behind him
+  const opts = { x: brew.end.x, z: brew.end.y, yaw: brew.yaw, visible: true, dt: 1 / 20 };
+  let behind = 0, frames = 0;
+  for (let i = 0; i <= 600; i++) {
+    avatar.update({ ...opts, life: { ...brew, choreography: true, t: i / 20, weight: 1 } });
+    if (i < 40) continue;
+    frames++;
+    if (z('lowerarmr') - z('torso') > 3) behind++;
+  }
+  assert.ok(behind / frames < 0.1, `elbow behind the back in ${Math.round((100 * behind) / frames)}% of frames`);
+});

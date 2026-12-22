@@ -90,9 +90,14 @@ export function spotBase(pose, key, lift = 0) {
 const at = (key, dy = 0, top = 85) => { const [x, y, z] = SPOT[key]; return [-x, z + 30 + STAND, top + y + dy]; };
 
 // Gooseneck kettle in the right hand: a vertical D-handle that the fingers wrap, turned so the
-// spout points forward and across the body. Kettle-local cm from the right wrist.
-export const KETTLE = { yaw: 0.45, handle: [-2.93, 0, -6.53], tip: [-2.93, -6, -23] };
-const turned = ([x, y, z]) => [x * Math.cos(KETTLE.yaw) + z * Math.sin(KETTLE.yaw), y, z * Math.cos(KETTLE.yaw) - x * Math.sin(KETTLE.yaw)];
+// spout points across the body. Kettle-local cm from the right wrist.
+// `grip` is the hand's turn around that handle and `yaw` the kettle's: with the spout further across
+// than the hand, the wrist pours from further out and the elbow stays by his ribs, not behind his back.
+const rotY = ([x, y, z], a) => [x * Math.cos(a) + z * Math.sin(a), y, z * Math.cos(a) - x * Math.sin(a)];
+const GRIP = 0.3, YAW = 1.3;
+const HANDLE = rotY([-2.93, 0, -6.53], GRIP - YAW);   // the bar stays where the hand already holds it
+export const KETTLE = { grip: GRIP, yaw: YAW, handle: HANDLE, tip: [HANDLE[0], -6, HANDLE[2] - 16.47] };
+const turned = (p) => rotY(p, KETTLE.yaw);
 
 // Wooden mixing spoon: the right hand wraps its shaft here (cm from the wrist).
 export const SPOON = [-2.93, 0, -6.53];
@@ -151,7 +156,7 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
     mesh(kettle, new T.TubeGeometry(neck, 18, 0.55, 6, false), 0x2a2b2d, 0, 0, 0);
     const bar = cup(kettle, 0x1a1a1a, hx, -0.8, hz, 1.25, 10.4); bar.name = 'life-kettle-handle';
     for (const y of [4, -5.6]) box(kettle, 0x1a1a1a, hx, y, hz - 1.6, 1.6, 1.2, 3.8);
-    const grip = root && shaftGrip(T), wrapHand = grip && new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), KETTLE.yaw).multiply(grip.hand);
+    const grip = root && shaftGrip(T), wrapHand = grip && new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), KETTLE.grip).multiply(grip.hand);
     if (grip) { grip.frame.weight = 1; grip.frame.close = 1; }
     const dose = new T.Group(); left.add(dose); dose.position.set(6, 0, 0);
     const doseCup = cup(dose, 0x55595e, 0, 0, 0, 2.7, 5.5, 2.5);
