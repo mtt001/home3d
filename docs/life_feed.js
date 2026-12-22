@@ -15,7 +15,7 @@ import {
   pourDuration,
   maxTip,
 } from './life_portions.js';
-import { feedHandles, handled } from './life_feed_handles.js';
+import { feedHandles, handled, feedShift } from './life_feed_handles.js';
 import { bowlGaze, watchBowls } from './life_feed_gaze.js';
 // Two servings in the existing 14-second wait / sit / eat sequence.
 import { smooth } from './life_story.js';
@@ -127,8 +127,12 @@ export function makeServings(T, { base, right, mesh, root, head }) {
     const x = center + 7,
       f = depth + (offset?.z ?? 0),
       h = height - (offset?.y ?? 0);
-    points[1] = [x, f, h];
-    const support = [x - 14, f, h];
+    // Move each wrist to its side of the grip, turning with the jar.
+    const [[lx, lz], [rx, rz]] = handles ? feedShift : [[0, 0], [0, 0]];
+    const tip = 0.68 * pour,
+      beside = (dx, dz) => [dx, -dz * Math.cos(tip), dz * Math.sin(tip)];
+    points[1] = beside(rx, rz).map((v, i) => v + [x, f, h][i]);
+    const support = beside(lx, lz).map((v, i) => v + [x - 14, f, h][i]);
     for (let i = 0; i < 3; i++)
       points[0][i] += (support[i] - points[0][i]) * (handles ? smooth(brace / 0.73) : brace);
     frame.brace = brace;

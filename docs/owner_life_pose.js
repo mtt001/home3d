@@ -194,7 +194,10 @@ export function lifeRig(T,root,arms,model){
     const grip=counter&&grasp(pose,1,points[1]);
     // Approach from the side so the thumb clears the rim before closing.
     if(grip&&drink?.grasp)grip.aim[0]+=3.5*Math.sin(Math.PI*grip.reach);
-    const bend=grip ? .17*(1-grip.lift)*grip.reach : finish?.lean??motion?.lean;
+    // The dispenser waits low and a little beyond a straight arm: he stoops
+    // for it, so the hand meets it wherever the idle sway has his shoulders.
+    const low=grip||(id==='feed'&&grasp(pose,1,points[1]));
+    const bend=low ? .17*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
     if(spine&&bend){
       target.set(1,0,0).applyQuaternion(root.quaternion);
       arms.turn(spine,lean.setFromAxisAngle(target,-bend*weight));

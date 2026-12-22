@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { feedShift } from './life_feed_handles.js';
 import { load } from '../tools/motion_fixture.mjs';
 import { readFileSync } from 'node:fs';
 import { station } from './owner_life.js';
@@ -75,7 +76,7 @@ test(
           (Math.asin(-v.set(0, 0, 1).transformDirection(head.matrixWorld).y) * 180) / Math.PI,
         );
       }
-      const gap = jar.localToWorld(v.set(-7, 0, 0)).distanceTo(bone('palml').getWorldPosition(s));
+      const gap = jar.localToWorld(v.set(-7 + feedShift[0][0], 0, feedShift[0][1])).distanceTo(bone('palml').getWorldPosition(s));
       if (t >= 2.4) worst = Math.max(worst, gap);
       grains.parent.worldToLocal(spout.getWorldPosition(s));
       assert.ok(grains.count <= 108);
@@ -157,6 +158,10 @@ test('4C feed: both hands clasp the pivot handles and release on cancel', { skip
       rail: Infinity,
     };
   });
+  // The idle sway moves his shoulders, so the grip must hold wherever in that
+  // cycle the chore happens to start.
+  for (const wait of [0, 137, 253, 390, 514, 777]) {
+  for (let i = 0; i < wait; i++) avatar.update(opts);
   for (let i = 0; i <= 840; i++) {
     life.t = i / 60;
     avatar.update({ ...opts, life });
@@ -192,6 +197,7 @@ test('4C feed: both hands clasp the pivot handles and release on cancel', { skip
     }
   }
   avatar.update(opts);
+  }
   console.log(hands.map(({ gaps, step, clear, rail }) => ({ gaps, step, clear, rail })));
   for (const h of hands) {
     assert.ok(h.clear >= 0 && h.rail >= 0 && h.gaps.every((g) => g < 0.1) && h.step < 9);
@@ -332,7 +338,10 @@ test(
         assert.ok(ratio > 0.29 && ratio < 0.36);
         const wrist = bone(side ? 'palmr' : 'palml');
         bar.parent.worldToLocal(wrist.getWorldPosition(pos));
-        assert.ok(pos.distanceTo(other.set(side ? 7 : -7, 0, 0)) < 0.05);
+        // Each wrist holds its own place beside the axle (fingers-forward grip).
+        const [sx, sz] = feedShift[side];
+        bar.parent.worldToLocal(wrist.getWorldPosition(pos));
+        assert.ok(pos.distanceTo(other.set((side ? 7 : -7) + sx, 0, sz)) < 0.05);
         stock.parent.getWorldPosition(pos);
         bar.parent.worldToLocal(pos);
         assert.ok(pos.distanceTo(other.set(0, -4, -9.5)) < 0.01);
@@ -412,4 +421,28 @@ test('both LIFE bowls rest on the floor with an unobstructed interior before eit
     assert.equal(bowl.geometry.boundingBox.min.y + bowl.position.y, 0);
     assert.equal(bowl.geometry.boundingBox.max.y + bowl.position.y, 14);
   }
+});
+
+test('4C feed: both wrists follow their forearms while holding the side grips', { skip }, async () => {
+  const m = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(m, () => m.furniture);
+  const life = { ...station('feed', m.furniture, nav, nav.spawn()), weight: 1, choreography: true };
+  const { avatar, THREE: T, bone } = await load();
+  const opts = { visible: true, dt: 1 / 60, x: life.end.x, z: life.end.y, yaw: life.yaw };
+  avatar.update(opts);
+  const forearm = new T.Vector3(), elbow = new T.Vector3(), fingers = new T.Vector3(), turned = new T.Quaternion();
+  const bend = [0, 0];
+  for (let i = 0; i <= 840; i++) {
+    life.t = i / 60;
+    avatar.update({ ...opts, life });
+    if (life.t < 2.4) continue; // still reaching round to the grips
+    for (const [side, name] of ['palml', 'palmr'].entries()) {
+      const wrist = bone(name);
+      wrist.getWorldPosition(forearm).sub(wrist.parent.getWorldPosition(elbow));
+      fingers.set(0, 1, 0).applyQuaternion(wrist.getWorldQuaternion(turned));
+      bend[side] = Math.max(bend[side], (forearm.angleTo(fingers) * 180) / Math.PI);
+    }
+  }
+  console.log({ bend });
+  assert.ok(Math.max(...bend) < 65, `feeding wrists folded ${bend.map((b) => b.toFixed(0))} degrees`);
 });
