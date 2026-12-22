@@ -99,3 +99,9 @@ test('cancelling 丟球 while he is walking stops the walk and throws nothing',a
   ticket.cancel();await wait(300);
   assert.equal(halted,1);assert.deepEqual(used,[]);assert.equal(ticket.state,'cancel');
 });
+
+test('the stacked-banner button says what it does in words',()=>{
+  const source=readFileSync(new URL('./indoor_ui.js',import.meta.url),'utf8');
+  assert.match(source,/'看下一則（共 '\+rows\.length\+' 則）'/);
+  assert.doesNotMatch(source,/↻/);
+});

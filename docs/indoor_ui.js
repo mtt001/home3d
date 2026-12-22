@@ -16,7 +16,7 @@ export function installStatus(stage){
   stage.append(line);
   const cycle=document.createElement('button');
   cycle.className='cycle';
-  cycle.setAttribute('aria-label','下一個指令');
+  cycle.setAttribute('aria-label','看下一則指令回饋');
   cycle.hidden=true;stack.append(cycle);
   let notice='',timer,tick,started=0,frame;
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(draw);};
@@ -27,7 +27,8 @@ export function installStatus(stage){
     const row=rows[0];
     for(const item of rows)item.hidden=item!==row;
     cycle.hidden=rows.length<2;
-    if(!cycle.hidden&&cycle.textContent!=='↻ '+rows.length)cycle.textContent='↻ '+rows.length;
+    const more='看下一則（共 '+rows.length+' 則）';
+    if(!cycle.hidden&&cycle.textContent!==more)cycle.textContent=more;
     const loading=stage.querySelector(':scope > small[role=status]:not([hidden])')||document.querySelector('body > output[data-asset-load]:not([hidden])');
     if(loading&&!tick){started=Date.now();tick=setInterval(schedule,1000);}
     if(!loading&&tick){clearInterval(tick);tick=null;}
