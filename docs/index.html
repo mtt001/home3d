@@ -726,6 +726,7 @@
 <link rel="modulepreload" href="./indoor_light.js">
 <link rel="modulepreload" href="./world/home_overview.js">
 <link rel="modulepreload" href="./world/world.js">
+<link rel="modulepreload" href="./world/indoor_portals.js">
 <link rel="modulepreload" href="./world/frame_instances.js">
 <link rel="modulepreload" href="./world/home_performance.js">
 <link rel="modulepreload" href="./world/journey_player.js">
@@ -1060,6 +1061,7 @@ import {installResponsiveLayout} from './responsive_layout.js?core=1';
 import {resizeBurst} from './input_schedule.js';
 import {installStream} from './asset_stream.js';
 import {createCompileGate} from './compile_gate.js';
+import {createIndoorPortals} from './world/indoor_portals.js';
 import {createPerformancePanel,watchStage} from './perf.js';
 import {installPlanMeasure} from './plan_measure.js';
 
@@ -3466,6 +3468,7 @@ function renderFrame(xrPresenting){
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
   } else {
     if(!xrPresenting&&renderer.compileGate&&!renderer.compileGate(scene,camera,!!(indoorLight&&quality.effects)))return;
+    if(!xrPresenting)renderer.portals?.begin(camera);
     if(!xrPresenting&&frameBoxes){
       const before=scene.onBeforeRender;
       scene.onBeforeRender=function(...args){
@@ -3477,6 +3480,7 @@ function renderFrame(xrPresenting){
       finally{scene.onBeforeRender=before;frameBoxes.end?.();homePerformance.roomPass?.end();}
     }else if(!xrPresenting&&indoorLight)quality.draw(scene,camera);
     else renderer.render(scene, xrSession.isPresenting() ? xrSession.getCamera() : camera);
+    renderer.portals?.end();
   }
   firstPicture();
 }
@@ -3488,6 +3492,12 @@ renderer.setAnimationLoop(loop);
 // While shaders link nothing is drawn and the boot note stays up.
 let compileHeld=false;
 renderer.compileGate=createCompileGate(THREE,renderer,{onHold:held=>{compileHeld=held;}});
+// Indoors, draw only the part of the street a window or outside door can show.
+renderer.portals=createIndoorPortals(THREE,{model:M,cx,cy,
+  shell:()=>[...wallMeshes,...openRoot.children],
+  root:()=>homeWorld.world?.root,
+  enabled:()=>fpv.active&&roomCeiling.visible&&openRoot.visible&&!towerMode&&!streetShell&&
+    !homeWorld.world?.context.journeyActive&&(!renderer.shadowMap.enabled||!!indoorLight?.active)});
 installStream(renderer,camera,scene);
 homeWorld.startDefault?.();
 installStreetView({camera,homeWorld,cx,cy,origin:M.worldOrigin,resize,
