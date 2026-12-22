@@ -29,7 +29,7 @@ test('wrapped materials keep their own program key and can cut a section',()=>{
 
 test('the player cuts on the stairs and on the way out, and restores the near plane',()=>{
   const player=fs.readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
-  assert.match(player,/const near=onStairs\?stairCutNear\(/);
+  assert.match(player,/const near=onStairs\|\|atDoor\?stairCutNear\(/);
   assert.match(player,/leaving\?stairCutNear\(eased\.camera,eased\.target,partyPositions,0\):0/);
   assert.match(player,/camera\.near=baseNear;/);
 });
@@ -42,4 +42,11 @@ test('a far scrub cuts to the party instead of flying the lens across the neighb
   assert.deepEqual(far.camera,view(20000).camera);
   const next=t.update(view(20000),{segment:0,region:'outdoor',dt:.1});
   assert.deepEqual(next.camera,view(20000).camera,'and stays there');
+});
+
+test('coming home the door wall is cut and the rails at the foot of the stairs soften; shaders are prepared early',()=>{
+  const player=fs.readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
+  assert.match(player,/const atDoor=[^;]*s\.homeward&&y===0&&\(s\.type==='entry-open'/);
+  assert.match(player,/const byStairs=onStairs\|\|[^;]*s\.homeward&&y<-900/);
+  assert.match(player,/if\(!stairSoft&&core\)\{[\s\S]{0,600}renderer\.compileAsync\?\.\(shell,camera,scene\)/);
 });

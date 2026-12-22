@@ -780,17 +780,24 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const onStairs=mode.value==='follow'&&s.type==='stairs';
     // Leaving by the stairs, the lens is still inside the building while the party is already through the 1F door.
     const leaving=mode.value==='follow'&&access.value==='stairs'&&!s.homeward&&y<-900&&(s.type==='courtyard'||s.type==='indoor-walk')&&eased.camera[2]>CORE.entrance.north;
-    const near=onStairs?stairCutNear(eased.camera,eased.target,partyPositions,baseNear):baseNear;
+    // Coming home, the door wall stands between the lens on the landing side and the owner in the doorway.
+    const atDoor=mode.value==='follow'&&!!s.homeward&&y===0&&(s.type==='entry-open'||s.type==='indoor-walk'&&x>945);
+    const near=onStairs||atDoor?stairCutNear(eased.camera,eased.target,partyPositions,baseNear):baseNear;
     if(Math.abs(camera.near-near)>.5){camera.near=near;camera.updateProjectionMatrix();}
-    if((onStairs||leaving)&&!stairSoft&&core){
+    // Prepare the see-through shaders on the first frame of a walk, in the background: compiled on the first stair they
+    // stalled a frame.
+    if(!stairSoft&&core){
       stairSoft=true;
       // Rails, treads and the lower-floor walls and doors right beside the party go see-through near the sight line.
       const shell=core.parent??core;
       shell.traverse(o=>{if(o.isMesh&&!Array.isArray(o.material)&&(o.parent===shell||/^Core detail|樓梯 (tread|slab)/.test(o.name+' '+(o.parent?.name??'')))&&!o.material.userData.walkFade){
         o.material.userData.walkFade=true;fadeObstruction(o.material);o.material.needsUpdate=true;}});
+      renderer.compileAsync?.(shell,camera,scene)?.catch(()=>{});
     }
-    followFocus(onStairs||leaving?{x:px,y:ownerFloor+95,z:pz}:outdoor&&mode.value==='follow'&&!quality.reduced?
-      {x:px,y:ownerFloor+85,z:pz}:null,onStairs?80:leaving?130:100,
+    // Back in from the courtyard the rails at the foot of the stairs cross the owner's chest: soften them too.
+    const byStairs=onStairs||mode.value==='follow'&&!!s.homeward&&y<-900&&s.type==='indoor-walk';
+    followFocus(byStairs||leaving?{x:px,y:ownerFloor+95,z:pz}:outdoor&&mode.value==='follow'&&!quality.reduced?
+      {x:px,y:ownerFloor+85,z:pz}:null,byStairs?80:leaving?130:100,
       leaving?stairCutNear(eased.camera,eased.target,partyPositions,0):0);
     const east=controls.target.x-camera.position.x,south=controls.target.z-camera.position.z;
     const overhead=Math.hypot(east,south)<1;
