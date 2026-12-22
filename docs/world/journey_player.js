@@ -33,7 +33,7 @@ import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
 import {createBuildingSight} from './journey_building_sight.js';
-import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,planWalk} from './journey_avoid.js';
+import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,createWalkPlanner,whenIdleAndReady} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
 import {STAIR_TRAIL,stairCutNear,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
@@ -267,6 +267,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }
   // The departure's synchronous steps each get their own task, so none of them adds up to a visible stall.
   const nextTask=()=>new Promise(resolve=>setTimeout(resolve));
+  // Plan the obstacles and pavement routes before anyone asks to walk (the worker does the work). The route file is read
+  // here on its own: loadRoutes also indexes landmarks, a long task (75 ms in node) that stays where it was.
+  const walkPlanner=createWalkPlanner();
+  if(globalThis.Worker)whenIdleAndReady(()=>!!world.world?.context.laneRouteSegments,
+    ()=>fetchJson('./walk3d/world.json').then(source=>walkPlanner.ahead(source,world.world.context)).catch(()=>{}));
   start.onclick=async()=>{
     if(!data||starting||active)return;
     starting=true;
@@ -306,8 +311,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(!avoidList){
         const {context}=world.world;
         context.laneRouteSegments??=(await import('./layers/lanes.js')).routeSegments(context);
-        walkPlanned=planWalk({source:sourceWorld,data:context.data,anchor:context.transform.anchor,
-          segments:context.laneRouteSegments});
+        walkPlanned=walkPlanner.now(sourceWorld,context);
         walkPlanned.catch(()=>{});
       }
       // Bound the wait on a slow or unavailable asset host.
