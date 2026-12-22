@@ -486,6 +486,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const lift = LIFT * unit, stepAt = STEP_AT * unit, cycleW = cycle > 0 ? cycle : NOMINAL_CYCLE * unit;
     const floorY = Number.isFinite(floor) ? floor : Math.min(leg[0].foot.matrixWorld.elements[13], leg[1].foot.matrixWorld.elements[13]);
     for (const l of leg) l.clip.setFromMatrixPosition(l.foot.matrixWorld);
+    if (bodyBone) bodyStart.copy(bodyBone.position);
     const reset = !plantReady || clock - lastClock > 0.2 || clock < lastClock || travel?.cut;
     if (reset) {
       for (const l of leg) {
@@ -622,6 +623,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       }
       l.heel = heel * level / total;   // ankle height gained by rolling over the toes (the foot pitches down to keep them on the floor)
       heelLift[i] = l.heel;
+      l.stepArc = idle * idleY / total;
       l.target.set((level * walkX + idle * l.plant.x) / total, floorY + (level * walkY + idle * idleY) / total, (level * walkZ + idle * l.plant.z) / total);
       if (level > 0.05 && !settle) { l.plant.x = l.target.x; l.plant.z = l.target.z; l.plantYaw = facing; l.swing = -1; }
     }
@@ -656,7 +658,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       kneeW.setFromMatrixPosition(l.shin.matrixWorld);
       const upper = l.thighLen * unit, fore = l.shinLen * unit;
       const reach = (upper + fore) * soft, dx = l.target.x - hipW.x, dz = l.target.z - hipW.z;
-      const need = hipW.y - l.target.y - Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
+      // A settling step is judged by where it lands, so the hips do not drop in the frame it touches down.
+      const need = hipW.y - (l.target.y - l.stepArc) - Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
       // A leg in mid-swing has nothing to carry: its knee folds instead of lowering the pelvis.
       const eff = level < 0.05 ? need : need - smooth01(clampNumber((0.8 - l.contact) / 0.6, 0, 1)) * SWING_RELIEF * unit;   // fades in over the swing, so the pelvis never jumps
       if (eff > drop) drop = eff;
@@ -679,6 +682,17 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     drop = clampNumber(drop, -raise * (1 - seatedWeight), 1e3);
     if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
     solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
+    // Remember this stance (pelvis correction, feet beside the root): sitting down starts from it.
+    if (bodyBone && seatedWeight <= 0.001) {
+      standShift.copy(bodyBone.position).sub(bodyStart);
+      leg.forEach((l, i) => {
+        root.worldToLocal(stood[i].copy(l.target));
+        // What the standing pose adds to the clip's own leg pose.
+        stoodBend[i][0].copy(saved.get(l.thigh) || l.oldThigh).invert().multiply(l.thigh.quaternion);
+        stoodBend[i][1].copy(saved.get(l.shin) || l.oldShin).invert().multiply(l.shin.quaternion);
+      });
+      hasStood = true; sitLast = 0;
+    }
     // The GLB already pitches the shoe at push-off. Limit the combined
     // clip and IK pitch to what the actual ankle clearance permits.
     if (level > 0 && Number.isFinite(floor)) for (const l of leg) {
@@ -703,7 +717,9 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // behind carry over into the standing pass, so a foot does not jump when he stands up.
   const SIT_RISE = 0.24;       // hip socket above the seat top (model units, about 8.4 cm: the hips sink a little into the cushion)
   const SIT_REACH = 0.78;      // ankle in front of the hip socket (about 27 cm)
-  let sitSaved = false, sitLift = 0;
+  let sitSaved = false, sitLift = 0, hasStood = false, sitLast = 0;
+  const stoodBend = [[new THREE.Quaternion(), new THREE.Quaternion()], [new THREE.Quaternion(), new THREE.Quaternion()]], noBend = new THREE.Quaternion();
+  const standShift = new THREE.Vector3(), bodyStart = new THREE.Vector3(), stood = [new THREE.Vector3(), new THREE.Vector3()];
   function saveRest() {
     for (const [bone, quaternion] of saved) quaternion.copy(bone.quaternion);
     touched = true;
@@ -716,6 +732,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
     saveRest(); sitSaved = true;
+    const down = hasStood && w >= sitLast; sitLast = w;
     root.updateMatrixWorld(true);
     inverseModel.copy(model.matrixWorld).invert();
     vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
@@ -724,13 +741,17 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const socketY = (hipW.setFromMatrixPosition(leg[0].thigh.matrixWorld).y + hipW.setFromMatrixPosition(leg[1].thigh.matrixWorld).y) * 0.5;
     // Standing up, the hips keep the last seated correction and let go of it as the weight falls.
     if (legs) sitLift = seatTop + SIT_RISE * unit - socketY;
-    bodyBone.position.y += sitLift * w / unit; bodyBone.updateMatrixWorld(true);
+    bodyBone.position.y += sitLift * w / unit;
+    // Going down, leave the standing pelvis and feet gradually, not in one frame.
+    if (legs && down) bodyBone.position.addScaledVector(standShift, 1 - w);
+    bodyBone.updateMatrixWorld(true);
     if (!legs) { root.updateMatrixWorld(true); return true; }
     for (const l of leg) {
       l.clip.setFromMatrixPosition(l.foot.matrixWorld);
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
       l.target.copy(hipW).addScaledVector(vForward, SIT_REACH * unit); l.target.y = floorY;
     }
+    if (down) for (let i = 0; i < 2; i++) leg[i].clip.lerp(root.localToWorld(vTmp.copy(stood[i])), 1 - w);
     // Lift the shoes slightly as they reposition onto the seated stance.
     // Compensate in the final grounding pass, which otherwise cancels the lift.
     for (let i = 0; i < 2; i++) {
@@ -739,6 +760,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       leg[i].target.y += heelLift[i];
     }
     solveLegs(w, 0, 0);
+    if (down) leg.forEach((l, i) => {
+      l.thigh.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][0], 1 - w));
+      l.shin.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][1], 1 - w));
+    });
     for (const l of leg) { l.plant.copy(l.target); l.plantYaw = root.rotation.y; l.swing = -1; l.pivotLift = 0; }
     plantReady = true; lastClock = clock;
     root.updateMatrixWorld(true);
@@ -861,8 +886,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const settle = Math.sin(clock * TAU / 9.5 + 0.6);
     rotate(parts.abdomen, Z, 0.022 * settle * idle);
     // The pelvis tilts: the loaded hip rises, the relaxed side drops, so that knee softens while the standing leg stays straight.
-    rotate(bodyBone, Z, 0.055 * settle * idle);
-    rotate(parts.abdomen, Z, -0.055 * settle * idle);
+    rotate(bodyBone, Z, 0.03 * settle * idle);
+    rotate(parts.abdomen, Z, -0.03 * settle * idle);
     const upright = level + idle;
     // Legs: climbing lifts the knee of the swinging leg; the foot rolls heel-to-toe.
     for (const left of [true, false]) {
