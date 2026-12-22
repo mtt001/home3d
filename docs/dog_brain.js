@@ -235,6 +235,90 @@ export function makeDogBrain(model, items) {
     return [];
   }
 
+  // Walking right of way (owner: the dogs must not pass through each other).
+  // A dog is a capsule along its heading. Games and commands keep their own
+  // choreography, and dogs up on the sofa are out of the way.
+  // Lengths in cm. A walk keeps 22 between the body lines, a chase 21.
+  const BODY=19,SOLID=22,SLOW_BAND=14,HOLD=.4,PATIENCE=1.5,LAST_RESORT=8;
+  const keep=a=>a.chase?SOLID-1:SOLID;
+  function bodyGap(p,h,q,j){
+    let best=Infinity;
+    for(let u=-BODY;u<=BODY;u+=BODY/2)for(let v=-BODY;v<=BODY;v+=BODY/2)
+      best=Math.min(best,Math.hypot(p.x+u*Math.cos(h)-q.x-v*Math.cos(j),p.y+u*Math.sin(h)-q.y-v*Math.sin(j)));
+    return best;
+  }
+  // How near the other dog comes if this one takes the next few steps.
+  function inTheWay(a){
+    const slow=keep(a)+SLOW_BAND;
+    const next=a.path[a.pathIndex],dx=next.x-a.item.x,dy=next.y-a.item.y,d=Math.hypot(dx,dy);
+    if(d<.01)return null;
+    const h=Math.atan2(dy,dx),now=a.item.angle||0;
+    let worst=null;
+    for(const b of agents){
+      if(b===a||b.item.visible===false||b.visit&&b.visit.phase!=='crouch')continue;
+      const here=bodyGap(a.item,now,b.item,b.item.angle||0);
+      for(const k of [8,16]){
+        // It turns while it walks, so try the heading it has part-way round too.
+        const p={x:a.item.x+dx/d*k,y:a.item.y+dy/d*k};
+        const gap=Math.min(...[h,now+clamp(wrap(h-now),-k*.05,k*.05)].map(j=>bodyGap(p,j,b.item,b.item.angle||0)));
+        if(gap<slow&&gap<here-.5&&(!worst||gap<worst.gap))worst={dog:b,gap};
+      }
+    }
+    return worst;
+  }
+  function detour(a,b){
+    const keepOut=new Set(),h=b.item.angle||0;
+    for(const id of nav.cells){
+      const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL};
+      const near=[-BODY,0,BODY].some(k=>Math.hypot(p.x-b.item.x-k*Math.cos(h),p.y-b.item.y-k*Math.sin(h))<SOLID+8);
+      if(near&&dist2(p,a.item)>CELL**2)keepOut.add(id);
+    }
+    const path=findPath(a.item,a.goal,keepOut);
+    if(path.length){a.path=path;a.pathIndex=0;}
+  }
+  // Make room: `mover` leaves the way of `walker`, when it is only standing
+  // about, or (backing off) when the two have walked into each other head-on.
+  function stepAside(walker,mover,backOff){
+    if(mover.play||mover.visit||mover.guidePaused||mover.guideRoute||mover.nextAction==='pair'||
+       !backOff&&(mover.pathIndex<mover.path.length||mover.reserved||mover.life))return false;
+    const way=walker.path.slice(walker.pathIndex,walker.pathIndex+8);
+    let best=null,score=Infinity;
+    for(const id of nav.components[0]||[]){
+      const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL};
+      const d=dist2(p,mover.item);
+      if(d>=score||d<40**2||dist2(p,walker.item)<50**2||way.some(q=>dist2(p,q)<(backOff?26:44)**2))continue;
+      const path=findPath(mover.item,p);
+      if(!path.length||path.some(q=>dist2(q,walker.item)<SOLID**2))continue;
+      best={p,path};score=d;
+    }
+    if(!best||!setRoute(mover,best.p,'walk',null,best.path))return false;
+    mover.chaseRetryAt=mover.clock+3;
+    if(!backOff)mover.nextAction=null;
+    return true;
+  }
+  // Returns the share of its stride the dog may take now.
+  function giveWay(a,dt){
+    const solid=keep(a);
+    const other=!a.play&&!a.life&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
+    if(!other||other.gap>=solid){
+      a.blocked=Math.max(0,(a.blocked||0)-dt);
+      if(a.clock<a.holdUntil)return 0;
+      return other?.gap<solid+SLOW_BAND?Math.max(a.chase?.15:.55,(other.gap-solid)/SLOW_BAND):1;
+    }
+    a.blocked=(a.blocked||0)+dt;
+    a.holdUntil=a.clock+HOLD;
+    const b=other.dog;
+    if(a.blocked>PATIENCE&&a.clock>(a.asideAt||0)){
+      a.asideAt=a.clock+2;
+      if(b.pathIndex>=b.path.length)stepAside(a,b,false);
+      else if(b.blocked>0&&(a.index>b.index||a.blocked>PATIENCE+2.5)&&!a.life&&!a.reserved&&stepAside(b,a,true))return 0;
+    }
+    // Never a deadlock: when nothing else has worked for long, a walking dog
+    // squeezes past. A follower just waits, the owner's next step moves it on.
+    if(!a.chase&&a.blocked>LAST_RESORT){if(a.blocked>LAST_RESORT+1.5)a.blocked=0;return 1;}
+    if(a.goal&&a.blocked>.4+a.index*.3&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1;detour(a,other.dog);}
+    return 0;
+  }
   function chooseRestSpot(agent) {
     const beds = nav.active.filter(f => f.category === 'petbed' || f.category === 'daybed');
     const reserved = agents.filter(other => other !== agent &&
@@ -847,7 +931,9 @@ export function makeDogBrain(model, items) {
           const distance=Math.hypot(next.x-a.item.x,next.y-a.item.y);
           a.speed=Math.min(a.speed,Math.max(23,distance*4));
         }
-        let remaining = a.speed * dt;
+        const stride=giveWay(a,dt);
+        a.stride=stride;if(!stride)a.speed=0;
+        let remaining = a.speed * stride * dt;
         // Crossing two cells during one tick still gets one steering budget.
         let steering=a.life?3*dt:Infinity;
         while (remaining > 0 && a.pathIndex < a.path.length) {
@@ -865,7 +951,7 @@ export function makeDogBrain(model, items) {
           remaining -= step;
           if (d <= step + 0.01) a.pathIndex++;
         }
-        a.phase = (a.phase + dt * a.speed * 0.18) % TAU;
+        a.phase = (a.phase + dt * a.speed * stride * 0.18) % TAU;
         if (a.pathIndex >= a.path.length) {
           if (a.goal?.face != null) a.item.angle = a.goal.face;
           if(a.play){a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;a.state='stand';a.until=Infinity;}
@@ -878,8 +964,10 @@ export function makeDogBrain(model, items) {
       }
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
-      pose.speed = a.pathIndex < a.path.length ? a.speed : 0; pose.state = a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
+      pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1) : 0; pose.state = a.blocked>.2&&a.pathIndex<a.path.length&&!a.speed?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
       family.pose(a,pose,dt);
+      // Waiting on the way is not the activity it is walking to.
+      if(a.stride===0&&a.pathIndex<a.path.length){pose.speed=0;pose.activity=undefined;pose.focus=null;}
       if(pose.activity==='tvSide')watchTV(room,pose);
       if(pose.activity==='desk')deskResponse(room,pose);
     }

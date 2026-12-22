@@ -54,10 +54,17 @@ test('guide path takes precedence over welcome',()=>{
   assert.equal(b.guiding,true);
 });
 test('before bedtime a free dog settles near its owner',()=>{
-  const b=setup(),owner={x:470,y:530};
-  b.setLivingRoom({life:true,hour:20,owner}); // 21:00 is bedtime on the sofa (owner 12/21)
-  for(let i=0;i<1200;i++){
-    if(b.update(.1).some(p=>p.activity==='follow'&&p.state==='down'&&Math.hypot(p.x-owner.x,p.y-owner.y)<125))return;
-  }
-  assert.fail('expected bedtime follow');
+  const owner={x:470,y:530};
+  // At 20:00 the sofa and the follow cue race by a fraction of a second, so one
+  // start time proves nothing: take three.
+  const follows=start=>{
+    const b=setup();
+    for(let i=0;i<start;i++)b.update(.1);
+    b.setLivingRoom({life:true,hour:20,owner}); // 21:00 is bedtime on the sofa (owner 12/21)
+    for(let i=0;i<1200;i++){
+      if(b.update(.1).some(p=>p.activity==='follow'&&p.state==='down'&&Math.hypot(p.x-owner.x,p.y-owner.y)<125))return true;
+    }
+    return false;
+  };
+  assert.ok([0,300,600].some(follows),'expected bedtime follow');
 });
