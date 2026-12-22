@@ -287,3 +287,36 @@ test('4C balcony: the watering hand carries on from the forearm, not from a fold
   console.log({ bend });
   assert.ok(bend < 65, `watering wrist folded ${bend.toFixed(0)} degrees`);
 });
+
+test('4C balcony: the supporting hand stays under the can with a straight wrist', { skip }, async () => {
+  const { avatar, THREE: T, bone } = await load();
+  const opts = { visible: true, dt: 1 / 60, x: balcony.end.x, z: balcony.end.y, yaw: balcony.yaw };
+  const life = { ...balcony, choreography: true, weight: 1 };
+  avatar.update(opts);
+  const skin = avatar.root.getObjectByName('outfit-baked'),
+    wrist = bone('palml');
+  const pads = skin.userData.parts.filter((p) => /^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-l/.test(p.name));
+  const v = new T.Vector3(), forearm = new T.Vector3(), elbow = new T.Vector3(), turned = new T.Quaternion();
+  let bend = 0, sunk = Infinity, apart = -Infinity;
+  for (let i = 0; i <= 840; i++) {
+    life.t = i / 60;
+    avatar.update({ ...opts, life });
+    if (life.t < 2.2 || life.t > 12.8) continue; // reaching in and leaving
+    wrist.getWorldPosition(forearm).sub(wrist.parent.getWorldPosition(elbow));
+    v.set(0, 1, 0).applyQuaternion(wrist.getWorldQuaternion(turned));
+    bend = Math.max(bend, (forearm.angleTo(v) * 180) / Math.PI);
+    if (i % 6) continue;
+    const can = avatar.root.getObjectByName('life-watering-can');
+    let gap = Infinity;
+    for (const pad of pads)
+      for (let j = 0; j < pad.vertexCount; j++) {
+        can.worldToLocal(skin.localToWorld(skin.getVertexPosition(pad.vertexStart + j, v)));
+        gap = Math.min(gap, Math.max(Math.hypot(v.x, v.z) - (7.85 - 0.02 * v.y), Math.abs(v.y) - 7.5));
+      }
+    sunk = Math.min(sunk, gap);
+    apart = Math.max(apart, gap);
+  }
+  console.log({ bend, sunk, apart });
+  assert.ok(bend < 65, `supporting wrist folded ${bend.toFixed(0)} degrees`);
+  assert.ok(sunk > -0.1 && apart < 0.7, `supporting hand ${sunk.toFixed(2)}..${apart.toFixed(2)} cm from the can`);
+});

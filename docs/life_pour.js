@@ -50,6 +50,11 @@ const tiltTime = 3.3,
 const handleOffset = 9.7,
   angleMax = longSpout ? 0.68 : 0.84;
 const soilHeight = 65.55;
+// The supporting palm turns in line with its forearm (radians from straight
+// across) about the patch that carries the base, so that stays under the can.
+const supportTurn = 1.1,
+  supportPalm = 11,
+  supportLift = 0.15;
 const flight = longSpout ? 0.204 : 0.24;
 function motion(time) {
   const t = time % 14;
@@ -69,11 +74,12 @@ export function wateringHands(time) {
   const a = angleMax * pour;
   const forward = 4 + (longSpout ? 1.7 * pour : 0);
   const depth = 18 - 0.54 * pulse(t, 2.15, 13.05, 0.4);
+  const back = supportPalm * Math.sin(supportTurn);
   return [
     [
-      -26 + (aim + 13) * hold,
-      16 + (f - depth * Math.sin(a) + forward * Math.cos(a) - 16) * hold,
-      87 + (h - depth * Math.cos(a) - forward * Math.sin(a) - 87) * hold,
+      -26 + (aim + 13 + supportPalm * (1 - Math.cos(supportTurn))) * hold,
+      16 + (f - depth * Math.sin(a) + forward * Math.cos(a) - back * Math.cos(a) - 16) * hold,
+      87 + (h - depth * Math.cos(a) - forward * Math.sin(a) + back * Math.sin(a) + supportLift - 87) * hold,
     ],
     [aim + handleOffset, f, h],
   ];
@@ -129,7 +135,7 @@ export function wateringGrip(T, root, head) {
       );
     }
     q.setFromAxisAngle(axis, -angleMax * pour).premultiply(root.quaternion);
-    grip.hands[0].copy(q).multiply(left);
+    grip.hands[0].copy(q).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), supportTurn)).multiply(left);
     grip.hands[1].copy(q).multiply(right);
     if (wrap) wrap.frame.hands[1].copy(grip.hands[1]);
     grip.brace = pulse(t, 0.84, 13.98, 0.46);
