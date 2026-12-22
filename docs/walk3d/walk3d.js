@@ -369,6 +369,7 @@ const eyes=fetchEyes(T),glance=scentView(T),checkDogs=curbView(T);
 let armsView;
 const man=owner.root,dogs=dogItems.map(item=>{
   const {root}=makeDogRig(T,item);
+  root.userData.setHarness(true); // always on the leash out here
   root.scale.setScalar(.01);
   root.userData.id=item.id;
   return root;

@@ -1145,6 +1145,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       avoidance.reset();
       return true;
     },
+    /** Both dogs are on the indoor leash (their harness is on). */
+    get leashed(){return active&&leashesEnabled;},
     get lensDogId(){return active && events.dogViewEnabled() ? lensDogId : null;},
     replayLife(ms){life.replay(ms);},
     get avatarRoot(){return avatar.root;},

@@ -609,6 +609,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         state:gaitState(free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',gait),
         speed:gait.speed,phase:gait.phase,stride:gait.stride});
       rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
+      // The harness goes on under the owner's hands, just before the rope, and comes off with it.
+      rig.root.userData.setHarness?.(free.leash>0||s.type==='leash-attach'&&s.t>=.18);
       tips.push(worldDogTip(T,rig.root));
     });
     // 玄關 leash clip / unclip: crouch and put each hand on its dog's harness buckle (瑪吉 left, 莎拉 right).

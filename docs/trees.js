@@ -32,12 +32,15 @@ export function buildTrees(THREE, group) {
     { x: 405, z: -2110, h: 1580, seed: 29 },
     { x: 700, z: -1815, h: 1540, seed: 47 },
   ];
+  // The wood cylinder has a 0.5 cm radius, so these numbers are diameters. At
+  // half girth a 15 m tree stood as a broom stick once its leaves dropped.
+  const limb = (a, b, size, matIndex) => branch(a, b, size * 1.9, matIndex);
   for (const tree of terminalia) {
     const { x, z, h, seed } = tree;
     // Short flared root buttresses terminate just below grade; visible trunk begins at grade.
     for (let k = 0; k < 5; k++) {
       const a = k * Math.PI * 2 / 5 + seed;
-      branch([x, -14, z], [x + Math.cos(a) * 30, 5, z + Math.sin(a) * 30], 8, 1);
+      limb([x, -14, z], [x + Math.cos(a) * 30, 5, z + Math.sin(a) * 30], 8, 1);
     }
     let px = x, pz = z;
     const bends = 13;
@@ -46,7 +49,7 @@ export function buildTrees(THREE, group) {
       const nx = x + Math.sin(i * 0.53 + seed) * (i / bends) * 12;
       const nz = z + Math.cos(i * 0.47 + seed) * (i / bends) * 10;
       const radius = 20 - 11 * i / bends;
-      branch([px, y0, pz], [nx, y1, nz], radius, i % 4 === 0 ? 1 : 0);
+      limb([px, y0, pz], [nx, y1, nz], radius, i % 4 === 0 ? 1 : 0);
       px = nx; pz = nz;
     }
     // Five nonuniform tiers of ascending, tapered limbs with secondary twigs.
@@ -67,11 +70,11 @@ export function buildTrees(THREE, group) {
         const sx = x + Math.sin(t * 0.53) * 7, sz = z + Math.cos(t * 0.51) * 6;
         const mid = [sx + Math.cos(ang) * reach * 0.52, yBase + tier.rise * 0.48, sz + Math.sin(ang) * reach * 0.52];
         const end = [sx + Math.cos(ang) * reach, yBase + tier.rise, sz + Math.sin(ang) * reach];
-        branch([sx, yBase, sz], mid, 6.5 - t * 0.7, 1);
-        branch(mid, end, 3.8 - t * 0.35, 0);
+        limb([sx, yBase, sz], mid, 6.5 - t * 0.7, 1);
+        limb(mid, end, 3.8 - t * 0.35, 0);
         const twigReach = 52 + rnd(seed + 19 * j + t) * 50;
         const twig = [end[0] + Math.cos(ang + 0.55) * twigReach, end[1] + 27, end[2] + Math.sin(ang + 0.55) * twigReach];
-        branch(end, twig, 2.2, 1);
+        limb(end, twig, 2.2, 1);
         tuft(twig[0], twig[1], twig[2], 39, 21, 35, seed + t * 1700 + j * 37);
         // Small offset leaf sprays trace the limb, softening the silhouette.
         for (let m = 0; m < 4; m++) {

@@ -103,8 +103,10 @@ export function station(id,items,nav,start){
   return null;
 }
 
-// The 3D canvas and its zoom / auto-view buttons only move the camera.
-export const looking=target=>target?.id==='view3d'||!!target?.closest?.('.fpv-orbit');
+// The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
+// a panel, the map header or a sheet only changes what is on screen: none of these stops him.
+const chrome='.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
+export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome);
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a
 // particular place or layout keep their own view; ?start=overview opts out.
