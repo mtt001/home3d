@@ -145,6 +145,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const cuffT = Math.max(0, (ring - bodyRings + 1) / cuffRings);
       const center = curve.getPoint(t);
       center.y -= .066 * Math.exp(-(((t-.35)/.14)**2));
+      // The cap of the sleeve lies close over the joint: a fit man's shoulder, not a pad.
+      center.addScaledVector(inward, .09 * Math.exp(-(((t-.36)/.15)**2)));
       const tangent = curve.getTangent(t).normalize();
       // Continue into the palm with a rounded, closed end.
       if (tailored) center.addScaledVector(tangent, .077 * cuffT);
@@ -162,7 +164,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const roll = home && ring >= 17 && ring <= 19;
       // Deltoid, elbow constriction and the extensor mass below the elbow.
       const muscle = (mid, spread) => Math.exp(-(((t-mid)/spread)**2));
-      const contour = 1 + .23*muscle(.415,.093) - .12*muscle(.65,.055)
+      const contour = 1 - .12*muscle(.65,.055)
         + .19*muscle(.77,.075) - .21*smooth(.8,.99,t);
       const rollRadius = tailored ? [.146,.149,.142][ring-17] : .158;
       const radius = contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
@@ -250,8 +252,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // A lean, untucked hiking shirt: the tail hangs over the hips, the waist is slim.
       // One thin turned edge, hanging just clear of the waist: no ribbing.
       [0,-0.86],[0.462,-0.836],[0.491,-0.852],[0.488,-0.824],[0.485,-0.79],[0.481,-0.72],[0.47,-0.55],[0.44,-0.32],
-      [0.42,-0.10],[0.465,0.16],[0.506,0.44],[0.522,0.60],[0.488,0.69],
-      [.446,.736],[.418,.755],[.383,.776],[.29,.821],[.213,.858],[0,.867]
+      [0.42,-0.10],[0.462,0.16],[0.49,0.44],[0.494,0.60],[0.458,0.685],
+      [.424,.728],[.396,.748],[.364,.772],[.29,.821],[.213,.858],[0,.867]
     ].map(([radius,y]) => new THREE.Vector2(radius,y));
     shirtProfileRef = shirtProfile;
     // Cloth folds in relief and colour: diagonal drag creases across the belly from the hip, soft
@@ -281,7 +283,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const trap = THREE.MathUtils.smoothstep(y,.67,.861);
         const chestDepth = .032*blade*Math.max(0,Math.cos(a));
         const seam = back*Math.exp(-(((y-.754)/.006)**2)) + Math.exp(-(((y+.824)/.007)**2));
-        pos.setXYZ(i,x*(1+drape+.117*yoke-(tailored ? .094 : .055)*waist),
+        pos.setXYZ(i,x*(1+drape+.05*yoke-(tailored ? .094 : .055)*waist),
           y+tail+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0),
           pos.getZ(i)*(1+drape*2-.035*seam-.043*waist)+chestDepth
           - .059*back*Math.exp(-(((y-.57)/.27)**2))+shape);
