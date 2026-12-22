@@ -130,3 +130,47 @@ test('looking around keeps the routine running, a button or key still stops it',
   assert.equal(looking(null),false);
   delete globalThis.window;delete globalThis.document;
 });
+
+import {storyDay} from './owner_life.js';
+const sceneStations=()=>{
+  let p=nav.spawn();
+  // model.json's own furniture has no reachable fridge door; the site's layout does.
+  return storyDay.flatMap(([,id])=>{const a=station(id,M.furniture,nav,p);if(a)p=a.end;return a?[a]:[];});
+};
+test('every directed shot keeps the top of his head in frame',()=>{
+  const walls=[...M.walls,...M.openings.filter(o=>['pier','tvwall','window'].includes(o.type))];
+  const stations=sceneStations();assert.ok(stations.length>=14,String(stations.length));
+  for(const a of stations){
+    if(a.id==='sleep')continue;
+    const point=a.seat||a.end, v=followPose({point,yaw:a.yaw,walls,orbit:{yaw:0,pitch:0,scale:1}});
+    for(const t of [6,17,27,38]){
+      if(a.id==='feed'&&t===27)continue; // the overhead bowl close-up is about the dogs
+      const view=direct(v,point,walls,{...a,t,weight:1});
+      const pitch=Math.atan2(view.targetY-view.y,Math.hypot(view.targetX-view.dx,view.targetZ-view.dz));
+      const head=Math.atan2((a.seat?146:174)-view.y,Math.hypot(view.dx,view.dz));
+      assert.ok(head-pitch<34*Math.PI/180,a.id+' '+t+' '+((head-pitch)*180/Math.PI).toFixed(1));
+    }
+  }
+});
+test('launch places him at the scene at once, in full directed view',()=>{
+  globalThis.window={addEventListener(){}};
+  globalThis.document={createElement:()=>({style:{}})};
+  const path=[{x:1,y:2},{x:3,y:4}], scene={id:'read',path,end:{x:3,y:4},yaw:1};
+  const life=createLife({host:{append(){},dataset:{}},begin:()=>scene,stop(){}});
+  assert.equal(life.settle(),null);
+  life.toggle();
+  assert.deepEqual(life.settle(),{x:3,y:4,yaw:1});
+  assert.equal(path.length,0,'the shared walking route is emptied');
+  life.tick(.1,true,false);
+  assert.equal(life.pose.weight,1);
+  assert.match(readFileSync(new URL('./fpv.js',import.meta.url),'utf8'),/openLife\(\)\{[\s\S]{0,200}life\.settle\(\)/);
+  delete globalThis.window;delete globalThis.document;
+});
+test('the fridge is filmed from behind him, not through the sliding screen',()=>{
+  const pose={id:'fridge',yaw:.4,weight:1}, v={dx:0,dz:100,y:150,targetY:100};
+  for(const t of [6,17,27,38]){
+    const view=direct(v,{x:0,y:0},[],{...pose,t});
+    const off=Math.atan2(view.dx,-view.dz)-pose.yaw;
+    assert.ok(Math.cos(off)<-.9,t+' '+off);
+  }
+});

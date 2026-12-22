@@ -47,7 +47,7 @@ export function action(id, seconds) {
 export const frames = {
   brush: [1.46, 145],
   wake: [0.62, 76],
-  fridge: [-1.66, 119],
+  fridge: [2.85, 119], // behind his shoulder: a side view looked through the sliding screen
   feed: [3.1, 32],
   balcony: [-1.53, 86],
   wash: [-1.25, 98],

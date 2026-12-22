@@ -1133,6 +1133,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if (active || !setActive(true,{cinema:true})) return false;
       events.setAvatarEnabled(true);
       if (!life.active) life.toggle();
+      const spot=life.settle();
+      if(spot){point=spot;yaw=spot.yaw;route=[];}
       return life.active;
     },
     followOwner(){

@@ -182,6 +182,12 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(before===null||select(before)[1]!==select(ms)[1]){cancel();start();}
     },
     toggle(){if(current)cancel();else start();},cancel,
+    // At launch he is already in place: no walk from the door with the camera over his head.
+    settle(){
+      if(!current)return null;
+      current.path?.splice(0);depart=align=0;fade=1;
+      return {...current.end,yaw:current.yaw};
+    },
     reset(){replay=null;cancel();depart=align=fade=0;last=null;},
     get holding(){return !!current&&depart>0;},
     get sitting(){return current?.seat&&elapsed>0?current:current&&depart>.72&&fade>0&&last?.seat?last:null;},
@@ -272,6 +278,8 @@ const framing={...frames,
   coffee:[-1.54,119],read:[-.7,94],desk:[1.6,82],water:[1.2,99],
   stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
 };
+// The indoor camera is 73° tall; keep the top of his head within 33° of the aim.
+const headAngle=33*Math.PI/180, headTop=seated=>seated?146:174;
 export function direct(view,p,walls,pose,still=false){
   if(!pose||!pose.weight)return view;
   const {id,t,weight,yaw,seat}=pose;
@@ -323,12 +331,22 @@ export function direct(view,p,walls,pose,still=false){
     y=meal?(bowls?90:150):tight?(detail?h+42:155):wide?seat?158:192:detail?h+32:seat?128:155;
     focus=meal?(bowls?36:77):tight?(detail?h:115):wide?seat?79:98:detail?h:seat?99:131;
     forward=meal?24:tight?24:detail?21:wide?6:10;
+    // A close-up at 62 cm cut his head off; step back far enough to hold face and hands.
+    if(detail&&!meal)radius=Math.max(radius,105);
   }
   const start=Math.atan2(view.dx,-view.dz);
   const a=start+weight*Math.atan2(Math.sin(angle-start),Math.cos(angle-start));
   const r=Math.hypot(view.dx,view.dz)*(1-weight)+radius*weight;
   const x=r*Math.sin(a),z=-r*Math.cos(a),k=clearance(walls,p,x,z);
   const ahead=weight*forward;
-  return {dx:x*k,dz:z*k,y:view.y+(y-view.y)*weight,targetX:Math.sin(yaw)*ahead,
-    targetZ:-Math.cos(yaw)*ahead,targetY:view.targetY+(focus-view.targetY)*weight};
+  const eye=view.y+(y-view.y)*weight, targetX=Math.sin(yaw)*ahead, targetZ=-Math.cos(yaw)*ahead;
+  let targetY=view.targetY+(focus-view.targetY)*weight;
+  // Tilt up only as far as his head needs, after walls have shortened the boom.
+  // The dogs' bowl close-ups and the lights-out shot keep their own aim.
+  if(id!=='sleep'&&!overhead&&!exchange){
+    const up=Math.atan2(headTop(seat)-eye,Math.hypot(x*k,z*k));
+    const need=eye+Math.hypot(x*k-targetX,z*k-targetZ)*Math.tan(up-headAngle);
+    targetY+=weight*Math.max(0,need-targetY);
+  }
+  return {dx:x*k,dz:z*k,y:eye,targetX,targetZ,targetY};
 }
