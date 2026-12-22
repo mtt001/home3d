@@ -65,7 +65,8 @@ export function createPerformancePanel({ renderer, host, details, getTier = () =
   });
   applyDpr();
 
-  function recordRender(timestamp = now()) {
+  function recordRender(timestamp = now(), held = false) {
+    if (held) return;   // shaders still linking: nothing was drawn
     if (!firstSubmitted) {
       firstSubmitted = true;
       first.textContent = `${(Math.max(0, timestamp - startedAt) / 1000).toFixed(2)} 秒`;
