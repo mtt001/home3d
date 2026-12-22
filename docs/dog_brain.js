@@ -314,16 +314,23 @@ export function makeDogBrain(model, items) {
   // of stopping and starting like a polite stranger.
   function trail(a,lead,dt){
     let want=1;
-    if(a.clock-(a.play.since??=a.clock)<.9)want=0;
+    if(a.play.trip&&a.clock-(a.play.since??=a.clock)<.9)want=0;
     else{
       const here=bodyGap(a.item,a.item.angle||0,lead.item,lead.item.angle||0);
       let near=Infinity;
-      for(const k of [14,30]){const p=ahead(a,k);near=Math.min(near,bodyGap(p,p.h,lead.item,lead.item.angle||0));}
+      // The leader moves on while the follower covers the same stretch.
+      for(const k of [14,30]){
+        const p=ahead(a,k),q=ahead(lead,k*Math.min(1,(lead.speed||0)*(lead.stride??1)/Math.max(a.speed,60)));
+        near=Math.min(near,bodyGap(p,p.h,q,q.h));
+      }
       if(near<here-.5)want=clamp((near-SOLID)/18,0,1);
     }
-    if(!a.ease&&want<.35)want=0;
+    // In a race it keeps trotting behind a running leader rather than stutter.
+    const running=!a.play.trip&&lead.speed>40;
+    if(running)want=Math.max(want,.3);
+    else if(!a.ease&&want<.35)want=0;
     a.ease=clamp(want,(a.ease??0)-dt*8,(a.ease??0)+dt*2.2);
-    if(a.ease>=.08){a.blocked=Math.max(0,(a.blocked||0)-dt);return a.ease;}
+    if(want>0||a.ease>=.08){a.blocked=Math.max(0,(a.blocked||0)-dt);return Math.max(a.ease,.08);}
     a.ease=0;a.blocked=(a.blocked||0)+dt;
     // Parked in the way: walk round it. Never a deadlock.
     if(lead.pathIndex>=lead.path.length&&a.blocked>1.2&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1.5;detour(a,lead);}

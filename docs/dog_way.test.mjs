@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeDogBrain} from './dog_brain.js';
+import {game} from './dog_toys.js';
 import {createDogPlay} from './dog_play.js';
 
 // Body line 19 cm each way from the centre, along the heading.
@@ -106,4 +107,37 @@ test('both dogs sent to a room arrive without passing through each other',()=>{
   const r=trips([...Array(18).keys()]);
   assert.ok(r.arrived>=12,`only ${r.arrived} trips`);
   assert.ok(r.overlapping<=2,`${r.overlapping} of ${r.arrived} trips overlapped`);
+});
+
+// Share of a toy game, over several serves, in which the bodies are together.
+function toyOverlap(kind){
+  let samples=0,over=0,got=0;
+  for(let k=0;k<16;k++){
+    const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+    const b=makeDogBrain(m,m.furniture);
+    b.setLivingRoom({hour:14,life:true,dogLife:true,dogPair:true});
+    for(let i=0;i<(20+k*17)*10;i++)b.update(.1);
+    let n=0;const g=game(b,()=>(n=(n*9301+49297+k*31)%233280)/233280);
+    const owner={x:780,y:330,yaw:-Math.PI/2+(k%5-2)*.4},hand={x:780,y:330,h:90};
+    if(!g.start(kind,owner,0,.3+(k%6)/10))continue;
+    const mouth=id=>{const p=b.poses.find(p=>p.id===id);return {x:p.x+24*Math.cos(p.heading),y:p.y+24*Math.sin(p.heading),h:30};};
+    let caught=false;
+    for(let t=0;t<340&&g.phase;t++){
+      g.tick(.1,owner,hand,mouth);
+      const [p,q]=b.update(.1);caught||=!!g.carrier;
+      if([p,q].every(o=>!o.sofa)){samples++;if(gap(p,q)<20)over++;}
+    }
+    got+=caught?1:0;
+  }
+  return {share:over/samples,got};
+}
+test('the toy race does not run one dog through the other',()=>{
+  const r=toyOverlap('ball');
+  assert.equal(r.got,16);
+  assert.ok(r.share<.15,`ball overlap ${r.share.toFixed(3)}`);
+});
+test('tug dogs do not end up inside each other',()=>{
+  const r=toyOverlap('rope');
+  assert.equal(r.got,16);
+  assert.ok(r.share<.03,`rope overlap ${r.share.toFixed(3)}`);
 });
