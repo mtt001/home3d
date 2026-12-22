@@ -1943,7 +1943,7 @@ function makeFurniture(f) {
     g.add(box(w, 3, 3, '#d0d0d0', 0, 0, 0));
     for (const sx of [-1, 1]) { g.add(box(14, 4, 4, '#c62828', sx*w*0.25, 0, 0)); g.add(box(4, 4, d, '#222', sx*w*0.4, -6, -d/2)); g.add(box(4, 12, 4, '#222', sx*w*0.4, -12, -d)); }
   } else if (f.category === 'windowac') {        // window AC set in the wall, wood trim frame; front = -z
-    g.add(box(w+8, h+8, 3, f.trim || '#c8a878', 0, h/2, -d/2+1.5));                // trim frame
+    g.add(box(w+8, h+8, 3, f.trim || '#c8a878', 0, h/2, -d/2+1.9));                // trim frame
     g.add(box(w, h, d, '#e9e4d6', 0, h/2, 0));
     for (let k = 0; k < 7; k++) g.add(box(w*0.62, 1.2, 1, '#bdb6a4', -w*0.12, h*0.2+k*h*0.09, -d/2-0.6));   // louvres
     g.add(box(w*0.22, h*0.5, 1, '#d7d0be', w*0.33, h*0.55, -d/2-0.6));            // control panel
