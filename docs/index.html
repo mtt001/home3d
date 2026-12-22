@@ -2001,7 +2001,7 @@ function makeFurniture(f) {
   } else if (f.category === 'pantry') {          // tall unit: wall cabinets, frosted back, worktop ~90, open shelves + small door
     const wd = '#cf9a5c';
     g.add(box(w, 2, d, wd, 0, 1, 0));                                             // uprights stand on this board
-    g.add(box(w*0.72, 3, d-4, wd, -w*0.14, 28, 2)); g.add(box(w*0.72, 3, d-4, wd, -w*0.14, 58, 2));   // open shelves
+    g.add(box(w*0.72, 3, d-4.8, wd, -w*0.14, 28, 1.6)); g.add(box(w*0.72, 3, d-4.8, wd, -w*0.14, 58, 1.6));   // open shelves
     g.add(box(w*0.26, 86, d, wd, w*0.37, 45, 0));                                  // small door cabinet
     g.add(box(2, 86, d, wd, -w/2+1, 45, 0)); g.add(box(w*0.74-2, 86, 2, '#b98a52', -w*0.13+1, 45, d/2-1));   // back fits between
     g.add(box(w+2, 4, d+2, '#a9855a', 0, 90, 0));                                  // worktop
