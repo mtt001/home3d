@@ -2000,10 +2000,10 @@ function makeFurniture(f) {
     g.add(box(w*0.92,3,d*0.75,wood,0,20,-d*0.1));
   } else if (f.category === 'pantry') {          // tall unit: wall cabinets, frosted back, worktop ~90, open shelves + small door
     const wd = '#cf9a5c';
-    g.add(box(w, 2, d, wd, 0, 1, 0));
+    g.add(box(w, 2, d, wd, 0, 1, 0));                                             // uprights stand on this board
     g.add(box(w*0.72, 3, d-4, wd, -w*0.14, 28, 2)); g.add(box(w*0.72, 3, d-4, wd, -w*0.14, 58, 2));   // open shelves
-    g.add(box(w*0.26, 88, d, wd, w*0.37, 44, 0));                                  // small door cabinet
-    g.add(box(2, 88, d, wd, -w/2+1, 44, 0)); g.add(box(w, 88, 2, '#b98a52', 0, 44, d/2-1));
+    g.add(box(w*0.26, 86, d, wd, w*0.37, 45, 0));                                  // small door cabinet
+    g.add(box(2, 86, d, wd, -w/2+1, 45, 0)); g.add(box(w*0.74-2, 86, 2, '#b98a52', -w*0.13+1, 45, d/2-1));   // back fits between
     g.add(box(w+2, 4, d+2, '#a9855a', 0, 90, 0));                                  // worktop
     g.add(box(w-4, 55, 1, '#f3e4c4', 0, 120, d/2-2));                              // frosted back panels
     for (let k = 1; k < 4; k++) g.add(box(3, 55, 2, wd, -w/2+w*k/4, 120, d/2-3));
