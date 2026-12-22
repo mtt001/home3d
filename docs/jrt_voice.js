@@ -1,4 +1,4 @@
-const CUES = new Set(['bark', 'call', 'ready', 'pick', 'pet', 'find', 'bow', 'invite', 'chase', 'pant', 'squeak']);
+const CUES = new Set(['bark', 'call', 'ready', 'pick', 'pet', 'find', 'bow', 'invite', 'chase', 'pant', 'squeak', 'tug']);
 
 // iPad Safari only treats touchend / pointerup / click as a user activation, not a touch's pointerdown.
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
@@ -28,25 +28,36 @@ export function installVoice(ui) {
   // A real recording (owner 12/21: the synthesised bark sounded strange). CC0 "dog barking mono"
   // by Brandon Morris, OpenGameArt; four separate barks, trimmed by offset. Synth is the fallback.
   const BARKS = [[0, .215], [.505, .235], [1.105, .19], [1.67, .27]];
-  let sample = null, loading = false, take = 0;
-  const loadSample = () => {
-    if (sample || loading || !context?.decodeAudioData || typeof fetch !== 'function') return;
-    loading = true;
-    let url = './assets/dog_bark.mp3';
-    try { url = new URL('./assets/dog_bark.mp3', import.meta.url).href; } catch {}
+  // More voices (owner 12/21: 「there should be different kind of dog bark」), CC0, see LICENSES.md:
+  // a play growl for tug, a contented grunt when petted, an eager whine while waiting for the throw.
+  const VOICES = { tug: [[0, .62]], pet: [[.74, .6]], ready: [[1.46, .75], [2.33, .99]] };
+  const LEVEL = { tug: .7, pet: .55, ready: .5 };
+  let sample = null, voices = null, take = 0, whine = 0;
+  const loading = new Set();
+  const load = (file, done) => {
+    if (loading.has(file) || !context?.decodeAudioData || typeof fetch !== 'function') return;
+    loading.add(file);
+    let url = './assets/' + file;
+    try { url = new URL('./assets/' + file, import.meta.url).href; } catch {}
     fetch(url).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
       .then((data) => new Promise((ok, no) => { const p = context.decodeAudioData(data, ok, no); p?.then?.(ok, no); }))
-      .then((buffer) => { sample = buffer; }, () => { loading = false; });
+      .then(done).catch(() => loading.delete(file));
+  };
+  const loadSample = () => {
+    load('dog_bark.mp3', (buffer) => { sample = buffer; });
+    load('dog_voices.mp3', (buffer) => { voices = buffer; });
+  };
+  const play = (buffer, start, [at, length], tone, level) => {
+    const src = context.createBufferSource(), gain = context.createGain();
+    src.buffer = buffer; src.playbackRate.value = tone; gain.gain.value = level;
+    src.connect(gain); gain.connect(context.destination);
+    src.onended = () => active.delete(src); active.add(src);
+    src.start(start, at, length);
   };
   const yap = (start, tone = 1, loud = 1) => {
     const ctx = context, dur = .15 + Math.random() * .03;
     if (sample) {
-      const [at, length] = BARKS[take++ % BARKS.length];
-      const src = ctx.createBufferSource(), gain = ctx.createGain();
-      src.buffer = sample; src.playbackRate.value = tone; gain.gain.value = .95 * loud;
-      src.connect(gain); gain.connect(ctx.destination);
-      src.onended = () => active.delete(src); active.add(src);
-      src.start(start, at, length);
+      play(sample, start, BARKS[take++ % BARKS.length], tone, .95 * loud);
       return;
     }
     roughCurve ||= (() => { const c = new Float32Array(1024); for (let n = 0; n < 1024; n++) { const x = n / 511.5 - 1; c[n] = Math.tanh(3.2 * x); } return c; })();
@@ -129,6 +140,11 @@ export function installVoice(ui) {
     const now = performance.now(); if (action !== 'bark' && now - last < 420) return answer(false, '剛叫過'); last = now;
     answer(true);
     const second = /2$/.test(String(id));
+    if (voices && VOICES[action]) {
+      const clips = VOICES[action];
+      play(voices, context.currentTime + .01, clips[whine++ % clips.length], second ? 1.15 : 1, LEVEL[action]);
+      return;
+    }
     const squeak=action==='squeak', pant=action==='pant';
     const huff = pant || action === 'bow' || action === 'pet';
     const bursts = action==='bark'?3:squeak?1:pant?2:action==='invite' ? 2 : action==='chase' ? 1 : second && !huff ? 2 : 1;

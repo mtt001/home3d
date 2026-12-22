@@ -411,3 +411,10 @@ No external assets.
 - Source: "dog barking mono" by Brandon Morris (submitted by HaelDB), OpenGameArt, https://opengameart.org/content/dog-barking-mono
 - License: CC0 (dual-listed OGA-BY 3.0 / CC0; used under CC0). Downloaded 2026-12-21 with the owner's approval.
 - Changes: 180 Hz high-pass, loudness normalised to -16 LUFS, mono 64 kbps MP3 (2.0 s, four barks). `jrt_voice.js` plays each bark by offset; 莎拉 plays at a higher rate.
+
+## `docs/assets/dog_voices.mp3` (growl, grunt, whines) · 2026-12-22
+- Growl: "dog growl" by bonebrah, OpenGameArt, https://opengameart.org/content/dog-growl
+- Grunt: "dog grunt" by qubodup, OpenGameArt, https://opengameart.org/content/dog-grunt
+- Whines: "Sad Dog 1.wav" from "dog sounds" by pauliuw, OpenGameArt, https://opengameart.org/content/dog-sounds
+- License: CC0 for all three. Downloaded 2026-12-22 with the owner's approval.
+- Changes: trimmed, high-passed, noise-reduced (whines), peak-normalised, joined into one mono 64 kbps MP3. `jrt_voice.js` plays each clip by offset; 莎拉 plays at a higher rate.

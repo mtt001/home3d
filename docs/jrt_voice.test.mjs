@@ -145,3 +145,37 @@ test('quiet hours 21:00–06:00: every bark stays silent with a reason, test but
     dispose();
   } finally { setClock(() => new Date(2026, 11, 21, 12, 0)); delete globalThis.window; delete globalThis.document; }
 });
+
+test('growl, grunt and whine clips play for tug, petting and waiting; 莎拉 is higher (owner 12/21)', async () => {
+  const events = {}, plays = [];
+  const button = { setAttribute(){}, addEventListener:(k,v)=>events['b:'+k]=v, removeEventListener(){}, remove(){} };
+  const target = { addEventListener:(k,v)=>events[k]=v, removeEventListener(){} };
+  const node = () => ({ gain:{ value:1 }, playbackRate:{ value:1 }, connect:d=>d, stop(){}, start(t, at, len){ plays.push({ at, len, rate:this.playbackRate.value, buffer:this.buffer }); } });
+  globalThis.document = { ...target, hidden:false, createElement:()=>({...button}) };
+  globalThis.window = { ...target, AudioContext:class {
+    constructor(){ this.state='running'; this.currentTime=0; this.destination={}; }
+    resume(){} close(){} createGain(){return node()} createBufferSource(){return node()}
+    decodeAudioData(data, ok){ ok(data.file); }
+  } };
+  const realFetch = globalThis.fetch, realNow = performance.now;
+  let now = 0; performance.now = () => now += 1000;
+  globalThis.fetch = async (url) => ({ ok:true, arrayBuffer: async () => ({ file:String(url).split('/').pop() }) });
+  try {
+    const dispose = installVoice({ append(){} });
+    await events.click();
+    await new Promise((r) => setTimeout(r, 5));
+    const cue = (id, action) => events['home3d:dog-cue']({ detail:{ id, action } });
+    for (const action of ['tug', 'pet', 'ready']) cue('狗-1', action);
+    cue('狗-2', 'tug');
+    assert.equal(plays.length, 4, 'one clip per cue');
+    assert.ok(plays.every((p) => p.buffer === 'dog_voices.mp3' && p.at + p.len <= 3.5));
+    assert.equal(new Set(plays.slice(0, 3).map((p) => p.at)).size, 3, 'three different sounds');
+    assert.ok(plays[3].rate > plays[0].rate);
+    plays.length = 0; cue('狗-1', 'bark');
+    assert.ok(plays.length === 3 && plays.every((p) => p.buffer === 'dog_bark.mp3'), 'barks keep the bark recording');
+    plays.length = 0; setClock(() => new Date(2026, 11, 21, 23, 0));
+    for (const action of ['tug', 'pet', 'ready']) cue('狗-1', action);
+    assert.equal(plays.length, 0, 'quiet hours cover the new sounds');
+    dispose();
+  } finally { setClock(() => new Date(2026, 11, 21, 12, 0)); performance.now = realNow; globalThis.fetch = realFetch; delete globalThis.window; delete globalThis.document; }
+});

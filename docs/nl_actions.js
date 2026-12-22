@@ -53,7 +53,7 @@ export function dogTrick(step,ctx,ticket){
   if(!b?.playTrick||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)))return ticket.fail('狗狗不在場或正在互動');
   const tokens=dogs.map(id=>b.playTrick(id,step.kind));
   if(tokens.some(t=>!t)){for(const t of tokens)if(t)b.playEnd(t);return ticket.fail('狗狗正在忙，請稍後再試');}
-  for(const id of dogs)globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:step.kind==='spin'?'invite':'ready'}}));
+  for(const id of dogs)globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:step.kind==='spin'?'invite':'call'}}));
   const release=()=>{for(const t of tokens)b.playEnd(t);};
   let timer;
   ticket.stop=()=>{clearTimeout(timer);release();};

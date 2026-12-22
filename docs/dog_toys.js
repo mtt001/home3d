@@ -219,7 +219,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
       if(!winner||dist(winner,toy)>38||toy.h>42||Math.hypot(toy.vx,toy.vy)>155)return;
       carrier=winner.id;
       for(const d of dogs)brain.playHold(d.id,angle(d,owner),d===winner?'stand':'sit');
-      cue(carrier,rope?'invite':'squeak');
+      cue(carrier,rope?'tug':'squeak');
       enter(rope?'tug':random()<Traits.keepChance?.(carrier)?'keep':'return');
       // This step already integrated the loose toy. Spend the next one
       // bringing it to the muzzle rather than moving it twice this frame.
