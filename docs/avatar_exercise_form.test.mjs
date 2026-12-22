@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FITNESS,STRETCH,makePose,movePose} from './avatar_exercise.js';
+import {FITNESS,STRETCH,MOBILITY,makePose,movePose} from './avatar_exercise.js';
 import {load} from '../tools/motion_fixture.mjs';
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 const move=id=>[...FITNESS,...STRETCH].find(m=>m.id===id);
@@ -58,4 +58,31 @@ test('the calf stretch holds the back leg straight and the front knee bent', {sk
   assert.ok(bend('upperleg'+front,'lowerleg'+front,'foot'+front)>40,'front knee');
   assert.ok(v('foot'+back).y<6,'back heel down');
  }
+});
+
+// Seen from the front, neither forearm may cross the face: any part of it that
+// is within the width and height of the face has to be behind the head centre.
+test('triceps: the helping forearm passes behind the head, on both sides and through the change-over', {skip}, async t=>{
+ const {avatar,bone}=await load();
+ const triceps=MOBILITY.find(m=>m.id==='triceps');
+ const P=n=>bone(n).getWorldPosition(bone(n).position.clone());
+ let front=Infinity,worst='',held=0;
+ for(let n=0;n<=32*30;n++){
+  const time=Math.min(n/30,32-1e-3);
+  avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/30,exercise:{pose:movePose(makePose(),triceps,time)}});
+  avatar.root.updateMatrixWorld(true);
+  const head=P('head');
+  for(const s of ['l','r']){
+   const elbow=P('lowerarm'+s),wrist=P('palm'+s);
+   for(let k=0;k<=1.3;k+=.05){ // past the wrist to the fingers
+    const q=elbow.clone().lerp(wrist,k);
+    if(Math.abs(q.x-head.x)>9||q.y<head.y+1||q.y>head.y+22)continue;
+    held++;
+    const behind=q.z-head.z; // +z is behind the avatar at yaw 0
+    if(behind<front){front=behind;worst=`t=${time.toFixed(2)} ${s} k=${k.toFixed(2)}`;}
+   }
+  }
+ }
+ t.diagnostic(JSON.stringify({front,worst,held}));
+ assert.ok(front>0,`forearm crosses the face: ${front.toFixed(1)} cm, ${worst}`);
 });
