@@ -46,7 +46,11 @@ test('4C milk: separate cap, tip to lower lip, reseal and return before door clo
     step = 0,
     gap = 0,
     lipFrames = 0,
-    grip = 0;
+    grip = 0,
+    capBend = 0;
+  const leftWrist = bone('palml'),
+    forearm = new T.Vector3(),
+    turned = new T.Quaternion();
   for (let i = 0; i <= 840; i++) {
     const t = (pose.t = i / 60);
     avatar.update({ ...opts, life: pose });
@@ -58,6 +62,11 @@ test('4C milk: separate cap, tip to lower lip, reseal and return before door clo
     );
     if (last && i > 100) step = Math.max(step, ...now.map((p, j) => p.distanceTo(last[j])));
     last = now;
+    if (t >= 3.9 && t <= 9) {
+      leftWrist.getWorldPosition(forearm).sub(leftWrist.parent.getWorldPosition(v));
+      v.set(0, 1, 0).applyQuaternion(leftWrist.getWorldQuaternion(turned));
+      capBend = Math.max(capBend, (forearm.angleTo(v) * 180) / Math.PI);
+    }
     const seated = bottle.localToWorld(new T.Vector3(0, 11.25, 0)).distanceTo(now[1]);
     if (t < 4.25 || t > 8.55) {
       assert.ok(seated < 0.01);
@@ -104,7 +113,8 @@ test('4C milk: separate cap, tip to lower lip, reseal and return before door clo
       assert.ok(center.distanceTo(v.set(19, 107.5 - root.position.y, -38)) < 0.01);
     }
   }
-  console.log({ step, gap, lipFrames, grip, gaps, held, slip });
+  console.log({ step, gap, lipFrames, grip, gaps, held, slip, capBend });
+  assert.ok(capBend < 65, `cap wrist folded ${capBend.toFixed(0)} degrees`);
   assert.ok(held === 400 && gaps.every((g) => g < 0.1) && slip < 0.01);
   assert.ok(step < 2 && lipFrames >= 33 && gap < 0.01 && grip < 0.15);
   avatar.update({ ...opts, life: { ...pose, t: 4.5 } });
