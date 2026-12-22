@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {setTimeout as wait} from 'node:timers/promises';
-import {dispatch,dogCome} from './nl_actions.js';
-import {createBus} from './command_feedback.js';
+import {dispatch,dogCome,fetchAfterWalk} from './nl_actions.js';
+import {understand} from './companion.js';
+import {createBus,plain} from './command_feedback.js';
 
 function fakeBrain(){
   const agents=['狗-1','狗-2'].map(id=>({id,token:null,goal:null,playArrived:false}));
@@ -69,4 +70,25 @@ test('the sofa request takes the dogs from the feeding scene at the default star
   const second=b.requestSofa('狗-2');assert.ok(second);
   for(let i=0;i<60&&second.state!=='done';i++)step(1);
   assert.equal(second.state,'done');
+});
+
+test('household scenes have spoken commands',()=>{
+  const got=t=>understand(t).steps?.map(s=>s.kind).join();
+  for(const [text,kind] of [['泡咖啡','brew'],['手沖咖啡','brew'],['去泡咖啡','brew'],['洗碗','wash'],['澆花','balcony'],['餵狗','meal'],['準備狗食','meal']])
+    assert.equal(got(text),kind,text);
+});
+
+test('banner text has no icons or key letters, and only a finished one expires',()=>{
+  assert.equal(plain('主人 → 👤 第一人稱　V'),'主人 → 第一人稱');
+  assert.equal(plain('鏡頭 → 鳥瞰　O / Overview O'),'鏡頭 → 鳥瞰 / Overview');
+  assert.equal(plain('第 1 步 · 臥室1'),'第 1 步 · 臥室1');
+  assert.match(readFileSync(new URL('./command_feedback.js',import.meta.url),'utf8'),/if\(state==='done'&&!expiry\)expiry=setTimeout\(remove,5000\);/);
+});
+
+test('丟球 from the dining room walks him to the living room first',async()=>{
+  let at={x:600,y:470,yaw:0};const used=[];
+  const ticket=createBus()('fetch','丟球',t=>fetchAfterWalk({kind:'fetch',dog:2},{fpv:{walkOwner:()=>true,get playOwner(){return at;}},play:{runCommand:k=>used.push(k)}},t));
+  await wait(300);assert.deepEqual(used,[]);
+  at={x:840,y:340,yaw:0};await wait(300);
+  assert.deepEqual(used,['fetch']);assert.equal(ticket.state,'done');
 });

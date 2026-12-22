@@ -38,6 +38,10 @@ let render = () => {};
 export const command = createBus((event,ticket) => render(event,ticket));
 export const distance = (a,b) => (Math.hypot(a.x-b.x,a.y-b.y)/100).toFixed(1)+' m';
 
+// Labels often come from buttons: drop their icons and keyboard letters.
+export const plain=text=>text.replace(/[\p{Extended_Pictographic}\uFE0F\u200D↻✕]/gu,'')
+  .replace(/(?:\s+)(?:Space|[FOVC])(?=\s*(?:\/|$|・|›))/g,'').replace(/\s+/g,' ').trim();
+
 export function installFeedback(host) {
   const stack=document.createElement('div');
   stack.className='command-stack';
@@ -53,16 +57,19 @@ export function installFeedback(host) {
       const remove=()=>{node.remove();rows.delete(t);};
       hide.onclick=remove;
       const born=performance.now();
+      let expiry;
       function paint(){
         if(!rows.has(t)) return;
         const elapsed=performance.now()-born;
         const state=['fail','cancel'].includes(t.state)?t.state:elapsed<220?'received':elapsed<490?'running':t.state;
         const busy=['received','running'].includes(t.state);
         node.dataset.state=state;
-        text.textContent=t.label+' ・ '+states[state]+(state!=='received'&&t.detail?'　'+t.detail:'');
+        text.textContent=plain(t.label)+' ・ '+states[state]+(state!=='received'&&t.detail?'　'+t.detail:'');
         hide.hidden=busy;
         action.hidden=!busy&&state!==t.state;
-        action.textContent=busy?'✕ 取消':t.offer?.cta||'↻ 重播';
+        action.textContent=busy?'取消':t.offer?.cta||'重播';
+        // A finished command clears itself; a failure stays until dismissed.
+        if(state==='done'&&!expiry)expiry=setTimeout(remove,5000);
         action.onclick=busy?()=>t.cancel():t.offer?.run||t.replay;
       }
       rows.set(t,{remove,paint,node});
