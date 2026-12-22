@@ -44,7 +44,7 @@ export function install(ctx){
     if(chat.children.length>4)chat.firstChild.remove();
     const paint=()=>{
       const busy=ticket?.state==='running';
-      const message=busy?(en?'On it…':'好，正在進行。'):ticket?.state==='cancel'?(en?'Cancelled.':'已取消。'):
+      const message=busy?(ticket.waiting?ticket.detail:en?'On it…':'好，正在進行。'):ticket?.state==='cancel'?(en?'Cancelled.':'已取消。'):
         ticket?.state!=='done'?(ticket?.detail||'動作尚未就緒'):
         steps.some(s=>s.kind==='idea')?idea(new Date().getDate(),en):
         en?'Done.':steps.map(s=>s.label.replace(' → ','')).join('，')+'，完成了。';
@@ -233,12 +233,15 @@ export function install(ctx){
     cancel?.();cancel=runPlan(result.steps,ctx);
     if(enabled)last=result.steps;
     const ticket=cancel?.ticket;
-    const started=performance.now();
+    if(ticket?.waiting)hudState.textContent=ticket.detail;
+    let started=performance.now();
     // Follow the action until it finishes, so the owner sees it was carried out.
     watch=setInterval(()=>{
       const st=ticket?.state;
       const detail=ticket?.detail&&st!=='done'?'　'+ticket.detail:'';
-      hudState.textContent=(STATE[st]||STATE.running)+detail;hudState.hidden=false;
+      // While the scene loads, say so instead of 「執行中」; the 30 s watch starts after it.
+      if(ticket?.waiting)started=performance.now();
+      hudState.textContent=ticket?.waiting?ticket.detail:(STATE[st]||STATE.running)+detail;hudState.hidden=false;
       hud.dataset.mode=st==='fail'?'miss':st==='done'?'done':'got';
       if(!ticket||['done','fail','cancel'].includes(st)||performance.now()-started>30000){clearInterval(watch);later(st==='fail'?7000:4000);}
     },250);

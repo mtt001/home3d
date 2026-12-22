@@ -1,10 +1,15 @@
 import {command,explain} from './command_feedback.js';
 
 const ids=['狗-1','狗-2'];
+// How long a dog stays in the room it was sent to before the household takes it back.
+const STAY=15000;
 export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
   const b=brain(), dogs=step.dog===2?ids:[ids[step.dog]];
-  if(!b||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)||(b.isHeld??b.isPlaying)(id))){
+  if(!b||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id))){
     ticket.fail('狗狗不在場或正在互動');return;
+  }
+  if(b.guiding||dogs.some(id=>(b.isHeld??b.isPlaying)(id))){
+    ticket.fail('狗狗正在玩或帶路中，結束後再叫牠');return;
   }
   const jobs=[];
   let timer;
@@ -21,7 +26,7 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
       const token={trip:true,behind};
       if(!goal||!b.playMove(id,goal,95,token))return fail('找不到安全路線，請確認通道');
       const pose=b.poses.find(p=>p.id===id);
-      jobs.push({goal,cancel:()=>b.playEnd(token),get state(){
+      jobs.push({goal,token,cancel:()=>b.playEnd(token),get state(){
         if(!b.ownsMove(token))return 'fail';
         return pose.playArrived&&Math.hypot(pose.x-goal.x,pose.y-goal.y)<15?'done':'running';
       }});
@@ -35,7 +40,12 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
     if(Date.now()>deadline)return fail('等待逾時，請清出通道');
     const count=jobs.filter(j=>j.state==='done').length;
     if(count===dogs.length){
-      if(step.kind==='room')stop();
+      if(step.kind==='room'){
+        // Without this the life scene called the dog straight back and the trip looked like nothing.
+        // The hold is `soft`: any new command takes the dog at once.
+        for(const j of jobs)Object.assign(j.token,{trip:false,soft:true});
+        setTimeout(stop,STAY);
+      }
       ticket.done();return;
     }
     // The landing zone can only serve one jump at a time.
@@ -67,7 +77,7 @@ export function dogTrick(step,ctx,ticket){
     if(ticket.state!=='running')return;
     if(!tokens.every(t=>b.ownsMove(t)))return ticket.fail('動作被打斷了');
     if(step.kind==='spin'?tokens.every(t=>t.done):Date.now()-start>900){
-      ticket.stop=()=>{};ticket.done();
+      ticket.stop=()=>{};for(const t of tokens)t.soft=true;ticket.done();
       // Spin hands the dogs back right away; sit / down stay a while like a real 「等」.
       if(step.kind==='spin')release();else setTimeout(release,9000);
       return;
@@ -104,10 +114,14 @@ export function dogCome(step,ctx,ticket){
   if(!owner||!b?.playMove||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)))return ticket.fail('狗狗不在場或正在互動');
   // fpv yaw 0 faces -y, so the spot 55 cm ahead of the owner is at yaw - 90°; two dogs stand side by side.
   const ahead=owner.yaw-Math.PI/2;
+  const goals=dogs.map((id,i)=>{
+    const side=dogs.length>1?(i?40:-40):0;
+    return {x:owner.x+Math.cos(ahead)*55-Math.sin(ahead)*side,y:owner.y+Math.sin(ahead)*55+Math.cos(ahead)*side};
+  });
+  if(goals.length>1&&b.playPoint)goals[1]=beside(b,goals[0],goals[1]);
   const jobs=dogs.map((id,i)=>{
-    const side=dogs.length>1?(i?40:-40):0,token={};
-    const goal={x:owner.x+Math.cos(ahead)*55-Math.sin(ahead)*side,y:owner.y+Math.sin(ahead)*55+Math.cos(ahead)*side};
-    return b.playMove(id,goal,95,token)?{id,token,sat:null}:null;
+    const token={};
+    return b.playMove(id,goals[i],95,token)?{id,token,sat:null}:null;
   });
   let timer;
   const release=()=>{for(const j of jobs)if(j)b.playEnd(j.sat||j.token);};
@@ -126,6 +140,7 @@ export function dogCome(step,ctx,ticket){
       }
     }
     if(jobs.every(j=>j.sat)){
+      for(const j of jobs)j.sat.soft=true;
       ticket.stop=()=>{};ticket.done();
       setTimeout(release,9000);
       return;
@@ -137,6 +152,24 @@ export function dogCome(step,ctx,ticket){
   // Wait for a frame: pose.playArrived may still describe the previous move.
   ticket.progress('走向主人');
   timer=setTimeout(check,250);
+}
+
+// With him out of reach (a room behind a door) both spots snap to the same free cell and one dog
+// sat inside the other. Give the second dog the nearest free place a body length from the first.
+function beside(b,first,second){
+  const a=b.playPoint(first),apart=p=>p&&a&&Math.hypot(p.x-a.x,p.y-a.y)>=60;
+  let p=b.playPoint(second);
+  if(!a||apart(p))return second;
+  for(const reach of [70,90,120,160]){
+    let best=null,score=Infinity;
+    for(let i=0;i<12;i++){
+      p=b.playPoint({x:a.x+reach*Math.cos(i*Math.PI/6),y:a.y+reach*Math.sin(i*Math.PI/6)});
+      const d=p&&Math.hypot(p.x-second.x,p.y-second.y);
+      if(apart(p)&&d<score){best=p;score=d;}
+    }
+    if(best)return best;
+  }
+  return second;
 }
 
 // 「去玩玩」: a short run about wherever the dogs are, two hops with a turn, and they are free again.
@@ -242,6 +275,16 @@ export function dispatch(step,ctx){
   return play.runCommand(kind,ids[dog]||'');
 }
 
+// Only the first seconds count as loading: the first picture is not on screen yet.
+// Anything refused after that is a real refusal and fails at once.
+export const WAITING='準備中，畫面好了就執行';
+const LOAD_LIMIT=20000;
+export function sceneLoading(ctx){
+  const data=globalThis.document?.documentElement?.dataset;
+  if(data&&!data.home3dDrawn)return true;
+  return !!ctx.loading?.();
+}
+
 // Each child keeps its native feedback and cancellation. No fixed-duration
 // guesses about when an animation, route or interaction has finished.
 export function runPlan(steps,ctx){
@@ -250,11 +293,37 @@ export function runPlan(steps,ctx){
   if(dog&&dog.kind!=='bark'&&steps[0]===dog&&globalThis.CustomEvent)
     globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id:ids[dog.dog]||ids[0],action:'bark',times:1}}));
   const run=step=>dispatch(step,ctx);
+  waiting?.cancel();   // only the newest command counts
+  waiting=null;
+  if(sceneLoading(ctx))return runWhenReady(steps,ctx,run);
   if(steps.length===1)return sequence(steps,run);
   const plan=command(steps.map(s=>s.label).join(' › '),'連續指令',t=>{
     t.stop=sequence(steps,run,setTimeout,t);
   },'nlPlan');
   return Object.assign(()=>plan.cancel(),{ticket:plan});
+}
+
+let waiting=null;
+function runWhenReady(steps,ctx,run){
+  const label=steps.map(s=>s.label).join(' › ');
+  const ticket=command(label,label,t=>{
+    const until=Date.now()+LOAD_LIMIT;
+    let timer;
+    t.waiting=true;
+    t.stop=()=>clearTimeout(timer);
+    t.progress(WAITING);
+    timer=setTimeout(function check(){
+      if(t.state!=='running')return;
+      if(!sceneLoading(ctx)){
+        t.waiting=false;
+        t.stop=sequence(steps,run,setTimeout,t);
+      }else if(Date.now()>=until){
+        t.waiting=false;t.fail('畫面還沒準備好，請稍後再說一次');
+      }else timer=setTimeout(check,100);
+    },100);
+  },'nlWait');
+  waiting=ticket;
+  return Object.assign(()=>ticket.cancel(),{ticket});
 }
 
 export function sequence(steps,run,later=setTimeout,parent){

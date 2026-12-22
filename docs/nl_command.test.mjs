@@ -73,3 +73,84 @@ test('hidden dog is rejected before navigation',()=>{
   const ticket=createBus()('test','',t=>dogTrip(step,{brain:()=>({}),visible:()=>false},t));
   assert.equal(ticket.state,'fail');assert.match(ticket.detail,/不在場/);
 });
+
+test('a command before the first picture waits, runs once ready, and only the newest counts',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const {runPlan,WAITING}=await import('./nl_actions.js');
+  const data={};globalThis.document={documentElement:{dataset:data}};
+  t.after(()=>{delete globalThis.document;});
+  const ran=[];
+  const ctx={allowed:()=>true,fpv:{},play:{},solar:s=>ran.push(s.kind+s.minute)};
+  const first=runPlan(parse('早上七點').steps,ctx).ticket;
+  const second=runPlan(parse('晚上八點').steps,ctx).ticket;
+  assert.equal(first.state,'cancel');
+  assert.equal(second.detail,WAITING);
+  t.mock.timers.tick(3000);
+  assert.deepEqual(ran,[]);assert.equal(second.state,'running');
+  data.home3dDrawn='true';
+  for(let i=0;i<20;i++)t.mock.timers.tick(100);
+  assert.deepEqual(ran,['time1200']);assert.equal(second.state,'done');
+});
+test('the waiting command can be cancelled and gives up after 20 s',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const {runPlan}=await import('./nl_actions.js');
+  const data={};globalThis.document={documentElement:{dataset:data}};
+  t.after(()=>{delete globalThis.document;});
+  const ran=[],ctx={allowed:()=>true,fpv:{},play:{},solar:()=>ran.push(1)};
+  const cancelled=runPlan(parse('早上七點').steps,ctx);
+  cancelled();assert.equal(cancelled.ticket.state,'cancel');
+  const late=runPlan(parse('晚上八點').steps,ctx).ticket;
+  for(let i=0;i<210;i++)t.mock.timers.tick(100);
+  assert.equal(late.state,'fail');assert.match(late.detail,/還沒準備好/);
+  data.home3dDrawn='true';t.mock.timers.tick(1000);
+  assert.deepEqual(ran,[]);
+});
+test('a refusal after loading still fails at once',async()=>{
+  const {runPlan}=await import('./nl_actions.js');
+  const {ticket}=runPlan(parse('瑪吉去廚房').steps,{allowed:()=>true,fpv:{},play:{},brain:()=>null,rooms:[]});
+  assert.equal(ticket.state,'fail');assert.match(ticket.detail,/不在場/);
+});
+
+test('「瑪吉去陽台」 works in the real home, also while a 坐下 or 過來 is still holding the dog',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const {dogTrick}=await import('./nl_actions.js');
+  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const balcony=model.rooms.find(r=>r.name==='後陽台').points;
+  const xs=balcony.map(p=>p[0]),ys=balcony.map(p=>p[1]);
+  for(const [phrase,dogs] of [['瑪吉去陽台',[0]],['莎拉去陽台',[1]],['兩隻狗去陽台',[0,1]]]){
+    const b=makeDogBrain(model,model.furniture);b.setLivingRoom({hour:10});
+    const ctx={brain:()=>b,rooms:model.rooms},step=parse(phrase).steps[0];
+    const go=start=>{
+      const ticket=createBus()('k',phrase,start);
+      for(let i=0;i<700&&ticket.state==='running';i++){b.update(.1);t.mock.timers.tick(100);}
+      assert.equal(ticket.state,'done',ticket.detail);
+    };
+    go(x=>dogTrick({kind:'sit',dog:2,label:'坐下'},ctx,x));
+    assert.ok(b.isPlaying('狗-1'));
+    go(x=>dogTrip(step,ctx,x));
+    for(const i of dogs){
+      const p=b.poses[i];
+      assert.ok(p.x>=Math.min(...xs)&&p.x<=Math.max(...xs)&&p.y>=Math.min(...ys)&&p.y<=Math.max(...ys),p.x+','+p.y);
+    }
+  }
+});
+
+test('a dog sent to a room stays there for a while, and a new command takes it at once',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const b=makeDogBrain(model,model.furniture);
+  const owner={x:220,y:640,yaw:0};
+  b.setLivingRoom({hour:10,life:true,dogLife:true,needs:{},owner,ownerActivity:{id:'cook',...owner}});
+  const run=ticketStep=>{
+    const ticket=createBus()('k',ticketStep,x=>dogTrip(parse(ticketStep).steps[0],{brain:()=>b,rooms:model.rooms},x));
+    for(let i=0;i<700&&ticket.state==='running';i++){b.update(.1);t.mock.timers.tick(100);}
+    assert.equal(ticket.state,'done',ticket.detail);
+  };
+  run('瑪吉去陽台');
+  for(let i=0;i<100;i++){b.update(.1);t.mock.timers.tick(100);}
+  assert.ok(b.poses[0].x<55,'ran back after '+b.poses[0].x);
+  assert.equal(b.guiding,false);
+  run('瑪吉去客廳');
+  for(let i=0;i<170;i++){b.update(.1);t.mock.timers.tick(100);}
+  assert.equal(b.isPlaying('狗-1'),false);
+});
