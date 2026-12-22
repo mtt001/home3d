@@ -2,6 +2,50 @@ import {clipStaticBatch} from './clip_static.js';
 import {buildPavement} from '../../walk3d/pedestrian.js';
 import {disposeGeometry} from '../world.js';
 
+// Zebra bars stop at the carriageway: mapped crossing lines often run on past the kerb onto the grass. A bar piece
+// straddling the edge is cut at the kerb line. A crossing with no carriageway under
+// it at all (a narrow lane) keeps its paint.
+export function clipZebra(roads,crosswalks,batch,ground=()=>0,paint=0xfffdf1){
+  const segs=[];
+  for(const r of roads)if(r.w>=4&&r.k!=='steps')for(let i=1;i<r.p.length;i++){
+    const a=r.p[i-1],b=r.p[i];
+    if(crosswalks.some(c=>Math.min(a[0],b[0])-40<c.p[0][0]&&Math.max(a[0],b[0])+40>c.p[0][0]&&
+      Math.min(a[1],b[1])-40<c.p[0][1]&&Math.max(a[1],b[1])+40>c.p[0][1]))segs.push([a,b,r.w/2]);
+  }
+  const on=(x,z)=>segs.some(([a,b,half])=>{
+    const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+    return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)<=half;
+  });
+  const covered=crosswalks.filter(c=>{for(let t=0;t<=1;t+=.05)if(on(c.p[0][0]+(c.p[1][0]-c.p[0][0])*t,c.p[0][1]+(c.p[1][1]-c.p[0][1])*t))return true;return false;});
+  const near=(x,z,c)=>{
+    const [a,b]=c.p,dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+    return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)<=(c.w??4)/2+.1;
+  };
+  const mid=(a,b)=>a.map((v,i)=>(v+b[i])/2);
+  // Where an edge leaves the asphalt, find the kerb line on it by bisection. New points stay draped: they keep the
+  // paint's lift over the ground, not a straight line between the two ends.
+  const lift=p=>p[1]-ground(p[0],p[2]);
+  const edge=(inside,outside)=>{
+    let p=inside,q=outside;
+    for(let k=0;k<8;k++){const m=mid(p,q);m[1]=ground(m[0],m[2])+(lift(p)+lift(q))/2;if(on(m[0],m[2]))p=m;else q=m;}
+    return p;
+  };
+  function clip(q,color){
+    const keep=[];
+    q.forEach((p,i)=>{
+      const n=q[(i+1)%q.length],a=on(p[0],p[2]),b=on(n[0],n[2]);
+      if(a)keep.push(p);
+      if(a!==b)keep.push(a?edge(p,n):edge(n,p));
+    });
+    for(let i=1;i+1<keep.length;i+=2)batch.quad(keep[0],keep[i],keep[i+1],keep[i+2]??keep[i+1],color);
+  }
+  return {...batch,quad(a,b,c,d,color){
+    const x=(a[0]+c[0])/2,z=(a[2]+c[2])/2;
+    if(color!==paint||!covered.some(o=>near(x,z,o)))batch.quad(a,b,c,d,color);
+    else clip([a,b,c,d],color);
+  }};
+}
+
 // Split sidewalk spans into nearby batches while retaining their road indices.
 export function pavementLayer(){
   let tiles,excluded;
@@ -64,9 +108,10 @@ export function pavementLayer(){
           if(color!==0xfffdf1)batch.quad(a,b,c,d,color);
         }};
         buildPavement({roads:data.roads,sidewalks:tile.sidewalks,crosswalks:tile.rampCrosswalks},sidewalks,ground,nearest);
-        buildPavement({roads:data.roads,sidewalks:[],crosswalks:tile.crosswalks,roadPositions},batch,ground,nearest);
+        buildPavement({roads:data.roads,sidewalks:[],crosswalks:tile.crosswalks,roadPositions},clipZebra(data.roads,tile.crosswalks,batch,ground),ground,nearest);
       }else{
-        buildPavement({roads:data.roads,sidewalks:tile.sidewalks,crosswalks:tile.crosswalks,roadPositions},batch,ground,nearest);
+        buildPavement({roads:data.roads,sidewalks:tile.sidewalks,crosswalks:tile.crosswalks,roadPositions},
+          clipZebra(data.roads,tile.crosswalks,batch,ground),ground,nearest);
       }
       if(!pos.length)return null;
       const g=new T.BufferGeometry();

@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {layered,ROAD_SINK} from './layers/roads.js';
+import {layered,ROAD_SINK,trailStrip,isDirtTrail,TRAIL_SPREAD} from './layers/roads.js';
+import {clipZebra} from './layers/pavement.js';
+import {stairsIndex} from './journey_avoid.js';
 import {buildRoadGeometry} from '../walk3d/road-geometry.js';
 import {createTerrainContext} from './layers/terrain.js';
 
@@ -45,4 +47,37 @@ test('the hillside ground gets world-space mottling on the same material, ramp o
     assert.equal(/discard/.test(shader.fragmentShader),ramp);
     assert.equal(!!shader.uniforms.rampBounds,ramp);
   }
+});
+
+test('a dirt trail is one mitred strip on the mapped line, with a signed edge coordinate',()=>{
+  const road={w:2,k:'footway',n:'',p:[[0,0],[10,0],[10,10]]},verts=[];
+  assert.ok(isDirtTrail(road));
+  assert.ok(!isDirtTrail({...road,k:'steps'})&&!isDirtTrail({...road,br:1})&&!isDirtTrail({...road,w:6}));
+  trailStrip(road,()=>0,(p,u)=>verts.push([p,u]));
+  assert.equal(verts.length%6,0);
+  for(const [[x,y,z],u] of verts){
+    assert.ok(Math.abs(u)<=1&&y>0);
+    const d=Math.min(Math.hypot(Math.max(-x,0,x-10),z),Math.hypot(x-10,Math.max(-z,0,z-10)));
+    assert.ok(d<=road.w/2*TRAIL_SPREAD*1.42,'no wedge sticks out at the bend: '+d);
+  }
+  // Centre vertices stay on the route's polyline.
+  for(const [[x,,z],u] of verts)if(u===0)assert.ok(Math.abs(z)<1e-9||Math.abs(x-10)<1e-9);
+});
+
+test('zebra paint is cut at the kerb; other quads and narrow-lane crossings are untouched',()=>{
+  const out=[],batch=clipZebra([{w:6,p:[[-20,0],[20,0]]}],[{p:[[0,-8],[0,8]],w:4},{p:[[100,0],[100,4]],w:4}],
+    {quad:(a,b,c,d,color)=>out.push({q:[a,b,c,d],color})});
+  const q=(x,z0,z1)=>[[x,0,z0],[x+1,0,z0],[x+1,0,z1],[x,0,z1]];
+  batch.quad(...q(0,2,5),0xfffdf1);                    // straddles the kerb at z=3
+  assert.ok(out.length&&out.every(o=>o.q.every(p=>p[2]<=3.02)));
+  assert.ok(Math.max(...out.flatMap(o=>o.q.map(p=>p[2])))>2.98,'paint reaches the kerb');
+  out.length=0;batch.quad(...q(0,5,6),0xfffdf1);assert.equal(out.length,0);   // on the grass
+  batch.quad(...q(0,5,6),0xaaa294);batch.quad(...q(99.5,1,2),0xfffdf1);assert.equal(out.length,2);
+});
+
+test('mapped stairs are found with a margin, so the dogs fall into single file on them',()=>{
+  const on=stairsIndex([{k:'steps',w:2,p:[[0,0],[10,0]]},{k:'footway',w:2,p:[[0,20],[10,20]]}]);
+  assert.ok(on(5,0)&&on(11.5,0)&&on(5,1.8));
+  assert.ok(!on(5,3)&&!on(5,20));
+  assert.match(src('./journey_player.js'),/if\(onFlight\)target=1;/);
 });
