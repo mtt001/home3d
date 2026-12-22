@@ -18,7 +18,7 @@ import { planGuide } from './dog_guide_path.js';
 import { createMiniMap } from './fpv_map.js';
 import { findMapPath } from './fpv_map_path.js';
 import { createAvatar } from './avatar_rig.js';
-import { isSeatFurniture, seatPose } from './fpv_seats.js';
+import { isSeatFurniture, seatPose, standBeside } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
 import { createHUD } from './fpv_hud.js';
 import { resolveReticleTarget } from './fpv_target.js';
@@ -549,8 +549,19 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     begin:after=>wander.begin(after),refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
   },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id){
     if(!active||!point||cardboard?.isActive()||journey.phase!=='idle')return null;
+    const sat=events.isSeated()&&{x:point.x,y:point.y,yaw};
     if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();   // up from the TV seat first
     events.manual();events.setCrouched(false);nav.refresh();
+    // Leaving the seat puts the walking point back where he stood before he sat down, maybe across the
+    // room, and he slid there. He gets up beside the seat instead, in front of it if there is room.
+    if(sat){
+      const back=point,open=(x,y)=>{   // open floor from which the rest of the flat can still be reached
+        if(!nav.free(x,y))return false;
+        const end=findPath(nav,{x,y},back).at(-1);
+        return !!end&&Math.hypot(end.x-back.x,end.y-back.y)<7;
+      };
+      point={...back,...standBeside(open,sat)};
+    }
     const next=station(id,getFurniture(),nav,point);
     if(!next){events.showHint('目前沒有可抵達的生活區域');return null;}
     stopWorkout();guide.cancel();cancelMapNavigation();autoSeat=null;

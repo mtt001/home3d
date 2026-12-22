@@ -131,6 +131,8 @@ export function createPlayPose(T,root,parts,legs=null){
       const t=play.swing??(phase==='ready'?Math.max(0,(age-.48)/.47):1);
       const side=play.aim??0;
       local.set(23+side*24*t,84+39*t-(expressive?7*Math.sin(Math.PI*t):0),22-(76-9*side*side)*t);
+      // The beckoning hand travels back to the swing; it used to be there in one frame.
+      if(phase==='ready'&&play.swing==null&&age<.45)local.lerpVectors(ta.set(24,109,-40),tb.copy(local),ramp(age/.45));
     }
     if(play.underhand){
       const lift=ramp((age-.98)/.68);
