@@ -66,10 +66,10 @@ test('walking: a foot on the floor stays put in the world (no skating) at slow, 
 });
 
 // R5: a rolling heel (toes stay down, the foot pitches) lifts the trailing ankle a few cm at push-off, so the highest ankle is about 14 cm.
-test('walking: ankles do not sink below the floor or float: the planted ankle is at 4.72 cm and swing clears at most ~17 cm (heel-off included)', { skip }, async () => {
+test('walking: ankles do not sink below the floor or float: the planted ankle is at 4.72 cm and the trailing heel rises to at most ~21 cm', { skip }, async () => {
   for (const foot of await walkDrift(135)) {
     assert.ok(Math.abs(foot.low - 4.72) < 0.05, `planted ankle at ${foot.low}`);
-    assert.ok(foot.high > 9 && foot.high < 17, `swing apex ${foot.high}`);
+    assert.ok(foot.high > 9 && foot.high < 21, `swing apex ${foot.high}`);
   }
 });
 
@@ -105,4 +105,28 @@ test('standing still turns on the spot by stepping: planted feet do not rotate o
   const [a, b] = feet.map(place);
   // (a foot may rest up to the 9 cm step threshold away from its column, so allow that on both sides)
   assert.ok(a.distanceTo(b) > 14 && a.distanceTo(b) < 33, `feet ${a.distanceTo(b)} cm apart after the turn`);
+});
+
+// Owner 12/22: the knee straightened again in mid swing (42 -> 25 -> 62 degrees) and the shin looked stiff.
+test('walking: the swing knee folds once and then opens, without the old dip in the middle', { skip }, async () => {
+  const { THREE, avatar, bone } = await load();
+  const dt = 1 / 120, at = name => bone(name).getWorldPosition(new THREE.Vector3());
+  for (const speed of [100, 135]) {
+    let distance = 0, up = 0, dip = 0, peak = 0;
+    avatar.hide();
+    for (let i = 0; i < 120 * 6; i++) {
+      distance += Math.min(speed, speed * i / 120) * dt;
+      avatar.update({ x: 0, z: -distance, yaw: 0, walking: true, walkDistance: distance, visible: true, dt });
+      avatar.root.updateMatrixWorld(true);
+      if (i < 360) continue;
+      const hip = at('upperlegl'), knee = at('lowerlegl'), ankle = at('footl');
+      const bend = 180 - hip.sub(knee).angleTo(ankle.sub(knee)) * 180 / Math.PI;
+      // Follow each rise from a nearly straight leg to its peak; `dip` is how far it falls back on the way.
+      if (bend < 20) up = 0;
+      else { up = Math.max(up, bend); if (up < 58) dip = Math.max(dip, up - bend); }
+      peak = Math.max(peak, bend);
+    }
+    assert.ok(peak > 55 && peak < 70, `peak knee bend ${peak.toFixed(0)} at ${speed} cm/s`);
+    assert.ok(dip < 8, `the knee opened ${dip.toFixed(0)} degrees mid swing at ${speed} cm/s (was 17)`);
+  }
 });

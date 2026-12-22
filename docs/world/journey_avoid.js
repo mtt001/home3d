@@ -48,7 +48,7 @@ export async function planWalkData({source,data,anchor,segments}){
   return {props,routes};
 }
 // planWalkData off the main thread; without a module worker (or if it fails) it runs here as before.
-export async function planWalk(input,{Worker=globalThis.Worker,timeout=20000}={}){
+export async function planWalk(input,{Worker=globalThis.Worker,timeout=20000,fallback=true}={}){
   let worker,timer;
   try{
     if(Worker)return await new Promise((resolve,reject)=>{
@@ -58,9 +58,30 @@ export async function planWalk(input,{Worker=globalThis.Worker,timeout=20000}={}
       worker.onerror=worker.onmessageerror=reject;
       worker.postMessage(input);
     });
-  }catch{/* The same plan is built below. */}
+  }catch(error){if(!fallback)throw error;/* The same plan is built below. */}
   finally{clearTimeout(timer);worker?.terminate();}
+  if(!fallback)throw Error('No worker for the walk plan');
   return planWalkData(input);
+}
+// The plan was the longest wait at departure (0.66 s in its worker on a Mac) and does not depend on the walk chosen,
+// so it is made once: ahead of time when possible, else at departure. A failed ahead-of-time try never runs the plan
+// on the main thread; departure then tries again, with the fallback.
+export function createWalkPlanner(plan=planWalk){
+  let pending=null;
+  const make=(source,context,fallback)=>pending??=plan({source,data:context.data,anchor:context.transform.anchor,
+    segments:context.laneRouteSegments},{fallback}).catch(error=>{pending=null;throw error;});
+  return {
+    ahead:(source,context)=>make(source,context,false),
+    now:(source,context)=>make(source,context,true).catch(()=>make(source,context,true))
+  };
+}
+// Run `run` once, in idle time, after the outdoor world has its route segments (building them here would stall a frame).
+export function whenIdleAndReady(ready,run,{wait=3000,tries=40,later=setTimeout,idle=globalThis.requestIdleCallback}={}){
+  const check=()=>{
+    if(ready())idle?idle(run,{timeout:5000}):later(run,0);
+    else if(--tries>0)later(check,wait);
+  };
+  later(check,wait);
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 

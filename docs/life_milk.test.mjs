@@ -164,7 +164,8 @@ test(
       doorGap = Infinity,
       opening = 0,
       closing = 0,
-      wristBend = 0;
+      wristBend = 0,
+      sipBend = 0;
     const forearm = new T.Vector3(),
       fingers = new T.Vector3(),
       turned = new T.Quaternion();
@@ -190,6 +191,12 @@ test(
         fingers.set(0, 1, 0).applyQuaternion(wrist.getWorldQuaternion(turned));
         wristBend = Math.max(wristBend, (forearm.angleTo(fingers) * 180) / Math.PI);
       }
+      // With the bottle the elbow swings round to meet the hand (it folded 68 degrees).
+      if (life.t >= 3 && life.t <= 9.5) {
+        wrist.getWorldPosition(forearm).sub(wrist.parent.getWorldPosition(v));
+        fingers.set(0, 1, 0).applyQuaternion(wrist.getWorldQuaternion(turned));
+        sipBend = Math.max(sipBend, (forearm.angleTo(fingers) * 180) / Math.PI);
+      }
       matrix.copy(door.matrixWorld).invert().multiply(skin.matrixWorld);
       for (const { part, index } of parts) {
         let gap = Infinity;
@@ -206,8 +213,9 @@ test(
         if (held && index >= 0) gaps[index] = Math.max(gaps[index], Math.abs(gap));
       }
     }
-    console.log({ step, elbowDrop, skinGap, doorGap, gaps, opening, closing, wristBend });
-    assert.ok(wristBend < 65, `wrist folded ${wristBend.toFixed(0)} degrees on the handle`);
+    console.log({ step, elbowDrop, skinGap, doorGap, gaps, opening, closing, wristBend, sipBend });
+    assert.ok(wristBend < 45, `wrist folded ${wristBend.toFixed(0)} degrees on the handle`);
+    assert.ok(sipBend < 40, `wrist folded ${sipBend.toFixed(0)} degrees with the bottle`);
     assert.ok(opening >= 59 && closing >= 59 && gaps.every((g) => g < 0.1));
     assert.ok(elbowDrop > 2, "keep the elbow below the shoulder during the swing");
     assert.ok(step < 9 && skinGap >= 0 && doorGap >= 0);
