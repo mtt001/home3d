@@ -30,3 +30,8 @@ test('the static import graph of the page is preloaded, with the same query stri
 test('the import map comes before the first modulepreload',()=>{
   assert.ok(html.indexOf('type="importmap"')<html.indexOf('rel="modulepreload"'));
 });
+
+test('no module is loaded twice under two query strings',()=>{
+  const seen=new Map();
+  for(const url of preloads){const f=url.split('?')[0];assert.ok(!seen.has(f)||seen.get(f)===url,f+' as '+seen.get(f)+' and '+url);seen.set(f,url);}
+});
