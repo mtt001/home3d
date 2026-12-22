@@ -816,7 +816,8 @@ export function makeDogBrain(model, items) {
   const lounge=model.rooms?.find(r=>r.name?.startsWith('客廳'));
   // An explicit request bypasses only the spontaneous nap lottery.
   // The household scenes hold the dogs at their bowls or beside him; a request comes first.
-  const held=a=>!!a.play&&!a.play.life;
+  // A voice sit / come that is only lingering (`soft`) gives way to the next command.
+  const held=a=>!!a.play&&!a.play.life&&!a.play.soft;
   function requestSofa(id){
     const a=agents.find(d=>d.item.id===id);
     if(a?.nextAction==='pair')duet.cancel();

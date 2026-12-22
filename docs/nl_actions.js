@@ -1,10 +1,15 @@
 import {command,explain} from './command_feedback.js';
 
 const ids=['狗-1','狗-2'];
+// How long a dog stays in the room it was sent to before the household takes it back.
+const STAY=15000;
 export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
   const b=brain(), dogs=step.dog===2?ids:[ids[step.dog]];
-  if(!b||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)||(b.isHeld??b.isPlaying)(id))){
+  if(!b||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id))){
     ticket.fail('狗狗不在場或正在互動');return;
+  }
+  if(b.guiding||dogs.some(id=>(b.isHeld??b.isPlaying)(id))){
+    ticket.fail('狗狗正在玩或帶路中，結束後再叫牠');return;
   }
   const jobs=[];
   let timer;
@@ -21,7 +26,7 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
       const token={trip:true,behind};
       if(!goal||!b.playMove(id,goal,95,token))return fail('找不到安全路線，請確認通道');
       const pose=b.poses.find(p=>p.id===id);
-      jobs.push({goal,cancel:()=>b.playEnd(token),get state(){
+      jobs.push({goal,token,cancel:()=>b.playEnd(token),get state(){
         if(!b.ownsMove(token))return 'fail';
         return pose.playArrived&&Math.hypot(pose.x-goal.x,pose.y-goal.y)<15?'done':'running';
       }});
@@ -35,7 +40,12 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
     if(Date.now()>deadline)return fail('等待逾時，請清出通道');
     const count=jobs.filter(j=>j.state==='done').length;
     if(count===dogs.length){
-      if(step.kind==='room')stop();
+      if(step.kind==='room'){
+        // Without this the life scene called the dog straight back and the trip looked like nothing.
+        // The hold is `soft`: any new command takes the dog at once.
+        for(const j of jobs)Object.assign(j.token,{trip:false,soft:true});
+        setTimeout(stop,STAY);
+      }
       ticket.done();return;
     }
     // The landing zone can only serve one jump at a time.
@@ -67,7 +77,7 @@ export function dogTrick(step,ctx,ticket){
     if(ticket.state!=='running')return;
     if(!tokens.every(t=>b.ownsMove(t)))return ticket.fail('動作被打斷了');
     if(step.kind==='spin'?tokens.every(t=>t.done):Date.now()-start>900){
-      ticket.stop=()=>{};ticket.done();
+      ticket.stop=()=>{};for(const t of tokens)t.soft=true;ticket.done();
       // Spin hands the dogs back right away; sit / down stay a while like a real 「等」.
       if(step.kind==='spin')release();else setTimeout(release,9000);
       return;
@@ -126,6 +136,7 @@ export function dogCome(step,ctx,ticket){
       }
     }
     if(jobs.every(j=>j.sat)){
+      for(const j of jobs)j.sat.soft=true;
       ticket.stop=()=>{};ticket.done();
       setTimeout(release,9000);
       return;
