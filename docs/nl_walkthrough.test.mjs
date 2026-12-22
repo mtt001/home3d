@@ -53,3 +53,20 @@ test('the walk-route sheet is above the stage dock and command banner',()=>{
   const banner=+read('./command_feedback.css').match(/\.command-stack\{[^}]*z-index:(\d+)/)[1];
   assert.ok(sheet>banner);
 });
+
+test('the sofa request takes the dogs from the feeding scene at the default start',async()=>{
+  const {makeDogBrain}=await import('./dog_brain.js');
+  const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const b=makeDogBrain(m,m.furniture),owner={x:584,y:472,yaw:-1.54},act={id:'feed',t:3,...owner};
+  b.setLivingRoom({hour:13,tv:false,life:true,needs:{},dogLife:true,dogPair:true,ownerActivity:act,owner,
+    points:m.rooms.find(r=>r.name.startsWith('客廳')).points});
+  const step=seconds=>{for(let i=0;i<seconds*20;i++){act.t+=.05;b.update(.05);}};
+  step(20);
+  assert.ok(b.isPlaying('狗-1')&&!b.isHeld('狗-1'),'held by the household scene only');
+  const first=b.requestSofa('狗-1');assert.ok(first);
+  for(let i=0;i<60&&first.state!=='done';i++){step(1);b.setChaseTarget('狗-1',owner);assert.notEqual(first.state,'fail');}
+  assert.equal(first.state,'done');
+  const second=b.requestSofa('狗-2');assert.ok(second);
+  for(let i=0;i<60&&second.state!=='done';i++)step(1);
+  assert.equal(second.state,'done');
+});

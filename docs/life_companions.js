@@ -84,7 +84,7 @@ export function companions(agents, move, end, bowlFor) {
                 point: { x: owner.x + 64 * Math.sin(owner.yaw), y: owner.y - 64 * Math.cos(owner.yaw) },
                 heading: owner.yaw - Math.PI / 2,
               };
-        const token = {};
+        const token = { life: true }; // a spoken command may take the dog from the household scene
         if (!goal || !move(key, goal.point, 92, token)) continue;
         slot = { id, goal, token, age: 0 };
         slots.set(key, slot);

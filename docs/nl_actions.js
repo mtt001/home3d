@@ -3,7 +3,7 @@ import {command,explain} from './command_feedback.js';
 const ids=['狗-1','狗-2'];
 export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
   const b=brain(), dogs=step.dog===2?ids:[ids[step.dog]];
-  if(!b||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)||b.isPlaying(id))){
+  if(!b||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)||(b.isHeld??b.isPlaying)(id))){
     ticket.fail('狗狗不在場或正在互動');return;
   }
   const jobs=[];
@@ -40,7 +40,7 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
     // The landing zone can only serve one jump at a time.
     if(step.kind==='sofa'&&count===jobs.length){
       const job=b.requestSofa(dogs[count]);
-      if(!job)return fail('沙發或起跳處忙碌，請稍後再試');
+      if(!job)return fail('沙發上不了：起跳處有人或另一隻狗擋著，請等一下再試');
       jobs.push(job);
     }
     ticket.progress((step.kind==='sofa'?'前往沙發':'走向房間')+' '+count+'/'+dogs.length);
