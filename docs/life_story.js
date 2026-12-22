@@ -54,7 +54,7 @@ export const frames = {
   wake: [0.62, 76],
   fridge: [-1.58, 119], // from his left; direct() has the details
   feed: [3.1, 32],
-  balcony: [-1.53, 86],
+  balcony: [-1.12, 86],
   wash: [-1.25, 98],
   brew: [1.45, 112],
   bowls: [1.4, 104],

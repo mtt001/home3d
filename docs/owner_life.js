@@ -290,7 +290,7 @@ const bowlDistance=46;
 const bowlView=feedOptions.get('lifeBowlView')!=='off';
 const framing={...frames,
   coffee:[-1.54,119],read:[-.7,94],desk:[1.6,82],water:[1.2,99],
-  stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
+  stretch:[-.6,164],cook:[-1.15,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
 };
 // The indoor camera is 73° tall; keep the top of his head within 33° of the aim.
 const headAngle=33*Math.PI/180, headTop=seated=>seated?146:174;

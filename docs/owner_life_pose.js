@@ -21,6 +21,12 @@ import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
 import {targets,extendedLife} from './life_story.js';
 import {expressive} from './motion_dynamics.js';
+// Raise the arms on an arc around the shoulders, so they stay long from wide to overhead.
+// A straight line between those two wrist points folded the elbows into a goalpost.
+export function stretchHands(t){
+  const up=(8+68*(.5-.5*Math.cos(t*.9)))*Math.PI/180,reach=54;
+  return [-1,1].map(s=>[s*(19+reach*Math.cos(up)),6,142+reach*Math.sin(up)]);
+}
 export function hands(id,t){
   if(id==='balcony'&&watering)return wateringHands(t);
   const custom=extendedLife&&targets(id,t);
@@ -32,7 +38,7 @@ export function hands(id,t){
     case 'read':return [[-15,20,91+wave],[15,20,91+wave]];
     case 'desk':return [[-9,28,80+1.3*Math.sin(14*t)],[10,27,80+1.4*Math.sin(17*t)]];
     case 'water':return [[-6,26,108+wave],[12,24,110+3*wave]];
-    case 'stretch':return [-1,1].map(s=>[s*(32+16*Math.cos(t)),8,174-14*Math.cos(t)]);
+    case 'stretch':return stretchHands(t);
     case 'cook':return [[-16,24,101],[6+5*wave,30+5*Math.cos(t*2),112+wave]];
     case 'eat':return [[-10,19,85],[10,24-17*lift,93+25*lift]];
     case 'tv':return [[-20,9,62],[13+2*arc,23+5*arc,76+7*lift]];
