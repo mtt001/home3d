@@ -1783,7 +1783,7 @@ function makeFurniture(f) {
   } else if (f.category === 'mobilecab') {      // movable wooden shelf cart on small casters (photos 47/48) — empty, no clutter; front = -z
     const wd = '#c68a4a', ed = '#a86f38', base = 9;
     for (const sx of [-1, 1]) g.add(box(2, h-base, d, wd, sx*(w/2-1), base+(h-base)/2, 0));        // side panels
-    g.add(box(w, h-base, 1.5, ed, 0, base+(h-base)/2, d/2-0.75));                                  // back panel
+    g.add(box(w-4, h-base, 1.5, ed, 0, base+(h-base)/2, d/2-0.75));                                  // back panel
     for (const y of [base+1, 46, h-1]) g.add(box(w-2, 2, d-2, wd, 0, y, 0));                      // bottom / middle / top shelf
     if (M.version === 'v11' && f.id === '餐廳-4') {
       // Bright storage tub on the upper open shelf, with a dark rim and simple recessed panels.
