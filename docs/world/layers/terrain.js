@@ -19,22 +19,42 @@ export function createTerrainContext(THREE,data,transform) {
     tiles.push({key:i+','+j,i,j,i1,j1,bounds:[g.x0+i*g.step,g.z0+j*g.step,g.x0+i1*g.step,g.z0+j1*g.step]});
   }
   const material=new THREE.MeshLambertMaterial({vertexColors:true});
-  // The site has a real sloped deck. Leave its rectangular opening clear
-  // in the coarser DEM too, without making holes in adjacent grid cells.
-  if(transform.planToWorld){
-    const [x,z]=transform.planToWorld(910,-2525),[x1,z1]=transform.planToWorld(1340,-1340);
-    material.customProgramCacheKey=()=> 'terrain-ramp-v1';
-    material.onBeforeCompile=shader=>{
-      shader.uniforms.rampBounds={value:new THREE.Vector4(x,z,x1,z1)};
-      shader.vertexShader='varying vec2 terrainXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n terrainXZ=position.xz;');
-      shader.fragmentShader='varying vec2 terrainXZ;uniform vec4 rampBounds;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',
+  // The DEM is coarse, so its vertex colours alone read as smooth painted plastic beside the trail. Two octaves of
+  // value noise in the shader (no new geometry, draw call or texture) break it into tufts and patches.
+  const ramp=transform.planToWorld?[...transform.planToWorld(910,-2525),...transform.planToWorld(1340,-1340)]:null;
+  material.customProgramCacheKey=()=>ramp?'terrain-ramp-v2':'terrain-v2';
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 terrainXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n terrainXZ=position.xz;');
+    shader.fragmentShader='varying vec2 terrainXZ;\n'+GROUND_NOISE+shader.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n diffuseColor.rgb*=groundMottle(terrainXZ);');
+    // The site has a real sloped deck. Leave its rectangular opening clear
+    // in the coarser DEM too, without making holes in adjacent grid cells.
+    if(ramp){
+      shader.uniforms.rampBounds={value:new THREE.Vector4(...ramp)};
+      shader.fragmentShader='uniform vec4 rampBounds;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',
         '#include <clipping_planes_fragment>\n if(all(greaterThan(terrainXZ,rampBounds.xy))&&all(lessThan(terrainXZ,rampBounds.zw))) discard;');
-    };
-  }
+    }
+  };
   const roadMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   return {THREE,data,transform,grid:g,tiles,material,roadMaterial,ground:(x,z)=>gridHeight(g,x,z)};
 }
+
+// Brightness and a slight warm/cool shift from world position (metres): 2.5 m patches and 0.45 m tufts. Each octave
+// fades out once it is smaller than a few pixels, so distant hills do not shimmer. Averages 1.
+export const GROUND_NOISE=`
+float groundHash(vec2 p){p=fract(p*vec2(.3183099,.3678794));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
+float groundValue(vec2 p){
+  vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+  return mix(mix(groundHash(i),groundHash(i+vec2(1,0)),f.x),mix(groundHash(i+vec2(0,1)),groundHash(i+vec2(1,1)),f.x),f.y)-.5;
+}
+vec3 groundMottle(vec2 xz){
+  float px=max(fwidth(xz.x),fwidth(xz.y));
+  float patchy=groundValue(xz*.4)*(1.0-smoothstep(.6,1.6,px));
+  float tuft=groundValue(xz*2.2+37.0)*(1.0-smoothstep(.1,.3,px));
+  return vec3(1.0)+patchy*vec3(.34,.24,.16)+tuft*.34;
+}
+`;
 
 // Continuous fields sampled in world space keep colors identical at tile edges.
 export function terrainColor(x,z,h,g){
