@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {createCompileGate,MAX_HOLD_MS} from './compile_gate.js';
+
+const path=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
+const skip=!path;
+const T=path?await import(pathToFileURL(path).href):null;
+
+// A renderer that links nothing until the test says so.
+function setup({parallel=true}={}){
+  const programs=[],compiled=[],targets=[],holds=[];
+  let target=null,clock=0,linked=false;
+  const renderer={
+    extensions:{has:()=>parallel},shadowMap:{enabled:false},info:{programs},
+    getRenderTarget:()=>target,setRenderTarget:value=>{target=value;},
+    compile(proxy){proxy.traverse(object=>{
+      compiled.push(object.name);targets.push(!!target);
+      object.material.version++;            // as three does for transparent double-sided materials
+      programs.push({isReady:()=>linked});
+    });}
+  };
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  camera.updateMatrixWorld();
+  const add=(name,z=-5)=>{const mesh=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial());
+    mesh.name=name;mesh.position.z=z;scene.add(mesh);mesh.updateMatrixWorld();return mesh;};
+  const gate=createCompileGate(T,renderer,{now:()=>clock,onHold:value=>holds.push(value)});
+  return {renderer,scene,camera,gate,add,compiled,targets,holds,
+    link:(value=true)=>{linked=value;},tick:ms=>{clock+=ms;}};
+}
+
+test('nothing is drawn until new shaders are linked, then they are not compiled again',{skip},()=>{
+  const s=setup();s.add('sofa');
+  assert.equal(s.gate(s.scene,s.camera),false);
+  assert.equal(s.gate(s.scene,s.camera),false);
+  s.link();
+  assert.equal(s.gate(s.scene,s.camera),true);
+  assert.equal(s.gate(s.scene,s.camera),true);
+  assert.deepEqual(s.compiled,['sofa']);
+  assert.deepEqual(s.holds,[true,false]);
+});
+
+test('a new material or a render-state change compiles again',{skip},()=>{
+  const s=setup(),mesh=s.add('wall');s.link();
+  s.gate(s.scene,s.camera);
+  mesh.material=new T.MeshLambertMaterial();s.gate(s.scene,s.camera);
+  s.renderer.shadowMap.enabled=true;s.gate(s.scene,s.camera);
+  s.gate(s.scene,s.camera,true);
+  assert.equal(s.compiled.length,4);
+  assert.deepEqual(s.targets,[false,false,false,true],'the post pass needs the off-screen variant');
+  assert.equal(s.renderer.getRenderTarget(),null);
+});
+
+test('meshes outside the view are linked afterwards and never hold the frame',{skip},()=>{
+  const s=setup();s.add('front');s.add('behind',50);
+  assert.equal(s.gate(s.scene,s.camera),false);
+  assert.deepEqual(s.compiled,['front']);
+  s.link();
+  assert.equal(s.gate(s.scene,s.camera),true);
+  s.link(false);
+  assert.deepEqual(s.compiled,['front','behind']);
+  assert.equal(s.gate(s.scene,s.camera),true);
+});
+
+test('a shader that never links cannot freeze the view, and old browsers are untouched',{skip},()=>{
+  const s=setup();s.add('sofa');
+  assert.equal(s.gate(s.scene,s.camera),false);
+  s.tick(MAX_HOLD_MS);
+  assert.equal(s.gate(s.scene,s.camera),true);
+  const old=setup({parallel:false});old.add('sofa');
+  assert.equal(old.gate(old.scene,old.camera),true);
+  assert.equal(old.compiled.length,0);
+});
+
+test('the page gates the draw, keeps the boot note up and warms the post pass',()=>{
+  const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
+  assert.match(read('./index.html'),/!renderer\.compileGate\(scene,camera,!!\(indoorLight&&quality\.effects\)\)\)return;/);
+  assert.match(read('./indoor_ui.css'),/html\[data-home3d-compiling\] #stage \.home-boot\{display:block!important\}/);
+  assert.match(read('./render_quality.js'),/await next\.warm\(current\.samples\)/);
+});

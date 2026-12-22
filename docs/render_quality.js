@@ -57,8 +57,11 @@ export function createQuality(renderer,sun,initial){
       if(!next?.samples){post?.dispose();post=null;}
       else if(!failed&&!loading&&!post){
         loading=true;
-        import('./indoor_post.js').then(module=>{
-          if(current?.samples)post=module.createPost(renderer);
+        import('./indoor_post.js').then(async module=>{
+          if(!current?.samples)return;
+          const next=module.createPost(renderer);
+          await next.warm(current.samples);
+          if(current?.samples&&!failed)post=next;else next.dispose();
         }).catch(disable).finally(()=>{loading=false;});
       }
     }
