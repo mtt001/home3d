@@ -267,3 +267,13 @@ test('the turned-down collar has a shaded fold and hem instead of a flat bib', {
     assert.ok(low < high * .75, `edge ${low.toFixed(3)} against face ${high.toFixed(3)}`);
   }
 });
+
+test('the neck is as brown as the face, not a paler tube under the jaw', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const info = baked.userData.parts.find(part => part.name === 'outfit-neck');
+  const color = baked.geometry.attributes.color, plain = new THREE.Color(0xd9aa8b);
+  let brightest = 0;
+  for (let i = info.vertexStart; i < info.vertexStart + info.vertexCount; i++) brightest = Math.max(brightest, color.getX(i) / plain.r);
+  assert.ok(brightest > .7 && brightest < .86, `lightest neck tone ${brightest.toFixed(2)} of the arm skin`);
+});

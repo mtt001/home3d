@@ -904,13 +904,17 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         + (tailored ? .005*Math.sin(Math.PI*t)-.015*u : 0);
       return [r*x, -.414+.54*t, (tailored ? -.023 : -.045)+.077*t*t-.013*Math.sin(Math.PI*t)+r*z*(z<0 ? 1.08 : .94)];
     });
+    // The portrait face is browner than the plain skin used for arms: left at that, the neck read as
+    // a paler, separate tube between the jaw and the collar. Linear-light tint.
     const neckSkin=faceMaterial.clone();
+    neckSkin.color.multiply(new THREE.Color().setRGB(.8,.78,.79));
+    const napeTone=neckSkin.color.clone();
     if (detailed) {
       // Diffuse occlusion under the jaw and occiput, fading down to the collar.
       const tones=[], p=neck.attributes.position;
       for(let i=0;i<p.count;i++){
         const shade=THREE.MathUtils.smoothstep(p.getY(i),-.27,-.05);
-        tones.push(1-.28*shade,1-.34*shade,1-.37*shade);
+        tones.push(1-.12*shade,1-.17*shade,1-.2*shade);
       }
       neck.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
       neckSkin.vertexColors=true;
@@ -1135,7 +1139,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     }
     const scalpMesh=add(hp,g,hairMaterial,'swept-side-part');
     if(detailed && !new URLSearchParams(globalThis.location?.search).has('legacyNape'))
-      softenNape(THREE,hp,faceMaterial.color,neckMesh,face,scalpMesh);
+      softenNape(THREE,hp,napeTone,neckMesh,face,scalpMesh);
     const outerHair=hairMaterial.clone();
     outerHair.side=THREE.DoubleSide;
     hairCards(THREE,scalp,pigment,detailed,(card,k,outer)=>{
