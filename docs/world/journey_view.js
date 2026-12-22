@@ -16,6 +16,7 @@ async function loadModel(){
   try{
     const url=new URL('../model.json',import.meta.url);
     if(url.protocol==='file:'){const fs=await import('node:fs');return JSON.parse(fs.readFileSync(url,'utf8'));}
+    if(globalThis.homeModel)return globalThis.homeModel;   // index.html already has it
     return await (await fetch(url)).json();
   }catch(e){return null;}
 }

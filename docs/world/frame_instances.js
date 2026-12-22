@@ -6,6 +6,25 @@ export function createFrameInstances(T,scene){
   const frustum=new T.Frustum(),matrix=new T.Matrix4(),part=new T.Matrix4();
   const tint=new T.Color(),white=new T.Color(),prototype=T.Object3D.prototype;
   let epoch=0;
+  // A still room packs the same numbers every frame: write only what differs
+  // and upload only that span. Instances past `count` are never read.
+  function span(){
+    let from=Infinity,to=0;
+    return {
+      reset(){from=Infinity;to=0;},
+      put(array,values,at){
+        for(let k=0;k<values.length;k++){
+          const v=Math.fround(values[k]);
+          if(array[at+k]!==v){array[at+k]=v;from=Math.min(from,at+k);to=Math.max(to,at+k+1);}
+        }
+      },
+      send(attribute){
+        if(!to)return;
+        attribute.addUpdateRange(from,to-from);attribute.needsUpdate=true;
+      }
+    };
+  }
+  const matrices=span(),colors=span(),rgb=[0,0,0];
   // Dynamic pedestrians and traffic may move within one InstancedMesh.
   // Do not reuse bounds from the previous instance buffer.
   const versions=new WeakMap();
@@ -120,9 +139,11 @@ export function createFrameInstances(T,scene){
           mesh.renderOrder=first.renderOrder;mesh.layers.mask=first.layers.mask;
           mesh.castShadow=shadows&&first.castShadow;mesh.receiveShadow=(shadows||!!m.userData.indoorPlaster)&&first.receiveShadow;
           mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-
+          mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count*3),3);
+          mesh.instanceColor.setUsage(T.DynamicDrawUsage);
         }
         const mesh=b.mesh;
+        matrices.reset();colors.reset();
         let i=0;
         for(const o of b.items){
           const scale=size(o.geometry);
@@ -134,12 +155,13 @@ export function createFrameInstances(T,scene){
             if(cull&&!boxInView(matrix))continue;
             tint.copy(o.material.color);
             if(o.instanceColor){o.getColorAt(j,partColor);tint.multiply(partColor);}
-            mesh.setMatrixAt(i,matrix);mesh.setColorAt(i++,tint);
+            matrices.put(mesh.instanceMatrix.array,matrix.elements,i*16);
+            colors.put(mesh.instanceColor.array,tint.toArray(rgb),i*3);i++;
           }
           mask(o);
         }
         mesh.count=i;
-        if(i){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}
+        matrices.send(mesh.instanceMatrix);colors.send(mesh.instanceColor);
         mesh.visible=i>0;if(i)scene.add(mesh);
       }
       b.items.length=0;b.count=0;
