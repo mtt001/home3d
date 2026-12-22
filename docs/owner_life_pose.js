@@ -171,7 +171,7 @@ export function lifeRig(T,root,arms,model){
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root,head))(t,arms,weight);
     const cleaning=prop.brush&&prop.brush(t,points);
     update?.watch?.(t,arms,weight);
-    const milk=update?.prepare?.(t,points,arms,weight);
+    const milk=update?.prepare?.(t,points,arms,weight,pose);
     const serving=update?.serve?.(t,points,arms,weight,pose.dining);
     const remote=prop.remote&&prop.remote(pose,points,arms);
     if(prop.type&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-.09*weight));
@@ -239,7 +239,7 @@ export function lifeRig(T,root,arms,model){
       if(i)update?.guide?.(t,points,pose);
       if(finish&&i)points[i]=finish.aim;
       const contact=i&&grip?grip:!i&&bowlContact?bowlContact:grasp(pose,i,points[i]);
-      const tool=serving?.handle?.(i,contact)??(i?(can?.handle?.(contact)??update?.spatulaGrip?.(t,pose)):update?.panGrip?.(t,contact));
+      const tool=serving?.handle?.(i,contact)??(i?(can?.handle?.(contact)??update?.spatulaGrip?.(t,pose)):update?.panGrip?.(t,contact,pose));
       const [s,f,h]=(!i&&support?.aim)||carrying?.aim||contact?.aim||points[i],p=i?right:left;
       if(extra==='dinner'&&i&&!prop.bite){
         // Rest the chopsticks flat across the plate until the grip closes.
