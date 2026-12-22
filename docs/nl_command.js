@@ -137,6 +137,25 @@ export function install(ctx){
     }
   };
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+  // A browser without the Chinese speech pack refuses on-device recognition. It used to fail in
+  // silence and look as if it were listening (owner's MacBook 12/22); now it goes online and says so.
+  let onDevice=true;
+  // Comparing by sound needs a 20 KB table, so it loads only once someone speaks.
+  let matcher;
+  const loadMatcher=()=>import('./voice_match.js').then(m=>matcher=m.match).catch(()=>{});
+  const texts=result=>Array.from(result,r=>r.transcript.trim()).filter(Boolean);
+  function resolve(said){
+    for(const text of said){const result=interpret(text);if(result.steps)return {text,result};}
+    for(const text of said){
+      const result=interpret(text);
+      if(result.options)return {choices:result.options,why:result.error};
+      if(result.ask){
+        const guess=matcher?.(said,interpret);
+        return guess?.result?guess:{choices:['瑪吉','莎拉','兩隻狗'].map(n=>n+text),why:'哪一隻狗？'};
+      }
+    }
+    return matcher?.(said,interpret)||{};
+  }
   if(Speech&&(!enabled||'processLocally' in Speech.prototype)){
     if(enabled)voice.querySelector('summary').textContent='本機語音輸入・Voice';
     voice.hidden=false;
@@ -144,13 +163,17 @@ export function install(ctx){
       button(voice.querySelector('div'),label,()=>{
         if(recognizer){recognizer.stop();return;}
         try{
-          const r=recognizer=new Speech();if(enabled)r.processLocally=true;r.lang=lang;r.maxAlternatives=1;
+          const r=recognizer=new Speech();if(enabled)r.processLocally=onDevice;r.lang=lang;r.maxAlternatives=3;loadMatcher();
           r.onresult=e=>{
             if(recognizer!==r)return;
             recognizer=null;
-            fill(e.results[0][0].transcript);
+            const said=texts(e.results[0]);fill(resolve(said).text||said[0]);
           };
-          r.onerror=()=>{if(recognizer===r)output.textContent='無法辨識，請檢查麥克風權限或改打字';};
+          r.onerror=e=>{
+            if(recognizer!==r)return;
+            if(e?.error==='language-not-supported'&&onDevice){onDevice=false;output.textContent='這個瀏覽器沒有本機語音包，改用線上辨識，請再按一次';}
+            else output.textContent='無法辨識，請檢查麥克風權限或改打字';
+          };
           r.onend=()=>{if(recognizer===r){recognizer=null;if(output.textContent.startsWith('聆聽'))preview();}};
           r.start();output.textContent='聆聽中・再按一次停止';
         }catch{recognizer=null;output.textContent='無法使用語音，請改打字';}
@@ -169,7 +192,7 @@ export function install(ctx){
     '<span class="vh-text"><b></b><span class="vh-plan"></span><span class="vh-state"></span></span>'+
     '<button type="button" class="vh-stop" aria-label="關閉語音">✕</button>';
   const [hudTitle,hudPlan,hudState]=hud.querySelectorAll('b,.vh-plan,.vh-state');
-  const IDLE_HINT='說：「瑪吉過來」「瑪吉叫」「坐下」';
+  const IDLE_HINT='說：「瑪吉過來」「坐下」「去玩玩」「找球球」';
   const hudShow=(mode,title,plan='',state='')=>{
     hud.hidden=false;hud.dataset.mode=mode;
     hudTitle.textContent=title;hudPlan.textContent=plan;hudState.textContent=state;
@@ -186,11 +209,18 @@ export function install(ctx){
     ctx.stage.classList.toggle('voice-listening',listening);
   };
   const STATE={received:'收到，準備中…',running:'執行中…',done:'✓ 完成',fail:'✕ 沒有完成',cancel:'已取消'};
-  function heard(text){
-    text=text.trim();if(!text)return;
-    const result=interpret(text);
+  function heard(said){
+    said=[said].flat().map(t=>t.trim()).filter(Boolean);
+    const text=said[0];if(!text)return;
+    const {result,choices:near,why}=resolve(said);
     clearInterval(watch);
-    if(!result.steps){hudShow('miss','沒聽懂「'+text+'」','試試：瑪吉過來・瑪吉叫・瑪吉坐下・丟球');later(6000);return;}
+    if(!result){
+      if(near?.length){
+        hudShow('miss',why||'你是說…？',' ','聽到「'+text+'」・點一下或再說一次');
+        hudPlan.replaceChildren();for(const option of near)button(hudPlan,option,()=>heard(option));
+      }else hudShow('miss','沒聽懂「'+text+'」','試試：瑪吉過來・坐下・去玩玩・找球球');
+      later(near?.length?10000:6000);return;
+    }
     const plan='→ '+result.steps.map(s=>s.label).join(' › ');
     hudShow('got','聽到「'+text+'」',plan,STATE.running);
     cancel?.();cancel=runPlan(result.steps,ctx);
@@ -210,26 +240,34 @@ export function install(ctx){
   function listen(){
     if(!listening)return;
     try{
-      const r=listener=new Speech(),began=performance.now();
-      r.lang='zh-TW';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
-      if('processLocally' in r)r.processLocally=true;
+      const r=listener=new Speech();let began=performance.now();
+      r.lang='zh-TW';r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
+      if('processLocally' in r)r.processLocally=onDevice;
+      let sound=false,problem='';
+      const silent=setTimeout(()=>{if(listener===r&&!sound&&hud.dataset.mode==='listen')hudShow('listen','🎙️ 還沒收到聲音','請檢查麥克風是否靜音，或瀏覽器選到別的麥克風');},8000);
+      r.onsoundstart=r.onspeechstart=()=>{if(!sound){sound=true;if(hud.dataset.mode==='listen')idle();}};
       try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';}catch{}
       r.onresult=e=>{
         for(let i=e.resultIndex;i<e.results.length;i++){
           const t=e.results[i][0].transcript;
-          if(e.results[i].isFinal){shortRuns=0;heard(t);}
+          if(e.results[i].isFinal){shortRuns=0;heard(texts(e.results[i]));}
           else if(hud.dataset.mode==='listen'||hud.dataset.mode==='hear')hudShow('hear','🎤 '+t+'…',IDLE_HINT);
         }
       };
       r.onerror=e=>{
         if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){
-          stopListening();say('請允許麥克風權限後再按 🎤',6000,'miss');
-        }
+          stopListening();say(e.error==='audio-capture'?'找不到麥克風，請檢查系統的聲音輸入':'請允許麥克風權限後再按 🎤',6000,'miss');
+        }else if(e.error==='language-not-supported'){
+          if(onDevice&&'processLocally' in r){onDevice=false;shortRuns=0;began=-Infinity;say('改用線上語音辨識（這個瀏覽器沒有中文語音包）',3500);}
+          else{stopListening();say('這個瀏覽器不支援中文語音，請改用指令打字',6000,'miss');}
+        }else if(e.error==='network')problem='線上語音辨識連不上，請檢查網路或 VPN，或改用 Safari';
       };
       // Safari ends a session after a pause; restart while the user wants to listen,
       // backing off when sessions end at once so a failing mic cannot spin the page.
       r.onend=()=>{
+        clearTimeout(silent);
         if(listener!==r)return;listener=null;if(!listening)return;
+        if(problem){stopListening();say(problem,8000,'miss');return;}
         shortRuns=performance.now()-began<1500?shortRuns+1:0;
         if(shortRuns>8){stopListening();say('語音一直中斷，已暫停；再按 🎤 重試',6000,'miss');return;}
         setTimeout(listen,Math.min(4000,250*2**shortRuns));
@@ -248,7 +286,7 @@ export function install(ctx){
     mic.title='語音指令（由瀏覽器辨識）：瑪吉過來・瑪吉叫・坐下・蹦蹦轉一圈';
     mic.onclick=()=>{
       if(listening){stopListening();say('語音已關閉',1500);return;}
-      listening=true;shortRuns=0;paintMic();idle();listen();
+      listening=true;shortRuns=0;loadMatcher();paintMic();idle();listen();
     };
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&listening)stopListening();});
     paintMic();

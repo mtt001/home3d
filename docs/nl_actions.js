@@ -139,11 +139,54 @@ export function dogCome(step,ctx,ticket){
   timer=setTimeout(check,250);
 }
 
-// 丟球 is a living-room game, so from anywhere else he walks there first.
+// 「去玩玩」: a short run about wherever the dogs are, two hops with a turn, and they are free again.
+export function dogRomp(step,ctx,ticket,random=Math.random){
+  const {visible=()=>true}=ctx,dogs=step.dog===2?ids:[ids[step.dog]];
+  if(ctx.play?.game?.phase)ctx.play.game.stop();
+  const b=ctx.brain();
+  if(!b?.playMove||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)))return ticket.fail('狗狗不在場或正在互動');
+  const pose=id=>b.poses.find(p=>p.id===id);
+  const run=job=>{
+    const at=pose(job.id),turn=random()*Math.PI*2;
+    for(const reach of [190,130,80])for(let i=0;i<8;i++){
+      const a=turn+i*Math.PI/4,token={};
+      if(b.playMove(job.id,{x:at.x+Math.cos(a)*reach,y:at.y+Math.sin(a)*reach},150,token)){
+        job.token=token;job.since=Date.now();return true;
+      }
+    }
+    return false;
+  };
+  const jobs=dogs.map(id=>({id,legs:3}));
+  let timer;
+  const release=()=>{for(const j of jobs)if(j.token)b.playEnd(j.token);};
+  ticket.stop=()=>{clearTimeout(timer);release();};
+  const fail=reason=>{ticket.stop();ticket.fail(reason);};
+  if(!jobs.every(run))return fail('這裡太擠，跑不開，請清出一點空間');
+  function check(){
+    if(ticket.state!=='running')return;
+    for(const j of jobs){
+      if(j.done)continue;
+      if(!b.ownsMove(j.token))return fail('動作被打斷了');
+      if(j.hop){j.done=j.token.done;continue;}
+      const waited=Date.now()-j.since;
+      if(waited<250||!pose(j.id).playArrived&&waited<5000)continue;
+      if(--j.legs>0&&run(j))continue;
+      j.token=b.playTrick(j.id,'spin');j.hop=true;
+      if(!j.token)return fail('動作被打斷了');
+    }
+    if(jobs.every(j=>j.done)){ticket.stop=()=>{};release();return ticket.done();}
+    ticket.progress('玩得正開心');
+    timer=setTimeout(check,100);
+  }
+  ticket.progress('玩得正開心');
+  timer=setTimeout(check,250);
+}
+
+// 丟球 and 找球球 are living-room games, so from anywhere else he walks there first.
 export function fetchAfterWalk(step,ctx,ticket){
   const {fpv,play}=ctx;
   const halt=fpv.walkOwner?.({x:840,y:340});
-  if(!halt)return ticket.fail('丟球要在客廳玩，主人走不過去，請先移開通道上的東西');
+  if(!halt)return ticket.fail('玩球要在客廳，主人走不過去，請先移開通道上的東西');
   let timer;
   ticket.stop=()=>{clearTimeout(timer);halt();};
   const deadline=Date.now()+30000;
@@ -151,9 +194,9 @@ export function fetchAfterWalk(step,ctx,ticket){
   (function check(){
     if(ticket.state!=='running')return;
     const at=fpv.playOwner;
-    if(!at)return ticket.fail('已離開室內，沒有丟球');
+    if(!at)return ticket.fail('已離開室內，沒有玩球');
     if(inLiving(at)&&!fpv.playBlocked&&!fpv.ownerActivity){
-      const game=play.runCommand('fetch',ids[step.dog]||'');
+      const game=play.runCommand(step.kind,ids[step.dog]||'');
       return game?.state==='fail'?ticket.fail(game.detail):ticket.done();
     }
     if(Date.now()>deadline)halt();
@@ -180,12 +223,13 @@ export function dispatch(step,ctx){
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     return fpv.startScene(kind==='meal'?'feed':kind,kind==='meal'?'準備狗狗的飯':label);
   }
+  if(kind==='romp')return command(label,label,t=>dogRomp(step,ctx,t),'dogTrick');
   if(kind==='bark')return command(label,label,t=>dogBark(step,ctx,t),'dogBark');
   if(kind==='pet'&&fpv.active)return explain(kind,label,'請先退出走動，或走近狗狗按摸摸');
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
   if(kind==='call'&&fpv.active&&fpv.playOwner&&ctx.brain&&(!inLiving(fpv.playOwner)||busy()))
     return command(label,label,t=>dogCome(step,ctx,t),'dogTrick');
-  if(kind==='fetch'&&fpv.active&&fpv.playOwner&&fpv.walkOwner&&(!inLiving(fpv.playOwner)||busy()))
+  if((kind==='fetch'||kind==='search')&&fpv.active&&fpv.playOwner&&fpv.walkOwner&&(!inLiving(fpv.playOwner)||busy()))
     return command(label,label,t=>fetchAfterWalk(step,ctx,t),'fetchWalk');
   return play.runCommand(kind,ids[dog]||'');
 }

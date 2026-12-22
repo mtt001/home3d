@@ -23,6 +23,8 @@ const actions=[
   ['balcony','澆花',/^(?:主人)?(?:去)?(?:澆花|澆水|給植物澆水|water (?:the )?plants)$/],
   ['off','關閉室內燈',/^(?:關(?:掉|閉)?(?:室內)?燈|lights? off|(?:turn|switch) (?:off (?:the )?lights?|(?:the )?lights? off))$/],
   ['on','開啟室內燈',/^(?:開(?:啟)?(?:室內)?燈|打開燈|lights? on|(?:turn|switch) (?:on (?:the )?lights?|(?:the )?lights? on))$/],
+  ['search','找球球',/^(?:去)?(?:找|尋找)(?:一?找)?(?:球|球球|玩具)$|^(?:go )?find (?:the |a |your )?(?:ball|toy)$/],
+  ['romp','去玩玩',/^(?:去|出去|一起)?(?:玩玩?|玩一玩|玩耍|跑跑|跑一跑)$|^(?:go )?play$/],
   ['fetch','丟球',/^(?:去)?(?:丟球|扔球|玩球|撿球)球?$|^(?:play )?fetch$|^throw (?:a |the )?ball$/],
   ['meal','開飯',/^(?:開飯|吃飯|餵食|餵飯|餵|準備(?:食|飯)|feed|dinner)$/],
   ['call','叫過來',/^(?:過來|叫過來|來這裡|come(?: here)?|call)$/],
@@ -83,7 +85,7 @@ export function parse(text,choice){
   }
   return {steps};
 }
-const examples=['瑪吉叫','瑪吉過來坐下','瑪吉蹦蹦轉一圈','莎拉趴下','帶瑪吉去廚房','莎拉上沙發','主人去看電視','開始健身','泡咖啡','洗碗','澆花','丟球','晚上八點','先去廚房再上沙發','關燈',
+const examples=['瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉過來坐下','瑪吉蹦蹦轉一圈','莎拉趴下','帶瑪吉去廚房','莎拉上沙發','主人去看電視','開始健身','泡咖啡','洗碗','澆花','丟球','晚上八點','先去廚房再上沙發','關燈',
   'walk the dogs to the bedroom','Sara on the sofa','watch TV','lights off','play fetch','feed the dogs','lights on then start workout',
   ...names.flatMap(n=>rooms.map(([r])=>n+'去'+r.replace('1',''))),
   ...['Maggie','Sarah'].flatMap(n=>rooms.map(r=>n+' to the '+r.find(v=>/[a-z]/.test(v))))];

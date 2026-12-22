@@ -30,3 +30,23 @@ test('bark test command and spoken fetch variants (owner 12/21)', () => {
   }
   assert.equal(parse('瑪吉叫過來').steps[0].kind, 'call');
 });
+
+test('去玩玩 runs, hops and frees the dogs in the real home (owner 12/22)', async t => {
+  const {dogRomp} = await import('./nl_actions.js'), {makeDogBrain} = await import('./dog_brain.js'), {createBus} = await import('./command_feedback.js');
+  const {readFileSync} = await import('node:fs');
+  t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  for (const dog of [0, 1, 2]) {
+    const b = makeDogBrain(model, model.furniture), from = b.poses.map(p => ({x: p.x, y: p.y})), far = [0, 0];
+    b.setLivingRoom?.({hour: 10});
+    let n = 0;
+    const ticket = createBus()('test', '去玩玩', x => dogRomp({kind: 'romp', dog}, {brain: () => b}, x, () => (n = (n + .37) % 1)));
+    let steps = 0;
+    for (; steps < 400 && ticket.state === 'running'; steps++) {
+      b.update(.1); t.mock.timers.tick(100);
+      b.poses.forEach((p, i) => far[i] = Math.max(far[i], Math.hypot(p.x - from[i].x, p.y - from[i].y)));
+    }
+    assert.equal(ticket.state, 'done', dog + ' ' + ticket.detail);
+    for (const i of dog === 2 ? [0, 1] : [dog]) { assert.ok(far[i] > 50, 'ran ' + far[i]); assert.ok(!b.isPlaying(b.poses[i].id)); }
+  }
+});

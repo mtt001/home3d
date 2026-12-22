@@ -1,0 +1,147 @@
+// Speech hears sounds, not spelling: 「瑪吉」 comes back as 「麻吉」「馬機」. When a phrase
+// does not parse as written, compare how it sounds with the commands we know (owner 12/22).
+import {SOUNDS} from './voice_sounds.js';
+
+const sound=new Map();
+for(const group of SOUNDS.split(' ')){
+  const [,s,chars]=group.match(/^([a-z]+)(.*)$/);
+  for(const c of chars)sound.set(c,s);
+}
+export const syllables=text=>Array.from(text,c=>sound.get(c)||c);
+
+const names=[['瑪吉'],['莎拉'],['瑪吉莎拉'],['莎拉瑪吉','瑪吉莎拉'],['瑪吉和莎拉','瑪吉莎拉'],['兩隻狗'],['兩隻狗狗','兩隻狗'],['狗狗','兩隻狗'],['小狗狗','兩隻狗']];
+// [what is said, what it means]. Everything on the right parses as written.
+const dogActs=[['過來'],['來','過來'],['叫過來'],['來這裡'],['過來這裡','過來'],['過來這邊','過來'],['來我這裡','過來'],['回來','過來'],
+  ['坐下'],['坐好'],['坐','坐下'],['坐下來','坐下'],['來坐下','坐下'],['趴下'],['趴好'],['趴','趴下'],['趴下來','趴下'],['躺下'],
+  ['轉圈'],['轉圈圈'],['轉一圈'],['轉個圈'],['蹦蹦轉一圈'],['蹦蹦轉圈圈'],['叫','叫一聲'],['叫一聲'],['叫兩聲'],['汪汪','叫一聲'],
+  ['摸摸頭'],['摸摸'],['摸頭','摸摸頭'],['上沙發'],['去沙發'],['跳上沙發'],['去沙發上','上沙發'],['到沙發上','上沙發'],
+  ['去玩玩'],['去玩','去玩玩'],['玩玩','去玩玩'],['去玩一玩','去玩玩'],['去跑跑','去玩玩'],['找球球'],['找球','找球球'],['去找球','找球球'],['去找球球','找球球'],['找玩具','找球球'],['去找玩具','找球球'],
+  ['丟球'],['丟球球','丟球'],['撿球球','撿球'],['玩球'],['撿球'],['去撿球'],['玩丟球','丟球'],['拋球','丟球'],['吃飯'],['開飯'],['餵飯'],
+  ...['廚房','臥室','房間','客廳','餐廳','和室','走道','浴室','廁所','陽台','後陽台'].flatMap(r=>[['去'+r],['到'+r,'去'+r]])];
+const homeActs=['看電視','去看電視','主人看電視','主人去看電視','開始健身','開始運動','停止健身','停止運動','泡咖啡','去泡咖啡','手沖咖啡','洗碗','去洗碗','澆花','去澆花',
+  '開電視','關電視','開燈','打開燈','關燈','打開電視','關掉電視','關閉電視','拉開窗簾','打開窗簾','拉上窗簾','關上窗簾','燈調暗','燈調亮','散步','去散步','出門散步','大家去散步','遛狗','今天做什麼運動'].map(a=>[a]);
+export const phrases=[...names,...dogActs,...homeActs];
+
+const prepare=([said,means=said])=>({said,means,s:syllables(said)});
+const NAMES=[{said:'',means:'',s:[]},...names.map(prepare)], DOG=dogActs.map(prepare), HOME=homeActs.map(prepare);
+const LONG=[...names,...dogActs,...homeActs].map(prepare).filter(p=>p.s.length>1).sort((a,b)=>b.s.length-a.s.length);
+const acts=[...new Set([...dogActs,...homeActs].map(a=>a[0]).filter(a=>a.length>1))].sort((a,b)=>b.length-a.length).join('|');
+const JOIN=new RegExp('('+acts+')(?=(?:瑪吉|莎拉|兩隻狗|'+acts+'))','g');
+const FILLER=/可不可以|好不好|能不能|好嗎|可以|拜託|麻煩|幫我|幫忙|現在|馬上|趕快|趕緊|快點|快|一下|你們|你|給我|乖|[喂嘿欸誒吧啊喔哦啦囉呢嗎嘛呀了]/g;
+const NEGATIVE=/不|別|沒|勿|停|取消|don.?t|stop/i;
+
+const split=s=>{const [,a,b]=s.match(/^(zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw]?)(.*)$/)||[0,s,''];return [a,b];};
+const loose=s=>s.replace(/^([zcs])h/,'$1').replace(/ng$/,'n').replace(/^n(?!$)/,'l').replace(/^hu(?=.)/,'f').replace(/^r/,'l');
+const pairs=new Map();
+function apart(a,b){
+  if(a===b)return 0;
+  const key=a+' '+b;
+  let d=pairs.get(key);
+  if(d===undefined){
+    d=1;
+    if(/^[a-z]+$/.test(a+b)){
+      if(loose(a)===loose(b))d=.25;
+      else{const [x,y]=split(a),[z,w]=split(b);if(x===z||y===w)d=.6;}
+    }
+    pairs.set(key,d);
+  }
+  return d;
+}
+function distance(a,b){
+  let row=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){
+    const next=[i];
+    for(let j=1;j<=b.length;j++)next[j]=Math.min(row[j]+1,next[j-1]+1,row[j-1]+apart(a[i-1],b[j-1]));
+    row=next;
+  }
+  return row[b.length];
+}
+// A command may sound a little off, but a whole syllable may be wrong only in the
+// dog's name: 「過去」 must not become 「過來」, nor 「下沙發」 「上沙發」.
+const allowed=n=>n<2?.3:n<5?Math.min(.9,.3*n):1.3;
+
+function candidates(clause){
+  const h=syllables(clause), found=new Map();
+  const offer=(name,act,cost,ok)=>{
+    const text=name+act, old=found.get(text);
+    if(!old||cost<old.cost)found.set(text,{text,cost,ok:ok||old?.ok});
+  };
+  for(const name of NAMES){
+    for(let k=name.s.length?1:0;k<=(name.s.length?Math.min(h.length-1,name.s.length+1):0);k++){
+      const a=distance(h.slice(0,k),name.s);
+      if(a>Math.max(1,name.s.length*.4))continue;
+      const rest=h.slice(k);
+      for(const act of DOG){
+        if(Math.abs(rest.length-act.s.length)>2)continue;
+        const b=distance(rest,act.s);
+        const limit=name.s.length&&a<.6||act.s.length>4?allowed(act.s.length):act.s.length<2?-1:.3;
+        offer(name.means,act.means,a+b,b<=limit);
+      }
+    }
+  }
+  for(const act of HOME)if(Math.abs(h.length-act.s.length)<3){
+    const b=distance(h,act.s);offer('',act.means,b,b<=allowed(act.s.length));
+  }
+  return [...found.values()].sort((a,b)=>a.cost-b.cost);
+}
+
+// Write every stretch that sounds exactly like a known phrase the way we spell it.
+export function respell(text){
+  const chars=Array.from(text), s=syllables(text);
+  let out='';
+  for(let i=0;i<chars.length;){
+    const p=LONG.find(p=>p.s.every((x,j)=>x===s[i+j]));
+    if(p){out+=p.said;i+=p.s.length;}else out+=chars[i++];
+  }
+  return out;
+}
+
+// texts: what the recogniser heard, best guess first. understand(text) → {steps}|{error}.
+// Returns {text,result} to run, or {choices:[…]} to offer.
+export function match(texts,understand){
+  let choices=[];
+  const attempt=t=>{const result=t&&understand(t);return result?.steps?{text:t,result}:null;};
+  for(const raw of texts){
+    const named=raw.normalize('NFKC').replace(/magg?ie|maggy/gi,'瑪吉').replace(/sarah?/gi,'莎拉').replace(/[\s。.!?、,，；;]+/g,'');
+    let text=respell(respell(named).replace(FILLER,''))
+      .replace(/^(?:叫|讓|請|要)(?=瑪吉|莎拉|兩隻狗|狗狗)/,'').replace(/(瑪吉|莎拉)(?:\1)+/g,'$1').replace(/^(摸摸頭?|餵飯?)(瑪吉莎拉|瑪吉|莎拉|兩隻狗)$/,'$2$1').replace(JOIN,'$1再');
+    const direct=attempt(text);
+    if(direct)return direct;
+    if(NEGATIVE.test(text))continue;
+    const come=calls(text,attempt);
+    if(come)return come;
+    if(text.length>24)continue;
+    const parts=[];
+    let sure=true, near=[];
+    for(const clause of text.split(/然後|接著|再/).filter(Boolean)){
+      const list=candidates(clause), [best,second]=list;
+      if(best?.ok&&(!second||second.cost-best.cost>=.3||same(best.text,second.text,understand)))parts.push(best.text);
+      else{sure=false;near=list.filter(c=>c.cost<=1.6).slice(0,3).map(c=>c.text);break;}
+    }
+    if(sure&&parts.length){const guess=attempt(parts.join('再'));if(guess)return guess;}
+    if(!choices.length)choices=near.map(t=>[...parts,t].join('再')).filter(attempt);
+  }
+  return {choices};
+}
+// Whatever else was heard, 「過來」 calls the dogs (owner 12/22): the one whose name
+// comes closest just before it, or both. What follows runs too when it is understood.
+function calls(text,attempt){
+  const at=text.indexOf('過來');
+  if(at<0)return null;
+  const before=syllables(text.slice(0,at)).slice(-4);
+  let who='兩隻狗', least=1.01;
+  for(const name of NAMES.slice(1))for(let k=name.s.length>2?3:1;k<=Math.min(before.length,name.s.length);k++){
+    const d=distance(before.slice(-k),name.s);
+    if(d<least){least=d;who=name.means;}
+  }
+  const rest=text.slice(at+2).split(/然後|接著|再/).filter(Boolean).map(c=>{
+    const [best,second]=candidates(c);
+    return best?.ok&&(!second||second.cost-best.cost>=.3)&&best.text!=='過來'?best.text:null;
+  });
+  const call=who+'過來';
+  return (rest.length&&rest.every(Boolean)?attempt([call,...rest].join('再')):null)||attempt(call);
+}
+const same=(a,b,understand)=>{
+  const [x,y]=[a,b].map(t=>understand(t).steps?.map(s=>s.label).join());
+  return !!x&&x===y;
+};

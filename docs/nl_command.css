@@ -51,6 +51,7 @@
 #stage .voice-hud .vh-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 #stage .voice-hud .vh-text b{font-size:17px}
 #stage .voice-hud .vh-plan{color:#ffe9a8;font-size:15px}
+#stage .voice-hud .vh-plan button{min-height:44px;margin:4px 8px 2px 0;padding:0 16px;border:1px solid #f0883e;border-radius:22px;background:#ffffff1c;color:#fff;font-size:16px;pointer-events:auto}
 #stage .voice-hud .vh-state{color:#c9f2d5;font-size:14px}
 #stage .voice-hud .vh-plan[hidden],#stage .voice-hud .vh-state[hidden]{display:none}
 #stage .voice-hud .vh-stop{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:#ffffff22;color:#fff;font-size:18px;pointer-events:auto}
