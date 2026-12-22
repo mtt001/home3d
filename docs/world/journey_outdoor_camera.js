@@ -1,7 +1,7 @@
 // Outdoor camera guard (scene centimetres). The follow and bird cameras stand a fixed offset behind the owner, so on a
 // steep descent they sat inside the hill and the slope hid the owner, and a street lamp or tree trunk could stand
 // right on the lens. The guard keeps the camera above the terrain, keeps the terrain from hiding the owner, and
-// keeps it off poles and trunks. It only ever moves the camera a little: lift first, then closer to the owner.
+// keeps it off poles and trunks, and keeps buildings from standing between it and the owner. It only ever moves the camera a little: lift first, then closer to the owner.
 export const TERRAIN_CLEAR=45;     // camera at least this far above the ground under it
 export const VIEW_CLEAR=25;        // the owner->camera line stays this far above the ground along its length
 export const POLE_CLEAR=45;        // camera at least this far from the surface of a pole or trunk
@@ -14,7 +14,8 @@ const RELEASE_SHRINK=.7,RELEASE_LIFT=160; // per second (real time): the guard l
 const lerp=(a,b,t)=>a+(b-a)*t;
 
 // groundY(x,z): scene height of the ground (cm). poles.each(x,z,reach,visit): visit({x,z,r}) for poles within reach.
-export function createOutdoorCameraGuard({groundY,poles=null,clearance=null,nearFacade=null}){
+// blocked(head,camera): a building stands on that line (scene cm).
+export function createOutdoorCameraGuard({groundY,poles=null,clearance=null,nearFacade=null,blocked=null}){
   let shrink=1,lift=0,primed=false;
   const build=(view,s,l)=>{
     const t=view.target,c=view.camera;
@@ -30,16 +31,19 @@ export function createOutdoorCameraGuard({groundY,poles=null,clearance=null,near
     }
     return true;
   };
-  const valid=(view,s,l)=>{
+  const hidden=(view,cam)=>!!blocked?.([view.target[0],view.target[1]+60,view.target[2]],cam);
+  const valid=(view,s,l,buildings=true)=>{
     const cam=build(view,s,l);
-    return cam[1]>=groundY(cam[0],cam[2])+TERRAIN_CLEAR-.5&&seesOwner(view,cam);
+    return cam[1]>=groundY(cam[0],cam[2])+TERRAIN_CLEAR-.5&&seesOwner(view,cam)&&!(buildings&&hidden(view,cam));
   };
-  function solve(view){
+  // Where no candidate sees past the buildings, fall back to the terrain rules alone.
+  function solve(view,buildings=!!blocked){
     for(const s of SHRINKS){
       const [x,,z]=build(view,s,0);
       if(nearFacade?.(x,z)&&s>.55)continue;
-      for(const l of LIFTS)if(valid(view,s,l))return {s,l};
+      for(const l of LIFTS)if(valid(view,s,l,buildings))return {s,l};
     }
+    if(buildings)return solve(view,false);
     return {s:SHRINKS.at(-1),l:LIFTS.at(-1)};
   }
   // Move the camera out of any pole/trunk it stands in or beside (horizontal push, at most a few passes).
@@ -82,7 +86,7 @@ export function createOutdoorCameraGuard({groundY,poles=null,clearance=null,near
       if(rise>0){
         const closer=build(view,shrink*(1-Math.min(.35,rise/500)),lift+rise);
         closer[2]+=side;
-        if(!nearFacade?.(closer[0],closer[2])&&seesOwner(view,closer))cam=pushOffPoles(closer);
+        if(!nearFacade?.(closer[0],closer[2])&&seesOwner(view,closer)&&!hidden(view,closer))cam=pushOffPoles(closer);
       }
       return {target:view.target,camera:cam};
     }

@@ -32,6 +32,7 @@ import {HUD_HTML,HUD_CSS,formatReadout,walkedMetres,renderTicks,createJourneyHel
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
+import {createBuildingSight} from './journey_building_sight.js';
 import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,planWalk} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
@@ -356,7 +357,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         avoidDebug=createAvoidDebug(T,scene,near.map(o=>({...o,y:ground(o.x,o.z)})),coords.toScene,cx,cy);
       }
     }catch(error){console.error('Obstacle index unavailable',error);avoid=null;}
+    const sight=createBuildingSight(sourceWorld.buildings,ground);
+    const metres=([x,y,z])=>tr.sceneToWorld(x-cx,y,z-cy,cx,cy);
     outdoorGuard=createOutdoorCameraGuard({
+      blocked:(head,cam)=>sight(metres(head),metres(cam)),
       nearFacade:(sx,sz)=>{
         const [x,,z]=tr.sceneToWorld(sx-cx,0,sz-cy,cx,cy);
         return w.context.buildingDistance?.(x,z)?.d<1.65;
