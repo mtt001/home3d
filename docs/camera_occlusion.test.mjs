@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {windowShelf} from './living_finish.js';
 import {followPose,wallFraction} from './fpv_orbit.js';
-import {createSightline,createAvoidance} from './camera_occlusion.js';
+import {createSightline,createAvoidance,createLensGuard} from './camera_occlusion.js';
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const walls=model.walls.concat(model.openings.filter(o=>['pier','window','tvwall'].includes(o.type)));
 const three=process.env.HOME3D_THREE_MODULE;
@@ -53,4 +53,34 @@ test('bounded steering clears tall furniture without crossing a 4C wall',{skip:!
   }
   assert.ok(Math.abs(v.dx)>45);
   assert.ok(!sight.obstructed([shelf],new T.Vector3(point.x+v.dx,v.y,point.y+v.dz),feet));
+});
+
+test('a piece on the lens or across the picture fades; his own seat and pieces out of view stay',{skip:!three},async()=>{
+  const T=await import(pathToFileURL(three).href);
+  const camera=new T.PerspectiveCamera(45,4/3), feet=new T.Vector3(0,0,0);
+  camera.position.set(0,200,300);camera.lookAt(0,100,0);
+  const material=new T.MeshBasicMaterial();
+  function piece(id,w,h,d,x,z) {
+    const g=new T.Group(), m=new T.Mesh(new T.BoxGeometry(w,h,d),material);
+    m.position.y=h/2;g.add(m);g.position.set(x,0,z);g.userData.id=id;
+    return g;
+  }
+  // A rack the boom ended inside, a tall back beside the line to him, his seat,
+  // a cabinet behind the lens, one far behind him and a rug.
+  const rack=piece('rack',70,210,40,0,300), back=piece('back',90,150,20,-75,170),
+    seat=piece('seat',60,90,60,0,0), behind=piece('behind',200,240,40,0,460),
+    far=piece('far',300,240,40,0,-250), rug=piece('rug',400,3,400,0,150);
+  const roots=[rack,back,seat,behind,far,rug];
+  const lens=createLensGuard(T,camera,()=>roots), sight=createSightline(T,camera);
+  const meshes=roots.map(g=>g.children[0]);
+  const step=()=>sight.update(meshes.slice(3),feet,{dt:.05,lens,seatId:'seat'});
+  step();
+  assert.ok(sight.has(meshes[0]) && sight.has(meshes[1]));
+  assert.ok(meshes[0].material.opacity>.3,'no pop');
+  for(let i=0;i<20;i++)step();
+  assert.ok(meshes[0].material.opacity<.1 && meshes[1].material.opacity<.1);
+  for(const m of meshes.slice(2))assert.equal(m.material,material);
+  rack.position.x=600;back.position.x=-600;
+  for(let i=0;i<20;i++)step();
+  assert.ok(meshes.every(m=>m.material===material));
 });

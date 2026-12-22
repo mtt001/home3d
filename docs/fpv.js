@@ -3,7 +3,7 @@ import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt} from './owner_life.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
-import {createAvoidance} from './camera_occlusion.js';
+import {createAvoidance,createLensGuard} from './camera_occlusion.js';
 import {createOrbit, followPose, orbitButtons, createSightline} from './fpv_orbit.js';
 import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
@@ -338,6 +338,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const formClip = (p,dx,dz,soft)=>OrbitGeometry.wallFraction?.(cameraWalls,p,dx,dz,soft)??1;
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const avoidance=createAvoidance(THREE,sightline);
+  const lensGuard=createLensGuard(THREE,camera,()=>cameraRoots?.()||scene.children);
   const toyEye=new THREE.Vector3();
   const toyBlocked=(dx,h,dz)=>sightline.obstructed(occlusionMeshes,
     toyEye.set(avatarPosition.x+dx,h,avatarPosition.z+dz),avatarPosition);
@@ -1063,6 +1064,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       sightline.update(occlusionMeshes, avatarPosition, {
         demonstrating:showingToys || exState.active && view!==standard,
+        lens:smartCamera?lensGuard:undefined,
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
