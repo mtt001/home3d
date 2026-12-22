@@ -41,7 +41,7 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
     // The landing zone can only serve one jump at a time.
     if(step.kind==='sofa'&&count===jobs.length){
       const job=b.requestSofa(dogs[count]);
-      if(!job)return fail('狗狗正在玩、聽指令或帶路，請先停止再叫牠上沙發');
+      if(!job)return fail('畫面還在準備，或狗狗正在玩、帶路中，請稍後再叫牠上沙發');
       jobs.push(job);
     }
     ticket.progress((step.kind==='sofa'?'前往沙發':'走向房間')+' '+count+'/'+dogs.length);
