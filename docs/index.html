@@ -2085,7 +2085,7 @@ function makeFurniture(f) {
     for (const y of [5, 45, h-3]) g.add(box(w, 3, d, '#b07a45', 0, y, 0));
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(3, h, 3, '#3e2723', sx*(w/2-2), h/2, sz*(d/2-2)));
     g.add(box(30, 22, 26, '#4a2030', -w*0.2, h+11, 0));                            // rice cooker
-    g.add(box(18, 2, 8, '#d4c06a', -w*0.2, h+21, -9));
+    g.add(box(18, 2, 8, '#d4c06a', -w*0.2, h+21.4, -9));
     const k = new THREE.Mesh(new THREE.CylinderGeometry(8, 9, 24, 16), new THREE.MeshLambertMaterial({color:'#1f2f4f'}));
     k.position.set(w*0.25, h+12, 0); g.add(k);                                     // kettle
     g.add(box(40, 24, 30, '#c9c9c9', 0, 59, 0)); g.add(box(26, 16, 1, '#333', -4, 59, -15.5));   // toaster oven
