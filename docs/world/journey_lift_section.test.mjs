@@ -79,7 +79,7 @@ test('a drag during the ride nudges the side view: he stays in the picture, the 
 
 test('the player takes the side view only when following, and keeps it over a drag',()=>{
   const player=fs.readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
-  assert.match(player,/const section=mode\.value==='follow'\?liftSectionView\(/);
+  assert.match(player,/const liftSide=mode\.value==='follow'\?liftSectionView\(/);
   assert.match(player,/walking:pose\.walking,/);
   assert.match(player,/view=section\?liftSectionDrag\(view,touch\.offset\):touch\.apply\(/);
   assert.match(player,/const orbited=[^;]*&&!section;/);

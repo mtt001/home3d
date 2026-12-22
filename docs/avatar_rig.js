@@ -1281,6 +1281,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let lifeOn = false, satDown = false, offTask = 9;
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
   const corrected={left:null,right:null};
+  // Feet on the stairs: cm/s a foot may be moved off the walk clip, how high it still counts as down, how far it may be held.
+  const STAIR_FOOT_RATE=200,STAIR_STEP_RATE=500,STAIR_PLANTED=1.5,STAIR_REACH=14;
+  let stairBase=0;
+  const stairFeet={left:{offset:new THREE.Vector3(),last:new THREE.Vector3(),live:false,hold:null},right:{offset:new THREE.Vector3(),last:new THREE.Vector3(),live:false,hold:null}};
   function releaseAnkles(){
     for(const side of sides)if(corrected[side]){
       corrected[side].position.copy(ankleRest[side]);corrected[side]=null;
@@ -1864,22 +1868,44 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         normalized.position.y += ANKLE_Y - lowestFoot;
       }
     }
-    if(stairAt&&walkingNow&&normalized){
+    if((stairAt||stairFeet.left.live||stairFeet.right.live)&&walkingNow&&normalized){
       // Apply in the ankle parent frame (the source GLB uses metres).
       // Restore before the next mixer pass so a correction cannot accumulate.
+      // A foot that comes down stays on the tread it landed on until the clip lifts it; what moves it off the clip is
+      // eased, so a tread edge passing under it is a quick step down or up and never a jump.
       root.updateMatrixWorld(true);
+      const story=dtStep*Math.max(1,playback||1),base=stairAt?.y??stairBase,most=STAIR_FOOT_RATE*story,want=new THREE.Vector3();
+      stairBase=base;
       for(const side of sides){
         const foot=footBone(side);if(!foot)continue;
-        const p=foot.getWorldPosition(positions[side]);
-        const top=stairAt?.(p.x,p.z);if(top==null)continue;
-        const lift=Math.max(0,p.y-4.72);
-        const desired=top+4.72+Math.max(0,lift-2);
+        const p=foot.getWorldPosition(positions[side]),state=stairFeet[side];
+        const top=stairAt?.(p.x,p.z)??null,lift=Math.max(0,p.y-4.72);
+        want.set(0,0,0);
+        if(top!=null&&lift<STAIR_PLANTED){
+          state.hold??={x:p.x,z:p.z,y:base+top};
+          // Never further from the clip than the leg can follow.
+          const dx=state.hold.x-p.x,dz=state.hold.z-p.z,d=Math.hypot(dx,dz),f=d>STAIR_REACH?STAIR_REACH/d:1;
+          want.set(dx*f,state.hold.y-base+4.72-p.y,dz*f);
+        }else{
+          state.hold=null;
+          if(top!=null)want.y=top+4.72+Math.max(0,lift-2)-p.y;
+        }
+        // A seek or a jump of the whole figure starts again from the clip.
+        const live=state.live&&dtStep>0&&displacement<=90;
+        if(!live)state.offset.copy(want);
+        else{want.sub(state.offset);if(want.length()>most)want.setLength(most);state.offset.add(want);}
         corrected[side]=foot;ankleRest[side].copy(foot.position);
-        p.y=desired;
+        p.add(state.offset);
+        // Nor does the foot as drawn jump when the clip itself does (the hairpin on a landing).
+        p.y+=base;
+        if(live){want.copy(p).sub(state.last);const far=STAIR_STEP_RATE*story;if(want.length()>far)p.copy(state.last).add(want.setLength(far));}
+        state.last.copy(p);p.y-=base;
+        // Off the flights the correction runs out and the clip has the foot again.
+        state.live=!!stairAt||state.offset.length()>.5;
         foot.position.copy(foot.parent.worldToLocal(p));
       }
       root.updateMatrixWorld(true);
-    }
+    }else for(const side of sides){stairFeet[side].live=false;stairFeet[side].hold=null;}
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms,normalized);
     lifePose?.(life,x,z,yaw);
     blendHands?.(playPose?.arms,life,play,leashHeld);

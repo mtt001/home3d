@@ -130,3 +130,26 @@ export function stairCutNear(camera,target,party,base=10){
   }
   return Number.isFinite(depth)?Math.max(base,depth-CUT_MARGIN):base;
 }
+
+// The stairs walk (with the walk to the stair door and across the 1F lobby) is watched like the lift ride: a still side
+// view from the south, looking straight north through the stairwell, with the near plane taking away whatever stands south
+// of the party. The lens never turns; it sinks or rises with them, and only backs off south when they are south of the
+// stairwell (the 4F landing). One cut in, one cut out.
+export const STAIR_VIEW_FOV=50,STAIR_VIEW_X=1142,STAIR_VIEW_Z=143,STAIR_CUT_Z=197,STAIR_CUT_CLEAR=40,STAIR_VIEW_AFTER=1.4;
+// Beyond the stairwell's north wall nothing is drawn: the neighbourhood behind would add draw calls and noise.
+export const STAIR_FAR_Z=-420,STAIR_FAR_CLEAR=80;
+export function stairSectionView(journey,s,aspect=4/3){
+  const {segments}=journey,i=s.segment;
+  // Out of the 1F door he walks straight away from this lens: it holds on for a moment (as the lift view does).
+  const leaving=s.type==='courtyard'&&segments[i-1]?.type==='indoor-walk'&&segments[i-2]?.type==='stairs'&&s.time-segments[i].start<STAIR_VIEW_AFTER;
+  if(!(s.type==='stairs'||leaving||s.type==='indoor-walk'&&(segments[i-1]?.type==='stairs'||segments[i+1]?.type==='stairs')))return null;
+  // The dogs trail him along the path: framing from the path keeps the view a smooth function of story time.
+  const back=[70,105,140].map(d=>journey.trail(d));
+  const [x,y,z]=s.position,half=Math.tan(STAIR_VIEW_FOV*Math.PI/360);
+  const reach=Math.max(420,520/(aspect||1))/(2*half);
+  const aim=(y+back[1][1])/2+90;
+  const south=Math.max(z,back[0][2],back[2][2]);
+  return {camera:[STAIR_VIEW_X,aim+28,Math.max(STAIR_VIEW_Z,south)+reach],target:[STAIR_VIEW_X,aim,Math.max(STAIR_VIEW_Z,south)],
+    fov:STAIR_VIEW_FOV,cutZ:Math.max(STAIR_CUT_Z,south+STAIR_CUT_CLEAR),
+    farZ:Math.min(STAIR_FAR_Z,Math.min(z,back[0][2],back[2][2])-STAIR_FAR_CLEAR)};
+}

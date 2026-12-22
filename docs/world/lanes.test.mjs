@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createTransform,homeFootprint,World,distanceToRegion} from './world.js';
 import {createTerrainContext} from './layers/terrain.js';
-import {lanesLayer,laneNetwork,laneTileContent,laneScooters,routeSegments,footprintClear,isLane,LANE} from './layers/lanes.js';
+import {lanesLayer,laneNetwork,laneObstacles,laneTileContent,laneScooters,routeSegments,footprintClear,isLane,LANE} from './layers/lanes.js';
 
 const data=JSON.parse(readFileSync(new URL('../walk3d/stream250/base.json',import.meta.url)));
 const transform=createTransform(homeFootprint(data),data.grid,0);
@@ -108,12 +108,13 @@ test('the shop edge stays clear for both rendering and collision',()=>{
 // Tile -1,0 includes the west verge drain grates and pots on the raised return.
 // Independent all-lane clearance checks live in parking_clearance.test.mjs.
 test('lane tile geometry matches the recorded output and each tile builds in well under a frame budget',()=>{
-  const expected={'-4,-3':'76ad7fc36f','-3,-4':'935a21d110','-1,-6':'e1f9a400cd','-3,0':'d86aa84138','0,-3':'d8def2b584','-1,0':'b720091770','1,0':'1e768444ac','-1,-7':'96c9af050e'};
+  const expected={'-4,-3':'f227ba65af','-3,-4':'5ed9ca5a40','-1,-6':'e1f9a400cd','-3,0':'a5845dae4c','0,-3':'d8def2b584','-1,0':'b720091770','1,0':'1e768444ac','-1,-7':'96c9af050e'};
   warmLanes(net,context);
   let worst=0;
   // -3,-4 and 0,-3 were re-recorded when hedges and rails across the walking route were left open (routeCuts).
+  // -4,-3, -3,-4 and -3,0 were re-recorded when planting standing out on a crossing road was left out (net.onRoad).
   // At zebra crossings the lane no longer paints a second strip over the road.
-  const trimmed={'-3,-4':'da69db13b6','0,-3':'d8dbbd612d'};
+  const trimmed={'-3,-4':'b80d1f4be6','0,-3':'d8dbbd612d'};
   for(const [key,hash] of Object.entries(expected)){
     const tile=net.tiles.find(t=>t.key===key);assert.ok(tile,'tile '+key);
     const t0=performance.now(),content=laneTileContent(net,context.ground,tile,segs);worst=Math.max(worst,performance.now()-t0);
@@ -125,4 +126,17 @@ test('lane tile geometry matches the recorded output and each tile builds in wel
     }
   }
   if(process.env.HOME3D_TIMING==='1') assert.ok(worst<60,'worst warm tile '+worst.toFixed(1)+' ms (about 9 ms on the reference Mac; 170-900 ms before)');
+});
+
+test('no planted hedge, rail or wall of a lane stands out on the road it meets',()=>{
+  laneObstacles(net,segs);
+  const bad=[];
+  const dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
+  const roads=data.roads.filter(r=>!r.br&&r.w>=4&&!['footway','path','steps','pedestrian','cycleway'].includes(r.k));
+  for(const lane of net.lanes)for(const side of [-1,1])lane.types?.[side].forEach((t,i)=>{
+    if(!['hedge','rail','wall'].includes(t.type))return;
+    const A=lane.pts[i],B=lane.pts[i+1],o=side*(lane.w/2+.35),x=(A.x+B.x)/2+A.nx*o,z=(A.z+B.z)/2+A.nz*o;
+    if(roads.some(r=>r.id!==lane.id&&r.p.slice(1).some((b,k)=>dist(x,z,r.p[k],b)<r.w/2-.3)))bad.push(lane.id+':'+i);
+  });
+  assert.deepEqual(bad,[]);
 });

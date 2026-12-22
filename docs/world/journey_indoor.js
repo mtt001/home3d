@@ -160,13 +160,19 @@ function keepApart(a,b,owner){
 
 // Stateful placer: eases each dog towards its target (rate + speed cap, so layouts blend
 // instead of snapping), snaps only when the journey was seeked. `plan` is nav.plan (optional).
+// On the walk by the stairs a dog never goes faster than a trot, and on the flights it keeps to the owner's path (no easing
+// across the hairpins) and rises to a tread before its paws reach it.
+export const STAIR_WALK_TROT=215,STAIR_WALK_RUN=190;
+const PAW_AHEAD=14;
 export function createIndoorDogs({plan=null,rate=20,cap=320,blockers=null}={}){
   let pos=null,lastTime=null;
   function step({segments,sample:s,trail,dt=1/60}){
     const targets=indoorTargets({segments,sample:s,trail});
     const jumped=lastTime===null||s.time<lastTime-1e-6||s.time-lastTime>.4;
     lastTime=s.time;
-    const k=1-Math.exp(-Math.max(0,dt)*rate),lim=cap*Math.max(0,dt);
+    const trot=segments.some(v=>v.type==='stairs');
+    const k=trot&&s.type==='stairs'?1:1-Math.exp(-Math.max(0,dt)*rate),lim=(trot?STAIR_WALK_RUN:cap)*Math.max(0,dt);
+    const was=!jumped&&pos?pos.map(p=>p.slice()):null;
     if(jumped||!pos)pos=targets.map(t=>[t.position[0],null,t.position[2]]);
     else pos.forEach((p,i)=>{
       const t=targets[i].position,dx=t[0]-p[0],dz=t[2]-p[2],d=Math.hypot(dx,dz);
@@ -178,13 +184,25 @@ export function createIndoorDogs({plan=null,rate=20,cap=320,blockers=null}={}){
     // Never through a planter, post, wall or shut door: slide along it (`blockers` = the current collider list, plan cm).
     const solid=typeof blockers==='function'?blockers(s):blockers;
     if(solid)pos.forEach((p,k)=>pushOutOf(p,27,45,solid,targets[k].position[1]));
+    // The nudges above are not allowed to make a dog sprint either.
+    const ran=[0,0];
+    if(trot&&was)pos.forEach((p,i)=>{
+      const dx=p[0]-was[i][0],dz=p[2]-was[i][2],d=Math.hypot(dx,dz),f=d>lim?lim/d:1;
+      p[0]=was[i][0]+dx*f;p[2]=was[i][2]+dz*f;ran[i]=d*f;
+    });
     // Heights: the stair surface where the dog is on a stair, else the path height; eased so
     // stepping on or off a stair never pops.
     const ky=1-Math.exp(-Math.max(0,dt)*20),limY=220*Math.max(0,dt);
     const out=pos.map((p,i)=>{
       // The real flights come first (the navigation plan's upper flights end one tread short, which left the dog a tread above the steps).
-      const want=treadFootY(p[0],p[2],targets[i].position[1])??stairSurfaceY(plan,p[0],p[2],targets[i].position[1])??targets[i].position[1];
-      p[1]=jumped||p[1]===undefined||p[1]===null?want:p[1]+clamp((want-p[1])*ky,-limY,limY);
+      let want=treadFootY(p[0],p[2],targets[i].position[1])??stairSurfaceY(plan,p[0],p[2],targets[i].position[1])??targets[i].position[1];
+      if(trot){
+        const h=targets[i].heading,next=treadFootY(p[0]+Math.cos(h)*PAW_AHEAD,p[2]+Math.sin(h)*PAW_AHEAD,want,30);
+        if(next!==null&&next>want)want=next;
+      }
+      // What is left of a trot after the ground covered this frame.
+      const rise=trot?Math.max(60*Math.max(0,dt),Math.sqrt(Math.max(0,(STAIR_WALK_TROT*dt)**2-ran[i]**2))):limY;
+      p[1]=jumped||p[1]===undefined||p[1]===null?want:p[1]+clamp((want-p[1])*(trot?1:ky),-rise,rise);
       return [p[0],p[1],p[2]];
     });
     return out.map((p,i)=>({position:p,heading:targets[i].heading,narrow:targets[i].narrow}));

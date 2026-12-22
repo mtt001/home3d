@@ -59,7 +59,8 @@ test('the aim of the leash clip is raised once and does not flip back',()=>{
 test('a dog sets off for its sniff early and trots, never dashes, on the street',async()=>{
   const {sniffApproach}=await import('./journey_behavior.js');
   assert.ok(sniffApproach([{distance:1000,point:[0,0,0],dog:0}],700).weight>0);
-  assert.match(player,/s\.type==='outdoor-route'\?DOG_TROT:420/);
+  assert.match(player,/const trot=s\.type==='outdoor-route'\|\|/);
+  assert.match(player,/trot\?DOG_TROT:420/);
   assert.ok(Number(player.match(/const DOG_TROT=(\d+)/)[1])<=220);
 });
 test('a hedge or rail the walking route crosses is left open, one beside it stays',async()=>{

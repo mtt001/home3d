@@ -147,7 +147,9 @@ export function laneNetwork(data){
     }
   }
   const serviceEdges=sides.serviceEdges?.(data)??[];
-  return {lanes,serviceEdges,tiles:[...tiles.values()],junctions,edgeGap,building,crosswalks:data.crosswalks??[]};
+  // Is this point out on another road's carriageway (30 cm in from its edge)?
+  const onRoad=(x,z,self)=>roadGrid.at(x,z).some(s=>s.id!==self&&segDist(x,z,s.a,s.b)<s.w/2-.3);
+  return {lanes,serviceEdges,tiles:[...tiles.values()],junctions,edgeGap,onRoad,building,crosswalks:data.crosswalks??[]};
 }
 
 // Side classification of every interval: none | kerb | hedge | rail | wall.
@@ -197,6 +199,8 @@ function sideTypes(net,lane){
       if(lane.id==='road:420466834'&&side*A.nz>0&&mx>10&&mx<37)type='none';
       if(lane.id==='road:448349447'&&side*A.nx>0&&mz>-44&&mz<-32)type='none';
       if(type!=='none'&&inLaneOpening(mx,mz)){type='none';height=0;}
+      // At a junction mouth the random planting of a lane must not stand out on the road it meets.
+      if(type!=='none'&&type!=='kerb'&&[A,{x:mx,z:mz},B].some(p=>net.onRoad(p.x+A.nx*side*(lane.w/2+.35),p.z+A.nz*side*(lane.w/2+.35),lane.id))){type='none';height=0;}
       types[side].push({type,height,gap,block:Math.floor(s/12)});
     }
   }

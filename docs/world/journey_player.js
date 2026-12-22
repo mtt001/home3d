@@ -37,7 +37,7 @@ import {createBuildingSight} from './journey_building_sight.js';
 import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,createWalkPlanner,whenIdleAndReady,stairsIndex} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
-import {STAIR_TRAIL,stairCutNear,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
+import {stairSectionView,STAIR_TRAIL,stairCutNear,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createGaitFeed} from './journey_gait.js';
 import {createDisplayAvatarGuard} from './journey_owner_guard.js';
 import * as continuity from './journey_continuity.js';
@@ -181,7 +181,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
   const foyerGlide=createFoyerGlide();let foyerSegment=-1,foyerTime=0;
-  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,limbs=null,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
+  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,limbs=null,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,baseFar=30000,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -263,7 +263,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(worldEnabled()!==previous.worldEnabled)world.setEnabled(previous.worldEnabled);
       previous.restoreFog();
       camera.position.copy(previous.p);controls.target.copy(previous.t);
-      camera.fov=previous.fov;camera.zoom=previous.zoom;camera.near=baseNear;camera.updateProjectionMatrix();
+      camera.fov=previous.fov;camera.zoom=previous.zoom;camera.near=baseNear;camera.far=baseFar;camera.updateProjectionMatrix();
       controls.enabled=previous.controlsEnabled;controls.update();previous=null;
     }
     // Last, on top of the restored view: whoever started this walk may take the page somewhere else.
@@ -421,7 +421,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     lighting.setTime(timeOfDay.value);
     previous=snapshot;recorded=false;departureFloor=parkedFloor;interior=interiorView();setFloor4(true);shadows.reset();resetQuality();
     homePerformance.setJourney('indoor');
-    originalFov=camera.fov;baseNear=camera.near;document.body.classList.add('journey-active');
+    originalFov=camera.fov;baseNear=camera.near;baseFar=camera.far;document.body.classList.add('journey-active');
     // The home stage is a grid item. Move it out of the grid while the
     // journey fills the viewport, then restore it to its original position.
     stageHome=document.createComment('home stage');stage.before(stageHome);document.body.append(stage);
@@ -515,7 +515,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const firstPerson=mode.value==='first';
     const insideCabin=inJourneyCabin(s.position,s.type);
     // Round the lift ride one still side view takes over (not in first person). A drag only nudges it (liftSectionDrag).
-    const section=mode.value==='follow'?liftSectionView(journey.segments,s,camera.aspect||1):null;
+    const liftSide=mode.value==='follow'?liftSectionView(journey.segments,s,camera.aspect||1):null;
+    const section=liftSide??(mode.value==='follow'?stairSectionView(journey,s,camera.aspect||1):null);
     const sectionCut=!!section!==inSection;inSection=!!section;
     // Into and out of it is a clean cut: nothing eases from the other lens.
     if(sectionCut){transition=createJourneyTransition();lastCamera=null;seamSmoother.reset();overheadHold.reset();clipAim.reset();}
@@ -622,7 +623,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     dogPositions.forEach((p,i)=>{
       const blend=(s.homeward&&s.type==='courtyard')||s.type==='outdoor-route'||s.type==='leash-release';
       // Outdoors a dog trots at most: going to sniff it does not dash (it lags a little and catches up).
-      const next=blend ? continuity.followStep?.(previousDogs[i],p,elapsed,s.type==='outdoor-route'?DOG_TROT:420)??p : p;
+      const trot=s.type==='outdoor-route'||journey.segments.some(v=>v.type==='stairs');
+      const next=blend ? continuity.followStep?.(previousDogs[i],p,elapsed,trot?DOG_TROT:420)??p : p;
       previousDogs[i]=dogPositions[i]=next;
     });
     // Lateral avoidance can step onto a different tread from the centre line.
@@ -687,10 +689,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
     const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play,holdLeash:entryDogs.map(d=>d.leash),
-      stairAt:s.type==='stairs'?(sx,sz)=>{
+      stairAt:s.type==='stairs'?Object.assign((sx,sz)=>{
         const top=steps.shoeSurface?.(sx+cx,sz+cy,y);
         return top==null?null:top-y;
-      }:null,
+      },{y}):null,
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
@@ -766,7 +768,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const [a,b,c]=view.camera;
       view={...view,camera:[a,b+150,c-105]};
     }
-    if(mode.value==='follow'&&s.type==='stairs')view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
+    if(mode.value==='follow'&&s.type==='stairs'&&!section)view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov});
     if(mode.value!=='first')view=section?liftSectionDrag(view,touch.offset):touch.apply(view,performance.now());
     // A saved zoom-out scales the indoor stage camera up to 2x: it stops at the flat's walls (the first walk's help sheet
     // showed the façade from outside).
@@ -870,14 +872,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     camera.lookAt(controls.target);
     // Stairs: the near plane cuts away what stands between the lens and the party; rails and treads right beside them
     // soften. On the way out only the building is cut (shader), so the courtyard ground in the foreground stays.
-    const onStairs=mode.value==='follow'&&s.type==='stairs';
+    const onStairs=mode.value==='follow'&&s.type==='stairs'&&!section;
     // Leaving (lift or stairs), the lens is still inside the building while the party is already through the 1F door.
-    const leaving=mode.value==='follow'&&!s.homeward&&y<-900&&(s.type==='courtyard'||s.type==='indoor-walk')&&eased.camera[2]>CORE.entrance.north;
+    const leaving=mode.value==='follow'&&!section&&!s.homeward&&y<-900&&(s.type==='courtyard'||s.type==='indoor-walk')&&eased.camera[2]>CORE.entrance.north;
     // Coming home, the door wall stands between the lens on the landing side and the owner in the doorway.
     const atDoor=mode.value==='follow'&&!section&&!!s.homeward&&y===0&&(s.type==='entry-open'||s.type==='indoor-walk'&&x>945);
     // The side view's near plane is the cut through the car's south side.
-    const near=onStairs||atDoor?stairCutNear(eased.camera,eased.target,partyPositions,baseNear):section?Math.max(baseNear,eased.camera[2]-SECTION_CUT_Z):baseNear;
-    if(Math.abs(camera.near-near)>.5){camera.near=near;camera.updateProjectionMatrix();}
+    const near=onStairs||atDoor?stairCutNear(eased.camera,eased.target,partyPositions,baseNear):section?Math.max(baseNear,eased.camera[2]-(section.cutZ??SECTION_CUT_Z)):baseNear;
+    const far=section?.farZ!=null?eased.camera[2]-section.farZ:baseFar;
+    if(Math.abs(camera.near-near)>.5||Math.abs(camera.far-far)>.5){camera.near=near;camera.far=far;camera.updateProjectionMatrix();}
     // Prepare the see-through shaders on the first frame of a walk, in the background: compiled on the first stair they
     // stalled a frame.
     if(!stairSoft&&core){
@@ -889,7 +892,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       renderer.compileAsync?.(shell,camera,scene)?.catch(()=>{});
     }
     // Back in from the courtyard the rails at the foot of the stairs cross the owner's chest: soften them too.
-    const byStairs=onStairs||mode.value==='follow'&&!!s.homeward&&y<-900&&s.type==='indoor-walk';
+    const byStairs=onStairs||mode.value==='follow'&&!section&&!!s.homeward&&y<-900&&s.type==='indoor-walk';
     followFocus(byStairs||leaving?{x:px,y:ownerFloor+95,z:pz}:outdoor&&mode.value==='follow'&&!quality.reduced?
       {x:px,y:ownerFloor+85,z:pz}:null,byStairs?80:leaving?130:100,
       leaving?stairCutNear(eased.camera,eased.target,partyPositions,0):0);

@@ -8,7 +8,7 @@ import {setLiftDoors,journeyCamera,frameEntryParty,inJourneyCabin,solidAt,segmen
 import {clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {SOLIDS,CAR_SOLIDS,solidsAround,firstHit,smoothZone} from './journey_view.js';
 import {createJourneyTransition} from './journey_transition.js';
-import {STAIR_TRAIL,stairCameraPoint,frameStairParty} from './journey_stairs.js';
+import {STAIR_TRAIL,stairCameraPoint,frameStairParty,stairSectionView} from './journey_stairs.js';
 import {createIndoorDogs} from './journey_indoor.js';
 import {FADE_SOLID,HEAD_LIFT,segmentHitsBox} from './journey_occlusion.js';
 
@@ -24,7 +24,8 @@ function solidAtFree(a,b,around,margin=6){
 const ASPECT=1376/1032,HEAD=170,STEP=.05,DT=1/60;
 export function runCameraSanity(access){
   const j=createJourney({access,route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
-  const transition=createJourneyTransition(),placer=createIndoorDogs(),failures=[],soft=[],cuts=[],hist=[],fadedFrames=[];
+  let transition=createJourneyTransition();
+  const placer=createIndoorDogs(),failures=[],soft=[],cuts=[],hist=[],fadedFrames=[];
   let prev=null,frames=0,lastSegment=-1,segmentStart=0;
   for(let time=0;time<=j.total;time+=STEP){
     j.seek(time);
@@ -32,6 +33,8 @@ export function runCameraSanity(access){
     const trail=s.type==='stairs'?stairCameraPoint(j,s):(s.type==='courtyard'||s.type==='management')?j.trail(170):null;
     const [x,y,z]=s.position;
     lobby=lobbyDoorTarget([s.position],prev,lobby);setLiftDoors(journeyLiftState(j.segments,s),lobby);
+    // The stairs walk has its own still side view (journey_stair_view.test.mjs); the follow camera starts afresh after it.
+    if(stairSectionView(j,s)){frames++;transition=createJourneyTransition();prev=null;hist.length=0;continue;}
     let view=journeyCamera(s.position,heading,'follow',s.type,trail,null);
     if(['leash-attach','leash-release'].includes(s.type))
       view=frameEntryParty(view,[s.position,[x-32,y,z+27],[x+32,y,z-27]]);

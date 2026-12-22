@@ -130,3 +130,28 @@ test('walking: the swing knee folds once and then opens, without the old dip in 
     assert.ok(dip < 8, `the knee opened ${dip.toFixed(0)} degrees mid swing at ${speed} cm/s (was 17)`);
   }
 });
+
+// Down a flight of 17.5 x 24 cm treads: stepped heights under the feet, as the journey gives them.
+test('stairs: a foot never jumps, and a foot that is down stays on its tread', { skip }, async () => {
+  const { THREE, avatar, feet } = await load();
+  const dt = 1 / 30, v = new THREE.Vector3(), run = 24, rise = 17.5, slope = rise / run;
+  let along = 0, prev = null, worst = 0, down = 0, off = 0;
+  for (let i = 0; i < 240; i++) {
+    along += 135 * dt * run / Math.hypot(run, rise);
+    const y = -along * slope, z = -along;
+    const stairAt = Object.assign((x, pz) => -Math.floor(-pz / run) * rise - y, { y });
+    avatar.update({ x: 0, z, yaw: 0, walking: true, walkDistance: along * Math.hypot(run, rise) / run, visible: true, dt, stairAt });
+    avatar.root.position.y = y;
+    avatar.root.updateMatrixWorld(true);
+    const now = feet.map((f) => f.getWorldPosition(v.clone()));
+    if (prev && i > 60) now.forEach((p, k) => {
+      worst = Math.max(worst, p.distanceTo(prev[k]));
+      if (p.distanceTo(prev[k]) < 1) { down++; const above = (((p.y - 4.72) % rise) + rise) % rise; if (Math.min(above, rise - above) > 1.5) off++; }
+    });
+    prev = now;
+  }
+  avatar.root.position.y = 0;
+  assert.ok(worst <= 20, `largest foot step ${worst.toFixed(1)} cm in one frame`);
+  assert.ok(down > 20, `frames with a resting foot: ${down}`);
+  assert.ok(off / down < 0.1, `resting foot off the tread in ${off} of ${down} frames`);
+});
