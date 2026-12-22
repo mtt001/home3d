@@ -3452,7 +3452,8 @@ function loop(now=0, frame=null) {
     }
   }
   indoorLight?.balance?.();
-  const dark=Math.max(fpv.lightsOut,companion?.light(dt)||0);
+  // His bedtime darkness stays at home: a walk started at night has its own time of day.
+  const roomDark=Math.max(fpv.lightsOut,companion?.light(dt)||0),dark=homeWorld.world?.context.journeyActive?0:roomDark;
   indoorLight?.dim?.(dark);
   if(dark){
     for(const light of [sun,hemisphere,interiorFill,...interiorLights]){
