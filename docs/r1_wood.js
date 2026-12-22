@@ -5,7 +5,8 @@ export function makeR1WoodWardrobe(THREE, f, finish) {
   const wood=mat('#b98243'), edge=mat('#d19a55'), silver=mat('#aeb4b8');
   const box=(sx,sy,sz,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;g.add(o);return o;};
   box(w-4,h-8,2,0,5+(h-8)/2,d/2-1,wood); box(w,3,d,0,h-1.5,0,edge); box(w,5,d,0,2.5,0,silver);
-  for(const x of [-w/2+1,w/2-1,-w/2+w*.45]) box(2,h-8,d,x,5+(h-8)/2,0,edge);
+  for(const x of [-w/2+1,w/2-1]) box(2,h-8,d,x,5+(h-8)/2,0,edge);
+  box(2,h-8,d-2,-w/2+w*.45,5+(h-8)/2,-1,edge);   // divider stops at the back panel
   const shelfX=-w*.275,shelfW=w*.43;
   for(const y of [34,68,101,134,166]) box(shelfW,2,d-6,shelfX,y,0,edge);
   const linen=['#eee9df','#d9d4ca','#f5f2ec','#c9c3b8'];
