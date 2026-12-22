@@ -243,13 +243,17 @@ export function createLimbCapsules(THREE,root,scale=1){
   };
 }
 
-// Carry free rope nodes out of those capsules, all to the side of the hand that holds the rope, so it runs round his
-// hips and legs instead of through them. The two attachment points stay.
+// Carry free rope nodes out of those capsules, all to the same side, so the rope runs round his hips and legs instead
+// of through them. The two attachment points stay.
 export function clearLimbs(nodes,limbs,margin=2.5){
   const start=nodes[0],hips=limbs[0].a,last=nodes.length-1;
-  let sx=start.x-hips.x,sz=start.z-hips.z;
+  // Across the chord, towards the side of him the rope already passes: beside him for a dog behind, round the front
+  // or back for a dog on the other side.
+  const tip=nodes[last];
+  let sx=-(tip.z-start.z),sz=tip.x-start.x;
   const sl=Math.hypot(sx,sz);if(!(sl>0))return nodes;
   sx/=sl;sz/=sl;
+  if(sx*((start.x+tip.x)/2-hips.x)+sz*((start.z+tip.z)/2-hips.z)<0){sx=-sx;sz=-sz;}
   // How far sideways a point must go to leave a capsule.
   const out=(px,py,pz,{a,b,r})=>{
     const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,len=x*x+y*y+z*z;

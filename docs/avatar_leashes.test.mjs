@@ -395,3 +395,12 @@ test('a rope from the hand to a dog behind runs round his leg, not through it',a
   assert.ok(depth()<3,`still ${depth()} cm deep`);
   assert.equal(JSON.stringify([nodes[0],nodes.at(-1)]),ends);
 });
+
+test('a rope to a dog on his other side goes round him in one bend, without flying out sideways',async()=>{
+  const {clearLimbs,fillLeashCenters,LEASH_RINGS}=await import('./avatar_leashes.js');
+  const hips={a:{x:0,y:90,z:0},b:{x:0,y:120,z:0},r:13};
+  const nodes=fillLeashCenters(Array.from({length:LEASH_RINGS},()=>({})),{x:-23,y:100,z:4},{x:73,y:90,z:-6},0);
+  clearLimbs(nodes,[hips]);
+  for(const p of nodes)assert.ok(p.x>=-23&&p.x<=73&&Math.abs(p.z)<30,`node at ${p.x},${p.z}`);
+  for(const p of nodes.slice(1,-1))if(p.y>=90&&p.y<=120)assert.ok(Math.hypot(p.x,p.z)>=13);
+});
