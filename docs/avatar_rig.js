@@ -146,11 +146,13 @@ export function createArmReach({ THREE, root, parts }) {
     const assist=reach*reach*(3-2*reach);
     const raised=clampNumber((-s.sign*armArc-1.9)/.98,0,1);
     const cradle = Math.max(0, s.sign * cross);
+    // The arm lying across the chest bends forward, away from the shirt, not down into it.
+    const across = Math.max(0, -s.sign * cross);
     // The triceps helper reaches behind the head: its elbow stays out and
     // high and its forearm passes behind the skull, never across the face.
     const over=Math.sin(Math.PI*assist); // only while the helper travels
     pole.set((.55 + elbowOut + .04*brace - .40*run - .46*folded - 2.2*assist + 1.34*over + .31*raised) * s.sign,
-      -1 + brace + 2*overhead + 2*assist + 2.05*over, .3 + .66*brace - .46*overhead + 3.2*assist - .96*raised - .94*cradle).applyQuaternion(qa);
+      -1 + brace + 2*overhead + 2*assist + 2.05*over + .85*across, .3 + .66*brace - .46*overhead + 3.2*assist - .96*raised - .94*cradle - 2.3*across).applyQuaternion(qa);
     solveTwoBone(shoulder, upper, fore, goal, pole, solved, .995 + .004 * brace);
     elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
     wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);

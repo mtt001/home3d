@@ -478,7 +478,8 @@ function mobility(o,move,t){
     const raise=sm(edge/1.46), across=sm((edge-1.25)/1.26);
     const assist=sm((edge-1.12)/1.49);
     o.cross=assist?sign*assist:0;
-    hand(side,sign*(22-52*across),59-24*across,138+DIMS.rise+.45*breath,raise);
+    o.protract=3*across;
+    hand(side,sign*(22-59*across),59-40*across,138+DIMS.rise-5*across+.45*breath,raise);
     hand(1-side,-sign*(22-17*assist),31-7.6*assist,109+DIMS.rise+16.8*assist,sm((edge-.36)/1.65));
   }else if(move.id==='chest'){
     // Lift the chest and draw the shoulder blades together while both

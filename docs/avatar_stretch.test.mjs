@@ -147,3 +147,13 @@ test('chest opener draws both long arms wide and behind a lifted chest',()=>{
     assert.ok(h.u>115&&h.u<130,'a little below the shoulders');
   }
 });
+
+test('cross-body stretch lays the arm across the chest just below shoulder height',()=>{
+  const m=STRETCH.find(m=>m.id==='shoulder');
+  for(let side=0;side<2;side++){
+    const p=movePose(makePose(),m,side*m.seconds/2+6), h=p.hands[side], sign=side?-1:1;
+    assert.ok(h.s*sign<-28,'past the other shoulder');
+    assert.ok(h.f-p.pf<14,'close to the chest, not held out in front');
+    assert.ok(h.u>130&&h.u<139,'a little below the shoulder');
+  }
+});
