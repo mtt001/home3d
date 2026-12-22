@@ -25,11 +25,12 @@ function touches(p,poly,r){
 }
 
 // Shared journey paths are expensive to repair, so compute them on first use.
-export function createSidewalkPaths(data,ground){
+// prepared() may hand over routes already repaired from the same data (the walk plans them in a worker).
+export function createSidewalkPaths(data,ground,prepared=()=>null){
   let routes=null,floor=null;
   return index=>{
     if(!Number.isInteger(index)||!data.routes[index])return null;
-    if(!routes)routes=prepareJourneyRoutes(data);
+    if(!routes)routes=prepared()??prepareJourneyRoutes(data);
     if(!floor)floor=createJourneyGround(data,ground);
     return routes[index].p.map(([x,z])=>[x,floor(x,z),z]);
   };
@@ -198,7 +199,7 @@ function makeTreeResources(T){
 
 export function streetscapeLayer(context,buildStreetFurniture){
   const home=context.transform.anchor,bounds=[home[0],home[1],home[0],home[1]];
-  context.sidewalkPath=createSidewalkPaths(context.data,context.ground);
+  context.sidewalkPath=createSidewalkPaths(context.data,context.ground,()=>context.journeyRoutes);
   const crossings=context.data.crosswalks.filter(c=>near(home,...c.p,RADIUS));
   context.streetscapeCrossings=new Set(crossings.map(c=>c.id));
   const pavement=pavementLayer();

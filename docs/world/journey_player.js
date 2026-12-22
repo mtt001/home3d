@@ -32,7 +32,7 @@ import {HUD_HTML,HUD_CSS,formatReadout,walkedMetres,renderTicks,createJourneyHel
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
-import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,extraObstacles} from './journey_avoid.js';
+import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,planWalk} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
 import {STAIR_TRAIL,stairCutNear,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
@@ -261,9 +261,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       controls.enabled=previous.controlsEnabled;controls.update();previous=null;
     }
   }
+  // The departure's synchronous steps each get their own task, so none of them adds up to a visible stall.
+  const nextTask=()=>new Promise(resolve=>setTimeout(resolve));
   start.onclick=async()=>{
     if(!data||starting||active)return;
     starting=true;
+    try{await depart();}finally{starting=false;}
+  };
+  async function depart(){
     remember({route:routes.value,access:access.value});
     // Request audio during the 出發 gesture, before asynchronous loading.
     const soundStart=preferences.sound?audio.toggle():Promise.resolve(false);
@@ -292,11 +297,29 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       await waitForLoad(world.setEnabled(true),signal);
       if(!world.world)throw Error('World unavailable');
       tileLease=await world.preloadJourney({signal,onProgress:progress});
+      // Obstacles and pavement routes, planned beside the avatar download, off the main thread (every stream tile is loaded by now).
+      let walkPlanned=null;
+      if(!avoidList){
+        const {context}=world.world;
+        context.laneRouteSegments??=(await import('./layers/lanes.js')).routeSegments(context);
+        walkPlanned=planWalk({source:sourceWorld,data:context.data,anchor:context.transform.anchor,
+          segments:context.laneRouteSegments});
+        walkPlanned.catch(()=>{});
+      }
       // Bound the wait on a slow or unavailable asset host.
       let timer;
       try{await waitForLoad(Promise.race([ready,new Promise(resolve=>{timer=setTimeout(resolve,3000);})]),signal);}
       finally{clearTimeout(timer);if(signal.aborted){tileLease.release();tileLease=null;}}
       if(signal.aborted){throw new DOMException('Aborted','AbortError');}
+      try{
+        if(walkPlanned){
+          const plan=await waitForLoad(walkPlanned,signal);
+          avoidList=plan.props;world.world.context.journeyRoutes=plan.routes;
+        }
+      }catch(error){
+        if(signal.aborted){tileLease.release();tileLease=null;throw error;}
+        console.error('Obstacle index unavailable',error);
+      }
     }catch(error){
       await soundStart;audio.dispose();soundState(false,false);
       if(!snapshot.worldEnabled)await world.setEnabled(false);
@@ -305,28 +328,26 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       }
       return;
     }finally{
-      starting=false;loading.hidden=true;start.disabled=false;loadController=null;
+      loading.hidden=true;start.disabled=false;loadController=null;
     }
     soundState(await soundStart,false);
+    await nextTask();
     const w=world.world;if(!w)return;
     const tr=w.context.transform;transform=tr;
     const routeIndex=Number(routes.value);
     route=withSidewalkPath(data[routeIndex],routeIndex,w.context);
     if(!route.path3d)route=prepareJourneyRoutes(sourceWorld)[routeIndex];
+    await nextTask();
     const coords=journeyCoordinates(tr,cx,cy),ground=createJourneyGround(w.context.data,w.context.ground);groundAt=ground;
     const attractions=[...(sourceWorld.details?.points??[]).filter(p=>p.class==='natural=tree'),
       ...(sourceWorld.details?.derived??[]).filter(p=>p.class==='street_lamp')]
       .map(p=>coords.toScene(p.p[0],ground(...p.p),p.p[1]));
     journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
       ...coords,ground,attractions});
+    await nextTask();
     // Static street, tree and park props near this route feed the obstacle index.
     try{
-      if(!avoidList){
-        const [{streetObstacles},{treeObstacles},{parkObstacles}]=await Promise.all([
-          import('./layers/streetscape.js'),import('./layers/trees.js'),import('./layers/park.js')]);
-        avoidList=[...streetObstacles(sourceWorld,w.context.transform.anchor),
-          ...treeObstacles(sourceWorld),...parkObstacles(sourceWorld),...Object.values(await extraObstacles(sourceWorld,w.context)).flat()];
-      }
+      if(!avoidList)throw Error('No obstacle list');
       const near=obstaclesNearPath(avoidList,route.p,10);
       avoid=createJourneyAvoid(near);avoidStats={frames:0,total:0,max:0,props:near.length};
       globalThis.__journeyAvoid=avoidStats;
@@ -376,6 +397,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       }}});guardSegment=-1;
     try{indoor=createIndoorDogs({plan:createCoreNav(resolveCore(model.buildingCore)).plan,blockers:dogBlockers});}
     catch(error){console.error('Indoor navigation unavailable',error);indoor=createIndoorDogs({blockers:dogBlockers});}
+    await nextTask();
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy});
     lighting.setTime(timeOfDay.value);
@@ -388,10 +410,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     dispatchEvent(new Event('resize'));
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
-    controls.enabled=false;active=true;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();party.visible=true;hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
+    controls.enabled=false;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
     document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
+    // The party is posed in a task of its own and the walk goes live with it, so no drawn frame also sets everything up.
+    await nextTask();
+    if(!previous)return; // the walk was ended meanwhile
+    active=true;party.visible=true;api.update(0);
     if(!journeyHelpSeen()){markJourneyHelpSeen();help.open();}
-  };
+  }
   function togglePlayback(){
     if(!journey||!active)return;
     if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}
@@ -425,7 +451,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
   const fovFade=createSeamFade(),lightFade=createSeamFade(),seamSmoother=createSeamSmoother();
-  return {async walkTogether(ticket){
+  const api={async walkTogether(ticket){
     await loadRoutes();
     if(ticket.state!=='running'||!data||active||starting)return false;
     ticket.stop=()=>loadController?.abort();
@@ -824,4 +850,5 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
     if(!s.playing)pause.textContent='繼續';
   }};
+  return api;
 }

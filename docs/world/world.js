@@ -195,6 +195,9 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       import('../walk3d/world-stream-loader.js'),import('./layers/terrain.js'),import('./layers/roads.js')]);
     const url=new URL('../walk3d/stream250/base.json',import.meta.url).href;
     const {world:data,loadTile}=await loadStreamWorld({baseUrl:url,worldUrl:new URL('../walk3d/world.json',import.meta.url).href});
+    // One task each for the index parse, the terrain grid and the context: together they stalled the walk's first frames.
+    const nextTask=()=>new Promise(r=>setTimeout(r));
+    await nextTask();
     const footprint=homeFootprint(data);
     const transform=createTransform(footprint,data.grid,model.buildingCore.lobby.grade);
     // The root maps metre geometry into the existing centimetre scene.
@@ -204,7 +207,9 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     const [{buildingsLayer},{waterLayer,waterTerrainGrid},{treesLayer},{homeShellLayer},{lobbyLayer},{landingLayer},
       {courtyardLayer},{gateLayer},{parkLayer},{landmarksLayer},{streetscapeLayer},{streetscape},{trafficLayer},
       {pedestriansLayer},{skyLayer},{shopfrontLayer},{lobbyGuardLayer}]=await modules;
-    const context=createTerrainContext(THREE,{...data,grid:waterTerrainGrid(data)},transform);
+    const grid=waterTerrainGrid(data);
+    await nextTask();
+    const context=createTerrainContext(THREE,{...data,grid},transform);
     if(responsive){
       if(enabled)loading.textContent='大環境 道路分區';
       await planRoads(context);

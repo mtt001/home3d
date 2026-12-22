@@ -36,6 +36,32 @@ export async function extraObstacles(data,context={data}){
     vegetation:veg.vegetationObstacles(d)
   };
 }
+// The walk's two heavy plans: every static prop it avoids, and the repaired routes behind the pavement path (both in
+// world metres). Pure data in, pure data out: the walk runs this in journey_obstacle_worker.js, because generating the
+// park and landmark plans and repairing the routes stalled the start for over half a second.
+export async function planWalkData({source,data,anchor,segments}){
+  const [{streetObstacles},{treeObstacles},{parkObstacles},{prepareJourneyRoutes}]=await Promise.all([
+    import('./layers/streetscape.js'),import('./layers/trees.js'),import('./layers/park.js'),import('./journey_route.js')]);
+  const routes=prepareJourneyRoutes(data);
+  const props=[...streetObstacles(source,anchor),...treeObstacles(source),...parkObstacles(source),
+    ...Object.values(await extraObstacles(source,{data,laneRouteSegments:segments})).flat()];
+  return {props,routes};
+}
+// planWalkData off the main thread; without a module worker (or if it fails) it runs here as before.
+export async function planWalk(input,{Worker=globalThis.Worker,timeout=20000}={}){
+  let worker,timer;
+  try{
+    if(Worker)return await new Promise((resolve,reject)=>{
+      worker=new Worker(new URL('./journey_obstacle_worker.js',import.meta.url),{type:'module'});
+      timer=setTimeout(()=>reject(Error('Obstacle plan timeout')),timeout);
+      worker.onmessage=e=>e.data?resolve(e.data):reject(Error('Obstacle plan failed'));
+      worker.onerror=worker.onmessageerror=reject;
+      worker.postMessage(input);
+    });
+  }catch{/* The same plan is built below. */}
+  finally{clearTimeout(timer);worker?.terminate();}
+  return planWalkData(input);
+}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 export function createObstacleIndex(list,cell=4){
