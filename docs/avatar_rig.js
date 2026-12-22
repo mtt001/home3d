@@ -1284,6 +1284,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   // Feet on the stairs: cm/s a foot may be moved off the walk clip, how high it still counts as down, how far it may be held.
   const STAIR_FOOT_RATE=200,STAIR_STEP_RATE=500,STAIR_PLANTED=1.5,STAIR_REACH=14;
   let stairBase=0;
+  const stairWant=new THREE.Vector3();
   const stairFeet={left:{offset:new THREE.Vector3(),last:new THREE.Vector3(),live:false,hold:null},right:{offset:new THREE.Vector3(),last:new THREE.Vector3(),live:false,hold:null}};
   function releaseAnkles(){
     for(const side of sides)if(corrected[side]){
@@ -1874,7 +1875,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // A foot that comes down stays on the tread it landed on until the clip lifts it; what moves it off the clip is
       // eased, so a tread edge passing under it is a quick step down or up and never a jump.
       root.updateMatrixWorld(true);
-      const story=dtStep*Math.max(1,playback||1),base=stairAt?.y??stairBase,most=STAIR_FOOT_RATE*story,want=new THREE.Vector3();
+      const story=dtStep*Math.max(1,playback||1),base=stairAt?.y??stairBase,most=STAIR_FOOT_RATE*story,want=stairWant;
       stairBase=base;
       for(const side of sides){
         const foot=footBone(side);if(!foot)continue;
