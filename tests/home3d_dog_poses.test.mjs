@@ -55,3 +55,22 @@ test(`4C poses · ${item.name}: belly-up legs are bent, not stiffly straight up`
   // Straight legs reached 22-30 cm above the belly; bent ones stay within about 16 cm.
   for(const [i,l] of legs.entries())assert.ok(l.max.y<=torso.max.y+16,`leg ${i} sticks ${(l.max.y-torso.max.y).toFixed(1)} above the body`);
 });
+
+for(const item of DOGS)
+test(`4C poses · ${item.name}: belly-up, the back carries the weight; head and tail rest beside it, nothing sinks or jumps`,{skip},async()=>{
+  const {body,box}=await settle(item,POSES.belly,3.2);
+  const part=n=>box(body.children.find(c=>c.name===n)).min.y,torso=box(body.children.find(c=>/^body-merged/.test(c.name))).min.y;
+  assert.ok(torso>-.2&&torso<1,`back ${torso.toFixed(2)} cm from the cushion`);
+  for(const n of ['head','tail'])assert.ok(part(n)>-.2,`${n} sinks ${part(n).toFixed(2)}`);
+  // Roll in, hold and roll out: no frame may snap the body, head or tail.
+  const T=await import(three),{makeDogRig}=await import('../docs/dog_rig.js'),{root,update}=makeDogRig(T,item);
+  const b=root.children.find(c=>c.name==='body'),h=b.children.find(c=>c.name==='head'),t=b.children.find(c=>c.name==='tail');
+  let last=null,worst=[0,0,0];
+  for(let i=0;i<360;i++){
+    update(1/60,{x:0,y:0,heading:0,speed:0,state:'down',activity:'belly',actionTime:i/60});
+    const now=[b.position.y,h.rotation.z,t.rotation.z];
+    if(last&&i>60)now.forEach((v,k)=>worst[k]=Math.max(worst[k],Math.abs(v-last[k])));
+    last=now;
+  }
+  assert.ok(worst[0]<2.2&&worst[1]<.12&&worst[2]<.2,'frame jump '+worst.map(v=>v.toFixed(2)));
+});

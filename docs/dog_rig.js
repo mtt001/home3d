@@ -590,6 +590,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // The hip flexes forward while the hock bends back toward the floor.
   const foldHock=(leg,pitch,still=1)=>{
     if(leg.front)return;
+    // The sculpted leg folds at its own soft hock (see bend), so its carrier stays unrotated and unsquashed.
+    if(leg.skin)still=0;
     const hock=leg.hip.children[0], fold=still*clamp(pitch/poseTargets.sit.bodyZ,0,1);
     hock.rotation.z=-F.hockFold*fold;
     hock.scale.set(1+F.hockSquash*fold,1-F.hockSquash*fold,1);
@@ -651,21 +653,23 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let curl=0,folded=0;
   // Soft hinge at the elbow / hock. Each instance owns its leg buffer, so
   // a second dog using the cached GLB can remain upright independently.
-  function bend(leg,amount){
-    const skin=leg.skin;
-    if(!skin||Math.abs(amount-skin.last)<.001)return;
+  // `sit` folds a hind leg into a seat (knee up, paw flat on the floor in front of the rump);
+  // `limp` is the belly-up foreleg: elbow folded, wrist hanging loose.
+  function bend(leg,amount,sit=0,limp=0){
+    const skin=leg.skin,key=amount+sit*10+limp*100;
+    if(!skin||Math.abs(key-skin.last)<.001)return;
     const {geometry,rest}=skin,p=geometry.attributes.position;
     for(let i=0;i<p.count;i++){
       const x=rest[3*i],y=rest[3*i+1],joint=leg.front?6:7;
-      const a=(leg.front?.32:-1.12)*smoothstep(joint-2,joint+2,-y)*amount;
+      const a=((leg.front?.32:-1.12)*amount-1.25*sit+1.3*limp)*smoothstep(joint-2.5,joint+2.5,-y);
       const c=Math.cos(a),s=Math.sin(a);
       // Counter-rotate the toes so the pads, not the knuckles, meet the floor.
-      const toe=leg.front?-1.42*Math.min(amount,1.2)*smoothstep(11,14,-y):0;
+      const toe=(leg.front?-1.42*Math.min(amount,1.2)-2.5*limp:-.5*sit)*smoothstep(10.5,14,-y);
       const u=Math.cos(toe)*x-Math.sin(toe)*(y+13);
       const v=Math.sin(toe)*x+Math.cos(toe)*(y+13)-13;
       p.setXY(i,c*u-s*(v+joint),s*u+c*(v+joint)-joint);
     }
-    p.needsUpdate=true;geometry.computeBoundingSphere();skin.last=amount;
+    p.needsUpdate=true;geometry.computeBoundingSphere();skin.last=key;
   }
   let nextBlink=(isSara?1.4:2.8)+seed,blink=0,attention=0;
   // Ears: the folded-ear vertices live inside the merged head mesh, so they flop by
@@ -715,6 +719,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const contacts=root.userData.pawContacts=[false,false,false,false];
   const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
+  const rollUp=new THREE.Vector3(),rollInverse=new THREE.Matrix4();
   let gallop=0,trot=0,turn=0,previousYaw=null,wasFlying=false,impact=0;
   // Transverse gallop: hind pair, suspension, fore pair, suspension.
   // Same lead side front and rear. Interpolate unwrapped offsets so
@@ -859,7 +864,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       // Tuck paws beneath the chest as the spine curls.
       leg.hip.scale.y*=1+(sitStretch[i]-1)*sitAmt;
       // Belly-up: bend the elbows (paws curled toward the chest) and the hind knees/hocks instead of stiff straight legs.
-      bend(leg,folded+roll*(leg.front?1.9:1.3));
+      bend(leg,leg.front?folded*(1-roll):folded+roll*1.3,leg.front?0:sitAmt,leg.front?roll:0);
       if(crouch)leg.hip.scale.y-=h*.106*load/legLen[i];
       if(flying){
         const tuck=smoothstep(.04,.39,flight)*(1-smoothstep(leg.front?.52:.73,leg.front?.86:1,flight));
@@ -1056,7 +1061,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     // The seat elevation is already on root. Keep the pads still as the
     // sleeping torso breathes and curls. Use world Y to include parent scaling.
-    if(!moving&&(pose.activity==='backStretch'||pose.activity==='shake'||folded>.001||watching||crouch||flying||impact>0||state==='sit')){
+    if(!moving&&(pose.activity==='backStretch'||pose.activity==='shake'||folded>.001||watching||crouch||flying||impact>0||state==='sit'||sitAmt>.02)){
       // Settle the chest using only the visible torso, excluding head and legs.
       const support=state==='sit'&&root.userData.sculpt?Math.max(folded*folded,sitAmt):folded*folded;
       if(support>.001){
@@ -1168,11 +1173,24 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       body.rotation.x+=angle;
       body.position.z-=Math.sin(angle)*pivotY;
       for(const [i,{hip,front}] of legs.entries()){
-        hip.rotation.z+=roll*(-.64+.16*Math.sin(elapsed*5+i));
+        hip.rotation.z+=roll*((front?-1.75:-.64)+(front?.07:.16)*Math.sin(elapsed*(front?2.2:5)+i));
         if(!front)hip.rotation.x+=roll*Math.sign(baseHip[i].z)*(isSara?-.55:.55);   // hind legs splay out slightly, frog-like
       }
-      const low=minLegY(body),axis=root.matrixWorld.elements[5];
-      if(axis>0&&Number.isFinite(low))body.position.y+=(root.matrixWorld.elements[13]+.08-low)/axis;
+      // The back carries the weight: the ears and the hanging tail must not prop the torso up in the air.
+      const axis=root.matrixWorld.elements[5],floor=root.matrixWorld.elements[13]+.08;
+      body.updateWorldMatrix(true,true);
+      let low=Infinity;
+      for(const part of body.children)if(part!==head&&part!==tail)low=Math.min(low,minLegY(part));
+      if(axis>0&&Number.isFinite(low))body.position.y+=(floor-low)/axis;
+      // Then lay the head and the tail back: a turn eased with the roll, plus a small lift for whatever still dips.
+      // (Searching for the turn each frame snapped the head as an ear crossed the cushion.)
+      head.rotation.z-=.55*roll;tail.rotation.z+=(isSara?.1:1.05)*roll;
+      body.updateWorldMatrix(true,true);
+      rollUp.set(0,1,0).transformDirection(rollInverse.copy(body.matrixWorld).invert());
+      for(const part of [head,tail]){
+        const gap=floor-minLegY(part);
+        if(gap>0&&axis>0)part.position.addScaledVector(rollUp,gap/axis);
+      }
     }
     if(pose.reply){
       head.rotation.z+=pose.reply.nod;
