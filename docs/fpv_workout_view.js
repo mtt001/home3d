@@ -39,6 +39,7 @@ function entry(box, o, x, y, z) {
   else if (o.z < lo.z || o.z > hi.z) return Infinity;
   return near > far ? Infinity : near;
 }
+export {entry as boxEntry};
 const away = (box, p) => Math.hypot(Math.max(box.min.x-p.x, 0, p.x-box.max.x),
   Math.max(box.min.y-p.y, 0, p.y-box.max.y), Math.max(box.min.z-p.z, 0, p.z-box.max.z));
 

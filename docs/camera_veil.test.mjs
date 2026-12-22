@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {createLensGuard} from './camera_occlusion.js';
+const three=process.env.HOME3D_THREE_MODULE;
+test('a wall or cupboard in front of him is looked through; his counter and the outer wall stay',{skip:!three},async()=>{
+  const T=await import(pathToFileURL(three).href);
+  const camera=new T.PerspectiveCamera(73,4/3), material=new T.MeshBasicMaterial();
+  const box=(w,h,d,x,z,data)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),material);m.position.set(x,h/2,z);Object.assign(m.userData,data);return m;};
+  const group=(m,data)=>{const g=new T.Group();g.position.copy(m.position);g.position.y=0;m.position.set(0,m.position.y,0);g.add(m);Object.assign(g.userData,data);return g;};
+  const wall=box(200,250,12,0,180,{h:250}), outer=box(12,250,300,-110,150,{h:250,exterior:true}), behind=box(300,250,12,0,-120,{h:250});
+  const cupboard=group(box(80,180,40,60,230),{id:'cupboard'}), counter=group(box(120,90,50,0,45),{id:'counter'}), rug=group(box(200,2,200,0,150),{id:'rug'});
+  const guard=createLensGuard(T,camera,()=>[wall,outer,behind,cupboard,counter,rug]);
+  camera.position.set(0,190,330);
+  const seen=guard.veil(camera.position,new T.Vector3(0,100,0),Math.tan(73*Math.PI/360),4/3);
+  assert.ok(seen.includes(wall));assert.ok(seen.includes(cupboard.children[0]));
+  for(const kept of [outer,behind,counter.children[0],rug.children[0]])assert.ok(!seen.includes(kept));
+  camera.position.set(0,190,110);
+  assert.equal(guard.veil(camera.position,new T.Vector3(0,100,0),Math.tan(73*Math.PI/360),4/3).includes(wall),false,'a wall behind the lens is left alone');
+});

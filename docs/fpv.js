@@ -2,6 +2,7 @@ import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt} from './owner_life.js';
 import {createWander} from './owner_wander.js';
+import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance,createLensGuard} from './camera_occlusion.js';
@@ -364,6 +365,35 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     }
     return n*.5;
   }
+  // Inside walls no longer stop the follow boom: what is in the way is looked through (owner 12/23).
+  // The outer walls still do, or the lens would stand in the stairwell or in the air.
+  const beside=(w,side)=>{
+    const dx=w.x1-w.x0,dy=w.y1-w.y0,len=Math.hypot(dx,dy)||1,off=(w.t||12)/2+14;
+    let n=0;
+    for(let i=0;i<9;i++){
+      const a=(i+.5)/9,x=w.x0+dx*a-dy/len*off*side,y=w.y0+dy*a+dx/len*off*side;
+      if(rooms.some(room=>inRoom(x,y,room)))n++;
+    }
+    return n;
+  };
+  const outerWalls=cameraWalls.filter(w=>w.type||beside(w,1)<7||beside(w,-1)<7);
+  const quiet=createQuiet();
+  const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
+  const dogShots=createDogShots({rate(eye,dog){
+    if(!rooms.some(room=>inRoom(eye.x,eye.y,room)))return null;
+    if((OrbitGeometry.wallFraction?.(outerWalls,dog,eye.x-dog.x,eye.y-dog.y)??1)<1)return null;
+    dogEye.set(eye.x-cx,eye.z,eye.y-cy);dogAim.set(dog.x-cx,26+(dog.elevation||0),dog.y-cy);
+    const far=dogEye.distanceTo(dogAim);
+    dogRay.origin.copy(dogEye);dogRay.direction.subVectors(dogAim,dogEye).normalize();
+    let cost=0;
+    for(const box of lensGuard.boxes()){
+      if(box.distanceToPoint(dogEye)<30)cost+=160;
+      if(!box.containsPoint(dogAim)&&dogRay.intersectBox(box,dogHit)&&dogHit.distanceTo(dogEye)<far-4)cost+=110;
+    }
+    // Rather with him in the background than with her tail to the lens.
+    const gaze=(dog.heading??0),ex=eye.x-dog.x,ey=eye.y-dog.y,r=Math.hypot(ex,ey)||1;
+    return cost-30*(ex*Math.cos(gaze)+ey*Math.sin(gaze))/r+20*(ex*(point.x-dog.x)+ey*(point.y-dog.y))/r/200;
+  }});
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
   const toyBlocked=(dx,h,dz)=>sightline.obstructed(occlusionMeshes,
     toyEye.set(avatarPosition.x+dx,h,avatarPosition.z+dz),avatarPosition);
@@ -1039,6 +1069,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     const guideTargets=leader?[new THREE.Vector3(leader.x-cx,30+(leader.elevation||0),leader.y-cy)]:[];
     lensDogId=null;
     let avatarState = null;
+    quiet.tick(Math.min(.5,dt));
+    const alone=quiet.seconds>=FOLLOW_AFTER&&!cardboard?.isActive()&&journey.phase==='idle'&&!reducedMotion.matches;
+    if(alone&&!events.dogViewEnabled()&&!guide.isGuiding&&!host.dataset.dogToys){
+      if(!events.avatarEnabled())events.setAvatarEnabled(true);
+      settle(orbit,dt);
+    }
     if (orbitBar.hidden === orbitEnabled()) orbitBar.hidden = !orbitBar.hidden;
     if (events.avatarEnabled()) {
       const resting=life.sitting?.seat, stance=life.stance;
@@ -1065,7 +1101,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       // walking point, and a boom from there ended outside the wall. Look at him from the front.
       const lifeSeat=resting&&life.pose?{x:anchor.x+Math.sin(yaw)*60,y:anchor.y-Math.cos(yaw)*60}:null;
       const pose=offset=>followPose({point:anchor,yaw,seated:events.isSeated()||!!lifeSeat,safePoint:lifeSeat||safePoint,smartCamera,seatOffset:events.seatOffset(),
-        orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:cameraWalls});
+        orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:smartCamera&&!events.isSeated()&&!lifeSeat?outerWalls:cameraWalls});
       markDogs(dogs);
       const {yaw:turned,pitch:raised,scale:zoomed,panX:slid=0,panY:lifted=0}=orbit.state;
       const hold=!!(turned||raised||slid||lifted)||zoomed!==1;
@@ -1126,10 +1162,23 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         const fx=view.targetX-view.dx,fz=view.targetZ-view.dz,len=Math.hypot(fx,fz)||1;
         camera.position.x+=-fz/len*panX;camera.position.z+=fx/len*panX;camera.position.y+=panY;
       }
-      sightline.update(occlusionMeshes, avatarPosition, {
+      // Nothing touched for a minute and a dog is up to something: look at her for a moment.
+      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&!hold&&!steering&&!walking&&!route.length&&
+        !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
+      if(shot){
+        camera.position.set(shot.eye.x-cx,shot.eye.z,shot.eye.y-cy);
+        camera.lookAt(dogAim.set(shot.aim.x-cx,shot.aim.z,shot.aim.y-cy));
+        dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
+      }
+      const veiled=smartCamera&&!exState.active&&(shot||!seated&&(!life.pose||lifeLook>.5));
+      if(shot)sightline.update(occlusionMeshes,null,{dt,targets:[dogAim],lens:()=>[...lensGuard(),
+        ...lensGuard.veil(camera.position,dogAim,Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]});
+      else sightline.update(occlusionMeshes, avatarPosition, {
         demonstrating:showingToys || exState.active && view!==standard,
         lens:!smartCamera?undefined:exState.active&&view!==standard
-          ?()=>[...lensGuard(),...lensGuard.crowding(chest.copy(avatarPosition).setY(90))]:lensGuard,
+          ?()=>[...lensGuard(),...lensGuard.crowding(chest.copy(avatarPosition).setY(90))]
+          :veiled?()=>[...lensGuard(),...lensGuard.veil(camera.position,chest.copy(avatarPosition).setY(100),
+            Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]:lensGuard,
         working:!!life.pose,
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
@@ -1235,6 +1284,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     replayLife(ms){life.replay(ms);},
     get avatarRoot(){return avatar.root;},
     get seatItemId(){return active?(life.sitting?life.sitting.itemId:events?.seatItemId?.()):null;},
+    get displayMoving(){return !!(playActor?.walking||playActor?.gesture);},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     // A spoken command walks him somewhere first (丟球 needs the living room).

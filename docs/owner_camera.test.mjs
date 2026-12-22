@@ -60,3 +60,23 @@ test('overview, locate, follow, window and return preserve framing and ease both
     follow();assert.equal(calls,1);assert.equal(current.state,'done');
   } finally {globalThis.document=original;}
 });
+test('left alone for a minute the overview goes to a dog; a touch hands the camera back',{skip:!three},async()=>{
+  const T=await import(pathToFileURL(three).href);
+  const element=()=>({children:[],style:{},append(...n){this.children.push(...n);},setAttribute(){},getAttribute(){}});
+  const on={}, original=[globalThis.document,globalThis.window];
+  globalThis.document={createElement:element};
+  globalThis.window={addEventListener(name,f){(on[name]||=[]).push(f);}};
+  try {
+    const camera=new T.PerspectiveCamera(58,4/3,10,30000), controls={target:new T.Vector3(0,530,0),addEventListener(){}};
+    camera.position.set(50,800,1500);
+    const maji={id:'maji',x:400,y:200};
+    const director=installOwnerCamera({T,host:element(),camera,controls,fpv:{displayAvatar:false,displayPoint:{x:0,y:0}},cx:0,cy:0,
+      lean:{busy:false},section:()=>true,setSection(){},available:()=>true,opening:{x0:659,y0:-7},dogs:()=>[maji]});
+    const run=s=>{for(let t=0;t<s;t+=.1){director.update(.1);director.project(.1);}};
+    run(58);assert.equal(controls.target.y,530);
+    run(5);assert.ok(controls.target.distanceTo(new T.Vector3(400,30,200))<2);
+    maji.x=520;run(4);assert.ok(Math.abs(controls.target.x-520)<6);
+    for(const f of on.pointerdown)f({type:'pointerdown'});
+    maji.x=100;run(4);assert.ok(controls.target.x>500,'the viewer keeps the camera');
+  } finally {[globalThis.document,globalThis.window]=original;}
+});

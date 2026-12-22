@@ -1,4 +1,5 @@
 import {nearShare} from './fpv_workout_view.js';
+import {createVeil} from './camera_veil.js';
 // The render pipeline (including toon) owns the originals. Only temporary,
 // per-mesh copies participate in the alpha ramp.
 // Muzzle, back, rump and legs: cm along her heading and above the floor.
@@ -149,13 +150,17 @@ export function createLensGuard(T,camera,roots) {
     }
     return found;
   }
+  // The street behind an outer wall would only distract: the lens never stands out there.
+  pick.veil=createVeil({roots,piece,skip:root=>!!root.userData.exterior});
   const boxes=[];
   // Boxes of the furniture standing in the room, for choosing a clear spot.
   pick.boxes=()=>{
     boxes.length=0;
     for (const root of roots()) {
       const data=root.userData;
-      if (!root.visible || data.isDog || !(data.id || data.furniture)) continue;
+      // Walls count too, now that the boom may pass them: a side without one is better.
+      const wall=root.isMesh && Math.abs(Math.sin(2*root.rotation.y))<.1;
+      if (!root.visible || data.isDog || !(data.id || data.furniture || wall)) continue;
       const {box}=piece(root);
       if (!box.isEmpty() && box.max.y>40) boxes.push(box);
     }
