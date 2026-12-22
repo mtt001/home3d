@@ -3318,7 +3318,7 @@ function loop(now=0, frame=null) {
     runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
       raining:localWeather?.raining,thunder:localWeather?.thunder,
       life:true,dogLife,dogPair:dogLife&&dogOptions.get('dogPair')!=='0',seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
-      hour:cinema?.hour??(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
+      hour:cinema?.hour??shownHour??(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       needs:play.needs,ownerActivity:fpv.ownerActivity??null,
       onStreetBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'chase'}})),
       onPant:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'pant'}})),
@@ -3536,6 +3536,9 @@ function setShadowsEnabled(enabled) {
 const solarButton=document.getElementById("solarToggle");
 const runSolarCommand=installSolar({T:THREE,toon:toonMode,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
 const cinemaSun=runSolarCommand;
+// The dogs keep the time of day on screen: 「晚上十一點」 sends them to bed. Barking stays on the real clock.
+let shownHour=null;
+window.addEventListener('home3d:solar',({detail})=>{shownHour=detail&&!detail.live?Math.floor(detail.minute/60)%24:null;});
 import('./cinema.js').then(({installCinema})=>{
   cinema=installCinema({T:THREE,camera,controls,renderer,scene,fpv,cx,cy,resize,toast,
     solar:cinemaSun,roots:cameraRoots,dogs:()=>dogBrain?.poses,reset:()=>ownerCamera?.reset(),

@@ -42,3 +42,11 @@ test('「上沙發」 works while a dog keeps him company at the desk', () => {
     assert.equal(job.state, 'done', id);
   }
 });
+
+test('the page gives the dogs the time on screen, and the bark clock stays real', () => {
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  assert.match(html, /hour:cinema\?\.hour\?\?shownHour\?\?/);
+  assert.match(html, /'home3d:solar',\(\{detail\}\)=>\{shownHour=detail&&!detail\.live\?/);
+  const voice = readFileSync(new URL('./jrt_voice.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(voice, /home3d:solar|shownHour/);
+});
