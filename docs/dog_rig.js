@@ -670,9 +670,74 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const toe=(leg.front?-1.42*Math.min(amount,1.2)-2.5*limp:-.5*sit)*smoothstep(10.5,14,-y);
       const u=Math.cos(toe)*x-Math.sin(toe)*(y+13);
       const v=Math.sin(toe)*x+Math.cos(toe)*(y+13)-13;
-      p.setXY(i,c*u-s*(v+joint),s*u+c*(v+joint)-joint);
+      p.setXYZ(i,c*u-s*(v+joint),s*u+c*(v+joint)-joint,rest[3*i+2]);
     }
     p.needsUpdate=true;geometry.computeBoundingSphere();skin.last=key;
+    skin.bent=p.array.slice();skin.sunk='';
+  }
+  // Lying down, the body drops and the coat settles while the hind paws stay on the floor, which
+  // left each thigh standing above the back like a ball. Draw what is outside the flank back into it.
+  let flank=null;
+  // The hind half of the settled back (dog_fur_motion coatCurve gives its shape), as the radius
+  // of the skin from a line along the middle of the body, every 2 cm and every 15 degrees.
+  const STEP=Math.PI/12;
+  function flankProfile(){
+    const mesh=body.getObjectByName('sculpt-body')?.children[0];
+    if(!mesh?.isMesh)return null;
+    const s=mesh.parent.scale,geometry=mesh.geometry.clone(),a=geometry.attributes.position;
+    for(let i=0;i<a.count;i++){
+      const y=a.getY(i),under=1-smoothstep(12,24,y);
+      a.setXYZ(i,a.getX(i)*s.x,(y-.13*Math.max(0,y-12))*s.y,a.getZ(i)*s.z*(1+.105*under));
+    }
+    geometry.computeBoundingSphere();
+    const skin=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+    const ray=new THREE.Raycaster(),from=new THREE.Vector3(),along=new THREE.Vector3(),rows=new Map();
+    for(let k=-16;k<=0;k++){
+      let top=-Infinity,low=Infinity;
+      for(let i=0;i<a.count;i++)if(Math.abs(a.getX(i)-k*2)<1.5){top=Math.max(top,a.getY(i));low=Math.min(low,a.getY(i));}
+      if(top<=low)continue;
+      const mid=(top+low)/2,radius=[];
+      for(let j=-6;j<=6;j++){
+        ray.set(from.set(k*2,mid,0),along.set(0,Math.cos(j*STEP),Math.sin(j*STEP)));
+        const hit=ray.intersectObject(skin).pop();
+        radius.push(hit?hit.distance:0);
+      }
+      if(radius[6])rows.set(k,{mid,radius});
+    }
+    geometry.dispose();skin.material.dispose();
+    if(!rows.size)return null;
+    return {rows,first:Math.min(...rows.keys()),last:Math.max(...rows.keys())};
+  }
+  function tuckHaunch(leg,weight){
+    const skin=leg.skin;
+    if(!skin)return;
+    const w=Math.round(clamp(weight,0,1)*50)/50,hip=leg.hip,hock=hip.children[0];
+    const holder=hock.getObjectByName(`sculpt-${hip.name}`),mesh=holder?.children[0];
+    if(!mesh||!(flank??=flankProfile()))return;
+    const key=w&&[w,hip.position.y.toFixed(1),hip.rotation.z.toFixed(2),hip.rotation.x.toFixed(2),hip.scale.y.toFixed(2),skin.last.toFixed(2)].join();
+    if(key===skin.sunk||!w&&!skin.sunk)return;
+    const g=skin.geometry,p=g.attributes.position,from=skin.bent||skin.rest;
+    const toBody=new THREE.Matrix4(),v=new THREE.Vector3();
+    for(const node of [hip,hock,holder,mesh]){node.updateMatrix();toBody.multiply(node.matrix);}
+    const back=toBody.clone().invert();
+    for(let i=0;i<p.count;i++){
+      v.set(from[3*i],from[3*i+1],from[3*i+2]);
+      if(w){
+        v.applyMatrix4(toBody);
+        const row=v.x<2&&flank.rows.get(clamp(Math.round(v.x/2),flank.first,flank.last));
+        const up=row?v.y-row.mid:0;
+        if(up>0){
+          // Just inside the skin, so the two surfaces never fight; eased in above mid height.
+          const r=Math.hypot(up,v.z),at=clamp(Math.atan2(v.z,up)/STEP+6,0,12),j=Math.min(11,Math.floor(at));
+          const limit=.93*(row.radius[j]+(row.radius[j+1]-row.radius[j])*(at-j));
+          if(limit&&r>limit){const k=1-(1-limit/r)*w*smoothstep(0,3,up);v.y=row.mid+up*k;v.z*=k;}
+        }
+        v.applyMatrix4(back);
+      }
+      p.setXYZ(i,v.x,v.y,v.z);
+    }
+    p.needsUpdate=true;g.computeBoundingSphere();
+    skin.sunk=key||'';
   }
   let nextBlink=(isSara?1.4:2.8)+seed,blink=0,attention=0;
   // Ears: the folded-ear vertices live inside the merged head mesh, so they flop by
@@ -715,7 +780,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Diagonal pairs move together (trot). The hind foot of each pair lands a touch
   // after its partner, so a stride has four distinct footfalls. On stairs the
   // legs switch to a bounding hop: forelegs together, then hind legs together.
-  const WALK=[0,Math.PI,Math.PI*1.5,Math.PI*.5];
+  // A walk is a lateral sequence: each hind paw lands, then the fore paw of the same side.
+  const WALK=[0,Math.PI,Math.PI*.5,Math.PI*1.5];
   // A pivot can exhaust the paw lock before the normal swing. Take
   // a short recovery step instead of teleporting the planted pad.
   const recovery=legs.map(()=>({t:0,offset:new THREE.Vector3()}));
@@ -1208,6 +1274,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch+gallop*14*Math.sin(gait-.7),(yaw-lastLook)/dt+turn,moving?clamp(speed/56,0,1.3)*moveBlend:0,(near&&calm?.6:0)+attention*.5+ear);
       lastBob=bob+trotBounce; lastLook=yaw;
     }
+    // Last, when the hind paws have found the floor.
+    for(const leg of legs)if(!leg.front)tuckHaunch(leg,folded*(1-roll)*(1-curl)*(1-moveBlend));
   };
   root.userData.update=update;
   root.userData.softCoat=softCoat;
@@ -1228,14 +1296,14 @@ export const DOG_SCULPT = {
 const sculptCache = new Map();
 function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs}) {
   const spec = DOG_SCULPT[isSara ? 'sara' : 'maji'];
-  if (!spec?.url || typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (!spec?.url) return;
+  const browser = typeof window !== 'undefined' && typeof document !== 'undefined';
   // Hide the coded meshes by render layer, not material: toon mode swaps materials, and the rear sculpt legs
   // ride under the hock meshes, so `visible=false` would hide them too.
   const procMeshes = [];
   root.traverse(o => { if (o.isMesh) procMeshes.push(o); });
-  const url = new URL(spec.url, import.meta.url).href;
-  if (!sculptCache.has(url)) sculptCache.set(url, import('./asset_stream.js').then(m=>m.loadCharacter(url,true)).catch(() => null));
-  sculptCache.get(url).then(gltf => {
+  // Tests hang the real sculpt on the rig through this; the browser loads it below.
+  const mount = gltf => {
     if (!gltf || root.userData.sculpt) return;
     const s = new THREE.Vector3(length / spec.length, h / spec.h, w / spec.w);
     const targets = { body, head, tail };
@@ -1270,6 +1338,11 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
     if(root.userData.softCoat)import('./dog_fur.js').then(({dress,furTier})=>{
       root.userData.furStep=dress(THREE,root,furTier(globalThis.location?.search),isSara);
     }).catch(()=>{});
-    import('./asset_stream.js').then(m=>m.warm(root));
-  }).catch(() => {});
+    if(browser)import('./asset_stream.js').then(m=>m.warm(root));
+  };
+  root.userData.mountSculpt = mount;
+  if (!browser) return;
+  const url = new URL(spec.url, import.meta.url).href;
+  if (!sculptCache.has(url)) sculptCache.set(url, import('./asset_stream.js').then(m=>m.loadCharacter(url,true)).catch(() => null));
+  sculptCache.get(url).then(mount).catch(() => {});
 }

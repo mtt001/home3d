@@ -92,12 +92,12 @@ function follow(p,q,dt,rate,speed){
 export function game(brain,random=Math.random,cue=()=>{}){
   const boxes=obstacles(brain.toyGrid);
   let phase='',age=0,time=0,next=0,carrier,stolen=false,force=0,last=85;
-  let flank,cast=null,delivery=null,missed=false;
+  let flank,cast=null,delivery=null,missed=false,front=null;
   let toy=null,looseEnd=null,won=false;
   const enter=s=>{phase=s;age=0;next=0;};
   const stop=()=>{
     if(phase)brain.playEnd();
-    enter('');toy=looseEnd=null;carrier=null;force=0;
+    enter('');toy=looseEnd=null;carrier=front=null;force=0;
     cast=delivery=null;
   };
   // Preflight the same integrator. A ball fits behind furniture that a dog
@@ -208,17 +208,27 @@ export function game(brain,random=Math.random,cue=()=>{}){
         follow(toy,{x:slot.x,y:slot.y,h:30},dt,12,280);
       }else advanceToy(toy,boxes,dt);
       if(next<=0){
+        // Whoever is clearly nearer runs in front; the other does not run through.
+        const nearer=[...dogs].sort((a,b)=>dist(a,toy)-dist(b,toy))[0];
+        const held=dogs.find(d=>d.id===front);
+        if(!held||nearer&&dist(nearer,toy)<dist(held,toy)-25)front=nearer?.id;
         for(const d of dogs){
           const outside=d.id===flank?.id&&dogs.length===2&&time<4;
           const goal=outside?lane(toy,d,60):toy;
-          brain.playMove(d.id,goal,115+Traits.personality?.(d.id).energy*52);
+          brain.playMove(d.id,goal,115+Traits.personality?.(d.id).energy*52,{behind:d.id===front?null:front});
         }
         next=.36;
       }
       const winner=dogs.sort((a,b)=>dist(a,toy)-dist(b,toy))[0];
       if(!winner||dist(winner,toy)>38||toy.h>42||Math.hypot(toy.vx,toy.vy)>155)return;
       carrier=winner.id;
-      for(const d of dogs)brain.playHold(d.id,angle(d,owner),d===winner?'stand':'sit');
+      for(const d of dogs){
+        // A loser that pulled up on top of the winner steps off before it sits.
+        const near=d!==winner&&dist(d,winner)<45;
+        const a=angle(winner,d),spot=near&&brain.playPoint({x:winner.x+55*Math.cos(a),y:winner.y+55*Math.sin(a)});
+        if(!(spot&&dist(spot,winner)>40&&brain.playMove(d.id,spot,80)))
+          brain.playHold(d.id,angle(d,owner),d===winner?'stand':'sit');
+      }
       cue(carrier,rope?'tug':'squeak');
       enter(rope?'tug':random()<Traits.keepChance?.(carrier)?'keep':'return');
       // This step already integrated the loose toy. Spend the next one
@@ -243,10 +253,10 @@ export function game(brain,random=Math.random,cue=()=>{}){
     if(phase==='return'){
       if(next<=0){
         brain.playMove(carrier,owner,128);
-        if(mate&&!stolen)brain.playMove(mate.id,lane(dog,mate,36),145);
+        if(mate&&!stolen)brain.playMove(mate.id,lane(dog,mate,36),145,{behind:carrier});
         next=.45;
       }
-      if(mate&&!stolen&&age>.4&&dist(mate,dog)<42){
+      if(mate&&!stolen&&age>.4&&dist(mate,dog)<68){
         stolen=true;
         if(random()<Traits.personality?.(mate.id).play*.46){
           brain.playHold(carrier,angle(dog,mate),'sit');

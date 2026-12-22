@@ -13,8 +13,12 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
   ticket.stop=stop;
   if(step.kind==='room'){
     const room=rooms.find(r=>r.name.startsWith(step.room));
-    for(const id of dogs){
-      const goal=b.tripGoal(id,room?.points,jobs[0]?.goal),token={trip:true};
+    // One dog leads and the other follows, so they do not meet in the doorway.
+    const plan=b.tripPlan?b.tripPlan(dogs,room?.points):dogs.reduce((list,id)=>{
+      list.push({id,goal:b.tripGoal(id,room?.points,list[0]?.goal)});return list;},[]);
+    if(!plan)return fail('找不到安全路線，請確認通道');
+    for(const {id,goal,behind} of plan){
+      const token={trip:true,behind};
       if(!goal||!b.playMove(id,goal,95,token))return fail('找不到安全路線，請確認通道');
       const pose=b.poses.find(p=>p.id===id);
       jobs.push({goal,cancel:()=>b.playEnd(token),get state(){
