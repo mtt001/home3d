@@ -276,21 +276,33 @@ function makeTrees(context,tile,points){
 const CANOPY_COLORS=[[0x2f5a2c,3],[0x3b6a30,4],[0x4b7a36,4],[0x5d8a3c,3],[0x6f9440,2],
   [0x36604a,2],[0x7f9c46,1.4],[0x8c8a3e,.6],[0x9a6236,.3]];
 const CANOPY_TOTAL=CANOPY_COLORS.reduce((s,[,w])=>s+w,0);
-function canopyGeometry(T){
-  // 16 triangles: a main crown and one side lobe; instance scale varies the shape.
-  const parts=[new T.OctahedronGeometry(1.08),new T.OctahedronGeometry(.68).translate(.45,.42,.2)];
-  const pos=[],rgb=[];
-  for(const g of parts){
-    const n=g.toNonIndexed(),a=n.attributes.position;
-    for(let i=0;i<a.count;i++){
-      const y=a.getY(i),shade=.68+.37*Math.max(0,Math.min(1,(y+1)/2.1));
-      pos.push(a.getX(i),y,a.getZ(i));rgb.push(shade,shade,shade);
+export function canopyGeometry(T){
+  // 16 triangles: an uneven rounded crown (two offset rings between a top and a
+  // bottom point) with smooth normals, so a hill of them reads as foliage and
+  // not as floating diamonds. Instance scale and turn vary the shape.
+  const ring=(y,r,turn,reach)=>reach.map((f,i)=>{
+    const a=turn+i*Math.PI/2;return [Math.cos(a)*r*f,y,Math.sin(a)*r*f];
+  });
+  const top=[.1,1.02,.06],bottom=[0,-.72,0];
+  const upper=ring(.55,.84,0,[1.1,.9,1,.94]),lower=ring(-.2,1.04,Math.PI/4,[.94,1.07,.88,1]);
+  const pos=[],rgb=[],normals=[];
+  const face=(...corners)=>{
+    for(const [x,y,z] of corners){
+      const shade=.68+.37*Math.max(0,Math.min(1,(y+.72)/1.74)),len=Math.hypot(x,y-.1,z)||1;
+      pos.push(x,y,z);rgb.push(shade,shade,shade);normals.push(x/len,(y-.1)/len,z/len);
     }
-    n.dispose();g.dispose();
+  };
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    face(top,upper[j],upper[i]);
+    face(upper[i],upper[j],lower[i]);
+    face(upper[j],lower[j],lower[i]);
+    face(bottom,lower[i],lower[j]);
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.computeVertexNormals();
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
   return g;
 }
 const forestIndexes=new WeakMap();
