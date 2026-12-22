@@ -81,3 +81,19 @@ test('mapped stairs are found with a margin, so the dogs fall into single file o
   assert.ok(!on(5,3)&&!on(5,20));
   assert.match(src('./journey_player.js'),/if\(onFlight\)target=1;/);
 });
+
+test('signal wait: the aim never leaves the party, even from a lens pulled close to him',async()=>{
+  const {keepInFrame,WAIT_AIM}=await import('./journey_view.js');
+  const owner=[0,0,0],aimed=[250,180,-500];
+  const off=(camera,p)=>{
+    const a=Math.atan2(p[2]-camera[2],p[0]-camera[0]),b=Math.atan2(-camera[2],-camera[0]);
+    return Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+  };
+  for(const camera of [[-650,300,160],[-200,300,60]]){
+    assert.ok(off(camera,keepInFrame(camera,aimed,owner))<=WAIT_AIM.yaw+1e-9);
+  }
+  const near=[100,90,0];
+  assert.equal(keepInFrame([-650,300,160],near,owner),near,'a shot already on him is unchanged');
+  assert.match(readFileSync(new URL('./journey_player.js',import.meta.url),'utf8'),/eased\.target=journeyView\.keepInFrame\(eased\.camera,eased\.target,s\.position\)/);
+});
+
