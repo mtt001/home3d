@@ -78,7 +78,10 @@ export function stitchSleeve(THREE, sleeve, shirt, side, sides) {
   for (let j = 0; j < sides; j++) {
     const from = pairs[j].p, to = end[j];
     const outward = Math.max(0, Math.min(1, side * (to.x - from.x) / .2 + .25));
-    const lead = from.clone().addScaledVector(pairs[j].n, .085 * outward);
+    // Leave the armhole along the shirt's own surface, not out of it: a lead along the normal stood
+    // the first rings proud of the yoke and left a little notch in the outline at the seam.
+    const along = to.clone().sub(from).projectOnPlane(pairs[j].n).normalize();
+    const lead = from.clone().addScaledVector(along, .085 * outward);
     const tail = to.clone().addScaledVector(to.clone().sub(before[j]).normalize(), -.1 * outward);
     const curve = new THREE.CubicBezierCurve3(from, lead, tail, to);
     for (let k = 0; k < SWING_RINGS; k++) {
