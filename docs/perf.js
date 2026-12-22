@@ -3,6 +3,14 @@ const WINDOW_MS = 2000;
 const STALE_MS = 1000;
 const FRAME_CAPACITY = 512;
 
+// Can anyone see the canvas? Another tab (display:none), a page scrolled past
+// the stage, or a full-window panel over it all mean a frame would be wasted.
+export function watchStage(canvas, { cover = null, Observer = globalThis.IntersectionObserver } = {}) {
+  let onScreen = true;
+  if (Observer) new Observer(entries => { onScreen = entries[entries.length - 1].isIntersecting; }).observe(canvas);
+  return () => onScreen && !(cover && !cover.hidden);
+}
+
 export function createPerformancePanel({ renderer, host, details, getTier = () => null, isVisible3D = () => true, now = () => globalThis.performance.now(), storage, navigationStart = globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.startTime, setIntervalFn = globalThis.setInterval }) {
   const panel = document.createElement('div');
   panel.className = 'perfSection';

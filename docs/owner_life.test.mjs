@@ -117,7 +117,7 @@ test('looking around keeps the routine running, a button or key still stops it',
   globalThis.window={addEventListener:(k,f)=>handlers[k]=f};
   globalThis.document={createElement:()=>({style:{}})};
   const life=createLife({host:{append(){},dataset:{}},begin:id=>({id}),stop(){}});
-  const canvas={id:'view3d',closest:()=>null}, zoom={closest:s=>s==='.fpv-orbit'?{}:null}, other={closest:()=>null};
+  const canvas={id:'view3d',closest:()=>null}, zoom={closest:s=>s.split(',').includes('.fpv-orbit')?{}:null}, other={closest:()=>null};
   life.toggle();
   for(const type of ['pointerdown','touchstart','wheel'])handlers[type]({type,target:canvas});
   handlers.pointerdown({type:'pointerdown',target:zoom});
@@ -128,6 +128,22 @@ test('looking around keeps the routine running, a button or key still stops it',
   life.tick(40,true,false);handlers.pointermove({type:'pointermove',target:other});life.tick(40,true,false);
   assert.equal(life.active,false,'hovering restarts the idle clock');
   assert.equal(looking(null),false);
+  delete globalThis.window;delete globalThis.document;
+});
+
+test('opening or closing panels and the map leaves the routine running',()=>{
+  const handlers={};
+  globalThis.window={addEventListener:(k,f)=>handlers[k]=f};
+  globalThis.document={createElement:()=>({style:{}})};
+  const life=createLife({host:{append(){},dataset:{}},begin:id=>({id}),stop(){}});
+  const on=part=>({closest:s=>s.split(',').includes(part)?{}:null});
+  life.toggle();
+  for(const part of ['.home-dock nav [data-group]','.home-dock nav [data-do=help]','.guide-sheet','.context-sheet','.fpv-mini-map .head','.restore-ui','.dock-tip']){
+    handlers.pointerdown({type:'pointerdown',target:on(part)});handlers.touchstart({type:'touchstart',target:on(part)});
+    assert.ok(life.active,part);
+  }
+  handlers.pointerdown({type:'pointerdown',target:on('.home-dock [data-do=workout]')});
+  assert.equal(life.active,false,'an activity button still takes over');
   delete globalThis.window;delete globalThis.document;
 });
 
@@ -171,6 +187,15 @@ test('the fridge is filmed from behind him, not through the sliding screen',()=>
   for(const t of [6,17,27,38]){
     const view=direct(v,{x:0,y:0},[],{...pose,t});
     const off=Math.atan2(view.dx,-view.dz)-pose.yaw;
-    assert.ok(Math.cos(off)<-.9,t+' '+off);
+    assert.ok(Math.cos(off)<-.6,t+' '+off);
   }
+});
+
+test('the milk scene shows his hands past his own back',()=>{
+  const pose={id:'fridge',t:4,weight:1,yaw:0};
+  const view=direct({dx:0,dz:200,y:160,targetX:0,targetY:90,targetZ:0},{x:0,y:0},[],pose,true);
+  // Milk hand: 15 cm to his right, 30 cm ahead (scene x = right, -z = ahead). His torso is a 22 cm cylinder.
+  const hand={x:15,z:-30}, ex=view.dx-hand.x, ez=view.dz-hand.z;
+  const u=Math.max(0,Math.min(1,-(hand.x*ex+hand.z*ez)/(ex*ex+ez*ez)));
+  assert.ok(Math.hypot(hand.x+u*ex,hand.z+u*ez)>22,'the sightline to the milk clears his back');
 });

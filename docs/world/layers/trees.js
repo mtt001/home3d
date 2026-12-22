@@ -83,6 +83,32 @@ export function treePlacement(data,point){
   return {p:point,form,scaleXZ,scaleY,radius,height:dim.height*scaleY};
 }
 
+// Flat-shaded 20-face crowns read as dice. Ruffle the sides (never
+// past the measured crown bounds), light each clump as one rounded mass and
+// shade its underside. Corners shared by faces move together; no new triangles.
+export function softenCrown(geometry,start,count){
+  const p=geometry.attributes.position,n=geometry.attributes.normal,col=geometry.attributes.color;
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(let i=start;i<start+count;i++)for(let k=0;k<3;k++){
+    lo[k]=Math.min(lo[k],p.array[i*3+k]);hi[k]=Math.max(hi[k],p.array[i*3+k]);
+  }
+  const c=lo.map((v,k)=>(v+hi[k])/2),half=lo.map((v,k)=>Math.max(1e-4,(hi[k]-v)/2));
+  for(let i=start;i<start+count;i++){
+    const q=[0,1,2].map(k=>p.array[i*3+k]-c[k]);
+    const roll=seed=>randomAt(Math.round((q[0]+c[0])*100),Math.round((q[1]+c[1])*100+(q[2]+c[2])*7919),seed);
+    const pull=1-.36*roll(41);
+    // The top and bottom stay as measured. Corners between them move in
+    // sideways and ride up or down, breaking the regular six-sided outline.
+    const ride=Math.abs(q[1])<half[1]*.8?(roll(43)-.5)*.62*half[1]:0;
+    const moved=[q[0]*pull,Math.max(-half[1],Math.min(half[1],q[1]+ride)),q[2]*pull];
+    const d=moved.map((v,k)=>v/half[k]**2),len=Math.hypot(...d)||1;
+    const shade=.98+.17*Math.max(-1,Math.min(1,q[1]/half[1]));
+    for(let k=0;k<3;k++){
+      p.array[i*3+k]=c[k]+moved[k];n.array[i*3+k]=d[k]/len;col.array[i*3+k]*=shade;
+    }
+  }
+}
+
 function treeGeometry(T,form){
   const parts=[],bark=0x77593d,twig=0x846344;
   const leaf=form===4?[0x527c48,0x648a4b,0x426e42]:palettes[form];
@@ -127,17 +153,21 @@ function treeGeometry(T,form){
   }
   // paintedGeometry expands each part in order. Thin deciduous crowns in
   // winter about their own centres, without changing branches or draw calls.
-  const crowns=[];
+  const crowns=[],clumps=[];
   let offset=0;
   for(const [part] of parts){
     const n=part.index?.count??part.attributes.position.count;
-    if(form===1&&part.type==='IcosahedronGeometry'){
-      part.computeBoundingSphere();
-      crowns.push([offset,n,part.boundingSphere.center.toArray()]);
+    if(part.type==='IcosahedronGeometry'){
+      clumps.push([offset,n]);
+      if(form===1){
+        part.computeBoundingSphere();
+        crowns.push([offset,n,part.boundingSphere.center.toArray()]);
+      }
     }
     offset+=n;
   }
   const result=paintedGeometry(T,parts);
+  for(const [start,n] of clumps)softenCrown(result,start,n);
   if(crowns.length){
     const p=result.attributes.position,base=p.array.slice();
     result.userData.thin=season=>{
@@ -172,15 +202,20 @@ export function seasonalCrowns({forms,far,canopy}){
     });
   });
 }
+function farGeometry(T){
+  const trunk=new T.CylinderGeometry(.18,.3,5,5).translate(0,2,0);
+  const crown=new T.IcosahedronGeometry(3,0).scale(1,1.1,1).translate(0,5.8,0);
+  const start=trunk.index.count,count=crown.attributes.position.count;
+  const result=paintedGeometry(T,[[trunk,0x77593d],[crown,0x638747]]);
+  softenCrown(result,start,count);
+  return result;
+}
 function acquireTrees(context){
   let r=resources.get(context);
   if(!r){
     const T=context.THREE;
     r={forms:[0,1,2,3,4].map(f=>treeGeometry(T,f)),
-      far:paintedGeometry(T,[
-        [new T.CylinderGeometry(.18,.3,5,5).translate(0,2,0),0x77593d],
-        [new T.IcosahedronGeometry(3,0).scale(1,1.1,1).translate(0,5.8,0),0x638747]
-      ]),canopy:canopyGeometry(T),material:fadeObstruction(new T.MeshLambertMaterial({vertexColors:true})),refs:0};
+      far:farGeometry(T),canopy:canopyGeometry(T),material:fadeObstruction(new T.MeshLambertMaterial({vertexColors:true})),refs:0};
     r.stopSeason=seasonalCrowns(r);
     resources.set(context,r);
   }
@@ -241,21 +276,33 @@ function makeTrees(context,tile,points){
 const CANOPY_COLORS=[[0x2f5a2c,3],[0x3b6a30,4],[0x4b7a36,4],[0x5d8a3c,3],[0x6f9440,2],
   [0x36604a,2],[0x7f9c46,1.4],[0x8c8a3e,.6],[0x9a6236,.3]];
 const CANOPY_TOTAL=CANOPY_COLORS.reduce((s,[,w])=>s+w,0);
-function canopyGeometry(T){
-  // 16 triangles: a main crown and one side lobe; instance scale varies the shape.
-  const parts=[new T.OctahedronGeometry(1.08),new T.OctahedronGeometry(.68).translate(.45,.42,.2)];
-  const pos=[],rgb=[];
-  for(const g of parts){
-    const n=g.toNonIndexed(),a=n.attributes.position;
-    for(let i=0;i<a.count;i++){
-      const y=a.getY(i),shade=.68+.37*Math.max(0,Math.min(1,(y+1)/2.1));
-      pos.push(a.getX(i),y,a.getZ(i));rgb.push(shade,shade,shade);
+export function canopyGeometry(T){
+  // 16 triangles: an uneven rounded crown (two offset rings between a top and a
+  // bottom point) with smooth normals, so a hill of them reads as foliage and
+  // not as floating diamonds. Instance scale and turn vary the shape.
+  const ring=(y,r,turn,reach)=>reach.map((f,i)=>{
+    const a=turn+i*Math.PI/2;return [Math.cos(a)*r*f,y,Math.sin(a)*r*f];
+  });
+  const top=[.1,1.02,.06],bottom=[0,-.72,0];
+  const upper=ring(.55,.84,0,[1.1,.9,1,.94]),lower=ring(-.2,1.04,Math.PI/4,[.94,1.07,.88,1]);
+  const pos=[],rgb=[],normals=[];
+  const face=(...corners)=>{
+    for(const [x,y,z] of corners){
+      const shade=.68+.37*Math.max(0,Math.min(1,(y+.72)/1.74)),len=Math.hypot(x,y-.1,z)||1;
+      pos.push(x,y,z);rgb.push(shade,shade,shade);normals.push(x/len,(y-.1)/len,z/len);
     }
-    n.dispose();g.dispose();
+  };
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    face(top,upper[j],upper[i]);
+    face(upper[i],upper[j],lower[i]);
+    face(upper[j],lower[j],lower[i]);
+    face(bottom,lower[i],lower[j]);
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.computeVertexNormals();
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
   return g;
 }
 const forestIndexes=new WeakMap();
