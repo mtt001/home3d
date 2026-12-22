@@ -41,6 +41,15 @@ export function markerScale(distance,fovDeg,height,diameter=2*RING.outer,px=MARK
 }
 // Opacity (0..1) of the owner's vertical beam / pin: absent up close, solid beyond ~45 m.
 export const beamOpacity=distance=>smooth01(BEAM_FROM,BEAM_FULL,distance);
+// The canvas height in CSS px for the sizes above. Reading clientHeight after the frame's HUD writes forces the browser to lay the
+// page out in the middle of the frame (about 0.5 ms of every walk frame), so it is read once and again only after a resize.
+export function createViewHeight(element,{Observer=globalThis.ResizeObserver,target=globalThis.window,fallback=800}={}){
+  let height=0;
+  const forget=()=>{height=0;};
+  target?.addEventListener?.('resize',forget);
+  if(element&&Observer)new Observer(forget).observe(element);
+  return ()=>height||(height=element?.clientHeight||0)||fallback;
+}
 // A soft vertical beam (additive, no depth test) standing on the owner's ring. Unit-sized: the player scales it per frame.
 export function createOwnerBeam(T,color=0xffdf68){
   const group=new T.Group();

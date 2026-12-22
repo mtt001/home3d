@@ -29,7 +29,7 @@ import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
 import {DUSK} from './layers/dusk.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery,journeyHelpSeen,markJourneyHelpSeen} from './journey_preferences.js';
-import {HUD_HTML,HUD_CSS,formatReadout,walkedMetres,renderTicks,createJourneyHelp} from './journey_hud.js';
+import {HUD_HTML,HUD_CSS,formatReadout,setText,walkedMetres,renderTicks,createJourneyHelp} from './journey_hud.js';
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
@@ -43,7 +43,7 @@ import {createDisplayAvatarGuard} from './journey_owner_guard.js';
 import * as continuity from './journey_continuity.js';
 import * as solids from './journey_colliders.js';
 import {activeColliders,officeGateAmount,lobbyDoorTarget,leafTooClose,leafOpacity} from './journey_colliders.js';
-import {createDogRing,DOG_RING_HEIGHT,ringNormal,markerScale,beamOpacity,pixelCm,createOwnerBeam} from './journey_rings.js';
+import {createDogRing,DOG_RING_HEIGHT,ringNormal,markerScale,beamOpacity,pixelCm,createOwnerBeam,createViewHeight} from './journey_rings.js';
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
@@ -165,6 +165,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const ringUp=new T.Vector3(),ringAxis=new T.Vector3();
   const dogRings=[0,1].map(i=>{const r=createDogRing(T,i);markers.add(r.group);return r.group;});
   const ownerBeam=createOwnerBeam(T);markers.add(ownerBeam.group);
+  const viewHeight=createViewHeight(renderer.domElement);
   markers.visible=false;
   const map=createJourneyMap({model,cx,cy,onSeek:point=>{
     const time=journey?.outdoorTime(point);
@@ -851,7 +852,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       ownerRing.position.set(positions[0][0]-cx,positions[0][1]+205,positions[0][2]-cy);
       // Far zoom: the markers grow with the lens distance (about 22 px on screen) and the owner gets a soft beam, so the party
       // stays findable at 50-150 m. Below 8 m they keep their small size and the beam is off.
-      const vh=renderer.domElement?.clientHeight||800,cam=camera.position;
+      const vh=viewHeight(),cam=camera.position;
       const ownerDistance=Math.hypot(ownerRing.position.x-cam.x,ownerRing.position.y-cam.y,ownerRing.position.z-cam.z);
       const ownerScale=markerScale(ownerDistance,camera.fov,vh,70);
       ownerRing.scale.set(ownerScale,ownerScale,ownerScale);
@@ -918,8 +919,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       {const [a,b,c]=partyPositions[0];targets.push(new T.Vector3(a-cx,b+170,c-cy),new T.Vector3(a-cx,b+80,c-cy));}
       occlusion.update(camera,targets,homePerformance.furnitureMeshes,performance.now(),{root:core?.parent??core,cx,cy});core?.userData.setStairFade?.(camera,targets);
     }else occlusion.reset();
-    slider.value=String(1000*s.time/s.total);label.textContent=s.label;
-    readout.textContent=formatReadout(walkedMetres(s,journey.metres),journey.metres,journey.elapsed);
+    slider.value=String(1000*s.time/s.total);setText(label,s.label);
+    setText(readout,formatReadout(walkedMetres(s,journey.metres),journey.metres,journey.elapsed));
     complete.hidden=!s.finished;
     if(!complete.hidden){
       const metres=journey.metres;
