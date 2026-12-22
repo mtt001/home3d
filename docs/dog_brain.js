@@ -406,10 +406,14 @@ export function makeDogBrain(model, items) {
     }else if(idle<.15&&(velX||velY))   // steered by hand: straight on for a second
       for(let d=0;d<=120;d+=STEP_CM)addWay(owner.x+velX*d,owner.y+velY*d,d);
   }
+  function firstStep(){
+    const i=wayN>2?2:wayN-1,dx=way[i*3]-way[0],dy=way[i*3+1]-way[1],l=Math.hypot(dx,dy)||1;
+    stepX=dx/l;stepY=dy/l;
+  }
   // Distance along his way to where a dog lying at (x,y,h) would be in it, or -1.
-  function onWay(x,y,h,clear=AHEAD){
+  function onWay(x,y,h,clear=AHEAD,from=0){
     const c=Math.cos(h),n=Math.sin(h);
-    for(let i=0;i<wayN;i++){
+    for(let i=from;i<wayN;i++){
       const dx=way[i*3]-x,dy=way[i*3+1]-y,t=clamp(dx*c+dy*n,-BODY,BODY);
       if((dx-t*c)**2+(dy-t*n)**2<clear*clear)return way[i*3+2];
     }
@@ -420,21 +424,53 @@ export function makeDogBrain(model, items) {
   function clearFloor(x,y){
     return free(cellOf({x,y}))&&!nav.active.some(f=>pointInItem(x,y,f,2));
   }
+  // How far a dog lying at (x,y,h) is inside his legs and feet as he stands now,
+  // facing his first step: 10 cm behind to 16 ahead, 12 wide, against an 11 cm body.
+  let stepX=0,stepY=0;
+  function atFeet(x,y,h,fx=stepX,fy=stepY,ox=way[0],oy=way[1]){
+    const c=Math.cos(h),n=Math.sin(h);
+    let best=Infinity;
+    for(let u=-10;u<=16;u+=6.5){
+      const dx=ox+fx*u-x,dy=oy+fy*u-y,t=clamp(dx*c+dy*n,-BODY,BODY);
+      best=Math.min(best,(dx-t*c)**2+(dy-t*n)**2);
+    }
+    return 23-Math.sqrt(best);
+  }
+  // How far he can still walk before his feet come within 5 cm of her, or -1.
+  function toContact(x,y,h){
+    for(let i=1;i<wayN&&way[i*3+2]<=60;i++){
+      const dx=way[i*3]-way[i*3-3],dy=way[i*3+1]-way[i*3-2],l=Math.hypot(dx,dy)||1;
+      if(atFeet(x,y,h,dx/l,dy/l,way[i*3],way[i*3+1])>-5)return way[i*3+2];
+    }
+    return -1;
+  }
+  // Whether walking on brings his feet any nearer to her than they are now.
+  function closingOn(x,y,h){
+    const near=Math.max(-5,atFeet(x,y,h)+3);
+    for(let i=1;i<wayN;i++){
+      const dx=way[i*3]-way[i*3-3],dy=way[i*3+1]-way[i*3-2],l=Math.hypot(dx,dy)||1;
+      if(atFeet(x,y,h,dx/l,dy/l,way[i*3],way[i*3+1])>near)return true;
+    }
+    return false;
+  }
   // A free place off his way, reached in a straight line: the shortest walk
   // first, and rather out to the side than back towards him.
-  function asideSpot(a){
+  function asideSpot(a,strict=true){
     let best=null,score=Infinity;
-    const ox=way[0],oy=way[1];
+    const ox=way[0],oy=way[1],now=Math.max(-4,atFeet(a.item.x,a.item.y,a.item.angle||0));
     for(const out of SPOTS)for(let n=0;n<16;n++){
       const h=n*Math.PI/8,c=Math.cos(h),sn=Math.sin(h),x=a.item.x+c*out,y=a.item.y+sn*out;
-      const cost=out+Math.max(0,45-Math.hypot(x-ox,y-oy))*3+Math.abs(wrap(h-(a.item.angle||0)))*4;
+      // Sideways from his first step, not along it.
+      const cost=out+Math.max(0,45-Math.hypot(x-ox,y-oy))*3+Math.abs(wrap(h-(a.item.angle||0)))*4+Math.max(0,c*stepX+sn*stepY)*30;
       if(cost>=score||onWay(x,y,h)>=0||!clearFloor(x,y))continue;
       if(agents.some(b=>b!==a&&(bodyGap({x,y},h,b.item,b.item.angle||0)<SOLID||b.dodge&&Math.hypot(b.dodge.x-x,b.dodge.y-y)<40)))continue;
       let open=true;
       for(let d=CELL/2;d<out&&open;d+=CELL/2)open=d<CELL||clearFloor(a.item.x+c*d,a.item.y+sn*d);
+      // Getting there, she does not push further into his legs than she is.
+      for(let d=0;strict&&d<=out&&open;d+=8)open=atFeet(a.item.x+c*d,a.item.y+sn*d,h)<=now+3;
       if(open){score=cost;best={x,y};}
     }
-    return best;
+    return best??(strict?asideSpot(a,false):null);
   }
   function standFor(a,pose,state='stand'){
     pose.id=a.item.id;pose.x=a.item.x;pose.y=a.item.y;pose.heading=a.item.angle||0;pose.speed=a.speed;
@@ -446,7 +482,9 @@ export function makeDogBrain(model, items) {
     let d=a.dodge;
     if(!d){
       if(!wayN||!yields(a))return false;
-      const walking=a.pathIndex<a.path.length,here=onWay(a.item.x,a.item.y,a.item.angle||0);
+      // A dog behind him as he sets off stays where it is, unless his way comes back to it.
+      const behind=(a.item.x-way[0])*stepX+(a.item.y-way[1])*stepY<-6;
+      const walking=a.pathIndex<a.path.length,here=onWay(a.item.x,a.item.y,a.item.angle||0,AHEAD,behind?4:0);
       if(here<0){
         // Not in it yet: a dog about to cross in front of his feet lets him by.
         if(!walking)return false;
@@ -456,6 +494,7 @@ export function makeDogBrain(model, items) {
         }
         return false;
       }
+      if(!walking&&!closingOn(a.item.x,a.item.y,a.item.angle||0))return false;
       if(a.clock<a.spotAt)return false;
       const spot=asideSpot(a);
       if(!spot){a.spotAt=a.clock+.3;return false;}
@@ -501,14 +540,19 @@ export function makeDogBrain(model, items) {
       if(!a.dodge&&a.item.visible!==false&&!a.visit&&(a.state==='eat'&&a.pathIndex>=a.path.length||a.spotAt>a.clock)&&
         onWay(a.item.x,a.item.y,a.item.angle||0,28)>=0)stuck=poses[i];
     }
+    const fx=Number.isFinite(owner.yaw)?Math.sin(owner.yaw):stepX,fy=Number.isFinite(owner.yaw)?-Math.cos(owner.yaw):stepY;
     if(wayN>1)for(const a of agents){
       if(a.item.visible===false||a.visit&&a.visit.phase!=='crouch'||a.lapTarget||a.play?.trip||a.state==='eat'&&!a.dodge)continue;   // waiting for a meal to end helps nobody
-      const s=onWay(a.item.x,a.item.y,a.item.angle||0,25);
-      if(s<0||s>60||(a.item.x-owner.x)*(way[3]-way[0])+(a.item.y-owner.y)*(way[4]-way[1])<0)continue;
-      want=Math.min(want,clamp((s-10)/40,0,1));
+      const h=a.item.angle||0;
+      // Already against her, standing still only keeps them together: walk on.
+      if(atFeet(a.item.x,a.item.y,h,fx,fy)>-5)continue;
+      const s=toContact(a.item.x,a.item.y,h);
+      if(s<0)continue;
+      want=Math.min(want,clamp((s-STEP_CM)/35,0,1));
     }
-    if(want===1)waited=Math.max(0,waited-dt*.5);
-    else if((waited+=(1-want)*dt)>.8)want=1;
+    // A second in all for each walk; it starts afresh once he has stopped.
+    if(wayN<2)waited=0;
+    else if(want<1&&(waited+=(1-want)*dt)>.9)want=1;
     stride=clamp(want,stride-dt*8,stride+dt*5);
   }
   // Returns the share of its stride the dog may take now.
@@ -1159,7 +1203,7 @@ export function makeDogBrain(model, items) {
     }
     life?.tick?.(room,blocked,routine?.phase);
     const walker=!exercise&&room?.owner;
-    if(walker){traceWay(walker,room.ownerPath,dt);ownerPace(walker,dt);}else{wayN=0;stride=1;lastX=NaN;}
+    if(walker){traceWay(walker,room.ownerPath,dt);if(wayN>1)firstStep();ownerPace(walker,dt);}else{wayN=0;stride=1;lastX=NaN;}
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
       pose.playArrived=false;

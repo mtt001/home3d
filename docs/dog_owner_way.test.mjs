@@ -48,6 +48,37 @@ test('a dog at his feet: he waits a moment, never longer than a second',()=>{
   const r=walkThrough({x:680,y:320});
   assert.ok(r.arrived&&r.t<=260/139+1,'arrival '+r.t.toFixed(2)+' s');
 });
+// The wake scene as it leaves them: she is beside him, he sets off the other way.
+function placed(at,yaw,to){
+  const m=model(),brain=makeDogBrain(m,m.furniture),owner={x:640,y:320,yaw};
+  brain.setLivingRoom({hour:14});
+  assert.ok(brain.playMove(brain.poses[0].id,at,95,{}));
+  assert.ok(brain.playMove(brain.poses[1].id,{x:240,y:600},95,{}));
+  for(let i=0;i<300;i++)brain.update(.1);
+  const start={x:brain.poses[0].x,y:brain.poses[0].y},route=[];
+  for(let k=4;k<=240;k+=4)route.push({x:640+to*k,y:320});
+  brain.setLivingRoom({hour:14,owner,ownerPath:route});
+  for(let i=0;i<30;i++)brain.update(1/30);
+  return {brain,start,dog:brain.poses[0]};
+}
+test('a dog he only walks away from stays where she is',()=>{
+  const {dog,start}=placed({x:620,y:340},Math.PI/2,1);
+  assert.ok(Math.hypot(dog.x-start.x,dog.y-start.y)<1,'she stays put');
+});
+test('he waits for a dog he is still clear of, not for one already against his legs',()=>{
+  assert.equal(makeFirst({x:660,y:320}),1,'standing still would keep them together');
+  assert.ok(makeFirst({x:700,y:320})<1,'clear of her, he eases off');
+});
+function makeFirst(at){
+  const m=model(),brain=makeDogBrain(m,m.furniture),owner={x:640,y:320,yaw:Math.PI/2};
+  brain.setLivingRoom({hour:14});
+  brain.playMove(brain.poses[0].id,at,95,{});brain.playMove(brain.poses[1].id,{x:240,y:600},95,{});
+  for(let i=0;i<300;i++)brain.update(.1);
+  const route=[];for(let x=644;x<=880;x+=4)route.push({x,y:320});
+  brain.setLivingRoom({hour:14,owner,ownerPath:route});
+  brain.update(1/30);
+  return brain.ownerStride;
+}
 test('he walks round a dog that is eating, in one smooth bend',()=>{
   const point={x:640,y:320},route=[];for(let x=644;x<=900;x+=4)route.push({x,y:320});
   const dog={id:'d',x:780,y:322,heading:Math.PI/2},gap=p=>Math.hypot(p.x-dog.x,p.y-dog.y-Math.max(-19,Math.min(19,p.y-dog.y)));

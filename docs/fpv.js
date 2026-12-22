@@ -918,7 +918,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(!autoNavigate?.guide)RouteMotion.goRound?.(point,route,getDogBrain?.()?.ownerBlock,nav.free);
       // Behind a dog that is still getting out of the way he eases off (dog_brain.js).
       const pace=autoNavigate?.guide?1:getDogBrain?.()?.ownerStride??1;
-      remaining*=pace; routeSpeed*=pace;
+      remaining*=pace;   // the pace itself eases in and out, so the planned speed is kept
       point=consumeRoute(point,route,remaining);
       if (autoNavigate && autoNavigate.guide) miniMap.setRoute?.(route.length ? [point, ...route] : []);
       else if (autoNavigate && route.length) drawMapRoute();
