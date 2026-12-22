@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {layered,ROAD_SINK,trailStrip,isDirtTrail,TRAIL_SPREAD,isFlatSteps,FLAT_STEPS_TONE} from './layers/roads.js';
-import {clipZebra} from './layers/pavement.js';
+import {clipZebra,trimOverlaps} from './layers/pavement.js';
 import {stairsIndex} from './journey_avoid.js';
 import {buildRoadGeometry} from '../walk3d/road-geometry.js';
 import {createTerrainContext} from './layers/terrain.js';
@@ -106,3 +106,12 @@ test('mapped steps on level ground are one paving tone, sloped flights keep thei
   assert.match(readFileSync(new URL('./layers/roads.js',import.meta.url),'utf8'),/emitBeam\(batch,a,b,w,h,tone\?\?c\)/);
 });
 
+test('two crossing lines running past each other are painted once',()=>{
+  const world=JSON.parse(readFileSync(new URL('../walk3d/world.json',import.meta.url)));
+  const a={p:[[0,0],[11,0]],w:2.8},b={p:[[7,.3],[18,.3]],w:2.8},cross={p:[[5,-5],[5,5]],w:2.8};
+  const [first,second,third]=trimOverlaps([a,b,cross]);
+  assert.equal(first,a);assert.equal(third,cross);
+  assert.ok(second.p[0][0]>=10.9&&second.p[1][0]===18);
+  const trimmed=trimOverlaps(world.crosswalks);
+  assert.ok(trimmed.filter((c,i)=>c&&c!==world.crosswalks[i]).length>=5);
+});

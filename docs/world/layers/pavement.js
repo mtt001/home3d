@@ -46,6 +46,34 @@ export function clipZebra(roads,crosswalks,batch,ground=()=>0,paint=0xfffdf1){
   }};
 }
 
+// The two halves of a divided road are mapped as two crossing lines that run past each other in the middle, so their
+// bars were painted twice, out of step. The later line is cut back to the part no earlier line already paints.
+export function trimOverlaps(crosswalks){
+  const kept=[];
+  return crosswalks.map(c=>{
+    const [a,b]=c.p,dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    const near=kept.filter(k=>{
+      const [u,v]=k.p,ex=v[0]-u[0],ez=v[1]-u[1];
+      return Math.abs(dx*ex+dz*ez)>.97*len*Math.hypot(ex,ez);
+    });
+    const painted=t=>near.some(k=>{
+      const [u,v]=k.p,ex=v[0]-u[0],ez=v[1]-u[1],x=a[0]+dx*t-u[0],z=a[1]+dz*t-u[1];
+      const s=(x*ex+z*ez)/(ex*ex+ez*ez);
+      return s>0&&s<1&&Math.abs(x*ez-z*ex)/Math.hypot(ex,ez)<(k.w??2.8)*.75;
+    });
+    let best=[0,0],from=0;
+    const n=Math.ceil(len/.1);
+    for(let i=0;i<=n;i++){
+      if(painted(i/n)){from=(i+1)/n;continue;}
+      if(i/n-from>best[1]-best[0])best=[from,i/n];
+    }
+    const at=t=>[a[0]+dx*t,a[1]+dz*t];
+    const out=best[0]===0&&best[1]===1?c:{...c,p:[at(best[0]),at(best[1])]};
+    if((best[1]-best[0])*len>.8){kept.push(out);return out;}
+    return null;
+  });
+}
+
 // Split sidewalk spans into nearby batches while retaining their road indices.
 export function pavementLayer(){
   let tiles,excluded;
@@ -76,12 +104,14 @@ export function pavementLayer(){
         parts.get(t.key).spans.push(span);
       }
     }
-    for(const c of data.crosswalks){
-      const t=tile(c.p);
+    const trimmed=trimOverlaps(data.crosswalks);
+    for(const [n,c] of data.crosswalks.entries()){
+      const t=tile(c.p),bars=trimmed[n];
       // Keep the original tile's crossing inputs for sidewalk ramps even when
       // streetscape owns the zebra geometry.
-      if(excluded?.has(c.id)){
+      if(excluded?.has(c.id)||bars!==c){
         (t.rampCrosswalks??=[...t.crosswalks]).push(c);
+        if(bars&&!excluded?.has(c.id))t.crosswalks.push(bars);
       }else{
         t.crosswalks.push(c);
         if(t.rampCrosswalks)t.rampCrosswalks.push(c);

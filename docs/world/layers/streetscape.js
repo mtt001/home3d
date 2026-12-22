@@ -1,7 +1,7 @@
 import {emitBeam} from '../../walk3d/road-geometry.js';
 import {prepareJourneyRoutes,createJourneyGround} from '../journey_route.js';
 import {streamedTile} from './stream.js';
-import {pavementLayer} from './pavement.js';
+import {pavementLayer,trimOverlaps} from './pavement.js';
 import {registerLamps} from './dusk.js';
 
 const RADIUS=400, TILE=250;
@@ -208,7 +208,7 @@ export function streetscapeLayer(context,buildStreetFurniture){
     build(c){
       const group=new c.THREE.Group(),contact=createStreetContact(c.data,c.ground);
       // One shared-material mesh for the near-home zebra markings.
-      const zebra=pavement.build(c,{sidewalks:[],crosswalks:crossings});
+      const zebra=pavement.build(c,{sidewalks:[],crosswalks:trimOverlaps(c.data.crosswalks).filter((bars,i)=>bars&&context.streetscapeCrossings.has(c.data.crosswalks[i].id))});
       if(zebra)group.add(zebra);
       group.userData.zebra=zebra;
       const candidates=streetTreeCandidates(c.data,home,contact);
