@@ -389,7 +389,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // Turn back into the opening so the edge has thickness even from above.
       add(torso, loft(4, 28, (t, a) => {
         const front = Math.max(0,Math.sin(a));
-        const [r,y] = [[.282,.8],[.219,.923],[.217,.959],[.194,.963],[.177,.878]][4*t];
+        const [r,y] = [[.282,.8],[.219,.944],[.217,.984],[.194,.988],[.177,.894]][4*t];
         // An oval opening hugs the sides while keeping room for the nape.
         const inset=tailored ? [0,.011,.018,.018,.012][4*t] : 0;
         return [(r-inset)*Math.cos(a), y-.086*front**3+(tailored ? .052*(1-.65*front**2) : 0), .022+r*Math.sin(a)];

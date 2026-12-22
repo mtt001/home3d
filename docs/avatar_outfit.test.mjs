@@ -312,3 +312,15 @@ test('the shirt ends in one thin curved hem, not a ribbed band', { skip: !proces
   const bottom = i => Math.min(...meridian(i).filter(p => Math.hypot(p.x, p.z - .035) > .3).map(p => p.y));
   assert.ok(bottom(6) - bottom(0) > .03 && bottom(6) - bottom(12) > .03, 'shirt tail longer front and back than at the hips');
 });
+
+test('the stand-up collar rises high enough at the nape that the neck is not a stalk', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  // The stand-up band is the first part with this name: its highest point is at the nape.
+  const band = baked.userData.parts.find(part => part.name === 'outfit-collar');
+  let top = -Infinity;
+  const point = new THREE.Vector3();
+  for (let i = band.vertexStart; i < band.vertexStart + band.vertexCount; i++)
+    top = Math.max(top, point.fromBufferAttribute(baked.geometry.attributes.position, i).y);
+  assert.ok(top > 1.03 && top < 1.055, `collar top ${top.toFixed(3)} in torso units`);
+});
