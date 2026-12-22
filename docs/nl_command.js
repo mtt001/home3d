@@ -260,6 +260,15 @@ export function install(ctx){
   },true);
   dock.querySelector('nav').addEventListener('click',e=>{if(!trigger.contains(e.target))show(false);},true);
   ctx.stage.addEventListener('pointerdown',e=>{if(!panel.hidden&&!dock.contains(e.target))show(false);},true);
+  // Once a walk has really started, the panel would cover the owner and the dogs. A walk that fails keeps its reply.
+  if(globalThis.MutationObserver&&document.body?.classList){
+    let walking=document.body.classList.contains('journey-active');
+    new MutationObserver(()=>{
+      const next=document.body.classList.contains('journey-active');
+      if(next&&!walking&&!panel.hidden)show(false);
+      walking=next;
+    }).observe(document.body,{attributes:true,attributeFilter:['class']});
+  }
   dock.querySelector('nav').lastElementChild.before(trigger);
   if(mic){trigger.after(mic);ctx.stage.append(hud);dock.classList.add('with-mic');}
   dock.prepend(panel);

@@ -50,3 +50,8 @@ test('the page gives the dogs the time on screen, and the bark clock stays real'
   const voice = readFileSync(new URL('./jrt_voice.js', import.meta.url), 'utf8');
   assert.doesNotMatch(voice, /home3d:solar|shownHour/);
 });
+
+test('the command panel closes when a walk starts, so it does not cover the owner', () => {
+  const source = readFileSync(new URL('./nl_command.js', import.meta.url), 'utf8');
+  assert.match(source, /contains\('journey-active'\);\s*if\(next&&!walking&&!panel\.hidden\)show\(false\)/);
+});
