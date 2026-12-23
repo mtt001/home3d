@@ -42,3 +42,21 @@ test('shared sidewalk paths supply the route and surface elevations',()=>{
   assert.equal(j.sample().position[1],300);
   assert.equal(withSidewalkPath(original,0,{}),original);
 });
+
+test('cached sidewalk projection keeps the closed edge, end caps and ramp heights',()=>{
+  const road={id:1,p:[[0,0],[6,8]]};
+  const sw={road_id:1,p:road.p,w:2,rise:.15,spans:[[0,.2,.8]]};
+  let calls=0;
+  const floor=createJourneyGround({roads:[road],sidewalks:[sw]},(x,z)=>{calls++;return x-z;});
+  for(const u of [0,.19,.2,.24,.5,.78,.8,.81,1]){
+    for(const v of [-1.00001,-1,0,1,1.00001]){
+      const x=6*u- .8*v,z=8*u+.6*v,t=Math.max(.2,Math.min(.8,(6*x+8*z)/100));
+      const inside=Math.hypot(x-t*6,z-t*8)<=1;
+      const ramp=Math.min(1,(t-.2)*10,(.8-t)*10);
+      const expected=x-z+Math.max(.125,inside?.119+.15*ramp:0);
+      calls=0;
+      assert.ok(Math.abs(floor(x,z)-expected)<1e-10);
+      assert.equal(calls,1,'one terrain sample per query');
+    }
+  }
+});

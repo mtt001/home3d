@@ -292,7 +292,12 @@ export function createJourneyGround(world,ground){
       const prev=sw.spans[k-1],next=sw.spans[k+1];
       const cutA=start>0||!prev||prev[0]!==i-1||prev[2]!==1;
       const cutB=end<1||!next||next[0]!==i+1||next[1]!==0;
-      const item={a,b,start,end,cutA,cutB,sw,road,i};
+      // The same segment is tested hundreds of times for soles and terrain
+      // in a frame. Derive its projection and rejection bounds just once.
+      const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),pad=sw.w/2;
+      const item={a,start,end,cutA,cutB,sw,road,i,dx,dz,len,r2:pad*pad,
+        x0:Math.min(a[0],b[0])-pad,x1:Math.max(a[0],b[0])+pad,
+        z0:Math.min(a[1],b[1])-pad,z1:Math.max(a[1],b[1])+pad};
       for(let u=Math.floor((Math.min(a[0],b[0])-3)/cell);u<=Math.floor((Math.max(a[0],b[0])+3)/cell);u++)
         for(let v=Math.floor((Math.min(a[1],b[1])-3)/cell);v<=Math.floor((Math.max(a[1],b[1])+3)/cell);v++){
           const key=u*65536+v;if(!sidewalks.has(key))sidewalks.set(key,[]);sidewalks.get(key).push(item);
@@ -300,9 +305,12 @@ export function createJourneyGround(world,ground){
     }
   }
   return (x,z)=>{
-    let height=ground(x,z)+.125,best=Infinity;
+    const terrain=ground(x,z);
+    let height=terrain+.125,best=Infinity;
     const key=bucket(x,z);
-    for(const s of decks.get(key)??empty){
+    const spans=decks.get(key)??empty;
+    for(let i=0;i<spans.length;i++){
+      const s=spans[i];
       const t=Math.max(0,Math.min(1,((x-s.a[0])*s.dx+(z-s.a[1])*s.dz)/(s.len*s.len)));
       const d=Math.hypot(x-s.a[0]-t*s.dx,z-s.a[1]-t*s.dz);
       if(d>s.width/2||d>=best)continue;
@@ -311,16 +319,22 @@ export function createJourneyGround(world,ground){
         (s.arch?5.2*Math.sin(Math.PI*t):s.width<4?1.05:0);
       else{
         const n=Math.ceil(s.len/.38),k=Math.min(n-1,Math.floor(t*n));
-        const at=u=>ground(s.a[0]+s.dx*u,s.a[1]+s.dz*u);
-        height=Math.max(at(k/n),at((k+1)/n))+.14;
+        const u=k/n,v=(k+1)/n;
+        height=Math.max(ground(s.a[0]+s.dx*u,s.a[1]+s.dz*u),
+          ground(s.a[0]+s.dx*v,s.a[1]+s.dz*v))+.14;
       }
     }
-    for(const s of sidewalks.get(key)??empty){
-      const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],len=Math.hypot(dx,dz);
+    const walks=sidewalks.get(key)??empty;
+    for(let i=0;i<walks.length;i++){
+      const s=walks[i];
+      if(x<s.x0||x>s.x1||z<s.z0||z>s.z1)continue;
+      const {dx,dz,len}=s;
       const t=Math.max(s.start,Math.min(s.end,((x-s.a[0])*dx+(z-s.a[1])*dz)/(len*len||1)));
-      if(Math.hypot(x-s.a[0]-t*dx,z-s.a[1]-t*dz)>s.sw.w/2)continue;
+      const rx=x-s.a[0]-t*dx,rz=z-s.a[1]-t*dz,d2=rx*rx+rz*rz;
+      // Keep the original inclusive hypot comparison at a pavement edge.
+      if(Math.abs(d2-s.r2)<1e-10?Math.hypot(rx,rz)>s.sw.w/2:d2>s.r2)continue;
       const ramp=Math.min(1,s.cutA?(t-s.start)*len:1,s.cutB?(s.end-t)*len:1);
-      const base=s.road.br?ground(...s.road.p[s.i])*(1-t)+ground(...s.road.p[s.i+1])*t+.14:ground(x,z)+.11;
+      const base=s.road.br?ground(...s.road.p[s.i])*(1-t)+ground(...s.road.p[s.i+1])*t+.14:terrain+.11;
       height=Math.max(height,base+s.sw.rise*ramp+.009);
     }
     return height;

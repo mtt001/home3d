@@ -432,23 +432,27 @@ export function createAvoidDebug(T,parent,circles,toScene,cx,cy){
 // nor floats above a smooth one. Heading is the facing in radians (local +X = (cos h, sin h)).
 export function dogGroundPose(height,x,z,heading,{length=58,width=23.5}={}){
   const fx=Math.cos(heading),fz=Math.sin(heading),lx=-fz,lz=fx;
-  const spots=[[.19,-1],[.19,1],[-.27,-1],[-.27,1]].map(([a,b])=>({u:a*length,v:b*width*.2}));
+  const fore=.19*length,hind=-.27*length,side=.2*width;
   const at=(u,v,cp=1,sp=0,cr=1,sr=0)=>{
     const px=u*cp+v*sr*sp,pz=v*cr;
     return height(x+fx*px+lx*pz,z+fz*px+lz*pz);
   };
-  const flat=spots.map(p=>at(p.u,p.v)),mean=f=>spots.reduce((n,p,i)=>n+(f(p)?flat[i]:0),0)/2;
-  const limit=(v,m)=>Math.max(-m,Math.min(m,v));
-  const pitch=limit(Math.atan2(mean(p=>p.u>0)-mean(p=>p.u<0),(.19+.27)*length),.35);
-  const roll=limit(Math.atan2(mean(p=>p.v<0)-mean(p=>p.v>0),width*.4),.15);
+  // Four scalar heights instead of a point list, mapped samples and four reductions.
+  const fl=at(fore,-side),fr=at(fore,side),hl=at(hind,-side),hr=at(hind,side);
+  const pitch=clamp(Math.atan2((fl+fr)/2-(hl+hr)/2,(.19+.27)*length),-.35,.35);
+  const roll=clamp(Math.atan2((fl+hl)/2-(fr+hr)/2,width*.4),-.15,.15);
   const sp=Math.sin(pitch),cp=Math.cos(pitch),sr=Math.sin(roll),cr=Math.cos(roll);
   // Rotation order is yaw, then pitch about local Z, then roll about local X. Each paw is
   // judged at its tilted position, fore and aft of its centre by a toe's width.
-  const plane=p=>p.u*sp-p.v*sr*cp;
   const reach=length*.025;
   let y=-Infinity;
-  for(const p of spots)for(const du of [-reach,0,reach])
-    y=Math.max(y,at(p.u+du,p.v,cp,sp,cr,sr)-plane({u:p.u+du,v:p.v}));
+  for(let i=0;i<4;i++){
+    const centre=i<2?fore:hind,v=i%2?side:-side;
+    for(let j=-1;j<=1;j++){
+      const u=centre+j*reach;
+      y=Math.max(y,at(u,v,cp,sp,cr,sr)-(u*sp-v*sr*cp));
+    }
+  }
   return {y,pitch,roll};
 }
 
