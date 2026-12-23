@@ -182,21 +182,10 @@ export function createCare(ctx,props=null){
     return paw.endsWith('L')?a:b;
   };
 
-  // His figure is stood on the floor again after every frame by the lowest ankle. Down on one knee both
-  // feet are held where they are, so that correction never lands and sinks him a little more each time
-  // (seen: the whole body through the floor in a few seconds). Put it back before his body is posed.
-  let standing=null;
-  function ground(){
-    const model=ctx.fpv.avatarRoot?.children?.[0];
-    if(!model)return;
-    if(active()&&gesture?.bend>0||released.busy){if(standing!==null)model.position.y=standing;}
-    else standing=model.position.y;
-  }
   // One frame. Called after the dogs have been posed and before his body is.
   function tick(dt){
-    ground();
     if(!active()){
-      const g=released.release(dt);released.busy=!!g;
+      const g=released.release(dt);
       if(g){ctx.fpv.setPlayActor({gesture:g});}
       return;
     }
