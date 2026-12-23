@@ -122,3 +122,27 @@ test('蹲下 presses the page button only when he is not already there',async()=
   pressButton({kind:'crouch'},ctx,ticket);pressButton({kind:'crouch'},ctx,ticket);
   assert.equal(clicks,1);
 });
+test('held-out phrases, written before the round 2 rules',async t=>{
+  const {heldA,talkA}=await import('./nl_heldout.mjs');
+  const rows=heldA.split('\n').filter(l=>!l.startsWith('#')).map(l=>l.split('|'));
+  // getdown is done by calling the dog; 「爸爸坐下來」 is the television seat.
+  const hit=rows.filter(([say,want])=>want.replace(/getdown/g,'call').replace('tvsit','tv').split(',').includes(short(hear(say))));
+  t.diagnostic('held-out '+hit.length+'/'+rows.length);
+  assert.ok(hit.length>=rows.length*.88);
+  assert.deepEqual(talkA.filter(s=>hear(s)?.steps),[]);
+});
+test('休息一下 does not send him to bed; 回家 says what to say; dogs come down and go to sleep',()=>{
+  assert.equal(short(hear('爸爸休息一下')),'break');
+  assert.equal(short(hear('爸爸去睡覺')),'sleep');
+  assert.equal(short(hear('瑪吉去睡覺')),'sofa0');
+  assert.equal(short(hear('莎拉下來')),'call1');
+  assert.equal(short(hear('不要動')),'stop');
+  assert.equal(short(hear('過來過去的車很多')),'');
+  assert.deepEqual(understand('回家').options,['停止']);
+});
+test('休息一下 ends a running workout, otherwise he sits down',async()=>{
+  const {dispatch}=await import('./nl_actions.js');
+  const asked=[],ctx=on=>({allowed:()=>true,stage:{dataset:{fpvWorkout:on}},fpv:{active:true,runOwnerCommand:k=>asked.push(k)}});
+  dispatch({kind:'break',label:'休息一下'},ctx('1'));dispatch({kind:'break',label:'休息一下'},ctx('0'));
+  assert.deepEqual(asked,['rest','tv']);
+});

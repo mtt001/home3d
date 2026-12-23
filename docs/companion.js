@@ -3,8 +3,8 @@ import {parse,variants,isQuestion} from './nl_grammar.js';
 import {command} from './command_feedback.js';
 
 const special=[
-  [/^((?:我們|大家|主人|全家)?(?:一起)?(?:開始|出去|出門|去)?(?:散步|出去走走|走走|遛狗|蹓狗)(?:吧|囉|了)?|(?:帶|跟|和)(?:著)?(?:狗狗?|兩隻狗|瑪吉[、和跟]?莎拉|牠們|他們)(?:一起)?(?:出去|出門|去)?散步(?:吧)?|(?:go for a )?walk|walk the dogs|let['’]?s (go for a walk|walk)|everyone go for a walk)$/,'walk','全家出門散步'],
-  [/^(今天做什麼運動|今天練什麼|今天做什麼運動好呢?|今天要做什麼運動|what(?:'s| is) today['’]s workout|what exercise today|what workout today)$/,'idea','今日運動建議'],
+  [/^(?:(?:主人|我們)?(?:帶|跟|和)著?(?:狗狗?|兩隻狗?|瑪吉(?:[、和跟]?莎拉)?|莎拉|牠們)(?:一起)?(?:出去|出門)(?:走一?走|走走|散步|遛遛)?|(?:我們|大家)?(?:一起)?(?:出去|出門)(?:走一?走|走走|遛個?狗|散步)|(?:我們|大家|主人|全家)?(?:一起)?(?:開始|出去|出門|去)?(?:散步|出去走走|走走|遛狗|蹓狗)(?:吧|囉|了)?|(?:帶|跟|和)(?:著)?(?:狗狗?|兩隻狗|瑪吉[、和跟]?莎拉|牠們|他們)(?:一起)?(?:出去|出門|去)?散步(?:吧)?|(?:go for a )?walk|walk the dogs|let['’]?s (go for a walk|walk)|everyone go for a walk)$/,'walk','全家出門散步'],
+  [/^((?:看)?今天(?:要)?做什麼運動|(?:看)?今天(?:要)?練什麼|今天做什麼運動好呢?|今天要做什麼運動|what(?:'s| is) today['’]s workout|what exercise today|what workout today)$/,'idea','今日運動建議'],
   [/^((?:把)?燈(?:光)?(?:調)?暗(?:一點)?|暗一點|dim (?:the )?lights(?: a little)?)$/,'dim','調暗室內光線'],
   [/^((?:把)?燈(?:光)?(?:調)?亮(?:一點)?|亮一點|brighten (?:the )?lights(?: a little)?)$/,'bright','調亮室內光線']
 ];
@@ -15,7 +15,7 @@ export function understand(text,choice,last){
   if(isQuestion(input)&&!/什麼/.test(input))return {error:'這是問句，想做什麼直接說就好'};
   const steps=[];
   let subject=choice;
-  const parts=input.replace(/^(主人|爸爸|瑪吉|莎拉)[，,、\s]+(?=.)/,'$1').replace(/^(先|first )/,'').split(/然後|接著|再(?!(?:來)?一次)|\b(?:and )?then\b/);
+  const parts=input.replace(/^(主人|爸爸|瑪吉|莎拉)[，,、\s]+(?=.)/,'$1').replace(/^(先|再(?!來|一次|見)|first )/,'').split(/然後|接著|再(?!說|(?:來)?一次)|\b(?:and )?then\b/);
   for(const [index,raw] of parts.entries()){
     const s=raw.trim().replace(/^[,、 ]+|[,、 ]+$/g,'').replace(/^(請|please )/,'');
     const change=s.match(/^(?:換成?|改成|switch to |try )(瑪吉|莎拉|maggie|sarah?)$/);
@@ -30,6 +30,8 @@ export function understand(text,choice,last){
         steps.push(...repeat);subject=prior.dog??subject;
       }
     }else{
+      // There is no button that only ends a walk: say what does.
+      if(/^(?:我們)?回家(?:吧|了)?$/.test(s))return {error:'要結束散步或正在做的事，說「停止」',options:['停止']};
       const forms=variants(s),prior=(steps.at(-1)??last?.at(-1))?.kind;
       let device;
       for(const v of forms)if(device=homeIntent(v,prior))break;
