@@ -83,9 +83,14 @@ export function installControls(host,ownerCamera,fpv){
     line.textContent=cameraLine(cameraChoice.id,reason||refusal(cameraChoice.id==='auto'?'owner':cameraChoice.id));
   }
   const inHome=()=>!!find('.fpv-hud:not([hidden])');
+  // Between the overview and indoors the lens would have to pass through the front wall: a short fade.
+  const fade=()=>{
+    if(globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches)return;
+    find('canvas')?.animate?.([{opacity:0},{opacity:1}],{duration:450,easing:'ease-in'});
+  };
   // Walk in and stand him in front of the lens, as 定位跟隨 does from the overview.
   function indoors(){
-    if(!inHome())find('#bfpv').click();
+    if(!inHome()){find('#bfpv').click();fade();}
     if(!inHome())return false;
     if(find('.fpv-events .avatar')?.getAttribute('aria-pressed')!=='true')find('.fpv-events .avatar').click();
     return true;
@@ -115,7 +120,7 @@ export function installControls(host,ownerCamera,fpv){
     }
     const active=()=>!!find('.fpv-hud:not([hidden])');
     if(action==='overview'){
-      if(active())find('[data-action="exit"]')?.click();
+      if(active()){find('[data-action="exit"]')?.click();fade();}
       find('#breset').click();show('');return;
     }
     if(!active())find('#bfpv').click();
