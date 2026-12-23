@@ -23,6 +23,12 @@
 #companionBook :is(small,footer){font:600 13px system-ui;color:#755038}
 #companionBook button{padding:6px 12px;min-height:44px;min-width:44px;border:1px solid #dbccac;background:white;color:#28584a;border-radius:12px;font:600 15px system-ui}
 #companionBook .totals{background:#24594d;color:white;border-radius:12px;padding:10px 14px}
+#companionBook .daily-film{padding:12px 16px;background:#e9f0e5;border-radius:16px}
+#companionBook .daily-film h3{margin:0 0 8px;font:700 20px/1.4 serif}
+#companionBook .film-frame{min-height:72px;padding:12px;background:#fffaf0;border-radius:12px;text-align:center}
+#companionBook .film-frame p{margin:6px}
+#companionBook .film-frame img{display:block;max-height:260px;max-width:100%;margin:auto;object-fit:contain;border-radius:8px}
+#companionBook .film-controls{display:flex;justify-content:center;gap:10px;margin-top:10px}
 #companionBook article{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;margin:20px 0}
 #companionBook ol{margin:0;padding:0;max-height:40dvh;overflow:auto;background:repeating-linear-gradient(transparent 0 39px,#dfd9c7 39px 40px);line-height:40px;list-style:none}
 #companionBook time{font:600 14px monospace;color:#986335;margin-right:12px}

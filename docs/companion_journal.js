@@ -1,4 +1,4 @@
-import {captureView,restoreView} from './life_timeline.js';
+import {captureView,restoreView,reelFrames,createReelPlayer} from './life_timeline.js';
 
 const key='home3d.companion.today.v1';
 const pad=n=>String(n).padStart(2,'0');
@@ -71,15 +71,29 @@ export function installJournal(ctx,openButton){
   const page=document.createElement('dialog');
   page.id='companionBook';page.setAttribute('aria-label','今日生活回顧');
   page.innerHTML=`<header><div><small></small><h2>今天的生活時間線</h2></div><button aria-label="關閉回顧">×</button></header>
-    <p class="totals"></p><article><ol aria-label="今日活動時間線"></ol><section aria-label="今日留影"></section></article>
+    <section class="daily-film" aria-label="每日短片"><h3>每日短片</h3><div class="film-frame" role="status" aria-live="polite">精選活動和今日留影會在這裡播放。</div>
+    <div class="film-controls"><button type="button" data-film-play>播放</button><button type="button" data-film-pause>暫停</button><button type="button" data-film-replay>重播</button></div></section>
+    <p class="totals"></p><article><ol aria-label="今日活動時間線"></ol><section class="still-gallery" aria-label="今日留影"></section></article>
     <footer><span></span><button></button><button>清除今天</button></footer>`;
   ctx.stage.append(page);
-  const q=s=>page.querySelector(s),[close,toggle,clear]=page.querySelectorAll('button');
+  const q=s=>page.querySelector(s),close=q('header button'),toggle=q('footer button:nth-of-type(1)'),clear=q('footer button:nth-of-type(2)');
+  let player;
+  const stopFilm=()=>{player?.close();player=undefined;};
+  const playFilm=(restart=false)=>{
+    const data=book.read(),frames=reelFrames(data.entries,data.photos),screen=q('.film-frame');
+    if(!frames.length){screen.textContent='今天還沒有活動或留影。開始記錄後，精選活動會成為短片片段。';return;}
+    if(restart||!player){player?.close();player=createReelPlayer({frames,onFrame(frame,index){
+      screen.replaceChildren();
+      const caption=document.createElement('p');caption.textContent=`${frame.time}　${frame.title}（${index+1}/${frames.length}）`;screen.append(caption);
+      if(frame.photo){const image=document.createElement('img');image.src=frame.photo;image.alt='今日生活短片中的家中留影';screen.prepend(image);}
+    }});}
+    player.play();
+  };
   const render=()=>{
     const {day,entries,photos,enabled,persistent}=book.read();
     q('small').textContent=day.replaceAll('-',' . ')+'　／　只存本機';
     q('.totals').textContent=Object.entries(kinds).map(([k,v])=>v+' '+entries.filter(e=>e.kind===k).length).join('　');
-    q('ol').replaceChildren();q('section').replaceChildren();
+    q('ol').replaceChildren();q('.still-gallery').replaceChildren();
     if(!entries.length)q('ol').textContent='按「開始記錄」後，今天的活動會出現在這裡。';
     for(const e of [...entries].reverse()){
       const li=document.createElement('li'),stamp=document.createElement('time'),label=document.createElement('span');
@@ -91,16 +105,20 @@ export function installJournal(ctx,openButton){
       };li.append(jump);}
       q('ol').append(li);
     }
-    if(!photos.length)q('section').textContent='到「鏡頭」拍照，把這一刻留在本機相簿。';
+    if(!photos.length)q('.still-gallery').textContent='到「鏡頭」拍照，把這一刻留在本機相簿。';
     for(const p of [...photos].reverse()){
       const frame=document.createElement('figure'),img=document.createElement('img');
-      img.src=p.src;img.alt='家中留影';frame.append(img,'家中留影　'+p.time);q('section').append(frame);
+      img.src=p.src;img.alt='家中留影';frame.append(img,'家中留影　'+p.time);q('.still-gallery').append(frame);
     }
     q('footer span').textContent=persistent?'只存本機・最近四張縮圖':'儲存空間不足或不可用・變更僅留本頁';
     toggle.textContent=enabled?'暫停記錄':'開始記錄';
     clear.disabled=!entries.length&&!photos.length;
   };
   close.onclick=()=>page.close();
+  page.addEventListener('close',stopFilm);
+  q('[data-film-play]').onclick=()=>playFilm();
+  q('[data-film-pause]').onclick=()=>player?.pause();
+  q('[data-film-replay]').onclick=()=>playFilm(true);
   toggle.onclick=()=>{book.toggle();render();};
   clear.onclick=()=>{if(confirm('清除今日手帳和縮圖？')){book.clear();render();}};
   openButton.onclick=()=>{render();page.showModal();};
