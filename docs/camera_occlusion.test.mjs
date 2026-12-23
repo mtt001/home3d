@@ -153,3 +153,15 @@ test('the workout view starts on the side that does not have the screens on the 
   const at=dislike=>createFormView().frame(normal,{state,dt:.1,point:{x:0,y:0},yaw:0,orbit:{yaw:0,pitch:0,scale:1},clip:()=>1,dislike,still:true}).dx;
   assert.ok(at(side=>side>0?3:0)*at(side=>side<0?3:0)<0);
 });
+test('a tall cabinet just under the lens fades; a counter it looks down on stays',{skip:!three},async()=>{
+  const T=await import(pathToFileURL(three).href);
+  const camera=new T.PerspectiveCamera(45,4/3),material=new T.MeshBasicMaterial();
+  const piece=(id,h,x)=>{const g=new T.Group(),m=new T.Mesh(new T.BoxGeometry(50,h,84),material);
+    m.position.y=h/2;g.add(m);g.position.set(x,0,0);g.userData.id=id;return g;};
+  // 廚房-13 is 157 cm with its shelves; the fridge shot puts the lens about 20 cm over it.
+  const cabinet=piece('廚房-13',157,0),counter=piece('counter',92,200);
+  const lens=createLensGuard(T,camera,()=>[cabinet,counter]);
+  camera.position.set(0,182,0);assert.deepEqual(lens(),[cabinet.children[0]]);
+  camera.position.set(200,125,0);assert.deepEqual(lens(),[],'the counter stays');
+  camera.position.set(0,230,0);assert.deepEqual(lens(),[],'far above, it is only furniture seen from above');
+});
