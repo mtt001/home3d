@@ -458,7 +458,11 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
   const button=globalThis.document?.createElement('button');
   if(button){
     button.type='button';button.textContent='略過照護 ▸▸';button.hidden=true;button.className='care-skip';
-    button.style.cssText='position:absolute;right:14px;bottom:96px;z-index:43;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid #a46e4030;background:#fffaf2f0;color:#49361f;font:600 15px system-ui';
+    const style=document.createElement('style');
+    // On touch screens the round mic button is taller: sit above it, not on it.
+    style.textContent='.care-skip{position:absolute;right:14px;bottom:96px;z-index:43;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid #a46e4030;background:#fffaf2f0;color:#49361f;font:600 15px system-ui}'+
+      '.care-skip[hidden]{display:none}html.as-touch .care-skip{bottom:116px}@media(any-pointer:coarse){.care-skip{bottom:116px}}';
+    host.append(style);
     button.onclick=()=>{care.skip();wash.bath.skip();};host.append(button);
   }
   function run(what,dogs,options={}){
