@@ -501,7 +501,7 @@ test('R7: the HUD workout list renders both names, highlights the running row, h
 test('R7: fpv.workoutState is null when idle and {active, move, x, y, yaw, space} while working; index passes it to the dogs', () => {
   const fpv = readFileSync(new URL('./fpv.js', import.meta.url), 'utf8');
   const index = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  assert.match(fpv, /get workoutState\(\)\{return active&&point&&lastWorkoutMove\?\{active:true,move:lastWorkoutMove,x:point\.x,y:point\.y,yaw,space:WORKOUT_SPACE\}:null;\}/);
+  assert.match(fpv, /get workoutState\(\)\{return active&&point&&lastWorkoutMove\?\{active:true,move:lastWorkoutMove,x:point\.x,y:point\.y,yaw,space:reachSpace\(exercise\.routine\)\}:null;\}/);
   assert.match(fpv, /hud\.setWorkout\(workout\.phase === 'on' \? exState : null, exercise\.routine\)/);
   assert.match(index, /workout:\(\)=>fpv\.workoutState/);
   assert.deepEqual(Object.keys(SPACE).sort(), ['ahead', 'behind', 'half']);

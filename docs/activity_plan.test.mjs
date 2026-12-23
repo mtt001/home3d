@@ -209,6 +209,16 @@ test('somebody takes him away: the plan waits for 繼續',()=>{
   h.plans.actions.resume();assert.equal(h.live.length,2);
 });
 
+test('a plan that only waits for an answer or 繼續 lets him live on, and go to bed at 22:00',()=>{
+  let h=house();
+  h.say('喝水然後看書');h.live[0].t.cancel();h.run(2);
+  assert.ok(h.plans.paused);assert.equal(h.fpv.held,false,'paused');
+  h.plans.actions.resume();h.run(1);assert.equal(h.fpv.held,true,'running again');
+  h=house();
+  h.plans.go([{unclear:true,label:'?',options:[]},{kind:'drink',label:'喝水'}]);h.run(2);
+  assert.equal(h.fpv.held,false,'asking');
+});
+
 test('at night a step that wakes the dogs is explained and skipped',()=>{
   assert.ok(night(Date.UTC(2026,11,24,13)));assert.ok(!night(Date.UTC(2026,11,24,6)));
   const h=house(23);

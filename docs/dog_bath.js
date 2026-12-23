@@ -136,6 +136,7 @@ export function createBath(ctx,props=null){
     }
     const s=step(),fpv=ctx.fpv,owner=fpv.playOwner,b=ctx.brain();
     if(!owner||!b||b.guiding)return end('fail','目前不在室內活動');
+    if(quietHour(ctx.hour()))return end('fail',QUIET);   // 21:00 can pass in the middle of it
     if(fpv.workoutState&&s.id!=='ready')return end('fail','主人去運動了');
     if(ctx.busy?.()&&s.id!=='ready')return end('fail','主人去做別的事了');
     if(mine&&!b.ownsMove(mine))return end('fail',NAMES[dog]+'跑開了');

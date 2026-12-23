@@ -149,7 +149,8 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
   function tick(){
     if(!active())return;
     const at=now(),dt=globalThis.document?.hidden?0:Math.min(1,(at-last)/1000);last=at;
-    ctx.fpv.holdLife?.(true);
+    // Only while something runs: waiting for 繼續 or an answer, he lives on and still goes to bed.
+    ctx.fpv.holdLife?.(!paused&&current?.state!=='ask');
     const it=current;
     if(!it){
       if(away&&walking())goIn(items.find(i=>i.state==='wait')??{},dt);

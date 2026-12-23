@@ -24,7 +24,7 @@ function world({hour=10,was=null}={}){
   const tick=(dt=.1)=>{gesture=null;brain.update(dt);if(goal){Object.assign(owner,goal);goal=null;}bath.tick(dt);};
   const dog=id=>brain.poses.find(p=>p.id===id);
   tick();
-  return {bath,brain,owner,tick,dog,rigs,shown,resumed,fpv,get gesture(){return gesture;}};
+  return {clock(h){hour=h;},bath,brain,owner,tick,dog,rigs,shown,resumed,fpv,get gesture(){return gesture;}};
 }
 function play(w,each,limit=1500){
   const seen=[];
@@ -106,5 +106,16 @@ test('quiet hours 21:00-06:00: no bath, no dryer, and it says why',()=>{
     const w=world({hour:22});
     assert.equal(w.bath.start(kind,{dog:ID[0]}),QUIET);
     assert.ok(!w.bath.active&&!w.brain.isPlaying(ID[0]));
+  }
+});
+
+test('21:00 passing in the middle of a bath stops it: the water and the dryer are put away',()=>{
+  for(const [kind,step] of [['bath','lather'],['dry','blow'],['bath','lead']]){
+    const w=world({hour:20,was:'read'});
+    assert.equal(w.bath.start(kind,{dog:ID[0]}),'');
+    until(w,step);w.clock(21);w.tick();
+    assert.ok(!w.bath.active,kind+' still running at 21:00 in '+step);
+    assert.equal(w.shown.on,false);assert.deepEqual(w.resumed,[]);
+    assertOut(w);
   }
 });

@@ -91,19 +91,34 @@ test('a command before the first picture waits, runs once ready, and only the ne
   for(let i=0;i<20;i++)t.mock.timers.tick(100);
   assert.deepEqual(ran,['time1200']);assert.equal(second.state,'done');
 });
-test('the waiting command can be cancelled and gives up after 20 s',async t=>{
+test('a slow first picture never loses the command: it says it is waiting and runs when the picture is there',async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date']});
   const {runPlan}=await import('./nl_actions.js');
-  const data={};globalThis.document={documentElement:{dataset:data}};
+  const data={};globalThis.document={documentElement:{dataset:data},querySelector:()=>null};
   t.after(()=>{delete globalThis.document;});
-  const ran=[],ctx={allowed:()=>true,fpv:{},play:{},solar:()=>ran.push(1)};
+  const ran=[],ctx={allowed:()=>true,fpv:{},play:{},solar:s=>ran.push(s.minute)};
   const cancelled=runPlan(parse('早上七點').steps,ctx);
   cancelled();assert.equal(cancelled.ticket.state,'cancel');
   const late=runPlan(parse('晚上八點').steps,ctx).ticket;
+  for(let i=0;i<900;i++)t.mock.timers.tick(100);
+  assert.equal(late.state,'running');assert.match(late.detail,/還在準備.*好了就執行/);
+  data.home3dDrawn='true';for(let i=0;i<20;i++)t.mock.timers.tick(100);
+  assert.deepEqual(ran,[1200]);assert.equal(late.state,'done');
+});
+test('a page that failed to load, or a part that never arrives, still ends the wait',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const {runPlan}=await import('./nl_actions.js');
+  const data={};let failed=null;
+  globalThis.document={documentElement:{dataset:data},querySelector:()=>failed};
+  t.after(()=>{delete globalThis.document;});
+  const ctx={allowed:()=>true,fpv:{},play:{},solar(){}};
+  const broken=runPlan(parse('晚上八點').steps,ctx).ticket;
+  failed={};for(let i=0;i<5;i++)t.mock.timers.tick(100);
+  assert.equal(broken.state,'fail');assert.match(broken.detail,/載入失敗/);
+  failed=null;data.home3dDrawn='true';
+  const stuck=runPlan(parse('晚上八點').steps,{...ctx,loading:()=>true}).ticket;
   for(let i=0;i<210;i++)t.mock.timers.tick(100);
-  assert.equal(late.state,'fail');assert.match(late.detail,/還沒準備好/);
-  data.home3dDrawn='true';t.mock.timers.tick(1000);
-  assert.deepEqual(ran,[]);
+  assert.equal(stuck.state,'fail');assert.match(stuck.detail,/還沒準備好/);
 });
 test('a refusal after loading still fails at once',async()=>{
   const {runPlan}=await import('./nl_actions.js');
