@@ -1,9 +1,9 @@
 // Plan in walking seconds (stops do not advance the clock). Probe both
 // shoulders before starting an orbit, including the path back behind him.
-const PERIOD=50, FIRST=40, LENGTH=8, RAMP=2.7, ANGLE=2.54;
+const PERIOD=50, FIRST=40, LENGTH=8, RAMP=3.3, ANGLE=Math.PI;
 const ease=t=>t*t*(3-2*t);
 const weight=t=>ease(Math.min(1,t/RAMP,(LENGTH-t)/RAMP));
-const radius=w=>410-106*w;
+const radius=w=>410-196*w;
 
 export function planLead(leg,slot,clear){
   const speed=leg.length/leg.moveDuration;
@@ -43,7 +43,7 @@ export function leadClearance(index,metres,sight,ground,context){
   return (x,z,cx,cz)=>{
     if(!index)return false;
     const a=metres([x,0,z]),b=metres([cx,0,cz]);
-    a[1]=ground(a[0],a[2])+1.58;b[1]=ground(b[0],b[2])+1.6;
+    a[1]=ground(a[0],a[2])+1.58;b[1]=ground(b[0],b[2])+1.58;
     if(Math.abs(a[1]-b[1])>.9||sight(a,b))return false;
     if(context?.frontageSight){
       const tr=context.transform;
@@ -67,9 +67,9 @@ export function createLeadView(clear){
     const r=Math.hypot(view.camera[0]-x,view.camera[2]-z)*(1-w)+radius(1)*w;
     view.camera[0]=x-r*Math.cos(angle);
     view.camera[2]=z-r*Math.sin(angle);
-    view.camera[1]+=(y+162-view.camera[1])*w;
+    view.camera[1]+=(y+158-view.camera[1])*w;
     view.target[0]+=(x-view.target[0])*w;
-    view.target[1]+=(y+102-view.target[1])*w;
+    view.target[1]+=(y+91-view.target[1])*w;
     view.target[2]+=(z-view.target[2])*w;
     return view;
   }
