@@ -456,7 +456,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     await nextTask();
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     contact?.dispose();contact=createContactShadows({THREE:T,scene});
-    lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy,
+    lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy,path:route.p,
       resetShadows:()=>shadows.stop()});
     lighting.setTime(timeOfDay.value);
     previous=snapshot;recorded=false;departureFloor=parkedFloor;interior=interiorView();setFloor4(true);shadows.reset();resetQuality();
