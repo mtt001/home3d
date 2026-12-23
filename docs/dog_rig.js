@@ -986,6 +986,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
       leg.swing=theta;leg.raised=c.lift;
+      // Keep horizontal support through toe-off and just before touchdown.
+      leg.support=gallop*smoothstep(0,.17,c.lift);
+      leg.edge=gallop>.65&&c.lift>0&&c.lift<.17;
     });
     // Excitement drives the wag rate and amplitude. The brain may supply it; otherwise it follows the state.
     const target0=pose.viewTarget;
@@ -1006,7 +1009,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
     // Weight transfer: nose dips as the dog pushes off, rear squats and chest lifts as it brakes.
     if(dt>0){accel+=(clamp((speed*(moving?1:0)-prevSpeed)/dt,-400,400)-accel)*(1-Math.exp(-dt*6));prevSpeed=speed*(moving?1:0);}
-    const lean=Motion.stepSpring(leanSpring,clamp(-accel*.00018,-.07,.07)*(1-curl),dt,10,.8);
+    const lean=Motion.stepSpring(leanSpring,clamp(-accel*.00031,-.085,.085)*(1-curl),dt,13,.85);
+    // Positive yaw turns towards -Z. The waist bows outside the shoulder-haunch chord.
+    const bendTurn=clamp(turn*1.45,-2.65,2.65)*moveBlend*(1-folded);
+    root.userData.turnBend=bendTurn;
+    root.userData.pitchLean=lean;
     const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022+.068*gallop*Math.sin(gait-.4)-poseBlend.bodyZ)*moveBlend+climbPitch+lean;
     // The chest dips first (nose down), then the rear catches up and the back settles.
     setBodyPose(poseBlend.bodyY-.95*curl+Math.sin(elapsed*1.65)*h*(.004+curl*.01)+trotBounce-(foreGive+hindGive)*h*.04,
@@ -1101,7 +1108,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // The head leads into the turn and the shoulders lean in with speed.
     head.rotation.y+=clamp(turn*(.1*moveBlend+.09),-.34,.34)*(1-curl)-spineFlex*.8;
     body.rotation.x-=turn*.022*clamp(speed/75,0,1)*moveBlend;
-    root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h,dt,pose);
+    root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h,dt,pose,bendTurn);
     if(scratch){
       const tap=Math.sin(elapsed*19);
       head.rotation.x+=scratch*.32;
@@ -1162,15 +1169,19 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const drop=soleDrop(i,legs[i].swing),floorY=root.position.y+.1;
       hip.updateMatrix();
       paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
-      if(!planted){
+      if(!planted&&!legs[i].edge){
         contacts[i]=false;step.t=0;
         // A swinging paw clears the ground.
-        const under=floorY+drop+2.2*legs[i].raised*moveBlend-paw.y;
+        const under=floorY+drop+(2.2*legs[i].raised+1.2*legs[i].support)*moveBlend-paw.y;
         if(under>0){targetPaw.copy(paw);targetPaw.y+=under;hip.position.add(targetPaw.applyMatrix4(toBody).sub(paw.applyMatrix4(toBody)));}
         continue;
       }
       const lock=locks[i];
-      if(contacts[i]&&(lock.x-paw.x)**2+(lock.z-paw.z)**2>30)step.t=.1;
+      if(contacts[i]&&(lock.x-paw.x)**2+(lock.z-paw.z)**2>30){
+        // At high cadence the next frame is already in swing. Lift before
+        // releasing a stretched support rather than dragging the toe after it.
+        step.t=legs[i].edge?.075:.1;
+      }
       if(step.t>0){
         contacts[i]=false;
         const t=1-step.t/.1;
@@ -1181,7 +1192,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
       if(!contacts[i])lock.copy(paw);
       contacts[i]=true;
-      lock.y=floorY+drop;
+      lock.y=floorY+drop+(legs[i].edge?1.5*legs[i].support:0);
       targetPaw.copy(lock).applyMatrix4(toBody);
       step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,6);
       hip.position.add(step.offset);

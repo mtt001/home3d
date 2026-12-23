@@ -72,3 +72,53 @@ test('the gait looks the same at 30 and 60 frames a second',{skip},async()=>{
     }
   }
 });
+
+test('running pads stay fixed while the visible toes are within 8 mm of the floor',{skip},async()=>{
+  const T=await import(pathToFileURL(modulePath).href);
+  const {makeDogRig}=await import('./dog_rig.js');
+  for(const id of ['狗-1','狗-2'])for(const fps of [30,60,120]){
+    const {root,update}=makeDogRig(T,{id});
+    const hips=NAMES.map(n=>root.getObjectByName(n+'-hip'));
+    const held=[null,null,null,null];
+    let samples=0;
+    for(let i=1;i<=fps*4;i++){
+      const x=160*i/fps;
+      update(1/fps,{state:'chase',speed:160,x,y:0,heading:0,phase:x*2*Math.PI/35});
+      if(i<fps*.5)continue;
+      root.updateMatrixWorld(true);
+      hips.forEach((hip,k)=>{
+        let low=Infinity;
+        hip.traverse(m=>{
+          if(!m.isMesh||!m.layers.mask||m.userData.dogDetail)return;
+          const p=m.geometry.attributes.position.array,e=m.matrixWorld.elements;
+          for(let j=0;j<p.length;j+=3)low=Math.min(low,p[j]*e[1]+p[j+1]*e[5]+p[j+2]*e[9]+e[13]);
+        });
+        if(low>=.8){held[k]=null;return;}
+        const pad=new T.Vector3((id==='狗-1'?24:23)*(k<2?.045:-.023),-42*.401,0).applyMatrix4(hip.matrixWorld);
+        if(held[k])samples++;
+        held[k]??=pad;
+        assert.ok(Math.hypot(pad.x-held[k].x,pad.z-held[k].z)<.15,id+' '+fps+' '+k+' '+i);
+      });
+    }
+    assert.ok(samples>fps);
+  }
+});
+
+test('turns bow the waist both ways and a stop reverses the starting lean',{skip},async()=>{
+  const T=await import(pathToFileURL(modulePath).href);
+  const {makeDogRig}=await import('./dog_rig.js');
+  for(const id of ['狗-1','狗-2']){
+    const {root,update}=makeDogRig(T,{id});
+    let heading=0;
+    for(let i=0;i<150;i++){
+      const speed=Math.min(75,i*4,Math.max(0,(130-i)*4));
+      heading+=(i<60?1:-1)/30;
+      update(1/30,{state:speed?'walk':'stand',speed,heading});
+      const {pitchLean,turnBend}=root.userData;
+      if(i===15)assert.ok(pitchLean<-.02);
+      if(i===50)assert.ok(turnBend<-1);
+      if(i===100)assert.ok(turnBend>1);
+      if(i===130)assert.ok(pitchLean>.02);
+    }
+  }
+});
