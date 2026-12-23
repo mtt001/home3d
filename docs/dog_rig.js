@@ -645,7 +645,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const tugShake=Motion.makeSpring();
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
-  let prevSpeed=0,accel=0,breathPhase=0,winded=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
+  let prevSpeed=0,accel=0,breathPhase=0,winded=0,puff=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
   const footOffsets=legs.map(()=>0);
   const blinkRanges=[];
   {
@@ -787,7 +787,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const WALK=[0,Math.PI,Math.PI*.5,Math.PI*1.5];
   // A pivot can exhaust the paw lock before the normal swing. Take
   // a short recovery step instead of teleporting the planted pad.
-  const recovery=legs.map(()=>({t:0,offset:new THREE.Vector3()}));
+  const recovery=legs.map(()=>({t:0,carry:0,offset:new THREE.Vector3()}));
   // A toe can still be vertically above its mark through lift-off and
   // touchdown without bearing weight. Keep the mark across those frames.
   const marked=[false,false,false,false];
@@ -836,7 +836,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const legCycle=(angle,out,duty)=>{
     const u=((angle/(Math.PI*2))%1+1)%1;
     if(u<duty){out.x=1-2*u/duty;out.lift=0;}
-    else{const v=(u-duty)/(1-duty);out.x=-Math.cos(Math.PI*v);out.lift=Math.sin(Math.PI*v);}
+    // In the swing the paw leaves and lands at rest on the ground, not moving with the body:
+    // from where the dog is, it first trails a little further and reaches a little past its mark.
+    else{const v=(u-duty)/(1-duty);out.x=-1+2/duty*(v*v*(3-2*v)-(1-duty)*v);out.lift=Math.sin(Math.PI*v)**.6;}
     return out;
   };
   const cycleOut={x:0,lift:0};
@@ -926,7 +928,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const descending=pose.sofa==='downhill'&&flying;
     const inAir=flying&&(!descending||flight<.9);
     const touchdown=wasFlying&&!inAir;
-    if(touchdown){impact=LAND;for(const ear of earFlop)ear.az.v-=3.5;}
+    if(touchdown){impact=LAND;for(const ear of earFlop)ear.az.v-=3.5;tailZ.v+=3.2;}
     wasFlying=inAir;
     const landed=impact>0?1-impact/LAND:0,pulse=(a,b)=>landed>a&&landed<b?Math.sin(Math.PI*(landed-a)/(b-a)):0;
     const foreGive=impact>0?pulse(0,.65):0,hindGive=impact>0?pulse(.3,1):0;
@@ -977,7 +979,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const offset=run+wrapAngle(BOUND[i]-run)*stairsBlend, c=legCycle(gait+offset-Math.PI/2,cycleOut,duty);
       // Flex only the free limb. A squared envelope has zero velocity at contact.
       if(leg.skin?.swing)leg.skin.swing.value=c.lift*c.lift*moveBlend*(.38+.62*gallop);
-      leg.planted=moving&&c.lift===0&&moveBlend>.75&&!flying&&!crouch;
+      leg.planted=moving&&c.lift===0&&moveBlend>.3&&!flying&&!crouch;
       leg.hip.position.copy(baseHip[i]);
       leg.hip.rotation.x=0;
       const still=leg.front?poseBlend.front:poseBlend.rear;
@@ -1046,6 +1048,14 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // The tongue tip rides the existing fetch socket. No edits to either sculpt.
     const lick=pose.activity==='lick'&&!pose.quietBlocked&&!pose.playMood&&!pose.sound&&!pose.reply?
       Math.sin(Math.PI*clamp((beat-.28)/.5,0,1))**2:0;
+    // Out of breath after a run: the jaw works on the sculpt's own tongue, in time with a quick breath.
+    // "puff" builds up over a second or two of running (a walk never does) and fades in a few seconds.
+    const running=moving?smoothstep(95,150,speed):0;
+    puff+=(running-puff)*(1-Math.exp(-dt*(running>puff?1.2:.32)));
+    const pant=!lick&&!moving&&!yawnAmt&&!pose.activity&&!pose.sofa&&!pose.mealBite&&!pose.petHand&&state!=='eat'?
+      smoothstep(.1,.4,puff)*(1-curl):0;
+    const huff=.5+.5*Math.sin(elapsed*Math.PI*2*(isSara?3.1:3.4));
+    root.userData.pant=pant;
     const tip=root.userData.lickTip;
     if(tip)tip.visible=lick>.001;
     if(tip?.visible){
@@ -1198,16 +1208,29 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const {hip,front,planted}=legs[i];
       const step=recovery[i];
       const onFoot=moving&&stepTurn<.1&&moveBlend>.3&&!flying&&!crouch&&folded<.01;
-      if(!onFoot){marked[i]=contacts[i]=false;step.t=0;continue;}
+      if(!onFoot){marked[i]=contacts[i]=false;step.t=step.carry=0;continue;}
       const drop=soleDrop(i,legs[i].swing);
       hip.updateMatrix();
       paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
       // Query the tread under the planted pad, not under the moving chest.
       const lock=locks[i],sample=contacts[i]&&planted?lock:paw;
       const ground=pose.pawFloor?.(sample.x,sample.z);
-      const floorY=root.position.y+.1+(Number.isFinite(ground)?clamp(ground-root.position.y,-10,10):0);
+      // Without a sampled tread the ground is the plane the body is pitched to (a slope outdoors).
+      rollUp.set(0,1,0).applyQuaternion(root.quaternion);
+      const slope=Number.isFinite(ground)?clamp(ground-root.position.y,-10,10):
+        clamp(-(rollUp.x*(sample.x-root.position.x)+rollUp.z*(sample.z-root.position.z))/rollUp.y,-10,10);
+      const floorY=root.position.y+.1+slope;
       if(!planted&&!legs[i].edge){
+        // Ease out what held the paw, so it does not jump as it lifts off.
+        if(marked[i])step.carry=1;
         marked[i]=contacts[i]=false;step.t=0;
+        if(step.carry>0){
+          const k=smoothstep(0,1,step.carry);
+          hip.position.x+=step.offset.x*k;hip.position.z+=step.offset.z*k;
+          hip.updateMatrix();
+          paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
+          step.carry=Math.max(0,step.carry-dt/.16);
+        }
         // A swinging paw clears the ground.
         const under=floorY+drop+(2.2*legs[i].raised+1.2*legs[i].support)*moveBlend-paw.y;
         if(under>0){targetPaw.copy(paw);targetPaw.y+=under;hip.position.add(targetPaw.applyMatrix4(toBody).sub(paw.applyMatrix4(toBody)));}
@@ -1221,8 +1244,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(step.t>0){
         marked[i]=contacts[i]=false;
         const t=1-step.t/.1;
-        hip.position.addScaledVector(step.offset,1-smoothstep(0,1,t));
-        hip.position.y+=1.8*Math.sin(t*Math.PI);
+        // Across only once it is up, so the toes do not drag on the way.
+        hip.position.addScaledVector(step.offset,1-smoothstep(.2,.8,t));
+        hip.position.y+=2.6*Math.sin(t*Math.PI)**.5;
         step.t=Math.max(0,step.t-dt);
         continue;
       }
@@ -1232,6 +1256,18 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       targetPaw.copy(lock).applyMatrix4(toBody);
       step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,pose.pawFloor?11:6);
       hip.position.add(step.offset);
+    }
+    // Starting, stopping and cornering blend the stride in and out; a tilted paw
+    // hung its toes under the floor there. Lift only what dips (never drag it sideways).
+    // Level ground only: on a slope or stairs one flat height would be wrong.
+    const level=Math.abs(root.rotation.x)<.02&&Math.abs(root.rotation.z)<.02&&Math.abs(climbRate)<4;
+    if(moveBlend>.01&&!flying&&!crouch&&!pose.pawFloor&&level){
+      body.updateWorldMatrix(true,false);
+      const vertical=body.matrixWorld.elements[5],surface=root.matrixWorld.elements[13]+.05*vertical;
+      if(vertical>1e-6)for(const {hip} of legs){
+        const gap=(surface-minLegY(hip))/vertical;
+        if(gap>0)hip.position.y+=gap;
+      }
     }
     // The seat elevation is already on root. Keep the pads still as the
     // sleeping torso breathes and curls. Use world Y to include parent scaling.
@@ -1388,7 +1424,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     const ear=(pose.reply?.weight||0)*.35+confidence+.45*excite-.6*yawnAmt+.32*body.rotation.x;
     earFold+=(ear-earFold)*(1-Math.exp(-dt*13));
-    head.userData.flex?.(earFold,yawnAmt,Math.max(curl,doze,Math.sin(blink*Math.PI/.18)));
+    head.userData.flex?.(earFold,Math.max(yawnAmt,pant*(.12+.45*huff)),Math.max(curl,doze,Math.sin(blink*Math.PI/.18)));
     root.userData.furStep?.(dt,pose);
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
