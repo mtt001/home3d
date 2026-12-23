@@ -51,6 +51,7 @@ import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip,createLimbCapsules} from '../avatar_leashes.js';
 const OWNER_TURN=5,DOG_TURN=6;   // rad/s: the fastest either turns round on the spot
 const DOG_TROT=220;              // cm/s: the fastest a dog goes on the street
+const DOG_HALF_CM=24,SOLE_CM=8,UNEVEN_CM=4; // a dog's eased floor reaches less far; above this spread his shoes are put on the treads
 const smoothRamp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,interiorView=()=>null,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
   const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
@@ -353,6 +354,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(!route.path3d)route=prepareJourneyRoutes(sourceWorld)[routeIndex];
     await nextTask();
     const coords=journeyCoordinates(tr,cx,cy),ground=createJourneyGround(w.context.data,w.context.ground);groundAt=ground;onStairsAt=stairsIndex(w.context.data.roads);
+    {const [a,,b]=tr.sceneToWorld(0-cx,0,0-cy,cx,cy);footing.x=a;footing.z=b;footing.up=tr.worldToScene(0,0,0,cx,cy)[1];}
     const attractions=[...(sourceWorld.details?.points??[]).filter(p=>p.class==='natural=tree'),
       ...(sourceWorld.details?.derived??[]).filter(p=>p.class==='street_lamp')]
       .map(p=>coords.toScene(p.p[0],ground(...p.p),p.p[1]));
@@ -477,6 +479,22 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const gaitFeeds=[createGaitFeed(),createGaitFeed()],dogTurns=[createHeadingSmoother({rate:9}),createHeadingSmoother({rate:9})];
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
+  // Outdoor floor under the owner: built once, so a frame allocates nothing new of its own.
+  const dogFace=[1,0],footing={x:0,z:0,up:0,offset:0,dx:1,dz:0,spread:{value:0},at:null};
+  // Scene cm under (sx,sz): the path's ground (with the footbridge ramps), or the real floor over it.
+  footing.at=(sx,sz,offset,detail)=>{
+    const wx=footing.x+sx/100,wz=footing.z+sz/100,base=groundAt(wx,wz)+journey.deckLift(wx,wz);
+    if(!detail)return base*100+footing.up;
+    const top=walkSurface.surface?.(world.world.context,wx,wz,base)??base;
+    return Math.max(top*100+footing.up,base*100+footing.up+offset);
+  };
+  footing.ground=(sx,sz)=>footing.at(sx,sz,0,false);
+  // A sole (or a paw) bridges the narrow joint between two stepping stones: the higher of its two ends and its middle.
+  footing.sole=(sx,sz,offset,dx,dz)=>Math.max(footing.at(sx,sz,offset,true),
+    footing.at(sx+dx*SOLE_CM,sz+dz*SOLE_CM,offset,true),footing.at(sx-dx*SOLE_CM,sz-dz*SOLE_CM,offset,true));
+  footing.floor=(sx,sz)=>footing.sole(sx,sz,footing.offset,footing.dx,footing.dz);
+  footing.tread=Object.assign((sx,sz)=>footing.floor(sx+cx,sz+cy)-footing.tread.y,{y:0});
+  footing.dogSole=(sx,sz)=>footing.sole(sx,sz,0,dogFace[0],dogFace[1]);
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5}),ownerTurn=createHeadingSmoother({rate:14});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
   const overheadHold=createOverheadHold(),clipAim=createClipAim(),crossingBlend=createCrossingBlend();
@@ -544,6 +562,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const top=detail ? (walkSurface.surface?.(world.world.context,wx,wz,base)??base) : base;
       return transform.worldToScene(wx,top,wz,cx,cy)[1];
     };
+    // The dogs ride the eased floor too (a riser lifted a dog 8 cm a frame), along the way each one faces.
+    const dogFloor=(sx,sz)=>walkSurface.bodyFloor(footing.dogSole,sx,sz,dogFace[0],dogFace[1],DOG_HALF_CM,null,2);
     const homes=['狗-1','狗-2'].map((id,i)=>{
       const item=model.furniture?.find(x=>x.id===id);
       return [item?.x??770+i*65,0,item?.y??255+i*45];
@@ -653,8 +673,18 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     });
     // Lateral avoidance can step onto a different tread from the centre line.
     const outdoor=s.type==='outdoor-route'&&!!groundAt;
-    const ownerFloor=outdoor ? Math.max(y,sceneHeight(px+cx,pz+cy)) : y;
-    if(outdoor)s.position[1]=ownerFloor;
+    // Over steps and edges his hips and the camera follow an eased floor (walk_surface.bodyFloor); the shoes are put on
+    // the real treads below. `y` already carries the path's own height above the ground.
+    let ownerFloor=y,uneven=false;
+    if(outdoor){
+      footing.offset=(y-footing.ground(px+cx,pz+cy))||0;
+      footing.dx=Math.cos(bodyHeading);footing.dz=Math.sin(bodyHeading);
+      ownerFloor=walkSurface.bodyFloor(footing.floor,px+cx,pz+cy,footing.dx,footing.dz,
+        walkSurface.BODY_HALF_CM,footing.spread);
+      uneven=footing.spread.value>UNEVEN_CM;
+      footing.tread.y=ownerFloor;
+      s.position[1]=ownerFloor;
+    }
     avoidDebug?.show(s.type==='outdoor-route');
     if(avoidDebug&&s.type==='outdoor-route')avoidDebug.place([s.position,...dogPositions]);
     rigs.forEach((rig,i)=>{
@@ -676,12 +706,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       // Outdoors each dog stands on the terrain under its own paws (not on the owner's trail
       // height) and tilts with the slope; indoors and in lifts the level stays flat.
       const onGround=groundAt&&s.type==='outdoor-route'&&!indoorOut&&!free.free;
-      const stance=onGround?dogGroundPose(sceneHeight,dx,dz,faceYaw):null;
+      if(onGround){dogFace[0]=Math.cos(faceYaw);dogFace[1]=Math.sin(faceYaw);}
+      const stance=onGround?dogGroundPose(dogFloor,dx,dz,faceYaw):null;
       rig.root.rotation.order='YZX';
-      // On the ramps on and off a raised footbridge deck the dogs climb with the owner (journey_deck.js).
-      const deckLift=stance?journey.deckLift(...(([a,,b])=>[a,b])(transform.sceneToWorld(dx-cx,0,dz-cy,cx,cy)))*100:0;
-      // Nearest-deck and terrain queries can disagree at a bridge seam.
-      const height=stance?stance.y+deckLift:dy;
+      // (the footbridge ramps of journey_deck.js are part of that floor)
+      const height=stance?stance.y:dy;
       const rise=height-rig.root.position.y;
       const footY=stance && elapsed>0 && elapsed<=.5 ?
         rig.root.position.y+Math.max(-240*elapsed,Math.min(240*elapsed,rise)) : height;
@@ -716,7 +745,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       stairAt:s.type==='stairs'?Object.assign((sx,sz)=>{
         const top=steps.shoeSurface?.(sx+cx,sz+cy,y);
         return top==null?null:top-y;
-      },{y}):null,
+      },{y}):uneven?footing.tread:null,
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
@@ -777,7 +806,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const retreat=65+Math.max(0,Math.min(155,lag-115));
       c[0]-=fx*retreat;
       c[2]-=fz*retreat;
-      c[1]=Math.max(ownerFloor+221,sceneHeight(c[0],c[2])+155);
+      c[1]=Math.max(ownerFloor+221,walkSurface.bodyFloor(sceneHeight,c[0],c[2],fx,fz)+155);
       view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov,share:.90,bottomInset:.11});
     }
     // At a signal the view eases over to the signal and back (never a one-frame swing).

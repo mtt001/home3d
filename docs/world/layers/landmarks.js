@@ -292,7 +292,10 @@ function trailPiece(b,f,ground,tops){
     let yl=Math.max(ground(...l),ground(...L))+.19,yr=Math.max(ground(...r),ground(...R))+.19;
     const bulge=Math.max(0,ground(...center)+.19-(yl+yr)/2);yl+=bulge;yr+=bulge;
     const vl=q=>[q[0],yl,q[1]],vr=q=>[q[0],yr,q[1]];
-    tops.push([vl(l),vr(r),vr(R),vl(L)]);
+    // The walk floor has no joints: only the drawn treads are inset. A 3 cm joint left in the floor dropped him to the
+    // ground and back up within two frames.
+    const floor=(edge,at,y)=>{const q=mix(edge[0],edge[1],at);return [q[0],y,q[1]];};
+    tops.push([floor(f.left,t,yl),floor(f.right,t,yr),floor(f.right,u,yr),floor(f.left,u,yl)]);
     b.quad(vl(l),vr(r),vr(R),vl(L),steep?(i%2?STONE:0xa6a092):(i%2?WOOD:0xa5744b));
     const low=(q,y)=>[q[0],Math.min(y-.12,ground(...q)-.03),q[1]];
     b.quad(vl(l),vr(r),low(r,yr),low(l,yl),steep?STONE:EDGE);

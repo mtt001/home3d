@@ -48,3 +48,19 @@ export function surface(context,x,z,base){
   }
   return base;
 }
+// The body's line over a stepped floor: the mean floor along the way it is heading, weighted towards the middle, so a
+// riser becomes a short slope for hips, camera and dog while the feet keep the real treads. `height(x,z)` is the real
+// floor; `half` the reach on each side and (dx,dz) a unit heading, all in one unit. `spread` (if given) receives the
+// highest minus lowest floor sampled. A pure function of the position: seeks and the way home agree. No allocation.
+export const BODY_HALF_CM=36;
+export function bodyFloor(height,x,z,dx,dz,half=BODY_HALF_CM,spread=null,n=6){
+  let sum=0,weight=0,lo=Infinity,hi=-Infinity;
+  for(let k=-n;k<=n;k++){
+    const h=height(x+dx*k*half/n,z+dz*k*half/n),w=n+1-Math.abs(k);
+    sum+=h*w;weight+=w;
+    if(h<lo)lo=h;
+    if(h>hi)hi=h;
+  }
+  if(spread)spread.value=hi-lo;
+  return sum/weight;
+}

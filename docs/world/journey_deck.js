@@ -41,16 +41,20 @@ export function createDeckLift(path,ground){
   const cell=3,grid=new Map();
   for(let i=0;i<n;i++){
     if(ramp[i]===-Infinity)continue;
-    const key=Math.floor(xs[i]/cell)+','+Math.floor(zs[i]/cell);
+    const key=Math.floor(xs[i]/cell)*65536+Math.floor(zs[i]/cell);
     (grid.get(key)??grid.set(key,[]).get(key)).push(i);
   }
   if(!grid.size)return zero;
   return (x,z)=>{
     const u=Math.floor(x/cell),v=Math.floor(z/cell);
     let top=-Infinity;
-    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const i of grid.get((u+a)+','+(v+b))??[]){
-      const d=Math.hypot(xs[i]-x,zs[i]-z);
-      if(d<=REACH)top=Math.max(top,ramp[i]-RAMP_SLOPE*d);
+    // Asked many times a frame (the eased floor): no key strings or fallback arrays.
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+      const near=grid.get((u+a)*65536+v+b);
+      if(near)for(let k=0;k<near.length;k++){
+        const i=near[k],d=Math.hypot(xs[i]-x,zs[i]-z);
+        if(d<=REACH)top=Math.max(top,ramp[i]-RAMP_SLOPE*d);
+      }
     }
     return top===-Infinity?0:Math.max(0,top-ground(x,z));
   };

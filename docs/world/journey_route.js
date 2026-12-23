@@ -264,7 +264,7 @@ export function createJourneyGround(world,ground){
   // A deck affects only points within its half-width. Preserve input order
   // inside each bucket for equal-distance ties at stair and bridge joints.
   const decks=new Map(),cell=32;
-  const bucket=(x,z)=>Math.floor(x/cell)+','+Math.floor(z/cell);
+  const bucket=(x,z)=>Math.floor(x/cell)*65536+Math.floor(z/cell);
   const empty=[];
   for(const road of world.roads){
     const arch=road.n==='錦帶橋',bridge=road.br||arch||road.n==='九曲橋',steps=road.k==='steps';
@@ -276,7 +276,7 @@ export function createJourneyGround(world,ground){
       const deck={a,b,dx,dz,len,width,arch,bridge,steps},pad=width/2;
       for(let u=Math.floor((Math.min(a[0],b[0])-pad)/cell);u<=Math.floor((Math.max(a[0],b[0])+pad)/cell);u++)
         for(let v=Math.floor((Math.min(a[1],b[1])-pad)/cell);v<=Math.floor((Math.max(a[1],b[1])+pad)/cell);v++){
-          const key=u+','+v;
+          const key=u*65536+v;
           if(!decks.has(key))decks.set(key,[]);
           decks.get(key).push(deck);
         }
@@ -295,7 +295,7 @@ export function createJourneyGround(world,ground){
       const item={a,b,start,end,cutA,cutB,sw,road,i};
       for(let u=Math.floor((Math.min(a[0],b[0])-3)/cell);u<=Math.floor((Math.max(a[0],b[0])+3)/cell);u++)
         for(let v=Math.floor((Math.min(a[1],b[1])-3)/cell);v<=Math.floor((Math.max(a[1],b[1])+3)/cell);v++){
-          const key=u+','+v;if(!sidewalks.has(key))sidewalks.set(key,[]);sidewalks.get(key).push(item);
+          const key=u*65536+v;if(!sidewalks.has(key))sidewalks.set(key,[]);sidewalks.get(key).push(item);
         }
     }
   }
