@@ -6,8 +6,6 @@ import {FITNESS} from './avatar_exercise.js';
 import {OUTFITS,outfitChoice} from './outfit_choice.js';
 import {cardActions,placeCard,covers} from './tap_card.js';
 import {readFolded,saveFolded,forgetPrefs} from './menu_prefs.js';
-import {createDogMemory} from './dog_memory.js';
-const dogMemory=createDogMemory();
 
 const PLACE_ROWS=CHOICES.filter(c=>['living','kitchen','window'].includes(c[0]));
 /** The bottom button says which camera is on: 鏡頭：全家. */
@@ -276,15 +274,16 @@ export function installMenu(ctx,controls,project){
     panel.querySelector('button').focus({preventScroll:true});
   }
   function showDogMemory(){
+    const brain=ctx.memoryBrain?.()||ctx.brain?.();
     heading.textContent='狗狗記憶';list.replaceChildren();
     for(let i=0;i<2;i++){
-      const m=dogMemory.get('狗-'+(i+1)),recent=(m?.latestInteractions||[]).slice(0,3).map(x=>dogWords[x.action]||x.action).filter(Boolean);
+      const m=brain?.memory?.('狗-'+(i+1)),recent=(m?.latestInteractions||[]).slice(0,3).map(x=>dogWords[x.action]||x.action).filter(Boolean);
       const p=document.createElement('p');
       const place=m?.favoriteRestingPlace==='陽台-15'?'狗墊':m?.favoriteRestingPlace==='客廳-2'?'沙發床':m?.favoriteRestingPlace?'狗狗常去的地方':'還不知道的地方';
       p.textContent=`${dogs[i]}：喜歡${m?.favoriteToy||'還不知道的玩具'}，常在${place}休息，最近互動：${recent.length?recent.join('、'):'還沒有互動'}`;
       list.append(p);
     }
-    row('清除狗狗記憶',()=>{const cleared=dogMemory.clear();showDogMemory();stage.homeNotice?.(cleared?'狗狗記憶已清除':'無法清除狗狗記憶，請檢查裝置儲存空間');});
+    row('清除狗狗記憶',()=>{const cleared=brain?.clearMemory?.();showDogMemory();stage.homeNotice?.(cleared?'狗狗記憶已清除':'無法清除狗狗記憶，請檢查裝置儲存空間');});
     row('返回狗狗',()=>open('dogs'));
   }
   function outfits(){

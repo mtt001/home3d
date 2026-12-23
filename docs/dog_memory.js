@@ -22,9 +22,17 @@ export function createDogMemory(storage=deviceStorage()){
   function record(id,action,{toy=null,place=null,at=Date.now()}={}){
     if(!ids.includes(id))return false;
     const dog=state.dogs[id];
-    if(toy)dog.favoriteToy=cleanLabel(toy);
-    if(place)dog.favoriteRestingPlace=cleanLabel(place);
     dog.latestInteractions=[{action:cleanLabel(action),toy:cleanLabel(toy),place:cleanLabel(place),at:Number(at)||0},...dog.latestInteractions].slice(0,5);
+    // Most frequent in the bounded history, newest wins ties.
+    for(const [field,key] of [['toy','favoriteToy'],['place','favoriteRestingPlace']]){
+      const counts=new Map();
+      for(const event of dog.latestInteractions){
+        const value=event[field];
+        if(value)counts.set(value,(counts.get(value)||0)+1);
+      }
+      let best=0;
+      for(const [value,count] of counts)if(count>best){dog[key]=value;best=count;}
+    }
     save();return true;
   }
   return {get(id){return ids.includes(id)?structuredClone(state.dogs[id]):null;},

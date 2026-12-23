@@ -3967,6 +3967,7 @@ const homeContext={get care(){return care;},inspect:item=>{if(fpv.active)fpv.set
     return v;
   },
   visible:id=>!!groups.get(id)?.visible,
+  memoryBrain:()=>dogBrain,
   brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain};
 loadOptional("./nl_command.js").then(m=>m?.install(homeContext));
 const menuPoint=new THREE.Vector3();

@@ -61,3 +61,12 @@ test('tolerates unavailable or malformed local storage',()=>{
   assert.equal(memory.record('狗-1','摸摸頭'),true);
   memory.clear();
 });
+
+test('the displayed toy matches repeated play, then clear also resets the live store',()=>{
+  const local=storage(),m=createDogMemory(local);
+  for(const toy of ['球球','球球','藏起的玩具'])m.record('狗-1','玩耍',{toy});
+  assert.equal(m.get('狗-1').favoriteToy,'球球');
+  assert.equal(createDogMemory(local).get('狗-1').favoriteToy,'球球');
+  assert.equal(m.clear(),true);
+  assert.equal(m.get('狗-1').favoriteToy,null);
+});
