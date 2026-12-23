@@ -317,7 +317,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         last.setDown+=used;
         blendDt-=used;
       }
-      fade=Math.max(0,Math.min(1,fade+(current&&elapsed>0?blendDt*1.6:-blendDt*fadeOut(last))));
+      // Only the scripted kitchen exit needs extra time to lower the utensils.
+      const rate=current&&elapsed>0?1.6:choreograph?-fadeOut(last):-1.6;
+      fade=Math.max(0,Math.min(1,fade+blendDt*rate));
       if(last)last.weight=ease(fade);
     }
   };
