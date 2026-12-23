@@ -684,6 +684,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       footing.dx=Math.cos(bodyHeading);footing.dz=Math.sin(bodyHeading);
       ownerFloor=walkSurface.bodyFloor(footing.floor,px+cx,pz+cy,footing.dx,footing.dz,
         walkSurface.BODY_HALF_CM);
+      // The pavement mesh at the gate sits above the fixed indoor slab.
+      // Only blend at actual gate ends (a mid-walk reversal also splits the path).
+      const leg=journey.segments[s.segment];
+      const edge=s.pathT<.5?leg.points[0]:leg.points.at(-1);
+      const gate=CORE_WAYPOINTS.frontGate;
+      if(edge[0]===gate[0]-160&&edge[2]===gate[2])
+        ownerFloor=continuity.gateFloor(ownerFloor,leg.length*Math.min(s.pathT,1-s.pathT),gate[1]);
       footing.tread.y=ownerFloor;
       s.position[1]=ownerFloor;
     }
@@ -864,7 +871,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(!orbited&&mode.value==='follow'&&s.homeward&&s.type==='management')
       eased.camera=journeyView.guardStopCamera?.(eased.camera,s.position)??eased.camera;
     if(mode.value==='follow'&&!orbited&&!section)
-      eased.camera=continuity.followStep?.(lastCamera,eased.camera,elapsed,950)??eased.camera;
+      eased.camera=continuity.followStep?.(lastCamera,eased.camera,elapsed,outdoor&&s.pathT>.001&&s.pathT<.999?645:950)??eased.camera;
+    // Interpolation across a turn can cut through a pole between safe endpoints.
+    if(outdoor&&mode.value==='follow'&&!orbited&&outdoorGuard)
+      eased.camera=outdoorGuard.pushOffPoles(eased.camera);
     lastCamera=section?null:eased.camera.slice();
     if(mode.value==='follow'&&viewMode==='indoor'&&!orbited&&!section){
       const storyDt=wasPlaying?Math.min(dt,.1)*Number(speed.value):0;
@@ -929,6 +939,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
     // The picture itself turns at a limited, eased rate (journey_transition.js createAimTurn).
     aimTurn.step(aim,eased.camera,eased.target,dt,{reset:aimReset,pace:Number(speed.value)});
+    if(outdoor&&mode.value==='follow'&&!orbited)
+      continuity.frameCrown(aim,eased.camera,s.position,camera.fov,camera.aspect);
     camera.lookAt(aim[0]-cx,aim[1],aim[2]-cy);
     // Stairs: the near plane cuts away what stands between the lens and the party; rails and treads right beside them
     // soften. On the way out only the building is cut (shader), so the courtyard ground in the foreground stays.

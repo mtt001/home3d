@@ -202,7 +202,7 @@ export function createClipAim({speed=120}={}){
 // Last word on where the lens looks: whatever the stages upstream decide, the picture turns at most `rate` degrees a
 // second and gets there with a limited start (`accel`, degrees/s/s), so a re-aim in one frame becomes a short swing.
 // A cut (seek, dark curtain, the lens moved across the room) passes unchanged. Writes into `out`, allocates nothing.
-export const AIM_RATE=130,AIM_ACCEL=900,AIM_CUT_CM=100;
+export const AIM_RATE=126,AIM_ACCEL=900,AIM_CUT_CM=100;
 export function createAimTurn({rate=AIM_RATE,accel=AIM_ACCEL,cut=AIM_CUT_CM}={}){
   let yaw=0,pitch=0,speed=0,x=0,y=0,z=0,have=false;
   return {

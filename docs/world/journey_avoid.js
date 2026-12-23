@@ -111,7 +111,17 @@ export function createObstacleIndex(list,cell=4){
 // Keep only props within `range` metres of a polyline of [x,z] points.
 export function obstaclesNearPath(list,path,range=8){
   const cell=range,seen=new Set();
-  for(const [x,z] of path)seen.add(Math.floor(x/cell)+','+Math.floor(z/cell));
+  // Long straight stretches can skip whole grid cells between route vertices.
+  let previous=null;
+  for(const point of path){
+    const [x,z]=point;
+    if(previous){
+      const dx=previous[0]-x,dz=previous[1]-z,n=Math.ceil(Math.hypot(dx,dz)/cell);
+      for(let i=1;i<n;i++)seen.add(Math.floor((x+dx*i/n)/cell)+','+Math.floor((z+dz*i/n)/cell));
+    }
+    seen.add(Math.floor(x/cell)+','+Math.floor(z/cell));
+    previous=point;
+  }
   const near=new Set();
   for(const k of seen){const [i,j]=k.split(',').map(Number);
     for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)near.add((i+a)+','+(j+b));}
@@ -201,8 +211,24 @@ export function createJourneyAvoid(list,{cell=4}={}){
           p[0]=o.x+u[0]*min;p[1]=o.z+u[1]*min;moved=true;
         }
       });
-      if(!moved)break;
+      if(!moved)return;
     }
+    // Alternating projections can bounce between two overlapping trunks.
+    // Search only after all three passes failed at the actual dog position.
+    if(props!==index)return;
+    let clear=true;
+    const check=o=>{if(Math.hypot(p[0]-o.x,p[1]-o.z)<o.r+radius-1e-6)clear=false;};
+    const x=p[0],z=p[1];
+    index.each(x,z,radius+2,check);
+    if(clear)return;
+    for(let ring=1;ring<=16;ring++)for(let j=0;j<16;j++){
+      const a=j*Math.PI/8;
+      p[0]=x+.06*ring*Math.cos(a);p[1]=z+.06*ring*Math.sin(a);
+      clear=true;index.each(p[0],p[1],radius+2,check);
+      if(clear)return;
+    }
+    p[0]=x;p[1]=z;
+
   }
   function separate(a,b,gap){
     const dx=b[0]-a[0],dz=b[1]-a[1],d=Math.hypot(dx,dz);

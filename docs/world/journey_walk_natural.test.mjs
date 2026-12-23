@@ -44,3 +44,40 @@ test('a dog trotting after its spot is kept out of the prop between',()=>{
   const p=avoid.keepClear([.1,.2]);
   assert.ok(Math.hypot(...p)>=.5+DOG_R-1e-9);
 });
+
+test('gate height blends over the pavement in either direction',async()=>{
+  const {gateFloor}=await import('./journey_continuity.js');
+  assert.equal(gateFloor(-1052.5,0,-1065),-1065);
+  assert.equal(gateFloor(-1052.5,80,-1065),-1052.5);
+  for(let x=0;x<80;x+=5)assert.ok(Math.abs(gateFloor(-1052.5,x+5,-1065)-gateFloor(-1052.5,x,-1065))<1.2);
+});
+
+test('a delayed outdoor aim leaves the cap in frame and does not disturb a clear view',async()=>{
+  const {frameCrown}=await import('./journey_continuity.js');
+  const {onScreen}=await import('./journey_aspect.js');
+  const eye=[0,210,0],owner=[0,0,350],head=[0,180,350];
+  for(const aspect of [.6,4/3]){
+    const aim=[400,105,170];
+    frameCrown(aim,eye,owner,50,aspect);
+    assert.ok(onScreen(eye,aim,head,{fov:50,aspect}));
+    const clear=[0,110,350];
+    frameCrown(clear,eye,owner,50,aspect);
+    assert.deepEqual(clear,[0,110,350]);
+  }
+});
+
+test('sparse path segments retain trees and a dog can escape overlapping circles',async()=>{
+  const {obstaclesNearPath}=await import('./journey_avoid.js');
+  const props=[{x:0,z:0,kind:'tree',r:.25},{x:.74,z:0,kind:'bamboo',r:.25}];
+  const local=obstaclesNearPath(props,[[-35,0],[35,0]]);
+  assert.equal(local.length,2);
+  const p=createJourneyAvoid(local).keepClear([.35,0]);
+  for(const o of props)assert.ok(Math.hypot(p[0]-o.x,p[1]-o.z)>=DOG_R+o.r);
+});
+
+test('a smoothed camera midpoint is pushed away from the lamp',async()=>{
+  const {createOutdoorCameraGuard,POLE_CLEAR}=await import('./journey_outdoor_camera.js');
+  const guard=createOutdoorCameraGuard({groundY:()=>0,poles:{each:(x,z,reach,visit)=>visit({x:0,z:0,r:14})}});
+  const cam=guard.pushOffPoles([0,200,0]);
+  assert.ok(Math.hypot(cam[0],cam[2])>=14+POLE_CLEAR);
+});

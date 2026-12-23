@@ -69,6 +69,7 @@ export function createOutdoorCameraGuard({groundY,poles=null,clearance=null,near
     return [x,Math.max(y,groundY(x,z)+TERRAIN_CLEAR),z];
   }
   return {
+    pushOffPoles,
     reset(){primed=false;shrink=1;lift=0;},
     get state(){return {shrink,lift};},
     // view: {camera,target} (scene cm). dt: real seconds since the last frame. snap: seeks and cuts.

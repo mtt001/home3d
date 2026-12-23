@@ -60,3 +60,12 @@ test('stairs: indoors the dogs never go faster than a trot, and stay near him',(
   assert.ok(fast<=221,`dog speed ${fast.toFixed(0)} cm/s`);
   assert.ok(far<200,`leash length ${far.toFixed(0)} cm`);
 });
+
+test('cut to the lobby before the slab covers the cap at the last landing',()=>{
+  const j=make('stairs');
+  for(let t=30.2;t<30.55;t+=1/30){
+    const s=j.seek(t),view=stairSectionView(j,s);
+    assert.equal(kind(view),'lobby');
+    assert.ok(view.nearCm>240 && view.nearCm<s.position[0]-view.camera[0]-20);
+  }
+});
