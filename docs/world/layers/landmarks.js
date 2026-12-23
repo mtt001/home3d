@@ -287,15 +287,18 @@ function trailPiece(b,f,ground,tops){
     const t=i/n,u=(i+1)/n,center=mix(a,d,(t+u)/2);
     const l=mix(f.left[0],f.left[1],t+.008),r=mix(f.right[0],f.right[1],t+.008);
     const L=mix(f.left[0],f.left[1],u-.008),R=mix(f.right[0],f.right[1],u-.008);
-    const y=Math.max(ground(...l),ground(...r),ground(...L),ground(...R),ground(...center))+.19;
-    const v=q=>[q[0],y,q[1]];
-    tops.push([v(l),v(r),v(R),v(L)]);
-    b.quad(v(l),v(r),v(R),v(L),steep?(i%2?STONE:0xa6a092):(i%2?WOOD:0xa5744b));
-    const low=q=>[q[0],Math.min(y-.12,ground(...q)-.03),q[1]];
-    b.quad(v(l),v(r),low(r),low(l),steep?STONE:EDGE);
-    b.quad(v(L),v(R),low(R),low(L),steep?STONE:EDGE);
-    b.quad(v(l),v(L),low(L),low(l),steep?STONE:EDGE);
-    b.quad(v(r),v(R),low(R),low(r),steep?STONE:EDGE);
+    // Level along the path (treads on a climb), but each side follows its own ground: one height for both left a
+    // wall up to 0.9 m high on the downhill side of a cross slope, which the walk dropped off in one frame.
+    let yl=Math.max(ground(...l),ground(...L))+.19,yr=Math.max(ground(...r),ground(...R))+.19;
+    const bulge=Math.max(0,ground(...center)+.19-(yl+yr)/2);yl+=bulge;yr+=bulge;
+    const vl=q=>[q[0],yl,q[1]],vr=q=>[q[0],yr,q[1]];
+    tops.push([vl(l),vr(r),vr(R),vl(L)]);
+    b.quad(vl(l),vr(r),vr(R),vl(L),steep?(i%2?STONE:0xa6a092):(i%2?WOOD:0xa5744b));
+    const low=(q,y)=>[q[0],Math.min(y-.12,ground(...q)-.03),q[1]];
+    b.quad(vl(l),vr(r),low(r,yr),low(l,yl),steep?STONE:EDGE);
+    b.quad(vl(L),vr(R),low(R,yr),low(L,yl),steep?STONE:EDGE);
+    b.quad(vl(l),vl(L),low(L,yl),low(l,yl),steep?STONE:EDGE);
+    b.quad(vr(r),vr(R),low(R,yr),low(r,yr),steep?STONE:EDGE);
   }
 }
 function approach(b,f,ground,deck){

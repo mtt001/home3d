@@ -16,6 +16,8 @@ export const isLeashBlocker=o=>{
   return v;
 };
 
+// Long barriers, and how far ahead (m) a dog's side of the owner is checked against them.
+const BARRIER=/hedge|rail|wall/,AHEAD=[0,2,3.2];
 // World position of the home's front gate (building_core CORE_WAYPOINTS.frontGate through the world transform; a test checks it).
 export const HOME_GATE_WORLD=[-5.5,-4.65];
 // The gate-to-route link as segments: from the gate to the first point of route 0 (the player's walk leaves the gate this way).
@@ -183,10 +185,16 @@ export function createJourneyAvoid(list,{cell=4}={}){
     if(other&&Math.hypot(other[0]-qx,other[1]-qz)<DOG_GAP+.1)return true;
     return false;
   }
-  function pushOut(p,radius){
+  // Is a hedge, rail or wall between these two points? A dog let out past the end of one is left on its far side.
+  function fenced(ax,az,bx,bz){
+    let hit=false;
+    cur.each(bx,bz,3,o=>{if(!hit&&BARRIER.test(o.kind)&&segmentDistance(o.x,o.z,ax,az,bx,bz)<o.r+.1)hit=true;});
+    return hit;
+  }
+  function pushOut(p,radius,props=cur){
     for(let k=0;k<3;k++){
       let moved=false;
-      cur.each(p[0],p[1],radius+2,o=>{
+      props.each(p[0],p[1],radius+2,o=>{
         const dx=p[0]-o.x,dz=p[1]-o.z,d=Math.hypot(dx,dz),min=o.r+radius;
         if(d<min){
           const u=d>1e-6?[dx/d,dz/d]:[1,0];
@@ -298,6 +306,7 @@ export function createJourneyAvoid(list,{cell=4}={}){
       const free=c=>{
         const q=at(c[0],c[1]);
         // Look ahead so the dog starts moving before the prop reaches it.
+        for(const k of AHEAD)if(fenced(o[0]+fx*k,o[1]+fz*k,q[0]+fx*k,q[1]+fz*k))return false;
         return clearLead(q)&&safeGrade(q)&&!blocked(cur,q[0],q[1],o[0],o[1],taken)&&!blocked(cur,q[0]+fx*.55,q[1]+fz*.55,o[0],o[1],null,false)&&
           !blocked(cur,q[0]+fx*1.1,q[1]+fz*1.1,o[0],o[1],null,false);
       };
@@ -360,7 +369,8 @@ export function createJourneyAvoid(list,{cell=4}={}){
   }
   // Push a dog's [x,z] out of the props, in place. The player runs it on where the dog really is: trotting after a spot
   // that has moved on, it would otherwise cut straight across the prop the spot went round.
-  const keepClear=p=>{pushOut(p,DOG_R+MARGIN/2);return p;};
+  // Every prop, not the owner's 8 m working set: a dog left far behind walked straight through a hedge.
+  const keepClear=p=>{pushOut(p,DOG_R+MARGIN/2,index);return p;};
   return {index,step,keepClear,reset(){vx=NaN;last=null;lateralState=0;sepState=0;pushState=[0,0];headState=null;lastOwner=null;for(const d of dogs){d.shift=0;d.scale=1;d.pick=null;d.off=[0,0];d.hold=0;}}};
 }
 
