@@ -235,8 +235,11 @@ export function install(ctx){
       if(near?.length){
         hudShow('miss',why||'你是說…？',' ','聽到「'+text+'」・點一下或再說一次');
         hudPlan.replaceChildren();for(const option of near)button(hudPlan,option,()=>heard(option));
-      }else hudShow('miss','沒聽懂「'+text+'」','試試：瑪吉過來・坐下・去玩玩・找球球');
-      later(near?.length?10000:6000);return;
+      }else{
+        hudShow('miss','沒聽懂「'+text+'」',' ','你可以說');
+        hudPlan.replaceChildren();for(const option of suggest(text))button(hudPlan,option,()=>heard(option));
+      }
+      later(10000);return;
     }
     const plan='→ '+result.steps.map(s=>s.label).join(' › ');
     hudShow('got','聽到「'+text+'」',plan,STATE.running);
