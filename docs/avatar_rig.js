@@ -377,6 +377,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
   // Standing still the knees are only just soft (about 6 deg), so the pelvis may sit this far above the clip's
   // slouched idle. The allowance fades out with the walk, whose own limits are unchanged.
+  const STANCE_WIDTH = .8;   // of the idle clip's: its feet stand 31 cm apart, wider than his hips
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
   const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;
@@ -586,6 +587,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (reset) {
       for (const l of leg) {
         l.plant.copy(l.clip); l.plantYaw = facing;
+        if (!moving) l.plant.addScaledVector(vSide, -l.restX * unit * (1 - STANCE_WIDTH));
         l.lastPhase = l.swing = -1;
         l.roll = l.stepLift = l.pivotLift = 0;
       }
@@ -608,7 +610,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     for (let i = 0; i < 2; i++) {
       const l = leg[i], other = leg[1 - i];
       // Rest column under the hip, in the world.
-      vOrigin.set(l.restX, 0, footZ).applyMatrix4(model.matrixWorld);
+      vOrigin.set(l.restX * STANCE_WIDTH, 0, footZ).applyMatrix4(model.matrixWorld);
       // Standing: stay planted; step to the rest column once the body has turned or drifted away from it.
       let idleY = 0;
       if (footing) idleY = l.stepArc;
@@ -1051,7 +1053,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
-    if (bodyBone) bodyBone.position.x += 0.04 * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .07 * ease.side * loose : 0)) * idle;
+    if (bodyBone) bodyBone.position.x += 0.04 * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .11 * ease.side * loose : 0)) * idle;
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level);
@@ -1062,8 +1064,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (loose) settle += (ease.side - settle) * loose;
     rotate(parts.abdomen, Z, 0.022 * settle * idle);
     // The pelvis tilts: the loaded hip rises, the relaxed side drops, so that knee softens while the standing leg stays straight.
-    rotate(bodyBone, Z, (0.03 + .006 * loose) * settle * idle);
-    rotate(parts.abdomen, Z, -(0.03 + .008 * loose) * settle * idle);
+    rotate(bodyBone, Z, (0.03 + .032 * loose) * settle * idle);
+    rotate(parts.abdomen, Z, -(0.03 + .036 * loose) * settle * idle);
     // Breathing shows in the chest and shoulders.
     if (loose) {
       rotate(parts.torso, X, -.018 * breath * loose * idle);
@@ -2000,7 +2002,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-        gait.thighTop(i, reach.target, 6.8, SEAT_HAND); reach.weight = k;
+        gait.thighTop(i, reach.target, 6.8, SEAT_HAND); reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
@@ -2018,7 +2020,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
     const stroll=expressive && !seated && !crouched && !life ? (1-exK) : 0;
-    const relaxed=stroll*(.24*gaitState.walkW + (balanced ? (.18+.16*ease.k)*standing*(1-gaitState.walkW) : 0));
+    const relaxed=stroll*(.14*gaitState.walkW + (balanced ? (.09+.07*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
     // Follow the continuous contact weight right up to the last frame.
     const armDrive=gait && exK>.001 ? exLast.run*exK : 0;
