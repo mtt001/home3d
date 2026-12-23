@@ -428,7 +428,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const lensState={weight:0,cut:false,clip:lensRoom};
   let lensOrbit='', viewSteered=false;
   // Standing or seated and left alone: a spot that holds his face and the dogs with him (camera_family.js).
-  const OWN_SHOTS=['feed','sleep','wake','cook','fridge','balcony'];   // composed already: round the dogs, or past a door, hood or rail
+  const OWN_SHOTS=['feed','sleep','wake','cook','wash','fridge','balcony'];   // composed already: round the dogs, or past a door, hood or rail
   const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3();
   const familyNow={head:new THREE.Vector3(),fx:0,fz:1,dogs:[],tan:1,aspect:1,
     lens:camera.position,lensAim:shownAim,base:lensEye,baseAim:lensAim};
@@ -1344,9 +1344,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       // Look down the galley as he turns. Orbiting behind him here crosses
       // the sliding screen before he has even reached the opening.
       if(sceneId)kitchenExit=!!slider&&(sceneId==='coffee'||sceneId==='wash');
-      if(kitchenExit&&(chosen||steering||hold||petView||!smartCamera||!inRoom(anchor.x,anchor.y,kitchen)))kitchenExit=false;
-      if(kitchenExit&&!sceneId){
-        lensEye.set(Math.min(x+135,aisleX),180,Math.max(z-24,aisleZ));
+      if(kitchenExit){
+        // Stay in the open leaf until he passes the pen on the other side.
+        const doorway=anchor.y<=slider.y0+10&&anchor.y>=slider.y0-125&&
+          anchor.x>=slider.x0&&anchor.x<=slider.x1+30;
+        if(chosen||steering||hold||petView||!smartCamera||(!doorway&&!inRoom(anchor.x,anchor.y,kitchen)))kitchenExit=false;
+      }
+      if(kitchenExit&&(!sceneId||sceneId!==life.scene)){
+        lensEye.set(Math.min(x+110,aisleX),174,Math.min(aisleZ,z+64));
         lensAim.set(x,112,z);
       }
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
@@ -1356,8 +1361,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       camera.lookAt(lensAim);
       shownAim.copy(lensAim);
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
-      // At the sofa the dog orbit can move behind the tiled wall. Keep the shared shot.
-      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&!hold&&!steering&&!walking&&!route.length&&!petView&&
+      // Keep the sink and sofa shots. The dog orbit can cross a partition here.
+      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!hold&&!steering&&!walking&&!route.length&&!petView&&
         !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
       if(shot){
         glide.reset();   // the cut back to him is clean too

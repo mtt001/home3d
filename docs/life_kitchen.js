@@ -191,7 +191,10 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
       const disc = plate.children[0];
       disc.updateWorldMatrix(true, false);
       // Circle on the face: the disc is 2 cm thick and the sponge 3.2 cm.
-      root.worldToLocal(disc.localToWorld(centre.set(2 * Math.cos(time * 3), 2.4, 2 * Math.sin(time * 3))));
+      // Slow down and shorten the stroke as the plate reaches the running water.
+      const stroke = time * 3 + 0.9 * Math.sin(time * 1.35);
+      const reach = 2.5 - 1.7 * rinseFlow(time);
+      root.worldToLocal(disc.localToWorld(centre.set(reach * Math.cos(stroke), 2.4, reach * Math.sin(stroke))));
       points[1] = [centre.x - under[0], -(centre.z - under[2]), centre.y - under[1] + root.position.y];
     };
     wash.spatulaGrip = (_time, pose) => {
