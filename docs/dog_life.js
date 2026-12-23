@@ -107,7 +107,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     }
     if(blocked||!room?.life||!agents.length)return;
     const activity=room.needs&&Traits.activity?.(room);
-    for(const a of agents)if(a.life?.nap&&(room.hour>=21||room.hour<6))clear(a);
+    for(const a of agents)if(a.life?.nap&&(room.hour>=21||room.hour<6||activity==='tv'))clear(a);
     for(const a of agents)if(a.leaveSeat&&(activity!=='tv'||a.leaveSeat.until<=a.clock||
       a.leaveSeat.itemId!==room.ownerActivity?.itemId))a.leaveSeat=null;
     const ready=a=>!a.asked&&!a.visit&&!a.reserved&&a.item.visible!==false&&a.state!=='eat'&&
@@ -172,7 +172,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       const exiting=!mate&&agents.find(a=>a.leaveSeat?.seat&&a.leaveSeat.itemId===person.itemId&&a.leaveSeat.until>a.clock);
       if(exiting&&ready(exiting)&&exiting.life?.kind!=='tvSide')join(exiting,person,'tvSide',exiting.leaveSeat);
       for(const a of agents){
-        if(a===mate||!ready(a)||a.life?.nap)continue;
+        if(a===mate||!ready(a))continue;
         if(a.life?.kind==='tvSide'){
           const wait=exiting&&(a===exiting||exiting.life?.walking||exiting.leaveSeat.from&&dist(exiting.item,exiting.leaveSeat.from)<58);
           if(!mate&&!wait)clear(a);
