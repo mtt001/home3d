@@ -220,7 +220,7 @@ const yogaStarts = new Map();
 { let at = 0; for (const m of YOGA) { yogaStarts.set(m.id, at); at += m.seconds; } }
 export const isYoga = id => yogaStarts.has(id);
 // Floor work, in yoFloor's own seconds: going down from DOWN, coming back up from UP to STOOD.
-const DOWN = 1, UP = 45, STOOD = 53;
+const DOWN = 1, UP = 45, STOOD = 53, RESTING = 26;
 const KNEEL = {f:65, u:36};   // hip sockets over the knees on all fours
 
 function buildYoga() {
@@ -388,18 +388,21 @@ export function yogaPose(o, move, t) {
   }
   return o;
 }
-/** Where to run the clock to get him off the floor from `t` seconds into `move`; null when he is on his feet. */
+/** The shortest natural way off the floor from `t` seconds into `move`; null when he is on his feet. Where the
+ *  clock itself leads straight up it is run there (`time`); from all fours or a rest he eases into the low crouch
+ *  and stands, without replaying the poses in between (`keys`: seconds taken, clock time of the pose reached). */
 export function yogaExit(move, t) {
   if (move.id !== 'yoFloor' || t <= DOWN || t >= STOOD) return null;
-  const to = t < UP ? DOWN : STOOD;
-  // On all fours or lower, first back to all fours; the rest of the way is the way he came.
-  const down = DOWN+7;
-  const path = to === DOWN && t > down ? [t, down, DOWN] : [t, to];
-  const length = path.length === 3 ? Math.min(1.5, (t-down)/6) + 4 : Math.abs(to-t)/1.6;
-  const first = path.length === 3 ? length - 4 : length;
-  return {duration:length, time:elapsed => path.length === 3
-    ? elapsed < first ? t + (down-t)*elapsed/first : down + (DOWN-down)*Math.min(1,(elapsed-first)/4)
-    : t + (to-t)*Math.min(1, elapsed/length)};
+  const run = (to, pace) => {
+    const duration = Math.max(1.5, Math.min(2.2, Math.abs(to-t)/pace));
+    return {duration, time:elapsed => t + (to-t)*Math.min(1, elapsed/duration)};
+  };
+  const crouch = DOWN+2.4;
+  if (t <= crouch) return run(DOWN, 1.6);
+  if (t >= UP+2.8) return run(STOOD, 3);
+  // Sitting back on his heels (child's pose) he comes forward to all fours first.
+  const keys = t > RESTING && t < UP ? [[.55, DOWN+7], [.9, crouch], [.85, DOWN]] : [[1, crouch], [.9, DOWN]];
+  return {duration:keys.reduce((n, [seconds]) => n+seconds, 0), keys};
 }
 
 const YOGA_CUES = {
