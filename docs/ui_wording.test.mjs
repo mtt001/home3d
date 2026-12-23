@@ -37,7 +37,8 @@ function codeLines(text) {
   }).filter(Boolean);
 }
 // Known legacy-data migration (rewrites an old dog name in saved layouts); not a visible label.
-const EXEMPT = line => /replaceAll\('麻吉'|includes\('麻吉'\)/.test(line);
+// 「全景|」 「俯瞰|」 sit in patterns of what he may say; the buttons still read 鳥瞰.
+const EXEMPT = line => /(?:全景|俯瞰)\||replaceAll\('麻吉'|includes\('麻吉'\)/.test(line);
 
 test('glossary-rejected variants do not appear in UI strings', () => {
   const patterns = config.rejectedPatterns.map(p => new RegExp(p));
