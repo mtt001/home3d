@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gather,refusal} from './family_gather.js';
+import {gather,refusal,frameLater} from './family_gather.js';
 import {coming,feeding,whereText} from './camera_hint.js';
 
 const NOON=Date.parse('2026-12-24T11:00:00+08:00');
@@ -64,5 +64,36 @@ test('nobody is called at night, at a meal, in a game, on a walk or from sleep',
   assert.equal(refusal({fpv:fpv({ownerActivity:{id:'sleep'}}),now:NOON}),'sleep');
   assert.equal(b.moves.length,0);
   assert.deepEqual(go({}),['狗-1'],'a resting dog is left asleep');
+  assert.equal(whereText([{id:'狗-2'}],()=>'客廳'),'莎拉睡著了');
+  coming.clear();
+});
+
+test('the wait runs on the frames that move the dogs, not on the wall clock',()=>{
+  const frames=[]; let done=0, t=0;
+  frameLater(()=>done++,1000,f=>frames.push(f));
+  const step=ms=>frames.shift()(t+=ms);
+  step(0);step(60000);
+  assert.equal(done,0,'a page that was hidden for a minute has moved the dog 0.1 s');
+  for(let i=0;i<9;i++)step(100);
+  assert.equal(done,1);
+});
+
+test('a call dropped with no command in its place is made again; a newer command is left alone',()=>{
+  for(const playing of [false,true]){
+    const b=brain([{id:'狗-1',x:700,y:0,state:'stand'}]), queue=[];
+    b.isPlaying=()=>playing;
+    gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:NOON,later:f=>queue.push(f)});
+    coming.clear();b.ownsMove=()=>false;
+    queue.shift()();
+    assert.equal(queue.length,playing?0:1);
+    coming.clear();
+  }
+});
+
+test('she cannot walk there: the hint says so',()=>{
+  const b=brain([{id:'狗-1',x:700,y:0,state:'stand'}]), queue=[];
+  gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:NOON,later:f=>queue.push(f)});
+  for(let i=0;i<200&&queue.length;i++)queue.shift()();
+  assert.equal(whereText([{id:'狗-1'}],()=>'廚房'),'瑪吉走不過來');
   coming.clear();
 });

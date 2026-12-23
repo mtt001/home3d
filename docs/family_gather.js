@@ -2,7 +2,7 @@
 // walks over and sits near him. Only on the tap or the spoken word, never from the automatic view.
 // No bark is made. Feeding, a game, a walk, a workout and the night are left alone.
 import {cameraChoice} from './camera_choice.js';
-import {coming,feeding} from './camera_hint.js';
+import {coming,feeding,cannot} from './camera_hint.js';
 
 export const REACH=300;   // cm: nearer than this and in his room, she is already with him
 const IDS=['狗-1','狗-2'];
@@ -21,9 +21,18 @@ export function refusal({fpv,play,now=Date.now(),walking=false}){
   return '';
 }
 
+/** A wait on the dogs' own clock: it runs with the frames that move them (0.1 s a frame at most, as their
+ * step), so a slow or hidden page does not give the call up before she has had time to walk. */
+export function frameLater(f,ms,frame=globalThis.requestAnimationFrame){
+  if(!frame)return setTimeout(f,ms);
+  let left=ms, last;
+  const tick=t=>{left-=last===undefined?0:Math.min(100,Math.max(0,t-last));last=t;if(left>0)frame(tick);else f();};
+  frame(tick);
+}
+
 /** Send whoever is away to a spot beside him. Returns the ids on their way. */
 export function gather(args){
-  const {brain,fpv,play,now,walking,visible=()=>true,later=setTimeout,only=IDS,wanted=()=>true,tries=0}=args;
+  const {brain,fpv,play,now,walking,visible=()=>true,later=frameLater,only=IDS,wanted=()=>true,tries=0}=args;
   const b=brain?.(), owner=fpv?.active&&fpv.displayPoint;
   if(!b?.playMove||!owner||b.guiding||refusal({fpv,play,now,walking}))return [];
   const room=fpv.roomOf(owner), sent=[];
@@ -37,12 +46,12 @@ export function gather(args){
     const dog=b.poses.find(p=>p.id===id);
     if(!dog||!visible(id)||coming.has(id)||b.isHeld?.(id))continue;
     // A snack of her own is left to finish, a quarter of a minute at most. His meals are refused above.
-    feeding.delete(id);
+    feeding.delete(id);cannot.delete(id);
     if((dog.state==='eat'||dog.mealBite)&&tries<15){
       feeding.add(id);again(id,1000);
       continue;
     }
-    if(dog.state==='rest')continue;   // asleep: left alone
+    if(dog.state==='rest'){cannot.set(id,'睡著了');continue;}   // asleep: left alone, and the hint says so
     if(fpv.roomOf(dog)===room&&Math.hypot(dog.x-owner.x,dog.y-owner.y)<REACH)continue;
     let goal=null;
     const other=b.poses.filter(p=>p.id!==id).concat([...goals].filter(([who])=>who!==id).map(([,q])=>q));
@@ -53,12 +62,21 @@ export function gather(args){
         !other.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<50))goal=p;
     }
     const token={come:true};
-    if(!goal||!b.playMove(id,goal,95,token)){if(tries<30)again(id,2000);continue;}
+    if(!goal||!b.playMove(id,goal,95,token)){   // the next look may find a free spot
+      if(tries<30)again(id,2000);
+      if(!goal&&tries)cannot.set(id,'沒位子過來');
+      continue;
+    }
     goals.set(id,goal);sent.push(id);coming.add(id);
     let sat=null, waited=0;
     // She sits when she gets there and stays while 全家 is on and he is in that room, three minutes at most.
     (function check(){
-      if(!b.ownsMove(sat||token)){coming.delete(id);goals.delete(id);return;}   // a newer command has her
+      if(!b.ownsMove(sat||token)){
+        coming.delete(id);goals.delete(id);
+        // A newer command has her. Dropped with no command at all: the call still holds.
+        if(!sat&&!b.isPlaying?.(id)&&wanted()&&tries<30)again(id,1000);
+        return;
+      }
       const here=fpv.displayPoint, stay=wanted()&&here&&fpv.roomOf(here)===room;
       waited++;
       if(!sat){
@@ -70,6 +88,7 @@ export function gather(args){
         if(waited>150||!stay){
           coming.delete(id);goals.delete(id);b.playEnd(token);
           if(!stay&&wanted()&&tries<30)again(id,1000);
+          if(stay)cannot.set(id,'走不過來');
           return;
         }
         later(check,200);return;
