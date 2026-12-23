@@ -4,6 +4,8 @@ import {cameraChoice,CHOICES} from './camera_choice.js';
 
 export function installDirector(host,available,toast){
   let dialog,ctx,prior,player;
+  // cueing: the order now passing through is the director's own.
+  let cueing=false,closing;
   const q=key=>dialog.querySelector('[data-'+key+']');
   function build(){
     dialog=document.createElement('dialog');
@@ -66,7 +68,9 @@ export function installDirector(host,available,toast){
     player=createDirectorState((item,i)=>{
       const why=cameraChoice.pick?.(item.shot);
       if(why){error=why;return false;}
-      const ticket=ctx.runActivity?.(item.text);
+      cueing=true;
+      let ticket;
+      try{ticket=ctx.runActivity?.(item.text);}finally{cueing=false;}
       lastTicket=ticket;
       if(!ticket||ticket.state==='fail'){error=ticket?.detail||'目前無法開始活動';return false;}
       const action=actions.find(a=>a.text===item.text);
@@ -83,7 +87,17 @@ export function installDirector(host,available,toast){
       release();player.stop();
       if(prior!==undefined){cameraChoice.pick?.(prior);prior=undefined;}
     }
+    // The message stays in the small strip for a moment, then the dialog goes.
+    function ended(message){
+      reset();paint(message);dialog.classList.add('running');
+      q('edit').hidden=false;
+      clearTimeout(closing);
+      closing=setTimeout(()=>{if(player.state==='editing'&&dialog.classList.contains('running'))dialog.close();},4000);
+    }
+    // Anything asked for while it plays wins: say so, then let the command have the house.
+    globalThis.addEventListener?.('home3d:order',()=>{if(!cueing&&player.state!=='editing'&&dialog.open)ended('收到你的指令，導演播放已結束');});
     function begin(replay){
+      clearTimeout(closing);
       release();error='';
       prior??=cameraChoice.id;
       if(replay?player.replay():player.play())paint(caption);
@@ -104,12 +118,12 @@ export function installDirector(host,available,toast){
       host.setAttribute('data-director-paused','');host.setAttribute('data-home-paused','');
       paint('已暫停・'+caption);
     };
-    q('edit').onclick=()=>{reset();paint('編輯鏡頭');};
+    q('edit').onclick=()=>{clearTimeout(closing);reset();paint('編輯鏡頭');};
     q('clear').onclick=()=>{player.stop();for(let i=player.cues.length-1;i>=0;i--)player.remove(i);try{localStorage.removeItem(DIRECTOR_KEY);}catch{}paint('已清除已儲存鏡頭');};
     q('close').onclick=()=>dialog.close();
     dialog.onclose=()=>{reset();ctx=null;};
     return {
-      open(){paint(player.cues.length?'共 '+player.cues.length+' 個鏡頭':'選擇活動、鏡頭和停留時間');dialog.showModal();},
+      open(){clearTimeout(closing);paint(player.cues.length?'共 '+player.cues.length+' 個鏡頭':'選擇活動、鏡頭和停留時間');dialog.showModal();},
       tick(dt){
         if(lastTicket?.state==='fail')error=lastTicket.detail||'活動未能開始';
         const phase=ctx?.play?.game?.phase;
@@ -121,6 +135,7 @@ export function installDirector(host,available,toast){
         }
         if(result==='started'){const item=player.cues[player.index];caption=(player.index+1)+' / '+player.cues.length+'　'+item.label;paint(caption);}
         if(result==='next')paint(caption);
+        if(result==='cancelled')ended('已停止播放');
         if(result==='finished'||result==='failed'||result==='timeout'){reset();paint(result==='finished'?'播放完成':result==='timeout'?(error||'活動等候逾時，序列已結束'):error);}
       }
     };
