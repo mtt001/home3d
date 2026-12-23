@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {captureView,restoreView,reelFrames,createReelPlayer} from './life_timeline.js';
+import {quietReason,captureView,restoreView,reelFrames,createReelPlayer} from './life_timeline.js';
 import {dailyBook,activities} from './companion_journal.js';
 
 test('captures a local camera view and restores it from a timeline entry',()=>{
@@ -39,8 +39,8 @@ test('daily film starts only on play, pauses, resumes and replays from the first
   assert.deepEqual(seen,[]);
   player.play();assert.deepEqual(seen,['散步']);
   clock=400;player.pause();assert.equal(player.playing,false);
-  player.play();runNext();assert.deepEqual(seen,['散步','散步','玩球']);
-  player.replay();assert.deepEqual(seen,['散步','散步','玩球','散步']);
+  player.play();runNext();assert.deepEqual(seen,['散步','玩球']);
+  player.replay();assert.deepEqual(seen,['散步','玩球','散步']);
   player.close();assert.equal(player.playing,false);assert.equal(pending.size,0);
 });
 
@@ -77,4 +77,14 @@ test('activity replay rows include people and both dogs',()=>{
   const rows=activities({phase:'throw',lead:'狗-2'});
   assert.equal(rows[0][2],'莎拉在玩球');
   assert.equal(rows[0][3],'莎拉去玩玩');
+});
+
+test('replay respects Taipei quiet hours and waits for arrival before starting the shot',()=>{
+  assert.ok(quietReason('play',1260));assert.ok(quietReason('life',329));
+  assert.equal(quietReason('play',360),'');assert.equal(quietReason('life',330),'');
+  let ready=false,callback,delay,starts=0;
+  const p=createReelPlayer({frames:[{duration:6000}],onFrame:()=>{starts++;return ()=>ready;},
+    setTimer:(fn,ms)=>{callback=fn;delay=ms;},clearTimer:()=>{}});
+  p.play();assert.equal(delay,200);p.pause();p.play();ready=true;callback();
+  assert.equal(starts,1);assert.equal(delay,6000);
 });

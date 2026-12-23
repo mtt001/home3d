@@ -90,3 +90,8 @@
 /* On a walk the voice box sits at the upper left: the list goes under it. */
 .journey-active #stage .plan-card{top:236px}
 #stage[data-fpv-workout="1"] .plan-card{max-height:230px}   /* the set counter sits under it */
+#companionBook.showing-reel{position:fixed;inset:12px 0 auto;margin:0 auto;padding:4px;width:min(520px,95vw)}
+#companionBook.showing-reel::backdrop{background:transparent}
+#companionBook.showing-reel>:not(.daily-film),#companionBook.showing-reel h3{display:none}
+#companionBook.showing-reel .film-frame{min-height:0;padding:2px}
+#companionBook .film-controls{flex-wrap:wrap}
