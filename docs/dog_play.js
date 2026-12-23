@@ -387,6 +387,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(action==='stop'){game.automatic=false;cancel();toast('已停止玩球和自動互動');return;}
     const {brain,enabled}=context();
     if(!enabled)return;
+    if(['fetch','search'].includes(action))for(const id of who.value?[who.value]:['狗-1','狗-2'])brain?.rememberInteraction?.(id,action);
     cancel();game.automatic=!daily;
     requested=point;
     if(action==='place'){

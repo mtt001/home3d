@@ -1,0 +1,34 @@
+const KEY='home3d.dog.memory.v1';
+const ids=['狗-1','狗-2'];
+const emptyDog=()=>({favoriteToy:null,favoriteRestingPlace:null,latestInteractions:[]});
+const cleanLabel=value=>typeof value==='string'?value.slice(0,48):null;
+
+function deviceStorage(){try{return globalThis.localStorage}catch{return null}}
+export function createDogMemory(storage=deviceStorage()){
+  function read(){
+    try{
+      const raw=JSON.parse(storage?.getItem(KEY)||'null');
+      const dogs={};
+      for(const id of ids){
+        const d=raw?.dogs?.[id]||{};
+        dogs[id]={favoriteToy:cleanLabel(d.favoriteToy),favoriteRestingPlace:cleanLabel(d.favoriteRestingPlace),
+          latestInteractions:Array.isArray(d.latestInteractions)?d.latestInteractions.filter(x=>x&&typeof x==='object').slice(0,5).map(x=>({action:cleanLabel(x.action),at:Number(x.at)||0})):[]};
+      }
+      return {dogs};
+    }catch{return {dogs:{'狗-1':emptyDog(),'狗-2':emptyDog()}};}
+  }
+  let state=read();
+  const save=()=>{try{storage?.setItem(KEY,JSON.stringify(state));}catch{}};
+  function record(id,action,{toy=null,place=null,at=Date.now()}={}){
+    if(!ids.includes(id))return false;
+    const dog=state.dogs[id];
+    if(toy)dog.favoriteToy=cleanLabel(toy);
+    if(place)dog.favoriteRestingPlace=cleanLabel(place);
+    dog.latestInteractions=[{action:cleanLabel(action),at:Number(at)||0},...dog.latestInteractions].slice(0,5);
+    save();return true;
+  }
+  return {get(id){return ids.includes(id)?structuredClone(state.dogs[id]):null;},
+    record,
+    clear(){state={dogs:{'狗-1':emptyDog(),'狗-2':emptyDog()}};try{storage?.removeItem(KEY);}catch{}},
+    key:KEY};
+}

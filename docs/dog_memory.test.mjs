@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createDogMemory} from './dog_memory.js';
+
+function storage(){
+  const data=new Map();
+  return {getItem:key=>data.get(key)||null,setItem:(key,value)=>data.set(key,String(value)),removeItem:key=>data.delete(key),data};
+}
+
+test('keeps toy, resting place and five latest interactions per dog on this device',()=>{
+  const local=storage(),memory=createDogMemory(local);
+  memory.record('狗-1','丟球',{toy:'球球',at:10});
+  memory.record('狗-1','休息',{place:'陽台-15',at:11});
+  for(let i=0;i<7;i++)memory.record('狗-2','互動'+i,{at:i+1});
+  const reopened=createDogMemory(local);
+  assert.deepEqual(reopened.get('狗-1'),{favoriteToy:'球球',favoriteRestingPlace:'陽台-15',latestInteractions:[{action:'休息',at:11},{action:'丟球',at:10}]});
+  assert.equal(reopened.get('狗-2').latestInteractions.length,5);
+  assert.equal(reopened.get('狗-2').latestInteractions[0].action,'互動6');
+  assert.equal(reopened.get('狗-2').favoriteToy,null);
+});
+
+test('ignores unknown dogs and clears local memory',()=>{
+  const local=storage(),memory=createDogMemory(local);
+  assert.equal(memory.record('狗-3','丟球'),false);
+  memory.record('狗-2','找玩具',{toy:'藏起的玩具'});
+  assert.ok(local.data.has(memory.key));
+  memory.clear();
+  assert.equal(local.data.has(memory.key),false);
+  assert.equal(memory.get('狗-2').favoriteToy,null);
+  assert.deepEqual(memory.get('狗-1').latestInteractions,[]);
+});
+
+test('tolerates unavailable or malformed local storage',()=>{
+  const broken={getItem(){throw Error('blocked')},setItem(){throw Error('blocked')},removeItem(){throw Error('blocked')}};
+  const memory=createDogMemory(broken);
+  assert.equal(memory.get('狗-1').favoriteRestingPlace,null);
+  assert.equal(memory.record('狗-1','摸摸頭'),true);
+  memory.clear();
+});

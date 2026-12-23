@@ -19,6 +19,7 @@ import * as lifeModule from './dog_life.js';
 import * as Traits from './dog_traits.js';
 import * as Workout from './dog_workout.js';
 import {sofaSeats,beginVisit,visitPose} from './dog_sofa.js';
+import {createDogMemory} from './dog_memory.js';
 
 const CELL = 20;
 const DOG_RADIUS = 13;
@@ -78,6 +79,7 @@ export function dailyPeriod(now){
   return {phase,slot:local.toISOString().slice(0,13)};
 }
 export function makeDogBrain(model, items) {
+  const memory=createDogMemory();
   const workout=Workout.createWorkout?.(CELL);
   let room=null;
   let routine=null;
@@ -614,11 +616,14 @@ export function makeDogBrain(model, items) {
       for (const p of sides) {
         const free = nearestFree(p);
         if (free && reserved.every(q => Math.hypot(free.x - q.x, free.y - q.y) >= 48) &&
-            !candidates.some(q => Math.hypot(free.x - q.x, free.y - q.y) < 1)) candidates.push({x:free.x,y:free.y});
+            !candidates.some(q => Math.hypot(free.x - q.x, free.y - q.y) < 1)) candidates.push({x:free.x,y:free.y,place:bed.id||bed.name||bed.category});
       }
     }
     if (!candidates.length) return null;
-    return candidates[Math.floor(agent.random() * candidates.length)];
+    const favorite=memory.get(agent.item.id)?.favoriteRestingPlace;
+    const familiar=candidates.filter(p=>p.place===favorite);
+    const choice=(familiar.length?familiar:candidates)[Math.floor(agent.random()*(familiar.length||candidates.length))];
+    return choice;
   }
   function chooseWander(agent) {
     const list = [...nav.cells];
@@ -715,6 +720,7 @@ export function makeDogBrain(model, items) {
       }
     }
     const pick = agent.random();
+    const favoriteToy=memory.get(agent.item.id)?.favoriteToy;
     const {x,y,id}=agent.item;
     if(x>=640&&x<=920&&y>=75&&y<=370&&!agent.play&&!agent.guideTarget&&!agent.guidePaused&&!agent.guideRoute&&!agent.chase){
       // A play bow followed by a short run, or a quieter scent investigation.
@@ -724,7 +730,8 @@ export function makeDogBrain(model, items) {
         const point=chooseWander(agent);
         if(point&&setRoute(agent,point)){agent.speedTarget=119;agent.nextAction='investigate';return;}
       }
-      if(pick<(lively?.19:.11)){
+      const bowChance = favoriteToy === '球球' ? .28 : lively ? .19 : .11;
+      if(pick<bowChance){
         agent.state='stretch';agent.speed=agent.speedTarget=0;
         agent.until=agent.clock+(lively?1.3:2);
         agent.nextAction='zoomies';
@@ -732,7 +739,8 @@ export function makeDogBrain(model, items) {
           globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bow'}}));
         return;
       }
-      if(pick<(lively?.32:.39)){
+      const sniffChance = favoriteToy === '藏起的玩具' ? .45 : lively ? .32 : .39;
+      if(pick<sniffChance){
         const point=chooseWander(agent);
         if(point&&setRoute(agent,point)){agent.speedTarget=42;agent.nextAction='investigate';return;}
       }
@@ -801,6 +809,7 @@ export function makeDogBrain(model, items) {
     if(agent.nextAction==='investigate'||(agent.nextAction==='wander'&&agent.clock>12)){
       agent.state='sniff';agent.speed=agent.speedTarget=0;agent.until=agent.clock+(agent.index?1.3:2.5);
     }else if (agent.nextAction === 'rest') {
+      if(agent.restSpot?.place)memory.record(agent.item.id,'休息',{place:agent.restSpot.place});
       const companionResting=agents.some(other=>other!==agent&&['sit','down','stretch'].includes(other.state));
       if(companionResting) { agent.state='stand';agent.until=agent.clock+2+agent.random()*2; }
       else { agent.state=agent.restState;agent.restState=agent.restState==='sit'?'down':'sit';agent.until=agent.clock+8+agent.random()*18; }
@@ -1384,7 +1393,8 @@ export function makeDogBrain(model, items) {
 
   return { get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
-    get pairing(){return agents.some(a=>a.nextAction==='pair');},
+    get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
+    rememberInteraction(id,action){const toy=action==='fetch'?'球球':action==='search'?'藏起的玩具':null;return memory.record(id,action,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
     get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,playPoint,playMove,playHold,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

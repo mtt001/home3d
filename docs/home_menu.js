@@ -226,7 +226,12 @@ export function installMenu(ctx,controls,project){
     if(tab==='dogs'){
       const group=document.createElement('div');group.className='who';group.role='group';group.setAttribute('aria-label','選擇狗狗');list.append(group);
       dogs.forEach((name,i)=>row(name,()=>{remember(i);for(const b of group.children)b.setAttribute('aria-pressed',String(b.textContent===name));},group).setAttribute('aria-pressed',String(i===dog)));
-      for(const [key,label] of Object.entries(dogWords))row(label,()=>send(dogText(key,dog)));
+      for(const [key,label] of Object.entries(dogWords))row(label,()=>{
+        const brain=ctx.brain?.();
+        for(const i of dog===2?[0,1]:[dog])brain?.rememberInteraction?.('狗-'+(i+1),key);
+        send(dogText(key,dog));
+      });
+      row('狗狗記憶',()=>showDogMemory());
       row('帶路',()=>{if(indoors())original('people','.dog-guide .toggle');});
       row('玩具與聲音',()=>original('people','[aria-controls=dogActions]'));
     }
@@ -269,6 +274,19 @@ export function installMenu(ctx,controls,project){
     if(tab==='more')for(const [group,label] of [['scene','場景與家具'],['people','人物與活動'],['camera','完整鏡頭控制']])row(label,()=>original(group));
     list.scrollTop=0;
     panel.querySelector('button').focus({preventScroll:true});
+  }
+  function showDogMemory(){
+    const brain=ctx.brain?.();
+    heading.textContent='狗狗記憶';list.replaceChildren();
+    for(let i=0;i<2;i++){
+      const m=brain?.memory?.('狗-'+(i+1)),recent=m?.latestInteractions?.[0]?.action;
+      const p=document.createElement('p');
+      const place=m?.favoriteRestingPlace==='陽台-15'?'狗墊':m?.favoriteRestingPlace==='客廳-2'?'沙發床':m?.favoriteRestingPlace?'狗狗常去的地方':'還不知道的地方';
+      p.textContent=`${dogs[i]}：喜歡${m?.favoriteToy||'還不知道的玩具'}，常在${place}休息，最近${dogWords[recent]||recent||'還沒有互動'}`;
+      list.append(p);
+    }
+    row('清除狗狗記憶',()=>{brain?.clearMemory?.();showDogMemory();stage.homeNotice?.('狗狗記憶已清除');});
+    row('返回狗狗',()=>open('dogs'));
   }
   function outfits(){
     const group=document.createElement('div');group.className='who wear';group.role='group';group.setAttribute('aria-label','換衣服');
