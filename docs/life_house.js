@@ -6,7 +6,35 @@ import { approach } from './life_transition.js';
 
 export const HOUSE = {
   vacuum: { label: '吸地板 Vacuuming', lasts: 46, head: 0.14, hours: [7, 21] },
+  meal: { label: '吃飯 Mealtime', lasts: 39, head: 0.12, then: 'clear' },
+  clear: { label: '收碗盤 Clearing the dishes', lasts: 6, head: 0.14 },
 };
+
+// Three of each, one after another by the date: never the same two days running.
+// 'classic' is the dinner the household already had (owner_life: rice and dishes, chopsticks).
+const MEALS = {
+  早餐: [['吐司煎蛋', 'hand', 'toast'], ['清粥小菜', 'spoon', 'congee'], ['水果盤', 'hand', 'fruit']],
+  午餐: [['陽春麵', 'chopsticks', 'noodles'], ['蛋炒飯', 'spoon', 'fried'], ['水餃', 'chopsticks', 'dumplings']],
+  晚餐: [['飯配菜', 'classic', 'rice'], ['咖哩飯', 'spoon', 'curry'], ['牛肉麵', 'chopsticks', 'beef']],
+};
+export function mealOf(ms) {
+  const hour = taipeiHour(ms), slot = hour < 10.5 ? '早餐' : hour < 15 ? '午餐' : '晚餐';
+  const day = Math.floor((ms + 8 * 3600000) / 86400000);
+  const [name, tool, food] = MEALS[slot][day % 3];
+  return { slot, name, tool, food, key: day + slot };
+}
+export const BITES = 8, BITE = 4.5;
+/** One mouthful: how far the right hand is towards his lips, and how much is gone. */
+export function mealBeat(t) {
+  const n = Math.floor((t - 1.5) / BITE), u = t < 1.5 || n >= BITES ? 0 : (t - 1.5) / BITE - n;
+  const lift = smooth((u - 0.22) / 0.3) * (1 - smooth((u - 0.68) / 0.26));
+  return {
+    u, lift,
+    carrying: u > 0.2 && u < 0.62,
+    eaten: clamp((t < 1.5 ? 0 : Math.min(BITES, n + (u >= 0.2 ? 1 : 0))) / BITES),
+    hands: smooth((t - 0.3) / 1) * (1 - smooth((t - (1.5 + BITES * BITE)) / 0.9)),
+  };
+}
 export const isHouse = (id) => Object.hasOwn(HOUSE, id);
 /** May he do it at this hour? The vacuum is silent from 21:00 to 7:00. */
 export const allowed = (id, hour) => !HOUSE[id]?.hours || hour >= HOUSE[id].hours[0] && hour < HOUSE[id].hours[1];
@@ -106,6 +134,17 @@ export function houseStation(id, items, nav, start) {
     const back = beside(nav, from, dock, [34, 40, 48]);
     if (!back) return null;
     stops.push({ ...back, kind: 'put', wall: dock, for: 3.5 });
+    return scene(id, items, nav, start, stops);
+  }
+  if (id === 'clear') {
+    // From the chair he has just left to the sink.
+    const sink = byId('廚房-8');
+    if (!sink) return null;
+    const basin = { x: sink.x, y: sink.y - sink.d / 4 };
+    const at = beside(nav, start, basin, [44, 52, 60]);
+    if (!at) return null;
+    const stops = [{ end: { x: start.x, y: start.y }, path: [], yaw: toward(start, at.path[8] || basin), kind: 'take', for: 1 },
+      { ...at, kind: 'put', wall: basin, for: 5 }];
     return scene(id, items, nav, start, stops);
   }
   return null;

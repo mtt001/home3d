@@ -684,7 +684,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       point={...back,...standBeside(open,sat)};
     }
     const next=station(id,getFurniture(),nav,id==='towel'?{...point,yaw}:point);
-    if(next?.stops)next.origin={x:cx,y:cy};
+    if(next)next.origin={x:cx,y:cy};
     if(!next){events.showHint('目前沒有可抵達的生活區域');return null;}
     stopWorkout();guide.cancel();cancelMapNavigation();autoSeat=null;
     if(marker)marker.visible=false;

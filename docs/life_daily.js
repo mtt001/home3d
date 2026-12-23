@@ -25,6 +25,8 @@ export const dailyShots = {
   music: [0.5, 140, 130, 92, 14],
   towel: [-0.6, 135, 165, 130, 6],   // from his left: the wiping arm does not cover his face
   vacuum: [0.85, 165, 205, 55, 42],   // from above his shoulder: head, both hands and face
+  meal: [0.75, 112, 158, 92, 20],
+  clear: [0.9, 150, 180, 90, 25],
 };
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
