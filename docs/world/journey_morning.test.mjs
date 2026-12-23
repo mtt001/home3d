@@ -66,3 +66,11 @@ test('the walk reads the live cloud cover',()=>{
   assert.match(read('../home_weather.js'),/old\.dataset\.cloud=cloud/);
   assert.match(read('./journey_player.js'),/weather\?\.dataset\?\.cloud/);
 });
+
+test('the walk borrows the sun for cool night edges and restores the room',{skip:!T},()=>{
+  const {lighting,sun}=setup();
+  lighting.setTime('night');
+  assert.ok(sun.intensity>.2&&sun.intensity<.65&&sun.color.b>sun.color.r);
+  lighting.dispose();
+  assert.equal(sun.intensity,1.25);
+});

@@ -137,6 +137,9 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
     u.below.value.setHex(dusk?0xc89583:0xb8cbd2);
     u.sunTint.value.setHex(dusk?0xffa052:0xffe9b6);
     if(period==='night'){
+      // Reuse the cold directional light as moonlight. The cap, shoulders
+      // and dogs need a lit upper edge where the last streetlamp ends.
+      sun.intensity=.36;
       u.zenith.value.setHex(0x10192f);u.horizon.value.setHex(0x384564);
       u.below.value.setHex(0x182136);u.sunTint.value.setHex(0);
     }

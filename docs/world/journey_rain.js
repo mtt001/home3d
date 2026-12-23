@@ -5,10 +5,13 @@ export function journeyRain(T,root,road) {
   const wet={value:0},time={value:0};
   const before=road?.onBeforeCompile,key=road?.customProgramCacheKey;
   if(road){
-    road.customProgramCacheKey=()=> 'journey-wet-road-4';
+    road.customProgramCacheKey=()=> 'journey-wet-road-5';
     road.onBeforeCompile=function(s,...args){
       before?.call(this,s,...args);
       Object.assign(s.uniforms,{wet,walkTime:time});
+      // The road batch also contains absorbent dirt and jointed slabs.
+      const surface=s.fragmentShader.includes('varying vec2 vTrail;')?
+        'vTrail.y>.5 ? .04 : vTrail.y < -.5 && vTrail.y >= -2.5 ? .32 : 1.':'1.';
       // World position for the puddle mask (roads are static, so the model matrix is the identity).
       s.vertexShader='varying vec3 vWp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vWp=(modelMatrix*vec4(transformed,1.0)).xyz;');
       s.fragmentShader=`uniform float wet,walkTime; varying vec3 vWp;
@@ -16,14 +19,15 @@ export function journeyRain(T,root,road) {
         float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
           return mix(mix(h21(i),h21(i+vec2(1.0,0.0)),f.x),mix(h21(i+vec2(0.0,1.0)),h21(i+vec2(1.0,1.0)),f.x),f.y);}
         `+s.fragmentShader.replace('#include <opaque_fragment>',`
-        #if NUM_POINT_LIGHTS > 0
         if(wet>0.0){
+          float sealed=${surface};
           vec3 eye=normalize(vViewPosition);
           vec3 n=normalize(normal + vec3(.018*sin(vViewPosition.x*.21+walkTime),.012*sin(vViewPosition.z*.3),0.0));
           // Standing water: a still mirror-like patch (roughly a third of the road) in the dips.
           float pud=smoothstep(.5,.62,vnoise(vWp.xz/260.0)*.65+vnoise(vWp.xz/90.0)*.35)*wet;
           vec3 sheen=vec3(.09,.13,.2)*pow(1.0-max(0.0,dot(eye,n)),3.0);
           vec3 pools=vec3(.1,.14,.22)*pow(1.0-max(0.0,dot(eye,normal)),2.0);
+          #if NUM_POINT_LIGHTS > 0
           for(int i=0;i<NUM_POINT_LIGHTS;i++){
             vec3 l=pointLights[i].position+vViewPosition;
             float shine=pow(max(dot(reflect(-normalize(l),n),eye),0.0),24.0);
@@ -32,10 +36,12 @@ export function journeyRain(T,root,road) {
             sheen+=shine*pointLights[i].color*fall;
             pools+=mirror*pointLights[i].color*fall*2.5;
           }
-          outgoingLight=mix(outgoingLight,outgoingLight*.6+sheen,wet);
-          outgoingLight=mix(outgoingLight,outgoingLight*.4+pools+vec3(.018,.026,.045),pud);
+          #endif
+          // Matte soil darkens in rain. Only sealed surfaces reflect sky.
+          outgoingLight*=1.-wet*mix(.24,.40,sealed);
+          outgoingLight+=sheen*wet*sealed;
+          outgoingLight=mix(outgoingLight,outgoingLight*.52+pools*.68+vec3(.012,.016,.021),pud*sealed);
         }
-        #endif
         #include <opaque_fragment>`);
     };
     road.needsUpdate=true;

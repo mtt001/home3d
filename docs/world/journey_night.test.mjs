@@ -11,7 +11,7 @@ test('walk overrides a daylight preview until the player closes',()=>{
     setWalkPeriod(null);assert.equal(skyPeriod('day'),'day');
   } finally {setWalkPeriod(null);setSolarClock(null);}
 });
-const path=process.env.THREE_MODULE;
+const path=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 test('rain follows the party and restores shared pavement shader',{skip:!path},async()=>{
   const T=await import(path),root=new T.Group(),road=new T.MeshLambertMaterial();
   const previous=road.onBeforeCompile, rain=journeyRain(T,root,road);
@@ -22,4 +22,16 @@ test('rain follows the party and restores shared pavement shader',{skip:!path},a
   assert.match(shader.vertexShader,/vWp=.*modelMatrix/);
   rain.update([0,0,0],0,.03);assert.equal(root.children[0].visible,false);
   rain.dispose();assert.equal(root.children.length,0);assert.equal(road.onBeforeCompile,previous);
+});
+
+test('rain darkens dirt without the sealed road reflection, even with no local lamps',{skip:!path},async()=>{
+  const T=await import(path),root=new T.Group(),road=new T.MeshLambertMaterial();
+  road.onBeforeCompile=s=>{s.fragmentShader='varying vec2 vTrail;\n'+s.fragmentShader;};
+  const rain=journeyRain(T,root,road);
+  const shader={uniforms:{},vertexShader:T.ShaderLib.lambert.vertexShader,fragmentShader:T.ShaderLib.lambert.fragmentShader};
+  road.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/float sealed=vTrail\.y>\.5/);
+  const noLamps=shader.fragmentShader.replace(/#if NUM_POINT_LIGHTS > 0[\s\S]*?#endif/g,'');
+  assert.match(noLamps,/sheen\*wet\*sealed/);
+  rain.dispose();
 });
