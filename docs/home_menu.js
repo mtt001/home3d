@@ -1,8 +1,11 @@
 import {activities} from './activity_panel.js';
-import {CHOICES,cameraChoice} from './camera_choice.js';
+import {CHOICES,cameraChoice,storedPlaces} from './camera_choice.js';
 import {isTap} from './indoor_gestures.js';
 import {FITNESS} from './avatar_exercise.js';
 
+const PLACE_ROWS=CHOICES.filter(c=>['living','kitchen','window'].includes(c[0]));
+/** The bottom button says which camera is on: 鏡頭：全家. */
+export const cameraLabel=id=>id==='auto'?'鏡頭':'鏡頭：'+CHOICES.find(c=>c[0]===id)?.[1];
 export const tabs=[
   ['life','生活','M2 11 12 2l10 9M5 9v12h5v-8h4v8h5V9'],
   ['dogs','狗狗','M8 12Q12 7 16 12L20 17Q22 23 16 21Q12 19 8 21Q2 23 4 17ZM3 7a2 2.5 0 1 0 .1 0M9 2a2 2.5 0 1 0 .1 0M15 2a2 2.5 0 1 0 .1 0M21 7a2 2.5 0 1 0 .1 0'],
@@ -219,6 +222,11 @@ export function installMenu(ctx,controls,project){
         const why=cameraChoice.pick(id);
         if(why)stage.homeNotice?.(why);else close();
       }).setAttribute('aria-pressed',String(cameraChoice.id===id));
+      for(const [id,label] of PLACE_ROWS)row('目前畫面存成「'+label+'」',()=>{
+        if(!fpv.storeView(id)){stage.homeNotice?.('請在室內第三人稱畫面再存');return;}
+        cameraChoice.pick(id);stage.homeNotice?.('已存成「'+label+'」鏡頭');close();
+      });
+      if(Object.keys(storedPlaces()).length)row('固定鏡頭還原預設',()=>{fpv.restoreViews();stage.homeNotice?.('固定鏡頭已還原');close();});
     }
     if(tab==='more')row('停止所有活動',stop);
     if(!item||item.owner)for(const [label,s] of links[tab]||[])shortcut(label,s);
@@ -265,6 +273,9 @@ export function installMenu(ctx,controls,project){
     else open('life',item);
     return true;
   };
+  const eye=nav.querySelector?.('[data-tab="camera"]')?.lastChild;
+  const named=()=>{if(eye)eye.textContent=cameraLabel(cameraChoice.id);};
+  cameraChoice.on(named);named();
   function sync(){
     if(document.hidden)return;
     const scene=fpv.ownerActivity?.id;

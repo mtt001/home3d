@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CHOICES,PLACES,createChoice,createChoiceView,GLIDE} from './camera_choice.js';
+import {CHOICES,PLACES,createChoice,createChoiceView,storedPlaces,GLIDE} from './camera_choice.js';
 import {parse} from './nl_grammar.js';
 
 const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};};
@@ -51,14 +51,27 @@ test('the fixed places look the same whoever is there',()=>{
   }
 });
 
-test('全家 holds the dogs that are with him; with a wall between, it glances at them',()=>{
+test('全家 holds the dogs that are with him; with a wall between it stays with him',()=>{
   const view=createChoiceView(open);
   assert.equal(view.tick(.1,'family',scene()).who,'family');
   const apart=createChoiceView({...open,clear:(x,z,dx,dz)=>Math.hypot(dx,dz)>500?.5:1});
   const far=scene({dogs:[{...dogs[0],x:600},{...dogs[1],x:-600}]});
   const seen=new Set();
   for(let i=0;i<400;i++)seen.add(apart.tick(.1,'family',far).who);
-  assert.deepEqual([...seen].sort(),['owner','狗-1','狗-2'].sort());
+  assert.deepEqual([...seen],['owner']);
+});
+
+test('a stored 客廳 view replaces the built-in one, survives a reload and can be restored',()=>{
+  const kept=new Map(), storage={getItem:k=>kept.get(k)??null,setItem:(k,v)=>kept.set(k,v),removeItem:k=>kept.delete(k)};
+  const view=createChoiceView({...open,cx:100,cy:50,storage});
+  assert.equal(view.store('living',{x:10,y:180,z:20},{x:30,y:60,z:40}),true);
+  assert.equal(view.store('owner',{x:0,y:0,z:0},{x:0,y:0,z:0}),false);
+  const again=createChoiceView({...open,cx:100,cy:50,storage}).tick(.1,'living',scene());
+  assert.deepEqual([again.eye,again.aim],[{x:10,y:180,z:20},{x:30,y:60,z:40}]);
+  view.restorePlaces();
+  assert.equal(view.tick(.1,'living',scene()).eye.x,PLACES.living.eye[0]-100);
+  kept.set('home3d.places','{"living":{"eye":[1,null,2]}}');
+  assert.deepEqual(storedPlaces(storage),{});
 });
 
 test('a dog is not filmed past his legs',()=>{
