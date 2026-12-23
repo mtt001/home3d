@@ -782,7 +782,19 @@ export function makeDogBrain(model, items) {
     }
     return null;
   }
-  const life=lifeModule.household?.(model,agents,playPoint,setRoute,restingCell);
+  // Only at the start of a quiet clip. A nest turns through the full
+  // footprint; a stretch needs the front paws and nose clear ahead.
+  function roomForClip(a,kind){
+    const {x,y,angle=0}=a.item;
+    if(kind==='nest')return !agents.some(b=>b!==a&&!b.visit&&dist2(a.item,b.item)<60**2)&&
+      !nav.active.some(f=>pointInItem(x,y,f,39));
+    if(kind!=='sniff'&&kind!=='stretch'&&kind!=='backStretch')return true;
+    const reach=kind==='backStretch'?-30:34;
+    const noseX=x+reach*Math.cos(angle),noseY=y+reach*Math.sin(angle);
+    return !agents.some(b=>b!==a&&!b.visit&&Math.hypot(noseX-b.item.x,noseY-b.item.y)<30)&&
+      free(cellOf({x:noseX,y:noseY}))&&!nav.active.some(f=>pointInItem(noseX,noseY,f,10));
+  }
+  const life=lifeModule.household?.(model,agents,playPoint,setRoute,restingCell,roomForClip);
   function finishGoal(agent) {
     if(agent.life&&agent.nextAction==='life'){life?.arrive?.(agent);return;}
     agent.path = []; agent.pathIndex = 0;

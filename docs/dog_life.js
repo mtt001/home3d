@@ -2,7 +2,7 @@
 // reservations and the right to preempt; this layer never teleports a dog.
 import {idleClips,chooseIdle,nesting} from './dog_naturals.js';
 import * as Traits from './dog_traits.js';
-export function household(model,agents,free,route,restingCell){
+export function household(model,agents,free,route,restingCell,roomForClip=()=>true){
   const centre=o=>o&&({x:(o.x0+o.x1)/2,y:(o.y0+o.y1)/2});
   const door=centre(model.openings?.find(o=>o.style==='entry'));
   const windowPoint=centre(model.openings?.find(o=>o.style==='living_street'));
@@ -96,7 +96,7 @@ export function household(model,agents,free,route,restingCell){
       ownerScene!=='feed'&&ownerScene!=='bowls'&&ownerScene!=='sleep';
     for(const a of agents){
       const wake=a.life?.kind==='nest'&&a.clock>=a.until&&a.nextAction==='life';
-      if((wake||a.woke)&&quiet&&!a.asked&&!a.visit&&!a.reserved&&!a.path.length&&!a.leaveSeat&&!room.ownerActivity){
+      if((wake||a.woke)&&quiet&&!a.asked&&!a.visit&&!a.reserved&&!a.path.length&&!a.leaveSeat&&!room.ownerActivity&&roomForClip(a,'stretch')){
         rest(a,'stretch',...idleClips.stretch);a.life.quiet=true;
       }
       a.woke=false;
@@ -241,6 +241,7 @@ export function household(model,agents,free,route,restingCell){
       go(a,'window',{x:windowPoint.x+(a.index?40:-40),y:windowPoint.y+115},windowPoint,56))return;
     if(quiet){
       const kind=chooseIdle(a);
+      if(!roomForClip(a,kind)){next=now+3;return;}
       rest(a,kind,...idleClips[kind],owner&&kind==='lick'?{...owner,height:110}:undefined);
       a.life.quiet=true;a.life.heading=a.item.angle||0;
       return;
