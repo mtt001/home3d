@@ -25,6 +25,7 @@ import {createContactShadows} from './journey_contact_shadows.js';
 import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createUmbrella} from './journey_umbrella.js';
+import {createJourneyTransport} from './journey_transport.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
 import {DUSK} from './layers/dusk.js';
@@ -106,9 +107,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.innerHTML=HUD_HTML;
   document.body.append(hud);
   const returnButton=document.createElement('button');
-  returnButton.textContent='回家';returnButton.hidden=true;
-  returnButton.className='journey-return';
-  document.body.append(returnButton);
+  returnButton.hidden=true;
   const curtain=document.createElement('div');
   curtain.setAttribute('aria-hidden','true');
   curtain.style.cssText='position:fixed;inset:0;background:#101b22;z-index:44;pointer-events:none;opacity:0';
@@ -137,6 +136,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   `;
   document.head.append(style);
   const pause=hud.querySelector('[data-play]'),stop=hud.querySelector('[data-stop]'),sound=hud.querySelector('[data-sound]');
+  const transport=createJourneyTransport(document,{back:returnButton,pause,end:stop});
   const [speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('.journey-stage'),readout=hud.querySelector('.journey-readout'),ticks=hud.querySelector('.journey-ticks');
   const audio=createJourneyAudio();
   let preferences=readJourneyPreferences();
@@ -244,7 +244,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Finished walks only: coming home starts the care scene (dog_care.js).
     const cameHome=active&&!!journey?.sample?.().finished,wet=document.getElementById('weatherRain')?.value==='rain';
     touch.disable();leadView=null;
-    active=false;help.close();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
+    active=false;help.close();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;transport.show(false);returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     followFocus(null);occlusion.reset();setFloor4(false);setCoreCull(false);homePerformance.setJourney('indoor');
     interior?.restore();interior=null;floor4=null;
@@ -438,8 +438,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     dispatchEvent(new Event('resize'));
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
-    controls.enabled=false;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();inSection=false;seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
-    document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
+    controls.enabled=false;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();hud.hidden=false;transport.show(true);renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();inSection=false;seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
+    document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();transport.held(false);
     // The party is posed in a task of its own and the walk goes live with it, so no drawn frame also sets everything up.
     await nextTask();
     if(!previous)return; // the walk was ended meanwhile
@@ -449,18 +449,18 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   function togglePlayback(){
     if(!journey||!active)return;
     if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}
-    pause.textContent=journey.playing?'暫停':'繼續';
+    transport.held(!journey.playing);
   }
   pause.onclick=togglePlayback;
   returnButton.onclick=()=>{
     if(journey?.returnHome()){
-      journey.setSpeed(20);speed.value='20';pause.textContent='暫停';returnButton.hidden=true;
+      journey.setSpeed(20);speed.value='20';transport.held(false);returnButton.hidden=true;
     }
   };
   stop.onclick=stopJourney;
   home.onclick=stopJourney;
   again.onclick=()=>{recorded=false;complete.hidden=true;landmarks?.reset();journey.reset();speed.value=preferences.speed;
-    journey.setSpeed(speed.value);journey.play();returnButton.hidden=false;pause.textContent='暫停';};
+    journey.setSpeed(speed.value);journey.play();returnButton.hidden=false;transport.held(false);};
   slider.oninput=()=>{journey?.seek(Number(slider.value)/1000*journey.total);seekView=true;};
   speed.onchange=()=>{remember({speed:speed.value});journey?.setSpeed(speed.value);};
   mode.onchange=()=>remember({camera:mode.value});
@@ -1003,7 +1003,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       }
       complete.querySelector('p').textContent='總距離 '+(metres/1000).toFixed(2)+' 公里・散步時間 '+formatJourneyDuration(journey.elapsed);
     }
-    if(!s.playing)pause.textContent='繼續';
+    if(!s.playing)transport.held(true);
   }};
   return api;
 }
