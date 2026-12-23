@@ -33,18 +33,37 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
       #cinema nav>*{white-space:nowrap;flex:none}
     }
     #cinema .caption{position:absolute;bottom:14%;width:100%;text-align:center;text-shadow:0 2px 5px black;font-size:21px}
+    #cinema .director{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,94vw);max-height:72vh;overflow:auto;padding:16px;background:#122326f5;border:1px solid #ffffff40;border-radius:20px;pointer-events:auto;box-shadow:0 8px 32px #0008}
+    #cinema .director h2{margin:0 0 10px;font-size:20px}#cinema .director p{margin:8px 0;color:#e8ece8}
+    #cinema .director .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+    #cinema .director ol{padding-left:25px;margin:10px 0}#cinema .director li{padding:5px 0}
+    #cinema .director li button{margin-left:8px}
   </style>
   <output></output><i hidden></i><div class="caption"></div>
   <nav aria-label="攝影">
     <select aria-label="畫幅"><option value="4/3">4:3</option><option value="16/9">16:9</option><option value="1/1">1:1</option><option value="9/16">9:16</option></select>
     <select aria-label="色調"><option>原色</option><option>麥田</option><option>青森</option><option>夕櫻</option></select>
     <button data-focus>全清晰</button><button data-family>一家三口</button>
-    <button data-photo class="primary">拍照 2×</button><button data-day>一天 120×</button>
+    <button data-photo class="primary">拍照 2×</button><button data-director>導演模式</button><button data-day>一天 120×</button>
     <button data-tour>導覽 45s</button><button data-save hidden>儲存影片</button>
     <button data-hide>淨空</button><button data-exit>離開</button><button data-stop hidden>■ 停止並保留</button>
   </nav>`;
+  const panel=document.createElement('section');panel.className='director';panel.hidden=true;
+  panel.innerHTML='<h2>導演模式</h2><p>安排活動、鏡位和停留時間，再依序播放。</p><div class="row"><select data-action aria-label="活動"><option value="life">生活模式</option><option value="rest">主人休息</option><option value="tv">看電視</option><option value="workout">健身</option></select><select data-shot aria-label="鏡位"><option value="current">目前鏡位</option><option value="family">一家三口</option></select><select data-dwell aria-label="停留時間"><option value="5">5 秒</option><option value="10" selected>10 秒</option><option value="20">20 秒</option></select><button data-add>加入鏡頭</button></div><ol data-list></ol><div class="row"><button data-play>播放</button><button data-pause>暫停</button><button data-replay>再播一次</button><button data-done>完成</button></div><p data-progress aria-live="polite">尚未安排鏡頭</p>';
+  ui.append(panel);
   host.append(ui);
   const q=s=>ui.querySelector(s),[ratio,grade]=ui.querySelectorAll('select');
+  const director=q('.director'),sequence=[];let cue=0,cueTime=0,playing=false,started=false;
+  const actionNames={life:'生活模式',rest:'主人休息',tv:'看電視',workout:'健身'};
+  const shotNames={current:'目前鏡位',family:'一家三口'};
+  function list(){const ol=q('[data-list]');ol.replaceChildren();sequence.forEach((item,index)=>{const li=document.createElement('li');li.textContent=`${index+1}. ${actionNames[item.action]}・${shotNames[item.shot]}・${item.dwell} 秒`;
+    const del=document.createElement('button');del.textContent='移除';del.setAttribute('aria-label',`移除第 ${index+1} 個鏡頭`);del.onclick=()=>{sequence.splice(index,1);if(cue>=sequence.length)cue=Math.max(0,sequence.length-1);list();};li.append(del);ol.append(li);});q('[data-progress]').textContent=sequence.length?`共 ${sequence.length} 個鏡頭`:'尚未安排鏡頭';}
+  q('[data-director]').onclick=()=>{if(film||fpv.active){hint('請先結束目前活動');return;}director.hidden=false;list();};
+  q('[data-add]').onclick=()=>{sequence.push({action:q('[data-action]').value,shot:q('[data-shot]').value,dwell:Number(q('[data-dwell]').value)});list();};
+  q('[data-done]').onclick=()=>{playing=false;director.hidden=true;};
+  function runCue(){const item=sequence[cue];if(!item)return false;if(item.action==='life')fpv.openLife();else{if(!fpv.active)fpv.setActive(true);fpv.runOwnerCommand(item.action);}if(item.shot==='family')family();q('[data-progress]').textContent=`${cue+1} / ${sequence.length}　${actionNames[item.action]}・${shotNames[item.shot]}`;return true;}
+  function play(restart=false){if(!sequence.length){q('[data-progress]').textContent='請先加入鏡頭';return;}if(restart){cue=0;cueTime=0;started=false;}if(!started){if(!runCue())return;started=true;}playing=true;}
+  q('[data-play]').onclick=()=>play();q('[data-replay]').onclick=()=>play(true);q('[data-pause]').onclick=()=>{playing=false;q('[data-progress]').textContent='已暫停';};
   const faded=new Map();
   const flight=createFlight(camera,controls),sight=createSightline(T,camera,undefined,faded);
   let prior,fx,focus,group,film,ready,start,shot=false,encoding=false,refresh=0,meshes=[];
@@ -72,7 +91,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
     host.classList.add('cinema');ui.hidden=false;layout();
     fx=lens(T,renderer);
     grade.disabled=q('[data-focus]').disabled=!fx;
-    q('[data-family]').hidden=q('[data-day]').hidden=q('[data-tour]').hidden=fpv.active;
+    q('[data-family]').hidden=q('[data-director]').hidden=q('[data-day]').hidden=q('[data-tour]').hidden=fpv.active;
     hint(fx?'拖曳取景　點一下對焦　僅存於本機':'基本相機　此裝置未啟用景深與色調');
   };
   function manual(){
@@ -82,7 +101,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
   function close(){
     if(film){stop();return;}
     if(encoding)return;
-    manual();fx?.dispose();fx=null;focus=null;shot=false;ready=null;
+    manual();fx?.dispose();fx=null;focus=null;shot=false;ready=null;playing=false;started=false;director.hidden=true;
     q('[data-save]').hidden=true;ui.hidden=true;ui.className='';
     host.classList.remove('cinema');
     if(!fpv.active)restore(prior);
@@ -175,6 +194,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
     finally{encoding=false;}
   }
   function tick(dt){
+    if(playing){cueTime+=dt;if(cueTime>=sequence[cue].dwell){cueTime=0;cue++;if(cue>=sequence.length){playing=false;started=false;q('[data-progress]').textContent='播放完成';}else runCue();}}
     if(!film)return;
     if(film.day&&!fpv.active){stop(true);return;}
     film.t=Math.min(film.duration,film.t+dt);
