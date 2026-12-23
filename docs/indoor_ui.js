@@ -73,7 +73,7 @@ export function installRest(stage,dock){
     if(stage.hasAttribute('data-rest'))stage.removeAttribute('data-rest');
     clearTimeout(timer);
     timer=setTimeout(()=>{
-      if(idleAllowed({panel:stage.dataset.panel,held:held.size,keyboard:keyboard&&dock.contains(document.activeElement),
+      if(idleAllowed({panel:stage.dataset.panel||stage.dataset.menuPanel,held:held.size,keyboard:keyboard&&stage.contains(document.activeElement),
         tour:stage.querySelector('.quick-start:not([hidden])'),dialog:document.querySelector('dialog[open],#homeInfo[open]'),
         editing:stage.querySelector('#selTools:not([hidden])')}))stage.dataset.rest='';
     },4800);
@@ -82,7 +82,8 @@ export function installRest(stage,dock){
   window.addEventListener('pointerdown',e=>{
     if(stage.hasAttribute('data-rest')&&stage.contains(e.target)){
       wake();
-      if(e.pointerType==='touch'&&e.target.id==='view3d'){
+      if(stage.hasAttribute('data-six'))stage.classList.remove('fpv-hud-sleep');
+      else if(e.pointerType==='touch'&&e.target.id==='view3d'){
         e.preventDefault();e.stopImmediatePropagation();
         stage.classList.remove('fpv-hud-sleep');
       }

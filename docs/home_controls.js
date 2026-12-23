@@ -164,4 +164,5 @@ export function installControls(host,ownerCamera,fpv){
     if(e.target.closest('[data-play],.window-lean button,#bfpv,.rooms button'))show('');
   });
   host.addEventListener('pointerdown',e=>{if(e.target.matches('canvas'))show('');},true);
+  return {dock,show,run,indoors};
 }

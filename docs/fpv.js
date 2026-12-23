@@ -554,7 +554,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     }
     ticket.fail('前往電視的路線已中斷');
   }
-  const hud = createHUD({host, getActions:() => ({
+  const hudActions=() => ({
     posture:() => host.querySelector('.fpv-events .posture')?.click(),
     avatar:() => host.querySelector('.fpv-events .avatar')?.click(),
     footstep:() => host.querySelector('.fpv-input .footstep')?.click(),
@@ -597,7 +597,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     beatToggle:() => beat?.toggle?.(),
     beatVolume:value => beat?.setVolume?.(value),
     toon:() => document.getElementById('btoon')?.click()
-  })});
+  });
+  const hud=createHUD({host,getActions:hudActions});
   // Left alone he alternates the timetable with TV, iPad, coffee, a workout and the dogs (owner 12/23).
   // `handing`: starting one of those himself is not a command that ends it.
   let handing=false, wanderPlay=null;
@@ -1131,6 +1132,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       });
     }
     const leaving = rising && (length || turn || route.length);
+    if(workout.phase==='on' && workout.requested){
+      const id=workout.requested;
+      workout.requested=null;
+      hudActions().workoutGo(id);
+    }
     if (workout.phase==='on' && workout.replay) {
       const replay=workout.replay;
       workout.replay=0;
@@ -1183,7 +1189,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;
       if(poseChanged){
-        poseKey=key; if(picked==='auto')orbit.reset(); avoidance.reset();
+        poseKey=key;
+        if(picked==='auto'){
+          orbit.reset();
+          if(host.dataset.six!==undefined){
+            try{orbit.zoom(Number(localStorage.getItem('home3d.ui.zoom'))||1);}catch{}
+          }
+        }
+        avoidance.reset();
       }
       syncOccluders(poseChanged);
       const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
@@ -1384,6 +1397,25 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     // 「停止」: he puts down what he is doing and stays where he is.
     stopOwner(){if(workout.phase!=='off')stopWorkout();life.cancel();},
+    get menuZoom(){return orbit.state.scale;},
+    set menuZoom(value){orbit.zoom(value/orbit.state.scale);},
+    resetBeatVolume(){beat?.setVolume?.(45);},
+    roomOf(p){return roomAt(p.x,p.y);},
+    get currentRoom(){return point&&active?roomAt(point.x,point.y):'全屋';},
+    sitAt(item){
+      if(!active||!point||!isSeatFurniture(item))return false;
+      life.cancel();events.manual();stopWorkout();cancelMapNavigation();route=[];autoSeat=null;
+      const seat=seatPose(item,0,0,point);
+      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){events.sit(item);return true;}
+      return approachSeat(item);
+    },
+    chooseExercise(id){
+      if(!active)setActive(true);
+      const ticket=this.runOwnerCommand('workout');
+      // Keep the request on this approach. Cancelling replaces the workout object.
+      if(workout.phase!=='off')workout.requested=id;
+      return ticket;
+    },
     runOwnerCommand(kind){
       if(kind==='tv'&&!(events.isSeated()&&!events.isFurnitureSeated()))return watchTV();
       if(kind==='workout'&&workout.phase==='off')return toggleWorkout();

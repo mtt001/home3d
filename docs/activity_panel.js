@@ -24,6 +24,8 @@ export const activities=[
 const titles={owner:['主人','Owner'],dogs:['瑪吉・莎拉','Dogs']};
 
 export function installActivities(ctx,dock,run){
+  // The compact menu submits through the very same command session.
+  ctx.runActivity=run;
   const section=dock.querySelector('[data-section="people"]'),host=ctx.stage,{fpv}=ctx;
   if(!section)return;
   const root=document.createElement('div');

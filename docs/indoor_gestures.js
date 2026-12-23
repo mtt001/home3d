@@ -5,7 +5,11 @@ export function transformPair([a,b],[c,d]){
   const scale=len(a,b)<8?1:len(c,d)/len(a,b);
   return {dx:(c.x+d.x-a.x-b.x)/2,dy:(c.y+d.y-a.y-b.y)/2,scale:Math.max(.8,Math.min(1.25,scale))};
 }
-export function installGestures(canvas,{pick,move,select,active}){
+export function isTap(p,e,inside){
+  const d=Math.hypot(e.clientX-p.x,e.clientY-p.y);
+  return !p.drag&&e.type==='pointerup'&&e.timeStamp-p.start<550&&(inside?d<8:d<=DRAG_THRESHOLD);
+}
+export function installGestures(canvas,{pick,move,select,active,tap}){
   const stage=canvas.parentElement;
   if(!stage.classList.contains('grouped'))return;
   const menu=document.createElement('dialog');
@@ -63,19 +67,20 @@ export function installGestures(canvas,{pick,move,select,active}){
     add('關閉',()=>{});menu.showModal();
   }
   window.addEventListener('pointerdown',e=>{
-    if(e.target!==canvas||e.button!==0||stage.classList.contains('fpv-hud-sleep'))return;
+    if(e.target!==canvas||e.button!==0||(!stage.homeTap&&stage.classList.contains('fpv-hud-sleep')))return;
     clearTimeout(timer);
     // A primary pointer starts a fresh contact: no other finger is down. Drop entries whose
     // pointerup never arrived (iPad 12/21: one lost lift froze every later touch).
     if(e.isPrimary&&points.size){points.clear();claimed=false;}
     const p={x:e.clientX,y:e.clientY,type:e.pointerType};
+    p.start=e.timeStamp;
     points.set(e.pointerId,p);
     if(points.size>1||claimed){claim();block(e);return;}
     // Dogs may have walked away by the time the hold threshold expires.
     // Resolve just after the original selection handler unbatches the meshes.
     const started=performance.now();
     timer=setTimeout(()=>{
-      const item=pick(e);
+      const item=pick(e);p.item=item;
       if(!item)return;
       timer=setTimeout(()=>{
         if(!document.querySelector('dialog[open]')){claim();context(item);}
@@ -87,7 +92,7 @@ export function installGestures(canvas,{pick,move,select,active}){
     if(!claimed){
       // Once the underlying input treats this as a drag it cannot also be a hold.
       const distance=Math.hypot(e.clientX-p.x,e.clientY-p.y);
-      if (active?.() ? distance >= 8 : distance > DRAG_THRESHOLD) clearTimeout(timer);
+      if (active?.() ? distance >= 8 : distance > DRAG_THRESHOLD){p.drag=true;clearTimeout(timer);}
       return;
     }
     block(e);
@@ -96,7 +101,15 @@ export function installGestures(canvas,{pick,move,select,active}){
     if(points.size===2)move(transformPair(before,[...points.values()]));
   },{capture:true,passive:false});
   function end(e){
-    if(cancelling||!points.delete(e.pointerId))return;
+    const p=points.get(e.pointerId);
+    if(cancelling||!p)return;
+    if(!claimed&&stage.homeTap&&e.type==='pointerup'){
+      const valid=isTap(p,e,active?.());
+      if(valid&&!('item' in p))p.item=pick(e);
+      // Cancel outstanding orbit, look and furniture input before consuming the lift.
+      if((valid&&tap?.(p.item))||(!valid&&(!p.drag||active?.())))claim();
+    }
+    points.delete(e.pointerId);
     clearTimeout(timer);
     if(claimed)block(e);
     if(!points.size)claimed=false;

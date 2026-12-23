@@ -117,7 +117,7 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 
 // The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
 // a panel, the map header or a sheet only changes what is on screen: none of these stops him.
-const chrome='.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
+const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
 export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome);
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a

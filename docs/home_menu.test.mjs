@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {tabs,dogWords,dogText,guardClicks,furnitureActions,links} from './home_menu.js';
+import {isTap,installGestures} from './indoor_gestures.js';
+import {looking} from './owner_life.js';
+import {understand} from './companion.js';
+import {activities} from './activity_panel.js';
+import {groups} from './home_controls.js';
+import {CHOICES} from './camera_choice.js';
+const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
+
+test('all dog targets share the typed intent and preserve the chosen dog',()=>{
+  for(const key in dogWords)for(const dog of [0,1,2]){
+    const {steps}=understand(dogText(key,dog));
+    assert.deepEqual(steps?.map(s=>[s.kind,s.dog]),[[key,dog]]);
+  }
+});
+test('the daybed offers sitting and TV, not sleep or editing through a tap',()=>{
+  assert.deepEqual(furnitureActions('沙發床'),['seat','tv','pad','read']);
+  assert.deepEqual(furnitureActions('冰箱'),['fridge']);
+  assert.deepEqual(furnitureActions('高櫃'),[]);
+  assert.ok(looking({closest:s=>s.split(',').includes('.six')}));
+});
+test('a lift just past the hold threshold or beyond the movement threshold cannot tap',()=>{
+  const p={x:2,y:3,start:500},e={type:'pointerup',timeStamp:1049,clientX:9,clientY:3};
+  assert.ok(isTap(p,e,true));assert.ok(!isTap(p,e,false));
+  assert.ok(!isTap(p,{...e,timeStamp:1050},true));
+  assert.ok(!isTap(p,{...e,type:'pointercancel'},true));
+  assert.ok(!isTap({...p,drag:true},e,true));
+});
+test('pointer clicks reject drag back, long press, pinch and cancel, then allow the next tap and keyboard',()=>{
+  const root=new EventTarget();root.contains=t=>t===root;
+  guardClicks(root,root);
+  function fire(type,timeStamp,id=1,x=0,detail=1){
+    const e=Object.assign(new Event(type,{cancelable:true}),{clientX:x,clientY:0,pointerId:id,detail});
+    Object.defineProperty(e,'timeStamp',{value:timeStamp});return root.dispatchEvent(e);
+  }
+  for(const path of [
+    [['pointermove',5,1,10],['pointermove',6]],
+    [['pointerdown',10,2],['pointerup',20,2]],
+    [['pointercancel',40]],
+    [['pointerup',600]]
+  ]){
+    fire('pointerdown',0);for(const step of path)fire(...step);
+    if(!path.at(-1)[0].startsWith('pointercancel')&&path.at(-1)[1]<550)fire('pointerup',100);
+    assert.equal(fire('click',610),false);
+  }
+  fire('pointerdown',700);fire('pointerup',770);assert.ok(fire('click',771));
+  assert.ok(fire('click',800,1,0,0));
+});
+test('a sleeping canvas accepts the first tap and cancels movement, but never claims a pinch as a tap',t=>{
+  const events=new EventTarget(),canvas=new EventTarget(),seen=[];
+  const saved={window:globalThis.window,document:globalThis.document,PointerEvent:globalThis.PointerEvent};
+  Object.assign(globalThis,{window:events,document:{createElement:()=>({setAttribute(){}})},PointerEvent:Event});
+  t.after(()=>Object.assign(globalThis,saved));
+  const tap=d=>{seen.push(d.id);return true;};
+  canvas.parentElement={classList:{contains:()=>true},homeTap:tap,querySelector:()=>({append(){}})};
+  installGestures(canvas,{tap,pick:()=>({id:'狗-2'}),active:()=>true,move(){}});
+  function fire(type,pointerId){
+    const e=Object.assign(new Event('pointer'+type,{cancelable:true}),{pointerId,button:0,clientX:0,clientY:0,pointerType:'touch'});
+    Object.defineProperty(e,'target',{value:canvas});events.dispatchEvent(e);return e.defaultPrevented;
+  }
+  fire('down',1);assert.ok(fire('up',1));
+  fire('down',2);fire('down',3);fire('up',2);fire('up',3);
+  assert.deepEqual(seen,['狗-2']);
+});
+test('every old control has a documented destination, including dynamic groups',()=>{
+  const doc=read('../plans/P1-03-controls.md'),html=read('index.html');
+  const keys=[...html.slice(html.indexOf('id="stage"'),html.indexOf('id="tdata"')).matchAll(/<(?:button|input|select|a) [^>]*?\bid="([^"]+)"/g)].map(m=>m[1]);
+  assert.ok(keys.length>=50);
+  for(const k of [...keys,...Object.values(groups).flat(),...activities.map(a=>a.key),...CHOICES.map(c=>c[0])])
+    assert.ok(doc.includes('`'+k+'`'),k);
+  assert.deepEqual(tabs.map(t=>t[1]),['生活','狗狗','運動','散步','鏡頭','更多']);
+  const shortcuts=new Set(Object.values(links).flat().map(x=>x[1]));
+  for(const s of ['.mic-toggle','#siteReload','#bfs','#layoutLock','#layoutUndo','#layoutReset','.fpv-events .dog-view','.fpv-orbit button:last-child','#bar','.settings-key'])
+    assert.ok(shortcuts.has(s),s);
+  assert.match(read('home_menu.js'),/get\('menu'\)==='classic'/);
+});

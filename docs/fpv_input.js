@@ -108,6 +108,7 @@ export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap,
     if (p.type === 'joy' || p.type === 'movejoy') { if (p.type === 'joy') { joyId=null; joyCenter=null; joy={x:0,y:0}; knob.style.transform='translate(0,0)'; } else { lookJoyId=null; lookJoyCenter=null; lookJoy={x:0,y:0}; lookKnob.style.transform='translate(0,0)'; } update(); }
   }
   function block(e) {
+    if(e.target?.closest?.('.six,.home-dock'))return;
     if (e.type==='wheel' && e.target===canvas && orbitEnabled?.()) return;
     if (active) prevent(e);
   }

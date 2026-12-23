@@ -1,0 +1,103 @@
+/* Keep live legacy controls attached for keyboard, voice and advanced panels. */
+#stage[data-six] :is(.home-dock nav,.dock-tip,#layoutGuard,.fpv-orbit,.fpv-hud .status,.fpv-input .instructions,.fpv-input .footstep,.fpv-input .exit,.fpv-events .leashes,.fpv-events .window){display:none!important}
+#stage[data-six] .home-dock{bottom:var(--rail-height);z-index:91}
+#stage[data-six]{--pad:max(12px,env(safe-area-inset-bottom));--btn:clamp(54px,8.4dvh,86px);--rail-height:calc(var(--pad) + var(--btn) + 24px)}
+#stage[data-six] .voice-hud{z-index:95;max-width:calc(100% - 20px)}
+#stage[data-six] .vh-stop{min-width:44px;min-height:44px}
+#stage[data-six] :is(.command-stack,.home-status){max-width:min(36%,480px)}
+#stage[data-six] .fpv-events{bottom:var(--rail-height)}
+#stage[data-six] .six{position:absolute;inset:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) var(--pad) max(12px,env(safe-area-inset-left));z-index:85;pointer-events:none;container-type:size;color:#193f38;font:600 clamp(16px,1.65vw,23px)/1.35 system-ui,"PingFang TC",sans-serif}
+.journey-active #stage .six,#stage:has(.quick-start:not([hidden])) .six{display:none}
+#stage .six [hidden]{display:none!important}
+#stage .six>*,#stage .six button{box-sizing:border-box;pointer-events:auto}
+#stage .six>*{position:absolute;background:rgba(255,253,245,.97);border:1px solid #fff9;border-radius:24px;box-shadow:0 4px 22px #16271635}
+#stage .six button{min-width:44px;min-height:44px;background:transparent;border:0;border-radius:14px;color:inherit;cursor:pointer;font:inherit;padding:0 12px;touch-action:manipulation}
+#stage .six button:disabled{opacity:.55;cursor:default}
+#stage .six button:focus-visible{outline:3px solid #c57523;outline-offset:-4px}
+@media(hover:hover){#stage .six button:hover{background:#e7eee7}}
+#stage .six button:is([aria-expanded=true],[aria-pressed=true]){background:#096456;color:white}
+#stage .six nav{display:grid;grid-template-columns:repeat(6,minmax(44px,1fr));bottom:0;left:50%;transform:translateX(-50%);width:min(92%,1220px);padding:9px;gap:4px}
+#stage .six nav button{display:flex;align-items:center;justify-content:center;gap:9px;height:var(--btn);padding:0}
+#stage .six svg{width:1.5em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#stage .six :is(.now,.transport){display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:.9em;min-height:60px}
+#stage .six .now{left:0;max-width:35%;padding-inline:18px;pointer-events:none}
+#stage .six .now span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#stage .six .now strong{white-space:nowrap}
+#stage .six :is(.now span,.transport button+button){border-left:1px solid #18342f36;border-radius:0;padding-left:16px;margin-left:5px}
+#stage .six .transport{right:0}
+#stage .six .transport button:last-child{color:#93391d}
+#stage .six section{display:flex;flex-direction:column;right:0;top:74px;max-height:calc(100% - var(--btn) - 108px);width:min(355px,31%);padding:14px 18px;overflow:hidden}
+#stage .six section.left{left:0;right:auto}
+#stage .six section>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:5px;padding-bottom:8px}
+#stage .six section strong{font-size:1.17em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage .six section>div:first-child button{width:clamp(44px,6dvh,60px);height:clamp(44px,6dvh,60px);font-size:1.25em;background:#ebf0e9;border-radius:50%}
+#stage .six .choices{overflow:auto;overscroll-behavior:contain}
+#stage .six .choices>button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:clamp(48px,8dvh,82px);border-radius:0;border-bottom:1px solid #1e43351a;text-align:left;padding-inline:5px}
+#stage .six .choices>button:after{content:'›';opacity:.65}
+#stage .six .who{display:grid;grid-template-columns:repeat(3,1fr);padding:5px;background:#e7efe8;border-radius:16px;margin-bottom:10px}
+#stage .six .who button{padding:0;min-height:clamp(44px,5.9dvh,60px);font-size:.91em}
+#stage .six .who button[aria-pressed=true]{background:white;color:#163d35;box-shadow:0 2px 6px #18342f30}
+#stage[data-rest] .six:not(:focus-within) nav{opacity:.49}
+#stage[data-six]:has(.voice-hud:not([hidden])) .six section{top:180px;max-height:calc(100% - var(--btn) - 214px)}
+@container (width < 860px){
+  #stage .six nav{width:100%;padding:5px;gap:1px}
+  #stage .six nav button{flex-direction:column;gap:1px;font-size:14px}
+  #stage .six section{width:clamp(162px,35%,245px);padding:8px;top:60px;max-height:calc(100% - var(--btn) - 80px)}
+  #stage .six :is(.now,.transport){min-height:48px;gap:0;padding:2px 4px;font-size:14px}
+  #stage .six .now{max-width:45%;padding-inline:9px}
+  #stage .six .transport button,#stage .six :is(.now span,.transport button+button){padding:0 5px;margin:0}
+  #stage .six .who{padding:2px}
+}
+@media(max-width:900px){
+  #stage[data-six] :is(.command-stack,.home-status){top:68px;max-width:calc(100% - 24px)}
+  #stage[data-menu-panel] :is(.command-stack,.home-status){top:auto;bottom:var(--rail-height);z-index:84}
+  #stage[data-six] #view3d{height:76dvh}
+}
+#stage[data-six] .fpv-mini-map{top:84px}
+#stage[data-six]:not([data-map]) .fpv-mini-map,
+#stage[data-menu-panel] :is(.fpv-mini-map,.workout-panel,.joy-area,.look-joy),
+#stage[data-six][data-busy] :is(.joy-area,.look-joy),
+#stage[data-six]:not([data-panel=""]) .six nav,
+#stage[data-six]:has(#nlPanel:not([hidden])) .six nav{display:none!important}
+#stage[data-six] .fpv-input :is(.joy-area,.look-joy){bottom:var(--rail-height)!important}
+#stage[data-six] :is(.joy-area,.look-joy) .hint{display:none}
+#stage[data-six] .home-dock{bottom:var(--pad)}
+#stage[data-six][data-menu-panel] .home-status:has([role=status]){pointer-events:none}
+#stage[data-six] .six .who button{min-width:44px}
+html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh - 72px - var(--pad-t) - var(--pad-b))}
+@media(max-width:899px){
+  body:has(#t3d.on [data-six])>header{display:none}
+  body:has(#t3d.on [data-six]):has(#homeInfo[open])>header{display:block}
+  body:has(#t3d.on [data-six])>.tabs{display:flex;flex-wrap:nowrap;gap:2px;padding:4px 2px;overflow:auto}
+  body:has(#t3d.on [data-six])>.tabs :is(button,a){min-width:44px;min-height:44px;font-size:13px;white-space:nowrap;padding:4px 7px}
+  #t3d.on:has([data-six]){display:flex;flex-direction:column;padding:0}
+  #t3d:has([data-six]) #voiceTour{order:2}
+  #t3d #stage[data-six] #view3d{height:calc(100dvh - 62px - var(--pad-t) - var(--pad-b))}
+  #stage[data-six] .six{left:max(5px,env(safe-area-inset-left));right:max(5px,env(safe-area-inset-right))}
+  #stage[data-six] .six nav button{height:56px}
+  #stage[data-six] .six .who{margin-bottom:4px}
+  #stage[data-six] .six section{width:172px;padding:6px}
+  #stage[data-six] .six .choices>button{min-height:52px}
+  #stage[data-six] .fpv-hud .workout-panel{right:6px;bottom:var(--rail-height);max-height:26%;max-width:56%}
+  #stage[data-six] :is(.command-stack,.home-status){max-height:66px;overflow:auto}
+  #stage[data-six][data-menu-panel] :is(.command-stack,.home-status){visibility:hidden}
+  #stage[data-six][data-menu-panel][data-status=notice] .home-status{visibility:visible;top:66px;bottom:auto;z-index:92}
+}
+/* Portrait phones reserve a strip below the picture. Even a centred face stays clear. */
+@media(max-width:540px) and (orientation:portrait){
+  #stage[data-six]{--strip:clamp(166px,33dvh,310px)}
+  #stage[data-six][data-menu-panel]{padding-bottom:var(--strip);background:#ebece3}
+  #t3d #stage[data-six][data-menu-panel] #view3d{height:calc(100dvh - 62px - var(--pad-t) - var(--pad-b) - var(--strip))}
+  #stage[data-six] .six section,#stage[data-six]:has(.voice-hud:not([hidden])) .six section{top:auto;bottom:74px;width:96%;height:var(--strip);max-height:var(--strip);padding:4px 10px;border-radius:18px}
+  #stage[data-six] .six section>div:first-child{padding-bottom:2px}
+  #stage[data-six] .six section>div:first-child button{height:44px;width:44px}
+  #stage[data-six] .six .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;align-content:start}
+  #stage[data-six] .six .who{grid-column:1/-1}
+  #stage[data-six] .six .choices>button{min-height:46px;font-size:15px}
+  #stage[data-six] .fpv-hud .workout-panel{top:auto!important;height:auto;max-height:22%!important;right:6px!important;bottom:84px!important}
+  #stage[data-six] :is(.command-stack,.home-status){top:68px!important;bottom:auto!important}
+}
+#stage .six .choices p{font-size:.76em;grid-column:1/-1}
+#stage[data-six] .six nav svg{pointer-events:none}
+#stage[data-six] .six button{user-select:none;-webkit-touch-callout:none}
+#stage[data-six] .six .transport button:focus-visible{border-radius:10px}

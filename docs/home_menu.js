@@ -1,0 +1,268 @@
+import {activities} from './activity_panel.js';
+import {CHOICES,cameraChoice} from './camera_choice.js';
+import {isTap} from './indoor_gestures.js';
+import {FITNESS} from './avatar_exercise.js';
+
+export const tabs=[
+  ['life','生活','M2 11 12 2l10 9M5 9v12h5v-8h4v8h5V9'],
+  ['dogs','狗狗','M8 12Q12 7 16 12L20 17Q22 23 16 21Q12 19 8 21Q2 23 4 17ZM3 7a2 2.5 0 1 0 .1 0M9 2a2 2.5 0 1 0 .1 0M15 2a2 2.5 0 1 0 .1 0M21 7a2 2.5 0 1 0 .1 0'],
+  ['exercise','運動','M1 12h5l3-9 5 18 3-9h6'],
+  ['walk','散步','M14 2a2 2 0 1 0 .1 0M5 12l3-4 5-1 4 5h4M13 7l-3 7 6 3 1 5M10 14l-3 5-4 2'],
+  ['camera','鏡頭','M2 7h5l2-3h6l2 3h5v13H2ZM12 9a4 4 0 1 0 .1 0'],
+  ['more','更多','M4 11a1 1 0 1 0 .1 0M12 11a1 1 0 1 0 .1 0M20 11a1 1 0 1 0 .1 0']
+];
+const dogs=['瑪吉','莎拉','一起'];
+export const dogWords={call:'叫過來',pet:'摸摸頭',fetch:'丟球',search:'找玩具',meal:'開飯',sit:'坐下',romp:'去玩玩',spin:'轉一圈'};
+const activity=key=>activities.find(a=>a.key===key);
+export function dogText(key,i){
+  const verb=key==='pet'?'摸摸頭':activity(key)?.text||dogWords[key];
+  return (i===2?'兩隻狗':dogs[i])+verb;
+}
+export function furnitureActions(name){
+  if(/沙發/.test(name))return ['seat','tv','pad','read'];
+  if(/客廳桌|茶几/.test(name))return ['coffee','read'];
+  if(/電視/.test(name))return ['tv'];
+  if(/冰箱/.test(name))return ['fridge'];
+  if(/咖啡/.test(name))return ['coffee'];
+  if(/書桌|電腦/.test(name))return ['desk','read'];
+  if(/床/.test(name))return ['sleep'];
+  if(/爐|流理台/.test(name))return ['cook'];
+  if(/狗.*碗|飼料/.test(name))return ['meal'];
+  if(/椅/.test(name))return ['seat'];
+  if(/植栽|盆栽/.test(name))return ['balcony'];
+  return [];
+}
+export const links={
+  more:[['🎤 語音','.mic-toggle'],['指令','[aria-controls=nlPanel]'],
+    ['全螢幕','#bfs'],['設定與聲音','.settings-key'],['配置鎖定','#layoutLock'],['復原配置','#layoutUndo'],
+    ['還原預設','#layoutReset'],['AR 檢視','#bar'],['重新載入','#siteReload'],['操作說明','[data-do=help]']],
+  camera:[['⟲ 自動視角','.fpv-orbit button:last-child'],['拉近','.fpv-orbit button:first-child'],['拉遠','.fpv-orbit button:nth-child(2)'],
+    ['切換人稱','.fpv-events .avatar'],['狗狗視角','.fpv-events .dog-view'],['退出走動','[data-action=exit]']],
+  life:[['生活模式','[data-action=life]'],['窗外景觀','.window-lean button'],['腳步聲','[data-action=footstep]']],
+  dogs:[['雙牽繩','.fpv-events .leashes'],['狗狗活動','#bdogs']]
+};
+// Native clicks still carry keyboard and assistive-technology activation (detail 0).
+// A pointer that left the target and came back must not turn a scroll into an action.
+export function guardClicks(root,events=window){
+  const down=new Map();
+  let accepted=false;
+  events.addEventListener('pointerdown',e=>{
+    if(e.isPrimary)down.clear();
+    for(const p of down.values())p.drag=true;
+    down.set(e.pointerId,{start:e.timeStamp,x:e.clientX,y:e.clientY,drag:down.size>0||!root.contains(e.target)});
+    accepted=false;
+  },true);
+  events.addEventListener('pointermove',e=>{
+    const p=down.get(e.pointerId);
+    if(p&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>=8)p.drag=true;
+  },true);
+  function release(e){
+    const p=down.get(e.pointerId);
+    accepted=!!p&&isTap(p,e,true);
+    down.delete(e.pointerId);
+  }
+  events.addEventListener('pointerup',release,true);
+  events.addEventListener('pointercancel',release,true);
+  root.addEventListener('click',e=>{
+    if(e.detail&&!accepted){e.preventDefault();e.stopImmediatePropagation();}
+    accepted=false;
+  },true);
+}
+const title=Object.fromEntries(tabs);
+const dogKey='home3d.menu.dog';
+export function installMenu(ctx,controls,project){
+  if(!controls||new URLSearchParams(location.search).get('menu')==='classic')return;
+  const {stage,fpv,play}=ctx,{dock,show,indoors}=controls;
+  const q=s=>document.querySelector(s);
+  stage.dataset.six='';
+  const root=document.createElement('div');
+  root.className='six';root.dataset.ui='';
+  root.innerHTML=`<div class="now"><strong></strong><span></span></div>
+    <div class="transport"><button>‹ 返回</button><button hidden>暫停</button><button hidden>結束</button></div>
+    <nav aria-label="家中操作">${tabs.map(([id,label,path])=>`<button data-tab="${id}" aria-expanded="false" aria-controls="sixPanel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>${label}</button>`).join('')}</nav>
+    <section hidden id="sixPanel" aria-labelledby="sixTitle"><div><strong id="sixTitle"></strong><button aria-label="關閉選單">×</button></div><div class="choices"></div></section>`;
+  stage.append(root);guardClicks(root);
+  const panel=root.querySelector('section'),list=panel.lastElementChild;
+  const nav=root.querySelector('nav'),heading=panel.querySelector('strong');
+  const [back,pause,end]=root.querySelectorAll('.transport button');
+  pause.setAttribute('aria-pressed','false');
+  let dog=2,opener,ticket,selected,previous='';
+  try{const saved=localStorage.getItem(dogKey);if(dogs.includes(saved))dog=dogs.indexOf(saved);}catch{}
+  function remember(i){
+    dog=i;try{localStorage.setItem(dogKey,dogs[i]);}catch{}
+    const who=q('#dogActions select');if(who)who.value=i===2?'':'狗-'+(i+1);
+  }
+  function close(){
+    panel.hidden=true;delete stage.dataset.menuPanel;
+    for(const b of nav.children)b.setAttribute('aria-expanded','false');
+    if(panel.contains(document.activeElement))opener?.focus({preventScroll:true});
+  }
+  function resume(){stage.removeAttribute('data-home-paused');pause.textContent='暫停';pause.setAttribute('aria-pressed','false');}
+  function resetPreferences(){
+    fpv.menuZoom=1;
+    fpv.resetBeatVolume();
+    const smooth=q('[data-smooth]');
+    if(smooth?.checked)smooth.click();
+    const ceiling=q('.settings-sheet [name=ceiling]');
+    if(ceiling){ceiling.value='auto';ceiling.onchange();}
+    try{for(const key of ['home3d.ui.zoom','home3d.ui.ceiling','home3d-smooth-render-v1','home3d.jog.volume'])localStorage.removeItem(key);}catch{}
+    close();stage.homeNotice('已重設鏡距、畫質和節拍音量');
+  }
+  function stop(){
+    resume();close();
+    if(fpv.ownerActivity?.id==='tv'&&!fpv.ownerScene)q('[data-action=tv]')?.click();
+    ctx.runActivity?.('停止');
+    if(play.game.phase)q('[data-play=stop]')?.click();
+    ticket=null;
+  }
+  function execute(fn){
+    resume();
+    const t=fn();
+    if(t?.state==='fail'){stage.homeNotice?.(t.detail);return;}
+    if(t?.state)ticket=t;
+    close();
+  }
+  function send(text){
+    if(!ctx.runActivity){stage.homeNotice?.('指令尚未就緒');return;}
+    execute(()=>ctx.runActivity(text));
+  }
+  function row(label,fn,parent=list){
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;parent.append(b);return b;
+  }
+  function shortcut(label,selector){
+    const target=q(selector);
+    if(!target)return;
+    const leave=fpv.active&&['#bar','#layoutLock','#layoutUndo','#layoutReset','#bdogs'].includes(selector);
+    const b=row(label,()=>{
+      if(leave)fpv.setActive(false);
+      close();
+      if(selector==='.fpv-events .dog-view'&&q('.fpv-events .avatar[aria-pressed=true]'))q('.fpv-events .avatar').click();
+      target.click();
+    });
+    b.disabled=target.disabled&&!(leave&&target.closest('.tools'));
+    if(target.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',target.getAttribute('aria-pressed'));
+  }
+  function original(group,extra){
+    if(group==='scene'&&fpv.active)fpv.setActive(false);
+    close();show(group);
+    const target=extra&&q(extra);
+    if(target&&target.getAttribute('aria-expanded')!=='true')target.click();
+    (target||dock.querySelector('.dock-sheet button:not([hidden])'))?.focus({preventScroll:true});
+  }
+  function life(key){
+    if(key==='seat')return row('坐下',()=>execute(()=>{if(!indoors()||!fpv.sitAt(selected))stage.homeNotice?.('這裡無法入座');}));
+    if(key==='desk')return row('用電腦',()=>send('用電腦'));
+    if(key==='crouch')return shortcut('蹲下／站起','[data-act=crouch]');
+    const a=activity(key);
+    row(a.zh,()=>send(a.text));
+  }
+  function open(tab,item){
+    show('');selected=item;
+    if(q('#nlPanel:not([hidden])'))q('[aria-controls=nlPanel]').click();
+    stage.dataset.menuPanel=tab;
+    for(const b of nav.children)b.setAttribute('aria-expanded',String(b.dataset.tab===tab));
+    opener=nav.querySelector('[data-tab='+tab+']')||nav.firstElementChild;
+    heading.textContent=item?.name||title[tab];
+    list.replaceChildren();panel.hidden=false;panel.classList.toggle('left',project()>0);
+    if(tab==='life'){
+      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','desk','cook','fridge','balcony','crouch','sleep'])life(key);
+      if(item?.owner)row('運動',()=>open('exercise'));
+      if(item&&!item.owner)row('查看家具',()=>{close();ctx.inspect(item);});
+    }
+    if(tab==='dogs'){
+      const group=document.createElement('div');group.className='who';group.role='group';group.setAttribute('aria-label','選擇狗狗');list.append(group);
+      dogs.forEach((name,i)=>row(name,()=>{remember(i);for(const b of group.children)b.setAttribute('aria-pressed',String(b.textContent===name));},group).setAttribute('aria-pressed',String(i===dog)));
+      for(const [key,label] of Object.entries(dogWords))row(label,()=>send(dogText(key,dog)));
+      row('帶路',()=>{if(indoors())original('people','.dog-guide .toggle');});
+      row('玩具與聲音',()=>original('people','[aria-controls=dogActions]'));
+    }
+    if(tab==='exercise'){
+      for(const m of FITNESS)row(m.name,()=>execute(()=>fpv.chooseExercise(m.id)));
+      for(const [id,label] of [['warmup','暖身'],['stretch','全身拉筋'],['mobility','肩髖拉筋'],['jog','超慢跑']])
+        row(label,()=>execute(()=>fpv.chooseExercise(id+'-set')));
+    }
+    if(tab==='walk'){
+      if(ctx.walk)row('開始散步',()=>send('開始散步'));
+      shortcut('散步路線與紀錄','#hikeToggle');
+      if(q('.journey-return:not([hidden])'))shortcut('回家','.journey-return');
+    }
+    if(tab==='camera'){
+      if(!fpv.active)shortcut('進入第一人稱','#bfpv');
+      for(const [id,label] of CHOICES)row(label,()=>{
+        const why=cameraChoice.pick(id);
+        if(why)stage.homeNotice?.(why);else close();
+      }).setAttribute('aria-pressed',String(cameraChoice.id===id));
+    }
+    if(tab==='more')row('停止所有活動',stop);
+    if(!item||item.owner)for(const [label,s] of links[tab]||[])shortcut(label,s);
+    if(tab==='more'){
+      row('室內平面圖',()=>{close();stage.toggleAttribute('data-map');}).setAttribute('aria-pressed',stage.hasAttribute('data-map'));
+      row('網站資訊與技術文件',()=>{close();q('#homeInfo').open=true;});
+      row('重設鏡距、畫質和節拍音量',resetPreferences);
+    }
+    if(tab==='dogs'){
+      const places=ctx.dogs().map(d=>dogs[d.id==='狗-1'?0:1]+'・'+fpv.roomOf(d));
+      const note=document.createElement('p');note.textContent=places.join('　');list.append(note);
+    }
+    if(tab==='more')for(const [group,label] of [['scene','場景與家具'],['people','人物與活動'],['camera','完整鏡頭控制']])row(label,()=>original(group));
+    list.scrollTop=0;
+    panel.querySelector('button').focus({preventScroll:true});
+  }
+  for(const b of nav.children)b.onclick=()=>stage.dataset.menuPanel===b.dataset.tab?close():open(b.dataset.tab);
+  panel.querySelector('button').onclick=close;
+  back.onclick=()=>{
+    if(!panel.hidden)return close();
+    if(stage.dataset.panel)return show('');
+    if(q('#nlPanel:not([hidden])'))return q('[aria-controls=nlPanel]').click();
+    if(document.fullscreenElement||stage.classList.contains('fs'))return q('#bfs').click();
+    if(stage.hasAttribute('data-map')){stage.removeAttribute('data-map');return;}
+    if(!end.hidden){stage.homeNotice('活動繼續中');return;}
+    controls.run('overview');
+  };
+  end.onclick=stop;
+  pause.onclick=()=>{
+    const held=stage.toggleAttribute('data-home-paused');
+    pause.textContent=held?'繼續':'暫停';pause.setAttribute('aria-pressed',String(held));
+  };
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!panel.hidden&&!q('dialog[open]')){e.preventDefault();e.stopImmediatePropagation();close();}
+  },true);
+  stage.homeTap=item=>{
+    if(!panel.hidden){close();return true;}
+    if(stage.hasAttribute('data-home-paused'))return true;
+    if(!item||stage.hasAttribute('data-immersive')||stage.dataset.dogToys)return false;
+    if(item.category==='dog'){remember(item.id==='狗-1'?0:1);open('dogs');}
+    else open('life',item);
+    return true;
+  };
+  function sync(){
+    if(document.hidden)return;
+    const scene=fpv.ownerActivity?.id;
+    const dogAction=play.game.phase;
+    const doing=stage.dataset.fpvWorkout==='1'?'運動':dogAction?(play.game.petting?'正在摸':'陪')+(play.game.lead==='狗-2'?'莎拉':'瑪吉')+(play.game.petting?'':'玩'):
+      activities.find(a=>a.scenes?.includes(scene))?.zh||(scene==='desk'?'用電腦':scene?'生活中':ticket?.state==='running'?ticket.label:'');
+    const room=fpv.currentRoom;
+    if(previous!==room+doing){
+      root.querySelector('.now strong').textContent=room;
+      root.querySelector('.now span').textContent=doing||'自由活動';
+      pause.hidden=end.hidden=!doing;
+      stage.toggleAttribute('data-busy',!!doing);
+      if(!doing)resume();
+      previous=room+doing;
+    }
+    if(!panel.hidden){
+      const x=project();if(Math.abs(x)>.08)panel.classList.toggle('left',x>0);
+    }
+  }
+  const saveZoom=()=>{
+    try{localStorage.setItem('home3d.ui.zoom',String(fpv.menuZoom));}catch{}
+  };
+  window.addEventListener('pointerup',e=>{if(e.target.id==='view3d'&&fpv.active)saveZoom();},true);
+  stage.addEventListener('wheel',e=>{if(e.target.id==='view3d'&&fpv.active)saveZoom();},{passive:true});
+  stage.addEventListener('click',e=>{if(e.target.closest('.fpv-orbit'))saveZoom();});
+  // Keyboard shortcuts or the original command form may start a new activity too.
+  new MutationObserver(()=>{
+    if(!panel.hidden&&q('#nlPanel:not([hidden])'))close();
+  }).observe(dock,{attributes:true,subtree:true,attributeFilter:['hidden']});
+  sync();setInterval(sync,250);
+}

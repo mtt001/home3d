@@ -298,6 +298,7 @@
 <link rel="stylesheet" href="streetview_panel.css">
 <link rel="stylesheet" href="command_feedback.css">
 <link rel="stylesheet" href="home_controls.css">
+<link rel="stylesheet" href="home_menu.css">
 <link rel="stylesheet" href="nl_command.css">
 <link rel="stylesheet" href="./home_weather.css">
 <link rel="stylesheet" href="indoor_ui.css">
@@ -739,6 +740,7 @@
 <link rel="modulepreload" href="./kitchen_coffee.js">
 <link rel="modulepreload" href="./indoor_ui.js">
 <link rel="modulepreload" href="./home_controls.js">
+<link rel="modulepreload" href="./home_menu.js">
 <link rel="modulepreload" href="./activity_panel.js">
 <link rel="modulepreload" href="./command_feedback.js">
 <link rel="modulepreload" href="./label_outdoor.js">
@@ -1019,6 +1021,7 @@ import {applyKitchenPhoto} from './kitchen_photo.js';
 import {createLayoutLock,lockLabel} from './layout_lock.js';
 import {coffeeCorner,CORNER_ID} from './kitchen_coffee.js';
 import {installStatus} from './indoor_ui.js';
+import {installMenu} from './home_menu.js';
 import {installControls} from './home_controls.js';
 import {slitStrips} from './floor_slits.js';
 import {observeControls,installFeedback} from './command_feedback.js';
@@ -3162,7 +3165,7 @@ const fpv = createFPV({THREE, cameraRoots, cameraRevision:()=>homePerformance.vi
       labels.forEach(label => { label.visible = false; });
       fpvLocked.length = 0;
       document.querySelectorAll('.tabs button, .ctrl button, .ctrl input, .ctrl select, .furn button, .furn input, .furn label.btn, .tools button, .pad button, .home3d-wide-controls button, .home3d-wide-controls input, .home3d-wide-controls select, .home3d-more-popup button, .home3d-more-popup input, .home3d-more-popup select').forEach(el => {
-        if (el.id === 'bfpv' || el.id === 'wh' || el.id === 'btoon') return;
+        if (el.id === 'bfpv' || el.id === 'wh' || el.id === 'btoon' || el.id==='bfs'&&el.closest('[data-six]')) return;
         fpvLocked.push([el, el.disabled]); el.disabled = true;
       });
     } else {
@@ -3362,6 +3365,9 @@ function loop(now=0, frame=null) {
   if(pacer.skip(now,!!quality?.tier&&!cinema?.active&&!xrSession.isPresenting()&&!!document.documentElement.dataset.home3dDrawn))return;
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
   lastFrame = now;
+  if(canvas.parentElement?.hasAttribute('data-home-paused')&&!document.body.classList.contains('journey-active')){
+    renderFrame(false);return;
+  }
   cinema?.tick(dt);
   tvProgram.update(now / 1000);
   play.tick(dt);
@@ -3908,14 +3914,24 @@ document.getElementById('breset').onclick = () => { if (towerMode) aimBuilding('
 const bauto = document.getElementById('bauto');
 bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); bauto.setAttribute('aria-pressed',String(controls.autoRotate)); };
 const stage = document.getElementById('stage');
-installControls(stage,ownerCamera,fpv);
-loadOptional("./nl_command.js").then(m=>m?.install({stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
+const homeControls=installControls(stage,ownerCamera,fpv);
+const homeContext={inspect:item=>{if(fpv.active)fpv.setActive(false);select(item.id);},stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
   tv:livingTv,curtain:livingCurtain,windowBusy:()=>windowLean?.busy,
   projectDog:id=>{const g=groups.get(id);if(!g)return;const v=g.getWorldPosition(new THREE.Vector3());v.y+=48;return v.project(camera);},
   visible:id=>!!groups.get(id)?.visible,
-  brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain}));
+  brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain};
+loadOptional("./nl_command.js").then(m=>m?.install(homeContext));
+const menuPoint=new THREE.Vector3();
+if(globalThis.ResizeObserver)new ResizeObserver(resize).observe(canvas);
+installMenu(homeContext,homeControls,()=>{
+  const root=fpv.avatarRoot;
+  if(!root?.visible)return 0;
+  root.getWorldPosition(menuPoint);menuPoint.y+=90;
+  return menuPoint.project(camera).x;
+});
 installGestures(canvas,{
+  tap:item=>layoutLock.locked&&stage.homeTap?.(item),
   active:()=>fpv.active,select,
   pick(e){
     if(towerMode)return null;
