@@ -108,6 +108,8 @@ export function respell(text){
 const names0=raw=>raw.normalize('NFKC').replace(/magg?ie|maggy/gi,'瑪吉').replace(/sarah?/gi,'莎拉').replace(/[\s。.!?、,，；;]+/g,'')
   .replace(/(瑪吉|莎拉|過來|下來|幫我|那個|停|飯)\1+/g,'$1').replace(/^(過來|下來|坐下|趴下)[啦啊喔]?(瑪吉|莎拉)\1/,'$2$1')
   .replace(/^拉(?=趴|坐|轉|躺)/,'莎拉').replace(/^吉(?=趴|坐|轉|躺)/,'瑪吉');   // the first syllable was lost
+// Reported speech and completed motion.
+const REPORTED=/聽到|聽見|昨[天晚]|剛[才剛]|已經|曾經|每次|(?<![小再你妳您])說(?!完)|[他她](?:叫|把|讓)|過來了$|正在|不是在|以前|下次|夢到|好像|^我的.+了$/;
 let spelled;
 export function reword(text){
   // 樂 has two readings; the table keeps only one.
@@ -151,7 +153,7 @@ export function match(texts,understand){
     if(target==null&&maji!==sara)target=maji?0:1;
     // Reported speech and completed motion must not reach phonetic
     // matching, even when the last two syllables sound like a recall.
-    if(/聽到|聽見|昨[天晚]|剛[才剛]|已經|曾經|每次|(?<![小再你妳您])說(?!完)|[他她](?:叫|把|讓)|過來了$|正在|不是在|以前|下次|夢到|好像|^我的.+了$/.test(named))continue;
+    if(REPORTED.test(named))continue;
     // Meaning first, from the words as heard: spelling by sound may spoil them (洗完碗 → 洗碗碗), and a
     // 「再」 we put in ourselves may cut one thing in two (去沙發睡覺).
     // A recognised reason (e.g. low visibility) may contain 不. Never
@@ -196,6 +198,7 @@ export function match(texts,understand){
     again=/再|然後|接著/.test(raw);
     const named=names0(raw);
     if(isQuestion(raw)&&!/人呢|看到/.test(raw))continue;
+    if(REPORTED.test(named)&&/過來|聽|說|[他她]/.test(named))continue;
     for(const t of new Set([respell(named),reword(respell(named))])){
       const meant=need(t,true);
       if(!meant)continue;
