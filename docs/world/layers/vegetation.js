@@ -126,6 +126,9 @@ export function groundCover(data){
   const result=[],seen=new Set();
   function add(p,kind){
     const key=p.map(v=>Math.round(v/1.5)).join(',');
+    // The lanes at the home are drawn wider than their mapped width: keep planting out of them.
+    if(home&&Math.hypot(p[0]-(home[0]+home[2])/2,p[1]-(home[1]+home[3])/2)<60&&
+      data.roads.some(r=>r.p.some((b,i)=>i&&segmentDistance(p,r.p[i-1],b)<r.w/2+2.4)))return;
     // Keep ground cover local to the home and lake.
     if(!home||Math.hypot(p[0]-(home[0]+home[2])/2,p[1]-(home[1]+home[3])/2)>180 &&
       Math.hypot(p[0]+65,p[1]+815)>160)return;
