@@ -1,3 +1,4 @@
+import {speechGuard,guardedSpeech} from './voice_safety.js';
 import {homeHints} from './companion_home.js';
 import {parse,suggest} from './nl_grammar.js';
 import {understand,idea,speak,createCompanion} from './companion.js';
@@ -37,6 +38,7 @@ export function install(ctx){
     input.placeholder='瑪吉過來・今天做什麼運動？';
   }
   function interpret(text){
+    if(speechGuard(text)==='meal')return {options:guardedSpeech([text]).choices,error:'誰要吃飯？'};
     return replay?{steps:replay}:enabled?understand(text,choice,last):parse(text,choice);
   }
   function answer(text,steps,ticket){
@@ -158,6 +160,8 @@ export function install(ctx){
   const loadMatcher=()=>import('./voice_match.js').then(m=>matcher=m.match).catch(()=>{});
   const texts=result=>Array.from(result,r=>r.transcript.trim()).filter(Boolean);
   function resolve(said){
+    const guarded=guardedSpeech(said,matcher,interpret);
+    if(guarded)return guarded;
     for(const text of said){const result=interpret(text);if(result.steps)return {text,result};}
     for(const text of said){
       const result=interpret(text);

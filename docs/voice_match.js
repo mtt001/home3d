@@ -1,5 +1,6 @@
 // Speech hears sounds, not spelling: 「瑪吉」 comes back as 「麻吉」「馬機」. When a phrase
 // does not parse as written, compare how it sounds with the commands we know (owner 12/22).
+import {speechGuard,guardedSpeech} from './voice_safety.js';
 import {intent} from './voice_intent.js';
 import {SOUNDS} from './voice_sounds.js';
 import {isQuestion} from './nl_grammar.js';
@@ -106,10 +107,11 @@ export function match(texts,understand){
   let choices=[];
   // Do not allow a fallback or a lower-ranked transcript to redirect a
   // named command to her companion or silently expand it to both dogs.
-  let target;
+  let target, dimRequested=false;
   const attempt=t=>{
     const result=t&&understand(t);
     if(!result?.steps)return null;
+    if(dimRequested&&result.steps.some(s=>s.kind==='on'||s.kind==='bright'))return null;
     if(target!=null&&result.steps.some(s=>s.dog!=null&&s.dog!==target))return null;
     return {text:t,result};
   };
@@ -128,6 +130,9 @@ export function match(texts,understand){
     // A recognised reason (e.g. low visibility) may contain 不. Never
     // strip a negative attached to the action itself.
     const request=named.replace(/^(?:看不清楚|(?:外面|外頭)?天氣不錯)(?=請|幫|快|去|出|帶|把|燈)/,'');
+    const guard=speechGuard(request);
+    if(target==null&&guard==='meal')return guardedSpeech([request]);
+    if(guard==='dim')dimRequested=true;
     if(!REFUSAL.test(request))for(const t of text.includes('再')&&!request.includes('再')?[request,text.replace(/再/g,'')]:[request]){
       const clauses=t.split(/然後|接著|再(?=.)/).filter(Boolean);
       const says=clauses.map((c,i)=>{
