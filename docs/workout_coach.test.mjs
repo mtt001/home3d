@@ -98,3 +98,13 @@ test('a tap on the floor (or a seat) during 運動後 ends it: no next step take
   assert.deepEqual(asked,['towel']);
   assert.equal(life.scene,null);
 });
+
+test('a set finished just before nine does not call a dog over after nine',()=>{
+  let now=Date.parse('2026-12-24T20:59:40+08:00');
+  const asked=[];
+  const after=createAfterSet({clock:()=>now,doc:null,run:{start:s=>(asked.push(s),true),busy:()=>false,stop(){}}});
+  after.begin();
+  now+=30000;after.tick(2);after.tick(2);after.tick(2);
+  assert.deepEqual(asked,['towel','drink']);
+  assert.equal(after.step,null);
+});
