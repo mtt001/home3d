@@ -1,3 +1,5 @@
+import {captureView,restoreView} from './life_timeline.js';
+
 const key='home3d.companion.today.v1';
 const pad=n=>String(n).padStart(2,'0');
 const dateKey=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-');
@@ -5,12 +7,13 @@ const time=d=>pad(d.getHours())+':'+pad(d.getMinutes());
 const photoOK=s=>typeof s==='string'&&s.length<180000&&/^data:image\/jpeg;base64,[\w+/=]+$/.test(s);
 const kinds={fitness:'運動',walk:'散步',play:'玩耍',nap:'小睡'};
 export function dailyBook(storage=()=>localStorage,now=()=>new Date()){
-  let day=dateKey(now()),entries=[],photos=[],active=new Set(),enabled=true,persistent=true;
+  let day=dateKey(now()),entries=[],photos=[],active=new Set(),enabled=false,persistent=true;
   try{
     const old=JSON.parse(storage().getItem(key)||'null');
-    enabled=old?.enabled!==false;
+    enabled=old?old.enabled!==false:false;
     if(old?.day===day){
-      entries=old.entries.filter(e=>Object.hasOwn(kinds,e?.kind)&&typeof e.text==='string'&&typeof e.time==='string').slice(-80);
+      entries=old.entries.filter(e=>Object.hasOwn(kinds,e?.kind)&&typeof e.text==='string'&&typeof e.time==='string').slice(-80)
+        .map(e=>({time:e.time,kind:e.kind,text:e.text,...(validView(e.view)?{view:{eye:[...e.view.eye],aim:[...e.view.aim]}}:{}),highlighted:e.highlighted===true}));
       photos=old.photos.filter(p=>photoOK(p?.src)&&typeof p.time==='string').slice(-4);
     }else if(old)save();
   }catch{persistent=false;}
@@ -25,15 +28,16 @@ export function dailyBook(storage=()=>localStorage,now=()=>new Date()){
   return {
     read(){roll();return {day,entries,photos,enabled,persistent};},
     toggle(){enabled=!enabled;active.clear();save();},
+    highlight(entry){if(!entries.includes(entry))return;entry.highlighted=!entry.highlighted;save();},
     clear(){entries=[];photos=[];save();},
-    record(rows){
+    record(rows,view){
       roll();
       if(!enabled)return;
       const next=new Set();
       let changed=false;
       for(const [id,kind,text] of rows){
         if(!Object.hasOwn(kinds,kind))continue;
-        if(!active.has(id)&&!next.has(id)){entries.push({time:time(now()),kind,text});changed=true;}
+        if(!active.has(id)&&!next.has(id)){entries.push({time:time(now()),kind,text,view:validView(view)?view:undefined});changed=true;}
         next.add(id);
       }
       active=next;
@@ -46,6 +50,7 @@ export function dailyBook(storage=()=>localStorage,now=()=>new Date()){
     }
   };
 }
+function validView(v){return v&&['eye','aim'].every(k=>Array.isArray(v[k])&&v[k].length===3&&v[k].every(Number.isFinite));}
 const who=id=>id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗';
 export function activities({walking,move,owner,phase,lead,poses=[],toy}){
   if(walking)return [['walk','walk','主人帶瑪吉、莎拉出門散步']];
@@ -64,35 +69,42 @@ export function activities({walking,move,owner,phase,lead,poses=[],toy}){
 export function installJournal(ctx,openButton){
   const book=dailyBook();
   const page=document.createElement('dialog');
-  page.id='companionBook';page.setAttribute('aria-label','今日手帳');
-  page.innerHTML=`<header><div><small></small><h2>我們的一天</h2></div><button aria-label="關閉手帳">×</button></header>
-    <p class="totals"></p><article><ol></ol><section></section></article>
+  page.id='companionBook';page.setAttribute('aria-label','今日生活回顧');
+  page.innerHTML=`<header><div><small></small><h2>今天的生活時間線</h2></div><button aria-label="關閉回顧">×</button></header>
+    <p class="totals"></p><article><ol aria-label="今日活動時間線"></ol><section aria-label="今日留影"></section></article>
     <footer><span></span><button></button><button>清除今天</button></footer>`;
   ctx.stage.append(page);
   const q=s=>page.querySelector(s),[close,toggle,clear]=page.querySelectorAll('button');
   const render=()=>{
     const {day,entries,photos,enabled,persistent}=book.read();
-    q('small').textContent=day.replaceAll('-',' . ')+'　／　瑪吉與莎拉';
+    q('small').textContent=day.replaceAll('-',' . ')+'　／　只存本機';
     q('.totals').textContent=Object.entries(kinds).map(([k,v])=>v+' '+entries.filter(e=>e.kind===k).length).join('　');
     q('ol').replaceChildren();q('section').replaceChildren();
-    if(!entries.length)q('ol').textContent='今天的第一筆回憶，從運動、散步或陪狗狗玩開始。';
+    if(!entries.length)q('ol').textContent='按「開始記錄」後，今天的活動會出現在這裡。';
     for(const e of [...entries].reverse()){
-      const li=document.createElement('li'),stamp=document.createElement('time');
-      stamp.textContent=e.time;li.append(stamp,e.text);q('ol').append(li);
+      const li=document.createElement('li'),stamp=document.createElement('time'),label=document.createElement('span');
+      stamp.textContent=e.time;label.textContent=e.text;li.append(stamp,label);
+      li.dataset.highlight=e.highlighted?'true':'false';
+      const mark=document.createElement('button');mark.type='button';mark.textContent=e.highlighted?'取消精選':'精選';mark.setAttribute('aria-pressed',String(!!e.highlighted));mark.onclick=()=>{book.highlight(e);render();};li.append(mark);
+      if(e.view){const jump=document.createElement('button');jump.type='button';jump.textContent='看這一刻';jump.setAttribute('aria-label','回到 '+e.time+' 的活動畫面');jump.onclick=()=>{
+        restoreView(ctx,e.view);
+      };li.append(jump);}
+      q('ol').append(li);
     }
-    if(!photos.length)q('section').textContent='到「鏡頭」開啟攝影，按拍照把這一刻留在這裡。';
+    if(!photos.length)q('section').textContent='到「鏡頭」拍照，把這一刻留在本機相簿。';
     for(const p of [...photos].reverse()){
       const frame=document.createElement('figure'),img=document.createElement('img');
       img.src=p.src;img.alt='家中留影';frame.append(img,'家中留影　'+p.time);q('section').append(frame);
     }
-    q('footer span').textContent=persistent?'只存本機・今日活動與最近四張縮圖':'儲存空間不足或不可用・變更僅留本頁';
-    toggle.textContent=enabled?'暫停記錄':'繼續記錄';
+    q('footer span').textContent=persistent?'只存本機・最近四張縮圖':'儲存空間不足或不可用・變更僅留本頁';
+    toggle.textContent=enabled?'暫停記錄':'開始記錄';
     clear.disabled=!entries.length&&!photos.length;
   };
   close.onclick=()=>page.close();
   toggle.onclick=()=>{book.toggle();render();};
   clear.onclick=()=>{if(confirm('清除今日手帳和縮圖？')){book.clear();render();}};
   openButton.onclick=()=>{render();page.showModal();};
+  window.addEventListener('home3d:open-timeline',()=>{render();page.showModal();});
   ctx.stage.addEventListener('home3d:cinema-shot',e=>{
     if(!book.read().enabled)return;
     try{
@@ -107,7 +119,8 @@ export function installJournal(ctx,openButton){
     const before=book.read().entries.at(-1);
     book.record(activities({walking:document.body.classList.contains('journey-active'),
       move:ctx.fpv.workoutState?.move,owner:ctx.fpv.ownerActivity?.id,phase:ctx.play.game.phase,
-      lead:ctx.play.game.lead,poses:ctx.dogs?.().filter(p=>ctx.visible(p.id)),toy:ctx.tug?.()}));
+      lead:ctx.play.game.lead,poses:ctx.dogs?.().filter(p=>ctx.visible(p.id)),toy:ctx.tug?.()}),
+      captureView(ctx.camera,ctx.controls));
     if(page.open&&before!==book.read().entries.at(-1))render();
   },1000);
 }
