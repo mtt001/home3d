@@ -1,111 +1,45 @@
 // One sentence, several activities (Living Home 2.0, 自然語言連續指令): cut the sentence at its joints,
-// show the steps, and start each one only when the one before has really finished.
-import {negated,suggest} from './nl_grammar.js';
+// show the steps (cut by activity_split.js), and start each one only when the one before has finished.
 import {runPlan,dispatch,sceneLoading} from './nl_actions.js';
 import {command} from './command_feedback.js';
 import {lasts} from './life_daily.js';
 
-export const MAX=5, LINGER=150;   // seconds: what never ends by itself, when something follows
+export {MAX,split,read} from './activity_split.js';
+export const LINGER=150;   // seconds: what never ends by itself, when something follows
 // Scripted rounds of the household scenes (their poses repeat); anything not here runs LINGER.
 const ROUND={wash:14,brew:14,fridge:14,brush:14,bowls:14,feed:22,balcony:20,coffee:40,cook:42,eat:60};
 const SETS=['workout','stretch','baduanjin','taichi','yoga','area'];
 // Done beside whatever is running: they move neither him nor the dogs.
 const BESIDE=['camera','on','off','time','dim','bright','power','curtain','outfit','coach','idea','bark'];
-const NAMES=['瑪吉','莎拉','兩隻狗'];
 const DOGS=['walk','meal','fetch','search','romp'];
 const NIGHT='夜裡狗狗在睡覺（21:00～06:00），這一步跳過';
 export const night=(ms=Date.now())=>{const h=new Date(ms+8*3600000).getUTCHours();return h>=21||h<6;};
 
 // Stories, other people, other days and questions start nothing new.
 const STORY=/昨|剛剛|剛才|上次|上禮拜|聽說|朋友|同事|醫生|老師|他們(?:說|吃|都|就)|[他她](?:說|跟我)|如果|要不要|你覺得|值得|明天|明早|下次|等一下|忘記|比較好|[嗎呢沒][?？。\s]*$/;
-const WHAT='碗盤|碗|盤子|餐具|水|咖啡|牛奶|電視|早餐|午餐|晚餐|飯|書|報紙|花|牙|腳|毛|狗|球|太極拳|太極|瑜伽|瑜珈|八段錦|運動|體操|音樂|菜|電腦|平板';
-const AFTER='了?(?:之?後)?';
-const CUTS=[
-  // 「太極打完」「碗洗好」 and 「散步完」: the activity, then a joint.
-  [RegExp('(太極拳?|八段錦|瑜[伽珈]|咖啡|電視|玩球|丟球)(?:打|做|喝|看)?完'+AFTER,'g'),'$1|'],
-  [RegExp('(散步|遛狗|運動|健身|超慢跑|伸展)完'+AFTER,'g'),'$1|'],
-  // 「吃完飯」 is his own meal: 「吃飯」 alone would feed the dogs.
-  [/(?<![牠們狗吉拉]|瑪吉先|莎拉先)(?:自己|主人|他|我)?吃[完飽]了?飯(?:之?後)?/g,'主人吃飯|'],
-  // 「洗完碗」「喝完水」「吃飽飯後」 → 洗碗｜喝水｜吃飯｜
-  [RegExp('([洗喝看吃泡煮做打練聽澆刷玩梳擦餵讀遛用])(?:完|好|飽)了?('+WHAT+')?(?:之?後)?','g'),'$1$2|'],
-  [/(散步|遛狗|走走)\|?[\s，,]*(?:然後|之後)?(?:回來|回家|回到了?家)(?:以後|之後|後)?/g,'$1|'],
-  [/然後|接著|之後|以後|順便|最後|(?<![一不])再(?!一次|來一次|見|說|看一次|做一次|示範|也)|就(?=去)|[，,、；;。！!\n|]+|\b(?:and )?then\b/g,'|'],
-  [/(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g,'|']
-];
-const FILLER=/^(?:嗯+|好|好的|好了|拜託|謝謝|那個|那|欸|喂|幫我|麻煩你?|了|啊|喔)*$/;
-
-/** The sentence cut into what may be separate steps. */
-export function split(text){
-  let s=text.normalize('NFKC').trim();
-  for(const [re,to] of CUTS)s=s.replace(re,to);
-  const out=[];
-  let called='';
-  for(const raw of s.split('|')){
-    const part=raw.trim().replace(/^(?:然後|先(?!生))+/,'').replace(/(?<=.)先$/,'');
-    if(FILLER.test(part))continue;
-    if(/^(?:瑪吉|莎拉)$/.test(part)){called+=part;continue;}   // 「瑪吉，過來」
-    out.push(called+part);called='';
-  }
-  if(called)out.push(called);
-  return out;
-}
-
-// 牠們, 牠, 自己, 他: who is meant, from the step before.
-function subjectOf(clause,dog){
-  return clause.replace(/牠們|她們|它們|他們/g,'兩隻狗').replace(/[牠她它]/g,NAMES[dog??2])
-    .replace(/^(?:他|自己)(?=.)/,'主人').replace(/(?<=主人|我)自己/,'');
-}
-
-/**
- * text → {steps} for a chain ({unclear} steps carry their own buttons), {error}, or null when this
- * is one command and the usual path should take it. interpret(text,dog) and resolve([text]) are
- * the command module's own readers: no step is ever guessed here.
- */
-export function read(text,{interpret,resolve}){
-  if(text.length>80||STORY.test(text)||negated(text))return null;
-  const parts=split(text);
-  if(parts.length<2)return null;
-  const steps=[];
-  let dog,clear=0;
-  for(const part of parts){
-    const clause=subjectOf(part,dog);
-    let result=interpret(clause,dog),near;
-    if(!result.steps){
-      const heard=resolve([clause]);
-      near=result.options??heard.choices;
-      result=heard.result??result;
-    }
-    if(result.steps){
-      clear++;
-      for(const step of result.steps){
-        // Coming home already wipes their paws (dog_care.js): never twice.
-        if(step.kind==='wipe'&&steps.at(-1)?.kind==='walk'){steps.at(-1).label='全家出門散步・回家擦腳';continue;}
-        steps.push({...step});
-        dog=step.dog??dog;
-      }
-    }else{
-      const options=result.ask?NAMES.map(n=>n+clause):near?.length?near:suggest(clause);
-      steps.push({unclear:true,label:'「'+part+'」是什麼？',options:options.slice(0,3),dog});
-    }
-  }
-  if(!clear||steps.length-clear>clear)return null;
-  if(steps.length>MAX)return {error:'一次最多五步，請分兩次說'};
-  return {steps};
-}
-
 const needsDogs=s=>s.dog!=null||DOGS.includes(s.kind);
 
 /** Runs the plan and shows it. `card(plan,actions)` paints; it is left out in tests. */
 let serial=0;
 export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,now=()=>Date.now()}={}){
-  let items=[],current=null,ticket=null,timer=null,paused=false,ask=null,last=0,first=true;
+  let items=[],current=null,ticket=null,timer=null,paused=false,ask=null,last=0,first=true,away=false;
   const active=()=>!!ticket;
   const waiting=()=>items.filter(i=>i.state==='wait'||i.state==='ask').length;
   const item=step=>({step,label:step.label,state:'wait',why:''});
-  const paint=()=>card?.({items,paused,ask,active:active()},actions);
+  const paint=()=>card?.({items,paused,ask,away,active:active()},actions);
+  const walking=()=>!!globalThis.document?.body?.classList.contains('journey-active');
+  // The walk's own 結束, and its 返回主畫面 once 「散步完成」 is up.
+  const endWalk=()=>globalThis.document?.querySelector?.('.journey-transport button:last-child')?.click();
+  function goIn(it,dt){
+    // It is position:fixed, so it has no offsetParent: hidden is what says whether it is up.
+    const done=globalThis.document.querySelector?.('.journey-complete');
+    if(done&&!done.hidden&&(it.home=(it.home||0)+dt)>=4){
+      it.home=0;done.querySelectorAll('button')[1]?.click();
+    }
+  }
 
   function finish(state){
-    stopEvery(timer);timer=null;current=null;ask=null;paused=false;
+    stopEvery(timer);timer=null;current=null;ask=null;paused=away=false;
     const t=ticket;ticket=null;
     ctx.fpv.holdLife?.(false);
     if(t?.state==='running'){t.stop=()=>{};state==='done'?t.done():t.cancel();}
@@ -117,9 +51,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     if(!it)return;
     if(it.ticket?.state==='running')it.ticket.cancel();
     // The walk's own 結束: without it 停, 跳過 and 全部取消 left him walking.
-    const doc=globalThis.document;
-    if(it.step.kind==='walk'&&doc?.body?.classList.contains('journey-active'))
-      doc.querySelector?.('.journey-transport button:last-child')?.click();
+    if(it.step.kind==='walk'&&walking())endWalk();
     if(it.mode==='scene'||it.mode==='set'||it.mode==='tv')ctx.fpv.stopOwner?.();
     if(it.mode==='play')ctx.play?.game?.stop?.();
   }
@@ -135,11 +67,19 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     const it=items.find(i=>i.state==='wait'||i.state==='ask');
     if(!it)return finish('done');
     if(sceneLoading(ctx))return paint();   // the picture is not there yet: the tick asks again
+    const out=walking();
+    if(out&&it.step.kind!=='walk'){   // nothing indoors can start: say so and wait, never skip
+      if(!away){away=true;ticket.progress('散步結束後開始');}
+      return paint();
+    }
+    away=false;
     if(night(now())&&needsDogs(it.step)){it.state='skip';it.why=NIGHT;paint();return next();}
     current=it;
     ticket.progress((items.indexOf(it)+1)+'/'+items.length+' '+it.label);
     if(it.step.unclear){it.state='ask';return paint();}
     it.state='now';it.why='';it.mode=null;it.age=it.seen=it.there=0;
+    // He is already out: this is that walk, not another one after it.
+    if(out){Object.assign(it,{mode:'walk',seen:1});first=false;return paint();}
     globalThis.dispatchEvent?.(new Event('home3d:command'));
     try{it.ticket=first?runPlan([it.step],ctx).ticket:dispatch(it.step,ctx);}catch{it.ticket=null;}
     first=false;
@@ -164,10 +104,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
         if(out){
           it.seen=1;it.age=0;
           // 「散步完成」 waits for a tap; with something to follow, he goes in by himself.
-          const done=globalThis.document.querySelector?.('.journey-complete');
-          if(done&&!done.hidden&&done.offsetParent&&(!final||it.label.includes('擦腳'))&&(it.there+=dt)>=4){
-            it.there=0;done.querySelectorAll('button')[1]?.click();
-          }
+          if(!final||it.label.includes('擦腳'))goIn(it,dt);
           return;
         }
         if(ctx.care?.care?.active){it.seen=2;return;}
@@ -214,7 +151,10 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     const at=now(),dt=globalThis.document?.hidden?0:Math.min(1,(at-last)/1000);last=at;
     ctx.fpv.holdLife?.(true);
     const it=current;
-    if(!it)return next();
+    if(!it){
+      if(away&&walking())goIn(items.find(i=>i.state==='wait')??{},dt);
+      return next();
+    }
     if(it.state!=='now')return;
     it.age+=dt;
     if(!it.mode){
@@ -242,6 +182,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
   }
 
   const actions={
+    endWalk,
     cancel(){command.cancelAll();ctx.fpv.stopOwner?.();cancel();},
     skip(it){
       if(!active()||!['wait','now','ask'].includes(it.state))return;
@@ -313,8 +254,8 @@ export function planCard(host,interpret){
     if(click){node.type='button';node.onclick=click;}
     return node;
   };
-  return ({items,paused,ask,active},actions)=>{
-    const key=JSON.stringify([items.map(i=>[i.label,i.state,i.why]),paused,ask?.count,active]);
+  return ({items,paused,ask,away,active},actions)=>{
+    const key=JSON.stringify([items.map(i=>[i.label,i.state,i.why]),paused,ask?.count,away,active]);
     if(key===shown)return;shown=key;
     clearTimeout(hide);
     box.replaceChildren();
@@ -335,6 +276,10 @@ export function planCard(host,interpret){
         const choices=el('div','',row);
         for(const option of it.step.options)el('button',option,choices,()=>actions.choose(it,option,interpret));
       }
+    }
+    if(away){
+      const q=el('p','散步結束後開始',box);
+      el('button','現在結束散步',q,()=>actions.endWalk());
     }
     if(ask){
       const q=el('p','要取消接下來的 '+ask.count+' 件事嗎？',box);
