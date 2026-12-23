@@ -19,7 +19,7 @@ export const tabs=[
   ['more','更多','M4 11a1 1 0 1 0 .1 0M12 11a1 1 0 1 0 .1 0M20 11a1 1 0 1 0 .1 0']
 ];
 const dogs=['瑪吉','莎拉','一起'];
-export const dogWords={call:'叫過來',pet:'摸摸頭',fetch:'丟球',search:'找玩具',meal:'開飯',sit:'坐下',romp:'去玩玩',spin:'轉一圈'};
+export const dogWords={call:'叫過來',pet:'摸摸頭',fetch:'丟球',search:'找玩具',meal:'開飯',sit:'坐下',romp:'去玩玩',spin:'轉一圈',groom:'梳毛',wipe:'擦腳'};
 const activity=key=>activities.find(a=>a.key===key);
 export function dogText(key,i){
   const verb=key==='pet'?'摸摸頭':activity(key)?.text||dogWords[key];

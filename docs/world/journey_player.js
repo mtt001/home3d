@@ -241,6 +241,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.querySelector('[data-help]').onclick=()=>help.toggle();
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
+    // Finished walks only: coming home starts the care scene (dog_care.js).
+    const cameHome=active&&!!journey?.sample?.().finished,wet=document.getElementById('weatherRain')?.value==='rain';
     touch.disable();leadView=null;
     active=false;help.close();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
@@ -273,6 +275,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
     // Last, on top of the restored view: whoever started this walk may take the page somewhere else.
     const ended=whenEnded;whenEnded=null;ended?.();
+    if(cameHome)globalThis.dispatchEvent?.(new CustomEvent('home3d:walk-end',{detail:{finished:true,wet}}));
   }
   // The departure's synchronous steps each get their own task, so none of them adds up to a visible stall.
   const nextTask=()=>new Promise(resolve=>setTimeout(resolve));

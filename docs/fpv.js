@@ -217,11 +217,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   };
   const roomAt = (x, y) => rooms.find(room => inRoom(x, y, room))?.name?.replace(/[（(].*$/, '') || '室內';
   function cancelMapNavigation() { stops.clear(); miniMap?.setStops?.([]); autoNavigate = null; clearTimeout(arrivalTimer); arrivalTimer = 0; arrivalName = ''; mapTarget = ''; hud?.setTarget?.(''); }
+  let tapNote = 0;
   function tapScene(x, y) {
     if (cardboard?.isActive()) return;
+    // A stray tap while turning the view must not end his exercise: 結束 does that.
+    if (workout.phase !== 'off') { tapNote = performance.now() + 2600; return; }
     pendingOffer=null;
     life.cancel();
-    if (workout.phase !== 'off') stopWorkout();
     guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; routeSpeed = 0;
     if (marker) marker.visible = false;
     miniMap.setRoute?.([]); events.manual(); moveToScreen(x, y);
@@ -1305,12 +1307,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       const x=anchor.x-cx,z=anchor.y-cy;
       // Behind him the hand and her head are hidden: look from the side while he pets her.
-      const pet=smartCamera&&!life.pose&&!seated&&!exState.active&&playActor?.gesture?.phase==='pet'&&playActor.gesture.look;
+      const pet=smartCamera&&!life.pose&&!seated&&!exState.active&&(playActor?.gesture?.phase==='pet'||!!playActor?.gesture?.view)&&playActor.gesture.look;
       if(!pet)petView=undefined;
       else if(petView===undefined){
         // A view the viewer has already chosen stays.
-        petView=steering||hold?null:petShot(anchor,pet,petClearance)??petShot(anchor,pet,petClip);
-      }
+        petView=steering||hold?null:playActor.gesture.view??petShot(anchor,pet,petClearance)??petShot(anchor,pet,petClip);
+      }else if(petView&&playActor.gesture.view)petView=playActor.gesture.view;   // a scene's next shot
       if(petView){
         const shot=OrbitGeometry.orbitShot?.(petView,orbit.state,petClip)??petView;
         view={...view,dx:shot.eye.x-anchor.x,y:shot.eye.y,dz:shot.eye.z-anchor.y,
@@ -1394,7 +1396,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         lensEye,lensAim,camera.position,shownAim);
       thirdShown=true;
       const steered=orbit.state;
-      hint.show(workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
+      hint.show(performance.now()<tapNote&&workout.phase!=='off'?'運動中，要停請按「結束」':workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
         !!(steered.yaw||steered.pitch||steered.panX||steered.panY));
       camera.position.copy(lensEye);
       camera.lookAt(lensAim);
@@ -1546,6 +1548,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get displayMoving(){return !!(playActor?.walking||playActor?.gesture);},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
+    // Home from a walk he is at the front door, wherever he stood before it (dog_care.js).
+    placeOwner(p){if(!active||!point)return false;life.cancel();events.manual();route=[];autoSeat=null;point={x:p.x,y:p.y};yaw=p.yaw;return true;},
     // A spoken command walks him somewhere first (丟球 needs the living room).
     walkOwner(goal){
       if(!active||!point)return false;

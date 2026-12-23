@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCare,plan,timings,IDS,REACH,KNEEL} from './dog_care.js';
+import {parse} from './nl_grammar.js';
+import {intent} from './voice_intent.js';
+
+// A dog that walks straight to where she is sent, and an owner that does the same.
+function world(){
+  const poses=IDS.map((id,i)=>({id,x:760+i*80,y:420,playArrived:true,token:null,goal:null,log:[]}));
+  const brain={poses,
+    playPoint:p=>({x:p.x,y:p.y}),
+    playMove(id,p,v,token){assert.ok(!('heading' in token),'the brain would fight the path');const d=poses.find(q=>q.id===id);d.token=token;d.goal=p;d.playArrived=false;d.log.push('go');return true;},
+    playHold(id,h,state){const d=poses.find(q=>q.id===id);d.token={heading:h,state};d.state=state;d.goal=null;d.playArrived=true;d.log.push(state);return true;},
+    playEnd(t){for(const d of poses)if(d.token===t||d.token?.of===t){d.token=null;d.log.push('free');}},
+    ownsMove:t=>poses.some(d=>d.token===t),
+    isPlaying:id=>!!poses.find(d=>d.id===id).token,
+    bowlFor:id=>({point:{x:700+(id===IDS[0]?0:60),y:300},heading:0}),
+  };
+  // A hold after arriving keeps belonging to the same caller.
+  const hold=brain.playHold;
+  brain.playHold=(id,h,state)=>{const d=poses.find(q=>q.id===id),of=d.token?.care?d.token:undefined;hold(id,h,state);if(of)d.token=of;return true;};
+  const owner={x:905,y:560,yaw:0};let goal=null,gesture=null;
+  const fpv={get playOwner(){return {...owner};},get walkPath(){return goal?[goal]:null;},
+    walkOwner(p){goal=p;return ()=>{goal=null;};},stopOwner(){},setPlayActor(a){gesture=a?.gesture??null;},
+    get workoutState(){return null;}};
+  let resumed=0;
+  const care=createCare({fpv,brain:()=>brain,groups:new Map(),resume:()=>resumed++});
+  const tick=(dt=.1)=>{
+    gesture=null;   // dog_play clears it every frame before the care sets it again
+    if(goal){Object.assign(owner,goal);goal=null;}
+    for(const d of poses)if(d.goal){Object.assign(d,d.goal);d.goal=null;d.playArrived=true;}
+    care.tick(dt);
+  };
+  return {care,poses,owner,tick,get gesture(){return gesture;},get resumed(){return resumed;}};
+}
+function play(w,limit=900){
+  const seen=[];
+  for(let i=0;i<limit&&w.care.active;i++){
+    const s=w.care.stepId+(w.care.dog?':'+w.care.dog:'');if(seen.at(-1)!==s)seen.push(s);
+    w.tick();
+  }
+  return seen;
+}
+
+test('coming home: hang up, one dog after the other, things back, then drink',()=>{
+  const ids=plan('home',IDS,false).map(s=>s.id+(s.dog?':'+s.dog:''));
+  assert.deepEqual(ids.slice(0,4),['arrive','hang','kneelAt','take']);
+  assert.deepEqual(ids.slice(-3),['put','rise','drink']);
+  assert.ok(ids.lastIndexOf('paw:狗-1')<ids.indexOf('paw:狗-2'));
+  assert.equal(ids.filter(s=>s==='paw:狗-1').length,4);
+  assert.ok(!ids.some(s=>s.startsWith('towelBack')));
+});
+
+test('after rain it takes longer and the back is towelled; hind paws are always shorter',()=>{
+  assert.ok(timings(true).front>timings(false).front&&timings(true).hind>timings(false).hind);
+  for(const wet of [true,false])assert.ok(timings(wet).hind<timings(wet).front);
+  assert.equal(plan('home',IDS,true).filter(s=>s.id==='towelBack').length,2);
+});
+
+test('a whole scene ends by itself inside 40 s, frees the dogs and resumes',()=>{
+  for(const wet of [false,true]){
+    const w=world();
+    assert.equal(w.care.start('home',{wet}),'');
+    const seen=play(w);
+    assert.ok(!w.care.active);
+    assert.equal(seen.at(-1),'drink');
+    assert.ok(w.care.elapsed<40,'took '+w.care.elapsed);
+    assert.ok(w.poses.every(d=>!d.token&&d.log.includes('eat')));
+    assert.equal(w.resumed,1);
+  }
+});
+
+test('the waiting dog stays clear of the one in front of him',()=>{
+  const w=world();w.care.start('wipe',{});
+  for(let i=0;i<600&&w.care.active;i++){
+    w.tick();
+    if(['paw','brush','towelBack'].includes(w.care.stepId)){
+      const [a,b]=w.poses;
+      assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>55,w.care.stepId);
+      const near=w.poses.find(d=>d.id===w.care.dog);
+      assert.ok(Math.abs(w.owner.y-near.y-REACH)<1&&Math.abs(w.owner.x-near.x)<20,'the one being looked after is within reach');
+    }
+  }
+});
+
+test('cancel half way lets the dogs go and he straightens; a step away cancels too',()=>{
+  for(const how of ['cancel','walk']){
+    const w=world();w.care.start('brush',{dogs:['狗-2']});
+    while(w.care.stepId!=='brush')w.tick();
+    if(how==='cancel')w.care.cancel();else{w.owner.x+=20;w.tick();}
+    assert.ok(!w.care.active);
+    assert.ok(w.poses.every(d=>!d.token));
+    for(let i=0;i<20;i++)w.tick();
+    assert.equal(w.gesture,null);
+    assert.equal(w.resumed,0);
+  }
+});
+
+test('skip finishes at once and goes back to normal life',()=>{
+  const w=world();w.care.start('home',{});
+  w.tick();w.care.skip();
+  assert.ok(!w.care.active);assert.equal(w.resumed,1);
+});
+
+test('typed and spoken words',()=>{
+  const one=text=>parse(text).steps.map(s=>[s.kind,s.dog]);
+  assert.deepEqual(one('梳毛'),[['groom',2]]);
+  assert.deepEqual(one('幫莎拉梳毛'),[['groom',1]]);
+  assert.deepEqual(one('幫瑪吉擦腳'),[['wipe',0]]);
+  assert.deepEqual(one('擦腳'),[['wipe',2]]);
+  assert.deepEqual(one('兩隻狗梳毛'),[['groom',2]]);
+  assert.equal(intent('幫莎拉梳一梳毛').say,'莎拉梳毛');
+  assert.equal(intent('瑪吉的腳擦一擦').say,'瑪吉擦腳');
+});
