@@ -379,7 +379,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
   // Standing still the knees are only just soft (about 6 deg), so the pelvis may sit this far above the clip's
   // slouched idle. The allowance fades out with the walk, whose own limits are unchanged.
-  const STANCE_WIDTH = .8;   // of the idle clip's: its feet stand 31 cm apart, wider than his hips
+  const STANCE_WIDTH = .94;  // of the idle clip's 31 cm; narrower lets the feet come too close in a turn (home3d_motion_pivot)
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
   const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;

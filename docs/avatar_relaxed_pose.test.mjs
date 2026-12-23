@@ -24,7 +24,7 @@ test('standing: the feet are about hip width apart, one knee rests', { skip }, a
   const { at, run, fresh } = await rig();
   fresh(); run({}, 200);
   const apart = Math.hypot(at('footl').x - at('footr').x, at('footl').z - at('footr').z);
-  assert.ok(apart > 20 && apart < 27, `feet ${apart.toFixed(1)} cm apart (was 30.7)`);
+  assert.ok(apart > 20 && apart < 29.5, `feet ${apart.toFixed(1)} cm apart (was 30.7)`);
   const bend = ['l', 'r'].map(s => 180 - at('upperleg' + s).sub(at('lowerleg' + s)).angleTo(at('foot' + s).sub(at('lowerleg' + s))) * deg);
   assert.ok(Math.abs(bend[0] - bend[1]) > 10, `knees ${bend.map(Math.round)}`);
 });
