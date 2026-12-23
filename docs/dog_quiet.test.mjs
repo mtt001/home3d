@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {household} from './dog_life.js';
 import {expression,chooseIdle,nesting} from './dog_naturals.js';
-import {makeDogRig} from './dog_rig.js';
+import {makeDogRig,DOG_SCULPT} from './dog_rig.js';
 
 const room={hour:10,dogLife:true,life:true};
 function pair(){
@@ -40,9 +40,16 @@ test('at comparable distances 瑪吉 goes ahead and 莎拉 watches before joinin
 });
 const three=process.env.HOME3D_THREE_MODULE;
 test('a lick retracts and yields the mouth immediately to play or a command',{skip:!three},async()=>{
-  const T=await import(three);
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE:T}=await load();
+  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+  const {readFile}=await import('node:fs/promises');
   for(const id of ['狗-1','狗-2']){
-    const {root,update}=makeDogRig(T,{id}),tip=root.getObjectByName('lick-tip');
+    const {root,update}=makeDogRig(T,{id});
+    assert.equal(root.getObjectByName('lick-tip'),undefined);
+    const data=await readFile(new URL(DOG_SCULPT[id==='狗-1'?'maji':'sara'].url,import.meta.url));
+    root.userData.mountSculpt(await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),''));
+    const tip=root.getObjectByName('lick-tip');
     for(const [actionTime,expected,extra] of [[0,false],[.53,true],[.53,false,{playMood:'carry'}],[.53,false,{quietBlocked:true}],[1,false]]){
       update(1/60,{activity:'lick',actionTime,state:'stand',...extra});
       assert.equal(tip.visible,expected);

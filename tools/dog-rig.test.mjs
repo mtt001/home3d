@@ -4,18 +4,15 @@ import test from 'node:test';
 
 const model = JSON.parse(await readFile(new URL('../docs/model.json', import.meta.url), 'utf8'));
 let THREE;
+const specifier = process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE || 'three';
 try {
-  const specifier = process.env.THREE_MODULE || 'three';
   THREE = await import(specifier.startsWith('/') ? `file://${specifier}` : specifier);
 } catch (error) {
-  test('dog rig geometry and animation (Three.js unavailable)', { skip: `Set THREE_MODULE to a local Three.js ES module; could not load ${process.env.THREE_MODULE || 'three'}: ${error.message}` }, () => {});
+  test('dog rig geometry and animation (Three.js unavailable)', { skip: `Set HOME3D_THREE_MODULE to a local Three.js ES module; could not load ${specifier}: ${error.message}` }, () => {});
 }
 
 if (THREE) {
-  const source = (await readFile(new URL('../docs/dog_rig.js', import.meta.url), 'utf8'))
-    .replace("'./dog_naturals.js'", JSON.stringify(new URL('../docs/dog_naturals.js', import.meta.url).href))
-    .replace("'./motion_polish.js'", JSON.stringify(new URL('../docs/motion_polish.js', import.meta.url).href));
-  const { makeDogRig } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+  const { makeDogRig } = await import('../docs/dog_rig.js');
   const dogs = model.furniture.filter(item => item.category === 'dog');
 
   function geometryStats(root) {

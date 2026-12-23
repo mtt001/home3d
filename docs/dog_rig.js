@@ -1046,11 +1046,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // The tongue tip rides the existing fetch socket. No edits to either sculpt.
     const lick=pose.activity==='lick'&&!pose.quietBlocked&&!pose.playMood&&!pose.sound&&!pose.reply?
       Math.sin(Math.PI*clamp((beat-.28)/.5,0,1))**2:0;
-    tip.visible=lick>.001;
-    if(tip.visible){
+    const tip=root.userData.lickTip;
+    if(tip)tip.visible=lick>.001;
+    if(tip?.visible){
       tip.scale.set(.61, .35+1.85*lick,.9);
-      // Sculpt muzzle extends about 5 cm past the socket, the fallback ends at it.
-      const lip=root.userData.sculpt?length*.065:0;
+      const lip=length*.065;
       tip.position.set(lip+.94*lick,.18+1.8*lick,.8*lick+.6*Math.sin(beat*6));
       tip.rotation.z=-.24*lick;
     }
@@ -1396,8 +1396,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   root.userData.update=update;
   root.userData.softCoat=softCoat;
   attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs});
-  const tip=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),new THREE.MeshStandardMaterial({color:0xd4778d,roughness:.48}));
-  tip.name='lick-tip';tip.visible=false;fetchSocket.add(tip);
   return {root,update};
 }
 
@@ -1452,6 +1450,11 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
     for (const [parent, holder] of parts) parent.add(holder);
     procMeshes.forEach(m => m.layers.disableAll());
     root.userData.sculpt = spec.url;
+    // The sculpt's muzzle projects past the fetch socket. Keep this
+    // animation accessory out of the seven-mesh procedural fallback.
+    const tip=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),new THREE.MeshStandardMaterial({color:0xd4778d,roughness:.48}));
+    tip.name='lick-tip';tip.visible=false;tip.userData.dogDetail=true;root.userData.fetchSocket.add(tip);
+    root.userData.lickTip=tip;
     root.userData.refreshHarness?.();
     if(root.userData.softCoat)import('./dog_fur.js').then(({dress,furTier})=>{
       root.userData.furStep=dress(THREE,root,furTier(globalThis.location?.search),isSara);
