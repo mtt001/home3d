@@ -81,7 +81,7 @@ export function installRest(stage,dock){
   // A sleeping sheet must not turn the first touch into a furniture edit.
   window.addEventListener('pointerdown',e=>{
     if(stage.hasAttribute('data-rest')&&stage.contains(e.target)){
-      wake();
+      wake();e.homeWoke=true;
       if(stage.hasAttribute('data-six'))stage.classList.remove('fpv-hud-sleep');
       else if(e.pointerType==='touch'&&e.target.id==='view3d'){
         e.preventDefault();e.stopImmediatePropagation();
