@@ -29,8 +29,8 @@ export const decorOf=(season,festival)=>[season==='summer'&&'fan',season==='wint
 
 // Where each thing sits: on one piece of furniture, in that piece's own centimetres.
 export const SPOTS={
-  christmas:{on:'玄關-4',x:-25,y:105,z:3,r:13},   // the shoe cabinet's top, beside the white box
-  newyear:{on:'玄關-4',x:-25,y:105,z:3,r:13},
+  christmas:{on:'玄關-4',x:-13,y:105,z:0,r:11},   // the shoe cabinet's top, between the green bag and the white box
+  newyear:{on:'玄關-4',x:-13,y:105,z:0,r:11},
   blanket:{on:'客廳-2',x:8,y:42,z:-83,r:26},      // the far end of the sofa bed, clear of where the dogs sit
   fan:{on:'客廳-7',x:0,y:0,z:0,r:20},
 };
@@ -57,13 +57,13 @@ function build(T,name){
     for(const [r,h,y] of [[11,13,11],[8.5,11,19],[6,10,26]])add(new T.ConeGeometry(r,h,10),0x2f6b41,0,y,0);
     for(let i=0;i<14;i++){const y=7+i*1.55,r=10.4-i*.6,a=i*2.4;ball(1.1,[0xd0433c,0xe8b84a,0xf2f0ea][i%3],r*Math.cos(a),y,r*Math.sin(a));}
     ball(2,0xf0c24b,0,32,0);
-    add(new T.BoxGeometry(7,6,7),0xb23a3a,12,3,6);add(new T.BoxGeometry(7.4,1.2,1.6),0xf0c24b,12,6,6);
+    add(new T.BoxGeometry(6,6,6),0xb23a3a,7,3,11);add(new T.BoxGeometry(6.4,1.2,1.6),0xf0c24b,7,6,11);
   }else if(name==='newyear'){
     add(new T.CylinderGeometry(7,5,10,14),0xb52d25,0,5,0);add(new T.CylinderGeometry(7.4,7.4,1.4,14),0xd9a93f,0,9.6,0);
     for(const [r,x,y,z] of [[8,0,17,0],[6,-4,22,2],[6,4,21,-2],[4.5,0,27,0]])ball(r,0x3f7a35,x,y,z);
     for(let i=0;i<16;i++){const a=i*2.4,y=13+i,r=i<10?8.2:5.4;ball(1.7,0xf29423,r*Math.cos(a),y,r*Math.sin(a));}
     // Two plain red hangings with gold ends: no words to get wrong.
-    for(const x of [-13,13]){
+    for(const x of [-10,10]){
       add(new T.BoxGeometry(5,26,1),0xc22f28,x,16,4);
       for(const y of [2.5,29.5])add(new T.BoxGeometry(6,1.6,1.6),0xd9a93f,x,y,4);
     }
@@ -141,14 +141,16 @@ export function installSeasons({T,scene,groups,getItems,cx,cy,now=()=>new Date()
     if(select){select.value=next;select.dispatchEvent(new Event('change'));}
     if(season===next||!select)show(next);
   }
-  // The trees outside the window: thinner in winter, never bare, and some blossom in spring.
-  // (weather.js has just painted them when this runs.)
+  // The trees outside the window: thinner in winter, never bare; some blossom in spring; in autumn only
+  // part of the leaves turn. (weather.js has just painted them when this runs.)
+  const summer=new Map();
+  const leaves=each=>scene.traverse(o=>{if(o.name.startsWith('courtyard-tree-foliage'))each(o,Number(o.name.slice(-1)));});
+  leaves(o=>summer.set(o,o.material.color.getHex()));
   function courtyard(value){
-    if(value!=='winter'&&value!=='spring')return;
-    scene.traverse(o=>{
-      if(!o.name.startsWith('courtyard-tree-foliage'))return;
+    leaves((o,i)=>{
       if(value==='winter')o.userData.setLeafSeason?.('spring');
-      else if(o.name.endsWith('-3'))o.material.color.setHex(0xe7a7b4);
+      else if(value==='spring'&&i===3)o.material.color.setHex(0xe7a7b4);
+      else if(value==='autumn'&&i<2&&summer.has(o))o.material.color.setHex(summer.get(o));
     });
   }
   const stop=observeSeason(value=>{courtyard(value);if(value!==season)show(value);});
