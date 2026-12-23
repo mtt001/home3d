@@ -130,7 +130,7 @@ export function match(texts,understand){
 // comes closest just before it, or both. What follows runs too when it is understood.
 function calls(text,attempt){
   const at=text.indexOf('過來');
-  if(at<0)return null;
+  if(at<0||/過來過去/.test(text))return null;
   const before=syllables(text.slice(0,at)).slice(-4);
   let who='兩隻狗', least=1.01;
   for(const name of NAMES.slice(1))for(let k=name.s.length>2?3:1;k<=Math.min(before.length,name.s.length);k++){
