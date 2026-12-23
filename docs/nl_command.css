@@ -68,3 +68,16 @@
 #stage .voice-hud[data-mode=miss]{border-color:#f0883e}#stage .voice-hud[data-mode=miss] .vh-wave i{background:#f0883e;animation:none;height:10px}
 #stage .voice-hud[data-mode=note]{border-color:#8b949e}#stage .voice-hud[data-mode=note] .vh-wave{display:none}
 @media(prefers-reduced-motion:reduce){#stage .voice-hud,#stage .voice-hud .vh-wave i{animation:none!important}}
+/* The steps of one sentence (activity_plan.js): upper left, clear of him, the voice box and the menu. */
+#stage .plan-card{position:absolute;z-index:88;left:max(12px,env(safe-area-inset-left));top:150px;width:min(290px,calc(100% - 24px));max-height:52%;overflow:auto;padding:8px 10px;border-radius:18px;background:#f7fbfaee;color:#193f38;box-shadow:0 4px 18px #132f3a30;font:600 15px/1.45 system-ui,"PingFang TC",sans-serif}
+#stage .plan-card[hidden]{display:none}
+.plan-card header{display:flex;align-items:center;justify-content:space-between;position:static;background:none;border:0;padding:0 0 0 4px}
+.plan-card ol{list-style:none;margin:4px 0 0;padding:0}
+.plan-card li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:46px;padding:0 4px;border-top:1px solid #193f3818}
+.plan-card li>span{flex:1;min-width:0}
+.plan-card li i{font-style:normal;width:18px;text-align:center}
+.plan-card li[data-state=now]{background:#dcefe9;border-radius:10px}
+.plan-card li:is([data-state=done],[data-state=skip])>span{opacity:.6}
+.plan-card small{display:block;font-weight:500;color:#8a4b22}
+.plan-card button{min-width:44px;min-height:44px;padding:0 10px;border:1px solid #789c9966;border-radius:12px;background:white;color:#08645d;font:600 14px system-ui}
+.plan-card div,.plan-card p{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin:4px 0}

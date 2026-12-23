@@ -22,7 +22,8 @@ test('every activity button sends words the typed command already understands',(
   assert.ok(!JSON.stringify(activities).includes('麻吉'));
 });
 test('the panel reuses the command path and does not acknowledge a tap twice',()=>{
-  assert.match(source('nl_command.js'),/installActivities\(ctx,dock,text=>\{[\s\S]*?runPlan\(steps,ctx\)/);
+  assert.match(source('nl_command.js'),/installActivities\(ctx,dock,text=>\{[\s\S]*?plans\.go\(steps,cancel\)/);
+  assert.match(source('activity_plan.js'),/previous\?\.\(\);\n\s*return chain\?begin\(steps\):runPlan\(steps,ctx\)/,'one command still goes the usual way');
   assert.ok(source('command_feedback.js').includes('[data-act]'));
   assert.ok(source('owner_life.js').includes('.activities [data-act]'),'a tap must not cancel the scene before it is read');
   assert.ok(source('index.html').includes('href="./activity_panel.js"'));

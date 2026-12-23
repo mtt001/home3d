@@ -1,0 +1,209 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {read,split,createPlans,night,LINGER} from './activity_plan.js';
+import {understand} from './companion.js';
+import {match} from './voice_match.js';
+import {guardedSpeech,speechGuard} from './voice_safety.js';
+import {command} from './command_feedback.js';
+
+const interpret=(t,d)=>speechGuard(t)==='meal'?{options:guardedSpeech([t]).choices,error:'誰要吃飯？'}:understand(t,d);
+function resolve(said){
+  const g=guardedSpeech(said,match,interpret);if(g)return g;
+  for(const t of said){const r=interpret(t);if(r.steps)return {result:r};}
+  return match(said,interpret)||{};
+}
+const readers={interpret,resolve};
+const D=['M','S','B','B'];
+const tokens=text=>(read(text,readers)??resolve([text]).result)?.steps?.map(s=>s.unclear?'?':s.kind+(s.dog!=null&&s.kind!=='walk'?':'+D[s.dog]:'')).join(' ')||'-';
+
+// Written before the planner was finished, scored once: 54 of 60 (36 before it). Not tuned on.
+const BLIND=`
+帶兩隻狗去散步回來擦腳再餵牠們	walk meal:B
+遛完狗回來餵牠們吃飯	walk meal:B
+先散步，回家後喝水	walk drink
+大家去散步然後回來幫牠們梳毛	walk groom:B
+先喝水然後打太極	drink taichi
+喝杯水再做伸展	drink stretch
+打完太極喝水	taichi drink
+做完瑜伽去看書	yoga read
+洗完碗去澆花	wash balcony
+洗完碗去澆花然後看電視	wash balcony tv
+澆花然後洗碗再看電視	balcony wash tv
+先煮飯再吃飯最後洗碗	cook eat wash
+吃完飯洗碗	eat wash
+吃飽飯後刷牙然後睡覺	eat brush sleep
+刷牙完去睡覺	brush sleep
+泡咖啡，看報紙	brew read
+先泡咖啡然後坐著看書	brew read
+喝完咖啡去用電腦	brew desk
+用電腦之後起來拉筋	desk stretch
+看一下電視接著做八段錦	tv baduanjin
+運動完喝水然後摸摸瑪吉	workout drink pet:M
+超慢跑完叫莎拉過來	workout call:S
+瑪吉過來然後坐下再叫一聲	call:M sit:M bark:M
+叫莎拉過來坐下再趴下	call:S sit:S down:S
+帶莎拉去陽台再叫她回來	room:S call:S
+叫瑪吉上沙發然後關燈	sofa:M off
+幫莎拉擦腳再幫瑪吉擦腳	wipe:S wipe:M
+幫瑪吉梳毛，然後摸摸她	groom:M pet:M
+餵牠們，然後自己吃飯	meal:B eat
+先餵狗再煮飯	meal:B cook
+自己吃完飯再餵兩隻狗	eat meal:B
+他先去洗碗再看電視	wash tv
+主人先喝水，再接電話	drink phone
+先聽音樂然後整理一下再看書	music ? read
+先看iPad再聽音樂	pad music
+開窗然後做瑜伽	window yoga
+拉上窗簾再關燈睡覺	curtain off sleep
+打開電視然後餵狗	power meal:B
+關掉電視去刷牙	power brush
+換睡衣刷牙睡覺	outfit brush sleep
+先換衣服再去散步	? walk
+丟球，然後叫牠們回來坐下	fetch:B call:B sit:B
+陪牠們玩球完餵飯	fetch:B meal:B
+找球球然後摸摸牠們	search:B pet:B
+轉一圈再坐下再趴下	spin:B sit:B down:B
+瑪吉去玩玩，莎拉坐下	romp:M sit:S
+拿牛奶喝完去看書	fridge read
+先去開冰箱然後煮飯接著吃飯	fridge cook eat
+喝水順便澆花	drink balcony
+看完書關燈	read off
+先做體操再喝水再看電視	workout drink tv
+散步、喝水、看電視	walk drink tv
+瑪吉	-
+把拔回來了	-
+昨天散步回來忘記餵狗然後牠們一直叫	-
+聽說先喝水再吃飯會瘦	-
+明天早上要先運動然後去買菜	-
+你吃完飯沒	-
+我朋友喝完酒就去睡覺然後感冒了	-
+好累喔然後今天好熱	-`;
+test('blind set of 60 chains',()=>{
+  const rows=BLIND.trim().split('\n').map(l=>l.split('\t'));
+  assert.equal(rows.length,60);
+  const right=rows.filter(([text,want])=>tokens(text)===want).length;
+  assert.ok(right>=54,right+'/60');
+});
+
+test('the examples in the plan',()=>{
+  assert.equal(tokens('帶兩隻狗去散步，回來擦腳再餵牠們'),'walk meal:B');
+  assert.equal(tokens('先喝水再打太極'),'drink taichi');
+  assert.equal(tokens('洗完碗去澆花然後看電視'),'wash balcony tv');
+  assert.equal(tokens('先餵兩隻狗再自己吃飯'),'meal:B eat');
+  assert.equal(tokens('幫瑪吉梳毛順便擦腳'),'groom:M wipe:M');
+});
+
+test('chatter and one-command sentences are no chain',()=>{
+  for(const text of ['昨天我帶狗散步回來很累','等一下要不要先喝水再說','醫生說喝完水再運動比較好','他們吃完飯就走了',
+    '如果下雨就不要散步了然後在家看電視','你覺得先吃飯還是先洗澡','天氣很熱然後我就在想事情','喝水','瑪吉過來','再看一次'])
+    assert.equal(read(text,readers),null,text);
+});
+
+test('cuts, the unclear step and the limit',()=>{
+  assert.deepEqual(split('瑪吉，過來然後坐下'),['瑪吉過來','坐下']);
+  const some=read('先喝水然後整理一下再看書',readers).steps;
+  assert.equal(some.length,3);assert.ok(some[1].unclear&&some[1].options.length);
+  assert.match(read('喝水然後看書然後洗碗然後澆花然後看電視然後聽音樂',readers).error,/最多五步/);
+});
+
+// A plan on a fake house: every step is a ticket the test finishes by hand.
+function house(hour=14){
+  const live=[],fpv={ownerScene:null,ownerActivity:null,held:false,stopped:0,holdLife(v){this.held=v;},stopOwner(){this.stopped++;this.ownerScene=this.ownerActivity=null;}};
+  const ctx={fpv,allowed:()=>true,play:{game:{phase:null}},stage:{dataset:{}},care:{care:{active:false}},
+    companion:{handle:step=>step.kind==='stop'?null:command('t-'+step.kind,step.label,t=>{live.push({step,t});},'t-'+step.kind+live.length)}};
+  let at=Date.UTC(2026,11,24,hour-8);
+  const plans=createPlans(ctx,{every:()=>1,stopEvery:()=>{},now:()=>at});
+  const run=seconds=>{for(let i=0;i<seconds;i++){at+=1000;plans.tick();}};
+  const say=text=>plans.go((read(text,readers)??resolve([text]).result).steps);
+  const states=()=>plans.items.map(i=>i.state).join(' ');
+  return {ctx,fpv,plans,run,say,live,states};
+}
+
+test('the next step waits for the one before; a scene lingers only when something follows',()=>{
+  const h=house();
+  h.say('看電視然後喝水');
+  assert.equal(h.live.length,1);assert.ok(h.fpv.held);
+  h.run(30);assert.equal(h.live.length,1,'not on a timer: the ticket is not done');
+  h.fpv.ownerActivity={id:'tv'};h.live[0].t.done();
+  h.run(LINGER-5);assert.equal(h.live.length,1);
+  h.run(10);assert.equal(h.live.length,2);
+  h.live[1].t.done();h.run(3);
+  assert.equal(h.plans.active,false);assert.equal(h.fpv.held,false);assert.equal(h.states(),'done done');
+});
+
+test('a household scene is finished after one round of its script',()=>{
+  const h=house();
+  h.say('洗碗然後關燈');
+  h.fpv.ownerScene='wash';h.live[0].t.done();h.run(1);
+  h.fpv.ownerActivity={id:'wash',t:9};h.run(5);assert.equal(h.live.length,1);
+  h.fpv.ownerActivity={id:'wash',t:14.2};h.run(2);assert.equal(h.live.length,2);
+});
+
+test('walk is one step up to the end of the care at the door',()=>{
+  const h=house(),body=new Set(['journey-active']);
+  globalThis.document={body:{classList:{contains:c=>body.has(c)}},documentElement:{dataset:{home3dDrawn:'1'}}};
+  try{
+    h.say('帶兩隻狗去散步，回來擦腳再喝水');
+    assert.deepEqual(h.plans.items.map(i=>i.step.kind),['walk','drink'],'no second wipe');
+    h.live[0].t.done();h.run(60);assert.equal(h.live.length,1,'still walking');
+    body.clear();h.ctx.care.care.active=true;h.run(40);assert.equal(h.live.length,1,'still wiping');
+    h.ctx.care.care.active=false;h.run(2);assert.equal(h.live.length,2);
+  }finally{delete globalThis.document;}
+});
+
+test('the 散步完成 card does not stall a plan that goes on',()=>{
+  const h=house();let taps=0;
+  const done={hidden:false,offsetParent:{},querySelectorAll:()=>[{},{click:()=>taps++}]};
+  globalThis.document={body:{classList:{contains:()=>true}},documentElement:{dataset:{home3dDrawn:'1'}},querySelector:()=>done};
+  try{
+    h.say('帶狗去散步回來喝水');h.live[0].t.done();h.run(3);assert.equal(taps,0);h.run(3);assert.equal(taps,1);
+  }finally{delete globalThis.document;}
+});
+
+test('skip, cancel and a step that fails',()=>{
+  const h=house();
+  h.say('喝水然後看書然後洗碗');
+  h.plans.actions.skip(h.plans.items[1]);
+  h.live[0].t.fail('主人走不到那裡');h.run(1);
+  assert.equal(h.states(),'skip skip now');
+  assert.equal(h.plans.items[0].why,'主人走不到那裡');
+  assert.equal(h.live.at(-1).step.kind,'wash');
+  h.plans.actions.cancel();
+  assert.equal(h.plans.active,false);assert.equal(h.live.at(-1).t.state,'cancel');assert.equal(h.fpv.held,false);
+});
+
+test('停 cancels all; lights run beside; a walk asks first; another thing goes in front',()=>{
+  let h=house();
+  h.say('喝水然後看書');h.say('停');
+  assert.equal(h.plans.active,false);
+  h=house();
+  h.say('喝水然後看書');h.say('關燈');
+  assert.equal(h.states(),'now wait');
+  h.say('帶狗去散步');
+  assert.equal(h.plans.ask.count,1);assert.equal(h.states(),'now wait');
+  h.plans.actions.answer(false);
+  assert.deepEqual(h.plans.items.map(i=>i.step.kind),['drink','read','walk']);
+  h.say('洗碗');
+  assert.deepEqual(h.plans.items.map(i=>i.step.kind),['wash','drink','read','walk']);
+  assert.equal(h.live.at(-1).step.kind,'wash');
+  h.say('帶狗去散步');h.plans.actions.answer(true);
+  assert.equal(h.plans.active,false,'the walk alone replaced the plan');
+});
+
+test('somebody takes him away: the plan waits for 繼續',()=>{
+  const h=house();
+  h.say('喝水然後看書');
+  h.live[0].t.cancel();h.run(5);
+  assert.ok(h.plans.paused);assert.equal(h.live.length,1);
+  h.plans.actions.resume();assert.equal(h.live.length,2);
+});
+
+test('at night a step that wakes the dogs is explained and skipped',()=>{
+  assert.ok(night(Date.UTC(2026,11,24,13)));assert.ok(!night(Date.UTC(2026,11,24,6)));
+  const h=house(23);
+  h.say('喝水然後餵狗然後看書');
+  h.live[0].t.done();h.run(3);
+  assert.equal(h.states(),'done skip now');
+  assert.match(h.plans.items[1].why,/狗狗在睡覺/);
+  assert.equal(h.live.at(-1).step.kind,'read');
+});

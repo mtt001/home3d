@@ -391,7 +391,8 @@ export function dispatch(step,ctx){
   // Said during a set: half speed, normal speed, or the current item again from its start.
   if(kind==='coach')return command(label,label,t=>{
     if(fpv.coachWorkout?.(step.value))return t.done();
-    t.fail(ctx.stage?.dataset.fpvWorkout==='1'?'超慢跑的節拍維持每分鐘 180 步，不放慢':'現在沒有在運動');
+    t.fail(fpv.workoutProgram==='jog'?'超慢跑的節拍維持每分鐘 180 步，不放慢':
+      ctx.stage?.dataset.fpvWorkout==='1'?'還沒開始示範':'現在沒有在運動');
   },'coach');
   if(kind==='area'){
     if(!fpv.active)fpv.setActive(true);
