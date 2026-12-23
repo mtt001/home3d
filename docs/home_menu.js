@@ -240,7 +240,7 @@ export function installMenu(ctx,controls,project){
     if(tab==='walk'){
       if(ctx.walk)row('開始散步',()=>send('開始散步'));
       shortcut('散步路線與紀錄','#hikeToggle');
-      if(q('.journey-return:not([hidden])'))shortcut('回家','.journey-return');
+      if(q('.journey-back:not([hidden])'))shortcut('回家','.journey-back');
     }
     if(tab==='camera'){
       if(!fpv.active)shortcut('進入第一人稱','#bfpv');

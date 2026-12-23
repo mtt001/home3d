@@ -25,6 +25,9 @@ import {createContactShadows} from './journey_contact_shadows.js';
 import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createUmbrella} from './journey_umbrella.js';
+import {createJourneyTransport} from './journey_transport.js';
+import {leaveParty,leaveDoor,departureEnd} from './journey_leave.js';
+import {createLeaveActs,createLeaveLens,leaveView} from './journey_leave_act.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
 import {DUSK} from './layers/dusk.js';
@@ -106,9 +109,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.innerHTML=HUD_HTML;
   document.body.append(hud);
   const returnButton=document.createElement('button');
-  returnButton.textContent='回家';returnButton.hidden=true;
-  returnButton.className='journey-return';
-  document.body.append(returnButton);
+  returnButton.hidden=true;
   const curtain=document.createElement('div');
   curtain.setAttribute('aria-hidden','true');
   curtain.style.cssText='position:fixed;inset:0;background:#101b22;z-index:44;pointer-events:none;opacity:0';
@@ -137,6 +138,22 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   `;
   document.head.append(style);
   const pause=hud.querySelector('[data-play]'),stop=hud.querySelector('[data-stop]'),sound=hud.querySelector('[data-sound]');
+  const transport=createJourneyTransport(document,{back:returnButton,pause,end:stop});
+  // 略過 the departure; having skipped once (or asking for a walk twice) the next ones are short (journey_leave.js).
+  const SKIPPED='home3d.journey.leaveSkipped';
+  let leaveActs=null,hurry=false;
+  const leaveLens=createLeaveLens();
+  const skipLeave=document.createElement('button');
+  skipLeave.type='button';skipLeave.textContent='略過 ▸▸';skipLeave.className='journey-skip';skipLeave.hidden=true;
+  skipLeave.style.cssText='position:fixed;right:max(14px,env(safe-area-inset-right));bottom:190px;z-index:46;min-height:52px;min-width:44px;padding:0 22px;border-radius:26px;border:1px solid #fff9;background:#fffdf5f7;color:#193f38;box-shadow:0 4px 22px #16271635;font:600 18px system-ui,"PingFang TC",sans-serif;touch-action:manipulation';
+  document.body.append(skipLeave);
+  function skipDeparture(){
+    if(!active||!journey||journey.sample().returning||journey.sample().time>=departureEnd(journey.segments))return;
+    try{localStorage.setItem(SKIPPED,'1');}catch{}
+    journey.seek(departureEnd(journey.segments));seekView=true;skipLeave.hidden=true;
+  }
+  skipLeave.onclick=skipDeparture;
+  const leaveBrief=()=>{try{return hurry||localStorage.getItem(SKIPPED)==='1';}catch{return hurry;}};
   const [speed,mode]=hud.querySelectorAll('select'),slider=hud.querySelector('input'),label=hud.querySelector('.journey-stage'),readout=hud.querySelector('.journey-readout'),ticks=hud.querySelector('.journey-ticks');
   const audio=createJourneyAudio();
   let preferences=readJourneyPreferences();
@@ -244,7 +261,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Finished walks only: coming home starts the care scene (dog_care.js).
     const cameHome=active&&!!journey?.sample?.().finished,wet=document.getElementById('weatherRain')?.value==='rain';
     touch.disable();leadView=null;
-    active=false;help.close();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
+    active=false;help.close();hurry=false;skipLeave.hidden=true;leaveActs?.hide();leaveLens.reset();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;transport.show(false);returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     followFocus(null);occlusion.reset();setFloor4(false);setCoreCull(false);homePerformance.setJourney('indoor');
     interior?.restore();interior=null;floor4=null;
@@ -314,6 +331,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
           const rig=makeDogRig(T,item);party.add(rig.root);return rig;
         });
         leashes=createWorldLeashes({THREE:T,scene:party});
+        leaveActs=createLeaveActs({T,scene,party,cx,cy});
       }
       const ready=avatar.load().catch(console.error);
       await waitForLoad(world.setEnabled(true),signal);
@@ -365,7 +383,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       ...(sourceWorld.details?.derived??[]).filter(p=>p.class==='street_lamp')]
       .map(p=>coords.toScene(p.p[0],ground(...p.p),p.p[1]));
     journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
-      ...coords,ground,attractions});
+      ...coords,ground,attractions,leave:{brief:leaveBrief()}});
+    hurry=false;
     await nextTask();
     // Static street, tree and park props near this route feed the obstacle index.
     try{
@@ -438,8 +457,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     dispatchEvent(new Event('resize'));
     labelVisibility=labels.map(s=>s.visible);labels.forEach(s=>{s.visible=false;});
     homeDogs=getHomeDogs();dogVisibility=homeDogs.map(s=>s.visible);homeDogs.forEach(s=>{s.visible=false;});
-    controls.enabled=false;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();hud.hidden=false;renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();inSection=false;seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
-    document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();pause.textContent='暫停';
+    controls.enabled=false;displayAvatar.hide();if(world.world)world.world.context.journeyActive=true;touch.enable();hud.hidden=false;transport.show(true);renderTicks(ticks,journey.segments,journey.total);returnButton.hidden=false;transition=createJourneyTransition();inSection=false;seekView=false;fovFade.reset();lightFade.reset();seamSmoother.reset();
+    document.getElementById('hikeClose').click();map.show(true);journey.setSpeed(speed.value);journey.play();transport.held(false);
     // The party is posed in a task of its own and the walk goes live with it, so no drawn frame also sets everything up.
     await nextTask();
     if(!previous)return; // the walk was ended meanwhile
@@ -449,18 +468,18 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   function togglePlayback(){
     if(!journey||!active)return;
     if(journey.playing){journey.pause();}else{journey.setSpeed(speed.value);journey.play();}
-    pause.textContent=journey.playing?'暫停':'繼續';
+    transport.held(!journey.playing);
   }
   pause.onclick=togglePlayback;
   returnButton.onclick=()=>{
     if(journey?.returnHome()){
-      journey.setSpeed(20);speed.value='20';pause.textContent='暫停';returnButton.hidden=true;
+      journey.setSpeed(20);speed.value='20';transport.held(false);returnButton.hidden=true;
     }
   };
   stop.onclick=stopJourney;
   home.onclick=stopJourney;
   again.onclick=()=>{recorded=false;complete.hidden=true;landmarks?.reset();journey.reset();speed.value=preferences.speed;
-    journey.setSpeed(speed.value);journey.play();returnButton.hidden=false;pause.textContent='暫停';};
+    journey.setSpeed(speed.value);journey.play();returnButton.hidden=false;transport.held(false);};
   slider.oninput=()=>{journey?.seek(Number(slider.value)/1000*journey.total);seekView=true;};
   speed.onchange=()=>{remember({speed:speed.value});journey?.setSpeed(speed.value);};
   mode.onchange=()=>remember({camera:mode.value});
@@ -512,6 +531,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const fovFade=createSeamFade(),lightFade=createSeamFade(),seamSmoother=createSeamSmoother();
   // onEnd runs once, when the walk that did set out is ended or stopped.
   const api={async walkTogether(ticket,{onEnd}={}){
+    // Asked again while it is still setting out: he is in a hurry.
+    if(starting){hurry=true;return true;}
+    if(active&&journey.sample().time<departureEnd(journey.segments)){skipDeparture();return true;}
     await loadRoutes();
     if(ticket.state!=='running'||!data||active||starting)return false;
     ticket.stop=()=>loadController?.abort();
@@ -580,7 +602,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const item=model.furniture?.find(x=>x.id===id);
       return [item?.x??770+i*65,0,item?.y??255+i*45];
     });
-    const entryDogs=entryParty(journey.segments,s,homes);
+    const entryDogs=leaveParty(journey.segments,s,homes)??entryParty(journey.segments,s,homes);
     const tips=[],dogPositions=[];
     // Indoors the dogs are placed by journey_indoor.js: single file on stairs and in doorways,
     // side by side in open rooms, left and right at the owner's feet in the lift.
@@ -635,6 +657,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         dz+=(z+vz/len*reach-dz)*approach.weight;
       }
       if(indoorOut)[dx,dy,dz]=indoorOut[i].position;
+      const place=entryDogs[i].place;
+      if(place){const w=entryDogs[i].w;dx+=(place[0]-dx)*w;dz+=(place[2]-dz)*w;}
       if(entryDogs[i].free){
         [dx,dy,dz]=entryDogs[i].position;
         // Loose in the flat a dog goes round his legs, not through them (at the clips his hands are on the harness).
@@ -739,7 +763,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
       const onSteps=onGround&&onStairsAt?.(footing.x+dx/100,footing.z+dz/100);
       rig.update(dt,{heading:faceYaw,viewTarget,pawFloor:onSteps?pawFloor:null,
-        state:gaitState(free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',gait),
+        state:gaitState(free.sit?'sit':free.place&&free.moving?'walk':free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',gait),
         speed:gait.speed,phase:gait.phase,stride:gait.stride});
       // The harness goes on under the owner's hands, just before the rope, and comes off with it.
       rig.root.userData.setHarness?.(free.leash>0||s.type==='leash-attach'&&s.t>=.18);
@@ -749,7 +773,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // The avatar is posed at floor 0 and lifted to y afterwards, so the buckles are given relative to y.
     const clipT=['leash-attach','leash-release'].includes(s.type)?s.t:-1;
     const clipW=clipT<0?0:s.type==='leash-attach'?smoothRamp(clipT/.18)*smoothRamp((1-clipT)/.12):smoothRamp(clipT/.16)*smoothRamp((.9-clipT)/.14);
-    const play=clipW>0?{bend:clipW,reaches:tips.map((tip,i)=>tip&&{side:i?'R':'L',weight:clipW,style:'clip',
+    let play=clipW>0?{bend:clipW,reaches:tips.map((tip,i)=>tip&&{side:i?'R':'L',weight:clipW,style:'clip',
       target:new T.Vector3(tip.x,tip.y-y,tip.z)}).filter(Boolean)}:undefined;
     // Face the two dogs while clipping (their buckles are in front of the owner, not behind).
     const pose=liftOwnerPose(insideCabin,s.moving);
@@ -759,9 +783,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const turn=Math.atan2(mx,-mz)-ownerYaw;
       ownerYaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*smoothRamp(clipW*1.6);
     }
+    // In the departure's acts he faces what he is doing.
+    const facing=journey.segments[s.segment].face;
+    if(facing&&!play?.reaches.length)ownerYaw=Math.atan2(facing[0]-cx-px,-(facing[1]-cy-pz));
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
-    const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play,holdLeash:entryDogs.map(d=>d.leash),
+    const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
       stairAt:s.type==='stairs'?Object.assign((sx,sz)=>{
         const top=steps.shoeSurface?.(sx+cx,sz+cy,y);
         return top==null?null:top-y;
@@ -769,12 +796,24 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
+    skipLeave.hidden=s.returning||s.finished||s.time>=departureEnd(journey.segments);
     avatar.root.position.y=ownerFloor;
     avatar.root.updateMatrixWorld(true);
     const palms=[];
     avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
     const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,ownerFloor+100,pz-Math.cos(heading)*k*22));
-    umbrella?.update?.(hands[1],rainy&&!firstPerson);
+    // Indoors at home both hands are busy (and no umbrella is opened in a house): it comes out on the landing.
+    const wayIn=journey.segments.findIndex(v=>v.leaveBack),inHouse=y===0&&(s.time<departureEnd(journey.segments)||wayIn>=0&&s.segment>=wayIn);
+    umbrella?.update?.(hands[1],rainy&&!firstPerson&&!inHouse);
+    if(y===0&&leaveActs){
+      const held=[...hands];
+      avatar.root.traverse(o=>{
+        if(!o.isBone)return;
+        const palm=/^palm[._]?([lr])$/i.exec(o.name);
+        if(palm)held[/r/i.test(palm[1])?1:0]=o.localToWorld(new T.Vector3(0,.18,0));
+      });
+      leaveActs.props(journey.segments,s,held);
+    }else leaveActs?.hide();
     leashes.update({hands,tips,dt,body:outdoor?{x:px,z:pz}:null,limbs:firstPerson?null:(limbs??=createLimbCapsules(T,avatar.root))(),amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
     mobility.crossing=s.crossing;
     mobility.owner=s.position.slice(0,3); // plan cm (journey space), read by the lobby guard
@@ -798,7 +837,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const smooth=(d,r)=>{const t=Math.max(0,Math.min(1,1-d/r));return t*t*(3-2*t);};
     const partyPositions=[s.position,...dogPositions];
     const proximity=(tx,ty,tz,r)=>Math.max(...partyPositions.map(([a,b,c])=>smooth(Math.hypot(a-tx,b-ty,c-tz),r)));
-    entry?.(entryDoorAmount({...s,entryDoors:entryDoorIntervals(journey.segments)}));
+    entry?.(leaveDoor(journey.segments,s)??entryDoorAmount({...s,entryDoors:entryDoorIntervals(journey.segments)}));
     const e=CORE.entrance;
     lobbyAmount=seekView?(lobbyOpen?1:0):lobbyAmount+((lobbyOpen?1:0)-lobbyAmount)*Math.min(1,Math.max(0,dt)*4);
     core?.userData.setLobbyOpen(lobbyAmount);
@@ -892,6 +931,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       eased.target=clipAim.step(eased.target,{segment:s.segment,active:s.type==='leash-attach',floor:y,dt:storyDt,reset:seekView});
       eased.target=overheadHold.step(eased.camera,eased.target,storyDt,seekView);
     }else{overheadHold.reset();clipAim.reset();}
+    // The departure and the way in are one steady shot of the 玄關 (journey_leave_act.js).
+    Object.assign(eased,leaveLens.step(eased,mode.value==='follow'&&!orbited?leaveView(journey.segments,s):null,
+      {dt:wasPlaying?Math.min(dt,.1)*Math.min(2,Number(speed.value)):0,snap:seekView}));
     // Waiting at a signal the aim stays on the party. Checked last: a wall can pull the lens to half the planned distance,
     // where an aim worked out for the far spot leaves him outside the picture.
     if(outdoor&&mode.value==='follow'&&!orbited&&crossingBlend.weight>0)
@@ -1003,7 +1045,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       }
       complete.querySelector('p').textContent='總距離 '+(metres/1000).toFixed(2)+' 公里・散步時間 '+formatJourneyDuration(journey.elapsed);
     }
-    if(!s.playing)pause.textContent='繼續';
+    if(!s.playing)transport.held(true);
   }};
   return api;
 }
