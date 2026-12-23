@@ -39,7 +39,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const arms=createArmReach({THREE:T,root,parts});
   const palm=parts.palmR,body=parts.thighR.parent;
   const restBody=new T.Vector3();let moved=false,calib=null;
-  const right=new T.Vector3(),up=new T.Vector3(0,1,0),forward=new T.Vector3(),q=new T.Quaternion(),rootQ=new T.Quaternion();
+  const spread=new T.Quaternion(),right=new T.Vector3(),up=new T.Vector3(0,1,0),forward=new T.Vector3(),q=new T.Quaternion(),rootQ=new T.Quaternion();
   const ta=new T.Vector3(),tb=new T.Vector3(),tc=new T.Vector3(),correction=new T.Vector3(),m=new T.Matrix4();
   const bx=new T.Vector3(),by=new T.Vector3(),bz=new T.Vector3(),tr=new T.Vector3();
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
@@ -170,8 +170,10 @@ export function createPlayPose(T,root,parts,legs=null){
         tb.copy(play.normal).negate();
         at(parts.armR,tc);ta.copy(target).sub(tc);ta.addScaledVector(tb,-ta.dot(tb));
         if(ta.lengthSq()<1)toward(ta,target,.35);
-        handFrame(s.hand,ta.normalize().addScaledVector(tb,.12),tb);
-        s.grip=.34+.08*Math.sin(age*5.3);
+        // Down her cheek and neck the hand closes more, to lie round the curve.
+        const round=clamp01(.6-play.normal.y);
+        handFrame(s.hand,ta.normalize().addScaledVector(tb,.12+.2*round),tb);
+        s.grip=.34+.2*round+.08*Math.sin(age*5.3);
       }else{handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));s.grip=.25;}
       s.contact=contacts.face;s.oriented=true;
       if(legs?.thighTop&&count<slots.length){
@@ -244,6 +246,17 @@ export function createPlayPose(T,root,parts,legs=null){
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
   }
   const opts={weight:1,hand:null,contact:null};
+    // Stroking, the fingers part a little and each one finds the coat on its own, not one mitten.
+    if(play.phase==='pet'&&play.normal&&count){
+      const fingers=arms.sides.R.fingers,k=slots[0].weight;
+      tc.set(0,0,1).applyQuaternion(palm.getWorldQuaternion(q));
+      for(let f=0;f<fingers.length;f++){
+        const chain=fingers[f];if(!chain?.[0])continue;
+        arms.turn(chain[0],spread.setFromAxisAngle(tc,-(f-1.5)*.11*k));
+        bx.set(1,0,0).applyQuaternion(palm.getWorldQuaternion(q));
+        if(chain[1])arms.turn(chain[1],spread.setFromAxisAngle(bx,-(.12*Math.sin(play.age*4.1+f*1.7)+.05*f)*k));
+      }
+    }
   function solve(){
     for(let i=0;i<count;i++){
       const s=slots[i];
