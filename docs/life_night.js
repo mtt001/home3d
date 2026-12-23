@@ -6,12 +6,12 @@ export const mats = [
   [36, 107],
   [-64, 87],
 ];
-// Where each dog sleeps on the daybed beside him (item frame), found against his sleeping body: 瑪吉 dozes
-// on her chest along the free front edge at his feet, 莎拉 curls up in front of his belly. `from` is the
-// floor cell each one jumps from, on the open room side and out of his way.
+// Where each dog sleeps on the daybed (item frame): both along the back, behind him, so that he can
+// lie down, sit up and stand without going through them (owner 12/24). `from` is the floor cell each
+// one jumps from, on the open room side.
 const bedSpots = [
-  { at: [-36, -47], from: [-136, -23], height: 41, loaf: true },
-  { at: [-30, 17], from: [-116, 17], height: 40 },
+  { at: [34, -21], from: [-136, -30], height: 41, loaf: true },
+  { at: [34, 42], from: [-116, 46], height: 40 },
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;

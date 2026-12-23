@@ -1208,9 +1208,26 @@ export function makeDogBrain(model, items) {
     }
     return true;
   });
+  const daybed=id=>items.find(f=>f.id===id&&f.category==='daybed'&&f.visible!==false&&f.w>=90&&f.d>=180);
   const family=companions(agents,playMove,playEnd,bowlFor,
-    id=>items.find(f=>f.id===id&&f.category==='daybed'&&f.visible!==false&&f.w>=90&&f.d>=180));
+    daybed);
+  // Night on the page (`room.tuckIn`): asleep from the first picture, and back to bed after being up.
+  let tucked=false;
+  function night(){
+    if(!room?.tuckIn)return;
+    const dark=room.hour>=21||room.hour<6,bed=daybed('客廳-2');
+    if(!tucked){tucked=true;if(dark&&!room.busy)family.tuckIn(bed,playPoint);}
+    if(!dark){family.home(null,null);return;}
+    // Called over and then left alone for about a minute: she goes back to bed by herself.
+    for(const a of agents){
+      if(!a.play||a.play.life||room.busy||a.pathIndex<a.path.length){a.calm=null;continue;}
+      if(a.calm?.play!==a.play)a.calm={play:a.play,at:a.clock};
+      else if(a.clock-a.calm.at>60)playEnd(a.play);
+    }
+    if(!room.busy)family.home(room.ownerActivity,bed);
+  }
   function advance(dt) {
+    night();
     const cue=room?.workout?.();
     const exercise=workout&&cue?.active&&[cue.x,cue.y,cue.yaw].every(Number.isFinite);
     if(exercise){

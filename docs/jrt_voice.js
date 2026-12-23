@@ -4,9 +4,10 @@ const CUES = new Set(['bark', 'call', 'ready', 'pick', 'pet', 'find', 'bow', 'in
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
 // Quiet hours (owner 12/21): no barks from 21:00 to 06:00 on the viewer's clock, so nobody is
 // woken up. No exception, not even the 🐶 測試叫聲 button (owner 12/21: 「先停止狗叫」).
+// Taipei time, like the page's routine, whatever time zone the device is set to.
 let clock = () => new Date();
 export const setClock = (fn) => { clock = fn || (() => new Date()); };
-export const quietHours = (d = clock()) => { const h = d.getHours(); return h >= 21 || h < 6; };
+export const quietHours = (d = clock()) => { const h = new Date(+d + 8 * 3600000).getUTCHours(); return h >= 21 || h < 6; };
 
 export function installVoice(ui) {
   if (!ui || typeof ui.append !== 'function') throw new TypeError('A dog-play menu element is required');
