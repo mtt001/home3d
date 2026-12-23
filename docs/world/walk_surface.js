@@ -25,6 +25,13 @@ export function register(context,group,tops){
     }
   };
 }
+// A face may tilt from its first edge to its opposite one (corners 0,3 against 1,2): a trail on a cross slope.
+function height(face,x,z){
+  const a=face[0],b=face[1];
+  if(a[1]===b[1])return a[1];
+  const dx=b[0]-a[0],dz=b[2]-a[2],t=((x-a[0])*dx+(z-a[2])*dz)/(dx*dx+dz*dz||1);
+  return a[1]+(b[1]-a[1])*Math.max(0,Math.min(1,t));
+}
 export function surface(context,x,z,base){
   const faces=grids.get(context)?.get(key(x,z));
   if(!faces)return base;
@@ -37,7 +44,7 @@ export function surface(context,x,z,base){
       if(cross< -gap)neg=true;
       if(pos&&neg)break;
     }
-    if(!(pos&&neg))base=Math.max(base,face[0][1]);
+    if(!(pos&&neg))base=Math.max(base,height(face,x,z));
   }
   return base;
 }
