@@ -1,20 +1,21 @@
 import {homeIntent,runDevice} from './companion_home.js';
-import {parse} from './nl_grammar.js';
+import {parse,variants,isQuestion} from './nl_grammar.js';
 import {command} from './command_feedback.js';
 
 const special=[
-  [/^((?:我們|大家|主人|全家)?(?:一起)?(?:開始|出去|出門|去)?(?:散步|遛狗)(?:吧|囉|了)?|(?:帶|跟|和)(?:著)?(?:狗狗?|兩隻狗|瑪吉[、和跟]?莎拉|牠們|他們)(?:一起)?(?:出去|出門|去)?散步(?:吧)?|(?:go for a )?walk|walk the dogs|let['’]?s (go for a walk|walk)|everyone go for a walk)$/,'walk','全家出門散步'],
-  [/^(今天做什麼運動|今天練什麼|今天做什麼運動好|what(?:'s| is) today['’]s workout|what exercise today|what workout today)$/,'idea','今日運動建議'],
-  [/^((?:把)?燈(?:光)?調暗(?:一點)?|暗一點|dim (?:the )?lights(?: a little)?)$/,'dim','調暗室內光線'],
-  [/^((?:把)?燈(?:光)?調亮(?:一點)?|亮一點|brighten (?:the )?lights(?: a little)?)$/,'bright','調亮室內光線']
+  [/^((?:我們|大家|主人|全家)?(?:一起)?(?:開始|出去|出門|去)?(?:散步|出去走走|走走|遛狗|蹓狗)(?:吧|囉|了)?|(?:帶|跟|和)(?:著)?(?:狗狗?|兩隻狗|瑪吉[、和跟]?莎拉|牠們|他們)(?:一起)?(?:出去|出門|去)?散步(?:吧)?|(?:go for a )?walk|walk the dogs|let['’]?s (go for a walk|walk)|everyone go for a walk)$/,'walk','全家出門散步'],
+  [/^(今天做什麼運動|今天練什麼|今天做什麼運動好呢?|今天要做什麼運動|what(?:'s| is) today['’]s workout|what exercise today|what workout today)$/,'idea','今日運動建議'],
+  [/^((?:把)?燈(?:光)?(?:調)?暗(?:一點)?|暗一點|dim (?:the )?lights(?: a little)?)$/,'dim','調暗室內光線'],
+  [/^((?:把)?燈(?:光)?(?:調)?亮(?:一點)?|亮一點|brighten (?:the )?lights(?: a little)?)$/,'bright','調亮室內光線']
 ];
 const names=['瑪吉','莎拉','兩隻狗'];
 export function understand(text,choice,last){
   const input=text.normalize('NFKC').trim().toLowerCase().replace(/[?!。.,]+$/,'');
   if(input.length>200)return parse(input,choice);
+  if(isQuestion(input)&&!/什麼/.test(input))return {error:'這是問句，想做什麼直接說就好'};
   const steps=[];
   let subject=choice;
-  const parts=input.replace(/^(先|first )/,'').split(/然後|接著|再(?!(?:來)?一次)|\b(?:and )?then\b/);
+  const parts=input.replace(/^(主人|爸爸|瑪吉|莎拉)[，,、\s]+(?=.)/,'$1').replace(/^(先|first )/,'').split(/然後|接著|再(?!(?:來)?一次)|\b(?:and )?then\b/);
   for(const [index,raw] of parts.entries()){
     const s=raw.trim().replace(/^[,、 ]+|[,、 ]+$/g,'').replace(/^(請|please )/,'');
     const change=s.match(/^(?:換成?|改成|switch to |try )(瑪吉|莎拉|maggie|sarah?)$/);
@@ -29,12 +30,14 @@ export function understand(text,choice,last){
         steps.push(...repeat);subject=prior.dog??subject;
       }
     }else{
-      const device=homeIntent(s,(steps.at(-1)??last?.at(-1))?.kind);
+      const forms=variants(s),prior=(steps.at(-1)??last?.at(-1))?.kind;
+      let device;
+      for(const v of forms)if(device=homeIntent(v,prior))break;
       if(device?.options){
         const join=/[一-鿿]/.test(input)?'然後':' then ';
         return {...device,options:device.options.map(v=>parts.map((part,i)=>i===index?v:part.trim()).join(join))};
       }
-      const match=special.find(([re])=>re.test(s));
+      const match=special.find(([re])=>forms.some(v=>re.test(v)));
       if(device)steps.push(device);
       else if(match)steps.push({kind:match[1],label:match[2]});
       else{

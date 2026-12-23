@@ -1,6 +1,7 @@
 // Speech hears sounds, not spelling: 「瑪吉」 comes back as 「麻吉」「馬機」. When a phrase
 // does not parse as written, compare how it sounds with the commands we know (owner 12/22).
 import {SOUNDS} from './voice_sounds.js';
+import {isQuestion} from './nl_grammar.js';
 
 const sound=new Map();
 for(const group of SOUNDS.split(' ')){
@@ -103,9 +104,10 @@ export function match(texts,understand){
   let choices=[];
   const attempt=t=>{const result=t&&understand(t);return result?.steps?{text:t,result}:null;};
   for(const raw of texts){
+    if(isQuestion(raw))continue;
     const named=raw.normalize('NFKC').replace(/magg?ie|maggy/gi,'瑪吉').replace(/sarah?/gi,'莎拉').replace(/[\s。.!?、,，；;]+/g,'');
     let text=respell(respell(named).replace(FILLER,''))
-      .replace(/^(?:叫|讓|請|要)(?=瑪吉|莎拉|兩隻狗|狗狗)/,'').replace(/(瑪吉|莎拉)(?:\1)+/g,'$1').replace(/^(摸摸頭?|餵飯?)(瑪吉莎拉|瑪吉|莎拉|兩隻狗)$/,'$2$1').replace(JOIN,'$1再');
+      .replace(/^(?:主人|爸爸)?(?:叫|讓|請|要)?(?=瑪吉|莎拉|兩隻狗|狗狗)/,'').replace(/(瑪吉|莎拉)(?:\1)+/g,'$1').replace(/^(摸摸頭?|餵飯?)(瑪吉莎拉|瑪吉|莎拉|兩隻狗)$/,'$2$1').replace(JOIN,'$1再');
     const direct=attempt(text);
     if(direct)return direct;
     if(NEGATIVE.test(text))continue;
