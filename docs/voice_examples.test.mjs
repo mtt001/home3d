@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {examples} from './voice_examples.js';
+import {examples,sayList} from './voice_examples.js';
 import {read} from './activity_plan.js';
 import {understand} from './companion.js';
 import {sense} from './voice_sense.js';
@@ -31,4 +31,19 @@ test('how things are is offered as buttons, never done',()=>{
     for(const choice of got.choices)assert.ok(understand(choice).steps,choice);
   }
   for(const text of ['昨天熱到中暑','這個燈多少錢','我不渴','熱水器壞了','魚很新鮮'])assert.equal(sense(text),null,text);
+});
+
+test('Escape closes the list and goes no further; opening it takes the focus',()=>{
+  let press,focused=0,stopped=0;
+  const node=()=>({children:[],setAttribute(){},append(...n){this.children.push(...n);},replaceChildren(){this.children=[];},
+    querySelector(){return this.children.length?{focus:()=>focused++}:null;}});
+  const old=[globalThis.document,globalThis.addEventListener];
+  globalThis.document={createElement:node};globalThis.addEventListener=(t,f)=>{if(t==='keydown')press=f;};
+  try{
+    const host=node(),list=sayList(host,()=>({hour:10,room:'客廳'}),()=>{}),box=host.children[0];
+    const key=()=>press({key:'Escape',preventDefault(){},stopImmediatePropagation:()=>stopped++});
+    key();assert.equal(stopped,0,'closed: the key is not its own');
+    list.toggle();assert.equal(box.hidden,false);assert.equal(focused,1);
+    key();assert.equal(box.hidden,true);assert.equal(stopped,1);
+  }finally{[globalThis.document,globalThis.addEventListener]=old;}
 });
