@@ -50,3 +50,8 @@ test('an interrupted petting is let go of over half a second, not dropped in one
   assert.ok(frames>=13&&bend<.02,frames+' '+bend);
 });
 test('he looks before his feet turn',()=>assert.ok(PET_LOOK>=.3&&PET_LOOK<.8));
+test('a cancel holds him as he is, marked so that walking and sitting wait',()=>{
+  const r=createPetRelease();r.keep({bend:.8,weight:.8,hand:.6,target:{},normal:{}},2);
+  const g=r.release(0);
+  assert.ok(g.releasing);assert.ok(Math.abs(g.bend-.896)<.01,'no step: '+g.bend);
+});

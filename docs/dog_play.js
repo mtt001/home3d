@@ -360,7 +360,11 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const displayed=()=>!fpv.active&&fpv.displayAvatar;
   let placing=null,requested=null;
   let task;
-  function cancel(){placing?.();placing=null;game.stop();actor=null;fpv.setPlayActor(null);wait=0;wave=0;}
+  // Down on one knee he is left there for the next tick to let up, so whatever cancelled this waits for him.
+  function cancel(){
+    placing?.();placing=null;game.stop();actor=null;wait=0;wave=0;
+    const g=released.release(0);fpv.setPlayActor(g?{gesture:g}:null);
+  }
   function begin(brain,action){
     const origin=actor?{...actor.position,yaw:home.yaw}:player();
     if(!game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value,requested)){
@@ -512,8 +516,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     }
     if(phase!=='pet'||!dog)stroked='';
     if(gesture?.phase==='pet'&&gesture.bend>0&&gesture.normal)released.keep(gesture,age);
-    else if(!game.petting&&(!phase||phase==='pet'))gesture=released.release(dt)??gesture;
-    else released.drop();
+    else gesture=released.release(dt)??gesture;
     fpv.setPlayActor(actor?{...actor,gesture}:gesture?{gesture}:null);
     const text=actor?.action?'主人走向客廳':phase?(game.pairMeal?'瑪吉和莎拉':lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[phase]:'';
     if(status.textContent!==text){status.textContent=text;status.hidden=!text;}

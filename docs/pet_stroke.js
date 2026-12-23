@@ -19,7 +19,7 @@ export const PET_LOOK=.35;
 // Stopped half way (another command, a tap): the hand comes off her and he straightens over half a
 // second, from wherever he had got to. `keep` remembers a petting frame, `release` plays it out.
 export function createPetRelease(){
-  const held={bend:0,weight:0,hand:0,age:0},out={phase:'pet',age:0,bend:0,weight:0,hand:0,target:null,normal:null};
+  const held={bend:0,weight:0,hand:0,age:0},out={releasing:true,phase:'pet',age:0,bend:0,weight:0,hand:0,target:null,normal:null};
   return {
     keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand;held.age=age;out.target=g.target;out.normal=g.normal;},
     release(dt){
@@ -29,7 +29,6 @@ export function createPetRelease(){
       out.age=held.age;out.bend=k;out.weight=Math.min(held.weight,k);out.hand=Math.min(held.hand,k*k);
       return held.bend>0?out:null;
     },
-    drop(){held.bend=0;},
   };
 }
 

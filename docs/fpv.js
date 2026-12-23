@@ -493,6 +493,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   }});
   let tvWalk, pendingOffer;
+  // Down on one knee over a dog: he gets up before he goes to sit anywhere.
+  const kneeling=()=>{const g=playActor?.gesture;return !!g&&(g.releasing||g.phase==='pet'&&g.bend>.05);};
   function watchTV(){
     const exiting=events.isSeated()&&!events.isFurnitureSeated();
     return command(exiting?'leaveTV':'watchTV',exiting?'主人 → 退出電視':'主人 → 坐下看電視',t=>{
@@ -502,7 +504,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       life.cancel();   // he leaves his desk or meal first
       if(workout.phase!=='off')stopWorkout();
       if(events.canWatchTV()){
-        if (exercise.rising) {
+        if (exercise.rising||kneeling()) {
           tvWalk = {ticket:t,leg:{goal:{...point}}};
           t.stop=()=>{if(tvWalk?.ticket===t)tvWalk=null;};
           return;
@@ -542,7 +544,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   function updateTVWalk(){
     if(!tvWalk)return;
     const {ticket,leg}=tvWalk;
-    if(exercise.rising){ticket.progress('起身後看電視');return;}
+    if(exercise.rising||kneeling()){ticket.progress('起身後看電視');return;}
     if(autoNavigate===leg){ticket.progress('走向電視 '+distance(point,leg.goal));return;}
     tvWalk=null;
     if(!autoNavigate&&Math.hypot(point.x-leg.goal.x,point.y-leg.goal.y)<3&&events.canWatchTV()){
@@ -992,7 +994,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     const workoutYaw = workoutGuard(length, !!turn, stepTime);
     // Do not translate or swivel the planted hands. Preserve a new tap or
     // route until he has walked his hands back, even when stop was manual.
-    const rising = exercise.rising;
+    // Also while he straightens up from a petting that was broken off: he walks once he is up.
+    const rising = exercise.rising || !!playActor?.gesture?.releasing;
     if (pendingOffer) {
       if (turn || length || route.length || tvWalk || workout.phase!=='off') pendingOffer = null;
       else if (!rising) { events.offerSeat(pendingOffer); pendingOffer = null; }
@@ -1174,7 +1177,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatarState = avatar.update({ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position});
+      avatarState = avatar.update({ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;
