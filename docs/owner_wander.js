@@ -14,6 +14,7 @@ const FREE=[
   {id:'music',label:'聽音樂 Listening to music',time:90,from:6,to:21},
   {id:'meal',label:'吃早餐 Breakfast',time:80,from:7,to:9.5},
   {id:'meal',label:'吃午餐 Lunch',time:80,from:11.5,to:14},
+  {id:'tidy',label:'整理客廳 Tidying up',time:240,from:7,to:21},
   {id:'vacuum',label:'吸地板 Vacuuming',time:240,from:9,to:21},
   {kind:'workout',id:'workout',time:180,from:7,to:21},
   {kind:'taichi',id:'taichi',time:100,from:7,to:10},

@@ -8,6 +8,7 @@ export const HOUSE = {
   vacuum: { label: '吸地板 Vacuuming', lasts: 46, head: 0.14, hours: [7, 21] },
   meal: { label: '吃飯 Mealtime', lasts: 39, head: 0.12, then: 'clear' },
   clear: { label: '收碗盤 Clearing the dishes', lasts: 6, head: 0.14 },
+  tidy: { label: '整理客廳 Tidying up', lasts: 18, head: 0.16 },
 };
 
 // Three of each, one after another by the date: never the same two days running.
@@ -147,7 +148,37 @@ export function houseStation(id, items, nav, start) {
       { ...at, kind: 'put', wall: basin, for: 5 }];
     return scene(id, items, nav, start, stops);
   }
+  if (id === 'tidy') {
+    // A cushion, a magazine and a cup left about: each goes from where it lies to where it lives.
+    const table = byId('客廳-4'), bed = byId('客廳-2'), desk = byId('書桌-1'), sink = byId('廚房-8');
+    if (!table || !bed || !desk || !sink) return null;
+    const on = (item, dx, dy, h) => ({ x: item.x + dx, y: item.y + dy, h });
+    const things = [
+      ['cushion', on(table, 31, 38, table.h + 6), on(bed, -34, 52, bed.h + 8)],
+      ['magazine', on(table, 30, -8, table.h + 1), on(desk, 48, -12, desk.h + 2)],
+      ['cup', on(table, 33, -30, table.h + 5), on(sink, 18, -21, sink.h + 6)],
+    ];
+    const stops = [];
+    let from = start;
+    for (const [thing, lies, lives] of things) {
+      for (const [kind, spot] of [['pick', lies], ['put', lives]]) {
+        const at = beside(nav, from, spot, [32, 40, 48, 58]);
+        if (!at) return null;
+        stops.push({ ...at, kind, thing, lies, lives, for: 3 });
+        from = at.end;
+      }
+    }
+    return scene(id, items, nav, start, stops);
+  }
   return null;
+}
+
+/** Where a loose thing is: 0 lying about or home, 1 in his hands; `home` once it has been moved. */
+export function thingBeat(pose, k) {
+  const { i, t } = stopAt(pose);
+  if (i === 2 * k) return { held: smooth((t - 1.2) / 0.9), home: false, hands: smooth(t / 1.1) };
+  if (i === 2 * k + 1) return { held: 1 - smooth((t - 0.7) / 1.1), home: true, hands: 1 - smooth((t - 2.1) / 0.8) };
+  return { held: 0, home: i > 2 * k, hands: 0 };
 }
 
 const clamp = (x) => Math.max(0, Math.min(1, x));

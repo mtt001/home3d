@@ -1,6 +1,6 @@
 // Home3D · What he holds during a house job (life_house.js). Built the first time it is needed.
 // Frame of the avatar: s to his right, f forward, h over the floor (cm).
-import { stopAt, vacuumBeat, mealBeat, BITES } from './life_house.js';
+import { stopAt, vacuumBeat, mealBeat, thingBeat, BITES } from './life_house.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
@@ -239,7 +239,7 @@ export function houseRig(T, k) {
     prop.stick.visible = on > 0.5 && (!hand || beat.carrying);
     prop.morsel.visible = beat.carrying;
     // The other hand steadies the dish.
-    station(a, BOWL.has(prop.food) ? -13 : -17, 18, 80);
+    station(a, -20, 13, 78.5);
     k.reach('L', a, k.wrapL, on, { relax: 0.4, tuck: 0.4 * on });
     arms.grip('L', 0.3 * on);
     prop.group.userData.off = [on > 0.99 && held ? held.distanceTo(place) : null, beat.eaten];
@@ -271,7 +271,53 @@ export function houseRig(T, k) {
     prop.dish.visible = up > 0.3 || put > 0;
   }
 
-  const jobs = { vacuum: [buildVacuum, vacuum], meal: [buildMeal, meal], clear: [buildClear, clearing] };
+  // ---- tidying: three loose things, each carried home ----
+  const THINGS = ['cushion', 'magazine', 'cup'];
+  function buildTidy(group) {
+    const things = THINGS.map((name) => {
+      const g = new T.Group();
+      g.name = 'tidy-' + name;
+      group.add(g);
+      return g;
+    });
+    const [cushion, magazine, cup] = things;
+    ball(cushion, 0x2f7d8c, 0, 0, 0, 10, 1.7, 0.6, 1.5);
+    ball(cushion, 0xf0d9a8, 0, 5.6, 0, 1.4, 1, 0.5, 1);
+    part(magazine, new T.BoxGeometry(20, 1.2, 27), 0xf4f1ea);
+    part(magazine, new T.BoxGeometry(18, 0.2, 12), 0xc4503a, 0, 0.7, -5);
+    disc(cup, 0x2f6f95, 0, 0, 0, 3.6, 9, 3.2);
+    part(cup, new T.TorusGeometry(2.6, 0.6, 8, 16), 0x2f6f95, 4.2, 0, 0);
+    return { group, things };
+  }
+  // Each hand: offset from the middle of the thing (s right, f forward, h up).
+  const GRIPS = { cushion: [['L', -19, 0, 0], ['R', 19, 0, 0]], magazine: [['R', 12, -6, 0]], cup: [['R', 6, -1, 0]] };
+  const HOLD = { cushion: [0, 30, 100], magazine: [2, 24, 98], cup: [8, 25, 100] };
+  function tidy(prop, pose, weight) {
+    let off = null;
+    THINGS.forEach((name, k2) => {
+      const beat = thingBeat(pose, k2), stop = pose.stops[2 * k2 + (beat.home ? 1 : 0)];
+      const spot = beat.home ? stop.lives : stop.lies, thing = prop.things[k2];
+      planned(pose, spot, spot.h, thing.position);
+      const hands = weight * beat.hands;
+      if (beat.held > 0) thing.position.lerp(local(a, ...HOLD[name]), beat.held);
+      thing.position.y += 8 * Math.sin(Math.PI * beat.held);
+      thing.rotation.y = beat.held > 0.5 ? 0 : -root.rotation.y + (beat.home ? 0 : 0.7);
+      if (hands <= 0) return;
+      // Bend to what is low; straighten as it comes up.
+      const low2 = clamp((95 - spot.h) / 50) * (1 - beat.held) * hands;
+      k.turnBody(k.spine, v(1, 0, 0), -0.6 * low2);
+      for (const [side, s, f, h] of GRIPS[name]) {
+        at.copy(thing.position).add(b.set(s, h, -f));
+        k.reach(side, at, side === 'R' ? k.wrapR : k.wrapL, hands, { relax: 0.35, tuck: 0.3 * hands });
+        arms.grip(side, (name === 'cup' ? 0.66 : 0.3) * hands);
+        const p = palm(side, low);
+        if (p && beat.held > 0.99 && hands > 0.99) off = p.distanceTo(at);
+      }
+    });
+    prop.group.userData.off = [off];
+  }
+
+  const jobs = { tidy: [buildTidy, tidy], vacuum: [buildVacuum, vacuum], meal: [buildMeal, meal], clear: [buildClear, clearing] };
   const props = new Map();
   return (pose, weight) => {
     const job = jobs[pose.id], key = pose.id + (pose.menu?.food ?? '');

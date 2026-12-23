@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createNav } from './fpv_nav.js';
-import { houseStation, allowed, sweepFree, stopAt, vacuumBeat, ahead, mealOf, mealBeat } from './life_house.js';
+import { houseStation, allowed, sweepFree, stopAt, vacuumBeat, ahead, mealOf, mealBeat, thingBeat } from './life_house.js';
 import { houseLife, houseSound } from './life_house_fx.js';
 import { choices } from './owner_wander.js';
+import { DAILY, phoneBeat } from './life_daily.js';
 import { createLife } from './owner_life.js';
 
 const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
@@ -142,4 +143,33 @@ test('the sink is reached from the dinner chair', () => {
   const s = houseStation('clear', M.furniture, nav, { x: 768, y: 576 });
   assert.equal(s.stops.length, 2);
   assert.ok(Math.hypot(s.stops[1].end.x - 314, s.stops[1].end.y - 638) < 70);
+});
+
+test('the phone rings, he takes it, talks with pauses and hangs up with empty hands', () => {
+  assert.ok(phoneBeat(0.5).ringing && phoneBeat(0.5).up === 0);
+  assert.equal(phoneBeat(6).up, 1);
+  assert.ok(phoneBeat(6).talk > 0.9);
+  assert.equal(phoneBeat(10).talk, 0);
+  assert.equal(phoneBeat(DAILY.phone.lasts).up, 0);
+  assert.equal(phoneBeat(DAILY.phone.lasts).talk, 0);
+  let rings = 0, looked = 0;
+  const fx = houseLife({ sound: { ring: () => rings++, motor() {}, stop() {} } });
+  for (let t = 0; t < 30; t += 0.1) fx.tick(0.1, { id: 'phone', t, weight: 1, end: { x: 1, y: 1 } }, { lookUp: () => looked++ });
+  assert.equal(rings, 3);
+  assert.equal(looked, 3);
+});
+
+test('tidying: each thing goes from where it lies to where it lives, one at a time', () => {
+  const s = houseStation('tidy', M.furniture, nav, { x: 768, y: 340 });
+  assert.equal(s.stops.length, 6);
+  for (const leg of [s, ...s.legs]) for (const p of leg.path) assert.ok(nav.free(p.x, p.y));
+  for (const stop of s.stops) assert.ok(nav.free(stop.end.x, stop.end.y));
+  for (let i = 0; i < 6; i++) {
+    for (let t = 0; t <= 3; t += 0.25) {
+      const pose = { ...s, leg: i, t: s.stops[i].at + t };
+      assert.ok([0, 1, 2].filter((k) => thingBeat(pose, k).hands > 0).length <= 1);
+    }
+  }
+  const end = { ...s, leg: 5, t: s.lasts };
+  for (let k = 0; k < 3; k++) assert.deepEqual(thingBeat(end, k), { held: 0, home: true, hands: 0 });
 });
