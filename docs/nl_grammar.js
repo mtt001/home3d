@@ -139,7 +139,7 @@ export function variants(text,places=true){
   }
   return [...found];
 }
-const clean=s=>s.normalize('NFKC').toLowerCase().trim().replace(/[。!.,，、]+$/,'').replace(/\s+/g,' ').replace(/^(?:請|幫我|please )/,'').trim();
+const clean=s=>s.normalize('NFKC').toLowerCase().trim().replace(/(瑪吉|莎拉|過來|下來|幫我|那個)\1+/g,'$1').replace(/[。!.,，、]+$/,'').replace(/\s+/g,' ').replace(/^(?:請|幫我|please )/,'').trim();
 // One step as said: the first variant that is a whole command.
 function read(clause){
   // 「坐好不要動」: hold still is part of the command before it.

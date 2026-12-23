@@ -2,6 +2,7 @@
 // does not parse as written, compare how it sounds with the commands we know (owner 12/22).
 import {speechGuard,guardedSpeech} from './voice_safety.js';
 import {intent} from './voice_intent.js';
+import {need} from './voice_needs.js';
 import {SOUNDS} from './voice_sounds.js';
 import {isQuestion} from './nl_grammar.js';
 
@@ -31,7 +32,10 @@ const NAMES=[{said:'',means:'',s:[]},...names.map(prepare)], DOG=dogActs.map(pre
 const LONG=[...names,...dogActs,...homeActs].map(prepare).filter(p=>p.s.length>1).sort((a,b)=>b.s.length-a.s.length);
 const acts=[...new Set([...dogActs,...homeActs].map(a=>a[0]).filter(a=>a.length>1))].sort((a,b)=>b.length-a.length).join('|');
 const JOIN=new RegExp('('+acts+')(?=(?:瑪吉|莎拉|兩隻狗|'+acts+'))','g');
-const FILLER=/可不可以|好不好|能不能|好嗎|可以|拜託|麻煩|幫我|幫忙|現在|馬上|趕快|趕緊|快點|快|一下|你們|你|給我|乖|[喂嘿欸誒吧啊喔哦啦囉呢嗎嘛呀了]/g;
+// Words that carry a command, to be spelled our way when the recogniser wrote another of the same sound.
+const WORDS=('開燈 關燈 電燈 電視 窗簾 窗戶 開窗 關窗 喝水 咖啡 音樂 電話 冰箱 鮮奶 牛奶 刷牙 睡覺 洗碗 澆花 看書 運動 八段錦 伸展 拉筋 '+
+  '開窗戶 關窗戶 平板 電腦 散步 煮飯 摸摸 趴下 坐下 下來 休息 蹲下 站起來 客廳 廚房 鳥瞰 吃飯 打開 關掉').split(' ').map(w=>[w,null]);
+const FILLER=/嗯|就是|可不可以|好不好|能不能|好嗎|可以|拜託|麻煩|幫我|幫忙|現在|馬上|趕快|趕緊|快點|快|一下|你們|你|給我|乖|[喂嘿欸誒吧啊喔哦啦囉呢嗎嘛呀了]/g;
 const REFUSAL=/不|別|沒|勿|don.?t/i;
 const NEGATIVE=/不|別|沒|勿|停|取消|don.?t|stop/i;
 
@@ -101,23 +105,45 @@ export function respell(text){
   return out;
 }
 
+let spelled;
+export function reword(text){
+  // 樂 has two readings; the table keeps only one.
+  spelled||=[...WORDS.map(([w])=>({w,s:syllables(w).map(loose)})),{w:'音樂',s:['yin','yue']}].sort((a,b)=>b.s.length-a.s.length);
+  const chars=Array.from(text), s=syllables(text).map(loose);
+  let out='';
+  for(let i=0;i<chars.length;){
+    const p=spelled.find(p=>p.s.every((x,j)=>x===s[i+j]));
+    if(p){out+=p.w;i+=p.s.length;}else out+=chars[i++];
+  }
+  return out;
+}
+
 // texts: what the recogniser heard, best guess first. understand(text) → {steps}|{error}.
 // Returns {text,result} to run, or {choices:[…]} to offer.
 export function match(texts,understand){
   let choices=[];
   // Do not allow a fallback or a lower-ranked transcript to redirect a
   // named command to her companion or silently expand it to both dogs.
-  let target, dimRequested=false;
+  let target, dimRequested=false, again=false;
   const attempt=t=>{
     const result=t&&understand(t);
     if(!result?.steps)return null;
     if(dimRequested&&result.steps.some(s=>s.kind==='on'||s.kind==='bright'))return null;
     if(target!=null&&result.steps.some(s=>s.dog!=null&&s.dog!==target))return null;
-    return {text:t,result};
+    // 「伸展拉筋」 names one thing twice: once, unless he asked for it again.
+    const same=(a,b)=>b&&a.kind===b.kind&&a.dog===b.dog&&a.value===b.value&&a.room===b.room&&a.view===b.view;
+    return {text:t,result:again?result:{...result,steps:result.steps.filter((s,i,all)=>!same(s,all[i-1]))}};
   };
   for(const raw of texts){
+    again=/再|然後|接著/.test(raw);
+    if(/嗎[?？。!！\s]*$/.test(raw)&&isQuestion(raw))continue;
+    const named=raw.normalize('NFKC').replace(/magg?ie|maggy/gi,'瑪吉').replace(/sarah?/gi,'莎拉').replace(/[\s。.!?、,，；;]+/g,'').replace(/(瑪吉|莎拉|過來|下來|幫我|那個|停|飯)\1+/g,'$1')
+      .replace(/^(過來|下來|坐下|趴下)[啦啊喔]?(瑪吉|莎拉)\1/,'$2$1');
+    // How things are, said as a whole: 「房間好暗」 「狗狗餓了」. Before the refusal check: 「看不到」.
+    const wanted=need(respell(named));
+    if(wanted?.say){const run=attempt(wanted.say);if(run)return run;}
+    else if(wanted&&!choices.length)choices=wanted.near.filter(attempt);
     if(isQuestion(raw))continue;
-    const named=raw.normalize('NFKC').replace(/magg?ie|maggy/gi,'瑪吉').replace(/sarah?/gi,'莎拉').replace(/[\s。.!?、,，；;]+/g,'');
     const text=respell(respell(named).replace(FILLER,''))
       .replace(/^(?:主人|爸爸)?(?:叫|讓|請|要)?(?=瑪吉|莎拉|兩隻狗|狗狗)/,'').replace(/(瑪吉|莎拉)(?:\1)+/g,'$1').replace(/^(摸摸頭?|餵飯?)(瑪吉莎拉|瑪吉|莎拉|兩隻狗)$/,'$2$1').replace(JOIN,'$1再');
     const maji=text.includes('瑪吉'),sara=text.includes('莎拉');
@@ -133,7 +159,10 @@ export function match(texts,understand){
     const guard=speechGuard(request);
     if(target==null&&guard==='meal')return guardedSpeech([request]);
     if(guard==='dim')dimRequested=true;
-    if(!REFUSAL.test(request))for(const t of text.includes('再')&&!request.includes('再')?[request,text.replace(/再/g,'')]:[request]){
+    const heard=text.includes('再')&&!request.includes('再')?[request,text.replace(/再/g,'')]:[request];
+    const other=reword(request);
+    if(other!==request)heard.push(other);
+    if(!REFUSAL.test(request))for(const t of heard){
       const clauses=t.split(/然後|接著|再(?=.)/).filter(Boolean);
       const says=clauses.map((c,i)=>{
         const name=i&&target!=null&&!/瑪吉|莎拉/.test(c)?['瑪吉','莎拉'][target]:'';
@@ -167,7 +196,7 @@ export function match(texts,understand){
 // comes closest just before it, or both. What follows runs too when it is understood.
 function calls(text,attempt){
   const at=text.indexOf('過來');
-  if(at<0||/過來過去|過來的?時候/.test(text))return null;
+  if(at<0||/過來過去|過來的?時候|過來[舔咬聞撲抓搶]|怕|小時候|看到/.test(text))return null;
   const before=syllables(text.slice(0,at)).slice(-4);
   let who='兩隻狗', least=1.01;
   for(const name of NAMES.slice(1))for(let k=name.s.length>2?3:1;k<=Math.min(before.length,name.s.length);k++){

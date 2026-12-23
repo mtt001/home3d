@@ -263,7 +263,7 @@ export function install(ctx){
       if(!ticket||['done','fail','cancel'].includes(st)||performance.now()-started>30000){clearInterval(watch);later(st==='fail'?7000:4000);}
     },250);
   }
-  globalThis.__heard=t=>heard(t);
+  globalThis.__heard=t=>matcher?heard(t):loadMatcher().then(()=>heard(t));   // as after the microphone started
   function listen(){
     if(!listening||listener)return;
     try{
