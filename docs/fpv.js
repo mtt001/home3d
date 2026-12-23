@@ -8,6 +8,7 @@ import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
 import {createFamilyView} from './camera_family.js';
 import {createChoiceView,cameraChoice} from './camera_choice.js';
+import {createCameraHint,whereText} from './camera_hint.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance,createLensGuard,createPetClip} from './camera_occlusion.js';
@@ -446,6 +447,18 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const choiceOwner={x:0,z:0,head:familyNow.head,fx:0,fz:1};
   const choiceScene={owner:choiceOwner,dogs:null,tan:1,aspect:1};
   let thirdShown=false;   // the last picture was the third-person one, so a change can glide from it
+  const hint=createCameraHint(host,()=>orbit.reset());
+  let apart='', apartCheck=0;
+  // The dogs with a wall between them and him, or across the flat.
+  function dogsApart(dogs,dt){
+    if((apartCheck-=dt)>0)return apart;
+    apartCheck=.5;
+    familyPoint.x=avatarPosition.x+cx;familyPoint.y=avatarPosition.z+cy;
+    return apart=whereText(dogs.filter(d=>{
+      const dx=d.x-familyPoint.x,dz=d.y-familyPoint.y;
+      return Math.hypot(dx,dz)>=450||(OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1)<1;
+    }),d=>{const at=roomAt(d.x,d.y);return at===roomAt(familyPoint.x,familyPoint.y)?'':at;});
+  }
   cameraChoice.on(()=>{if(active)orbit.reset();});
   /** Why a subject cannot be picked just now, in his words; '' when it can. */
   function cameraBlock(){
@@ -963,7 +976,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     life.reset();
     toyGesture=toyLook=toyFacing=null;toyReady=false;
     toyView?.reset?.();toyView=null;
-    active = false; targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
+    active = false; hint.hide(); targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
     // Each teardown step is isolated: one failing module must never trap the user in FPV.
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
     safe('navigation', () => { cancelMapNavigation(); miniMap.setRoute([]); });
@@ -1193,6 +1206,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(!events.avatarEnabled())events.setAvatarEnabled(true);
       settle(orbit,dt);
     }
+    // A chosen subject or place is kept, but a turned or zoomed view of it is let go after the same minute.
+    else if(picked!=='auto'&&quiet.seconds>=FOLLOW_AFTER&&!reducedMotion.matches)settle(orbit,dt);
     if (orbitBar.hidden === orbitEnabled()) orbitBar.hidden = !orbitBar.hidden;
     if (events.avatarEnabled()) {
       const resting=life.sitting?.seat, stance=life.stance;
@@ -1212,7 +1227,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const poseChanged=key!==poseKey;
       if(poseChanged){
         poseKey=key;
-        if(picked==='auto'){
+        // A view the viewer has turned or slid is theirs until 恢復自動 or the quiet minute.
+        const mine=orbit.state;
+        if(picked==='auto'&&!(mine.yaw||mine.pitch||mine.panX||mine.panY)){
           orbit.reset();
           if(host.dataset.six!==undefined){
             try{orbit.zoom(Number(localStorage.getItem('home3d.ui.zoom'))||1);}catch{}
@@ -1357,6 +1374,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       choiceView.glide(thirdShown?Math.min(.1,Math.max(0,dt)):9,chosen?chosen.key:'auto',lensEye,lensAim,camera.position,shownAim);
       thirdShown=true;
+      const steered=orbit.state;
+      hint.show(workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
+        !!(steered.yaw||steered.pitch||steered.panX||steered.panY));
       camera.position.copy(lensEye);
       camera.lookAt(lensAim);
       shownAim.copy(lensAim);
@@ -1387,7 +1407,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
-      glide.reset();family.reset();choiceView.reset();thirdShown=false;
+      glide.reset();family.reset();choiceView.reset();hint.hide();thirdShown=false;
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);
@@ -1493,6 +1513,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       return life.active;
     },
     cameraBlock,
+    /** Keep the picture now on the screen as the fixed view 客廳, 廚房 or 窗邊 (this device only). */
+    storeView(id){return active&&thirdShown&&choiceView.store(id,camera.position,shownAim);},
+    restoreViews(){choiceView.restorePlaces();},
     followOwner(){
       if (!active || cardboard?.isActive() || journey.phase!=='idle') return false;
       life.cancel();

@@ -10,6 +10,18 @@ export const CHOICES=[['auto','自動','Auto'],['owner','主人','Owner'],['maji
 export const DOG_OF={maji:'狗-1',sara:'狗-2'};
 const KEY='home3d.camera';
 const session=()=>{try{return globalThis.sessionStorage??null;}catch{return null;}};
+const PLACE_KEY='home3d.places';   // the viewer's own fixed views, kept on this device only
+const local=()=>{try{return globalThis.localStorage??null;}catch{return null;}};
+const spot=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+/** The fixed views the viewer has stored, {living?:{eye,aim},…} in plan centimetres. */
+export function storedPlaces(storage=local()){
+  const out={};
+  try{
+    const kept=JSON.parse(storage?.getItem(PLACE_KEY)||'{}');
+    for(const id in PLACES)if(spot(kept?.[id]?.eye)&&spot(kept[id].aim))out[id]=kept[id];
+  }catch{}
+  return out;
+}
 
 /** The choice, kept for this session. A stored 鳥瞰 is not restored: a reload always opens indoors. */
 export function createChoice(storage=session()){
@@ -38,7 +50,6 @@ export const PLACES={
 };
 export const GLIDE=1;            // s for a change of view
 const OVER=335;                  // cm: a change of rooms goes over the walls (280), not through them
-export const GLANCE={every:14,for:4};   // s: 全家 when they are apart
 const AZ=[30,-30,55,-55,85,-85,115,-115,150,-150,180,0].map(d=>d*Math.PI/180);
 const BAD=110, PATIENCE=.75, REST=3;
 const LEVEL=[0], LIFTS=[0,55,100], LEVEL_REACH=[1], REACHES=[1,1.35,.8];
@@ -49,11 +60,12 @@ const ease=t=>t*t*(3-2*t);
  * `clear(x,z,dx,dz)`: the part of the way from (x,z) no wall cuts off. `inside(x,z)`: a spot in a room.
  * `boxes()`: furniture boxes. `cx,cy`: plan centre.
  */
-export function createChoiceView({clear,inside,boxes,cx,cy}){
+export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
+  let own=storedPlaces(storage);
   const view={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   const want={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   const points=[{x:0,y:0,z:0},{x:0,y:0,z:0},{x:0,y:0,z:0},{x:0,y:0,z:0},{x:0,y:0,z:0},{x:0,y:0,z:0}];
-  const centre={x:0,y:0,z:0}, probe={x:0,y:0,z:0};
+  const centre={x:0,y:0,z:0};
   const best={bearing:0,cost:Infinity,missing:0,lift:0,reach:1};
   // Higher or farther than usual, when that is what it takes to see everyone.
   let lifted=0, reach=1, missing=0, family=false;
@@ -61,7 +73,7 @@ export function createChoiceView({clear,inside,boxes,cx,cy}){
   // The picture last shown, and the glide from it.
   const from={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   let body=null, subject='', count=0, size=1, dist=200, rise=60, facing=0, bearing=null, bad=0, since=REST, check=0;
-  let shots=0, glance=0, shown='auto', t=1, lift=0, tan=1, aspect=1.33;
+  let shots=0, shown='auto', t=1, lift=0, tan=1, aspect=1.33;
 
   function look(e,a,p){
     let fx=a.x-e.x,fy=a.y-e.y,fz=a.z-e.z;
@@ -189,7 +201,16 @@ export function createChoiceView({clear,inside,boxes,cx,cy}){
     return mates;
   }
   function copy(to,source){to.x=source.x;to.y=source.y;to.z=source.z;}
+  const plan=p=>[Math.round(p.x+cx),Math.round(p.z+cy),Math.round(p.y)];
   return {
+    /** Keep the picture now shown (scene cm) as the fixed view `id`. */
+    store(id,eye,aim){
+      if(!PLACES[id])return false;
+      own={...own,[id]:{eye:plan(eye),aim:plan(aim)}};
+      try{storage?.setItem(PLACE_KEY,JSON.stringify(own));}catch{return false;}
+      return true;
+    },
+    restorePlaces(){own={};try{storage?.removeItem(PLACE_KEY);}catch{}},
     /**
      * `id`: a choice that applies now ('auto' for none). `scene`: {owner:{x,z,head,fx,fz}|null, dogs (plan),
      * tan, aspect}. `held`: the viewer has turned the view, so the bearing stays. Returns the wanted
@@ -203,26 +224,21 @@ export function createChoiceView({clear,inside,boxes,cx,cy}){
         dog=dogs.find(d=>d.id===DOG_OF[id]);
         if(!dog){next='owner';who='owner';}
       }
-      if(next==='family'&&owner&&!around(owner,dogs).length){
-        // No dog with him: stay with him, and look at one now and then.
-        glance+=dt;
-        const cycle=GLANCE.every+GLANCE.for, turn=Math.floor(glance/cycle);
-        dog=glance%cycle>=GLANCE.every&&dogs.length&&!held?dogs[turn%dogs.length]:null;
-        who=dog?dog.id:'owner';
-      }else if(next==='family')who=owner?'family':'owner';
-      else{glance=0;if(dog)who=dog.id;}
+      // 全家 stays with him when no dog is in his part of the home; camera_hint.js says where they are.
+      if(next==='family')who=owner&&around(owner,dogs).length?'family':'owner';
+      else if(dog)who=dog.id;
       if(next==='auto'||next==='overview'){subject='';bearing=null;return null;}
       const key=id+'/'+who+(who==='family'&&mates.length<2?'/'+mates[0]?.id:'');
       let fresh=key!==subject;
       if(fresh){subject=key;bearing=null;since=REST;}
       view.who=who;
-      const fixed=PLACES[next];
+      const fixed=own[next]??PLACES[next];
       if(fixed){
         view.eye.x=fixed.eye[0]-cx;view.eye.y=fixed.eye[2];view.eye.z=fixed.eye[1]-cy;
         view.aim.x=fixed.aim[0]-cx;view.aim.y=fixed.aim[2];view.aim.z=fixed.aim[1]-cy;
         view.key=key;return view;
       }
-      body=dog?owner:null;family=who==='family';
+      family=who==='family';body=dog||family?owner:null;
       if(dog)frameDog(dog);
       else if(!owner)return null;
       else if(family)frameFamily(owner,mates);
@@ -270,6 +286,6 @@ export function createChoiceView({clear,inside,boxes,cx,cy}){
       aim.x=from.aim.x+(aim.x-from.aim.x)*s;aim.y=from.aim.y+(aim.y-from.aim.y)*s;aim.z=from.aim.z+(aim.z-from.aim.z)*s;
       return true;
     },
-    reset(){subject='';bearing=null;lifted=0;reach=1;shown='auto';t=1;glance=0;}
+    reset(){subject='';bearing=null;lifted=0;reach=1;shown='auto';t=1;}
   };
 }
