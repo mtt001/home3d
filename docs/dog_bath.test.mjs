@@ -119,3 +119,11 @@ test('21:00 passing in the middle of a bath stops it: the water and the dryer ar
     assertOut(w);
   }
 });
+
+test('skipping a bath puts the things away, frees her and goes back to what he did',()=>{
+  const w=world({was:'read'});
+  w.bath.start('bath',{dog:ID[0]});until(w,'lather');
+  w.bath.skip();
+  assert.ok(!w.bath.active);assert.equal(w.shown.on,false);assert.deepEqual(w.resumed,['read']);
+  assertOut(w);
+});

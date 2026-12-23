@@ -44,6 +44,8 @@ export function createDirectorState(onCue,{cues:initial=[]}={}){
       if(state!=='playing'||!(dt>0))return;
       if(waiting){
         if(Array.isArray(waiting.waitFor)?waiting.waitFor.includes(activity?.id):activity?.id===waiting.waitFor){waiting=null;elapsed=0;return 'started';}
+        // 停 or 取消 means stop, not 「try the next one」.
+        if(waiting.ticket?.state==='cancel'){stop();return 'cancelled';}
         if(waiting.ticket?.state==='fail')return skip();
         elapsed+=dt;if(elapsed<45)return 'waiting';
         return skip();

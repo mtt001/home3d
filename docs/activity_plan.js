@@ -210,6 +210,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
 
   // Every new command comes through here. previous: the cancel of the command before it.
   function go(steps,previous){
+    globalThis.dispatchEvent?.(new Event('home3d:order'));   // director.js gives way
     const chain=steps.length>1||steps[0].unclear;
     if(!active()){
       previous?.();

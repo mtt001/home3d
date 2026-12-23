@@ -58,3 +58,17 @@ test('a later scene of one activity can start its dwell, not the approach',()=>{
   assert.match(src,/<div data-editor>/);
   assert.doesNotMatch(src,/<section/);
 });
+test('停 or 取消 ends the playback instead of going on to the next shot',()=>{
+  const ticket={state:'running'},seen=[],p=createDirectorState(item=>{seen.push(item.text);return {waitFor:'tv',ticket};});
+  p.add(first);p.add(second);p.play();p.tick(1,null);
+  ticket.state='cancel';
+  assert.equal(p.tick(1,null),'cancelled');
+  assert.equal(p.state,'editing');p.tick(100,null);assert.deepEqual(seen,['看電視']);
+});
+
+test('a command during the playback ends it and says so; its own cue does not',()=>{
+  const src=readFileSync(new URL('./director.js',import.meta.url),'utf8');
+  assert.match(src,/cueing=true;[\s\S]{0,80}ctx\.runActivity[\s\S]{0,40}finally\{cueing=false;\}/);
+  assert.match(src,/addEventListener\?\.\('home3d:order',\(\)=>\{if\(!cueing&&[^\n]*ended\('收到你的指令，導演播放已結束'\)/);
+  assert.match(readFileSync(new URL('./activity_plan.js',import.meta.url),'utf8'),/function go\(steps,previous\)\{\n\s*globalThis\.dispatchEvent\?\.\(new Event\('home3d:order'\)\)/);
+});

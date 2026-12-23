@@ -110,6 +110,8 @@ export function createBath(ctx,props=null){
     return '';
   }
   const cancel=()=>end('cancel');
+  // 略過照護: finished as far as he is concerned, so what he did before goes on.
+  const skip=()=>end('done');
 
   // The other one: comes in after the first, then watches, lies down, and keeps out of the spray.
   function watcher(s){
@@ -211,7 +213,7 @@ export function createBath(ctx,props=null){
     fpv.setPlayActor({gesture:out});
     if(s.dur&&age>=s.dur)next();
   }
-  return {start,cancel,tick,
+  return {start,cancel,skip,tick,
     get active(){return active();},get stepId(){return active()?step().id:'';},get dog(){return active()?dog:null;},
     get wet(){return wet;},get kind(){return kind;},get leaving(){return leaving.length;},
     contacts:()=>({target,second,reaches:out.reaches,pet:out.phase==='pet'})};
@@ -383,5 +385,5 @@ export function installBath({T,host,scene,groups,cx,cy,fpv,play,brain}){
       go();
     },'bath');
   }
-  return {bath,props,run,tick:dt=>bath.tick(dt),render:()=>props.follow(fpv.playHand)};
+  return {bath,props,run,hour,tick:dt=>bath.tick(dt),render:()=>props.follow(fpv.playHand)};
 }
