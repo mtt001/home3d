@@ -46,6 +46,17 @@ const actions=[
   ['spin','轉一圈',/^(?:蹦蹦|蹦)?(?:轉一?圈|轉圈圈?|轉個圈|轉一轉)$|^(?:spin|turn)(?: around)?$/],
   ['sofa','上沙發',/^(?:跳?上沙發|去沙發|(?:jump |get |hop )?on(?:to)? (?:the )?(?:sofa|couch))$/]
 ];
+// Where to look (owner 12/23). Whole phrases only, checked before a dog's name is taken out.
+const cameras=[
+  ['owner','看主人',/^看主人$|^(?:look at|watch) (?:the )?owner$/],
+  ['maji','看瑪吉',/^看(?:[瑪馬媽嗎]吉|magg?ie)$|^(?:look at|watch) magg?ie$/],
+  ['sara','看莎拉',/^看(?:[莎沙紗]拉|sarah?)$|^(?:look at|watch) sarah?$/],
+  ['family','看全家',/^看全家$|^(?:look at|watch) (?:the )?family$/],
+  ['living','看客廳',/^看(?:客廳|客厅)$|^(?:look at|show) (?:the )?living room$/],
+  ['kitchen','看廚房',/^看(?:廚房|厨房)$|^(?:look at|show) (?:the )?kitchen$/],
+  ['window','看窗邊',/^看窗(?:邊|边|戶邊)$|^(?:look at|show) (?:the )?window$/],
+  ['auto','自動鏡頭',/^自動(?:鏡頭|視角)$|^auto camera$/]
+];
 function clock(s){
   const m=s.match(/^(?:時間|set (?:the )?time to )?(凌晨|早上|上午|下午|晚上|中午)?(\d{1,2}|[一二兩三四五六七八九十]{1,3})(?:(?:點|時)(半|\d{1,2}分?)?|:(\d\d))?\s*(am|pm)?$/);
   if(!m||(!m[1]&&!m[3]&&!m[4]&&!m[5]&&!/[點時]/.test(s))||m[1]&&m[5])return;
@@ -76,6 +87,8 @@ export function parse(text,choice){
     let s=clean(raw.replace(/^[,，、 ]+/,''));
     const time=clock(s);
     if(time){steps.push(time);continue;}
+    const camera=cameras.find(([, ,r])=>r.test(s));
+    if(camera){steps.push({kind:'camera',view:camera[0],label:camera[1]});continue;}
     const matches=[2,0,1,3].map(j=>[actors[j],j]).find(([r])=>r.test(s));
     let dog=matches?.[1];
     if(matches)s=s.replace(matches[0],'').replace(/\bthe\s*$/,'').replace(/\s+/g,' ').trim();
