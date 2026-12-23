@@ -105,7 +105,7 @@ export function createFormView() {
     chosen=''; goal=none(); mid=none(); now=none();
   }
   function setMode(value) {
-    if (['auto','side','front','follow'].includes(value)) mode=value;
+    if (['auto','side','coach','front','follow'].includes(value)) mode=value;
   }
   // Where the eye and the point it looks at end up, `lens` being the settled
   // values or the ones on the way there.
@@ -133,7 +133,7 @@ export function createFormView() {
     const room=longStep ? (mode==='front' ? 61 : 37) : move==='lunge' ? 29 : move==='heelDig' ? 20 : 8;
     const depth=mix(room,79,floor), splits=longStep&&mode==='front'?1:0;
     const profileAngle=profile.has(move)?1.69:frontal.has(move)?2.70:2.10;
-    const want=mode==='side'?Math.PI/2:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
+    const want=mode==='side'?Math.PI/2:mode==='coach'?3*Math.PI/4:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
     const tx=fwd.x*depth, tz=fwd.y*depth, targetY=mix(91-9*splits,34,floor);
     let best=null;
     for (const candidate of sides) {
@@ -195,7 +195,7 @@ export function createFormView() {
       split=mix(split,longStep&&mode==='front'?1:0,rise);
       ahead=mix(ahead,depth,rise);
       const profileAngle=profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10;
-      const want=mode==='side'?Math.PI/2:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
+      const want=mode==='side'?Math.PI/2:mode==='coach'?3*Math.PI/4:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
       // Eased twice: a new move never starts the lens at full speed.
       const sweep=still?1:1-Math.exp(-elapsed*3.5);
       turning=mix(turning,side*want,sweep);

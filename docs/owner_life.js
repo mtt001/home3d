@@ -44,7 +44,7 @@ export function station(id,items,nav,start){
   const byId=name=>visible.find(i=>i.id===name);
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
-  if(id==='drink'||id==='phone')return dailyStation(id,items,nav,start);
+  if(id==='drink'||id==='phone'||id==='towel')return dailyStation(id,items,nav,start);
   const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),brew:byId(CORNER_ID),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','pad','tv','sleep','wake','music'].includes(id)&&byId('客廳-2'));
@@ -119,7 +119,7 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 
 // The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
 // a panel, the map header or a sheet only changes what is on screen: none of these stops him.
-const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
+const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
 export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome);
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a
