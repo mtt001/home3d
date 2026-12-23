@@ -33,9 +33,15 @@ const neutral=`vec3 CustomToneMapping( vec3 color ) {
   return mix(color,vec3(shoulder),1.-1./(.15*(peak-shoulder)+1.));
 }`;
 // One brightness for every quality tier, so a tier change never dims the room.
-// The Low tier has no probe shading and needs a little less.
-export function exposure(day,tier){
-  return (1.3+.4*Math.max(0,Math.min(1,day)))*(tier?.name==='Low'?.82:1);
+// The Low tier has no probe shading and needs only a touch less (owner 12/23).
+export function exposure(day,tier,rainy=0){
+  return (1.3+.4*Math.max(0,Math.min(1,day)))*(tier?.name==='Low'?.95:1)*(1+.25*rainy);
+}
+// 0..1: how much this is a rainy or heavily overcast *daytime*. `day` is the sun
+// after the weather dimmed it by up to 82 %. Clear, evening and night give 0.
+export function rainyDay(day,overcast=0){
+  const ramp=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+  return ramp(.6,.94,overcast)*ramp(.65,1,day/(1-.82*overcast));
 }
 
 const large=new Set('storage basecab stove sink fridge pantry washer platform studydesk wardrobe shoecab armchair daybed lvtable hutch mobilecab workdesk'.split(' '));
@@ -210,12 +216,9 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   const ray={value:new T.Vector3()};
   const gi=probes(T,M,cx,cy),portrait=portraitLighting(T,gi,cx,cy);
   const glow={value:0},ao=bake(T,M,cx,cy,glow,ray,gi),env=panorama(T);
-  const grain=new Uint8Array(64*64*4);
-  for(let i=0;i<grain.length;i+=4)grain[i]=grain[i+1]=215+Math.floor(39*(.5+.5*Math.sin(i*i*.037)));
-  const plaster=new T.DataTexture(grain,64,64);
-  plaster.wrapS=plaster.wrapT=T.RepeatWrapping;plaster.repeat.set(4,4);
-  plaster.minFilter=plaster.magFilter=T.LinearFilter;plaster.needsUpdate=true;
-  const wall=new T.MeshStandardMaterial({color:'#fbfaf7',roughness:.98,roughnessMap:plaster,bumpMap:plaster,bumpScale:.12});
+  // Flat paint, no noise map: an unfiltered 64 px grain showed on white walls as
+  // hatching that crawled with the camera (owner 12/23).
+  const wall=new T.MeshStandardMaterial({color:'#fbfaf7',roughness:.98});
   wall.userData.indoorPlaster=true;
   wall.onBeforeCompile=s=>gi.attach(s,false);
   // One depth-only batch. Never toggle castShadow on shared assets or
@@ -225,7 +228,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   shapes.castShadow=true;shapes.frustumCulled=false;depthScene.add(shapes);
   const shadow=renderer.shadowMap,renderDepth=shadow.render.bind(shadow);
   const savedGround=new T.Color(),white=new T.Color();
-  let active=false,owner,saved;
+  let active=false,owner,saved,rainy=0;
   shadow.render=(lights,root,camera)=>{
     if(!active||root!==scene||!shadow.enabled)return renderDepth(lights,root,camera);
     if(lights.includes(sun))renderDepth([sun],depthScene,camera);
@@ -320,11 +323,12 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     }
   }
   function update({inside,items,groups,furniture,day,solar=false,beams=true,tier,dt=.016,lamps=0}){
+    rainy=inside?rainyDay(day,hemisphere.userData?.overcast):0;
     if(active!==inside){
       active=inside;
       if(active){
         saved=[renderer.toneMapping,renderer.toneMappingExposure,scene.environment];
-        renderer.toneMapping=T.CustomToneMapping;renderer.toneMappingExposure=exposure(day,tier);
+        renderer.toneMapping=T.CustomToneMapping;renderer.toneMappingExposure=exposure(day,tier,rainy);
         // Reduce underside fill without affecting the outdoor lighting rig.
         savedGround.copy(hemisphere.groundColor);
         hemisphere.groundColor.set(0x887665);
@@ -336,7 +340,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       }
     }
     if(active){
-      renderer.toneMappingExposure+=(exposure(day,tier)-renderer.toneMappingExposure)*(1-Math.exp(-dt*6));
+      renderer.toneMappingExposure+=(exposure(day,tier,rainy)-renderer.toneMappingExposure)*(1-Math.exp(-dt*6));
     }
     glow.value=active?Math.min(1,day)*.64:0;
     rays(active&&solar&&beams,sun);
@@ -374,8 +378,9 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     unscaled.copy(gi.power.value);savedGlow=glow.value;
     white.copy(hemisphere.color);
     if(active){
-      hemisphere.color.g*=.98;
-      hemisphere.color.b*=.925;
+      // A rainy day is a little cooler than a clear one.
+      hemisphere.color.g*=.98+.01*rainy;
+      hemisphere.color.b*=.925+.06*rainy;
     }
   }
   function pane(mat){

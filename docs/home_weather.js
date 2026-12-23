@@ -221,6 +221,8 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
         balcony.roughness=rough+(.19-rough)*rain;
       }
       priorFog=scene.fog;background=scene.background;
+      // The indoor rig lifts a rainy day a little; it needs the eased cloud cover.
+      if(hemisphere.userData)hemisphere.userData.overcast=active?shade:0;
       if(!active)return;
       if(shade>.001){
         restore.push([sun,sun.intensity],[hemisphere,hemisphere.intensity]);

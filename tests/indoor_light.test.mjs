@@ -76,3 +76,23 @@ test('indoor exposure is one brightness across tiers, day brighter than night',(
   assert.ok(at(1,'Low')<at(1,'iPad')&&at(1,'Low')>at(1,'iPad')*.7);
   assert.equal(at(1.8,'iPad'),at(1,'iPad'));
 });
+
+test('white walls carry no noise map and there is no screen-space occlusion (streaks, owner 12/23)',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const read=name=>readFile(new URL('../docs/'+name,import.meta.url),'utf8');
+  const [light,post]=await Promise.all([read('indoor_light.js'),read('indoor_post.js')]);
+  assert.doesNotMatch(light,/bumpMap|roughnessMap/);
+  assert.doesNotMatch(post,/SAOShader|DepthTexture/);
+});
+
+test('only a rainy daytime is lifted; clear, evening and night keep their exposure',()=>{
+  // `day` arrives after the weather dimmed the sun by 82 % of the cloud cover.
+  const shaded=(sun,cloud)=>indoor.rainyDay(sun*(1-.82*cloud),cloud);
+  assert.ok(shaded(1.21,.94)>.99);
+  assert.equal(shaded(1.21,0),0);
+  assert.equal(shaded(1.21,.5),0);
+  assert.equal(shaded(.65,.94),0);
+  assert.equal(shaded(.035,.94),0);
+  assert.ok(indoor.exposure(.28,{name:'High'},1)>indoor.exposure(.28,{name:'High'}));
+  assert.ok(indoor.exposure(.28,{name:'High'},1)<indoor.exposure(1,{name:'High'},0)*1.06);
+});
