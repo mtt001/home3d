@@ -68,7 +68,11 @@ export function createAlive(T, root, arms, bones, seed = 0x5eed) {
     for (let i = 0; i < 7; i++) now[i] = from[i] + (to[i] - from[i]) * k;
     if (!(gain > 0)) return;
     const pose = kind.breath ? 0 : gain;
-    const lift = -.013 * gain * Math.sin(breath * 2 * Math.PI);
+    const seated = kind.breath && life.id !== 'sleep';
+    const time = life.trailTime ?? life.t;
+    const phase = seated ? time / 4.6 + .065 * Math.sin(time * .39) : breath;
+    const lift = (seated ? -.013 : -.009) * gain * Math.sin(phase * 2 * Math.PI);
+    const shoulder = seated ? .7 * lift : 0;
 
     root.updateMatrixWorld(true);
     for (let i = 0; i < 2; i++) {
@@ -89,8 +93,8 @@ export function createAlive(T, root, arms, bones, seed = 0x5eed) {
     turn(neck, up, pose * (.4 * now[3] - .5 * now[2]));
     turn(head, up, pose * (.6 * now[3] - .5 * now[2]));
     turn(head, x, pose * now[4] - .5 * lift);
-    turn(shoulders[0], front, -pose * now[5] + .7 * lift);
-    turn(shoulders[1], front, pose * now[6] - .7 * lift);
+    turn(shoulders[0], front, -pose * now[5] + shoulder);
+    turn(shoulders[1], front, pose * now[6] - shoulder);
 
     // Hands back where they were; the elbow stays on the side it was.
     for (let i = 0; i < 2; i++) {

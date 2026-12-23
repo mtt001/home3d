@@ -164,7 +164,11 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   chip.style.cssText='position:absolute;bottom:24%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:71;background:#211d19b8;color:#fff6e5;border-radius:24px;padding:7px 16px;font:500 15px system-ui;white-space:nowrap';
   chip.hidden=true;host.append(chip);
   // A command, a tap or another mode: he is no longer on his own.
-  function cancel(stow){wander?.stop();up=null;halt(stow===true);}
+  function cancel(stow){
+    wander?.stop();
+    if(stow===true&&!current&&up&&depart>0)return; // held key during return
+    up=null;halt(stow===true);
+  }
   // `stow`: he is off to something else, not told to move at once.
   function halt(stow){
     idle=0;asked=null;

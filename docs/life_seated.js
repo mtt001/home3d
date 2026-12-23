@@ -12,7 +12,7 @@ export const SEATED={
   desk:{period:6,from:5.1,quiet:1.8,every:5,spread:3}   // typing runs on (t+5)%6
 };
 const SPOTS=[null,[-24,0,50],[-13,13,60]];   // [right, forward, up] cm
-const SHIFT=3,STEP=1.3,EYE_LEAD=.22,TURN=.95;
+const EYE_LEAD=.22,TURN=.95;
 
 const ease=x=>{const k=x<0?0:x>1?1:x;return k*k*(3-2*k);};
 const pulse=(t,a,b,r)=>ease((t-a)/r)*ease((b-t)/r);
@@ -39,41 +39,35 @@ const between=(id,channel,n,lo,hi)=>n<0?0:lo+(hi-lo)*chance(id,channel,n);
 
 /** Trunk, pelvis, feet and free hand at scene time `t`, into `out`. */
 export function seatedPose(id,t,out){
-  // Pelvis (cm to his right) with the trunk going the same way (rad).
-  let n=count(id,1,t),k=n<0?0:ease((t-onset(id,1,n))/SHIFT);
-  const mix=(ch,a)=>{const was=a(n-1,ch),is=a(n,ch);return was+(is-was)*k;};
-  const side=(m,ch)=>m<0?0:(m%2?-1:1)*between(id,ch,m,.6,1);
-  const lean=mix(11,side);
+  // Each change has its own recovery inside the same gap in the script.
+  const quiet=SEATED[id].quiet;
+  let n=count(id,1,t),beat=t-onset(id,1,n);
+  const k=n<0?0:pulse(beat,0,quiet,quiet*.47);
+  const lean=k*(n%2?-1:1)*between(id,11,n,.68,1);
   out.hip=2.6*lean;
   out.leanZ=.04*lean;
-  out.leanX=mix(12,(m,ch)=>between(id,ch,m,-.022,.035));
-  out.twist=mix(13,(m,ch)=>between(id,ch,m,-.045,.045));
-  // One foot at a time: lifted, carried and set down. It never moves while it is on the floor.
+  out.leanX=k*between(id,12,n,-.022,.035);
+  out.twist=k*between(id,13,n,-.045,.045);
   n=count(id,2,t);
-  const u=n<0?1:(t-onset(id,2,n))/STEP,carry=ease((u-.15)/.7);
-  const moving=n<0?-1:n%2;
+  beat=t-onset(id,2,n);
+  // Lift before translating, and again before returning to the mark.
+  const u=Math.min(beat,quiet-beat)/Math.min(1.3,quiet*.48);
   for(let i=0;i<2;i++){
-    // The other foot keeps what it was given the time before.
-    const last=n<0?-1:i===moving?n:n-1,before=last-2;
-    const f=m=>between(id,21+i,m,-3,7),s=m=>between(id,23+i,m,-.5,3);
-    const a=i===moving?carry:1;
-    out.footF[i]=f(before)+(f(last)-f(before))*a;
-    out.footS[i]=s(before)+(s(last)-s(before))*a;
-    out.footLift[i]=i===moving&&u<1?2.4*Math.sin(Math.PI*Math.max(0,u)):0;
+    const active=n>=0&&n%2===i&&u>0;
+    const carry=active?ease((u-.17)/.66):0;
+    out.footF[i]=carry*between(id,21+i,n,-3,5);
+    out.footS[i]=carry*between(id,23+i,n,-.5,3);
+    out.footLift[i]=active&&u<1?2.4*Math.sin(Math.PI*u):0;
   }
-  // The free hand: where the scene has it (0, by the knee), beside his hip on the cushion (1)
-  // or further in along the thigh (2). `handAt` is in the avatar frame like the scene's own points.
-  out.handK=0;
+  out.handK=out.handLift=0;
   if(SEATED[id].hand){
     n=count(id,3,t);
     if(n>=0){
-      const move=ease((t-onset(id,3,n))/1.6);
-      const at=m=>m<0?0:(Math.floor(chance(id,31,0)*3)+m+1)%3;
-      const was=at(n-1),is=at(n);
-      out.handK=(was?1:0)+((is?1:0)-(was?1:0))*move;
-      const a=SPOTS[was||is||1],b=SPOTS[is||was||1],w=was&&is?move:is?1:0;
-      for(let i=0;i<3;i++)out.handAt[i]=a[i]+(b[i]-a[i])*w;
-      out.handLift=was===is?0:4*Math.sin(Math.PI*move);
+      const move=pulse(t-onset(id,3,n),0,quiet,1.65);
+      const at=SPOTS[1+n%2];
+      out.handK=move;
+      for(let i=0;i<3;i++)out.handAt[i]=at[i];
+      out.handLift=4*Math.sin(Math.PI*move);
     }
   }
   return out;
@@ -81,10 +75,10 @@ export function seatedPose(id,t,out){
 
 /** How far the head is turned towards a dog in this quiet stretch (0..1), and its count. */
 export function glance(id,t,lead,out){
-  const s=SEATED[id],at=t+lead-s.from,n=Math.floor(at/s.period),beat=at-n*s.period;
-  const ramp=Math.min(.7,s.quiet*.3),hold=Math.min(s.quiet-2*ramp,1+2*chance(id,41,n));
+  const s=SEATED[id],at=t-s.from,n=Math.floor(at/s.period),beat=at-n*s.period;
+  const span=Math.min(s.quiet-EYE_LEAD,1.55+1.45*chance(id,41,n));
   out.n=n;
-  out.k=n<1||chance(id,42,n)>.55?0:pulse(beat,0,2*ramp+hold,ramp);
+  out.k=n<1||chance(id,42,n)>.55?0:pulse(beat+lead-EYE_LEAD,0,span,Math.min(.74,span*.45));
   return out;
 }
 
@@ -97,12 +91,13 @@ export function createSeated(T,root){
     out.footF[0]=out.footF[1]=out.footS[0]=out.footS[1]=out.footLift[0]=out.footLift[1]=0;
     out.eyeYaw=null;
   };
-  let latched=null,scene=null;
+  let target=null,cycle=-1,scene=null;
   // The dog worth looking at: near him, or on the move a little further off.
   function find(dogs,x,y,heading){
     let best=Infinity,turn=null;
     for(let i=0;i<(dogs?.length||0);i++){
-      const d=dogs[i],dx=d.x-x,dy=d.y-y,far=Math.hypot(dx,dy),moving=d.speed>5;
+      const d=dogs[i];if(!d)continue;
+      const dx=d.x-x,dy=d.y-y,far=Math.hypot(dx,dy),moving=d.speed>5;
       if(!(far<(moving?420:260)))continue;
       const yaw=-Math.atan2(Math.cos(heading)*dx+Math.sin(heading)*dy,Math.sin(heading)*dx-Math.cos(heading)*dy);
       const rank=moving?far*.5:far;
@@ -115,9 +110,11 @@ export function createSeated(T,root){
     /** Before the pose is built. `still` (reduced motion) leaves only the breathing. */
     plan(life,dogs,x,y,heading,still){
       const kind=life&&life.seat&&SEATED[life.id];
-      if(!kind||still||!(life.weight>0)||!Number.isFinite(life.t)){zero();return out;}
-      const g=ease(life.weight),t=life.t;
-      if(scene!==life.id){scene=life.id;latched=null;}
+      if(!kind||still||life.pause||!(life.weight>0)||!Number.isFinite(life.t)){cycle=-1;zero();return out;}
+      const t=life.t;
+      const back=life.remoteReturn==null?1:1-ease(life.remoteReturn/.6);
+      const g=ease(life.weight)*back;
+      if(scene!==life.id){scene=life.id;cycle=-1;}
       seatedPose(life.id,t,out);
       out.on=true;out.hip*=g;out.leanX*=g;out.leanZ*=g;out.twist*=g;out.handK*=g;
       for(let i=0;i<2;i++){
@@ -127,16 +124,14 @@ export function createSeated(T,root){
         out.footF[i]*=g;out.footS[i]*=g;
       }
       glance(life.id,t,0,head);glance(life.id,t,EYE_LEAD,eyes);
-      if(!head.k&&!eyes.k)latched=null;
-      else if(latched?.n!==eyes.n){
-        latched??={n:0,yaw:null};
-        latched.n=eyes.n;latched.yaw=find(dogs,x,y,heading);
+      if(!head.k&&!eyes.k)cycle=-1;
+      else if(cycle!==eyes.n){
+        cycle=eyes.n;target=find(dogs,x,y,heading);
       }
-      const back=life.remoteReturn==null?1:1-ease(life.remoteReturn/.6);
-      const to=latched?.yaw;
-      out.look=to==null?0:head.k*g*back;
+      const to=cycle<0||life.companion||life.pause||life.readerGlance?null:target;
+      out.look=to==null?0:head.k*g;
       out.yaw=to??0;
-      out.eyeYaw=to==null||!(eyes.k>0)?null:to*(eyes.k-.7*head.k)*g*back;
+      out.eyeYaw=to==null||!(eyes.k>0)?null:to*(eyes.k-.7*head.k)*g;
       return out;
     },
     /** After the scene has aimed his head: turn it from there towards the dog. */

@@ -169,10 +169,23 @@ test('called away with the remote in hand, he puts it down first and is held unt
       tick(wanted ? 1.2 : .05);   // its own idea is noticed within a second
       assert.ok(life.holding && life.sitting, 'still on the seat');
       assert.ok(life.pose.weight > .99 && life.pose.remoteReturn != null);
+      if(!wanted) life.cancel(true); // another frame of a held arrow key
       tick(1.75);
       assert.ok(life.pose.remoteReturn >= 1.69, 'the remote is back');
       tick(2);
       assert.ok(!life.holding && !life.sitting && !life.pose);
     }
   } finally { Object.assign(globalThis, saved); }
+});
+
+test('quiet movements yield every limb to the script, including the eye lead', () => {
+  for (const [id,s] of Object.entries(SEATED)) {
+    const out = blank();
+    for (let t = 0; t < 180; t += .03) {
+      if (beatOf(id,t) < s.quiet) continue;
+      seatedPose(id,t,out);
+      for (const v of [out.hip,out.twist,out.leanX,out.leanZ,out.handK,...out.footF,...out.footS,...out.footLift,glance(id,t,.22,{}).k])
+        assert.ok(Math.abs(v)<1e-9, id+' at '+t);
+    }
+  }
 });

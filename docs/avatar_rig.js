@@ -1746,11 +1746,15 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     ease = relax(dtStep, mode, dogTurn, dogDown, heardNow && dogTurn !== null, viewerTurn, viewerDown,
       life ? 1 - clampNumber(life.weight, 0, 1) : 1);
-    // Weight, feet, free hand and glances while a scene has him on a seat.
+    const dogList = play?.look ? [play.look] : Array.isArray(dogs) ? dogs : [];
+    const avatarPlanX = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
+    const avatarPlanY = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
+    life=focusReader(life,dogList,avatarPlanX,avatarPlanY,dtStep);
+    life=focusTV(life,dogList,avatarPlanX,avatarPlanY,dtStep);
+    life=pauseDesk(life,dogList,avatarPlanX,avatarPlanY);
+    // Use the same script clock as the arms, including a break from typing.
     if (home && life?.seat && gait) seatedLife ??= createSeated(THREE, root);
-    const sat = seatedLife?.plan(life, dogs,
-      (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0),
-      (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0),
+    const sat = seatedLife?.plan(life, dogList, avatarPlanX, avatarPlanY,
       Number.isFinite(yaw) ? yaw : -root.rotation.y, still);
     if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease, sat?.on ? sat : null);
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
@@ -1805,13 +1809,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const focusBone = head ?? neck;
     let targetYaw = 0;
     let targetPitch = 0;
-    // While he pets one dog he watches her, not whichever is nearest.
-    const dogList = play?.look ? [play.look] : Array.isArray(dogs) ? dogs : [];
-    const avatarPlanX = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
-    const avatarPlanY = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
-    life=focusReader(life,dogList,avatarPlanX,avatarPlanY,dtStep);
-    life=focusTV(life,dogList,avatarPlanX,avatarPlanY,dtStep);
-    life=pauseDesk(life,dogList,avatarPlanX,avatarPlanY);
     let closestDog = null;
     let closestDistance = Infinity;
     for (const dog of dogList) {

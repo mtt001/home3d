@@ -1001,7 +1001,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       else if (!rising) { events.offerSeat(pendingOffer); pendingOffer = null; }
     }
     if (rising) { driveX=driveY=routeSpeed=0; }
-    if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel();
+    if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel(length>0);
     // Seated or crouched counts as left alone too.
     wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.holding&&!life.pose&&!route.length&&!rising});
     life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&
@@ -1012,7 +1012,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     let walking = false, manualYaw = null;
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
     if(!route.length||length)routeSpeed=0;
-    if (!rising && (length > 0 || Math.hypot(driveX,driveY)>.01)) {
+    if (!rising && !life.holding && (length > 0 || Math.hypot(driveX,driveY)>.01)) {
       if(length>0){
         guide.cancel(); cancelMapNavigation();
         autoSeat = null; route = []; if (marker) marker.visible = false;
