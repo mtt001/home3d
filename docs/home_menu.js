@@ -247,6 +247,10 @@ export function installMenu(ctx,controls,project){
       if(q('.journey-back:not([hidden])'))shortcut('回家','.journey-back');
     }
     if(tab==='camera'){
+      row('導演模式',()=>{
+        if(!stage.openDirector||!ctx.runActivity)return stage.homeNotice?.('功能尚未就緒');
+        resume();close();stage.openDirector?.(ctx);
+      });
       if(!fpv.active)shortcut('進入第一人稱','#bfpv');
       for(const [id,label] of CHOICES)row(label,()=>{
         const why=cameraChoice.pick(id);

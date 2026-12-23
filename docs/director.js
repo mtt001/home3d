@@ -1,0 +1,112 @@
+import {createDirectorState} from './director_state.js';
+import {activities} from './activity_panel.js';
+import {cameraChoice,CHOICES} from './camera_choice.js';
+
+export function installDirector(host,available,toast){
+  let dialog,ctx,prior,player;
+  const q=key=>dialog.querySelector('[data-'+key+']');
+  function build(){
+    dialog=document.createElement('dialog');
+    dialog.id='shotDirector';
+    dialog.setAttribute('aria-label','導演模式');
+    dialog.innerHTML=`<style>
+      #shotDirector{box-sizing:border-box;width:min(610px,94vw);max-height:85dvh;padding:18px;border:1px solid #ffffff52;border-radius:22px;background:#163734f5;color:#fff;font:16px/1.5 system-ui}
+      #shotDirector::backdrop{background:#14262440}
+      #shotDirector.running{margin:auto auto max(16px,env(safe-area-inset-bottom));width:fit-content;padding:8px 12px}
+      #shotDirector.running::backdrop{background:transparent}
+      #shotDirector.running section{display:none}
+      #shotDirector :is(button,select){color:#163734;background:#fffaf0;font:600 16px system-ui;border:0;border-radius:14px;min-width:44px;min-height:44px;padding:0 12px}
+      #shotDirector :is(div,li){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      #shotDirector li{justify-content:space-between;margin:6px 0}
+      #shotDirector ol{max-height:32dvh;overflow:auto;padding:0}
+      #shotDirector h2{margin:0 0 10px;font-size:21px}
+      #shotDirector [data-play],#shotDirector [data-add]{background:#b2efd6}
+      #shotDirector output{display:block;text-align:center;margin-bottom:6px}
+      #shotDirector [hidden]{display:none!important}
+    </style>
+    <section><h2>導演模式</h2><div>
+    <select data-action aria-label="活動"></select><select data-shot aria-label="鏡頭"></select>
+    <select data-dwell aria-label="停留時間"></select><button data-add>加入鏡頭</button>
+    </div><ol data-list></ol></section>
+    <output data-progress aria-live="polite"></output>
+    <div><button data-play>播放</button><button data-pause>暫停</button>
+    <button data-replay>從頭播放</button><button data-edit>編輯</button><button data-close>關閉</button></div>`;
+    host.append(dialog);
+    const actions=activities.filter(a=>['tv','read','cook','drink','music','coffee','phone'].includes(a.key));
+    for(const a of actions)q('action').add(new Option(a.zh,a.key));
+    for(const [id,label] of CHOICES)if(id!=='overview')q('shot').add(new Option(label,id));
+    for(const s of [5,10,20,30,60])q('dwell').add(new Option(s+' 秒',s,s===10,s===10));
+    function paint(message){
+      const editing=player.state==='editing';
+      dialog.classList.toggle('running',!editing);
+      q('play').hidden=player.playing;
+      q('play').textContent=editing?'播放':'繼續';
+      q('pause').hidden=!player.playing;
+      q('edit').hidden=editing;
+      q('replay').hidden=!player.cues.length;
+      q('progress').textContent=message;
+      if(!editing)return;
+      q('list').replaceChildren();
+      player.cues.forEach((item,i)=>{
+        const li=document.createElement('li'),remove=document.createElement('button');
+        li.textContent=(i+1)+'・'+item.label+'・'+item.dwell+' 秒';
+        remove.textContent='移除';remove.setAttribute('aria-label','移除鏡頭 '+(i+1));
+        remove.onclick=()=>{player.remove(i);paint('已移除鏡頭');};
+        li.append(remove);q('list').append(li);
+      });
+    }
+    let error='',caption='';
+    player=createDirectorState((item,i)=>{
+      const why=cameraChoice.pick?.(item.shot);
+      if(why){error=why;return false;}
+      const ticket=ctx.runActivity?.(item.text);
+      if(!ticket||ticket.state==='fail'){error=ticket?.detail||'目前無法開始活動';return false;}
+      caption=(i+1)+' / '+player.cues.length+'　'+item.label;
+    });
+    function release(){
+      if(host.hasAttribute('data-director-paused')){
+        host.removeAttribute('data-director-paused');host.removeAttribute('data-home-paused');
+      }
+    }
+    function reset(){
+      release();player.stop();
+      if(prior!==undefined){cameraChoice.pick?.(prior);prior=undefined;}
+    }
+    function begin(replay){
+      release();error='';
+      prior??=cameraChoice.id;
+      if(replay?player.replay():player.play())paint(caption);
+      else{reset();paint(error||'請先加入鏡頭');}
+    }
+    q('add').onclick=()=>{
+      const action=actions[q('action').selectedIndex],shot=q('shot');
+      player.add({text:action.text,shot:shot.value,dwell:Number(q('dwell').value),
+        label:action.zh+'・'+shot.selectedOptions[0].text});
+      paint('已加入 '+player.cues.length+' 個鏡頭');
+    };
+    q('play').onclick=()=>begin(false);
+    q('replay').onclick=()=>begin(true);
+    q('pause').onclick=()=>{
+      player.pause();
+      host.setAttribute('data-director-paused','');host.setAttribute('data-home-paused','');
+      paint('已暫停・'+caption);
+    };
+    q('edit').onclick=()=>{reset();paint('編輯鏡頭');};
+    q('close').onclick=()=>dialog.close();
+    dialog.onclose=()=>{reset();ctx=null;};
+    return {
+      open(){paint(player.cues.length?'共 '+player.cues.length+' 個鏡頭':'選擇活動、鏡頭和停留時間');dialog.showModal();},
+      tick(dt){
+        const result=player.tick(dt);
+        if(result==='next')paint(caption);
+        if(result==='finished'||result==='failed'){reset();paint(result==='finished'?'播放完成':error);}
+      }
+    };
+  }
+  let ui;
+  host.openDirector=context=>{
+    if(!available()||host.classList.contains('cinema')||context.fpv.workoutState)return toast('請先結束目前活動');
+    ctx=context;ui??=build();ui.open();
+  };
+  return {get playing(){return !!player?.playing;},tick(dt){if(!document.hidden)ui?.tick(dt);}};
+}
