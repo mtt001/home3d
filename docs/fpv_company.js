@@ -5,7 +5,7 @@ const groups={
   //                       forward, across, eye, focus forward, across, up
   cook:[ 40,-172,182,   0,-48, 96],   // a little ahead of him: the face, not the back of the head
   eat: [-174,-104,194, -45,-19,66],
-  desk:[ 60, 172,203,  -28, 25,65]
+  desk:[108, 145,171,  -20, 20,82]
 };
 export function frame(standard,pose,anchor,clip,still=false){
   const shot=groups[pose?.id];

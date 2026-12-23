@@ -1329,9 +1329,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       // While the viewer's hand is on the view it follows at once; so do the workout and toy cameras.
       const orbitNow=turned+' '+raised+' '+zoomed+' '+slid+' '+lifted;
-      lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut||reducedMotion.matches;
+      // Keep following as he puts down the remote or coffee. Holding the
+      // old shot until he was walking forced a reverse angle in one frame.
+      const sceneId=life.pose?.id;
+      const follow=sceneId==='pad'||sceneId==='desk'||(life.holding&&(sceneId==='tv'||sceneId==='coffee'));
+      lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut&&!follow||reducedMotion.matches;
       lensOrbit=orbitNow;
-      lensState.weight=petView?1:life.pose&&!steering&&!family.on?life.pose.weight:0;
+      lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       choiceView.glide(thirdShown?Math.min(.1,Math.max(0,dt)):9,chosen?chosen.key:'auto',lensEye,lensAim,camera.position,shownAim);
       thirdShown=true;
