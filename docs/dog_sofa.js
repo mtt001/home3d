@@ -69,7 +69,8 @@ export function visitPose(v,dt,wake,tv,busy=false){
     if(v.leaving)return null;
     if(!busy&&v.age>=.44)enter('jump');
   }
-  if(v.phase==='jump'&&v.age>=.62)enter(v.bed?'sleep':'turn');
+  const rise=v.bed?.8:.62;   // to the back of the daybed is a longer leap
+  if(v.phase==='jump'&&v.age>=rise)enter(v.bed?'sleep':'turn');
   if(v.street&&v.phase==='turn'&&v.age>=.85)enter('street');
   if(!v.street&&v.phase==='turn'&&v.age>=(v.chair?Math.PI/2:v.spin)/3.4)enter(v.chair?'perch':v.watch?'watch':'sleep');
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
@@ -78,9 +79,9 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const downhill=v.phase==='downhill';
   // A second dog can prepare to leave, but stays planted until the runway clears.
   if(downhill&&v.waiting){v.age=0;v.waiting=busy;}
-  const descent=v.quickExit?.30:v.bed?.62:.48;
+  const descent=v.quickExit?.30:v.bed?.8:.48;
   if(downhill&&v.age>=descent)return null;
-  const t=v.phase==='crouch'?0:v.phase==='jump'?v.age/.62:downhill?1-v.age/descent:1;
+  const t=v.phase==='crouch'?0:v.phase==='jump'?v.age/rise:downhill?1-v.age/descent:1;
   // Turn across a narrow chair on approach, keeping the nose clear of the slats.
   const quarter=v.chair&&!v.street?Math.PI/2:0;
   if(v.chair&&v.phase==='jump')v.heading=v.landing+quarter*t*t;
@@ -93,7 +94,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(v.phase==='street'||v.phase==='sleep'||v.phase==='watch'||v.phase==='perch')v.heading=v.landing+v.spin;
   if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*(v.bed?smooth(v.age/descent*1.25):Math.min(1,v.age*7));
   const flight=v.phase==='jump'||downhill;
-  const progress=flight?v.age/(downhill?descent:.62):0;
+  const progress=flight?v.age/(downhill?descent:rise):0;
   // The hind legs extend while the dog is still close to the edge on descent.
   // Arrive over the landing mark before extending the forelegs. On the
   // daybed, take the open diagonal between the armchair and folding chair.

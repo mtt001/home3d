@@ -1,3 +1,4 @@
+import {quietHours} from './jrt_voice.js';
 const names=['瑪吉','莎拉'];
 const ids=['狗-1','狗-2'];
 const action={come:'跑向主人',call:'等主人摸摸',pet:'享受摸摸',throw:'追球',pick:'撿球',carry:'把球叼回來',give:'送球給主人',search:'找玩具',find:'找到玩具',meal:'吃飯',supper:'跑向飯碗',invite:'邀主人玩球'};
@@ -55,7 +56,7 @@ export function installDogs(ctx,panel,tools,button){
     bubbles.get(id)?.remove();
     const el=document.createElement('div');
     el.className='dog-answer';el.textContent=id===ids[0]?'瑪吉　汪！':'莎拉　汪汪！';
-    ctx.stage.append(el);bubbles.set(id,el);
+    if(!quietHours())ctx.stage.append(el);bubbles.set(id,el);   // no 「汪！」 while they may not bark
     function frame(now){
       if(replies.get(id)!==start)return;
       if(now-start>=2400||!ctx.visible(id)||document.hidden||ctx.stage.classList.contains('cinema')){

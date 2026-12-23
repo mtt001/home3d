@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { installVoice, setClock, quietHours } from './jrt_voice.js';
 
 // Daytime unless a test says otherwise: barks are silent 21:00–06:00 (owner 12/21).
-setClock(() => new Date(2026, 11, 21, 12, 0));
+setClock(() => new Date(Date.UTC(2026, 11, 21, 12 - 8, 0)));
 
 test('adds a default-on toggle and dispose removes it and listeners', () => {
   const listeners = new Map();
@@ -116,10 +116,10 @@ test('a loaded CC0 recording plays as separate barks, pitched up for 莎拉 (own
 });
 
 test('quiet hours 21:00–06:00: every bark stays silent with a reason, test button included (owner 12/21)', async () => {
-  assert.equal(quietHours(new Date(2026, 11, 21, 20, 59)), false);
-  assert.equal(quietHours(new Date(2026, 11, 21, 21, 0)), true);
-  assert.equal(quietHours(new Date(2026, 11, 22, 3, 0)), true);
-  assert.equal(quietHours(new Date(2026, 11, 22, 6, 0)), false);
+  assert.equal(quietHours(new Date(Date.UTC(2026, 11, 21, 20 - 8, 59))), false);
+  assert.equal(quietHours(new Date(Date.UTC(2026, 11, 21, 21 - 8, 0))), true);
+  assert.equal(quietHours(new Date(Date.UTC(2026, 11, 22, 3 - 8, 0))), true);
+  assert.equal(quietHours(new Date(Date.UTC(2026, 11, 22, 6 - 8, 0))), false);
   const events = {}, starts = [];
   const button = { setAttribute(){}, addEventListener:(k,v)=>events['b:'+k]=v, removeEventListener(){}, remove(){}, textContent:'' };
   const target = { addEventListener:(k,v)=>events[k]=v, removeEventListener(){} };
@@ -131,7 +131,7 @@ test('quiet hours 21:00–06:00: every bark stays silent with a reason, test but
     resume(){} close(){} createGain(){return node()} createBiquadFilter(){return node()} createOscillator(){return node()}
     createBufferSource(){return node()} createWaveShaper(){return node()} createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
   } };
-  setClock(() => new Date(2026, 11, 21, 22, 30));
+  setClock(() => new Date(Date.UTC(2026, 11, 21, 22 - 8, 30)));
   try {
     const dispose = installVoice({ append(){} });
     await events.click();
@@ -143,7 +143,7 @@ test('quiet hours 21:00–06:00: every bark stays silent with a reason, test but
     events['home3d:dog-cue']({ detail:manual });
     assert.equal(manual.result.played, false, 'even the test button stays quiet'); assert.equal(starts.length, 0);
     dispose();
-  } finally { setClock(() => new Date(2026, 11, 21, 12, 0)); delete globalThis.window; delete globalThis.document; }
+  } finally { setClock(() => new Date(Date.UTC(2026, 11, 21, 12 - 8, 0))); delete globalThis.window; delete globalThis.document; }
 });
 
 test('growl, grunt and whine clips play for tug, petting and waiting; 莎拉 is higher (owner 12/21)', async () => {
@@ -173,9 +173,9 @@ test('growl, grunt and whine clips play for tug, petting and waiting; 莎拉 is 
     assert.ok(plays[3].rate > plays[0].rate);
     plays.length = 0; cue('狗-1', 'bark');
     assert.ok(plays.length === 3 && plays.every((p) => p.buffer === 'dog_bark.mp3'), 'barks keep the bark recording');
-    plays.length = 0; setClock(() => new Date(2026, 11, 21, 23, 0));
+    plays.length = 0; setClock(() => new Date(Date.UTC(2026, 11, 21, 23 - 8, 0)));
     for (const action of ['tug', 'pet', 'ready']) cue('狗-1', action);
     assert.equal(plays.length, 0, 'quiet hours cover the new sounds');
     dispose();
-  } finally { setClock(() => new Date(2026, 11, 21, 12, 0)); performance.now = realNow; globalThis.fetch = realFetch; delete globalThis.window; delete globalThis.document; }
+  } finally { setClock(() => new Date(Date.UTC(2026, 11, 21, 12 - 8, 0))); performance.now = realNow; globalThis.fetch = realFetch; delete globalThis.window; delete globalThis.document; }
 });
