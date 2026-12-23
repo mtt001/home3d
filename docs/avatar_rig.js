@@ -736,7 +736,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.target.set((level * walkX + idle * l.plant.x) / total, floorY + (level * walkY + idle * idleY) / total, (level * walkZ + idle * l.plant.z) / total);
       // The swing can touch down one frame before phase wraps. Keep that
       // first contact through the change of stride or heading at the corner.
-      const low = flat && !tread && !footing && !reset && (support || settle) && l.target.y <= floorY + CONTACT_CM;
+      const low = flat && !tread && !footing && !reset && (support || (settle && scene)) && l.target.y <= floorY + CONTACT_CM;
       if (low && l.grounded) {
         const dx = l.touch.x - l.target.x, dz = l.touch.z - l.target.z;
         const lock = Math.min(1, LOCK_CM / (Math.hypot(dx, dz) || 1));
@@ -1588,7 +1588,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, still = false } = {}) {
+  function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, still = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.position.sub(carry);
@@ -1631,7 +1631,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
         !life && !play && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
-      const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1)) ?? delta * (1 - Math.exp(-smoothDt * 9));
+      const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
       facing += turned;
       // Walking towards a corner, the head goes round it before the body does.
       const next = walking && Number.isFinite(ahead) ? Math.atan2(Math.sin(-ahead-facing),Math.cos(-ahead-facing)) : 0;
