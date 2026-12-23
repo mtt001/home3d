@@ -170,3 +170,14 @@ test('a single tap arms the timed jog across the silent warm-up, including a com
   assert.ok(Math.abs(finalStop-f.notes.at(-1).startAt-.052)<1e-6);
   for(let i=1;i<180;i++) assert.ok(Math.abs(f.notes[i].startAt-f.notes[i-1].startAt-1/3)<1e-6);
 });
+
+test('a slow page or a hitch drops no beat and none drifts from its footfall',()=>{
+  for (const dt of [i=>.25, i=>i%37?1/30:.3]) {
+    const f=fixture(); f.start();
+    const zero=f.ctx.currentTime-f.ex.state.seconds;
+    for(let i=0;f.ex.state.seconds<60-1e-6;i++)f.tick(Math.min(dt(i),60-f.ex.state.seconds));
+    const at=f.notes.map(n=>n.startAt).filter(t=>t<=zero+60+1e-6).sort((a,b)=>a-b);
+    assert.equal(at.length,180);
+    at.forEach((t,k)=>assert.ok(Math.abs(t-zero-(k+1)/3)<.02,'beat '+(k+1)));
+  }
+});
