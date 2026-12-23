@@ -646,7 +646,7 @@ test('TV to brushing: finish returning the handset before leaving, allow manual 
     life.reset();
     life.replay(localTime(20));
     for (let i = 0; i < Math.round(6 / step); i++) life.tick(step, true, false);
-    life.replay(localTime(22.5));
+    life.replay(localTime(21.75));
     for (let i = 0; i < Math.round(1.4 / step); i++) {
       life.tick(step, true, false);
       assert.equal(life.sitting.id, 'tv');

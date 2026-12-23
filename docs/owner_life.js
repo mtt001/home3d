@@ -13,13 +13,13 @@ import {wallFraction} from './fpv_orbit.js';
 import {IDLE_START} from './owner_wander.js';
 
 export const day = [
-  [6,'coffee','沖咖啡 Making coffee'], [8,'read','讀早報 Morning news'],
+  [5.5,'read','晨讀 Quiet reading'], [6,'coffee','沖咖啡 Making coffee'], [8,'read','讀早報 Morning news'],
   [10,'desk','打字 Desk work'], [14,'water','澆花 Watering plants'],
   [16,'stretch','伸展 Stretching'], [17,'cook','下廚 Cooking'],
-  [19,'eat','晚餐 Dinner'], [20,'tv','看電視 Watching TV'], [23,'sleep','熄燈 Lights out']
+  [19,'eat','晚餐 Dinner'], [20,'tv','看電視 Watching TV'], [22,'sleep','熄燈 Lights out']
 ];
 export function scheduled(ms=Date.now()){
-  const hour=new Date(ms+8*3600000).getUTCHours();
+  const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
   for(let i=day.length-1;i>=0;i--)if(hour>=day[i][0])return day[i];
   return day.at(-1);
 }
@@ -27,7 +27,7 @@ export const storyDay=[...additions,...day.filter(row=>!additions.some(a=>a[0]==
 export function storyAt(ms=Date.now()){
  if(!extendedLife)return scheduled(ms);
  const preview=new URLSearchParams(globalThis.location?.search).get('lifeScene');
- if(preview){const choice=storyDay.find(row=>row[1]===preview);if(choice)return choice;}
+ if(preview){const choice=storyDay.find(row=>row[1]===preview&&!row[3]?.alone);if(choice)return choice;}
  const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
  return storyDay.findLast(row=>hour>=row[0])||storyDay.at(-1);
 }
@@ -194,12 +194,13 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     idle=0;
     if(!asked&&replay===null)wander?.begin();
     if(wander?.item?.kind)return;
-    const [,id,label]=pick();
+    const [,id,label,options]=pick();
     current=begin(id);
+    if(current&&options)Object.assign(current,options);
     if(!current){if(!asked)wander?.refused();return;}
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
       current.seat&&distance(last.seat,current.seat)<1&&fade>.99;
-    if(continuous)depart=0;
+    if(continuous){depart=0;delete current.from;}
     // Already on this seat: put the last thing down and carry on without getting up.
     stay=!continuous&&choreograph&&!!on&&on.id!=='sleep'&&!!current.seat&&!current.path?.length&&
       distance(on.seat,current.seat)<1;
@@ -296,7 +297,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       const arrived=current&&!walking&&!current.path?.length&&!depart;
       if(arrived&&align>0)align=Math.max(0,align-dt);
       if(arrived&&!align){
-        if(!elapsed)last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};
+        if(!elapsed){last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};elapsed=current.from??0;}
         elapsed+=dt;last.t=elapsed;stay=false;
         if(last.id==='feed'&&getMealDogs)updateDining(last,getMealDogs());
       }

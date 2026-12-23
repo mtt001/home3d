@@ -1538,7 +1538,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         if(itemId)return {id:'tv',x:point.x,y:point.y,yaw,itemId};
       }
       const a=life.activity,p=a?.seat||point;
-      return active&&a?{id:a.id,t:life.pose?.t||0,x:p.x,y:p.y,yaw,itemId:a.itemId}:null;
+      return active&&a?{id:a.id,t:life.pose?.t||0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
     },
     get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:WORKOUT_SPACE}:null;},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},

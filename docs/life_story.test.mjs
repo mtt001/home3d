@@ -42,9 +42,10 @@ test('extended Taipei schedule and film replay visit reachable 4C stations', () 
       life.replay((i + 360 - 480) * 60000);
       life.tick(0.05, true, false);
     }
+    const morning = storyDay.findIndex((r) => r[0] === 6);   // the loop starts at 06:00
     assert.deepEqual(
       seen,
-      storyDay.map((r) => r[1]),
+      [...storyDay.slice(morning), ...storyDay.slice(0, morning)].map((r) => r[1]),
     );
     life.replay(null);
     assert.ok(!life.active);
@@ -90,7 +91,7 @@ test('real dog grid, lap jump, sit before eating and cancellation', () => {
 });
 test('real GLB wrists carry props and release on cancel', { skip }, async () => {
   const { avatar, bone, THREE: T } = await load();
-  for (const [, id] of storyDay) {
+  for (const id of new Set(storyDay.map((r) => r[1]))) {
     const a = station(id, M.furniture, nav, nav.spawn());
     const pose = { ...a, weight: 1 };
     for (let i = 0; i < 144; i++) {

@@ -50,6 +50,8 @@ export function dim(p) {
   if (!p) return 0;
   if (!extendedLife) return p.id === 'sleep' ? p.weight * Math.min(1, Math.max(0, (p.t - 1) / 3)) : 0;
   if (p.id === 'sleep') return p.weight * (0.32 + 0.54 * smooth((p.t - 1) / 4));
+  // Before 06:00 only a low light: the dogs are still asleep.
+  if (p.dawn) return p.weight * (p.id === 'wake' ? 0.86 - 0.36 * smooth(p.t / 5) : 0.5);
   if (p.id === 'wake') return p.weight * 0.86 * (1 - smooth(p.t / 5));
   return p.weight * ({ tv: 0.18, brush: 0.32 }[p.id] || 0);
 }
