@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDirectorState} from './director_state.js';
+import {createDirectorState,validateDirectorList,DIRECTOR_LIMIT} from './director_state.js';
+import {readFileSync} from 'node:fs';
 const first={text:'看電視',shot:'family',dwell:5},second={text:'看書',shot:'owner',dwell:10};
 
 test('director uses ordered shots, pauses without issuing another action and can play after completion',()=>{
@@ -23,4 +24,26 @@ test('refused camera or activity leaves the sequence editable with no pending ac
   const p=createDirectorState((a,i)=>i===0);
   p.add(first);p.add(second);p.play();assert.equal(p.tick(5),'failed');
   assert.equal(p.state,'editing');assert.equal(p.index,0);assert.equal(p.remove(1),true);
+});
+test('dwell starts only after the requested owner activity begins; timeout skips to the next cue',()=>{
+  const ticket={state:'running'},seen=[],p=createDirectorState(item=>{
+    seen.push(item.text);return item.text==='看電視'?{waitFor:'tv',ticket}:true;
+  });
+  p.add(first);p.add(second);p.play();
+  assert.equal(p.tick(20,null),'waiting');assert.equal(p.tick(24,null),'waiting');
+  assert.equal(p.tick(1,{id:'tv'}),'started');assert.equal(p.tick(4,{id:'tv'}),undefined);
+  assert.equal(p.tick(1,{id:'tv'}),'next');assert.equal(p.tick(10,{id:'read'}),'finished');
+  assert.deepEqual(seen,['看電視','看書']);
+  const timed=createDirectorState(item=>item.text==='看電視'?{waitFor:'tv',ticket:{state:'running'}}:true);
+  timed.add(first);timed.add(second);timed.play();
+  assert.equal(timed.tick(45,null),'timeout-next');assert.equal(timed.tick(10,{id:'read'}),'finished');
+});
+test('director list validation rejects corrupt entries and caps saved cues',()=>{
+  const actions=[{text:'看電視',zh:'看電視'},{text:'澆花',zh:'陽台澆花'}],shots=new Map([['family','全家'],['owner','主人']]);
+  const valid=validateDirectorList([first,{...first,shot:'bad'},{...second,dwell:999},null],actions,shots);
+  assert.deepEqual(valid,[{text:'看電視',shot:'family',dwell:5,label:'看電視・全家'}]);
+  assert.deepEqual(validateDirectorList(Array.from({length:DIRECTOR_LIMIT+1},()=>first),actions,shots),[]);
+  const src=readFileSync(new URL('./director.js',import.meta.url),'utf8');
+  assert.match(src,/data-editor/);assert.doesNotMatch(src,/running section\{display:none/);
+  assert.match(src,/running \[data-editor\]\{display:none\}/);assert.match(src,/data-clear/);
 });
