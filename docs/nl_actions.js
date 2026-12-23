@@ -428,10 +428,12 @@ export function dispatch(step,ctx){
   return play.runCommand(kind,ids[dog]||'');
 }
 
-// Only the first seconds count as loading: the first picture is not on screen yet.
-// Anything refused after that is a real refusal and fails at once.
+// A command given before the first picture is kept until that picture is there, however slow the device
+// (owner 12/24). Anything refused after that is a real refusal and fails at once.
 export const WAITING='準備中，畫面好了就執行';
-const LOAD_LIMIT=20000;
+const LOAD_LIMIT=20000;   // after the picture, for a part that never arrives; before it, only the text changes
+export const STILL_WAITING='畫面還在準備，好了就執行';
+const failedToLoad=()=>!!globalThis.document?.querySelector?.('.home-boot[data-failed]');
 export function sceneLoading(ctx){
   const data=globalThis.document?.documentElement?.dataset;
   if(data&&!data.home3dDrawn)return true;
@@ -461,19 +463,26 @@ let waiting=null;
 function runWhenReady(steps,ctx,run){
   const label=steps.map(s=>s.label).join(' › ');
   const ticket=command(label,label,t=>{
-    const until=Date.now()+LOAD_LIMIT;
-    let timer;
+    const since=Date.now();
+    let timer,drawnAt=null,told=false;
     t.waiting=true;
     t.stop=()=>clearTimeout(timer);
     t.progress(WAITING);
     timer=setTimeout(function check(){
       if(t.state!=='running')return;
+      const now=Date.now(),data=globalThis.document?.documentElement?.dataset;
+      if(!data||data.home3dDrawn)drawnAt??=now;
       if(!sceneLoading(ctx)){
         t.waiting=false;
         t.stop=sequence(steps,run,setTimeout,t);
-      }else if(Date.now()>=until){
+      }else if(drawnAt===null&&failedToLoad()){
+        t.waiting=false;t.fail('畫面載入失敗，請重新整理頁面');
+      }else if(drawnAt!==null&&now-drawnAt>=LOAD_LIMIT){
         t.waiting=false;t.fail('畫面還沒準備好，請稍後再說一次');
-      }else timer=setTimeout(check,100);
+      }else{
+        if(!told&&now-since>=LOAD_LIMIT){told=true;t.progress(STILL_WAITING);}
+        timer=setTimeout(check,100);
+      }
     },100);
   },'nlWait');
   waiting=ticket;
