@@ -645,7 +645,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const tugShake=Motion.makeSpring();
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
-  let prevSpeed=0,accel=0,breathPhase=0,yawnAt=16+seed*30,yawnT=-1;
+  let prevSpeed=0,accel=0,breathPhase=0,winded=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
   const footOffsets=legs.map(()=>0);
   const blinkRanges=[];
   {
@@ -877,11 +877,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(!blink&&elapsed>=nextBlink){blink=.18;nextBlink=elapsed+3.1+(1+Math.sin(elapsed*7+seed*9))*1.9;}
       blink=Math.max(0,blink-dt);if(yawnAmt>.5)blink=.09;
       const squint=1-.94*Math.max(curl,doze,Math.sin(blink*Math.PI/.18)),pivot=h*.126;
-      for(const range of blinkRanges) for(let i=range.a;i<range.b;i++){
+      if(!root.userData.sculpt)for(const range of blinkRanges) for(let i=range.a;i<range.b;i++){
         const y=range.rest[(i-range.a)*3+1];
         range.pos.array[i*3+1]=pivot+(y-pivot)*squint;
       }
-      if(blinkRanges.length)blinkRanges[0].pos.needsUpdate=true;
+      if(!root.userData.sculpt&&blinkRanges.length)blinkRanges[0].pos.needsUpdate=true;
     }
     attention+=((mood==='pet'?1:mood==='watch'?.55:0)-attention)*(1-Math.exp(-dt*5));
     if(Number.isFinite(pose.x)) root.position.x=pose.x;
@@ -1106,15 +1106,19 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     lookYaw+=(desired-lookYaw)*(1-Math.exp(-dt*4.5));
     const yaw=lookYaw+Math.sin(elapsed*.43)*.025+lookAround*(desired?.4:1);
     const side=isSara?-1:1;
-    head.rotation.y=watching?.17*Math.sin(elapsed*1.1+seed)+.06*Math.sin(elapsed*2.1):
+    head.rotation.y=watching&&!pose.ownerTalking?.17*Math.sin(elapsed*1.1+seed)+.06*Math.sin(elapsed*2.1):
       yaw*(1-curl)+side*.08*curl;
     const tug=Motion.stepSpring(tugShake,pose.tug||0,dt,14,1);
     head.rotation.y+=tug*.38*Math.sin(elapsed*16);
     head.rotation.z+=tug*(.19+.10*Math.sin(elapsed*10));
     body.position.x-=tug*(2+Math.sin(elapsed*10));
     // Chest breathing: the rate rises with excitement, effort and a yawn; the ribcage widens a touch.
-    breathPhase+=dt*(1.6+2.4*excite+1.6*moveBlend+2.2*yawnAmt)*Math.PI*2*.5;
-    const chest=Math.sin(breathPhase)*(.007+.01*yawnAmt)*(1-curl*.5);
+    // Keep breathing elevated for a few seconds after a sprint, not a stroll.
+    const effort=moving?smoothstep(130,200,speed):0;
+    winded+=(effort-winded)*(1-Math.exp(-dt*(effort>winded?1.2:.32)));
+    const breathRecovery=winded*(1-moveBlend)*(1-curl);
+    breathPhase+=dt*(1.6+2.4*excite+1.6*moveBlend+2.2*yawnAmt+1.5*breathRecovery)*Math.PI*2*.5;
+    const chest=Math.sin(breathPhase)*(.007+.01*yawnAmt+.008*breathRecovery)*(1-curl*.5);
     body.scale.set(1-.05*curl,1+chest,1+chest*.8);
     head.scale.set(1/body.scale.x,1/body.scale.y,1/body.scale.z);
     head.position.x=length*(.235-.055*curl)+streetLook*h*.087;
@@ -1383,7 +1387,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       tail.rotation.y+=pose.reply.wag;
     }
     const ear=(pose.reply?.weight||0)*.35+confidence+.45*excite-.6*yawnAmt+.32*body.rotation.x;
-    head.userData.flex?.(ear,yawnAmt);
+    earFold+=(ear-earFold)*(1-Math.exp(-dt*13));
+    head.userData.flex?.(earFold,yawnAmt,Math.max(curl,doze,Math.sin(blink*Math.PI/.18)));
     root.userData.furStep?.(dt,pose);
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
@@ -1436,7 +1441,7 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
       });
       if (src.isMesh) { const m = new THREE.Mesh(src.geometry, src.material); m.castShadow = true; holder.add(m); }
       const mesh=holder.children[0];
-      if(mesh?.isMesh&&name==='head')head.userData.flex=sculptFace(mesh);
+      if(mesh?.isMesh&&name==='head')head.userData.flex=sculptFace(mesh,isSara);
       if(mesh?.isMesh&&root.userData.softCoat)coat(mesh);
       if(mesh?.isMesh&&name==='body'){const harness=harnessMesh(THREE,mesh);if(harness){holder.add(harness);root.userData.harness=harness;}}
       const limb=legs.find(l=>l.hip.name===name);

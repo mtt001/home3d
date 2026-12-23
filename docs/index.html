@@ -3402,13 +3402,17 @@ function loop(now=0, frame=null) {
     if(!cinema?.posing)runtimeBrain.update(dt);
     camera.getWorldPosition(dogViewTarget);
     const viewTarget = {x:dogViewTarget.x, z:dogViewTarget.z, y:dogViewTarget.y};
+    const ownerTalking=dogLife&&window.speechSynthesis?.speaking&&!window.speechSynthesis.paused;
     const updateDogPlan = document.getElementById('tplan').classList.contains('on');
     for (const pose of runtimeBrain.poses) {
       const update = dogRigs.get(pose.id), rig = groups.get(pose.id);
       if (!update || !rig) continue;
       const interaction=play.game.pose(pose.id);
       const listening=companion?.attention(pose.id);
-      const caller=listening&&(fpv.playOwner||fpv.displayPoint);
+      const attend=ownerTalking&&!interaction&&!pose.mealBite&&!pose.airborne&&
+        (!pose.activity||pose.activity==='tvSide')&&(!pose.sofa||pose.sofa==='perch'||pose.sofa==='watch')&&
+        (pose.state==='stand'||pose.state==='idle'||pose.state==='sit'||pose.state==='walk'||pose.activity==='tvSide');
+      const caller=(listening||attend)&&(fpv.playOwner||fpv.displayPoint);
       rig.position.y=pose.elevation||0;
       rig.userData.airborne=!!pose.airborne;
       rig.userData.setHarness?.(fpv.leashed);
@@ -3416,7 +3420,7 @@ function loop(now=0, frame=null) {
         petHand:interaction?.mood==='pet'&&play.game.lead===pose.id?fpv.playHand:null,
         cameraDistance:dogViewTarget.distanceTo(rig.position),
         sound:listening||dogLife&&(performance.now()<dogListenUntil||performance.now()<entryCueUntil),
-        ownerTalking:dogLife&&window.speechSynthesis?.speaking&&!window.speechSynthesis.paused,
+        ownerTalking,
         excitement:interaction?.excitement??pose.excitement,
         viewTarget:caller?{x:caller.x-cx,y:145,z:caller.y-cy}:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy,y:pose.focus.height}:viewTarget});
       if (updateDogPlan) {

@@ -38,16 +38,33 @@ export function expression(sara){
 }
 
 // Sculpt ears share the skull mesh. Weight only the outer folds, in author cm.
-export function sculptFace(mesh){
+export function sculptFace(mesh,sara){
   const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position;
-  const rest=p.array.slice(),folds=[],jaw=[];
+  const rest=p.array.slice(),folds=[],jaw=[],eyes=[];
+  // Local centres in the two authored sculpts. Select the dark shells and
+  // both glints by pigment too, leaving the surrounding markings untouched.
+  const eyeY=sara?6.93:5.15,c=g.attributes.color;
   for(let i=0;i<rest.length;i+=3){
     const x=rest[i],y=rest[i+1],z=Math.abs(rest[i+2]);
+    if(c&&x>8&&x<12&&z>2.5&&z<6.1&&Math.abs(y-eyeY)<1.4){
+      const r=c.getX(i/3),b=c.getZ(i/3);
+      const glint=r>.95&&b>.86||Math.abs(r-.597)<.01&&Math.abs(b-.753)<.01;
+      if(glint||r<.14&&b<.04)eyes.push([i,glint]);
+    }
     if(z>7&&x<8)folds.push([i,Math.min(1,(z-7)/3)]);
     if(x>9&&y<0)jaw.push([i,Math.min(1,(x-9)/5)*Math.min(1,-y/3)]);
   }
-  let last=0,open=0;
-  return (ear,yawn)=>{
+  let last=0,open=0,lid=0;
+  return (ear,yawn,blink=0)=>{
+    if(lid!==blink){
+      lid=blink;
+      for(const [i,glint] of eyes){
+        const seam=eyeY+.13*(Math.abs(rest[i+2])-4);
+        p.array[i]=rest[i]-blink*(glint?1.23:.28);
+        p.array[i+1]=rest[i+1]+(seam-rest[i+1])*blink*.96;
+      }
+      p.needsUpdate=true;
+    }
     if(Math.abs(ear-last)+Math.abs(yawn-open)<.012)return;
     last=ear;open=yawn;
     for(const [i,w] of folds){p.array[i]=rest[i]+ear*w*1.8;p.array[i+1]=rest[i+1]+ear*w;}
