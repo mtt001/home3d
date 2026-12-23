@@ -265,6 +265,7 @@ export function installMenu(ctx,controls,project){
       if(Object.keys(storedPlaces()).length)row('固定鏡頭還原預設',()=>{fpv.restoreViews();stage.homeNotice?.('固定鏡頭已還原');close();});
     }
     if(tab==='more')row('停止所有活動',stop);
+    if(tab==='more')row('可以這樣說',()=>{close();window.dispatchEvent(new Event('home3d:say-list'));});
     if(!item||item.owner)for(const [label,s] of links[tab]||[])shortcut(label,s);
     if(tab==='more'){
       row('室內平面圖',()=>{close();stage.toggleAttribute('data-map');}).setAttribute('aria-pressed',stage.hasAttribute('data-map'));

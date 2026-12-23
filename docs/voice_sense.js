@@ -2,8 +2,19 @@
 // do about it. Only ever offered as buttons, never done: nl_command.js asks here after every
 // reader of real commands has found nothing to run.
 const DOG=/瑪吉|莎拉|狗狗?|牠們?|毛小孩|寶貝/;
-// Talk about the past, other people, facts and prices is nobody's situation right now.
-const TALK=/昨|上次|以前|聽說|朋友|同事|老闆|媽媽|鄰居家|他|她|新聞|故事|電影|多少|幾點|哪|嗎|什麼歌|很貴|便宜|特價|漲|買|賣|排行|一點都不|不會|沒有?很|不(?:渴|餓|累|熱|冷)/;
+// Only what is so here and now. Not the past or other people; not facts, prices or plans; not praise
+// of a thing or a remark about how things usually are; not a word that only contains the cue.
+const TALK=RegExp([
+  /昨|上次|以前|聽說|朋友|同事|老闆|媽媽|鄰居家|[他她]|路上|外面看到/,          // past, others, elsewhere
+  /明天|下次|改天|以後|打算|計畫|週末/,                                        // plans
+  /新聞|故事|電影|圖案|照片|歌|比賽|這個詞/,                                    // about a story or a picture
+  /多少|幾點|哪|嗎|很貴|便宜|特價|漲|買|賣|排行|換.{0,2}點數/,                  // prices and questions
+  /好吃|好喝|好用|好笑|好看|可愛|很好$|不好$|重要$|但是|可是|不過/,             // praise and opinions
+  /本來|通常|向來|平常|每次|每天|夏天|冬天|太久會|容易/,                          // how things usually are
+  /[你妳].{0,3}就|該.{0,2}了$|壞了/,                                             // advice, upkeep
+  /熱(?:水器|門)|冷(?:氣|凍|笑)|臭豆腐|暗戀|累積|吵架|餓死抬頭|悶燒|無聊[男女]/,     // other words
+  /一點都不|不會|沒有?很|不(?:渴|餓|累|熱|冷)/                                  // denied
+].map(r=>r.source).join('|'));
 // [what is noticed, what to offer, about]: 'dog' rows need a dog in the sentence, and 「$」 is which.
 // The first row that fits wins, so the particular stands before the general.
 const SITUATIONS=[
@@ -39,6 +50,8 @@ const SITUATIONS=[
 ];
 const DENIED=/(?:不|沒有?|別)(?:太|很|怎麼|會|覺得|那麼|這麼|一點)*$/;
 
+/** Talk about something else: no buttons for it, from here or from the readers before. */
+export const elsewhere=text=>TALK.test(text);
 /** text → {choices} of things to do about it, or null. */
 export function sense(text){
   const s=text.normalize('NFKC').replace(/[\s,、。.!]+/g,'');

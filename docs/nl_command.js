@@ -5,8 +5,9 @@ import {understand,idea,speak,createCompanion} from './companion.js';
 import {wanderPlay,afterPet} from './nl_actions.js';
 import {installActivities} from './activity_panel.js';
 import {read,createPlans,planCard} from './activity_plan.js';
-import {sense} from './voice_sense.js';
+import {sense,elsewhere} from './voice_sense.js';
 import {examples,sayList} from './voice_examples.js';
+import {question,answer as answerHome,facts} from './home_answers.js';
 
 export function install(ctx){
   ctx.fpv.setWanderPlay?.(wanderPlay(ctx));
@@ -94,10 +95,11 @@ export function install(ctx){
     input.value=text;choice=dog;preview();input.focus();
   }
   function preview(){
-    const text=input.value.trim(),result=whole(text);
+    const text=input.value.trim(),result=whole(text),asked=enabled&&question(text);
     submit.disabled=!result.steps;
     output.textContent=!text?'⌘K・中文或 English・用「再」或 then 串接':result.error||result.steps.map(s=>/[一-鿿]/.test(text)?s.label:s.english||s.label).join('　›　');
     choices.replaceChildren();
+    if(asked){output.textContent=answerHome(asked,facts(ctx,plans));return;}
     if(result.options){
       for(const option of result.options)button(choices,option,()=>fill(option,choice));
     }else if(result.ask){
@@ -169,8 +171,8 @@ export function install(ctx){
   const checkPack=()=>checked||=Promise.resolve().then(()=>Speech.available?.({langs:['zh-TW'],processLocally:true}))
     .then(state=>{if(state&&state!=='available')onDevice=false;}).catch(()=>{});
   // Comparing by sound needs a 20 KB table, so it loads only once someone speaks.
-  let matcher;
-  const loadMatcher=()=>import('./voice_match.js').then(m=>matcher=m.match).catch(()=>{});
+  let matcher,respell;
+  const loadMatcher=()=>import('./voice_match.js').then(m=>{respell=m.respell;matcher=m.match;}).catch(()=>{});
   const texts=result=>Array.from(result,r=>r.transcript.trim()).filter(Boolean);
   function resolve(said){
     const guarded=guardedSpeech(said,matcher,interpret);
@@ -186,7 +188,7 @@ export function install(ctx){
     }
     const heardAs=matcher?.(said,interpret);
     // How things are, not an order: offer what one would do about it.
-    return heardAs?.result?heardAs:sense(said[0])||heardAs||{};
+    return heardAs?.result?heardAs:elsewhere(said[0])?{}:sense(said[0])||heardAs||{};
   }
   if(Speech&&(!enabled||'processLocally' in Speech.prototype)){
     if(enabled)voice.querySelector('summary').textContent='本機語音輸入・Voice';
@@ -233,7 +235,7 @@ export function install(ctx){
   let tips;   // 「可以這樣說」
   const idle=()=>{
     clearTimeout(hudTimer);clearInterval(watch);
-    if(!listening){hud.hidden=true;tips?.hide();return;}
+    if(!listening){hud.hidden=true;return;}
     hudShow('listen','🎙️ 聆聽中…',IDLE_HINT);
     if(tips)button(hudPlan,'可以這樣說',()=>tips.toggle());
   };
@@ -255,6 +257,12 @@ export function install(ctx){
     said=[said].flat().map(t=>t.trim()).filter(Boolean);
     const text=said[0];if(!text||echo(text))return;
     tips?.hide();
+    // A question about the home is answered, and nothing is started.
+    const asked=question(respell?.(text)??text);
+    if(asked){
+      clearInterval(watch);
+      hudShow('done',answerHome(asked,facts(ctx,plans)),'','聽到「'+text+'」');later(8000);return;
+    }
     const many=chain(text);
     const {result,choices:near,why}=many?.steps?{result:many}:many?{choices:[],why:many.error}:resolve(said);
     clearInterval(watch);
@@ -331,7 +339,7 @@ export function install(ctx){
     }catch{stopListening();say('這個瀏覽器無法使用語音，請改用指令打字',5000,'miss');}
   }
   function stopListening(){
-    listening=false;const r=listener;listener=null;r?.abort();paintMic();
+    listening=false;const r=listener;listener=null;r?.abort();paintMic();tips?.hide();
     try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}
     idle();
   }
@@ -366,7 +374,10 @@ export function install(ctx){
     }).observe(document.body,{attributes:true,attributeFilter:['class']});
   }
   dock.querySelector('nav').lastElementChild.before(trigger);
-  if(mic){trigger.after(mic);ctx.stage.append(hud);dock.classList.add('with-mic');tips=sayList(ctx.stage,moment,text=>globalThis.__heard(text));}
+  if(mic){trigger.after(mic);dock.classList.add('with-mic');}
+  ctx.stage.append(hud);
+  tips=sayList(ctx.stage,moment,text=>globalThis.__heard(text));
+  window.addEventListener('home3d:say-list',()=>tips.toggle());
   dock.prepend(panel);
   dock.classList.add('with-command');
 }
