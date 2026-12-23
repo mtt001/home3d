@@ -3478,8 +3478,9 @@ function loop(now=0, frame=null) {
   if(indoorLight){
     const inside=!towerMode&&!xrPresenting&&!toonMode.enabled&&
       (walking||!streetShell&&(fpv.active||closeOrbit));
-    // On a walk the sharper indoor picture and its effects end at the front door.
-    const effects=inside&&(!walking||atHome.flat>=.5);
+    // The sharper indoor picture (its own render target) stops as a walk starts: the walk's
+    // materials would else be built twice, once for the target and again at the door.
+    const effects=inside&&!walking;
     if(inside!==indoorLight.active && !xrPresenting && !homeWorld.world?.context.journeyActive)
       setShadowsEnabled(inside?indoorShadows:outsideShadows);
     const telling=effects&&drawing&&!compileHeld&&pacer.sample(dt*1000);

@@ -62,3 +62,10 @@ test('a walk fades over the door and leaves the home as it found it',{skip},asyn
     assert.equal(sun.intensity,.9,'the walk\'s own lights come back after each picture');
   }finally{globalThis.document=old;}
 });
+
+// With its own render target a walk built every material twice (start and door) and froze.
+test('a walk draws straight to the screen from its first frame',()=>{
+  const page=readFileSync(new URL('../docs/index.html',import.meta.url),'utf8');
+  assert.match(page,/const effects=inside&&!walking;/);
+  assert.match(page,/quality\.update\(effects,/);
+});
