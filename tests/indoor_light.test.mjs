@@ -46,7 +46,8 @@ test('indoor render isolates depth, rebakes after edits and restores the outdoor
   const version=map.version;
   light.update?.(frame);assert.equal(map.version,version);
   f.x++;light.update?.(frame);assert.equal(map.version,version+1);
-  assert.equal(renderer.toneMapping,T.ACESFilmicToneMapping);
+  assert.equal(renderer.toneMapping,T.CustomToneMapping);
+  assert.match(T.ShaderChunk.tonemapping_pars_fragment,/float shoulder=/);
   assert.equal(scene.environment.mapping,T.EquirectangularReflectionMapping);
   renderer.shadowMap.render([sun,{}],scene,{});
   assert.deepEqual(calls[0][0],[sun]);
@@ -67,4 +68,11 @@ test('indoor render isolates depth, rebakes after edits and restores the outdoor
   assert.equal(renderer.toneMappingExposure,.95);
   renderer.shadowMap.render([sun],scene,{});
   assert.equal(calls[1][1],scene);
+});
+test('indoor exposure is one brightness across tiers, day brighter than night',()=>{
+  const at=(day,name)=>indoor.exposure(day,{name});
+  assert.equal(at(1,'iPad'),at(1,'High'));
+  assert.ok(at(1,'iPad')>at(0,'iPad')&&at(0,'iPad')>=1.2);
+  assert.ok(at(1,'Low')<at(1,'iPad')&&at(1,'Low')>at(1,'iPad')*.7);
+  assert.equal(at(1.8,'iPad'),at(1,'iPad'));
 });
