@@ -51,7 +51,7 @@ import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip,createLimbCapsules} from '../avatar_leashes.js';
 const OWNER_TURN=5,DOG_TURN=6;   // rad/s: the fastest either turns round on the spot
 const DOG_TROT=220;              // cm/s: the fastest a dog goes on the street
-const DOG_HALF_CM=24,SOLE_CM=8,UNEVEN_CM=4; // a dog's eased floor reaches less far; above this spread his shoes are put on the treads
+const DOG_HALF_CM=24,SOLE_CM=8;  // a dog's eased floor reaches less far than his; half a sole
 const smoothRamp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,interiorView=()=>null,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
   const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
@@ -480,7 +480,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
   // Outdoor floor under the owner: built once, so a frame allocates nothing new of its own.
-  const dogFace=[1,0],footing={x:0,z:0,up:0,offset:0,dx:1,dz:0,spread:{value:0},at:null};
+  const dogFace=[1,0],footing={x:0,z:0,up:0,offset:0,dx:1,dz:0,at:null};
   // Scene cm under (sx,sz): the path's ground (with the footbridge ramps), or the real floor over it.
   footing.at=(sx,sz,offset,detail)=>{
     const wx=footing.x+sx/100,wz=footing.z+sz/100,base=groundAt(wx,wz)+journey.deckLift(wx,wz);
@@ -493,7 +493,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   footing.sole=(sx,sz,offset,dx,dz)=>Math.max(footing.at(sx,sz,offset,true),
     footing.at(sx+dx*SOLE_CM,sz+dz*SOLE_CM,offset,true),footing.at(sx-dx*SOLE_CM,sz-dz*SOLE_CM,offset,true));
   footing.floor=(sx,sz)=>footing.sole(sx,sz,footing.offset,footing.dx,footing.dz);
-  footing.tread=Object.assign((sx,sz)=>footing.floor(sx+cx,sz+cy)-footing.tread.y,{y:0});
+  footing.tread=Object.assign((sx,sz)=>footing.floor(sx+cx,sz+cy)-footing.tread.y,{y:0,solve:true,most:0});
   footing.dogSole=(sx,sz)=>footing.sole(sx,sz,0,dogFace[0],dogFace[1]);
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5}),ownerTurn=createHeadingSmoother({rate:14});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
@@ -675,13 +675,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const outdoor=s.type==='outdoor-route'&&!!groundAt;
     // Over steps and edges his hips and the camera follow an eased floor (walk_surface.bodyFloor); the shoes are put on
     // the real treads below. `y` already carries the path's own height above the ground.
-    let ownerFloor=y,uneven=false;
+    let ownerFloor=y;
     if(outdoor){
       footing.offset=(y-footing.ground(px+cx,pz+cy))||0;
       footing.dx=Math.cos(bodyHeading);footing.dz=Math.sin(bodyHeading);
       ownerFloor=walkSurface.bodyFloor(footing.floor,px+cx,pz+cy,footing.dx,footing.dz,
-        walkSurface.BODY_HALF_CM,footing.spread);
-      uneven=footing.spread.value>UNEVEN_CM;
+        walkSurface.BODY_HALF_CM);
       footing.tread.y=ownerFloor;
       s.position[1]=ownerFloor;
     }
@@ -745,7 +744,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       stairAt:s.type==='stairs'?Object.assign((sx,sz)=>{
         const top=steps.shoeSurface?.(sx+cx,sz+cy,y);
         return top==null?null:top-y;
-      },{y}):uneven?footing.tread:null,
+      },{y}):outdoor?footing.tread:null,
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
