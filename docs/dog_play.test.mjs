@@ -135,3 +135,11 @@ test('the spectator clears the narrow TV fetch lane for the returning dog',()=>{
   for(let i=0;i<600&&game.phase;i++){phases.add(game.phase);advance(1,owner);}
   assert.ok(phases.has('give'),[...phases].join(' '));
 });
+test('a step of walking ends the petting before he can slide along in the crouch',()=>{
+  const {game,brain,advance}=setup(),p={x:830,y:300,yaw:-Math.PI/2};
+  brain.playMove('狗-1',{x:764,y:300},120);advance(120);brain.playHold('狗-1',0,'stand');
+  assert.ok(game.start(brain,p,'touch',()=>true,'狗-1'));
+  advance(100,p);assert.equal(game.phase,'pet');
+  advance(1,{...p,x:p.x+1});assert.equal(game.phase,'pet','a settling centimetre is not a walk');
+  advance(1,{...p,x:p.x+4});assert.equal(game.phase,'');
+});

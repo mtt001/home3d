@@ -49,6 +49,8 @@ export function installGestures(canvas,{pick,move,select,active,tap}){
           if(b.hidden){
             const touch=q('[data-play=touch]');
             if(touch&&!touch.hidden&&touch.dataset.id===item.id)return touch.click();
+            // Out of reach: petting still starts with her — he calls her over by name.
+            if(action==='pet')return window.dispatchEvent(new CustomEvent('home3d:activity',{detail:(item.id==='狗-2'?'莎拉':'瑪吉')+'摸摸頭'}));
             return stage.homeNotice('請靠近並面向狗狗');
           }
           b.click();
