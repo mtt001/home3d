@@ -1,5 +1,15 @@
 import {nearShare} from './fpv_workout_view.js';
 import {createVeil} from './camera_veil.js';
+// petShot and orbitShot keep absolute plan centimetres in X/Z. Their Y
+// is height above the floor, whereas wallFraction expects plan X/Y.
+export function createPetClip(clip){
+  const plan={x:0,y:0};
+  return (aim,dx,dz)=>{
+    plan.x=aim.x;plan.y=aim.z;
+    return clip(plan,dx,dz);
+  };
+}
+
 // The render pipeline (including toon) owns the originals. Only temporary,
 // per-mesh copies participate in the alpha ramp.
 // Muzzle, back, rump and legs: cm along her heading and above the floor.

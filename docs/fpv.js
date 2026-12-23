@@ -10,7 +10,7 @@ import {createFamilyView} from './camera_family.js';
 import {createChoiceView,cameraChoice} from './camera_choice.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
-import {createAvoidance,createLensGuard} from './camera_occlusion.js';
+import {createAvoidance,createLensGuard,createPetClip} from './camera_occlusion.js';
 import {createOrbit, followPose, orbitButtons, createSightline} from './fpv_orbit.js';
 import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
@@ -345,6 +345,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const formClip = (p,dx,dz,soft)=>OrbitGeometry.wallFraction?.(cameraWalls,p,dx,dz,soft)??1;
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const avoidance=createAvoidance(THREE,sightline);
+  const petClip=createPetClip(formClip);
   const lensGuard=createLensGuard(THREE,camera,()=>cameraRoots?.()||scene.children);
   const seenDogs=[], dogMarks=[0,1].map(()=>({x:0,y:0,z:0,heading:0}));
   // The dogs in scene coordinates, reused every frame.
@@ -385,10 +386,19 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const quiet=createQuiet();
   const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
   let petYaw=null, petView;
-  const dogShots=createDogShots({rate(eye,dog){
-    if(!rooms.some(room=>inRoom(eye.x,eye.y,room)))return null;
-    if((OrbitGeometry.wallFraction?.(outerWalls,dog,eye.x-dog.x,eye.y-dog.y)??1)<1)return null;
-    dogEye.set(eye.x-cx,eye.z,eye.y-cy);dogAim.set(dog.x-cx,26+(dog.elevation||0),dog.y-cy);
+  // Score the automatic side only once, when she has settled. A manual
+  // orbit still clips against walls but may move close to the furniture.
+  function petClearance(aim,dx,dz){
+    const free=petClip(aim,dx,dz);
+    // Keep the width of his shoulders clear of door jambs too.
+    const side=24/(Math.hypot(dx,dz)||1);
+    if(formClip({x:aim.x-dz*side,y:aim.z+dx*side},dx,dz)<free||
+       formClip({x:aim.x+dz*side,y:aim.z-dx*side},dx,dz)<free)return 0;
+    dogEye.set(aim.x-cx+dx*free,128,aim.z-cy+dz*free);
+    dogAim.set(aim.x-cx,aim.y,aim.z-cy);
+    return dogViewCost()?0:free;
+  }
+  function dogViewCost(){
     const far=dogEye.distanceTo(dogAim);
     dogRay.origin.copy(dogEye);dogRay.direction.subVectors(dogAim,dogEye).normalize();
     let cost=0;
@@ -396,6 +406,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(box.distanceToPoint(dogEye)<30)cost+=160;
       if(!box.containsPoint(dogAim)&&dogRay.intersectBox(box,dogHit)&&dogHit.distanceTo(dogEye)<far-4)cost+=110;
     }
+    return cost;
+  }
+  const dogShots=createDogShots({rate(eye,dog){
+    if(!rooms.some(room=>inRoom(eye.x,eye.y,room)))return null;
+    if((OrbitGeometry.wallFraction?.(outerWalls,dog,eye.x-dog.x,eye.y-dog.y)??1)<1)return null;
+    dogEye.set(eye.x-cx,eye.z,eye.y-cy);dogAim.set(dog.x-cx,26+(dog.elevation||0),dog.y-cy);
+    const cost=dogViewCost();
     // Rather with him in the background than with her tail to the lens.
     const gaze=(dog.heading??0),ex=eye.x-dog.x,ey=eye.y-dog.y,r=Math.hypot(ex,ey)||1;
     return cost-30*(ex*Math.cos(gaze)+ey*Math.sin(gaze))/r+20*(ex*(point.x-dog.x)+ey*(point.y-dog.y))/r/200;
@@ -1258,16 +1275,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       const x=anchor.x-cx,z=anchor.y-cy;
       // Behind him the hand and her head are hidden: look from the side while he pets her.
-      const pet=smartCamera&&!life.pose&&!seated&&!exState.active&&playActor?.gesture?.look;
+      const pet=smartCamera&&!life.pose&&!seated&&!exState.active&&playActor?.gesture?.phase==='pet'&&playActor.gesture.look;
       if(!pet)petView=undefined;
       else if(petView===undefined){
         // A view the viewer has already chosen stays.
-        const clear=(aim,dx,dz)=>formClip({x:aim.x-cx,y:aim.y,z:aim.z-cy},dx,dz);
-        petView=steering||hold?null:petShot(anchor,pet,clear);
-        if(petView)petView.clear=clear;
+        petView=steering||hold?null:petShot(anchor,pet,petClearance)??petShot(anchor,pet,petClip);
       }
       if(petView){
-        const shot=OrbitGeometry.orbitShot?.(petView,orbit.state,petView.clear)??petView;
+        const shot=OrbitGeometry.orbitShot?.(petView,orbit.state,petClip)??petView;
         view={...view,dx:shot.eye.x-anchor.x,y:shot.eye.y,dz:shot.eye.z-anchor.y,
           targetX:shot.aim.x-anchor.x,targetY:shot.aim.y,targetZ:shot.aim.z-anchor.y};
       }
