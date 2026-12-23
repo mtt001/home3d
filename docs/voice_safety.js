@@ -1,6 +1,11 @@
 // Preserve meaning before stripping filler or trying lower-ranked transcripts.
 export function speechGuard(raw){
   const s=raw?.normalize('NFKC').replace(/[\s。.!、,，；;]+/g,'')||'';
+  // Talk to a person: 「你先去吃飯」 never feeds the dogs, and 「叫他…」 is not for us.
+  if(!/瑪吉|莎拉|狗|餵|飼料|牠/.test(s)){
+    if(/^(?:欸)?(?:你|妳|您)們?.{0,4}吃(?:飯|晚餐|午餐|早餐)/.test(s))return 'eat';
+    if(/叫[他她](?!們)/.test(s))return 'other';
+  }
   if(/^(?:該|要|來)?吃飯了[吧啦囉]?$/.test(s))return 'meal';
   if(/調暗|暗一?點|暗一些|放柔|調低|燈光?柔和一點|降低亮度|亮度(?:往)?下調|亮度降低|dim.*light/i.test(s))return 'dim';
   if(/^(?:爸爸|主人|他|我)(?:要|去|該|想)*吃飯了$/.test(s))return 'eat';
@@ -9,6 +14,7 @@ export function speechGuard(raw){
 export function guardedSpeech(said,matcher,interpret){
   const first=said[0],guard=speechGuard(first);
   if(!guard)return;
+  if(guard==='other')return {};
   if(guard==='meal')return {choices:['主人吃飯','兩隻狗吃飯']};
   const safe=steps=>steps?.some(step=>step.kind===guard)&&
     !steps.some(step=>guard==='dim'?step.kind==='on'||step.kind==='bright':step.kind==='meal');

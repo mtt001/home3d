@@ -34,7 +34,7 @@ const acts=[...new Set([...dogActs,...homeActs].map(a=>a[0]).filter(a=>a.length>
 const JOIN=new RegExp('('+acts+')(?=(?:瑪吉|莎拉|兩隻狗|'+acts+'))','g');
 // Words that carry a command, to be spelled our way when the recogniser wrote another of the same sound.
 const WORDS=('開燈 關燈 電燈 電視 窗簾 窗戶 開窗 關窗 喝水 咖啡 音樂 電話 冰箱 鮮奶 牛奶 刷牙 睡覺 洗碗 澆花 看書 運動 八段錦 伸展 拉筋 '+
-  '開窗戶 關窗戶 平板 電腦 散步 煮飯 摸摸 趴下 坐下 下來 休息 蹲下 站起來 客廳 廚房 鳥瞰 吃飯 打開 關掉').split(' ').map(w=>[w,null]);
+  '轉圈 坐好 找球 丟球 撿球 遛狗 開飯 下廚 陽台 睡衣 鏡頭 做飯 調暗 調亮 開窗戶 關窗戶 平板 電腦 煮飯 摸摸 趴下 坐下 下來 休息 蹲下 站起來 客廳 廚房 鳥瞰 吃飯 打開 關掉').split(' ').map(w=>[w,null]);
 const FILLER=/嗯|就是|可不可以|好不好|能不能|好嗎|可以|拜託|麻煩|幫我|幫忙|現在|馬上|趕快|趕緊|快點|快|一下|你們|你|給我|乖|[喂嘿欸誒吧啊喔哦啦囉呢嗎嘛呀了]/g;
 const REFUSAL=/不|別|沒|勿|don.?t/i;
 const NEGATIVE=/不|別|沒|勿|停|取消|don.?t|stop/i;
@@ -105,6 +105,9 @@ export function respell(text){
   return out;
 }
 
+const names0=raw=>raw.normalize('NFKC').replace(/magg?ie|maggy/gi,'瑪吉').replace(/sarah?/gi,'莎拉').replace(/[\s。.!?、,，；;]+/g,'')
+  .replace(/(瑪吉|莎拉|過來|下來|幫我|那個|停|飯)\1+/g,'$1').replace(/^(過來|下來|坐下|趴下)[啦啊喔]?(瑪吉|莎拉)\1/,'$2$1')
+  .replace(/^拉(?=趴|坐|轉|躺)/,'莎拉').replace(/^吉(?=趴|坐|轉|躺)/,'瑪吉');   // the first syllable was lost
 let spelled;
 export function reword(text){
   // 樂 has two readings; the table keeps only one.
@@ -137,12 +140,10 @@ export function match(texts,understand){
   for(const raw of texts){
     again=/再|然後|接著/.test(raw);
     if(/嗎[?？。!！\s]*$/.test(raw)&&isQuestion(raw))continue;
-    const named=raw.normalize('NFKC').replace(/magg?ie|maggy/gi,'瑪吉').replace(/sarah?/gi,'莎拉').replace(/[\s。.!?、,，；;]+/g,'').replace(/(瑪吉|莎拉|過來|下來|幫我|那個|停|飯)\1+/g,'$1')
-      .replace(/^(過來|下來|坐下|趴下)[啦啊喔]?(瑪吉|莎拉)\1/,'$2$1');
+    const named=names0(raw);
     // How things are, said as a whole: 「房間好暗」 「狗狗餓了」. Before the refusal check: 「看不到」.
     const wanted=need(respell(named));
     if(wanted?.say){const run=attempt(wanted.say);if(run)return run;}
-    else if(wanted&&!choices.length)choices=wanted.near.filter(attempt);
     if(isQuestion(raw))continue;
     const text=respell(respell(named).replace(FILLER,''))
       .replace(/^(?:主人|爸爸)?(?:叫|讓|請|要)?(?=瑪吉|莎拉|兩隻狗|狗狗)/,'').replace(/(瑪吉|莎拉)(?:\1)+/g,'$1').replace(/^(摸摸頭?|餵飯?)(瑪吉莎拉|瑪吉|莎拉|兩隻狗)$/,'$2$1').replace(JOIN,'$1再');
@@ -189,6 +190,19 @@ export function match(texts,understand){
     if(sure&&parts.length){const guess=attempt(parts.join('再'));if(guess)return guess;}
     if(!choices.length)choices=(meant.near||[]).filter(attempt);
     if(!choices.length)choices=near.map(t=>[...parts,t].join('再')).filter(attempt);
+  }
+  // None of our phrasings: what the words add up to, run only when nothing is left over.
+  for(const raw of texts){
+    again=/再|然後|接著/.test(raw);
+    const named=names0(raw);
+    if(isQuestion(raw)&&!/人呢|看到/.test(raw))continue;
+    for(const t of new Set([respell(named),reword(respell(named))])){
+      const meant=need(t,true);
+      if(!meant)continue;
+      const run=meant.say&&attempt(meant.say);
+      if(run)return run;
+      if(meant.near)choices=[...new Set([...meant.near.filter(attempt),...choices])].slice(0,3);
+    }
   }
   return {choices};
 }
