@@ -18,6 +18,10 @@ for(const id of ['狗-1','狗-2']){
     const eyes=shader.uniforms.sleep;
     assert.equal(eyes.value,0);
     let min=Infinity,max=-Infinity;
+    // Ear tips, in head space: further towards -x is further back.
+    const merged=head.children.find(c=>c.userData.mergedRanges?.['folded-ear-1']),[a,b]=merged.userData.mergedRanges['folded-ear-1'];
+    const earX=()=>{const p=merged.geometry.attributes.position;let s=0;for(let i=a;i<b;i++)s+=p.getX(i);return s/(b-a);};
+    const loose=earX();
     for(let i=0;i<150;i++){
       head.getWorldPosition(palm.position);palm.position.y+=11;
       const previous=eyes.value;
@@ -26,6 +30,7 @@ for(const id of ['狗-1','狗-2']){
       min=Math.min(min,head.position.z);max=Math.max(max,head.position.z);
     }
     assert.ok(eyes.value>.95&&max-min>1.6);
+    assert.ok(earX()<loose-.08,`ears back ${loose} ${earX()}`);
     for(let i=0;i<90;i++)update(1/60,{...pose,petHand:null});
     assert.ok(eyes.value<.001&&Math.abs(head.position.z)<.01);
   });

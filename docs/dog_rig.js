@@ -1329,7 +1329,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     root.userData.furStep?.(dt,pose);
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
-      flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch+gallop*14*Math.sin(gait-.7),(yaw-lastLook)/dt+turn,moving?clamp(speed/56,0,1.3)*moveBlend:0,(near&&calm?.6:0)+attention*.5+ear);
+      flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch+gallop*14*Math.sin(gait-.7),(yaw-lastLook)/dt+turn,moving?clamp(speed/56,0,1.3)*moveBlend:0,(near&&calm?.6:0)+attention*.5+ear-(root.userData.petted||0)*2);
       lastBob=bob+trotBounce; lastLook=yaw;
     }
     // Last, when the hind paws have found the floor.

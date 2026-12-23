@@ -20,6 +20,7 @@ export function petContact(T,root,sara){
     else if(touch<.01)age=0;
     touch+=(pressure-touch)*(1-Math.exp(-dt*(sara?6:9)));
     lean+=((pressure*side)-lean)*(1-Math.exp(-dt*6));
+    root.userData.petted=touch;   // her ears go back a little under the hand (dog_rig)
     const rub=touch*Math.sin(age*(sara?3.6:4.4))*(sara?.78:1);
     return {eyes:touch,rub,lean};
   };
