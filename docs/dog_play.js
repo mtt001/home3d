@@ -45,12 +45,12 @@ export function petShot(owner,dog,clip=()=>1){
 
 export function createDogPlay(){
   let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
-  let trail=[],bowls=[],barked=false,soloPet=false;
+  let trail=[],bowls=[],barked=false,soloPet=false,kneltAt=null;
   const bark=(id,times)=>globalThis.CustomEvent&&globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bark',times}}));
   const dog=()=>pack[0];
   const set=s=>{
     if(s==='pet'&&brain.petClear?.(owner,dog())===false){stop();return;}
-    phase=s;age=0;if(!s)soloPet=false;
+    phase=s;age=0;kneltAt=null;if(!s)soloPet=false;
     if(s&&s!=='call'&&globalThis.dispatchEvent&&globalThis.CustomEvent)
       globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s,recall:s==='come'&&mode==='call'?pack.map(p=>p.id):null}}));
   };
@@ -182,6 +182,12 @@ export function createDogPlay(){
       return;
     }
     if(pack.some(p=>!brain.isPlaying(p.id)||!visible(p.id))||mode!=='search'&&player&&dist(player,owner)>65){stop();return;}
+    // Crouched over her he cannot slide along: the first step of a walk ends the petting, he
+    // stands up and then goes (fpv holds the route while he rises).
+    if(phase==='pet'&&player){
+      kneltAt??={x:player.x,y:player.y};
+      if(dist(player,kneltAt)>2){stop();return;}
+    }
     age+=dt;
     if(age>14){stop();return;}
     const p=dog(),other=pack[1],arrived=age>.08&&p.playArrived;
@@ -426,7 +432,9 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const release=new T.Vector3(),grip=new T.Vector3(),shoulder=new T.Vector3();
   const stroke=createPetStroke(T),petAt=new T.Vector3(),petUp=new T.Vector3();
   const released=createPetRelease();
-  let stroked='',lookAge=0;
+  let stroked='',lookAge=0,calling=null;
+  // Calling her by name, before any game: a beckon, his eyes to her at once, the feet a moment later.
+  function attend(id,wanted=()=>true){calling=id?{id,wanted,age:0}:null;}
   let releaseReady=false;
   function palmBall(hand){
     // Palm.R is the wrist, the fingers extend along its local Y axis.
@@ -481,6 +489,15 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     const {phase,age,lead}=game;
     const dog=lead&&brain?.poses.find(p=>p.id===lead);
     let gesture;
+    if(calling&&!calling.wanted())calling=null;
+    const called=calling&&!phase&&!actor&&player()&&brain?.poses.find(p=>p.id===calling.id);
+    if(called){
+      const a=calling.age+=dt,from=player();
+      const weight=ramp(a/.35)*ramp((1.5-a)/.4);
+      gesture={phase:weight?'call':'',age:a,bend:0,weight,target:null,look:{x:called.x,y:called.y},
+        face:from&&a>PET_LOOK?Math.atan2(called.x-from.x,from.y-called.y):null};
+    }else if(phase)calling=null;
+    if(calling?.age>30)calling=null;
     if(dog){
       const focus=['ready','throw'].includes(phase)?game.landing:dog;
       // He looks at her first (head and shoulders); his feet follow a moment later.
@@ -544,7 +561,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     }
     ball.rotation.y+=dt*(b?.weight?1:7);ball.rotation.x+=dt*2;
   }
-  return {tick,render,game,
+  return {tick,render,game,attend,
     // Is this dog within his hand's reach now? (`who` narrows the next frame's search to her.)
     canTouch(id){who.value=id;return !touch.hidden&&touch.dataset.id===id;},
     runCommand(action,id){who.value=id;return commands.get(action)?.();},get needs(){return needs;}};

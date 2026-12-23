@@ -965,7 +965,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         hipW.setFromMatrixPosition(l.thigh.matrixWorld);
         vTmp.copy(hipW).addScaledVector(vForward, -KNEEL_BACK * unit); vTmp.y = KNEEL_ANKLE * unit;
         l.target.lerp(vTmp, w);
-        l.target.y += 1.5 * Math.sin(Math.PI * w);
+        l.target.y += 5 * Math.sin(Math.PI * w);   // he steps back, the shoe does not drag
       }
     }
     solveLegs(1, 0, 0);
