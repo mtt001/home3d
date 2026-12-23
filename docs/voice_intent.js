@@ -53,6 +53,8 @@ const INTENTS=[
   ['轉圈',[/轉|繞/],/圈|原地|跳舞|表演|看|蹦|蹦蹦|客人/g,D],
   ['叫一聲',[/叫|出聲|出個聲/],/聲|音|汪|聽|叫|客人|大聲/g,D],
   ['叫一聲',[/汪/],/汪|叫/g,D],
+  ['梳毛',[/梳|刷/,/毛/],/梳|刷|理|毛/g,D],
+  ['擦腳',[/擦|抹/,/腳|爪/],/擦|抹|腳|爪子?|掌|乾淨/g,D],
   ['摸摸頭',[/摸|拍拍|抱|撫|揉|抓抓/],/揉|抓|拍|頭|耳朵?|背|毛|摸|讓/g,D],
   ['吃飯',[/餵|放飯|開飯|飼料/],/吃|飯|食|東西|飼料|晚餐|早餐|準備|倒|該|時間|到/g,D],
   ['吃飯',[/吃|準備|給/,/飯|晚餐|早餐|飼料/],/準備|弄|該|吃|肚子餓/g,D],
@@ -114,7 +116,7 @@ function one(s){
     for(const core of cores){const m=left.match(core);if(!m){ok=false;break;}size+=m[0].length;left=left.replace(core,' ');}
     if(!ok)continue;
     // Without a name only words that can mean nothing else are for the dogs.
-    if(who===D&&!dog&&!/球|玩具|餵|放飯|飼料|開飯|過來|集合|趴|轉|摸|汪/.test(s))continue;
+    if(who===D&&!dog&&!/球|玩具|餵|放飯|飼料|開飯|過來|集合|趴|轉|摸|汪|梳毛|擦腳/.test(s))continue;
     add(who===D?(dog||'兩隻狗')+say:say,size+(cores.length-1)*.5,rest(left,extra));
   }
   // Fewest words unexplained, then the most said for it.

@@ -3316,10 +3316,16 @@ if(new URLSearchParams(location.search).get('journey')==='1')document.getElement
 const initialView = overviewModule?.openingView?.(location.search,items) ?? 'overview';
 view(initialView);
 controls.addEventListener('start',()=>setOverviewSection(false));
+let care;
 const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,toast,
-  context:()=>({brain:dogBrain,enabled:!cinema?.posing&&!document.getElementById('stage').dataset.dogToys&&!fpv.workoutState&&!fpv.ownerActivity&&!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
+  context:()=>({brain:dogBrain,enabled:!care?.care.active&&!cinema?.posing&&!document.getElementById('stage').dataset.dogToys&&!fpv.workoutState&&!fpv.ownerActivity&&!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
     !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&!windowLean?.busy&&
     document.getElementById('stage').clientWidth>0})});
+loadOptional('./dog_care.js').then(m=>{
+  care=m?.installCare?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,play,brain:()=>dogBrain,
+    wetNow:()=>document.getElementById('weatherRain')?.value==='rain'});
+  globalThis.__care=care;   // debug / screenshot hook
+}).catch(e=>console.warn('dog care',e));
 let toys;
 loadOptional('./dog_toy_view.js').then(m=>{
   toys=m?.install?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,
@@ -3432,9 +3438,11 @@ function loop(now=0, frame=null) {
       }
     }
   }
+  care?.tick(dt);
   fpv?.update(dt);
   toys?.tick?.(dt);
   play.render(dt);
+  care?.render();
   windowLean?.render(dt);
   weather.update(dt);
   xrSession.update(dt, frame);
@@ -3922,7 +3930,7 @@ bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classL
 const stage = document.getElementById('stage');
 const homeControls=installControls(stage,ownerCamera,fpv);
 const replyPoint=new THREE.Vector3(), replyHand=new THREE.Vector3();
-const homeContext={inspect:item=>{if(fpv.active)fpv.setActive(false);select(item.id);},stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
+const homeContext={get care(){return care;},inspect:item=>{if(fpv.active)fpv.setActive(false);select(item.id);},stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
   tv:livingTv,curtain:livingCurtain,windowBusy:()=>windowLean?.busy,
   projectDog:id=>{

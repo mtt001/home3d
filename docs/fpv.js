@@ -1536,6 +1536,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get displayMoving(){return !!(playActor?.walking||playActor?.gesture);},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
+    // Home from a walk he is at the front door, wherever he stood before it (dog_care.js).
+    placeOwner(p){if(!active||!point)return false;life.cancel();events.manual();route=[];autoSeat=null;point={x:p.x,y:p.y};yaw=p.yaw;return true;},
     // A spoken command walks him somewhere first (丟球 needs the living room).
     walkOwner(goal){
       if(!active||!point)return false;

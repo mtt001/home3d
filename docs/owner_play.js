@@ -176,7 +176,7 @@ export function createPlayPose(T,root,parts,legs=null){
         s.grip=.34+.30*round+.055*Math.sin(age*5.3);
       }else{handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));s.grip=.25;}
       s.contact=contacts.face;s.oriented=true;
-      if(legs?.thighTop&&count<slots.length){
+      if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
         tb.copy(forward);tb.y=-.25;handFrame(r.hand,tb,tc.set(0,-1,0));
@@ -219,6 +219,11 @@ export function createPlayPose(T,root,parts,legs=null){
         tb.copy(forward);tb.y=-.12;
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=.15;
+      }else if(r.style==='cup'){
+        // Palm up under a lifted paw, fingers curled a little round it.
+        tb.copy(forward);tb.y=-.1;
+        handFrame(s.hand,tb,up);
+        s.contact=contacts.face;s.oriented=true;s.grip=.35;
       }else{
         // Leash clip: fingertips pinch the harness buckle, palm down, fingers towards the dog.
         handFrame(s.hand,toward(tb.copy(r.target),r.target,.75),tc.set(0,-1,0));
