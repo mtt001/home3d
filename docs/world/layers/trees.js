@@ -190,6 +190,7 @@ export function treeGeometry(T,form){
     offset+=n;
   }
   const result=paintedGeometry(T,parts);
+  result.userData.rims=clumps.filter(([,n])=>n===84).map(([start])=>start);
   for(const [start,normals] of branches)result.attributes.normal.array.set(normals,start*3);
   for(const [start,n] of clumps)softenCrown(result,start,n);
   if(crowns.length){
@@ -292,10 +293,12 @@ function makeTrees(context,tile,points){
   if(!valid.length)return group;
   const lod=new T.LOD();lod.position.set(cx,0,cz);
   const near=new T.Group(),far=new T.Group();
+  const edges=group.userData.edgeTrees=[];
   function instances(geometry,items,farLOD=false){
     if(!items.length)return null;
     const mesh=new T.InstancedMesh(geometry,r.material,items.length);
     items.forEach(({p:[x,z],form,scaleXZ,scaleY},i)=>{
+      if(!farLOD&&form!==3)edges.push({mesh,index:i,x,z,cx,cz});
       const seed=randomAt(x,z);
       // Three habits within the original clearance envelope: upright,
       // spreading, oblique. Seeded rotation and tint survive LOD changes.
