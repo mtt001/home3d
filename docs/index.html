@@ -743,6 +743,8 @@
 <link rel="modulepreload" href="./indoor_ui.js">
 <link rel="modulepreload" href="./home_controls.js">
 <link rel="modulepreload" href="./home_menu.js">
+<link rel="modulepreload" href="./tap_card.js">
+<link rel="modulepreload" href="./menu_prefs.js">
 <link rel="modulepreload" href="./activity_panel.js">
 <link rel="modulepreload" href="./command_feedback.js">
 <link rel="modulepreload" href="./label_outdoor.js">
@@ -3959,18 +3961,42 @@ installMenu(homeContext,homeControls,()=>{
   root.getWorldPosition(menuPoint);menuPoint.y+=90;
   return menuPoint.project(camera).x;
 });
+let headBone=null;
+const headPoint=new THREE.Vector3();
+stage.faceRect=()=>{
+  const root=fpv.avatarRoot;
+  if(!root?.visible)return null;
+  if(!headBone)root.traverse(n=>{if(!headBone&&n.isBone&&/^head$/i.test(n.name))headBone=n;});
+  if(!headBone)return null;
+  const r=canvas.getBoundingClientRect(),at=up=>{
+    headBone.getWorldPosition(headPoint);headPoint.y+=up;headPoint.project(camera);
+    return {x:r.left+(headPoint.x+1)/2*r.width,y:r.top+(1-headPoint.y)/2*r.height,z:headPoint.z};
+  };
+  const chin=at(-6),crown=at(26);
+  if(chin.z>1)return null;
+  const half=Math.max(30,Math.hypot(crown.x-chin.x,crown.y-chin.y)*.6);
+  return {left:chin.x-half,right:chin.x+half,top:Math.min(crown.y,chin.y)-10,bottom:Math.max(crown.y,chin.y)+10};
+};
 installGestures(canvas,{
-  tap:item=>layoutLock.locked&&stage.homeTap?.(item),
+  tap:(item,at)=>layoutLock.locked&&stage.homeTap?.(item,at),
   active:()=>fpv.active,select,
   pick(e){
     if(towerMode)return null;
-    const id=pressHits.get(e)??hitFurniture(e),item=items.find(f=>f.id===id);
+    const id=pressHits.get(e)??hitFurniture(e);
+    let item=items.find(f=>f.id===id);
+    // The TV and the window are part of the building, not furniture: nearest surface wins.
+    setNdc(e);
+    const near=objects=>ray.intersectObjects(objects,true)[0]?.distance??Infinity;
+    const lean=globalThis.__windowLean?.built;
+    const fixed=[[{category:'tv',name:'電視'},[globalThis.__tvScreenMesh].filter(Boolean)],
+      [{category:'window',name:'窗'},lean?lean.meshes.concat(lean.sashes.flatMap(s=>s.parts)):[]]];
+    let best=id&&groups.get(id)?near([groups.get(id)]):Infinity;
+    for(const [thing,meshes] of fixed){const d=near(meshes);if(d<best){best=d;item=thing;}}
     const root=fpv.avatarRoot;
     if(root?.visible&&root.parent){
       setNdc(e);
       const owner=ray.intersectObject(root,true)[0];
-      const other=id&&groups.get(id);
-      if(owner&&(!other||owner.distance<(ray.intersectObject(other,true)[0]?.distance??Infinity)))return {owner:true,name:'主人'};
+      if(owner&&owner.distance<best)return {owner:true,name:'主人'};
     }
     return item;
   },

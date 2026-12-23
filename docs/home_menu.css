@@ -152,3 +152,16 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
     bottom:calc(var(--pad) + var(--mic) + 12px)
   }
 }
+/* P1-03: the card beside a tapped thing, outfit row, and the folded menu. */
+#stage .six .card{width:min(316px,calc(100% - 8px));padding:8px 10px 10px;border-radius:20px;z-index:2}
+#stage .six .card>div:first-child{display:flex;align-items:center;justify-content:space-between;padding:0 0 4px 6px}
+#stage .six .card>div:first-child button{width:44px;height:44px;border-radius:50%;background:#ebf0e9;font-size:1.2em}
+#stage .six .card .acts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#stage .six .card .acts button{min-height:60px;background:#e7efe8;padding:0 4px}
+#stage .six .card .acts button:last-child:nth-child(odd){grid-column:1/-1}
+#stage .six .wear{grid-template-columns:repeat(4,1fr);grid-column:1/-1}
+#stage .six .wear p{grid-column:1/-1;margin:0 0 2px 6px;font-size:max(13px,.76em)}
+#stage .six nav{grid-template-columns:repeat(6,minmax(44px,1fr)) 44px}
+#stage .six nav .fold{width:44px;padding:0;align-self:center}
+#stage .six .unfold{left:50%;transform:translateX(-50%);bottom:0;min-width:132px;min-height:48px;background:rgba(255,253,245,.97)}
+@media(max-width:365px){#stage .six nav{grid-template-columns:repeat(6,minmax(0,1fr)) 44px}}

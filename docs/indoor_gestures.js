@@ -76,6 +76,9 @@ export function installGestures(canvas,{pick,move,select,active,tap}){
     if(e.isPrimary&&points.size){points.clear();claimed=false;}
     const p={x:e.clientX,y:e.clientY,type:e.pointerType};
     p.start=e.timeStamp;
+    // The touch that wakes a dimmed screen may open a card, but never sends him walking.
+    p.woke=!!e.homeWoke||stage.classList.contains('fpv-hud-sleep');
+    p.drag=!!e.shiftKey;   // Shift-drag pans; a Shift click is not a tap
     points.set(e.pointerId,p);
     if(points.size>1||claimed){claim();block(e);return;}
     // Dogs may have walked away by the time the hold threshold expires.
@@ -83,7 +86,7 @@ export function installGestures(canvas,{pick,move,select,active,tap}){
     const started=performance.now();
     timer=setTimeout(()=>{
       const item=pick(e);p.item=item;
-      if(!item)return;
+      if(!item||item.category==='tv'||item.category==='window')return;   // nothing to edit there
       timer=setTimeout(()=>{
         if(!document.querySelector('dialog[open]')){claim();context(item);}
       },Math.max(0,550-(performance.now()-started)));
@@ -109,7 +112,7 @@ export function installGestures(canvas,{pick,move,select,active,tap}){
       const valid=isTap(p,e,active?.());
       if(valid&&!('item' in p))p.item=pick(e);
       // Cancel outstanding orbit, look and furniture input before consuming the lift.
-      if((valid&&tap?.(p.item))||(!valid&&(!p.drag||active?.())))claim();
+      if((valid&&(p.woke&&!p.item||tap?.(p.item,{x:e.clientX,y:e.clientY})))||(!valid&&(!p.drag||active?.())))claim();
     }
     points.delete(e.pointerId);
     clearTimeout(timer);
