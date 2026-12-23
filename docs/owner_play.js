@@ -44,7 +44,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const bx=new T.Vector3(),by=new T.Vector3(),bz=new T.Vector3(),tr=new T.Vector3();
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
   // At most one request per hand; reused every frame.
-  const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false}));
+  const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false,out:0}));
   let count=0;
   const at=(b,v)=>b.getWorldPosition(v);
   // Neck and head for the window lean (optional: older rigs just bend the trunk).
@@ -103,7 +103,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;
+    s.side=side;s.goal.copy(goal);s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -179,8 +179,8 @@ export function createPlayPose(T,root,parts,legs=null){
       if(legs?.thighTop&&count<slots.length){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
-        tb.copy(forward);tb.y=-.12;handFrame(r.hand,tb,tc.set(0,-1,0));
-        r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;
+        tb.copy(forward);tb.y=-.6;handFrame(r.hand,tb,tc.set(0,-1,0));   // fingers down the thigh: no cocked wrist
+        r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=1.2;
       }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
@@ -246,8 +246,6 @@ export function createPlayPose(T,root,parts,legs=null){
       if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(.45,short/c.len*1.4)*bend);solve();}
     }else solve();
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
-  }
-  const opts={weight:1,hand:null,contact:null};
     // Stroking, the fingers part a little and each one finds the coat on its own, not one mitten.
     if(play.phase==='pet'&&play.normal&&count){
       const fingers=arms.sides.R.fingers,k=slots[0].weight;
@@ -259,11 +257,15 @@ export function createPlayPose(T,root,parts,legs=null){
         if(chain[1])arms.turn(chain[1],spread.setFromAxisAngle(bx,-(.12*Math.sin(play.age*4.1+f*1.7)+.05*f)*k));
       }
     }
+  }
+  const opts={weight:1,hand:null,contact:null,elbowOut:0};
   function solve(){
     for(let i=0;i<count;i++){
       const s=slots[i];
-      if(s.rest)legs.thighTop(0,s.goal,6.8);
-      opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;
+      // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
+      // forearm runs through the bent-over waist.
+      if(s.rest)legs.thighTop(0,s.goal,6.8,.75).addScaledVector(right,-5);
+      opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
       s.error=arms.reachTo(s.goal,s.side,opts).error;
     }
   }
