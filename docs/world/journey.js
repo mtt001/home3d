@@ -4,18 +4,20 @@ import {CORE,CORE_WAYPOINTS as W,stairRoute} from '../building_core.js';
 import {GUARDHOUSE} from './layers/guardhouse.js';
 import {groundCoreRoute} from './journey_core_route.js';
 import {createDeckLift} from './journey_deck.js';
+import {leaveOut,leaveBack} from './journey_leave.js';
 import {routeSlice,shortestRouteEnd,nearestRoutePoint} from './journey_return.js';
 import {sniffStops,sniffApproach} from './journey_behavior.js';
 import {crossingStops} from './journey_crossings.js';
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],attractions=[],handlers={}}){
+export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],attractions=[],handlers={},leave=null}){
   const segments=[];
   function path(type,points,duration,label){
     const lengths=[0];
     for(let i=1;i<points.length;i++)lengths.push(lengths.at(-1)+dist(points[i-1],points[i]));
     const length=lengths.at(-1);
-    segments.push({type,points,lengths,length,duration:duration??Math.max(.3,length/135),fixedLabel:label});
+    const segment={type,points,lengths,length,duration:duration??Math.max(.3,length/135),fixedLabel:label};
+    segments.push(segment);return segment;
   }
   const P=(x,y,z)=>[x,y,z], door=P(953,0,602), bottom=W.lift1F, gate=W.frontGate;
   const exit=[gate[0]-160,gate[1],gate[2]];
@@ -28,12 +30,16 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     path('stairs',reverse?pts.reverse():pts);
   }
   const foyer=P(905,0,605),inside=P(920,0,602),outside=P(1000,0,602),clearEntry=P(1060,0,560);
-  path('indoor-walk',[P(740,0,350),P(790,0,480),P(900,0,510),foyer]);
-  path('leash-attach',[foyer,foyer],2);
-  path('indoor-walk',[foyer,inside]);
-  path('entry-open',[inside,inside],.8);
-  path('indoor-walk',[inside,door,outside,clearEntry],undefined,'走出家門');
-  path('entry-close',[clearEntry,clearEntry],.8);
+  // `leave` ({brief}) acts out the departure and the way in (journey_leave.js); without it the plain walk through the door.
+  if(leave)leaveOut(path,{...leave,inside,door,outside,clearEntry});
+  else{
+    path('indoor-walk',[P(740,0,350),P(790,0,480),P(900,0,510),foyer]);
+    path('leash-attach',[foyer,foyer],2);
+    path('indoor-walk',[foyer,inside]);
+    path('entry-open',[inside,inside],.8);
+    path('indoor-walk',[inside,door,outside,clearEntry],undefined,'走出家門');
+    path('entry-close',[clearEntry,clearEntry],.8);
+  }
   if(access==='lift'){
     const call=[...W.lift4F],l=CORE.lift,car=P((l.x0+l.x1)/2,0,(l.doorZ0+l.doorZ1)/2),
       arrival=P(car[0],CORE.floorHeights[0],car[2]);
@@ -108,11 +114,14 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     stairs();
     path('indoor-walk',[W.stair4F,outside]);
   }
-  path('entry-open',[outside,outside],.8);
-  path('indoor-walk',[outside,door,inside,foyer],undefined,'回家');
-  path('entry-close',[foyer,foyer],.8);
-  path('leash-release',[foyer,foyer],2);
-  path('indoor-walk',[foyer,P(900,0,510),P(790,0,480),P(740,0,350)],4,'回家');
+  if(leave)leaveBack(path,{...leave,inside,door,outside});
+  else{
+    path('entry-open',[outside,outside],.8);
+    path('indoor-walk',[outside,door,inside,foyer],undefined,'回家');
+    path('entry-close',[foyer,foyer],.8);
+    path('leash-release',[foyer,foyer],2);
+    path('indoor-walk',[foyer,P(900,0,510),P(790,0,480),P(740,0,350)],4,'回家');
+  }
   const outdoorIndex=segments.findIndex(s=>s.type==='outdoor-route');
   const names={'leash-attach':'玄關扣牽繩','leash-release':'玄關解牽繩','entry-open':'開家門','entry-close':'關家門','door':'走到大門','lift-call':'按電梯按鈕','lift-open':'搭電梯','lift-close':'搭電梯','lift':'搭電梯','stairs':'走樓梯',
     courtyard:'庭院',management:'警衛室前',gate:'出大門','outdoor-route':'戶外路線'};
