@@ -178,3 +178,23 @@ test(
     assert.ok(worst < 60, `wrist bend ${worst} at ${at}`);
   },
 );
+test(
+  'asleep, no hand or foot reaches past the daybed',
+  { skip: !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE) },
+  async () => {
+    const m = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+    const nav = createNav(m, () => m.furniture);
+    const { seat } = station('sleep', m.furniture, nav, nav.spawn());
+    const bed = m.furniture.find((f) => f.id === '客廳-2');
+    const { avatar, bone, THREE: T } = await load();
+    for (let i = 1; i <= 240; i++)
+      avatar.update({ visible: true, dt: 1 / 30, x: seat.x, z: seat.y, yaw: seat.yaw, seated: true,
+        seatOffset: seat.seatOffset, life: { id: 'sleep', t: i / 30, weight: 1 } });
+    for (const side of ['l', 'r'])
+      for (const name of ['palm' + side, `fseg-${side}-1-c`, 'foot' + side]) {
+        const p = bone(name).getWorldPosition(new T.Vector3());
+        assert.ok(Math.abs(p.x - bed.x) < bed.w / 2 - 4 && Math.abs(p.z - bed.y) < bed.d / 2 - 4,
+          `${name} ${(p.x - bed.x).toFixed(1)} ${(p.z - bed.y).toFixed(1)}`);
+      }
+  },
+);

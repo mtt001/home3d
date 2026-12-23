@@ -102,8 +102,8 @@ export function sideSleeper(T, root, model, arms) {
   // steep, the fingers dip with it so the wrist stays within 55 degrees.
   const along = new T.Vector3(), flatDir = new T.Vector3(), up = new T.Vector3(), across = new T.Vector3(),
     basis = new T.Matrix4(), WRIST = (55 * Math.PI) / 180;
-  function layHand(weight) {
-    const { fore, palm } = arms.sides.L;
+  function layHand(side, weight) {
+    const { fore, palm } = arms.sides[side];
     along.subVectors(palm.getWorldPosition(wrist), fore.getWorldPosition(direction)).normalize();
     up.set(0, 1, 0);
     // A little bias forward keeps the fingers steady under a vertical forearm.
@@ -120,6 +120,64 @@ export function sideSleeper(T, root, model, arms) {
   const elbow = new T.Vector3(),
     original = new T.Vector3(),
     cross = new T.Vector3();
+  // His night pose, in the seated frame: the lower hand by the pillow, the upper arm folded in front of
+  // his chest, both knees soft with the upper one a little ahead. Blended in as he settles, out as he rises.
+  const rest = {
+    arms: { L: [[-56, 55, 26], [-27, 40, 40]], R: [[-29, 49, 27], [-10, 52, 50]] },
+    // How far each thigh and shin turns from the lying-down motion's own end, in the root frame.
+    legs: [
+      [[-0.031, -0.122, -0.003, 0.992], [0.012, 0.075, -0.033, 0.997]],
+      [[-0.27, -0.002, -0.104, 0.957], [0.021, 0.119, 0.017, 0.993]],
+    ].map((leg) => leg.map((q) => new T.Quaternion(...q).normalize())),
+  };
+  const s = new T.Vector3(), e = new T.Vector3(), w = new T.Vector3(), aim = new T.Vector3(),
+    pole = new T.Vector3(), from = new T.Vector3(), to = new T.Vector3(), tip = new T.Vector3(),
+    spin = new T.Quaternion(), local = new T.Vector3(), from2 = new T.Vector3();
+  const place = (out, [x, h, z]) => root.localToWorld(out.set(x, h - root.position.y, z));
+  function point(bone, child, goal, weight) {
+    bone.getWorldPosition(local);
+    from.subVectors(child, local).normalize();
+    to.subVectors(goal, local).normalize();
+    spin.setFromUnitVectors(from, to);
+    if (weight < 1) spin.slerp(turn.identity(), 1 - weight);
+    return spin;
+  }
+  function sleepArm(side, k) {
+    const { arm, fore, palm } = arms.sides[side];
+    arm.getWorldPosition(s);
+    fore.getWorldPosition(e);
+    palm.getWorldPosition(w);
+    const upper = s.distanceTo(e), lower = e.distanceTo(w);
+    place(aim, rest.arms[side][0]).sub(s);
+    place(pole, rest.arms[side][1]).sub(s);
+    const d = Math.min(upper + lower - 0.01, Math.max(Math.abs(upper - lower) + 0.01, aim.length()));
+    aim.normalize();
+    pole.projectOnPlane(aim).normalize();
+    const cos = Math.min(1, Math.max(-1, (upper * upper + d * d - lower * lower) / (2 * upper * d)));
+    // Turn each bone part of the way towards the finished pose: the elbow cannot flip on the way.
+    const elbowAt = tip.copy(s).addScaledVector(aim, upper * cos).addScaledVector(pole, upper * Math.sqrt(1 - cos * cos));
+    const wristAt = w.copy(s).addScaledVector(aim, d);
+    const bend = from2.subVectors(wristAt, elbowAt);
+    arms.turn(arm, point(arm, e, elbowAt, k));
+    fore.getWorldPosition(e);
+    palm.getWorldPosition(wrist);
+    arms.turn(fore, point(fore, wrist, bend.add(e), k));
+    layHand(side, k);
+  }
+  function sleepLeg(i, k) {
+    const { thigh, shin, foot } = legs[i];
+    shin.worldToLocal(foot.getWorldPosition(tip));
+    for (const [j, bone] of [thigh, shin].entries()) {
+      const frame = root.getWorldQuaternion(palmQ);
+      spin.identity().slerp(rest.legs[i][j], k).premultiply(frame).multiply(hand.copy(frame).invert());
+      arms.turn(bone, spin);
+      // The ankle turns with the leg: the same world rotation, expressed under its own parent.
+      foot.parent.getWorldQuaternion(palmQ);
+      foot.quaternion.premultiply(hand.copy(palmQ).invert().multiply(spin).multiply(palmQ));
+    }
+    foot.position.copy(foot.parent.worldToLocal(shin.localToWorld(tip)));
+    foot.updateMatrixWorld(true);
+  }
   settle.support = (pose) => {
     const { u } = bedMotion(pose);
     const brace = smooth((u - 0.04) / 0.28) * (1 - smooth((u - 0.74) / 0.24)) * pose.weight;
@@ -134,8 +192,15 @@ export function sideSleeper(T, root, model, arms) {
       // The hand only takes its flat finger spread here; it is turned below.
       arms.reachTo(target, 'L', { weight: brace, hand, palmWeight: 0, brace: 1 });
       swivel('L', 1.06 * brace * smooth((u - 0.43) / 0.25));
-      layHand(brace);
+      layHand('L', brace);
     }
+    const lie = smooth((u - 0.5) / 0.5) * pose.weight,
+      curl = smooth((u - 0.45) / 0.55) * pose.weight;
+    // The supporting hand stays on the mattress until it has stopped bracing him.
+    const free = smooth((u - 0.74) / 0.26) * pose.weight;
+    if (free > 0) sleepArm('L', free);
+    if (lie > 0) sleepArm('R', lie);
+    if (curl > 0 && applied) for (let i = 0; i < 2; i++) sleepLeg(i, i ? smooth((u - 0.76) / 0.24) * pose.weight : curl);
     if (pose.id !== 'wake') return;
     const time = pose.t;
     const reach = smooth(time / 0.67) * (1 - smooth((time - 1.05) / 0.93)) * pose.weight;
