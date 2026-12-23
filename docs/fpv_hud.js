@@ -136,6 +136,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .wp-sound input{flex:1;width:0;min-width:46px;height:44px;margin:0;accent-color:#ffbc81;touch-action:none}
     .fpv-hud .wp-sound output{min-width:3em;text-align:right}
     .fpv-hud .workout-panel[hidden]{display:none}
+    /* Four programmes and the menu button share one narrow row. */
+    #stage .fpv-hud .workout-panel .wp-head button{min-width:38px;padding-left:0;padding-right:0}
     .fpv-hud:has(.workout-panel:not([hidden])) .reticle{display:none}
     .fpv-hud .workout-panel .wp-head{padding:2px;font-size:11px;letter-spacing:.04em;color:#ffd9b8;text-transform:uppercase}
     .fpv-hud .workout-panel .wp-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;width:100%;padding:4px 10px;border:1px solid transparent;border-radius:12px;background:rgba(255,255,255,.06);color:#fff4e8;font:600 13px/1.2 system-ui,-apple-system,"PingFang TC",sans-serif;text-align:left;cursor:pointer}
@@ -235,6 +237,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
       <button type="button" data-action="coach" data-move="finish">結束跟練</button>
     </div>
     <div class="wp-review" role="group" aria-label="複習動作" hidden>
+      <button type="button" data-action="coach" data-move="prev" aria-label="上一個動作">上一式</button>
+      <button type="button" data-action="coach" data-move="skip" aria-label="下一個動作">下一式</button>
       <button type="button" data-action="coach" data-move="repeat" aria-label="從頭重做這個動作">本式重來</button>
       <button type="button" data-action="coach" data-move="rate" aria-label="半速示範" aria-pressed="false">慢放 0.5×</button>
     </div>
@@ -481,8 +485,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
       const head=wpanel.querySelector('.wp-head');
       if(head && state.program){
         head.innerHTML=(c ? '<div class="wp-stage"><small>慢跑 '+c.minutes+' 分</small><span></span><progress aria-label="本段進度"></progress></div>'
-          : Object.entries({fitness:'健身',stretch:'拉筋',jog:'超慢跑'}).map(([id,title])=>
-          `<button type="button" data-action="workoutGo" data-move="${id}-set" aria-label="${title}" aria-pressed="${state.program===id}">${title}</button>`
+          : Object.entries({fitness:'健身',stretch:'拉筋',jog:'超慢跑',baduanjin:'舒緩'}).map(([id,title])=>
+          `<button type="button" data-action="workoutGo" data-move="${id}-set" aria-label="${title}" aria-pressed="${state.program===(id==='baduanjin'?'calm':id)}">${title}</button>`
         ).join(''))+'<button type="button" class="wp-menu" aria-label="動作、鏡頭和節拍設定" data-action="workoutMenu"></button>';
         setWorkoutMenu(wpanel.dataset.expanded==='true');
       }
@@ -497,9 +501,10 @@ export function createHUD({ host, getActions = () => ({}) }) {
       const series=wpanel.querySelector?.('.wp-series');
       if(series){
         const fitness=state.program==='fitness';
-        series.hidden=!!c || !fitness && state.program!=='stretch';
-        series.setAttribute?.('aria-label',fitness?'健身課程':'拉筋課程');
-        const choices=fitness ? [['warmup','暖身 5 式','暖身五式，約六分鐘'],['fitness','訓練 8 式','肌力和有氧八式']]
+        series.hidden=!!c || !fitness && state.program!=='stretch' && state.program!=='calm';
+        series.setAttribute?.('aria-label',fitness?'健身課程':state.program==='calm'?'舒緩課程':'拉筋課程');
+        const choices=state.program==='calm' ? [['baduanjin','八段錦 8 式','八段錦，八式'],['dynamic','動態伸展 7 式','動態伸展，七式']]
+          : fitness ? [['warmup','暖身 5 式','暖身五式，約六分鐘'],['fitness','訓練 8 式','肌力和有氧八式']]
           : [['stretch','全身 6 式','全身拉筋，六式'],['mobility','肩髖 4 式','肩髖拉筋，四式']];
         let i=0;
         for(const btn of series.querySelectorAll('button')){

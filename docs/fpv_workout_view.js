@@ -7,8 +7,8 @@ import * as Exercises from './avatar_exercise.js';
 const cache = new Map();
 export function envelope(id) {
   if (cache.has(id)) return cache.get(id);
-  const {FITNESS=[], WARMUP=[], STRETCH=[], MOBILITY=[], movePose, makePose, moveLength} = Exercises;
-  const move = [...FITNESS,...WARMUP,...STRETCH,...MOBILITY].find(m => m.id === id) || {id, seconds:4};
+  const {FITNESS=[], WARMUP=[], STRETCH=[], MOBILITY=[], BADUANJIN=[], DYNAMIC=[], movePose, makePose, moveLength} = Exercises;
+  const move = [...FITNESS,...WARMUP,...STRETCH,...MOBILITY,...BADUANJIN,...DYNAMIC].find(m => m.id === id) || {id, seconds:4};
   const length = moveLength?.(move), span = Number.isFinite(length) ? length : 2;
   const points = [];
   let floor = 0;

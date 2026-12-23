@@ -1192,6 +1192,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       reorient(parts.abdomen, qAim.setFromAxisAngle(tip, .58 * lateral));
       reorient(parts.torso, qAim.setFromAxisAngle(tip, .42 * lateral));
     }
+    // Turning at the waist (八段錦, trunk rotations): the two spine bones share it.
+    if (spec.twist) {
+      reorient(parts.abdomen, qAim.setFromAxisAngle(Y, .5 * spec.twist * w));
+      reorient(parts.torso, qAim.setFromAxisAngle(Y, .5 * spec.twist * w));
+    }
     // The idle clip rolls the shoulders as weight shifts from one leg
     // to the other. Replace only that roll while supporting the torso.
     const support = Math.min(spec.hands?.[0]?.floor ?? 0, spec.hands?.[1]?.floor ?? 0);
@@ -1222,6 +1227,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const chin = Math.atan2(exTmp.dot(exDir), exTmp.dot(exShoulder));
       tip.crossVectors(exDir, exShoulder).normalize();
       reorient(headBone, qAim.setFromAxisAngle(tip, clampNumber(chin, -.4, .4)));
+      // Where he looks: a turn of the head to his left (+) or right, shared with the neck.
+      if (spec.headYaw) {
+        const gaze = clampNumber(spec.headYaw - (spec.twist || 0), -1.2, 1.2) * w;
+        reorient(neckBone, qAim.setFromAxisAngle(Y, .4 * gaze));
+        reorient(headBone, qAim.setFromAxisAngle(Y, .6 * gaze));
+      }
     }
     // Rotate each collarbone about its own joint. The shoulder socket
     // travels around an ellipse while the arm IK keeps the hands relaxed.
