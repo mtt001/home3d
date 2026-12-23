@@ -836,7 +836,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const cycleOut={x:0,lift:0};
   const tailRest=tail.position.y,tailHome=tail.position.clone();
   const express=expression(isSara);
-  let streetLook=0,pairLean=0,pairYaw=0,pairPitch=0,pivotWeight=0,pivotAngle=0;
+  let streetLook=0,pairLean=0,pairYaw=0,pairPitch=0,pivotWeight=0,pivotAngle=0,stepTurn=0,turned=0;
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
     tail.position.copy(tailHome);tail.position.y=tailRest;
@@ -910,6 +910,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const turnRate=previousYaw===null||dt<=0?0:wrapAngle(root.rotation.y-previousYaw)/dt;
     previousYaw=root.rotation.y;
     turn+=(clamp(turnRate,-3,3)-turn)*(1-Math.exp(-dt*7));
+    // Turning (nearly) on the spot: the paws step round instead of the whole dog swivelling on them.
+    const onSpot=(state==='stand'||state==='idle'||moving&&speed<12)&&!pose.sofa&&!pose.activity&&Math.abs(turn)>.45;
+    stepTurn+=((onSpot?1:0)-stepTurn)*(dt>0?1-Math.exp(-dt*(onSpot?12:6)):0);
+    if(pose.standImmediate)stepTurn=0;
+    if(stepTurn>.001)turned-=clamp(turnRate,-7,7)*dt;
+    if(onSpot)standTime=0;
     if(wasFlying&&!flying)impact=.26;
     wasFlying=flying;
     const cushion=Math.sin(Math.PI*impact/.26);
@@ -1086,7 +1092,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
     tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)-turn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
     body.rotation.y=-turn*.034*moveBlend+spineFlex;
-    head.rotation.y+=turn*.109*moveBlend-spineFlex*.8;
+    // The head leads into the turn and the shoulders lean in with speed.
+    head.rotation.y+=clamp(turn*(.1*moveBlend+.09),-.34,.34)*(1-curl)-spineFlex*.8;
+    body.rotation.x-=turn*.022*clamp(speed/75,0,1)*moveBlend;
     root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h,dt,pose);
     if(scratch){
       const tap=Math.sin(elapsed*19);
@@ -1120,11 +1128,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const pivoting=paired&&Number.isFinite(pose.pivot);
     if(pivoting)pivotAngle=pose.pivot;
     pivotWeight+=((pivoting?1:0)-pivotWeight)*(1-Math.exp(-dt*16));
-    if((nest&&beat<6)||pivotWeight>.001){
+    if((nest&&beat<6)||pivotWeight>.001||stepTurn>.001){
       // Alternate diagonal pairs. Counter-rotate around the plan anchor
       // through stance, then return the raised paw to its next footprint.
-      const angle=nest?nesting(beat):pivotAngle,stride=Math.PI/8;
-      const strength=nest?1:pivotWeight;
+      const own=!nest&&stepTurn>pivotWeight;
+      const angle=nest?nesting(beat):own?turned:pivotAngle,stride=Math.PI/8;
+      const strength=nest?1:own?stepTurn:pivotWeight;
       for(const [i,{hip}] of legs.entries()){
         const u=((angle/stride+(i===0||i===3?0:.5))%1+1)%1;
         const swing=Math.max(0,(u-.5)*2);
@@ -1142,7 +1151,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     for(let i=0;i<4;i++){
       const {hip,front,planted}=legs[i];
       const step=recovery[i];
-      const onFoot=moving&&moveBlend>.3&&!flying&&!crouch&&folded<.01;
+      const onFoot=moving&&stepTurn<.1&&moveBlend>.3&&!flying&&!crouch&&folded<.01;
       if(!onFoot){contacts[i]=false;step.t=0;continue;}
       const drop=soleDrop(i,legs[i].swing),floorY=root.position.y+.1;
       hip.updateMatrix();
