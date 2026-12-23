@@ -25,6 +25,20 @@ export function houseSound(win = globalThis.window, doc = globalThis.document) {
   return {
     get humming() { return !!hum; },
     stop,
+    /** Two soft notes, the way a phone on silent-ish rings. */
+    ring() {
+      if (quiet() || !context()) return;
+      for (const [hz, at] of [[880, 0], [1175, 0.16]]) {
+        const tone = ctx.createOscillator(), gain = ctx.createGain(), t = ctx.currentTime + at;
+        tone.frequency.value = hz;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.02, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        tone.connect(gain).connect(ctx.destination);
+        tone.start(t);
+        tone.stop(t + 0.32);
+      }
+    },
     /** The motor: filtered noise, quiet. */
     motor(on) {
       if (!on || quiet()) return stop();
@@ -98,10 +112,25 @@ export function houseLife({ sound = houseSound() } = {}) {
     const spot = beat.sweep > 0.3 ? ahead(stop.end, stop.yaw, 92, side * 34) : ahead(stop.end, stop.yaw, 62, side * 40);
     move(MAGGIE, spot, 150);
   }
+  let rung = -1;
+  function phone(pose) {
+    if (pose.t >= 2.4) return;
+    const n = Math.floor(pose.t / 0.9);
+    if (n === rung) return;
+    rung = n;
+    sound.ring();
+    if (pose.end) brain?.lookUp?.({ ...pose.end, height: 120 }, 4);
+  }
   return {
     get dogs() { return tokens; },
     tick(dt, pose, dogBrain) {
-      const id = pose?.weight > 0.5 ? pose.id : null;
+      const id = pose && (pose.weight > 0.5 || pose.id === 'phone' && pose.weight > 0) ? pose.id : null;
+      if (id === 'phone') {
+        brain = dogBrain;
+        phone(pose);
+        return;
+      }
+      rung = -1;
       if (id !== 'vacuum') {
         if (!running) return;
         running = false;
