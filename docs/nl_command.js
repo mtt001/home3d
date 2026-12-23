@@ -5,6 +5,8 @@ import {understand,idea,speak,createCompanion} from './companion.js';
 import {wanderPlay,afterPet} from './nl_actions.js';
 import {installActivities} from './activity_panel.js';
 import {read,createPlans,planCard} from './activity_plan.js';
+import {sense} from './voice_sense.js';
+import {examples,sayList} from './voice_examples.js';
 
 export function install(ctx){
   ctx.fpv.setWanderPlay?.(wanderPlay(ctx));
@@ -43,6 +45,7 @@ export function install(ctx){
     output.after(tools);
     input.placeholder='瑪吉過來・今天做什麼運動？';
   }
+  const moment=()=>({room:ctx.fpv.currentRoom,walking:!!globalThis.document?.body?.classList?.contains('journey-active')});
   function interpret(text,dog=choice){
     if(plans.active&&/^(?:跳過(?:這一?步)?|下一步)$/.test(text))return {steps:[{kind:'skip-step',label:'跳過'}]};
     if(speechGuard(text)==='meal')return {options:guardedSpeech([text]).choices,error:'誰要吃飯？'};
@@ -100,12 +103,14 @@ export function install(ctx){
     }else if(result.ask){
       ['瑪吉 Maggie','莎拉 Sara','兩隻 Both'].forEach((name,i)=>button(choices,name,()=>fill(text,i)));
     }else if(enabled&&!text){
-      for(const example of last?['再一次',...(last.at(-1).dog!=null?[last.at(-1).dog===1?'換瑪吉':'換莎拉']:[])]:['瑪吉過來','打開電視','拉窗簾','開燈'])
+      if(last)for(const example of ['再一次',...(last.at(-1).dog!=null?[last.at(-1).dog===1?'換瑪吉':'換莎拉']:[])])
         button(choices,example,()=>fill(example));
+      const title=document.createElement('small');title.textContent='可以這樣說';choices.append(title);
+      for(const example of examples(moment()))button(choices,example,()=>{fill(example);panel.requestSubmit?.();});
     }else if(!result.steps){
       const prefix=text.match(/^.*(?:再|然後|\bthen\s+)/i)?.[0]||'';
       const hints=enabled?homeHints(text.slice(prefix.length)):[];
-      for(const example of hints.length?hints:suggest(text))button(choices,example,()=>fill(prefix+example));
+      for(const example of hints.length?hints:sense(text)?.choices??suggest(text))button(choices,example,()=>fill(prefix+example));
     }
   }
   function show(open){
@@ -179,7 +184,9 @@ export function install(ctx){
         return guess?.result?guess:{choices:['瑪吉','莎拉','兩隻狗'].map(n=>n+text),why:'哪一隻狗？'};
       }
     }
-    return matcher?.(said,interpret)||{};
+    const heardAs=matcher?.(said,interpret);
+    // How things are, not an order: offer what one would do about it.
+    return heardAs?.result?heardAs:sense(said[0])||heardAs||{};
   }
   if(Speech&&(!enabled||'processLocally' in Speech.prototype)){
     if(enabled)voice.querySelector('summary').textContent='本機語音輸入・Voice';
@@ -223,7 +230,13 @@ export function install(ctx){
     hudTitle.textContent=title;hudPlan.textContent=plan;hudState.textContent=state;
     hudPlan.hidden=!plan;hudState.hidden=!state;
   };
-  const idle=()=>{clearTimeout(hudTimer);clearInterval(watch);if(listening)hudShow('listen','🎙️ 聆聽中…',IDLE_HINT);else hud.hidden=true;};
+  let tips;   // 「可以這樣說」
+  const idle=()=>{
+    clearTimeout(hudTimer);clearInterval(watch);
+    if(!listening){hud.hidden=true;tips?.hide();return;}
+    hudShow('listen','🎙️ 聆聽中…',IDLE_HINT);
+    if(tips)button(hudPlan,'可以這樣說',()=>tips.toggle());
+  };
   const later=(ms)=>{clearTimeout(hudTimer);hudTimer=setTimeout(idle,ms);};
   const say=(text,ms=3200,mode='note')=>{hudShow(mode,text);later(ms);};
   const paintMic=()=>{
@@ -241,6 +254,7 @@ export function install(ctx){
   function heard(said){
     said=[said].flat().map(t=>t.trim()).filter(Boolean);
     const text=said[0];if(!text||echo(text))return;
+    tips?.hide();
     const many=chain(text);
     const {result,choices:near,why}=many?.steps?{result:many}:many?{choices:[],why:many.error}:resolve(said);
     clearInterval(watch);
@@ -352,7 +366,7 @@ export function install(ctx){
     }).observe(document.body,{attributes:true,attributeFilter:['class']});
   }
   dock.querySelector('nav').lastElementChild.before(trigger);
-  if(mic){trigger.after(mic);ctx.stage.append(hud);dock.classList.add('with-mic');}
+  if(mic){trigger.after(mic);ctx.stage.append(hud);dock.classList.add('with-mic');tips=sayList(ctx.stage,moment,text=>globalThis.__heard(text));}
   dock.prepend(panel);
   dock.classList.add('with-command');
 }
