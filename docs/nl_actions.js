@@ -186,7 +186,7 @@ export function dogPet(step,ctx,ticket){
   // Feeding and walks are never broken into.
   const phase=play.game?.phase,was=fpv.ownerActivity?.id;
   if(was==='feed'||['supper','meal','full'].includes(phase))return ticket.fail('正在餵飯，吃完再摸');
-  if(fpv.leashed||ctx.brain?.()?.guiding)return ticket.fail('正在散步，回到家再摸');
+  if(fpv.leashed||ctx.brain?.()?.guiding)return ticket.fail('正在散步，回家後再摸');
   // What he was doing (the iPad, the TV, a book) goes on afterwards; a stop or a new command does not.
   const resume=()=>{
     if(was==='tv')fpv.runOwnerCommand?.('tv');else if(was)fpv.startScene?.(was,'繼續剛才的事');
