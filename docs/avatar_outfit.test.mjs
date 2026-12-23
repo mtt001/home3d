@@ -106,7 +106,7 @@ test('photo outfit: grey cap on the head, black day pack on the back, belt and s
 test('the rig exposes setGear and hides the pack while seated', async () => {
   const { readFile } = await import('node:fs/promises');
   const rig = await readFile(new URL('./avatar_rig.js', import.meta.url), 'utf8');
-  assert.match(rig, /function setGear\(\{ cap, pack \} = \{\}\)/);
+  assert.match(rig, /function setGear\(\{ cap, pack, shoes \} = \{\}\)/);
   assert.match(rig, /gearMeshes\.pack\.visible = gearWanted\.pack && !seated/);
   assert.match(rig, /const api = \{ root, load, update, hide, setGear,/);
 });

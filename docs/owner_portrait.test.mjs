@@ -107,7 +107,7 @@ test('the white cap is worn on walks only, and the hair is pressed under it (own
   const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
   assert.match(read('./world/journey_player.js'), /avatar\.setGear\?\.\(\{cap:true\}\)/);
   assert.match(read('./world_core.js'), /avatar\.setGear\?\.\(\{cap:true\}\)/);
-  assert.match(read('./fpv.js'), /avatar\.setGear\?\.\(\{cap:false, pack:false\}\)/);
+  assert.match(read('./fpv.js'), /avatar\.setGear\?\.\(\{cap:false, pack:false, shoes:false\}\)/);
   assert.match(read('./avatar_rig.js'), /gearMeshes\.hair\.value = gearWanted\.cap \? 1 : 0/);
   // The crown and the press-down in the shader are the same ellipsoid.
   const [, k, tall] = read('./avatar_outfit.js').match(/const k = ([\d.]+), tall = ([\d.]+)/);
