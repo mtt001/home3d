@@ -424,7 +424,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const slider=M.openings.find(o=>o.type==='slide'&&o.name?.startsWith('廚房'));
   // Centre of the open leaf, 55 cm back inside the aisle.
   const aisleX=slider&&(slider.x0+3*slider.x1)/4-cx, aisleZ=slider&&slider.y0+55-cy;
-  let coffeeExit=false;
+  let kitchenExit=false;
   const lensState={weight:0,cut:false,clip:lensRoom};
   let lensOrbit='', viewSteered=false;
   // Standing or seated and left alone: a spot that holds his face and the dogs with him (camera_family.js).
@@ -1337,15 +1337,15 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       // Keep following as he puts down the remote or coffee. Holding the
       // old shot until he was walking forced a reverse angle in one frame.
       const sceneId=life.pose?.id;
-      const follow=sceneId==='pad'||sceneId==='desk'||(life.holding&&(sceneId==='tv'||sceneId==='coffee'));
+      const follow=sceneId==='pad'||sceneId==='desk'||sceneId==='wash'||life.scene==='tv'||(life.holding&&sceneId==='coffee');
       lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut&&!follow||reducedMotion.matches;
       lensOrbit=orbitNow;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
       // Look down the galley as he turns. Orbiting behind him here crosses
       // the sliding screen before he has even reached the opening.
-      if(sceneId)coffeeExit=!!slider&&sceneId==='coffee';
-      if(coffeeExit&&(chosen||steering||petView||!smartCamera||!inRoom(anchor.x,anchor.y,kitchen)))coffeeExit=false;
-      if(coffeeExit&&!sceneId){
+      if(sceneId)kitchenExit=!!slider&&(sceneId==='coffee'||sceneId==='wash');
+      if(kitchenExit&&(chosen||steering||hold||petView||!smartCamera||!inRoom(anchor.x,anchor.y,kitchen)))kitchenExit=false;
+      if(kitchenExit&&!sceneId){
         lensEye.set(Math.min(x+135,aisleX),180,Math.max(z-24,aisleZ));
         lensAim.set(x,112,z);
       }
@@ -1356,7 +1356,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       camera.lookAt(lensAim);
       shownAim.copy(lensAim);
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
-      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&!hold&&!steering&&!walking&&!route.length&&!petView&&
+      // At the sofa the dog orbit can move behind the tiled wall. Keep the shared shot.
+      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&!hold&&!steering&&!walking&&!route.length&&!petView&&
         !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
       if(shot){
         glide.reset();   // the cut back to him is clean too

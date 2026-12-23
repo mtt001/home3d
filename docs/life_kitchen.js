@@ -13,7 +13,7 @@ import { makeMilk, milkSip } from './life_milk.js';
 import { makePour, pots, watering, PLANTER_Z } from './life_pour.js';
 import { finishEnabled } from './life_sink_finish.js';
 import { movePlate } from './life_plates.js';
-import { action, pulse, stir, smooth,FRIDGE_STAND} from './life_story.js';
+import { action, rinseFlow, pulse, stir, smooth,FRIDGE_STAND} from './life_story.js';
 import { coffeeProps } from './kitchen_coffee.js';
 export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }) {
   const enamel = 0xe7edef,
@@ -171,8 +171,11 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
         plate.position.set(0,4.5,-3);
       }
     };
-    wash.prepare = (_time, points, _arms, _weight, pose) => {
-      if (pose && !pose.washBowl) points[0] = [-7, 34, 96];
+    wash.prepare = (time, points, _arms, _weight, pose) => {
+      if (!pose || pose.washBowl) return;
+      // Offer the plate towards the tap, then draw it back for the sponge.
+      const rinse = rinseFlow(time);
+      points[0] = [-7 + 2 * Math.sin(time * 0.87), 34 + 5 * rinse, 96 - 2 * rinse];
     };
     wash.panGrip = (_time, _contact, pose) => {
       if (pose?.washBowl) return undefined;

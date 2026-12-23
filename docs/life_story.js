@@ -38,6 +38,7 @@ export function stir(seconds) {
   const flight = clamp01((u - 0.38) / 0.52);
   return { lift, tip, toss: active * 4 * flight * (1 - flight) };
 }
+export const rinseFlow = seconds => pulse(seconds % 14, 4, 13);
 export function action(id, seconds) {
   const t = seconds % 14;
   return {
@@ -46,7 +47,7 @@ export function action(id, seconds) {
     drawer: pulse(t, 1, 5, 1),
     pour: pulse(t, 3, 6) + pulse(t, 8, 11),
     side: pulse(t, 6, 14, 2),
-    rinse: pulse(t, 4, 13),
+    rinse: rinseFlow(seconds),
     t,
   };
 }
