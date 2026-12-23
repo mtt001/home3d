@@ -2,7 +2,10 @@
 // originals stay in their parents, so moving doors, picks and material fades
 // keep their identity. Restore masks even when a renderer throws.
 export function createFrameInstances(T,scene){
-  const cube=new T.BoxGeometry(),sizes=new WeakMap(),pool=new Map(),masked=[],masks=[],bounds=new T.Box3();
+  const cube=new T.BoxGeometry(),sizes=new WeakMap(),pool=new Map(),bounds=new T.Box3();
+  // Lists are counted, not emptied: an emptied array is grown again every frame.
+  const masked=[],masks=[];
+  let hidden=0;
   const frustum=new T.Frustum(),matrix=new T.Matrix4(),part=new T.Matrix4();
   const tint=new T.Color(),white=new T.Color(),prototype=T.Object3D.prototype;
   let epoch=0;
@@ -30,16 +33,22 @@ export function createFrameInstances(T,scene){
   const matrices=span(),colors=span(),rgb=[0,0,0];
   // Dynamic pedestrians and traffic may move within one InstancedMesh.
   // Do not reuse bounds from the previous instance buffer.
-  const versions=new WeakMap();
+  const versions=new WeakMap(),drawn=new WeakMap();
   function outside(o){
     const g=o.geometry,shape=o.isInstancedMesh?o:g;
-    const stamp=o.isInstancedMesh?[g.attributes.position.version,o.instanceMatrix.version,o.count].join('/'):g.attributes.position.version;
-    if(versions.get(shape)!==stamp||!shape.boundingBox){
+    const position=g.attributes.position.version;
+    let changed=versions.get(shape)!==position;
+    if(o.isInstancedMesh){
+      let last=drawn.get(shape);
+      if(!last){drawn.set(shape,last={matrix:-1,count:-1});changed=true;}
+      if(last.matrix!==o.instanceMatrix.version||last.count!==o.count){last.matrix=o.instanceMatrix.version;last.count=o.count;changed=true;}
+    }
+    if(changed||!shape.boundingBox){
       if(versions.get(g)!==g.attributes.position.version){
         g.computeBoundingBox();versions.set(g,g.attributes.position.version);
       }
       if(o.isInstancedMesh)o.computeBoundingBox();
-      versions.set(shape,stamp);
+      versions.set(shape,position);
     }
     return !frustum.intersectsBox(bounds.copy(shape.boundingBox).applyMatrix4(o.matrixWorld));
   }
@@ -56,22 +65,30 @@ export function createFrameInstances(T,scene){
     return frustum.intersectsSphere(sphere);
   }
   const solid=new T.DodecahedronGeometry(1,1);
+  // The two checks live apart from size(): the functions inside them would make
+  // every call of size() keep its variables on the heap, for every box, every frame.
   function size(g){
     if(g.type==='DodecahedronGeometry'&&g.parameters.detail===1&&!g.index){
-      const r=g.parameters.radius,a=g.attributes,old=sizes.get(g);
-      if(old&&old.version===a.position.version)return old.size;
-      // Compare attributes as the constructor type survives arbitrary edits.
-      const valid=r>0&&['position','normal','uv'].every(name=>{
-        const src=a[name]?.array,ref=solid.attributes[name].array;
-        const scale=name==='position'?r:1;
-        return src?.length===ref.length&&ref.every((v,i)=>Math.abs(src[i]-v*scale)<1e-6*scale);
-      });
-      const size=valid?new T.Vector3(r,r,r):null;
-      sizes.set(g,{version:a.position.version,size});return size;
+      const old=sizes.get(g);
+      return old&&old.version===g.attributes.position.version?old.size:foliage(g);
     }
     if(g.type!=='BoxGeometry')return null;
-    const a=g.attributes,old=sizes.get(g);
-    if(old&&old.version===a.position.version)return old.size;
+    const old=sizes.get(g);
+    return old&&old.version===g.attributes.position.version?old.size:box(g);
+  }
+  function foliage(g){
+    const r=g.parameters.radius,a=g.attributes;
+    // Compare attributes as the constructor type survives arbitrary edits.
+    const valid=r>0&&['position','normal','uv'].every(name=>{
+      const src=a[name]?.array,ref=solid.attributes[name].array;
+      const scale=name==='position'?r:1;
+      return src?.length===ref.length&&ref.every((v,i)=>Math.abs(src[i]-v*scale)<1e-6*scale);
+    });
+    const size=valid?new T.Vector3(r,r,r):null;
+    sizes.set(g,{version:a.position.version,size});return size;
+  }
+  function box(g){
+    const a=g.attributes;
     const {width:x,height:y,depth:z}=g.parameters;
     const valid=x>0&&y>0&&z>0&&g.index?.count===36&&a.position.count===24&&
       ['position','normal','uv','index'].every(key=>{
@@ -83,6 +100,10 @@ export function createFrameInstances(T,scene){
     const size=valid?new T.Vector3(x,y,z):null;
     sizes.set(g,{version:a.position.version,size});return size;
   }
+  // Every box is asked for its batch name on every frame. Building that string anew
+  // each time was most of the page's garbage, so a mesh keeps the last one and it is
+  // rebuilt only when one of the values in it has changed.
+  const names=new WeakMap(),now=[];
   function key(o,m,shadows){
     // Plaster shares a single Standard material and roughness texture.
     // Opaque clones can share a batch only when their PBR settings agree.
@@ -92,21 +113,33 @@ export function createFrameInstances(T,scene){
        m.normalMap||m.bumpMap||m.lightMap||m.aoMap||m.emissiveMap||m.envMap||m.specularMap||
        m.displacementMap||m.clippingPlanes||m.onBeforeCompile!==T.Material.prototype.onBeforeCompile||
        m.blending!==T.NormalBlending||m.stencilWrite||m.userData?.seasonal)return;
-    return [o.geometry.type,m.type,plaster? [m.roughnessMap?.uuid,m.roughness,m.metalness,m.envMapIntensity,o.receiveShadow].join():null,m.map?.uuid,m.side,m.shadowSide,m.opacity,m.depthTest,m.depthWrite,m.depthFunc,
-      m.colorWrite,m.polygonOffset,m.polygonOffsetFactor,m.polygonOffsetUnits,m.fog,m.flatShading,
-      m.toneMapped,m.emissive?.r,m.emissive?.g,m.emissive?.b,m.emissiveIntensity,m.specular?.r,m.specular?.g,m.specular?.b,m.shininess,
-      o.renderOrder,o.layers.mask,shadows&&o.castShadow,shadows&&o.receiveShadow].join('|');
+    let n=0;
+    now[n++]=o.geometry.type;now[n++]=m.type;
+    now[n++]=plaster?m.roughnessMap?.uuid:null;now[n++]=plaster?m.roughness:null;now[n++]=plaster?m.metalness:null;
+    now[n++]=plaster?m.envMapIntensity:null;now[n++]=plaster?o.receiveShadow:null;
+    now[n++]=m.map?.uuid;now[n++]=m.side;now[n++]=m.shadowSide;now[n++]=m.opacity;now[n++]=m.depthTest;now[n++]=m.depthWrite;now[n++]=m.depthFunc;
+    now[n++]=m.colorWrite;now[n++]=m.polygonOffset;now[n++]=m.polygonOffsetFactor;now[n++]=m.polygonOffsetUnits;now[n++]=m.fog;now[n++]=m.flatShading;
+    now[n++]=m.toneMapped;now[n++]=m.emissive?.r;now[n++]=m.emissive?.g;now[n++]=m.emissive?.b;now[n++]=m.emissiveIntensity;
+    now[n++]=m.specular?.r;now[n++]=m.specular?.g;now[n++]=m.specular?.b;now[n++]=m.shininess;
+    now[n++]=o.renderOrder;now[n++]=o.layers.mask;now[n++]=shadows&&o.castShadow;now[n++]=shadows&&o.receiveShadow;
+    let last=names.get(o);
+    if(!last){last={values:[],name:''};names.set(o,last);}
+    const values=last.values;
+    let same=values.length===n;
+    for(let i=0;same&&i<n;i++)same=Object.is(values[i],now[i]);
+    if(!same){for(let i=0;i<n;i++)values[i]=now[i];last.name=values.join('|');}
+    return last.name;
   }
   function release(b){
     if(!b.mesh)return;
     scene.remove(b.mesh);b.mesh.material.dispose();b.mesh.dispose();
   }
   function end(){
-    for(let i=0;i<masked.length;i++)masked[i].layers.mask=masks[i];
-    masks.length=masked.length=0;
+    for(let i=0;i<hidden;i++)masked[i].layers.mask=masks[i];
+    hidden=0;
     for(const b of pool.values())if(b.mesh?.visible){b.mesh.visible=false;scene.remove(b.mesh);}
   }
-  function mask(o){masks.push(o.layers.mask);masked.push(o);o.layers.mask=0;}
+  function mask(o){masks[hidden]=o.layers.mask;masked[hidden++]=o;o.layers.mask=0;}
   function begin(camera,shadows=false){
     epoch++;
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -126,12 +159,14 @@ export function createFrameInstances(T,scene){
       const k=key(o,o.material,shadows);
       if(!k)return;
       let b=pool.get(k);
-      if(!b){b={items:[],count:0};pool.set(k,b);}
-      b.epoch=epoch;b.items.push(o);b.count+=o.isInstancedMesh?o.count:1;
+      if(!b){b={items:[],used:0,count:0};pool.set(k,b);}
+      b.epoch=epoch;b.items[b.used++]=o;b.count+=o.isInstancedMesh?o.count:1;
     });
     for(const [k,b] of pool){
       if(epoch-b.epoch>60){release(b);pool.delete(k);continue;}
-      if(b.items.length>1&&b.count>0){
+      // Forget meshes that left this batch, so that they can be freed.
+      if(b.items.length>b.used)b.items.length=b.used;
+      if(b.used>1&&b.count>0){
         const first=b.items[0];
         if(!b.mesh||b.mesh.instanceMatrix.count<b.count){
           release(b);
@@ -167,10 +202,10 @@ export function createFrameInstances(T,scene){
         matrices.send(mesh.instanceMatrix);colors.send(mesh.instanceColor);
         mesh.visible=i>0;if(i)scene.add(mesh);
       }
-      b.items.length=0;b.count=0;
+      b.used=0;b.count=0;
     }
   }
   const partColor=new T.Color();
-  function dispose(){end();for(const b of pool.values())release(b);pool.clear();cube.dispose();solid.dispose();}
+  function dispose(){end();masked.length=masks.length=0;for(const b of pool.values())release(b);pool.clear();cube.dispose();solid.dispose();}
   return {begin,end,dispose};
 }
