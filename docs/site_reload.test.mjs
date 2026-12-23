@@ -24,3 +24,27 @@ test('reload clicks are consumed once and leave room beside indoor transport con
   assert.match(js,/event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*reloadLatest\(\);/);
   assert.match(css,/#stage \.six \.transport\{right:0;margin-right:64px\}/);
 });
+
+import {runInNewContext} from 'node:vm';
+
+test('two quick activity taps reload once, preserving device mode and using the live revision',async()=>{
+  let click, target, prevented=0, stopped=0;
+  const navigations=[];
+  const stage={append(button){target=button}};
+  const document={
+    getElementById:id=>id==='stage'?stage:null,
+    createElement:()=>({setAttribute(){},classList:{add(){}},addEventListener(type,fn){if(type==='click')click=fn}}),
+    addEventListener(){}
+  };
+  runInNewContext(read('./site_reload.js'),{
+    document,window:{},URL,setInterval(){},performance:{getEntriesByType:()=>[]},
+    location:{href:'https://example.org/?device=ipad13&v=old',replace:href=>navigations.push(href)},
+    fetch:async()=>({ok:true,json:async()=>({sha:'abcdef1234567'})})
+  });
+  assert.equal(target.id,'stageReload');
+  const event={preventDefault(){prevented++},stopPropagation(){stopped++}};
+  click(event);click(event);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual([prevented,stopped],[2,2]);
+  assert.deepEqual(navigations,['https://example.org/?device=ipad13&v=abcdef1']);
+});

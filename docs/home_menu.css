@@ -44,7 +44,7 @@
   #stage .six nav button{flex-direction:column;gap:1px;font-size:14px}
   #stage .six section{width:clamp(162px,35%,245px);padding:8px;top:60px;max-height:calc(100% - var(--btn) - 80px)}
   #stage .six :is(.now,.transport){min-height:48px;gap:0;padding:2px 4px;font-size:14px}
-  #stage .six .now{max-width:45%;padding-inline:9px}
+  #stage .six .now{max-width:min(45%,calc(100% - 220px));padding-inline:9px}
   #stage .six .transport button,#stage .six :is(.now span,.transport button+button){padding:0 5px;margin:0}
   #stage .six .who{padding:2px}
 }

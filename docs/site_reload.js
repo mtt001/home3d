@@ -2,7 +2,7 @@
 // Also lights a dot on the button when a newer build is live.
 const button = document.getElementById('siteReload');
 // Full screen hides the page header and its reload button (owner 12/22, iPad), so
-// the stage carries its own. CSS shows it only while the stage fills the screen.
+// the stage carries its own. It stays available during activities as well.
 const stage = document.getElementById('stage');
 const inside = stage && document.createElement('button');
 if (inside) {
