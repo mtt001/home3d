@@ -790,7 +790,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
   const rollUp=new THREE.Vector3(),rollInverse=new THREE.Matrix4();
   let gallop=0,trot=0,turn=0,previousYaw=null,wasFlying=false,impact=0;
-  // Transverse gallop: hind pair, suspension, fore pair, suspension.
+  // Transverse gallop: fore pair, suspension, hind pair, suspension.
   // Same lead side front and rear. Interpolate unwrapped offsets so
   // changing speed cannot swap a leg by a full revolution.
   const GALLOP=[0,2*Math.PI-.82,Math.PI,Math.PI-.82];
@@ -799,7 +799,34 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // speed fallback below both advance the phase by distance. A trotting leg spends half the
   // cycle on the ground; during that half the paw sweeps back exactly as far as the body moves
   // forward, so it never slides. In the other half it swings forward on a raised arc.
-  const STRIDE_CM=F.strideCm, DUTY=.5;
+  const STRIDE_CM=F.strideCm;
+  // Stance share of the cycle: walk (four-beat, mostly on the ground), trot, gallop.
+  const WALK_DUTY=.62, TROT_DUTY=.48, GALLOP_DUTY=.29;
+  // Short legs, quick steps: the stride grows with speed (27 cm ambling, 35 at the guided 75 cm/s,
+  // about 60 flat out). 瑪吉 steps a touch quicker than 莎拉.
+  const gaitLength=v=>(v<=75?20+.2*v:Math.min(60,35+.3*(v-75)))*(isSara?1.04:.96);
+  let strideNow=gaitLength(0);
+  // How far the toes hang below the pad point at each swing angle, per leg, so a planted paw
+  // sits on the floor instead of through it. Filled once per geometry (the sculpt loads later).
+  const SOLE_STEPS=13,SOLE_MAX=.9,soles=legs.map(()=>({skin:null,drop:new Float32Array(SOLE_STEPS),ready:false}));
+  const solePoint=new THREE.Vector3();
+  function soleDrop(i,theta){
+    const leg=legs[i],table=soles[i];
+    if(!table.ready||table.skin!==leg.skin){
+      const {hip,front}=leg,rz=hip.rotation.z,rx=hip.rotation.x,sy=hip.scale.y;
+      for(let k=0;k<SOLE_STEPS;k++){
+        const a=(k/(SOLE_STEPS-1)*2-1)*SOLE_MAX;
+        hip.rotation.z=a;hip.rotation.x=0;hip.scale.y=1/Math.cos(a);
+        const low=minLegY(hip);
+        solePoint.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
+        table.drop[k]=Number.isFinite(low)?solePoint.y-low:0;
+      }
+      hip.rotation.z=rz;hip.rotation.x=rx;hip.scale.y=sy;hip.updateWorldMatrix(false,true);
+      table.skin=leg.skin;table.ready=true;
+    }
+    const u=(clamp(theta/SOLE_MAX,-1,1)+1)/2*(SOLE_STEPS-1),k=Math.min(SOLE_STEPS-2,Math.floor(u));
+    return table.drop[k]+(table.drop[k+1]-table.drop[k])*(u-k);
+  }
   const legCycle=(angle,out,duty)=>{
     const u=((angle/(Math.PI*2))%1+1)%1;
     if(u<duty){out.x=1-2*u/duty;out.lift=0;}
@@ -865,15 +892,20 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // The gait accumulates the caller's phase (brain or journey distance), so feet stay in
     // step with travel; stairs run it at half rate.
     const rate=1-.5*stairsBlend;
+    // The caller advances the phase once per `fed` cm; the dog's own stride decides how many of
+    // its cycles that distance is.
+    const fed=Number.isFinite(pose.stride)&&pose.stride>0?pose.stride:STRIDE_CM;
+    strideNow+=(Math.max(gaitLength(speed),fed>STRIDE_CM?fed:0)-strideNow)*(1-Math.exp(-dt*6));
+    const cadence=rate*fed/strideNow;
     if(Number.isFinite(pose.phase)) {
-      if(lastPoseGait===null) gaitAcc=pose.phase; else gaitAcc+=wrapAngle(pose.phase-lastPoseGait)*rate;
+      if(lastPoseGait===null) gaitAcc=pose.phase; else gaitAcc+=wrapAngle(pose.phase-lastPoseGait)*cadence;
       lastPoseGait=pose.phase;
-    } else { lastPoseGait=null; gaitAcc+=dt*(speed>0?speed*Math.PI*2/F.strideCm:1.45)*rate; }
+    } else { lastPoseGait=null; gaitAcc+=dt*(speed>0?speed*Math.PI*2/strideNow*rate:1.45*rate); }
     const gait=gaitAcc;
     trot+=(smoothstep(50,56,speed)-trot)*(1-Math.exp(-dt*9));
     const sprint=expressive && state==='chase' ? smoothstep(86,128,speed)*(1-stairsBlend) : 0;
     gallop+=(sprint-gallop)*(1-Math.exp(-dt*8));
-    const duty=DUTY-.21*gallop;
+    const duty=WALK_DUTY+(TROT_DUTY-WALK_DUTY)*trot*(1-gallop)+(GALLOP_DUTY-WALK_DUTY)*gallop;
     root.userData.gait=moving?(gallop>.5?'gallop':trot>.5?'trot':'walk'):'idle';
     const turnRate=previousYaw===null||dt<=0?0:wrapAngle(root.rotation.y-previousYaw)/dt;
     previousYaw=root.rotation.y;
@@ -884,9 +916,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     impact=Math.max(0,impact-dt);
     moveBlend+=((moving?1:0)-moveBlend)*(dt>0?1-Math.exp(-dt*8):0);
     if(pose.standImmediate) moveBlend=stairsBlend=0;
-    // At fast playback the journey draws a longer stride (pose.stride, cm per cycle) so the cadence stays readable.
-    const strideCm=Number.isFinite(pose.stride)&&pose.stride>0?pose.stride:STRIDE_CM;
-    const reach=strideCm*duty/2*(1+.25*stairsBlend);
+    const reach=strideNow*duty/2*(1+.25*stairsBlend);
     const stretchAmount=state==='stretch'?1:0;
     const posed=poseTargets[state==='rest'?'down':state]||poseTargets.stand;
     const targets={
@@ -945,6 +975,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
       footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
+      leg.swing=theta;leg.raised=c.lift;
     });
     // Excitement drives the wag rate and amplitude. The brain may supply it; otherwise it follows the state.
     const target0=pose.viewTarget;
@@ -1111,11 +1142,20 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     for(let i=0;i<4;i++){
       const {hip,front,planted}=legs[i];
       const step=recovery[i];
-      if(!planted){contacts[i]=false;step.t=0;continue;}
+      const onFoot=moving&&moveBlend>.3&&!flying&&!crouch&&folded<.01;
+      if(!onFoot){contacts[i]=false;step.t=0;continue;}
+      const drop=soleDrop(i,legs[i].swing),floorY=root.position.y+.1;
       hip.updateMatrix();
       paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
+      if(!planted){
+        contacts[i]=false;step.t=0;
+        // A swinging paw clears the ground.
+        const under=floorY+drop+2.2*legs[i].raised*moveBlend-paw.y;
+        if(under>0){targetPaw.copy(paw);targetPaw.y+=under;hip.position.add(targetPaw.applyMatrix4(toBody).sub(paw.applyMatrix4(toBody)));}
+        continue;
+      }
       const lock=locks[i];
-      if(contacts[i]&&lock.distanceToSquared(paw)>16)step.t=.1;
+      if(contacts[i]&&(lock.x-paw.x)**2+(lock.z-paw.z)**2>30)step.t=.1;
       if(step.t>0){
         contacts[i]=false;
         const t=1-step.t/.1;
@@ -1126,9 +1166,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
       if(!contacts[i])lock.copy(paw);
       contacts[i]=true;
-      lock.y=root.position.y+.42;
+      lock.y=floorY+drop;
       targetPaw.copy(lock).applyMatrix4(toBody);
-      step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,3.5);
+      step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,6);
       hip.position.add(step.offset);
     }
     // The seat elevation is already on root. Keep the pads still as the
