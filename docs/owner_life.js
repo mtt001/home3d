@@ -352,7 +352,7 @@ const exchangeRadius=66;
 const bowlDistance=46;
 const bowlView=feedOptions.get('lifeBowlView')!=='off';
 const framing={...frames,
-  coffee:[-1.54,119],read:[-.7,94],desk:[1.6,82],water:[1.2,99],
+  coffee:[-1.15,119],read:[-.7,94],desk:[1.6,82],water:[1.2,99],
   pad:[-.7,94],stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
 };
 // The indoor camera is 73° tall; keep the top of his head within 33° of the aim.
@@ -420,9 +420,9 @@ export function direct(view,p,walls,pose,still=false){
   }else if(id==='fridge'&&extendedLife){
     // From his left, inside the kitchen: face, hands, milk and the lit shelves all show. On the right
     // the lens sat behind the sliding door and its top rail crossed his head (he stands further back).
-    angle=yaw-1.66+.16*u;
+    angle=yaw-1.34+.16*u;
     radius=wide?104:detail?90:98;
-    y=detail?152:158;
+    y=detail?176:182;
     focus=112;
     forward=24;
   }else{

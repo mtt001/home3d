@@ -34,7 +34,7 @@ function tip(start, count, t) {
 export function dispenser(time, dining) {
   const { t, side } = action('feed', time);
   const pour = tip(3, refill(dining, 0), t) + tip(8, refill(dining, 1), t);
-  return { t, pour, x: -13 + 27 * side, depth: 28 + 3 * pour, height: 106 - 9 * pour };
+  return { t, pour, x: -13 + 27 * side, depth: 36 - 5 * pour, height: 106 - 9 * pour };
 }
 
 export function portions(T, jar, shell, grains, mouth, lathe) {

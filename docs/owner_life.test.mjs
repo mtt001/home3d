@@ -187,8 +187,8 @@ test('the fridge is filmed from his left, away from the sliding screen on his ri
   for(const t of [6,17,27,38]){
     const view=direct(v,{x:0,y:0},[],{...pose,t});
     const off=Math.atan2(view.dx,-view.dz)-pose.yaw;
-    // Level with him or a little behind: his face, hands and the open shelves all show.
-    assert.ok(Math.sin(off)<-.9&&Math.cos(off)<.1,t+' '+off);
+    // Level with him or a little ahead: a three-quarter view holds his face, hands and the shelves.
+    assert.ok(Math.sin(off)<-.9&&Math.cos(off)<.35,t+' '+off);
   }
 });
 

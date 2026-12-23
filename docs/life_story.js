@@ -57,8 +57,8 @@ export const frames = {
   feed: [3.1, 32],
   balcony: [-1.12, 86],
   wash: [-1.25, 98],
-  brew: [1.45, 112],
-  bowls: [1.4, 104],
+  brew: [1.15, 112],
+  bowls: [1.1, 104],
 };
 
 // Wrist coordinates in cm in the standing owner's frame (right, forward, up).
