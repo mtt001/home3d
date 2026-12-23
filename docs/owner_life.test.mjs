@@ -221,3 +221,11 @@ test('water after the towel does not send him back to the towel',()=>{
   assert.deepEqual(scenes.slice(0,2),['towel','drink']);
   assert.equal(scenes.filter(id=>id==='towel').length,1,scenes.join(' '));
 });
+
+test('a scene asked by name takes the row of the minute, and dawn lamps only before six',()=>{
+  const lamps=(time,id)=>{const {life,run}=stillLife(at(time));life.ask(id);run(2);return !!life.activity.dawn;};
+  assert.equal(lamps('05:45','coffee'),true);
+  assert.equal(lamps('06:45','coffee'),false);
+  assert.equal(lamps('10:00','brush'),false);
+  assert.equal(lamps('21:50','brush'),false);
+});
