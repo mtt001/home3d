@@ -45,7 +45,7 @@ test('摸摸 never breaks into feeding or a walk',()=>{
     const touched=[],ticket={state:'running',progress(){},fail(r){this.state='fail';this.why=r;},done(){this.state='done';}};
     dogPet({kind:'pet',dog:0},{brain:()=>({}),fpv:{playOwner:{x:0,y:0,yaw:0},walkOwner:()=>touched.push('walk'),...fpv},
       play:{game,canTouch:()=>true,runCommand:()=>touched.push('pet')}},ticket);
-    assert.equal(ticket.state,'fail');assert.match(ticket.why,/吃完|回到家/);assert.deepEqual(touched,[]);
+    assert.equal(ticket.state,'fail');assert.match(ticket.why,/吃完|回家後/);assert.deepEqual(touched,[]);
   }
 });
 

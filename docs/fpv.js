@@ -7,7 +7,7 @@ import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
 import {createFamilyView} from './camera_family.js';
-import {createChoiceView,cameraChoice} from './camera_choice.js';
+import {createChoiceView,createLeapGuard,cameraChoice} from './camera_choice.js';
 import {createCameraHint,whereText} from './camera_hint.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
@@ -24,6 +24,7 @@ import { planGuide } from './dog_guide_path.js';
 import { createMiniMap } from './fpv_map.js';
 import { findMapPath } from './fpv_map_path.js';
 import { createAvatar } from './avatar_rig.js';
+import { outfitChoice } from './outfit_choice.js';
 import { isSeatFurniture, seatPose, standBeside } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
 import { createHUD } from './fpv_hud.js';
@@ -448,6 +449,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const choiceScene={owner:choiceOwner,dogs:null,tan:1,aspect:1};
   let thirdShown=false;   // the last picture was the third-person one, so a change can glide from it
   const hint=createCameraHint(host,()=>orbit.reset());
+  const leaps=createLeapGuard();
   let apart='', apartCheck=0;
   // The dogs with a wall between them and him, or across the flat.
   function dogsApart(dogs,dt){
@@ -1221,6 +1223,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
+      avatar.setOutfit?.(outfitChoice.wanted({exercising:workout.phase!=='off'||!!exercise.rising,scene:life.scene}));
       avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
@@ -1372,7 +1375,18 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         lensAim.set(x,112,z);
       }
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
-      choiceView.glide(thirdShown?Math.min(.1,Math.max(0,dt)):9,chosen?chosen.key:'auto',lensEye,lensAim,camera.position,shownAim);
+      // Nothing touched for a minute and a dog is up to something: look at her for a moment.
+      // Keep the sink and sofa shots. The dog orbit can cross a partition here.
+      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!hold&&!steering&&!walking&&!route.length&&!petView&&
+        !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
+      if(shot){
+        glide.reset();
+        lensEye.set(shot.eye.x-cx,shot.eye.z,shot.eye.y-cy);lensAim.set(shot.aim.x-cx,shot.aim.z,shot.aim.y-cy);
+      }
+      // Every change of view is eased, the look at a dog and back included.
+      const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
+      choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':'auto',lensEye,lensAim,eased,steering||hold||reducedMotion.matches),
+        lensEye,lensAim,camera.position,shownAim);
       thirdShown=true;
       const steered=orbit.state;
       hint.show(workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
@@ -1380,16 +1394,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       camera.position.copy(lensEye);
       camera.lookAt(lensAim);
       shownAim.copy(lensAim);
-      // Nothing touched for a minute and a dog is up to something: look at her for a moment.
-      // Keep the sink and sofa shots. The dog orbit can cross a partition here.
-      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!hold&&!steering&&!walking&&!route.length&&!petView&&
-        !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
-      if(shot){
-        glide.reset();   // the cut back to him is clean too
-        camera.position.set(shot.eye.x-cx,shot.eye.z,shot.eye.y-cy);
-        camera.lookAt(dogAim.set(shot.aim.x-cx,shot.aim.z,shot.aim.y-cy));
-        dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
-      }
+      if(shot)dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
       const veiled=smartCamera&&!exState.active&&(shot||family.on||chosen||!seated&&(!life.pose||lifeLook>.5));
       // A dog or a room is looked at, not him: clear the way to the aim.
       if(chosen&&chosen.who!=='owner'&&chosen.who!=='family')sightline.update(occlusionMeshes,null,{dt,targets:[lensAim],
@@ -1407,7 +1412,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
-      glide.reset();family.reset();choiceView.reset();hint.hide();thirdShown=false;
+      glide.reset();family.reset();choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);

@@ -20,6 +20,7 @@ import {plateGrip,plateMotion,plateSlots,loadPlates} from './life_plates.js';
 import {dryDishes,makeDrain,releaseAt} from './life_drain.js';
 import {bowlMotion,dinnerBowl,carryDinner} from './life_carry.js';
 import {grasp} from './life_transition.js';
+import {isDaily,dailyRig} from './life_daily.js';
 import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
 import {targets,extendedLife,pulse} from './life_story.js';
@@ -155,7 +156,7 @@ export function lifeRig(T,root,arms,model){
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
-  let handGrip,panGrip;
+  let handGrip,panGrip,daily;
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
@@ -179,6 +180,11 @@ export function lifeRig(T,root,arms,model){
       parked=departure=null;
     }
     if(!pose)return;
+    if(isDaily(pose.id)){
+      blanket.update();
+      previous=(daily??=dailyRig(T,root,arms,model))(pose,x,z,yaw,seated);
+      return;
+    }
     const {id,t,weight,extra}=pose,key=id+extra;
     if(!cache.has(key)){
       const prop=build(T,id,extra,root,head);cache.set(key,prop);root.add(prop.group);
@@ -389,6 +395,6 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
-  animate.restore=()=>{slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;rest.restore();sleeper?.restore();};
+  animate.restore=()=>{slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};
   return animate;
 }

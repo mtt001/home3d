@@ -25,6 +25,10 @@ export function makePortrait(THREE, outfit, fit, grain = null) {
   if (!points.length) return;
   const start = points[0].i, count = points.at(-1).i-start+1;
   const state = {blink:0, joy:0, strain:0, gaze:0, down:0};
+  let sent = null;
+  // Blinks come 2 to 6 s apart, now and then two together; seeded, so a replay is the same.
+  let blinkAt = 2.38, seed = 0x2f6b, again = false;
+  const chance = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   let clock = 0, cameraX = 0, detail = 1, targetDetail = 1;
   const refreshPose = outfit.onBeforeRender;
   outfit.onBeforeRender = (_,scene,camera) => {
@@ -40,8 +44,11 @@ export function makePortrait(THREE, outfit, fit, grain = null) {
     if (!(dt > 0)) return state;
     clock += Math.min(.04,dt);
     const k = 1-Math.exp(-Math.min(dt,.05)*8);
-    const phase = clock % 4.37;
-    const pulse = Math.max(0,1-Math.abs(phase-2.38)/.15);
+    if (clock > blinkAt + .15) {
+      again = !again && chance() < .16;
+      blinkAt += again ? .34 : blinkAt < 3 ? 4.37 : 2 + 4*chance();
+    }
+    const pulse = Math.max(0,1-Math.abs(clock-blinkAt)/.15);
     state.blink = pulse*pulse*(3-2*pulse);
     state.joy += ((play ? 1 : 0)-state.joy)*k;
     state.strain += (effort-state.strain)*k;
@@ -60,8 +67,11 @@ export function makePortrait(THREE, outfit, fit, grain = null) {
       pos.setXYZ(p.i, p.x+m[0]*dx+m[4]*dy+m[8]*dz,
         p.y+m[1]*dx+m[5]*dy+m[9]*dz, p.z+m[2]*dx+m[6]*dy+m[10]*dz);
     }
-    pos.clearUpdateRanges();
+    // Replace only our own range: clearing them all dropped a change of shoes or clothes.
+    const old = pos.updateRanges.indexOf(sent);
+    if (old >= 0) pos.updateRanges.splice(old,1);
     pos.addUpdateRange(start*3,count*3);
+    sent = pos.updateRanges.at(-1);
     pos.needsUpdate = true;
     return state;
   };

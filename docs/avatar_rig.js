@@ -17,6 +17,8 @@ import * as Pivot from './avatar_pivot.js';
 import * as Stride from './fpv_stride.js';
 import { makePose, copyPose, footU, DIMS } from './avatar_exercise.js';
 import { makeFootwear } from './life_socks.js';
+import { makeWardrobe } from './outfit_variants.js';
+import { createDresser } from './outfit_choice.js';
 import { inBed } from './life_rest.js';
 
 
@@ -377,6 +379,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
   // Standing still the knees are only just soft (about 6 deg), so the pelvis may sit this far above the clip's
   // slouched idle. The allowance fades out with the walk, whose own limits are unchanged.
+  const STANCE_WIDTH = .94;  // of the idle clip's 31 cm; narrower lets the feet come too close in a turn (home3d_motion_pivot)
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
   const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;
@@ -586,6 +589,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (reset) {
       for (const l of leg) {
         l.plant.copy(l.clip); l.plantYaw = facing;
+        if (!moving) l.plant.addScaledVector(vSide, -l.restX * unit * (1 - STANCE_WIDTH));
         l.lastPhase = l.swing = -1;
         l.roll = l.stepLift = l.pivotLift = 0;
       }
@@ -608,7 +612,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     for (let i = 0; i < 2; i++) {
       const l = leg[i], other = leg[1 - i];
       // Rest column under the hip, in the world.
-      vOrigin.set(l.restX, 0, footZ).applyMatrix4(model.matrixWorld);
+      vOrigin.set(l.restX * (settle ? STANCE_WIDTH : 1), 0, footZ).applyMatrix4(model.matrixWorld);
       // Standing: stay planted; step to the rest column once the body has turned or drifted away from it.
       let idleY = 0;
       if (footing) idleY = l.stepArc;
@@ -1051,7 +1055,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
-    if (bodyBone) bodyBone.position.x += 0.04 * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .07 * ease.side * loose : 0)) * idle;
+    if (bodyBone) bodyBone.position.x += 0.04 * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .11 * ease.side * loose : 0)) * idle;
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level);
@@ -1062,8 +1066,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (loose) settle += (ease.side - settle) * loose;
     rotate(parts.abdomen, Z, 0.022 * settle * idle);
     // The pelvis tilts: the loaded hip rises, the relaxed side drops, so that knee softens while the standing leg stays straight.
-    rotate(bodyBone, Z, (0.03 + .006 * loose) * settle * idle);
-    rotate(parts.abdomen, Z, -(0.03 + .008 * loose) * settle * idle);
+    rotate(bodyBone, Z, (0.03 + .019 * loose) * settle * idle);
+    rotate(parts.abdomen, Z, -(0.03 + .022 * loose) * settle * idle);
     // Breathing shows in the chest and shoulders.
     if (loose) {
       rotate(parts.torso, X, -.018 * breath * loose * idle);
@@ -1383,7 +1387,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let footVertices = { left: [], right: [] };
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
   const gearWanted = { cap: false, pack: true, shoes: true };
-  let footwear = null;
+  let footwear = null, wardrobe = null, dresser = null;
   let gearMeshes = {};
   let leashRig = null;
   let gait = null;
@@ -1581,6 +1585,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
           gearMeshes = normalized.userData.gear ?? {};
           footwear = makeFootwear(root);
+          wardrobe = makeWardrobe(root); dresser = createDresser(wardrobe);
           gearMeshes.hair = normalized.getObjectByName('owner-v7-r5')?.userData.capOn;
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
@@ -1662,7 +1667,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     setAction(poseName);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;
     if (gearMeshes.cap) gearMeshes.cap.visible = gearWanted.cap;
-    footwear?.(inBed(life) ? 'sock' : gearWanted.shoes || exercise?.pose ? 'sneaker' : 'slipper');
+    footwear?.(inBed(life) ? 'sock' : gearWanted.shoes || exercise?.pose || wardrobe?.worn === 'sport' ? 'sneaker' : 'slipper');
     if (gearMeshes.hair) gearMeshes.hair.value = gearWanted.cap ? 1 : 0;
     playPose?.restore();
     clearGazePose();
@@ -1927,7 +1932,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Head leads, neck follows a beat later, the torso joins only for big turns.
     if(life){
       targetYaw *= 1-life.weight;
-      const pitch=({stretch:-.26,tv:0,sleep:.55,desk:.16,bowls:1.05,brew:1,wash:.9})[life.id]??.38;
+      const pitch=({drink:.1,phone:0,music:.04,stretch:-.26,tv:0,sleep:.55,desk:.16,bowls:1.05,brew:1,wash:.9})[life.id]??.38;
       targetPitch+=(pitch-targetPitch)*life.weight;
     }
     // Let the dogs catch a small glance, not pull the head and supporting
@@ -2000,7 +2005,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-        gait.thighTop(i, reach.target, 6.8, SEAT_HAND); reach.weight = k;
+        gait.thighTop(i, reach.target, 6.8, SEAT_HAND); reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
@@ -2018,7 +2023,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
     const stroll=expressive && !seated && !crouched && !life ? (1-exK) : 0;
-    const relaxed=stroll*(.24*gaitState.walkW + (balanced ? (.18+.16*ease.k)*standing*(1-gaitState.walkW) : 0));
+    const relaxed=stroll*(.14*gaitState.walkW + (balanced ? (.09+.07*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
     // Follow the continuous contact weight right up to the last frame.
     const armDrive=gait && exK>.001 ? exLast.run*exK : 0;
@@ -2188,6 +2193,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (typeof pack === 'boolean') gearWanted.pack = pack;
   }
 
-  const api = { root, load, update, hide, setGear, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
+  /** 'day', 'sport' or 'sleep' (outfit_choice.js decides); behind a soft cut while he is on screen. */
+  function setOutfit(name) { dresser?.(name, root.visible); }
+  const api = { root, load, update, hide, setGear, setOutfit, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
   return api;
 }

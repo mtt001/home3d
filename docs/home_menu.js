@@ -1,7 +1,9 @@
 import {activities} from './activity_panel.js';
+import {installGather} from './family_gather.js';
 import {CHOICES,cameraChoice,storedPlaces} from './camera_choice.js';
 import {isTap} from './indoor_gestures.js';
 import {FITNESS} from './avatar_exercise.js';
+import {OUTFITS,outfitChoice} from './outfit_choice.js';
 
 const PLACE_ROWS=CHOICES.filter(c=>['living','kitchen','window'].includes(c[0]));
 /** The bottom button says which camera is on: 鏡頭：全家. */
@@ -192,13 +194,17 @@ export function installMenu(ctx,controls,project){
     stage.dataset.menuPanel=tab;
     for(const b of nav.children)b.setAttribute('aria-expanded',String(b.dataset.tab===tab));
     opener=nav.querySelector('[data-tab='+tab+']')||nav.firstElementChild;
-    heading.textContent=item?.name||title[tab];
+    heading.textContent=item?.name||title[tab]||'換衣服';
     list.replaceChildren();panel.hidden=false;panel.classList.toggle('left',project()>0);
     if(tab==='life'){
-      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','desk','cook','fridge','balcony','crouch','sleep'])life(key);
+      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','crouch','sleep'])life(key);
       if(item?.owner)row('運動',()=>open('exercise'));
       if(item&&!item.owner)row('查看家具',()=>{close();ctx.inspect(item);});
+      if(!item||item.owner)row('換衣服',()=>open('outfit'));
     }
+    if(tab==='outfit')for(const [id,label] of OUTFITS)row(label,()=>{
+      outfitChoice.pick(id);stage.homeNotice?.('換衣服：'+label);close();
+    }).setAttribute('aria-pressed',String(outfitChoice.id===id));
     if(tab==='dogs'){
       const group=document.createElement('div');group.className='who';group.role='group';group.setAttribute('aria-label','選擇狗狗');list.append(group);
       dogs.forEach((name,i)=>row(name,()=>{remember(i);for(const b of group.children)b.setAttribute('aria-pressed',String(b.textContent===name));},group).setAttribute('aria-pressed',String(i===dog)));
@@ -277,6 +283,7 @@ export function installMenu(ctx,controls,project){
   const eye=nav.querySelector?.('[data-tab="camera"]')?.lastChild;
   const named=()=>{if(eye)eye.textContent=cameraLabel(cameraChoice.id);};
   cameraChoice.on(named);named();
+  installGather(ctx);
   function sync(){
     if(document.hidden)return;
     const scene=fpv.ownerActivity?.id;

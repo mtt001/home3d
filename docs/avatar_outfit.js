@@ -1440,7 +1440,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         }
         colors.push(tint.r, tint.g, tint.b);
         const nape=geometry.attributes.napeSkin?.getX(i) || 0;
-        rough.push(source.isMeshBasicMaterial ? 1 : THREE.MathUtils.lerp(source.roughness,faceMaterial.roughness,nape));
+        // The extra .001 marks the two cloth surfaces that a raised arm stretches, for the shader below.
+        const stretches = /^outfit-(smooth-shirt-torso|continuous-sleeve-)/.test(mesh.name) ? .001 : 0;
+        rough.push(source.isMeshBasicMaterial ? 1 : THREE.MathUtils.lerp(source.roughness,faceMaterial.roughness,nape) + stretches);
         glow.push(source.isMeshBasicMaterial ? 1 : 0);
         if (si) {
           const ix = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)], wx = [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)];
@@ -1591,6 +1593,13 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             diffuseColor.rgb = mix(diffuseColor.rgb,vec3(1.0),.60*wash);
           #endif`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vRough, 0.04, 1.0);')
+        // Shirt cloth stretched under a raised arm keeps the normals of the hanging sleeve: some end up
+        // turned away from the eye, where the grazing shine draws a white wedge. Use the face there.
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          if (abs(vRough - 0.741) < 0.0004) {
+            vec3 face = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+            normal = normalize(mix(face, normal, smoothstep(0.35, 0.8, dot(normal, face))));
+          }`)
         .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, vGlow);\n#include <opaque_fragment>');
       if (!detailed) return;
       shader.uniforms.bodyDetail = grain;

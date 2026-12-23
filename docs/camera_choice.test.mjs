@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CHOICES,PLACES,createChoice,createChoiceView,storedPlaces,GLIDE} from './camera_choice.js';
+import {CHOICES,PLACES,createChoice,createChoiceView,createLeapGuard,storedPlaces,sitting,GLIDE} from './camera_choice.js';
 import {parse} from './nl_grammar.js';
 
 const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};};
@@ -109,4 +109,17 @@ test('the camera commands are whole phrases only',()=>{
     assert.notEqual(view(said)?.kind,'camera',said);
   assert.equal(view('看電視').kind,'tv');
   assert.equal(view('瑪吉過來').kind,'call');
+});
+
+test('a leap of the wanted view is eased; a walk and the viewer’s own drag are not',()=>{
+  const guard=createLeapGuard(), aim={x:0,y:90,z:0}, k=(x,direct)=>guard.key('auto',{x,y:170,z:300},aim,1/30,direct);
+  const first=k(0);
+  assert.equal(k(5),first,'walking pace');
+  assert.notEqual(k(120),first,'a cut');
+  const after=k(122);
+  assert.equal(k(250,true),after,'the hand');
+});
+
+test('a sitting or lying dog also has to have the spot over her chest in the frame',()=>{
+  assert.deepEqual(['sit','down','walk','stand'].map(sitting),[true,true,false,false]);
 });

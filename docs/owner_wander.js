@@ -9,6 +9,9 @@ const FREE=[
   {id:'pad',label:'看 iPad Browsing the iPad',time:180},
   {id:'coffee',label:'喝咖啡 Coffee time',time:120,from:6,to:18},
   {id:'read',label:'看書 Reading',time:180},
+  {id:'drink',label:'喝水 Drinking water',time:30},
+  {id:'phone',label:'接電話 On the phone',time:40,from:9,to:21},
+  {id:'music',label:'聽音樂 Listening to music',time:90,from:6,to:21},
   {kind:'workout',id:'workout',time:180,from:7,to:21},
   {kind:'play',id:'play',time:120,from:7,to:21}
 ];
@@ -66,7 +69,8 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
         return;
       }
       left-=dt;
-      if(!job.busy()){take(next());return;}
+      // After a workout he has a glass of water first.
+      if(!job.busy()){take(item.kind==='workout'?FREE.find(c=>c.id==='drink'):next());return;}
       if((left<=0||quiet(hour()))&&waiting===1){waiting=2;job.stop();}   // nothing lively runs past 21:00
     }
   };
