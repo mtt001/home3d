@@ -831,7 +831,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // forward, so it never slides. In the other half it swings forward on a raised arc.
   const STRIDE_CM=F.strideCm;
   // Stance share of the cycle: walk (four-beat, mostly on the ground), trot, gallop.
-  const WALK_DUTY=.62, TROT_DUTY=.48, GALLOP_DUTY=.29, SWING_EASE=.15;
+  const HIP_PLAY=5.5, WALK_DUTY=.62, TROT_DUTY=.48, GALLOP_DUTY=.29, SWING_EASE=.15;
   const gaitLength=v=>dogStride(v,isSara);
   let strideNow=gaitLength(0);
   // How far the toes hang below the pad point at each swing angle, per leg, so a planted paw
@@ -1370,7 +1370,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           const toX=root.position.x+fx*speed*wait+rx*c+rz*n,toZ=root.position.z+fz*speed*wait+rz*c-rx*n;
           const k=smoothstep(.12,.84,v),weight=moveBlend*(1-gallop);
           targetPaw.set(step.from.x+(toX-step.from.x)*k,paw.y,step.from.z+(toZ-step.from.z)*k).lerp(paw,1-weight).applyMatrix4(toBody);
-          step.offset.copy(targetPaw).sub(solePoint.copy(paw).applyMatrix4(toBody)).clampLength(0,14);
+          step.offset.copy(targetPaw).sub(solePoint.copy(paw).applyMatrix4(toBody)).clampLength(0,14-8*smoothstep(100,150,speed));
           hip.position.add(step.offset);
           hip.updateMatrix();paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
         }
@@ -1398,8 +1398,20 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       marked[i]=true;contacts[i]=planted;
       lock.y=floorY+drop+(legs[i].edge?1.5*legs[i].support:0);
       targetPaw.copy(lock).applyMatrix4(toBody);
-      step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,pose.pawFloor?11:14);
+      step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,pose.pawFloor?11:14-8*smoothstep(100,150,speed));
       hip.position.add(step.offset);
+    }
+    // A hip only slides a little, or the leg comes away from the body. The rest of the way to the
+    // paw's place is taken by turning the leg (and lengthening it a little) from the joint.
+    if(!pose.pawFloor&&moving&&!flying&&!crouch&&folded<.01)for(let i=0;i<4;i++){
+      const leg=legs[i].hip,dx=leg.position.x-baseHip[i].x,dz=leg.position.z-baseHip[i].z,far=Math.hypot(dx,dz);
+      if(far<=HIP_PLAY)continue;
+      const over=1-HIP_PLAY/far,px=w*(legs[i].front?.045:-.023),long=h*.401*leg.scale.y;
+      const c=Math.cos(leg.rotation.z),n=Math.sin(leg.rotation.z),x=px*c+long*n+dx*over,y=px*n-long*c;
+      leg.scale.y=Math.min(1.16,leg.scale.y*Math.sqrt(Math.max(.01,x*x+y*y-px*px))/long);
+      leg.rotation.z=Math.atan2(y,x)-Math.atan2(-h*.401*leg.scale.y,px);
+      leg.rotation.x=clamp(leg.rotation.x-Math.atan2(dz*over,-y),-.5,.5);
+      leg.position.x-=dx*over;leg.position.z-=dz*over;
     }
     // Starting, stopping and cornering blend the stride in and out; a tilted paw
     // hung its toes under the floor there. Lift only what dips (never drag it sideways).
