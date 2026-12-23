@@ -68,8 +68,9 @@ export function installStatus(stage){
 }
 export function installRest(stage,dock){
   const held=new Set();
-  let timer,keyboard=false;
+  let timer,keyboard=false,touched=performance.now();
   const wake=()=>{
+    touched=performance.now();
     if(stage.hasAttribute('data-rest'))stage.removeAttribute('data-rest');
     clearTimeout(timer);
     timer=setTimeout(()=>{
@@ -81,7 +82,9 @@ export function installRest(stage,dock){
   // A sleeping sheet must not turn the first touch into a furniture edit.
   window.addEventListener('pointerdown',e=>{
     if(stage.hasAttribute('data-rest')&&stage.contains(e.target)){
-      wake();e.homeWoke=true;
+      // Controls fade after 4.8 s, but only a screen left alone for a minute swallows a floor tap:
+      // sooner than that the owner means it, and a lost tap feels like lag.
+      e.homeWoke=performance.now()-touched>60000;wake();
       if(stage.hasAttribute('data-six'))stage.classList.remove('fpv-hud-sleep');
       else if(e.pointerType==='touch'&&e.target.id==='view3d'){
         e.preventDefault();e.stopImmediatePropagation();

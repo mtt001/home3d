@@ -76,8 +76,8 @@ export function installGestures(canvas,{pick,move,select,active,tap}){
     if(e.isPrimary&&points.size){points.clear();claimed=false;}
     const p={x:e.clientX,y:e.clientY,type:e.pointerType};
     p.start=e.timeStamp;
-    // The touch that wakes a dimmed screen may open a card, but never sends him walking.
-    p.woke=!!e.homeWoke||stage.classList.contains('fpv-hud-sleep');
+    // The first touch after a minute alone may open a card, but never sends him walking.
+    p.woke=!!e.homeWoke;
     p.drag=!!e.shiftKey;   // Shift-drag pans; a Shift click is not a tap
     points.set(e.pointerId,p);
     if(points.size>1||claimed){claim();block(e);return;}
