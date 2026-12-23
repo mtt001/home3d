@@ -173,6 +173,48 @@ function beside(b,first,second){
   return second;
 }
 
+// 「摸摸」 while walking about: he frees his hands, the dogs come and sit, and he pets one after the other.
+export function dogPet(step,ctx,ticket){
+  const {fpv,play}=ctx,queue=step.dog===2?[0,1]:[step.dog];
+  let timer,child=null,again=false;
+  ticket.stop=()=>{clearTimeout(timer);child?.stop?.();};
+  const later=(f,ms=150)=>{timer=setTimeout(()=>{if(ticket.state==='running')f();},ms);};
+  const come=(dog,next)=>{
+    child={get state(){return ticket.state;},progress:t=>ticket.progress(t),fail:r=>ticket.fail(r),done:next,stop(){}};
+    dogCome({...step,kind:'call',dog},ctx,child);
+  };
+  const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
+  function pet(){
+    if(!queue.length){ticket.stop=()=>{};return ticket.done();}
+    const id=ids[queue[0]],until=Date.now()+1500;
+    (function reach(){
+      if(play.canTouch(id)){
+        again=false;
+        const game=play.runCommand('touch',id);
+        child={stop(){if(game?.state==='running')game.cancel();}};
+        return (function follow(){
+          if(game?.state==='running'){ticket.progress(game.detail||'摸摸中');return later(follow,200);}
+          if(game?.state!=='done')return ticket.fail(game?.detail||'摸摸中斷了');
+          queue.shift();later(pet);
+        })();
+      }
+      if(Date.now()<until)return later(reach);
+      if(again)return ticket.fail('狗狗靠不過來，請換個寬一點的地方');
+      again=true;come(queue[0],()=>later(pet));
+    })();
+  }
+  const start=()=>come(step.dog,()=>later(pet));
+  if(!busy())return start();
+  const at=fpv.playOwner,limit=Date.now()+12000;
+  if(at)fpv.walkOwner?.({x:at.x,y:at.y});   // ends what he is doing; he need not go anywhere
+  ticket.progress('主人先放下手邊的事');
+  (function free(){
+    if(!busy())return start();
+    if(Date.now()>limit)return ticket.fail('主人正在忙，請等一下再試');
+    later(free,200);
+  })();
+}
+
 // 「去玩玩」: a short run about wherever the dogs are, two hops with a turn, and they are free again.
 export function dogRomp(step,ctx,ticket,random=Math.random){
   const {visible=()=>true}=ctx,dogs=step.dog===2?ids:[ids[step.dog]];
@@ -287,7 +329,7 @@ export function dispatch(step,ctx){
   }
   if(kind==='romp')return command(label,label,t=>dogRomp(step,ctx,t),'dogTrick');
   if(kind==='bark')return command(label,label,t=>dogBark(step,ctx,t),'dogBark');
-  if(kind==='pet'&&fpv.active)return explain(kind,label,'請先退出走動，或走近狗狗按摸摸');
+  if(kind==='pet'&&fpv.active&&fpv.playOwner&&play.canTouch)return command(label,label,t=>dogPet(step,ctx,t),'dogPet');
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
   if(kind==='call'&&fpv.active&&fpv.playOwner&&ctx.brain&&(!inLiving(fpv.playOwner)||busy()))
     return command(label,label,t=>dogCome(step,ctx,t),'dogTrick');

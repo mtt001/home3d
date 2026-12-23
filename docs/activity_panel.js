@@ -8,6 +8,7 @@ export const activities=[
   {group:'owner',key:'read',icon:'📖',zh:'看書',en:'Read',text:'看書',scenes:['read']},
   {group:'owner',key:'coffee',icon:'☕',zh:'喝咖啡',en:'Coffee',text:'泡咖啡',scenes:['brew','coffee']},
   {group:'owner',key:'cook',icon:'🍳',zh:'煮飯',en:'Cook',text:'煮飯',scenes:['cook']},
+  {group:'owner',key:'fridge',icon:'🥛',zh:'拿牛奶',en:'Fridge',text:'開冰箱',scenes:['fridge']},
   {group:'owner',key:'balcony',icon:'🪴',zh:'陽台澆花',en:'Balcony',text:'澆花',scenes:['balcony']},
   {group:'owner',key:'workout',icon:'🏋️',zh:'健身',en:'Workout',text:'開始健身',off:'停止健身',scenes:[]},
   {group:'owner',key:'crouch',icon:'🧎',zh:'蹲下',en:'Crouch',scenes:[]},
@@ -21,7 +22,6 @@ export const activities=[
   {group:'dogs',key:'meal',icon:'🍚',zh:'餵飯',en:'Feed',text:'餵飯',scenes:['feed']}
 ];
 const titles={owner:['主人','Owner'],dogs:['瑪吉・莎拉','Dogs']};
-export const PET_INDOORS='請先退出走動，或走近狗狗按摸摸';   // the same words as the command's refusal
 
 export function installActivities(ctx,dock,run){
   const section=dock.querySelector('[data-section="people"]'),host=ctx.stage,{fpv}=ctx;
@@ -47,16 +47,14 @@ export function installActivities(ctx,dock,run){
   const running=a=>a.key==='crouch'?!!fpv.active&&!fpv.seatItemId&&!!posture()?.textContent.includes('站起')
     :a.key==='workout'?host.dataset.fpvWorkout==='1'
     :doing(a)||tickets.get(a.key)?.state==='running';
-  const blocked=a=>a.key==='pet'&&fpv.active?PET_INDOORS:'';
   const close=()=>{if(host.dataset.panel==='people')dock.querySelector('[data-group=people]').click();};
 
   function paint(){
     for(const a of activities){
       const button=buttons.get(a.key),on=running(a),ticket=tickets.get(a.key);
-      const why=!on&&(blocked(a)||(ticket?.state==='fail'?ticket.detail:''));
+      const why=!on&&(ticket?.state==='fail'?ticket.detail:'');
       if(button.getAttribute('aria-pressed')!==String(on))button.setAttribute('aria-pressed',String(on));
       button.toggleAttribute('data-unavailable',!!why);
-      if(blocked(a))button.setAttribute('aria-disabled','true');else button.removeAttribute('aria-disabled');
       button.title=why||(on?'再點一次停止 / Tap again to stop':a.zh+' '+a.en);
     }
   }
@@ -77,8 +75,7 @@ export function installActivities(ctx,dock,run){
   }
   for(const a of activities)buttons.get(a.key).addEventListener('click',()=>{
     say('');
-    const on=running(a),why=!on&&blocked(a);
-    if(why){say(a.zh+'：'+why);return;}
+    const on=running(a);
     const refused=on?stop(a):start(a);
     const ticket=tickets.get(a.key);
     paint();

@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['pad','read','sleep','desk','cook','eat','brush','stretch'];
+export const scenes=['pad','read','sleep','desk','cook','eat','brush','stretch','fridge'];
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:看電視|看tv|watch (?:the )?(?:tv|television))$/],
   ['workout','主人開始健身',/^(?:主人|owner)?\s*(?:(?:開始)?(?:健身|運動)|(?:start )?(?:a )?(?:work ?out|exercis(?:e|ing)))$/],
@@ -28,6 +28,7 @@ const actions=[
   ['sleep','睡覺',/^(?:主人)?(?:去|上床)?(?:睡覺|睡|休息|(?:go to )?(?:bed|sleep))$/],
   ['desk','用電腦',/^(?:主人)?(?:去)?(?:用電腦|打電腦|工作|上班|打字|work at (?:the )?(?:desk|computer))$/],
   ['cook','煮飯',/^(?:主人)?(?:去)?(?:煮飯|做飯|做菜|炒菜|煮菜|下廚|cook(?:ing)?)$/],
+  ['fridge','拿鮮奶',/^(?:主人)?(?:去)?(?:開冰箱|拿(?:牛奶|鮮奶)|喝(?:牛奶|鮮奶)|(?:open (?:the )?fridge|get (?:some )?milk))$/],
   ['eat','主人吃飯',/^(?:主人(?:去)?(?:吃飯|吃晚餐|用餐)|(?:去)?(?:吃晚餐|吃晚飯|用餐)|have dinner)$/],
   ['brush','刷牙',/^(?:主人)?(?:去)?(?:刷牙|brush (?:your |his )?teeth)$/],
   ['stretch','伸展',/^(?:主人)?(?:去)?(?:伸展|拉筋|stretch(?:ing)?)$/],

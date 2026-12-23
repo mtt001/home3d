@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {activities,PET_INDOORS} from './activity_panel.js';
+import {activities} from './activity_panel.js';
+import {dogPet} from './nl_actions.js';
 import {parse,scenes} from './nl_grammar.js';
 import {understand} from './companion.js';
 
@@ -23,7 +24,18 @@ test('every activity button sends words the typed command already understands',(
 test('the panel reuses the command path and does not acknowledge a tap twice',()=>{
   assert.match(source('nl_command.js'),/installActivities\(ctx,dock,text=>\{[\s\S]*?runPlan\(steps,ctx\)/);
   assert.ok(source('command_feedback.js').includes('[data-act]'));
-  assert.ok(source('nl_actions.js').includes(PET_INDOORS));
   assert.ok(source('owner_life.js').includes('.activities [data-act]'),'a tap must not cancel the scene before it is read');
   assert.ok(source('index.html').includes('href="./activity_panel.js"'));
+});
+
+test('摸摸 indoors: he frees his hands, calls her, and pets her once she is in reach',async()=>{
+  const log=[],pose={id:'狗-1',x:0,y:0,playArrived:true};let busy=true;
+  const brain={poses:[pose],playMove:(id,goal,speed,token)=>{log.push('come');return true;},playPoint:p=>p,ownsMove:()=>true,playEnd(){},playTrick:()=>({done:true})};
+  const fpv={playOwner:{x:0,y:0,yaw:0},get ownerActivity(){return busy?{id:'read'}:null;},playBlocked:false,walkOwner(){log.push('free');busy=false;return ()=>{};}};
+  const play={game:{},canTouch:()=>log.includes('come'),runCommand:(a,id)=>{log.push(a+id);return {state:'done'};}};
+  const ticket={state:'running',progress(){},fail(r){this.state='fail';this.why=r;},done(){this.state='done';}};
+  dogPet({kind:'pet',dog:0,label:'摸摸頭'},{brain:()=>brain,fpv,play},ticket);
+  for(let i=0;i<40&&ticket.state==='running';i++)await new Promise(r=>setTimeout(r,50));
+  assert.equal(ticket.state,'done',ticket.why);
+  assert.deepEqual(log,['free','come','touch狗-1']);
 });
