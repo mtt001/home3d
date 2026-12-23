@@ -62,7 +62,7 @@ export function createPlayPose(T,root,parts,legs=null){
       // Lower the catching-side knee for a low pass so the ball clears it.
       // Other interactions keep their established left-knee stance.
       legs.kneel(bend,side);
-      pitch(parts.abdomen,-(upright?.08:expressive?.25:.42)*bend-lean);
+      pitch(parts.abdomen,-(upright?.17:expressive?.25:.42)*bend-lean);
       pitch(parts.torso,upright?0:-.08*bend);
       return;
     }
