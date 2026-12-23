@@ -104,16 +104,36 @@ export function respell(text){
 // Returns {text,result} to run, or {choices:[…]} to offer.
 export function match(texts,understand){
   let choices=[];
-  const attempt=t=>{const result=t&&understand(t);return result?.steps?{text:t,result}:null;};
+  // Do not allow a fallback or a lower-ranked transcript to redirect a
+  // named command to her companion or silently expand it to both dogs.
+  let target;
+  const attempt=t=>{
+    const result=t&&understand(t);
+    if(!result?.steps)return null;
+    if(target!=null&&result.steps.some(s=>s.dog!=null&&s.dog!==target))return null;
+    return {text:t,result};
+  };
   for(const raw of texts){
     if(isQuestion(raw))continue;
     const named=raw.normalize('NFKC').replace(/magg?ie|maggy/gi,'瑪吉').replace(/sarah?/gi,'莎拉').replace(/[\s。.!?、,，；;]+/g,'');
-    let text=respell(respell(named).replace(FILLER,''))
+    const text=respell(respell(named).replace(FILLER,''))
       .replace(/^(?:主人|爸爸)?(?:叫|讓|請|要)?(?=瑪吉|莎拉|兩隻狗|狗狗)/,'').replace(/(瑪吉|莎拉)(?:\1)+/g,'$1').replace(/^(摸摸頭?|餵飯?)(瑪吉莎拉|瑪吉|莎拉|兩隻狗)$/,'$2$1').replace(JOIN,'$1再');
+    const maji=text.includes('瑪吉'),sara=text.includes('莎拉');
+    if(target==null&&maji!==sara)target=maji?0:1;
+    // Reported speech and completed motion must not reach phonetic
+    // matching, even when the last two syllables sound like a recall.
+    if(/聽到|聽見|昨[天晚]|剛[才剛]|已經|曾經|每次|(?<![小再你妳您])說(?!完)|[他她](?:叫|把|讓)|過來了$|正在|不是在|以前|下次|夢到|好像|^我的.+了$/.test(named))continue;
     // Meaning first, from the words as heard: spelling by sound may spoil them (洗完碗 → 洗碗碗), and a
     // 「再」 we put in ourselves may cut one thing in two (去沙發睡覺).
-    if(!REFUSAL.test(named))for(const t of text.includes('再')&&!named.includes('再')?[named,text.replace(/再/g,'')]:[named]){
-      const says=t.split(/然後|接著|再(?=.)/).filter(Boolean).map(c=>intent(c).say);
+    // A recognised reason (e.g. low visibility) may contain 不. Never
+    // strip a negative attached to the action itself.
+    const request=named.replace(/^(?:看不清楚|(?:外面|外頭)?天氣不錯)(?=請|幫|快|去|出|帶|把|燈)/,'');
+    if(!REFUSAL.test(request))for(const t of text.includes('再')&&!request.includes('再')?[request,text.replace(/再/g,'')]:[request]){
+      const clauses=t.split(/然後|接著|再(?=.)/).filter(Boolean);
+      const says=clauses.map((c,i)=>{
+        const name=i&&target!=null&&!/瑪吉|莎拉/.test(c)?['瑪吉','莎拉'][target]:'';
+        return name&&intent(name+c).say||intent(c).say;
+      });
       const said=says.length>1&&says.every(Boolean)?says.join('再'):says.length>1&&/鏡頭|看.*看|拍.*拍/.test(t)?null:intent(t).say, whole=said&&attempt(said);
       if(whole)return whole;
     }
@@ -153,6 +173,12 @@ function calls(text,attempt){
     const [best,second]=candidates(c);
     return best?.ok&&(!second||second.cost-best.cost>=.3)&&best.text!=='過來'?best.text:null;
   });
+  const explicit=text.match(/瑪吉|莎拉/g);
+  if(explicit){
+    const pair=new Set(explicit).size>1;
+    if(pair&&!/瑪吉(?:和|跟|還有)?莎拉|莎拉(?:和|跟|還有)?瑪吉/.test(text))return null;
+    who=pair?'兩隻狗':explicit[0];
+  }
   const call=who+'過來';
   return (rest.length&&rest.every(Boolean)?attempt([call,...rest].join('再')):null)||attempt(call);
 }
