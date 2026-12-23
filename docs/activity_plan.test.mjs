@@ -140,10 +140,10 @@ test('a household scene is finished after one round of its script',()=>{
 });
 
 test('walk is one step up to the end of the care at the door',()=>{
-  const h=house(),body=new Set(['journey-active']);
+  const h=house(),body=new Set();
   globalThis.document={body:{classList:{contains:c=>body.has(c)}},documentElement:{dataset:{home3dDrawn:'1'}}};
   try{
-    h.say('帶兩隻狗去散步，回來擦腳再喝水');
+    h.say('帶兩隻狗去散步，回來擦腳再喝水');body.add('journey-active');
     assert.deepEqual(h.plans.items.map(i=>i.step.kind),['walk','drink'],'no second wipe');
     h.live[0].t.done();h.run(60);assert.equal(h.live.length,1,'still walking');
     body.clear();h.ctx.care.care.active=true;h.run(40);assert.equal(h.live.length,1,'still wiping');
@@ -152,20 +152,20 @@ test('walk is one step up to the end of the care at the door',()=>{
 });
 
 test('the 散步完成 card does not stall a plan that goes on',()=>{
-  const h=house();let taps=0;
+  const h=house();let taps=0,out=false;
   const done={hidden:false,offsetParent:{},querySelectorAll:()=>[{},{click:()=>taps++}]};
-  globalThis.document={body:{classList:{contains:()=>true}},documentElement:{dataset:{home3dDrawn:'1'}},querySelector:()=>done};
+  globalThis.document={body:{classList:{contains:()=>out}},documentElement:{dataset:{home3dDrawn:'1'}},querySelector:()=>done};
   try{
-    h.say('帶狗去散步回來喝水');h.live[0].t.done();h.run(3);assert.equal(taps,0);h.run(3);assert.equal(taps,1);
+    h.say('帶狗去散步回來喝水');out=true;h.live[0].t.done();h.run(3);assert.equal(taps,0);h.run(3);assert.equal(taps,1);
   }finally{delete globalThis.document;}
 });
 
 test('停 during the walk ends the walk as well',()=>{
-  const h=house();let out=true,ended=0;
+  const h=house();let out=false,ended=0;
   globalThis.document={body:{classList:{contains:()=>out}},documentElement:{dataset:{home3dDrawn:'1'}},
     querySelector:s=>s.startsWith('.journey-transport')?{click(){ended++;out=false;}}:null};
   try{
-    h.say('帶狗去散步回來喝水');h.live[0].t.done();h.run(2);h.say('停');
+    h.say('帶狗去散步回來喝水');out=true;h.live[0].t.done();h.run(2);h.say('停');
     assert.equal(ended,1);assert.equal(h.plans.active,false);
   }finally{delete globalThis.document;}
 });
@@ -216,4 +216,60 @@ test('at night a step that wakes the dogs is explained and skipped',()=>{
   assert.equal(h.states(),'done skip now');
   assert.match(h.plans.items[1].why,/狗狗在睡覺/);
   assert.equal(h.live.at(-1).step.kind,'read');
+});
+
+function walkingHouse(){
+  const h=house(),state={out:true,ended:0,back:0};
+  const done={hidden:true,offsetParent:{},querySelectorAll:()=>[{},{click:()=>{state.back++;state.out=false;}}]};
+  globalThis.document={body:{classList:{contains:()=>state.out}},documentElement:{dataset:{home3dDrawn:'1'}},
+    querySelector:s=>s.startsWith('.journey-transport')?{click(){state.ended++;state.out=false;}}:done};
+  return {h,state,done};
+}
+
+test('a chain said on a walk no plan started waits for it, and never skips',()=>{
+  const {h,state,done}=walkingHouse();
+  try{
+    h.say('先喝水然後看電視');h.run(20);
+    assert.equal(h.live.length,0);
+    assert.deepEqual(h.plans.items.map(i=>i.state),['wait','wait']);
+    done.hidden=false;h.run(8);assert.equal(state.back,1,'「散步完成」 does not stall it');
+    h.run(2);assert.equal(h.live.length,1);assert.equal(h.plans.items[0].state,'now');
+  }finally{delete globalThis.document;}
+});
+
+test('現在結束散步 ends it, and the list starts',()=>{
+  const {h,state}=walkingHouse();
+  try{
+    h.say('先喝水然後看電視');h.plans.actions.endWalk();h.run(2);
+    assert.equal(state.ended,1);assert.equal(h.live.length,1);
+  }finally{delete globalThis.document;}
+});
+
+test('a walk in a chain said on a walk is that walk',()=>{
+  const {h,state}=walkingHouse();
+  try{
+    h.say('帶狗去散步回來喝水');h.run(20);
+    assert.equal(h.live.length,0,'no second walk');assert.equal(h.plans.items[0].state,'now');
+    state.out=false;h.run(20);assert.equal(h.live.length,1);assert.equal(h.plans.items[1].state,'now');
+  }finally{delete globalThis.document;}
+});
+
+test('general cuts: one breath, the verb said twice, a call and then more, his own meal',()=>{
+  for(const [text,want] of [
+    ['換睡衣刷牙睡覺','outfit brush sleep'],['打電腦打完喝水','desk drink'],
+    ['丟球，然後叫牠們回來坐下','fetch:B call:B sit:B'],['兩隻狗過來集合坐下','call:B sit:B'],
+    ['開冰箱拿牛奶再看平板','fridge pad'],['我要煮飯，煮完吃飯','cook eat'],['先吃飯再餵狗','eat meal:B'],
+    ['吃飯','eat'],['瑪吉吃飯','meal:M'],['餵飯','meal:B']])
+    assert.equal(tokens(text),want,text);
+});
+
+test('talk about somebody or something starts nothing',()=>{
+  for(const text of ['他每天都先喝水再看電視','那個公園可以遛狗','刷卡可以嗎','你幫我看一下這封信'])
+    assert.equal(tokens(text),'-',text);
+});
+
+test('after a plan at night he goes back to bed: nothing wakes him for milk',async()=>{
+  const {storyAt}=await import('./owner_life.js');
+  for(const [h,m] of [[22,0],[23,0],[2,0],[5,29]])
+    assert.equal(storyAt(Date.UTC(2026,11,24,h-8,m))[1],'sleep',h+':'+m);
 });
