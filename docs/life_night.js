@@ -11,7 +11,7 @@ export const mats = [
 // one jumps from, on the open room side.
 const bedSpots = [
   { at: [34, -21], from: [-136, -30], height: 41, loaf: true },
-  { at: [34, 42], from: [-116, 46], height: 40 },
+  { at: [34, 42], from: [4, 137], height: 40 },   // off the end of the bed, never past him
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
