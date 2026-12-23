@@ -7,7 +7,7 @@ export function speechGuard(raw){
     if(/叫[他她](?!們)/.test(s))return 'other';
   }
   // Said about somebody or something, not asked of the house.
-  if(/^[他她].*(?:每天|平常|通常)|^[那這](?:個|裡|邊|家|間)[^可]{1,8}可以(?!.*[嗎幫請])|刷卡|[看讀念聽](?:一下)?[這那][封張份件段則]/.test(s))return 'other';
+  if(/^[他她].*(?:每天|平常|通常)|^[那這](?:個|裡|邊|家|間)[^可]{1,8}可以(?!.*[嗎幫請])|^[你妳].{0,3}了就|刷卡|[看讀念聽](?:一下)?[這那][封張份件段則]/.test(s))return 'other';
   if(/^(?:該|要|來)?吃飯了[吧啦囉]?$/.test(s))return 'meal';
   if(/調暗|暗一?點|暗一些|放柔|調低|燈光?柔和一點|降低亮度|亮度(?:往)?下調|亮度降低|dim.*light/i.test(s))return 'dim';
   if(/^(?:爸爸|主人|他|我)(?:要|去|該|想)*吃飯了$/.test(s))return 'eat';

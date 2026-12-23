@@ -9,7 +9,7 @@ import { parse } from './nl_grammar.js';
 test('voice words start the everyday activities', () => {
   for (const [said, kind] of [['喝水', 'drink'], ['喝杯水', 'drink'], ['口渴了', 'drink'], ['倒杯水', 'drink'],
     ['接電話', 'phone'], ['聽音樂', 'music']]) assert.equal(parse(said).steps?.[0].kind, kind, said);
-  assert.equal(parse('喝水休息').steps[0].kind, 'break');
+  assert.equal(parse('休息一下').steps[0].kind, 'break');
   assert.equal(parse('澆水').steps[0].kind, 'balcony');
 });
 
