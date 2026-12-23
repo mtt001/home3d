@@ -675,7 +675,7 @@ export function makeDogBrain(model, items) {
     if (!path.length) { const goalCell = nearestFree(point); if (goalCell) path = [goalCell]; }
     agent.goal = { ...point, face, state };
     agent.path = path; agent.pathIndex = 0; agent.state = state; agent.routeFailed = false;
-    agent.speedTarget = state === 'walk' ? 50 + agent.random() * 14 : state === 'chase' ? (agent.guideTarget ? 170 : 68 + agent.random() * 10) : 0;
+    agent.speedTarget = state === 'walk' ? 55 + agent.random() * 14 : state === 'chase' ? (agent.guideTarget ? 170 : 68 + agent.random() * 10) : 0;
     return true;
   }
   function startCycle(agent, guaranteeWalk = false) {
@@ -1317,7 +1317,7 @@ export function makeDogBrain(model, items) {
         if(!a.play&&!a.chase&&a.goal&&!agents.some(b=>b!==a&&Math.hypot(b.item.x-a.item.x,b.item.y-a.item.y)<60)){
           const p=a.path[a.pathIndex];
           const off=Math.abs(wrap(Math.atan2(p.y-a.item.y,p.x-a.item.x)-(a.item.angle||0)));
-          pace*=clamp(1.3-off*.55,.6,1);
+          pace*=clamp(1.45-off*.5,.7,1);
           if(a.pathIndex===a.path.length-1)pace=Math.min(pace,Math.max(22,Math.hypot(p.x-a.item.x,p.y-a.item.y)*4));
         }
         if(expressive){

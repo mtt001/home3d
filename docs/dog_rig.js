@@ -787,7 +787,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const WALK=[0,Math.PI,Math.PI*.5,Math.PI*1.5];
   // A pivot can exhaust the paw lock before the normal swing. Take
   // a short recovery step instead of teleporting the planted pad.
-  const recovery=legs.map(()=>({t:0,offset:new THREE.Vector3()}));
+  const recovery=legs.map(()=>({t:0,carry:0,offset:new THREE.Vector3()}));
   // A toe can still be vertically above its mark through lift-off and
   // touchdown without bearing weight. Keep the mark across those frames.
   const marked=[false,false,false,false];
@@ -836,7 +836,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const legCycle=(angle,out,duty)=>{
     const u=((angle/(Math.PI*2))%1+1)%1;
     if(u<duty){out.x=1-2*u/duty;out.lift=0;}
-    else{const v=(u-duty)/(1-duty);out.x=-Math.cos(Math.PI*v);out.lift=Math.sin(Math.PI*v);}
+    // In the swing the paw leaves and lands at rest on the ground, not moving with the body:
+    // from where the dog is, it first trails a little further and reaches a little past its mark.
+    else{const v=(u-duty)/(1-duty);out.x=-1+2/duty*(v*v*(3-2*v)-(1-duty)*v);out.lift=Math.sin(Math.PI*v)**.6;}
     return out;
   };
   const cycleOut={x:0,lift:0};
@@ -977,7 +979,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const offset=run+wrapAngle(BOUND[i]-run)*stairsBlend, c=legCycle(gait+offset-Math.PI/2,cycleOut,duty);
       // Flex only the free limb. A squared envelope has zero velocity at contact.
       if(leg.skin?.swing)leg.skin.swing.value=c.lift*c.lift*moveBlend*(.38+.62*gallop);
-      leg.planted=moving&&c.lift===0&&moveBlend>.75&&!flying&&!crouch;
+      leg.planted=moving&&c.lift===0&&moveBlend>.3&&!flying&&!crouch;
       leg.hip.position.copy(baseHip[i]);
       leg.hip.rotation.x=0;
       const still=leg.front?poseBlend.front:poseBlend.rear;
@@ -1206,16 +1208,29 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const {hip,front,planted}=legs[i];
       const step=recovery[i];
       const onFoot=moving&&stepTurn<.1&&moveBlend>.3&&!flying&&!crouch&&folded<.01;
-      if(!onFoot){marked[i]=contacts[i]=false;step.t=0;continue;}
+      if(!onFoot){marked[i]=contacts[i]=false;step.t=step.carry=0;continue;}
       const drop=soleDrop(i,legs[i].swing);
       hip.updateMatrix();
       paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
       // Query the tread under the planted pad, not under the moving chest.
       const lock=locks[i],sample=contacts[i]&&planted?lock:paw;
       const ground=pose.pawFloor?.(sample.x,sample.z);
-      const floorY=root.position.y+.1+(Number.isFinite(ground)?clamp(ground-root.position.y,-10,10):0);
+      // Without a sampled tread the ground is the plane the body is pitched to (a slope outdoors).
+      rollUp.set(0,1,0).applyQuaternion(root.quaternion);
+      const slope=Number.isFinite(ground)?clamp(ground-root.position.y,-10,10):
+        clamp(-(rollUp.x*(sample.x-root.position.x)+rollUp.z*(sample.z-root.position.z))/rollUp.y,-10,10);
+      const floorY=root.position.y+.1+slope;
       if(!planted&&!legs[i].edge){
+        // Ease out what held the paw, so it does not jump as it lifts off.
+        if(marked[i])step.carry=1;
         marked[i]=contacts[i]=false;step.t=0;
+        if(step.carry>0){
+          const k=smoothstep(0,1,step.carry);
+          hip.position.x+=step.offset.x*k;hip.position.z+=step.offset.z*k;
+          hip.updateMatrix();
+          paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
+          step.carry=Math.max(0,step.carry-dt/.16);
+        }
         // A swinging paw clears the ground.
         const under=floorY+drop+(2.2*legs[i].raised+1.2*legs[i].support)*moveBlend-paw.y;
         if(under>0){targetPaw.copy(paw);targetPaw.y+=under;hip.position.add(targetPaw.applyMatrix4(toBody).sub(paw.applyMatrix4(toBody)));}
@@ -1229,8 +1244,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(step.t>0){
         marked[i]=contacts[i]=false;
         const t=1-step.t/.1;
-        hip.position.addScaledVector(step.offset,1-smoothstep(0,1,t));
-        hip.position.y+=1.8*Math.sin(t*Math.PI);
+        // Across only once it is up, so the toes do not drag on the way.
+        hip.position.addScaledVector(step.offset,1-smoothstep(.2,.8,t));
+        hip.position.y+=2.6*Math.sin(t*Math.PI)**.5;
         step.t=Math.max(0,step.t-dt);
         continue;
       }
@@ -1243,7 +1259,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     // Starting, stopping and cornering blend the stride in and out; a tilted paw
     // hung its toes under the floor there. Lift only what dips (never drag it sideways).
-    if(moveBlend>.01&&!flying&&!crouch&&!pose.pawFloor){
+    // Level ground only: on a slope or stairs one flat height would be wrong.
+    const level=Math.abs(root.rotation.x)<.02&&Math.abs(root.rotation.z)<.02&&Math.abs(climbRate)<4;
+    if(moveBlend>.01&&!flying&&!crouch&&!pose.pawFloor&&level){
       body.updateWorldMatrix(true,false);
       const vertical=body.matrixWorld.elements[5],surface=root.matrixWorld.elements[13]+.05*vertical;
       if(vertical>1e-6)for(const {hip} of legs){

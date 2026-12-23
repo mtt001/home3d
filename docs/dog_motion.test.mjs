@@ -85,3 +85,47 @@ test('a walk slows before it ends instead of stopping at full stride',()=>{
   const mean=ends.reduce((a,b)=>a+b,0)/ends.length;
   assert.ok(mean<35,`mean speed at the last step ${mean.toFixed(1)}`);
 });
+
+// Time-averaged travel of a paw while it is down (visible toes within 8 mm of the ground), cm/s.
+async function slide(id,fps,speed,grade=0){
+  const {T,root,update}=await dog(id);
+  const hips=['front-near','front-far','rear-near','rear-far'].map(n=>root.getObjectByName(n+'-hip'));
+  const width=id==='狗-1'?24:23;
+  let x=0,phase=0,last=[],total=0,samples=0,deepest=0;
+  for(let i=1;i<=4*fps;i++){
+    x+=speed/fps;phase=(phase+speed*.18/fps)%(2*Math.PI);
+    root.position.y=grade*x;root.rotation.z=Math.atan(grade);
+    update(1/fps,{state:'walk',speed,x,y:0,heading:0,phase});
+    root.updateMatrixWorld(true);
+    const now=hips.map((hip,k)=>{
+      let low=Infinity;
+      hip.traverse(m=>{
+        if(!m.isMesh||!m.layers.mask||m.userData.dogDetail)return;
+        const p=m.geometry.attributes.position.array,e=m.matrixWorld.elements;
+        for(let j=0;j<p.length;j+=3)low=Math.min(low,p[j]*e[1]+p[j+1]*e[5]+p[j+2]*e[9]+e[13]);
+      });
+      const pad=new T.Vector3(width*(k<2?.045:-.023),-42*.401,0).applyMatrix4(hip.matrixWorld);
+      return {gap:low-grade*pad.x,x:pad.x,z:pad.z};
+    });
+    if(i>1.5*fps)now.forEach((p,k)=>{
+      samples++;deepest=Math.min(deepest,p.gap);
+      if(p.gap<.8&&last[k].gap<.8)total+=Math.hypot(p.x-last[k].x,p.z-last[k].z)*fps;
+    });
+    last=now;
+  }
+  return {slip:total/samples,deepest};
+}
+
+test('a paw that is down stays put at a walk, a trot and a run, at 20 and 60 frames',{skip},async()=>{
+  for(const id of ['狗-1','狗-2'])for(const fps of [20,60])for(const [speed,limit] of [[30,1.5],[57,1.5],[75,1.5],[150,5]]){
+    const {slip}=await slide(id,fps,speed);
+    assert.ok(slip<limit,`${id} ${fps} fps ${speed} cm/s: ${slip.toFixed(2)} cm/s`);
+  }
+});
+
+test('on a slope the paws follow the tilted ground',{skip},async()=>{
+  for(const id of ['狗-1','狗-2'])for(const grade of [.1,-.1]){
+    const {deepest}=await slide(id,60,55,grade);
+    assert.ok(deepest>-.5,`${id} grade ${grade}: ${deepest.toFixed(2)} cm`);
+  }
+});
