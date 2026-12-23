@@ -420,6 +420,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
   const lensRoom=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
+  const kitchen=rooms.find(r=>r.name==='廚房');
+  const slider=M.openings.find(o=>o.type==='slide'&&o.name?.startsWith('廚房'));
+  // Centre of the open leaf, 55 cm back inside the aisle.
+  const aisleX=slider&&(slider.x0+3*slider.x1)/4-cx, aisleZ=slider&&slider.y0+55-cy;
+  let coffeeExit=false;
   const lensState={weight:0,cut:false,clip:lensRoom};
   let lensOrbit='', viewSteered=false;
   // Standing or seated and left alone: a spot that holds his face and the dogs with him (camera_family.js).
@@ -1336,6 +1341,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut&&!follow||reducedMotion.matches;
       lensOrbit=orbitNow;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
+      // Look down the galley as he turns. Orbiting behind him here crosses
+      // the sliding screen before he has even reached the opening.
+      if(sceneId)coffeeExit=!!slider&&sceneId==='coffee';
+      if(coffeeExit&&(chosen||steering||petView||!smartCamera||!inRoom(anchor.x,anchor.y,kitchen)))coffeeExit=false;
+      if(coffeeExit&&!sceneId){
+        lensEye.set(Math.min(x+135,aisleX),180,Math.max(z-24,aisleZ));
+        lensAim.set(x,112,z);
+      }
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       choiceView.glide(thirdShown?Math.min(.1,Math.max(0,dt)):9,chosen?chosen.key:'auto',lensEye,lensAim,camera.position,shownAim);
       thirdShown=true;
