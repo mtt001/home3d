@@ -108,7 +108,7 @@ export function createCare(ctx,props=null){
   // To the bowls as soon as nothing more is wanted of them, while he is still putting the towel back.
   function toBowls(){
     const b=ctx.brain();
-    return IDS.filter(id=>pose(id)).map(id=>{const bowl=b?.bowlFor(id);return bowl&&move(id,bowl.point,bowl.heading,'eat');}).filter(Boolean);
+    return IDS.filter(id=>pose(id)).map(id=>{const bowl=b?.bowlFor(id);return bowl&&move(id,bowl.point,bowl.heading,'drink');}).filter(Boolean);
   }
   function enter(s){
     age=0;lift=null;
