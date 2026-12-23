@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {gather,refusal} from './family_gather.js';
+import {coming,feeding,whereText} from './camera_hint.js';
+
+const NOON=Date.parse('2026-12-24T11:00:00+08:00');
+const fpv=(extra={})=>({active:true,displayPoint:{x:0,y:0},roomOf:p=>p.x<500?'客廳':'廚房',ownerActivity:null,workoutState:null,...extra});
+function brain(poses){
+  const moves=[], tokens=new Map(), ends=[];
+  return {moves,ends,poses,playPoint:p=>p,playMove(id,p,v,token){moves.push({id,p});tokens.set(id,token);return true;},
+    ownsMove:t=>[...tokens.values()].includes(t),playTrick(id){const t={};tokens.set(id,t);return t;},playEnd:t=>ends.push(t)};
+}
+
+test('one tap calls the dog in another room, not the one already with him, and she sits when there',()=>{
+  const b=brain([{id:'狗-1',x:700,y:0,state:'stand'},{id:'狗-2',x:80,y:0,state:'sit'}]), queue=[];
+  assert.deepEqual(gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:NOON,later:f=>queue.push(f)}),['狗-1']);
+  const {p}=b.moves[0];
+  assert.ok(Math.hypot(p.x,p.y)<150&&Math.hypot(p.x,p.y)>45);
+  assert.equal(whereText([{id:'狗-1'}],()=>'廚房'),'瑪吉過來中');
+  b.poses[0].playArrived=true;queue.shift()();
+  assert.equal(coming.size,0);
+  queue.shift()();assert.equal(b.ends.length,0,'she stays by him');
+  for(let i=0;i<200&&queue.length;i++)queue.shift()();
+  assert.equal(b.ends.length,1,'free after three minutes');
+});
+
+test('a dog at her bowl is left to finish, then called while 全家 is still chosen',()=>{
+  const b=brain([{id:'狗-1',x:700,y:0,state:'eat'}]), queue=[];
+  assert.deepEqual(gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:NOON,later:f=>queue.push(f)}),[]);
+  assert.equal(whereText([{id:'狗-1'}],()=>'餐廳'),'瑪吉吃完就來');
+  queue.shift()();assert.equal(b.moves.length,0);
+  b.poses[0].state='stand';queue.shift()();coming.delete('狗-2');
+  assert.equal(b.moves[0].id,'狗-1');
+  assert.equal(feeding.size,0);
+  coming.clear();
+});
+
+test('two dogs are not sent to one spot',()=>{
+  const b=brain([{id:'狗-1',x:700,y:0,state:'stand'},{id:'狗-2',x:720,y:40,state:'stand'}]);
+  gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:NOON,later(){}});
+  const [a,c]=b.moves.map(m=>m.p);
+  assert.ok(Math.hypot(a.x-c.x,a.y-c.y)>=50);
+  coming.clear();
+});
+
+test('he moves on while she is coming: she is called to the new room',()=>{
+  const b=brain([{id:'狗-1',x:100,y:900,state:'stand'}]), queue=[], him=fpv();
+  him.roomOf=p=>p.y>500?'臥室':p.x<500?'客廳':'廚房';
+  gather({brain:()=>b,fpv:him,play:{game:{}},now:NOON,later:f=>queue.push(f)});
+  him.displayPoint={x:700,y:0};
+  queue.shift()();queue.shift()();
+  assert.equal(b.moves.length,2);
+  assert.ok(b.moves[1].p.x>600);
+  coming.clear();
+});
+
+test('nobody is called at night, at a meal, in a game, on a walk or from sleep',()=>{
+  const b=brain([{id:'狗-1',x:700,y:0,state:'stand'},{id:'狗-2',x:700,y:50,state:'rest'}]);
+  const go=extra=>gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:NOON,later(){},...extra});
+  for(const at of ['21:00','05:59','07:10','18:30'])assert.deepEqual(go({now:Date.parse('2026-12-24T'+at+':00+08:00')}),[]);
+  assert.deepEqual(go({play:{game:{phase:'throw'}}}),[]);
+  assert.deepEqual(go({walking:true}),[]);
+  assert.deepEqual(go({fpv:fpv({ownerActivity:{id:'feed'}})}),[]);
+  assert.equal(refusal({fpv:fpv({ownerActivity:{id:'sleep'}}),now:NOON}),'sleep');
+  assert.equal(b.moves.length,0);
+  assert.deepEqual(go({}),['狗-1'],'a resting dog is left asleep');
+  coming.clear();
+});
