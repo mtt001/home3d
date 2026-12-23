@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {tabs,dogWords,dogText,guardClicks,furnitureActions,links} from './home_menu.js';
+import {placeMic,tabs,dogWords,dogText,guardClicks,furnitureActions,links} from './home_menu.js';
 import {isTap,installGestures} from './indoor_gestures.js';
 import {looking} from './owner_life.js';
 import {understand} from './companion.js';
@@ -72,8 +72,23 @@ test('every old control has a documented destination, including dynamic groups',
   for(const k of [...keys,...Object.values(groups).flat(),...activities.map(a=>a.key),...CHOICES.map(c=>c[0])])
     assert.ok(doc.includes('`'+k+'`'),k);
   assert.deepEqual(tabs.map(t=>t[1]),['生活','狗狗','運動','散步','鏡頭','更多']);
+  assert.ok(!links.more.some(([,selector])=>selector==='.mic-toggle'));
   const shortcuts=new Set(Object.values(links).flat().map(x=>x[1]));
-  for(const s of ['.mic-toggle','#siteReload','#bfs','#layoutLock','#layoutUndo','#layoutReset','.fpv-events .dog-view','.fpv-orbit button:last-child','#bar','.settings-key'])
+  for(const s of ['#siteReload','#bfs','#layoutLock','#layoutUndo','#layoutReset','.fpv-events .dog-view','.fpv-orbit button:last-child','#bar','.settings-key'])
     assert.ok(shortcuts.has(s),s);
   assert.match(read('home_menu.js'),/get\('menu'\)==='classic'/);
+});
+
+test('the one-tap mic is the live speech control even when installed late',()=>{
+  let button,attached,clicks=0;
+  const dock={querySelector:s=>s==='.mic-toggle'?button:null};
+  const stage={append:b=>{attached=b;}};
+  assert.equal(placeMic(stage,dock),false);
+  button={dataset:{},setAttribute(k,v){this[k]=v;},click(){clicks++;this['aria-pressed']='true';}};
+  assert.ok(placeMic(stage,dock));
+  assert.equal(attached,button);
+  assert.equal(attached['aria-label'],'語音');
+  attached.click();
+  assert.equal(clicks,1);
+  assert.equal(button['aria-pressed'],'true');
 });

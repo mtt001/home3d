@@ -101,3 +101,27 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
 #stage[data-six] .six nav svg{pointer-events:none}
 #stage[data-six] .six button{user-select:none;-webkit-touch-callout:none}
 #stage[data-six] .six .transport button:focus-visible{border-radius:10px}
+/* The original speech button sits outside the sleeping dock and stays available on walks. */
+#stage[data-six]{--mic:clamp(56px,8dvh,80px);--mic-edge:max(12px,env(safe-area-inset-right))}
+#stage[data-six]:has(>.mic-toggle) .six nav{left:calc(50% - var(--mic)/2 - 4px);width:min(1160px,100% - var(--mic) - 8px)}
+#stage[data-six]>.mic-toggle{
+  position:absolute;right:var(--mic-edge);bottom:calc(var(--pad) + (var(--btn) + 20px - var(--mic))/2);
+  width:var(--mic);height:var(--mic);box-sizing:border-box;border-radius:50%;border:2px solid #fff;
+  color:white;background:#096456;box-shadow:0 3px 13px #16271655;cursor:pointer;touch-action:manipulation;
+  z-index:96;pointer-events:auto;visibility:visible;opacity:1!important;font:600 14px/1.2 system-ui;padding:0;
+  display:grid;place-content:center;word-break:keep-all;overflow-wrap:normal;user-select:none;-webkit-touch-callout:none
+}
+#stage[data-six]>.mic-toggle small{display:none}
+#stage[data-six]>.mic-toggle[aria-pressed=true]{background:#ac211b;box-shadow:0 0 0 3px #ffb392,0 3px 13px #16271655}
+#stage[data-six]>.mic-toggle:focus-visible{outline:3px solid #eb9323;outline-offset:2px}
+.journey-active #stage[data-six]>.mic-toggle{top:calc(max(12px,env(safe-area-inset-top)) + 58px);left:max(12px,env(safe-area-inset-left));bottom:auto}
+#stage[data-six] .command-stack button.cycle{background:#142e38;color:white;border-radius:16px;box-shadow:0 3px 14px #10263338;white-space:normal;min-width:7em}
+@media(max-width:899px){
+  #stage[data-six]{--mic:56px;--mic-edge:max(5px,env(safe-area-inset-right))}
+  #stage[data-six]>.mic-toggle{bottom:calc(var(--pad) + 6px);font-size:13px}
+  #stage[data-six] .command-stack button.cycle{min-width:5.5em;padding:3px}
+}
+@media(max-width:365px){
+  #stage[data-six]:has(>.mic-toggle) .six nav{width:calc(100% - 48px);left:calc(50% - 24px);padding:0;gap:0}
+  #stage[data-six]{--mic:44px}
+}

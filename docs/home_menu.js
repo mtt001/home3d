@@ -33,7 +33,7 @@ export function furnitureActions(name){
   return [];
 }
 export const links={
-  more:[['🎤 語音','.mic-toggle'],['指令','[aria-controls=nlPanel]'],
+  more:[['指令','[aria-controls=nlPanel]'],
     ['全螢幕','#bfs'],['設定與聲音','.settings-key'],['配置鎖定','#layoutLock'],['復原配置','#layoutUndo'],
     ['還原預設','#layoutReset'],['AR 檢視','#bar'],['重新載入','#siteReload'],['操作說明','[data-do=help]']],
   camera:[['⟲ 自動視角','.fpv-orbit button:last-child'],['拉近','.fpv-orbit button:first-child'],['拉遠','.fpv-orbit button:nth-child(2)'],
@@ -68,6 +68,16 @@ export function guardClicks(root,events=window){
     accepted=false;
   },true);
 }
+// Speech support is detected by the command module, which may load after the menu.
+// Keep its live button, keyboard behaviour and recognizer as the single source of truth.
+export function placeMic(stage,dock){
+  const mic=dock.querySelector('.mic-toggle');
+  if(!mic)return false;
+  mic.dataset.ui='';
+  mic.setAttribute('aria-label','語音');
+  stage.append(mic);
+  return true;
+}
 const title=Object.fromEntries(tabs);
 const dogKey='home3d.menu.dog';
 export function installMenu(ctx,controls,project){
@@ -82,6 +92,19 @@ export function installMenu(ctx,controls,project){
     <nav aria-label="家中操作">${tabs.map(([id,label,path])=>`<button data-tab="${id}" aria-expanded="false" aria-controls="sixPanel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>${label}</button>`).join('')}</nav>
     <section hidden id="sixPanel" aria-labelledby="sixTitle"><div><strong id="sixTitle"></strong><button aria-label="關閉選單">×</button></div><div class="choices"></div></section>`;
   stage.append(root);guardClicks(root);
+  function attachMic(){
+    if(!placeMic(stage,dock))return false;
+    const mic=stage.querySelector('.mic-toggle');
+    guardClicks(mic);
+    mic.addEventListener('click',close);
+    return true;
+  }
+  if(!attachMic()){
+    const observer=new MutationObserver(()=>{
+      if(attachMic()||dock.classList.contains('with-command'))observer.disconnect();
+    });
+    observer.observe(dock.querySelector('nav'),{childList:true});
+  }
   const panel=root.querySelector('section'),list=panel.lastElementChild;
   const nav=root.querySelector('nav'),heading=panel.querySelector('strong');
   const [back,pause,end]=root.querySelectorAll('.transport button');
