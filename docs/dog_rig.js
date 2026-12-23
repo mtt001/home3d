@@ -788,6 +788,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // A pivot can exhaust the paw lock before the normal swing. Take
   // a short recovery step instead of teleporting the planted pad.
   const recovery=legs.map(()=>({t:0,offset:new THREE.Vector3()}));
+  // A toe can still be vertically above its mark through lift-off and
+  // touchdown without bearing weight. Keep the mark across those frames.
+  const marked=[false,false,false,false];
   const contacts=root.userData.pawContacts=[false,false,false,false];
   const landPads=legs.map(()=>new THREE.Vector3());
   const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
@@ -973,7 +976,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       leg.hip.rotation.z=still+(theta-still)*moveBlend;
       // Reach past the touchdown point during gallop suspension. Both extra
       // reach and its derivative vanish before the stance solver takes over.
-      if(root.userData.furStep)leg.hip.rotation.z+=gallop*moveBlend*c.x*c.lift*c.lift*.98;
+      if(root.userData.furStep)leg.hip.rotation.z+=gallop*moveBlend*c.x*c.lift*c.lift*.98*smoothstep(.17,.35,c.lift);
       // The planted leg stretches by 1/cos so the paw stays on the floor through the sweep;
       // the swinging leg shortens so the paw clears the ground.
       const lift=c.lift*(.16+.12*stairsBlend+.08*gallop);
@@ -1171,7 +1174,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const {hip,front,planted}=legs[i];
       const step=recovery[i];
       const onFoot=moving&&stepTurn<.1&&moveBlend>.3&&!flying&&!crouch&&folded<.01;
-      if(!onFoot){contacts[i]=false;step.t=0;continue;}
+      if(!onFoot){marked[i]=contacts[i]=false;step.t=0;continue;}
       const drop=soleDrop(i,legs[i].swing);
       hip.updateMatrix();
       paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
@@ -1180,27 +1183,27 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const ground=pose.pawFloor?.(sample.x,sample.z);
       const floorY=root.position.y+.1+(Number.isFinite(ground)?clamp(ground-root.position.y,-10,10):0);
       if(!planted&&!legs[i].edge){
-        contacts[i]=false;step.t=0;
+        marked[i]=contacts[i]=false;step.t=0;
         // A swinging paw clears the ground.
         const under=floorY+drop+(2.2*legs[i].raised+1.2*legs[i].support)*moveBlend-paw.y;
         if(under>0){targetPaw.copy(paw);targetPaw.y+=under;hip.position.add(targetPaw.applyMatrix4(toBody).sub(paw.applyMatrix4(toBody)));}
         continue;
       }
-      if(contacts[i]&&(lock.x-paw.x)**2+(lock.z-paw.z)**2>30){
+      if(marked[i]&&(lock.x-paw.x)**2+(lock.z-paw.z)**2>30){
         // At high cadence the next frame is already in swing. Lift before
         // releasing a stretched support rather than dragging the toe after it.
         step.t=legs[i].edge?.075:.1;
       }
       if(step.t>0){
-        contacts[i]=false;
+        marked[i]=contacts[i]=false;
         const t=1-step.t/.1;
         hip.position.addScaledVector(step.offset,1-smoothstep(0,1,t));
         hip.position.y+=1.8*Math.sin(t*Math.PI);
         step.t=Math.max(0,step.t-dt);
         continue;
       }
-      if(!contacts[i])lock.copy(paw);
-      contacts[i]=true;
+      if(!marked[i])lock.copy(paw);
+      marked[i]=true;contacts[i]=planted;
       lock.y=floorY+drop+(legs[i].edge?1.5*legs[i].support:0);
       targetPaw.copy(lock).applyMatrix4(toBody);
       step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,pose.pawFloor?11:6);
