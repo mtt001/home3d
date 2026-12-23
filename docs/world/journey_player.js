@@ -4,7 +4,7 @@ import * as steps from './journey_stairs.js';
 import {fetchJson} from './fetch_retry.js';
 import {dogAttention,nearbyDogWalker} from './journey_behavior.js';
 import {installJourneyTouch} from './journey_touch.js';
-import {createJourneyZoom,keepZoomInFlat} from './journey_zoom.js';
+import {createJourneyZoom,keepZoomInFlat,ZOOM_DEFAULTS} from './journey_zoom.js';
 import {createJourney} from './journey.js';
 import {CORE,CORE_WAYPOINTS} from '../building_core.js';
 import {prepareJourneyRoutes,createJourneyGround,journeyCoordinates,withSidewalkPath} from './journey_route.js';
@@ -32,6 +32,7 @@ import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery,journeyHel
 import {HUD_HTML,HUD_CSS,formatReadout,setText,walkedMetres,renderTicks,createJourneyHelp} from './journey_hud.js';
 import {createQualityGuard} from './journey_quality.js';
 import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
+import {createLeadView,leadClearance} from './journey_lead_view.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
 import {createBuildingSight} from './journey_building_sight.js';
 import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,createWalkPlanner,whenIdleAndReady,stairsIndex} from './journey_avoid.js';
@@ -227,9 +228,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   }
   document.getElementById('hikeToggle').addEventListener('click',loadRoutes);
   const zoom=createJourneyZoom();
-  const touch=installJourneyTouch(document.getElementById('view3d'),()=>active,()=>togglePlayback(),f=>zoom.by(f));
+  const reducedView=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let leadView=null;
+  const touch=installJourneyTouch(document.getElementById('view3d'),()=>active,()=>togglePlayback(),f=>zoom.by(f),()=>mode.value==='follow'&&journey?.sample().type==='outdoor-route'?leadView?.take():0);
   zoom.installWheel(document.getElementById('view3d'),()=>active);
-  hud.querySelector('[data-orbit-reset]').onclick=()=>touch.resetOrbit();
+  hud.querySelector('[data-orbit-reset]').onclick=()=>{touch.resetOrbit();leadView?.release();};
   // 操作說明: pauses the walk while open and resumes it on close.
   let helpPaused=false;
   const streetView=createJourneyStreetView({playing:()=>!!journey?.playing,toggle:togglePlayback});
@@ -238,7 +241,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   hud.querySelector('[data-help]').onclick=()=>help.toggle();
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
-    touch.disable();
+    touch.disable();leadView=null;
     active=false;help.close();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
     followFocus(null);occlusion.reset();setFloor4(false);setCoreCull(false);homePerformance.setJourney('indoor');
@@ -374,6 +377,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }catch(error){console.error('Obstacle index unavailable',error);avoid=null;}
     const sight=createBuildingSight(sourceWorld.buildings,ground);
     const metres=([x,y,z])=>tr.sceneToWorld(x-cx,y,z-cy,cx,cy);
+    leadView=createLeadView(leadClearance(avoid?.index,metres,sight,ground,w.context));
     outdoorGuard=createOutdoorCameraGuard({
       blocked:(head,cam)=>sight(metres(head),metres(cam)),
       nearFacade:(sx,sz)=>{
@@ -821,6 +825,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       c[2]-=fz*retreat;
       c[1]=Math.max(ownerFloor+221,walkSurface.bodyFloor(sceneHeight,c[0],c[2],fx,fz)+155);
       view=frameStairParty(view,partyPositions,{aspect:camera.aspect||1,fov:camera.fov,share:.90,bottomInset:.11});
+      if(leadView)leadView.apply(view,journey.segments[s.segment],s,viewHeading,
+        !reducedView?.matches&&!touch.touching&&!touch.orbited&&!s.crossing&&!s.sniff&&Math.abs(zoom.target('follow')-ZOOM_DEFAULTS.follow)<.01);
     }
     // At a signal the view eases over to the signal and back (never a one-frame swing).
     if(s.type==='outdoor-route'&&mode.value!=='first'){

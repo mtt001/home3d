@@ -3,7 +3,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 // One finger or the mouse drags the camera round the owner: yaw is free, the lens elevation stays within 10..80 degrees. The user's
 // offset is kept (relative to the owner's heading, since it is applied to the automatic camera) until orbit reset.
 export const ORBIT_MIN_ELEVATION=10*Math.PI/180,ORBIT_MAX_ELEVATION=85*Math.PI/180;
-export function createJourneyGestures(onPinch=null){
+export function createJourneyGestures(onPinch=null,onTake=null){
   const pointers=new Map();
   let yaw=0,pitch=0,zoom=1,release=-Infinity,dragged=false,pinch=false;
   function span(){
@@ -12,7 +12,11 @@ export function createJourneyGestures(onPinch=null){
   }
   return {
     down(id,x,y,now){
-      if(!pointers.size){dragged=false;pinch=false;}
+      if(!pointers.size){
+        dragged=false;pinch=false;
+        // Adopt the live azimuth on contact, before even the first drag.
+        yaw+=onTake?.()||0;
+      }
       pointers.set(id,{x,y,startX:x,startY:y,at:now});
       if(pointers.size>1)pinch=true;
     },
@@ -36,6 +40,7 @@ export function createJourneyGestures(onPinch=null){
     reset(){pointers.clear();yaw=0;pitch=0;zoom=1;release=-Infinity;},
     // Back to the automatic camera (the ⟲ button).
     resetOrbit(){yaw=0;pitch=0;},
+    get touching(){return pointers.size>0;},
     get orbited(){return yaw!==0||pitch!==0;},
     settle(){}
   };
@@ -54,8 +59,8 @@ export function touchFollowView(view,{yaw,zoom,pitch=0}){
 }
 // onPinch(factor): spreading fingers gives factor<1 (zoom in). When given, the
 // shared zoom controller owns distance, so the gesture no longer scales the view itself.
-export function installJourneyTouch(canvas,isActive,toggle,onPinch=null){
-  const gestures=createJourneyGestures(onPinch);let oldAction=null;
+export function installJourneyTouch(canvas,isActive,toggle,onPinch=null,onTake=null){
+  const gestures=createJourneyGestures(onPinch,onTake);let oldAction=null;
   const handle=e=>{
     const touch=e.pointerType==='touch';
     // Touch, a pen and the mouse's main button orbit; a tap pauses only for touch and pen (a mouse click never did).
@@ -77,6 +82,7 @@ export function installJourneyTouch(canvas,isActive,toggle,onPinch=null){
       return touchFollowView(view,onPinch?{yaw:g.yaw,pitch:g.pitch,zoom:1}:g);},
     resetOrbit(){gestures.resetOrbit();},
     get offset(){return gestures.view();},
+    get touching(){return gestures.touching;},
     get orbited(){return gestures.orbited;}
   };
 }
