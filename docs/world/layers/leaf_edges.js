@@ -27,11 +27,11 @@ export function sprayGeometry(T){
 
 // Sample the actual leaf-mass faces after seasonal thinning. A pooled
 // instance buffer follows the nearest trees, independent of tile count.
-const MAX=700;
+const MAX=700, BUSHES=16, SPRAYS=37;
 export function nearLeaves(T,world){
-  const m=new T.InstancedMesh(sprayGeometry(T),fadeObstruction(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})),MAX);
+  const m=new T.InstancedMesh(sprayGeometry(T),fadeObstruction(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})),MAX+BUSHES*SPRAYS);
   m.name='Near crown edges';m.frustumCulled=false;m.count=0;world.root.add(m);
-  const ring=[],tree=new T.Matrix4(),spray=new T.Matrix4(),tint=new T.Color(),leaf=new T.Color();
+  const shrubs=[],ring=[],tree=new T.Matrix4(),spray=new T.Matrix4(),tint=new T.Color(),leaf=new T.Color();
   let lastX=Infinity,lastZ=Infinity,lastFx=0,lastFz=0;
   function place(o){
     const {mesh,index,cx,cz}=o;
@@ -56,6 +56,29 @@ export function nearLeaves(T,world){
       }
     }
   }
+  // An irregular dome over the existing skirt. Keep every tuft anchored in
+  // metres as the camera moves, including at the edge of the nearest set.
+  function bush(o){
+    for(let k=0;k<SPRAYS;k++){
+      const u=(k+.5)/SPRAYS,a=k*2.4+o.x;
+      const f=Math.sin(a*7+o.z),r=o.r*Math.sqrt(1-u*u)*(.94+.06*f);
+      const size=o.r*(.205+.045*f);
+      spray.makeRotationY(a).multiplyScalar(size);
+      spray.elements[15]=1;
+      spray.setPosition(o.x+r*Math.cos(a),o.y+o.h*u,o.z+r*.84*Math.sin(a));
+      m.setMatrixAt(m.count,spray);
+      leaf.fromArray(o.color).multiplyScalar(.69+.6*u+.16*f);
+      m.setColorAt(m.count++,leaf);
+    }
+  }
+  function nearest(list,o,limit,d){
+    let j=0;
+    while(j<list.length&&list[j].d<=d)j++;
+    if(j>=limit)return;
+    o.d=d;
+    for(let i=Math.min(limit-1,list.length);i>j;i--)list[i]=list[i-1];
+    list[j]=o;
+  }
   return {
     tick(x,z,fx,fz){
       m.visible=world.context.journeyActive&&world.context.journeyOutdoor&&!world.reduced;
@@ -68,15 +91,22 @@ export function nearLeaves(T,world){
         for(const o of list){
           const dx=o.x-x,dz=o.z-z,d=dx*dx+dz*dz;
           if(d>26**2||dx*fx+dz*fz< -3)continue;
-          o.d=d;
-          let j=0;while(j<ring.length&&ring[j].d<=d)j++;
-          if(j>=6)continue;
-          for(let i=Math.min(5,ring.length);i>j;i--)ring[i]=ring[i-1];
-          ring[j]=o;
+          nearest(ring,o,6,d);
         }
       }
       m.count=0;
       for(const o of ring)place(o);
+      shrubs.length=0;
+      const lanes=world.layers.get('lanes');
+      if(lanes)for(const tile of lanes.loaded.values()){
+        if(!tile.visible||!tile.userData.shrubs)continue;
+        for(const o of tile.userData.shrubs){
+          const dx=o.x-x,dz=o.z-z,d=dx*dx+dz*dz;
+          if(d>15**2||dx*fx+dz*fz< -1)continue;
+          nearest(shrubs,o,BUSHES,d);
+        }
+      }
+      for(const o of shrubs)bush(o);
       m.instanceMatrix.needsUpdate=true;
       if(m.instanceColor)m.instanceColor.needsUpdate=true;
     },

@@ -24,3 +24,19 @@ test('leaf edges use one opaque batch near camera and follow reduced load',{skip
   world.reduced=true;leaves.tick(0,0,1,0);assert.equal(batch.visible,false);
   leaves.dispose();assert.equal(root.children.length,0);
 });
+
+test('lane shrubs share the crown batch, stay bounded and leave with their tile',{skip:!three},async()=>{
+  const T=await import(three),root=new T.Group(),tile=new T.Group();
+  tile.userData.shrubs=Array.from({length:80},(_,i)=>({x:1+i*.1,y:.4,z:0,r:.5,h:.4,color:[.2,.4,.1]}));
+  const layers=new Map([['trees',{loaded:new Map()}],['lanes',{loaded:new Map([['lane',tile]])}]]);
+  const leaves=nearLeaves(T,{root,context:{journeyOutdoor:true,journeyActive:true},layers});
+  leaves.tick(0,0,1,0);
+  const [batch]=root.children;
+  assert.equal(root.children.length,1);
+  assert.ok(batch.count>0&&batch.count*batch.geometry.attributes.position.count/3<24000);
+  assert.ok(batch.instanceMatrix.array.every(Number.isFinite));
+  tile.visible=false;
+  leaves.tick(2,0,1,0);
+  assert.equal(batch.count,0);
+  leaves.dispose();
+});

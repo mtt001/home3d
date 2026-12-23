@@ -513,7 +513,7 @@ function bipyramid(E,x,y,z,r,h,col,n=6){
 
 // Foliage stays in the existing opaque lane batch. Each clump uses a
 // low faceted skirt and a smaller sunlit crown, sampled at its own grade.
-function slopePlants(E,A,B,i,ground){
+function slopePlants(E,A,B,i,ground,shrubs){
   const x=(A.x+B.x)/2,z=(A.z+B.z)/2;
   const seed=j=>rnd(i,326,j);
   for(let k=0;k<5;k++){
@@ -524,6 +524,7 @@ function slopePlants(E,A,B,i,ground){
       const a=j*Math.PI/3+i;
       return [cx+r*f*Math.cos(a),y+dy,cz+r*f*.79*Math.sin(a)];
     };
+    shrubs.push({x:cx,y:y+.43*h,z:cz,r,h:.57*h,color:leaf});
     for(let j=0;j<6;j++){
       const a=ring(j,1,h*.43),b=ring(j+1,1,h*.43);
       E.quad(ring(j,.82,-.2),a,b,ring(j+1,.82,-.2),shade(leaf,.62));
@@ -544,7 +545,7 @@ function slopePlants(E,A,B,i,ground){
 
 // Pure content builder: arrays for the static mesh plus scooter placements.
 export function laneTileContent(net,ground,tile,segs){
-  const E=new Emit(),lanes=new Set(tile.items.map(it=>it.lane));
+  const shrubs=[],E=new Emit(),lanes=new Set(tile.items.map(it=>it.lane));
   const lift=LANE.roadLift;
   for(const e of net.serviceEdges??[])if(tileKey(e.x,e.z)===tile.key)sides.emitBay?.(E,e,ground,lin);
   // Keep the west verge open. Small pots rest on the existing raised return,
@@ -587,7 +588,7 @@ export function laneTileContent(net,ground,tile,segs){
     const bend=lane.id==='road:420466834' && mx<-14;
     const uphill=lane.id==='road:439390361' && mx>-160;
     if(uphill&&mx<-42&&mx>-87 && (mx>-59||mx<-65))
-      slopePlants(E,A,B,i,ground);
+      slopePlants(E,A,B,i,ground,shrubs);
     // At crossings the zebra surface owns the full width of the lane.
     // Keep the paint and gutter out even when only the end of a strip overlaps.
     const trim=net.edgeGap(mx,mz,lane.id,A.tx,A.tz).gap<.3 ||
@@ -668,6 +669,12 @@ export function laneTileContent(net,ground,tile,segs){
         }else E.box(a0,a1,b1,b0,t.height,col,COL.wallTop,capA,capB);
       }else if(t.type==='hedge'&&!opensOntoPath(lane,i,side,t.type,segs)){
         const hh=.65+rnd(lane.h,t.block,side,14)*.2;
+        const a=G(A,sg*(o0+.35),hh),b=G(B,sg*(o0+.35),hh);
+        const count=Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.55);
+        for(let k=0;k<count;k++){
+          const u=(k+.5)/count;
+          shrubs.push({x:a[0]+u*(b[0]-a[0]),y:a[1]+u*(b[1]-a[1])-.14,z:a[2]+u*(b[2]-a[2]),r:.34,h:.21,color:COL.hedgeTop});
+        }
         E.box(G(A,sg*(o0+.05),-.05),G(A,sg*(o0+.65),-.05),G(B,sg*(o0+.65),-.05),G(B,sg*(o0+.05),-.05),hh+.05,shade(COL.hedge,f),COL.hedgeTop,capA,capB);
       }else if(t.type==='rail'&&!opensOntoPath(lane,i,side,t.type,segs)){
         const oo=sg*(o0+.12);
@@ -682,7 +689,9 @@ export function laneTileContent(net,ground,tile,segs){
     for(const pot of lanePots(lane,i,types,segs)){
       const {x,z,n}=pot,y=ground(x,z)+lift;
       prism(E,x,y,z,.17,.2,.34,COL.pot,shade(COL.pot,.6));
-      bipyramid(E,x,y+.3,z,.3+rnd(lane.h,i,n)*.12,.55,COL.leaf[(i+n)%3]);
+      const r=.3+rnd(lane.h,i,n)*.12,color=COL.leaf[(i+n)%3];
+      bipyramid(E,x,y+.3,z,r,.55,color);
+      shrubs.push({x,y:y+.52,z,r,h:.31,color});
     }
   }
   // Convex mirrors (反射鏡) for the lane mouths whose pole lies in this tile.
@@ -716,7 +725,7 @@ export function laneTileContent(net,ground,tile,segs){
     if(!sc.service&&(sc.x < -180 || sc.x > -13 || sc.z < -34 || sc.z > -15))continue;
     emitScooterTrim(E,sc);
   }
-  return {pos:E.pos,col:E.col,asphalt:E.asphalt,scooters};
+  return {pos:E.pos,col:E.col,asphalt:E.asphalt,scooters,shrubs};
 }
 
 // Trim shares the street colour batch. Keep mirrors inside the 64 cm bar span.
@@ -826,6 +835,7 @@ export function lanesLayer(){
     build(context,tile){
       const T=context.THREE,n=network(context),content=laneTileContent(n,context.ground,tile,routeSegments(context));
       const group=new T.Group();
+      group.userData.shrubs=content.shrubs;
       if(content.pos.length){
         const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
         const surface=new T.Mesh(makeGeometry(T,content.pos,content.col),mat);
