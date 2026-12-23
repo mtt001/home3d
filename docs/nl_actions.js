@@ -356,6 +356,8 @@ export function dispatch(step,ctx){
     why?t.fail(why):t.done();
   },'camera');
   if(kind==='crouch'||kind==='stand'||kind==='life'||kind==='window')return command(label,label,t=>pressButton(step,ctx,t),'pressButton');
+  // 「休息一下」: the workout ends if one runs; otherwise he sits down.
+  if(kind==='break')return dispatch({...step,kind:ctx.stage?.dataset.fpvWorkout==='1'?'rest':'tv'},ctx);
   if(kind==='stop')return command('stop',label,t=>{command.cancelAll(t);fpv.stopOwner?.();t.done();});
   if(['room','sofa'].includes(kind))return command(label,label,t=>dogTrip(step,ctx,t),'dogTrip');
   if(['time','on','off'].includes(kind))return command(label,label,t=>{solar(step);t.done();});
