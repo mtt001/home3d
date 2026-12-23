@@ -2,6 +2,7 @@ import {homeHints} from './companion_home.js';
 import {parse,suggest} from './nl_grammar.js';
 import {understand,idea,speak,createCompanion} from './companion.js';
 import {runPlan,wanderPlay} from './nl_actions.js';
+import {installActivities} from './activity_panel.js';
 
 export function install(ctx){
   ctx.fpv.setWanderPlay?.(wanderPlay(ctx));
@@ -112,6 +113,14 @@ export function install(ctx){
       preview();input.focus();input.select();
     }
   }
+  // The activity buttons: the typed words, the typed path, without the input box.
+  installActivities(ctx,dock,text=>{
+    const {steps}=enabled?understand(text,undefined,last):parse(text);
+    if(!steps)return;
+    cancel?.();cancel=runPlan(steps,ctx);
+    if(enabled)last=steps;
+    return cancel.ticket;
+  });
   trigger.onclick=()=>show(panel.hidden);
   close.onclick=()=>show(false);
   input.oninput=()=>{choice=replay=undefined;preview();};

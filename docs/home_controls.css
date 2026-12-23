@@ -39,3 +39,20 @@
 #stage.grouped .home-dock .tools button[aria-pressed=true]::before{position:absolute;align-self:start;font-size:11px}
 #stage.grouped:has(.fpv-hud:not([hidden])) .home-dock .tools{display:none!important}
 #stage.grouped .fpv-events button,#stage.grouped .workout-panel button{min-height:44px;min-width:44px}
+/* 「人物／活動」 (activity_panel.js): two groups of finger-sized buttons, at most 40 % of the picture. */
+#stage.grouped[data-panel=people] .home-dock.with-activities .dock-sheet{box-sizing:border-box;width:min(680px,calc(var(--stage-w,100vw) - 12px));margin-left:50%;transform:translateX(-50%);max-height:calc(var(--stage-h,100dvh) * .4);overflow-x:hidden;padding:8px 10px}
+#stage .home-dock.with-activities [data-do=workout],#stage.grouped .home-dock .activities .quick button[data-ux-visible]:is([data-action=posture],[data-action=tv],[data-action=workout]){display:none!important}
+#stage .home-dock .activities{width:100%}
+#stage .home-dock .activities h3{display:flex;gap:6px;align-items:baseline;margin:2px 2px 4px;font:700 13px/1.2 system-ui}
+#stage .home-dock .activities .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-bottom:6px}
+#stage .home-dock .activities button[data-act]{display:flex;align-items:center;justify-content:center;gap:5px;min-height:48px;padding:3px 4px}
+#stage .home-dock .activities .name{line-height:1.2}
+#stage .home-dock .activities button[data-unavailable]{border:1px dashed #61777e;color:#40565f;background:#e5ecee}
+#stage[data-language=zh] .home-dock .activities :is(small[lang=en]),#stage[data-language=en] .home-dock .activities [lang=zh-Hant]{display:none}
+#stage .home-dock .activities p{margin:2px 4px;font-size:13px;color:#8a3b12}
+#stage.grouped .home-dock .activities .dog-guide{min-width:0}
+#stage.grouped .home-dock .activities .dog-guide:has(.toggle[aria-expanded=true]){grid-column:1/-1}
+#stage.grouped .home-dock .activities .dog-guide .toggle{width:100%;min-height:48px}
+#stage.grouped .home-dock .activities .dock-quick:not([hidden]),#stage.grouped .home-dock .activities .dock-quick .quick{display:contents!important}
+#stage.grouped .home-dock .activities .quick button[data-ux-visible]{min-height:48px;justify-content:center}
+#stage.grouped .home-dock .activities .dock-quick:empty{display:none}

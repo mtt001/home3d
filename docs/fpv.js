@@ -1409,6 +1409,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get lightsOut(){
       return dim(life.pose);
     },
+    get ownerScene(){return active&&life.active?life.scene:null;},
     get ownerActivity(){
       // Manual TV uses the same seat and power/companion lifecycle as LIFE.
       // An ordinary furniture seat (even the same sofa) is not a TV request.
