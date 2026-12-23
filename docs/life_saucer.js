@@ -9,7 +9,8 @@ export const atCounter = (pose) =>
   pose.itemId === '廚房-7' &&
   Number.isFinite(pose.height);
 export const coffeeBeat = (pose) => pose.t % 10;
-export const cupRest = (pose) => [12, 34, pose.height + 6];
+const CUP_DEPTH = 40; // room for the forearm to reach down without folding the wrist
+export const cupRest = (pose) => [12, CUP_DEPTH, pose.height + 6];
 
 // Reuse the pickup path in reverse, slowing the landing and letting the
 // fingers open before withdrawing. The rest of the cycle is a quiet pause.
@@ -46,7 +47,7 @@ export function makeSaucer(T, base, mesh) {
     0xffefd2,
     5,
     0,
-    -34,
+    -CUP_DEPTH,
   );
   plate.name = 'life-saucer';
   const rim = mesh(plate, new T.TorusGeometry(8.52, 0.14, 6, 40), 0x177b80, 0, 1.98, 0);

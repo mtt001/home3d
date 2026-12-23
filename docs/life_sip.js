@@ -43,13 +43,13 @@ export function sipPose(T, root, head) {
     const brace = pulse(beat, 1.42, 6.2, 0.8);
     offset.set(-14, -9 + 2 * pulse(beat, 2.12, 5.55, 0.4), 0).applyQuaternion(tilt);
     hands[0][0] = -15;
-    hands[0][1] += 6;
-    hands[0][2] -= 8;
+    hands[0][1] += 13;
+    hands[0][2] -= 11;
     const support = [hand[0] + offset.x, hand[1] - offset.z, hand[2] + offset.y];
     for (let j = 0; j < 3; j++) hands[0][j] += (support[j] - hands[0][j]) * brace;
     for (let i = 0; i < 2; i++) handsFrame[i].copy(root.quaternion).multiply(tilt).multiply(rest[i]);
     frame.angle = angle;
-    frame.brace = pulse(beat, 1.18, 6.45, 0.58);
+    frame.brace = brace;
     return frame;
   };
 }

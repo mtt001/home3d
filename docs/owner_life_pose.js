@@ -197,7 +197,7 @@ export function lifeRig(T,root,arms,model){
     }
     // Meet the rising cup halfway, before solving the rim from the lip.
     if(counter&&spine&&ELBOW.coffeeR){
-      const nod=.205*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
+      const nod=.26*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
       arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-nod));
     }
     const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
@@ -230,7 +230,7 @@ export function lifeRig(T,root,arms,model){
     // The dispenser waits low and a little beyond a straight arm: he stoops
     // for it, so the hand meets it wherever the idle sway has his shoulders.
     const low=grip||(id==='feed'&&grasp(pose,1,points[1]));
-    const bend=low ? (counter?.28:.17)*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
+    const bend=low ? (counter?.30:.17)*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
     if(spine&&bend){
       target.set(1,0,0).applyQuaternion(root.quaternion);
       arms.turn(spine,lean.setFromAxisAngle(target,-bend*weight));

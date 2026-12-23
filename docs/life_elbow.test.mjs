@@ -14,7 +14,7 @@ const nav = createNav(model, () => items);
 
 // [scene, side, wrist bend at most (degrees), elbow behind the shoulder at most (cm)]
 const LIMITS = [
-  ['coffee', 'r', 58, 10], ['coffee', 'l', 59, 10],
+  ['coffee', 'r', 56, 10], ['coffee', 'l', 46, 10],
   ['bowls', 'r', 42, 10], ['feed', 'r', 43, 17],
   ['feed', 'l', 44, 17], ['cook', 'l', 20, 12], ['cook', 'r', 52, 15]];
 
@@ -39,7 +39,7 @@ for (const [id, side, maxBend, maxBack] of LIMITS)
     avatar.update({ ...opts, life: null });
     assert.ok(bend < maxBend, `wrist bent ${bend.toFixed(0)} degrees`);
     if (id === 'feed' && side === 'r') assert.ok(flare < 12, "outward elbow travel " + flare);
-    if (id === 'coffee' && side === 'l') assert.ok(flare < 20, 'support elbow ' + flare);
+    if (id === 'coffee' && side === 'l') assert.ok(flare < 14, 'support elbow ' + flare);
     assert.ok(back < maxBack, `elbow ${back.toFixed(1)} cm behind the shoulder`);
   });
 
