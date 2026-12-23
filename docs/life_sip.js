@@ -28,7 +28,8 @@ export function sipPose(T, root, head) {
   return (t, hands) => {
     const beat = t % 7;
     const lift = pulse(beat, 1.55, 5.55, 1.35);
-    const angle = 0.44 * pulse(beat, 2.9, 4.2, 0.48);
+    // Tip gradually on the way up so the wrist need not fold at the lip.
+    const angle = 0.59 * pulse(beat, 2.07, 5.03, 0.85);
     tilt.setFromAxisAngle(axis, angle);
     // Lower lip centre of the fitted Home3D portrait, in Head bind units.
     root.worldToLocal(head.localToWorld(lip.set(0, 0.0103, 0.254)));
@@ -99,7 +100,7 @@ export function coffeeMug(T, right, mesh) {
     // Shear a circular section of the cylindrical inner wall. In world space
     // the drink stays horizontal even while the ceramic tips toward the face.
     coffee.matrixAutoUpdate = false;
-    coffee.matrix.set(1, 0, 0, -7, 0, -Math.tan(angle), 1, 3, 0, -1, 0, 0, 0, 0, 0, 1);
+    coffee.matrix.set(1, 0, 0, -7, 0, -Math.tan(angle), 1, 2.15, 0, -1, 0, 0, 0, 0, 0, 1);
     coffee.matrixWorldNeedsUpdate = true;
     for (let i = 0; i < steam.length; i++) {
       const w = steam[i],

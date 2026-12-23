@@ -22,7 +22,7 @@ import {bowlMotion,dinnerBowl,carryDinner} from './life_carry.js';
 import {grasp} from './life_transition.js';
 import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
-import {targets,extendedLife} from './life_story.js';
+import {targets,extendedLife,pulse} from './life_story.js';
 import {expressive} from './motion_dynamics.js';
 // Raise the arms on an arc around the shoulders, so they stay long from wide to overhead.
 // A straight line between those two wrist points folded the elbows into a goalpost.
@@ -55,6 +55,7 @@ const HANDWORK=new Set(['balcony','brew','coffee','bowls']);   // not feed: its 
 // Elbow shape per hand (12/23): only the elbow moves here, so the forearm lines up with the
 // hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
+  coffeeL:[.9,-.06,.34],coffeeR:[-.15,-.12,0],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
   feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],
 };
 
@@ -194,6 +195,11 @@ export function lifeRig(T,root,arms,model){
       prop.saucer.visible=!!counter;
       if(counter)prop.saucer.position.y=pose.height;
     }
+    // Meet the rising cup halfway, before solving the rim from the lip.
+    if(counter&&spine&&ELBOW.coffeeR){
+      const nod=.155*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
+      arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-nod));
+    }
     const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root,head))(t,arms,weight,points);
     const cleaning=prop.brush&&prop.brush(t,points);
@@ -224,7 +230,7 @@ export function lifeRig(T,root,arms,model){
     // The dispenser waits low and a little beyond a straight arm: he stoops
     // for it, so the hand meets it wherever the idle sway has his shoulders.
     const low=grip||(id==='feed'&&grasp(pose,1,points[1]));
-    const bend=low ? .17*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
+    const bend=low ? (counter?.235:.17)*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
     if(spine&&bend){
       target.set(1,0,0).applyQuaternion(root.quaternion);
       arms.turn(spine,lean.setFromAxisAngle(target,-bend*weight));

@@ -13,7 +13,10 @@ const items = applyKitchenPhoto(structuredClone(model.furniture));
 const nav = createNav(model, () => items);
 
 // [scene, side, wrist bend at most (degrees), elbow behind the shoulder at most (cm)]
-const LIMITS = [['feed', 'l', 44, 17], ['cook', 'l', 20, 12], ['cook', 'r', 52, 15]];
+const LIMITS = [
+  ['coffee', 'r', 62, 10], ['coffee', 'l', 59, 10],
+  ['bowls', 'r', 42, 10], ['feed', 'r', 43, 17],
+  ['feed', 'l', 44, 17], ['cook', 'l', 20, 12], ['cook', 'r', 52, 15]];
 
 for (const [id, side, maxBend, maxBack] of LIMITS)
   test(`4C ${id}: ${side === 'l' ? 'left' : 'right'} wrist in line, elbow not thrown back`, { skip }, async () => {
@@ -22,17 +25,19 @@ for (const [id, side, maxBend, maxBack] of LIMITS)
     const spot = station(id, items, nav, nav.spawn());
     const opts = { x: spot.end.x, z: spot.end.y, yaw: spot.yaw, visible: true, dt: 1 / 20 };
     const turn = new T.Quaternion();
-    let bend = 0, back = -99;
+    let bend = 0, back = -99, flare = 0;
     for (let i = 0; i <= 560; i++) {
       avatar.update({ ...opts, life: { ...spot, choreography: true, weight: 1, t: i / 20 } });
       if (i < 48) continue;   // still reaching in
       root.updateMatrixWorld(true);
       const fingers = new T.Vector3(0, 1, 0).applyQuaternion(bone('palm' + side).getWorldQuaternion(turn));
       bend = Math.max(bend, at('palm' + side).sub(at('lowerarm' + side)).angleTo(fingers) * 180 / Math.PI);
+      if (side === 'r') flare = Math.max(flare, root.worldToLocal(at('lowerarmr')).x - root.worldToLocal(at('upperarmr')).x);
       back = Math.max(back, root.worldToLocal(at('lowerarm' + side)).z - root.worldToLocal(at('upperarm' + side)).z);
     }
     avatar.update({ ...opts, life: null });
     assert.ok(bend < maxBend, `wrist bent ${bend.toFixed(0)} degrees`);
+    if (id === 'feed' && side === 'r') assert.ok(flare < 12, "outward elbow travel " + flare);
     assert.ok(back < maxBack, `elbow ${back.toFixed(1)} cm behind the shoulder`);
   });
 
