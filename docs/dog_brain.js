@@ -1085,6 +1085,21 @@ export function makeDogBrain(model, items) {
       if(bedtime&&a.visit.watch){a.visit.watch=false;if(a.visit.phase==='watch'){a.visit.phase='sleep';a.visit.age=0;}}
       if(bedtime&&!a.visit.chair&&a.visit.phase==='sleep')a.visit.duration=Math.max(a.visit.duration,a.visit.age+60);
       if(a.visit.phase==='sleep'&&a.visit.age>5&&!blocked&&!a.visit.leaving)a.visit.slept=true;
+      // His hand crosses the daybed launch path as the remote goes back.
+      // Wait on the cushion until he clears it. A command still wins.
+      if(!blocked&&a.visit.bedAngle!=null&&(a.visit.phase==='watch'||a.visit.phase==='sleep')){
+        if(room?.stowingRemote)a.visit.waitForRise=a.clock;
+        if(a.visit.waitForRise!=null){
+          // Allow the rise and first stride, then check both ends of the
+          // jump. A stationary owner nearby must not hold her indefinitely.
+          const since=a.clock-a.visit.waitForRise;
+          if(since<1.4||since<4&&(near(a.visit.seat)||near(a.visit.from))){
+            const hold=visitPose(a.visit,0,false,true,false);
+            if(hold){Object.assign(pose,hold);return true;}
+          }
+          a.visit.leaving=true;
+        }
+      }
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,inFlight);
       if(next){
         Object.assign(pose,next);

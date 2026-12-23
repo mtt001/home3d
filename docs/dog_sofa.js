@@ -103,8 +103,16 @@ export function visitPose(v,dt,wake,tv,busy=false){
     const c=Math.cos(v.bedAngle),s=Math.sin(v.bedAngle);
     const along=(v.seat.y-v.from.y)*c-(v.seat.x-v.from.x)*s;
     // Clear the tray before curving past the chair, in mattress coordinates.
-    const bend=along*(1-smooth((progress-.16)/.63)-travel);
+    const leavingTV=v.waitForRise!=null;
+    const curve=leavingTV?(progress-.19)/.65:(progress-.16)/.63;
+    const bend=along*(1-smooth(curve)-travel);
     bendX=-s*bend;bendY=c*bend;
+    // Lead a diagonal jump with the nose while the tail swings clear
+    // of the opposite chair. Square up before the front paws take weight.
+    if(leavingTV){
+      const diagonal=along/Math.max(1,Math.hypot(v.seat.x-v.from.x,v.seat.y-v.from.y));
+      v.heading+=.16*diagonal*Math.sin(Math.PI*Math.min(1,progress/.9))**2;
+    }
   }
   const air=downhill?Math.max(0,1-progress/.9):t;
   return {seatKey:v.key,airborne:flight&&!v.waiting,flight:progress,load:v.phase==='crouch'?Math.sin(Math.min(1,v.age/.44)*Math.PI*.62):0,

@@ -3384,7 +3384,7 @@ function loop(now=0, frame=null) {
       raining:localWeather?.raining,thunder:localWeather?.thunder,
       life:true,dogLife,dogPair:dogLife&&dogOptions.get('dogPair')!=='0',seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
       hour:cinema?.hour??shownHour??(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
-      needs:play.needs,ownerActivity:fpv.ownerActivity??null,
+      needs:play.needs,ownerActivity:fpv.ownerActivity??null,stowingRemote:fpv.stowingRemote,
       onStreetBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'chase'}})),
       onPant:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'pant'}})),
       workout:()=>fpv.workoutState,

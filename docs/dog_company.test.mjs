@@ -197,3 +197,24 @@ test('the companion camera only changes the group shot, including at replay spee
     assert.equal(frame(v,{id,t:1,weight:1,yaw:.4},origin,open),v);
   }
 });
+
+test('TV companion waits for the remote and the first stride before jumping, unless called',()=>{
+  for(const command of [false,true]){
+    const {brain,room}=setup();
+    for(let i=0;i<450&&!brain.poses.some(onBed);i++)brain.update(.05);
+    const dog=brain.poses.find(onBed);
+    assert.ok(dog);
+    room.tv=false;room.ownerActivity=null;room.stowingRemote=true;
+    for(let i=0;i<34;i++){brain.update(.05);assert.ok(onBed(dog));}
+    if(command){
+      brain.setGuideRoute(dog.id,[{x:780,y:180},{x:780,y:240}],60);
+      brain.update(.05);assert.equal(dog.sofa,'downhill');
+    }else{
+      room.stowingRemote=false;
+      for(let i=0;i<24;i++){brain.update(.05);assert.ok(onBed(dog));}
+      room.owner={x:550,y:300};
+      for(let i=0;i<12&&onBed(dog);i++)brain.update(.05);
+      assert.equal(dog.sofa,'downhill');
+    }
+  }
+});
