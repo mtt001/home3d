@@ -4,6 +4,8 @@ import {readerFocus} from './life_reader.js';
 import {balanceSquat,loweredPose} from './face_posture.js';
 import {handContacts} from './face_contacts.js';
 import {expressive, followThrough} from './motion_dynamics.js';
+import {createRelaxed} from './owner_relaxed.js';
+
 import {lifeRig} from './owner_life_pose.js';
 import {createPlayPose} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
@@ -14,6 +16,10 @@ import * as Pivot from './avatar_pivot.js';
 import * as Stride from './fpv_stride.js';
 import { makePose, copyPose, footU, DIMS } from './avatar_exercise.js';
 
+
+// Barks heard so far: every avatar looks round when the count moves.
+let barks=0;
+globalThis.addEventListener?.('home3d:dog-cue',e=>{if(['bark','invite','chase'].includes(e.detail?.action))barks++;});
 
 const TAU = Math.PI * 2;
 const clampNumber = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -367,6 +373,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
   const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;
   const STEP_TIME = 0.3;       // seconds a turning step takes
+  const CM_PER_MODEL = 35.1;   // the 170 cm owner is 4.84 model units tall
 
   // Swing `bone` so that its local `axis` points along world direction `dir`.
   function aimAxis(bone, axis, dir) {
@@ -486,6 +493,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       }
       l.foot.position.copy(l.foot.parent.worldToLocal(vTmp.copy(ankleW)));
       if (yawK > 0) rotate(l.foot, Y, (l.plantYaw - facing) * yawK);
+      if (l.turn) rotate(l.foot, Y, l.turn);
       if (l.heel > 1e-4) rotate(l.foot, X, Math.asin(clampNumber(l.heel / (FOOT_ARM * unit), 0, 0.9)));
       if (Math.abs(l.toe) > 1e-4) rotate(l.foot, X, l.toe);
     }
@@ -552,7 +560,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
     if (k >= 1) holdSpots();
   }
-  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene) {
+  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -712,6 +720,9 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.stepArc = idle * idleY / total;
       l.target.set((level * walkX + idle * l.plant.x) / total, floorY + (level * walkY + idle * idleY) / total, (level * walkZ + idle * l.plant.z) / total);
       if (level > 0.05 && !settle) { l.plant.x = l.target.x; l.plant.z = l.target.z; l.plantYaw = facing; l.swing = -1; }
+      // Relaxed standing: the toes a little out; the unloaded foot lifts a touch while it turns.
+      l.turn = ease ? l.sign * (l.sign > 0 ? ease.turnL : ease.turnR) * ease.k : 0;
+      if (ease) l.target.y += (l.sign > 0 ? ease.liftL : ease.liftR) * ease.k * unit / CM_PER_MODEL;
     }
     // Walking: the pelvis stays between the feet it stands on (weighted towards the support foot), so a leading or
     // trailing leg is not asked to stretch while the other one folds.
@@ -815,7 +826,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (bodyBone) { bodyRest.copy(bodyBone.position); bodyQuatRest.copy(bodyBone.quaternion); }
     if (hipsBone) hipsRest.copy(hipsBone.quaternion);
   }
-  function sit(weight, seatTop, floorY, clock = 0, legs = true) {
+  function sit(weight, seatTop, floorY, clock = 0, legs = true, ease = null) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
     saveRest(); sitSaved = true;
@@ -837,6 +848,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.clip.setFromMatrixPosition(l.foot.matrixWorld);
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
       l.target.copy(hipW).addScaledVector(vForward, SIT_REACH * unit); l.target.y = floorY;
+      l.turn = 0;
     }
     if (down) for (let i = 0; i < 2; i++) leg[i].clip.lerp(root.localToWorld(vTmp.copy(stood[i])), 1 - w);
     // Feet he stepped into place stay there going down and sitting. Let go of one the leg cannot reach.
@@ -850,6 +862,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (held.w > 0) for (let i = 0; i < 2; i++) {
       const l = leg[i];
       l.target.lerp(vTmp.copy(held.at[i]).setY(floorY), held.w); l.clip.lerp(vTmp, held.w);
+    }
+    // Now and then a foot moves a little: lifted, carried and set down.
+    if (ease?.seatK > 0 && held.w <= 0) for (let i = 0; i < 2; i++) {
+      const l = leg[i], j = l.sign > 0 ? 0 : 1, cm = ease.seatK * unit / CM_PER_MODEL;
+      l.target.addScaledVector(vForward, ease.footF[j] * cm).addScaledVector(vSide, l.sign * ease.footS[j] * cm);
+      l.target.y += ease.footLift[j] * cm;
     }
     solveLegs(w + (1 - w) * held.w, 0, 0);
     if (down) leg.forEach((l, i) => {
@@ -940,7 +958,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, mayStand = true, scene = false } = {}) {
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, mayStand = true, scene = false, ease = null } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -953,7 +971,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const level = walk * (1 - stairs);
     const lean = pitchBetween(parts.abdomen, parts.torso);
     if (lean !== null) rotate(parts.abdomen, X, Math.atan2(-Math.sin(lean), -Math.cos(lean)) * level);
-    const breath = Math.sin(clock * TAU / 4.3 + (expressive ? .25*Math.sin(clock*.51) : 0)), shift = Math.sin(clock * TAU / 9.5);
+    const breath = Math.sin(clock * TAU / 4.3 + (expressive ? .25*Math.sin(clock*.51) : 0));
+    // Relaxed: the weight rests on one leg (`ease.side`) instead of swinging with the clock.
+    const loose = ease ? ease.k : 0;
+    let shift = Math.sin(clock * TAU / 9.5);
+    if (loose) shift += (ease.side - shift) * loose;
     // Pelvis and shoulders counter-rotate: the hips follow the leading leg, the chest swings the other way.
     const brisk = expressive ? smooth01((speed-.72)/.58) : 0;
     const transfer = expressive ? (flat ? .023 : .036) * sway * level : 0;
@@ -968,18 +990,24 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
-    if (bodyBone) bodyBone.position.x += 0.04 * sway * gain + 0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * idle;
+    if (bodyBone) bodyBone.position.x += 0.04 * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .07 * ease.side * loose : 0)) * idle;
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level);
     rotate(parts.torso, X, 0.016 * breath * idle - 0.008 * shift * idle);
     // Standing weight shift: the hips settle over one leg and the other knee relaxes
     // (thigh forward, shin back, foot kept flat), swapping sides every few seconds.
-    const settle = Math.sin(clock * TAU / 9.5 + 0.6);
+    let settle = Math.sin(clock * TAU / 9.5 + 0.6);
+    if (loose) settle += (ease.side - settle) * loose;
     rotate(parts.abdomen, Z, 0.022 * settle * idle);
     // The pelvis tilts: the loaded hip rises, the relaxed side drops, so that knee softens while the standing leg stays straight.
-    rotate(bodyBone, Z, 0.03 * settle * idle);
-    rotate(parts.abdomen, Z, -0.03 * settle * idle);
+    rotate(bodyBone, Z, (0.03 + .006 * loose) * settle * idle);
+    rotate(parts.abdomen, Z, -(0.03 + .008 * loose) * settle * idle);
+    // Breathing shows in the chest and shoulders.
+    if (loose) {
+      rotate(parts.torso, X, -.018 * breath * loose * idle);
+      for (let i = 0; i < 2; i++) rotate(shoulders[i], Z, (i ? -1 : 1) * .022 * breath * loose * idle);
+    }
     const upright = level + idle;
     // Legs: climbing lifts the knee of the swinging leg; the foot rolls heel-to-toe.
     for (const left of [true, false]) {
@@ -1015,7 +1043,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -1043,8 +1071,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         rotate(upper, Z, -side * .064 * level);
         upper.updateMatrixWorld(true);
       }
-      aimPitch(upper, fore, target, armWeight);
-      aimPitch(fore, palm, target + flex + lag, armWeight);
+      // Arms close to the body and elbows soft, the one over the free leg a little more.
+      const soft = loose * (1 - grip) * idle;
+      if (soft) {
+        rotate(upper, Z, -side * .075 * soft);
+        upper.updateMatrixWorld(true);
+      }
+      aimPitch(upper, fore, target - .03 * soft, armWeight);
+      aimPitch(fore, palm, target + flex + lag + (soft ? .19 - .05 * side * ease.side : 0) * soft, armWeight);
     }
     return { legL, sway };
   }
@@ -1267,6 +1301,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const lower = balanced && !new URLSearchParams(globalThis.location?.search).has('legacyBend');
   const support = {hips:0,chest:0,neck:0,nod:0};
   const gaze = Motion.makeGaze();
+  const relax = createRelaxed();
+  let ease = null, heard = 0, lastFacing = 0, stillX = 0, stillZ = 0;
+  const gestureAt = new THREE.Vector3(), gestureTo = new THREE.Vector3();
   let seatedBefore = null, seatLeanT = 9;
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
@@ -1491,7 +1528,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead } = {}) {
+  function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.position.sub(carry);
@@ -1637,13 +1674,44 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const seatedAnimation = Boolean(seated && actions.sit);
     const sitting = Boolean(gait && sitE > 0.001 && (seatedAnimation || (!seated && !crouched)));
     gait?.footing?.(footing, sitE, ANKLE_Y, smoothDt);
-    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated));
+    // Relaxed life: only while nothing else wants his body or hands.
+    const turning = Math.abs(Math.atan2(Math.sin(root.rotation.y - lastFacing), Math.cos(root.rotation.y - lastFacing))) > .6 * dtStep;
+    lastFacing = root.rotation.y;
+    const moved = Math.hypot(root.position.x - stillX, root.position.z - stillZ) > .2;
+    stillX = root.position.x; stillZ = root.position.z;
+    const free = home && expressive && !walking && !turning && !moved && !crouched && !play && !life && !exercise &&
+      !greet && !lookAt && !(Array.isArray(leashHeld) ? leashHeld[0] || leashHeld[1] : Number(leashHeld));
+    const mode = !free ? null : seated ? (sitE > .99 ? 'sit' : null) :
+      sitE < .001 && gaitState.walkW < .02 && gaitState.stairsW < .01 && exW <= 0 ? 'stand' : null;
+    const heardNow = barks !== heard; heard = barks;
+    let dogTurn = null, dogDown = 0, viewerTurn = null, viewerDown = 0;
+    if (mode) {
+      const heading = Number.isFinite(yaw) ? yaw : -root.rotation.y, sin = Math.sin(heading), cos = Math.cos(heading);
+      const px = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
+      const py = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
+      let best = heardNow ? 420 : 200;
+      for (let i = 0; i < (dogs?.length || 0); i++) {
+        const dx = dogs[i].x - px, dy = dogs[i].y - py, d = Math.hypot(dx, dy);
+        if (!(d < best)) continue;
+        best = d;
+        dogTurn = clampNumber(-Math.atan2(cos * dx + sin * dy, sin * dx - cos * dy), -.95, .95);
+        dogDown = Math.min(.55, Math.atan2(125, Math.max(1, d)));
+      }
+      if (viewer) {
+        const dx = viewer.x - root.position.x, dz = viewer.z - root.position.z;
+        const turn = -Math.atan2(cos * dx + sin * dz, sin * dx - cos * dz);
+        if (Math.abs(turn) < 1.1) { viewerTurn = turn; viewerDown = clampNumber(Math.atan2((seated ? 115 : 160) - viewer.y, Math.hypot(dx, dz)), -.2, .3); }
+      }
+    }
+    ease = relax(dtStep, mode, dogTurn, dogDown, heardNow && dogTurn !== null, viewerTurn, viewerDown,
+      life ? 1 - clampNumber(life.weight, 0, 1) : 1);
+    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease);
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.apply({ mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: Array.isArray(leashHeld) ? leashHeld : Number(leashHeld), speed: speedScale, clock: gaitState.clock,
-        cycle: gaitState.stride, moving: walkingNow, travel, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
+        cycle: gaitState.stride, moving: walkingNow, travel, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
     // Bodyweight exercise: the pose comes from avatar_exercise.js; legs, trunk and head here, the arms right after.
     const exPose = exercise?.pose && !seated ? exercise.pose : null;
@@ -1745,6 +1813,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const c = gaitState.clock;
       targetYaw += 0.42 * Math.sin(c * 0.37) * Math.max(0, Math.sin(c * 0.13 + 1.1)) * (1 - gaitState.walkW);
     }
+    // At ease he chooses where to look, instead of holding on to the nearest dog.
+    const own = ease.attention;
+    if (own) {
+      targetYaw += (ease.headYaw - targetYaw) * own;
+      targetPitch += (ease.headPitch - targetPitch) * own;
+    }
     targetYaw+=lookAhead;
     const gazeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
     // A living head is never perfectly still: slow drift while idle, a counter-nod against the walking bob.
@@ -1767,8 +1841,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       targetYaw *= glance;
       targetPitch *= glance;
     }
-    const expression=portrait?.(dtStep, !!play, exK, closestDistance < 200 ? targetYaw : null,
-      idleW, expressive ? lookAhead : 0, life, closestDistance, exPose)?.context;
+    // Eyes lead the head; a dog or the viewer he looks at gets a wider smile.
+    const expression=portrait?.(dtStep, !!play, exK, own > .5 ? ease.eyeYaw : closestDistance < 200 ? targetYaw : null,
+      idleW, expressive ? lookAhead : 0, life, own ? Math.min(closestDistance, 155-90*ease.cheer*own) : closestDistance, exPose)?.context;
     if(expression && expressive){targetYaw+=expression.turn; targetPitch+=expression.nod;}
     // Append cloth ranges after portrait has refreshed its eye ranges.
     secondary?.(dtStep,lookAhead,drive,Math.sin(TAU*gaitState.cycle)*gaitState.walkW);
@@ -1804,8 +1879,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       } else addGaze(focusBone, gazeYaw, gazePitch);
       changes.push([focusBone.rotation, 'z', focusBone.rotation.z]);
       focusBone.rotation.z += (.033 + .018*Math.sin(gaitState.clock*.93))*idleW*(1-exK);
-      if (bones.torso) addGaze(bones.torso, gaze.torso.x, seatLean * 0.6+support.chest);
-      if (bones.abdomen) addGaze(bones.abdomen, 0, seatLean * 0.4+support.hips);
+      if (bones.torso) addGaze(bones.torso, gaze.torso.x, seatLean * 0.6+support.chest+ease.leanX*ease.seatK*.6);
+      if (bones.abdomen) {
+        addGaze(bones.abdomen, 0, seatLean * 0.4+support.hips+ease.leanX*ease.seatK*.4);
+        if (ease.seatK) {
+          changes.push([bones.abdomen.rotation, 'z', bones.abdomen.rotation.z]);
+          bones.abdomen.rotation.z += ease.leanZ*ease.seatK;
+        }
+      }
       clearGazePose = () => {
         changes.forEach(([rotation, axis, value]) => { rotation[axis] = value; });
         clearGazePose = () => {};
@@ -1833,12 +1914,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       }
       playNow = seatPlay;
     }
+    // Before anything that needs the hands, so that it takes them over from here.
+    if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
     playPose?.apply(playNow);
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
     const stroll=expressive && !seated && !crouched && !life ? (1-exK) : 0;
-    const relaxed=stroll*(.24*gaitState.walkW + (balanced ? .18*standing*(1-gaitState.walkW) : 0));
+    const relaxed=stroll*(.24*gaitState.walkW + (balanced ? (.18+.16*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
     // Follow the continuous contact weight right up to the last frame.
     const armDrive=gait && exK>.001 ? exLast.run*exK : 0;
@@ -1948,6 +2031,29 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return { tracked: true, contact };
   }
 
+  // Hand places are measured from his own joints, so they hold in any room and at any scale.
+  function gesture(name, weight) {
+    const { thighL, thighR } = gait.parts;
+    if (!thighL || !thighR) return;
+    root.updateMatrixWorld(true);
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 'R' : 'L', out = i ? 1 : -1;   // root: right is +X, forward is -Z
+      if (name === 'clasp') {
+        // Loosely together in front of him.
+        gestureAt.setFromMatrixPosition(thighL.matrixWorld).add(gestureTo.setFromMatrixPosition(thighR.matrixWorld)).multiplyScalar(.5);
+        root.worldToLocal(gestureAt);
+        gestureAt.x += out * 3.2; gestureAt.y += i ? 3 : 1.6; gestureAt.z -= 17 + i * 1.4;
+      } else if (!i) continue;
+      else {   // thumb hooked in the trouser pocket, elbow out a little
+        gestureAt.setFromMatrixPosition(thighR.matrixWorld); root.worldToLocal(gestureAt);
+        gestureAt.x += out * 4.5; gestureAt.y += 9.5; gestureAt.z -= 8.5;
+      }
+      root.localToWorld(gestureAt);
+      playPose.arms.reachTo(gestureAt, side, { weight, elbowOut: name === 'clasp' ? .25 : .45 });
+      playPose.arms.grip(side, weight * (name === 'pocket' ? .5 : .28));
+    }
+  }
+
   // Around a seat, whatever takes him over mid-move: the hips never leap. The body follows
   // the new pose at up to `HIP_SPEED` cm/s and the difference melts away.
   const HIP_SPEED = 360, carry = new THREE.Vector3(), lag = new THREE.Vector3(), shown = new THREE.Vector3();
@@ -1983,6 +2089,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (typeof pack === 'boolean') gearWanted.pack = pack;
   }
 
-  const api = { root, load, update, hide, setGear, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;} };
+  const api = { root, load, update, hide, setGear, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
   return api;
 }
