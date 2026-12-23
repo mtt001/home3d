@@ -948,12 +948,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // it is planted and the other knee comes to the floor with its shin trailing behind. Both legs are solved with the
   // same two-bone IK; `weight` eases the pose in and out, and everything is undone by restore() on the next frame.
   const KNEEL_SOCKET = 0.97, KNEEL_BACK = 1.08, KNEEL_ANKLE = 0.23;
-  let knelt = false;   // this frame's legs are placed by kneel()
+  let knelt = -1;   // the leg whose knee kneel() put down this frame, or -1
   function kneel(weight, side = 0) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
     if (!touched) saveRest();
-    knelt = true;
+    knelt = side;
     root.updateMatrixWorld(true);
     inverseModel.copy(model.matrixWorld).invert();
     vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
@@ -992,7 +992,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   }
 
   function restore() {
-    knelt = false; sitSaved = false; heelLift[0] = heelLift[1] = footRise[0] = footRise[1] = 0; kneeOut = 0.12; leg[0].toe = leg[1].toe = 0;
+    knelt = -1; sitSaved = false; heelLift[0] = heelLift[1] = footRise[0] = footRise[1] = 0; kneeOut = 0.12; leg[0].toe = leg[1].toe = 0;
     if (exSaved) { neckBone?.quaternion.copy(exNeck); headBone?.quaternion.copy(exHead); exSaved = false; }
     if (!touched) return;
     if (rolledShoulders) {
@@ -1344,7 +1344,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     held.w = seatedWeight > 0.001 ? Math.max(0, held.w - dt * 5) : 0;
   }
 
-  return { apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, get kneeling() { return knelt; }, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
+  return { apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }
 
 /**
@@ -2049,11 +2049,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (normalized) {
       root.updateMatrixWorld(true);
       const left=footBone('left'),right=footBone('right');
-      // Not while he kneels: one ankle is held off the floor in world space, so a step of the
-      // other one would lower the figure for good, a little more at every step.
-      if (left&&right&&!gait?.kneeling) {
-        const lowestFoot=Math.min(left.getWorldPosition(positions.left).y-(gait.heelLift?.[0]??0)-(gait.footRise?.[0]??0),
-          right.getWorldPosition(positions.right).y-(gait.heelLift?.[1]??0)-(gait.footRise?.[1]??0));
+      if (left&&right) {
+        const down=gait.kneeling??-1;
+        const height=[left.getWorldPosition(positions.left).y-(gait.heelLift?.[0]??0)-(gait.footRise?.[0]??0),
+          right.getWorldPosition(positions.right).y-(gait.heelLift?.[1]??0)-(gait.footRise?.[1]??0)];
+        // Kneeling, only the front foot counts: the rear ankle is held in world space and does not follow
+        // the figure, so correcting by it would lower him for good, a little more at every step.
+        // His own turning step is not a rise either, except in the park, where the short dip brings his hand to the ball.
+        const lowestFoot=down<0?Math.min(height[0],height[1]):height[1-down]-(play?.underhand?0:gait.turnLift(1-down));
         // Keep the ankle joint 4.72 cm above the floor so the added sneaker
         // shells, whose soles sit below the ankle, make ground contact.
         normalized.position.y += ANKLE_Y - lowestFoot;
