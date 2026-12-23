@@ -1,12 +1,13 @@
 // Timings in seconds. Keep the navigation anchor fixed on a tight nesting turn.
 export const idleClips = {
+  sniff:['sniff',2.6], lick:['stand',1.1],
   shake:['stand',1.6], scratch:['sit',3.1], stretch:['stretch',2.4],
   backStretch:['stand',3], yawn:['stand',2.4], belly:['down',6], nest:['stand',15]
 };
 export function chooseIdle(a){
   const sequence=a.index
-    ? ['yawn','nest','scratch','backStretch','stretch','shake','nest','belly']
-    : ['shake','stretch','belly','scratch','backStretch','nest','yawn','belly'];
+    ? ['yawn','nest','scratch','backStretch','stretch','shake','nest','belly','lick','sniff']
+    : ['shake','sniff','stretch','belly','lick','scratch','backStretch','nest','yawn','sniff'];
   a.idleIndex=((a.idleIndex??-1)+1)%sequence.length;
   return sequence[a.idleIndex];
 }
@@ -24,7 +25,7 @@ export function expression(sara){
     const mood=pose.mood==='unsure'?-1:pose.mood==='happy'||pose.playMood==='pet'?1:
       listen?(sara?-.78:.75):pose.activity==='street'?(sara?-.4:.62):0;
     confidence+=(mood-confidence)*follow;
-    tilt+=((listen?(sara?-.36:.27):0)-tilt)*follow;
+    tilt+=((listen||pose.consider?(sara?-.36:.27):0)-tilt)*follow;
     const envelope=(start,end,ramp)=>{
       const u=Math.max(0,Math.min(1,(t-start)/ramp,(end-t)/ramp));
       return u*u*(3-2*u);

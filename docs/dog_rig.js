@@ -869,7 +869,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Close both lids about the eye centre. Upload vertices only during a blink.
     // Idle variety: now and then a calm dog yawns (head back, eyes shut, deep breath).
     const paired=typeof pose.activity==='string'&&pose.activity.startsWith('pair');
-    const calmNow=!paired&&(asked==='stand'||asked==='idle'||asked==='sit')&&!pose.sofa;
+    const calmNow=!pose.household&&!pose.quietBlocked&&!pose.activity&&!pose.playMood&&!pose.sound&&!pose.reply&&(asked==='stand'||asked==='idle'||asked==='sit')&&!pose.sofa;
     if(yawnT<0&&calmNow&&elapsed>=yawnAt&&dt>0)yawnT=0;
     if(yawnT>=0){yawnT+=dt;if(yawnT>2.4||!calmNow){yawnT=-1;yawnAt=elapsed+24+((Math.sin(elapsed*12.9+seed*40)+1)*.5)*30;}}
     const yawnAmt=pose.activity==='yawn'?Math.sin(Math.PI*clamp(pose.actionTime/2.4,0,1))**2:yawnT>=0?Math.pow(Math.sin(Math.PI*clamp(yawnT/2.4,0,1)),.7):0;
@@ -946,6 +946,15 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       front:state==='stretch'?posed.front*stretchAmount:posed.front,
       rear:state==='stretch'?posed.rear*stretchAmount:posed.rear,
     };
+    const beat=pose.actionTime||0;
+    const sniff=pose.activity==='sniff'&&!pose.quietBlocked?smoothstep(0,.55,beat)*(1-smoothstep(1.8,2.6,beat)):0;
+    if(sniff){
+      targets.headY-=h*.17*sniff;
+      targets.headZ-=.45*sniff;
+      targets.bodyZ-=.10*sniff;
+      targets.bodyY-=h*.025*sniff;
+      targets.front+=.28*sniff;
+    }
     if(state==='eat'&&pose.mealBite){
       targets.headZ=pose.mealBite.pitch;
       targets.headY-=pose.mealBite.drop;
@@ -1007,12 +1016,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     excite+=(clamp(baseExcite+.12*Math.sin(elapsed*.41+seed*9),0,1)-excite)*(dt>0?1-Math.exp(-dt*2.5):0);
     wagPhase+=dt*(F.wagBase+F.wagGain*excite)*(1+.38*confidence)*Math.PI*2;
     // Idle character: after a moment standing still the dog looks around, then sniffs the floor.
-    const calm=state==='stand'||state==='idle'||state==='sit';
+    const calm=calmNow&&!yawnAmt;
     stillTime=calm?stillTime+dt:0;
     const cycle=(stillTime+seed*11)%11, calmW=calm?smoothstep(1,2,stillTime):0;
-    const lookAround=paired?0:calmW*(cycle>1.2&&cycle<5.5?Math.sin((cycle-1.2)/4.3*Math.PI*2)*.5:0);
+    const lookAround=paired||pose.consider?0:calmW*(cycle>1.2&&cycle<5.5?Math.sin((cycle-1.2)/4.3*Math.PI*2)*.5:0);
     const quickSniff=state==='sniff'?.85+.15*Math.sin(elapsed*8):!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
-    const sniffAmt=state==='sit'||pose.activity&&pose.activity!=='sniff'?0:Math.max(quickSniff,calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0));
+    const sniffAmt=pose.activity==='sniff'?sniff*(.85+.15*Math.sin(beat*8)):state==='sit'||pose.activity?0:Math.max(quickSniff,calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0));
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
     const trotBounce=Math.abs(Math.sin(gait*2))*h*(.012+.05*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
@@ -1034,10 +1043,21 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const moodTilt=mood?Math.sin(elapsed*(mood==='watch'?1.2:2.0)+seed*8)*.035:0;
     head.rotation.x=-body.rotation.x*.6+attention*(isSara?-1:1)*(.15+.095*Math.sin(elapsed*3.1))
       +anticipation*(.035+.018*Math.sin(elapsed*4.4+seed*5));
+    // The tongue tip rides the existing fetch socket. No edits to either sculpt.
+    const lick=pose.activity==='lick'&&!pose.quietBlocked&&!pose.playMood&&!pose.sound&&!pose.reply?
+      Math.sin(Math.PI*clamp((beat-.28)/.5,0,1))**2:0;
+    tip.visible=lick>.001;
+    if(tip.visible){
+      tip.scale.set(.61, .35+1.85*lick,.9);
+      // Sculpt muzzle extends about 5 cm past the socket, the fallback ends at it.
+      const lip=root.userData.sculpt?length*.065:0;
+      tip.position.set(lip+.94*lick,.18+1.8*lick,.8*lick+.6*Math.sin(beat*6));
+      tip.rotation.z=-.24*lick;
+    }
     head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.05*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
     head.rotation.z+=(.36-(state==='sit'?F.sitHeadZ:0))*yawnAmt;head.position.y+=h*.028*yawnAmt;
-    const beat=pose.actionTime||0;
+
     const weight=Math.min(1,beat*4);
     const game=pose.workout&&pose.activity;
     const tilt=game==='watch'?.27*Math.sin(beat*2.6):0;
@@ -1376,6 +1396,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   root.userData.update=update;
   root.userData.softCoat=softCoat;
   attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs});
+  const tip=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),new THREE.MeshStandardMaterial({color:0xd4778d,roughness:.48}));
+  tip.name='lick-tip';tip.visible=false;fetchSocket.add(tip);
   return {root,update};
 }
 

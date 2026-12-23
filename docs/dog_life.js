@@ -7,6 +7,7 @@ export function household(model,agents,free,route,restingCell){
   const door=centre(model.openings?.find(o=>o.style==='entry'));
   const windowPoint=centre(model.openings?.find(o=>o.style==='living_street'));
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const headStart=55; // one body length in cm
   let rainAt=0,lastThunder=0;
   let sound=false,near=false,next=8,turn=0;
   function clear(a){
@@ -72,8 +73,13 @@ export function household(model,agents,free,route,restingCell){
     const plan=restingCell?restingCell(owner,ideal,exclude,a,changing):{goal:free(ideal)};
     if(plan?.goal){
       clear(a);
-      if(go(a,activity,plan.goal,{...owner},activity==='beg'?102:76,plan.path)&&
-         !visit&&agents.some(b=>b!==a&&readyToFollow(b)&&dist(b.item,a.item)<130&&dist(b.item,owner)<dist(a.item,owner))){
+      if(!go(a,activity,plan.goal,{...owner},activity==='beg'?102:76,plan.path)||visit)return;
+      // Sara watches the first approach before taking the reserved path.
+      if(a.index&&other&&other.life?.walking){
+        a.life.wait=a.clock+1.1+.25*Math.sin(a.clock);
+        a.life.consider=true;
+        a.speed=0;
+      }else if(agents.some(b=>b!==a&&readyToFollow(b)&&dist(b.item,a.item)<130&&dist(b.item,owner)+headStart<dist(a.item,owner))){
         a.life.wait=a.clock+.6;
         a.speed=0;
       }
@@ -84,6 +90,16 @@ export function household(model,agents,free,route,restingCell){
     const signal=!!room?.doorSound,ring=signal&&!sound||atDoor&&!near;
     sound=signal;near=atDoor;
     const now=agents[0]?.clock??0;
+    const ownerScene=room?.ownerActivity?.id;
+    const quiet=room?.life&&room.dogLife&&!blocked&&ownerScene!=='feed'&&ownerScene!=='bowls'&&ownerScene!=='sleep'&&phase!=='nap'&&phase!=='sleep'&&phase!=='meal'&&room.hour>=6&&room.hour<21;
+    for(const a of agents){
+      const wake=a.life?.kind==='nest'&&a.clock>=a.until&&a.nextAction==='life';
+      if((wake||a.woke)&&quiet&&!a.asked&&!a.visit&&!a.reserved&&!a.path.length&&!a.leaveSeat&&!room.ownerActivity){
+        rest(a,'stretch',...idleClips.stretch);
+      }
+      a.woke=false;
+      if((!quiet||a.asked||a.visit||a.reserved)&&idleClips[a.life?.kind])clear(a);
+    }
     for(const a of agents)if(a.life&&(blocked||!room?.life||a.nextAction!=='life'||(!a.life.walking&&a.clock>=a.until)))clear(a);
     if(blocked||!room?.life||!agents.length)return;
     const activity=room.needs&&Traits.activity?.(room);
@@ -161,10 +177,10 @@ export function household(model,agents,free,route,restingCell){
       return;
     }
     if((activity==='beg'||activity==='desk')&&!bedtime){
-      // The nearest dog chooses its approach first. Skip sorting every
+      // Give 瑪吉 a one-body-length head start. Skip sorting every
       // frame once both companions are on their way or settled.
       if(agents.every(a=>a.life?.kind===activity||!ready(a)))return;
-      for(const a of agents.slice().sort((a,b)=>dist(a.item,person)-dist(b.item,person))){
+      for(const a of agents.slice().sort((a,b)=>dist(a.item,person)-dist(b.item,person)+(a.index-b.index)*headStart)){
         if(!ready(a)||a.life?.kind===activity&&dist(person,a.life.target)<42)continue;
         join(a,person,activity);
       }
@@ -192,7 +208,7 @@ export function household(model,agents,free,route,restingCell){
       const dog=agents.find(a=>ready(a)&&!a.life&&a.needs&&Traits.desire?.(a.item.id,a.needs)==='attention');
       if(dog&&go(dog,'company',{x:owner.x+(dog.index?55:-55),y:owner.y+30},{...owner},79)){next=now+15;return;}
     }
-    if(now<next||agents.some(a=>a.life)||phase==='sleep'||phase==='nap')return;
+    if((room.dogLife&&!quiet)||phase==='meal'||now<next||agents.some(a=>a.life)||phase==='sleep'||phase==='nap')return;
     if(agents.some(a=>a.clock<a.pairWake))return;
     next=now+13+agents[0].random()*13;
     // Bedtime 21:00–06:00 (owner 12/21): no new games or errands; the brain sends them to the sofa.
@@ -221,9 +237,9 @@ export function household(model,agents,free,route,restingCell){
     }
     if(windowPoint&&hour>=6&&hour<19&&pick<(room.needs?Traits.personality?.(a.item.id).curiosity*.55:.45)&&
       go(a,'window',{x:windowPoint.x+(a.index?40:-40),y:windowPoint.y+115},windowPoint,56))return;
-    if(room.dogLife){
+    if(quiet){
       const kind=chooseIdle(a);
-      rest(a,kind,...idleClips[kind]);
+      rest(a,kind,...idleClips[kind],owner&&kind==='lick'?{...owner,height:110}:undefined);
       a.life.heading=a.item.angle||0;
       return;
     }

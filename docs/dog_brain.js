@@ -1084,6 +1084,7 @@ export function makeDogBrain(model, items) {
       // No sitting up for TV at bedtime: a watcher lies down where it is.
       if(bedtime&&a.visit.watch){a.visit.watch=false;if(a.visit.phase==='watch'){a.visit.phase='sleep';a.visit.age=0;}}
       if(bedtime&&!a.visit.chair&&a.visit.phase==='sleep')a.visit.duration=Math.max(a.visit.duration,a.visit.age+60);
+      if(a.visit.phase==='sleep'&&a.visit.age>5&&!blocked&&!a.visit.leaving)a.visit.slept=true;
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,inFlight);
       if(next){
         Object.assign(pose,next);
@@ -1103,10 +1104,11 @@ export function makeDogBrain(model, items) {
       if(!blocked&&tvOwner&&!a.visit.chair&&a.visit.phase==='downhill'){
         a.leaveSeat={from:a.visit.from,seat:a.visit.seat,itemId:a.visit.itemId,until:a.clock+8};
       }
+      a.woke=!!(a.visit.slept&&!blocked&&!a.visit.leaving&&!a.asked);
       a.preferChair=!a.visit.chair;
       a.visit=null;a.retry=a.clock+45;
       if(!a.play&&!a.guideRoute&&!a.guidePaused&&!a.chase){
-        a.state='idle';a.until=a.clock+(a.leaveSeat?.until>a.clock ? .5 : 0);
+        a.state='idle';a.until=a.clock+(a.woke||a.leaveSeat?.until>a.clock ? .5 : 0);
       }
       return sofaStep(a,pose,0,blocked);
     }
@@ -1222,6 +1224,9 @@ export function makeDogBrain(model, items) {
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
       pose.playArrived=false;
+      pose.consider=!!a.life?.consider&&a.life.wait>a.clock;
+      pose.household=!!room?.dogLife;
+      pose.quietBlocked=!!(blocked||a.asked||a.visit||a.reserved||routine&&routine.phase!=='active'||room&&(room.hour>=21||room.hour<6));
       pose.activity=a.life?.kind;
       pose.focus=a.life?.target;
       pose.actionTime=a.life?.start==null?0:a.clock-a.life.start;
