@@ -3945,7 +3945,7 @@ bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classL
 const stage = document.getElementById('stage');
 const homeControls=installControls(stage,ownerCamera,fpv);
 const replyPoint=new THREE.Vector3(), replyHand=new THREE.Vector3();
-const homeContext={get care(){return care;},inspect:item=>{if(fpv.active)fpv.setActive(false);select(item.id);},stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
+const homeContext={get care(){return care;},inspect:item=>{if(fpv.active)fpv.setActive(false);select(item.id);},stage,fpv,play,camera,controls,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
   tv:livingTv,curtain:livingCurtain,windowBusy:()=>windowLean?.busy,
   projectDog:id=>{
