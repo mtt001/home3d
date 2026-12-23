@@ -1,4 +1,5 @@
 import {updateDining} from './life_dining.js';
+import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
@@ -43,9 +44,10 @@ export function station(id,items,nav,start){
   const byId=name=>visible.find(i=>i.id===name);
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
+  if(id==='drink'||id==='phone')return dailyStation(id,items,nav,start);
   const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),brew:byId(CORNER_ID),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
-    || (['read','pad','tv','sleep','wake'].includes(id)&&byId('客廳-2'));
+    || (['read','pad','tv','sleep','wake','music'].includes(id)&&byId('客廳-2'));
   if(!item)return null;
   const local=(x,y)=>offset(item,x,-y,item.angle||0);
   let goals,seat,focus=item,extra;
@@ -134,6 +136,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   const time=()=>replay??clock();
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
+  let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
   const pick=()=>asked??(replay===null&&wander?.row||select(time()));
   const choreograph=transitions&&select===storyAt;
   let depart=0,align=0;
@@ -166,6 +169,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   // A command, a tap or another mode: he is no longer on his own.
   function cancel(stow){
     wander?.stop();
+    held=null;
     if(stow===true&&!current&&up&&depart>0)return; // held key during return
     up=null;halt(stow===true);
   }
@@ -249,8 +253,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     },
     toggle(){if(current||wander?.item)cancel();else start();},cancel,
     ask(id){
-      const rows=storyDay.filter(row=>row[1]===id);
+      const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length)return false;
+      const paused=current&&isDaily(current.id)&&current.id!==id&&elapsed<lasts(current.id)?
+        [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
       const row=rows.findLast(row=>row[0]<=new Date(time()+8*3600000).getUTCHours())??rows[0];
       // Asked for what he is already doing: he carries on.
       if(choreograph&&current?.id===id){replay=null;asked=row;return true;}
@@ -259,6 +265,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       asked=row;
       start(on);
       if(!current)asked=null;
+      held=current?paused:null;
       return !!current;
     },
     // At launch he is already in place: no walk from the door with the camera over his head.
@@ -267,7 +274,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       current.path?.splice(0);depart=align=0;fade=1;
       return {...current.end,yaw:current.yaw};
     },
-    reset(){replay=null;cancel();depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;},
+    reset(){replay=null;cancel();held=null;depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;},
     get stance(){return stance();},
     get holding(){return depart>0&&!!(current||up);},
     get sitting(){return seatedOn();},
@@ -287,7 +294,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START)){start();return;}
       }else if((check+=dt)>=1){
         check=0;
-        if(asked&&elapsed>180){wander?.begin(asked[1]);asked=null;}
+        if(asked&&elapsed>lasts(asked[1])){
+          if(held){const on=seatedOn(),next=held;held=null;halt();asked=next;start(on);return;}
+          wander?.begin(asked[1]);asked=null;
+        }
         if(!asked&&wander?.item?.kind){   // he gets up to work out or play
           up=current.seat&&elapsed>0?current:null;halt(true);return;
         }
@@ -299,6 +309,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(arrived&&!align){
         if(!elapsed){last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};elapsed=current.from??0;}
         elapsed+=dt;last.t=elapsed;stay=false;
+        takeLeg(current,last,elapsed);
         if(last.id==='feed'&&getMealDogs)updateDining(last,getMealDogs());
       }
       let blendDt=dt;
@@ -377,7 +388,7 @@ export function direct(view,p,walls,pose,still=false){
   const time=still?0:(t*(pose.replaying?5:1))%44;
   const shot=time<12?0:time<23?1:time<32?2:3;
   const u=ease((time-[0,12,23,32][shot])/[12,11,9,12][shot]);
-  const [side,h]=framing[id],wide=shot===0,detail=shot===2;
+  const [side,h]=framing[id]??[0,110],wide=shot===0,detail=shot===2;
   const kitchen=id==='cook'||id==='coffee'||id in frames;
   // Keep the pour and both dogs in frame. Cut down to the cups only
   // after the second pour, independently of the timelapse camera speed.
@@ -415,6 +426,13 @@ export function direct(view,p,walls,pose,still=false){
     y=145;   // about chest height: from 212 the lens saw the top of his bowed head, not his face
     focus=80;
     forward=20;
+  }else if(dailyShots[id]){
+    const [turn,far,high,aim,ahead]=dailyShots[id];
+    angle=yaw+turn+.1*Math.sin(time/44*Math.PI*2);
+    radius=far;
+    y=high;
+    focus=aim;
+    forward=ahead;
   }else if(id==='sleep'){
     // High from the room, past the foot of the bed: him, both dogs and nothing in between. The
     // folding chair by the pillow (客廳-3) stood across every view from that end. No reel cuts.

@@ -106,7 +106,7 @@ export function travelSpeed(speed, p, path, dt) {
     if (remaining >= 65) break;
     p = q;
   }
-  return Math.min(139, speed + dt * 340, Math.max(4, Math.sqrt(2 * 215 * remaining)));
+  return Math.min(path.pace ?? 139, speed + dt * 340, Math.max(4, Math.sqrt(2 * 215 * remaining)));
 }
 
 // Counter and tabletop grasp points in the avatar's frame (cm). The object
