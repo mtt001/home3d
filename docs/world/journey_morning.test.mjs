@@ -52,7 +52,14 @@ test('a clear morning outdoors gets a lower, stronger, warm sun; everything else
     lighting.update(at,1,false,.016,'outdoor-route',0);lighting.setTime(time);
     const fixed=state();
     lighting.update(at,1,false,.016,'outdoor-route',0);
-    assert.deepEqual(state(),fixed,time);
+    if(time==='night'){
+      // Street glow: more fill light outdoors at night (sun and sky colour untouched), none indoors.
+      const lit=state();
+      assert.ok(lit[5]>fixed[5]*1.4&&lit[5]<fixed[5]*2.1,'night streets are filled');
+      assert.deepEqual(lit.slice(0,5),fixed.slice(0,5));
+      lighting.update(at,0,false,.016,'corridor',0);
+      assert.deepEqual(state(),fixed,'indoors at night keeps the preset');
+    }else assert.deepEqual(state(),fixed,time);
     lighting.setTime('morning');
     assert.deepEqual(state(),preset,'no leftover after '+time);
   }

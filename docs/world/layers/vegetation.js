@@ -65,6 +65,26 @@ export function shrubGeometry(T){
   return g;
 }
 
+// Leaf breakup for green surfaces, without triangles or textures: dapple inside and a ragged, eaten outline. `scale` is
+// noise cycles per object unit (times 2 pi). Stone, bark and grass colours are left alone.
+export function leafy(material,scale){
+  material.customProgramCacheKey=()=>'leafy-v1-'+scale;
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 sprigPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsprigPos=position;');
+    shader.fragmentShader='varying vec3 sprigPos;\n'+shader.fragmentShader.replace('#include <normal_fragment_begin>',
+      `#include <normal_fragment_begin>
+      if(diffuseColor.g>diffuseColor.b*1.35&&diffuseColor.g>diffuseColor.r*.9){
+        vec3 q=sprigPos*float(${scale.toFixed(1)});
+        float n=sin(q.x+1.7*sin(q.z))*sin(q.y*1.3+1.4*sin(q.x))*sin(q.z+1.5*sin(q.y));
+        float near=1.-smoothstep(.35,1.6,length(fwidth(q)));
+        float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+        if(near>0.&&rim>.5&&n>mix(1.,-.05,smoothstep(.5,.9,rim)*near))discard;
+        diffuseColor.rgb*=1.+near*.55*n;
+      }`);
+  };
+  return material;
+}
+
 export function inPolygon([x,z],poly){
   let hit=false;
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){
@@ -185,10 +205,11 @@ export function groundCoverMeshes(T,ground,items){
   grass.setAttribute('color',new T.Float32BufferAttribute(rgb,3));grass.computeVertexNormals();
   const shrub=shrubGeometry(T);
   const dummy=new T.Object3D();
+  const sprigs=leafy(material.clone(),24);
   for(const [kind,geometry] of [['grass',grass],['shrub',shrub]]){
     const list=items.filter(o=>o.kind===kind);
     if(!list.length){geometry.dispose();continue;}
-    const mesh=new T.InstancedMesh(geometry,material,list.length);
+    const mesh=new T.InstancedMesh(geometry,kind==='shrub'?sprigs:material,list.length);
     list.forEach(({p,seed},i)=>{
       dummy.position.set(p[0],ground(...p)-.04,p[1]);dummy.rotation.y=seed*Math.PI*2;
       // Height varies on its own, so neighbours are never the same ball.
@@ -200,7 +221,7 @@ export function groundCoverMeshes(T,ground,items){
   }
   group.userData.dispose=()=>{
     group.traverse(o=>{if(o.isInstancedMesh){o.dispose();o.geometry.dispose();}});
-    material.dispose();
+    material.dispose();sprigs.dispose();
   };
   return group;
 }

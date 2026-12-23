@@ -274,7 +274,10 @@ export function canopyFoliage(material){
         vec3 q=leafPos*21.;
         float leafNoise=sin(q.x+1.7*sin(q.z))*sin(q.y*1.3+1.4*sin(q.x))*sin(q.z+1.5*sin(q.y));
         float near=1.-smoothstep(.02,.09,length(fwidth(leafPos)));
-        if(near>0.&&rim>.55&&leafNoise>mix(1.,-.05,smoothstep(.55,.92,rim)*near))discard; }`);
+        if(near>0.&&rim>.55&&leafNoise>mix(1.,-.05,smoothstep(.55,.92,rim)*near))discard;
+        // Light the one blob as a cluster of round clumps, so a crown near the camera is not a smooth slab.
+        vec3 c=leafPos*6.5;
+        normal=normalize(normal+.8*(1.-smoothstep(.03,.2,length(fwidth(leafPos))))*vec3(sin(c.x+2.*sin(c.y)),sin(c.y*1.2+2.*sin(c.z)),sin(c.z+2.*sin(c.x)))); }`);
   };
   return material;
 }
