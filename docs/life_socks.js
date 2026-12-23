@@ -58,6 +58,8 @@ export function makeFootwear(root){
       p.applyMatrix4(s.fromFoot);
       position.setXYZ(at,p.x,p.y,p.z);color.setXYZ(at,...paint);aRough.array[at]=.97;
     }
+    // motion_dynamics.js uploads only the ranges it names: name the shoes too, or they keep their old shape.
+    for(const s of saved)for(const a of [position,color,aRough])a.addUpdateRange?.(s.from*a.itemSize,(s.to-s.from)*a.itemSize);
     position.needsUpdate=color.needsUpdate=aRough.needsUpdate=true;
   };
 }

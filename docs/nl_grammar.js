@@ -41,6 +41,11 @@ const actions=[
   ['stand','站起來',/^(?:主人)?(?:站起(?:來)?|起立|起來|stand up)$/],
   ['window','開窗看外面',/^(?:主人)?(?:去)?(?:(?:打)?開窗戶?(?:看(?:看)?外面)?|把?窗戶打開|看(?:看)?窗外|open (?:the )?window)$/,1],
   ['window','關窗',/^(?:主人)?(?:去)?(?:(?:關上?|關閉|關掉)窗戶?|把?窗戶(?:關起來|關上|關掉)|close (?:the )?window)$/,0],
+  // His clothes (outfit_choice.js); the last field is the choice.
+  ['outfit','換睡衣',/^(?:主人)?(?:換(?:上)?|穿(?:上)?)睡衣$/,'sleep'],
+  ['outfit','換運動服',/^(?:主人)?(?:換(?:上)?|穿(?:上)?)運動(?:服|衣|裝)$/,'sport'],
+  ['outfit','換回日常服',/^(?:主人)?(?:換回(?:平常|日常|原來)的?(?:衣服|服裝)?|換(?:回)?(?:日常服|便服))$/,'day'],
+  ['outfit','自動換衣服',/^(?:主人)?(?:自動換衣服?|衣服(?:改)?自動)$/,'auto'],
   ['life','生活模式',/^(?:主人)?(?:(?:開始|打開|開啟|進入)?生活模式|自己過生活|life mode)$/],
   ['off','關閉室內燈',/^(?:(?:關(?:掉|閉|上)?|熄)(?:室內|電)?燈|(?:電)?燈(?:關掉|關上|關一關)|lights? off|(?:turn|switch) (?:off (?:the )?lights?|(?:the )?lights? off))$/],
   ['on','開啟室內燈',/^(?:(?:開(?:啟)?|打開)(?:個)?(?:室內|電)?燈|(?:電)?燈打開|lights? on|(?:turn|switch) (?:on (?:the )?lights?|(?:the )?lights? on))$/],
@@ -173,9 +178,9 @@ export function parse(text,choice){
     if(kind==='getdown'){kind='call';verb='下來';dog??=2;}        // calling her is what brings her down
     if(!matches&&kind==='sit'&&/^(?:爸爸|主人)/.test(clean(raw))){kind='tv';verb='主人坐下看電視';}
     if(kind==='stop'){steps.push({kind,label:verb});continue;}
-    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','life','break',...scenes].includes(kind)){
+    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break',...scenes].includes(kind)){
       if(matches)return {error:'這個動作不適用於狗狗'};
-      steps.push(kind==='window'?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
+      steps.push(kind==='window'||kind==='outfit'?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
     }
     if(dog===3&&!['room','sofa'].includes(kind))dog=2;   // 「餵狗」 means both
     dog=dog===3?choice:dog??previous??(['room','sofa','pet'].includes(kind)?undefined:2);
@@ -186,7 +191,7 @@ export function parse(text,choice){
   return {steps};
 }
 const examples=['瑪吉過來','瑪吉過來坐下','瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉蹦蹦轉一圈','莎拉趴下','摸摸瑪吉','帶瑪吉去廚房','莎拉上沙發','丟球','餵飯',
-  '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','用電腦','睡覺','洗碗','澆花','看 iPad','看書','開冰箱','刷牙','拉筋','八段錦','蹲下','站起來','生活模式',
+  '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','用電腦','睡覺','洗碗','澆花','看 iPad','看書','開冰箱','刷牙','拉筋','八段錦','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
   '開燈','關燈','燈調暗','燈調亮','打開電視','關掉電視','打開窗簾','拉上窗簾','開窗','關窗','看瑪吉','看客廳','看廚房','看全家','鳥瞰','自動鏡頭','散步','今天做什麼運動','晚上八點','先去廚房再上沙發',
   'walk the dogs to the bedroom','Sara on the sofa','watch TV','lights off','play fetch','feed the dogs','lights on then start workout',
   ...names.flatMap(n=>rooms.map(([r])=>n+'去'+r.replace('1',''))),

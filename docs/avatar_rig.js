@@ -17,6 +17,8 @@ import * as Pivot from './avatar_pivot.js';
 import * as Stride from './fpv_stride.js';
 import { makePose, copyPose, footU, DIMS } from './avatar_exercise.js';
 import { makeFootwear } from './life_socks.js';
+import { makeWardrobe } from './outfit_variants.js';
+import { createDresser } from './outfit_choice.js';
 import { inBed } from './life_rest.js';
 
 
@@ -1385,7 +1387,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let footVertices = { left: [], right: [] };
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
   const gearWanted = { cap: false, pack: true, shoes: true };
-  let footwear = null;
+  let footwear = null, wardrobe = null, dresser = null;
   let gearMeshes = {};
   let leashRig = null;
   let gait = null;
@@ -1583,6 +1585,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
           gearMeshes = normalized.userData.gear ?? {};
           footwear = makeFootwear(root);
+          wardrobe = makeWardrobe(root); dresser = createDresser(wardrobe);
           gearMeshes.hair = normalized.getObjectByName('owner-v7-r5')?.userData.capOn;
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
@@ -1664,7 +1667,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     setAction(poseName);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;
     if (gearMeshes.cap) gearMeshes.cap.visible = gearWanted.cap;
-    footwear?.(inBed(life) ? 'sock' : gearWanted.shoes || exercise?.pose ? 'sneaker' : 'slipper');
+    footwear?.(inBed(life) ? 'sock' : gearWanted.shoes || exercise?.pose || wardrobe?.worn === 'sport' ? 'sneaker' : 'slipper');
     if (gearMeshes.hair) gearMeshes.hair.value = gearWanted.cap ? 1 : 0;
     playPose?.restore();
     clearGazePose();
@@ -2190,6 +2193,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (typeof pack === 'boolean') gearWanted.pack = pack;
   }
 
-  const api = { root, load, update, hide, setGear, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
+  /** 'day', 'sport' or 'sleep' (outfit_choice.js decides); behind a soft cut while he is on screen. */
+  function setOutfit(name) { dresser?.(name, root.visible); }
+  const api = { root, load, update, hide, setGear, setOutfit, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
   return api;
 }

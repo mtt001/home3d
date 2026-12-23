@@ -25,6 +25,7 @@ export function makePortrait(THREE, outfit, fit, grain = null) {
   if (!points.length) return;
   const start = points[0].i, count = points.at(-1).i-start+1;
   const state = {blink:0, joy:0, strain:0, gaze:0, down:0};
+  let sent = null;
   // Blinks come 2 to 6 s apart, now and then two together; seeded, so a replay is the same.
   let blinkAt = 2.38, seed = 0x2f6b, again = false;
   const chance = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -66,8 +67,11 @@ export function makePortrait(THREE, outfit, fit, grain = null) {
       pos.setXYZ(p.i, p.x+m[0]*dx+m[4]*dy+m[8]*dz,
         p.y+m[1]*dx+m[5]*dy+m[9]*dz, p.z+m[2]*dx+m[6]*dy+m[10]*dz);
     }
-    pos.clearUpdateRanges();
+    // Replace only our own range: clearing them all dropped a change of shoes or clothes.
+    const old = pos.updateRanges.indexOf(sent);
+    if (old >= 0) pos.updateRanges.splice(old,1);
     pos.addUpdateRange(start*3,count*3);
+    sent = pos.updateRanges.at(-1);
     pos.needsUpdate = true;
     return state;
   };
