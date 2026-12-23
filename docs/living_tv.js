@@ -54,7 +54,7 @@ function glowTexture(T) {
  * makeTVScenery() instance; isProgramPlaying() reads the ⏸/▶ choice so power-on restores it.
  */
 export function installLivingTv({T, scene, getScreen, program, isProgramPlaying = () => true, canvas = null, camera = null,
-  fpv = null, toolbar = null, after = null, isJourney = () => false, storage = globalThis.localStorage}) {
+  fpv = null, toolbar = null, after = null, isJourney = () => false, night = () => 1, storage = globalThis.localStorage}) {
   let stored = null; try { stored = storage?.getItem(TV_STORAGE_KEY); } catch {}
   const state = createTvState({on: stored !== 'off'});
   let screen = null, face = null, time = 0, sampleAt = 0, shownLevel = -1;
@@ -159,8 +159,10 @@ export function installLivingTv({T, scene, getScreen, program, isProgramPlaying 
     if (time >= sampleAt) { sampleAt = time + .5; sampleColour(); }
     tint.copy(blue).lerp(sampled, .2);
     floor.material.color.copy(tint); halo.material.color.copy(tint);
-    floor.material.opacity = spillOpacity(level, time, .4);
-    halo.material.opacity = spillOpacity(level, time + .4, .42);
+    // By day the room outshines the screen: only a trace of its light is left on the floor.
+    const seen = .12 + .88 * Math.max(0, Math.min(1, night()));
+    floor.material.opacity = spillOpacity(level, time, .28) * seen;
+    halo.material.opacity = spillOpacity(level, time + .4, .42) * seen;
   }
   // Start state (programme frozen when stored off).
   if (!state.on) program?.setPlaying?.(false);

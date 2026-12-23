@@ -3291,7 +3291,8 @@ try{if(typeof livingCurtainModule.installLivingCurtain==='function')livingCurtai
   keep:WINDOW_SPECS['客廳臨街窗']?.curtainKeep??.5,canvas,camera,fpv,toolbar:livingTools,after:tvPauseButton});}catch(e){console.warn('living curtain',e);}
 const windowLean=livingSlider&&installWindowLean({T:THREE,host:document.getElementById('stage'),camera,controls,fpv,groups,cx,cy,canvas,
   M,getItems:()=>items,isFurnitureLocked:id=>furnitureLocks.isLocked(id),built:livingSlider,spec:WINDOW_SPECS[livingOpening.name],getBrain:()=>dogBrain,toast,curtainApi:livingCurtain});
-try{if(typeof livingTvModule.installLivingTv==='function')livingTv=livingTvModule.installLivingTv({T:THREE,scene,getScreen:()=>globalThis.__tvScreenMesh,
+try{if(typeof livingTvModule.installLivingTv==='function')livingTv=livingTvModule.installLivingTv({T:THREE,scene,
+  night:()=>solarButton.getAttribute('aria-pressed')==='true'?Math.min(1,(interiorLights[0]?.intensity??0)/58000):Number(daylight.period==='night'||daylight.period==='dusk'),getScreen:()=>globalThis.__tvScreenMesh,
   program:tvProgram,isProgramPlaying:()=>tvPauseButton?.getAttribute('aria-pressed')!=='false',canvas,camera,fpv,toolbar:livingTools,after:tvPauseButton,
   isJourney:()=>document.body.classList.contains('journey-active')});}catch(e){console.warn('living tv',e);}
 try{if(typeof roomRainModule.installRoomRainAudio==='function'){

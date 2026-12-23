@@ -92,7 +92,7 @@ export function installSolar({T,toon,scene,renderer,sun,hemisphere,interiorFill,
     interiorFill.intensity=.34-.15*day;
     const power=auto.checked?seasons.lampPower?.(elevation):Number(lamp.checked);
     lamp.checked=power>0;
-    interiorLights.forEach(l=>{l.color.setHex(0xffbd80);l.intensity=power*58000;});
+    interiorLights.forEach(l=>{l.color.setHex(0xffcfa0);l.intensity=power*58000;});
     const background=new T.Color(0x111d35).lerp(new T.Color(sky.value==='sunny'?0xd5e9fa:0xcad2dc),day).lerp(new T.Color(seasons.profiles[name].sky),day*.23)
       .lerp(new T.Color(0x365897),twilight*.84);
     const period=elevation<-5?'night':elevation<10?(azimuth<180?'morning':'dusk'):'day';

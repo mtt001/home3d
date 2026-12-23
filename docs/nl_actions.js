@@ -176,11 +176,15 @@ function beside(b,first,second){
 // 「摸摸」 while walking about: he frees his hands, the dogs come and sit, and he pets one after the other.
 export function dogPet(step,ctx,ticket){
   const {fpv,play}=ctx,queue=step.dog===2?[0,1]:[step.dog];
-  let timer,child=null,again=false;
+  let timer,child=null,again=false,retried=false,moved=false;
   ticket.stop=()=>{clearTimeout(timer);child?.stop?.();};
   const later=(f,ms=150)=>{timer=setTimeout(()=>{if(ticket.state==='running')f();},ms);};
   const come=(dog,next)=>{
-    child={get state(){return ticket.state;},progress:t=>ticket.progress(t),fail:r=>ticket.fail(r),done:next,stop(){}};
+    child={get state(){return ticket.state;},progress:t=>ticket.progress(t),fail(r){
+      // Something else took a dog on the way (the house is still settling in): call once more.
+      if(retried)return ticket.fail(r);
+      retried=true;later(()=>come(dog,next),700);
+    },done:next,stop(){}};
     dogCome({...step,kind:'call',dog},ctx,child);
   };
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
@@ -199,11 +203,26 @@ export function dogPet(step,ctx,ticket){
         })();
       }
       if(Date.now()<until)return later(reach);
-      if(again)return ticket.fail('狗狗靠不過來，請換個寬一點的地方');
+      if(again)return roomier();
       again=true;come(queue[0],()=>later(pet));
     })();
   }
   const start=()=>come(step.dog,()=>later(pet));
+  // Too narrow here (beside the fridge): he goes to the living room and calls them there.
+  function roomier(){
+    const halt=!moved&&fpv.walkOwner?.({x:840,y:340});
+    if(!halt)return ticket.fail('狗狗靠不過來，請換個寬一點的地方');
+    moved=true;again=retried=false;child={stop:halt};
+    const limit=Date.now()+30000;
+    ticket.progress('這裡太窄，走到客廳再摸');
+    later(function arrive(){
+      const at=fpv.playOwner;
+      if(!at)return ticket.fail('已離開室內');
+      if(inLiving(at)&&!busy())return come(queue.length>1?2:queue[0],()=>later(pet));
+      if(Date.now()>limit){halt();return ticket.fail('主人走不到客廳，請先移開通道上的東西');}
+      later(arrive,200);
+    },300);
+  }
   if(!busy())return start();
   const at=fpv.playOwner,limit=Date.now()+12000;
   if(at)fpv.walkOwner?.({x:at.x,y:at.y});   // ends what he is doing; he need not go anywhere

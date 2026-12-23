@@ -161,6 +161,8 @@ export function createDogPlay(){
     if(!enabled||!b||b.guiding||b!==brain&&phase||player&&!inside(player)){if(phase)stop();idle=0;return;}
     if(!phase){
       if(b.pairing){idle=0;return;}
+      // A dog carrying out a command (called, told to sit) is not taken away for a game of her own.
+      for(const p of b.poses)if(b.isPlaying?.(p.id)){idle=Math.min(idle,0);return;}
       idle+=dt;
       if(auto&&!b.onSofa&&idle>(player?3:16)){
         start(b,player,player&&greet?'call':'invite',visible);
