@@ -1,4 +1,5 @@
 import {activities} from './activity_panel.js';
+import {installGather} from './family_gather.js';
 import {CHOICES,cameraChoice,storedPlaces} from './camera_choice.js';
 import {isTap} from './indoor_gestures.js';
 import {FITNESS} from './avatar_exercise.js';
@@ -276,6 +277,7 @@ export function installMenu(ctx,controls,project){
   const eye=nav.querySelector?.('[data-tab="camera"]')?.lastChild;
   const named=()=>{if(eye)eye.textContent=cameraLabel(cameraChoice.id);};
   cameraChoice.on(named);named();
+  installGather(ctx);
   function sync(){
     if(document.hidden)return;
     const scene=fpv.ownerActivity?.id;

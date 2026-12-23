@@ -73,7 +73,7 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
   // The picture last shown, and the glide from it.
   const from={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   let body=null, subject='', count=0, size=1, dist=200, rise=60, facing=0, bearing=null, bad=0, since=REST, check=0;
-  let shots=0, shown='auto', t=1, lift=0, tan=1, aspect=1.33;
+  let shots=0, shown='auto', t=1, length=GLIDE, lift=0, tan=1, aspect=1.33;
 
   function look(e,a,p){
     let fx=a.x-e.x,fy=a.y-e.y,fz=a.z-e.z;
@@ -276,10 +276,14 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
       if(key!==shown){
         shown=key;t=0;copy(from.eye,lastEye);copy(from.aim,lastAim);
         const dx=eye.x-from.eye.x,dz=eye.z-from.eye.z;
+        // A wide swing takes longer: no faster than 90 degrees a second on average.
+        const ax=lastAim.x-lastEye.x,ay=lastAim.y-lastEye.y,az=lastAim.z-lastEye.z, bx=aim.x-eye.x,by=aim.y-eye.y,bz=aim.z-eye.z;
+        const swing=Math.acos(clamp((ax*bx+ay*by+az*bz)/(Math.hypot(ax,ay,az)*Math.hypot(bx,by,bz)||1),-1,1))*180/Math.PI;
+        length=GLIDE*Math.max(1,swing/90);
         lift=clear(from.eye.x,from.eye.z,dx,dz)<1?Math.max(0,OVER-Math.min(from.eye.y,eye.y)):0;
       }
       if(t>=1)return false;
-      t=Math.min(1,t+dt/GLIDE);
+      t=Math.min(1,t+dt/length);
       const s=ease(t);
       eye.x=from.eye.x+(eye.x-from.eye.x)*s;eye.y=from.eye.y+(eye.y-from.eye.y)*s+lift*Math.sin(Math.PI*s);
       eye.z=from.eye.z+(eye.z-from.eye.z)*s;
@@ -287,5 +291,25 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
       return true;
     },
     reset(){subject='';bearing=null;lifted=0;reach=1;shown='auto';t=1;}
+  };
+}
+
+/**
+ * No jump cuts (plan P1-02): when the wanted view leaps between two frames (a door, sitting down, a change
+ * of automatic camera), the key changes, so `glide` eases into it. The viewer's own hand is followed at once.
+ */
+export function createLeapGuard(){
+  let had=false, ex=0,ey=0,ez=0, dx=0,dy=0,dz=1, leaps=0;
+  return {
+    key(name,eye,aim,dt,direct=false){
+      let x=aim.x-eye.x,y=aim.y-eye.y,z=aim.z-eye.z;const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;
+      if(had&&!direct){
+        const turn=Math.acos(clamp(x*dx+y*dy+z*dz,-1,1))*180/Math.PI;
+        if(Math.hypot(eye.x-ex,eye.y-ey,eye.z-ez)>8+500*dt||turn>4+90*dt)leaps++;
+      }
+      had=true;ex=eye.x;ey=eye.y;ez=eye.z;dx=x;dy=y;dz=z;
+      return name+'~'+leaps;
+    },
+    reset(){had=false;}
   };
 }
