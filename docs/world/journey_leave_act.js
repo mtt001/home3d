@@ -1,15 +1,18 @@
 // What his hands, the leads, the keys and the lens do in each act of journey_leave.js. Everything is a function of
 // the walk's own time, so 暫停, scrubbing, 略過 and running it backwards all show the right state.
-import {HOOKS,KEY_AT,doorHandle,leaveDoor} from './journey_leave.js';
+import {HOOKS,KEY_AT,doorHandle,leaveDoor,shoeAct,shoesOn} from './journey_leave.js';
+import {slipperPair} from '../life_socks.js';
 
 const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 // 0 → 1 over a..b, held, back to 0 over c..d.
 export const hold=(t,a,b,c,d)=>smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)));
+export const LEVER_UP_TO=.4;
+const SLIPPERS=[918,515];
 const RAIL_X=HOOKS[0]-4,RAIL_Y=106,SIDE=[-16,16];   // the two loops on dog_care.js's rail (瑪吉's, 莎拉's)
 
 export function createLeaveActs({T,scene,party,cx,cy}){
   const v=new T.Vector3(),rest=new T.Vector3(),a=new T.Vector3();
-  let bundle=null,keys=null,dish=null,looked=false;
+  let bundle=null,keys=null,dish=null,slippers=null,looked=false;
   const at=(x,h,z)=>new T.Vector3(x-cx,h,z-cy);
   function build(){
     if(!keys){
@@ -24,6 +27,8 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       dish=new T.Mesh(new T.CylinderGeometry(7,6,1.6,18),new T.MeshStandardMaterial({color:0x7a5236,roughness:.8}));
       dish.name='leave-key-dish';dish.position.copy(at(KEY_AT[0],105.8,KEY_AT[2]));dish.raycast=()=>{};
       party.add(keys,dish);
+      // His slippers, left under the rail with the toes to the wall.
+      slippers=slipperPair(T,party);slippers.position.copy(at(SLIPPERS[0],0,SLIPPERS[1]));slippers.rotation.y=-Math.PI/2;
     }
     if(bundle||looked)return;
     looked=true;
@@ -43,6 +48,7 @@ export function createLeaveActs({T,scene,party,cx,cy}){
   const loop=(out,side)=>out.set(RAIL_X-cx,RAIL_Y,HOOKS[1]+SIDE[side]-cy);
 
   return {
+    prepare:()=>build(),
     /** Before the body is posed: hands for this moment. `owner` = scene x,z and yaw; null when not an act. */
     pose(segments,sample,{x,z,yaw}){
       const seg=segments[sample.segment],act=seg?.act,t=sample.t;
@@ -66,12 +72,12 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       }else if(act==='open'||act==='shut'||act==='enter'||act==='close'){
         const amount=leaveDoor(segments,sample),outer=act==='shut'||act==='enter';
         const [hx,hy,hz]=doorHandle(amount,outer?1:-1),h=at(hx,hy,hz);
-        // Only while the lever is within an easy reach: the arm never stretches after the leaf.
-        const near=smooth((60-Math.hypot(h.x-x,h.z-z))/14);
-        const span=act==='open'?hold(t,0,.22,.66,.82):act==='enter'?hold(t,0,.22,.5,.68):hold(t,0,.3,.86,1);
-        // The lever is at hip height: a slight bow brings it within the arm.
-        bend=.6*near*span;
-        reaches=[reach('R',h,near*span,'grip')];
+        // He holds the lever only while the leaf is near shut: that is where this arm reaches it from where he
+        // stands. Further open, the door swings on by itself.
+        const near=smooth((LEVER_UP_TO-amount)/.12);
+        const span=act==='open'?smooth(t/.22):act==='enter'?smooth(t/.22):1-smooth((t-.86)/.14);
+        // The hand is laid over the lever from above. No bow: from a stride not yet settled, a bent trunk drops him.
+        reaches=[reach('R',h,near*span,'clip')];
       }else if(act==='wait'){
         // 「等一下」: a palm held low towards them; it drops as he says go.
         reaches=[reach('L',own(36,-14,92),hold(t,0,.22,.66,.85))];
@@ -105,12 +111,13 @@ export function createLeaveActs({T,scene,party,cx,cy}){
         else if(i>home)k=0;
       }
       keys.visible=k>=0;dish.visible=out>=0;
+      slippers.visible=shoeAct(segments)>=0&&shoesOn(segments,sample);
       if(k>=0){
         rest.copy(at(KEY_AT[0],KEY_AT[1],KEY_AT[2]));
         keys.position.copy(rest).lerp(v.copy(palms[1]),k);
       }
     },
-    hide(){for(const {mesh} of bundle??[])mesh.visible=false;if(keys){keys.visible=false;dish.visible=false;}}
+    hide(){for(const {mesh} of bundle??[])mesh.visible=false;if(keys){keys.visible=false;dish.visible=false;slippers.visible=false;}}
   };
 }
 
@@ -118,12 +125,16 @@ export function createLeaveActs({T,scene,party,cx,cy}){
 export const LEAVE_VIEW={camera:[838,222,392],target:[915,70,562]};
 // Pulling the door shut from outside: from the landing's south-east corner, as the walk films the landing.
 export const LANDING_VIEW={camera:[1110,235,700],target:[975,75,575]};
+// The change of footwear: cut in close over the keys (or, in the short version, the lever), feet out of the picture.
+export const KEYS_VIEW={camera:[846,178,512],target:[905,116,578],cut:true};
+export const LEVER_VIEW={camera:[872,188,628],target:[935,108,560],cut:true};
 export function leaveView(segments,sample){
   const i=sample.segment;
   const at=name=>segments.findIndex(s=>s.act===name);
   const from=at('take'),out=segments.findIndex(s=>s.leaveEnd),back=at('enter')-1,home=segments.findIndex(s=>s.leaveHome);
   if(from<0||back<-1)return null;
   if(segments[i]?.act==='shut')return LANDING_VIEW;
+  if(from>=0&&(i===shoeAct(segments)||i===shoeAct(segments,true)))return /^keys/.test(segments[i].act)?KEYS_VIEW:LEVER_VIEW;
   // Only while he is indoors: out on the landing this shot would have the door wall over him.
   if(sample.position[0]>948)return null;
   if(i>=from-1&&i<=out||back>=0&&i>=back&&i<home)return LEAVE_VIEW;
@@ -135,6 +146,8 @@ export function createLeaveLens({seconds=.7}={}){
   return {
     reset(){weight=0;last=null;},
     step(eased,shot,{dt=0,snap=false}={}){
+      // A close shot is a cut in and a cut out, never a move across his feet.
+      if(shot?.cut||shot&&last?.cut)snap=true;
       if(shot)last=shot;
       const goal=shot?1:0,most=Math.max(0,dt)/seconds;
       weight=snap?goal:weight+Math.max(-most,Math.min(most,goal-weight));
