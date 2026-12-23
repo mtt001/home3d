@@ -1,4 +1,5 @@
 import {createSightline,createLensGuard} from './camera_occlusion.js';
+import {cameraChoice} from './camera_choice.js';
 import {FOLLOW_AFTER,createQuiet,createAttention} from './idle_camera.js';
 // Plan coordinates are centimetres. Keep the overview boom above the cutaway
 // even during a flight across rooms. Look at chest height, not the floor.
@@ -140,7 +141,7 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
   // He is not always shown in the overview; then it stays with the dogs.
   function unattended(dt) {
     quiet.tick(Math.min(.5,dt));
-    const alone=quiet.seconds>=FOLLOW_AFTER&&!busy&&!globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches;
+    const alone=cameraChoice.id==='auto'&&quiet.seconds>=FOLLOW_AFTER&&!busy&&!globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches;
     if (mode==='auto' && !alone) {manual();return;}
     if (mode!=='auto' && (!alone || flight.moving || ticket || tracking())) return;
     const all=dogs()||[], next=attention(all,dt,fpv.displayAvatar&&!!fpv.displayMoving)||

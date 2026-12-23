@@ -56,3 +56,6 @@
 #stage.grouped .home-dock .activities .dock-quick:not([hidden]),#stage.grouped .home-dock .activities .dock-quick .quick{display:contents!important}
 #stage.grouped .home-dock .activities .quick button[data-ux-visible]{min-height:48px;justify-content:center}
 #stage.grouped .home-dock .activities .dock-quick:empty{display:none}
+#stage .home-dock [data-section=camera]:not([hidden]){display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#stage .home-dock [data-camera]{min-height:48px;padding:4px 2px}
+#stage .home-dock .camera-line{grid-column:1/-1;text-align:center;font:500 12px/1.4 system-ui;color:#40565f}

@@ -1,6 +1,7 @@
 import {installSettings} from './indoor_settings.js';
 import {installRest} from './indoor_ui.js';
 import {command} from './command_feedback.js';
+import {CHOICES,cameraChoice} from './camera_choice.js';
 
 export const groups={
   camera:['avatar','dog','exit'],
@@ -10,14 +11,23 @@ export const groups={
 export const shortcuts={f:'follow',o:'overview',' ':'workout','?':'help',v:'avatar',c:'posture',
   w:'move',a:'move',s:'move',d:'move',arrowup:'move',arrowdown:'move',arrowleft:'move',arrowright:'move'};
 
-export function installControls(host,ownerCamera){
+/** What the small line under the camera choices says. */
+export function cameraLine(id,reason=''){
+  if(reason)return reason;
+  const name=CHOICES.find(c=>c[0]===id)?.[1];
+  if(id==='auto')return '自動：跟著活動取景，閒置一分鐘後看主人或狗狗';
+  if(id==='overview')return '鳥瞰整個家';
+  return (['living','kitchen','window'].includes(id)?'固定鏡頭：':'鏡頭跟著：')+name+'　拖曳可換角度';
+}
+
+export function installControls(host,ownerCamera,fpv){
   if(new URLSearchParams(location.search).get('controls')==='classic')return;
   const dock=document.createElement('div');
   dock.className='home-dock';
   dock.innerHTML=`
     <div class="dock-tip">點選分類展開操作，再點一次收合。按 ? 查快捷鍵。<button>知道了</button></div>
     <div class="dock-sheet" id="homeSheet" hidden>
-      <div data-section="camera"><button data-do="follow">定位跟隨　F</button><button data-do="overview">鳥瞰　O</button></div>
+      <div data-section="camera">${CHOICES.map(([id,name,en])=>`<button data-camera="${id}" aria-pressed="false">${name}<small>${en}</small></button>`).join('')}<span class="camera-line" role="status"></span></div>
       <div data-section="scene"><span class="scene-note">光線與家具設定在模型下方</span></div>
       <div data-section="people"><button data-do="workout">健身　Space</button></div>
       <div class="dock-quick"></div>
@@ -31,6 +41,7 @@ export function installControls(host,ownerCamera){
     <dialog class="guide-sheet"><strong>室內操作　/　Controls</strong>
       <p>總覽時，單指拖曳空白處旋轉，雙指拖曳平移，張合縮放。滑鼠：左鍵拖曳旋轉，右鍵或 Shift＋左鍵拖曳平移，滾輪縮放。長按狗狗、主人或家具開啟操作。閒置後移動滑鼠或輕觸即可喚醒。</p>
       <p>第一人稱拖曳轉頭，雙指張合調整視野。第三人稱拖曳環繞，張合調整距離，雙指或滑鼠右鍵拖曳平移（健身時也可以），⟲ 回到自動視角。點「定位跟隨」找主人，再按一次切換遠近。走動中會切換成第三人稱。</p>
+      <p>「鏡頭」可選看誰或看哪裡，也可以說「看主人」「看瑪吉」「看客廳」「自動鏡頭」。拖曳只換角度，仍跟著同一個對象。</p>
       <p>W A S D ／ 方向鍵　移動（室內走動時）<br>F　定位跟隨　　O　返回鳥瞰<br>Space　開始／停止健身<br>V　切換人稱　　C　蹲下／站起<br>+ ／ −　跟隨縮放　　Esc　退出走動<br>?　開啟／關閉本說明</p>
       <p>離電視太遠時，點「走過去」即可自動入座。切回第一人稱可選狗狗視角。</p>
       <footer><button>關閉</button><button data-tour>新手引導</button><button data-immersive aria-pressed="false">沉浸模式</button></footer>
@@ -44,6 +55,7 @@ export function installControls(host,ownerCamera){
   const tabs=[...dock.querySelectorAll('[data-group]')];
   function show(group){
     host.dataset.panel=group;
+    if(group==='camera')paint();
     sheet.hidden=!group;
     for(const tab of tabs)tab.setAttribute('aria-expanded',String(tab.dataset.group===group));
     for(const section of sheet.querySelectorAll('[data-section]'))section.hidden=section.dataset.section!==group;
@@ -55,8 +67,49 @@ export function installControls(host,ownerCamera){
     tab.onclick=()=>{tip.hidden=true;show(host.dataset.panel===tab.dataset.group?'':tab.dataset.group);};
   }
   const find=s=>host.querySelector(s);
+  const cameras=[...dock.querySelectorAll('[data-camera]')], line=q('.camera-line');
+  // 鳥瞰 and 自動 always work, except that a walk outdoors has its own camera.
+  const refusal=id=>{
+    const why=globalThis.document?.body?.classList?.contains('journey-active')?'散步中，鏡頭跟著散步':fpv?.cameraBlock?.()||'';
+    return id==='auto'?'':id==='overview'&&!why.startsWith('散步')?'':why;
+  };
+  function paint(reason=''){
+    for(const button of cameras){
+      const id=button.dataset.camera, why=refusal(id);
+      button.setAttribute('aria-pressed',String(id===cameraChoice.id));
+      button.setAttribute('aria-disabled',String(!!why));
+      button.title=why;
+    }
+    line.textContent=cameraLine(cameraChoice.id,reason||refusal(cameraChoice.id==='auto'?'owner':cameraChoice.id));
+  }
+  const inHome=()=>!!find('.fpv-hud:not([hidden])');
+  // Walk in and stand him in front of the lens, as 定位跟隨 does from the overview.
+  function indoors(){
+    if(!inHome())find('#bfpv').click();
+    if(!inHome())return false;
+    if(find('.fpv-events .avatar')?.getAttribute('aria-pressed')!=='true')find('.fpv-events .avatar').click();
+    return true;
+  }
+  /** The one way a camera is chosen, by tap, key or voice. Returns why not, or ''. */
+  function pick(id){
+    const why=refusal(id);
+    if(why)return why;
+    if(id==='overview'){run('overview');return '';}
+    if(id!=='auto'&&!indoors())return '請先返回室內並結束拖曳';
+    cameraChoice.set(id);
+    return '';
+  }
+  cameraChoice.pick=pick;
+  cameraChoice.on(()=>paint());
+  for(const button of cameras)button.onclick=()=>{
+    const why=pick(button.dataset.camera);
+    if(why){paint(why);return;}
+    show('');
+  };
   function run(action){
     if(action==='help'){if(help.open)help.close();else help.showModal();return;}
+    if(action==='follow')cameraChoice.set('owner');
+    if(action==='overview')cameraChoice.set('overview');
     if((action==='follow'||action==='overview') && ownerCamera?.run(action,command)){
       show('');return;
     }

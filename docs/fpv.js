@@ -6,6 +6,7 @@ import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
 import {createFamilyView} from './camera_family.js';
+import {createChoiceView,cameraChoice} from './camera_choice.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance,createLensGuard} from './camera_occlusion.js';
@@ -413,6 +414,28 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
     boxes:()=>lensGuard.boxes()
   });
+  // The viewer's chosen subject or place (camera_choice.js); it replaces every automatic shot.
+  const choiceView=createChoiceView({
+    clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
+    inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
+    room(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return i;return -1;},
+    boxes:()=>lensGuard.boxes(), cx, cy
+  });
+  const choiceOwner={x:0,z:0,head:familyNow.head,fx:0,fz:1};
+  const choiceScene={owner:choiceOwner,dogs:null,tan:1,aspect:1};
+  let thirdShown=false;   // the last picture was the third-person one, so a change can glide from it
+  cameraChoice.on(()=>{if(active)orbit.reset();});
+  /** Why a subject cannot be picked just now, in his words; '' when it can. */
+  function cameraBlock(){
+    if(journey.phase!=='idle')return '散步中，鏡頭跟著散步';
+    if(!active)return '';
+    if(cardboard?.isActive())return 'VR 觀看中';
+    if(workout.phase!=='off')return '健身中，用健身鏡頭';
+    if(events.dogViewEnabled())return '狗狗視角中';
+    if(!events.avatarEnabled())return '第一人稱中，先切回第三人稱';
+    if(host.dataset.dogToys||guide.isGuiding)return guide.isGuiding?'帶路中':'玩球中，用遊戲鏡頭';
+    return '';
+  }
   const familyClip=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
   let headBone=null;
   const isHead=o=>o.isBone&&/^head$/i.test(o.name);
@@ -1133,7 +1156,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     lensDogId=null;
     let avatarState = null;
     quiet.tick(Math.min(.5,dt));
-    const alone=quiet.seconds>=FOLLOW_AFTER&&!cardboard?.isActive()&&journey.phase==='idle'&&!reducedMotion.matches;
+    const picked=!cameraBlock()&&cameraChoice.id!=='overview'?cameraChoice.id:'auto';
+    const alone=picked==='auto'&&quiet.seconds>=FOLLOW_AFTER&&!cardboard?.isActive()&&journey.phase==='idle'&&!reducedMotion.matches;
     if(alone&&!events.dogViewEnabled()&&!guide.isGuiding&&!host.dataset.dogToys){
       if(!events.avatarEnabled())events.setAvatarEnabled(true);
       settle(orbit,dt);
@@ -1156,7 +1180,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;
       if(poseChanged){
-        poseKey=key; orbit.reset(); avoidance.reset();
+        poseKey=key; if(picked==='auto')orbit.reset(); avoidance.reset();
       }
       syncOccluders(poseChanged);
       const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
@@ -1233,7 +1257,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       lensEye.set(x+view.dx,view.y,z+view.dz);
       lensAim.set(x+view.targetX,view.targetY,z+view.targetZ);
-      const free=smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
+      const free=picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
         !guide.isGuiding&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
         !OWN_SHOTS.includes(life.pose?.id)&&faceOwner();
       if(free){familyWith();familyNow.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;familyNow.aspect=camera.aspect;
@@ -1251,6 +1275,20 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         lensEye.copy(held.eye);lensAim.copy(held.aim);
         if(dogs.length)targets=frameDogs(dogs);
       }
+      // A chosen subject or place: the same orbit turns and zooms round it.
+      let chosen=null;
+      if(picked!=='auto'){
+        choiceScene.owner=faceOwner()?choiceOwner:null;
+        choiceOwner.x=avatarPosition.x;choiceOwner.z=avatarPosition.z;
+        choiceOwner.fx=familyNow.fx;choiceOwner.fz=familyNow.fz;
+        choiceScene.dogs=dogs;choiceScene.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;choiceScene.aspect=camera.aspect;
+        chosen=choiceView.tick(Math.min(.1,Math.max(0,dt)),picked,choiceScene,steering||hold);
+      }else choiceView.tick(0,'auto',choiceScene);
+      if(chosen){
+        const held=steering||hold?OrbitGeometry.orbitShot?.(chosen,orbit.state,familyClip)??chosen:chosen;
+        lensEye.copy(held.eye);lensAim.copy(held.aim);
+        targets=undefined;
+      }
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
@@ -1263,7 +1301,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut||reducedMotion.matches;
       lensOrbit=orbitNow;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on?life.pose.weight:0;
-      glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
+      if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
+      choiceView.glide(thirdShown?Math.min(.1,Math.max(0,dt)):9,chosen?chosen.key:'auto',lensEye,lensAim,camera.position,shownAim);
+      thirdShown=true;
       camera.position.copy(lensEye);
       camera.lookAt(lensAim);
       shownAim.copy(lensAim);
@@ -1276,8 +1316,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         camera.lookAt(dogAim.set(shot.aim.x-cx,shot.aim.z,shot.aim.y-cy));
         dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
       }
-      const veiled=smartCamera&&!exState.active&&(shot||family.on||!seated&&(!life.pose||lifeLook>.5));
-      if(shot)sightline.update(occlusionMeshes,null,{dt,targets:[dogAim],lens:()=>[...lensGuard(),
+      const veiled=smartCamera&&!exState.active&&(shot||family.on||chosen||!seated&&(!life.pose||lifeLook>.5));
+      // A dog or a room is looked at, not him: clear the way to the aim.
+      if(chosen&&chosen.who!=='owner'&&chosen.who!=='family')sightline.update(occlusionMeshes,null,{dt,targets:[lensAim],
+        lens:()=>[...lensGuard(),...lensGuard.veil(camera.position,lensAim,Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]});
+      else if(shot)sightline.update(occlusionMeshes,null,{dt,targets:[dogAim],lens:()=>[...lensGuard(),
         ...lensGuard.veil(camera.position,dogAim,Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]});
       else sightline.update(occlusionMeshes, avatarPosition, {
         demonstrating:showingToys || exState.active && view!==standard,
@@ -1290,7 +1333,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
-      glide.reset();family.reset();
+      glide.reset();family.reset();choiceView.reset();thirdShown=false;
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);
@@ -1374,6 +1417,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(spot){point=spot;yaw=spot.yaw;route=[];}
       return life.active;
     },
+    cameraBlock,
     followOwner(){
       if (!active || cardboard?.isActive() || journey.phase!=='idle') return false;
       life.cancel();
