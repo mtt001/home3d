@@ -23,14 +23,17 @@ function panorama(T) {
 // a neutral shoulder (after Khronos PBR Neutral): colours stay as painted until
 // the highlights, which roll off instead of clipping. Outdoors never selects it.
 const neutral=`vec3 CustomToneMapping( vec3 color ) {
+  float room=clamp((toneMappingExposure-1.)/.2,0.,1.);
   color*=toneMappingExposure;
+  if(room<=0.)return color;
+  vec3 plain=color;
   float low=min(color.r,min(color.g,color.b));
   color-=low<.08?low-6.25*low*low:.04;
   float peak=max(color.r,max(color.g,color.b));
-  if(peak<.76)return color;
+  if(peak<.76)return mix(plain,color,room);
   float shoulder=1.-.0576/(peak-.52);
   color*=shoulder/peak;
-  return mix(color,vec3(shoulder),1.-1./(.15*(peak-shoulder)+1.));
+  return mix(plain,mix(color,vec3(shoulder),1.-1./(.15*(peak-shoulder)+1.)),room);
 }`;
 // One brightness for every quality tier, so a tier change never dims the room.
 // The Low tier has no probe shading and needs only a touch less (owner 12/23).
@@ -44,6 +47,23 @@ export function rainyDay(day,overcast=0){
   return ramp(.6,.94,overcast)*ramp(.65,1,day/(1-.82*overcast));
 }
 
+// A walk keeps one tone curve from the living room to the street, so no shader is
+// rebuilt on the way (owner 12/23). Exposure 1 makes the curve a plain copy, which
+// is the street's picture; the flat keeps its own, corridor and lift sit between.
+export const BUILDING_EXPOSURE=1.48;
+export const DOOR_FADE=.8;   // real seconds
+export function inFlat(x,y,h){return x>-80&&x<953&&y>-70&&y<690&&h>-10&&h<400;}
+// The door is crossed in under half a second: once he is through it, the fade starts
+// as the lens follows him into the doorway rather than after it is out.
+export const DOORWAY=720;   // plan x, cm
+export function lensInFlat(lens,him){
+  return inFlat(...lens)&&(!him||inFlat(him[0],him[1],0)||lens[0]<DOORWAY);
+}
+// flat: 0..1 how far the lens is in the flat; outdoor: 0..1 how far the party is out of the building.
+export function walkLook(flat,outdoor,home=1){
+  const building=(1-flat)*(1-outdoor);
+  return {building,exposure:1+(home-1)*flat+(BUILDING_EXPOSURE-1)*building};
+}
 const large=new Set('storage basecab stove sink fridge pantry washer platform studydesk wardrobe shoecab armchair daybed lvtable hutch mobilecab workdesk'.split(' '));
 export function casts(f){
   return large.has(f.category)&&!f.elev&&f.visible!==false&&f.w*f.d>=1200;
@@ -208,7 +228,7 @@ function ownerContacts(T, root, contact, segment) {
   };
 }
 
-export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
+export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}){
   const chunk=T.ShaderChunk;
   chunk.tonemapping_pars_fragment=chunk.tonemapping_pars_fragment.replace(
     'vec3 CustomToneMapping( vec3 color ) { return color; }',neutral);
@@ -229,8 +249,50 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   const shadow=renderer.shadowMap,renderDepth=shadow.render.bind(shadow);
   const savedGround=new T.Color(),white=new T.Color();
   let active=false,owner,saved,rainy=0;
+  // The walk: what the lights were at home, how far the lens still is in the flat.
+  const home={sun:0,sunColor:new T.Color(),sunPosition:new T.Vector3(),sky:0,skyColor:new T.Color(),ground:new T.Color(),fill:0,exposure:1,lamps:0};
+  let walking=false,step=1,flat=1,outdoor=0,dark=null,dimmed=1,away=false;
+  const scaled=new Map(),real={sunColor:new T.Color(),sunPosition:new T.Vector3(),skyColor:new T.Color(),ground:new T.Color()};
+  let lit=false;
+  // Room reflections fade by strength: swapping the map away would rebuild shaders.
+  function reflections(k){
+    if(k===dimmed)return;
+    if(k>0&&k<1){
+      scene.traverse(o=>{
+        for(const m of [].concat(o.material??[]))if(m.isMeshStandardMaterial&&!m.envMap&&!scaled.has(m))scaled.set(m,m.envMapIntensity);
+      });
+      for(const [m,v] of scaled)m.envMapIntensity=v*k;
+    }else{
+      for(const [m,v] of scaled)m.envMapIntensity=v;
+      scaled.clear();
+    }
+    dimmed=k;
+  }
+  // Called every frame before the lamps. Off a walk it only remembers the home.
+  function walk({on,camera,target,dt,lamps}){
+    if(!on){
+      if(walking){
+        walking=false;away=false;reflections(1);
+        // The walk's daylight preset wrote the sky light over the room's.
+        if(active){scene.environment=env;savedGround.copy(hemisphere.groundColor);hemisphere.groundColor.set(0x887665);}
+      }
+      if(active){
+        home.sun=sun.intensity;home.sunColor.copy(sun.color);home.sunPosition.copy(sun.position);
+        home.sky=hemisphere.intensity;home.skyColor.copy(hemisphere.color);home.ground.copy(hemisphere.groundColor);
+        home.fill=fill?.intensity??0;home.exposure=renderer.toneMappingExposure;
+      }
+      home.lamps=lamps;
+      return {flat:active?1:0,lamps};
+    }
+    const goal=lensInFlat([camera.position.x+cx,camera.position.z+cy,camera.position.y],
+      target&&[target.x+cx,target.z+cy])?1:0;
+    if(!walking){walking=true;step=active?1:0;}
+    step+=Math.sign(goal-step)*Math.min(Math.abs(goal-step),Math.min(.1,dt)/DOOR_FADE);
+    flat=step*step*(3-2*step);
+    return {flat,lamps:lamps+(home.lamps-lamps)*flat};
+  }
   shadow.render=(lights,root,camera)=>{
-    if(!active||root!==scene||!shadow.enabled)return renderDepth(lights,root,camera);
+    if(!active||away||root!==scene||!shadow.enabled)return renderDepth(lights,root,camera);
     if(lights.includes(sun))renderDepth([sun],depthScene,camera);
   };
   const footprint = new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
@@ -323,8 +385,9 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       for(const i of [-10,10])put(shapes,x+i*Math.cos(a),y+41,z-i*Math.sin(a),14,82,16,a);
     }
   }
-  function update({inside,items,groups,furniture,day,solar=false,beams=true,tier,dt=.016,lamps=0}){
-    rainy=inside?rainyDay(day,hemisphere.userData?.overcast):0;
+  function update({inside,items,groups,furniture,day,solar=false,beams=true,tier,dt=.016,lamps=0,walkOutdoor=0}){
+    rainy=inside&&!walking?rainyDay(day,hemisphere.userData?.overcast):walking?rainy:0;
+    outdoor=walkOutdoor;away=walking&&flat<.5;
     if(active!==inside){
       active=inside;
       if(active){
@@ -340,17 +403,28 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
         soft.visible=false;
       }
     }
-    if(active){
+    if(active&&walking){
+      renderer.toneMappingExposure=walkLook(flat,outdoor,home.exposure).exposure;
+      reflections(flat);
+      dark??=new T.DataTexture(new Uint8Array(128*64*4),128,64);
+      dark.mapping=T.EquirectangularReflectionMapping;
+      dark.magFilter=dark.minFilter=T.LinearFilter;
+      if(!dark.version)dark.needsUpdate=true;
+      scene.environment=flat>0?env:dark;
+    }else if(active){
       renderer.toneMappingExposure+=(exposure(day,tier,rainy)-renderer.toneMappingExposure)*(1-Math.exp(-dt*6));
     }
-    glow.value=active?Math.min(1,day)*.64:0;
-    rays(active&&solar&&beams,sun);
-    if(active&&tier&&tier.name!=='Low')gi.update(furniture?items:[],day,lamps,tier,dt);
-    else gi.disable();
+    // On a walk the room keeps the light it had: nothing is worked out again, only faded.
+    if(!walking){
+      glow.value=active?Math.min(1,day)*.64:0;
+      rays(active&&solar&&beams,sun);
+      if(active&&tier&&tier.name!=='Low')gi.update(furniture?items:[],day,lamps,tier,dt);
+      else gi.disable();
+    }else if(away)rays(false,sun);
     if(!active)return;
     portrait.desk(furniture&&groups.get('臥室1-2'),dt);
     age+=dt;
-    ray.value.copy(sun.position).normalize();
+    ray.value.copy(walking?home.sunPosition:sun.position).normalize();
     shapes.count=soft.count=0;
     if(solar)for(const b of shell)put(shapes,b[0]-cx,b[1],b[2]-cy,b[3],b[4],b[5],0);
     const solids=[];
@@ -363,31 +437,51 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       put(shapes,g.position.x,h/2,g.position.z,.94*f.w,h,.94*f.d,g.rotation.y);
     }
     actor(owner,false);ao.draw(solids);
-    soft.visible=soft.count>0;
+    soft.visible=soft.count>0&&!away;
     profiles.needsUpdate=shapes.instanceMatrix.needsUpdate=soft.instanceMatrix.needsUpdate=true;
   }
   // Mirror the temporary RENDER dimmer without altering the eased probe
   // state. The frame finally block restores both on normal and error exits.
   const unscaled=new T.Vector3();
-  let savedGlow=0;
+  let savedGlow=0,share=1;
   function dim(dark){
-    gi.power.value.x=unscaled.x*(1-.94*dark);
-    gi.power.value.y=unscaled.y*(1-dark);
-    glow.value=savedGlow*(1-.94*dark);
+    gi.power.value.x=unscaled.x*share*(1-.94*dark);
+    gi.power.value.y=unscaled.y*share*(1-dark);
+    glow.value=savedGlow*share*(1-.94*dark);
+  }
+  // For one picture of a walk: the home's sun and sky in the flat, a warm lit
+  // corridor and lift outside it. The walk's own values come back afterwards.
+  const corridor=new T.Color(0xffe6c8),corridorFloor=new T.Color(0xb59c80),mix=(a,b,k)=>a+(b-a)*k;
+  function walkLights(){
+    lit=true;
+    Object.assign(real,{sun:sun.intensity,sky:hemisphere.intensity,fill:fill?.intensity??0});
+    real.sunColor.copy(sun.color);real.sunPosition.copy(sun.position);
+    real.skyColor.copy(hemisphere.color);real.ground.copy(hemisphere.groundColor);
+    sun.intensity=mix(sun.intensity,home.sun,flat);sun.color.lerp(home.sunColor,flat);
+    // The sun jumps only while nothing of the flat's light is left to see.
+    if(flat>.5)sun.position.copy(home.sunPosition);
+    hemisphere.intensity=mix(hemisphere.intensity,home.sky,flat);
+    const warm=walkLook(flat,outdoor,home.exposure).building;
+    hemisphere.color.lerp(home.skyColor,flat).lerp(corridor,.6*warm);
+    hemisphere.groundColor.lerp(home.ground,flat).lerp(corridorFloor,.6*warm);
+    if(fill)fill.intensity=mix(fill.intensity,home.fill,flat);
   }
   function balance(){
     unscaled.copy(gi.power.value);savedGlow=glow.value;
+    share=walking?flat:1;
+    if(walking){walkLights();gi.power.value.multiplyScalar(share);glow.value*=share;}
     white.copy(hemisphere.color);
     if(active){
       // A rainy day is a little cooler than a clear one.
-      hemisphere.color.g*=.98+.01*rainy;
-      hemisphere.color.b*=.925+.06*rainy;
+      const k=walking?flat:1;
+      hemisphere.color.g*=1-k*(.02-.01*rainy);
+      hemisphere.color.b*=1-k*(.075-.06*rainy);
     }
     if(active&&evening){
       const {lamps,lights,power}=evening;
       lamps.apply(lights,{cx,cy,height:M.wallHeight,power});
       // The blue of the night sky stays outside a lit room.
-      hemisphere.color.lerp(warmAir,.75*power*lamps.level(lamps.here));
+      hemisphere.color.lerp(warmAir,.75*power*lamps.level(lamps.here)*(walking?flat:1));
     }
   }
   function pane(mat){
@@ -405,5 +499,12 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   }
   return {balance,dim,
     // Room lamps for the next pictures; restoreLamps runs after the bedtime dimmer is undone.
-    evening(state){evening=state},restoreLamps(){evening?.lamps.restore()},restoreBalance(){hemisphere.color.copy(white);gi.power.value.copy(unscaled);glow.value=savedGlow},wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;track=ownerContacts(T,g,contact,segment);}};
+    evening(state){evening=state},restoreLamps(){evening?.lamps.restore()},restoreBalance(){
+      hemisphere.color.copy(white);gi.power.value.copy(unscaled);glow.value=savedGlow;
+      if(!lit)return;
+      lit=false;
+      sun.intensity=real.sun;sun.color.copy(real.sunColor);sun.position.copy(real.sunPosition);
+      hemisphere.intensity=real.sky;hemisphere.color.copy(real.skyColor);hemisphere.groundColor.copy(real.ground);
+      if(fill)fill.intensity=real.fill;
+    },walk,get interior(){return active&&!away;},wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;track=ownerContacts(T,g,contact,segment);}};
 }

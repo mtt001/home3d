@@ -538,7 +538,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     signals?.update([px,y,pz],s.crossing);
     const exterior=outdoorAmount(s.position,s.type);
     const rainy=weather?.value==='rain' && exterior>0;
-    lighting?.update?.([px,y,pz],lightFade.step(exterior,dt,seekView),rainy,dt,s.type,Number(weather?.dataset?.cloud)||0);
+    const outdoorLight=lightFade.step(exterior,dt,seekView);
+    if(world.world)world.world.context.journeyOutdoor=outdoorLight;   // the page's tone curve follows it (indoor_light.js)
+    lighting?.update?.([px,y,pz],outdoorLight,rainy,dt,s.type,Number(weather?.dataset?.cloud)||0);
     if(!quality.reduced)shadows.update({outdoors:s.type==='outdoor-route',position:[px,y,pz],party,
       actors:[avatar.root,...rigs.map(r=>r.root)],world:world.world,dt});
     const firstPerson=mode.value==='first';
