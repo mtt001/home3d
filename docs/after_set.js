@@ -1,11 +1,19 @@
 // After a finished set (plan P3 運動): he wipes his forehead, drinks water, then pets a dog that comes.
 // Each step can be skipped; any command or tap on the scene ends it. Not started when the owner ends the set.
+import {DAILY} from './life_daily.js';
 export const AFTER={towel:{label:'擦汗',limit:14},drink:{label:'喝水',limit:45},pet:{label:'摸狗狗',limit:45}};
 /** No games with the dogs while the neighbours sleep. */
 export const afterSteps=hour=>hour>=21||hour<6?['towel','drink']:['towel','drink','pet'];
 const taipeiHour=ms=>new Date(ms+8*3600000).getUTCHours();
 
-// `run`: start(step) → false when it cannot be done; busy(step); stop(step).
+/** 擦汗 and 喝水 are scenes of his own routine (owner_life.js). */
+export const lifeSteps=life=>({
+  busy:step=>life.scene===step&&(life.pose?.t??0)<DAILY[step].lasts-.3,
+  // A tap on the floor or a seat took him: a step that ran its time is still his scene.
+  lost:step=>life.scene!==step
+});
+
+// `run`: start(step) → false when it cannot be done; busy(step); stop(step); lost(step) → something else took him.
 export function createAfterSet({run,host,clock=Date.now,doc=globalThis.document}){
   let step=null,queue=[],t=0,box=null,text=null;
   if(doc?.createElement&&host?.append){
@@ -33,6 +41,8 @@ export function createAfterSet({run,host,clock=Date.now,doc=globalThis.document}
     cancel(){if(!step&&!queue.length)return;step=null;queue=[];show();},
     tick(dt){
       if(!step)return;
+      // The set is over, and what he was just told stands.
+      if(run.lost?.(step))return api.cancel();
       t+=dt;
       if(t>AFTER[step].limit){run.stop(step);next();}
       else if(t>1&&!run.busy(step))next();

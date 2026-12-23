@@ -3,8 +3,7 @@ import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {createWander} from './owner_wander.js';
-import {createAfterSet} from './after_set.js';
-import {DAILY} from './life_daily.js';
+import {createAfterSet,lifeSteps} from './after_set.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
@@ -690,6 +689,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   },stop(){route=[];hud.wake();}});
   // After a finished set (after_set.js). Any command, or a tap that is not on the camera or menus, ends it.
   let afterPet=null, petTicket=null;
+  const steps=lifeSteps(life);
   const afterSet=createAfterSet({host,run:{
     start(step){
       if(!active||!point)return false;
@@ -698,7 +698,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       petTicket=afterPet?.()??null;
       return !!petTicket&&petTicket.state!=='fail';
     },
-    busy:step=>step==='pet'?petTicket?.state==='running':life.scene===step&&(life.pose?.t??0)<DAILY[step].lasts-.3,
+    busy:step=>step==='pet'?petTicket?.state==='running':steps.busy(step),
+    lost:step=>step!=='pet'&&steps.lost(step),
     stop(step){if(step==='pet')petTicket?.cancel?.();else byHimself(()=>life.cancel());}
   }});
   const endAfter=e=>{if(afterSet.step&&!(e?.target&&looking(e.target)))afterSet.cancel();};
