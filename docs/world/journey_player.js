@@ -26,7 +26,7 @@ import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createUmbrella} from './journey_umbrella.js';
 import {createJourneyTransport} from './journey_transport.js';
-import {leaveParty,leaveDoor,departureEnd} from './journey_leave.js';
+import {leaveParty,leaveDoor,departureEnd,shoesOn} from './journey_leave.js';
 import {createLeaveActs,createLeaveLens,leaveView} from './journey_leave_act.js';
 import {createJourneyLighting} from './journey_lighting.js';
 import {createJourneyAudio} from './journey_audio.js';
@@ -251,10 +251,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   zoom.installWheel(document.getElementById('view3d'),()=>active);
   hud.querySelector('[data-orbit-reset]').onclick=()=>{touch.resetOrbit();leadView?.release();};
   // 操作說明: pauses the walk while open and resumes it on close.
-  let helpPaused=false;
+  let helpPaused=false,firstHelp=false;
   const streetView=createJourneyStreetView({playing:()=>!!journey?.playing,toggle:togglePlayback});
-  const help=createJourneyHelp(document,{onOpen:()=>{helpPaused=!!journey?.playing;if(helpPaused)togglePlayback();},
-    onClose:()=>{if(helpPaused&&active&&!journey?.playing)togglePlayback();helpPaused=false;}});
+  const help=createJourneyHelp(document,{onOpen:()=>{helpPaused=!!journey?.playing&&!firstHelp;if(helpPaused)togglePlayback();},
+    onClose:()=>{if(helpPaused&&active&&!journey?.playing)togglePlayback();helpPaused=false;firstHelp=false;}});
   hud.querySelector('[data-help]').onclick=()=>help.toggle();
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
@@ -301,6 +301,27 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const walkPlanner=createWalkPlanner();
   if(globalThis.Worker)whenIdleAndReady(()=>!!world.world?.context.laneRouteSegments,
     ()=>fetchJson('./walk3d/world.json').then(source=>walkPlanner.ahead(source,world.world.context)).catch(()=>{}));
+  // The walker, the dogs and their leads, one per task: built while the page is idle so the walk command does not.
+  let partyBuild=null;
+  function buildParty(){
+    return partyBuild??=(async()=>{
+      party=new T.Group();party.visible=false;scene.add(party);umbrella=createUmbrella?.(T,party);
+      avatar=createAvatar({THREE:T,scene:party,M:model});
+      avatar.setGear?.({cap:true});   // his white cap goes out with him (owner 12/22)
+      rigs=[];
+      for(const id of ['狗-1','狗-2']){
+        await nextTask();
+        const item=model.furniture?.find(x=>x.id===id)??{id};
+        const rig=makeDogRig(T,item);party.add(rig.root);rigs.push(rig);
+      }
+      await nextTask();
+      leashes=createWorldLeashes({THREE:T,scene:party});
+      leaveActs=createLeaveActs({T,scene,party,cx,cy});leaveActs.prepare?.();
+      void avatar.load().catch(console.error);
+    })().catch(error=>{partyBuild=null;throw error;});
+  }
+  // Routes and walker ahead of the first ask: together they held the tap for hundreds of milliseconds.
+  whenIdleAndReady(()=>globalThis.document?.readyState==='complete',()=>void loadRoutes().then(buildParty).catch(console.error));
   start.onclick=async()=>{
     if(!data||starting||active)return;
     starting=true;
@@ -322,17 +343,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     progress(0,1);
     try{
       // Load the walker alongside the route. Don't start the clip with empty hands.
-      if(!party){
-        party=new T.Group();party.visible=false;scene.add(party);umbrella=createUmbrella?.(T,party);
-        avatar=createAvatar({THREE:T,scene:party,M:model});
-        avatar.setGear?.({cap:true});   // his white cap goes out with him (owner 12/22)
-        rigs=['狗-1','狗-2'].map(id=>{
-          const item=model.furniture?.find(x=>x.id===id)??{id};
-          const rig=makeDogRig(T,item);party.add(rig.root);return rig;
-        });
-        leashes=createWorldLeashes({THREE:T,scene:party});
-        leaveActs=createLeaveActs({T,scene,party,cx,cy});
-      }
+      await buildParty();
       const ready=avatar.load().catch(console.error);
       await waitForLoad(world.setEnabled(true),signal);
       if(!world.world)throw Error('World unavailable');
@@ -445,7 +456,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     await nextTask();
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     contact?.dispose();contact=createContactShadows({THREE:T,scene});
-    lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy,
+    lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy,path:route.p,
       resetShadows:()=>shadows.stop()});
     lighting.setTime(timeOfDay.value);
     previous=snapshot;recorded=false;departureFloor=parkedFloor;interior=interiorView();setFloor4(true);shadows.reset();resetQuality();
@@ -462,7 +473,16 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // The party is posed in a task of its own and the walk goes live with it, so no drawn frame also sets everything up.
     await nextTask();
     if(!previous)return; // the walk was ended meanwhile
+    // His, the dogs' and the leads' shaders before their first drawn frame, one of them at a time so none holds a frame.
+    for(const child of renderer.compileAsync?[...party.children]:[]){
+      await Promise.race([renderer.compileAsync(child,camera,scene)?.catch(()=>{}),new Promise(r=>setTimeout(r,300))]);
+      await nextTask();
+    }
+    await nextTask();
+    if(!previous)return; // the walk was ended meanwhile
     active=true;party.visible=true;api.update(0);
+    // The first walk's help does not hold him back: he sets out behind it, and it pauses him at the landing.
+    firstHelp=!journeyHelpSeen();
     if(!journeyHelpSeen()){markJourneyHelpSeen();help.open();}
   }
   function togglePlayback(){
@@ -789,6 +809,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // In the departure's acts he faces what he is doing.
     const facing=journey.segments[s.segment].face;
     if(facing&&!play?.reaches.length)ownerYaw=Math.atan2(facing[0]-cx-px,-(facing[1]-cy-pz));
+    avatar.setGear?.({shoes:shoesOn(journey.segments,s)});
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
     const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
@@ -799,6 +820,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
+    if(firstHelp&&help.isOpen&&journey.playing&&s.time>=departureEnd(journey.segments)){firstHelp=false;helpPaused=true;togglePlayback();}
     skipLeave.hidden=s.returning||s.finished||s.time>=departureEnd(journey.segments);
     avatar.root.position.y=ownerFloor;
     avatar.root.updateMatrixWorld(true);

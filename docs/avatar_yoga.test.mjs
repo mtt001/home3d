@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {YOGA,FITNESS,DIMS,createExercise,makePose,movePose,copyPose,footU} from './avatar_exercise.js';
+import {yogaExit} from './avatar_flow.js';
+import {intent} from './voice_intent.js';
+
+const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
+const floor=YOGA.at(-1);
+const toeAt=f=>f.f+19*Math.cos(f.toe)-6.3*Math.sin(f.toe);
+
+test('瑜伽 is six poses, started by voice',()=>{
+  assert.deepEqual(YOGA.map(m=>m.name),['山式','站姿前彎','半前彎','戰士一（高弓步）','樹式','貓牛與嬰兒式']);
+  for(const said of ['瑜伽','做瑜伽','做瑜珈'])assert.equal(intent(said).say,'瑜伽',said);
+});
+
+test('every pose starts and ends standing, and nothing jumps',()=>{
+  const stand=movePose(makePose(),FITNESS[0],0);
+  for(const m of YOGA){
+    let last=null;
+    for(let t=0;t<=m.seconds;t+=1/30){
+      const p=movePose(makePose(),m,t);
+      assert.ok(Math.abs(p.spineBend)<=.9,m.id);
+      for(let i=0;i<2;i++){
+        const h=p.hands[i],f=p.feet[i];
+        assert.ok(Number.isFinite(h.u+h.f+h.s+f.u+f.f+p.pu+p.pf),m.id+' '+t);
+        assert.ok(f.u>=footU(f.toe)-.6,`sole through the floor ${m.id} ${t} ${f.u} ${f.toe}`);
+        if(last){
+          const g=last.hands[i],e=last.feet[i];
+          assert.ok(Math.hypot(h.s-g.s,h.f-g.f,h.u-g.u)<5,`hand jump ${m.id} ${t}`);
+          // A shoe on the floor does not slide.
+          const down=v=>v.u<=footU(v.toe)+.05;
+          if(down(e)&&down(f))assert.ok(Math.hypot(toeAt(f)-toeAt(e),f.s-e.s)<.5,`slide ${m.id} ${t}`);
+        }
+      }
+      last=p;
+    }
+    for(const t of [0,m.seconds]){
+      const p=movePose(makePose(),m,t);
+      assert.ok(Math.abs(p.pu-DIMS.hipU)<1&&Math.abs(p.trunk)<.01&&p.spineBend===0,m.id+' '+t);
+    }
+    assert.ok(stand);
+  }
+});
+
+test('floor work keeps both shoes where they are, palms flat, the back arching and rounding',()=>{
+  const at=t=>movePose(makePose(),floor,t);
+  for(let t=0;t<=floor.seconds;t+=.25)for(const [i,f] of at(t).feet.entries())
+    assert.ok(Math.abs(toeAt(f)-toeAt(at(0).feet[i]))<.5,'toe '+t);
+  assert.ok(at(10.6).spineBend<-.35&&at(13.4).spineBend>.7,'cow then cat');
+  assert.ok(at(36).pu<24&&at(36).hands.every(h=>h.floor===1&&h.u<4),'child');
+});
+
+test('stopping on the floor, he comes up the way he went down, then the set ends standing',()=>{
+  assert.equal(yogaExit(floor,.5),null);
+  assert.equal(yogaExit(floor,floor.seconds),null);
+  const e=createExercise({routine:FITNESS,coached:true});e.start();assert.ok(e.goTo('yoga-set'));
+  let s,n=0;
+  while((s=e.update(1/30)).move!=='yoFloor'&&n++<9000)if(s.move&&n%30===0)e.coach('skip');
+  assert.equal(s.move,'yoFloor');
+  while(e.update(1/30).seconds<30&&n++<12000);
+  e.stop();
+  let last=copyPose(makePose(),e.state.pose);
+  while(e.running&&n++<15000){
+    e.update(1/30);
+    const p=copyPose(makePose(),e.state.pose);
+    assert.ok(Math.abs(p.pu-last.pu)<6,'pelvis jump '+p.pu+' '+last.pu);
+    last=p;
+  }
+  assert.ok(!e.running&&Math.abs(last.pu-DIMS.hipU)<1);
+});
+
+test('on the rig the knees come to the floor, not through it, and the hands reach it',{skip},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {avatar,bone,THREE}=await load();
+  const at=n=>bone(n).getWorldPosition(new THREE.Vector3());
+  for(const t of [10.6,13.4,36]){
+    const pose=movePose(makePose(),floor,t);
+    for(let n=0;n<8;n++)avatar.update({x:0,z:0,yaw:0,visible:true,dt:.4,exercise:{pose}});
+    avatar.root.updateMatrixWorld(true);
+    for(const s of ['l','r']){
+      assert.ok(at('lowerleg'+s).y>3&&at('lowerleg'+s).y<16,`knee ${t} ${at('lowerleg'+s).y}`);
+      assert.ok(at('palm'+s).y<8,`palm ${t} ${at('palm'+s).y}`);
+    }
+  }
+});

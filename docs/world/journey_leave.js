@@ -1,15 +1,17 @@
 // Leaving for a walk and coming home, as short acts inside the walk's own timeline (journey.js, `leave`): he calls the
 // dogs, takes the leads off the rail by the door, clips them on, takes the keys, opens the door and lets the dogs
-// through when he says. No shoe change: from a kneel this body's hands stop 9-16 cm short of its own shoes. Every act is a standing segment with `act`, so 暫停, 略過, scrubbing and
-// 回家 from indoors (the same acts run backwards) need nothing of their own. Positions are plan cm.
+// through when he says. Every act is a standing segment with `act`, so 暫停, 略過, scrubbing and 回家 from indoors
+// (the same acts run backwards) need nothing of their own. Positions are plan cm.
+// Slippers become shoes out of the picture: from a kneel this body's hands stop 9-16 cm short of its own feet, so the
+// change happens halfway through an act that is shot close, above the knees.
 const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 
 export const HOOKS=[944,506];                       // dog_care.js's rail by the door
-export const RAIL_SPOT=[906,0,506],FOYER=[905,0,605],KEY_SPOT=[912,0,575],DOOR_SPOT=[918,0,556],PULL_SPOT=[988,0,575];
+export const RAIL_SPOT=[906,0,506],FOYER=[905,0,605],KEY_SPOT=[912,0,575],DOOR_SPOT=[926,0,547],PULL_SPOT=[975,0,603];
 export const KEY_AT=[888,107,578];                  // the corner of the 鞋櫃 top
 const HINGE=[953,641],HANDLE_R=64,HANDLE_Y=85,LIVING=[740,0,350];
-const NEAR=[[880,0,540],[930,0,560]],WAIT=[[884,0,488],[828,0,508]];
+const NEAR=[[872,0,540],[912,0,550]],WAIT=[[884,0,488],[828,0,508]];
 // Their own way through the doorway (瑪吉, 莎拉), so both are on the far side before the leaf moves again.
 const OUT=[[WAIT[0],[896,0,604],[962,0,602],[1040,0,515]],[WAIT[1],[884,0,610],[962,0,606],[1030,0,640]]];
 const IN=[[[1045,0,590],[958,0,602],[900,0,608],[868,0,540],WAIT[0]],[[1085,0,600],[958,0,612],[890,0,606],[826,0,580],WAIT[1]]];
@@ -37,17 +39,17 @@ export function leaveOut(add,{brief,inside,door,outside,clearEntry}){
     act(add,'keys',KEY_SPOT,1.2,'拿鑰匙',[KEY_AT[0],KEY_AT[2]]);
     add('indoor-walk',[KEY_SPOT,DOOR_SPOT],.3,'開家門');
   }else add('indoor-walk',[FOYER,DOOR_SPOT],undefined,'開家門');
-  act(add,'open',DOOR_SPOT,brief?.9:1.6,'開家門',[953,578],'entry-open');
+  act(add,'open',DOOR_SPOT,brief?.9:1.6,'開家門',[966,547],'entry-open');
   if(!brief)act(add,'wait',DOOR_SPOT,1.3,'等一下，好，走吧',[845,530]);
   add('indoor-walk',[DOOR_SPOT,[932,0,598],door,outside,PULL_SPOT],undefined,'走出家門');
-  act(add,'shut',PULL_SPOT,brief?.7:.9,'關家門',[953,590],'entry-close');
+  act(add,'shut',PULL_SPOT,brief?.7:.9,'關家門',[935,603],'entry-close');
   add('indoor-walk',[PULL_SPOT,clearEntry],undefined,'走出家門').leaveEnd=true;
 }
 export function leaveBack(add,{brief,inside,door,outside}){
   add('indoor-walk',[outside,PULL_SPOT],undefined,'回家').leaveBack=true;
-  act(add,'enter',PULL_SPOT,.8,'開家門',[953,578],'entry-open');
+  act(add,'enter',PULL_SPOT,.8,'開家門',[935,603],'entry-open');
   add('indoor-walk',[PULL_SPOT,outside,door,[932,0,598],DOOR_SPOT],undefined,'回家');
-  act(add,'close',DOOR_SPOT,brief?.8:1.2,'關家門',[953,590],'entry-close');
+  act(add,'close',DOOR_SPOT,brief?.8:1.2,'關家門',[966,547],'entry-close');
   add('indoor-walk',[DOOR_SPOT,FOYER],undefined,'回家');
   act(add,'release',FOYER,brief?1.4:2,'玄關解牽繩',[905,550],'leash-release');
   if(!brief){
@@ -62,6 +64,18 @@ export function leaveBack(add,{brief,inside,door,outside}){
 export function departureEnd(segments){
   const s=segments.find(v=>v.leaveEnd);
   return s?s.start+s.duration:0;
+}
+/** The act whose close shot covers the change of footwear: going out, or coming home. -1 when there is none. */
+export function shoeAct(segments,home=false){
+  const at=name=>segments.findIndex(v=>v.act===name);
+  const keys=at(home?'keysBack':'keys');
+  return keys>=0?keys:at(home?'close':'open');
+}
+/** True while he stands in his outdoor shoes (and the slippers wait by the door). */
+export function shoesOn(segments,{segment,t}){
+  const out=shoeAct(segments),home=shoeAct(segments,true);
+  if(out<0)return true;
+  return (segment>out||segment===out&&t>=.5)&&(segment<home||segment===home&&t<.5);
 }
 /** Door leaf 0..1 for the acts that have a hand on the handle; null elsewhere (entryDoorAmount decides). */
 export function leaveDoor(segments,{segment,t}){

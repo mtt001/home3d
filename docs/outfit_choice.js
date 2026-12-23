@@ -4,7 +4,7 @@ const KEY='home3d.outfit';
 const known=id=>OUTFITS.some(o=>o[0]===id);
 // Pyjamas from brushing teeth at 21:45 until he washes up at 05:32, Taipei time (life_story.js).
 export const PYJAMAS_FROM=21.75,PYJAMAS_UNTIL=5+32/60;
-const EXERCISE_SCENES=['stretch','baduanjin','taichi'];
+const EXERCISE_SCENES=['stretch','baduanjin','taichi','yoga'];
 
 export function autoOutfit({ms=Date.now(),exercising=false,scene=null}={}){
   if(exercising||EXERCISE_SCENES.includes(scene))return 'sport';

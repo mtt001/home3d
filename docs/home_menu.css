@@ -129,12 +129,21 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
 #stage[data-six]:has(.voice-hud:not([hidden])) :is(.command-stack,.home-status),
 .journey-active #stage[data-six] :is(.command-stack,.home-status){visibility:hidden!important}
 #stage[data-six] .voice-hud{top:max(12px,env(safe-area-inset-top));min-width:min(340px,36%);max-width:36%;box-sizing:border-box}
-.journey-active #stage[data-six] .voice-hud{top:calc(max(12px,env(safe-area-inset-top)) + 58px);left:auto;right:12px;transform:none;max-width:calc(100% - var(--mic) - 42px);min-width:0}
+/* On a walk the floor plan / route map has the top right: the voice box sits top left, under 街景, beside the mic. */
+.journey-active #stage[data-six] .voice-hud{top:calc(max(12px,env(safe-area-inset-top)) + 58px);left:calc(max(12px,env(safe-area-inset-left)) + var(--mic) + 10px);right:auto;transform:none;max-width:min(360px,100% - var(--mic) - 250px);min-width:0}
 @media(max-width:900px){
   #stage[data-six] .voice-hud{top:auto;bottom:var(--rail-height);width:calc(100% - 24px);max-width:420px}
   #stage[data-six]:has(.voice-hud:not([hidden])) :is(.workout-panel,.joy-area,.look-joy){visibility:hidden}
   #stage[data-six][data-menu-panel] .voice-hud{top:68px;bottom:auto}
-  .journey-active #stage[data-six] .voice-hud{bottom:auto}
+  .journey-active #stage[data-six] .voice-hud{bottom:auto;width:auto}
+}
+/* Wide enough for the walk's bottom bar (1100px at most) with the mic beside it: the mic keeps its indoor place. */
+@media(min-width:1310px){
+  .journey-active #stage[data-six]>.mic-toggle{top:auto;left:auto;right:var(--mic-edge);bottom:calc(var(--pad) + (var(--btn) + 20px - var(--mic))/2)}
+  .journey-active #stage[data-six] .voice-hud{left:max(12px,env(safe-area-inset-left))}
+}
+@media(max-width:700px){
+  .journey-active #stage[data-six] .voice-hud{top:auto;bottom:230px;left:12px;right:12px;max-width:none}
 }
 /* Reuse the workout sheet's compact mode on a mouse as well as touch. */
 #stage[data-six] .workout-panel :is(.wp-menu,.wp-current){display:block}

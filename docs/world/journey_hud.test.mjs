@@ -110,7 +110,9 @@ test('the player shows the help once on the first walk and pauses while it is op
   const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
   assert.match(src,/if\(!journeyHelpSeen\(\)\)\{markJourneyHelpSeen\(\);help\.open\(\);\}/);
   assert.match(src,/hud\.querySelector\('\[data-help\]'\)\.onclick=\(\)=>help\.toggle\(\)/);
-  assert.match(src,/onOpen:\(\)=>\{helpPaused=!!journey\?\.playing;if\(helpPaused\)togglePlayback\(\);\}/);
+  assert.match(src,/onOpen:\(\)=>\{helpPaused=!!journey\?\.playing&&!firstHelp;if\(helpPaused\)togglePlayback\(\);\}/);
+  // the first walk sets out behind the help and waits for it at the landing
+  assert.match(src,/firstHelp&&help\.isOpen&&journey\.playing&&s\.time>=departureEnd\(journey\.segments\)/);
   assert.match(src,/active=false;help\.close\(\);/);
   // the HUD, panels and dialogs take their look from HUD_CSS classes, not inline colours
   assert.doesNotMatch(src,/#e6f0e8/);
