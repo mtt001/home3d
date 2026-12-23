@@ -47,7 +47,7 @@ export function plan(kind,dogs,wet){
     }
   }
   steps.push({id:'put',dur:1.1},{id:'rise',dur:.8});
-  if(kind==='home')steps.push({id:'drink',dur:2.5});
+  if(kind==='home')steps.push({id:'drink',dur:2});
   return steps;
 }
 
@@ -56,7 +56,7 @@ export function plan(kind,dogs,wet){
 export function createCare(ctx,props=null){
   ctx.cx??=0;ctx.cy??=0;
   let steps=[],index=-1,age=0,total=0,ticket=null,kind='',wet=false,dogs=[],knelt=null,face=0,holds=new Set();
-  let kneel=0,gesture=null,lift=null,lifted=0,lastLift=null,walking=null,halt=null,afterLife=false;
+  let drinking=null,kneel=0,gesture=null,lift=null,lifted=0,lastLift=null,walking=null,halt=null,afterLife=false;
   const released=createPetRelease();
   const T=ctx.T,target=T?new T.Vector3():{},other=T?new T.Vector3():{},normal=T?new T.Vector3(0,1,0):null;
   const out={phase:'pet',age:0,bend:0,weight:0,hand:0,target:null,normal:null,face:0,look:{x:0,y:0},reaches:[]};
@@ -105,10 +105,16 @@ export function createCare(ctx,props=null){
   function come(s){
     if(!(s.token=move(s.dog,spotFor(),s.back?0:Math.PI/2,s.back?'stand':'sit')))end('fail','狗狗走不過來，請清出通道');
   }
+  // To the bowls as soon as nothing more is wanted of them, while he is still putting the towel back.
+  function toBowls(){
+    const b=ctx.brain();
+    return IDS.filter(id=>pose(id)).map(id=>{const bowl=b?.bowlFor(id);return bowl&&move(id,bowl.point,bowl.heading,'eat');}).filter(Boolean);
+  }
   function enter(s){
     age=0;lift=null;
     const owner=ctx.fpv.playOwner;
     switch(s.id){
+      case 'put':if(kind==='home')drinking=toBowls();break;
       case 'arrive':
         if(!walk(AT_HOOKS))return end('fail','主人走不到玄關，請先移開通道上的東西');
         // The dogs make their own way to where they will be looked after.
@@ -137,11 +143,7 @@ export function createCare(ctx,props=null){
         // Her rear to him, so he can reach both hind paws.
         if(!(s.token=move(s.dog,spotFor(),-Math.PI/2,'stand')))return end('fail','狗狗走不過來，請清出通道');
         break;
-      case 'drink':{
-        const b=ctx.brain();
-        s.tokens=IDS.filter(id=>pose(id)).map(id=>{const bowl=b?.bowlFor(id);return bowl&&move(id,bowl.point,bowl.heading,'eat');}).filter(Boolean);
-        break;
-      }
+      case 'drink':s.tokens=drinking??toBowls();break;
     }
   }
   function next(){
@@ -153,7 +155,7 @@ export function createCare(ctx,props=null){
   }
   function label(s){
     const who=NAMES[s.dog]||'';
-    return {arrive:'回到玄關',hang:'掛好牽繩和胸背',kneelAt:'走到門邊',take:kind==='brush'?'拿梳子':'拿小毛巾',seat:who+'過來',turn:who+'轉個身',
+    return {ready:'先放下手上的事',arrive:'回到玄關',hang:'掛好牽繩和胸背',kneelAt:'走到門邊',take:kind==='brush'?'拿梳子':'拿小毛巾',seat:who+'過來',turn:who+'轉個身',
       paw:'幫'+who+'擦腳',brush:'幫'+who+'梳毛',towelBack:'幫'+who+'擦背',put:kind==='brush'?'梳子放回去':'毛巾放回去',rise:'起身',drink:'喝水'}[s.id];
   }
 
@@ -162,10 +164,10 @@ export function createCare(ctx,props=null){
     if(!fpv.playOwner||!b?.playMove||b.guiding)return '請先回到室內';
     const here=list.filter(id=>pose(id));
     if(!here.length)return '狗狗目前不在場';
-    end('cancel');ctx.stopPlay?.();fpv.stopOwner?.();
+    end('cancel');ctx.stopPlay?.();(fpv.releaseOwner??fpv.stopOwner)?.call(fpv);drinking=null;
     kind=what;wet=!!options.wet;dogs=here;knelt={x:fpv.playOwner.x,y:fpv.playOwner.y};kneel=0;total=0;
     afterLife=options.resume??true;out.view=null;
-    steps=plan(kind,dogs,wet);outfitChoice.cameIn(kind==='home');
+    steps=[{id:'ready'},...plan(kind,dogs,wet)];outfitChoice.cameIn(kind==='home');
     ticket=options.ticket??null;
     if(ticket)ticket.stop=()=>{ticket=null;cancel();};
     next();
@@ -197,15 +199,27 @@ export function createCare(ctx,props=null){
       return;
     }
     const s=step(),owner=ctx.fpv.playOwner,b=ctx.brain();
-    age+=dt;total+=dt;
-    if(!owner||!b||b.guiding||total>120)return end('cancel');
+    age+=dt;
+    if(!owner||!b||b.guiding)return end('fail','目前不在室內活動');
+    const holding=ctx.fpv.workoutState?'運動收操':ctx.fpv.ownerSettling||(ctx.busy?.()?'收好手上的東西':null);
+    if(s.id==='ready'){
+      // He finishes what he holds first; what he does meanwhile is not a reason to give up.
+      const g=released.release(dt);
+      if(g)ctx.fpv.setPlayActor({gesture:g});
+      if(!holding)next();
+      else if(age>25)end('fail','主人還在'+holding+'，請稍後再試');
+      return;
+    }
+    total+=dt;
+    if(total>120)return end('fail','花太久了，先到這裡');
     // Someone else took him or a dog: give way at once.
     const walkingStep=s.id==='arrive'||s.id==='kneelAt'||s.id==='drink',upright=walkingStep||s.id==='hang';
-    if(!upright&&(dist(owner,knelt)>3||ctx.fpv.walkPath))return end('cancel');
-    if(ctx.fpv.workoutState||ctx.busy?.())return end('cancel');
+    if(!upright&&(dist(owner,knelt)>3||ctx.fpv.walkPath))return end('fail','主人走開了');
+    if(ctx.fpv.workoutState)return end('fail','主人去運動了');
+    if(ctx.busy?.())return end('fail','主人去做別的事了');
     for(const token of holds)if(!b.ownsMove(token)&&!b.isPlaying(token.care))holds.delete(token);
     settle();
-    if(s.dog&&!b.isPlaying(s.dog)&&(s.token||s.id!=='seat'))return end('cancel');
+    if(s.dog&&!b.isPlaying(s.dog)&&(s.token||s.id!=='seat'))return end('fail',NAMES[s.dog]+'跑開了');
     gesture=null;lift=null;out.reaches.length=0;out.target=null;out.normal=null;out.hand=0;out.weight=0;
     out.bend=kneel;out.age=total;out.face=face;out.phase='pet';out.lean=0;
     let done=false;
@@ -347,7 +361,7 @@ export function createProps(T,scene,cx,cy){
   add(basket,new T.CylinderGeometry(11,9,11,20,1,true),wicker,0,5.5,0).material.side=T.DoubleSide;
   add(basket,new T.CylinderGeometry(9,9,1,20),wicker,0,.5,0);
   add(basket,new T.TorusGeometry(11,.9,6,24),wood,0,11,0).rotation.x=Math.PI/2;
-  const towel=()=>{const g=new T.Group();add(g,new T.BoxGeometry(15,2.2,11),towelMat);add(g,new T.BoxGeometry(11,1.8,9),towelMat,1,1.8,0);add(g,new T.BoxGeometry(15.2,.5,1.4),stripe,0,1.2,3.6);return g;};
+  const towel=()=>{const g=new T.Group();add(g,new T.BoxGeometry(15,2.2,11),towelMat);add(g,new T.BoxGeometry(11,1.8,9),towelMat,1,1.8,0);add(g,new T.BoxGeometry(15.2,.5,1.4),stripe,0,1.2,3.6);add(g,new T.BoxGeometry(14,8,1.4),towelMat,0,-3.2,-5.6);add(g,new T.BoxGeometry(14,6,1.4),towelMat,0,-2.2,5.6);return g;};
   const brush=()=>{const g=new T.Group();add(g,new T.BoxGeometry(10,2.6,5),wood,0,1.4,0);add(g,new T.BoxGeometry(8.6,2,4),dark,0,-.8,0);add(g,new T.BoxGeometry(6,1.6,2.2),wood,-7.5,1.6,0);return g;};
   const spare={towel:merged(T,towel()),brush:merged(T,brush())},held={towel:merged(T,towel()),brush:merged(T,brush())};
   spare.towel.position.set(-2,9,-1);spare.brush.position.set(3,12.5,3);spare.brush.rotation.y=.7;

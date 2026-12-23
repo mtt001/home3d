@@ -5,7 +5,7 @@ import {parse} from './nl_grammar.js';
 import {intent} from './voice_intent.js';
 
 // A dog that walks straight to where she is sent, and an owner that does the same.
-function world(){
+function world({windDown=0}={}){
   const poses=IDS.map((id,i)=>({id,x:760+i*80,y:420,playArrived:true,token:null,goal:null,log:[]}));
   const brain={poses,
     playPoint:p=>({x:p.x,y:p.y}),
@@ -21,12 +21,13 @@ function world(){
   brain.playHold=(id,h,state)=>{const d=poses.find(q=>q.id===id),of=d.token?.care?d.token:undefined;hold(id,h,state);if(of)d.token=of;return true;};
   const owner={x:905,y:560,yaw:0};let goal=null,gesture=null;
   const fpv={get playOwner(){return {...owner};},get walkPath(){return goal?[goal]:null;},
-    walkOwner(p){goal=p;return ()=>{goal=null;};},stopOwner(){},setPlayActor(a){gesture=a?.gesture??null;},
-    get workoutState(){return null;}};
-  let resumed=0;
+    walkOwner(p){goal=p;return ()=>{goal=null;};},stopOwner(){winding=windDown;},setPlayActor(a){gesture=a?.gesture??null;},
+    get workoutState(){return winding>0?{move:'rest'}:null;}};
+  let resumed=0,winding=0;
   const care=createCare({fpv,brain:()=>brain,groups:new Map(),resume:()=>resumed++});
   const tick=(dt=.1)=>{
     gesture=null;   // dog_play clears it every frame before the care sets it again
+    winding=Math.max(0,winding-dt);
     if(goal){Object.assign(owner,goal);goal=null;}
     for(const d of poses)if(d.goal){Object.assign(d,d.goal);d.goal=null;d.playArrived=true;}
     care.tick(dt);
@@ -111,4 +112,18 @@ test('typed and spoken words',()=>{
   assert.deepEqual(one('兩隻狗梳毛'),[['groom',2]]);
   assert.equal(intent('幫莎拉梳一梳毛').say,'莎拉梳毛');
   assert.equal(intent('瑪吉的腳擦一擦').say,'瑪吉擦腳');
+});
+
+test('he finishes a workout before going to the dogs, and says why when he cannot',()=>{
+  // Stopping 太極 leaves him winding down for a few seconds: that is not a reason to call the care off.
+  const ticket=()=>({state:'running',progress(){},done(){this.state='done';},cancel(){this.state='cancel';},fail(why){this.state='fail';this.detail=why;}});
+  for(const windDown of [6,60]){
+    const w=world({windDown}),t=ticket();
+    w.care.start('wipe',{dogs:['狗-1'],ticket:t});
+    for(let i=0;i<40;i++)w.tick();
+    assert.ok(w.care.active);assert.equal(w.care.stepId,'ready');assert.equal(t.state,'running');
+    play(w);
+    assert.equal(t.state,windDown<25?'done':'fail',t.detail);
+    if(windDown>25)assert.match(t.detail,/運動收操/);
+  }
 });

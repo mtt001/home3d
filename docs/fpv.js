@@ -1467,6 +1467,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     // 「停止」: he puts down what he is doing and stays where he is.
     stopOwner(){if(workout.phase!=='off')stopWorkout();life.cancel();},
+    // A job that needs him kneeling (dog_care.js): put down what he holds and get up, then say when he is free.
+    releaseOwner(){if(workout.phase!=='off')stopWorkout();life.cancel(true);events.manual();cancelMapNavigation();route=[];autoSeat=null;},
+    get ownerSettling(){return !active?null:exercise.rising?'運動收操':life.holding?'收好手上的東西':life.pose?'起身':kneeling()?'起身':null;},
     get menuZoom(){return orbit.state.scale;},
     set menuZoom(value){orbit.zoom(value/orbit.state.scale);},
     resetBeatVolume(){beat?.setVolume?.(45);},
