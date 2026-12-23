@@ -1,7 +1,7 @@
 // One live ticket per independent activity. Late callbacks cannot finish a replacement.
 export function createBus(emit = () => {}) {
   const live = new Map();
-  return function send(key, label, start, lane = key) {
+  function send(key, label, start, lane = key) {
     const previous = live.get(lane);
     if (previous?.key === key) { emit('highlight', previous); return previous; }
     previous?.cancel();
@@ -31,7 +31,10 @@ export function createBus(emit = () => {}) {
     try { start(ticket); }
     catch(error) { ticket.fail('無法執行，請重試'); console.error(error); }
     return ticket;
-  };
+  }
+  // 「停止」: everything still going, except the ticket that asks for it.
+  send.cancelAll = keep => { for (const ticket of [...live.values()]) if (ticket !== keep) ticket.cancel(); };
+  return send;
 }
 
 let render = () => {};

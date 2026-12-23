@@ -1381,6 +1381,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         t.done();
       });
     },
+    // 「停止」: he puts down what he is doing and stays where he is.
+    stopOwner(){if(workout.phase!=='off')stopWorkout();life.cancel();},
     runOwnerCommand(kind){
       if(kind==='tv'&&!(events.isSeated()&&!events.isFurnitureSeated()))return watchTV();
       if(kind==='workout'&&workout.phase==='off')return toggleWorkout();

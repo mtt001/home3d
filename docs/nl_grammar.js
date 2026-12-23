@@ -17,8 +17,10 @@ const rooms=[
 export const scenes=['pad','read','sleep','desk','cook','eat','brush','stretch','fridge'];
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:看電視|看tv|watch (?:the )?(?:tv|television))$/],
-  ['workout','主人開始健身',/^(?:主人|owner)?\s*(?:(?:開始)?(?:健身|運動)|(?:start )?(?:a )?(?:work ?out|exercis(?:e|ing)))$/],
+  ['workout','主人開始健身',/^(?:主人|owner)?\s*(?:(?:開始|去)?做?(?:健身|運動)|(?:start )?(?:a )?(?:work ?out|exercis(?:e|ing)))$/],
   ['rest','主人停止健身',/^(?:主人)?(?:停止(?:健身|運動)|stop (?:work ?out|exercising))$/],
+  // 「停止」 alone ends whatever is going on (12/23).
+  ['stop','停止',/^(?:(?:主人|先)?(?:停|停止|停下來?)(?:看電視|玩|動作)?|取消|stop(?: it)?|cancel)$/],
   ['brew','泡咖啡',/^(?:主人)?(?:去)?(?:(?:手沖|泡|沖|煮)(?:一?杯)?咖啡|make (?:some )?coffee|brew (?:some )?coffee)$/],
   ['wash','洗碗',/^(?:主人)?(?:去)?(?:洗(?:碗|盤子|餐具)|wash (?:the )?dishes)$/],
   ['balcony','澆花',/^(?:主人)?(?:去)?(?:澆花|澆水|給植物澆水|water (?:the )?plants)$/],
@@ -97,7 +99,7 @@ export function parse(text,choice){
     if(!room&&!action)
       return {error:'第 '+(i+1)+' 步還沒看懂，試試下方例句'};
     const [kind,verb]=room?['room','去'+room[0].replace('1','')]:action;
-    if(['tv','workout','rest','off','on','brew','wash','balcony',...scenes].includes(kind)){
+    if(['tv','workout','rest','stop','off','on','brew','wash','balcony',...scenes].includes(kind)){
       if(matches)return {error:'這個動作不適用於狗狗'};
       steps.push({kind,label:verb});continue;
     }

@@ -341,6 +341,7 @@ export function dispatch(step,ctx){
     const why=cameraChoice.pick?cameraChoice.pick(step.view):cameraChoice.set(step.view)?'':'沒有這個鏡頭';
     why?t.fail(why):t.done();
   },'camera');
+  if(kind==='stop')return command('stop',label,t=>{command.cancelAll(t);fpv.stopOwner?.();t.done();});
   if(['room','sofa'].includes(kind))return command(label,label,t=>dogTrip(step,ctx,t),'dogTrip');
   if(['time','on','off'].includes(kind))return command(label,label,t=>{solar(step);t.done();});
   if(['tv','workout','rest'].includes(kind)){

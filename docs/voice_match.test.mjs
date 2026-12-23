@@ -42,3 +42,9 @@ test('a later guess of the recogniser is used, and unclear speech offers choices
   assert.ok(choices.includes('瑪吉過來'),choices.join());
   assert.ok(choices.every(c=>understand(c).steps));
 });
+test('做運動 starts a workout and 停止 ends everything (12/23)',()=>{
+  for(const said of ['做運動','去做運動','我們做運動吧','去運動','開始運動'])assert.equal(run(said.replace('我們','')),'workout',said);
+  for(const said of ['停止','停','停一下','停下來','停止看電視','取消'])assert.equal(run(said),'stop',said);
+  assert.equal(run('停止運動'),'rest');
+  for(const said of ['不要停','不要停止','聽'])assert.notEqual(run(said),'stop',said);
+});
