@@ -19,7 +19,7 @@ test('Chinese labels with an English line, and the dog is never written 麻吉',
   assert.ok(CHOICES.every(c=>c[2]));
 });
 
-const open={clear:()=>1,inside:()=>true,room:x=>x<300?0:1,boxes:()=>[],cx:0,cy:0};
+const open={clear:()=>1,inside:()=>true,boxes:()=>[],cx:0,cy:0};
 const owner={x:0,z:0,head:{x:0,y:165,z:0},fx:0,fz:1};
 const dogs=[{id:'狗-1',x:80,y:60,heading:0,elevation:0},{id:'狗-2',x:-90,y:40,heading:Math.PI,elevation:0}];
 const scene=(extra={})=>({owner,dogs,tan:.74,aspect:1.33,...extra});
@@ -51,13 +51,23 @@ test('the fixed places look the same whoever is there',()=>{
   }
 });
 
-test('全家 holds all three in one room; apart it stays with him and glances at a dog',()=>{
+test('全家 holds the dogs that are with him; with a wall between, it glances at them',()=>{
   const view=createChoiceView(open);
   assert.equal(view.tick(.1,'family',scene()).who,'family');
-  const apart=scene({dogs:[{...dogs[0],x:600},dogs[1]]});
+  const apart=createChoiceView({...open,clear:(x,z,dx,dz)=>Math.hypot(dx,dz)>500?.5:1});
+  const far=scene({dogs:[{...dogs[0],x:600},{...dogs[1],x:-600}]});
   const seen=new Set();
-  for(let i=0;i<400;i++)seen.add(view.tick(.1,'family',apart).who);
+  for(let i=0;i<400;i++)seen.add(apart.tick(.1,'family',far).who);
   assert.deepEqual([...seen].sort(),['owner','狗-1','狗-2'].sort());
+});
+
+test('a dog is not filmed past his legs',()=>{
+  const view=createChoiceView(open);
+  // She stands just ahead of him, facing him: a bearing from behind him would put his legs in front.
+  const near={id:'狗-1',x:0,y:45,heading:-Math.PI/2,elevation:0};
+  const shot=view.tick(1/30,'maji',scene({dogs:[near]}));
+  const him=Math.hypot(shot.eye.x,shot.eye.z), her=Math.hypot(shot.eye.x-shot.aim.x,shot.eye.z-shot.aim.z);
+  assert.ok(him>her-20,'he is not between the lens and her: '+him+' '+her);
 });
 
 test('a change glides in about a second without a jump, and goes over a wall in the way',()=>{

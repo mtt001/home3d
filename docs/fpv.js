@@ -418,7 +418,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const choiceView=createChoiceView({
     clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
-    room(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return i;return -1;},
     boxes:()=>lensGuard.boxes(), cx, cy
   });
   const choiceOwner={x:0,z:0,head:familyNow.head,fx:0,fz:1};

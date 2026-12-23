@@ -41,19 +41,23 @@ const OVER=335;                  // cm: a change of rooms goes over the walls (2
 export const GLANCE={every:14,for:4};   // s: 全家 when they are apart
 const AZ=[30,-30,55,-55,85,-85,115,-115,150,-150,180,0].map(d=>d*Math.PI/180);
 const BAD=110, PATIENCE=.75, REST=3;
+const LEVEL=[0], LIFTS=[0,55,100], LEVEL_REACH=[1], REACHES=[1,1.35,.8];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ease=t=>t*t*(3-2*t);
 
 /**
  * `clear(x,z,dx,dz)`: the part of the way from (x,z) no wall cuts off. `inside(x,z)`: a spot in a room.
- * `room(x,z)`: which room. `boxes()`: furniture boxes. `cx,cy`: plan centre.
+ * `boxes()`: furniture boxes. `cx,cy`: plan centre.
  */
-export function createChoiceView({clear,inside,room,boxes,cx,cy}){
+export function createChoiceView({clear,inside,boxes,cx,cy}){
   const view={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   const want={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   const points=[{x:0,y:0,z:0},{x:0,y:0,z:0},{x:0,y:0,z:0},{x:0,y:0,z:0},{x:0,y:0,z:0},{x:0,y:0,z:0}];
   const centre={x:0,y:0,z:0}, probe={x:0,y:0,z:0};
-  const best={bearing:0,cost:Infinity};
+  const best={bearing:0,cost:Infinity,missing:0,lift:0,reach:1};
+  // Higher or farther than usual, when that is what it takes to see everyone.
+  let lifted=0, reach=1, missing=0, family=false;
+  const mates=[];
   // The picture last shown, and the glide from it.
   const from={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   let body=null, subject='', count=0, size=1, dist=200, rise=60, facing=0, bearing=null, bad=0, since=REST, check=0;
@@ -80,12 +84,12 @@ export function createChoiceView({clear,inside,room,boxes,cx,cy}){
   }
   // The lens for a bearing: clipped by the walls, and over any furniture it would be in.
   function place(angle,out){
-    let dx=Math.sin(angle)*dist, dz=Math.cos(angle)*dist;
+    let dx=Math.sin(angle)*dist*reach, dz=Math.cos(angle)*dist*reach;
     const open=clear(centre.x,centre.z,dx,dz);
     dx*=open;dz*=open;
     out.eye.x=centre.x+dx;out.eye.z=centre.z+dz;
     // Pushed close by a wall, it looks down a little more instead.
-    out.eye.y=centre.y+rise+(1-open)*70;
+    out.eye.y=centre.y+rise+lifted+(1-open)*70;
     const solid=boxes();
     for(let i=0;i<solid.length;i++){
       const box=solid[i];
@@ -96,25 +100,41 @@ export function createChoiceView({clear,inside,room,boxes,cx,cy}){
     out.aim.x=centre.x;out.aim.y=centre.y;out.aim.z=centre.z;
     return open;
   }
+  // His legs in a dog's picture: worst between the lens and her, still large just behind her.
+  function looms(e,a){
+    const fx=a.x-e.x,fz=a.z-e.z,x=body.x-e.x,z=body.z-e.z,far=Math.hypot(x,z),to=Math.hypot(fx,fz);
+    if(!(far>1&&to>1)||far>to*2.6)return 0;
+    const across=Math.abs(x*fz-z*fx)/(far*to), along=(x*fx+z*fz)/(far*to);
+    if(Math.atan2(across,along)>Math.atan(tan*aspect)+Math.atan2(22,far))return 0;
+    return clamp((to*2.6-far)/(to*1.6),0,1)*200;
+  }
   function rate(angle){
     const open=place(angle,probeShot), e=probeShot.eye;
-    let cost=(1-open)*160+(1-Math.cos(angle-facing))*30;
+    let cost=(1-open)*160+(1-Math.cos(angle-facing))*30+lifted*.25+Math.abs(reach-1)*60;
     if(!inside(e.x,e.z))cost+=300;
-    if(e.y>centre.y+rise+80)cost+=80;
+    if(e.y>centre.y+rise+lifted+80)cost+=80;
+    missing=0;
     for(let i=0;i<count;i++){
       const seen=look(e,probeShot.aim,points[i]);
       cost+=seen===2?150:seen===1?(i>2?120:i?60:140):0;
+      // His face and, in 全家, each dog's head: the ones that must be in, the nearest dog above all.
+      if(family&&seen&&(i===0||i>2)){missing+=i===3?2:1;cost+=i===3?250:150;}
     }
+    if(body&&!family)cost+=looms(e,probeShot.aim);
     return cost;
   }
   const probeShot={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   function choose(){
     best.cost=Infinity;
-    for(const off of AZ){
-      const angle=facing+off, cost=rate(angle);
-      if(cost<best.cost){best.cost=cost;best.bearing=angle;}
+    const lifts=body?LIFTS:LEVEL, reaches=family?REACHES:LEVEL_REACH;
+    for(let l=0;l<lifts.length;l++)for(let r=0;r<reaches.length;r++){
+      lifted=lifts[l];reach=reaches[r];
+      for(const off of AZ){
+        const angle=facing+off, cost=rate(angle);
+        if(cost<best.cost){best.cost=cost;best.bearing=angle;best.missing=missing;best.lift=lifted;best.reach=reach;}
+      }
     }
-    bearing=best.bearing;bad=since=0;
+    bearing=best.bearing;lifted=best.lift;reach=best.reach;bad=since=0;
   }
   const point=(x,y,z)=>{const p=points[count++];p.x=x;p.y=y;p.z=z;};
   // His face first (it decides the bearing), then the floor under him and his hands' height.
@@ -149,7 +169,7 @@ export function createChoiceView({clear,inside,room,boxes,cx,cy}){
     let x0=Math.min(owner.x,owner.head.x),x1=Math.max(owner.x,owner.head.x),
       z0=Math.min(owner.z,owner.head.z),z1=Math.max(owner.z,owner.head.z);
     for(const d of dogs){
-      const x=d.x-cx,z=d.y-cy;
+      const c=Math.cos(d.heading??0),n=Math.sin(d.heading??0),x=d.x-cx+24*c,z=d.y-cy+24*n;
       x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);
       point(x,(d.elevation||0)+40,z);
     }
@@ -157,8 +177,17 @@ export function createChoiceView({clear,inside,room,boxes,cx,cy}){
     const wide=Math.hypot(x1-x0,z1-z0)/2+45;
     dist=clamp(Math.max(wide/(tan*aspect*.8),dist+40),220,420);rise=Math.max(75,owner.head.y+20-centre.y);
   }
-  const together=(owner,dogs)=>dogs.length>1&&dogs.every(d=>room(d.x-cx,d.y-cy)===room(owner.x,owner.z));
-
+  // The dogs in his part of the home: near, with no wall between. Nearest first.
+  function around(owner,dogs){
+    mates.length=0;
+    for(const d of dogs){
+      const dx=d.x-cx-owner.x,dz=d.y-cy-owner.z;
+      if(Math.hypot(dx,dz)<450&&clear(owner.x,owner.z,dx,dz)>=1)mates.push(d);
+    }
+    const away=d=>Math.hypot(d.x-cx-owner.x,d.y-cy-owner.z);
+    if(mates.length>1&&away(mates[1])<away(mates[0])-40)mates.reverse();
+    return mates;
+  }
   function copy(to,source){to.x=source.x;to.y=source.y;to.z=source.z;}
   return {
     /**
@@ -174,16 +203,16 @@ export function createChoiceView({clear,inside,room,boxes,cx,cy}){
         dog=dogs.find(d=>d.id===DOG_OF[id]);
         if(!dog){next='owner';who='owner';}
       }
-      if(next==='family'&&owner&&!together(owner,dogs)){
-        // Apart: stay with him, and look at a dog now and then.
+      if(next==='family'&&owner&&!around(owner,dogs).length){
+        // No dog with him: stay with him, and look at one now and then.
         glance+=dt;
         const cycle=GLANCE.every+GLANCE.for, turn=Math.floor(glance/cycle);
         dog=glance%cycle>=GLANCE.every&&dogs.length&&!held?dogs[turn%dogs.length]:null;
         who=dog?dog.id:'owner';
-      }else if(next==='family')who='family';
+      }else if(next==='family')who=owner?'family':'owner';
       else{glance=0;if(dog)who=dog.id;}
       if(next==='auto'||next==='overview'){subject='';bearing=null;return null;}
-      const key=id+'/'+who;
+      const key=id+'/'+who+(who==='family'&&mates.length<2?'/'+mates[0]?.id:'');
       let fresh=key!==subject;
       if(fresh){subject=key;bearing=null;since=REST;}
       view.who=who;
@@ -193,21 +222,24 @@ export function createChoiceView({clear,inside,room,boxes,cx,cy}){
         view.aim.x=fixed.aim[0]-cx;view.aim.y=fixed.aim[2];view.aim.z=fixed.aim[1]-cy;
         view.key=key;return view;
       }
-      body=dog?owner:null;
+      body=dog?owner:null;family=who==='family';
       if(dog)frameDog(dog);
       else if(!owner)return null;
-      else if(who==='family')frameFamily(owner,dogs);
+      else if(family)frameFamily(owner,mates);
       else frameOwner(owner);
+      if(fresh){lifted=0;reach=1;}
       if(bearing===null){choose();fresh=true;}
       since+=dt;check-=dt;
       if(!held&&!fresh&&check<=0){
         check=.25;
-        bad=rate(bearing)>BAD?bad+.25:0;
-        if(bad>=PATIENCE&&since>=REST){
-          // Another side only when it is clearly better.
-          const old=bearing, current=rate(old);
+        const lacking=rate(bearing);
+        bad=lacking>BAD||family&&missing?bad+.25:0;
+        if(bad>=PATIENCE&&since>=(body?1.5:REST)){
+          // Another side only when it is clearly better, or shows someone the old one lost.
+          const old=bearing, height=lifted, length=reach, current=rate(old), lost=missing;
           choose();
-          if(best.cost<current-60){shots++;fresh=true;}else bearing=old;
+          if(best.cost<current-60||family&&best.missing<lost){shots++;fresh=true;}
+          else{bearing=old;lifted=height;reach=length;}
         }
       }
       place(bearing,want);
@@ -238,6 +270,6 @@ export function createChoiceView({clear,inside,room,boxes,cx,cy}){
       aim.x=from.aim.x+(aim.x-from.aim.x)*s;aim.y=from.aim.y+(aim.y-from.aim.y)*s;aim.z=from.aim.z+(aim.z-from.aim.z)*s;
       return true;
     },
-    reset(){subject='';bearing=null;shown='auto';t=1;glance=0;}
+    reset(){subject='';bearing=null;lifted=0;reach=1;shown='auto';t=1;glance=0;}
   };
 }
