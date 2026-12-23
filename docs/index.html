@@ -3915,10 +3915,29 @@ const bauto = document.getElementById('bauto');
 bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classList.toggle('on', controls.autoRotate); bauto.setAttribute('aria-pressed',String(controls.autoRotate)); };
 const stage = document.getElementById('stage');
 const homeControls=installControls(stage,ownerCamera,fpv);
+const replyPoint=new THREE.Vector3(), replyHand=new THREE.Vector3();
 const homeContext={inspect:item=>{if(fpv.active)fpv.setActive(false);select(item.id);},stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
   tv:livingTv,curtain:livingCurtain,windowBusy:()=>windowLean?.busy,
-  projectDog:id=>{const g=groups.get(id);if(!g)return;const v=g.getWorldPosition(new THREE.Vector3());v.y+=48;return v.project(camera);},
+  projectDog:id=>{
+    const g=groups.get(id);if(!g)return;
+    const v=g.getWorldPosition(replyPoint);v.y+=48;v.project(camera);
+    const palm=play.game.phase==='pet'&&fpv.playHand;
+    if(!palm||Math.abs(v.x)>1||Math.abs(v.y)>1)return v;
+    // Leave a hand-width between the wrist and the widest reply (132 px).
+    // The reply sits above its anchor. Near a phone edge lift it instead.
+    const hand=palm.getWorldPosition(replyHand).project(camera);
+    const w=stage.clientWidth/2,h=stage.clientHeight/2;
+    const dy=(hand.y-v.y)*h;
+    if(w>0&&h>0&&dy>-65&&dy<110&&Math.abs(v.x-hand.x)*w<160){
+      // Give the two replies stable opposite sides during the stroke.
+      const edge=Math.max(0,Math.min(.76,1-70/w));
+      const side=id===play.game.lead?-1:1;
+      v.x=Math.max(-edge,Math.min(edge,hand.x+side*Math.max(112,side*(v.x-hand.x)*w)/w));
+      if(Math.abs(v.x-hand.x)*w<108)v.y=Math.min(.7,hand.y+52/h);
+    }
+    return v;
+  },
   visible:id=>!!groups.get(id)?.visible,
   brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain};
 loadOptional("./nl_command.js").then(m=>m?.install(homeContext));
