@@ -641,7 +641,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const hud=createHUD({host,getActions:hudActions});
   // Left alone he alternates the timetable with TV, iPad, coffee, a workout and the dogs (owner 12/23).
   // `handing`: starting one of those himself is not a command that ends it.
-  let handing=false, wanderPlay=null;
+  let handing=false, wanderPlay=null, held=false;   // held: a plan is running (activity_plan.js)
   const byHimself=start=>{handing=true;try{return start();}finally{handing=false;}};
   const query=new URLSearchParams(globalThis.location?.search);
   const wander=query.has('lifeScene')||query.get('life')==='classic'||query.get('wander')==='off'?null:createWander({select:storyAt,run:{
@@ -663,7 +663,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   }});
   const life=createLife({host,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
-    begin:after=>wander.begin(after),refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
+    begin:after=>{if(!held)wander.begin(after);},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
   },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id){
     if(!active||!point||cardboard?.isActive()||journey.phase!=='idle')return null;
     const sat=events.isSeated()&&{x:point.x,y:point.y,yaw};
@@ -1068,11 +1068,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     if (rising) { driveX=driveY=routeSpeed=0; }
     if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel(length>0);
     // Seated or crouched counts as left alone too.
-    wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.holding&&!life.pose&&!route.length&&!rising});
+    if(!held)wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.holding&&!life.pose&&!route.length&&!rising});
     life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&
       !events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
-      (route.length||autoNavigate||rising||playActor?.gesture?'wait':true),route.length>0);
+      (held||route.length||autoNavigate||rising||playActor?.gesture?'wait':true),route.length>0);
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let walking = false, manualYaw = null;
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
@@ -1546,7 +1546,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     openLife(){
       if (active || !setActive(true,{cinema:true})) return false;
       events.setAvatarEnabled(true);
-      if (!life.active) life.toggle();
+      if (!life.active&&!held) life.toggle();
       const spot=life.settle();
       if(spot){point=spot;yaw=spot.yaw;route=[];}
       return life.active;
@@ -1568,9 +1568,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get lensDogId(){return active && events.dogViewEnabled() ? lensDogId : null;},
     /** The dog games, from the command module: {start,busy,stop}. */
     setWanderPlay(play){wanderPlay=play;},
+    /** While a plan runs he starts nothing of his own. */
+    holdLife(on){held=on;},
     /** `pet()` calls a dog over to be petted and returns its command ticket (null when it cannot). */
     setAfterPet(pet){afterPet=pet;},
     /** 慢動作, 正常速度, 再看一次 on the set now running: 'slow' | 'normal' | 'repeat'. */
+    get workoutProgram(){return workout.phase==='on'?exercise.state.program:null;},
     coachWorkout(value){
       if(workout.phase!=='on'||!exercise.coach?.(value))return false;
       if(value==='repeat'&&exercise.state.program==='jog')beat?.suspend?.();
