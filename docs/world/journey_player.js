@@ -34,7 +34,7 @@ import {DUSK} from './layers/dusk.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery,journeyHelpSeen,markJourneyHelpSeen} from './journey_preferences.js';
 import {HUD_HTML,HUD_CSS,formatReadout,setText,walkedMetres,renderTicks,createJourneyHelp} from './journey_hud.js';
 import {createQualityGuard} from './journey_quality.js';
-import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
+import {planLandmarks,createLandmarkHints} from './journey_landmarks.js';
 import {createLeadView,leadClearance} from './journey_lead_view.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
 import {createBuildingSight} from './journey_building_sight.js';
@@ -234,7 +234,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     routesLoading=fetchJson('./walk3d/world.json').then(w=>{
     sourceWorld=w;
     world.setMobilitySignals(w.details?.points??[]);
-    landmarks=createLandmarkHints(landmarkSites(w));
+    // The names are not waited for: they are not needed until the party is outdoors.
+    void planLandmarks(w,new URL('./walk3d/world.json',location.href).href)
+      .then(sites=>{landmarks=createLandmarkHints(sites);}).catch(console.error);
     // Only names are needed until departure. The world already repairs the routes.
     data=w.routes;
     data.forEach((r,i)=>routes.add(new Option(r.name.replace(/^路徑/,'路線'),String(i))));
