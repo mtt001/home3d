@@ -332,6 +332,20 @@ export function wanderPlay(ctx,random=Math.random){
   };
 }
 
+// 蹲下・站起來・生活模式・開窗 are the page's own buttons: press the one that gets there, if not already there.
+export function pressButton({kind,value},ctx,ticket){
+  const {fpv,stage}=ctx;
+  if(!fpv.active)fpv.setActive(true);
+  if(!fpv.active)return ticket.fail('請先進入走動模式');
+  const [selector,on,wanted]=kind==='window'?['.window-lean button',b=>b.getAttribute('aria-pressed')==='true',!!value]
+    :kind==='life'?['.quick [data-action="life"]',()=>stage.dataset.fpvLife==='1',true]
+    :['.fpv-events .posture',b=>b.textContent.includes('站起'),kind==='crouch'];
+  const button=stage?.querySelector(selector);
+  if(!button||button.disabled)return ticket.fail('現在做不到，請稍後再試');
+  if(on(button)!==wanted)button.click();
+  ticket.done();
+}
+
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
@@ -341,6 +355,7 @@ export function dispatch(step,ctx){
     const why=cameraChoice.pick?cameraChoice.pick(step.view):cameraChoice.set(step.view)?'':'沒有這個鏡頭';
     why?t.fail(why):t.done();
   },'camera');
+  if(kind==='crouch'||kind==='stand'||kind==='life'||kind==='window')return command(label,label,t=>pressButton(step,ctx,t),'pressButton');
   if(kind==='stop')return command('stop',label,t=>{command.cancelAll(t);fpv.stopOwner?.();t.done();});
   if(['room','sofa'].includes(kind))return command(label,label,t=>dogTrip(step,ctx,t),'dogTrip');
   if(['time','on','off'].includes(kind))return command(label,label,t=>{solar(step);t.done();});
