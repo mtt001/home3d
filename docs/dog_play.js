@@ -378,16 +378,19 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   }
   function begin(brain,action){
     const origin=actor?{...actor.position,yaw:home.yaw}:player();
-    if(!game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value,requested)){
+    const started=game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value,requested);
+    if(!started){
       task?.fail(action==="meal"?"飯碗或通道空間不足":"狗狗無法靠近，請在客廳留出空地");cancel();wait=-18;toast(action==='meal'?'請確認飯碗與通道有足夠空間':action==='search'?'玩具放不到那裡，請選空地':'請先到客廳，並留出一段空地');
+      return false;
     }
+    for(const id of who.value?[who.value]:['狗-1','狗-2'])brain?.rememberInteraction?.(id,action);
+    return true;
   }
   function run(action,point=null){
     show(false);
     if(action==='stop'){game.automatic=false;cancel();toast('已停止玩球和自動互動');return;}
     const {brain,enabled}=context();
     if(!enabled)return;
-    if(['fetch','search'].includes(action))for(const id of who.value?[who.value]:['狗-1','狗-2'])brain?.rememberInteraction?.(id,action);
     cancel();game.automatic=!daily;
     requested=point;
     if(action==='place'){

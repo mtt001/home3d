@@ -12,7 +12,7 @@ export function createDogMemory(storage=deviceStorage()){
       for(const id of ids){
         const d=raw?.dogs?.[id]||{};
         dogs[id]={favoriteToy:cleanLabel(d.favoriteToy),favoriteRestingPlace:cleanLabel(d.favoriteRestingPlace),
-          latestInteractions:Array.isArray(d.latestInteractions)?d.latestInteractions.filter(x=>x&&typeof x==='object').slice(0,5).map(x=>({action:cleanLabel(x.action),at:Number(x.at)||0})):[]};
+          latestInteractions:Array.isArray(d.latestInteractions)?d.latestInteractions.filter(x=>x&&typeof x==='object').slice(0,5).map(x=>({action:cleanLabel(x.action),toy:cleanLabel(x.toy),place:cleanLabel(x.place),at:Number(x.at)||0})):[]};
       }
       return {dogs};
     }catch{return {dogs:{'狗-1':emptyDog(),'狗-2':emptyDog()}};}
@@ -24,11 +24,11 @@ export function createDogMemory(storage=deviceStorage()){
     const dog=state.dogs[id];
     if(toy)dog.favoriteToy=cleanLabel(toy);
     if(place)dog.favoriteRestingPlace=cleanLabel(place);
-    dog.latestInteractions=[{action:cleanLabel(action),at:Number(at)||0},...dog.latestInteractions].slice(0,5);
+    dog.latestInteractions=[{action:cleanLabel(action),toy:cleanLabel(toy),place:cleanLabel(place),at:Number(at)||0},...dog.latestInteractions].slice(0,5);
     save();return true;
   }
   return {get(id){return ids.includes(id)?structuredClone(state.dogs[id]):null;},
     record,
-    clear(){state={dogs:{'狗-1':emptyDog(),'狗-2':emptyDog()}};try{storage?.removeItem(KEY);}catch{}},
+    clear(){state={dogs:{'狗-1':emptyDog(),'狗-2':emptyDog()}};try{storage?.removeItem(KEY);return true;}catch{return false;}},
     key:KEY};
 }

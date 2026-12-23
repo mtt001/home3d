@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDogMemory} from './dog_memory.js';
+import {chooseRememberedCandidate,dailyPeriod,rememberedToy} from './dog_brain.js';
 
 function storage(){
   const data=new Map();
@@ -13,10 +14,33 @@ test('keeps toy, resting place and five latest interactions per dog on this devi
   memory.record('狗-1','休息',{place:'陽台-15',at:11});
   for(let i=0;i<7;i++)memory.record('狗-2','互動'+i,{at:i+1});
   const reopened=createDogMemory(local);
-  assert.deepEqual(reopened.get('狗-1'),{favoriteToy:'球球',favoriteRestingPlace:'陽台-15',latestInteractions:[{action:'休息',at:11},{action:'丟球',at:10}]});
+  assert.deepEqual(reopened.get('狗-1'),{favoriteToy:'球球',favoriteRestingPlace:'陽台-15',latestInteractions:[{action:'休息',toy:null,place:'陽台-15',at:11},{action:'丟球',toy:'球球',place:null,at:10}]});
   assert.equal(reopened.get('狗-2').latestInteractions.length,5);
   assert.equal(reopened.get('狗-2').latestInteractions[0].action,'互動6');
   assert.equal(reopened.get('狗-2').favoriteToy,null);
+});
+
+test('recent repeated resting choices visibly bias the next choice',()=>{
+  const candidates=[{place:'狗墊'},{place:'沙發床'}];
+  assert.equal(chooseRememberedCandidate(candidates,[],()=>.99).place,'沙發床');
+  const history=[{place:'狗墊'},{place:'狗墊'},{place:'沙發床'}];
+  assert.equal(chooseRememberedCandidate(candidates,history,()=>.99).place,'狗墊');
+  assert.equal(chooseRememberedCandidate(candidates,[{place:'沙發床'},{place:'沙發床'}],()=>.01).place,'沙發床');
+});
+
+test('recent repeated toy interactions outweigh the last single interaction',()=>{
+  assert.equal(rememberedToy([{toy:'球球'},{toy:'藏起的玩具'},{toy:'球球'}],'藏起的玩具'),'球球');
+  assert.equal(rememberedToy([{toy:'藏起的玩具'},{toy:'球球'},{toy:'藏起的玩具'}],'球球'),'藏起的玩具');
+  assert.equal(rememberedToy([{toy:'球球'},{toy:'藏起的玩具'}],'球球'),'球球');
+});
+
+test('dogs stay asleep from 21:00 through 05:59 and wake at 06:00 Taipei time',()=>{
+  const at=h=>new Date(`2026-12-24T${String(h).padStart(2,'0')}:15:00+08:00`);
+  assert.equal(dailyPeriod(at(20)).phase,'active');
+  assert.equal(dailyPeriod(at(21)).phase,'sleep');
+  assert.equal(dailyPeriod(at(23)).phase,'sleep');
+  assert.equal(dailyPeriod(at(5)).phase,'sleep');
+  assert.equal(dailyPeriod(at(6)).phase,'active');
 });
 
 test('ignores unknown dogs and clears local memory',()=>{

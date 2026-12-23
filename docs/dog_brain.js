@@ -75,11 +75,23 @@ function seeded(seed) {
 // Optional Taipei household schedule. Only free dogs start a new activity.
 export function dailyPeriod(now){
   const local=new Date(+now+28800000),h=local.getUTCHours();
-  const phase=h<6||h>=22?'sleep':h===7||h===18?'meal':h>=13&&h<15?'nap':'active';
+  const phase=h<6||h>=21?'sleep':h===7||h===18?'meal':h>=13&&h<15?'nap':'active';
   return {phase,slot:local.toISOString().slice(0,13)};
 }
-export function makeDogBrain(model, items) {
-  const memory=createDogMemory();
+export function chooseRememberedCandidate(candidates, history, random=Math.random){
+  if(!candidates.length)return null;
+  const score=p=>history.reduce((n,x)=>n+(x.place===p.place?1:0),0);
+  const best=Math.max(...candidates.map(score));
+  const preferred=best?candidates.filter(p=>score(p)===best):candidates;
+  return preferred[Math.floor(random()*preferred.length)];
+}
+export function rememberedToy(history, fallback=null){
+  const count=toy=>history.reduce((n,x)=>n+(x.toy===toy?1:0),0);
+  const ball=count('球球'),hidden=count('藏起的玩具');
+  return ball>hidden?'球球':hidden>ball?'藏起的玩具':fallback;
+}
+export function makeDogBrain(model, items, options={}) {
+  const memory=options.memory||createDogMemory(options.storage);
   const workout=Workout.createWorkout?.(CELL);
   let room=null;
   let routine=null;
@@ -620,10 +632,9 @@ export function makeDogBrain(model, items) {
       }
     }
     if (!candidates.length) return null;
-    const favorite=memory.get(agent.item.id)?.favoriteRestingPlace;
-    const familiar=candidates.filter(p=>p.place===favorite);
-    const choice=(familiar.length?familiar:candidates)[Math.floor(agent.random()*(familiar.length||candidates.length))];
-    return choice;
+    const remembered=memory.get(agent.item.id);
+    const history=[...(remembered?.latestInteractions||[]),{place:remembered?.favoriteRestingPlace}];
+    return chooseRememberedCandidate(candidates,history,agent.random);
   }
   function chooseWander(agent) {
     const list = [...nav.cells];
@@ -720,7 +731,8 @@ export function makeDogBrain(model, items) {
       }
     }
     const pick = agent.random();
-    const favoriteToy=memory.get(agent.item.id)?.favoriteToy;
+    const history=memory.get(agent.item.id)?.latestInteractions||[];
+    const favoriteToy=rememberedToy(history,memory.get(agent.item.id)?.favoriteToy);
     const {x,y,id}=agent.item;
     if(x>=640&&x<=920&&y>=75&&y<=370&&!agent.play&&!agent.guideTarget&&!agent.guidePaused&&!agent.guideRoute&&!agent.chase){
       // A play bow followed by a short run, or a quieter scent investigation.
@@ -1394,7 +1406,7 @@ export function makeDogBrain(model, items) {
   return { get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
-    rememberInteraction(id,action){const toy=action==='fetch'?'球球':action==='search'?'藏起的玩具':null;return memory.record(id,action,{toy});},
+    rememberInteraction(id,action){const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
     get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,playPoint,playMove,playHold,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }
