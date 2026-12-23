@@ -610,7 +610,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     for (let i = 0; i < 2; i++) {
       const l = leg[i], other = leg[1 - i];
       // Rest column under the hip, in the world.
-      vOrigin.set(l.restX * STANCE_WIDTH, 0, footZ).applyMatrix4(model.matrixWorld);
+      vOrigin.set(l.restX * (settle ? STANCE_WIDTH : 1), 0, footZ).applyMatrix4(model.matrixWorld);
       // Standing: stay planted; step to the rest column once the body has turned or drifted away from it.
       let idleY = 0;
       if (footing) idleY = l.stepArc;
@@ -1064,8 +1064,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (loose) settle += (ease.side - settle) * loose;
     rotate(parts.abdomen, Z, 0.022 * settle * idle);
     // The pelvis tilts: the loaded hip rises, the relaxed side drops, so that knee softens while the standing leg stays straight.
-    rotate(bodyBone, Z, (0.03 + .032 * loose) * settle * idle);
-    rotate(parts.abdomen, Z, -(0.03 + .036 * loose) * settle * idle);
+    rotate(bodyBone, Z, (0.03 + .019 * loose) * settle * idle);
+    rotate(parts.abdomen, Z, -(0.03 + .022 * loose) * settle * idle);
     // Breathing shows in the chest and shoulders.
     if (loose) {
       rotate(parts.torso, X, -.018 * breath * loose * idle);

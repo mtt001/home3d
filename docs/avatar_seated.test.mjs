@@ -160,14 +160,15 @@ test('R5 petting a low dog: one knee down, back fairly upright, head up at the d
   // R4 pitched the torso about -49 deg with the head near -45 (a strained squat); R5 hinges less and keeps the head up.
   assert.ok(pitchOf('torso') > -35 && pitchOf('torso') < -10, `torso pitch ${pitchOf('torso').toFixed(0)} deg`);
   assert.ok(pitchOf('head') > -40 && pitchOf('head') < -8, `head pitch ${pitchOf('head').toFixed(0)} deg (looks down at the dog, not at the floor)`);
-  assert.ok(Math.abs(world('footr').y - ANKLE) < 0.3, 'the front foot stays planted');
-  assert.ok(world('footl').y < 12 && world('lowerlegl').y < 12, 'the trailing knee and foot are down at the floor');
+  // Owner 12/24: the right knee goes down, the left one stays up for the free hand to rest on.
+  assert.ok(Math.abs(world('footl').y - ANKLE) < 0.3, 'the front foot stays planted');
+  assert.ok(world('footr').y < 12 && world('lowerlegr').y < 12, 'the trailing knee and foot are down at the floor');
   const palm = world('palmr');
   assert.ok(palm.distanceTo(target) < 10 && palm.y > 36, `the reaching hand meets the dog (${palm.distanceTo(target).toFixed(1)} cm from the target)`);
   const hip = world('upperlegl'), knee = world('lowerlegl'), free = world('palml');
   const along = new THREE.Vector3().subVectors(knee, hip), t = Math.max(0, Math.min(1, new THREE.Vector3().subVectors(free, hip).dot(along) / along.lengthSq()));
   const gap = free.distanceTo(hip.clone().addScaledVector(along, t));
-  assert.ok(gap < 12, `the free hand rests on the kneeling thigh (${gap.toFixed(1)} cm from it)`);
+  assert.ok(gap < 14, `the free hand rests on the raised thigh (${gap.toFixed(1)} cm from it)`);
 });
 
 test('R5 armchair: the hands move from the thighs onto the arm rests, and back when the seat has none', { skip }, async () => {

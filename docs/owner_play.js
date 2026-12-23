@@ -180,7 +180,7 @@ export function createPlayPose(T,root,parts,legs=null){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
         tb.copy(forward);tb.y=-.25;handFrame(r.hand,tb,tc.set(0,-1,0));
-        r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=.9;
+        r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=.25;
       }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
@@ -272,19 +272,27 @@ export function createPlayPose(T,root,parts,legs=null){
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
       opts.relax=stroking?.48:0;
       s.error=arms.reachTo(s.goal,s.side,opts).error;
-      if((stroking||s.limit)&&s.weight>0&&s.oriented){
+      if(stroking&&s.weight>0&&s.oriented){
         // Fit the hand to the actual crouched forearm. Rotate about the
         // contact point, solving again for the displaced wrist.
         const limb=arms.sides[s.side];
         at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
         digits.set(0,1,0).applyQuaternion(s.hand);
-        const angle=digits.angleTo(line),limit=s.limit||(s.rest?.43:.52);
+        const angle=digits.angleTo(line),limit=s.rest?.43:.52;
         if(angle>limit){
           wristQ.setFromUnitVectors(digits,line);
           q.identity().slerp(wristQ,1-limit/angle);
           s.hand.premultiply(q);
           s.error=arms.reachTo(s.goal,s.side,opts).error;
         }
+      }
+      if(s.limit&&s.weight>0){
+        // A hand lying on his thigh bends at the wrist only so far. The arm stays where it is.
+        const limb=arms.sides[s.side];
+        at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+        digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
+        const angle=digits.angleTo(line);
+        if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
       }
     }
   }

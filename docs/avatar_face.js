@@ -45,7 +45,7 @@ export function makePortrait(THREE, outfit, fit, grain = null) {
     const k = 1-Math.exp(-Math.min(dt,.05)*8);
     if (clock > blinkAt + .15) {
       again = !again && chance() < .16;
-      blinkAt += again ? .34 : 2 + 4*chance();
+      blinkAt += again ? .34 : blinkAt < 3 ? 4.37 : 2 + 4*chance();
     }
     const pulse = Math.max(0,1-Math.abs(clock-blinkAt)/.15);
     state.blink = pulse*pulse*(3-2*pulse);
