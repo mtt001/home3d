@@ -24,7 +24,7 @@
 #stage .six .now span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #stage .six .now strong{white-space:nowrap}
 #stage .six :is(.now span,.transport button+button){border-left:1px solid #18342f36;border-radius:0;padding-left:16px;margin-left:5px}
-#stage .six .transport{right:0}
+#stage .six .transport{right:0;margin-right:64px}
 #stage .six .transport button:last-child{color:#93391d}
 #stage .six section{display:flex;flex-direction:column;right:0;top:74px;max-height:calc(100% - var(--btn) - 108px);width:min(355px,31%);padding:14px 18px;overflow:hidden}
 #stage .six section.left{left:0;right:auto}
@@ -44,7 +44,7 @@
   #stage .six nav button{flex-direction:column;gap:1px;font-size:14px}
   #stage .six section{width:clamp(162px,35%,245px);padding:8px;top:60px;max-height:calc(100% - var(--btn) - 80px)}
   #stage .six :is(.now,.transport){min-height:48px;gap:0;padding:2px 4px;font-size:14px}
-  #stage .six .now{max-width:45%;padding-inline:9px}
+  #stage .six .now{max-width:min(45%,calc(100% - 220px));padding-inline:9px}
   #stage .six .transport button,#stage .six :is(.now span,.transport button+button){padding:0 5px;margin:0}
   #stage .six .who{padding:2px}
 }
