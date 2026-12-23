@@ -44,8 +44,10 @@ test('the optional run is one pass with no phantom steps, including the last lan
 test('pause freezes progress and manual exits never claim an unperformed run',()=>{
   for (let finish=0;finish<=3;finish++){
     const ex=timed(3);
-    assert.equal(ex.coach('rate'),false);
-    assert.equal(ex.coach('repeat'),false);
+    // Half speed and replay work in a course too; the programme itself cannot be jumped.
+    assert.equal(ex.coach('rate'),true);
+    assert.equal(ex.coach('normal'),true);
+    assert.equal(ex.coach('repeat'),true);
     assert.equal(ex.goTo('course-5'),false);
     assert.equal(ex.goTo('fitness-set'),false);
     let jog=0;
