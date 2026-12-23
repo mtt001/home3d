@@ -10,6 +10,8 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
   const headStart=55; // one body length in cm
   let rainAt=0,lastThunder=0;
   let sound=false,near=false,next=8,turn=0;
+  let napAt=null,dice=1224;   // the next short daytime nap, one dog at a time (owner 12/24)
+  const roll=()=>(dice=dice*48271%2147483647)/2147483647;   // its own, not the dogs' sequence
   function clear(a){
     if(!a.life)return;
     a.life=null;
@@ -105,6 +107,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     }
     if(blocked||!room?.life||!agents.length)return;
     const activity=room.needs&&Traits.activity?.(room);
+    for(const a of agents)if(a.life?.nap&&(room.hour>=21||room.hour<6||activity==='tv'))clear(a);
     for(const a of agents)if(a.leaveSeat&&(activity!=='tv'||a.leaveSeat.until<=a.clock||
       a.leaveSeat.itemId!==room.ownerActivity?.itemId))a.leaveSeat=null;
     const ready=a=>!a.asked&&!a.visit&&!a.reserved&&a.item.visible!==false&&a.state!=='eat'&&
@@ -181,9 +184,10 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     if((activity==='beg'||activity==='desk')&&!bedtime){
       // Give 瑪吉 a one-body-length head start. Skip sorting every
       // frame once both companions are on their way or settled.
-      if(agents.every(a=>a.life?.kind===activity||!ready(a)))return;
+      nap(room,now,ownerScene);
+      if(agents.every(a=>a.life?.kind===activity||a.life?.nap||!ready(a)))return;
       for(const a of agents.slice().sort((a,b)=>dist(a.item,person)-dist(b.item,person)+(a.index-b.index)*headStart)){
-        if(!ready(a)||a.life?.kind===activity&&dist(person,a.life.target)<42)continue;
+        if(!ready(a)||a.life?.nap||a.life?.kind===activity&&dist(person,a.life.target)<42)continue;
         join(a,person,activity);
       }
       return;
@@ -210,6 +214,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       const dog=agents.find(a=>ready(a)&&!a.life&&a.needs&&Traits.desire?.(a.item.id,a.needs)==='attention');
       if(dog&&go(dog,'company',{x:owner.x+(dog.index?55:-55),y:owner.y+30},{...owner},79)){next=now+15;return;}
     }
+    nap(room,now,ownerScene);
     if(routineBusy||(room.dogLife&&!quiet)||now<next||agents.some(a=>a.life))return;
     if(agents.some(a=>a.clock<a.pairWake))return;
     next=now+13+agents[0].random()*13;
@@ -249,6 +254,23 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     if(pick<.64)rest(a,'stretch','stretch',2.4);
     else if(pick<.83)rest(a,'scratch','sit',3.1);
     else rest(a,'shake','stand',1.6);
+  }
+  // Curl up where she is, doze for a minute or so and get up by herself. A command wakes her.
+  function nap(room,now,ownerScene){
+    napAt??=now+60+roll()*180;
+    if(now<napAt||room.hour<7||room.hour>=21||agents.some(a=>a.life?.nap)||
+      ownerScene==='feed'||ownerScene==='bowls'||ownerScene==='wake'||ownerScene==='sleep'||ownerScene==='tv')return;   // TV: they sit with him
+    napAt=now+10;
+    // At the desk she may doze off beside him once she has been lying there a while.
+    const settled=(t,clock)=>!t||t.kind==='desk'&&!t.walking&&clock-t.start>60;
+    const free=agents.filter(a=>settled(a.life,a.clock)&&!a.asked&&!a.visit&&!a.reserved&&!a.play&&!a.path.length&&
+      a.item.visible!==false&&a.state!=='eat'&&a.nextAction!=='eat'&&roomForClip(a,'nest'));
+    if(!free.length)return;
+    const a=free[Math.min(free.length-1,Math.floor(roll()*free.length))];
+    const seconds=45+roll()*60;
+    rest(a,'nest','stand',seconds);
+    a.life.nap=true;a.life.heading=a.item.angle||0;
+    napAt=now+seconds+180+roll()*240;
   }
   return {tick,arrive,release:clear};
 }

@@ -6,12 +6,12 @@ export const mats = [
   [36, 107],
   [-64, 87],
 ];
-// Where each dog sleeps on the daybed beside him (item frame), found against his sleeping body: 瑪吉 dozes
-// on her chest along the free front edge at his feet, 莎拉 curls up in front of his belly. `from` is the
-// floor cell each one jumps from, on the open room side and out of his way.
+// Where each dog sleeps on the daybed (item frame): at the back and the foot end, clear of where he
+// lies down, sits up and stands (owner 12/24), and still in sight past his blanket. `from` is the
+// floor cell each one jumps from, on the open room side; neither way crosses him.
 const bedSpots = [
-  { at: [-36, -47], from: [-136, -23], height: 41, loaf: true },
-  { at: [-30, 17], from: [-116, 17], height: 40 },
+  { at: [34, -73], from: [-136, -30], height: 41, loaf: true },
+  { at: [34, -27], from: [4, 137], height: 40 },   // off the head end of the bed, behind his back
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
@@ -50,6 +50,8 @@ export function dim(p) {
   if (!p) return 0;
   if (!extendedLife) return p.id === 'sleep' ? p.weight * Math.min(1, Math.max(0, (p.t - 1) / 3)) : 0;
   if (p.id === 'sleep') return p.weight * (0.32 + 0.54 * smooth((p.t - 1) / 4));
+  // Before 06:00 only a low light: the dogs are still asleep.
+  if (p.dawn) return p.weight * (p.id === 'wake' ? 0.86 - 0.36 * smooth(p.t / 5) : 0.5);
   if (p.id === 'wake') return p.weight * 0.86 * (1 - smooth(p.t / 5));
   return p.weight * ({ tv: 0.18, brush: 0.32 }[p.id] || 0);
 }

@@ -181,9 +181,19 @@ function beside(b,first,second){
 export function dogPet(step,ctx,ticket){
   const {fpv,play}=ctx,queue=step.dog===2?[0,1]:[step.dog];
   let timer,child=null,again=false,retried=false,moved=false;
-  ticket.stop=()=>{clearTimeout(timer);child?.stop?.();};
+  ticket.stop=()=>{clearTimeout(timer);play.attend?.();child?.stop?.();};
   const later=(f,ms=150)=>{timer=setTimeout(()=>{if(ticket.state==='running')f();},ms);};
+  // Feeding and walks are never broken into.
+  const phase=play.game?.phase,was=fpv.ownerActivity?.id;
+  if(was==='feed'||['supper','meal','full'].includes(phase))return ticket.fail('正在餵飯，吃完再摸');
+  if(fpv.leashed||ctx.brain?.()?.guiding)return ticket.fail('正在散步，回家後再摸');
+  // What he was doing (the iPad, the TV, a book) goes on afterwards; a stop or a new command does not.
+  const resume=()=>{
+    if(was==='tv')fpv.runOwnerCommand?.('tv');else if(was)fpv.startScene?.(was,'繼續剛才的事');
+  };
   const come=(dog,next)=>{
+    play.attend?.(ids[dog]??ids[0],()=>ticket.state==='running');
+    ticket.progress('「'+['瑪吉','莎拉','瑪吉、莎拉'][dog]+'，過來！」');
     child={get state(){return ticket.state;},progress:t=>ticket.progress(t),fail(r){
       // Something else took a dog on the way (the house is still settling in): call once more.
       if(retried)return ticket.fail(r);
@@ -193,16 +203,22 @@ export function dogPet(step,ctx,ticket){
   };
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
   function pet(){
-    if(!queue.length){ticket.stop=()=>{};return ticket.done();}
+    if(!queue.length){ticket.stop=()=>{};ticket.done();return resume();}
     const id=ids[queue[0]],until=Date.now()+1500;
     (function reach(){
       if(play.canTouch(id)){
         again=false;
-        const game=play.runCommand('touch',id);
+        const knelt=fpv.playOwner,game=play.runCommand('touch',id);
         child={stop(){if(game?.state==='running')game.cancel();}};
         return (function follow(){
           if(game?.state==='running'){ticket.progress(game.detail||'摸摸中');return later(follow,200);}
+          // No room to kneel here (the table beside him): go to the living room once, as when she
+          // cannot reach him. A new command or a stop is not that.
+          if(game?.state==='fail'&&!moved)return roomier(game.detail);
           if(game?.state!=='done')return ticket.fail(game?.detail||'摸摸中斷了');
+          // He walked off in the middle of it (a tap on the floor): leave him to it.
+          const now=fpv.playOwner;
+          if(fpv.playBlocked||knelt&&now&&Math.hypot(now.x-knelt.x,now.y-knelt.y)>20){ticket.stop=()=>{};return ticket.done();}
           queue.shift();later(pet);
         })();
       }
@@ -213,9 +229,9 @@ export function dogPet(step,ctx,ticket){
   }
   const start=()=>come(step.dog,()=>later(pet));
   // Too narrow here (beside the fridge): he goes to the living room and calls them there.
-  function roomier(){
+  function roomier(why='狗狗靠不過來，請換個寬一點的地方'){
     const halt=!moved&&fpv.walkOwner?.({x:840,y:340});
-    if(!halt)return ticket.fail('狗狗靠不過來，請換個寬一點的地方');
+    if(!halt)return ticket.fail(why);
     moved=true;again=retried=false;child={stop:halt};
     const limit=Date.now()+30000;
     ticket.progress('這裡太窄，走到客廳再摸');
@@ -361,6 +377,12 @@ export function dispatch(step,ctx){
   if(kind==='stop')return command('stop',label,t=>{command.cancelAll(t);fpv.stopOwner?.();t.done();});
   if(['room','sofa'].includes(kind))return command(label,label,t=>dogTrip(step,ctx,t),'dogTrip');
   if(['time','on','off'].includes(kind))return command(label,label,t=>{solar(step);t.done();});
+  // Both are sets of the indoor workout, not a scene at a piece of furniture.
+  if(kind==='stretch'||kind==='baduanjin'){
+    if(!fpv.active)fpv.setActive(true);
+    if(!fpv.active)return explain(kind,label,'請先進入走動模式');
+    return fpv.chooseExercise(kind==='stretch'?'dynamic-set':'baduanjin-set');
+  }
   if(['tv','workout','rest'].includes(kind)){
     if(!fpv.active&&kind!=='rest')fpv.setActive(true);
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');

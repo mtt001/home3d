@@ -836,6 +836,7 @@
 <link rel="modulepreload" href="./fpv_stride.js">
 <link rel="modulepreload" href="./fpv_stops.js">
 <link rel="modulepreload" href="./fpv_route.js">
+<link rel="modulepreload" href="./avatar_forms.js">
 <link rel="modulepreload" href="./avatar_exercise.js">
 <link rel="modulepreload" href="./fpv_workout.js">
 <link rel="modulepreload" href="./fpv_workout_view.js">
@@ -3390,7 +3391,7 @@ function loop(now=0, frame=null) {
   if (runtimeBrain && (travelBrain || !document.body.classList.contains('journey-active'))) {
     runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
       raining:localWeather?.raining,thunder:localWeather?.thunder,
-      life:true,dogLife,dogPair:dogLife&&dogOptions.get('dogPair')!=='0',seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
+      life:true,tuckIn:true,dogLife,dogPair:dogLife&&dogOptions.get('dogPair')!=='0',seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
       hour:cinema?.hour??shownHour??(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       needs:play.needs,ownerActivity:fpv.ownerActivity??null,stowingRemote:fpv.stowingRemote,
       onStreetBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'chase'}})),

@@ -12,6 +12,8 @@ const KEYS=[
   // down the cheek into the neck
   [4.5,.35,-.15,1],[5.0,-.15,-.65,.85],[5.35,-.2,-.7,.85],
 ];
+// Palm height kept over the skin (cm): a little fur under the hand.
+const CLEAR=1.3,CLEAR_FROM=10,CLEAR_MAX=4;
 const SKULL=[1.5,3,0],STEP=.1,FIRST=KEYS[0][0],LAST=KEYS.at(-1)[0],COUNT=Math.ceil((LAST-FIRST)/STEP)+1;
 
 // He looks at her first (eyes, head, shoulders); only then do the feet come round.
@@ -37,9 +39,9 @@ export function createPetStroke(T){
   const from=new T.Vector3(),dir=new T.Vector3(),centre=new T.Vector3(),side=new T.Vector3(),q=new T.Quaternion();
   const surface=new T.Vector3(),inverse=new T.Quaternion(),matrix=new T.Matrix3();
   const ray=new T.Raycaster(),hits=[],meshes=[];
-  let head=null;
+  let head=null,lift=0;
   function bake(rig,shoulder){
-    head=rig.getObjectByName('head');meshes.length=0;
+    head=rig.getObjectByName('head');meshes.length=0;lift=0;
     rig.traverse(o=>{if(o.isMesh&&o.layers.mask&&!o.isInstancedMesh&&!/fins|whisk|harness|leg|tail/.test(o.name))meshes.push(o);});
     rig.updateMatrixWorld(true);
     head.getWorldQuaternion(q);inverse.copy(q).invert();
@@ -82,7 +84,13 @@ export function createPetStroke(T){
     // She is reached from the side and from below, and left the same way; never down over her eyes.
     const away=Math.max(1-ramp((age-.6)/(FIRST-.6)),ramp((age-LAST)/.45));
     if(away>0){target.addScaledVector(normal,7*away);target.y-=5*away;}
-    return target;
+    // The baked path cannot know how she holds her neck now: never leave the palm under the coat.
+    // Out at once, back in gently, so the hand does not jitter over an ear.
+    ray.set(from.copy(target).addScaledVector(normal,CLEAR_FROM),dir.copy(normal).negate());
+    hits.length=0;ray.intersectObjects(meshes,false,hits);
+    const need=hits.length?Math.max(0,Math.min(CLEAR_MAX,CLEAR-(hits[0].distance-CLEAR_FROM))):0;
+    lift=need>lift?need:lift+(need-lift)*.12;
+    return target.addScaledVector(normal,lift);
   }
   return {bake,at};
 }

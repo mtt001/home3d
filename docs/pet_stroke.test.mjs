@@ -37,6 +37,24 @@ for(const id of ['狗-1','狗-2'])test(id+': strokes stay on her coat, move with
   const first=stroke.at(1.15,new T.Vector3(),up),start=stroke.at(.6,new T.Vector3(),up);
   assert.ok(start.y<first.y+2.5);
 });
+test('the palm stays over her coat when her neck has moved since the path was made',{skip:!three},async()=>{
+  const T=await import(pathToFileURL(three)),{root}=makeDogRig(T,{id:'狗-1'});
+  root.updateMatrixWorld(true);
+  const head=root.getObjectByName('head');
+  const stroke=createPetStroke(T);stroke.bake(root,head.localToWorld(new T.Vector3(30,40,30)));
+  // A swelling head: the baked path now runs inside the coat.
+  head.scale.setScalar(1.15);root.updateMatrixWorld(true);
+  const meshes=[];root.traverse(o=>{if(o.isMesh&&o.layers.mask&&!o.isInstancedMesh&&!/fins|whisk|harness|leg|tail/.test(o.name))meshes.push(o);});
+  const at=new T.Vector3(),up=new T.Vector3(),ray=new T.Raycaster();
+  let least=Infinity;
+  for(let age=1.15;age<5.35;age+=1/30){
+    stroke.at(age,at,up,1);
+    ray.set(at.clone().addScaledVector(up,10),up.clone().negate());
+    const hit=ray.intersectObjects(meshes,false)[0];
+    if(hit)least=Math.min(least,hit.distance-10);
+  }
+  assert.ok(least>=0,'palm '+least.toFixed(2)+' cm from the skin');
+});
 test('an interrupted petting is let go of over half a second, not dropped in one frame',()=>{
   const r=createPetRelease();
   assert.equal(r.release(1/30),null);

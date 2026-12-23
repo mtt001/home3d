@@ -1,18 +1,22 @@
 #!/usr/bin/env node
 // Headless XR movement integration check. Dependencies live outside the repo:
-// npm install --prefix /tmp/HOME3D-XR-IWER --ignore-scripts iwer@2.9.2 three@0.160.0
+// npm install --prefix <folder> --ignore-scripts iwer@2.9.2 three@0.160.0
+// HOME3D_XR_MODULES=<folder>/node_modules. The temp folder is only a fallback: the system empties it.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 
-const prefix = '/tmp/HOME3D-XR-IWER/node_modules';
-const THREE = await import(pathToFileURL(`${prefix}/three/build/three.module.js`));
-const { XRDevice, XRSystem, XRFrame, XRHostInputMode, XRWebGLLayer, metaQuest3 } = await import(pathToFileURL(`${prefix}/iwer/lib/index.js`));
+const prefix = process.env.HOME3D_XR_MODULES || '/tmp/HOME3D-XR-IWER/node_modules';
+const ready = !!process.env.HOME3D_XR_MODULES || ['three/build/three.module.js', 'iwer/lib/index.js'].every(f => existsSync(`${prefix}/${f}`));
+const skip = !ready && 'Set HOME3D_XR_MODULES to run the headset check';
+const THREE = ready ? await import(pathToFileURL(`${prefix}/three/build/three.module.js`)) : null;
+const { XRDevice, XRSystem, XRFrame, XRHostInputMode, XRWebGLLayer, metaQuest3 } = ready ? await import(pathToFileURL(`${prefix}/iwer/lib/index.js`)) : {};
 const movementPath = process.env.HOME3D_XR_MOVE_PATH
   ? pathToFileURL(process.env.HOME3D_XR_MOVE_PATH)
   : new URL('../docs/xr_move.js', import.meta.url);
 
-test('IWER XR movement: teleport, snap turn, held input, transient pointer, collision', async () => {
+test('IWER XR movement: teleport, snap turn, held input, transient pointer, collision', { skip }, async () => {
   const { createXRMovement } = await import(movementPath.href);
   const { XRInputSourceEvent } = await import(pathToFileURL(`${prefix}/iwer/lib/events/XRInputSourceEvent.js`));
   assert.equal(typeof createXRMovement, 'function', 'movement module must export createXRMovement');

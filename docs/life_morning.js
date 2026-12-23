@@ -24,6 +24,7 @@ export function morningGreeting(T, root, model, arms) {
     amount: 0,
   }));
   return (pose) => {
+    if (pose.alone) return; // up before the dogs: nobody to greet yet
     let bend = 0,
       look = 0;
     for (const s of slots) {

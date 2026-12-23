@@ -18,7 +18,7 @@ export function portraitLighting(T,gi,cx,cy){
     seen.add(material);
     const previous=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v3');
+    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v4');
     material.onBeforeCompile=function(shader,renderer){
       previous.call(this,shader,renderer);
       if(!shader.fragmentShader.includes('#include <opaque_fragment>'))return;
@@ -29,6 +29,9 @@ export function portraitLighting(T,gi,cx,cy){
       // compact outfit retains the original hair roughness instead.
       const hair=dog?'0.':shader.fragmentShader.includes('varying vec4 vBody;')
         ? 'step(1.5,vBody.w)' : merged?'step(abs(vRough-.64),.005)':'step(abs(roughness-.64),.005)';
+      // The photographed head carries its own roughness, so the outfit's
+      // test never finds it. Its evening lift goes by colour.
+      const face=material.userData.portraitShader?'smoothstep(.04,.2,diffuseColor.r-diffuseColor.b)':'skin';
       const skin=dog?'0.':merged
         ? 'step(abs(vRough-.9),.006)*smoothstep(.04,.19,diffuseColor.r-diffuseColor.b)'
         : 'smoothstep(.04,.23,diffuseColor.r-diffuseColor.b)';
@@ -69,8 +72,13 @@ export function portraitLighting(T,gi,cx,cy){
           vec3 fringe=cool*day*back*(.40+.65*upper)+warm*bulb*upper;
           vec3 rim=(key+fringe)*edge*edge*velvet;
           vec3 transmission=vec3(1.,.29,.12)*skin*.21*edge*(day+bulb);
-          vec3 shade=outgoingLight*(1.-strength*(.42+.31*low));
-          vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission);
+          // Lamps hang above, so a bowed head turned his eyes and mouth dark
+          // brown. Lamp-lit skin keeps more of its own paint and gets a soft
+          // neutral fill from the viewer's side.
+          float evening=${dog?'0.':face}*clamp(bulb*1.6-day,0.,1.);
+          float facing=max(0.,dot(normal,normalize(vViewPosition)));
+          vec3 shade=outgoingLight*(1.-strength*(.42-.24*evening+.31*low));
+          vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission+vec3(.8,.78,.76)*.18*evening*(.4+.6*facing));
           outgoingLight=shade+room*(1.-.68*low)*(response+sheenGain*rim*(.36+.54*diffuseColor.rgb));
           // Three street-facing openings (centre, half-width, depth). Project to the closest point on
           // each opening, softening the direction across its width.

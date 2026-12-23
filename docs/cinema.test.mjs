@@ -18,7 +18,9 @@ test('120x Taipei day drives all LIFE stations once and restores live clock',()=
       assert.equal(minute,(360+i)%1440);
       life.replay((minute-480)*60000);life.tick(.5,true,false);
     }
-    assert.deepEqual(seen,day.map(d=>d[1]));
+    // The film starts at 06:00, so the 05:30 reading is its last station.
+    const from6=[...day.filter(d=>d[0]>=6),...day.filter(d=>d[0]<6)];
+    assert.deepEqual(seen,from6.map(d=>d[1]));
     life.replay(null);assert.equal(life.active,false);
     life.toggle();assert.equal(seen.at(-1),'read');
   }finally{[globalThis.window,globalThis.document]=original;}

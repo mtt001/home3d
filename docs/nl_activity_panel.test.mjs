@@ -39,3 +39,54 @@ test('摸摸 indoors: he frees his hands, calls her, and pets her once she is in
   assert.equal(ticket.state,'done',ticket.why);
   assert.deepEqual(log,['free','come','touch狗-1']);
 });
+
+test('摸摸 never breaks into feeding or a walk',()=>{
+  for(const [fpv,game] of [[{ownerActivity:{id:'feed'}},{}],[{},{phase:'meal'}],[{leashed:true},{}]]){
+    const touched=[],ticket={state:'running',progress(){},fail(r){this.state='fail';this.why=r;},done(){this.state='done';}};
+    dogPet({kind:'pet',dog:0},{brain:()=>({}),fpv:{playOwner:{x:0,y:0,yaw:0},walkOwner:()=>touched.push('walk'),...fpv},
+      play:{game,canTouch:()=>true,runCommand:()=>touched.push('pet')}},ticket);
+    assert.equal(ticket.state,'fail');assert.match(ticket.why,/吃完|回家後/);assert.deepEqual(touched,[]);
+  }
+});
+
+test('摸摸 calls her by name, and what he was doing goes on afterwards',async()=>{
+  for(const [was,want] of [['pad','scene pad'],['tv','owner tv'],[undefined,undefined]]){
+    const log=[],said=[];let busy=!!was;
+    const fpv={playOwner:{x:0,y:0,yaw:0},get ownerActivity(){return busy?{id:was}:null;},playBlocked:false,
+      walkOwner(){busy=false;return ()=>{};},startScene:id=>log.push('scene '+id),runOwnerCommand:id=>log.push('owner '+id)};
+    const brain={poses:[{id:'狗-2',x:0,y:0,playArrived:true}],playMove:()=>({}),playPoint:p=>p,ownsMove:()=>true,playEnd(){},playTrick:()=>({done:true})};
+    let near=!was;
+    const play={game:{},attend:id=>log.push('call '+id),canTouch:()=>near||(near=true,!was),runCommand:()=>({state:'done'})};
+    const ticket={state:'running',progress:t=>said.push(t),fail(r){this.state='fail';this.why=r;},done(){this.state='done';}};
+    dogPet({kind:'pet',dog:1},{brain:()=>brain,fpv,play},ticket);
+    for(let i=0;i<60&&ticket.state==='running';i++)await new Promise(r=>setTimeout(r,100));
+    assert.equal(ticket.state,'done',ticket.why);
+    assert.deepEqual(log.filter(x=>!x.startsWith('call')),want?[want]:[]);
+    if(was){assert.ok(log.includes('call 狗-2'));assert.ok(said.includes('「莎拉，過來！」'));}
+  }
+});
+
+test('摸摸 where he has no room to kneel: he walks to the living room and tries again there',async()=>{
+  let at={x:784,y:176,yaw:0},tries=0;const log=[];
+  const fpv={get playOwner(){return at;},ownerActivity:null,playBlocked:false,walkOwner(p){log.push('walk');at={...p,yaw:0};return ()=>{};}};
+  const brain={poses:[{id:'狗-1',x:0,y:0,playArrived:true}],playMove:()=>({}),playPoint:p=>p,ownsMove:()=>true,playEnd(){},playTrick:()=>({done:true})};
+  const play={game:{},canTouch:()=>true,runCommand:()=>(tries++?{state:'done'}:{state:'fail',detail:'狗狗無法靠近'})};
+  const ticket={state:'running',progress(){},fail(r){this.state='fail';this.why=r;},done(){this.state='done';}};
+  dogPet({kind:'pet',dog:0},{brain:()=>brain,fpv,play},ticket);
+  for(let i=0;i<60&&ticket.state==='running';i++)await new Promise(r=>setTimeout(r,100));
+  assert.equal(ticket.state,'done',ticket.why);
+  assert.deepEqual([log,tries],[['walk'],2]);
+});
+
+test('摸摸 cut short by a walk neither calls the second dog nor drags him back to the iPad',async()=>{
+  let at={x:840,y:340,yaw:0},busy=true;const log=[];
+  const fpv={get playOwner(){return at;},get ownerActivity(){return busy?{id:'pad'}:null;},playBlocked:false,
+    walkOwner(){busy=false;return ()=>{};},startScene:id=>log.push('scene '+id)};
+  const brain={poses:[{id:'狗-1',x:0,y:0,playArrived:true},{id:'狗-2',x:0,y:90,playArrived:true}],playMove:()=>({}),playPoint:p=>p,ownsMove:()=>true,playEnd(){},playTrick:()=>({done:true})};
+  const play={game:{},canTouch:()=>true,runCommand:(a,id)=>{log.push(id);at={x:750,y:340,yaw:0};return {state:'done'};}};
+  const ticket={state:'running',progress(){},fail(r){this.state='fail';this.why=r;},done(){this.state='done';}};
+  dogPet({kind:'pet',dog:2},{brain:()=>brain,fpv,play},ticket);
+  for(let i=0;i<60&&ticket.state==='running';i++)await new Promise(r=>setTimeout(r,100));
+  assert.equal(ticket.state,'done',ticket.why);
+  assert.deepEqual(log,['狗-1']);
+});

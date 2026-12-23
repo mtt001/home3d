@@ -48,7 +48,10 @@ export function walkNote(T, page) {
   let previous = -1, ends;
   return (t, typed) => {
     const turn = Math.max(0, Math.floor((t - 1) / 6));
-    const word = turn % 2;
+    // The words and the sky follow the Taipei clock; only the afternoon shows both (owner 12/24).
+    const hour = new Date(Date.now() + 8 * 3600000).getUTCHours();
+    const fixed = hour < 12 ? 0 : hour >= 18 ? 1 : null;
+    const word = fixed ?? turn % 2;
     if (word !== previous) {
       previous = word;
       ends = [landscape];
@@ -69,7 +72,7 @@ export function walkNote(T, page) {
     }
     blocks.count = ends[typed];
     const shift = smooth((t - 1 - turn * 6 - 1.95) / 1.25);
-    const evening = !turn ? 0 : word ? shift : 1 - shift;
+    const evening = fixed ?? (!turn ? 0 : word ? shift : 1 - shift);
     sky.material.color.copy(dawn).lerp(dusk, evening);
     sun.material.color.copy(light).lerp(sunset, evening);
     sun.position.y = 10.6 - 4.6 * evening;

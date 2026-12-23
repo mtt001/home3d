@@ -130,7 +130,7 @@ export function createArmReach({ THREE, root, parts }) {
    * @param {'L'|'R'} side
    * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide), elbowOut (lateral pole bias), relax (0..1 swivel the elbow round the shoulder–wrist line until the forearm meets the hand; the hand stays put), tuck (0..1 let the elbows hang by the ribs, not behind the back, for handwork close to the chest)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0 } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
@@ -163,6 +163,8 @@ export function createArmReach({ THREE, root, parts }) {
     const over=Math.sin(Math.PI*assist); // only while the helper travels
     pole.set((.55 - .2*tuck + elbowOut + .04*brace - .40*run - .46*folded - 2.2*assist + 1.34*over + .31*raised) * s.sign,
       -1 + brace + 2*overhead + 2*assist + 2.05*over + .85*across, .3 + .66*brace - .46*overhead + 3.2*assist - .96*raised - .94*cradle - 2.3*across - .5*tuck).applyQuaternion(qa);
+    // A form that names where the elbow goes (string arm, fists at the waist).
+    if (bend && bendWeight > 0) pole.lerp(va.copy(bend).multiplyScalar(2), clampNumber(bendWeight, 0, 1));
     solveTwoBone(shoulder, upper, fore, goal, pole, solved, .995 + .004 * brace);
     elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
     wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
@@ -375,6 +377,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
   // Standing still the knees are only just soft (about 6 deg), so the pelvis may sit this far above the clip's
   // slouched idle. The allowance fades out with the walk, whose own limits are unchanged.
+  const STANCE_WIDTH = .8;   // of the idle clip's: its feet stand 31 cm apart, wider than his hips
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
   const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;
@@ -584,6 +587,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (reset) {
       for (const l of leg) {
         l.plant.copy(l.clip); l.plantYaw = facing;
+        if (!moving) l.plant.addScaledVector(vSide, -l.restX * unit * (1 - STANCE_WIDTH));
         l.lastPhase = l.swing = -1;
         l.roll = l.stepLift = l.pivotLift = 0;
       }
@@ -606,7 +610,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     for (let i = 0; i < 2; i++) {
       const l = leg[i], other = leg[1 - i];
       // Rest column under the hip, in the world.
-      vOrigin.set(l.restX, 0, footZ).applyMatrix4(model.matrixWorld);
+      vOrigin.set(l.restX * (settle ? STANCE_WIDTH : 1), 0, footZ).applyMatrix4(model.matrixWorld);
       // Standing: stay planted; step to the rest column once the body has turned or drifted away from it.
       let idleY = 0;
       if (footing) idleY = l.stepArc;
@@ -965,7 +969,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         hipW.setFromMatrixPosition(l.thigh.matrixWorld);
         vTmp.copy(hipW).addScaledVector(vForward, -KNEEL_BACK * unit); vTmp.y = KNEEL_ANKLE * unit;
         l.target.lerp(vTmp, w);
-        l.target.y += 1.5 * Math.sin(Math.PI * w);
+        l.target.y += 5 * Math.sin(Math.PI * w);   // he steps back, the shoe does not drag
       }
     }
     solveLegs(1, 0, 0);
@@ -1049,7 +1053,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
-    if (bodyBone) bodyBone.position.x += 0.04 * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .07 * ease.side * loose : 0)) * idle;
+    if (bodyBone) bodyBone.position.x += 0.04 * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .11 * ease.side * loose : 0)) * idle;
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level);
@@ -1060,8 +1064,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (loose) settle += (ease.side - settle) * loose;
     rotate(parts.abdomen, Z, 0.022 * settle * idle);
     // The pelvis tilts: the loaded hip rises, the relaxed side drops, so that knee softens while the standing leg stays straight.
-    rotate(bodyBone, Z, (0.03 + .006 * loose) * settle * idle);
-    rotate(parts.abdomen, Z, -(0.03 + .008 * loose) * settle * idle);
+    rotate(bodyBone, Z, (0.03 + .019 * loose) * settle * idle);
+    rotate(parts.abdomen, Z, -(0.03 + .022 * loose) * settle * idle);
     // Breathing shows in the chest and shoulders.
     if (loose) {
       rotate(parts.torso, X, -.018 * breath * loose * idle);
@@ -1192,6 +1196,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       reorient(parts.abdomen, qAim.setFromAxisAngle(tip, .58 * lateral));
       reorient(parts.torso, qAim.setFromAxisAngle(tip, .42 * lateral));
     }
+    // Turning at the waist (八段錦, trunk rotations): the two spine bones share it.
+    if (spec.twist) {
+      reorient(parts.abdomen, qAim.setFromAxisAngle(Y, .5 * spec.twist * w));
+      reorient(parts.torso, qAim.setFromAxisAngle(Y, .5 * spec.twist * w));
+    }
     // The idle clip rolls the shoulders as weight shifts from one leg
     // to the other. Replace only that roll while supporting the torso.
     const support = Math.min(spec.hands?.[0]?.floor ?? 0, spec.hands?.[1]?.floor ?? 0);
@@ -1222,6 +1231,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const chin = Math.atan2(exTmp.dot(exDir), exTmp.dot(exShoulder));
       tip.crossVectors(exDir, exShoulder).normalize();
       reorient(headBone, qAim.setFromAxisAngle(tip, clampNumber(chin, -.4, .4)));
+      // Eyes raised to the hands: the chin was levelled above, so tip the face itself.
+      if (spec.gazeUp) reorient(headBone, qAim.setFromAxisAngle(vSide, -spec.gazeUp * w));
+      // Where he looks: a turn of the head to his left (+) or right, shared with the neck.
+      if (spec.headYaw) {
+        const gaze = clampNumber(spec.headYaw - (spec.twist || 0), -1.38, 1.38) * w;
+        reorient(neckBone, qAim.setFromAxisAngle(Y, .4 * gaze));
+        reorient(headBone, qAim.setFromAxisAngle(Y, .6 * gaze));
+      }
     }
     // Rotate each collarbone about its own joint. The shoulder socket
     // travels around an ellipse while the arm IK keeps the hands relaxed.
@@ -1392,8 +1409,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const SIT_TIME = 0.7, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
   // Bodyweight exercise (R6): last pose asked for, and how much of it is applied (fades in and out over EXERCISE_FADE).
   const exLast = makePose(), exTarget = new THREE.Vector3(), exHandQ = new THREE.Quaternion(), exHandM = new THREE.Matrix4();
+  const exSide = new THREE.Vector3(), exD = new THREE.Vector3(), exN = new THREE.Vector3(), exBend = new THREE.Vector3(), exThigh = new THREE.Vector3();
   const tapQ = new THREE.Quaternion(), tapOffset = [1, -1].map(s =>
     new THREE.Quaternion().setFromEuler(new THREE.Euler(-.45,0,-s*.78,'ZXY')));
+  const handQ = new THREE.Quaternion(), exTmpX = new THREE.Vector3();
   const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
   let exW = 0;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
@@ -1804,9 +1823,31 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           const h = exLast.hands[i];
           gait.place(h.s, h.f, h.u + (gait.climbs?.[i] || 0), exTarget);
           const tap=Math.max(0,(i ? 1 : -1)*exLast.kneeTap);
-          const hand=tap ? tapQ.multiplyQuaternions(exHandQ,tapOffset[i]) : h.floor>0 ? exHandQ : null;
-          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand, palmWeight: tap||h.floor,
+          let hand=tap ? tapQ.multiplyQuaternions(exHandQ,tapOffset[i]) : h.floor>0 ? exHandQ : null;
+          let palmWeight=tap||h.floor, turn=h.turn||0;
+          // Avatar (to his left, forward, up) as a world direction.
+          gait.place(0, 0, 0, exBend); gait.place(1, 0, 0, exSide).sub(exBend);
+          const world=(v,s,f,u)=>v.copy(exSide).multiplyScalar(s).addScaledVector(exY,f).addScaledVector(exZ,u);
+          if (turn) { world(exD,h.ds,h.df,h.du); world(exN,h.ns,h.nf,h.nu); }
+          if (h.thigh) {
+            // Resting on the thigh above the knee: palm down on the cloth, fingers turned inward over it.
+            gait.thighTop(i, exThigh, 5.8, .64); exTarget.lerp(exThigh, h.thigh);
+            gait.thighTop(i, exD, 5.8, 1).sub(exThigh).normalize().addScaledVector(exSide, i ? .85 : -.85).addScaledVector(exZ,-.25);
+            world(exN,0,0,-1); turn=Math.max(turn,h.thigh);
+          }
+          if (turn && exD.lengthSq()>1e-6) {
+            // Palm space: +Y runs to the fingertips, -Z is the palm face.
+            exD.normalize(); exN.addScaledVector(exD,-exN.dot(exD));
+            if (exN.lengthSq()>1e-6) {
+              exN.normalize().negate();
+              exHandM.makeBasis(exTmpX.crossVectors(exD,exN), exD, exN);
+              hand=handQ.setFromRotationMatrix(exHandM); palmWeight=turn;
+            }
+          }
+          const bend=h.ew ? world(exBend,h.es,h.ef,h.eu) : null;
+          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand, palmWeight, bend, bendWeight: h.ew,
             brace: h.floor, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc, cross: exLast.cross });
+          if (h.fist) playPose.arms.grip(i ? 'R' : 'L', h.fist*exK, 4.3);
         }
         if (exLast.armArc) playPose.arms.cupElbow?.(exLast.armArc, exK);
         if (exLast.cross) playPose.arms.supportSleeve?.(exLast.cross, exK);
@@ -1961,7 +2002,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-        gait.thighTop(i, reach.target, 6.8, SEAT_HAND); reach.weight = k;
+        gait.thighTop(i, reach.target, 6.8, SEAT_HAND); reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
@@ -1979,7 +2020,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
     const stroll=expressive && !seated && !crouched && !life ? (1-exK) : 0;
-    const relaxed=stroll*(.24*gaitState.walkW + (balanced ? (.18+.16*ease.k)*standing*(1-gaitState.walkW) : 0));
+    const relaxed=stroll*(.14*gaitState.walkW + (balanced ? (.09+.07*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
     // Follow the continuous contact weight right up to the last frame.
     const armDrive=gait && exK>.001 ? exLast.run*exK : 0;

@@ -41,7 +41,7 @@ test('jogging has a loose, alternating hand shape and blends into rest without a
     const sums=a.map((n,i)=>n+b[i]);
     assert.ok(spread(sums)<1,'opposite arm swing');
     assert.ok(stepChange(exit)*hz<500,'no reopening on the last frame');
-    assert.ok(exit.at(-1)>50 && exit.at(-1)<67,'back at natural rest');
+    assert.ok(exit.at(-1)>35 && exit.at(-1)<50,'back at natural rest '+exit.at(-1).toFixed(1));   // 12/24: a looser curl, no hook
     t.diagnostic(hz+' Hz, peak change '+stepChange(exit).toFixed(2)+'°');
   }
 });
