@@ -468,7 +468,11 @@ export function laneObstacles(net,segs,reach=12){
 }
 
 class Emit{
-  constructor(){this.pos=[];this.col=[];}
+  constructor(){this.pos=[];this.col=[];this.asphalt=[];}
+  road(a,b,c,d,col){
+    this.asphalt.push(this.pos.length/3);
+    this.quad(a,b,c,d,col);
+  }
   tri(a,b,c,col){for(const p of [a,b,c]){this.pos.push(p[0],p[1],p[2]);this.col.push(col[0],col[1],col[2]);}}
   quad(a,b,c,d,col){this.tri(a,b,c,col);this.tri(a,c,d,col);}
   // Box from four base corners (a0,a1,b1,b0), each raised by h (follows slopes).
@@ -567,7 +571,7 @@ export function laneTileContent(net,ground,tile,segs){
     const A=lane.pts[i],B=lane.pts[i+1],types=sideTypes(net,lane);
     const P=(S,o,dy)=>{const x=S.x+S.nx*o*S.m,z=S.z+S.nz*o*S.m;return [x,ground(x,z)+lift+dy,z];};
     const G=(S,o,dy)=>{const x=S.x+S.nx*o*S.m,z=S.z+S.nz*o*S.m;return [x,ground(x,z)+dy,z];};
-    const strip=(o0,o1,dy,col)=>E.quad(P(A,o0,dy),P(A,o1,dy),P(B,o1,dy),P(B,o0,dy),col);
+    const strip=(o0,o1,dy,col,road=false)=>E[road?"road":"quad"](P(A,o0,dy),P(A,o1,dy),P(B,o1,dy),P(B,o0,dy),col);
     const mx=(A.x+B.x)/2,mz=(A.z+B.z)/2,s=(A.s+B.s)/2,w=lane.w;
     // Flush concrete apron between the gutter and retaining wall. Sample
     // all four corners independently so the parking strip follows the bend.
@@ -598,13 +602,13 @@ export function laneTileContent(net,ground,tile,segs){
           return a.map((n,j)=>n+(b[j]-n)*t);
         };
         const a=pt(.09,o-.54),b=pt(.04,o+.28+seed*.19),c=pt(.91,o+.24+seed*.22),d=pt(.83,o-.44);
-        E.quad(a,b,c,d,shade(COL.track,.73+.17*seed));
-        E.quad(a,d,pt(.82,o-.48),pt(.09,o-.58),COL.patchDark);
+        E.road(a,b,c,d,shade(COL.track,.73+.17*seed));
+        E.road(a,d,pt(.82,o-.48),pt(.09,o-.58),COL.patchDark);
       }
-      for(const side of [-1,1])strip(side*.85-.3,side*.85+.3,.02,shade(COL.track,jitter));
+      for(const side of [-1,1])strip(side*.85-.3,side*.85+.3,.02,shade(COL.track,jitter),true);
       if(rnd(lane.h,i,2)<.09){
         const o=(rnd(lane.h,i,3)-.5)*2.2,wd=.8+rnd(lane.h,i,4)*1.2;
-        strip(o-wd/2,o+wd/2,.025,rnd(lane.h,i,5)<.6?COL.patchDark:COL.patchLight);
+        strip(o-wd/2,o+wd/2,.025,rnd(lane.h,i,5)<.6?COL.patchDark:COL.patchLight,true);
       }
       // Red kerb paint beside main-road mouths, occasional yellow, otherwise white.
       const red=net.junctions.some(j=>j.lane===lane&&j.main&&Math.abs(s-(j.end?lane.total:0))<22);
@@ -615,11 +619,11 @@ export function laneTileContent(net,ground,tile,segs){
         const o0=walk*(w/2-(bend&&mx>-37?.31:.46)),o1=walk*(w/2-.46-STRIP.width);
         // Flush pedestrian paving between the 326 junction and the bend.
         const paved=bend&&mx>-37;
-        strip(Math.min(o0,o1),Math.max(o0,o1),.035,shade(paved?COL.kerbTop:COL.patchLight,jitter));
+        strip(Math.min(o0,o1),Math.max(o0,o1),.035,shade(paved?COL.kerbTop:COL.patchLight,jitter),!paved);
         strip(o1-.05,o1+.05,.045,COL.white);
       }
       for(const side of [-1,1]){
-        strip(side*(w/2-.3),side*w/2,.03,shade(COL.gutter,jitter));
+        strip(side*(w/2-.3),side*w/2,.03,shade(COL.gutter,jitter),true);
         const sideDrain=i%2===0&&(
           (lane.id==='road:420466834'&&mx>9&&mx<66&&side*A.nz>0)||
           (lane.id==='road:420466835'&&mz>-19&&mz<20&&side*A.nx<0)||
@@ -711,7 +715,7 @@ export function laneTileContent(net,ground,tile,segs){
     if(!sc.service&&(sc.x < -180 || sc.x > -13 || sc.z < -34 || sc.z > -15))continue;
     emitScooterTrim(E,sc);
   }
-  return {pos:E.pos,col:E.col,scooters};
+  return {pos:E.pos,col:E.col,asphalt:E.asphalt,scooters};
 }
 
 // Trim shares the street colour batch. Keep mirrors inside the 64 cm bar span.
@@ -824,6 +828,15 @@ export function lanesLayer(){
       if(content.pos.length){
         const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
         const surface=new T.Mesh(makeGeometry(T,content.pos,content.col),mat);
+        // Lane overlays sit centimetres above the road. Use the same metre
+        // coordinates and fragment rule, keeping paint, concrete and trim plain.
+        if(content.asphalt.length&&context.roadMaterial?.onBeforeCompile){
+          const uv=new Float32Array(content.pos.length/3*2);
+          for(const start of content.asphalt)for(let i=start;i<start+6;i++)uv[2*i+1]=-3;
+          surface.geometry.setAttribute('trailUV',new T.Float32BufferAttribute(uv,2));
+          mat.onBeforeCompile=context.roadMaterial.onBeforeCompile;
+          mat.customProgramCacheKey=context.roadMaterial.customProgramCacheKey;
+        }
         group.add(clipStaticBatch?.(T,surface)??surface);
       }
       if(content.scooters.length){

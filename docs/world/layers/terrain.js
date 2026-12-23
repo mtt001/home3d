@@ -39,7 +39,7 @@ export function createTerrainContext(THREE,data,transform) {
   };
   const roadMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   // Dirt trails (roads.js trailUV.y = 1): a ragged border that shows the ground through, and a darker worn centre.
-  roadMaterial.customProgramCacheKey=()=>'road-trail-v2';
+  roadMaterial.customProgramCacheKey=()=>'road-trail-v3';
   roadMaterial.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec2 trailUV;varying vec2 vTrail;varying vec2 trailXZ;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\n vTrail=trailUV;trailXZ=position.xz;');
@@ -53,6 +53,8 @@ export function createTerrainContext(THREE,data,transform) {
       vec2 slab=vTrail*2.0;
       vec2 width=max(fwidth(slab),vec2(.0001));
       if(vTrail.y < -2.5){
+        // Keep repaired areas legible without a hard change of asphalt tone.
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.211,.224,.228),.48);
         diffuseColor.rgb*=.94+.21*groundValue(trailXZ*.75)+.28*grain;
       }else if(vTrail.y < -.5){
         vec2 edge=abs(fract(slab+.5)-.5);
