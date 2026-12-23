@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createCare,plan,timings,IDS,REACH,KNEEL} from './dog_care.js';
+import {createCare,plan,timings,IDS,REACH,KNEEL,QUIET_CARE} from './dog_care.js';
 import {parse} from './nl_grammar.js';
 import {intent} from './voice_intent.js';
 
 // A dog that walks straight to where she is sent, and an owner that does the same.
-function world({windDown=0}={}){
+function world({windDown=0,hour}={}){
   const poses=IDS.map((id,i)=>({id,x:760+i*80,y:420,playArrived:true,token:null,goal:null,log:[]}));
   const brain={poses,
     playPoint:p=>({x:p.x,y:p.y}),
@@ -24,7 +24,7 @@ function world({windDown=0}={}){
     walkOwner(p){goal=p;return ()=>{goal=null;};},stopOwner(){winding=windDown;},setPlayActor(a){gesture=a?.gesture??null;},
     get workoutState(){return winding>0?{move:'rest'}:null;}};
   let resumed=0,winding=0;
-  const care=createCare({fpv,brain:()=>brain,groups:new Map(),resume:()=>resumed++});
+  const care=createCare({fpv,brain:()=>brain,groups:new Map(),resume:()=>resumed++,hour:hour===undefined?undefined:()=>hour});
   const tick=(dt=.1)=>{
     gesture=null;   // dog_play clears it every frame before the care sets it again
     winding=Math.max(0,winding-dt);
@@ -32,7 +32,7 @@ function world({windDown=0}={}){
     for(const d of poses)if(d.goal){Object.assign(d,d.goal);d.goal=null;d.playArrived=true;}
     care.tick(dt);
   };
-  return {care,poses,owner,tick,get gesture(){return gesture;},get resumed(){return resumed;}};
+  return {clock(h){hour=h;},care,poses,owner,tick,get gesture(){return gesture;},get resumed(){return resumed;}};
 }
 function play(w,limit=900){
   const seen=[];
@@ -159,4 +159,29 @@ test('drinking after care in a meal window does not use up the meal',()=>{
   const fed=new Set();
   for(let i=0;i<250;i++){brain.update(.1);for(const d of brain.poses)if(d.state==='eat')fed.add(d.id);}
   assert.deepEqual([...fed].sort(),IDS,'a dog was counted as fed by drinking');
+});
+
+test('梳毛 and 擦腳 wait for morning; the wipe after a late walk is still done',()=>{
+  for(const kind of ['brush','wipe']){
+    for(const hour of [21,23,5]){
+      const w=world({hour});
+      assert.equal(w.care.start(kind),QUIET_CARE,kind+' at '+hour);assert.ok(!w.care.active);
+    }
+    // 21:00 passes in the middle of it.
+    const w=world({hour:20});
+    assert.equal(w.care.start(kind),'');
+    for(let i=0;i<60;i++)w.tick();
+    assert.ok(w.care.active);w.clock(21);w.tick();
+    assert.ok(!w.care.active,kind+' went on past 21:00');
+    for(const d of w.poses)assert.equal(d.token,null);
+  }
+  const home=world({hour:22});
+  assert.equal(home.care.start('home'),'');
+  assert.ok(play(home,1500).some(s=>s.startsWith('paw:')));
+});
+
+test('略過照護 shows for a bath too and skips it',()=>{
+  const src=readFileSync(new URL('./dog_care.js',import.meta.url),'utf8');
+  assert.match(src,/button\.onclick=\(\)=>\{care\.skip\(\);wash\.bath\.skip\(\);\}/);
+  assert.match(src,/button\.hidden=!any\.active/);
 });
