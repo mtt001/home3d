@@ -224,9 +224,12 @@ export function game(brain,random=Math.random,cue=()=>{}){
       carrier=winner.id;
       for(const d of dogs){
         // A loser that pulled up on top of the winner steps off before it sits.
-        const near=d!==winner&&dist(d,winner)<45;
-        const a=angle(winner,d),spot=near&&brain.playPoint({x:winner.x+55*Math.cos(a),y:winner.y+55*Math.sin(a)});
-        if(!(spot&&dist(spot,winner)>40&&brain.playMove(d.id,spot,80)))
+        // At tug the pair can hold the same heading for nine seconds.
+        // Leave two 19 cm half bodies plus a 20 cm gap when she turns.
+        const clearance=rope?58:45;
+        const near=d!==winner&&dist(d,winner)<clearance;
+        const a=angle(winner,d),spot=near&&brain.playPoint({x:winner.x+(clearance+10)*Math.cos(a),y:winner.y+(clearance+10)*Math.sin(a)});
+        if(!(spot&&dist(spot,winner)>(rope?clearance:40)&&brain.playMove(d.id,spot,80)))
           brain.playHold(d.id,angle(d,owner),d===winner?'stand':'sit');
       }
       cue(carrier,rope?'tug':'squeak');
