@@ -4,7 +4,7 @@ import {CORE,CORE_WAYPOINTS as W,stairRoute} from '../building_core.js';
 import {GUARDHOUSE} from './layers/guardhouse.js';
 import {groundCoreRoute} from './journey_core_route.js';
 import {createDeckLift} from './journey_deck.js';
-import {leaveOut,leaveBack} from './journey_leave.js';
+import {leaveOut,leaveBack,departureEnd} from './journey_leave.js';
 import {routeSlice,shortestRouteEnd,nearestRoutePoint} from './journey_return.js';
 import {sniffStops,sniffApproach} from './journey_behavior.js';
 import {crossingStops} from './journey_crossings.js';
@@ -141,6 +141,8 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   // Ramps on and off the raised footbridge decks, so the owner never pops 1 m in one frame (see journey_deck.js).
   const deckLift=toWorld&&Array.isArray(route.p)?createDeckLift(route.p,ground):()=>0;
   let time=0,playing=false,speed=1,returning=false,reverseHome=false,finished=false,reverseStart=0,reverseDistance=0;
+  // Whether he has got out of the flat: 回家 before that is not a walk (no record, no coming-home care).
+  const leftAt=departureEnd(segments);let departed=false;
   function groundOutdoor(p,segment,index,t){
     if(segment.type!=='outdoor-route'||!toWorld)return p;
     const [x,,z]=toWorld(...p);
@@ -217,6 +219,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     const next=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
     if(next!==current){if(current)handlers[current.type]?.exit?.();current=next;handlers[next.type]?.enter?.(next);}
     finished=time===total||(reverseHome&&time===0);
+    if(time>=leftAt&&!reverseHome)departed=true;
     if(finished)playing=false;
     return sample();
   }
@@ -310,9 +313,9 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   }
   function reset(){
     segments.splice(0,segments.length,...original.map(s=>({...s})));total=originalTotal;
-    finished=false;returning=false;reverseHome=false;playing=false;seek(0);
+    finished=false;returning=false;reverseHome=false;playing=false;seek(0);departed=leftAt===0;
   }
-  return {segments,get total(){return total;},get elapsed(){return reverseHome?2*reverseStart-time:time;},
+  return {segments,get total(){return total;},get departed(){return departed;},get elapsed(){return reverseHome?2*reverseStart-time:time;},
     get metres(){return (reverseHome?2*reverseDistance:segments.reduce((n,s)=>n+(s.type==='lift'?0:s.length),0))/100;},
     get canReturn(){return !returning&&!finished&&sample().segment<=segments.findIndex(s=>s.type==='outdoor-route');},
     seek,sample,trail,ahead,deckLift,returnHome,reset,

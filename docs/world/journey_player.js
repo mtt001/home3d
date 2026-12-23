@@ -259,7 +259,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
     // Finished walks only: coming home starts the care scene (dog_care.js).
-    const cameHome=active&&!!journey?.sample?.().finished,wet=document.getElementById('weatherRain')?.value==='rain';
+    const cameHome=active&&!!journey?.sample?.().finished&&journey.departed,wet=document.getElementById('weatherRain')?.value==='rain';
     touch.disable();leadView=null;
     active=false;help.close();hurry=false;skipLeave.hidden=true;leaveActs?.hide();leaveLens.reset();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;transport.show(false);returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
@@ -1063,7 +1063,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     complete.hidden=!s.finished;
     if(!complete.hidden){
       const metres=journey.metres;
-      if(wasPlaying&&!recorded){
+      if(wasPlaying&&!recorded&&journey.departed){
         recorded=true;
         history.add({date:new Date().toISOString(),route:route.name,access:access.value,metres,seconds:journey.elapsed});
         renderHistory();
