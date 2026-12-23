@@ -40,7 +40,7 @@ const STANCE = {bdjBow:34, bdjSway:36, bdjPunch:34, bdjHeels:8, dynTwist:17, dyn
 // Key values of one frame: both hands (s to his left, f forward, u up, then their
 // shape as in avatar_exercise.js HAND_SHAPE) and the body.
 const HAND = ['s','f','u','turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh'];
-const BODY = ['pu','pf','shift','trunk','headUp','gazeUp','headYaw','lean','twist','protract','waist','spineSide'];
+const BODY = ['pu','pf','shift','trunk','headUp','gazeUp','headYaw','lean','twist','protract','waist'];
 const NAMES = [...HAND.map(n => 'l'+n), ...HAND.map(n => 'r'+n), ...BODY];
 function neutral() {
   const h = DIMS.handHang, o = {};
@@ -86,7 +86,7 @@ function mirror(k) {
   for (const [n,v] of Object.entries(k)) {
     const hand = (n[0]==='l'||n[0]==='r') && HAND.includes(n.slice(1));
     if (hand) o[(n[0]==='l'?'r':'l')+n.slice(1)] = SIDEWAYS.has(n.slice(1)) ? -v : v;
-    else o[n] = ['shift','headYaw','lean','twist','waist','spineSide'].includes(n) ? -v : v;
+    else o[n] = ['shift','headYaw','lean','twist','waist'].includes(n) ? -v : v;
   }
   return o;
 }
@@ -196,7 +196,7 @@ function dynamic(id, base) {
   if (id === 'dynSide') {
     base.pu = H-3;
     // Reach the right arm over to the left.
-    const over = {...L(25,9,88), ...R(14,8,182), waist:.3, spineSide:.14, shift:-4, pu:H-4};
+    const over = {...L(25,9,88), ...R(14,8,182), waist:.3, shift:-4, pu:H-4};
     return [[0,{}],[.2,{...L(23,10,86),...R(-64,8,150)}],[.42,over],[.6,over],
       [.82,{...L(23,10,86),...R(-64,8,150)}],[1,{}]];
   }
@@ -241,7 +241,7 @@ export function formPose(o, move, t) {
   }
   o.pu = into.pu; o.pf = into.pf; o.shift = into.shift; o.trunk = into.trunk;
   o.headUp = into.headUp; o.gazeUp = into.gazeUp; o.headYaw = into.headYaw; o.lean = into.lean;
-  o.twist = into.twist; o.protract = into.protract; o.waist = into.waist; o.spineSide = into.spineSide;
+  o.twist = into.twist; o.protract = into.protract; o.waist = into.waist;
 
   const turn = 2*Math.PI*p;
   if (id === 'dynCircles') {
