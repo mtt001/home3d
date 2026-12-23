@@ -122,3 +122,49 @@ test('turns bow the waist both ways and a stop reverses the starting lean',{skip
     }
   }
 });
+
+test('daybed descent loads the forepaws before the rear and holds the landing', {skip}, async()=>{
+  const T=await import(pathToFileURL(modulePath).href);
+  const {makeDogRig}=await import('./dog_rig.js');
+  const {visitPose}=await import('./dog_sofa.js');
+  for(const id of ['狗-1','狗-2']){
+    const {root,update}=makeDogRig(T,{id});
+    const v={seat:{x:889,y:115.25},from:{x:780,y:180},height:42,bedAngle:0,phase:'downhill',age:0,exit:2.6,landing:2.6-Math.PI};
+    const pad=(front)=>new T.Vector3((id==='狗-1'?24:23)*(front?.045:-.023),-42*.401,0)
+      .applyMatrix4(root.getObjectByName((front?'front':'rear')+'-near-hip').matrixWorld);
+    let mark,raised,rest;
+    for(let k=0;k<50;k++){
+      const p=visitPose(v,1/60,false,false)??{...v.from,state:'stand',heading:2.6};
+      root.position.y=p.elevation||0;
+      update(1/60,p);root.updateMatrixWorld(true);
+      if(k===26){mark=pad(true);raised=pad(false).y;}
+      if(k>26&&k<37)assert.ok(mark.distanceTo(new T.Vector3(pad(true).x,mark.y,pad(true).z))<.15);
+      if(k===39)rest=pad(false).y;
+    }
+    assert.ok(raised>rest+2,id+' rear feet should still be raised');
+  }
+});
+
+test('downstairs each supporting pad samples its own tread and keeps its horizontal mark',{skip},async()=>{
+  const T=await import(pathToFileURL(modulePath).href);
+  const {makeDogRig}=await import('./dog_rig.js');
+  const {root,update}=makeDogRig(T,{id:'狗-1'});
+  const hips=NAMES.map(n=>root.getObjectByName(n+'-hip')),last=[];
+  let queries=0,held=0,peak=0;
+  const pawFloor=x=>{queries++;return -8*Math.floor(x/25)};
+  for(let k=0;k<240;k++){
+    const x=k*1.25;
+    root.position.y=-.32*x+4;
+    root.rotation.order='YZX';root.rotation.z=-.3;
+    update(1/60,{x,y:0,state:'walk',heading:0,phase:2*Math.PI*x/35,speed:75,pawFloor});
+    root.updateMatrixWorld(true);
+    hips.forEach((h,i)=>{
+      if(!root.userData.pawContacts[i]){last[i]=null;return;}
+      const p=new T.Vector3(24*(i<2?.045:-.023),-42*.401,0).applyMatrix4(h.matrixWorld);
+      if(last[i]){held++;peak=Math.max(peak,Math.hypot(last[i].x-p.x,last[i].z-p.z));}
+      last[i]=p;
+    });
+  }
+  assert.ok(queries>500&&held>100);
+  assert.ok(peak<1,'support slide '+peak);
+});

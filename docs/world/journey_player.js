@@ -494,6 +494,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     footing.at(sx+dx*SOLE_CM,sz+dz*SOLE_CM,offset,true),footing.at(sx-dx*SOLE_CM,sz-dz*SOLE_CM,offset,true));
   footing.floor=(sx,sz)=>footing.sole(sx,sz,footing.offset,footing.dx,footing.dz);
   footing.tread=Object.assign((sx,sz)=>footing.floor(sx+cx,sz+cy)-footing.tread.y,{y:0,solve:true,most:0});
+  const pawFloor=(x,z)=>footing.dogSole(x+cx,z+cy);
   footing.dogSole=(sx,sz)=>footing.sole(sx,sz,0,dogFace[0],dogFace[1]);
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5}),ownerTurn=createHeadingSmoother({rate:14});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
@@ -718,10 +719,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       rig.root.position.set(dx-cx,footY,dz-cy);
       if(onGround)dogPositions[i]=[dx,footY,dz];
       const viewTarget=focus?new T.Vector3(focus[0]-cx,focus[1]+30,focus[2]-cy):undefined;
-      rig.update(dt,{heading:faceYaw,viewTarget,
+      // Solve pad contacts in the same tilted frame that is drawn.
+      rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
+      const onSteps=onGround&&onStairsAt?.(footing.x+dx/100,footing.z+dz/100);
+      rig.update(dt,{heading:faceYaw,viewTarget,pawFloor:onSteps?pawFloor:null,
         state:gaitState(free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',gait),
         speed:gait.speed,phase:gait.phase,stride:gait.stride});
-      rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
       // The harness goes on under the owner's hands, just before the rope, and comes off with it.
       rig.root.userData.setHarness?.(free.leash>0||s.type==='leash-attach'&&s.t>=.18);
       tips.push(worldDogTip(T,rig.root));

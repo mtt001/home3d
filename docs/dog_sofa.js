@@ -34,7 +34,7 @@ export function sofaSeats(f,version){
       Math.abs(z-bz)<=Math.min(d,f.d/3)/2&&Math.abs(x-bx)<=w/2)
       .map(([, ,bz])=>38+blanketThickness(bz)/2)):f.h*.5;
     const approach=bed?sofaPoint(f,-f.w/2-42,along*.12):sofaPoint(f,x,f.d/2+42);
-    return {itemId:f.id,key:f.id+':'+i,seat:sofaPoint(f,x,z),height:top+(f.elev||0),approach};
+    return {itemId:f.id,key:f.id+':'+i,seat:sofaPoint(f,x,z),height:top+(f.elev||0),bedAngle:bed?f.angle||0:null,approach};
   });
 }
 const angle=(p,q)=>Math.atan2(q.y-p.y,q.x-p.x);
@@ -95,10 +95,21 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const flight=v.phase==='jump'||downhill;
   const progress=flight?v.age/(downhill?descent:.62):0;
   // The hind legs extend while the dog is still close to the edge on descent.
-  const travel=t*t*(3-2*t);
+  // Arrive over the landing mark before extending the forelegs. On the
+  // daybed, take the open diagonal between the armchair and folding chair.
+  const travel=downhill?1-smooth(progress/.9):smooth(t);
+  let bendX=0,bendY=0;
+  if(downhill&&v.bedAngle!=null){
+    const c=Math.cos(v.bedAngle),s=Math.sin(v.bedAngle);
+    const along=(v.seat.y-v.from.y)*c-(v.seat.x-v.from.x)*s;
+    // Clear the tray before curving past the chair, in mattress coordinates.
+    const bend=along*(1-smooth((progress-.16)/.63)-travel);
+    bendX=-s*bend;bendY=c*bend;
+  }
+  const air=downhill?Math.max(0,1-progress/.9):t;
   return {seatKey:v.key,airborne:flight&&!v.waiting,flight:progress,load:v.phase==='crouch'?Math.sin(Math.min(1,v.age/.44)*Math.PI*.62):0,
-    x:v.from.x+(v.seat.x-v.from.x)*travel,y:v.from.y+(v.seat.y-v.from.y)*travel,
-    elevation:v.height*t+4*42*t*(1-t),sofa:v.phase,loaf:!!v.loaf,heading:v.heading,
+    x:v.from.x+(v.seat.x-v.from.x)*travel+bendX,y:v.from.y+(v.seat.y-v.from.y)*travel+bendY,
+    elevation:v.height*air+4*(downhill?32:42)*air*(1-air),sofa:v.phase,loaf:!!v.loaf,heading:v.heading,
     state:v.phase==='street'?'sit':v.phase==='sleep'?'down':(v.phase==='watch'||v.phase==='perch')?'sit':'stand',
     speed:0,standImmediate:false,playArrived:false,excitement:v.watch?.26:.04,role:null};
 }

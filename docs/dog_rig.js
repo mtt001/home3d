@@ -789,6 +789,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // a short recovery step instead of teleporting the planted pad.
   const recovery=legs.map(()=>({t:0,offset:new THREE.Vector3()}));
   const contacts=root.userData.pawContacts=[false,false,false,false];
+  const landPads=legs.map(()=>new THREE.Vector3());
   const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
   const rollUp=new THREE.Vector3(),rollInverse=new THREE.Matrix4();
@@ -919,10 +920,15 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.standImmediate)stepTurn=0;
     if(stepTurn>.001)turned-=clamp(turnRate,-7,7)*dt;
     if(onSpot)standTime=0;
-    if(wasFlying&&!flying){impact=LAND;for(const ear of earFlop)ear.az.v-=3.5;}
-    wasFlying=flying;
+    const descending=pose.sofa==='downhill'&&flying;
+    const inAir=flying&&(!descending||flight<.9);
+    const touchdown=wasFlying&&!inAir;
+    if(touchdown){impact=LAND;for(const ear of earFlop)ear.az.v-=3.5;}
+    wasFlying=inAir;
     const landed=impact>0?1-impact/LAND:0,pulse=(a,b)=>landed>a&&landed<b?Math.sin(Math.PI*(landed-a)/(b-a)):0;
     const foreGive=impact>0?pulse(0,.65):0,hindGive=impact>0?pulse(.3,1):0;
+    const downhill=stairsBlend*smoothstep(8,30,-climbRate);
+    const cushion=downhill*Math.max(0,Math.sin(gait-Math.PI/2))**4;
     impact=Math.max(0,impact-dt);
     moveBlend+=((moving?1:0)-moveBlend)*(dt>0?1-Math.exp(-dt*8):0);
     if(pose.standImmediate) moveBlend=stairsBlend=0;
@@ -1016,8 +1022,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     root.userData.pitchLean=lean;
     const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022+.068*gallop*Math.sin(gait-.4)-poseBlend.bodyZ)*moveBlend+climbPitch+lean;
     // The chest dips first (nose down), then the rear catches up and the back settles.
-    setBodyPose(poseBlend.bodyY-.95*curl+Math.sin(elapsed*1.65)*h*(.004+curl*.01)+trotBounce-(foreGive+hindGive)*h*.04,
-      bodyZ+(hindGive-foreGive)*.09);
+    setBodyPose(poseBlend.bodyY-.95*curl+Math.sin(elapsed*1.65)*h*(.004+curl*.01)+trotBounce-(foreGive+hindGive+cushion*.7)*h*.045,
+      bodyZ+(hindGive-foreGive-cushion*.5)*.09);
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
     const spineFlex=Math.sin(gait+.9)*(.03+.025*trot)*moveBlend;   // lateral spine flex: shoulders and pelvis counter-rotate in a trot
     const bob=Math.sin(gait*2+.7)*h*.011*moveBlend;
@@ -1166,9 +1172,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const step=recovery[i];
       const onFoot=moving&&stepTurn<.1&&moveBlend>.3&&!flying&&!crouch&&folded<.01;
       if(!onFoot){contacts[i]=false;step.t=0;continue;}
-      const drop=soleDrop(i,legs[i].swing),floorY=root.position.y+.1;
+      const drop=soleDrop(i,legs[i].swing);
       hip.updateMatrix();
       paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
+      // Query the tread under the planted pad, not under the moving chest.
+      const lock=locks[i],sample=contacts[i]&&planted?lock:paw;
+      const ground=pose.pawFloor?.(sample.x,sample.z);
+      const floorY=root.position.y+.1+(Number.isFinite(ground)?clamp(ground-root.position.y,-10,10):0);
       if(!planted&&!legs[i].edge){
         contacts[i]=false;step.t=0;
         // A swinging paw clears the ground.
@@ -1176,7 +1186,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         if(under>0){targetPaw.copy(paw);targetPaw.y+=under;hip.position.add(targetPaw.applyMatrix4(toBody).sub(paw.applyMatrix4(toBody)));}
         continue;
       }
-      const lock=locks[i];
       if(contacts[i]&&(lock.x-paw.x)**2+(lock.z-paw.z)**2>30){
         // At high cadence the next frame is already in swing. Lift before
         // releasing a stretched support rather than dragging the toe after it.
@@ -1194,7 +1203,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       contacts[i]=true;
       lock.y=floorY+drop+(legs[i].edge?1.5*legs[i].support:0);
       targetPaw.copy(lock).applyMatrix4(toBody);
-      step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,6);
+      step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,pose.pawFloor?11:6);
       hip.position.add(step.offset);
     }
     // The seat elevation is already on root. Keep the pads still as the
@@ -1222,8 +1231,23 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           const gap=(surface-minLegY(hip))/vertical;
           // Reach forward first; rear paws stay tucked a little longer.
           const contact=flying?1-smoothstep(0,.24,flight)+smoothstep(front?.74:.89,front?.94:1,flight):1;
+          // The front pads take the load first. Unfold the hocks onto the
+          // floor as the chest compresses, even on a coarse simulation step.
+          if(!front&&((descending&&flight>.6)||impact>0))hip.position.y+=3*(1-smoothstep(0,.31,landed))*contact;
           hip.position.y+=gap*contact*(hip===legs[3].hip?1-scratch:1);
         }
+      }
+    }
+    if(!moving&&impact>0){
+      // Keep the forepads fixed while the elbows yield. Hind feet take
+      // their mark only after the hocks open. Release on the next stride.
+      for(let i=0;i<4;i++){
+        const {hip,front}=legs[i],mark=landPads[i];
+        hip.updateMatrix();
+        paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
+        if(touchdown||(!front&&landed<.31))mark.copy(paw);
+        targetPaw.copy(mark).setY(paw.y).applyMatrix4(toBody).sub(paw.applyMatrix4(toBody)).clampLength(0,4);
+        hip.position.addScaledVector(targetPaw,1-smoothstep(.6,1,landed));
       }
     }
     if(!moving&&['stretch','belly','scratch','nest'].includes(pose.activity)){
