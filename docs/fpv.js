@@ -1179,11 +1179,19 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       const x=anchor.x-cx,z=anchor.y-cy;
       // Behind him the hand and her head are hidden: look from the side while he pets her.
-      const pet=smartCamera&&!steering&&!hold&&!life.pose&&!seated&&!exState.active&&playActor?.gesture?.look;
+      const pet=smartCamera&&!life.pose&&!seated&&!exState.active&&playActor?.gesture?.look;
       if(!pet)petView=undefined;
-      else if(petView===undefined)petView=petShot(anchor,pet,(aim,dx,dz)=>formClip({x:aim.x-cx,y:aim.y,z:aim.z-cy},dx,dz));
-      if(petView)view={...view,dx:petView.eye.x-anchor.x,y:petView.eye.y,dz:petView.eye.z-anchor.y,
-        targetX:petView.aim.x-anchor.x,targetY:petView.aim.y,targetZ:petView.aim.z-anchor.y};
+      else if(petView===undefined){
+        // A view the viewer has already chosen stays.
+        const clear=(aim,dx,dz)=>formClip({x:aim.x-cx,y:aim.y,z:aim.z-cy},dx,dz);
+        petView=steering||hold?null:petShot(anchor,pet,clear);
+        if(petView)petView.clear=clear;
+      }
+      if(petView){
+        const shot=OrbitGeometry.orbitShot?.(petView,orbit.state,petView.clear)??petView;
+        view={...view,dx:shot.eye.x-anchor.x,y:shot.eye.y,dz:shot.eye.z-anchor.y,
+          targetX:shot.aim.x-anchor.x,targetY:shot.aim.y,targetZ:shot.aim.z-anchor.y};
+      }
       lensEye.set(x+view.dx,view.y,z+view.dz);
       lensAim.set(x+view.targetX,view.targetY,z+view.targetZ);
       // Two-finger pan slides the camera sideways / up without turning it.

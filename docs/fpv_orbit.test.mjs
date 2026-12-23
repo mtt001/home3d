@@ -126,3 +126,16 @@ test('right-drag and shift-drag pan the follow view without orbiting or tapping 
   canvas.fire('pointerup', pointer(3, 10, 10, {button:2}));
   assert.deepEqual(taps, []);
 });
+
+test('a fixed shot is turned from where it stands, the same way round as the follow camera',async()=>{
+  const {orbitShot,followPose}=await import('./fpv_orbit.js');
+  const shot={eye:{x:165,y:128,z:0},aim:{x:0,y:62,z:0}},still=orbitShot(shot,{});
+  for(const k of ['x','y','z'])assert.ok(Math.abs(still.eye[k]-shot.eye[k])<1e-6,k);
+  const small=orbitShot(shot,{yaw:.05}).eye;
+  assert.ok(Math.hypot(small.x-shot.eye.x,small.z-shot.eye.z)<10,'no jump');
+  const near=orbitShot(shot,{scale:2}).eye;
+  assert.ok(Math.abs(Math.hypot(near.x,near.y-62,near.z)*2-Math.hypot(165,66))<1e-6);
+  const follow=yaw=>{const v=followPose({point:{x:0,y:0},yaw:0,seated:false,orbit:{yaw,pitch:0,scale:1},walls:[]});return Math.atan2(v.dx,v.dz);};
+  const turned=orbitShot({eye:{x:0,y:128,z:165},aim:shot.aim},{yaw:.2}).eye;
+  assert.ok(Math.sign(Math.atan2(turned.x,turned.z))===Math.sign(follow(.2)-follow(0)));
+});

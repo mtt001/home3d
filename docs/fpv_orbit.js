@@ -91,6 +91,14 @@ export function wallFraction(walls, point, dx, dz, softenEnds = false) {
   return limit;
 }
 
+/** A fixed shot the viewer turns, tilts and zooms from where it stands: the lens goes round its own aim
+ * by the same orbit as the follow camera, instead of cutting back to him first. */
+export function orbitShot({eye,aim},{yaw=0,pitch=0,scale=1},clip=()=>1){
+  const x=eye.x-aim.x,y=eye.y-aim.y,z=eye.z-aim.z,radius=Math.hypot(x,y,z)||1;
+  const angle=Math.atan2(x,z)-yaw,tilt=clamp(Math.asin(y/radius)+pitch,.04,1.13),far=radius/clamp(scale,.5,2.4);
+  const flat=far*Math.cos(tilt),dx=Math.sin(angle)*flat,dz=Math.cos(angle)*flat,free=clip(aim,dx,dz);
+  return {aim,eye:{x:aim.x+dx*free,y:aim.y+far*Math.sin(tilt),z:aim.z+dz*free}};
+}
 export function followPose({point,yaw,seated,safePoint,seatOffset=0,orbit,walls,smartCamera=true}) {
   const tv = seated && !safePoint;
   // Beside the viewer, not through the lift lobby behind the sofa.
