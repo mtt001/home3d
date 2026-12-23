@@ -63,10 +63,15 @@ export function leadClearance(index,metres,sight,ground,context){
 
 export function createLeadView(clear){
   let current,slot=-1,shot=null,last=0,cancelled=false,blend=0,held=0;
-  function frame(view,x,y,z,w,angle){
+  function frame(view,x,y,z,w,angle,guard=false){
     const r=Math.hypot(view.camera[0]-x,view.camera[2]-z)*(1-w)+radius(1)*w;
-    view.camera[0]=x-r*Math.cos(angle);
-    view.camera[2]=z-r*Math.sin(angle);
+    const eyeX=x-r*Math.cos(angle),eyeZ=z-r*Math.sin(angle);
+    if(guard&&!clear(x,z,eyeX,eyeZ)){
+      cancelled=true;last=0;
+      return view;
+    }
+    view.camera[0]=eyeX;
+    view.camera[2]=eyeZ;
     view.camera[1]+=(y+158-view.camera[1])*w;
     view.target[0]+=(x-view.target[0])*w;
     view.target[1]+=(y+91-view.target[1])*w;
@@ -93,13 +98,8 @@ export function createLeadView(clear){
       const w=weight(time-shot.start),[x,y,z]=s.position;
       const turn=shot.heading-heading;
       last=w*(shot.angle+Math.atan2(Math.sin(turn),Math.cos(turn)));
-      const r=Math.hypot(view.camera[0]-x,view.camera[2]-z)*(1-w)+radius(1)*w;
-      if(!clear(x,z,x-r*Math.cos(heading+last),z-r*Math.sin(heading+last))){
-        cancelled=true;last=0;
-        return view;
-      }
       blend=w;
-      return frame(view,x,y,z,w,heading+last);
+      return frame(view,x,y,z,w,heading+last,true);
     }
   };
 }

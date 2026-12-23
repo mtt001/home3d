@@ -23,7 +23,7 @@ export function posture(sara,uniforms){
     uniforms.sleep.value=sleep;
     // The head lags the shoulders by a fraction of a stride. Counterbalance
     // with the tail, then lay the muzzle across the tucked paws at rest.
-    head.position.y+=h*(.028*stride*Math.sin(2*gait-.4)-.19*rest+0*sleep);
+    head.position.y+=h*(.028*stride*Math.sin(2*gait-.4)-.19*rest);
     head.rotation.z+=.061*stride*Math.sin(2*gait-1.2)-.22*rest;
     tail.rotation.y-=.41*stride*Math.sin(gait-.54);
     tail.rotation.z+=.24*stride*Math.cos(gait-.46)+.27*rest;

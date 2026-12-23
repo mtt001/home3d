@@ -4,7 +4,7 @@
 import { solveTwoBone } from './avatar_rig.js';
 
 // Scenes that otherwise hold the trunk still for more than a few seconds. `from`: scene seconds
-// before which the choreography still owns him. `breath`: asleep, nothing but breathing.
+// before which the choreography still owns him. `breath`: only breathing here; life_seated handles seated gestures.
 export const ALIVE = { wake: { from: 5 }, pad: { breath: true }, read: { breath: true }, desk: { breath: true }, tv: { breath: true }, sleep: { breath: true, from: 6 } };
 
 const ease = (x) => { const k = x < 0 ? 0 : x > 1 ? 1 : x; return k * k * (3 - 2 * k); };
