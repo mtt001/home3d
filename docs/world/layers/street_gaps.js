@@ -157,13 +157,16 @@ export function streetGaps(context){
   };
   // All panels share the existing front InstancedMesh. Use one grade per
   // chassis so the roof, lights and windows stay aligned on the uphill bend.
+  let slot=0;
   for(const [index,c] of plan.cars.entries()){
     const suv=!c.covered&&index%3===1;
     const paint=c.covered?0xb9bfc2:c.color, glass=c.covered?0xb1b6b9:0x293c49;
     const height=a=>ground(c.x+c.tx*a,c.z+c.tz*a);
     const pitch=Math.atan2(height(1.4)-height(-1.4),2.8);
     const base=t.gradeCm+100*((height(1.4)+height(-1.4))/2-t.altitude);
+    Object.assign(c,{y:(base-t.gradeCm)/100+t.altitude,pitch,start:slot,count:0});
     const panel=(a,b,y,len,w,h,tint,tilt=0)=>{
+      slot++;c.count++;
       const u=a*Math.cos(pitch)-y*Math.sin(pitch);
       const [x,z]=t.worldToPlan(c.x+c.tx*u-c.tz*b,c.z+c.tz*u+c.tx*b);
       const mid=base+100*(y*Math.cos(pitch)+a*Math.sin(pitch));

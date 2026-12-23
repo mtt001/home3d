@@ -202,6 +202,7 @@ export function trafficLayer(){
       const life=planStreetLife(c.data,home,routeSegments(c)),lifeGeometry=life.scooters.length?vehicleModel(T,'scooter'):null;
       const lifeMeshes=buildStreetLifeMeshes(T,life,createStreetContact(c.data,c.ground),lifeGeometry);
       lifeMeshes.forEach(m=>root.add(m));
+      root.userData.parkingMesh=lifeMeshes.find(m=>m.isInstancedMesh&&m.userData.streetLife);
       root.userData.life={plan:life,meshes:lifeMeshes};
       root.userData.lights=lights;
       root.userData.animate=animate;

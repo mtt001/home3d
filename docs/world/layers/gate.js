@@ -111,7 +111,10 @@ export function gateLayer() {
       for(const it of layout.items)if(it.parkedCar)it.finish='parkedCar';
       context.frontageSight=frontageSight(layout.items);
       const made = buildMeshes(T, group, layout, {...palette,parkedCar:palette.front});
-      for(const m of made)if(m.name==='detail parkedCar')fadeObstruction(parkedDetail(m.material,false));
+      for(const m of made)if(m.name==='detail parkedCar'){
+        fadeObstruction(parkedDetail(m.material,false));
+        group.userData.parkingMesh=m;group.userData.carSlots=context.parkedBays;
+      }
       for(const m of made)if(m.name==='detail paving')verge.wetVerge?.(m.material,t.gradeCm);
       // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
       for (const m of made) if (m.name === 'detail lamp'||m.name === 'detail frontLamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);

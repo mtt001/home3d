@@ -169,6 +169,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     overlay.style.cssText='position:absolute;left:8px;top:8px;z-index:5;pointer-events:none;background:#17232ddd;color:white;padding:8px;border-radius:6px;font:12px monospace';
     overlay.hidden=true; document.getElementById('stage').append(overlay);
   }
+  let parking=null;
   let world=null, pending=null, enabled=false, saved=null, raf=0, last=0, frames=0, fps=0, mobilitySignals=null;
   let streamX=Infinity,streamZ=Infinity,warming=false,backlog=false,frameBudget=STREAM_BUDGET_MS,preferenceTouched=false,homeOverview=false;
   const root=new THREE.Group(); root.name='Outdoor world'; root.visible=false; scene.add(root);
@@ -221,6 +222,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     // built after the loading label clears, as a streaming backlog.
     const lazy=layer=>({...layer,lazy:true});
     world=new World({root,context});
+    context.parkingFactory=(await import('./layers/near_vehicles.js')).closeParking;
     world.addLayer(skyLayer({scene,camera,cx,cy})).addLayer(terrainLayer()).addLayer(roadsLayer())
       .addLayer(buildingsLayer()).addLayer(waterLayer()).addLayer(treesLayer())
       .addLayer(homeShellLayer({isTowerMode})).addLayer(shopfrontLayer()).addLayer(lobbyLayer({scene,cx,cy,isTowerMode})).addLayer(lobbyGuardLayer({camera,cx,cy}))
@@ -310,6 +312,8 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
       const wet=Number(streetRain.value==='rain');
       WET.value+=(wet-WET.value)*(1-Math.exp(-dt*2));
     }
+    if(world.context.journeyOutdoor&&!parking)parking=world.context.parkingFactory(THREE,world);
+    if(parking){camera.getWorldDirection(pos);parking.tick(x,z,pos.x,pos.z);}
     world.animate(dt);
     frames++;
     if(!tick.sample)tick.sample=now;
@@ -320,6 +324,7 @@ export async function installWorld({THREE,scene,camera,controls,renderer,model,c
     enabled=value; button.setAttribute('aria-pressed',String(value));
     if(!value){
       loading.hidden=true;
+      parking?.dispose();parking=null;
       warming=false;cancelAnimationFrame(raf); world?.setEnabled(false); root.visible=false; setHomeDetail(true);
       streamX=Infinity;streamZ=Infinity;backlog=false;
       onEnabledChange(false);

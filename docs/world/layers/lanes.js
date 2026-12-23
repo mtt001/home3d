@@ -851,6 +851,7 @@ export function lanesLayer(){
         mesh.instanceMatrix.needsUpdate=true;
         if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
         mesh.computeBoundingSphere?.();
+        group.userData.parkingMesh=mesh;
         group.add(mesh);
       }
       group.userData.scooters=content.scooters;
