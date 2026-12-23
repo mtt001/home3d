@@ -945,6 +945,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     body.position.y+=stairs.rise*w0/Math.max(.5,Math.cos(root.rotation.z));
     body.updateWorldMatrix(true,false);
     dxn=Math.cos(-root.rotation.y);dzn=Math.sin(-root.rotation.y);
+    const exact=[false,false,false,false];
     for(let i=0;i<4;i++){
       const leg=legs[i].hip,px=w*(legs[i].front?.045:-.023),drop=soles[i].drop[6];
       if(pairs){
@@ -952,6 +953,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         solePoint.copy(baseHip[i]).applyMatrix4(body.matrixWorld);
         const along=pair.q-(solePoint.x*dxn+solePoint.z*dzn),down=solePoint.y-(pair.paw+drop+len*.28*pair.lift);
         stairs.angle[i]=toward(stairs.angle[i],clamp(Math.atan2(along,Math.max(1,down))-root.rotation.z-body.rotation.z,legs[i].front?-.95:-STAIR_KICK,.95),9);
+        // The paw really is on its print when neither limit nor pace is holding the leg back.
+        exact[i]=Math.abs(stairs.angle[i]-(Math.atan2(along,Math.max(1,down))-root.rotation.z-body.rotation.z))<.2&&
+          Math.abs(stairs.size[i]-Math.hypot(along,down)/len)<.2;
         // Legs keep their length: they only fold.
         stairs.size[i]=toward(stairs.size[i],clamp(Math.hypot(along,down)/len,.55,1),4);
       }
@@ -967,7 +971,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         if(!(under>1)||leg.scale.y<=.55)break;
         leg.scale.y=Math.max(.55,leg.scale.y-under/(len*Math.max(.5,Math.cos(leg.rotation.z+root.rotation.z+body.rotation.z))));
       }
-      if(w0>.5)marked[i]=contacts[i]=false;
+      // Footsteps and contact shadows follow: a paw is down while its pair stands on a tread.
+      if(w0>.5){marked[i]=false;contacts[i]=!!pairs&&w0>.9&&pairs[i<2?0:1].lift===0&&exact[i];}
     }
   }
   const update=(dtSeconds=0,pose={})=>{
@@ -1407,10 +1412,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const leg=legs[i].hip,dx=leg.position.x-baseHip[i].x,dz=leg.position.z-baseHip[i].z,far=Math.hypot(dx,dz);
       if(far<=HIP_PLAY)continue;
       const over=1-HIP_PLAY/far,px=w*(legs[i].front?.045:-.023),long=h*.401*leg.scale.y;
-      const c=Math.cos(leg.rotation.z),n=Math.sin(leg.rotation.z),x=px*c+long*n+dx*over,y=px*n-long*c;
-      leg.scale.y=Math.min(1.16,leg.scale.y*Math.sqrt(Math.max(.01,x*x+y*y-px*px))/long);
-      leg.rotation.z=Math.atan2(y,x)-Math.atan2(-h*.401*leg.scale.y,px);
-      leg.rotation.x=clamp(leg.rotation.x-Math.atan2(dz*over,-y),-.5,.5);
+      // Where the pad is from the joint now, plus what the slide loses (leg order: tilt x, then swing z).
+      const c=Math.cos(leg.rotation.z),n=Math.sin(leg.rotation.z),low=px*n-long*c;
+      const x=px*c+long*n+dx*over,y=low*Math.cos(leg.rotation.x),z=low*Math.sin(leg.rotation.x)+dz*over;
+      const down=-Math.hypot(y,z),length=Math.sqrt(Math.max(1,x*x+down*down-px*px));
+      leg.scale.y=Math.min(Math.max(1.2,leg.scale.y),length*leg.scale.y/long);
+      leg.rotation.x=Math.atan2(-z,-y);
+      leg.rotation.z=Math.atan2(down,x)-Math.atan2(-h*.401*leg.scale.y,px);
       leg.position.x-=dx*over;leg.position.z-=dz*over;
     }
     // Starting, stopping and cornering blend the stride in and out; a tilted paw
