@@ -24,7 +24,7 @@
 #stage .six .now span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #stage .six .now strong{white-space:nowrap}
 #stage .six :is(.now span,.transport button+button){border-left:1px solid #18342f36;border-radius:0;padding-left:16px;margin-left:5px}
-#stage .six .transport{right:0}
+#stage .six .transport{right:0;margin-right:64px}
 #stage .six .transport button:last-child{color:#93391d}
 #stage .six section{display:flex;flex-direction:column;right:0;top:74px;max-height:calc(100% - var(--btn) - 108px);width:min(355px,31%);padding:14px 18px;overflow:hidden}
 #stage .six section.left{left:0;right:auto}

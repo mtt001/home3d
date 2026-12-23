@@ -30,6 +30,8 @@ async function checkForUpdate() {
 }
 
 async function reloadLatest() {
+  if (reloadLatest.started) return;
+  reloadLatest.started = true;
   for (const b of buttons) b.classList.add('spinning');
   const sha = await readSha();
   const url = new URL(location.href);
@@ -42,6 +44,10 @@ async function reloadLatest() {
   location.replace(url.toString());
 }
 
-for (const b of buttons) b.addEventListener('click', reloadLatest);
+for (const b of buttons) b.addEventListener('click', event => {
+  event.preventDefault();
+  event.stopPropagation();
+  reloadLatest();
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
 setInterval(() => { if (!document.hidden) checkForUpdate(); }, 5 * 60 * 1000);
