@@ -818,6 +818,18 @@ export function makeDogBrain(model, items) {
   }
 
   // Play uses exactly the same clearance grid and waypoint follower as roaming.
+  // Swept space for the kneeling owner, forearms and dog. Use the current
+  // rotated footprints so moving furniture also moves the exclusion zone.
+  function petClear(owner,dog){
+    for(const f of items){
+      if(f.category!=='daybed'&&f.category!=='lvtable')continue;
+      for(let j=0;j<=10;j++){
+        const u=j/10;
+        if(pointInItem(owner.x+(dog.x-owner.x)*u,owner.y+(dog.y-owner.y)*u,f,j<7?26:20))return false;
+      }
+    }
+    return true;
+  }
   function playPoint(p) {
     const cell=cellOf(p);
     const n=cell&&nav.componentOf?.get(cell.id)===0?cell:nearestNavigable(p);
@@ -1322,5 +1334,5 @@ export function makeDogBrain(model, items) {
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return agents.some(a=>a.nextAction==='pair');},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
-    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,playPoint,playMove,playHold,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,playPoint,playMove,playHold,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

@@ -120,3 +120,10 @@ test('the dog that waits is moved off the spot where the petted one sits',()=>{
   const [a,b]=brain.poses;
   assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>45,`apart: ${a.x},${a.y} ${b.x},${b.y}`);
 });
+
+test('kneeling and stroke corridor clear the rotated coffee table and daybed',()=>{
+  const {brain}=setup();
+  assert.equal(brain.petClear({x:830,y:300},{x:764,y:300}),true);
+  assert.equal(brain.petClear({x:735,y:246},{x:735,y:180}),false);
+  assert.equal(brain.petClear({x:817,y:275},{x:845,y:215}),false);
+});

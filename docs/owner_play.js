@@ -173,7 +173,7 @@ export function createPlayPose(T,root,parts,legs=null){
         // Down her cheek and neck the hand closes more, to lie round the curve.
         const round=clamp01(.6-play.normal.y);
         handFrame(s.hand,ta.normalize().addScaledVector(tb,.12+.2*round),tb);
-        s.grip=.34+.2*round+.08*Math.sin(age*5.3);
+        s.grip=.34+.30*round+.055*Math.sin(age*5.3);
       }else{handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));s.grip=.25;}
       s.contact=contacts.face;s.oriented=true;
       if(legs?.thighTop&&count<slots.length){
@@ -204,6 +204,7 @@ export function createPlayPose(T,root,parts,legs=null){
     right.set(1,0,0).applyQuaternion(rootQ);
     forward.set(0,0,-1).applyQuaternion(rootQ);
     if(play.lean>0)leanOut(Math.min(1,play.lean));
+    stroking=play.phase==='pet'&&!!play.normal;
     if(play.phase)dogPlay(play);
     for(const r of play.reaches||[]){
       if(count>=slots.length||!r?.target||!(r.weight>0))continue;
@@ -258,7 +259,9 @@ export function createPlayPose(T,root,parts,legs=null){
       }
     }
   }
-  const opts={weight:1,hand:null,contact:null,elbowOut:0};
+  const opts={weight:1,hand:null,contact:null,elbowOut:0,relax:0};
+  const wristQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3();
+  let stroking=false;
   function solve(){
     for(let i=0;i<count;i++){
       const s=slots[i];
@@ -266,7 +269,22 @@ export function createPlayPose(T,root,parts,legs=null){
       // forearm runs through the bent-over waist.
       if(s.rest)legs.thighTop(0,s.goal,6.8,.75).addScaledVector(right,-5);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
+      opts.relax=stroking?.48:0;
       s.error=arms.reachTo(s.goal,s.side,opts).error;
+      if(stroking&&s.weight>0&&s.oriented){
+        // Fit the hand to the actual crouched forearm. Rotate about the
+        // contact point, solving again for the displaced wrist.
+        const limb=arms.sides[s.side];
+        at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+        digits.set(0,1,0).applyQuaternion(s.hand);
+        const angle=digits.angleTo(line),limit=s.rest?.43:.52;
+        if(angle>limit){
+          wristQ.setFromUnitVectors(digits,line);
+          q.identity().slerp(wristQ,1-limit/angle);
+          s.hand.premultiply(q);
+          s.error=arms.reachTo(s.goal,s.side,opts).error;
+        }
+      }
     }
   }
   // Measure reach once in the standing bind pose. The first pet or

@@ -49,6 +49,7 @@ export function createDogPlay(){
   const bark=(id,times)=>globalThis.CustomEvent&&globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bark',times}}));
   const dog=()=>pack[0];
   const set=s=>{
+    if(s==='pet'&&brain.petClear?.(owner,dog())===false){stop();return;}
     phase=s;age=0;if(!s)soloPet=false;
     if(s&&s!=='call'&&globalThis.dispatchEvent&&globalThis.CustomEvent)
       globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s,recall:s==='come'&&mode==='call'?pack.map(p=>p.id):null}}));
@@ -94,6 +95,7 @@ export function createDogPlay(){
       for(let i=0;i<(waiting.length?48:24);i++){
         const far=i>=24,a=dir+side*(.62+i*Math.PI/12),p=brain.playPoint(along(owner,a,far?100:mode==='pet'?PET_REACH:62));
         if(!inside(p)||dist(p,owner)<36||dist(p,owner)>(far?108:79)||slots.some(q=>dist(q,p)<53))continue;
+        if(mode==='pet'&&brain.petClear?.(owner,p)===false)continue;
         const score=60*Math.cos(a-dir-side*.72)-(mode==='fetch'?Math.max(0,75-dist(p,goal)):0)
           -(far?130:0)-(waiting.some(d=>dist(d,p)<60)?300:0);
         if(score>best){pick=p;best=score;}
@@ -124,12 +126,15 @@ export function createDogPlay(){
     }
     if(action==='touch'){
       const target=dogs.find(p=>withinReach(owner,p,brain));
-      if(!target||!brain.playHold(target.id,aim(target,owner),'sit'))return false;
+      if(!target)return false;
       pack=[target];mode='pet';
       // Too near or too far for a soft hand: she comes to where he can reach her.
       const seat=brain.playPoint(along(owner,aim(owner,target),PET_REACH));
       const move=Math.abs(dist(owner,target)-PET_REACH)>10&&seat&&Math.abs(dist(owner,seat)-PET_REACH)<10;
       const spot=move?seat:target;
+      if(brain.petClear?.(owner,spot)===false||!brain.playHold(target.id,aim(target,owner),'sit')){
+        pack=[];return false;
+      }
       // The other one waits beside them, out from under his legs.
       const mate=brain.poses.find(p=>p.id!==target.id&&visible(p.id));
       if(mate&&dist(mate,owner)<170){

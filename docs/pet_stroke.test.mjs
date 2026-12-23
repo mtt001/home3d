@@ -55,3 +55,33 @@ test('a cancel holds him as he is, marked so that walking and sitting wait',()=>
   const g=r.release(0);
   assert.ok(g.releasing);assert.ok(Math.abs(g.bend-.896)<.01,'no step: '+g.bend);
 });
+
+test('both wrists follow the crouch through entry and the neck stroke',{skip:!three},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {avatar,THREE:T,bone}=await load();
+  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+  const {readFileSync}=await import('node:fs');
+  const pos=n=>bone(n).getWorldPosition(new T.Vector3());
+  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+  for(const name of ['maji','sara']){
+    const dog=makeDogRig(T,{id:name==='maji'?'狗-1':'狗-2'});
+    const data=readFileSync(new URL('./assets/dogs/'+name+'-sculpt-v3.glb',import.meta.url));
+    dog.root.userData.mountSculpt(await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),''));
+    const pose={state:'sit',speed:0,x:0,y:-66,heading:Math.PI/2,mood:'pet'};
+    const opt={x:0,z:0,yaw:0,visible:true,dt:1/30,dogs:[pose]};
+    for(let i=0;i<70;i++){dog.update(opt.dt,pose);avatar.update(opt);}
+    const stroke=createPetStroke(T),target=new T.Vector3(),normal=new T.Vector3();
+    stroke.bake(dog.root,pos('upperarmr'));
+    for(let i=0;i<=192;i++){
+      dog.update(opt.dt,pose);dog.root.updateMatrixWorld(true);
+      const age=i/30,bend=ease(age/.9)*ease((PET_TIME-age)/.9);
+      stroke.at(age,target,normal);
+      avatar.update({...opt,play:{phase:'pet',age,bend,weight:bend,hand:petHandWeight(age),target,normal}});
+      for(const side of ['r','l']){
+        const fingers=new T.Vector3(0,1,0).applyQuaternion(bone('palm'+side).getWorldQuaternion(new T.Quaternion()));
+        const angle=pos('palm'+side).sub(pos('lowerarm'+side)).angleTo(fingers)*180/Math.PI;
+        assert.ok(angle<40,name+' '+side+' '+age+' '+angle);
+      }
+    }
+  }
+});

@@ -35,13 +35,14 @@ export function createPetRelease(){
 export function createPetStroke(T){
   const points=new Float32Array(COUNT*3),dirs=new Float32Array(COUNT*3);
   const from=new T.Vector3(),dir=new T.Vector3(),centre=new T.Vector3(),side=new T.Vector3(),q=new T.Quaternion();
+  const surface=new T.Vector3(),inverse=new T.Quaternion(),matrix=new T.Matrix3();
   const ray=new T.Raycaster(),hits=[],meshes=[];
   let head=null;
   function bake(rig,shoulder){
     head=rig.getObjectByName('head');meshes.length=0;
-    rig.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&!/fins|whisk|harness|leg|tail/.test(o.name))meshes.push(o);});
+    rig.traverse(o=>{if(o.isMesh&&o.layers.mask&&!o.isInstancedMesh&&!/fins|whisk|harness|leg|tail/.test(o.name))meshes.push(o);});
     rig.updateMatrixWorld(true);
-    head.getWorldQuaternion(q);
+    head.getWorldQuaternion(q);inverse.copy(q).invert();
     const s=shoulder&&head.worldToLocal(side.copy(shoulder)).z<0?-1:1;
     centre.fromArray(SKULL);head.localToWorld(centre);
     let k=0;
@@ -57,8 +58,17 @@ export function createPetStroke(T){
       // Palm on the coat: just outside the skin, and never far off the skull.
       const r=hits.length?Math.min(10,30-hits[0].distance):6;
       // Under her chin the neck bends about, so he keeps a little further off there.
-      from.copy(centre).addScaledVector(dir,r+.4+Math.max(0,-dirs[i*3+1])*1.2);
+      from.copy(centre).addScaledVector(dir,r+.4+Math.max(0,-dirs[i*3+1])*1.2+1.1*ramp((t-4.1)/.8));
       head.worldToLocal(from).toArray(points,i*3);
+      // Follow the cheek into the neck. Use the skin normal only on the
+      // near surface, so a folded ear cannot flip the palm over.
+      const hit=hits[0];
+      if(t>4.1&&hit?.face){
+        surface.copy(hit.face.normal).applyNormalMatrix(matrix.getNormalMatrix(hit.object.matrixWorld));
+        if(surface.dot(dir)>.25){
+          side.copy(dir).lerp(surface,.58*ramp((t-4.1)/.5)).normalize().applyQuaternion(inverse).toArray(dirs,i*3);
+        }
+      }
     }
   }
   // World point and outward normal of the hand at `age` seconds. `lively` adds a kneading scratch behind the ear.
