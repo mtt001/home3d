@@ -93,7 +93,7 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
   #stage[data-six] .six .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;align-content:start}
   #stage[data-six] .six .who{grid-column:1/-1}
   #stage[data-six] .six .choices>button{min-height:46px;font-size:15px}
-  #stage[data-six] .fpv-hud .workout-panel{top:auto!important;height:auto;max-height:22%!important;right:6px!important;bottom:84px!important}
+  #stage[data-six] .fpv-hud .workout-panel{top:auto!important;height:auto;max-height:22%!important;right:6px!important;bottom:84px!important;width:254px!important;max-width:calc(100% - 12px)}
   #stage[data-six] :is(.command-stack,.home-status){top:68px!important;bottom:auto!important}
 }
 #stage .six .choices p{font-size:max(13px,.76em);grid-column:1/-1}

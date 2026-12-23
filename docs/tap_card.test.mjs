@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {cardActions,placeCard,covers,MAX_CARD} from './tap_card.js';
 import {PREF_KEYS,FOLD_KEY,readFolded,saveFolded,forgetPrefs} from './menu_prefs.js';
 import {furnitureActions} from './home_menu.js';
@@ -58,4 +59,12 @@ test('恢復預設 also brings back the full departure after 略過',()=>{
   const data=new Map([['home3d.journey.leaveSkipped','1']]);
   forgetPrefs({removeItem:k=>data.delete(k)});
   assert.equal(data.size,0);
+});
+test('on a narrow phone the workout panel is wide enough for its tabs and 選單, none behind a sideways slide',()=>{
+  const css=readFileSync(new URL('./home_menu.css',import.meta.url),'utf8');
+  const narrow=css.slice(css.indexOf('@media(max-width:540px) and (orientation:portrait)'));
+  const rule=narrow.match(/#stage\[data-six\] \.fpv-hud \.workout-panel\{[^}]*\}/)[0];
+  const width=+rule.match(/[;{]width:(\d+)px/)?.[1], most=rule.match(/max-width:([^;!}]+)/)[1];
+  assert.ok(width>=252,'健身 拉筋 超慢跑 舒緩 選單 take 236 px, plus the panel edge: '+width);
+  assert.equal(most,'calc(100% - 12px)');
 });

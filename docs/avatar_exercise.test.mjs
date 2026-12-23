@@ -143,7 +143,7 @@ test('wiring: the HUD has a 健身 / 停止健身 button with aria-pressed, fpv.
   assert.match(fpv, /workoutGo:\(id\)/);
   assert.match(fpv, /events\.setAvatarEnabled\(true\)/, 'first person switches to third person');
   assert.match(fpv, /events\.setCrouched\(false\)/, 'stands up first');
-  assert.match(fpv, /workoutSpots\(/);
+  assert.match(fpv, /exerciseSpots\(/);
   assert.match(fpv, /events\.dogViewEnabled\(\)/);
   assert.match(fpv, /exercise:exState\.active/);
   assert.match(fpv, /hud\.update\(\{workout:workoutLabel/);

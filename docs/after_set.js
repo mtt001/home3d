@@ -31,7 +31,8 @@ export function createAfterSet({run,host,clock=Date.now,doc=globalThis.document}
     if(step)text.textContent='運動後・'+AFTER[step].label;
   };
   function next(){
-    do step=queue.shift()??null;while(step&&!run.start(step));
+    // Asked again at each step: a set that ends just before nine must not call a dog over after it.
+    do step=queue.shift()??null;while(step&&(!afterSteps(taipeiHour(clock())).includes(step)||!run.start(step)));
     t=0;show();
   }
   const api={

@@ -38,7 +38,7 @@ import { consumeRoute } from './fpv_route.js';
 import * as RouteMotion from './fpv_route.js';
 import * as ExerciseSets from './avatar_exercise.js';
 import { createExercise, SPACE as WORKOUT_SPACE } from './avatar_exercise.js';
-import { workoutSpots } from './fpv_workout.js';
+import { exerciseSpots, viewBarriers } from './fpv_workout.js';
 import * as WorkoutFloor from './fpv_workout.js';
 import * as Company from './fpv_company.js';
 import * as OrbitGeometry from './fpv_orbit.js';
@@ -348,6 +348,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return dogs.length>=formTargets.length?formTargets:[formTargets[0]];
   }
   const formClip = (p,dx,dz,soft)=>OrbitGeometry.wallFraction?.(cameraWalls,p,dx,dz,soft)??1;
+  // The exercise camera also stays this side of the sliding doors: through their lattice he is hardly seen.
+  const exerciseClip = (p,dx,dz,soft)=>OrbitGeometry.wallFraction?.(viewBarriers(M),p,dx,dz,soft)??1;
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const avoidance=createAvoidance(THREE,sightline);
   const petClip=createPetClip(formClip);
@@ -784,7 +786,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; if (marker) marker.visible = false; miniMap.setRoute?.([]);
     nav.refresh();
     driveX = driveY = routeSpeed = 0;
-    const spots = workoutSpots(nav.free, point.x, point.y, yaw);
+    const spots = exerciseSpots(M, nav.free, getFurniture?.() || [], point.x, point.y, yaw);
     for (const spot of spots) {
       const nearby = spot.distance < 1;
       const leg = nearby ? null : stops.start(point, spot);
@@ -840,7 +842,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     if (turn && (!turn.ready || !avatar.root.visible)) return turn.bodyYaw;
     // Revalidate at the real feet: furniture can move during the approach.
     nav.refresh();
-    if (WorkoutFloor.areaClear?.(nav.free, point.x, point.y, spot.yaw) === false) {
+    if (spot.fits?.(point.x, point.y) === false) {
       stopWorkout(); task?.fail('運動空間已改變，請重新選位'); return null;
     }
     yaw = spot.yaw;
@@ -1301,7 +1303,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if (seated || life.pose) formView?.reset?.();
       else if (formView && OrbitGeometry.wallFraction) {
         view=formView.frame?.(standard,{state:exState,dt,point,yaw,orbit:orbit.state,
-          clip:formClip, dislike:hold?undefined:screenOnLeft,
+          clip:exerciseClip, dislike:hold?undefined:screenOnLeft,
           boxes:smartCamera?lensGuard.solids:undefined,origin:avatarPosition,dogs:seenDogs.map(d=>({x:d.x,y:d.y+28,z:d.z})),
           tan:Math.tan(camera.fov*Math.PI/360)/camera.zoom,aspect:camera.aspect,still:reducedMotion.matches}) ?? standard;
         if (view!==standard && exState.active) {
