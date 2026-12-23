@@ -5,6 +5,7 @@ import {createWander} from './owner_wander.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
+import {createFamilyView} from './camera_family.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance,createLensGuard} from './camera_occlusion.js';
@@ -401,7 +402,45 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
   const lensRoom=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
   const lensState={weight:0,cut:false,clip:lensRoom};
-  let lensOrbit='';
+  let lensOrbit='', viewSteered=false;
+  // Standing or seated and left alone: a spot that holds his face and the dogs with him (camera_family.js).
+  const OWN_SHOTS=['feed','sleep','wake'];   // these are already composed round the dogs
+  const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3();
+  const familyNow={head:new THREE.Vector3(),fx:0,fz:1,dogs:[],tan:1,aspect:1,
+    lens:camera.position,lensAim:shownAim,base:lensEye,baseAim:lensAim};
+  const family=createFamilyView({
+    clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
+    inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
+    boxes:()=>lensGuard.boxes()
+  });
+  const familyClip=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
+  let headBone=null;
+  const isHead=o=>o.isBone&&/^head$/i.test(o.name);
+  function faceOwner(){
+    let p=headBone;while(p&&p!==avatar.root)p=p.parent;
+    if(!p){headBone=null;avatar.root?.traverse?.(o=>{if(!headBone&&isHead(o))headBone=o;});}
+    if(!headBone)return false;
+    const head=familyNow.head;
+    headBone.getWorldPosition(head);
+    // The head bone's +z is where he looks; the face is a little ahead of and above the joint.
+    const m=headBone.matrixWorld.elements,l=Math.hypot(m[8],m[10])||1;
+    familyNow.fx=m[8]/l;familyNow.fz=m[10]/l;
+    head.x+=familyNow.fx*10;head.y+=8;head.z+=familyNow.fz*10;
+    return true;
+  }
+  function familyWith(){
+    const head=familyNow.head;
+    familyNow.dogs.length=0;
+    familyPoint.x=head.x+cx;familyPoint.y=head.z+cy;
+    for(let i=0;i<seenDogs.length;i++){
+      const d=seenDogs[i], dx=d.x-head.x, dz=d.z-head.z;
+      // A dog behind a wall or across the flat is not in this picture.
+      if(Math.hypot(dx,dz)>450||(OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1)<1)continue;
+      const mark=familyDogs[i];
+      mark.x=d.x+24*Math.cos(d.heading);mark.y=d.y+36;mark.z=d.z+24*Math.sin(d.heading);
+      familyNow.dogs.push(mark);
+    }
+  }
   const toyBlocked=(dx,h,dz)=>sightline.obstructed(occlusionMeshes,
     toyEye.set(avatarPosition.x+dx,h,avatarPosition.z+dz),avatarPosition);
   const restoreOcclusion = sightline.restore;
@@ -1194,21 +1233,40 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       lensEye.set(x+view.dx,view.y,z+view.dz);
       lensAim.set(x+view.targetX,view.targetY,z+view.targetZ);
+      const free=smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
+        !guide.isGuiding&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
+        !OWN_SHOTS.includes(life.pose?.id)&&faceOwner();
+      if(free){familyWith();familyNow.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;familyNow.aspect=camera.aspect;
+        // A composed activity shot gives way only to a view that shows what it lacked.
+        familyNow.atMost=life.pose?200:Infinity;}
+      // ⟲ hands the camera back: drop the held view and choose afresh.
+      const handed=viewSteered&&!(steering||hold)&&quiet.seconds<.5;
+      if(handed)family.reset();
+      else if(!viewSteered&&(steering||hold))family.keep(camera.position,shownAim);
+      viewSteered=steering||hold;
+      family.tick(Math.min(.1,Math.max(0,dt)),familyNow,{allowed:free,held:steering||hold,
+        moving:walking||!!route.length||!!length||!!turn||!!life.pose&&life.pose.weight<.99});
+      if(family.on){
+        const held=steering||hold?OrbitGeometry.orbitShot?.(family.shot,orbit.state,familyClip)??family.shot:family.shot;
+        lensEye.copy(held.eye);lensAim.copy(held.aim);
+        if(dogs.length)targets=frameDogs(dogs);
+      }
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
-        const fx=view.targetX-view.dx,fz=view.targetZ-view.dz,len=Math.hypot(fx,fz)||1;
+        const fx=lensAim.x-lensEye.x,fz=lensAim.z-lensEye.z,len=Math.hypot(fx,fz)||1;
         const sx=-fz/len*panX,sz=fx/len*panX;
         lensEye.x+=sx;lensEye.z+=sz;lensEye.y+=panY;lensAim.x+=sx;lensAim.z+=sz;lensAim.y+=panY;
       }
       // While the viewer's hand is on the view it follows at once; so do the workout and toy cameras.
       const orbitNow=turned+' '+raised+' '+zoomed+' '+slid+' '+lifted;
-      lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||reducedMotion.matches;
+      lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut||reducedMotion.matches;
       lensOrbit=orbitNow;
-      lensState.weight=petView?1:life.pose&&!steering?life.pose.weight:0;
+      lensState.weight=petView?1:life.pose&&!steering&&!family.on?life.pose.weight:0;
       glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       camera.position.copy(lensEye);
       camera.lookAt(lensAim);
+      shownAim.copy(lensAim);
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
       const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&!hold&&!steering&&!walking&&!route.length&&!petView&&
         !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
@@ -1218,7 +1276,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         camera.lookAt(dogAim.set(shot.aim.x-cx,shot.aim.z,shot.aim.y-cy));
         dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
       }
-      const veiled=smartCamera&&!exState.active&&(shot||!seated&&(!life.pose||lifeLook>.5));
+      const veiled=smartCamera&&!exState.active&&(shot||family.on||!seated&&(!life.pose||lifeLook>.5));
       if(shot)sightline.update(occlusionMeshes,null,{dt,targets:[dogAim],lens:()=>[...lensGuard(),
         ...lensGuard.veil(camera.position,dogAim,Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]});
       else sightline.update(occlusionMeshes, avatarPosition, {
@@ -1232,7 +1290,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
-      glide.reset();
+      glide.reset();family.reset();
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);
