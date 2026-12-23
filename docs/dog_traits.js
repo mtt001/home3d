@@ -4,6 +4,9 @@ const traits=[
   {energy:.68,play:.72,food:.91,curiosity:.58,attachment:.94}
 ];
 export const personality=id=>traits[/2$/.test(id)?1:0];
+// Manners in one place. 瑪吉 goes first; 莎拉 sometimes stands, tilts her head
+// and watches before she follows (never every time).
+export const manners={watchChance:.65,watchSeconds:1.4,watchCooldown:45};
 export const keepChance=id=>{
   const p=personality(id);
   return .12+.6*p.play*(1-p.attachment);

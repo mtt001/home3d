@@ -645,7 +645,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const tugShake=Motion.makeSpring();
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
-  let prevSpeed=0,accel=0,breathPhase=0,winded=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
+  let prevSpeed=0,accel=0,breathPhase=0,winded=0,puff=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
   const footOffsets=legs.map(()=>0);
   const blinkRanges=[];
   {
@@ -926,7 +926,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const descending=pose.sofa==='downhill'&&flying;
     const inAir=flying&&(!descending||flight<.9);
     const touchdown=wasFlying&&!inAir;
-    if(touchdown){impact=LAND;for(const ear of earFlop)ear.az.v-=3.5;}
+    if(touchdown){impact=LAND;for(const ear of earFlop)ear.az.v-=3.5;tailZ.v+=3.2;}
     wasFlying=inAir;
     const landed=impact>0?1-impact/LAND:0,pulse=(a,b)=>landed>a&&landed<b?Math.sin(Math.PI*(landed-a)/(b-a)):0;
     const foreGive=impact>0?pulse(0,.65):0,hindGive=impact>0?pulse(.3,1):0;
@@ -1046,6 +1046,14 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // The tongue tip rides the existing fetch socket. No edits to either sculpt.
     const lick=pose.activity==='lick'&&!pose.quietBlocked&&!pose.playMood&&!pose.sound&&!pose.reply?
       Math.sin(Math.PI*clamp((beat-.28)/.5,0,1))**2:0;
+    // Out of breath after a run: the jaw works on the sculpt's own tongue, in time with a quick breath.
+    // "puff" builds up over a second or two of running (a walk never does) and fades in a few seconds.
+    const running=moving?smoothstep(95,150,speed):0;
+    puff+=(running-puff)*(1-Math.exp(-dt*(running>puff?1.2:.32)));
+    const pant=!lick&&!moving&&!yawnAmt&&!pose.activity&&!pose.sofa&&!pose.mealBite&&!pose.petHand&&state!=='eat'?
+      smoothstep(.1,.4,puff)*(1-curl):0;
+    const huff=.5+.5*Math.sin(elapsed*Math.PI*2*(isSara?3.1:3.4));
+    root.userData.pant=pant;
     const tip=root.userData.lickTip;
     if(tip)tip.visible=lick>.001;
     if(tip?.visible){
@@ -1233,6 +1241,16 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,pose.pawFloor?11:6);
       hip.position.add(step.offset);
     }
+    // Starting, stopping and cornering blend the stride in and out; a tilted paw
+    // hung its toes under the floor there. Lift only what dips (never drag it sideways).
+    if(moveBlend>.01&&!flying&&!crouch&&!pose.pawFloor){
+      body.updateWorldMatrix(true,false);
+      const vertical=body.matrixWorld.elements[5],surface=root.matrixWorld.elements[13]+.05*vertical;
+      if(vertical>1e-6)for(const {hip} of legs){
+        const gap=(surface-minLegY(hip))/vertical;
+        if(gap>0)hip.position.y+=gap;
+      }
+    }
     // The seat elevation is already on root. Keep the pads still as the
     // sleeping torso breathes and curls. Use world Y to include parent scaling.
     if(!moving&&(pose.activity==='backStretch'||pose.activity==='shake'||folded>.001||watching||crouch||flying||impact>0||state==='sit'||sitAmt>.02)){
@@ -1388,7 +1406,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     const ear=(pose.reply?.weight||0)*.35+confidence+.45*excite-.6*yawnAmt+.32*body.rotation.x;
     earFold+=(ear-earFold)*(1-Math.exp(-dt*13));
-    head.userData.flex?.(earFold,yawnAmt,Math.max(curl,doze,Math.sin(blink*Math.PI/.18)));
+    head.userData.flex?.(earFold,Math.max(yawnAmt,pant*(.12+.45*huff)),Math.max(curl,doze,Math.sin(blink*Math.PI/.18)));
     root.userData.furStep?.(dt,pose);
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);

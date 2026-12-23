@@ -10,7 +10,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
   const headStart=55; // one body length in cm
   let rainAt=0,lastThunder=0;
   let sound=false,near=false,next=8,turn=0;
-  let napAt=null,dice=1224;   // the next short daytime nap, one dog at a time (owner 12/24)
+  let napAt=null,watchAt=0,dice=1224;   // the next short daytime nap, one dog at a time (owner 12/24)
   const roll=()=>(dice=dice*48271%2147483647)/2147483647;   // its own, not the dogs' sequence
   function clear(a){
     if(!a.life)return;
@@ -200,7 +200,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     if(ring&&door){
       for(const a of agents)if(ready(a)){
         clear(a);
-        go(a,'welcome',{x:door.x-78,y:door.y+(a.index?30:-30)},door,112);
+        if(go(a,'welcome',{x:door.x-78,y:door.y+(a.index?30:-30)},door,112)&&a.item.id==='狗-2')watchFirst(a);
       }
       next=now+20;return;
     }
@@ -254,6 +254,12 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     if(pick<.64)rest(a,'stretch','stretch',2.4);
     else if(pick<.83)rest(a,'scratch','sit',3.1);
     else rest(a,'shake','stand',1.6);
+  }
+  function watchFirst(a){
+    const m=Traits.manners;
+    if(!m||a.clock<watchAt||roll()>=m.watchChance)return;
+    watchAt=a.clock+m.watchCooldown;
+    a.life.wait=a.clock+m.watchSeconds;a.life.consider=true;a.speed=0;
   }
   // Curl up where she is, doze for a minute or so and get up by herself. A command wakes her.
   function nap(room,now,ownerScene){
