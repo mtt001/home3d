@@ -200,3 +200,24 @@ test('the milk scene shows his hands past his own back',()=>{
   const u=Math.max(0,Math.min(1,-(hand.x*ex+hand.z*ez)/(ex*ex+ez*ez)));
   assert.ok(Math.hypot(hand.x+u*ex,hand.z+u*ez)>22,'the sightline to the milk clears his back');
 });
+
+// His own routine without a page, every scene where he stands, ticked for `seconds`.
+function stillLife(clock){
+  const saved={window:globalThis.window,document:globalThis.document};
+  globalThis.document={createElement:()=>({style:{},dataset:{}})};
+  globalThis.window={addEventListener(){}};
+  const scenes=[];
+  const life=createLife({host:{dataset:{},append(){}},clock,begin:id=>(scenes.push(id),{id,path:[],end:{x:0,y:0},yaw:0}),stop(){}});
+  Object.assign(globalThis,saved);
+  const run=seconds=>{for(let i=0;i<seconds*30;i++)life.tick(1/30,true,false);};
+  return {life,scenes,run};
+}
+const at=time=>()=>Date.parse('2026-12-24T'+time+':00+08:00');
+
+test('water after the towel does not send him back to the towel',()=>{
+  const {life,scenes,run}=stillLife(at('21:30'));
+  life.ask('towel');run(6.8);
+  life.ask('drink');run(30);
+  assert.deepEqual(scenes.slice(0,2),['towel','drink']);
+  assert.equal(scenes.filter(id=>id==='towel').length,1,scenes.join(' '));
+});

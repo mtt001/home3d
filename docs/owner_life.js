@@ -255,7 +255,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     ask(id){
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length)return false;
-      const paused=current&&isDaily(current.id)&&current.id!==id&&elapsed<lasts(current.id)?
+      // A wipe of the forehead is not taken up again after the next thing: it was done.
+      const paused=current&&isDaily(current.id)&&current.id!=='towel'&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
       const row=rows.findLast(row=>row[0]<=new Date(time()+8*3600000).getUTCHours())??rows[0];
       // Asked for what he is already doing: he carries on.
