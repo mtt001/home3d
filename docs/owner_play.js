@@ -64,6 +64,8 @@ export function createPlayPose(T,root,parts,legs=null){
       legs.kneel(bend,side);
       pitch(parts.abdomen,-(upright?.17:expressive?.25:.42)*bend-lean);
       pitch(parts.torso,upright?0:-.08*bend);
+      // His back rounds a little over the dog or the thing he picks up; the arms are solved after.
+      legs.spine?.set((upright?.26:.34)*bend);
       return;
     }
     if(bend>0){

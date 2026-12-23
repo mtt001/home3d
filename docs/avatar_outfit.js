@@ -1,3 +1,4 @@
+import {spineShares} from './avatar_spine.js';
 import { softenNape } from './face_nape.js';
 import { armpitShare, cutArmholes, stitchSleeve, swingBone, sleeveWeights, SHARES, LIFT, SWING_RINGS } from './shirt_armhole.js';
 import { hairCards } from './face_strands.js';
@@ -1533,6 +1534,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         if(offset<10)indices[i]=shared+offset;
       }
     }
+    addSpine(THREE, torso, positions, skinIndices, skinWeights, boneSlot);
     const merged = new THREE.BufferGeometry();
     merged.setAttribute('uv', new THREE.Float32BufferAttribute(portraitUV, 2));
     merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -1683,5 +1685,38 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     outfit.onBeforeRender = () => outfit.skeleton.update();
     const fit = head?.getObjectByName('head-fit');
     if (fit) return facePerformance(THREE, outfit, fit, detailed ? grain : null, mouthSurface);
+  }
+}
+
+// The cloth that hung rigidly on the chest bone, shared out by height between three frames so
+// the back can curve (avatar_spine.js): the pelvis, the small of the back and the chest. The two
+// new bones stay where the chest is until a spine bend is asked for, so nothing moves before that.
+function addSpine(THREE, torso, positions, skinIndices, skinWeights, boneSlot) {
+  const slots = ['spine-base', 'spine-mid'].map(name => {
+    const joint = new THREE.Bone(); joint.name = name; torso.add(joint); joint.updateWorldMatrix(true, false);
+    return boneSlot(joint);
+  });
+  for (let v = 0; v < positions.length / 3; v++) {
+    const list = [];
+    let chest = 0;
+    for (let k = v * 4; k < v * 4 + 4; k++) {
+      if (!skinWeights[k]) continue;
+      if (skinIndices[k] === 0) chest += skinWeights[k]; else list.push([skinIndices[k], skinWeights[k]]);
+    }
+    if (!chest) continue;
+    const [base, mid, top] = spineShares(positions[v * 3 + 1]);
+    const split = [[slots[0], base * chest], [slots[1], mid * chest], [0, top * chest]].filter(([, w]) => w > 1e-4);
+    if (!split.length || split.length === 1 && split[0][0] === 0) continue;
+    // Four bones at most: the smallest spine share joins the largest one.
+    while (list.length + split.length > 4 && split.length > 1) {
+      split.sort((a, b) => b[1] - a[1]);
+      split[0][1] += split.pop()[1];
+    }
+    const all = list.concat(split), sum = all.reduce((n, [, w]) => n + w, 0),
+      total = list.reduce((n, [, w]) => n + w, chest);
+    for (let k = 0; k < 4; k++) {
+      skinIndices[v * 4 + k] = all[k]?.[0] ?? 0;
+      skinWeights[v * 4 + k] = all[k] ? all[k][1] * total / sum : 0;
+    }
   }
 }
