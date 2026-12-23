@@ -2,11 +2,12 @@ import {speechGuard,guardedSpeech} from './voice_safety.js';
 import {homeHints} from './companion_home.js';
 import {parse,suggest} from './nl_grammar.js';
 import {understand,idea,speak,createCompanion} from './companion.js';
-import {runPlan,wanderPlay} from './nl_actions.js';
+import {runPlan,wanderPlay,afterPet} from './nl_actions.js';
 import {installActivities} from './activity_panel.js';
 
 export function install(ctx){
   ctx.fpv.setWanderPlay?.(wanderPlay(ctx));
+  ctx.fpv.setAfterPet?.(afterPet(ctx));
   const dock=ctx.stage.querySelector('.home-dock');
   globalThis.__dogPoses=ctx.dogs;   // debug / screenshot hook
   if(!dock||new URLSearchParams(location.search).get('commands')==='off')return;

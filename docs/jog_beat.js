@@ -9,7 +9,7 @@ export function createJogBeat({unlock, changed, storage} = {}) {
   const saved = read(VOLUME);
   let volume = saved != null && saved !== '' && Number.isFinite(+saved) ? clampVolume(+saved) : 45;
   let enabled = read(ENABLED) !== '0', muted = false, hidden = false;
-  let ctx = null, last = null, scheduled = 0, armed = false, blocked = false;
+  let ctx = null, last = null, step0 = 0, scheduled = 0, armed = false, blocked = false;
   const active = new Set();
   const soundOn = () => enabled && volume > 0 && !muted && !hidden;
   const notify = () => changed?.({enabled, volume, muted, blocked});
@@ -95,19 +95,25 @@ export function createJogBeat({unlock, changed, storage} = {}) {
     const {seconds, count, total} = state;
     if (!(total>0) || !Number.isFinite(seconds) || !Number.isFinite(count)) return;
     // Discontinuity, restart, or return from a hidden tab: only the NEXT
-    // landing is eligible. Never replay a backlog of missed beats.
-    if (last === null || seconds < last || seconds-last > .20) {
-      silence(); scheduled = count;
-    }
+    // landing is eligible. Never replay a backlog of missed beats. A slow
+    // frame is not a discontinuity (the exercise clock steps up to 0.5 s).
+    const step = last === null ? 0 : seconds-last;
+    if (last === null || step < 0 || step > .6) {
+      silence(); scheduled = count; step0 = 0;
+    } else step0 = step;
     last = seconds;
+    // Keep the next tick queued, so a hitch or a slow page does not drop it.
+    const horizon = Math.max(.32, Math.min(.7, step0*1.5));
     try {
       if (count > scheduled) {
-        click(count, ctx.currentTime);
+        // A tick that would sound late is left out rather than played off the foot.
+        if (seconds - count*60/total <= .02) click(count, ctx.currentTime);
         scheduled = count;
       }
-      const next = count+1, lead = next*60/total - seconds;
-      if (lead >= 0 && lead <= .16 && next > scheduled && next <= (state.course?.target ?? Infinity)) {
-        click(next, ctx.currentTime + lead);
+      for (let next = scheduled+1; next <= (state.course?.target ?? Infinity); next++) {
+        const lead = next*60/total - seconds;
+        if (lead > horizon) break;
+        if (lead >= 0) click(next, ctx.currentTime + lead);
         scheduled = next;
       }
     } catch {

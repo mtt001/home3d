@@ -349,6 +349,15 @@ export function wanderPlay(ctx,random=Math.random){
   };
 }
 
+// After a workout one of the dogs comes over to be petted (after_set.js).
+export function afterPet(ctx,random=Math.random){
+  return ()=>{
+    if(!ctx.fpv.playOwner||!ctx.play?.canTouch||!ctx.allowed())return null;
+    const step={kind:'pet',dog:random()<.5?0:1};
+    return command('after-pet','主人 → 摸摸狗狗',t=>dogPet(step,ctx,t),'dogPet');
+  };
+}
+
 // 蹲下・站起來・生活模式・開窗 are the page's own buttons: press the one that gets there, if not already there.
 export function pressButton({kind,value},ctx,ticket){
   const {fpv,stage}=ctx;
@@ -379,6 +388,16 @@ export function dispatch(step,ctx){
   if(kind==='stop')return command('stop',label,t=>{command.cancelAll(t);fpv.stopOwner?.();t.done();});
   if(['room','sofa'].includes(kind))return command(label,label,t=>dogTrip(step,ctx,t),'dogTrip');
   if(['time','on','off'].includes(kind))return command(label,label,t=>{solar(step);t.done();});
+  // Said during a set: half speed, normal speed, or the current item again from its start.
+  if(kind==='coach')return command(label,label,t=>{
+    if(fpv.coachWorkout?.(step.value))return t.done();
+    t.fail(ctx.stage?.dataset.fpvWorkout==='1'?'超慢跑的節拍維持每分鐘 180 步，不放慢':'現在沒有在運動');
+  },'coach');
+  if(kind==='area'){
+    if(!fpv.active)fpv.setActive(true);
+    if(!fpv.active)return explain(kind,label,'請先進入走動模式');
+    return fpv.chooseExercise(step.value+'-set');
+  }
   // Both are sets of the indoor workout, not a scene at a piece of furniture.
   if(kind==='stretch'||kind==='baduanjin'||kind==='taichi'){
     if(!fpv.active)fpv.setActive(true);

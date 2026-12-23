@@ -10,6 +10,7 @@ export const DAILY = {
   drink: { label: '喝水 Drinking water', lasts: 18, head: 0.1 },
   phone: { label: '接電話 On the phone', lasts: 24, head: 0 },
   music: { label: '聽音樂 Listening to music', lasts: 90, head: 0.04 },
+  towel: { label: '擦汗 Wiping sweat', lasts: 7, head: 0.06 },
 };
 export const isDaily = (id) => Object.hasOwn(DAILY, id);
 export const lasts = (id) => DAILY[id]?.lasts ?? 180;
@@ -19,6 +20,7 @@ export const dailyShots = {
   drink: [1.25, 112, 154, 110, 22],
   phone: [0.62, 150, 152, 128, 8],
   music: [0.5, 140, 130, 92, 14],
+  towel: [-0.6, 135, 165, 130, 6],   // from his left: the wiping arm does not cover his face
 };
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -44,6 +46,10 @@ export function drinkBeat(t) {
 }
 export function phoneBeat(t) {
   return { up: span(t, 0.3, 1.6, 21.5, 23), nod: Math.sin(t * 1.9) * span(t, 3, 4, 19, 20) };
+}
+/** A small towel across his forehead: up, two strokes, down. */
+export function towelBeat(t) {
+  return { up: span(t, 0.3, 1.5, 5.2, 6.4), wipe: Math.sin((t - 1.5) * 2.6) * span(t, 1.3, 1.8, 4.8, 5.3) };
 }
 export function musicBeat(t) {
   const beat = t * Math.PI * 2 * 1.4; // 84 a minute
@@ -76,6 +82,12 @@ export function dailyStation(id, items, nav, start) {
       if (distance(end, goal) <= 7) return make(item, end, path, toward(end, item), {});
     }
     return null;
+  }
+  if (id === 'towel') {
+    // Right where he stands, facing as he does: after exercise there is nowhere to go first.
+    const yaw = start.yaw || 0;
+    return make({ x: start.x, y: start.y, h: 0 }, { x: start.x, y: start.y }, [], yaw, { itemId: null,
+      focus: { x: start.x + 60 * Math.sin(yaw), y: start.y - 60 * Math.cos(yaw) } });
   }
   if (id === 'phone') {
     // He answers in the living room and walks a few steps there and back.
@@ -170,6 +182,12 @@ export function dailyRig(T, root, arms, model) {
       part(bottle, new T.CylinderGeometry(3.66, 3.66, 5, 20, 1, true), 0xfff3dc, 0, -3, 0);
       prop.stream = part(group, new T.CylinderGeometry(0.45, 0.6, 1, 8), 0x8fd0f5, 0, 0, 0, { transparent: true, opacity: 0.8 });
       group.add(glass, bottle);
+    } else if (id === 'towel') {
+      const towel = (prop.towel = new T.Group());
+      towel.name = 'daily-towel';
+      part(towel, new T.BoxGeometry(13, 7, 1.6), 0xf4f7fa);
+      part(towel, new T.BoxGeometry(13.1, 1.2, 1.7), 0x2f8fb8, 0, -2);
+      group.add(towel);
     } else if (id === 'phone') {
       const phone = (prop.phone = new T.Group());
       phone.name = 'daily-phone';
@@ -302,6 +320,23 @@ export function dailyRig(T, root, arms, model) {
     if (held && w > 0.99) stats.R = prop.phone.position.distanceTo(center);
   }
 
+  function towel(prop, t, weight) {
+    const beat = towelBeat(t);
+    const w = weight * beat.up;
+    turnBody(head, X, 0.06 * w);
+    const brow = head ? inHead(v(), 0.09 * beat.wipe, 0.28, 0.26) : local(v(), 0, 12, 162);
+    rot.copy(atEar).premultiply(tilt.setFromAxisAngle(v(0, 1, 0), -1.1));
+    const rest = local(v(), 20, 8, 84);
+    const palm = v().copy(brow).add(at.set(8, 0, -1));
+    const from = v().copy(rest).lerp(palm, beat.up);
+    from.z -= 12 * Math.sin(Math.PI * beat.up);
+    const on = weight * smooth(beat.up * 3);
+    reach('R', from, Q().copy(wrapR).slerp(rot, beat.up), on, { relax: 0.4, tuck: 0.3 * on, palmWeight: smooth(beat.up * 1.4) });
+    arms.grip('R', 0.35 * on);
+    const held = palmAt('R', a);
+    if (held) prop.towel.position.copy(held).add(at.set(-6, -0.5, -0.5).multiplyScalar(beat.up));
+    prop.towel.visible = on > 0.5;
+  }
   function music(prop, t, weight, seated) {
     const beat = musicBeat(t);
     turnBody(head, X, -0.07 * beat.nod * weight);
@@ -329,7 +364,8 @@ export function dailyRig(T, root, arms, model) {
     if (id === 'drink') {
       drink(prop, t, weight, x, z, yaw);
       prop.group.visible = weight > 0.05;
-    } else if (id === 'phone') phone(prop, t, weight);
+    } else if (id === 'towel') towel(prop, t, weight);
+    else if (id === 'phone') phone(prop, t, weight);
     else music(prop, t, weight, seated);
     return prop.group;
   }

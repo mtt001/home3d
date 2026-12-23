@@ -1,8 +1,10 @@
 import {TURN_SPEED} from './avatar_pivot.js';
 import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
-import {createLife,station,direct,storyAt} from './owner_life.js';
+import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {createWander} from './owner_wander.js';
+import {createAfterSet} from './after_set.js';
+import {DAILY} from './life_daily.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
@@ -678,7 +680,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       };
       point={...back,...standBeside(open,sat)};
     }
-    const next=station(id,getFurniture(),nav,point);
+    const next=station(id,getFurniture(),nav,id==='towel'?{...point,yaw}:point);
     if(!next){events.showHint('目前沒有可抵達的生活區域');return null;}
     stopWorkout();guide.cancel();cancelMapNavigation();autoSeat=null;
     if(marker)marker.visible=false;
@@ -686,6 +688,21 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     route=next.path;miniMap.setRoute?.([]);
     return next;
   },stop(){route=[];hud.wake();}});
+  // After a finished set (after_set.js). Any command, or a tap that is not on the camera or menus, ends it.
+  let afterPet=null, petTicket=null;
+  const afterSet=createAfterSet({host,run:{
+    start(step){
+      if(!active||!point)return false;
+      if(step!=='pet')return byHimself(()=>life.ask(step));
+      byHimself(()=>life.cancel(true));
+      petTicket=afterPet?.()??null;
+      return !!petTicket&&petTicket.state!=='fail';
+    },
+    busy:step=>step==='pet'?petTicket?.state==='running':life.scene===step&&(life.pose?.t??0)<DAILY[step].lasts-.3,
+    stop(step){if(step==='pet')petTicket?.cancel?.();else byHimself(()=>life.cancel());}
+  }});
+  const endAfter=e=>{if(afterSet.step&&!(e?.target&&looking(e.target)))afterSet.cancel();};
+  for(const name of ['pointerdown','keydown','home3d:command'])window.addEventListener(name,endAfter,{capture:true,passive:true});
   // Bodyweight workout (R6): the HUD button walks to a clear patch of floor if needed, then loops the routine.
   const exercise = createExercise({routine:ExerciseSets.FITNESS,coached:true});
   let workoutNote='', workoutNoticeTime=0, workoutRecap=null;
@@ -748,6 +765,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     host.dataset.fpvWorkout = '';
   }
   function startWorkout() {
+    afterSet.cancel();
     clearWorkoutNotice();
     if (!active || !point) return;
     if (exercise.rising) {
@@ -1197,7 +1215,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       wantsBeat=false;
       workout = {phase:'off', spot:null}; host.dataset.fpvWorkout = '';
+      // Only a set that ran to its end; one he chose for himself has its own glass of water.
+      if (ExerciseSets.AREAS?.[exState.done]) workoutNotice(ExerciseSets.AREAS[exState.done].name+'訓練完成');
+      if (exState.done && !wander?.item?.kind) afterSet.begin();
     }
+    if (length || turn) afterSet.cancel();
+    afterSet.tick(Math.min(.1,dt));
     if (workoutNoticeTime>0 && (length || turn || route.length || (workoutNoticeTime-=dt)<=0)) clearWorkoutNotice();
     lastWorkoutMove = exercise.rising ? 'rest' : workout.phase === 'on' && exState.active ? exState.move : null;
     const workoutLabel = exercise.rising ? exState.tip : workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');
@@ -1466,7 +1489,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       });
     },
     // 「停止」: he puts down what he is doing and stays where he is.
-    stopOwner(){if(workout.phase!=='off')stopWorkout();life.cancel();},
+    stopOwner(){afterSet.cancel();if(workout.phase!=='off')stopWorkout();life.cancel();},
     // A job that needs him kneeling (dog_care.js): put down what he holds and get up, then say when he is free.
     releaseOwner(){if(workout.phase!=='off')stopWorkout();life.cancel(true);events.manual();cancelMapNavigation();route=[];autoSeat=null;},
     get ownerSettling(){return !active?null:exercise.rising?'運動收操':life.holding?'收好手上的東西':life.pose?'起身':kneeling()?'起身':null;},
@@ -1544,6 +1567,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get lensDogId(){return active && events.dogViewEnabled() ? lensDogId : null;},
     /** The dog games, from the command module: {start,busy,stop}. */
     setWanderPlay(play){wanderPlay=play;},
+    /** `pet()` calls a dog over to be petted and returns its command ticket (null when it cannot). */
+    setAfterPet(pet){afterPet=pet;},
+    /** 慢動作, 正常速度, 再看一次 on the set now running: 'slow' | 'normal' | 'repeat'. */
+    coachWorkout(value){
+      if(workout.phase!=='on'||!exercise.coach?.(value))return false;
+      if(value==='repeat'&&exercise.state.program==='jog')beat?.suspend?.();
+      return true;
+    },
     get wandering(){return wander?.item?.id??null;},
     replayLife(ms){life.replay(ms);},
     get avatarRoot(){return avatar.root;},

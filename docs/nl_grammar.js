@@ -41,6 +41,13 @@ const actions=[
   ['baduanjin','八段錦',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)八段錦$/],
   ['taichi','太極',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)太極(?:拳)?$/],
   ['stretch','伸展',/^(?:主人)?(?:去)?(?:(?:做)?(?:伸展|拉拉?筋)|伸(?:個)?懶腰|stretch(?:ing)?)$/],
+  ['coach','慢動作',/^(?:主人)?(?:慢一點|慢點|慢一些|慢動作|放慢(?:一點)?|示範慢一點)$/,'slow'],
+  ['coach','正常速度',/^(?:主人)?(?:正常速度|恢復(?:正常)?速度|原速)$/,'normal'],
+  ['coach','再看一次',/^(?:主人)?(?:再做一次|再看一次|再示範一次|重做(?:一次)?|本式重來)$/,'repeat'],
+  ['area','練腿部',/^(?:主人)?(?:(?:開始|去)?(?:練|訓練)(?:一?下)?(?:大?腿部?|下半身)(?:訓練|運動)?|腿部訓練)$/,'legs'],
+  ['area','練核心',/^(?:主人)?(?:(?:開始|去)?(?:練|訓練)(?:一?下)?(?:核心|腹肌|肚子)(?:訓練|運動)?|核心訓練)$/,'core'],
+  ['area','練上半身',/^(?:主人)?(?:(?:開始|去)?(?:練|訓練)(?:一?下)?(?:上半身|手臂|胸)(?:訓練|運動)?|上半身訓練)$/,'upper'],
+  ['area','練肩頸',/^(?:主人)?(?:(?:開始|去)?(?:練|訓練|放鬆)(?:一?下)?肩頸(?:訓練|運動)?|肩頸(?:訓練|放鬆))$/,'neck'],
   ['crouch','蹲下',/^(?:主人)?(?:蹲下?(?:來)?|crouch)$/],
   ['stand','站起來',/^(?:主人)?(?:站起(?:來)?|起立|起來|stand up)$/],
   ['window','開窗看外面',/^(?:主人)?(?:去)?(?:(?:打)?開窗戶?(?:看(?:看)?外面)?|把?窗戶打開|看(?:看)?窗外|open (?:the )?window)$/,1],
@@ -170,7 +177,7 @@ function read(clause){
 export function parse(text,choice){
   if(text.length>200)return {error:'指令過長，請分次輸入'};
   // Voice has no punctuation: 「瑪吉過來坐下」 is two steps, split after 過來 and at commas.
-  const parts=clean(text).replace(/^(?:先|再(?!來|一次|見)|first )/,'').split(/然後|接著|再(?!說)|[，,、；;]|(?<=過來|來這裡)(?=[^\s，,、；;])|\b(?:and )?then\b/);
+  const parts=clean(text).replace(/^(?:先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|再(?!說|做一次|看一次|示範一次)|[，,、；;]|(?<=過來|來這裡)(?=[^\s，,、；;])|\b(?:and )?then\b/);
   if(parts.length>6)return {error:'一次最多六步'};
   let previous=choice;
   const steps=[];
@@ -186,9 +193,9 @@ export function parse(text,choice){
     if(kind==='getdown'){kind='call';verb='下來';dog??=2;}        // calling her is what brings her down
     if(!matches&&kind==='sit'&&/^(?:爸爸|主人)/.test(clean(raw))){kind='tv';verb='主人坐下看電視';}
     if(kind==='stop'){steps.push({kind,label:verb});continue;}
-    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break',...scenes].includes(kind)){
+    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area',...scenes].includes(kind)){
       if(matches)return {error:'這個動作不適用於狗狗'};
-      steps.push(kind==='window'||kind==='outfit'?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
+      steps.push(['window','outfit','coach','area'].includes(kind)?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
     }
     if(dog===3&&!['room','sofa'].includes(kind))dog=2;   // 「餵狗」 means both
     dog=dog===3?choice:dog??previous??(['room','sofa','pet'].includes(kind)?undefined:2);
