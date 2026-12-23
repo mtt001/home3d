@@ -64,6 +64,9 @@ export function createPlayPose(T,root,parts,legs=null){
       legs.kneel(bend,side);
       pitch(parts.abdomen,-(upright?.17:expressive?.25:.42)*bend-lean);
       pitch(parts.torso,upright?0:-.08*bend);
+      // His back rounds a little as he reaches down to take or clip something; the arms are solved after.
+      // Not while petting (the elbow flips) nor on the low catch in the park (the hand must meet the ball).
+      if(!upright&&!lean)legs.spine?.set(.3*bend);
       return;
     }
     if(bend>0){

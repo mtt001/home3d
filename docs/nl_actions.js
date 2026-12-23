@@ -399,7 +399,7 @@ export function dispatch(step,ctx){
     return fpv.chooseExercise(step.value+'-set');
   }
   // Both are sets of the indoor workout, not a scene at a piece of furniture.
-  if(kind==='stretch'||kind==='baduanjin'||kind==='taichi'){
+  if(kind==='stretch'||kind==='baduanjin'||kind==='taichi'||kind==='yoga'){
     if(!fpv.active)fpv.setActive(true);
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     return fpv.chooseExercise((kind==='stretch'?'dynamic':kind)+'-set');
