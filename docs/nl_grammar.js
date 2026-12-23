@@ -120,9 +120,11 @@ const REWRITES=[
   s=>s.replace(/(?<=.)主人的/,'').replace(/^(.{2,4})\1$/,'$1').replace(/(?<=球|玩具)玩$/,''),
   s=>s.replace(/(?:(?:給|讓)(?:我|主人|客人)?(?:看|聽|喝|撿)?|來(?:聽聽|看看?|喝)|看看|表演|透透氣|再說|就好|在(?:幹嘛|做什麼)|一下+|啊)$/,'')
 ];
+// 「先餵狗再自己吃飯」: 自己 eating is him, unless a dog is named right before it.
+export const himself=s=>s.replace(/(?<!瑪吉|莎拉|狗狗?|牠|牠們|它|它們)(?:我|你)?自己(?=(?:再|要|去|該|也|才)*(?:吃|用餐))/g,'主人');
 export function variants(text,places=true){
   if(negated(text)||isQuestion(text))return [text];
-  const bare=text.replace(/爸爸|爸比|把拔|爹地|阿爸/g,'主人').replace(POLITE,'').replace(FILLER,'')
+  const bare=himself(text).replace(/爸爸|爸比|把拔|爹地|阿爸/g,'主人').replace(POLITE,'').replace(FILLER,'')
     .replace(/(?:[了吧啊喔哦啦囉呀耶欸嗎呢唷喲。!！?？]|(?<!幹)嘛)+$/,'').replace(/^[\s，,、]+|[\s，,、]+$/g,'').replace(/主人\s+/g,'主人');
   const found=new Set([text]),queue=[[bare,false]],seen=new Set([bare]);
   for(let i=0;i<queue.length&&i<80;i++){
@@ -139,7 +141,7 @@ export function variants(text,places=true){
   }
   return [...found];
 }
-const clean=s=>s.normalize('NFKC').toLowerCase().trim().replace(/(瑪吉|莎拉|過來|下來|幫我|那個)\1+/g,'$1').replace(/[。!.,，、]+$/,'').replace(/\s+/g,' ').replace(/^(?:請|幫我|please )/,'').trim();
+const clean=s=>himself(s.normalize('NFKC').toLowerCase().trim()).replace(/(瑪吉|莎拉|過來|下來|幫我|那個)\1+/g,'$1').replace(/[。!.,，、]+$/,'').replace(/\s+/g,' ').replace(/^(?:請|幫我|please )/,'').trim();
 // One step as said: the first variant that is a whole command.
 function read(clause){
   // 「坐好不要動」: hold still is part of the command before it.

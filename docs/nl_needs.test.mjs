@@ -36,3 +36,10 @@ test('half A of the 12/24 set stays at its level; its chatter starts nothing',()
   }
   assert.deepEqual(talk.filter(hear),[]);
 });
+test('「先餵狗再自己吃飯」: the dogs eat once, then he does', async () => {
+  const {understand:read}=await import('./companion.js');
+  const labels=t=>read(t).steps?.map(s=>s.label);
+  assert.deepEqual(labels('先餵兩隻狗再自己吃飯'),['兩隻狗 → 開飯','主人吃飯']);
+  assert.deepEqual(labels('我自己吃飯'),['主人吃飯']);
+  assert.ok(!labels('瑪吉自己吃飯')?.includes('主人吃飯'));
+});
