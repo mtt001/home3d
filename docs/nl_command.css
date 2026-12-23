@@ -16,7 +16,7 @@
 #stage.grouped[data-rest]:not([data-immersive]) .home-dock.with-command:has(#nlPanel:not([hidden])){opacity:1!important;visibility:visible;pointer-events:auto!important}
 #stage #view3d{transition:filter .65s ease-in-out}
 #companionBook{box-sizing:border-box;width:min(730px,94vw);max-height:88dvh;border:1px solid #ecd9b5;border-radius:22px;color:#29453e;background:#fff9eb;padding:clamp(16px,3vw,30px);font:16px/1.6 system-ui;box-shadow:0 20px 60px #17211d44}
-#companionBook::backdrop{background:#102c2b70}
+#companionBook::backdrop{background:#102c2b18;backdrop-filter:none}
 #companionBook :is(header,footer){display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:static;background:none;padding:0;border:none}
 #companionBook :is(header div,footer span){flex:1}
 #companionBook h2{font:700 30px/1.4 serif;margin:0}
@@ -28,7 +28,7 @@
 #companionBook .film-frame{min-height:72px;padding:12px;background:#fffaf0;border-radius:12px;text-align:center}
 #companionBook .film-frame p{margin:6px}
 #companionBook .film-frame img{display:block;max-height:260px;max-width:100%;margin:auto;object-fit:contain;border-radius:8px}
-#companionBook .film-controls{display:flex;justify-content:center;gap:10px;margin-top:10px}
+#companionBook .film-controls{display:flex;justify-content:center;gap:10px;margin-top:10px;margin-bottom:22px}
 #companionBook article{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;margin:20px 0}
 #companionBook ol{margin:0;padding:0;max-height:40dvh;overflow:auto;background:repeating-linear-gradient(transparent 0 39px,#dfd9c7 39px 40px);line-height:40px;list-style:none}
 #companionBook time{font:600 14px monospace;color:#986335;margin-right:12px}

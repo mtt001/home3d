@@ -15,7 +15,6 @@ export function captureView(camera,controls){
 
 export function restoreView(ctx,view){
   if(!vector(view?.eye)||!vector(view?.aim)||!ctx.camera?.position?.fromArray||!ctx.controls?.target?.fromArray)return false;
-  if(ctx.fpv?.active)ctx.fpv.setActive(false);
   ctx.camera.position.fromArray(view.eye);
   ctx.controls.target.fromArray(view.aim);
   ctx.controls.update?.();
@@ -23,9 +22,8 @@ export function restoreView(ctx,view){
 }
 
 export function reelFrames(entries=[],photos=[]){
-  const selected=entries.filter(e=>e.highlighted);
-  const source=selected.length?selected:entries;
-  const cards=source.map(entry=>({time:entry.time,title:entry.text,photo:null,duration:3000,kind:'activity'}));
+  const source=entries.filter(e=>e.highlighted);
+  const cards=source.map(entry=>({time:entry.time,title:entry.text,photo:null,command:entry.command,view:entry.view,duration:6000,kind:'activity'}));
   const stills=photos.map(photo=>({time:photo.time,title:'今日留影',photo:photo.src,duration:3000,kind:'still'}));
   return [...cards,...stills].sort((a,b)=>String(a.time).localeCompare(String(b.time)));
 }
