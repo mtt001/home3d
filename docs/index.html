@@ -870,6 +870,8 @@
 <link rel="modulepreload" href="./world/layers/guardhouse.js">
 <link rel="modulepreload" href="./world/layers/gate_fence.js">
 <link rel="modulepreload" href="./season_clock.js">
+<link rel="modulepreload" href="./season_bloom.js">
+<link rel="modulepreload" href="./seasons_home.js">
 <link rel="modulepreload" href="./world/layers/night_clock.js">
 <link rel="modulepreload" href="./home_orientation.js">
 <link rel="modulepreload" href="./solar_compare.js">
@@ -1087,6 +1089,7 @@ import { createToonMode } from './toon.js';
 import {installSolar} from './solar_preview.js';
 import {createRoomLamps} from './room_lamps.js';
 import { createDaylight } from './daylight.js';
+import {installSeasons} from './seasons_home.js';
 import {buildTrees} from './trees.js';
 import {createWeather} from './weather.js';
 import * as livingCurtainModule from './living_curtain.js';
@@ -3454,6 +3457,7 @@ function loop(now=0, frame=null) {
     }
   }
   care?.tick(dt);
+  seasonsHome?.tick(dt);
   fpv?.update(dt);
   toys?.tick?.(dt);
   play.render(dt);
@@ -3654,6 +3658,8 @@ function setShadowsEnabled(enabled) {
   materials.forEach(material => { material.needsUpdate = true; });
 }
 const solarButton=document.getElementById("solarToggle");
+let seasonsHome=null;   // 四季生活
+try{seasonsHome=installSeasons({T:THREE,scene,groups,getItems:()=>items,cx,cy});globalThis.__seasons=seasonsHome;}catch(e){console.warn('seasons',e);}
 const runSolarCommand=installSolar({T:THREE,toon:toonMode,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
 const cinemaSun=runSolarCommand;
 // The dogs keep the time of day on screen: 「晚上十一點」 sends them to bed. Barking stays on the real clock.

@@ -1,3 +1,4 @@
+import {bloomShrubs} from '../../season_bloom.js';
 import * as sides from './street_sides.js';
 // Shared low-poly geometry and deterministic ground cover for the outdoor scene.
 export function paintedGeometry(T,parts){
@@ -185,6 +186,7 @@ export function groundCoverMeshes(T,ground,items){
   grass.setAttribute('color',new T.Float32BufferAttribute(rgb,3));grass.computeVertexNormals();
   const shrub=shrubGeometry(T);
   const dummy=new T.Object3D();
+  let unbloom;
   for(const [kind,geometry] of [['grass',grass],['shrub',shrub]]){
     const list=items.filter(o=>o.kind===kind);
     if(!list.length){geometry.dispose();continue;}
@@ -197,8 +199,10 @@ export function groundCoverMeshes(T,ground,items){
       mesh.setColorAt(i,new T.Color().setScalar(.8+seed*.3));
     });
     mesh.computeBoundingSphere();group.add(mesh);
+    if(kind==='shrub')unbloom=bloomShrubs(T,mesh);   // 四季生活
   }
   group.userData.dispose=()=>{
+    unbloom?.();
     group.traverse(o=>{if(o.isInstancedMesh){o.dispose();o.geometry.dispose();}});
     material.dispose();
   };
