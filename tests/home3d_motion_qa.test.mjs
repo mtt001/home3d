@@ -1,3 +1,4 @@
+import { PET_REACH } from '../docs/dog_play.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { obstacles } from '../docs/dog_toys.js';
@@ -24,7 +25,7 @@ test('4C motion replay · support, blending, contact and route clearance', { ski
   for (const name of ['狗-1', '狗-2', 'window']) {
     const row = scenarios.get(name);
     assert.ok(row.hand <= 5);
-    if (name !== 'window') assert.ok(row.approach <= 60 && row.paw <= 2 && row.pawSlide <= 2);
+    if (name !== 'window') assert.ok(row.approach <= PET_REACH + 6 && row.paw <= 2 && row.pawSlide <= 2);
   }
   for (const [name, key, phases] of [
     ['fetch', 'ball', 'race/return/drop'],

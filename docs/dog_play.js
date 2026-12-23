@@ -12,7 +12,7 @@ const home={x:840,y:340,yaw:-Math.PI/2};
 const ease=t=>t*t*(3-2*t);
 // Petting: he stands this far from her (nearer and she is under his knee), and the whole
 // scene is long enough to go down, stroke, lift the hand and only then stand up.
-const PET_REACH=66, PET_TIME=4.8;
+export const PET_REACH=66, PET_TIME=4.8;
 export function withinReach(player,dog,brain){
   if(!player||!dog||dist(player,dog)>88)return false;
   const delta=aim(player,dog)-player.yaw+Math.PI/2;

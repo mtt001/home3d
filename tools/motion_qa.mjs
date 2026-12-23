@@ -9,7 +9,7 @@ import { station, day } from '../docs/owner_life.js';
 import { advanceOwner } from '../docs/owner_play.js';
 import { makeDogBrain } from '../docs/dog_brain.js';
 import { makeDogRig } from '../docs/dog_rig.js';
-import { createDogPlay } from '../docs/dog_play.js';
+import { createDogPlay, PET_REACH, PET_TIME } from '../docs/dog_play.js';
 import { ROUTINE, movePose, makePose } from '../docs/avatar_exercise.js';
 import {
   buildSlidingWindow,
@@ -29,7 +29,7 @@ const limits = {
   slide: 2,
   angular: 900,
   hand: 5,
-  approach: 60,
+  approach: PET_REACH + 6,
   owner: 0,
   dog: 0,
   paw: 2,
@@ -345,17 +345,18 @@ export async function audit() {
       paws(item, rig);
       advanceOwner(q, [], dt, d);
       const { phase, age } = game,
-        bend = phase === 'pet' ? ease(age / 0.52) * ease((3.6 - age) / 0.5) : 0;
+        bend = phase === 'pet' ? ease(age / 0.9) * ease((PET_TIME - age) / 0.9) : 0,
+        palm = phase === 'pet' ? ease((age - 0.35) / 0.8) * ease((PET_TIME - 0.5 - age) / 0.7) : 0;
       const target = pos(rig.root.getObjectByName('head'));
       target.y += 11;
       target.x += 4 * Math.sin(age * 9);
       tick(
         q,
-        { play: { phase, age, bend, weight: phase === 'come' ? ease(age / 0.35) : bend, target } },
+        { play: { phase, age, bend, weight: phase === 'come' ? ease(age / 0.35) : bend, target, hand: palm } },
         bend === 1,
       );
       const hand = new V(0, 0.2, -0.075).applyMatrix4(avatar.playHand.matrixWorld);
-      if (bend === 1) {
+      if (bend === 1 && palm === 1) {
         record('hand', hand.distanceTo(target));
         record('approach', Math.hypot(d.x - q.x, d.y - q.y));
       }

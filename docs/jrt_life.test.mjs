@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeDogBrain} from './dog_brain.js';
-import {createDogPlay,withinReach} from './dog_play.js';
+import {createDogPlay,withinReach,PET_TIME} from './dog_play.js';
 const setup=()=>{
  const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
  return makeDogBrain(m,m.furniture);
@@ -19,7 +19,7 @@ for(const id of ['狗-1','狗-2'])test(id+' named recall, settle, pet and releas
  assert.ok(withinReach(player,d,brain));
  assert.ok(game.start(brain,player,'touch',()=>true,id));
  tick();assert.equal(game.phase,'pet');assert.equal(d.speed,0);
- for(let i=0;i<100;i++)tick();
+ for(let i=0;i<PET_TIME/.04+3;i++)tick();
  assert.ok(!brain.isPlaying(id));
 });
 test('wall, out of reach and facing away prevent petting',()=>{
