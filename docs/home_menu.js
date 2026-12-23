@@ -197,7 +197,7 @@ export function installMenu(ctx,controls,project){
     heading.textContent=item?.name||title[tab]||'換衣服';
     list.replaceChildren();panel.hidden=false;panel.classList.toggle('left',project()>0);
     if(tab==='life'){
-      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','desk','cook','fridge','balcony','crouch','sleep'])life(key);
+      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','crouch','sleep'])life(key);
       if(item?.owner)row('運動',()=>open('exercise'));
       if(item&&!item.owner)row('查看家具',()=>{close();ctx.inspect(item);});
       if(!item||item.owner)row('換衣服',()=>open('outfit'));

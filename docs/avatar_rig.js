@@ -1932,7 +1932,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Head leads, neck follows a beat later, the torso joins only for big turns.
     if(life){
       targetYaw *= 1-life.weight;
-      const pitch=({stretch:-.26,tv:0,sleep:.55,desk:.16,bowls:1.05,brew:1,wash:.9})[life.id]??.38;
+      const pitch=({drink:.1,phone:0,music:.04,stretch:-.26,tv:0,sleep:.55,desk:.16,bowls:1.05,brew:1,wash:.9})[life.id]??.38;
       targetPitch+=(pitch-targetPitch)*life.weight;
     }
     // Let the dogs catch a small glance, not pull the head and supporting

@@ -1,0 +1,342 @@
+// Small everyday activities on top of the household routine: 喝水, 接電話, 聽音樂.
+// Silent on purpose: no ring and no music are played. Poses are in the avatar frame
+// (s: to his right, f: forward, h: above the floor, cm); props are simple shapes.
+import { findPath } from './fpv_path.js';
+import { approach } from './life_transition.js';
+import { vesselGrip } from './life_grip.js';
+
+/** `lasts`: seconds he does it before the routine carries on. `head`: how far he looks down. */
+export const DAILY = {
+  drink: { label: '喝水 Drinking water', lasts: 18, head: 0.1 },
+  phone: { label: '接電話 On the phone', lasts: 24, head: 0 },
+  music: { label: '聽音樂 Listening to music', lasts: 90, head: 0.04 },
+};
+export const isDaily = (id) => Object.hasOwn(DAILY, id);
+export const lasts = (id) => DAILY[id]?.lasts ?? 180;
+
+// Camera, relative to where he faces: [angle, radius, eye height, aim height, aim ahead].
+export const dailyShots = {
+  drink: [1.25, 112, 154, 110, 22],
+  phone: [0.62, 150, 152, 128, 8],
+  music: [0.5, 140, 130, 92, 14],
+};
+
+const clamp = (x) => Math.max(0, Math.min(1, x));
+export const smooth = (x) => {
+  const k = clamp(x);
+  return k * k * (3 - 2 * k);
+};
+/** 0 → 1 between a and b, back to 0 between c and d. */
+export const span = (t, a, b, c, d) => smooth((t - a) / (b - a)) * (1 - smooth((t - c) / (d - c)));
+
+/** The glass of water, in seconds since he reached the counter. */
+export function drinkBeat(t) {
+  return {
+    hands: span(t, 0.2, 1.4, 14.2, 15.4), // both hands on glass and bottle
+    bottle: span(t, 0.2, 1.4, 5.6, 6.8), // the left hand stays with the bottle
+    lift: span(t, 1.7, 2.8, 4.8, 5.8), // bottle off the counter
+    tip: span(t, 2.4, 3.0, 4.4, 5.0), // bottle tipped
+    stream: span(t, 2.9, 3.1, 4.3, 4.5),
+    raise: span(t, 6.6, 8.2, 12.0, 13.6), // glass to his lips
+    tilt: span(t, 7.6, 8.8, 11.4, 12.4),
+    water: smooth((t - 3) / 1.5) * (1 - 0.9 * smooth((t - 8.6) / 3)),
+  };
+}
+export function phoneBeat(t) {
+  return { up: span(t, 0.3, 1.6, 21.5, 23), nod: Math.sin(t * 1.9) * span(t, 3, 4, 19, 20) };
+}
+export function musicBeat(t) {
+  const beat = t * Math.PI * 2 * 1.4; // 84 a minute
+  return { nod: Math.sin(beat), tap: Math.max(0, Math.sin(beat)) };
+}
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const toward = (a, b) => Math.atan2(b.x - a.x, a.y - b.y);
+const offset = (item, x, y) => {
+  const a = item.angle || 0;
+  return { x: item.x + x * Math.cos(a) - y * Math.sin(a), y: item.y + x * Math.sin(a) + y * Math.cos(a) };
+};
+
+/** Where he does it, from the edited layout. Music uses the sofa (see owner_life station). */
+export function dailyStation(id, items, nav, start) {
+  const visible = items.filter((i) => !i.hidden && i.visible !== false);
+  const byId = (name) => visible.find((i) => i.id === name);
+  const make = (item, end, path, yaw, more) => ({
+    id, itemId: item.id, anchor: { x: item.x, y: item.y, angle: item.angle || 0 },
+    path: approach(nav, start, path, yaw, false), seat: undefined, yaw, end, focus: item, height: item.h, ...more,
+  });
+  const route = (from, to) => (distance(from, to) < 5 ? [] : findPath(nav, from, to));
+  if (id === 'drink') {
+    const item = byId('廚房-7');
+    if (!item) return null;
+    for (const gap of [23, 27, 31]) {
+      const goal = offset(item, 0, -item.d / 2 - gap);
+      if (!nav.free(goal.x, goal.y)) continue;
+      const path = route(start, goal), end = path.at(-1) || start;
+      if (distance(end, goal) <= 7) return make(item, end, path, toward(end, item), {});
+    }
+    return null;
+  }
+  if (id === 'phone') {
+    // He answers in the living room and walks a few steps there and back.
+    const item = byId('客廳-4');
+    if (!item) return null;
+    for (const [x, y] of [[0, item.d / 2 + 55], [0, -item.d / 2 - 55], [item.w / 2 + 55, 0], [-item.w / 2 - 55, 0]]) {
+      const goal = offset(item, x, y);
+      if (!nav.free(goal.x, goal.y)) continue;
+      const path = route(start, goal), end = path.at(-1) || start;
+      if (distance(end, goal) > 7) continue;
+      for (const turn of [Math.PI / 2, -Math.PI / 2, 0, Math.PI]) {
+        const yaw = toward(end, item) + turn;
+        const far = { x: end.x + 75 * Math.sin(yaw), y: end.y - 75 * Math.cos(yaw) };
+        if (!nav.free(far.x, far.y)) continue;
+        const out = findPath(nav, end, far), there = out.at(-1);
+        if (!there || distance(there, far) > 7 || pathLength(end, out) > 110) continue;
+        const back = findPath(nav, there, end);
+        if (!back.length) continue;
+        return make(item, end, path, yaw, {
+          legs: [
+            { at: 5, path: out, end: there, yaw },
+            { at: 13, path: back, end: back.at(-1), yaw: yaw + Math.PI },
+          ],
+        });
+      }
+    }
+  }
+  return null;
+}
+export function pathLength(from, path) {
+  let total = 0;
+  for (const q of path) {
+    total += distance(from, q);
+    from = q;
+  }
+  return total;
+}
+
+/** Push the next leg into the queue he walks, at a strolling pace. True when he sets off. */
+export function takeLeg(scene, pose, elapsed) {
+  const leg = scene.legs?.[scene.leg ?? 0];
+  if (!leg || elapsed < leg.at || !scene.path || scene.path.length) return false;
+  scene.leg = (scene.leg ?? 0) + 1;
+  scene.path.pace = 45;
+  scene.path.push(...leg.path.map((p) => ({ ...p })));
+  scene.end = leg.end;
+  scene.yaw = pose.yaw = leg.yaw;
+  return true;
+}
+
+export function dailyRig(T, root, arms, model) {
+  const head = model?.getObjectByName('Head'), spine = model?.getObjectByName('Abdomen');
+  const foot = model?.getObjectByName('FootR');
+  const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+  const Q = () => new T.Quaternion();
+  const basis = (x, y, z) => Q().setFromRotationMatrix(new T.Matrix4().makeBasis(v(...x), v(...y), v(...z)));
+  // Fingers forward, palms facing each other; the phone hand has its fingers up.
+  const wrapR = basis([0, -1, 0], [0, 0, -1], [1, 0, 0]);
+  const wrapL = basis([0, 1, 0], [0, 0, -1], [-1, 0, 0]);
+  const atEar = basis([0, 0, -1], [0, 1, 0], [1, 0, 0]);
+  wrapR.premultiply(Q().setFromAxisAngle(v(0, 1, 0), 0.4));
+  wrapL.premultiply(Q().setFromAxisAngle(v(0, 1, 0), -0.4));
+  const frame = { hands: [Q(), Q()] };
+  const other = { hands: frame.hands };
+  vesselGrip(T, frame, [0.346, 0.181, 0.13, 0.266], 0.82, 2.455, -0.75);
+  vesselGrip(T, other, [0.346, 0.181, 0.13, 0.266], 0.82, 2.455, 0.75, 0);
+  const material = (color, more) => new T.MeshStandardMaterial({ color, roughness: 0.45, ...more });
+  const part = (parent, geometry, color, x = 0, y = 0, z = 0, more) => {
+    const m = new T.Mesh(geometry, material(color, more));
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  };
+  const props = new Map();
+  function build(id) {
+    const group = new T.Group();
+    group.name = 'daily-' + id;
+    const prop = { group };
+    if (id === 'drink') {
+      const glass = (prop.glass = new T.Group());
+      glass.name = 'daily-glass';
+      part(glass, new T.CylinderGeometry(4.4, 4, 10, 24, 1, true), 0xcfe8f2, 0, 0, 0,
+        { transparent: true, opacity: 0.38, side: T.DoubleSide, depthWrite: false });
+      part(glass, new T.CylinderGeometry(4, 4, 0.6, 24), 0xcfe8f2, 0, -4.7, 0, { transparent: true, opacity: 0.6 });
+      part(glass, new T.TorusGeometry(4.4, 0.22, 6, 24), 0xeaf7ff, 0, 5, 0).rotation.x = Math.PI / 2;
+      prop.water = part(glass, new T.CylinderGeometry(4, 3.8, 7, 20), 0x6db8e8, 0, 0, 0, { transparent: true, opacity: 0.65 });
+      const bottle = (prop.bottle = new T.Group());
+      bottle.name = 'daily-bottle';
+      part(bottle, new T.CylinderGeometry(3.6, 3.6, 18, 20), 0x9fd0ea, 0, -2, 0, { transparent: true, opacity: 0.75 });
+      part(bottle, new T.CylinderGeometry(1.5, 3.6, 4, 20), 0x9fd0ea, 0, 9, 0, { transparent: true, opacity: 0.75 });
+      part(bottle, new T.CylinderGeometry(1.7, 1.7, 1.6, 16), 0x1f6f95, 0, 11.6, 0);
+      part(bottle, new T.CylinderGeometry(3.66, 3.66, 5, 20, 1, true), 0xfff3dc, 0, -3, 0);
+      prop.stream = part(group, new T.CylinderGeometry(0.45, 0.6, 1, 8), 0x8fd0f5, 0, 0, 0, { transparent: true, opacity: 0.8 });
+      group.add(glass, bottle);
+    } else if (id === 'phone') {
+      const phone = (prop.phone = new T.Group());
+      phone.name = 'daily-phone';
+      part(phone, new T.BoxGeometry(7.2, 14.6, 0.9), 0x1d242c);
+      part(phone, new T.BoxGeometry(2.2, 2.2, 0.3), 0x55626f, 1.8, 5.2, 0.55);
+      group.add(phone);
+    } else {
+      // Headphones: the reason he nods along, with no sound from the page.
+      const set = (prop.set = new T.Group());
+      set.name = 'daily-headphones';
+      group.add(set);
+      part(set, new T.TorusGeometry(10.4, 0.8, 8, 32, Math.PI), 0x26333f).scale.y = 1.4;
+      for (const side of [-1, 1]) {
+        part(set, new T.CylinderGeometry(3.4, 3.4, 2.6, 20), 0x1f6f95, side * 10.4, 0, 0).rotation.z = Math.PI / 2;
+      }
+    }
+    root.add(group);
+    return prop;
+  }
+  const target = v(), at = v(), q = Q(), lean = Q(), tilt = Q(), rot = Q(), mouth = v(), lip = v(), a = v(), b = v();
+  const X = v(1, 0, 0), Z = v(0, 0, 1);
+  const stats = { R: 0, L: 0 };   // cm between each held prop and its place in the palm
+  // A point of the avatar frame (s right, f forward, h over the floor) in root units.
+  const local = (out, s, f, h) => out.set(s, h - root.position.y, -f);
+  const inHead = (out, x, y, z) => root.worldToLocal(head.localToWorld(out.set(x, y, z)));
+  const palmAt = (side, out) => {
+    const palm = arms.sides[side].palm;
+    return palm ? root.worldToLocal(palm.getWorldPosition(out)) : null;
+  };
+  function reach(side, point, hand, weight, options) {
+    q.copy(root.quaternion).multiply(hand);
+    frame.hands[side === 'R' ? 1 : 0].copy(q);
+    arms.reachTo(root.localToWorld(target.copy(point)), side, { weight, hand: q, ...options });
+  }
+  const turnBody = (bone, axis, angle) => {
+    if (bone && angle) arms.turn(bone, lean.setFromAxisAngle(at.copy(axis).applyQuaternion(root.quaternion), angle));
+  };
+
+  function drink(prop, t, weight, x, z, yaw) {
+    const beat = drinkBeat(t);
+    const w = weight * beat.hands;
+    // The counter stays where it is while his body sways: its frame is the station's.
+    const onCounter = (out, s, f, h) => {
+      if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(yaw)) return local(out, s, f, h);
+      out.set(x + s * Math.cos(yaw) + f * Math.sin(yaw), h, z + s * Math.sin(yaw) - f * Math.cos(yaw));
+      return root.worldToLocal(out);
+    };
+    const glassRest = onCounter(v(), 13, 30, 87.3), bottleRest = onCounter(v(), -12, 33, 93);
+    turnBody(spine, X, -0.2 * w * (1 - smooth(beat.raise * 1.6)));
+    tilt.setFromAxisAngle(X, 0.8 * beat.tilt);
+    // Right palm: beside the glass; at the lips the near rim sits on the lower lip.
+    const palm = v(7, 0, 0).add(glassRest);
+    if (head) {
+      inHead(lip, 0, 0.0103, 0.254);
+      lip.sub(at.set(-7, 5, 4.4).applyQuaternion(tilt));
+      palm.lerp(lip, beat.raise);
+      palm.z -= 3 * Math.sin(Math.PI * beat.raise);
+    }
+    rot.copy(wrapR).premultiply(tilt);
+    reach('R', palm, rot, w, { relax: 0.35, tuck: 0.5 * weight });
+    arms.grip('R', 0.62 * w);
+    frame.grasp(arms, w, w);
+    const held = palmAt('R', a);
+    const lifted = beat.raise > 0.001;
+    prop.glass.quaternion.copy(tilt);
+    if (held && lifted) {
+      prop.glass.position.copy(at.set(-7, 0, 0).applyQuaternion(tilt).add(held));
+      // Set down exactly, not merely nearly.
+      prop.glass.position.lerp(glassRest, 1 - smooth(beat.raise * 8));
+    } else prop.glass.position.copy(glassRest);
+    if (held && w > 0.99) stats.R = prop.glass.position.distanceTo(at.copy(held).add(v(-7, 0, 0).applyQuaternion(tilt)));
+    // Left palm: round the bottle; tipped, its mouth comes over the glass.
+    const tip = -1.75 * beat.tip;
+    rot.setFromAxisAngle(Z, tip);
+    mouth.copy(glassRest).add(at.set(-1.2, 13, 0));
+    const center = v().copy(mouth).sub(at.set(0, 12, 0).applyQuaternion(rot));
+    center.lerp(v().copy(bottleRest).add(at.set(0, 12 * beat.lift, 0)), 1 - smooth(beat.tip));
+    const wl = weight * beat.bottle;
+    const left = v().copy(center).sub(at.set(5.8, 0, 0).applyQuaternion(rot));
+    q.copy(wrapL).premultiply(rot);
+    reach('L', left, lean.copy(q), wl, { relax: 0.3, tuck: 0.4 * weight });
+    arms.grip('L', 0.62 * wl);
+    other.grasp(arms, wl, wl);
+    const hand = palmAt('L', b);
+    prop.bottle.quaternion.copy(rot);
+    if (hand && (beat.lift > 0.001 || beat.tip > 0.001)) {
+      prop.bottle.position.copy(at.set(5.8, 0, 0).applyQuaternion(rot).add(hand));
+      prop.bottle.position.lerp(bottleRest, 1 - smooth(beat.lift * 8));
+    } else prop.bottle.position.copy(bottleRest);
+    if (hand && wl > 0.99) stats.L = prop.bottle.position.distanceTo(at.set(5.8, 0, 0).applyQuaternion(rot).add(hand));
+    const level = Math.max(0.02, beat.water);
+    prop.water.visible = beat.water > 0.02;
+    prop.water.scale.y = level;
+    prop.water.position.y = -4.4 + 3.5 * level;
+    prop.stream.visible = beat.stream > 0.01;
+    if (prop.stream.visible) {
+      mouth.copy(at.set(0, 12.4, 0).applyQuaternion(rot).add(prop.bottle.position));
+      const floor = prop.glass.position.y - 4.4 + 7 * level;
+      const length = Math.max(0.5, mouth.y - floor);
+      prop.stream.position.set(mouth.x, mouth.y - length / 2, mouth.z);
+      prop.stream.scale.set(beat.stream, length, beat.stream);
+    }
+  }
+
+  function phone(prop, t, weight) {
+    const beat = phoneBeat(t);
+    const w = weight * beat.up;
+    turnBody(head, Z, -0.07 * w);
+    turnBody(head, X, -0.04 * beat.nod * w);
+    // His right ear, in Head bind units; the phone lies flat against it.
+    const ear = head ? inHead(v(), -0.21, 0.1, 0.06) : local(v(), 10, 0, 155);
+    rot.copy(atEar).premultiply(tilt.setFromAxisAngle(X, 0.45));
+    const center = v(2.2, -2.5, -1.5).add(ear);
+    const palm = v().copy(center).sub(at.set(0, 5, -1.7).applyQuaternion(rot));
+    const pocket = local(v(), 22, 3, 80);
+    const from = v().copy(pocket).lerp(palm, beat.up);
+    from.z -= 14 * Math.sin(Math.PI * beat.up);
+    const hand = Q().copy(wrapR).slerp(rot, beat.up);
+    const on = weight * smooth(beat.up * 3);
+    reach('R', from, hand, on, { relax: 0.6 * beat.up, tuck: 0.9 * on, elbowOut: -0.15 * (1 - beat.up), palmWeight: smooth(beat.up * 1.4) });
+    arms.grip('R', 0.5 * on);
+    const held = palmAt('R', a);
+    if (held) {
+      // The phone follows the hand that is drawn, which lags the asked turn near the pocket.
+      arms.sides.R.palm.getWorldQuaternion(hand).premultiply(root.getWorldQuaternion(q).invert());
+      prop.phone.position.copy(at.set(0, 5, -1.7).applyQuaternion(hand).add(held));
+      prop.phone.quaternion.copy(hand);
+    }
+    prop.phone.visible = on > 0.5;
+    if (held && w > 0.99) stats.R = prop.phone.position.distanceTo(center);
+  }
+
+  function music(prop, t, weight, seated) {
+    const beat = musicBeat(t);
+    turnBody(head, X, -0.07 * beat.nod * weight);
+    turnBody(head, Z, 0.03 * Math.sin(t * Math.PI * 1.4) * weight);
+    turnBody(foot, X, 0.16 * beat.tap * weight);
+    // Hands rest along his thighs.
+    for (const [side, s] of [['L', -1], ['R', 1]]) {
+      reach(side, local(at, s * 13, 17, 58).clone(), side === 'R' ? wrapR : wrapL, weight, { palmWeight: 0, relax: 0 });
+      arms.grip(side, 0.2 * weight);
+    }
+    if (head) {
+      inHead(prop.set.position, 0, 0.09, 0.04);
+      head.getWorldQuaternion(prop.set.quaternion);
+      prop.set.quaternion.premultiply(root.getWorldQuaternion(q).invert());
+    }
+    prop.set.visible = weight > 0.5;
+  }
+
+  function animate(pose, x, z, yaw, seated) {
+    const { id, t, weight } = pose;
+    if (!props.has(id)) props.set(id, build(id));
+    const prop = props.get(id);
+    prop.group.visible = true;
+    root.updateWorldMatrix(true, false);
+    if (id === 'drink') {
+      drink(prop, t, weight, x, z, yaw);
+      prop.group.visible = weight > 0.05;
+    } else if (id === 'phone') phone(prop, t, weight);
+    else music(prop, t, weight, seated);
+    return prop.group;
+  }
+  animate.restore = () => {
+    frame.restore();
+    other.restore();
+  };
+  animate.stats = stats;
+  return animate;
+}

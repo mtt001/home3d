@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['pad','read','sleep','desk','cook','eat','brush','stretch','baduanjin','fridge'];
+export const scenes=['drink','phone','music','pad','read','sleep','desk','cook','eat','brush','stretch','baduanjin','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:(?:看|看看)(?:個)?(?:電視(?:節目)?|tv|新聞|卡通)|watch (?:the )?(?:tv|television))$/],
@@ -27,6 +27,9 @@ const actions=[
   ['balcony','澆花',/^(?:主人)?(?:去)?(?:(?:到)?陽台)?(?:(?:澆|幫花澆|給花澆)(?:花|水|植物)|(?:給|幫)?(?:植物|花)澆水|water (?:the )?plants)$/],
   ['pad','看 iPad',/^(?:主人)?(?:去)?(?:(?:看|滑|玩|用|拿)\s?(?:ipad|平板(?:電腦)?)|(?:use|read) (?:the )?(?:ipad|tablet))$/],
   ['read','看書',/^(?:主人)?(?:去)?(?:(?:看|讀)(?:一?本)?(?:書|報紙?)|閱讀|read(?: a book)?)$/],
+  ['drink','喝水',/^(?:主人)?(?:去)?(?:喝(?:個|口|一?杯)?(?:溫|開|冰|熱)?水|倒(?:個|一?杯)?水(?:來?喝)?|(?:我)?(?:好|有點)?(?:口)?渴|drink (?:some )?water)$/],
+  ['phone','接電話',/^(?:主人)?(?:去)?(?:(?:接|講|打)(?:個|一下|一通)?電話|(?:answer|take) (?:the )?(?:phone|call))$/],
+  ['music','聽音樂',/^(?:主人)?(?:去)?(?:(?:聽|放)(?:一下|點|些)?(?:音樂|歌)|listen to (?:some )?music)$/],
   // His other daily scenes (12/23). 「吃飯」 alone still feeds the dogs; 「主人吃飯」 is his own dinner.
   ['break','休息一下',/^(?:主人)?(?:先)?(?:喝(?:個|口)?水)?休息(?:一?下下?|一會兒?)?$/],
   ['sleep','睡覺',/^(?:主人)?(?:(?:晚安)?(?:該)?(?:(?:去|上床)(?:睡覺覺?|睡午覺|睡|休息|就寢)|(?:躺下來?)?(?:睡覺覺?|睡午覺|睡)|洗睡|就寢)|(?:go to )?(?:bed|sleep))$/],
@@ -191,7 +194,7 @@ export function parse(text,choice){
   return {steps};
 }
 const examples=['瑪吉過來','瑪吉過來坐下','瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉蹦蹦轉一圈','莎拉趴下','摸摸瑪吉','帶瑪吉去廚房','莎拉上沙發','丟球','餵飯',
-  '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','用電腦','睡覺','洗碗','澆花','看 iPad','看書','開冰箱','刷牙','拉筋','八段錦','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
+  '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','用電腦','睡覺','洗碗','澆花','看 iPad','看書','喝水','接電話','聽音樂','開冰箱','刷牙','拉筋','八段錦','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
   '開燈','關燈','燈調暗','燈調亮','打開電視','關掉電視','打開窗簾','拉上窗簾','開窗','關窗','看瑪吉','看客廳','看廚房','看全家','鳥瞰','自動鏡頭','散步','今天做什麼運動','晚上八點','先去廚房再上沙發',
   'walk the dogs to the bedroom','Sara on the sofa','watch TV','lights off','play fetch','feed the dogs','lights on then start workout',
   ...names.flatMap(n=>rooms.map(([r])=>n+'去'+r.replace('1',''))),
@@ -199,7 +202,7 @@ const examples=['瑪吉過來','瑪吉過來坐下','瑪吉叫','瑪吉去玩玩
 // The closest things he can say: what contains his words first, then what shares the most characters.
 const COMMON=/[的了是在很好我你他她去要一下個有這那麼嗎呢吧啊\s]/g;
 // What a word is usually about, when the sentence itself is no command.
-const TOPICS=[[/水|渴|牛奶/,'開冰箱'],[/休息|累/,'休息一下'],[/回家|回來了|停/,'停止'],[/下來/,'瑪吉過來'],[/睡/,'睡覺'],[/出門|出去|走走|遛/,'散步'],
+const TOPICS=[[/水|渴/,'喝水'],[/牛奶/,'開冰箱'],[/休息|累/,'休息一下'],[/回家|回來了|停/,'停止'],[/下來/,'瑪吉過來'],[/睡/,'睡覺'],[/出門|出去|走走|遛/,'散步'],
   [/球/,'丟球','找球球'],[/玩/,'瑪吉去玩玩','丟球'],[/太亮|刺眼/,'燈調暗'],[/太暗|看不/,'燈調亮'],[/燈/,'開燈','關燈'],[/飯|餐|餓/,'餵飯','煮飯','主人吃飯'],
   [/信|電腦|工作/,'用電腦'],[/操|動一動|健身|運動/,'開始健身','停止運動'],[/坐/,'看電視','瑪吉坐下'],[/鏡頭|看/,'看全家','自動鏡頭'],[/叫|過/,'瑪吉過來','瑪吉叫']];
 export function suggest(text){
