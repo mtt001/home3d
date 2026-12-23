@@ -103,7 +103,7 @@ export function createJogBeat({unlock, changed, storage} = {}) {
     } else step0 = step;
     last = seconds;
     // Keep the next tick queued, so a hitch or a slow page does not drop it.
-    const horizon = Math.max(.34, Math.min(.7, step0*1.5));
+    const horizon = Math.max(.32, Math.min(.7, step0*1.5));
     try {
       if (count > scheduled) {
         // A tick that would sound late is left out rather than played off the foot.
