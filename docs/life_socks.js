@@ -1,7 +1,7 @@
 // What is on his feet. The shoes are part of the baked outfit, so indoors the same vertices are reshaped and
 // repainted: street sneakers outside, soft house slippers at home, plain socks in bed. No triangles are added,
 // and the slipper keeps the sneaker's outsole, so he stands on the floor exactly as before.
-const SOCK=[.20,.20,.21],BAND=[.36,.28,.19],PAD=[.19,.14,.095];
+const SOCK=[.71,.67,.56],BAND=[.36,.28,.19],PAD=[.19,.14,.095];
 const BACK=.20; // foot-bone y where the slipper's front band begins (heel -.10, toe .60)
 
 // p is in the foot bone's frame: +y to the toe, -z down. Returns the colour.

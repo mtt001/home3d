@@ -8,6 +8,7 @@ import {morningGreeting} from './life_morning.js';
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
 import {sideSleeper,inBed} from './life_rest.js';
 import {slipperPair} from './life_socks.js';
+import {makeBlanket} from './life_blanket.js';
 import {brushing,toothbrush} from './life_brush.js';
 import {watering,wateringHands,wateringGrip} from './life_pour.js';
 import {atCounter,coffeeBeat,makeSaucer} from './life_saucer.js';
@@ -151,11 +152,12 @@ export function lifeRig(T,root,arms,model){
   let handGrip,panGrip;
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
-  const slippers=slipperPair(T,root);
+  const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
   function animate(pose,x,z,yaw){
     // He leaves them on the floor as his feet go up, and steps back into them on waking.
     slippers.visible=inBed(pose);
     slippers.position.y=-root.position.y;
+    if(!pose)blanket.update(pose);
     if(previous)previous.visible=false;
     if(parked){
       // Preserve the last counter frame while walking to the next station.
@@ -342,6 +344,7 @@ export function lifeRig(T,root,arms,model){
       rest.apply(pose);
       sleeper?.support(pose);
       if(id==='wake')greet?.(pose);
+      blanket.update(pose);
       for(const side of ['L','R']){
         const palm=arms.sides[side].palm;
         if(palm)root.worldToLocal(palm.getWorldPosition((side==='L'?left:right).position));
@@ -364,6 +367,6 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
-  animate.restore=()=>{slippers.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;rest.restore();sleeper?.restore();};
+  animate.restore=()=>{slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;rest.restore();sleeper?.restore();};
   return animate;
 }
