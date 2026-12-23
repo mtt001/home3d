@@ -37,9 +37,13 @@ export function createPacer({touch=false,target=null,clock=()=>performance.now()
       if(paced)return false;
       if(settle){settle=false;return false;}
       if(!(ms>0&&ms<450))return false;
-      avg=avg?avg+(ms-avg)*(1-Math.exp(-ms/480)):ms;
+      // One shader stall can otherwise keep the average over budget for
+      // the whole 700 ms window. Once paced we get no recovery samples.
+      // Count at most one 30 Hz interval per observation of sustained load.
+      const interval=Math.min(ms,1000/30);
+      avg=avg?avg+(interval-avg)*(1-Math.exp(-interval/480)):interval;
       if(cool>0){cool-=ms;return true;}
-      over=avg>(load.strain?24:20)?over+ms:0;
+      over=avg>(load.strain?24:20)?over+interval:0;
       under=avg<17.5?under+ms:0;
       if(over>700&&load.strain<2){load.strain++;falls++;}
       // Each fall doubles the proof needed before trying full detail again.

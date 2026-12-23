@@ -58,3 +58,14 @@ test('reload stays reachable while the stage fills the screen (owner 12/22)',()=
   assert.match(read('./site_reload.js'),/stageReload/);
   assert.match(read('./ui_polish.css'),/#stage:is\(:fullscreen,\.fs,\[data-headerless\]\) #stageReload \{ display:grid; \}/);
 });
+
+test('one slow shader frame must not leave an idle desktop pacing at 30 fps',()=>{
+  const d=device(false);
+  d.run(3);
+  d.run(.16,160);
+  assert.ok(d.run(5)>58,'a transient stall is not sustained pressure');
+  assert.equal(load.strain,0);
+  d.run(3,33);
+  assert.ok(load.strain>0,'sustained slow frames still shed detail');
+  load.strain=0;
+});
