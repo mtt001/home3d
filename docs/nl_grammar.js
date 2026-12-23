@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['drink','phone','music','pad','read','sleep','desk','cook','eat','brush','stretch','baduanjin','taichi','fridge'];
+export const scenes=['drink','phone','music','pad','read','sleep','desk','cook','eat','brush','stretch','baduanjin','taichi','yoga','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:(?:看|看看)(?:個)?(?:電視(?:節目)?|tv|新聞|卡通)|watch (?:the )?(?:tv|television))$/],
@@ -40,6 +40,7 @@ const actions=[
   ['brush','刷牙',/^(?:主人)?(?:去)?(?:刷(?:個|刷)?牙|brush (?:your |his )?teeth)$/],
   ['baduanjin','八段錦',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)八段錦$/],
   ['taichi','太極',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)太極(?:拳)?$/],
+  ['yoga','瑜伽',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)(?:瑜伽|瑜珈|yoga)$/i],
   ['stretch','伸展',/^(?:主人)?(?:去)?(?:(?:做)?(?:伸展|拉拉?筋)|伸(?:個)?懶腰|stretch(?:ing)?)$/],
   ['coach','慢動作',/^(?:主人)?(?:慢一點|慢點|慢一些|慢動作|放慢(?:一點)?|示範慢一點)$/,'slow'],
   ['coach','正常速度',/^(?:主人)?(?:正常速度|恢復(?:正常)?速度|原速)$/,'normal'],

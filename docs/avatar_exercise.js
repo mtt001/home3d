@@ -7,8 +7,8 @@
 // FPV uses a coached hand walk-out for floor exercises. Short transitions remain available for clip previews.
 
 import { BADUANJIN, DYNAMIC, formPose, formCue, isForm } from './avatar_forms.js';
-import { TAICHI, flowPose, flowCue, isFlow, flowsOn } from './avatar_flow.js';
-export { BADUANJIN, DYNAMIC, TAICHI };
+import { TAICHI, flowPose, flowCue, isFlow, flowsOn, YOGA, isYoga, yogaPose, yogaCue, yogaExit } from './avatar_flow.js';
+export { BADUANJIN, DYNAMIC, TAICHI, YOGA };
 export const TRANSITION = 0.7;
 export const ROUTINE = [
   { id: 'squat', name: '深蹲', en: 'Squat', reps: 10, repTime: 2.6 },
@@ -303,12 +303,12 @@ export const AREAS={
   neck:{name:'肩頸',moves:[pick('shoulderRoll'),pick('bdjGaze',{reps:6}),pick('bdjSky'),pick('upperBack',{seconds:30}),pick('shoulder',{seconds:32}),pick('chest',{seconds:30})]}
 };
 const areaOf=plan=>Object.keys(AREAS).find(key=>AREAS[key].moves===plan)??null;
-const isCalm=plan=>plan===BADUANJIN||plan===DYNAMIC||plan===TAICHI;
+const isCalm=plan=>plan===BADUANJIN||plan===DYNAMIC||plan===TAICHI||plan===YOGA;
 // One beat is one footfall, not a complete left/right stride. After the
 // stand-in transition the first swing is left, landing at t=1/3 s.
 const SPM=180;
 const JOG=[{id:'jog',name:'原地超慢跑',en:'180 steps/min',seconds:Infinity}];
-const programs=new Map([['baduanjin-set',BADUANJIN],['dynamic-set',DYNAMIC],['taichi-set',TAICHI],['fitness-set',FITNESS],['warmup-set',WARMUP],['stretch-set',STRETCH],['mobility-set',MOBILITY],['jog-set',JOG],...Object.entries(AREAS).map(([key,a])=>[key+'-set',a.moves])]);
+const programs=new Map([['baduanjin-set',BADUANJIN],['dynamic-set',DYNAMIC],['taichi-set',TAICHI],['yoga-set',YOGA],['fitness-set',FITNESS],['warmup-set',WARMUP],['stretch-set',STRETCH],['mobility-set',MOBILITY],['jog-set',JOG],...Object.entries(AREAS).map(([key,a])=>[key+'-set',a.moves])]);
 // The timed option is independent of the open-ended jog and manual sets.
 const COOL=[{id:'easeMarch',name:'緩和踏步',en:'Cool down',reps:450,repTime:2/3}];
 const blocks=[WARMUP,JOG,COOL,STRETCH];
@@ -367,6 +367,7 @@ const stretchTips={reach:'雙手向上延伸',sideReach:'手臂越過頭頂',sho
 function coaching(move,t){
   if(isForm(move.id)) return formCue(move,t);
   if(isFlow(move.id)) return flowCue(move,t);
+  if(isYoga(move.id)) return yogaCue(move,t);
   if(stretchTips[move.id]){
     const {edge,left,side,elapsed,remaining}=stretchPhase(move,t);
     const free=side?'左':'右';
@@ -701,7 +702,7 @@ export function movePose(out, move, t) {
     case 'lunge': return lunge(out, p, rep % 2);
     case 'plank': return plank(out, t);
     case 'rest': return rest(out, t, move.seconds);
-    default: return isForm(move.id) ? formPose(stand(out),move,t) : isFlow(move.id) ? flowPose(stand(out),move,t) : stand(out);
+    default: return isForm(move.id) ? formPose(stand(out),move,t) : isFlow(move.id) ? flowPose(stand(out),move,t) : isYoga(move.id) ? yogaPose(stand(out),move,t) : stand(out);
   }
 }
 export const moveLength = (move) => move.seconds ?? move.reps * move.repTime;
@@ -1004,6 +1005,27 @@ function floorPassage() {
   return {begin, reset(){position=0;}};
 }
 
+// Stopped or skipped on the floor in yoga: he comes up the way he went down, never straight across.
+function releaseYoga(cursor, floor, move, ready, seconds) {
+  const exit=yogaExit(cursor.move,cursor.time);
+  if(!exit) return null;
+  const centre=standPose(), after=move?floor?.begin(centre,move,ready,seconds):null;
+  return {
+    duration:exit.duration+(after?.duration??(move?seconds:0)),
+    poseAt(out,elapsed,target) {
+      if(elapsed<exit.duration) {
+        cursor.time=exit.time(elapsed);
+        movePose(out,cursor.move,cursor.time);
+        return '慢慢起身';
+      }
+      cursor.move=null;
+      if(after) return after.poseAt(out,elapsed-exit.duration,target);
+      transferPose(out,centre,target,move?sm((elapsed-exit.duration)/seconds):1);
+      return '調整站姿';
+    }
+  };
+}
+
 /**
  * The running routine. update(dt) returns { active, move, label, count, total, seconds, pose, moving } where `pose` is a
  * reused object. start() begins from standing; stop() eases back to standing and then switches `active` off.
@@ -1058,12 +1080,14 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   }
   let passage=null;
   const recovery={source:null,side:0,edge:0};
+  const floorPose={move:null,time:0};
   const upright=standPose();
   function prepare(move) {
     copyPose(from,pose);
-    if (floor || from.armArc || recovery.source) {
+    if (floor || from.armArc || recovery.source || floorPose.move) {
       const ready = move ? movePose(makePose(), move, 0) : upright;
-      passage = recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
+      const up = floorPose.move ? releaseYoga(floorPose, floor, move, ready, transition) : null;
+      passage = up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
         : from.armArc ? lowerArms(floor,from,move,ready,transition)
         : prepareSwitch(floor, from, move, ready, transition, passage?.jumpingAt ?? state.seconds % 1);
     } else passage=null;
@@ -1094,6 +1118,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       return {label:`${move.name}・${rep+1}/${move.reps}`,count:rep+1,total:move.reps};
     }
     if (isFlow(move.id)) return {label:`${move.name}・${move.en}`,count:Math.floor(time),total:move.seconds};
+    if (isYoga(move.id)) { const n=YOGA.indexOf(move)+1; return {label:`${move.name}・${n}/${YOGA.length}`,count:n,total:YOGA.length}; }
     if (move.seconds) return { label: `${move.name} ${move.en} ${Math.floor(time)} s`, count: Math.floor(time), total: move.seconds };
     const rep = Math.min(move.reps - 1, Math.floor(time / move.repTime));
     if (move.perSide) { const n = Math.floor(rep / 2) + 1; return { label: `${move.name} ${move.en} ${n}/${move.perSide}（${rep % 2 ? '右' : '左'}）`, count: n, total: move.perSide }; }
@@ -1138,6 +1163,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   function reset() {
     course=state.course=state.summary=state.done=state.exitRemaining=finished=null;
     recovery.source=null;
+    floorPose.move=null;
     resumeNormal();
     floor?.reset();
     passage=null;
@@ -1231,6 +1257,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
         recovery.side=side;
         recovery.edge=Math.min(edge,limit);
       } else recovery.source=null;
+      floorPose.move = isYoga(move.id) ? move : null; floorPose.time = tm;
     } else if (!passage) transferPose(pose,from,target,sm(trans));
     const info = stageLabel(move, tm);
     state.exitRemaining = null; state.active = true; state.ending = false; state.move = move.id; state.label = info.label; state.count = info.count; state.total = info.total;
@@ -1246,7 +1273,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       course.moveName=move.name;
       course.index=stage+1;
     }
-    state.series=routine===TAICHI?'taichi':routine===BADUANJIN?'baduanjin':routine===DYNAMIC?'dynamic':routine===WARMUP?'warmup':routine===MOBILITY?'mobility':routine===STRETCH?'stretch':null;
+    state.series=routine===YOGA?'yoga':routine===TAICHI?'taichi':routine===BADUANJIN?'baduanjin':routine===DYNAMIC?'dynamic':routine===WARMUP?'warmup':routine===MOBILITY?'mobility':routine===STRETCH?'stretch':null;
     state.area=areaOf(routine);
     state.program=state.area?'area':isCalm(routine)?'calm':routine===JOG?'jog':isStretch(routine)?'stretch':routine===FITNESS||routine===WARMUP||routine===COOL?'fitness':null;
     state.direction=info.direction||'';
