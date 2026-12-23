@@ -95,3 +95,7 @@
 #companionBook.showing-reel>:not(.daily-film),#companionBook.showing-reel h3{display:none}
 #companionBook.showing-reel .film-frame{min-height:0;padding:2px}
 #companionBook .film-controls{flex-wrap:wrap}
+#companionBook ol li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:6px 4px;line-height:1.5;border-bottom:1px solid #dfd9c7}
+#companionBook ol li time{margin-right:0}
+#companionBook ol li span{flex:1 1 7em}
+#companionBook ol{background:none}
