@@ -103,7 +103,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.out=0;
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -180,7 +180,7 @@ export function createPlayPose(T,root,parts,legs=null){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
         tb.copy(forward);tb.y=-.25;handFrame(r.hand,tb,tc.set(0,-1,0));
-        r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=1.2;
+        r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=.25;
       }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
@@ -215,7 +215,8 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
       }else if(r.style==='rest'){
-        // Palm flat on a ledge (window sill), fingers forward.
+        // Palm flat on a ledge (window sill) or his own thigh, fingers forward.
+        s.limit=r.wrist||0;
         tb.copy(forward);tb.y=-.12;
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=.15;
@@ -240,7 +241,7 @@ export function createPlayPose(T,root,parts,legs=null){
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
       const receive=play.underhand&&!!legs?.kneel;
-      crouch(bend*depth,receive?.56*bend:0,true,receive?1:0,petting);
+      crouch(bend*depth,receive?.56*bend:0,true,receive||petting?1:0,petting);
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
       let short=0;for(let i=0;i<count;i++)if(!slots[i].rest)short=Math.max(short,slots[i].error);
@@ -267,7 +268,7 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i];
       // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
       // forearm runs through the bent-over waist.
-      if(s.rest)legs.thighTop(0,s.goal,6.8,.75).addScaledVector(right,-5);
+      if(s.rest)legs.thighTop(0,s.goal,7.2,.86).addScaledVector(right,-2);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
       opts.relax=stroking?.48:0;
       s.error=arms.reachTo(s.goal,s.side,opts).error;
@@ -284,6 +285,14 @@ export function createPlayPose(T,root,parts,legs=null){
           s.hand.premultiply(q);
           s.error=arms.reachTo(s.goal,s.side,opts).error;
         }
+      }
+      if(s.limit&&s.weight>0){
+        // A hand lying on his thigh bends at the wrist only so far. The arm stays where it is.
+        const limb=arms.sides[s.side];
+        at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+        digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
+        const angle=digits.angleTo(line);
+        if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
       }
     }
   }

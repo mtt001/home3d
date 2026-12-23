@@ -557,7 +557,10 @@ vec3 whiten(vec3 dark,vec3 exposure){
   return mix(dark,vec3(.47,.455,.43)*exposure*shade,.82*white);
 }
 `;
+// Distant levels of detail (and lids and lips) hold a few turned-over triangles. Lit from their inner side
+// they showed as white specks, so skin and eyes keep the normal they were given; only hair is two-sided.
 const pores=`
+        if(detail.w>-.5)normal*=faceDirection;
         if(detail.w>.5&&detail.w<1.5){
           float q=detail.z;
           vec2 uv=detail.xy;
