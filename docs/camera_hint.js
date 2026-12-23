@@ -11,7 +11,7 @@ export function createCameraHint(host,onAuto,doc=globalThis.document){
   if(!doc?.createElement||!host?.append)return {show(){},hide(){}};
   const box=doc.createElement('div'),note=doc.createElement('span'),back=doc.createElement('button');
   // Above the bottom menu; the text takes no touches, so a drag passes through it.
-  box.style.cssText='position:absolute;left:50%;bottom:104px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;z-index:4;pointer-events:none;white-space:nowrap;font:600 15px system-ui';
+  box.style.cssText='position:absolute;left:50%;bottom:136px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;z-index:4;pointer-events:none;white-space:nowrap;font:600 15px system-ui';
   note.style.cssText='background:#16455cd9;color:#fff;border-radius:22px;padding:10px 16px';
   note.setAttribute('role','status');
   back.type='button';back.textContent='恢復自動';
