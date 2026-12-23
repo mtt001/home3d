@@ -141,7 +141,7 @@ export function layered(batch){
 
 // Dirt footways (under 4 m, not steps or bridges) are one mitred strip instead of per-segment ribbons with a disc at
 // every vertex, which made hard wedges at the bends. The strip runs a little wide; the road shader (terrain.js) cuts it
-// back along a ragged line and darkens the worn centre. trailUV = (signed offset -1..1, 1); other vertices read (0,0).
+// back along a ragged line and darkens the worn centre. trailUV = (signed offset -1..1, 1); asphalt uses V=-3, untextured faces use V=0.
 export const TRAIL_SPREAD=1.2;
 export const isDirtTrail=r=>r.w<4&&r.k!=='steps'&&!r.br&&!['錦帶橋','九曲橋'].includes(r.n);
 export function trailStrip(road,ground,vertex){
@@ -235,19 +235,20 @@ export function roadsLayer(){
     build(context,tile){
       const {THREE:T,ground,roadMaterial}=context;
       const positions=[],colors=[],palette=new Map();
-      function vertex(p,c){
+      const trailUV=[];
+      function vertex(p,c,u=0,surface=0){
         if(!palette.has(c))palette.set(c,new T.Color(c));
         const color=palette.get(c);
         positions.push(...p);colors.push(color.r,color.g,color.b);
+        trailUV.push(u,c===0x858989||c===0x63686c?-3:surface);
       }
       const batch={
         tri(a,b,c,col){for(const p of [a,b,c])vertex(p,col);},
         quad(a,b,c,d,col){for(const p of [a,b,c,a,c,d])vertex(p,col);}
       };
       for(const [tri,col] of tile.triangles??[])batch.tri(...tri,col);
-      const trailUV=[];
       for(const road of tile.roads)if(isDirtTrail(road))trailStrip(road,ground,(p,u)=>{
-        const at=positions.length/3;vertex(p,0xc1ab86);trailUV[at*2]=u;trailUV[at*2+1]=1;
+        vertex(p,0xc1ab86,u,1);
       });
       const flat=tile.roads.filter(r=>isFlatSteps(r,ground));
       for(const [roads,tone] of [[tile.roads.filter(r=>!isDirtTrail(r)&&!flat.includes(r))],[flat,FLAT_STEPS_TONE]])
@@ -258,11 +259,7 @@ export function roadsLayer(){
       const geo=new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
       geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-      if(trailUV.length){
-        const uv=new Float32Array(positions.length/3*2);
-        for(let i=0;i<trailUV.length;i++)uv[i]=trailUV[i]||0;
-        geo.setAttribute('trailUV',new T.Float32BufferAttribute(uv,2));
-      }
+      geo.setAttribute('trailUV',new T.Float32BufferAttribute(trailUV,2));
       geo.computeVertexNormals();
       flattenDeckNormals(geo);
       const road=new T.Mesh(geo,roadMaterial);

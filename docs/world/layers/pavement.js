@@ -125,11 +125,18 @@ export function pavementLayer(){
   };
   return {id:'pavement',region:regions,minDist:0,maxDist:350,
     build({THREE:T,data,ground,roadMaterial},tile,roadPositions){
-      const pos=[],colors=[],palette=new Map();
+      const pos=[],colors=[],uv=[],palette=new Map();
       const batch={finish:()=>[],quad(a,b,c,d,color){
         if(!palette.has(color))palette.set(color,new T.Color(color));
         const col=palette.get(color);
-        for(const p of [a,b,c,a,c,d]){pos.push(...p);colors.push(col.r,col.g,col.b);}
+        // Follow the mapped sidewalk quads around corners. Negative V in
+        // the shared road material marks slabs; leave kerbs and paint alone.
+        const slab=color===0xd5cbb8||color===0xded5c4;
+        for(const p of [a,b,c,a,c,d]){
+          pos.push(...p);colors.push(col.r,col.g,col.b);
+          if(slab)uv.push(p===b||p===c?1:0,p===c||p===d?-2:-1);
+          else uv.push(0,0);
+        }
       }};
       if(tile.rampCrosswalks){
         // Build sidewalks with the original ramp inputs, suppressing only
@@ -147,6 +154,7 @@ export function pavementLayer(){
       const g=new T.BufferGeometry();
       g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
       g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();
+      g.setAttribute('trailUV',new T.Float32BufferAttribute(uv,2));
       const mesh=new T.Mesh(g,roadMaterial);
       return clipStaticBatch?.(T,mesh)??mesh;
     },dispose:disposeGeometry};
