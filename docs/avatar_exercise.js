@@ -44,15 +44,19 @@ const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const cosine = (p) => 0.5 - 0.5 * Math.cos(2 * Math.PI * p);   // 0 at the top of a rep, 1 at the bottom
 const mix = (a, b, k) => a + (b - a) * k;
 
+// Per hand, beyond where it is: `turn` 0..1 applies the finger direction (ds, df, du) and palm normal (ns, nf, nu),
+// `ew` 0..1 leans the elbow towards (es, ef, eu), `fist` closes the fingers, `thigh` rests the hand above the knee.
+export const HAND_SHAPE = ['turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh'];
+const shapeless = h => { for (const k of HAND_SHAPE) h[k] = 0; return h; };
 export function makePose() {
   return {
-    headYaw: 0, twist: 0, kneeTap: 0, shrug: 0, protract: 0, armArc: 0, overhead: 0, run: 0, waist: 0, cross: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
+    gazeUp: 0, headYaw: 0, twist: 0, kneeTap: 0, shrug: 0, protract: 0, armArc: 0, overhead: 0, run: 0, waist: 0, cross: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
     feet: [{ s: 0, f: 0, u: 0, toe: 0 }, { s: 0, f: 0, u: 0, toe: 0 }],
-    hands: [{ s: 0, f: 0, u: 0, floor: 0 }, { s: 0, f: 0, u: 0, floor: 0 }]
+    hands: [shapeless({ s: 0, f: 0, u: 0, floor: 0 }), shapeless({ s: 0, f: 0, u: 0, floor: 0 })]
   };
 }
 export function copyPose(to, from) {
-  to.headYaw = from.headYaw ?? 0; to.twist = from.twist ?? 0;
+  to.gazeUp = from.gazeUp ?? 0; to.headYaw = from.headYaw ?? 0; to.twist = from.twist ?? 0;
   to.kneeTap = from.kneeTap ?? 0;
   to.shrug = from.shrug ?? 0; to.protract = from.protract ?? 0;
   to.waist = from.waist ?? 0;
@@ -65,6 +69,7 @@ export function copyPose(to, from) {
   return to;
 }
 export function lerpPose(out, a, b, k) {
+  out.gazeUp = mix(a.gazeUp ?? 0, b.gazeUp ?? 0, k);
   out.headYaw = mix(a.headYaw ?? 0, b.headYaw ?? 0, k);
   out.twist = mix(a.twist ?? 0, b.twist ?? 0, k);
   out.kneeTap = mix(a.kneeTap ?? 0, b.kneeTap ?? 0, k);
@@ -80,19 +85,20 @@ export function lerpPose(out, a, b, k) {
   for (let i = 0; i < 2; i++) {
     for (const key of ['s', 'f', 'u', 'toe']) out.feet[i][key] = mix(a.feet[i][key], b.feet[i][key], k);
     for (const key of ['s', 'f', 'u', 'floor']) out.hands[i][key] = mix(a.hands[i][key], b.hands[i][key], k);
+    for (const key of HAND_SHAPE) out.hands[i][key] = mix(a.hands[i][key] ?? 0, b.hands[i][key] ?? 0, k);
   }
   return out;
 }
 
 const SIDE = [1, -1];   // index 0 is his left (+s)
 function stand(o) {
-  o.headYaw = o.twist = o.kneeTap = o.shrug = o.protract = 0;
+  o.gazeUp = o.headYaw = o.twist = o.kneeTap = o.shrug = o.protract = 0;
   o.waist = o.cross = o.armArc = o.overhead = o.run = 0;
   o.shift = 0; o.lean = 0; o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
   for (let i = 0; i < 2; i++) {
     const f = o.feet[i], h = o.hands[i];
     f.s = SIDE[i] * DIMS.feetS; f.f = DIMS.feetF; f.u = DIMS.ankle; f.toe = 0;
-    h.s = SIDE[i] * DIMS.handHang.s; h.f = DIMS.handHang.f; h.u = DIMS.handHang.u; h.floor = 0;
+    h.s = SIDE[i] * DIMS.handHang.s; h.f = DIMS.handHang.f; h.u = DIMS.handHang.u; h.floor = 0; shapeless(h);
   }
   return o;
 }

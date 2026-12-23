@@ -130,7 +130,7 @@ export function createArmReach({ THREE, root, parts }) {
    * @param {'L'|'R'} side
    * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide), elbowOut (lateral pole bias), relax (0..1 swivel the elbow round the shoulder–wrist line until the forearm meets the hand; the hand stays put), tuck (0..1 let the elbows hang by the ribs, not behind the back, for handwork close to the chest)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0 } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
@@ -163,6 +163,8 @@ export function createArmReach({ THREE, root, parts }) {
     const over=Math.sin(Math.PI*assist); // only while the helper travels
     pole.set((.55 - .2*tuck + elbowOut + .04*brace - .40*run - .46*folded - 2.2*assist + 1.34*over + .31*raised) * s.sign,
       -1 + brace + 2*overhead + 2*assist + 2.05*over + .85*across, .3 + .66*brace - .46*overhead + 3.2*assist - .96*raised - .94*cradle - 2.3*across - .5*tuck).applyQuaternion(qa);
+    // A form that names where the elbow goes (string arm, fists at the waist).
+    if (bend && bendWeight > 0) pole.lerp(va.copy(bend).multiplyScalar(2), clampNumber(bendWeight, 0, 1));
     solveTwoBone(shoulder, upper, fore, goal, pole, solved, .995 + .004 * brace);
     elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
     wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
@@ -1227,9 +1229,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const chin = Math.atan2(exTmp.dot(exDir), exTmp.dot(exShoulder));
       tip.crossVectors(exDir, exShoulder).normalize();
       reorient(headBone, qAim.setFromAxisAngle(tip, clampNumber(chin, -.4, .4)));
+      // Eyes raised to the hands: the chin was levelled above, so tip the face itself.
+      if (spec.gazeUp) reorient(headBone, qAim.setFromAxisAngle(vSide, -spec.gazeUp * w));
       // Where he looks: a turn of the head to his left (+) or right, shared with the neck.
       if (spec.headYaw) {
-        const gaze = clampNumber(spec.headYaw - (spec.twist || 0), -1.2, 1.2) * w;
+        const gaze = clampNumber(spec.headYaw - (spec.twist || 0), -1.38, 1.38) * w;
         reorient(neckBone, qAim.setFromAxisAngle(Y, .4 * gaze));
         reorient(headBone, qAim.setFromAxisAngle(Y, .6 * gaze));
       }
@@ -1403,8 +1407,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const SIT_TIME = 0.7, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
   // Bodyweight exercise (R6): last pose asked for, and how much of it is applied (fades in and out over EXERCISE_FADE).
   const exLast = makePose(), exTarget = new THREE.Vector3(), exHandQ = new THREE.Quaternion(), exHandM = new THREE.Matrix4();
+  const exSide = new THREE.Vector3(), exD = new THREE.Vector3(), exN = new THREE.Vector3(), exBend = new THREE.Vector3(), exThigh = new THREE.Vector3();
   const tapQ = new THREE.Quaternion(), tapOffset = [1, -1].map(s =>
     new THREE.Quaternion().setFromEuler(new THREE.Euler(-.45,0,-s*.78,'ZXY')));
+  const handQ = new THREE.Quaternion(), exTmpX = new THREE.Vector3();
   const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
   let exW = 0;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
@@ -1815,9 +1821,31 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           const h = exLast.hands[i];
           gait.place(h.s, h.f, h.u + (gait.climbs?.[i] || 0), exTarget);
           const tap=Math.max(0,(i ? 1 : -1)*exLast.kneeTap);
-          const hand=tap ? tapQ.multiplyQuaternions(exHandQ,tapOffset[i]) : h.floor>0 ? exHandQ : null;
-          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand, palmWeight: tap||h.floor,
+          let hand=tap ? tapQ.multiplyQuaternions(exHandQ,tapOffset[i]) : h.floor>0 ? exHandQ : null;
+          let palmWeight=tap||h.floor, turn=h.turn||0;
+          // Avatar (to his left, forward, up) as a world direction.
+          gait.place(0, 0, 0, exBend); gait.place(1, 0, 0, exSide).sub(exBend);
+          const world=(v,s,f,u)=>v.copy(exSide).multiplyScalar(s).addScaledVector(exY,f).addScaledVector(exZ,u);
+          if (turn) { world(exD,h.ds,h.df,h.du); world(exN,h.ns,h.nf,h.nu); }
+          if (h.thigh) {
+            // Resting on the thigh above the knee: palm down on the cloth, fingers turned inward over it.
+            gait.thighTop(i, exThigh, 5.8, .64); exTarget.lerp(exThigh, h.thigh);
+            gait.thighTop(i, exD, 5.8, 1).sub(exThigh).normalize().addScaledVector(exSide, i ? .85 : -.85).addScaledVector(exZ,-.25);
+            world(exN,0,0,-1); turn=Math.max(turn,h.thigh);
+          }
+          if (turn && exD.lengthSq()>1e-6) {
+            // Palm space: +Y runs to the fingertips, -Z is the palm face.
+            exD.normalize(); exN.addScaledVector(exD,-exN.dot(exD));
+            if (exN.lengthSq()>1e-6) {
+              exN.normalize().negate();
+              exHandM.makeBasis(exTmpX.crossVectors(exD,exN), exD, exN);
+              hand=handQ.setFromRotationMatrix(exHandM); palmWeight=turn;
+            }
+          }
+          const bend=h.ew ? world(exBend,h.es,h.ef,h.eu) : null;
+          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand, palmWeight, bend, bendWeight: h.ew,
             brace: h.floor, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc, cross: exLast.cross });
+          if (h.fist) playPose.arms.grip(i ? 'R' : 'L', h.fist*exK, 4.3);
         }
         if (exLast.armArc) playPose.arms.cupElbow?.(exLast.armArc, exK);
         if (exLast.cross) playPose.arms.supportSleeve?.(exLast.cross, exK);

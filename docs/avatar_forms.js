@@ -36,14 +36,17 @@ const sm = x => { x=clamp(x,0,1); return x*x*(3-2*x); };
 const SIDE = [1,-1];
 // Wide standing stances. The feet are set by the first frame, so the step there
 // is planned by the player and the soles never slide during a form.
-const STANCE = {bdjBow:31, bdjSway:31, bdjPunch:29, bdjHeels:8, dynTwist:17, dynSide:19, dynHips:18};
+const STANCE = {bdjBow:34, bdjSway:36, bdjPunch:34, bdjHeels:8, dynTwist:17, dynSide:19, dynHips:18};
 
-// Key values of one frame: both hands (s to his left, f forward, u up) and the body.
-const NAMES = ['ls','lf','lu','rs','rf','ru','pu','pf','shift','trunk','headUp','headYaw','lean','twist','protract','waist'];
+// Key values of one frame: both hands (s to his left, f forward, u up, then their
+// shape as in avatar_exercise.js HAND_SHAPE) and the body.
+const HAND = ['s','f','u','turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh'];
+const BODY = ['pu','pf','shift','trunk','headUp','gazeUp','headYaw','lean','twist','protract','waist'];
+const NAMES = [...HAND.map(n => 'l'+n), ...HAND.map(n => 'r'+n), ...BODY];
 function neutral() {
-  const h = DIMS.handHang;
-  return {ls:h.s,lf:h.f,lu:h.u,rs:-h.s,rf:h.f,ru:h.u,pu:DIMS.hipU,pf:DIMS.hipF,
-    shift:0,trunk:0,headUp:0,headYaw:0,lean:0,twist:0,protract:0,waist:0};
+  const h = DIMS.handHang, o = {};
+  for (const n of NAMES) o[n] = 0;
+  return Object.assign(o, {ls:h.s,lf:h.f,lu:h.u,rs:-h.s,rf:h.f,ru:h.u,pu:DIMS.hipU,pf:DIMS.hipF});
 }
 /** Keys are [phase, changes to `base`]. A smooth curve runs through them, coming
  * to rest only where a value turns back or is held. */
@@ -67,17 +70,25 @@ function track(out, base, keys, p) {
 const L = (s,f,u) => ({ls:s,lf:f,lu:u});
 const R = (s,f,u) => ({rs:s,rf:f,ru:u});
 const both = (s,f,u) => ({...L(s,f,u), ...R(-s,f,u)});
+/** One hand's shape: fingers towards `d`, palm facing `n`, elbow towards `e` (all s, f, u), `fist` closed. */
+function shape(side, d, n, {e, fist = 0} = {}) {
+  const o = {turn:1, ds:d[0], df:d[1], du:d[2], ns:n[0], nf:n[1], nu:n[2], fist, ew: e ? 1 : 0,
+    es: e?.[0] ?? 0, ef: e?.[1] ?? 0, eu: e?.[2] ?? 0};
+  return Object.fromEntries(Object.entries(o).map(([k,v]) => [side+k, v]));
+}
+const across = v => v && [-v[0],v[1],v[2]];
+/** The same shape on both hands, given for the left one. */
+const pair = (d, n, o = {}) => ({...shape('l',d,n,o), ...shape('r',across(d),across(n),{...o, e: across(o.e)})});
+const UP = [0,0,1], DOWN = [0,0,-1], FRONT = [0,1,0], BACK = [0,-1,0], IN = [-1,0,0];
+const SIDEWAYS = new Set(['s','ds','ns','es']);
 /** The same frame for the other side. */
 function mirror(k) {
-  const o = {...k};
-  const swap = (a,b,flip) => {
-    const x = k[a], y = k[b];
-    delete o[a]; delete o[b];
-    if (y !== undefined) o[a] = flip ? -y : y;
-    if (x !== undefined) o[b] = flip ? -x : x;
-  };
-  swap('ls','rs',true); swap('lf','rf'); swap('lu','ru');
-  for (const n of ['shift','headYaw','lean','twist','waist']) if (o[n] !== undefined) o[n] = -o[n];
+  const o = {};
+  for (const [n,v] of Object.entries(k)) {
+    const hand = (n[0]==='l'||n[0]==='r') && HAND.includes(n.slice(1));
+    if (hand) o[(n[0]==='l'?'r':'l')+n.slice(1)] = SIDEWAYS.has(n.slice(1)) ? -v : v;
+    else o[n] = ['shift','headYaw','lean','twist','waist'].includes(n) ? -v : v;
+  }
   return o;
 }
 
@@ -85,52 +96,71 @@ function mirror(k) {
 function baduanjin(id, base) {
   const H = DIMS.hipU;
   if (id === 'bdjSky') {
-    const belly = {...both(5,23,90), pu:H-3};
-    return [[0,{pu:H-1}],[.14,belly],[.27,{...both(6,33,122),pu:H-1,headUp:.05}],
-      [.38,{...both(9,38,156),headUp:.2}],[.5,{...both(8,9,190),headUp:.42}],
-      [.62,{...both(8,9,190),headUp:.02}],[.74,{...both(60,4,166),pu:H-.6}],[.86,{...both(62,8,114),pu:H-2}],[1,{pu:H-1}]];
+    // Palms up in front of the belly, turned over past the face, pushed up to the ceiling,
+    // fingers of the two hands towards each other all the way.
+    const out = {e:[1,0,-.2]};
+    return [[0,{pu:H-1}],[.13,{...both(17,23,92),...pair(IN,UP,out),pu:H-3}],
+      [.25,{...both(16,31,122),...pair(IN,UP,out),pu:H-1}],
+      [.33,{...both(17,35,148),...pair(IN,BACK,out),headUp:.05,gazeUp:.1}],
+      [.39,{...both(17,31,170),...pair(IN,[0,.2,-1],out),headUp:.14,gazeUp:.25}],
+      [.44,{...both(16,20,185),...pair(IN,[0,1,.2],out),headUp:.22,gazeUp:.45}],
+      [.5,{...both(15,8,195),...pair(IN,UP),headUp:.28,gazeUp:.55}],
+      [.62,{...both(15,8,195),...pair(IN,UP),headUp:.28,gazeUp:.55}],
+      [.74,{...both(62,5,165),...pair([.5,0,.85],[.85,0,-.5]),pu:H-.6}],
+      [.86,{...both(65,8,116),...pair([1,0,0],DOWN),pu:H-2}],[1,{pu:H-1}]];
   }
   if (id === 'bdjBow') {
-    base.pu = H-9;
-    const low = H-16;
-    const cross = {...L(-7,32,121), ...R(8,29,119), pu:H-12};
-    const draw = {...L(68,12,139), ...R(-27,20,136), pu:low, headYaw:1.15, twist:.1, protract:-3};
-    return [[0,{}],[.2,cross],[.42,draw],[.66,draw],[.84,{...L(52,26,112),...R(-44,24,112),pu:H-13,headYaw:.4}],[1,{}]];
+    // A square horse stance, the same left and right, trunk upright throughout.
+    base.pu = H-15;
+    const cross = {...L(-7,31,108), ...R(8,28,106), ...shape('l',[-.5,0,1],BACK), ...shape('r',[.5,0,1],BACK)};
+    const draw = {...L(72,8,124), ...R(-13,25,122), ...shape('l',UP,[1,0,0]),
+      ...shape('r',[1,0,0],BACK,{e:[-1,-.15,0],fist:.55}), headYaw:1.22};
+    return [[0,{}],[.2,cross],[.42,draw],[.66,draw],
+      [.84,{...L(55,16,98),...R(-46,20,98),...pair([1,0,0],DOWN),headYaw:.4}],[1,{}]];
   }
   if (id === 'bdjSpleen') {
-    const belly = {...both(6,24,95), pu:H-4};
-    const press = {...L(16,8,189), ...R(-27,9,83), pu:H-.6, headUp:.06};
-    return [[0,{pu:H-2}],[.15,belly],[.3,{...L(16,33,135),...R(-22,20,90),pu:H-2}],
-      [.48,press],[.66,press],[.82,{...L(62,6,132),...R(-25,14,89),pu:H-3}],[1,{pu:H-2}]];
+    const low = shape('r',FRONT,DOWN,{e:[-.4,-1,0]});
+    const press = {...L(15,8,195), ...R(-24,9,88), ...shape('l',IN,UP), ...low, pu:H-.6, headUp:.06};
+    return [[0,{pu:H-2}],[.14,{...both(16,24,95),...pair(IN,UP,{e:[1,0,-.3]}),pu:H-4}],
+      [.27,{...L(17,35,140),...R(-22,18,92),...shape('l',IN,BACK,{e:[1,0,-.2]}),...shape('r',[-.3,1,0],[1,.3,0]),pu:H-2}],
+      [.37,{...L(16,24,178),...shape('l',IN,[0,1,.2]),...R(-23,12,90),...low,pu:H-1}],
+      [.48,press],[.68,press],
+      [.84,{...L(62,6,132),...shape('l',[1,0,0],DOWN),...R(-23,14,90),...shape('r',[.3,1,0],[1,-.3,0]),pu:H-3}],
+      [1,{pu:H-2}]];
   }
   if (id === 'bdjGaze') {
-    const back = {...both(31,-6,91), headYaw:1.2, twist:.2, protract:-3.5, pu:H-.6};
+    // Arms a little out and turned so the palms face forward; only the head goes round.
+    const back = {...both(35,1,90), ...pair([.3,0,-1],FRONT), headYaw:1.36, protract:-3.5, pu:H-.6};
     return [[0,{pu:H-2}],[.36,back],[.64,back],[1,{pu:H-2}]];
   }
   if (id === 'bdjSway') {
-    base.pu = H-16; base.pf = DIMS.hipF-5; base.trunk = .2;
-    Object.assign(base, both(31,19,67));
-    const thighs = (d,u) => ({...L(31+d,19,u), ...R(-31+d,19,u)});
+    // Hands stay on the thighs: the rig places them from the legs (`thigh`).
+    base.pu = H-21; base.pf = DIMS.hipF-5; base.trunk = .54; base.headUp = .12;
+    Object.assign(base, both(30,20,62), {lthigh:1, rthigh:1, lew:1, les:1, rew:1, res:-1});
     return [[0,{}],
       // 俯身向左，經前方擺到右側，臀部往反方向
-      [.22,{trunk:.5,lean:.27,shift:-8,headYaw:.25,pu:H-19,...thighs(8,62)}],
-      [.4,{trunk:.62,lean:.1,shift:-3,pu:H-21,headUp:.05,...thighs(3,58)}],
-      [.6,{trunk:.62,lean:-.14,shift:5,pu:H-21,headUp:.05,...thighs(-5,58)}],
-      [.76,{trunk:.48,lean:-.25,shift:8,headYaw:-.3,pu:H-19,...thighs(-8,63)}],
+      [.22,{trunk:.64,lean:.15,shift:-4,headYaw:.25}],
+      [.4,{trunk:.74,lean:.07,shift:-2,pu:H-22}],
+      [.6,{trunk:.74,lean:-.09,shift:3,pu:H-22}],
+      [.76,{trunk:.64,lean:-.15,shift:4,headYaw:-.25}],
       [1,{}]];
   }
   if (id === 'bdjToes') {
-    const fold = {trunk:1.38, pf:DIMS.hipF-16, pu:H-5, headUp:.4, ...both(15,45,32)};
-    return [[0,{}],[.09,{...both(20,34,104)}],[.2,{...both(17,44,162),headUp:.1}],
-      [.29,{...both(16,9,190),headUp:.2}],[.4,{...both(13,31,132)}],[.47,{...both(14,26,98),trunk:.1,pf:DIMS.hipF-2}],
-      [.555,{...both(15,42,66),trunk:.8,pf:DIMS.hipF-10,pu:H-3,headUp:.25}],
-      [.64,fold],[.73,fold],[.86,{trunk:.62,pf:DIMS.hipF-9,pu:H-1.5,...both(17,52,86),headUp:.2}],[1,{}]];
+    const press = pair(IN,DOWN,{e:[1,0,0]});
+    const fold = {trunk:1.38, pf:DIMS.hipF-16, pu:H-5, headUp:.4, ...both(15,45,32), ...pair(DOWN,BACK)};
+    return [[0,{}],[.09,{...both(20,34,104),...pair(FRONT,DOWN)}],[.2,{...both(17,44,162),...pair([0,.4,1],FRONT),headUp:.1}],
+      [.29,{...both(16,9,190),...pair(UP,FRONT),headUp:.2}],[.4,{...both(16,31,132),...press}],
+      [.47,{...both(16,26,98),...press,trunk:.1,pf:DIMS.hipF-2}],
+      [.555,{...both(15,42,66),...pair(DOWN,BACK),trunk:.8,pf:DIMS.hipF-10,pu:H-3,headUp:.25}],
+      [.64,fold],[.73,fold],[.86,{trunk:.62,pf:DIMS.hipF-9,pu:H-1.5,...both(17,52,86),...pair(FRONT,DOWN),headUp:.2}],[1,{}]];
   }
   if (id === 'bdjPunch') {
-    base.pu = H-11;
-    Object.assign(base, both(22,4,102));
-    const punch = {...L(9,59,134), pu:H-14, twist:-.1, headUp:-.02};
-    return [[0,{}],[.4,punch],[.62,punch],[1,{}]];
+    base.pu = H-15;
+    Object.assign(base, both(21,4,89), pair(FRONT,UP,{e:[.25,-1,-.3], fist:1}));
+    // The fist turns over on the way out: palm up at the waist, palm down at full reach.
+    const half = {...L(19,32,108), ...shape('l',FRONT,[-1,0,0],{e:[.6,-1,0],fist:1})};
+    const punch = {...L(15,60,124), ...shape('l',FRONT,DOWN,{fist:1}), headYaw:.14};
+    return [[0,{}],[.2,half],[.4,punch],[.62,punch],[.8,half],[1,{}]];
   }
   // 背後七顛: the feet do the work, the arms rest beside the thighs.
   Object.assign(base, both(22,5,86));
@@ -195,10 +225,10 @@ export function formPose(o, move, t) {
   o.kneeOut = wide > 20 ? .46 : .12;
   for (let i=0;i<2;i++) {
     const h = o.hands[i], n = i ? 'r' : 'l';
-    h.s = into[n+'s']; h.f = into[n+'f']; h.u = into[n+'u'];
+    for (const k of HAND) h[k] = into[n+k];
   }
   o.pu = into.pu; o.pf = into.pf; o.shift = into.shift; o.trunk = into.trunk;
-  o.headUp = into.headUp; o.headYaw = into.headYaw; o.lean = into.lean;
+  o.headUp = into.headUp; o.gazeUp = into.gazeUp; o.headYaw = into.headYaw; o.lean = into.lean;
   o.twist = into.twist; o.protract = into.protract; o.waist = into.waist;
 
   const turn = 2*Math.PI*p;

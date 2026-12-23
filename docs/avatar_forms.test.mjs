@@ -67,3 +67,31 @@ test('on the rig the head turns left for a positive yaw and the sole stays down'
   assert.ok(ahead-left.x>.6,`head turned ${left.x}`);
   assert.ok(bone('footl').getWorldPosition(new THREE.Vector3()).y<DIMS.ankle+2);
 });
+
+test('on the rig the 八段錦 hands are shaped: palms to the ceiling, hands on the thighs, a straight punch',{skip},async()=>{
+  const {avatar,bone,THREE}=await load();
+  const move=id=>BADUANJIN.find(m=>m.id===id);
+  const show=(id,q)=>{
+    const pose=movePose(makePose(),move(id),q*move(id).repTime);
+    for(let n=0;n<30;n++)avatar.update({x:0,z:0,yaw:0,visible:true,dt:.05,exercise:{pose}});
+    avatar.root.updateMatrixWorld(true);
+  };
+  const at=n=>bone(n).getWorldPosition(new THREE.Vector3());
+  const axis=(n,x,y,z)=>new THREE.Vector3(x,y,z).transformDirection(bone(n).matrixWorld);
+  const elbow=s=>180-at('upperarm'+s).sub(at('lowerarm'+s)).angleTo(at('palm'+s).sub(at('lowerarm'+s)))*180/Math.PI;
+  show('bdjSky',.5);
+  for(const s of ['l','r']){
+    assert.ok(axis('palm'+s,0,0,-1).y>.8,'palm '+s+' faces up');
+    const tips=axis('palm'+s,0,1,0),inward=at('palm'+(s==='l'?'r':'l')).x-at('palm'+s).x;
+    assert.ok(tips.x*Math.sign(inward)>.8,'fingers '+s+' point to the other hand');
+    assert.ok(elbow(s)<35,'elbow '+s);
+  }
+  show('bdjSway',.5);
+  for(const s of ['l','r']){
+    const a=at('upperleg'+s),d=at('lowerleg'+s).sub(a),p=at('palm'+s);
+    const k=Math.max(0,Math.min(1,p.clone().sub(a).dot(d)/d.lengthSq()));
+    assert.ok(p.distanceTo(a.addScaledVector(d,k))<10,'hand '+s+' on the thigh');
+  }
+  show('bdjPunch',.5);
+  assert.ok(Math.min(elbow('l'),elbow('r'))<30,'punching arm straight');
+});
