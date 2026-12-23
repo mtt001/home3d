@@ -97,7 +97,7 @@ const needsDogs=s=>s.dog!=null||DOGS.includes(s.kind);
 
 /** Runs the plan and shows it. `card(plan,actions)` paints; it is left out in tests. */
 let serial=0;
-export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,now=Date.now}={}){
+export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,now=()=>Date.now()}={}){
   let items=[],current=null,ticket=null,timer=null,paused=false,ask=null,last=0,first=true;
   const active=()=>!!ticket;
   const waiting=()=>items.filter(i=>i.state==='wait'||i.state==='ask').length;

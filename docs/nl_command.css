@@ -83,3 +83,4 @@
 .plan-card div,.plan-card p{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin:4px 0}
 /* On a walk the voice box sits at the upper left: the list goes under it. */
 .journey-active #stage .plan-card{top:236px}
+#stage[data-fpv-workout="1"] .plan-card{max-height:230px}   /* the set counter sits under it */
