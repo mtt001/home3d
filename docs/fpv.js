@@ -647,6 +647,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       busy:()=>workout.phase!=='off'||!!exercise.rising,
       stop:()=>byHimself(stopWorkout)
     },
+    taichi:{
+      start:()=>byHimself(()=>{startWorkout();if(workout.phase==='off')return false;workout.requested='taichi-set';return true;}),
+      busy:()=>workout.phase!=='off'||!!exercise.rising,
+      stop:()=>byHimself(stopWorkout)
+    },
     play:{
       start:()=>!!wanderPlay&&byHimself(()=>wanderPlay.start()),
       busy:()=>byHimself(()=>!!wanderPlay?.busy()),

@@ -33,7 +33,7 @@ const LONG=[...names,...dogActs,...homeActs].map(prepare).filter(p=>p.s.length>1
 const acts=[...new Set([...dogActs,...homeActs].map(a=>a[0]).filter(a=>a.length>1))].sort((a,b)=>b.length-a.length).join('|');
 const JOIN=new RegExp('('+acts+')(?=(?:瑪吉|莎拉|兩隻狗|'+acts+'))','g');
 // Words that carry a command, to be spelled our way when the recogniser wrote another of the same sound.
-const WORDS=('開燈 關燈 電燈 電視 窗簾 窗戶 開窗 關窗 喝水 咖啡 音樂 電話 冰箱 鮮奶 牛奶 刷牙 睡覺 洗碗 澆花 看書 運動 八段錦 伸展 拉筋 '+
+const WORDS=('開燈 關燈 電燈 電視 窗簾 窗戶 開窗 關窗 喝水 咖啡 音樂 電話 冰箱 鮮奶 牛奶 刷牙 睡覺 洗碗 澆花 看書 運動 八段錦 太極 伸展 拉筋 '+
   '轉圈 坐好 找球 丟球 撿球 遛狗 開飯 下廚 陽台 睡衣 鏡頭 做飯 調暗 調亮 開窗戶 關窗戶 平板 電腦 煮飯 摸摸 趴下 坐下 下來 休息 蹲下 站起來 客廳 廚房 鳥瞰 吃飯 打開 關掉').split(' ').map(w=>[w,null]);
 const FILLER=/嗯|就是|可不可以|好不好|能不能|好嗎|可以|拜託|麻煩|幫我|幫忙|現在|馬上|趕快|趕緊|快點|快|一下|你們|你|給我|乖|[喂嘿欸誒吧啊喔哦啦囉呢嗎嘛呀了]/g;
 const REFUSAL=/不|別|沒|勿|don.?t/i;

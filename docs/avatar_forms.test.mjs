@@ -95,3 +95,18 @@ test('on the rig the 八段錦 hands are shaped: palms to the ceiling, hands on 
   show('bdjPunch',.5);
   assert.ok(Math.min(elbow('l'),elbow('r'))<30,'punching arm straight');
 });
+
+test('搖頭擺尾 circles with the eyes on the tail, 攀足 passes behind, the heels lift high and come down softly',()=>{
+  const at=(id,p)=>{const m=BADUANJIN.find(x=>x.id===id);return movePose(makePose(),m,(1+p)*m.repTime);};
+  // Second repetition is the mirrored side, so compare by sign only.
+  const a=at('bdjSway',.3),low=at('bdjSway',.52),b=at('bdjSway',.74);
+  assert.ok(a.lean*b.lean<0&&Math.abs(a.lean)>.2,'both sides');
+  assert.ok(low.trunk>1&&Math.abs(low.lean)<.05,'low through the front');
+  assert.ok(a.shift*a.lean<0&&a.headYaw*a.lean<0,'hips and eyes opposite the trunk');
+  const back=at('bdjToes',.5);
+  assert.ok(back.hands.every(h=>h.f<back.pf-5),'hands behind the body');
+  assert.ok(at('bdjToes',.75).hands.every(h=>h.u<25),'then down to the feet');
+  const up=at('bdjHeels',.5).feet[0],dropping=at('bdjHeels',.7).feet[0];
+  assert.ok(up.u-DIMS.ankle>8,'heels '+up.u);
+  assert.ok(dropping.u>DIMS.ankle+1&&dropping.u<up.u-1,'not a snap down');
+});

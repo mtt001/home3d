@@ -75,7 +75,7 @@ const mix=(a,b,k)=>a+(b-a)*k;
 const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const ease=t=>t*t*(3-2*t);
 const profile=new Set(['bdjToes','bdjHeels','dynSwing','pushup','plank','hinge','calf','lunge','jog','heelRaise','hipFront','upperBack','heelDig','kneeBend']);
-const frontal=new Set(['bdjSky','bdjBow','bdjSpleen','bdjGaze','bdjSway','bdjPunch','dynCircles','dynChest','dynTwist','dynSide','dynHips','jacks','reach','sideReach','chest','shoulder','triceps','adductor','kneeTouch']);
+const frontal=new Set(['tcStart','tcCloud','tcClose','bdjSky','bdjBow','bdjSpleen','bdjGaze','bdjSway','bdjPunch','dynCircles','dynChest','dynTwist','dynSide','dynHips','jacks','reach','sideReach','chest','shoulder','triceps','adductor','kneeTouch']);
 const offset=(a,r)=>({dx:Math.sin(a)*r,dz:Math.cos(a)*r});
 
 function framing(point,yaw,clip,dislike) {

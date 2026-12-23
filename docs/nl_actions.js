@@ -380,10 +380,10 @@ export function dispatch(step,ctx){
   if(['room','sofa'].includes(kind))return command(label,label,t=>dogTrip(step,ctx,t),'dogTrip');
   if(['time','on','off'].includes(kind))return command(label,label,t=>{solar(step);t.done();});
   // Both are sets of the indoor workout, not a scene at a piece of furniture.
-  if(kind==='stretch'||kind==='baduanjin'){
+  if(kind==='stretch'||kind==='baduanjin'||kind==='taichi'){
     if(!fpv.active)fpv.setActive(true);
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
-    return fpv.chooseExercise(kind==='stretch'?'dynamic-set':'baduanjin-set');
+    return fpv.chooseExercise((kind==='stretch'?'dynamic':kind)+'-set');
   }
   if(['tv','workout','rest'].includes(kind)){
     if(!fpv.active&&kind!=='rest')fpv.setActive(true);

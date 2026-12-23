@@ -13,6 +13,7 @@ const FREE=[
   {id:'phone',label:'接電話 On the phone',time:40,from:9,to:21},
   {id:'music',label:'聽音樂 Listening to music',time:90,from:6,to:21},
   {kind:'workout',id:'workout',time:180,from:7,to:21},
+  {kind:'taichi',id:'taichi',time:100,from:7,to:10},
   {kind:'play',id:'play',time:120,from:7,to:21}
 ];
 const SCHEDULED=240;
@@ -22,7 +23,7 @@ export function choices(hour){
 }
 
 // `select(ms)` is the timetable. `run` starts and watches what is not a household scene:
-// {workout:{start,busy,stop}, play:{start,busy,stop}}; start() returns false when it cannot be done now.
+// {workout:{start,busy,stop}, taichi:{…}, play:{start,busy,stop}}; start() returns false when it cannot be done now.
 export function createWander({select,clock=()=>Date.now(),random=()=>Math.random(),run={}}){
   let on=false,item=null,left=0,timetable=null,bag=[],waiting=0,failed=0;
   const hour=()=>{const d=new Date(clock()+8*3600000);return d.getUTCHours()+d.getUTCMinutes()/60;};
@@ -70,7 +71,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
       }
       left-=dt;
       // After a workout he has a glass of water first.
-      if(!job.busy()){take(item.kind==='workout'?FREE.find(c=>c.id==='drink'):next());return;}
+      if(!job.busy()){take(item.kind!=='play'?FREE.find(c=>c.id==='drink'):next());return;}
       if((left<=0||quiet(hour()))&&waiting===1){waiting=2;job.stop();}   // nothing lively runs past 21:00
     }
   };

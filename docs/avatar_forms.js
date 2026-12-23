@@ -4,8 +4,7 @@
 // the standing pose every form starts from.
 //
 // Honest simplifications of the rig: the fingers do not move (no interlacing,
-// no 八字掌, no real fist), 搖頭擺尾 sways the trunk without circling the tail
-// bone, and in 攀足 the hands go down as far as the arms reach, not behind the back.
+// no 八字掌, no real fist), and in 攀足 the hands pass just outside the legs.
 import {DIMS} from './avatar_exercise.js';
 
 export const BADUANJIN = [
@@ -120,10 +119,10 @@ function baduanjin(id, base) {
   }
   if (id === 'bdjSpleen') {
     const low = shape('r',FRONT,DOWN,{e:[-.4,-1,0]});
-    const press = {...L(15,8,195), ...R(-24,9,88), ...shape('l',IN,UP), ...low, pu:H-.6, headUp:.06};
+    const press = {...L(22,8,194), ...R(-24,9,88), ...shape('l',IN,UP), ...low, pu:H-.6, headUp:.06};
     return [[0,{pu:H-2}],[.14,{...both(16,24,95),...pair(IN,UP,{e:[1,0,-.3]}),pu:H-4}],
       [.27,{...L(17,35,140),...R(-22,18,92),...shape('l',IN,BACK,{e:[1,0,-.2]}),...shape('r',[-.3,1,0],[1,.3,0]),pu:H-2}],
-      [.37,{...L(16,24,178),...shape('l',IN,[0,1,.2]),...R(-23,12,90),...low,pu:H-1}],
+      [.37,{...L(21,24,178),...shape('l',IN,[0,1,.2]),...R(-23,12,90),...low,pu:H-1}],
       [.48,press],[.68,press],
       [.84,{...L(62,6,132),...shape('l',[1,0,0],DOWN),...R(-23,14,90),...shape('r',[.3,1,0],[1,-.3,0]),pu:H-3}],
       [1,{pu:H-2}]];
@@ -134,25 +133,37 @@ function baduanjin(id, base) {
     return [[0,{pu:H-2}],[.36,back],[.64,back],[1,{pu:H-2}]];
   }
   if (id === 'bdjSway') {
-    // Hands stay on the thighs: the rig places them from the legs (`thigh`).
-    base.pu = H-21; base.pf = DIMS.hipF-5; base.trunk = .54; base.headUp = .12;
+    // A low circle: over to one side, down and across in front, up on the other side,
+    // the tail bone swinging the opposite way and the eyes following it. The hands
+    // stay on the thighs: the rig places them from the legs (`thigh`).
+    base.pu = H-21; base.pf = DIMS.hipF-6; base.trunk = .3; base.headUp = .06;
     Object.assign(base, both(30,20,62), {lthigh:1, rthigh:1, lew:1, les:1, rew:1, res:-1});
     return [[0,{}],
-      // 俯身向左，經前方擺到右側，臀部往反方向
-      [.22,{trunk:.64,lean:.15,shift:-4,headYaw:.25}],
-      [.4,{trunk:.74,lean:.07,shift:-2,pu:H-22}],
-      [.6,{trunk:.74,lean:-.09,shift:3,pu:H-22}],
-      [.76,{trunk:.64,lean:-.15,shift:4,headYaw:-.25}],
+      [.16,{trunk:.34,lean:.2,waist:.14,shift:-4,headYaw:-.2}],
+      [.3,{trunk:.72,lean:.24,waist:.17,shift:-7,headYaw:-.55,headUp:.1}],
+      [.43,{trunk:1.02,lean:.13,waist:.09,shift:-4,pu:H-22,pf:DIMS.hipF-11,headYaw:-.35,headUp:.16}],
+      [.52,{trunk:1.1,pu:H-22,pf:DIMS.hipF-12,headUp:.18}],
+      [.61,{trunk:1.02,lean:-.13,waist:-.09,shift:4,pu:H-22,pf:DIMS.hipF-11,headYaw:.35,headUp:.16}],
+      [.74,{trunk:.72,lean:-.24,waist:-.17,shift:7,headYaw:.55,headUp:.1}],
+      [.87,{trunk:.34,lean:-.2,waist:-.14,shift:4,headYaw:.2}],
       [1,{}]];
   }
   if (id === 'bdjToes') {
     const press = pair(IN,DOWN,{e:[1,0,0]});
-    const fold = {trunk:1.38, pf:DIMS.hipF-16, pu:H-5, headUp:.4, ...both(15,45,32), ...pair(DOWN,BACK)};
-    return [[0,{}],[.09,{...both(20,34,104),...pair(FRONT,DOWN)}],[.2,{...both(17,44,162),...pair([0,.4,1],FRONT),headUp:.1}],
-      [.29,{...both(16,9,190),...pair(UP,FRONT),headUp:.2}],[.4,{...both(16,31,132),...press}],
-      [.47,{...both(16,26,98),...press,trunk:.1,pf:DIMS.hipF-2}],
-      [.555,{...both(15,42,66),...pair(DOWN,BACK),trunk:.8,pf:DIMS.hipF-10,pu:H-3,headUp:.25}],
-      [.64,fold],[.73,fold],[.86,{trunk:.62,pf:DIMS.hipF-9,pu:H-1.5,...both(17,52,86),...pair(FRONT,DOWN),headUp:.2}],[1,{}]];
+    const behind = pair(DOWN,FRONT,{e:[1,-.3,.2]});
+    const down = pair(DOWN,BACK,{e:[1,0,0]});
+    // Up, press down, palms round to the small of the back, down the back and the
+    // backs of the legs, round to the feet (knees soft), and up with the trunk.
+    return [[0,{}],[.07,{...both(20,34,104),...pair(FRONT,DOWN)}],[.15,{...both(17,44,162),...pair([0,.4,1],FRONT),headUp:.1}],
+      [.22,{...both(16,9,190),...pair(UP,FRONT),headUp:.2}],[.31,{...both(16,31,132),...press}],
+      [.37,{...both(21,20,96),...press}],
+      [.43,{...both(24,-5,92),...behind,pf:DIMS.hipF-2}],
+      [.5,{...both(24,-21,76),...behind,trunk:.55,pf:DIMS.hipF-9,pu:H-2,headUp:.15}],
+      [.57,{...both(25,-14,51),...behind,trunk:1.15,pf:DIMS.hipF-14,pu:H-5,headUp:.3}],
+      [.65,{...both(27,5,33),...down,trunk:1.45,pf:DIMS.hipF-16,pu:H-9,headUp:.38}],
+      [.71,{...both(19,27,17),...down,trunk:1.62,pf:DIMS.hipF-16,pu:H-12,headUp:.42}],
+      [.8,{...both(19,27,17),...down,trunk:1.62,pf:DIMS.hipF-16,pu:H-12,headUp:.42}],
+      [.9,{trunk:.66,pf:DIMS.hipF-9,pu:H-2,...both(17,48,80),...pair(FRONT,DOWN),headUp:.2}],[1,{}]];
   }
   if (id === 'bdjPunch') {
     base.pu = H-15;
@@ -272,16 +283,16 @@ export function formPose(o, move, t) {
     for (let i=0;i<2;i++) o.hands[i].s += o.shift;
     o.pu += 1.5*env*(1-weight);
   } else if (id === 'bdjHeels') {
-    // Rise, hold tall, drop quickly onto the heels, a small give in the knees.
-    const up = sm(p/.34), down = sm((p-.66)/.1);
-    const toe = .42*up*(1-down);
+    // Rise high, hold tall, let the heels down softly, a small give in the knees.
+    const up = sm(p/.32), down = sm((p-.62)/.17);
+    const toe = .62*up*(1-down);
     for (const foot of o.feet) {
       foot.toe = toe;
       foot.u = 6.3*Math.cos(toe) + 19*Math.sin(toe) - 1.55 + (DIMS.ankle-4.75)*(1-up*(1-down));
       foot.f += 19*(1-Math.cos(toe)) + 6.3*Math.sin(toe);
     }
     const rise = o.feet[0].u - DIMS.ankle;
-    const give = p > .74 ? Math.sin(Math.PI*clamp((p-.74)/.2,0,1)) : 0;
+    const give = p > .72 ? Math.sin(Math.PI*clamp((p-.72)/.26,0,1))**2 : 0;
     o.pu += rise - 1.6*give - .4; o.pf += 3*up*(1-down); o.headUp = .06*up*(1-down);
     for (const h of o.hands) h.u += rise - 1.2*give;
   }
@@ -294,8 +305,8 @@ const CUES = {
   bdjBow:[[.2,'吸氣，兩手胸前交叉'],[.66,'開弓，眼看遠方的手'],[1,'呼氣，收回']],
   bdjSpleen:[[.48,'吸氣，一手上撐、一手下按'],[.66,'兩掌對撐'],[1,'呼氣，慢慢落回']],
   bdjGaze:[[.36,'吸氣，雙臂外旋，向後瞧'],[.64,'停一下，肩放鬆'],[1,'呼氣，轉正']],
-  bdjSway:[[.22,'吸氣，俯身向一側'],[.76,'呼氣，緩緩擺到另一側'],[1,'起身回正']],
-  bdjToes:[[.29,'吸氣，兩臂上舉'],[.47,'呼氣，雙掌下按'],[.73,'屈髖，手沿腿往下'],[1,'吸氣，慢慢起身']],
+  bdjSway:[[.3,'吸氣，上身傾向一側'],[.74,'呼氣，低低繞到另一側，目視尾端'],[1,'起身回正']],
+  bdjToes:[[.22,'吸氣，兩臂上舉'],[.4,'呼氣，雙掌下按'],[.52,'兩手向後，扶著後腰'],[.8,'沿背後、腿後摩運到腳，膝放鬆'],[1,'吸氣，慢慢起身']],
   bdjPunch:[[.4,'呼氣，慢慢沖拳，瞪目'],[.62,'拳心向下'],[1,'吸氣，收拳回腰']],
   bdjHeels:[[.34,'吸氣，提起腳跟'],[.66,'停住，頭往上頂'],[1,'呼氣，腳跟落地']],
   dynCircles:[[1,'手臂伸直，呼吸自然']],

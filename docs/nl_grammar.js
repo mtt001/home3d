@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['drink','phone','music','pad','read','sleep','desk','cook','eat','brush','stretch','baduanjin','fridge'];
+export const scenes=['drink','phone','music','pad','read','sleep','desk','cook','eat','brush','stretch','baduanjin','taichi','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:(?:看|看看)(?:個)?(?:電視(?:節目)?|tv|新聞|卡通)|watch (?:the )?(?:tv|television))$/],
@@ -39,6 +39,7 @@ const actions=[
   ['eat','主人吃飯',/^(?:主人(?:去)?(?:吃飯|吃晚餐|吃晚飯|吃午餐|吃早餐|用餐)|(?:去)?(?:吃晚餐|吃晚飯|吃午餐|吃早餐|用餐)|have dinner)$/],
   ['brush','刷牙',/^(?:主人)?(?:去)?(?:刷(?:個|刷)?牙|brush (?:your |his )?teeth)$/],
   ['baduanjin','八段錦',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)八段錦$/],
+  ['taichi','太極',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)太極(?:拳)?$/],
   ['stretch','伸展',/^(?:主人)?(?:去)?(?:(?:做)?(?:伸展|拉拉?筋)|伸(?:個)?懶腰|stretch(?:ing)?)$/],
   ['crouch','蹲下',/^(?:主人)?(?:蹲下?(?:來)?|crouch)$/],
   ['stand','站起來',/^(?:主人)?(?:站起(?:來)?|起立|起來|stand up)$/],
@@ -196,7 +197,7 @@ export function parse(text,choice){
   return {steps};
 }
 const examples=['瑪吉過來','瑪吉過來坐下','瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉蹦蹦轉一圈','莎拉趴下','摸摸瑪吉','帶瑪吉去廚房','莎拉上沙發','丟球','餵飯',
-  '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','用電腦','睡覺','洗碗','澆花','看 iPad','看書','喝水','接電話','聽音樂','開冰箱','刷牙','拉筋','八段錦','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
+  '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','用電腦','睡覺','洗碗','澆花','看 iPad','看書','喝水','接電話','聽音樂','開冰箱','刷牙','拉筋','八段錦','打太極','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
   '開燈','關燈','燈調暗','燈調亮','打開電視','關掉電視','打開窗簾','拉上窗簾','開窗','關窗','看瑪吉','看客廳','看廚房','看全家','鳥瞰','自動鏡頭','散步','今天做什麼運動','晚上八點','先去廚房再上沙發',
   'walk the dogs to the bedroom','Sara on the sofa','watch TV','lights off','play fetch','feed the dogs','lights on then start workout',
   ...names.flatMap(n=>rooms.map(([r])=>n+'去'+r.replace('1',''))),

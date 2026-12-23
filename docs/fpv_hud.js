@@ -245,6 +245,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     <div class="wp-series" role="group" aria-label="拉筋課程" hidden>
       <button type="button" data-action="workoutGo" data-move="stretch-set" aria-label="全身拉筋，六式">全身 6 式</button>
       <button type="button" data-action="workoutGo" data-move="mobility-set" aria-label="肩髖拉筋，四式">肩髖 4 式</button>
+      <button type="button" data-action="workoutGo" hidden></button>
     </div>
     <div class="wp-view" role="group" aria-label="健身鏡頭" hidden>
       ${Object.entries({auto:'示範',side:'側面',front:'正面',follow:'跟隨'}).map(([id,title])=>
@@ -503,12 +504,15 @@ export function createHUD({ host, getActions = () => ({}) }) {
         const fitness=state.program==='fitness';
         series.hidden=!!c || !fitness && state.program!=='stretch' && state.program!=='calm';
         series.setAttribute?.('aria-label',fitness?'健身課程':state.program==='calm'?'舒緩課程':'拉筋課程');
-        const choices=state.program==='calm' ? [['baduanjin','八段錦 8 式','八段錦，八式'],['dynamic','動態伸展 7 式','動態伸展，七式']]
+        const choices=state.program==='calm' ? [['baduanjin','八段錦 8 式','八段錦，八式'],['taichi','太極 6 式','太極，六式'],['dynamic','動態伸展 7 式','動態伸展，七式']]
           : fitness ? [['warmup','暖身 5 式','暖身五式，約六分鐘'],['fitness','訓練 8 式','肌力和有氧八式']]
           : [['stretch','全身 6 式','全身拉筋，六式'],['mobility','肩髖 4 式','肩髖拉筋，四式']];
         let i=0;
         for(const btn of series.querySelectorAll('button')){
-          const [id,caption,label]=choices[i++];
+          const choice=choices[i++];
+          btn.hidden=!choice;
+          if(!choice) continue;
+          const [id,caption,label]=choice;
           btn.dataset.move=id+'-set'; btn.textContent=caption;
           btn.setAttribute('aria-label',label);
           btn.setAttribute('aria-pressed',String(id===(state.series||state.program)));

@@ -233,7 +233,7 @@ export function installMenu(ctx,controls,project){
     if(tab==='exercise'){
       row('健身',()=>send('開始健身'));
       const sets=list=>{for(const [id,label] of list)row(label,()=>execute(()=>fpv.chooseExercise(id+'-set')));};
-      sets([['baduanjin','八段錦'],['dynamic','動態伸展']]);
+      sets([['baduanjin','八段錦'],['taichi','太極'],['dynamic','動態伸展']]);
       for(const m of FITNESS)row(m.name,()=>execute(()=>fpv.chooseExercise(m.id)));
       sets([['warmup','暖身'],['stretch','全身拉筋'],['mobility','肩髖拉筋'],['jog','超慢跑']]);
     }

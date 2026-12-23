@@ -29,6 +29,7 @@ const INTENTS=[
   ['刷牙',[/刷/,/牙齒?/],/乾淨|漱洗|漱口|洗臉/g,O],
   ['主人睡覺',[/睡/],/睡|覺|午覺|床上?|上床|躺|休息|該|晚安/g,O],
   ['主人睡覺',[/去床上|上床|就寢|躺床|床上躺|瞇一?會/],/休息|該|晚安|躺/g,O],
+  ['太極',[/太[極集級]/],/做|打|練|開始|一套|套|拳/g,O],
   ['八段錦',[/八段[錦緊景]/],/做|打|練|開始|一套|套|氣功/g,O],
   ['伸展',[/伸展|拉筋|拉拉筋|懶腰/],/做|伸|身體|筋骨|活動|開始|操/g,O],
   ['伸展',[/拉/,/筋/],/做|骨/g,O],
@@ -136,7 +137,7 @@ const sure=list=>list.length&&!list[0].left&&(!list[1]||list[1].left||list[0].si
 export function intent(text){
   const s=fold(text).replace(WHY,'');
   if(s.length>20)return {near:[]};
-  const report=REPORT.test(s.replace(/小說/g,'').replace(/太(?=亮|暗|刺)|在(?=做什麼|幹嘛)|做什麼|幹嘛/g,''));
+  const report=REPORT.test(s.replace(/小說/g,'').replace(/太(?=亮|暗|刺|[極集級])|在(?=做什麼|幹嘛)|做什麼|幹嘛/g,''));
   const list=one(s), near=()=>[...new Set(list.filter(f=>f.left<4).map(f=>f.say))].slice(0,3);
   if(report)return {near:[]};
   // Describing the current brightness is not a request to change it.
