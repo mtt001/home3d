@@ -18,7 +18,7 @@ export const lasts = (id) => DAILY[id]?.lasts ?? 180;
 // Camera, relative to where he faces: [angle, radius, eye height, aim height, aim ahead].
 export const dailyShots = {
   drink: [1.25, 112, 154, 110, 22],
-  phone: [0.62, 150, 152, 128, 8],
+  phone: [0.62, 235, 176, 95, 12],
   music: [0.5, 140, 130, 92, 14],
   towel: [-0.6, 135, 165, 130, 6],   // from his left: the wiping arm does not cover his face
 };
