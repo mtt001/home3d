@@ -13,6 +13,7 @@ import {createCameraHint,whereText} from './camera_hint.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance,createLensGuard,createPetClip} from './camera_occlusion.js';
+import {fitActivityShot} from './activity_camera.js';
 import {createOrbit, followPose, orbitButtons, createSightline} from './fpv_orbit.js';
 import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
@@ -233,7 +234,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const orbit = createOrbit({canvas,enabled:orbitEnabled,onTap:tapScene});
   const orbitBar = orbitButtons(host,orbit,orbitEnabled);
   const cameraWalls = [...M.walls, ...M.openings.filter(o=>['window','pier','tvwall'].includes(o.type))];
-  let poseKey = '', lifeLook = 0;
+  let poseKey = '', lifeLook = 0, activityShotState={};
   const input = createInput({
     orbitEnabled,
     canvas, host,
@@ -1344,6 +1345,22 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         view={...view,dx:shot.eye.x-anchor.x,y:shot.eye.y,dz:shot.eye.z-anchor.y,
           targetX:shot.aim.x-anchor.x,targetY:shot.aim.y,targetZ:shot.aim.z-anchor.y};
       }
+      // Automatic activity compositions include the owner's face/hands, live dog
+      // heads and page-provided activity targets. The existing veil still decides
+      // which actual meshes fade when one of these sight lines is obstructed.
+      if(picked==='auto'&&!steering&&!hold&&!petView&&(life.pose||exState.active)){
+        const fitTargets=[
+          {x:avatarPosition.x,y:seated?139:166,z:avatarPosition.z},
+          {x:avatarPosition.x-16,y:seated?88:108,z:avatarPosition.z-25},
+          {x:avatarPosition.x+16,y:seated?102:116,z:avatarPosition.z-30},
+          ...seenDogs.slice(0,2).map(d=>({x:d.x,y:(d.y??0)+30,z:d.z})),
+          ...targets.filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z))
+        ];
+        const activityItem=life.pose?.itemId&&getFurniture?.()?.find(item=>item.id===life.pose.itemId);
+        if(activityItem)fitTargets.push({x:activityItem.x-cx,y:activityItem.h??90,z:activityItem.y-cy});
+        view=fitActivityShot(view,avatarPosition,fitTargets,{fov:camera.fov,aspect:camera.aspect,dt,manual:false,state:activityShotState,
+          clear:(target,eye)=>(OrbitGeometry.wallFraction?.(cameraWalls,{x:target.x+cx,y:target.z+cy},eye.x-target.x,eye.z-target.z)??1)>=.99});
+      }else if(picked!=='auto'||steering||hold){activityShotState={};}
       lensEye.set(x+view.dx,view.y,z+view.dz);
       lensAim.set(x+view.targetX,view.targetY,z+view.targetZ);
       const free=picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
