@@ -3,6 +3,7 @@ import * as walkSurface from '../walk_surface.js';
 // Dimensions, colours and planting are 推估. The AIT overlay follows its mapped
 // exterior footprint only. No signage, interior or grounds layout is modeled.
 import {parkFeatures} from './park.js';
+import {leafy} from './vegetation.js';
 
 export const SUMMIT=[-14.7,-513.1];
 export const LOOKOUT=[-25,-516];
@@ -86,6 +87,44 @@ export function createLandmarkTreeFilter(data){
     return !local?.some(s=>project([x,z],s.a,s.b).d<s.radius);
   };
 }
+// Stretches of a path (distances along it) where it turns back on itself within a couple of metres.
+export function hairpins(line,reach=1.2){
+  const ds=[0];for(let i=1;i<line.length;i++)ds.push(ds[i-1]+dist(line[i-1],line[i]));
+  const bend=i=>{
+    const h=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0]);
+    return Math.atan2(Math.sin(h(line[i],line[i+1])-h(line[i-1],line[i])),Math.cos(h(line[i],line[i+1])-h(line[i-1],line[i])));
+  };
+  const runs=[];
+  for(let i=1;i<line.length-1;i++){
+    const t=bend(i);
+    if(Math.abs(t)<Math.PI/9)continue;
+    const run=runs.at(-1);
+    if(run&&ds[i]-run.to<2&&Math.sign(t)===Math.sign(run.turn)){run.to=ds[i];run.turn+=t;}
+    else runs.push({from:ds[i],to:ds[i],turn:t});
+  }
+  const out=[];
+  for(const r of runs){
+    if(Math.abs(r.turn)<Math.PI*.47)continue;
+    const from=Math.max(0,r.from-reach),to=Math.min(ds.at(-1),r.to+reach);
+    if(out.length&&from<=out.at(-1)[1])out.at(-1)[1]=to;
+    else out.push([from,to]);
+  }
+  return out;
+}
+// The landing is square to its flight and level across; on a steep hillside it drops in up to four broad level steps
+// (one level would stand so proud that it hid him from the camera). Each step is at the walking height of its middle.
+export function landingSteps(hull,ground){
+  const across=ground(...mix(hull[1],hull[2],.5))-ground(...mix(hull[0],hull[3],.5));
+  const along=ground(...mix(hull[2],hull[3],.5))-ground(...mix(hull[0],hull[1],.5));
+  // Turn the square so that the steeper fall runs from its side 3 to its side 1.
+  const turned=Math.abs(along)>Math.abs(across),h=turned?[hull[3],hull[0],hull[1],hull[2]]:hull;
+  const count=Math.max(1,Math.min(4,Math.round(Math.abs(turned?along:across)/.28)));
+  const at=(u,v)=>mix(mix(h[0],h[1],u),mix(h[3],h[2],u),v);
+  return {turned,steps:Array.from({length:count},(_,i)=>{
+    const u=i/count,w=(i+1)/count;
+    return {quad:[at(u,0),at(w,0),at(w,1),at(u,1)],y:ground(...at((u+w)/2,.5))+.17};
+  })};
+}
 function facadeEdges(poly){
   const area=poly.reduce((s,a,i)=>{const b=poly[(i+1)%poly.length];return s+a[0]*b[1]-b[0]*a[1];},0);
   return poly.map((a,i)=>{
@@ -114,12 +153,31 @@ export function landmarkFeatures(data){
     const n=dir.map(v=>v/len),entry=[LOOKOUT[0]+n[0]*2.05,LOOKOUT[1]+n[1]*2.05];
     add('lookout',LOOKOUT,{entry,trail:q.p,angle:Math.atan2(n[0],n[1]),source:trail.id});
     // Sample the actual OSM polyline. Leave E5's boardwalk and furniture clear.
-    for(let d=Math.max(0,path.along-145);d+1.4<Math.min(path.length,path.along+165);d+=1.4){
-      const p=path.at(d+.7);
-      if(!clearFeature(p,2.1)||dist(p,LOOKOUT)<7)continue;
-      const a=path.at(d),b=path.at(d+1.4);
-      add('trail',p,{a,b,left:[path.edge(d,-.86),path.edge(d+1.4,-.86)],
-        right:[path.edge(d,.86),path.edge(d+1.4,.86)],source:trail.id});
+    // A hairpin cannot be stepped along the path (its treads cross at the inner corner and open like a fan): a small
+    // level landing takes the turn, square to the flight below it, and each flight stops at its edge.
+    const landings=hairpins(trail.p,0).map(([u,v])=>{
+      const mid=(u+v)/2,half=Math.max(.95,(v-u)/2+.6),from=Math.max(0,mid-half),to=Math.min(path.length,mid+half);
+      const centre=mix(mix(path.at(u),path.at(v),.5),path.at(mid),.5),a=path.at(from),b=path.at(from+.2);
+      const l=dist(a,b)||1,t=[(b[0]-a[0])/l,(b[1]-a[1])/l],n=[-t[1],t[0]];
+      const hull=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[0,1].map(k=>centre[k]+(t[k]*i+n[k]*j)*half));
+      // The sides a flight arrives at have no curb.
+      const open=[path.at(from),path.at(to)].map(q=>hull.map((p,i)=>[i,project(q,p,hull[(i+1)%4]).d]).sort((x,y)=>x[1]-y[1])[0][0]);
+      return {from,to,hull,open};
+    });
+    const first=Math.max(0,path.along-145),last=Math.min(path.length,path.along+165);
+    const clear=p=>clearFeature(p,2.1)&&dist(p,LOOKOUT)>=7;
+    const built=landings.filter(l=>l.from>=first&&l.to<=last&&clear(path.at((l.from+l.to)/2)));
+    for(const l of built)add('landing',path.at((l.from+l.to)/2),{hull:l.hull,open:l.open,source:trail.id});
+    for(let start=first;start+1.4<last;start+=1.4){
+      if(!clear(path.at(start+.7)))continue;
+      let spans=[[start,start+1.4]];
+      for(const l of built)spans=spans.flatMap(([u,v])=>v<=l.from||u>=l.to?[[u,v]]:[[u,l.from],[l.to,v]].filter(([x,y])=>y-x>.02));
+      for(const [u,v] of spans){
+        if(!clear(path.at((u+v)/2)))continue;
+        const near=built.some(l=>Math.max(l.from-v,u-l.to,0)<2);
+        add('trail',path.at((u+v)/2),{a:path.at(u),b:path.at(v),left:[path.edge(u,-.86),path.edge(v,-.86)],
+          right:[path.edge(u,.86),path.edge(v,.86)],source:trail.id,nearTurn:near});
+      }
     }
     // The short approach is deliberately separate from the existing trail.
     add('approach',mix(entry,q.p,.5),{a:entry,b:q.p});
@@ -238,15 +296,28 @@ function batch(T){
       quad(lo[i],lo[j],hi[j],hi[i],col);tri(hi[i],hi[j],top,col);tri(lo[j],lo[i],bottom,col);
     }
   }
-  function finish(){
+  function finish(leaves=false){
     if(!pos.length)return null;
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
     g.computeVertexNormals();g.computeBoundingSphere();
-    return new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+    const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+    return new T.Mesh(g,leaves?leafy(material,13):material);
   }
-  return {quad,tri,box,tube,crown,finish};
+  // A rounded clump of foliage (20 triangles): domed above, tucked under, never quite circular.
+  function clump(x,y,z,r,h,col,phase){
+    const ring=(rad,height)=>Array.from({length:5},(_,i)=>{
+      const a=phase+TAU*i/5,k=rad*(1+.16*Math.sin(phase*7+i*2.3));
+      return [x+Math.cos(a)*r*k,y+height+h*.1*Math.sin(phase*3+i*4.1),z+Math.sin(a)*r*k];
+    });
+    const lo=ring(.82,-h*.22),hi=ring(.92,h*.3),top=[x,y+h*.68,z],bottom=[x,y-h*.48,z];
+    for(let i=0;i<5;i++){
+      const j=(i+1)%5;
+      quad(lo[i],lo[j],hi[j],hi[i],col);tri(hi[i],hi[j],top,col);tri(lo[j],lo[i],bottom,col);
+    }
+  }
+  return {quad,tri,box,tube,crown,clump,finish};
 }
 const WOOD=0x916547,EDGE=0x68513c,RAIL=0x56645c,STONE=0x98958a;
 function deckHeight(f,ground){
@@ -294,11 +365,43 @@ function flagstones(b,l,r,R,L,yl,yr,center,climbing){
   if(climbing)b.quad(at(0,0,.004),at(1,0,.004),at(1,tr,.004),at(0,tl,.004),NOSE);
   else b.quad(at(0,1-tl,.004),at(1,1-tr,.004),at(1,1,.004),at(0,1,.004),NOSE);
 }
+// Flagstones, a pale nosing on the downhill edge, walls to the hillside and a curb on the sides where no flight arrives.
+function trailLanding(b,f,ground,tops){
+  const {turned,steps}=landingSteps(f.hull,ground),open=f.open.map(i=>turned?(i+1)%4:i);
+  const at=(q,h)=>[q[0],h,q[1]];
+  steps.forEach(({quad:q,y},k)=>{
+    const low=p=>at(p,Math.min(y-.12,ground(...p)-.03)),c=mix(q[0],q[2],.5);
+    tops.push(q.map(p=>at(p,y)));
+    // Laid flags about 45 cm square over a dark bed, so the landing reads as stonework and not one slab.
+    const across=Math.max(1,Math.round(dist(q[0],q[1])/.45)),down=Math.max(1,Math.round(dist(q[1],q[2])/.45));
+    const spot=(u,v)=>mix(mix(q[0],q[1],u),mix(q[3],q[2],u),v);
+    b.quad(at(q[0],y-.006),at(q[1],y-.006),at(q[2],y-.006),at(q[3],y-.006),RISER);
+    for(let u=0;u<across;u++)for(let v=0;v<down;v++){
+      const gu=.012/Math.max(.2,dist(q[0],q[1])),gv=.012/Math.max(.2,dist(q[1],q[2]));
+      const tone=STONE_TONES[Math.floor(hash(c[0]+u*2.3,c[1]+v*1.7+k)*STONE_TONES.length)];
+      b.quad(...[[u/across+gu,v/down+gv],[(u+1)/across-gu,v/down+gv],[(u+1)/across-gu,(v+1)/down-gv],[u/across+gu,(v+1)/down-gv]]
+        .map(n=>at(spot(...n),y)),tone);
+    }
+    q.forEach((p,i)=>{
+      const r=q[(i+1)%4];
+      b.quad(at(p,y),at(r,y),low(r),low(p),i%2?RISER:SIDE);
+      // Sides 1 and 3 face the neighbouring steps; only the outer ends of the landing take a curb there.
+      // Low curbs along the two flanks only: one across the end would hide his feet from the camera behind.
+      if(i%2||open.includes(i))return;
+      const e=mix(p,c,.1),d=mix(r,c,.1),h=y+.05;
+      b.quad(at(p,h),at(r,h),at(d,h),at(e,h),CURB);
+      b.quad(at(e,h),at(d,h),at(d,y),at(e,y),RISER);
+      b.quad(at(p,h),at(r,h),at(r,y),at(p,y),SIDE);
+    });
+    for(const [j,p,r] of [[k+1,q[1],q[2]],[k-1,q[3],q[0]]])
+      if(steps[j]?.y<y)b.quad(at(p,y+.004),at(r,y+.004),at(mix(r,c,.14),y+.004),at(mix(p,c,.14),y+.004),NOSE);
+  });
+}
 function trailPiece(b,f,ground,tops){
   const a=f.a,d=f.b,len=dist(a,d);
   if(len<.1)return;
-  const ga=ground(...a),gb=ground(...d),steep=Math.abs(gb-ga)/len>.10;
-  const n=steep?4:5;
+  const ga=ground(...a),gb=ground(...d),steep=Math.abs(gb-ga)/len>.10||!!f.nearTurn;
+  const n=Math.max(1,Math.round((steep?4:5)*Math.min(1,len/1.4)));
   for(let i=0;i<n;i++){
     const t=i/n,u=(i+1)/n,center=mix(a,d,(t+u)/2);
     const l=mix(f.left[0],f.left[1],t+.008),r=mix(f.right[0],f.right[1],t+.008);
@@ -339,12 +442,15 @@ function plant(b,f,ground){
   const [x,z]=f.p,y=ground(x,z),s=f.scale,phase=hash(x,z)*TAU;
   const p=(u,h,v)=>[x+u*s,y+h*s,z+v*s];
   if(f.kind==='acacia'){
-    b.tube(p(0,-.22,0),p(.25,3.7,0),.26*s,.13*s,0x705438);
+    // The trunk leans one way and straightens, thinning as it goes.
+    b.tube(p(0,-.22,0),p(.32,1.7,.08),.27*s,.2*s,0x705438);b.tube(p(.32,1.7,.08),p(.2,3.7,0),.2*s,.12*s,0x705438);
     for(let i=0;i<3;i++){
       const a=phase+i*TAU/3,u=Math.cos(a)*1.8,v=Math.sin(a)*1.8;
       b.tube(p(.18,2.5,0),p(u,4.7+(i%2)*.4,v),.14*s,.055*s,0x795b3a);
       const q=p(u,4.65+(i%2)*.4,v);
-      b.crown(...q,1.7*s,1.5*s,.85*s,[0x668d42,0x76994b,0x527d41][i],a);
+      const tone=[0x668d42,0x76994b,0x527d41];
+      b.clump(...q,1.25*s,1.5*s,tone[i],a);
+      b.clump(...p(u*.55-v*.3,5.15+(i%2)*.55,v*.55+u*.3),1.0*s,1.3*s,tone[(i+1)%3],a*1.7+i);
     }
   }else{
     for(let i=0;i<5;i++){
@@ -367,7 +473,7 @@ function distantPlant(b,f,ground){
   const p=(u,h,v)=>[x+u*s,y+h*s,z+v*s];
   if(f.kind==='acacia'){
     b.tube(p(0,-.2,0),p(.2,4.6,0),.24*s,.10*s,0x705438,4);
-    b.crown(...p(.1,4.6,0),3.05*s,2.8*s,1.05*s,0x688d43,a);
+    b.clump(...p(.8,4.7,.3),2.1*s,1.9*s,0x688d43,a);b.clump(...p(-.9,5.1,-.4),1.8*s,1.7*s,0x5b8340,a+2);
   }else{
     for(let i=0;i<3;i++){
       const u=Math.cos(a+i*TAU/3),v=Math.sin(a+i*TAU/3);
@@ -537,7 +643,7 @@ function featureBounds(f){
   if(f.edges)return bounds(f.edges.flatMap(e=>[e.a,e.b]),.7);
   if(f.polygon)return bounds(f.polygon,.7);
   if(f.a&&f.b)return bounds([f.a,f.b],3);
-  return bounds([f.p],f.kind==='lookout'?4:f.kind==='acacia'||f.kind==='bamboo'?4:2);
+  return bounds([f.p],f.kind==='lookout'||f.kind==='landing'?4:f.kind==='acacia'||f.kind==='bamboo'?4:2);
 }
 export function landmarksLayer(context){
   // Keep the shared stream cache and all other layers on the same tile data.
@@ -579,6 +685,7 @@ export function landmarksLayer(context){
         switch(f.kind){
           case 'lookout':lookout(b,f,ground);break;
           case 'trail':trailPiece(b,f,ground,tops);break;
+          case 'landing':trailLanding(b,f,ground,tops);break;
           case 'approach':approach(b,f,ground,tile.deck);break;
           case 'acacia':case 'bamboo':plants.push(f);break;
           case 'ait':aitMass(b,f,ground);break;
@@ -592,7 +699,7 @@ export function landmarksLayer(context){
       if(plants.length){
         const near=batch(T),far=batch(T);
         for(const f of plants){plant(near,f,ground);distantPlant(far,f,ground);}
-        const high=near.finish(),low=far.finish(),lod=new T.LOD();
+        const high=near.finish(true),low=far.finish(true),lod=new T.LOD();
         const [l,t,r,d]=tile.bounds,cx=(l+r)/2,cz=(t+d)/2;
         lod.position.set(cx,0,cz);
         for(const m of [high,low])m.position.set(-cx,0,-cz);

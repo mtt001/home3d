@@ -194,6 +194,17 @@ function patchBuildingMaterial(m,detail){
       totalEmissiveRadiance += ${WARM} * mix(pane * lit, 0.15 * uCoverage, spread) * wallness * beyond * uDusk * 1.5;`;
     shader.fragmentShader='uniform float uDusk, uCoverage, uSign;\nvarying float vBuildingDistance;\nvarying float vLit;\nvarying vec3 vWallPos;\nvarying vec3 vWallNormal;\n'+
       shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+glow)
+      // Walls are tiled: staggered joints and a little difference tile to tile, gone before they could shimmer.
+      .replace('#include <color_fragment>','#include <color_fragment>\n'+(detail?
+        `if(abs(vLit)<0.5 && abs(vWallNormal.y)<0.3){
+           vec2 tile=vec2(dot(vWallPos.xz,vec2(-vWallNormal.z,vWallNormal.x))/0.6,vWallPos.y/0.3);
+           tile.x+=0.5*mod(floor(tile.y),2.0);
+           vec2 off=abs(fract(tile)-0.5);
+           float near=1.0-smoothstep(0.08,0.3,max(fwidth(tile.x),fwidth(tile.y)));
+           float joint=max(step(0.47,off.x),step(0.43,off.y));
+           float tone=fract(sin(dot(floor(tile),vec2(12.9898,78.233)))*43758.5453)-0.5;
+           diffuseColor.rgb*=1.0-near*(0.2*joint+0.12*tone);
+         }`:''))
       .replace('#include <dithering_fragment>',detail?
         'float fade = smoothstep(265.0, 300.0, vBuildingDistance);\n'+
         'float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n'+
