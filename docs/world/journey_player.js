@@ -14,7 +14,7 @@ import {CORE_HIDDEN_LAYERS,inUpperCore} from './journey_cull.js';
 import {createJourneyOcclusion} from './journey_occlusion.js';
 import {captureJourneyFog} from './journey_environment.js';
 import {createJourneyHistory,formatJourneyDuration} from './journey_history.js';
-import {createJourneyTransition,createOverheadHold,createClipAim} from './journey_transition.js';
+import {createJourneyTransition,createOverheadHold,createClipAim,createAimTurn} from './journey_transition.js';
 import {onGroundFloor,outdoorAmount,createSeamFade,createSeamSmoother,preloadPhase,preloadOutdoor} from './journey_seam.js';
 import {entryDoorAmount,entryDoorIntervals,entryParty} from './journey_entry.js';
 import {journeyLiftState,liftSectionView,liftSectionDrag,liftOwnerPose,SECTION_CUT_Z} from './journey_lift.js';
@@ -35,7 +35,7 @@ import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
 import {createBuildingSight} from './journey_building_sight.js';
 import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,createWalkPlanner,whenIdleAndReady,stairsIndex} from './journey_avoid.js';
-import {createIndoorDogs,clampTowerCamera,liftLobbyCamera} from './journey_indoor.js';
+import {createIndoorDogs,clampTowerCamera,liftLobbyCamera,roundOwner} from './journey_indoor.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
 import {stairSectionView,STAIR_TRAIL,stairCutNear,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
 import {createGaitFeed} from './journey_gait.js';
@@ -480,6 +480,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5}),ownerTurn=createHeadingSmoother({rate:14});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
   const overheadHold=createOverheadHold(),clipAim=createClipAim(),crossingBlend=createCrossingBlend();
+  const aimTurn=createAimTurn(),aim=[0,0,0],dogAim=[0,0,0,0],dogAt=[0,0];
   const fovFade=createSeamFade(),lightFade=createSeamFade(),seamSmoother=createSeamSmoother();
   // onEnd runs once, when the walk that did set out is ended or stopped.
   const api={async walkTogether(ticket,{onEnd}={}){
@@ -552,7 +553,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Indoors the dogs are placed by journey_indoor.js: single file on stairs and in doorways,
     // side by side in open rooms, left and right at the owner's feet in the lift.
     const indoorOut=indoor&&s.type!=='outdoor-route'?indoor.step({segments:journey.segments,sample:s,trail:journey.trail,
-      dt:wasPlaying?Math.min(dt,.1)*Number(speed.value):10}):null;
+      dt:wasPlaying?Math.min(dt,.1)*Number(speed.value):10,held:entryDogs}):null;
     rigs.forEach((rig,i)=>{
       if(i===0)heel+=((s.crossing?1:0)-heel)*(seekView?1:1-Math.exp(-dt*3));
       const sniffing=s.sniff?.dog===i;
@@ -602,7 +603,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         dz+=(z+vz/len*reach-dz)*approach.weight;
       }
       if(indoorOut)[dx,dy,dz]=indoorOut[i].position;
-      if(entryDogs[i].free){[dx,dy,dz]=entryDogs[i].position;}
+      if(entryDogs[i].free){
+        [dx,dy,dz]=entryDogs[i].position;
+        // Loose in the flat a dog goes round his legs, not through them (at the clips his hands are on the harness).
+        if(!['leash-attach','leash-release'].includes(s.type))[dx,dz]=roundOwner(dx,dz,s.position);
+      }
       const point=[dx,dy,dz];
       dogPositions.push(s.homeward && lobbyOpen && openLeaf ? continuity.clearLeaf?.(point,s.position,openLeaf)??point : point);
     });
@@ -614,6 +619,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const approach=Math.max(0,Math.sin(lookTime*.42)-.75)*80;
       if(d>100){a[0]+=dx/d*approach;a[2]+=dz/d*approach;b[0]-=dx/d*approach;b[2]-=dz/d*approach;}
     }
+    let dogPlan=null;
     if(avoid&&s.type==='outdoor-route'&&dogPositions.length===2&&!entryDogs.some(d=>d.free)){
       // Slide around static props: the owner sideways, each dog ahead/behind or tucked in.
       const t0=performance.now();
@@ -624,7 +630,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         dir:[o1[0]-o0[0],o1[2]-o0[2]],dogs:dogPositions.map(p=>{const q=toWorld(...p);return [q[0],q[2]];})});
       const back=toScene(out.owner[0],o0[1],out.owner[1]);
       s.position[0]=back[0];s.position[2]=back[2];px=back[0]-cx;pz=back[2]-cy;
-      dogPositions.forEach((p,i)=>{const q=toScene(out.dogs[i][0],o0[1],out.dogs[i][1]);p[0]=q[0];p[2]=q[2];});
+      dogPositions.forEach((p,i)=>{const q=toScene(out.dogs[i][0],o0[1],out.dogs[i][1]);p[0]=dogAim[i*2]=q[0];p[2]=dogAim[i*2+1]=q[2];});
+      dogPlan=out.dogs;
       const ms=performance.now()-t0;
       avoidStats.frames++;avoidStats.total+=ms;avoidStats.max=Math.max(avoidStats.max,ms);
       avoidStats.avg=avoidStats.total/avoidStats.frames;avoidStats.owner=out.owner;avoidStats.lateral=out.lateral;
@@ -632,10 +639,16 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const elapsed=seekView||previousTime<0 ? 0 : s.time-previousTime;
     previousTime=s.time;
     dogPositions.forEach((p,i)=>{
-      const blend=(s.homeward&&s.type==='courtyard')||s.type==='outdoor-route'||s.type==='leash-release';
+      const blend=(s.homeward&&['courtyard','gate','management'].includes(s.type))||s.type==='outdoor-route'||s.type==='leash-release';
       // Outdoors a dog trots at most: going to sniff it does not dash (it lags a little and catches up).
       const trot=s.type==='outdoor-route'||journey.segments.some(v=>v.type==='stairs');
       const next=blend ? continuity.followStep?.(previousDogs[i],p,elapsed,trot?DOG_TROT:420)??p : p;
+      if(dogPlan){
+        // Plan and scene differ by a shift and by 100 (cm per m).
+        dogAt[0]=dogPlan[i][0]+(next[0]-dogAim[i*2])/100;dogAt[1]=dogPlan[i][1]+(next[2]-dogAim[i*2+1])/100;
+        avoid.keepClear(dogAt);
+        next[0]=dogAim[i*2]+(dogAt[0]-dogPlan[i][0])*100;next[2]=dogAim[i*2+1]+(dogAt[1]-dogPlan[i][1])*100;
+      }
       previousDogs[i]=dogPositions[i]=next;
     });
     // Lateral avoidance can step onto a different tread from the centre line.
@@ -840,6 +853,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         lobbyLeaf.visible=fade>.02&&!leafTooClose(eased.camera,lobbyOpen);
       }
     }
+    const aimReset=seekView||sectionCut||eased.opacity>.05||mode.value==='first'||orbited;
     seekView=false;curtain.hidden=eased.opacity===0;curtain.style.opacity=String(eased.opacity);
     camera.position.set(eased.camera[0]-cx,eased.camera[1],eased.camera[2]-cy);
     // Everything sized or centred by the lens comes after the lens is placed: the home page's life scenes write the
@@ -880,7 +894,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Outbound: the outdoor layers are built before the party steps into the courtyard (never pop in outside).
     if(!preloadOutdoor(world.world,preloadPhase(journey.segments,s),cameraX,cameraZ,world.preloadArea))world.refreshArea(cameraX,cameraZ);
     controls.target.set(eased.target[0]-cx,eased.target[1],eased.target[2]-cy);
-    camera.lookAt(controls.target);
+    // The picture itself turns at a limited, eased rate (journey_transition.js createAimTurn).
+    aimTurn.step(aim,eased.camera,eased.target,dt,{reset:aimReset,pace:Number(speed.value)});
+    camera.lookAt(aim[0]-cx,aim[1],aim[2]-cy);
     // Stairs: the near plane cuts away what stands between the lens and the party; rails and treads right beside them
     // soften. On the way out only the building is cut (shader), so the courtyard ground in the foreground stays.
     const onStairs=mode.value==='follow'&&s.type==='stairs'&&!section;

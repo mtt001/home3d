@@ -146,6 +146,14 @@ function clampToBoxes(view,owner,min=110){
 export function clampTowerCamera(view,owner,min=110){return pullFromSolids(clampToBoxes(view,owner,min));}
 
 // Final pass: minimum gaps between the dogs and from the owner (small symmetric nudges).
+// A loose dog keeps its body (about 27 cm fore and aft of its centre) off the owner's legs.
+export const LOOSE_GAP=54;
+export function roundOwner(x,z,owner){
+  const dx=x-owner[0],dz=z-owner[2],d=Math.hypot(dx,dz);
+  return d>=LOOSE_GAP||d<1e-6?[x,z]:[owner[0]+dx/d*LOOSE_GAP,owner[2]+dz/d*LOOSE_GAP];
+}
+// Speed (cm/s) of a dog taken on the leash, until it is at its place beside him.
+export const CLIPPED_PACE=200;
 function keepApart(a,b,owner){
   for(let k=0;k<4;k++){
     let dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz);
@@ -166,7 +174,7 @@ export const STAIR_WALK_TROT=215,STAIR_WALK_RUN=190;
 const PAW_AHEAD=14;
 export function createIndoorDogs({plan=null,rate=20,cap=320,blockers=null}={}){
   let pos=null,lastTime=null;
-  function step({segments,sample:s,trail,dt=1/60}){
+  function step({segments,sample:s,trail,dt=1/60,held=null}){
     const targets=indoorTargets({segments,sample:s,trail});
     const jumped=lastTime===null||s.time<lastTime-1e-6||s.time-lastTime>.4;
     lastTime=s.time;
@@ -177,9 +185,13 @@ export function createIndoorDogs({plan=null,rate=20,cap=320,blockers=null}={}){
     else pos.forEach((p,i)=>{
       const t=targets[i].position,dx=t[0]-p[0],dz=t[2]-p[2],d=Math.hypot(dx,dz);
       // Eased, with a top speed (vector cap), so a dog never snaps to its new spot.
-      const f=d>1e-9?Math.min(d*k,lim)/d:0;
+      // Just off the loose choreography: trot over from where it stood, never dash.
+      if(p.catching&&d<10)p.catching=false;
+      const f=d>1e-9?Math.min(d*k,p.catching?CLIPPED_PACE*Math.max(0,dt):lim)/d:0;
       p[0]+=dx*f;p[2]+=dz*f;
     });
+    // A loose dog is where the choreography has it (journey_entry.js); the leashed walk starts from there.
+    held?.forEach((h,i)=>{if(h.free){pos[i][0]=h.position[0];pos[i][1]=h.position[1];pos[i][2]=h.position[2];pos[i].catching=true;}});
     keepApart(pos[0],pos[1],s.position);
     // Never through a planter, post, wall or shut door: slide along it (`blockers` = the current collider list, plan cm).
     const solid=typeof blockers==='function'?blockers(s):blockers;

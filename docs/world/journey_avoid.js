@@ -358,7 +358,10 @@ export function createJourneyAvoid(list,{cell=4}={}){
     }
     return {owner:o,dogs:out,lateral};
   }
-  return {index,step,reset(){vx=NaN;last=null;lateralState=0;sepState=0;pushState=[0,0];headState=null;lastOwner=null;for(const d of dogs){d.shift=0;d.scale=1;d.pick=null;d.off=[0,0];d.hold=0;}}};
+  // Push a dog's [x,z] out of the props, in place. The player runs it on where the dog really is: trotting after a spot
+  // that has moved on, it would otherwise cut straight across the prop the spot went round.
+  const keepClear=p=>{pushOut(p,DOG_R+MARGIN/2);return p;};
+  return {index,step,keepClear,reset(){vx=NaN;last=null;lateralState=0;sepState=0;pushState=[0,0];headState=null;lastOwner=null;for(const d of dogs){d.shift=0;d.scale=1;d.pick=null;d.off=[0,0];d.hold=0;}}};
 }
 
 // Debug overlay: one LineSegments object of obstacle circles (and three marker rings).

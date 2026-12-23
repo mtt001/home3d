@@ -198,3 +198,33 @@ export function createClipAim({speed=120}={}){
     return shown;
   },reset(){segment=null;raised=null;shown=null;}};
 }
+
+// Last word on where the lens looks: whatever the stages upstream decide, the picture turns at most `rate` degrees a
+// second and gets there with a limited start (`accel`, degrees/s/s), so a re-aim in one frame becomes a short swing.
+// A cut (seek, dark curtain, the lens moved across the room) passes unchanged. Writes into `out`, allocates nothing.
+export const AIM_RATE=130,AIM_ACCEL=900,AIM_CUT_CM=100;
+export function createAimTurn({rate=AIM_RATE,accel=AIM_ACCEL,cut=AIM_CUT_CM}={}){
+  let yaw=0,pitch=0,speed=0,x=0,y=0,z=0,have=false;
+  return {
+    step(out,camera,target,dt,{reset=false,pace=1}={}){
+      const k=Math.min(4,Math.max(1,pace)),dx=target[0]-camera[0],dy=target[1]-camera[1],dz=target[2]-camera[2];
+      const flat=Math.hypot(dx,dz),reach=Math.hypot(flat,dy),wantYaw=Math.atan2(dz,dx),wantPitch=Math.atan2(dy,flat);
+      const jumped=have&&Math.hypot(camera[0]-x,camera[1]-y,camera[2]-z)>cut*k;
+      x=camera[0];y=camera[1];z=camera[2];
+      let turn=0,side=0,up=0;
+      if(have&&!reset&&!jumped&&dt>0){
+        side=wantYaw-yaw;side-=2*Math.PI*Math.round(side/(2*Math.PI));up=wantPitch-pitch;
+        turn=Math.hypot(side*Math.cos((wantPitch+pitch)/2),up);
+      }
+      const step=Math.min(.1,dt||0);
+      speed=Math.min(turn/(step||1),speed+accel*k*Math.PI/180*step,rate*k*Math.PI/180);
+      if(turn>1e-6&&speed*step<turn-1e-6){const f=speed*step/turn;yaw+=side*f;pitch+=up*f;}
+      else{yaw=wantYaw;pitch=wantPitch;if(!turn)speed=0;}
+      have=true;
+      out[0]=camera[0]+Math.cos(yaw)*Math.cos(pitch)*reach;out[1]=camera[1]+Math.sin(pitch)*reach;
+      out[2]=camera[2]+Math.sin(yaw)*Math.cos(pitch)*reach;
+      return out;
+    },
+    reset(){have=false;speed=0;}
+  };
+}
