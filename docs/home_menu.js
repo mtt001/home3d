@@ -227,6 +227,7 @@ export function installMenu(ctx,controls,project){
       const group=document.createElement('div');group.className='who';group.role='group';group.setAttribute('aria-label','選擇狗狗');list.append(group);
       dogs.forEach((name,i)=>row(name,()=>{remember(i);for(const b of group.children)b.setAttribute('aria-pressed',String(b.textContent===name));},group).setAttribute('aria-pressed',String(i===dog)));
       for(const [key,label] of Object.entries(dogWords))row(label,()=>send(dogText(key,dog)));
+      for(const [kind,label] of [['bath','洗澡'],['dry','吹毛']])row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
       row('帶路',()=>{if(indoors())original('people','.dog-guide .toggle');});
       row('玩具與聲音',()=>original('people','[aria-controls=dogActions]'));
     }

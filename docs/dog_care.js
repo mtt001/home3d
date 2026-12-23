@@ -4,6 +4,7 @@
 import {command} from './command_feedback.js';
 import {createPetRelease} from './pet_stroke.js';
 import {outfitChoice} from './outfit_choice.js';
+import {installBath} from './dog_bath.js';
 
 export const IDS=['狗-1','狗-2'];
 const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
@@ -446,6 +447,9 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
   };
   const care=createCare({T,fpv,brain,groups,cx,cy,resume,stopPlay:()=>play?.game?.stop(),
     busy:()=>!!play?.game?.phase||!!fpv.ownerActivity},props);
+  const wash=installBath({T,host,scene,groups,cx,cy,fpv,play,brain});
+  // One thing at a time, and the page asks only whether any care is going on.
+  const any=Object.create(care,{active:{get:()=>care.active||wash.bath.active}});
   const button=globalThis.document?.createElement('button');
   if(button){
     button.type='button';button.textContent='略過照護 ▸▸';button.hidden=true;button.className='care-skip';
@@ -453,6 +457,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
     button.onclick=()=>care.skip();host.append(button);
   }
   function run(what,dogs,options={}){
+    wash.bath.cancel();
     const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+({brush:'梳毛',wipe:'擦腳',home:'回家照護'})[what];
     return command('care',label,t=>{
       if(!fpv.active)fpv.setActive(true);
@@ -484,16 +489,20 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
     },300);
   });
   return {
-    care,props,run,
-    command:(kind,dog)=>run(kind==='groom'?'brush':kind,dog===0||dog===1?[IDS[dog]]:IDS),
+    care:any,props,run,bath:wash,
+    /** kind: groom, wipe, bath (洗澡) or dry (吹毛); dog: 0 瑪吉, 1 莎拉, anything else both. */
+    command:(kind,dog)=>{
+      if(kind==='bath'||kind==='dry'){care.cancel();return wash.run(kind,dog);}
+      return run(kind==='groom'?'brush':kind,dog===0||dog===1?[IDS[dog]]:IDS);
+    },
     tick(dt){
-      care.tick(dt);
+      care.tick(dt);wash.tick(dt);
       if(button&&button.hidden===care.active)button.hidden=!care.active;
     },
     render(){
       // Out on a walk the leads are on the dogs, not on the rail.
       if(!care.active)props.hang(!globalThis.document?.body.classList.contains('journey-active'));
-      props.follow(fpv.playHand);
+      props.follow(fpv.playHand);wash.render();
     },
   };
 }
