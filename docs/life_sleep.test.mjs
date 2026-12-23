@@ -73,8 +73,8 @@ test('the light stays low before six and the dogs may not bark',()=>{
   assert.ok(dim({id:'wake',alone:true,dawn:true,t:30,weight:1})>.4);
   assert.ok(dim({id:'desk',dawn:true,t:30,weight:1})>.4);
   assert.equal(dim({id:'wake',t:8,weight:1}),0);
-  for(const h of [21,23,0,5])assert.ok(quietHours(new Date(2026,11,24,h,59)),h);
-  assert.ok(!quietHours(new Date(2026,11,24,6,0)));
+  for(const h of [21,23,0,5])assert.ok(quietHours(new Date(at(h,59))),h);
+  assert.ok(!quietHours(new Date(at(6))));
 });
 
 function home(hour){
@@ -140,4 +140,40 @@ test('a dog keeping him company at the desk may nap there',()=>{
 test('no daytime nap is started at night',()=>{
   const s=home(23);
   s.run(900,poses=>poses.forEach(p=>assert.ok(!(p.activity==='nest'&&p.actionTime>40))));
+});
+
+// The page's own flag: asleep on the sofa bed from the first picture, and back there after a call.
+function page(hour,scene){
+  const s=home(hour);
+  const brain=s.brain,set=brain.setLivingRoom;
+  s.brain.setLivingRoom=room=>set({...room,tuckIn:true});
+  if(scene)s.scene(...scene);
+  return s;
+}
+test('a page opened at night shows both dogs asleep on the sofa from the first frame',()=>{
+  for(const [hour,scene] of [[21,['tv']],[23,['sleep']],[5,['wake',{alone:true}]],[5,['desk',{x:600,y:100,itemId:'書桌-1'}]],[2,null]]){
+    const s=page(hour,scene);s.run(.1);
+    assert.equal(onBed(s),2,hour+' '+scene?.[0]);
+    s.run(8,()=>assert.equal(onBed(s),2,hour+' stays '+scene?.[0]));
+  }
+  const day=page(10);day.run(.1);assert.equal(onBed(day),0);
+});
+test('called at night, a dog goes back to bed about a minute later and by herself',()=>{
+  const s=page(2,['desk',{x:600,y:100,itemId:'書桌-1'}]);s.run(2);
+  assert.ok(s.brain.playMove('狗-1',{x:700,y:300},95));
+  s.run(30);assert.equal(onBed(s),1,'still up');
+  s.run(60);assert.equal(onBed(s),2,'back asleep');
+  assert.ok(!s.brain.isPlaying('狗-1'));
+});
+test('the morning ends a walk back to bed that is still under way',()=>{
+  const s=page(5,['desk',{x:600,y:100,itemId:'書桌-1'}]);s.run(2);
+  s.brain.playTrick('狗-1','sit');s.run(5);
+  s.brain.playMove('狗-1',{x:700,y:300},95);
+  s.run(12);
+  const there={x:s.brain.poses[0].x,y:s.brain.poses[0].y};
+  const away=()=>Math.hypot(s.brain.poses[0].x-there.x,s.brain.poses[0].y-there.y);
+  for(let i=0;i<900&&away()<15;i++)s.run(.1);   // released and on her way back
+  assert.ok(away()>=15&&s.brain.poses[0].elevation<1&&s.brain.isPlaying('狗-1'));
+  s.hour=6;s.run(20);
+  assert.equal(onBed(s),0);assert.ok(!s.brain.isPlaying('狗-1'));
 });

@@ -129,6 +129,10 @@ test('4C desk: land, hold the mouse button through two opposite drags and return
 });
 
 test('4C desk: replace the selected caption on key contact and change the scene once per phrase', { skip }, async () => {
+  // Both captions are only shown in the Taipei afternoon; keep the test off the wall clock.
+  const real = Date.now;
+  Date.now = () => Date.UTC(2026, 11, 24, 6);
+  try {
   const { avatar, THREE: T } = await load();
   const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
   const nav = createNav(M, () => M.furniture);
@@ -166,4 +170,5 @@ test('4C desk: replace the selected caption on key contact and change the scene 
   assert.notDeepEqual(evening.strokes, morning.strokes);
   assert.ok(snapshot(12.4).selected > 49);
   assert.deepEqual(snapshot(17.2), morning);
+  } finally { Date.now = real; }
 });
