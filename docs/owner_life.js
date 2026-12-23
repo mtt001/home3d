@@ -429,6 +429,9 @@ export function direct(view,p,walls,pose,still=false){
     y=145;   // about chest height: from 212 the lens saw the top of his bowed head, not his face
     focus=80;
     forward=20;
+  }else if(id==='balcony'&&wide&&extendedLife){
+    // Look diagonally through the kitchen doorway, clear of the south jamb.
+    angle=yaw-.87;radius=111;y=176;focus=92;forward=-11;
   }else if(dailyShots[id]){
     const [turn,far,high,aim,ahead]=dailyShots[id];
     angle=yaw+turn+.1*Math.sin(time/44*Math.PI*2);
