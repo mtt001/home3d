@@ -490,12 +490,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   };
   footing.ground=(sx,sz)=>footing.at(sx,sz,0,false);
   // A sole (or a paw) bridges the narrow joint between two stepping stones: the higher of its two ends and its middle.
-  footing.sole=(sx,sz,offset,dx,dz)=>Math.max(footing.at(sx,sz,offset,true),
-    footing.at(sx+dx*SOLE_CM,sz+dz*SOLE_CM,offset,true),footing.at(sx-dx*SOLE_CM,sz-dz*SOLE_CM,offset,true));
+  footing.sole=(sx,sz,offset,dx,dz,half=SOLE_CM)=>Math.max(footing.at(sx,sz,offset,true),
+    footing.at(sx+dx*half,sz+dz*half,offset,true),footing.at(sx-dx*half,sz-dz*half,offset,true));
   footing.floor=(sx,sz)=>footing.sole(sx,sz,footing.offset,footing.dx,footing.dz);
   footing.tread=Object.assign((sx,sz)=>footing.floor(sx+cx,sz+cy)-footing.tread.y,{y:0,solve:true,most:0});
   const pawFloor=(x,z)=>footing.dogSole(x+cx,z+cy);
-  footing.dogSole=(sx,sz)=>footing.sole(sx,sz,0,dogFace[0],dogFace[1]);
+  // A paw spans about six centimetres. Sampling the full shoe length
+  // leaves the forelegs reaching for a step the dog has already passed.
+  footing.dogSole=(sx,sz)=>footing.sole(sx,sz,0,dogFace[0],dogFace[1],3);
   const bodyTurn=createHeadingSmoother({rate:14}),viewTurn=createHeadingSmoother({rate:2.5}),ownerTurn=createHeadingSmoother({rate:14});let turnTime=null;
   // Indoor <-> outdoor seams (journey_seam.js): lens angle and dusk lights cross-fade, the 1F lens never jumps.
   const overheadHold=createOverheadHold(),clipAim=createClipAim(),crossingBlend=createCrossingBlend();
