@@ -179,7 +179,7 @@ export function createPlayPose(T,root,parts,legs=null){
       if(legs?.thighTop&&count<slots.length){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
-        tb.copy(forward);tb.y=-.6;handFrame(r.hand,tb,tc.set(0,-1,0));   // fingers down the thigh: no cocked wrist
+        tb.copy(forward);tb.y=-.25;handFrame(r.hand,tb,tc.set(0,-1,0));
         r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=1.2;
       }
     }else if(phase==='give'&&target){
