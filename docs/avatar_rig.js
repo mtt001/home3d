@@ -15,6 +15,8 @@ import {createAlive} from './life_alive.js';
 import * as Pivot from './avatar_pivot.js';
 import * as Stride from './fpv_stride.js';
 import { makePose, copyPose, footU, DIMS } from './avatar_exercise.js';
+import { makeFootwear } from './life_socks.js';
+import { inBed } from './life_rest.js';
 
 
 // Barks heard so far: every avatar looks round when the count moves.
@@ -1328,7 +1330,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
-  const gearWanted = { cap: false, pack: true };
+  const gearWanted = { cap: false, pack: true, shoes: true };
+  let footwear = null;
   let gearMeshes = {};
   let leashRig = null;
   let gait = null;
@@ -1524,6 +1527,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           secondary = followThrough(normalized);
           blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
           gearMeshes = normalized.userData.gear ?? {};
+          footwear = makeFootwear(root);
           gearMeshes.hair = normalized.getObjectByName('owner-v7-r5')?.userData.capOn;
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
@@ -1614,6 +1618,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     setAction(poseName);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;
     if (gearMeshes.cap) gearMeshes.cap.visible = gearWanted.cap;
+    footwear?.(inBed(life) ? 'sock' : gearWanted.shoes || exercise?.pose ? 'sneaker' : 'slipper');
     if (gearMeshes.hair) gearMeshes.hair.value = gearWanted.cap ? 1 : 0;
     playPose?.restore();
     clearGazePose();
@@ -2106,8 +2111,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     resetFootTracking();
   }
 
-  /** Put the cap and the day pack on or take them off: setGear({ cap: false }). Omitted keys are unchanged. */
-  function setGear({ cap, pack } = {}) {
+  /** Put the cap and the day pack on or take them off: setGear({ cap: false }); shoes: false puts him in house slippers. Omitted keys are unchanged. */
+  function setGear({ cap, pack, shoes } = {}) {
+    if (typeof shoes === 'boolean') gearWanted.shoes = shoes;
     if (typeof cap === 'boolean') gearWanted.cap = cap;
     if (typeof pack === 'boolean') gearWanted.pack = pack;
   }

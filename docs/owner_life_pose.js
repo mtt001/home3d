@@ -6,8 +6,8 @@ import {watchBook} from './life_feed_gaze.js';
 import {bites,dinnerBite} from './life_bite.js';
 import {morningGreeting} from './life_morning.js';
 // Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
-import {sideSleeper} from './life_rest.js';
-import {makeSocks} from './life_socks.js';
+import {sideSleeper,inBed} from './life_rest.js';
+import {slipperPair} from './life_socks.js';
 import {brushing,toothbrush} from './life_brush.js';
 import {watering,wateringHands,wateringGrip} from './life_pour.js';
 import {atCounter,coffeeBeat,makeSaucer} from './life_saucer.js';
@@ -151,9 +151,11 @@ export function lifeRig(T,root,arms,model){
   let handGrip,panGrip;
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
-  const socks=makeSocks(root);
+  const slippers=slipperPair(T,root);
   function animate(pose,x,z,yaw){
-    socks((pose?.id==='sleep'||pose?.id==='wake')&&pose.weight>.5);
+    // He leaves them on the floor as his feet go up, and steps back into them on waking.
+    slippers.visible=inBed(pose);
+    slippers.position.y=-root.position.y;
     if(previous)previous.visible=false;
     if(parked){
       // Preserve the last counter frame while walking to the next station.
@@ -362,6 +364,6 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
-  animate.restore=()=>{handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;rest.restore();sleeper?.restore();};
+  animate.restore=()=>{slippers.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;rest.restore();sleeper?.restore();};
   return animate;
 }

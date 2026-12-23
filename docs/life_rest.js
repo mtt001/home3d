@@ -17,6 +17,9 @@ export function bedMotion(p) {
   return { u, roll, lean, slide };
 }
 
+// His feet are off the floor: between swinging them up and setting them down again.
+export const inBed = (pose) => (pose?.id === 'sleep' || pose?.id === 'wake') && bedMotion(pose).u > 0.33;
+
 export function sideSleeper(T, root, model, arms) {
   if (!sideRest || !model) return;
   for (const side of ['L', 'R']) {
