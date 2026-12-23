@@ -156,7 +156,8 @@ function baduanjin(id, base) {
   }
   if (id === 'bdjPunch') {
     base.pu = H-15;
-    Object.assign(base, both(21,4,89), pair(FRONT,UP,{e:[.25,-1,-.3], fist:1}));
+    // Fists at the waist, a little ahead of the ribs: any further back and the elbows ride up to the shoulders.
+    Object.assign(base, both(18,14,89), pair(FRONT,UP,{e:[0,-1,-.3], fist:1}));
     // The fist turns over on the way out: palm up at the waist, palm down at full reach.
     const half = {...L(19,32,108), ...shape('l',FRONT,[-1,0,0],{e:[.6,-1,0],fist:1})};
     const punch = {...L(15,60,124), ...shape('l',FRONT,DOWN,{fist:1}), headYaw:.14};
