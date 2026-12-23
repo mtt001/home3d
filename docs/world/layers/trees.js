@@ -96,28 +96,48 @@ export function softenCrown(geometry,start,count){
   for(let i=start;i<start+count;i++){
     const q=[0,1,2].map(k=>p.array[i*3+k]-c[k]);
     const roll=seed=>randomAt(Math.round((q[0]+c[0])*100),Math.round((q[1]+c[1])*100+(q[2]+c[2])*7919),seed);
-    const pull=1-.36*roll(41);
+    const pull=1-.24*roll(41);
     // The top and bottom stay as measured. Corners between them move in
     // sideways and ride up or down, breaking the regular six-sided outline.
     const ride=Math.abs(q[1])<half[1]*.8?(roll(43)-.5)*.62*half[1]:0;
     const moved=[q[0]*pull,Math.max(-half[1],Math.min(half[1],q[1]+ride)),q[2]*pull];
-    const d=moved.map((v,k)=>v/half[k]**2),len=Math.hypot(...d)||1;
-    const shade=.98+.17*Math.max(-1,Math.min(1,q[1]/half[1]));
+    const d=moved.map((v,k)=>v/half[k]+(k===1?.38:0)),len=Math.hypot(...d)||1;
+    const shade=1.05+.26*Math.max(-1,Math.min(1,q[1]/half[1]))+.18*(roll(48)-.5);
     for(let k=0;k<3;k++){
       p.array[i*3+k]=c[k]+moved[k];n.array[i*3+k]=d[k]/len;col.array[i*3+k]*=shade;
     }
   }
 }
 
-function treeGeometry(T,form){
+// Stagger the lobes on two rings so there is no continuous horizontal rim.
+// 28 faces per clump, paid for by omitting the buried cylinder end caps.
+function leafMass(T,phase){
+  const ring=(upper)=>Array.from({length:7},(_,i)=>{
+    const a=phase+(i+(upper?.42:0))*Math.PI*2/7;
+    const lobe=Math.sin(3*a+phase),r=(upper?.76:.86)+.14*lobe;
+    return [r*Math.cos(a),(upper?.43:-.27)+.17*Math.cos(2*a)+.12*lobe,r*Math.sin(a)];
+  });
+  const hi=ring(true),lo=ring(false),pos=[];
+  const tip=[.2*Math.cos(phase),ICO,.2*Math.sin(phase)],base=[0,-ICO,0];
+  for(let i=0;i<7;i++){
+    const j=(i+1)%7;
+    pos.push(...tip,...hi[j],...hi[i], ...hi[i],...hi[j],...lo[j],
+      ...hi[i],...lo[j],...lo[i], ...base,...lo[i],...lo[j]);
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  return g;
+}
+
+export function treeGeometry(T,form){
   const parts=[],bark=0x77593d,twig=0x846344;
   const leaf=form===4?[0x527c48,0x648a4b,0x426e42]:palettes[form];
   const add=(g,c)=>parts.push([g,c]);
-  const crown=(x,y,z,a,b,c,k)=>add(new T.IcosahedronGeometry(1,0).scale(a,b,c).translate(x,y,z),leaf[k%3]);
+  const crown=(x,y,z,a,b,c,k)=>add(leafMass(T,k*2.4+y).scale(a,b,c).translate(x,y,z),leaf[k%3]);
   function branch(a,b,r,c=bark){
     const v=new T.Vector3(...b).sub(new T.Vector3(...a));
     const len=v.length(),q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());
-    add(new T.CylinderGeometry(r*.65,r,len,5).applyQuaternion(q)
+    add(new T.CylinderGeometry(r*.53,r,len,5,1,true).applyQuaternion(q)
       .translate((a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2),c);
   }
   if(form===3){
@@ -153,11 +173,14 @@ function treeGeometry(T,form){
   }
   // paintedGeometry expands each part in order. Thin deciduous crowns in
   // winter about their own centres, without changing branches or draw calls.
-  const crowns=[],clumps=[];
+  const crowns=[],clumps=[],branches=[];
   let offset=0;
   for(const [part] of parts){
     const n=part.index?.count??part.attributes.position.count;
-    if(part.type==='IcosahedronGeometry'){
+    if(part.type==='CylinderGeometry'){
+      // paintedGeometry flattens normals. Keep smooth bark across the seam.
+      branches.push([offset,part.toNonIndexed().attributes.normal.array]);
+    }else if(part.type==='BufferGeometry'||part.type==='IcosahedronGeometry'){
       clumps.push([offset,n]);
       if(form===1){
         part.computeBoundingSphere();
@@ -167,6 +190,7 @@ function treeGeometry(T,form){
     offset+=n;
   }
   const result=paintedGeometry(T,parts);
+  for(const [start,normals] of branches)result.attributes.normal.array.set(normals,start*3);
   for(const [start,n] of clumps)softenCrown(result,start,n);
   if(crowns.length){
     const p=result.attributes.position,base=p.array.slice();
@@ -210,12 +234,33 @@ function farGeometry(T){
   softenCrown(result,start,count);
   return result;
 }
+// Dapple in object space, attenuated before the leaf clusters become
+// subpixel. Branches and trunks keep their smooth cylinder lighting.
+function foliage(T){
+  const mat=new T.MeshLambertMaterial({vertexColors:true});
+  mat.customProgramCacheKey=()=>'tree-dapple-v1';
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 leafPos;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nleafPos=position;');
+    shader.fragmentShader='varying vec3 leafPos;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+      float detail=1.-smoothstep(.025,.14,length(fwidth(leafPos)));
+      if(diffuseColor.g>diffuseColor.b*1.35 && diffuseColor.g>diffuseColor.r*.9 && detail>0.){
+        vec3 p=leafPos*vec3(9.,16.,11.);
+        vec3 mottling=sin(p+1.3*sin(p.yzx));
+        float spots=dot(mottling,vec3(.12,.09,.12));
+        float clump=sin(p.x*.43+p.z*.6)*sin(p.y*.54);
+        diffuseColor.rgb*=1.+detail*(spots+.17*clump);
+      }`);
+  };
+  return fadeObstruction(mat);
+}
 function acquireTrees(context){
   let r=resources.get(context);
   if(!r){
     const T=context.THREE;
     r={forms:[0,1,2,3,4].map(f=>treeGeometry(T,f)),
-      far:farGeometry(T),canopy:canopyGeometry(T),material:fadeObstruction(new T.MeshLambertMaterial({vertexColors:true})),refs:0};
+      far:farGeometry(T),canopy:canopyGeometry(T),material:foliage(T),refs:0};
     r.stopSeason=seasonalCrowns(r);
     resources.set(context,r);
   }
@@ -252,12 +297,16 @@ function makeTrees(context,tile,points){
     const mesh=new T.InstancedMesh(geometry,r.material,items.length);
     items.forEach(({p:[x,z],form,scaleXZ,scaleY},i)=>{
       const seed=randomAt(x,z);
+      // Three habits within the original clearance envelope: upright,
+      // spreading, oblique. Seeded rotation and tint survive LOD changes.
+      const habit=Math.floor(randomAt(x,z,91)*3);
+      const width=scaleXZ*[.79,1,.94][habit],depth=scaleXZ*[.88,.96,.74][habit];
       const m=new T.Matrix4().makeRotationY(seed*Math.PI*2)
-        .scale(new T.Vector3(scaleXZ,farLOD?scaleY*treeDimensions[form].height/FAR_HEIGHT:scaleY,scaleXZ)).setPosition(x-cx,context.ground(x,z),z-cz);
+        .scale(new T.Vector3(width,farLOD?scaleY*treeDimensions[form].height/FAR_HEIGHT:scaleY,depth)).setPosition(x-cx,context.ground(x,z),z-cz);
       mesh.setMatrixAt(i,m);
       // Brightness and a slight hue drift per tree, so no two crowns repeat.
-      const v=.78+randomAt(x,z,9)*.28;
-      mesh.setColorAt(i,new T.Color(v*(.93+randomAt(x,z,31)*.13),v*(.95+randomAt(x,z,32)*.09),v*(.86+randomAt(x,z,33)*.2)));
+      const v=.86+randomAt(x,z,9)*.3;
+      mesh.setColorAt(i,new T.Color(v*(.83+habit*.09+randomAt(x,z,31)*.17),v*(.95+randomAt(x,z,32)*.09),v*(.86+randomAt(x,z,33)*.2)));
     });
     mesh.computeBoundingSphere();return mesh;
   }
