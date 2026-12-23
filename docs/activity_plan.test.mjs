@@ -153,7 +153,7 @@ test('walk is one step up to the end of the care at the door',()=>{
 
 test('the 散步完成 card does not stall a plan that goes on',()=>{
   const h=house();let taps=0,out=false;
-  const done={hidden:false,offsetParent:{},querySelectorAll:()=>[{},{click:()=>taps++}]};
+  const done={hidden:false,offsetParent:null,querySelectorAll:()=>[{},{click:()=>taps++}]};
   globalThis.document={body:{classList:{contains:()=>out}},documentElement:{dataset:{home3dDrawn:'1'}},querySelector:()=>done};
   try{
     h.say('帶狗去散步回來喝水');out=true;h.live[0].t.done();h.run(3);assert.equal(taps,0);h.run(3);assert.equal(taps,1);
@@ -220,7 +220,7 @@ test('at night a step that wakes the dogs is explained and skipped',()=>{
 
 function walkingHouse(){
   const h=house(),state={out:true,ended:0,back:0};
-  const done={hidden:true,offsetParent:{},querySelectorAll:()=>[{},{click:()=>{state.back++;state.out=false;}}]};
+  const done={hidden:true,offsetParent:null,querySelectorAll:()=>[{},{click:()=>{state.back++;state.out=false;}}]};
   globalThis.document={body:{classList:{contains:()=>state.out}},documentElement:{dataset:{home3dDrawn:'1'}},
     querySelector:s=>s.startsWith('.journey-transport')?{click(){state.ended++;state.out=false;}}:done};
   return {h,state,done};

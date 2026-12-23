@@ -31,8 +31,9 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
   // The walk's own 結束, and its 返回主畫面 once 「散步完成」 is up.
   const endWalk=()=>globalThis.document?.querySelector?.('.journey-transport button:last-child')?.click();
   function goIn(it,dt){
+    // It is position:fixed, so it has no offsetParent: hidden is what says whether it is up.
     const done=globalThis.document.querySelector?.('.journey-complete');
-    if(done&&!done.hidden&&done.offsetParent&&(it.home=(it.home||0)+dt)>=4){
+    if(done&&!done.hidden&&(it.home=(it.home||0)+dt)>=4){
       it.home=0;done.querySelectorAll('button')[1]?.click();
     }
   }
