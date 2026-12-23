@@ -6,12 +6,12 @@ export const mats = [
   [36, 107],
   [-64, 87],
 ];
-// Where each dog sleeps on the daybed (item frame): both along the back, behind him, so that he can
-// lie down, sit up and stand without going through them (owner 12/24). `from` is the floor cell each
-// one jumps from, on the open room side.
+// Where each dog sleeps on the daybed (item frame): at the back and the foot end, clear of where he
+// lies down, sits up and stands (owner 12/24), and still in sight past his blanket. `from` is the
+// floor cell each one jumps from, on the open room side; neither way crosses him.
 const bedSpots = [
-  { at: [34, -21], from: [-136, -30], height: 41, loaf: true },
-  { at: [34, 42], from: [4, 137], height: 40 },   // off the end of the bed, never past him
+  { at: [34, -73], from: [-136, -30], height: 41, loaf: true },
+  { at: [34, -27], from: [4, 137], height: 40 },   // off the head end of the bed, behind his back
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
