@@ -78,7 +78,7 @@ test('some of his hair is white, most of it at the temples (owner 12/22)',{skip}
   const [top,temple]=shader.fragmentShader.match(/share=mix\(([.\d]+),([.\d]+),side\)/).slice(1).map(Number);
   assert.ok(top>0&&top<.12,'only a few on top');
   assert.ok(temple>.2&&temple<.5,'greying, not white');
-  assert.match(shader.fragmentShader,/whiten\(hairLight\(outgoingLight\),exposure\)/);
+  assert.match(shader.fragmentShader,/whiten\(hairLight\(outgoingLight\),soft\)/);
   assert.match(shader.vertexShader,/place=position;/);
 });
 
