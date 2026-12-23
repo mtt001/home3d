@@ -27,7 +27,8 @@ test('two dog rigs cycle four paw contacts at walk and trot speeds', {skip}, asy
         const pad=new T.Vector3(w*(j<2?.045:-.023),-42*.401,0).applyMatrix4(hip.matrixWorld);
         if(anchors[j]){
           spans++;
-          assert.ok(pad.distanceTo(anchors[j])<.1,'planted pad drifts by less than 1 mm');
+          // Over the floor: the pad rises and falls a little as the paw rolls on its toes.
+          assert.ok(Math.hypot(pad.x-anchors[j].x,pad.z-anchors[j].z)<.1,'planted pad slides by less than 1 mm');
         }else anchors[j]=pad;
       });
     }

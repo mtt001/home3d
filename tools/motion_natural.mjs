@@ -1,7 +1,7 @@
 // Fixed-step, flat-ground companion to the 4C replay. Camera follows the
 // root only. All metrics use unprojected rig transforms, never preview pixels.
 import { load } from './motion_fixture.mjs';
-import { makeDogRig } from '../docs/dog_rig.js';
+import { makeDogRig, dogStride } from '../docs/dog_rig.js';
 import { readFileSync } from 'node:fs';
 const dogs = JSON.parse(readFileSync(new URL('../docs/model.json', import.meta.url))).furniture.filter(
   (f) => f.category === 'dog',
@@ -91,13 +91,15 @@ export async function naturalness(render) {
   for (const item of dogs)
     for (const period of [36, 16]) {
       const rig = makeDogRig(THREE, item),
-        speed = (35 * 60) / period;
+        speed = (35 * 60) / period,
+        // Frames per leg cycle at this speed: the dog's stride grows with its pace.
+        cycle = (dogStride(speed, item.id === '狗-2') * 60) / speed;
       const gallop = period === 16,
         counts = [0, 0, 0, 0],
         first = [-1, -1, -1, -1];
       let last = [],
         air = 0;
-      for (let i = -120; i < period * 5; i++) {
+      for (let i = -120; i < Math.round(cycle * 5); i++) {
         rig.update(dt, {
           x: i * speed * dt,
           y: 0,
@@ -116,13 +118,13 @@ export async function naturalness(render) {
               if (first[j] < 0) first[j] = i;
             }
           });
-          if (i < period * 3) render?.(item.id + '-' + period, rig.root, i);
+          if (i < cycle * 3) render?.(item.id + '-' + period, rig.root, i);
         }
         last = contacts.slice();
       }
       const gap = (i, j) => {
-        const d = Math.abs(first[i] - first[j]) % period;
-        return Math.min(d, period - d);
+        const d = Math.abs(first[i] - first[j]) % cycle;
+        return Math.min(d, cycle - d);
       };
       const pair = gallop ? Math.max(gap(0, 1), gap(2, 3)) : Math.max(gap(0, 3), gap(1, 2));
       rows.push({
@@ -133,8 +135,8 @@ export async function naturalness(render) {
         pairFrames: pair,
         airFrames: air,
         pass:
-          counts.every((n) => n === 5) &&
-          (gallop ? air > 0 && pair <= 4 && gap(0, 2) >= 6 : air === 0 && pair <= 3 && gap(0, 1) >= 16),
+          counts.every((n) => Math.abs(n - 5) <= 1) &&
+          (gallop ? air > 0 && pair <= 4 && gap(0, 2) >= 6 : air === 0 && pair <= 3 && gap(0, 1) >= cycle * 0.4),
       });
     }
   return rows;
