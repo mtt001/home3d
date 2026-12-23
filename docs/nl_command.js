@@ -2,8 +2,9 @@ import {speechGuard,guardedSpeech} from './voice_safety.js';
 import {homeHints} from './companion_home.js';
 import {parse,suggest} from './nl_grammar.js';
 import {understand,idea,speak,createCompanion} from './companion.js';
-import {runPlan,wanderPlay,afterPet} from './nl_actions.js';
+import {wanderPlay,afterPet} from './nl_actions.js';
 import {installActivities} from './activity_panel.js';
+import {read,createPlans,planCard} from './activity_plan.js';
 
 export function install(ctx){
   ctx.fpv.setWanderPlay?.(wanderPlay(ctx));
@@ -12,6 +13,10 @@ export function install(ctx){
   globalThis.__dogPoses=ctx.dogs;   // debug / screenshot hook
   if(!dock||new URLSearchParams(location.search).get('commands')==='off')return;
   const enabled=new URLSearchParams(location.search).get('companion')!=='off';
+  // Several things in one sentence (activity_plan.js).
+  const plans=createPlans(ctx,{card:planCard(ctx.stage,t=>interpret(t))});
+  globalThis.__plans=plans;   // debug / screenshot hook
+  const chain=text=>enabled?read(text,{interpret:(t,dog)=>interpret(t,dog),resolve}):null;
   if(enabled){ctx.companion=createCompanion();ctx.connect?.(ctx.companion);}
   const trigger=document.createElement('button'),panel=document.createElement('form');
   trigger.innerHTML='指令<small>Command</small>';
@@ -38,10 +43,12 @@ export function install(ctx){
     output.after(tools);
     input.placeholder='瑪吉過來・今天做什麼運動？';
   }
-  function interpret(text){
+  function interpret(text,dog=choice){
+    if(plans.active&&/^(?:跳過(?:這一?步)?|下一步)$/.test(text))return {steps:[{kind:'skip-step',label:'跳過'}]};
     if(speechGuard(text)==='meal')return {options:guardedSpeech([text]).choices,error:'誰要吃飯？'};
-    return replay?{steps:replay}:enabled?understand(text,choice,last):parse(text,choice);
+    return replay?{steps:replay}:enabled?understand(text,dog,last):parse(text,dog);
   }
+  const whole=text=>!replay&&chain(text)||interpret(text);
   function answer(text,steps,ticket){
     const en=!/[一-鿿]/.test(text);
     const turn=document.createElement('p'),user=document.createElement('b'),reply=document.createElement('span');
@@ -84,7 +91,7 @@ export function install(ctx){
     input.value=text;choice=dog;preview();input.focus();
   }
   function preview(){
-    const text=input.value.trim(),result=interpret(text);
+    const text=input.value.trim(),result=whole(text);
     submit.disabled=!result.steps;
     output.textContent=!text?'⌘K・中文或 English・用「再」或 then 串接':result.error||result.steps.map(s=>/[一-鿿]/.test(text)?s.label:s.english||s.label).join('　›　');
     choices.replaceChildren();
@@ -120,7 +127,7 @@ export function install(ctx){
   installActivities(ctx,dock,text=>{
     const {steps}=enabled?understand(text,undefined,last):parse(text);
     if(!steps)return;
-    cancel?.();cancel=runPlan(steps,ctx);
+    cancel=plans.go(steps,cancel);
     if(enabled)last=steps;
     return cancel.ticket;
   });
@@ -129,7 +136,7 @@ export function install(ctx){
   input.oninput=()=>{choice=replay=undefined;preview();};
   panel.onsubmit=e=>{
     e.preventDefault();
-    const text=input.value.trim(),{steps}=interpret(text);
+    const text=input.value.trim(),{steps}=whole(text);
     if(!steps||recognizer)return;
     const label=steps.map(s=>s.label).join(' › ');
     const old=history.findIndex(h=>h.label===label);
@@ -139,9 +146,9 @@ export function install(ctx){
     const row=recent.querySelector('div');row.replaceChildren();
     for(const h of history)button(row,'↻ '+h.label,()=>fill(h.text,h.choice,h.steps));
     if(!enabled)show(false);
-    cancel?.();cancel=runPlan(steps,ctx);
+    cancel=plans.go(steps,cancel);
     if(enabled){
-      last=steps;
+      last=steps.filter(s=>!s.unclear);
       answer(text,steps,cancel.ticket);
       input.value='';choice=replay=undefined;preview();input.blur();
       // The panel covers the owner and dogs; the banner at the top reports the result.
@@ -234,7 +241,8 @@ export function install(ctx){
   function heard(said){
     said=[said].flat().map(t=>t.trim()).filter(Boolean);
     const text=said[0];if(!text||echo(text))return;
-    const {result,choices:near,why}=resolve(said);
+    const many=chain(text);
+    const {result,choices:near,why}=many?.steps?{result:many}:many?{choices:[],why:many.error}:resolve(said);
     clearInterval(watch);
     if(!result){
       if(near?.length){
@@ -248,8 +256,8 @@ export function install(ctx){
     }
     const plan='→ '+result.steps.map(s=>s.label).join(' › ');
     hudShow('got','聽到「'+text+'」',plan,STATE.running);
-    cancel?.();cancel=runPlan(result.steps,ctx);
-    if(enabled)last=result.steps;
+    cancel=plans.go(result.steps,cancel);
+    if(enabled)last=result.steps.filter(s=>!s.unclear);
     const ticket=cancel?.ticket;
     if(ticket?.waiting)hudState.textContent=ticket.detail;
     let started=performance.now();

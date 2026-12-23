@@ -37,27 +37,32 @@ export function lumpy(geometry,amount,round=.5){
   return geometry;
 }
 
-// A shrub is one small core inside a shell of loose leaf triangles, so its outline is ragged. 40 triangles.
+// A shrub is a soft round body (20 triangles, shaded as one mass) with 20 small leaves breaking its outline. 40 triangles.
 export function shrubGeometry(T){
-  const core=paintedGeometry(T,[[new T.IcosahedronGeometry(.56,0).scale(1,.8,1).translate(0,.38,0),0x4c7639]]);
-  lumpy(core,.2,.7);
-  const positions=[...core.attributes.position.array],normals=[...core.attributes.normal.array],colors=[...core.attributes.color.array];
-  const tones=[new T.Color(0x588443),new T.Color(0x70964c),new T.Color(0x638c3f)];
+  const core=paintedGeometry(T,[[new T.IcosahedronGeometry(.41,0).scale(1,.86,1).translate(0,.37,0),0x517b39]]);
+  lumpy(core,.12,.6);
+  const positions=[...core.attributes.position.array],colors=[...core.attributes.color.array],normals=[];
+  const out=(x,y,z)=>{const n=Math.hypot(x,y-.3,z)||1;normals.push(x/n,(y-.3)/n,z/n);};
+  for(let i=0;i<positions.length;i+=3)out(positions[i],positions[i+1],positions[i+2]);
+  const tones=[new T.Color(0x55803c),new T.Color(0x628c42),new T.Color(0x4c7636),new T.Color(0x6c954a)];
   for(let i=0;i<20;i++){
     const y=1-(i+.5)/20*1.5,r=Math.sqrt(1-y*y),a=i*2.39996,d=[Math.cos(a)*r,y,Math.sin(a)*r];
-    const reach=.48+(i*7%5)*.022,at=[d[0]*reach,.4+d[1]*reach*.8,d[2]*reach],tone=tones[i%3];
-    const u=[-Math.sin(a),0,Math.cos(a)],v=[-d[1]*Math.cos(a),r,-d[1]*Math.sin(a)];
-    for(const [s,t] of [[-.17,-.07],[.17,-.07],[0,.16]]){
-      positions.push(...at.map((x,j)=>x+u[j]*s+v[j]*t+d[j]*t*.5));
-      normals.push(...d);colors.push(tone.r,tone.g,tone.b);
-    }
+    const reach=.42+(i*7%5)*.024,at=[d[0]*reach,.37+d[1]*reach*.86,d[2]*reach],tone=tones[i%4];
+    const u=[-Math.sin(a),0,Math.cos(a)],v=[-d[1]*Math.cos(a),r,-d[1]*Math.sin(a)],turn=i*1.7,c=Math.cos(turn),sn=Math.sin(turn);
+    const leaf=[[-.1,-.07],[.1,-.07],[0,.14]].map(([s,t])=>{
+      const p=s*c-t*sn,q=s*sn+t*c;return at.map((x,j)=>x+u[j]*p+v[j]*q+d[j]*q*.9);
+    });
+    // Wound to face outward: the material is double sided, and a leaf seen from its back is lit from inside (dark).
+    const e=leaf[1].map((x,j)=>x-leaf[0][j]),f=leaf[2].map((x,j)=>x-leaf[0][j]);
+    if((e[1]*f[2]-e[2]*f[1])*d[0]+(e[2]*f[0]-e[0]*f[2])*d[1]+(e[0]*f[1]-e[1]*f[0])*d[2]<0)leaf.reverse();
+    for(const point of leaf){positions.push(...point);out(...point);colors.push(tone.r,tone.g,tone.b);}
   }
   core.dispose();
-  const out=new T.BufferGeometry();
-  out.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  out.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
-  out.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  return out;
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  return g;
 }
 
 export function inPolygon([x,z],poly){
@@ -186,7 +191,9 @@ export function groundCoverMeshes(T,ground,items){
     const mesh=new T.InstancedMesh(geometry,material,list.length);
     list.forEach(({p,seed},i)=>{
       dummy.position.set(p[0],ground(...p)-.04,p[1]);dummy.rotation.y=seed*Math.PI*2;
-      dummy.scale.setScalar(.75+seed*.65);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+      // Height varies on its own, so neighbours are never the same ball.
+      const size=.75+seed*.65;
+      dummy.scale.set(size,size*(.78+(seed*13%1)*.42),size);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
       mesh.setColorAt(i,new T.Color().setScalar(.8+seed*.3));
     });
     mesh.computeBoundingSphere();group.add(mesh);

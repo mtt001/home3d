@@ -758,6 +758,7 @@
 <link rel="modulepreload" href="./tv_scenery.js">
 <link rel="modulepreload" href="./dog_sofa.js">
 <link rel="modulepreload" href="./dog_brain.js">
+<link rel="modulepreload" href="./dog_memory.js">
 <link rel="modulepreload" href="./r1_shelf.js">
 <link rel="modulepreload" href="./furniture_categories.js">
 <link rel="modulepreload" href="./furniture_nudge.js">
@@ -797,6 +798,8 @@
 <link rel="modulepreload" href="./area_basis.js">
 <link rel="modulepreload" href="./ar_export.js">
 <link rel="modulepreload" href="./voice_tour.js">
+<link rel="modulepreload" href="./activity_plan.js">
+<link rel="modulepreload" href="./activity_split.js">
 <link rel="modulepreload" href="./entry_fade.js">
 <link rel="modulepreload" href="./responsive_layout.js?core=1">
 <link rel="modulepreload" href="./input_schedule.js">
@@ -3946,7 +3949,7 @@ bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classL
 const stage = document.getElementById('stage');
 const homeControls=installControls(stage,ownerCamera,fpv);
 const replyPoint=new THREE.Vector3(), replyHand=new THREE.Vector3();
-const homeContext={get care(){return care;},inspect:item=>{if(fpv.active)fpv.setActive(false);select(item.id);},stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
+const homeContext={get care(){return care;},inspect:item=>{if(fpv.active)fpv.setActive(false);select(item.id);},stage,fpv,play,camera,controls,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
   tv:livingTv,curtain:livingCurtain,windowBusy:()=>windowLean?.busy,
   projectDog:id=>{
@@ -3969,6 +3972,7 @@ const homeContext={get care(){return care;},inspect:item=>{if(fpv.active)fpv.set
     return v;
   },
   visible:id=>!!groups.get(id)?.visible,
+  memoryBrain:()=>dogBrain,
   brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain};
 loadOptional("./nl_command.js").then(m=>m?.install(homeContext));
 const menuPoint=new THREE.Vector3();

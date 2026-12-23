@@ -16,13 +16,19 @@
 #stage.grouped[data-rest]:not([data-immersive]) .home-dock.with-command:has(#nlPanel:not([hidden])){opacity:1!important;visibility:visible;pointer-events:auto!important}
 #stage #view3d{transition:filter .65s ease-in-out}
 #companionBook{box-sizing:border-box;width:min(730px,94vw);max-height:88dvh;border:1px solid #ecd9b5;border-radius:22px;color:#29453e;background:#fff9eb;padding:clamp(16px,3vw,30px);font:16px/1.6 system-ui;box-shadow:0 20px 60px #17211d44}
-#companionBook::backdrop{background:#102c2b70}
+#companionBook::backdrop{background:#102c2b18;backdrop-filter:none}
 #companionBook :is(header,footer){display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:static;background:none;padding:0;border:none}
 #companionBook :is(header div,footer span){flex:1}
 #companionBook h2{font:700 30px/1.4 serif;margin:0}
 #companionBook :is(small,footer){font:600 13px system-ui;color:#755038}
 #companionBook button{padding:6px 12px;min-height:44px;min-width:44px;border:1px solid #dbccac;background:white;color:#28584a;border-radius:12px;font:600 15px system-ui}
 #companionBook .totals{background:#24594d;color:white;border-radius:12px;padding:10px 14px}
+#companionBook .daily-film{padding:12px 16px;background:#e9f0e5;border-radius:16px}
+#companionBook .daily-film h3{margin:0 0 8px;font:700 20px/1.4 serif}
+#companionBook .film-frame{min-height:72px;padding:12px;background:#fffaf0;border-radius:12px;text-align:center}
+#companionBook .film-frame p{margin:6px}
+#companionBook .film-frame img{display:block;max-height:260px;max-width:100%;margin:auto;object-fit:contain;border-radius:8px}
+#companionBook .film-controls{display:flex;justify-content:center;gap:10px;margin-top:10px;margin-bottom:22px}
 #companionBook article{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;margin:20px 0}
 #companionBook ol{margin:0;padding:0;max-height:40dvh;overflow:auto;background:repeating-linear-gradient(transparent 0 39px,#dfd9c7 39px 40px);line-height:40px;list-style:none}
 #companionBook time{font:600 14px monospace;color:#986335;margin-right:12px}
@@ -68,3 +74,28 @@
 #stage .voice-hud[data-mode=miss]{border-color:#f0883e}#stage .voice-hud[data-mode=miss] .vh-wave i{background:#f0883e;animation:none;height:10px}
 #stage .voice-hud[data-mode=note]{border-color:#8b949e}#stage .voice-hud[data-mode=note] .vh-wave{display:none}
 @media(prefers-reduced-motion:reduce){#stage .voice-hud,#stage .voice-hud .vh-wave i{animation:none!important}}
+/* The steps of one sentence (activity_plan.js): upper left, clear of him, the voice box and the menu. */
+#stage .plan-card{position:absolute;z-index:88;left:max(12px,env(safe-area-inset-left));top:150px;width:min(290px,calc(100% - 24px));max-height:52%;overflow:auto;padding:8px 10px;border-radius:18px;background:#f7fbfaee;color:#193f38;box-shadow:0 4px 18px #132f3a30;font:600 15px/1.45 system-ui,"PingFang TC",sans-serif}
+#stage .plan-card[hidden]{display:none}
+.plan-card header{display:flex;align-items:center;justify-content:space-between;position:static;background:none;border:0;padding:0 0 0 4px}
+.plan-card ol{list-style:none;margin:4px 0 0;padding:0}
+.plan-card li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:46px;padding:0 4px;border-top:1px solid #193f3818}
+.plan-card li>span{flex:1;min-width:0}
+.plan-card li i{font-style:normal;width:18px;text-align:center}
+.plan-card li[data-state=now]{background:#dcefe9;border-radius:10px}
+.plan-card li:is([data-state=done],[data-state=skip])>span{opacity:.6}
+.plan-card small{display:block;font-weight:500;color:#8a4b22}
+.plan-card button{min-width:44px;min-height:44px;padding:0 10px;border:1px solid #789c9966;border-radius:12px;background:white;color:#08645d;font:600 14px system-ui}
+.plan-card div,.plan-card p{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin:4px 0}
+/* On a walk the voice box sits at the upper left: the list goes under it. */
+.journey-active #stage .plan-card{top:236px}
+#stage[data-fpv-workout="1"] .plan-card{max-height:230px}   /* the set counter sits under it */
+#companionBook.showing-reel{position:fixed;inset:12px 0 auto;margin:0 auto;padding:4px;width:min(520px,95vw)}
+#companionBook.showing-reel::backdrop{background:transparent}
+#companionBook.showing-reel>:not(.daily-film),#companionBook.showing-reel h3{display:none}
+#companionBook.showing-reel .film-frame{min-height:0;padding:2px}
+#companionBook .film-controls{flex-wrap:wrap}
+#companionBook ol li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:6px 4px;line-height:1.5;border-bottom:1px solid #dfd9c7}
+#companionBook ol li time{margin-right:0}
+#companionBook ol li span{flex:1 1 7em}
+#companionBook ol{background:none}

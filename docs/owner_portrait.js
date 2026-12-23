@@ -104,7 +104,7 @@ export function mountPortrait(T,root,source,perform){
   g.boundingSphere=source.boundingSphere.clone();
   const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()},capOn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-silver-cap-scalp';
+  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression,capOn});
     const eyes=`#define EYE_RIGHT ${EYE_OPEN.right.toFixed(2)}\n#define EYE_LEFT ${EYE_OPEN.left.toFixed(2)}\n`;
@@ -186,32 +186,20 @@ float grain(vec2 p){
  return mix(mix(lattice(i),lattice(i+vec2(1.,0.)),f.x),
             mix(lattice(i+vec2(0.,1.)),lattice(i+vec2(1.)),f.x),f.y)-.5;
 }
+// His hair's own colour: matte dark brown-black with soft strands. No shine that follows the eye: it
+// read as wet blue plastic, and lit every turned triangle of the distant levels.
 vec3 hairLight(vec3 light){
   float u=detail.x,v=detail.y;
-  if(detail.z<0.){
-   float intensity=-detail.z*(.84+.1*sin(12.*v)+.03*cos(26.*u));
-   float spec=exp(-pow(abs(u-.334-.121*sin(v*.838))/.112,2.));
-   float glimmer=.5+.5*sin(12.*u+2.6*v+.31*sin(49.*u+v));
-   float secondary=exp(-pow(abs(u-.56-.105*sin(v*.838))/.238,2.));
-   float noise=grain(vec2(v*16.,u*8.));
-   vec3 graphite=vec3(.0041,.0037,.0044)+light*.36;
-   float line=.002+.053*exp(-pow(abs(u-.458+.097*cos(v*8.9))/.164,2.))*smoothstep(.01,.47,noise)*glimmer;
-   return (graphite+line+vec3(.018,.016,.018)*spec*(.41+1.07*glimmer)+vec3(.011,.009,.010)*secondary*(.11+.91*glimmer))*intensity*(1.+noise*.44);
+  float tone;
+  if(detail.z<0.){                       // loose locks, drawn near only
+    tone=.9+.25*sin(12.*v+7.*u);
+  }else{
+    float sweep=v+.0019*sin(13.*u+42.*v)+.0034*sin(6.*u+17.*v)+.0007*cos(23.*u+31.*v);
+    float strand=grain(vec2(4.*u,sweep*184.)),wisp=grain(vec2(5.*u,sweep*391.));
+    float fade=1.-smoothstep(.004,.016,fwidth(sweep));
+    tone=1.+.35*grain(vec2(3.*u,sweep*29.))+fade*(.7*strand+.5*wisp);
   }
-  float sweep=v+.0019*sin(13.*u+42.*v)+.0034*sin(6.*u+17.*v)+.0007*cos(23.*u+31.*v);
-  float g=grain(vec2(3.*u,sweep*29.));
-  float strand=grain(vec2(4.*u,sweep*184.));
-  float wisp=grain(vec2(5.*u,sweep*391.));
-  float fade=1.-smoothstep(.004,.016,fwidth(sweep));
-  float value=1.+.85*g+fade*(1.53*strand+1.23*wisp);
-  vec3 base=vec3(.007,.0061,.00617);
-  float crest=exp(-pow(abs(u-.30-.064*sin(14.*v))/.135,2.));
-  vec3 fiber=(light*.35+base*.51+vec3(.012,.011,.014)*crest)*value*min(detail.z,1.8);
-  float trim=smoothstep(1.97,4.83,detail.z);
-  float backlit=.5+.5*grain(vec2(1.6*u,sweep*16.));
-  float finehair=pow(abs(sin(391.*sweep+6.*g+1.04*wisp)),8.);
-  fiber+=vec3(.03,.032,.035)*finehair*crest*backlit*fade;
-  return mix(fiber,vec3(.106,.075,.054)*(.87+.7*strand),trim*.33);
+  return vec3(.0185,.0122,.0082)*clamp(tone,.6,1.7);
 }
 
 float bell(float d,float w){return exp(-d*d/(w*w));}
@@ -550,22 +538,15 @@ varying vec3 place;
 vec3 whiten(vec3 dark,vec3 exposure){
   float side=smoothstep(.27,.37,abs(place.x))*(1.-smoothstep(.34,.54,place.y))*smoothstep(-.24,-.06,place.z);
   float share=mix(.05,.34,side);
-  float white,shade,grey=share*mix(.6,1.25,side);   // grey: the same hair seen from across the room
-  if(detail.z<0.){                       // a loose lock: white or not, as a whole
-    float id=lattice(vec2(floor(-detail.z*8192.),17.));
-    // Thinner than a pixel from across the room, where single white hairs would sparkle.
-    white=mix(step(1.-share,id),grey,smoothstep(.006,.016,length(fwidth(place))));
-    shade=.8+.3*lattice(vec2(floor(-detail.z*8192.),41.));
-  }else{                                 // painted strands; far away they blend to their average
-    float sweep=detail.y+.0019*sin(13.*detail.x+42.*detail.y)+.0034*sin(6.*detail.x+17.*detail.y);
-    float row=sweep*210.,n=lattice(vec2(floor(row),23.)),across=fract(row)-.5;
-    float near=1.-smoothstep(.35,1.1,fwidth(row));
-    float line=step(1.-share,n)*(1.-smoothstep(.22,.5,abs(across)));
-    white=mix(grey,line,near);
-    white*=1.-.8*smoothstep(.2,.36,place.y)*smoothstep(.0,-.12,place.z);  // broad rows behind the crown
-    shade=.86+.22*grain(vec2(detail.x*7.,floor(row)));
-  }
-  return mix(dark,vec3(.47,.455,.43)*exposure*shade,.82*white);
+  // Single white hairs, placed on the head itself (not per triangle, which showed as pale flecks at a
+  // distance); where a hair is thinner than a pixel they blend into a soft greying.
+  float row=(place.z+.5*place.y+.012*sin(17.*place.x+11.*place.y))*190.+2.*sin(9.*place.x);
+  float n=lattice(vec2(floor(row),23.)),across=fract(row)-.5;
+  float near=1.-smoothstep(.35,1.,fwidth(row));
+  float line=step(1.-share,n)*(1.-smoothstep(.2,.45,abs(across)));
+  line*=smoothstep(-.1,.25,grain(vec2(place.x*23.,floor(row))));   // broken into short hairs
+  float white=mix(share*.45,line,near);
+  return mix(dark,vec3(.34,.32,.3),.62*white)*exposure;
 }
 `;
 // Distant levels of detail (and lids and lips) hold a few turned-over triangles. Lit from their inner side
@@ -606,6 +587,9 @@ const lighting=`
 vec3 exposure=clamp((reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.01))/.85,vec3(.04),vec3(1.6));
 float bright=dot(exposure,vec3(.3,.6,.1));
 if(detail.w>.25&&detail.w<1.5){
+  // Seen edge on, a wet sheen drew a thin bright line round his jaw and ears: matte there.
+  float graze=1.-smoothstep(.1,.55,abs(dot(normal,normalize(vViewPosition))));
+  outgoingLight=max(outgoingLight-(reflectedLight.directSpecular+reflectedLight.indirectSpecular)*graze,vec3(0.));
   vec3 bare=outgoingLight/exposure,done=bare;
   if(detail.w>.5){if(detail.z>-.086)done=mix(bare,portrait(bare),smoothstep(-.080,.197,detail.z));}
   else done=secondarySkin(bare);
@@ -613,13 +597,13 @@ if(detail.w>.25&&detail.w<1.5){
   outgoingLight=soften(bare,done)*exposure*mix(1.38,1.,smoothstep(.12,.85,bright));
   // Scalp under the hair at the back: hair-coloured, so gaps between the locks don't show as pale holes.
   float scalp=(1.-smoothstep(-.20,-.12,place.z))*smoothstep(-.15,-.09,place.y);
-  outgoingLight=mix(outgoingLight,vec3(.0125,.0108,.0112)*exposure,scalp);
+  outgoingLight=mix(outgoingLight,vec3(.0165,.011,.0075)*exposure,scalp);
 }
 if(detail.w< -1.5)outgoingLight=wetEye()*clamp(exposure*1.15,vec3(.12),vec3(1.1));else if(detail.w<-.5) {
-       outgoingLight=whiten(hairLight(outgoingLight),exposure);
-       float root=clamp((detail.w+1.)*2.36,0.,1.);
-       float ridge=grain(vec2(detail.x*6.,detail.y*74.));
-       float through=pow(root,1.65)*(.81+.35*ridge);
-       outgoingLight+=through*vec3(.112,.067,.042)+(.013*root)*vec3(.92,.99,1.);
+       // Soft light only, evened out, so the lumps of a coarse cap do not show as patches.
+       vec3 soft=clamp(mix(vec3(.75),exposure,.5),vec3(.2),vec3(1.1));
+       outgoingLight=whiten(hairLight(outgoingLight),soft);
+       outgoingLight*=1.+.3*clamp((detail.w+1.)*2.36,0.,1.);   // a little lighter at the thin roots
+       outgoingLight*=.85+.5*smoothstep(.3,.72,place.y);        // and on the crown, for volume
      }
 `;

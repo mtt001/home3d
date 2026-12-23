@@ -97,3 +97,13 @@ test('she cannot walk there: the hint says so',()=>{
   assert.equal(whereText([{id:'狗-1'}],()=>'廚房'),'瑪吉走不過來');
   coming.clear();
 });
+
+test('a call that ends at a meal hour, or in a walk, leaves no 「吃完就來」 behind',()=>{
+  const b=brain([{id:'狗-1',x:700,y:0,state:'eat'}]), queue=[];
+  gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:Date.parse('2026-12-24T17:59:59.500+08:00'),later:f=>queue.push(f)});
+  assert.ok(feeding.has('狗-1'));
+  queue.shift()();   // a second later it is 18:00: her own meal
+  assert.equal(queue.length,0);
+  assert.equal(feeding.size,0);
+  assert.equal(whereText([{id:'狗-1'}],()=>'餐廳'),'瑪吉在餐廳');
+});

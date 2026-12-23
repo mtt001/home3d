@@ -138,6 +138,11 @@ let states,acts;
 const OFFER=[[/餓/,['煮飯','主人吃飯','開冰箱']],[/好累|很累|累了|累死/,['休息一下','主人睡覺']],
   [/(?:瑪吉|莎拉).{0,3}(?:可愛|乖)/,['摸摸$']],[/(?:瑪吉|莎拉).{0,3}(?:在哪|哪裡去|不見|人呢)|沒(?:有)?看到(?:瑪吉|莎拉)/,['$過來','看$']]];
 
+// 「我不睏」「還不想睡」「房間一點都不悶」: said of the very thing a word names, so it asks for nothing.
+// A 不 inside the words themselves (不通風, 看不到, 不要開那麼亮) is the complaint.
+const DENIED=/(?:不(?!好意思)|沒有?|別)(?:太|很|怎麼|想|要|會|覺得|是|有|那麼|這麼|一點都|一點也|還|再|用)*$/;
+const denied=(text,m)=>!!m&&DENIED.test(text.slice(0,m.index));
+
 /** text with names spelled 瑪吉/莎拉 → {say} to run, {near:[…]} to offer, or null. `act` also reads orders. */
 export function need(text,act){
   if(text.length>30||STORY.test(text)||/^(?:你們?)?.{0,2}叫他(?!們)/.test(text))return null;
@@ -145,13 +150,13 @@ export function need(text,act){
   const s=text.replace(/爸爸|爸比|把拔|老爸|伯伯|^爸/g,'主人');
   const named=[...new Set(s.match(/瑪吉|莎拉/g))], group=/兩[隻之個]|毛小孩|毛孩|寶貝|狗狗們|牠們/.test(s);
   const dog=named.length===1&&!group?named[0]:'兩隻狗';
-  const say=t=>t.replace('$',dog);
+  const say=t=>t==='看$'&&dog==='兩隻狗'?'看全家':t.replace('$',dog);
   const found=[];
   for(const [order,list] of (act?[states,acts]:[states]).entries())for(const row of list){
     let left=s, size=0, ok=true;
     for(const core of row.cores){
       const m=left.match(core);
-      if(!m){ok=false;break;}
+      if(!m||core!==PET&&denied(left,m)){ok=false;break;}
       size+=core===PET?1:m[0].length;left=left.replace(core,' ');
     }
     // A picture or a touch of one dog needs her name.
@@ -163,7 +168,7 @@ export function need(text,act){
   found.sort((a,b)=>a.left-b.left||a.order-b.order||b.size-a.size);
   const best=found[0];
   if(best&&!best.left)return {say:best.say};
-  const offer=OFFER.find(([re])=>re.test(s));
+  const offer=OFFER.find(([re])=>re.test(s)&&!denied(s,re.exec(s)));
   if(offer&&s.length<14)return {near:offer[1].map(say)};
   // A little left over: likely, not certain.
   const near=found.filter(f=>!f.no&&(f.left<=3||f.size>=6&&f.left<=8||f.size>=5&&f.left<=5));

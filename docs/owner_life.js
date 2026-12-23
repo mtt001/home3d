@@ -1,6 +1,6 @@
 import {updateDining} from './life_dining.js';
 import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
-import {isHouse,allowed,taipeiHour,mealOf} from './life_house.js';
+import {isHouse,allowed,mealOf} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
@@ -20,8 +20,9 @@ export const day = [
   [16,'stretch','伸展 Stretching'], [17,'cook','下廚 Cooking'],
   [19,'eat','晚餐 Dinner'], [20,'tv','看電視 Watching TV'], [22,'sleep','熄燈 Lights out']
 ];
+function taipeiHour(ms){const date=new Date(ms+8*3600000);return date.getUTCHours()+date.getUTCMinutes()/60;}
 export function scheduled(ms=Date.now()){
-  const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
+  const hour=taipeiHour(ms);
   for(let i=day.length-1;i>=0;i--)if(hour>=day[i][0])return day[i];
   return day.at(-1);
 }
@@ -122,7 +123,7 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 
 // The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
 // a panel, the map header or a sheet only changes what is on screen: none of these stops him.
-const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
+const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
 export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome);
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a
@@ -213,6 +214,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     current=begin(id);
     if(current&&options)Object.assign(current,options);
     if(current?.id==='meal')current.menu=mealOf(time());
+    if(current?.dawn&&taipeiHour(time())>=6)delete current.dawn;   // asked for by day: the lamps stay up
     if(!current){if(!asked)wander?.refused();return;}
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
       current.seat&&distance(last.seat,current.seat)<1&&fade>.99;
@@ -267,9 +269,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     ask(id){
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length||!allowed(id,taipeiHour(time())))return false;
-      const paused=current&&isDaily(current.id)&&current.id!==id&&elapsed<lasts(current.id)?
+      // A wipe of the forehead is not taken up again after the next thing: it was done.
+      const paused=current&&isDaily(current.id)&&current.id!=='towel'&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
-      const row=rows.findLast(row=>row[0]<=new Date(time()+8*3600000).getUTCHours())??rows[0];
+      const row=rows.findLast(row=>row[0]<=taipeiHour(time()))??rows[0];
       // Asked for what he is already doing: he carries on.
       if(choreograph&&current?.id===id){replay=null;asked=row;return true;}
       const on=seatedOn();
