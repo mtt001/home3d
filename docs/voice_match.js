@@ -124,15 +124,18 @@ export function match(texts,understand){
   let choices=[];
   // Do not allow a fallback or a lower-ranked transcript to redirect a
   // named command to her companion or silently expand it to both dogs.
-  let target, dimRequested=false;
+  let target, dimRequested=false, again=false;
   const attempt=t=>{
     const result=t&&understand(t);
     if(!result?.steps)return null;
     if(dimRequested&&result.steps.some(s=>s.kind==='on'||s.kind==='bright'))return null;
     if(target!=null&&result.steps.some(s=>s.dog!=null&&s.dog!==target))return null;
-    return {text:t,result};
+    // 「伸展拉筋」 names one thing twice: once, unless he asked for it again.
+    const same=(a,b)=>b&&a.kind===b.kind&&a.dog===b.dog&&a.value===b.value&&a.room===b.room&&a.view===b.view;
+    return {text:t,result:again?result:{...result,steps:result.steps.filter((s,i,all)=>!same(s,all[i-1]))}};
   };
   for(const raw of texts){
+    again=/再|然後|接著/.test(raw);
     if(/嗎[?？。!！\s]*$/.test(raw)&&isQuestion(raw))continue;
     const named=raw.normalize('NFKC').replace(/magg?ie|maggy/gi,'瑪吉').replace(/sarah?/gi,'莎拉').replace(/[\s。.!?、,，；;]+/g,'').replace(/(瑪吉|莎拉|過來|下來|幫我|那個|停|飯)\1+/g,'$1')
       .replace(/^(過來|下來|坐下|趴下)[啦啊喔]?(瑪吉|莎拉)\1/,'$2$1');
