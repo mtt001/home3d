@@ -6,6 +6,7 @@ const TRAIL=1.4;
 // Per-frame limits, as multiples of the distance walked: the sidestep moves at most LATERAL_RATE sideways per metre,
 // and leaving a prop's footprint at most PUSH_RATE per metre, so the owner never jumps (allow a quarter stride of catch-up).
 export const LATERAL_RATE=1.0,PUSH_RATE=2.0,MAX_STEP=1.25;
+const CLEAR_STEP=Math.hypot(1,PUSH_RATE); // forward stride plus sideways correction
 // Props a leash must not run through: trunks, poles, posts and signposts (not low furniture, lane edges or grass).
 const POLE=/tree|lamp|sign|post|pier|pillar|mirror|willow|acacia|bamboo|pole|hydrant|telephone|bus_stop|shelter|charging|locker/;
 const poleKinds=new Map();
@@ -300,12 +301,25 @@ export function createJourneyAvoid(list,{cell=4}={}){
       pushState=cd>cap?[pushState[0]+cx/cd*cap,pushState[1]+cz/cd*cap]:want;
     }
     o[0]+=pushState[0];o[1]+=pushState[1];
-    // Whatever the sidestep, heading and footprint corrections add up to, one frame never moves the owner more than
-    // MAX_STEP x the distance walked (+ 2 mm): the owner may trail its target for a moment but never jumps.
+    // Ease catch-up on open ground. A turn near a barrier can put the capped
+    // point inside its footprint even when the corrected target clears it.
     if(jump||!lastOwner)lastOwner=[o[0],o[1]];
     else{
       const sx=o[0]-lastOwner[0],sz=o[1]-lastOwner[1],sd=Math.hypot(sx,sz),max=MAX_STEP*walked+.002;
-      if(sd>max){o[0]=lastOwner[0]+sx/sd*max;o[1]=lastOwner[1]+sz/sd*max;}
+      if(sd>max){
+        const x=lastOwner[0]+sx/sd*max,z=lastOwner[1]+sz/sd*max;
+        // A turn may cut the corner of a hedge. Allow the normal push-out
+        // speed while crossing a solid footprint, never on an open turn.
+        let step=max;
+        for(const p of view.items){
+          const dx=x-p.x,dz=z-p.z,r=p.r+OWNER_R;
+          if(dx*dx+dz*dz<r*r&&BARRIER.test(p.kind)){
+            step=Math.min(sd,CLEAR_STEP*walked+.002);
+            break;
+          }
+        }
+        o[0]=lastOwner[0]+sx/sd*step;o[1]=lastOwner[1]+sz/sd*step;
+      }
       lastOwner=[o[0],o[1]];
     }
     const rate=1-Math.exp(-Math.max(0,dt)*12),out=[];
