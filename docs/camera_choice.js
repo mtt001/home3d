@@ -56,6 +56,10 @@ const LEVEL=[0], LIFTS=[0,55,100], LEVEL_REACH=[1], REACHES=[1,1.35,.8];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ease=t=>t*t*(3-2*t);
 
+/** Where a dog's head is, for 全家. Sitting or lying she carries it over her chest, not out ahead: taking
+ *  it there let the lens pass a view that cut her face off the bottom of the picture. cm: {ahead,up}. */
+export const headOf=state=>state==='sit'||state==='down'?{ahead:6,up:34}:state==='rest'?{ahead:20,up:18}:{ahead:24,up:40};
+
 /**
  * `clear(x,z,dx,dz)`: the part of the way from (x,z) no wall cuts off. `inside(x,z)`: a spot in a room.
  * `boxes()`: furniture boxes. `cx,cy`: plan centre.
@@ -181,9 +185,10 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
     let x0=Math.min(owner.x,owner.head.x),x1=Math.max(owner.x,owner.head.x),
       z0=Math.min(owner.z,owner.head.z),z1=Math.max(owner.z,owner.head.z);
     for(const d of dogs){
-      const c=Math.cos(d.heading??0),n=Math.sin(d.heading??0),x=d.x-cx+24*c,z=d.y-cy+24*n;
+      const {ahead,up}=headOf(d.state);
+      const c=Math.cos(d.heading??0),n=Math.sin(d.heading??0),x=d.x-cx+ahead*c,z=d.y-cy+ahead*n;
       x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);
-      point(x,(d.elevation||0)+40,z);
+      point(x,(d.elevation||0)+up,z);
     }
     centre.x=(x0+x1)/2;centre.z=(z0+z1)/2;
     const wide=Math.hypot(x1-x0,z1-z0)/2+45;
