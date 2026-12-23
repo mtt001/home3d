@@ -1,5 +1,6 @@
 import {updateDining} from './life_dining.js';
 import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
+import {isHouse,allowed,taipeiHour} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
@@ -44,7 +45,7 @@ export function station(id,items,nav,start){
   const byId=name=>visible.find(i=>i.id===name);
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
-  if(id==='drink'||id==='phone'||id==='towel')return dailyStation(id,items,nav,start);
+  if(id==='drink'||id==='phone'||id==='towel'||isHouse(id))return dailyStation(id,items,nav,start);
   const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),brew:byId(CORNER_ID),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','pad','tv','sleep','wake','music'].includes(id)&&byId('客廳-2'));
@@ -254,7 +255,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     toggle(){if(current||wander?.item)cancel();else start();},cancel,
     ask(id){
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
-      if(!rows.length)return false;
+      if(!rows.length||!allowed(id,taipeiHour(time())))return false;
       const paused=current&&isDaily(current.id)&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
       const row=rows.findLast(row=>row[0]<=new Date(time()+8*3600000).getUTCHours())??rows[0];
@@ -294,7 +295,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START)){start();return;}
       }else if((check+=dt)>=1){
         check=0;
-        if(asked&&elapsed>lasts(asked[1])){
+        if(!allowed(current.id,taipeiHour(time()))){asked=null;wander?.done?.(current.id);halt();return;}
+        const long=current.lasts??lasts(current.id);
+        if(!asked&&isHouse(current.id)&&elapsed>long){wander?.done?.(current.id);return;}
+        if(asked&&elapsed>(current.lasts??lasts(asked[1]))){
           if(held){const on=seatedOn(),next=held;held=null;halt();asked=next;start(on);return;}
           wander?.begin(asked[1]);asked=null;
         }

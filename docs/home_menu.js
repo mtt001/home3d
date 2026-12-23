@@ -201,6 +201,7 @@ export function installMenu(ctx,controls,project){
     if(key==='seat')return row('坐下',()=>execute(()=>{if(!indoors()||!fpv.sitAt(selected))stage.homeNotice?.('這裡無法入座');}));
     if(key==='desk')return row('用電腦',()=>send('用電腦'));
     if(key==='crouch')return shortcut('蹲下／站起','[data-act=crouch]');
+    if(key==='vacuum')return row('吸地板',()=>execute(()=>fpv.startScene('vacuum','吸地板')));
     const a=activity(key);
     row(a.zh,()=>send(a.text));
   }
@@ -219,7 +220,7 @@ export function installMenu(ctx,controls,project){
     list.replaceChildren();panel.hidden=false;panel.classList.toggle('left',project()>0);
     if(tab==='life'){
       if(!item||item.owner)outfits();
-      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','crouch','sleep'])life(key);
+      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','vacuum','crouch','sleep'])life(key);
       if(item?.owner)row('運動',()=>open('exercise'));
       if(item&&!item.owner)row('查看家具',()=>{close();ctx.inspect(item);});
     }

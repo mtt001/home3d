@@ -1,0 +1,132 @@
+// Home3D · Living Home P3: vacuuming the floor (life_house_rig.js draws it, life_house_fx.js
+// is its sound and the dogs). A house job is a row of stops: he walks to each and does one
+// thing there, so pausing or cancelling leaves him standing on open floor.
+import { findPath } from './fpv_path.js';
+import { approach } from './life_transition.js';
+
+export const HOUSE = {
+  vacuum: { label: '吸地板 Vacuuming', lasts: 46, head: 0.14, hours: [7, 21] },
+};
+export const isHouse = (id) => Object.hasOwn(HOUSE, id);
+/** May he do it at this hour? The vacuum is silent from 21:00 to 7:00. */
+export const allowed = (id, hour) => !HOUSE[id]?.hours || hour >= HOUSE[id].hours[0] && hour < HOUSE[id].hours[1];
+export const taipeiHour = (ms) => { const d = new Date(ms + 8 * 3600000); return d.getUTCHours() + d.getUTCMinutes() / 60; };
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const toward = (a, b) => Math.atan2(b.x - a.x, a.y - b.y);
+export const ahead = (p, yaw, f, s = 0) =>
+  ({ x: p.x + f * Math.sin(yaw) + s * Math.cos(yaw), y: p.y - f * Math.cos(yaw) + s * Math.sin(yaw) });
+
+/** The vacuum head reaches this far in front of him (cm), and half its width. */
+export const SWEEP = { near: 56, far: 84, half: 13 };
+
+/** Open floor in the whole fan he sweeps: no furniture, no wall, no dog. */
+export function sweepFree(nav, p, yaw, dogs = []) {
+  for (const turn of [-0.3, 0, 0.3]) {
+    for (let f = 24; f <= SWEEP.far; f += 10) {
+      const q = ahead(p, yaw + turn, f);
+      if (!nav.free(q.x, q.y) || dogs.some((d) => distance(d, q) < 40)) return false;
+    }
+  }
+  return true;
+}
+
+/** A standing place facing `target`, reachable from `from`; the shortest walk wins. */
+export function beside(nav, from, target, radii = [36, 44, 54, 66]) {
+  for (const r of radii) {
+    let best = null, length = Infinity;
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6, goal = { x: target.x + r * Math.cos(a), y: target.y + r * Math.sin(a) };
+      if (!nav.free(goal.x, goal.y)) continue;
+      const path = distance(from, goal) < 5 ? [] : findPath(nav, from, goal), end = path.at(-1) || from;
+      if (distance(end, goal) > 7 || path.length >= length) continue;
+      length = path.length;
+      best = { path, end: { x: end.x, y: end.y }, yaw: toward(end, target) };
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+// A place to sweep from, near `seed`: a free spot and a heading with open floor ahead of it.
+function sweepSpot(nav, from, seed, dogs) {
+  for (const r of [0, 20, 40, 60]) {
+    for (let i = 0; i < (r ? 8 : 1); i++) {
+      const goal = { x: seed.x + r * Math.cos(i * Math.PI / 4), y: seed.y + r * Math.sin(i * Math.PI / 4) };
+      if (!nav.free(goal.x, goal.y)) continue;
+      const path = distance(from, goal) < 5 ? [] : findPath(nav, from, goal), end = path.at(-1) || from;
+      if (distance(end, goal) > 7) continue;
+      for (let k = 0; k < 16; k++) {
+        const yaw = seed.yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 8;
+        if (sweepFree(nav, end, yaw, dogs)) return { path, end: { x: end.x, y: end.y }, yaw };
+      }
+    }
+  }
+  return null;
+}
+
+// Plan centimetres: the living room, then the dining side and the corridor, on the way back.
+const SEEDS = [
+  { x: 770, y: 200, yaw: 0 }, { x: 740, y: 310, yaw: -1.57 }, { x: 650, y: 330, yaw: 1.57 },
+  { x: 590, y: 440, yaw: -1.57 }, { x: 440, y: 445, yaw: -1.57 }, { x: 320, y: 445, yaw: -1.57 },
+];
+
+function scene(id, items, nav, start, stops) {
+  let at = 0;
+  for (const stop of stops) { stop.at = at; at += stop.for; delete stop.for; }
+  const first = stops[0];
+  return {
+    id, pace: 75, itemId: first.itemId ?? null, anchor: { x: first.end.x, y: first.end.y, angle: 0 }, height: 0,
+    path: approach(nav, start, first.path, first.yaw, false), seat: undefined, yaw: first.yaw, end: first.end,
+    focus: ahead(first.end, first.yaw, 40), stops, lasts: at,
+    legs: stops.slice(1).map((s) => ({ at: s.at, path: s.path, end: s.end, yaw: s.yaw })),
+  };
+}
+
+export function houseStation(id, items, nav, start) {
+  const visible = items.filter((i) => !i.hidden && i.visible !== false);
+  const byId = (name) => visible.find((i) => i.id === name);
+  if (id === 'vacuum') {
+    // The cordless vacuums hang on the back balcony wall.
+    const mount = byId('陽台-13');
+    if (!mount) return null;
+    const dock = { x: mount.x, y: mount.y - mount.d / 2 };
+    const take = beside(nav, start, dock, [34, 40, 48]);
+    if (!take) return null;
+    const dogs = visible.filter((i) => i.category === 'dog');
+    const stops = [{ ...take, kind: 'take', wall: dock, for: 3.5, itemId: mount.id }];
+    let from = take.end;
+    for (const seed of SEEDS) {
+      const spot = sweepSpot(nav, from, seed, dogs);
+      if (!spot) continue;
+      stops.push({ ...spot, kind: 'sweep', for: 8 });
+      from = spot.end;
+    }
+    if (stops.length < 3) return null;
+    const back = beside(nav, from, dock, [34, 40, 48]);
+    if (!back) return null;
+    stops.push({ ...back, kind: 'put', wall: dock, for: 3.5 });
+    return scene(id, items, nav, start, stops);
+  }
+  return null;
+}
+
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
+/** Which stop he is at or walking to, and how long he has stood there. */
+export function stopAt(pose) {
+  const stops = pose.stops || [], i = Math.min(pose.leg ?? 0, stops.length - 1), stop = stops[i];
+  return { i, stop, t: stop ? Math.max(0, pose.t - stop.at) : 0 };
+}
+/** The vacuum, in his hands (0..1), and the push and pull (-1 near .. 1 far) with its turn. */
+export function vacuumBeat(pose) {
+  const { i, stop, t } = stopAt(pose);
+  if (!stop) return { held: 0, sweep: 0, push: 0, turn: 0 };
+  const held = stop.kind === 'take' ? smooth((t - 1) / 1.6) : stop.kind === 'put' ? 1 - smooth((t - 1) / 1.8) : i ? 1 : 0;
+  const sweep = stop.kind === 'sweep' ? smooth(t / 1.2) * (1 - smooth((t - 6.8) / 1.2)) : 0;
+  return {
+    held, sweep,
+    push: Math.sin((t - 1.2) * 2.6),
+    turn: 0.3 * Math.sin((t - 1) * Math.PI / 3.4),
+  };
+}

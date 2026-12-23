@@ -4,6 +4,8 @@
 import { findPath } from './fpv_path.js';
 import { approach } from './life_transition.js';
 import { vesselGrip } from './life_grip.js';
+import { HOUSE, isHouse, houseStation } from './life_house.js';
+import { houseRig } from './life_house_rig.js';
 
 /** `lasts`: seconds he does it before the routine carries on. `head`: how far he looks down. */
 export const DAILY = {
@@ -11,6 +13,7 @@ export const DAILY = {
   phone: { label: '接電話 On the phone', lasts: 24, head: 0 },
   music: { label: '聽音樂 Listening to music', lasts: 90, head: 0.04 },
   towel: { label: '擦汗 Wiping sweat', lasts: 7, head: 0.06 },
+  ...HOUSE,
 };
 export const isDaily = (id) => Object.hasOwn(DAILY, id);
 export const lasts = (id) => DAILY[id]?.lasts ?? 180;
@@ -21,6 +24,7 @@ export const dailyShots = {
   phone: [0.62, 150, 152, 128, 8],
   music: [0.5, 140, 130, 92, 14],
   towel: [-0.6, 135, 165, 130, 6],   // from his left: the wiping arm does not cover his face
+  vacuum: [0.85, 165, 205, 55, 42],   // from above his shoulder: head, both hands and face
 };
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -65,6 +69,7 @@ const offset = (item, x, y) => {
 
 /** Where he does it, from the edited layout. Music uses the sofa (see owner_life station). */
 export function dailyStation(id, items, nav, start) {
+  if (isHouse(id)) return houseStation(id, items, nav, start);
   const visible = items.filter((i) => !i.hidden && i.visible !== false);
   const byId = (name) => visible.find((i) => i.id === name);
   const make = (item, end, path, yaw, more) => ({
@@ -131,10 +136,11 @@ export function takeLeg(scene, pose, elapsed) {
   const leg = scene.legs?.[scene.leg ?? 0];
   if (!leg || elapsed < leg.at || !scene.path || scene.path.length) return false;
   scene.leg = (scene.leg ?? 0) + 1;
-  scene.path.pace = 45;
+  scene.path.pace = scene.pace ?? 45;
   scene.path.push(...leg.path.map((p) => ({ ...p })));
-  scene.end = leg.end;
+  scene.end = pose.end = leg.end;
   scene.yaw = pose.yaw = leg.yaw;
+  pose.leg = scene.leg;
   return true;
 }
 
@@ -355,8 +361,16 @@ export function dailyRig(T, root, arms, model) {
     prop.set.visible = weight > 0.5;
   }
 
+  let house;
   function animate(pose, x, z, yaw, seated) {
     const { id, t, weight } = pose;
+    if (isHouse(id)) {
+      root.updateWorldMatrix(true, false);
+      house ??= houseRig(T, { root, arms, v, part, local, reach, turnBody, inHead, head, spine, wrapR, wrapL, frame, other, stats });
+      const group = house(pose, weight);
+      group.visible = weight > 0.05;
+      return group;
+    }
     if (!props.has(id)) props.set(id, build(id));
     const prop = props.get(id);
     prop.group.visible = true;

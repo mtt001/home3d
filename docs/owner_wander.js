@@ -12,6 +12,7 @@ const FREE=[
   {id:'drink',label:'喝水 Drinking water',time:30},
   {id:'phone',label:'接電話 On the phone',time:40,from:9,to:21},
   {id:'music',label:'聽音樂 Listening to music',time:90,from:6,to:21},
+  {id:'vacuum',label:'吸地板 Vacuuming',time:240,from:9,to:21},
   {kind:'workout',id:'workout',time:180,from:7,to:21},
   {kind:'taichi',id:'taichi',time:100,from:7,to:10},
   {kind:'play',id:'play',time:120,from:7,to:21}
@@ -48,6 +49,8 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     /** After a scene asked for by name (`after`) he goes on with something else, not back to the timetable. */
     begin(after){if(on)return;on=true;failed=0;timetable=null;take(fixed());if(after)take(next(after));},
     stop(){on=false;item=null;},
+    /** A job with its own end is finished: on to something else. */
+    done(id){if(on&&item?.id===id)take(next(id));},
     /** The scene could not be reached: try another, but not for ever. */
     refused(){if(!on)return;if(++failed>4){on=false;item=null;return;}take(next());},
     /** ready: he stands free and may start; doing: the household scene is under way. */
