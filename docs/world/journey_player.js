@@ -762,7 +762,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       // Solve pad contacts in the same tilted frame that is drawn.
       rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
       const onSteps=onGround&&onStairsAt?.(footing.x+dx/100,footing.z+dz/100);
-      rig.update(dt,{heading:faceYaw,viewTarget,pawFloor:onSteps?pawFloor:null,
+      // The building's own flights: the dogs take them from the real treads and half landings too.
+      const inStairs=s.type==='stairs'&&!free.free,stairFloor=inStairs?(x,z)=>
+        steps.shoeSurface(x+cx,z+cy,footY)??steps.landingFootY(x+cx,z+cy,footY)??footY:null;
+      rig.update(dt,{heading:faceYaw,viewTarget,pawFloor:onSteps?pawFloor:stairFloor,
         state:gaitState(free.sit?'sit':free.place&&free.moving?'walk':free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',gait),
         speed:gait.speed,phase:gait.phase,stride:gait.stride});
       // The harness goes on under the owner's hands, just before the rope, and comes off with it.
