@@ -22,9 +22,10 @@ export function installDirector(host,available,toast){
       #shotDirector h2{margin:0 0 10px;font-size:21px}
       #shotDirector [data-play],#shotDirector [data-add]{background:#b2efd6}
       #shotDirector output{display:block;text-align:center;margin-bottom:6px}
+      #shotDirector [data-editor]{display:block}
       #shotDirector [hidden]{display:none!important}
     </style>
-    <div data-editor><h2>導演模式</h2><div>
+    <div data-editor><h2>導演模式</h2><p>播放時由導演控制鏡頭，關閉後可手動轉動。</p><div>
     <select data-action aria-label="活動"></select><select data-shot aria-label="鏡頭"></select>
     <select data-dwell aria-label="停留時間"></select><button data-add>加入鏡頭</button>
     </div><ol data-list></ol><button data-clear>清除已儲存</button></div>
@@ -68,10 +69,10 @@ export function installDirector(host,available,toast){
       const ticket=ctx.runActivity?.(item.text);
       lastTicket=ticket;
       if(!ticket||ticket.state==='fail'){error=ticket?.detail||'目前無法開始活動';return false;}
-      const action=actions.find(a=>a.text===item.text),expected=action?.scenes?.[0];
-      if(expected)return {waitFor:expected,ticket};
+      const action=actions.find(a=>a.text===item.text);
       caption=(i+1)+' / '+player.cues.length+'　'+item.label;
-      return true;
+      const waitFor=action.group==='dogs'?[action.key]:action.scenes;
+      return {waitFor,ticket};
     },{cues:stored});
     function release(){
       if(host.hasAttribute('data-director-paused')){
@@ -111,15 +112,16 @@ export function installDirector(host,available,toast){
       open(){paint(player.cues.length?'共 '+player.cues.length+' 個鏡頭':'選擇活動、鏡頭和停留時間');dialog.showModal();},
       tick(dt){
         if(lastTicket?.state==='fail')error=lastTicket.detail||'活動未能開始';
-        const result=player.tick(dt,ctx?.fpv?.ownerActivity);
-        if(result==='waiting')paint('正在前往活動位置…最多等候 45 秒');
+        const phase=ctx?.play?.game?.phase;
+        const result=player.tick(dt,phase==='meal'||phase==='pet'?{id:phase}:ctx?.fpv?.ownerActivity);
+        if(result==='waiting'&&!q('progress').textContent.startsWith('正在前往'))paint('正在前往活動位置，最多等候 45 秒・'+caption);
         if(result==='timeout-next'){
           const item=player.cues[player.index];caption=(player.index+1)+' / '+player.cues.length+'　'+item.label;
           paint((error||'活動等候逾時')+'，已跳過並繼續：'+caption);
         }
         if(result==='started'){const item=player.cues[player.index];caption=(player.index+1)+' / '+player.cues.length+'　'+item.label;paint(caption);}
         if(result==='next')paint(caption);
-        if(result==='finished'||result==='failed'||result==='timeout'){reset();paint(result==='finished'?'播放完成':result==='timeout'?'活動等候逾時，序列已結束':error);}
+        if(result==='finished'||result==='failed'||result==='timeout'){reset();paint(result==='finished'?'播放完成':result==='timeout'?(error||'活動等候逾時，序列已結束'):error);}
       }
     };
   }

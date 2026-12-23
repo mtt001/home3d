@@ -47,3 +47,14 @@ test('director list validation rejects corrupt entries and caps saved cues',()=>
   assert.match(src,/data-editor/);assert.doesNotMatch(src,/running section\{display:none/);
   assert.match(src,/running \[data-editor\]\{display:none\}/);assert.match(src,/data-clear/);
 });
+
+test('a later scene of one activity can start its dwell, not the approach',()=>{
+  const p=createDirectorState(()=>({waitFor:['brew','coffee']}));
+  p.add(first);p.play();
+  assert.equal(p.tick(12,{id:'read'}),'waiting');
+  assert.equal(p.tick(1,{id:'coffee'}),'started');
+  assert.equal(p.tick(5,{id:'coffee'}),'finished');
+  const src=readFileSync(new URL('./director.js',import.meta.url),'utf8');
+  assert.match(src,/<div data-editor>/);
+  assert.doesNotMatch(src,/<section/);
+});

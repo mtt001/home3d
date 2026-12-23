@@ -43,7 +43,7 @@ export function createDirectorState(onCue,{cues:initial=[]}={}){
     tick(dt,activity){
       if(state!=='playing'||!(dt>0))return;
       if(waiting){
-        if(activity?.id===waiting.waitFor){waiting=null;elapsed=0;return 'started';}
+        if(Array.isArray(waiting.waitFor)?waiting.waitFor.includes(activity?.id):activity?.id===waiting.waitFor){waiting=null;elapsed=0;return 'started';}
         if(waiting.ticket?.state==='fail')return skip();
         elapsed+=dt;if(elapsed<45)return 'waiting';
         return skip();
