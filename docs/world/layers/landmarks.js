@@ -278,6 +278,22 @@ function lookout(b,f,ground){
     for(const h of [.58,1.18])b.tube(p(a[0],floor+h,a[1]),p(d[0],floor+h,d[1]),.042,.042,RAIL);
   }
 }
+const RISER=0x5f5a50,SIDE=0x76705f,NOSE=0xaea792,CURB=0x7d786a;
+export const STONE_TONES=[0x98958a,0xb3aa93,0x7f7d72,0xbcb29c,0x8f8672,0xa3a095];
+// One stone tread: three flags of differing granite across it, darker edge stones at both sides and a worn pale
+// nosing on the downhill edge. Flat quads in the landmark batch: the walk floor itself is unchanged.
+function flagstones(b,l,r,R,L,yl,yr,center,climbing){
+  const at=(across,along,lift=0)=>{const q=mix(mix(l,r,across),mix(L,R,across),along);return [q[0],yl+(yr-yl)*across+lift,q[1]];};
+  const seed=hash(...center),cuts=[0,.11,.32+seed*.12,.62+((seed*7)%1)*.12,.89,1];
+  for(let k=0;k<5;k++){
+    const tone=k===0||k===4?CURB:STONE_TONES[Math.floor(hash(center[0]+k*3.1,center[1]-k)*STONE_TONES.length)];
+    b.quad(at(cuts[k],0),at(cuts[k+1],0),at(cuts[k+1],1),at(cuts[k],1),tone);
+  }
+  // A 7 cm nosing on both sides of the tread, so wedge treads at a bend do not turn into pale slivers.
+  const wide=side=>Math.min(.3,.07/Math.max(.01,side)),tl=wide(dist(l,L)),tr=wide(dist(r,R));
+  if(climbing)b.quad(at(0,0,.004),at(1,0,.004),at(1,tr,.004),at(0,tl,.004),NOSE);
+  else b.quad(at(0,1-tl,.004),at(1,1-tr,.004),at(1,1,.004),at(0,1,.004),NOSE);
+}
 function trailPiece(b,f,ground,tops){
   const a=f.a,d=f.b,len=dist(a,d);
   if(len<.1)return;
@@ -296,12 +312,14 @@ function trailPiece(b,f,ground,tops){
     // ground and back up within two frames.
     const floor=(edge,at,y)=>{const q=mix(edge[0],edge[1],at);return [q[0],y,q[1]];};
     tops.push([floor(f.left,t,yl),floor(f.right,t,yr),floor(f.right,u,yr),floor(f.left,u,yl)]);
-    b.quad(vl(l),vr(r),vr(R),vl(L),steep?(i%2?STONE:0xa6a092):(i%2?WOOD:0xa5744b));
+    if(steep)flagstones(b,l,r,R,L,yl,yr,center,gb>ga);
+    else b.quad(vl(l),vr(r),vr(R),vl(L),i%2?WOOD:0xa5744b);
     const low=(q,y)=>[q[0],Math.min(y-.12,ground(...q)-.03),q[1]];
-    b.quad(vl(l),vr(r),low(r,yr),low(l,yl),steep?STONE:EDGE);
-    b.quad(vl(L),vr(R),low(R,yr),low(L,yl),steep?STONE:EDGE);
-    b.quad(vl(l),vl(L),low(L,yl),low(l,yl),steep?STONE:EDGE);
-    b.quad(vr(r),vr(R),low(R,yr),low(r,yr),steep?STONE:EDGE);
+    // Stone risers sit in their own shade, the side walls a shade lighter, so each step reads from any angle.
+    b.quad(vl(l),vr(r),low(r,yr),low(l,yl),steep?RISER:EDGE);
+    b.quad(vl(L),vr(R),low(R,yr),low(L,yl),steep?RISER:EDGE);
+    b.quad(vl(l),vl(L),low(L,yl),low(l,yl),steep?SIDE:EDGE);
+    b.quad(vr(r),vr(R),low(R,yr),low(r,yr),steep?SIDE:EDGE);
   }
 }
 function approach(b,f,ground,deck){

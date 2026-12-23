@@ -6,10 +6,13 @@ import {DUSK,WET,eased,registerLamps,duskDrive,hash01} from './layers/dusk.js';
 import {surface} from './walk_surface.js';
 import {createDeckLift} from './journey_deck.js';
 
-export const LAMP_HEIGHT=2.55,LAMP_SPACING=11,LAMP_OFFSET=1.75,CLEAR=1.02;
+export const POST_CLEAR=1.65,LANE_LAMP_SCALE=1.6,LAMP_HEIGHT=2.55,LAMP_SPACING=11,LAMP_OFFSET=1.75,CLEAR=1.02;
 const HOME_REACH=75,HOME_LANE=2.4,CELL=12,VEHICLE=new Set(['motorway','trunk','primary','secondary','tertiary','unclassified','residential','service','living_street']);
-const RADIUS={tufts:28,flowers:28,litter:24,covers:40,benches:60,lamps:90,pools:45};
-export const CAPACITY={tufts:640,flowers:90,litter:420,covers:48,benches:8,lamps:40,pools:12};
+// Items are gathered within RADIUS of where the window was last filled; small planting grows in between the two FADE
+// distances from the party (always inside the window, which moves every 4 m), so nothing pops into view.
+export const RADIUS={tufts:32,flowers:32,litter:27,covers:40,benches:60,lamps:90,pools:45};
+export const FADE={tufts:[19,27.5],flowers:[19,27.5],litter:[15,22.5]};
+export const CAPACITY={tufts:640,flowers:90,litter:420,covers:48,benches:8,lamps:40,pools:28};
 
 function segmentDistance(x,z,a,b){
   const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
@@ -34,12 +37,12 @@ function grid(){
 
 // A generator so the caller can spread the work over idle time. Returns the placements; every item has x, z, yaw, seed.
 export function* planDressing({path,source,lamps=[],ground=null,home=null}){
-  const out={lamps:[],tufts:[],flowers:[],litter:[],covers:[],benches:[]};
+  const out={lamps:[],tufts:[],flowers:[],litter:[],covers:[],benches:[],glows:[],spills:[]};
   if(!Array.isArray(path)||path.length<2)return out;
   const lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];
   for(const [x,z] of path){lo[0]=Math.min(lo[0],x-30);lo[1]=Math.min(lo[1],z-30);hi[0]=Math.max(hi[0],x+30);hi[1]=Math.max(hi[1],z+30);}
   const near=p=>p.some(([x,z])=>x>=lo[0]&&x<=hi[0]&&z>=lo[1]&&z<=hi[1]);
-  const lines=grid(),solids=grid(),walked=grid();
+  const lines=grid(),solids=grid(),houses=grid(),walked=grid();
   const line=(into,p,half,road)=>{
     for(let i=1;i<p.length;i++){
       const a=p[i-1],b=p[i],pad=half+9;
@@ -53,7 +56,8 @@ export function* planDressing({path,source,lamps=[],ground=null,home=null}){
     for(const o of list){
       if(!o.p?.length||!near(o.p))continue;
       const xs=o.p.map(p=>p[0]),zs=o.p.map(p=>p[1]);
-      solids.add(Math.min(...xs)-1,Math.min(...zs)-1,Math.max(...xs)+1,Math.max(...zs)+1,o.p);
+      const box=[Math.min(...xs)-1,Math.min(...zs)-1,Math.max(...xs)+1,Math.max(...zs)+1];
+      solids.add(...box,o.p);if(list===source.buildings)houses.add(...box,o.p);
     }
     yield;
   }
@@ -83,7 +87,14 @@ export function* planDressing({path,source,lamps=[],ground=null,home=null}){
   };
   const made=grid(),taken=(x,z,r)=>made.at(x,z).some(q=>Math.hypot(q[0]-x,q[1]-z)<r);
   for(const q of lamps)made.add(q[0]-10,q[1]-10,q[0]+10,q[1]+10,q);
-  let travelled=0,next=0,step=0,lampNext=3,benchNext=20,coverNext=7,drainNext=11,side=1;
+  // Existing street lamps near the walk get a pool that lies on the drawn paving (kerbs and slabs hide the flat one).
+  for(const q of lamps){
+    const d=fromPath(...q);
+    if(d<9)out.glows.push({x:q[0],z:q[1],yaw:0,seed:0});
+  }
+  const poles=grid(),lit=(x,z,r)=>poles.at(x,z).some(q=>Math.hypot(q[0]-x,q[1]-z)<r);
+  for(const q of lamps)poles.add(q[0]-16,q[1]-16,q[0]+16,q[1]+16,q);
+  let travelled=0,next=0,step=0,lampNext=3,laneNext=6,benchNext=20,coverNext=7,drainNext=11,side=1;
   for(let i=1;i<path.length;i++){
     const a=path[i-1],b=path[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
     if(!len)continue;
@@ -108,10 +119,36 @@ export function* planDressing({path,source,lamps=[],ground=null,home=null}){
       if(next>=lampNext&&!street){
         for(const s of [side,-side]){
           const p=at(s,LAMP_OFFSET);
-          if(!open(...p,.35,1.5)||taken(...p,9.5))continue;
+          if(!open(...p,.35,POST_CLEAR)||taken(...p,9.5))continue;
           if(ground&&Math.abs(ground(...p)-ground(x,z))>1.1)continue;
           out.lamps.push({x:p[0],z:p[1],yaw,seed:hash01(step,9)});made.add(p[0]-10,p[1]-10,p[0]+10,p[1]+10,p);
           lampNext=next+LAMP_SPACING;side=-s;break;
+        }
+      }
+      // A lane stretch with no street lamp in reach gets one on a taller pole at the edge of the carriageway.
+      if(next>=laneNext&&street&&!lit(x,z,15)){
+        for(const s of [side,-side]){
+          const spot=[road?Math.max(POST_CLEAR+.05,road.half-road.d+.25):POST_CLEAR+.3,POST_CLEAR+.3,POST_CLEAR+1.4]
+            .map(d=>at(s,d)).find(p=>{
+              const c=carriage(...p);
+              return fromPath(...p)>=POST_CLEAR&&!solid(...p,.15)&&(!c||c.d>c.half-.4)&&!taken(...p,12);
+            });
+          if(!spot)continue;
+          out.lamps.push({x:spot[0],z:spot[1],yaw,seed:hash01(step,16),lane:true});
+          made.add(spot[0]-12,spot[1]-12,spot[0]+12,spot[1]+12,spot);laneNext=next+17;side=-s;break;
+        }
+      }
+      // Ground floor windows and shop doors spill warm light on to the pavement in front of them.
+      if(step%11===4){
+        for(const s of [-1,1]){
+          if(hash01(step,s,17)>.7)continue;
+          for(let d=2;d<=9;d+=.5){
+            const p=at(s,d);
+            if(!houses.at(...p).some(h=>inside(...p,h)))continue;
+            const q=at(s,d-.95);
+            if(!solid(...q,0))out.spills.push({x:q[0],z:q[1],yaw,seed:hash01(step,s,18)});
+            break;
+          }
         }
       }
       if(next>=benchNext&&!street){
@@ -120,10 +157,14 @@ export function* planDressing({path,source,lamps=[],ground=null,home=null}){
           out.benches.push({x:p[0],z:p[1],yaw:Math.atan2(x-p[0],z-p[1]),seed:hash01(step,11)});benchNext=next+48;
         }
       }
-      // Covers lie flat on paving: never on the bare trail.
-      if(next>=coverNext&&street){
-        const p=at(hash01(step,12)<.5?-1:1,.55+hash01(step,13)*.5);
-        if(paved(...p,0)&&!solid(...p,.3)){out.covers.push({x:p[0],z:p[1],yaw:hash01(step,14)*6.283,seed:0});coverNext=next+17+hash01(step,15)*9;}
+      // Manholes lie well inside the carriageway, clear of the kerb and pavement slabs that would cut them in half.
+      if(next>=coverNext&&street&&road){
+        const vx=road.b[0]-road.a[0],vz=road.b[1]-road.a[1],l=Math.hypot(vx,vz)||1,u=((x-road.a[0])*vx+(z-road.a[1])*vz)/(l*l);
+        const cx=road.a[0]+vx*u,cz=road.a[1]+vz*u,nx=-vz/l,nz=vx/l,s=(x-cx)*nx+(z-cz)*nz<0?-1:1,off=Math.max(0,road.half-.9-hash01(step,13)*.6);
+        const p=[cx+nx*s*off,cz+nz*s*off],c=carriage(...p);
+        if(c&&c.d<c.half-.7&&Math.hypot(p[0]-x,p[1]-z)<7&&!solid(...p,.3)){
+          out.covers.push({x:p[0],z:p[1],yaw:hash01(step,14)*6.283,seed:0});coverNext=next+17+hash01(step,15)*9;
+        }
       }
       if(next>=drainNext&&street&&road){
         // Just inside the kerb on the party's side of the carriageway.
@@ -209,16 +250,36 @@ function benchGeometry(T){
   return geometry(T,parts);
 }
 
-const POOL_VERTEX=`attribute float reach; varying float vReach;
-void main(){vReach=reach;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`;
-const POOL_FRAGMENT=`uniform float uDusk,uWet; varying float vReach;
+// Planting grows in by distance from the party; a post the lens comes right up to dissolves instead of filling the view.
+function growIn(material,party,near,far){
+  material.customProgramCacheKey=()=>'dressing-grow';
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.uParty=party;shader.uniforms.uNear={value:near};shader.uniforms.uFar={value:far};
+    shader.vertexShader='uniform vec2 uParty;uniform float uNear,uFar;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n transformed*=1.0-smoothstep(uNear,uFar,distance(instanceMatrix[3].xz,uParty));');
+  };
+  return material;
+}
+export const LENS_FADE=[70,200];   // scene cm from the lens: gone .. solid
+function lensFade(material){
+  material.customProgramCacheKey=()=>'dressing-lens';
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+      if(smoothstep(${LENS_FADE[0]}.0,${LENS_FADE[1]}.0,length(vViewPosition))<=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;`);
+  };
+  return material;
+}
+const POOL_VERTEX=`attribute float reach; attribute float power; varying float vReach,vPower;
+void main(){vReach=reach;vPower=power;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`;
+const POOL_FRAGMENT=`uniform float uDusk,uWet; varying float vReach,vPower;
 void main(){
-  float a=pow(max(1.0-vReach,0.0),1.35)*(0.3+0.22*uWet)*uDusk*uDusk;
+  float a=pow(max(1.0-vReach,0.0),1.35)*(0.3+0.22*uWet)*vPower*uDusk*uDusk;
   gl_FragColor=vec4(vec3(1.0,0.7,0.36),a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-const POOL_STEPS=7,POOL_RADIUS=3.3;
+const POOL_STEPS=6,POOL_RADIUS=3.3;
 
 export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
   idle=globalThis.requestIdleCallback?f=>globalThis.requestIdleCallback(f,{timeout:200}):f=>setTimeout(f,30)}){
@@ -228,13 +289,16 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
   const own=o=>{owned.push(o);return o;};
   const floor=(x,z)=>surface(context,x,z,context.ground(x,z)+lift(x,z));
   function build(){
-    built=true;
+    built=true;party.value=new T.Vector2();
     group=new T.Group();group.name='Walk dressing';
     const origin=context.transform.worldToScene(0,0,0,cx,cy),unit=context.transform.worldToScene(1,1,1,cx,cy);
     group.position.set(...origin);group.scale.set(unit[0]-origin[0],unit[1]-origin[1],unit[2]-origin[2]);
     const lambert=extra=>own(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,...extra}));
-    const green=lambert(),paving=lambert({polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}),solid=lambert({side:T.FrontSide});
-    const glass=own(new T.MeshLambertMaterial({color:0xd9d4c2,emissive:0xffbe62,emissiveIntensity:0}));
+    const planted=(kind,extra)=>growIn(lambert(extra),party,...FADE[kind]);
+    const green=planted('tufts'),leaves=planted('litter',{polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+    const paving=lambert({polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}),solid=lambert({side:T.FrontSide});
+    const posts=lensFade(lambert({side:T.FrontSide}));
+    const glass=own(lensFade(new T.MeshLambertMaterial({color:0xd9d4c2,emissive:0xffbe62,emissiveIntensity:0})));
     const instanced=(name,geo,material,count)=>{
       const m=new T.InstancedMesh(own(geo),material,count);
       m.name=name;m.count=0;m.frustumCulled=false;group.add(m);own(m);return m;
@@ -242,14 +306,15 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
     meshes={
       tufts:instanced('tufts',tuftGeometry(T),green,CAPACITY.tufts),
       flowers:instanced('flowers',flowerGeometry(T),green,CAPACITY.flowers),
-      litter:instanced('litter',litterGeometry(T),paving,CAPACITY.litter),
+      litter:instanced('litter',litterGeometry(T),leaves,CAPACITY.litter),
       covers:instanced('covers',manholeGeometry(T),paving,CAPACITY.covers),
       benches:instanced('benches',benchGeometry(T),solid,CAPACITY.benches),
-      lamps:instanced('posts',lampPostGeometry(T),solid,CAPACITY.lamps),
+      lamps:instanced('posts',lampPostGeometry(T),posts,CAPACITY.lamps),
       heads:instanced('lanterns',new T.BoxGeometry(.24,.27,.24).translate(0,LAMP_HEIGHT+.135,0),glass,CAPACITY.lamps)
     };
     duskDrive(meshes.heads,e=>{glass.emissiveIntensity=.05+2.1*e;});
     const n=POOL_STEPS+1,position=new Float32Array(CAPACITY.pools*n*n*3),reach=new Float32Array(CAPACITY.pools*n*n),index=[];
+    const power=new Float32Array(CAPACITY.pools*n*n);
     for(let p=0;p<CAPACITY.pools;p++)for(let i=0;i<n;i++)for(let j=0;j<n;j++){
       reach[p*n*n+i*n+j]=Math.hypot(i/POOL_STEPS*2-1,j/POOL_STEPS*2-1);
       if(i<POOL_STEPS&&j<POOL_STEPS){const k=p*n*n+i*n+j;index.push(k,k+1,k+n,k+1,k+n+1,k+n);}
@@ -257,6 +322,7 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
     const geo=own(new T.BufferGeometry());
     geo.setAttribute('position',new T.BufferAttribute(position,3));
     geo.setAttribute('reach',new T.BufferAttribute(reach,1));
+    geo.setAttribute('power',new T.BufferAttribute(power,1));
     geo.setIndex(index);geo.setDrawRange(0,0);
     const material=own(new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
       polygonOffset:true,polygonOffsetFactor:-5,polygonOffsetUnits:-5,uniforms:{uDusk:DUSK,uWet:WET},
@@ -277,7 +343,7 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
         if(r.done){
           plan=r.value;lastX=Infinity;
           unregister=registerLamps(context,plan.lamps.map(l=>{
-            const y=floor(l.x,l.z);return {head:[l.x,y+LAMP_HEIGHT+.14,l.z],ground:[l.x,y,l.z],radius:.001};
+            const y=floor(l.x,l.z);return {head:[l.x,y+(LAMP_HEIGHT+.14)*(l.lane?LANE_LAMP_SCALE:1),l.z],ground:[l.x,y,l.z],radius:.001};
           }));
           return;
         }
@@ -288,7 +354,8 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
     idle(slice);
   }
   const object=()=>new T.Object3D();
-  let dummy=null,colour=null;
+  const party={value:null};
+  let dummy=null,colour=null,pooled=null;
   function fill(x,z){
     dummy??=object();colour??=new T.Color();
     const select=(kind,list)=>{
@@ -299,7 +366,7 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
     };
     const place=(mesh,items,set)=>{
       items.forEach(({q},i)=>{
-        dummy.position.set(q.x,floor(q.x,q.z),q.z);dummy.rotation.set(0,q.yaw,0);dummy.scale.setScalar(1);
+        dummy.position.set(q.x,floor(q.x,q.z),q.z);dummy.rotation.set(0,q.yaw,0);dummy.scale.set(1,q.lane?LANE_LAMP_SCALE:1,1);
         const tint=set?.(q);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
         if(tint!==undefined)mesh.setColorAt(i,colour.set(tint));
       });
@@ -321,14 +388,20 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
     const lamps=select('lamps',plan.lamps);
     place(meshes.lamps,lamps);place(meshes.heads,lamps);
     heads.length=0;
-    for(const {q} of lamps)heads.push(context.transform.worldToScene(q.x,floor(q.x,q.z)+LAMP_HEIGHT,q.z,cx,cy));
-    const near=select('pools',plan.lamps),position=pools.geometry.attributes.position,n=POOL_STEPS+1;
+    for(const {q} of lamps)heads.push(context.transform.worldToScene(q.x,floor(q.x,q.z)+LAMP_HEIGHT*(q.lane?LANE_LAMP_SCALE:1),q.z,cx,cy));
+    // One draped mesh for every patch of light: path and lane lamps, existing street lamps and the spill from doors.
+    pooled??=[...plan.lamps.map(q=>({q,x:q.x,z:q.z,rx:q.lane?4.6:POOL_RADIUS,rz:q.lane?4.6:POOL_RADIUS,yaw:0,power:q.lane?1.15:1})),
+      ...plan.glows.map(q=>({x:q.x,z:q.z,rx:4.4,rz:4.4,yaw:0,power:.95})),
+      ...plan.spills.map(q=>({x:q.x,z:q.z,rx:1.25+q.seed*.5,rz:1.7+q.seed*1.1,yaw:q.yaw,power:.75+q.seed*.45}))];
+    const near=select('pools',pooled),position=pools.geometry.attributes.position,power=pools.geometry.attributes.power,n=POOL_STEPS+1;
     near.forEach(({q},p)=>{
+      const c=Math.cos(q.yaw),sn=Math.sin(q.yaw);
       for(let i=0;i<n;i++)for(let j=0;j<n;j++){
-        const px=q.x+(i/POOL_STEPS*2-1)*POOL_RADIUS,pz=q.z+(j/POOL_STEPS*2-1)*POOL_RADIUS;
-        position.setXYZ(p*n*n+i*n+j,px,floor(px,pz)+.14,pz);
+        const u=(i/POOL_STEPS*2-1)*q.rx,v=(j/POOL_STEPS*2-1)*q.rz,px=q.x+u*c+v*sn,pz=q.z-u*sn+v*c;
+        position.setXYZ(p*n*n+i*n+j,px,floor(px,pz)+.14,pz);power.setX(p*n*n+i*n+j,q.power);
       }
     });
+    power.needsUpdate=true;
     position.needsUpdate=true;pools.geometry.setDrawRange(0,near.length*POOL_STEPS*POOL_STEPS*6);
   }
   return {
@@ -342,7 +415,7 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
       if(!work){start();return;}
       if(!plan)return;
       if(!built){build();return;}
-      group.visible=true;pools.visible=DUSK.value>.004;
+      group.visible=true;pools.visible=DUSK.value>.004;party.value.set(wx,wz);
       if(Math.hypot(wx-lastX,wz-lastZ)>4){lastX=wx;lastZ=wz;fill(wx,wz);}
     },
     dispose(){

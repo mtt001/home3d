@@ -256,12 +256,34 @@ function foliage(T){
   };
   return fadeObstruction(mat);
 }
+// The hill forest is one 16 triangle crown per tree. Each instance pushes the shared corners out its own way (from its
+// position, so no extra geometry or draws) and its rim is eaten into leaf clumps, so no two silhouettes are the same die.
+export function canopyFoliage(material){
+  const prior=material.onBeforeCompile,key=material.customProgramCacheKey;
+  material.customProgramCacheKey=()=>'canopy-leafy-v1'+(key?.call(material)??'');
+  material.onBeforeCompile=(shader,...rest)=>{
+    prior?.call(material,shader,...rest);
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      { vec3 seed=instanceMatrix[3].xyz;
+        float n=fract(sin(dot(vec3(position*7.31)+seed*.137,vec3(12.9898,78.233,37.719)))*43758.5453);
+        transformed.xz*=.74+.3*n; transformed.y*=1.08+.34*fract(n*7.13); }
+      #endif`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+      { float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+        vec3 q=leafPos*21.;
+        float leafNoise=sin(q.x+1.7*sin(q.z))*sin(q.y*1.3+1.4*sin(q.x))*sin(q.z+1.5*sin(q.y));
+        float near=1.-smoothstep(.02,.09,length(fwidth(leafPos)));
+        if(near>0.&&rim>.55&&leafNoise>mix(1.,-.05,smoothstep(.55,.92,rim)*near))discard; }`);
+  };
+  return material;
+}
 function acquireTrees(context){
   let r=resources.get(context);
   if(!r){
     const T=context.THREE;
     r={forms:[0,1,2,3,4].map(f=>treeGeometry(T,f)),
-      far:farGeometry(T),canopy:canopyGeometry(T),material:foliage(T),refs:0};
+      far:farGeometry(T),canopy:canopyGeometry(T),material:foliage(T),canopyMaterial:canopyFoliage(foliage(T)),refs:0};
     r.stopSeason=seasonalCrowns(r);
     resources.set(context,r);
   }
@@ -270,7 +292,7 @@ function acquireTrees(context){
 function releaseTrees(context,r){
   if(--r.refs)return;
   for(const g of [...r.forms,r.far,r.canopy])g.dispose();
-  r.stopSeason();r.material.dispose();resources.delete(context);
+  r.stopSeason();r.material.dispose();r.canopyMaterial.dispose();resources.delete(context);
 }
 function makeTrees(context,tile,points){
   const T=context.THREE,r=acquireTrees(context);
@@ -281,7 +303,7 @@ function makeTrees(context,tile,points){
   const group=new T.Group();group.userData.treeResources=r;
   if(crowns.length){
     // One instanced draw per tile fills the hill forest between mapped trees.
-    const mesh=new T.InstancedMesh(r.canopy,r.material,crowns.length),m=new T.Matrix4(),q=new T.Quaternion(),
+    const mesh=new T.InstancedMesh(r.canopy,r.canopyMaterial,crowns.length),m=new T.Matrix4(),q=new T.Quaternion(),
       v=new T.Vector3(),scale=new T.Vector3(),col=new T.Color(),up=new T.Vector3(0,1,0);
     crowns.forEach((o,i)=>{
       v.set(o.x-cx,context.ground(o.x,o.z)+o.lift,o.z-cz);
