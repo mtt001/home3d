@@ -83,3 +83,25 @@ test('on the rig the knees come to the floor, not through it, and the hands reac
     }
   }
 });
+
+test('warrior: a long stance, the rear heel up on the ball of the foot, standing still while he holds it',()=>{
+  const move=YOGA.find(m=>m.id==='yoWarrior');
+  for(const [i,t] of [[0,7],[1,21]]){
+    const p=movePose(makePose(),move,t),front=p.feet[i],back=p.feet[1-i];
+    assert.ok(front.f-back.f>45&&front.toe<.01,'stance '+(front.f-back.f));
+    assert.ok(back.toe>.4&&Math.abs(back.u-footU(back.toe))<.1,'rear ball on the floor');
+  }
+});
+
+test('a turned hand turns the forearm a third at a time, not all at the wrist',{skip},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {avatar,bone,THREE}=await load();
+  const pose=movePose(makePose(),YOGA[0],8);
+  for(let n=0;n<8;n++)avatar.update({x:0,z:0,yaw:0,visible:true,dt:.4,exercise:{pose}});
+  avatar.root.updateMatrixWorld(true);
+  for(const s of ['l','r']){
+    const turns=[1,2,3].map(n=>2*Math.acos(Math.min(1,Math.abs(bone(`forearm-twist-${s}-${n}`).quaternion.w))));
+    assert.ok(turns[2]>2,'the hand is turned right over with arms up '+turns[2]);
+    assert.ok(turns[0]<turns[1]&&turns[0]<1.3,'shared along the forearm '+turns);
+  }
+});

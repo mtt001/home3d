@@ -25,3 +25,9 @@ test('the lift follows the lamps, fades in daylight and leaves the dogs alone',(
   assert.match(evening(compiled()),/clamp\(bulb\*1\.6-day,0\.,1\.\)$/);
   assert.match(evening(compiled({dog:true,source:'#include <opaque_fragment>'})),/^0\.\*/);
 });
+
+test('his hair takes no room sheen: it looked wet and blue, with white triangles far off',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('./room_portrait.js',import.meta.url),'utf8');
+  assert.match(source,/portrait\?'step\(detail\.w,-\.5\)'/);
+});
