@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {createCompileGate,BATCH,MAX_HOLD_MS,MAX_FREEZE_MS,REST_MS} from './compile_gate.js';
+import {createCompileGate,BATCH,SLICE_MS,MAX_HOLD_MS,MAX_FREEZE_MS,REST_MS} from './compile_gate.js';
 
 const path=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const skip=!path;
@@ -100,4 +100,18 @@ test('the page gates the draw, keeps the boot note up and warms the post pass',(
   assert.match(read('./index.html'),/!renderer\.compileGate\(scene,camera,!!\(indoorLight&&quality\.effects\)\)\)return;/);
   assert.match(read('./indoor_ui.css'),/html\[data-home3d-drawn\] \.home-boot,/);
   assert.match(read('./render_quality.js'),/await next\.warm\(current\.samples\)/);
+});
+
+test('a large batch after the first picture is spread over frames, and nothing half ready is drawn',{skip},()=>{
+  const s=setup();s.add('home');s.link();
+  assert.equal(s.gate(s.scene,s.camera),true);
+  for(let i=0;i<BATCH*3;i++)s.add('street '+i);
+  const compile=s.renderer.compile;
+  s.renderer.compile=proxy=>{compile(proxy);s.tick(SLICE_MS);};
+  for(let frame=1;frame<=2;frame++){
+    assert.equal(s.gate(s.scene,s.camera),false);
+    assert.equal(s.compiled.length,1+BATCH*frame);
+  }
+  assert.equal(s.gate(s.scene,s.camera),true);
+  assert.equal(s.compiled.length,1+BATCH*3);
 });
