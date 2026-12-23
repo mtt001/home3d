@@ -154,7 +154,10 @@ function lobbyView(journey,s){
   const aim=p.map((v,i)=>(v+back[i])/2);
   // Up the flight it rises with them and looks a little down: above the one-storey hall there is only sky.
   const height=Math.max(floor+LOBBY_EYE[1],Math.min(floor+350,aim[1]+190));
-  return {camera:[LOBBY_EYE[0],height,LOBBY_EYE[2]],target:[aim[0],aim[1]+60,aim[2]],fov:STAIR_VIEW_FOV,nearCm:10+244*Math.max(0,Math.min(1,(p[1]-floor-150)/65)),clearDoor:true};
+  // Fade the near cut from 10 cm to just beyond the slab lip (254 cm from the eye)
+  // as the feet rise from 150 to 215 cm above the lobby floor.
+  const nearCm=10+(254-10)*Math.max(0,Math.min(1,(p[1]-floor-150)/(215-150)));
+  return {camera:[LOBBY_EYE[0],height,LOBBY_EYE[2]],target:[aim[0],aim[1]+60,aim[2]],fov:STAIR_VIEW_FOV,nearCm,clearDoor:true};
 }
 // On the ground flight: east of the lobby, cut to the lobby as the head reaches the slab on the half landing.
 export const onGroundFlight=([x,y,z])=>x>=CORE.stair1F.x0&&z<CORE.stair1F.landingZ0+36&&y<=coreLanding(0).y+1;

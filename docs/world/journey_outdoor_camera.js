@@ -66,7 +66,8 @@ export function createOutdoorCameraGuard({groundY,poles=null,clearance=null,near
       if(!moved)break;
     }
     // A push can land on rising ground: stay above it.
-    return [x,Math.max(y,groundY(x,z)+TERRAIN_CLEAR),z];
+    const height=Math.max(y,groundY(x,z)+TERRAIN_CLEAR);
+    return x===cam[0]&&height===y&&z===cam[2]?cam:[x,height,z];
   }
   return {
     pushOffPoles,
