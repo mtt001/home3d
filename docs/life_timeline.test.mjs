@@ -46,3 +46,8 @@ test('invalid or unavailable views do not change the camera',()=>{
   assert.equal(captureView({},{}),undefined);
   assert.equal(restoreView({camera:{},controls:{}},view),false);
 });
+
+test('saved FPV target respects the scene orbit minimum when leaving life mode',()=>{
+  const camera={position:{toArray:()=>[20,50,3],clone:()=>({})},getWorldDirection:v=>Object.assign(v,{x:0,y:0,z:-1})};
+  assert.deepEqual(captureView(camera,{minDistance:150}).aim,[20,50,-147]);
+});

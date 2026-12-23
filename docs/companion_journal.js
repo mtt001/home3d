@@ -5,7 +5,8 @@ const pad=n=>String(n).padStart(2,'0');
 const dateKey=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-');
 const time=d=>pad(d.getHours())+':'+pad(d.getMinutes());
 const photoOK=s=>typeof s==='string'&&s.length<180000&&/^data:image\/jpeg;base64,[\w+/=]+$/.test(s);
-const kinds={fitness:'運動',walk:'散步',play:'玩耍',nap:'小睡'};
+const homeScenes={tv:'看電視',desk:'用電腦',cook:'煮飯',read:'看書',coffee:'喝咖啡',drink:'喝水',balcony:'澆花',music:'聽音樂',phone:'接電話',pad:'看 iPad'};
+const kinds={life:'生活',fitness:'運動',walk:'散步',play:'玩耍',nap:'小睡'};
 export function dailyBook(storage=()=>localStorage,now=()=>new Date()){
   let day=dateKey(now()),entries=[],photos=[],active=new Set(),enabled=false,persistent=true;
   try{
@@ -55,6 +56,7 @@ const who=id=>id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗';
 export function activities({walking,move,owner,phase,lead,poses=[],toy}){
   if(walking)return [['walk','walk','主人帶瑪吉、莎拉出門散步']];
   const rows=[];
+  if(Object.hasOwn(homeScenes,owner))rows.push([owner,'life','主人'+homeScenes[owner]]);
   if(move)rows.push(['exercise','fitness',move==='jog'?'主人開始原地超慢跑':'主人開始運動']);
   if(owner==='sleep')rows.push(['sleep','nap','主人躺下休息']);
   if(toy)rows.push(['toy','play','狗狗在玩玩具']);
@@ -99,9 +101,9 @@ export function installJournal(ctx,openButton){
       const li=document.createElement('li'),stamp=document.createElement('time'),label=document.createElement('span');
       stamp.textContent=e.time;label.textContent=e.text;li.append(stamp,label);
       li.dataset.highlight=e.highlighted?'true':'false';
-      const mark=document.createElement('button');mark.type='button';mark.textContent=e.highlighted?'取消精選':'精選';mark.setAttribute('aria-pressed',String(!!e.highlighted));mark.onclick=()=>{book.highlight(e);render();};li.append(mark);
+      const mark=document.createElement('button');mark.type='button';mark.textContent=e.highlighted?'取消精選':'精選';mark.setAttribute('aria-pressed',String(!!e.highlighted));mark.onclick=()=>{stopFilm();book.highlight(e);render();};li.append(mark);
       if(e.view){const jump=document.createElement('button');jump.type='button';jump.textContent='看這一刻';jump.setAttribute('aria-label','回到 '+e.time+' 的活動畫面');jump.onclick=()=>{
-        restoreView(ctx,e.view);
+        if(restoreView(ctx,e.view))page.close();
       };li.append(jump);}
       q('ol').append(li);
     }
@@ -120,7 +122,7 @@ export function installJournal(ctx,openButton){
   q('[data-film-pause]').onclick=()=>player?.pause();
   q('[data-film-replay]').onclick=()=>playFilm(true);
   toggle.onclick=()=>{book.toggle();render();};
-  clear.onclick=()=>{if(confirm('清除今日手帳和縮圖？')){book.clear();render();}};
+  clear.onclick=()=>{if(confirm('清除今日手帳和縮圖？')){stopFilm();book.clear();q('.film-frame').textContent='已清除今天的記錄';render();}};
   openButton.onclick=()=>{render();page.showModal();};
   window.addEventListener('home3d:open-timeline',()=>{render();page.showModal();});
   ctx.stage.addEventListener('home3d:cinema-shot',e=>{

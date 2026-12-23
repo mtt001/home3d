@@ -7,7 +7,9 @@ export function captureView(camera,controls){
   if(!direction||!camera?.getWorldDirection)return;
   camera.getWorldDirection(direction);
   if(!vector([direction?.x,direction?.y,direction?.z]))return;
-  const aim=eye.map((n,i)=>n+[direction.x,direction.y,direction.z][i]);
+  // OrbitControls would pull a one-unit target back to its minimum radius.
+  const radius=Math.max(1,controls?.minDistance||0);
+  const aim=eye.map((n,i)=>n+radius*[direction.x,direction.y,direction.z][i]);
   return vector(aim)?{eye,aim}:undefined;
 }
 

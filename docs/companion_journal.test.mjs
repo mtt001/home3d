@@ -51,3 +51,9 @@ test('bad storage, quotas and caps do not block interaction',()=>{
   for(let i=0;i<100;i++){b.record(activities({toy:true}));b.record([]);}
   assert.equal(b.read().entries.length,80);assert.equal(b.read().persistent,false);
 });
+
+test('owner activities appear with their actor and are not logged every second',()=>{
+  const book=dailyBook(()=>null);book.toggle();
+  for(const owner of ['cook','cook','tv'])book.record(activities({owner}));
+  assert.deepEqual(book.read().entries.map(e=>e.text),['主人煮飯','主人看電視']);
+});
