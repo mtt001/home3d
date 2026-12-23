@@ -54,3 +54,8 @@ test('the touch that wakes a dimmed screen never walks him; the next one does',(
     fire('pointerdown',false);fire('pointerup');assert.deepEqual(cancelled,[1]);
   }finally{Object.assign(globalThis,saved);}
 });
+test('恢復預設 also brings back the full departure after 略過',()=>{
+  const data=new Map([['home3d.journey.leaveSkipped','1']]);
+  forgetPrefs({removeItem:k=>data.delete(k)});
+  assert.equal(data.size,0);
+});

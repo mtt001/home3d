@@ -152,7 +152,7 @@ export function installMenu(ctx,controls,project){
   function confirmReset(){
     heading.textContent='恢復預設？';
     list.replaceChildren();
-    const note=document.createElement('p');note.textContent='鏡距、畫質、音量和選單收合會回到預設。家具、鏡頭位置和衣服不變。';list.append(note);
+    const note=document.createElement('p');note.textContent='鏡距、畫質、音量、選單收合和散步出門的完整版會回到預設。家具、鏡頭位置和衣服不變。';list.append(note);
     row('確定恢復',resetPreferences);
     row('取消',close);
   }
