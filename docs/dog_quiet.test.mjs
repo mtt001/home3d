@@ -56,3 +56,14 @@ test('a lick retracts and yields the mouth immediately to play or a command',{sk
     }
   }
 });
+
+test('quiet clips yield to feeding without cutting a classic idle short',()=>{
+  const {dogs:[a],life}=pair();
+  a.nextAction='life';a.until=12;
+  a.life={kind:'shake',start:10};
+  life.tick({...room,dogLife:false},false,'active');
+  assert.equal(a.life.kind,'shake');
+  a.life={kind:'lick',start:10,quiet:true};
+  life.tick({...room,ownerActivity:{id:'feed'}},false,'active');
+  assert.equal(a.life,null);
+});

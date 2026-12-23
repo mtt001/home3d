@@ -91,16 +91,18 @@ export function household(model,agents,free,route,restingCell){
     sound=signal;near=atDoor;
     const now=agents[0]?.clock??0;
     const ownerScene=room?.ownerActivity?.id;
-    const quiet=room?.life&&room.dogLife&&!blocked&&ownerScene!=='feed'&&ownerScene!=='bowls'&&ownerScene!=='sleep'&&phase!=='nap'&&phase!=='sleep'&&phase!=='meal'&&room.hour>=6&&room.hour<21;
+    const routineBusy=phase==='nap'||phase==='sleep'||phase==='meal';
+    const quiet=room?.life&&room.dogLife&&!blocked&&!routineBusy&&room.hour>=6&&room.hour<21&&
+      ownerScene!=='feed'&&ownerScene!=='bowls'&&ownerScene!=='sleep';
     for(const a of agents){
       const wake=a.life?.kind==='nest'&&a.clock>=a.until&&a.nextAction==='life';
       if((wake||a.woke)&&quiet&&!a.asked&&!a.visit&&!a.reserved&&!a.path.length&&!a.leaveSeat&&!room.ownerActivity){
-        rest(a,'stretch',...idleClips.stretch);
+        rest(a,'stretch',...idleClips.stretch);a.life.quiet=true;
       }
       a.woke=false;
-      if((!quiet||a.asked||a.visit||a.reserved)&&idleClips[a.life?.kind])clear(a);
+      if(a.life?.quiet&&(!quiet||a.asked||a.visit||a.reserved))clear(a);
+      if(a.life&&(blocked||!room?.life||a.nextAction!=='life'||(!a.life.walking&&a.clock>=a.until)))clear(a);
     }
-    for(const a of agents)if(a.life&&(blocked||!room?.life||a.nextAction!=='life'||(!a.life.walking&&a.clock>=a.until)))clear(a);
     if(blocked||!room?.life||!agents.length)return;
     const activity=room.needs&&Traits.activity?.(room);
     for(const a of agents)if(a.leaveSeat&&(activity!=='tv'||a.leaveSeat.until<=a.clock||
@@ -208,7 +210,7 @@ export function household(model,agents,free,route,restingCell){
       const dog=agents.find(a=>ready(a)&&!a.life&&a.needs&&Traits.desire?.(a.item.id,a.needs)==='attention');
       if(dog&&go(dog,'company',{x:owner.x+(dog.index?55:-55),y:owner.y+30},{...owner},79)){next=now+15;return;}
     }
-    if((room.dogLife&&!quiet)||phase==='meal'||now<next||agents.some(a=>a.life)||phase==='sleep'||phase==='nap')return;
+    if(routineBusy||(room.dogLife&&!quiet)||now<next||agents.some(a=>a.life))return;
     if(agents.some(a=>a.clock<a.pairWake))return;
     next=now+13+agents[0].random()*13;
     // Bedtime 21:00–06:00 (owner 12/21): no new games or errands; the brain sends them to the sofa.
@@ -240,7 +242,7 @@ export function household(model,agents,free,route,restingCell){
     if(quiet){
       const kind=chooseIdle(a);
       rest(a,kind,...idleClips[kind],owner&&kind==='lick'?{...owner,height:110}:undefined);
-      a.life.heading=a.item.angle||0;
+      a.life.quiet=true;a.life.heading=a.item.angle||0;
       return;
     }
     if(pick<.64)rest(a,'stretch','stretch',2.4);
