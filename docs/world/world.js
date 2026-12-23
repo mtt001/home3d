@@ -41,6 +41,12 @@ export class World {
   constructor({root, context, disposeObject}) {
     this.root=root; this.context=context; this.disposeObject=disposeObject;
     this.layers=new Map(); this.active=false; this.hidden=new Set();
+    this.detailRevision=0;
+  }
+  // Streaming can finish while the view is stationary. Only changes to
+  // sources of the two nearby instance batches invalidate their selection.
+  detailChanged(id){
+    if(id==='trees'||id==='lanes'||id==='traffic'||id==='home-gate')this.detailRevision++;
   }
   // Hide whole layers without unloading them (e.g. ground-level detail while the walk is inside the
   // upper-floor lift core, where no window shows it). Tiles built while hidden start hidden.
@@ -48,7 +54,10 @@ export class World {
     const next=new Set(ids);
     for(const [id,layer] of this.layers){
       const hide=next.has(id);
-      if(hide!==this.hidden.has(id))for(const obj of layer.loaded.values())obj.visible=!hide;
+      if(hide!==this.hidden.has(id)){
+        for(const obj of layer.loaded.values())obj.visible=!hide;
+        this.detailChanged(id);
+      }
     }
     this.hidden=next;
   }
@@ -64,7 +73,7 @@ export class World {
   }
   clear(layer) {
     for(const [key,obj] of layer.loaded) {
-      this.root.remove(obj); layer.dispose(obj,this.context); layer.loaded.delete(key);
+      this.root.remove(obj); layer.dispose(obj,this.context); layer.loaded.delete(key);this.detailChanged(layer.id);
     }
   }
   // core:true skips layers marked lazy, so the first view is ready sooner;
@@ -89,7 +98,7 @@ export class World {
         else ready++;
       }
       for(const [key,obj] of layer.loaded)if(!wanted.has(key)){
-        this.root.remove(obj);layer.dispose(obj,this.context);layer.loaded.delete(key);
+        this.root.remove(obj);layer.dispose(obj,this.context);layer.loaded.delete(key);this.detailChanged(layer.id);
       }
       if(layer.id==='terrain'&&this.context.homeOverview)
         missing.sort((a,b)=>terrainPriority(a.tile.bounds,this.context.transform.anchor)-terrainPriority(b.tile.bounds,this.context.transform.anchor));
@@ -103,7 +112,7 @@ export class World {
         if(budgetMs!==Infinity&&built&&now()-start>=budgetMs)return false;
         const obj=layer.build(this.context,tile);
         built=true;
-        if(obj){if(this.hidden.has(layer.id))obj.visible=false;this.root.add(obj);layer.loaded.set(tile.key,obj);}
+        if(obj){if(this.hidden.has(layer.id))obj.visible=false;this.root.add(obj);layer.loaded.set(tile.key,obj);this.detailChanged(layer.id);}
         ready++;this.progress=total?ready/total:1;
       }
     }

@@ -32,7 +32,7 @@ export function nearLeaves(T,world){
   const m=new T.InstancedMesh(sprayGeometry(T),fadeObstruction(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})),MAX+BUSHES*SPRAYS);
   m.name='Near crown edges';m.frustumCulled=false;m.count=0;world.root.add(m);
   const shrubs=[],ring=[],tree=new T.Matrix4(),spray=new T.Matrix4(),tint=new T.Color(),leaf=new T.Color();
-  let lastX=Infinity,lastZ=Infinity,lastFx=0,lastFz=0;
+  let revision,lastX=Infinity,lastZ=Infinity,lastFx=0,lastFz=0;
   function place(o){
     const {mesh,index,cx,cz}=o;
     mesh.getMatrixAt(index,tree);mesh.getColorAt(index,tint);
@@ -83,7 +83,8 @@ export function nearLeaves(T,world){
     tick(x,z,fx,fz){
       m.visible=world.context.journeyActive&&world.context.journeyOutdoor&&!world.reduced;
       if(!m.visible){lastX=Infinity;return;}
-      if((x-lastX)**2+(z-lastZ)**2<1.4**2&&Math.abs(fx-lastFx)+Math.abs(fz-lastFz)<.26)return;
+      if(revision===world.detailRevision&&(x-lastX)**2+(z-lastZ)**2<1.4**2&&Math.abs(fx-lastFx)+Math.abs(fz-lastFz)<.26)return;
+      revision=world.detailRevision;
       lastX=x;lastZ=z;lastFx=fx;lastFz=fz;ring.length=0;
       for(const tile of world.layers.get('trees').loaded.values()){
         const list=tile.children[0]?.userData.edgeTrees;

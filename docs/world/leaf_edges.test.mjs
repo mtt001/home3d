@@ -40,3 +40,32 @@ test('lane shrubs share the crown batch, stay bounded and leave with their tile'
   assert.equal(batch.count,0);
   leaves.dispose();
 });
+
+test('stationary camera sees streamed greenery and parked bikes leave with their lane',{skip:!three},async()=>{
+  const T=await import(three);
+  const {World}=await import('./world.js');
+  const {closeParking}=await import('./layers/near_vehicles.js');
+  const root=new T.Group(),world=new World({root,context:{journeyOutdoor:true,journeyActive:true}});
+  const tile=new T.Group();
+  tile.userData.shrubs=[{x:1,y:.4,z:0,r:.5,h:.4,color:[.2,.4,.1]}];
+  const bike=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),1);
+  bike.setMatrixAt(0,new T.Matrix4().makeTranslation(1,0,0));
+  bike.setColorAt(0,new T.Color(0x224466));
+  tile.userData.parkingMesh=bike;
+  world.addLayer({id:'trees',region:[],build:()=>null,dispose(){}});
+  world.addLayer({id:'lanes',region:[0,0,2,2],maxDist:5,build:()=>tile,dispose(){}});
+  world.setEnabled(true);
+  const leaves=nearLeaves(T,world),parking=closeParking(T,world);
+  const [batch]=root.children;
+  function check(on){
+    leaves.tick(0,0,1,0);parking.tick(0,0,1,0);
+    assert.equal(batch.count>0,on);
+    assert.equal(bike.instanceMatrix.array[13],on?-1e6:0);
+  }
+  check(false);
+  world.update(0,0);check(true);
+  world.setHiddenLayers(['lanes']);check(false);
+  world.setHiddenLayers([]);check(true);
+  world.update(30,30);check(false);
+  leaves.dispose();parking.dispose();bike.geometry.dispose();bike.material.dispose();bike.dispose();
+});

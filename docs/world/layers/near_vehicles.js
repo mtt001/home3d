@@ -91,7 +91,7 @@ export function vehicleShape(T,car){
 const LIMIT=4;
 export function closeParking(T,world){
   const pools=[],selected=[],next=[],matrix=new T.Matrix4(),color=new T.Color(),dummy=new T.Object3D();
-  let lastX=Infinity,lastZ=Infinity,fx=0,fz=0;
+  let revision,lastX=Infinity,lastZ=Infinity,fx=0,fz=0;
   function pool(car){
     const mat=new T.MeshPhongMaterial({vertexColors:true,shininess:31,specular:0x62676c});
     mat.onBeforeCompile=s=>{
@@ -162,7 +162,8 @@ export function closeParking(T,world){
         if(selected.length)reset();
         lastX=Infinity;return;
       }
-      if((x-lastX)**2+(z-lastZ)**2<.25**2&&Math.abs(dx-fx)+Math.abs(dz-fz)<.08)return;
+      if(revision===world.detailRevision&&(x-lastX)**2+(z-lastZ)**2<.25**2&&Math.abs(dx-fx)+Math.abs(dz-fz)<.08)return;
+      revision=world.detailRevision;
       lastX=x;lastZ=z;fx=dx;fz=dz;next.length=0;
       for(const key of ['lanes','traffic','home-gate']){
         const layer=world.layers.get(key);
