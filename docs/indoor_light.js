@@ -263,7 +263,8 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   soft.name='Indoor foot contacts';soft.visible=false;soft.frustumCulled=false;
   soft.raycast=()=>{};scene.add(soft);
   const obj=new T.Object3D(),adjusted=new WeakMap();
-  let age=0;
+  let age=0,evening=null;
+  const warmAir=new T.Color(0xfff1df);
   function put(batch,x,y,z,w,h,d,yaw){
     if(batch.count>=batch.instanceMatrix.count)return;
     // The previous limb caster can leave pitch and roll on this helper.
@@ -382,6 +383,12 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       hemisphere.color.g*=.98+.01*rainy;
       hemisphere.color.b*=.925+.06*rainy;
     }
+    if(active&&evening){
+      const {lamps,lights,power}=evening;
+      lamps.apply(lights,{cx,cy,height:M.wallHeight,power});
+      // The blue of the night sky stays outside a lit room.
+      hemisphere.color.lerp(warmAir,.75*power*lamps.level(lamps.here));
+    }
   }
   function pane(mat){
     if(mat.userData.windowGlow)return;
@@ -396,5 +403,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
     };
 
   }
-  return {balance,dim,restoreBalance(){hemisphere.color.copy(white);gi.power.value.copy(unscaled);glow.value=savedGlow},wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;track=ownerContacts(T,g,contact,segment);}};
+  return {balance,dim,
+    // Room lamps for the next pictures; restoreLamps runs after the bedtime dimmer is undone.
+    evening(state){evening=state},restoreLamps(){evening?.lamps.restore()},restoreBalance(){hemisphere.color.copy(white);gi.power.value.copy(unscaled);glow.value=savedGlow},wall,floor:ao.floor,pane,update,get active(){return active;},owner(g){owner=g;track=ownerContacts(T,g,contact,segment);}};
 }

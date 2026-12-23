@@ -775,6 +775,7 @@
 <link rel="modulepreload" href="./office.js">
 <link rel="modulepreload" href="./toon.js">
 <link rel="modulepreload" href="./solar_preview.js">
+<link rel="modulepreload" href="./room_lamps.js">
 <link rel="modulepreload" href="./daylight.js">
 <link rel="modulepreload" href="./trees.js">
 <link rel="modulepreload" href="./weather.js">
@@ -1058,6 +1059,7 @@ import {buildFloor4Units} from './floor4_units.js';
 import {buildOffice} from './office.js';
 import { createToonMode } from './toon.js';
 import {installSolar} from './solar_preview.js';
+import {createRoomLamps} from './room_lamps.js';
 import { createDaylight } from './daylight.js';
 import {buildTrees} from './trees.js';
 import {createWeather} from './weather.js';
@@ -1163,6 +1165,8 @@ const interiorLights = daylightRooms.map(name => {
   scene.add(light);
   return light;
 }).filter(Boolean);
+const roomLamps=createRoomLamps(M);
+globalThis.__roomLamps=roomLamps;   // debug / screenshot hook
 const daylight = createDaylight({THREE, scene, hemisphere, sun, fill:interiorFill, interiorLights, toon:toonMode, button:document.getElementById('daylightToggle')});
 
 let weatherBalcony;
@@ -1213,6 +1217,17 @@ for (const finish of (M.floorFinishes || [])) {
   const surface=finish.name==='玄關磨石子'?indoorFinish(THREE,'floor','#894326'):
     new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   const patch=new THREE.Mesh(geo,surface);patch.receiveShadow=true;scene.add(patch);
+}
+// Room floors stop at the wall faces, which leaves a slot under every inside door: from
+// upstairs the garden far below showed through it. A sill just under floor level closes it.
+const sillMat=new THREE.MeshLambertMaterial({color:'#8d7f6d'});
+for(const o of M.openings.filter(o=>o.type==='door'||o.type==='slide')){
+  const dx=o.x1-o.x0, dy=o.y1-o.y0, L=Math.hypot(dx,dy), mx=(o.x0+o.x1)/2, my=(o.y0+o.y1)/2;
+  const nx=-dy/L*(o.t/2+6), ny=dx/L*(o.t/2+6);
+  if(!pointInRoom(mx+nx,my+ny)||!pointInRoom(mx-nx,my-ny))continue;
+  const sill=new THREE.Mesh(new THREE.PlaneGeometry(L,o.t+2).rotateX(-Math.PI/2),sillMat);
+  sill.position.set(mx-cx,-.3,my-cy);sill.rotation.y=-Math.atan2(dy,dx);
+  sill.name='門檻補縫';sill.receiveShadow=true;sill.raycast=()=>{};scene.add(sill);
 }
 const wallMat = indoorLight?.wall ?? new THREE.MeshLambertMaterial({color:'#fbfaf7'});
 const lowMat = new THREE.MeshLambertMaterial({color:'#c9ced6'});
@@ -3393,8 +3408,15 @@ function loop(now=0, frame=null) {
   const lampsOn=solarButton.getAttribute('aria-pressed')==='true'
     ? (interiorLights[0]?.intensity??0)/58000 : Number(daylight.period==='night'||daylight.period==='dusk'||interiorLights[0]?.intensity>0);
   const cutaway=camera.position.y>M.wallHeight||wh.value<100||!furnAll.checked||!furnRoot.visible;
-  for(const update of pendants)update?.(lampsOn,cutaway);
-  groups.get('臥室1-2')?.userData.lampUpdate?.(lampsOn);
+  // Evening indoors the lamp of his room is on and the others fall back.
+  const him=fpv.active&&lampsOn>0?fpv.playOwner:null;
+  if(him){
+    const resting=['sleep','wake'].includes(fpv.ownerActivity?.id);
+    roomLamps.step(dt,him,resting?Math.max(0,1-fpv.lightsOut/.86):1);
+  }
+  pendants.forEach((update,i)=>update?.(him?lampsOn*roomLamps.level(['living','dining'][i]):lampsOn,cutaway));
+  groups.get('臥室1-2')?.userData.lampUpdate?.(him?lampsOn*roomLamps.level('bed'):lampsOn);
+  indoorLight?.evening?.(him?{lamps:roomLamps,lights:interiorLights,power:lampsOn}:null);
   roomCeiling.visible=fpv.active && Number(wh.value)===100 && camera.position.y<M.wallHeight;
   journeyPlayer?.update?.(dt);
   // The journey replaces the overview camera on its very first frame.
@@ -3485,6 +3507,7 @@ function loop(now=0, frame=null) {
     localWeather?.end();
     for(const [light,power] of nightRestore.reverse())light.intensity=power;
     nightRestore.length=0;
+    indoorLight?.restoreLamps?.();
     for(const o of streetHidden)o.visible=true;
     streetHidden.length=0;
   }
