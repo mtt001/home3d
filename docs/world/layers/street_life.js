@@ -1,3 +1,4 @@
+import {parkedDetail} from './vehicle_detail.js';
 // Everyday 內湖 street dressing: parked scooters (instanced), a generic convenience-store light box, trash cans, red/green 郵筒,
 // a bus-stop sign, a bench with a seated person and one documented utility pole along the 326 lane.
 // Placement is a pure plan (`planStreetLife`) so it can be tested; the static props are merged into ONE vertex-coloured mesh and
@@ -232,6 +233,7 @@ export function buildStreetLifeMeshes(T,plan,ground,scooterGeometry){
       scooterGeometry.computeBoundingSphere();
     }
     const m=new T.InstancedMesh(scooterGeometry,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),plan.scooters.length),d=new T.Object3D(),col=new T.Color();
+    if(parts)parkedDetail(m.material,true);
     plan.scooters.forEach((s,i)=>{d.position.set(s.p[0],ground(s.p[0],s.p[1])+.011,s.p[1]);d.rotation.set(0,s.yaw-(parts?Math.PI/2:0),0);d.updateMatrix();m.setMatrixAt(i,d.matrix);
       m.setColorAt?.(i,col.set(s.color));});
     m.frustumCulled=false;m.userData.streetLife=true;meshes.push(m);

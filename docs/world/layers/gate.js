@@ -1,3 +1,4 @@
+import {parkedDetail} from './vehicle_detail.js';
 import {fadeObstruction} from '../walk_fade.js';
 import * as verge from './entry_verge.js';
 import * as shelterLib from '../shelter.js';
@@ -108,7 +109,7 @@ export function gateLayer() {
       // preserves the standard instancing path for the rest of the street.
       for(const it of layout.items)if(it.parkedCar)it.finish='parkedCar';
       const made = buildMeshes(T, group, layout, {...palette,parkedCar:palette.front});
-      for(const m of made)if(m.name==='detail parkedCar')fadeObstruction(m.material);
+      for(const m of made)if(m.name==='detail parkedCar')fadeObstruction(parkedDetail(m.material,false));
       for(const m of made)if(m.name==='detail paving')verge.wetVerge?.(m.material,t.gradeCm);
       // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
       for (const m of made) if (m.name === 'detail lamp'||m.name === 'detail frontLamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);

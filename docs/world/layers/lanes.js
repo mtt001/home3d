@@ -1,3 +1,4 @@
+import {parkedDetail} from './vehicle_detail.js';
 import * as sides from './street_sides.js';
 import {clipStaticBatch} from './clip_static.js';
 // Residential lane dressing: edge lines, gutters, kerbs, plot walls, hedges,
@@ -840,7 +841,7 @@ export function lanesLayer(){
         group.add(clipStaticBatch?.(T,surface)??surface);
       }
       if(content.scooters.length){
-        const parts=scooterParts(),mat=new T.MeshLambertMaterial({vertexColors:true});
+        const parts=scooterParts(),mat=parkedDetail(new T.MeshLambertMaterial({vertexColors:true}),true);
         const mesh=new T.InstancedMesh(makeGeometry(T,parts.pos,parts.col),mat,content.scooters.length);
         content.scooters.forEach((s,i)=>{
           const c=Math.hypot(s.tx,s.tz)||1,cos=s.tx/c,sin=-s.tz/c;
