@@ -426,6 +426,14 @@ export function direct(view,p,walls,pose,still=false){
     y=detail?176:182;
     focus=112;
     forward=24;
+  }else if(id==='cook'&&wide){
+    // Opening: three-quarter front from across the counter, so face, hands and pan show. The side view
+    // from the aisle was pushed by the walls to a high look at the back of his head.
+    angle=yaw-1.08+.1*(u-.5);
+    radius=150-8*u;
+    y=168;
+    focus=112;
+    forward=15;
   }else{
     const tight=extendedLife&&({feed:106,balcony:107,wash:105})[id];
     angle=yaw+(meal?(bowls?3.1:2.59):side)*(shot===3&&!kitchen?-1:1)+(u-.5)*(kitchen ? .1 : .2);

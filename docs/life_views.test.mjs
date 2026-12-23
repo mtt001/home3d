@@ -39,6 +39,11 @@ test('balcony close shots look back at his face and hands',()=>{
   }
 });
 
+test('cook opens from in front of him, so his face shows',()=>{
+  const a=station('cook',M.furniture,nav,nav.spawn());
+  for(const t of [1,5,9]) assert.ok(ahead(a,shot(a,t))>.3,`t=${t} ahead=${ahead(a,shot(a,t)).toFixed(2)}`);
+});
+
 // Cook: a clean side view. Further round to the front the range hood covers his head.
 test('cook close shots stay at his side, clear of the range hood',()=>{
   const a=station('cook',M.furniture,nav,nav.spawn());

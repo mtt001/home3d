@@ -3,7 +3,7 @@
 // so a rotated chair or table does not leave a fixed camera in the room.
 const groups={
   //                       forward, across, eye, focus forward, across, up
-  cook:[-66,-211,212,   -5,-71,80],
+  cook:[ 40,-172,182,   0,-48, 96],   // a little ahead of him: the face, not the back of the head
   eat: [-174,-104,194, -45,-19,66],
   desk:[ 60, 172,203,  -28, 25,65]
 };
