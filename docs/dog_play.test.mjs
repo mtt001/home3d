@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeDogBrain} from './dog_brain.js';
-import {createDogPlay} from './dog_play.js';
+import {createDogPlay,petShot} from './dog_play.js';
 import {windowFan} from './living_finish.js';
 
 function setup(){
@@ -41,6 +41,28 @@ test('a greeting settles both dogs, the player can pet them and walk away',()=>{
   for(const dog of brain.poses){assert.equal(dog.speed,0);assert.equal(game.pose(dog.id).mood,'pet');}
   advance(1,{...p,x:700});assert.equal(game.phase,'');
   assert.ok(!game.start(brain,{...p,x:460},'fetch'));
+});
+test('a close touch first moves her to arm\'s length, pets only her and lets the other wait',()=>{
+  const {game,brain,advance}=setup(),p={x:830,y:300,yaw:-Math.PI/2};
+  const put=(id,to)=>{brain.playMove(id,to,120);advance(120);brain.playHold(id,0,'stand');};
+  put('狗-2',{x:780,y:350});put('狗-1',{x:790,y:300});
+  assert.ok(game.start(brain,p,'touch',()=>true,'狗-1'));
+  assert.equal(game.phase,'come');assert.ok(game.petting);
+  advance(90,p);assert.equal(game.phase,'pet');
+  const [a,b]=brain.poses;
+  assert.ok(Math.abs(Math.hypot(a.x-p.x,a.y-p.y)-66)<10,'she sits where his hand reaches');
+  assert.equal(game.pose('狗-1').mood,'pet');assert.notEqual(game.pose('狗-2')?.mood,'pet');
+  assert.ok(Math.hypot(b.x-p.x,b.y-p.y)>50,'the other stays out from under him');
+  advance(40,p);assert.equal(game.phase,'pet','long enough to lift the hand before he stands');
+  advance(60,p);assert.equal(game.phase,'');
+});
+test('the petting side view keeps off walls and gives up when boxed in',()=>{
+  const owner={x:830,y:300},dog={x:764,y:300};
+  const open=petShot(owner,dog);
+  assert.ok(open.eye.z<owner.y-100,'from his right side when facing -x');
+  const walled=petShot(owner,dog,(aim,dx,dz)=>dz<0?.2:1);
+  assert.ok(walled.eye.z>owner.y,'the other side');
+  assert.equal(petShot(owner,dog,()=>.3),null);
 });
 test('navigation, guide and pause preempt play without stale ball or target',()=>{
   const {game,brain,advance}=setup();

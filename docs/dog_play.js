@@ -10,6 +10,9 @@ const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
 const inside=p=>p&&p.x>=640&&p.x<=920&&p.y>=75&&p.y<=370;
 const home={x:840,y:340,yaw:-Math.PI/2};
 const ease=t=>t*t*(3-2*t);
+// Petting: he stands this far from her (nearer and she is under his knee), and the whole
+// scene is long enough to go down, stroke, lift the hand and only then stand up.
+const PET_REACH=66, PET_TIME=4.8;
 export function withinReach(player,dog,brain){
   if(!player||!dog||dist(player,dog)>88)return false;
   const delta=aim(player,dog)-player.yaw+Math.PI/2;
@@ -20,13 +23,31 @@ export function withinReach(player,dog,brain){
   }
   return true;
 }
+/** Side view of the petting, so the hand, his face and her head are in the picture (plan cm,
+ * scene x/z; `y` is the height). From his stroking (right) side unless a wall is much nearer
+ * there; null when both sides are blocked. `clip(aim,dx,dz)` is the free part of the boom. */
+export function petShot(owner,dog,clip=()=>1){
+  const d=dist(owner,dog)||1,ux=(dog.x-owner.x)/d,uz=(dog.y-owner.y)/d;
+  const mid=Math.min(d,PET_REACH)*.55, aim={x:owner.x+ux*mid,y:62,z:owner.y+uz*mid};
+  // Right side first, then left, then from beyond her, at last over a shoulder.
+  let best=null;
+  for(const a of [1.25,-1.25,.7,-.7,1.8,-1.8,2.2,-2.2]){
+    const x=(ux*Math.cos(a)-uz*Math.sin(a))*165,z=(uz*Math.cos(a)+ux*Math.sin(a))*165;
+    const free=clip(aim,x,z);
+    if(!best||free>best.free+.1)best={x,z,free};
+    if(best.free>=.85)break;
+  }
+  if(best.free<.55)return null;
+  return {aim,eye:{x:aim.x+best.x*best.free,y:128,z:aim.z+best.z*best.free}};
+}
+
 export function createDogPlay(){
   let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
-  let trail=[],bowls=[],barked=false;
+  let trail=[],bowls=[],barked=false,soloPet=false;
   const bark=(id,times)=>globalThis.CustomEvent&&globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bark',times}}));
   const dog=()=>pack[0];
   const set=s=>{
-    phase=s;age=0;
+    phase=s;age=0;if(!s)soloPet=false;
     if(s&&s!=='call'&&globalThis.dispatchEvent&&globalThis.CustomEvent)
       globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s,recall:s==='come'&&mode==='call'?pack.map(p=>p.id):null}}));
   };
@@ -69,7 +90,7 @@ export function createDogPlay(){
       let pick,best=-Infinity;
       // With a dog already waiting, a second wider ring is there for tight corners.
       for(let i=0;i<(waiting.length?48:24);i++){
-        const far=i>=24,a=dir+side*(.62+i*Math.PI/12),p=brain.playPoint(along(owner,a,far?100:mode==='pet'?47:62));
+        const far=i>=24,a=dir+side*(.62+i*Math.PI/12),p=brain.playPoint(along(owner,a,far?100:mode==='pet'?PET_REACH:62));
         if(!inside(p)||dist(p,owner)<36||dist(p,owner)>(far?108:79)||slots.some(q=>dist(q,p)<53))continue;
         const score=60*Math.cos(a-dir-side*.72)-(mode==='fetch'?Math.max(0,75-dist(p,goal)):0)
           -(far?130:0)-(waiting.some(d=>dist(d,p)<60)?300:0);
@@ -102,7 +123,21 @@ export function createDogPlay(){
     if(action==='touch'){
       const target=dogs.find(p=>withinReach(owner,p,brain));
       if(!target||!brain.playHold(target.id,aim(target,owner),'sit'))return false;
-      pack=[target];set('pet');return true;
+      pack=[target];mode='pet';
+      // Too near or too far for a soft hand: she comes to where he can reach her.
+      const seat=brain.playPoint(along(owner,aim(owner,target),PET_REACH));
+      const move=Math.abs(dist(owner,target)-PET_REACH)>10&&seat&&Math.abs(dist(owner,seat)-PET_REACH)<10;
+      const spot=move?seat:target;
+      // The other one waits beside them, out from under his legs.
+      const mate=dogs.find(p=>p.id!==target.id);
+      if(mate&&dist(mate,owner)<170){
+        const wait=dist(mate,spot)>52&&dist(mate,owner)>55?null:spots([spot])[0];
+        if(wait?brain.playMove(mate.id,wait,90,{polite:true}):brain.playHold(mate.id,aim(mate,owner),'down'))pack.push(mate);
+      }
+      soloPet=true;
+      if(move&&brain.playMove(target.id,seat,80,{polite:true}))set('come');
+      else{brain.playHold(target.id,aim(target,owner),'sit');set('pet');}
+      return true;
     }
     const seats=spots(brain.poses.filter(p=>visible(p.id)&&!dogs.includes(p)));if(!seats.length)return false;
     const i=(mode==='pet'?petTurn:turn)%dogs.length;
@@ -222,16 +257,16 @@ export function createDogPlay(){
         }
         break;
       case 'pet':case 'call':
-        if(age>(phase==='call'?(p.id==='狗-1'?8:6):3.6)){stop();idle=-22;}
+        if(age>(phase==='call'?(p.id==='狗-1'?8:6):PET_TIME)){stop();idle=-22;}
         break;
     }
   }
   function pose(id){
     if(mode==='meal'||!phase||!pack.some(p=>p.id===id))return null;
     const lead=id===dog().id;
-    const mood=phase==='pet'?'pet':lead&&phase==='carry'?'carry':lead&&phase==='throw'?'fetch':'watch';
+    const mood=phase==='pet'&&(lead||!soloPet)?'pet':lead&&phase==='carry'?'carry':lead&&phase==='throw'?'fetch':'watch';
     const look=phase==='throw'||phase==='invite'||phase==='pick'?landing:!lead&&phase==='carry'?dog():owner;
-    return {mood,look,excitement:phase==='pet'||phase==='ready'?1:.75};
+    return {mood,look,excitement:mood==='pet'||phase==='ready'?1:.75};
   }
   function ball(){
     if(phase==='invite')return {...landing,height:4.3,weight:0};
@@ -252,7 +287,7 @@ export function createDogPlay(){
     if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:4.3,weight:0};
     return null;
   }
-  return {start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get lead(){return dog()?.id;},get pairMeal(){return mode==='meal'&&pack.length>1;},
+  return {start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get lead(){return dog()?.id;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
     get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
 }
 
@@ -318,7 +353,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const displayed=()=>!fpv.active&&fpv.displayAvatar;
   let placing=null,requested=null;
   let task;
-  function cancel(){placing?.();placing=null;game.stop();actor=null;fpv.setPlayActor(null);wait=0;}
+  function cancel(){placing?.();placing=null;game.stop();actor=null;fpv.setPlayActor(null);wait=0;wave=0;}
   function begin(brain,action){
     const origin=actor?{...actor.position,yaw:home.yaw}:player();
     if(!game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value,requested)){
@@ -370,9 +405,18 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     btn.addEventListener('click',e=>{if(!e.detail||performance.now()-last>600)press();});
   }
   const verbs={invite:'主動找球邀你玩',supper:'跑向飯碗',meal:'吃飯中',full:'吃飽了',search:'在找玩具',scent:'聞到味道了',find:'找到玩具了！',drop:'把球放在主人腳邊',proud:'坐好等你稱讚',come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
-  let wasFPV=false,wasShown=false;
+  let wasFPV=false,wasShown=false,wave=0,waveAge=0;
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
-  const release=new T.Vector3(),grip=new T.Vector3();
+  const release=new T.Vector3(),grip=new T.Vector3(),forward=new T.Vector3(),skull=new T.Quaternion();
+  const down=new T.Raycaster(),from=new T.Vector3(),below=new T.Vector3(0,-1,0),skulls=new WeakMap();
+  let rest=null;
+  // The height of her head or neck under a point (fur fins and whiskers are not a surface).
+  function furTop(dog,at){
+    let meshes=skulls.get(dog);
+    if(!meshes){meshes=[];dog.traverse(o=>{if(o.isMesh&&!/fins|whisk|harness|leg|tail/.test(o.name))meshes.push(o);});skulls.set(dog,meshes);}
+    down.set(from.set(at.x,at.y+30,at.z),below);
+    return down.intersectObjects(meshes,false)[0]?.point.y;
+  }
   let releaseReady=false;
   function palmBall(hand){
     // Palm.R is the wrist, the fingers extend along its local Y axis.
@@ -394,7 +438,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     const chaser=ok&&brain?.poses.find(p=>p.role==='follow'&&visible(p.id))?.id;
     if(chaser&&chaser!==lastChaser)window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:chaser,action:'chase'}}));
     lastChaser=chaser;
-    if(!ok){if(actor||game.phase||placing)cancel();else game.tick(dt,brain,null,false);wait=0;}
+    if(!ok){if(actor||game.phase||placing)cancel();else game.tick(dt,brain,null,false);wait=0;wave=0;}
     else if(placing){status.hidden=false;status.textContent='點地板藏玩具';return;}
     else if(shown&&!actor){
       if(!brain.pairing&&!brain.onSofa&&game.automatic&&menu.hidden&&(wait+=dt)>3)run('invite');
@@ -430,15 +474,39 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(dog){
       const focus=['ready','throw'].includes(phase)?game.landing:dog;
       if(actor)advanceOwner(actor.position,[],dt,focus);
+      if(!game.petting)waveAge=0;
       const pet=phase==='pet',give=phase==='give';
-      const bend=pet?ramp(age/.52)*ramp((3.6-age)/.5):give?ramp(age/.55)*ramp((1.15-age)/.35):0;
-      const weight=phase==='come'?ramp(age/.35):phase==='ready'?1:phase==='throw'?ramp(1-age/.55):
+      const bend=pet?ramp(age/.9)*ramp((PET_TIME-age)/.9):give?ramp(age/.55)*ramp((1.15-age)/.35):0;
+      const petting=game.petting;
+      // The beckoning hand is let down again, never dropped in one frame.
+      if(petting&&phase==='come'){waveAge+=dt;wave=Math.max(0,Math.min(1,wave+dt*(waveAge<1?3:-2.5)));}
+      else wave=Math.max(0,wave-dt*2.2);
+      const weight=petting&&phase==='come'?ramp(wave):phase==='ready'?1:phase==='throw'?ramp(1-age/.55):
         phase==='call'?ramp((3.6-age)/.4):bend;
       if(weight){
         const rig=groups.get(lead),node=pet?rig?.getObjectByName('head'):rig?.userData.fetchSocket;
         const target=node?.getWorldPosition(new T.Vector3());
-        if(target&&pet){target.y+=11;target.x+=Math.sin(age*9)*4;}
-        gesture={phase,age,bend,weight,target};
+        let hand;
+        if(target&&pet){
+          // He comes down on her head from above and strokes from the brow back over the
+          // skull along the fur; the hand is lifted a little on the way forward again.
+          hand=ramp((age-.35)/.8)*ramp((PET_TIME-.5-age)/.7);
+          const turn=(age-1.15)*4.2,ahead=2.7*Math.cos(turn)-.2,returning=Math.max(0,Math.sin(turn));
+          // She looks up and aside: follow her head, and lay the palm on the fur really there.
+          node.getWorldPosition(target).y+=8;
+          forward.set(1,0,0).applyQuaternion(node.getWorldQuaternion(skull)).setY(0).normalize();
+          target.addScaledVector(forward,ahead);
+          const top=furTop(rig,target),crown=(top??target.y+3.5)+.3;
+          rest=rest===null?crown:rest+(crown-rest)*(1-Math.exp(-18*dt));
+          target.y=rest+1.8*returning+13*(1-hand);
+        }else rest=null;
+        gesture={phase,age,bend,weight,target,hand,wave:ramp(wave),waveAge};
+      }
+      if(petting){
+        // He turns to her and watches her, not whichever dog is nearest.
+        const from=actor?.position??player();
+        gesture={...gesture??{phase,age,bend:0,weight:0},look:{x:dog.x,y:dog.y},
+          face:from?Math.atan2(dog.x-from.x,from.y-dog.y):null};
       }
     }
     fpv.setPlayActor(actor?{...actor,gesture}:gesture?{gesture}:null);
