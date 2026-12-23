@@ -13,7 +13,7 @@ export function autoOutfit({ms=Date.now(),exercising=false,scene=null}={}){
 }
 
 export function createOutfitChoice(storage=()=>globalThis.localStorage){
-  let id='auto';
+  let id='auto',out=false;
   try{const saved=storage().getItem(KEY);if(known(saved))id=saved;}catch{}
   return {
     get id(){return id;},
@@ -23,7 +23,9 @@ export function createOutfitChoice(storage=()=>globalThis.localStorage){
       try{storage().setItem(KEY,id);}catch{}
       return true;
     },
-    wanted(moment){return id==='auto'?autoOutfit(moment):id;}
+    /** Just in from a walk (dog_care.js): day clothes until the dogs are seen to, whatever the hour. */
+    cameIn(on){out=on;},
+    wanted(moment){return id!=='auto'?id:out&&!moment?.exercising?'day':autoOutfit(moment);}
   };
 }
 export const outfitChoice=createOutfitChoice();

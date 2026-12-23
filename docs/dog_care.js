@@ -3,17 +3,25 @@
 // It borrows the petting kneel (avatar phase 'pet') and the dogs' play holds; nothing else is new.
 import {command} from './command_feedback.js';
 import {createPetRelease} from './pet_stroke.js';
+import {outfitChoice} from './outfit_choice.js';
 
 export const IDS=['狗-1','狗-2'];
 const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
-export const REACH=50;                       // cm from his knees to the middle of the dog
-const LEFT=14;
+export const REACH=64;                       // cm from his knees to the middle of the dog
+// Wiping a paw he bends further over (owner_play's lean) and she raises the leg well up: with these
+// both palms come to the paw with the arms not locked straight.
+const BOW=.5,LIFT={front:1.4,hind:-1.4};
 export const KNEEL={x:850,y:505};            // dining side of the front door, clear floor (plan cm)
 export const HOOKS={x:944,y:506},AT_HOOKS={x:908,y:506};
-// Waiting places either side of the one in front of him: the second dog waits west, the first leaves east.
-// Both waiting places are beyond the one in front of him, off the camera's line to his hands.
-const WEST={x:-62,y:-122},EAST={x:52,y:-112},BASKET={dx:40,dy:-14};
-const WAIT={x:KNEEL.x+EAST.x,y:KNEEL.y+EAST.y};
+// Two waiting places: the second dog waits at BEYOND, the first then steps out to ASIDE without crossing her.
+// Both are inside the care shot and far enough off its line that neither dog hides the other.
+const BEYOND={x:10,y:-145},ASIDE={x:-70,y:-140},BASKET={dx:40,dy:-14};
+// One steady shot from the dining side, plan cm from his knees (y is height, z is the plan's y).
+const VIEW={aim:{dx:15,y:50,dy:-75},eye:{dx:-185,y:148,dy:-75}};
+// From beyond the bowls, high enough to see them drink and him by the door.
+const BOWLS={aim:{x:655,y:40,z:470},eye:{x:825,y:235,z:280}};
+const shot=at=>({aim:{x:at.x+VIEW.aim.dx,y:VIEW.aim.y,z:at.y+VIEW.aim.dy},eye:{x:at.x+VIEW.eye.dx,y:VIEW.eye.y,z:at.y+VIEW.eye.dy}});
+const WAIT={x:KNEEL.x+BEYOND.x,y:KNEEL.y+BEYOND.y};
 const clamp01=t=>Math.max(0,Math.min(1,t)),ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y),aim=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 const yawTo=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);          // fpv yaw: 0 faces -y
@@ -60,7 +68,7 @@ export function createCare(ctx,props=null){
   function end(state,reason){
     if(!active())return;
     const b=ctx.brain();
-    index=-1;steps=[];lift=null;gesture=null;halt?.();halt=null;walking=null;
+    index=-1;steps=[];lift=null;outfitChoice.cameIn(false);gesture=null;halt?.();halt=null;walking=null;
     for(const token of holds)b?.playEnd(token);holds.clear();
     props?.reset();
     const t=ticket;ticket=null;
@@ -85,8 +93,7 @@ export function createCare(ctx,props=null){
       if(p?.playArrived){token.arrived=true;b.playHold(token.care,token.facing,token.pose);}
     }
   }
-  // A little to his left of straight ahead: there both palms reach the paw.
-  const spotFor=()=>({x:knelt.x-LEFT,y:knelt.y-REACH});
+  const spotFor=()=>({x:knelt.x,y:knelt.y-REACH});
   const at=side=>({x:knelt.x+side.x,y:knelt.y+side.y});
 
   function walk(goal){
@@ -105,21 +112,21 @@ export function createCare(ctx,props=null){
       case 'arrive':
         if(!walk(AT_HOOKS))return end('fail','主人走不到玄關，請先移開通道上的東西');
         // The dogs make their own way to where they will be looked after.
-        move(dogs[0],{x:KNEEL.x-LEFT,y:KNEEL.y-REACH-20},Math.PI/2);
+        move(dogs[0],{x:KNEEL.x,y:KNEEL.y-REACH-20},Math.PI/2);
         if(dogs[1])move(dogs[1],WAIT,aim(WAIT,KNEEL));
         break;
-      case 'hang':face=yawTo(owner,HOOKS);props?.hang(false);break;
+      case 'hang':face=yawTo(owner,HOOKS);out.view=shot(KNEEL);props?.hang(false);break;
       case 'kneelAt':
         if(!walk(KNEEL))return end('fail','主人走不到那裡，請先移開通道上的東西');
         break;
-      case 'take':knelt={x:owner.x,y:owner.y};face=0;props?.place(knelt,BASKET);break;
+      case 'take':knelt={x:owner.x,y:owner.y};face=0;out.view=shot(knelt);props?.place(knelt,BASKET);break;
       case 'seat':{
         // The one in front of him moves aside first; only then does the next one walk in, never through her.
         const mine=spotFor(),mate=pose(IDS.find(id=>id!==s.dog)),me=pose(s.dog);
         s.mate=null;s.token=null;
         if(mate&&me&&dist(mate,knelt)<260){
           // She goes to the waiting place the next one is not coming from.
-          const side=dist(me,at(EAST))<=dist(me,at(WEST))?WEST:EAST,spot=at(side);
+          const side=dist(me,at(ASIDE))<=dist(me,at(BEYOND))?BEYOND:ASIDE,spot=at(side);
           if(dist(mate,mine)<48)s.mate=move(mate.id,spot,aim(spot,knelt),'down');
           else if(!ctx.brain().isPlaying(mate.id))move(mate.id,spot,aim(spot,knelt),'down');
         }
@@ -157,8 +164,8 @@ export function createCare(ctx,props=null){
     if(!here.length)return '狗狗目前不在場';
     end('cancel');ctx.stopPlay?.();fpv.stopOwner?.();
     kind=what;wet=!!options.wet;dogs=here;knelt={x:fpv.playOwner.x,y:fpv.playOwner.y};kneel=0;total=0;
-    afterLife=options.resume??true;
-    steps=plan(kind,dogs,wet);
+    afterLife=options.resume??true;out.view=null;
+    steps=plan(kind,dogs,wet);outfitChoice.cameIn(kind==='home');
     ticket=options.ticket??null;
     if(ticket)ticket.stop=()=>{ticket=null;cancel();};
     next();
@@ -200,7 +207,7 @@ export function createCare(ctx,props=null){
     settle();
     if(s.dog&&!b.isPlaying(s.dog)&&(s.token||s.id!=='seat'))return end('cancel');
     gesture=null;lift=null;out.reaches.length=0;out.target=null;out.normal=null;out.hand=0;out.weight=0;
-    out.bend=kneel;out.age=total;out.face=face;out.phase='pet';
+    out.bend=kneel;out.age=total;out.face=face;out.phase='pet';out.lean=0;
     let done=false;
     switch(s.id){
       case 'arrive':case 'kneelAt':
@@ -246,6 +253,7 @@ export function createCare(ctx,props=null){
           if(s.id==='paw'){
             s.leg??=pawName(rig,s.paw);
             lift={id:s.dog,leg:s.leg,amount:ramp(age/.45)*ramp((s.dur-age)/.3)};
+            out.lean=BOW*lift.amount;
             props.liftPaw(rig,s.leg,lift.amount);
             props.pawWorld(rig,s.leg,other);
             // His left hand under her paw, the towel over it in his right, rubbing.
@@ -254,6 +262,7 @@ export function createCare(ctx,props=null){
             normal.set(.25,1,0).normalize();
           }else{
             // Long strokes from her shoulders to her rump, lifted on the way back.
+            out.lean=BOW*w;
             const n=s.id==='brush'?5:3,u=(age/s.dur*n)%1,along=u<.72?u/.72:1-(u-.72)/.28;
             props.backPoint(rig,ramp(along),target,normal);
             if(u>=.72)target.y+=5*Math.sin(Math.PI*(u-.72)/.28);
@@ -268,6 +277,7 @@ export function createCare(ctx,props=null){
       case 'drink':
         // Time at the bowl counts from when they get there.
         if(s.tokens.every(t=>t.arrived))s.there=(s.there||0)+dt;
+        out.view=BOWLS;out.phase='';out.bend=0;out.look.x=BOWLS.aim.x;out.look.y=BOWLS.aim.z;gesture=out;
         done=s.there>=s.dur||age>14;break;
     }
     if(gesture){
@@ -279,7 +289,7 @@ export function createCare(ctx,props=null){
       released.keep(gesture,gesture.age);
     }
     // Walking about he is left to the walk; otherwise the gesture carries his face, look and hands.
-    ctx.fpv.setPlayActor(gesture&&!walkingStep?{gesture}:null);
+    ctx.fpv.setPlayActor(gesture&&(!walkingStep||s.id==='drink')?{gesture}:null);
     if(done)next();
   }
   return {
@@ -337,7 +347,7 @@ export function createProps(T,scene,cx,cy){
   add(basket,new T.CylinderGeometry(11,9,11,20,1,true),wicker,0,5.5,0).material.side=T.DoubleSide;
   add(basket,new T.CylinderGeometry(9,9,1,20),wicker,0,.5,0);
   add(basket,new T.TorusGeometry(11,.9,6,24),wood,0,11,0).rotation.x=Math.PI/2;
-  const towel=()=>{const g=new T.Group();add(g,new T.BoxGeometry(12,2,9),towelMat);add(g,new T.BoxGeometry(9,1.6,7),towelMat,1,1.6,0);add(g,new T.BoxGeometry(12.2,.5,1.2),stripe,0,1.1,3);return g;};
+  const towel=()=>{const g=new T.Group();add(g,new T.BoxGeometry(15,2.2,11),towelMat);add(g,new T.BoxGeometry(11,1.8,9),towelMat,1,1.8,0);add(g,new T.BoxGeometry(15.2,.5,1.4),stripe,0,1.2,3.6);return g;};
   const brush=()=>{const g=new T.Group();add(g,new T.BoxGeometry(10,2.6,5),wood,0,1.4,0);add(g,new T.BoxGeometry(8.6,2,4),dark,0,-.8,0);add(g,new T.BoxGeometry(6,1.6,2.2),wood,-7.5,1.6,0);return g;};
   const spare={towel:merged(T,towel()),brush:merged(T,brush())},held={towel:merged(T,towel()),brush:merged(T,brush())};
   spare.towel.position.set(-2,9,-1);spare.brush.position.set(3,12.5,3);spare.brush.rotation.y=.7;
@@ -389,7 +399,7 @@ export function createProps(T,scene,cx,cy){
       const hip=rig.getObjectByName(leg);if(!hip)return;
       pawLocal(hip);
       const front=leg.startsWith('front');
-      hip.rotation.z+=(front?1.2:-.8)*amount;hip.scale.y*=1-(front?.14:.1)*amount;
+      hip.rotation.z+=(front?LIFT.front:LIFT.hind)*amount;hip.scale.y*=1-(front?.14:.1)*amount;
       hip.updateWorldMatrix(false,true);
     },
     // t 0..1 from her shoulders to her rump, on top of the coat.
@@ -466,6 +476,10 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
       care.tick(dt);
       if(button&&button.hidden===care.active)button.hidden=!care.active;
     },
-    render(){props.follow(fpv.playHand);},
+    render(){
+      // Out on a walk the leads are on the dogs, not on the rail.
+      if(!care.active)props.hang(!globalThis.document?.body.classList.contains('journey-active'));
+      props.follow(fpv.playHand);
+    },
   };
 }

@@ -91,3 +91,12 @@ test('wardrobe: same mesh and triangles, clothes really change, day comes back e
   assert.equal(attributes.position.updateRanges.length, queued + 1, 'our range stays, the face has exactly one');
   assert.ok(attributes.position.updateRanges.some(r => r.start === 3 * button.vertexStart), 'the hidden button still uploads');
 });
+
+test('coming in from a walk late at night he is still in day clothes; his own choice wins',()=>{
+  const choice=createOutfitChoice(()=>({getItem:()=>null,setItem(){}}));
+  const late={ms:Date.UTC(2026,11,23,15,0)};   // 23:00 Taipei
+  assert.equal(choice.wanted(late),'sleep');
+  choice.cameIn(true);assert.equal(choice.wanted(late),'day');
+  choice.pick('sport');assert.equal(choice.wanted(late),'sport');
+  choice.pick('auto');choice.cameIn(false);assert.equal(choice.wanted(late),'sleep');
+});

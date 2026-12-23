@@ -1300,12 +1300,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       const x=anchor.x-cx,z=anchor.y-cy;
       // Behind him the hand and her head are hidden: look from the side while he pets her.
-      const pet=smartCamera&&!life.pose&&!seated&&!exState.active&&playActor?.gesture?.phase==='pet'&&playActor.gesture.look;
+      const pet=smartCamera&&!life.pose&&!seated&&!exState.active&&(playActor?.gesture?.phase==='pet'||!!playActor?.gesture?.view)&&playActor.gesture.look;
       if(!pet)petView=undefined;
       else if(petView===undefined){
         // A view the viewer has already chosen stays.
-        petView=steering||hold?null:petShot(anchor,pet,petClearance)??petShot(anchor,pet,petClip);
-      }
+        petView=steering||hold?null:playActor.gesture.view??petShot(anchor,pet,petClearance)??petShot(anchor,pet,petClip);
+      }else if(petView&&playActor.gesture.view)petView=playActor.gesture.view;   // a scene's next shot
       if(petView){
         const shot=OrbitGeometry.orbitShot?.(petView,orbit.state,petClip)??petView;
         view={...view,dx:shot.eye.x-anchor.x,y:shot.eye.y,dz:shot.eye.z-anchor.y,
