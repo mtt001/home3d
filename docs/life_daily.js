@@ -20,7 +20,7 @@ export const dailyShots = {
   drink: [1.25, 112, 154, 110, 22],
   phone: [0.62, 150, 152, 128, 8],
   music: [0.5, 140, 130, 92, 14],
-  towel: [0.6, 135, 160, 125, 6],
+  towel: [-0.6, 135, 165, 130, 6],   // from his left: the wiping arm does not cover his face
 };
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -324,17 +324,17 @@ export function dailyRig(T, root, arms, model) {
     const beat = towelBeat(t);
     const w = weight * beat.up;
     turnBody(head, X, 0.06 * w);
-    const brow = head ? inHead(v(), 0.09 * beat.wipe, 0.25, 0.27) : local(v(), 0, 12, 162);
+    const brow = head ? inHead(v(), 0.09 * beat.wipe, 0.28, 0.26) : local(v(), 0, 12, 162);
     rot.copy(atEar).premultiply(tilt.setFromAxisAngle(v(0, 1, 0), -1.1));
     const rest = local(v(), 20, 8, 84);
-    const palm = v().copy(brow).add(at.set(5, -3, -2.5));
+    const palm = v().copy(brow).add(at.set(8, 0, -1));
     const from = v().copy(rest).lerp(palm, beat.up);
     from.z -= 12 * Math.sin(Math.PI * beat.up);
     const on = weight * smooth(beat.up * 3);
     reach('R', from, Q().copy(wrapR).slerp(rot, beat.up), on, { relax: 0.4, tuck: 0.3 * on, palmWeight: smooth(beat.up * 1.4) });
     arms.grip('R', 0.35 * on);
     const held = palmAt('R', a);
-    if (held) prop.towel.position.copy(held).add(at.set(-4, 2.5, -1).multiplyScalar(beat.up));
+    if (held) prop.towel.position.copy(held).add(at.set(-6, -0.5, -0.5).multiplyScalar(beat.up));
     prop.towel.visible = on > 0.5;
   }
   function music(prop, t, weight, seated) {

@@ -165,3 +165,12 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
 #stage .six nav .fold{width:44px;padding:0;align-self:center}
 #stage .six .unfold{left:50%;transform:translateX(-50%);bottom:0;min-width:132px;min-height:48px;background:rgba(255,253,245,.97)}
 @media(max-width:365px){#stage .six nav{grid-template-columns:repeat(6,minmax(0,1fr)) 44px}}
+/* Exercising along (iPad): half speed, replay and the coach views stay one tap away, and the
+   panel and the large counter stay up when the rest of the screen goes to sleep. */
+@media(min-width:901px) and (min-height:611px){
+  #stage[data-six] .workout-panel:not([data-expanded=true])>:is(.wp-review,.wp-view):not([hidden]){display:grid}
+  #stage[data-six][data-fpv-workout="1"] .fpv-hud .workout-panel{width:272px}
+}
+#stage.grouped[data-rest][data-fpv-workout="1"] .fpv-hud :is(.workout-panel,.wp-board):not([hidden]){visibility:visible}
+#stage.grouped[data-rest][data-fpv-workout="1"] .fpv-hud .workout-panel{pointer-events:auto}
+#stage.grouped .fpv-hud .workout-panel .wp-review button:is([data-move=rate],[data-move=repeat]){min-height:60px}
