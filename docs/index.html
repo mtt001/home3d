@@ -1464,7 +1464,9 @@ try {
     const scanChairUnmoved = Math.abs(item.x-571.9)<1 && Math.abs(item.y-548.9)<1 && Math.abs(item.angle+1.2086)<0.01;
     if (item.visible !== false && scanChair && scanChairUnmoved) { item.x=scanChair.x; item.y=scanChair.y; }
   }
-  const seen = new Set(JSON.parse(localStorage.getItem('home3d-seen') || 'null') || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
+  // A full or damaged 'home3d-seen' must not throw the saved layout away with it.
+  let known = null; try { known = JSON.parse(localStorage.getItem('home3d-seen') || 'null'); } catch {}
+  const seen = new Set((Array.isArray(known) && known) || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
   for (const f of scanItems()) {
     if (seen.has(f.id) || items.some(i => i.id === f.id)) continue;
     if (f.id === '陽台-16') {
@@ -1473,7 +1475,7 @@ try {
       items.push({...f, x:washer.x, y:washer.y, angle:washer.angle ?? f.angle, elev:(washer.elev || 0) + washer.h + 1});
     } else items.push(f);
   }
-  localStorage.setItem('home3d-seen', JSON.stringify(scanItems().map(f => f.id).concat([...seen])));
+  try { localStorage.setItem('home3d-seen', JSON.stringify([...new Set(scanItems().map(f => f.id).concat([...seen]))])); } catch {}
 } catch (e) { items = scanItems(); }
 migrateBedroom1Legacy(items, M.furniture || []);
 const lockStorage = {getItem:key => window.localStorage.getItem(key), setItem:(key, value) => window.localStorage.setItem(key, value)};

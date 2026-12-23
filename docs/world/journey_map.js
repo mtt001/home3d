@@ -105,7 +105,7 @@ export function createBakeCache(){
     return store.get(key);
   },has:key=>store.has(key),clear:()=>store.clear()};
 }
-export function createJourneyMap({model,cx,cy,onSeek=()=>{},loadWorld=defaultWorldLoader,storage=globalThis.localStorage}){
+export function createJourneyMap({model,cx,cy,onSeek=()=>{},loadWorld=defaultWorldLoader,storage=(()=>{try{return globalThis.localStorage;}catch{return null;}})()}){
   const panel=document.createElement('aside');
   panel.className='journey-map';
   panel.style.cssText='position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:44;background:#fffffff2;color:#1f2328;padding:6px;border:1px solid #0000000f;border-radius:12px;box-shadow:0 2px 10px #0f1e3a26;width:220px;pointer-events:none;transition:width .15s';

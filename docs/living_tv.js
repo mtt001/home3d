@@ -54,7 +54,7 @@ function glowTexture(T) {
  * makeTVScenery() instance; isProgramPlaying() reads the ⏸/▶ choice so power-on restores it.
  */
 export function installLivingTv({T, scene, getScreen, program, isProgramPlaying = () => true, canvas = null, camera = null,
-  fpv = null, toolbar = null, after = null, isJourney = () => false, night = () => 1, storage = globalThis.localStorage}) {
+  fpv = null, toolbar = null, after = null, isJourney = () => false, night = () => 1, storage = (()=>{try{return globalThis.localStorage;}catch{return null;}})()}) {
   let stored = null; try { stored = storage?.getItem(TV_STORAGE_KEY); } catch {}
   const state = createTvState({on: stored !== 'off'});
   let screen = null, face = null, time = 0, sampleAt = 0, shownLevel = -1;
