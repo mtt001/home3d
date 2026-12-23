@@ -9,10 +9,10 @@ export function petContact(T,root,sara){
     let pressure=0,side=0;
     if(hand&&skull&&pose.playMood==='pet'){
       hand.localToWorld(palm.set(0,.2,-.075));
-      skull.getWorldPosition(crown);
-      crown.y+=11;
+      // Anywhere on her head or neck counts, not only the top of it.
+      skull.localToWorld(crown.set(1.5,3,0));
       const gap=palm.distanceTo(crown);
-      pressure=1-T.MathUtils.smoothstep(gap,5,12);
+      pressure=1-T.MathUtils.smoothstep(gap,9,15);
       root.worldToLocal(palm);root.worldToLocal(crown);
       side=T.MathUtils.clamp((palm.z-crown.z)/4,-1,1);
     }

@@ -1,6 +1,7 @@
 import {command,distance} from './command_feedback.js';
 import {scentTrail,placeToy} from './dog_search.js';
 import {installVoice} from './jrt_voice.js';
+import {createPetStroke,createPetRelease,petHandWeight,PET_TIME,PET_LOOK} from './pet_stroke.js';
 import {advanceOwner} from './owner_play.js';
 // Plan coordinates are centimetres. Only the brain writes dog positions.
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
@@ -12,7 +13,8 @@ const home={x:840,y:340,yaw:-Math.PI/2};
 const ease=t=>t*t*(3-2*t);
 // Petting: he stands this far from her (nearer and she is under his knee), and the whole
 // scene is long enough to go down, stroke, lift the hand and only then stand up.
-export const PET_REACH=66, PET_TIME=4.8;
+export const PET_REACH=66;
+export {PET_TIME};
 export function withinReach(player,dog,brain){
   if(!player||!dog||dist(player,dog)>88)return false;
   const delta=aim(player,dog)-player.yaw+Math.PI/2;
@@ -409,16 +411,10 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const verbs={invite:'主動找球邀你玩',supper:'跑向飯碗',meal:'吃飯中',full:'吃飽了',search:'在找玩具',scent:'聞到味道了',find:'找到玩具了！',drop:'把球放在主人腳邊',proud:'坐好等你稱讚',come:'跑過來了',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
   let wasFPV=false,wasShown=false,wave=0,waveAge=0;
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
-  const release=new T.Vector3(),grip=new T.Vector3(),forward=new T.Vector3(),skull=new T.Quaternion();
-  const down=new T.Raycaster(),from=new T.Vector3(),below=new T.Vector3(0,-1,0),skulls=new WeakMap();
-  let rest=null;
-  // The height of her head or neck under a point (fur fins and whiskers are not a surface).
-  function furTop(dog,at){
-    let meshes=skulls.get(dog);
-    if(!meshes){meshes=[];dog.traverse(o=>{if(o.isMesh&&!/fins|whisk|harness|leg|tail/.test(o.name))meshes.push(o);});skulls.set(dog,meshes);}
-    down.set(from.set(at.x,at.y+30,at.z),below);
-    return down.intersectObjects(meshes,false)[0]?.point.y;
-  }
+  const release=new T.Vector3(),grip=new T.Vector3(),shoulder=new T.Vector3();
+  const stroke=createPetStroke(T),petAt=new T.Vector3(),petUp=new T.Vector3();
+  const released=createPetRelease();
+  let stroked='',lookAge=0;
   let releaseReady=false;
   function palmBall(hand){
     // Palm.R is the wrist, the fingers extend along its local Y axis.
@@ -475,7 +471,10 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     let gesture;
     if(dog){
       const focus=['ready','throw'].includes(phase)?game.landing:dog;
-      if(actor)advanceOwner(actor.position,[],dt,focus);
+      // He looks at her first (head and shoulders); his feet follow a moment later.
+      lookAge=game.petting?lookAge+dt:0;
+      const turning=!game.petting||lookAge>PET_LOOK;
+      if(actor&&turning)advanceOwner(actor.position,[],dt,focus);
       if(!game.petting)waveAge=0;
       const pet=phase==='pet',give=phase==='give';
       const bend=pet?ramp(age/.9)*ramp((PET_TIME-age)/.9):give?ramp(age/.55)*ramp((1.15-age)/.35):0;
@@ -489,28 +488,29 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         const rig=groups.get(lead),node=pet?rig?.getObjectByName('head'):rig?.userData.fetchSocket;
         const target=node?.getWorldPosition(new T.Vector3());
         let hand;
-        if(target&&pet){
-          // He comes down on her head from above and strokes from the brow back over the
-          // skull along the fur; the hand is lifted a little on the way forward again.
-          hand=ramp((age-.35)/.8)*ramp((PET_TIME-.5-age)/.7);
-          const turn=(age-1.15)*4.2,ahead=2.7*Math.cos(turn)-.2,returning=Math.max(0,Math.sin(turn));
-          // She looks up and aside: follow her head, and lay the palm on the fur really there.
-          node.getWorldPosition(target).y+=8;
-          forward.set(1,0,0).applyQuaternion(node.getWorldQuaternion(skull)).setY(0).normalize();
-          target.addScaledVector(forward,ahead);
-          const top=furTop(rig,target),crown=(top??target.y+3.5)+.3;
-          rest=rest===null?crown:rest+(crown-rest)*(1-Math.exp(-18*dt));
-          target.y=rest+1.8*returning+13*(1-hand);
-        }else rest=null;
-        gesture={phase,age,bend,weight,target,hand,wave:ramp(wave),waveAge};
+        let normal=null;
+        if(target&&pet&&rig){
+          hand=petHandWeight(age);
+          if(stroked!==lead&&age>.4){
+            const arm=fpv.playHand?.parent?.parent;
+            stroke.bake(rig,arm?.getWorldPosition(shoulder));stroked=lead;
+          }
+          if(stroked===lead){target.copy(stroke.at(age,petAt,petUp,lead==='狗-1'?1:.55));normal=petUp;}
+          else hand=0;
+        }
+        gesture={phase,age,bend,weight,target,normal,hand,wave:ramp(wave),waveAge};
       }
       if(petting){
         // He turns to her and watches her, not whichever dog is nearest.
         const from=actor?.position??player();
         gesture={...gesture??{phase,age,bend:0,weight:0},look:{x:dog.x,y:dog.y},
-          face:from?Math.atan2(dog.x-from.x,from.y-dog.y):null};
+          face:from&&turning?Math.atan2(dog.x-from.x,from.y-dog.y):null};
       }
     }
+    if(phase!=='pet'||!dog)stroked='';
+    if(gesture?.phase==='pet'&&gesture.bend>0&&gesture.normal)released.keep(gesture,age);
+    else if(!game.petting&&(!phase||phase==='pet'))gesture=released.release(dt)??gesture;
+    else released.drop();
     fpv.setPlayActor(actor?{...actor,gesture}:gesture?{gesture}:null);
     const text=actor?.action?'主人走向客廳':phase?(game.pairMeal?'瑪吉和莎拉':lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[phase]:'';
     if(status.textContent!==text){status.textContent=text;status.hidden=!text;}

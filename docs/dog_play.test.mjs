@@ -54,7 +54,7 @@ test('a close touch first moves her to arm\'s length, pets only her and lets the
   assert.equal(game.pose('狗-1').mood,'pet');assert.notEqual(game.pose('狗-2')?.mood,'pet');
   assert.ok(Math.hypot(b.x-p.x,b.y-p.y)>50,'the other stays out from under him');
   advance(40,p);assert.equal(game.phase,'pet','long enough to lift the hand before he stands');
-  advance(60,p);assert.equal(game.phase,'');
+  advance(110,p);assert.equal(game.phase,'');   // three strokes take 6.4 s (was 4.8)
 });
 test('the petting side view keeps off walls and gives up when boxed in',()=>{
   const owner={x:830,y:300},dog={x:764,y:300};

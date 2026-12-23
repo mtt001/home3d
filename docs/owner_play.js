@@ -149,7 +149,8 @@ export function createPlayPose(T,root,parts,legs=null){
     const goal=root.localToWorld(local);
     if(petting){
       const hand=play.hand??bend,wave=play.wave||0;
-      goal.lerp(target,wave>hand?hand/weight:1);
+      // Not beckoning: the reach weight alone brings the hand in, straight from where it hangs.
+      if(wave>hand)goal.lerp(target,hand/weight);else goal.copy(target);
     }else if(target&&bend){
       ta.copy(target);
       if(phase==='give')ta.y-=BALL_ABOVE;
@@ -163,9 +164,16 @@ export function createPlayPose(T,root,parts,legs=null){
     floor(goal);
     const s=request('R',goal,weight);
     if(phase==='pet'&&target){
-      // Flat hand on top of the head: palm face down, fingers along the dog.
-      handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));
-      s.contact=contacts.face;s.oriented=true;s.grip=.25;
+      // Palm on the coat: facing into her wherever the stroke is, fingers carrying on from the
+      // forearm and curled a little over her.
+      if(play.normal){
+        tb.copy(play.normal).negate();
+        at(parts.armR,tc);ta.copy(target).sub(tc);ta.addScaledVector(tb,-ta.dot(tb));
+        if(ta.lengthSq()<1)toward(ta,target,.35);
+        handFrame(s.hand,ta.normalize().addScaledVector(tb,.12),tb);
+        s.grip=.34+.08*Math.sin(age*5.3);
+      }else{handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));s.grip=.25;}
+      s.contact=contacts.face;s.oriented=true;
       if(legs?.thighTop&&count<slots.length){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
