@@ -174,7 +174,8 @@ export async function audit() {
     const support =
       opts.walking ||
       opts.exercise?.pose.feet.some((f) => f.u > 5 && !f.toe) ||
-      (row.name === 'transition' && frame < 225) ||
+      // 225 on: he goes down on one knee. For .52 s the rear foot steps back; then both must rest.
+      (row.name === 'transition' && frame < 225 + Math.ceil(0.52 / dt)) ||
       row.name === 'window';
     const ground = Math.min(...lows) - (opts.exercise?.pose.hop || 0);
     record(
