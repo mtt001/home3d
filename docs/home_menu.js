@@ -207,9 +207,10 @@ export function installMenu(ctx,controls,project){
       row('玩具與聲音',()=>original('people','[aria-controls=dogActions]'));
     }
     if(tab==='exercise'){
+      const sets=list=>{for(const [id,label] of list)row(label,()=>execute(()=>fpv.chooseExercise(id+'-set')));};
+      sets([['baduanjin','八段錦'],['dynamic','動態伸展']]);
       for(const m of FITNESS)row(m.name,()=>execute(()=>fpv.chooseExercise(m.id)));
-      for(const [id,label] of [['warmup','暖身'],['stretch','全身拉筋'],['mobility','肩髖拉筋'],['jog','超慢跑']])
-        row(label,()=>execute(()=>fpv.chooseExercise(id+'-set')));
+      sets([['warmup','暖身'],['stretch','全身拉筋'],['mobility','肩髖拉筋'],['jog','超慢跑']]);
     }
     if(tab==='walk'){
       if(ctx.walk)row('開始散步',()=>send('開始散步'));
