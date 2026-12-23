@@ -1,6 +1,6 @@
 /* Keep live legacy controls attached for keyboard, voice and advanced panels. */
 #stage[data-six] :is(.home-dock nav,.dock-tip,#layoutGuard,.fpv-orbit,.fpv-hud .status,.fpv-input .instructions,.fpv-input .footstep,.fpv-input .exit,.fpv-events .leashes,.fpv-events .window){display:none!important}
-#stage[data-six] .home-dock{bottom:var(--rail-height);z-index:91}
+#stage[data-six] .home-dock{bottom:var(--pad);z-index:91}
 #stage[data-six]{--pad:max(12px,env(safe-area-inset-bottom));--btn:clamp(54px,8.4dvh,86px);--rail-height:calc(var(--pad) + var(--btn) + 24px)}
 #stage[data-six] .voice-hud{z-index:95;max-width:calc(100% - 20px)}
 #stage[data-six] .vh-stop{min-width:44px;min-height:44px}
@@ -61,7 +61,6 @@
 #stage[data-six]:has(#nlPanel:not([hidden])) .six nav{display:none!important}
 #stage[data-six] .fpv-input :is(.joy-area,.look-joy){bottom:var(--rail-height)!important}
 #stage[data-six] :is(.joy-area,.look-joy) .hint{display:none}
-#stage[data-six] .home-dock{bottom:var(--pad)}
 #stage[data-six][data-menu-panel] .home-status:has([role=status]){pointer-events:none}
 #stage[data-six] .six .who button{min-width:44px}
 html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh - 72px - var(--pad-t) - var(--pad-b))}
@@ -97,7 +96,7 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
   #stage[data-six] .fpv-hud .workout-panel{top:auto!important;height:auto;max-height:22%!important;right:6px!important;bottom:84px!important}
   #stage[data-six] :is(.command-stack,.home-status){top:68px!important;bottom:auto!important}
 }
-#stage .six .choices p{font-size:.76em;grid-column:1/-1}
+#stage .six .choices p{font-size:max(13px,.76em);grid-column:1/-1}
 #stage[data-six] .six nav svg{pointer-events:none}
 #stage[data-six] .six button{user-select:none;-webkit-touch-callout:none}
 #stage[data-six] .six .transport button:focus-visible{border-radius:10px}
@@ -124,4 +123,23 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
 @media(max-width:365px){
   #stage[data-six]:has(>.mic-toggle) .six nav{width:calc(100% - 48px);left:calc(50% - 24px);padding:0;gap:0}
   #stage[data-six]{--mic:44px}
+}
+#stage[data-six] .workout-panel :is(.wp-head,.wp-playback,.wp-coach,.wp-current,.wp-tip){font-size:13px}
+#stage[data-six][data-fpv-workout="1"] .workout-panel [data-move="pause"]{display:none}
+#stage[data-six]:has(.voice-hud:not([hidden])) :is(.command-stack,.home-status),
+.journey-active #stage[data-six] :is(.command-stack,.home-status){visibility:hidden!important}
+#stage[data-six] .voice-hud{top:max(12px,env(safe-area-inset-top));min-width:min(340px,36%);max-width:36%;box-sizing:border-box}
+.journey-active #stage[data-six] .voice-hud{top:calc(max(12px,env(safe-area-inset-top)) + 58px);left:auto;right:12px;transform:none;max-width:calc(100% - var(--mic) - 42px);min-width:0}
+@media(max-width:900px){
+  #stage[data-six] .voice-hud{top:auto;bottom:var(--rail-height);width:calc(100% - 24px);max-width:420px}
+  #stage[data-six]:has(.voice-hud:not([hidden])) :is(.workout-panel,.joy-area,.look-joy){visibility:hidden}
+  #stage[data-six][data-menu-panel] .voice-hud{top:68px;bottom:auto}
+  .journey-active #stage[data-six] .voice-hud{bottom:auto}
+}
+/* Reuse the workout sheet's compact mode on a mouse as well as touch. */
+#stage[data-six] .workout-panel :is(.wp-menu,.wp-current){display:block}
+#stage[data-six] .workout-panel .wp-row :is(small,.c){font-size:13px}
+#stage[data-six] .workout-panel:not([data-expanded=true])>:is(.wp-series,.wp-review,.wp-view,.wp-sound,.wp-row,.wp-course){display:none}
+@media(min-width:901px){
+  #stage[data-six][data-fpv-workout="1"] .workout-panel{top:84px;right:16px;bottom:auto;max-height:calc(100% - 96px - var(--rail-height))}
 }

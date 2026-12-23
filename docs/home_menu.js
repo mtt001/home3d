@@ -109,7 +109,7 @@ export function installMenu(ctx,controls,project){
   const nav=root.querySelector('nav'),heading=panel.querySelector('strong');
   const [back,pause,end]=root.querySelectorAll('.transport button');
   pause.setAttribute('aria-pressed','false');
-  let dog=2,opener,ticket,selected,previous='';
+  let dog=2,opener,ticket,selected,openedDuring,previous='';
   try{const saved=localStorage.getItem(dogKey);if(dogs.includes(saved))dog=dogs.indexOf(saved);}catch{}
   function remember(i){
     dog=i;try{localStorage.setItem(dogKey,dogs[i]);}catch{}
@@ -179,7 +179,11 @@ export function installMenu(ctx,controls,project){
     const a=activity(key);
     row(a.zh,()=>send(a.text));
   }
+  function currentAction(){
+    return stage.dataset.fpvWorkout==='1'?'workout':play.game.phase?'dog':fpv.ownerActivity?.id;
+  }
   function open(tab,item){
+    openedDuring=currentAction();
     show('');selected=item;
     if(q('#nlPanel:not([hidden])'))q('[aria-controls=nlPanel]').click();
     stage.dataset.menuPanel=tab;
@@ -243,7 +247,10 @@ export function installMenu(ctx,controls,project){
     controls.run('overview');
   };
   end.onclick=stop;
+  const workoutPause=()=>stage.dataset.fpvWorkout==='1'&&q('.workout-panel:not([hidden]) [data-move="pause"]:not([hidden])');
   pause.onclick=()=>{
+    const coach=workoutPause();
+    if(coach){coach.click();sync();return;}
     const held=stage.toggleAttribute('data-home-paused');
     pause.textContent=held?'繼續':'暫停';pause.setAttribute('aria-pressed',String(held));
   };
@@ -273,6 +280,12 @@ export function installMenu(ctx,controls,project){
       if(!doing)resume();
       previous=room+doing;
     }
+    const coach=workoutPause();
+    const held=coach?coach.getAttribute('aria-pressed')==='true':stage.hasAttribute('data-home-paused');
+    if(pause.getAttribute('aria-pressed')!==String(held)){
+      pause.textContent=held?'繼續':'暫停';pause.setAttribute('aria-pressed',String(held));
+    }
+    if(!panel.hidden&&currentAction()!==openedDuring&&currentAction())close();
     if(!panel.hidden){
       const x=project();if(Math.abs(x)>.08)panel.classList.toggle('left',x>0);
     }
