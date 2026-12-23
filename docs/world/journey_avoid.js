@@ -4,8 +4,8 @@
 export const OWNER_R=.3,DOG_R=.25,MARGIN=.08,OWNER_LIMIT=1.5,DOG_GAP=.6,DOG_OWNER_GAP=.5,DOG_HARD=DOG_R;
 const TRAIL=1.4;
 // Per-frame limits, as multiples of the distance walked: the sidestep moves at most LATERAL_RATE sideways per metre,
-// and leaving a prop's footprint at most PUSH_RATE per metre, so the owner never jumps (step <= 3 x walking step).
-export const LATERAL_RATE=1.0,PUSH_RATE=2.0,MAX_STEP=2.9;
+// and leaving a prop's footprint at most PUSH_RATE per metre, so the owner never jumps (allow a quarter stride of catch-up).
+export const LATERAL_RATE=1.0,PUSH_RATE=2.0,MAX_STEP=1.25;
 // Props a leash must not run through: trunks, poles, posts and signposts (not low furniture, lane edges or grass).
 const POLE=/tree|lamp|sign|post|pier|pillar|mirror|willow|acacia|bamboo|pole|hydrant|telephone|bus_stop|shelter|charging|locker/;
 const poleKinds=new Map();
@@ -286,11 +286,11 @@ export function createJourneyAvoid(list,{cell=4}={}){
     const fx=Math.cos(headState),fz=Math.sin(headState),nx=-fz,nz=fx;
     if(jump)lateralState=0;
     const target=ownerOffset(cur,owner[0],owner[1],fx,fz,lateralState);
-    // Move at most 2.5 m sideways per metre walked: eased, never a jump.
+    // Move at most LATERAL_RATE metres sideways per metre walked: eased, never a jump.
     lateralState+=clamp(target-lateralState,-LATERAL_RATE*walked-.002,LATERAL_RATE*walked+.002);
     const lateral=lateralState;
     const o=[owner[0]+nx*lateral,owner[1]+nz*lateral];
-    // Leaving a prop's footprint is eased: the correction may change by at most 0.5 x the distance walked per frame
+    // Leaving a prop's footprint is eased: the correction may change by at most PUSH_RATE x the distance walked per frame
     // (plus 2 mm), so the owner never snaps; it is only inside a prop for the short eased transition.
     const pushed=[o[0],o[1]];pushOut(pushed,OWNER_R+.01);
     const want=[pushed[0]-o[0],pushed[1]-o[1]];

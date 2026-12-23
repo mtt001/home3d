@@ -145,5 +145,5 @@ test('a hedge wall across the path eases the owner to one side without a jump',(
     if(prev)worst=Math.max(worst,Math.hypot(r.owner[0]-prev[0],r.owner[1]-prev[1]));
     prev=r.owner;
   }
-  assert.ok(worst<=3*step+1e-3,'max step '+worst);
+  assert.ok(worst<=1.25*step+.002001,'max step '+worst);
 });
