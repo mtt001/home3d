@@ -59,8 +59,8 @@ export function utensilCrock(T, root, base, spatula, mesh) {
 
     const arc = Math.sin(Math.PI * hand);
     target[0] = 10 + (seat.x - 10) * hand + 5 * arc;
-    target[1] = 22 - 9 * drawer + (-seat.z - 22) * hand - 9 * arc;
-    target[2] = 76 + (seat.y - 76) * hand + 8 * arc + 20 * up;
+    target[1] = 31 - 4 * drawer + (-seat.z - 31) * hand - 9 * arc;
+    target[2] = 90 + (seat.y - 90) * hand + 8 * arc + 20 * up;
     target[0] += (grip.x - target[0]) * swing;
     target[1] += (-grip.z - target[1]) * swing;
     target[2] += (grip.y + root.position.y - target[2]) * swing + 10 * swingArc;

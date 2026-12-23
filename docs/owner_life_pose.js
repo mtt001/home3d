@@ -52,10 +52,10 @@ export function hands(id,t){
 
 // Hands working close to the chest: without a tuck the elbows drift up behind the back.
 const HANDWORK=new Set(['balcony','brew','coffee','bowls']);   // not feed: its side grips fix the wrists
-// Feed jar (12/23): the hand stays where its grip put it and only the elbow moves, so the
-// forearm lines up with the hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
+// Elbow shape per hand (12/23): only the elbow moves here, so the forearm lines up with the
+// hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
-  feedL:[.2,-.25,.33],
+  feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],
 };
 
 function build(T,id,extra,root,head){
@@ -186,6 +186,8 @@ export function lifeRig(T,root,arms,model){
     const {group,left,right,base,update}=prop;
     previous=group;group.visible=true;
     const points=hands(id,sleeper&&id==='wake'?Math.max(0,t-1.43):t);
+    // The pan hand a little inward and forward: the elbow stays by the ribs.
+    if(id==='cook'){points[0][0]-=5;points[0][1]+=5;}
     if(id==='sleep'||id==='wake')sleeper?.(pose,points);
     const counter=atCounter(pose);
     if(prop.saucer){

@@ -1,4 +1,4 @@
-// The feeding jar's left wrist and elbow over whole cycles on the real rig (2026-12-23).
+// Feeding jar and stove wrists and elbows over whole cycles on the real rig (2026-12-23).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,10 +13,10 @@ const items = applyKitchenPhoto(structuredClone(model.furniture));
 const nav = createNav(model, () => items);
 
 // [scene, side, wrist bend at most (degrees), elbow behind the shoulder at most (cm)]
-const LIMITS = [['feed', 'l', 44, 17]];
+const LIMITS = [['feed', 'l', 44, 17], ['cook', 'l', 20, 12], ['cook', 'r', 52, 15]];
 
 for (const [id, side, maxBend, maxBack] of LIMITS)
-  test(`4C ${id}: left wrist in line, elbow not thrown back`, { skip }, async () => {
+  test(`4C ${id}: ${side === 'l' ? 'left' : 'right'} wrist in line, elbow not thrown back`, { skip }, async () => {
     const { avatar, THREE: T, bone } = await load();
     const root = avatar.root, at = (name) => bone(name).getWorldPosition(new T.Vector3());
     const spot = station(id, items, nav, nav.spawn());
@@ -35,3 +35,19 @@ for (const [id, side, maxBend, maxBack] of LIMITS)
     assert.ok(bend < maxBend, `wrist bent ${bend.toFixed(0)} degrees`);
     assert.ok(back < maxBack, `elbow ${back.toFixed(1)} cm behind the shoulder`);
   });
+
+test('4C cook: no joint pops from one 1/30 s step to the next', { skip }, async () => {
+  const { avatar, THREE: T, bone } = await load();
+  const root = avatar.root, spot = station('cook', items, nav, nav.spawn());
+  const opts = { x: spot.end.x, z: spot.end.y, yaw: spot.yaw, visible: true, dt: 1 / 30 };
+  let last, jump = 0;
+  for (let i = 0; i <= 900; i++) {
+    avatar.update({ ...opts, life: { ...spot, choreography: true, weight: 1, t: i / 30 } });
+    root.updateMatrixWorld(true);
+    const now = ['lowerarml', 'palml', 'lowerarmr', 'palmr'].map((name) => root.worldToLocal(bone(name).getWorldPosition(new T.Vector3())));
+    if (i > 30) jump = Math.max(jump, ...now.map((p, j) => p.distanceTo(last[j])));
+    last = now;
+  }
+  avatar.update({ ...opts, life: null });
+  assert.ok(jump < 4, `a joint moved ${jump.toFixed(1)} cm in one step`);
+});

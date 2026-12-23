@@ -9,7 +9,7 @@ export function spatulaGrip(T, root, spatula) {
   const shaft = spatula.children[0];
   const offset = new T.Vector3(-2.93, 0, -6.53);
   const anchor = new T.Vector3(0, -18.5, 0);
-  const swivel = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -0.9);   // spin about the blade's axis that keeps the wrist straightest
+  const swivel = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -0.53);   // spin about the blade's axis that keeps the wrist straightest
   const joint = offset.clone();
   joint.y = -Math.sqrt(anchor.lengthSq() - offset.lengthSq());
   shaft.quaternion.setFromUnitVectors(joint.normalize(), anchor.clone().normalize()).premultiply(swivel);
@@ -63,7 +63,8 @@ export function shaftGrip(T, braced = false, index = 1) {
 export function panGrip(T, root, handle, link) {
   // The palm rests on the top face. Shorten the wood and span the
   // remaining gap to the bowl with the existing metal ferrule.
-  handle.rotation.y = -1.26;
+  // Turned with the hand on it (12/23), so the forearm runs on into the handle.
+  handle.rotation.set(0, -1.64, 0.43, 'YXZ');
   handle.scale.z = 0.68;
   const along = handle.quaternion;
   handle.position.set(-6.6, -3.85, 1.25).applyQuaternion(along);

@@ -22,9 +22,9 @@ export function stoveMotion(T, root, head, left, spatula, crock) {
         weight,
         stoveSide(t) * (1 - focus) + focus,
         0.08 + 0.03 * pan,
-        (10 - 11 * pan) * (1 - focus) + 38 * focus,
+        (10 - 16 * pan) * (1 - focus) + 38 * focus,
         (76 + 24 * pan + 19 * lift) * (1 - focus) + 106 * focus,
-        (-21 - 20 * pan) * (1 - focus) - 30 * focus,
+        (-21 - 25 * pan) * (1 - focus) - 30 * focus,
       );
   }
   const edge = new T.Vector3();
@@ -39,7 +39,7 @@ export function stoveMotion(T, root, head, left, spatula, crock) {
     const sweep = time * 3.1;
     tilt.setFromEuler(euler.set(tip, 0, 0.035 * Math.sin(time * 2), 'XYZ'));
     blade.setFromEuler(
-      euler.set(0.78 + 0.25 * clear, 0.81 + 0.23 * Math.sin(sweep) + 0.31 * clear, 0, 'YXZ'),
+      euler.set(0.49 + 0.25 * clear, 0.85 + 0.23 * Math.sin(sweep) + 0.31 * clear, 0, 'YXZ'),
     );
     spatula.quaternion.copy(tilt).multiply(blade);
     grip.set(
