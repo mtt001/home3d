@@ -4,7 +4,8 @@
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
 // At normal speed take a little over a second for a half turn, with a soft start and stop.
-const TURN_SPEED = 2.38, TURN_GRIP = 17;
+export const TURN_SPEED = 2.38; // rad/s, also for facing a pet or toy
+const TURN_GRIP = 17; // rad/s², about 140 ms to reach full speed
 
 export function createHipTurn() {
   let speed = 0;

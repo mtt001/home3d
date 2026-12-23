@@ -1,5 +1,5 @@
 import {updateDining} from './life_dining.js';
-import {onSofa,returnTime} from './life_remote.js';
+import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
 import {carryDinner} from './life_carry.js';
@@ -169,15 +169,19 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     if(stow===true&&!current&&up&&depart>0)return; // held key during return
     up=null;halt(stow===true);
   }
-  // `stow`: he is off to something else, not told to move at once.
+  // Before the hand clears the tray there is nothing to put back.
+  function stowRemote(){
+    if(!onSofa(last)||last.remoteReturn!=null||remoteClock(last)<=.62)return false;
+    last.remoteReturn=0;
+    depart+=returnTime;
+    return true;
+  }
   function halt(stow){
     idle=0;asked=null;
     if(!current)return;
     if(choreograph&&elapsed>0)depart=fade/fadeOut(current)+(current.seat ? .72 : 0);
     // Remote in hand: he puts it back before he gets up.
-    if(stow&&choreograph&&elapsed>0&&current.seat&&onSofa(last)&&last.t>1.34&&last.remoteReturn==null){
-      last.remoteReturn=0;depart+=returnTime;up=current;
-    }
+    if(stow&&choreograph&&elapsed>0&&current.seat&&stowRemote())up=current;
     if(choreograph)leave();
     if(last?.carryTime!=null)delete last.carryTime;
     if(last?.washBowl)last.releasing=true;
@@ -206,10 +210,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       last.coffeeExit=finishCoffee(last);
       depart+=last.coffeeExit.remaining;
     }
-    if(depart>0&&onSofa(last)&&last.t>1.34&&last.remoteReturn==null){
-      last.remoteReturn=0;
-      depart+=returnTime;
-    }
+    if(depart>0)stowRemote();
     if(choreograph&&depart>0&&last?.extra==='dinner'&&last.t>1.34&&last.setDown==null){
       if(carryDinner&&id==='wash'){
         current.washBowl=true;

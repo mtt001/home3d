@@ -363,6 +363,9 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const qWorld = new THREE.Quaternion(), qPar = new THREE.Quaternion(), qAim = new THREE.Quaternion();
   const solved = { elbow: { x: 0, y: 0, z: 0 }, wrist: { x: 0, y: 0, z: 0 } };
   const smooth01 = (x) => { const u = clampNumber(x, 0, 1); return u * u * (3 - 2 * u); };
+  // Allow for the last half centimetre of heel roll. Beyond 6 cm the
+  // correction would hold the ankle too far from the next step.
+  const CONTACT_CM = .5, LOCK_CM = 6;
   const STANCE = 0.55;         // fraction of the cycle a foot is on the ground
   // Lengths below are in model units (the GLB's metres; the avatar is 4.84 of them tall, 170 cm in the 3D Home).
   const LIFT = 0.185;          // swing clearance of the ankle (about 6.5 cm)
@@ -733,10 +736,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.target.set((level * walkX + idle * l.plant.x) / total, floorY + (level * walkY + idle * idleY) / total, (level * walkZ + idle * l.plant.z) / total);
       // The swing can touch down one frame before phase wraps. Keep that
       // first contact through the change of stride or heading at the corner.
-      const low = flat && !tread && !footing && !reset && (support || settle) && l.target.y <= floorY + .5;
+      const low = flat && !tread && !footing && !reset && (support || settle) && l.target.y <= floorY + CONTACT_CM;
       if (low && l.grounded) {
         const dx = l.touch.x - l.target.x, dz = l.touch.z - l.target.z;
-        const lock = Math.min(1, 6 / (Math.hypot(dx, dz) || 1));
+        const lock = Math.min(1, LOCK_CM / (Math.hypot(dx, dz) || 1));
         l.target.x += dx * lock; l.target.z += dz * lock;
         if (support && l.q < .36) l.strike.copy(l.target);
       }
@@ -904,7 +907,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     // Save each landing before the ankle gestures. Neither the idle clip nor
     // releasing a seat reservation should drag a planted shoe along the floor.
     for (const l of leg) {
-      if (planted && l.target.distanceToSquared(l.seatMark) < 36) l.target.copy(l.seatMark);
+      if (planted && l.target.distanceToSquared(l.seatMark) < LOCK_CM * LOCK_CM) l.target.copy(l.seatMark);
       else l.seatMark.copy(l.target);
     }
     // Now and then a foot moves a little: lifted, carried and set down.
@@ -1372,7 +1375,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let facing=null,seatHeight=0;
   const turnHips = Pivot.createHipTurn?.();
   let neckEase;
-  let lifeOn = false, satDown = false, offTask = 9;
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
   const corrected={left:null,right:null};
   // Feet on the stairs: cm/s a foot may be moved off the walk clip, how high it still counts as down, how far it may be held.
@@ -1629,16 +1631,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
         !life && !play && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
-      let turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1)) ?? delta * (1 - Math.exp(-smoothDt * 9));
-      // The first turn after a task or a seat: hands are still out in front, so come round gently.
-      if ((lifeOn && !life) || (satDown && !sitT)) offTask = 0;
-      lifeOn = Boolean(life);
-      satDown = sitT > 0;
-      if (Math.abs(delta) > .2) offTask += smoothDt;
-      if (offTask < .8) {
-        const most = (3.8 + 10 * (offTask / .8) ** 2) * smoothDt;
-        turned = clampNumber(turned, -most, most);
-      }
+      const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1)) ?? delta * (1 - Math.exp(-smoothDt * 9));
       facing += turned;
       // Walking towards a corner, the head goes round it before the body does.
       const next = walking && Number.isFinite(ahead) ? Math.atan2(Math.sin(-ahead-facing),Math.cos(-ahead-facing)) : 0;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWander,choices,installIdleLife,IDLE_START} from './owner_wander.js';
+import {returnTime} from './life_remote.js';
 import {createLife,storyAt} from './owner_life.js';
 
 const at=(h,m=0)=>Date.UTC(2026,11,23,h-8,m);
@@ -102,9 +103,13 @@ test('off the sofa to a workout or the dogs he gets up with the pose, not in one
   item.kind=item.id='workout';
   let n=0;for(;n<90&&life.active;n++)life.tick(1/30,true,false);
   assert.ok(life.sitting,'still on the seat as he starts to get up');
+  for(let i=0;i<Math.round(returnTime*30);i++){
+    assert.ok(life.sitting&&life.pose.weight>.99,'he stays seated until the handset is down');
+    life.tick(1/30,true,false);
+  }
+  assert.ok(Math.abs(life.pose.remoteReturn-returnTime)<1e-6);
   let up=0;for(;up<90&&life.sitting;up++)life.tick(1/30,true,false);
-  // 1.7 s to put the TV remote back, then the pose fades as before.
-  assert.ok(up>60&&up<80,'frames on the seat while the pose goes: '+up);
+  assert.ok(up>12&&up<30,'frames on the seat while the pose goes: '+up);
 });
 test('a tap still takes him off the seat at once',()=>{
   const {life}=sofaLife();
