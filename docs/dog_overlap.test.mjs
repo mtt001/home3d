@@ -47,3 +47,21 @@ test('the dogs seldom stand or walk inside each other in a busy, commanded house
   assert.ok(inside<8,'inside '+inside.toFixed(1)+' s');
   assert.ok(longest<5,'longest '+longest.toFixed(1)+' s');
 });
+
+test('a chase waits for the narrow corridor to clear and resumes without passing through the other dog',()=>{
+  const brain=makeDogBrain(model,structuredClone(model.furniture));
+  const [a,b]=brain.poses;
+  const advance=n=>{for(let i=0;i<n;i++)brain.update(.05);};
+  brain.playHold(b.id,0,'sit');
+  brain.playMove(a.id,{x:380,y:440},155);advance(120);
+  brain.playMove(b.id,{x:500,y:400},140);advance(150);
+  brain.playHold(b.id,Math.PI/2,'sit');
+  assert.ok(brain.playMove(a.id,{x:580,y:440},155,{polite:true,waitForLane:true}));
+  for(let i=0;i<120;i++){
+    advance(1);
+    assert.ok(apart(brain)>38,'blocked chase at '+i);
+  }
+  brain.playMove(b.id,{x:720,y:340},120);
+  advance(170);
+  assert.ok(a.x>550,'resumed when the lane opened');
+});

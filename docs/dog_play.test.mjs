@@ -127,3 +127,11 @@ test('kneeling and stroke corridor clear the rotated coffee table and daybed',()
   assert.equal(brain.petClear({x:735,y:246},{x:735,y:180}),false);
   assert.equal(brain.petClear({x:817,y:275},{x:845,y:215}),false);
 });
+
+test('the spectator clears the narrow TV fetch lane for the returning dog',()=>{
+  const {brain,game,advance}=setup(),owner={x:784,y:176,yaw:-Math.PI/2};
+  assert.ok(game.start(brain,owner,'fetch'));
+  const phases=new Set();
+  for(let i=0;i<600&&game.phase;i++){phases.add(game.phase);advance(1,owner);}
+  assert.ok(phases.has('give'),[...phases].join(' '));
+});

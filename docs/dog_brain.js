@@ -283,7 +283,8 @@ export function makeDogBrain(model, items) {
   // about, or (backing off) when the two have walked into each other head-on.
   function stepAside(walker,mover,backOff){
     // A dog on its way up to the sofa keeps its run-up: moved off it, it would leap from the wrong spot.
-    if(mover.play||mover.visit||mover.reserved||mover.guidePaused||mover.guideRoute||mover.nextAction==='pair'||
+    const teammate=walker.play?.waitForLane&&mover.play?.watchFetch;
+    if((mover.play&&!teammate)||mover.visit||mover.reserved||mover.guidePaused||mover.guideRoute||mover.nextAction==='pair'||
        !backOff&&(mover.pathIndex<mover.path.length||mover.life))return false;
     const way=walker.path.slice(walker.pathIndex,walker.pathIndex+8);
     // Nearest places first, so only one or two need a path search (one for every cell took 40-60 ms).
@@ -303,6 +304,7 @@ export function makeDogBrain(model, items) {
       best={p,path};break;
     }
     if(!best||!setRoute(mover,best.p,'walk',null,best.path))return false;
+    if(teammate)delete mover.play.heading;
     mover.chaseRetryAt=mover.clock+3;
     if(!backOff)mover.nextAction=null;
     return true;
@@ -594,8 +596,9 @@ export function makeDogBrain(model, items) {
     // Never a deadlock: when nothing else has worked for long, a walking dog
     // squeezes past, sooner when a game is waiting for it. A follower just
     // waits, the owner's next step moves it on.
+    // A ball chase can time out, but must never tunnel through a seated dog.
     const last=a.play?LAST_RESORT/2:LAST_RESORT;
-    if(!a.chase&&a.blocked>last){a.squeezeUntil=a.clock+1.5;return 1;}
+    if(!a.play?.waitForLane&&!a.chase&&a.blocked>last){a.squeezeUntil=a.clock+1.5;return 1;}
     if(a.goal&&a.blocked>.4+a.index*.3&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1;detour(a,other.dog);}
     return 0;
   }
@@ -854,11 +857,11 @@ export function makeDogBrain(model, items) {
     if(!a||!target||!setRoute(a,target,'chase'))return false;
     a.play=token;a.speedTarget=speed;return true;
   }
-  function playHold(id,heading,state='stand'){
+  function playHold(id,heading,state='stand',watchFetch=false){
     const a=playCommand(id);if(!a)return false;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
     if(state==='eat'&&routine?.phase==='meal')a.lastMeal=routine.slot;
-    a.play={heading};a.state=state;a.until=Infinity;return true;
+    a.play={heading,watchFetch};a.state=state;a.until=Infinity;return true;
   }
   // Voice tricks: sit / down hold in place, spin = two little hops 「蹦蹦」 while turning one full circle.
   function playTrick(id,kind){

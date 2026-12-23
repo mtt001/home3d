@@ -241,8 +241,8 @@ export function createDogPlay(){
         break;
       case 'ready':
         if(age>.95){
-          if(!brain.playMove(p.id,goal,145)){stop();break;}
-          if(other)hold(other,landing,'stand');
+          if(!brain.playMove(p.id,goal,145,{polite:true,waitForLane:true})){stop();break;}
+          if(other)brain.playHold(other.id,aim(other,landing),'stand',true);
           set('throw');
         }
         break;
@@ -254,7 +254,7 @@ export function createDogPlay(){
         break;
       case 'pick':
         if(age>.84){
-          if(!brain.playMove(p.id,back,106)){stop();break;}
+          if(!brain.playMove(p.id,back,106,{polite:true,waitForLane:true})){stop();break;}
           if(other)hold(other,back,'sit');
           set('carry');
         }
