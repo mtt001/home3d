@@ -116,40 +116,6 @@ test('on a slope the paws follow the tilted ground',{skip},async()=>{
     assert.ok(deepest>-.5,`${id} grade ${grade}: ${deepest.toFixed(2)} cm`);
   }
 });
-
-test('paws stay on the treads of the building flights, up and down',{skip},async()=>{
-  const C=await import('./building_core.js'),S=await import('./world/journey_stairs.js');
-  const landings=[0,1,2].flatMap(f=>[C.coreLanding(f)?.y,C.CORE.floorHeights[f],C.CORE.floorHeights[f+1]]).filter(Number.isFinite);
-  const floor=(x,z,y)=>S.shoeSurface(x,z,y)??landings.filter(h=>Math.abs(h-y)<60).sort((a,b)=>Math.abs(a-y)-Math.abs(b-y))[0]??y;
-  for(const dir of [1,-1])for(const fps of [60,20]){
-    const {root,update}=await dog('狗-1'),points=dir>0?C.stairRoute(1):[...C.stairRoute(1)].reverse();
-    let seg=0,at=0,phase=0,heading=null,samples=0,under=0;
-    for(let i=0;i<60*fps;i++){
-      at+=60/fps;
-      let a,b,length;
-      for(;seg<points.length-1;){[a,b]=[points[seg],points[seg+1]];length=Math.hypot(b[0]-a[0],b[2]-a[2]);if(at<=length&&length>0)break;at-=length;seg++;}
-      if(seg>=points.length-1)break;
-      const x=a[0]+(b[0]-a[0])*at/length,z=a[2]+(b[2]-a[2])*at/length,y=S.treadFootY(x,z,a[1]+(b[1]-a[1])*at/length)??a[1]+(b[1]-a[1])*at/length;
-      const to=Math.atan2(b[2]-a[2],b[0]-a[0]);heading??=to;
-      heading+=Math.max(-4/fps,Math.min(4/fps,Math.atan2(Math.sin(to-heading),Math.cos(to-heading))));
-      phase=(phase+60*.18/fps)%(2*Math.PI);
-      root.position.y=y;root.rotation.order='YZX';root.rotation.z=0;
-      update(1/fps,{state:'walk',speed:60,x,y:z,heading,phase,pawFloor:(px,pz)=>floor(px,pz,y)});
-      root.updateMatrixWorld(true);
-      if(i<fps*.7)continue;
-      for(const n of ['front-near','front-far','rear-near','rear-far'])root.getObjectByName(n+'-hip').traverse(m=>{
-        if(!m.isMesh||!m.layers.mask||m.userData.dogDetail)return;
-        const p=m.geometry.attributes.position.array,e=m.matrixWorld.elements;let gap=Infinity;
-        for(let j=0;j<p.length;j+=3){const v=[0,1,2].map(k=>p[j]*e[k]+p[j+1]*e[4+k]+p[j+2]*e[8+k]+e[12+k]);
-          if(v[1]<y+45)gap=Math.min(gap,v[1]-floor(v[0],v[2],y));}
-        samples++;if(gap<-1)under++;
-      });
-    }
-    assert.ok(samples>fps*8,'walked the flights');
-    assert.ok(under/samples<.01,`${dir>0?'up':'down'} at ${fps}: ${(under/samples*100).toFixed(1)}% of paw samples inside a step`);
-  }
-});
-
 test('paws step round a walking turn instead of being dragged',{skip},async()=>{
   for(const id of ['狗-1','狗-2']){
     const {T,root,update}=await dog(id),width=id==='狗-1'?24:23;
@@ -187,3 +153,23 @@ test('the faster lowest-point scan gives the same answer as reading every vertex
     }
   }
 });
+
+// Poses on treads (`pawFloor` given) recorded from d03fc3d: the flat-ground changes must not reach them.
+test('on treads the legs, head and tail pose exactly as before the flat-ground changes',{skip},async()=>{
+  const seen=[];
+  for(const [id,speed,grade,turn] of [['狗-1',30,.6,0],['狗-2',30,-.6,0],['狗-1',60,.6,.8],['狗-2',55,-.6,-1.5],['狗-1',10,.4,0]]){
+    const {root,update}=await dog(id);
+    let x=0,z=0,heading=0,phase=0,sum=0,n=0;
+    for(let i=1;i<=240;i++){
+      if(i>80&&i<160)heading+=turn/40;
+      x+=Math.cos(heading)*speed/40;z+=Math.sin(heading)*speed/40;phase=(phase+speed*.18/40)%(2*Math.PI);
+      const now=i>200?0:speed;root.position.y=grade*x;root.rotation.z=0;
+      update(1/40,{state:now?'walk':'stand',speed:now,x,y:z,heading,phase,pawFloor:px=>Math.floor(px/28)*28*grade});
+      root.traverse(o=>{if(o.name.endsWith('-hip')||o.name==='tail'||o.name==='sculpt-head'||o.name==='sculpt-body')
+        for(const v of [...o.position.toArray(),o.rotation.x,o.rotation.y,o.rotation.z,o.scale.y])sum+=v*((n++%97)+1);});
+    }
+    seen.push(Math.round(sum));
+  }
+  assert.deepEqual(seen,GOLDEN);
+});
+const GOLDEN=[763459,1171732,760286,1054886,753658];
