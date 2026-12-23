@@ -110,7 +110,7 @@ export function installJournal(ctx,openButton){
     const reason=quietReason(e.kind,local.getUTCHours()*60+local.getUTCMinutes());
     if(reason){notice(reason);return null;}
     if(!e.command){notice('這筆舊記錄沒有可重演的活動');return null;}
-    if(!ctx.fpv.active&&!ctx.fpv.openLife?.()){notice('請先回到家中');return null;}
+    if(!ctx.fpv.active&&!ctx.fpv.openLife?.()){notice('請先回家');return null;}
     if(ctx.fpv.cameraBlock?.()?.includes('第一人稱'))ctx.fpv.followOwner?.();
     const ticket=ctx.runActivity?.(e.command);
     if(!ticket||ticket.state==='fail'){notice(ticket?.detail||'現在無法開始這個活動');return null;}
