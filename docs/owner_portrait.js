@@ -87,7 +87,10 @@ export function loadPortrait(T){
 // Weight of the scanned smile (mouth corners and cheeks). He rests with a slight one: the owner
 // asked for a kind, relaxed face, so effort takes only a little of it away.
 export const portraitExpression=(joy=0,smile=0,strain=0)=>
-  Math.max(0,Math.min(1,.66+.2*joy+.2*smile-.14*strain));
+  Math.max(0,Math.min(1,.74+.18*joy+.18*smile-.14*strain));
+
+// How far each upper and lower lid rests opened, in shares of a full blink (+x is his left).
+export const EYE_OPEN={right:.18,left:.26};
 
 export function mountPortrait(T,root,source,perform){
   const fit=root.getObjectByName('head-fit'), body=root.getObjectByName('outfit-baked');
@@ -104,7 +107,8 @@ export function mountPortrait(T,root,source,perform){
   material.customProgramCacheKey=()=> 'owner-v7-r5-silver-cap-scalp';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression,capOn});
-    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+    const eyes=`#define EYE_RIGHT ${EYE_OPEN.right.toFixed(2)}\n#define EYE_LEFT ${EYE_OPEN.left.toFixed(2)}\n`;
+    shader.vertexShader=eyes+shader.vertexShader.replace('#include <common>',`#include <common>
       uniform float expression, capOn;
       uniform vec4 life;
       attribute vec3 aBlink, aZone, aSmile;
@@ -118,8 +122,13 @@ export function mountPortrait(T,root,source,perform){
       zone=aZone;
       place=position;
       detail=aDetail;
-      transformed+=aSmile*expression+aBlink*life.y;
-      if(detail.w< -1.5) detail.y=mix(detail.y,.113,life.y);
+      // At rest the lids stand a little open, his left a touch more so the two eyes match; a blink
+      // still closes them completely.
+      float wider=position.x>0.?EYE_LEFT:EYE_RIGHT;
+      float shut=life.y*(1.+wider)-wider;
+      // The scanned smile lifts his left corner a quarter more than his right: evened here.
+      transformed+=aSmile*expression*(1.-.11*clamp(position.x/.05,-1.,1.))+aBlink*shut;
+      if(detail.w< -1.5) detail.y=mix(detail.y,.113,shut);
       if(capOn>.5){   // press the hair flat under the crown of the cap (ellipsoid and rim: avatar_outfit.js)
         vec3 q=(transformed-vec3(0.,.10,.045))/vec3(.4967,.575,.4773);
         float r=length(q),rim=1.36-.13*q.z/max(.001,length(q.xz));
@@ -404,7 +413,7 @@ vec3 portrait(vec3 light){
  light+=vec3(.016,.012,.009)*bell(y-.23,.03)*bell(a-.181,.105);
  float l=(p.x-.006)/.158;
  float l0=abs(l);
- float lp=y+.216+.002*l*l-.0037*bell(ax-.043,.031)-.003*l;
+ float lp=y+.216+.002*l*l-.0037*bell(ax-.043,.031)-.001*l;
  float h=pow(max(0.,1.-l0*l0),.77);
  float top=(.030+.006*bell(ax-.046,.021))*h;
  float bottom=.053*h;
@@ -414,10 +423,10 @@ vec3 portrait(vec3 light){
  light*=mix(vec3(1.),lip,w);
  float seam=lp+.001*sin(47.*p.x)+.001*grain(vec2(94.*p.x,22.*lp));
  light=mix(light,vec3(.074,.018,.015),bell(seam,.0066)*.837*(1.-smoothstep(.83,1.075,l0)));
- float parted=bell(p.x-.052,.054);
+ float parted=bell(p.x-.006,.072);
  float smileGap=bell(seam-.0004,.0052)*parted;
  vec3 tooth=vec3(.69,.478,.383)*(.86+.14*cos(185.*p.x-.27));
- light=mix(light,tooth,.328*smileGap);
+ light=mix(light,tooth,.38*smileGap);
  light*=1.-.284*bell(ax-.155,.021)*bell(y+.216,.010);
  light*=1.-.105*bell(ax-.171,.013)*bell(y+.205,.024);
  light*=1.+.123*grain(p*vec2(236.,31.))*w;
@@ -478,7 +487,7 @@ vec3 portrait(vec3 light){
  light+=vec3(.014,.009,.009)*bell(y+.086,.016)*bell(ax-.006,.023);
  light+=vec3(.106,.094,.091)*bell(y+.058,.0046)*bell(ax-.001,.0072);
  light+=vec3(.024,.011,.009)*bell(y+.19,.027)*bell(ax,.050);
- light+=vec3(.077,.049,.029)*bell(lp-.0004,.005)*bell(p.x-.051,.046);
+ light+=vec3(.050,.032,.019)*bell(lp-.0004,.005)*bell(ax-.043,.046);
  light*=1.-.092*bell(ax-.141,.03)*bell(y+.260,.103);
  light*=1.-.044*bell(ax-.176,.075)*bell(y+.217,.035);
  light+=vec3(.033,.017,.012)*bell(y+.21,.045)*bell(ax-.135,.036);
@@ -488,16 +497,18 @@ vec3 portrait(vec3 light){
  light*=1.-.15*bell(ax-.1,.034)*bell(y+.261,.022);
  light*=mix(vec3(1.),vec3(1.,.905,.89),bell(a-.08,.121)*bell(y+.312,.033));
  light*=1.-.123*bell(y+.333,.11)*smoothstep(.07,.31,grain(uv*384.+sun*.3));
- light+=vec3(.073,.044,.037)*bell(lp+.003,.0034)*bell(p.x-.057,.038);
+ light+=vec3(.047,.029,.024)*bell(lp+.003,.0034)*bell(ax-.048,.038);
  light+=vec3(.031,.024,.026)*bell(ax,.06)*bell(lp+.03,.0061)*(.89+grain(uv*216.));
  float jaw=bell(y+.324,.107)*(.58+.22*bell(ax,.16))+.6*bell(y+.174,.031)*bell(ax,.142);
  light*=mix(vec3(1.),vec3(.927,.939,.947),jaw);
  light*=1.-.14*jaw*smoothstep(.15,.46,grain(uv*403.))*fine;
  light*=mix(vec3(1.),vec3(.975,.968,.975),.68*bell(a-.207,.254)*bell(y-.003,.32));
  // Cool shadow from the hair roots gently breaks up the hairline.
- float rootEdge=(p.x>0.?y+.94*p.x-.673:y-.53*p.x-.521);
+ // The two sides of the hairline meet in a soft turn under the parting, not in a step at the middle.
+ float parting=smoothstep(-.09,.09,p.x);
+ float rootEdge=mix(y-.53*p.x-.521,y+.94*p.x-.673,parting);
  float rootZone=smoothstep(.282,.476,y)*smoothstep(.129,.206,detail.z);
- float recede=p.x>0.?y+.930*p.x-.65:y-.531*p.x-.486;
+ float recede=mix(y-.531*p.x-.486,y+.930*p.x-.65,parting);
  light*=1.-.145*bell(recede,.043)*smoothstep(.247,.38,y);
  light*=mix(vec3(1.),vec3(.81,.818,.84),smoothstep(-.012,.029,recede+.006*grain(uv*71.))*smoothstep(.34,.476,y));
  light*=1.-.065*bell(p.x-.134,.042)*bell(y-.436,.08);
