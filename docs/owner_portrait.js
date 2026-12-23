@@ -546,6 +546,12 @@ vec3 whiten(vec3 dark,vec3 exposure){
   float line=step(1.-share,n)*(1.-smoothstep(.2,.45,abs(across)));
   line*=smoothstep(-.1,.25,grain(vec2(place.x*23.,floor(row))));   // broken into short hairs
   float white=mix(share*.45,line,near);
+  // At room distance single hairs vanish, so a few grey locks stand at the temples: broad enough to
+  // be seen, few and broken so that the rest stays dark and nothing looks dusted over.
+  float lock=(place.z+.5*place.y+.012*sin(17.*place.x+11.*place.y))*85.+.9*sin(9.*place.x);
+  float streak=step(.66,lattice(vec2(floor(lock),41.)))*(1.-smoothstep(.06,.3,abs(fract(lock)-.5)))
+    *smoothstep(-.3,.3,grain(vec2(place.y*9.+place.x*13.,floor(lock))));
+  white=max(white,side*streak*.62);
   return mix(dark,vec3(.34,.32,.3),.62*white)*exposure;
 }
 `;
