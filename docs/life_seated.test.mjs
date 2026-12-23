@@ -127,6 +127,8 @@ test('on the real avatar: he moves, gently; feet do not slide; the free hand sta
       }
       // Sideways travel of a foot, beyond what the plain pose does, only with the foot raised.
       for (const n of ['footl', 'footr']) {
+        if (f.at[n].y < 5 && was.at[n].y < 5)
+          assert.ok(Math.hypot(f.at[n].x - was.at[n].x, f.at[n].z - was.at[n].z) < .002, id + ' planted shoe at ' + f.t);
         const own = Math.hypot(f.at[n].x - was.at[n].x - (c.at[n].x - wasCalm.at[n].x), f.at[n].z - was.at[n].z - (c.at[n].z - wasCalm.at[n].z));
         if (own > .05) assert.ok(f.at[n].y - c.at[n].y > .4, `${id} ${n} slides ${own.toFixed(2)} cm at ${f.t}`);
       }

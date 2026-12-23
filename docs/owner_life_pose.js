@@ -55,7 +55,7 @@ const HANDWORK=new Set(['balcony','brew','coffee','bowls']);   // not feed: its 
 // Elbow shape per hand (12/23): only the elbow moves here, so the forearm lines up with the
 // hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
-  coffeeL:[.9,-.06,.34],coffeeR:[-.15,-.12,0],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
+  coffeeL:[.9,-.06,.38],coffeeR:[-.15,-.12,0],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
   feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],
 };
 
@@ -197,7 +197,7 @@ export function lifeRig(T,root,arms,model){
     }
     // Meet the rising cup halfway, before solving the rim from the lip.
     if(counter&&spine&&ELBOW.coffeeR){
-      const nod=.155*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
+      const nod=.205*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
       arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-nod));
     }
     const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
@@ -230,7 +230,7 @@ export function lifeRig(T,root,arms,model){
     // The dispenser waits low and a little beyond a straight arm: he stoops
     // for it, so the hand meets it wherever the idle sway has his shoulders.
     const low=grip||(id==='feed'&&grasp(pose,1,points[1]));
-    const bend=low ? (counter?.235:.17)*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
+    const bend=low ? (counter?.28:.17)*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
     if(spine&&bend){
       target.set(1,0,0).applyQuaternion(root.quaternion);
       arms.turn(spine,lean.setFromAxisAngle(target,-bend*weight));
@@ -308,7 +308,9 @@ export function lifeRig(T,root,arms,model){
       const holding=!i&&support&&support.weight>0;
       const palmWeight=holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1;
       const elbow=ELBOW[i?id+'R':id+'L'];
-      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*elbow[1]:i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]:i?0:(milk?.relaxL??0)});
+      // Keep the free elbow in until the palm rotates to support the cup.
+      const braceCup=counter&&!i?drink.brace:1;
+      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*(elbow[1]-.16*(1-braceCup)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup:i?0:(milk?.relaxL??0)});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);

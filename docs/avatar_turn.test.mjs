@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const modulePath = process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE;
 const skip = !modulePath && 'Set HOME3D_THREE_MODULE';
-const DT = 1/30, BODY = 6.8, NECK = 8.2;   // degrees a frame: about 200 and 240 degrees a second
+const DT = 1/30, BODY = 140 * DT, NECK = 8.2;   // degrees a frame: at most 140 and about 240 degrees a second
 const deg = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.dot(b)))) * 180 / Math.PI;
 
 test('a sharp new heading turns the body and the head at a human speed, and starts at once', {skip}, async () => {
@@ -92,4 +92,20 @@ test('the neck eases a snapped head pose and leaves small movements alone', {ski
     last = now;
   }
   assert.ok(Math.abs(last - 1.2 * 180 / Math.PI) < .01, 'and arrives');
+});
+
+test('a turn from rest builds speed and brakes below 140 degrees per second', async () => {
+  const {createHipTurn} = await import('./avatar_pivot.js');
+  for (const onFeet of [true, false]) for (const fps of [20, 30, 60]) {
+    const turn = createHipTurn();
+    let gap = Math.PI, peak = 0;
+    for (let i = 0; i < 2 * fps; i++) {
+      const step = turn(gap, 1 / fps, onFeet);
+      const rate = Math.abs(step * fps);
+      if (!i || gap < .05) assert.ok(rate < 1.3);
+      peak = Math.max(peak, rate);
+      gap -= step;
+    }
+    assert.ok(peak < 140 * Math.PI / 180 && Math.abs(gap) < .001);
+  }
 });

@@ -1097,13 +1097,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       // Turn to the returning dog without dragging the viewer's camera.
       const desired=toyFacing??yaw, heading=stopHeading??yaw;
       const turnToDog=Math.atan2(Math.sin(desired-heading),Math.cos(desired-heading));
-      stopHeading=heading+clamp(turnToDog*(1-Math.exp(-10*dt)),-3.8*dt,3.8*dt);
+      stopHeading=heading+clamp(turnToDog*(1-Math.exp(-10*dt)),-2.38*dt,2.38*dt);
     }
     // Petting: only his body turns to her, the camera's heading is the viewer's.
     const petFace=playActor?.gesture?.face;
     if(Number.isFinite(petFace)&&!walking&&!events.isSeated()){
       const from=petYaw??lastAvatarPoint?.yaw??yaw, gap=Math.atan2(Math.sin(petFace-from),Math.cos(petFace-from));
-      petYaw=from+clamp(gap*(1-Math.exp(-8*dt)),-3.8*dt,3.8*dt);
+      petYaw=from+clamp(gap*(1-Math.exp(-8*dt)),-2.38*dt,2.38*dt);
     }else petYaw=null;
     const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};

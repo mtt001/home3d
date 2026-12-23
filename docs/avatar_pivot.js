@@ -3,16 +3,15 @@
 // Keep the camera responsive even while the person is transferring weight.
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
-// Walking off, sitting down or changing task he turns at about 200 degrees a second at most,
-// easing in and out. (The route and stick tests in tests/ need this much to set off in time.)
-const TURN_SPEED = 3.5, TURN_GRIP = 36;
+// At normal speed take a little over a second for a half turn, with a soft start and stop.
+const TURN_SPEED = 2.38, TURN_GRIP = 17;
 
 export function createHipTurn() {
   let speed = 0;
   return (delta, dt, onFeet, rate = 1) => {
     if (dt <= 0) { speed = 0; return 0; }
     if (!onFeet) {
-      const want = clamp(delta * 16, -TURN_SPEED, TURN_SPEED) * rate;
+      const want = clamp(delta * 10, -TURN_SPEED, TURN_SPEED) * rate;
       speed += clamp(want - speed, -TURN_GRIP * rate * dt, TURN_GRIP * rate * dt);
       // Never swing past where he is going.
       if (speed * delta > 0 && Math.abs(speed * dt) > Math.abs(delta)) { speed = 0; return delta; }
@@ -25,8 +24,8 @@ export function createHipTurn() {
     // continuous, including when the owner reverses direction.
     const settle = 1 - clamp(Math.abs(delta) / .175, 0, 1);
     const aim = 1 - Math.exp(-dt * (9 + 13 * settle * settle));
-    const requested = clamp(delta, -.48, .48) * aim / dt;
-    const limit = 48 * dt;
+    const requested = clamp(delta * aim / dt, -TURN_SPEED, TURN_SPEED);
+    const limit = TURN_GRIP * dt;
     speed += clamp(requested - speed, -limit, limit);
     return speed * dt;
   };

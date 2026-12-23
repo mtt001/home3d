@@ -351,7 +351,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const leg = [0, 1].map((i) => ({
     thigh: i ? parts.thighR : parts.thighL, shin: i ? parts.shinR : parts.shinL, foot: i ? parts.footR : parts.footL,
     sign: i ? -1 : 1, thighAxis: new THREE.Vector3(), shinAxis: new THREE.Vector3(), restX: 0, thighLen: 1, shinLen: 1,
-    contact: 1, rise: 0, heel: 0, toe: 0, roll: 0, stepLift: 0, lastPhase: -1, q: -1, strike: new THREE.Vector3(),
+    seatMark: new THREE.Vector3(), grounded: false, touch: new THREE.Vector3(), contact: 1, rise: 0, heel: 0, toe: 0, roll: 0, stepLift: 0, lastPhase: -1, q: -1, strike: new THREE.Vector3(),
     plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0, pivot: false, stepTime: 0, pivotLift: 0, stepRate: 0,
     target: new THREE.Vector3(), clip: new THREE.Vector3(), oldThigh: new THREE.Quaternion(), oldShin: new THREE.Quaternion()
   }));
@@ -731,6 +731,20 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       heelLift[i] = l.heel;
       l.stepArc = idle * idleY / total;
       l.target.set((level * walkX + idle * l.plant.x) / total, floorY + (level * walkY + idle * idleY) / total, (level * walkZ + idle * l.plant.z) / total);
+      // The swing can touch down one frame before phase wraps. Keep that
+      // first contact through the change of stride or heading at the corner.
+      const low = flat && !tread && !footing && !reset && (support || settle) && l.target.y <= floorY + .5;
+      if (low && l.grounded) {
+        const dx = l.touch.x - l.target.x, dz = l.touch.z - l.target.z;
+        const lock = Math.min(1, 6 / (Math.hypot(dx, dz) || 1));
+        l.target.x += dx * lock; l.target.z += dz * lock;
+        if (support && l.q < .36) l.strike.copy(l.target);
+      }
+      if (low) {
+        l.touch.copy(l.target);
+        if (settle && l.swing < 0) l.plant.copy(l.target);
+      }
+      l.grounded = low;
       // Each shoe stands on the tread under it; hips, knee and ankle are then solved to that height like any other.
       let goal = 0;
       if (tread) {
@@ -853,6 +867,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
     saveRest(); sitSaved = true;
+    const planted = sitLast === 1 && w === 1;
     const down = hasStood && w >= sitLast; sitLast = w;
     root.updateMatrixWorld(true);
     inverseModel.copy(model.matrixWorld).invert();
@@ -886,6 +901,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const l = leg[i];
       l.target.lerp(vTmp.copy(held.at[i]).setY(floorY), held.w); l.clip.lerp(vTmp, held.w);
     }
+    // Save each landing before the ankle gestures. Neither the idle clip nor
+    // releasing a seat reservation should drag a planted shoe along the floor.
+    for (const l of leg) {
+      if (planted && l.target.distanceToSquared(l.seatMark) < 36) l.target.copy(l.seatMark);
+      else l.seatMark.copy(l.target);
+    }
     // Now and then a foot moves a little: lifted, carried and set down.
     if (ease?.seatK > 0 && held.w <= 0) for (let i = 0; i < 2; i++) {
       const l = leg[i], j = l.sign > 0 ? 0 : 1, cm = ease.seatK * unit / CM_PER_MODEL;
@@ -909,7 +930,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.thigh.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][0], (1 - w) * (1 - held.w)));
       l.shin.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][1], (1 - w) * (1 - held.w)));
     });
-    for (const l of leg) { l.plant.copy(l.target); l.plantYaw = root.rotation.y; l.swing = -1; l.pivotLift = 0; }
+    for (const l of leg) { l.grounded = false; l.plant.copy(l.target); l.plantYaw = root.rotation.y; l.swing = -1; l.pivotLift = 0; }
     plantReady = true; lastClock = clock;
     root.updateMatrixWorld(true);
     return true;

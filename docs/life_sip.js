@@ -29,7 +29,7 @@ export function sipPose(T, root, head) {
     const beat = t % 7;
     const lift = pulse(beat, 1.55, 5.55, 1.35);
     // Tip gradually on the way up so the wrist need not fold at the lip.
-    const angle = 0.59 * pulse(beat, 2.07, 5.03, 0.85);
+    const angle = 0.59 * pulse(beat, 1.97, 5.03, 0.85);
     tilt.setFromAxisAngle(axis, angle);
     // Lower lip centre of the fitted Home3D portrait, in Head bind units.
     root.worldToLocal(head.localToWorld(lip.set(0, 0.0103, 0.254)));
@@ -42,7 +42,8 @@ export function sipPose(T, root, head) {
     hand[2] = 110 + (lip.y - 110) * lift;
     const brace = pulse(beat, 1.42, 6.2, 0.8);
     offset.set(-14, -9 + 2 * pulse(beat, 2.12, 5.55, 0.4), 0).applyQuaternion(tilt);
-    hands[0][0] = -20;
+    hands[0][0] = -15;
+    hands[0][1] += 6;
     hands[0][2] -= 8;
     const support = [hand[0] + offset.x, hand[1] - offset.z, hand[2] + offset.y];
     for (let j = 0; j < 3; j++) hands[0][j] += (support[j] - hands[0][j]) * brace;
