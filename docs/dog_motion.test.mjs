@@ -1,11 +1,10 @@
-// Stopping and cornering keep the paws on the floor, a walk eases before it ends,
+// Stopping and cornering keep the paws on the floor, a paw that is down stays put,
 // and a dog is out of breath after a run.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {makeDogRig,DOG_SCULPT} from './dog_rig.js';
-import {makeDogBrain} from './dog_brain.js';
 
 const modulePath=process.env.HOME3D_THREE_MODULE;
 const skip=!modulePath&&'Set HOME3D_THREE_MODULE to a Three.js module path';
@@ -73,18 +72,6 @@ test('out of breath after a sprint, then quiet again; a stroll does not pant',{s
   assert.equal(panting(),false);
 });
 
-test('a walk slows before it ends instead of stopping at full stride',()=>{
-  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
-  const brain=makeDogBrain(model,model.furniture);
-  const last={},ends=[];
-  for(let i=0;i<30*300;i++)for(const p of brain.update(1/30)){
-    if(last[p.id]>5&&!(p.speed>0)&&p.state!=='chase')ends.push(last[p.id]);
-    last[p.id]=p.state==='walk'?p.speed:0;
-  }
-  assert.ok(ends.length>5);
-  const mean=ends.reduce((a,b)=>a+b,0)/ends.length;
-  assert.ok(mean<35,`mean speed at the last step ${mean.toFixed(1)}`);
-});
 
 // Time-averaged travel of a paw while it is down (visible toes within 8 mm of the ground), cm/s.
 async function slide(id,fps,speed,grade=0){

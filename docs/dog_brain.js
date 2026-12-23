@@ -675,7 +675,7 @@ export function makeDogBrain(model, items) {
     if (!path.length) { const goalCell = nearestFree(point); if (goalCell) path = [goalCell]; }
     agent.goal = { ...point, face, state };
     agent.path = path; agent.pathIndex = 0; agent.state = state; agent.routeFailed = false;
-    agent.speedTarget = state === 'walk' ? 55 + agent.random() * 14 : state === 'chase' ? (agent.guideTarget ? 170 : 68 + agent.random() * 10) : 0;
+    agent.speedTarget = state === 'walk' ? 50 + agent.random() * 14 : state === 'chase' ? (agent.guideTarget ? 170 : 68 + agent.random() * 10) : 0;
     return true;
   }
   function startCycle(agent, guaranteeWalk = false) {
@@ -1311,20 +1311,11 @@ export function makeDogBrain(model, items) {
       if (a.pathIndex < a.path.length) {
         // Ease into acceleration and round off the turn without changing
         // waypoints or advancing phase independently of actual travel.
-        // Ease off into a sharp corner and before the last step, so a walk
-        // does not stop dead or swing round at full stride. Games keep their pace.
-        let pace=a.speedTarget;
-        if(!a.play&&!a.chase&&a.goal&&!agents.some(b=>b!==a&&Math.hypot(b.item.x-a.item.x,b.item.y-a.item.y)<60)){
-          const p=a.path[a.pathIndex];
-          const off=Math.abs(wrap(Math.atan2(p.y-a.item.y,p.x-a.item.x)-(a.item.angle||0)));
-          pace*=clamp(1.45-off*.5,.7,1);
-          if(a.pathIndex===a.path.length-1)pace=Math.min(pace,Math.max(22,Math.hypot(p.x-a.item.x,p.y-a.item.y)*4));
-        }
         if(expressive){
-          const want=(pace-a.speed)*(pace<a.speed?9:3.2);
+          const want=(a.speedTarget-a.speed)*3.2;
           a.acceleration=((a.speed>0?a.acceleration:0)||0)*Math.exp(-dt*13)+want*(1-Math.exp(-dt*13));
-          a.speed=clamp(a.speed+a.acceleration*dt,0,Math.max(a.speed,pace));
-        }else a.speed += (pace - a.speed) * Math.min(1, dt * (pace<a.speed?8:2.8));
+          a.speed=clamp(a.speed+a.acceleration*dt,0,Math.max(a.speed,a.speedTarget));
+        }else a.speed += (a.speedTarget - a.speed) * Math.min(1, dt * 2.8);
         // Pivot before a sharp reversal (especially after picking up the ball).
         const next=a.path[a.pathIndex];
         if(a.play&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
