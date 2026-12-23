@@ -3,7 +3,7 @@
 // the clock reaches a new one. In between he picks something else every few minutes, never the same twice running.
 export const IDLE_START=180;
 const quiet=h=>h>=21||h<6;            // no workout and no ball games while the neighbours sleep
-const inBed=h=>h>=22.5||h<6.25;       // teeth, lights out and waking up keep their fixed times
+const inBed=h=>h>=21.75||h<6.25;      // teeth at 21:45, lights out at 22:00       // teeth, lights out and waking up keep their fixed times
 const FREE=[
   {id:'tv',label:'看電視 Watching TV',time:200},
   {id:'pad',label:'看 iPad Browsing the iPad',time:180},
@@ -67,7 +67,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
       }
       left-=dt;
       if(!job.busy()){take(next());return;}
-      if(left<=0&&waiting===1){waiting=2;job.stop();}
+      if((left<=0||quiet(hour()))&&waiting===1){waiting=2;job.stop();}   // nothing lively runs past 21:00
     }
   };
 }

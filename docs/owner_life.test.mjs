@@ -35,7 +35,7 @@ import {day,scheduled,station,createLife,looking,opensInLife} from './owner_life
 import {createNav} from './fpv_nav.js';
 const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const nav=createNav(M,()=>M.furniture);
-const hours='sleep sleep sleep sleep sleep sleep coffee coffee read read desk desk desk desk water water stretch cook cook eat tv tv tv sleep'.split(' ');
+const hours='sleep sleep sleep sleep sleep read coffee coffee read read desk desk desk desk water water stretch cook cook eat tv tv sleep sleep'.split(' ');
 test('Taipei day including UTC rollover',()=>{
   hours.forEach((id,h)=>assert.equal(scheduled(Date.UTC(2026,11,20,h-8,59))[1],id));
 });

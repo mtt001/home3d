@@ -2,10 +2,16 @@
 import { coffeeTargets } from './kitchen_coffee.js';
 export const extendedLife = new URLSearchParams(globalThis.location?.search).get('life') !== 'classic';
 export const additions = [
-  [6, 'wake', '早安 Wake up together'],
+  // Owner 12/24: up alone and quietly at 05:30; the dogs sleep until 06:00. `dawn` keeps the lamps
+  // low, `alone` leaves the dogs where they are, `from` starts the 06:00 greeting already sitting up.
+  [5.5, 'wake', '起床 Up quietly', {alone: true, dawn: true}],
+  [5 + 32 / 60, 'brush', '晨間盥洗 Wash up', {dawn: true}],
+  [5 + 40 / 60, 'coffee', '喝咖啡 Coffee time', {dawn: true}],
+  [5 + 50 / 60, 'desk', '晨間閱讀 Morning reading', {dawn: true}],
+  [6, 'wake', '早安 Wake up together', {from: 5}],
   [6.25, 'brew', '手沖咖啡 Pour-over'],
   [6.5, 'coffee', '喝咖啡 Coffee time'],
-  [22.5, 'brush', '睡前刷牙 Brush teeth'],
+  [21.75, 'brush', '睡前刷牙 Brush teeth'],
   [7, 'fridge', '拿鮮奶 Milk from the fridge'],
   [11.5, 'bowls', '拌狗狗鮮食 Mix the dog bowls'],
   [12, 'feed', '準備狗狗午餐 Fill the bowls'],

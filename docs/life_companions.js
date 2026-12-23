@@ -63,13 +63,18 @@ function exchange(a, other, slot, peer) {
 
 export function companions(agents, move, end, bowlFor, bedOf) {
   const slots = new Map();
-  function step(owner, dt) {
+  function step(owner, dt, asleepTime = false) {
     const id = extendedLife && Number.isFinite(owner?.t) ? owner.id : null;
     const bed = id === 'sleep' ? bedOf?.(owner.itemId) : null;
     for (const a of agents) {
       const key = a.item.id;
-      // Off the bed when he gets up, and for a newer spoken command.
-      if (a.visit?.bed && (!bed || (a.play && a.play !== a.visit.token))) a.visit.leaving = true;
+      // Off the bed when he gets up in the day, and for a newer spoken command. From 21:00 to
+      // 06:00 they sleep on, unless he comes to sit on that very seat or fills their bowls.
+      const sleepOn = asleepTime && id !== 'feed' &&
+        !(owner && owner.itemId === a.visit?.itemId && id !== 'sleep' && !owner.alone);
+      if (a.visit?.bed && ((!bed && !sleepOn) || (a.play && a.play !== a.visit.token))) a.visit.leaving = true;
+      // 06:00: a dog still asleep elsewhere on the sofa gets down to greet him too.
+      if (id === 'wake' && !owner.alone && a.visit && !a.visit.bed && !a.visit.chair && !a.asked) a.visit.leaving = true;
       // Anyone else up there, or on the way, makes room before he lies down.
       if (bed && a.visit && !a.visit.bed) a.visit.leaving = true;
       if (bed && a.reserved) {
@@ -78,8 +83,8 @@ export function companions(agents, move, end, bowlFor, bedOf) {
         a.state = 'idle';
       }
       let slot = slots.get(key);
-      const night = id === 'sleep' || id === 'wake';
-      const requested = night || id === 'feed' || (id === 'read' && key === '狗-2');
+      const night = id === 'sleep' || (id === 'wake' && !owner.alone);
+      const requested = night || id === 'feed' || (id === 'read' && key === '狗-2' && !asleepTime);
       if (slot && (!requested || id !== slot.id || slot.token !== a.play)) {
         end(slot.token);
         slots.delete(key);
