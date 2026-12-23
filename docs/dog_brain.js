@@ -101,7 +101,7 @@ export function makeDogBrain(model, items, options={}) {
     if(routine&&routine.phase!=='active'&&bout)endBout();
     // A free-roam trip to the bowl may already be under way at switch-on.
     for(const a of agents){
-      if(routine?.phase==='meal'&&a.state==='eat')a.lastMeal=routine.slot;
+      if(routine?.phase==='meal'&&a.state==='eat'&&!a.play?.drink)a.lastMeal=routine.slot;
       if(a.nextAction==='eat')a.mealSlot=routine?.phase==='meal'?routine.slot:null;
     }
   }
@@ -895,7 +895,24 @@ export function makeDogBrain(model, items, options={}) {
     const a=playCommand(id);if(!a)return false;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
     if(state==='eat'&&routine?.phase==='meal')a.lastMeal=routine.slot;
-    a.play={heading,watchFetch};a.state=state;a.until=Infinity;return true;
+    // 'drink' is the same head-in-the-bowl pose, and no meal.
+    a.play={heading,watchFetch,drink:state==='drink'};a.state=state==='drink'?'eat':state;a.until=Infinity;return true;
+  }
+  // A way the grid does not cover (the bathroom, dog_bath.js): walk the grid to `entry`, then the given points.
+  function playGo(id,entry,then,speed,token={}){
+    const a=playCommand(id);if(!a)return false;
+    const to=entry&&playPoint(entry),first=to?findPath(a.item,to):[];
+    if(to&&!first.length&&Math.hypot(a.item.x-to.x,a.item.y-to.y)>30)return false;
+    a.path=[...first,...then.map(p=>({x:p.x,y:p.y}))];a.pathIndex=0;a.goal=null;
+    a.speed=0;a.speedTarget=speed;a.state='walk';a.until=Infinity;a.play=token;return true;
+  }
+  // Change how a held dog waits, keeping the caller's token. `act` is a clip such as 'shake', timed from now.
+  function playPose(token,{state,heading,act}){
+    const a=agents.find(d=>d.play===token);if(!a)return false;
+    if(state&&a.pathIndex>=a.path.length)a.state=state;
+    if(heading!==undefined)token.heading=heading;
+    if(act!==undefined){token.act=act;token.since=a.clock;}
+    return true;
   }
   // Voice tricks: sit / down hold in place, spin = two little hops 「蹦蹦」 while turning one full circle.
   function playTrick(id,kind){
@@ -1296,6 +1313,7 @@ export function makeDogBrain(model, items, options={}) {
       pose.activity=a.life?.kind;
       pose.focus=a.life?.target;
       pose.actionTime=a.life?.start==null?0:a.clock-a.life.start;
+      if(a.play?.act){pose.activity=a.play.act;pose.actionTime=a.clock-a.play.since;}
       if(!exercise&&workout?.land?.(pose,dt))continue;
       if(a.asked&&!(a.clock<a.want)&&!a.visit&&!a.reserved)a.asked=false;
       const sofaBlocked=a.asked?exercise||!room||room.busy||bout||agents.some(b=>held(b)||b.guidePaused||b.guideTarget||b.guideRoute):blocked;
@@ -1409,5 +1427,5 @@ export function makeDogBrain(model, items, options={}) {
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){if(room?.hour>=21||room?.hour<6)return false;const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
-    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,playPoint,playMove,playHold,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,playPoint,playMove,playHold,playGo,playPose,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

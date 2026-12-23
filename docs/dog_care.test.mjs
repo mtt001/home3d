@@ -66,7 +66,7 @@ test('a whole scene ends by itself inside 40 s, frees the dogs and resumes',()=>
     assert.ok(!w.care.active);
     assert.equal(seen.at(-1),'drink');
     assert.ok(w.care.elapsed<40,'took '+w.care.elapsed);
-    assert.ok(w.poses.every(d=>!d.token&&d.log.includes('eat')));
+    assert.ok(w.poses.every(d=>!d.token&&d.log.includes('drink')));
     assert.equal(w.resumed,1);
   }
 });
@@ -110,6 +110,10 @@ test('typed and spoken words',()=>{
   assert.deepEqual(one('幫瑪吉擦腳'),[['wipe',0]]);
   assert.deepEqual(one('擦腳'),[['wipe',2]]);
   assert.deepEqual(one('兩隻狗梳毛'),[['groom',2]]);
+  assert.deepEqual(one('幫瑪吉洗澡'),[['bath',0]]);
+  assert.deepEqual(one('幫莎拉洗個澡'),[['bath',1]]);
+  assert.deepEqual(one('莎拉吹乾'),[['dry',1]]);
+  assert.deepEqual(one('幫瑪吉吹毛'),[['dry',0]]);
   assert.equal(intent('幫莎拉梳一梳毛').say,'莎拉梳毛');
   assert.equal(intent('瑪吉的腳擦一擦').say,'瑪吉擦腳');
 });
@@ -126,4 +130,33 @@ test('he finishes a workout before going to the dogs, and says why when he canno
     assert.equal(t.state,windDown<25?'done':'fail',t.detail);
     if(windDown>25)assert.match(t.detail,/運動收操/);
   }
+});
+
+// Real brain: the 喝水 that closes care is not a meal (audit finding 8).
+import {readFileSync} from 'node:fs';
+import {makeDogBrain} from './dog_brain.js';
+test('drinking after care in a meal window does not use up the meal',()=>{
+  const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const brain=makeDogBrain(m,m.furniture.map(f=>({...f})));brain.setLivingRoom({hour:7});
+  brain.setRoutine(new Date('2026-12-24T07:10:00+08:00'));
+  brain.update(.1);
+  const owner={...KNEEL,yaw:0};let goal=null;
+  const fpv={get playOwner(){return {...owner};},get walkPath(){return goal?[goal]:null;},walkOwner(p){goal=p;return ()=>{goal=null;};},
+    stopOwner(){},setPlayActor(){}};
+  const care=createCare({fpv,brain:()=>brain,groups:new Map()});
+  assert.equal(care.start('home',{resume:false}),'');
+  const drank=new Set();
+  for(let i=0;i<1500&&care.active;i++){
+    brain.update(.1);if(goal){Object.assign(owner,goal);goal=null;}care.tick(.1);
+    if(care.stepId==='drink')for(const d of brain.poses)if(d.state==='eat')drank.add(d.id);
+  }
+  assert.ok(!care.active&&drank.size,'they never got to the bowls');
+  // Away from the bowls and let go: a dog still owed her meal turns straight back for it.
+  brain.setRoutine(new Date('2026-12-24T07:12:00+08:00'));
+  IDS.forEach((id,i)=>assert.ok(brain.playMove(id,{x:760+i*70,y:250},120,{})));
+  for(let i=0;i<300&&!brain.poses.every(d=>d.playArrived);i++)brain.update(.1);
+  brain.playEnd();
+  const fed=new Set();
+  for(let i=0;i<250;i++){brain.update(.1);for(const d of brain.poses)if(d.state==='eat')fed.add(d.id);}
+  assert.deepEqual([...fed].sort(),IDS,'a dog was counted as fed by drinking');
 });

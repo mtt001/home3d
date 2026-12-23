@@ -91,6 +91,7 @@ test('the examples in the plan',()=>{
   assert.equal(tokens('洗完碗去澆花然後看電視'),'wash balcony tv');
   assert.equal(tokens('先餵兩隻狗再自己吃飯'),'meal:B eat');
   assert.equal(tokens('幫瑪吉梳毛順便擦腳'),'groom:M wipe:M');
+  assert.equal(tokens('幫瑪吉洗澡然後吹乾'),'bath:M dry:M');
 });
 
 test('chatter and one-command sentences are no chain',()=>{

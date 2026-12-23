@@ -229,6 +229,7 @@ export function installMenu(ctx,controls,project){
       for(const [key,label] of Object.entries(dogWords))row(label,()=>{
         send(dogText(key,dog));
       });
+      for(const [kind,label] of [['bath','洗澡'],['dry','吹毛']])row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
       row('狗狗記憶',()=>showDogMemory());
       row('帶路',()=>{if(indoors())original('people','.dog-guide .toggle');});
       row('玩具與聲音',()=>original('people','[aria-controls=dogActions]'));
