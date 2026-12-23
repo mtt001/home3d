@@ -121,6 +121,9 @@ export function dogCome(step,ctx,ticket){
     return {x:owner.x+Math.cos(ahead)*55-Math.sin(ahead)*side,y:owner.y+Math.sin(ahead)*55+Math.cos(ahead)*side};
   });
   if(goals.length>1&&b.playPoint)goals[1]=beside(b,goals[0],goals[1]);
+  // One called while the other already lies on that spot: stop beside her, not inside her.
+  const other=goals.length===1&&b.playPoint&&b.poses.find(p=>p.id!==dogs[0]);
+  if(other)goals[0]=beside(b,other,goals[0]);
   const jobs=dogs.map((id,i)=>{
     const token={come:true};   // called to him: she stays, also in his way
     return b.playMove(id,goals[i],95,token)?{id,token,sat:null}:null;

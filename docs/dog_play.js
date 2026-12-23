@@ -131,10 +131,13 @@ export function createDogPlay(){
       const move=Math.abs(dist(owner,target)-PET_REACH)>10&&seat&&Math.abs(dist(owner,seat)-PET_REACH)<10;
       const spot=move?seat:target;
       // The other one waits beside them, out from under his legs.
-      const mate=dogs.find(p=>p.id!==target.id);
+      const mate=brain.poses.find(p=>p.id!==target.id&&visible(p.id));
       if(mate&&dist(mate,owner)<170){
-        const wait=dist(mate,spot)>52&&dist(mate,owner)>55?null:spots([spot])[0];
-        if(wait?brain.playMove(mate.id,wait,90,{polite:true}):brain.playHold(mate.id,aim(mate,owner),'down'))pack.push(mate);
+        const clear=dist(mate,spot)>52&&dist(mate,owner)>55;
+        // Never left lying where the other is about to sit.
+        let went=false;
+        if(!clear)for(const wait of spots([spot]))if(went=brain.playMove(mate.id,wait,90,{polite:true}))break;
+        if(went||brain.playHold(mate.id,aim(mate,owner),'down'))pack.push(mate);
       }
       soloPet=true;
       if(move&&brain.playMove(target.id,seat,80,{polite:true}))set('come');
