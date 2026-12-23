@@ -19,6 +19,25 @@ function panorama(T) {
   return map;
 }
 
+// Indoors only. ACES greyed the white walls and crushed the dark floor, so use
+// a neutral shoulder (after Khronos PBR Neutral): colours stay as painted until
+// the highlights, which roll off instead of clipping. Outdoors never selects it.
+const neutral=`vec3 CustomToneMapping( vec3 color ) {
+  color*=toneMappingExposure;
+  float low=min(color.r,min(color.g,color.b));
+  color-=low<.08?low-6.25*low*low:.04;
+  float peak=max(color.r,max(color.g,color.b));
+  if(peak<.76)return color;
+  float shoulder=1.-.0576/(peak-.52);
+  color*=shoulder/peak;
+  return mix(color,vec3(shoulder),1.-1./(.15*(peak-shoulder)+1.));
+}`;
+// One brightness for every quality tier, so a tier change never dims the room.
+// The Low tier has no probe shading and needs a little less.
+export function exposure(day,tier){
+  return (1.3+.4*Math.max(0,Math.min(1,day)))*(tier?.name==='Low'?.82:1);
+}
+
 const large=new Set('storage basecab stove sink fridge pantry washer platform studydesk wardrobe shoecab armchair daybed lvtable hutch mobilecab workdesk'.split(' '));
 export function casts(f){
   return large.has(f.category)&&!f.elev&&f.visible!==false&&f.w*f.d>=1200;
@@ -147,7 +166,7 @@ function ownerContacts(T, root, contact, segment) {
     const lift=Math.max(0,h-.65), spread=Math.min(1,lift/14);
     const strength=(1-lift/26)**2/(1+.075*lift);
     contact(center.x,center.z,width+14*spread,length+16*spread,Math.atan2(dir.x,dir.z),
-      (hand ? .57 : .66)*strength,spread);
+      (hand ? .7 : .84)*strength,spread);
   }
   function limb(upper,bend,end,diameter) {
     a.setFromMatrixPosition(upper.matrixWorld);
@@ -184,6 +203,9 @@ function ownerContacts(T, root, contact, segment) {
 }
 
 export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
+  const chunk=T.ShaderChunk;
+  chunk.tonemapping_pars_fragment=chunk.tonemapping_pars_fragment.replace(
+    'vec3 CustomToneMapping( vec3 color ) { return color; }',neutral);
   const windows=apertures(M),shell=blockers(M,windows),rays=shafts(T,scene,M,windows,cx,cy);
   const ray={value:new T.Vector3()};
   const gi=probes(T,M,cx,cy),portrait=portraitLighting(T,gi,cx,cy);
@@ -302,7 +324,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       active=inside;
       if(active){
         saved=[renderer.toneMapping,renderer.toneMappingExposure,scene.environment];
-        renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.84;
+        renderer.toneMapping=T.CustomToneMapping;renderer.toneMappingExposure=exposure(day,tier);
         // Reduce underside fill without affecting the outdoor lighting rig.
         savedGround.copy(hemisphere.groundColor);
         hemisphere.groundColor.set(0x887665);
@@ -314,8 +336,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
       }
     }
     if(active){
-      const target=tier&&tier.name!=='Low' ? .72-.15*Math.min(1,day) : .84;
-      renderer.toneMappingExposure+=(target-renderer.toneMappingExposure)*(1-Math.exp(-dt*6));
+      renderer.toneMappingExposure+=(exposure(day,tier)-renderer.toneMappingExposure)*(1-Math.exp(-dt*6));
     }
     glow.value=active?Math.min(1,day)*.64:0;
     rays(active&&solar&&beams,sun);
@@ -352,7 +373,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,M,cx,cy}){
   function balance(){
     unscaled.copy(gi.power.value);savedGlow=glow.value;
     white.copy(hemisphere.color);
-    if(active&&renderer.toneMappingExposure<.84){
+    if(active){
       hemisphere.color.g*=.98;
       hemisphere.color.b*=.925;
     }
