@@ -448,7 +448,6 @@ function mobility(o,move,t){
     const bend=move.paired?sm((edge-1.62)/1.12):0;
     const angle=3.02*k;
     o.waist=bend?-sign*.32*bend:0;
-    o.spineSide=o.waist*.45;          // the back curves into the reach, it does not only tip
     o.shift=sign*3.25*bend;
     o.pu-=.33*bend;
     o.headUp=.045*k;
