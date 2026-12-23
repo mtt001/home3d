@@ -68,6 +68,11 @@ const actions=[
   ['call','叫過來',/^(?:過來|叫過來|過來這[裡邊]|來(?:我)?這[裡邊]|來主人這[裡邊]?|到(?:我|主人)這[裡邊]|回來|集合|come(?: here)?|call)$/],
   ['pet','摸摸頭',/^(?:(?:主人)?(?:去)?(?:摸|摸摸|摸一摸|拍拍)(?:牠|她)?(?:的)?頭?|pet)$/],
   ['groom','梳毛',/^(?:梳(?:梳)?(?:毛毛?)?|梳理毛髮|刷毛|brush)$/],
+  ['shake','握手',/^(?:握(?:個|握)?手(?:手)?|手手|shake(?: hands)?|paw)$/],
+  ['wait','等一下',/^(?:等(?:一下下?|等)?|等待|wait|stay)$/],
+  ['hide','藏零食',/^(?:藏(?:個)?(?:零食|點心)|(?:玩)?(?:找零食|尋寶)|hide (?:a |the )?treats?)$/],
+  ['photo','合照',/^(?:(?:跟|和|與)(?:狗狗?)?)?(?:(?:拍(?:一?張)?)?(?:合照|合影)|拍(?:一?張)?照片?|(?:take a )?(?:photo|picture))$/],
+  ['tidy','收玩具',/^(?:收(?:拾|一收)?玩具|把?玩具收(?:好|起來|一收)|tidy (?:up )?(?:the )?toys)$/],
   ['wipe','擦腳',/^(?:擦(?:擦)?(?:腳腳?|腳掌|爪子?)|wipe (?:the )?paws?)$/],
   ['bark','叫一聲',/^(?:叫|叫一?[聲下]|叫[兩二三]聲|叫叫|叫給(?:我|主人)聽|汪+|吠|bark|speak)$/],
   ['sit','坐下',/^(?:坐下(?:來)?|坐好|坐|sit(?: down)?)$/],
@@ -170,6 +175,8 @@ function read(clause){
       let action=actions.find(([, ,r])=>r.test(v));
       // Coming down is for a dog; without one only 「從沙發下來」 says who is meant.
       if(action?.[0]==='getdown'&&!matches&&!v.startsWith('從沙發'))action=undefined;
+      // 「等一下」 said to a person runs nothing: waiting for a treat needs a dog named.
+      if(action?.[0]==='wait'&&!matches)action=undefined;
       if(room||action)return {room,action,matches};
     }
   }
@@ -205,7 +212,7 @@ export function parse(text,choice){
   }
   return {steps};
 }
-const examples=['瑪吉過來','幫莎拉梳毛','幫瑪吉擦腳','瑪吉過來坐下','瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉蹦蹦轉一圈','莎拉趴下','摸摸瑪吉','帶瑪吉去廚房','莎拉上沙發','丟球','餵飯',
+const examples=['瑪吉握手','莎拉等一下','藏零食','合照','收玩具','瑪吉過來','幫莎拉梳毛','幫瑪吉擦腳','瑪吉過來坐下','瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉蹦蹦轉一圈','莎拉趴下','摸摸瑪吉','帶瑪吉去廚房','莎拉上沙發','丟球','餵飯',
   '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','用電腦','睡覺','洗碗','澆花','看 iPad','看書','喝水','接電話','聽音樂','開冰箱','刷牙','拉筋','八段錦','打太極','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
   '開燈','關燈','燈調暗','燈調亮','打開電視','關掉電視','打開窗簾','拉上窗簾','開窗','關窗','看瑪吉','看客廳','看廚房','看全家','鳥瞰','自動鏡頭','散步','今天做什麼運動','晚上八點','先去廚房再上沙發',
   'walk the dogs to the bedroom','Sara on the sofa','watch TV','lights off','play fetch','feed the dogs','lights on then start workout',

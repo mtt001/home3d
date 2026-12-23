@@ -3327,15 +3327,20 @@ if(new URLSearchParams(location.search).get('journey')==='1')document.getElement
 const initialView = overviewModule?.openingView?.(location.search,items) ?? 'overview';
 view(initialView);
 controls.addEventListener('start',()=>setOverviewSection(false));
-let care;
+let care,games;
 const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,toast,
-  context:()=>({brain:dogBrain,enabled:!care?.care.active&&!cinema?.posing&&!document.getElementById('stage').dataset.dogToys&&!fpv.workoutState&&!fpv.ownerActivity&&!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
+  context:()=>({brain:dogBrain,enabled:!care?.care.active&&!games?.active&&!cinema?.posing&&!document.getElementById('stage').dataset.dogToys&&!fpv.workoutState&&!fpv.ownerActivity&&!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
     !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&!windowLean?.busy&&
     document.getElementById('stage').clientWidth>0})});
 loadOptional('./dog_care.js').then(m=>{
   care=m?.installCare?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,play,brain:()=>dogBrain,
     wetNow:()=>document.getElementById('weatherRain')?.value==='rain'});
   globalThis.__care=care;   // debug / screenshot hook
+  // 陪狗玩: 握手、等一下、藏零食、合照、收玩具 (uses care's paw and back positions).
+  return care&&loadOptional('./dog_games.js').then(g=>{
+    games=homeContext.games=g?.installGames?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,play,care,brain:()=>dogBrain});
+    globalThis.__games=games;
+  });
 }).catch(e=>console.warn('dog care',e));
 let toys;
 loadOptional('./dog_toy_view.js').then(m=>{
@@ -3384,6 +3389,7 @@ function loop(now=0, frame=null) {
   if(pacer.skip(now,!!quality?.tier&&!cinema?.active&&!xrSession.isPresenting()&&!!document.documentElement.dataset.home3dDrawn))return;
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
   lastFrame = now;
+  if(games?.frozen(dt)){renderFrame(false);return;}
   if(canvas.parentElement?.hasAttribute('data-home-paused')&&!document.body.classList.contains('journey-active')){
     renderFrame(false);return;
   }
@@ -3416,7 +3422,7 @@ function loop(now=0, frame=null) {
       onWorkoutBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'invite'}})),
       owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
       ownerPath:fpv.walkPath,
-      busy:!!play.game.phase||document.body.classList.contains('journey-active')||towerMode
+      busy:!!play.game.phase||!!games?.active||document.body.classList.contains('journey-active')||towerMode
     }:null);
     if(!cinema?.posing)runtimeBrain.update(dt);
     camera.getWorldPosition(dogViewTarget);
@@ -3441,7 +3447,7 @@ function loop(now=0, frame=null) {
         sound:listening||dogLife&&(performance.now()<dogListenUntil||performance.now()<entryCueUntil),
         ownerTalking,
         excitement:interaction?.excitement??pose.excitement,
-        viewTarget:caller?{x:caller.x-cx,y:145,z:caller.y-cy}:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy,y:pose.focus.height}:viewTarget});
+        viewTarget:caller?{x:caller.x-cx,y:145,z:caller.y-cy}:interaction?{x:interaction.look.x-cx,z:interaction.look.y-cy}:pose.focus?{x:pose.focus.x-cx,z:pose.focus.y-cy,y:pose.focus.height}:viewTarget,...games?.pose(pose.id)});
       if (updateDogPlan) {
         const dot = dogPlanDots.get(pose.id), label = dogPlanLabels.get(pose.id);
         if (dot) dot.setAttribute('transform', `translate(${pose.x} ${pose.y})`);
@@ -3450,10 +3456,12 @@ function loop(now=0, frame=null) {
     }
   }
   care?.tick(dt);
+  games?.tick(dt);
   fpv?.update(dt);
   toys?.tick?.(dt);
   play.render(dt);
   care?.render();
+  games?.render();
   windowLean?.render(dt);
   weather.update(dt);
   xrSession.update(dt, frame);
