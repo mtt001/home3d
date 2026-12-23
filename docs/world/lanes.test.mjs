@@ -108,13 +108,14 @@ test('the shop edge stays clear for both rendering and collision',()=>{
 // Tile -1,0 includes the west verge drain grates and pots on the raised return.
 // Independent all-lane clearance checks live in parking_clearance.test.mjs.
 test('lane tile geometry matches the recorded output and each tile builds in well under a frame budget',()=>{
-  const expected={'-4,-3':'f227ba65af','-3,-4':'5ed9ca5a40','-1,-6':'e1f9a400cd','-3,0':'a5845dae4c','0,-3':'d8def2b584','-1,0':'b720091770','1,0':'1e768444ac','-1,-7':'96c9af050e'};
+  const expected={'-4,-3':'def420ff1b','-3,-4':'16be583a37','-1,-6':'f4d6177e9e','-3,0':'94b65c6001','0,-3':'84e11b7fc5','-1,0':'077f9c1459','1,0':'74facc5b89','-1,-7':'22a6db5a66'};
   warmLanes(net,context);
   let worst=0;
   // -3,-4 and 0,-3 were re-recorded when hedges and rails across the walking route were left open (routeCuts).
   // -4,-3, -3,-4 and -3,0 were re-recorded when planting standing out on a crossing road was left out (net.onRoad).
+  // All re-recorded when hedges got a battered, uneven profile (same triangle counts).
   // At zebra crossings the lane no longer paints a second strip over the road.
-  const trimmed={'-3,-4':'b80d1f4be6','0,-3':'d8dbbd612d'};
+  const trimmed={'-3,-4':'1e9869294c','0,-3':'3d914464cb'};
   for(const [key,hash] of Object.entries(expected)){
     const tile=net.tiles.find(t=>t.key===key);assert.ok(tile,'tile '+key);
     const t0=performance.now(),content=laneTileContent(net,context.ground,tile,segs);worst=Math.max(worst,performance.now()-t0);

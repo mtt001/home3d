@@ -673,9 +673,18 @@ export function laneTileContent(net,ground,tile,segs){
         const count=Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.55);
         for(let k=0;k<count;k++){
           const u=(k+.5)/count;
-          shrubs.push({x:a[0]+u*(b[0]-a[0]),y:a[1]+u*(b[1]-a[1])-.14,z:a[2]+u*(b[2]-a[2]),r:.34,h:.21,color:COL.hedgeTop});
+          shrubs.push({x:a[0]+u*(b[0]-a[0]),y:a[1]+u*(b[1]-a[1])-.17,z:a[2]+u*(b[2]-a[2]),r:.28+rnd(lane.h,i,k,17)*.12,h:.19+rnd(lane.h,i,k,18)*.14,color:COL.hedgeTop});
         }
-        E.box(G(A,sg*(o0+.05),-.05),G(A,sg*(o0+.65),-.05),G(B,sg*(o0+.65),-.05),G(B,sg*(o0+.05),-.05),hh+.05,shade(COL.hedge,f),COL.hedgeTop,capA,capB);
+        // A clipped hedge, not a block: narrower at the crown, rising and dipping along its length (same corners as a
+        // box, so no more triangles; neighbouring intervals share the height at their joint).
+        const crest=P=>hh+(rnd(lane.h,Math.round(P.x*7),Math.round(P.z*7),15)-.5)*.3;
+        const ha=crest(A),hb=crest(B),foot=[G(A,sg*(o0+.03),-.05),G(A,sg*(o0+.67),-.05),G(B,sg*(o0+.67),-.05),G(B,sg*(o0+.03),-.05)];
+        const top=[G(A,sg*(o0+.2),ha),G(A,sg*(o0+.5),ha),G(B,sg*(o0+.5),hb),G(B,sg*(o0+.2),hb)];
+        const flank=shade(COL.hedge,f);
+        E.quad(...top,shade(COL.hedgeTop,.9+rnd(lane.h,i,sg,16)*.22));
+        E.quad(foot[1],foot[2],top[2],top[1],flank);E.quad(foot[0],foot[3],top[3],top[0],shade(flank,.88));
+        if(capA)E.quad(foot[0],foot[1],top[1],top[0],flank);
+        if(capB)E.quad(foot[3],foot[2],top[2],top[3],flank);
       }else if(t.type==='rail'&&!opensOntoPath(lane,i,side,t.type,segs)){
         const oo=sg*(o0+.12);
         for(const [y0,y1] of [[.92,.98],[.42,.47]])
