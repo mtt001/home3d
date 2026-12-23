@@ -96,6 +96,7 @@ export function read(text,{interpret,resolve}){
 const needsDogs=s=>s.dog!=null||DOGS.includes(s.kind);
 
 /** Runs the plan and shows it. `card(plan,actions)` paints; it is left out in tests. */
+let serial=0;
 export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,now=Date.now}={}){
   let items=[],current=null,ticket=null,timer=null,paused=false,ask=null,last=0,first=true;
   const active=()=>!!ticket;
@@ -115,6 +116,10 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     const it=current;current=null;
     if(!it)return;
     if(it.ticket?.state==='running')it.ticket.cancel();
+    // The walk's own 結束: without it 停, 跳過 and 全部取消 left him walking.
+    const doc=globalThis.document;
+    if(it.step.kind==='walk'&&doc?.body?.classList.contains('journey-active'))
+      doc.querySelector?.('.journey-transport button:last-child')?.click();
     if(it.mode==='scene'||it.mode==='set'||it.mode==='tv')ctx.fpv.stopOwner?.();
     if(it.mode==='play')ctx.play?.game?.stop?.();
   }
@@ -226,7 +231,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
   function begin(steps){
     let handle;
     items=steps.map(item);paused=false;ask=null;first=true;
-    command('plan:'+steps.map(s=>s.label).join(),'連續指令',t=>{
+    command('plan:'+ ++serial,'連續指令',t=>{
       ticket=t;handle=t;
       t.stop=()=>{ticket=null;drop();items=[];finish('cancel');};
       ctx.fpv.holdLife?.(true);last=now();
@@ -270,8 +275,9 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     }
     const handle=Object.assign(()=>cancel(),{ticket});
     if(!chain&&steps[0].kind==='skip-step'){actions.skip(current??items.find(i=>i.state==='wait'));return handle;}
-    // 停 ends the plan through its own command (cancelAll); lights and camera run beside it.
-    if(!chain&&(steps[0].kind==='stop'||BESIDE.includes(steps[0].kind)))return runPlan(steps,ctx);
+    // 停 ends the plan, and the walk with it; lights and camera run beside it.
+    if(!chain&&steps[0].kind==='stop'){cancel();return runPlan(steps,ctx);}
+    if(!chain&&BESIDE.includes(steps[0].kind))return runPlan(steps,ctx);
     if(chain||current?.step.kind==='walk'||['walk','sleep','life'].includes(steps[0].kind)){
       if(!waiting()){cancel();return chain?begin(steps):runPlan(steps,ctx);}
       ask={steps,count:waiting()};paint();

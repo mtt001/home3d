@@ -160,6 +160,16 @@ test('the 散步完成 card does not stall a plan that goes on',()=>{
   }finally{delete globalThis.document;}
 });
 
+test('停 during the walk ends the walk as well',()=>{
+  const h=house();let out=true,ended=0;
+  globalThis.document={body:{classList:{contains:()=>out}},documentElement:{dataset:{home3dDrawn:'1'}},
+    querySelector:s=>s.startsWith('.journey-transport')?{click(){ended++;out=false;}}:null};
+  try{
+    h.say('帶狗去散步回來喝水');h.live[0].t.done();h.run(2);h.say('停');
+    assert.equal(ended,1);assert.equal(h.plans.active,false);
+  }finally{delete globalThis.document;}
+});
+
 test('skip, cancel and a step that fails',()=>{
   const h=house();
   h.say('喝水然後看書然後洗碗');
