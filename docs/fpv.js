@@ -37,8 +37,8 @@ import { createStopQueue } from './fpv_stops.js';
 import { consumeRoute } from './fpv_route.js';
 import * as RouteMotion from './fpv_route.js';
 import * as ExerciseSets from './avatar_exercise.js';
-import { createExercise, SPACE as WORKOUT_SPACE } from './avatar_exercise.js';
-import { exerciseSpots, viewBarriers } from './fpv_workout.js';
+import { createExercise } from './avatar_exercise.js';
+import { exerciseSpots, viewBarriers, reachSpace } from './fpv_workout.js';
 import * as WorkoutFloor from './fpv_workout.js';
 import * as Company from './fpv_company.js';
 import * as OrbitGeometry from './fpv_orbit.js';
@@ -1617,7 +1617,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const a=life.activity,p=a?.seat||point;
       return active&&a?{id:a.id,t:life.pose?.t||0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
     },
-    get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:WORKOUT_SPACE}:null;},
+    get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:reachSpace(exercise.routine)}:null;},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},
     // Where he is walking to, for the dogs to keep out of; the live queue, never a copy.
     get walkPath(){return active&&route.length&&!autoNavigate?.guide?route:null;},
