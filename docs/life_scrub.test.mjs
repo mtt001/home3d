@@ -25,6 +25,7 @@ test('real 4C washing up: palm down, sponge between palm and plate, stream from 
   });
   // The whole 14 s loop, from the first frame.
   const problems = [];
+  let dryPlate, rinsingPlate;
   let near = 0, high = 0, reach = 0;
   for (let i = 0; i <= 140; i++) {
     const t = i / 10;
@@ -58,12 +59,15 @@ test('real 4C washing up: palm down, sponge between palm and plate, stream from 
       }
     if (poke > 0.1) problems.push(`t=${t}: left fingers come ${poke.toFixed(1)} cm through the plate`);
     const under = local(left), middleOfPlate = local(disc);
+    if (i === 20) dryPlate = middleOfPlate;
+    if (i === 70) rinsingPlate = middleOfPlate;
     if (under.y > middleOfPlate.y - 1 || Math.hypot(under.x - middleOfPlate.x, under.z - middleOfPlate.z) > 11)
       problems.push(`t=${t}: left hand ${under.toArray()} plate ${middleOfPlate.toArray()}`);
     const stream = root.getObjectByName('life-rinse-stream');
     if (local(stream).y + 12 * stream.scale.y >= wash.focus.h + 20) problems.push(`t=${t}: stream above the spout`);
   }
   assert.deepEqual(problems.slice(0, 5), []);
+  assert.ok(dryPlate.z - rinsingPlate.z > 2, `plate should move forward under the tap: ${dryPlate.z} → ${rinsingPlate.z}`);
   assert.ok(near < 11, `sponge leaves the plate: ${near}`);
   assert.ok(high < 3, `sponge centre leaves the face: ${high}`);
   assert.ok(reach < 6, `sponge leaves the palm: ${reach}`);
