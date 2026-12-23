@@ -796,7 +796,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
-    skipLeave.hidden=s.returning||s.time>=departureEnd(journey.segments);
+    skipLeave.hidden=s.returning||s.finished||s.time>=departureEnd(journey.segments);
     avatar.root.position.y=ownerFloor;
     avatar.root.updateMatrixWorld(true);
     const palms=[];
