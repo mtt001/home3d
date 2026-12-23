@@ -57,13 +57,13 @@ export function createPlayPose(T,root,parts,legs=null){
   const pitch=(bone,a)=>{if(bone&&a)arms.turn(bone,q.setFromAxisAngle(right,a));};
   // Squat with both shoes planted (this GLB has independent foot controls): lower Body
   // by the ankle displacement the bent legs cause, then lean the trunk forward.
-  function crouch(bend,lean=0,kneel=true,side=0){
+  function crouch(bend,lean=0,kneel=true,side=0,upright=false){
     if(bend>0&&kneel&&legs?.kneel){
       // Lower the catching-side knee for a low pass so the ball clears it.
       // Other interactions keep their established left-knee stance.
       legs.kneel(bend,side);
-      pitch(parts.abdomen,-(expressive?.25:.42)*bend-lean);
-      pitch(parts.torso,-.08*bend);
+      pitch(parts.abdomen,-(upright?.08:expressive?.25:.42)*bend-lean);
+      pitch(parts.torso,upright?0:-.08*bend);
       return;
     }
     if(bend>0){
@@ -233,11 +233,13 @@ export function createPlayPose(T,root,parts,legs=null){
       // A ball returned at nose height needs a continuous knee bend.
       // Measuring the moving wrist instead delays the descent half a beat.
       if(play.underhand&&play.target)low=root.worldToLocal(ta.copy(play.target)).y-BALL_ABOVE;
-      const depth=Math.max(.2,Math.min(1,(c.y0-(low+.72*c.len))/Math.max(1,c.y0-c.y1)));
+      // Petting he goes down with hips and knees and keeps his back, so the shoulder drops further.
+      const petting=play.phase==='pet';
+      const depth=Math.max(.2,Math.min(1,(c.y0-(low+(petting?.55:.72)*c.len))/Math.max(1,c.y0-c.y1)));
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
       const receive=play.underhand&&!!legs?.kneel;
-      crouch(bend*depth,receive?.56*bend:0,true,receive?1:0);
+      crouch(bend*depth,receive?.56*bend:0,true,receive?1:0,petting);
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
       let short=0;for(let i=0;i<count;i++)if(!slots[i].rest)short=Math.max(short,slots[i].error);
