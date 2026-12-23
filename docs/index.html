@@ -811,6 +811,7 @@
 <link rel="modulepreload" href="./camera_glide.js">
 <link rel="modulepreload" href="./camera_family.js">
 <link rel="modulepreload" href="./camera_choice.js">
+<link rel="modulepreload" href="./floor_slits.js">
 <link rel="modulepreload" href="./fpv_orbit.js">
 <link rel="modulepreload" href="./home_dog_journey.js">
 <link rel="modulepreload" href="./fpv_nav.js">
@@ -1017,6 +1018,7 @@ import {createLayoutLock,lockLabel} from './layout_lock.js';
 import {coffeeCorner,CORNER_ID} from './kitchen_coffee.js';
 import {installStatus} from './indoor_ui.js';
 import {installControls} from './home_controls.js';
+import {slitStrips} from './floor_slits.js';
 import {observeControls,installFeedback} from './command_feedback.js';
 installFeedback(document.getElementById('stage'));
 observeControls(document);
@@ -1172,6 +1174,7 @@ globalThis.__roomLamps=roomLamps;   // debug / screenshot hook
 const daylight = createDaylight({THREE, scene, hemisphere, sun, fill:interiorFill, interiorLights, toon:toonMode, button:document.getElementById('daylightToggle')});
 
 let weatherBalcony;
+const floorFinishByRoom=[];
 // plan (x, y) -> world (x - cx, 0, y - cy): street side (y=0) is far from the default camera
 for (const r of M.rooms) {
   const s = new THREE.Shape(r.points.map(([x,y]) => new THREE.Vector2(x-cx, -(y-cy))));
@@ -1181,6 +1184,7 @@ for (const r of M.rooms) {
     new THREE.MeshStandardMaterial({color:r.color, roughness:.77, side:THREE.DoubleSide});
   if(r.name==='後陽台') weatherBalcony=finish;
   indoorLight?.floor?.(finish,r.name);
+  floorFinishByRoom.push(finish);
   const m = new THREE.Mesh(g,finish);
   m.receiveShadow = true; scene.add(m);
 }
@@ -1231,6 +1235,24 @@ for(const o of M.openings.filter(o=>o.type==='door'||o.type==='slide')){
   sill.position.set(mx-cx,-.3,my-cy);sill.rotation.y=-Math.atan2(dy,dx);
   sill.name='門檻補縫';sill.receiveShadow=true;sill.raycast=()=>{};scene.add(sill);
 }
+// The same under every wall between two rooms, in that side's floor and below the sills (floor_slits.js).
+const slits=slitStrips(M,(x,y)=>M.rooms.findIndex(room=>inRoomPolygon(room,x,y)));
+floorFinishByRoom.forEach((finish,index)=>{
+  const positions=[], uv=[], normals=[];
+  for(const {points} of slits.filter(strip=>strip.room===index)){
+    const [a,b,c,d]=points.map(([x,y])=>[x-cx,y-cy]);
+    // Wound to face up whichever way the wall runs.
+    const up=(b[1]-a[1])*(c[0]-a[0])-(b[0]-a[0])*(c[1]-a[1])>0;
+    for(const [x,z] of up?[a,b,c,a,c,d]:[a,c,b,a,d,c]){positions.push(x,-.6,z);uv.push(x,-z);normals.push(0,1,0);}
+  }
+  if(!positions.length)return;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  const strip=new THREE.Mesh(geo,finish);
+  strip.name='牆下補縫';strip.receiveShadow=true;strip.raycast=()=>{};scene.add(strip);
+});
 const wallMat = indoorLight?.wall ?? new THREE.MeshLambertMaterial({color:'#fbfaf7'});
 const lowMat = new THREE.MeshLambertMaterial({color:'#c9ced6'});
 const wallMeshes = [];
@@ -1238,15 +1260,16 @@ let neighborUnits;
 const exteriorOpeningHeaders = [];
 const entryOpening = M.openings.find(o=>o.style==='entry');
 const entryMeshes = [];
+function inRoomPolygon(room, x, y) {
+  let inside = false;
+  for (let i=0,j=room.points.length-1;i<room.points.length;j=i++) {
+    const [xi,yi]=room.points[i], [xj,yj]=room.points[j];
+    if ((yi>y)!==(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) inside=!inside;
+  }
+  return inside;
+}
 function pointInRoom(x, y) {
-  return M.rooms.some(room => {
-    let inside = false;
-    for (let i=0,j=room.points.length-1;i<room.points.length;j=i++) {
-      const [xi,yi]=room.points[i], [xj,yj]=room.points[j];
-      if ((yi>y)!==(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) inside=!inside;
-    }
-    return inside;
-  });
+  return M.rooms.some(room => inRoomPolygon(room, x, y));
 }
 function isExteriorWall(w) {
   const dx=w.x1-w.x0, dy=w.y1-w.y0, length=Math.hypot(dx,dy);
