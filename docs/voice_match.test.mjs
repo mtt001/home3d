@@ -23,8 +23,12 @@ test('near sounds and everyday wording work',()=>{
     assert.equal(run(t),want,t);
 });
 test('opposites, refusals and chatter never run',()=>{
-  for(const t of ['麻吉過去','麻吉不要坐下','麻吉別過來','麻吉起來','麻吉下沙發','莎拉走開','麻吉在哪裡','麻吉好可愛','今天天氣很好','我等一下要去開會','不要過來','叫麻吉不要過來','喂你好','電視很好看','媽媽說要吃水果','不要關燈'])
+  for(const t of ['麻吉過去','麻吉不要坐下','麻吉別過來','麻吉起來','莎拉走開','麻吉在哪裡','麻吉好可愛','今天天氣很好','我等一下要去開會','不要過來','叫麻吉不要過來','喂你好','電視很好看','媽媽說要吃水果','不要關燈'])
     assert.equal(run(t),undefined,t+' → '+run(t));
+});
+test('下沙發 calls her down and never sends her up (12/23)',()=>{
+  for(const t of ['麻吉下沙發','麻吉從沙發下來','麻吉下來'])assert.equal(run(t),'call0',t);
+  assert.equal(run('麻吉上沙發'),'sofa0');
 });
 test('whatever else was heard, 過來 calls the dogs (owner 12/22)',()=>{
   for(const [t,want] of [['過來','call2'],['國來','call2'],['麻將過來','call0'],['媽咪過來','call0'],['殺了過來','call1'],['欸那個麻吉趕快給我過來這邊','call0'],

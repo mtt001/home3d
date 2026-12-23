@@ -1,5 +1,6 @@
 // Speech hears sounds, not spelling: 「瑪吉」 comes back as 「麻吉」「馬機」. When a phrase
 // does not parse as written, compare how it sounds with the commands we know (owner 12/22).
+import {intent} from './voice_intent.js';
 import {SOUNDS} from './voice_sounds.js';
 import {isQuestion} from './nl_grammar.js';
 
@@ -30,6 +31,7 @@ const LONG=[...names,...dogActs,...homeActs].map(prepare).filter(p=>p.s.length>1
 const acts=[...new Set([...dogActs,...homeActs].map(a=>a[0]).filter(a=>a.length>1))].sort((a,b)=>b.length-a.length).join('|');
 const JOIN=new RegExp('('+acts+')(?=(?:瑪吉|莎拉|兩隻狗|'+acts+'))','g');
 const FILLER=/可不可以|好不好|能不能|好嗎|可以|拜託|麻煩|幫我|幫忙|現在|馬上|趕快|趕緊|快點|快|一下|你們|你|給我|乖|[喂嘿欸誒吧啊喔哦啦囉呢嗎嘛呀了]/g;
+const REFUSAL=/不|別|沒|勿|don.?t/i;
 const NEGATIVE=/不|別|沒|勿|停|取消|don.?t|stop/i;
 
 const split=s=>{const [,a,b]=s.match(/^(zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw]?)(.*)$/)||[0,s,''];return [a,b];};
@@ -108,9 +110,18 @@ export function match(texts,understand){
     const named=raw.normalize('NFKC').replace(/magg?ie|maggy/gi,'瑪吉').replace(/sarah?/gi,'莎拉').replace(/[\s。.!?、,，；;]+/g,'');
     let text=respell(respell(named).replace(FILLER,''))
       .replace(/^(?:主人|爸爸)?(?:叫|讓|請|要)?(?=瑪吉|莎拉|兩隻狗|狗狗)/,'').replace(/(瑪吉|莎拉)(?:\1)+/g,'$1').replace(/^(摸摸頭?|餵飯?)(瑪吉莎拉|瑪吉|莎拉|兩隻狗)$/,'$2$1').replace(JOIN,'$1再');
+    // Meaning first, from the words as heard: spelling by sound may spoil them (洗完碗 → 洗碗碗), and a
+    // 「再」 we put in ourselves may cut one thing in two (去沙發睡覺).
+    if(!REFUSAL.test(named))for(const t of text.includes('再')&&!named.includes('再')?[named,text.replace(/再/g,'')]:[named]){
+      const says=t.split(/然後|接著|再(?=.)/).filter(Boolean).map(c=>intent(c).say);
+      const said=says.length>1&&says.every(Boolean)?says.join('再'):says.length>1&&/鏡頭|看.*看|拍.*拍/.test(t)?null:intent(t).say, whole=said&&attempt(said);
+      if(whole)return whole;
+    }
     const direct=attempt(text);
     if(direct)return direct;
     if(NEGATIVE.test(text))continue;
+    const meant=intent(text), said=meant.say&&attempt(meant.say);
+    if(said)return said;
     const come=calls(text,attempt);
     if(come)return come;
     if(text.length>24)continue;
@@ -122,6 +133,7 @@ export function match(texts,understand){
       else{sure=false;near=list.filter(c=>c.cost<=1.6).slice(0,3).map(c=>c.text);break;}
     }
     if(sure&&parts.length){const guess=attempt(parts.join('再'));if(guess)return guess;}
+    if(!choices.length)choices=(meant.near||[]).filter(attempt);
     if(!choices.length)choices=near.map(t=>[...parts,t].join('再')).filter(attempt);
   }
   return {choices};
@@ -130,7 +142,7 @@ export function match(texts,understand){
 // comes closest just before it, or both. What follows runs too when it is understood.
 function calls(text,attempt){
   const at=text.indexOf('過來');
-  if(at<0||/過來過去/.test(text))return null;
+  if(at<0||/過來過去|過來的?時候/.test(text))return null;
   const before=syllables(text.slice(0,at)).slice(-4);
   let who='兩隻狗', least=1.01;
   for(const name of NAMES.slice(1))for(let k=name.s.length>2?3:1;k<=Math.min(before.length,name.s.length);k++){
