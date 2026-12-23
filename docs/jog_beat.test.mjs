@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createExercise, FITNESS } from './avatar_exercise.js';
 import { createJogBeat } from './jog_beat.js';
+import { dirname } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 function fixture(storage = {getItem:()=>null,setItem:()=>{}}) {
@@ -191,7 +192,7 @@ test('measured rig landings, scheduled sound, and displayed count stay aligned t
   const runMinute=(nextDt,interrupt)=>{
     f.ex.reset();f.beat.release();
     f.start();
-    const start=f.ctx.currentTime;
+    const countFrames=[];
     const sound0=f.notes.length;
     avatar.update({x:0,z:0,yaw:0,visible:true,dt:0,exercise:f.ex.state});avatar.root.updateMatrixWorld(true);
     const air=[false,false], landings=[];
@@ -221,6 +222,7 @@ test('measured rig landings, scheduled sound, and displayed count stay aligned t
       avatar.update({x:0,z:0,yaw:0,visible:true,dt,exercise:s});avatar.root.updateMatrixWorld(true);
       const nowY=feet.map(foot=>pos(foot).y);
       for(let k=0;k<2;k++){
+        // Ankle rest height is 4.75 cm; detect descent into the last 1.5 mm.
         if(nowY[k]>6)air[k]=true;
         if(air[k]&&nowY[k]<4.9){
           air[k]=false;
@@ -228,11 +230,22 @@ test('measured rig landings, scheduled sound, and displayed count stay aligned t
           landings.push(f.ctx.currentTime-dt+Math.max(0,Math.min(1,u))*dt);
         }
       }
+      if(s.count!==before){
+        assert.ok(s.label.includes(s.count+' 步'));
+        countFrames.push([f.ctx.currentTime-dt,f.ctx.currentTime]);
+      }
       prevY=nowY;
       assert.ok(s.count>=before && s.count-before<=1,`displayed count ${before} -> ${s.count}`);
     }
     const end=f.ctx.currentTime;
     const sounds=f.notes.slice(sound0).filter(note=>note.stopAt>=note.startAt&&note.startAt<=end+1e-6).map(note=>note.startAt);
+    // A rendered count can change only on a frame. Its first new frame must
+    // contain the corresponding onset, even after the audio clock jumped.
+    assert.equal(countFrames.length,180);
+    countFrames.forEach(([from,to],i)=>{
+      assert.ok(sounds[i]>=from-1e-6&&sounds[i]<=to+1e-6,
+        'step '+(i+1)+' outside counter frame '+[from,to]+' at '+sounds[i]);
+    });
     const drift=landings.map((at,i)=>Math.abs(at-sounds[i]));
     return {landings:landings.length,sounds:sounds.length,count:f.ex.state.count,maxDriftMs:Math.max(0,...drift)*1000};
   };
@@ -250,7 +263,7 @@ test('measured rig landings, scheduled sound, and displayed count stay aligned t
   }
   if(process.env.JOG180_METRICS_FILE){
     const path=process.env.JOG180_METRICS_FILE;
-    mkdirSync(path.slice(0,path.lastIndexOf('/')),{recursive:true});
+    mkdirSync(dirname(path),{recursive:true});
     writeFileSync(path,JSON.stringify({captured:new Date().toISOString(),metrics},null,2)+'\n');
   }
 });
