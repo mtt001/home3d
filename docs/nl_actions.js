@@ -1,3 +1,4 @@
+import {outfitChoice} from './outfit_choice.js';
 import {scenes} from './nl_grammar.js';
 import {cameraChoice} from './camera_choice.js';
 import {command,explain} from './command_feedback.js';
@@ -371,6 +372,7 @@ export function dispatch(step,ctx){
     const why=cameraChoice.pick?cameraChoice.pick(step.view):cameraChoice.set(step.view)?'':'沒有這個鏡頭';
     why?t.fail(why):t.done();
   },'camera');
+  if(kind==='outfit')return command(label,label,t=>{outfitChoice.pick(step.value);t.done();},'outfit');
   if(kind==='crouch'||kind==='stand'||kind==='life'||kind==='window')return command(label,label,t=>pressButton(step,ctx,t),'pressButton');
   // 「休息一下」: the workout ends if one runs; otherwise he sits down.
   if(kind==='break')return dispatch({...step,kind:ctx.stage?.dataset.fpvWorkout==='1'?'rest':'tv'},ctx);
