@@ -24,7 +24,10 @@ test('recent repeated resting choices visibly bias the next choice',()=>{
   const candidates=[{place:'狗墊'},{place:'沙發床'}];
   assert.equal(chooseRememberedCandidate(candidates,[],()=>.99).place,'沙發床');
   const history=[{place:'狗墊'},{place:'狗墊'},{place:'沙發床'}];
-  assert.equal(chooseRememberedCandidate(candidates,history,()=>.99).place,'狗墊');
+  assert.equal(chooseRememberedCandidate(candidates,history,()=>.5).place,'狗墊');
+  let seed=1,mat=0;const roll=()=>(seed=seed*16807%2147483647)/2147483647;
+  for(let i=0;i<900;i++)mat+=chooseRememberedCandidate(candidates,history,roll).place==='狗墊';
+  assert.ok(mat>630&&mat<870,'a favourite place, but not the only one: '+mat+' of 900');
   assert.equal(chooseRememberedCandidate(candidates,[{place:'沙發床'},{place:'沙發床'}],()=>.01).place,'沙發床');
 });
 

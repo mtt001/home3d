@@ -48,3 +48,7 @@ test('two quick activity taps reload once, preserving device mode and using the 
   assert.deepEqual([prevented,stopped],[2,2]);
   assert.deepEqual(navigations,['https://example.org/?device=ipad13&v=abcdef1']);
 });
+test('the reload button leaves the corner to the first-use guide',()=>{
+  const css=readFileSync(new URL('./ui_polish.css',import.meta.url),'utf8');
+  assert.match(css,/#stage\[data-six\]:has\(\.quick-start:not\(\[hidden\]\)\) #stageReload \{ display:none; \}/);
+});

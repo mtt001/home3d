@@ -279,8 +279,10 @@ export function installMenu(ctx,controls,project){
     for(let i=0;i<2;i++){
       const m=brain?.memory?.('狗-'+(i+1)),recent=(m?.latestInteractions||[]).slice(0,3).map(x=>dogWords[x.action]||x.action).filter(Boolean);
       const p=document.createElement('p');
-      const place=m?.favoriteRestingPlace==='陽台-15'?'狗墊':m?.favoriteRestingPlace==='客廳-2'?'沙發床':m?.favoriteRestingPlace?'狗狗常去的地方':'還不知道的地方';
-      p.textContent=`${dogs[i]}：喜歡${m?.favoriteToy||'還不知道的玩具'}，常在${place}休息，最近互動：${recent.length?recent.join('、'):'還沒有互動'}`;
+      const at=m?.favoriteRestingPlace,place=at==='陽台-15'?'狗墊':at==='客廳-2'?'沙發床':at?'老位置':'';
+      const toy={球球:'最喜歡球球',藏起的玩具:'最喜歡找藏起來的玩具'}[m?.favoriteToy];
+      const known=[toy,place&&'常在'+place+'休息',recent.length&&'最近：'+recent.join('、')].filter(Boolean);
+      p.textContent=dogs[i]+'：'+(known.join('；')||'一起玩過、休息過之後，就會記在這裡');
       list.append(p);
     }
     row('清除狗狗記憶',()=>{const cleared=brain?.clearMemory?.();showDogMemory();stage.homeNotice?.(cleared?'狗狗記憶已清除':'無法清除狗狗記憶，請檢查裝置儲存空間');});

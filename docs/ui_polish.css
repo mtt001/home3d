@@ -114,3 +114,5 @@ html.home3d-wide #furnBox .frow:first-child button, html.home3d-wide #furnBox .f
 #stage:-webkit-full-screen #stageReload { display:grid; }
 /* Keep the reload action reachable throughout indoor activity, including immersive/faded UI. */
 body:not(.journey-active) #stage[data-six] #stageReload { display:grid; z-index:97; min-width:48px; min-height:48px; opacity:1; visibility:visible; pointer-events:auto; }
+/* The first-use guide sits in the same corner and has its own buttons (seen 12/24). */
+body:not(.journey-active) #stage[data-six]:has(.quick-start:not([hidden])) #stageReload { display:none; }

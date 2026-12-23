@@ -82,7 +82,8 @@ export function chooseRememberedCandidate(candidates, history, random=Math.rando
   if(!candidates.length)return null;
   const score=p=>history.reduce((n,x)=>n+(x.place===p.place?1:0),0);
   const best=Math.max(...candidates.map(score));
-  const preferred=best?candidates.filter(p=>score(p)===best):candidates;
+  // A favourite, not a rule: one time in three they lie down somewhere else.
+  const preferred=best&&random()<.67?candidates.filter(p=>score(p)===best):candidates;
   return preferred[Math.floor(random()*preferred.length)];
 }
 export function rememberedToy(history, fallback=null){
