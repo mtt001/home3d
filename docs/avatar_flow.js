@@ -203,3 +203,210 @@ export function flowCue(move, t) {
   const p = Math.max(0, Math.min(1, t/move.seconds));
   return CUES[move.id].find(([until]) => p <= until)[1];
 }
+
+// ---- 瑜伽: six calm poses, written the same way as the tracks above. Each pose starts and ends
+// standing, so any of them can be chosen on its own. Honest simplifications: the feet cannot turn
+// out, so the warrior is the high-lunge form; the tree foot rests on the inner calf, never the knee;
+// cat-cow and child's pose are done with the toes tucked, which keeps both shoes planted.
+export const YOGA = [
+  {id:'yoMountain',name:'山式',en:'Mountain',seconds:16},
+  {id:'yoFold',name:'站姿前彎',en:'Standing forward fold',seconds:16},
+  {id:'yoHalf',name:'半前彎',en:'Half lift',seconds:14},
+  {id:'yoWarrior',name:'戰士一（高弓步）',en:'Warrior one',seconds:28},
+  {id:'yoTree',name:'樹式',en:'Tree',seconds:28},
+  {id:'yoFloor',name:'貓牛與嬰兒式',en:'Cat-cow and child',seconds:56}
+];
+const yogaStarts = new Map();
+{ let at = 0; for (const m of YOGA) { yogaStarts.set(m.id, at); at += m.seconds; } }
+export const isYoga = id => yogaStarts.has(id);
+// Floor work, in yoFloor's own seconds: going down from DOWN, coming back up from UP to STOOD.
+const DOWN = 1, UP = 45, STOOD = 53;
+const KNEEL = {f:65, u:36};   // hip sockets over the knees on all fours
+
+function buildYoga() {
+  const H = DIMS.hipU, A = DIMS.ankle, hang = DIMS.handHang, P = DIMS.palmU;
+  const rest = () => ({body:[], feet:[[],[]], hands:[[],[]]});
+  const put = (track, t, own) => {
+    const same = track.find(k => k[0] === t);
+    if (same) Object.assign(same.own, own); else track.push(Object.assign([t], {own:{...own}}));
+  };
+  const sets = {};
+  for (const m of YOGA) {
+    const set = sets[m.id] = rest();
+    const at = (t, v) => put(set.body, t, v);
+    at(0, {shift:0, pf:DIMS.hipF, pu:H, trunk:0, headUp:0, spineBend:0, kneeOut:.12});
+    for (let i=0;i<2;i++) {
+      put(set.feet[i], 0, {s:(i?-1:1)*DIMS.feetS, f:DIMS.feetF, u:A, toe:0, pin:0});
+      put(set.hands[i], 0, {s:(i?-1:1)*hang.s, f:hang.f-6.7, u:hang.u, turn:0, ds:0, df:1, du:0, ns:0, nf:0, nu:-1, floor:0});
+    }
+  }
+  const both = (set, t, s, f, u, more = {}) => {
+    for (let i=0;i<2;i++) { const side = i?-1:1;
+      put(set.hands[i], t, {turn:0, floor:0, ...more, s:side*s, f, u, ...(more.ds != null ? {ds:side*more.ds} : {}), ...(more.ns != null ? {ns:side*more.ns} : {})});
+    }
+  };
+  const hangAt = (set, t) => both(set, t, hang.s, hang.f-6.7, hang.u);
+  // Palms together in front of the chest, and pressed up over the head.
+  const pray = {turn:1, ds:0, df:.25, du:1, ns:-1, nf:0, nu:0};
+  const reachUp = {turn:1, ds:0, df:0, du:1, ns:-1, nf:0, nu:0};
+  const open = {turn:1, ds:1, df:0, du:0, ns:0, nf:1, nu:0};
+  const feet = (set, i, t, v) => put(set.feet[i], t, v);
+  const toePlant = toe => ({toe, pin:1, u:toe ? footU(toe) : A, f:DIMS.feetF + 19*(1-Math.cos(toe)) + 6.3*Math.sin(toe)});
+
+  let y = sets.yoMountain;   // breathe the arms up through the sides, stand tall, down to the heart
+  hangAt(y,1.5); both(y,3.5,62,6,132,open); both(y,6,13,8,194,reachUp); both(y,9,13,8,195,reachUp);
+  both(y,12,4,26,122,pray); both(y,13.6,4,26,122,pray); hangAt(y,16);
+  put(y.body,3.5,{}); put(y.body,6,{headUp:.14, spineBend:-.1, pu:H+.2}); put(y.body,9,{headUp:.18, spineBend:-.14});
+  put(y.body,12,{headUp:0, spineBend:0, pu:H}); put(y.body,16,{});
+
+  y = sets.yoFold;
+  hangAt(y,1); put(y.body,1,{});
+  put(y.body,3.5,{trunk:.9, pf:DIMS.hipF-9, pu:H-2.5, spineBend:.25, headUp:0}); both(y,3.5,24,38,70);
+  put(y.body,6.5,{trunk:1.75, pf:DIMS.hipF-14, pu:H-7, spineBend:.75, headUp:-.15}); both(y,6.5,15,30,19);
+  put(y.body,9,{trunk:1.86, spineBend:.85, pu:H-7.5}); both(y,9,14,27,13);
+  put(y.body,11.5,{trunk:1.86, spineBend:.85, pu:H-7.5}); both(y,11.5,14,27,13);
+  put(y.body,14,{trunk:.8, pf:DIMS.hipF-8, pu:H-3, spineBend:.45, headUp:-.1}); both(y,14,22,32,62);
+  put(y.body,16,{trunk:0, pf:DIMS.hipF, pu:H, spineBend:0, headUp:0}); hangAt(y,16);
+
+  y = sets.yoHalf;   // down to the fold, lift half way with a long flat back, fold again
+  put(y.body,.8,{}); hangAt(y,.8);
+  put(y.body,2.1,{trunk:.9, pf:DIMS.hipF-9, pu:H-2.5, spineBend:.25}); both(y,2.1,24,38,70);
+  put(y.body,3.5,{trunk:1.75, pf:DIMS.hipF-14, pu:H-7, spineBend:.75, headUp:-.1}); both(y,3.5,15,29,20);
+  put(y.body,6,{trunk:1.38, pf:DIMS.hipF-14, pu:H-4, spineBend:-.2, headUp:.3}); both(y,6,13,17,46);
+  put(y.body,9.5,{trunk:1.36, spineBend:-.22, headUp:.32}); both(y,9.5,13,17,46);
+  put(y.body,11.5,{trunk:1.75, pu:H-7, spineBend:.7, headUp:-.1}); both(y,11.5,15,29,20);
+  put(y.body,14,{trunk:0, pf:DIMS.hipF, pu:H, spineBend:0, headUp:0}); hangAt(y,14);
+
+  y = sets.yoWarrior;
+  for (const [i, t0] of [[0,0],[1,14]]) {
+    const other = 1-i, side = i?-1:1;
+    // Weight onto the other leg, a long step forward, sink, arms up; then back the same way.
+    put(y.body,t0+1,{shift:-side*7, pu:H-2, pf:DIMS.hipF, trunk:0, spineBend:0, headUp:0});
+    feet(y,i,t0+1,{f:DIMS.feetF, u:A, pin:0}); feet(y,i,t0+2,{f:DIMS.feetF+30, u:A+10}); feet(y,i,t0+3.2,{f:DIMS.feetF+62, u:A});
+    feet(y,i,t0+10.5,{f:DIMS.feetF+62, u:A}); feet(y,i,t0+11.8,{f:DIMS.feetF+30, u:A+10}); feet(y,i,t0+13,{f:DIMS.feetF, u:A});
+    feet(y,other,t0+2.4,toePlant(0)); feet(y,other,t0+4.6,toePlant(.75));
+    feet(y,other,t0+9.6,toePlant(.75)); feet(y,other,t0+11.6,toePlant(0));
+    hangAt(y,t0+1.5);
+    put(y.body,t0+3.4,{shift:0, pf:DIMS.hipF+24, pu:H-9, trunk:.08});
+    both(y,t0+3.6,30,26,120);
+    put(y.body,t0+5.4,{pf:DIMS.hipF+32, pu:H-18, trunk:0, spineBend:-.12, headUp:.1});
+    both(y,t0+5.6,13,DIMS.hipF+40,170,reachUp);
+    put(y.body,t0+8.8,{pf:DIMS.hipF+33, pu:H-19, spineBend:-.16, headUp:.12});
+    both(y,t0+8.8,13,DIMS.hipF+40,170,reachUp);
+    both(y,t0+10.5,32,DIMS.hipF+36,118);
+    put(y.body,t0+10.5,{pf:DIMS.hipF+22, pu:H-9, spineBend:0, headUp:0});
+    put(y.body,t0+12,{shift:-side*7, pf:DIMS.hipF+4, pu:H-3});
+    hangAt(y,t0+12.6);
+    put(y.body,t0+14,{shift:0, pf:DIMS.hipF, pu:H, trunk:0});
+  }
+
+  y = sets.yoTree;
+  for (const [i, t0] of [[0,0],[1,14]]) {
+    const side = i?-1:1;
+    const home = {s:side*DIMS.feetS, f:DIMS.feetF, u:A, toe:0};
+    const perch = {s:-side*3, f:DIMS.feetF+3, u:30, toe:.55};
+    put(y.body,t0+1.6,{shift:-side*12, pu:H-.5, kneeOut:.12});
+    put(y.body,t0+4,{shift:-side*13, kneeOut:1.3});
+    feet(y,i,t0+1.6,home); feet(y,i,t0+2.6,{s:side*9, f:DIMS.feetF+2, u:18, toe:.4});
+    feet(y,i,t0+4,perch); feet(y,i,t0+10.4,perch);
+    feet(y,i,t0+11.6,{s:side*9, f:DIMS.feetF+2, u:18, toe:.4}); feet(y,i,t0+12.6,home);
+    hangAt(y,t0+2); both(y,t0+4.5,4,26,122,pray); both(y,t0+6,4,26,123,pray);
+    both(y,t0+7.8,11,9,193,reachUp); both(y,t0+9.2,11,9,194,reachUp); both(y,t0+10.6,4,26,122,pray);
+    hangAt(y,t0+13);
+    put(y.body,t0+7.8,{headUp:.06}); put(y.body,t0+10.4,{shift:-side*13, kneeOut:1.3, headUp:0});
+    put(y.body,t0+12.6,{shift:-side*10, kneeOut:.12});
+    put(y.body,t0+14,{shift:0, pu:H});
+  }
+
+  y = sets.yoFloor;
+  const flat = {turn:1, ds:0, df:1, du:0, ns:0, nf:0, nu:-1, floor:1};
+  const palms = (t, f, lift = [0,0], s = 18) => { for (let i=0;i<2;i++) put(y.hands[i], t, {...flat, s:(i?-1:1)*s, f, u:P+lift[i]}); };
+  const body = (t, v) => put(y.body, t, v);
+  const toes = (t, toe) => { for (let i=0;i<2;i++) feet(y,i,t,toePlant(toe)); };
+  body(DOWN,{}); hangAt(y,DOWN); toes(DOWN,0);
+  body(DOWN+2.4,{trunk:1.5, pf:DIMS.hipF-12, pu:H-26, spineBend:.6, headUp:-.1, kneeOut:.1}); both(y,DOWN+2.4,17,38,26);
+  body(DOWN+4,{trunk:1.5, pf:10, pu:34, spineBend:.45, headUp:0, kneeOut:.06}); palms(DOWN+4,60); toes(DOWN+4,.7);
+  body(DOWN+5.2,{trunk:1.4, pf:38, pu:36, spineBend:.2}); toes(DOWN+5.2,1);
+  palms(DOWN+4.7,78,[6,0]); palms(DOWN+5.4,93,[0,0]); palms(DOWN+6.1,107,[0,6]); palms(DOWN+6.8,119);
+  body(DOWN+7,{trunk:1.27, pf:KNEEL.f, pu:KNEEL.u, spineBend:0, headUp:.05});
+  // Cat and cow, three slow rounds.
+  let t = DOWN+7;
+  for (let n=0;n<3;n++) {
+    body(t+2.6,{spineBend:-.4, headUp:.6, trunk:1.27, pf:KNEEL.f, pu:KNEEL.u});
+    body(t+5.4,{spineBend:.8, headUp:-.55});
+    t += 5.6;
+  }
+  body(t+1,{spineBend:0, headUp:0}); palms(t+1,119);
+  // Child's pose: the seat goes back over the heels, the arms stay long.
+  body(t+4,{pf:41, pu:22, trunk:1.71, spineBend:.45, headUp:-.05}); palms(t+4,145,[0,0],15);
+  body(UP-2,{pf:40, pu:21.5, trunk:1.72, spineBend:.5, headUp:-.05}); palms(UP-2,145,[0,0],15);
+  body(UP,{pf:KNEEL.f, pu:KNEEL.u, trunk:1.27, spineBend:0, headUp:.05}); palms(UP,119);
+  palms(UP+.7,107,[6,0]); palms(UP+1.4,93); palms(UP+2.1,78,[0,6]); palms(UP+2.8,60);
+  body(UP+1.6,{pf:40, pu:36, trunk:1.4, spineBend:.25}); toes(UP+1.6,1);
+  body(UP+3,{pf:10, pu:34, trunk:1.5, spineBend:.45}); toes(UP+3,.7);
+  body(UP+4.6,{pf:DIMS.hipF-12, pu:H-26, trunk:1.4, spineBend:.6, kneeOut:.1, headUp:-.1}); both(y,UP+4.6,17,38,28); toes(UP+4.6,0);
+  body(UP+6.4,{pf:DIMS.hipF-9, pu:H-6, trunk:.7, spineBend:.45}); both(y,UP+6.4,22,32,66);
+  body(STOOD,{pf:DIMS.hipF, pu:H, trunk:0, spineBend:0, headUp:0, kneeOut:.12}); hangAt(y,STOOD);
+
+  for (const m of YOGA) {
+    const set = sets[m.id];
+    for (const track of [set.body, ...set.feet, ...set.hands]) {
+      // Keys were written part by part: in time order, each one carries on what it leaves out.
+      track.sort((a,b) => a[0]-b[0]);
+      let held = {};
+      for (let k=0;k<track.length;k++) { held = {...held, ...track[k].own}; track[k] = [track[k][0], held]; }
+      if (track.at(-1)[0] < m.seconds) track.push([m.seconds, held]);
+    }
+  }
+  return sets;
+}
+
+let yoga = null;
+const yogaBody = {}, yogaFoot = [{}, {}], yogaHand = [{}, {}];
+/** Fill `o`, already standing, with the yoga pose `move` at `t` seconds. */
+export function yogaPose(o, move, t) {
+  yoga ??= buildYoga();
+  const set = yoga[move.id], time = Math.max(0, Math.min(move.seconds, t));
+  const b = sample(set.body, time, yogaBody);
+  const breath = Math.sin(time*2*Math.PI/6) * .3 * Math.max(0, Math.min(1, time/2, (move.seconds-time)/2));
+  o.shift = b.shift; o.pf = b.pf; o.pu = b.pu + breath; o.trunk = b.trunk; o.headUp = b.headUp;
+  o.spineBend = b.spineBend; o.kneeOut = b.kneeOut;
+  for (let i=0;i<2;i++) {
+    const {pin, ...foot} = sample(set.feet[i], time, yogaFoot[i]);
+    // On its toes the shoe rolls about the tip: height and place follow from the pitch alone.
+    if (pin > .5) { foot.u = footU(foot.toe); foot.f = DIMS.feetF + 19*(1-Math.cos(foot.toe)) + 6.3*Math.sin(foot.toe); }
+    else foot.u = Math.max(foot.u, footU(foot.toe));
+    Object.assign(o.feet[i], foot);
+    const h = sample(set.hands[i], time, yogaHand[i]), g = o.hands[i];
+    Object.assign(g, h);
+    g.s += b.shift * (1 - h.floor); g.u += breath * (1 - h.floor);
+  }
+  return o;
+}
+/** Where to run the clock to get him off the floor from `t` seconds into `move`; null when he is on his feet. */
+export function yogaExit(move, t) {
+  if (move.id !== 'yoFloor' || t <= DOWN || t >= STOOD) return null;
+  const to = t < UP ? DOWN : STOOD;
+  // On all fours or lower, first back to all fours; the rest of the way is the way he came.
+  const down = DOWN+7;
+  const path = to === DOWN && t > down ? [t, down, DOWN] : [t, to];
+  const length = path.length === 3 ? Math.min(1.5, (t-down)/6) + 4 : Math.abs(to-t)/1.6;
+  const first = path.length === 3 ? length - 4 : length;
+  return {duration:length, time:elapsed => path.length === 3
+    ? elapsed < first ? t + (down-t)*elapsed/first : down + (DOWN-down)*Math.min(1,(elapsed-first)/4)
+    : t + (to-t)*Math.min(1, elapsed/length)};
+}
+
+const YOGA_CUES = {
+  yoMountain:[[.35,'吸氣，兩臂由身側舉高'],[.6,'腳掌踩穩，身體拉長'],[1,'呼氣，雙手合十收回胸前']],
+  yoFold:[[.4,'呼氣，從髖部向前彎'],[.75,'膝蓋微彎，頭和肩放鬆'],[1,'吸氣，一節一節起身']],
+  yoHalf:[[.25,'呼氣，向前彎'],[.7,'吸氣，抬半身，背打直，眼看前方'],[1,'呼氣放下，慢慢起身']],
+  yoWarrior:[[.12,'重心移穩，一腳向前'],[.34,'前膝彎，雙臂上舉'],[.46,'收腳回來'],[.6,'換邊，向前一步'],[.84,'前膝彎，雙臂上舉'],[1,'收腳回來']],
+  yoTree:[[.14,'重心移到一腳'],[.4,'腳掌貼小腿內側，雙手合十'],[.5,'慢慢放下'],[.64,'換另一邊'],[.9,'看著前方一點，穩住呼吸'],[1,'慢慢放下']],
+  yoFloor:[[.15,'蹲下，雙手撐地，走到四足跪姿'],[.2,'吸氣，塌腰抬頭（牛式）'],[.25,'呼氣，拱背低頭（貓式）'],[.3,'吸氣，牛式'],[.35,'呼氣，貓式'],[.4,'吸氣，牛式'],[.45,'呼氣，貓式'],
+    [.8,'臀部向後坐，手臂伸長，嬰兒式休息'],[1,'吸氣，雙手走回來，慢慢起身']]
+};
+export function yogaCue(move, t) {
+  const p = Math.max(0, Math.min(1, t/move.seconds));
+  return YOGA_CUES[move.id].find(([until]) => p <= until)[1];
+}

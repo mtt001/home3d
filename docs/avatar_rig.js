@@ -9,6 +9,7 @@ import {createRelaxed} from './owner_relaxed.js';
 import {lifeRig} from './owner_life_pose.js';
 import {createPlayPose} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
+import {createSpine} from './avatar_spine.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
 import * as Motion from './motion_polish.js';
 import {createAlive} from './life_alive.js';
@@ -336,6 +337,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const shirtGuides = ['l','r'].map(s => parts.torso?.getObjectByName?.('shirt-yoke-'+s));
   const armAtRest = new THREE.Vector3();
   let rolledShoulders = false;
+  const spine = createSpine(THREE, parts.torso);
   for (const bone of shoulders) if (bone) saved.set(bone, new THREE.Quaternion());
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
   const qDelta = new THREE.Quaternion(), qParent = new THREE.Quaternion(), qInverse = new THREE.Quaternion();
@@ -992,6 +994,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   }
 
   function restore() {
+    spine?.clear();
     knelt = -1; sitSaved = false; heelLift[0] = heelLift[1] = footRise[0] = footRise[1] = 0; kneeOut = 0.12; leg[0].toe = leg[1].toe = 0;
     if (exSaved) { neckBone?.quaternion.copy(exNeck); headBone?.quaternion.copy(exHead); exSaved = false; }
     if (!touched) return;
@@ -1187,6 +1190,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       for (let i = 0; i < 2; i++) { exSnap.thigh[i].copy(leg[i].thigh.quaternion); exSnap.shin[i].copy(leg[i].shin.quaternion); exSnap.foot[i].copy(leg[i].foot.position); exSnap.footQ[i].copy(leg[i].foot.quaternion); }
       if (neckBone) exSnap.neck.copy(neckBone.quaternion); if (headBone) exSnap.head.copy(headBone.quaternion);
     }
+    // The curve of the back (zero unless the pose asks): first, so the hip-to-shoulder line below includes it.
+    spine?.set((spec.spineBend || 0) * w, (spec.spineSide || 0) * w, (spec.spineTwist || 0) * w);
     // trunk: swing the hip-to-shoulder line onto the lean, then put the hip sockets on the pelvis target
     exDir.copy(vForward).multiplyScalar(Math.sin(spec.trunk)); exDir.y = Math.cos(spec.trunk);
     if(spec.lean) exDir.addScaledVector(vSide,Math.tan(spec.lean)).normalize();
@@ -1344,7 +1349,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     held.w = seatedWeight > 0.001 ? Math.max(0, held.w - dt * 5) : 0;
   }
 
-  return { apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
+  return { apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, spine, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }
 
 /**
