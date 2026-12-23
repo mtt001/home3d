@@ -1690,7 +1690,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const focusBone = head ?? neck;
     let targetYaw = 0;
     let targetPitch = 0;
-    const dogList = Array.isArray(dogs) ? dogs : [];
+    // While he pets one dog he watches her, not whichever is nearest.
+    const dogList = play?.look ? [play.look] : Array.isArray(dogs) ? dogs : [];
     const avatarPlanX = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
     const avatarPlanY = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
     life=focusReader(life,dogList,avatarPlanX,avatarPlanY,dtStep);

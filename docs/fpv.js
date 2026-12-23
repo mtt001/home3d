@@ -3,6 +3,7 @@ import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt} from './owner_life.js';
 import {createWander} from './owner_wander.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
+import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
@@ -380,6 +381,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const outerWalls=cameraWalls.filter(w=>w.type==='window'||beside(w,1)<7||beside(w,-1)<7);
   const quiet=createQuiet();
   const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
+  let petYaw=null, petView;
   const dogShots=createDogShots({rate(eye,dog){
     if(!rooms.some(room=>inRoom(eye.x,eye.y,room)))return null;
     if((OrbitGeometry.wallFraction?.(outerWalls,dog,eye.x-dog.x,eye.y-dog.y)??1)<1)return null;
@@ -1033,7 +1035,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const turnToDog=Math.atan2(Math.sin(desired-heading),Math.cos(desired-heading));
       stopHeading=heading+clamp(turnToDog*(1-Math.exp(-10*dt)),-3.8*dt,3.8*dt);
     }
-    const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? stopHeading ?? yaw;
+    // Petting: only his body turns to her, the camera's heading is the viewer's.
+    const petFace=playActor?.gesture?.face;
+    if(Number.isFinite(petFace)&&!walking&&!events.isSeated()){
+      const from=petYaw??lastAvatarPoint?.yaw??yaw, gap=Math.atan2(Math.sin(petFace-from),Math.cos(petFace-from));
+      petYaw=from+clamp(gap*(1-Math.exp(-8*dt)),-3.8*dt,3.8*dt);
+    }else petYaw=null;
+    const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
       stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw:bodyYaw, dt:stepTime}) : null;
@@ -1170,6 +1178,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         }
       }
       const x=anchor.x-cx,z=anchor.y-cy;
+      // Behind him the hand and her head are hidden: look from the side while he pets her.
+      const pet=smartCamera&&!steering&&!hold&&!life.pose&&!seated&&!exState.active&&playActor?.gesture?.look;
+      if(!pet)petView=undefined;
+      else if(petView===undefined)petView=petShot(anchor,pet,(aim,dx,dz)=>formClip({x:aim.x-cx,y:aim.y,z:aim.z-cy},dx,dz));
+      if(petView)view={...view,dx:petView.eye.x-anchor.x,y:petView.eye.y,dz:petView.eye.z-anchor.y,
+        targetX:petView.aim.x-anchor.x,targetY:petView.aim.y,targetZ:petView.aim.z-anchor.y};
       lensEye.set(x+view.dx,view.y,z+view.dz);
       lensAim.set(x+view.targetX,view.targetY,z+view.targetZ);
       // Two-finger pan slides the camera sideways / up without turning it.
@@ -1183,12 +1197,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const orbitNow=turned+' '+raised+' '+zoomed+' '+slid+' '+lifted;
       lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||reducedMotion.matches;
       lensOrbit=orbitNow;
-      lensState.weight=life.pose&&!steering?life.pose.weight:0;
+      lensState.weight=petView?1:life.pose&&!steering?life.pose.weight:0;
       glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       camera.position.copy(lensEye);
       camera.lookAt(lensAim);
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
-      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&!hold&&!steering&&!walking&&!route.length&&
+      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&!hold&&!steering&&!walking&&!route.length&&!petView&&
         !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
       if(shot){
         glide.reset();   // the cut back to him is clean too

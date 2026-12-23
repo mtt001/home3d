@@ -138,8 +138,19 @@ export function createPlayPose(T,root,parts,legs=null){
       const lift=ramp((age-.98)/.68);
       local.set(23,82+18*lift,-18-16*lift);
     }
+    const petting=phase==='pet'&&target;
+    let weight=play.weight;
+    if(petting){
+      // Its own envelope: the hand follows him down and leaves her before he stands.
+      const hand=play.hand??play.weight,wave=play.wave||0;
+      weight=Math.max(hand,wave);
+      if(wave>hand)local.set(24,109+12*Math.sin((play.waveAge||0)*9),-40);
+    }
     const goal=root.localToWorld(local);
-    if(target&&bend){
+    if(petting){
+      const hand=play.hand??bend,wave=play.wave||0;
+      goal.lerp(target,wave>hand?hand/weight:1);
+    }else if(target&&bend){
       ta.copy(target);
       if(phase==='give')ta.y-=BALL_ABOVE;
       goal.lerp(ta,bend);
@@ -150,7 +161,7 @@ export function createPlayPose(T,root,parts,legs=null){
       }
     }
     floor(goal);
-    const s=request('R',goal,play.weight);
+    const s=request('R',goal,weight);
     if(phase==='pet'&&target){
       // Flat hand on top of the head: palm face down, fingers along the dog.
       handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));
