@@ -815,6 +815,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const marked=[false,false,false,false];
   const contacts=root.userData.pawContacts=[false,false,false,false];
   const landPads=legs.map(()=>new THREE.Vector3());
+  const lastRoot={x:null,z:0};let inPlace=0,gaitWas=null;
   const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
   const rollUp=new THREE.Vector3(),rollInverse=new THREE.Matrix4();
@@ -1335,6 +1336,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // in the moving body frame. Release on swing, a teleport or a tight turn.
     root.updateMatrix();body.updateMatrix();
     toPlan.multiplyMatrices(root.matrix,body.matrix);toBody.copy(toPlan).invert();
+    // Walking on the spot (held up by something, or a preview): the ground runs back under the
+    // dog, prints included. Otherwise the paws stick to old prints and snap when they let go.
+    const spotDt=Math.max(dt,1e-4),gone=lastRoot.x===null?speed*spotDt:Math.hypot(root.position.x-lastRoot.x,root.position.z-lastRoot.z);
+    lastRoot.x=root.position.x;lastRoot.z=root.position.z;
+    inPlace+=((moving&&speed>1?1-smoothstep(.25,.6,gone/(speed*spotDt)):0)-inPlace)*(1-Math.exp(-dt*30));
+    if(inPlace>.02&&!pose.pawFloor){
+      const paced=gaitWas===null?speed*dt:clamp((gaitAcc-gaitWas)/(Math.PI*2)*strideNow,0,speed*dt*1.5);   // what the steps cover
+      const back=inPlace*Math.max(0,paced-gone),bx=Math.cos(root.rotation.y)*back,bz=-Math.sin(root.rotation.y)*back;
+      for(let i=0;i<4;i++){locks[i].x-=bx;locks[i].z-=bz;recovery[i].from.x-=bx;recovery[i].from.z-=bz;}
+    }
+    gaitWas=gaitAcc;
     for(let i=0;i<4;i++){
       const {hip,front,planted}=legs[i];
       const step=recovery[i];
