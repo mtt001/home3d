@@ -56,9 +56,9 @@ const LEVEL=[0], LIFTS=[0,55,100], LEVEL_REACH=[1], REACHES=[1,1.35,.8];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ease=t=>t*t*(3-2*t);
 
-/** Where a dog's head is, for 全家. Sitting or lying she carries it over her chest, not out ahead: taking
- *  it there let the lens pass a view that cut her face off the bottom of the picture. cm: {ahead,up}. */
-export const headOf=state=>state==='sit'||state==='down'?{ahead:6,up:34}:state==='rest'?{ahead:20,up:18}:{ahead:24,up:40};
+/** A sitting or lying dog can carry her head over her chest, well short of where a walking dog has it.
+ *  全家 keeps that spot in the picture too: judged only further out, a close lens cut her face off. */
+export const sitting=state=>state==='sit'||state==='down';
 
 /**
  * `clear(x,z,dx,dz)`: the part of the way from (x,z) no wall cuts off. `inside(x,z)`: a spot in a room.
@@ -73,7 +73,7 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
   const best={bearing:0,cost:Infinity,missing:0,lift:0,reach:1};
   // Higher or farther than usual, when that is what it takes to see everyone.
   let lifted=0, reach=1, missing=0, family=false;
-  const mates=[];
+  const mates=[], chests=[];
   // The picture last shown, and the glide from it.
   const from={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   let body=null, subject='', count=0, size=1, dist=200, rise=60, facing=0, bearing=null, bad=0, since=REST, check=0;
@@ -136,6 +136,8 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
       // His face and, in 全家, each dog's head: the ones that must be in, the nearest dog above all.
       if(family&&seen&&(i===0||i>2)){missing+=i===3?2:1;cost+=i===3?250:150;}
     }
+    // Only whether it is in the frame: what hides it is judged at the point above.
+    if(family)for(const p of chests)if(look(e,probeShot.aim,p)===2){missing++;cost+=150;}
     if(body&&!family)cost+=looms(e,probeShot.aim);
     return cost;
   }
@@ -181,14 +183,14 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
     dist=120;rise=55;facing=Math.atan2(Math.cos(d.heading??0),Math.sin(d.heading??0));
   }
   function frameFamily(owner,dogs){
-    frameOwner(owner);
+    frameOwner(owner);chests.length=0;
     let x0=Math.min(owner.x,owner.head.x),x1=Math.max(owner.x,owner.head.x),
       z0=Math.min(owner.z,owner.head.z),z1=Math.max(owner.z,owner.head.z);
     for(const d of dogs){
-      const {ahead,up}=headOf(d.state);
-      const c=Math.cos(d.heading??0),n=Math.sin(d.heading??0),x=d.x-cx+ahead*c,z=d.y-cy+ahead*n;
+      const c=Math.cos(d.heading??0),n=Math.sin(d.heading??0),x=d.x-cx+24*c,z=d.y-cy+24*n;
+      if(sitting(d.state))chests.push({x:d.x-cx+6*c,y:(d.elevation||0)+34,z:d.y-cy+6*n});
       x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);
-      point(x,(d.elevation||0)+up,z);
+      point(x,(d.elevation||0)+40,z);
     }
     centre.x=(x0+x1)/2;centre.z=(z0+z1)/2;
     const wide=Math.hypot(x1-x0,z1-z0)/2+45;

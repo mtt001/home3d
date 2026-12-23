@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CHOICES,PLACES,createChoice,createChoiceView,createLeapGuard,storedPlaces,headOf,GLIDE} from './camera_choice.js';
+import {CHOICES,PLACES,createChoice,createChoiceView,createLeapGuard,storedPlaces,sitting,GLIDE} from './camera_choice.js';
 import {parse} from './nl_grammar.js';
 
 const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};};
@@ -120,7 +120,6 @@ test('a leap of the wanted view is eased; a walk and the viewer’s own drag are
   assert.equal(k(250,true),after,'the hand');
 });
 
-test('a sitting dog holds her head over her chest, not out ahead as when she walks',()=>{
-  assert.ok(headOf('sit').ahead<headOf('walk').ahead);
-  assert.ok(headOf('sit').up<headOf('stand').up);
+test('a sitting or lying dog also has to have the spot over her chest in the frame',()=>{
+  assert.deepEqual(['sit','down','walk','stand'].map(sitting),[true,true,false,false]);
 });
