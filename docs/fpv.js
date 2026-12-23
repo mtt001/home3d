@@ -712,7 +712,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       exercise.start(); return;
     }
     prepareBeat();
-    life.cancel();
+    life.cancel(true);   // the TV remote goes back first; walking waits for him
     events.manual();
     if (!events.avatarEnabled()) events.setAvatarEnabled(true);   // third person, so he can watch himself
     if (events.isSeated() || events.isCrouched()) events.setCrouched(false);   // stand up first
@@ -1177,7 +1177,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatarState = avatar.update({ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position});
+      avatarState = avatar.update({ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;

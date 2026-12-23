@@ -103,7 +103,8 @@ test('off the sofa to a workout or the dogs he gets up with the pose, not in one
   let n=0;for(;n<90&&life.active;n++)life.tick(1/30,true,false);
   assert.ok(life.sitting,'still on the seat as he starts to get up');
   let up=0;for(;up<90&&life.sitting;up++)life.tick(1/30,true,false);
-  assert.ok(up>12&&up<30,'frames on the seat while the pose goes: '+up);
+  // 1.7 s to put the TV remote back, then the pose fades as before.
+  assert.ok(up>60&&up<80,'frames on the seat while the pose goes: '+up);
 });
 test('a tap still takes him off the seat at once',()=>{
   const {life}=sofaLife();

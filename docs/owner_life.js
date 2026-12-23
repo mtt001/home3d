@@ -164,11 +164,16 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   chip.style.cssText='position:absolute;bottom:24%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:71;background:#211d19b8;color:#fff6e5;border-radius:24px;padding:7px 16px;font:500 15px system-ui;white-space:nowrap';
   chip.hidden=true;host.append(chip);
   // A command, a tap or another mode: he is no longer on his own.
-  function cancel(){wander?.stop();up=null;halt();}
-  function halt(){
+  function cancel(stow){wander?.stop();up=null;halt(stow===true);}
+  // `stow`: he is off to something else, not told to move at once.
+  function halt(stow){
     idle=0;asked=null;
     if(!current)return;
     if(choreograph&&elapsed>0)depart=fade/fadeOut(current)+(current.seat ? .72 : 0);
+    // Remote in hand: he puts it back before he gets up.
+    if(stow&&choreograph&&elapsed>0&&current.seat&&onSofa(last)&&last.t>1.34&&last.remoteReturn==null){
+      last.remoteReturn=0;depart+=returnTime;up=current;
+    }
     if(choreograph)leave();
     if(last?.carryTime!=null)delete last.carryTime;
     if(last?.washBowl)last.releasing=true;
@@ -258,7 +263,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     },
     reset(){replay=null;cancel();depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;},
     get stance(){return stance();},
-    get holding(){return !!current&&depart>0;},
+    get holding(){return depart>0&&!!(current||up);},
     get sitting(){return seatedOn();},
     get facing(){return current&&!current.path?.length&&!depart?current.yaw:null;},
     get active(){return !!current;},
@@ -278,7 +283,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         check=0;
         if(asked&&elapsed>180){wander?.begin(asked[1]);asked=null;}
         if(!asked&&wander?.item?.kind){   // he gets up to work out or play
-          up=current.seat&&elapsed>0?current:null;halt();return;
+          up=current.seat&&elapsed>0?current:null;halt(true);return;
         }
         if(pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
       }
@@ -297,7 +302,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         last.t=exit.end-exit.direction*exit.remaining;
         blendDt-=used;
       }
-      if(current&&depart>0&&last?.remoteReturn!=null&&last.remoteReturn<returnTime){
+      if((current||up)&&depart>0&&last?.remoteReturn!=null&&last.remoteReturn<returnTime){
         const used=Math.min(dt,returnTime-last.remoteReturn);
         last.remoteReturn+=used;
         blendDt-=used;

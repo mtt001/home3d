@@ -150,7 +150,7 @@ function build(T,id,extra,root,head){
 export function lifeRig(T,root,arms,model){
   const greet=morningGreeting(T,root,model,arms);
   const rest=recliner(T,model),sleeper=sideSleeper(T,root,model,arms);
-  const cache=new Map(),target=new T.Vector3();
+  const cache=new Map(),target=new T.Vector3(),restAt=new T.Vector3();
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
@@ -158,7 +158,7 @@ export function lifeRig(T,root,arms,model){
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
-  function animate(pose,x,z,yaw){
+  function animate(pose,x,z,yaw,seated){
     // He leaves them on the floor as his feet go up, and steps back into them on waking.
     slippers.visible=inBed(pose);
     slippers.position.y=-root.position.y;
@@ -281,6 +281,12 @@ export function lifeRig(T,root,arms,model){
         }
       }
       root.localToWorld(target.set(s,h-root.position.y,-f));
+      // A free hand that has settled somewhere else for a while.
+      const rest=!i&&seated?.handK>0?seated.handK:0;
+      if(rest){
+        const [s,f,h]=seated.handAt;
+        target.lerp(root.localToWorld(restAt.set(s,h+seated.handLift-root.position.y,-f)),rest);
+      }
       if(counter&&i&&contact.lift<1){
         const [sx,sf,sh]=contact.start;
         const delta=prop.delta??=new T.Vector3();

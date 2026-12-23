@@ -5,7 +5,7 @@ import { solveTwoBone } from './avatar_rig.js';
 
 // Scenes that otherwise hold the trunk still for more than a few seconds. `from`: scene seconds
 // before which the choreography still owns him. `breath`: asleep, nothing but breathing.
-export const ALIVE = { wake: { from: 5 }, read: { breath: true }, desk: { breath: true }, tv: { breath: true }, sleep: { breath: true, from: 6 } };
+export const ALIVE = { wake: { from: 5 }, pad: { breath: true }, read: { breath: true }, desk: { breath: true }, tv: { breath: true }, sleep: { breath: true, from: 6 } };
 
 const ease = (x) => { const k = x < 0 ? 0 : x > 1 ? 1 : x; return k * k * (3 - 2 * k); };
 const clamp = (x, a) => Math.max(-a, Math.min(a, x));
@@ -68,7 +68,7 @@ export function createAlive(T, root, arms, bones, seed = 0x5eed) {
     for (let i = 0; i < 7; i++) now[i] = from[i] + (to[i] - from[i]) * k;
     if (!(gain > 0)) return;
     const pose = kind.breath ? 0 : gain;
-    const lift = -.009 * gain * Math.sin(breath * 2 * Math.PI);
+    const lift = -.013 * gain * Math.sin(breath * 2 * Math.PI);
 
     root.updateMatrixWorld(true);
     for (let i = 0; i < 2; i++) {
@@ -89,8 +89,8 @@ export function createAlive(T, root, arms, bones, seed = 0x5eed) {
     turn(neck, up, pose * (.4 * now[3] - .5 * now[2]));
     turn(head, up, pose * (.6 * now[3] - .5 * now[2]));
     turn(head, x, pose * now[4] - .5 * lift);
-    turn(shoulders[0], front, -pose * now[5]);
-    turn(shoulders[1], front, pose * now[6]);
+    turn(shoulders[0], front, -pose * now[5] + .7 * lift);
+    turn(shoulders[1], front, pose * now[6] - .7 * lift);
 
     // Hands back where they were; the elbow stays on the side it was.
     for (let i = 0; i < 2; i++) {
