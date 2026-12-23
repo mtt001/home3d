@@ -143,3 +143,12 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
 @media(min-width:901px){
   #stage[data-six][data-fpv-workout="1"] .workout-panel{top:84px;right:16px;bottom:auto;max-height:calc(100% - 96px - var(--rail-height))}
 }
+/* In immersive mode leave the mic and restore control on opposite sides. */
+#stage[data-six][data-immersive]:has(>.mic-toggle) .restore-ui{
+  left:max(12px,env(safe-area-inset-left));right:auto;bottom:var(--pad)
+}
+@media(max-width:700px){
+  #stage[data-six]:has(>.mic-toggle) .home-dock:has(:is(.dock-sheet,#nlPanel):not([hidden])){
+    bottom:calc(var(--pad) + var(--mic) + 12px)
+  }
+}

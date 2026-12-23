@@ -33,7 +33,7 @@ html[data-home3d-drawn] .home-boot,#stage:not([data-immersive]) .restore-ui{disp
 #stage .restore-ui{position:absolute;bottom:18px;right:18px;z-index:95;border:1px solid white;border-radius:14px;padding:8px 14px;min-height:44px}
 #stage[data-rest]:not(:has(dialog[open],.dock-sheet:not([hidden]))) :is(.home-dock,.fpv-orbit,.fpv-gyro-toggle,.fpv-cardboard-toggle),
 #stage[data-rest] .command-stack:has([data-state=done]):not(:has([data-state=running])),
-#stage[data-immersive]>:not(canvas,.restore-ui,.command-stack,.home-status,.home-dock:has(dialog[open])),
+#stage[data-immersive]>:not(canvas,.restore-ui,.command-stack,.home-status,.home-dock:has(dialog[open]),[data-six]>.mic-toggle,[data-six]>.voice-hud),
 #stage[data-immersive] .command-stack:not(:has([data-state=running],[data-state=received],[data-state=fail])){opacity:0!important;pointer-events:none!important;visibility:hidden}
 #stage[data-immersive] .home-dock nav,#stage[data-immersive] .dock-sheet{display:none!important}
 #stage :is(.fpv-mini-map,.fpv-events,.seltools,.dog-guide,.fpv-hud,.fpv-orbit) button,
