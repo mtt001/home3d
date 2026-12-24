@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createOrbit,followPose,createSightline} from './fpv_orbit.js';
+import {createOrbit,followPose,createSightline,zoomedByHand} from './fpv_orbit.js';
 
 class Canvas {
   listeners = {};
@@ -138,4 +138,11 @@ test('a fixed shot is turned from where it stands, the same way round as the fol
   const follow=yaw=>{const v=followPose({point:{x:0,y:0},yaw:0,seated:false,orbit:{yaw,pitch:0,scale:1},walls:[]});return Math.atan2(v.dx,v.dz);};
   const turned=orbitShot({eye:{x:0,y:128,z:165},aim:shot.aim},{yaw:.2}).eye;
   assert.ok(Math.sign(Math.atan2(turned.x,turned.z))===Math.sign(follow(.2)-follow(0)));
+});
+test('a zoom kept from an earlier visit leaves the directed views on; a new pinch takes the camera',()=>{
+  assert.equal(zoomedByHand(1,1),false);
+  assert.equal(zoomedByHand(2.4,2.4),false);   // restored at the start
+  assert.equal(zoomedByHand(1,2.4),false);     // let go after a quiet minute
+  assert.equal(zoomedByHand(1.6,2.4),true);
+  assert.equal(zoomedByHand(1.3),true);
 });

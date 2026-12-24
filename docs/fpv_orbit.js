@@ -222,3 +222,7 @@ export function crossingDoor(eye,feet,doors,cx=0,cy=0){
   }
   return false;
 }
+
+// The zoom remembered from an earlier visit is the size of the plain follow view, not a hand on the camera:
+// treating it as one switched off every directed activity view for good after a single pinch.
+export const zoomedByHand=(scale,kept=1)=>Math.abs(scale-1)>1e-6&&Math.abs(scale-kept)>1e-6;
