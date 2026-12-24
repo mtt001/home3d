@@ -101,3 +101,24 @@ test(`4C poses · ${item.name}: both hind paws stand through the bow; only the s
     if(f>=30&&f%6===0)for(const n of ['rear-near-hip','rear-far-hip']){const y=low(n);assert.ok(y>-1&&y<1,`${n} ${y.toFixed(1)} cm at ${(f*dt).toFixed(1)} s`);}
   }
 });
+for(const item of DOGS)
+test(`4C poses · ${item.name}: walking out of the forward lean, no hind paw bounds more than 4 cm in a frame`,{skip},async()=>{
+  const T=await import(three),{makeDogRig}=await import('../docs/dog_rig.js'),dt=1/60;
+  for(const lean of [1.4,1.6,1.8,2.15]){
+    const {root,update}=makeDogRig(T,item);
+    const pads=()=>{root.updateMatrixWorld(true);return ['rear-near-hip','rear-far-hip'].map(n=>{const all=[];
+      root.getObjectByName(n).traverse(m=>{if(!m.isMesh||!m.layers.mask)return;const p=m.geometry.attributes.position;
+        for(let i=0;i<p.count;i++)all.push(new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld));});
+      const low=all.reduce((y,v)=>Math.min(y,v.y),1e9),pad=all.filter(v=>v.y<low+2);
+      return pad.reduce((s,v)=>s.add(v),new T.Vector3()).divideScalar(pad.length);});};
+    for(let f=1;f<=lean*60;f++)update(dt,{state:'stretch',speed:0,phase:0,x:0,y:0,heading:0,actionTime:f*dt});
+    let x=0,phase=0,last;
+    for(let f=1;f<=45;f++){
+      const speed=Math.min(60,f*3);x+=speed*dt;phase+=speed*dt/30*Math.PI*2;
+      update(dt,{state:'walk',speed,phase,x,y:0,heading:0});
+      const now=pads();   // from the second frame: on the first the leg only turns out of its trailing shape
+      if(last)now.forEach((p,i)=>assert.ok(p.distanceTo(last[i])<=4,`${p.distanceTo(last[i]).toFixed(1)} cm at frame ${f}, lean ${lean} s`));
+      last=now;
+    }
+  }
+});
