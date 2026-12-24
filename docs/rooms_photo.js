@@ -1,0 +1,314 @@
+// Rooms matched to the owner's photos (bathroom, 和室, bedroom 1, back balcony, living room).
+// Shapes and plain colours only. Every piece stays inside the footprint of the record it draws, so
+// walking, activities and the furniture editor are unchanged. Each piece is one merged,
+// vertex-coloured mesh with a shared material; kitchen_photo.js items are not touched. Units: cm.
+import {paddedBox, fan} from './living_finish.js?v=wood1';
+
+const materials = new WeakMap();      // THREE -> the one shared material
+const built = new Map();              // item id -> {key, geo}: reused while the size is the same, else disposed
+
+function shared(T) {
+  let m = materials.get(T);
+  if (!m) { m = new T.MeshLambertMaterial({vertexColors: true, side: T.DoubleSide}); materials.set(T, m); }
+  return m;
+}
+
+// A small collector: add shapes with a colour, then merge them into one geometry.
+function parts(T) {
+  const xyz = [], nrm = [], rgb = [];
+  const add = (geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+    const flat = geo.index ? geo.toNonIndexed() : geo;
+    if (flat !== geo) geo.dispose();
+    flat.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x, y, z),
+      new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), new T.Vector3(sx, sy, sz)));
+    const p = flat.getAttribute('position'), n = flat.getAttribute('normal'), c = new T.Color(color);
+    for (let i = 0; i < p.count; i++) {
+      xyz.push(p.getX(i), p.getY(i), p.getZ(i));
+      nrm.push(n.getX(i), n.getY(i), n.getZ(i));
+      rgb.push(c.r, c.g, c.b);
+    }
+    flat.dispose();
+  };
+  const coloured = geo => {                       // a mesh that already carries vertex colours
+    const flat = geo.index ? geo.toNonIndexed() : geo;
+    for (const [list, key] of [[xyz, 'position'], [nrm, 'normal'], [rgb, 'color']]) {
+      const a = flat.getAttribute(key);
+      for (let i = 0; i < a.count; i++) list.push(a.getX(i), a.getY(i), a.getZ(i));
+    }
+    if (flat !== geo) flat.dispose();
+  };
+  const box = (w, h, d, color, x, y, z, rx, ry, rz) => add(new T.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz);
+  const soft = (w, h, d, r, color, x, y, z, ry = 0) => {
+    const mesh = paddedBox(T, new T.Mesh(new T.BoxGeometry(w, h, d)), r);
+    add(mesh.geometry, color, x, y, z, 0, ry, 0);
+  };
+  const cyl = (top, bottom, h, color, x, y, z, seg = 14, rx, ry, rz) =>
+    add(new T.CylinderGeometry(top, bottom, h, seg), color, x, y, z, rx, ry, rz);
+  const geometry = () => {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
+    geo.setAttribute('normal', new T.Float32BufferAttribute(nrm, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
+    geo.computeBoundingBox(); geo.computeBoundingSphere();
+    return geo;
+  };
+  return {add, coloured, box, soft, cyl, geometry};
+}
+
+function meshOf(T, geo) {
+  const mesh = new T.Mesh(geo, shared(T));
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
+/* ---------- furniture ---------- */
+
+function toilet(T, p, {w, d, h}) {
+  const white = '#f7f6f1', shade = '#dcdcd6';
+  const zb = -d * .14, rx = w * .42, rz = d * .32, k = rz / rx;
+  // Pedestal and bowl: one lathe profile, stretched front to back.
+  const profile = [[.52, 0], [.56, 5], [.44, 14], [.62, 27], [.95, 37], [1, 41]]
+    .map(([r, y]) => new T.Vector2(r * rx, y));
+  p.add(new T.LatheGeometry(profile, 24), white, 0, 0, zb, 0, 0, 0, 1, 1, k);
+  p.add(new T.TorusGeometry(rx * .84, rx * .16, 8, 24), white, 0, 41.6, zb, Math.PI / 2, 0, 0, 1, k, .5);   // seat ring
+  p.add(new T.CircleGeometry(rx * .7, 24), '#b9d3da', 0, 39, zb, -Math.PI / 2, 0, 0, 1, k, 1);              // water
+  const td = d * .26, tz = d / 2 - td / 2 - .5, th = h - 43;
+  p.soft(w * .6, 40, d * .2, 6, white, 0, 20, d / 2 - d * .2);                  // neck to the wall
+  p.soft(w - 2, th, td, 5, white, 0, 40 + th / 2, tz);                          // tank
+  p.soft(w, 4, td + 1, 1.8, shade, 0, h - 2, tz);                               // tank lid
+  p.cyl(2.6, 2.6, 1.6, '#aeb6ba', 0, h + .4, tz, 14);                           // flush button
+  p.add(new T.CylinderGeometry(rx * .9, rx * .9, 2, 24), white, 0, 41 + rz * .55, d / 2 - td - 2.2, Math.PI / 2 - .08, 0, 0, 1, 1, k * .72);  // raised lid
+}
+
+function futon(T, p, {w, d, h}) {
+  p.soft(w, h, d, 5, '#efeee9', 0, h / 2, 0);                                       // mattress
+  p.soft(w * .56, 9, 34, 4.4, '#bdb9c9', 0, h + 3.6, -d / 2 + 25);                  // pillow
+  p.soft(w * .86, 7, d * .3, 3.4, '#8f949c', -w * .03, h + 2.8, d * .26, .05);      // folded blanket
+  p.soft(w * .84, 4, d * .13, 2, '#a7abb2', -w * .03, h + 7.6, d * .29, .05);
+  p.soft(w * .3, 6, 30, 2.8, '#c9b9a4', w * .24, h + 2.4, d * .04, -.3);            // small cushion
+}
+
+function platform(T, p, {w, d, h}) {
+  p.box(w, h - 1, d, '#4f2418', 0, (h - 1) / 2, 0);
+  const n = Math.max(4, Math.round(w / 13)), bw = w / n;                            // boards along the room
+  const tones = ['#6a3220', '#5d2a1c', '#743923', '#642e1e'];
+  for (let i = 0; i < n; i++) p.box(bw - .5, 1, d, tones[i % tones.length], -w / 2 + bw * (i + .5), h - .5, 0);
+  for (const s of [-1, 1]) p.box(w, 2.4, .8, '#8a4a2b', 0, h - 1.4, s * (d / 2 - .4));   // nosing
+}
+
+function laptray(T, p, {w, d, h}) {
+  p.soft(w, 2.4, d, 1.1, '#d9a86c', 0, h - 1.2, 0);
+  for (const sx of [-1, 1]) p.box(2, h - 2, d * .8, '#c08a4f', sx * (w / 2 - 4), (h - 2) / 2, 0);
+  p.soft(30, 1.6, 21, .7, '#5b5e62', -4, h + .8, 3);                                // laptop, screen dark
+  p.box(30, 20, 1, '#3a3d42', -4, h + 10.6, -8, -.16);
+  p.box(27, 17, .3, '#15171b', -4, h + 10.7, -7.3, -.16);
+  const x = w / 2 - 8, z = -d / 2 + 8;                                              // table lamp
+  p.cyl(5, 5.5, 1.4, '#8c6b45', x, h + .7, z);
+  p.cyl(.8, .8, 15, '#8c6b45', x, h + 8.4, z, 8);
+  p.add(new T.CylinderGeometry(5, 7.6, 10, 18, 1, true), '#efe2bf', x, h + 19, z);
+}
+
+// Pleated cloth that stays within the record's depth; hem and top may vary along the width.
+function curtain(T, p, {w, h, d}, {tone, sprig, hem = () => 0, top = () => h}) {
+  const cols = Math.max(24, Math.round(w / 1.6)), amp = Math.min(2.2, d / 2 - .5);
+  const geo = new T.PlaneGeometry(w, 1, cols, 1), pos = geo.attributes.position;
+  const folds = Math.max(3, Math.round(w / 13));
+  const zAt = x => amp * Math.sin((x / w + .5) * folds * Math.PI * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), up = pos.getY(i) > 0;
+    pos.setXYZ(i, x, up ? top(x) : hem(x), zAt(x));
+  }
+  geo.computeVertexNormals();
+  p.add(geo, tone);
+  for (let row = 0, y = 12; y < h - 8; y += 17, row++) {
+    for (let x = -w / 2 + 4 + (row % 2) * 6; x < w / 2 - 3; x += 13) {
+      if (y < hem(x) + 4 || y > top(x) - 4) continue;
+      const slope = (zAt(x + .5) - zAt(x - .5));
+      for (const face of [-1, 1])
+        p.add(new T.CircleGeometry(1.7, 6), sprig, x, y, zAt(x) + face * .25, 0, -Math.atan(slope), 0, .7, 1.3, 1);
+    }
+  }
+  p.box(w, 3.4, Math.min(3.4, d), tone, 0, top(-w / 2) - 1.7, 0);                  // gathered heading
+  p.box(w, 1.8, 1.8, '#8d8d8d', 0, h + 2, 0);                                      // rail
+}
+
+// A shirt on a hanger, seen side-on along the rail: sloping shoulders, then a straight body.
+function shirt(T, p, x, top, len, width, thick, color, dz = 0) {
+  const half = width / 2, s = new T.Shape();
+  s.moveTo(-2.4, 0);
+  s.quadraticCurveTo(-half * .8, -2.5, -half, -10);
+  s.lineTo(-half * .86, -len);
+  s.quadraticCurveTo(0, -len - 3, half * .86, -len);
+  s.lineTo(half, -10);
+  s.quadraticCurveTo(half * .8, -2.5, 2.4, 0);
+  s.closePath();
+  p.add(new T.ExtrudeGeometry(s, {depth: thick, bevelEnabled: false, curveSegments: 4}), color, x - thick / 2, top, dz, 0, Math.PI / 2, 0);
+  p.add(new T.TorusGeometry(2, .35, 5, 10, Math.PI * 1.5), '#9a9ea3', x, top + 4.4, dz, 0, Math.PI / 2, 0);   // hook
+  p.box(.5, 3, .5, '#9a9ea3', x, top + 1.4, dz);
+}
+
+function garmentrack(T, p, {w, d, h}) {
+  const al = '#c7c9cc';
+  for (const sx of [-1, 1]) {
+    const x = sx * (w / 2 - 1.5);
+    p.cyl(1.5, 1.5, h, al, x, h / 2, -d * .2, 10);
+    p.cyl(1.5, 1.5, d - 3, al, x, 4, 0, 10, Math.PI / 2);
+    p.cyl(1.3, 1.3, h * .6, al, x, h * .3, d * .3, 10);
+  }
+  p.cyl(1.5, 1.5, w, al, 0, h, -d * .2, 10, 0, 0, Math.PI / 2);
+  const tones = ['#f7f7f4', '#dfe3e8', '#f1efe8', '#2f5f9e', '#f7f7f4', '#b9c3cc', '#eceae4'];
+  for (let k = 0; k < 7; k++)
+    shirt(T, p, -w * .36 + k * w * .12, h - 6, 66 + (k * 7) % 13, d * .56, 5.4, tones[k], -d * .2);
+  for (let k = 0; k < 6; k++) p.box(.8, 22, 10, '#c9e6ea', w * .05 + k * 5, h - 12, -d * .2 + d * .36);
+}
+
+function dryrack(T, p, {w, d, h, color}) {
+  p.cyl(1.5, 1.5, w, color || '#b9bec3', 0, h, 0, 10, 0, 0, Math.PI / 2);
+  for (const sx of [-1, 1]) p.cyl(1, 1, 280 - h, '#b9bec3', sx * (w / 2 - 5), h + (280 - h) / 2, 0, 8);
+  const tones = ['#f2dc6a', '#eceff1', '#2b2b30', '#90bde0', '#bbdefb'];
+  for (let k = 0; k < 5; k++)
+    shirt(T, p, -w / 2 + w * (k + .7) / 5.4, h - 6, 72 + (k % 2) * 18, Math.min(36, d * .9), 4, tones[k]);
+}
+
+function suitcase(T, p, {w, d, h}) {
+  for (const [x, hh, body, rib] of [[-w * .25, h - 8, '#33333a', '#1d1d22'], [w * .26, h * .83 - 8, '#57453f', '#3a2d29']]) {
+    p.soft(w * .47, hh, d - 2, 6, body, x, hh / 2 + 3, 0);
+    for (const k of [-.24, 0, .24]) p.box(2.2, hh - 12, d - 1, rib, x + k * w * .47, hh / 2 + 3, 0);
+    p.add(new T.TorusGeometry(w * .08, 1, 6, 14, Math.PI), '#8a8a8e', x, hh + 3, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1])
+      p.cyl(1.7, 1.7, 2, '#111', x + sx * w * .17, 1.7, sz * (d / 2 - 4), 10, 0, 0, Math.PI / 2);
+  }
+}
+
+function dehumid(T, p, {w, d, h}) {
+  p.soft(w, h - 2, d, 6, '#f3f1ec', 0, h / 2 + 1, 0);
+  p.soft(w * .84, h * .5, 2, .9, '#6d4c41', 0, h * .37, -d / 2 + .4);               // front panel
+  for (let k = 0; k < 6; k++) p.box(w * .64, .8, 1.4, '#9d9b95', 0, h - .6, -d * .28 + k * d * .11);   // top louvres
+  p.box(w * .42, 2.6, .8, '#9e9e9e', 0, h * .86, -d / 2 - .1);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.cyl(1.6, 1.6, 2, '#333', sx * (w / 2 - 6), 1, sz * (d / 2 - 5), 8);
+}
+
+function shoes(T, p, {w, d, h}) {
+  for (const sx of [-1, 1]) {
+    const x = sx * w * .24;
+    const dome = (rx, ry, rz, color, y, z) =>
+      p.add(new T.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), color, x, y, z, 0, 0, 0, rx, ry, rz);
+    p.add(new T.CylinderGeometry(w * .19, w * .2, 2.4, 14), '#77706a', x, 1.2, 0, 0, 0, 0, 1, 1, d / (w * .4));   // sole
+    dome(w * .185, h * .62, d * .48, '#2b2b2d', 2.2, 0);                             // toe and vamp
+    dome(w * .17, h * .72, d * .24, '#323235', h * .24, d * .22);                    // heel collar
+    p.add(new T.CircleGeometry(w * .11, 14), '#121213', x, h * .98, d * .24, -Math.PI / 2, 0, 0, 1, 1.4, 1);
+  }
+}
+
+// The living room's detailed floor fan, turned to face -z like the one it replaces.
+function standingFan(T, p, {w, d, h}) {
+  const temp = new T.Group();
+  fan(T, temp, Math.min(w, d / .94), h);
+  for (const mesh of temp.children) {
+    mesh.geometry.rotateY(Math.PI);
+    p.coloured(mesh.geometry);
+    mesh.geometry.dispose(); mesh.material.dispose();
+  }
+}
+
+// Bay-window curtains stop at the desk top.
+const bayCurtain = (T, p, f) => curtain(T, p, f, {tone: '#b4bca6', sprig: '#dfe0c9', hem: () => 62});
+const BY_ID = {
+  '和室-4': futon, '和室-3': platform, '和室-5': laptray,
+  '浴廁-2': toilet, '臥室1-8': suitcase, '臥室1-11': garmentrack, '臥室1-14': dehumid,
+  '陽台-12': dryrack, '玄關-3': shoes,
+  '臥室1-4': bayCurtain, '臥室1-5': bayCurtain,
+  '和室-6': (T, p, f) => curtain(T, p, f, {tone: '#bdb6a3', sprig: '#a59d89',
+    // cut out beside the window air-conditioner, as before
+    top: x => x > f.w * .42 ? Math.min(89, f.h) : f.h}),
+};
+const CATEGORY = {
+  '和室-4': 'futon', '和室-3': 'platform', '和室-5': 'laptray', '和室-6': 'curtain',
+  '浴廁-2': 'toilet', '臥室1-4': 'curtain', '臥室1-5': 'curtain', '臥室1-8': 'suitcase',
+  '臥室1-11': 'garmentrack', '臥室1-14': 'dehumid', '陽台-12': 'dryrack', '玄關-3': 'shoes',
+};
+export const ROOM_PHOTO_IDS = Object.freeze([...Object.keys(CATEGORY), '臥室1-15']);
+
+// Fills g and returns true for the items matched here; false leaves the original builder in charge.
+export function makeRoomPhoto(T, g, f) {
+  const isFan = f.id === '臥室1-15' && f.category === 'fan';
+  if (!isFan && CATEGORY[f.id] !== f.category) return false;     // ids reused by a user's own item stay as drawn
+  const key = `${f.category}:${f.w}:${f.d}:${f.h}`;
+  let entry = built.get(f.id);
+  if (!entry || entry.key !== key || entry.T !== T) {
+    entry?.geo.dispose();
+    const p = parts(T);
+    (isFan ? standingFan : BY_ID[f.id])(T, p, f);
+    entry = {key, T, geo: p.geometry()};
+    built.set(f.id, entry);
+  }
+  g.add(meshOf(T, entry.geo));
+  return true;
+}
+
+/* ---------- fixed room finishes ---------- */
+
+// Floors the photos show as tile, not flat colour. Returns null for rooms this module leaves alone.
+const FLOORS = {'浴廁': '#d9ddda', '後陽台': '#a8957f'};
+export function roomFloor(name, surface) {
+  return FLOORS[name] ? surface('tile', FLOORS[name])?.clone() ?? null : null;
+}
+
+// Living-room patchwork foam mats in front of the TV, and the runner outside the bathroom (plan cm).
+export function floorMats(T, cx, cy) {
+  const p = parts(T);
+  const tones = ['#c9c4b6', '#8a7d6e', '#a7ab82', '#e1ded4'];
+  const side = 45, x0 = 668, y0 = 224;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++)
+    p.box(side - .8, .6, side - .8, tones[(i + j * 3) % 4], x0 + side * (i + .5) - cx, .5, y0 + side * (j + .5) - cy);
+  p.soft(112, .9, 46, .4, '#a98f72', 296 - cx, .65, 466 - cy);                   // corridor runner
+  p.soft(36, .9, 40, .4, '#c4ac8c', 256 - cx, 1.2, 467 - cy);                    // small mat at the bathroom door
+  const mesh = meshOf(T, p.geometry());
+  mesh.castShadow = false; mesh.name = 'room mats';
+  return mesh;
+}
+
+// Things that always stand on and beside the TV wall. Local frame of the tvwall group.
+export function tvStanding(T, grp, {X0, length, top, F}) {
+  const p = parts(T), y = 24;                                                    // low end platform
+  p.add(new T.SphereGeometry(6, 14, 9), '#e99aa6', X0 + 7.5, y + 5.6, 18, 0, 0, 0, 1, .94, 1);   // kettlebell
+  p.add(new T.TorusGeometry(4, 1.4, 6, 12, Math.PI), '#e99aa6', X0 + 7.5, y + 10, 18);
+  for (const [dx, z] of [[4, 4], [11, 1]]) {                                     // water bottles
+    p.cyl(3.1, 3.1, 18, '#bfd8e6', X0 + dx, y + 9, z, 12);
+    p.cyl(3.15, 3.15, 5, '#3f78b5', X0 + dx, y + 11, z, 12);
+    p.cyl(1.2, 2.2, 3.4, '#e8eef2', X0 + dx, y + 19.6, z, 10);
+  }
+  p.soft(30, 3, 27, 1.4, '#f1f1ee', X0 + 30, 1.6, F + 37);                       // bathroom scale
+  p.box(9, .4, 5, '#3c4446', X0 + 30, 3.2, F + 31);
+  const shelf = top + 4, z = F + 12;                                             // cabinet top
+  p.add(new T.SphereGeometry(8, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#e9e6dc', X0 + 38, shelf, z, 0, 0, 0, 1, .85, 1);
+  p.soft(9, 1.2, 8, .5, '#d8d4c8', X0 + 38, shelf + .6, z + 9);                  // cap
+  [['#e9b7a0', 70], ['#9fb356', 80], ['#f0c9b0', 90], ['#d9a441', length - 92]].forEach(([tone, dx], i) => {
+    const r = 3.4 + (i % 2);
+    p.add(new T.SphereGeometry(r, 10, 7), tone, X0 + dx, shelf + r, z);
+    p.add(new T.SphereGeometry(r * .7, 9, 6), '#f2e3d4', X0 + dx, shelf + r * 2.4, z);
+  });
+  const mesh = meshOf(T, p.geometry());
+  mesh.name = 'tv standing things';
+  grp.add(mesh);
+}
+
+// Potted plants on the back-balcony window ledge. Local frame of the canopy group.
+export function ledgePlants(T, grp, {length, depth, y}) {
+  const p = parts(T), z = depth * .56, size = Math.min(1, Math.abs(depth) / 35);
+  const leaf = ['#5d8a45', '#7ba653', '#4d7a3c'];
+  [-.4, -.27, -.16, .02, .13, .3].forEach((at, i) => {
+    const x = at * length, r = (6.5 + (i % 3) * 1.3) * size, ph = 9 + (i % 2) * 4;
+    p.cyl(r, r * .7, ph, i % 3 === 2 ? '#d8d3c6' : '#a9573a', x, y + ph / 2, z, 12);
+    p.cyl(r * .9, r * .9, .6, '#46301f', x, y + ph + .2, z, 12);
+    for (let k = 0; k < 7; k++) {
+      const a = k * 2.4 + i, up = ph + 4 + (k * 5 + i * 3) % (10 + (i % 3) * 8);
+      p.add(new T.IcosahedronGeometry(3.6 * size, 0), leaf[(i + k) % 3],
+        x + Math.cos(a) * r * .8, y + up, z + Math.sin(a) * r * .55, a, a * .7, 0, 1.5, .5, 1);
+      if (k % 2 === 0) p.box(.5, up - ph, .5, '#5a6b34', x + Math.cos(a) * r * .4, y + ph + (up - ph) / 2, z + Math.sin(a) * r * .3);
+    }
+  });
+  const mesh = meshOf(T, p.geometry());
+  mesh.name = 'ledge plants';
+  grp.add(mesh);
+}

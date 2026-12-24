@@ -107,7 +107,7 @@ export function makeDogBrain(model, items, options={}) {
   }
   const dogs = (items || []).filter(f => f.category === 'dog');
   const agents = dogs.map((item, index) => ({
-    item, index, random: seeded(item.id || item.name || index), path: [], pathIndex: 0,
+    item, index, random: seeded((item.id || item.name || index)+(options.seed||'')), path: [], pathIndex: 0,
     goal: null, state: 'idle', speed: 0, speedTarget: 0, phase: 0, clock: 0, until: 0, restSpot: null,
     restState: index % 2 ? 'down' : 'sit', chase: null, routeFailed: false,
   }));
@@ -815,7 +815,7 @@ export function makeDogBrain(model, items, options={}) {
     return !agents.some(b=>b!==a&&!b.visit&&Math.hypot(noseX-b.item.x,noseY-b.item.y)<30)&&
       free(cellOf({x:noseX,y:noseY}))&&!nav.active.some(f=>pointInItem(noseX,noseY,f,10));
   }
-  const life=lifeModule.household?.(model,agents,playPoint,setRoute,restingCell,roomForClip);
+  const life=lifeModule.household?.(model,agents,playPoint,setRoute,restingCell,roomForClip,options.seed||0);
   function finishGoal(agent) {
     if(agent.life&&agent.nextAction==='life'){life?.arrive?.(agent);return;}
     agent.path = []; agent.pathIndex = 0;
@@ -897,6 +897,11 @@ export function makeDogBrain(model, items, options={}) {
     if(state==='eat'&&routine?.phase==='meal')a.lastMeal=routine.slot;
     // 'drink' is the same head-in-the-bowl pose, and no meal.
     a.play={heading,watchFetch,drink:state==='drink'};a.state=state==='drink'?'eat':state;a.until=Infinity;return true;
+  }
+  // Standing still, head on one side, watching before joining in.
+  function playConsider(id,heading){
+    if(!playHold(id,heading))return false;
+    agents.find(d=>d.item.id===id).play.consider=true;return true;
   }
   // A way the grid does not cover (the bathroom, dog_bath.js): walk the grid to `entry`, then the given points.
   function playGo(id,entry,then,speed,token={}){
@@ -1309,7 +1314,7 @@ export function makeDogBrain(model, items, options={}) {
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
       pose.playArrived=false;
-      pose.consider=!!a.life?.consider&&a.life.wait>a.clock;
+      pose.consider=!!a.play?.consider||!!a.life?.consider&&a.life.wait>a.clock;
       pose.household=!!room?.dogLife;
       pose.quietBlocked=!!(blocked||a.asked||a.visit||a.reserved||routine&&routine.phase!=='active'||room&&(room.hour>=21||room.hour<6));
       pose.activity=a.life?.kind;
@@ -1429,5 +1434,5 @@ export function makeDogBrain(model, items, options={}) {
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){if(room?.hour>=21||room?.hour<6)return false;const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
-    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

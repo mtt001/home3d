@@ -188,8 +188,10 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
       z0=Math.min(owner.z,owner.head.z),z1=Math.max(owner.z,owner.head.z);
     for(const d of dogs){
       const c=Math.cos(d.heading??0),n=Math.sin(d.heading??0),x=d.x-cx+24*c,z=d.y-cy+24*n;
-      if(sitting(d.state))chests.push({x:d.x-cx+6*c,y:(d.elevation||0)+34,z:d.y-cy+6*n});
-      x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);
+      // Her body too, not only her head; sitting, the spot over her chest.
+      const chest=sitting(d.state),bx=d.x-cx+(chest?6*c:0),bz=d.y-cy+(chest?6*n:0);
+      chests.push({x:bx,y:(d.elevation||0)+(chest?34:28),z:bz});
+      x0=Math.min(x0,x,bx);x1=Math.max(x1,x,bx);z0=Math.min(z0,z,bz);z1=Math.max(z1,z,bz);
       point(x,(d.elevation||0)+40,z);
     }
     centre.x=(x0+x1)/2;centre.z=(z0+z1)/2;

@@ -121,7 +121,7 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 
 // The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
 // a panel, the map header or a sheet only changes what is on screen: none of these stops him.
-const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
+const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.say-list,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
 export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome);
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a
@@ -452,6 +452,9 @@ export function direct(view,p,walls,pose,still=false){
     y=145;   // about chest height: from 212 the lens saw the top of his bowed head, not his face
     focus=80;
     forward=20;
+  }else if(id==='balcony'&&wide&&extendedLife){
+    // Look diagonally through the kitchen doorway, clear of the south jamb.
+    angle=yaw-.87;radius=111;y=176;focus=92;forward=-11;
   }else if(dailyShots[id]){
     const [turn,far,high,aim,ahead]=dailyShots[id];
     angle=yaw+turn+.1*Math.sin(time/44*Math.PI*2);
@@ -506,6 +509,8 @@ export function direct(view,p,walls,pose,still=false){
     y=meal?(bowls?90:150):tight?(detail?h+42:155):wide?seat?158:192:detail?h+32:seat?128:155;
     focus=meal?(bowls?36:77):tight?(detail?h:115):wide?seat?79:98:detail?h:seat?99:131;
     forward=meal?24:tight?24:detail?21:wide?6:10;
+    // Leave room for a companion at the counter on the opening wide shot.
+    if(wide&&(id==='brew'||id==='bowls')){focus=87;forward=0;}
     // A close-up at 62 cm cut his head off; step back far enough to hold face and hands.
     if(detail&&!meal)radius=Math.max(radius,105);
     // His arms reach wide and well over his head: keep both hands in frame.

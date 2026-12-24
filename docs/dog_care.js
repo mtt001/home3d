@@ -4,10 +4,12 @@
 import {command} from './command_feedback.js';
 import {createPetRelease} from './pet_stroke.js';
 import {outfitChoice} from './outfit_choice.js';
-import {installBath} from './dog_bath.js';
+import {installBath,quietHour} from './dog_bath.js';
 
 export const IDS=['狗-1','狗-2'];
+export const QUIET_CARE='晚上 9 點到早上 6 點不梳毛、不擦腳，讓狗狗睡覺';
 const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
+export const ROOM=60;                        // cm between two dogs, middle to middle
 export const REACH=64;                       // cm from his knees to the middle of the dog
 // Wiping a paw he bends further over (owner_play's lean) and she raises the leg well up: with these
 // both palms come to the paw with the arms not locked straight.
@@ -65,6 +67,7 @@ export function createCare(ctx,props=null){
   const step=()=>steps[index];
   const pose=id=>ctx.brain()?.poses.find(p=>p.id===id);
   const active=()=>index>=0;
+  const quiet=()=>!!ctx.hour&&quietHour(ctx.hour());
 
   function end(state,reason){
     if(!active())return;
@@ -116,12 +119,17 @@ export function createCare(ctx,props=null){
     const owner=ctx.fpv.playOwner;
     switch(s.id){
       case 'put':if(kind==='home')drinking=toBowls();break;
-      case 'arrive':
+      case 'arrive':{
         if(!walk(AT_HOOKS))return end('fail','主人走不到玄關，請先移開通道上的東西');
-        // The dogs make their own way to where they will be looked after.
+        // The dogs make their own way to where they will be looked after. Coming in one behind the
+        // other, the one ahead goes first and farther, and the other sets off once there is room.
+        const [a,b]=dogs.map(pose),close=a&&b&&dist(a,b)<ROOM;
+        if(close&&dist(b,KNEEL)<dist(a,KNEEL)){dogs=[dogs[1],dogs[0]];steps=[...steps.slice(0,index),...plan(kind,dogs,wet)];}
         move(dogs[0],{x:KNEEL.x,y:KNEEL.y-REACH-20},Math.PI/2);
-        if(dogs[1])move(dogs[1],WAIT,aim(WAIT,KNEEL));
+        if(close)step().follow=dogs[1];
+        else if(dogs[1])move(dogs[1],WAIT,aim(WAIT,KNEEL));
         break;
+      }
       case 'hang':face=yawTo(owner,HOOKS);out.view=shot(KNEEL);props?.hang(false);break;
       case 'kneelAt':
         if(!walk(KNEEL))return end('fail','主人走不到那裡，請先移開通道上的東西');
@@ -162,6 +170,7 @@ export function createCare(ctx,props=null){
 
   function start(what,options={}){
     const b=ctx.brain(),fpv=ctx.fpv,list=options.dogs??IDS;
+    if(what!=='home'&&quiet())return QUIET_CARE;
     if(!fpv.playOwner||!b?.playMove||b.guiding)return '請先回到室內';
     const here=list.filter(id=>pose(id));
     if(!here.length)return '狗狗目前不在場';
@@ -211,6 +220,8 @@ export function createCare(ctx,props=null){
       else if(age>25)end('fail','主人還在'+holding+'，請稍後再試');
       return;
     }
+    // The wipe on coming home from a late walk is short and quiet; grooming on request waits for morning.
+    if(kind!=='home'&&quiet())return end('fail',QUIET_CARE);
     total+=dt;
     if(total>120)return end('fail','花太久了，先到這裡');
     // Someone else took him or a dog: give way at once.
@@ -230,6 +241,7 @@ export function createCare(ctx,props=null){
           if(age>20&&dist(owner,walking.goal)>40)return end('fail','主人走不到那裡，請先移開通道上的東西');
           halt=null;done=true;
         }
+        if(s.follow&&(done||age>3||dist(pose(dogs[0]),pose(s.follow))>=ROOM)){move(s.follow,WAIT,aim(WAIT,KNEEL));s.follow=null;}
         break;
       case 'hang':{
         // Reach up to the rail, hang them, and the hand comes back.
@@ -446,20 +458,25 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
     if(stage.dataset.fpvLife!=='1')stage.querySelector('.quick [data-action="life"]')?.click();
   };
   const care=createCare({T,fpv,brain,groups,cx,cy,resume,stopPlay:()=>play?.game?.stop(),
-    busy:()=>!!play?.game?.phase||!!fpv.ownerActivity},props);
+    busy:()=>!!play?.game?.phase||!!fpv.ownerActivity,hour:()=>wash.hour()},props);
   const wash=installBath({T,host,scene,groups,cx,cy,fpv,play,brain});
   // One thing at a time, and the page asks only whether any care is going on.
   const any=Object.create(care,{active:{get:()=>care.active||wash.bath.active}});
   const button=globalThis.document?.createElement('button');
   if(button){
     button.type='button';button.textContent='略過照護 ▸▸';button.hidden=true;button.className='care-skip';
-    button.style.cssText='position:absolute;right:14px;bottom:96px;z-index:43;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid #a46e4030;background:#fffaf2f0;color:#49361f;font:600 15px system-ui';
-    button.onclick=()=>care.skip();host.append(button);
+    const style=document.createElement('style');
+    // On touch screens the round mic button is taller: sit above it, not on it.
+    style.textContent='.care-skip{position:absolute;right:14px;bottom:96px;z-index:43;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid #a46e4030;background:#fffaf2f0;color:#49361f;font:600 15px system-ui}'+
+      '.care-skip[hidden]{display:none}html.as-touch .care-skip{bottom:116px}@media(any-pointer:coarse){.care-skip{bottom:116px}}';
+    host.append(style);
+    button.onclick=()=>{care.skip();wash.bath.skip();};host.append(button);
   }
   function run(what,dogs,options={}){
     wash.bath.cancel();
     const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+({brush:'梳毛',wipe:'擦腳',home:'回家照護'})[what];
     return command('care',label,t=>{
+      if(what!=='home'&&quietHour(wash.hour()))return t.fail(QUIET_CARE);
       if(!fpv.active)fpv.setActive(true);
       if(!fpv.active)return t.fail('請先進入走動模式');
       // The first frames indoors have no owner yet.
@@ -497,7 +514,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
     },
     tick(dt){
       care.tick(dt);wash.tick(dt);
-      if(button&&button.hidden===care.active)button.hidden=!care.active;
+      if(button&&button.hidden===any.active)button.hidden=!any.active;
     },
     render(){
       // Out on a walk the leads are on the dogs, not on the rail.

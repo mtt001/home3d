@@ -34,7 +34,9 @@ import {DUSK} from './layers/dusk.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery,journeyHelpSeen,markJourneyHelpSeen} from './journey_preferences.js';
 import {HUD_HTML,HUD_CSS,formatReadout,setText,walkedMetres,renderTicks,createJourneyHelp} from './journey_hud.js';
 import {createQualityGuard} from './journey_quality.js';
-import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
+import {planLandmarks,createLandmarkHints} from './journey_landmarks.js';
+import {walkControl,createWalkControl} from './journey_control.js';
+import {createPalms} from './journey_hands.js';
 import {createLeadView,leadClearance} from './journey_lead_view.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
 import {createBuildingSight} from './journey_building_sight.js';
@@ -201,10 +203,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
   const foyerGlide=createFoyerGlide();let foyerSegment=-1,foyerTime=0;
-  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,limbs=null,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,baseFar=30000,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
+  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,limbs=null,readPalms=null,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,baseFar=30000,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
+  const rope={amounts:[],taut:[]},ropeBody={x:0,z:0};
   // Inside the upper-floor lift core (4F lobby, cabin) no window shows the ground: skip the 1F site and
   // ground-level street detail there. Skyline layers (terrain, buildings, trees, roads, sky) stay.
   let coreCull=false,site=null,siteVisible=true;
@@ -234,7 +237,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     routesLoading=fetchJson('./walk3d/world.json').then(w=>{
     sourceWorld=w;
     world.setMobilitySignals(w.details?.points??[]);
-    landmarks=createLandmarkHints(landmarkSites(w));
+    // The names are not waited for: they are not needed until the party is outdoors.
+    void planLandmarks(w,new URL('./walk3d/world.json',location.href).href)
+      .then(sites=>{landmarks=createLandmarkHints(sites);}).catch(console.error);
     // Only names are needed until departure. The world already repairs the routes.
     data=w.routes;
     data.forEach((r,i)=>routes.add(new Option(r.name.replace(/^路徑/,'路線'),String(i))));
@@ -259,7 +264,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
     // Finished walks only: coming home starts the care scene (dog_care.js).
-    const cameHome=active&&!!journey?.sample?.().finished,wet=document.getElementById('weatherRain')?.value==='rain';
+    const cameHome=active&&!!journey?.sample?.().finished&&journey.departed,wet=document.getElementById('weatherRain')?.value==='rain';
     touch.disable();leadView=null;
     active=false;help.close();hurry=false;skipLeave.hidden=true;leaveActs?.hide();leaveLens.reset();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;transport.show(false);returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
@@ -824,22 +829,19 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     skipLeave.hidden=s.returning||s.finished||s.time>=departureEnd(journey.segments);
     avatar.root.position.y=ownerFloor;
     avatar.root.updateMatrixWorld(true);
-    const palms=[];
-    avatar.root.traverse(o=>{if(o.isBone&&/^palm[._]?[lr]$/i.test(o.name))palms.push(o.localToWorld(new T.Vector3(0,.18,0)));});
-    const hands=palms.length===2?palms:[-1,1].map(k=>new T.Vector3(px+Math.sin(heading)*k*22,ownerFloor+100,pz-Math.cos(heading)*k*22));
+    readPalms??=createPalms(T,avatar.root);
+    const {hands,held}=readPalms(px,pz,ownerFloor,heading);
     // Indoors at home both hands are busy (and no umbrella is opened in a house): it comes out on the landing.
     const wayIn=journey.segments.findIndex(v=>v.leaveBack),inHouse=y===0&&(s.time<departureEnd(journey.segments)||wayIn>=0&&s.segment>=wayIn);
     umbrella?.update?.(hands[1],rainy&&!firstPerson&&!inHouse);
-    if(y===0&&leaveActs){
-      const held=[...hands];
-      avatar.root.traverse(o=>{
-        if(!o.isBone)return;
-        const palm=/^palm[._]?([lr])$/i.exec(o.name);
-        if(palm)held[/r/i.test(palm[1])?1:0]=o.localToWorld(new T.Vector3(0,.18,0));
-      });
-      leaveActs.props(journey.segments,s,held);
-    }else leaveActs?.hide();
-    leashes.update({hands,tips,dt,body:outdoor?{x:px,z:pz}:null,limbs:firstPerson?null:(limbs??=createLimbCapsules(T,avatar.root))(),amounts:entryDogs.map(d=>d.leash),taut:rigs.map((_,i)=>s.sniff?.dog===i)});
+    if(y===0&&leaveActs)leaveActs.props(journey.segments,s,held);
+    else leaveActs?.hide();
+    // The ropes' frame is filled in place. His yaw says which side each dog is on; at the clips the hands are fixed.
+    rope.hands=held;rope.tips=tips;rope.dt=dt;rope.yaw=ownerYaw;rope.clipping=clipW>0;
+    rope.body=outdoor?ropeBody:null;ropeBody.x=px;ropeBody.z=pz;
+    rope.limbs=firstPerson?null:(limbs??=createLimbCapsules(T,avatar.root))();
+    for(let i=0;i<rigs.length;i++){rope.amounts[i]=entryDogs[i].leash;rope.taut[i]=s.sniff?.dog===i;}
+    leashes.update(rope);
     mobility.crossing=s.crossing;
     mobility.owner=s.position.slice(0,3); // plan cm (journey space), read by the lobby guard
     mobility.people=s.type==='outdoor-route'?[s.position,...dogPositions].map(p=>{
@@ -1063,7 +1065,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     complete.hidden=!s.finished;
     if(!complete.hidden){
       const metres=journey.metres;
-      if(wasPlaying&&!recorded){
+      if(wasPlaying&&!recorded&&journey.departed){
         recorded=true;
         history.add({date:new Date().toISOString(),route:route.name,access:access.value,metres,seconds:journey.elapsed});
         renderHistory();
@@ -1072,5 +1074,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
     if(!s.playing)transport.held(true);
   }};
+  Object.assign(api,walkControl.current=createWalkControl({
+    state:()=>({active,journey,speed:speed.value,camera:mode.value,landmark:hint.textContent}),
+    toggle:togglePlayback,goHome:()=>returnButton.onclick(),
+    setSpeed:value=>{speed.value=value;speed.onchange();},
+    setCamera:value=>{mode.value=value;mode.onchange();}}));
   return api;
 }

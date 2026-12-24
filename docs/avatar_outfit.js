@@ -228,6 +228,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
     geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+    geometry.userData.rolled = home;
     geometry.computeVertexNormals();
     if (tailored) for (let j=0;j<sides;j++) {
       const n = wristNormal(2*Math.PI*j/sides).transformDirection(palmToTorso);
@@ -1517,7 +1518,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         name: mesh.name, bone: skinned ? 'skinned' : joint.name, skinned, vertexStart, vertexCount: count,
         indexStart, indexCount: indices.length - indexStart, doubleSided,
         color: mesh.material.color.getHex(), roughness: mesh.material.isMeshBasicMaterial ? 1 : mesh.material.roughness,
-        unlit: !!mesh.material.isMeshBasicMaterial,
+        unlit: !!mesh.material.isMeshBasicMaterial, rolled: !!mesh.geometry.userData.rolled,
         position: skinned ? null : mesh.position.toArray(), geometryType: mesh.geometry.type
       });
       geometry.dispose();
@@ -1704,8 +1705,9 @@ function addTwist(THREE, bone, parts, sides, skinIndices, skinWeights, boneList,
     const slot = boneList.indexOf(lower);
     const turned = [slot, ...twistBones(THREE, lower, palm, side).map(boneSlot)];
     for (let i = 0; i < part.vertexCount; i++) {
-      // Rings of the sleeve from shoulder to wrist: the turn starts below the elbow.
-      const step = 3 * THREE.MathUtils.smoothstep(Math.floor(i / sides) / 26, .6, .97);
+      // Rings of the sleeve from shoulder to wrist: the turn starts below the elbow. On a rolled sleeve it
+      // starts below the cuff (lip 19, skin 20): turning the cuff opens it or cuts the arm when the elbow bends.
+      const step = 3 * THREE.MathUtils.smoothstep(Math.floor(i / sides) / 26, part.rolled ? 20 / 26 : .6, .97);
       if (!step) continue;
       const k = (part.vertexStart + i) * 4, all = [0, 1, 2, 3];
       const fore = all.find(j => skinIndices[k + j] === slot && skinWeights[k + j]), free = all.find(j => !skinWeights[k + j]);

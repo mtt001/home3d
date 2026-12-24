@@ -12,6 +12,8 @@ export const VIEW={aim:{x:147,y:26,z:368},eye:{x:140,y:150,z:492}};
 export const QUIET='晚上 9 點到早上 6 點不洗澡、不開吹風機，明天白天再洗';
 export const quietHour=h=>h>=21||h<6;
 const HOLDER={x:76,y:112,z:336};           // where the hand shower's hose leaves the wall
+// The 浴廁 floor in plan cm. The walking grid stops at its door, so a dog let go in there stays.
+export const inBath=p=>p.x>60&&p.x<232&&p.y>290&&p.y<516;
 const clamp01=t=>Math.max(0,Math.min(1,t)),ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y),aim=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 const yawTo=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);
@@ -28,6 +30,7 @@ export const label=(step,who)=>({ready:'先放下手上的事',lead:'帶'+who+'�
 export function createBath(ctx,props=null){
   ctx.cx??=0;ctx.cy??=0;
   let steps=[],index=-1,age=0,total=0,kind='',dog='',ticket=null,mine=null,other=null,before=null,wet=0,walking=null,halt=null;
+  let pending=null;
   const leaving=[],released=createPetRelease(),T=ctx.T;
   const vec=()=>T?new T.Vector3():{set(){return this;},addScaledVector(){return this;}};
   const target=vec(),second=vec(),normal=vec(),spare=vec();
@@ -37,14 +40,19 @@ export function createBath(ctx,props=null){
   const pose=id=>ctx.brain()?.poses.find(p=>p.id===id);
 
   // She walks out to the hall on the same way she came in; only then is she let go.
+  function walkOut(b,id,p,way){
+    let near=0;way.forEach((q,i)=>{if(dist(p,q)<dist(p,way[near]))near=i;});
+    const rest=way.slice(near+(near<way.length-1&&dist(p,way[near])<25?1:0));
+    const token={bath:id};
+    if(!b.playGo(id,null,rest,80,token))return false;
+    for(let i=leaving.length-1;i>=0;i--)if(leaving[i].token.bath===id)leaving.splice(i,1);
+    leaving.push({token,way,age:0});return true;
+  }
   function sendOut(token,way){
     const b=ctx.brain(),id=token?.bath,p=id&&pose(id);
     if(!p||!b.ownsMove(token))return;
-    let near=0;way.forEach((q,i)=>{if(dist(p,q)<dist(p,way[near]))near=i;});
-    const rest=way.slice(near+(near<way.length-1&&dist(p,way[near])<25?1:0));
-    const next={bath:id};
-    if(p.x<232&&b.playGo(id,null,rest,80,next))leaving.push({token:next,age:0});
-    else b.playEnd(token);
+    // Still inside she is never just let go: if she cannot be walked now, the net below takes her.
+    if(!inBath(p))b.playEnd(token);else walkOut(b,id,p,way);
   }
   function tickLeaving(dt){
     const b=ctx.brain();
@@ -53,7 +61,20 @@ export function createBath(ctx,props=null){
       const p=pose(l.token.bath);
       if(!p||!b.ownsMove(l.token)){leaving.splice(i,1);continue;}
       lower(l.token.bath,p);
-      if(l.age>.3&&p.playArrived||l.age>14){b.playEnd(l.token);leaving.splice(i,1);}
+      if(!(l.age>.3&&p.playArrived||l.age>14))continue;
+      if(inBath(p))walkOut(b,l.token.bath,p,l.way);
+      else{b.playEnd(l.token);leaving.splice(i,1);}
+    }
+  }
+  // Whatever let go of her in there (a game ending, 坐下 released): she walks out by herself.
+  function rescue(){
+    const b=ctx.brain();
+    if(!b?.playGo||!b.isPlaying||b.guiding)return;
+    for(const id of IDS){
+      const p=pose(id);
+      if(!p||!inBath(p)||b.isPlaying(id))continue;
+      const on=b.playPoint(p);
+      if(!on||dist(on,p)>15)walkOut(b,id,p,dist(p,WATCH)<dist(p,TUB)?SIDE:WAY);
     }
   }
   const inTray=p=>p.x<167&&p.y<396;
@@ -65,11 +86,17 @@ export function createBath(ctx,props=null){
     props?.reset();
     sendOut(mine,WAY);sendOut(other,SIDE);mine=other=null;
     const t=ticket;ticket=null;
-    if(t&&t.state==='running'){t.stop=()=>{};if(state==='done')t.done();else if(state==='cancel')t.cancel();else t.fail(reason);}
+    if(t&&t.state==='running'){
+      t.stop=()=>{if(pending===t)pending=null;};
+      // Done once both are out of the bathroom, so the next command finds them free.
+      if(state==='done'&&leaving.length){pending=t;t.progress('狗狗走出浴室');}
+      else if(state==='done')t.done();else if(state==='cancel')t.cancel();else t.fail(reason);
+    }
     if(state==='done')ctx.resume?.(before);
   }
   function enter(s){
     age=0;
+    props?.step?.();   // she is posed anew: her back and flank are sampled again
     const b=ctx.brain(),fpv=ctx.fpv;
     if(s.id==='lead'){
       halt=fpv.walkOwner?.(SPOT)||null;
@@ -97,7 +124,6 @@ export function createBath(ctx,props=null){
     dog=options.dog??IDS[0];
     if(!pose(dog))return '狗狗目前不在場';
     end('cancel');before=fpv.ownerActivity?.id??null;ctx.stopPlay?.();(fpv.releaseOwner??fpv.stopOwner)?.call(fpv);
-    for(const l of leaving.splice(0))b.playEnd(l.token);
     kind=what;total=0;out.view=null;
     const rig=ctx.groups.get(dog);
     wet=rig?.userData.bath?.wet??0;
@@ -110,6 +136,8 @@ export function createBath(ctx,props=null){
     return '';
   }
   const cancel=()=>end('cancel');
+  // 略過照護: finished as far as he is concerned, so what he did before goes on.
+  const skip=()=>end('done');
 
   // The other one: comes in after the first, then watches, lies down, and keeps out of the spray.
   function watcher(s){
@@ -129,6 +157,8 @@ export function createBath(ctx,props=null){
   // One frame, after the dogs are posed and before his body is.
   function tick(dt){
     if(leaving.length)tickLeaving(dt);
+    rescue();
+    if(pending&&!leaving.length){const t=pending;pending=null;if(t.state==='running')t.done();}
     if(!active()){
       const g=released.release(dt);
       if(g)ctx.fpv.setPlayActor({gesture:g});
@@ -136,6 +166,7 @@ export function createBath(ctx,props=null){
     }
     const s=step(),fpv=ctx.fpv,owner=fpv.playOwner,b=ctx.brain();
     if(!owner||!b||b.guiding)return end('fail','目前不在室內活動');
+    if(quietHour(ctx.hour()))return end('fail',QUIET);   // 21:00 can pass in the middle of it
     if(fpv.workoutState&&s.id!=='ready')return end('fail','主人去運動了');
     if(ctx.busy?.()&&s.id!=='ready')return end('fail','主人去做別的事了');
     if(mine&&!b.ownsMove(mine))return end('fail',NAMES[dog]+'跑開了');
@@ -143,7 +174,8 @@ export function createBath(ctx,props=null){
     if(s.id==='ready'){
       const g=released.release(dt);
       if(g)fpv.setPlayActor({gesture:g});
-      if(!(fpv.workoutState||fpv.ownerSettling||ctx.busy?.()))next();
+      // Dogs still on their way out of the last bath finish that first.
+      if(!(leaving.length||fpv.workoutState||fpv.ownerSettling||ctx.busy?.()))next();
       else if(age>25)end('fail','主人還在忙，請稍後再試');
       return;
     }
@@ -210,7 +242,7 @@ export function createBath(ctx,props=null){
     fpv.setPlayActor({gesture:out});
     if(s.dur&&age>=s.dur)next();
   }
-  return {start,cancel,tick,
+  return {start,cancel,skip,tick,
     get active(){return active();},get stepId(){return active()?step().id:'';},get dog(){return active()?dog:null;},
     get wet(){return wet;},get kind(){return kind;},get leaving(){return leaving.length;},
     contacts:()=>({target,second,reaches:out.reaches,pet:out.phase==='pet'})};
@@ -241,7 +273,7 @@ export function createBathProps(T,scene,cx,cy){
   const m=new T.Matrix4(),q=new T.Quaternion(),s=new T.Vector3(),p=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),up=new T.Vector3(0,1,0);
   const ray=new T.Raycaster(),from=new T.Vector3(),dir=new T.Vector3(),hits=[],skins=new WeakMap();
   const tip=new T.Vector3(),aimAt=new T.Vector3();
-  let hand=null,held=null,spots=[],clock=0,sound=null,ctxAudio=null;
+  let hand=null,held=null,spots=[],cast0=0,clock=0,sound=null,ctxAudio=null;
   function skin(rig){
     let list=skins.get(rig);
     if(!list){list=[];rig.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&!/fins|whisk|harness|leg|tail|head|ear/i.test(o.name))list.push(o);});skins.set(rig,list);}
@@ -259,25 +291,48 @@ export function createBathProps(T,scene,cx,cy){
     src.buffer=buf;src.loop=true;band.type='bandpass';band.frequency.value=900;band.Q.value=.6;gain.gain.value=.05;
     src.connect(band).connect(gain).connect(ctxAudio.destination);src.start();sound=src;
   }
+  // A ray against her mesh costs milliseconds: her back and flank are sampled once per step, every
+  // 3 cm along her, kept in her own space and read in between.
+  const EVERY=3,back=new Map(),flank=new Map(),q0=new T.Quaternion(),n0=new T.Vector3(),p1=new T.Vector3(),n1=new T.Vector3();
+  let sampledOn=null;
+  const forget=()=>{back.clear();flank.clear();};
+  const fresh=rig=>{if(rig!==sampledOn){forget();sampledOn=rig;}rig.updateWorldMatrix(true,true);};
+  function backAt(rig,i){
+    let got=back.get(i);
+    if(got)return got;
+    rig.localToWorld(from.set(i*EVERY,90,0));dir.set(0,-1,0);
+    const h=cast(rig);
+    got=h?rig.worldToLocal(h.point.clone()):new T.Vector3(i*EVERY,34,0);
+    back.set(i,got);return got;
+  }
+  function flankAt(rig,i,ox,oz){
+    let got=flank.get(i);
+    if(got)return got;
+    rig.localToWorld(p.copy(backAt(rig,i)));
+    dir.set(ox-p.x,0,oz-p.z).normalize();
+    from.set(p.x,p.y-7,p.z).addScaledVector(dir,45);dir.negate();
+    const h=cast(rig),n=dir.clone().negate(),at=h?h.point.clone():new T.Vector3(p.x,p.y-7,p.z).addScaledVector(n,9);
+    if(h?.face)n.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+    got={at:rig.worldToLocal(at),n:n.applyQuaternion(rig.getWorldQuaternion(q0).invert())};
+    flank.set(i,got);return got;
+  }
   const api={
     root,
+    step:forget,
     /** Her back at x cm along the body (+ towards the head). */
     top(rig,x,out){
-      rig.updateWorldMatrix(true,true);
-      rig.localToWorld(from.set(x,90,0));dir.set(0,-1,0);
-      const h=cast(rig);
-      if(h)out.copy(h.point);else rig.localToWorld(out.set(x,34,0));
+      fresh(rig);
+      const i=Math.floor(x/EVERY),k=x/EVERY-i;
+      rig.localToWorld(out.copy(backAt(rig,i)).lerp(backAt(rig,i+1),k));
       out.y+=.6;return out;
     },
     /** Her flank on his side, a little below the top, with the outward normal. */
     side(rig,x,ox,oz,dy,out,normal){
-      api.top(rig,x,p);
-      dir.set(ox-p.x,0,oz-p.z).normalize();
-      from.set(p.x,p.y-7+dy*.6,p.z).addScaledVector(dir,45);dir.negate();
-      const h=cast(rig);
-      normal.copy(dir).negate();
-      if(h){out.copy(h.point);if(h.face)normal.copy(h.face.normal).transformDirection(h.object.matrixWorld);}
-      else out.set(p.x,p.y-7,p.z).addScaledVector(normal,9);
+      fresh(rig);
+      const i=Math.floor(x/EVERY),k=x/EVERY-i,a=flankAt(rig,i,ox,oz),b=flankAt(rig,i+1,ox,oz);
+      rig.localToWorld(out.copy(p1.copy(a.at).lerp(b.at,k)));
+      normal.copy(n1.copy(a.n).lerp(b.n,k)).applyQuaternion(rig.getWorldQuaternion(q0)).normalize();
+      out.y+=dy*.25;
       return out.addScaledVector(normal,.4);
     },
     towel(on){towel.visible=on;},
@@ -294,9 +349,10 @@ export function createBathProps(T,scene,cx,cy){
         rig.getWorldQuaternion(towel.quaternion);
       }
       // Foam grows while he lathers and is washed away by the rinse.
-      if(id==='lather'&&!spots.length){
+      if(id==='lather'&&cast0<FOAM){
         rig.updateWorldMatrix(true,true);
-        for(let i=0;i<FOAM;i++){
+        for(const end=Math.min(FOAM,cast0+3);cast0<end;){
+          const i=cast0++;
           const x=-14+27*((i*.618)%1),z=8*Math.sin(i*2.4);
           rig.localToWorld(from.set(x,90,z));dir.set(0,-1,0);
           const h=cast(rig);
@@ -344,7 +400,7 @@ export function createBathProps(T,scene,cx,cy){
       hose.count=HOSE;hose.instanceMatrix.needsUpdate=true;
     },
     quiet(){noise(false);},
-    reset(){noise(false);held=null;spots=[];shower.visible=dryer.visible=towel.visible=hose.visible=holder.visible=false;drops.count=foam.count=0;drops.visible=foam.visible=false;},
+    reset(){noise(false);forget();sampledOn=null;held=null;spots=[];cast0=0;shower.visible=dryer.visible=towel.visible=hose.visible=holder.visible=false;drops.count=foam.count=0;drops.visible=foam.visible=false;},
   };
   api.reset();
   return api;
@@ -382,5 +438,5 @@ export function installBath({T,host,scene,groups,cx,cy,fpv,play,brain}){
       go();
     },'bath');
   }
-  return {bath,props,run,tick:dt=>bath.tick(dt),render:()=>props.follow(fpv.playHand)};
+  return {bath,props,run,hour,tick:dt=>bath.tick(dt),render:()=>props.follow(fpv.playHand)};
 }

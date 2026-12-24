@@ -738,6 +738,8 @@
 <link rel="modulepreload" href="https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js">
 <link rel="modulepreload" href="./indoor_gestures.js">
 <link rel="modulepreload" href="./kitchen_photo.js">
+<link rel="modulepreload" href="./christmas_tree.js">
+<link rel="modulepreload" href="./wall_couplet.js">
 <link rel="modulepreload" href="./layout_lock.js">
 <link rel="modulepreload" href="./kitchen_coffee.js">
 <link rel="modulepreload" href="./indoor_ui.js">
@@ -760,6 +762,7 @@
 <link rel="modulepreload" href="./dog_brain.js">
 <link rel="modulepreload" href="./dog_memory.js">
 <link rel="modulepreload" href="./r1_shelf.js">
+<link rel="modulepreload" href="./rooms_photo.js">
 <link rel="modulepreload" href="./furniture_categories.js">
 <link rel="modulepreload" href="./furniture_nudge.js">
 <link rel="modulepreload" href="./furniture_history.js">
@@ -800,6 +803,10 @@
 <link rel="modulepreload" href="./voice_tour.js">
 <link rel="modulepreload" href="./activity_plan.js">
 <link rel="modulepreload" href="./activity_split.js">
+<link rel="modulepreload" href="./voice_sense.js">
+<link rel="modulepreload" href="./voice_examples.js">
+<link rel="modulepreload" href="./say_more.js">
+<link rel="modulepreload" href="./home_answers.js">
 <link rel="modulepreload" href="./entry_fade.js">
 <link rel="modulepreload" href="./responsive_layout.js?core=1">
 <link rel="modulepreload" href="./input_schedule.js">
@@ -871,6 +878,8 @@
 <link rel="modulepreload" href="./world/layers/guardhouse.js">
 <link rel="modulepreload" href="./world/layers/gate_fence.js">
 <link rel="modulepreload" href="./season_clock.js">
+<link rel="modulepreload" href="./season_bloom.js">
+<link rel="modulepreload" href="./seasons_home.js">
 <link rel="modulepreload" href="./world/layers/night_clock.js">
 <link rel="modulepreload" href="./home_orientation.js">
 <link rel="modulepreload" href="./solar_compare.js">
@@ -1039,6 +1048,8 @@
 <script type="module">
 import {installGestures} from './indoor_gestures.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
+import {installFestiveCorner, setFestive, withTree} from './christmas_tree.js';
+import {installCouplet} from './wall_couplet.js';
 import {createLayoutLock,lockLabel} from './layout_lock.js';
 import {coffeeCorner,CORNER_ID} from './kitchen_coffee.js';
 import {installStatus} from './indoor_ui.js';
@@ -1067,6 +1078,7 @@ import {blankets,blanketThickness} from './dog_sofa.js';
 import { makeDogRig } from './dog_rig.js';
 import { makeDogBrain } from './dog_brain.js';
 import {makeR1Shelf} from './r1_shelf.js';
+import * as roomsPhoto from './rooms_photo.js';   // rooms matched to the owner's photos
 import {FCOL} from './furniture_categories.js';
 import {crossedDragThreshold, nudgePosition} from './furniture_nudge.js';
 import {createFurnitureHistory, furnitureHistoryShortcut} from './furniture_history.js';
@@ -1091,6 +1103,7 @@ import { createToonMode } from './toon.js';
 import {installSolar} from './solar_preview.js';
 import {createRoomLamps} from './room_lamps.js';
 import { createDaylight } from './daylight.js';
+import {installSeasons} from './seasons_home.js';
 import {buildTrees} from './trees.js';
 import {createWeather} from './weather.js';
 import * as livingCurtainModule from './living_curtain.js';
@@ -1176,10 +1189,12 @@ Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:40
 scene.add(sun);
 
 const interiorFill = new THREE.HemisphereLight(0xffe3c2, 0x504b63, 0); scene.add(interiorFill);
+const showerReady=loadOptional('./shower_detail.js');
 const [weave,indoorModule]=await Promise.all([loadOptional('./room_weave.js'),loadOptional('./indoor_light.js')]);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 const indoorLight=indoorModule?.createIndoorLight?.({T:THREE,scene,renderer,sun,hemisphere,fill:interiorFill,M,cx,cy});
 finishKit.setRoomSurfaces?.(weave);
+const showerDetail=await showerReady;
 const quality=indoorModule?.createQuality(renderer,sun);
 const surface=(kind,color)=>indoorFinish?.(THREE,kind,color);
 const daylightRooms = ['客廳（含原臨街陽台）', '餐廳', '臥室1'];
@@ -1207,6 +1222,7 @@ for (const r of M.rooms) {
   const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI/2);  // normal up, (x,y) -> (x, 0, y)
   const finish = woodRoom(r.name) ? indoorFinish(THREE,'floor','#894326').clone() :
     r.name==='廚房' ? surface('tile','#fffdf8').clone() :
+    roomsPhoto.roomFloor(r.name,surface) ||
     new THREE.MeshStandardMaterial({color:r.color, roughness:.77, side:THREE.DoubleSide});
   if(r.name==='後陽台') weatherBalcony=finish;
   indoorLight?.floor?.(finish,r.name);
@@ -1214,6 +1230,7 @@ for (const r of M.rooms) {
   const m = new THREE.Mesh(g,finish);
   m.receiveShadow = true; scene.add(m);
 }
+scene.add(roomsPhoto.floorMats(THREE,cx,cy));
 // A single inward-facing cap for walk mode. The open cutaway is unchanged.
 const roomCeiling=new THREE.Mesh(new THREE.ShapeGeometry(M.rooms
   .filter(r=>r.name!=='後陽台')
@@ -1280,6 +1297,8 @@ floorFinishByRoom.forEach((finish,index)=>{
   strip.name='牆下補縫';strip.receiveShadow=true;strip.raycast=()=>{};scene.add(strip);
 });
 const wallMat = indoorLight?.wall ?? new THREE.MeshLambertMaterial({color:'#fbfaf7'});
+const wallTileLayer = await loadOptional('./wall_tile.js');
+const wallTileMaterials = wallTileLayer?.createWallTileMaterials?.(THREE, wallMat, M.rooms, cx, cy);
 const lowMat = new THREE.MeshLambertMaterial({color:'#c9ced6'});
 const wallMeshes = [];
 let neighborUnits;
@@ -1315,7 +1334,9 @@ function isExteriorWall(w) {
 for (const w of M.walls) {
   const dx=w.x1-w.x0, dy=w.y1-w.y0, L=Math.hypot(dx,dy); if (L < 1) continue;
   const geo = new THREE.BoxGeometry(L + w.t*0.0, 1, w.t);
-  const mesh = new THREE.Mesh(geo, w.h < 200 ? lowMat : wallMat);
+  const wallTile = wallTileMaterials?.forWall?.(w,w.h < 200 ? lowMat : wallMat);
+  const mesh = new THREE.Mesh(geo, wallTile?.material ?? (w.h < 200 ? lowMat : wallMat));
+  if (wallTile) mesh.onBeforeRender = wallTile.keepLocalTransform;
   mesh.position.set((w.x0+w.x1)/2-cx, 0, (w.y0+w.y1)/2-cy);
   mesh.rotation.y = -Math.atan2(dy, dx);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -1467,7 +1488,9 @@ try {
     const scanChairUnmoved = Math.abs(item.x-571.9)<1 && Math.abs(item.y-548.9)<1 && Math.abs(item.angle+1.2086)<0.01;
     if (item.visible !== false && scanChair && scanChairUnmoved) { item.x=scanChair.x; item.y=scanChair.y; }
   }
-  const seen = new Set(JSON.parse(localStorage.getItem('home3d-seen') || 'null') || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
+  // A full or damaged 'home3d-seen' must not throw the saved layout away with it.
+  let known = null; try { known = JSON.parse(localStorage.getItem('home3d-seen') || 'null'); } catch {}
+  const seen = new Set((Array.isArray(known) && known) || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
   for (const f of scanItems()) {
     if (seen.has(f.id) || items.some(i => i.id === f.id)) continue;
     if (f.id === '陽台-16') {
@@ -1476,7 +1499,7 @@ try {
       items.push({...f, x:washer.x, y:washer.y, angle:washer.angle ?? f.angle, elev:(washer.elev || 0) + washer.h + 1});
     } else items.push(f);
   }
-  localStorage.setItem('home3d-seen', JSON.stringify(scanItems().map(f => f.id).concat([...seen])));
+  try { localStorage.setItem('home3d-seen', JSON.stringify([...new Set(scanItems().map(f => f.id).concat([...seen]))])); } catch {}
 } catch (e) { items = scanItems(); }
 migrateBedroom1Legacy(items, M.furniture || []);
 const lockStorage = {getItem:key => window.localStorage.getItem(key), setItem:(key, value) => window.localStorage.setItem(key, value)};
@@ -1497,7 +1520,17 @@ function toggleFurnitureLock(id) {
   refresh();
 }
 const furnitureHistory = createFurnitureHistory();
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch (e) {} };
+// An edit that cannot be kept (storage full or blocked) is said once, not on every redraw.
+let persisted = null, saveWarned = false;
+const save = () => {
+  const json = JSON.stringify(items);
+  persisted ??= json;
+  try { localStorage.setItem(STORE, json); persisted = json; }
+  catch (e) {
+    if (json === persisted || saveWarned) return;
+    saveWarned = true; toast('這台裝置無法儲存配置，重新整理後這次的變更會消失');
+  }
+};
 
 function box(w, h, d, color, x, y, z, opts={}) {
   const mat = color?.isMaterial ? color : new THREE.MeshLambertMaterial({color, transparent:!!opts.opacity, opacity:opts.opacity ?? 1});
@@ -1510,6 +1543,7 @@ function makeFurniture(f) {
   const r1Shelf = makeR1Shelf(THREE, f); if (r1Shelf) return r1Shelf;
   const g = new THREE.Group(), c = FCOL[f.category] || '#9e9e9e', w = f.w, d = f.d, h = f.h;
   if(f.id==='客廳-7' && f.category==='fan'){fan(THREE,g,w,h);return g;}
+  if(roomsPhoto.makeRoomPhoto(THREE,g,f)) return g;
   if(makeWindowFurniture(THREE,g,f,w,d,h)){batchParts(THREE,g);return g;}
   if(f.id==='客廳-4' && f.category==='lvtable'){makeLivingTable(THREE,g,w,d,h);batchParts(THREE,g);return g;}
   if (f.category === 'table' || f.category === 'desk') {
@@ -2208,9 +2242,11 @@ function makeFurniture(f) {
     for (const sy of [-1,1]) g.add(box(mw+2, 1.5, 2, trim, 0, myc+sy*mh/2, mz-0.2));
     g.add(box(mw+6, 3, 7, '#b9c0c3', 0, myc-mh/2-2, mz+2));         // slim bottom tray
   } else if (f.category === 'shower') {
-    g.add(box(w, 3, d, c, 0, 1.5, 0));
-    g.add(box(3, h, 3, '#b0bec5', 0, h/2, d/2-3));
-    g.add(box(18, 3, 18, '#b0bec5', 0, h, d/2-12));
+    if (!showerDetail?.createShowerDetail?.(THREE,g,f)) {
+      g.add(box(w, 3, d, c, 0, 1.5, 0));
+      g.add(box(3, h, 3, '#b0bec5', 0, h/2, d/2-3));
+      g.add(box(18, 3, 18, '#b0bec5', 0, h, d/2-12));
+    }
   } else if (f.category === 'plant') {
     g.add(box(w*0.6, h*0.3, d*0.6, '#8d6e63', 0, h*0.15, 0));
     const leaves = new THREE.Mesh(new THREE.SphereGeometry(w*0.55, 16, 12), new THREE.MeshLambertMaterial({color:c}));
@@ -2243,7 +2279,7 @@ let dogActivityEnabled = true, dogBrain = null, travelBrain = null, dogRuntimeIt
 function rebuildDogBrain() {
   if (!dogActivityEnabled) return;
   dogRuntimeItems = items.filter(f => f.category === 'dog').map(f => ({...f}));
-  dogBrain = makeDogBrain(M, items.filter(f => f.category !== 'dog').concat(dogRuntimeItems));
+  dogBrain = makeDogBrain(M, withTree(items.filter(f => f.category !== 'dog')).concat(dogRuntimeItems));
 }
 function setDogActivity(enabled) {
   travelBrain = null;
@@ -2814,6 +2850,7 @@ for (const o of OPEN) {
     for (let k = 0; k <= n; k++) add(4, o.top-o.sill, 4, frame, -g.L/2 + g.L*k/n, (o.sill+o.top)/2, D);
     for (const y of [o.sill+6, o.top]) add(g.L, 4, 4, frame, 0, y, D);
     for (const e of [-1, 1]) add(1, o.top-o.sill, Math.abs(D), glassMat, e*g.L/2, (o.sill+o.top)/2, D/2);
+    roomsPhoto.ledgePlants(THREE,grp,{length:g.L,depth:D,y:o.sill+6});
     const N = 8, arc = t => [D*Math.cos(t), o.top + (H0-o.top)*Math.sin(t)];
     for (let k = 0; k < N; k++) {
       const [z0, y0] = arc(Math.PI/2*k/N), [z1, y1] = arc(Math.PI/2*(k+1)/N), len = Math.hypot(z1-z0, y1-y0);
@@ -2930,6 +2967,7 @@ for (const o of OPEN) {
         add(2,3,3,darkMat,nx+sign*tvW*.27,tableTop+2.5,F+10);
       }
       ledgeDetails(THREE,grp,x1,x2,x3,x4,top,tableTop); // feet touch the tabletop
+      roomsPhoto.tvStanding(THREE,grp,{X0,length:g.L,top,F});
       add(g.L-leftPlatformW,4,45,walnut,leftPlatformW/2,top+2,7.5);
       panelSet(-g.L/2,g.L,o.panels||5,top+4,o.top,o.style||'shoji',0,[]);
       add(g.L,8,o.t,walnut,0,o.top+4,0);
@@ -3303,8 +3341,22 @@ function resize() {
 }
 addEventListener('resize', resizeBurst(resize)); resize();
 // ---------- E1 outdoor world hook ----------
-const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene);
+const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene,renderer);
 let localWeather;
+// Before the outdoor performance list, so the tree is hidden with the rest of the home on a walk.
+let festiveCorner=null, seasonsHome=null;
+try{
+  festiveCorner=installFestiveCorner({T:THREE,scene,getItems:()=>items,cx,cy,installCouplet,
+    changed:()=>{if(festiveCorner){fpv.refresh?.();rebuildDogBrain();}}});
+  globalThis.__christmasTree=festiveCorner.tree;
+  // Recheck moved furniture without scanning all items on each frame.
+  setInterval(()=>syncFestive(true),1500);
+}catch(e){console.warn('christmas tree',e);}
+function syncFestive(force=false){
+  if(!festiveCorner || homePerformance.outside)return;
+  festiveCorner.group.visible=furnRoot.visible;
+  festiveCorner.sync(seasonsHome?.festive,furnAll.checked,M.wallHeight*(globalThis.__wallF??1),force);
+}
 const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
   rooms:new URLSearchParams(globalThis.location?.search).get('rooms')==='0'?null:M.rooms,cx,cy,
   homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight),
@@ -3458,6 +3510,8 @@ function loop(now=0, frame=null) {
     }
   }
   care?.tick(dt);
+  seasonsHome?.tick(dt);
+  syncFestive();
   fpv?.update(dt);
   toys?.tick?.(dt);
   play.render(dt);
@@ -3658,6 +3712,10 @@ function setShadowsEnabled(enabled) {
   materials.forEach(material => { material.needsUpdate = true; });
 }
 const solarButton=document.getElementById("solarToggle");
+// 四季生活
+try{seasonsHome=installSeasons({T:THREE,scene,groups,getItems:()=>items,cx,cy});globalThis.__seasons=seasonsHome;
+  // The big tree follows 季節佈置: 自動 in December or 聖誕 any day, gone with another choice.
+  setFestive(()=>seasonsHome.festive&&furnAll.checked);syncFestive(true);}catch(e){console.warn('seasons',e);}
 const runSolarCommand=installSolar({T:THREE,toon:toonMode,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
 const cinemaSun=runSolarCommand;
 // The dogs keep the time of day on screen: 「晚上十一點」 sends them to bed. Barking stays on the real clock.
@@ -3682,6 +3740,7 @@ const exteriorWallMaterials = new Map();
 for (const mesh of [...wallMeshes.filter(mesh => mesh.userData.exterior && !entryMeshes.includes(mesh)), ...exteriorOpeningHeaders]) {
   const original = mesh.material;
   const isolated = original.clone();
+  wallTileMaterials?.copyFinish?.(original,isolated);
   mesh.material = isolated;
   exteriorWallMaterials.set(mesh, {original, isolated, castShadow:mesh.castShadow});
 }

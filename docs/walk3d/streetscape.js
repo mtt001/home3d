@@ -109,6 +109,16 @@ export function streetPrototype(kind,painted){
         box(steel,s*.93,1.04,1.388,.96,2.14,.08);
         box(s>0?0xba505d:0x30659a,s*.93,1.55,1.44,.3,.38,.03);
       }
+      // Plinth, tile courses, high louvred windows on the three blank sides and a capped roof edge.
+      box(0x8f8672,0,-.08,0,3.78,.5,2.83);
+      for(const y of [.62,1.22,1.82])box(0xcdbf9f,0,y,0,3.712,.022,2.762);
+      for(const x of [-.9,.9]){
+        box(white,x,2.12,-1.385,.9,.52,.03);box(0x567784,x,2.12,-1.4,.8,.42,.03);
+        for(const y of [2.02,2.22])box(white,x,y,-1.418,.8,.035,.02);
+        box(white,x*2.06,2.12,0,.03,.52,.9);box(0x567784,x*2.075,2.12,0,.03,.42,.8);
+        for(const y of [2.02,2.22])box(white,x*2.092,y,0,.02,.035,.8);
+      }
+      box(0x2f4f44,0,3.03,0,4.2,.07,3.22);box(0x8d958c,0,3.1,0,3.5,.09,2.6);
       break;
     case 'information':
       for(const s of [-1,1])box(wood,s*.82,1,0,.115,2.55,.12);

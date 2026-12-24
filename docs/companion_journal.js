@@ -3,8 +3,12 @@ import {cameraChoice} from './camera_choice.js';
 
 const key='home3d.companion.today.v1';
 const pad=n=>String(n).padStart(2,'0');
-const dateKey=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-');
-const time=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+// The home is in Taipei whatever the device is set to.
+const taipei=d=>new Date(d.getTime()+8*3600000);
+const dateKey=d=>{const t=taipei(d);return [t.getUTCFullYear(),pad(t.getUTCMonth()+1),pad(t.getUTCDate())].join('-');};
+const time=d=>{const t=taipei(d);return pad(t.getUTCHours())+':'+pad(t.getUTCMinutes());};
+// Books written before this carry the device's date.
+const deviceKey=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-');
 const photoOK=s=>typeof s==='string'&&s.length<180000&&/^data:image\/jpeg;base64,[\w+/=]+$/.test(s);
 const homeScenes={tv:'看電視',desk:'用電腦',cook:'煮飯',read:'看書',coffee:'喝咖啡',drink:'喝水',balcony:'澆花',music:'聽音樂',phone:'接電話',pad:'看 iPad'};
 const kinds={life:'生活',fitness:'運動',walk:'散步',play:'玩耍',nap:'小睡'};
@@ -23,14 +27,14 @@ export function dailyBook(storage=()=>localStorage,now=()=>new Date()){
   try{
     const old=JSON.parse(storage().getItem(key)||'null');
     enabled=old?old.enabled!==false:true;
-    if(old?.day===day){
+    if(old&&(old.day===day||!old.zone&&old.day===deviceKey(now()))){
       entries=old.entries.filter(e=>Object.hasOwn(kinds,e?.kind)&&typeof e.text==='string'&&typeof e.time==='string').slice(-80)
         .map(e=>({time:e.time,kind:e.kind,text:e.text,...(typeof e.command==='string'?{command:e.command}:oldCommand(e.text,e.kind)?{command:oldCommand(e.text,e.kind)}:{}),...(validView(e.view)?{view:{eye:[...e.view.eye],aim:[...e.view.aim],choice:e.view.choice}}:{}),highlighted:e.highlighted===true}));
       photos=old.photos.filter(p=>photoOK(p?.src)&&typeof p.time==='string').slice(-4);
     }else if(old)save();
   }catch{persistent=false;}
   function save(){
-    try{storage().setItem(key,JSON.stringify({day,entries,photos,enabled}));persistent=true;}
+    try{storage().setItem(key,JSON.stringify({day,entries,photos,enabled,zone:'+08'}));persistent=true;}
     catch{persistent=false;}
   }
   function roll(){
@@ -84,6 +88,87 @@ export function activities({walking,move,owner,phase,lead,poses=[],toy}){
   }
   return rows;
 }
+const SCENES={看電視:['tv'],用電腦:['desk'],煮飯:['cook'],看書:['read'],泡咖啡:['brew','coffee'],喝水:['drink'],
+  澆花:['balcony'],聽音樂:['music'],接電話:['phone'],'看 iPad':['pad'],睡覺:['sleep']};
+/** Re-enacts journal entries through the same commands. `stop` puts back what it changed. */
+export function createEnactor(ctx,{camera=cameraChoice,doc=globalThis.document,now=()=>Date.now()}={}){
+  let before,mine,walk=null,cueing=false;
+  const walking=()=>!!doc.body.classList.contains('journey-active');
+  // The walk's own 結束.
+  const endWalk=()=>doc.querySelector?.('.journey-transport button:last-child')?.click();
+  const ready=(e,ticket)=>{
+    const scenes=SCENES[e.command];
+    return scenes?scenes.includes(ctx.fpv?.ownerActivity?.id):e.kind==='walk'?walking():e.kind==='fitness'?!!ctx.fpv?.workoutState?.move
+      // A run about the room is no game of the ball: its ticket says it is on.
+      :e.kind==='play'?!!ctx.play?.game?.phase||['running','done'].includes(ticket.state)
+      :e.kind==='nap'?!!ctx.dogs?.().some(p=>p.sofa==='sleep'||p.activity==='nest'||p.state==='down'):true;
+  };
+  function restore(){
+    // A view he has since chosen himself stays.
+    if(before!==undefined&&camera.id===mine)camera.pick?.(before);
+    before=undefined;
+  }
+  function endOwnWalk(){
+    if(!walk)return;
+    if(walk.state==='running')walk.cancel?.();
+    if(walking())endWalk();
+    walk=null;
+  }
+  function begin(e,notice){
+    if(!ctx.fpv.active&&!ctx.fpv.openLife?.()){notice('請先回家');return null;}
+    if(ctx.fpv.cameraBlock?.()?.includes('第一人稱'))ctx.fpv.followOwner?.();
+    const out=walking();
+    let ticket;
+    cueing=true;
+    try{ticket=ctx.runActivity?.(e.command);}finally{cueing=false;}
+    if(!ticket||ticket.state==='fail'){notice(ticket?.detail||'現在無法開始這個活動');return null;}
+    if(e.kind==='walk'&&!out)walk=ticket;
+    const until=now()+45000;
+    return ()=>{
+      if(ready(e,ticket)){
+        const choice=e.view?.choice;
+        if(e.kind!=='walk'&&e.kind!=='fitness'){
+          before??=camera.id;
+          camera.pick?.(choice&&choice!=='overview'?choice:'family');
+          mine=camera.id;
+        }
+        return true;
+      }
+      if(now()<until&&!['fail','cancel'].includes(ticket.state))return false;
+      notice(ticket.detail||'活動尚未就緒，保留目前生活畫面');return true;
+    };
+  }
+  return {
+    get cueing(){return cueing;},
+    restore,
+    stop(){endOwnWalk();restore();},
+    /** Returns null, or a function that says when the picture is the one asked for. */
+    enact(e,notice){
+      const local=new Date(now()+8*3600000);
+      const reason=quietReason(e.kind,local.getUTCHours()*60+local.getUTCMinutes());
+      if(reason){notice(reason);return null;}
+      if(!e.command){notice('這筆舊記錄沒有可重演的活動');return null;}
+      if(e.kind==='walk'||!walking()){if(e.kind!=='walk')endOwnWalk();return begin(e,notice);}
+      // Out on a walk nothing indoors can start: come home first.
+      if(walk?.state==='running')walk.cancel?.();
+      walk=null;
+      endWalk();
+      let after;
+      const until=now()+15000;
+      const step=()=>{
+        if(after===undefined){
+          if(walking()){
+            if(now()<until)return false;
+            notice('還在散步，保留目前畫面');return true;
+          }
+          after=begin(e,notice);
+        }
+        return after?after():true;
+      };
+      return step;
+    }
+  };
+}
 export function installJournal(ctx,openButton){
   const book=dailyBook();
   const page=document.createElement('dialog');
@@ -96,35 +181,14 @@ export function installJournal(ctx,openButton){
   ctx.stage.append(page);
   const q=s=>page.querySelector(s),close=q('header button'),toggle=q('footer button:nth-of-type(1)'),clear=q('footer button:nth-of-type(2)');
   let player,oneShot;
+  // The film and 看這一刻 each put back their own: closing the page for a jump must not undo the jump.
+  const film=createEnactor(ctx),jumpTo=createEnactor(ctx);
+  const dropJump=()=>{clearInterval(oneShot);jumpTo.restore();};
   const stopFilm=()=>{
+    film.stop();
     player?.close();player=undefined;page.classList.remove('showing-reel');
     q('[data-film-play]').textContent='播放';
   };
-  const activityReady=e=>{
-    const owner=({看電視:'tv',用電腦:'desk',煮飯:'cook',看書:'read',泡咖啡:'coffee',喝水:'drink',澆花:'balcony',聽音樂:'music',接電話:'phone','看 iPad':'pad',睡覺:'sleep'})[e.command];
-    return owner?ctx.fpv?.ownerActivity?.id===owner:e.kind==='walk'?document.body.classList.contains('journey-active'):e.kind==='fitness'?!!ctx.fpv?.workoutState?.move:e.kind==='play'?!!ctx.play?.game?.phase:e.kind==='nap'?!!ctx.dogs?.().some(p=>p.sofa==='sleep'||p.activity==='nest'||p.state==='down'):true;
-  };
-  // Re-enact through the same commands. Never move an orbit camera over a live FPV frame.
-  function enact(e,notice){
-    const local=new Date(Date.now()+8*3600000);
-    const reason=quietReason(e.kind,local.getUTCHours()*60+local.getUTCMinutes());
-    if(reason){notice(reason);return null;}
-    if(!e.command){notice('這筆舊記錄沒有可重演的活動');return null;}
-    if(!ctx.fpv.active&&!ctx.fpv.openLife?.()){notice('請先回家');return null;}
-    if(ctx.fpv.cameraBlock?.()?.includes('第一人稱'))ctx.fpv.followOwner?.();
-    const ticket=ctx.runActivity?.(e.command);
-    if(!ticket||ticket.state==='fail'){notice(ticket?.detail||'現在無法開始這個活動');return null;}
-    const until=Date.now()+45000;
-    return ()=>{
-      if(activityReady(e)){
-        const choice=e.view?.choice;
-        if(e.kind!=='walk'&&e.kind!=='fitness')cameraChoice.pick?.(choice&&!['overview','auto'].includes(choice)?choice:'family');
-        return true;
-      }
-      if(Date.now()<until&&!['fail','cancel'].includes(ticket.state))return false;
-      notice(ticket.detail||'活動尚未就緒，保留目前生活畫面');return true;
-    };
-  }
   const playFilm=(restart=false)=>{
     const data=book.read(),frames=reelFrames(data.entries,data.photos),screen=q('.film-frame');
     if(!frames.length){screen.textContent='先精選一個活動或拍照，再播放每日短片。';return;}
@@ -135,7 +199,7 @@ export function installJournal(ctx,openButton){
       const caption=document.createElement('p');
       caption.textContent=frame.time+'　'+frame.title+'（'+(index+1)+'/'+frames.length+'）';screen.append(caption);
       if(frame.photo){const image=document.createElement('img');image.src=frame.photo;image.alt='今日留影';screen.prepend(image);return;}
-      return enact({...frame,kind:frame.category},message=>{caption.textContent=message;});
+      return film.enact({...frame,kind:frame.category},message=>{caption.textContent=message;});
     }});
     player.play();q('[data-film-play]').textContent='播放中';
   };
@@ -151,9 +215,10 @@ export function installJournal(ctx,openButton){
       li.dataset.highlight=e.highlighted?'true':'false';
       const mark=document.createElement('button');mark.type='button';mark.textContent=e.highlighted?'取消精選':'精選';mark.setAttribute('aria-pressed',String(!!e.highlighted));mark.onclick=()=>{stopFilm();book.highlight(e);render();};li.append(mark);
       if(e.command){const jump=document.createElement('button');jump.type='button';jump.textContent='看這一刻';jump.setAttribute('aria-label','回到 '+e.time+' 的活動畫面');jump.onclick=()=>{
+        stopFilm();
         page.close();
         clearInterval(oneShot);
-        const ready=enact(e,message=>ctx.stage.homeNotice?.(message));
+        const ready=jumpTo.enact(e,message=>ctx.stage.homeNotice?.(message));
         if(ready&&!ready())oneShot=setInterval(()=>{if(ready())clearInterval(oneShot);},200);
       };li.append(jump);}
       q('ol').append(li);
@@ -175,8 +240,10 @@ export function installJournal(ctx,openButton){
   q('[data-film-stop]').onclick=()=>{stopFilm();q('.film-frame').textContent='短片已停止。';};
   toggle.onclick=()=>{book.toggle();render();};
   clear.onclick=()=>{if(confirm('清除今日手帳和縮圖？')){stopFilm();book.clear();q('.film-frame').textContent='已清除今天的記錄';render();}};
-  openButton.onclick=()=>{clearInterval(oneShot);render();page.showModal();};
-  window.addEventListener('home3d:open-timeline',()=>{clearInterval(oneShot);render();page.showModal();});
+  openButton.onclick=()=>{dropJump();render();page.showModal();};
+  window.addEventListener('home3d:open-timeline',()=>{dropJump();render();page.showModal();});
+  // Something else asked for: the view he had before 看這一刻 comes back.
+  window.addEventListener('home3d:order',()=>{if(!jumpTo.cueing&&!film.cueing)dropJump();});
   ctx.stage.addEventListener('home3d:cinema-shot',e=>{
     try{
       const canvas=e.detail,small=document.createElement('canvas');

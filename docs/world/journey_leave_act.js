@@ -12,7 +12,7 @@ const RAIL_X=HOOKS[0]-4,RAIL_Y=106,SIDE=[-16,16];   // the two loops on dog_care
 
 export function createLeaveActs({T,scene,party,cx,cy}){
   const v=new T.Vector3(),rest=new T.Vector3(),a=new T.Vector3();
-  let bundle=null,keys=null,dish=null,slippers=null,looked=false;
+  let bundle=null,keys=null,dish=null,slippers=null;
   const at=(x,h,z)=>new T.Vector3(x-cx,h,z-cy);
   function build(){
     if(!keys){
@@ -30,10 +30,10 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       // His slippers, left under the rail with the toes to the wall.
       slippers=slipperPair(T,party);slippers.position.copy(at(SLIPPERS[0],0,SLIPPERS[1]));slippers.rotation.y=-Math.PI/2;
     }
-    if(bundle||looked)return;
-    looked=true;
-    // A copy of what hangs on the rail: dog_care.js empties its own while a walk is on.
-    const root=scene.getObjectByName('dog-care-props');
+    if(bundle)return;
+    // A copy of what hangs on the rail: dog_care.js empties its own while a walk is on. The walker may be built
+    // before the rail is up, so look again until it is there (its root is a child of the scene: a cheap look).
+    const root=scene.children.find(o=>o.name==='dog-care-props');
     const rail=root?.children.find(o=>Math.abs(o.position.z-(HOOKS[1]-cy))<1&&o.children.some(c=>c.isGroup));
     const hung=rail?.children.find(c=>c.isGroup);
     if(!hung)return;

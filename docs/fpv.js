@@ -1,3 +1,4 @@
+import {withTree} from './christmas_tree.js';
 import {TURN_SPEED} from './avatar_pivot.js';
 import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
@@ -40,8 +41,8 @@ import { createStopQueue } from './fpv_stops.js';
 import { consumeRoute } from './fpv_route.js';
 import * as RouteMotion from './fpv_route.js';
 import * as ExerciseSets from './avatar_exercise.js';
-import { createExercise, SPACE as WORKOUT_SPACE } from './avatar_exercise.js';
-import { exerciseSpots, viewBarriers } from './fpv_workout.js';
+import { createExercise } from './avatar_exercise.js';
+import { exerciseSpots, viewBarriers, reachSpace } from './fpv_workout.js';
 import * as WorkoutFloor from './fpv_workout.js';
 import * as Company from './fpv_company.js';
 import * as OrbitGeometry from './fpv_orbit.js';
@@ -79,7 +80,7 @@ function routeProgress(point, path) {
 function routeLength(path) { let length=0;for(let i=1;i<path.length;i++)length+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return length; }
 
 export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, beginDogTravel = () => {}, endDogTravel = () => {}, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
-  const nav = createNav(M, getFurniture);
+  const nav = createNav(M, () => withTree(getFurniture()));
   const worldEntry = document.createElement('button');
   worldEntry.className = 'world-entry-action';
   worldEntry.type = 'button'; worldEntry.textContent = '開啟大門，走出 4C　E';
@@ -1624,7 +1625,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const a=life.activity,p=a?.seat||point;
       return active&&a?{id:a.id,t:life.pose?.t||0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
     },
-    get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:WORKOUT_SPACE}:null;},
+    get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:reachSpace(exercise.routine)}:null;},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},
     // Where he is walking to, for the dogs to keep out of; the live queue, never a copy.
     get walkPath(){return active&&route.length&&!autoNavigate?.guide?route:null;},

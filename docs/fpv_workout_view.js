@@ -8,7 +8,7 @@ const cache = new Map();
 export function envelope(id) {
   if (cache.has(id)) return cache.get(id);
   const {FITNESS=[], WARMUP=[], STRETCH=[], MOBILITY=[], BADUANJIN=[], DYNAMIC=[], TAICHI=[], YOGA=[], movePose, makePose, moveLength} = Exercises;
-  const move = [...FITNESS,...WARMUP,...STRETCH,...MOBILITY,...BADUANJIN,...DYNAMIC,...TAICHI,...YOGA].find(m => m.id === id) || {id, seconds:4};
+  const move = [...FITNESS,...WARMUP,...STRETCH,...MOBILITY,...BADUANJIN,...DYNAMIC,...TAICHI,...YOGA].find(m => m.id === id) || (id==='easeMarch'?{id,reps:450,repTime:2/3}:{id,seconds:4});
   const length = moveLength?.(move), span = Number.isFinite(length) ? length : 2;
   const points = [];
   let floor = 0;

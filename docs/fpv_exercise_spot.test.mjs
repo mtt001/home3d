@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {exerciseSpots, viewBarriers} from './fpv_workout.js';
+import {exerciseSpots, viewBarriers,reachSpace} from './fpv_workout.js';
 import * as X from './avatar_exercise.js';
 import {envelope} from './fpv_workout_view.js';
 import {createNav} from './fpv_nav.js';
@@ -39,4 +39,27 @@ for(const [name,[x,y]] of Object.entries(STARTS))test(`from the ${name}: every m
 
 test('the sliding doors of the tatami room count as in the way of the camera',()=>{
   assert.ok(viewBarriers(M).some(w=>w.name==='和室障子拉門'));
+});
+
+// Sampled finely: twelve looks at a set of twelve jumping jacks all land with the arms overhead.
+function reached(move){
+  const length=X.moveLength(move),span=Number.isFinite(length)?length:2,out={ahead:0,behind:0,half:0};
+  for(let i=0;i<=600;i++){
+    const p=X.movePose(X.makePose(),move,span*i/600);
+    for(const q of [{f:p.pf,s:0},...p.hands,...p.feet]){
+      out.ahead=Math.max(out.ahead,q.f);out.behind=Math.max(out.behind,-q.f);out.half=Math.max(out.half,Math.abs(q.s));
+    }
+  }
+  return out;
+}
+test('the dogs keep clear of everything his arms and legs reach in the set he is doing',()=>{
+  for(const list of [X.FITNESS,X.BADUANJIN,X.DYNAMIC,X.TAICHI,X.YOGA]){
+    const space=reachSpace(list);
+    for(const move of list){
+      const got=reached(move);
+      for(const key of ['ahead','behind','half'])assert.ok(space[key]>=got[key],`${move.id} ${key} ${got[key]|0} > ${space[key]|0}`);
+    }
+  }
+  assert.ok(reachSpace(X.FITNESS).half>=X.DIMS.shoulderS+X.DIMS.arm,'jumping jacks, arms straight out');
+  assert.match(readFileSync(new URL('./fpv.js',import.meta.url),'utf8'),/space:reachSpace\(exercise\.routine\)/);
 });

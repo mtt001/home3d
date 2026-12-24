@@ -5,6 +5,10 @@ import {understand,idea,speak,createCompanion} from './companion.js';
 import {wanderPlay,afterPet} from './nl_actions.js';
 import {installActivities} from './activity_panel.js';
 import {read,createPlans,planCard} from './activity_plan.js';
+import {sense,elsewhere} from './voice_sense.js';
+import {examples,sayList} from './voice_examples.js';
+import {walkWord,onWalk,followWord,follow} from './say_more.js';
+import {question,answer as answerHome,facts} from './home_answers.js';
 
 export function install(ctx){
   ctx.fpv.setWanderPlay?.(wanderPlay(ctx));
@@ -43,6 +47,7 @@ export function install(ctx){
     output.after(tools);
     input.placeholder='瑪吉過來・今天做什麼運動？';
   }
+  const moment=()=>({room:ctx.fpv.currentRoom,walking:!!globalThis.document?.body?.classList?.contains('journey-active')});
   function interpret(text,dog=choice){
     if(plans.active&&/^(?:跳過(?:這一?步)?|下一步)$/.test(text))return {steps:[{kind:'skip-step',label:'跳過'}]};
     if(speechGuard(text)==='meal')return {options:guardedSpeech([text]).choices,error:'誰要吃飯？'};
@@ -91,21 +96,24 @@ export function install(ctx){
     input.value=text;choice=dog;preview();input.focus();
   }
   function preview(){
-    const text=input.value.trim(),result=whole(text);
-    submit.disabled=!result.steps;
+    const text=input.value.trim(),result=whole(text),asked=enabled&&question(text);
+    submit.disabled=!result.steps&&!(enabled&&meant(text));
     output.textContent=!text?'⌘K・中文或 English・用「再」或 then 串接':result.error||result.steps.map(s=>/[一-鿿]/.test(text)?s.label:s.english||s.label).join('　›　');
     choices.replaceChildren();
+    if(asked){output.textContent=answerHome(asked,facts(ctx,plans));return;}
     if(result.options){
       for(const option of result.options)button(choices,option,()=>fill(option,choice));
     }else if(result.ask){
       ['瑪吉 Maggie','莎拉 Sara','兩隻 Both'].forEach((name,i)=>button(choices,name,()=>fill(text,i)));
     }else if(enabled&&!text){
-      for(const example of last?['再一次',...(last.at(-1).dog!=null?[last.at(-1).dog===1?'換瑪吉':'換莎拉']:[])]:['瑪吉過來','打開電視','拉窗簾','開燈'])
+      if(last)for(const example of ['再一次',...(last.at(-1).dog!=null?[last.at(-1).dog===1?'換瑪吉':'換莎拉']:[])])
         button(choices,example,()=>fill(example));
+      const title=document.createElement('small');title.textContent='可以這樣說';choices.append(title);
+      for(const example of examples(moment()))button(choices,example,()=>{fill(example);panel.requestSubmit?.();});
     }else if(!result.steps){
       const prefix=text.match(/^.*(?:再|然後|\bthen\s+)/i)?.[0]||'';
       const hints=enabled?homeHints(text.slice(prefix.length)):[];
-      for(const example of hints.length?hints:suggest(text))button(choices,example,()=>fill(prefix+example));
+      for(const example of hints.length?hints:sense(text)?.choices??suggest(text))button(choices,example,()=>fill(prefix+example));
     }
   }
   function show(open){
@@ -136,7 +144,9 @@ export function install(ctx){
   input.oninput=()=>{choice=replay=undefined;preview();};
   panel.onsubmit=e=>{
     e.preventDefault();
-    const text=input.value.trim(),{steps}=whole(text);
+    const text=input.value.trim();
+    if(enabled&&!recognizer&&meant(text)){input.value='';show(false);heard(text);return;}
+    const {steps}=whole(text);
     if(!steps||recognizer)return;
     const label=steps.map(s=>s.label).join(' › ');
     const old=history.findIndex(h=>h.label===label);
@@ -164,10 +174,15 @@ export function install(ctx){
   const checkPack=()=>checked||=Promise.resolve().then(()=>Speech.available?.({langs:['zh-TW'],processLocally:true}))
     .then(state=>{if(state&&state!=='available')onDevice=false;}).catch(()=>{});
   // Comparing by sound needs a 20 KB table, so it loads only once someone speaks.
-  let matcher;
-  const loadMatcher=()=>import('./voice_match.js').then(m=>matcher=m.match).catch(()=>{});
+  let matcher,respell;
+  const loadMatcher=()=>import('./voice_match.js').then(m=>{respell=m.respell;matcher=m.match;}).catch(()=>{});
   const texts=result=>Array.from(result,r=>r.transcript.trim()).filter(Boolean);
+  // Talk about something else gets no buttons from any reader; an order still runs.
   function resolve(said){
+    const found=readSaid(said);
+    return !found.result&&elsewhere(said[0])?{}:found;
+  }
+  function readSaid(said){
     const guarded=guardedSpeech(said,matcher,interpret);
     if(guarded)return guarded;
     for(const text of said){const result=interpret(text);if(result.steps)return {text,result};}
@@ -179,7 +194,9 @@ export function install(ctx){
         return guess?.result?guess:{choices:['瑪吉','莎拉','兩隻狗'].map(n=>n+text),why:'哪一隻狗？'};
       }
     }
-    return matcher?.(said,interpret)||{};
+    const heardAs=matcher?.(said,interpret);
+    // How things are, not an order: offer what one would do about it.
+    return heardAs?.result?heardAs:sense(said[0])||heardAs||{};
   }
   if(Speech&&(!enabled||'processLocally' in Speech.prototype)){
     if(enabled)voice.querySelector('summary').textContent='本機語音輸入・Voice';
@@ -223,7 +240,13 @@ export function install(ctx){
     hudTitle.textContent=title;hudPlan.textContent=plan;hudState.textContent=state;
     hudPlan.hidden=!plan;hudState.hidden=!state;
   };
-  const idle=()=>{clearTimeout(hudTimer);clearInterval(watch);if(listening)hudShow('listen','🎙️ 聆聽中…',IDLE_HINT);else hud.hidden=true;};
+  let tips;   // 「可以這樣說」
+  const idle=()=>{
+    clearTimeout(hudTimer);clearInterval(watch);
+    if(!listening){hud.hidden=true;return;}
+    hudShow('listen','🎙️ 聆聽中…',IDLE_HINT);
+    if(tips)button(hudPlan,'可以這樣說',()=>tips.toggle());
+  };
   const later=(ms)=>{clearTimeout(hudTimer);hudTimer=setTimeout(idle,ms);};
   const say=(text,ms=3200,mode='note')=>{hudShow(mode,text);later(ms);};
   const paintMic=()=>{
@@ -238,21 +261,47 @@ export function install(ctx){
   let barkedAt=-Infinity;
   globalThis.addEventListener?.('home3d:dog-cue',e=>{if(e.detail?.action==='bark')barkedAt=performance.now();});
   const echo=t=>performance.now()-barkedAt<4000&&/^[汪旺王嗚喔哦歐\s。！!]+$/.test(t);
+  // On a walk, or about the last request: say_more.js. true when the words were meant that way.
+  const meant=text=>moment().walking&&walkWord(text)||last&&followWord(text);
+  function inContext(text){
+    const walk=moment().walking&&walkWord(text),word=last&&followWord(text);
+    if(!walk&&!word)return false;
+    const found=walk?{line:onWalk(walk)}:follow(word,{last,plans,cancel,ctx,interpret});
+    if(found.cancel)cancel=found.cancel;
+    clearInterval(watch);
+    hudShow(found.choices?'miss':'done',found.line,found.choices?' ':'','聽到「'+text+'」');
+    if(found.choices){
+      hudPlan.replaceChildren();
+      for(const option of found.choices)button(hudPlan,option,()=>{found.before();heard(option);});
+    }
+    later(found.choices?8000:5000);
+    if(found.run)heard(found.run);
+    return true;
+  }
   function heard(said){
     said=[said].flat().map(t=>t.trim()).filter(Boolean);
     const text=said[0];if(!text||echo(text))return;
+    tips?.hide();
+    if(inContext(text))return;
+    // A question about the home is answered, and nothing is started.
+    const asked=question(respell?.(text)??text);
+    if(asked){
+      clearInterval(watch);
+      hudShow('done',answerHome(asked,facts(ctx,plans)),'','聽到「'+text+'」');later(8000);return;
+    }
     const many=chain(text);
     const {result,choices:near,why}=many?.steps?{result:many}:many?{choices:[],why:many.error}:resolve(said);
     clearInterval(watch);
     if(!result){
       if(near?.length){
         hudShow('miss',why||'你是說…？',' ','聽到「'+text+'」・點一下或再說一次');
-        hudPlan.replaceChildren();for(const option of near)button(hudPlan,option,()=>heard(option));
+        hudPlan.replaceChildren();for(const option of near.slice(0,3))button(hudPlan,option,()=>heard(option));
       }else{
-        hudShow('miss','沒聽懂「'+text+'」',' ','你可以說');
-        hudPlan.replaceChildren();for(const option of suggest(text))button(hudPlan,option,()=>heard(option));
+        const hints=elsewhere(text)?[]:suggest(text);
+        hudShow('miss','沒聽懂「'+text+'」',hints.length?' ':'',hints.length?'你可以說':'');
+        hudPlan.replaceChildren();for(const option of hints)button(hudPlan,option,()=>heard(option));
       }
-      later(10000);return;
+      later(8000);return;
     }
     const plan='→ '+result.steps.map(s=>s.label).join(' › ');
     hudShow('got','聽到「'+text+'」',plan,STATE.running);
@@ -317,7 +366,7 @@ export function install(ctx){
     }catch{stopListening();say('這個瀏覽器無法使用語音，請改用指令打字',5000,'miss');}
   }
   function stopListening(){
-    listening=false;const r=listener;listener=null;r?.abort();paintMic();
+    listening=false;const r=listener;listener=null;r?.abort();paintMic();tips?.hide();
     try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}
     idle();
   }
@@ -352,7 +401,10 @@ export function install(ctx){
     }).observe(document.body,{attributes:true,attributeFilter:['class']});
   }
   dock.querySelector('nav').lastElementChild.before(trigger);
-  if(mic){trigger.after(mic);ctx.stage.append(hud);dock.classList.add('with-mic');}
+  if(mic){trigger.after(mic);dock.classList.add('with-mic');}
+  ctx.stage.append(hud);
+  tips=sayList(ctx.stage,moment,text=>globalThis.__heard(text));
+  window.addEventListener('home3d:say-list',()=>tips.toggle());
   dock.prepend(panel);
   dock.classList.add('with-command');
 }

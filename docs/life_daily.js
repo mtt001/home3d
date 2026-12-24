@@ -21,7 +21,7 @@ export const lasts = (id) => DAILY[id]?.lasts ?? 180;
 // Camera, relative to where he faces: [angle, radius, eye height, aim height, aim ahead].
 export const dailyShots = {
   drink: [1.25, 112, 154, 110, 22],
-  phone: [0.62, 150, 152, 128, 8],
+  phone: [0.62, 235, 176, 95, 12],
   music: [0.5, 140, 130, 92, 14],
   towel: [-0.6, 135, 165, 130, 6],   // from his left: the wiping arm does not cover his face
   vacuum: [0.85, 165, 205, 55, 42],   // from above his shoulder: head, both hands and face
@@ -226,6 +226,7 @@ export function dailyRig(T, root, arms, model) {
   const target = v(), at = v(), q = Q(), lean = Q(), tilt = Q(), rot = Q(), mouth = v(), lip = v(), a = v(), b = v();
   const X = v(1, 0, 0), Z = v(0, 0, 1);
   const stats = { R: 0, L: 0 };   // cm between each held prop and its place in the palm
+  let currentId = null;
   // A point of the avatar frame (s right, f forward, h over the floor) in root units.
   const local = (out, s, f, h) => out.set(s, h - root.position.y, -f);
   const inHead = (out, x, y, z) => root.worldToLocal(head.localToWorld(out.set(x, y, z)));
@@ -236,7 +237,11 @@ export function dailyRig(T, root, arms, model) {
   function reach(side, point, hand, weight, options) {
     q.copy(root.quaternion).multiply(hand);
     frame.hands[side === 'R' ? 1 : 0].copy(q);
-    arms.reachTo(root.localToWorld(target.copy(point)), side, { weight, hand: q, ...options });
+    arms.reachTo(root.localToWorld(target.copy(point)), side, {
+      weight, hand: q,
+      wristLimits: currentId === 'drink' ? { flexion: 74.5, extension: 69.5, side: 29.5 } : null,
+      ...options,
+    });
   }
   const turnBody = (bone, axis, angle) => {
     if (bone && angle) arms.turn(bone, lean.setFromAxisAngle(at.copy(axis).applyQuaternion(root.quaternion), angle));
@@ -382,6 +387,7 @@ export function dailyRig(T, root, arms, model) {
   let house;
   function animate(pose, x, z, yaw, seated) {
     const { id, t, weight } = pose;
+    currentId = id;
     if (isHouse(id)) {
       root.updateWorldMatrix(true, false);
       house ??= houseRig(T, { root, arms, v, part, local, reach, turnBody, inHead, head, spine, wrapR, wrapL, frame, other, stats });

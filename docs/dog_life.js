@@ -1,17 +1,26 @@
 // One low-frequency household cue at a time. The brain owns pathfinding,
 // reservations and the right to preempt; this layer never teleports a dog.
-import {idleClips,chooseIdle,nesting} from './dog_naturals.js';
+import {idleClips,chooseIdle,gazeClip,nesting} from './dog_naturals.js';
 import * as Traits from './dog_traits.js';
-export function household(model,agents,free,route,restingCell,roomForClip=()=>true){
+export function household(model,agents,free,route,restingCell,roomForClip=()=>true,seed=0){
   const centre=o=>o&&({x:(o.x0+o.x1)/2,y:(o.y0+o.y1)/2});
   const door=centre(model.openings?.find(o=>o.style==='entry'));
   const windowPoint=centre(model.openings?.find(o=>o.style==='living_street'));
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const headStart=55; // one body length in cm
   let rainAt=0,lastThunder=0;
-  let sound=false,near=false,next=8,turn=0;
-  let napAt=null,watchAt=0,dice=1224;   // the next short daytime nap, one dog at a time (owner 12/24)
+  let sound=false,near=false,next=8,turn=0;   // turn counts the errands
+  let napAt=null,watchAt=0,besideAt=45,dice=(1224+seed*7919)%2147483646+1;   // the next short daytime nap, one dog at a time (owner 12/24)
   const roll=()=>(dice=dice*48271%2147483647)/2147483647;   // its own, not the dogs' sequence
+  // Who starts: 瑪吉 more often, never the same dog three times running.
+  let lastLead=null,streak=0;
+  function lead(list,chance=Traits.manners?.leadChance??.5){
+    if(list.length<2)return list[0];
+    const maji=list.find(a=>a.item.id==='狗-1')??list[0],other=list.find(a=>a!==maji);
+    let a=roll()<chance?maji:other;
+    if(a===lastLead&&streak>=2)a=a===maji?other:maji;
+    streak=a===lastLead?streak+1:1;lastLead=a;return a;
+  }
   function clear(a){
     if(!a.life)return;
     a.life=null;
@@ -28,7 +37,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
   const accompanying=kind=>kind==='beg'||kind==='desk'||kind==='tvSide';
   function go(a,kind,destination,target,speed,planned){
     const point=free(destination);
-    if(!point||dist(point,destination)>88||!route(a,point,'walk',accompanying(kind)?null:Math.atan2(target.y-point.y,target.x-point.x),planned))return false;
+    if(!point||dist(point,destination)>88||!route(a,point,'walk',accompanying(kind)?null:kind==='beside'?target.angle:Math.atan2(target.y-point.y,target.x-point.x),planned))return false;
     a.nextAction='life';a.life={kind,target,walking:true};a.speedTarget=speed;return true;
   }
   function arrive(a){
@@ -40,6 +49,14 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     }
     if(kind==='shelter'){rest(a,kind,'down',13,target);return}
     if(kind==='company'){rest(a,kind,'sit',8,target);return}
+    if(kind==='beside'){
+      const mate=agents.find(b=>b!==a&&b.life?.kind==='waitMate');
+      if(mate&&dist(a.item,mate.item)<60){
+        const seconds=18+roll()*22;
+        rest(a,'beside','down',seconds,{...mate.item});rest(mate,'waitMate','down',seconds,{...a.item});
+      }else clear(a);
+      return;
+    }
     if(kind==='meet'){
       const mate=agents.find(b=>b.life?.kind==='waitMate');
       if(mate&&dist(a.item,mate.item)<74){
@@ -99,7 +116,11 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     for(const a of agents){
       const wake=a.life?.kind==='nest'&&a.clock>=a.until&&a.nextAction==='life';
       if((wake||a.woke)&&quiet&&!a.asked&&!a.visit&&!a.reserved&&!a.path.length&&!a.leaveSeat&&!room.ownerActivity&&roomForClip(a,'stretch')){
-        rest(a,'stretch',...idleClips.stretch);a.life.quiet=true;
+        rest(a,'stretch',...idleClips.stretch);a.life.quiet=true;a.life.thenBack=true;
+      }
+      // Front first, then the hind legs.
+      if(a.life?.thenBack&&a.clock>=a.until&&quiet&&!a.asked&&!a.visit&&!a.reserved&&roomForClip(a,'backStretch')){
+        rest(a,'backStretch',...idleClips.backStretch);a.life.quiet=true;
       }
       a.woke=false;
       if(a.life?.quiet&&(!quiet||a.asked||a.visit||a.reserved))clear(a);
@@ -197,10 +218,28 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       a.item.angle=a.life.heading+nesting(t);
       a.state=t>=6?'down':'stand';
     }
+    for(const a of agents)if(a.life?.kind==='gaze'&&a.life.facing!=null){
+      const angle=a.item.angle||0,turn=Math.atan2(Math.sin(a.life.facing-angle),Math.cos(a.life.facing-angle));
+      const step=Math.min(Math.abs(turn),Math.max(0,a.clock-(a.life.turned??a.life.start))*2.6);
+      a.item.angle=angle+Math.sign(turn)*step;a.life.turned=a.clock;
+      if(Math.abs(turn)-step<1e-6){
+        a.life.facing=null;a.state='sit';
+        // He hears no sound; the page lets him look round (avatar_rig.js).
+        if(globalThis.dispatchEvent&&globalThis.CustomEvent)
+          globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:a.item.id,action:'gaze'}}));
+      }
+    }
     if(ring&&door){
       for(const a of agents)if(ready(a)){
         clear(a);
-        if(go(a,'welcome',{x:door.x-78,y:door.y+(a.index?30:-30)},door,112)&&a.item.id==='狗-2')watchFirst(a);
+      }
+      const coming=agents.filter(ready),first=lead(coming,Traits.manners?.greetChance);
+      for(const a of coming){
+        if(!go(a,'welcome',{x:door.x-78,y:door.y+(a.index?30:-30)},door,112))continue;
+        if(a===first)continue;
+        if(a.item.id==='狗-2')watchFirst(a);
+        // Even without a proper look, the second one is a step behind.
+        if(!a.life.consider){a.life.wait=a.clock+.6;a.speed=0;}
       }
       next=now+20;return;
     }
@@ -222,8 +261,17 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     if(bedtime){next=now+5;return;}
     const candidates=agents.filter(a=>ready(a)&&!a.path.length);
     if(!candidates.length){next=now+2;return;}
-    const a=candidates[turn++%candidates.length],b=candidates.find(o=>o!==a);
+    const a=lead(candidates),b=candidates.find(o=>o!==a);turn++;
     const hour=room.hour,pick=a.random();
+    // Now and then one goes and lies down alongside the other, both facing the same way.
+    if(b&&now>=besideAt&&dist(a.item,b.item)>=55&&roll()<.45){
+      const t=b.item.angle||0;
+      for(const side of roll()<.5?[1,-1]:[-1,1]){
+        const spot=free({x:b.item.x-side*34*Math.sin(t),y:b.item.y+side*34*Math.cos(t)});
+        if(!spot||dist(spot,b.item)<27||dist(spot,b.item)>48||!go(a,'beside',spot,{...b.item,angle:t},54))continue;
+        rest(b,'waitMate','down',20,a.item);besideAt=now+90+roll()*120;return;
+      }
+    }
     if(owner&&hour>=20&&hour<23&&(turn===1||pick<.68)){
       if(go(a,'follow',{x:owner.x-62,y:owner.y+26},{...owner},65))return;
     }
@@ -245,10 +293,15 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     if(windowPoint&&hour>=6&&hour<19&&pick<(room.needs?Traits.personality?.(a.item.id).curiosity*.55:.45)&&
       go(a,'window',{x:windowPoint.x+(a.index?40:-40),y:windowPoint.y+115},windowPoint,56))return;
     if(quiet){
-      const kind=chooseIdle(a);
+      // Now and then, instead of the next one: look up at him and hold it.
+      const gaze=owner&&dist(owner,a.item)<230&&a.clock>=(a.gazeAt??0)&&a.random()<.25;
+      if(gaze)a.gazeAt=a.clock+120;
+      const kind=gaze?'gaze':chooseIdle(a);
       if(!roomForClip(a,kind)){next=now+3;return;}
-      rest(a,kind,...idleClips[kind],owner&&kind==='lick'?{...owner,height:110}:undefined);
+      rest(a,kind,...(gaze?gazeClip:idleClips[kind]),owner&&(kind==='lick'||kind==='gaze')?{...owner,height:kind==='gaze'?155:110}:undefined);
       a.life.quiet=true;a.life.heading=a.item.angle||0;
+      // Turn to him on all fours first, then sit and hold the look.
+      if(kind==='gaze'){a.life.facing=Math.atan2(owner.y-a.item.y,owner.x-a.item.x);a.state='stand';}
       return;
     }
     if(pick<.64)rest(a,'stretch','stretch',2.4);
