@@ -4,23 +4,12 @@
 // two thirds and all of the arm's swing, so a raised arm never folds the cloth through its middle.
 // All points are in torso bind space; side +1 is the left sleeve.
 
-export const ARMHOLE = { columns: [4, 8], rows: [9, 14] };   // lathe cells of the 24-sided shirt
+export const ARMHOLE = { columns: [4, 8], rows: [11, 16] };   // lathe cells of the 24-sided shirt
 export const SWING_RINGS = 9, TWIST_RINGS = 7, SHARES = [1 / 3, 2 / 3, 1];
 
-const ramp = (x, stops) => {
-  if (x <= stops[0][0]) return stops[0][1];
-  for (let i = 1; i < stops.length; i++) if (x <= stops[i][0]) {
-    const [a, va] = stops[i - 1], [b, vb] = stops[i];
-    return va + (vb - va) * (x - a) / (b - a);
-  }
-  return stops.at(-1)[1];
-};
-
-// How much the side of the shirt is drawn up under a raised arm (straight up, so the side seam
-// stays straight instead of flaring out into a wing).
-export const LIFT = .2;
-export const armpitShare = (x, y) => ramp(Math.abs(x), [[.29, 0], [.45, 1]])
-  * ramp(y, [[-.5, 0], [-.2, .28], [.16, .8], [.45, .9], [.66, .2], [.8, 0], [.87, 0]]);
+// How far out the arm is (from its rest, about 45 degrees from hanging) when the cloth between the
+// armhole and the sleeve is cut: there is cloth to spare under the arm, which folds as it comes down.
+export const DRAFT = 0;
 
 // Vertex numbers (LatheGeometry order) around the hole on one side, and the cells to remove.
 export function armholeLoop(side, points) {
@@ -48,7 +37,7 @@ export function cutArmholes(geometry, points) {
 }
 
 // Reshape the first rings of a sleeve so that it starts on the armhole. `shirt` is the torso mesh.
-export function stitchSleeve(THREE, sleeve, shirt, side, sides) {
+export function stitchSleeve(THREE, sleeve, shirt, side, sides, joint) {
   const points = shirt.geometry.attributes.position.count / 25;
   shirt.updateMatrix();
   const normalMatrix = new THREE.Matrix3().getNormalMatrix(shirt.matrix);
@@ -59,7 +48,9 @@ export function stitchSleeve(THREE, sleeve, shirt, side, sides) {
   if (loop.length !== sides) throw new Error('armhole and sleeve do not match');
   const { position, color } = sleeve.geometry.attributes;
   const ring = k => Array.from({ length: sides }, (_, j) => new THREE.Vector3().fromBufferAttribute(position, k * sides + j));
-  const end = ring(SWING_RINGS), before = ring(SWING_RINGS - 1);
+  const out = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), side * DRAFT);
+  const draft = list => list.map(p => p.sub(joint).applyQuaternion(out).add(joint));
+  const end = draft(ring(SWING_RINGS)), before = draft(ring(SWING_RINGS - 1));
   const mean = list => list.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(list.length);
   const endCentre = mean(end.map(p => p.clone())), loopCentre = mean(loop.map(e => e.p.clone()));
   // Pair each sleeve vertex with a point on the armhole: the outside of the arm goes to the top of
@@ -86,6 +77,9 @@ export function stitchSleeve(THREE, sleeve, shirt, side, sides) {
     const curve = new THREE.CubicBezierCurve3(from, lead, tail, to);
     for (let k = 0; k < SWING_RINGS; k++) {
       const p = curve.getPointAt(k / SWING_RINGS);
+      // Under the arm the cloth stays flush with the side of the shirt instead of ducking into
+      // the body, which left the shirt below standing out as a ledge.
+      if (from.y < joint.y - .12) p.x = side * Math.max(side * p.x, side * from.x - .025 * k / SWING_RINGS);
       position.setXYZ(k * sides + j, p.x, p.y, p.z);
     }
     for (let c = 0; c < 3; c++) {
@@ -141,19 +135,17 @@ export function swingBone(THREE, torso, upper, lower, share, name, lift = 0) {
 }
 
 // Skin weights for one sleeve vertex as [slot, weight] pairs (at most four). `under` is 0 on top of
-// the shoulder and 1 in the armpit: the top goes round the joint in steps, while the underarm cloth
-// simply stretches from the body to the arm (going round would take far more cloth than there is).
+// the shoulder and 1 in the armpit: the top goes round the joint in steps over bones turned by a
+// third, two thirds and all of the arm's swing, while the underarm cloth stretches straight from the
+// body to the arm (a point far below the joint that goes round with it is flung out into a wing).
 export function sleeveWeights(ring, edge, under, lever, swing, upper, lower, palm, weights) {
   const smooth = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
   if (ring < SWING_RINGS) {
-    const nodes = [[0, edge], [.34, [[swing[0], 1]]], [.68, [[swing[1], 1]]], [1, [[swing[2], 1]]]];
-    const s = ring / SWING_RINGS, i = nodes.findIndex((n, k) => k && s <= n[0]);
-    const u = (s - nodes[i - 1][0]) / (nodes[i][0] - nodes[i - 1][0]);
-    // A point far below the joint is flung much further by the arm bone, so give it less of it.
-    const hang = s * lever;
-    const mix = new Map();
-    for (const [list, share] of [[nodes[i - 1][1], (1 - u) * (1 - under)], [nodes[i][1], u * (1 - under)],
-      [edge, (1 - hang) * under], [nodes[3][1], hang * under]])
+    const nodes = [edge, [[swing[0], 1]], [[swing[1], 1]], [[swing[2], 1]]];
+    const along = ring / SWING_RINGS, s = 3 * along, i = Math.min(2, Math.floor(s)), u = s - i, mix = new Map();
+    const hang = along * lever;
+    for (const [list, share] of [[nodes[i], (1 - u) * (1 - under)], [nodes[i + 1], u * (1 - under)],
+      [edge, (1 - hang) * under], [nodes[3], hang * under]])
       for (const [slot, w] of list) if (w * share > 0) mix.set(slot, (mix.get(slot) || 0) + w * share);
     const four = [...mix].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = four.reduce((a, [, w]) => a + w, 0);
     return four.map(([slot, w]) => [slot, w / sum]);
