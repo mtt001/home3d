@@ -31,7 +31,7 @@ export function createWalkControl({state,toggle,goHome,setSpeed,setCamera}){
       const {journey}=now,sample=journey.sample(),total=journey.metres;
       const walked=Math.max(0,Math.min(total,walkedMetres(sample,total)));
       return {stage:sample.label,landmark:now.landmark||'',walkedMetres:walked,leftMetres:total-walked,
-        paused:!journey.playing,speed:now.speed,camera:now.camera};
+        paused:!journey.playing,leftSeconds:Math.max(0,sample.total-sample.time),speed:now.speed,camera:now.camera};
     }
   };
 }

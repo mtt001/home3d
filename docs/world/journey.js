@@ -8,6 +8,7 @@ import {leaveOut,leaveBack,departureEnd} from './journey_leave.js';
 import {routeSlice,shortestRouteEnd,nearestRoutePoint} from './journey_return.js';
 import {sniffStops,sniffApproach} from './journey_behavior.js';
 import {crossingStops} from './journey_crossings.js';
+import {pickupStop} from './journey_moments.js';
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],attractions=[],handlers={},leave=null}){
@@ -78,9 +79,11 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   const sniffs=sniffStops(outdoorSegment,attractions);
   outdoorSegment.sniffs=sniffs;
   outdoorSegment.moveDuration=outdoorSegment.duration;
+  const kerbs=crossingStops(crossings,outdoorSegment),pickup=pickupStop(sniffs,kerbs,outdoorSegment.length);
   outdoorSegment.stops=[
     ...sniffs.map(s=>({...s,kind:'sniff'})),
-    ...crossingStops(crossings,outdoorSegment).map(s=>({...s,kind:'crossing'}))
+    ...(pickup?[pickup]:[]),
+    ...kerbs.map(s=>({...s,kind:'crossing'}))
   ].sort((a,b)=>a.distance-b.distance);
   outdoorSegment.duration+=outdoorSegment.stops.reduce((n,s)=>n+s.duration,0);
   if(route.path3d)segments.at(-1).surfaceOffsets=[
@@ -154,7 +157,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   function sample(){
     const s=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
     const t=time>=total?1:Math.max(0,Math.min(1,(time-s.start)/s.duration));
-    let d=t*s.length,sniff=null,crossing=null;
+    let d=t*s.length,sniff=null,crossing=null,pickup=null;
     if(s.stops){
       let elapsed=Math.max(0,time-s.start);
       let waiting=null;
@@ -164,6 +167,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
         if(elapsed<arrival+stop.duration){
           waiting=stop;d=stop.distance;
           if(stop.kind==='sniff')sniff=stop;
+          else if(stop.kind==='pickup')pickup={t:(elapsed-arrival)/stop.duration,dog:stop.dog};
           else crossing={signal:stop.signal,green:elapsed-arrival>=stop.duration*.65,waiting:true};
           break;
         }
@@ -204,10 +208,10 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
       const [left,right]=GUARDHOUSE.front.glass;
       direction=[(left+right)/2-position[0],0,GUARDHOUSE.z1-position[2]];
     }
-    const moving=s.length>0&&s.type!=='lift'&&!sniff&&!crossing?.waiting&&time<total&&!finished;
+    const moving=s.length>0&&s.type!=='lift'&&!sniff&&!pickup&&!crossing?.waiting&&time<total&&!finished;
     const walkDistance=s.walkStart+(s.type==='lift'?0:d);
-    const result={type:s.type,label:crossing?.waiting?'路口等燈':s.label,t,pathT:s.length?d/s.length:0,
-      sniff,sniffApproach:sniffApproach(s.sniffs,d),crossing,moving,walkDistance,position,direction,time,total,playing,finished,returning,segment:segments.indexOf(s),
+    const result={type:s.type,label:pickup?'撿便便':crossing?.waiting?'路口等燈':s.label,t,pathT:s.length?d/s.length:0,
+      sniff,pickup,sniffApproach:sniffApproach(s.sniffs,d),legDistance:d,crossing,moving,walkDistance,position,direction,time,total,playing,finished,returning,segment:segments.indexOf(s),
       // Walking home (after the outdoor leg): lets the camera frame the way back in differently from the way out.
       homeward:segments.indexOf(s)>outdoorIndexNow()};
     handlers[s.type]?.update?.(result);
