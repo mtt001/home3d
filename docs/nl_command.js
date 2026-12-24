@@ -9,6 +9,7 @@ import {sense,elsewhere} from './voice_sense.js';
 import {examples,sayList} from './voice_examples.js';
 import {walkWord,onWalk,followWord,follow} from './say_more.js';
 import {question,answer as answerHome,facts} from './home_answers.js';
+import {installDayView,asksForDay} from './day_view.js';
 
 export function install(ctx){
   ctx.fpv.setWanderPlay?.(wanderPlay(ctx));
@@ -97,7 +98,7 @@ export function install(ctx){
   }
   function preview(){
     const text=input.value.trim(),result=whole(text),asked=enabled&&question(text);
-    submit.disabled=!result.steps&&!(enabled&&meant(text));
+    submit.disabled=!result.steps&&!(enabled&&(meant(text)||asksForDay(text)));
     output.textContent=!text?'⌘K・中文或 English・用「再」或 then 串接':result.error||result.steps.map(s=>/[一-鿿]/.test(text)?s.label:s.english||s.label).join('　›　');
     choices.replaceChildren();
     if(asked){output.textContent=answerHome(asked,facts(ctx,plans));return;}
@@ -145,7 +146,7 @@ export function install(ctx){
   panel.onsubmit=e=>{
     e.preventDefault();
     const text=input.value.trim();
-    if(enabled&&!recognizer&&meant(text)){input.value='';show(false);heard(text);return;}
+    if(enabled&&!recognizer&&(meant(text)||asksForDay(text))){input.value='';show(false);heard(text);return;}
     const {steps}=whole(text);
     if(!steps||recognizer)return;
     const label=steps.map(s=>s.label).join(' › ');
@@ -283,6 +284,7 @@ export function install(ctx){
     const text=said[0];if(!text||echo(text))return;
     tips?.hide();
     if(inContext(text))return;
+    if(enabled&&asksForDay(text)){clearInterval(watch);hud.hidden=true;globalThis.dispatchEvent?.(new Event('home3d:open-day'));return;}
     // A question about the home is answered, and nothing is started.
     const asked=question(respell?.(text)??text);
     if(asked){
@@ -403,6 +405,9 @@ export function install(ctx){
   dock.querySelector('nav').lastElementChild.before(trigger);
   if(mic){trigger.after(mic);dock.classList.add('with-mic');}
   ctx.stage.append(hud);
+  installDayView(ctx);
+  // After a set he does not wipe or drink by himself what the running list does anyway.
+  ctx.fpv.setAfterPlanned?.(kind=>plans.active&&plans.items.some(i=>i.step.kind===kind&&i.state!=='skip'));
   tips=sayList(ctx.stage,moment,text=>globalThis.__heard(text));
   window.addEventListener('home3d:say-list',()=>tips.toggle());
   dock.prepend(panel);

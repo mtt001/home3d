@@ -222,6 +222,7 @@ export function installMenu(ctx,controls,project){
     if(nav.contains(document.activeElement))panel.querySelector('button').focus({preventScroll:true});
     if(tab==='life'){
       if(!item||item.owner)outfits();
+      if(!item||item.owner)row('今天的安排',()=>{close();window.dispatchEvent(new Event('home3d:open-day'));});
       if(!item||item.owner)row('今日生活回顧',()=>{close();window.dispatchEvent(new Event('home3d:open-timeline'));});
       for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','crouch','sleep'])life(key);
       if(item?.owner)row('運動',()=>open('exercise'));

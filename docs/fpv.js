@@ -691,7 +691,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return next;
   },stop(){route=[];hud.wake();}});
   // After a finished set (after_set.js). Any command, or a tap that is not on the camera or menus, ends it.
-  let afterPet=null, petTicket=null;
+  let afterPet=null, petTicket=null, afterPlanned=null;
   const steps=lifeSteps(life);
   const afterSet=createAfterSet({host,run:{
     start(step){
@@ -701,6 +701,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       petTicket=afterPet?.()??null;
       return !!petTicket&&petTicket.state!=='fail';
     },
+    planned:step=>!!afterPlanned?.(step),
     busy:step=>step==='pet'?petTicket?.state==='running':steps.busy(step),
     lost:step=>step!=='pet'&&steps.lost(step),
     stop(step){if(step==='pet')petTicket?.cancel?.();else byHimself(()=>life.cancel());}
@@ -1575,6 +1576,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     holdLife(on){held=on;},
     /** `pet()` calls a dog over to be petted and returns its command ticket (null when it cannot). */
     setAfterPet(pet){afterPet=pet;},
+    setAfterPlanned(planned){afterPlanned=planned;},
     /** 慢動作, 正常速度, 再看一次 on the set now running: 'slow' | 'normal' | 'repeat'. */
     get workoutProgram(){return workout.phase==='on'?exercise.state.program:null;},
     coachWorkout(value){
