@@ -81,12 +81,8 @@ export function station(id,items,nav,start){
     case 'eat':
       if(table){goals=[local(0,item.d/2+27),local(0,-item.d/2-27)];extra='stool';}
       else if(transitions&&item.category==='chair'){
-        // The 4C v13 plain chair has its 5 cm back at local -Z and a
-        // 6 cm seat slab centred at half height. Enter from the side:
-        // the space directly ahead is bounded by the work desk.
-        seat=seatPose({...item,angle:(item.angle||0)+Math.PI});
-        seat.height+=3;
-        seat.seatOffset+=3;
+        // Enter from the side: the space directly ahead is bounded by the work desk.
+        seat=seatPose(item);
         goals=[local(45,21),local(-45,21),local(46,14),local(-46,14)];
         extra='dinner';
       }else {goals=[local(56,0),local(0,-55)];seat=seatPose(item);extra='tray';}
