@@ -26,6 +26,9 @@ export const dailyShots = {
   towel: [-0.6, 135, 165, 130, 6],   // from his left: the wiping arm does not cover his face
   vacuum: [0.85, 165, 205, 55, 42],   // from above his shoulder: head, both hands and face
   tidy: [0.95, 165, 185, 70, 32],
+  laundry: [1.15, 170, 185, 118, 22],   // along the narrow balcony, beside him
+  takein: [1.15, 170, 185, 118, 22],
+  bed: [0.9, 180, 175, 55, 40],
 };
 
 const clamp = (x) => Math.max(0, Math.min(1, x));

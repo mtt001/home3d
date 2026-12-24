@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','eat','vacuum','tidy','brush','stretch','baduanjin','taichi','yoga','fridge'];
+export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','eat','vacuum','tidy','laundry','takein','bed','brush','stretch','baduanjin','taichi','yoga','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 // ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
 // An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
@@ -37,6 +37,9 @@ const actions=[
   ['phone','接電話',/^(?:主人)?(?:去)?(?:(?:接|講|打)(?:個|一下|一通)?電話|(?:answer|take) (?:the )?(?:phone|call))$/],
   ['vacuum','吸地板',/^(?:主人)?(?:去)?(?:(?:幫忙)?吸(?:一下)?地(?:板)?|用吸塵器|vacuum(?: the floor)?)$/],
   ['tidy','整理客廳',/^(?:主人)?(?:去)?(?:整理|收拾|收)(?:一下)?客廳$|^tidy(?: up)?(?: the living room)?$/],
+  ['laundry','晾衣服',/^(?:主人)?(?:去)?(?:洗衣服|晾衣服?|把衣服晾(?:一下|起來|好)?|hang (?:up |out )?the (?:wash|laundry))$/],
+  ['takein','收衣服',/^(?:主人)?(?:去)?(?:收衣服?|[摺折]衣服|把衣服收(?:一下|進來|好)?|(?:take in|fold) the (?:wash|laundry|clothes))$/],
+  ['bed','整理床鋪',/^(?:主人)?(?:去)?(?:(?:整理|收拾|鋪|摺|折)(?:一下)?(?:床鋪?|被子|棉被|寢具)|make the bed)$/],
   ['music','聽音樂',/^(?:主人)?(?:去)?(?:(?:聽|放)(?:一下|點|些)?(?:音樂|歌)|listen to (?:some )?music)$/],
   // His other daily scenes (12/23). 「吃飯」 is his own meal; with a dog named it is feeding (below).
   ['break','休息一下',/^(?:主人)?(?:先)?休息(?:一?下下?|一會兒?)?$/],

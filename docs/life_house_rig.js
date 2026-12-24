@@ -1,6 +1,7 @@
 // Home3D · What he holds during a house job (life_house.js). Built the first time it is needed.
 // Frame of the avatar: s to his right, f forward, h over the floor (cm).
 import { stopAt, vacuumBeat, thingBeat } from './life_house.js';
+import { houseChores } from './life_chores_rig.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
@@ -168,7 +169,12 @@ export function houseRig(T, k) {
     prop.group.userData.off = [off];
   }
 
-  const jobs = { tidy: [buildTidy, tidy], vacuum: [buildVacuum, vacuum] };
+  const chores = houseChores(T, { ...k, planned });
+  const jobs = {
+    tidy: [buildTidy, tidy], vacuum: [buildVacuum, vacuum],
+    laundry: [chores.buildWash, chores.wash], takein: [chores.buildWash, chores.wash],
+    bed: [chores.buildBed, chores.bed],
+  };
   const props = new Map();
   return (pose, weight) => {
     const job = jobs[pose.id], key = pose.id;

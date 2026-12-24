@@ -7,6 +7,10 @@ import { approach } from './life_transition.js';
 export const HOUSE = {
   vacuum: { label: '吸地板 Vacuuming', lasts: 46, head: 0.14, hours: [7, 21] },
   tidy: { label: '整理客廳 Tidying up', lasts: 18, head: 0.16 },
+  // `dry`: not in the rain. `once`: the day's plan does it once and goes on.
+  laundry: { label: '晾衣服 Hanging the wash', lasts: 23, head: 0.12, hours: [6, 18], dry: true, once: true },
+  takein: { label: '收衣服 Folding the wash', lasts: 24, head: 0.18, hours: [6, 21], dry: true, once: true },
+  bed: { label: '整理床鋪 Making the bed', lasts: 18, head: 0.24, once: true },
 };
 
 // Three of each, one after another by the date: never the same two days running.
@@ -23,8 +27,11 @@ export function mealOf(ms) {
   return { slot, name, tool, food, key: day + slot };
 }
 export const isHouse = (id) => Object.hasOwn(HOUSE, id);
-/** May he do it at this hour? The vacuum is silent from 21:00 to 7:00. */
-export const allowed = (id, hour) => !HOUSE[id]?.hours || hour >= HOUSE[id].hours[0] && hour < HOUSE[id].hours[1];
+/** Is it raining on the balcony? index.html answers from the weather; no weather, no rain. */
+export const raining = () => !!globalThis.__homeRain?.();
+/** May he do it now? The vacuum is silent from 21:00 to 7:00; no washing out in the rain. */
+export const allowed = (id, hour, wet = raining()) => !(HOUSE[id]?.dry && wet) &&
+  (!HOUSE[id]?.hours || hour >= HOUSE[id].hours[0] && hour < HOUSE[id].hours[1]);
 export const taipeiHour = (ms) => { const d = new Date(ms + 8 * 3600000); return d.getUTCHours() + d.getUTCMinutes() / 60; };
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -78,6 +85,42 @@ function sweepSpot(nav, from, seed, dogs) {
     }
   }
   return null;
+}
+
+// The way a piece of furniture faces on the plan (its front is local -Z).
+const front = (angle = 0) => ({ x: -Math.sin(angle), y: -Math.cos(angle) });
+const step = (p, d, k, h) => ({ x: p.x + d.x * k, y: p.y + d.y * k, h });
+
+/** Stand exactly at `goal` facing `target` when the floor allows, else anywhere beside it. */
+function standAt(nav, from, goal, target) {
+  if (nav.free(goal.x, goal.y)) {
+    const path = distance(from, goal) < 5 ? [] : findPath(nav, from, goal), end = path.at(-1) || from;
+    if (distance(end, goal) <= 7) return { path, end: { x: end.x, y: end.y }, yaw: toward(end, target) };
+  }
+  return beside(nav, from, target, [34, 40, 48, 58]);
+}
+
+// The wash comes out of the machine and goes on the pole in three pieces; later it comes
+// back and is folded on the board over the machine.
+function washStation(id, items, nav, start, washer, pole) {
+  const out = front(washer.angle), a = pole.angle || 0, along = { x: Math.cos(a), y: -Math.sin(a) };
+  const door = step(washer, out, washer.d / 2, 45), top = step(washer, out, washer.d / 2 - 14, washer.h + 4);
+  const stops = [];
+  let from = start;
+  const add = (target, radii, more) => {
+    const at = beside(nav, from, target, radii);
+    if (!at) return false;
+    stops.push({ ...at, ...more });
+    from = at.end;
+    return true;
+  };
+  if (id === 'laundry' && !add(door, [30, 36, 44], { kind: 'load', spot: door, along, for: 5 })) return null;
+  for (let n = 0; n < 3; n++) {
+    const peg = step(pole, along, (n - 1) * 42, pole.h);
+    if (!add(peg, [34, 40, 48], { kind: id === 'laundry' ? 'hang' : 'unpeg', n, spot: peg, along, for: id === 'laundry' ? 6 : 4 })) return null;
+  }
+  if (id === 'takein' && !add(top, [40, 48, 56, 66], { kind: 'fold', n: 3, spot: top, along, for: 12 })) return null;
+  return scene(id, items, nav, start, stops);
 }
 
 // Plan centimetres: the living room, then the dining side and the corridor, on the way back.
@@ -144,6 +187,26 @@ export function houseStation(id, items, nav, start) {
       }
     }
     return scene(id, items, nav, start, stops);
+  }
+  if (id === 'laundry' || id === 'takein') {
+    const washer = byId('陽台-5'), pole = byId('陽台-12');
+    return washer && pole ? washStation(id, items, nav, start, washer, pole) : null;
+  }
+  if (id === 'bed') {
+    // The quilt is shaken out from the foot of the mattress, then smoothed from its side.
+    const futon = byId('和室-4');
+    if (!futon) return null;
+    const head = front(futon.angle), tail = { x: -head.x, y: -head.y }, side = { x: -head.y, y: head.x };
+    const h = (futon.elev || 0) + futon.h;
+    const foot = step(futon, tail, futon.d / 2 - 4, h), flank = step(futon, side, futon.w / 2 - 6, h);
+    const bed = { x: futon.x, y: futon.y, h, angle: futon.angle || 0, d: futon.d, tail, side };
+    const first = standAt(nav, start, step(foot, tail, 32), foot);
+    const second = first && standAt(nav, first.end, step(flank, side, 30), flank);
+    if (!second) return null;
+    return scene(id, items, nav, start, [
+      { ...first, kind: 'shake', bed, spot: foot, for: 10 },
+      { ...second, kind: 'smooth', bed, spot: flank, for: 8 },
+    ]);
   }
   return null;
 }
