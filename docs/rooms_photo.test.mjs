@@ -17,8 +17,9 @@ test('matched furniture stays inside its record and costs one mesh each', { skip
     const category = ['fan', 'futon', 'platform', 'laptray', 'curtain', 'toilet', 'suitcase', 'garmentrack', 'dehumid', 'dryrack', 'shoes']
       .find(c => rooms.makeRoomPhoto(T, g, { ...f, category: c }));
     assert.ok(category, id);
-    assert.equal(g.children.length, 1, id);
-    total += tris(g.children[0]);
+    // The 和室 mattress also carries its thrown-back quilt, put away when another quilt is out.
+    assert.equal(g.children.length, id === '和室-4' ? 2 : 1, id);
+    total += g.children.reduce((n, m) => n + tris(m), 0);
     const b = new T.Box3().setFromObject(g), slack = 1.5;
     assert.ok(b.min.x >= -f.w / 2 - slack && b.max.x <= f.w / 2 + slack, `${id} width ${b.min.x} ${b.max.x}`);
     // The rail of a curtain and the lid of a thin record may reach a little past it.
@@ -73,8 +74,10 @@ test('pieces the page already draws become one mesh plus their details', { skip:
     let done;
     for (const c of categories) { const [g, ok] = item(c); if (ok) { done = g; break; } }
     assert.ok(done, id);
-    assert.equal(done.children.length, 2, `${id}: the see-through part stays, the rest is one mesh`);
-    added += tris(done.children[1]) - 36;
+    // What hangs on an outside wall is one more mesh, so that it can go when the wall is seen through.
+    const hangs = ['廚房-7', '廚房-8'].includes(id);
+    assert.equal(done.children.length, hangs ? 3 : 2, `${id}: the see-through part stays, the rest is one mesh`);
+    added += done.children.slice(1).reduce((n, m) => n + tris(m), 0) - 36;
   }
   // The shelf, board and rack are whole drawings in place of the page's blocks, counted in full here.
   assert.ok(added <= 36000, `added triangles ${added}`);

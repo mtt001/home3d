@@ -245,3 +245,38 @@ export function laundryShelf(T, p, {w, d, h}) {
   bottle(p, w * .24, high, 0, 4, 13, '#d9dde0', '#3b78c2');
   lump(T, p, 9, 6, 8, '#c2cbd0', w * .38, high + 6, 0);
 }
+
+/* ---------- the hall ---------- */
+
+// Red squares set as diamonds and two long calendar strips on the wall right of the kitchen door.
+// Colours only: no figures, numbers or writing. x = wall centre, z = its face (plan, facing -y).
+export function hallThings(T, p, x, z) {
+  for (const [dx, y, s] of [[-4, 86, 17], [6, 58, 14]]) {
+    p.box(s, s, .6, '#b3232a', x + dx, y, z - .4, 0, 0, Math.PI / 4);
+    p.add(new T.CircleGeometry(s * .22, 10), '#d9a441', x + dx, y, z - .8, 0, Math.PI);
+  }
+  for (const [dx, y, w, edge] of [[-10, 150, 9, '#d97f8c'], [4, 146, 11, '#5f8f7a']]) {
+    p.box(w + 2.4, 92, .4, edge, x + dx, y, z - .3);
+    p.box(w, 88, .5, '#f1efe8', x + dx, y - 1, z - .6);
+    p.box(w, 13, .6, '#c4a98a', x + dx, y + 32, z - .7);
+    p.box(w, 11, .6, '#b98f7a', x + dx, y - 34, z - .7);
+    p.box(w + 2.4, 3, 1, '#5d6b70', x + dx, y + 47, z - .5);
+  }
+}
+
+// The second grey trolley by the dining desk: two trays, a black backpack and a pink bag.
+export function greyTrolley(T, p, x, z) {
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    p.cyl(1, 1, 66, '#8d9296', x + sx * 20, 39, z + sz * 13, 6);
+    p.cyl(3, 3, 2.6, '#26282c', x + sx * 19, 3, z + sz * 12, 8, 0, 0, Math.PI / 2);
+  }
+  for (const y of [16, 46]) {
+    p.box(43, 1.6, 30, '#6f767b', x, y, z);
+    for (const s of [-1, 1]) p.box(43, 6, 1, '#8d9296', x, y + 3, z + s * 14.5);
+  }
+  p.box(1.4, 1.4, 28, '#8d9296', x - 20.5, 72, z);
+  p.box(24, 17, 20, '#d9d3c4', x - 6, 55.5, z);
+  lump(T, p, 9, 9, 10, '#d9789a', x + 12, 24, z);
+  lump(T, p, 15, 8, 12, '#202226', x + 1, 74, z, .4);
+  p.add(new T.TorusGeometry(5, 1, 4, 10, Math.PI), '#202226', x + 1, 79, z);
+}
