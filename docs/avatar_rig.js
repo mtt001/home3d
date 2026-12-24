@@ -1770,9 +1770,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     };
   };
 
-  const setAction = (name) => {
+  const setAction = (name, cut) => {
     const next = actions[name];
-    if (!next || next === activeAction) return;
+    if (!next) return;
+    // Cut: no clip is left fading out, least of all the sitting one, which would hold both shoes in the air.
+    if (cut) { mixer.stopAllAction(); activeAction = null; }
+    if (next === activeAction) return;
     next.reset().play();
     if (activeAction) next.crossFadeFrom(activeAction, (next===actions.sit||activeAction===actions.sit)?(atTable?TABLE_SIT_TIME:SIT_TIME):0.25, true);
     activeAction = next;
@@ -1887,7 +1890,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     releaseAnkles();
     if (seated && Number.isFinite(seatOffset)) seatMemo = seatOffset;
     // Put somewhere else altogether: he is not seen getting up off a seat that is no longer there.
-    const sitStep = facing === null || !life && !walking && !seated && displacement > 150 ? 1 : smoothDt / sitTime;
+    const elsewhere = !life && !seated && displacement > 150;
+    const sitStep = facing === null || elsewhere ? 1 : smoothDt / sitTime;
     sitT = clampNumber(sitT + (seated ? sitStep : -sitStep), 0, 1);
     const sitE = smoothStep(sitT);
     seatHeight = seatMemo * sitE;
@@ -1910,7 +1914,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (!loaded || !root.visible) { resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
-    setAction(poseName);
+    setAction(poseName, elsewhere);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;
     if (gearMeshes.cap) gearMeshes.cap.visible = gearWanted.cap;
     footwear?.(inBed(life) ? 'sock' : gearWanted.shoes || exercise?.pose || wardrobe?.worn === 'sport' ? 'sneaker' : 'slipper');
@@ -1929,7 +1933,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     if (dtStep > 0) { gaitState.lastRootY = rootYBefore; gaitState.lastDt = dtStep * Math.max(1, playback || 1); }
     // Placed feet take the flights by themselves: the last of one must not start the climbing clip on the floor.
-    if (stairAt?.feet) placedAgo = 0; else placedAgo += dtStep * Math.max(1, playback || 1);
+    // Nor must leaving a seat for another place: the change of height there is no climb.
+    if (stairAt?.feet || elsewhere) placedAgo = 0; else placedAgo += dtStep * Math.max(1, playback || 1);
     if (placedAgo < 0.4) gaitState.climb = 0;
     travel.cut = !wasVisible || displacement > 90;
     const walkingNow = poseName === 'walk' && activeAction === actions.walk;
