@@ -346,7 +346,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(!asked&&wander?.item?.kind){   // he gets up to work out or play
           up=current.seat&&elapsed>0?current:null;halt(true);return;
         }
-        if(pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
+        // A meal under way is finished first; the dishes follow it anyway.
+        if(!current.menu&&pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
       }
       if(last?.carryTime!=null)last.carryTime+=dt;
       const arrived=current&&!walking&&!current.path?.length&&!depart;

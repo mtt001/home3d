@@ -238,7 +238,7 @@ test('a scene asked by name takes the row of the minute, and dawn lamps only bef
 const table=time=>{
   globalThis.window={addEventListener(){}};
   globalThis.document={createElement:()=>({style:{}})};
-  let ms=Date.parse('2026-12-24T'+time+':00+08:00');
+  let ms=Date.parse('2026-12-24T'+time+(time.length<6?':00':'')+'+08:00');
   const life=createLife({host:{append(){},dataset:{}},begin:id=>({id}),stop(){},clock:()=>ms});
   const seen=[];
   const run=seconds=>{for(let i=0;i<seconds*2;i++){ms+=500;life.tick(.5,true,false);if(seen.at(-1)!==life.scene)seen.push(life.scene);}};
@@ -265,4 +265,11 @@ test('coffee follows toast by day, not in the evening',()=>{
     h.life.ask('breakfast');h.until('wash');h.run(300);
     assert.equal(h.seen.includes('coffee'),coffee,time);tidyUp();
   }
+});
+
+test('a dinner under way at 19:30 is finished before the washing-up',()=>{
+  const h=table('19:29:40');
+  h.life.toggle();h.run(10);assert.equal(h.life.scene,'eat');
+  h.run(20);assert.equal(h.life.scene,'eat','past 19:30, still at table');
+  h.until('wash');assert.ok(h.life.ate);tidyUp();
 });

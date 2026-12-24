@@ -318,6 +318,7 @@ export function fetchAfterWalk(step,ctx,ticket){
     if(!at)return ticket.fail('已離開室內，沒有玩球');
     if(inLiving(at)&&!fpv.playBlocked&&!fpv.ownerActivity){
       const game=play.runCommand(step.kind,ids[step.dog]||'');
+      if(game&&ticket.own){game.own=true;ticket.game=game;}
       if(step.kind!=='search'||!game)return game?.state==='fail'?ticket.fail(game.detail):ticket.done();
       // Finished only when the ball lies at his feet, not when she sets off.
       ticket.stop=()=>{clearTimeout(timer);if(game.state==='running')game.cancel();};
@@ -341,16 +342,25 @@ export function wanderPlay(ctx,random=Math.random){
   const again=()=>{
     const at=ctx.fpv.playOwner,step={kind:'fetch',dog:random()<.5?0:1};
     if(!at||!ctx.allowed()||!ctx.play)return false;
-    ticket=Math.hypot(at.x-840,at.y-340)<60&&!ctx.fpv.playBlocked&&!ctx.fpv.ownerActivity
-      ?ctx.play.runCommand('fetch',ids[step.dog])
-      :command('wander-play','主人 → 跟狗玩',t=>fetchAfterWalk(step,ctx,t),'fetchWalk');
+    // `own`: nobody asked for this game, so breaking it off is no failure (dog_play.js).
+    if(Math.hypot(at.x-840,at.y-340)<60&&!ctx.fpv.playBlocked&&!ctx.fpv.ownerActivity){
+      ticket=ctx.play.runCommand('fetch',ids[step.dog]);
+      if(ticket)ticket.own=true;
+    }else ticket=command('wander-play','主人 → 跟狗玩',t=>{t.own=true;fetchAfterWalk(step,ctx,t);},'fetchWalk');
     throws++;
     return !!ticket&&ticket.state!=='fail';
   };
   return {
     start(){throws=0;return again();},
-    busy(){return playing()||throws>0&&throws<3&&ticket?.state!=='fail'&&ticket?.state!=='cancel'&&again();},
-    stop(){throws=3;}   // the throw in the air is finished first
+    busy(){return playing()||throws>0&&throws<3&&!(ticket?.interrupted||ticket?.game?.interrupted)&&
+      ticket?.state!=='fail'&&ticket?.state!=='cancel'&&again();},
+    stop(){throws=3;},   // the throw in the air is finished first
+    // He is sent elsewhere: over at once, on the way to the rug or in the middle of a throw.
+    drop(){
+      throws=3;
+      if(ticket?.own&&ticket.lane==='fetchWalk'&&ticket.state==='running'){const halt=ticket.stop;ticket.done();halt?.();}
+      ctx.play?.dropOwn?.();
+    }
   };
 }
 

@@ -230,6 +230,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     // A stray tap while turning the view must not end his exercise: 結束 does that.
     if (workout.phase !== 'off') { tapNote = performance.now() + 2600; return; }
     pendingOffer=null;
+    wanderPlay?.drop();
     life.cancel();
     guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; routeSpeed = 0;
     if (marker) marker.visible = false;
@@ -552,6 +553,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(!active)return t.fail('請先進入室內走動');
       if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
+      wanderPlay?.drop();
       life.cancel();   // he leaves his desk or meal first
       if(workout.phase!=='off')stopWorkout();
       if(events.canWatchTV()){
@@ -695,6 +697,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     const next=station(id,getFurniture(),nav,id==='towel'?{...point,yaw}:point);
     if(next)next.origin={x:cx,y:cy};
     if(!next){events.showHint('目前沒有可抵達的生活區域');return null;}
+    wanderPlay?.drop();
     stopWorkout();guide.cancel();cancelMapNavigation();autoSeat=null;
     if(marker)marker.visible=false;
     if(!events.avatarEnabled())events.setAvatarEnabled(true);
@@ -1016,6 +1019,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     fullscreenRequested = fullscreenEntered = false;
     worldEntry.hidden = true; dogPicker.hidden=true; cancelButton.hidden=true; cancelJourney();
+    wanderPlay?.drop();
     life.reset();
     toyGesture=toyLook=toyFacing=null;toyReady=false;
     toyView?.reset?.();toyView=null;
@@ -1081,6 +1085,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       else if (!rising) { events.offerSeat(pendingOffer); pendingOffer = null; }
     }
     if (rising) { driveX=driveY=routeSpeed=0; }
+    if(length)wanderPlay?.drop();
     if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel(length>0);
     // Seated or crouched counts as left alone too.
     if(!held)wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.holding&&!life.pose&&!route.length&&!rising});

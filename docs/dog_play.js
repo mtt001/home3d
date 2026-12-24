@@ -385,6 +385,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     placing?.();placing=null;game.stop();actor=null;wait=0;wave=0;
     const g=released.release(0);fpv.setPlayActor(g?{gesture:g}:null);
   }
+  // A game he began by himself is just over; only one that was asked for says why it stopped.
+  function brokenOff(why){if(task.own){task.interrupted=true;task.done();}else task.fail(why);}
   function begin(brain,action){
     const origin=actor?{...actor.position,yaw:home.yaw}:player();
     const started=game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value,requested);
@@ -492,14 +494,14 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       game.tick(dt,brain,player(),ok,visible);
       if(before&&!game.phase&&task?.state==='running'){
         if(['pet','call','full','find','proud'].includes(before))task.done();
-        else task.fail('狗狗無法繼續，請靠近或清出通道');
+        else brokenOff('狗狗無法繼續，請靠近或清出通道');
       }
       if(actor&&!game.phase){cancel();wait=-18;}
     }
     if(task?.state==='running'){
       if(actor?.action)task.progress('走向客廳 '+distance(actor.position,home));
       else if(game.phase)task.progress(verbs[game.phase]);
-      else if(!placing&&!task.stepping)task.fail('互動中斷，請回到客廳');
+      else if(!placing&&!task.stepping)brokenOff('互動中斷，請回到客廳');
     }
     const target=ok&&fpv.active&&(!game.phase||game.phase==='call')&&brain.poses.find(d=>visible(d.id)&&(!who.value||who.value===d.id)&&withinReach(player(),d,brain));
     touch.hidden=!target||!menu.hidden;
@@ -593,6 +595,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     roomFor:()=>!fpv.active||!!inside(player()),
     /** Something nicer comes in between (the welcome at the door): the game is over, not failed. */
     giveWay(){task?.done();cancel();},
+    /** He is sent elsewhere: his own game gives way, one that was asked for is left to end as before. */
+    dropOwn(){if(task?.own&&task.state==='running')this.giveWay();},
     // Is this dog within his hand's reach now? (`who` narrows the next frame's search to her.)
     canTouch(id){who.value=id;return !touch.hidden&&touch.dataset.id===id;},
     runCommand(action,id){who.value=id;return commands.get(action)?.();},get needs(){return needs;}};

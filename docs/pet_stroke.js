@@ -23,7 +23,8 @@ export const PET_LOOK=.35;
 export function createPetRelease(){
   const held={bend:0,weight:0,hand:0,age:0},out={releasing:true,phase:'pet',age:0,bend:0,weight:0,hand:0,target:null,normal:null};
   return {
-    keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand??0;held.age=age;out.target=g.target;out.normal=g.normal??null;},
+    // The phase stays the one he was in: taking the ball is another pose than stroking, and his head jumped.
+    keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand??0;held.age=g.age??age;out.phase=g.phase??'pet';out.target=g.target;out.normal=g.normal??null;},
     release(dt){
       if(held.bend<=0)return null;
       held.bend=Math.max(0,held.bend-dt*2);
