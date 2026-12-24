@@ -87,3 +87,34 @@ test('rendered dining furniture clears all four former contacts including stroll
   const cart=placed.find(f=>f.id==='餐廳-5').b;
   assert.ok(Math.abs(cart[1])<.01 && cart[5]<683 && cart[2]>560 && cart[3]<640);
 });
+
+// The two chairs are drawn by rooms_photo in place of the page's block chairs: measure what is drawn.
+test('the drawn desk chair and folding chair clear the desk, the washer, the walls and their neighbours',{skip:!T},()=>{
+  const model=JSON.parse(readFileSync(new URL('../docs/model.json',import.meta.url)));
+  const plain=color=>new T.MeshLambertMaterial({color});
+  const drawn=id=>{
+    const f=items.find(i=>i.id===id),g=new T.Group();
+    g.add(new T.Mesh(new T.BoxGeometry(f.w,6,f.d),plain('#884422')));
+    assert.ok(roomsPhoto.refineRoomItem(T,g,f,{merge:false}));
+    assert.ok(g.children.length>8,id+': the new shape, piece by piece');
+    g.position.set(f.x,f.elev||0,f.y);g.rotation.y=-f.angle;
+    return [f,g];
+  };
+  const block=(id,x,y,w,d,h,angle=0,elev=0)=>{
+    const g=new T.Group(),m=new T.Mesh(new T.BoxGeometry(w,h,d),plain('#888888'));
+    m.position.y=h/2;g.add(m);g.position.set(x,elev,y);g.rotation.y=-angle;
+    return [{id,elev},g];
+  };
+  const solids=['書桌-1','陽台-5','玄關-4','玄關-2','餐廳-4','客廳-4'].map(id=>{
+    const f=items.find(i=>i.id===id);return block(id,f.x,f.y,f.w,f.d,f.h,f.angle||0,f.elev||0);
+  });
+  model.walls.forEach((w,i)=>solids.push(block('wall'+i,(w.x0+w.x1)/2,(w.y0+w.y1)/2,Math.hypot(w.x1-w.x0,w.y1-w.y0),w.t,w.h,
+    Math.atan2(w.y1-w.y0,w.x1-w.x0))));
+  const chairs=['客廳掃描-5','客廳掃描-9'].map(drawn);
+  for(const chair of chairs){
+    const all=[chair,...solids,...chairs.filter(c=>c!==chair)];
+    const data=captureFurniture(T,all.map(a=>a[0]),new Map(all.map(([f,g])=>[f.id,g])));
+    const hits=audit(data).pairs.filter(p=>p[0]===chair[0].id||p[1]===chair[0].id);
+    assert.deepEqual(hits,[],chair[0].id);
+  }
+});

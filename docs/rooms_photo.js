@@ -57,6 +57,15 @@ function parts(T) {
   return {add, coloured, box, soft, cyl, geometry};
 }
 
+// The same collector, but every shape lands in `g` as its own mesh.
+function pieceByPiece(T, g) {
+  return Object.fromEntries(['add', 'box', 'soft', 'cyl'].map(name => [name, (...args) => {
+    const p = parts(T);
+    p[name](...args);
+    g.add(meshOf(T, p.geometry()));
+  }]));
+}
+
 function meshOf(T, geo) {
   const mesh = new T.Mesh(geo, shared(T));
   mesh.castShadow = mesh.receiveShadow = true;
@@ -215,23 +224,25 @@ function standingFan(T, p, {w, d, h}) {
 
 // Bay-window curtains stop at the desk top.
 const bayCurtain = (T, p, f) => curtain(T, p, f, {tone: '#b4bca6', sprig: '#dfe0c9', hem: () => 62});
-// 客廳掃描-5: the desk's wooden armchair with a patterned navy cushion and a grey jacket over its back.
+// 客廳掃描-5: the desk's wooden chair with a patterned navy cushion and a grey jacket over its back.
+// He eats on it and steps in from the side (owner_life.js), so the arms stop short of the front half.
+// The cushion top stays 3 cm over half height, where the seated poses expect it.
 function deskChair(T, p, {w, d, h}) {
   const wood = '#a9743f', dark = '#7d5330', seat = Math.min(46, h * .5), x = w / 2 - 3.5, z = d / 2 - 4.5;
   for (const sx of [-1, 1]) {
     p.box(3.6, h - 4, 3.6, wood, sx * (x - 2), (h - 4) / 2, -z);                      // back post
-    p.box(3.6, seat + 19, 3.6, wood, sx * x, (seat + 19) / 2, z - 3);                  // front leg up to the arm
-    p.soft(5, 3, d - 9, 1.2, dark, sx * x, seat + 20.5, 0);                            // armrest
+    p.box(3.6, seat - 4, 3.6, wood, sx * x, (seat - 4) / 2, z - 3);                    // front leg
+    p.soft(5, 3, 13, 1.2, dark, sx * (x - 1), seat + 19, -z + 7);                      // short arm at the back
     p.box(2, 2, d - 14, dark, sx * (x - 1), 16, 0);                                    // stretcher
   }
   p.box(w - 8, 4, d - 8, wood, 0, seat - 4, 0);                                       // seat frame
-  p.soft(w - 11, 6, d - 12, 2.8, '#2b3858', 0, seat + 1, 1);                           // cushion
+  p.soft(w - 11, 6, d - 12, 2.8, '#2b3858', 0, seat, 1);                               // cushion
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if ((i + j) % 2 === 0)
-    p.box(2.6, .5, 2.6, '#d9d7d0', i * (w - 17) / 5, seat + 4.1, 1 + j * (d - 18) / 5, 0, .78);
+    p.box(2.6, .4, 2.6, '#d9d7d0', i * (w - 17) / 5, seat + 2.9, 1 + j * (d - 18) / 5, 0, .78);
   for (let k = 0; k < 2; k++) p.box(w - 11, 5, 2.4, wood, 0, seat + 17 + k * 12, -z);
   p.soft(w - 8, 6, 4.5, 2, dark, 0, h - 4, -z);                                        // top rail
   p.soft(w - 9, 30, 4, 1.8, '#8b8f94', 0, h - 15, -z - 2.2);                           // jacket down the back
-  p.soft(w - 13, 22, 3, 1.4, '#83878d', 0, h - 12, -z + 2.6);                          // and over the front
+  p.soft(w - 13, 22, 3, 1.4, '#83878d', 0, h - 12, -z + 2.4);                          // and over the front
   p.box(w - 9, 3, 8, '#94989d', 0, h - 1, -z);
   for (const sx of [-1, 1]) p.box(6, 26, 3.4, '#7c8086', sx * (w / 2 - 5), h - 30, -z - 1.8, 0, 0, sx * -.09);   // sleeves
 }
@@ -242,13 +253,13 @@ function foldingChair(T, p, {w, d, h}) {
   const tilt = Math.atan2(d * .62, seat);
   for (const sx of [-1, 1]) {
     for (const way of [-1, 1]) p.cyl(1.5, 1.5, L, black, sx * (x - (way > 0 ? 2.6 : 0)), seat / 2, 0, 8, way * tilt);
-    p.cyl(1.5, 1.5, h - seat, black, sx * x, seat + (h - seat) / 2, -d * .36, 8, -.06);
+    p.cyl(1.5, 1.5, h - seat, black, sx * x, seat + (h - seat) / 2, -d * .41, 8, -.04);
   }
   for (const z of [-d * .31, d * .31]) p.cyl(1.2, 1.2, w - 7, black, 0, 1.6, z, 8, 0, 0, Math.PI / 2);
-  p.soft(w - 6, 6, d * .82, 3, black, 0, seat + 1, 1);
-  p.add(new T.CylinderGeometry(w * .27, w * .27, 1.6, 18), '#62676a', 0, seat + 4.4, 2);
-  p.soft(w - 6, 22, 6, 3, black, 0, h - 13, -d * .37);
-  p.soft(w - 18, 12, 1.4, .7, '#62676a', 0, h - 13, -d * .37 + 3.4);
+  p.soft(w - 6, 6, d * .82, 3, black, 0, seat, 1);
+  p.add(new T.CylinderGeometry(w * .27, w * .27, .5, 18), '#62676a', 0, seat + 3.1, 2);
+  p.soft(w - 6, 22, 6, 3, black, 0, h - 13, -d * .41);
+  p.soft(w - 18, 12, 1.4, .7, '#62676a', 0, h - 13, -d * .41 + 3.4);
 }
 
 const BY_ID = {
@@ -375,8 +386,10 @@ export function refineRoomItem(T, g, f, {merge = true} = {}) {
   if (!spec || spec[0] !== f.category) return false;
   const replaces = spec[2];
   if (!merge) {
-    if (replaces) return true;              // the audit keeps measuring the page's roomier block pieces
-    if (spec[1]) { const p = parts(T); spec[1](T, p, f); g.add(meshOf(T, p.geometry())); }
+    if (replaces) {                         // one mesh per shape, so the audit measures what is drawn
+      for (const m of g.children.filter(plain)) { g.remove(m); m.geometry.dispose(); }
+      spec[1](T, pieceByPiece(T, g), f);
+    } else if (spec[1]) { const p = parts(T); spec[1](T, p, f); g.add(meshOf(T, p.geometry())); }
     return true;
   }
   const meshes = g.children.filter(plain);
