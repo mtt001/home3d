@@ -39,6 +39,7 @@ export const STATE_TEXT={skip:'已跳過',now:'進行中',due:'現在',next:'下
 export function installDayView(ctx,{clock=Date.now,doc=globalThis.document}={}){
   const box=doc.createElement('section');
   box.className='day-plan';box.hidden=true;box.setAttribute('aria-label','今天的安排');
+  box.setAttribute('data-ui','');   // its buttons answer on the list itself, not with a toast
   ctx.stage.append(box);
   let timer,shown='',note='';
   const el=(tag,text,parent,click)=>{

@@ -22,6 +22,7 @@ test('skip, move, remove and add change what the life day follows, and only that
   skip(at('pad'),true,NOW);
   assert.equal(storyAt(NOW)[1],'balcony');
   skip(at('pad'),false,NOW);
+  assert.equal(edited(storyDay,NOW),storyDay,'恢復 leaves no edit behind');
   move(at('tv'),15.5,NOW);
   assert.equal(storyAt(NOW)[1],'tv');
   assert.equal(storyAt(TOMORROW)[1],'pad','tomorrow is as usual');

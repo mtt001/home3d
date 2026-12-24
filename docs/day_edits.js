@@ -49,7 +49,9 @@ export function edited(base,ms=Date.now()){
 
 function change(key,patch,ms){
   const data=read(ms);
-  data.changes[key]={...data.changes[key],...patch};
+  const next={...data.changes[key],...patch};
+  if(next.skip===false)delete next.skip;   // 恢復 leaves no edit behind
+  if(Object.keys(next).length)data.changes[key]=next;else delete data.changes[key];
   write(data);
 }
 export const skip=(key,on=true,ms=Date.now())=>change(key,{skip:on},ms);
