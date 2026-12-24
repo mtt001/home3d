@@ -288,7 +288,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       // A wipe of the forehead is not taken up again after the next thing: it was done.
       const paused=current&&isDaily(current.id)&&current.id!=='towel'&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
-      const timed=rows.findLast(row=>row[0]<=taipeiHour(time()))??rows[0];
+      const hour=taipeiHour(time()),last=rows.findLast(row=>row[0]<=hour)??rows[0];
+      // An early-morning row asked for later in the day: the normal lamps, and no 「晨間閱讀」 at night.
+      const timed=last[3]?.dawn&&!last[3].alone&&(hour<5||hour>=7)?[last[0],id,id==='desk'?'用電腦 At the computer':last[2]]:last;
       const row=dish?[timed[0],id,named.label,{menu:dish}]:timed;
       // Asked for what he is already doing: he carries on.
       if(choreograph&&current?.id===id&&(!dish||current.menu?.food===dish.food)){replay=null;asked=row;return true;}
