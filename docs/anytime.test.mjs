@@ -56,3 +56,25 @@ test('a job timed for the night is done once, then he goes back to bed',()=>{
     assert.equal(seen.filter(id=>id==='vacuum').length,1,seen.join());
   }finally{delete globalThis.localStorage;}
 });
+
+test('煮飯 and 洗碗 he timed for the night end once done and he goes back to bed; a book by day stays',()=>{
+  const data=new Map();
+  globalThis.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const run=(id,hour)=>{
+    data.clear();add(id,id,hour,at(hour));
+    let now=at(hour+.01);
+    const life=make(()=>now),seen=[];
+    for(let i=0;i<9000;i++){now+=100;life.tick(.1,true,false);if(seen.at(-1)!==life.scene)seen.push(life.scene);}
+    return seen;
+  };
+  try{
+    for(const id of ['cook','wash'])for(const hour of [2,23]){
+      const seen=run(id,hour);
+      assert.ok(seen.includes(id),seen.join());
+      assert.equal(seen.at(-1),'sleep',id+' at '+hour+': '+seen.join());
+      assert.equal(seen.filter(s=>s===id).length,1,seen.join());
+    }
+    assert.equal(run('tv',23).at(-1),'tv','a programme has no end');
+    assert.equal(run('cook',11).at(-1),'cook','by day it runs to the next row, as before');
+  }finally{delete globalThis.localStorage;}
+});
