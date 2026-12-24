@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createBath,createBathProps,plan,quietHour,TUB,SPOT,WATCH,DOOR} from './dog_bath.js';
+import {setClock} from './jrt_voice.js';
 import {makeDogBrain} from './dog_brain.js';
 import {createBus} from './command_feedback.js';
 import {createDogPlay} from './dog_play.js';
@@ -217,4 +218,21 @@ test('洗澡 or 吹毛 tapped while the dogs walk out is a new command, not igno
     assert.notEqual(second,first);assert.ok(w.bath.active,next+' ignored');
     play(w);run(w,40);assert.equal(second.state,'done',second.detail);bothOut(w,next);
   }
+});
+
+test('the dryer is silent from 21:00 to 06:00, and heard by day (owner 12/25)',{skip:!process.env.HOME3D_THREE_MODULE},async()=>{
+  const T=await import(process.env.HOME3D_THREE_MODULE),real=globalThis.AudioContext;
+  let started=0;
+  const node=()=>({gain:{},frequency:{},Q:{},connect(n){return n;},start(){started++;},stop(){}});
+  globalThis.AudioContext=class{constructor(){this.sampleRate=800;this.destination={};}resume(){}
+    createBuffer(c,n){return {getChannelData:()=>new Float32Array(n)};}
+    createBufferSource(){return node();}createBiquadFilter(){return node();}createGain(){return node();}};
+  try{
+    for(const [hour,heard] of [[22.5,0],[2,0],[12,1]]){
+      setClock(()=>new Date(Date.UTC(2026,11,25)+(hour-8)*3600000));
+      const props=createBathProps(T,new T.Scene(),0,0),rig=new T.Group();
+      started=0;props.step();props.frame(rig,'blow',.5,1/30);
+      assert.equal(started,heard,'at '+hour);
+    }
+  }finally{globalThis.AudioContext=real;setClock();}
 });
