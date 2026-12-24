@@ -108,7 +108,7 @@ export function companions(agents, move, end, bowlFor, bedOf) {
                 point: { x: owner.x + 64 * Math.sin(owner.yaw), y: owner.y - 64 * Math.cos(owner.yaw) },
                 heading: owner.yaw - Math.PI / 2,
               };
-        const token = { life: true }; // a spoken command may take the dog from the household scene
+        const token = { life: true, meal: id === 'feed' }; // a spoken command may take the dog from the household scene
         const { want } = a; // a sofa request made in his sleep stays open until the dog is up
         if (!goal || !move(key, goal.point, 92, token)) continue;
         a.want = want;

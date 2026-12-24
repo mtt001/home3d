@@ -744,7 +744,7 @@ export function makeDogBrain(model, items, options={}) {
       if(routine.phase==='meal'&&agent.lastMeal!==routine.slot){
         const spot=bowlFor(agent.item.id);
         if(spot&&setRoute(agent,spot.point,'walk',spot.heading,bowlPath(agent,spot.point))){
-          agent.nextAction='eat';agent.mealSlot=routine.slot;return;
+          agent.nextAction='eat';agent.mealSlot=routine.slot;agent.meal=true;return;
         }
       }
       if(routine.phase==='sleep'||routine.phase==='nap'){
@@ -760,7 +760,7 @@ export function makeDogBrain(model, items, options={}) {
       }
       if(intent==='food'&&!routine){
         const bowl=bowlFor(agent.item.id);
-        if(bowl&&setRoute(agent,bowl.point,'walk',bowl.heading,bowlPath(agent,bowl.point))){agent.nextAction='eat';return;}
+        if(bowl&&setRoute(agent,bowl.point,'walk',bowl.heading,bowlPath(agent,bowl.point))){agent.nextAction='eat';agent.meal=true;return;}
       }
       if(intent==='play'&&agent.nextAction!=='zoomies'){
         agent.state='stretch';agent.until=agent.clock+2.3;agent.nextAction='zoomies';return;
@@ -805,7 +805,7 @@ export function makeDogBrain(model, items, options={}) {
     // Scheduled meals and actual hunger are handled first, above.
     if (!routine && pick < 0.82 && !(room?.life && room.needs && Traits.activity?.(room))) {
       const food = bowlFor(agent.item.id);
-      if (food && setRoute(agent, food.point, 'walk', food.heading, bowlPath(agent, food.point))) { agent.nextAction = 'eat'; return; }
+      if (food && setRoute(agent, food.point, 'walk', food.heading, bowlPath(agent, food.point))) { agent.nextAction = 'eat'; agent.meal=false; return; }
     }
     const wander = chooseWander(agent);
     if (wander && setRoute(agent, wander, 'walk')) { agent.nextAction = 'wander'; return; }
@@ -1520,5 +1520,7 @@ export function makeDogBrain(model, items, options={}) {
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){if(room?.hour>=21||room?.hour<6)return false;const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
+    // A meal under way (on the way to the bowl or eating): nothing that starts by itself takes a dog from it.
+    get dining(){return agents.some(a=>a.play?.meal||!a.play&&a.meal&&(a.state==='eat'||a.nextAction==='eat'&&a.pathIndex<a.path.length));},
     get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,refusal,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

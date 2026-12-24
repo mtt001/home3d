@@ -5,9 +5,10 @@ const three=process.env.HOME3D_THREE_MODULE;
 const skip=!three&&'Set HOME3D_THREE_MODULE to a Three.js module path';
 const DOGS=[{id:'狗-1',name:'瑪吉',w:24,d:58,h:42},{id:'狗-2',name:'莎拉',w:23,d:55,h:40}];
 const SLEEPS={
+  // nap:0 is the side-lying one of the three sleeping poses (dog_rig.js).
   // Sofa nap (brain pose from dog_sofa.js) and the floor nest after the 6.4 s turning ritual (clip state stays 'stand').
-  sofa:{state:'down',sofa:'sleep',elevation:0,x:0,y:0,heading:0,speed:0,actionTime:0},
-  nest:{state:'stand',activity:'nest',x:0,y:0,heading:0,speed:0},
+  sofa:{state:'down',sofa:'sleep',nap:0,elevation:0,x:0,y:0,heading:0,speed:0,actionTime:0},
+  nest:{state:'stand',activity:'nest',nap:0,x:0,y:0,heading:0,speed:0},
 };
 
 async function sleeper(item,kind){

@@ -117,8 +117,8 @@ export function dress(T,root,tier,sara=false){
     }
   };
   const stance=posture(sara,motion),contact=petContact(T,root,sara);
-  step.posture=(head,tail,gait,trot,travel,folded,curl,roll,h,dt,pose,bendTurn)=>{
-    stance(head,tail,gait,trot,travel,folded,curl,roll,h,bendTurn);
+  step.posture=(head,tail,gait,trot,travel,folded,curl,roll,h,dt,pose,bendTurn,round)=>{
+    stance(head,tail,gait,trot,travel,folded,curl,roll,h,bendTurn,round);
     const {eyes,rub,lean}=contact(dt,pose);
     motion.sleep.value=Math.max(motion.sleep.value,eyes);
     head.rotation.x+=.29*rub+.14*lean;

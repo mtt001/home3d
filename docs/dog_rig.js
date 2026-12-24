@@ -683,7 +683,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   }
   root.userData.fetchSocket=fetchSocket;
   const foldSpring=Motion.makeSpring(0);
-  let curl=0,folded=0,doze=0;
+  let curl=0,folded=0,doze=0,round=0;
+  // Three ways to sleep: 0 flat on the side, 1 curled up, 2 on the chest with the chin on the paws. The next one
+  // each nap; 瑪吉 and 莎拉 start on different ones. pose.nap fixes it (stills and tests).
+  let naps=String(item.id)==='狗-2'?1:0,nap=0,wasAsleep=false;
   // Soft hinge at the elbow / hock. Each instance owns its leg buffer, so
   // a second dog using the cached GLB can remain upright independently.
   // `sit` folds a hind leg into a seat (knee up, paw flat on the floor in front of the rump);
@@ -738,6 +741,22 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     geometry.dispose();skin.material.dispose();
     if(!rows.size)return null;
     return {rows,first:Math.min(...rows.keys()),last:Math.max(...rows.keys())};
+  }
+  // Sitting, a foreleg is not a post stuck under the chest: its upper half widens into the shoulder and elbow.
+  // Only the vertices move; the leg meshes are copied once for each dog.
+  function shoulder(leg,weight){
+    const amount=Math.round(clamp(weight,0,1)*10)/10,mesh=leg.hip.getObjectByName('sculpt-'+leg.hip.name)?.children[0];
+    if(!mesh?.isMesh||(leg.wide||0)===amount)return;
+    leg.wide=amount;
+    if(!leg.slim){mesh.geometry=mesh.geometry.clone();leg.slim=mesh.geometry.attributes.position.array.slice();}
+    const p=mesh.geometry.attributes.position,a=p.array,from=leg.slim;
+    for(let i=0;i<a.length;i+=3){
+      const up=smoothstep(-13,-1,from[i+1])*amount;
+      // More toward the chest behind and above the elbow than to the side, so the elbows stay in.
+      a[i]=.8+(from[i]-.8)*(1+.85*up)-1.3*up;
+      a[i+2]=from[i+2]*(1+.4*up);
+    }
+    p.needsUpdate=true;mesh.geometry.computeBoundingSphere();
   }
   function tuckHaunch(leg,weight){
     const skin=leg.skin;
@@ -1018,13 +1037,18 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     elapsed+=dt;
     const mood=['watch','fetch','carry','pet'].includes(pose.playMood)?pose.playMood:'';
     // A dog on a narrow strip of bed dozes on its chest with its chin down, without rolling onto its side.
-    const loaf=pose.sofa==='sleep'&&!!pose.loaf,sleeping=pose.sofa==='sleep'&&!loaf||nest&&pose.actionTime>6.4,watching=pose.sofa==='watch';
+    const narrow=pose.sofa==='sleep'&&!!pose.loaf,asleep=pose.sofa==='sleep'&&!narrow||nest&&pose.actionTime>6.4,watching=pose.sofa==='watch';
+    if(asleep&&!wasAsleep)nap=naps++%3;
+    wasAsleep=asleep;
+    if(asleep&&Number.isInteger(pose.nap))nap=pose.nap%3;
+    const loaf=narrow||asleep&&nap!==0,sleeping=asleep&&nap===0,curled=asleep&&nap===1;
     const crouch=pose.sofa==='crouch'&&!pose.jump,flying=pose.airborne??(pose.sofa==='jump'||pose.sofa==='downhill');
     const flight=clamp(pose.flight||0,0,1),load=pose.load??1;
     if(pose.standImmediate)foldSpring.x=foldSpring.v=0;
     folded=Motion.stepSpring(foldSpring,pose.standImmediate?0:(state==='down'||state==='rest'?1:0),dt,flying?18:8,1);
     curl+=((sleeping?1:0)-curl)*(1-Math.exp(-dt*(flying?18:4)));
     doze+=((loaf?1:0)-doze)*(1-Math.exp(-dt*(flying?18:4)));
+    round+=((curled?1:0)-round)*(1-Math.exp(-dt*(flying?18:3)));
     // Close both lids about the eye centre. Upload vertices only during a blink.
     // Idle variety: now and then a calm dog yawns (head back, eyes shut, deep breath).
     const paired=typeof pose.activity==='string'&&pose.activity.startsWith('pair');
@@ -1116,7 +1140,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       bodyZ:state==='stretch'?posed.bodyZ*bow+.17*lunge:posed.bodyZ,
       elbow:bow,trail:lunge,
       headZ:state==='eat'?(pose.mealBite?-.30:-.55):state==='down'?.08:state==='sit'?F.sitHeadZ:state==='stretch'?.46*bow+.1*lunge:0,
-      headY:state==='eat'?h*.58:state==='down'?h*.67:state==='sit'?h*F.headSit:state==='stretch'?h*(.72+.04*bow):h*(moving?F.headWalk:F.headStand),
+      headY:state==='eat'?h*.58:state==='down'?h*.79:state==='sit'?h*F.headSit:state==='stretch'?h*(.72+.04*bow):h*(moving?F.headWalk:F.headStand),
       headX:state==='eat'&&!pose.mealBite?length*.06:0,
       front:state==='stretch'?posed.front*bow-.45*lunge:posed.front,
       rear:state==='stretch'?posed.rear*bow-.12*lunge:posed.rear,
@@ -1138,7 +1162,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(crouch){targets.bodyY=-h*.106*load;targets.headY-=h*.11*load;targets.headZ=.15*load;}
     if(flying&&!pose.jump){targets.bodyZ=.27*Math.cos(Math.PI*flight)-(pose.sofa==='downhill'?.15:0);
       targets.headZ=-targets.bodyZ*.65;}
-    if(loaf){targets.headY-=h*.2;targets.headZ-=.22;}
+    if(loaf){targets.headY-=h*.32;targets.headZ-=.22;}
     for(const key of poseKeys) poseBlend[key]=Motion.stepSpring(poseSpring[key],targets[key],dt,8,1);
     if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*F.headStand;poseBlend.headX=poseBlend.elbow=poseBlend.trail=0;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);
       for(const key of poseKeys){poseSpring[key].x=poseBlend[key];poseSpring[key].v=0;}}
@@ -1171,6 +1195,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       // Tuck paws beneath the chest as the spine curls.
       leg.hip.scale.y*=1+(sitStretch[i]-1)*sitAmt;
       if(leg.front)leg.hip.scale.y*=1+.16*poseBlend.elbow;   // the bow's forearms reach out past the chin
+      // Lying on the chest the forearms stretch out in front, past the chin.
+      if(leg.front)leg.hip.scale.y*=1+(pose.sofa?.12:.3)*folded*(1-roll)*(1-curl)*(1-round);
+      // Sitting, the elbows stay close to the ribs.
+      if(leg.front)leg.hip.position.z*=1-.16*sitAmt;
       // Belly-up: bend the elbows (paws curled toward the chest) and the hind knees/hocks instead of stiff straight legs.
       bend(leg,leg.front?folded*(1-roll)+foreGive*.45:folded+roll*1.3+hindGive*.25,leg.front?0:sitAmt,leg.front?roll:0,leg.front?poseBlend.elbow:0);
       if(crouch)leg.hip.scale.y-=h*.106*load/legLen[i];
@@ -1333,7 +1361,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // The head leads into the turn and the shoulders lean in with speed.
     head.rotation.y+=clamp(turn*(.1*moveBlend+.09),-.34,.34)*(1-curl)-spineFlex*.8;
     body.rotation.x-=turn*.022*clamp(speed/75,0,1)*moveBlend;
-    root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h,dt,pose,bendTurn);
+    if(round>.001){
+      // Nose round to the flank, the tail swept the other way along the floor to meet it.
+      head.rotation.y-=side*1.45*round;head.position.z+=side*w*.42*round;head.position.x-=length*.08*round;tail.position.z+=side*w*.34*round;tail.position.x+=length*.03*round;
+      tail.rotation.y+=side*1.75*round;tail.rotation.z+=(2.35-tail.rotation.z)*round;
+    }
+    root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h,dt,pose,bendTurn,round);
     if(scratch){
       const tap=Math.sin(elapsed*19);
       head.rotation.x+=scratch*.32;
@@ -1672,7 +1705,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       // loosely forward (paws beside the belly) from the unraised hip position.
       for(const [i,{hip,front}] of legs.entries()){
         hip.position.lerp(baseHip[i],lie);
-        hip.rotation.z=(front?.3:.2)*lie+hip.rotation.z*(1-lie);
+        // On the sofa the other dog lies head to tail with this one: less reach.
+        const upper=baseHip[i].z*Math.sin(angle)<0;   // the upper legs stay lower: they drape across the lower ones
+        hip.rotation.z=(front?(upper?.6:1.35):(upper?-.45:-.95))*(pose.sofa?.6:1)*lie+hip.rotation.z*(1-lie);
         // The upper pair drapes down over the lower one toward the cushion instead of hovering beside the flank.
         hip.rotation.x=(baseHip[i].z*Math.sin(angle)<0?.7*Math.sign(-angle):0)*lie;
         hip.scale.y=1;
@@ -1772,6 +1807,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       lastBob=bob+trotBounce; lastLook=yaw;
     }
     // Last, when the hind paws have found the floor.
+    for(const leg of legs)if(leg.front)shoulder(leg,sitAmt);
     for(const leg of legs)if(!leg.front)tuckHaunch(leg,folded*(1-roll)*(1-curl)*(1-moveBlend));
   };
   // A jump is choreographed whole (dog_sofa.js): body pitch and height, and for each pair of legs either a
