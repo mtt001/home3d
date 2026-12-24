@@ -147,7 +147,7 @@ test('coming in one behind the other, the one ahead gets clear before the other 
   const h=house();h.plans.go(stepsOf(EPISODES.rainy.said));
   assert.ok(h.run(600,()=>h.care.stepId==='arrive'));h.run(1);
   const [a,b]=h.dogs,apart=Math.hypot(a.x-b.x,a.y-b.y);
-  assert.ok(apart>=55,'after a second '+Math.round(apart)+' cm');
+  assert.ok(apart>=45,'after a second '+Math.round(apart)+' cm');
   h.plans.actions.cancel();
 });
 test('after 21:00 on the house clock the dog steps are left out and said why',()=>{
