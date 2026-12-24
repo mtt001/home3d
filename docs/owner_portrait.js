@@ -2,7 +2,7 @@
 // Compressed columns: JSON header, per-component delta bytes (low plane first),
 // then four little-endian planes of signed index deltas. No image textures.
 import {unpack} from './asset_stream.js';
-import {buildLevels,levelAt} from './portrait_lod.js';
+import {buildLevels,levelAt,unpackLevels} from './portrait_lod.js';
 
 // The scan folds the cheek sharply beside each mouth corner. Under a warm light from one side the
 // fold read as a dirty smudge, so its normals are eased towards their neighbourhood. Positions,
@@ -38,7 +38,7 @@ export function easeMouthFolds(g){
   for(const e of out)if(e)n.setXYZ(...e);
 }
 
-export function decodePortrait(T, buffer) {
+export function decodePortrait(T, buffer, levels) {
   const bytes=new Uint8Array(buffer);
   const end=bytes.indexOf(10);
   if(end<1 || end>4096) throw Error('Invalid V7 header');
@@ -71,15 +71,17 @@ export function decodePortrait(T, buffer) {
   g.setIndex(new T.BufferAttribute(index,1));
   easeMouthFolds(g);
   g.computeBoundingSphere();
-  buildLevels(T,g,base);
+  buildLevels(T,g,base,levels);
   return g;
 }
 
 let pending;
 export function loadPortrait(T){
-  if(!pending)pending=fetch(new URL('./assets/owner-v7-r5.bin',import.meta.url).href,
-    {signal:globalThis.AbortSignal?.timeout?.(15000)})
-    .then(unpack).then(data=>decodePortrait(T,data))
+  const get=name=>fetch(new URL('./assets/'+name,import.meta.url).href,
+    {signal:globalThis.AbortSignal?.timeout?.(15000)}).then(unpack);
+  // Without the saved levels the head still loads: they are thinned here instead.
+  if(!pending)pending=Promise.all([get('owner-v7-r5.bin'),get('owner-v7-r5-levels.bin').then(unpackLevels).catch(()=>null)])
+    .then(([data,levels])=>decodePortrait(T,data,levels))
     .catch(error=>{pending=null;throw error});
   return pending;
 }

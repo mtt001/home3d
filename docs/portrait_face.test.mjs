@@ -1,10 +1,10 @@
 // His eyes at a distance, and the loose locks over his forehead (owner: a kind, relaxed face).
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {gunzipSync} from 'node:zlib';
+import {readFileSync, writeFileSync} from 'node:fs';
+import {gunzipSync, gzipSync} from 'node:zlib';
 import {decodePortrait, EYE_OPEN} from './owner_portrait.js';
-import {EYE, LOCKS, turned, onFace} from './portrait_lod.js';
+import {EYE, LOCKS, turned, onFace, packLevels, unpackLevels} from './portrait_lod.js';
 
 const three=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const skip=!three;
@@ -61,4 +61,17 @@ test('no triangle of the face is turned over at any level or smile strength', {s
     assert.equal(bad,0,name+' turns triangles over');
     assert.ok(count/3<most,`${name} draws ${count/3} triangles`);
   }
+});
+
+// After a change to the thinning, save the list again: HOME3D_SAVE_LEVELS=1 node --test portrait_face.test.mjs
+test('the saved distant levels are what the thinning gives', {skip}, async()=>{
+  const T=await import(three), file=new URL('./assets/owner-v7-r5-levels.bin',import.meta.url);
+  const bytes=Uint8Array.from(gunzipSync(readFileSync(new URL('./assets/owner-v7-r5.bin',import.meta.url)))).buffer;
+  const made=decodePortrait(T,bytes), list=packLevels(made);
+  if(process.env.HOME3D_SAVE_LEVELS)writeFileSync(file,gzipSync(Buffer.from(list.buffer),{level:9}));
+  const saved=Uint8Array.from(gunzipSync(readFileSync(file))).buffer;
+  assert.deepEqual(new Int32Array(saved),list);
+  const loaded=decodePortrait(T,bytes,unpackLevels(saved));
+  assert.deepEqual(loaded.userData.levels,made.userData.levels);
+  assert.deepEqual(loaded.index.array,made.index.array);
 });

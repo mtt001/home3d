@@ -149,7 +149,20 @@ function faceThinner(g,index){
     return tri.filter(Boolean).flat();
   };
 }
-export function buildLevels(T,g,base){
+// The two thinned levels as one saved list: how long the mid level is, then both, each index as the step
+// from the one before. Thinning takes a quarter of a second or more, so the page loads this instead.
+export function unpackLevels(buffer){
+  const steps=new Int32Array(buffer),n=steps.length-1,all=new Uint32Array(n);
+  for(let i=0,v=0;i<n;i++)all[i]=v+=steps[i+1];
+  return {mid:all.subarray(0,steps[0]),far:all.subarray(steps[0])};
+}
+export function packLevels(g){
+  const {mid,far}=g.userData.levels,ix=g.index.array,out=new Int32Array(1+mid[1]+far[1]);
+  out[0]=mid[1];
+  for(let i=0,v=0;i<mid[1]+far[1];i++){out[i+1]=ix[mid[0]+i]-v;v=ix[mid[0]+i];}
+  return out;
+}
+export function buildLevels(T,g,base,ready){
   const source=g.index.array;
   let split=base;
   while(split<source.length&&source[split]<CAP)split+=3;
@@ -168,8 +181,12 @@ export function buildLevels(T,g,base){
   const capped=solid.filter((_,i)=>{const t=i-i%3;return solid[t]<LOCKS||solid[t]>=CAP});
   // The rest a touch coarser than before pays for the whole eyes kept above.
   // Face triangles as before (13,400 mid and 7,000 far), thinned without folding.
-  const thinMid=faceThinner(g,simplify(g,capped,.020)),mid=thinMid(13400,.016);
-  const far=faceThinner(g,simplify(g,mid,.040))(7040,.032);
+  let mid,far;
+  if(ready)({mid,far}=ready);
+  else{
+    mid=faceThinner(g,simplify(g,capped,.020))(13400,.016);
+    far=faceThinner(g,simplify(g,mid,.040))(7040,.032);
+  }
   const hair=kept.reduce((n,s)=>n+s[1]-s[0],0);
   const index=new Uint32Array(split+hair+mid.length+far.length);
   index.set(solid);
