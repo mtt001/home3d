@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {activities} from './activity_panel.js';
-import {dogPet} from './nl_actions.js';
+import {dogPet,dispatch} from './nl_actions.js';
 import {parse,scenes} from './nl_grammar.js';
 import {understand} from './companion.js';
 
@@ -90,4 +90,16 @@ test('摸摸 cut short by a walk neither calls the second dog nor drags him back
   for(let i=0;i<60&&ticket.state==='running';i++)await new Promise(r=>setTimeout(r,100));
   assert.equal(ticket.state,'done',ticket.why);
   assert.deepEqual(log,['狗-1']);
+});
+
+test('a word for the dogs from the overview takes him indoors first, then does it',()=>{
+  for(const kind of ['sit','call','fetch','search','meal','pet']){
+    const log=[];
+    const fpv={active:false,setActive(on){this.active=on;log.push('indoors');},playOwner:null};
+    const play={game:{},sync:()=>log.push('sync'),runCommand:a=>{log.push('play '+a);return {state:'done'};}};
+    const brain={poses:[{id:'狗-1'}],playTrick:(id,a)=>{log.push('trick '+a);return {done:false};},ownsMove:()=>true,playEnd(){}};
+    dispatch({kind,dog:0,label:kind},{fpv,play,brain:()=>brain,allowed:()=>true});
+    assert.deepEqual(log.slice(0,2),['indoors','sync'],kind);
+    assert.ok(log.length>2,kind+' is then done');
+  }
 });

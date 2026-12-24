@@ -372,6 +372,7 @@ export function pressButton({kind,value},ctx,ticket){
   ticket.done();
 }
 
+const DOG_GAMES=['sit','down','spin','call','fetch','search','meal','pet','romp'];
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   // 停止 is never refused, and ends a walk too, whether or not a plan started it.
@@ -384,6 +385,13 @@ export function dispatch(step,ctx){
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
   const handled=ctx.companion?.handle(step,ctx);
   if(handled)return handled;
+  // A word for the dogs said from the overview: he goes indoors by himself, as for every activity.
+  // Not during a walk, which has its own dogs.
+  if(DOG_GAMES.includes(kind)&&!fpv.active&&fpv.setActive&&!globalThis.document?.body?.classList?.contains('journey-active')){
+    fpv.setActive(true);
+    if(!fpv.active)return explain(kind,label,'請先進入走動模式');
+    play?.sync?.();   // or its next frame would take the change of view as an end and drop the game
+  }
   if(kind==='camera')return command(label,label,t=>{
     const why=cameraChoice.pick?cameraChoice.pick(step.view):cameraChoice.set(step.view)?'':'沒有這個鏡頭';
     why?t.fail(why):t.done();
