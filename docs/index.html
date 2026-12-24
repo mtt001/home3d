@@ -3350,14 +3350,14 @@ let localWeather;
 // Before the outdoor performance list, so the tree is hidden with the rest of the home on a walk.
 let festiveCorner=null, seasonsHome=null;
 try{
+  const refitFestive=refitDogs({brain:()=>dogBrain,dogs:()=>dogRuntimeItems,items:()=>items,
+    busy:b=>!!(care?.care.active||care?.bath.bath.leaving||play.game.phase||travelBrain||b.onSofa||b.guiding||b.poses.some(p=>b.isPlaying(p.id)))});
   festiveCorner=installFestiveCorner({T:THREE,scene,getItems:()=>items,cx,cy,installCouplet,
     changed:()=>{if(festiveCorner){fpv.unstick?.();refitFestive();}}});
   globalThis.__christmasTree=festiveCorner.tree;
   // Recheck moved furniture without scanning all items on each frame.
   setInterval(()=>syncFestive(true),1500);
 }catch(e){console.warn('christmas tree',e);}
-const refitFestive=refitDogs({brain:()=>dogBrain,dogs:()=>dogRuntimeItems,items:()=>items,
-  busy:b=>!!(care?.care.active||care?.bath.bath.leaving||play.game.phase||travelBrain||b.onSofa||b.guiding||b.poses.some(p=>b.isPlaying(p.id)))});
 function syncFestive(force=false){
   if(!festiveCorner || homePerformance.outside)return;
   festiveCorner.group.visible=furnRoot.visible;

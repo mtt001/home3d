@@ -297,9 +297,15 @@ const plain = m => m.isMesh && !m.children.length && !Array.isArray(m.material) 
   m.material.isMeshLambertMaterial && !m.material.map && !m.material.transparent && !m.material.vertexColors;
 
 // Call after the page has built an item: fewer draw calls, and the details from the photos.
-export function refineRoomItem(T, g, f) {
+// `merge: false` keeps the page's pieces apart and adds only the new details (tools/furniture_audit
+// measures clearance piece by piece; one merged mesh would be one box round the whole item).
+export function refineRoomItem(T, g, f, {merge = true} = {}) {
   const spec = REFINE[f.id];
   if (!spec || spec[0] !== f.category) return false;
+  if (!merge) {
+    if (spec[1]) { const p = parts(T); spec[1](T, p, f); g.add(meshOf(T, p.geometry())); }
+    return true;
+  }
   const meshes = g.children.filter(plain);
   if (!meshes.length) return false;
   const key = [f.category, f.w, f.d, f.h, f.load, f.style].join(':');
