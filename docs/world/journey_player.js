@@ -41,6 +41,7 @@ import {createPickup,pullAhead,dogsSit,HEAD_HEIGHT} from './journey_moments.js';
 import {createLeadView,leadClearance} from './journey_lead_view.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
 import {createBuildingSight} from './journey_building_sight.js';
+import {createKerb} from './journey_kerb.js';
 import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dogGroundPose,dogSqueeze,singleFileSpot,createWalkPlanner,whenIdleAndReady,stairsIndex} from './journey_avoid.js';
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera,roundOwner} from './journey_indoor.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
@@ -204,7 +205,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
   const foyerGlide=createFoyerGlide();let foyerSegment=-1,foyerTime=0;
-  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,limbs=null,readPalms=null,pickup=null,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,baseFar=30000,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
+  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,kerbOf=null,stayIn=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,limbs=null,readPalms=null,pickup=null,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,baseFar=30000,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -410,6 +411,19 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
       ...coords,ground,attractions,leave:{brief:leaveBrief()}});
     hurry=false;
+    // The party never leaves the pavement (crossings excepted): one guard per walked path.
+    {const kerb=createKerb(sourceWorld),guards=new WeakMap();
+      kerbOf=segment=>{let guard=guards.get(segment);
+        if(!guard)guards.set(segment,guard=kerb.along(segment.points.map(p=>{const q=coords.toWorld(...p);return [q[0],q[2]];}),
+          segment.lengths.map(d=>d/100)));
+        return guard;};
+      // A walker's scene place [x, y, z] moved in from the road; true when it had to move.
+      stayIn=(point,s,dog)=>{
+        const at=s.legDistance/100,[wx,,wz]=coords.toWorld(point[0],point[1],point[2]);
+        const to=kerbOf(journey.segments[s.segment]).keep(wx,wz,at,!!s.crossing?.waiting&&!s.crossing.green,dog);
+        if(to[0]===wx&&to[1]===wz)return false;
+        const q=coords.toScene(to[0],0,to[1]);point[0]=q[0];point[2]=q[2];return true;
+      };}
     await nextTask();
     // Static street, tree and park props near this route feed the obstacle index.
     try{
@@ -669,7 +683,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         const onFlight=s.type==='outdoor-route'&&!indoorOut&&!!onStairsAt?.(wx,wz);
         if(onFlight)target=1;   // single file on the flights, sniffing or not
         else if(groundAt&&s.type==='outdoor-route'&&!indoorOut&&!sniffing){
-          target=narrowWalk?1:dogSqueeze((a,b)=>sceneHeight(a,b,false),pathSpot,[dx,dz],side);
+          // Beside him would be in the road there: single file too.
+          target=narrowWalk||stayIn([dx,dy,dz],s,true)?1:dogSqueeze((a,b)=>sceneHeight(a,b,false),pathSpot,[dx,dz],side);
         }
         squeeze[i]+=(target-squeeze[i])*(wasPlaying?1-Math.exp(-Math.min(dt,.1)*Number(speed.value)*4):1);
         if(squeeze[i]>.001){
@@ -721,7 +736,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const out=avoid.step({dt:wasPlaying?Math.min(dt,.1)*Number(speed.value):0,owner:[o0[0],o0[2]],ground:groundAt,
         dir:[o1[0]-o0[0],o1[2]-o0[2]],dogs:dogPositions.map(p=>{const q=toWorld(...p);return [q[0],q[2]];})});
       const back=toScene(out.owner[0],o0[1],out.owner[1]);
-      s.position[0]=back[0];s.position[2]=back[2];px=back[0]-cx;pz=back[2]-cy;
+      s.position[0]=back[0];s.position[2]=back[2];
+      if(!indoorOut)stayIn(s.position,s,false);
+      px=s.position[0]-cx;pz=s.position[2]-cy;
       dogPositions.forEach((p,i)=>{const q=toScene(out.dogs[i][0],o0[1],out.dogs[i][1]);p[0]=dogAim[i*2]=q[0];p[2]=dogAim[i*2+1]=q[2];});
       dogPlan=out.dogs;
       const ms=performance.now()-t0;
@@ -741,6 +758,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
         avoid.keepClear(dogAt);
         next[0]=dogAim[i*2]+(dogAt[0]-dogPlan[i][0])*100;next[2]=dogAim[i*2+1]+(dogAt[1]-dogPlan[i][1])*100;
       }
+      // Last word after every offset, prop and easing: not in the road.
+      if(s.type==='outdoor-route'&&!indoorOut&&!entryDogs[i].free)stayIn(next,s,true);
       previousDogs[i]=dogPositions[i]=next;
     });
     // Lateral avoidance can step onto a different tread from the centre line.
