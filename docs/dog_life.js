@@ -59,6 +59,22 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     if(!point||dist(point,destination)>88||!route(a,point,'walk',accompanying(kind)?null:kind==='beside'?target.angle:Math.atan2(target.y-point.y,target.x-point.x),planned))return false;
     a.nextAction='life';a.life={kind,target,walking:true};a.speedTarget=speed;return true;
   }
+  // Close by him, in front where his hand reaches: 瑪吉 against his feet, 莎拉 a little further.
+  function cuddle(a,owner){
+    const yaw=owner.yaw||0,s=Math.sin(yaw),c=Math.cos(yaw),maji=a.item.id==='狗-1';
+    const spots=maji?[[40,18],[40,-18],[48,0],[32,34],[32,-34],[-46,0]]:[[48,-42],[48,42],[62,0],[20,-60],[20,60],[-46,0]];
+    // Never with the coffee table or the daybed between them.
+    const open=point=>[1,2,3,4,5,6,7,8].every(i=>{
+      const q={x:owner.x+(point.x-owner.x)*i/9,y:owner.y+(point.y-owner.y)*i/9},n=free(q);
+      return n&&dist(n,q)<=14.2;
+    });
+    const mate=agents.find(b=>b!==a),taken=mate.goal??mate.item;   // not on top of the other one
+    for(const [clear,off] of [[true,30],[false,30],[false,60]])for(const [f,r] of spots){
+      const spot={x:owner.x+s*f+c*r,y:owner.y-c*f+s*r},point=free(spot);
+      if(point&&dist(point,spot)<=off&&dist(point,taken)>=38&&(!clear||open(point))&&go(a,'shelter',spot,{...owner},maji?110:80))return true;
+    }
+    return false;
+  }
   function arrive(a){
     const {kind,target}=a.life;
     if(accompanying(kind)){
@@ -66,7 +82,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       a.life.facing=Math.atan2(target.y-a.item.y,target.x-a.item.x);
       return;
     }
-    if(kind==='shelter'){rest(a,kind,'down',13,target);return}
+    if(kind==='shelter'){rest(a,kind,'down',a.item.id==='狗-1'?30:26,target);return}
     if(kind==='company'){rest(a,kind,'sit',8,target);return}
     if(kind==='beside'){
       const mate=agents.find(b=>b!==a&&b.life?.kind==='waitMate');
@@ -142,6 +158,13 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
         rest(a,'backStretch',...idleClips.backStretch);a.life.quiet=true;
       }
       a.woke=false;
+      // He starts something (lies down, say): that comes first, and the storm sends nobody anywhere.
+      if((a.life?.kind==='shelter'||a.life?.kind==='hark')&&room?.ownerActivity)clear(a);
+      // She has had her look at the window: now near him.
+      if(a.life?.kind==='hark'&&a.clock>=a.until&&!blocked&&room?.owner){
+        clear(a);
+        if(!cuddle(a,room.owner))rest(a,'shelter','down',12,room.owner);
+      }
       if(a.life?.quiet&&(!quiet||a.asked||a.visit||a.reserved))clear(a);
       if(a.life&&(blocked||!room?.life||a.nextAction!=='life'||(!a.life.walking&&a.clock>=a.until)))clear(a);
     }
@@ -152,19 +175,26 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       a.leaveSeat.itemId!==room.ownerActivity?.itemId))a.leaveSeat=null;
     const ready=a=>!a.asked&&!a.visit&&!a.reserved&&a.item.visible!==false&&a.state!=='eat'&&
       (a.nextAction!=='eat'||activity&&!a.mealSlot&&(!a.needs||Traits.desire?.(a.item.id,a.needs)!=='food'));
-    if(!room.raining){rainAt=0;lastThunder=0}
-    if(room.thunder&&owner&&lastThunder!==room.thunder){
-      const sara=agents.find(a=>a.item.id==='狗-2');
-      if(sara&&ready(sara)){
-        lastThunder=room.thunder;
-        clear(sara);
-        const yaw=owner.yaw||0;
-        const behind={x:owner.x-46*Math.sin(yaw),y:owner.y+46*Math.cos(yaw)};
-        if(!go(sara,'shelter',behind,{...owner},90))rest(sara,'shelter','down',9,owner);
+    if(!room.raining)rainAt=0;
+    if(!room.thunder)lastThunder=0;
+    else if(owner&&lastThunder!==room.thunder){
+      lastThunder=room.thunder;
+      // Busy with something, they are with him already; in bed nobody walks across him.
+      if(!room.ownerActivity)for(const a of agents){
+        if(!ready(a)||a.life?.kind==='hark')continue;
+        if(a.life?.kind==='shelter'&&dist(owner,a.life.target)<42){
+          if(!a.life.walking)a.until=a.clock+20;
+          continue;
+        }
+        clear(a);
+        // 瑪吉 comes straight to him. 莎拉 lifts her head to the window first.
+        if(a.item.id==='狗-2'&&windowPoint)rest(a,'hark','sit',3.5,{...windowPoint,height:150});
+        else if(!cuddle(a,owner))rest(a,'shelter','down',12,owner);
       }
     }
+    if(agents.some(a=>a.life?.kind==='hark'))return;
     if(agents.some(a=>a.life?.kind==='shelter'))return;
-    if(room.raining&&!ring&&now>=rainAt&&!room.ownerActivity){
+    if(room.raining&&!(room.thunder&&owner)&&!ring&&now>=rainAt&&!room.ownerActivity){
       rainAt=now+38;
       for(const a of agents)if(ready(a)&&!a.life){
         if(a.item.id==='狗-1'&&windowPoint&&phase!=='sleep'&&
@@ -387,5 +417,9 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     a.life.nap=true;a.life.heading=a.item.angle||0;
     napAt=now+seconds+180+roll()*240;
   }
-  return {tick,arrive,afterMeal,release:clear};
+  // The one pressed against him, waiting for his hand.
+  // Not before both have finished coming to him.
+  const scared=()=>agents.some(a=>a.life?.kind==='hark'||a.life?.kind==='shelter'&&a.life.walking)?null:
+    agents.find(a=>a.item.id==='狗-1'&&a.life?.kind==='shelter')?.item.id??null;
+  return {tick,arrive,afterMeal,scared,release:clear};
 }

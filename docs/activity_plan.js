@@ -15,7 +15,7 @@ const SETS=['workout','stretch','baduanjin','taichi','yoga','area'];
 export const covers=(items,kind)=>items.some(i=>i.state!=='skip'&&(i.step.kind===kind||
   kind!=='towel'&&i.state!=='done'&&!(i.state==='now'&&SETS.includes(i.step.kind))));
 // Done beside whatever is running: they move neither him nor the dogs.
-const BESIDE=['camera','on','off','time','dim','bright','power','curtain','outfit','coach','idea','bark'];
+const BESIDE=['camera','on','off','time','dim','bright','power','curtain','outfit','coach','idea','bark','storm','calm'];
 
 // Stories, other people, other days and questions start nothing new.
 const STORY=/昨|剛剛|剛才|上次|上禮拜|聽說|朋友|同事|醫生|老師|他們(?:說|吃|都|就)|[他她](?:說|跟我)|如果|要不要|你覺得|值得|明天|明早|下次|等一下|忘記|比較好|[嗎呢沒][?？。\s]*$/;

@@ -719,6 +719,7 @@
                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
 </script>
 <link rel="modulepreload" href="./home_weather.js">
+<link rel="modulepreload" href="./thunderstorm.js">
 <link rel="modulepreload" href="./later.js">
 <link rel="modulepreload" href="./owner_camera.js">
 <link rel="modulepreload" href="./fpv.js">
@@ -3355,7 +3356,7 @@ const livingOpening=OPEN.find(o=>o.name==='客廳臨街窗');
 const livingTools=document.querySelector('.tools'), tvPauseButton=document.getElementById('btv');
 try{
   const {installHomeWeather}=await import('./home_weather.js');
-  localWeather=installHomeWeather({T:THREE,scene,camera,cx,cy,slider:livingSlider,balcony:weatherBalcony,weather,daylight,sun,hemisphere});
+  localWeather=installHomeWeather({T:THREE,scene,camera,cx,cy,slider:livingSlider,balcony:weatherBalcony,weather,daylight,sun,hemisphere,openings:OPEN});
 }catch(e){console.warn('Home weather',e)}
 let livingCurtain=null, livingTv=null, roomRain=null;
 try{if(typeof livingCurtainModule.installLivingCurtain==='function')livingCurtain=livingCurtainModule.installLivingCurtain({T:THREE,groups,sun,

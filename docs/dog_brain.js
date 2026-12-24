@@ -1505,7 +1505,7 @@ export function makeDogBrain(model, items, options={}) {
 
   return { get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
-    get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
+    get pairing(){return agents.some(a=>a.nextAction==='pair');}, get storming(){return !!room?.thunder;}, get stormDog(){return life?.scared?.()??null;}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
     get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };

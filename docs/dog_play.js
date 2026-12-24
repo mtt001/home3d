@@ -178,7 +178,7 @@ export function createDogPlay(){
       // A dog carrying out a command (called, told to sit) is not taken away for a game of her own.
       for(const p of b.poses)if(b.isPlaying?.(p.id)){idle=Math.min(idle,0);return;}
       idle+=dt;
-      if(auto&&!b.onSofa&&idle>(player?3:16)){
+      if(auto&&!b.onSofa&&!b.storming&&idle>(player?3:16)){
         start(b,player,player&&greet?'call':'invite',visible);
         if(player)greet=!greet;
         idle=-25;
@@ -390,7 +390,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   };
   const visible=id=>!!groups.get(id)?.visible;
   const show=open=>{menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
-  let actor=null,wait=0,lastChaser=null;
+  let actor=null,wait=0,lastChaser=null,calmed=false;
   const player=()=>fpv.active?fpv.playOwner:actor?.position??null;
   const displayed=()=>!fpv.active&&fpv.displayAvatar;
   let placing=null,requested=null;
@@ -500,7 +500,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(!ok){if(actor||game.phase||placing)cancel();else game.tick(dt,brain,null,false);wait=0;wave=0;}
     else if(placing){status.hidden=false;status.textContent='點地板藏玩具';return;}
     else if(shown&&!actor){
-      if(!brain.pairing&&!brain.onSofa&&game.automatic&&menu.hidden&&(wait+=dt)>3)run('invite');
+      if(!brain.pairing&&!brain.onSofa&&!brain.storming&&game.automatic&&menu.hidden&&(wait+=dt)>3)run('invite');
     }else if(actor?.action){
       actor.walking=advanceOwner(actor.position,actor.path,dt,home)>0;
       if(!actor.path.length&&fpv.playHand){
@@ -508,6 +508,10 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         begin(brain,action);
       }
     }else{
+      // A storm: once, when she is pressed against him and he has nothing else on, he strokes her.
+      if(!brain?.storming)calmed=false;
+      else if(!calmed&&brain.stormDog&&ok&&!game.phase&&game.automatic&&task?.state!=='running'&&player()&&!fpv.walkPath?.length)
+        calmed=game.start(brain,player(),'touch',visible,brain.stormDog);
       const before=game.phase;
       game.tick(dt,brain,player(),ok,visible);
       if(before&&!game.phase&&task?.state==='running'){

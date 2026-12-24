@@ -6,7 +6,9 @@ const special=[
   [/^(?:(?:主人|我們)?(?:帶|跟|和)著?(?:狗狗?|兩隻狗?|瑪吉(?:[、和跟]?莎拉)?|莎拉|牠們)(?:一起)?(?:出去|出門)(?:走一?走|走走|散步|遛遛)?|(?:我們|大家)?(?:一起)?(?:出去|出門)(?:走一?走|走走|遛個?狗|散步)|(?:我們|大家|主人|全家)?(?:一起)?(?:開始|出去|出門|去)?(?:散步|出去走走|走走|遛狗|蹓狗)(?:吧|囉|了)?|(?:帶|跟|和)(?:著)?(?:狗狗?|兩隻狗|瑪吉[、和跟]?莎拉|牠們|他們)(?:一起)?(?:出去|出門|去)?散步(?:吧)?|(?:go for a )?walk|walk the dogs|let['’]?s (go for a walk|walk)|everyone go for a walk)$/,'walk','全家出門散步'],
   [/^((?:看)?今天(?:要)?做什麼運動|(?:看)?今天(?:要)?練什麼|今天做什麼運動好呢?|今天要做什麼運動|what(?:'s| is) today['’]s workout|what exercise today|what workout today)$/,'idea','今日運動建議'],
   [/^((?:把)?燈(?:光)?(?:調)?暗(?:一點)?|暗一點|dim (?:the )?lights(?: a little)?)$/,'dim','調暗室內光線'],
-  [/^((?:把)?燈(?:光)?(?:調)?亮(?:一點)?|亮一點|brighten (?:the )?lights(?: a little)?)$/,'bright','調亮室內光線']
+  [/^((?:把)?燈(?:光)?(?:調)?亮(?:一點)?|亮一點|brighten (?:the )?lights(?: a little)?)$/,'bright','調亮室內光線'],
+  [/^(?:打雷(?:了|吧|啊)?|打個雷|雷雨夜?|來[場個點]雷雨|閃電打雷)$/,'storm','打雷'],
+  [/^(?:雷停了?|停止打雷|不要打雷了?|別打雷了?|雷雨停了?)$/,'calm','雷停了']
 ];
 const names=['瑪吉','莎拉','兩隻狗'];
 export function understand(text,choice,last){
@@ -94,6 +96,9 @@ export function createCompanion(){
         Promise.resolve(ctx.walk(t,{onEnd:back})).then(ok=>ok?t.done():stay('無法出發，請檢查散步路線')).catch(()=>stay('路線載入失敗'));
       });
       if(kind==='idea')return command(kind,label,t=>t.done());
+      if(kind==='storm'||kind==='calm')return command(kind,label,t=>{
+        globalThis.dispatchEvent?.(new CustomEvent('home3d:thunder',{detail:{on:kind==='storm'}}));t.done();
+      });
       if(kind==='dim'||kind==='bright')return command(kind,label,t=>{
         target=Math.max(0,Math.min(.8,target+(kind==='dim'?.2:-.2)));syncExposure();t.done();
       });
