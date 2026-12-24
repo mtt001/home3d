@@ -179,6 +179,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       let elbowBlend = smooth(0.53, 0.80, t);
       if (turn && ring===20) elbowBlend = smooth(.53, .80, .717);
       const wristBlend = smooth(0.88, 1, t);
+      // Round the elbow: the rings on the joint ride a bone that turns half as far as the forearm.
+      // Blended straight from upper arm to forearm the sleeve shut to a quarter at a full bend.
+      const intoElbow = smooth(.52, .655, t), outOfElbow = turn ? .5 : smooth(.72, .83, t);
       for (let sideIndex = 0; sideIndex < sides; sideIndex++) {
         const angle = 2 * Math.PI * sideIndex / sides;
         const extensor = .09*muscle(.766,.105)*Math.sin(angle+.55);
@@ -213,9 +216,18 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const fold = turn ? [.88,1.22,.76][ring-17] : roll ? (ring === 18 ? 1.38 : .85) : home ? 1 - 2 * crease : 1;
           shade.push(tone * fold, tone * fold, tone * fold);
         }
-        skinIndices.push(0, 1, 2, 3);
-        weights.push(1 - shoulderBlend, shoulderBlend * (1 - elbowBlend),
-          shoulderBlend * elbowBlend * (1 - wristBlend), shoulderBlend * elbowBlend * wristBlend);
+        if (intoElbow && shoulderBlend === 1 && outOfElbow < 1) {
+          // Upper arm - elbow - forearm. The torso has no share this far down the arm, and the elbow
+          // takes whichever arm slot is empty (the armhole fitting reads slot 0 as the torso).
+          const past = outOfElbow > 0;
+          skinIndices.push(0, past ? 4 : 1, past ? 2 : 4, 3);
+          if (past) weights.push(0, 1 - outOfElbow, outOfElbow * (1 - wristBlend), outOfElbow * wristBlend);
+          else weights.push(0, 1 - intoElbow, intoElbow, 0);
+        } else {
+          skinIndices.push(0, 1, 2, 3);
+          weights.push(1 - shoulderBlend, shoulderBlend * (1 - elbowBlend),
+            shoulderBlend * elbowBlend * (1 - wristBlend), shoulderBlend * elbowBlend * wristBlend);
+        }
         if (ring < rings - 1) {
           const a = ring * sides + sideIndex, b = ring * sides + (sideIndex + 1) % sides;
           indices.push(a, b, a + sides, b, b + sides, a + sides);
@@ -239,7 +251,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     sleeve.castShadow = sleeve.receiveShadow = true;
     torso.add(sleeve);
     sleeve.updateWorldMatrix(true, false);
-    sleeve.bind(new THREE.Skeleton([torso, upper, lower, palm]), sleeve.matrixWorld);
+    sleeve.bind(new THREE.Skeleton([torso, upper, lower, palm, kneeBone(upper, lower, palm, `sleeve-elbow-${side}`, .07)]), sleeve.matrixWorld);
     sleeve.frustumCulled = false;
     // A soft shoulder cap on the torso hides the crease where the sleeve root meets the shirt.
     const cap = !tailored && add(torso, new THREE.SphereGeometry(1, 10, 7), sleeveMaterial, `shoulder-cap-${side}`);
@@ -453,10 +465,32 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       z+(point.z-z)*u);
     return (1-a1)*(1-a0);
   }
-  // A knee that reads as a knee: a helper bone at the joint turns half as far as the shin and moves
+  // A bone at the hip joint, on the torso, that turns half as far as the thigh does.
+  function hipHinge(torso, upper, name) {
+    const hinge = new THREE.Bone(); hinge.name = name;
+    const frame = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3();
+    const rest = new THREE.Quaternion(), still = new THREE.Quaternion();
+    const read = () => {
+      upper.updateWorldMatrix(true, false);
+      frame.copy(torso.matrixWorld).invert().multiply(upper.matrixWorld).decompose(place, turn, size);
+    };
+    torso.updateWorldMatrix(true, false); read(); rest.copy(turn).invert();
+    const update = () => {
+      read();
+      hinge.position.copy(place);
+      hinge.quaternion.copy(still).slerp(turn.multiply(rest), .5);
+    };
+    update();
+    torso.add(hinge);
+    const carry = hinge.updateMatrixWorld;
+    hinge.updateMatrixWorld = function (force) { update(); carry.call(this, force); };
+    hinge.updateWorldMatrix(true, false);
+    return hinge;
+  }
+  // A knee (and an elbow) that reads as one: a helper bone at the joint turns half as far as the shin and moves
   // out towards the kneecap as the leg folds. Thigh and shin cloth then stay straight up to it, the
   // front comes to a point and the back folds tightly, where one wide blend bent like a hose.
-  const kneeBone = (upper, lower, foot, name) => {
+  function kneeBone(upper, lower, foot, name, cap = KNEE_CAP) {
     const helper = new THREE.Bone(); helper.name = name;
     lower.updateWorldMatrix(true, false);
     const rest = lower.quaternion.clone(), undo = rest.clone().invert();
@@ -468,7 +502,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const bend = Math.max(0, angle() - straight);
       // Away from the shin and on past the thigh: the way the kneecap points.
       out.copy(thigh).sub(shin).normalize();
-      helper.position.copy(lower.position).addScaledVector(out, lower.position.length() * KNEE_CAP * Math.sin(bend / 2));
+      helper.position.copy(lower.position).addScaledVector(out, lower.position.length() * cap * Math.sin(bend / 2));
       helper.quaternion.identity().slerp(turn.copy(lower.quaternion).multiply(undo), .5);
     };
     update();
@@ -477,7 +511,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     helper.updateMatrixWorld = function (force) { update(); carry.call(this, force); };
     helper.updateWorldMatrix(true, false);
     return helper;
-  };
+  }
   // One tapered trouser surface per leg, skinned across the knee.
   for (const side of ['l', 'r']) {
     const joint = (name) => bone(new RegExp(`^${name}[._]?${side}$`, 'i'));
@@ -572,8 +606,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             cloth.push(tint*detail,tint*detail,tint*detail);
           }
           positions.push(p.x,p.y,p.z);
-          si.push(0,1,shoeWeight?2:kneeShare?4:0,hipWeight?3:0);
-          sw.push(1-blend-kneeShare-hipWeight,blend-shoeWeight,shoeWeight||kneeShare,hipWeight);
+          // Where the cloth is shared by hips and thigh, the shared part rides a bone that turns half
+          // as far as the thigh: blended straight, the seat shut to 70% when he sat down.
+          const hinge = tailored && blend === 0 ? Math.min(hipWeight, 1-kneeShare-hipWeight) : 0;
+          si.push(0,hinge?5:1,shoeWeight?2:kneeShare?4:0,hipWeight?3:0);
+          sw.push(1-blend-kneeShare-hipWeight-hinge,hinge?2*hinge:blend-shoeWeight,shoeWeight||kneeShare,hipWeight-hinge);
           const inner = side==='l' ? j>=6 && j<12 : j<3 || j>=15;
           if (i < rings-1 && !(tailored && i<7 && inner)) {
             const a = i*sides+j, b = i*sides+(j+1)%sides;
@@ -606,7 +643,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const leg = new THREE.SkinnedMesh(g, chino);
       leg.name = `outfit-continuous-trouser-${side}`; torso.add(leg);
       leg.castShadow = leg.receiveShadow = true; leg.updateWorldMatrix(true,false);
-      const legBones = tailored ? new THREE.Skeleton([upper, lower, foot, torso, kneecap]) : new THREE.Skeleton([upper,lower]);
+      const legBones = tailored ? new THREE.Skeleton([upper, lower, foot, torso, kneecap, hipHinge(torso, upper, `trouser-hip-${side}`)]) : new THREE.Skeleton([upper,lower]);
       leg.bind(legBones, leg.matrixWorld);
       leg.frustumCulled = false;
     }
@@ -1458,7 +1495,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             const lever = ring < SWING_RINGS ? Math.min(1,
               sleeveAt(geometry, SWING_RINGS*sleeveSides + i%sleeveSides).distanceTo(joints[side])
               / Math.max(.05, sleeveAt(geometry, i).distanceTo(joints[side]))) : 1;
-            return sleeveWeights(ring, edge, under, lever, swings[side], boneSlot(lookup[1]), boneSlot(lookup[2]), boneSlot(lookup[3]), wx);
+            return sleeveWeights(ring, edge, under, lever, swings[side], boneSlot(lookup[1]), boneSlot(lookup[ix[2]]), boneSlot(lookup[3]), wx);
           })();
           if (fitted) {
             for (let k = 0; k < 4; k++) { skinIndices.push(fitted[k]?.[1] > 0 ? fitted[k][0] : 0); skinWeights.push(fitted[k]?.[1] || 0); }
@@ -1732,7 +1769,12 @@ function twistBones(THREE, lower, palm, side) {
       let angle = 2 * Math.atan2(turned.x * axis.x + turned.y * axis.y + turned.z * axis.z, turned.w);
       // Arms overhead take the hand just past half a turn, inwards on each side: count on
       // from there, so the forearm does not flip over on the way up.
-      const centre = side === 'l' ? -Math.PI / 2 : Math.PI / 2;
+      // Only with the hand up past the shoulder: centred there with the hands low (washing,
+      // stroking a dog) the forearm twisted 250 degrees the wrong way round.
+      const m = lower.matrixWorld.elements, v = palm.position;
+      const lift = (m[1] * v.x + m[5] * v.y + m[9] * v.z + m[13] - lower.parent.matrixWorld.elements[13])
+        / (2 * v.length() * Math.hypot(m[0], m[1], m[2]));
+      const centre = (side === 'l' ? -Math.PI / 2 : Math.PI / 2) * THREE.MathUtils.smoothstep(lift, 0, .5);
       angle -= 2 * Math.PI * Math.round((angle - centre) / (2 * Math.PI));
       this.quaternion.setFromAxisAngle(axis, angle * share / 3);
       update.call(this, force);
