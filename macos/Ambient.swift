@@ -23,6 +23,7 @@ import IOKit.ps
     private var pending = false
     private var generation = 0
     private var nextCheck = 0.0
+    private var rearmAt = 0.0
     private var anchor = NSPoint.zero
     private var started = 0.0
     private var asleep = false
@@ -101,7 +102,7 @@ import IOKit.ps
         if overlay != nil {
             if NSEvent.mouseLocation != anchor || idle + 0.01 < now-started { stop(); return }
             if now>=nextCheck { nextCheck=now+1; if !safe { stop() } }
-        } else if !pending && defaults.bool(forKey:key) && now>=nextCheck && idle>=180 {
+        } else if !pending && defaults.bool(forKey:key) && now>=max(nextCheck,rearmAt) && idle>=180 {
             start(manual:false)
         }
     }
@@ -145,7 +146,9 @@ import IOKit.ps
         }
     }
     @objc func stop(){
-        generation+=1;pending=false;nextCheck=now+2
+        // Pointer warps do not reset Quartz event ages. A dismissal must
+        // always buy a complete idle period, including on wake/unlock.
+        generation+=1;pending=false;rearmAt=now+180
         guard let panel=overlay,let root=panel.contentView else {return}
         verify("dismiss moved=\(NSEvent.mouseLocation != anchor) idle=\(idle)")
         panel.orderOut(nil)
