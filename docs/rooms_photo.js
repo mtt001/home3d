@@ -215,7 +215,44 @@ function standingFan(T, p, {w, d, h}) {
 
 // Bay-window curtains stop at the desk top.
 const bayCurtain = (T, p, f) => curtain(T, p, f, {tone: '#b4bca6', sprig: '#dfe0c9', hem: () => 62});
+// 客廳掃描-5: the desk's wooden armchair with a patterned navy cushion and a grey jacket over its back.
+function deskChair(T, p, {w, d, h}) {
+  const wood = '#a9743f', dark = '#7d5330', seat = Math.min(46, h * .5), x = w / 2 - 3.5, z = d / 2 - 4.5;
+  for (const sx of [-1, 1]) {
+    p.box(3.6, h - 4, 3.6, wood, sx * (x - 2), (h - 4) / 2, -z);                      // back post
+    p.box(3.6, seat + 19, 3.6, wood, sx * x, (seat + 19) / 2, z - 3);                  // front leg up to the arm
+    p.soft(5, 3, d - 9, 1.2, dark, sx * x, seat + 20.5, 0);                            // armrest
+    p.box(2, 2, d - 14, dark, sx * (x - 1), 16, 0);                                    // stretcher
+  }
+  p.box(w - 8, 4, d - 8, wood, 0, seat - 4, 0);                                       // seat frame
+  p.soft(w - 11, 6, d - 12, 2.8, '#2b3858', 0, seat + 1, 1);                           // cushion
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if ((i + j) % 2 === 0)
+    p.box(2.6, .5, 2.6, '#d9d7d0', i * (w - 17) / 5, seat + 4.1, 1 + j * (d - 18) / 5, 0, .78);
+  for (let k = 0; k < 2; k++) p.box(w - 11, 5, 2.4, wood, 0, seat + 17 + k * 12, -z);
+  p.soft(w - 8, 6, 4.5, 2, dark, 0, h - 4, -z);                                        // top rail
+  p.soft(w - 9, 30, 4, 1.8, '#8b8f94', 0, h - 15, -z - 2.2);                           // jacket down the back
+  p.soft(w - 13, 22, 3, 1.4, '#83878d', 0, h - 12, -z + 2.6);                          // and over the front
+  p.box(w - 9, 3, 8, '#94989d', 0, h - 1, -z);
+  for (const sx of [-1, 1]) p.box(6, 26, 3.4, '#7c8086', sx * (w / 2 - 5), h - 30, -z - 1.8, 0, 0, sx * -.09);   // sleeves
+}
+
+// 客廳掃描-9: the black folding chair with its grey-centred seat.
+function foldingChair(T, p, {w, d, h}) {
+  const black = '#1b1d1f', seat = Math.min(46, h * .5), x = w / 2 - 3.5, L = Math.hypot(seat, d * .62);
+  const tilt = Math.atan2(d * .62, seat);
+  for (const sx of [-1, 1]) {
+    for (const way of [-1, 1]) p.cyl(1.5, 1.5, L, black, sx * (x - (way > 0 ? 2.6 : 0)), seat / 2, 0, 8, way * tilt);
+    p.cyl(1.5, 1.5, h - seat, black, sx * x, seat + (h - seat) / 2, -d * .36, 8, -.06);
+  }
+  for (const z of [-d * .31, d * .31]) p.cyl(1.2, 1.2, w - 7, black, 0, 1.6, z, 8, 0, 0, Math.PI / 2);
+  p.soft(w - 6, 6, d * .82, 3, black, 0, seat + 1, 1);
+  p.add(new T.CylinderGeometry(w * .27, w * .27, 1.6, 18), '#62676a', 0, seat + 4.4, 2);
+  p.soft(w - 6, 22, 6, 3, black, 0, h - 13, -d * .37);
+  p.soft(w - 18, 12, 1.4, .7, '#62676a', 0, h - 13, -d * .37 + 3.4);
+}
+
 const BY_ID = {
+  '客廳掃描-5': deskChair, '客廳掃描-9': foldingChair,
   '和室-4': futon, '和室-3': platform, '和室-5': laptray,
   '浴廁-2': toilet, '臥室1-8': suitcase, '臥室1-11': garmentrack, '臥室1-14': dehumid,
   '陽台-12': dryrack, '玄關-3': shoes,
@@ -225,6 +262,7 @@ const BY_ID = {
     top: x => x > f.w * .42 ? Math.min(89, f.h) : f.h}),
 };
 const CATEGORY = {
+  '客廳掃描-5': 'chair', '客廳掃描-9': 'chair',
   '和室-4': 'futon', '和室-3': 'platform', '和室-5': 'laptray', '和室-6': 'curtain',
   '浴廁-2': 'toilet', '臥室1-4': 'curtain', '臥室1-5': 'curtain', '臥室1-8': 'suitcase',
   '臥室1-11': 'garmentrack', '臥室1-14': 'dehumid', '陽台-12': 'dryrack', '玄關-3': 'shoes',
@@ -283,10 +321,19 @@ function counterWater(T, p, {w, d}) {
   p.box(18.4, 7, 12.4, '#3f78b5', -w * .36 + 6, 89, -d / 2 + 7);                      // plain wrap
 }
 
+// The shoe cabinet's wooden north end, with the blue-and-white tote that hangs there.
+function shoeCabinetEnd(T, p, {w, d, h}) {
+  const x = -w / 2, depth = d - 23;
+  p.box(.9, h - 6, depth, '#c98f4f', x - .35, h / 2, d / 2 - depth / 2);
+  p.soft(3, 30, 26, 1.4, '#ecebe4', x - 2.2, h - 36, 6);
+  for (const [y, z, long] of [[-44, 0, 13], [-37, 9, 11], [-30, 1, 15]]) p.box(.5, 3.4, long, '#2d4f8c', x - 3.9, h + y, z, .18);
+  for (const z of [-1, 13]) p.box(1, 21, 1.6, '#2d4f8c', x - 1.6, h - 12, z, z < 6 ? .24 : -.24);
+}
+
 // id -> [category it must still have, what to add]
 const REFINE = {
   '書桌-1': ['workdesk', deskLamp], '書桌-2': ['wallshelf'], '書桌-3': ['pegboard'], '書桌-4': ['painting'],
-  '客廳掃描-5': ['chair'], '客廳掃描-9': ['chair'], '玄關-2': ['wirerack'], '玄關-4': ['shoecab'], '玄關-5': ['storebox'],
+  '玄關-2': ['wirerack'], '玄關-4': ['shoecab', shoeCabinetEnd], '玄關-5': ['storebox'],
   '餐廳-2': ['painting'], '餐廳-3': ['wallclock'], '餐廳-4': ['mobilecab'], '餐廳-5': ['dogstroller', strollerCloth],
   '餐廳-6': ['hutch', counterWater], '客廳-5': ['sidetable'], '臥室1-6': ['rack', cartClothes],
 };
