@@ -2,6 +2,9 @@
 // Done once, when a route is built. The geometry is the one walk3d/pedestrian.js draws: per sidewalk span, one unit of
 // `v` either side of the mapped line, v pointing away from the road (s=-1 the kerb, s=+1 the far edge).
 export const BEND=3.5,REACH=2.5,INSIDE=.5,KERB_SIDE=.8,SPACING=1,RAMP=.35,HOME_KEEP=40,ZEBRA_KEEP=3,CLEAR=.3;
+// Walking along a road with no pavement: farther than DEEP in from its edge is put back to EDGE, when the line is on
+// the same side of that road ASIDE metres before and after (a bulge to the middle, not a change of sides).
+export const DEEP=1.5,EDGE=.8,ASIDE=12,EASE=9;
 const ROADS=new Set(['primary','secondary','tertiary','residential','service','unclassified','trunk']);
 const RADIUS={'street_lamp':.3,'highway=traffic_signals':.3,'emergency=fire_hydrant':.25,'natural=tree':.4,
   'highway=bus_stop':.5,'highway=trailhead':.32,bench:.8,'amenity=shelter':1,'amenity=drinking_water':.3,
@@ -123,6 +126,44 @@ export function pavementWalk(points,world){
     return [x/n,z/n];
   });
   const walked=line.map((p,i)=>moved[i][0]||moved[i][1]?[p[0]+moved[i][0],p[1]+moved[i][1]]:p);
+  // The line bulging to the middle of a road where a turn was mapped on its centre line.
+  const stray=walked.map(()=>null);
+  walked.forEach((p,i)=>{
+    if(home.some(h=>Math.hypot(p[0]-h[0],p[1]-h[1])<HOME_KEEP)||zebra(p))return;
+    let on=null;
+    for(const [a,b,half] of roads.at(p)){
+      const [,d]=nearOn(p,a,b);
+      if(half-d>DEEP&&(!on||half-d>on.deep))on={a,b,half,deep:half-d};
+    }
+    if(!on)return;
+    const {a,b,half}=on,l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l,(b[0]-a[0])/l];
+    const tilt=(u,v)=>Math.abs((v[0]-u[0])*n[0]+(v[1]-u[1])*n[1])/(Math.hypot(v[0]-u[0],v[1]-u[1])||1);
+    // a junction (another road at an angle here) is crossed as mapped
+    if(roads.at(p).some(([c,d,h])=>nearOn(p,c,d)[1]<h+3&&tilt(c,d)>.5))return;
+    const sideAt=step=>{
+      let j=i,run=0;
+      while(walked[j+step]&&run<ASIDE){run+=Math.hypot(walked[j+step][0]-walked[j][0],walked[j+step][1]-walked[j][1]);j+=step;}
+      return (walked[j][0]-a[0])*n[0]+(walked[j][1]-a[1])*n[1];
+    };
+    const before=sideAt(-1),after=sideAt(1);
+    if(before*after<=0||Math.min(Math.abs(before),Math.abs(after))<.3)return;
+    const now=(p[0]-a[0])*n[0]+(p[1]-a[1])*n[1],size=Math.sign(before)*(half-EDGE)-now;
+    const push=[n[0]*size,n[1]*size];
+    for(const dir of [-1,1])for(let j=dir<0?i:i+1,run=0;j>=0&&j<walked.length&&run<EASE;j+=dir){
+      const w=Math.cos(run/EASE*Math.PI/2)**2,shift=[push[0]*w,push[1]*w];
+      if(!stray[j]||Math.hypot(...shift)>Math.hypot(...stray[j]))stray[j]=shift;
+      const next=walked[j+dir];if(!next)break;
+      run+=Math.hypot(next[0]-walked[j][0],next[1]-walked[j][1]);
+    }
+  });
+  stray.forEach((v,i)=>{
+    if(!v)return;
+    const p=walked[i];   // fading out towards a zebra: the crossing keeps its line
+    const clear=Math.min(9,...zebras.at(p).map(c=>nearOn(p,c[0],c.at(-1))[1]-ZEBRA_KEEP));
+    const k=Math.max(0,Math.min(1,clear/6));
+    if(k)walked[i]=[p[0]+v[0]*k,p[1]+v[1]*k];
+  });
+
   // A lamp, tree or post on the pavement: the line bends round it, gently, without leaving the pavement.
   const frame=p=>{
     let best=null;

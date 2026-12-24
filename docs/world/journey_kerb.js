@@ -2,8 +2,12 @@
 // A walker may never stand farther into a road than the walked path does at that place: on a pavement that means
 // KEEP inside the kerb; on a zebra crossing, or a lane without a pavement, as far out as the path itself goes.
 import {followStep} from './journey_continuity.js';
+import {drawnSpans} from './journey_pavement.js';
 
 export const KEEP=.2;
+// A dog beside a drawn pavement: its paws (PAW_HALF either side of its middle) stay STONE_GAP inside the kerb stone,
+// whose inner edge is STONE from the mapped pavement line, on the road's side (walk3d/pedestrian.js).
+export const STONE=.83,STONE_GAP=.25,PAW_HALF=.11;
 const ROADS=new Set(['primary','secondary','tertiary','residential','service','unclassified','trunk']);
 const CELL=16,STEP=.1,SLACK=.02,WINDOW=7;
 
@@ -23,6 +27,22 @@ export function createKerb(world){
   };
   for(const r of world.roads??[])if(!r.br&&ROADS.has(r.k))for(let i=1;i<r.p.length;i++)add(r.p[i-1],r.p[i],r.w/2,true);
   for(const s of world.sidewalks??[])for(const [i] of s.spans??s.p.slice(1).map((_,i)=>[i]))add(s.p[i],s.p[i+1],s.w/2,false);
+  const drawn=new Map();                             // the drawn spans, by cell
+  for(const s of drawnSpans(world)){
+    const {a,b}=s;
+    for(let u=Math.floor((Math.min(a.p[0],b.p[0])-4)/CELL);u<=Math.floor((Math.max(a.p[0],b.p[0])+4)/CELL);u++)
+      for(let v=Math.floor((Math.min(a.p[1],b.p[1])-4)/CELL);v<=Math.floor((Math.max(a.p[1],b.p[1])+4)/CELL);v++){
+        if(!drawn.has(key(u,v)))drawn.set(key(u,v),[]);
+        drawn.get(key(u,v)).push(s);
+      }
+  }
+  // (x,z) against one span: how far along it (0..1), across it (-1 the road edge, +1 the far edge), and its frame.
+  function across(x,z,{a,b}){
+    const dx=b.p[0]-a.p[0],dz=b.p[1]-a.p[1],t=((x-a.p[0])*dx+(z-a.p[1])*dz)/(dx*dx+dz*dz||1),k=Math.max(0,Math.min(1,t));
+    const vx=a.v[0]+(b.v[0]-a.v[0])*k,vz=a.v[1]+(b.v[1]-a.v[1])*k,unit=Math.hypot(vx,vz)||1;
+    return {t,dx,dz,unit,vx:vx/unit,vz:vz/unit,s:((x-a.p[0]-dx*k)*vx+(z-a.p[1]-dz*k)*vz)/(unit*unit)};
+  }
+  const spansAt=(x,z)=>drawn.get(key(Math.floor(x/CELL),Math.floor(z/CELL)))??[];
   const gap=(x,z,a,b)=>{
     const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
     return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);
@@ -84,16 +104,36 @@ export function createKerb(world){
     }
     return [x,z];
   }
+  // The pavement he walks along at this place of the path: the drawn span under him that runs his way.
+  function beside(at){
+    const p=pointAt(at),q=pointAt(at+.5),r=pointAt(at-.5),tx=q[0]-r[0],tz=q[1]-r[1],l=Math.hypot(tx,tz)||1;
+    for(const span of spansAt(p[0],p[1])){
+      const v=across(p[0],p[1],span);
+      if(v.t>=-.05&&v.t<=1.05&&Math.abs(v.s)<=1.05&&Math.abs(tx*v.dx+tz*v.dz)>.85*l*Math.hypot(v.dx,v.dz))return span;
+    }
+    return null;
+  }
+  // Beside a pavement, a dog's place moved in from the kerb stone, towards the buildings.
+  function inward([x,z],at){
+    const span=beside(at);if(!span)return [x,z];
+    const v=across(x,z,span),least=-STONE+(STONE_GAP+PAW_HALF)/v.unit;
+    if(v.s>=least)return [x,z];
+    const move=(least-v.s)*v.unit;
+    return [x+v.vx*move,z+v.vz*move];
+  }
+  // Where a dog may stand: the guard's own rule, then clear of the kerb stone.
+  const dogKeep=(x,z,at,hold=false)=>inward(keep(x,z,at,hold,true),at);
   // Where a dog at `from` should head for on the way to (x,z). A dog left far behind him is led along the path
   // (round the corner, not across it).
   function aim(from,x,z,at,hold=false){
-    const to=keep(x,z,at,hold,true);
+    const to=dogKeep(x,z,at,hold);
     if(!from)return to;
     const owner=pointAt(at);
     if(Math.hypot(from[0]-owner[0],from[1]-owner[1])<=LAG||Math.hypot(from[0]-to[0],from[1]-to[1])<=LAG)return to;
     const mine=nearest(from[0],from[1],at),his=nearest(to[0],to[1],at);
     if(Math.abs(his-mine)<=LEAD)return to;
-    return pointAt(mine+(his>mine?LEAD:-LEAD));
+    const lead=mine+(his>mine?LEAD:-LEAD);
+    return inward(pointAt(lead),lead);
   }
   // One frame of a dog on the walk (scene places [x,y,z], centimetres): from `prev` towards `target` at no more than
   // `rate`, with `adjust` (the prop avoidance) and the other dog (`mate`) taken into account. Nothing here moves a dog
@@ -114,8 +154,8 @@ export function createKerb(world){
       for(const r of [ROOM*1.15,ROOM*1.8])for(let k=0;k<12;k++){
         const x=mx+Math.cos(k*Math.PI/6)*r/100,z=mz+Math.sin(k*Math.PI/6)*r/100,d=Math.hypot(x-tx,z-tz);
         if(d>=best||Math.hypot(x-ox,z-oz)<BY_HIS_FEET)continue;
-        const to=keep(x,z,at,hold,true);
-        if(to[0]===x&&to[1]===z){best=d;want=moved(target,to);}
+        const to=dogKeep(x,z,at,hold);
+        if(Math.hypot(to[0]-x,to[1]-z)<1e-9){best=d;want=moved(target,to);}
       }
     }
     clear?.(want);                                   // where he heads is never inside a prop
@@ -130,7 +170,7 @@ export function createKerb(world){
         const heading=Math.atan2(want[2]-prev[2],want[0]-prev[0]);
         const his=Math.sign((want[0]-prev[0])*(owner[2]-prev[2])-(want[2]-prev[2])*(owner[0]-prev[0]))||1;
         const first=memo.side||his;
-        const astray=p=>{const q=flat(p),to=keep(q[0],q[1],at,hold,true);return Math.hypot(to[0]-q[0],to[1]-q[1]);};
+        const astray=p=>{const q=flat(p),to=dogKeep(q[0],q[1],at,hold);return Math.hypot(to[0]-q[0],to[1]-q[1]);};
         search:for(const side of [first,-first])for(const turn of [.5,1,1.5,2]){
           const a=heading+side*turn,p=[prev[0]+Math.cos(a)*pace,straight[1],prev[2]+Math.sin(a)*pace];
           if(!free(p))continue;
@@ -145,14 +185,14 @@ export function createKerb(world){
       if(d<memo.best-15){memo.best=d;memo.since=0;}
       else if((memo.since+=seconds)>STUCK)memo.through=true;
     }
-    const here=flat(next),legal=keep(here[0],here[1],at,hold,true);
+    const here=flat(next),legal=dogKeep(here[0],here[1],at,hold);
     // (not when going back would take him away from where he is heading: round a corner he would never get away)
     const aimed=flat(want),far=p=>Math.hypot(p[0]-aimed[0],p[1]-aimed[1]);
     if((legal[0]!==here[0]||legal[1]!==here[1])&&(!eased||far(legal)<=far(here)+.01)){
       const back=moved(next,legal);
       next=eased?[...followStep(prev,back,seconds,rate)]:back;
     }
-    const stood=flat(next),should=keep(stood[0],stood[1],at,hold,true);
+    const stood=flat(next),should=dogKeep(stood[0],stood[1],at,hold);
     memo.out=Math.hypot(should[0]-stood[0],should[1]-stood[1])>SLIGHT?memo.out+seconds||0:0;
     if(memo.out>STUCK)memo.through=true;            // something holds him out there: the way back comes first
     // Two dogs never walk in one another: he gives way, still at his own pace.
@@ -178,7 +218,7 @@ export function createKerb(world){
     memos.set(next,memo);
     return next;
   }
-  return {keep,pointAt,aim,step,squeezing:dog=>!!memos.get(dog)?.through};
+  return {keep,dogKeep,pointAt,aim,step,squeezing:dog=>!!memos.get(dog)?.through};
   }
   return {depth,along};
 }
