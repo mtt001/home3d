@@ -40,7 +40,7 @@ export function install(ctx){
   }
   function interpret(text){
     if(speechGuard(text)==='meal')return {options:guardedSpeech([text]).choices,error:'誰要吃飯？'};
-    return replay?{steps:replay}:enabled?understand(text,choice,last):parse(text,choice);
+    return replay?{steps:replay}:ctx.games?.bare?.(text)??(enabled?understand(text,choice,last):parse(text,choice));
   }
   function answer(text,steps,ticket){
     const en=!/[一-鿿]/.test(text);

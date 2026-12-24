@@ -9,7 +9,9 @@ import {createPetRelease} from './pet_stroke.js';
 export const IDS=['狗-1','狗-2'];
 const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
 export const GAMES={shake:'握手',wait:'等一下',hide:'藏零食',photo:'合照',tidy:'收玩具'};
-export const KNEEL={x:850,y:505};             // dining side of the front door, clear floor (plan cm)
+export const KNEEL={x:850,y:500};             // dining side of the front door, clear floor (plan cm)
+// For the picture: living room floor, the wooden television wall behind him.
+export const PHOTO={x:765,y:312};
 // Where the mouth of a standing dog is when its head is down at the floor, ahead of its middle.
 export const MOUTH=21.5,BITE={pitch:-.76,drop:13.2};
 export const PLACES=[{x:690,y:140},{x:880,y:130},{x:690,y:300},{x:880,y:300},{x:780,y:120}];
@@ -19,16 +21,17 @@ const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y),aim=(a,b)=>Math.atan2(b.y-a.y,b.x-
 const yawTo=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);          // fpv yaw: 0 faces -y
 const view=(ax,ay,az,ex,ey,ez)=>({aim:{x:ax,y:ay,z:az},eye:{x:ex,y:ey,z:ez}});
 /** Side shot from the dining side of him and the floor in front of him. */
-export const sideShot=k=>view(k.x,34,k.y-42, k.x-158,112,k.y-62);
-/** Two dogs side by side: from higher and further round, so neither stands before the other. */
-export const pairShot=k=>view(k.x,28,k.y-46, k.x-122,142,k.y-138);
-/** From in front of him (he faces -x for the picture). */
-export const photoShot=k=>view(k.x,46,k.y, k.x-168,88,k.y);
+export const sideShot=k=>view(k.x,32,k.y-38, k.x-122,80,k.y-50);
+/** Two dogs side by side: from beside and above, so the near one does not hide the far one's treat. */
+export const pairShot=k=>view(k.x,30,k.y-40, k.x-122,122,k.y-78);
+/** From in front of him (he faces +x for the picture); `dy` centres him with one dog. */
+export const photoShot=(k,dy=0)=>view(k.x+5,50,k.y+dy, k.x+135,88,k.y+dy);
 /** From ahead of him, so the basket by his right knee is not behind his back. */
 export const tidyShot=k=>view(k.x+4,22,k.y-48, k.x-92,142,k.y-178);
 // Head down only as far as the basket: the mouth comes to about 7 cm.
 const DIP={pitch:-.5,drop:8};
-const HIDE_VIEW=view(775,0,230, 715,275,500);
+// From the side their noses point to; where he waits is at the right edge.
+const HIDE_VIEW=view(775,0,225, 750,190,500);
 
 /**
  * ctx: {T, fpv, brain(), groups, cx, cy, busy(), stopOthers(), resume(), say(text), snap(),
@@ -37,6 +40,8 @@ const HIDE_VIEW=view(775,0,230, 715,275,500);
 export function createGames(ctx,rig,things=null){
   const T=ctx.T,cx=ctx.cx??0,cy=ctx.cy??0,random=ctx.random??Math.random;
   let run=null,kind='',dogs=[],ticket=null,age=0,total=0,kneel=0,face=0,lookAt=null,shot=null,freeze=0;
+  let gazeAt=null,gazeW=0,drawn=null;
+  const turned=[];
   const holds=new Set(),after=[],poses=new Map(),released=createPetRelease();
   const right={side:'R',target:T?new T.Vector3():{},weight:0,style:'clip'},left={side:'L',target:T?new T.Vector3():{},weight:0,style:'cup'};
   const low={side:'R',target:T?new T.Vector3():{},weight:.001,style:'clip'};
@@ -60,7 +65,7 @@ export function createGames(ctx,rig,things=null){
   function end(state,reason){
     if(!run)return;
     const b=ctx.brain();
-    run=null;freeze=0;after.length=0;poses.clear();gaps.length=0;things?.reset();ctx.say?.('');
+    run=null;freeze=0;gazeAt=null;things?.light?.(null);after.length=0;poses.clear();gaps.length=0;things?.reset();ctx.say?.('');
     for(const token of holds)b?.playEnd(token);holds.clear();
     const t=ticket;ticket=null;
     if(t&&t.state==='running'){t.stop=()=>{};if(state==='done')t.done();else if(state==='cancel')t.cancel();else t.fail(reason);}
@@ -112,7 +117,7 @@ export function createGames(ctx,rig,things=null){
     if(dist(owner(),goal)<9)return;
     const halt=ctx.fpv.walkOwner?.(goal);
     if(!halt){fail('主人走不到那裡，請先移開通道上的東西');yield;return;}
-    for(let t=0;t<20;){
+    for(let t=0;t<45;){              // from the far end of the flat
       t+=yield;
       if(dist(owner(),goal)<9&&!ctx.fpv.walkPath)return;
       if(t>1&&!ctx.fpv.walkPath){if(dist(owner(),goal)<40)return;break;}
@@ -130,10 +135,21 @@ export function createGames(ctx,rig,things=null){
   }
   const down=()=>during(.9,t=>{kneel=ramp(t/.9);});
   const up=()=>during(.8,t=>{kneel=1-ramp(t/.8);});
+  let natural=false;
+  // His free hand on the thigh of the knee that is down, from where his leg was last drawn.
+  const knee={side:'L',target:T?new T.Vector3():{},weight:0,style:'rest'};
+  function onKnee(w){
+    let root=drawn;while(root?.parent&&root.name!=='avatar-rig')root=root.parent;
+    const hip=root?.getObjectByName('UpperLegL'),bend=root?.getObjectByName('LowerLegL');
+    if(!hip||!bend)return;
+    const a=hip.getWorldPosition(new T.Vector3()),b=bend.getWorldPosition(new T.Vector3());
+    knee.target.lerpVectors(a,b,.82);knee.target.y+=7;knee.weight=w;out.reaches.push(knee);
+  }
   const reachTo=(hand,point,w,style)=>{
     if(style)hand.style=style;hand.target.copy(point);hand.weight=w;out.reaches.push(hand);
     // Down at the floor he bends right over, or the fingers stop short of it.
-    if(kneel>.5&&point.y<12)out.lean=Math.max(out.lean,1.05*w*(1-point.y/24));
+    // A natural reach bends at the knees and the small of the back, with only a little from the waist.
+    if(kneel>.5&&point.y<12)out.lean=Math.max(out.lean,(natural?.75:1.05)*w*(1-point.y/24));
   };
   const envelope=(t,d,i=.5,o=.4)=>ramp(t/i)*ramp((d-t)/o);
   const touch=(name,a,b,w)=>{if(w>.98)gaps.push({name,a,b:b.clone()});};
@@ -150,10 +166,19 @@ export function createGames(ctx,rig,things=null){
 
   // --- 握手 ---------------------------------------------------------------------------------
   function* shake(){
-    yield* gather(58,28);
-    shot=dogs.length>1?pairShot(KNEEL):sideShot(KNEEL);
+    // One dog at a time straight before him; the other waits well back, out of the camera's line.
+    const near={x:KNEEL.x,y:KNEEL.y-57},park=id=>({x:KNEEL.x+(id===IDS[0]?-42:40),y:KNEEL.y-145});
+    for(const id of dogs){const at=id===dogs[0]?near:park(id);move(id,at,toHim(at));}
+    yield* walk(KNEEL);
+    face=0;lookAt=near;
+    for(const id of dogs){const at=id===dogs[0]?near:park(id);yield* go(id,at,toHim(at));}
+    shot=sideShot(KNEEL);
     yield* down();
     for(const id of dogs){
+      if(id!==dogs[0]){
+        yield* go(dogs[0],park(dogs[0]),toHim(park(dogs[0])));
+        yield* go(id,near,toHim(near));
+      }
       const g=rigOf(id),paw=new T.Vector3(),under=new T.Vector3();
       // The paw on his left side of the picture: the left hand takes it without crossing her chest.
       const x=n=>rig.pawWorld(g,n,paw)?.x??0;
@@ -162,7 +187,7 @@ export function createGames(ctx,rig,things=null){
       ticket?.progress(NAMES[id]+'，握手');ctx.say?.(NAMES[id]+'，握手');
       // He bows to it, as when wiping a paw (dog_care.js), or the arm stops short.
       const offer=amount=>{
-        out.lean=.75*ramp(amount);
+        out.lean=.76*ramp(amount);
         rig.liftPaw(g,leg,amount);
         rig.pawWorld(g,leg,paw);
         under.copy(paw);under.y-=1.6;
@@ -198,7 +223,7 @@ export function createGames(ctx,rig,things=null){
       if(!t)at.copy(m).add(to);
       at.lerp(m.clone().add(to),.3);
       const w=ramp(t/.6)*ramp((d-t)/.35);
-      out.lean=.55*w;reachTo(right,at,w,'clip');
+      out.lean=.3*w;reachTo(right,at,w,'clip');
       meet(id,at,ramp((t-.3)/.45)*ramp((d-t)/.4));
       if(t>1.15){things?.treat(0,null);poses.set(id,{activity:'lick',actionTime:((t-1.15)%.8)});}
       else if(t>.8)touch('treat-mouth',right,at,w);
@@ -280,11 +305,11 @@ export function createGames(ctx,rig,things=null){
       if(chosen.length===dogs.length)break;
       const stand=b.playPoint(p);
       if(!stand||dist(stand,p)>30||chosen.some(c=>dist(c.stand,stand)<80))continue;
-      // It will stand here nose outwards, and the treat lies by its mouth.
-      const heading=aim({x:780,y:230},stand),treat={x:stand.x+Math.cos(heading)*MOUTH,y:stand.y+Math.sin(heading)*MOUTH};
+      // It will stand here nose towards the camera, and the treat lies by its mouth.
+      const heading=aim(stand,{x:760,y:480}),treat={x:stand.x+Math.cos(heading)*MOUTH,y:stand.y+Math.sin(heading)*MOUTH};
       // He kneels on the room side of it.
-      const back=aim(treat,{x:780,y:250}),him=b.playPoint({x:treat.x+Math.cos(back)*55,y:treat.y+Math.sin(back)*55});
-      if(!him||dist(him,treat)>68||dist(him,treat)<35)continue;
+      const back=aim(treat,{x:780,y:250}),him=b.playPoint({x:treat.x+Math.cos(back)*30,y:treat.y+Math.sin(back)*30});
+      if(!him||dist(him,treat)>40||dist(him,treat)<24)continue;
       chosen.push({stand,heading,treat,him,place:p});
     }
     if(chosen.length<dogs.length){fail('找不到可以藏零食的地方，請清出客廳');yield;return;}
@@ -298,15 +323,17 @@ export function createGames(ctx,rig,things=null){
       const at=world(c.treat,1.6),over=world(c.treat,2.6);
       things?.treat(i,'hand');
       yield* down();
-      yield* during(1.6,(t,d)=>{
-        const w=ramp(t/.8)*ramp((d-t)/.45);reachTo(right,over,w,'clip');
-        if(t>1)things?.treat(i,at);else touch('treat-floor',right,over,w);
+      natural=true;                            // knees and a rounded back, not a flat lean
+      yield* during(1.9,(t,d)=>{
+        const w=ramp(t/1)*ramp((d-t)/.55);reachTo(right,over,w,'clip');onKnee(w);
+        if(t>1.25)things?.treat(i,at);else touch('treat-floor',right,over,w);
       });
+      natural=false;
       things?.treat(i,at);c.at=at;
       yield* up();
     }
     shot=HIDE_VIEW;
-    yield* walk({x:880,y:400});
+    yield* walk({x:885,y:335});
     face=yawTo(ctx.fpv.playOwner,{x:780,y:220});lookAt={x:780,y:220};
     ctx.say?.('去找！');ticket?.progress('去找！');
     // Nose down, place to place. 瑪吉 rushes about and tries two wrong ones; 莎拉 watches, then goes.
@@ -314,7 +341,7 @@ export function createGames(ctx,rig,things=null){
       const maji=id===IDS[0],goal=chosen[i];
       const wrong=PLACES.filter(p=>chosen.every(c=>dist(c.place,p)>60)).map(p=>b.playPoint(p)).filter(Boolean)
         .sort(()=>random()-.5).slice(0,maji?2:1);
-      const stops=[...wrong.map(p=>({spot:p,heading:aim({x:780,y:230},p),sniff:maji?.7:1.5})),
+      const stops=[...wrong.map(p=>({spot:p,heading:aim(p,{x:760,y:480}),sniff:maji?.7:1.5})),
         {spot:goal.stand,heading:goal.heading,sniff:maji?.5:1.1,goal}];
       return {id,i,stops,n:0,token:null,sniffed:0,wait:maji?0:1.8,eat:-1,speed:maji?125:78};
     });
@@ -355,31 +382,37 @@ export function createGames(ctx,rig,things=null){
 
   // --- 合照 ---------------------------------------------------------------------------------
   function* photo(){
-    const k=KNEEL,GAP=40;
-    const beside=id=>({x:k.x-2,y:k.y+(dogs.length>1?(id===IDS[0]?GAP:-GAP):GAP)});
-    for(const id of dogs)move(id,beside(id),Math.PI);
+    const k=PHOTO,GAP=34;
+    // Outside both knees, rumps towards him and noses a little outwards, so his hands find their backs.
+    const side=id=>dogs.length>1&&id===IDS[1]?1:-1;
+    const beside=id=>({x:k.x+11,y:k.y+side(id)*(GAP+(side(id)<0?10:1))});
+    for(const id of dogs)move(id,beside(id),side(id)*.55);
+    shot=null;
     yield* walk(k);
-    face=-Math.PI/2;shot=photoShot(k);lookAt={x:k.x-200,y:k.y};
-    for(const id of dogs)yield* go(id,beside(id),Math.PI);
+    face=Math.PI/2;shot=photoShot(k,dogs.length>1?0:-18);
+    lookAt={x:k.x+400,y:k.y};                  // far off, so the rig does not drop his chin to it
+    things?.light(world({x:shot.eye.x,y:shot.eye.z+60},150),world(k,60));
+    for(const id of dogs)yield* go(id,beside(id),side(id)*.55);
     const camera=world({x:shot.eye.x,y:shot.eye.z},shot.eye.y);
-    const look=()=>{for(const id of dogs)poses.set(id,{viewTarget:camera,excitement:.6});};
-    yield* during(.9,t=>{kneel=ramp(t/.9);look();});
-    // A hand on each back.
-    const hands=dogs.map(id=>({id,hand:pose(id).y<ctx.fpv.playOwner.y?right:left,at:new T.Vector3()}));
+    const look=w=>{gazeAt=camera;gazeW=ramp(w);for(const id of dogs)poses.set(id,{viewTarget:camera,excitement:.6});};
+    yield* during(.9,t=>{kneel=ramp(t/.9);look(t/.9);});
+    const hands=dogs.map(id=>({id,hand:pose(id).y>ctx.fpv.playOwner.y?right:left,at:new T.Vector3()}));
     const normal=new T.Vector3();
-    const rest=w=>{out.lean=.3*w;for(const h of hands){
-      rig.backPoint(rigOf(h.id),.12,h.at,normal);h.at.y-=.4;
+    const rest=w=>{out.lean=.14*w;for(const h of hands){
+      // On the side of its shoulders that is towards him, not on top of its head.
+      rig.backPoint(rigOf(h.id),.45,h.at,normal);h.at.y-=3;h.at.z-=(pose(h.id).y>k.y?1:-1)*6;
       reachTo(h.hand,h.at,w,'rest');touch('hand-back',h.hand,h.at,w);
     }};
     ctx.say?.('看鏡頭～');ticket?.progress('看鏡頭～');
-    yield* during(2,t=>{look();rest(ramp(t/1.1));});
+    yield* during(2,t=>{look(1);rest(ramp(t/1.1));});
     ctx.say?.('');ctx.snap?.();ticket?.progress('喀擦');
     freeze=1.8;
-    yield* during(.1,()=>{look();rest(1);});
-    yield* during(1,()=>{look();rest(1);});
-    yield* during(.5,t=>{look();rest(1-ramp(t/.5));});
-    poses.clear();
+    yield* during(.1,()=>{look(1);rest(1);});
+    yield* during(1,()=>{look(1);rest(1);});
+    yield* during(.5,t=>{look(1-t/.5);rest(1-ramp(t/.5));});
+    poses.clear();gazeAt=null;gazeW=0;
     yield* up();
+    things?.light(null);
   }
 
   // --- 收玩具 -------------------------------------------------------------------------------
@@ -524,6 +557,7 @@ export function createGames(ctx,rig,things=null){
 
   // One frame, after the dogs have been posed and before his body is.
   function tick(dt){
+    unturn();
     if(!run){
       const g=released.release(dt);
       if(g)ctx.fpv.setPlayActor({gesture:g});
@@ -541,6 +575,7 @@ export function createGames(ctx,rig,things=null){
       settle();
     }
     out.reaches.length=0;gaps.length=0;out.lean=0;
+    if(kind!=='hide')natural=false;
     const now=run;
     if(now.next(dt).done){started=false;return end('done');}
     if(run!==now){started=false;return;}
@@ -558,7 +593,31 @@ export function createGames(ctx,rig,things=null){
   }
   // After his body is posed: how far apart are the things that should be touching (cm).
   const tip=T?new T.Vector3():null,palms={};
+  function unturn(){for(const [bone,q] of turned)bone.quaternion.copy(q);turned.length=0;}
+  /** Turn his neck and head so the face points at `gazeAt`. */
+  function gaze(hand){
+    let root=hand;while(root?.parent&&root.name!=='avatar-rig')root=root.parent;
+    const head=root?.getObjectByName('Head'),neck=root?.getObjectByName('Neck');
+    if(!head||!neck)return;
+    // The scanned head is fitted so that its own +z is the way the face looks (owner_portrait.js).
+    const fit=root.getObjectByName('head-fit');
+    if(!gazeAt||!fit)return;
+    root.updateWorldMatrix(true,true);
+    const q=()=>new T.Quaternion();
+    const facing=new T.Vector3(0,0,1).applyQuaternion(fit.getWorldQuaternion(q())).applyQuaternion(head.getWorldQuaternion(q()).invert());
+    for(const [bone,part] of [[neck,.3],[head,1]]){
+      const now=facing.clone().applyQuaternion(head.getWorldQuaternion(q()));
+      const want=gazeAt.clone().sub(head.getWorldPosition(new T.Vector3())).normalize();
+      const turn=q().slerp(q().setFromUnitVectors(now,want),part*gazeW);
+      const world=turn.multiply(bone.getWorldQuaternion(q()));
+      turned.push([bone,bone.quaternion.clone()]);
+      bone.quaternion.copy(bone.parent.getWorldQuaternion(q()).invert().multiply(world));
+      bone.updateWorldMatrix(false,true);
+    }
+  }
   function measure(hand){
+    if(run&&kind==='photo')gaze(hand);
+    drawn=hand;
     for(const g of gaps){
       let from=null;
       if(g.a.mouth)from=mouth(g.a.mouth);
@@ -589,6 +648,16 @@ export function createGames(ctx,rig,things=null){
   };
 }
 
+/** 「等一下」 with no name asks both dogs when they are by him and nothing else is going on; else
+ * null, and the words mean what they meant before (nothing runs, nothing is stopped). */
+export function bareWait(text,{fpv,brain:b,groups,busy}){
+  if(!/^(?:等(?:一下下?|等)?|等待|wait)$/i.test(String(text).normalize('NFKC').trim().replace(/[?!。.,~]+$/,'')))return null;
+  const him=fpv.playOwner;
+  if(busy||!him||!b?.poses||b.guiding||fpv.ownerActivity||fpv.workoutState||fpv.walkPath)return null;
+  if(!IDS.every(id=>{const d=b.poses.find(p=>p.id===id);return d&&groups.get(id)?.visible!==false&&dist(d,him)<260;}))return null;
+  return {steps:[{kind:'wait',dog:2,label:'兩隻狗 → 等一下'}]};
+}
+
 // --- the page: treats, toys, basket, words on screen ------------------------------------------
 export function createThings(T,scene,cx,cy){
   const root=new T.Group();root.name='dog-game-things';root.userData.excludeFromAR=true;scene.add(root);
@@ -604,6 +673,7 @@ export function createThings(T,scene,cx,cy){
   for(const x of [-6,6])mesh(new T.SphereGeometry(2.4,10,8),mat(0xd9d2c0),toys[1]).position.x=x;
   mesh(new T.TorusGeometry(4.2,1.4,8,18),mat(0xd06a3a),toys[2]).rotation.x=Math.PI/2;
   mesh(new T.SphereGeometry(3.6,12,10),mat(0x6d7fc4),toys[3]).scale.set(1.5,.9,1);
+  const lamp=new T.DirectionalLight(0xfff0e0,1.1);lamp.visible=false;root.add(lamp,lamp.target);
   const basket=new T.Group();basket.visible=false;root.add(basket);
   const wicker=mat(0xc9a26a);
   mesh(new T.CylinderGeometry(13,11,13,20,1,true),wicker,basket).position.y=6.5;
@@ -617,6 +687,11 @@ export function createThings(T,scene,cx,cy){
       if(at==='hand')held.add(o);else{held.delete(o);if(at)o.position.copy(at);}
     },
     toy(i,at){toys[i].visible=!!at;if(at)toys[i].position.copy(at);},
+    /** A soft lamp from beside the lens, only for the picture, or his face stays in shadow. */
+    light(from,to){
+      lamp.visible=!!from;
+      if(from){lamp.position.copy(from);lamp.target.position.copy(to);lamp.target.updateMatrixWorld();}
+    },
     basket(p){basket.visible=!!p;if(p)basket.position.set(p.x-cx,0,p.y-cy);},
     follow(hand){
       if(!held.size||!hand)return;
@@ -667,6 +742,7 @@ export function installGames({T,host,scene,groups,cx,cy,fpv,play,care,brain}){
   return {
     games,run,
     command:(kind,dog)=>run(kind,dog===0||dog===1?[IDS[dog]]:IDS),
+    bare:text=>bareWait(text,{fpv,brain:brain(),groups,busy:games.active||!!play?.game?.phase||!!care?.care.active}),
     get active(){return games.active;},
     pose:id=>games.pose(id),
     frozen:dt=>games.frozen(dt),

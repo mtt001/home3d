@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGames,IDS,KNEEL,GAMES,PLACES} from './dog_games.js';
+import {createGames,bareWait,IDS,KNEEL,GAMES,PLACES} from './dog_games.js';
 import {parse} from './nl_grammar.js';
 
 const three=process.env.HOME3D_THREE_MODULE;
@@ -30,7 +30,7 @@ function world({settling=0,holding={},state='stand'}={}){
   const rig={pawWorld(r,leg,out){const hip=r.getObjectByName(leg);hip.updateWorldMatrix(true,false);return hip.localToWorld(out.set(0,-16,0));},
     liftPaw(r,leg,a){r.getObjectByName(leg).rotation.z+=1.4*a;},
     backPoint(r,t,out,n){r.localToWorld(out.set(13-27*t,32,0));n.set(0,1,0);return out;}};
-  const things={treats:[],toys:[],treat(i,at){this.treats[i]=at;},toy(i,at){this.toys[i]=at&&at.clone?.();},basket(){},reset(){this.treats.length=this.toys.length=0;},follow(){}};
+  const things={treats:[],toys:[],treat(i,at){this.treats[i]=at;},toy(i,at){this.toys[i]=at&&at.clone?.();},basket(){},light(){},reset(){this.treats.length=this.toys.length=0;},follow(){}};
   let n=1;
   const games=createGames({T,busy:()=>holding.busy||'',fpv,brain:()=>brain,groups,cx:0,cy:0,random:()=>(n=n*48271%2147483647)/2147483647,
     say:t=>{if(t)said.push(t);},snap:()=>shots++},rig,things);
@@ -157,4 +157,14 @@ test('from a workout or TV he finishes that first; from sleep time the dogs are 
 test('the games make no bark, and nothing but his command starts one (night rule)',async()=>{
   const source=await (await import('node:fs/promises')).readFile(new URL('./dog_games.js',import.meta.url),'utf8');
   assert.doesNotMatch(source,/bark\(|\.play\(\)|new Audio|voice\.|setInterval/);
+});
+
+test('「等一下」 with no name asks both dogs only when they are near and nothing is going on',()=>{
+  const near=IDS.map((id,i)=>({id,x:100+i*40,y:100})),groups=new Map();
+  const state=(over={})=>({fpv:{playOwner:{x:100,y:150}},brain:{poses:near},groups,busy:false,...over});
+  assert.deepEqual(bareWait('等一下',state()).steps[0],{kind:'wait',dog:2,label:'兩隻狗 → 等一下'});
+  assert.equal(bareWait('瑪吉等一下',state()),null,'named goes through the grammar');
+  for(const over of [{busy:true},{fpv:{playOwner:{x:100,y:150},workoutState:'running'}},{fpv:{playOwner:{x:100,y:150},ownerActivity:{}}},
+    {brain:{poses:near.map(p=>({...p,x:900}))}},{brain:{poses:near,guiding:true}}])
+    assert.equal(bareWait('等一下',state(over)),null);
 });
