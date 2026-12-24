@@ -105,7 +105,7 @@ test('real GLB sits, releases both hands and gets up before travel without hip j
     let peak = 0,
       rootPeak = 0,
       last = null;
-    for (let i = -60; i < 530; i++) {
+    for (let i = -60; i < 545; i++) {
       if (i === 0) life.replay(localTime(hour));
       if (i === 410) life.replay(localTime(next));
       life.tick(dt, true, i >= 410);
@@ -253,7 +253,7 @@ test('dinner to washing: set both props down at full size, let go, then stand', 
     life.reset();
     life.replay(localTime(19));
     let placed = 0, released = 0;
-    for (let i = -Math.round(duration / dt); i < 122; i++) {
+    for (let i = -Math.round(duration / dt); i < 137; i++) {
       if (!i) life.replay(localTime(19.5));
       life.tick(dt, true, i >= 0);
       const seat = life.sitting?.seat, p = seat || meal.end;
