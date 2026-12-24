@@ -5,7 +5,7 @@
 import {paddedBox, fan} from './living_finish.js?v=wood1';
 import {FLOOR_ITEMS, standing, furnished} from './rooms_floor.js';
 import {pantryCabinet, kitchenRack, fridgeFront, toolRail, drainShelf, rumpledQuilt, cornerPile,
-  dressingThings, laundryShelf} from './rooms_home.js';
+  dressingThings, laundryShelf, hallThings, greyTrolley} from './rooms_home.js';
 
 const materials = new WeakMap();      // THREE -> the one shared material
 const built = new Map();              // item id -> {key, geo}: reused while the size is the same, else disposed
@@ -93,11 +93,12 @@ function toilet(T, p, {w, d, h}) {
   p.add(new T.CylinderGeometry(rx * .9, rx * .9, 2, 24), white, 0, 41 + rz * .55, d / 2 - td - 2.2, Math.PI / 2 - .08, 0, 0, 1, 1, k * .72);  // raised lid
 }
 
-function futon(T, p, {w, d, h}) {
+// `q` collects the quilt thrown over the foot: a mesh of its own, put away while another quilt is out.
+function futon(T, p, {w, d, h}, q = p) {
   p.soft(w, h, d, 5, '#efeee9', 0, h / 2, 0);                                       // mattress
   p.soft(w * .56, 9, 34, 4.4, '#bdb9c9', 0, h + 3.6, -d / 2 + 25);                  // pillow
-  rumpledQuilt(T, p, {w, d, h});
-  p.soft(w * .3, 6, 30, 2.8, '#c9b9a4', w * .24, h + 2.4, d * .04, -.3);            // small cushion
+  rumpledQuilt(T, q, {w, d, h});
+  p.soft(18, 6, 24, 2.8, '#c9b9a4', w * .39, h + 2.6, -d / 2 + 14, -.2);             // small cushion, beside the pillow
 }
 
 function platform(T, p, {w, d, h}) {
@@ -303,13 +304,53 @@ export function makeRoomPhoto(T, g, f) {
   let entry = built.get(f.id);
   if (!entry || entry.key !== key || entry.T !== T) {
     entry?.geo.dispose();
-    const p = parts(T);
-    (isFan ? standingFan : BY_ID[f.id])(T, p, f);
-    entry = {key, T, geo: p.geometry()};
+    entry?.quilt?.dispose();
+    const p = parts(T), quilt = f.id === '和室-4' ? parts(T) : null;
+    (isFan ? standingFan : BY_ID[f.id])(T, p, f, quilt ?? undefined);
+    entry = {key, T, geo: p.geometry(), quilt: quilt?.geometry()};
     built.set(f.id, entry);
   }
   g.add(meshOf(T, entry.geo));
+  if (entry.quilt) {
+    const quilt = meshOf(T, entry.quilt);
+    quilt.name = 'futon-quilt';
+    quilt.raycast = () => {};           // the bed-making quilt lies on the mattress, not on this one
+    g.add(quilt);
+  }
   return true;
+}
+
+// One quilt at a time on the 和室 mattress: the thrown-back one is put away once he has made the bed (the made
+// quilt stays out). Called before each frame is drawn. His night's blanket is on the daybed, another bed.
+const quilts = new WeakMap();      // scene -> the made quilt, once found
+export function restQuilts(scene, activity) {
+  let seen = quilts.get(scene);
+  if (!seen) quilts.set(scene, seen = {tick: 0, made: null, thrown: null});
+  const find = (key, name) => {
+    let top = seen[key];
+    while (top?.parent) top = top.parent;
+    if (top !== scene) seen[key] = null;
+    // Looked for every frame while he makes the bed, otherwise now and then (the list is long).
+    if (!seen[key] && (activity === 'bed' || seen.tick % 40 === 0)) seen[key] = scene.getObjectByName(name) ?? null;
+    return seen[key];
+  };
+  const made = find('made', 'house-quilt'), thrown = find('thrown', 'futon-quilt');
+  seen.tick++;
+  if (thrown) thrown.visible = !made?.visible;
+}
+
+// Things fixed to a wall go with it: not drawn in front of a see-through outside wall or a lowered one.
+let wallsSolid = true;
+const hungShown = o => (o.userData.wallHung !== 'outside' || wallsSolid) && (globalThis.__wallF ?? 1) * 280 >= o.userData.top;
+export function showWallThings(scene, solid = wallsSolid) {
+  wallsSolid = solid;
+  scene.traverse(o => { if (o.userData.wallHung) o.visible = hungShown(o); });
+}
+function onWall(mesh, where, top) {
+  Object.assign(mesh.userData, {wallHung: where, top});
+  mesh.visible = hungShown(mesh);
+  mesh.raycast = () => {};
+  return mesh;
 }
 
 /* ---------- round 2: pieces the page already draws, merged into one mesh, plus what stands there ---------- */
@@ -519,7 +560,7 @@ const REFINE = {
   '餐廳-6': ['hutch', counterWater], '客廳-5': ['sidetable'], '臥室1-6': ['rack', cartClothes],
   '陽台-6': ['heater', heaterWall], '和室-1': ['wallcab', upperDoors],
   // Kitchen: nothing here stands where a scene puts its cups, pans or bowls.
-  '廚房-7': ['basecab', toolRail], '廚房-8': ['sink', drainShelf],
+  '廚房-7': ['basecab', toolRail, false, 'outside'], '廚房-8': ['sink', drainShelf, false, 'outside'],
   '廚房-12': ['rack', kitchenRack, true], '廚房-13': ['pantry', pantryCabinet, true], '廚房-14': ['fridge', fridgeFront],
   '臥室1-2': ['studydesk', dressingThings], '陽台-11': ['toolshelf', laundryShelf, true],
 };
@@ -542,7 +583,11 @@ export function refineRoomItem(T, g, f, {merge = true} = {}) {
     if (replaces) {                         // one mesh per shape, so the audit measures what is drawn
       for (const m of g.children.filter(plain)) { g.remove(m); m.geometry.dispose(); }
       spec[1](T, pieceByPiece(T, g), f);
-    } else if (spec[1]) { const p = parts(T); spec[1](T, p, f); g.add(meshOf(T, p.geometry())); }
+    } else if (spec[1]) {
+      const p = parts(T); spec[1](T, p, f);
+      const mesh = meshOf(T, p.geometry());
+      g.add(spec[3] ? onWall(mesh, spec[3], 150) : mesh);
+    }
     return true;
   }
   const meshes = g.children.filter(plain);
@@ -551,17 +596,19 @@ export function refineRoomItem(T, g, f, {merge = true} = {}) {
   let entry = built.get(f.id);
   if (!entry || entry.key !== key || entry.T !== T) {
     entry?.geo.dispose();
-    const p = parts(T);
+    entry?.hung?.dispose();
+    const p = parts(T), wall = spec[3] ? parts(T) : null;
     for (const m of replaces ? [] : meshes) {
       m.updateMatrix();
       p.add(m.geometry.clone().applyMatrix4(m.matrix), '#' + m.material.color.getHexString());
     }
-    spec[1]?.(T, p, f);
-    entry = {key, T, geo: p.geometry()};
+    spec[1]?.(T, wall ?? p, f);
+    entry = {key, T, geo: p.geometry(), hung: wall?.geometry()};
     built.set(f.id, entry);
   }
   for (const m of meshes) { g.remove(m); m.geometry.dispose(); }
   g.add(meshOf(T, entry.geo));
+  if (entry.hung) g.add(onWall(meshOf(T, entry.hung), spec[3], 150));
   return true;
 }
 
@@ -592,6 +639,7 @@ const DRAW = {
     for (let k = 0; k < 4; k++) p.box(.6, 20, .6, '#d9d8d2', x, 23, z - 3.4, 0, 0, k * Math.PI / 4);
     p.cyl(4, 4, 5, '#f1f0eb', x, 23, z, 12, Math.PI / 2);
   },
+  'room-trolley': greyTrolley,
   'room-stool': (T, p, x, z) => {
     for (const a of [-1, 1]) for (const b of [-1, 1]) p.box(2.4, 34, 2.4, '#9a6a3c', x + a * 10, 17, z + b * 10);
     p.box(23, 1.6, 23, '#9a6a3c', x, 14, z);
@@ -616,7 +664,15 @@ function floorGeometry(T, cx, cy, items) {
   for (const item of items ? standing(items) : FLOOR_ITEMS) DRAW[item.id](T, p, item.x - cx, item.y - cy);
   return p.geometry();
 }
-const fixed = {floor: null, tv: null, plants: null};
+const fixed = {floor: null, tv: null, plants: null, hall: null};
+// The wall between the kitchen door and the dining room, on the hall side (plan cm).
+export function hallWall(T, cx, cy) {
+  const p = parts(T);
+  hallThings(T, p, 468.5 - cx, 513.3 - cy);
+  const mesh = onWall(meshOf(T, p.geometry()), 'inside', 197);
+  mesh.name = 'hall wall things';
+  return mesh;
+}
 const floorState = items => `${furnished(items)}:${standing(items).map(i => i.id).join()}`;
 export function floorMats(T, cx, cy) {
   const mesh = meshOf(T, floorGeometry(T, cx, cy));

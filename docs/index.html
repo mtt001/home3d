@@ -1238,6 +1238,7 @@ for (const r of M.rooms) {
   m.receiveShadow = true; scene.add(m);
 }
 scene.add(roomsPhoto.floorMats(THREE,cx,cy));
+scene.add(roomsPhoto.hallWall(THREE,cx,cy));
 // A single inward-facing cap for walk mode. The open cutaway is unchanged.
 const roomCeiling=new THREE.Mesh(new THREE.ShapeGeometry(M.rooms
   .filter(r=>r.name!=='後陽台')
@@ -1351,7 +1352,7 @@ for (const w of M.walls) {
   if (joinsEntry(w,entryOpening)) entryMeshes.push(mesh);
   scene.add(mesh); wallMeshes.push(mesh);
 }
-function setWallScale(f) { globalThis.__wallF = f; globalThis.__refitFurn?.(); for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } globalThis.__scaleOpenings?.(f); neighborUnits?.setWallScale(f); }
+function setWallScale(f) { globalThis.__wallF = f; globalThis.__refitFurn?.(); for (const m of wallMeshes) { const h = m.userData.h < 200 ? m.userData.h : m.userData.h*f; m.scale.y = h; m.position.y = h/2; } globalThis.__scaleOpenings?.(f); roomsPhoto.showWallThings(scene); neighborUnits?.setWallScale(f); }
 // Extend the existing L-wall pier from x=659.2 to x=668, forming the narrow
 // room-facing return without covering the window glass. Treat it as wall.
 const pierExtension = new THREE.Mesh(new THREE.BoxGeometry(8.8,1,27),wallMat);
@@ -3670,6 +3671,7 @@ function loop(now=0, frame=null) {
 const streetHidden=[];
 const nightRestore=[];
 function renderFrame(xrPresenting){
+  roomsPhoto.restQuilts(scene,fpv.ownerActivity?.id);
   if (!xrSession.isPresenting() && fpvCardboard.render()) {
     // Cardboard has rendered both eyes; keep the animation loop lifecycle intact.
   } else {
@@ -3793,6 +3795,7 @@ function setExteriorWallsTransparent(enabled) {
 }
 function syncWalkWalls(){
   const enabled=exteriorWallsTransparent&&!globalThis.__fpvActive;
+  roomsPhoto.showWallThings(scene,!enabled);
   for (const [mesh, state] of exteriorWallMaterials) {
     state.isolated.opacity = enabled ? 0.18 : 1;
     state.isolated.transparent = enabled;

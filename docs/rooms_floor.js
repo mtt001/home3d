@@ -7,6 +7,7 @@ export const FLOOR_ITEMS = Object.freeze([
   piece('room-corner', '客廳-5', 689, 19, 38, 30, 98),     // cabinet, stool, bowl and clip lamp left of the street window
   piece('room-fan', '狗食-1', 320, 505, 22, 20, 34),       // small floor fan by the fixed kitchen panel
   piece('room-stool', '浴廁-2', 249, 400, 26, 26, 47),     // low stool with folded cloth beside the bathroom door
+  piece('room-trolley', '餐廳-5', 588, 662, 46, 34, 84),   // the second grey trolley, between stroller and desk
 ]);
 
 const shown = f => f.visible !== false && !f.hidden;
