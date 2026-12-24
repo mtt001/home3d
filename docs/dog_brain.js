@@ -578,8 +578,9 @@ export function makeDogBrain(model, items, options={}) {
     const lead=a.play?.behind&&a.pathIndex<a.path.length&&agents.find(b=>b!==a&&b.item.id===a.play.behind);
     if(lead)return trail(a,lead,dt);
     a.ease=undefined;
-    // In at the gate is its own lane, 39 cm beside the other dog's: nothing to wait for there.
-    if(a.goal?.entry&&Math.hypot(a.item.x-a.goal.entry.x,a.item.y-a.goal.entry.y)<32){a.blocked=0;return 1;}
+    // Going in beside a dog already at its bowl: the two lanes are 39 cm apart, so there is nothing to wait for.
+    if(a.goal?.entry&&a.pathIndex<a.path.length&&atGate(a.path[a.path.length-1])&&Math.hypot(a.item.x-a.goal.entry.x,a.item.y-a.goal.entry.y)<46&&
+       agents.some(b=>b!==a&&atGate(b.item))){a.blocked=0;return 1;}
     // Two dogs landed in one another can hold each other for ever: after three
     // seconds on the same spot a walking dog pushes through for two.
     if(!(a.clock-a.wayAt<.3)||Math.abs(a.item.x-a.stillX)+Math.abs(a.item.y-a.stillY)>30){a.stillX=a.item.x;a.stillY=a.item.y;a.stillAt=a.clock;}
@@ -671,19 +672,34 @@ export function makeDogBrain(model, items, options={}) {
   // The gate's own two bowls (index.html draws them) sit just inside its front panel, and the gate is
   // open on the other side. A dog walks in there and stops with its muzzle over its bowl: 瑪吉 and 莎拉
   // side by side, angled a little apart. `entry` is the way in; the grid does not cover the inside.
-  const BOWL_REACH=25,BOWL_SPLAY=6;
+  // BOWL_CLEAR: how far before the open side the way in starts, and where a dog has backed to when it turns.
+  const BOWL_REACH=29,BOWL_SPLAY=6,BOWL_CLEAR=6;
   function bowlFor(id){
     const agent=agents.find(a=>a.item.id===id);
     const gate=nav.active.find(f=>f.category==='doggate');
     if(!agent||!gate)return null;
     const side=agent.index%2?1:-1,x=(side<0?-13:14)+side*BOWL_SPLAY,y=gate.d/2-14;
     const bowl=itemPoint(gate,side<0?-13:14,y),deep=Math.sqrt(BOWL_REACH**2-BOWL_SPLAY**2);
-    const entry=itemPoint(gate,x,-gate.d/2-6),point={...itemPoint(gate,x,y-deep),entry};
+    const entry=itemPoint(gate,x,-gate.d/2-BOWL_CLEAR),point={...itemPoint(gate,x,y-deep),entry};
     if(!findPath(agent.item,entry).length&&Math.hypot(agent.item.x-entry.x,agent.item.y-entry.y)>60)return null;
     return {point,heading:Math.atan2(bowl.y-point.y,bowl.x-point.x)};
   }
   // Already inside (at its bowl), it only steps to the spot; otherwise round to the open side and in.
   const atGate=p=>nav.active.some(f=>f.category==='doggate'&&pointInItem(p.x,p.y,f,0));
+  function backOut(a){
+    if(!atGate(a.item)){a.docked=false;return;}
+    // Only a dog that went in to its bowl is between the sides.
+    if(a.goal?.entry)a.docked=true;
+    if(!a.docked||!a.path[a.pathIndex]||a.path[a.pathIndex].back)return;
+    const last=a.path[a.path.length-1];
+    if(atGate(last))return;
+    const gate=nav.active.find(f=>f.category==='doggate'),in_=itemPoint(gate,0,1),dx=in_.x-gate.x,dy=in_.y-gate.y;
+    // Straight out along its own lane, to where the whole dog is clear.
+    const deep=(a.item.x-gate.x)*dx+(a.item.y-gate.y)*dy+gate.d/2+BOWL_CLEAR;
+    const out={x:a.item.x-dx*deep,y:a.item.y-dy*deep,back:true};
+    a.path=[out,...findPath(out,last).slice(1)];a.pathIndex=0;
+    if(a.path.length<2)a.path.push({x:last.x,y:last.y});
+  }
   function bowlPath(agent,point,keepOut){
     const inside=atGate(agent.item);
     return inside?[{x:point.x,y:point.y}]:[...findPath(agent.item,point.entry,keepOut),point.entry,{x:point.x,y:point.y}];
@@ -1426,9 +1442,12 @@ export function makeDogBrain(model, items, options={}) {
           a.acceleration=((a.speed>0?a.acceleration:0)||0)*Math.exp(-dt*13)+want*(1-Math.exp(-dt*13));
           a.speed=clamp(a.speed+a.acceleration*dt,0,Math.max(a.speed,a.speedTarget));
         }else a.speed += (a.speedTarget - a.speed) * Math.min(1, dt * 2.8);
+        // There is no room to turn round between the gate's sides: back straight out first.
+        backOut(a);
         // Pivot before a sharp reversal (especially after picking up the ball).
         const next=a.path[a.pathIndex];
-        if(a.play&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
+        if(next?.back)a.speed=Math.min(a.speed,26);
+        if(a.play&&!next?.back&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
           const angle=wrap(Math.atan2(next.y-a.item.y,next.x-a.item.x)-(a.item.angle||0));
           if(Math.abs(angle)>.82){
             a.item.angle=wrap((a.item.angle||0)+clamp(angle,-dt*6,dt*6));a.speed=0;
@@ -1452,7 +1471,7 @@ export function makeDogBrain(model, items, options={}) {
             const limit=Math.min(steering,(a.state==='chase'?4:3)*dt);
             const delta=clamp(expressive?turn*(1-Math.exp(-dt*14)):turn,-limit,limit);
             steering-=Math.abs(delta);
-            a.item.angle=wrap((a.item.angle||0)+delta);
+            if(!p?.back)a.item.angle=wrap((a.item.angle||0)+delta);
             a.item.x += (p.x - a.item.x) * step / d; a.item.y += (p.y - a.item.y) * step / d;
           }
           remaining -= step;
@@ -1472,7 +1491,7 @@ export function makeDogBrain(model, items, options={}) {
       }
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
-      pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1) : 0; pose.state = a.blocked>.2&&a.pathIndex<a.path.length&&!a.speed?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
+      pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1) : 0; if(a.path[a.pathIndex]?.back)pose.speed=Math.min(pose.speed,6); pose.state = a.blocked>.2&&a.pathIndex<a.path.length&&!a.speed?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
       family.pose(a,pose,dt);
       // The gate's bowls hang 15 cm up: the head stays at bowl height and nods into it, the feet stand.
       if(pose.state==='eat'&&!a.play?.watchFetch&&atGate(a.item))pose.mealBite={pitch:-.4+.07*Math.sin(a.clock*5+a.index*2),drop:2+Math.sin(a.clock*10+a.index*2)*.8};
