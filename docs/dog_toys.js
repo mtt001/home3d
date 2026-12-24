@@ -93,7 +93,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
   const boxes=obstacles(brain.toyGrid);
   let phase='',age=0,time=0,next=0,carrier,stolen=false,force=0,last=85;
   let flank,cast=null,delivery=null,missed=false,front=null;
-  let careful,lastCareful=false;   // 莎拉 after this throw (dog_traits.js)
+  let careful,lastCareful=0;   // 莎拉 after this throw (dog_traits.js)
   let toy=null,looseEnd=null,won=false;
   const enter=s=>{phase=s;age=0;next=0;};
   const stop=()=>{
@@ -210,31 +210,43 @@ export function game(brain,random=Math.random,cue=()=>{}){
         follow(toy,{x:slot.x,y:slot.y,h:30},dt,12,280);
       }else advanceToy(toy,boxes,dt);
       if(careful===undefined){
-        const m=Traits.manners;
-        careful=!rope&&m&&!lastCareful&&dogs.length===2&&dogs.some(d=>d.id==='狗-2')&&random()<m.ballWatchChance?
-          {id:'狗-2',cut:random()<m.cutChance}:null;
-        lastCareful=!!careful;
+        const m=Traits.manners,r=m&&!rope&&dogs.length===2&&dogs.some(d=>d.id==='狗-2')?random():1;
+        let how=r<m?.ballCut?'cut':r<m?.ballCut+m?.ballWatch?'watch':r<m?.ballCut+m?.ballWatch+m?.ballHang?'hang':null;
+        // A cut or a long look, not three throws running.
+        if(how==='cut'||how==='watch'){if(lastCareful>=2)how='hang';}
+        lastCareful=how==='cut'||how==='watch'?lastCareful+1:0;
+        careful=how&&{id:'狗-2',how};
       }
-      const waiting=d=>d.id===careful?.id&&age<Traits.manners.ballWatchSeconds;
+      const waiting=d=>d.id===careful?.id&&careful.how!=='hang'&&
+        age<(careful.how==='cut'?Traits.manners.cutSeconds:Traits.manners.ballWatchSeconds);
       if(next<=0){
         // Whoever is clearly nearer runs in front; the other does not run through.
         const nearer=[...dogs].sort((a,b)=>dist(a,toy)-dist(b,toy))[0];
         const held=dogs.find(d=>d.id===front);
         if(!held||nearer&&dist(nearer,toy)<dist(held,toy)-25)front=nearer?.id;
+        // Nobody queues behind a dog that is still standing there looking.
+        const gone=dogs.find(d=>!waiting(d));
+        if(gone&&waiting(dogs.find(d=>d.id===front)??gone))front=gone.id;
         for(const d of dogs){
           const outside=d.id===flank?.id&&dogs.length===2&&time<4;
           let goal=outside?lane(toy,d,60):toy;
           if(waiting(d)){brain.playConsider?.(d.id,angle(d,toy));continue;}
           // Heading it off: aim where the ball is going, if a dog can stand there.
-          if(d.id===careful?.id&&careful.cut){
+          if(d.id===careful?.id&&careful.how==='cut'){
             const ahead=brain.playPoint({x:toy.x+toy.vx*.5,y:toy.y+toy.vy*.5});
             if(ahead&&dist(ahead,toy)<120)goal=ahead;
+          }
+          // Leaving it to the other one for a while: stop a length short of the ball.
+          if(d.id===careful?.id&&careful.how==='hang'&&dist(d,toy)<80){
+            brain.playHold(d.id,angle(d,toy));continue;
           }
           brain.playMove(d.id,goal,115+Traits.personality?.(d.id).energy*52,{behind:d.id===front?null:front});
         }
         next=.36;
       }
-      const winner=dogs.sort((a,b)=>dist(a,toy)-dist(b,toy))[0];
+      // A dog hanging back leaves this one to the other, however it rolls.
+      const winner=dogs.filter(d=>!(d.id===careful?.id&&careful.how==='hang'))
+        .sort((a,b)=>dist(a,toy)-dist(b,toy))[0];
       if(!winner||dist(winner,toy)>38||toy.h>42||Math.hypot(toy.vx,toy.vy)>155)return;
       carrier=winner.id;
       for(const d of dogs){
@@ -316,7 +328,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
       return phase==='drop'?clamp((1.8-age)/.35,0,1):1;
     },
     get looseEnd(){return looseEnd;},get phase(){return phase;},get toy(){return toy;},
-    get carrier(){return carrier;},get force(){return force;},get fetched(){return won;}};
+    get carrier(){return carrier;},get careful(){return careful;},get force(){return force;},get fetched(){return won;}};
 }
 
 // The view maps these plan-space targets to the same local wrist solver
