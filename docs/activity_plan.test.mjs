@@ -140,6 +140,14 @@ test('a household scene is finished after one round of its script',()=>{
   h.fpv.ownerActivity={id:'wash',t:14.2};h.run(2);assert.equal(h.live.length,2);
 });
 
+test('a meal that goes on to the washing-up is a finished meal',()=>{
+  const h=house();
+  h.say('先吃飯再看電視');
+  h.fpv.ownerScene='eat';h.live[0].t.done();h.run(1);
+  h.fpv.ownerActivity={id:'eat',t:39.8};h.run(1);
+  h.fpv.ownerScene='wash';h.fpv.ownerActivity={id:'wash',t:.1};h.run(3);
+  assert.equal(h.live.length,2,'television follows');
+});
 test('walk is one step up to the end of the care at the door',()=>{
   const h=house(),body=new Set();
   globalThis.document={body:{classList:{contains:c=>body.has(c)}},documentElement:{dataset:{home3dDrawn:'1'}}};

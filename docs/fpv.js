@@ -668,7 +668,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       stop:()=>wanderPlay?.stop()
     }
   }});
-  const house=houseLife();
+  const house=houseLife({host});
   const life=createLife({host,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
     done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
