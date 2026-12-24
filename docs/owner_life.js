@@ -40,6 +40,8 @@ export function storyAt(ms=Date.now()){
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
+// Seconds he takes to get up from a seat before he walks off (avatar_rig.js SIT_TIME).
+const RISE=.92;
 const offset=(p,s,f,yaw=p.yaw)=>({x:p.x+s*Math.cos(yaw)+f*Math.sin(yaw),y:p.y+s*Math.sin(yaw)-f*Math.cos(yaw)});
 const toward=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);
 
@@ -179,8 +181,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     return {dx:drift.dx+(now?.dx??0),dy:drift.dy+(now?.dy??0),feet:now?.feet??null};
   }
   // The seat he is on, or has not yet left.
-  const seatedOn=()=>current?.seat&&elapsed>0?current:current&&keep&&(stay||depart>.72&&fade>0)&&last?.seat?last:
-    !current&&depart>.72&&fade>0?up:null;
+  const seatedOn=()=>current?.seat&&elapsed>0?current:current&&keep&&(stay||depart>RISE&&fade>0)&&last?.seat?last:
+    !current&&depart>RISE&&fade>0?up:null;
   // Once down, the body belongs to the seat; only a step still in progress is left to close.
   function leave(){
     if(entry&&!(elapsed>0)&&!stay){const now=entering();drift={dx:drift.dx+now.dx,dy:drift.dy+now.dy};}
@@ -206,7 +208,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   function halt(stow){
     idle=0;asked=null;
     if(!current)return;
-    if(choreograph&&elapsed>0)depart=fade/fadeOut(current)+(current.seat ? .72 : 0);
+    if(choreograph&&elapsed>0)depart=fade/fadeOut(current)+(current.seat ? RISE : 0);
     // Remote in hand: he puts it back before he gets up.
     if(stow&&choreograph&&elapsed>0&&current.seat&&stowRemote())up=current;
     if(choreograph)leave();
@@ -234,7 +236,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     // Already on this seat: put the last thing down and carry on without getting up.
     stay=!continuous&&choreograph&&!!on&&on.id!=='sleep'&&!!current.seat&&!current.path?.length&&
       distance(on.seat,current.seat)<1;
-    if(stay)depart=Math.max(0,depart-.72);
+    if(stay)depart=Math.max(0,depart-RISE);
     // Only extend an automatic transition. Direct user input can still
     // interrupt a meal without waiting for the table choreography.
     if(depart>0&&atCounter(last)&&!last.coffeeExit){

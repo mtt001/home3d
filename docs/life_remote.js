@@ -107,12 +107,14 @@ export function makeRemote(T, { right, root, head, box, cup, mesh, base }) {
   return (pose, points, arms) => {
     const { t, weight } = pose,
       beat = t % 10;
-    const aim = pulse(beat, 3.2, 7.14, 1.17),
-      check = pulse(beat, 1.23, 4.72, 1.04);
+    // He picks a programme, then only now and then points at the set again: otherwise the handset rests on his lap.
+    const picking = Math.floor(t / 10) % 4 === 0 ? 1 : 0;
+    const aim = picking * pulse(beat, 3.2, 7.14, 1.17),
+      check = picking * pulse(beat, 1.23, 4.72, 1.04);
     const parked = onSofa(pose);
     const clock = parked ? remoteClock(pose) : 1.55;
     const lifted = smooth((clock - 0.83) / 0.72);
-    const press = pulse(beat, 4.85, 5.62, 0.24) * smooth((clock - 1.3) / 0.25);
+    const press = picking * pulse(beat, 4.85, 5.62, 0.24) * smooth((clock - 1.3) / 0.25);
     if (parked && !tray) tray = armrest(T, base, mesh, box);
     if (tray) tray.visible = !!parked;
 
@@ -127,8 +129,8 @@ export function makeRemote(T, { right, root, head, box, cup, mesh, base }) {
     // toward the offset 4C screen. Keep the neutral reach without a TV.
     const target = (points[1] = [
       15 - (tv?.getWorldPosition ? 14 : 3) * aim,
-      19 + (tv?.getWorldPosition ? 17 : 19) * aim + 4 * check,
-      76 + 20 * aim + 7 * check,
+      17 + (tv?.getWorldPosition ? 19 : 21) * aim + 4 * check,
+      67 + 29 * aim + 7 * check,
     ]);
     wrist.set(target[0], target[2] - root.position.y, -target[1]);
     // First aim from the wrist, then correct for the off-centre grip.

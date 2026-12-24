@@ -1022,6 +1022,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const raise = (PELVIS_RAISE + STAND_RAISE * stand * smooth01(clampNumber(idle, 0, 1))) * unit;
     if (level > 0.05 && drop < -raise) model.position.y += clampNumber((-raise - drop) * 0.25, 0, 0.6 * unit) / unit;
     drop = clampNumber(drop, -raise * (1 - seatedWeight), 1e3);
+    // Half on a seat, a shoe out of reach must not pull the pelvis down through it.
+    if (drop > 0) drop *= 1 - smooth01(seatedWeight * 2);
     if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
         handover('clip', w, unit, clock);
         solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
@@ -1561,7 +1563,18 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     held.w = seatedWeight > 0.001 ? Math.max(0, held.w - dt * 5) : 0;
   }
 
-  return { apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, spine, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, story: (seconds, snap) => { hand.story = seconds; hand.snap = snap; }, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
+  // Bend the knees: the pelvis goes down `cm` over both shoes where they are.
+  function stoop(cm) {
+    if (!ready || !(cm > 0.05)) return;
+    root.updateMatrixWorld(true);
+    for (const l of leg) l.target.setFromMatrixPosition(l.foot.matrixWorld);
+    vTmp.setFromMatrixPosition(bodyBone.matrixWorld).y -= cm;
+    bodyBone.position.copy(bodyBone.parent.worldToLocal(vTmp));
+    bodyBone.updateMatrixWorld(true);
+    solveLegs(1, 0, 0);
+    root.updateMatrixWorld(true);
+  }
+  return { stoop, apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, spine, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, story: (seconds, snap) => { hand.story = seconds; hand.snap = snap; }, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }
 
 /**
@@ -1603,7 +1616,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let xmas = null, xmasLook = 0;
   let ease = null, heard = 0, lastFacing = 0, stillX = 0, stillZ = 0;
   const gestureAt = new THREE.Vector3(), gestureTo = new THREE.Vector3();
-  let seatedBefore = null, seatLeanT = 9;
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
@@ -1629,7 +1641,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
   // Sitting down and standing up ease over SIT_TIME seconds: the hips, the clip crossfade, the leg and hand
   // poses and the slide from where he stood onto the seat all follow the same eased 0..1 weight.
-  const SIT_TIME = 0.7, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
+  const SIT_TIME = 0.9, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
   // Bodyweight exercise (R6): last pose asked for, and how much of it is applied (fades in and out over EXERCISE_FADE).
   const exLast = makePose(), exTarget = new THREE.Vector3(), exHandQ = new THREE.Quaternion(), exHandM = new THREE.Matrix4();
   const exSide = new THREE.Vector3(), exD = new THREE.Vector3(), exN = new THREE.Vector3(), exBend = new THREE.Vector3(), exThigh = new THREE.Vector3();
@@ -1814,6 +1826,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           cacheFootVertices(model);
           gait = createAvatarGait({ THREE, model, bones, root });
           if(gait.ready)playPose=createPlayPose(THREE,root,gait.parts,gait);
+          if(playPose?.arms)playPose.arms.stoop=gait.stoop;
           if (gltf.animations?.length) {
             mixer = new THREE.AnimationMixer(model);
             const named = gltf.animations.map((clip) => [clip.name.toLowerCase(), mixer.clipAction(clip)]);
@@ -2225,11 +2238,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     secondary?.(dtStep,lookAhead,drive,Math.sin(TAU*gaitState.cycle)*gaitState.walkW);
     Motion.stepGaze(gaze, targetYaw, targetPitch, gazeDt);
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
-    // Sitting down / standing up: the torso leans into the move (weight transfer) before the hips follow.
-    if (seatedBefore !== null && Boolean(seated) !== seatedBefore) seatLeanT = 0;
-    seatedBefore = Boolean(seated);
-    seatLeanT += gazeDt;
-    const seatLean = Math.sin(Math.PI * clampNumber(seatLeanT / 1.0, 0, 1)) * 0.2;
+    // Sitting down / standing up: the trunk goes forward over the feet, most at half way, then comes upright.
+    const seatLean = Math.sin(Math.PI * sitT) * 0.5;
     if (focusBone) {
       const changes = [];
       const addGaze = (bone, yawPart, pitchPart) => {

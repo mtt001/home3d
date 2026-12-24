@@ -156,7 +156,9 @@ export function houseRig(T, k) {
       if (hands <= 0) return;
       // Bend to what is low; straighten as it comes up.
       const low2 = clamp((95 - spot.h) / 50) * (1 - beat.held) * hands;
-      k.turnBody(k.spine, v(1, 0, 0), -0.6 * low2);
+      // Knees first, the back less: not a straight-legged fold.
+      arms.stoop?.(16 * low2);
+      k.turnBody(k.spine, v(1, 0, 0), -0.48 * low2);
       for (const [side, s, f, h] of GRIPS[name]) {
         at.copy(thing.position).add(b.set(s, h, -f));
         k.reach(side, at, side === 'R' ? k.wrapR : k.wrapL, hands, { relax: 0.35, tuck: 0.3 * hands });

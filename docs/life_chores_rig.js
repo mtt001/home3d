@@ -145,7 +145,10 @@ export function houseChores(T, k) {
   }
   function bend(height, weight) {
     const low = clamp((118 - height) / 70) * weight;
-    if (low > 0) k.turnBody(k.spine, FORWARD, -0.95 * low);
+    if (low > 0) {
+      k.arms.stoop?.(18 * low);
+      k.turnBody(k.spine, FORWARD, -0.75 * low);
+    }
   }
 
   // ---- the wash ----
