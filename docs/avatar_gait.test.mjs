@@ -135,3 +135,14 @@ test('gait layer costs well under 0.2 ms per frame', { skip: skip || (process.en
   }
   assert.ok(ms < 0.2, `${ms.toFixed(3)} ms per frame (includes clip evaluation)`);
 });
+
+test('with both leads in one hand the other arm swings, and the lead hand stays quiet', { skip }, async () => {
+  const { pose, world } = await rig();
+  const range = (state, hand) => {
+    const values = [];
+    for (let i = 0; i < 24; i++) { pose('Man_Walk', i / 24, { ...state, floor: 0.16 }); values.push(world('palm' + hand).z - world('hips').z); }
+    return Math.max(...values) - Math.min(...values);
+  };
+  const state = { ...walking, hold: [1, 0], carried: [1, 0] };
+  assert.ok(range(state, 'r') > 2.5 * range(state, 'l'));
+});
