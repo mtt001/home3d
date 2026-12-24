@@ -45,7 +45,8 @@ test('he rests with a slight smile and keeps most of it through a hard stretch',
   assert.ok(portraitExpression() > .6 && portraitExpression() < .75, 'resting, not a grin');
   assert.ok(portraitExpression(0, 0, 1) > .5, 'effort does not turn him stern');
   assert.ok(portraitExpression(1, 0, 0) > portraitExpression(), 'play brightens him');
-  assert.ok(portraitExpression(1, 1, 0) <= 1);
+  // A dog or the camera gets a real smile, past the scan's own, but never a grin (owner 12/24).
+  assert.ok(portraitExpression(1, 0, 0) > 1.15 && portraitExpression(1, 1, 0) <= 1.3);
 });
 
 test('his skin follows the light of the room and is no darker than his hands (owner 12/22)',{skip},async t=>{

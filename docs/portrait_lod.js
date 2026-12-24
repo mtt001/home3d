@@ -11,12 +11,39 @@ const CAP=89661;          // vertices below this are skin, brows, ears and the s
 export const LOCKS=89369;
 
 export const EYE={x:.176,y:.122,rx:.085,ry:.033};
+// The front of the face, where a turned triangle shows as a dark speck or smudge: eyes, nostrils, mouth.
+export const onFace=(g,i)=>g.attributes.aDetail.getW(i)>.9&&Math.abs(g.attributes.position.getX(i))<.32
+  &&g.attributes.position.getZ(i)>.24&&g.attributes.position.getY(i)>-.34&&g.attributes.position.getY(i)<.22;
+// Smile strengths a triangle must survive (0 none, .74 at rest, 1.3 the most), with the lids as the shader
+// holds them then: wide at rest, narrowed by a big smile.
+export const SMILES=[[0,1],[.74,1],[1,.53],[1.3,.1]];
+// Does this triangle face away from the normals of its own corners at any of those?
+export function turned(g,a,b,c){
+  const P=g.attributes.position.array,N=g.attributes.normal.array,S=g.attributes.aSmile.array,L=g.attributes.aBlink.array;
+  a*=3;b*=3;c*=3;
+  const nx=N[a]+N[b]+N[c],ny=N[a+1]+N[b+1]+N[c+1],nz=N[a+2]+N[b+2]+N[c+2];
+  const ea=1-.11*Math.max(-1,Math.min(1,P[a]/.05)),eb=1-.11*Math.max(-1,Math.min(1,P[b]/.05)),ec=1-.11*Math.max(-1,Math.min(1,P[c]/.05));
+  const wa=P[a]>0?-.26:-.18,wb=P[b]>0?-.26:-.18,wc=P[c]>0?-.26:-.18;
+  for(let k=0;k<SMILES.length;k++){
+    const smile=SMILES[k][0],wide=SMILES[k][1];
+    const x=P[a]+S[a]*smile*ea+L[a]*wa*wide,y=P[a+1]+S[a+1]*smile*ea+L[a+1]*wa*wide,z=P[a+2]+S[a+2]*smile*ea+L[a+2]*wa*wide;
+    const ux=P[b]+S[b]*smile*eb+L[b]*wb*wide-x,uy=P[b+1]+S[b+1]*smile*eb+L[b+1]*wb*wide-y,uz=P[b+2]+S[b+2]*smile*eb+L[b+2]*wb*wide-z;
+    const vx=P[c]+S[c]*smile*ec+L[c]*wc*wide-x,vy=P[c+1]+S[c+1]*smile*ec+L[c+1]*wc*wide-y,vz=P[c+2]+S[c+2]*smile*ec+L[c+2]*wc*wide-z;
+    const fx=uy*vz-uz*vy,fy=uz*vx-ux*vz,fz=ux*vy-uy*vx;
+    if(fx*fx+fy*fy+fz*fz>1e-14&&fx*nx+fy*ny+fz*nz<0)return true;
+  }
+  return false;
+}
 // Merge vertices that share a small cell; keep the first one of each as it is.
 export function simplify(g,index,cell){
   const p=g.attributes.position,d=g.attributes.aDetail,to=new Int32Array(p.count).fill(-1),cells=new Map(),out=[];
+  // The corners of the face's own triangles stay where they are.
+  const held=new Uint8Array(p.count);
+  for(let i=0;i<index.length;i+=3)if(onFace(g,index[i])||onFace(g,index[i+1])||onFace(g,index[i+2]))held[index[i]]=held[index[i+1]]=held[index[i+2]]=1;
   const pick=i=>{
     let v=to[i];
     if(v>=0)return v;
+    if(held[i])return to[i]=i;
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i),w=d.getW(i);
     // Eyes and mouth keep twice the resolution of the rest. Skin never joins hair.
     const face=w>.9&&z>.24&&y<.2&&y>-.32&&Math.abs(x)<.28;
@@ -39,6 +66,89 @@ export function simplify(g,index,cell){
   return out;
 }
 
+// The face is thinned by joining one point onto a neighbour, never where that would turn a triangle over (at
+// rest or at any smile) or open a hole. Clustering it turned hundreds round the mouth, nose and eyes, which
+// showed as smudges at the distance the rooms are seen from. A point keeps its own near-level normal.
+function faceThinner(g,index){
+  const p=g.attributes.position,d=g.attributes.aDetail,face=new Uint8Array(p.count),weld=new Map(),same=new Int32Array(p.count);
+  const tri=[],around=new Map(),list=[];
+  for(const i of index){
+    if(face[i])continue;
+    face[i]=onFace(g,i)?1:2;
+    // The scan repeats some points: joined as one, or thinning one of the pair would tear the skin.
+    const key=Math.round(p.getX(i)*1e5)+','+Math.round(p.getY(i)*1e5)+','+Math.round(p.getZ(i)*1e5);
+    same[i]=weld.get(key)??i;
+    if(same[i]===i)weld.set(key,i);
+  }
+  const of=v=>around.get(v)||around.set(v,[]).get(v);
+  let count=0;
+  for(let i=0;i<index.length;i+=3){
+    const t=[same[index[i]],same[index[i+1]],same[index[i+2]]];
+    if(t[0]===t[1]||t[1]===t[2]||t[0]===t[2])continue;
+    for(const v of t)of(v).push(tri.length);
+    tri.push(t);
+    if(t.some(v=>face[v]===1))count++;
+  }
+  // Eyes and lid rims stay whole.
+  const rim=i=>{const w=d.getW(i);return w<-1.5||Math.abs(Math.abs(d.getX(i))-EYE.x)<EYE.rx&&Math.abs(d.getY(i)-EYE.y)<EYE.ry;};
+  for(const v of around.keys())if(face[v]===1&&!rim(v))list.push(v);
+  list.sort((a,b)=>(a*.6180339887)%1-(b*.6180339887)%1);
+  const length=(a,b)=>Math.hypot(p.getX(a)-p.getX(b),p.getY(a)-p.getY(b),p.getZ(a)-p.getZ(b));
+  const normal=(a,b,c)=>{
+    const ux=p.getX(b)-p.getX(a),uy=p.getY(b)-p.getY(a),uz=p.getZ(b)-p.getZ(a),vx=p.getX(c)-p.getX(a),vy=p.getY(c)-p.getY(a),vz=p.getZ(c)-p.getZ(a);
+    return [uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx];
+  };
+  // How many triangles share each edge from v.
+  const edges=v=>{const m=new Map();for(const t of around.get(v))if(tri[t])for(const u of tri[t])if(u!==v)m.set(u,(m.get(u)||0)+1);return m;};
+  const join=(v,u,shared)=>{
+    for(const t of around.get(v)){
+      const old=tri[t];
+      if(!old||old.includes(u))continue;
+      const next=old.map(i=>i===v?u:i),a=normal(...old),b=normal(...next);
+      const la=Math.hypot(...a),lb=Math.hypot(...b);
+      if(!lb||la&&a[0]*b[0]+a[1]*b[1]+a[2]*b[2]<.2*la*lb||turned(g,...next))return false;
+    }
+    for(const t of around.get(v)){
+      const old=tri[t];
+      if(!old)continue;
+      if(old.includes(u)){if(old.some(i=>face[i]===1))count--;tri[t]=null;}
+      else{tri[t]=old.map(i=>i===v?u:i);around.get(u).push(t);}
+    }
+    around.set(v,[]);
+    return true;
+  };
+  // No edge of a point is shorter than this: spares looking again on every pass.
+  const nearest=new Float32Array(p.count);
+  return (target,longest)=>{
+    for(let reach=longest/3;reach<longest*4&&count>target;reach*=1.6){
+      const touched=new Set();
+      for(const v of list){
+        if(count<=target)break;
+        if(nearest[v]>=reach||touched.has(v)||!around.get(v).length)continue;
+        const near=edges(v),tries=[];
+        let open=false,short=Infinity;
+        for(const [u,uses] of near){
+          if(uses===1)open=true;
+          const far=length(u,v);
+          if(far<short)short=far;
+          if(far<reach)tries.push([far,u]);
+        }
+        nearest[v]=short;
+        tries.sort((a,b)=>a[0]-b[0]);
+        for(const [,u] of tries){
+          // Along the edge of an opening only, and only where the two share just their two sides.
+          if(open&&near.get(u)!==1)continue;
+          const other=edges(u);
+          let shared=0;
+          for(const w of near.keys())if(other.has(w))shared++;
+          if(shared>near.get(u))continue;
+          if(join(v,u)){for(const w of near.keys()){touched.add(w);nearest[w]=0;}break;}
+        }
+      }
+    }
+    return tri.filter(Boolean).flat();
+  };
+}
 export function buildLevels(T,g,base){
   const source=g.index.array;
   let split=base;
@@ -57,7 +167,9 @@ export function buildLevels(T,g,base){
   
   const capped=solid.filter((_,i)=>{const t=i-i%3;return solid[t]<LOCKS||solid[t]>=CAP});
   // The rest a touch coarser than before pays for the whole eyes kept above.
-  const mid=simplify(g,capped,.020),far=simplify(g,capped,.040);
+  // Face triangles as before (13,400 mid and 7,000 far), thinned without folding.
+  const thinMid=faceThinner(g,simplify(g,capped,.020)),mid=thinMid(13400,.016);
+  const far=faceThinner(g,simplify(g,mid,.040))(7040,.032);
   const hair=kept.reduce((n,s)=>n+s[1]-s[0],0);
   const index=new Uint32Array(split+hair+mid.length+far.length);
   index.set(solid);

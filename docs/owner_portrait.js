@@ -86,8 +86,9 @@ export function loadPortrait(T){
 
 // Weight of the scanned smile (mouth corners and cheeks). He rests with a slight one: the owner
 // asked for a kind, relaxed face, so effort takes only a little of it away.
+// Above 1 the scanned smile goes on past the scan: a dog or the camera gets a real one, eyes and all.
 export const portraitExpression=(joy=0,smile=0,strain=0)=>
-  Math.max(0,Math.min(1,.74+.18*joy+.18*smile-.14*strain));
+  Math.max(0,Math.min(1.3,.74+.5*Math.max(joy,smile)-.14*strain));
 
 // How far each upper and lower lid rests opened, in shares of a full blink (+x is his left).
 export const EYE_OPEN={right:.18,left:.26};
@@ -104,7 +105,7 @@ export function mountPortrait(T,root,source,perform){
   g.boundingSphere=source.boundingSphere.clone();
   const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()},capOn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp';
+  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp-smile';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression,capOn});
     const eyes=`#define EYE_RIGHT ${EYE_OPEN.right.toFixed(2)}\n#define EYE_LEFT ${EYE_OPEN.left.toFixed(2)}\n`;
@@ -125,6 +126,8 @@ export function mountPortrait(T,root,source,perform){
       // At rest the lids stand a little open, his left a touch more so the two eyes match; a blink
       // still closes them completely.
       float wider=position.x>0.?EYE_LEFT:EYE_RIGHT;
+      // A real smile narrows the eyes a little.
+      wider*=1.-.9*clamp((expression-.74)/.5,0.,1.);
       float shut=life.y*(1.+wider)-wider;
       // The scanned smile lifts his left corner a quarter more than his right: evened here.
       transformed+=aSmile*expression*(1.-.11*clamp(position.x/.05,-1.,1.))+aBlink*shut;
@@ -174,6 +177,7 @@ export function mountPortrait(T,root,source,perform){
 const skin=`
 varying float vRough;
 uniform vec4 life;
+uniform float expression;
 varying vec4 detail;
 float lattice(vec2 p){
   vec3 v=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -417,9 +421,12 @@ vec3 portrait(vec3 light){
  float seam=lp+.001*sin(47.*p.x)+.001*grain(vec2(94.*p.x,22.*lp));
  light=mix(light,vec3(.074,.018,.015),bell(seam,.0066)*.837*(1.-smoothstep(.83,1.075,l0)));
  float parted=bell(p.x-.006,.072);
- float smileGap=bell(seam-.0004,.0052)*parted;
+ float happy=clamp((expression-.74)/.5,0.,1.);
+ float smileGap=bell(seam-.0004,.0052+.003*happy)*parted;
  vec3 tooth=vec3(.69,.478,.383)*(.86+.14*cos(185.*p.x-.27));
- light=mix(light,tooth,.38*smileGap);
+ light=mix(light,tooth,(.38+.34*happy)*smileGap);
+ // Cheeks lift and warm. No painted fold: it smudged the mouth corners under lamp light.
+ light+=happy*vec3(.045,.018,.012)*bell(a-.215,.075)*bell(y-.022,.045);
  light*=1.-.284*bell(ax-.155,.021)*bell(y+.216,.010);
  light*=1.-.105*bell(ax-.171,.013)*bell(y+.205,.024);
  light*=1.+.123*grain(p*vec2(236.,31.))*w;
