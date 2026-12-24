@@ -57,6 +57,15 @@ function parts(T) {
   return {add, coloured, box, soft, cyl, geometry};
 }
 
+// The same collector, but every shape lands in `g` as its own mesh.
+function pieceByPiece(T, g) {
+  return Object.fromEntries(['add', 'box', 'soft', 'cyl'].map(name => [name, (...args) => {
+    const p = parts(T);
+    p[name](...args);
+    g.add(meshOf(T, p.geometry()));
+  }]));
+}
+
 function meshOf(T, geo) {
   const mesh = new T.Mesh(geo, shared(T));
   mesh.castShadow = mesh.receiveShadow = true;
@@ -215,6 +224,44 @@ function standingFan(T, p, {w, d, h}) {
 
 // Bay-window curtains stop at the desk top.
 const bayCurtain = (T, p, f) => curtain(T, p, f, {tone: '#b4bca6', sprig: '#dfe0c9', hem: () => 62});
+// 客廳掃描-5: the desk's wooden chair with a patterned navy cushion and a grey jacket over its back.
+// He eats on it and steps in from the side (owner_life.js), so the arms stop short of the front half.
+// The cushion top stays 3 cm over half height, where the seated poses expect it.
+function deskChair(T, p, {w, d, h}) {
+  const wood = '#a9743f', dark = '#7d5330', seat = Math.min(46, h * .5), x = w / 2 - 3.5, z = d / 2 - 4.5;
+  for (const sx of [-1, 1]) {
+    p.box(3.6, h - 4, 3.6, wood, sx * (x - 2), (h - 4) / 2, -z);                      // back post
+    p.box(3.6, seat - 4, 3.6, wood, sx * x, (seat - 4) / 2, z - 3);                    // front leg
+    p.soft(5, 3, 13, 1.2, dark, sx * (x - 1), seat + 19, -z + 7);                      // short arm at the back
+    p.box(2, 2, d - 14, dark, sx * (x - 1), 16, 0);                                    // stretcher
+  }
+  p.box(w - 8, 4, d - 8, wood, 0, seat - 4, 0);                                       // seat frame
+  p.soft(w - 11, 6, d - 12, 2.8, '#2b3858', 0, seat, 1);                               // cushion
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if ((i + j) % 2 === 0)
+    p.box(2.6, .4, 2.6, '#d9d7d0', i * (w - 17) / 5, seat + 2.9, 1 + j * (d - 18) / 5, 0, .78);
+  for (let k = 0; k < 2; k++) p.box(w - 11, 5, 2.4, wood, 0, seat + 17 + k * 12, -z);
+  p.soft(w - 8, 6, 4.5, 2, dark, 0, h - 4, -z);                                        // top rail
+  p.soft(w - 9, 30, 4, 1.8, '#8b8f94', 0, h - 15, -z - 2.2);                           // jacket down the back
+  p.soft(w - 13, 22, 3, 1.4, '#83878d', 0, h - 12, -z + 2.4);                          // and over the front
+  p.box(w - 9, 3, 8, '#94989d', 0, h - 1, -z);
+  for (const sx of [-1, 1]) p.box(6, 26, 3.4, '#7c8086', sx * (w / 2 - 5), h - 30, -z - 1.8, 0, 0, sx * -.09);   // sleeves
+}
+
+// 客廳掃描-9: the black folding chair with its grey-centred seat.
+function foldingChair(T, p, {w, d, h}) {
+  const black = '#1b1d1f', seat = Math.min(46, h * .5), x = w / 2 - 3.5, L = Math.hypot(seat, d * .62);
+  const tilt = Math.atan2(d * .62, seat);
+  for (const sx of [-1, 1]) {
+    for (const way of [-1, 1]) p.cyl(1.5, 1.5, L, black, sx * (x - (way > 0 ? 2.6 : 0)), seat / 2, 0, 8, way * tilt);
+    p.cyl(1.5, 1.5, h - seat, black, sx * x, seat + (h - seat) / 2, -d * .41, 8, -.04);
+  }
+  for (const z of [-d * .31, d * .31]) p.cyl(1.2, 1.2, w - 7, black, 0, 1.6, z, 8, 0, 0, Math.PI / 2);
+  p.soft(w - 6, 6, d * .82, 3, black, 0, seat, 1);
+  p.add(new T.CylinderGeometry(w * .27, w * .27, .5, 18), '#62676a', 0, seat + 3.1, 2);
+  p.soft(w - 6, 22, 6, 3, black, 0, h - 13, -d * .41);
+  p.soft(w - 18, 12, 1.4, .7, '#62676a', 0, h - 13, -d * .41 + 3.4);
+}
+
 const BY_ID = {
   '和室-4': futon, '和室-3': platform, '和室-5': laptray,
   '浴廁-2': toilet, '臥室1-8': suitcase, '臥室1-11': garmentrack, '臥室1-14': dehumid,
@@ -283,12 +330,47 @@ function counterWater(T, p, {w, d}) {
   p.box(18.4, 7, 12.4, '#3f78b5', -w * .36 + 6, 89, -d / 2 + 7);                      // plain wrap
 }
 
+// The shoe cabinet's wooden north end, with the blue-and-white tote that hangs there.
+function shoeCabinetEnd(T, p, {w, d, h}) {
+  const x = -w / 2, depth = d - 23;
+  p.box(.9, h - 6, depth, '#c98f4f', x - .35, h / 2, d / 2 - depth / 2);
+  p.soft(3, 30, 26, 1.4, '#ecebe4', x - 2.2, h - 36, 6);
+  for (const [y, z, long] of [[-44, 0, 13], [-37, 9, 11], [-30, 1, 15]]) p.box(.5, 3.4, long, '#2d4f8c', x - 3.9, h + y, z, .18);
+  for (const z of [-1, 13]) p.box(1, 21, 1.6, '#2d4f8c', x - 1.6, h - 12, z, z < 6 ? .24 : -.24);
+}
+
+// Water heater: ribbed stainless exhaust, front dials and vents, a coiled hose above and the teal bag hung below.
+function heaterWall(T, p, {w, d, h, elev = 135}) {
+  for (let y = h + 6; y < 280 - elev - 4; y += 9) p.cyl(5.7, 5.7, 2.2, '#9aa3aa', 0, y, 2, 12);
+  for (let k = -3; k <= 3; k++) p.box(1.4, 5, .6, '#8d9294', k * 3.4, h * .72, -d / 2 - .4);
+  for (const x of [-w * .28, w * .28]) p.cyl(2.3, 2.3, 1.6, '#c9ced3', x, h * .17, -d / 2 - 1, 12, Math.PI / 2);
+  for (let k = 0; k < 2; k++) p.add(new T.TorusGeometry(8.4 - k * 1.6, .8, 6, 20), '#3b3f42', -w * .26, h + 24 - k, d / 2 - 1.5 - k);
+  p.soft(24, 17, 7, 3, '#57b7b0', 0, -23, -4.5);
+  p.box(24.4, 3, 7.4, '#e8e6df', 0, -20, -4.5);
+  for (const x of [-7, 7]) p.box(1.2, 13, 1.2, '#e8e6df', x, -9, -4.5, 0, 0, x * .03);
+}
+
+// The washitsu's upper cupboard: framed doors, round knobs and a moulding under the ceiling.
+function upperDoors(T, p, {w, d, h}) {
+  const nd = Math.max(1, Math.round(w / 50)), door = w / nd, z = -d / 2 - .55, trim = '#9a6232';
+  for (let k = 0; k < nd; k++) {
+    const x = -w / 2 + door * (k + .5);
+    for (const y of [7, h - 9]) p.box(door - 8, 2, .7, trim, x, y, z);
+    for (const sx of [-1, 1]) p.box(2, h - 14, .7, trim, x + sx * (door / 2 - 5), h / 2 - 1, z);
+    const knob = x + (k % 2 ? -door * .4 : door * .4);
+    p.cyl(2, 2, 1.2, '#b98d2c', knob, 8, -d / 2 - .9, 10, Math.PI / 2);
+  }
+  p.box(w, 3, 1.2, '#b07a42', 0, h - 1.6, -d / 2 - .4);
+}
+
 // id -> [category it must still have, what to add]
 const REFINE = {
+  '客廳掃描-5': ['chair', deskChair, true], '客廳掃描-9': ['chair', foldingChair, true],   // true: replaces the block chair
   '書桌-1': ['workdesk', deskLamp], '書桌-2': ['wallshelf'], '書桌-3': ['pegboard'], '書桌-4': ['painting'],
-  '客廳掃描-5': ['chair'], '客廳掃描-9': ['chair'], '玄關-2': ['wirerack'], '玄關-4': ['shoecab'], '玄關-5': ['storebox'],
+  '玄關-2': ['wirerack'], '玄關-4': ['shoecab', shoeCabinetEnd], '玄關-5': ['storebox'],
   '餐廳-2': ['painting'], '餐廳-3': ['wallclock'], '餐廳-4': ['mobilecab'], '餐廳-5': ['dogstroller', strollerCloth],
   '餐廳-6': ['hutch', counterWater], '客廳-5': ['sidetable'], '臥室1-6': ['rack', cartClothes],
+  '陽台-6': ['heater', heaterWall], '和室-1': ['wallcab', upperDoors],
 };
 export const ROOM_REFINE_IDS = Object.freeze(Object.keys(REFINE));
 
@@ -302,8 +384,12 @@ const plain = m => m.isMesh && !m.children.length && !Array.isArray(m.material) 
 export function refineRoomItem(T, g, f, {merge = true} = {}) {
   const spec = REFINE[f.id];
   if (!spec || spec[0] !== f.category) return false;
+  const replaces = spec[2];
   if (!merge) {
-    if (spec[1]) { const p = parts(T); spec[1](T, p, f); g.add(meshOf(T, p.geometry())); }
+    if (replaces) {                         // one mesh per shape, so the audit measures what is drawn
+      for (const m of g.children.filter(plain)) { g.remove(m); m.geometry.dispose(); }
+      spec[1](T, pieceByPiece(T, g), f);
+    } else if (spec[1]) { const p = parts(T); spec[1](T, p, f); g.add(meshOf(T, p.geometry())); }
     return true;
   }
   const meshes = g.children.filter(plain);
@@ -313,7 +399,7 @@ export function refineRoomItem(T, g, f, {merge = true} = {}) {
   if (!entry || entry.key !== key || entry.T !== T) {
     entry?.geo.dispose();
     const p = parts(T);
-    for (const m of meshes) {
+    for (const m of replaces ? [] : meshes) {
       m.updateMatrix();
       p.add(m.geometry.clone().applyMatrix4(m.matrix), '#' + m.material.color.getHexString());
     }

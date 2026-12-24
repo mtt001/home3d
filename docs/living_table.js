@@ -63,4 +63,17 @@ export function makeLivingTable(THREE, g, w = 122, d = 84, h = 52) {
   }
   // Closed notebook with page block and slim spine.
   addBox(-5,h+1,23,28,2,19,edge); addBox(-5,h+2.1,23,27,1.4,18,cream); addBox(-18.5,h+2,23,1,2,18,wood);
+  // What else is always on it: a tray of small things, two drink bottles, a pen cup, a folded cloth.
+  addBox(-36,h+.6,19,32,1.2,23,darkWood);
+  for(const [x,z,sx,sy,sz,mat] of [[-46,14,8,5,6,cream],[-35,23,12,3,8,ceramic],[-27,13,6,8,6,amber],[-44,25,9,2.4,5,black]])addBox(x,h+1.2+sy/2,z,sx,sy,sz,mat);
+  const clear=new THREE.MeshStandardMaterial({color:0xbfd8e6,roughness:.2}), blue=new THREE.MeshStandardMaterial({color:0x3f78b5,roughness:.5});
+  for(const [x,z,hh] of [[47,6,12],[53,15,10]]){
+    addCylinder(x,h+hh/2,z,3.1,3.1,hh,clear,10);addCylinder(x,h+hh*.45,z,3.2,3.2,hh*.3,blue,10);addCylinder(x,h+hh+1.4,z,1.4,1.7,2.8,blue,8);
+  }
+  addCylinder(24,h+4.5,25,3.8,3.4,9,black,10);
+  for(const [dx,lean,mat] of [[-1.4,.22,blue],[.4,-.1,cream],[1.8,-.28,amber]]){const pen=addCylinder(24+dx,h+10.5,25,.55,.55,12,mat,6);pen.rotation.z=lean;}
+  addBox(43,h+1.4,30,21,2.8,15,ceramic);addBox(42,h+3.3,30,17,1,13,cream);
+  addBox(4,h+1.6,9,15,3.2,6.5,wood);
+  addBox(29,shelfY+6,4,30,10,32,wood);addBox(29,shelfY+11.3,4,25,1,27,cream);
+  addBox(-34,shelfY+4,12,22,5,16,ceramic);
 }
