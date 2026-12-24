@@ -374,6 +374,13 @@ export function pressButton({kind,value},ctx,ticket){
 
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
+  // 停止 is never refused, and ends a walk too, whether or not a plan started it.
+  if(kind==='stop')return command('stop',label,t=>{
+    command.cancelAll(t);fpv.stopOwner?.();
+    const page=globalThis.document;
+    if(page?.body?.classList?.contains('journey-active'))page.querySelector?.('.journey-transport button:last-child')?.click();
+    t.done();
+  });
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
   const handled=ctx.companion?.handle(step,ctx);
   if(handled)return handled;
@@ -385,7 +392,6 @@ export function dispatch(step,ctx){
   if(kind==='crouch'||kind==='stand'||kind==='life'||kind==='window')return command(label,label,t=>pressButton(step,ctx,t),'pressButton');
   // 「休息一下」: the workout ends if one runs; otherwise he sits down.
   if(kind==='break')return dispatch({...step,kind:ctx.stage?.dataset.fpvWorkout==='1'?'rest':'tv'},ctx);
-  if(kind==='stop')return command('stop',label,t=>{command.cancelAll(t);fpv.stopOwner?.();t.done();});
   if(['room','sofa'].includes(kind))return command(label,label,t=>dogTrip(step,ctx,t),'dogTrip');
   if(['time','on','off'].includes(kind))return command(label,label,t=>{solar(step);t.done();});
   // Said during a set: half speed, normal speed, or the current item again from its start.

@@ -8,11 +8,14 @@ const {read}=await import(docs+'/activity_split.js').catch(()=>import(docs+'/act
 const sense=await import(docs+'/voice_sense.js').catch(()=>null);
 const interpret=(t,d)=>speechGuard(t)==='meal'?{options:guardedSpeech([t]).choices}:understand(t,d);
 function resolve(said){
+  const r=readSaid(said);return !r.result&&sense?.elsewhere?.(said[0])?{}:r;
+}
+function readSaid(said){
   const g=guardedSpeech(said,match,interpret);if(g)return g;
   for(const t of said){const r=interpret(t);if(r.steps)return {result:r};}
   for(const t of said){const r=interpret(t);if(r.options)return {choices:r.options};}
   const m=match(said,interpret);
-  return m?.result?m:sense?.elsewhere?.(said[0])?{}:sense?.sense(said[0])||m||{};
+  return m?.result?m:sense?.sense(said[0])||m||{};
 }
 export function run(text){
   const many=read(text,{interpret,resolve});
@@ -29,7 +32,7 @@ for(const [text,want] of rows(process.env.SET||'indirect_blind.tsv')){
   else{if(r.acts)wrong++;bad.push(text+'  want '+want+'  got '+(r.acts?'ACT '+r.acts:'offer '+r.offers));}
 }
 console.log('indirect: '+(acted+offered)+'/'+rows(process.env.SET||'indirect_blind.tsv').length+' (acted '+acted+', offered '+offered+'), acted wrongly '+wrong);
-for(const name of ['activity_chain_talk.tsv','indirect_talk.tsv']){
+for(const name of (process.env.TALK||'activity_chain_talk.tsv,indirect_talk.tsv').split(',')){
   const list=rows(name),starts=list.map(([t])=>[t,run(t).acts]).filter(x=>x[1]);
   console.log(name+': '+starts.length+' wrong starts of '+list.length+'  '+starts.map(x=>x[0]+'>'+x[1]).join(' | '));
 }

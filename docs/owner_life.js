@@ -486,6 +486,8 @@ export function direct(view,p,walls,pose,still=false){
     y=meal?(bowls?90:150):tight?(detail?h+42:155):wide?seat?158:192:detail?h+32:seat?128:155;
     focus=meal?(bowls?36:77):tight?(detail?h:115):wide?seat?79:98:detail?h:seat?99:131;
     forward=meal?24:tight?24:detail?21:wide?6:10;
+    // Leave room for a companion at the counter on the opening wide shot.
+    if(wide&&(id==='brew'||id==='bowls')){focus=87;forward=0;}
     // A close-up at 62 cm cut his head off; step back far enough to hold face and hands.
     if(detail&&!meal)radius=Math.max(radius,105);
     // His arms reach wide and well over his head: keep both hands in frame.

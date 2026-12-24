@@ -33,6 +33,27 @@ export function landmarkSites(world){
   return sites;
 }
 
+// The same sites, worked out off the main thread from the route file at `url`. Without a module worker (or if it
+// fails) they are built here, as before.
+export function planLandmarks(world,url,{Worker=globalThis.Worker,timeout=20000}={}){
+  if(!Worker)return Promise.resolve(landmarkSites(world));
+  return new Promise((resolve,reject)=>{
+    let worker=null,timer=null,settled=false;
+    const finish=sites=>{
+      if(settled)return;
+      settled=true;clearTimeout(timer);worker?.terminate();
+      try{resolve(sites??landmarkSites(world));}catch(error){reject(error);}
+    };
+    try{
+      worker=new Worker(new URL('./landmark_worker.js',import.meta.url),{type:'module'});
+      worker.onmessage=e=>finish(e.data?.sites);
+      worker.onerror=worker.onmessageerror=()=>finish();
+      timer=setTimeout(finish,timeout);
+      worker.postMessage(url);
+    }catch{finish();}
+  });
+}
+
 export function createLandmarkHints(sites){
   let remaining=0,current='',nearNames=new Set(),queue=[];
   function reset(){remaining=0;current='';nearNames.clear();queue=[];}

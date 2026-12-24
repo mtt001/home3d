@@ -159,6 +159,7 @@ export function installSeasons({T,scene,groups,getItems,cx,cy,now=()=>new Date()
     get choice(){return choice;},
     get season(){return season;},
     get wanted(){return [...wanted];},
+    get festive(){return wanted.includes('christmas');},
     set(id){
       if(!CHOICES.some(([c])=>c===id))return false;
       choice=id;

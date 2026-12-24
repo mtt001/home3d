@@ -91,17 +91,44 @@ function over(move) {
   sampled.set(move.id, points);
   return points;
 }
+// The limb between the body and its end counts too.
+function reach(cells, move) {
+  for (const [f, s] of over(move)) for (const k of [1/3, 2/3, 1])
+    cells.set(Math.round(f*k/4) + ',' + Math.round(s*k/4), [f*k, s*k]);
+}
+const farFirst = cells => [...cells.values()].sort((a, b) => Math.hypot(b[0], b[1]) - Math.hypot(a[0], a[1]));
 /** Where the body, hands and feet of `moves` are over the floor, on a 4 cm grid. */
 function reachCloud(key, moves) {
   if (clouds.has(key)) return clouds.get(key);
   const cells = new Map();
-  for (const move of moves()) for (const [f, s] of over(move)) for (const k of [1/3, 2/3, 1])
-    // The limb between the body and its end counts too.
-    cells.set(Math.round(f*k/4) + ',' + Math.round(s*k/4), [f*k, s*k]);
-  const cloud = [...cells.values()].sort((a, b) => Math.hypot(b[0], b[1]) - Math.hypot(a[0], a[1]));   // far first
+  for (const move of moves()) reach(cells, move);
+  const cloud = farFirst(cells);
   clouds.set(key, cloud);
   return cloud;
 }
+/**
+ * Sampling every move takes up to a second, which froze the first 健身: do it beforehand, a move at a
+ * time, whenever `later` finds the page idle.
+ */
+export function warmReach(later) {
+  const all = new Map(), home = new Map(), queue = SETS().flat(), daily = new Set(Exercises.FITNESS);
+  const step = deadline => {
+    do {
+      const move = queue.shift();
+      if (!move) {
+        if (!clouds.has('all')) clouds.set('all', farFirst(all));
+        if (!clouds.has('home')) clouds.set('home', farFirst(home));
+        return;
+      }
+      reach(all, move);
+      if (daily.has(move)) reach(home, move);
+    } while (deadline?.timeRemaining?.() > 20);
+    later(step);
+  };
+  later(step);
+}
+if (globalThis.document) setTimeout(() => warmReach(step =>
+  globalThis.requestIdleCallback ? requestIdleCallback(step, {timeout: 500}) : setTimeout(step, 60)), 4000);
 /** The patch a set of moves covers, for the dogs to stay out of: fingers and toes end a little beyond the joints. */
 export function reachSpace(moves) {
   let space = spaces.get(moves);
@@ -166,7 +193,8 @@ export function exerciseSpots(M, free, furniture, x, y, yaw) {
       return cloud.every(([ahead, left]) => floor(px + f.x*ahead - r.x*left, py + f.y*ahead - r.y*left));
     };
     const spots = workoutSpots(floor, x, y, yaw, {maxRadius: 900, limit: 6, headings, fits: (px, py, a) => clear(px, py, a) && (!view || seen(barriers, px, py, a))});
-    if (spots.length) return spots.map(spot => ({...spot, fits: (px, py) => clear(px, py, spot.yaw)}));
+    // On arrival the floor is asked again: furniture may have been moved since the search.
+    if (spots.length) return spots.map(spot => ({...spot, fits: (px, py) => { known.clear(); return clear(px, py, spot.yaw); }}));
   }
   return [];
 }
@@ -213,7 +241,7 @@ export function createFormView() {
   // Where the eye and the point it looks at end up, `lens` being the settled
   // values or the ones on the way there.
   function boom({point,yaw,orbit,clip,aspect},{a,tx,tz,targetY,flat,high,reach,rise,normal,weight}) {
-    const radius=Math.max(mix(208,174,flat),mix(123,187,flat)/Math.max(.38,aspect))*reach/orbit.scale;
+    const radius=Math.max(mix(208,mode==='front'?265:174,flat),mix(123,187,flat)/Math.max(.38,aspect))*reach/orbit.scale;
     const pitch=Math.max(.055,Math.min(1.1,mix(.17+.16*high,.35,flat)+orbit.pitch));
     const r=normal?mix(Math.hypot(normal.dx-normal.targetX,normal.dz-normal.targetZ),radius*Math.cos(pitch),weight):radius*Math.cos(pitch);
     const ray=offset(a,r), origin={x:point.x+tx,y:point.y+tz};
@@ -256,7 +284,9 @@ export function createFormView() {
   }
   function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false,
       boxes,origin,dogs,tan=Math.tan(73*Math.PI/360)}) {
-    const active=!!state?.active && mode!=='follow';
+    // Only reframe low poses when walls shorten the normal follow distance.
+    const floorSupported=!!state?.pose?.hands?.some(h=>h.floor>0);
+    const active=!!state?.active && (mode!=="follow"||(floorSupported&&Math.hypot(normal.dx,normal.dz)*orbit.scale<260));
     if (!active && !blend) return normal;
     const elapsed=Math.max(0,Math.min(.1,dt));
     const pose=state?.pose, f=forwardOf(yaw);

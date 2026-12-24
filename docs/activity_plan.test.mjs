@@ -284,3 +284,71 @@ test('after a plan at night he goes back to bed: nothing wakes him for milk',asy
   for(const [h,m] of [[22,0],[23,0],[2,0],[5,29]])
     assert.equal(storyAt(Date.UTC(2026,11,24,h-8,m))[1],'sleep',h+':'+m);
 });
+
+// Independent review, 12/24.
+function bench(){
+  let now=Date.parse('2026-12-24T03:00:00Z'),tickf,list=[];
+  const calls=[],stage={dataset:{}};
+  const fpv={active:true,ownerScene:null,ownerActivity:null,playOwner:{x:0,y:0},holdLife(){},
+    stopOwner(){this.ownerScene=this.ownerActivity=null;},
+    startScene(id){calls.push(id);this.ownerScene=id;this.ownerActivity={id,t:id==='wash'?99:5};return {state:'done'};}};
+  const ctx={fpv,stage,allowed:()=>true,brain:()=>null,play:{game:{}}};
+  const plans=createPlans(ctx,{card:p=>list=p.items,every:f=>{tickf=f;return 1;},stopEvery(){},now:()=>now});
+  const run=seconds=>{for(let i=0;i<seconds*5;i++){now+=200;tickf();}};
+  return {plans,calls,stage,fpv,run,states:()=>list.map(i=>i.step.kind+':'+i.state)};
+}
+const S=kind=>({kind,label:kind});
+
+test('暫停 stops the plan clock: nothing is skipped or ended while the home is paused',()=>{
+  const b=bench();b.plans.go([S('read'),S('cook')]);b.run(2);
+  b.stage.dataset.homePaused='';b.run(400);
+  assert.deepEqual(b.calls,['read']);
+  assert.deepEqual(b.states(),['read:now','cook:wait']);
+  delete b.stage.dataset.homePaused;b.run(200);
+  assert.deepEqual(b.calls,['read','cook']);
+  b.plans.cancel();
+});
+test('the workout pause stops it too',()=>{
+  const b=bench();b.plans.go([S('read'),S('cook')]);b.run(2);
+  b.stage.dataset.fpvWorkout='1';b.stage.querySelector=()=>({getAttribute:()=>'true'});b.run(400);
+  assert.deepEqual(b.calls,['read']);
+  b.plans.cancel();
+});
+test('a button tapped during a plan gets the ticket of its own step, not of the list',()=>{
+  const b=bench();b.plans.go([S('read'),S('cook'),S('eat')]);b.run(2);
+  const h=b.plans.go([S('wash')]);
+  assert.equal(h.ticket.state,'running');
+  h.ticket.cancel();   // the second tap
+  assert.equal(b.plans.active,true);
+  assert.equal(h.ticket.state,'cancel');
+  b.run(2);
+  assert.deepEqual(b.states(),['read:done','wash:skip','cook:now','eat:wait']);
+  b.plans.cancel();
+});
+test('a step still waiting for 取消或保留 has its own ticket as well',()=>{
+  const b=bench();b.plans.go([S('read'),S('cook')]);b.run(2);
+  const h=b.plans.go([S('sleep')]);
+  assert.equal(h.ticket.state,'running');h.ticket.cancel();
+  assert.equal(b.plans.ask,null);assert.equal(b.plans.active,true);
+  b.plans.cancel();
+});
+test('a paused plan stays paused after a step put in front of it',()=>{
+  const b=bench();b.plans.later([S('cook')]);
+  b.plans.go([S('wash')]);b.run(300);
+  assert.deepEqual(b.calls,['wash']);
+  assert.equal(b.plans.paused,true);
+  assert.deepEqual(b.states(),['wash:done','cook:wait']);
+  b.plans.actions.resume();b.run(2);
+  assert.deepEqual(b.calls,['wash','cook']);
+  b.plans.cancel();
+});
+test('停止 ends a walk no plan started, even where other commands are refused',async()=>{
+  const {dispatch}=await import('./nl_actions.js');
+  let ended=0;const before=globalThis.document;
+  globalThis.document={body:{classList:{contains:c=>c==='journey-active'}},
+    querySelector:s=>s==='.journey-transport button:last-child'?{click(){ended++;}}:null};
+  try{
+    const ticket=dispatch({kind:'stop',label:'停止'},{fpv:{stopOwner(){}},allowed:()=>false});
+    assert.equal(ticket.state,'done',ticket.detail);assert.equal(ended,1);
+  }finally{globalThis.document=before;}
+});

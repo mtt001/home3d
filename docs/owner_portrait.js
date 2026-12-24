@@ -188,13 +188,18 @@ float grain(vec2 p){
 }
 // His hair's own colour: matte dark brown-black with soft strands. No shine that follows the eye: it
 // read as wet blue plastic, and lit every turned triangle of the distant levels.
+// The direction field of the hair: a hair runs along a constant value of this.
+float hairSweep(){
+  float u=detail.x,v=detail.y;
+  return v+.0019*sin(13.*u+42.*v)+.0034*sin(6.*u+17.*v)+.0007*cos(23.*u+31.*v);
+}
 vec3 hairLight(vec3 light){
   float u=detail.x,v=detail.y;
   float tone;
   if(detail.z<0.){                       // loose locks, drawn near only
     tone=.9+.25*sin(12.*v+7.*u);
   }else{
-    float sweep=v+.0019*sin(13.*u+42.*v)+.0034*sin(6.*u+17.*v)+.0007*cos(23.*u+31.*v);
+    float sweep=hairSweep();
     float strand=grain(vec2(4.*u,sweep*184.)),wisp=grain(vec2(5.*u,sweep*391.));
     float fade=1.-smoothstep(.004,.016,fwidth(sweep));
     tone=1.+.35*grain(vec2(3.*u,sweep*29.))+fade*(.7*strand+.5*wisp);
@@ -536,23 +541,20 @@ vec3 secondarySkin(vec3 light){
 const silver=`
 varying vec3 place;
 vec3 whiten(vec3 dark,vec3 exposure){
-  float side=smoothstep(.27,.37,abs(place.x))*(1.-smoothstep(.34,.54,place.y))*smoothstep(-.24,-.06,place.z);
+  // A little grey on top, more on the temples and most just above the ears.
+  float side=smoothstep(.27,.37,abs(place.x))*(1.-smoothstep(.22,.6,place.y))*smoothstep(-.24,-.06,place.z);
   float share=mix(.05,.34,side);
-  // Single white hairs, placed on the head itself (not per triangle, which showed as pale flecks at a
-  // distance); where a hair is thinner than a pixel they blend into a soft greying.
-  float row=(place.z+.5*place.y+.012*sin(17.*place.x+11.*place.y))*190.+2.*sin(9.*place.x);
-  float n=lattice(vec2(floor(row),23.)),across=fract(row)-.5;
-  float near=1.-smoothstep(.35,1.,fwidth(row));
-  float line=step(1.-share,n)*(1.-smoothstep(.2,.45,abs(across)));
-  line*=smoothstep(-.1,.25,grain(vec2(place.x*23.,floor(row))));   // broken into short hairs
-  float white=mix(share*.45,line,near);
-  // At room distance single hairs vanish, so a few grey locks stand at the temples: broad enough to
-  // be seen, few and broken so that the rest stays dark and nothing looks dusted over.
-  float lock=(place.z+.5*place.y+.012*sin(17.*place.x+11.*place.y))*85.+.9*sin(9.*place.x);
-  float streak=step(.66,lattice(vec2(floor(lock),41.)))*(1.-smoothstep(.06,.3,abs(fract(lock)-.5)))
-    *smoothstep(-.3,.3,grain(vec2(place.y*9.+place.x*13.,floor(lock))));
-  white=max(white,side*streak*.62);
-  return mix(dark,vec3(.34,.32,.3),.62*white)*exposure;
+  // Single grey hairs lying with the dark ones, each row broken into hairs of its own length and place.
+  // Where a hair is thinner than a pixel they blend into a soft greying, never into lines.
+  float row=hairSweep()*220.+.6*sin(31.*detail.x+detail.y*97.);
+  float id=floor(row),across=fract(row)-.5;
+  float run=detail.x*(3.+4.*lattice(vec2(id,3.)))+7.*lattice(vec2(id,11.));
+  float n=lattice(vec2(id,floor(run)+23.)),along=fract(run),stop=.35+.65*lattice(vec2(floor(run)+5.,id));
+  float near=1.-smoothstep(.55,1.5,fwidth(row));
+  float line=step(1.-share,n)*(1.-smoothstep(.25,.5,abs(across)))
+    *smoothstep(0.,.15,along)*(1.-smoothstep(stop-.2,stop,along));
+  float white=detail.z<0.?share*.2:mix(share*.75,line,near);
+  return mix(dark,vec3(.25,.235,.22),.75*white)*exposure;
 }
 `;
 // Distant levels of detail (and lids and lips) hold a few turned-over triangles. Lit from their inner side

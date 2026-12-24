@@ -739,6 +739,8 @@
 <link rel="modulepreload" href="https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js">
 <link rel="modulepreload" href="./indoor_gestures.js">
 <link rel="modulepreload" href="./kitchen_photo.js">
+<link rel="modulepreload" href="./christmas_tree.js">
+<link rel="modulepreload" href="./wall_couplet.js">
 <link rel="modulepreload" href="./layout_lock.js">
 <link rel="modulepreload" href="./kitchen_coffee.js">
 <link rel="modulepreload" href="./indoor_ui.js">
@@ -803,6 +805,7 @@
 <link rel="modulepreload" href="./activity_split.js">
 <link rel="modulepreload" href="./voice_sense.js">
 <link rel="modulepreload" href="./voice_examples.js">
+<link rel="modulepreload" href="./say_more.js">
 <link rel="modulepreload" href="./home_answers.js">
 <link rel="modulepreload" href="./entry_fade.js">
 <link rel="modulepreload" href="./responsive_layout.js?core=1">
@@ -1042,6 +1045,8 @@
 <script type="module">
 import {installGestures} from './indoor_gestures.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
+import {installFestiveCorner, setFestive, withTree} from './christmas_tree.js';
+import {installCouplet} from './wall_couplet.js';
 import {createLayoutLock,lockLabel} from './layout_lock.js';
 import {coffeeCorner,CORNER_ID} from './kitchen_coffee.js';
 import {installStatus} from './indoor_ui.js';
@@ -2259,7 +2264,7 @@ let dogActivityEnabled = true, dogBrain = null, travelBrain = null, dogRuntimeIt
 function rebuildDogBrain() {
   if (!dogActivityEnabled) return;
   dogRuntimeItems = items.filter(f => f.category === 'dog').map(f => ({...f}));
-  dogBrain = makeDogBrain(M, items.filter(f => f.category !== 'dog').concat(dogRuntimeItems));
+  dogBrain = makeDogBrain(M, withTree(items.filter(f => f.category !== 'dog')).concat(dogRuntimeItems));
 }
 function setDogActivity(enabled) {
   travelBrain = null;
@@ -3319,8 +3324,22 @@ function resize() {
 }
 addEventListener('resize', resizeBurst(resize)); resize();
 // ---------- E1 outdoor world hook ----------
-const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene);
+const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene,renderer);
 let localWeather;
+// Before the outdoor performance list, so the tree is hidden with the rest of the home on a walk.
+let festiveCorner=null, seasonsHome=null;
+try{
+  festiveCorner=installFestiveCorner({T:THREE,scene,getItems:()=>items,cx,cy,installCouplet,
+    changed:()=>{if(festiveCorner){fpv.refresh?.();rebuildDogBrain();}}});
+  globalThis.__christmasTree=festiveCorner.tree;
+  // Recheck moved furniture without scanning all items on each frame.
+  setInterval(()=>syncFestive(true),1500);
+}catch(e){console.warn('christmas tree',e);}
+function syncFestive(force=false){
+  if(!festiveCorner || homePerformance.outside)return;
+  festiveCorner.group.visible=furnRoot.visible;
+  festiveCorner.sync(seasonsHome?.festive,furnAll.checked,M.wallHeight*(globalThis.__wallF??1),force);
+}
 const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
   rooms:new URLSearchParams(globalThis.location?.search).get('rooms')==='0'?null:M.rooms,cx,cy,
   homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight),
@@ -3475,6 +3494,7 @@ function loop(now=0, frame=null) {
   }
   care?.tick(dt);
   seasonsHome?.tick(dt);
+  syncFestive();
   fpv?.update(dt);
   toys?.tick?.(dt);
   play.render(dt);
@@ -3675,8 +3695,10 @@ function setShadowsEnabled(enabled) {
   materials.forEach(material => { material.needsUpdate = true; });
 }
 const solarButton=document.getElementById("solarToggle");
-let seasonsHome=null;   // 四季生活
-try{seasonsHome=installSeasons({T:THREE,scene,groups,getItems:()=>items,cx,cy});globalThis.__seasons=seasonsHome;}catch(e){console.warn('seasons',e);}
+// 四季生活
+try{seasonsHome=installSeasons({T:THREE,scene,groups,getItems:()=>items,cx,cy});globalThis.__seasons=seasonsHome;
+  // The big tree follows 季節佈置: 自動 in December or 聖誕 any day, gone with another choice.
+  setFestive(()=>seasonsHome.festive&&furnAll.checked);syncFestive(true);}catch(e){console.warn('seasons',e);}
 const runSolarCommand=installSolar({T:THREE,toon:toonMode,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
 const cinemaSun=runSolarCommand;
 // The dogs keep the time of day on screen: 「晚上十一點」 sends them to bed. Barking stays on the real clock.
