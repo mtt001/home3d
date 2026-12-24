@@ -105,6 +105,8 @@ export function createGames(ctx,rig,things=null){
   function* go(id,point,heading,state='sit',speed=92,meanwhile=null){
     let token=null;
     for(let t=0;t<14;){
+      const why=!token&&ctx.brain().refusal?.(id);
+      if(why){fail(why);yield;return;}
       token??=move(id,point,heading,state,speed);
       if(token?.arrived)return token;
       meanwhile?.(t);
@@ -544,6 +546,7 @@ export function createGames(ctx,rig,things=null){
     if(!fpv.playOwner||!b?.playMove||b.guiding)return '請先回到室內';
     const here=list.filter(id=>pose(id)&&rigOf(id)?.visible!==false);
     if(here.length<list.length||!here.length)return '狗狗目前不在場';
+    const why=here.map(id=>b.refusal?.(id)).find(Boolean);if(why)return why;
     end('cancel');ctx.stopOthers?.();(fpv.releaseOwner??fpv.stopOwner)?.call(fpv);
     kind=what;dogs=here;age=total=kneel=0;face=fpv.playOwner.yaw??0;lookAt=shot=null;
     for(const k in worst)delete worst[k];
