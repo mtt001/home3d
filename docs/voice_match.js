@@ -22,7 +22,7 @@ const dogActs=[['過來'],['來','過來'],['叫過來'],['來這裡'],['過來�
   ['去玩玩'],['去玩','去玩玩'],['玩玩','去玩玩'],['去玩一玩','去玩玩'],['去跑跑','去玩玩'],['找球球'],['找球','找球球'],['去找球','找球球'],['去找球球','找球球'],['找玩具','找球球'],['去找玩具','找球球'],
   ['丟球'],['丟球球','丟球'],['梳毛'],['擦腳'],['吹毛'],['吹毛毛','吹毛'],['洗澡'],['撿球球','撿球'],['玩球'],['撿球'],['去撿球'],['玩丟球','丟球'],['拋球','丟球'],['吃飯'],['開飯'],['餵飯'],
   ...['廚房','臥室','房間','客廳','餐廳','和室','走道','浴室','廁所','陽台','後陽台'].flatMap(r=>[['去'+r],['到'+r,'去'+r]])];
-const homeActs=['看電視','去看電視','主人看電視','主人去看電視','開始健身','開始運動','停止健身','停止運動','做運動','去做運動','去運動','做健身','泡咖啡','去泡咖啡','手沖咖啡','洗碗','去洗碗','澆花','去澆花','睡覺','去睡覺','主人睡覺','用電腦','去用電腦','主人用電腦','煮飯','去煮飯','開冰箱','去開冰箱','拿牛奶','喝牛奶','做菜','炒菜','主人煮飯','主人吃飯','主人去吃飯','吃晚餐','去吃晚餐','刷牙','去刷牙','主人刷牙','伸展','拉筋',
+const homeActs=['看電視','去看電視','主人看電視','主人去看電視','開始健身','開始運動','停止健身','停止運動','做運動','去做運動','去運動','做健身','泡咖啡','去泡咖啡','手沖咖啡','洗碗','去洗碗','澆花','去澆花','睡覺','去睡覺','主人睡覺','用電腦','去用電腦','主人用電腦','煮飯','去煮飯','開冰箱','去開冰箱','拿牛奶','喝牛奶','做菜','炒菜','主人煮飯','主人吃飯','主人去吃飯','吃早餐','去吃早餐','吃麵','去吃麵','吃水果','去吃水果','吃晚餐','去吃晚餐','刷牙','去刷牙','主人刷牙','伸展','拉筋',
   '看主人','看瑪吉','看莎拉','看全家','看客廳','看廚房','看窗邊','自動鏡頭',
   '開電視','關電視','開燈','打開燈','關燈','打開電視','關掉電視','關閉電視','拉開窗簾','打開窗簾','拉上窗簾','關上窗簾','燈調暗','燈調亮','散步','去散步','出門散步','大家去散步','遛狗','今天做什麼運動'].map(a=>[a]);
 export const phrases=[...names,...dogActs,...homeActs];
@@ -133,6 +133,8 @@ export function match(texts,understand){
   const attempt=t=>{
     const result=t&&understand(t);
     if(!result?.steps)return null;
+    // 「麻吉過來吃水果」 is said to the dog, not an order for his own snack.
+    if(/過來再?(?:去)?吃/.test(t)&&result.steps.some(s=>['breakfast','noodles','fruit'].includes(s.kind)))return null;
     if(dimRequested&&result.steps.some(s=>s.kind==='on'||s.kind==='bright'))return null;
     if(target!=null&&result.steps.some(s=>s.dog!=null&&s.dog!==target))return null;
     // 「伸展拉筋」 names one thing twice: once, unless he asked for it again.
@@ -222,6 +224,8 @@ function calls(text,attempt){
   }
   const rest=text.slice(at+2).split(/然後|接著|再/).filter(Boolean).map(c=>{
     const [best,second]=candidates(c);
+    // 「麻吉過來吃水果」 is said to the dog: it is not his own snack.
+    if(/^(?:去)?吃(?:早餐|麵|水果)$/.test(c))return null;
     return best?.ok&&(!second||second.cost-best.cost>=.3)&&best.text!=='過來'?best.text:null;
   });
   const explicit=text.match(/瑪吉|莎拉/g);

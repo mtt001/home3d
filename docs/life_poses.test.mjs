@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createNav } from './fpv_nav.js';
 import { station, createLife, storyAt } from './owner_life.js';
 import { createWander } from './owner_wander.js';
-import { HOUSE } from './life_house.js';
+import { HOUSE, DISHES, dishOf } from './life_house.js';
 import { DAILY } from './life_daily.js';
 
 const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
@@ -55,5 +55,20 @@ test('left alone he goes on after every house job, all day', (t) => {
       if (HOUSE[was]) assert.ok(s - since < (HOUSE[was].lasts ?? 60) + 90, `stuck in ${was} at ${(now / 36e5 + 8) % 24}`);
     }
     assert.ok(jobs > 0, 'a house job happened');
+  }
+});
+
+test('4C: 吃早餐, 吃麵 and 吃水果 can each be drawn on the real figure', { skip }, async () => {
+  const { load } = await import('../tools/motion_fixture.mjs');
+  const { avatar } = await load();
+  const spot = station('eat', M.furniture, nav, nav.spawn());
+  for (const id of Object.keys(DISHES)) for (const day of [0, 1]) {
+    const menu = dishOf(id, Date.UTC(2026, 0, 1 + day, 4));
+    for (let t = 0; t < 42; t += 1 / 5)
+      avatar.update({ visible: true, dt: 1 / 5, x: spot.seat.x, z: spot.seat.y, yaw: spot.yaw, seated: true,
+        seatOffset: spot.seat.seatOffset, life: { ...spot, id: 'eat', menu, t, weight: 1, choreography: true } });
+    avatar.root.updateMatrixWorld(true);
+    avatar.root.traverse((o) => { if (o.isBone) assert.ok(o.matrixWorld.elements.every(Number.isFinite), `${menu.name} ${o.name}`); });
+    avatar.update({ visible: true, dt: 1 / 5, x: 500, z: 300, yaw: 0, life: null });
   }
 });

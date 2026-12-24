@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeDogBrain} from './dog_brain.js';
+import {household} from './dog_life.js';
 
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 
@@ -27,4 +28,15 @@ test('beside him at the desk neither dog holds still for long, and they take tur
     assert.ok(did[k].size>=2,[...did[k]].join());
   }
   assert.ok(together*DT<8,'together '+together*DT);
+});
+
+test('a nap begun beside him turns round and lies down instead of standing on', () => {
+  for (const id of ['desk','cook']) {
+    const dog={index:0,clock:20,item:{id:'狗-1',x:300,y:300,angle:0},path:[],state:'stand',nextAction:'life',until:80,
+      life:{kind:'nest',nap:true,heading:0,start:10},random:()=>.5};
+    const home=household({openings:[]},[dog],p=>p,()=>true,()=>null);
+    const him={x:400,y:400,yaw:0};
+    home.tick({life:true,dogLife:true,hour:9,needs:true,owner:him,ownerActivity:{id,...him}});
+    assert.equal(dog.state,'down',id);
+  }
 });

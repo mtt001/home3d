@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','eat','vacuum','tidy','brush','stretch','baduanjin','taichi','yoga','fridge'];
+export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','breakfast','noodles','fruit','eat','vacuum','tidy','brush','stretch','baduanjin','taichi','yoga','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 // ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
 // An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
@@ -44,7 +44,10 @@ const actions=[
   ['desk','用電腦',/^(?:主人)?(?:去)?(?:(?:用|打|開|玩)電腦|(?:坐)?(?:到)?電腦前面?|工作|上班|辦公|打字|work at (?:the )?(?:desk|computer))$/],
   ['cook','煮飯',/^(?:主人)?(?:去)?(?:(?:煮|做|炒)(?:飯|菜|晚餐|晚飯|午餐|早餐)|下廚|cook(?:ing)?)$/],
   ['fridge','拿鮮奶',/^(?:主人)?(?:去)?(?:(?:打)?開冰箱|(?:拿|喝|倒)(?:一?杯)?(?:牛奶|鮮奶)|(?:open (?:the )?fridge|get (?:some )?milk))$/],
-  ['eat','主人吃飯',/^(?:主人(?:去)?(?:吃飯|吃晚餐|吃晚飯|吃午餐|吃早餐|用餐)|(?:去)?(?:吃飯飯?|吃晚餐|吃晚飯|吃午餐|吃早餐|用餐)|have dinner)$/],
+  ['breakfast','主人吃早餐',/^(?:主人)?(?:去)?吃早餐$/],
+  ['noodles','主人吃麵',/^(?:主人)?(?:去)?吃(?:一?碗)?(?:陽春)?麵(?:條)?$/],
+  ['fruit','主人吃水果',/^(?:主人)?(?:去)?吃(?:點|一?盤)?水果$/],
+  ['eat','主人吃飯',/^(?:主人(?:去)?(?:吃飯|吃晚餐|吃晚飯|吃午餐|用餐)|(?:去)?(?:吃飯飯?|吃晚餐|吃晚飯|吃午餐|用餐)|have dinner)$/],
   ['brush','刷牙',/^(?:主人)?(?:去)?(?:刷(?:個|刷)?牙|brush (?:your |his )?teeth)$/],
   ['baduanjin','八段錦',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)八段錦$/],
   ['taichi','太極',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)太極(?:拳)?$/],
@@ -219,7 +222,7 @@ export function parse(text,choice){
   return {steps};
 }
 const examples=['瑪吉過來','幫莎拉梳毛','幫瑪吉擦腳','瑪吉過來坐下','瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉蹦蹦轉一圈','莎拉趴下','摸摸瑪吉','帶瑪吉去廚房','莎拉上沙發','丟球','餵飯',
-  '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','用電腦','睡覺','洗碗','澆花','看 iPad','看書','喝水','接電話','聽音樂','開冰箱','刷牙','拉筋','八段錦','打太極','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
+  '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','吃早餐','吃麵','吃水果','用電腦','睡覺','洗碗','澆花','看 iPad','看書','喝水','接電話','聽音樂','開冰箱','刷牙','拉筋','八段錦','打太極','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
   '開燈','關燈','燈調暗','燈調亮','打開電視','關掉電視','打開窗簾','拉上窗簾','開窗','關窗','看瑪吉','看客廳','看廚房','看全家','鳥瞰','自動鏡頭','散步','今天做什麼運動','晚上八點','先去廚房再上沙發',
   'walk the dogs to the bedroom','Sara on the sofa','watch TV','lights off','play fetch','feed the dogs','lights on then start workout',
   ...names.flatMap(n=>rooms.map(([r])=>n+'去'+r.replace('1',''))),

@@ -205,6 +205,12 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
         fidget(a,task);
       }
     }
+    // A nap turns round and lies down, also one begun beside him at the desk or the stove.
+    for(const a of agents)if(a.life?.kind==='nest'){
+      const t=a.clock-a.life.start;
+      a.item.angle=a.life.heading+nesting(t);
+      a.state=t>=6?'down':'stand';
+    }
     if(activity==='tv'){
       // A visit or a remembered seat without its `seat` cannot be joined.
       const mate=agents.find(a=>a.visit?.seat&&!a.visit.chair&&
@@ -231,11 +237,6 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
         join(a,person,activity);
       }
       return;
-    }
-    for(const a of agents)if(a.life?.kind==='nest'){
-      const t=a.clock-a.life.start;
-      a.item.angle=a.life.heading+nesting(t);
-      a.state=t>=6?'down':'stand';
     }
     for(const a of agents)if(a.life?.kind==='gaze'&&a.life.facing!=null){
       const angle=a.item.angle||0,turn=Math.atan2(Math.sin(a.life.facing-angle),Math.cos(a.life.facing-angle));
