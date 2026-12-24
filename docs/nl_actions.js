@@ -3,6 +3,19 @@ import {scenes} from './nl_grammar.js';
 import {cameraChoice} from './camera_choice.js';
 import {command,explain} from './command_feedback.js';
 
+/** Has `ms` of picture passed? Counted by frames: a hidden or 暫停 page moves nobody, so it must not
+ * time anybody out. Without frames (Node) it is the clock. */
+export function pictureDeadline(ms,frame=globalThis.requestAnimationFrame){
+  if(!frame){const end=Date.now()+ms;return ()=>Date.now()>end;}
+  let left=ms,last;
+  const tick=t=>{
+    if(last!==undefined&&!globalThis.document?.getElementById?.('stage')?.hasAttribute?.('data-home-paused'))left-=Math.min(100,Math.max(0,t-last));
+    last=t;if(left>0)frame(tick);
+  };
+  frame(tick);
+  return ()=>left<=0;
+}
+
 const ids=['狗-1','狗-2'];
 // How long a dog stays in the room it was sent to before the household takes it back.
 const STAY=15000;
@@ -37,12 +50,12 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
       }});
     }
   }
-  const deadline=Date.now()+60000;
+  const late=pictureDeadline(60000);
   function check(){
     if(ticket.state!=='running')return stop();
     const lost=jobs.find(j=>j.state==='fail');
     if(brain()!==b||dogs.some(id=>!visible(id))||lost)return fail(lost?.reason||'動作中斷，請確認狗狗與家具位置');
-    if(Date.now()>deadline)return fail('等待逾時，請清出通道');
+    if(late())return fail('等待逾時，請清出通道');
     const count=jobs.filter(j=>j.state==='done').length;
     if(count===dogs.length){
       if(step.kind==='room'){
@@ -140,7 +153,7 @@ export function dogCome(step,ctx,ticket){
   ticket.stop=()=>{clearTimeout(timer);release();};
   const fail=reason=>{ticket.stop();ticket.fail(reason);};
   if(jobs.some(j=>!j))return fail('找不到安全路線，請確認通道');
-  const deadline=Date.now()+30000;
+  const late=pictureDeadline(30000);
   function check(){
     if(ticket.state!=='running')return;
     for(const j of jobs){
@@ -157,7 +170,7 @@ export function dogCome(step,ctx,ticket){
       setTimeout(release,9000);
       return;
     }
-    if(Date.now()>deadline)return fail('等待逾時，請清出通道');
+    if(late())return fail('等待逾時，請清出通道');
     ticket.progress('走向主人');
     timer=setTimeout(check,100);
   }
@@ -245,23 +258,23 @@ export function dogPet(step,ctx,ticket){
     const halt=!moved&&fpv.walkOwner?.({x:840,y:340});
     if(!halt)return ticket.fail(why);
     moved=true;again=retried=false;child={stop:halt};
-    const limit=Date.now()+30000;
+    const late=pictureDeadline(30000);
     ticket.progress('這裡太窄，走到客廳再摸');
     later(function arrive(){
       const at=fpv.playOwner;
       if(!at)return ticket.fail('已離開室內');
       if(inLiving(at)&&!busy())return come(queue.length>1?2:queue[0],()=>later(pet));
-      if(Date.now()>limit){halt();return ticket.fail('主人走不到客廳，請先移開通道上的東西');}
+      if(late()){halt();return ticket.fail('主人走不到客廳，請先移開通道上的東西');}
       later(arrive,200);
     },300);
   }
   if(!busy())return start();
-  const at=fpv.playOwner,limit=Date.now()+12000;
+  const at=fpv.playOwner,busyTooLong=pictureDeadline(12000);
   if(at)fpv.walkOwner?.({x:at.x,y:at.y});   // ends what he is doing; he need not go anywhere
   ticket.progress('主人先放下手邊的事');
   (function free(){
     if(!busy())return start();
-    if(Date.now()>limit)return ticket.fail('主人正在忙，請等一下再試');
+    if(busyTooLong())return ticket.fail('主人正在忙，請等一下再試');
     later(free,200);
   })();
 }
@@ -318,7 +331,7 @@ export function fetchAfterWalk(step,ctx,ticket){
   if(!halt)return ticket.fail('玩球要在客廳，主人走不過去，請先移開通道上的東西');
   let timer;
   ticket.stop=()=>{clearTimeout(timer);halt();};
-  const deadline=Date.now()+30000;
+  const late=pictureDeadline(30000);
   ticket.progress('主人先走到客廳');
   (function check(){
     if(ticket.state!=='running')return;
@@ -337,8 +350,8 @@ export function fetchAfterWalk(step,ctx,ticket){
         if(game.state==='done')ticket.done();else ticket.fail(game.detail||'找球中斷了');
       })();
     }
-    if(Date.now()>deadline)halt();
-    if(Date.now()>deadline)return ticket.fail('主人走不到客廳，請先移開通道上的東西');
+    if(late())halt();
+    if(late())return ticket.fail('主人走不到客廳，請先移開通道上的東西');
     timer=setTimeout(check,200);
   })();
 }
