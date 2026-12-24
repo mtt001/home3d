@@ -206,7 +206,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
   const foyerGlide=createFoyerGlide();let foyerSegment=-1,foyerTime=0;
-  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,kerbOf=null,stayIn=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,limbs=null,readPalms=null,pickup=null,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,baseFar=30000,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
+  let contact=null,onStairsAt=null,heel=0,outdoorGuard=null,guardSegment=-1,squeeze=[0,0],groundAt=null,kerbOf=null,kerbCoords=null,stayIn=null,indoor=null,avoid=null,avoidDebug=null,avoidList=null,avoidStats={frames:0,total:0,max:0,props:0},data,sourceWorld,signals,lighting,journey,party,avatar,rigs,leashes,limbs=null,readPalms=null,pickup=null,active=false,starting=false,previous=null,transform,route,labelVisibility,originalFov,baseNear=10,baseFar=30000,stairSoft=false,dogVisibility,homeDogs=[],shaftVisible=true;
   const worldEnabled=()=>document.getElementById('benv').getAttribute('aria-pressed')==='true';
   let savedShadows=null,interior=null,floor4=null,parkedFloor=0,departureFloor=0;
   const occlusion=createJourneyOcclusion(T);
@@ -416,6 +416,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     hurry=false;
     // The party never leaves the pavement (crossings excepted): one guard per walked path.
     {const kerb=createKerb(sourceWorld),guards=new WeakMap();
+      kerbCoords=coords;
       kerbOf=segment=>{let guard=guards.get(segment);
         if(!guard)guards.set(segment,guard=kerb.along(segment.points.map(p=>{const q=coords.toWorld(...p);return [q[0],q[2]];}),
           segment.lengths.map(d=>d/100)));
@@ -754,15 +755,22 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const blend=(s.homeward&&['courtyard','gate','management'].includes(s.type))||s.type==='outdoor-route'||s.type==='leash-release';
       // Outdoors a dog trots at most: going to sniff it does not dash (it lags a little and catches up).
       const trot=s.type==='outdoor-route'||journey.segments.some(v=>v.type==='stairs');
-      const next=blend ? continuity.followStep?.(previousDogs[i],p,elapsed,trot?DOG_TROT:420)??p : p;
-      if(dogPlan){
+      const clear=dogPlan&&(next=>{
         // Plan and scene differ by a shift and by 100 (cm per m).
         dogAt[0]=dogPlan[i][0]+(next[0]-dogAim[i*2])/100;dogAt[1]=dogPlan[i][1]+(next[2]-dogAim[i*2+1])/100;
         avoid.keepClear(dogAt);
         next[0]=dogAim[i*2]+(dogAt[0]-dogPlan[i][0])*100;next[2]=dogAim[i*2+1]+(dogAt[1]-dogPlan[i][1])*100;
+      });
+      let next;
+      // On the street the road is kept out of where the dog heads and of where it gets to, always at a dog's pace.
+      if(s.type==='outdoor-route'&&!indoorOut&&!entryDogs[i].free)
+        next=kerbOf(journey.segments[s.segment]).step({prev:previousDogs[i],target:p,at:s.legDistance/100,
+          hold:!!s.crossing?.waiting&&!s.crossing.green,seconds:elapsed,rate:DOG_TROT,
+          toWorld:kerbCoords.toWorld,toScene:kerbCoords.toScene,adjust:clear});
+      else{
+        next=blend ? continuity.followStep?.(previousDogs[i],p,elapsed,trot?DOG_TROT:420)??p : p;
+        clear?.(next);
       }
-      // Last word after every offset, prop and easing: not in the road.
-      if(s.type==='outdoor-route'&&!indoorOut&&!entryDogs[i].free)stayIn(next,s,true);
       previousDogs[i]=dogPositions[i]=next;
     });
     // Lateral avoidance can step onto a different tread from the centre line.
