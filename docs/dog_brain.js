@@ -578,8 +578,8 @@ export function makeDogBrain(model, items, options={}) {
     const lead=a.play?.behind&&a.pathIndex<a.path.length&&agents.find(b=>b!==a&&b.item.id===a.play.behind);
     if(lead)return trail(a,lead,dt);
     a.ease=undefined;
-    // The last two legs to a bowl are its own lane, beside the other dog's: nothing to wait for.
-    if(a.goal?.entry&&a.pathIndex>=a.path.length-2){a.blocked=0;return 1;}
+    // In at the gate is its own lane, 39 cm beside the other dog's: nothing to wait for there.
+    if(a.goal?.entry&&Math.hypot(a.item.x-a.goal.entry.x,a.item.y-a.goal.entry.y)<32){a.blocked=0;return 1;}
     // Two dogs landed in one another can hold each other for ever: after three
     // seconds on the same spot a walking dog pushes through for two.
     if(!(a.clock-a.wayAt<.3)||Math.abs(a.item.x-a.stillX)+Math.abs(a.item.y-a.stillY)>30){a.stillX=a.item.x;a.stillY=a.item.y;a.stillAt=a.clock;}

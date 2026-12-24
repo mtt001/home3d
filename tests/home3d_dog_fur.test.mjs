@@ -43,7 +43,7 @@ for(const dog of ['maji','sara'])test(dog+' sculpt instances preserve pigments a
   assert.match(rib.vertexShader,/transformed=coatCurve/);
   const fin={...T.ShaderLib.standard,uniforms:{}};
   layers[0].material.onBeforeCompile(fin);
-  assert.match(fin.vertexShader,/coatCurve\(mix/);
+  assert.match(fin.vertexShader,/coatCurve\(neckFold\(mix/);
   assert.equal(fin.uniforms.flexion,rib.uniforms.flexion);
   assert.equal(fin.uniforms.settle,rib.uniforms.settle);
   const whisk=root.getObjectByName('dog-whiskers');

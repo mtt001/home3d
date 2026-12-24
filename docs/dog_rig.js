@@ -1589,9 +1589,15 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       trailing.hip.scale.y*=1+.22*poseBlend.trail;
       const axis=root.matrixWorld.elements[5],floor=root.matrixWorld.elements[13]+.15;
       body.updateWorldMatrix(true,true);
+      // The bow takes the chest down to the floor, not through it.
+      let chest=Infinity;
+      for(const mesh of body.children)if(mesh.isMesh&&mesh.layers.mask)chest=Math.min(chest,minLegY(mesh));
+      if(axis>0&&chest<floor-.6){body.position.y+=(floor-.6-chest)/axis;body.updateWorldMatrix(true,true);}
       for(const leg of legs){
-        const weight=leg.front?smoothstep(0,.5,poseBlend.elbow):leg===trailing?smoothstep(0,.5,poseBlend.trail):0;
-        const gap=weight?minLegY(leg.hip)-floor:0;
+        const weight=leg===trailing?smoothstep(0,.5,poseBlend.trail):smoothstep(0,.5,poseBlend.elbow);
+        // Stepping out and back, the trailing toes clear the floor instead of dragging over it.
+        const lift=leg===trailing?12*clamp(poseBlend.trail,0,1)*(1-clamp(poseBlend.trail,0,1)):0;
+        const gap=weight?minLegY(leg.hip)-floor-lift:0;
         if(!weight||!(axis>0)||!Number.isFinite(gap))continue;
         const d=gap*weight/axis;
         leg.hip.position.y-=d*Math.cos(body.rotation.z);leg.hip.position.x-=d*Math.sin(body.rotation.z);

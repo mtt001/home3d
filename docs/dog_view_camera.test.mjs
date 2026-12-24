@@ -27,7 +27,7 @@ test('both 4C rigs occlude their own lens before masking and clear it when enter
   for (const [i,d] of dogs.entries()) {
     const {root,update}=rigs[i];
     for(const [x,y] of [[d.x,d.y],[800,40],[924,253],[755,187]]) for(const heading of [0,1.5,-2.6,Math.PI]){
-      update(.05,{x,y,heading,state:'stand'});
+      update(.05,{x,y,heading,state:'stand',standImmediate:true});   // placed there, not turning there
       root.updateMatrixWorld(true);
       const lens=dogCamera({x,y,heading},0,0);
       const ray=new T.Raycaster(new T.Vector3(lens.x,lens.y,lens.z),new T.Vector3(Math.cos(heading),0,Math.sin(heading)),2,65);
