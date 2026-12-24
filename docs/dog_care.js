@@ -34,8 +34,17 @@ export function timings(wet){
   return wet?{front:1.8,hind:1.1,back:3}:{front:1.2,hind:.8,back:0};
 }
 
+/** 迎接: both run to him, the first one (瑪吉) jumps round, then he bends and pets one after the other. */
+export function greeting([first,second]){
+  const steps=[{id:'greetAt',dog:first,mate:second},{id:'hop',dog:first,dur:3.4},{id:'stoop',dur:.9},{id:'greetPet',dog:first,dur:3.2}];
+  if(second)steps.push({id:'seat',dog:second,back:true},{id:'greetPet',dog:second,dur:3.2});
+  steps.push({id:'rise',dur:.8});
+  return steps;
+}
+
 /** The parts of a care scene in order. Pure, so the order can be tested without a page. */
 export function plan(kind,dogs,wet){
+  if(kind==='greet')return greeting(dogs);
   const t=timings(wet),steps=[];
   if(kind==='home')steps.push({id:'arrive'},{id:'hang',dur:1.8});
   steps.push({id:'kneelAt'},{id:'take',dur:1.1});
@@ -59,7 +68,7 @@ export function plan(kind,dogs,wet){
 export function createCare(ctx,props=null){
   ctx.cx??=0;ctx.cy??=0;
   let steps=[],index=-1,age=0,total=0,ticket=null,kind='',wet=false,dogs=[],knelt=null,face=0,holds=new Set();
-  let drinking=null,kneel=0,gesture=null,lift=null,lifted=0,lastLift=null,walking=null,halt=null,afterLife=false;
+  let drinking=null,greeted=false,kneel=0,gesture=null,lift=null,lifted=0,lastLift=null,walking=null,halt=null,afterLife=false;
   const released=createPetRelease();
   const T=ctx.T,target=T?new T.Vector3():{},other=T?new T.Vector3():{},normal=T?new T.Vector3(0,1,0):null;
   const out={phase:'pet',age:0,bend:0,weight:0,hand:0,target:null,normal:null,face:0,look:{x:0,y:0},reaches:[]};
@@ -74,19 +83,20 @@ export function createCare(ctx,props=null){
     const b=ctx.brain();
     index=-1;steps=[];lift=null;outfitChoice.cameIn(false);gesture=null;halt?.();halt=null;walking=null;
     for(const token of holds)b?.playEnd(token);holds.clear();
+    if(greeted)for(const id of dogs)b?.playRelease?.(id);greeted=false;
     props?.reset();
     const t=ticket;ticket=null;
     if(t&&t.state==='running'){t.stop=()=>{};if(state==='done')t.done();else if(state==='cancel')t.cancel();else t.fail(reason);}
     if(state==='done'&&afterLife)ctx.resume?.();
   }
   // Dogs are only ever moved through the brain, each with a token so 停止 lets go of them.
-  function move(id,point,heading,state='sit'){
+  function move(id,point,heading,state='sit',speed=92){
     const b=ctx.brain(),p=pose(id);if(!b||!p)return null;
     const spot=b.playPoint(point);if(!spot)return null;
     // Not `heading`: the brain would turn her to it while she is still walking, and she would never get there.
     const token={care:id,spot,facing:heading,pose:state,arrived:false};
     if(dist(p,spot)<7){token.arrived=true;b.playHold(id,heading,state);}
-    else if(!b.playMove(id,spot,92,token))return null;
+    else if(!b.playMove(id,spot,speed,token))return null;
     holds.add(token);return token;
   }
   function settle(){
@@ -107,7 +117,7 @@ export function createCare(ctx,props=null){
     walking={goal};return true;
   }
   function come(s){
-    if(!(s.token=move(s.dog,spotFor(),s.back?0:Math.PI/2,s.back?'stand':'sit')))end('fail','狗狗走不過來，請清出通道');
+    if(!(s.token=move(s.dog,spotFor(),s.back?0:Math.PI/2,s.back?'stand':'sit',greeted?130:92)))end('fail','狗狗走不過來，請清出通道');
   }
   // To the bowls as soon as nothing more is wanted of them, while he is still putting the towel back.
   function toBowls(){
@@ -118,6 +128,14 @@ export function createCare(ctx,props=null){
     age=0;lift=null;
     const owner=ctx.fpv.playOwner;
     switch(s.id){
+      case 'greetAt':{
+        greeted=true;ctx.door?.();out.view=shot(KNEEL);
+        if(!walk(KNEEL))return end('fail','主人走不到玄關，請先移開通道上的東西');
+        // They run; 瑪吉 sets off at once, 莎拉 a moment later.
+        if(!(s.token=move(s.dog,{x:KNEEL.x,y:KNEEL.y-REACH},0,'stand',170)))return end('fail',NAMES[s.dog]+'走不過來，請清出通道');
+        break;
+      }
+      case 'hop':knelt={x:owner.x,y:owner.y};face=0;s.hops=0;break;
       case 'put':if(kind==='home')drinking=toBowls();break;
       case 'arrive':{
         if(!walk(AT_HOOKS))return end('fail','主人走不到玄關，請先移開通道上的東西');
@@ -141,9 +159,9 @@ export function createCare(ctx,props=null){
         s.mate=null;s.token=null;
         if(mate&&me&&dist(mate,knelt)<260){
           // She goes to the waiting place the next one is not coming from.
-          const side=dist(me,at(ASIDE))<=dist(me,at(BEYOND))?BEYOND:ASIDE,spot=at(side);
-          if(dist(mate,mine)<48)s.mate=move(mate.id,spot,aim(spot,knelt),'down');
-          else if(!ctx.brain().isPlaying(mate.id))move(mate.id,spot,aim(spot,knelt),'down');
+          const side=dist(me,at(ASIDE))<=dist(me,at(BEYOND))?BEYOND:ASIDE,spot=at(side),rest=greeted?'stand':'down';
+          if(dist(mate,mine)<48)s.mate=move(mate.id,spot,aim(spot,knelt),rest);
+          else if(!ctx.brain().isPlaying(mate.id))move(mate.id,spot,aim(spot,knelt),rest);
         }
         if(!s.mate)come(s);
         break;
@@ -164,20 +182,22 @@ export function createCare(ctx,props=null){
   }
   function label(s){
     const who=NAMES[s.dog]||'';
-    return {ready:'先放下手上的事',arrive:'回到玄關',hang:'掛好牽繩和胸背',kneelAt:'走到門邊',take:kind==='brush'?'拿梳子':'拿小毛巾',seat:who+'過來',turn:who+'轉個身',
+    return {greetAt:'瑪吉和莎拉跑到門口',hop:who+'繞著跳',stoop:'彎下身',greetPet:'摸摸'+who,ready:'先放下手上的事',arrive:'回到玄關',hang:'掛好牽繩和胸背',kneelAt:'走到門邊',take:kind==='brush'?'拿梳子':'拿小毛巾',seat:who+'過來',turn:who+'轉個身',
       paw:'幫'+who+'擦腳',brush:'幫'+who+'梳毛',towelBack:'幫'+who+'擦背',put:kind==='brush'?'梳子放回去':'毛巾放回去',rise:'起身',drink:'喝水'}[s.id];
   }
 
   function start(what,options={}){
     const b=ctx.brain(),fpv=ctx.fpv,list=options.dogs??IDS;
-    if(what!=='home'&&quiet())return QUIET_CARE;
+    if(what!=='home'&&what!=='greet'&&quiet())return QUIET_CARE;
     if(!fpv.playOwner||!b?.playMove||b.guiding)return '請先回到室內';
     const here=list.filter(id=>pose(id));
     if(!here.length)return '狗狗目前不在場';
     end('cancel');ctx.stopPlay?.();(fpv.releaseOwner??fpv.stopOwner)?.call(fpv);drinking=null;
     kind=what;wet=!!options.wet;dogs=here;knelt={x:fpv.playOwner.x,y:fpv.playOwner.y};kneel=0;total=0;
     afterLife=options.resume??true;out.view=null;
-    steps=[{id:'ready'},...plan(kind,dogs,wet)];outfitChoice.cameIn(kind==='home');
+    steps=[{id:'ready'},...plan(kind,dogs,wet)];
+    // Home from a walk the welcome comes first, between the leashes and the towel.
+    if(options.greet&&kind==='home')steps.splice(steps.findIndex(s=>s.id==='kneelAt'),0,...greeting(dogs));outfitChoice.cameIn(kind==='home');
     ticket=options.ticket??null;
     if(ticket)ticket.stop=()=>{ticket=null;cancel();};
     next();
@@ -221,16 +241,18 @@ export function createCare(ctx,props=null){
       return;
     }
     // The wipe on coming home from a late walk is short and quiet; grooming on request waits for morning.
-    if(kind!=='home'&&quiet())return end('fail',QUIET_CARE);
+    if(kind!=='home'&&kind!=='greet'&&quiet())return end('fail',QUIET_CARE);
     total+=dt;
     if(total>120)return end('fail','花太久了，先到這裡');
     // Someone else took him or a dog: give way at once.
-    const walkingStep=s.id==='arrive'||s.id==='kneelAt'||s.id==='drink',upright=walkingStep||s.id==='hang';
+    const walkingStep=s.id==='arrive'||s.id==='kneelAt'||s.id==='greetAt'||s.id==='drink',upright=walkingStep||s.id==='hang';
     if(!upright&&(dist(owner,knelt)>3||ctx.fpv.walkPath))return end('fail','主人走開了');
     if(ctx.fpv.workoutState)return end('fail','主人去運動了');
     if(ctx.busy?.())return end('fail','主人去做別的事了');
     for(const token of holds)if(!b.ownsMove(token)&&!b.isPlaying(token.care))holds.delete(token);
     settle();
+    // Tail going and eyes up at him for as long as the welcome lasts.
+    if(greeted)for(const id of dogs)b.playGreet?.(id,{x:owner.x,y:owner.y,height:150});
     if(s.dog&&!b.isPlaying(s.dog)&&(s.token||s.id!=='seat'))return end('fail',NAMES[s.dog]+'跑開了');
     gesture=null;lift=null;out.reaches.length=0;out.target=null;out.normal=null;out.hand=0;out.weight=0;
     out.bend=kneel;out.age=total;out.face=face;out.phase='pet';out.lean=0;
@@ -243,6 +265,25 @@ export function createCare(ctx,props=null){
         }
         if(s.follow&&(done||age>3||dist(pose(dogs[0]),pose(s.follow))>=ROOM)){move(s.follow,WAIT,aim(WAIT,KNEEL));s.follow=null;}
         break;
+      case 'greetAt':{
+        const second=s.mate;
+        if(second&&!s.sent&&age>.8){s.sent=true;move(second,{x:KNEEL.x-55,y:KNEEL.y-105},aim({x:KNEEL.x-55,y:KNEEL.y-105},KNEEL),'stand',140);}
+        const there=(walking?.done||dist(owner,walking.goal)<9&&!ctx.fpv.walkPath)&&s.token.arrived;
+        if(there||age>14){
+          if(age>14&&dist(owner,walking.goal)>40)return end('fail','主人走不到玄關，請先移開通道上的東西');
+          halt=null;done=true;
+        }
+        out.look.x=pose(s.dog).x;out.look.y=pose(s.dog).y;out.face=face;gesture=out;out.phase='';out.bend=0;break;
+      }
+      case 'hop':{
+        // Two little turns in the air. From 21:00 to 06:00 she only wags.
+        const d=pose(s.dog);
+        if(!quiet()&&s.hops<2&&age>=s.hops*1.65){s.hops++;b.playTrick?.(s.dog,'spin');}
+        out.phase='';out.bend=0;out.look.x=d.x;out.look.y=d.y;face=out.face=yawTo(owner,d);gesture=out;
+        done=age>=(quiet()?1.2:s.dur);break;
+      }
+      case 'stoop':
+        kneel=ramp(age/s.dur);out.bend=kneel;out.look.x=knelt.x;out.look.y=knelt.y-REACH;gesture=out;done=age>=s.dur;break;
       case 'hang':{
         // Reach up to the rail, hang them, and the hand comes back.
         const w=ramp(age/.6)*ramp((s.dur-age)/.6);
@@ -273,7 +314,7 @@ export function createCare(ctx,props=null){
         if(age>9&&(!s.token||dist(d,s.token.spot)>30))return end('fail','狗狗走不過來，請清出通道');
         break;
       }
-      case 'paw':case 'brush':case 'towelBack':{
+      case 'paw':case 'brush':case 'towelBack':case 'greetPet':{
         const d=pose(s.dog),rig=ctx.groups.get(s.dog),w=ramp(age/.35)*ramp((s.dur-age)/.25);
         out.look.x=d.x;out.look.y=d.y;
         if(props&&rig){
@@ -290,7 +331,7 @@ export function createCare(ctx,props=null){
           }else{
             // Long strokes from her shoulders to her rump, lifted on the way back.
             out.lean=BOW*w;
-            const n=s.id==='brush'?5:3,u=(age/s.dur*n)%1,along=u<.72?u/.72:1-(u-.72)/.28;
+            const n=s.id==='brush'?5:s.id==='greetPet'?4:3,u=(age/s.dur*n)%1,along=u<.72?u/.72:1-(u-.72)/.28;
             props.backPoint(rig,ramp(along),target,normal);
             if(u>=.72)target.y+=5*Math.sin(Math.PI*(u-.72)/.28);
           }
@@ -451,13 +492,15 @@ export function createProps(T,scene,cx,cy){
   return api;
 }
 
-export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
+const SEEN='home3d-last-seen',AWAY=4*3600e3;   // this long away and coming back is coming home
+
+export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome}){
   const props=createProps(T,scene,cx,cy);
   const resume=()=>{
     const stage=host;
     if(stage.dataset.fpvLife!=='1')stage.querySelector('.quick [data-action="life"]')?.click();
   };
-  const care=createCare({T,fpv,brain,groups,cx,cy,resume,stopPlay:()=>play?.game?.stop(),
+  const care=createCare({T,fpv,brain,groups,cx,cy,resume,door,stopPlay:()=>play?.game?.stop(),
     busy:()=>!!play?.game?.phase||!!fpv.ownerActivity,hour:()=>wash.hour()},props);
   const wash=installBath({T,host,scene,groups,cx,cy,fpv,play,brain});
   // One thing at a time, and the page asks only whether any care is going on.
@@ -474,9 +517,9 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
   }
   function run(what,dogs,options={}){
     wash.bath.cancel();
-    const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+({brush:'梳毛',wipe:'擦腳',home:'回家照護'})[what];
+    const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+({brush:'梳毛',wipe:'擦腳',home:'回家照護',greet:'歡迎回家'})[what];
     return command('care',label,t=>{
-      if(what!=='home'&&quietHour(wash.hour()))return t.fail(QUIET_CARE);
+      if(what!=='home'&&what!=='greet'&&quietHour(wash.hour()))return t.fail(QUIET_CARE);
       if(!fpv.active)fpv.setActive(true);
       if(!fpv.active)return t.fail('請先進入走動模式');
       // The first frames indoors have no owner yet.
@@ -484,15 +527,14 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
       const go=()=>{
         if(t.state!=='running')return;
         if((!fpv.playOwner||!brain()||!fpv.playHand)&&tries++<80)return void setTimeout(go,100);
-        const why=care.start(what,{dogs,ticket:t,wet:options.wet??!!wetNow?.(),resume:true});
+        const why=care.start(what,{dogs,ticket:t,wet:options.wet??!!wetNow?.(),resume:true,greet:options.greet});
         if(why)t.fail(why);
       };
       go();
     },'care');
   }
-  // Home from a finished walk: at the door, then the care.
-  globalThis.addEventListener?.('home3d:walk-end',e=>{
-    if(!e.detail?.finished)return;
+  // He comes in at the door: the dogs run to him. After a finished walk the care follows.
+  function comeIn(what,options){
     setTimeout(()=>{
       if(!fpv.active)fpv.openLife?.();
       if(!fpv.active)return;
@@ -500,11 +542,26 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow}){
       const go=()=>{
         if((!fpv.playOwner||!brain()||!fpv.playHand)&&tries++<80)return void setTimeout(go,100);
         fpv.placeOwner?.({x:905,y:560,yaw:-Math.PI/2});
-        run('home',IDS,{wet:e.detail.wet});
+        run(what,IDS,options);
       };
       go();
     },300);
+  }
+  globalThis.addEventListener?.('home3d:walk-end',e=>{
+    if(e.detail?.finished)comeIn('home',{wet:e.detail.wet,greet:true});
   });
+  // Back after a long time away, or back through the door from the walk's own page.
+  const store=globalThis.localStorage,page=globalThis.document;
+  const stamp=()=>{try{store?.setItem(SEEN,String(Date.now()));}catch{}};
+  const longAway=()=>{const last=Number(store?.getItem(SEEN));return !!last&&Date.now()-last>=AWAY;};
+  if(store&&page){
+    if(cameHome||longAway())comeIn('greet');
+    stamp();
+    page.addEventListener('visibilitychange',()=>{if(page.hidden)return stamp();if(longAway())comeIn('greet');stamp();});
+    globalThis.addEventListener?.('pagehide',stamp);
+    // No frame cost: a note once a minute while the page is looked at.
+    globalThis.setInterval?.(()=>{if(!page.hidden)stamp();},60000);
+  }
   return {
     care:any,props,run,bath:wash,
     /** kind: groom, wipe, bath (洗澡) or dry (吹毛); dog: 0 瑪吉, 1 莎拉, anything else both. */

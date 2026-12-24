@@ -3,6 +3,7 @@ import {scentTrail,placeToy} from './dog_search.js';
 import {installVoice} from './jrt_voice.js';
 import {createPetStroke,createPetRelease,petHandWeight,PET_TIME,PET_LOOK} from './pet_stroke.js';
 import {advanceOwner} from './owner_play.js';
+import {stepThenThrow} from './fetch_step.js';
 // Plan coordinates are centimetres. Only the brain writes dog positions.
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
 const aim=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
@@ -305,7 +306,13 @@ export function createDogPlay(){
     if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:4.3,weight:0};
     return null;
   }
-  return {start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get lead(){return dog()?.id;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
+  // Could a throw start with him standing there? Asks only; fetch_step.js looks for such a spot.
+  function canFetch(b,player){
+    const was=[brain,owner,mode];brain=b;owner={...player};mode='fetch';
+    const ok=inside(owner)&&plan();
+    [brain,owner,mode]=was;return ok;
+  }
+  return {canFetch,start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get lead(){return dog()?.id;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
     get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
 }
 
@@ -420,6 +427,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         if(!context().enabled)return t.fail('現在不能玩：主人正在忙或畫面不在室內，請等一下再試');
         if(action==='touch'&&touch.dataset.id!==id)return t.fail('請先靠近狗狗');
         if(action!=='touch')who.value=id;
+        // Too tight to throw from here (beside the desk): he steps into the open first.
+        if(action==='fetch'&&context().enabled&&stepThenThrow({brain:context().brain,fpv,canFetch:game.canFetch,task:t,then:()=>run(action)}))return;
         run(action);
         if(action==='stop')t.done();
         else if(placing)t.progress('點地板藏玩具');
