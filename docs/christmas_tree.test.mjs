@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {TREE,taipeiMonth,setFestive,cornerFree,withTree,installChristmasTree} from './christmas_tree.js';
+import {COUPLET,CARD} from './wall_couplet.js';
+import {createNav} from './fpv_nav.js';
+const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url),'utf8'));
+const items=M.furniture;
+
+test('December is counted in Taipei',()=>{
+  assert.equal(taipeiMonth(Date.parse('2026-11-30T16:30:00Z')),12);
+  assert.equal(taipeiMonth(Date.parse('2026-12-31T16:30:00Z')),1);
+});
+test('the tree stands in a free corner, inside the walls, and blocks walkers only while it stands',()=>{
+  assert.ok(cornerFree(items));
+  assert.ok(TREE.x+TREE.w/2<945.2&&TREE.y+TREE.d/2<379.8);
+  setFestive(()=>true);
+  const nav=createNav(M,()=>withTree(items));nav.refresh?.();
+  assert.equal(nav.free(TREE.x,TREE.y),false);
+  assert.ok(nav.free(820,340),'the way past the tree stays open');
+  assert.equal(items.some(f=>f.id===TREE.id),false,'never saved with the furniture');
+  setFestive(()=>false);
+  assert.equal(withTree(items),items);
+});
+test('furniture moved into the corner wins over the tree',()=>{
+  setFestive(()=>true);
+  const moved=items.map(f=>f.id==='客廳-3'?{...f,x:905,y:334}:f);
+  assert.equal(withTree(moved),moved);
+});
+test('the couplet hangs on the white pier, clear of the cabinet and the window',()=>{
+  const cabinet=M.openings.find(o=>o.name==='玻璃展示櫃'),window=M.openings.find(o=>o.name==='客廳臨街窗');
+  assert.ok(COUPLET.x-COUPLET.w/2>cabinet.x0+cabinet.t/2&&COUPLET.x+COUPLET.w/2<window.x0);
+  assert.ok(COUPLET.y>61.2&&COUPLET.y<63,'just in front of the pier');
+  assert.ok(COUPLET.mid+COUPLET.h/2<M.wallHeight);
+  assert.ok(CARD.mid+CARD.h/2<COUPLET.mid-COUPLET.h/2,'the card hangs below the couplet');
+});
+const lib=process.env.HOME3D_THREE_MODULE;
+test('the tree is a few draws and one install',{skip:!lib},async()=>{
+  const T=await import(lib);let changes=0;setFestive(()=>true);
+  const scene=new T.Scene(),tree=installChristmasTree({T,scene,getItems:()=>items,cx:0,cy:0,changed:()=>changes++});
+  let draws=0,tris=0;
+  tree.root.traverse(o=>{if(!o.geometry)return;draws++;if(o.isMesh)tris+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});
+  assert.ok(draws<=7&&tris<26000,`${draws} draws, ${tris} triangles`);
+  tree.refresh();assert.equal(changes,1);assert.equal(scene.children.length,1);
+  setFestive(()=>false);tree.refresh();assert.equal(tree.root.visible,false);
+});

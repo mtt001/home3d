@@ -1,3 +1,4 @@
+import {withTree} from './christmas_tree.js';
 import {TURN_SPEED} from './avatar_pivot.js';
 import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
@@ -77,7 +78,7 @@ function routeProgress(point, path) {
 function routeLength(path) { let length=0;for(let i=1;i<path.length;i++)length+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return length; }
 
 export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, beginDogTravel = () => {}, endDogTravel = () => {}, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
-  const nav = createNav(M, getFurniture);
+  const nav = createNav(M, () => withTree(getFurniture()));
   const worldEntry = document.createElement('button');
   worldEntry.className = 'world-entry-action';
   worldEntry.type = 'button'; worldEntry.textContent = '開啟大門，走出 4C　E';
