@@ -40,7 +40,7 @@ export function createNav(M, getFurniture = () => []) {
     // Raised items such as wall cabinets and wall mounted equipment are above the walking plane.
     if ((Number(f.elev) || 0) > 0) return false;
     if (!(f.w > 0) || !(f.d > 0)) return false;
-    if (Math.max(f.w, f.d) < 45) return false;
+    if (Math.max(f.w, f.d) < 45 && !f.solid) return false;   // solid: a small thing that still stands in the way
     // Wall mounted and near-flat decor does not occupy walking space.
     if ((f.h || 0) < 24 || ['windowac', 'curtain', 'wallshelf', 'wallfan', 'painting', 'wallclock', 'doordeco', 'pullup'].includes(f.category)) return false;
     return true;
@@ -130,5 +130,14 @@ export function createNav(M, getFurniture = () => []) {
     return { x, y };
   }
   refresh();
-  return { spawn, move, free, refresh, clearsFurniture };
+  // Something now stands where he is (the Christmas tree): the closest free point, or `p` if it is free.
+  function nearestFree(p, reach = 160) {
+    if (free(p.x, p.y)) return p;
+    for (let r = 4; r <= reach; r += 4) for (let k = 0; k < 32; k++) {
+      const a = k * Math.PI / 16, x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r;
+      if (free(x, y)) return { x, y };
+    }
+    return p;
+  }
+  return { spawn, move, free, refresh, clearsFurniture, nearestFree };
 }

@@ -18,6 +18,18 @@ export function cornerFree(items){
 export const treeStands=items=>!!items&&festive()&&cornerFree(items);
 export const withTree=items=>treeStands(items)?[...items,TREE]:items;
 
+// The tree came or went: nobody is put back to a starting place. The dogs' brain takes the new floor
+// from where they stand (it moves one that is inside the tree), once no dog job is running.
+export function refitDogs({brain,dogs,items,busy,later=fn=>setTimeout(fn,1000)}){
+  let waiting=false;
+  function go(){
+    const b=brain();
+    if(b&&busy(b)){later(go);return;}
+    waiting=false;
+    b?.rebuild(withTree(items().filter(f=>f.category!=='dog')).concat(dogs()));
+  }
+  return ()=>{if(!waiting){waiting=true;go();}};
+}
 const hash=n=>{const s=Math.sin(n*127.1+11.7)*43758.5453;return s-Math.floor(s);};
 const LOW=20,TOP=166;
 /** Outline of the tree: radius in cm at a height. */

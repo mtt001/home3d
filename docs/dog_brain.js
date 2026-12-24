@@ -1104,6 +1104,8 @@ export function makeDogBrain(model, items, options={}) {
       }
     };
   }
+  // Something in the flat makes them raise their heads for a moment (his phone ringing).
+  function lookUp(at,seconds=3){for(const a of agents)a.notice={at:{x:at.x,y:at.y,height:at.height??150},until:a.clock+seconds};}
   const street=model.openings?.find(o=>o.style==='living_street');
   const outlook=street&&{x:(street.x0+street.x1)/2,y:(street.y0+street.y1)/2};
   function sofaStep(a,pose,dt,blocked,requested=false){
@@ -1316,7 +1318,7 @@ export function makeDogBrain(model, items, options={}) {
       pose.household=!!room?.dogLife;
       pose.quietBlocked=!!(blocked||a.asked||a.visit||a.reserved||routine&&routine.phase!=='active'||room&&(room.hour>=21||room.hour<6));
       pose.activity=a.life?.kind;
-      pose.focus=a.life?.target;
+      pose.focus=a.notice&&a.clock<a.notice.until?a.notice.at:a.life?.target;
       pose.actionTime=a.life?.start==null?0:a.clock-a.life.start;
       if(a.play?.act){pose.activity=a.play.act;pose.actionTime=a.clock-a.play.since;}
       if(!exercise&&workout?.land?.(pose,dt))continue;
@@ -1432,5 +1434,5 @@ export function makeDogBrain(model, items, options={}) {
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){if(room?.hour>=21||room?.hour<6)return false;const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
-    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,playPoint,playMove,playHold,playGo,playPose,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }
