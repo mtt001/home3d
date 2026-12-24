@@ -760,6 +760,7 @@
 <link rel="modulepreload" href="./dog_brain.js">
 <link rel="modulepreload" href="./dog_memory.js">
 <link rel="modulepreload" href="./r1_shelf.js">
+<link rel="modulepreload" href="./rooms_photo.js">
 <link rel="modulepreload" href="./furniture_categories.js">
 <link rel="modulepreload" href="./furniture_nudge.js">
 <link rel="modulepreload" href="./furniture_history.js">
@@ -1070,6 +1071,7 @@ import {blankets,blanketThickness} from './dog_sofa.js';
 import { makeDogRig } from './dog_rig.js';
 import { makeDogBrain } from './dog_brain.js';
 import {makeR1Shelf} from './r1_shelf.js';
+import * as roomsPhoto from './rooms_photo.js';   // rooms matched to the owner's photos
 import {FCOL} from './furniture_categories.js';
 import {crossedDragThreshold, nudgePosition} from './furniture_nudge.js';
 import {createFurnitureHistory, furnitureHistoryShortcut} from './furniture_history.js';
@@ -1211,6 +1213,7 @@ for (const r of M.rooms) {
   const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI/2);  // normal up, (x,y) -> (x, 0, y)
   const finish = woodRoom(r.name) ? indoorFinish(THREE,'floor','#894326').clone() :
     r.name==='廚房' ? surface('tile','#fffdf8').clone() :
+    roomsPhoto.roomFloor(r.name,surface) ||
     new THREE.MeshStandardMaterial({color:r.color, roughness:.77, side:THREE.DoubleSide});
   if(r.name==='後陽台') weatherBalcony=finish;
   indoorLight?.floor?.(finish,r.name);
@@ -1218,6 +1221,7 @@ for (const r of M.rooms) {
   const m = new THREE.Mesh(g,finish);
   m.receiveShadow = true; scene.add(m);
 }
+scene.add(roomsPhoto.floorMats(THREE,cx,cy));
 // A single inward-facing cap for walk mode. The open cutaway is unchanged.
 const roomCeiling=new THREE.Mesh(new THREE.ShapeGeometry(M.rooms
   .filter(r=>r.name!=='後陽台')
@@ -1526,6 +1530,7 @@ function makeFurniture(f) {
   const r1Shelf = makeR1Shelf(THREE, f); if (r1Shelf) return r1Shelf;
   const g = new THREE.Group(), c = FCOL[f.category] || '#9e9e9e', w = f.w, d = f.d, h = f.h;
   if(f.id==='客廳-7' && f.category==='fan'){fan(THREE,g,w,h);return g;}
+  if(roomsPhoto.makeRoomPhoto(THREE,g,f)) return g;
   if(makeWindowFurniture(THREE,g,f,w,d,h)){batchParts(THREE,g);return g;}
   if(f.id==='客廳-4' && f.category==='lvtable'){makeLivingTable(THREE,g,w,d,h);batchParts(THREE,g);return g;}
   if (f.category === 'table' || f.category === 'desk') {
@@ -2830,6 +2835,7 @@ for (const o of OPEN) {
     for (let k = 0; k <= n; k++) add(4, o.top-o.sill, 4, frame, -g.L/2 + g.L*k/n, (o.sill+o.top)/2, D);
     for (const y of [o.sill+6, o.top]) add(g.L, 4, 4, frame, 0, y, D);
     for (const e of [-1, 1]) add(1, o.top-o.sill, Math.abs(D), glassMat, e*g.L/2, (o.sill+o.top)/2, D/2);
+    roomsPhoto.ledgePlants(THREE,grp,{length:g.L,depth:D,y:o.sill+6});
     const N = 8, arc = t => [D*Math.cos(t), o.top + (H0-o.top)*Math.sin(t)];
     for (let k = 0; k < N; k++) {
       const [z0, y0] = arc(Math.PI/2*k/N), [z1, y1] = arc(Math.PI/2*(k+1)/N), len = Math.hypot(z1-z0, y1-y0);
@@ -2946,6 +2952,7 @@ for (const o of OPEN) {
         add(2,3,3,darkMat,nx+sign*tvW*.27,tableTop+2.5,F+10);
       }
       ledgeDetails(THREE,grp,x1,x2,x3,x4,top,tableTop); // feet touch the tabletop
+      roomsPhoto.tvStanding(THREE,grp,{X0,length:g.L,top,F});
       add(g.L-leftPlatformW,4,45,walnut,leftPlatformW/2,top+2,7.5);
       panelSet(-g.L/2,g.L,o.panels||5,top+4,o.top,o.style||'shoji',0,[]);
       add(g.L,8,o.t,walnut,0,o.top+4,0);
