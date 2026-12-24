@@ -26,7 +26,7 @@ for size in 16 32 64 128 256 512; do
   fi
 done
 /usr/bin/iconutil -c icns "$ICONSET" -o "$BUILD_APP/Contents/Resources/AppIcon.icns"
-/usr/bin/swiftc -parse-as-library -O -framework AppKit -framework WebKit "$ROOT/macos/Home3DApp.swift" -o "$BUILD_APP/Contents/MacOS/Home3D"
+/usr/bin/swiftc -parse-as-library -O -framework AppKit -framework WebKit "$ROOT/macos/Home3DApp.swift" "$ROOT/macos/Ambient.swift" -o "$BUILD_APP/Contents/MacOS/Home3D"
 cat > "$BUILD_APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
