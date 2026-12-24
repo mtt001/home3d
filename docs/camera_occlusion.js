@@ -221,11 +221,44 @@ export function createLensGuard(T,camera,roots) {
 // avoids hunting between the two sides of the same bookcase. Given the
 // furniture boxes it may also come closer: a clear spot is better than fading
 // more things (owner 12/22).
+// What stands between the lens and him, in plan centimetres: walls, the pieces above the doors, the
+// glass cabinet and the sliding screens. It is faded, but two of them together hide him (owner 12/23).
+export function createPartitions(M,cx=0,cy=0) {
+  const slabs=[], add=(w,low,high,x1=w.x1)=>{
+    // A slab has thickness: a line past the very end of it still meets its edge.
+    const dx=x1-w.x0, dy=w.y1-w.y0;
+    slabs.push({x:w.x0,y:w.y0,dx,dy,end:(w.t||12)/2/(Math.hypot(dx,dy)||1),low,high});
+  };
+  for (const w of M.walls) add(w,0,w.h||M.wallHeight);
+  for (const o of M.openings) {
+    const top=o.top||o.h||210;
+    if (o.type==='door'||o.type==='slide') { if (top<M.wallHeight) add(o,top,M.wallHeight); }
+    if (o.type==='tvwall'||o.type==='cabinet') add(o,0,o.top);
+    // The kitchen's glass door stands open: only its fixed leaf is in the way.
+    if (o.type==='slide') add(o,0,o.top,o.style==='glass'?(o.x0+o.x1)/2:o.x1);
+  }
+  // How many stand between the eye (scene coordinates) and his chest or head at x, z.
+  return (ex,eh,ez,x,z)=>{
+    const ax=ex+cx, ay=ez+cy, rx=x-ex, ry=z-ez;
+    let low=0, high=0;
+    for (const s of slabs) {
+      const d=rx*s.dy-ry*s.dx;
+      if (!d) continue;
+      const t=((s.x-ax)*s.dy-(s.y-ay)*s.dx)/d, u=((s.x-ax)*ry-(s.y-ay)*rx)/d;
+      if (t<=0||t>=1||u<-s.end||u>1+s.end) continue;
+      const chest=eh+(111-eh)*t, head=eh+(160-eh)*t;
+      if (chest>=s.low&&chest<=s.high) low++;
+      if (head>=s.low&&head<=s.high) high++;
+    }
+    return Math.max(low,high);
+  };
+}
+
 const NEARBY=[0,20,-20,40,-40], ROUND=[...NEARBY,70,-70,100,-100,135,-135,180];
 export function createAvoidance(T,sight) {
   const eye=new T.Vector3(), point=new T.Vector3(), hit=new T.Vector3(), ray=new T.Ray();
-  let elapsed=0, angle=0, goal=0, reach=1, want=1, fresh=true;
-  function reset(){elapsed=angle=goal=0;reach=want=1;fresh=true;}
+  let elapsed=0, angle=0, goal=0, reach=1, want=1, fresh=true, walled=0;
+  function reset(){elapsed=angle=goal=walled=0;reach=want=1;fresh=true;}
   // Does a box stand between the eye and `point`? One that holds the point
   // (a dog under the table) does not count unless asked for.
   function hidden(boxes,holding) {
@@ -236,6 +269,11 @@ export function createAvoidance(T,sight) {
       if (ray.intersectBox(box,hit) && hit.distanceTo(eye)<far-4) return true;
     }
     return false;
+  }
+  // Walking, a spot on his side of the wall; a second one in the way counts far more.
+  function behind(v,feet,between) {
+    const n=v.level&&between?between(feet.x+v.dx,v.y,feet.z+v.dz,feet.x,feet.z):0;
+    return n&&220*n+200*(n-1);
   }
   function score(v,feet,boxes,dogs) {
     eye.set(feet.x+v.dx,v.y,feet.z+v.dz);
@@ -265,8 +303,12 @@ export function createAvoidance(T,sight) {
     if (k!==1) {v.dx*=k;v.dz*=k;v.y=v.targetY+(v.y-v.targetY)*(v.level?k:.5+.5*k);}
     return v;
   }
-  function choose(dt,pose,feet,meshes,{boxes,dogs,hold=false,off=false}={}) {
+  function choose(dt,pose,feet,meshes,{boxes,dogs,between,hold=false,off=false}={}) {
     elapsed-=dt;
+    // A wall passing by is nothing; one that stays between them for longer is a reason to move.
+    const hid=between&&!off&&!hold&&behind(closer(pose(angle),reach),feet,between)>0;
+    if(!hid)walled=0;
+    else if((walled+=dt)>.4&&walled-dt<=.4)elapsed=0;
     // Caught close behind him: look for the way round at once, not at the next glance.
     if(elapsed>0){const at=pose(goal);if(at.level&&Math.hypot(at.dx,at.dz)*want<at.room*.8)elapsed=0;}
     // While the viewer steers, nothing new is chosen: their view is the view.
@@ -274,14 +316,17 @@ export function createAvoidance(T,sight) {
     else if (elapsed<=0 && !hold) {
       elapsed=.2;
       if (boxes) {
-        const keep=score(closer(pose(goal),want),feet,boxes,dogs)+Math.abs(goal)*34+(1-want)*120;
+        const held=closer(pose(goal),want), moved=walled>.4;
+        const keep=score(held,feet,boxes,dogs)+(moved?behind(held,feet,between):0)+Math.abs(goal)*34+(1-want)*120;
         let best=keep-40, a=goal, r=want;
         const first=pose(goal), cramped=first.level&&Math.hypot(first.dx,first.dz)<first.room;
-        for (const k of [1,.8,.62]) for (const degrees of cramped||Math.abs(goal)>.7?ROUND:NEARBY) {
+        for (const k of [1,.8,.62]) for (const degrees of cramped||moved||Math.abs(goal)>.7?ROUND:NEARBY) {
           const offset=degrees*Math.PI/180;
-          const extra=Math.abs(degrees)*.6+(1-k)*120;
+          // Not from one side of him to the other and back: a long swing has to be worth it.
+          const extra=Math.abs(degrees)*.6+(1-k)*120+(between&&!fresh?Math.abs(offset-goal)*100:0);
           if (extra>=best) continue;
-          const cost=extra+score(closer(pose(offset),k),feet,boxes,dogs);
+          const tried=closer(pose(offset),k);
+          const cost=extra+score(tried,feet,boxes,dogs)+behind(tried,feet,between);
           if (cost<best) {best=cost;a=offset;r=k;}
         }
         goal=a;want=r;
@@ -302,7 +347,7 @@ export function createAvoidance(T,sight) {
     // A walk that begins with its back to a wall starts from the side; one that runs into a corner comes round quickly.
     if(fresh&&now.level){angle=goal;reach=want;}
     fresh=false;
-    const ease=1-Math.exp(-(boxes?short?9:3:7)*dt);
+    const ease=1-Math.exp(-(boxes?short||walled>.4?9:3:7)*dt);
     angle+=(goal-angle)*ease;
     reach+=(want-reach)*ease;
     return closer(pose(angle),reach);

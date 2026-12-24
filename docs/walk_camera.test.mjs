@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {clearFollowEye,followPose,wallFraction,LEVEL} from './fpv_orbit.js';
 import {createGlide} from './camera_glide.js';
-import {createAvoidance,createLensGuard} from './camera_occlusion.js';
+import {createAvoidance,createLensGuard,createPartitions} from './camera_occlusion.js';
 import {station} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 import {withTree,setFestive} from './christmas_tree.js';
@@ -32,7 +32,7 @@ export function walks(){
   const out={};
   const go=(name,id,from)=>{const s=station(id,items,nav,from);assert.ok(s?.path?.length,'no way: '+name);out[name]=[from,...s.path];return s.path.at(-1);};
   const desk=go('rug → desk','desk',rug),kitchen=go('rug → kitchen','cook',rug);
-  go('kitchen → bedroom','sleep',kitchen);go('desk → balcony','balcony',desk);
+  const bed=go('kitchen → bedroom','sleep',kitchen);go('bedroom → living room','stretch',bed);go('rug → bath','brush',rug);go('desk → balcony','balcony',desk);
   const sink=go('rug → sink','wash',rug);go('sink → bed','sleep',sink);go('overview → sink','wash',{x:905,y:560});
   return out;
 }
@@ -52,14 +52,28 @@ export function film(T,route,{width=1376,height=1032,orbit={yaw:0,pitch:0,scale:
     const dx=w.x1-w.x0,dz=w.y1-w.y0,h=w.h||250,m=new T.Mesh(new T.BoxGeometry(Math.hypot(dx,dz),h,w.t||12),new T.MeshBasicMaterial());
     m.position.set((w.x0+w.x1)/2,h/2,(w.y0+w.y1)/2);m.rotation.y=-Math.atan2(dz,dx);m.updateMatrixWorld(true);roots.push(m);
   }
-  const camera=new T.PerspectiveCamera(73,width/height,2,5000),glide=createGlide(),avoidance=createAvoidance(T),guard=createLensGuard(T,camera,()=>roots);
+  // What the page fades between him and the lens: walls, the pieces above its doors, the built-in
+  // cupboards and the sliding screens (the shoji shut; of the kitchen's glass, the fixed leaf).
+  const partitions=roots.filter(r=>r.isMesh);
+  const slab=(x0,y0,x1,y1,low,high,t=12)=>{
+    const m=new T.Mesh(new T.BoxGeometry(Math.hypot(x1-x0,y1-y0),high-low,t),new T.MeshBasicMaterial());
+    m.position.set((x0+x1)/2,(low+high)/2,(y0+y1)/2);m.rotation.y=-Math.atan2(y1-y0,x1-x0);m.updateMatrixWorld(true);partitions.push(m);
+  };
+  for(const o of M.openings){
+    if((o.type==='door'||o.type==='slide')&&(o.top||o.h||210)<M.wallHeight)slab(o.x0,o.y0,o.x1,o.y1,o.top||o.h||210,M.wallHeight);
+    if(o.type==='cabinet')slab(o.x0,o.y0,o.x1,o.y1,0,o.top,o.t);
+    if(o.type==='slide')slab(o.x0,o.y0,o.style==='glass'?(o.x0+o.x1)/2:o.x1,o.y1,0,o.top,o.t);
+  }
+  const ray=new T.Raycaster(),to=new T.Vector3(),layers=(eye,x,z)=>Math.max(...[111,160].map(h=>{
+    ray.far=to.set(x,h,z).distanceTo(eye)-1;ray.set(eye,to.sub(eye).normalize());return ray.intersectObjects(partitions,false).filter((v,i,all)=>all.findIndex(o=>o.object===v.object)===i).length;}));
+  const between=createPartitions(M),camera=new T.PerspectiveCamera(73,width/height,2,5000),glide=createGlide(),avoidance=createAvoidance(T),guard=createLensGuard(T,camera,()=>roots);
   const feet=new T.Vector3(),dt=1/fps,out=[],prev=new T.Vector3(),look=new T.Vector3(),p=new T.Vector3();
   let yaw=frames[0].yaw;
   for(const [i,f] of frames.entries()){
     yaw+=Math.atan2(Math.sin(f.yaw-yaw),Math.cos(f.yaw-yaw))*Math.min(1,dt*8);
     feet.set(f.x,0,f.y);
     const pose=offset=>followPose({point:f,yaw,seated:false,orbit:{...orbit,yaw:orbit.yaw+offset},walls:outerWalls,smartCamera:true});
-    const view=avoidance.choose(dt,pose,feet,[],{boxes:guard.boxes(),hold:!!(orbit.yaw||orbit.pitch)||orbit.scale!==1});
+    const view=avoidance.choose(dt,pose,feet,[],{boxes:guard.boxes(),between,hold:!!(orbit.yaw||orbit.pitch)||orbit.scale!==1});
     const eye=new T.Vector3(f.x+view.dx,view.y,f.y+view.dz),aim=new T.Vector3(f.x+view.targetX,view.targetY,f.y+view.targetZ);
     glide.tick(dt,eye,aim,{level:view.level?LEVEL:0,clip:(t,dx,dz)=>wallFraction(outerWalls,{x:t.x,y:t.z},dx,dz)});
     if(i)clearFollowEye(eye,aim,prev,look,outerWalls,0,0,dt);
@@ -71,14 +85,17 @@ export function film(T,route,{width=1376,height=1032,orbit={yaw:0,pitch:0,scale:
     const framed=v=>Math.abs(v.x)<1&&Math.abs(v.y)<1&&v.z<1;
     const d=aim.clone().sub(eye);
     out.push({pitch:Math.atan2(-d.y,Math.hypot(d.x,d.z))*180/Math.PI,far:Math.hypot(eye.x-f.x,eye.z-f.y),
-      share:(head.y-foot.y)/2,waistUp:framed(head)&&framed(waist),jump,turn:turn*180/Math.PI});
+      share:(head.y-foot.y)/2,walls:layers(eye,f.x,f.y),at:[f.x,f.y],waistUp:framed(head)&&framed(waist),jump,turn:turn*180/Math.PI});
   }
   return out;
 }
+// Seen: in frame, at least a fifth of the picture tall, and no more than one faded partition before him.
+export const seen=f=>f.walls<=1&&f.waistUp&&f.share>=.2;
 export const summary=frames=>{
   const max=k=>Math.max(...frames.map(f=>f[k])),min=k=>Math.min(...frames.map(f=>f[k])),part=test=>frames.filter(test).length/frames.length;
   return {frames:frames.length,pitchMax:Math.round(max('pitch')),steep:+(part(f=>f.pitch>40)*100).toFixed(0),
     nearest:Math.round(min('far')),shareMax:Math.round(max('share')*100),big:Math.round(part(f=>f.share>.62)*100),
+    seen:Math.round(part(seen)*100),behind:Math.round(part(f=>f.walls>0)*100),layers:max('walls'),
     waistUp:Math.round(part(f=>f.waistUp)*100),jump:Math.round(max('jump')),turn:+max('turn').toFixed(1)};
 };
 
@@ -90,6 +107,13 @@ test('walking indoors he is seen from the side of the room, never from on top of
     assert.ok(s.shareMax<=62,say);
     assert.ok(s.waistUp>=95,say);
     assert.ok(s.jump<=30&&s.turn<=12,say);
+  }
+});
+test('from room to room he is in sight nearly all the way: at most one faded partition before him',{skip:!threePath},async()=>{
+  const T=await import(pathToFileURL(threePath));
+  for(const [name,route] of Object.entries(walks())){
+    const s=summary(film(T,route));
+    assert.ok(s.seen>=90,name+' '+JSON.stringify(s));
   }
 });
 test('a view the viewer has steered is left as they set it',{skip:!threePath},async()=>{
