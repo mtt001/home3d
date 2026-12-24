@@ -22,8 +22,16 @@ const nav=createNav(M,()=>withTree(withRoomPieces(items)));
 // This fixture stays fixed after placement. Reuse exact point queries across
 // searches, and discard cached answers whenever navigation is refreshed.
 const free=nav.free,refresh=nav.refresh,freeCache=new Map();
+// Keep hot grid entries independent of the many fractional line samples.
+// Index only exact integers. Other coordinates are never snapped to the grid.
+const grid=new Int8Array(2048*1024);
 nav.free=(x,y)=>{
   if(!Number.isFinite(x)||!Number.isFinite(y))return free(x,y);
+  if(Number.isInteger(x)&&x>=0&&x<2048&&Number.isInteger(y)&&y>=0&&y<1024){
+    const i=y*2048+x;
+    if(grid[i]===0)grid[i]=free(x,y)?1:-1;
+    return grid[i]===1;
+  }
   const key=`${Object.is(x,-0)?'-0':x},${Object.is(y,-0)?'-0':y}`;
   if(freeCache.has(key))return freeCache.get(key);
   const result=free(x,y);
@@ -31,7 +39,7 @@ nav.free=(x,y)=>{
   freeCache.set(key,result);
   return result;
 };
-nav.refresh=()=>{freeCache.clear();return refresh();};
+nav.refresh=()=>{grid.fill(0);freeCache.clear();return refresh();};
 const spawn=nav.spawn();
 // The last one is open floor from which a shortcut grazed a corner and the whole walk was thrown away.
 const POCKETS=[[798,171],[817,152],[817,171],[513,304]];
