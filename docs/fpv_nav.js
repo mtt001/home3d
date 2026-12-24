@@ -40,7 +40,7 @@ export function createNav(M, getFurniture = () => []) {
     // Raised items such as wall cabinets and wall mounted equipment are above the walking plane.
     if ((Number(f.elev) || 0) > 0) return false;
     if (!(f.w > 0) || !(f.d > 0)) return false;
-    if (Math.max(f.w, f.d) < 45) return false;
+    if (Math.max(f.w, f.d) < 45 && !f.solid) return false;   // solid: a small thing that still stands in the way
     // Wall mounted and near-flat decor does not occupy walking space.
     if ((f.h || 0) < 24 || ['windowac', 'curtain', 'wallshelf', 'wallfan', 'painting', 'wallclock', 'doordeco', 'pullup'].includes(f.category)) return false;
     return true;

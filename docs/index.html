@@ -763,6 +763,7 @@
 <link rel="modulepreload" href="./dog_memory.js">
 <link rel="modulepreload" href="./r1_shelf.js">
 <link rel="modulepreload" href="./rooms_photo.js">
+<link rel="modulepreload" href="./rooms_floor.js">
 <link rel="modulepreload" href="./furniture_categories.js">
 <link rel="modulepreload" href="./furniture_nudge.js">
 <link rel="modulepreload" href="./furniture_history.js">
@@ -1076,6 +1077,7 @@ import { makeDogRig } from './dog_rig.js';
 import { makeDogBrain } from './dog_brain.js';
 import {makeR1Shelf} from './r1_shelf.js';
 import * as roomsPhoto from './rooms_photo.js';   // rooms matched to the owner's photos
+import {withRoomPieces} from './rooms_floor.js';
 import {FCOL} from './furniture_categories.js';
 import {crossedDragThreshold, nudgePosition} from './furniture_nudge.js';
 import {createFurnitureHistory, furnitureHistoryShortcut} from './furniture_history.js';
@@ -2252,6 +2254,7 @@ function makeFurniture(f) {
     g.add(box(w, h, d, c, 0, h/2, 0));
     g.add(box(w*0.96, 1, 1, '#00000033', 0, h*0.5, d/2+0.5));
   }
+  roomsPhoto.refineRoomItem(THREE,g,f);
   return g;
 }
 const furnRoot = new THREE.Group(); scene.add(furnRoot);
@@ -2276,7 +2279,7 @@ let dogActivityEnabled = true, dogBrain = null, travelBrain = null, dogRuntimeIt
 function rebuildDogBrain() {
   if (!dogActivityEnabled) return;
   dogRuntimeItems = items.filter(f => f.category === 'dog').map(f => ({...f}));
-  dogBrain = makeDogBrain(M, withTree(items.filter(f => f.category !== 'dog')).concat(dogRuntimeItems));
+  dogBrain = makeDogBrain(M, withTree(withRoomPieces(items).filter(f => f.category !== 'dog')).concat(dogRuntimeItems));
 }
 function setDogActivity(enabled) {
   travelBrain = null;
@@ -2320,6 +2323,7 @@ function syncNudgeReadout(f = items.find(item => item.id === selected)) {
   nudgePanel.querySelectorAll('[data-step]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.step) === nudgeStep)));
 }
 function refresh() {
+  roomsPhoto.syncRoom(items);
   furnList.innerHTML = items.map(f => `<li data-id="${f.id}" class="${[selected===f.id?'sel':'',furnitureLocks.isLocked(f.id)?'is-locked':''].filter(Boolean).join(' ')}">
       <input type="checkbox" ${f.visible?'checked':''} title="顯示／隱藏">
       <span class="sw" style="background:${FCOL[f.category]||'#9e9e9e'}"></span>
@@ -3179,7 +3183,7 @@ const fpv = createFPV({THREE, cameraRoots, cameraRevision:()=>homePerformance.vi
   if ((!dogBrain && !travelBrain) || returning) {
     const defaults = items.filter(f => f.category === 'dog');
     const clones = defaults.map((f,i) => returning ? {...f,x:900-i*20,y:570+i*25} : {...f});
-    travelBrain = makeDogBrain(M, items.filter(f => f.category !== 'dog').concat(clones));
+    travelBrain = makeDogBrain(M, withRoomPieces(items).filter(f => f.category !== 'dog').concat(clones));
   }
 }, endDogTravel:(returning=false) => {
   if (!travelBrain) return;
