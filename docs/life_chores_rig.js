@@ -93,16 +93,16 @@ export const HANG = { half: 15, drop: 8.5 };
 /** Is the piece of furniture still where it stood when this was put on it? The editor may move
  *  or hide it; what we left on it is hidden then, not left in the air. */
 function pin(top, id) {
-  let o = null, x, z, turn;
+  let o = null, x, z, turn, tall;   // tall: the walls lowered squeeze what stands high
   return () => {
     if (!o?.parent) {   // first look, or the editor has rebuilt the piece
       const had = !!o;
       o = null;
       top().traverse((n) => { if (!o && n.userData.id === id) o = n; });
       if (!o) return !had && x === undefined;
-      if (x === undefined) { ({ x, z } = o.position); turn = o.rotation.y; }
+      if (x === undefined) { ({ x, z } = o.position); turn = o.rotation.y; tall = o.scale.y; }
     }
-    return o.visible && o.position.x === x && o.position.z === z && o.rotation.y === turn;
+    return o.visible && o.position.x === x && o.position.z === z && o.rotation.y === turn && o.scale.y === tall;
   };
 }
 

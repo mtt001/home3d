@@ -73,7 +73,8 @@ test('the washing is there before he sets out, and hides when the pole is moved 
   const line = scene.getObjectByName('house-wash');
   assert.equal([0, 1, 2].filter((n) => line.getObjectByName('wash-' + n).visible).length, 3);
   for (const [change, undo] of [[() => { pole.position.x = 30; }, () => { pole.position.x = 0; }],
-    [() => { pole.visible = false; }, () => { pole.visible = true; }]]) {
+    [() => { pole.visible = false; }, () => { pole.visible = true; }],
+    [() => { pole.scale.y = 0.6; }, () => { pole.scale.y = 1; }]]) {
     change(); check(); assert.equal(line.visible, false);
     undo(); check(); assert.equal(line.visible, true);
   }
