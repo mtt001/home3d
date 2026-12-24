@@ -178,7 +178,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         * (tailored ? .64+.36*smooth(.30,.45,t) : 1);
       let elbowBlend = smooth(0.53, 0.80, t);
       if (turn && ring===20) elbowBlend = smooth(.53, .80, .717);
-      const wristBlend = smooth(0.88, 1, t);
+      // The bend of the wrist is spread over more of the forearm, so it turns as a curve and not a step.
+      const wristBlend = smooth(0.82, 1, t);
       for (let sideIndex = 0; sideIndex < sides; sideIndex++) {
         const angle = 2 * Math.PI * sideIndex / sides;
         const extensor = .09*muscle(.766,.105)*Math.sin(angle+.55);
@@ -695,11 +696,25 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         })
       }));
       const nail = new THREE.MeshStandardMaterial({color:0xe5b8a2, roughness:.61});
-      const thumbGeometry = loft(8, 8, (t, a) => {
-        // Base on the palm's thumb side, angled out and forward, with a small bend at the knuckle.
-        const r = .035 * (1 - .15 * t) * rounded(t, .1, .14);
-        return [sign * (.063 + .081 * t) + r * Math.cos(a), .0 + .21 * t, -.007 - .027 * t * t - r * Math.sin(a)];
+      // A round thumb from the web of the hand: thick at the root, a slight knuckle in the middle, bending
+      // towards the palm to a domed tip. The soft pad at its root (below) stays with the palm.
+      const thumbPath = new THREE.CatmullRomCurve3([[.047, .024, -.006], [.089, .086, -.013], [.124, .153, -.021], [.14, .209, -.037]]
+        .map(([x, y, z]) => new THREE.Vector3(sign * x, y, z)));
+      const along = new THREE.Vector3(), out = new THREE.Vector3(), back = new THREE.Vector3(), mid = new THREE.Vector3();
+      const thumbGeometry = loft(14, 12, (t, a) => {
+        thumbPath.getPoint(t, mid);
+        thumbPath.getTangent(t, along);
+        back.set(0, 0, 1).addScaledVector(along, -along.z).normalize();   // towards the nail
+        out.crossVectors(along, back).normalize();
+        const dome = t > .82 ? Math.sqrt(Math.max(0, 1 - ((t - .82) / .18) ** 2)) : 1;
+        const r = (.04 - .016 * t + .003 * Math.exp(-(((t - .62) / .12) ** 2))) * dome * Math.min(1, .45 + t * 7);
+        // Wound like the fingers, whichever hand: the surface faces outwards.
+        mid.addScaledVector(out, r * Math.cos(a)).addScaledVector(back, -r * .92 * Math.sin(a));
+        return [mid.x, mid.y, mid.z];
       });
+      const thenar = new THREE.SphereGeometry(1, 12, 9).scale(.033, .068, .029)
+        .applyMatrix4(new THREE.Matrix4().makeRotationZ(-sign * .42)).translate(sign * .046, .056, -.016);
+      add(palm, thenar, faceMaterial, `thenar-${side}`);
       const fingers = add(palm, mergeColored(fingerGeometries), faceMaterial, `hand-fingers-${side}`);
       const thumb = add(palm, thumbGeometry, faceMaterial, `thumb-${side}`);
       if (middle && fingers) {
@@ -744,7 +759,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           thumbBone.attach(thumb);
           const plate = add(thumb, new THREE.SphereGeometry(1,7,4),nail,'nail-'+side+'-thumb');
           plate.scale.set(.018,.027,.005);
-          plate.position.set(sign*.129,.172,.004);
+          plate.position.set(sign*.131,.182,-.004);
           plate.rotation.set(-.46,0,-sign*.38);
           thumbBone.attach(plate);
         }
