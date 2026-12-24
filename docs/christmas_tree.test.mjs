@@ -45,3 +45,54 @@ test('the tree is a few draws and one install',{skip:!lib},async()=>{
   tree.refresh();assert.equal(changes,1);assert.equal(scene.children.length,1);
   setFestive(()=>false);tree.refresh();assert.equal(tree.root.visible,false);
 });
+
+test('season switch, late-built tree, cutaway and return from outdoors stay in sync',{skip:!lib},async()=>{
+  const T=await import(lib);
+  const {installFestiveCorner}=await import('./christmas_tree.js');
+  const {installCouplet}=await import('./wall_couplet.js');
+  let enabled=false,shown=true,changes=0;
+  setFestive(()=>enabled&&shown);
+  const scene=new T.Scene(),nav=createNav(M,()=>withTree(items));
+  const corner=installFestiveCorner({T,scene,getItems:()=>items,cx:0,cy:0,installCouplet,load:()=>new T.Texture(),
+    changed(){changes++;nav.refresh();}});
+  const {paper,tree,group}=corner;
+  const roots=[...scene.children];
+  corner.sync(false,true,280);
+  assert.equal(tree.root,null);
+  assert.ok(paper.mesh.visible && paper.card.visible);
+  enabled=true;corner.sync(true,true,280);
+  assert.equal(tree.root.parent,roots[0]);
+  assert.equal(nav.free(TREE.x,TREE.y),false);
+  corner.sync(true,true,150);
+  assert.ok(!paper.mesh.visible&&paper.card.visible);
+  corner.sync(true,true,120);
+  assert.ok(!paper.mesh.visible&&!paper.card.visible);
+  group.visible=false;
+  const visible=[];scene.traverseVisible(o=>visible.push(o));
+  assert.ok(!visible.includes(tree.root)&&!visible.includes(paper.mesh));
+  group.visible=true;shown=false;corner.sync(true,false,280);
+  assert.equal(tree.root.visible,false);
+  assert.ok(nav.free(TREE.x,TREE.y));
+  assert.ok(paper.mesh.visible&&paper.card.visible);
+  shown=true;corner.sync(true,true,280);
+  assert.equal(tree.root.visible,true);
+  assert.equal(changes,3);
+  assert.equal(scene.children.length,1);
+  setFestive(()=>taipeiMonth()===12);
+});
+
+test('a failed sheet retries once, never paints a blank panel or hides the other sheet',{skip:!lib},async()=>{
+  const T=await import(lib);
+  const {installCouplet}=await import('./wall_couplet.js');
+  const pending=[];
+  class TextureLoader{load(url,done,_,fail){pending.push({url,done,fail});}}
+  let top=280;
+  const pair=installCouplet({T:{...T,TextureLoader},scene:new T.Scene(),cx:0,cy:0,ceiling:()=>top});
+  assert.ok(!pair.mesh.visible&&!pair.card.visible);
+  pending[1].fail();assert.match(pending[2].url,/card_2027.webp\?retry=1/);
+  pending[2].fail();assert.equal(pending.length,3);
+  top=90;pending[0].done(new T.Texture({width:512,height:1024}));
+  assert.equal(pair.mesh.visible,false);
+  top=280;pair.refresh();
+  assert.ok(pair.mesh.visible&&!pair.card.visible);
+});
