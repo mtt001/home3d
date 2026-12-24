@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nearLeaves} from './layers/leaf_edges.js';
+import {nearLeaves,leafGaps} from './layers/leaf_edges.js';
 import {treeGeometry} from './layers/trees.js';
 
 const three=process.env.HOME3D_THREE_MODULE;
@@ -21,7 +21,9 @@ test('leaf edges use one opaque batch near camera and follow reduced load',{skip
   assert.ok(batch.count*batch.geometry.attributes.position.count/3<=25200);
   assert.ok(batch.instanceMatrix.array.every(Number.isFinite));
   leaves.tick(100,0,1,0);assert.equal(batch.count,0);
+  leaves.tick(0,0,1,0);assert.equal(leafGaps.value,1);
   world.reduced=true;leaves.tick(0,0,1,0);assert.equal(batch.visible,false);
+  assert.equal(leafGaps.value,0,'no cards, no gaps in the crowns');
   leaves.dispose();assert.equal(root.children.length,0);
 });
 
@@ -108,4 +110,21 @@ test('mapped trees mark their wood, so the near-crown gaps cut leaves only',{ski
     for(const start of g.userData.rims)assert.equal(wood.array[start],0);
     g.dispose();
   }
+});
+
+test('a season change repaints the cards while he stands still',{skip:!three},async()=>{
+  const T=await import(three),{createWeather}=await import('../weather.js');
+  const root=new T.Group(),tile=new T.Group();
+  const clump=color=>({x:8,y:5,z:0,rx:1.2,ry:1.4,rz:1.2,color});
+  tile.userData.foliage=[clump([.2,.4,.1])];
+  const layers=new Map([['trees',{loaded:new Map()}],['landmarks',{loaded:new Map([['hill',tile]])}]]);
+  const leaves=nearLeaves(T,{root,context:{journeyOutdoor:true,journeyActive:true},layers});
+  leaves.tick(0,0,1,0);
+  const [batch]=root.children,before=batch.instanceColor.array[0];
+  tile.userData.foliage=[clump([.6,.3,.1])];
+  leaves.tick(0,0,1,0);assert.equal(batch.instanceColor.array[0],before,'no gathering without a reason');
+  const weather=createWeather(T,{});
+  weather.setSeason('autumn');
+  leaves.tick(0,0,1,0);assert.notEqual(batch.instanceColor.array[0],before);
+  weather.setSeason('original');leaves.dispose();
 });

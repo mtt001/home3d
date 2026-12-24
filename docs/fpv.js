@@ -1554,6 +1554,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();
         if(workout.phase!=='off')stopWorkout();
         if(!allowed(id,taipeiHour(Date.now())))return t.fail(whyNot(id));
+        if(journey.phase!=='idle')return t.fail('主人正在外面，回家後再做');
+        if(cardboard?.isActive())return t.fail('VR 觀看中，結束後再做家事');
         if(!life.ask(id))return t.fail('主人走不到那裡，請先移開通道上的東西');
         t.done();
       });

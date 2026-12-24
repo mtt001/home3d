@@ -286,6 +286,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       // A dish asked for by name is a meal with that on the plate.
       const named=DISHES[id],dish=named&&dishOf(id,time());
       if(dish)id='eat';
+      // Watering is the balcony scene now: 'water' is its old name.
+      if(id==='water')id='balcony';
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length||!allowed(id,taipeiHour(time())))return false;
       // A wipe of the forehead is not taken up again after the next thing: it was done.
