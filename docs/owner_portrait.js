@@ -425,9 +425,8 @@ vec3 portrait(vec3 light){
  float smileGap=bell(seam-.0004,.0052+.003*happy)*parted;
  vec3 tooth=vec3(.69,.478,.383)*(.86+.14*cos(185.*p.x-.27));
  light=mix(light,tooth,(.38+.34*happy)*smileGap);
- // Cheeks lift and warm, with the fold beside them.
+ // Cheeks lift and warm. No painted fold: it smudged the mouth corners under lamp light.
  light+=happy*vec3(.045,.018,.012)*bell(a-.215,.075)*bell(y-.022,.045);
- light*=1.-.09*happy*bell(a-.19-.45*(-.09-y),.022)*bell(y+.13,.085);
  light*=1.-.284*bell(ax-.155,.021)*bell(y+.216,.010);
  light*=1.-.105*bell(ax-.171,.013)*bell(y+.205,.024);
  light*=1.+.123*grain(p*vec2(236.,31.))*w;
