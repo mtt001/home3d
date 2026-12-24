@@ -5,9 +5,24 @@ import {storyDay} from './owner_life.js';
 
 export const clockText=hour=>{const m=Math.round(hour*60);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
 export const nameOf=label=>label.replace(/\s+[A-Z][A-Za-z].*$/,'');
-// What he would be told. The rest (起床, 拌鮮食, 喝咖啡) are started as the scene itself.
-export const SAY={brush:'刷牙',desk:'用電腦',read:'看書',brew:'泡咖啡',fridge:'開冰箱',feed:'餵飯',balcony:'澆花',pad:'看 iPad',
-  wash:'洗碗',cook:'煮飯',eat:'主人吃飯',tv:'看電視',sleep:'睡覺',water:'澆花',stretch:'做伸展'};
+// What he would be told. The rest (起床, 拌鮮食, 喝咖啡, 客廳澆花, 伸展) are started as the scene itself.
+export const SAY={brush:'刷牙',desk:'用電腦',read:'看書',brew:'泡咖啡',fridge:'開冰箱',balcony:'澆花',pad:'看 iPad',
+  wash:'洗碗',cook:'煮飯',eat:'主人吃飯',tv:'看電視',sleep:'睡覺'};
+
+/** Why nothing can be started now, or ''. */
+export function blocked(ctx,doc=globalThis.document){
+  if(doc?.body?.classList?.contains('journey-active'))return '他在外面散步，回來或按「結束」之後再做';
+  if(ctx.care?.bath?.active)return '正在幫狗狗洗澡，洗完再做';
+  if(ctx.care?.active)return '正在照顧狗狗，做完再做';
+  return '';
+}
+/** 現在做: the same way the activity buttons start it; the rest as the scene itself. Returns the ticket. */
+export function startRow(ctx,e){
+  const say=SAY[e.id];
+  if(say)return ctx.runActivity?.(say);
+  if(!ctx.fpv.active)ctx.fpv.setActive(true);
+  return ctx.fpv.startScene?.(e.id,e.label);
+}
 export const OPEN_WORDS=/^(?:請|幫我)?(?:打開|開啟|看(?:一?下)?|給我看)?(?:一下)?(?:今天|今日)(?:的)?(?:安排|行程)(?:表)?(?:是什麼|有什麼)?$|^今天有(?:什麼|哪些)安排$/;
 export const asksForDay=text=>OPEN_WORDS.test(text.normalize('NFKC').replace(/[\s,，。.!！?？呢啊呀]+/g,''));
 
@@ -33,14 +48,8 @@ export function installDayView(ctx,{clock=Date.now,doc=globalThis.document}={}){
   };
   const changed=fn=>()=>{fn();paint(true);};
   function start(e){
-    let ticket;
-    const say=SAY[e.id];
-    if(say)ticket=ctx.runActivity?.(say);
-    else{
-      if(!ctx.fpv.active)ctx.fpv.setActive(true);
-      ticket=ctx.fpv.startScene?.(e.id,e.label);
-    }
-    if(!ticket||ticket.state==='fail'){note=e.label+'：'+(ticket?.detail||'現在做不到');paint(true);return;}
+    const why=blocked(ctx,doc),ticket=why?null:startRow(ctx,e);
+    if(!ticket||ticket.state==='fail'){note=e.label+'：'+(why||ticket?.detail||'現在做不到');paint(true);return;}
     close();
   }
   function paint(force){

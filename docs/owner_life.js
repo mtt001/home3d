@@ -137,6 +137,7 @@ export function opensInLife(search='',hash=''){
 export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled,wander=null}){
   let replay=null;
   const time=()=>replay??clock();
+  let goal='';   // the label of what he set out to do
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
@@ -202,6 +203,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     if(!asked&&replay===null)wander?.begin();
     if(wander?.item?.kind)return;
     const [,id,label,options]=pick();
+    goal=label;
     current=begin(id);
     if(current&&options)Object.assign(current,options);
     if(current?.dawn&&taipeiHour(time())>=6)delete current.dawn;   // asked for by day: the lamps stay up
@@ -288,6 +290,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     get pose(){return fade>0||stay||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
     get scene(){return current?.id??null;},   // also while he is still walking there
+    get heading(){return current&&!(elapsed>0)?goal:null;},   // set out, not there yet
     tick(dt,available,walking){
       const left=Math.hypot(drift.dx,drift.dy);
       if(left){const k=Math.max(0,1-DRIFT*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
