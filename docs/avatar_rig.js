@@ -25,7 +25,7 @@ import { inBed } from './life_rest.js';
 
 // Barks heard so far: every avatar looks round when the count moves.
 let barks=0;
-globalThis.addEventListener?.('home3d:dog-cue',e=>{if(['bark','invite','chase'].includes(e.detail?.action))barks++;});
+globalThis.addEventListener?.('home3d:dog-cue',e=>{if(['bark','invite','chase','gaze'].includes(e.detail?.action))barks++;});
 
 const TAU = Math.PI * 2;
 const clampNumber = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

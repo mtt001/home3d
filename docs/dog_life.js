@@ -10,7 +10,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
   const headStart=55; // one body length in cm
   let rainAt=0,lastThunder=0;
   let sound=false,near=false,next=8,turn=0;   // turn counts the errands
-  let napAt=null,watchAt=0,dice=(1224+seed*7919)%2147483646+1;   // the next short daytime nap, one dog at a time (owner 12/24)
+  let napAt=null,watchAt=0,besideAt=45,dice=(1224+seed*7919)%2147483646+1;   // the next short daytime nap, one dog at a time (owner 12/24)
   const roll=()=>(dice=dice*48271%2147483647)/2147483647;   // its own, not the dogs' sequence
   // Who starts: 瑪吉 more often, never the same dog three times running.
   let lastLead=null,streak=0;
@@ -37,7 +37,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
   const accompanying=kind=>kind==='beg'||kind==='desk'||kind==='tvSide';
   function go(a,kind,destination,target,speed,planned){
     const point=free(destination);
-    if(!point||dist(point,destination)>88||!route(a,point,'walk',accompanying(kind)?null:Math.atan2(target.y-point.y,target.x-point.x),planned))return false;
+    if(!point||dist(point,destination)>88||!route(a,point,'walk',accompanying(kind)?null:kind==='beside'?target.angle:Math.atan2(target.y-point.y,target.x-point.x),planned))return false;
     a.nextAction='life';a.life={kind,target,walking:true};a.speedTarget=speed;return true;
   }
   function arrive(a){
@@ -49,6 +49,14 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     }
     if(kind==='shelter'){rest(a,kind,'down',13,target);return}
     if(kind==='company'){rest(a,kind,'sit',8,target);return}
+    if(kind==='beside'){
+      const mate=agents.find(b=>b!==a&&b.life?.kind==='waitMate');
+      if(mate&&dist(a.item,mate.item)<60){
+        const seconds=18+roll()*22;
+        rest(a,'beside','down',seconds,{...mate.item});rest(mate,'waitMate','down',seconds,{...a.item});
+      }else clear(a);
+      return;
+    }
     if(kind==='meet'){
       const mate=agents.find(b=>b.life?.kind==='waitMate');
       if(mate&&dist(a.item,mate.item)<74){
@@ -214,7 +222,12 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       const angle=a.item.angle||0,turn=Math.atan2(Math.sin(a.life.facing-angle),Math.cos(a.life.facing-angle));
       const step=Math.min(Math.abs(turn),Math.max(0,a.clock-(a.life.turned??a.life.start))*2.6);
       a.item.angle=angle+Math.sign(turn)*step;a.life.turned=a.clock;
-      if(Math.abs(turn)-step<1e-6){a.life.facing=null;a.state='sit';}
+      if(Math.abs(turn)-step<1e-6){
+        a.life.facing=null;a.state='sit';
+        // He hears no sound; the page lets him look round (avatar_rig.js).
+        if(globalThis.dispatchEvent&&globalThis.CustomEvent)
+          globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:a.item.id,action:'gaze'}}));
+      }
     }
     if(ring&&door){
       for(const a of agents)if(ready(a)){
@@ -250,6 +263,15 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     if(!candidates.length){next=now+2;return;}
     const a=lead(candidates),b=candidates.find(o=>o!==a);turn++;
     const hour=room.hour,pick=a.random();
+    // Now and then one goes and lies down alongside the other, both facing the same way.
+    if(b&&now>=besideAt&&dist(a.item,b.item)>=55&&roll()<.45){
+      const t=b.item.angle||0;
+      for(const side of roll()<.5?[1,-1]:[-1,1]){
+        const spot=free({x:b.item.x-side*34*Math.sin(t),y:b.item.y+side*34*Math.cos(t)});
+        if(!spot||dist(spot,b.item)<27||dist(spot,b.item)>48||!go(a,'beside',spot,{...b.item,angle:t},54))continue;
+        rest(b,'waitMate','down',20,a.item);besideAt=now+90+roll()*120;return;
+      }
+    }
     if(owner&&hour>=20&&hour<23&&(turn===1||pick<.68)){
       if(go(a,'follow',{x:owner.x-62,y:owner.y+26},{...owner},65))return;
     }
